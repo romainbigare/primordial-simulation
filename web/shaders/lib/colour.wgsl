@@ -405,25 +405,34 @@ fn colour_on(p: Spot, g: Ground) -> Shaded {
   // Under the liquid: its bed, soaked, seen through it, flat: at no depth it is the soaked ground with its film of
   // liquid.
   if (p.depth > 0.0) {
-    let bed = soil(g, 1.0, lit);
-    let ripple = ripples(p.e) * (1.0 - p.snow);
+    // Its surface's waves, fixed in the world, as rough as the wind makes them over it (water.wgsl `standing_mss`),
+    // and the light they focus on its bed in the shallows (water.wgsl `CAUSTICS`).
+    let calm = 1.0 - p.snow;
+    let mss = standing_mss(p.sea, p.fetch) * calm;
+    let surf = waves_read(p.e, vec2f(0.0), wave_patch(p.e));
+    let ripple = sqrt(0.5 * mss) * surf.xy;
+    let bed = soil(g, 1.0, lit) * mix(1.0, surf.z, CAUSTICS * calm * (1.0 - ease(0.0, CAUSTIC_DEEP_M, p.depth)));
     var water: vec3f;
     if (styled()) {
-      // The style: clear water over its bed, deepening to the open water (a lake's turquoise to its deep blue green, `LAKE_WATER`), foam at its edge where the waves break
-      // (style.wgsl `foam`): a lake's, of smaller waves, breaking shallower, as much less as its waves are lower.
+      // The style: clear water over its bed, deepening to the open water (a lake's turquoise to its deep blue green,
+      // style.wgsl `LAKE_WATER`), foam at its edge where the waves break (style.wgsl `foam`): a lake's, of smaller
+      // waves, breaking shallower, as much less as its waves are lower.
       // Standing liquid is coloured as a channel is (style.wgsl `standing_seen`), its shore the channel's shallows and
       // its open water past the band deeper; the sea by its own depth, a lake as `LAKE_SCALE` times as deep.
       // Its depth as the colour reads it is swayed (water.wgsl `bed_sway`), the wind roughens its surface (`gusts`), and
-      // the sea's swell runs over it past its shore's shelf (`swell`).
+      // the sea's swell runs over it past its shore's shelf (`swell`); its ripples are its own (water.wgsl `ripples`).
       let bed_slope = p.slope / earth.look.x;
       let rel = shore_rim(p.depth, bed_slope, p.e, max(LAKE_RIM_M, SHELF_M * bed_slope));
       let seen = standing_seen(p.depth * mix(1.0, 1.0 / LAKE_SCALE, p.sea) * bed_sway(p.place_n), rel);
       let rough = gusts(p.e);
-      let surface = ripple * (1.0 + GUST_RIPPLE * rough);
+      let steep = max(1.0 + GUST_RIPPLE * rough, 0.0);
+      let surface = ripples(p.e) * calm * steep;
       var sheen = GUST_SHEEN * rough;
       if (p.sea > 0.0) { sheen += SWELL_SHEEN * p.sea * rel * swell(p.at, p.e); }
       let waves = max(waves_of(p.sea, p.fetch).x / SEA_WAVE.x, 1e-3);
-      water = mix(standing_painted(BED_SHOWN * bed, seen, surface, p.sea, p.load) + sheen * SKY, FOAM_RGB, waves * (1.0 - p.mouth) * foam(p.depth / waves, bed_slope, p.e, p.at));
+      let o = inland_optics(p.t, p.grain.z, p.load);
+      let hidden = mss * (1.0 - waves_shown(p.e));
+      water = mix(standing_painted(BED_SHOWN * bed, seen, surface, hidden, p.sea, o, p.load) + sheen * SKY, FOAM_RGB, waves * (1.0 - p.mouth) * foam(p.depth / waves, bed_slope, p.e, p.at));
     } else {
       water = water_over(bed, p.depth, ripple, p.load);
     }
@@ -454,14 +463,14 @@ fn colour_on(p: Spot, g: Ground) -> Shaded {
   // A film on soaked ground lies still and mirrors the sky; the swash's sheet runs, rippled `SWASH_CALM` less than
   // standing liquid. A river's water is rippled.
   var ripple = vec2f(0.0);
-  if (p.swash.x > 0.0 || river > 0.0) { ripple = ripples(p.e); }
+  if (p.swash.x > 0.0 || river > 0.0) { ripple = sqrt(0.5 * SEA_MSS) * waves_read(p.e, vec2f(0.0), 0.0).xy; }
   if (film > 0.0) {
     rgb += film * surface_light(ripple * p.swash.x * (1.0 - SWASH_CALM));
     let pud = puddles(p, film, g.peat);
     if (pud.wet > 0.0) {
       // About a puddle the mud is soaked through, darker, and its film mirrors the sky as the map's view sees it.
       let mud = soil(g, 1.0, lit) * (1.0 - PUDDLE_WET_DARK);
-      rgb = mix(rgb, mud + surface_seen(vec2f(0.0), MAP_VIEW), pud.wet);
+      rgb = mix(rgb, mud + surface_seen(vec2f(0.0), MAP_VIEW, 0.0), pud.wet);
       if (pud.water > 0.0) {
         let deep = lit_by(p.ground * (1.0 - WET_DARK) * MUDDY_WATER * mix(vec3f(1.0), BOG_WATER, peat_of(p)), lit);
         rgb = mix(rgb, seen_from(mud, pud.depth, pud.tilt, PUDDLE_ATTENUATION, deep, MAP_VIEW), pud.water);

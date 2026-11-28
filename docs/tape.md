@@ -158,13 +158,14 @@ tape; the module docs in `tape/src/ground/` and `tape/src/table.rs` say how each
 
 **Ground tiles** (`tape::Ground`, `Ground::tile`). Made from the terrain's samples as last built; a build of the samples
 (`flow::build`) remakes the tiles it changed (`Ground::rebuild`). A tile holds `TILE` × `TILE` texels (256) and
-`GUTTER` (2) more on each edge, row by row, as 16-bit floats in two planes of four a texel. Depths run from the finest
+`GUTTER` (2) more on each edge, row by row, as 16-bit floats in three planes: two of four a texel, then one of two. Depths run from the finest
 where one tile holds the map to the first whose texels are no longer than 1 m (`tape::depths`).
 
 | Plane | Numbers a texel |
 |---|---|
 | 1 | height as two halves (their sum holds it to a millimetre); the wetness index ln(a / tan β); distance to the nearest channel's line, m, signed by side (60,000: none) |
 | 2 | that channel's sample, as a step from the texel's sample (0: none); one more than the pond whose liquid may stand there (0: none; at most `PONDS_EXACT`, 2,048); how far along the channel its nearest point lies, m, modulo `ALONG_WRAP_M` (128 m); distance to the channel's line without its bends, m |
+| 3 | of a texel that holds a channel: the sample of the nearest line of another channel, from another head, within twice that line's claim, as a step from the texel's sample (0: none); distance to that line, m. Where two channels meet, each knows the other's water, which the page joins to its own |
 
 **Samples' rock** (`Ground::rock`, `tape/src/ground/rock.rs`). Four planes of four 16-bit floats a terrain sample, row
 by row; `Ground::rock_rows` sends the rows a build changed.

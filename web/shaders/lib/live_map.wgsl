@@ -11,6 +11,8 @@ const CHANNEL_NEAR = 3.0;
 // `STONE_SMALL.y` of its sample's size.
 const IN_CHANNEL = 0.6; const STONES_OUT = 1.8; const WORN_Q = vec2f(0.005, 0.3); const BAR_FINES = 0.5; const WALL = 0.85; const BLOCKS = 0.5; const STEEP_SHARP = 0.5;
 const STONE_SMALL = vec2f(0.3, 1.25);
+// A channel's bed holds its stones from where it is `STONED_PX.x` pixels wide, all of them from `.y`.
+const STONED_PX = vec2f(2.0, 4.0);
 // The edge of standing liquid is found from how fast its depth changes across the ground, the ground's slope: no slower
 // than this (rise over run), so on flat ground the edge still lies within a pixel's footprint where the depth crosses.
 const SHORE_RISE_LEAST = 1e-3;
@@ -31,12 +33,13 @@ const SOIL_OF_BED = 0.9; const SOIL_OF_BED_M = 3.0; const SOIL_SMEAR_M = 0.3; co
 // so a shore is a smooth line at any zoom, not the pixels' steps;
 // and of the channel's water: the signs of its flow (lib/flow.wgsl `flow_signs`), and (`water`) its depth over the
 // depth the channel law gives its middle and how near its edge the point lies, 0..1; and the way it runs (`down`, a
-// unit vector east and south); and of the dry ground, the slope up to the highest ground toward the light (rock.wgsl
-// `Laid.horizon`), how far the noise of the relief finer than the tiles raises it and that height's change across a
-// pixel, m (relief.wgsl `Relief.knob`), its tone (style.wgsl `tone_of`), and how high it stands in the broad hollows of
-// its gullies and in its rills (gullies.wgsl `Gullies.fold`, `rill`), and how far it lies in a channel's riparian
-// strip (river.wgsl `riparian`).
-struct Spots { dry: Spot, wet: Spot, share: f32, pool: f32, flow: vec3f, water: vec2f, down: vec2f, horizon: f32, knob: vec2f, tone: f32, fold: f32, rill: f32, damp: f32 }
+// unit vector east and south); how far its bed's shape across it shows, 0..1 (none: its water is coloured as its mean
+// across, river_water.wgsl `MEAN_REL`); and of the dry ground, the slope up to the highest ground toward the light
+// (rock.wgsl `Laid.horizon`), how far the noise of the relief finer than the tiles raises it and that height's change
+// across a pixel, m (relief.wgsl `Relief.knob`), its tone (style.wgsl `tone_of`), and how high it stands in the broad
+// hollows of its gullies and in its rills (gullies.wgsl `Gullies.fold`, `rill`), and how far it lies in a channel's
+// riparian strip (river.wgsl `riparian`).
+struct Spots { dry: Spot, wet: Spot, share: f32, pool: f32, flow: vec3f, water: vec2f, down: vec2f, shaped: f32, horizon: f32, knob: vec2f, tone: f32, fold: f32, rill: f32, damp: f32 }
 
 // The spot `s` with its channel's stones: on the bed of channel `ch` (of discharge `q`, on ground `g`), and beside it
 // where the reach is steep, with the walls and the fallen blocks of a steep reach. The largest drawn takes its size
@@ -48,8 +51,10 @@ fn stony(s: Spot, g: Tiled, ch: Channel, q: f32, moved: f32, cobble: f32) -> Spo
   p.small = clamp(max(STONE_SEEN * moved, COBBLE_M) / cobble, STONE_SMALL.x, STONE_SMALL.y);
   let steep_reach = ease(STEEP_STONE.x, STEEP_STONE.y, moved);
   let beside = steep_reach * (1.0 - ease(ch.bed, STONES_OUT * ch.bed, g.d));
-  p.stony = IN_CHANNEL * ease(0.0, BAR_SAND_STONE, moved) * select(beside, 1.0, g.d < ch.bed);
-  p.blocks = BLOCKS * steep_reach * select(beside, 1.0, g.d < ch.bed);
+  // (A bed narrower than `STONED_PX` pixels is drawn as its water's thin line, not as a row of stones.)
+  let in_bed = select(beside, ease(STONED_PX.x * s.e, STONED_PX.y * s.e, 2.0 * ch.bed), g.d < ch.bed);
+  p.stony = IN_CHANNEL * ease(0.0, BAR_SAND_STONE, moved) * in_bed;
+  p.blocks = BLOCKS * steep_reach * in_bed;
   p.rock = max(p.rock, WALL * beside);
   p.cover *= 1.0 - WALL * beside;
   if (p.stony > 0.0) { p.worn = ease(log(WORN_Q.x), log(WORN_Q.y), log(max(q, 1e-9))) * (1.0 - STEEP_SHARP * steep_reach); }
@@ -108,8 +113,8 @@ fn land_spots(at: vec2f, e: f32) -> Spots {
   let loose = loose_seen(at, loose_mean, e);
   let bare = bed_shows(loose);
   let laid = laid_at(place);
-  let reach = sample_at(g);
-  var q = discharge_of(reach);
+  let reach = g.channel;
+  var q = discharge_through(reach);
   let fine = relief(e, GullyGround(g.slope, bare, loose, laid.deposit.x, g.twi, min(g.h - earth.view.z, over_ponds(g, 0.0)), g.d, q));
   // The waves' swash follows the shore as the tiles draw it: the relief's bumps would break its line into specks.
   let tiled = g;
@@ -129,7 +134,7 @@ fn land_spots(at: vec2f, e: f32) -> Spots {
   let near = g.d < max(CHANNEL_NEAR * banks, line_most(e)) + 2.0 * e;
   if (near) {
     next = next_along(reach, at);
-    q = mix(q, discharge_of(next.s), next.share);
+    q = mix(q, discharge_through(next.s), next.share);
     banks = banks_of(q);
   }
   let mouth = through_band(g, e);
@@ -244,16 +249,50 @@ fn land_spots(at: vec2f, e: f32) -> Spots {
   let pool = select(0.0, tent(signed / (max(length(g.slope) * g.water.y, SHORE_RISE_LEAST) * e)), g.water.y > 0.0);
   // The marks of fire on dry ground: its burn scars and the plants they took (burn.wgsl).
   p = burnt_spot(p);
-  var out = Spots(p, p, 0.0, pool, vec3f(0.0), vec2f(0.0), vec2f(0.0), laid.horizon, vec2f(fine.knob.x, fine.knob.y * e), tone_of(place.n), fine.fold, fine.rill, 0.0);
+  var out = Spots(p, p, 0.0, pool, vec3f(0.0), vec2f(0.0), vec2f(0.0), 0.0, laid.horizon, vec2f(fine.knob.x, fine.knob.y * e), tone_of(place.n), fine.fold, fine.rill, 0.0);
   if (p.depth <= 0.0) { out.damp = riparian(g, ch, line_of(q, e), e); }
   // A channel is drawn on the land and through the band of shallows of the liquid it runs into, no farther.
   if (ch.water <= 0.0 || mouth >= 1.0) { return out; }
   if (p.depth <= 0.0) { out.dry.over = shore_over; }
   if (!near) { return out; }
-  var r = river_spots(out, g, ch, q, moved, fall, grows_short, line_of(q, e), mouth);
+  var r = river_spots(out, g, ch, q, moved, fall, grows_short, line_of(q, e), mouth, other_of(at));
   // A channel's water carries its sample's load, grown along it as its discharge is.
   r.wet.load = mix(load_of(reach), load_of(next.s), next.share);
   return r;
+}
+
+// The tiles' third plane (web/src/ground.ts `PLANE_C`): of each texel that holds a channel, the sample of the nearest
+// line of another channel (named as `areas` names its own, land.wgsl `sample_of`; 0: none) and the distance to it, m
+// (tape/src/ground/channels.rs `others`). Read only where a point holds a channel near its line.
+@group(0) @binding(24) var others: texture_2d_array<f32>;
+
+// The other channel near the point at `at` (river.wgsl `joined`): its water's half width at its mean flow
+// this month, m (rock.wgsl `banks_of`, `land.reach.w` of it), the distance to its line, m, blended over the four
+// texels about the point that name the same sample as the nearest, and the depth of its middle, m (`BED_MIDDLE`);
+// none (0) where no other channel is near.
+fn other_of(at: vec2f) -> vec3f {
+  let page = page_at(at);
+  if (page.x < 0.0) { return vec3f(0.0); }
+  let layer = i32(page.x);
+  let t = textureLoad(tile_of, vec2i(layer, 0), 0);
+  let q = at / (land.map.x / exp2(t.x - land.map.w)) - (t.yz * land.tiles.x - land.tiles.y) - 0.5;
+  let i = vec2i(floor(q));
+  let f = q - floor(q);
+  let last = i32(textureDimensions(others).x) - 1;
+  let at4 = array<vec2i, 4>(clamp(i, vec2i(0), vec2i(last)), clamp(i + vec2i(1, 0), vec2i(0), vec2i(last)), clamp(i + vec2i(0, 1), vec2i(0), vec2i(last)), clamp(i + 1, vec2i(0), vec2i(last)));
+  let corner = select(0, 1, f.x > 0.5) + select(0, 2, f.y > 0.5);
+  let w = vec4f((1.0 - f.x) * (1.0 - f.y), f.x * (1.0 - f.y), (1.0 - f.x) * f.y, f.x * f.y);
+  let own = textureLoad(others, at4[corner], layer, 0);
+  let s = sample_of(at4[corner], t.x, t.yz, i32(own.x + 0.5));
+  if (s.x < 0) { return vec3f(0.0); }
+  var d = vec2f(0.0);
+  for (var n = 0; n < 4; n++) {
+    let o = select(textureLoad(others, at4[n], layer, 0), own, n == corner);
+    if (abs(o.x - own.x) < 0.5) { d += w[n] * vec2f(o.y, 1.0); }
+  }
+  let qo = discharge_of(s);
+  if (qo <= 0.0) { return vec3f(0.0); }
+  return vec3f(banks_of(qo) * land.reach.w, d.x / d.y, BED_MIDDLE * land.channel.z * pow(qo, land.channel.w));
 }
 
 // The colours a pixel mixes, each over the last by the share of the pixel it covers: its ground (`LAYER_GROUND`); where
@@ -282,10 +321,11 @@ fn live_map(v: Varying) -> vec4f {
       p.depth = select(FILM_M, 0.0, spots.dry.depth > 0.0);
     }
     if (k == LAYER_RIVER) { p = spots.wet; share = spots.share; }
-    if (share <= 0.0) { continue; }
+    // (Under a channel's water that covers the whole pixel no other layer shows: none is coloured.)
+    if (share <= 0.0 || (k != LAYER_RIVER && spots.share >= 1.0)) { continue; }
     let g = ground_for(p, k == LAYER_RIVER);
     var o: Shaded;
-    if (k == LAYER_RIVER) { o = river_on(p, g, spots.flow, spots.water, spots.down); } else { o = colour_on(p, g); }
+    if (k == LAYER_RIVER) { o = river_on(p, g, spots.flow, spots.water, spots.down, spots.shaped); } else { o = colour_on(p, g); }
     c = Shaded(mix(c.rgb, o.rgb, share), mix(c.m, o.m, share), select(c.kind, o.kind, share > 0.5));
   }
   var shown = 0.0;

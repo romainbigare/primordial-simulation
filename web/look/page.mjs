@@ -135,9 +135,13 @@ export async function settle(page, most = SETTLE_MOST_MS) {
   return -1;
 }
 
-/** Put world point (x, y in squares) at the middle of the map, a css pixel `mpp` metres. */
+/** Put world point (x, y in squares) at the middle of the map, a css pixel `mpp` metres. The signs of the flow on the
+ * channels stand still at their start (land.ts `flowAt`, map.ts `flowSoon`): a picture never waits on their slide, and
+ * two pictures of one build show the same water. */
 export async function look(page, { x, y, mpp }) {
   await page.evaluate(({ x, y, mpp }) => { const e = window.__ew, m = e.map, cv = document.getElementById('cv'), s = e.world.meta.cell_m / mpp;
+    if (m.land) Object.defineProperty(m.land, 'flowAt', { get: () => 0, set: () => {}, configurable: true });
+    m.flowSoon = () => {};
     m.cam = { s, ox: cv.clientWidth / 2 - x * s, oy: cv.clientHeight / 2 - y * s }; m.fitted = false; m.invalidate(); }, { x, y, mpp });
   await sleep(400);
 }

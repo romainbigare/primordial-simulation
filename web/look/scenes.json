@@ -50,6 +50,21 @@
       "years": ["A", "B", "SA"],
       "years_view": 0.2
     },
+    "rivers": {
+      "world": "seed1",
+      "views": [8.0, 2.0, 0.5],
+      "cost_views": [2.0, 0.5],
+      "scenes": [
+        { "name": "reach", "about": "a river through open woodland, its bends and bars", "at": [26.5, 14.6] },
+        { "name": "reach_close", "about": "close: the water, a bar and a bank of scene reach", "at": [26.4975, 14.631], "views": [0.1] },
+        { "name": "confluence", "about": "a stream joins a river on a valley floor, at the junction", "at": [14.188, 22.742] },
+        { "name": "lake_inlet", "about": "a stream runs into the big lake, west shore", "at": [14.8, 17.0] },
+        { "name": "lake_inlet_nw", "about": "the north-west stream runs into the big lake", "at": [14.05, 15.25] },
+        { "name": "lagoon_mouth", "about": "the east river runs into its cove", "at": [29.574, 16.646] },
+        { "name": "lake_outlet", "about": "the river leaves the big lake at its south end", "at": [19.2, 20.25] },
+        { "name": "sea_mouth", "about": "the largest river at the head of its drowned valley", "at": [16.9, 25.47] }
+      ]
+    },
     "load_wet": {
       "world": "seed1_wet",
       "views": [100.0, 25.0, 5.0],
@@ -151,8 +166,8 @@
         { "name": "z40", "about": "mountains and their cover from far", "at": [19.5, 13.5], "views": [40.0] },
         { "name": "over", "about": "the island's middle, the far view", "at": [16.0, 16.0], "views": [85.0] },
         { "name": "river", "about": "a river valley's plants", "at": [26.5, 14.6], "views": [12.0, 3.0] },
-        { "name": "woodland", "about": "an open woodland: stands breaking up into clumps and single trees", "at": [26.5, 10.5], "views": [6.0, 2.0] },
-        { "name": "dry", "about": "sparse low plants on dry ground", "at": [21.5, 7.5], "views": [4.0] }
+        { "name": "woodland", "about": "an open woodland: stands breaking up into clumps and single trees", "at": [26.5, 10.5], "views": [6.0, 2.0, 0.5] },
+        { "name": "dry", "about": "sparse low plants on dry ground", "at": [21.5, 7.5], "views": [4.0, 1.0] }
       ]
     },
     "swamp": {
@@ -192,6 +207,18 @@
         { "name": "low_soft", "about": "low soft plants over a sward", "at": [6.5, 5.5] },
         { "name": "tall_bushes", "about": "tall bushes", "at": [7.5, 5.5] },
         { "name": "wet_closed", "about": "a tall closed stand of trees of wet ground, four size groups", "at": [5.5, 6.5] }
+      ]
+    },
+    "river_kinds": {
+      "world": "seed1",
+      "views": [2.0, 0.5],
+      "cost_views": [2.0],
+      "scenes": [
+        { "name": "cold", "about": "a stream off the high ground by the ice, north-east of the big lake", "at": [19.54, 12.55] },
+        { "name": "warm", "about": "a river over warm dry lowland in the south, above its drowned valley", "at": [17.24, 25.0] },
+        { "name": "forest", "about": "a stream through forest and meadow in the north", "at": [20.87, 8.96] },
+        { "name": "woodland", "about": "the river through open woodland of scene rivers/reach", "at": [26.5, 14.6] },
+        { "name": "surface", "about": "close: the water's surface of scene woodland, its waves and the light on them", "at": [26.4975, 14.631], "views": [0.1] }
       ]
     }
   }
