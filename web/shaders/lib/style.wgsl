@@ -229,9 +229,6 @@ fn painted_through(bed: vec3f, depth: f32, g: vec2f, hidden: f32, o: Optics) -> 
   let flat = surface_seen(vec2f(0.0), MAP_VIEW, 0.0);
   return mix(bed, BEACH_SAND * BED_TONE, BED_LIGHTEN) * t + o.deep * (1.0 - t) + surface_seen(g, MAP_VIEW, hidden) - (1.0 - SHEEN) * flat;
 }
-// The open sea far from any shore, as the map paints it (the screen's share of full scale): what the page shows past
-// the map's edge where it is drawn out to the screen's (picture.wgsl).
-fn open_sea_painted() -> vec3f { return painted(srgb(standing_painted(vec3f(0.0), DEEP_M, vec2f(0.0), 0.0, 1.0, clear_inland(), 0.0))); }
 // Standing liquid, `sea` of it the sea's (the rest a lake's, its inland optics `o`), carrying `load` g/m³: the sea's
 // clear water over the open sea's colour, which darkens with depth; a lake's (`LAKE_CLEAR`) over its own colour
 // (`LAKE_WATER`); each turbid with its load (water.wgsl `loaded_k`).

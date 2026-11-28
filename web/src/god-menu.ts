@@ -2,14 +2,15 @@
 // shows the tool on (its icon in its ink and its name: a tap opens the list), Undo and Done, and under them the brush's
 // sizes as small dots and the tool's own setting as a chip, whose choices open in a small card above the bar. On a phone
 // the big button held for a stroke stands at the bar's right end, rising over its top edge. The list opens by itself
-// when no tool is on; picking a tool closes it. A finger swiping the list down closes it, where the list stands scrolled
-// to its top; swiping the bar up opens it.
+// when no tool is on; picking a tool closes it. A finger dragging the list down, where it stands scrolled to its top,
+// moves it and may close it; swiping the bar up opens it.
 import { iconSvg } from './icons';
 import { KIND_SIDE, lightInk, make, ownRow, picture, sizeDots, tapButton } from './god-controls';
 import { GodList } from './god-list';
+import { dragToClose } from './sheet-drag';
 import type { GodClass, GodSetting, GodTool, Probe } from './god-types';
 
-/** The least move of a finger up or down that opens or closes the list, px; a shorter one is a tap. */
+/** The least move of a finger up the bar that opens the list, px; a shorter one is a tap. */
 const SWIPE_PX = 40;
 
 /** What the menu asks of god mode: take a tool, undo the last stroke, close god mode, take a brush's radius (m). */
@@ -43,23 +44,26 @@ export class GodMenu {
     this.listenSwipes();
   }
 
-  /** A finger swiping the list down closes it, where what it touched stands scrolled to its top (else the swipe scrolls
-   * the list); swiping the bar up opens it. The tap a swipe ends with is not taken as one. */
+  /** A finger dragging the list down, where what it touched stands scrolled to its top (else it scrolls the list),
+   * moves it with the finger and may close it (sheet-drag.ts); swiping the bar up opens it. The tap a swipe ends with is
+   * not taken as one. */
   private listenSwipes(): void {
-    let from: { x: number; y: number; top: boolean } | null = null;
-    this.panel.addEventListener('touchstart', e => {
+    dragToClose(this.list.el, {
+      canStart: target => this.listing && this.list.atTop(target),
+      close: () => { if (this.listing) { this.listing = false; this.opened(); } },
+    });
+    let from: { x: number; y: number } | null = null;
+    this.bar.addEventListener('touchstart', e => {
       const p = e.touches[0];
-      from = e.touches.length === 1 ? { x: p.clientX, y: p.clientY, top: this.list.atTop(e.target) } : null;
+      from = e.touches.length === 1 ? { x: p.clientX, y: p.clientY } : null;
     }, { passive: true });
-    this.panel.addEventListener('touchend', e => {
+    this.bar.addEventListener('touchend', e => {
       const p = e.changedTouches[0], start = from;
       from = null;
-      if (!start) return;
+      if (!start || this.listing) return;
       const dy = p.clientY - start.y, dx = p.clientX - start.x;
-      if (Math.abs(dy) < SWIPE_PX || Math.abs(dx) > Math.abs(dy)) return;
-      if (this.listing && dy > 0 && start.top && this.list.atTop(e.target)) this.listing = false;
-      else if (!this.listing && dy < 0 && this.bar.contains(e.target as Node)) this.listing = true;
-      else return;
+      if (dy > -SWIPE_PX || Math.abs(dx) > Math.abs(dy)) return;
+      this.listing = true;
       e.preventDefault();
       this.opened();
     });
@@ -83,7 +87,7 @@ export class GodMenu {
       this.panel.classList.toggle('listing', this.listing);
       this.list.mark(t);
       this.hint.textContent = t?.hint ?? 'Pick a tool in the list.';
-      if (lost) this.list.jump(0, false);
+      if (lost) this.list.jump(0);
     }
     this.bar.querySelector<HTMLButtonElement>('.undo')?.toggleAttribute('disabled', !s.undoable);
     this.why.textContent = t?.why(s.probe) ?? '';
@@ -97,12 +101,12 @@ export class GodMenu {
   private opened(): void {
     this.choosing = false;
     this.again();
-    if (this.listing) this.list.jump(this.list.classOf(this.state?.tool ?? null), false);
+    if (this.listing) this.list.jump(this.list.classOf(this.state?.tool ?? null));
   }
 
   /** The big button's face: the tool's icon and words in its ink; with no tool on, a plain one that asks for one. */
   private holdFace(t: GodTool | null): void {
-    const face = t ? `${iconSvg(t.icon)}<span>${t.verb}</span>` : `${iconSvg('wand')}<span>Pick a tool</span>`;
+    const face = t ? `${iconSvg(t.icon)}<span>${t.verb}</span>` : `${iconSvg('bolt')}<span>Pick a tool</span>`;
     if (this.hold.innerHTML !== face) this.hold.innerHTML = face;
     this.hold.classList.toggle('none', !t);
     this.hold.classList.toggle('light', t !== null && lightInk(t.ink));
@@ -112,7 +116,7 @@ export class GodMenu {
   /** The bar's two lines: the tool on (a tap opens or closes the list), Undo and Done; under them its sizes and its
    * setting, or with no tool on a line that says where the tools are. Then how to use it (with a mouse alone). */
   private barLines(t: GodTool | null, set: GodSetting | undefined): HTMLElement[] {
-    const name = tapButton(`gtool${t ? '' : ' none'}`, `<span class="disc">${iconSvg(t?.icon ?? 'wand')}</span><b></b>${iconSvg(this.listing ? 'down' : 'up')}`,
+    const name = tapButton(`gtool${t ? '' : ' none'}`, `<span class="disc">${iconSvg(t?.icon ?? 'bolt')}</span><b></b>${iconSvg(this.listing ? 'down' : 'up')}`,
       this.listing ? 'Hide the tools' : 'All tools', () => { this.listing = !this.listing; this.opened(); });
     name.querySelector('b')!.textContent = t?.label ?? 'Pick a tool';
     name.setAttribute('aria-expanded', String(this.listing));

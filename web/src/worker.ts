@@ -154,7 +154,8 @@ function postFrame(kind: 'world' | 'frame', edited = false): void {
 
 function tick(): void {
   const c = core!, t0 = performance.now(), bounded = Number.isFinite(rate);
-  due = bounded ? Math.min(due + ((t0 - lastTick) / 1000) * rate, rate * 2) : 0;
+  // (At most two seconds' months are owed, and never less than one, so a rate under a month in two seconds still steps.)
+  due = bounded ? Math.min(due + ((t0 - lastTick) / 1000) * rate, Math.max(rate * 2, 1)) : 0;
   lastTick = t0;
   let made = 0;
   try {

@@ -7,7 +7,17 @@ import { RGB } from './earth';
 /** The stops a layer's ramp holds at most (colour.wgsl `Earth.ramp`). */
 const RAMP_STOPS = 10;
 /** Of the uniforms of colour.wgsl (`Earth`), four-wide members. */
-const EARTH_VEC4S = 5 + RAMP_STOPS;
+const EARTH_VEC4S = 6 + RAMP_STOPS;
+
+/** The open sea's colour, which the page shows beyond the world's edge and the map fades into towards it (css `--sea`),
+ * display colour 0..1, read once: the page's colours do not change. */
+let seaColour: number[] | null = null;
+export function openSea(): number[] {
+  if (seaColour) return seaColour;
+  const c = document.createElement('canvas').getContext('2d')!;
+  c.fillStyle = getComputedStyle(document.documentElement).getPropertyValue('--sea').trim();
+  return (seaColour = (c.fillStyle as string).match(/[0-9a-f]{2}/gi)?.map(h => parseInt(h, 16) / 255) ?? [1, 1, 1]);
+}
 
 /** The step, m, that the world's origin of a draw is a whole multiple of (colour.wgsl `Earth.frame`). */
 export const ORIGIN_STEP_M = 1024;
@@ -27,10 +37,11 @@ export function frameOf(left: number, top: number, mpp: number, seen: number): n
 export interface MapLook { mode: 'earth' | 'layer'; layer: string; ramp: RGB[]; ground: number }
 
 /** The uniforms of colour.wgsl (`Earth`) for view `look`: how the fields are read (`Fields.look`), where they lie in
- * the world (`Fields.place`), the sea's level, m, and where a pixel of the target lies in the world (`frameOf`). */
+ * the world (`Fields.place`), the sea's level, m, where a pixel of the target lies in the world (`frameOf`), and the
+ * open sea's colour (`openSea`). */
 export function earthUniforms(look: MapLook, read: number[], place: number[], sea = 0, frame: number[] = []): ArrayBuffer {
   const mode = look.mode === 'earth' ? 0 : 1, u = new Uniforms(EARTH_VEC4S);
-  u.vec4(...read).vec4(mode, look.ramp.length, sea, look.ground).vec4(...place).vec4(...frame.slice(0, 4)).vec4(...frame.slice(4));
+  u.vec4(...read).vec4(mode, look.ramp.length, sea, look.ground).vec4(...place).vec4(...frame.slice(0, 4)).vec4(...frame.slice(4)).vec4(...openSea(), 1);
   for (let k = 0; k < RAMP_STOPS; k++) u.vec4(...(look.ramp[k] ?? [0, 0, 0]));
   return u.buffer;
 }

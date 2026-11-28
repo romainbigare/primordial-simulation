@@ -3,7 +3,7 @@
 // lib/burn.wgsl), the flames and the smoke over the plants (flames.wgsl, over the squares that burn and the smoke's reach),
 // and the burns of god mode laid about their strikes (burns.ts). Where no fire is known the ground reads none of it
 // (`groundBinds`).
-import { World, decode } from './data';
+import { World, YEAR_MONTHS, decode } from './data';
 import { AGE_SLACK, BURNS, BURN_VEC4S, Burns } from './burns';
 import { Draw, Gpu, Texture, Uniforms, notMade } from './gpu';
 import { half } from './canopy';
@@ -46,8 +46,6 @@ const TIME_WRAP_S = 600;
 const FIRE_VEC4S = 4 + BURNS * BURN_VEC4S;
 /** A burn's flames are at least this long where the core keeps none, m. */
 const BURN_FLAME_M = 1.5;
-/** Months a year (the core's `Config::months_per_year`). */
-const YEAR_MONTHS = 12;
 
 /** A box of squares: x0, y0, x1, y1 (x1, y1 past its last square). */
 export type Box = [number, number, number, number];

@@ -4,6 +4,7 @@
 // the GPU for it.
 import { World, plane, fmt, unitText, latOf, lonOf } from './data';
 import { CLASSES } from './earth';
+import type { IconName } from './icons';
 import type { MapView } from './map';
 import type { CoverSlots } from './slots';
 import { textureClass, textureLegend } from './soil';
@@ -17,6 +18,15 @@ export const LAYER_GROUPS: [string, Record<string, string>][] = [
   ['Life and decay', { litter: 'Fresh litter', slow: 'Humus (slow organic pool)', mineral_free: 'Nitrogen, dissolved', mineral_held: 'Nitrogen, held on the soil',
     rot: 'Rot speed', seeds: 'Seeds on the ground', grown: 'Growth last year', takers: 'Takers' }],
 ];
+/** The groups' icons, by the group's name (a layer outside the groups is in 'Other'). */
+export const GROUP_ICONS: Record<string, IconName> = { 'Air and climate': 'cloud', 'Water and ice': 'drop', Ground: 'mountains', 'Life and decay': 'nature', Other: 'layers' };
+/** Each layer's icon, on its tile in the Layers panel; a layer with none shows its group's. */
+export const LAYER_ICONS: Record<string, IconName> = {
+  t_ground: 'tground', t_air: 'thermo', rain: 'rain', vapor: 'vapor', absorber: 'absorb', rises: 'evap',
+  depth: 'drop', flux: 'rivers', catch: 'basin', wet: 'wetg', ice: 'glacial', sheds: 'slope',
+  z: 'mountains', loose: 'pebble', coarse: 'sand', fine: 'clay', organic: 'nature', conduct: 'bolt', avail: 'cup', filled: 'pores', roots: 'roots',
+  litter: 'litter', slow: 'humus', mineral_free: 'flask', mineral_held: 'nheld', rot: 'mush', seeds: 'seed', grown: 'plant', takers: 'animals',
+};
 const LAYER_LABELS: Record<string, string> = Object.assign({}, ...LAYER_GROUPS.map(([, g]) => g));
 /** A layer's name in plain words. */
 export const layerLabel = (n: string) => LAYER_LABELS[n] ?? (n[0].toUpperCase() + n.slice(1).replace(/_/g, ' '));

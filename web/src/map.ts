@@ -1,11 +1,11 @@
-// The map, drawn on the GPU (gpu.ts) at the screen's own pixels: under it the page's background and the map's shadow,
+// The map, drawn on the GPU (gpu.ts) at the screen's own pixels: under it the open sea's colour,
 // then the live map from the ground's tiles and the cells' table (land.ts), or a tape's map of squares (fields.ts, a
 // texel a square), then what others draw on the GPU (the plant cover, vegetation.ts).
 // The page's map canvas lies over the GPU's own canvas, takes the pointer, and holds in 2D what is drawn by hand: a globe's lines of latitude, the squares under the pointer and
 // picked, and the scale bar.
 import { Draw, Format, Gpu, HeldGpu, Pass, Texture, Uniforms, openGpu, seenFrom } from './gpu';
 import { Fields } from './fields';
-import { FieldWindow, MapLook, frameOf } from './field-window';
+import { FieldWindow, MapLook, frameOf, openSea } from './field-window';
 import { FLOW_FPS, Land } from './land';
 import { Box, FIRE_FPS, Fire } from './fire';
 import { detailComing, detailHeld, detailLost, detailSeen, sendDetail } from './detail';
@@ -30,9 +30,6 @@ const SCALE_MARGIN_PX = 14;
  * stretched onto it, 2.25 times fewer pixels for a picture a little softer (what is drawn over it, the lines and the
  * text, keeps the screen's own). */
 export const MOST_DRAWN_PX = 2;
-/** The map's shadow on the page: it falls this far south and is blurred this much (a Gaussian's deviation), css px, and
- * darkens the background this much at most. */
-const SHADOW_DROP = 5, SHADOW_BLUR = 11, SHADOW_DARK = 0.28;
 /** The time a frame may take on the GPU, ms, before the map is drawn at fewer pixels; and the shares of the screen's
  * pixels along each axis it may be drawn at, largest first: few, so the picture does not pump, and none under a half. */
 const FRAME_BUDGET_MS = 16, SCALES = [1, 0.75, 0.5];
@@ -81,6 +78,13 @@ const AROUND_ORDER = (() => {
 /** A picture drawn anew after the view moved, or sharp over the softer picture of its view, comes in over what the
  * screen showed in this long, ms (`present`): it does not jump in. */
 const FADE_MS = 220;
+/** A playing world's next frame comes in over the last in the time the world takes to the next frame (`frameFades`),
+ * so the map changes smoothly and never jumps from month to month; at most this long, ms, and this share of that time,
+ * so it is whole before the next comes. */
+const FRAME_FADE_MOST_MS = 8000, FRAME_FADE_SHARE = 0.95;
+/** The textures in turn for the pictures drawn whole, and for the sharp pictures: the one shown, the one it comes in
+ * over (`present`), and the one drawn into next. */
+const PICTURE_TURNS = 3;
 /** A picture the map was drawn into: its texture, the square at its top-left corner (x, y, squares), the squares it
  * spans across and down, the look and canvas it was drawn for (`MapView.lookKey`), and whether its mip levels are made
  * (only once it is shown smaller than it was drawn, `compose`: most are never). */
@@ -123,6 +127,8 @@ const SHOWN_MOST_MS = 1500, SHOWN_POLL_MS = 30;
 export class MapView {
   hover = -1;
   pick = -1;
+  /** Whether the squares under the pointer and picked are shown and a tap picks one (the Look card is open). */
+  looking = false;
   /** The GPU once it is open (null: none yet, or the browser has none). */
   private gpu: HeldGpu | null = null;
   readonly ready: Promise<HeldGpu | null>;
@@ -165,11 +171,12 @@ export class MapView {
   private timing = false;
   /** The times of the last frames timed, at the screen's pixels, ms (`time`). */
   private timedMs: number[] = [];
-  /** The textures the map drawn whole goes into, by turns: the one shown last stays whole while the next is drawn,
-   * so it can be faded from (`present`). */
-  private picture: Texture | null = null;
-  private pictureNext: Texture | null = null;
-  /** The last picture shown whole on the screen (`picture` or `sharp`) and the camera and look it was drawn with,
+  /** The textures the map drawn whole goes into, by turns (`spare`): the one shown last, and the one it comes in over,
+   * stay whole while the next is drawn. */
+  private pictures: (Texture | null)[] = Array(PICTURE_TURNS).fill(null);
+  /** The textures a fade under way is caught into by turns, as the screen shows it (`frameFades`). */
+  private blends: (Texture | null)[] = [null, null];
+  /** The last picture shown whole on the screen (of `pictures`, the sharp picture, or a fade caught: `frameFades`) and the camera and look it was drawn with,
    * which a moving view shows moved (`showMoved`); when the view last moved, ms, and the timer that draws the map anew
    * once the view rests. */
   private last: Pic | null = null;
@@ -200,7 +207,12 @@ export class MapView {
    * last (`showMoved`), or the last picture where the next draws what it went without (`fadeNext`); and the pictures
    * the last comes in over and when it began. */
   private fadeFrom: Pic[] | null = null;
-  private fade: { from: Pic[]; at: number } | null = null;
+  private fade: { from: Pic[]; at: number; ms: number; even: boolean } | null = null;
+  /** How long the next fade begun takes, ms, and whether it changes at an even pace (a world's frames, which follow
+   * one another) rather than easing in and out (`frameFades`). */
+  private nextFade = { ms: FADE_MS, even: false };
+  /** When the world's last frame came, ms (`frameFades`). */
+  private frameAt = -Infinity;
   private fadeFrame = 0;
   private movedAt = -Infinity;
   private moveTimer = 0;
@@ -211,7 +223,9 @@ export class MapView {
   private flowTimer = 0;
   private fireTimer = 0;
   private sharpening: Sharpening | null = null;
+  /** The sharp picture shown last, and the textures sharp pictures are drawn into by turns (`spare`). */
   private sharp: Texture | null = null;
+  private sharps: (Texture | null)[] = Array(PICTURE_TURNS).fill(null);
   /** Whether the view rests before its sharp picture is begun (`sharpTimer` runs) and the view that rests, and the
    * view the sharp picture's
    * texture holds sharp all over ('': none, while it holds a stretched picture in part), which a new frame of the
@@ -219,8 +233,6 @@ export class MapView {
   private resting = false;
   private restOf = '';
   private sharpOf = '';
-  /** The texture the next sharp picture of the same view is drawn into, out of sight, till it is whole. */
-  private sharpNext: Texture | null = null;
   /** Whether the frame last drawn went without a program not made yet (`drawWhenMade`). */
   private wentWithout = false;
   /** Whether a frame waits for the card to finish the last (`draw`). */
@@ -306,13 +318,13 @@ export class MapView {
       }
       if (this.gesture.move(e.pointerId, e.offsetX, e.offsetY)) this.redraw();
       // (While a tool paints the map, the brush shows where it acts: no square is outlined.)
-      else this.setHover(this.paint?.on() ? -1 : this.cellAt(e.offsetX, e.offsetY));
+      else this.setHover(this.paint?.on() || !this.looking ? -1 : this.cellAt(e.offsetX, e.offsetY));
     });
     const up = (e: PointerEvent) => {
       // (A finger that went up before it painted taps: a stroke at its place, unless it was cancelled.)
       if (e.pointerId === touch?.id) { if (e.type === 'pointerup') touchPaints(); else { clearTimeout(touch.timer); touch = null; return; } }
       if (e.pointerId === painter) return stopPainting();
-      if (this.gesture.size === 1 && this.gesture.moved < TAP_PX && e.type === 'pointerup' && !this.paint?.on()) { this.pick = this.cellAt(e.offsetX, e.offsetY); this.onPick(this.pick); this.redraw(); }
+      if (this.gesture.size === 1 && this.gesture.moved < TAP_PX && e.type === 'pointerup' && this.looking && !this.paint?.on()) { this.pick = this.cellAt(e.offsetX, e.offsetY); this.onPick(this.pick); this.redraw(); }
       this.gesture.up(e.pointerId);
       this.redraw();
     };
@@ -521,7 +533,7 @@ export class MapView {
     this.overlay?.(ctx, ox, oy, s);
     if (this.globe) this.latitudeLines(ox, oy, xs.length * span);
     for (const [i, col] of [[this.pick, '#fff'], [this.hover, '#000']] as const) {
-      if (i < 0 || this.paint?.on()) continue;
+      if (i < 0 || !this.looking || this.paint?.on()) continue;
       ctx.lineWidth = 1.5; ctx.strokeStyle = col;
       for (const x of xs) ctx.strokeRect(x + (i % w) * s - 0.5, oy + Math.floor(i / w) * s - 0.5, s + 1, s + 1);
     }
@@ -530,7 +542,7 @@ export class MapView {
     if (key !== this.seen) { this.seen = key; this.onView(v); }
   }
 
-  /** The map on the GPU: the background and the map's shadow, the live map or the map's squares (a copy at each of
+  /** The map on the GPU: the background, the live map or the map's squares (a copy at each of
    * `xs`, css px), the layer over them; and the map's classes if they were asked for. While frames take the GPU longer
    * than `FRAME_BUDGET_MS` the map is drawn at fewer pixels than the screen's and stretched onto it: the same picture,
    * softer, as every program chooses its detail by the screen's pixel; once the view rests it is drawn anew at the
@@ -541,9 +553,7 @@ export class MapView {
     const { cam: { s, ox, oy } } = this, W = this.gpuCv!.width, H = this.gpuCv!.height, quick = moving === 'quick';
     const r = quick ? QUICK_SCALE : this.scale, k = d * r, tw = Math.max(1, Math.round(W * r)), th = Math.max(1, Math.round(H * r));
     // (Drawn into a texture at the screen's pixels too, so a moving view can show it moved, `showMoved`.)
-    [this.picture, this.pictureNext] = [this.pictureNext, this.picture];
-    this.picture = this.sized(gpu, this.picture, tw, th);
-    this.drawingInto(gpu, this.picture);
+    const picture = this.spare(gpu, this.pictures, tw, th);
     const waiting: string[] = [];
     // (A frame drawn whole is timed on the card, one at a time: `time`.)
     const timer = quick || this.timing ? null : gpu.timer();
@@ -551,7 +561,7 @@ export class MapView {
     gpu.begin();
     this.layer?.prepare(gpu, ox, oy, s, k, d, this.cv.clientWidth, this.cv.clientHeight, this.fireTime(), waiting);
     this.fire?.prepare(gpu, waiting);
-    const target = this.picture!, p = gpu.pass(target);
+    const p = gpu.pass(picture);
     // While a tile of the ground fades in, the map is drawn again at each frame; none fades where the card cannot
     // draw a frame at the screen's pixels in time (it would draw nothing but fades while tiles come).
     if (this.land) this.land.tiles.fades = r >= 1;
@@ -561,7 +571,7 @@ export class MapView {
     this.layer?.draw(p);
     this.drawFire(gpu, p, xs, k, d, [tw, th], waiting);
     p.end();
-    this.last = picOf(target, this.cam, k, this.lookKey());
+    this.last = picOf(picture, this.cam, k, this.lookKey());
     this.present(gpu, moving ? null : this.fadeFrom);
     if (!moving) this.fadeFrom = null;
     const squares = this.asked.length ? this.squares() : null;
@@ -653,8 +663,6 @@ export class MapView {
     const gpu = this.gpu, W = this.gpuCv!.width, H = this.gpuCv!.height, tiles = this.tilesOf(W, H);
     if (!gpu) return;
     if (this.sharp?.w !== W || this.sharp.h !== H) this.sharpOf = '';
-    this.sharp = this.sized(gpu, this.sharp, W, H);
-    this.sharpNext = this.sized(gpu, this.sharpNext, W, H);
     // All the sharp picture's tiles show the flow's signs where they stood as it began.
     if (this.land) this.land.flowAt = performance.now();
     // What the layer works out before its draws holds for the whole view, so it is worked out once for all the tiles
@@ -664,7 +672,7 @@ export class MapView {
     this.layer?.prepare(gpu, ox, oy, s, d, d, this.cv.clientWidth, this.cv.clientHeight, this.fireTime(), waiting);
     this.fire?.prepare(gpu, waiting);
     this.drawWhenMade(gpu, waiting);
-    const job = { tiles, xs, d, key: this.viewKey(xs), into: this.sharpNext!, ms: 0, cam: { ...this.cam } };
+    const job = { tiles, xs, d, key: this.viewKey(xs), into: this.spare(gpu, this.sharps, W, H), ms: 0, cam: { ...this.cam } };
     this.sharpening = job;
     this.sharpen(job);
   }
@@ -719,11 +727,12 @@ export class MapView {
     gpu.submit();
   }
 
-  /** Draw on the screen pictures `pics`, each over the last, where the camera puts the squares they hold now, over
-   * the map's background; the last of them covering what is under it by `alpha`. Each fades out towards its edges that
-   * lie inside the screen (picture.wgsl), so a picture never ends on a line. */
-  private compose(gpu: Gpu, pics: Pic[], alpha: number): void {
-    const d = this.drawnDpr(), { s, ox, oy } = this.cam, q = gpu.pass(null, [...this.background(), 1]);
+  /** Draw on the screen, or into texture `into` of the screen's size, pictures `pics`, each over the last, where the
+   * camera puts the squares they hold now, over the map's background; the last of them covering what is under it by
+   * `alpha`. Each fades out towards its edges that lie inside the screen (picture.wgsl), so a picture never ends on a
+   * line. */
+  private compose(gpu: Gpu, pics: Pic[], alpha: number, into: Texture | null = null): void {
+    const d = this.drawnDpr(), { s, ox, oy } = this.cam, q = gpu.pass(into, [...openSea(), 1]);
     pics.forEach((p, i) => {
       // (Shown smaller than it was drawn, the picture reads its mip levels: made the first time.)
       if (!p.mipped && p.t.w > p.w * s * d * (1 + ROUNDED)) { gpu.mipmap(p.t); p.mipped = true; }
@@ -737,28 +746,36 @@ export class MapView {
    * that is the map's edge out to the screen's edge while the map is drawn out to them (a globe's east and west edges
    * wrap), with the part of the source that rectangle reads and the part of the picture that holds the map (uv). */
   private reach(p: Pic, r: number[], d: number): { rect: number[]; src: number[]; keep: Uniforms } {
-    if (!this.fillScreen) return { rect: r, src: [0, 0, 1, 1], keep: new Uniforms(1).vec4(0, 0, 1, 1) };
+    if (!this.fillScreen) return { rect: r, src: [0, 0, 1, 1], keep: new Uniforms(2).vec4(0, 0, 1, 1).vec4(...openSea(), 1) };
     const W = this.cv.clientWidth * d, H = this.cv.clientHeight * d, ew = this.globe === null;
-    const keep = new Uniforms(1).vec4(ew ? Math.max(0, -p.x / p.w) : 0, Math.max(0, -p.y / p.h), ew ? Math.min(1, (this.w - p.x) / p.w) : 1, Math.min(1, (this.h - p.y) / p.h));
+    const keep = new Uniforms(2).vec4(ew ? Math.max(0, -p.x / p.w) : 0, Math.max(0, -p.y / p.h), ew ? Math.min(1, (this.w - p.x) / p.w) : 1, Math.min(1, (this.h - p.y) / p.h)).vec4(...openSea(), 1);
     const x0 = ew && p.x <= 0 ? Math.min(r[0], 0) : r[0], y0 = p.y <= 0 ? Math.min(r[1], 0) : r[1];
     const x1 = ew && p.x + p.w >= this.w ? Math.max(r[0] + r[2], W) : r[0] + r[2], y1 = p.y + p.h >= this.h ? Math.max(r[1] + r[3], H) : r[1] + r[3];
     return { rect: [x0, y0, x1 - x0, y1 - y0], src: [(x0 - r[0]) / r[2], (y0 - r[1]) / r[3], (x1 - r[0]) / r[2], (y1 - r[1]) / r[3]], keep };
   }
 
   /** Show the last picture drawn: where `from` is given (what the screen showed before it), it comes in over that in
-   * `FADE_MS`, a frame at a time; a fade under way goes on from what it came in over. */
+   * the time `nextFade` asks (`FADE_MS` but for a world's frames), a frame at a time; a fade under way goes on from
+   * what it came in over. */
   private present(gpu: Gpu, from: Pic[] | null): void {
-    if (from?.length && !this.fade) this.fade = { from, at: performance.now() };
+    if (from?.length && !this.fade) { this.fade = { from, at: performance.now(), ...this.nextFade }; this.nextFade = { ms: FADE_MS, even: false }; }
     cancelAnimationFrame(this.fadeFrame);
     const paint = () => {
       const look = this.lookKey(), last = this.last;
       if (!last || last.look !== look) return;
-      const f = this.fade, a = f ? Math.min(1, (performance.now() - f.at) / FADE_MS) : 1;
+      const f = this.fade, a = this.faded();
       if (a >= 1) this.fade = null;
-      this.compose(gpu, f && a < 1 ? [...f.from.filter(p => p.look === look), last] : [last], a * a * (3 - 2 * a));
+      this.compose(gpu, f && a < 1 ? [...f.from.filter(p => p.look === look), last] : [last], a);
       if (this.fade) this.fadeFrame = requestAnimationFrame(() => { paint(); gpu.submit(); });
     };
     paint();
+  }
+
+  /** How far the fade under way has come now, as the share the picture shown covers what it comes in over: eased in
+   * and out, or at an even pace (`nextFade`); 1 where none is under way. */
+  private faded(): number {
+    const f = this.fade, a = f ? Math.min(1, (performance.now() - f.at) / f.ms) : 1;
+    return f?.even ? a : a * a * (3 - 2 * a);
   }
 
   /** The tiles (x, y, w, h px) a picture of `w` x `h` px at the screen's pixels is drawn in, each of about
@@ -861,6 +878,36 @@ export class MapView {
     return gpu.texture(label, w, h, MAP_TARGET, 1, Math.floor(Math.log2(Math.max(w, h))) + 1, true);
   }
 
+  /** Of the textures `pool` taken in turns, one that neither the picture shown nor what it comes in over holds, made
+   * `w` x `h`: drawing into it cuts no fade short. */
+  private spare(gpu: Gpu, pool: (Texture | null)[], w: number, h: number): Texture {
+    const held = (t: Texture | null) => t !== null && (this.last?.t === t || this.fade?.from.some(p => p.t === t) || this.fadeFrom?.some(p => p.t === t));
+    const i = Math.max(0, pool.findIndex(t => !held(t)));
+    pool[i] = this.sized(gpu, pool[i], w, h);
+    this.drawingInto(gpu, pool[i]!);
+    return pool[i]!;
+  }
+
+  /** The world's next frame, which comes `gapMs` after this one at the speed asked, comes in over the last at an even
+   * pace in nearly that time (`FRAME_FADE_SHARE`, no more than the time since the last frame came, and no less than
+   * `FADE_MS`): a slow world changes smoothly from month to month. */
+  frameFades(gapMs: number): void {
+    const now = performance.now(), since = now - this.frameAt;
+    this.frameAt = now;
+    this.nextFade = { ms: Math.max(FADE_MS, FRAME_FADE_SHARE * Math.min(gapMs, since, FRAME_FADE_MOST_MS)), even: true };
+    // A fade still under way (the card drew the last frame late) is caught as the screen shows it now, into a picture
+    // of its own, which the next frame comes in over: the map never jumps to the end of a fade.
+    const gpu = this.gpu, f = this.fade, last = this.last, look = this.lookKey();
+    if (gpu && f && last?.look === look) {
+      const t = this.spare(gpu, this.blends, this.gpuCv!.width, this.gpuCv!.height);
+      this.compose(gpu, [...f.from.filter(p => p.look === look), last], this.faded(), t);
+      gpu.submit();
+      this.fade = null;
+      this.last = picOf(t, this.cam, this.drawnDpr(), look);
+    }
+    this.fadeNext();
+  }
+
   /** Draw the map and the layer over it into texture `t` with camera `cam`, `k` of its pixels a css pixel, its detail
    * (the ground's and the plants') chosen as on a screen of `seen` px a css pixel, inside `clip` (x, y, w, h px) where
    * given; false where a program it needs is not made yet (then it is drawn without it). The layer is decided for this
@@ -870,7 +917,7 @@ export class MapView {
     this.cam = { ...cam };
     gpu.begin();
     this.layer?.prepare(gpu, cam.ox, cam.oy, cam.s, k, seen, t.w / k, t.h / k, this.fireTime(), waiting, clip);
-    const p = gpu.pass(t, [...this.background(), 1], clip);
+    const p = gpu.pass(t, [...openSea(), 1], clip);
     this.drawMap(gpu, p, [cam.ox], k, seen, [t.w, t.h], waiting);
     this.layer?.draw(p);
     p.end();
@@ -879,13 +926,6 @@ export class MapView {
     return !waiting.length;
   }
 
-  /** The map's background colour (css `--map-bg`), 0..1, read once: the page's colours do not change. */
-  private bg: number[] | null = null;
-  private background(): number[] {
-    if (this.bg) return this.bg;
-    this.ctx.fillStyle = css('--map-bg');
-    return (this.bg = (this.ctx.fillStyle as string).match(/[0-9a-f]{2}/gi)?.map(c => parseInt(c, 16) / 255) ?? [1, 1, 1]);
-  }
 
   /** Draw the next tile of the sharp picture `job` once the GPU has finished the last, and show the picture once all
    * are; a new frame stops it. */
@@ -900,11 +940,11 @@ export class MapView {
     p.end();
     if (!job.tiles.length) {
       this.sharpening = null; this.sharpOf = job.key;
-      [this.sharp, this.sharpNext] = [this.sharpNext, this.sharp];
-      // (Sharp over the softer picture of the view it replaces, which it comes in over.)
+      this.sharp = job.into;
+      // (Sharp over the softer picture of the view it replaces, or the last frame's, which it comes in over.)
       const before = this.last;
-      this.last = picOf(this.sharp!, job.cam, job.d, this.lookKey());
-      this.present(gpu, before && before.t !== this.sharpNext ? [before] : null);
+      this.last = picOf(this.sharp, job.cam, job.d, this.lookKey());
+      this.present(gpu, before ? [before] : null);
       this.aroundSoon();
     }
     gpu.submit();
@@ -920,7 +960,7 @@ export class MapView {
   }
 
   /** Draw into pass `p` (of `size` px, `k` px a css px, on a screen of `d` px a css px) the
-   * background and the map's shadow, and the live map or the map's squares (a copy at each of `xs`, css px); the live
+   * background, and the live map or the map's squares (a copy at each of `xs`, css px); the live
    * map only once a program for it is made (`seenFrom`, else it adds the one it waits for to `waiting`). */
   private drawMap(gpu: Gpu, p: Pass, xs: number[], k: number, d: number, size: number[], waiting: string[]): void {
     const { cam: { s, oy }, w, h, look } = this;
@@ -947,11 +987,11 @@ export class MapView {
     } else if (this.mapOf) { const squares = this.squares()!; xs.forEach((_, c) => p.draw('earth', { rect: [edge(c), oy * k, edge(c + 1) - edge(c), h * s * k], binds: squares.binds(gpu, look) }, false)); }
   }
 
-  /** Draw into pass `p` (as `drawMap`) the background and the map's shadow on it; where the map is drawn over it
+  /** Draw into pass `p` (as `drawMap`) the background; where the map is drawn over it
    * (`covered`) only outside the map's rectangle `map` (x0, y0, x1, y1 px), which the map covers whole. */
   private drawBackdrop(p: Pass, xs: number[], k: number, size: number[], map: Rect, covered: boolean): void {
     const { cam: { s, ox, oy }, w, h } = this;
-    const backdrop = new Uniforms(3).vec4(...this.background()).vec4(ox * k, oy * k, xs.length * w * s * k, h * s * k).vec4(SHADOW_DROP * k, SHADOW_BLUR * k, SHADOW_DARK);
+    const backdrop = new Uniforms(2).vec4(...openSea()).vec4(ox * k, oy * k, xs.length * w * s * k, h * s * k);
     const [W, H] = size, x0 = Math.min(Math.max(map[0], 0), W), x1 = Math.min(Math.max(map[2], x0), W);
     const y0 = Math.min(Math.max(map[1], 0), H), y1 = Math.min(Math.max(map[3], y0), H);
     const rects = covered ? [[0, 0, W, y0], [0, y1, W, H - y1], [0, y0, x0, y1 - y0], [x1, y0, W - x1, y1 - y0]] : [[0, 0, W, H]];

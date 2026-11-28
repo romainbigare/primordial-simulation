@@ -84,7 +84,7 @@ export function godClasses(kinds: () => StartKind[]): GodClass[] {
       { label: 'Create', icon: 'create', tools: [plant, soon('Mountains', 'mountains', 'A ready-made mountain'), soon('Rivers', 'rivers', 'Draws a river'), soon('Lakes', 'lakes', 'A ready-made lake')] },
       { label: 'Edit', icon: 'edit', tools: [raise, lower, lake, soon('Smooth land', 'smooth', 'Softens rough land')] },
     ] },
-    { label: 'Destruction', icon: 'destruction', categories: [
+    { label: 'Destruction', icon: 'bolt', categories: [
       { label: 'Fire', icon: 'fire', tools: [soon('Meteor shower', 'meteor', 'Rocks fall from the sky'), soon('Volcano', 'volcano', 'A cone that pours lava'), burn] },
       { label: 'Water', icon: 'lake', tools: [soon('Tsunami', 'tsunami', 'A great wave hits the coast'), soon('Flood', 'flood', 'Rivers and lakes spill over'), soon('Drought', 'water-drought', 'Rivers and lakes dry up')] },
       { label: 'Climate', icon: 'heatwave', tools: [

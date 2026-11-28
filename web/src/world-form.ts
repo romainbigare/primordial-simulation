@@ -1,6 +1,9 @@
 // The form of a new live world (the World panel): its seed, size, variety, climate, shape and weather, first from the
 // page's URL (`?seed=1&size=32&variety=8&band=20,65&shape=drawn&weather=strong`), each kept within what the core runs;
 // and the files the page opens: a saved world, or a tape picked or dropped on it.
+import { rampAt, rgb } from './earth';
+import { iconSvg } from './icons';
+import { Choice, chosen, listenPickers, setChoices, setStepper, stepperValue } from './choices';
 
 /** The live world's first size and its least and most, squares a side: the first shows a land with its valleys, a
  * lake and an outlier; the most is the largest island the laws are run on, or on a screen touched with a finger (a
@@ -11,38 +14,66 @@ const LIVE_SIZE = 32, SIZE_LEAST = 8, SIZE_MOST = matchMedia('(pointer: coarse)'
  * and the most the form offers: the page's choice, under the core's most (`cover::SLOTS`, 16, which a cell of several
  * patches may hold whatever the variety). */
 const LIVE_VARIETY = 8, VARIETY_MOST = 12;
+/** What a tap on a stepper moves the size by, squares a side, and the variety by. */
+const SIZE_STEP = 8, VARIETY_STEP = 1;
+/** The most a random seed (the dice) is. */
+const SEED_RANDOM_MOST = 100000;
 /** The climates a live island may have: a name, and the band of latitudes it stands for (south, north), its air the
  * planet's air over that band. The first is the page's. */
 const BANDS: string[][] = [['Wide: 20° to 65°', '20,65'], ['Mild: 30° to 55°', '30,55'], ['Warm: 5° to 50°', '5,50']];
-/** The large shapes a live island may have: a name, and the URL's word for it. The first is the page's. */
-const SHAPES: string[][] = [['Drawn from the seed', 'drawn'], ['One island', 'one']];
-/** The weathers a live island may have: a name, and the URL's word for it (`ew run --weather`). The first is the
+/** The large shapes a live island may have: the URL's word for it, a name, and a picture of its land on the sea. The first
+ * is the page's. */
+const SHAPES: Choice[] = [
+  { value: 'drawn', name: 'Drawn from the seed', note: '', art: shapeArt('M5 12c2-4 7-5 10-2s1 7-3 8-8-2-7-6zM22 20c3-3 8-3 11 0s2 7-3 8-10-2-8-8zM30 5c3-2 8-1 9 3s-3 6-7 5-4-6-2-8z') },
+  { value: 'one', name: 'One island', note: '', art: shapeArt('M8 18c0-7 8-12 17-11 9 1 15 6 14 13s-9 9-18 8S8 24 8 18z') },
+];
+/** The weathers a live island may have: the URL's word for it (`ew run --weather`), a name, and a picture. The first is the
  * page's: strong, the eddies' measured speed; soft, the speed their diffusion alone gives (the core's `soft_weather`). */
-const WEATHERS: string[][] = [['Strong', 'strong'], ['Soft', 'soft']];
+const WEATHERS: Choice[] = [
+  { value: 'strong', name: 'Strong', note: '', art: iconSvg('wind') },
+  { value: 'soft', name: 'Soft', note: '', art: iconSvg('breeze') },
+];
+/** The colours of a climate's picture, from the equator to a pole, evenly: dry land, grass, forest, cold scrub, ice. */
+const ZONES = '#dcbb66 #7fae5e #4f8f4c #9fb08c #e8f2f8'.split(' ').map(rgb);
+/** The latitude of a pole, degrees; and the colours along a climate's picture. */
+const POLE_DEG = 90, BAND_STOPS = 6;
 
 const field = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 
 /** What the form asks of a new world (live.ts `Live.newWorld`). */
 export interface WorldAsked { seed: number; size: number; band: [number, number]; drawn: boolean; variety: number; soft: boolean }
 
+/** A shape's picture: its land `path` (in a box 48 wide and 32 high) in green. */
+function shapeArt(path: string): string {
+  return `<svg class="shape" viewBox="0 0 48 32" aria-hidden="true"><path fill="#5a9a52" d="${path}"/></svg>`;
+}
+
+/** A climate's picture: a strip of the band of latitudes `S,N` it stands for, its south below. */
+function bandArt(band: string): string {
+  const [south, north] = bandOf(band);
+  const stops = Array.from({ length: BAND_STOPS }, (_, k) => {
+    const at = k / (BAND_STOPS - 1);
+    return `rgb(${rampAt(ZONES, (south + (north - south) * at) / POLE_DEG)}) ${100 * at}%`;
+  });
+  return `<i class="band" style="background:linear-gradient(to top,${stops.join(',')})"></i>`;
+}
+
 /** Fill the form from the URL's query `q`, else the page's first choices. */
 export function fillForm(q: URLSearchParams): void {
   field<HTMLInputElement>('seed').value = q.get('seed') ?? '1';
-  Object.assign(field<HTMLInputElement>('size'), { min: String(SIZE_LEAST), max: String(SIZE_MOST), value: q.get('size') ?? String(LIVE_SIZE) });
-  Object.assign(field<HTMLInputElement>('variety'), { min: '1', max: String(VARIETY_MOST), value: q.get('variety') ?? String(LIVE_VARIETY) });
+  setStepper(field('size'), Math.floor(+(q.get('size') ?? LIVE_SIZE)), SIZE_LEAST, SIZE_MOST, SIZE_STEP);
+  setStepper(field('variety'), Math.floor(+(q.get('variety') ?? LIVE_VARIETY)), 1, VARIETY_MOST, VARIETY_STEP);
   // The climate: a band of latitudes the island stands for, from the URL's `band=S,N` or the first preset (`BANDS`).
-  const bands = field<HTMLSelectElement>('band'), asked = q.get('band');
+  const asked = q.get('band');
   const presets = asked && !BANDS.some(b => b[1] === asked) ? [...BANDS, [`${asked.replace(',', '° to ')}°`, asked]] : BANDS;
-  bands.innerHTML = presets.map(([name, v]) => `<option value="${v}">${name}</option>`).join('');
-  bands.value = asked ?? BANDS[0][1];
+  setChoices(field('band'), presets.map(([name, value]) => {
+    const [title, note = ''] = name.split(': ');
+    return { value, name: title, note, art: bandArt(value) };
+  }), asked ?? BANDS[0][1]);
   // The large shape: from the URL's `shape=one|drawn` or the first (`SHAPES`).
-  const shapes = field<HTMLSelectElement>('shape');
-  shapes.innerHTML = SHAPES.map(([name, v]) => `<option value="${v}">${name}</option>`).join('');
-  shapes.value = SHAPES.some(s => s[1] === q.get('shape')) ? (q.get('shape') as string) : SHAPES[0][1];
+  setChoices(field('shape'), SHAPES, SHAPES.some(s => s.value === q.get('shape')) ? (q.get('shape') as string) : SHAPES[0].value);
   // The weather: from the URL's `weather=strong|soft` or the first (`WEATHERS`).
-  const weathers = field<HTMLSelectElement>('weather');
-  weathers.innerHTML = WEATHERS.map(([name, v]) => `<option value="${v}">${name}</option>`).join('');
-  weathers.value = WEATHERS.some(s => s[1] === q.get('weather')) ? (q.get('weather') as string) : WEATHERS[0][1];
+  setChoices(field('weather'), WEATHERS, WEATHERS.some(s => s.value === q.get('weather')) ? (q.get('weather') as string) : WEATHERS[0].value);
 }
 
 /** The band of latitudes `S,N`, degrees, south first; [NaN, NaN] (the core's default band, its edges closed) for none,
@@ -56,22 +87,24 @@ function bandOf(text: string | null): [number, number] {
 export function readForm(): WorldAsked {
   return {
     seed: Math.max(0, Math.floor(+field<HTMLInputElement>('seed').value) || 0),
-    size: Math.min(SIZE_MOST, Math.max(SIZE_LEAST, Math.floor(+field<HTMLInputElement>('size').value) || LIVE_SIZE)),
-    variety: Math.min(VARIETY_MOST, Math.max(1, Math.floor(+field<HTMLInputElement>('variety').value) || LIVE_VARIETY)),
-    band: bandOf(field<HTMLSelectElement>('band').value),
-    drawn: field<HTMLSelectElement>('shape').value === 'drawn',
-    soft: field<HTMLSelectElement>('weather').value === 'soft',
+    size: Math.min(SIZE_MOST, Math.max(SIZE_LEAST, stepperValue(field('size')) || LIVE_SIZE)),
+    variety: Math.min(VARIETY_MOST, Math.max(1, stepperValue(field('variety')) || LIVE_VARIETY)),
+    band: bandOf(chosen(field('band'))),
+    drawn: chosen(field('shape')) === 'drawn',
+    soft: chosen(field('weather')) === 'soft',
   };
 }
 
-/** A new world (`fresh`) as the form is sent or its choices change; a saved world (`open`, its gzip) as one is picked;
- * a tape (`tape`, its gzip) as one is picked or dropped on the page. */
+/** A new world (`fresh`) as the form is sent; a saved world (`open`, its gzip) as one is picked; a tape (`tape`, its gzip)
+ * as one is picked or dropped on the page. */
 export function listenForm(fresh: () => void, open: (gz: ArrayBuffer) => void, tape: (gz: ArrayBuffer) => void): void {
   const picked = (to: (gz: ArrayBuffer) => void) => (e: Event) => { const f = (e.target as HTMLInputElement).files?.[0]; if (f) f.arrayBuffer().then(to); };
   field<HTMLInputElement>('saved').onchange = picked(open);
   field<HTMLInputElement>('file').onchange = picked(tape);
-  field<HTMLFormElement>('live').onsubmit = e => { e.preventDefault(); fresh(); };
-  for (const id of ['band', 'shape', 'weather']) field<HTMLSelectElement>(id).onchange = () => fresh();
+  const form = field<HTMLFormElement>('live');
+  listenPickers(form);
+  field('dice').onclick = () => { field<HTMLInputElement>('seed').value = String(Math.floor(Math.random() * SEED_RANDOM_MOST)); };
+  form.onsubmit = e => { e.preventDefault(); fresh(); };
   // (Entering and leaving the page's elements while dragging: the drop zone shows while the drag is over the page.)
   let depth = 0;
   const zone = field('drop');
