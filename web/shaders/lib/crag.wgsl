@@ -16,7 +16,13 @@ const CLOD = 0.06; const CLOD_M = 0.5;
 // apart, `CRUST_W` of their spacing wide, darker by up to `CRUST_DARK`, as far as it shrinks when it dries: by its fine
 // grain and `SILT_SHRINK` of its middle grain, all of it from a share `SHRINK_FULL` (clay shrinks and swells, sand
 // does not; Grossman and others 1968).
-const SOIL_LOW = 0.12; const SOIL_HOLLOW = 0.12; const SOIL_MOTTLE = 0.07; const SOIL_PATCH_M = 40.0; const GRIT = 0.1; const GRIT_M = 0.035; const SAND_GRIT = 1.5;
+const SOIL_LOW = 0.06; const SOIL_HOLLOW = 0.1; const SOIL_MOTTLE = 0.07; const SOIL_PATCH_M = 40.0; const GRIT = 0.1; const GRIT_M = 0.035; const SAND_GRIT = 1.5;
+// The crust cracks most in the lowest of the basins, where the fines settle as a pond dries (`low.x` under
+// `CRUST_LOW.x`, none over `.y`; `CRUST_HIGH` as much elsewhere).
+const CRUST_LOW = vec2f(0.15, 0.45); const CRUST_HIGH = 0.25;
+// A burn's ash and char lie thin over the ground (colour.wgsl `ground_of`): its grain shows through by this share of
+// its lightness.
+const SCAR_GRAIN = 0.8;
 const CRUST_WET = 0.35; const CRUST_M = 1.6; const CRUST_W = 0.035; const CRUST_DARK = 0.45;
 const SILT_SHRINK = 0.3; const SHRINK_FULL = 0.35;
 // Under a closed canopy the bare ground is litter: its colour times `LITTER_TINT`, up to `LITTER` of it, and in the
@@ -65,11 +71,14 @@ const BELOW_LEAST = 0.2;
 // pavement), the more the thinner, none from `PAVEMENT_LOOSE_M` deep, none on a deposit (from memory): blocks of the
 // scree's in `PAVEMENT` of its places, and the lightness of the rock's photograph, `LAG_SEEN` of it (colour.wgsl
 // `ground_of`).
-const PAVEMENT = 0.8; const PAVEMENT_LOOSE_M = 2.0; const LAG_SEEN = 0.6;
+const PAVEMENT = 0.8; const PAVEMENT_LOOSE_M = 2.0; const LAG_SEEN = 0.35;
 // How far spot p's loose ground is a lag of stones, 0..1.
 fn lag_of(p: Spot) -> f32 { return (1.0 - ease(0.0, PAVEMENT_LOOSE_M, p.loose)) * (1.0 - laid_share(p)); }
 // A scree's blocks are `SCREE_LIFT` times as light as their bed's face: freshly broken, not yet weathered (from memory).
 const SCREE_LIFT = 1.25;
+// A ledge's riser is bare bed by `LEDGE_BARE` (relief.wgsl `ledges`), and the blocks it sheds lie at its foot in
+// `LEDGE_STONES` of a scree's places.
+const LEDGE_BARE = 0.8; const LEDGE_STONES = 0.3;
 const STONES_ON_BED = 0.25; const SUNK_MOST = 0.55; const SUNK_LOOSE_M = 0.5;
 const STONE_SEEN = 2.5; const COBBLE_M = 0.65; const BED_SUNK = 0.3;
 
@@ -100,7 +109,7 @@ fn floor_of(c: vec3f, e: f32, canopy: f32, wet: f32, grain: vec4f, low: vec2f) -
   out *= 1.0 + open * m;
   let grit = shows_at(2.0 * GRIT_M, e);
   if (grit > 0.0) { out *= 1.0 + GRIT * (1.0 + SAND_GRIT * grain.x) * open * grit * noise_l(lat_turned(GRIT_M, vec2f(1.0)), 58).x; }
-  let dry = open * ease(CRUST_WET, 0.0, wet) * shrinks(grain) * shows_at(CRUST_W * CRUST_M, e);
+  let dry = open * ease(CRUST_WET, 0.0, wet) * shrinks(grain) * shows_at(CRUST_W * CRUST_M, e) * mix(CRUST_HIGH, 1.0, ease(CRUST_LOW.y, CRUST_LOW.x, low.x));
   if (dry > 0.0) {
     let a = noise_l(lat_turned(CRUST_M, vec2f(7.0)), 59).x;
     let b = noise_l(lat_turned(CRUST_M / 3.0, vec2f(11.0)), 60).x;

@@ -110,7 +110,7 @@ fn land_spots(at: vec2f, e: f32) -> Spots {
   let laid = laid_at(place);
   let reach = sample_at(g);
   var q = discharge_of(reach);
-  let fine = relief(e, GullyGround(g.slope, bare, loose, laid.deposit.x, g.twi, min(g.h - earth.view.z, over_ponds(g, 0.0)), g.d, q));
+  let fine = relief(e, GullyGround(g.slope, bare, loose, laid.deposit.x, g.twi, min(g.h - earth.view.z, over_ponds(g, 0.0)), g.d, q), g.h);
   // The waves' swash follows the shore as the tiles draw it: the relief's bumps would break its line into specks.
   let tiled = g;
   // The relief moves the ground's height as much as the ground drawn is steep (`RELIEF_EDGE_SLOPE`): on a flat shore a
@@ -186,7 +186,7 @@ fn land_spots(at: vec2f, e: f32) -> Spots {
   // Herbs that stand in liquid deeper than they are tall float their leaves on it (afloat.wgsl), where their roots
   // reach (draw.wgsl `stands_in`): over the share of the ground they cover.
   p.pads = cf.herbs * ease(cf.wet.w, FLOAT_TALL * cf.wet.w, p.depth) * stands_in(p.depth, cf.wet.z);
-  p.rock = bare;
+  p.rock = max(bare, LEDGE_BARE * fine.ledge.x);
   p.bed = vec3f(0.0);
   // Its channel's stones (`stony`), and the scree's place below the bed that sheds it: where the loose ground deepens
   // down the slope. The largest stone the channel moves and its reach's slope grow evenly along it.
@@ -237,6 +237,7 @@ fn land_spots(at: vec2f, e: f32) -> Spots {
   p.hollow_d = vec2f(dpdx(fine.hollow), dpdy(fine.hollow));
   p.basin = fine.basin;
   p.wash = fine.wash;
+  p.ledge_foot = fine.ledge.y;
   p.low = cf.low;
   // The depth less the film, signed (under the ground drawn: minus its height over the level, as the share of the point
   // that is the ponds' weighs it), over the depth's change across a pixel.
