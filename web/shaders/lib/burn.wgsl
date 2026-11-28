@@ -102,10 +102,10 @@ fn burnt_field(c: vec4f, low: f32, g: vec4f, scar: f32) -> vec4f {
 // thin off the rises: `ASH_LOW` times the scar's ash in the lowest of the hollows (`Spot.hollow`) to `ASH_HIGH` on the
 // highest. The scorched soil is its own soil burnt: `SCORCH_SOIL` of the way from `SCORCHED` to the soil's colour times
 // `SCORCH_TINT` (a soil's iron reddens and its organic matter chars, Certini 2005).
-const SCAR_ISLAND_M = 60.0; const SCAR_ISLAND_OCTAVES = 3; const SCAR_NOISE = 95; const SCAR_ISLAND_EDGE = 0.06;
+const SCAR_ISLAND_M = 60.0; const SCAR_ISLAND_OCTAVES = 2; const SCAR_NOISE = 95; const SCAR_ISLAND_EDGE = 0.06;
 const ASH_LOW = 1.5; const ASH_HIGH = 0.4; const SCORCH_SOIL = 0.85; const SCORCH_TINT = vec3f(0.78, 0.6, 0.5);
 // A fire scorches the soil unevenly, as its fuel lay: the scorch is `SCORCH_PATCHY` of itself either way over the
-// islands' noise of a second stream (so not with the islands), a wash of scorched and spared soil.
+// islands' noise, deepest in the islands' hearts.
 const SCORCH_PATCHY = 0.6;
 
 // The Earth view's floor `c` (colour.wgsl `ground_of`) under the scar at spot p: its scorched soil, its char, its ash
@@ -118,7 +118,7 @@ fn burnt_floor(c: vec3f, p: Spot) -> vec4f {
   let n = smoothstep(-EVEN_ONE, EVEN_ONE, ragged(p.at, p.e, SCAR_ISLAND_M, SCAR_ISLAND_OCTAVES, SCAR_NOISE));
   s.x = mix(s.x, smoothstep(n - SCAR_ISLAND_EDGE, n + SCAR_ISLAND_EDGE, s.x), shows_at(SCAR_ISLAND_M, p.e));
   s.z = clamp(s.z * mix(ASH_LOW, ASH_HIGH, p.hollow), 0.0, 1.0);
-  s.w = clamp(s.w * (1.0 + SCORCH_PATCHY * ragged(p.at, p.e, SCAR_ISLAND_M, SCAR_ISLAND_OCTAVES, SCAR_NOISE + SCAR_ISLAND_OCTAVES)), 0.0, 1.0);
+  s.w = clamp(s.w * (1.0 + SCORCH_PATCHY * (1.0 - 2.0 * n)), 0.0, 1.0);
   let near = shows_at(CHAR_PHOTO_M, p.e);
   var char_rgb = CHAR;
   var char_share = s.y;
