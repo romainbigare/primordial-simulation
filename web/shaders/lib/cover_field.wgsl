@@ -704,6 +704,10 @@ fn cover_field(at: vec2f, e: f32, b: Beneath) -> CoverAt {
       reeds = reeds_of(place, lushed(min(swarded.a * hold.w, 1.0), b.lush));
     }
     var filled = mix(seen.a, max(seen.a, REED_FILL), reeds);
+    // Their colour: the low plants' own, and on the ground the reeds fill past them the reeds' own, the sward's tinted
+    // (as near, `sward`), so a reed where the clumps leave no low plant at the point has a colour (none is black).
+    var colour = seen.rgb / max(seen.a, 1e-6) * mix(vec3f(1.0), REED_TINT, reeds);
+    if (filled > seen.a) { colour = mix(colour, swarded.rgb / max(swarded.a, 1e-6) * REED_TINT, (filled - seen.a) / filled); }
     // Its tussocks and bushes as specks (`SPECK_LEAST_PX`), bare specks between them where it is thin.
     var tone = 1.0;
     let speck_w = SPECK_LEAST_PX * e;
@@ -712,7 +716,7 @@ fn cover_field(at: vec2f, e: f32, b: Beneath) -> CoverAt {
       filled = low_specks.on;
       tone = mix(1.0, low_specks.tone, TUSSOCK_FAR_LIT);
     }
-    seen = vec4f(seen.rgb / max(seen.a, 1e-6) * mix(vec3f(1.0), REED_TINT, reeds) * lush_hue(b.lush) * drift * clump_light(lc, mean * (1.0 - closed)) * tone * filled, filled);
+    seen = vec4f(colour * lush_hue(b.lush) * drift * clump_light(lc, mean * (1.0 - closed)) * tone * filled, filled);
     dst = mix(dst, vec4f(seen.rgb * (1.0 - SWARD_SHADE * crowns_here), seen.a), far);
   }
   dst = lattice_field(at, e, STANDS, trees, wide, b, hold[STANDS], dst, tc, 0.0, 0.0);
