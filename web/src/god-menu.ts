@@ -87,7 +87,7 @@ export class GodMenu {
       this.panel.classList.toggle('listing', this.listing);
       this.list.mark(t);
       this.hint.textContent = t?.hint ?? 'Pick a tool in the list.';
-      if (lost) this.list.jump(0, false);
+      if (lost) this.list.jump(0);
     }
     this.bar.querySelector<HTMLButtonElement>('.undo')?.toggleAttribute('disabled', !s.undoable);
     this.why.textContent = t?.why(s.probe) ?? '';
@@ -101,7 +101,7 @@ export class GodMenu {
   private opened(): void {
     this.choosing = false;
     this.again();
-    if (this.listing) this.list.jump(this.list.classOf(this.state?.tool ?? null), false);
+    if (this.listing) this.list.jump(this.list.classOf(this.state?.tool ?? null));
   }
 
   /** The big button's face: the tool's icon and words in its ink; with no tool on, a plain one that asks for one. */
