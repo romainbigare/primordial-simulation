@@ -29,8 +29,8 @@ const BUSH_SHADOW = 0.3;
 // half width across (measured on the sprites: the crown takes their upper four fifths).
 const CROWN_MID = 0.42; const CROWN_HALF = 0.42;
 // A crown's own leaves show from this many pixels across, fully from the second (`model_plant`).
-const LEAF_GRAIN_PX = vec2f(10.0, 20.0);
-const CROWN_DOME_PX = vec2f(5.0, 10.0);
+const LEAF_GRAIN_PX = vec2f(5.0, 10.0);
+const CROWN_DOME_PX = vec2f(4.0, 8.0);
 
 // The sprites a plant of q's kind is drawn from, by its numbers (the first and how many). Its family comes from its
 // kind's genes alone, each plant crossing a border between families by its own draw (`set_draw`, `under_edge`), so a

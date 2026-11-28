@@ -78,8 +78,8 @@ fn speck_lattice(at_m: vec2f, side: f32, turn: f32, share: f32, e: f32, k: i32) 
 // size by `GRAIN_FALL` of that), the shade between them `GRAIN_GAP` darker; each dome lighter or darker by up to
 // `GRAIN_TREE_TONE` and yellower or bluer by up to `GRAIN_TREE_HUE` (`GRAIN_HUE` a unit) by its own draw. They show as
 // far as a dome takes from `GRAIN_PX`.x pixels across, fully from `.y` (a smaller dome reads as noise), and melt into
-// their mean as it grows from `GRAIN_NEAR_PX`.x to `.y` pixels (near, the trees' marks are the crowns: a dome that wide
-// reads as a flat disc laid over them and over the floor between them). A size lies on
+// their mean as it grows from `GRAIN_NEAR_PX`.x to `.y` pixels (from there the trees' marks are the crowns, their own
+// leaves showing, models.wgsl `LEAF_GRAIN_PX`: a dome laid over them and over the floor between them reads as a disc). A size lies on
 // the specks' lattices of `SPECK_BASE_M` times a power of two (`speck_lattice`, every cell holding one), the two about
 // it blended over the middle `GRAIN_BLEND` of the octave between them (a lattice whose cells followed the width would
 // shift by whole cells over a small change of it and show noise; a wider blend lays two sizes of domes over each other
@@ -88,7 +88,7 @@ fn speck_lattice(at_m: vec2f, side: f32, turn: f32, share: f32, e: f32, k: i32) 
 // its blobs of the first size cover (`CanopyGrain`). The field far away (cover_field.wgsl `lattice_field`) and the
 // marks near (cover.wgsl `marks_over`) lay it alike, so a stand keeps its blobs from the field to the single trees.
 const GRAIN_CROWNS = 1.0; const GRAIN_STEP = 4.0; const GRAIN = 0.8; const GRAIN_FALL = 0.7; const GRAIN_GAP = 0.3;
-const GRAIN_ON = 0.67; const GRAIN_PX = vec2f(2.0, 4.0); const GRAIN_NEAR_PX = vec2f(32.0, 96.0); const GRAIN_STREAM = 250;
+const GRAIN_ON = 0.67; const GRAIN_PX = vec2f(2.0, 4.0); const GRAIN_NEAR_PX = vec2f(5.0, 10.0); const GRAIN_STREAM = 250;
 const GRAIN_BLEND = 0.3;
 const GRAIN_EMERGENT = 0.25;
 const GRAIN_TREE_TONE = 0.12; const GRAIN_TREE_HUE = 0.12; const GRAIN_HUE = vec3f(0.6, 0.15, -0.9);
