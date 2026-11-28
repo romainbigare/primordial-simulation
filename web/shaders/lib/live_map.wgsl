@@ -115,7 +115,7 @@ fn land_spots(at: vec2f, e: f32) -> Spots {
   let laid = laid_at(place);
   let reach = g.channel;
   var q = discharge_through(reach);
-  let fine = relief(e, GullyGround(g.slope, bare, loose, laid.deposit.x, g.twi, min(g.h - earth.view.z, over_ponds(g, 0.0)), g.d, q));
+  let fine = relief(e, GullyGround(g.slope, bare, loose, laid.deposit.x, g.twi, min(g.h - earth.view.z, over_ponds(g, 0.0))));
   // The waves' swash follows the shore as the tiles draw it: the relief's bumps would break its line into specks.
   let tiled = g;
   // The relief moves the ground's height as much as the ground drawn is steep (`RELIEF_EDGE_SLOPE`): on a flat shore a

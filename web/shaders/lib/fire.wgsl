@@ -48,6 +48,17 @@ fn snag_kg(h: f32) -> f32 { return SNAG_KG * pow(max(h, 0.5) / SNAG_KG_TALL_M, 4
 const DEAD_SPECK = 0.22;
 fn dead_seen_w(h: f32) -> f32 { return DEAD_SPECK * h; }
 
+// The dead trees a cell `side` m across of the trees' lattice holds on the mean at `at`, where their walls stand
+// `per_m2` stems a m² (walls over `snag_kg`): in clumps `DEAD_CLUMP_M` across (noise stream `DEAD_CLUMP_NOISE`, twice
+// the mean in a clump's heart, none between them). Near, a cell draws one dead tree at most, with this as its chance
+// (mark.wgsl `dead_decided`); far, the specks are as many as those trees (burn.wgsl `dead_far`), so the one gives way
+// to the other with the same count.
+const DEAD_CLUMP_M = 40.0; const DEAD_CLUMP_NOISE = 97;
+fn dead_in_cell(at: vec2f, per_m2: f32, side: f32) -> f32 {
+  let clump = 2.0 * smoothstep(-EVEN_ONE, EVEN_ONE, noise_turned(at / DEAD_CLUMP_M, DEAD_CLUMP_NOISE));
+  return clump * per_m2 * side * side;
+}
+
 // Char, the black of a fresh burn, reflectance, linear (charred litter and soil reflect 3 to 6 % of visible light:
 // Smith and Hudak 2005, Roy and others 2010, read).
 const CHAR = vec3f(0.022, 0.020, 0.019);

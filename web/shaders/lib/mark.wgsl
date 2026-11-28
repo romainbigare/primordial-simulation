@@ -92,7 +92,7 @@ fn foot(at: vec2f) -> Foot {
   let pixel = vec4f(pix_origin, pix_local);
   pix_origin = 1024.0 * floor(at / 1024.0);
   pix_local = at - pix_origin;
-  let cut = gullies(cover.seen.x, GullyGround(g.slope, bed_shows(loose), loose, laid_at(place).deposit.x, g.twi, over_ponds(g, 0.0), g.d, discharge_through(g.channel)));
+  let cut = gullies(cover.seen.x, GullyGround(g.slope, bed_shows(loose), loose, laid_at(place).deposit.x, g.twi, over_ponds(g, 0.0)));
   pix_origin = pixel.xy;
   pix_local = pixel.zw;
   let lush = lush_of(g.twi, g.slope, place.n, 0.0, vec2f(cut.spur, cut.fold));
@@ -444,9 +444,8 @@ fn dead_code() -> u32 { return u32(i32(land.map.y) * i32(land.map.z) * kinds_n()
 // The dead tree cell k of lattice l may hold (snag.wgsl; its kind -1: none), the dead trees its cells hold on the
 // mean (0: none) and the height of the stems that died, m: on the trees' lattice, on the ground of the patch whose plants flames killed whole and whose walls
 // still stand there (the patch the fire made: cover_field.wgsl `foot_patch`, `patch_dead`), as many as those walls make
-// (`snag_kg`, each as heavy as a stem of its height), in clumps (`DEAD_CLUMP_M` across) inside it; as tall as the plants
-// that died, broken down by the years since they died (`snag_of`). `fp` is the patch at its foot (`foot_patch`).
-const DEAD_CLUMP_M = 40.0;
+// (`snag_kg`, each as heavy as a stem of its height), in clumps inside it (fire.wgsl `dead_in_cell`); as tall as the
+// plants that died, broken down by the years since they died (`snag_of`). `fp` is the patch at its foot (`foot_patch`).
 struct Dead { q: Snag, mean: f32, tall: f32 }
 fn dead_at(l: i32, k: vec2f, fp: vec3i) -> Dead {
   var out = Dead(Snag(-1, 0, 0.0, 0.0, 1.0, vec3f(1.0), 0.0), 0.0, 0.0);
@@ -455,9 +454,8 @@ fn dead_at(l: i32, k: vec2f, fp: vec3i) -> Dead {
   let dead = patch_dead(fp);
   if (dead.x <= 0.0 || dead.y <= 0.0) { return out; }
   let side = cover.grid[l].z;
-  let clump = 2.0 * smoothstep(-EVEN_ONE, EVEN_ONE, noise_turned(at / DEAD_CLUMP_M, 97));
   out.q = snag_of(cover.base[l].xy + vec2i(k), dead.z, dead.y, cover.reach[l].x * side, (cover.grid[l].w + cover.reach[l].x) * side);
-  out.mean = clump * dead.x * side * side / snag_kg(dead.y);
+  out.mean = dead_in_cell(at, dead.x / snag_kg(dead.y), side);
   out.tall = dead.y;
   return out;
 }
