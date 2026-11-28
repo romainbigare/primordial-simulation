@@ -61,12 +61,11 @@ const SOIL_SHORT_M = vec2f(500.0, 100.0); const SOIL_SHORT_CUT = 0.75; const SOI
 // Over `VARY_M` the gullies' depth varies by up to `VARY_DEPTH` either way and their crests' sharpness by `VARY_SHARP`:
 // arêtes in one range, soft shoulders in the next.
 const VARY_M = 3500.0; const VARY_DEPTH = 0.7; const VARY_SHARP = 0.9;
-// Calm ground, eased between the two numbers: a gentle slope (rise over run), wet ground (wetness index), a shore (m
-// over the level of the sea or of the ponds about it: a gully cut under it would fill with their liquid); and a valley's floor, `CALM_CHANNEL_M` m from its channel's line where it carries `CALM_Q.y`
-// m³/s (that of about 10 km² drained), `CALM_CHANNEL_GROW` times wider per tenfold more, none for channels under
-// `CALM_Q.x` (about 1 km²: a small channel runs in its gully's floor).
+// Calm ground, eased between the two numbers: a gentle slope (rise over run: a valley's floor, a plain), wet ground
+// (wetness index), a shore (m over the level of the sea or of the ponds about it: a gully cut under it would fill with
+// their liquid). Each is a field smooth across the map (a rule read on the nearest texel's channel would end on the
+// straight line where the texels stop holding that channel).
 const CALM_SLOPE = vec2f(0.06, 0.3); const CALM_TWI = vec2f(12.0, 16.0); const CALM_SHORE_M = vec2f(0.0, 15.0);
-const CALM_CHANNEL_M = vec2f(40.0, 160.0); const CALM_CHANNEL_GROW = 0.8; const CALM_Q = vec2f(0.008, 0.08);
 // The gullies' share of the point (`Gullies.spur`, `fold`) is all of it from walls that slope this much in sum, the
 // rills' (`Gullies.rill`) from `RILL_SEEN`.
 const GULLY_SEEN = 0.3; const RILL_SEEN = 0.1;
@@ -81,9 +80,8 @@ const GULLY_STREAM = 300; const VARY_STREAM = 340; const RILL_DRAWS = 20;
 
 // The ground the gullies cut: its slope (east, south; rise over run), the share of its bed that shows (rock.wgsl
 // `bed_shows`), its loose ground and the load laid on it, m, its wetness index, its height over the level of the
-// standing liquid about it (the sea's or its ponds'), m, the distance to its channel's line, m, and that channel's
-// discharge, m³/s.
-struct GullyGround { slope: vec2f, bare: f32, loose: f32, laid: f32, twi: f32, over_level: f32, channel_d: f32, q: f32 }
+// standing liquid about it (the sea's or its ponds'), m.
+struct GullyGround { slope: vec2f, bare: f32, loose: f32, laid: f32, twi: f32, over_level: f32 }
 // The gullies: their height, m, and slope east and south; how high the point stands in them, 0 a floor to 1 a spur
 // (`spur`, of all octaves; `fold`, of the octaves weighted by their length, each as a round wave: the broad hollows),
 // 0.5 where none is cut; how high it stands in its rills (`rill`, as `spur`); and the share of the point a wash's pale
@@ -202,14 +200,10 @@ fn braids(e: f32, gg: GullyGround) -> f32 {
   return gentle * out;
 }
 
-// How far ground `gg` is cut, 0 (calm: a plain, a wet flat, a channel's floor, a shore, under liquid) .. 1.
+// How far ground `gg` is cut, 0 (calm: a plain, a valley's floor, a wet flat, a shore, under liquid) .. 1.
 fn gully_calm(gg: GullyGround) -> f32 {
-  let q = max(gg.q, 1e-12);
-  let grow = 1.0 + CALM_CHANNEL_GROW * max(log(q / CALM_Q.y) / log(10.0), 0.0);
-  let off_floor = ease(CALM_CHANNEL_M.x * grow, CALM_CHANNEL_M.y * grow, gg.channel_d);
-  let channel = mix(1.0, off_floor, ease(log(CALM_Q.x), log(CALM_Q.y), log(q)));
   return ease(CALM_SLOPE.x, CALM_SLOPE.y, length(gg.slope)) * (1.0 - ease(CALM_TWI.x, CALM_TWI.y, gg.twi))
-    * ease(CALM_SHORE_M.x, CALM_SHORE_M.y, gg.over_level) * channel;
+    * ease(CALM_SHORE_M.x, CALM_SHORE_M.y, gg.over_level);
 }
 
 // The gullies of ground `gg` seen at `e` m a pixel.
