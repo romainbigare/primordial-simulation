@@ -22,7 +22,7 @@ const GULLY_K = 1.0; const RILL_K = 1.0;
 // at 1), so a few run deep and most are faint or none; and they are cut only on bare and thin ground (none from loose
 // ground `RILL_LOOSE_M.y` deep, all under `.x`) and on slopes (none under `RILL_SLOPE.x`, all from `.y`, rise over
 // run): soil creeps and a gentle slope sheds its water as a sheet (Horton 1945).
-const RILL_FEW = 0.45; const RILL_LOOSE_M = vec2f(0.3, 1.5); const RILL_SLOPE = vec2f(0.1, 0.35); const GULLY_DECAY = 0.9; const GULLY_STEEP_MOST = 0.8; const WALL_MOST = 0.7;
+const RILL_FEW = 0.6; const RILL_LOOSE_M = vec2f(0.3, 1.5); const RILL_SLOPE = vec2f(0.1, 0.35); const GULLY_DECAY = 0.9; const GULLY_STEEP_MOST = 0.8; const WALL_MOST = 0.7;
 // A cell is `GULLY_PER_CELL` wavelengths across; its point moves up to `GULLY_JITTER` of a cell; its wavelength is the
 // octave's times 2^(+-`WAVE_VARY`/2) and its gullies bend by up to `BEND` of a cell across per cell along, so no two
 // cells comb the slope alike.
@@ -38,8 +38,13 @@ const GULLY_PER_CELL = 1.5; const GULLY_JITTER = 0.6; const WAVE_VARY = 0.5; con
 const NORM_SOFT = 0.3; const FORK_FADE = 0.45; const SHARP_FLOOR = 0.15; const CREASE_PX = 1.0;
 const ROUND_LONG_M = vec2f(1000.0, 4000.0);
 // The fall line that steers an octave, and the slope drawn, still fall along the ground's own fall line by
-// `KEEP_FALL` of its slope (no closed pit or knob), the hold rounded over `KEEP_SOFT` of it.
-const KEEP_FALL = 0.35; const KEEP_SOFT = 0.05;
+// `KEEP_FALL` of its slope (no closed pit or knob), the hold rounded over `KEEP_SOFT` of it. That fall line is the
+// tiles' for the octaves from `STEER_M.x` long down and the squares' (land.wgsl `land_fall_at`, as steep as the
+// tiles') from `.y` up: a long octave's phase, kilometres from its cell's point, turns by radians for a few degrees of
+// its way, so steered by the tiles' slope, which swings about each valley and step, it drew slugs, lenses and rings
+// a few hundred metres across. Where the squares' fall is gentler than `STEER_LEAST` (rise over run: a plateau, a
+// basin), its way is no surer than the tiles', and the tiles' steer.
+const KEEP_FALL = 0.35; const KEEP_SOFT = 0.05; const STEER_M = vec2f(1000.0, 2000.0); const STEER_LEAST = 0.05;
 // An octave shows fully from 9 pixels a wave and none under 3: `shows_at` of this share of its wavelength.
 const GULLY_SHOW = 0.444;
 // Loose ground `SOIL_LOOSE_M` deep (less of it from slope `SOIL_STEEP.x` to `.y`: steep ground is cut whatever covers
@@ -147,6 +152,51 @@ fn gully_wave(wave: f32, across: vec2f, rot: mat2x2f, stream: i32, rill: bool) -
   return o;
 }
 
+// Gentle ground, where the gullies are not cut (none from a slope of `BRAID_SLOPE.y`, all under `.x`), is crossed by
+// the shallow threads of its sheet floods: the floors of the gullies' waves (`gully_wave`) in `BRAID_OCTAVES` octaves
+// from `BRAID_LONGEST_M` long, each `GULLY_STEP` times shorter, running down the squares' fall (land.wgsl
+// `land_fall_at`, which turns slowly: a wave's phase stays whole), uncut, each a pale thread `BRAID_HALF_M` to each
+// side of its floor where the cells' waves agree (they fork, join and end as a braid's threads do), `BRAID_THREADS` of
+// each octave as strong as the last; about the first octave's threads lie the pale fans of the sheet wash, out to
+// `SHEET_M`, `SHEET` of a wash's paleness. An octave fades as its wave takes under a few pixels.
+const BRAID_SLOPE = vec2f(0.06, 0.15); const BRAID_OCTAVES = 2; const BRAID_LONGEST_M = 70.0; const BRAID_HALF_M = 0.6;
+const BRAID_THREADS = 0.6; const SHEET_M = 5.0; const SHEET = 0.3; const BRAID_STREAM = 330;
+
+// The share of a pixel `e` m wide a pale line `half` m to each side of its middle takes, `d` m from it: as wide as a
+// pixel where narrower, as pale on the mean (a wash's, a thread's).
+fn pale_line(d: f32, half: f32, e: f32) -> f32 {
+  let spread = max(half, WASH_PX * e);
+  return (1.0 - smoothstep(0.5 * spread, spread, d)) * half / spread;
+}
+
+// The share of the point the threads and fans of gentle ground `gg` take (a wash's, `Gullies.wash`), seen at `e` m a
+// pixel.
+fn braids(e: f32, gg: GullyGround) -> f32 {
+  let gentle = 1.0 - ease(BRAID_SLOPE.x, BRAID_SLOPE.y, length(gg.slope));
+  if (gentle <= 0.0 || shows_at(GULLY_SHOW * BRAID_LONGEST_M, e) <= 0.0) { return 0.0; }
+  let far = land_fall_at(pix_origin + pix_local) + vec2f(1e-9, 0.0);
+  let across = vec2f(-far.y, far.x) / length(far);
+  let q2 = NORM_SOFT * NORM_SOFT;
+  var out = 0.0;
+  var wave = BRAID_LONGEST_M;
+  var strength = 1.0;
+  var rot = mat2x2f(cos(TURN_A), sin(TURN_A), -sin(TURN_A), cos(TURN_A));
+  for (var o = 0; o < BRAID_OCTAVES; o++) {
+    let shown = shows_at(GULLY_SHOW * wave, e);
+    if (shown <= 0.0) { break; }
+    let w = gully_wave(wave, across, rot, BRAID_STREAM + o, false);
+    let c = clamp(sqrt(1.0 + q2) * w.cs.x / sqrt(dot(w.cs, w.cs) + q2), -1.0, 1.0);
+    let d = sqrt(0.5 * (1.0 + c)) * wave / PI;
+    let agree = shown * strength * ease(FORK_FADE, 1.0, length(w.cs));
+    out = max(out, agree * pale_line(d, BRAID_HALF_M, e));
+    if (o == 0) { out = max(out, agree * SHEET * (1.0 - smoothstep(0.0, SHEET_M, d))); }
+    wave /= GULLY_STEP;
+    strength *= BRAID_THREADS;
+    rot = OCTAVE_TURN * rot;
+  }
+  return gentle * out;
+}
+
 // How far ground `gg` is cut, 0 (calm: a plain, a wet flat, a channel's floor, a shore, under liquid) .. 1.
 fn gully_calm(gg: GullyGround) -> f32 {
   let q = max(gg.q, 1e-12);
@@ -169,6 +219,9 @@ fn gullies(e: f32, gg: GullyGround) -> Gullies {
   let sharp = clamp(rough_of(gg.bare, gg.loose) + VARY_SHARP * vary, 0.0, 1.0);
   let soil = max(ease(SOIL_LOOSE_M.x, SOIL_LOOSE_M.y, gg.loose) * (1.0 - ease(SOIL_STEEP.x, SOIL_STEEP.y, s0)), ease(FAN_M.x, FAN_M.y, gg.laid));
   let rill_ground = RILL_K * ease(RILL_SLOPE.x, RILL_SLOPE.y, s0) * (1.0 - ease(RILL_LOOSE_M.x, RILL_LOOSE_M.y, gg.loose));
+  let far = land_fall_at(pix_origin + pix_local);
+  let fall = normalize(far + vec2f(1e-12, 0.0)) * s0;
+  let sure = ease(0.0, STEER_LEAST, length(far));
   let q2 = NORM_SOFT * NORM_SOFT;
   let whole = sqrt(1.0 + q2);
   // The sums `spur` and `fold` are the means of: the profile weighted by each octave's wall slope, and the round wave
@@ -183,7 +236,8 @@ fn gullies(e: f32, gg: GullyGround) -> Gullies {
     let shown = shows_at(GULLY_SHOW * wave, e);
     if (shown <= 0.0 || (rill && rill_ground <= 0.0)) { break; }
     // The fall line so far, never back up the ground's; the unit vector across it.
-    let g = gg.slope + keep_falling(gg.slope, out.slope, KEEP_FALL);
+    let base = mix(gg.slope, fall, sure * ease(STEER_M.x, STEER_M.y, wave));
+    let g = base + keep_falling(base, out.slope, KEEP_FALL);
     let across = vec2f(-g.y, g.x) / max(length(g), 1e-9);
     let w = gully_wave(wave, across, rot, GULLY_STREAM + o, rill);
     // Made whole: c' = whole c / sqrt(c^2 + s^2 + q^2), with its slope.
@@ -210,10 +264,7 @@ fn gullies(e: f32, gg: GullyGround) -> Gullies {
     // Its wash: how near the floor's middle the point lies, m (near it t = (1 + c) / 2 is about (phase / 2)^2), against
     // its half width spread over the pixel.
     if (wave <= WASH_LONG_M) {
-      let half = WASH_SHARE * wave;
-      let spread = max(half, WASH_PX * e);
-      let off = sqrt(0.5 * (1.0 + c)) * wave / PI;
-      let line = (1.0 - smoothstep(0.5 * spread, spread, off)) * half / spread;
+      let line = pale_line(sqrt(0.5 * (1.0 + c)) * wave / PI, WASH_SHARE * wave, e);
       out.wash = max(out.wash, shown * agree * ease(0.0, WASH_WALL, wall / select(1.0, RILL_K, rill)) * line);
     }
     wave /= GULLY_STEP;
