@@ -151,8 +151,9 @@ fn herbs_out(depth: f32, wet: vec4f) -> f32 {
 const SWARD = 0.45; const SWARD_M = 0.35;
 // Under the trees' crowns the sward is in their shade: darker by up to `SWARD_SHADE` as they close over it.
 const SWARD_SHADE = 0.35;
-// The sward's tussocks (`sward`).
-const TUSSOCK_M = 0.8; const TUSSOCK_LIT = 0.6; const TUSSOCK_STREAM = 270;
+// The sward's tussocks (`sward`). Near, they melt into the sward's own detail (its tiles, tufts and blades) as they
+// grow from `TUSSOCK_NEAR_PX`.x to `.y` pixels across: a speck that wide reads as a flat round stamp.
+const TUSSOCK_M = 0.8; const TUSSOCK_LIT = 0.6; const TUSSOCK_STREAM = 270; const TUSSOCK_NEAR_PX = vec2f(4.0, 8.0);
 // Seen from farther, a sward's tussocks, bushes and bare specks still show as specks `SPECK_LEAST_PX` pixels across
 // at least, lit by `TUSSOCK_FAR_LIT` of a crown's light as they grow past twice a tussock (each such speck the mean of
 // the tussocks and the bare ground about it), and none past `SPECK_MOST_M`: a sward or a stand never reads as one
@@ -561,12 +562,13 @@ fn sward(at: vec2f, e: f32, b: Beneath, f: vec4f, canopy: f32, hold: f32, lc: Cl
   var tone = 1.0;
   // Its tussocks: lit domes about `TUSSOCK_M` across with bare specks between as far as it is thin (crowns.wgsl
   // `specks`), lit by `TUSSOCK_LIT` of a crown's light, from where one takes a pixel or two; farther, as larger specks
-  // (`SPECK_LEAST_PX`).
+  // (`SPECK_LEAST_PX`); none near (`TUSSOCK_NEAR_PX`).
   let tussock_w = max(TUSSOCK_M, SPECK_LEAST_PX * e);
-  if (tussock_w < SPECK_MOST_M) {
+  let tussocks_far = 1.0 - ease(TUSSOCK_NEAR_PX.x * e, TUSSOCK_NEAR_PX.y * e, tussock_w);
+  if (tussock_w < SPECK_MOST_M && tussocks_far > 0.0) {
     let tussocks = specks(at, tussock_w, s, e, TUSSOCK_STREAM);
-    s = tussocks.on;
-    tone *= mix(1.0, tussocks.tone, mix(TUSSOCK_LIT, TUSSOCK_FAR_LIT, ease(TUSSOCK_M, 2.0 * TUSSOCK_M, tussock_w)));
+    s = mix(s, tussocks.on, tussocks_far);
+    tone *= mix(1.0, tussocks.tone, tussocks_far * mix(TUSSOCK_LIT, TUSSOCK_FAR_LIT, ease(TUSSOCK_M, 2.0 * TUSSOCK_M, tussock_w)));
   }
   if (tufts > 0.0) {
     let n = tufts * noise_l(lat_turned(SWARD_M, vec2f(0.0)), 54).x;

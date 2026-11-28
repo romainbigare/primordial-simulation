@@ -59,6 +59,11 @@ middle (85 m), the snowy hills from far (40 m) and the bare ground at a confluen
 
 The scene set `water` stands on `seed1`'s world where it is wet, from far to near: the island's middle (85 m a pixel), the big lake from far (40 m), a stream's inlet into the big lake (12 to 0.3 m), a bay of the sea under a steep coast, the east river's mouth at the sea (12 to 1 m) and a river valley (12 to 0.3 m); its cost views are 40, 4 and 1 m a pixel.
 
+The scene set `close` stands on the world `young` (the page's own world at 9.75, much of its ground still bare) from
+4 m to very near (1, 0.3, 0.1, 0.05 and 0.02 m a pixel, as a phone zoomed in far): a stream and a small stream over
+bare ground, a thin dry sward, a sward on bare green hills and an open woodland; its cost views are 1, 0.1 and 0.02 m a
+pixel. No round stamp, no step and no crisp outline may show in it at any view.
+
 The scene set `card` stands on the test card (`ew card`, `worldgen/src/testkit/card.rs`): an island of 12 x 10
 squares whose block of 6 x 4 squares from square 3, 3 is set by hand, each square a kind of stand or ground the map
 draws (a tall closed stand of four size groups, an open stand over a sward, a young dense stand near 4 m, tall soft
