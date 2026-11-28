@@ -222,23 +222,31 @@ const LINE_FADE = 4.0;
 // that no line widens carries next to nothing, and drew a faint thin line through the forest.
 const FRINGE_PX = vec2f(0.5, 2.0);
 
-// Along a channel its banks are damp and its plants denser and greener (the riparian strip: the capillary fringe over
-// its water and the floods' wetting; from memory), out to `RIPARIAN_M` plus `RIPARIAN_BEDS` of its bed's half widths
-// from its water's edge, that varying by `RIPARIAN_VARY` of itself along it over `RIPARIAN_VARY_M`: in the style the
-// ground there is darker by up to `RIPARIAN_DARK` (red, green and blue), fading out across the strip, so a river
-// seen from afar runs in a darker green ribbon. It shows as far as the channel's water or its line does
-// (`FRINGE_PX`); a strip narrower than a pixel is spread over the pixel, as dark on the mean.
-const RIPARIAN_M = 10.0; const RIPARIAN_BEDS = 2.0; const RIPARIAN_VARY = 0.5; const RIPARIAN_VARY_M = 150.0;
-const RIPARIAN_DARK = vec3f(0.38, 0.24, 0.4); const RIPARIAN_STREAM = 86;
+// Along a channel its banks are damp (the riparian strip: the capillary fringe over its water and the floods' wetting;
+// from memory): from its water's edge out to `RIPARIAN_LAWS` of its bed's half widths by the law from its line, that
+// varying by `RIPARIAN_VARY` of itself along it over `RIPARIAN_VARY_M`, the ground darker by up to `RIPARIAN_DARK`
+// (damp soil, as much in each colour: the plants there are the plants' layers'), fading out across the strip, so a
+// river seen from afar runs in a darker ribbon. Each number it reads changes smoothly across and along the channel: the
+// distance to its line, and the law's width of its bed, which within `CHANNEL_NEAR` of its half widths grows evenly
+// along it (live_map.wgsl `next_along`), well inside the ground its texels hold for it (tape/src/ground/channels.rs:
+// out to its bed at the wettest month's flow, about three of the law's half widths in a wet month), so its edge shows
+// no texel's step; past a channel drawn as a line from afar it reaches `RIPARIAN_PX` pixels at least, so a stream's
+// line keeps its ribbon (its texels hold it a texel and a half past the widest line it is drawn as,
+// tape/src/ground/channels.rs `LINE_MARGIN`, and a texel takes a pixel or more: no step of it is wider than a pixel). It shows as far as the channel's water or its line does (`FRINGE_PX`), and from afar alone:
+// fully where a pixel takes `RIPARIAN_FAR_E`.y m, none from `.x` in, where its bed's damp edge and the plants on its
+// banks are drawn themselves. A strip narrower than a pixel is spread over the pixel, as dark on the mean.
+const RIPARIAN_LAWS = 1.8; const RIPARIAN_VARY = 0.25; const RIPARIAN_VARY_M = 150.0; const RIPARIAN_DARK = 0.3;
+const RIPARIAN_PX = 2.0; const RIPARIAN_FAR_E = vec2f(1.0, 2.0); const RIPARIAN_STREAM = 86;
 // How far ground `g` lies in the riparian strip of channel `ch` drawn `line` m half wide from afar (`line_of`), seen at
 // `e` m a pixel, 0..1.
 fn riparian(g: Tiled, ch: Channel, line: f32, e: f32) -> f32 {
-  if (ch.water <= 0.0) { return 0.0; }
+  if (ch.water <= 0.0 || e <= RIPARIAN_FAR_E.x) { return 0.0; }
   let wide = max(ch.water, line);
-  let seen = ease(FRINGE_PX.x * e, FRINGE_PX.y * e, 2.0 * wide);
-  if (seen <= 0.0) { return 0.0; }
-  let strip = (RIPARIAN_M + RIPARIAN_BEDS * ch.bed) * (1.0 + RIPARIAN_VARY * noise_reach(g.along, RIPARIAN_VARY_M, 0.0, RIPARIAN_STREAM));
-  let spread = strip + 2.0 * e;
+  let seen = ease(FRINGE_PX.x * e, FRINGE_PX.y * e, 2.0 * wide) * ease(RIPARIAN_FAR_E.x, RIPARIAN_FAR_E.y, e);
+  let outer = RIPARIAN_LAWS * ch.law * (1.0 + RIPARIAN_VARY * noise_reach(g.along, RIPARIAN_VARY_M, 0.0, RIPARIAN_STREAM));
+  let strip = max(outer - wide, select(0.0, RIPARIAN_PX * e, line > 0.0));
+  if (seen <= 0.0 || strip <= 0.0) { return 0.0; }
+  let spread = strip + e;
   return seen * strip / spread * ease(0.5 * wide, wide, g.d) * (1.0 - smoothstep(wide, wide + spread, g.d));
 }
 
