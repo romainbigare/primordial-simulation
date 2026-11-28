@@ -28,6 +28,9 @@ const BUSH_SHADOW = 0.3;
 // of its sprite's height down from its top and which reaches `CROWN_HALF` of that height up and down and the sprite's
 // half width across (measured on the sprites: the crown takes their upper four fifths).
 const CROWN_MID = 0.42; const CROWN_HALF = 0.42;
+// A crown's own leaves show from this many pixels across, fully from the second (`model_plant`).
+const LEAF_GRAIN_PX = vec2f(10.0, 20.0);
+const CROWN_DOME_PX = vec2f(5.0, 10.0);
 
 // The sprites a plant of q's kind is drawn from, by its numbers (the first and how many). Its family comes from its
 // kind's genes alone, each plant crossing a border between families by its own draw (`set_draw`, `under_edge`), so a
@@ -176,11 +179,14 @@ fn model_plant(q: Plant, fit: ModelFit, p: vec2f, e: f32, snow: f32) -> vec4f {
   if (a + bare.a <= 0.0) { return vec4f(0.0); }
   let lum = dot(t.rgb, LUMA);
   let leafy = smoothstep(LEAF_GREEN.x, LEAF_GREEN.y, t.g / max(t.r + t.g + t.b, 1e-4));
-  // Its leaves' own light and dark show by its size in pixels (draw.wgsl `as_thing`): a crown of a few pixels is its
+  // Its leaves' own light and dark show from `LEAF_GRAIN_PX`.x pixels across, fully from `.y`: a smaller crown is its
   // leaves' mean lit as a dome, so a wood seen from afar reads as its crowns and their groups, not as the sprites'
   // speckle.
-  let leaf_lum = mix(model_leaf(s), lum, as_thing(w, e));
-  var leaf = q.rgb * leaf_lum / LEAF_MEAN * dome_tone(vec2f(2.0 * uv.x - 1.0, (uv.y - CROWN_MID) / CROWN_HALF));
+  let leaf_lum = mix(model_leaf(s), lum, ease(LEAF_GRAIN_PX.x * e, LEAF_GRAIN_PX.y * e, w));
+  // Its dome's light shows from `CROWN_DOME_PX`.x pixels across, fully from `.y`: smaller, a crown is lit by its group
+  // of crowns alone (cover.wgsl `GRAIN_MARKS`), as one sprite lit and shaded in a few pixels reads as speckle.
+  let dome = 1.0 + ease(CROWN_DOME_PX.x * e, CROWN_DOME_PX.y * e, w) * (dome_tone(vec2f(2.0 * uv.x - 1.0, (uv.y - CROWN_MID) / CROWN_HALF)) - 1.0);
+  var leaf = q.rgb * leaf_lum / LEAF_MEAN * dome;
   // Snow on its lit leaves: how lit, against its own leaves' mean (`model_leaf`), so a dark conifer holds it as a light
   // crown does.
   let lit = lum / max(model_leaf(s), 1e-4);

@@ -35,8 +35,11 @@ fn lushed(s: f32, lush: f32) -> f32 { return s * lush_thick(s, lush); }
 // How many times as dense as their mean plants that cover `s` of the ground on the mean stand there (`lushed`).
 fn lush_thick(s: f32, lush: f32) -> f32 { return 1.0 + LUSH * lush * (1.0 - clamp(s, 0.0, 1.0)); }
 
-// What the herbs' colour is multiplied by where they are as lush as `lush` (`LUSH_HUE`).
-fn lush_hue(lush: f32) -> vec3f { return 1.0 + LUSH_HUE * lush; }
+// What the herbs' colour is multiplied by where they are as lush as `lush` (`LUSH_HUE`), and darker by up to
+// `LUSH_DAMP` where lush, paler where dry: a sward is dark and dense in its damp hollows and gully floors, pale and
+// thin on its dry rises (from memory).
+const LUSH_DAMP = 0.15;
+fn lush_hue(lush: f32) -> vec3f { return (1.0 + LUSH_HUE * lush) * (1.0 - LUSH_DAMP * lush); }
 
 // A sward is mottled in patches tens of metres across (`HERB_MOTTLE_M`, and a second octave `HERB_MOTTLE_STEP` times
 // finer at `HERB_MOTTLE_FALL` of its weight), where its plants grow a little thicker or thinner, greener or paler (seen from a plane a

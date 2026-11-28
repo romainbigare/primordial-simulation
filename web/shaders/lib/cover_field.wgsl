@@ -59,10 +59,16 @@ const PATCH_WARP = 0.16; const PATCH_LOBES = 0.55; const PATCH_FINE = vec2f(0.35
 // are its mean over its square, its edge no line on the ground. A mark's foot draws its patch and its cell by the
 // share each takes there, with its own draw fixed at its place to `FOOT_DRAW_M`.
 const PATCH_EDGE_M = 250.0; const CELL_EDGE_M = 500.0; const PATCH_NOISE = 213; const FOOT_DRAW_M = 0.01;
-// Two patches of one cell that touch meet along a ragged line that fingers `PATCH_MEET_M` m either way of where they
-// are equally deep (ragged.wgsl `meet`, its own noise stream after the margins'): two stands of different kinds
-// interlock over tens of metres, not along a drawn line.
-const PATCH_MEET_M = 60.0;
+// Two patches of one cell that touch meet over a zone `PATCH_MEET_M` m either way of where they are equally deep
+// (ragged.wgsl `meet`, its own noise stream after the margins'), fading over `PATCH_MEET_SOFT` of it and fingered by
+// the patches of every size down to the pixel: both are read there, each by its share, so two stands of different
+// kinds interlock with a mixed zone and stray clumps on both sides, not along a drawn line. Inside the zone the two
+// share the ground in clumps from `PATCH_CLUMP_M` across down to the pixel (each point the one its share passes the
+// clumps' number for, ragged.wgsl `ragged`, `PATCH_CLUMP_OCTAVES` octaves made about even over 0..1, eased over
+// `PATCH_CLUMP_EASE` of it), not as a blend of colours; and near the middle of the zone each is drawn `PATCH_PULL` of
+// the way to the two's mean (`patch_near`: 1 where they take the point evenly), so two neighbours' hues meet.
+const PATCH_MEET_M = 200.0; const PATCH_MEET_SOFT = 1.0; const PATCH_CLUMP_M = 60.0; const PATCH_CLUMP_OCTAVES = 5;
+const PATCH_CLUMP_EASE = 0.2; const PATCH_CLUMP_STREAM = 460; const PATCH_PULL = 0.3;
 // Kinds grow in stands of their own: a plant is of its square's first kind (canopy.ts `Paint`) where a smooth draw fixed
 // in the world, mixed with `STAND_MIX` of the plant's own draw, falls within the first kind's share; so a kind's stands
 // are patches about as large as the noise's cells (`STAND_M` the trees', `SWARD_STAND_M` the herbs') with mixed edges,
@@ -147,6 +153,11 @@ const SWARD = 0.45; const SWARD_M = 0.35;
 const SWARD_SHADE = 0.35;
 // The sward's tussocks (`sward`).
 const TUSSOCK_M = 0.8; const TUSSOCK_LIT = 0.6; const TUSSOCK_STREAM = 270;
+// Seen from farther, a sward's tussocks, bushes and bare specks still show as specks `SPECK_LEAST_PX` pixels across
+// at least, lit by `TUSSOCK_FAR_LIT` of a crown's light as they grow past twice a tussock (each such speck the mean of
+// the tussocks and the bare ground about it), and none past `SPECK_MOST_M`: a sward or a stand never reads as one
+// even wash at the middle zooms.
+const SPECK_LEAST_PX = 3.0; const TUSSOCK_FAR_LIT = 0.25;
 const TUFT_TONE = 0.15; const SWATH = 0.18; const SWATH_M = 3.0; const SWARD_STANDS_NEAR = 0.5;
 // A sward whose red over its green passes from `STRAW_HUE.x` to `.y` is straw: its grass is drawn dry.
 const STRAW_HUE = vec2f(0.85, 1.1);
@@ -242,13 +253,17 @@ var<private> land_smooth: f32 = 1.0;
 var<private> cell_patch: i32 = 0;
 var<private> patch_cell: vec2i = vec2i(0);
 var<private> patch_share: f32 = 0.0;
+// The share of the point the cell's other patch takes (where two meet, `PatchAt.second`), and how near the two's
+// middle the point lies (`PatchAt.near`).
+var<private> other_share: f32 = 0.0;
+var<private> patch_near: f32 = 0.0;
 var<private> cell_across: vec2i = vec2i(0);
 var<private> across_share: vec2f = vec2f(0.0);
 
 // Of the point `at`, m from the map's north-west corner, seen at `e` m a pixel: the square of the cell its warped place
 // lies in (`PATCH_WARP`; x -1 off the map), the patch past the first of that cell's cover (tape/src/stands.rs `places`,
-// canopy.ts `PLACES`) it lies nearest the inside of (0: none) and the share of the point that patch takes, as it meets
-// the rest of its cell over its margin (`PATCH_EDGE_M`, ragged.wgsl `meet`) and as far as the point is its cell's;
+// canopy.ts `PLACES`) it takes the most of (0: none) and the share of the point that patch takes, and the cell's other
+// patch's where the two meet (`PATCH_MEET_M`), as they meet the rest of their cell over its margin (`PATCH_EDGE_M`, ragged.wgsl `meet`) and as far as the point is its cell's;
 // the steps to the cells across the nearer of its cell's edges along x and along y, and the share of the point each
 // takes, as the cells meet across their edges over theirs (`CELL_EDGE_M`: so the rest of a cell, and its dead walls,
 // meet its neighbours' over a band, not along a line). A patch is its own cell's alone (the cell across does not read
@@ -256,7 +271,7 @@ var<private> across_share: vec2f = vec2f(0.0);
 // way), the edge's patches fingering it into the cells' meeting band, so it meets no cell's edge along a line. Where
 // no cell holds a patch (the field has no patch's layers) no noise is read: the square the point lies in, none of its
 // neighbours'.
-struct PatchAt { cell: vec2i, which: i32, share: f32, step: vec2i, across: vec2f }
+struct PatchAt { cell: vec2i, which: i32, share: f32, step: vec2i, across: vec2f, second: f32, near: f32 }
 fn patch_of(at: vec2f, e: f32) -> PatchAt {
   let side = land.map.x;
   var s = at / side;
@@ -266,7 +281,7 @@ fn patch_of(at: vec2f, e: f32) -> PatchAt {
     s += clamp(PATCH_WARP * lobes, vec2f(-PATCH_WARP_MOST), vec2f(PATCH_WARP_MOST));
   }
   let q = vec2i(floor(s));
-  var out = PatchAt(q, 0, 0.0, vec2i(0), vec2f(0.0));
+  var out = PatchAt(q, 0, 0.0, vec2i(0), vec2f(0.0), 0.0, 0.0);
   if (any(q < vec2i(0)) || any(q >= vec2i(land.map.yz))) { out.cell.x = -1; return out; }
   if (!patches) { return out; }
   // The cells across: how far past the edge between the lower and the higher cell along each axis the point lies, m,
@@ -280,18 +295,30 @@ fn patch_of(at: vec2f, e: f32) -> PatchAt {
   let a = textureLoad(cover_field_tex, q, PLACES_LAYER, 0);
   if (a.z <= 0.0) { return out; }
   let b = textureLoad(cover_field_tex, q, PLACES_LAYER + 1, 0);
-  // How far inside each patch's reach the point lies, m (the second's where it is the deeper inside, by a ragged edge
-  // between the two: `PATCH_MEET_M`).
-  var which = 1;
+  // How far inside each patch's reach the point lies, m, and the second's share of the two where they meet
+  // (`PATCH_MEET_M`); the patch that takes the more of the point is its own (`which`), the other its `second`.
   var inside = a.z - length(o - a.xy);
+  var t = 0.0;
   if (b.y > 0.0) {
-    let second = b.y - length(o - vec2f(a.w, b.x));
-    if (meet(at, e, (second - inside) * side, PATCH_MEET_M, 0.0, 0.0, 0.0, 2.0 * PATCH_MEET_M, PATCH_NOISE + 3) > 0.5) { which = 2; inside = second; }
+    let deep = b.y - length(o - vec2f(a.w, b.x));
+    // (Where the two are equally deep is found on the ground unwarped: the warp's fine noise folds the line between
+    // two patches so tightly that the zone about it would shrink to a few metres.)
+    let plain = at / side - vec2f(q);
+    let between = (b.y - length(plain - vec2f(a.w, b.x))) - (a.z - length(plain - a.xy));
+    t = meet(at, e, between * side, PATCH_MEET_M, PATCH_MEET_SOFT, 0.0, 0.0, 2.0 * PATCH_MEET_M, PATCH_NOISE + 3);
+    out.near = 1.0 - abs(2.0 * t - 1.0);
+    if (t > 0.0 && t < 1.0) {
+      let u = 0.5 + 0.5 * ragged(at, e, PATCH_CLUMP_M, PATCH_CLUMP_OCTAVES, PATCH_CLUMP_STREAM);
+      t = smoothstep(u - PATCH_CLUMP_EASE, u + PATCH_CLUMP_EASE, t);
+    }
+    inside = max(inside, deep);
   }
   if (inside * side <= -2.0 * PATCH_EDGE_M) { return out; }
-  out.which = which;
+  out.which = select(1, 2, t > 0.5);
   let own = clamp(1.0 - 2.0 * out.across, vec2f(0.0), vec2f(1.0));
-  out.share = meet(at, e, inside * side, PATCH_EDGE_M, 1.0, 0.0, 0.0, 2.0 * PATCH_EDGE_M, PATCH_NOISE) * own.x * own.y;
+  let both = meet(at, e, inside * side, PATCH_EDGE_M, 1.0, 0.0, 0.0, 2.0 * PATCH_EDGE_M, PATCH_NOISE) * own.x * own.y;
+  out.share = both * max(t, 1.0 - t);
+  out.second = both - out.share;
   return out;
 }
 
@@ -302,6 +329,8 @@ fn cell_patch_at(at: vec2f, e: f32) {
   cell_patch = p.which;
   patch_cell = p.cell;
   patch_share = p.share;
+  other_share = p.second;
+  patch_near = p.near;
   cell_across = p.step;
   across_share = p.across;
 }
@@ -316,9 +345,11 @@ fn foot_patch(at: vec2f) -> vec3i {
   let place = vec2i(floor(at / FOOT_DRAW_M));
   let draw = vec3f(f32(lowbias(place, PATCH_NOISE) & 1023u), f32(lowbias(place, PATCH_NOISE + 1) & 1023u), f32(lowbias(place, PATCH_NOISE + 2) & 1023u)) / 1024.0;
   let cell = p.cell + vec2i(select(0, p.step.x, p.across.x > draw.x), select(0, p.step.y, p.across.y > draw.y));
-  // (The patch is its own cell's: its share is of the point and that cell's alone.)
-  let own = all(cell == p.cell) && p.share / max((1.0 - p.across.x) * (1.0 - p.across.y), 1e-6) > draw.z;
-  return vec3i(select(0, p.which, own), cell);
+  // (The patches are their own cell's: their shares are of the point and that cell's alone.)
+  let mine = 1.0 / max((1.0 - p.across.x) * (1.0 - p.across.y), 1e-6);
+  let first = all(cell == p.cell) && p.share * mine > draw.z;
+  let second = all(cell == p.cell) && !first && (p.share + p.second) * mine > draw.z;
+  return vec3i(select(select(0, 3 - p.which, second), p.which, first), cell);
 }
 // Set `cell_patch`, `patch_cell` and `patch_share` at a mark's foot at `at` (`foot_patch`, which it returns), and no
 // cells across.
@@ -327,6 +358,8 @@ fn foot_patch_at(at: vec2f) -> vec3i {
   cell_patch = max(p.x, 0);
   patch_cell = p.yz;
   patch_share = select(0.0, 1.0, p.x > 0);
+  other_share = 0.0;
+  patch_near = 0.0;
   across_share = vec2f(0.0);
   return p;
 }
@@ -352,26 +385,40 @@ fn dead_here() -> vec3f {
     let d = patch_dead(vec3i(0, patch_cell + vec2i(select(0, cell_across.x, across.x), select(0, cell_across.y, across.y))));
     walls += w * d.x * vec3f(1.0, d.y, d.z);
   }
-  // The patch takes its share of the point from the rest of its own cell.
+  // The patches take their shares of the point from the rest of their own cell.
   if (patch_share > 0.0) {
     let own = patch_dead(vec3i(0, patch_cell));
     let d = patch_dead(vec3i(cell_patch, patch_cell));
     walls += patch_share * (d.x * vec3f(1.0, d.y, d.z) - own.x * vec3f(1.0, own.y, own.z));
+    if (other_share > 0.0) {
+      let o = patch_dead(vec3i(3 - cell_patch, patch_cell));
+      walls += other_share * (o.x * vec3f(1.0, o.y, o.z) - own.x * vec3f(1.0, own.y, own.z));
+    }
   }
   return vec3f(walls.x, walls.yz / max(walls.x, 1e-9));
 }
 
 // Layer l of the field of the patch `cell_patch` of its cell `patch_cell` (one past the first: its own,
 // `PATCH_FIELDS`): its square's alone, not blended with its neighbours', whose cells' patches are not its.
-fn patch_field(l: i32) -> vec4f {
-  return textureLoad(cover_field_tex, patch_cell, PATCH_FIELDS + (cell_patch - 1) * FIELD_LAYERS + l, 0);
+fn patch_field(l: i32) -> vec4f { return patch_field_of(cell_patch, l); }
+// Layer l of the field of patch `which` of the cell `patch_cell`.
+fn patch_field_of(which: i32, l: i32) -> vec4f {
+  return textureLoad(cover_field_tex, patch_cell, PATCH_FIELDS + (which - 1) * FIELD_LAYERS + l, 0);
+}
+// Layer l of the patches at the point alone, each by its share of them (`patch_share`, `other_share`), pulled toward
+// their mean near their middle (`PATCH_PULL`).
+fn patches_field(l: i32) -> vec4f {
+  let f = patch_field(l);
+  if (other_share <= 0.0 && patch_near <= 0.0) { return f; }
+  let g = patch_field_of(3 - cell_patch, l);
+  return mix(mix(f, g, other_share / (patch_share + other_share)), 0.5 * (f + g), PATCH_PULL * patch_near);
 }
 
 // Layer l of the field read as `plain` without the patch, with the patch's (`patch_field`) over the share of the
 // point it takes.
 fn with_patch(plain: vec4f, l: i32) -> vec4f {
   if (patch_share <= 0.0) { return plain; }
-  return mix(plain, patch_field(l), patch_share);
+  return mix(plain, patches_field(l), patch_share + other_share);
 }
 
 // Set `land_plain` and `land_smooth` at `at`, m from the map's north-west corner (the patch is found after,
@@ -398,7 +445,7 @@ fn spline_field(at: vec2f, l: i32) -> vec4f {
 fn field_at(at: vec2f, l: i32) -> vec4f {
   let uv = at / (land.map.x * land.map.yz);
   if (any(uv < vec2f(0.0)) || any(uv > vec2f(1.0))) { return vec4f(0.0); }
-  if (patch_share >= 1.0) { return patch_field(l); }
+  if (patch_share + other_share >= 1.0) { return patches_field(l); }
   return with_patch(on_land(field_tap(uv, l), land_plain), l);
 }
 
@@ -409,7 +456,7 @@ fn field_tap(uv: vec2f, l: i32) -> vec4f { return textureSampleLevel(cover_field
 // over the squares with land (`on_land`, `land_smooth`): no square shows in it, and no staircase of the GPU's blend. Over
 // the share of the point a patch past the first of its cell's cover takes, that patch's (`with_patch`).
 fn field_smooth(at: vec2f, l: i32) -> vec4f {
-  if (patch_share >= 1.0) { return patch_field(l); }
+  if (patch_share + other_share >= 1.0) { return patches_field(l); }
   return with_patch(on_land(spline_field(at, l), land_smooth), l);
 }
 
@@ -513,10 +560,14 @@ fn sward(at: vec2f, e: f32, b: Beneath, f: vec4f, canopy: f32, hold: f32, lc: Cl
   let tufts = shows_at(SWARD_M, e);
   var tone = 1.0;
   // Its tussocks: lit domes about `TUSSOCK_M` across with bare specks between as far as it is thin (crowns.wgsl
-  // `specks`), lit by `TUSSOCK_LIT` of a crown's light, from where one takes a pixel or two.
-  let tussocks = specks(at, TUSSOCK_M, s, e, TUSSOCK_STREAM);
-  s = tussocks.on;
-  tone *= mix(1.0, tussocks.tone, TUSSOCK_LIT);
+  // `specks`), lit by `TUSSOCK_LIT` of a crown's light, from where one takes a pixel or two; farther, as larger specks
+  // (`SPECK_LEAST_PX`).
+  let tussock_w = max(TUSSOCK_M, SPECK_LEAST_PX * e);
+  if (tussock_w < SPECK_MOST_M) {
+    let tussocks = specks(at, tussock_w, s, e, TUSSOCK_STREAM);
+    s = tussocks.on;
+    tone *= mix(1.0, tussocks.tone, mix(TUSSOCK_LIT, TUSSOCK_FAR_LIT, ease(TUSSOCK_M, 2.0 * TUSSOCK_M, tussock_w)));
+  }
   if (tufts > 0.0) {
     let n = tufts * noise_l(lat_turned(SWARD_M, vec2f(0.0)), 54).x;
     s = clamp(s * (1.0 + SWARD * n), 0.0, 1.0);
@@ -650,8 +701,16 @@ fn cover_field(at: vec2f, e: f32, b: Beneath) -> CoverAt {
       if (!sward_read) { swarded = field_smooth(at, SWARD_LAYER); }
       reeds = reeds_of(place, lushed(min(swarded.a * hold.w, 1.0), b.lush));
     }
-    let filled = mix(seen.a, max(seen.a, REED_FILL), reeds);
-    seen = vec4f(seen.rgb / max(seen.a, 1e-6) * mix(vec3f(1.0), REED_TINT, reeds) * lush_hue(b.lush) * drift * clump_light(lc, mean * (1.0 - closed)) * filled, filled);
+    var filled = mix(seen.a, max(seen.a, REED_FILL), reeds);
+    // Its tussocks and bushes as specks (`SPECK_LEAST_PX`), bare specks between them where it is thin.
+    var tone = 1.0;
+    let speck_w = SPECK_LEAST_PX * e;
+    if (speck_w < SPECK_MOST_M && SPECK_PX.x * least_e() < SPECK_MOST_M) {
+      let low_specks = specks(at, speck_w, filled, e, TUSSOCK_STREAM);
+      filled = low_specks.on;
+      tone = mix(1.0, low_specks.tone, TUSSOCK_FAR_LIT);
+    }
+    seen = vec4f(seen.rgb / max(seen.a, 1e-6) * mix(vec3f(1.0), REED_TINT, reeds) * lush_hue(b.lush) * drift * clump_light(lc, mean * (1.0 - closed)) * tone * filled, filled);
     dst = mix(dst, vec4f(seen.rgb * (1.0 - SWARD_SHADE * crowns_here), seen.a), far);
   }
   dst = lattice_field(at, e, STANDS, trees, wide, b, hold[STANDS], dst, tc, 0.0, 0.0);
@@ -724,10 +783,13 @@ fn lattice_field(at: vec2f, e: f32, l: i32, f: vec4f, wide: vec4f, b: Beneath, h
   if (unshown <= 0.0) { return over_cover(darkened(dst, gloom), UNDER_FOLIAGE * lower, foliage); }
   var share = crowns;
   if (crowns > 0.0 && SPECK_PX.x * least_e() < SPECK_MOST_M && SPECK_PX.x * e < SPECK_MOST_M) {
-    let dome = specks(at, w, crowns, e, 83);
-    // The shadows: the crowns' own specks laid south-east, as dark on the mean as the field's shade.
-    let laid = specks(at - DOME_SHADOW * w * vec2f(1.0), w, crowns, e, 83).on;
-    dark *= laid / max(crowns, 1e-3);
+    // (Specks `SPECK_LEAST_PX` pixels across at least: groups of crowns where one takes less.)
+    let sw = max(w, SPECK_LEAST_PX * e);
+    let dome = specks(at, sw, crowns, e, 83);
+    // The shadows: the crowns' own specks laid south-east, as dark on the mean as the field's shade, none darker than
+    // a crown's shadow.
+    let laid = specks(at - DOME_SHADOW * sw * vec2f(1.0), sw, crowns, e, 83).on;
+    dark = min(dark * laid / max(crowns, 1e-3), CROWN_SHADOW);
     share = dome.on;
     tone *= dome.tone;
     first = mix(first, select(0.0, 1.0, stand_pick(u, dome.own) < kinds.share), dome.look);

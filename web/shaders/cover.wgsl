@@ -49,7 +49,10 @@ fn burnt_tree(l: i32, k: vec2f, h: f32, months: f32) -> Snag {
 // `shade`: of the cells about the pixel's whose marks reach its cell (`reach_at`), the marks that stand and cover it
 // (`decided`): living plants, and dead trees where fire left dead walls standing (mark.wgsl `dead_decided`), in one
 // order, row by row from the north. The trees' crowns in the groups their field far away has (crowns.wgsl
-// `canopy_grain`), whose colour multiplies theirs by `canopy`.
+// `canopy_grain`), whose colour multiplies theirs by `canopy`: the groups' change `GRAIN_MARKS` times as strong as
+// the field's (a sprite's own light and its shadow on the next take up part of the field's), so a blob of crowns reads
+// as one lit, bumpy crown with a dark gap beside it.
+const GRAIN_MARKS = 2.5;
 fn lattice(dst: ptr<function, vec4f>, shade: ptr<function, f32>, p: vec2f, l: i32, e: f32, canopy: vec3f) {
   let fade = cover_look.shown[l];
   if (fade <= 0.0) { return; }
@@ -86,7 +89,7 @@ fn marks_over(v: Varying) -> vec4f {
   var dst = vec4f(0.0);
   var shade = 0.0;
   var canopy = vec3f(1.0);
-  if (cover_look.shown[STANDS] > 0.0) { canopy = canopy_grain(cover.corner.xy + p, field_at(cover.corner.xy + p, WIDE_LAYER)[STANDS], e).tone; }
+  if (cover_look.shown[STANDS] > 0.0) { canopy = max(1.0 + GRAIN_MARKS * (canopy_grain(cover.corner.xy + p, field_at(cover.corner.xy + p, WIDE_LAYER)[STANDS], e).tone - 1.0), vec3f(0.0)); }
   for (var l = 0; l < rolled(COVER_LATTICES); l++) { lattice(&dst, &shade, p, l, e, canopy); }
   // Linear light turned into the screen's share once (draw.wgsl `srgb`), in the style (style.wgsl `painted`),
   // premultiplied.
