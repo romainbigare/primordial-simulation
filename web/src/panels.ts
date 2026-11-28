@@ -11,7 +11,8 @@ export class Panels {
   private shown: HTMLElement | null = null;
   private button: HTMLElement | null = null;
 
-  constructor(bar: HTMLElement, map: HTMLElement) {
+  /** `opened` hears each panel as it opens. */
+  constructor(bar: HTMLElement, map: HTMLElement, private opened: (panel: HTMLElement) => void) {
     bar.querySelectorAll<HTMLElement>('[data-panel]').forEach(b => {
       b.setAttribute('aria-expanded', 'false');
       b.addEventListener('click', () => this.toggle(b));
@@ -36,7 +37,11 @@ export class Panels {
     b.setAttribute('aria-expanded', 'true');
     this.place();
     panel.classList.add('open');
+    this.opened(panel);
   }
+
+  /** Whether `panel` is open. */
+  isOpen(panel: HTMLElement): boolean { return this.shown === panel; }
 
   /** Close the open panel: true if one was open. */
   close(): boolean {

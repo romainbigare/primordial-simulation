@@ -17,7 +17,9 @@ import { godClasses } from './god-tools';
 import { PHONE, Panels, watchCovered } from './panels';
 import { fillIcons, iconSvg } from './icons';
 import { textureLegend } from './soil';
-import { Inspector, LAYER_GROUPS, layerLabel } from './inspect';
+import { Inspector, layerLabel } from './inspect';
+import { LayerTiles } from './layer-tiles';
+import { worldPicture } from './pictures';
 import { Numbers } from './numbers';
 import { fillForm, readForm, listenForm } from './world-form';
 import { showErrors } from './errors';
@@ -109,11 +111,13 @@ map.ready.then(g => { drawing = g; if (!g) fail('This browser has no WebGL2, so 
 slots.listen($<HTMLCanvasElement>('cv'), () => inspect());
 const inspector = new Inspector($('inspect-card'), $('inspect'), $('texture'), map, slots);
 function inspect(): void { inspector.show(world, frame); }
-const numbers = new Numbers($('stats'), $('cost'), () => { if (live) showStats(live.stats); });
-/** The live world's numbers in the World panel. */
-function showStats(s: Stats): void {
+const numbers = new Numbers($('meta'), $('state'), $('cost'), $('costs'), () => showStats(live?.stats ?? null));
+/** The layers' tiles in the Layers panel. */
+const layerTiles = new LayerTiles($('layers'), n => setLayer(layer === n ? null : n));
+/** The world's numbers in the World panel (`s`: the live world's, none for a tape). */
+function showStats(s: Stats | null): void {
   const m = world?.meta;
-  numbers.show(s, live && m ? { meta: m, playing, speed, land, drawing, drawnAt: map.drawnAt } : null);
+  numbers.show(s, m ? { meta: m, year: m.frames[frame].year, playing, speed, land, drawing, drawnAt: map.drawnAt } : null);
 }
 const charts = new Charts($('charts'), year => world && setFrame(nearestFrame(world.meta, year)));
 /** The loading screen, over the page till the map first stands whole, and when the map began to draw the picture and
@@ -204,20 +208,10 @@ function setup(w: World): void {
   if (boot.up) boot.world(w);
   inspector.newWorld(m.w * m.h);
   map.setWorld(m.w, m.h, m.cell_m, m.globe ? { north: m.lat_north, south: m.lat_south } : null);
-  $('meta').innerHTML = [['seed', m.seed], ...(m.globe ? [['world', 'globe']] : []), ['size', `${m.w}×${m.h}`], ...(m.globe ? [] : [['band', `${fmt(m.lat_south)}° to ${fmt(m.lat_north)}°`]]), ['cell', m.cell_m >= 1000 ? `${fmt(m.cell_m / 1000)} km` : `${fmt(m.cell_m)} m`]]
-    .map(([k, v]) => `<span>${k} <b>${v}</b></span>`).join('') + '<span>year <b id="hy"></b></span>';
-  const names = m.layers.map(l => l.name).filter(n => !/^ground_[rgb]$/.test(n));
-  const grouped = LAYER_GROUPS.map(([g, labels]): [string, string[]] => [g, Object.keys(labels).filter(n => names.includes(n))]);
-  const others = names.filter(n => !grouped.some(([, ns]) => ns.includes(n)));
-  $('layers').replaceChildren(...[...grouped, ['Other', others] as [string, string[]]].filter(([, ns]) => ns.length).map(([g, ns]) => {
-    const group = document.createElement('div'), chips = document.createElement('div');
-    group.className = 'layergroup'; chips.className = 'chips';
-    group.innerHTML = `<h3>${g}</h3>`;
-    chips.replaceChildren(...ns.map(n => button(layerLabel(n), () => setLayer(layer === n ? null : n), n)));
-    group.append(chips);
-    return group;
-  }));
-  findLayers();
+  $('wseed').textContent = String(m.seed);
+  worldPicture($<HTMLCanvasElement>('ball'), w);
+  layerTiles.build(w, m.layers.map(l => l.name).filter(n => !/^ground_[rgb]$/.test(n)));
+  layerTiles.find($<HTMLInputElement>('layerfind').value);
   map.setFill(PHONE.matches, landBox(w));
   const years = m.frames.map(f => f.year);
   if (!live) charts.set(m.series, m.series_units, years);
@@ -238,16 +232,6 @@ function landBox(w: World): [number, number, number, number] | null {
   return x1 > x0 ? [x0, y0, x1, y1] : null;
 }
 
-/** Show the layers whose names hold the text searched for, and the groups that hold one of them. */
-function findLayers(): void {
-  const q = $<HTMLInputElement>('layerfind').value.trim().toLowerCase();
-  document.querySelectorAll<HTMLElement>('#layers .layergroup').forEach(g => {
-    let any = false;
-    g.querySelectorAll<HTMLElement>('button').forEach(b => { const on = b.textContent!.toLowerCase().includes(q); b.hidden = !on; any ||= on; });
-    g.hidden = !any;
-  });
-}
-
 // ---- state changes
 function setFrame(f: number): void {
   if (!world) return;
@@ -256,8 +240,7 @@ function setFrame(f: number): void {
   $<HTMLInputElement>('tl').value = String(frame);
   $('year').innerHTML = `<b>Year ${fmtYear(Math.floor(y))}</b><small>month ${Math.floor((y - Math.floor(y)) * MONTHS) + 1}</small>`;
   document.body.dataset.year = String(y);
-  const hy = document.getElementById('hy'); if (hy) hy.textContent = fmtYear(y);
-  if (!live) charts.setYear(y);
+  if (!live) { charts.setYear(y); showStats(null); }
   repaint();
 }
 
@@ -275,6 +258,7 @@ function repaint(): void {
   map.setLook(look);
   inspector.painted();
   inspect();
+  if (panels.isOpen($('panel-map'))) layerTiles.draw(w, f, wet.sea);
 }
 
 
@@ -299,7 +283,8 @@ function setLayer(n: string | null): void {
 }
 
 function syncUi(): void {
-  document.querySelectorAll<HTMLElement>('#layers button').forEach(b => b.classList.toggle('on', b.dataset.layer === layer));
+  layerTiles.mark(layer);
+  showStats(live?.stats ?? null);
   $<HTMLSelectElement>('speeds').value = String(speed);
   $('play').classList.toggle('playing', playing);
   $('play').setAttribute('aria-label', playing ? 'Pause' : 'Play');
@@ -315,14 +300,6 @@ function setGod(on: boolean): void {
   $('god-btn').setAttribute('aria-pressed', String(on));
   if (!on) god.reset();
 }
-
-function button(text: string, fn: () => void, layerName?: string): HTMLButtonElement {
-  const b = document.createElement('button');
-  b.textContent = text; b.onclick = fn;
-  if (layerName) b.dataset.layer = layerName;
-  return b;
-}
-
 
 // ---- playback
 let last = 0, acc = 0;
@@ -377,10 +354,10 @@ const RING_SCALES = [1, 0.5, 0.35, 0.25, 0.125], RING_SCALE_KEY = 'ew.ringScale'
     map.setRingScale(v);
   };
 }
-const panels = new Panels($('bar'), $('cv'));
+const panels = new Panels($('bar'), $('cv'), p => { if (p === $('panel-map') && world) layerTiles.draw(world, frame, wetOf(world, frame).sea); });
 watchCovered([$('bar'), $('year'), $('god-hold'), $('god-panel'), $('inspect-card'), $('timebar')], edges => map.setCovered(edges));
 PHONE.addEventListener('change', () => map.setFill(PHONE.matches, world && landBox(world)));
-$<HTMLInputElement>('layerfind').oninput = findLayers;
+$<HTMLInputElement>('layerfind').oninput = e => layerTiles.find((e.target as HTMLInputElement).value);
 $('clearlayer').onclick = () => setLayer(null);
 /** Inspect's card, shown while its button is pressed. */
 $('inspect-btn').onclick = () => { const on = $('inspect-card').hidden; $('inspect-card').hidden = !on; $('inspect-btn').setAttribute('aria-pressed', String(on)); inspect(); };

@@ -35,39 +35,50 @@
 
   <section class="panel glass" id="panel-world" aria-label="World">
     <div class="head"><h2>World</h2><button class="ib sm" data-close data-icon="close" aria-label="Close" title="Close (Esc)"></button></div>
-    <div class="meta" id="meta"></div>
-    <div class="stats live-only" id="stats" hidden></div>
-    <div class="stats cost" id="cost" hidden></div>
+    <div class="wcard">
+      <canvas class="ball" id="ball" width="192" height="192" aria-hidden="true"></canvas>
+      <div><small>This world</small><div class="seedbig">Seed<b id="wseed"></b></div><span class="state" id="state"></span></div>
+    </div>
+    <div class="tiles3" id="meta"></div>
+    <div class="costrow live-only"><button class="costs" id="costs" type="button" title="Where the time and the memory go">cost</button></div>
+    <div class="cost" id="cost" hidden></div>
+    <button class="bigbtn primary live-only" id="newbtn" type="button" aria-expanded="false" aria-controls="newworld" data-icon="spark">Make a new world</button>
+    <div class="fold live-only" id="newworld">
+      <form class="wform" id="live">
+        <div><label class="flab" for="seed" data-icon="seed">Seed</label>
+          <div class="seedbox"><input id="seed" type="number" min="0" step="1" value="1" inputmode="numeric"><button class="dice" id="dice" type="button" data-icon="dice" aria-label="Random seed" title="Random seed"></button></div></div>
+        <div class="two">
+          <div><div class="flab" data-icon="grid">Size</div><div class="step" id="size"><button type="button" data-d="-1" aria-label="Smaller">−</button><output></output><button type="button" data-d="1" aria-label="Bigger">+</button></div></div>
+          <div><div class="flab" data-icon="plant">Variety</div><div class="step" id="variety"><button type="button" data-d="-1" aria-label="Less">−</button><output></output><button type="button" data-d="1" aria-label="More">+</button></div></div>
+        </div>
+        <div><div class="flab" data-icon="band">Climate</div><div class="picks c3" id="band" role="radiogroup" aria-label="Climate"></div></div>
+        <div><div class="flab" data-icon="mountains">Shape</div><div class="picks c2" id="shape" role="radiogroup" aria-label="Shape"></div></div>
+        <div><div class="flab" data-icon="wind">Weather</div><div class="picks c2" id="weather" role="radiogroup" aria-label="Weather"></div></div>
+        <button class="bigbtn primary" type="submit">Make the world</button>
+      </form>
+    </div>
     <div class="tape-only">
       <h3>Charts</h3>
       <input id="chartfind" class="find" type="search" placeholder="Search charts (name or section)" aria-label="Search charts" autocomplete="off">
       <div class="charts" id="charts"></div>
     </div>
-    <form class="live live-only" id="live">
-      <h3>New world</h3>
-      <label>Seed <input id="seed" type="number" min="0" step="1" value="1"></label>
-      <label>Size <input id="size" type="number" step="1"></label>
-      <label>Variety <input id="variety" type="number" step="1"></label>
-      <label>Climate <select id="band"></select></label>
-      <label>Shape <select id="shape"></select></label>
-      <label>Weather <select id="weather"></select></label>
-      <button class="primary" type="submit">New world</button>
-    </form>
-    <h3>Open</h3>
-    <div class="row">
-      <label class="pill live-only" title="A snapshot of ew run (snap_….bin.gz)">Open a saved world<input id="saved" type="file" accept=".gz,application/gzip" hidden></label>
-      <label class="pill" title="A tape of ew run (.ewf.gz)">Open file<input id="file" type="file" accept=".gz,.ewf,application/gzip" hidden></label>
-      <button class="pill live-only" id="save" type="button" title="Save the world as it is now, to open it again here or go on with ew resume">Save the world</button>
+    <h3>Files</h3>
+    <div class="files3">
+      <label class="filebtn live-only" title="A snapshot of ew run (snap_….bin.gz)"><span data-icon="folder"></span>Open a saved world<input id="saved" type="file" accept=".gz,application/gzip" hidden></label>
+      <label class="filebtn" title="A tape of ew run (.ewf.gz)"><span data-icon="file"></span>Open file<input id="file" type="file" accept=".gz,.ewf,application/gzip" hidden></label>
+      <button class="filebtn live-only" id="save" type="button" title="Save the world as it is now, to open it again here or go on with ew resume"><span data-icon="save"></span>Save the world</button>
     </div>
-    <div class="live">
+    <div class="test">
       <h3>Test</h3>
-      <label class="wide" title="The pixels the picture twice as wide as the view is drawn at, shown at a pan's edge: fewer is faster and softer">Near ring pixels <select id="ringscale"></select></label>
+      <label title="The pixels the picture twice as wide as the view is drawn at, shown at a pan's edge: fewer is faster and softer">Near ring pixels <select id="ringscale"></select></label>
     </div>
   </section>
 
   <section class="panel glass" id="panel-map" aria-label="Layers">
+    <div class="stick">
     <div class="head"><h2>Layers</h2><button class="ib sm" data-close data-icon="close" aria-label="Close" title="Close (Esc)"></button></div>
     <div class="ramp" id="ramp" hidden><div class="shown"><span>Showing <b id="rampname"></b></span><button id="clearlayer">Clear</button></div><div class="grad" id="rampbar"></div><div class="lbl"><span></span><span></span><span></span></div><div class="unit" id="rampunit"></div></div>
+    </div>
     <div class="tri" id="texture" hidden></div>
     <input id="layerfind" class="find layerfind" type="search" placeholder="Search layers" aria-label="Search layers" autocomplete="off">
     <div id="layers"></div>
