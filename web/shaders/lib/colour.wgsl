@@ -148,6 +148,13 @@ fn hill_shade(g: vec2f, k: f32) -> f32 {
   return ((n.x * LIGHT.x + n.y * LIGHT.y + LIGHT.z) / sqrt(dot(n, n) + 1.0)) / LIGHT.z;
 }
 
+// The fill light (style.wgsl `FILL`) on ground of slope (gx, gy) made `k` times steeper, over its light on flat ground;
+// none where the ground turns from it.
+fn fill_shade(g: vec2f, k: f32) -> f32 {
+  let n = vec3f(-k * g, 1.0);
+  return max(dot(n, FILL), 0.0) / (length(n) * FILL.z);
+}
+
 // What the colour of a point of the map reads.
 struct Spot {
   // The depth of the liquid standing there, m (0: none); the ground's height over the liquid's surface, m (0 under
@@ -157,6 +164,8 @@ struct Spot {
   // they are not drawn one by one: their reflectance times the share of the ground they cover, and
   // that share; the ground's height, m; its slope (rise over run); the light on it over the light on flat ground.
   snow: f32, t: f32, ground: vec3f, cover: vec4f, z: f32, slope: f32, shade: f32,
+  // The fill light on it (`fill_shade`).
+  fill: f32,
   // Beach sand on it and a river through it, 0..1, and the river's depth, m; how much of a river's mouth it is, 0..1
   // (river.wgsl `MOUTH_CALM`).
   sand: f32, river: f32, river_depth: f32, mouth: f32,
@@ -179,18 +188,21 @@ struct Spot {
   // The largest stone the point's channel moves, m (0: none), and the share of woody crowns about a channel's bar,
   // whose dead wood the floods leave on it, 0..1.
   moved: f32, driftwood: f32,
-  // Where it lies in the world, m, and the metres a pixel takes there (for the ripples of a liquid's surface).
-  at: vec2f, e: f32,
+  // Where it lies in the world, m, the place the fields held per terrain sample are read for it (rock.wgsl
+  // `sample_place`) and the noise there (`Place.n`), and the metres a pixel takes there (for the ripples of a liquid's
+  // surface).
+  at: vec2f, place: vec2f, place_n: f32, e: f32,
   // Its loose ground's grain: the shares of coarse and of fine grain, of organic matter, and how slowly its pores pass
   // liquid (the decimal logarithm of 1 m/s over their conductivity; tape/src/ground/rock.rs); and the share of its
   // pores the soil's liquid fills, 0..1 (land.wgsl `State`); how deep the load the liquid laid lies on it, m, and the
-  // decimal logarithm of the years its loose ground has lain (rock.wgsl `soil_at`); and the load its liquid carries,
+  // decimal logarithm of the years its loose ground has lain (rock.wgsl `laid_at`); and the load its liquid carries,
   // g/m³ (rock.wgsl `load_of`, `plume_at`).
   grain: vec4f, filled: f32, deposit: vec2f, load: f32,
   // How low it lies among the hollows of its ground, 0..1, even (relief.wgsl `Relief`), and its change across a pixel
   // along the screen's axes; how low it lies among the ground's basins, 0..1, even; the share of the ground the low
-  // plants cover there on their mean (cover_field.wgsl `CoverAt.low`).
-  hollow: f32, hollow_d: vec2f, basin: f32, low: f32,
+  // plants cover there on their mean (cover_field.wgsl `CoverAt.low`); the share of it a dry wash's pale floor takes
+  // (gullies.wgsl `Gullies.wash`).
+  hollow: f32, hollow_d: vec2f, basin: f32, low: f32, wash: f32,
   // The share of it under a burn scar, and how much of the scar is char, ash and scorched soil, 0..1 (burn.wgsl
   // `burnt_spot`; none where no program draws the marks of fire).
   scar: vec4f,
@@ -253,17 +265,24 @@ fn ground_of(p: Spot, snow: f32) -> Ground {
   var bed = p.bed;
   // (Under full snow none of it shows: the snow below takes the pixel whole.)
   if (styled() && snow < 1.0) {
+    // Thin loose ground shows its lag of stones from above (`lag_of`): the lightness of the rock's photograph, which
+    // bare bed shows too, as far as the photograph shows at the pixel (from afar it is its mean: nothing is read).
+    let lag = lag_of(p) * (1.0 - min(p.canopy, 1.0)) * rock_shows(p.e);
+    var stones_seen = vec3f(1.0);
+    if (p.rock > 0.0 || lag > 0.0) { stones_seen = rock_detail(p.e); }
+    let lagged = 1.0 + LAG_SEEN * lag * (dot(stones_seen, LUMA) - 1.0);
     // A burn scar takes the floor (burn.wgsl `burnt_floor`) and as much of the soil's own tint.
-    let burnt = burnt_floor(floor_of(g.rgb, p.e, p.canopy, p.wet, g.grain) * soil_detail(p), p);
+    let burnt = burnt_floor(floor_of(g.rgb, p.e, p.canopy, p.wet, g.grain, vec2f(p.basin, p.hollow)) * soil_detail(p) * lagged, p);
     g.rgb = burnt.rgb;
     g.warm *= 1.0 - burnt.a;
     // Bed the waves' swash wets takes the one wet look of rock (stone.wgsl `wet_stone`) as far as it is soaked.
     if (p.rock > 0.0) {
-      bed = rock_face(p.bed, p.z, p.at, steep, p.e, p.shade) * rock_detail(p.e);
+      bed = rock_face(p.bed, p.z, p.at, steep, p.e, p.shade) * stones_seen;
       if (p.swash.x > 0.0) { bed = mix(bed, wet_stone(bed, p.shade, 1.0, 0.0), p.swash.x); }
     }
   }
   g.rgb = mix(g.rgb, bed, p.rock);
+  if (styled()) { g.rgb = washed(g.rgb, p.wash); }
   if (p.rock > 0.5) { g.kind = ROCK; }
   g.bare = 1.0 - plants;
   g.rgb = mix(g.rgb, SNOW * select(vec3f(1.0), snow_texture(p.e), styled()), snow);
@@ -275,7 +294,7 @@ fn ground_of(p: Spot, snow: f32) -> Ground {
   // Stones over it (stone.wgsl): scree, on bare bed, and in a channel; none on a beach.
   if (styled()) {
     let thin = 1.0 - ease(0.0, SCREE_LOOSE_M, p.loose);
-    let scree = max(SCREE * ease(SCREE_FROM, SCREE_FULL, steep) * thin * thin * p.below, max(STONES_ON_BED * p.rock, p.blocks)) * (1.0 - p.sand);
+    let scree = max(max(SCREE * ease(SCREE_FROM, SCREE_FULL, steep) * thin * thin * p.below, PAVEMENT * lag_of(p)), max(STONES_ON_BED * p.rock, p.blocks)) * (1.0 - p.sand);
     let sunk = SUNK_MOST * ease(0.0, SUNK_LOOSE_M, p.loose);
     // The scree's angular blocks, then the channel's worn stones, from one place in the code, as wet as the swash leaves them
     // (and a channel's, as its ground is soaked). (Dry open ground's
@@ -283,7 +302,7 @@ fn ground_of(p: Spot, snow: f32) -> Ground {
     for (var k = 0; k < rolled(2); k++) {
       var s = Stony(scree * (1.0 - plants), SCREE_STONE_M, 1.0, 0.0, sunk, snow, p.snow_m, STONE_RARE, p.swash.x);
       if (k == 1) { s = Stony(p.stony * (1.0 - p.sand), p.stone, p.small, p.worn, BED_SUNK, snow, p.snow_m, 0.0, max(soaked(p), p.swash.x)); }
-      let st = stones(p.e, s, 0.0, p.bed, 61 + 8 * k);
+      let st = stones(p.e, s, 0.0, select(min(p.bed * SCREE_LIFT, vec3f(1.0)), p.bed, k == 1), 61 + 8 * k);
       g.rgb = mix(g.rgb, st.rgb / max(st.a, 1e-4), st.a);
     }
   }
@@ -372,7 +391,7 @@ fn ground_for(p: Spot, running: bool) -> Ground {
 // The light on spot p over the light on flat ground, in the view drawn (`light`, in the style `relief_light`).
 fn lit_at(p: Spot) -> f32 {
   let x = 1.0 + (p.shade - 1.0) * (0.8 + 0.3 * p.snow);
-  return select(light(x, p.slope), relief_light(x), styled());
+  return select(light(x, p.slope), filled(relief_light(x), p.fill), styled());
 }
 
 fn colour(p: Spot) -> Shaded { return colour_on(p, ground_for(p, false)); }
@@ -392,14 +411,25 @@ fn colour_on(p: Spot, g: Ground) -> Shaded {
     let bed = soil(g, 1.0, lit) * mix(1.0, surf.z, CAUSTICS * calm * (1.0 - ease(0.0, CAUSTIC_DEEP_M, p.depth)));
     var water: vec3f;
     if (styled()) {
-      // The style: clear water over its bed, deepening to the open water (a lake's turquoise, `LAKE_WATER`), foam at its edge where the waves break
-      // (style.wgsl `foam`): a lake's, of smaller waves, breaking shallower, as much less as its waves are lower.
+      // The style: clear water over its bed, deepening to the open water (a lake's turquoise to its deep blue green,
+      // style.wgsl `LAKE_WATER`), foam at its edge where the waves break (style.wgsl `foam`): a lake's, of smaller
+      // waves, breaking shallower, as much less as its waves are lower.
       // Standing liquid is coloured as a channel is (style.wgsl `standing_seen`), its shore the channel's shallows and
       // its open water past the band deeper; the sea by its own depth, a lake as `LAKE_SCALE` times as deep.
-      let seen = standing_seen(p.depth * mix(1.0, 1.0 / LAKE_SCALE, p.sea), shore_rim(p.depth, p.slope / earth.look.x, p.e, LAKE_RIM_M));
+      // Its depth as the colour reads it is swayed (water.wgsl `bed_sway`), the wind roughens its surface (`gusts`), and
+      // the sea's swell runs over it past its shore's shelf (`swell`); its ripples are its own (water.wgsl `ripples`).
+      let bed_slope = p.slope / earth.look.x;
+      let rel = shore_rim(p.depth, bed_slope, p.e, max(LAKE_RIM_M, SHELF_M * bed_slope));
+      let seen = standing_seen(p.depth * mix(1.0, 1.0 / LAKE_SCALE, p.sea) * bed_sway(p.place_n), rel);
+      let rough = gusts(p.e);
+      let steep = max(1.0 + GUST_RIPPLE * rough, 0.0);
+      let surface = ripples(p.e) * calm * steep;
+      var sheen = GUST_SHEEN * rough;
+      if (p.sea > 0.0) { sheen += SWELL_SHEEN * p.sea * rel * swell(p.at, p.e); }
       let waves = max(waves_of(p.sea, p.fetch).x / SEA_WAVE.x, 1e-3);
       let o = inland_optics(p.t, p.grain.z, p.load);
-      water = mix(standing_painted(BED_SHOWN * bed, seen, ripple, mss * (1.0 - waves_shown(p.e)), p.sea, o, p.load), FOAM_RGB, waves * (1.0 - p.mouth) * foam(p.depth / waves, p.slope / earth.look.x, p.e, p.at));
+      let hidden = mss * (1.0 - waves_shown(p.e));
+      water = mix(standing_painted(BED_SHOWN * bed, seen, surface, hidden, p.sea, o, p.load) + sheen * SKY, FOAM_RGB, waves * (1.0 - p.mouth) * foam(p.depth / waves, bed_slope, p.e, p.at));
     } else {
       water = water_over(bed, p.depth, ripple, p.load);
     }
@@ -454,7 +484,7 @@ fn colour_on(p: Spot, g: Ground) -> Shaded {
 // Puddles: on bare ground soaked past `FILM_FROM` (`film` 0..1 from there to soaked through) where the low plants leave
 // it open (a sward's puddles lie under its blades), liquid stands over up to `PUDDLES` of the ground when soaked
 // through, gathered where the ground lies low: in the lowest `BASIN_LOW` of its basins (the relief's octaves `BASIN_M`
-// long, relief.wgsl `Relief`), the more the lower, and in each basin in the lowest of its hollows (its octaves
+// long, hollows.wgsl, relief.wgsl `Relief`), the more the lower, and in each basin in the lowest of its hollows (its octaves
 // `HOLLOW_M` long) up to the basin's level. So most of the ground holds none, and a basin's lowest part a few large
 // puddles of joined hollows among smaller ones. A puddle is `PUDDLE_DEPTH_M` deep for each unit of the hollows' rank
 // its point lies under its level; the mud about it is soaked through out to `PUDDLE_HALO` times its level above it in
@@ -472,7 +502,7 @@ const BOG_POOLS = 0.3;
 // A bog's pools are dark with the dissolved organic matter of the peat, which takes most of the light, the blue most:
 // their light is `BOG_WATER` of a muddy puddle's (humic waters; Kirk 1994, from memory).
 const BOG_WATER = vec3f(0.35, 0.25, 0.15);
-const HOLLOW_M = vec2f(0.5, 2.0); const BASIN_M = vec2f(4.0, 20.0); const BASIN_LOW = 0.35;
+const BASIN_LOW = 0.35;
 const PUDDLES = 0.06; const PUDDLE_DEPTH_M = 0.3; const PUDDLE_HALO = 1.0; const PUDDLE_SHORE = 0.5; const MENISCUS = 0.3;
 const PUDDLE_PX = vec2f(3.0, 8.0); const PUDDLE_FAST = 4.5; const PUDDLE_SLOW = 6.5;
 // The mud about a puddle, soaked through, is `PUDDLE_WET_DARK` darker than the soaked ground. A puddle's water is

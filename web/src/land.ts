@@ -37,7 +37,7 @@ const OVER_FADE = 64;
 const NO_POND_M = 1000;
 /** Before the rock of the samples came, the ground is drawn as if its loose ground were this deep, m: no bed shows. */
 const NO_ROCK_YET_M = 1;
-/** The planes of the rock of the samples, one under the other (rock.wgsl `ROCK_PLANES`). */
+/** The planes of the rock of the samples, one under the other (rock.wgsl `LOOSE_PLANE`...). */
 const ROCK_PLANES = 4;
 /** Of the uniforms of land.wgsl (`Land`), four-wide members. */
 const LAND_VEC4S = 8;

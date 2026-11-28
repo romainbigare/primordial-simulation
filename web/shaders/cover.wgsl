@@ -1,12 +1,12 @@
-// uses: draw.wgsl ragged.wgsl water.wgsl style.wgsl land.wgsl rock.wgsl cover_field.wgsl no_grass.wgsl sprites.wgsl snag_sprites.wgsl heights.wgsl tex.wgsl plant.wgsl cells.wgsl mark.wgsl models.wgsl fire.wgsl snag.wgsl
+// uses: draw.wgsl ragged.wgsl water.wgsl style.wgsl land.wgsl rock.wgsl hollows.wgsl gullies.wgsl relief.wgsl clumps.wgsl crowns.wgsl cover_field.wgsl lush.wgsl no_grass.wgsl sprites.wgsl snag_sprites.wgsl heights.wgsl tex.wgsl plant.wgsl cells.wgsl mark.wgsl models.wgsl fire.wgsl snag.wgsl
 // The plant cover's marks over the live map (web/src/textures.ts): the trees and bushes, at every frame, plant by plant
 // where a plant takes a few pixels; where it takes less, the ground draws it as a field of the same colours
 // (lib/cover_field.wgsl), and the herbs always so, as its sward. Each lattice of marks (web/src/canopy.ts `LATTICES`)
 // lies fixed in the world, one mark a cell at a place and rank hashed from the cell (Worley 1996; pcg3d, Jarzynski and
 // Olano 2020; lowbias32, draw.wgsl), so the marks hold while the camera moves and stand in no rows. A mark picks its
 // kind at its own foot: of the four squares about it, blended as the map's other fields (land.wgsl `corners`), each
-// kind's chance that a cell holds one of its plants (thicker and thinner over the field's patches, cover_field.wgsl
-// `patchy`), on the saturated ground at the foot (land.wgsl `saturated_at`) and on the drier ground as densely as the
+// kind's chance that a cell holds one of its plants (in the field's clumps and as lush as its ground is, clumps.wgsl,
+// mark.wgsl `marks_thick`), on the saturated ground at the foot (land.wgsl `saturated_at`) and on the drier ground as densely as the
 // core splits the kind's plants between its land's saturated strips and its rest (mark.wgsl `dense_at`), and less where
 // its loose ground is thinner than its roots need (land.wgsl `rooted`, its chance raised where its square's ground is
 // thin, so the square keeps its cover); a plant buried by the snow's depth against its height does not show, one
@@ -48,8 +48,9 @@ fn burnt_tree(l: i32, k: vec2f, h: f32, months: f32) -> Snag {
 // The marks of lattice l over dst at p, m from the draw's corner, e m a pixel, the deepest shadow laid on the pixel
 // `shade`: of the cells about the pixel's whose marks reach its cell (`reach_at`), the marks that stand and cover it
 // (`decided`): living plants, and dead trees where fire left dead walls standing (mark.wgsl `dead_decided`), in one
-// order, row by row from the north.
-fn lattice(dst: ptr<function, vec4f>, shade: ptr<function, f32>, p: vec2f, l: i32, e: f32) {
+// order, row by row from the north. The trees' crowns in the groups their field far away has (crowns.wgsl
+// `canopy_grain`), whose colour multiplies theirs by `canopy`.
+fn lattice(dst: ptr<function, vec4f>, shade: ptr<function, f32>, p: vec2f, l: i32, e: f32, canopy: vec3f) {
   let fade = cover_look.shown[l];
   if (fade <= 0.0) { return; }
   let cell = floor(cover.grid[l].xy + p / cover.grid[l].z);
@@ -68,9 +69,9 @@ fn lattice(dst: ptr<function, vec4f>, shade: ptr<function, f32>, p: vec2f, l: i3
       // Its share that shows and the depth of the liquid over its foot (mark.wgsl `wade_word`).
       let wade = wade_of(m.shows);
       let g = decided_ground(l, k);
-      let q = mark_plant(l, k, vec2i(s % n, s / n), kd % kinds_n(), place_of(packed % (GROUPS * PLACE_STEPS)), wade.y);
+      let q = mark_plant(l, k, vec2i(s % n, s / n), kd % kinds_n(), place_of(packed % (GROUPS * PLACE_STEPS)), m.tint, wade.y);
       if (g.z > 0.0) { snag_over(dst, shade, burnt_tree(l, k, q.h, dead_months(g.z)), p, l, k, e, fade * wade.x); continue; }
-      plant(dst, shade, q, p, e, fade * wade.x, g.x, g.yw);
+      plant(dst, shade, q, p, e, fade * wade.x, g.x, g.yw, (1.0 - SWARD_SHADE * m.under) * select(vec3f(1.0), canopy, l == STANDS));
     }
   }
 }
@@ -84,7 +85,9 @@ fn marks_over(v: Varying) -> vec4f {
   bends_e = e;
   var dst = vec4f(0.0);
   var shade = 0.0;
-  for (var l = 0; l < rolled(COVER_LATTICES); l++) { lattice(&dst, &shade, p, l, e); }
+  var canopy = vec3f(1.0);
+  if (cover_look.shown[STANDS] > 0.0) { canopy = canopy_grain(cover.corner.xy + p, field_at(cover.corner.xy + p, WIDE_LAYER)[STANDS], e).tone; }
+  for (var l = 0; l < rolled(COVER_LATTICES); l++) { lattice(&dst, &shade, p, l, e, canopy); }
   // Linear light turned into the screen's share once (draw.wgsl `srgb`), in the style (style.wgsl `painted`),
   // premultiplied.
   if (dst.a <= 0.0) { return vec4f(0.0); }
@@ -93,12 +96,17 @@ fn marks_over(v: Varying) -> vec4f {
 
 // Plant q over dst at p, e m a pixel, as strongly as `fade`, where snow covers `snow` of the ground, the fire on it is
 // `burnt` (its soot and burning: fire.wgsl `plant_fire`) and the deepest shadow laid on the pixel is `shade`: its
-// shadow and its model's sprites (models.wgsl), burnt as the field far away draws it (fire.wgsl `burnt_plant`).
-fn plant(dst: ptr<function, vec4f>, shade: ptr<function, f32>, q: Plant, p: vec2f, e: f32, fade: f32, snow: f32, burnt: vec2f) {
+// shadow and its model's sprites (models.wgsl), burnt as the field far away draws it (fire.wgsl `burnt_plant`), its
+// colour times `lit` (a low plant in the trees' shade, mark.wgsl `crowns_over`; a tree in its group of crowns), in `CROWN_CAST` of the shadows the plants
+// drawn before it (north and west of it) lay there: a shadow falls on the crowns south-east of its plant as on the
+// ground, shorter as they stand nearly as high (models.wgsl `cast_of`).
+const CROWN_CAST = 0.35;
+fn plant(dst: ptr<function, vec4f>, shade: ptr<function, f32>, q: Plant, p: vec2f, e: f32, fade: f32, snow: f32, burnt: vec2f, lit: vec3f) {
   let fit = model_fit(q);
+  let laid = *shade;
   shadow(dst, shade, fade * model_shadow(q, fit, p, e));
   let m = clump_plant(q, fit, p, e, snow);
-  if (m.a > 0.0) { over(dst, burnt_plant(m.rgb, 1.0, burnt.x, burnt.y), m.a * fade); }
+  if (m.a > 0.0) { over(dst, burnt_plant(m.rgb, 1.0, burnt.x, burnt.y) * lit * (1.0 - CROWN_CAST * laid), m.a * fade); }
 }
 
 @fragment fn fs(v: Varying) -> @location(0) vec4f { return marks_over(v); }

@@ -62,7 +62,7 @@ struct Land {
 // `inside::wet_ground`); the ground's own colour and its share of the sea; the land's ice, m; the byte of the layer
 // drawn and the share of organic matter of its loose ground, and in the last numbers of the layer's plane the land's
 // ground temperature, K, and its mean height, m; and its cell's shares of coarse and fine grain over those of its samples as
-// drawn (rock.wgsl `soil_at`). (The bed's colour comes with the ground: rock.wgsl `bed_make_at`.)
+// drawn (rock.wgsl `grain_at`). (The bed's colour comes with the ground: rock.wgsl `bed_make_at`.)
 const GROUND = 0; const LIQUID = 1; const SOIL = 2; const SURFACE = 3; const LAND_ICE = 4; const VIEW = 5; const GRAIN_SHIFT = 6;
 const PLANES = 7;
 // Where no liquid stands near a point, its surface is taken this far below the ground, m.
@@ -120,9 +120,9 @@ fn sample_of(n: vec2i, depth: f32, tile: vec2f, code: i32) -> vec2i {
   return own + vec2i((code - 1) % side, (code - 1) / side) - most;
 }
 
-// The ground of layer `layer` at `at`, m from the map's north-west corner, blended between the texels' centres; with
-// `spline`, its height and slope through them as a Catmull-Rom spline (so light on a slope drawn over many pixels a
-// texel shows no creases). `t` is the layer's row of `tile_of`.
+// The ground of layer `layer` at `at`, m from the map's north-west corner, blended between the texels' centres (its
+// slope that blend's); with `spline`, its height and slope through them as a Catmull-Rom spline (so light on a slope
+// drawn over many pixels a texel shows no creases). `t` is the layer's row of `tile_of`.
 fn read_tile(layer: i32, t: vec4f, at: vec2f, spline: bool) -> Tiled {
   let texel = land.map.x / exp2(t.x - land.map.w);
   let q = at / texel - (t.yz * land.tiles.x - land.tiles.y) - 0.5;
@@ -198,7 +198,10 @@ fn read_tile(layer: i32, t: vec4f, at: vec2f, spline: bool) -> Tiled {
   let signed = mix(calm, full, bent);
   let d_slope = sign(signed) * mix(vec2f(mix(cd.y - cd.x, cd.w - cd.z, f.y), cy - cx) / texel, full_slope, bent);
   let lean = select(0.0, calm - signed, shaped && both);
-  if (!spline) { return Tiled(o.x + o.y, vec2f(0.0), o.z, abs(signed), d_slope, channel, ends, water, signed, along, lean); }
+  // Without the spline, the slope of the heights blended between the four texels.
+  let h4 = vec4f(c00.x + c00.y, c10.x + c10.y, c01.x + c01.y, c11.x + c11.y);
+  let plain_slope = vec2f(mix(h4.y - h4.x, h4.w - h4.z, f.y), mix(h4.z - h4.x, h4.w - h4.y, f.x)) / texel;
+  if (!spline) { return Tiled(o.x + o.y, plain_slope, o.z, abs(signed), d_slope, channel, ends, water, signed, along, lean); }
   // The weights of the texels from i - 1 to i + 2 along each axis, and their slopes.
   let w = catmull_rom(f);
   let dw = catmull_rom_slope(f);
@@ -393,9 +396,17 @@ const SNOW_BARES_MOST = 3.0;
 // How readily the ground of slope `slope` (east, south), `rise` m over its cells' mean and `knob` m over its relief's
 // mean (relief.wgsl), sheds its snow: the lower, the longer it keeps it.
 fn snow_bares(slope: vec2f, rise: f32, knob: f32) -> f32 {
-  let sunward = clamp(dot(-slope, LIGHT.xy) / length(LIGHT.xy), -1.0, 1.0);
-  return SNOW_BARES_MOST * tanh((SNOW_SUNNY * sunward + knob / SNOW_HOLLOW_M - rise / SNOW_RISE_M) / SNOW_BARES_MOST);
+  return SNOW_BARES_MOST * tanh((SNOW_SUNNY * sunward(slope) + knob / SNOW_HOLLOW_M - rise / SNOW_RISE_M) / SNOW_BARES_MOST);
 }
+// How far ground of slope `slope` (east, south; rise over run) faces the light, -1..1: its rise toward the light.
+fn sunward(slope: vec2f) -> f32 { return clamp(dot(-slope, LIGHT.xy) / length(LIGHT.xy), -1.0, 1.0); }
+
+// Drift fills a gully's broad hollows and the wind strips its spurs (gullies.wgsl `Gullies`): its snow lies as it
+// would on ground `SNOW_FOLD_M` m higher at the bottom of its broad hollows (`fold`) and as much lower on their tops,
+// and `SNOW_SPUR_M` m more either way from its floors to its spurs (`spur`), so the snow fills them in soft lobes.
+const SNOW_FOLD_M = 300.0; const SNOW_SPUR_M = 80.0;
+// The height, m, a point's gullies (spur, fold: 0 a floor .. 1 a spur) add to its ground's as its snow reads it.
+fn gully_drift(spur: f32, fold: f32) -> f32 { return SNOW_FOLD_M * (1.0 - 2.0 * fold) + SNOW_SPUR_M * (1.0 - 2.0 * spur); }
 
 // A snow line is ragged (ragged.wgsl `meet`): at its margin the snow breaks into drifts in hollows behind knobs, bare
 // knobs first, at every scale from `SNOW_PATCH_M` down to the pixel, `SNOW_PATCHY` of the index either way (noise
@@ -416,12 +427,15 @@ fn snow_past(share: f32, bares: f32) -> f32 {
 }
 
 // The snow at `at`, seen at `e` m a pixel, whose cells hold `share` of their ground under snow, `past` the line its snow
-// ends at (`snow_past`), that changing by `px` across a pixel: 1 where it lies, 0 where not, the pixel's share at its
-// edge.
-fn snow_at(at: vec2f, e: f32, share: f32, past: f32, px: f32) -> f32 {
+// ends at (`snow_past`), that changing by `px` across a pixel by the cells' share and by `grain` by the ground's index
+// (`snow_bares`): 1 where it lies, 0 where not, the pixel's share at its edge.
+fn snow_at(at: vec2f, e: f32, share: f32, past: f32, px: f32, grain: f32) -> f32 {
   if (share <= 0.0 || share >= 1.0) { return share; }
-  return meet(at, e, past, SNOW_PATCHY, SNOW_THIN, px, SNOW_PATCH_M, SNOW_NOISE);
+  return meet(at, e, past, SNOW_PATCHY, SNOW_THIN, px, grain, SNOW_PATCH_M, SNOW_NOISE);
 }
+// How much the ground's index (`snow_bares`) changes across a pixel by its relief finer than the tiles, whose height
+// changes by `knob_px` m across it: at most the index's whole range.
+fn bares_grain(knob_px: f32) -> f32 { return min(knob_px / SNOW_HOLLOW_M, 2.0 * SNOW_BARES_MOST); }
 
 // The height of ground `g`, cut `cut` m deep, over the level of the ponds about it, m (`NO_LIQUID_M`: none about it):
 // it counts the more the less of the point is theirs.
@@ -440,9 +454,11 @@ fn through_band(g: Tiled, e: f32) -> f32 {
 fn standing(g: Tiled) -> f32 { return max(g.water.x - g.h, 0.0) * g.water.y; }
 
 // The state at `at`, m from the map's north-west corner, on ground `g` whose bed a channel cuts
-// `cut` m deep there (`depth_in`) and whose relief stands `knob` m over its mean (relief.wgsl): the cells' values
-// blended between the squares' centres (`cs`), and the laws inside a cell applied at the point.
-fn state_on(at: vec2f, g: Tiled, cs: Corners, cut: f32, knob: f32) -> State {
+// `cut` m deep there (`depth_in`), whose forms the snow lies by stand `form.x` m over their mean and slope `form.yz`
+// (the tiles' slope and relief.wgsl `Relief.drift`) and
+// whose gullies hold its snow as ground `drift` m higher would (`gully_drift`): the cells' values blended between the
+// squares' centres (`cs`), and the laws inside a cell applied at the point.
+fn state_on(at: vec2f, g: Tiled, cs: Corners, cut: f32, form: vec3f, drift: f32) -> State {
   // The cells' ground, and the share of it each one's frozen cover covers, blended: the shares, not the depths, so a
   // snowy cell beside a bare one draws its share falling across the space between their centres, not at once along a
   // line where the blended depth reaches what covers all (tanh saturates within a few centimetres).
@@ -493,7 +509,7 @@ fn state_on(at: vec2f, g: Tiled, cs: Corners, cut: f32, knob: f32) -> State {
   p.t = ground.y - ground.z * (g.h - ground.x);
   p.snow = covered * unmelted(p.t, land.time.z);
   p.snow_m = snow_depth(ground.w, p.t, land.time.z);
-  p.bares = snow_bares(g.slope, g.h - ground.x, knob);
+  p.bares = snow_bares(form.yz, g.h - ground.x + drift, form.x);
   return p;
 }
 
@@ -504,7 +520,7 @@ fn state_on(at: vec2f, g: Tiled, cs: Corners, cut: f32, knob: f32) -> State {
 fn state_at(at: vec2f, g: Tiled, cs: Corners) -> State {
   let c = channel_at(g, discharge_at(g, at));
   let cut = depth_in(g, c);
-  var p = state_on(at, g, cs, cut, 0.0);
+  var p = state_on(at, g, cs, cut, vec3f(0.0, g.slope), 0.0);
   p.depth = max(max(p.depth, cut), select(0.0, NO_LIQUID_M, g.d < c.bed));
   return p;
 }

@@ -74,6 +74,7 @@ fn spot_at(uv: vec2f, h: vec4f, e: f32) -> Spot {
   s.z = h.x;
   s.slope = length(h.zw) * look.x;
   s.shade = hill_shade(h.zw, EXAGGERATE * look.x);
+  s.fill = fill_shade(h.zw, EXAGGERATE * look.x);
   // A tape's ground is its squares': their own colour is their bed's where no loose ground lies on it.
   s.loose = inside.w;
   s.rock = 0.0;
@@ -91,8 +92,13 @@ fn spot_at(uv: vec2f, h: vec4f, e: f32) -> Spot {
   s.river = m.w;
   s.river_depth = inside.y;
   s.at = earth.place.xy + uv * earth.place.zw;
+  // A tape holds no samples' fields: they are its squares'.
+  s.place = s.at;
   s.e = e;
   s.grain = TAPE_GRAIN;
+  // A tape holds no relief finer than its squares: none of it lies low or high (relief.wgsl `Relief`).
+  s.hollow = 0.5;
+  s.basin = 0.5;
   return s;
 }
 // The colour of spot p at uv in the view drawn (`in_view_of`).

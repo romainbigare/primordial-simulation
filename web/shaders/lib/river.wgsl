@@ -222,6 +222,26 @@ const LINE_FADE = 4.0;
 // that no line widens carries next to nothing, and drew a faint thin line through the forest.
 const FRINGE_PX = vec2f(0.5, 2.0);
 
+// Along a channel its banks are damp and its plants denser and greener (the riparian strip: the capillary fringe over
+// its water and the floods' wetting; from memory), out to `RIPARIAN_M` plus `RIPARIAN_BEDS` of its bed's half widths
+// from its water's edge, that varying by `RIPARIAN_VARY` of itself along it over `RIPARIAN_VARY_M`: in the style the
+// ground there is darker by up to `RIPARIAN_DARK` (red, green and blue), fading out across the strip, so a river
+// seen from afar runs in a darker green ribbon. It shows as far as the channel's water or its line does
+// (`FRINGE_PX`); a strip narrower than a pixel is spread over the pixel, as dark on the mean.
+const RIPARIAN_M = 10.0; const RIPARIAN_BEDS = 2.0; const RIPARIAN_VARY = 0.5; const RIPARIAN_VARY_M = 150.0;
+const RIPARIAN_DARK = vec3f(0.38, 0.24, 0.4); const RIPARIAN_STREAM = 86;
+// How far ground `g` lies in the riparian strip of channel `ch` drawn `line` m half wide from afar (`line_of`), seen at
+// `e` m a pixel, 0..1.
+fn riparian(g: Tiled, ch: Channel, line: f32, e: f32) -> f32 {
+  if (ch.water <= 0.0) { return 0.0; }
+  let wide = max(ch.water, line);
+  let seen = ease(FRINGE_PX.x * e, FRINGE_PX.y * e, 2.0 * wide);
+  if (seen <= 0.0) { return 0.0; }
+  let strip = (RIPARIAN_M + RIPARIAN_BEDS * ch.bed) * (1.0 + RIPARIAN_VARY * noise_reach(g.along, RIPARIAN_VARY_M, 0.0, RIPARIAN_STREAM));
+  let spread = strip + 2.0 * e;
+  return seen * strip / spread * ease(0.5 * wide, wide, g.d) * (1.0 - smoothstep(wide, wide + spread, g.d));
+}
+
 // The least half width a channel of discharge `q` is drawn at where a pixel takes `e` m, m.
 fn line_of(q: f32, e: f32) -> f32 {
   if (q <= 0.0) { return 0.0; }
@@ -294,7 +314,7 @@ fn river_spots(s: Spots, g: Tiled, ch: Channel, q: f32, stone: f32, fall: f32, g
   let seen = ease(FRINGE_PX.x * e, FRINGE_PX.y * e, 2.0 * wide);
   out.share = r.share * above_snow(s.dry.snow * s.dry.snow_m, 2.0 * max(ch.water, line)) * cuts * seen;
   // The bars' colour (`BAR_OF_BED`); the bed seen through the water is the same, soaked (colour.wgsl `soil`).
-  let gravel = mix(s.dry.ground, bed_make_at(at), BAR_OF_BED * ease(0.0, BAR_SAND_STONE, stone));
+  let gravel = mix(s.dry.ground, bed_make_at(at, s.dry.place, e, false).soft, BAR_OF_BED * ease(0.0, BAR_SAND_STONE, stone));
   // On its bars the ground is that gravel, bare, rising from the water's edge, as far as they cover the pixel.
   let bars = r.bars * (1.0 - ease(0.0, MOUTH_BARS, mouth)) * seen;
   out.dry.ground = mix(out.dry.ground, bar_ground(gravel * bar_tone(e, g.along, r), r.edge, ch), bars);

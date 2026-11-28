@@ -79,12 +79,24 @@ const NEAR_SIZES = 3.0;
 
 // What the ground at `at` leaves a plant: the depth of the liquid over its roots, m (land.wgsl `state_at`), how
 // saturated it is (land.wgsl `saturated_at`: the law's strips), the snow there (lib/land.wgsl `snow_at`, 1 where it
-// lies) and its cells' snow's depth, m.
-struct Foot { depth: f32, saturated: f32, snow: f32, snow_m: f32 }
+// lies), its cells' snow's depth, m, and how lush it is (lush.wgsl `lush_of`, on the tiles' ground and in its gullies
+// as the ground under it draws them at the marks' size of a pixel, relief.wgsl; no relief finer than them).
+struct Foot { depth: f32, saturated: f32, snow: f32, snow_m: f32, lush: f32 }
 fn foot(at: vec2f) -> Foot {
   let g = ground_at(at, false);
   let st = state_at(at, g, corners(at / land.map.x));
-  return Foot(st.depth, saturated_of(g, at), select(snow_at(at, 0.0, st.snow, snow_past(st.snow, st.bares), 0.0), st.snow, st.depth > 0.0), st.snow_m);
+  let place = sample_place(at, 0.0);
+  let loose = loose_at(place);
+  // (The gullies are read on the lattices of the foot's place, draw.wgsl `lat`, and the pixel's place is set back;
+  // the ground's height over the sea is not known here, the ponds' alone.)
+  let pixel = vec4f(pix_origin, pix_local);
+  pix_origin = 1024.0 * floor(at / 1024.0);
+  pix_local = at - pix_origin;
+  let cut = gullies(cover.seen.x, GullyGround(g.slope, bed_shows(loose), loose, laid_at(place).deposit.x, g.twi, over_ponds(g, 0.0), g.d, discharge_through(g.channel)));
+  pix_origin = pixel.xy;
+  pix_local = pixel.zw;
+  let lush = lush_of(g.twi, g.slope, place.n, 0.0, vec2f(cut.spur, cut.fold));
+  return Foot(st.depth, saturated_of(g, at), select(snow_at(at, 0.0, st.snow, snow_past(st.snow, st.bares), 0.0, 0.0), st.snow, st.depth > 0.0), st.snow_m, lush);
 }
 
 // Of each of four kinds that stand in liquid as deep as `reach` m (canopy.ts: down to the core's `Cover::line`), 1 where
@@ -94,9 +106,10 @@ fn stand_in(depth: f32, reach: vec4f) -> vec4f {
 }
 
 // The share of each kind that stands where its roots need `need` m of loose ground (0: its square's ground holds it
-// everywhere, canopy.ts) and `loose` m lies (land.wgsl `rooted`).
+// everywhere, canopy.ts) and `loose` m lies (land.wgsl `rooted`, over the field's span, cover_field.wgsl `ROOTS_SOFT`).
 fn holds(loose: f32, need: vec4f) -> vec4f {
-  return select(vec4f(rooted(loose, need.x, 0.0), rooted(loose, need.y, 0.0), rooted(loose, need.z, 0.0), rooted(loose, need.w, 0.0)), vec4f(1.0), need <= vec4f(0.0));
+  let s = ROOTS_SOFT * need;
+  return select(vec4f(rooted(loose, need.x, s.x), rooted(loose, need.y, s.y), rooted(loose, need.z, s.z), rooted(loose, need.w, s.w)), vec4f(1.0), need <= vec4f(0.0));
 }
 
 // How dense the four kinds from 4q stand at a point of the square at c that is saturated by `saturated` (land.wgsl
@@ -108,13 +121,13 @@ fn dense_at(saturated: f32, c: vec2i, q: i32) -> vec4f {
 }
 
 // What the four kinds from 4q of square s count for at a foot of ground `f` where `loose` m of loose ground lies,
-// `thick` over the patches: its share there (`patch_corners`), none for a kind of another patch of its cell's cover
+// `thick` times their mean (`marks_thick`): its share there (`patch_corners`), none for a kind of another patch of its cell's cover
 // than the foot's (`cell_patch`), how dense each stands on that ground (`dense_at`), how much of it its roots
 // hold and whether they reach through the liquid there (`stand_in`); or, not `exact`, the most they may count for
-// there, before the ground is read (`pick_kind`): the denser of the two grounds.
+// there, before the ground is read (`pick_kind`; `thick` then the most it may be): the denser of the two grounds.
 fn counts(cs: Corners, s: i32, q: i32, thick: f32, f: Foot, loose: f32, exact: bool) -> vec4f {
   let here = select(vec4f(0.0), vec4f(cs.w[s]), kind(patch_plane(q), cs.at[s]) == vec4f(f32(cell_patch)));
-  if (!exact) { return here * (1.0 + PATCH) * max(kind(strips_plane(q), cs.at[s]), kind(rest_plane(q), cs.at[s])); }
+  if (!exact) { return here * thick * max(kind(strips_plane(q), cs.at[s]), kind(rest_plane(q), cs.at[s])); }
   return here * thick * dense_at(f.saturated, cs.at[s], q) * holds(loose, kind(roots_plane(q), cs.at[s])) * stand_in(f.depth, kind(reach_plane(q), cs.at[s]));
 }
 
@@ -147,8 +160,9 @@ const FREE_LEAST = 0.05;
 // The stream of a kind's draws for a cell, by its slot and square (`pick_kind`).
 const RACE_STREAM = 175;
 
-// The loose ground at the foot `at` (its squares `cs`) with its patches (rock.wgsl `loose_seen`, as the bare bed is
-// drawn), read only where a kind's roots may want more than lies there.
+// The loose ground at the foot `at` (its squares `cs`) its plants' roots hold by (cover_field.wgsl `rooted_loose`, of
+// its depth with its patches, rock.wgsl `loose_seen`, as the bare bed is drawn), read only where a kind's roots may
+// want more than lies there.
 fn foot_loose(at: vec2f, cs: Corners) -> f32 {
   var deepest = 0.0;
   for (var s = 0; s < rolled(4); s++) {
@@ -157,10 +171,12 @@ fn foot_loose(at: vec2f, cs: Corners) -> f32 {
       deepest = max(deepest, max(max(needs.x, needs.y), max(needs.z, needs.w)));
     }
   }
-  return select(0.0, loose_seen(at, loose_at(at), 0.0), deepest > 0.0);
+  if (deepest <= 0.0) { return 0.0; }
+  let mean = loose_at(sample_place(at, 0.0));
+  return rooted_loose(loose_seen(at, mean, 0.0), mean);
 }
 
-// The kind of the mark of lattice l whose foot is at `at` (its squares `cs`, `thick` over the patches, its ground `f`),
+// The kind of the mark of lattice l whose foot is at `at` (its squares `cs`, `thick` times their mean, its ground `f`),
 // its own draw `own`: its square (of the four), kind and place among the kind's groups in steps (`PLACE_STEPS`), or -1
 // where none stands. Each group of each kind of each square weighs its chance on the lattice by its share at the foot.
 // A kind claims the cell by a draw of its own (keyed by its slot in its cell's cover, a label it keeps, and its square;
@@ -229,8 +245,10 @@ fn pick_kind(l: i32, at: vec2f, cs: Corners, thick: f32, f: Foot, own: f32, id: 
           for (var o = 0; o < rolled(GROUPS); o++) { mine += w[o] * over_one(h[o], h[g]); }
           claim[g] = w[g] / max(1.0 - max(over - mine, 0.0), FREE_LEAST);
         }
-        let draws = vec3f(pcg3d(vec3u(vec2u(id), u32(RACE_STREAM + 4 * i32(slots[c] + 0.5) + s)))) * (1.0 / 4294967296.0);
-        let key = select(draws.x, stand_pick(stand_draw(at, STAND_M), own), any(chance < vec4f(0.0)));
+        let slot = i32(slots[c] + 0.5);
+        let draws = vec3f(pcg3d(vec3u(vec2u(id), u32(RACE_STREAM + 4 * slot + s)))) * (1.0 / 4294967296.0);
+        var key = draws.x;
+        if (any(chance < vec4f(0.0))) { key = stand_pick(stand_draw(at, STAND_M), own); } else { key = kind_key(at, slot, draws.x); }
         if (key >= dot(claim, vec4f(1.0))) { continue; }
         if (!exact) { return vec3i(0); }
         // Its place among its groups, the large first.
@@ -249,6 +267,17 @@ fn pick_kind(l: i32, at: vec2f, cs: Corners, thick: f32, f: Foot, own: f32, id: 
   return best;
 }
 
+// The plants of a kind gather in patches about `KIND_PATCH_M` m across, each kind's its own (noise streams from
+// `KIND_PATCH_STREAM` by its slot): its draw for a cell (`pick_kind`) is the patches' mixed with `KIND_PATCH_MIX` of its
+// own draw `own` (`even_mix`), even over 0..1, so the kind keeps its share and its plants stand in drifts of their own, not as an
+// even scatter of single crowns among the others' (from memory: shrubs spread in clonal patches, and the seedlings of a
+// tree come up about their parent). The squares' first kinds on the lattice of stands stand in the stands the field
+// far away draws (`stand_pick`); the field draws the rest, and the low plants, as their mean.
+const KIND_PATCH_M = 30.0; const KIND_PATCH_MIX = 0.1; const KIND_PATCH_STREAM = 400;
+fn kind_key(at: vec2f, slot: i32, own: f32) -> f32 {
+  return even_mix(smoothstep(-EVEN_ONE, EVEN_ONE, noise_turned(at / KIND_PATCH_M, KIND_PATCH_STREAM + slot)), own, KIND_PATCH_MIX);
+}
+
 // A kind's form and how surely it is drawn share one number: form + this x sure (canopy.ts `SURE_PACK`).
 const SURE_PACK = 0.5;
 // How closed a kind's crown is and the share of its leaves left share one number: the leaves left in steps of
@@ -256,9 +285,10 @@ const SURE_PACK = 0.5;
 const LEFT_STEPS = 100.0;
 
 // The plant at place z among the groups (`along`) of kind `t` of the square at `sq` on lattice l with its foot at `c`, its size's draw `size`,
-// its own random numbers `r` (its colour's draw, its lean's direction, its lean); no taller than `up` m north of
-// its foot lets it stand (the rows looked at, textures.ts `ROWS_MOST`); no wider than its lattice's reach each way.
-fn plant_of(l: i32, sq: vec2i, t: i32, z: f32, c: vec2f, size: f32, r: vec3f, up: f32, wades: f32) -> Plant {
+// its own random numbers `r` (its hue's and tone's draws, its lean's direction, its lean) and its colour's draw
+// `tint` (`tint_draw`); no taller than `up` m north of its foot lets it stand (the rows looked at, textures.ts
+// `ROWS_MOST`); no wider than its lattice's reach each way.
+fn plant_of(l: i32, sq: vec2i, t: i32, z: f32, c: vec2f, size: f32, r: vec3f, tint: f32, up: f32, wades: f32) -> Plant {
   let form = kind(form_plane(t), sq);
   // Its leaves left this season, and how closed its crown is in leaf.
   let left = floor(form.x) / LEFT_STEPS;
@@ -290,8 +320,8 @@ fn plant_of(l: i32, sq: vec2i, t: i32, z: f32, c: vec2f, size: f32, r: vec3f, up
   let width = along(kind(width_plane(l, t), sq), z, held) * grow;
   let tall = min(height, up / STAND);
   let lean = LEAN * r.z * vec2f(cos(2.0 * PI * r.y), sin(2.0 * PI * r.y));
-  let tint = vary(mix(first.rgb, to.rgb, r.x), fract(r.yz * 13.0));
-  return Plant(c, min(width, 2.0 * reach), tall, closed, tint, first.w, own, design, shape.x, shape.y, lean, reach, dry, tender, left, wet, wades);
+  let rgb = vary(mix(first.rgb, to.rgb, tint), fract(r.yz * 13.0));
+  return Plant(c, min(width, 2.0 * reach), tall, closed, rgb, first.w, own, design, shape.x, shape.y, lean, reach, dry, tender, left, wet, wades);
 }
 
 // What lattice l decides of the mark of its cell k (counted from its base, `cover.base`): its square, kind and place
@@ -323,6 +353,29 @@ fn decide(l: i32, k: vec2f) -> Mark {
   return living.mark;
 }
 
+// How many times their mean the plants of lattice l stand at a mark's foot at `at` among clumps `c` where the ground
+// is as lush as `lush` (lush.wgsl `lushed`; the most they may, before the ground is read, where it is the lushest, 1):
+// as the field draws them (cover_field.wgsl `lattice_field`), the share they cover of the ground the trees leave in
+// clumps (clumps.wgsl `clumped`, the trees' edges eased over their crowns, `crowned`, the low plants in the trees'
+// gaps, `low_rank`) over their mean; so on the mean they keep their number, and a clump's edge thins mark by mark.
+fn marks_thick(l: i32, at: vec2f, c: Clumps, lush: f32) -> f32 {
+  let trees = min(field_at(at, STANDS).a, 1.0);
+  let own = min(select(field_at(at, l).a, trees, l == STANDS), 1.0);
+  let left = select(1.0 - trees, 1.0, l == STANDS);
+  var cl = c;
+  if (l == STANDS) { cl = crowned(c, field_at(at, WIDE_LAYER)[STANDS]); } else { cl = low_rank(c); }
+  let near = lushed(own, lush) * left;
+  return max(cl.fill, near) * clump_ramp(cl.rank, clump_line(cl, near)) / max(own * left, 1e-6);
+}
+
+// The share of the ground at a mark's foot at `at` that the trees' crowns close, among clumps `c` where the ground is
+// as lush as `lush`, as the field draws them (cover_field.wgsl `cover_field`): a low plant there stands in their
+// shade, as the sward does (`SWARD_SHADE`).
+fn crowns_over(at: vec2f, c: Clumps, lush: f32) -> f32 {
+  let crowns = lushed(min(field_at(at, STANDS).a, 1.0), lush);
+  return clumped(crowned(c, field_at(at, WIDE_LAYER)[STANDS]), crowns, crowns);
+}
+
 // The mark of a living plant of cell k of lattice l (`decide`), or that none claims the cell (its dead tree is decided
 // then, `dead_decided`).
 struct Living { mark: Mark, claimed: bool }
@@ -333,15 +386,16 @@ fn living_decided(l: i32, k: vec2f, id: vec2i, at: vec2f, cs: Corners, all: f32,
   // First whether any kind may claim the cell, before its ground is read; then, on open ground (`ground_open`), the
   // kind its ground lets claim it. (Both by one call, so the program holds `pick_kind` once.)
   let own = rand3(id, l).y;
-  var f = Foot(0.0, 0.0, 0.0, 0.0);
-  var thick = 1.0 + PATCH;
+  var f = Foot(0.0, 0.0, 0.0, 0.0, 0.0);
+  let clumps = clumps_at(at, 0.0);
+  var thick = marks_thick(l, at, clumps, 1.0);
   var pick = vec3i(-1);
   for (var look = 0; look < rolled(2); look++) {
     let exact = look == 1;
     if (exact) {
       if (!ground_open(at)) { return unclaimed; }
       f = foot(at);
-      thick = patchy(at);
+      thick = marks_thick(l, at, clumps, f.lush);
     }
     pick = pick_kind(l, at, cs, thick, f, own, id, exact);
     if (pick.x < 0) { return unclaimed; }
@@ -349,7 +403,7 @@ fn living_decided(l: i32, k: vec2f, id: vec2i, at: vec2f, cs: Corners, all: f32,
   let n = vec2i(i32(land.map.y), i32(land.map.z));
   let sq = clamp(cs.at[pick.x], vec2i(0), n - 1);
   let wades = select(0.0, f.depth, f.depth > FILM_M);
-  let q = mark_plant(l, k, sq, pick.y, place_of(pick.z), wades);
+  let q = mark_plant(l, k, sq, pick.y, place_of(pick.z), 0.0, wades);
   let shows = above_snow(f.snow * f.snow_m, q.h) * thing;
   if (shows <= 0.0) { return none; }
   // On dry ground under a scar or a passing front (fire.wgsl `plant_fire`, as the field reads it): sooted and burning;
@@ -365,7 +419,8 @@ fn living_decided(l: i32, k: vec2f, id: vec2i, at: vec2f, cs: Corners, all: f32,
     burnt = vec3f(g.x, select(0.0, dead_word(g.z), dead), g.w);
   }
   let code = u32(((sq.y * n.x + sq.x) * kinds_n() + pick.y) * GROUPS * PLACE_STEPS + pick.z) + 1u;
-  return Living(Mark(code, wade_word(shows, wades), ground_shares(f.snow, burnt), mark_box(l, q)), true);
+  let under = select(crowns_over(at, clumps, f.lush), 0.0, l == STANDS);
+  return Living(Mark(code, wade_word(shows, wades), ground_shares(f.snow, burnt), mark_box(l, q), tint_draw(at, rand3(id, l + COVER_LATTICES).x), under), true);
 }
 
 // Whether a plant may stand on the ground at `at`: not in a channel's water (rock.wgsl `channel_at`, its water's
@@ -424,11 +479,11 @@ fn dead_decided(l: i32, k: vec2f, id: vec2i, at: vec2f, fp: vec3i) -> Mark {
   }
   if (unit(id, 41) >= dead.mean * on_scar) { return none; }
   let f = foot(at);
-  if (f.depth > FILM_M || !ground_open(at) || bed_shows(loose_at(at)) > 0.5) { return none; }
+  if (f.depth > FILM_M || !ground_open(at) || bed_shows(loose_at(sample_place(at, 0.0))) > 0.5) { return none; }
   // (They show as things by the ground they cover, as their specks far away give way to them, burn.wgsl `dead_far`.)
   let shows = above_snow(f.snow * f.snow_m, dead.q.h) * as_crown(dead_seen_w(dead.tall), cover.seen.x);
   if (shows <= 0.0) { return none; }
-  return Mark(dead_code() + 1u, shows, ground_shares(f.snow, vec3f(0.0)), dead_box(l, dead.q));
+  return Mark(dead_code() + 1u, shows, ground_shares(f.snow, vec3f(0.0)), dead_box(l, dead.q), 0.0, 0.0);
 }
 
 // The box dead tree q of lattice l covers about its foot, as `mark_box`: its sprite with its lean, and its shadow.
@@ -479,11 +534,18 @@ fn mark_box(l: i32, q: Plant) -> f32 {
 }
 
 // The plant at place z among the groups of kind `t` of the square at `sq` in cell k of lattice l (`decide`): at its
-// place in the cell, of its size and its own random numbers, no taller than the rows looked at let it stand; liquid
-// `wades` m deep over its foot (0: on land).
-fn mark_plant(l: i32, k: vec2f, sq: vec2i, t: i32, z: f32, wades: f32) -> Plant {
+// place in the cell, of its size, its own random numbers and its colour's draw `tint` (`tint_draw`), no taller than the
+// rows looked at let it stand; liquid `wades` m deep over its foot (0: on land).
+fn mark_plant(l: i32, k: vec2f, sq: vec2i, t: i32, z: f32, tint: f32, wades: f32) -> Plant {
   let g = cover.grid[l];
   let id = cover.base[l].xy + vec2i(k);
-  return plant_of(l, sq, t, z, mark_foot(l, k), place(id, l).z, rand3(id, l + COVER_LATTICES), (g.w + cover.reach[l].x) * g.z, wades);
+  return plant_of(l, sq, t, z, mark_foot(l, k), place(id, l).z, rand3(id, l + COVER_LATTICES), tint, (g.w + cover.reach[l].x) * g.z, wades);
 }
+
+// A plant's colour lies between its kind's two (`plant_of`: a leaf turning in its season, `KindLook`) by its own draw
+// `own`, `TINT_MIX` of it, mixed with a draw over patches `TINT_M` m across (`even_mix`): the crowns of a stand turn
+// together in patches and groups, as the ground and the shelter they share time their season, not one by one as
+// confetti; at the foot `at`, m from the map's corner. Even over 0..1, as the field's mean counts it (style.ts `seenFar`).
+const TINT_M = 40.0; const TINT_MIX = 0.15; const TINT_STREAM = 260;
+fn tint_draw(at: vec2f, own: f32) -> f32 { return even_mix(smoothstep(-EVEN_ONE, EVEN_ONE, noise_turned(at / TINT_M, TINT_STREAM)), own, TINT_MIX); }
 
