@@ -18,9 +18,10 @@ struct CoverLook {
 // The layers of the field after the lattices' (canopy.ts `FIELD`): the herbs' sward and their flowers, and the part of
 // the sward and of the lattice of stands (`STANDS`, the trees') that is its first kind.
 const SWARD_LAYER = 3; const FLOWER_LAYER = 4; const SWARD_FIRST = 5; const STANDS_FIRST = 6;
-// Of each lattice and the sward (red, green, blue, alpha): its plants' mean height, m, the mean share of the square that
-// holds them and the mean depth of loose ground their roots need, m (the core's: `Cover::rooted`, `Cover::need`).
-const TALL_LAYER = 7; const ROOTED_LAYER = 8; const NEED_LAYER = 9;
+// Of each lattice and the sward (red, green, blue, alpha): its plants' mean height, m, the share of the ground they
+// cover where their roots hold (their cover over the core's `Cover::rooted`) and the mean depth of loose ground their
+// roots need, m (`Cover::need`; none where they are held everywhere) (paint.ts `Paint.putStand`).
+const TALL_LAYER = 7; const HELD_LAYER = 8; const NEED_LAYER = 9;
 // Of each lattice: its marks' mean width, m (canopy.ts `FIELD.wide`), and the share of the ground its shadows fall on
 // (`FIELD.shade`), which they darken by `CROWN_SHADOW` (draw.wgsl); in its fourth number the share of
 // the ground under crowns whose leaves fall this month (canopy.ts `leavesFalling`).
@@ -102,12 +103,13 @@ struct Beneath { soaked: f32, over: f32, slope: vec2f, depth: f32, loose: f32, l
 // stand there.
 struct CoverAt { cover: vec4f, canopy: f32, shed: f32, wet: vec4f, herbs: f32, low: f32 }
 
-// A square whose kinds' roots hold everywhere has its mean rooted share this near 1: no point of it limits them.
-const ROOTED_ALL = 0.999;
-
 // Of each lattice and the sward (red, green, blue, alpha), the share of its plants that stand at a point over `b`:
 // where their roots hold (land.wgsl `rooted`, over the share of their square that holds them, so the square keeps its
-// cover) and out of the snow (draw.wgsl `above_snow`). Each layer is read only where it may limit them. Plants thin
+// cover) and out of the snow (draw.wgsl `above_snow`). Each layer is read only where it may limit them. The roots'
+// rule is read in each of the four squares about the point by its own need and the cover it holds where they hold
+// (`HELD_LAYER`), and blended after, as the marks sum the squares (mark.wgsl `counts`): a rule this sharp read on a
+// blended need, or over a blended share, holds a stand's plants on the ground of its neighbours' and thins them where
+// it is their own. Plants thin
 // out over `ROOTS_SOFT` of their need across their rule's edge, on the loose ground's depth `ROOTS_REACH` of the way
 // from its patches to its mean without them (`rooted_loose`), the marks as the field (mark.wgsl `holds`,
 // `foot_loose`): roots reach metres about a plant, across the patches, and plants thin out toward bare ground over the
@@ -117,20 +119,44 @@ const ROOTS_SOFT = 0.3; const ROOTS_REACH = 0.2;
 // them (rock.wgsl `loose_seen`, `loose_at`).
 fn rooted_loose(seen: f32, mean: f32) -> f32 { return mix(seen, mean, ROOTS_REACH); }
 fn held_at(at: vec2f, b: Beneath) -> vec4f {
-  let mean = field_at(at, ROOTED_LAYER);
-  let roots = any(mean < vec4f(ROOTED_ALL));
+  let roots = any(field_at(at, NEED_LAYER) > vec4f(0.0));
   // The snow over the point: its cells' depth where it lies, none where it does not (as the stones, stone.wgsl).
   let buried = b.snow * b.snow_m;
   if (!roots && buried <= 0.0) { return vec4f(1.0); }
   var out = vec4f(1.0);
   if (roots) {
-    let need = field_at(at, NEED_LAYER);
     let loose = rooted_loose(b.loose, b.loose_mean);
-    for (var c = 0; c < 4; c++) { out[c] = rooted(loose, need[c], max(b.loose_px, ROOTS_SOFT * need[c])) / max(mean[c], 1e-3); }
+    // The four squares blended as `field_at` blends them (over the squares with land, `on_land`), and over the share of
+    // the point a patch takes, the patch's (`with_patch`).
+    let patched = patch_share + other_share;
+    var held = vec4f(0.0);
+    if (patched < 1.0) {
+      let cs = corners(at / land.map.x);
+      let last = vec2i(land.map.yz) - 1;
+      for (var s = 0; s < 4; s++) {
+        let q = clamp(cs.at[s], vec2i(0), last);
+        held += cs.w[s] * held_on(textureLoad(cover_field_tex, q, HELD_LAYER, 0), textureLoad(cover_field_tex, q, NEED_LAYER, 0), loose, b.loose_px);
+      }
+      held = on_land(held, land_plain);
+    }
+    if (patched > 0.0) { held = mix(held, held_on(patches_field(HELD_LAYER), patches_field(NEED_LAYER), loose, b.loose_px), min(patched, 1.0)); }
+    let covers = vec4f(field_at(at, 0).a, field_at(at, 1).a, field_at(at, STANDS).a, field_at(at, SWARD_LAYER).a);
+    out = select(held / max(covers, vec4f(1e-6)), vec4f(1.0), covers <= vec4f(0.0));
   }
   if (buried > 0.0) {
     let tall = field_at(at, TALL_LAYER);
     for (var c = 0; c < 4; c++) { out[c] *= above_snow(buried, tall[c]); }
+  }
+  return out;
+}
+
+// Of one square (or patch) whose layers cover `held` of the ground where their roots hold and whose roots need `need`
+// m (`HELD_LAYER`, `NEED_LAYER`): the share of the ground they cover where `loose` m of loose ground lies, its change
+// across a pixel `px` m (land.wgsl `rooted`); all they hold where they need none.
+fn held_on(held: vec4f, need: vec4f, loose: f32, px: f32) -> vec4f {
+  var out = held;
+  for (var c = 0; c < 4; c++) {
+    if (need[c] > 0.0) { out[c] *= rooted(loose, need[c], max(px, ROOTS_SOFT * need[c])); }
   }
   return out;
 }

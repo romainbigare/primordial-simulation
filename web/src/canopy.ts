@@ -11,7 +11,7 @@ import { LATTICES, STANDS, marksOf } from './lattices';
 import { FIELD, Paint, leavesFalling, putField, swardOf } from './paint';
 
 /** A kind whose mean rooted share in its square is this near 1 is held at every point of it: its root need is sent as 0
- * (mark.wgsl `holds`), so the marks read no loose ground there. */
+ * (mark.wgsl `holds`, cover_field.wgsl `held_at`), so the marks and the field read no loose ground there. */
 const ROOTED_ALL = 0.999;
 /** A kind's form and how surely it is drawn share one number: form + this x sure (mark.wgsl `SURE_PACK`). */
 const SURE_PACK = 0.5;
@@ -173,8 +173,9 @@ function kindOf(s: Sheet, i: number, k: number, r: Float32Array, g: Gather): voi
   const wades = r[K.wet] > 0 ? Math.max(r[K.deep], 0) : 0;
   g.covered += r[K.cover];
   if (wades > 0) { g.wading += r[K.cover]; g.reach += r[K.cover] * wades; }
-  // The share of the square that holds its plants and the loose ground their roots need, as the core found them.
-  const mean = Math.max(r[K.rooted], 1e-3), stand = [r[K.height], mean, r[K.need]];
+  // The share of the square that holds its plants and the loose ground their roots need, as the core found them (none
+  // where they are held everywhere, `ROOTED_ALL`).
+  const mean = Math.max(r[K.rooted], 1e-3), stand = [r[K.height], mean, mean >= ROOTED_ALL ? 0 : r[K.need]];
   // The square's ground temperature (the table's second number of a row) and the frozen cover's melting point.
   const lookAs = (design: number) => lookOfRow(r, design, s.walls, rows[1 + row * i + 1], rows[0], s.falling);
   // What of it does not stand as plants is the sward (`standsOf`).
@@ -206,7 +207,7 @@ function kindOf(s: Sheet, i: number, k: number, r: Float32Array, g: Gather): voi
   const ofGroups = (plane: number, v: (q: number) => number) => groups.forEach((_, q) => put(plane + k, q, v(q)));
   put(group(P.strips), k & 3, r[K.strips]);
   put(group(P.rest), k & 3, r[K.rest]);
-  put(group(P.roots), k & 3, mean >= ROOTED_ALL ? 0 : r[K.need]);
+  put(group(P.roots), k & 3, stand[2]);
   put(group(P.label), k & 3, r[K.slot]);
   put(group(P.reach), k & 3, wades);
   put(group(P.patch), k & 3, r[K.patch]);
@@ -227,7 +228,7 @@ function kindOf(s: Sheet, i: number, k: number, r: Float32Array, g: Gather): voi
       s.tallest[l] = Math.max(s.tallest[l], pl[K.height]);
       s.widest[l] = Math.max(s.widest[l], o.width);
       // The share of the ground its plants cover, each as closed as its crown.
-      g.paint[l].add(k, order, c, o.covers * stands * pl[K.crown] * look.left, (chances[q] / (a * a)) * o.width * o.width * shadowWidths(o.width), [pl[K.height], mean, r[K.need]], o.width);
+      g.paint[l].add(k, order, c, o.covers * stands * pl[K.crown] * look.left, (chances[q] / (a * a)) * o.width * o.width * shadowWidths(o.width), [pl[K.height], mean, stand[2]], o.width);
       g.shed += leavesFalling(o.covers * stands * pl[K.crown], look.left, s.falling);
     });
   });

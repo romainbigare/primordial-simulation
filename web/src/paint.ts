@@ -7,8 +7,8 @@ import { LATTICES, STANDS } from './lattices';
 
 /** The layers of the field (`CoverField`): one a lattice (its marks' plants), then the herbs' sward, the herbs' flowers,
  * of the sward and of the lattice of stands the part its first kind makes (`Paint`), of each lattice and the sward
- * (red, green, blue, alpha) its plants' mean height, m, the mean share of the square that holds them and the mean depth
- * of loose ground their roots need, m (the core's, tape/src/stands.rs), of each lattice its marks' mean width, m, and the
+ * (red, green, blue, alpha) its plants' mean height, m, the share of the ground they cover where their roots hold and
+ * the mean depth of loose ground their roots need, m (the core's, tape/src/stands.rs; `Paint.putStand`), of each lattice its marks' mean width, m, and the
  * share of the ground its plants leave that their shadows darken (`Paint.put`), with in the shadows' fourth number the
  * share of the ground under crowns whose leaves fall this month (`leavesFalling`), the sward and the lattices under the
  * trees' as one layer, as the field draws them far away (`lowOf`), 1 where the square's cell holds land or a kind
@@ -19,7 +19,7 @@ import { LATTICES, STANDS } from './lattices';
  * sward's) depth and height on their mean by cover, m. A square's field is that of the first patch of its cell's
  * cover; after it two layers of where its cell's other patches lie (canopy.ts `PLACES`), and, in a frame where any cell has
  * patches, the field of each other patch, made of its own kinds alone (canopy.ts `patchLayer`). */
-export const FIELD = { sward: LATTICES.length, flowers: LATTICES.length + 1, swardFirst: LATTICES.length + 2, standsFirst: LATTICES.length + 3, tall: LATTICES.length + 4, rooted: LATTICES.length + 5, need: LATTICES.length + 6, wide: LATTICES.length + 7, shade: LATTICES.length + 8, low: LATTICES.length + 9, land: LATTICES.length + 10, swardRest: LATTICES.length + 11, standsRest: LATTICES.length + 12, wet: LATTICES.length + 13, count: LATTICES.length + 14 } as const;
+export const FIELD = { sward: LATTICES.length, flowers: LATTICES.length + 1, swardFirst: LATTICES.length + 2, standsFirst: LATTICES.length + 3, tall: LATTICES.length + 4, held: LATTICES.length + 5, need: LATTICES.length + 6, wide: LATTICES.length + 7, shade: LATTICES.length + 8, low: LATTICES.length + 9, land: LATTICES.length + 10, swardRest: LATTICES.length + 11, standsRest: LATTICES.length + 12, wet: LATTICES.length + 13, count: LATTICES.length + 14 } as const;
 /** A shadow lets through the sky's light and what crowns scatter, about half of the sun's (draw.wgsl
  * `CROWN_SHADOW`). */
 const CROWN_SHADOW = 0.42;
@@ -58,7 +58,7 @@ export class Paint {
     rgb[0] += covers * toScreen(c[0]); rgb[1] += covers * toScreen(c[1]); rgb[2] += covers * toScreen(c[2]);
     this.covered += covers;
     this.tall += covers * height;
-    this.held += covers * rooted;
+    this.held += covers / rooted;
     this.deep += covers * need;
     this.wide += covers * width;
     this.bare *= 1 - covers;
@@ -87,12 +87,13 @@ export class Paint {
    * is darker (by `CROWN_SHADOW`), not covered. */
   shade(): number { return -Math.expm1(-this.shadow); }
 
-  /** Into `out` at each of `at` (the layers `FIELD.tall`, `rooted`, `need` and `wide`): its plants' mean height, the
-   * mean share of the square that holds them (1 where it holds none), their roots' mean need and their marks' mean
-   * width. */
+  /** Into `out` at each of `at` (the layers `FIELD.tall`, `held`, `need` and `wide`): its plants' mean height; the
+   * share of the ground it covers where its roots hold (each kind's cover over the share of the square that holds it,
+   * as the marks count it, mark.wgsl `counts`), which a blend between squares sums as the marks do (cover_field.wgsl
+   * `held_at`); its roots' mean need; and its marks' mean width. */
   putStand(out: Float32Array, at: number[]): void {
-    const n = Math.max(this.covered, 1e-9);
-    [this.tall / n, this.covered > 0 ? this.held / this.covered : 1, this.deep / n, this.wide / n].forEach((v, q) => { out[at[q]] = v; });
+    const n = Math.max(this.covered, 1e-9), cover = 1 - this.bare;
+    [this.tall / n, (this.held / n) * cover, this.deep / n, this.wide / n].forEach((v, q) => { out[at[q]] = v; });
   }
 }
 
@@ -121,7 +122,7 @@ export function leavesFalling(closed: number, left: number, falling: number): nu
 export function putField(field: Float32Array, i: number, layer: (l: number, i: number) => number, paint: Paint[], sward: Paint, flowers: Paint, shed: number): void {
   paint.forEach((p, l) => p.put(field, layer(l, i), l === STANDS ? layer(FIELD.standsFirst, i) : undefined, l === STANDS ? layer(FIELD.standsRest, i) : undefined));
   sward.put(field, layer(FIELD.sward, i), layer(FIELD.swardFirst, i), layer(FIELD.swardRest, i));
-  [...paint, sward].forEach((p, q) => p.putStand(field, [FIELD.tall, FIELD.rooted, FIELD.need, FIELD.wide].map(f => layer(f, i) + q)));
+  [...paint, sward].forEach((p, q) => p.putStand(field, [FIELD.tall, FIELD.held, FIELD.need, FIELD.wide].map(f => layer(f, i) + q)));
   paint.forEach((p, l) => { field[layer(FIELD.shade, i) + l] = p.shade(); });
   field[layer(FIELD.shade, i) + 3] = Math.min(shed, 1);
   lowOf(field, i, layer);
