@@ -106,7 +106,7 @@ export class GodMenu {
 
   /** The big button's face: the tool's icon and words in its ink; with no tool on, a plain one that asks for one. */
   private holdFace(t: GodTool | null): void {
-    const face = t ? `${iconSvg(t.icon)}<span>${t.verb}</span>` : `${iconSvg('wand')}<span>Pick a tool</span>`;
+    const face = t ? `${iconSvg(t.icon)}<span>${t.verb}</span>` : `${iconSvg('bolt')}<span>Pick a tool</span>`;
     if (this.hold.innerHTML !== face) this.hold.innerHTML = face;
     this.hold.classList.toggle('none', !t);
     this.hold.classList.toggle('light', t !== null && lightInk(t.ink));
@@ -116,7 +116,7 @@ export class GodMenu {
   /** The bar's two lines: the tool on (a tap opens or closes the list), Undo and Done; under them its sizes and its
    * setting, or with no tool on a line that says where the tools are. Then how to use it (with a mouse alone). */
   private barLines(t: GodTool | null, set: GodSetting | undefined): HTMLElement[] {
-    const name = tapButton(`gtool${t ? '' : ' none'}`, `<span class="disc">${iconSvg(t?.icon ?? 'wand')}</span><b></b>${iconSvg(this.listing ? 'down' : 'up')}`,
+    const name = tapButton(`gtool${t ? '' : ' none'}`, `<span class="disc">${iconSvg(t?.icon ?? 'bolt')}</span><b></b>${iconSvg(this.listing ? 'down' : 'up')}`,
       this.listing ? 'Hide the tools' : 'All tools', () => { this.listing = !this.listing; this.opened(); });
     name.querySelector('b')!.textContent = t?.label ?? 'Pick a tool';
     name.setAttribute('aria-expanded', String(this.listing));

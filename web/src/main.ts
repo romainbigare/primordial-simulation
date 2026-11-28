@@ -1,4 +1,5 @@
-import { World, gunzip, parse, fmt, fmtYear, unitText, fetchBytes } from './data';
+import { World, YEAR_MONTHS, gunzip, parse, fmt, fmtYear, unitText, fetchBytes } from './data';
+import { Speed } from './speed';
 import { CLASSES, GROUND_LAYERS, mapFields, rampFor, rampCss, wetOf } from './earth';
 import { MapView, RING_AS_VIEW_SCALE, View } from './map';
 import type { HeldGpu } from './gpu';
@@ -26,15 +27,6 @@ import { Boot, BootStep, plantShare } from './boot';
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 /** The layers of the soil's grain, shown with the texture classes' legend (soil.ts). */
 const GRAIN_LAYERS = ['coarse', 'fine'];
-const SPEEDS = [1, 2, 4, 8, 16, 32];
-/** The live world's speeds, months of the world per second of real time. */
-const LIVE_SPEEDS = [0.25, 0.5, 1, 3, 12, 36, 120, Infinity];
-/** The live world's speed when it starts, months/s. */
-const LIVE_SPEED = 0.5;
-/** How a speed of the live world is written on the bar. */
-const liveSpeedText = (s: number) => (s === Infinity ? 'max' : `${({ 0.25: '¼', 0.5: '½' } as Record<number, string>)[s] ?? s} mo/s`);
-/** Months in a year, for the date on the bar. */
-const MONTHS = 12;
 /** Time the view rests before the worker is asked for the things of the window in view, ms. */
 const ASK_MS = 150;
 /** The steps of the loading screen (boot.ts): their words and their shares of its bar. */
@@ -65,7 +57,7 @@ const BOOT_PLANTS_MS = 500;
 
 let world: World | null = null;
 let live: Live | null = null;
-let frame = 0, speed = 4, playing = false, layer: string | null = null;
+let frame = 0, playing = false, layer: string | null = null;
 
 const map = new MapView($<HTMLCanvasElement>('cv'), () => inspect(), () => inspect(), v => viewSoon(v));
 /** The live map: the ground's tiles and the cells' table (live world only). */
@@ -113,7 +105,7 @@ const numbers = new Numbers($('stats'), $('cost'), () => { if (live) showStats(l
 /** The live world's numbers in the World panel. */
 function showStats(s: Stats): void {
   const m = world?.meta;
-  numbers.show(s, live && m ? { meta: m, playing, speed, land, drawing, drawnAt: map.drawnAt } : null);
+  numbers.show(s, live && m ? { meta: m, playing, speed: speed.value, land, drawing, drawnAt: map.drawnAt } : null);
 }
 const charts = new Charts($('charts'), year => world && setFrame(nearestFrame(world.meta, year)));
 /** The loading screen, over the page till the map first stands whole, and when the map began to draw the picture and
@@ -182,9 +174,8 @@ function setMode(isLive: boolean): void {
   document.querySelectorAll<HTMLElement>('.live-only').forEach(el => (el.hidden = !isLive));
   document.querySelectorAll<HTMLElement>('.tape-only').forEach(el => (el.hidden = isLive));
   if (!isLive) setGod(false);
-  speed = isLive ? LIVE_SPEED : 4;
-  $('speeds').innerHTML = (isLive ? LIVE_SPEEDS : SPEEDS).map(s => `<option value="${s}">${isLive ? liveSpeedText(s) : `×${s}`}</option>`).join('');
-  live?.rate(speed);
+  speed.setMode(isLive);
+  live?.rate(speed.value);
 }
 
 function setup(w: World): void {
@@ -198,7 +189,7 @@ function setup(w: World): void {
     const l = live;
     growing = true;
     l.rate(GROW_RATE);
-    boot.lifted.then(() => { if (live !== l) return; growing = false; l.rate(speed); if (!playing) togglePlay(); });
+    boot.lifted.then(() => { if (live !== l) return; growing = false; l.rate(speed.value); if (!playing) togglePlay(); });
   }
   if (live && !saved) togglePlay();
   if (boot.up) boot.world(w);
@@ -254,7 +245,7 @@ function setFrame(f: number): void {
   frame = Math.min(Math.max(f, 0), world.meta.frames.length - 1);
   const y = world.meta.frames[frame].year;
   $<HTMLInputElement>('tl').value = String(frame);
-  $('year').innerHTML = `<b>Year ${fmtYear(Math.floor(y))}</b><small>month ${Math.floor((y - Math.floor(y)) * MONTHS) + 1}</small>`;
+  $('year').innerHTML = `<b>Year ${fmtYear(Math.floor(y))}</b><small>month ${Math.floor((y - Math.floor(y)) * YEAR_MONTHS) + 1}</small>`;
   document.body.dataset.year = String(y);
   const hy = document.getElementById('hy'); if (hy) hy.textContent = fmtYear(y);
   if (!live) charts.setYear(y);
@@ -300,7 +291,6 @@ function setLayer(n: string | null): void {
 
 function syncUi(): void {
   document.querySelectorAll<HTMLElement>('#layers button').forEach(b => b.classList.toggle('on', b.dataset.layer === layer));
-  $<HTMLSelectElement>('speeds').value = String(speed);
   $('play').classList.toggle('playing', playing);
   $('play').setAttribute('aria-label', playing ? 'Pause' : 'Play');
   map.playing = playing && live !== null;
@@ -310,6 +300,7 @@ function syncUi(): void {
 function godOn(): boolean { return !$('god').hidden; }
 function setGod(on: boolean): void {
   $('god').hidden = !on;
+  if (on) panels.close();
   // (On a phone its panel and big button take the dock's place, style.css.)
   document.body.classList.toggle('god-on', on);
   $('god-btn').setAttribute('aria-pressed', String(on));
@@ -329,7 +320,7 @@ let last = 0, acc = 0;
 function loop(now: number): void {
   const dt = Math.min((now - last) / 1000, 0.25); last = now;
   if (playing && world && !live) {
-    acc += dt * speed;
+    acc += dt * speed.value;
     if (acc >= 1) {
       const n = Math.floor(acc); acc -= n;
       if (frame + n >= world.meta.frames.length - 1) { playing = false; syncUi(); }
@@ -359,7 +350,6 @@ function togglePlay(): void {
 $('play').innerHTML = iconSvg('play', 'go') + iconSvg('pause', 'pause');
 fillIcons(document);
 $('play').onclick = togglePlay;
-$<HTMLSelectElement>('speeds').onchange = e => { speed = +(e.target as HTMLSelectElement).value; live?.rate(speed); syncUi(); };
 /** A test setting: the share of the screen's pixels along each axis the near ring is drawn at (map.ts `setRingScale`),
  * kept in this browser. */
 const RING_SCALES = [1, 0.5, 0.35, 0.25, 0.125], RING_SCALE_KEY = 'ew.ringScale';
@@ -378,6 +368,7 @@ const RING_SCALES = [1, 0.5, 0.35, 0.25, 0.125], RING_SCALE_KEY = 'ew.ringScale'
   };
 }
 const panels = new Panels($('bar'), $('cv'));
+const speed = new Speed($('speed-btn'), $('panel-speed'), s => live?.rate(s));
 watchCovered([$('bar'), $('year'), $('god-hold'), $('god-panel'), $('inspect-card'), $('timebar')], edges => map.setCovered(edges));
 PHONE.addEventListener('change', () => map.setFill(PHONE.matches, world && landBox(world)));
 $<HTMLInputElement>('layerfind').oninput = findLayers;
@@ -482,7 +473,7 @@ function thingsOf(v: View): void {
 /** Hand the browser the live world saved (`gz`, a snapshot file of `ew run`) of year `year` to keep, named as `ew run`
  * names its snapshots (`snap_YYYYY_MM.bin.gz`). */
 function download(gz: Uint8Array<ArrayBuffer>, year: number): void {
-  const months = Math.floor(year * MONTHS + 1e-6), name = `snap_${String(Math.floor(months / MONTHS)).padStart(5, '0')}_${String(months % MONTHS).padStart(2, '0')}.bin.gz`;
+  const months = Math.floor(year * YEAR_MONTHS + 1e-6), name = `snap_${String(Math.floor(months / YEAR_MONTHS)).padStart(5, '0')}_${String(months % YEAR_MONTHS).padStart(2, '0')}.bin.gz`;
   const a = document.createElement('a'), url = URL.createObjectURL(new Blob([gz], { type: 'application/gzip' }));
   a.href = url; a.download = name; a.click();
   setTimeout(() => URL.revokeObjectURL(url), 0);

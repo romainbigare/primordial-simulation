@@ -24,6 +24,8 @@ export interface Meta {
 export interface World { meta: Meta; data: Uint8Array; base: number; frameBytes: number; lut: Float32Array[]; index: Map<string, number> }
 
 /** Latitude of the centre of row y, degrees north. */
+/** Months a year (the core's `Config::months_per_year`). */
+export const YEAR_MONTHS = 12;
 export const latOf = (m: Meta, y: number) => m.lat_north + ((m.lat_south - m.lat_north) * (y + 0.5)) / m.h;
 /** Longitude of the centre of column x of a globe, degrees east of the map's west edge. */
 export const lonOf = (m: Meta, x: number) => ((x + 0.5) * 360) / m.w;
