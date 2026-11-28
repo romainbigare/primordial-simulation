@@ -433,10 +433,13 @@ fn snow_past(share: f32, bares: f32) -> f32 {
 
 // The snow at `at`, seen at `e` m a pixel, whose cells hold `share` of their ground under snow, `past` the line its snow
 // ends at (`snow_past`), that changing by `px` across a pixel by the cells' share and by `grain` by the ground's index
-// (`snow_bares`): 1 where it lies, 0 where not, the pixel's share at its edge.
+// (`snow_bares`): 1 where it lies, 0 where not, the pixel's share at its edge. Where the cells' share falls to none
+// its index falls steeply (a logarithm), and a zone of `MEET_LEAST_M` as wide as that change would swing the patches
+// past all of the index's range: a thin rim of snow far out on bare ground. So the change counts as no more than the
+// patches' own swing over that zone (`SNOW_PATCHY`).
 fn snow_at(at: vec2f, e: f32, share: f32, past: f32, px: f32, grain: f32) -> f32 {
   if (share <= 0.0 || share >= 1.0) { return share; }
-  return meet(at, e, past, SNOW_PATCHY, SNOW_THIN, px, grain, SNOW_PATCH_M, SNOW_NOISE);
+  return meet(at, e, past, SNOW_PATCHY, SNOW_THIN, min(px, SNOW_PATCHY * e / MEET_LEAST_M), grain, SNOW_PATCH_M, SNOW_NOISE);
 }
 // How much the ground's index (`snow_bares`) changes across a pixel by its relief finer than the tiles, whose height
 // changes by `knob_px` m across it: at most the index's whole range.
