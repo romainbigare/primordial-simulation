@@ -5,7 +5,7 @@ import { World, Meta, plane, decode, latOf } from './data';
 import { Fields, put4 } from './fields';
 
 export type RGB = [number, number, number];
-const rgb = (h: string): RGB => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16)) as RGB;
+export const rgb = (h: string): RGB => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16)) as RGB;
 const ramps = (...h: string[]) => h.map(rgb);
 
 export const CLASSES = [
@@ -29,6 +29,8 @@ const SEEPS = ramps('#3b2f2a', '#6b5a7a', '#5b7fb8', '#3fb3d0', '#a6f0f0');
 /** What the land loses or gains: more rising than falling (red) through none (pale) to much shed (deep blue). */
 const BALANCE = ramps('#8e2a1e', '#d9774a', '#f2e6cf', '#7fb2d9', '#1f4f9b');
 /** The liquid roots can draw: none (dry red-brown) to all they can (green). */
+/** The land seen from far, from low to high: lowland green, dry slopes, rock, pale peaks. */
+export const LAND = ramps('#6fa35a', '#a9b46a', '#b79a62', '#8a7358', '#f1f3f2');
 const ROOTS = ramps('#7a3b1e', '#c9813f', '#ead48a', '#9cc66a', '#3f8f4a');
 /** What rises from the ground: little (pale) to much (deep teal). */
 const RISES = ramps('#f4f1e4', '#cfe6c8', '#86c6b0', '#3f9a9a', '#1c5c6e');
@@ -65,6 +67,11 @@ export function rampFor(name: string): RGB[] {
   return VIRIDIS;
 }
 export const rampCss = (r: RGB[]) => `linear-gradient(90deg,${r.map(c => `rgb(${c})`).join(',')})`;
+/** A ramp's colour at share `t` (0..1) of its length, mixed between its stops as the shader does (colour.wgsl `ramp_layer`). */
+export function rampAt(r: RGB[], t: number): RGB {
+  const x = clamp(t) * (r.length - 1), i = Math.min(Math.floor(x), r.length - 2), at = x - i;
+  return r[i].map((v, k) => v + (r[i + 1][k] - v) * at) as RGB;
+}
 
 export const clamp = (x: number, a = 0, b = 1) => (x < a ? a : x > b ? b : x);
 export const smooth = (a: number, b: number, x: number) => { const t = clamp((x - a) / (b - a)); return t * t * (3 - 2 * t); };
