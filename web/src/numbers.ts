@@ -1,47 +1,50 @@
-// The live world's numbers in the World panel: the date, the pace, the cells, the ground's tiles; and, at a click, the
-// cost line of where the time and the memory go.
-import { Meta, fmt } from './data';
+// The world's numbers in the World panel: its size, band, square and date, and of the live world the pace and the
+// cells; and, at a click, the cost line of where the time and the memory go.
+import { Meta, fmt, fmtYear } from './data';
 import type { HeldGpu } from './gpu';
+import { IconName, iconSvg } from './icons';
 import type { Land } from './land';
 import type { Stats } from './live';
 import { spent } from './cost';
 import { detailFailure, detailSent } from './detail';
 
-/** What the numbers are of: the world's header, whether it plays and at what speed (months/s), its live map, the GPU
- * that draws it and the share of the screen's pixels it is drawn at. */
-export interface Shown { meta: Meta; playing: boolean; speed: number; land: Land | null; drawing: HeldGpu | null; drawnAt: number }
+/** What the numbers are of: the world's header and the date shown, whether it plays and at what speed (months/s), its live
+ * map, the GPU that draws it and the share of the screen's pixels it is drawn at. */
+export interface Shown { meta: Meta; year: number; playing: boolean; speed: number; land: Land | null; drawing: HeldGpu | null; drawnAt: number }
+
+/** A tile of the numbers: its icon, its value, its name; `live` for a number of the running core (a dot shows). */
+const tile = (icon: IconName, value: string, name: string, live = false) =>
+  `<div class="stat${live ? ' live' : ''}">${iconSvg(icon, 'si')}<b>${value}</b><small>${name}</small>${live ? '<i class="pulse" title="Live"></i>' : ''}</div>`;
 
 export class Numbers {
   /** Whether the cost line shows. */
   private costShown = false;
 
-  /** The numbers in `stats`, the cost line in `cost`; `again` shows them anew after the cost button is clicked. */
-  constructor(private stats: HTMLElement, private cost: HTMLElement, again: () => void) {
-    stats.onclick = e => {
-      if ((e.target as HTMLElement).id === 'costs') { this.costShown = !this.costShown; again(); }
-    };
+  /** The numbers go in `tiles`, the world's state (running or paused) in `state`, the cost line in `cost`; `again` shows
+   * them anew after the cost button `button` is clicked. */
+  constructor(private tiles: HTMLElement, private state: HTMLElement, private cost: HTMLElement, button: HTMLElement, again: () => void) {
+    button.onclick = () => { this.costShown = !this.costShown; button.textContent = this.costShown ? 'hide cost' : 'cost'; again(); };
   }
 
-  /** The date, the pace, the cells and the ground's tiles kept and still to come in view (nothing without `at`). */
-  show(s: Stats, at: Shown | null): void {
-    const el = this.stats;
-    if (!at) { el.hidden = true; return; }
-    const { meta: m, land, drawing } = at, y = m.frames[0].year, day = Math.floor((y - Math.floor(y)) * m.days_per_year) + 1;
-    el.hidden = false;
-    el.innerHTML = [['date', `year ${Math.floor(y)}, day ${day}`], ['pace', `${at.playing ? fmt(s.pace) : '0'} of ${at.speed === Infinity ? 'max' : at.speed} months/s`],
-      ['cells', String(s.cells)],
-      ...(land ? [['ground', `${land.tiles.count()} tiles of ${fmt(m.cell_m / 2 ** (land.tiles.depth - (m.square_depth ?? 0)))} m, ${land.tiles.toCome()} to come`]] : []),
-      ...(drawing ? [['map', `drawn at ${fmt(at.drawnAt)}`]] : [])].map(([k, v]) => `<span>${k} <b>${v}</b></span>`).join('')
-      + `<button class="costs" id="costs">${this.costShown ? 'hide cost' : 'cost'}</button>`;
-    this.showCost(s, at);
+  /** The world's size, band, square and date; and of the live world (`s`), its pace and its cells (nothing without `at`). */
+  show(s: Stats | null, at: Shown | null): void {
+    if (!at) { this.cost.hidden = true; return; }
+    const m = at.meta, band = m.globe ? tile('globe', 'Globe', 'World') : tile('band', `${fmt(m.lat_south)}° to ${fmt(m.lat_north)}°`, 'Band');
+    this.state.className = `state${at.playing ? ' on' : ''}`;
+    this.state.innerHTML = `<i class="pulse"></i>${at.playing ? 'Running' : 'Paused'}`;
+    this.tiles.innerHTML = [tile('grid', `${m.w}×${m.h}`, 'Size'), band, tile('ruler', m.cell_m >= 1000 ? `${fmt(m.cell_m / 1000)} km` : `${fmt(m.cell_m)} m`, 'Cell'),
+      tile('cal', fmtYear(Math.floor(at.year)), 'Year'),
+      ...(s ? [tile('gauge', at.playing ? fmt(s.pace) : '0', `of ${at.speed === Infinity ? 'max' : at.speed} months/s`, true), tile('cells', String(s.cells), 'Cells', true)] : [])].join('');
+    if (s) this.showCost(s, at); else this.cost.hidden = true;
   }
 
   /** The cost line: where the time and the memory go, over the last whole second, so a screenshot of it tells where a
    * slow device spends: the world's worker (its months, the time a month takes, the share of its time it steps), the
    * page's thread (the world's frames taken, the map's draws), the GPU's time a frame, the ground's tiles (made in
-   * their worker, taken on the page), the detail sent to the GPU, and the memory of the GPU's textures by what they
-   * hold, of each worker's core and of the page's script where the browser says it. */
-  private showCost(s: Stats, { land, drawing }: Shown): void {
+   * their worker, taken on the page), the detail sent to the GPU, the memory of the GPU's textures by what they
+   * hold, of each worker's core and of the page's script where the browser says it, the ground's tiles kept and still to
+   * come in view, and the share of the screen's pixels the map is drawn at. */
+  private showCost(s: Stats, { meta, land, drawing, drawnAt }: Shown): void {
     const el = this.cost;
     el.hidden = !this.costShown;
     if (!this.costShown) return;
@@ -57,6 +60,8 @@ export class Numbers {
       ['tiles /s', `${ms(spent('tile ms'))} ms in the worker, ${per('tiles')} on the page`],
       ['detail', `layers of ${side} texels; ${sent} of ${layers} sent, ${per('detail')} frames /s${detailFailure() ? `; failed: ${detailFailure()}` : ''}`],
       ['gpu MB', `${mb(cardAll)}: ${cards.map(([label, b]) => `${label} ${mb(b)}`).join(', ')}`],
+      ['ground', land ? `${land.tiles.count()} tiles of ${fmt(meta.cell_m / 2 ** (land.tiles.depth - (meta.square_depth ?? 0)))} m, ${land.tiles.toCome()} to come` : '-'],
+      ['map', drawing ? `drawn at ${fmt(drawnAt)}` : '-'],
       ['wasm MB', `world ${mb(s.memory)}${land ? `, tiles ${land.tiles.memory().map(mb).join(' + ')}` : ''}${heap ? `; js ${mb(heap)}` : ''}`],
     ].map(([k, v]) => `<span>${k} <b>${v}</b></span>`).join('');
   }
