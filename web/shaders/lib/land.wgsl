@@ -292,18 +292,23 @@ fn ground_at(at: vec2f, spline: bool) -> Tiled {
 fn moved_at(at: vec2f) -> vec3f {
   let side = land.map.x * land.map.y / land.samples.x;
   let c = b_spline(at / side - 0.5);
-  let t = at / side - 0.5 - vec2f(c.i);
-  let dx = vec3f(t.x - 0.5, -2.0 * t.x, t.x + 0.5);
-  let dy = vec3f(t.y - 0.5, -2.0 * t.y, t.y + 0.5);
   let last = vec2i(land.samples.xy) - 1;
   var m = vec3f(0.0);
   for (var n = 0; n < B_TAPS; n++) {
-    let x = n % 3;
-    let y = n / 3;
     let v = textureLoad(flows, clamp(b_texel(c, n), vec2i(0), last), 0).z;
-    m += v * vec3f(b_weight(c, n), dx[x] * c.wy[y], c.wx[x] * dy[y]);
+    m += v * vec3f(b_weight(c, n), b_weight_slope(c, n));
   }
   return vec3f(m.x, m.yz / side);
+}
+
+// The slope east and south of the land's mean heights of the squares (the table's `VIEW` plane) through their centres as
+// a B-spline at `at`, m from the map's north-west corner: the fall of the ground over kilometres, smooth, with none
+// of the valleys and steps of the tiles' ground.
+fn land_fall_at(at: vec2f) -> vec2f {
+  let c = b_spline(at / land.map.x - 0.5);
+  var s = vec2f(0.0);
+  for (var n = 0; n < B_TAPS; n++) { s += cell(VIEW, b_texel(c, n)).w * b_weight_slope(c, n); }
+  return s / land.map.x;
 }
 
 // The ground `t` of layer `layer` at `at`, with what edits moved since, where its tile is made of the samples they
@@ -428,10 +433,13 @@ fn snow_past(share: f32, bares: f32) -> f32 {
 
 // The snow at `at`, seen at `e` m a pixel, whose cells hold `share` of their ground under snow, `past` the line its snow
 // ends at (`snow_past`), that changing by `px` across a pixel by the cells' share and by `grain` by the ground's index
-// (`snow_bares`): 1 where it lies, 0 where not, the pixel's share at its edge.
+// (`snow_bares`): 1 where it lies, 0 where not, the pixel's share at its edge. Where the cells' share falls to none
+// its index falls steeply (a logarithm), and a zone of `MEET_LEAST_M` as wide as that change would swing the patches
+// past all of the index's range: a thin rim of snow far out on bare ground. So the change counts as no more than the
+// patches' own swing over that zone (`SNOW_PATCHY`).
 fn snow_at(at: vec2f, e: f32, share: f32, past: f32, px: f32, grain: f32) -> f32 {
   if (share <= 0.0 || share >= 1.0) { return share; }
-  return meet(at, e, past, SNOW_PATCHY, SNOW_THIN, px, grain, SNOW_PATCH_M, SNOW_NOISE);
+  return meet(at, e, past, SNOW_PATCHY, SNOW_THIN, min(px, SNOW_PATCHY * e / MEET_LEAST_M), grain, SNOW_PATCH_M, SNOW_NOISE);
 }
 // How much the ground's index (`snow_bares`) changes across a pixel by its relief finer than the tiles, whose height
 // changes by `knob_px` m across it: at most the index's whole range.

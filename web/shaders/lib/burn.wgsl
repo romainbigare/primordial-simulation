@@ -95,11 +95,30 @@ fn burnt_field(c: vec4f, low: f32, g: vec4f, scar: f32) -> vec4f {
   return vec4f(burnt_plant(c.rgb, c.a, g.x, g.w) * living + DEAD_BARK * c.a * BARE_COVER * dead, c.a * (living + BARE_COVER * dead));
 }
 
-// The scar's colour over ground colour `c` at spot p: its scorched soil, its char, its ash (`burnt_spot`), each over
-// the last; up close the char in the photograph's colours and its unburnt spots scorched alone.
-fn scar_over(c: vec3f, p: Spot) -> vec3f {
-  let s = p.scar;
-  if (s.x <= 0.0) { return c; }
+// A scar is not paint. Its share (fire.wgsl `under_share`, eased over a wide zone at its edge) is drawn as burnt and
+// spared ground in islands from `SCAR_ISLAND_M` across down (`SCAR_ISLAND_OCTAVES`, noise stream `SCAR_NOISE`), a point
+// burnt where the share passes its islands' number, eased over `SCAR_ISLAND_EDGE` of it; so the edge breaks into
+// spared islands and stray burnt spots, and the share is kept on the mean. The ash gathers in the hollows and washes
+// thin off the rises: `ASH_LOW` times the scar's ash in the lowest of the hollows (`Spot.hollow`) to `ASH_HIGH` on the
+// highest. The scorched soil is its own soil burnt: `SCORCH_SOIL` of the way from `SCORCHED` to the soil's colour times
+// `SCORCH_TINT` (a soil's iron reddens and its organic matter chars, Certini 2005).
+const SCAR_ISLAND_M = 60.0; const SCAR_ISLAND_OCTAVES = 2; const SCAR_NOISE = 95; const SCAR_ISLAND_EDGE = 0.06;
+const ASH_LOW = 1.5; const ASH_HIGH = 0.4; const SCORCH_SOIL = 0.85; const SCORCH_TINT = vec3f(0.78, 0.6, 0.5);
+// A fire scorches the soil unevenly, as its fuel lay: the scorch is `SCORCH_PATCHY` of itself either way over the
+// islands' noise, deepest in the islands' hearts.
+const SCORCH_PATCHY = 0.6;
+
+// The Earth view's floor `c` (colour.wgsl `ground_of`) under the scar at spot p: its scorched soil, its char, its ash
+// (`burnt_spot`), each over the last, in its islands; up close the char in the photograph's colours and its unburnt
+// spots scorched alone. And the share of the soil's own tint the scar takes: as much as its char, ash or scorch still
+// show (an old scar whose marks have faded leaves the soil its colour, not a grey stain).
+fn burnt_floor(c: vec3f, p: Spot) -> vec4f {
+  var s = p.scar;
+  if (s.x <= 0.0) { return vec4f(c, 0.0); }
+  let n = smoothstep(-EVEN_ONE, EVEN_ONE, ragged(p.at, p.e, SCAR_ISLAND_M, SCAR_ISLAND_OCTAVES, SCAR_NOISE));
+  s.x = mix(s.x, smoothstep(n - SCAR_ISLAND_EDGE, n + SCAR_ISLAND_EDGE, s.x), shows_at(SCAR_ISLAND_M, p.e));
+  s.z = clamp(s.z * mix(ASH_LOW, ASH_HIGH, p.hollow), 0.0, 1.0);
+  s.w = clamp(s.w * (1.0 + SCORCH_PATCHY * (1.0 - 2.0 * n)), 0.0, 1.0);
   let near = shows_at(CHAR_PHOTO_M, p.e);
   var char_rgb = CHAR;
   var char_share = s.y;
@@ -110,13 +129,9 @@ fn scar_over(c: vec3f, p: Spot) -> vec3f {
     let spots = smoothstep(-EVEN_ONE, EVEN_ONE, ragged(p.at, p.e, UNBURNT_M, UNBURNT_OCTAVES, 93));
     char_share *= 1.0 - near * shows_at(UNBURNT_M, p.e) * (1.0 - smoothstep(UNBURNT - 0.05, UNBURNT + 0.05, spots));
   }
-  var rgb = mix(c, SCORCHED, s.w);
+  var rgb = mix(c, mix(SCORCHED, c * SCORCH_TINT, SCORCH_SOIL), s.w);
   rgb = mix(rgb, char_rgb, char_share);
   let drift = smoothstep(-EVEN_ONE, EVEN_ONE, ragged(p.at, p.e, ASH_DRIFT_M, ASH_OCTAVES, ASH_NOISE));
   rgb = mix(rgb, ASH, mix(s.z, smoothstep(drift - ASH_EDGE, drift + ASH_EDGE, s.z), ease(ASH_PX.x * p.e, ASH_PX.y * p.e, ASH_DRIFT_M)));
-  return mix(c, rgb, s.x);
+  return vec4f(mix(c, rgb, s.x), s.x * max(max(s.y, s.z), s.w));
 }
-
-// The Earth view's floor `c` (colour.wgsl `ground_of`) under the scar; and the share of it the scar takes from the
-// soil's own tint.
-fn burnt_floor(c: vec3f, p: Spot) -> vec4f { return vec4f(scar_over(c, p), p.scar.x); }

@@ -272,8 +272,11 @@ fn ground_of(p: Spot, snow: f32) -> Ground {
     if (p.rock > 0.0 || lag > 0.0) { stones_seen = rock_detail(p.e); }
     let lagged = 1.0 + LAG_SEEN * lag * (dot(stones_seen, LUMA) - 1.0);
     // A burn scar takes the floor (burn.wgsl `burnt_floor`) and as much of the soil's own tint.
-    let burnt = burnt_floor(floor_of(g.rgb, p.e, p.canopy, p.wet, g.grain, vec2f(p.basin, p.hollow)) * soil_detail(p) * lagged, p);
-    g.rgb = burnt.rgb;
+    let floor = floor_of(g.rgb, p.e, p.canopy, p.wet, g.grain, vec2f(p.basin, p.hollow)) * soil_detail(p) * lagged;
+    let burnt = burnt_floor(floor, p);
+    // The ash and char lie thin: the ground's own grain shows through them by `SCAR_GRAIN` of its lightness.
+    let grain_seen = dot(floor, LUMA) / max(dot(g.rgb, LUMA), 1e-6);
+    g.rgb = burnt.rgb * mix(1.0, grain_seen, SCAR_GRAIN * burnt.a);
     g.warm *= 1.0 - burnt.a;
     // Bed the waves' swash wets takes the one wet look of rock (stone.wgsl `wet_stone`) as far as it is soaked.
     if (p.rock > 0.0) {

@@ -55,7 +55,7 @@ tall forest and mountains from far (40 and 12 m), the island's middle (85 m), a 
 
 The scene set `ground` stands on `seed1`'s world on bare and thin-soil ground from 12 m to 0.4 m a pixel: steep bare
 rock, steep hills of thin soil, the edge of the snow on them, a dry plain and a river valley's side, with the island's
-middle (85 m) and the snowy hills from far (40 m); its cost views are 40, 4 and 1 m a pixel.
+middle (85 m), the snowy hills from far (40 m) and the bare ground at a confluence (6 to 1 m); its cost views are 40, 4 and 1 m a pixel.
 
 The scene set `water` stands on `seed1`'s world where it is wet, from far to near: the island's middle (85 m a pixel), the big lake from far (40 m), a stream's inlet into the big lake (12 to 0.3 m), a bay of the sea under a steep coast, the east river's mouth at the sea (12 to 1 m) and a river valley (12 to 0.3 m); its cost views are 40, 4 and 1 m a pixel.
 

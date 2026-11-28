@@ -91,7 +91,7 @@ fn fire_at(at: vec2f) -> FireAt {
 // about it, drawn by the rank made even (0..1) with the chance of each square's blend weight times its scar in
 // patches. So where scars of different ages meet, the point takes one of them, and their meeting is as ragged as the
 // patches; a blend of their ages would lay a straight line where the younger one's char fades. Two squares' ages meet
-// over the rank's spread, so their edge is eased over a pixel.
+// over the rank's spread, no less than `SCAR_MIXED` (`under_share`): a wide zone where the two burns' marks mix.
 fn scar_age(at: vec2f, rank: vec2f) -> f32 {
   let s = at / fire.map.x - 0.5;
   let c = vec2i(floor(s));
@@ -106,7 +106,7 @@ fn scar_age(at: vec2f, rank: vec2f) -> f32 {
   // The rank made even, and its spread in the same units (the slope of `smoothstep` there).
   let even = smoothstep(-EVEN_ONE, EVEN_ONE, rank.x);
   let u = clamp((rank.x + EVEN_ONE) / (2.0 * EVEN_ONE), 0.0, 1.0);
-  let spread = max(rank.y * 6.0 * u * (1.0 - u) / (2.0 * EVEN_ONE), 1e-6) * total;
+  let spread = max(max(rank.y, SCAR_MIXED) * 6.0 * u * (1.0 - u) / (2.0 * EVEN_ONE), 1e-6) * total;
   var age = 0.0;
   var below = 0.0;
   for (var k = 0; k < 4; k++) {
@@ -193,15 +193,19 @@ fn burnt_by(b: BurnAt) -> f32 { return smoothstep(-b.soft, b.soft, b.inside); }
 fn burnt_level(share: f32, at: vec2f) -> f32 { return share_level(share / max(1.0 - fire_plane(2, at).y, 1e-6)); }
 
 // The share of a point of rank `r` (`burn_rank`) in the burnt share `share` of the land at `at` (`burnt_level`), none
-// of it on the saturated ground there (land.wgsl `saturated_at`).
+// of it on the saturated ground there (land.wgsl `saturated_at`): eased over no less than `SCAR_MIXED` of the rank
+// either way, a wide zone where a fire's edge broke into burnt and spared ground (burn.wgsl `burnt_floor` draws it as
+// islands), not a cut line.
+const SCAR_MIXED = 0.12;
 fn under_share(r: vec2f, share: f32, at: vec2f) -> f32 {
   if (share <= 0.0) { return 0.0; }
-  return smoothstep(-r.y, r.y, burnt_level(share, at) - r.x) * (1.0 - saturated_at(at));
+  let w = max(r.y, SCAR_MIXED);
+  return smoothstep(-w, w, burnt_level(share, at) - r.x) * (1.0 - saturated_at(at));
 }
 
 // The scar at `at` of what fire did there `f` (`fire_at`) and the burn of god mode there `b` (`burn_at`), seen at `e`
 // m a pixel: the share of the point under it (its share in patches, `under_share`, or the burn's land), how much of it
-// is char, ash and scorched soil (0 where none lies there, burn.wgsl `scar_over`).
+// is char, ash and scorched soil (0 where none lies there, burn.wgsl `burnt_floor`).
 fn scar_of(f: FireAt, b: BurnAt, at: vec2f, e: f32) -> vec4f {
   if (f.burnt <= 0.0) { return vec4f(0.0); }
   let rank = burn_rank(at, e);

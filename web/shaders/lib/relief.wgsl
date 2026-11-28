@@ -20,7 +20,7 @@ const RELIEF_LONGEST_M = 48.0; const RELIEF_STEP = 3.0; const RELIEF_OCTAVES = 6
 // The slope each octave adds (its height over its wavelength): on deep loose ground, and more per unit of its slope
 // (creep heaps a steep soil into lobes and steps), on bare bed, and more on bare bed per unit of its slope (a face is
 // rougher than a slab).
-const SWELL = 0.025; const SWELL_STEEP = 0.08; const CRAG = 0.09; const CRAG_STEEP = 0.12;
+const SWELL = 0.025; const SWELL_STEEP = 0.04; const CRAG = 0.09; const CRAG_STEEP = 0.12;
 
 // The relief at the pixel's place (`relief`): its height, m, and its slope east and south; the height of its noise
 // alone, m, and the length of that height's slope (`knob`: what a snow drift and the edge of a cast shade follow at the
@@ -43,7 +43,8 @@ fn rank_of(n: f32, w2: f32) -> f32 { return smoothstep(-EVEN_ONE, EVEN_ONE, NOIS
 
 // The relief at the pixel's place, seen at `e` m a pixel, on ground `gg` (gullies.wgsl `GullyGround`).
 fn relief(e: f32, gg: GullyGround) -> Relief {
-  let cut = gullies(e, gg);
+  var cut = gullies(e, gg);
+  cut.wash = max(cut.wash, braids(e, gg));
   // No octave of the noise shows: none of it is read (the fitted view pays nothing).
   if (shows_at(RELIEF_LONGEST_M, e) <= 0.0) { return Relief(cut.h, cut.slope, vec2f(0.0), 0.5, 0.5, cut.spur, cut.fold, cut.rill, cut.wash, vec4f(0.0, cut.slope, 0.0)); }
   // The noise's crags are as steep as the ground the gullies leave.

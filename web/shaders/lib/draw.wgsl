@@ -181,21 +181,27 @@ fn noise_turned(p: vec2f, k: i32) -> f32 {
 // read texel by texel (`textureLoad`), nine texels a point: smooth across the texels' edges, and so is its change, so no
 // texel's square shows, and never past their values. Not through the GPU's own blend between texels (Sigg and Hadwiger
 // 2005): that takes its weights in 1/256 steps, so the field it gives is a fine staircase, and its change across a
-// pixel, which eases edges, a grid of spikes. The texel nearest the point, and the weights along each axis of the three
-// texels from one before it.
-struct BSpline { i: vec2i, wx: vec3f, wy: vec3f }
+// pixel, which eases edges, a grid of spikes. The texel nearest the point, the weights along each axis of the three
+// texels from one before it, and the point from that texel (-0.5..0.5 along each axis).
+struct BSpline { i: vec2i, wx: vec3f, wy: vec3f, t: vec2f }
 fn b_spline(p: vec2f) -> BSpline {
   let i = round(p);
   let t = p - i;
   let w0 = 0.5 * (0.5 - t) * (0.5 - t);
   let w2 = 0.5 * (0.5 + t) * (0.5 + t);
   let w1 = 1.0 - w0 - w2;
-  return BSpline(vec2i(i), vec3f(w0.x, w1.x, w2.x), vec3f(w0.y, w1.y, w2.y));
+  return BSpline(vec2i(i), vec3f(w0.x, w1.x, w2.x), vec3f(w0.y, w1.y, w2.y), t);
 }
 // Of the nine texels a B-spline `c` reads (`B_TAPS`, row by row from its north-west one), texel `n` and its weight.
 const B_TAPS = 9;
 fn b_texel(c: BSpline, n: i32) -> vec2i { return c.i + vec2i(n % 3 - 1, n / 3 - 1); }
 fn b_weight(c: BSpline, n: i32) -> f32 { return c.wx[n % 3] * c.wy[n / 3]; }
+// The change of that weight along each axis, per texel.
+fn b_weight_slope(c: BSpline, n: i32) -> vec2f {
+  let dx = vec3f(c.t.x - 0.5, -2.0 * c.t.x, c.t.x + 0.5);
+  let dy = vec3f(c.t.y - 0.5, -2.0 * c.t.y, c.t.y + 0.5);
+  return vec2f(dx[n % 3] * c.wy[n / 3], c.wx[n % 3] * dy[n / 3]);
+}
 
 // The weights of a uniform Catmull-Rom spline at `f` (0..1 along each axis) on the four points from the one before
 // it, and their slopes.
