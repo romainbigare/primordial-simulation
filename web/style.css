@@ -53,6 +53,15 @@ s { display: inline-block; width: 12px; height: 12px; border-radius: 3px; text-d
 .play:hover { background: linear-gradient(160deg, var(--play-hi), var(--play-lo)); filter: brightness(1.08); }
 .play .pause, .play.playing .go { display: none; }
 .play.playing .pause { display: block; }
+/* While the world plays, a soft blue glow turns clockwise round the button and gently brightens and dims; it fades in
+   and out with play. */
+.play { position: relative; }
+.play::after { content: ""; position: absolute; inset: -22%; border-radius: 50%; pointer-events: none; opacity: 0; transition: opacity .6s; filter: blur(6px);
+  background: conic-gradient(transparent 0 40%, rgba(98, 188, 255, .9) 70%, rgba(160, 220, 255, .9) 85%, transparent 100%);
+  -webkit-mask: radial-gradient(farthest-side, transparent 62%, #000 72%, #000 88%, transparent 100%); mask: radial-gradient(farthest-side, transparent 62%, #000 72%, #000 88%, transparent 100%); }
+.play.playing::after { opacity: 1; animation: turn 5s linear infinite, breathe 5s ease-in-out infinite; }
+@keyframes breathe { 0%, 100% { opacity: .55; } 50% { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .play.playing::after { animation: none; } }
 /* The speed: how long a year takes, and under it its unit; its panel steps it slower or faster (speed.ts). */
 .speed { height: 36px; display: inline-flex; flex-direction: column; align-items: center; justify-content: center; padding: 0 12px; border: 1px solid var(--line); border-radius: 999px; background: var(--chip); line-height: 1.05; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .speed .num { font-size: 13px; }
