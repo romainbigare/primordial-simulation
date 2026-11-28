@@ -76,9 +76,6 @@ const PAVEMENT = 0.8; const PAVEMENT_LOOSE_M = 2.0; const LAG_SEEN = 0.35;
 fn lag_of(p: Spot) -> f32 { return (1.0 - ease(0.0, PAVEMENT_LOOSE_M, p.loose)) * (1.0 - laid_share(p)); }
 // A scree's blocks are `SCREE_LIFT` times as light as their bed's face: freshly broken, not yet weathered (from memory).
 const SCREE_LIFT = 1.25;
-// A ledge's riser is bare bed by `LEDGE_BARE` (relief.wgsl `ledges`), and the blocks it sheds lie at its foot in
-// `LEDGE_STONES` of a scree's places.
-const LEDGE_BARE = 0.8; const LEDGE_STONES = 0.3;
 const STONES_ON_BED = 0.25; const SUNK_MOST = 0.55; const SUNK_LOOSE_M = 0.5;
 const STONE_SEEN = 2.5; const COBBLE_M = 0.65; const BED_SUNK = 0.3;
 

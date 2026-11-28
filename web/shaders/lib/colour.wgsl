@@ -201,8 +201,8 @@ struct Spot {
   // How low it lies among the hollows of its ground, 0..1, even (relief.wgsl `Relief`), and its change across a pixel
   // along the screen's axes; how low it lies among the ground's basins, 0..1, even; the share of the ground the low
   // plants cover there on their mean (cover_field.wgsl `CoverAt.low`); the share of it a dry wash's pale floor takes
-  // (gullies.wgsl `Gullies.wash`); and how near the foot of a ledge it lies, 0..1 (relief.wgsl `Relief.ledge`).
-  hollow: f32, hollow_d: vec2f, basin: f32, low: f32, wash: f32, ledge_foot: f32,
+  // (gullies.wgsl `Gullies.wash`).
+  hollow: f32, hollow_d: vec2f, basin: f32, low: f32, wash: f32,
   // The share of it under a burn scar, and how much of the scar is char, ash and scorched soil, 0..1 (burn.wgsl
   // `burnt_spot`; none where no program draws the marks of fire).
   scar: vec4f,
@@ -297,8 +297,7 @@ fn ground_of(p: Spot, snow: f32) -> Ground {
   // Stones over it (stone.wgsl): scree, on bare bed, and in a channel; none on a beach.
   if (styled()) {
     let thin = 1.0 - ease(0.0, SCREE_LOOSE_M, p.loose);
-    let fallen = max(SCREE * ease(SCREE_FROM, SCREE_FULL, steep) * thin * thin * p.below, LEDGE_STONES * p.ledge_foot);
-    let scree = max(max(fallen, PAVEMENT * lag_of(p)), max(STONES_ON_BED * p.rock, p.blocks)) * (1.0 - p.sand);
+    let scree = max(max(SCREE * ease(SCREE_FROM, SCREE_FULL, steep) * thin * thin * p.below, PAVEMENT * lag_of(p)), max(STONES_ON_BED * p.rock, p.blocks)) * (1.0 - p.sand);
     let sunk = SUNK_MOST * ease(0.0, SUNK_LOOSE_M, p.loose);
     // The scree's angular blocks, then the channel's worn stones, from one place in the code, as wet as the swash leaves them
     // (and a channel's, as its ground is soaked). (Dry open ground's
