@@ -139,7 +139,8 @@
         { "name": "hills", "about": "steep hills of thin soil", "at": [19.7, 13.3] },
         { "name": "snow_edge", "about": "the edge of the snow on the hills", "at": [19.58, 13.68] },
         { "name": "plain", "about": "a dry plain", "at": [7.75, 23.25] },
-        { "name": "valley", "about": "a river valley's side", "at": [26.5, 14.6] }
+        { "name": "valley", "about": "a river valley's side", "at": [26.5, 14.6] },
+        { "name": "confluence", "about": "bare ground where a stream joins a river (the scene set rivers' confluence)", "at": [14.188, 22.742], "views": [6.0, 2.0, 1.0] }
       ]
     },
     "water": {
