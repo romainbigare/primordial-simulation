@@ -67,7 +67,7 @@ const PATCH_EDGE_M = 250.0; const CELL_EDGE_M = 500.0; const PATCH_NOISE = 213; 
 // clumps' number for, ragged.wgsl `ragged`, `PATCH_CLUMP_OCTAVES` octaves made about even over 0..1, eased over
 // `PATCH_CLUMP_EASE` of it), not as a blend of colours; and near the middle of the zone each is drawn `PATCH_PULL` of
 // the way to the two's mean (`patch_near`: 1 where they take the point evenly), so two neighbours' hues meet.
-const PATCH_MEET_M = 200.0; const PATCH_MEET_SOFT = 1.0; const PATCH_CLUMP_M = 60.0; const PATCH_CLUMP_OCTAVES = 5;
+const PATCH_MEET_M = 150.0; const PATCH_MEET_SOFT = 1.0; const PATCH_CLUMP_M = 60.0; const PATCH_CLUMP_OCTAVES = 3;
 const PATCH_CLUMP_EASE = 0.2; const PATCH_CLUMP_STREAM = 460; const PATCH_PULL = 0.3;
 // Kinds grow in stands of their own: a plant is of its square's first kind (canopy.ts `Paint`) where a smooth draw fixed
 // in the world, mixed with `STAND_MIX` of the plant's own draw, falls within the first kind's share; so a kind's stands
