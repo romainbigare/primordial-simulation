@@ -1,4 +1,4 @@
-// The map, drawn on the GPU (gpu.ts) at the screen's own pixels: under it the page's background and the map's shadow,
+// The map, drawn on the GPU (gpu.ts) at the screen's own pixels: under it the open sea's colour,
 // then the live map from the ground's tiles and the cells' table (land.ts), or a tape's map of squares (fields.ts, a
 // texel a square), then what others draw on the GPU (the plant cover, vegetation.ts).
 // The page's map canvas lies over the GPU's own canvas, takes the pointer, and holds in 2D what is drawn by hand: a globe's lines of latitude, the squares under the pointer and
@@ -30,9 +30,6 @@ const SCALE_MARGIN_PX = 14;
  * stretched onto it, 2.25 times fewer pixels for a picture a little softer (what is drawn over it, the lines and the
  * text, keeps the screen's own). */
 export const MOST_DRAWN_PX = 2;
-/** The map's shadow on the page: it falls this far south and is blurred this much (a Gaussian's deviation), css px, and
- * darkens the background this much at most. */
-const SHADOW_DROP = 5, SHADOW_BLUR = 11, SHADOW_DARK = 0.28;
 /** The time a frame may take on the GPU, ms, before the map is drawn at fewer pixels; and the shares of the screen's
  * pixels along each axis it may be drawn at, largest first: few, so the picture does not pump, and none under a half. */
 const FRAME_BUDGET_MS = 16, SCALES = [1, 0.75, 0.5];
@@ -530,7 +527,7 @@ export class MapView {
     if (key !== this.seen) { this.seen = key; this.onView(v); }
   }
 
-  /** The map on the GPU: the background and the map's shadow, the live map or the map's squares (a copy at each of
+  /** The map on the GPU: the background, the live map or the map's squares (a copy at each of
    * `xs`, css px), the layer over them; and the map's classes if they were asked for. While frames take the GPU longer
    * than `FRAME_BUDGET_MS` the map is drawn at fewer pixels than the screen's and stretched onto it: the same picture,
    * softer, as every program chooses its detail by the screen's pixel; once the view rests it is drawn anew at the
@@ -879,11 +876,11 @@ export class MapView {
     return !waiting.length;
   }
 
-  /** The map's background colour (css `--map-bg`), 0..1, read once: the page's colours do not change. */
+  /** The map's background colour, the open sea's (css `--sea`), 0..1, read once: the page's colours do not change. */
   private bg: number[] | null = null;
   private background(): number[] {
     if (this.bg) return this.bg;
-    this.ctx.fillStyle = css('--map-bg');
+    this.ctx.fillStyle = css('--sea');
     return (this.bg = (this.ctx.fillStyle as string).match(/[0-9a-f]{2}/gi)?.map(c => parseInt(c, 16) / 255) ?? [1, 1, 1]);
   }
 
@@ -920,7 +917,7 @@ export class MapView {
   }
 
   /** Draw into pass `p` (of `size` px, `k` px a css px, on a screen of `d` px a css px) the
-   * background and the map's shadow, and the live map or the map's squares (a copy at each of `xs`, css px); the live
+   * background, and the live map or the map's squares (a copy at each of `xs`, css px); the live
    * map only once a program for it is made (`seenFrom`, else it adds the one it waits for to `waiting`). */
   private drawMap(gpu: Gpu, p: Pass, xs: number[], k: number, d: number, size: number[], waiting: string[]): void {
     const { cam: { s, oy }, w, h, look } = this;
@@ -947,11 +944,11 @@ export class MapView {
     } else if (this.mapOf) { const squares = this.squares()!; xs.forEach((_, c) => p.draw('earth', { rect: [edge(c), oy * k, edge(c + 1) - edge(c), h * s * k], binds: squares.binds(gpu, look) }, false)); }
   }
 
-  /** Draw into pass `p` (as `drawMap`) the background and the map's shadow on it; where the map is drawn over it
+  /** Draw into pass `p` (as `drawMap`) the background; where the map is drawn over it
    * (`covered`) only outside the map's rectangle `map` (x0, y0, x1, y1 px), which the map covers whole. */
   private drawBackdrop(p: Pass, xs: number[], k: number, size: number[], map: Rect, covered: boolean): void {
     const { cam: { s, ox, oy }, w, h } = this;
-    const backdrop = new Uniforms(3).vec4(...this.background()).vec4(ox * k, oy * k, xs.length * w * s * k, h * s * k).vec4(SHADOW_DROP * k, SHADOW_BLUR * k, SHADOW_DARK);
+    const backdrop = new Uniforms(2).vec4(...this.background()).vec4(ox * k, oy * k, xs.length * w * s * k, h * s * k);
     const [W, H] = size, x0 = Math.min(Math.max(map[0], 0), W), x1 = Math.min(Math.max(map[2], x0), W);
     const y0 = Math.min(Math.max(map[1], 0), H), y1 = Math.min(Math.max(map[3], y0), H);
     const rects = covered ? [[0, 0, W, y0], [0, y1, W, H - y1], [0, y0, x0, y1 - y0], [x1, y0, W - x1, y1 - y0]] : [[0, 0, W, H]];

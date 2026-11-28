@@ -1,7 +1,9 @@
 // The floating panels of the top bar: a button that names a panel (`data-panel="name"`) opens the panel
-// `#panel-name` under itself (a sheet from the bottom on a phone, style.css). One is open at a time; it closes on a
-// second click of its button, on its close button, on Escape (main.ts) and when the map is touched, which still works
-// as the map, and on a phone when a finger drags it down (sheet-drag.ts). And how far the controls that stay over the map cover its edges, so a fit leaves them room.
+// `#panel-name` under itself (a sheet from the bottom on a phone, style.css); such a button inside a panel shows the
+// panel it names in its place, under the same button of the bar. One is open at a time; it closes on a second click of
+// its button, on its close button, on Escape (main.ts) and when the map is touched, which still works as the map, and on
+// a phone when a finger drags it down (sheet-drag.ts). And how far the controls that stay over the map cover its edges,
+// so a fit leaves them room.
 import { dragToClose } from './sheet-drag';
 
 /** A phone's screen: the bar is a dock at the bottom and the panels are sheets from the bottom (style.css). */
@@ -12,14 +14,16 @@ export class Panels {
   private button: HTMLElement | null = null;
 
   /** `opened` hears each panel as it opens. */
-  constructor(bar: HTMLElement, map: HTMLElement, private opened: (panel: HTMLElement) => void) {
-    bar.querySelectorAll<HTMLElement>('[data-panel]').forEach(b => {
+  constructor(map: HTMLElement, private opened: (panel: HTMLElement) => void) {
+    document.querySelectorAll<HTMLElement>('[data-panel]').forEach(b => {
+      if (b.closest('.panel')) { b.addEventListener('click', () => this.swap(b.dataset.panel!)); return; }
       b.setAttribute('aria-expanded', 'false');
       b.addEventListener('click', () => this.toggle(b));
     });
     document.querySelectorAll<HTMLElement>('.panel [data-close]').forEach(b => b.addEventListener('click', () => this.close()));
     document.querySelectorAll<HTMLElement>('.panel').forEach(p => dragToClose(p, {
-      canStart: () => PHONE.matches && p.scrollTop <= 0,
+      // (Only where what the finger touched stands scrolled to its top: the panel, and a list that scrolls inside it.)
+      canStart: t => PHONE.matches && p.scrollTop <= 0 && ((t as Element | null)?.closest?.('.scroll')?.scrollTop ?? 0) <= 0,
       close: () => { if (this.shown === p) this.close(); },
     }));
     map.addEventListener('pointerdown', () => this.close());
@@ -35,6 +39,17 @@ export class Panels {
     if (!panel) return;
     this.shown = panel; this.button = b;
     b.setAttribute('aria-expanded', 'true');
+    this.place();
+    panel.classList.add('open');
+    this.opened(panel);
+  }
+
+  /** Show panel `name` in place of the open one, under the same button of the bar. */
+  private swap(name: string): void {
+    const panel = document.getElementById(`panel-${name}`);
+    if (!panel || !this.shown) return;
+    this.shown.classList.remove('open');
+    this.shown = panel;
     this.place();
     panel.classList.add('open');
     this.opened(panel);

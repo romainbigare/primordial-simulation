@@ -78,7 +78,6 @@ const ICONS = {
   gauge: '<path d="M4 17a8 8 0 1 1 16 0"/><path d="m12 17 4-5"/>',
   wind: '<path d="M3 9h11a3 3 0 1 0-3-3M3 14h15a3 3 0 1 1-3 3M3 19h6"/>',
   breeze: '<path d="M4 12h11a3 3 0 1 0-3-3"/>',
-  spark: '<path d="m11 3.5 1.7 4.8 4.8 1.7-4.8 1.7-1.7 4.8-1.7-4.8L4.5 10l4.8-1.7zM18.5 14.5v6M15.5 17.5h6"/>',
   folder: '<path d="M3 7a2 2 0 0 1 2-2h4l2 2.5h8a2 2 0 0 1 2 2V17a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>',
   file: '<path d="M6 3h8l4 4v14H6z"/><path d="M14 3v4h4"/>',
   save: '<path d="M12 4v11M7.5 10.5 12 15l4.5-4.5M5 20h14"/>',

@@ -96,16 +96,15 @@ export function readForm(): WorldAsked {
 }
 
 /** A new world (`fresh`) as the form is sent; a saved world (`open`, its gzip) as one is picked; a tape (`tape`, its gzip)
- * as one is picked or dropped on the page. The form folds away once it is sent. */
+ * as one is picked or dropped on the page. */
 export function listenForm(fresh: () => void, open: (gz: ArrayBuffer) => void, tape: (gz: ArrayBuffer) => void): void {
   const picked = (to: (gz: ArrayBuffer) => void) => (e: Event) => { const f = (e.target as HTMLInputElement).files?.[0]; if (f) f.arrayBuffer().then(to); };
   field<HTMLInputElement>('saved').onchange = picked(open);
   field<HTMLInputElement>('file').onchange = picked(tape);
-  const form = field<HTMLFormElement>('live'), fold = field('newworld'), toggle = field('newbtn');
+  const form = field<HTMLFormElement>('live');
   listenPickers(form);
-  toggle.onclick = () => { fold.classList.toggle('open'); toggle.setAttribute('aria-expanded', String(fold.classList.contains('open'))); };
   field('dice').onclick = () => { field<HTMLInputElement>('seed').value = String(Math.floor(Math.random() * SEED_RANDOM_MOST)); };
-  form.onsubmit = e => { e.preventDefault(); fold.classList.remove('open'); toggle.setAttribute('aria-expanded', 'false'); fresh(); };
+  form.onsubmit = e => { e.preventDefault(); fresh(); };
   // (Entering and leaving the page's elements while dragging: the drop zone shows while the drag is over the page.)
   let depth = 0;
   const zone = field('drop');

@@ -1,6 +1,8 @@
 /* The map fills the window; every control floats over it on glass (a translucent, blurred panel). One dark palette;
-   spacing on an 8 px grid. */
+   spacing on an 8 px grid. Beyond the world's edge the window is the open sea's colour as the far map draws it
+   (`--sea`, water.wgsl), so the sea looks endless. */
 :root {
+  --sea: #243c72;
   --map-bg: #0f1214; --glass: rgba(27, 31, 35, .78); --solid: #1b1f23; --ink: #e6e8ea; --muted: #959ca3;
   --line: rgba(230, 232, 234, .1); --chip: rgba(230, 232, 234, .07); --hover: rgba(230, 232, 234, .1);
   --accent: #6fb2e3; --on-accent: #0c1217; --play-hi: #62bcff; --play-lo: #2a72dc; --on-play: #fff; --on-ink: #10161a; --tile: #262b30; --warn: #f0a070; --good: #7fd08a; --shadow: 0 8px 28px rgba(0, 0, 0, .45), 0 1px 3px rgba(0, 0, 0, .3);
@@ -9,7 +11,7 @@
 }
 * { box-sizing: border-box; }
 html, body { margin: 0; height: 100%; overflow: hidden; }
-body { background: var(--map-bg); color: var(--ink); font: 14px/1.4 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+body { background: var(--sea); color: var(--ink); font: 14px/1.4 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
 /* A long press on the map or a control selects nothing and opens no menu (a phone's text selection, magnifier and
    Copy menu); the panels' and cards' words and the inputs can still be selected. */
 body { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent; }
@@ -24,7 +26,7 @@ s { display: inline-block; width: 12px; height: 12px; border-radius: 3px; text-d
 .i { width: 20px; height: 20px; display: block; flex: none; }
 
 /* The map. */
-.map { position: fixed; inset: 0; width: 100vw; height: 100vh; height: 100dvh; background: var(--map-bg); }
+.map { position: fixed; inset: 0; width: 100vw; height: 100vh; height: 100dvh; background: var(--sea); }
 .map canvas { position: relative; width: 100%; height: 100%; display: block; touch-action: none; cursor: crosshair; }
 .map canvas.gpu { position: absolute; inset: 0; pointer-events: none; }
 .msg { position: absolute; inset: 0; display: grid; place-items: center; text-align: center; padding: 16px; color: var(--muted); pointer-events: none; }
@@ -82,7 +84,17 @@ s { display: inline-block; width: 12px; height: 12px; border-radius: 3px; text-d
 .state.on .pulse { background: var(--good); animation: pulse 1.8s ease-in-out infinite; }
 @keyframes pulse { 50% { opacity: .35; transform: scale(.8); } }
 
-/* The World panel: the card of this world, its numbers as tiles, the new-world form, the files. */
+/* The World panel: the button to a new world (a small island in the sea, its words on the sea's gradient), the card
+   of this world, its numbers as tiles, the files. The new world's settings are a panel of their own (#panel-new). */
+.newworld { display: flex; align-items: center; gap: 14px; width: 100%; margin-bottom: 12px; padding: 10px 14px 10px 10px; border: 1px solid rgba(255, 255, 255, .14); border-radius: 20px; background: linear-gradient(115deg, var(--play-lo), color-mix(in srgb, var(--play-lo) 45%, #3e9a6a)); color: #fff; text-align: left; box-shadow: 0 6px 18px color-mix(in srgb, var(--play-lo) 35%, transparent); transition: transform .12s, filter .12s; }
+.newworld:hover { filter: brightness(1.08); }
+.newworld:active { transform: scale(.98); }
+.newworld .art { flex: none; width: 52px; height: 52px; border-radius: 14px; background: radial-gradient(ellipse 34% 26% at 38% 44%, #8fbf5a 0 60%, #d8c58a 66%, transparent 72%), radial-gradient(ellipse 18% 14% at 70% 68%, #7aa84c 0 55%, #d8c58a 64%, transparent 70%), radial-gradient(circle at 30% 25%, #3d78c9, var(--sea) 75%); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .25); }
+.newworld .words { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.newworld b { font-size: 16px; }
+.newworld small { font-size: 12px; opacity: .85; }
+.panel .head .back { margin-left: -8px; }
+.panel .head .back + h2 { flex: 1; margin-left: 4px; }
 .wcard { display: flex; align-items: center; gap: 16px; padding: 14px; border-radius: 20px; background: linear-gradient(135deg, color-mix(in srgb, var(--accent) 22%, var(--tile)), var(--tile)); }
 .wcard small { color: var(--muted); font-size: 12px; }
 .ball { width: 92px; height: 92px; flex: none; border-radius: 50%; box-shadow: 0 0 0 3px rgba(111, 178, 227, .25), 0 8px 22px rgba(0, 0, 0, .5); }
@@ -101,7 +113,6 @@ s { display: inline-block; width: 12px; height: 12px; border-radius: 3px; text-d
 .bigbtn { display: flex; align-items: center; justify-content: center; gap: 8px; width: 100%; min-height: 44px; margin-top: 14px; border: 0; border-radius: 999px; padding: 0 18px; background: var(--chip); font-size: 14px; }
 .bigbtn.primary { background: var(--accent); color: var(--on-accent); font-weight: 600; }
 .bigbtn.primary:hover { background: color-mix(in srgb, var(--accent) 85%, #fff); }
-.fold:not(.open) { display: none; }
 .wform { display: flex; flex-direction: column; gap: 14px; margin-top: 12px; }
 .flab { display: flex; align-items: center; gap: 6px; margin-bottom: 6px; font-size: 12px; color: var(--muted); }
 .flab .i { width: 16px; height: 16px; }
@@ -149,11 +160,11 @@ s { display: inline-block; width: 12px; height: 12px; border-radius: 3px; text-d
 .tile[aria-pressed="true"] .tick { display: grid; }
 .tile[aria-pressed="true"] .nm { color: var(--accent); font-weight: 600; }
 #panel-map { padding-top: 0; }
-.stick { position: sticky; top: 0; z-index: 1; margin: 0 -16px; padding: 12px 16px 8px; background: var(--solid); }
-.stick .head { margin-bottom: 0; }
+.panel.split { display: flex; flex-direction: column; overflow: clip; }
+.panel.split > :not(.scroll) { flex: none; }
+.split .scroll { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; margin: 8px -16px -16px; padding: 0 16px 16px; }
 .ramp { margin-top: 8px; padding: 10px 12px; border-radius: 14px; background: var(--chip); }
 
-.layerfind { margin: 12px 0; padding: 9px 16px; border-radius: 999px; }
 .classes { display: grid; grid-template-columns: 1fr 1fr; gap: 4px 12px; list-style: none; margin: 0; padding: 0; font-size: 12px; color: var(--muted); }
 .classes li { display: flex; align-items: center; gap: 6px; }
 
@@ -325,7 +336,7 @@ input[type=range]::-moz-range-thumb { width: calc(var(--thumb) - 4px); height: c
   .panel { top: auto; bottom: 0; left: 0; width: 100%; max-width: none; max-height: 75dvh; border-radius: 22px 22px 0 0; padding-top: 22px; padding-bottom: calc(16px + env(safe-area-inset-bottom)); transform: translateY(24px); transform-origin: bottom; }
   .panel::before { content: ""; position: absolute; top: 8px; left: 50%; width: 40px; height: 5px; margin-left: -20px; border-radius: 3px; background: var(--line); z-index: 2; }
   .panel.small { bottom: var(--above-dock); left: var(--edge); right: var(--edge); width: auto; max-height: none; border-radius: 22px; padding: 22px 8px 12px; }
-  .stick { padding-top: 22px; }
+  .split .scroll { margin-bottom: calc(-16px - env(safe-area-inset-bottom)); padding-bottom: calc(16px + env(safe-area-inset-bottom)); }
   #inspect-card { --covers: none; top: calc(var(--top) + var(--world-btn) + var(--gap)); left: var(--edge); width: auto; max-height: 40dvh; }
   /* God mode: its bar takes the dock's place, and the tool's big button stands at the bar's right end, rising over its
      top edge; it is held for a stroke at the sight in the middle of the map (god.ts). The list, the card of a setting

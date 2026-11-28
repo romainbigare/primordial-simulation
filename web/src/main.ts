@@ -200,7 +200,6 @@ function setup(w: World): void {
   $('wseed').textContent = String(m.seed);
   worldPicture($<HTMLCanvasElement>('ball'), w);
   layerTiles.build(w, m.layers.map(l => l.name).filter(n => !/^ground_[rgb]$/.test(n)));
-  layerTiles.find($<HTMLInputElement>('layerfind').value);
   map.setFill(PHONE.matches, landBox(w));
   const years = m.frames.map(f => f.year);
   if (!live) charts.set(m.series, m.series_units, years);
@@ -342,11 +341,10 @@ const RING_SCALES = [1, 0.5, 0.35, 0.25, 0.125], RING_SCALE_KEY = 'ew.ringScale'
     map.setRingScale(v);
   };
 }
-const panels = new Panels($('bar'), $('cv'), p => { if (p === $('panel-map') && world) layerTiles.draw(world, frame, wetOf(world, frame).sea); });
+const panels = new Panels($('cv'), p => { if (p === $('panel-map') && world) layerTiles.draw(world, frame, wetOf(world, frame).sea); });
 const speed = new Speed($('speed-btn'), $('panel-speed'), s => live?.rate(s));
 watchCovered([$('bar'), $('year'), $('god-hold'), $('god-panel'), $('inspect-card'), $('timebar')], edges => map.setCovered(edges));
 PHONE.addEventListener('change', () => map.setFill(PHONE.matches, world && landBox(world)));
-$<HTMLInputElement>('layerfind').oninput = e => layerTiles.find((e.target as HTMLInputElement).value);
 $('clearlayer').onclick = () => setLayer(null);
 /** Inspect's card, shown while its button is pressed. */
 $('inspect-btn').onclick = () => { const on = $('inspect-card').hidden; $('inspect-card').hidden = !on; $('inspect-btn').setAttribute('aria-pressed', String(on)); inspect(); };
@@ -472,7 +470,7 @@ function openSaved(gz: ArrayBuffer): void {
   boot.wait('open', BOOT_MS.open);
   live?.open(gz.slice(0));
 }
-listenForm(newWorld, openSaved, load);
+listenForm(() => { panels.close(); newWorld(); }, openSaved, load);
 
 requestAnimationFrame(loop);
 const embedded = document.getElementById('world-data')?.textContent?.trim();

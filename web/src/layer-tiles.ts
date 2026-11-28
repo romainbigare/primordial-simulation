@@ -51,16 +51,6 @@ export class LayerTiles {
     this.tiles.forEach((b, n) => b.setAttribute('aria-pressed', String(n === layer)));
   }
 
-  /** Show the tiles whose names hold the text searched for, and the groups that hold one of them. */
-  find(text: string): void {
-    const q = text.trim().toLowerCase();
-    this.host.querySelectorAll<HTMLElement>('.layergroup').forEach(g => {
-      let any = false;
-      g.querySelectorAll<HTMLElement>('.tile').forEach(b => { const on = b.title.toLowerCase().includes(q); b.hidden = !on; any ||= on; });
-      g.hidden = !any;
-    });
-  }
-
   /** Draw each layer of frame `frame` of `world` in its tile; `sea` marks the squares of the sea. */
   draw(world: World, frame: number, sea: Uint8Array): void {
     this.pictures.forEach((cv, name) => {
