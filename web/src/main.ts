@@ -346,8 +346,15 @@ const speed = new Speed($('speed-btn'), $('panel-speed'), s => live?.rate(s));
 watchCovered([$('bar'), $('year'), $('god-hold'), $('god-panel'), $('inspect-card'), $('timebar')], edges => map.setCovered(edges));
 PHONE.addEventListener('change', () => map.setFill(PHONE.matches, world && landBox(world)));
 $('clearlayer').onclick = () => setLayer(null);
-/** Inspect's card, shown while its button is pressed. */
-$('inspect-btn').onclick = () => { const on = $('inspect-card').hidden; $('inspect-card').hidden = !on; $('inspect-btn').setAttribute('aria-pressed', String(on)); inspect(); };
+/** Inspect's card, shown while its button is pressed: only then are the squares under the pointer and picked shown,
+ * and a tap picks one. */
+$('inspect-btn').onclick = () => {
+  const on = Boolean($('inspect-card').hidden);
+  $('inspect-card').hidden = !on; $('inspect-btn').setAttribute('aria-pressed', String(on));
+  map.looking = on;
+  if (!on) map.pick = map.hover = -1;
+  inspect(); map.redraw();
+};
 $('god-btn').onclick = () => setGod(!godOn());
 // (Between strokes: a stroke that rests settles first.)
 $('save').onclick = () => god.whenSettled(() => live?.save());
@@ -387,6 +394,8 @@ async function startLive(from: ArrayBuffer | null): Promise<void> {
     frame: (stats, changed, edited) => {
       if (live !== l) return;
       if (changed && !edited) fire.still();
+      // (A playing world's frame comes in over the last in the time to the next: one month at the speed asked.)
+      if (changed && !edited && playing && !growing) map.frameFades(1000 / speed.value);
       if (changed) setFrame(0);
       if (changed && growing && world) growFrame(world);
       if (edited) map.showNow();

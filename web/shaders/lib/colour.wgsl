@@ -21,6 +21,9 @@ struct Earth {
   // field-window.ts `frameOf`), the metres a pixel of the target takes and the metres a pixel of the screen takes,
   // which the detail drawn is chosen by; and the world's point under the target's first pixel, m from the origin.
   frame: vec4f, corner: vec4f,
+  // The open sea's colour, which the page shows beyond the world's edge (web/src/field-window.ts `openSea`), display
+  // colour 0..1.
+  sea: vec4f,
   // The layer's ramp, display colours 0..255.
   ramp: array<vec4f, 10>,
 }

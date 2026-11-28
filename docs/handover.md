@@ -486,7 +486,8 @@ view, so a place keeps its colour after any pan or zoom.
 
 ### 10.6 Time
 
-Play, pause and speeds; a tape has a timeline with its events and charts of its series. **Planned:** event markers
+Play, pause and speeds; a tape has a timeline with its events and charts of its series. While a live world plays,
+the map fades from each month's picture to the next in the time between them, so it changes smoothly. **Planned:** event markers
 in plain words ("Year 3,410: first metal tools (≈ bronze)").
 
 ### 10.7 Planned layers
@@ -495,7 +496,8 @@ Cultures as colours (alike cultures, alike colours), flows as moving lines, bord
 
 ### 10.8 Inspect panel
 
-Click a square: its class and each layer's value. Close up, hover a cell: each slot of its cover, its numbers and
+With the Look card open, click a square: its class and each layer's value (with the card closed, no square is
+picked or outlined). Close up, hover a cell: each slot of its cover, its numbers and
 genes. **Planned:** the Earth name with its badge, the local name, what it is made of, its history, "why this name"
 (the fingerprint tests that passed) and "show evidence".
 

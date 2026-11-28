@@ -336,5 +336,18 @@ fn live_map(v: Varying) -> vec4f {
   if (styled() && spots.dry.depth <= 0.0) {
     rgb *= relief_shade(spots.dry.slope, spots.horizon, spots.knob) * spots.tone * hollow_tone(spots.fold) * rill_tone(spots.rill) * (1.0 - RIPARIAN_DARK * spots.damp * (1.0 - spots.dry.snow));
   }
+  // In the Earth view the world fades into the open sea towards its edges, as the page paints the sea beyond them.
+  if (styled()) { rgb = mix(255.0 * earth.sea.rgb, rgb, edge_kept(at)); }
   return vec4f(clamp(rgb / 255.0, vec3f(0.0), vec3f(1.0)) * draw.alpha, draw.alpha);
+}
+
+// The world fades into the open sea over this share of its narrower side from each of its edges: the map shows no edge
+// where its own sea, shallower than the open sea, or its ice meets the sea beyond.
+const EDGE_FADE_SHARE = 0.08;
+// How much of the map's own colour the point `at` (m from the world's corner) keeps: none at the world's edges, all
+// past `EDGE_FADE_SHARE` of its narrower side from them.
+fn edge_kept(at: vec2f) -> f32 {
+  let size = earth.place.zw;
+  let near = min(min(at.x, size.x - at.x), min(at.y, size.y - at.y));
+  return smoothstep(0.0, EDGE_FADE_SHARE * min(size.x, size.y), near);
 }

@@ -1,9 +1,9 @@
-// uses: draw.wgsl water.wgsl style.wgsl
+// uses: draw.wgsl
 // A picture the renderer drew before into a texture (the map drawn at fewer pixels than the screen's while frames are
 // slow, or drawn anew at the screen's own a tile at a time once the view rests, or of the area about a view that
 // moves), drawn onto the screen, its colour premultiplied by how strongly it covers what is under it. Where the map
 // is drawn out to the screen's edges (a phone, map.ts `fillScreen`), the draw reaches past the map, and there it shows
-// the open sea (style.wgsl `open_sea_painted`): what touches the map's edge (the sea's ice) ends at it.
+// the open sea's colour, as the map's own edge does (live_map.wgsl `edge_kept`).
 
 @group(0) @binding(1) var picture: texture_2d<f32>;
 @group(0) @binding(2) var picture_sampler: sampler;
@@ -11,6 +11,8 @@ struct Keep {
   // The part of the picture that holds the map, uv: from (x, y) to (z, w); all of it (0 0 1 1) where the map is not
   // drawn out to the screen's edges.
   uv: vec4f,
+  // The open sea's colour (web/src/field-window.ts `openSea`), display colour 0..1.
+  sea: vec4f,
 }
 @group(0) @binding(3) var<uniform> keep: Keep;
 
@@ -45,5 +47,5 @@ fn edge_cover(px: vec2f) -> f32 {
   // (A picture shown smaller than it was drawn reads its mip levels, so it does not shimmer.)
   let map = textureSample(picture, picture_sampler, clamp(v.uv, lo + edge, max(hi - edge, lo + edge))).rgb;
   let past = any(v.uv < lo) || any(v.uv > hi);
-  return vec4f(select(map, open_sea_painted(), past) * c, c);
+  return vec4f(select(map, keep.sea.rgb, past) * c, c);
 }

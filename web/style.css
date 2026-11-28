@@ -1,6 +1,6 @@
 /* The map fills the window; every control floats over it on glass (a translucent, blurred panel). One dark palette;
-   spacing on an 8 px grid. Beyond the world's edge the window is the open sea's colour as the far map draws it
-   (`--sea`, water.wgsl), so the sea looks endless. */
+   spacing on an 8 px grid. Beyond the world's edge the window is the open sea's colour
+   (`--sea`), into which the map fades towards its edges (live_map.wgsl `edge_kept`), so the sea looks endless. */
 :root {
   --sea: #243c72;
   --map-bg: #0f1214; --glass: rgba(27, 31, 35, .78); --solid: #1b1f23; --ink: #e6e8ea; --muted: #959ca3;
