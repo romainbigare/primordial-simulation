@@ -14,7 +14,7 @@ import { God } from './god';
 import { FireFront } from './front';
 import { nearestFrame, setTimeline } from './timeline';
 import { godClasses } from './god-tools';
-import { Panels, watchCovered } from './panels';
+import { PHONE, Panels, watchCovered } from './panels';
 import { fillIcons, iconSvg } from './icons';
 import { textureLegend } from './soil';
 import { Inspector, LAYER_GROUPS, layerLabel } from './inspect';
@@ -28,11 +28,13 @@ const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getEleme
 const GRAIN_LAYERS = ['coarse', 'fine'];
 const SPEEDS = [1, 2, 4, 8, 16, 32];
 /** The live world's speeds, months of the world per second of real time. */
-const LIVE_SPEEDS = [3, 12, 36, 120, Infinity];
+const LIVE_SPEEDS = [0.25, 0.5, 1, 3, 12, 36, 120, Infinity];
+/** The live world's speed when it starts, months/s. */
+const LIVE_SPEED = 0.5;
+/** How a speed of the live world is written on the bar. */
+const liveSpeedText = (s: number) => (s === Infinity ? 'max' : `${({ 0.25: '¼', 0.5: '½' } as Record<number, string>)[s] ?? s} mo/s`);
 /** Months in a year, for the date on the bar. */
 const MONTHS = 12;
-/** A phone's screen (as style.css): the map is drawn out to the screen's edges and a fit frames the land. */
-const PHONE = matchMedia('(max-width: 640px)');
 /** Time the view rests before the worker is asked for the things of the window in view, ms. */
 const ASK_MS = 150;
 /** The steps of the loading screen (boot.ts): their words and their shares of its bar. */
@@ -180,8 +182,8 @@ function setMode(isLive: boolean): void {
   document.querySelectorAll<HTMLElement>('.live-only').forEach(el => (el.hidden = !isLive));
   document.querySelectorAll<HTMLElement>('.tape-only').forEach(el => (el.hidden = isLive));
   if (!isLive) setGod(false);
-  speed = isLive ? LIVE_SPEEDS[1] : 4;
-  $('speeds').innerHTML = (isLive ? LIVE_SPEEDS : SPEEDS).map(s => `<option value="${s}">${isLive ? (s === Infinity ? 'max' : `${s} mo/s`) : `×${s}`}</option>`).join('');
+  speed = isLive ? LIVE_SPEED : 4;
+  $('speeds').innerHTML = (isLive ? LIVE_SPEEDS : SPEEDS).map(s => `<option value="${s}">${isLive ? liveSpeedText(s) : `×${s}`}</option>`).join('');
   live?.rate(speed);
 }
 

@@ -4,7 +4,7 @@
 
 /** Each icon's drawing: the SVG elements inside a 24 x 24 box. */
 const ICONS = {
-  globe: '<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.5 2.6 3.8 5.6 3.8 9s-1.3 6.4-3.8 9M12 3c-2.5 2.6-3.8 5.6-3.8 9s1.3 6.4 3.8 9"/>',
+  planet: '<circle cx="12" cy="12" r="6.5"/><path d="M17.6 8.6c2.8-1.3 4.6-1.5 5-.8.8 1.4-3.6 5-9.8 8s-11.4 4-12.2 2.6c-.4-.7.6-2.1 2.8-3.8"/>',
   play: '<path d="M7.5 5v14l11-7z" fill="currentColor"/>',
   pause: '<rect x="6.5" y="5" width="3.5" height="14" rx="1" fill="currentColor"/><rect x="14" y="5" width="3.5" height="14" rx="1" fill="currentColor"/>',
   layers: '<path d="M12 3.5 3 8.2l9 4.7 9-4.7z"/><path d="m3 12.2 9 4.7 9-4.7"/><path d="m3 16.2 9 4.7 9-4.7"/>',

@@ -1,7 +1,11 @@
 // The floating panels of the top bar: a button that names a panel (`data-panel="name"`) opens the panel
 // `#panel-name` under itself (a sheet from the bottom on a phone, style.css). One is open at a time; it closes on a
 // second click of its button, on its close button, on Escape (main.ts) and when the map is touched, which still works
-// as the map. And how far the controls that stay over the map cover its edges, so a fit leaves them room.
+// as the map, and on a phone when a finger drags it down (sheet-drag.ts). And how far the controls that stay over the map cover its edges, so a fit leaves them room.
+import { dragToClose } from './sheet-drag';
+
+/** A phone's screen: the bar is a dock at the bottom and the panels are sheets from the bottom (style.css). */
+export const PHONE = matchMedia('(max-width: 640px)');
 
 export class Panels {
   private shown: HTMLElement | null = null;
@@ -13,6 +17,10 @@ export class Panels {
       b.addEventListener('click', () => this.toggle(b));
     });
     document.querySelectorAll<HTMLElement>('.panel [data-close]').forEach(b => b.addEventListener('click', () => this.close()));
+    document.querySelectorAll<HTMLElement>('.panel').forEach(p => dragToClose(p, {
+      canStart: () => PHONE.matches && p.scrollTop <= 0,
+      close: () => { if (this.shown === p) this.close(); },
+    }));
     map.addEventListener('pointerdown', () => this.close());
     addEventListener('resize', () => this.place());
   }
