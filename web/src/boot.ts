@@ -5,7 +5,7 @@
 // bytes come, tiles made, the picture drawn; a step that says nothing of its own progress (the core making the world)
 // moves by the time it is expected to take, and never ends before it does.
 import { World, decode } from './data';
-import { mapFields, wetOf } from './earth';
+import { mapFields } from './earth';
 import { toScreen } from './style';
 
 /** A step of the loading: its words and its weight, its share of the whole bar. */
@@ -348,20 +348,6 @@ export class Boot {
     }
     return c;
   }
-}
-
-/** A square's plants show where their leaves shade at least this share of its ground. */
-const PLANTS_SHADE = 0.3;
-/** The share of the dry squares of world `w` whose plants show (`PLANTS_SHADE`), as they stand now. */
-export function plantShare(w: World): number {
-  const leaf = decode(w, 0, 'leaf'), { wet } = wetOf(w, 0);
-  let dry = 0, shown = 0;
-  for (let i = 0; i < leaf.length; i++) {
-    if (wet[i]) continue;
-    dry++;
-    if (1 - Math.exp(-leaf[i]) >= PLANTS_SHADE) shown++;
-  }
-  return dry ? shown / dry : 0;
 }
 
 /** A number in 0..1 that looks random, the same for the same `a` and `b`. */

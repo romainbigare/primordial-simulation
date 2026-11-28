@@ -24,7 +24,7 @@ import { worldPicture } from './pictures';
 import { Numbers } from './numbers';
 import { fillForm, readForm, listenForm } from './world-form';
 import { showErrors } from './errors';
-import { Boot, BootStep, plantShare } from './boot';
+import { Boot, BootStep } from './boot';
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 /** The layers of the soil's grain, shown with the texture classes' legend (soil.ts). */
@@ -36,7 +36,7 @@ const BOOT_STEPS: Record<string, BootStep> = {
   file: { label: 'Download the world', weight: 15 }, core: { label: 'Download the core', weight: 15 },
   start: { label: 'Start the simulation', weight: 5 }, land: { label: 'Shape the land', weight: 20 },
   open: { label: 'Open the saved world', weight: 15 }, read: { label: 'Read the world', weight: 10 },
-  ground: { label: 'Build the ground', weight: 20 }, grow: { label: 'Grow the first plants', weight: 25 },
+  ground: { label: 'Build the ground', weight: 20 }, grow: { label: 'Grow the plants and the land', weight: 25 },
   picture: { label: 'Draw the first picture', weight: 10 },
 };
 /** The time the steps that say nothing of their progress are expected to take, ms: the core downloaded where its
@@ -48,12 +48,11 @@ const ROCK_SHARE = 0.3;
 /** The loading screen lifts once the picture stays whole this long, ms; or this long after the map began to draw it,
  * whatever is left (a card too slow to draw it whole at the screen's pixels never keeps the page hidden). */
 const SETTLED_MS = 400, PICTURE_MOST_MS = 20000;
-/** A new world runs at full speed behind the loading screen till the plants show on this share of its dry squares
- * (boot.ts `plantShare`: a green season), or for this many years at most (a world too dry or too cold for them). */
-const PLANTS_SHOW = 0.45, GROW_MOST_YEARS = 20;
-/** Its speed meanwhile, months of the world per second: fast, yet slow enough that it pauses within a month or two of
- * that date (at full speed it steps years between two frames). */
-const GROW_RATE = 60;
+/** A new world runs behind the loading screen for this many years, so its plants and its land have grown (a wood needs
+ * a decade or two to close), and then pauses at the first frame from that date. */
+const GROW_YEARS = 20;
+/** Its speed meanwhile: as fast as the core steps, months/s. */
+const GROW_RATE = Infinity;
 /** The plants on the loading screen's slab are drawn again at most this often, ms. */
 const BOOT_PLANTS_MS = 500;
 
@@ -116,9 +115,9 @@ const charts = new Charts($('charts'), year => world && setFrame(nearestFrame(wo
  * since when it is whole, ms (NaN: not yet). */
 const boot = new Boot($('boot'), watchBoot);
 let pictureFrom = NaN, settledFrom = NaN;
-/** Whether the new world runs behind the loading screen till its first plants show, the share of its dry squares they
- * show on (`plantShare`), and when the slab last drew them, ms. */
-let growing = false, grown = 0, grownAt = -Infinity;
+/** Whether the new world runs behind the loading screen for its first years, and when the slab last drew its plants,
+ * ms. */
+let growing = false, grownAt = -Infinity;
 /** Plan the loading screen's steps. */
 const bootPlan = (...keys: string[]) => boot.plan(keys.map(k => [k, BOOT_STEPS[k]]));
 /** Tell step `key` of the loading screen the bytes of a download come. */
@@ -127,14 +126,13 @@ const bootBytes = (key: string) => (bytes: number, all: number) => {
   if (all > 0) boot.at(key, bytes / all, `${mb(bytes)} of ${mb(all)} MB`);
   else boot.wait(key, BOOT_MS.core, `${mb(bytes)} MB`);
 };
-/** A frame of the new world growing behind the loading screen: it pauses as soon as its plants show (its ground may
+/** A frame of the new world growing behind the loading screen: it pauses once it has grown `GROW_YEARS` (its ground may
  * still be being made). */
 function growFrame(w: World): void {
-  grown = plantShare(w);
-  if (grown >= PLANTS_SHOW || w.meta.frames[0].year >= GROW_MOST_YEARS) { growing = false; togglePlay(); }
+  if (w.meta.frames[0].year >= GROW_YEARS) { growing = false; togglePlay(); }
 }
 /** The loading screen's steps once the world came, read at each of its frames: the ground's tiles in view made; a new
- * world's first plants grown (then it pauses, and its ground is made again of that date); then the picture drawn with
+ * world's first `GROW_YEARS` grown (then it pauses, and its ground is made again of that date); then the picture drawn with
  * all its programs, of the ground of that date, whole for `SETTLED_MS`. */
 function watchBoot(): void {
   if (!world || !drawing) return;
@@ -146,7 +144,7 @@ function watchBoot(): void {
     const n = tiles.inViewCount(), made = n - tiles.toCome();
     return boot.at('ground', ROCK_SHARE + ((1 - ROCK_SHARE) * made) / n, `${made} of ${n} tiles`);
   }
-  if (boot.has('grow')) boot.at('grow', growing ? Math.max(grown / PLANTS_SHOW, year / GROW_MOST_YEARS) : 1, `year ${Math.floor(year)}`);
+  if (boot.has('grow')) boot.at('grow', growing ? year / GROW_YEARS : 1, `year ${Math.floor(year)}`);
   if (growing) return;
   if (Number.isNaN(pictureFrom)) pictureFrom = now;
   if (now - pictureFrom > PICTURE_MOST_MS) return boot.end();
@@ -185,7 +183,7 @@ function setMode(isLive: boolean): void {
 function setup(w: World): void {
   const m = w.meta;
   say('');
-  // A new live world plays at once: behind the loading screen at `GROW_RATE` till its first plants show (`watchBoot`),
+  // A new live world plays at once: behind the loading screen at `GROW_RATE` for its first `GROW_YEARS` (`watchBoot`),
   // then at the speed shown once the screen lifts (`PICTURE_MOST_MS` at most after, and at once on a failure, `fail`).
   // A saved one opens paused at its date, to be looked at.
   playing = false; layer = null;
@@ -407,7 +405,7 @@ async function startLive(from: ArrayBuffer | null): Promise<void> {
     error: text => { playing = false; syncUi(); fail(text); },
   });
   boot.wait('start', BOOT_MS.start);
-  // (While its first plants grow behind the loading screen, the world does not wait for the map to draw its frames.)
+  // (While its first years grow behind the loading screen, the world does not wait for the map to draw its frames.)
   l.drawn = () => (growing ? Promise.resolve() : map.shown());
   setMode(true);
   say('Making the world…');
