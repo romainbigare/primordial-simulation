@@ -232,22 +232,44 @@ const FRINGE_PX = vec2f(0.5, 2.0);
 // out to its bed at the wettest month's flow, about three of the law's half widths in a wet month), so its edge shows
 // no texel's step; past a channel drawn as a line from afar it reaches `RIPARIAN_PX` pixels at least, so a stream's
 // line keeps its ribbon (its texels hold it a texel and a half past the widest line it is drawn as,
-// tape/src/ground/channels.rs `LINE_MARGIN`, and a texel takes a pixel or more: no step of it is wider than a pixel). It shows as far as the channel's water or its line does (`FRINGE_PX`), and from afar alone:
-// fully where a pixel takes `RIPARIAN_FAR_E`.y m, none from `.x` in, where its bed's damp edge and the plants on its
-// banks are drawn themselves. A strip narrower than a pixel is spread over the pixel, as dark on the mean.
+// tape/src/ground/channels.rs `LINE_MARGIN`, and a texel takes a pixel or more: no step of it is wider than a pixel). It
+// shows as far as the channel's water or its line does (`FRINGE_PX`), from afar fully where a pixel takes
+// `RIPARIAN_FAR_E`.y m, none from `.x` in. A strip narrower than a pixel is spread over the pixel, as dark on the mean.
+// Nearer, the damp ground is a margin along its water's edge, `DAMP_EDGE_DARK` as dark (on its bars, over their own wet
+// band, and past its bed): `DAMP_EDGE_M` plus `DAMP_EDGE_SHARE` of its water's half width wide, ragged by up to
+// `DAMP_RAG` of that over noise `DAMP_RAG_M` m long (each octave as it shows), fading out across it (wetted ground thins
+// into the dry by its own pores and hollows, with no line); it starts under the water's ragged edge (`RAG_SHARE`), so
+// no dry sliver shows.
 const RIPARIAN_LAWS = 1.8; const RIPARIAN_VARY = 0.25; const RIPARIAN_VARY_M = 150.0; const RIPARIAN_DARK = 0.3;
 const RIPARIAN_PX = 2.0; const RIPARIAN_FAR_E = vec2f(1.0, 2.0); const RIPARIAN_STREAM = 86;
-// How far ground `g` lies in the riparian strip of channel `ch` drawn `line` m half wide from afar (`line_of`), seen at
-// `e` m a pixel, 0..1.
+const DAMP_EDGE_DARK = 0.6; const DAMP_EDGE_M = 0.4; const DAMP_EDGE_SHARE = 0.8; const DAMP_RAG = 0.6;
+const DAMP_RAG_M = vec2f(1.7, 0.45);
+// How far ground `g` lies in the riparian strip of channel `ch` drawn `line` m half wide from afar (`line_of`), or in
+// its damp margin near, seen at `e` m a pixel, 0..1.
 fn riparian(g: Tiled, ch: Channel, line: f32, e: f32) -> f32 {
-  if (ch.water <= 0.0 || e <= RIPARIAN_FAR_E.x) { return 0.0; }
+  if (ch.water <= 0.0) { return 0.0; }
   let wide = max(ch.water, line);
-  let seen = ease(FRINGE_PX.x * e, FRINGE_PX.y * e, 2.0 * wide) * ease(RIPARIAN_FAR_E.x, RIPARIAN_FAR_E.y, e);
-  let outer = RIPARIAN_LAWS * ch.law * (1.0 + RIPARIAN_VARY * noise_reach(g.along, RIPARIAN_VARY_M, 0.0, RIPARIAN_STREAM));
-  let strip = max(outer - wide, select(0.0, RIPARIAN_PX * e, line > 0.0));
-  if (seen <= 0.0 || strip <= 0.0) { return 0.0; }
-  let spread = strip + e;
-  return seen * strip / spread * ease(0.5 * wide, wide, g.d) * (1.0 - smoothstep(wide, wide + spread, g.d));
+  let far = ease(RIPARIAN_FAR_E.x, RIPARIAN_FAR_E.y, e);
+  var damp = 0.0;
+  if (far > 0.0) {
+    let outer = RIPARIAN_LAWS * ch.law * (1.0 + RIPARIAN_VARY * noise_reach(g.along, RIPARIAN_VARY_M, 0.0, RIPARIAN_STREAM));
+    let strip = max(outer - wide, select(0.0, RIPARIAN_PX * e, line > 0.0));
+    if (strip > 0.0) {
+      let spread = strip + e;
+      damp = far * strip / spread * ease(0.5 * wide, wide, g.d) * (1.0 - smoothstep(wide, wide + spread, g.d));
+    }
+  }
+  let margin = DAMP_EDGE_M + DAMP_EDGE_SHARE * ch.water;
+  let past = abs(g.sd - ch.middle) - wide;
+  if (far < 1.0 && past < (1.0 + DAMP_RAG) * margin + e) {
+    var rag = 0.0;
+    let coarse = shows_at(DAMP_RAG_M.x, e);
+    if (coarse > 0.0) { rag += coarse * noise_l(lat_turned(DAMP_RAG_M.x, vec2f(3.0)), 350).x; }
+    let fine = 0.5 * shows_at(DAMP_RAG_M.y, e);
+    if (fine > 0.0) { rag += fine * noise_l(lat_turned(DAMP_RAG_M.y, vec2f(7.0)), 351).x; }
+    damp = max(damp, DAMP_EDGE_DARK * (1.0 - far) * ease(-RAG_SHARE * wide - e, e, past) * (1.0 - smoothstep(0.0, margin * (1.0 + DAMP_RAG * rag) + e, past)));
+  }
+  return ease(FRINGE_PX.x * e, FRINGE_PX.y * e, 2.0 * wide) * damp;
 }
 
 // The least half width a channel of discharge `q` is drawn at where a pixel takes `e` m, m.
@@ -266,14 +288,15 @@ const BED_OUT = vec2f(2.0, 1.0);
 // bars of washed gravel (lib/river.wgsl `reach_at`). Where the bed takes under `BED_PX` pixels it is all water.
 const BED_PX = 3.0;
 // A channel's bars are the ground's own soil, and where its flow moves stones of `BAR_SAND_STONE` m `BAR_OF_BED` of the
-// way to its bed's make (gravel worn from it, stained by the silt and the film the floods leave: no bar is bare
-// rock's colour). A bar rises from the water's edge at `BAR_RISE` (rise over run), which is how far up it the water's fringe
-// wets and darkens it; past that fringe its gravel drains dry.
+// way to its bed's make (gravel worn from it: no bar is bare rock's colour). A bar rises from the water's edge at
+// `BAR_RISE` (rise over run), which is how far up it the water's fringe wets and darkens it; past that fringe its gravel
+// drains dry.
 const BAR_OF_BED = 0.5; const BAR_RISE = 0.6;
-// A bar's top is stained by the silt and the film of algae the floods leave on its stones, `BAR_STAIN` of its make's
-// light; within the band the water's level swings across (`DAMP_SWING`) its gravel is wet, `BAR_DAMP` as light (wet
-// rough ground reflects about half of what it does dry: Lekner and Dorf 1988), the more the nearer the water.
-const BAR_STAIN = 0.8; const BAR_DAMP = 0.55;
+// A bar's top out of the water is washed: `BAR_WASHED` of the way to a dry wash's floor (crag.wgsl `washed`: the floods
+// carry the fines away and leave sand and fresh gravel, paler and greyer than the soil about it); within the band the
+// water's level swings across (`DAMP_SWING`) its gravel is wet, `BAR_DAMP` as light (wet rough ground reflects about
+// half of what it does dry: Lekner and Dorf 1988), the more the nearer the water.
+const BAR_WASHED = 0.6; const BAR_DAMP = 0.55;
 // Driftwood lies on a bar from `DRIFTWOOD_UP.x` of the way up it to the bank, most from `DRIFTWOOD_UP.y` (the floods' wrack
 // line, at the top of the bars).
 const DRIFTWOOD_UP = vec2f(0.1, 0.35);
@@ -292,8 +315,8 @@ const EDGE_M = 0.35; const EDGE_LIGHT = 0.25;
 // in its bed.
 const MOUTH_BARS = 0.5; const MOUTH_MELTS = 0.3; const MOUTH_CALM = 2.0;
 
-// The ground of a bar of colour `c` at `edge` m out of the water of channel `ch` (`BAR_STAIN`, `BAR_DAMP`).
-fn bar_ground(c: vec3f, edge: f32, ch: Channel) -> vec3f { return c * BAR_STAIN * mix(BAR_DAMP, 1.0, ease(0.0, damp_of(ch), edge)); }
+// The ground of a bar of colour `c` at `edge` m out of the water of channel `ch` (`BAR_WASHED`, `BAR_DAMP`).
+fn bar_ground(c: vec3f, edge: f32, ch: Channel) -> vec3f { return washed(c, BAR_WASHED) * mix(BAR_DAMP, 1.0, ease(0.0, damp_of(ch), edge)); }
 // How far out of the water of channel `ch` its bed is damp, m (`DAMP_SWING`).
 fn damp_of(ch: Channel) -> f32 { return DAMP_M + DAMP_SWING * max(ch.bed - ch.water, 0.0); }
 
