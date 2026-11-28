@@ -47,9 +47,10 @@ const LAND_VEC4S = 8;
  * ice is drawn on the mean. A square is open sea where it is the sea's and its ground lies `OPEN_SEA_M` under its
  * surface on the mean: a coast's squares hold land, whose ice is its snow. */
 const SEA_BLUR = 1.5, SEA_REACH = 4, OPEN_SEA_M = 20;
-/** The signs of the flow on a channel's water slide along it (lib/flow.wgsl): they step this many times a second, the
- * slowest water's by this many metres a second; they show where a pixel takes no more than `FLOW_SHOWS_E` m (the
- * shader's streaks fade out there) on water at least `FLOW_PX` pixels wide. */
+/** The surface of a channel's water, its waves and foam, slides down it (lib/river_water.wgsl `running_surface`): it
+ * steps this many times a second, the slowest water's by this many metres a second; it shows where a pixel takes no
+ * more than `FLOW_SHOWS_E` m (farther, a slide of the waves' centimetres a step does not show) on water at least
+ * `FLOW_PX` pixels wide. */
 export const FLOW_FPS = 6;
 const FLOW_M_S = 0.35, FLOW_SHOWS_E = 0.6, FLOW_PX = 4;
 /** Seconds in a day. */
@@ -433,7 +434,7 @@ export class Land {
     const u = new Uniforms(LAND_VEC4S).vec4(m.cell_m, m.w, m.h, m.square_depth).vec4(tm.size, tm.gutter, t.page.depth, tm.step_most)
       .vec4(t.now, TILE_FADE_MS, this.melt, l.line).vec4(l.soil_m, l.wet_depth, l.rooted_from, 0).vec4(l.channel_width, l.channel_width_exp, l.channel_depth, l.channel_depth_exp)
       .vec4(s.across, s.down, s.depth, this.drawn).vec4(tm.along_wrap, l.flood, this.slid(this.flowAt ?? performance.now()), l.flood ** -l.station).vec4(...l.line_law);
-    return { 8: u.buffer, 9: t.atlas, 10: t.pages, 11: t.tiles, 12: this.tex, 13: t.areas, 17: this.flows, 18: this.rock };
+    return { 8: u.buffer, 9: t.atlas, 10: t.pages, 11: t.tiles, 12: this.tex, 13: t.areas, 24: t.others, 17: this.flows, 18: this.rock, 19: 'smooth' };
   }
 
   /** What the draws that read the live map's laws read (`lawBinds`) as it stands, as text, but for its time (the tiles'

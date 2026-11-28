@@ -92,7 +92,7 @@ fn foot(at: vec2f) -> Foot {
   let pixel = vec4f(pix_origin, pix_local);
   pix_origin = 1024.0 * floor(at / 1024.0);
   pix_local = at - pix_origin;
-  let cut = gullies(cover.seen.x, GullyGround(g.slope, bed_shows(loose), loose, laid_at(place).deposit.x, g.twi, over_ponds(g, 0.0), g.d, discharge_of(sample_at(g))));
+  let cut = gullies(cover.seen.x, GullyGround(g.slope, bed_shows(loose), loose, laid_at(place).deposit.x, g.twi, over_ponds(g, 0.0), g.d, discharge_through(g.channel)));
   pix_origin = pixel.xy;
   pix_local = pixel.zw;
   let lush = lush_of(g.twi, g.slope, place.n, 0.0, vec2f(cut.spur, cut.fold));
@@ -427,7 +427,7 @@ fn living_decided(l: i32, k: vec2f, id: vec2i, at: vec2f, cs: Corners, all: f32,
 // half width about its middle), whose bed floods take; and where the ground there holds no plant at all, none.
 fn ground_open(at: vec2f) -> bool {
   let g = ground_at(at, false);
-  let ch = channel_at(g, discharge_of(sample_at(g)));
+  let ch = channel_at(g, discharge_of(g.channel));
   return ch.water <= 0.0 || abs(g.sd - ch.middle) >= ch.water;
 }
 
