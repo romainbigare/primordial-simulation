@@ -43,8 +43,13 @@ const ROUND_LONG_M = vec2f(1000.0, 4000.0);
 // tiles') from `.y` up: a long octave's phase, kilometres from its cell's point, turns by radians for a few degrees of
 // its way, so steered by the tiles' slope, which swings about each valley and step, it drew slugs, lenses and rings
 // a few hundred metres across. Where the squares' fall is gentler than `STEER_LEAST` (rise over run: a plateau, a
-// basin), its way is no surer than the tiles', and the tiles' steer.
+// basin), its way is no surer than the tiles', and the tiles' steer; so do they where the tiles' fall turns from the
+// squares' by more than the cosine `STEER_AGREE.x` allows (all of the squares' from `.y`): past a ridge of the
+// ground drawn its other side falls the other way, and a wave steered across the squares' smooth ridge drew a ruler
+// straight seam. The squares' way takes `STEER_SHARE` of the steering at most, so a long gully keeps some of the
+// ground's own swing.
 const KEEP_FALL = 0.35; const KEEP_SOFT = 0.05; const STEER_M = vec2f(1000.0, 2000.0); const STEER_LEAST = 0.05;
+const STEER_AGREE = vec2f(0.3, 0.8); const STEER_SHARE = 0.6;
 // An octave shows fully from 9 pixels a wave and none under 3: `shows_at` of this share of its wavelength.
 const GULLY_SHOW = 0.444;
 // Loose ground `SOIL_LOOSE_M` deep (less of it from slope `SOIL_STEEP.x` to `.y`: steep ground is cut whatever covers
@@ -221,7 +226,8 @@ fn gullies(e: f32, gg: GullyGround) -> Gullies {
   let rill_ground = RILL_K * ease(RILL_SLOPE.x, RILL_SLOPE.y, s0) * (1.0 - ease(RILL_LOOSE_M.x, RILL_LOOSE_M.y, gg.loose));
   let far = land_fall_at(pix_origin + pix_local);
   let fall = normalize(far + vec2f(1e-12, 0.0)) * s0;
-  let sure = ease(0.0, STEER_LEAST, length(far));
+  let along_far = dot(far, gg.slope) / max(length(far) * s0, 1e-12);
+  let sure = STEER_SHARE * ease(0.0, STEER_LEAST, length(far)) * ease(STEER_AGREE.x, STEER_AGREE.y, along_far);
   let q2 = NORM_SOFT * NORM_SOFT;
   let whole = sqrt(1.0 + q2);
   // The sums `spur` and `fold` are the means of: the profile weighted by each octave's wall slope, and the round wave
