@@ -92,7 +92,7 @@ fn foot(at: vec2f) -> Foot {
   let pixel = vec4f(pix_origin, pix_local);
   pix_origin = 1024.0 * floor(at / 1024.0);
   pix_local = at - pix_origin;
-  let cut = gullies(cover.seen.x, GullyGround(g.slope, bed_shows(loose), loose, laid_at(place).deposit.x, g.twi, over_ponds(g, 0.0), g.d, discharge_through(g.channel)));
+  let cut = gullies(cover.seen.x, GullyGround(g.slope, bed_shows(loose), loose, laid_at(place).deposit.x, g.twi, over_ponds(g, 0.0)));
   pix_origin = pixel.xy;
   pix_local = pixel.zw;
   let lush = lush_of(g.twi, g.slope, place.n, 0.0, vec2f(cut.spur, cut.fold));
