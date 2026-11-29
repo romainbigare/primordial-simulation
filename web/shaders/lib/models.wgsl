@@ -125,11 +125,15 @@ fn clump_one(q: Plant, fit: ModelFit, i: i32) -> ClumpOne {
 // sprite held narrower than its crown (by its height or its reach, `model_fit`) still covers its crown's ground, as the
 // field far away counts it (lattices.ts `marksOf`), and is not squeezed. A tree's then shows where that passes a half,
 // over `TREE_EDGE` either way (its mips keep the share of its texels that show, detail.ts `keepShown`), so a crown of
-// fine leaves far away keeps its cover and its edge and does not fade into a haze of half-covered texels.
-const TREE_EDGE = 0.25;
-fn dense_cover(s: i32, a: f32, dense: f32) -> f32 {
+// fine leaves far away keeps its cover and its edge and does not fade into a haze of half-covered texels. A sprite
+// `px` pixels across shows its cover so only from `SHARP_PX`.y pixels, not at all under `.x`: there its mip is a texel or
+// two across, its cover there is its share of the box, and a share pushed past a half fills the whole box (a narrow
+// young tree drawn as a solid bar).
+const TREE_EDGE = 0.25; const SHARP_PX = vec2f(3.0, 6.0);
+fn dense_cover(s: i32, a: f32, dense: f32, px: f32) -> f32 {
   let d = layered_cover(a, dense);
-  return select(d, smoothstep(0.5 - TREE_EDGE, 0.5 + TREE_EDGE, d), s < TREES);
+  if (s >= TREES) { return d; }
+  return mix(d, smoothstep(0.5 - TREE_EDGE, 0.5 + TREE_EDGE, d), ease(SHARP_PX.x, SHARP_PX.y, px));
 }
 // The share of `dense` layers of a texel's cover `a` that a ray meets.
 fn layered_cover(a: f32, dense: f32) -> f32 { return 1.0 - pow(1.0 - min(a, 1.0), dense); }
@@ -175,7 +179,7 @@ fn model_plant(q: Plant, fit: ModelFit, p: vec2f, e: f32, snow: f32) -> vec4f {
   var t = model_texel(s, uv, e / w);
   let feet = wide_feet(q, s);
   if (feet > 0.0) { t = flared_foot(t, s, uv, e / w, feet); }
-  let a = dense_cover(s, t.a, fit.dense) * kept;
+  let a = dense_cover(s, t.a, fit.dense, w / e) * kept;
   if (a + bare.a <= 0.0) { return vec4f(0.0); }
   let lum = dot(t.rgb, LUMA);
   let leafy = smoothstep(LEAF_GREEN.x, LEAF_GREEN.y, t.g / max(t.r + t.g + t.b, 1e-4));
@@ -313,7 +317,7 @@ fn in_set(s: i32, first: i32, n: i32) -> bool { return s >= first && s < first +
 // as the trunk is: lit on its side toward the sun, darker on the other, by up to `FOOT_LIT` of its colour, and darker
 // by up to `FOOT_DUSK` toward the ground, where the crown and the roots shut the sky out; it runs into the ground over
 // the lowest `FOOT_SINK` of its rise (litter and soil cover the roots' tops), so it never stands on a drawn line.
-const FOOT_FLARE = 2.2; const FOOT_RISE = 0.1; const FOOT_TRUNK = 0.06; const FOOT_FINS = 5.0; const FIN_SHADE = 0.2;
+const FOOT_FLARE = 1.7; const FOOT_RISE = 0.06; const FOOT_TRUNK = 0.06; const FOOT_FINS = 5.0; const FIN_SHADE = 0.2;
 const FOOT_BARK = vec3f(0.09, 0.07, 0.05); const FOOT_LIT = 0.35; const FOOT_DUSK = 0.5; const FOOT_SINK = 0.35;
 
 // The texel `t` of sprite s at `uv` (`g` of it a pixel) with the flared foot of a tree whose kind is `wet` wet: the
