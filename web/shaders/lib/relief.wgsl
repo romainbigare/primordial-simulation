@@ -43,8 +43,9 @@ fn rank_of(n: f32, w2: f32) -> f32 { return smoothstep(-EVEN_ONE, EVEN_ONE, NOIS
 
 // The relief at the pixel's place, seen at `e` m a pixel, on ground `gg` (gullies.wgsl `GullyGround`).
 fn relief(e: f32, gg: GullyGround) -> Relief {
-  var cut = gullies(e, gg);
-  cut.wash = max(cut.wash, braids(e, gg));
+  var fall = Fall(false, vec2f(0.0));
+  var cut = gullies(e, gg, &fall);
+  cut.wash = max(cut.wash, braids(e, gg, &fall));
   // No octave of the noise shows: none of it is read (the fitted view pays nothing).
   if (shows_at(RELIEF_LONGEST_M, e) <= 0.0) { return Relief(cut.h, cut.slope, vec2f(0.0), 0.5, 0.5, cut.spur, cut.fold, cut.rill, cut.wash, vec4f(0.0, cut.slope, 0.0)); }
   // The noise's crags are as steep as the ground the gullies leave.

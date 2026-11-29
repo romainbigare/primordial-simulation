@@ -172,12 +172,20 @@ fn pale_line(d: f32, half: f32, e: f32) -> f32 {
   return (1.0 - smoothstep(0.5 * spread, spread, d)) * half / spread;
 }
 
+// The squares' fall at the pixel's place (land.wgsl `land_fall_at`) as the gullies and the braids read it: once, where
+// the first of them asks for it (`fall_of`).
+struct Fall { read: bool, at: vec2f }
+fn fall_of(f: ptr<function, Fall>) -> vec2f {
+  if (!(*f).read) { *f = Fall(true, land_fall_at(pix_origin + pix_local)); }
+  return (*f).at;
+}
+
 // The share of the point the threads and fans of gentle ground `gg` take (a wash's, `Gullies.wash`), seen at `e` m a
-// pixel.
-fn braids(e: f32, gg: GullyGround) -> f32 {
+// pixel, the squares' fall read through `fall_read` (`fall_of`).
+fn braids(e: f32, gg: GullyGround, fall_read: ptr<function, Fall>) -> f32 {
   let gentle = 1.0 - ease(BRAID_SLOPE.x, BRAID_SLOPE.y, length(gg.slope));
   if (gentle <= 0.0 || shows_at(GULLY_SHOW * BRAID_LONGEST_M, e) <= 0.0) { return 0.0; }
-  let far = land_fall_at(pix_origin + pix_local) + vec2f(1e-9, 0.0);
+  let far = fall_of(fall_read) + vec2f(1e-9, 0.0);
   let across = vec2f(-far.y, far.x) / length(far);
   let q2 = NORM_SOFT * NORM_SOFT;
   var out = 0.0;
@@ -206,8 +214,8 @@ fn gully_calm(gg: GullyGround) -> f32 {
     * ease(CALM_SHORE_M.x, CALM_SHORE_M.y, gg.over_level);
 }
 
-// The gullies of ground `gg` seen at `e` m a pixel.
-fn gullies(e: f32, gg: GullyGround) -> Gullies {
+// The gullies of ground `gg` seen at `e` m a pixel, the squares' fall read through `fall_read` (`fall_of`).
+fn gullies(e: f32, gg: GullyGround, fall_read: ptr<function, Fall>) -> Gullies {
   var out = Gullies(0.0, vec2f(0.0), 0.5, 0.5, 0.5, 0.0);
   let s0 = length(gg.slope);
   var depth = min(s0, GULLY_STEEP_MOST) * gully_calm(gg);
@@ -218,7 +226,7 @@ fn gullies(e: f32, gg: GullyGround) -> Gullies {
   let sharp = clamp(rough_of(gg.bare, gg.loose) + VARY_SHARP * vary, 0.0, 1.0);
   let soil = max(ease(SOIL_LOOSE_M.x, SOIL_LOOSE_M.y, gg.loose) * (1.0 - ease(SOIL_STEEP.x, SOIL_STEEP.y, s0)), ease(FAN_M.x, FAN_M.y, gg.laid));
   let rill_ground = RILL_K * ease(RILL_SLOPE.x, RILL_SLOPE.y, s0) * (1.0 - ease(RILL_LOOSE_M.x, RILL_LOOSE_M.y, gg.loose));
-  let far = land_fall_at(pix_origin + pix_local);
+  let far = fall_of(fall_read);
   let fall = normalize(far + vec2f(1e-12, 0.0)) * s0;
   let along_far = dot(far, gg.slope) / max(length(far) * s0, 1e-12);
   let sure = STEER_SHARE * ease(0.0, STEER_LEAST, length(far)) * ease(STEER_AGREE.x, STEER_AGREE.y, along_far);
