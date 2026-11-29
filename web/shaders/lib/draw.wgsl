@@ -127,15 +127,16 @@ fn lat_turned(size: f32, off: vec2f) -> Lat {
   return lat(mat2x2f(cos(TURN_A), sin(TURN_A), -sin(TURN_A), cos(TURN_A)) * (1.0 / size), off);
 }
 
-// The gradient at lattice point c of stream k, each of its two numbers -1..1 (no trigonometry: the gradients need not
-// be of one length for the noise to show no grid): read from a table of `NOISE_SIDE` lattice points a side the renderer
-// makes from the random words of stream 0 (web/src/gpu-webgl2.ts `noiseTable`: two 16-bit halves of `lowbias` each),
-// stream k reading it shifted by k times `NOISE_STREAM` points. One read of a small texture, where the word took some
-// tens of integer operations; the noise repeats every `NOISE_SIDE` of its cells (256 times its size).
+// The gradients at lattice point c of stream k and at the point east of it (xy, zw), each of their two numbers -1..1
+// (no trigonometry: the gradients need not be of one length for the noise to show no grid): read from a table of
+// `NOISE_SIDE` lattice points a side the renderer makes from the random words of stream 0 (web/src/gpu-webgl2.ts
+// `noiseTable`: two 16-bit halves of `lowbias` each, a texel holding its own point's and its east neighbour's), stream
+// k reading it shifted by k times `NOISE_STREAM` points. One read of a small texture for two points, where a word took
+// some tens of integer operations; the noise repeats every `NOISE_SIDE` of its cells (256 times its size).
 @group(0) @binding(29) var noise_gradients: texture_2d<f32>;
 const NOISE_SIDE = 256; const NOISE_STREAM = vec2i(97, 61);
-fn gradient(c: vec2i, k: i32) -> vec2f {
-  return textureLoad(noise_gradients, (c + k * NOISE_STREAM) & vec2i(NOISE_SIDE - 1), 0).xy;
+fn gradient_pair(c: vec2i, k: i32) -> vec4f {
+  return textureLoad(noise_gradients, (c + k * NOISE_STREAM) & vec2i(NOISE_SIDE - 1), 0);
 }
 
 // Gradient noise at the lattice point `l` of stream k (Perlin 2002; quintic easing; the slope as Quilez 2017): about
@@ -145,10 +146,12 @@ fn gradient_noise(l: Lat, k: i32) -> vec3f {
   let f = l.f;
   let u = f * f * f * (f * (f * 6.0 - 15.0) + 10.0);
   let du = 30.0 * f * f * (f * (f - 2.0) + 1.0);
-  let ga = gradient(l.i, k);
-  let gb = gradient(l.i + vec2i(1, 0), k);
-  let gc = gradient(l.i + vec2i(0, 1), k);
-  let gd = gradient(l.i + vec2i(1, 1), k);
+  let south = gradient_pair(l.i, k);
+  let north = gradient_pair(l.i + vec2i(0, 1), k);
+  let ga = south.xy;
+  let gb = south.zw;
+  let gc = north.xy;
+  let gd = north.zw;
   let va = dot(ga, f);
   let vb = dot(gb, f - vec2f(1.0, 0.0));
   let vc = dot(gc, f - vec2f(0.0, 1.0));
