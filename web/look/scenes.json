@@ -195,6 +195,7 @@
         { "name": "stream", "about": "a stream over bare ground, its banks and the ground beside it", "at": [14.388, 22.8077] },
         { "name": "rill", "about": "a small stream over bare ground, south-west of scene stream", "at": [14.328, 22.8917] },
         { "name": "dry", "about": "a thin dry sward thinning into bare ground", "at": [21.5, 7.5] },
+        { "name": "thicket", "about": "a patch of young shrubs and trees on dry bare ground by a stream, north-east of scene stream", "at": [14.403, 22.7977] },
         { "name": "green", "about": "green hills: a sward on bare slopes", "at": [13.0, 17.3] },
         { "name": "woodland", "about": "an open woodland: single crowns and bushes over a sward", "at": [26.5, 10.5] }
       ]

@@ -66,8 +66,9 @@ The scene set `water` stands on `seed1`'s world where it is wet, from far to nea
 
 The scene set `close` stands on the world `young` (the page's own world at 9.75, much of its ground still bare) from
 4 m to very near (1, 0.3, 0.1, 0.05 and 0.02 m a pixel, as a phone zoomed in far): a stream and a small stream over
-bare ground, a thin dry sward, a sward on bare green hills and an open woodland; its cost views are 1, 0.1 and 0.02 m a
-pixel. No round stamp, no step and no crisp outline may show in it at any view.
+bare ground, a thin dry sward, a patch of young shrubs and trees on bare dry ground, a sward on bare green hills and an
+open woodland; its cost views are 1, 0.1 and 0.02 m a pixel. No round stamp, no step
+and no crisp outline may show in it at any view.
 
 The scene set `card` stands on the test card (`ew card`, `worldgen/src/testkit/card.rs`): an island of 12 x 10
 squares whose block of 6 x 4 squares from square 3, 3 is set by hand, each square a kind of stand or ground the map
