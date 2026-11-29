@@ -2,14 +2,14 @@
 // (god-list.ts); the tools to come stand among them as rows that cannot be picked. Each tool paints with the round brush
 // (wasm/src/edit.rs `brush`): Raise and Lower land move the ground under it while held, the faster the larger the
 // brush, along the brush's path, the map showing the new ground at each of the page's frames, and the world builds its
-// samples and settles its liquid over the new ground once the brush rested after the stroke (`settle`); Lake brush digs
+// samples and settles its liquid over the new ground once the brush rested after the stroke (`settle`); Lake digs
 // a basin under it at once, its floor a chosen depth under the lowest point of the brush's rim (or under the level of a
 // lake it reaches, which grows over it), and fills it; Plants clears a share of each cell under it and plants a grown
 // stand of a starting kind there; Fire heats the remains under it while held, the longer the faster, and those that
 // hold enough heat light and burn at once when the stroke ends. What the world cannot do is said in plain words, from
 // the core's own reasons. A new tool is one more entry of `godClasses`.
 import type { IconName } from './icons';
-import { UNCHANGED, type GodClass, type GodTool, type Probe, type SoonTool, type StartKind } from './god-types';
+import { AT_MOST, UNCHANGED, type GodClass, type GodTool, type Probe, type SoonTool, type StartKind } from './god-types';
 
 /** The core's brush tools (wasm/src/edit.rs `SHAPE`, `LAKE`, `PLANT`, `BURN`). */
 const BRUSH_SHAPE = 0, BRUSH_LAKE = 1, BRUSH_PLANT = 2, BRUSH_BURN = 3;
@@ -25,6 +25,11 @@ const LAKE_LEAST_M = 300;
 const SHAPE_SPEED_PER_M = 250 / 300;
 /** One paint of Raise or Lower covers at most this long a hold, s: a twentieth of a second (`GodTool.mostS`). */
 const SHAPE_PAINT_MOST_S = 0.05;
+/** One stroke of Raise or Lower moves the ground at the brush's centre by at most this many m for each m of the brush's
+ * radius (about two seconds' hold, `SHAPE_SPEED_PER_M`): a hill as high as its brush is wide stands steeper than loose
+ * ground rests and slides out to some twice its brush's width; a longer hold buried the land about it under a cone
+ * kilometres wide. */
+const SHAPE_STROKE_MOST_PER_M = 1.5;
 /** A stroke of Raise or Lower adds at least what this long a hold adds, s: a tap makes a bump that shows. */
 const SHAPE_TAP_S = 0.1;
 /** How much heat Fire adds at the brush's centre while held, J/m² a second: at the first radius, the remains of a
@@ -68,33 +73,33 @@ const kindPic = (plain: string) => `kind-${plain.toLowerCase().replace(/ /g, '-'
 /** A tool to come: its name, its picture and what it will do. */
 const soon = (label: string, pic: string, about: string): SoonTool => ({ soon: true, label, pic, about });
 
-/** The classes of god mode's tools, with today's tools and those to come; Plants plants one of the world's starting kinds
- * (`kinds`). */
+/** The classes of god mode's tools, with today's tools and those to come, the classes with tools of today first (the
+ * list opens on the first); Plants plants one of the world's starting kinds (`kinds`). */
 export function godClasses(kinds: () => StartKind[]): GodClass[] {
   const [raise, lower, lake, plant, burn] = godTools(kinds);
   /** A category with no tools yet. */
   const empty = (label: string, icon: IconName) => ({ label, icon, tools: [] });
   return [
-    { label: 'Human', icon: 'human', categories: [
-      empty('Population', 'population'), empty('War', 'war'), empty('Culture', 'culture'), empty('Technology', 'technology'),
-      empty('Built environment', 'built'),
-    ] },
-    { label: 'Animals', icon: 'animals', categories: [empty('Population', 'population')] },
     { label: 'Nature', icon: 'nature', categories: [
-      { label: 'Create', icon: 'create', tools: [plant, soon('Mountains', 'mountains', 'A ready-made mountain'), soon('Rivers', 'rivers', 'Draws a river'), soon('Lakes', 'lakes', 'A ready-made lake')] },
-      { label: 'Edit', icon: 'edit', tools: [raise, lower, lake, soon('Smooth land', 'smooth', 'Softens rough land')] },
+      { label: 'Create', icon: 'create', tools: [plant, lake, soon('Mountains', 'mountains', 'A ready-made mountain'), soon('Rivers', 'rivers', 'Draws a river')] },
+      { label: 'Edit', icon: 'edit', tools: [raise, lower, soon('Smooth land', 'smooth', 'Softens rough land')] },
     ] },
     { label: 'Destruction', icon: 'bolt', categories: [
-      { label: 'Fire', icon: 'fire', tools: [soon('Meteor shower', 'meteor', 'Rocks fall from the sky'), soon('Volcano', 'volcano', 'A cone that pours lava'), burn] },
-      { label: 'Water', icon: 'lake', tools: [soon('Tsunami', 'tsunami', 'A great wave hits the coast'), soon('Flood', 'flood', 'Rivers and lakes spill over'), soon('Drought', 'water-drought', 'Rivers and lakes dry up')] },
+      { label: 'Fire', icon: 'fire', tools: [burn, soon('Meteor shower', 'meteor', 'Rocks fall from the sky'), soon('Volcano', 'volcano', 'A cone that pours lava')] },
+      { label: 'Water', icon: 'lake', tools: [soon('Tsunami', 'tsunami', 'A great wave hits the coast'), soon('Flood', 'flood', 'Rivers and lakes spill over')] },
       { label: 'Climate', icon: 'heatwave', tools: [
         soon('Drought', 'climate-drought', 'No rain for a long time'), soon('Heatwave', 'heatwave', 'Days of fierce heat'), soon('Glacial times', 'glacial', 'Cold years, spreading ice'), soon('Tornado & storm', 'storm', 'Wind and heavy rain'),
       ] },
     ] },
+    { label: 'Animals', icon: 'animals', categories: [empty('Population', 'population')] },
+    { label: 'Human', icon: 'human', categories: [
+      empty('Population', 'population'), empty('War', 'war'), empty('Culture', 'culture'), empty('Technology', 'technology'),
+      empty('Built environment', 'built'),
+    ] },
   ];
 }
 
-/** Today's tools: Raise and Lower land, Lake brush, Plants (of the world's starting kinds, `kinds`), and Fire. */
+/** Today's tools: Raise and Lower land, Lake, Plants (of the world's starting kinds, `kinds`), and Fire. */
 function godTools(kinds: () => StartKind[]): GodTool[] {
   let row = -1;
   /** The kind Plants plants: the one picked, else the first kind (`FIRST_KIND`) of the world. */
@@ -128,14 +133,16 @@ function godTools(kinds: () => StartKind[]): GodTool[] {
   const shape = (sign: number): GodTool => ({
     icon: sign > 0 ? 'raise' : 'lower', label: sign > 0 ? 'Raise land' : 'Lower land', pic: sign > 0 ? 'raise' : 'lower',
     ink: sign > 0 ? '#e8c46a' : '#6ab4e8', code: BRUSH_SHAPE, row: () => -1,
-    rate: radius => sign * SHAPE_SPEED_PER_M * radius, tapS: SHAPE_TAP_S, mostS: SHAPE_PAINT_MOST_S, follows: true, rests: true,
+    rate: radius => sign * SHAPE_SPEED_PER_M * radius, strokeMost: radius => SHAPE_STROKE_MOST_PER_M * radius,
+    tapS: SHAPE_TAP_S, mostS: SHAPE_PAINT_MOST_S, follows: true, rests: true,
     about: sign > 0 ? 'Pushes the land up' : 'Presses the land down',
     hint: `Hold on the map to ${sign > 0 ? 'raise' : 'lower'} the land. Right-drag moves the map.`, verb: `Hold to ${sign > 0 ? 'raise' : 'lower'}`,
-    why: () => '', reason: why => (why === UNCHANGED ? 'No ground is left here to take away.' : why),
+    why: () => '',
+    reason: why => (why === AT_MOST ? `This is as far as one stroke goes. Let go, then hold again to ${sign > 0 ? 'raise' : 'lower'} more.` : why === UNCHANGED ? 'No ground is left here to take away.' : why),
   });
   let deep = 1;
   const lake: GodTool = {
-    icon: 'lake', label: 'Lake brush', pic: 'lake-brush', ink: '#4aa3e8', code: BRUSH_LAKE, row: () => -1, amount: () => LAKE_DEPTHS[deep][1], least: LAKE_LEAST_M,
+    icon: 'lake', label: 'Lake', pic: 'lake-brush', ink: '#4aa3e8', code: BRUSH_LAKE, row: () => -1, amount: () => LAKE_DEPTHS[deep][1], least: LAKE_LEAST_M,
     about: 'Digs a lake and fills it',
     hint: 'Click the map to dig a lake. It fills with water at once.', verb: 'Tap to dig',
     why: (p: Probe | null) => (p && p.land <= 0 ? 'This is open water already.' : ''),

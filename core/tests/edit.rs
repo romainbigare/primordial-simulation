@@ -615,11 +615,22 @@ const TWO_APART: f64 = 2.4;
 /// join.
 const PORES_SHARE: f64 = 1e-3;
 
+/// The pore room of the loose ground world `w` lost by its edits since `was`, m³: of each cell, the volume of its loose
+/// solids that hold the ground up that went (`ground_volumes`), times φ / (1 − φ) of its porosity φ. The liquid those
+/// pores held stays in the cell's ground (a cut takes solids alone), so ground cut under a pond frees it into the pond.
+fn pore_room_taken(was: &World, w: &World) -> f64 {
+    (0..w.mesh.cells().n()).map(|i| {
+        let phi = was.pores(i).porosity;
+        (ground_volumes(was, i)[0] - ground_volumes(w, i)[0]).max(0.0) * phi / (1.0 - phi).max(f64::MIN_POSITIVE)
+    }).sum()
+}
+
 /// Two ponds at different levels joined by an edit between them keep all their liquid and stand as one: lowering the
 /// ground between them, or a basin whose brush reaches both. A basin stands at the lower level (`World::basin`), the
 /// one level the joined liquid can hold: the higher pond's floor about the brush is cut under it, so its liquid stays
 /// standing in the joined pond, which the basin fills to its pass; lowered ground lets the higher pond's liquid run
-/// down into the lower. The books are kept.
+/// down into the lower, with what the pores of the loose ground it took held (`pore_room_taken`: at most that much more
+/// stands). The books are kept.
 #[test]
 fn an_edit_between_two_ponds_joins_them_and_keeps_their_liquid() {
     let mut w = small_world();
@@ -653,8 +664,8 @@ fn an_edit_between_two_ponds_joins_them_and_keeps_their_liquid() {
     books.assert_kept(&lowered, 1e-9);
     let joined = pond_at(&lowered, lower);
     assert!(joined != pcore::space::network::NONE && pond_at(&lowered, mid) == joined, "lowered: the ground between in the lower pond");
-    let after = standing(&lowered);
-    assert!((after / before - 1.0).abs() < PORES_SHARE, "lowered: {after} m³ stand of {before}");
+    let (after, freed) = (standing(&lowered), pore_room_taken(&w, &lowered));
+    assert!(after > (1.0 - PORES_SHARE) * before && after < (1.0 + PORES_SHARE) * before + freed, "lowered: {after} m³ stand of {before}, {freed} m³ of pores taken");
 
     let mut dug = w.clone();
     assert_eq!(dug.edit(&[Edit { place: mid, act }]), [true]);

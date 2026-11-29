@@ -94,7 +94,7 @@ fn river_on(p: Spot, g: Ground, flow: vec3f, w: vec2f, down: vec2f, shaped: f32)
     // holds and by its bed's shape: light shallows over the bed's stones, a dark deep thread, a light wash at its edge.
     let bed = BED_SHOWN * soaked_bed * mix(1.0, surf.caustic, CAUSTICS * calm * (1.0 - ease(0.0, CAUSTIC_DEEP_M, p.depth)));
     let o = inland_optics(p.t, p.grain.z, p.load);
-    water = painted_through(bed, river_seen(p.depth, mix(MEAN_REL, w.x, shaped)), surf.g * calm, surf.hidden * calm, o) * (1.0 + EDGE_LIGHT * w.y);
+    water = painted_through(bed, river_seen(p.depth, mix(MEAN_REL, w.x, shaped), p.e), surf.g * calm, surf.hidden * calm, o) * (1.0 + EDGE_LIGHT * w.y);
   }
   water = mix(water, FOAM_RGB * lit * surf.tone, surf.foam);
   // The stones that stand out of it.

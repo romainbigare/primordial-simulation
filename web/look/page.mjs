@@ -26,7 +26,7 @@ const HOOKS = `
 boot.end(true);
 window.__ew = { map, vegetation, fire,
   get world() { return world; }, get live() { return live; }, get land() { return land; }, get playing() { return playing; },
-  setLayer, togglePlay, setSpeed(s) { speed = s; live && live.rate(s); syncUi(); },
+  setLayer, togglePlay, setSpeed(s) { live && live.rate(s); },
   open: u => fetch(u).then(r => r.arrayBuffer()).then(openSaved),
   lattices: { LATTICES, REACH, STAND, ROWS_MOST, MARK_MARGIN, MARK_SPARE, PLANES_DOWN, GROUPS } };
 `;

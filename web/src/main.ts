@@ -87,7 +87,7 @@ const god = new God({
   holdBox: $('god-hold'), panel: $('god-panel'), redraw: () => map.redraw(), squareM: () => world?.meta.cell_m ?? 1,
   picked: () => { if (playing) togglePlay(); }, close: () => setGod(false), burnt: (b, strike, lit) => front.burnt(b, strike, lit),
   aim: () => (PHONE.matches && world ? map.sightAt() : null),
-  ground: () => [live?.version ?? 0, land?.told ?? 0],
+  ground: () => [live?.version ?? 0, land?.told ?? 0], burning: () => fire.playing(),
 }, () => live, godClasses(() => live?.kinds ?? []));
 god.listen($<HTMLCanvasElement>('cv'));
 map.overlay = (ctx, ox, oy, s) => {

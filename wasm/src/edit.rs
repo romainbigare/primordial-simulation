@@ -20,18 +20,40 @@ pub(crate) struct Stroke {
     moved: Area,
 }
 
+/// What ending a stroke did (`Live::settle`): what settling did; of its planting, why it placed nothing ("" where it
+/// placed some, or there was none), the ground it planted, m², and the share of what that ground holds for roots its
+/// roots held last month, by area (`CellRan::roots`; none where no month ran there since the world was opened);
+/// whether the stroke can be undone; and the open liquid it filled where it built the ground again, m².
+pub(crate) struct Ended {
+    pub done: pcore::edit::Settled,
+    pub unplanted: String,
+    pub planted: f64,
+    pub roots: Option<f64>,
+    pub undo: bool,
+    pub filled: f64,
+}
+
+/// What a stroke's planting did (`Live::plant`): whether one of its edits was made, why it placed nothing, the ground
+/// it planted, m², and what that ground's roots held (`Ended`).
+struct Planted {
+    made: bool,
+    why: String,
+    area: f64,
+    roots: Option<f64>,
+}
+
 impl Live {
     /// End the stroke under way: its planting made (`plant`), the world's edits settled (`World::settle`); the world
     /// before it kept for an undo where it changed the world (the copy for the next stroke is made after, `hold`), else
-    /// for the next stroke (`ready`: it stands as the world does), so no copy is made here. Returns what settling did,
-    /// why its planting placed nothing ("" where it placed some, or there was none), and whether the stroke can be
-    /// undone.
-    pub(crate) fn settle(&mut self) -> (pcore::edit::Settled, String, bool) {
-        let (mut unplanted, mut changed) = (String::new(), false);
+    /// for the next stroke (`ready`: it stands as the world does), so no copy is made here. Returns what it did
+    /// (`Ended`).
+    pub(crate) fn settle(&mut self) -> Ended {
+        let mut p = Planted { made: false, why: String::new(), area: 0.0, roots: None };
+        let mut changed = false;
         if let Some(mut st) = self.stroke.take() {
             if !st.planting.is_empty() {
-                let (made, why) = self.plant(&st.planting, st.row);
-                (unplanted, st.changed) = (why, st.changed || made);
+                p = self.plant(&st.planting, st.row);
+                st.changed |= p.made;
             }
             if st.changed {
                 self.before = Some((st.before, st.moved));
@@ -41,28 +63,46 @@ impl Live {
             changed = st.changed;
         }
         let done = self.world.settle();
+        let filled = match (&self.before, changed && done.ground) {
+            (Some((before, _)), true) => filled(before, &self.world),
+            _ => 0.0,
+        };
         self.follow();
-        (done, unplanted, changed)
+        Ended { done, unplanted: p.why, planted: p.area, roots: p.roots, undo: changed, filled }
     }
 
     /// Of each cell under the brushes `planting` (`World::under`), the share of it they covered cleared about its
     /// sample nearest one's centre, and the starting kind of row `row` placed in it as the world's grown stand of it
-    /// (`Act::Grown`; where none stands yet, as seedlings). Whether any of these edits was made (a clearing changes the
-    /// world even where nothing is planted after it, so the stroke's undo is kept), and, where no cell was planted, the
+    /// (`Act::Grown`; where none stands yet, as seedlings). What it did (`Planted`): whether any of these edits was made
+    /// (a clearing changes the world even where nothing is planted after it, so the stroke's undo is kept); the ground
+    /// of the cells planted under the brushes and what their roots held last month, or, where no cell was planted, the
     /// reason most cells give ("NoLand" or "NoRoom").
-    fn plant(&mut self, planting: &[Brush], row: usize) -> (bool, String) {
+    fn plant(&mut self, planting: &[Brush], row: usize) -> Planted {
         let under = self.world.under(planting);
         let edits: Vec<Edit> = under.iter().flat_map(|u| [Act::Clear(u.share), worldgen::schedule::grown(row)].map(|act| Edit { place: u.place, act })).collect();
         let done = self.world.edit(&edits);
         let made = done.iter().any(|&d| d);
         self.unframed |= made;
-        let planted = done.chunks(2).any(|d| d.iter().all(|&ok| ok));
-        if planted || under.is_empty() {
-            return (made, String::new());
+        let w = &self.world;
+        let planted: Vec<(f64, f32)> = under.iter().zip(done.chunks(2)).filter(|(_, d)| d.iter().all(|&ok| ok)).map(|(u, _)| {
+            (u.share * w.mesh.cells().area()[u.cell], w.counts.ran_month.get(u.cell).map_or(f32::NAN, |r| r.roots))
+        }).collect();
+        let area: f64 = planted.iter().map(|p| p.0).sum();
+        let read: Vec<&(f64, f32)> = planted.iter().filter(|p| p.1.is_finite()).collect();
+        let read_area: f64 = read.iter().map(|p| p.0).sum();
+        let roots = (read_area > 0.0).then(|| read.iter().map(|p| p.0 * p.1 as f64).sum::<f64>() / read_area);
+        if !planted.is_empty() || under.is_empty() {
+            return Planted { made, why: String::new(), area, roots };
         }
-        let wet = under.iter().filter(|u| pcore::contract::land(&self.world, u.cell) <= 0.0).count();
-        (made, String::from(if 2 * wet >= under.len() { "NoLand" } else { "NoRoom" }))
+        let wet = under.iter().filter(|u| pcore::contract::land(w, u.cell) <= 0.0).count();
+        Planted { made, why: String::from(if 2 * wet >= under.len() { "NoLand" } else { "NoRoom" }), area, roots }
     }
+}
+
+/// The open liquid of world `before` that is land in world `after`, m²: the sum over the cells of the land each gained
+/// (`contract::lands`, as each world's month start found it).
+fn filled(before: &World, after: &World) -> f64 {
+    pcore::contract::lands(after).iter().zip(pcore::contract::lands(before)).map(|(now, was)| (now - was).max(0.0)).sum()
 }
 
 /// What the page's edits read of the cell under the place `x`, `y` (squares from the map's north-west corner), as JSON:
@@ -247,17 +287,20 @@ pub extern "C" fn settled_relief() -> *const u8 {
 /// (`World::settle`): the samples built again over the ground it shaped and the liquid settled over them (`ground`
 /// true: the page asks for the new version's relief), and the strikes burnt. Returns, as JSON, whether the ground was
 /// built again, each cell the flames reached and when, s after its strike (`burnt`: [cell, s] pairs), the squares whose
-/// centre lies in one of those cells (`squares`), why the stroke's planting placed nothing (`unplanted`: "" where it
-/// placed some), whether the stroke can be undone (`undo`: one of its edits was made), and whether the page is to be
-/// sent a frame (`frame`: the world changed since the last, `Live::unframed`, or as it settled).
+/// centre lies in one of those cells (`squares`), of its planting why it placed nothing (`unplanted`: "" where it placed
+/// some), the ground it planted, m² (`planted`), and what its roots held last month (`roots`, a share, or null), whether
+/// the stroke can be undone (`undo`: one of its edits was made), the open liquid it filled, m² (`filled`; all as
+/// `Ended`), and whether the page is to be sent a frame (`frame`: the world changed since the last, `Live::unframed`,
+/// or as it settled).
 #[no_mangle]
 pub extern "C" fn settle() -> *const u8 {
     let out = with(|l| {
-        let (done, unplanted, undo) = l.settle();
-        let reached: std::collections::BTreeSet<usize> = done.burnt.iter().map(|b| b.0 as usize).collect();
-        let frame = l.unframed || done.ground || !done.burnt.is_empty();
-        let mut out = json!(done);
-        (out["squares"], out["unplanted"], out["undo"], out["frame"]) = (json!(l.cells.squares_in(|i| reached.contains(&i))), json!(unplanted), json!(undo), json!(frame));
+        let e = l.settle();
+        let reached: std::collections::BTreeSet<usize> = e.done.burnt.iter().map(|b| b.0 as usize).collect();
+        let frame = l.unframed || e.done.ground || !e.done.burnt.is_empty();
+        let mut out = json!(e.done);
+        (out["squares"], out["unplanted"], out["planted"], out["roots"]) = (json!(l.cells.squares_in(|i| reached.contains(&i))), json!(e.unplanted), json!(e.planted), json!(e.roots));
+        (out["undo"], out["filled"], out["frame"]) = (json!(e.undo), json!(e.filled), json!(frame));
         out
     });
     give(out.to_string().into_bytes())

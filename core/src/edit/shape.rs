@@ -126,15 +126,18 @@ impl World {
 
     /// The ground of each cell of `cells` moved by its samples' heights, m (each sample and how far it moves; raised
     /// where above none): the cell takes the volume they move by, a raise the share `loose` of it as loose ground of the
-    /// substances `mix` and the rest as its rock (`raise`), a lowering at most what it holds (`lower`), and its samples
-    /// move by the share it took (`Relief::shape`; all of what they say where the cell's volume does not change, as
-    /// where ground slides inside it). Whether any ground moved.
+    /// substances `mix` and the rest as its rock (`raise`), a lowering at most what it holds, the loose ground that lies
+    /// on the samples it lowers first (`lower`), and its samples move by the share it took (`Relief::shape`; all of what
+    /// they say where the cell's volume does not change, as where ground slides inside it). Whether any ground moved.
     pub(super) fn move_ground(&mut self, cells: &BTreeMap<usize, Vec<(usize, f64)>>, loose: f64, mix: &[(usize, f64)]) -> bool {
         let s = self.terrain_samples();
         let mut moved = false;
         for (&i, samples) in cells {
             let v: f64 = samples.iter().map(|&(k, dh)| dh * s.area(k)).sum();
-            let got = if v >= 0.0 { self.raise(i, v, loose, mix) } else { -self.lower(i, -v) };
+            // (The loose ground on the samples lowered: as deep on each as it lies on the mean over the cell, down to
+            // what the sample is lowered by.)
+            let on_cut = |depth: f64| samples.iter().map(|&(k, dh)| (-dh).clamp(0.0, depth) * s.area(k)).sum::<f64>();
+            let got = if v >= 0.0 { self.raise(i, v, loose, mix) } else { -self.lower(i, -v, &on_cut) };
             let share = if v != 0.0 { got / v } else { 1.0 };
             samples.iter().for_each(|&(k, dh)| self.relief.shape(k, dh * share, s.h.len()));
             moved |= got != 0.0;
@@ -161,14 +164,15 @@ impl World {
         v
     }
 
-    /// At most `v` m³ taken from cell `i`: its loose solids that hold the ground up first (`holds_up`), then its bed's,
-    /// each by its mixture. Returns the volume taken, m³.
-    fn lower(&mut self, i: usize, v: f64) -> f64 {
+    /// At most `v` m³ taken from cell `i`: first the loose solids that hold the ground up (`holds_up`) that lie on the
+    /// ground it lowers, `on_cut` of their depth over the cell, m (m³: a cut in a corner of a cell takes that corner's
+    /// loose ground, not the whole cell's), then its bed's, each by its mixture. Returns the volume taken, m³.
+    fn lower(&mut self, i: usize, v: f64, on_cut: &dyn Fn(f64) -> f64) -> f64 {
         let ns = self.chem.ns();
         let mv = |w: &World, k: usize| w.chem.molar_volume(k, crate::chem::Phase::Solid);
         let held = |w: &World, at: &dyn Fn(usize) -> f64| (0..ns).filter(|&k| w.holds_up(k)).map(|k| at(k) * mv(w, k)).sum::<f64>();
         let (loose, rock) = (held(self, &|k| self.g(k, i)), held(self, &|k| self.b(k, i)));
-        let from_loose = v.min(loose);
+        let from_loose = v.min(loose).min(on_cut(loose / self.mesh.cells().area()[i].max(f64::MIN_POSITIVE)));
         let from_rock = (v - from_loose).min(rock);
         let take = |share: f64, at: &dyn Fn(usize) -> f64| (0..ns).map(|k| if self.holds_up(k) && share > 0.0 { -at(k) * share } else { 0.0 }).collect::<Vec<f64>>();
         let g = take(if loose > 0.0 { from_loose / loose } else { 0.0 }, &|k| self.g(k, i));

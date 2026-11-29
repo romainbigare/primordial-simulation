@@ -212,9 +212,19 @@ fn rim_depth(slope: f32, e: f32, rim_m: f32) -> f32 { return max(rim_m, slope * 
 // (`rel`) to the power `RIVER_SEEN_POW`: the shallows show their bed, the deep thread is darker and greener. Standing
 // liquid past its shore's band is coloured `STANDING_SEEN_M` deeper (`rel` how far through the band), so its open
 // water reads as water over a shallow shelf too, and its shallows grade to it.
+// Near, where a pixel takes under `RIVER_TRUE_E.y` m (all of it under `.x`), a channel's water is seen as it is: the
+// `RIVER_SEEN_M` more takes the share of it its middle's depth is of `RIVER_SEEN_FULL_M`, so a stream a hand deep shows
+// its bed's stones and the light its ripples focus on them through clear water, and a river a metre deep or more is
+// drawn as from afar (a stream 5 cm deep drew as flat, bright, opaque cyan close up: user report V7).
 const RIVER_SEEN_M = 5.0; const RIVER_SEEN_POW = 1.6; const STANDING_SEEN_M = 8.0;
-// The depth a channel's water `depth` m deep is coloured as, `rel` of the depth of its middle by the channel law.
-fn river_seen(depth: f32, rel: f32) -> f32 { return LAKE_SCALE * depth + RIVER_SEEN_M * pow(max(rel, 0.0), RIVER_SEEN_POW); }
+const RIVER_SEEN_FULL_M = 1.0; const RIVER_TRUE_E = vec2f(0.05, 0.3);
+// The depth a channel's water `depth` m deep is coloured as, `rel` of the depth of its middle by the channel law, seen
+// at `e` m a pixel.
+fn river_seen(depth: f32, rel: f32, e: f32) -> f32 {
+  let middle = depth / max(rel, 1e-3);
+  let extra = mix(min(middle / RIVER_SEEN_FULL_M, 1.0), 1.0, ease(RIVER_TRUE_E.x, RIVER_TRUE_E.y, e));
+  return LAKE_SCALE * depth + RIVER_SEEN_M * pow(max(rel, 0.0), RIVER_SEEN_POW) * extra;
+}
 // The depth standing liquid `depth` m deep (as a lake's) is coloured as, `rel` of the way through its shore's band.
 fn standing_seen(depth: f32, rel: f32) -> f32 { return LAKE_SCALE * depth + STANDING_SEEN_M * pow(max(rel, 0.0), RIVER_SEEN_POW); }
 

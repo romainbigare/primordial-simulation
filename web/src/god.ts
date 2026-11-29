@@ -11,8 +11,8 @@
 // the core's answers to them, the question to the core about the place under the cursor (`probe`), and the brush drawn
 // over the map at its true size (god-draw.ts).
 
-import { UNCHANGED, type Brushed, type Editor, type GodClass, type GodPage, type GodTool, type Probe, type Settled } from './god-types';
-import { drawBrush, drawFill, drawFlames, drawReason, drawSight, drawSizeTag, drawTrail, litSites } from './god-draw';
+import { AT_MOST, UNCHANGED, type Brushed, type Editor, type GodClass, type GodPage, type GodTool, type Probe, type Settled } from './god-types';
+import { drawBrush, drawFill, drawFlames, drawReason, drawSight, drawSizeTag, drawTrail, drawWide, litSites } from './god-draw';
 import { holdButton, mostWhy, radiusText } from './god-controls';
 import { GodMenu } from './god-menu';
 
@@ -33,9 +33,17 @@ const SHAPE_REST_MS = 400;
 const NO_INK = 'rgba(196,76,60,.95)';
 /** How long the brush's size shows on the map after one is picked, ms. */
 const SIZE_SHOWN_MS = 1500;
-/** The fire of a burn that ended is drawn this long after the core answered its end, ms: the map's own fire spreads
- * from it once the frame after it came (front.ts). */
+/** The fire of a burn that ended is drawn at least this long after the core answered its end, ms, and on while the
+ * map's own burn plays (front.ts, `GodPage.burning`): the map's flames are as long as the core's (a metre or two), a
+ * speck unless the map is near, so the brush's fire shows where the ground lit while it burns. */
 const FIRE_LINGERS_MS = 1500;
+/** A stroke that filled at least this much open water with ground, m², says so (`Settled.filled`): less is the
+ * liquid settling a little elsewhere over the new ground. */
+const FILLED_LEAST_M2 = 1e4;
+const FILLED = 'This buried water under land. Undo brings it back.';
+/** A planting whose ground's roots held under this share of what it holds for them last month (`Settled.roots`) says
+ * the ground is dry: what is planted there wilts and may die before the rain comes. */
+const DRY_ROOTS = 0.2;
 /** Least time between two questions about the place under the cursor, ms. */
 const PROBE_MS = 80;
 /** A lake's water is drawn in its ring at most this long after the stroke settled, ms, where the world's samples do not
@@ -51,10 +59,11 @@ const FILL_MOST_MS = 4000;
 interface Stroke {
   tool: GodTool; last: [number, number, number]; began: number; now: [number, number]; path: [number, number][];
   sent: number; held: number; frame: number; waiting: boolean;
-  /** Of a tool with a rate: the time its paints covered, ms (the last covers what a tap lacks, `GodTool.tapS`). */
-  covered: number;
-  /** Of heat: how much of the heat that lights them the cells under the brush hold, their mean by share over those that
-   * can light (-1: no heat asked). */
+  /** Of a tool with a rate: the time its paints covered, ms (the last covers what a tap lacks, `GodTool.tapS`), and
+   * what they added at the brush's centre, in its unit (`GodTool.strokeMost`). */
+  covered: number; added: number;
+  /** Of heat: how much of the heat that lights it the cell under the brush nearest to lighting holds, of those that can
+   * light (-1: no heat asked): the stroke ends as it lights (`GodTool.settlesLit`), so its ring is full then. */
   progress: number;
 }
 
@@ -86,6 +95,8 @@ export class God {
   private sizeShownTill = 0;
   /** The fire of the last burn, drawn where it struck (squares) till the map's own has begun (`till`, ms). */
   private lingers: { at: [number, number]; progress: number; till: number } = { at: [0, 0], progress: 0, till: 0 };
+  /** What the last stroke did that the player should know ('': nothing): it buried water (`FILLED`). */
+  private note = '';
   /** Whether a stroke settled that can be undone (the core keeps one). */
   private undoable = false;
   /** The button held for a stroke where the brush stands at the sight (`GodPage.aim`), and the menu it stands in. */
@@ -155,7 +166,7 @@ export class God {
   undo(): void {
     this.whenSettled(() => {
       if (!this.undoable) return;
-      this.undoable = false;
+      this.undoable = false; this.note = '';
       this.editor()?.undo();
       this.show();
     });
@@ -172,7 +183,7 @@ export class God {
    * where the tool changes, settles at once. */
   private pick(t: GodTool | null): void {
     if (t !== this.tool) { this.end(); this.settleNow(); }
-    this.tool = t; this.lastWhy = '';
+    this.tool = t; this.lastWhy = ''; this.note = '';
     if (t?.least && this.radius < t.least) this.radius = this.radii()[0];
     if (t) this.page.picked();
     this.show(); this.page.redraw();
@@ -224,9 +235,9 @@ export class God {
     const on = this.resting?.tool === t && t.rests ? this.resting : null;
     if (on) { clearTimeout(this.restTimer); this.resting = null; } else this.settleNow();
     this.page.picked();
-    this.at = [x, y]; this.lastWhy = '';
+    this.at = [x, y]; this.lastWhy = ''; this.note = '';
     const now = performance.now();
-    const st: Stroke = this.stroke = { tool: t, last: [x, y, now], began: now, now: [x, y], path: [], sent: on?.sent ?? 0, held: 0, frame: 0, waiting: on?.waiting ?? false, covered: 0, progress: -1 };
+    const st: Stroke = this.stroke = { tool: t, last: [x, y, now], began: now, now: [x, y], path: [], sent: on?.sent ?? 0, held: 0, frame: 0, waiting: on?.waiting ?? false, covered: 0, added: 0, progress: -1 };
     if (t.rate && t.tapS === undefined) st.held = window.setTimeout(() => { if (this.stroke !== st) return; this.frames(st); this.paint(st); }, HOLD_MS);
     else if (t.rate) this.frames(st);
     else { this.paint(st); if (!t.amount) this.frames(st); }
@@ -289,13 +300,20 @@ export class God {
 
   /** Paint with stroke `st`'s tool where its brush is now (of a tool that follows the path, along it: `along`): by its
    * amount, or for a tool with a rate by what the time since its last paint adds (no more than `GodTool.mostS`; the
-   * stroke's `last` paint: no less than what its tap lacks), its rate doubling every `doubling` s it has been held, at most `doublings` times. */
+   * stroke's `last` paint: no less than what its tap lacks), its rate doubling every `doubling` s it has been held, at
+   * most `doublings` times, and no more than the stroke may still add (`GodTool.strokeMost`: past it, nothing is
+   * painted and the tool says so). */
   private paint(st: Stroke, last = false): void {
     const t = st.tool, [x, y] = st.now, now = performance.now();
     const ms = Math.max(Math.min(now - st.last[2], 1000 * (t.mostS ?? Infinity)), last && t.tapS ? 1000 * t.tapS - st.covered : 0);
     st.covered += ms;
     const rate = t.rate ? t.rate(this.radius) * (t.doubling ? 2 ** Math.min((now - st.began) / 1000 / t.doubling, t.doublings ?? Infinity) : 1) : 0;
-    const amount = t.amount ? t.amount() : (rate * ms) / 1000;
+    const left = t.strokeMost ? Math.max(t.strokeMost(this.radius) - Math.abs(st.added), 0) : Infinity;
+    const asked = t.amount ? t.amount() : (rate * ms) / 1000;
+    const amount = Math.sign(asked) * Math.min(Math.abs(asked), left);
+    // (At its limit a stroke says so while held; let go, it says no more.)
+    if (t.rate && amount === 0 && asked !== 0) { st.last = [x, y, now]; st.path = []; this.lastWhy = last ? '' : t.reason(AT_MOST); this.page.redraw(); return; }
+    st.added += amount;
     const stamps = t.follows ? this.along(st, amount) : [[x, y, amount] as [number, number, number]];
     st.last = [x, y, now]; st.path = [];
     if (t.trails) {
@@ -343,8 +361,8 @@ export class God {
   /** Heat's answer: the progress under the brush, and why none would light there; a tool whose fire runs on its own
    * (`settlesLit`) ends its stroke once a cell under it lights, so the fire spreads at once. */
   private heated(st: Stroke, cells: Brushed['cells']): void {
-    const can = cells.filter(c => !c.why), share = can.reduce((n, c) => n + c.share, 0);
-    st.progress = share > 0 ? can.reduce((n, c) => n + c.share * c.progress!, 0) / share : 0;
+    const can = cells.filter(c => !c.why);
+    st.progress = can.reduce((most, c) => Math.max(most, c.progress!), 0);
     this.lastWhy = can.length ? '' : st.tool.reason(mostWhy(cells));
     if (st === this.stroke && st.tool.settlesLit && can.some(c => c.progress! >= 1)) this.end();
   }
@@ -357,6 +375,8 @@ export class God {
     if (st.tool.trails) { this.trail = null; this.page.redraw(); }
     if (r.unplanted) this.lastWhy = st.tool.reason(r.unplanted);
     if (r.undo) this.undoable = true;
+    if (r.filled >= FILLED_LEAST_M2) this.note = FILLED;
+    if (st.tool.trails && r.planted > 0) this.note = planted(st.tool, r.planted, r.roots);
     this.show();
     if (!this.busy()) this.waiters.splice(0).forEach(f => f());
     if (!r.burnt.length) return;
@@ -367,7 +387,8 @@ export class God {
 
   /** Over the map, with its corner at (ox, oy) and a square `s` pixels: the brush at its true size at the sight (a
    * phone: the place under it asked of the core as the map moves) or under the cursor, with the flames of the heat it
-   * holds, its size just after one was picked, and the reason over it where the tool cannot act there. */
+   * holds, its size just after one was picked (and always while it is wider than the view, with a frame at the view's
+   * edge), and the reason over it where the tool cannot act there. */
   draw(ctx: CanvasRenderingContext2D, ox: number, oy: number, s: number): void {
     this.drawnAt = [ox, oy, s];
     const t = this.tool, aim = this.page.aim(), now = performance.now();
@@ -381,7 +402,8 @@ export class God {
     drawBrush(ctx, cx, cy, r, ink, this.stroke !== null, t.settlesLit === true, progress);
     // The fire of the heat held, and of a burn that ended till the map's own fire has begun to spread from it. (It
     // flickers: the map's overlay is drawn again at the next frame while it burns.)
-    const burnt = this.stroke ?? this.ended[0], linger = now < this.lingers.till ? this.lingers : null;
+    if (this.lingers.till > 0 && now >= this.lingers.till && !this.page.burning()) this.lingers.till = 0;
+    const burnt = this.stroke ?? this.ended[0], linger = this.lingers.till > 0 ? this.lingers : null;
     const fire = burnt && !why ? { at: burnt.now, progress: burnt.progress } : linger;
     if (fire && fire.progress > 0) {
       const m = this.page.squareM();
@@ -389,7 +411,10 @@ export class God {
       this.page.redraw();
     }
     if (aim) drawSight(ctx, cx, cy);
-    if (now < this.sizeShownTill) drawSizeTag(ctx, cx, cy, r, radiusText(this.radius));
+    // (A brush whose rim lies wholly out of the view says so, and its size, in place of the size picked.)
+    const W = ctx.canvas.clientWidth, H = ctx.canvas.clientHeight;
+    if (r > Math.hypot(Math.max(cx, W - cx), Math.max(cy, H - cy))) drawWide(ctx, cx, cy, ink, radiusText(this.radius));
+    else if (now < this.sizeShownTill) drawSizeTag(ctx, cx, cy, r, radiusText(this.radius));
     if (why) drawReason(ctx, cx, cy, r, why);
   }
 
@@ -404,11 +429,11 @@ export class God {
     this.page.redraw();
   }
 
-  /** The menu as god mode stands: the tool on, the place under the brush, the brush's sizes, and whether a stroke can
-   * be undone. */
+  /** The menu as god mode stands: the tool on, the place under the brush, the brush's sizes, whether a stroke can be
+   * undone, and what the last stroke did that the player should know. */
   private show(): void {
     // (A stroke that rests is undone once it settled, `undo`.)
-    this.menu.show({ tool: this.tool, probe: this.probe, radius: this.radius, radii: this.radii(), all: RADII_M, undoable: this.undoable || this.resting !== null });
+    this.menu.show({ tool: this.tool, probe: this.probe, radius: this.radius, radii: this.radii(), all: RADII_M, undoable: this.undoable || this.resting !== null, note: this.note });
   }
 
   /** The brush's radii the tool on may take (`GodTool.least`). */
@@ -423,3 +448,13 @@ export class God {
 
 }
 
+/** What a planting of tool `t` did, in plain words: the kind and the ground it planted (`area`, m²), and where the
+ * ground is dry (`roots`, `DRY_ROOTS`), that the plants may die. */
+function planted(t: GodTool, area: number, roots: number | null): string {
+  const set = t.setting?.(), kind = set?.choices[set.on]?.label ?? 'Plants';
+  const dry = roots !== null && roots < DRY_ROOTS ? ' The ground is dry now. Many may die before the rain.' : '';
+  return `${kind}: planted on ${areaText(area)}.${dry}`;
+}
+
+/** An area `m2` (m²) in words: km² from a tenth of one, else hectares. */
+const areaText = (m2: number) => (m2 >= 1e5 ? `${(m2 / 1e6).toPrecision(2)} km²` : `${Math.max(Math.round(m2 / 1e4), 1)} ha`);
