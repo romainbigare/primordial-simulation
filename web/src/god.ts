@@ -12,7 +12,7 @@
 // over the map at its true size (god-draw.ts).
 
 import { UNCHANGED, type Brushed, type Editor, type GodClass, type GodPage, type GodTool, type Probe, type Settled } from './god-types';
-import { drawBrush, drawFill, drawFlames, drawReason, drawSight, drawSizeTag, drawTrail, litSites } from './god-draw';
+import { drawBrush, drawFill, drawFlames, drawReason, drawSight, drawSizeTag, drawTrail, drawWide, litSites } from './god-draw';
 import { holdButton, mostWhy, radiusText } from './god-controls';
 import { GodMenu } from './god-menu';
 
@@ -367,7 +367,8 @@ export class God {
 
   /** Over the map, with its corner at (ox, oy) and a square `s` pixels: the brush at its true size at the sight (a
    * phone: the place under it asked of the core as the map moves) or under the cursor, with the flames of the heat it
-   * holds, its size just after one was picked, and the reason over it where the tool cannot act there. */
+   * holds, its size just after one was picked (and always while it is wider than the view, with a frame at the view's
+   * edge), and the reason over it where the tool cannot act there. */
   draw(ctx: CanvasRenderingContext2D, ox: number, oy: number, s: number): void {
     this.drawnAt = [ox, oy, s];
     const t = this.tool, aim = this.page.aim(), now = performance.now();
@@ -389,7 +390,10 @@ export class God {
       this.page.redraw();
     }
     if (aim) drawSight(ctx, cx, cy);
-    if (now < this.sizeShownTill) drawSizeTag(ctx, cx, cy, r, radiusText(this.radius));
+    // (A brush whose rim lies wholly out of the view says so, and its size, in place of the size picked.)
+    const W = ctx.canvas.clientWidth, H = ctx.canvas.clientHeight;
+    if (r > Math.hypot(Math.max(cx, W - cx), Math.max(cy, H - cy))) drawWide(ctx, cx, cy, ink, radiusText(this.radius));
+    else if (now < this.sizeShownTill) drawSizeTag(ctx, cx, cy, r, radiusText(this.radius));
     if (why) drawReason(ctx, cx, cy, r, why);
   }
 

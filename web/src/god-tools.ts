@@ -68,33 +68,33 @@ const kindPic = (plain: string) => `kind-${plain.toLowerCase().replace(/ /g, '-'
 /** A tool to come: its name, its picture and what it will do. */
 const soon = (label: string, pic: string, about: string): SoonTool => ({ soon: true, label, pic, about });
 
-/** The classes of god mode's tools, with today's tools and those to come; Plants plants one of the world's starting kinds
- * (`kinds`). */
+/** The classes of god mode's tools, with today's tools and those to come, the classes with tools of today first (the
+ * list opens on the first); Plants plants one of the world's starting kinds (`kinds`). */
 export function godClasses(kinds: () => StartKind[]): GodClass[] {
   const [raise, lower, lake, plant, burn] = godTools(kinds);
   /** A category with no tools yet. */
   const empty = (label: string, icon: IconName) => ({ label, icon, tools: [] });
   return [
-    { label: 'Human', icon: 'human', categories: [
-      empty('Population', 'population'), empty('War', 'war'), empty('Culture', 'culture'), empty('Technology', 'technology'),
-      empty('Built environment', 'built'),
-    ] },
-    { label: 'Animals', icon: 'animals', categories: [empty('Population', 'population')] },
     { label: 'Nature', icon: 'nature', categories: [
-      { label: 'Create', icon: 'create', tools: [plant, soon('Mountains', 'mountains', 'A ready-made mountain'), soon('Rivers', 'rivers', 'Draws a river'), soon('Lakes', 'lakes', 'A ready-made lake')] },
-      { label: 'Edit', icon: 'edit', tools: [raise, lower, lake, soon('Smooth land', 'smooth', 'Softens rough land')] },
+      { label: 'Create', icon: 'create', tools: [plant, lake, soon('Mountains', 'mountains', 'A ready-made mountain'), soon('Rivers', 'rivers', 'Draws a river')] },
+      { label: 'Edit', icon: 'edit', tools: [raise, lower, soon('Smooth land', 'smooth', 'Softens rough land')] },
     ] },
     { label: 'Destruction', icon: 'bolt', categories: [
-      { label: 'Fire', icon: 'fire', tools: [soon('Meteor shower', 'meteor', 'Rocks fall from the sky'), soon('Volcano', 'volcano', 'A cone that pours lava'), burn] },
-      { label: 'Water', icon: 'lake', tools: [soon('Tsunami', 'tsunami', 'A great wave hits the coast'), soon('Flood', 'flood', 'Rivers and lakes spill over'), soon('Drought', 'water-drought', 'Rivers and lakes dry up')] },
+      { label: 'Fire', icon: 'fire', tools: [burn, soon('Meteor shower', 'meteor', 'Rocks fall from the sky'), soon('Volcano', 'volcano', 'A cone that pours lava')] },
+      { label: 'Water', icon: 'lake', tools: [soon('Tsunami', 'tsunami', 'A great wave hits the coast'), soon('Flood', 'flood', 'Rivers and lakes spill over')] },
       { label: 'Climate', icon: 'heatwave', tools: [
         soon('Drought', 'climate-drought', 'No rain for a long time'), soon('Heatwave', 'heatwave', 'Days of fierce heat'), soon('Glacial times', 'glacial', 'Cold years, spreading ice'), soon('Tornado & storm', 'storm', 'Wind and heavy rain'),
       ] },
     ] },
+    { label: 'Animals', icon: 'animals', categories: [empty('Population', 'population')] },
+    { label: 'Human', icon: 'human', categories: [
+      empty('Population', 'population'), empty('War', 'war'), empty('Culture', 'culture'), empty('Technology', 'technology'),
+      empty('Built environment', 'built'),
+    ] },
   ];
 }
 
-/** Today's tools: Raise and Lower land, Lake brush, Plants (of the world's starting kinds, `kinds`), and Fire. */
+/** Today's tools: Raise and Lower land, Lake, Plants (of the world's starting kinds, `kinds`), and Fire. */
 function godTools(kinds: () => StartKind[]): GodTool[] {
   let row = -1;
   /** The kind Plants plants: the one picked, else the first kind (`FIRST_KIND`) of the world. */

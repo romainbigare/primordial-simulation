@@ -260,6 +260,20 @@ export function drawSizeTag(ctx: CanvasRenderingContext2D, cx: number, cy: numbe
   ctx.restore();
 }
 
+/** The width of the frame drawn at the view's edge where the brush is wider than the view, css px. */
+const WIDE_FRAME_PX = 4;
+
+/** The brush at (cx, cy) whose rim lies wholly out of the view: a frame of `ink` at the view's edge, so it shows the
+ * whole view is under it, and a tag under its centre that says so with its size `size` (`drawSizeTag`). */
+export function drawWide(ctx: CanvasRenderingContext2D, cx: number, cy: number, ink: string, size: string): void {
+  const W = ctx.canvas.clientWidth || ctx.canvas.width, H = ctx.canvas.clientHeight || ctx.canvas.height;
+  ctx.save();
+  ctx.lineWidth = WIDE_FRAME_PX; ctx.strokeStyle = ink; ctx.globalAlpha = 0.8;
+  ctx.strokeRect(WIDE_FRAME_PX / 2, WIDE_FRAME_PX / 2, W - WIDE_FRAME_PX, H - WIDE_FRAME_PX);
+  ctx.restore();
+  drawSizeTag(ctx, cx, cy, 8, `Brush ${size}: wider than the view`);
+}
+
 /** Why a tool cannot act, `text`, in a box over the brush at (cx, cy), `r` css px (under it where there is no room
  * above), its words wrapped at `LABEL_PX`: a finger on the brush does not hide it. */
 export function drawReason(ctx: CanvasRenderingContext2D, cx: number, cy: number, r: number, text: string): void {

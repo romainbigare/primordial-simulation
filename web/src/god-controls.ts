@@ -51,7 +51,8 @@ function choice(cls: string, label: string, title: string, on: boolean, pick: ()
 }
 
 /** The brush's sizes in a row: the radii the tool may take (`radii`, m, of all the sizes `all`), each a dot as large as
- * its rank among all, the one on (`radius`) in the tool's ink; a dot pressed calls `pick` with its radius. */
+ * its rank among all, the one on (`radius`) in the tool's ink, and its size in words after them; a dot pressed calls
+ * `pick` with its radius. */
 export function sizeDots(all: number[], radii: number[], radius: number, pick: (m: number) => void): HTMLElement {
   const row = make('div', 'dots');
   row.setAttribute('role', 'group'); row.setAttribute('aria-label', `Brush size: ${radiusText(radius)}`);
@@ -61,12 +62,13 @@ export function sizeDots(all: number[], radii: number[], radius: number, pick: (
     b.append(make('span', ''));
     b.style.setProperty('--d', `${d}px`);
     return b;
-  }));
+  }), make('span', 'dsize'));
+  row.lastChild!.textContent = radiusText(radius);
   return row;
 }
 
 /** A tool's own setting `s`: each choice a cut through the ground, deeper than the one before, with its words under it
- * (`depth`), or its picture (`picture`); `again` shows the panel again once one is picked. */
+ * (`depth`), or its picture with its name under it (`picture`); `again` shows the panel again once one is picked. */
 export function ownRow(s: GodSetting, again: () => void): HTMLElement {
   const items = s.choices.map((c, i) => {
     const on = i === s.on, b = choice(s.look, c.label, c.title, on, () => { s.pick(i); again(); });
@@ -74,7 +76,11 @@ export function ownRow(s: GodSetting, again: () => void): HTMLElement {
       const d = CUT_TOP + CUT_LEAST + ((CUT_MOST - CUT_LEAST) * i) / Math.max(s.choices.length - 1, 1);
       b.innerHTML = `<svg viewBox="0 0 40 24" aria-hidden="true"><path class="ground" d="M0 ${CUT_TOP}h40v${24 - CUT_TOP}H0z"/><path class="water" d="M6 ${CUT_TOP}C11 ${d} 29 ${d} 34 ${CUT_TOP}Z"/></svg><span></span>`;
       b.lastChild!.textContent = c.label;
-    } else if (c.pic) b.style.backgroundImage = picture(c.pic, KIND_SIDE);
+    } else {
+      b.innerHTML = '<span class="pic"></span><span class="name"></span>';
+      if (c.pic) b.querySelector<HTMLElement>('.pic')!.style.backgroundImage = picture(c.pic, KIND_SIDE);
+      b.lastChild!.textContent = c.label;
+    }
     return b;
   });
   return settingRow(s.name, s.choices[s.on]?.label ?? '', items);
