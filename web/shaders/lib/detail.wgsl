@@ -396,7 +396,7 @@ const TUFT_WIDE = vec2f(1.0, 1.8);
 const TUFT_HUE = 0.3;
 fn sward_tufts(c: vec3f, veil: vec3f, e: f32, s: f32, t: Tufts, depth: f32) -> vec4f {
   let wide = 0.5 * (TUFT_WIDE.x + TUFT_WIDE.y);
-  let seen = as_thing(wide * t.cell_m, e);
+  let seen = tufts_seen(t, e);
   if (!models_ready() || seen <= 0.0) { return vec4f(veil, s); }
   let l = lat_axes(t.cell_m, vec2f(0.0));
   let held = s / (t.covers * t.aspect * wide * wide);
@@ -434,6 +434,9 @@ fn sward_tufts(c: vec3f, veil: vec3f, e: f32, s: f32, t: Tufts, depth: f32) -> v
   }
   return mix(vec4f(veil, s), vec4f(dst.rgb / max(dst.a, 1e-4), dst.a), seen);
 }
+
+// How far the tufts `t` show as things at e m a pixel (`sward_tufts`, draw.wgsl `as_thing`).
+fn tufts_seen(t: Tufts, e: f32) -> f32 { return as_thing(0.5 * (TUFT_WIDE.x + TUFT_WIDE.y) * t.cell_m, e); }
 
 // The flowers' heads up close (cover_field.wgsl `flowers_at`): the share of the pixel their petals cover and
 // their lightness, from the tile of petals, a petal's texel `PETAL_LIT` light (linear) where it is lit as a whole.
