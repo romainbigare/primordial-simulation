@@ -16,10 +16,16 @@ export interface StartKind { row: number; name: string }
 export interface Brushed { cells: { cell: number; share: number; done?: boolean[]; progress?: number; why: string }[]; changed: boolean }
 /** The reason god mode gives a tool (`GodTool.reason`) where a paint whose cells hold no reason changed nothing. */
 export const UNCHANGED = 'Unchanged';
+/** The reason god mode gives a tool (`GodTool.reason`) whose stroke added the most it may (`GodTool.strokeMost`). */
+export const AT_MOST = 'AtMost';
 /** What a stroke's settling did (wasm/src/edit.rs `settle`): each cell the flames of its strikes reached, and when, s
- * after the strike, and the squares whose centre lies in one of them; why its planting placed nothing ('' where it
- * placed some, or there was none); and whether the stroke can be undone (it changed the world). */
-export interface Settled { burnt: [number, number][]; squares: number[]; unplanted: string; undo: boolean }
+ * after the strike, and the squares whose centre lies in one of them; of its planting, why it placed nothing ('' where
+ * it placed some, or there was none), the ground it planted, m², and the share of what that ground holds for roots its
+ * roots held last month (null: no month ran there yet); whether the stroke can be undone (it changed the world); and
+ * the open water it filled with ground, m². */
+export interface Settled {
+  burnt: [number, number][]; squares: number[]; unplanted: string; planted: number; roots: number | null; undo: boolean; filled: number;
+}
 /** The worker's side of the tools (live.ts `Live`): ask what lies under a place, paint at one or more places (each its
  * x and y in squares and its amount) in one message, end a stroke, and undo the last. */
 export interface Editor {
@@ -53,6 +59,9 @@ export interface GodTool {
    * begun before then goes on as the same stroke of the core (they share one undo), so the world settles once, not at
    * each lift of the brush. */
   rests?: boolean;
+  /** The most one stroke of it adds at the centre of a brush of radius `radius` m, in its core tool's unit (none: no
+   * limit): past it the stroke paints no more, and says so (`reason` of `AT_MOST`). */
+  strokeMost?(radius: number): number;
   /** The time over which its rate doubles while it is held, s (none: it stays), and the most times it doubles. */
   doubling?: number; doublings?: number;
   /** Whether what it starts runs on its own once it took (a fire): its stroke ends as soon as a cell lights; and its
@@ -96,4 +105,6 @@ export interface GodPage {
   aim(): [number, number] | null;
   /** The version of the live world's samples, and the version the ground in view is made of (`Land::told`). */
   ground(): [number, number];
+  /** Whether a burn of a stroke is about to play on the map or plays now (fire.ts `playing`). */
+  burning(): boolean;
 }

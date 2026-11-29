@@ -251,6 +251,7 @@ s { display: inline-block; width: 12px; height: 12px; border-radius: 3px; text-d
 .gnote { padding-left: 40px; font-size: 12.5px; color: var(--muted); }
 .gwhy { margin: 0; padding: 6px 12px; border-radius: 14px; font-size: 12.5px; color: var(--warn); }
 .gwhy:empty { display: none; }
+.gwhy.note { color: var(--ink); }
 .ghint { margin: 2px 6px 4px; color: var(--muted); font-size: 12.5px; }
 /* The card of a setting's choices: cuts through the ground, or pictures (god-controls.ts `ownRow`). */
 .gpop { flex: none; padding: 8px 6px; border-radius: 18px; }
