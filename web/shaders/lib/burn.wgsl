@@ -143,3 +143,9 @@ fn burnt_floor(c: vec3f, p: Spot) -> vec4f {
   rgb = mix(rgb, ASH, mix(s.z, smoothstep(drift - ASH_EDGE, drift + ASH_EDGE, s.z), ease(ASH_PX.x * p.e, ASH_PX.y * p.e, ASH_DRIFT_M)));
   return vec4f(mix(c, rgb, s.x), s.x * max(max(s.y, s.z), s.w));
 }
+
+// A fire's char lies over the stones on its scar as over the soil between them: their colour `c` is drawn `SOOTED`
+// of the way to char as far as the char lies at spot p (`Spot.scar`), so a fresh burn reads as black ground with dark
+// stones in it, not as pale stones strewn on black; as its char fades (`CHAR_MONTHS`), they come back.
+const SOOTED = 0.75;
+fn sooted(c: vec3f, p: Spot) -> vec3f { return mix(c, CHAR, SOOTED * p.scar.x * p.scar.y); }
