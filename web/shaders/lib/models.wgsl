@@ -307,11 +307,14 @@ fn in_set(s: i32, first: i32, n: i32) -> bool { return s >= first && s < first +
 // `FOOT_FLARE` times its width at most (the kind of wettest ground), over the lowest `FOOT_RISE` of its trunk's
 // height on the sprite, the more the nearer the ground (as a cube: a buttress swells at its foot); the trunk is
 // `FOOT_TRUNK` of the sprite's width across where the flare starts (measured on the sprites), and the flare takes the
-// colour of the trunk's foot in the sprite (`FOOT_BARK` where the sprite shows none there), its buttresses `FOOT_FINS`
-// fins across, each `FIN_SHADE` darker on one side (trees of swamps and floodplains grow buttresses and knees that
-// hold them in soft wet ground: from memory).
-const FOOT_FLARE = 3.0; const FOOT_RISE = 0.1; const FOOT_TRUNK = 0.06; const FOOT_FINS = 5.0; const FIN_SHADE = 0.3;
-const FOOT_BARK = vec3f(0.09, 0.07, 0.05);
+// bark of the trunk's foot in the sprite, read across the trunk as it lies across the flare (`FOOT_BARK` where the
+// sprite shows none there), its buttresses `FOOT_FINS` fins across, each `FIN_SHADE` darker on one side (trees of
+// swamps and floodplains grow buttresses and knees that hold them in soft wet ground: from memory). The flare is round
+// as the trunk is: lit on its side toward the sun, darker on the other, by up to `FOOT_LIT` of its colour, and darker
+// by up to `FOOT_DUSK` toward the ground, where the crown and the roots shut the sky out; it runs into the ground over
+// the lowest `FOOT_SINK` of its rise (litter and soil cover the roots' tops), so it never stands on a drawn line.
+const FOOT_FLARE = 2.2; const FOOT_RISE = 0.1; const FOOT_TRUNK = 0.06; const FOOT_FINS = 5.0; const FIN_SHADE = 0.2;
+const FOOT_BARK = vec3f(0.09, 0.07, 0.05); const FOOT_LIT = 0.35; const FOOT_DUSK = 0.5; const FOOT_SINK = 0.35;
 
 // The texel `t` of sprite s at `uv` (`g` of it a pixel) with the flared foot of a tree whose kind is `wet` wet: the
 // flare where the sprite shows nothing.
@@ -321,11 +324,12 @@ fn flared_foot(t: vec4f, s: i32, uv: vec2f, g: f32, wet: f32) -> vec4f {
   let low = (1.0 - up) * (1.0 - up) * (1.0 - up);
   let half = 0.5 * FOOT_TRUNK * (1.0 + (FOOT_FLARE - 1.0) * wet * low);
   let x = (uv.x - 0.5) / max(half, 1e-4);
-  let inside = 1.0 - smoothstep(1.0 - g / half, 1.0, abs(x));
+  let inside = (1.0 - smoothstep(1.0 - g / half, 1.0, abs(x))) * smoothstep(0.0, FOOT_SINK, up);
   if (inside <= 0.0) { return t; }
-  let trunk = model_texel(s, vec2f(0.5, 1.0 - 0.5 * FOOT_RISE), g);
+  let trunk = model_texel(s, vec2f(0.5 + 0.5 * FOOT_TRUNK * clamp(x, -1.0, 1.0), 1.0 - FOOT_RISE), g);
   let bark = mix(FOOT_BARK, trunk.rgb, trunk.a);
   let fins = 1.0 - FIN_SHADE * (0.5 + 0.5 * sin(PI * FOOT_FINS * x));
-  let flare = vec4f(bark * fins, inside);
+  let side = 1.0 + FOOT_LIT * x * sign(LIGHT.x);
+  let flare = vec4f(bark * fins * side * mix(1.0 - FOOT_DUSK, 1.0, up), inside);
   return vec4f(mix(flare.rgb, t.rgb, t.a), t.a + flare.a * (1.0 - t.a));
 }

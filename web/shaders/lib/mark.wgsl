@@ -272,9 +272,11 @@ fn pick_kind(l: i32, at: vec2f, cs: Corners, thick: f32, f: Foot, own: f32, id: 
 // `KIND_PATCH_STREAM` by its slot): its draw for a cell (`pick_kind`) is the patches' mixed with `KIND_PATCH_MIX` of its
 // own draw `own` (`even_mix`), even over 0..1, so the kind keeps its share and its plants stand in drifts of their own, not as an
 // even scatter of single crowns among the others' (from memory: shrubs spread in clonal patches, and the seedlings of a
-// tree come up about their parent). The squares' first kinds on the lattice of stands stand in the stands the field
-// far away draws (`stand_pick`); the field draws the rest, and the low plants, as their mean.
-const KIND_PATCH_M = 30.0; const KIND_PATCH_MIX = 0.1; const KIND_PATCH_STREAM = 400;
+// tree come up about their parent); its own draw is a third of it, so a drift thins out into single plants about it
+// over a wide margin, not along an outline (a drift's edge is its outliers). The squares' first kinds on the lattice of
+// stands stand in the stands the field far away draws (`stand_pick`); the field draws the rest, and the low plants, as
+// their mean.
+const KIND_PATCH_M = 30.0; const KIND_PATCH_MIX = 0.35; const KIND_PATCH_STREAM = 400;
 fn kind_key(at: vec2f, slot: i32, own: f32) -> f32 {
   return even_mix(smoothstep(-EVEN_ONE, EVEN_ONE, noise_turned(at / KIND_PATCH_M, KIND_PATCH_STREAM + slot)), own, KIND_PATCH_MIX);
 }
@@ -449,7 +451,7 @@ fn dead_code() -> u32 { return u32(i32(land.map.y) * i32(land.map.z) * kinds_n()
 // plants that died, broken down by the years since they died (`snag_of`). `fp` is the patch at its foot (`foot_patch`).
 struct Dead { q: Snag, mean: f32, tall: f32 }
 fn dead_at(l: i32, k: vec2f, fp: vec3i) -> Dead {
-  var out = Dead(Snag(-1, 0, 0.0, 0.0, 1.0, vec3f(1.0), 0.0), 0.0, 0.0);
+  var out = Dead(Snag(-1, 0, 0.0, 0.0, 0.0, 1.0, vec3f(1.0), 0.0), 0.0, 0.0);
   if (l != STANDS) { return out; }
   let at = cover.corner.xy + mark_foot(l, k);
   let dead = patch_dead(fp);
@@ -489,7 +491,7 @@ fn dead_decided(l: i32, k: vec2f, id: vec2i, at: vec2f, fp: vec3i) -> Mark {
 fn dead_box(l: i32, q: Snag) -> f32 {
   let g = cover.grid[l];
   let r = cover.reach[l].x;
-  let w = snag_w(q);
+  let w = q.w;
   let body = 0.5 * w + abs(sin(q.lean)) * q.h;
   let c = snag_cast(q, r * g.z);
   let reach = cast_reach(c);
