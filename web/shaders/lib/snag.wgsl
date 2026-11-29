@@ -21,6 +21,10 @@ const KIND_TRUNK = 0; const KIND_STUMP = 1; const KIND_BARE = 2;
 const KIND_FROM: array<i32, 2> = array<i32, 2>(TRUNK_FROM, STUMP_FROM);
 const KIND_N: array<i32, 2> = array<i32, 2>(TRUNK_N, STUMP_N);
 const SNAG_VARY = 0.2;
+// A charred trunk or stump is as thick as the stem that stood there, its root flare with it: twice a stem's reach
+// (models.wgsl `STEM_REACH`) of the tree's height across. Its sprite is a scan of a thick old trunk: it is drawn
+// narrower to that width by up to `SQUEEZE_MOST` times, and past that lower, so it keeps the stem's width.
+const SQUEEZE_MOST = 2.0;
 // The older (`old`, its stage over `STUMP_FROM_STAGE`, at most 1), the more a dead tree leans, by up to `LEAN_MOST`
 // radians, more on the broken than on the whole.
 const LEAN_MOST = 0.6;
@@ -42,13 +46,14 @@ const CHAR_TONE = vec3f(1.1, 1.0, 0.85);
 const BARE_TREES_N = 21;
 const BARE_TREES: array<i32, 21> = array<i32, 21>(0, 1, 2, 4, 6, 7, 8, 10, 11, 12, 13, 17, 18, 21, 22, 23, 24, 25, 26, 27, 28);
 
-// A dead tree: its kind (-1: none) and sprite (of snags.png, or the tree whose bare twin it is), its height, m, its
-// lean, radians, whether it is mirrored (-1) or not (1), its tint, and how charred it is (0..1, a whole tree's).
-struct Snag { kind: i32, s: i32, h: f32, lean: f32, mirror: f32, tint: vec3f, char: f32 }
+// A dead tree: its kind (-1: none) and sprite (of snags.png, or the tree whose bare twin it is), its height and width,
+// m, its lean, radians, whether it is mirrored (-1) or not (1), its tint, and how charred it is (0..1, a whole tree's).
+struct Snag { kind: i32, s: i32, h: f32, w: f32, lean: f32, mirror: f32, tint: vec3f, char: f32 }
 
 // The dead tree of the cell `id` (fixed in the world), dead for `years`, of plants `tall` m tall, on a
 // lattice whose marks reach `side` m east, west and south of their foot and `north` m north: its kind by how far it
-// has broken down (`BREAK_YEARS`), its sprite, its height and its lean within that box.
+// has broken down (`BREAK_YEARS`), its sprite, its height, its width (a trunk's or a stump's its stem's,
+// `SQUEEZE_MOST`) and its lean within that box.
 fn snag_of(id: vec2i, years: f32, tall: f32, side: f32, north: f32) -> Snag {
   var q: Snag;
   let stage = select(years / BREAK_YEARS + BREAK_DRAW * unit(id, 42), 0.0, tall < SHRUB_M);
@@ -65,10 +70,19 @@ fn snag_of(id: vec2i, years: f32, tall: f32, side: f32, north: f32) -> Snag {
   }
   q.lean = LEAN_MOST * old * (2.0 * unit(id, 47) - 1.0) * select(1.0, 0.5, q.kind == KIND_BARE);
   let size = snag_size(q);
-  let wide = side / (0.5 * size.x / size.y + abs(sin(q.lean)));
+  let aspect = size.x / size.y;
   var h = tall * share * mix(1.0 - SNAG_VARY, 1.0 + SNAG_VARY, unit(id, 44));
   if (q.kind == KIND_STUMP) { h = min(h, STUMP_MOST_M); }
-  q.h = min(h, min(north / MAP_VIEW.y, wide));
+  var w = aspect * h;
+  if (q.kind != KIND_BARE) {
+    let stem = 2.0 * STEM_REACH * tall;
+    h = min(h, SQUEEZE_MOST * stem / aspect);
+    w = min(aspect * h, stem);
+  }
+  // (Within the box, smaller as a whole.)
+  let fit = min(1.0, min(north / (MAP_VIEW.y * h), side / (0.5 * w + abs(sin(q.lean)) * h)));
+  q.h = h * fit;
+  q.w = w * fit;
   q.mirror = select(1.0, -1.0, unit(id, 49) < 0.5);
   q.tint = 1.0 + TINT * (2.0 * unit(id, 50) - 1.0) * vec3f(1.0, 0.4, -0.6);
   q.char = CHARRED * exp(-years / GREY_YEARS);
@@ -100,11 +114,9 @@ fn snag_texel(q: Snag, uv: vec2f, g: vec2f) -> vec4f {
   return vec4f(exposed(t.rgb) * CHAR_TONE * q.tint, t.a * box_fade(uv, g));
 }
 
-// Snag q's width, m.
-fn snag_w(q: Snag) -> f32 { let size = snag_size(q); return size.x * q.h / size.y; }
 // The cast of snag q on a lattice whose marks reach `side` m east and south of their foot (models.wgsl `cast_of`): its
 // lean lays the shadow's top as far east as the trunk's top stands.
-fn snag_cast(q: Snag, side: f32) -> Cast { return cast_of(q.h, snag_w(q), tan(q.lean) * q.h, side); }
+fn snag_cast(q: Snag, side: f32) -> Cast { return cast_of(q.h, q.w, tan(q.lean) * q.h, side); }
 
 // Snag q seen at `d` m from its foot, `e` m a pixel, on a lattice whose marks reach `side` m east and south of their
 // foot: its shadow's darkness (as a tree's, models.wgsl `model_shadow`: its sprite cast on the ground, `CROWN_SHADOW`
@@ -112,7 +124,7 @@ fn snag_cast(q: Snag, side: f32) -> Cast { return cast_of(q.h, snag_w(q), tan(q.
 // cover) standing up from the same foot as the map's angled view draws it, turned by its lean about it.
 struct SnagSeen { shadow: f32, rgba: vec4f }
 fn snag_seen(q: Snag, d: vec2f, e: f32, side: f32) -> SnagSeen {
-  let w = snag_w(q);
+  let w = q.w;
   var out = SnagSeen(0.0, vec4f(0.0));
   let c = snag_cast(q, side);
   let uv = cast_uv(c, d, 0.0);

@@ -451,7 +451,7 @@ fn dead_code() -> u32 { return u32(i32(land.map.y) * i32(land.map.z) * kinds_n()
 // plants that died, broken down by the years since they died (`snag_of`). `fp` is the patch at its foot (`foot_patch`).
 struct Dead { q: Snag, mean: f32, tall: f32 }
 fn dead_at(l: i32, k: vec2f, fp: vec3i) -> Dead {
-  var out = Dead(Snag(-1, 0, 0.0, 0.0, 1.0, vec3f(1.0), 0.0), 0.0, 0.0);
+  var out = Dead(Snag(-1, 0, 0.0, 0.0, 0.0, 1.0, vec3f(1.0), 0.0), 0.0, 0.0);
   if (l != STANDS) { return out; }
   let at = cover.corner.xy + mark_foot(l, k);
   let dead = patch_dead(fp);
@@ -491,7 +491,7 @@ fn dead_decided(l: i32, k: vec2f, id: vec2i, at: vec2f, fp: vec3i) -> Mark {
 fn dead_box(l: i32, q: Snag) -> f32 {
   let g = cover.grid[l];
   let r = cover.reach[l].x;
-  let w = snag_w(q);
+  let w = q.w;
   let body = 0.5 * w + abs(sin(q.lean)) * q.h;
   let c = snag_cast(q, r * g.z);
   let reach = cast_reach(c);
