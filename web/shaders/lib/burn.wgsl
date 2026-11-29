@@ -72,15 +72,19 @@ fn scarred(p: Spot, f: FireAt, fired: bool) -> Spot {
   if (!fired) { return q; }
   if (styled() && f.cured > 0.0) {
     // (The cured leaves stand in the low plants: the share of the cover that is theirs takes the tint.)
-    let low = min(p.low / max(p.cover.a, 1e-3), 1.0);
-    q.cover = vec4f(mix(q.cover.rgb, STRAW * q.cover.a, low * -expm1(-f.cured / CURED_HIDES_KG)), q.cover.a);
+    q.cover = vec4f(mix(q.cover.rgb, STRAW * q.cover.a, low_seen(p) * -expm1(-f.cured / CURED_HIDES_KG)), q.cover.a);
   }
   let b = burn_at(p.at, p.e);
   q.scar = scar_of(f, b, p.at, p.e);
   // The Earth view draws the plants on a scar burnt (as the marks drawn one by one, cover.wgsl).
-  if (styled()) { q.cover = burnt_field(q.cover, min(p.low / max(q.cover.a, 1e-3), 1.0), plant_fire(f, q.scar, b), q.scar.x); }
+  if (styled()) { q.cover = burnt_field(q.cover, low_seen(p), plant_fire(f, q.scar, b), q.scar.x); }
   return q;
 }
+
+// The share of the cover of spot p seen from above that is its low plants: their share of the ground (`Spot.low`)
+// less what the trees' crowns over them hide (`Spot.canopy`), over the cover's share. The trees' crowns are not low
+// plants: they take neither the cured leaves' straw nor a burn of the low plants.
+fn low_seen(p: Spot) -> f32 { return min(p.low * (1.0 - min(p.canopy, 1.0)) / max(p.cover.a, 1e-3), 1.0); }
 
 // The low plants on a scar burnt away in its flames and grow back by e^-(months / `LOW_REGROW_MONTHS`) (a burnt sward
 // greens again within a season: from memory). The woody plants its burn killed stand dead and bare, charred
