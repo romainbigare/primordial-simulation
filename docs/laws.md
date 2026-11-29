@@ -132,8 +132,10 @@ potential energy of where they lie, so the books close.
 
 - **Ground under a brush** (`edit::Act::Ground`, `World::shape`, `edit/shape.rs`): raised or lowered by (1 − (d/r)²)²
   of its height at the centre. A raise lays the cell's bed rock and, at a stroke's top, `edit_top_m` of loose ground of
-  one terrain make drawn for the stroke (`Make::of`, `World::draw_make`); a lowering takes loose ground first, then
-  rock, never more than the cell holds. Where in a cell the ground moved is kept on its samples (`Relief::shaped`).
+  one terrain make drawn for the stroke (`Make::of`, `World::draw_make`); a lowering takes first the loose ground
+  that lies on the samples it lowers (the cell's loose ground as deep as on its mean, down to what each is lowered
+  by), then rock, never more than the cell holds; the liquid in the pores of the loose ground it takes stays in the
+  cell (under a pond, it joins the pond). Where in a cell the ground moved is kept on its samples (`Relief::shaped`).
 - **It comes to rest** (`World::rest`, `World::slid`, `space::slide`): one paint's edits are laid in layers no higher
   than `LAYER` of the radius, the ground resting after each, so a held brush raises the same hill at any pace. First
   what edits moved spreads as creep would (`slide::spread`, `SPREAD`, out to `SPREAD_RADII` radii); only edited height
