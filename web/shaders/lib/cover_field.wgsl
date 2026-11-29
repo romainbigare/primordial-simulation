@@ -271,9 +271,9 @@ var<private> across_share: vec2f = vec2f(0.0);
 // it): it thins out to none at its cell's edge (its share of the point times one less twice the cells' across, each
 // way), the edge's patches fingering it into the cells' meeting band, so it meets no cell's edge along a line. Where
 // no cell holds a patch (the field has no patch's layers) no noise is read: the square the point lies in, none of its
-// neighbours'.
+// neighbours'. With `cells` the shares of the cells across are found everywhere (as a mark's foot reads them).
 struct PatchAt { cell: vec2i, which: i32, share: f32, step: vec2i, across: vec2f, second: f32, near: f32 }
-fn patch_of(at: vec2f, e: f32) -> PatchAt {
+fn patch_of(at: vec2f, e: f32, cells: bool) -> PatchAt {
   let side = land.map.x;
   var s = at / side;
   let patches = i32(textureNumLayers(cover_field_tex)) > PATCH_FIELDS;
@@ -291,9 +291,13 @@ fn patch_of(at: vec2f, e: f32) -> PatchAt {
   let up = o >= vec2f(0.5);
   out.step = vec2i(select(-1, 1, up.x), select(-1, 1, up.y));
   let past = (o - select(vec2f(0.0), vec2f(1.0), up)) * side;
-  let higher = vec2f(meet(at, e, past.x, CELL_EDGE_M, 1.0, 0.0, 0.0, 2.0 * CELL_EDGE_M, PATCH_NOISE + 1), meet(at, e, past.y, CELL_EDGE_M, 1.0, 0.0, 0.0, 2.0 * CELL_EDGE_M, PATCH_NOISE + 2));
-  out.across = select(1.0 - higher, higher, up);
   let a = textureLoad(cover_field_tex, q, PLACES_LAYER, 0);
+  // (Unless `cells` asks for them, the shares of the cells across are found only where they are read: in a cell that
+  // holds a patch and about dead walls, `dead_here`.)
+  if (cells || a.z > 0.0 || walls_about(q, out.step)) {
+    let higher = vec2f(meet(at, e, past.x, CELL_EDGE_M, 1.0, 0.0, 0.0, 2.0 * CELL_EDGE_M, PATCH_NOISE + 1), meet(at, e, past.y, CELL_EDGE_M, 1.0, 0.0, 0.0, 2.0 * CELL_EDGE_M, PATCH_NOISE + 2));
+    out.across = select(1.0 - higher, higher, up);
+  }
   if (a.z <= 0.0) { return out; }
   let b = textureLoad(cover_field_tex, q, PLACES_LAYER + 1, 0);
   // How far inside each patch's reach the point lies, m, and the second's share of the two where they meet
@@ -326,7 +330,7 @@ fn patch_of(at: vec2f, e: f32) -> PatchAt {
 // Set the point's cells and patch (`cell_patch`...) at `at`, seen at `e` m a pixel (`patch_of`; off the map: the
 // first patch of no cell).
 fn cell_patch_at(at: vec2f, e: f32) {
-  let p = patch_of(at, e);
+  let p = patch_of(at, e, false);
   cell_patch = p.which;
   patch_cell = p.cell;
   patch_share = p.share;
@@ -341,7 +345,7 @@ fn cell_patch_at(at: vec2f, e: f32) {
 // no size of a pixel, every scale of the margins' patches shown) against the foot's own draws, so the marks thin over a
 // margin as the field does.
 fn foot_patch(at: vec2f) -> vec3i {
-  let p = patch_of(at, 0.0);
+  let p = patch_of(at, 0.0, true);
   if (p.cell.x < 0) { return vec3i(-1, 0, 0); }
   let place = vec2i(floor(at / FOOT_DRAW_M));
   let draw = vec3f(f32(lowbias(place, PATCH_NOISE) & 1023u), f32(lowbias(place, PATCH_NOISE + 1) & 1023u), f32(lowbias(place, PATCH_NOISE + 2) & 1023u)) / 1024.0;
@@ -371,6 +375,17 @@ fn patch_dead(p: vec3i) -> vec3f {
   if (p.x < 0) { return vec3f(0.0); }
   let q = clamp(p.yz, vec2i(0), vec2i(land.map.yz) - 1);
   return vec3f(textureLoad(cover_field_tex, q, DEAD_LAYER, 0)[p.x], textureLoad(cover_field_tex, q, DEAD_LAYER + 1, 0)[p.x], textureLoad(cover_field_tex, q, DEAD_LAYER + 2, 0)[p.x]);
+}
+
+// Whether dead walls stand on the rest of the cell of square `q` or of a cell across its nearer edges, `step` away
+// (`dead_here`): where none does, the shares of the cells across weigh none.
+fn walls_about(q: vec2i, step: vec2i) -> bool {
+  var walls = false;
+  for (var k = 0; k < 4; k++) {
+    let c = clamp(q + vec2i(select(0, step.x, k % 2 == 1), select(0, step.y, k / 2 == 1)), vec2i(0), vec2i(land.map.yz) - 1);
+    walls = walls || textureLoad(cover_field_tex, c, DEAD_LAYER, 0).x > 0.0;
+  }
+  return walls;
 }
 
 // The dead walls standing at the point the field is read at (`land_weights`), as `patch_dead` gives them: of the rest
