@@ -334,7 +334,7 @@ fn live_map(v: Varying) -> vec4f {
   // In the Earth view the dry ground takes the shade of its steepness and of the heights toward the light, its tone,
   // the dark of its gullies' broad hollows and of its rills' floors, and of a channel's riparian strip.
   if (styled() && spots.dry.depth <= 0.0) {
-    rgb *= relief_shade(spots.dry.slope, spots.horizon, spots.knob) * spots.tone * hollow_tone(spots.fold) * rill_tone(spots.rill) * (1.0 - RIPARIAN_DARK * spots.damp * (1.0 - spots.dry.snow));
+    rgb *= dry_shade(spots.dry.slope, spots.horizon, spots.knob, spots.tone, spots.fold, spots.rill) * (1.0 - RIPARIAN_DARK * spots.damp * (1.0 - spots.dry.snow));
   }
   // In the Earth view the world fades into the open sea towards its edges, as the page paints the sea beyond them.
   if (styled()) { rgb = mix(255.0 * earth.sea.rgb, rgb, edge_kept(at)); }

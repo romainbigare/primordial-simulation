@@ -25,9 +25,9 @@ const MARKS_FORMAT: Format = 'rgba8unorm';
 const CROWN_LEAST_PX = 2.5;
 
 /** A draw of the marks: its rectangle of the target, px; the metres a pixel of the target and of the screen (which the
- * detail drawn is chosen by); the world's point at its corner, m; and the live map's bindings (land.ts `lawBinds`) with
- * fire's (fire.ts `planeBinds`). */
-export interface Marks { rect: number[]; mpp: number; seenMpp: number; at: [number, number]; land: Draw['binds'] }
+ * detail drawn is chosen by); the world's point at its corner, m; how many times as steep the map reads the tiles'
+ * slope (land.ts `slopeRead`); and the live map's bindings (land.ts `lawBinds`) with fire's (fire.ts `planeBinds`). */
+export interface Marks { rect: number[]; mpp: number; seenMpp: number; at: [number, number]; slope: number; land: Draw['binds'] }
 
 /** The cover on the GPU: the kinds' table and the field, sent once a frame of the world. */
 export class CoverMarks {
@@ -133,7 +133,7 @@ export class CoverMarks {
       this.marksTex = MARK_BINDINGS.map(made);
       this.reachTex = made();
     }
-    const u = new Uniforms(COVER_VEC4S).vec4(...m.at, m.mpp).vec4(m.seenMpp).vec4(...k.walls, k.planes.kinds).vec4(...grids.map(g => g.cells.row));
+    const u = new Uniforms(COVER_VEC4S).vec4(...m.at, m.mpp).vec4(m.seenMpp, m.slope).vec4(...k.walls, k.planes.kinds).vec4(...grids.map(g => g.cells.row));
     grids.forEach(g => u.vec4(...g.frac, g.a, g.rows));
     grids.forEach((_, l) => u.vec4(REACH[l]));
     grids.forEach(g => u.ivec4(...g.base));

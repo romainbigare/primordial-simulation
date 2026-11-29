@@ -132,6 +132,28 @@ const BEACH_OWN = 0.3; const BEACH_LIFT = 1.8;
 // The weights of red, green and blue in a colour's lightness (Rec. 601).
 const LUMA = vec3f(0.299, 0.587, 0.114);
 
+// How many times steeper than it is the ground is shaded: under the low light (`LIGHT`) a gentle slope already
+// departs far from flat ground's light, and a steep one must still read steeper.
+const EXAGGERATE = 2.0;
+
+// The light from the north-west on ground of slope (gx, gy) (east, south), made `k` times steeper, over the light on
+// flat ground.
+fn hill_shade(g: vec2f, k: f32) -> f32 {
+  let n = -k * g;
+  return ((n.x * LIGHT.x + n.y * LIGHT.y + LIGHT.z) / sqrt(dot(n, n) + 1.0)) / LIGHT.z;
+}
+
+// The fill light (`FILL`) on ground of slope (gx, gy) made `k` times steeper, over its light on flat ground;
+// none where the ground turns from it.
+fn fill_shade(g: vec2f, k: f32) -> f32 {
+  let n = vec3f(-k * g, 1.0);
+  return max(dot(n, FILL), 0.0) / (length(n) * FILL.z);
+}
+
+// The sun's light on ground of hill light `shade` (`hill_shade`) under snow `snow` (0..1), over flat ground's: snow
+// shows the relief a little more.
+fn snow_lit(shade: f32, snow: f32) -> f32 { return 1.0 + (shade - 1.0) * (0.8 + 0.3 * snow); }
+
 // A display colour (the screen's share, 0..1) in the style: more saturated, more contrast, lifted.
 fn painted(c: vec3f) -> vec3f {
   let grey = dot(c, LUMA);
@@ -156,6 +178,15 @@ fn relief_shade(slope: f32, horizon: f32, knob: vec2f) -> f32 {
   let wide = CAST_KNOB_PX * knob.y / CAST_REACH_M;
   let unlit = smoothstep(CAST_EDGE.x - wide, CAST_EDGE.y + wide, horizon - knob.x / CAST_REACH_M - LIGHT.z / length(LIGHT.xy));
   return mix(1.0, STEEP_SHADE, smoothstep(STEEP_SLOPES.x, STEEP_SLOPES.y, slope)) * mix(1.0, CAST_SHADE, unlit);
+}
+
+// What the Earth view's colours of dry ground of slope `slope` (rise over run, as drawn) are multiplied by, as the
+// screen shows them: its steepness' shade and the shade cast on it (`relief_shade`, of `horizon` and `knob`), its tone
+// `tone` (`tone_of`), and the dark of its gullies' broad hollows and of its rills' floors where it stands `fold` and
+// `rill` high in them. One rule for the ground and for the plants drawn one by one on it (live_map.wgsl, mark.wgsl
+// `foot`), so a wood's crowns take the shade the field under them takes.
+fn dry_shade(slope: f32, horizon: f32, knob: vec2f, tone: f32, fold: f32, rill: f32) -> f32 {
+  return relief_shade(slope, horizon, knob) * tone * hollow_tone(fold) * rill_tone(rill);
 }
 
 // What the colour of the dry ground is multiplied by where the noise of the samples' places is `n` (`TONE_SWAY`).
