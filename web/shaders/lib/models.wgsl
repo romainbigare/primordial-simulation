@@ -317,7 +317,7 @@ fn in_set(s: i32, first: i32, n: i32) -> bool { return s >= first && s < first +
 // as the trunk is: lit on its side toward the sun, darker on the other, by up to `FOOT_LIT` of its colour, and darker
 // by up to `FOOT_DUSK` toward the ground, where the crown and the roots shut the sky out; it runs into the ground over
 // the lowest `FOOT_SINK` of its rise (litter and soil cover the roots' tops), so it never stands on a drawn line.
-const FOOT_FLARE = 2.2; const FOOT_RISE = 0.1; const FOOT_TRUNK = 0.06; const FOOT_FINS = 5.0; const FIN_SHADE = 0.2;
+const FOOT_FLARE = 1.7; const FOOT_RISE = 0.06; const FOOT_TRUNK = 0.06; const FOOT_FINS = 5.0; const FIN_SHADE = 0.2;
 const FOOT_BARK = vec3f(0.09, 0.07, 0.05); const FOOT_LIT = 0.35; const FOOT_DUSK = 0.5; const FOOT_SINK = 0.35;
 
 // The texel `t` of sprite s at `uv` (`g` of it a pixel) with the flared foot of a tree whose kind is `wet` wet: the
