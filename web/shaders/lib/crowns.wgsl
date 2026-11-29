@@ -25,7 +25,7 @@ fn dome_tone(d: vec2f) -> f32 { return 1.0 + DOME_LIT * dome_lit(d) - DOME_RIM *
 // No speck is wider than `SPECK_MOST_M` (a mark is at most 10 m across: lattices.ts `marksOf`): in a program made for
 // draws whose pixels are wider than a speck (draw.wgsl `LEAST_E`) they are compiled out.
 const SPECK_BASE_M = 1.0; const SPECK_TURN = 0.9; const SPECK_JITTER = 0.4;
-const SPECK_LOOK_PX = vec2f(2.0, 4.0); const SPECK_MOST_M = 10.0;
+const SPECK_LOOK_PX = vec2f(1.5, 3.0); const SPECK_MOST_M = 10.0;
 struct Specks { on: f32, tone: f32, own: f32, look: f32 }
 fn specks(at: vec2f, w: f32, share: f32, e: f32, k: i32) -> Specks {
   let none = Specks(min(share, 1.0), 1.0, 0.5, 0.0);

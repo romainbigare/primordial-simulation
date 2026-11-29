@@ -76,9 +76,10 @@ const PATCH_CLUMP_EASE = 0.2; const PATCH_CLUMP_STREAM = 460; const PATCH_PULL =
 // and each kind keeps its share (draw.wgsl `noise_turned`, made even over 0..1).
 const STAND_M = 60.0; const SWARD_STAND_M = 5.0; const STAND_MIX = 0.35;
 // Far away a canopy's tone varies gently: the stands fade into their mean where a pixel takes from `STAND_CALM_E` to
-// twice as many m (by a 500 m scale bar), so only real differences (forest and meadow, leafy and bare, turned and
-// green) show there.
-const STAND_CALM_E = 1.5;
+// twice as many m (a view some kilometres across), so only real differences (forest and meadow, leafy and bare, turned
+// and green) show there. Nearer, a stand shows its kinds' patches where its single trees will show them, so they do
+// not appear as the view comes near.
+const STAND_CALM_E = 8.0;
 // Thin ground is poor: the herbs cover from `THIN_COVER` of their share where the loose ground is `THIN_FROM_M` m deep
 // or less to all of it from `THIN_TO_M` m, so the ground's own colour shows through toward the bed's.
 const THIN_COVER = 0.25; const THIN_FROM_M = 0.05; const THIN_TO_M = 0.5;

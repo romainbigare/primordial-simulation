@@ -161,6 +161,17 @@
         { "name": "river", "about": "a river valley", "at": [26.5, 14.6], "views": [12.0, 3.0, 1.0, 0.3] }
       ]
     },
+    "zoom": {
+      "world": "seed1",
+      "about": "dense forest from far to near on the same ground: the hand-over of the trees from the field to single crowns",
+      "views": [8.0, 6.0, 4.0, 3.0, 2.5, 2.0, 1.7, 1.5, 1.3, 1.0, 0.8, 0.6, 0.4],
+      "cost_views": [6.0, 3.0, 2.0, 1.3, 0.6],
+      "scenes": [
+        { "name": "woodland", "about": "woodland in strong autumn colours", "at": [26.5, 10.5] },
+        { "name": "forest", "about": "a closed forest", "at": [21.63, 16.38] },
+        { "name": "tall", "about": "tall forest", "at": [21.5, 20.5] }
+      ]
+    },
     "plants": {
       "world": "seed1",
       "views": [12.0, 4.0],

@@ -77,8 +77,10 @@ const THING_PX = vec2f(4.0, 8.0);
 fn as_thing(size: f32, e: f32) -> f32 { return ease(THING_PX.x * e, THING_PX.y * e, size); }
 // The same rule for a plant's mark (living or dead), from fewer pixels: a crown is a round blot that reads as a plant
 // from a few pixels on, drawn from its model's small levels, so the marks come in over their field (whose specks are
-// the same crowns, cover_field.wgsl `lattice_field`) from farther than a stone does.
-const CROWN_PX = vec2f(2.5, 6.0);
+// the same crowns, cover_field.wgsl `lattice_field`) from farther than a stone does, and little by little over a
+// wide range of zoom, so no step of a zoom shows a change at once (the specks carry a crown's light and own colour
+// before them, crowns.wgsl `SPECK_LOOK_PX`).
+const CROWN_PX = vec2f(2.5, 9.0);
 fn as_crown(size: f32, e: f32) -> f32 { return ease(CROWN_PX.x * e, CROWN_PX.y * e, size); }
 // Smaller than that, a plant or a stone is still drawn one by one as a speck (cover_field.wgsl `specks`, stone.wgsl
 // `stone_speck`) from `SPECK_PX.x` pixels across, fully from `.y`; under that it melts into its mean.

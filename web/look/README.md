@@ -53,6 +53,11 @@ cut by gullies (12, 4 and 2 m a pixel), a forest where its trees pass from the f
 tall forest and mountains from far (40 and 12 m), the island's middle (85 m), a river valley, an open woodland (6 to
 0.5 m) and sparse low plants on dry ground (4 and 1 m); its cost views are 40, 4 and 1 m a pixel.
 
+The scene set `zoom` stands on `seed1`'s world on dense forest, the same ground from far to near (8, 6, 4, 3, 2.5, 2,
+1.7, 1.5, 1.3, 1, 0.8, 0.6 and 0.4 m a pixel), where the trees pass from the field to single crowns: a woodland in
+autumn colours, a closed forest and a tall forest; its cost views are 6, 3, 2, 1.3 and 0.6 m a pixel. Taken with
+`--scale 2` too, as a phone draws the map at two pixels a css pixel.
+
 The scene set `ground` stands on `seed1`'s world on bare and thin-soil ground from 12 m to 0.4 m a pixel: steep bare
 rock, steep hills of thin soil, the edge of the snow on them, a dry plain and a river valley's side, with the island's
 middle (85 m), the snowy hills from far (40 m) and the bare ground at a confluence (6 to 1 m); its cost views are 40, 4 and 1 m a pixel.
