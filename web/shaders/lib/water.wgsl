@@ -47,9 +47,10 @@ fn surface_seen(g: vec2f, view: vec3f, hidden: f32) -> vec3f {
 }
 
 // A lake's and the sea's ripples in the style (the owner's choice over the waves' tiles, tex.wgsl `waves_read`): their
-// longest wavelength, m, the octaves below it (each half as long), and the slope of each.
+// longest wavelength, m, the octaves below it (each half as long, the last 3 cm: a phone zoomed to 2 cm a pixel sees
+// ripples, not the blur of 25 cm ones), and the slope of each.
 const RIPPLE_LONGEST_M = 8.0;
-const RIPPLE_OCTAVES = 6;
+const RIPPLE_OCTAVES = 9;
 const RIPPLE_SLOPE = 0.05;
 
 // The slope (east, south) of a liquid's surface at the pixel, seen at `e` m a pixel: octaves of ripples fixed
