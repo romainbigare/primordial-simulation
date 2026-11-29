@@ -203,29 +203,42 @@ fn burnt_by(b: BurnAt) -> f32 { return smoothstep(-b.soft, b.soft, b.inside); }
 // ground (`fire_plane`'s wet share) alone, as much of it as the core burnt.
 fn burnt_level(share: f32, at: vec2f) -> f32 { return share_level(share / max(1.0 - fire_plane(2, at).y, 1e-6)); }
 
-// The share of a point of rank `r` (`burn_rank`) in the burnt share `share` of the land at `at` (`burnt_level`), none
-// of it on the saturated ground there (land.wgsl `saturated_at`): eased over no less than `SCAR_MIXED` of the rank
-// either way, a wide zone where a fire's edge broke into burnt and spared ground (burn.wgsl `burnt_floor` draws it as
-// islands), not a cut line.
+// The share of a point of rank `r` (`burn_rank`) in the burnt share `share` of the land at `at` (`burnt_level`), as
+// if none of it were saturated (the caller takes the saturated ground out, `dry_at`): eased over no less than
+// `SCAR_MIXED` of the rank either way, a wide zone where a fire's edge broke into burnt and spared ground (burn.wgsl
+// `burnt_floor` draws it as islands), not a cut line.
 const SCAR_MIXED = 0.12;
 fn under_share(r: vec2f, share: f32, at: vec2f) -> f32 {
   if (share <= 0.0) { return 0.0; }
   let w = max(r.y, SCAR_MIXED);
-  return smoothstep(-w, w, burnt_level(share, at) - r.x) * (1.0 - saturated_at(at));
+  return smoothstep(-w, w, burnt_level(share, at) - r.x);
 }
+// The share of the ground at `at` that can burn: none of the saturated ground (land.wgsl `saturated_at`).
+fn dry_at(at: vec2f) -> f32 { return 1.0 - saturated_at(at); }
 
 // The scar at `at` of what fire did there `f` (`fire_at`) and the burn of god mode there `b` (`burn_at`), seen at `e`
 // m a pixel: the share of the point under it (its share in patches, `under_share`, or the burn's land), how much of it
 // is char, ash and scorched soil (0 where none lies there, burn.wgsl `burnt_floor`).
 fn scar_of(f: FireAt, b: BurnAt, at: vec2f, e: f32) -> vec4f {
   if (f.burnt <= 0.0) { return vec4f(0.0); }
-  let rank = burn_rank(at, e);
-  let patches = under_share(rank, f.rest, at);
-  let burn = burnt_by(b) * (1.0 - saturated_at(at));
+  // (The patches' rank is read where the square's scar lies in patches, the saturated ground where any scar lies, the
+  // scar's age in patches where they hold the point.)
+  var rank = vec2f(0.0);
+  var patches = 0.0;
+  if (f.rest > 0.0) {
+    rank = burn_rank(at, e);
+    patches = under_share(rank, f.rest, at);
+  }
+  var burn = burnt_by(b);
+  if (max(patches, burn) <= 0.0) { return vec4f(0.0); }
+  let dry = dry_at(at);
+  patches *= dry;
+  burn *= dry;
   let scar = max(patches, burn);
   if (scar <= 0.0) { return vec4f(0.0); }
   // (Each part of the scar is as old as its own burn.)
-  let age = select(scar_age(at, rank), b.age, burn > patches);
+  var age = b.age;
+  if (burn <= patches) { age = scar_age(at, rank); }
   // (The core's ash is per m² of the square's land: it lies on the land burnt, its share of it; on a burn of god mode's
   // land, its own square's.)
   let ash = select(f.ash / max(f.burnt, 1e-6), b.ash, burn > patches);

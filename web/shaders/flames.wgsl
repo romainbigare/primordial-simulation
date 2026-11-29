@@ -117,9 +117,10 @@ fn tongues(at: vec2f, t: f32, len: f32, wind: vec2f, e: f32, time: f32) -> vec3f
   // (The zone behind the front: the rank within the depth under the burnt share's level.)
   let across = fwidth(r.x);
   let depth = max(FLAME_DEPTH * f.length, FRONT_PX * e) / e * across;
-  let burnt = under_share(r, f.rest, at);
-  let zone = max(burnt - under_share(r + vec2f(depth, 0.0), f.rest, at), 0.0);
-  let band = max(burnt - under_share(r, f.rest - f.flame, at), 0.0);
+  let dry = dry_at(at);
+  let burnt = under_share(r, f.rest, at) * dry;
+  let zone = max(burnt - under_share(r + vec2f(depth, 0.0), f.rest, at) * dry, 0.0);
+  let band = max(burnt - under_share(r, f.rest - f.flame, at) * dry, 0.0);
   // The tongues stand on the front below the point: the rank rises to the burnt share's level that far south (to first
   // order; a front that runs north and south is read as no less than half as steep).
   let slope = vec2f(dpdx(r.x), dpdy(r.x)) / e;
