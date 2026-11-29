@@ -42,13 +42,17 @@ const TIMED_FRAMES = 4, SCALE_UP_SHARE = 0.8;
 const REST_MS = 150, SHARPEN_MS = 50, TILE_LEAST = 64;
 /** While the view moves (a pan, a pinch, a wheel: the last within `MOVE_REST_MS`), the last picture drawn is shown
  * moved and scaled as the camera did, at each frame (`showMoved`), and nothing heavy is begun on the card: no ground's
- * tile nor layer of its detail sent, and no map drawn anew but on a card that draws a frame at the screen's pixels in
- * `MOVE_DRAW_SHARE` of `FRAME_BUDGET_MS` or less (it is drawn anew at each frame then, as it moves); once the view
- * rests the map is drawn anew. */
-const MOVE_REST_MS = 120, MOVE_DRAW_SHARE = 0.5;
-/** Where no picture shown moved covers the map in view at least as sharp as this share of the screen's pixels along
- * each axis (a zoom out past the pictures of the area about the view), the map is drawn anew at it, at once, as the
- * view moves (`quick`): a sixteenth of the pixels, a sixteenth of the time. */
+ * tile nor layer of its detail sent. On a card that draws a frame at the screen's pixels in `MOVE_DRAW_SHARE` of
+ * `FRAME_BUDGET_MS` or less the map is drawn anew at each frame as it moves; on a slower one it is drawn anew
+ * (`quick`) every `MOVE_REDRAW_MS` as it moves, at the share of the screen's pixels the card draws in that share of
+ * the budget (`moveScale`), so its detail follows the zoom, each new picture coming in over the one shown moved (in
+ * `FADE_MS`, whole before the next: a few pictures a second, no more, which spares the battery); once the view rests
+ * the map is drawn anew. */
+const MOVE_REST_MS = 120, MOVE_DRAW_SHARE = 0.5, MOVE_REDRAW_MS = 250;
+/** The least share of the screen's pixels along each axis a map drawn anew as the view moves is drawn at (`quick`,
+ * `moveScale`): a sixteenth of the pixels, a sixteenth of the time; and where no picture shown moved covers the map in
+ * view at least as sharp as it (a zoom out past the pictures of the area about the view), the map is drawn anew at
+ * once. */
 const QUICK_SCALE = 0.25;
 /** The pictures of the area about a view at rest (`MapView.rings`) are these many times its width, each at the screen's
  * pixels (but those drawn with the view's detail, `MapView.ringScale`): so a view that moves out meets one at most
@@ -215,6 +219,10 @@ export class MapView {
   private frameAt = -Infinity;
   private fadeFrame = 0;
   private movedAt = -Infinity;
+  /** When the map was last drawn anew as the view moves, or the view began to move, ms (`MOVE_REDRAW_MS`), and whether
+   * the card has drawn it. */
+  private movedDrawAt = -Infinity;
+  private movedDrawn = true;
   private moveTimer = 0;
   private sharpTimer = 0;
   /** Whether the GPU's picture is to be drawn anew at the next frame. */
@@ -451,7 +459,12 @@ export class MapView {
   }
 
   /** The view moved now. */
-  private moved(): void { this.movedAt = performance.now(); this.painterMoved(); }
+  private moved(): void {
+    const now = performance.now();
+    if (now - this.movedAt >= MOVE_REST_MS) this.movedDrawAt = now;
+    this.movedAt = now;
+    this.painterMoved();
+  }
 
   private setHover(i: number): void { if (i !== this.hover) { this.hover = i; this.onHover(i); this.redraw(); } }
 
@@ -503,13 +516,16 @@ export class MapView {
     if (held) { /* (stays due) */ } else if (this.gpu && this.gpuDue && moving) {
       // The view moves: on a fast card the map drawn anew whenever the card is free (`MOVE_DRAW_SHARE`); else the last
       // picture moved with it, over those of the area about it (the widest lowest) and of the whole map, at every
-      // frame (a few textured rectangles: it does not wait for the card); where none of them covers the view sharp
-      // enough, the map drawn anew at `QUICK_SCALE` once the card is free (a zoom out past them); and the map drawn
-      // anew once the view rests.
+      // frame (a few textured rectangles: it does not wait for the card); the map drawn anew at `moveScale` once the
+      // card is free, every `MOVE_REDRAW_MS`, or at once where none of them covers the view sharp enough (a zoom out
+      // past them); and the map drawn anew once the view rests.
       const pics = [this.whole, ...[...this.rings].reverse(), this.last];
       const fast = this.scale >= 1 && this.timedMs.length > 0 && this.fullMs <= MOVE_DRAW_SHARE * FRAME_BUDGET_MS;
+      // (One drawn on its cadence goes though the card still draws the frames shown moved, which are cheap: so it comes
+      // on a card that is never quite free as the view moves; but never before the last one drawn anew is whole.)
+      const due = this.movedDrawn && (now - this.movedDrawAt >= MOVE_REDRAW_MS || (!this.gpu.busy && !this.coversView(pics, xs)));
       if (!this.gpu.busy && fast) { this.stopPictures(); this.fade = this.fadeFrom = null; this.drawGpu(this.gpu, xs, this.drawnDpr(), 'whole'); }
-      else if (!this.gpu.busy && !this.coversView(pics, xs)) { this.stopPictures(); this.drawGpu(this.gpu, xs, this.drawnDpr(), 'quick'); }
+      else if (due) { this.stopPictures(); this.movedDrawAt = now; this.drawGpu(this.gpu, xs, this.drawnDpr(), 'quick'); }
       else this.showMoved(this.gpu, pics);
       clearTimeout(this.moveTimer);
       this.moveTimer = window.setTimeout(() => this.redraw(), this.movedAt + MOVE_REST_MS - now + 1);
@@ -546,12 +562,12 @@ export class MapView {
    * `xs`, css px), the layer over them; and the map's classes if they were asked for. While frames take the GPU longer
    * than `FRAME_BUDGET_MS` the map is drawn at fewer pixels than the screen's and stretched onto it: the same picture,
    * softer, as every program chooses its detail by the screen's pixel; once the view rests it is drawn anew at the
-   * screen's pixels (`sharpen`). A frame drawn as the view moves (`moving`) is shown at once, neither sharpened nor
-   * followed by the pictures about the view: a `quick` one at `QUICK_SCALE`, not timed; a `whole` one as the view at
-   * rest (on a fast card, `MOVE_DRAW_SHARE`). */
+   * screen's pixels (`sharpen`). A frame drawn as the view moves (`moving`) is neither sharpened nor followed by the
+   * pictures about the view: a `quick` one at `moveScale`, not timed, comes in over what the screen showed; a `whole`
+   * one as the view at rest (on a fast card, `MOVE_DRAW_SHARE`), shown at once. */
   private drawGpu(gpu: HeldGpu, xs: number[], d: number, moving: 'quick' | 'whole' | null = null): void {
     const { cam: { s, ox, oy } } = this, W = this.gpuCv!.width, H = this.gpuCv!.height, quick = moving === 'quick';
-    const r = quick ? QUICK_SCALE : this.scale, k = d * r, tw = Math.max(1, Math.round(W * r)), th = Math.max(1, Math.round(H * r));
+    const r = quick ? this.moveScale() : this.scale, k = d * r, tw = Math.max(1, Math.round(W * r)), th = Math.max(1, Math.round(H * r));
     // (Drawn into a texture at the screen's pixels too, so a moving view can show it moved, `showMoved`.)
     const picture = this.spare(gpu, this.pictures, tw, th);
     const waiting: string[] = [];
@@ -572,12 +588,13 @@ export class MapView {
     this.drawFire(gpu, p, xs, k, d, [tw, th], waiting);
     p.end();
     this.last = picOf(picture, this.cam, k, this.lookKey());
-    this.present(gpu, moving ? null : this.fadeFrom);
-    if (!moving) this.fadeFrom = null;
+    this.present(gpu, this.fadeFrom);
+    this.fadeFrom = null;
     const squares = this.asked.length ? this.squares() : null;
     if (squares) this.readClasses(gpu, squares);
     gpu.submit();
     if (timer) this.time(timer, r);
+    if (quick) { this.movedDrawn = false; gpu.done().then(() => { this.movedDrawn = true; }); }
     if (moving) return;
     // The ground's detail is held only while the view is close enough to show it.
     detailSeen(this.cellM / (s * d));
@@ -716,14 +733,21 @@ export class MapView {
   }
 
   /** Show on the screen pictures `pics` (those of this look, in order, each over the last) where the camera puts the
-   * squares they hold now, over the map's background; the sharp picture being drawn of the view before is stopped. */
+   * squares they hold now, over the map's background; the sharp picture being drawn of the view before is stopped. A
+   * picture drawn anew as the view moves that is still coming in (`present`) goes on coming in over what it came in
+   * over, moved alike, at the next frames. */
   private showMoved(gpu: Gpu, pics: (Pic | null)[]): void {
     this.stopPictures();
-    this.fade = null;
     cancelAnimationFrame(this.fadeFrame);
-    const look = this.lookKey();
+    const look = this.lookKey(), f = this.fade, a = this.faded();
     this.fadeFrom = pics.filter((p): p is Pic => p?.look === look);
-    this.compose(gpu, this.fadeFrom, 1);
+    if (f && a < 1 && this.last?.look === look) {
+      this.compose(gpu, [...f.from.filter(p => p.look === look), this.last], a);
+      this.redraw();
+    } else {
+      this.fade = null;
+      this.compose(gpu, this.fadeFrom, 1);
+    }
     gpu.submit();
   }
 
@@ -1023,6 +1047,15 @@ export class MapView {
 
   /** The time the flames stand at, ms: while one picture is drawn in tiles, the one it began at (as the flow's signs). */
   private fireTime(): number { return this.land?.flowAt ?? performance.now(); }
+
+  /** The share of the screen's pixels along each axis the map is drawn anew at as the view moves (`quick`): the most
+   * at which the last frames timed would take the card `MOVE_DRAW_SHARE` of `FRAME_BUDGET_MS`, so a frame that follows
+   * the view never waits long for it; no more than the screen's pixels, no less than `QUICK_SCALE` (also where none
+   * was timed). */
+  private moveScale(): number {
+    const fits = this.timedMs.length ? Math.sqrt((MOVE_DRAW_SHARE * FRAME_BUDGET_MS) / Math.max(this.fullMs, 1e-9)) : 0;
+    return Math.min(Math.max(fits, QUICK_SCALE), 1);
+  }
 
   /** Take the time of the frame `timer` timed (`drawGpu`, one at a time), drawn at `r` of the screen's pixels along
    * each axis, and from the mean of the last `TIMED_FRAMES` the share the next frames are drawn at: the largest of
