@@ -715,6 +715,10 @@ fn cover_field(at: vec2f, e: f32, b: Beneath) -> CoverAt {
   // liquid the sward shows as far as its herbs stand out of it (`herbs_out`).
   let wet = field_at(at, WET_LAYER);
   hold = vec4f(hold.xy * min(lit, 1.0), hold.z, hold.w * lit * herbs_out(b.depth, wet));
+  // The low plants as one layer (`LOW_LAYER`) are held as the sward and the low lattices are near, each by the share of
+  // the layer it makes (their plain blends): far away a bush stands where its roots hold, as near.
+  let parts = vec3f(field_at(at, 0).a, field_at(at, 1).a, field_at(at, SWARD_LAYER).a);
+  let low_hold = dot(parts, vec3f(hold.x, hold.y, hold.w)) / max(parts.x + parts.y + parts.z, 1e-6);
   // Under the trees: the sward and the low lattices one by one near, as one layer far (`LOW_FAR_E`).
   let far = ease(LOW_FAR_E, LOW_FAR_FULL_E, e);
   let drift = herb_drift(at, e, b.slope) * herb_mottle(at, e);
@@ -735,7 +739,7 @@ fn cover_field(at: vec2f, e: f32, b: Beneath) -> CoverAt {
     // As they stand at the point (`hold`, `lushed`), in the gaps of the trees' clumps.
     // In the shade of the trees' crowns as the sward is near (`SWARD_SHADE`), so the far and the near tone agree.
     let low = field_smooth(at, LOW_LAYER);
-    let mean = lushed(min(low.a * hold.w, 1.0), b.lush);
+    let mean = lushed(min(low.a * low_hold, 1.0), b.lush);
     var seen = low * (clumped(lc, mean, mean * (1.0 - closed)) / max(low.a, 1e-6));
     // Reeds on soaked ground and at the water's edge stand dense and in their own tint, as near (`sward`), as far as the
     // herbs stand there.
@@ -763,7 +767,7 @@ fn cover_field(at: vec2f, e: f32, b: Beneath) -> CoverAt {
   }
   dst = lattice_field(at, e, STANDS, trees, wide, b, hold[STANDS], dst, tc, 0.0, 0.0);
   // The crowns that stand over the point shade its floor (crag.wgsl `floor_of`).
-  return CoverAt(dst, crowns_here, field_at(at, SHADE_LAYER).w, wet, min(field_at(at, SWARD_LAYER).a, 1.0), lushed(min(field_at(at, LOW_LAYER).a * hold.w, 1.0), b.lush));
+  return CoverAt(dst, crowns_here, field_at(at, SHADE_LAYER).w, wet, min(field_at(at, SWARD_LAYER).a, 1.0), lushed(min(field_at(at, LOW_LAYER).a * low_hold, 1.0), b.lush));
 }
 
 // Lattice l's field `f` at `at`, seen at `e` m a pixel over `b`, its marks' mean widths there `wide` (`WIDE_LAYER`),
