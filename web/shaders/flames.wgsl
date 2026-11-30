@@ -100,6 +100,23 @@ fn line_plume(at: vec2f, column: Line, len: f32, depth: f32, wind: vec2f, e: f32
   return shows * smoke_volume(at, column, len, depth, wind, time);
 }
 
+// A burn of god mode at `at` read without the patches finer than `blur_m` m, and its fire line there: the field's change
+// over a pixel; where a pixel is under `STENCIL_E` m and the burn is alight (`fine`), over a step of `STENCIL_STEP` of
+// `blur_m` instead (the field is a float holding thousands of metres, and its change over a few centimetres is under what a
+// float of that size keeps).
+const STENCIL_E = 0.04; const STENCIL_STEP = 0.2;
+struct BurnLine { b: BurnAt, line: Line }
+fn burn_line(at: vec2f, blur_m: f32, e: f32, fine: bool) -> BurnLine {
+  let s = max(e, blur_m);
+  let b = burn_at(at, s);
+  var g = vec2f(dpdx(b.inside), dpdy(b.inside)) / e;
+  if (fine && e < STENCIL_E && b.live > 0.0) {
+    let h = STENCIL_STEP * s;
+    g = vec2f(burn_at(at + vec2f(h, 0.0), s).inside - b.inside, burn_at(at + vec2f(0.0, h), s).inside - b.inside) / h;
+  }
+  return BurnLine(b, line_of(b.inside, g));
+}
+
 @fragment fn fs(v: Varying) -> @location(0) vec4f {
   pix_origin = fire.frame.xy;
   pix_local = fire.corner.xy + v.px * fire.frame.z;
@@ -111,14 +128,14 @@ fn line_plume(at: vec2f, column: Line, len: f32, depth: f32, wind: vec2f, e: f32
   // The fronts and the zones behind them are read without the patches finer than the flames, `FRONT_SMOOTH`. (The
   // changes over a pixel are taken here, where every pixel of a quad runs.)
   let longest = longest_burn();
-  let b = burn_at(at, max(e, FRONT_SMOOTH * longest));
-  let b_line = line_of(b.inside, vec2f(dpdx(b.inside), dpdy(b.inside)) / e);
+  let burn = burn_line(at, FRONT_SMOOTH * longest, e, true);
+  let b = burn.b;
+  let b_line = burn.line;
   let r = burn_rank(at, max(e, FRONT_SMOOTH * f.length));
   let rank_line = line_of(burnt_level(f.rest, at) - r.x, -vec2f(dpdx(r.x), dpdy(r.x)) / e);
   // (The columns of smoke rise from the fires seen over their whole height.)
   let wide = COLUMN_SMOOTH * SMOKE_Z.y;
-  let b_column = burn_at(at, max(e, wide * longest));
-  let b_column_line = line_of(b_column.inside, vec2f(dpdx(b_column.inside), dpdy(b_column.inside)) / e);
+  let b_column_line = burn_line(at, wide * longest, e, false).line;
   let r_column = burn_rank(at, max(e, wide * f.length));
   let rank_column = line_of(burnt_level(f.rest, at) - r_column.x, -vec2f(dpdx(r_column.x), dpdy(r_column.x)) / e);
   // The fronts inside the burning share (`SWEEP`): how far behind the last front the point lies, as a share of the way
@@ -128,7 +145,7 @@ fn line_plume(at: vec2f, column: Line, len: f32, depth: f32, wind: vec2f, e: f32
   let dry = dry_at(at);
   var light = vec4f(0.0);
   var plume = vec4f(0.0);
-  let speck = ease(EMBER_SPARSE, 1.0, noise(at / EMBER_M + vec2f(0.0, 3.0 * time), 13).x);
+  let speck = ease(EMBER_SPARSE, 1.0, noise_l(lat_axes(EMBER_M, vec2f(0.0, 3.0 * time)), 13).x);
   let specks = mix(EMBER_MEAN, speck, shows_at(EMBER_M, e));
   // (No flame stands on liquid: the ground is read only where a flame may stand.)
   var on_liquid = 1.0;
