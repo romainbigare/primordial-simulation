@@ -201,8 +201,9 @@ function kindOf(s: Sheet, i: number, k: number, r: Float32Array, g: Gather): voi
   // Its leaves left this season and how closed its crown is in leaf: its large plants'. Where they stand bare (no
   // capture area) it is drawn as a dormant crown (`BARE_LEFT`), as closed as that of its largest plants in leaf (its
   // whole frame where none are), so its marks keep their size and show their bare wood.
+  // Its marks draw every group as closed as that (mark.wgsl `plant_of`), so the field counts each group's cover so too.
   const leafy = groups.find(q => q[K.crown] > 0), left = large[K.crown] > 0 ? look.left : Math.min(look.left, BARE_LEFT);
-  const packed = Math.round(left * LEFT_STEPS) + Math.min(leafy ? leafy[K.crown] : 1, 1 - 1e-3);
+  const closed = Math.min(leafy ? leafy[K.crown] : 1, 1 - 1e-3), packed = Math.round(left * LEFT_STEPS) + closed;
   const shape = formOf({ leaf: r[K.leaf], frost: r[K.frost], moist: r[K.moist], seed: r[K.seed] });
   const ofGroups = (plane: number, v: (q: number) => number) => groups.forEach((_, q) => put(plane + k, q, v(q)));
   put(group(P.strips), k & 3, r[K.strips]);
@@ -227,8 +228,8 @@ function kindOf(s: Sheet, i: number, k: number, r: Float32Array, g: Gather): voi
       const pl = groups[q];
       s.tallest[l] = Math.max(s.tallest[l], pl[K.height]);
       s.widest[l] = Math.max(s.widest[l], o.width);
-      // The share of the ground its plants cover, each as closed as its crown.
-      g.paint[l].add(k, order, c, o.covers * stands * pl[K.crown] * look.left, (chances[q] / (a * a)) * o.width * o.width * shadowWidths(o.width), [pl[K.height], mean, stand[2]], o.width);
+      // The share of the ground its plants cover, as closed and as leafy as its marks draw them (`closed`, `left`).
+      g.paint[l].add(k, order, c, o.covers * stands * closed * left, (chances[q] / (a * a)) * o.width * o.width * shadowWidths(o.width), [pl[K.height], mean, stand[2]], o.width);
       g.shed += leavesFalling(o.covers * stands * pl[K.crown], look.left, s.falling);
     });
   });
