@@ -476,7 +476,9 @@ fn colour_on(p: Spot, g: Ground) -> Shaded {
       rgb = mix(rgb, mud + surface_seen(vec2f(0.0), MAP_VIEW, 0.0), pud.wet);
       if (pud.water > 0.0) {
         let deep = lit_by(p.ground * (1.0 - WET_DARK) * MUDDY_WATER * mix(vec3f(1.0), BOG_WATER, peat_of(p)), lit);
-        rgb = mix(rgb, seen_from(mud, pud.depth, pud.tilt, PUDDLE_ATTENUATION, deep, MAP_VIEW), pud.water);
+        // (Its last centimetres at the rim are a film over the mud, not water: `PUDDLE_FILM_M`.)
+        let open = pud.water * ease(0.0, PUDDLE_FILM_M, pud.depth);
+        rgb = mix(rgb, seen_from(mud, pud.depth, pud.tilt + PUDDLE_RIPPLE * ripples(p.e), PUDDLE_ATTENUATION, deep, MAP_VIEW), open);
       }
     }
   }
@@ -516,6 +518,12 @@ const PUDDLE_PX = vec2f(3.0, 8.0); const PUDDLE_FAST = 4.5; const PUDDLE_SLOW = 
 // Kirk 1994, from memory), so its bed shows at its edge and fades into the light the muddy water sends back, the
 // soaked ground's own colour times `MUDDY_WATER` (the suspended mud absorbs the blue most): darker and browner.
 const PUDDLE_WET_DARK = 0.4; const PUDDLE_ATTENUATION = vec3f(30.0, 26.0, 22.0); const MUDDY_WATER = vec3f(0.6, 0.5, 0.38);
+// A puddle's water shallower than `PUDDLE_FILM_M` at its rim is a film over the soaked mud, thinning into it: through
+// muddy water a few centimetres deep the mud still shows (a light path of 2 × 3 cm at 30/m keeps a sixth), so the
+// waterline is no cut edge of opaque water. Its surface takes the ripples of standing liquid (water.wgsl `ripples`) at
+// `PUDDLE_RIPPLE` of their slope: the wind raises smaller waves over a fetch of metres (their height grows as the root
+// of the fetch: Shore Protection Manual 1984), but none lies flat; with neither, a pool drew as a flat brown blob.
+const PUDDLE_FILM_M = 0.03; const PUDDLE_RIPPLE = 0.5;
 // What of spot p is a puddle's: the share its water covers, its depth, m, and its surface's slope (east, south); the
 // share of the soaked mud about it (and under it).
 struct Puddle { water: f32, depth: f32, tilt: vec2f, wet: f32 }
