@@ -91,8 +91,8 @@ const BED_MIDDLE = 1.5;
 // `land.reach.x`, blended across the texels of its stretch); of the channel's line without its bends (its valley's
 // line with its wander, tape/src/ground/bends.rs) and how
 // far the line has swung from the line without bends in its bend there, m, signed as the side its outer bank lies on
-// (`lean`; none where the texels do not hold both lines).
-struct Tiled { h: f32, slope: vec2f, twi: f32, d: f32, d_slope: vec2f, channel: vec2i, ends: f32, water: vec3f, sd: f32, along: f32, lean: f32 }
+// (`lean`; none where the texels do not hold both lines); and the side of the texels it is read from, m.
+struct Tiled { h: f32, slope: vec2f, twi: f32, d: f32, d_slope: vec2f, channel: vec2i, ends: f32, water: vec3f, sd: f32, along: f32, lean: f32, texel: f32 }
 
 // A channel's bends are drawn fully where their wavelength takes at least `BEND_PX.y` pixels of the screen, and not at
 // all under `BEND_PX.x`: a line drawn from afar is several pixels wide, and a bend whose turns are tighter than it is
@@ -201,7 +201,7 @@ fn read_tile(layer: i32, t: vec4f, at: vec2f, spline: bool) -> Tiled {
   // Without the spline, the slope of the heights blended between the four texels.
   let h4 = vec4f(c00.x + c00.y, c10.x + c10.y, c01.x + c01.y, c11.x + c11.y);
   let plain_slope = vec2f(mix(h4.y - h4.x, h4.w - h4.z, f.y), mix(h4.z - h4.x, h4.w - h4.y, f.x)) / texel;
-  if (!spline) { return Tiled(o.x + o.y, plain_slope, o.z, abs(signed), d_slope, channel, ends, water, signed, along, lean); }
+  if (!spline) { return Tiled(o.x + o.y, plain_slope, o.z, abs(signed), d_slope, channel, ends, water, signed, along, lean, texel); }
   // The weights of the texels from i - 1 to i + 2 along each axis, and their slopes.
   let w = catmull_rom(f);
   let dw = catmull_rom_slope(f);
@@ -217,7 +217,7 @@ fn read_tile(layer: i32, t: vec4f, at: vec2f, spline: bool) -> Tiled {
       h += v * vec3f(w[x].x * w[y].y, dw[x].x * w[y].y, w[x].x * dw[y].y);
     }
   }
-  return Tiled(h.x, h.yz / texel, o.z, abs(signed), d_slope, channel, ends, water, signed, along, lean);
+  return Tiled(h.x, h.yz / texel, o.z, abs(signed), d_slope, channel, ends, water, signed, along, lean, texel);
 }
 
 // The level of pond `p` (-1: none), m, and its fetch, m: from the rows of the table under its planes, two ponds a
@@ -276,7 +276,7 @@ fn page_at(at: vec2f) -> vec4f {
 fn ground_at(at: vec2f, spline: bool) -> Tiled {
   let page = page_at(at);
   if (page.x < 0.0) {
-    return Tiled(blended(GROUND, corners(at / land.map.x)).x, vec2f(0.0), 0.0, NO_LIQUID_M, vec2f(0.0), vec2i(-1), NO_LIQUID_M, vec3f(-NO_LIQUID_M, 0.0, 0.0), NO_LIQUID_M, 0.0, 0.0);
+    return Tiled(blended(GROUND, corners(at / land.map.x)).x, vec2f(0.0), 0.0, NO_LIQUID_M, vec2f(0.0), vec2i(-1), NO_LIQUID_M, vec3f(-NO_LIQUID_M, 0.0, 0.0), NO_LIQUID_M, 0.0, 0.0, land.map.x);
   }
   let row = textureLoad(tile_of, vec2i(i32(page.x), 0), 0);
   let shown = with_moved(read_tile(i32(page.x), row, at, spline), i32(page.x), at);
@@ -284,7 +284,7 @@ fn ground_at(at: vec2f, spline: bool) -> Tiled {
   let w = clamp((land.time.x - came) / land.time.y, 0.0, 1.0);
   if (w >= 1.0 || page.y < 0.0) { return shown; }
   let under = with_moved(read_tile(i32(page.y), textureLoad(tile_of, vec2i(i32(page.y), 0), 0), at, spline), i32(page.y), at);
-  return Tiled(mix(under.h, shown.h, w), mix(under.slope, shown.slope, w), mix(under.twi, shown.twi, w), mix(under.d, shown.d, w), mix(under.d_slope, shown.d_slope, w), shown.channel, shown.ends, mix(under.water, shown.water, w), mix(under.sd, shown.sd, w), shown.along, shown.lean);
+  return Tiled(mix(under.h, shown.h, w), mix(under.slope, shown.slope, w), mix(under.twi, shown.twi, w), mix(under.d, shown.d, w), mix(under.d_slope, shown.d_slope, w), shown.channel, shown.ends, mix(under.water, shown.water, w), mix(under.sd, shown.sd, w), shown.along, shown.lean, shown.texel);
 }
 
 // How far edits moved the ground at `at` since the samples the page's ground is made of, m, through the samples'
