@@ -13,7 +13,8 @@ struct Fire {
   // The burns of god mode (web/src/burns.ts `Burns.uniforms`), `BURN_VEC4S` members each: the way downwind (east,
   // south, a unit), how far its head runs ahead of its mean growth and its breadth over its length; how far its mean
   // growth has reached, m (past every square's once it burnt out), the months since it burnt, the share of the soft
-  // tissue it killed and its flames' length, m; the count of the places it grew from; those places, m, two a member.
+  // tissue it killed and its flames' length, m; the count of the places it grew from, the flare of its first moments
+  // (1 as it takes, fading to 0) and how deep its flaming band is, m; those places, m, two a member.
   burns: array<vec4f, 28>,
 }
 // The burns the uniforms hold, the members each takes and the most places each grows from (burns.ts `BURNS`,
@@ -172,10 +173,11 @@ const BURN_WARP = 0.06; const BURN_WARP_M = 600.0; const BURN_WARP_NOISE = 96;
 // inside its burnt land the point lies, m (less than 0: outside; -1e9 where none lies), the spread of that over the
 // pixel's patches, m, whether its front still moves there (1) or the square's share has been taken (0), its flames'
 // length, m, the months since it burnt, the share of the soft tissue on its land it killed (the burn's own), and the
-// ash on the land burnt of its square, kg/m² (the square's own, not blended with the squares about it).
-struct BurnAt { inside: f32, soft: f32, live: f32, length: f32, age: f32, crown: f32, ash: f32 }
+// ash on the land burnt of its square, kg/m² (the square's own, not blended with the squares about it), its flare and the
+// depth of its flaming band, m.
+struct BurnAt { inside: f32, soft: f32, live: f32, length: f32, age: f32, crown: f32, ash: f32, flare: f32, band: f32 }
 fn burn_at(at: vec2f, e: f32) -> BurnAt {
-  var out = BurnAt(-1e9, 1.0, 0.0, 0.0, 0.0, 0.0, 0.0);
+  var out = BurnAt(-1e9, 1.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0);
   // (No burn lies on the four squares about the point: none is read.)
   if (fire.map.x <= 0.0 || dot(fire_plane(3, at), vec4f(1.0)) <= 0.0) { return out; }
   let w = vec2f(ragged(at, e, BURN_WARP_M, 3, BURN_WARP_NOISE), ragged(at, e, BURN_WARP_M, 3, BURN_WARP_NOISE + 1));
@@ -190,9 +192,18 @@ fn burn_at(at: vec2f, e: f32) -> BurnAt {
     let limit = min(play.x, t);
     let scale = BURN_RAGGED * max(limit, BURN_RAGGED_LEAST_M);
     let inside = limit - burn_time(k, at) - scale * n.x;
-    if (inside > out.inside) { out = BurnAt(inside, scale * n.y + 0.5 * e, select(0.0, 1.0, play.x < t), play.w, play.y, play.z, ash); }
+    let more = fire.burns[k * BURN_VEC4S + 2];
+    // (A square's flames go on over its flaming band after its front has taken its share.)
+    if (inside > out.inside) { out = BurnAt(inside, scale * n.y + 0.5 * e, select(0.0, 1.0, play.x < t + more.z), play.w, play.y, play.z, ash, more.y, more.z); }
   }
   return out;
+}
+
+// The longest flames of the burns of god mode, m (none: 0).
+fn longest_burn() -> f32 {
+  var most = 0.0;
+  for (var k = 0; k < BURNS; k++) { most = max(most, fire.burns[k * BURN_VEC4S + 1].w); }
+  return most;
 }
 
 // The share of a point in the burnt land of burn `b` (`burn_at`).
@@ -248,16 +259,27 @@ fn scar_of(f: FireAt, b: BurnAt, at: vec2f, e: f32) -> vec4f {
 // The share of a point under the fresh char of scar `s` (`scar_of`), which scorches the plants standing there.
 fn fresh_char(s: vec4f) -> f32 { return s.x * s.y; }
 
+// The flaming zone behind a front is `FLAME_DEPTH` flame lengths deep, and no less than `FLAME_DEPTH_LEAST` m: a front's
+// depth is its speed times the time a fuel flames, about a flame's length in grass and litter (Byram 1959, Anderson
+// 1969, read), and a crown fire's flames stand as deep as the stand is tall (Alexander and Cruz 2012, read). The plants
+// in it burn.
+const FLAME_DEPTH = 1.5; const FLAME_DEPTH_LEAST = 4.0;
+fn flame_depth(length: f32) -> f32 { return max(FLAME_DEPTH * length, FLAME_DEPTH_LEAST); }
+
 // A plant a front of god mode is passing burns: lit by the flames under it by `PLANT_GLOW_LEAST`, and by up to 1 as its
-// crown burns (the share of the soft tissue its burn killed), in the flames' colour (`PLANT_GLOW`, linear, added); by
-// e^-(m / `BURNING_M`) of the front's run behind it (a crown flames for under a minute, some metres of a front's run:
-// from memory).
-const PLANT_GLOW = vec3f(0.6, 0.19, 0.03); const PLANT_GLOW_LEAST = 0.35; const BURNING_M = 10.0;
+// crown burns (the share of the soft tissue its burn killed), in the flames' colour (`PLANT_GLOW`, linear, added); all
+// through the flaming zone behind the front (`flame_depth`) and fading over as far again (a crown flames for under a
+// minute, some metres of a front's run: from memory).
+const PLANT_GLOW = vec3f(1.0, 0.30, 0.04); const PLANT_GLOW_LEAST = 0.35;
+
+// The depth of the flaming zone behind the front of a burn of god mode `b`, m (`flame_depth`, and as deep as its band).
+fn burn_depth(b: BurnAt) -> f32 { return max(flame_depth(b.length), b.band); }
 
 // The share of the plants burning where the front of a burn of god mode `b` passes (`burn_at`).
 fn burning_of(b: BurnAt) -> f32 {
   if (b.live <= 0.0) { return 0.0; }
-  return burnt_by(b) * exp(-max(b.inside, 0.0) / BURNING_M);
+  let depth = burn_depth(b);
+  return burnt_by(b) * exp(-max(b.inside - depth, 0.0) / depth);
 }
 
 // What fire does to the plants where fire did `f` (`fire_at`), its scar is `s` (`scar_of`) and a burn of god mode is
