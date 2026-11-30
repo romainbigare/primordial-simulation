@@ -273,9 +273,9 @@ export class HeldGpu implements Gpu {
   /** `restored` fills again what the textures held after they were made anew. */
   constructor(private restored: () => void) {}
 
-  /** Open WebGL2 on `canvas`; false where the browser has none. */
-  open(canvas: HTMLCanvasElement): boolean {
-    const g = openWebGl2(canvas, () => this.use(g!, true));
+  /** Open WebGL2 on `canvas` (`alpha`: with transparency); false where the browser has none. */
+  open(canvas: HTMLCanvasElement, alpha: boolean): boolean {
+    const g = openWebGl2(canvas, () => this.use(g!, true), alpha);
     if (g) this.use(g, false);
     return g !== null;
   }
@@ -390,7 +390,7 @@ export class HeldGpu implements Gpu {
 
 /** The page's GPU (`HeldGpu`) on `canvas`, or null where the browser has no WebGL2; `restored` fills again what the
  * textures held after a lost context was given back. */
-export function openGpu(canvas: HTMLCanvasElement, restored: () => void): HeldGpu | null {
+export function openGpu(canvas: HTMLCanvasElement, restored: () => void, alpha = false): HeldGpu | null {
   const g = new HeldGpu(restored);
-  return g.open(canvas) ? g : null;
+  return g.open(canvas, alpha) ? g : null;
 }

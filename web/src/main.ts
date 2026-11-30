@@ -12,6 +12,7 @@ import { CoverSlots, THINGS_PX } from './slots';
 import { Vegetation } from './vegetation';
 import { Fire } from './fire';
 import { God } from './god';
+import { BrushFire } from './brush-fire';
 import { FireFront } from './front';
 import { nearestFrame, setTimeline } from './timeline';
 import { godClasses } from './god-tools';
@@ -90,9 +91,13 @@ const god = new God({
   ground: () => [live?.version ?? 0, land?.told ?? 0], burning: () => fire.playing(),
 }, () => live, godClasses(() => live?.kinds ?? []));
 god.listen($<HTMLCanvasElement>('cv'));
+/** The fire in the Fire tool's brush, over the map (its own canvas and GPU, made when a brush first holds heat). */
+const brushFire = new BrushFire($('cv'));
 map.overlay = (ctx, ox, oy, s) => {
   slots.seen(ox, oy, s);
-  if (live && godOn()) god.draw(ctx, ox, oy, s);
+  const on = live !== null && godOn();
+  if (on) god.draw(ctx, ox, oy, s);
+  if (!brushFire.show(on ? god.fire : null, performance.now(), ox, oy, s, world?.meta.cell_m ?? 1)) map.redraw();
 };
 map.paint = { on: () => godOn() && god.toolOn(), direct: () => !god.aiming(), start: (x, y) => live !== null && godOn() && !god.aiming() && god.start(x, y), move: (x, y) => god.move(x, y), end: () => god.end() };
 /** The GPU that draws the map (null: none yet, or the page cannot draw it). */

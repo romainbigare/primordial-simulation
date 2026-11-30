@@ -1,5 +1,5 @@
 // What god mode draws over the map (god.ts `draw`): the round brush at its true size, the sight on a phone, the heat
-// it holds as a ring that fills (its fire is god-fire.ts's), a lake's water as it is dug, the brush's size beside it,
+// it holds as a ring that fills (its fire is brush-fire.ts's), a lake's water as it is dug, the brush's size beside it,
 // and the reason a tool cannot act there.
 
 /** The width of the ring that shows the heat held under the brush, css px. */
