@@ -102,7 +102,8 @@ const CARPET_M = array<f32, CARPETS>(1.5, 1.5, 3.0, 3.0, 3.0, 3.0, 3.0, 3.0, 2.0
 fn carpet_m(c: i32) -> f32 { return CARPET_M[c]; }
 
 // The fire's strip (web/textures/fire.jpg, after the carpets): its first layer four sprites a quarter each, their
-// density alone (two flame tongues, two puffs of smoke: flames.wgsl), its second a photograph of burnt ground (burn.wgsl).
+// density alone (two flame tongues, two puffs of smoke), which the page no longer draws (the flames are made from noise,
+// flame.wgsl), its second a photograph of burnt ground (burn.wgsl).
 const FIRE_FROM = CARPETS_FROM + CARPETS;
 // The water's strip (web/textures/water.png, after the fire's): numbers, not colours. Its first layer a surface of
 // small waves, its slope east and south (0.5 flat, `WAVE_RANGE` either way) and the light it focuses on a bed

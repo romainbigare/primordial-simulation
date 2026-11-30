@@ -69,7 +69,7 @@ const CUT = 128;
 /** The detail's texels are sRGB: the GPU reads them as light, and blends and filters them in light (tex.wgsl). */
 const DETAIL_FORMAT = 'rgba8unorm-srgb';
 /** Of each group, the layers of a strip that hold numbers, not colours, from its first: the fire's flames and puffs
- * (its first layer, flames.wgsl `fire_sprite`), the water's slopes, caustics and foam (all, river_water.wgsl) and the
+ * (its first layer, which the page does not draw any more: see textures/SOURCES.md), the water's slopes, caustics and foam (all, river_water.wgsl) and the
  * heights of what stands in water (all, tex.wgsl), which detail-worker.ts writes so that they read back as those
  * numbers. */
 const NUMBER_LAYERS: Partial<Record<StripGroup, number>> = { fire: 1, water: Infinity, heights: Infinity };

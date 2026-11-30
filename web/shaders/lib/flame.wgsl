@@ -30,18 +30,17 @@ fn in_zone(m: f32, len: f32, depth: f32) -> f32 { return ease(-FLAME_LEAD * len,
 // flame lengths. A tongue is `TONGUE_LOW` to `TONGUE_LOW + TONGUE_SPAN` flame lengths tall and `TONGUE_WIDTH` of its
 // height across at its foot; it sways by `TONGUE_SWAY` of its height at `SWAY_HZ` times a second and its height
 // changes by `PULSE` of itself at `PULSE_HZ`, and each stands bent by `TONGUE_BENT` of its sway either way. The turbulence that eats its edges (`EDGE`) is noise `EDGE_SIZE.x` flame
-// lengths across and `EDGE_SIZE.y` tall, with a finer one `EDGE_FINER` times smaller, flowing up `EDGE_RISE` flame lengths a second
+// lengths across and `EDGE_SIZE.y` tall, with `EDGE_OCTAVES` finer ones each `EDGE_FINER` times smaller and `EDGE_FALL` as strong (as many as the pixel shows), flowing up `EDGE_RISE` flame lengths a second
 // (streams from `FLAME_NOISE`); each tongue's own draws are the stream `TONGUE_NOISE`.
 const TONGUE_CELL = 0.5; const FOOT_SPREAD = 0.7; const FLAME_TAPER = 0.5; const FLAME_REACH = 1.75;
 const TONGUE_LOW = 0.5; const TONGUE_SPAN = 0.9; const TONGUE_WIDTH = 0.6; const TONGUE_SWAY = 0.25; const SWAY_HZ = 0.7;
 const PULSE = 0.18; const PULSE_HZ = 0.9; const TONGUE_BENT = 1.2;
-const EDGE = 1.2; const EDGE_SIZE = vec2f(0.16, 0.5); const EDGE_FINER = 2.2; const EDGE_RISE = 1.5; const FLAME_NOISE = 41; const TONGUE_NOISE = 71;
-// Deeper in the zone fewer of the feet carry a flame (`TONGUE_SPARSE` of them at its far edge), in patches
-// `PATCH_FLAMES` flame lengths across, and the flames burn cooler (by `FLAME_COOL` at the far edge); a tongue's base rounds
+const EDGE = 1.2; const EDGE_SIZE = vec2f(0.16, 0.5); const EDGE_FINER = 2.2; const EDGE_OCTAVES = 3; const EDGE_FALL = 0.6; const EDGE_RISE = 1.5; const FLAME_NOISE = 41; const TONGUE_NOISE = 71;
+// Deeper in the zone fewer of the feet carry a flame (`TONGUE_SPARSE` of them at its far edge), and the flames burn cooler (by `FLAME_COOL` at the far edge); a tongue's base rounds
 // off `TONGUE_BASE` of its height below its foot. A tongue's light takes `FLAME_OPAQUE` of what is behind it; the gain of
 // the light.
-const TONGUE_SPARSE = 0.2; const PATCH_FLAMES = 6.0; const FLAME_COOL = 0.35; const TONGUE_BASE = 0.1;
-const FLAME_OPAQUE = 0.7; const FLAME_GAIN = 1.3;
+const TONGUE_SPARSE = 0.2; const FLAME_COOL = 0.35; const TONGUE_BASE = 0.06;
+const FLAME_OPAQUE = 0.8; const FLAME_GAIN = 1.3;
 
 // The heat of a flame, 0 (out) to 1.2 (white), as its colour, the screen's shares: the glow of an ember, dark red, red
 // orange, yellow and a white-yellow core, as a flame of burning wood glows at about 1400 K at its foot and cools to
@@ -78,8 +77,12 @@ fn flame_volume(at: vec2f, line: Line, flame_m: f32, depth: f32, lean: vec2f, e:
   let size = EDGE_SIZE * len;
   let rise = vec2f(0.0, time * EDGE_RISE);
   var eaten = noise_l(lat(mat2x2f(1.0 / size.x, 0.0, 0.0, 1.0 / size.y), rise), FLAME_NOISE).x;
-  if (shows_at(size.x / EDGE_FINER, e) > 0.0) { eaten += 0.6 * noise_l(lat(mat2x2f(EDGE_FINER / size.x, 0.0, 0.0, EDGE_FINER / size.y), EDGE_FINER * rise), FLAME_NOISE + 1).x; }
-  let patchy = noise_l(lat_axes(PATCH_FLAMES * len, vec2f(0.0)), FLAME_NOISE + 2).x;
+  var finer = 1.0;
+  for (var o = 1; o <= EDGE_OCTAVES; o++) {
+    finer *= EDGE_FINER;
+    if (shows_at(size.x / finer, e) <= 0.0) { break; }
+    eaten += pow(EDGE_FALL, f32(o)) * noise_l(lat(mat2x2f(finer / size.x, 0.0, 0.0, finer / size.y), finer * rise), FLAME_NOISE + o).x;
+  }
   let l = lat_axes(cell, vec2f(0.0));
   let rows = i32(ceil(reach / cell)) + 1;
   var light = vec3f(0.0);
@@ -92,9 +95,9 @@ fn flame_volume(at: vec2f, line: Line, flame_m: f32, depth: f32, lean: vec2f, e:
       // The tongue's foot from the pixel, m (east and south), and its zone.
       let foot = (vec2f(c) + (0.5 - 0.5 * FOOT_SPREAD) + FOOT_SPREAD * r.xy - l.f) * cell;
       let m = line.m + dot(line.n, foot);
-      // (Deeper in the zone fewer of the feet carry a flame, in patches: `TONGUE_SPARSE` of them at its far edge.)
+      // (Deeper in the zone fewer of the feet carry a flame: `TONGUE_SPARSE` of them at its far edge.)
       let deep = clamp(m / depth, 0.0, 1.0);
-      let carries = mix(1.0, TONGUE_SPARSE, ease(0.0, 0.8, deep)) * (1.0 + 0.8 * patchy) - byte_of(lowbias(l.i + c, TONGUE_NOISE + 1), 0u);
+      let carries = mix(1.0, TONGUE_SPARSE, ease(0.0, 0.8, deep)) - byte_of(lowbias(l.i + c, TONGUE_NOISE + 1), 0u);
       let zone = in_zone(m, len, depth);
       if (zone <= 0.0 || carries <= 0.0) { continue; }
       let tall = len * (TONGUE_LOW + TONGUE_SPAN * r.z) * (1.0 - FLAME_TAPER * deep) * (1.0 + PULSE * sin(6.2832 * (PULSE_HZ * time + r.w)));
@@ -153,7 +156,7 @@ fn sparks(at: vec2f, line: Line, len: f32, depth: f32, wind: vec2f, e: f32, time
 // rises, dark with soot near the flames and paler as it thins (`SMOKE_HIGH_RGB`), lit orange from below by them
 // (`SMOKE_LIT_Z` flame lengths). Its noise streams
 // start at `SMOKE_NOISE`.
-const SMOKE_STEPS = 8; const SMOKE_Z = vec2f(0.7, 14.0); const SMOKE_LEAN = 0.25; const SMOKE_LEAN_MOST = 1.2;
+const SMOKE_STEPS = 6; const SMOKE_Z = vec2f(0.7, 14.0); const SMOKE_LEAN = 0.25; const SMOKE_LEAN_MOST = 1.2;
 const SMOKE_BILLOW = 1.5; const SMOKE_SPREAD = 0.3; const SMOKE_RISE = 3.0; const SMOKE_OPAQUE = 0.9; const SMOKE_LIT_Z = 1.2; const SMOKE_NOISE = 61;
 const SMOKE_NEAR_RGB = vec3f(0.10, 0.09, 0.085); const SMOKE_HIGH_RGB = vec3f(0.34, 0.32, 0.31); const SMOKE_LIT_RGB = vec3f(0.55, 0.2, 0.04);
 fn smoke_volume(at: vec2f, line: Line, len: f32, depth: f32, wind: vec2f, time: f32) -> vec4f {
@@ -178,7 +181,7 @@ fn smoke_volume(at: vec2f, line: Line, len: f32, depth: f32, wind: vec2f, time: 
     let size = SMOKE_BILLOW * len + spread;
     let foot = at - z * view;
     let q = vec2f(foot.x, foot.y + z - SMOKE_RISE * time) / size;
-    let billow = 0.5 + 0.5 * noise(q, SMOKE_NOISE).x + 0.25 * noise(2.1 * q, SMOKE_NOISE + 1).x;
+    let billow = 0.55 + 0.6 * noise(q, SMOKE_NOISE).x;
     let thin = 1.0 - ease(0.4 * SMOKE_Z.y, SMOKE_Z.y, z / len);
     let seen = 1.0 - exp(-SMOKE_OPAQUE * ease(0.3, 0.9, billow) * thin * zone * (SMOKE_Z.y - SMOKE_Z.x) / f32(SMOKE_STEPS));
     smoke += open * seen * mix(mix(SMOKE_NEAR_RGB, SMOKE_HIGH_RGB, ease(SMOKE_Z.x * len, SMOKE_Z.y * len, z)), SMOKE_LIT_RGB, exp(-z / (SMOKE_LIT_Z * len)));

@@ -7,7 +7,6 @@ import { World, YEAR_MONTHS, decode } from './data';
 import { AGE_SLACK, BURNS, BURN_VEC4S, Burns } from './burns';
 import { Draw, Gpu, Texture, Uniforms, notMade } from './gpu';
 import { half } from './canopy';
-import { groundDetail } from './detail';
 import type { MapLook } from './field-window';
 
 /** What fire did on each square, a number a square (the core's layers, `LAYERS`). */
@@ -192,7 +191,7 @@ export class Fire {
     this.smokeDue = false;
   }
 
-  /** The bindings fire.wgsl (and the sprites and photograph of tex.wgsl) read on `gpu` for a draw of the Earth view
+  /** The bindings fire.wgsl read on `gpu` for a draw of the Earth view
    * whose pixels lie as `frame` says (field-window.ts `frameOf`), at time `now` (performance.now, ms); null when nothing of
    * fire is known. */
   binds(gpu: Gpu, frame: number[], now: number): Draw['binds'] | null {
@@ -205,7 +204,7 @@ export class Fire {
     const burns = this.burns.uniforms(now, this.last[5]);
     for (let k = 0; k < burns.length; k += 4) u.vec4(...burns.slice(k, k + 4));
     if (!this.noSmoke) { this.noSmoke = gpu.texture('fire', 1, 1, SMOKE_FORMAT); gpu.write(this.noSmoke, new Uint8Array(4)); }
-    return { 20: groundDetail(gpu), 21: 'tile', 25: this.tex, 26: 'smooth', 27: u.buffer, 28: this.smoke && !this.smokeDue ? this.smoke : this.noSmoke };
+    return { 25: this.tex, 26: 'smooth', 27: u.buffer, 28: this.smoke && !this.smokeDue ? this.smoke : this.noSmoke };
   }
 
   /** The bindings fire.wgsl reads on `gpu` in the ground's draws (land.wgsl, lib/burn.wgsl), as `binds`; where no fire

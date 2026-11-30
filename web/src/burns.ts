@@ -34,10 +34,11 @@ const FRONT_M_S = 30, FRONT_LEAST_MS = 4000, FRONT_MOST_MS = 15000;
 const FRONT_FPS = 20;
 /** A burn flares as it takes (fire.wgsl `BurnAt.flare`): 1 at its start, dying away by e^-(t / this) over this many ms. */
 const FLARE_MS = 1500;
-/** The flames of a burn stand over the ground this many s of its play behind its front (fire.wgsl `BurnAt.band`): the
- * band burning is as deep as the front runs in that time, so a front that sweeps a county in seconds is a wide wall of
- * fire, not a line. */
-const FLAME_BAND_S = 0.5;
+/** The flames of a burn stand over the ground this many s of its play behind its front, and no more than this many of
+ * their lengths deep (fire.wgsl `BurnAt.band`): the band burning is as deep as the front runs in that time, so a front
+ * that sweeps a county in seconds is a wide wall of fire, not a line, but a grass fire's wall is thin and a forest's
+ * thick. */
+const FLAME_BAND_S = 0.5, FLAME_BAND_LENGTHS = 40;
 /** A square's months since it last burnt are told to within this many months (the tape's levels are a 255th of the
  * layer's top). */
 export const AGE_SLACK = 0.5;
@@ -154,13 +155,13 @@ export class Burns {
   /** The burns as fire.wgsl reads them (`Fire.burns`) at time `now` (performance.now, ms) in the world's month `month`:
    * of each, the way downwind, its head's lead and its breadth; how far its front has reached (m), the months since it
    * burnt, the share of the soft tissue it killed and its flames' length (m); the count of its places, its flare
-   * (`FLARE_MS`) and how deep its flaming band is (m, `FLAME_BAND_S`); and its places (m). */
+   * (`FLARE_MS`) and how deep its flaming band is (m, `FLAME_BAND_S`, `FLAME_BAND_LENGTHS`); and its places (m). */
   uniforms(now: number, month: number): number[] {
     const out = new Array<number>(BURNS * BURN_VEC4S * 4).fill(0);
     this.list.forEach((b, k) => {
       const reach = b.over ? PASSED_M : b.end * Math.min(Math.max((now - b.begun) / b.ms, 0), 1);
       const seeds = Array.from({ length: SEEDS }, (_, s) => b.seeds[s] ?? [0, 0]).flat();
-      const flare = b.over ? 0 : Math.exp(-Math.max(now - b.begun, 0) / FLARE_MS), band = (FLAME_BAND_S * b.end * 1000) / b.ms;
+      const flare = b.over ? 0 : Math.exp(-Math.max(now - b.begun, 0) / FLARE_MS), band = Math.min((FLAME_BAND_S * b.end * 1000) / b.ms, FLAME_BAND_LENGTHS * b.length);
       out.splice(k * BURN_VEC4S * 4, BURN_VEC4S * 4, ...b.way, b.ahead, b.breadth, reach, this.since(b, month), b.crown, b.length, b.seeds.length, flare, band, 0, ...seeds);
     });
     return out;
