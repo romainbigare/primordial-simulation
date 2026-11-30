@@ -379,7 +379,7 @@ fn marks_thick(l: i32, at: vec2f, c: Clumps, lush: f32) -> f32 {
   let own = min(select(field_at(at, l).a, trees, l == STANDS), 1.0);
   let left = select(1.0 - trees, 1.0, l == STANDS);
   var cl = c;
-  if (l == STANDS) { cl = crowned(c, field_at(at, WIDE_LAYER)[STANDS]); } else { cl = low_rank(c); }
+  if (l == STANDS) { cl = crowned(c, field_at(at, WIDE_LAYER)[STANDS], trees); } else { cl = low_rank(c); }
   let near = lushed(own, lush) * left;
   return max(cl.fill, near) * clump_ramp(cl.rank, clump_line(cl, near)) / max(own * left, 1e-6);
 }
@@ -388,8 +388,9 @@ fn marks_thick(l: i32, at: vec2f, c: Clumps, lush: f32) -> f32 {
 // as lush as `lush`, as the field draws them (cover_field.wgsl `cover_field`): a low plant there stands in their
 // shade, as the sward does (`SWARD_SHADE`).
 fn crowns_over(at: vec2f, c: Clumps, lush: f32) -> f32 {
-  let crowns = lushed(min(field_at(at, STANDS).a, 1.0), lush);
-  return clumped(crowned(c, field_at(at, WIDE_LAYER)[STANDS]), crowns, crowns);
+  let trees = min(field_at(at, STANDS).a, 1.0);
+  let crowns = lushed(trees, lush);
+  return clumped(crowned(c, field_at(at, WIDE_LAYER)[STANDS], trees), crowns, crowns);
 }
 
 // The mark of a living plant of cell k of lattice l (`decide`), or that none claims the cell (its dead tree is decided
