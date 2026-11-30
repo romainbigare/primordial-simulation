@@ -243,7 +243,23 @@ fn soil_detail(p: Spot) -> vec3f {
   }
   // A channel's gravel and cobbles where the bed's stones lie (things.wgsl).
   out = bed_photos(out, p);
-  return out;
+  return out * soil_grain(p.e, open);
+}
+
+// Bare soil is mottled at every scale: clods, crusts, grit and the stones' fines lie lighter and darker over it, so
+// the ground photographed from above looks alike over a wide span of scales (Mark and Aronson 1984). Its photographs
+// show the mottle finer than they are; coarser, it is `SOIL_GRAIN` of its lightness either way in octaves
+// `SOIL_GRAIN_M` m across, each as far as it shows (draw.wgsl `shows_at`), over the open ground `open`. So bare ground
+// keeps a grain between afar, where none shows and its colour is the world's, and near (it read smooth and blurred
+// from 0.75 to 0.2 m a pixel).
+const SOIL_GRAIN = 0.22; const SOIL_GRAIN_M = vec3f(3.0, 1.0, 0.33); const SOIL_GRAIN_STREAM = 370;
+fn soil_grain(e: f32, open: f32) -> f32 {
+  var g = 0.0;
+  for (var k = 0; k < 3; k++) {
+    let shown = shows_at(SOIL_GRAIN_M[k], e);
+    if (shown > 0.0) { g += shown * noise_l(lat_turned(SOIL_GRAIN_M[k], vec2f(0.37 * f32(k))), SOIL_GRAIN_STREAM + k).x; }
+  }
+  return 1.0 + SOIL_GRAIN * open * g;
 }
 
 // The images of a deposit (colour.wgsl `laid_share`) on the share `open` of spot p's ground in the open and not peat,
