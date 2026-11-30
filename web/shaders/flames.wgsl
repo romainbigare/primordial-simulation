@@ -6,11 +6,10 @@
 // down the low wind far from them (the core's, fire.wgsl `FireAt.wind`). Light the flames give is added to the map's
 // colour; smoke covers it. Colours are the screen's shares, 0..1, premultiplied.
 
-// A flame of length L leans with the wind by tan θ = `LEAN` u / √(g L) (u the wind, g `GRAVITY`, water.wgsl: a flame's lean goes
-// with its Froude number, Albini 1981, read), held to `LEAN_MOST`. Flames show as flames from `FLAME_PX.x` pixels tall
+// Flames show as flames from `FLAME_PX.x` pixels tall
 // (the map's angled view draws them `MAP_VIEW.y` as tall as they are), fully from `FLAME_PX.y`; the front they stand
 // on is read without the patches finer than `FRONT_SMOOTH` of their length: a flame's foot spans those.
-const LEAN = 1.4; const LEAN_MOST = 1.7; const FLAME_PX = vec2f(4.0, 10.0); const FRONT_SMOOTH = 0.5;
+const FLAME_PX = vec2f(4.0, 10.0); const FRONT_SMOOTH = 0.5;
 // A burn of god mode flares as it takes: its flames are `FLARE_GAIN` times as long at first (fire.wgsl `BurnAt.flare`).
 const FLARE_GAIN = 1.5;
 // A fire line glows over the ground about it: bright over its zone, whose width is no less than `GLOW_PX` pixels (a
@@ -69,11 +68,6 @@ const SMOKE_LIT = 0.5; const SMOKE_LIT_M = 400.0;
 // The smoke's texture: noise `SMOKE_TEXTURE_M` across, its billows `SMOKE_BILLOWS` times smaller, moving with the wind.
 const SMOKE_TEXTURE_M = 900.0; const SMOKE_BILLOWS = 3.0;
 
-// The wind's lean of flames `len` m long (tan of the angle from the upright, east and south).
-fn flame_lean(wind: vec2f, len: f32) -> vec2f {
-  return clamp(LEAN * wind / sqrt(GRAVITY * max(len, 0.01)), vec2f(-LEAN_MOST), vec2f(LEAN_MOST));
-}
-
 // What a fire line gives at `at`, its flames `len` m long over a zone `depth` m deep, seen at `e` m a pixel at time
 // `time` s: its flames where they show and the glow of its zone and ahead of it, and the sparks over it: the light and
 // how much of the map it hides.
@@ -86,7 +80,7 @@ fn line_light(at: vec2f, line: Line, len: f32, depth: f32, wind: vec2f, e: f32, 
   if (glow > 0.0) { glow *= GLOW_FLICKER.x + GLOW_FLICKER.y * noise(at / max(len, GLOW_FLICKER_PX * e) + vec2f(0.0, time * GLOW_HZ), 18).x; }
   var light = vec4f(FRONT_GLOW * GLOW_RGB * glow * mix(1.0, FLAME_GLOW, shown), 0.0);
   if (shown > 0.0) {
-    light += shown * flame_volume(at, line, len, depth, flame_lean(wind, len), e, time);
+    light += shown * flame_volume(at, line, len, depth, flame_lean(wind, len), vec4f(0.0), TONGUE_CELL, e, time);
     light = vec4f(light.rgb + shown * sparks(at, line, len, depth, wind, e, time), light.a);
   }
   return light;

@@ -342,8 +342,9 @@ const FENCE_POLL_MS = 4;
 /** Nanoseconds in a millisecond (the card's timer counts nanoseconds). */
 const NS_A_MS = 1e6;
 
-/** WebGL2 on `canvas`, or null where the browser has none; `restored` redraws after a lost context comes back. */
-export function openWebGl2(canvas: HTMLCanvasElement, restored: () => void): Back | null {
-  const gl = canvas.getContext('webgl2', { alpha: false, antialias: false, depth: false, premultipliedAlpha: true });
+/** WebGL2 on `canvas`, or null where the browser has none; `restored` redraws after a lost context comes back; `alpha`:
+ * the canvas has transparency (premultiplied), so what is drawn on it lies over the page under it. */
+export function openWebGl2(canvas: HTMLCanvasElement, restored: () => void, alpha = false): Back | null {
+  const gl = canvas.getContext('webgl2', { alpha, antialias: false, depth: false, premultipliedAlpha: true });
   return gl ? new WebGl2(gl, canvas, restored) : null;
 }
