@@ -15,7 +15,8 @@ const SATURATE = 0.35; const CONTRAST = 0.15; const LIFT = 0.06;
 const RELIEF = 2.0; const AMBIENT = 0.30; const LIT_TOP = 1.7;
 // Steep ground is darker whichever way it faces, by up to `STEEP_SHADE` from a slope of `STEEP_SLOPES.x` (rise over
 // run) to `STEEP_SLOPES.y`: a ridge that runs along the light, whose two sides it lights alike, still shows its sides.
-// Ground the light does not reach, in the shade of higher ground toward it, is darkened to `CAST_SHADE`: where the
+// Ground the light does not reach, in the shade of higher ground toward it, is lit by the sky alone, `CAST_SHADE` of the
+// light on lit flat ground whichever way it faces (the sun no longer lights its slope: `sun_on`): where the
 // slope up to that ground (rock.wgsl `Laid.horizon`) passes the light's rise, eased from `CAST_EDGE.x` under it to
 // `CAST_EDGE.y` over it (a soft edge: the sun is a disc and the air scatters its light). The relief finer than the
 // samples (relief.wgsl) raises a knob toward the light and lowers a hollow: the slope up to the shading ground falls by
@@ -23,7 +24,7 @@ const RELIEF = 2.0; const AMBIENT = 0.30; const LIT_TOP = 1.7;
 // breaks into lit knobs and dark hollows. The edge widens by the knobs' change over `CAST_KNOB_PX` pixels: a knob of a
 // few pixels would break it into a pixel's steps.
 const STEEP_SHADE = 0.6; const STEEP_SLOPES = vec2f(0.03, 0.7);
-const CAST_SHADE = 0.62; const CAST_EDGE = vec2f(-0.10, 0.06); const CAST_REACH_M = 60.0; const CAST_KNOB_PX = 3.0;
+const CAST_SHADE = 0.8; const CAST_EDGE = vec2f(-0.10, 0.06); const CAST_REACH_M = 60.0; const CAST_KNOB_PX = 3.0;
 // Ground of one colour over kilometres is not of one tone: the Earth view lightens and darkens it by up to `TONE_SWAY`
 // either way over the noise of the samples' places (rock.wgsl `sample_place`, from hundreds of metres to a kilometre),
 // as a painted map's wash is uneven.
@@ -175,10 +176,18 @@ fn relief_light(x: f32) -> f32 {
 // ground toward the light is `horizon` and the fine relief raises the point `knob.x` m, that changing by `knob.y` m
 // across a pixel: its steepness' shade and the shade cast on it (`STEEP_SHADE`, `CAST_SHADE`).
 fn relief_shade(slope: f32, horizon: f32, knob: vec2f) -> f32 {
-  let wide = CAST_KNOB_PX * knob.y / CAST_REACH_M;
-  let unlit = smoothstep(CAST_EDGE.x - wide, CAST_EDGE.y + wide, horizon - knob.x / CAST_REACH_M - LIGHT.z / length(LIGHT.xy));
-  return mix(1.0, STEEP_SHADE, smoothstep(STEEP_SLOPES.x, STEEP_SLOPES.y, slope)) * mix(1.0, CAST_SHADE, unlit);
+  return mix(1.0, STEEP_SHADE, smoothstep(STEEP_SLOPES.x, STEEP_SLOPES.y, slope)) * mix(1.0, CAST_SHADE, cast_unlit(horizon, knob));
 }
+// How far ground of horizon `horizon` and fine relief `knob` (`relief_shade`) lies in the shade higher ground casts,
+// 0 (lit) .. 1.
+fn cast_unlit(horizon: f32, knob: vec2f) -> f32 {
+  let wide = CAST_KNOB_PX * knob.y / CAST_REACH_M;
+  return smoothstep(CAST_EDGE.x - wide, CAST_EDGE.y + wide, horizon - knob.x / CAST_REACH_M - LIGHT.z / length(LIGHT.xy));
+}
+// The sun's light on ground of slope `g` made `k` times steeper (`hill_shade`) where it lies in the cast shade as far as
+// `unlit` (`cast_unlit`): there the sun does not reach it, and its slope's turn to the sun is no longer seen (the shade
+// itself is `relief_shade`'s).
+fn sun_on(g: vec2f, k: f32, unlit: f32) -> f32 { return mix(hill_shade(g, k), 1.0, unlit); }
 
 // What the Earth view's colours of dry ground of slope `slope` (rise over run, as drawn) are multiplied by, as the
 // screen shows them: its steepness' shade and the shade cast on it (`relief_shade`, of `horizon` and `knob`), its tone

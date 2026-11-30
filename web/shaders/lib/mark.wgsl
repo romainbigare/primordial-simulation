@@ -107,8 +107,9 @@ fn foot(at: vec2f) -> Foot {
   // (The tiles' slope as the map reads it, `Cover.seen`.y, with the relief finer than them.)
   let slope = g.slope + fine.slope;
   let k = EXAGGERATE * cover.seen.y;
-  let lit = filled(relief_light(snow_lit(hill_shade(slope, k), snow)), fill_shade(slope, k));
-  let shade = dry_shade(length(slope) * cover.seen.y, laid.horizon, vec2f(fine.knob.x, fine.knob.y * e), tone_of(sample_place(at, e).n), fine.fold, fine.rill);
+  let knob = vec2f(fine.knob.x, fine.knob.y * e);
+  let lit = filled(relief_light(snow_lit(sun_on(slope, k, cast_unlit(laid.horizon, knob)), snow)), fill_shade(slope, k));
+  let shade = dry_shade(length(slope) * cover.seen.y, laid.horizon, knob, tone_of(sample_place(at, e).n), fine.fold, fine.rill);
   return Foot(st.depth, saturated_of(g, at), snow, st.snow_m, lush, lit, shade);
 }
 

@@ -171,7 +171,7 @@ fn land_spots(at: vec2f, e: f32) -> Spots {
   }
   p.z = g.h;
   p.slope = length(g.slope) * look.x;
-  p.shade = hill_shade(g.slope, EXAGGERATE * look.x);
+  p.shade = sun_on(g.slope, EXAGGERATE * look.x, cast_unlit(laid.horizon, vec2f(fine.knob.x, fine.knob.y * e)));
   p.fill = fill_shade(g.slope, EXAGGERATE * look.x);
   p.loose = loose;
   // How lush the ground is (lush.wgsl `lush_of`): on the tiles' slope and in its gullies, as the marks read it, and
