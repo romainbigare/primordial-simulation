@@ -77,11 +77,17 @@ fn clumps_at(at: vec2f, e: f32) -> Clumps {
 // The clumps of the low plants: the rank turned over (`Clumps`), so they take the gaps the trees leave.
 fn low_rank(c: Clumps) -> Clumps { return Clumps(1.0 - c.rank, -c.slope, c.edge, c.shows, c.bumps, LOW_FILL, LOW_BUMP, LOW_SOFT); }
 
-// The trees' clumps `c` where their crowns are `w` m across: their edge eased over `CANOPY_EDGE` crowns either way at
-// least, of no less than `CANOPY_EDGE_M` (in the rank's units, by its change across a metre).
-fn crowned(c: Clumps, w: f32) -> Clumps {
+// The trees' clumps `c` where their crowns are `w` m across and cover `trees` of the ground on their mean (their field,
+// unclumped): their edge eased over `CANOPY_EDGE` crowns either way at least, of no less than `CANOPY_EDGE_M` (in the
+// rank's units, by its change across a metre). Trees make groves as far as they make a stand: their crowns close
+// `CANOPY_FILL` of a clump where they cover `GROVE_STAND` of the ground and more, less below, and a scatter of a few
+// stands spread over the ground, not gathered (`clumped`): a few seedlings on an open plain make no closed grove with
+// its floor of litter and ferns under it, and the marks near draw them one by one where they stand.
+const GROVE_STAND = 0.25;
+fn crowned(c: Clumps, w: f32, trees: f32) -> Clumps {
   var out = c;
   out.soft = max(c.soft, CANOPY_EDGE * max(w, CANOPY_EDGE_M) * length(c.slope));
+  out.fill = CANOPY_FILL * ease(0.0, GROVE_STAND, trees);
   return out;
 }
 

@@ -18,8 +18,18 @@
 // on its foot over its shadow, leaning a little its own way. Points are in metres from the draw's top-left corner.
 // Each mark is decided once a frame for its cell (lib/mark.wgsl, marks.wgsl) and drawn here.
 
-// Paint colour rgb with coverage a over dst (premultiplied).
-fn over(dst: ptr<function, vec4f>, rgb: vec3f, a: f32) { *dst = vec4f(rgb * a, a) + *dst * (1.0 - a); }
+// The ground's light at the foot of the mark being drawn as the screen shows it (mark.wgsl `Foot`.shade, style.wgsl
+// `dry_shade`), and the marks' shades laid on the pixel so far, premultiplied as their cover: the marks' colour on the
+// screen is multiplied by their mean, as the ground's under them is (live_map.wgsl), so a wood keeps its shading as its
+// crowns come in.
+var<private> foot_shade: f32 = 1.0;
+var<private> shade_laid: vec2f = vec2f(0.0);
+
+// Paint colour rgb with coverage a over dst (premultiplied), with the shade of its foot (`foot_shade`).
+fn over(dst: ptr<function, vec4f>, rgb: vec3f, a: f32) {
+  *dst = vec4f(rgb * a, a) + *dst * (1.0 - a);
+  shade_laid = vec2f(foot_shade * a, a) + shade_laid * (1.0 - a);
+}
 
 // A shadow `a` deep over dst, where the deepest laid on this pixel so far is `shade`: shadows on one spot do not add up,
 // the ground in the shade of several plants is as dark as under the deepest one, as the field far away counts the
@@ -31,12 +41,17 @@ fn shadow(dst: ptr<function, vec4f>, shade: ptr<function, f32>, a: f32) {
 }
 
 // Dead tree q standing in cell k of lattice l, over dst at p, m from the draw's corner, e m a pixel, as strongly as
-// `fade`.
-fn snag_over(dst: ptr<function, vec4f>, shade: ptr<function, f32>, q: Snag, p: vec2f, l: i32, k: vec2f, e: f32, fade: f32) {
+// `fade`, its colour times `lit` (the ground's light at its foot, `ground_lit`).
+fn snag_over(dst: ptr<function, vec4f>, shade: ptr<function, f32>, q: Snag, p: vec2f, l: i32, k: vec2f, e: f32, fade: f32, lit: vec3f) {
   let seen = snag_seen(q, p - mark_foot(l, k), e, cover.reach[l].x * cover.grid[l].z);
   shadow(dst, shade, fade * seen.shadow);
-  if (seen.rgba.a > 0.0) { over(dst, seen.rgba.rgb, seen.rgba.a * fade); }
+  if (seen.rgba.a > 0.0) { over(dst, seen.rgba.rgb * lit, seen.rgba.a * fade); }
 }
+
+// What the colour (linear) of a plant standing on ground the sun lights `lit` times flat ground's (mark.wgsl `Foot`)
+// is multiplied by, as the ground's is (style.wgsl `relief_tint`): its own dome's light stays its own on flat ground,
+// and a crown on a slope turned from the sun is as dark as the ground there.
+fn ground_lit(lit: f32) -> vec3f { return relief_tint(vec3f(1.0), lit); }
 
 // The plant `h` m tall of cell k of lattice l that a burn killed `months` ago (mark.wgsl `living_decided`): it stands
 // where it grew, dead, bare and charred, broken down as the years pass (snag.wgsl `snag_of`).
@@ -64,17 +79,17 @@ fn lattice(dst: ptr<function, vec4f>, shade: ptr<function, f32>, p: vec2f, l: i3
       let k = cell + vec2f(f32(i), f32(j));
       let m = decided(l, k, p - mark_foot(l, k), e);
       if (m.code == 0u) { continue; }
-      if (m.code - 1u >= dead_code()) { snag_over(dst, shade, dead_at(l, k, foot_patch(cover.corner.xy + mark_foot(l, k))).q, p, l, k, e, fade * m.shows); continue; }
+      foot_shade = m.shade;
+      let light = ground_lit(m.lit);
+      if (m.code - 1u >= dead_code()) { snag_over(dst, shade, dead_at(l, k, foot_patch(cover.corner.xy + mark_foot(l, k))).q, p, l, k, e, fade * m.shows, light); continue; }
       // Its square, kind and place among the kind's groups (mark.wgsl `decide`).
       let packed = i32(m.code - 1u);
       let kd = packed / (GROUPS * PLACE_STEPS);
       let s = kd / kinds_n();
-      // Its share that shows and the depth of the liquid over its foot (mark.wgsl `wade_word`).
-      let wade = wade_of(m.shows);
       let g = decided_ground(l, k);
-      let q = mark_plant(l, k, vec2i(s % n, s / n), kd % kinds_n(), place_of(packed % (GROUPS * PLACE_STEPS)), m.tint, wade.y);
-      if (g.z > 0.0) { snag_over(dst, shade, burnt_tree(l, k, q.h, dead_months(g.z)), p, l, k, e, fade * wade.x); continue; }
-      plant(dst, shade, q, p, e, fade * wade.x, g.x, g.yw, (1.0 - SWARD_SHADE * m.under) * select(vec3f(1.0), canopy, l == STANDS));
+      let q = mark_plant(l, k, vec2i(s % n, s / n), kd % kinds_n(), place_of(packed % (GROUPS * PLACE_STEPS)), m.tint, m.depth);
+      if (g.z > 0.0) { snag_over(dst, shade, burnt_tree(l, k, q.h, dead_months(g.z)), p, l, k, e, fade * m.shows, light); continue; }
+      plant(dst, shade, q, p, e, fade * m.shows, g.x, g.yw, light * (1.0 - SWARD_SHADE * m.under) * select(vec3f(1.0), canopy, l == STANDS));
     }
   }
 }
@@ -91,10 +106,10 @@ fn marks_over(v: Varying) -> vec4f {
   var canopy = vec3f(1.0);
   if (cover_look.shown[STANDS] > 0.0) { canopy = max(1.0 + GRAIN_MARKS * (canopy_grain(cover.corner.xy + p, field_at(cover.corner.xy + p, WIDE_LAYER)[STANDS], e).tone - 1.0), vec3f(0.0)); }
   for (var l = 0; l < rolled(COVER_LATTICES); l++) { lattice(&dst, &shade, p, l, e, canopy); }
-  // Linear light turned into the screen's share once (draw.wgsl `srgb`), in the style (style.wgsl `painted`),
-  // premultiplied.
+  // Linear light turned into the screen's share once (draw.wgsl `srgb`), in the style (style.wgsl `painted`), times the
+  // ground's shade under the marks (`shade_laid`), premultiplied.
   if (dst.a <= 0.0) { return vec4f(0.0); }
-  return vec4f(painted(srgb(dst.rgb / dst.a)), 1.0) * dst.a * cover_look.look.x;
+  return vec4f(painted(srgb(dst.rgb / dst.a)) * (shade_laid.x / max(shade_laid.y, 1e-6)), 1.0) * dst.a * cover_look.look.x;
 }
 
 // Plant q over dst at p, e m a pixel, as strongly as `fade`, where snow covers `snow` of the ground, the fire on it is

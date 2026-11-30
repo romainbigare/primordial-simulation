@@ -38,9 +38,6 @@ const ROCK = 5u; const BARE = 6u; const PLANTS = 7u;
 // 1982).
 const SAND = vec3f(0.45, 0.40, 0.30); const TUNDRA = vec3f(0.30, 0.31, 0.26); const UPLAND = vec3f(0.30, 0.27, 0.21);
 const SNOW = vec3f(0.90, 0.92, 0.95);
-// How many times steeper than it is the ground is shaded: under the low light (`LIGHT`) a gentle slope already
-// departs far from flat ground's light, and a steep one must still read steeper.
-const EXAGGERATE = 2.0;
 // A beach (`beach`) lies on ground whose slope (rise over run) is under `BEACH_SLOPE`, none where it passes
 // `ROCK_SLOPE` (a steep coast is a rock shore: waves carry the sand away), and on loose ground at least `BEACH_LOOSE_M`
 // deep (sand is the load the wear laid at the shore); by a lake up to `LAKE_BEACH` of the sea's height over its level
@@ -144,19 +141,6 @@ fn ramp_layer(t: f32) -> vec3f {
   return mix(earth.ramp[i].rgb, earth.ramp[i + 1u].rgb, x - f32(i));
 }
 
-// The light from the north-west on ground of slope (gx, gy) (east, south), made `k` times steeper, over the light on
-// flat ground.
-fn hill_shade(g: vec2f, k: f32) -> f32 {
-  let n = -k * g;
-  return ((n.x * LIGHT.x + n.y * LIGHT.y + LIGHT.z) / sqrt(dot(n, n) + 1.0)) / LIGHT.z;
-}
-
-// The fill light (style.wgsl `FILL`) on ground of slope (gx, gy) made `k` times steeper, over its light on flat ground;
-// none where the ground turns from it.
-fn fill_shade(g: vec2f, k: f32) -> f32 {
-  let n = vec3f(-k * g, 1.0);
-  return max(dot(n, FILL), 0.0) / (length(n) * FILL.z);
-}
 
 // What the colour of a point of the map reads.
 struct Spot {
@@ -396,7 +380,7 @@ fn ground_for(p: Spot, running: bool) -> Ground {
 
 // The light on spot p over the light on flat ground, in the view drawn (`light`, in the style `relief_light`).
 fn lit_at(p: Spot) -> f32 {
-  let x = 1.0 + (p.shade - 1.0) * (0.8 + 0.3 * p.snow);
+  let x = snow_lit(p.shade, p.snow);
   return select(light(x, p.slope), filled(relief_light(x), p.fill), styled());
 }
 

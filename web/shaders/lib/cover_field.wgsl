@@ -721,7 +721,7 @@ fn cover_field(at: vec2f, e: f32, b: Beneath) -> CoverAt {
   var trees = vec4f(0.0);
   if (cover_look.sides[STANDS] > 0.0) { trees = field_smooth(at, STANDS); }
   let crowns = lushed(min(trees.a * hold[STANDS], 1.0), b.lush);
-  let crowns_here = clumped(crowned(tc, wide[STANDS]), crowns, crowns);
+  let crowns_here = clumped(crowned(tc, wide[STANDS], trees.a), crowns, crowns);
   // The low kinds take the light the trees leave (the cover's light law, laws.md 3: a kind below gets the light of
   // the ground the taller does not hold and what passes its layer): they thin under the crowns that stand at the point
   // and stand as much thicker on the ground that holds no tree, their square keeping its cover. So ground too thin for
@@ -829,7 +829,7 @@ fn lattice_field(at: vec2f, e: f32, l: i32, f: vec4f, wide: vec4f, b: Beneath, h
   if (mean <= 0.0 || (unshown <= 0.0 && l != STANDS)) { return dst; }
   let near = mean * (1.0 - closed);
   var c = clumps;
-  if (l == STANDS) { c = crowned(clumps, w); }
+  if (l == STANDS) { c = crowned(clumps, w, f.a); }
   let crowns = clumped(c, mean, near);
   var dark = CROWN_SHADOW * min(field_at(at, SHADE_LAYER)[l] * hold * lush_thick(plain, b.lush), 1.0) * mix(1.0, min(crowns / mean, 1.0), c.shows);
   let gloom = select(0.0, FLOOR_GLOOM * min(crowns, 1.0), l == STANDS);

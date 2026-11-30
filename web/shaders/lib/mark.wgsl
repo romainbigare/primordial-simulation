@@ -80,8 +80,13 @@ const NEAR_SIZES = 3.0;
 // What the ground at `at` leaves a plant: the depth of the liquid over its roots, m (land.wgsl `state_at`), how
 // saturated it is (land.wgsl `saturated_at`: the law's strips), the snow there (lib/land.wgsl `snow_at`, 1 where it
 // lies), its cells' snow's depth, m, and how lush it is (lush.wgsl `lush_of`, on the tiles' ground and in its gullies
-// as the ground under it draws them at the marks' size of a pixel, relief.wgsl; no relief finer than them).
-struct Foot { depth: f32, saturated: f32, snow: f32, snow_m: f32, lush: f32 }
+// as the ground under it draws them at the marks' size of a pixel, relief.wgsl; no relief finer than them); and the
+// light the ground's colour takes there, as the live map lights it (live_map.wgsl): the sun's and the fill light's on
+// its slope, with its relief at the marks' size of a pixel (style.wgsl `snow_lit`, `relief_light`, `filled`), and
+// what its colour on the screen is multiplied by (style.wgsl `dry_shade`). The plant standing there takes both, so the
+// crowns drawn one by one are shaded as the field under them (cover.wgsl `plant`); a channel's riparian dark is not
+// read here.
+struct Foot { depth: f32, saturated: f32, snow: f32, snow_m: f32, lush: f32, lit: f32, shade: f32 }
 fn foot(at: vec2f) -> Foot {
   let g = ground_at(at, false);
   let st = state_at(at, g, corners(at / land.map.x));
@@ -92,12 +97,20 @@ fn foot(at: vec2f) -> Foot {
   let pixel = vec4f(pix_origin, pix_local);
   pix_origin = 1024.0 * floor(at / 1024.0);
   pix_local = at - pix_origin;
-  var fall = Fall(false, vec2f(0.0));
-  let cut = gullies(cover.seen.x, GullyGround(g.slope, bed_shows(loose), loose, laid_at(place).deposit.x, g.twi, over_ponds(g, 0.0)), &fall);
+  let e = cover.seen.x;
+  let laid = laid_at(place);
+  let fine = relief(e, GullyGround(g.slope, bed_shows(loose), loose, laid.deposit.x, g.twi, over_ponds(g, 0.0)));
   pix_origin = pixel.xy;
   pix_local = pixel.zw;
-  let lush = lush_of(g.twi, g.slope, place.n, 0.0, vec2f(cut.spur, cut.fold));
-  return Foot(st.depth, saturated_of(g, at), select(snow_at(at, 0.0, st.snow, snow_past(st.snow, st.bares), 0.0, 0.0), st.snow, st.depth > 0.0), st.snow_m, lush);
+  let lush = lush_of(g.twi, g.slope, place.n, 0.0, vec2f(fine.spur, fine.fold));
+  let snow = select(snow_at(at, 0.0, st.snow, snow_past(st.snow, st.bares), 0.0, 0.0), st.snow, st.depth > 0.0);
+  // (The tiles' slope as the map reads it, `Cover.seen`.y, with the relief finer than them.)
+  let slope = g.slope + fine.slope;
+  let k = EXAGGERATE * cover.seen.y;
+  let knob = vec2f(fine.knob.x, fine.knob.y * e);
+  let lit = filled(relief_light(snow_lit(sun_on(slope, k, cast_unlit(laid.horizon, knob)), snow)), fill_shade(slope, k));
+  let shade = dry_shade(length(slope) * cover.seen.y, laid.horizon, knob, tone_of(sample_place(at, e).n), fine.fold, fine.rill);
+  return Foot(st.depth, saturated_of(g, at), snow, st.snow_m, lush, lit, shade);
 }
 
 // Of each of four kinds that stand in liquid as deep as `reach` m (canopy.ts: down to the core's `Cover::line`), 1 where
@@ -333,7 +346,8 @@ fn plant_of(l: i32, sq: vec2i, t: i32, z: f32, c: vec2f, size: f32, r: vec3f, ti
 // none stands there, or the snow buries it, or its lattice's marks there take too few pixels to show), the share of it
 // that shows (over the snow, and as a crown by the width of its lattice's marks at its foot, draw.wgsl `as_crown`: the
 // field far away, cover_field.wgsl `lattice_field`, is drawn by the same width where they do not) with the depth of the
-// liquid over its foot (`wade_word`), the shares of the ground at its foot (`ground_shares`) and its box.
+// liquid over its foot and the light and shade its ground takes (`Foot`), the shares of the ground at its foot
+// (`ground_shares`) and its box.
 // A function of the cell alone, so it is decided once a frame for each cell in view (marks.wgsl) and read by every
 // pixel the mark may cover (cover.wgsl `lattice`).
 fn decide(l: i32, k: vec2f) -> Mark {
@@ -366,7 +380,7 @@ fn marks_thick(l: i32, at: vec2f, c: Clumps, lush: f32) -> f32 {
   let own = min(select(field_at(at, l).a, trees, l == STANDS), 1.0);
   let left = select(1.0 - trees, 1.0, l == STANDS);
   var cl = c;
-  if (l == STANDS) { cl = crowned(c, field_at(at, WIDE_LAYER)[STANDS]); } else { cl = low_rank(c); }
+  if (l == STANDS) { cl = crowned(c, field_at(at, WIDE_LAYER)[STANDS], trees); } else { cl = low_rank(c); }
   let near = lushed(own, lush) * left;
   return max(cl.fill, near) * clump_ramp(cl.rank, clump_line(cl, near)) / max(own * left, 1e-6);
 }
@@ -375,8 +389,9 @@ fn marks_thick(l: i32, at: vec2f, c: Clumps, lush: f32) -> f32 {
 // as lush as `lush`, as the field draws them (cover_field.wgsl `cover_field`): a low plant there stands in their
 // shade, as the sward does (`SWARD_SHADE`).
 fn crowns_over(at: vec2f, c: Clumps, lush: f32) -> f32 {
-  let crowns = lushed(min(field_at(at, STANDS).a, 1.0), lush);
-  return clumped(crowned(c, field_at(at, WIDE_LAYER)[STANDS]), crowns, crowns);
+  let trees = min(field_at(at, STANDS).a, 1.0);
+  let crowns = lushed(trees, lush);
+  return clumped(crowned(c, field_at(at, WIDE_LAYER)[STANDS], trees), crowns, crowns);
 }
 
 // The mark of a living plant of cell k of lattice l (`decide`), or that none claims the cell (its dead tree is decided
@@ -389,7 +404,7 @@ fn living_decided(l: i32, k: vec2f, id: vec2i, at: vec2f, cs: Corners, all: f32,
   // First whether any kind may claim the cell, before its ground is read; then, on open ground (`ground_open`), the
   // kind its ground lets claim it. (Both by one call, so the program holds `pick_kind` once.)
   let own = rand3(id, l).y;
-  var f = Foot(0.0, 0.0, 0.0, 0.0, 0.0);
+  var f = Foot(0.0, 0.0, 0.0, 0.0, 0.0, 1.0, 1.0);
   let clumps = clumps_at(at, 0.0);
   var thick = marks_thick(l, at, clumps, 1.0);
   var pick = vec3i(-1);
@@ -423,7 +438,7 @@ fn living_decided(l: i32, k: vec2f, id: vec2i, at: vec2f, cs: Corners, all: f32,
   }
   let code = u32(((sq.y * n.x + sq.x) * kinds_n() + pick.y) * GROUPS * PLACE_STEPS + pick.z) + 1u;
   let under = select(crowns_over(at, clumps, f.lush), 0.0, l == STANDS);
-  return Living(Mark(code, wade_word(shows, wades), ground_shares(f.snow, burnt), mark_box(l, q), tint_draw(at, rand3(id, l + COVER_LATTICES).x), under), true);
+  return Living(Mark(code, shows, wades, f.lit, f.shade, ground_shares(f.snow, burnt), mark_box(l, q), tint_draw(at, rand3(id, l + COVER_LATTICES).x), under), true);
 }
 
 // Whether a plant may stand on the ground at `at`: not in a channel's water (rock.wgsl `channel_at`, its water's
@@ -484,7 +499,7 @@ fn dead_decided(l: i32, k: vec2f, id: vec2i, at: vec2f, fp: vec3i) -> Mark {
   // (They show as things by the ground they cover, as their specks far away give way to them, burn.wgsl `dead_far`.)
   let shows = above_snow(f.snow * f.snow_m, dead.q.h) * as_crown(dead_seen_w(dead.tall), cover.seen.x);
   if (shows <= 0.0) { return none; }
-  return Mark(dead_code() + 1u, shows, ground_shares(f.snow, vec3f(0.0)), dead_box(l, dead.q), 0.0, 0.0);
+  return Mark(dead_code() + 1u, shows, 0.0, f.lit, f.shade, ground_shares(f.snow, vec3f(0.0)), dead_box(l, dead.q), 0.0, 0.0);
 }
 
 // The box dead tree q of lattice l covers about its foot, as `mark_box`: its sprite with its lean, and its shadow.
@@ -504,17 +519,6 @@ fn dead_box(l: i32, q: Snag) -> f32 {
 // whether it is dead and since when, `dead_word`, and its burning), each 0..1 (`decide`): a byte each of the marks'
 // texture `marks_snow` as they are (cells.wgsl `mark_word`).
 fn ground_shares(snow: f32, g: vec3f) -> vec4f { return vec4f(snow, g.x, g.y, clamp(g.z, 0.0, 1.0)); }
-
-// The share of a mark that shows (0..1, more than 0) and the depth of the liquid over its foot, m (0: on land), as one
-// number (`decide`): on land the share; in liquid, negated, the depth in steps of `WADE_STEP_M` m and half the share.
-const WADE_STEP_M = 0.01;
-fn wade_word(shows: f32, depth: f32) -> f32 { return select(shows, -(round(depth / WADE_STEP_M) + 0.5 * shows), depth > 0.0); }
-// The share and the depth of `wade_word`.
-fn wade_of(word: f32) -> vec2f {
-  if (word >= 0.0) { return vec2f(word, 0.0); }
-  let steps = floor(-word);
-  return vec2f(2.0 * (-word - steps), steps * WADE_STEP_M);
-}
 
 // The box plant q of lattice l covers about its foot, so a pixel outside it does not draw it (cover.wgsl `lattice`):
 // its sprite with its lean and its shadow (models.wgsl `model_fit`, `model_plant`, `model_shadow`), within what a mark

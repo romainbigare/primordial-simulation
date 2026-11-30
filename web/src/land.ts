@@ -361,13 +361,20 @@ export class Land {
     return out;
   }
 
+  /** How many times as steep the tiles' slope is read (colour.wgsl `Earth.look`.x, cells.wgsl `Cover.seen`.y), at the
+   * depth of the tiles drawn (`SLOPE_POWER`, `SLOPE_LEAST`). */
+  slopeRead(): number {
+    const texel = 2 ** (this.tiles.map.square_depth - this.tiles.depth);
+    return Math.max(texel ** SLOPE_POWER, SLOPE_LEAST);
+  }
+
   /** The bindings land.wgsl reads on `gpu` in view `look` (`lawBinds` and colour.wgsl's), for a draw whose pixels lie as
    * `frame` says (field-window.ts `frameOf`), or null before the first table. */
   binds(gpu: Gpu, look: MapLook, frame: number[]): Draw['binds'] | null {
     const laws = this.lawBinds(gpu);
     if (!laws) return null;
-    const m = this.tiles.map, texel = 2 ** (m.square_depth - this.tiles.depth);
-    const read = [Math.max(texel ** SLOPE_POWER, SLOPE_LEAST), this.melt, BEACH_M, this.fade];
+    const m = this.tiles.map;
+    const read = [this.slopeRead(), this.melt, BEACH_M, this.fade];
     return { ...laws, 1: earthUniforms(look, read, [0, 0, m.w * m.cell_m, m.h * m.cell_m], this.sea, frame), 20: groundDetail(gpu), 21: 'tile' };
   }
 
