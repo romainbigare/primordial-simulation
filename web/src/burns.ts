@@ -1,7 +1,7 @@
 // The burns of god mode on the live map, kept while the page runs (fire.wgsl `burn_at`). The core burns a stroke's fire
 // as a share of each cell it reached, with nothing of where in the cell (a small burn is spread over its patch, the core's
 // `cover::hit`), so the page lays each square's share about where the fire took as it would have grown: the brush's heat
-// lights the remains at some places under it first (god-draw.ts `litSites`), and from each the fire grows as an ellipse
+// lights the remains at some places under it first (god-fire.ts `litSites`), and from each the fire grows as an ellipse
 // downwind, its length over its breadth by the wind at mid-flame (Anderson 1983), its head as far ahead of where it
 // took as its length and breadth give (Alexander 1985). Each square's burnt land is the part of it those ellipses reach
 // first, as much as its share (`limits`), so the burn's shape is the core's shares, before and after the world plays,
@@ -32,6 +32,13 @@ const SIDE_POINTS = 32;
 const FRONT_M_S = 30, FRONT_LEAST_MS = 4000, FRONT_MOST_MS = 15000;
 /** Frames a second while a burn plays. */
 const FRONT_FPS = 20;
+/** A burn flares as it takes (fire.wgsl `BurnAt.flare`): 1 at its start, dying away by e^-(t / this) over this many ms. */
+const FLARE_MS = 1500;
+/** The flames of a burn stand over the ground this many s of its play behind its front, and no more than this many of
+ * their lengths deep (fire.wgsl `BurnAt.band`): the band burning is as deep as the front runs in that time, so a front
+ * that sweeps a county in seconds is a wide wall of fire, not a line, but a grass fire's wall is thin and a forest's
+ * thick. */
+const FLAME_BAND_S = 0.5, FLAME_BAND_LENGTHS = 40;
 /** A square's months since it last burnt are told to within this many months (the tape's levels are a 255th of the
  * layer's top). */
 export const AGE_SLACK = 0.5;
@@ -112,12 +119,13 @@ export class Burns {
   still(): void { this.list.forEach(b => (b.over = true)); }
 
   /** Whether the map is to be drawn anew at time `now` (performance.now, ms) as a burn plays: at most `FRONT_FPS` times
-   * a second; and the burns that played out by now, which then stop. */
+   * a second; and the burns that played out by now (their flames burn on `FLAME_BAND_S` s after their front's last
+   * step), which then stop. */
   step(now: number): { redraw: boolean; ended: boolean } {
     let redraw = false, ended = false;
     for (const b of this.list.filter(b => !b.over && now - b.drawn >= 1000 / FRONT_FPS)) {
       redraw = true; b.drawn = now;
-      if (now - b.begun > b.ms) { b.over = true; ended = true; }
+      if (now - b.begun > b.ms + FLAME_BAND_S * 1000) { b.over = true; ended = true; }
     }
     return { redraw, ended };
   }
@@ -146,14 +154,15 @@ export class Burns {
 
   /** The burns as fire.wgsl reads them (`Fire.burns`) at time `now` (performance.now, ms) in the world's month `month`:
    * of each, the way downwind, its head's lead and its breadth; how far its front has reached (m), the months since it
-   * burnt, the share of the soft tissue it killed and its flames' length (m); the count of its places; and its places
-   * (m). */
+   * burnt, the share of the soft tissue it killed and its flames' length (m); the count of its places, its flare
+   * (`FLARE_MS`) and how deep its flaming band is (m, `FLAME_BAND_S`, `FLAME_BAND_LENGTHS`); and its places (m). */
   uniforms(now: number, month: number): number[] {
     const out = new Array<number>(BURNS * BURN_VEC4S * 4).fill(0);
     this.list.forEach((b, k) => {
       const reach = b.over ? PASSED_M : b.end * Math.min(Math.max((now - b.begun) / b.ms, 0), 1);
       const seeds = Array.from({ length: SEEDS }, (_, s) => b.seeds[s] ?? [0, 0]).flat();
-      out.splice(k * BURN_VEC4S * 4, BURN_VEC4S * 4, ...b.way, b.ahead, b.breadth, reach, this.since(b, month), b.crown, b.length, b.seeds.length, 0, 0, 0, ...seeds);
+      const flare = b.over ? 0 : Math.exp(-Math.max(now - b.begun, 0) / FLARE_MS), band = Math.min((FLAME_BAND_S * b.end * 1000) / b.ms, FLAME_BAND_LENGTHS * b.length);
+      out.splice(k * BURN_VEC4S * 4, BURN_VEC4S * 4, ...b.way, b.ahead, b.breadth, reach, this.since(b, month), b.crown, b.length, b.seeds.length, flare, band, 0, ...seeds);
     });
     return out;
   }

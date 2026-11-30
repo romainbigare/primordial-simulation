@@ -12,7 +12,8 @@
 // over the map at its true size (god-draw.ts).
 
 import { AT_MOST, UNCHANGED, type Brushed, type Editor, type GodClass, type GodPage, type GodTool, type Probe, type Settled } from './god-types';
-import { drawBrush, drawFill, drawFlames, drawReason, drawSight, drawSizeTag, drawTrail, drawWide, litSites } from './god-draw';
+import { drawBrush, drawFill, drawReason, drawSight, drawSizeTag, drawTrail, drawWide } from './god-draw';
+import { drawFlames, litSites } from './god-fire';
 import { holdButton, mostWhy, radiusText } from './god-controls';
 import { GodMenu } from './god-menu';
 
@@ -63,8 +64,9 @@ interface Stroke {
    * what they added at the brush's centre, in its unit (`GodTool.strokeMost`). */
   covered: number; added: number;
   /** Of heat: how much of the heat that lights it the cell under the brush nearest to lighting holds, of those that can
-   * light (-1: no heat asked): the stroke ends as it lights (`GodTool.settlesLit`), so its ring is full then. */
-  progress: number;
+   * light (-1: no heat asked): the stroke ends as it lights (`GodTool.settlesLit`), so its ring is full then; and when
+   * (ms) the ground first lit under it (0: not yet), as its fire bursts (god-fire.ts `drawBurst`). */
+  progress: number; lit: number;
 }
 
 export class God {
@@ -94,7 +96,7 @@ export class God {
   /** When the size of the brush picked last stops showing on the map (ms). */
   private sizeShownTill = 0;
   /** The fire of the last burn, drawn where it struck (squares) till the map's own has begun (`till`, ms). */
-  private lingers: { at: [number, number]; progress: number; till: number } = { at: [0, 0], progress: 0, till: 0 };
+  private lingers: { at: [number, number]; progress: number; till: number; lit: number } = { at: [0, 0], progress: 0, till: 0, lit: 0 };
   /** What the last stroke did that the player should know ('': nothing): it buried water (`FILLED`). */
   private note = '';
   /** Whether a stroke settled that can be undone (the core keeps one). */
@@ -237,7 +239,7 @@ export class God {
     this.page.picked();
     this.at = [x, y]; this.lastWhy = ''; this.note = '';
     const now = performance.now();
-    const st: Stroke = this.stroke = { tool: t, last: [x, y, now], began: now, now: [x, y], path: [], sent: on?.sent ?? 0, held: 0, frame: 0, waiting: on?.waiting ?? false, covered: 0, added: 0, progress: -1 };
+    const st: Stroke = this.stroke = { tool: t, last: [x, y, now], began: now, now: [x, y], path: [], sent: on?.sent ?? 0, held: 0, frame: 0, waiting: on?.waiting ?? false, covered: 0, added: 0, progress: -1, lit: 0 };
     if (t.rate && t.tapS === undefined) st.held = window.setTimeout(() => { if (this.stroke !== st) return; this.frames(st); this.paint(st); }, HOLD_MS);
     else if (t.rate) this.frames(st);
     else { this.paint(st); if (!t.amount) this.frames(st); }
@@ -363,6 +365,7 @@ export class God {
   private heated(st: Stroke, cells: Brushed['cells']): void {
     const can = cells.filter(c => !c.why);
     st.progress = can.reduce((most, c) => Math.max(most, c.progress!), 0);
+    if (st.progress >= 1 && !st.lit) st.lit = performance.now();
     this.lastWhy = can.length ? '' : st.tool.reason(mostWhy(cells));
     if (st === this.stroke && st.tool.settlesLit && can.some(c => c.progress! >= 1)) this.end();
   }
@@ -382,7 +385,7 @@ export class God {
     if (!r.burnt.length) return;
     const m = this.page.squareM();
     this.page.burnt(r.squares, st.now, litSites([st.now[0] * m, st.now[1] * m], this.radius, st.progress).map(s => [s.x, s.y]));
-    this.lingers = { at: st.now, progress: st.progress, till: performance.now() + FIRE_LINGERS_MS };
+    this.lingers = { at: st.now, progress: st.progress, till: performance.now() + FIRE_LINGERS_MS, lit: st.lit };
   }
 
   /** Over the map, with its corner at (ox, oy) and a square `s` pixels: the brush at its true size at the sight (a
@@ -404,10 +407,10 @@ export class God {
     // flickers: the map's overlay is drawn again at the next frame while it burns.)
     if (this.lingers.till > 0 && now >= this.lingers.till && !this.page.burning()) this.lingers.till = 0;
     const burnt = this.stroke ?? this.ended[0], linger = this.lingers.till > 0 ? this.lingers : null;
-    const fire = burnt && !why ? { at: burnt.now, progress: burnt.progress } : linger;
+    const fire = burnt && !why ? { at: burnt.now, progress: burnt.progress, lit: burnt.lit } : linger;
     if (fire && fire.progress > 0) {
       const m = this.page.squareM();
-      drawFlames(ctx, { ox, oy, k: s / m }, [fire.at[0] * m, fire.at[1] * m], this.radius, fire.progress, now);
+      drawFlames(ctx, { ox, oy, k: s / m }, [fire.at[0] * m, fire.at[1] * m], this.radius, fire.progress, now, fire.lit > 0 ? now - fire.lit : -1);
       this.page.redraw();
     }
     if (aim) drawSight(ctx, cx, cy);
