@@ -193,9 +193,9 @@ potential energy of where they lie, so the books close.
      1 at the limit of the run-up). It is scoured by `edit_scour` × head × (1 − u) m, no deeper than the loose ground of
      its cell, and what was taken is laid as loose ground of the same substances (`World::take_ground`,
      `World::move_ground`) over the flooded samples by the shape u³ (1 − u), thickest at u = 3/4 and none on the shore
-     and at the limit, no thicker than `edit_deposit_m` (1 m) at its peak, and where edits laid ground L before (an
-     earlier wave of the train) only the share exp(−L / `edit_deposit_m`) of that, as the wave reworks the sheet it runs
-     over: six waves lay at most about twice `edit_deposit_m` on one sample. It is a sheet of sand and mud that thins
+     and at the limit, no thicker than `edit_deposit_m` (1 m) at its peak, and where an earlier wave of the train laid
+     ground L (a surge of the same stroke, until the edits settle: `World::laid`) only the share
+     exp(−L / `edit_deposit_m`) of that, as the wave reworks the sheet it runs over: six waves lay at most about twice `edit_deposit_m` on one sample. It is a sheet of sand and mud that thins
      landward and seaward (a flow carries load as the cube of its speed: Soulsby 1997; Jaffe and Gelfenbaum 2007; Goto and
      others 2011). What the land does not take the backwash carries out as suspended load: it settles on the floor of
      the open liquid the surge reached, under the planet's level, by its depth there (all on the land where it reached

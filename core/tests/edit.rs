@@ -970,3 +970,25 @@ fn a_flood_drowns_the_plants_of_the_land_it_covers() {
     let held = under.iter().filter(|&&p| g.of[p] as usize == k).count();
     assert!(!under.is_empty() && held * 5 >= under.len() * 4, "of {} land samples flooded over a metre deep the drowned hold {held}", under.len());
 }
+
+/// A wave of a train reworks what the waves of its stroke laid before it (`World::laid`): a second surge in the same
+/// stroke lays less on the land than the same surge once the edits settled (a later event, which lays as much again).
+#[test]
+fn a_later_wave_of_one_train_lays_less_than_a_later_event() {
+    let mut w = small_world();
+    let n = w.mesh.cells().n();
+    let coast = (0..n).find(|&i| w.is_land(i) && w.mesh.cells().around(i).1.iter().any(|&m| !w.is_land(m as usize))).expect("a coast");
+    let [x0, y0, x1, y1] = w.map.bounds(coast);
+    let high = w.terrain_samples().h.iter().fold(0.0f64, |a, &h| a.max(h));
+    let surge = Edit { place: [(x0 + x1) / 2.0, (y0 + y1) / 2.0], act: Act::Surge { radius_m: 0.3 * w.map.side, depth_m: 0.1 * high } };
+    assert_eq!(w.edit(&[surge]), [true]);
+    let land: Vec<bool> = w.terrain_samples().h.iter().map(|&h| h > 0.0).collect();
+    let laid = |w: &World, was: &[f64]| w.relief.shaped.iter().zip(was).enumerate().filter(|&(k, _)| land[k]).map(|(_, (&a, &b))| (a - b).max(0.0)).sum::<f64>();
+    let (mut train, mut later) = (w.clone(), w.clone());
+    later.settle();
+    let was = w.relief.shaped.clone();
+    assert_eq!(train.edit(&[surge]), [true]);
+    assert_eq!(later.edit(&[surge]), [true]);
+    let (in_train, after) = (laid(&train, &was), laid(&later, &was));
+    assert!(in_train < 0.9 * after, "the second wave of the train laid {in_train} m in all, a later event {after} m");
+}

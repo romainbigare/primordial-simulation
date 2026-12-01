@@ -25,8 +25,8 @@ impl World {
     /// the surface's (1 at the limit of the run-up, 0 on the shore). It is scoured by `Config::edit_scour` × its head ×
     /// (1 − u) m, no deeper than the loose ground its cell holds lies over it. What that took is laid over the flooded
     /// samples by `deposit_shape` of u, as loose ground of the substances it took (`take_ground`), no thicker than
-    /// `Config::edit_deposit_m` at its peak, and on a sample where edits laid ground L before (an earlier wave of the
-    /// train) the share exp(−L / `edit_deposit_m`) of that: the wave reworks the sheet it runs over and carries most
+    /// `Config::edit_deposit_m` at its peak, and on a sample where an earlier wave of the train laid ground L (a surge
+    /// of the stroke under way, `World::laid`) the share exp(−L / `edit_deposit_m`) of that: the wave reworks the sheet it runs over and carries most
     /// of its load on (Goto and others 2011: the sheet of a whole wave train is mostly under a metre), so six waves
     /// lay at most about 2 `edit_deposit_m` on one sample. The rest goes out with the backwash, laid on the floor of
     /// the open liquid it reached `offshore` (samples under the planet's level) by its depth there, the deep floor
@@ -44,9 +44,9 @@ impl World {
             let m = (self.cfg.edit_scour * f.head * (1.0 - rank(f))).min(room);
             (m > 0.0).then_some((f.k, -m))
         }).collect();
-        // (Ground edits laid on a sample before, a wave of the train before this one, is reworked by this one: it lays
-        // the less the more lies there, by exp(−laid / `edit_deposit_m`).)
-        let reworked = |k: usize| (-self.relief.shaped_at(k).max(0.0) / self.cfg.edit_deposit_m.max(f64::MIN_POSITIVE)).exp();
+        // (What an earlier wave of the train laid on a sample this one reworks: it lays the less the more lies there, by
+        // exp(−laid / `edit_deposit_m`).)
+        let reworked = |k: usize| (-self.laid.get(&(k as u32)).copied().unwrap_or(0.0) / self.cfg.edit_deposit_m.max(f64::MIN_POSITIVE)).exp();
         let weights: Vec<(usize, f64)> = flooded.iter().map(|f| (f.k, deposit_shape(rank(f)) * reworked(f.k))).collect();
         let whole: f64 = weights.iter().map(|&(k, w)| w * s.area(k)).sum();
         let floor: Vec<(usize, f64)> = offshore.iter().map(|&k| (k, -s.h[k])).filter(|p| p.1 > 0.0).collect();
@@ -60,6 +60,7 @@ impl World {
             laid = weights.iter().map(|&(k, w)| (k, w * on_land / whole.max(f64::MIN_POSITIVE))).filter(|p| p.1 > 0.0).collect();
             let out: Vec<(usize, f64)> = floor.iter().map(|&(k, d)| (k, d * (dug - on_land) / deep.max(f64::MIN_POSITIVE))).filter(|p| p.1 > 0.0).collect();
             self.move_ground(&self.cells_of(&laid, across), 1.0, &mix);
+            laid.iter().for_each(|&(k, m)| *self.laid.entry(k as u32).or_default() += m);
             self.move_ground(&self.cells_of(&out, across), 1.0, &mix);
         }
         crate::flow::build::reshape(self);
