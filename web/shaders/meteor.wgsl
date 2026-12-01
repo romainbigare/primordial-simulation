@@ -100,6 +100,8 @@ const WAKE_S = 0.04;
 const TRAIL_HIGH = vec2f(0.95, 0.55); const TRAIL_WIDE = vec2f(4.0, 10.0); const FAR_THIN = 0.5; const TRAIL_S = 9.0; const TRAIL_OPAQUE = 3.0;
 // Its shadow on the ground: this dark at its densest.
 const TRAIL_SHADOW = 0.28;
+// A trail this many of its widths across the view or less is about the eye (`falling`).
+const TRAIL_NEAR = 8.0;
 fn falling(p: vec2f, k: i32, e: f32, time: f32) -> Seen {
   var out = Seen(vec3f(0.0), vec4f(0.0));
   let h = shower.head[k];
@@ -149,7 +151,8 @@ fn falling(p: vec2f, k: i32, e: f32, time: f32) -> Seen {
     // (Lit as a tube across it, bumped by its billows: its sunward side bright, its far side in its own shade.)
     let nrm = normalize(vec3f(side * clamp(x, -1.0, 1.0) * 0.85 - 0.25 * (n.y * dir / 1.6 + n.z * side), sqrt(max(1.0 - 0.72 * x * x, 0.1))));
     let albedo = mix(TRAIL_RGB, TRAIL_OLD_RGB, ease(0.0, 4.0, age) * 0.7 + 0.3 * (1.0 - low));
-    let a = 1.0 - exp(-TRAIL_OPAQUE * dens);
+    // (A trail wider than a fraction of the view passes about the eye: thin, `NEAR_COVER` of its cover at most.)
+    let a = (1.0 - exp(-TRAIL_OPAQUE * dens)) * mix(NEAR_COVER, 1.0, clamp(shower.wind.z / (TRAIL_NEAR * wide), 0.0, 1.0));
     let near_fire = exp(-length(rel) / (1.5 * rh)) * exp(-age / 0.15);
     let rgb = lit(albedo, nrm) + flame_rgb(0.7) * near_fire * 1.5;
     out.cover = over(vec4f(rgb * a, a), out.cover);

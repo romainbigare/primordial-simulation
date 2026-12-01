@@ -49,8 +49,9 @@ const RADIANT_SPREAD = 0.35;
  * view's sky, and this many off to the side it comes from (the map's angled view stands height up the screen). */
 const LIFT = 1.1, SLANT = 0.35;
 /** The head's radius at the start and at the end of the fall, in crater radii (it heats and swells as it comes into
- * thicker air); no wider than this share of the view's height (near, it fills the view), no less than this share. */
-const HEAD_RADII = [0.05, 0.14], HEAD_VIEW = 0.3, HEAD_LEAST_VIEW = 0.006;
+ * thicker air); no wider than this share of the view's height (near, a white-hot ball never fills the view), no less
+ * than this share. */
+const HEAD_RADII = [0.05, 0.14], HEAD_VIEW = 0.05, HEAD_LEAST_VIEW = 0.006;
 /** The wind over the shower's smoke, m/s east and south. */
 const WIND_M_S: [number, number] = [4, 1];
 /** Where the view is narrower than the brush, this share of the bodies fall within the view (most of the shower is
