@@ -17,11 +17,35 @@ const WATER_STRIP = { stem: 'water', layers: 2 }, SURGE_STRIP = { stem: 'surge',
 const NO_STRIP = 128;
 /** Which squares of the map are the sea's (a byte each, 1 the sea), `w` by `h` squares: the shore's place for the waves. */
 export interface SeaMask { sea: Uint8Array; rise: Float32Array; w: number; h: number }
-/** The ground's rise over the sea is kept to this many m, as its square root (wave.wgsl `ground_at`). */
+/** The ground's rise over the sea level (below it, a sea bed's: negative) is kept to this many m, as a signed square root
+ * (wave.wgsl `ground_at`). */
 const RISE_MAX_M = 256;
-/** The mask is drawn at this many texels a square, blurred over `SHORE_BLUR` texels either way, so a shore is a gentle ramp
- * (wave.wgsl `sea_at`) and no square shows. */
-const SHORE_TEXELS = 4, SHORE_BLUR = 5;
+/** The mask is drawn at this many texels a square. */
+const SHORE_TEXELS = 8;
+
+/** The field `f` of `w` x `h` squares at `k` texels a square, through a quadratic B-spline of the squares (the map's own
+ * way to read its relief): smooth across the squares' edges. */
+function splineUp(f: Float32Array, w: number, h: number, k: number): Float32Array {
+  const out = new Float32Array(w * k * h * k);
+  // The square nearest the point `p` (in squares, less half a square) and the weights of it and its two neighbours.
+  const along = (p: number): [number, number[]] => {
+    const i = Math.round(p), t = p - i, a = 0.5 * (0.5 - t) * (0.5 - t), c = 0.5 * (0.5 + t) * (0.5 + t);
+    return [i, [a, 1 - a - c, c]];
+  };
+  for (let y = 0; y < h * k; y++) {
+    const [iy, wy] = along((y + 0.5) / k - 0.5);
+    for (let x = 0; x < w * k; x++) {
+      const [ix, wx] = along((x + 0.5) / k - 0.5);
+      let sum = 0;
+      for (let j = 0; j < 3; j++) for (let i = 0; i < 3; i++) {
+        const yy = Math.min(Math.max(iy - 1 + j, 0), h - 1), xx = Math.min(Math.max(ix - 1 + i, 0), w - 1);
+        sum += wy[j] * wx[i] * f[yy * w + xx];
+      }
+      out[y * w * k + x] = sum;
+    }
+  }
+  return out;
+}
 
 export class BrushWave {
   private canvas: HTMLCanvasElement | null = null;
@@ -68,25 +92,16 @@ export class BrushWave {
     if (this.sea && this.seaFrom === mask) return this.sea;
     const w = mask ? mask.w * SHORE_TEXELS : 1, h = mask ? mask.h * SHORE_TEXELS : 1;
     const data = new Uint8Array(4 * w * h);
-    for (const [channel, field] of [[0, (i: number) => mask!.sea[i]], [1, (i: number) => Math.sqrt(Math.min(mask!.rise[i] / RISE_MAX_M, 1))]] as const) {
-    let v = new Float32Array(w * h);
-    if (mask) for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) v[y * w + x] = field(Math.floor(y / SHORE_TEXELS) * mask.w + Math.floor(x / SHORE_TEXELS));
-    // (Two passes of a box blur along each axis: a ramp across the shore.)
-    for (let pass = 0; pass < 2; pass++) {
-      for (const along of [true, false]) {
-        const out = new Float32Array(w * h);
-        for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
-          let sum = 0;
-          for (let d = -SHORE_BLUR; d <= SHORE_BLUR; d++) {
-            const xx = along ? Math.min(Math.max(x + d, 0), w - 1) : x, yy = along ? y : Math.min(Math.max(y + d, 0), h - 1);
-            sum += v[yy * w + xx];
-          }
-          out[y * w + x] = sum / (2 * SHORE_BLUR + 1);
-        }
-        v = out;
+    if (mask) {
+      // (As the map shades its relief: a quadratic B-spline through the squares, smooth across their edges, so no square
+      // shows in the shore or in how far the water climbs.)
+      const sea = splineUp(Float32Array.from(mask.sea), mask.w, mask.h, SHORE_TEXELS), rise = splineUp(mask.rise, mask.w, mask.h, SHORE_TEXELS);
+      for (let i = 0; i < w * h; i++) {
+        data[4 * i] = Math.round(255 * Math.min(Math.max(sea[i], 0), 1));
+        // (The rise as a signed square root, 0.5 at the sea's level.)
+        const r = Math.sqrt(Math.min(Math.abs(rise[i]) / RISE_MAX_M, 1)) * Math.sign(rise[i]);
+        data[4 * i + 1] = Math.round(255 * (0.5 + 0.5 * r));
       }
-    }
-    for (let i = 0; i < w * h; i++) data[4 * i + channel] = Math.round(255 * v[i]);
     }
     if (this.sea) gpu.drop(this.sea);
     this.sea = gpu.texture('sea', w, h, 'rgba8unorm');
