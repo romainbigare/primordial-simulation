@@ -427,12 +427,16 @@ fn living_decided(l: i32, k: vec2f, id: vec2i, at: vec2f, cs: Corners, all: f32,
   // On dry ground under a scar or a passing front (fire.wgsl `plant_fire`, as the field reads it): sooted and burning;
   // killed by its own draw with the chance the burn killed the soft tissue standing there, once it has stopped burning
   // (below `DEAD_AFTER` of its glow), so a burn's plants stand dead and living among each other as the field's mean
-  // says; a dead one stands bare and charred (cover.wgsl `burnt_tree`), the months since it died kept in its word.
+  // says; a dead one stands bare and charred (cover.wgsl `burnt_tree`), the months since it died kept in its word. A
+  // mark of the low lattices (below the trees') on the scar is burnt away by its own draw as the field's low plants are
+  // (burn.wgsl `burnt_field`), with the chance of the scar's share there, until it grows back (`LOW_REGROW_MONTHS`).
   var burnt = vec3f(0.0);
   if (f.depth <= 0.0 && fire.map.x > 0.0) {
     let fa = fire_at(at);
     let b = burn_at(at, cover.seen.x);
-    let g = plant_fire(fa, scar_of(fa, b, at, cover.seen.x), b);
+    let s = scar_of(fa, b, at, cover.seen.x);
+    let g = plant_fire(fa, s, b);
+    if (l != STANDS && unit(id, LOW_BURNT_DRAW) < s.x * exp(-g.z / LOW_REGROW_MONTHS)) { return none; }
     let dead = unit(id, KILLED_DRAW) < g.y && g.w < DEAD_AFTER;
     burnt = vec3f(g.x, select(0.0, dead_word(g.z), dead), g.w);
   }
@@ -452,6 +456,8 @@ fn ground_open(at: vec2f) -> bool {
 // The noise stream of a living mark's own draw of whether a burn killed it (`living_decided`), and the share of its
 // burning's glow below which a killed one stands dead.
 const KILLED_DRAW = 45; const DEAD_AFTER = 0.3;
+// The noise stream of a low mark's own draw of whether a burn burnt it away (`living_decided`).
+const LOW_BURNT_DRAW = 46;
 // The months since a plant a burn killed died, as its ground's byte (`ground_shares`): 1 more than them, at most the
 // byte's top but one (0: living). `dead_months` reads it back.
 fn dead_word(months: f32) -> f32 { return min(1.0 + round(max(months, 0.0)), 254.0) / 255.0; }
