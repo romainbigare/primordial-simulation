@@ -711,13 +711,14 @@ fn a_surge_drowns_the_plants_and_lays_again_the_ground_it_scoured() {
     let mut w = small_world();
     worldgen::life::soil(&mut w, &worldgen::chemistry0().1.soil);
     let i = inland(&w);
-    worldgen::testkit::cover(&mut w, i, 2.0);
+    worldgen::testkit::cover(&mut w, i, 30.0);
     let mass = |w: &World| w.life.cover(i).mol.iter().flatten().sum::<f64>();
     let [x0, y0, x1, y1] = w.map.bounds(i);
     let (books, before) = (Books::now(&w), mass(&w));
     assert_eq!(w.edit(&[Edit { place: [(x0 + x1) / 2.0, (y0 + y1) / 2.0], act: Act::Surge { radius_m: 0.4 * w.map.side, depth_m: over_the_land(&w) } }]), [true]);
     books.assert_kept(&w, 1e-9);
     assert!(mass(&w) < 0.8 * before, "the plants of the cell weigh {} of {before}", mass(&w));
+    assert!(pcore::flame::snag(&w, i) > 0.0, "the trees the surge drowned stand dead");
     assert!(shaped(&w).abs() < 1e-6 * w.map.side.powi(2), "the ground moved made or lost {} m3", shaped(&w));
     assert!(w.relief.shaped.iter().any(|&m| m < 0.0) && w.relief.shaped.iter().any(|&m| m > 0.0), "ground was scoured and laid");
 }
@@ -771,7 +772,7 @@ fn a_surge_lays_its_liquid_on_the_land() {
 }
 
 /// The liquid of a surge stands over the land it floods (`flow::lay_sheet`) through the edits' settling, with a level over
-/// the ground of the cells it covers; the next month's pass runs it off.
+/// the ground of the cells it covers; the month's passes run it off a share at a time.
 #[test]
 fn a_surge_leaves_a_sheet_that_the_next_month_runs_off() {
     let mut w = small_world();
@@ -782,9 +783,16 @@ fn a_surge_leaves_a_sheet_that_the_next_month_runs_off() {
     assert_eq!(w.edit(&[Edit { place: [(x0 + x1) / 2.0, (y0 + y1) / 2.0], act: Act::Surge { radius_m: 0.4 * w.map.side, depth_m: depth } }]), [true]);
     w.settle();
     let stands = |w: &World| pcore::flow::sheet_levels(w, &all).iter().filter(|&&l| l > 0.0).count();
+    let depth = |w: &World| pcore::flow::sheet_depths(w).iter().map(|d| d.1).sum::<f64>();
     assert!(stands(&w) > 0, "no sheet stands over the flooded land");
+    let first = depth(&w);
     pcore::step(&mut w);
-    assert_eq!(stands(&w), 0, "the sheet still stands after the month's pass");
+    let later = depth(&w);
+    assert!(later < 0.6 * first, "the sheet is {later} m deep over the cells after the month's pass, {first} m before");
+    for _ in 0..6 {
+        pcore::step(&mut w);
+    }
+    assert!(depth(&w) < 0.1 * first, "the sheet is still {} m deep after seven months", depth(&w));
 }
 
 /// The sheet a surge leaves runs down the ways in the next month's pass: the channels carry more than in a month of a

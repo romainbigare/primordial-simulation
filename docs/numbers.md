@@ -44,6 +44,7 @@ the row says more), never the physical ones. The budget for tuned numbers is in 
 | `edit_scour` | 0.06 m per m | ground a surge scours at its middle, per m of its depth | none: a flood's scour is some decimetres to metres where it runs fast (Goto et al. 2011, from memory) | tuned, first guess |
 | `edit_drown_m` | 0.5 m | depth of a surge's liquid over a stand that kills half of its plants | trees die under weeks of standing salt water; a wave's sheet is here a moment, so more than a flood's depth | tuned, first guess |
 | `edit_stand` | 0.6 | share of the walls of the tall plants a flood kills that stay standing dead | drowned and salted trees stand as ghost forests for years; a wave topples part of them | tuned, first guess |
+| `edit_sheet_days` | 12 days | time in which 1 − 1/e of a flood's sheet runs off the land | water stands days to weeks on flat low ground after a flood and runs off in days from slopes; one rate stands for both | tuned, first guess |
 | `skin_m` | 2 m | layer that exchanges with the surface within a year (heat, pores) | the yearly swing of heat reaches 2 to 4 m; 95% of roots lie in the top 2 m (Schenk and Jackson 2002, from memory) | anchored |
 | `air_top_m` | 1e4 m | height of the air column | Earth's lower air, 8 to 16 km | anchored |
 | `sensible` | 10 W/(m² K) | heat exchange between ground and the air touching it | bulk exchange over land in wind, 5 to 30 (unchecked) | anchored |

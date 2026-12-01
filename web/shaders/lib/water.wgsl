@@ -157,33 +157,6 @@ const LOADED_WATER = vec3f(0.13, 0.105, 0.07); const LOAD_HALF = 50.0;
 // the land (live_map.wgsl): thick with mud, `FLOOD_RGB` (linear) where it is seen as the wave's turbid body, and as the
 // map's water it carries `FLOOD_LOAD_G` g/m³ (core/src/edit/surge.rs `FLOOD_LOAD`).
 const FLOOD_RGB = vec3f(0.15, 0.13, 0.085); const FLOOD_LOAD_G = 100.0;
-// The flood water that stands over the land (`FLOOD_LOAD_G` of load), seen from above: slow swirls of paler and darker
-// mud in patches `FLOOD_SWIRL_M` m across (the water's own pattern: a flood's streaks of suspended silt, Kirk 1994, from
-// memory), mats of debris (`FLOOD_MAT_M` across) that gather in the shallows, and lines of tan foam where the water
-// slows and thins along its margin and in slicks, `FLOOD_FOAM_M` apart. `water` is the water as the lake's optics paint
-// it, `depth` its depth, m, `e` m a pixel.
-const FLOOD_SWIRL_M = vec3f(220.0, 45.0, 9.0); const FLOOD_MAT_M = vec2f(14.0, 3.5); const FLOOD_FOAM_M = 28.0;
-// The share of a lake's small waves and sheen a flood's sheet keeps.
-const FLOOD_CALM = 0.3;
-const FLOOD_DEBRIS_RGB = vec3f(0.045, 0.03, 0.018); const FLOOD_TAN_RGB = vec3f(0.42, 0.33, 0.22);
-fn flood_standing(water: vec3f, depth: f32, e: f32) -> vec3f {
-  let shallow = 1.0 - ease(0.08, 0.9, depth);
-  let swirl = 0.5 * noise_l(lat_turned(FLOOD_SWIRL_M.x, vec2f(0.1)), 120).x + 0.35 * noise_l(lat_turned(FLOOD_SWIRL_M.y, vec2f(0.3)), 121).x
-    + 0.25 * shows_at(FLOOD_SWIRL_M.z, e) * noise_l(lat_turned(FLOOD_SWIRL_M.z, vec2f(0.6)), 122).x;
-  // Paler and warmer where the silt is thick, darker and cooler where it is not.
-  var rgb = water * vec3f(1.12, 1.0, 0.82) * (1.0 + 0.35 * swirl) * mix(vec3f(0.9, 0.97, 1.08), vec3f(1.12, 1.0, 0.82), 0.5 + 0.5 * swirl);
-  // Mats of debris in clumps, thickest in the shallows, flecked with twigs near.
-  let clump = noise_l(lat_turned(FLOOD_MAT_M.x, vec2f(0.2)), 123).x + 0.5 * noise_l(lat_turned(FLOOD_MAT_M.y, vec2f(0.7)), 124).x;
-  let twigs = mix(1.0, 0.55 + 0.45 * ease(-0.3, 0.4, noise_l(lat_turned(0.7, vec2f(0.4)), 125).x), shows_at(0.7, e));
-  let mats = ease(0.1, 0.7, clump + 0.5 * shallow) * (0.25 + 0.75 * shallow) * twigs;
-  rgb = mix(rgb, FLOOD_DEBRIS_RGB * (1.0 + 0.5 * swirl), 0.75 * mats);
-  // Lines of foam: the zeros of a noise, in slicks, and a fringe of it at the margin.
-  let line = 1.0 - ease(0.03, 0.2, abs(noise_l(lat_turned(FLOOD_FOAM_M, vec2f(0.5)), 126).x));
-  let slick = ease(-0.4, 0.4, noise_l(lat_turned(3.0 * FLOOD_FOAM_M, vec2f(0.9)), 127).x);
-  let fringe = (1.0 - ease(0.0, 0.12, depth)) * (0.5 + 0.5 * ease(-0.5, 0.3, noise_l(lat_turned(2.0, vec2f(0.2)), 128).x));
-  let foam = clamp(0.55 * line * slick * (0.3 + 0.7 * shallow) + 0.7 * fringe, 0.0, 1.0) * (1.0 - 0.6 * mats);
-  return mix(rgb, FLOOD_TAN_RGB * (0.8 + 0.3 * swirl), foam);
-}
 fn loaded_k(k: vec3f, load: f32) -> vec3f { return k + LOAD_ATTENUATION * load; }
 // The light `deep` that comes back from water too deep to show its bed, carrying `load` g/m³.
 fn loaded_deep(deep: vec3f, load: f32) -> vec3f { return mix(deep, LOADED_WATER, load / (load + LOAD_HALF)); }

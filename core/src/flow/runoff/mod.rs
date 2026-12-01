@@ -139,7 +139,9 @@ pub(super) fn surface(w: &mut World, s: &mut Scratch, (liq, tmin): (&[usize], f6
         discharge(w, &b, &mut h.into);
     }
     let flux = h.into;
-    if dt > 0.0 {
+    // (What of a sheet stays standing is what its cell kept, and its next pass keeps the same share of that.)
+    s.state.sheet.iter_mut().for_each(|m3| *m3 *= sheet_kept(w, dt));
+    if s.state.sheet.iter().all(|&m3| m3 < SHEET_LEAST_M3) {
         s.state.sheet = Vec::new();
     }
     book_all(w, s, liq, &[&x, &edge]);
@@ -182,6 +184,14 @@ fn carry_load(w: &mut World, s: &mut Scratch, b: &Bodies, (flux, liq, tmin): (&[
     apply(w, s, &[], &carried.broke);
 }
 
+/// A sheet of less than this many m³ in every cell is gone.
+const SHEET_LEAST_M3: f64 = 1.0;
+
+/// The share of a sheet that stays standing over a pass of `dt` seconds (`Config::edit_sheet_days`): all over no time.
+fn sheet_kept(w: &World, dt: f64) -> f64 {
+    (-dt / (w.cfg.edit_sheet_days * crate::units::DAY)).exp()
+}
+
 /// What runs off each cell, as a share of the liquid that may move in it: what came up from the store; the pores'
 /// drainage to the channels, a share 1 - exp(-conductivity × slope × time / (porosity × `hill`), `soil::Pores`), which what stands over
 /// them refills first (pores first; `drain::to_channels`; of a cell of parts its land's drain to its liquid,
@@ -200,7 +210,7 @@ fn runs_off(w: &World, s: &Scratch, h: &mut Held, (liq, slope, runs): (&[usize],
         let held: f64 = s.state.held[i].m3.iter().sum();
         let kept = held.min((stands - hill).max(0.0));
         // What an edit laid stays standing where it lies over no time; over a month it runs off with the rest.
-        let sheet = if dt > 0.0 { 0.0 } else { s.state.sheet.get(i).map_or(0.0, |&m3| m3.min((stands - hill - kept).max(0.0))) };
+        let sheet = s.state.sheet.get(i).map_or(0.0, |&m3| (m3 * sheet_kept(w, dt)).min((stands - hill - kept).max(0.0)));
         h.part[i].iter_mut().zip(&s.state.held[i].m3).for_each(|(p, &was)| *p = if held > 0.0 { was * kept / held } else { 0.0 });
         let all = gains(s, liq, i, &h.q[i * h.width..(i + 1) * h.width - 1]);
         off[i] = (((stands - kept - sheet).max(hill) + runs[i]) / all.max(f64::MIN_POSITIVE)).min(1.0);
