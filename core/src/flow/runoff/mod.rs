@@ -145,6 +145,8 @@ pub(super) fn surface(w: &mut World, s: &mut Scratch, (liq, tmin): (&[usize], f6
     // (A sheet thinner than `SHEET_LEAST_M` on its cell's mean is gone: it stands nowhere to be seen.)
     let kept = sheet_kept(w, dt);
     s.state.sheet.iter_mut().zip(w.mesh.cells().area()).for_each(|(m3, a)| *m3 = if *m3 * kept < SHEET_LEAST_M * a { 0.0 } else { *m3 * kept });
+    // (Where the surges stood, their liquid falls as the sheet drains, the same share; what they laid stays.)
+    w.counts.flood.iter_mut().for_each(|f| f.1[0] *= kept as f32);
     if s.state.sheet.iter().all(|&m3| m3 <= 0.0) {
         s.state.sheet = Vec::new();
         w.counts.flood = Vec::new();

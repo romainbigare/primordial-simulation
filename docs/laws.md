@@ -208,7 +208,9 @@ potential energy of where they lie, so the books close.
      While it drains, each channel it runs through carries the sheet at its volume over `edit_sheet_days`, and swells
      to that channel (`flow::flood_channels`).
   For the page: the cells keep the ground laid and the sheet's mud (`Counters::load_month`), and the samples reached
-  the depth the surge stood to and the dead laid on them (`Counters::flood`), until its sheet ran off. The wasm
+  the depth the surge stood to, falling by the share of the sheet each pass runs off, and the dead laid on them
+  (`Counters::flood`), until its sheet ran off: where its water stands, sample by sample (the cell's one sheet level,
+  `flow::sheet_levels`, stands over the whole cell, hollows the surge never reached too). The wasm
   `flood` hands both, with the swollen channels. The live page's Tsunami lays one surge a wave (wasm `surge`).
   The page's wave runs up by this one rule: at launch it asks the core for the run-up of the surge it will lay (wasm
   `run_up`, `World::run_up_levels`: the level over each sample reached and beside it), runs inland as far as that
