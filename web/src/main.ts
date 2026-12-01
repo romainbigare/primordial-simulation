@@ -1,4 +1,4 @@
-import { World, YEAR_MONTHS, gunzip, parse, fmt, fmtYear, unitText, fetchBytes } from './data';
+import { World, decode, YEAR_MONTHS, gunzip, parse, fmt, fmtYear, unitText, fetchBytes } from './data';
 import { Speed } from './speed';
 import { CLASSES, GROUND_LAYERS, mapFields, rampFor, rampCss, wetOf } from './earth';
 import { MapView, RING_AS_VIEW_SCALE, View } from './map';
@@ -91,6 +91,7 @@ const god = new God({
   picked: () => { if (playing) togglePlay(); }, close: () => setGod(false), burnt: (b, strike, lit) => front.burnt(b, strike, lit),
   aim: () => (PHONE.matches && world ? map.sightAt() : null),
   ground: () => [live?.version ?? 0, land?.told ?? 0], burning: () => fire.playing(), mapSquares: () => [world?.meta.w ?? 1, world?.meta.h ?? 1],
+  landAt: at => { const m = seaMask(); return m !== null && at[0] >= 0 && at[1] >= 0 && at[0] < m.w && at[1] < m.h && !m.sea[Math.floor(at[1]) * m.w + Math.floor(at[0])]; },
 }, () => live, godClasses(() => live?.kinds ?? []));
 god.listen($<HTMLCanvasElement>('cv'));
 /** The fire in the Fire tool's brush, over the map (its own canvas and GPU, made when a brush first holds heat). */
@@ -101,10 +102,29 @@ const brushWave = new BrushWave($('cv'));
 /** The meteor shower over the map (its own canvas and GPU, made when the first body falls). */
 const brushMeteor = new BrushMeteor($('cv'));
 /** The sea's squares of the world open now, made when a wave first asks and kept for that world (the waves' shore). */
+/** A square of the sea has at least this many squares of the sea or the map's edge in the nine about it. */
+const SEA_NEIGHBOURS = 6;
 let seaOf: { world: World; mask: SeaMask } | null = null;
 const seaMask = (): SeaMask | null => {
   if (!world) return null;
-  if (seaOf?.world !== world) seaOf = { world, mask: { sea: wetOf(world, frame).sea, w: world.meta.w, h: world.meta.h } };
+  if (seaOf?.world !== world) {
+    const wide = wetOf(world, frame).sea, z = decode(world, frame, 'z'), depth = decode(world, frame, 'depth'), W = world.meta.w, H = world.meta.h;
+    // (The sea is the wide water: a river or an estuary one or two squares across, wet and joined to the sea, is not.)
+    const sea = Uint8Array.from(wide, (s, i) => {
+      if (!s) return 0;
+      let n = 0;
+      for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
+        const x = (i % W) + dx, y = ((i / W) | 0) + dy;
+        if (x < 0 || y < 0 || x >= W || y >= H || wide[y * W + x]) n++;
+      }
+      return n >= SEA_NEIGHBOURS ? 1 : 0;
+    });
+    // (The sea's level: the mean surface of its squares; the land's rise is its height over it.)
+    let level = 0, n = 0;
+    sea.forEach((s, i) => { if (s) { level += z[i] + depth[i]; n++; } });
+    level = n ? level / n : 0;
+    seaOf = { world, mask: { sea, rise: Float32Array.from(z, (up: number, i: number) => (sea[i] ? 0 : Math.max(up - level, 0))), w: world.meta.w, h: world.meta.h } };
+  }
   return seaOf.mask;
 };
 const mapBox = $('map');

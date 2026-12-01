@@ -4,10 +4,21 @@
 // up past it and drains away. The map shakes as each one breaks.
 
 /** A wave as the GPU draws it: where it breaks, m from the map's corner; the way it comes from (a unit vector, toward
- * the open low ground); the brush's radius, m; how far out it starts, m; its age and the time it rolls in, s. */
-export interface Wave { at: [number, number]; from: [number, number]; radiusM: number; startM: number; age: number; travel: number }
+ * the open low ground; none, [0, 0]: a ring that runs out from there); the brush's radius, m; how far out it starts (of a
+ * ring: how far out it breaks), m; its age and the time it rolls in, s; and its height, m. */
+export interface Wave { at: [number, number]; from: [number, number]; radiusM: number; startM: number; age: number; travel: number; heightM: number }
 /** What the waves show now: the waves under way, the oldest first. */
 export interface WaveSpec { waves: Wave[] }
+
+/** A wave to launch: a straight front that rolls in toward `at` (squares) from the open low ground `low` (squares east and
+ * south of `at`; null: none) over a map of `map` squares, its breadth `radiusM` m; or a ring that runs out from `at` over
+ * `reachM` m, its breadth `radiusM` m. A ring tells where it meets land through `landAt` (a square: whether it is land), if
+ * the caller can say. */
+export type WaveShape =
+  | { kind: 'front'; at: [number, number]; radiusM: number; low: [number, number] | null; map: [number, number] }
+  | { kind: 'ring'; at: [number, number]; reachM: number; radiusM: number; landAt?: (at: [number, number]) => boolean };
+/** Where a wave comes ashore: the place (squares), the breadth of the wave there (m) and its height (m). */
+export interface Shore { at: [number, number]; radiusM: number; heightM: number }
 
 /** A wave starts this many radii out at least, and at most (the open low ground farther away than that is not waited
  * for), and this many radii past the shore where the shore is nearer. */
@@ -21,34 +32,61 @@ const LOW_LEAST = 0.5;
  * one, up to twice), dying away over `SHAKE_S`, at `SHAKE_HZ`. A phone also rumbles for `RUMBLE_MS`. */
 const SHAKE_PX = 9, SHAKE_RADIUS_M = 1000, SHAKE_S = 0.6, SHAKE_HZ = 17, RUMBLE_MS = 220;
 
-/** A wave launched: when (ms), where it breaks (squares), the way it comes from, the brush's radius (m) and its start
- * (m out), and whether its break has rumbled. */
-interface Launched { t0: number; at: [number, number]; from: [number, number]; radiusM: number; startM: number; rumbled: boolean }
+/** A ring looks for land along this many ways from its middle, each a shore of its own. */
+const RING_WAYS = 16;
+/** A wave launched: when (ms), where it breaks (squares), the way it comes from, the brush's radius (m), its start (m
+ * out) and height (m), whether its break has rumbled, and where and when it comes ashore. */
+interface Launched {
+  t0: number; at: [number, number]; from: [number, number]; radiusM: number; startM: number; heightM: number; rumbled: boolean;
+  ashore: { ms: number; shore: Shore; done: boolean }[]; onShore?: (shore: Shore) => void;
+}
 
+/**
+ * WAVE AT SEA, the one wave of every tool (docs/handover.md 11.3): a tool hands it a wave and gets it played over the sea
+ * and called back as it comes ashore; it never reaches into the drawing (brush-wave.ts, shaders/wave.wgsl).
+ *
+ *     const run = new WaveRun(travelS);                           // each wave rolls in for `travelS` s
+ *     run.launch(now, shape, heightM, squareM, onShore);          // shape: a front (toward a coast) or a ring (from a point)
+ *     run.spec(now, squareM)                                       // what to draw now (null: nothing), once a frame
+ *     run.shake(now)                                               // how far the map stands shaken now, css px
+ *
+ * `launch` sets a wave going at `now` (ms): a straight front toward `at`, or a ring out from it, `heightM` m high (a
+ * higher wave comes ashore with a taller wall and runs farther inland over the real ground, which it climbs, slows on and
+ * is stopped by). `onShore` is called once for each place it comes ashore (a front: where it breaks; a ring: each way
+ * it meets land, where `landAt` says so, else once at its end): the caller then asks the core for `Act::Surge` there,
+ * and the flood look (lib/flood.wgsl) takes the water over as the wave subsides.
+ */
 export class WaveRun {
   private launched: Launched[] = [];
 
   /** `travel`: the time a wave rolls in, s. */
   constructor(private travel: number) {}
 
-  /** A wave launched at `now` (ms) toward `at` (squares) of a brush of `radiusM` m, on a map of `w` x `h` squares of
-   * `squareM` m, the open low ground lying `low` (squares east and south; null: none) from it. */
-  launch(now: number, at: [number, number], radiusM: number, low: [number, number] | null, map: [number, number], squareM: number): void {
-    const lowM = low ? Math.hypot(low[0], low[1]) * squareM : 0;
-    let from: [number, number];
-    if (low && lowM >= LOW_LEAST * radiusM) from = [low[0] * squareM / lowM, low[1] * squareM / lowM];
-    else {
-      const out = [at[0] - map[0] / 2, at[1] - map[1] / 2], d = Math.hypot(out[0], out[1]);
-      from = d > 0 ? [out[0] / d, out[1] / d] : [-1, 0];
+  /** Launch a wave at `now` (ms): see the class. `squareM`: a square of the map, m. */
+  launch(now: number, shape: WaveShape, heightM: number, squareM: number, onShore?: (shore: Shore) => void): void {
+    const l: Launched = { t0: now, at: shape.at, from: [0, 0], radiusM: shape.radiusM, startM: 0, heightM, rumbled: false, ashore: [], onShore };
+    if (shape.kind === 'front') {
+      const lowM = shape.low ? Math.hypot(shape.low[0], shape.low[1]) * squareM : 0;
+      if (shape.low && lowM >= LOW_LEAST * shape.radiusM) l.from = [shape.low[0] * squareM / lowM, shape.low[1] * squareM / lowM];
+      else {
+        const out = [shape.at[0] - shape.map[0] / 2, shape.at[1] - shape.map[1] / 2], d = Math.hypot(out[0], out[1]);
+        l.from = d > 0 ? [out[0] / d, out[1] / d] : [-1, 0];
+      }
+      l.startM = Math.min(Math.max(lowM + PAST_SHORE * shape.radiusM, START_LEAST * shape.radiusM), START_MOST * shape.radiusM);
+      l.ashore.push({ ms: now + this.travel * 1000, shore: { at: shape.at, radiusM: shape.radiusM, heightM }, done: false });
+    } else {
+      l.startM = shape.reachM;
+      const step = 0.25 * squareM;
+      for (let k = 0; k < RING_WAYS; k++) {
+        const dx = Math.cos(2 * Math.PI * k / RING_WAYS), dy = Math.sin(2 * Math.PI * k / RING_WAYS);
+        for (let d = step; shape.landAt && d <= shape.reachM; d += step) {
+          const at: [number, number] = [shape.at[0] + dx * d / squareM, shape.at[1] + dy * d / squareM];
+          if (shape.landAt(at)) { l.ashore.push({ ms: now + this.travel * 1000 * d / shape.reachM, shore: { at, radiusM: shape.radiusM, heightM }, done: false }); break; }
+        }
+      }
+      if (!shape.landAt) l.ashore.push({ ms: now + this.travel * 1000, shore: { at: shape.at, radiusM: shape.radiusM, heightM }, done: false });
     }
-    const startM = Math.min(Math.max(lowM + PAST_SHORE * radiusM, START_LEAST * radiusM), START_MOST * radiusM);
-    this.launched.push({ t0: now, at, from, radiusM, startM, rumbled: false });
-  }
-
-  /** A ring of a wave launched at `now` (ms) from `at` (squares), running out `reachM` m in its travel, of a wave of
-   * radius `radiusM` m (wave.wgsl: a ring has no way it comes from). */
-  ring(now: number, at: [number, number], reachM: number, radiusM: number): void {
-    this.launched.push({ t0: now, at, from: [0, 0], radiusM, startM: reachM, rumbled: false });
+    this.launched.push(l);
   }
 
   /** Whether a wave is still under way at `now` (ms). */
@@ -61,9 +99,12 @@ export class WaveRun {
    * call rumbles a phone. */
   spec(now: number, squareM: number): WaveSpec | null {
     if (!this.live(now)) return null;
-    for (const l of this.launched) if (!l.rumbled && (now - l.t0) / 1000 >= this.travel) { l.rumbled = true; navigator.vibrate?.(RUMBLE_MS); }
+    for (const l of this.launched) {
+      if (!l.rumbled && (now - l.t0) / 1000 >= this.travel) { l.rumbled = true; navigator.vibrate?.(RUMBLE_MS); }
+      for (const a of l.ashore) if (!a.done && now >= a.ms) { a.done = true; l.onShore?.(a.shore); }
+    }
     return {
-      waves: this.launched.map(l => ({ at: [l.at[0] * squareM, l.at[1] * squareM], from: l.from, radiusM: l.radiusM, startM: l.startM, age: (now - l.t0) / 1000, travel: this.travel })),
+      waves: this.launched.map(l => ({ at: [l.at[0] * squareM, l.at[1] * squareM], from: l.from, radiusM: l.radiusM, startM: l.startM, age: (now - l.t0) / 1000, travel: this.travel, heightM: l.heightM })),
     };
   }
 

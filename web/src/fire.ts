@@ -112,7 +112,7 @@ export class Fire {
     if (p) this.burns.keep(p.age, month, never);
     // (Saturated ground does not burn: a scar lies on the dry land alone.)
     const n = w * h, scar = (i: number) => (!p || p.age[i] >= never ? 0 : Math.min(p.last[i], 1 - p.wet[i]));
-    this.flames = p ? smokeBox(p, w, h, cellM) : null;
+    this.flames = p ? withHot(smokeBox(p, w, h, cellM), this.burns.hotBoxes(cellM), w, h) : null;
     if (!p || !(this.flames || p.ash.some((a, i) => a > 0 || p.cured[i] > 0 || scar(i) > 0))) { this.data = null; return; }
     const data = new Uint16Array(4 * FIRE_PLANES * n), limits = new Array<number>(BURNS).fill(0);
     const put = (at: number, a: number, b: number, c: number, d: number) => { data[at] = half(a); data[at + 1] = half(b); data[at + 2] = half(c); data[at + 3] = half(d); };
@@ -132,8 +132,9 @@ export class Fire {
 
   /** Play the burn that took at `seeds` (m; none: at its strike `strike`, squares) and burnt the squares `reached` (1):
    * it grows from where it took in the low wind there over the share of each square's dry land the core says it burnt
-   * (less what burnt there this month before it), killing what the core says. */
-  play(reached: Uint8Array, strike: [number, number], seeds: [number, number][]): void {
+   * (less what burnt there this month before it), killing what the core says; the ground within `hot` m of where it
+   * took glows hot (`Burns.add`). */
+  play(reached: Uint8Array, strike: [number, number], seeds: [number, number][], hot = 0): void {
     const [w, h, cellM, p, , month] = this.last, was = this.before;
     this.held = false; this.before = null;
     if (p && reached.length === p.last.length) {
@@ -148,7 +149,7 @@ export class Fire {
       const sq = Math.min(Math.max(Math.floor(strike[1]), 0), h - 1) * w + Math.min(Math.max(Math.floor(strike[0]), 0), w - 1);
       const damage = { crown: all > 0 ? crown / all : p.crown[sq], length: Math.max(all > 0 ? length / all : p.length[sq], BURN_FLAME_M) };
       const at: [number, number][] = seeds.length ? seeds : [[strike[0] * cellM, strike[1] * cellM]];
-      this.burns.add(at, [p.east[sq], p.north[sq]], shares, damage, month, w, cellM);
+      this.burns.add(at, [p.east[sq], p.north[sq]], shares, damage, month, w, cellM, hot);
     }
     this.put(...this.last);
     this.played(this.burns.playing());
@@ -235,6 +236,13 @@ export class Fire {
     this.due = this.data !== null;
     this.smokeDue = this.flames !== null && this.data !== null;
   }
+}
+
+/** The box `b` grown over the boxes of hot ground `hot` (squares), within a map `w` x `h` squares; null: none. */
+function withHot(b: Box | null, hot: [number, number, number, number][], w: number, h: number): Box | null {
+  if (!hot.length) return b;
+  const all = hot.reduce((a, c) => [Math.min(a[0], c[0]), Math.min(a[1], c[1]), Math.max(a[2], c[2]), Math.max(a[3], c[3])], b ?? hot[0]);
+  return [Math.max(Math.floor(all[0]), 0), Math.max(Math.floor(all[1]), 0), Math.min(Math.ceil(all[2]), w), Math.min(Math.ceil(all[3]), h)];
 }
 
 /** The box of the squares that burn or send gas to the air on a `w` x `h` map of `cellM` m squares, each grown by the

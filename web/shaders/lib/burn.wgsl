@@ -20,7 +20,7 @@ const CURED_HIDES_KG = 0.15; const STRAW = vec3f(0.62, 0.50, 0.22);
 // metre: Key and Benson 2006, read).
 const CHAR_PHOTO_M = 1.0; const UNBURNT = 0.07; const UNBURNT_M = 0.6; const UNBURNT_OCTAVES = 2;
 // The unburnt spots' edge fades over this much of the spots' noise either side (soft, as char thins out at its edge).
-const UNBURNT_EDGE = 0.12;
+const UNBURNT_EDGE = 0.2;
 // Ash lies in drifts where the fuel lay thickest (logs, shrubs, litter heaped), from `ASH_DRIFT_M` across (noise stream
 // `ASH_NOISE`), as much of the ground as the scar's ash covers: seen close, a point is ash or char; as a drift takes
 // fewer pixels than `ASH_PX.y`, down to `ASH_PX.x`, their mean (a noise of a few pixels reads as grain, not drifts;
@@ -115,7 +115,7 @@ fn burnt_field(c: vec4f, low: f32, g: vec4f, scar: f32) -> vec4f {
 // White ash covers at most `ASH_COVER` of a fresh burn's ground, in its drifts: the rest is char (a fresh crown fire's
 // ground reads black with grey ash in patches, not grey: Smith and Hudak 2005, read).
 const ASH_COVER = 0.45;
-const SCAR_ISLAND_M = 60.0; const SCAR_ISLAND_OCTAVES = 2; const SCAR_NOISE = 95; const SCAR_ISLAND_EDGE = 0.06;
+const SCAR_ISLAND_M = 60.0; const SCAR_ISLAND_OCTAVES = 3; const SCAR_NOISE = 95; const SCAR_ISLAND_EDGE = 0.15;
 const ASH_LOW = 1.5; const ASH_HIGH = 0.4; const SCORCH_SOIL = 0.85; const SCORCH_TINT = vec3f(0.78, 0.6, 0.5);
 // A fire scorches the soil unevenly, as its fuel lay: the scorch is `SCORCH_PATCHY` of itself either way over the
 // islands' noise, deepest in the islands' hearts.
@@ -124,7 +124,7 @@ const SCORCH_PATCHY = 0.6;
 // scar the floor goes to `LITTER_SCORCHED` of its own lightness in the scorched soil's hue, as far as the scorch is fresh
 // (from memory: scorched leaves lose their green within hours and darken), so its unburnt spots are no pasted shapes of
 // the floor's own colour.
-const LITTER_SCORCHED = 0.5;
+const LITTER_SCORCHED = 0.3;
 fn scorched_litter(c: vec3f, fresh: f32) -> vec3f {
   return mix(c, LITTER_SCORCHED * dot(c, LUMA) * SCORCH_TINT / dot(SCORCH_TINT, LUMA), fresh);
 }
@@ -137,7 +137,9 @@ fn burnt_floor(c: vec3f, p: Spot) -> vec4f {
   var s = p.scar;
   if (s.x <= 0.0) { return vec4f(c, 0.0); }
   let n = smoothstep(-EVEN_ONE, EVEN_ONE, ragged(p.at, p.e, SCAR_ISLAND_M, SCAR_ISLAND_OCTAVES, SCAR_NOISE));
-  s.x = mix(s.x, smoothstep(n - SCAR_ISLAND_EDGE, n + SCAR_ISLAND_EDGE, s.x), shows_at(SCAR_ISLAND_M, p.e));
+  // (The islands' numbers run over 0..1 widened by their edge, so ground burnt whole keeps no island.)
+  let level = s.x * (1.0 + 2.0 * SCAR_ISLAND_EDGE) - SCAR_ISLAND_EDGE;
+  s.x = mix(s.x, smoothstep(n - SCAR_ISLAND_EDGE, n + SCAR_ISLAND_EDGE, level), shows_at(SCAR_ISLAND_M, p.e));
   s.z = clamp(ASH_COVER * s.z * mix(ASH_LOW, ASH_HIGH, p.hollow), 0.0, 1.0);
   s.w = clamp(s.w * (1.0 + SCORCH_PATCHY * (1.0 - 2.0 * n)), 0.0, 1.0);
   let near = shows_at(CHAR_PHOTO_M, p.e);

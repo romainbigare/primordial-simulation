@@ -25,10 +25,13 @@ struct Waves {
   run: array<vec4f, 4>,
   // The sea's mask over the world: 1 / the world's width and height, m, and whether there is one (0: none).
   sea: vec4f,
+  // The height of each wave, m (0: not told).
+  high: vec4f,
 }
 @group(0) @binding(2) var<uniform> waves: Waves;
 // The sea over the world (red: 1 where it is the sea's, a ramp across a shore), laid over the world's square.
 @group(0) @binding(6) var sea_tex: texture_2d<f32>;
+// (Green: the ground's rise over the sea, its square root over `RISE_MAX_M` of the page's mask.)
 
 // Along the way the wave runs its foam is drawn `STREAK` times longer than across it at the front, `STREAK_BACK` more
 // far behind it (from `STREAK_FROM` radii to `STREAK_TO`): the churning drags it into streaks.
@@ -48,6 +51,10 @@ const RUN_RADII = 0.9; const RUN_S = 0.9; const DRAIN_S = 2.6;
 const BACK_SLOPE = 0.2; const STEEPEN = 0.7; const FACE_SHADE = 0.55; const TRAIL_BEND = 0.22; const FAR_SHADOW = 0.3;
 // Over the land the front picks up mud at once: its foam turns tan, and the gaps in it brown, over the first `MUDDY_S` s.
 const MUDDY_S = 0.5;
+// A wave of `RUN_REF_M` m runs up `RUN_RADII` radii; a higher one farther, a lower one less, between `RUN_SCALE.x` and `.y` of
+// that. It climbs `RUNUP` times its height, losing it over `FRICTION_RADII` of its run, and is opaque where it is more
+// than `DEEP_M` m deep over the ground (which is rough by `GROUND_RAGGED` m, in patches `RAGGED_GROUND_M` m across): only its thin edge lets the ground show.
+const RUN_REF_M = 25.0; const RUN_SCALE = vec2f(0.3, 2.5); const GROUND_RAGGED = 2.0; const RAGGED_GROUND_M = 140.0; const RUNUP = 2.0; const FRICTION_RADII = 1.2; const DEEP_M = 0.5;
 // The ground a torrent wetted stays dark this long after it drained, s.
 const WET_S = 1.0;
 // The mist over the muddy front is this much as light: it is thrown up from mud.
@@ -99,6 +106,15 @@ fn sea_at(p: vec2f) -> f32 {
   return select(1.0, textureSampleLevel(sea_tex, water_sampler, uv, 0.0).r, inside);
 }
 
+// The ground's rise over the sea at the pixel `p` m from the origin, m (0 in the sea and with no mask).
+const RISE_MAX_M = 256.0;
+fn ground_at(p: vec2f) -> f32 {
+  if (waves.sea.z < 0.5) { return 0.0; }
+  let uv = (waves.frame.xy + p) * waves.sea.xy;
+  let g = textureSampleLevel(sea_tex, water_sampler, clamp(uv, vec2f(0.0), vec2f(1.0)), 0.0).g;
+  return RISE_MAX_M * g * g;
+}
+
 // Where a pixel stands in a wave, in the wave's own frame.
 struct Place {
   // Along the wave's way (toward the open low ground) and across it, m from where it breaks.
@@ -111,11 +127,14 @@ struct Place {
   strength: f32, drained: f32, ends: f32, muddy: f32, wet: f32,
   // How much of the shore's shallows lies under the pixel (0 on the land and in the deep sea, 1 in the shallows).
   shallow: f32,
+  // How far the wave's water reaches over the real ground here, 0..1: where the ground has risen past what the wave's
+  // height carries (and its run-up has lost to friction), none.
+  reach: f32,
   radius: f32, age: f32, toward: vec2f, front: f32, ok: bool,
 }
 
 // The place of the pixel at `p` m from the origin in the wave (`ok` false where the wave does not reach it).
-fn place(p: vec2f, at: vec4f, run: vec4f) -> Place {
+fn place(p: vec2f, at: vec4f, run: vec4f, high: f32) -> Place {
   var out: Place;
   out.ok = false;
   let radius = run.x;
@@ -132,7 +151,9 @@ fn place(p: vec2f, at: vec4f, run: vec4f) -> Place {
   let a = select(dot(rel, toward), start - rho, ring);
   let b = select(dot(rel, vec2f(-toward.y, toward.x)), dot(rel, RING_SIDE), ring);
   let broke = age - travel;
-  let front = select(-RUN_RADII * radius * (1.0 - exp(-broke / RUN_S)), start * (1.0 - age / travel), broke < 0.0);
+  // (A higher wave runs farther inland: its run-up scales with its height.)
+  let run_up = clamp(select(high, RUN_REF_M, high <= 0.0) / RUN_REF_M, RUN_SCALE.x, RUN_SCALE.y);
+  let front = select(-RUN_RADII * run_up * radius * (1.0 - exp(-broke / RUN_S)), start * (1.0 - age / travel), broke < 0.0);
   let power = ease(0.0, RISE_S, age) * select(exp(-broke / (RUN_S + DRAIN_S)), 1.0, broke < 0.0);
   let drained = select(1.0 - ease(0.3 * DRAIN_S, DRAIN_S + RUN_S, broke), 1.0, broke < 0.0);
   // (The ground a torrent wetted stays dark a while after it drained.)
@@ -154,6 +175,13 @@ fn place(p: vec2f, at: vec4f, run: vec4f) -> Place {
   out.came = start - front; out.front = front; out.broke = broke;
   out.strength = power * ends; out.drained = drained; out.ends = ends; out.muddy = ease(0.0, MUDDY_S, broke) * (1.0 - sea); out.wet = wet;
   out.shallow = ease(0.3, 0.5, sea) * (1.0 - ease(0.5, 1.0, sea));
+  // The water carries over the ground as far as its height allows: it climbs RUNUP times its height, less as it goes inland
+  // (friction, over `FRICTION_RADII` of the run), and stops where the ground is higher than that.
+  let lift = select(high, RUN_REF_M, high <= 0.0);
+  let inland = max(-a, 0.0) / (FRICTION_RADII * run_up * radius);
+  // (The ground is as coarse as the map's squares: its rise is roughened over `RAGGED_GROUND_M` m so the water's edge is no grid.)
+  let rough = ground_at(p) + GROUND_RAGGED * (1.0 + 0.1 * lift) * noise((waves.frame.xy + p) / RAGGED_GROUND_M, NOISE_K + 50).x;
+  out.reach = ease(0.0, DEEP_M, RUNUP * lift * exp(-inland) - rough);
   out.radius = radius; out.age = age; out.toward = toward; out.ok = true;
   return out;
 }
@@ -246,8 +274,8 @@ fn spray(pl: Place, q: vec2f, e: f32) -> vec4f {
 
 // One wave over the pixel at `p` m from the origin, seen at `e` m a pixel: its colour in linear light, premultiplied,
 // and its cover.
-fn one_wave(p: vec2f, at: vec4f, run: vec4f, e: f32) -> vec4f {
-  let pl = place(p, at, run);
+fn one_wave(p: vec2f, at: vec4f, run: vec4f, high: f32, e: f32) -> vec4f {
+  let pl = place(p, at, run, high);
   if (!pl.ok) { return vec4f(0.0); }
   let radius = pl.radius;
   // The liquid's places as it moves with the front (carried back at `FLOW` of the wave's way), stirred; and the way it
@@ -274,7 +302,7 @@ fn one_wave(p: vec2f, at: vec4f, run: vec4f, e: f32) -> vec4f {
     if (pl.muddy > 0.0) {
       var t: Torrent;
       t.q = q; t.x = pl.x; t.radius = pl.radius; t.toward = pl.toward;
-      t.depth = pl.drained * pl.ends * ease(0.0, RISE_S, pl.age); t.wet = pl.wet;
+      t.depth = pl.drained * pl.ends * ease(0.0, RISE_S, pl.age) * pl.reach; t.wet = pl.wet * pl.reach;
       let run = torrent(t, way, e);
       l += vec4f(run.rgb * run.a, run.a) * pl.muddy;
     }
@@ -294,7 +322,7 @@ fn one_wave(p: vec2f, at: vec4f, run: vec4f, e: f32) -> vec4f {
   var out = vec4f(0.0);
   // The oldest first, the newer over it: a wave coming in rides over the last one's sheet.
   for (var k = 0; k < rolled(i32(waves.corner.z)); k++) {
-    let w = one_wave(pix_local, waves.at[k], waves.run[k], e);
+    let w = one_wave(pix_local, waves.at[k], waves.run[k], waves.high[k], e);
     out = w + (1.0 - w.a) * out;
   }
   if (out.a <= 0.0) { return vec4f(0.0); }
