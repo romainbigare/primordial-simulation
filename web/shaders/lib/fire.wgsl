@@ -142,7 +142,7 @@ const BURN_PATCH_M = 600.0; const BURN_NOISE = 91;
 // The patches' number at point `at` seen at `e` m a pixel, and the spread a share read on it takes (`meet_noise`).
 // Seen from far (a pixel `PATCH_FAR_E.x` to `.y` m, none nearer) its edges are soft, as a burn thins out: the spread of a
 // share read on it is no less than `PATCH_FAR_SPREAD`.
-const PATCH_FAR_E = vec2f(2.0, 8.0); const PATCH_FAR_SPREAD = 0.35;
+const PATCH_FAR_E = vec2f(0.5, 4.0); const PATCH_FAR_SPREAD = 0.3;
 fn burn_rank(at: vec2f, e: f32) -> vec2f {
   let r = meet_noise(at, e, BURN_PATCH_M, BURN_NOISE);
   return vec2f(r.x, max(r.y, PATCH_FAR_SPREAD * ease(PATCH_FAR_E.x, PATCH_FAR_E.y, e)));
@@ -173,8 +173,8 @@ fn burn_time(k: i32, at: vec2f) -> f32 {
 // its fuel and stops at gaps. A point takes the burns of the square `BURN_WARP` of a side about it, moved along noise
 // `BURN_WARP_M` across (streams `BURN_WARP_NOISE` and the next), so a burn that ends at a square's edge ends on a winding
 // line.
-const BURN_RAGGED = 0.3; const BURN_RAGGED_LEAST_M = 20.0; const BURN_EDGE_M = 120.0; const BURN_EDGE_NOISE = 95;
-const BURN_WARP = 0.3; const BURN_WARP_M = 900.0; const BURN_WARP_NOISE = 96;
+const BURN_RAGGED = 0.45; const BURN_RAGGED_LEAST_M = 20.0; const BURN_EDGE_M = 120.0; const BURN_EDGE_NOISE = 95;
+const EDGE_STREAK = 2.0; const BURN_WARP = 0.3; const BURN_WARP_M = 900.0; const BURN_WARP_NOISE = 96;
 
 // The burn of god mode at `at` (of those on its square, the one it lies deepest inside), seen at `e` m a pixel: how far
 // inside its burnt land the point lies, m (less than 0: outside; -1e9 where none lies), the spread of that over the
@@ -193,7 +193,9 @@ fn burn_at(at: vec2f, e: f32) -> BurnAt {
   // (Its ash blended between the squares' centres, as the core's scar's is: a square's own would end at its edge in a
   // straight line.)
   let ash = fire_plane(1, at).x / max(fire_plane(0, at).x, 1e-6);
-  let n = meet_noise(at, e, BURN_EDGE_M, BURN_EDGE_NOISE);
+  // (The edge's patches are drawn out along the wind, `EDGE_STREAK` times as long as wide: a fire's edge runs out in tongues.)
+  let way = normalize(fire.burns[0].xy + vec2f(1e-4, 0.0));
+  let n = meet_noise(vec2f(dot(at, way) / EDGE_STREAK, dot(at, vec2f(-way.y, way.x))), e, BURN_EDGE_M, BURN_EDGE_NOISE);
   for (var k = 0; k < BURNS; k++) {
     let t = limits[k];
     if (t <= 0.0) { continue; }
@@ -206,6 +208,28 @@ fn burn_at(at: vec2f, e: f32) -> BurnAt {
     if (inside > out.inside) { out = BurnAt(inside, scale * n.y + 0.5 * e, select(0.0, 1.0, play.x < t + more.z), play.w, play.y, play.z, ash, more.y, more.z, fire.burns[k * BURN_VEC4S + 3 + SEEDS / 2].x); }
   }
   return out;
+}
+
+// Under an impact's bowl and the blanket of ground it threw out (to `BLANKET_RADII` crater radii, the core's
+// `edit/impact.rs`) nothing is left to burn: the plants are buried and cleared, the ground is fresh rubble. How far the
+// point `at` lies under them, 0..1, of the burns that have a hot reach (`hot_at`, the crater's radius): its edge eased
+// over `BLANKET_EDGE` of the radii and ragged by `BLANKET_RAGGED` of them (noise stream `BLANKET_NOISE`), seen at `e` m a pixel.
+const BLANKET_RADII = 2.5; const BLANKET_EDGE = 0.4; const BLANKET_RAGGED = 0.3; const BLANKET_NOISE = 450;
+fn blanket_at(at: vec2f, e: f32) -> f32 {
+  var under = 0.0;
+  for (var k = 0; k < BURNS; k++) {
+    let more = fire.burns[k * BURN_VEC4S + 2];
+    if (more.w <= 0.0) { continue; }
+    var d = 1e9;
+    for (var j = 0; j < SEEDS; j++) {
+      if (j >= i32(more.x)) { break; }
+      let pair = fire.burns[k * BURN_VEC4S + 3 + j / 2];
+      d = min(d, length(at - select(pair.xy, pair.zw, j % 2 == 1)));
+    }
+    let reach = BLANKET_RADII * more.w * (1.0 + BLANKET_RAGGED * ragged(at, e, 0.5 * more.w, 3, BLANKET_NOISE));
+    under = max(under, 1.0 - smoothstep(reach * (1.0 - BLANKET_EDGE), reach, d));
+  }
+  return under;
 }
 
 // Hot ground (fire.ts `play`'s `hot`, an impact's floor): within the hot reach of a burn of god mode's places the
@@ -288,9 +312,9 @@ fn scar_of(f: FireAt, b: BurnAt, at: vec2f, e: f32) -> vec4f {
   }
   var burn = burnt_by(b);
   if (max(patches, burn) <= 0.0) { return vec4f(0.0); }
-  let dry = dry_at(at);
-  patches *= dry;
-  burn *= dry;
+  let bare = (1.0 - blanket_at(at, e)) * dry_at(at);
+  patches *= bare;
+  burn *= bare;
   let scar = max(patches, burn);
   if (scar <= 0.0) { return vec4f(0.0); }
   // (Each part of the scar is as old as its own burn.)
