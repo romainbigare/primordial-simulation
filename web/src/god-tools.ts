@@ -23,7 +23,7 @@ const WAVE_HEIGHTS: [string, number][] = [['Big', 10], ['Huge', 25], ['Giant', 6
  * (god-wave.ts `WAVE_TRAVEL_S`). */
 const WAVE_MS = 2600;
 /** The least radius of a tsunami, m: a wave narrower than the land it hits is no wave. */
-const WAVE_LEAST_M = 600;
+const WAVE_LEAST_M = 1000;
 /** The depths a lake may have, m under its level (the lowest point of the brush's rim, or a lake it reaches), with their
  * names (a choice shows the depth, its title the name); the second the first on. */
 const LAKE_DEPTHS: [string, number][] = [['Shallow', 2], ['Middle', 5], ['Deep', 15]];
