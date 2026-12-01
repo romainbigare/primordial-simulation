@@ -181,8 +181,9 @@ fn landing(p: vec2f, k: i32, e: f32, time: f32) -> Seen {
     let body = 1.0 - length(qb) + 0.45 * nb;
     let dens = ease(0.0, 0.3, body);
     if (wet) {
-      let a = dens * (1.0 - ease(0.4, 1.0, bu));
-      out.smoke = vec4f(STEAM_RGB * a, a);
+      // (Steam in billows: lit on their sunward side, grey in their hollows, thin at their edges.)
+      let a = 0.85 * ease(0.0, 0.6, body) * (1.0 - ease(0.4, 1.0, bu));
+      out.smoke = vec4f(STEAM_RGB * (0.55 + 0.45 * clamp(nb + 0.5, 0.0, 1.0)) * a, a);
     } else {
       // (Hot within, its billows' edges and hollows cooler: dark smoke rolls over it from its rim as it rises.)
       let heat = clamp(1.4 * (1.0 - length(qb)) * (1.0 - 0.85 * bu) + 0.45 * nb, 0.0, 1.25);
@@ -218,8 +219,8 @@ fn landing(p: vec2f, k: i32, e: f32, time: f32) -> Seen {
     let coly = -rel.y / rc;
     let column = ease(0.0, 0.5, 1.0 - abs(colx) / (0.35 + 0.15 * coly) + 0.5 * ns) * ease(-0.3, 0.2, coly) * (1.0 - ease(high - 0.4, high + 0.3, coly));
     let ring = ease(0.25, 0.0, abs(d - (0.8 + 0.7 * su)) + 0.15 * ns) * (1.0 - su);
-    let a = clamp(max(column, ring) * (1.0 - ease(0.7, 1.0, su)), 0.0, 0.95);
-    out.smoke = vec4f(STEAM_RGB * a, a) + (1.0 - a) * out.smoke;
+    let a = clamp(0.85 * max(column, ring) * (1.0 - ease(0.7, 1.0, su)), 0.0, 0.9);
+    out.smoke = vec4f(STEAM_RGB * (0.6 + 0.4 * clamp(ns + 0.5, 0.0, 1.0)) * a, a) + (1.0 - a) * out.smoke;
   }
   out.smoke = out.smoke + (1.0 - out.smoke.a) * ground;
   return out;
