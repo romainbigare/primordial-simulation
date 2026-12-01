@@ -91,6 +91,11 @@ pub fn sheet_levels(w: &World, cells: &[usize]) -> Vec<f64> {
     (0..n).map(one).collect()
 }
 
+/// The liquid an edit left standing over cell `i` that still stands there (`lay_sheet`, `State::sheet`), m³.
+pub(crate) fn sheet_m3(w: &World, i: usize) -> f64 {
+    w.scratch.state.sheet.get(i).copied().unwrap_or(0.0)
+}
+
 /// Each cell a sheet stands over (`lay_sheet`) and the depth of the sheet on its mean, m: what of the sheet still stands
 /// over its pores (by Flow's state of the ground; the liquid that stood there before, a pond's or the open low ground's, not), over
 /// the cell's area; none before the state was built.

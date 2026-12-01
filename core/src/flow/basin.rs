@@ -34,6 +34,19 @@ pub(super) fn find(w: &World, s: &mut Scratch) {
     s.basin = Basin { body: b.of.iter().map(|&x| x != NO_BODY).collect(), cells, is, of: b.of.clone(), level };
 }
 
+/// The surface of sample `k` of the terrain's samples `s`, m: its ground, or the level of the liquid that stands over
+/// it, its pond's (of `levels`, `World::pond_levels`) or under 0 m the open low ground's at the planet's level. Where it
+/// is its ground (`s.h`), the sample is land.
+pub(crate) fn surface_at(s: &crate::space::samples::Samples, levels: &[f64], k: usize) -> f64 {
+    let pond = s.pond.get(k).and_then(|&p| levels.get(p as usize)).copied().filter(|l| l.is_finite()).unwrap_or(f64::NEG_INFINITY);
+    s.h[k].max(pond).max(if s.h[k] <= 0.0 { 0.0 } else { f64::NEG_INFINITY })
+}
+
+/// Is sample `k` of the terrain's samples `s` land, no liquid standing over it (`surface_at`)?
+pub(crate) fn dry_at(s: &crate::space::samples::Samples, levels: &[f64], k: usize) -> bool {
+    surface_at(s, levels, k) <= s.h[k]
+}
+
 impl World {
     /// The level of the liquid of each pond of the terrain's samples (`Samples::ponds`), m, as Flow's last runoff's pass
     /// or full build of the ground's state left it; NaN before Flow first ran.

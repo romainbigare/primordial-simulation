@@ -191,6 +191,10 @@ pub struct World {
     /// The heat edits added to the remains of cells (`edit::Act::Heat`): each cell, the heat, J (booked in its ground
     /// node), and the share of the cell it was added over; the flames take it and then forget it (`flame::heated`)
     pub heated: Vec<(u32, [f64; 2])>,
+    /// The ground the surges of the stroke under way laid on each terrain sample, m: one train of waves, so a later
+    /// wave of it lays less there (`World::scour`); forgotten when the edits settle (`World::settle`), not saved
+    #[serde(skip)]
+    pub laid: std::collections::BTreeMap<u32, f64>,
     /// Flow's working memory: its state (saved) and its caches (rebuilt when missing, `flow::Scratch`)
     pub scratch: flow::Scratch,
 }

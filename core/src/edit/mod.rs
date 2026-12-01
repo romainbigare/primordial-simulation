@@ -189,6 +189,8 @@ impl World {
             crate::flow::settle(self);
         }
         let burnt = if self.strikes.is_empty() && self.heated.is_empty() { Vec::new() } else { crate::flame::now(self) };
+        // (The stroke ends: its train of waves is over.)
+        self.laid.clear();
         Settled { ground, burnt, flooded: crate::flow::sheet_depths(self) }
     }
 
