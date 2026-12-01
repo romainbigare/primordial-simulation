@@ -20,7 +20,7 @@ const FRONT_GLOW = 0.9; const GLOW_RGB = vec3f(1.0, 0.36, 0.06);
 const FRONT_COOL = 0.3; const FRONT_VARY_LENGTHS = 12.0; const FRONT_VARY_PX = 24.0; const FRONT_VARY_HZ = 0.15;
 const FRONT_HEAT_GAIN = 1.8;
 // Hot ground's light at its hottest (`glowing`).
-const HOT_GAIN = 1.5;
+const HOT_GAIN = 2.0;
 // Its brightness flickers by `GLOW_FLICKER.y` about `GLOW_FLICKER.x` in patches a flame length across (no less than
 // `GLOW_FLICKER_PX` pixels), `GLOW_HZ` flame lengths a second.
 const GLOW_FLICKER = vec2f(0.8, 0.45); const GLOW_FLICKER_PX = 6.0; const GLOW_HZ = 1.2;
@@ -35,6 +35,61 @@ const EMBER_RGB = vec3f(0.95, 0.25, 0.04);
 const EMBER_CRACK_M = 0.18; const EMBER_CRACK_W = 0.08; const EMBER_COAL_M = 0.1; const EMBER_PULSE = 0.35;
 const EMBER_HZ = 0.7; const EMBER_NOISE = 23;
 const WISPS = 0.25; const WISP_M = 1.5;
+// Hot ground's crust cracks as it cools into plates, in nets at every scale (`HOT_NETS` of them, from plates
+// `HOT_NET_M` across, each net's `HOT_NET_STEP` times coarser): its cracks run along the edges between plates (the
+// cells of a jittered lattice, a crack where a point's two nearest plate centres lie nearly as near, so they branch at
+// the plates' corners), `HOT_CRACK_W` of a plate wide but no wider than `HOT_CRACK_MOST_M` (cooling cracks are
+// centimetres to a metre wide: from memory); drawn no thinner than `HOT_CRACK_PX` pixels, and as much dimmer; a net finer
+// than its pixels shows as its mean. The coarser a net, the deeper and hotter its cracks (`HOT_DEEP` more heat each
+// step). From afar the hot ground glows dull red as a whole (`HOT_AMBIENT` of its heat, `HOT_AMBIENT_GAIN` bright).
+// The crust between is dark (`HOT_CRUST` of the map covered by it where the ground is hottest). Cracks pulse; they
+// wander and open in stretches (`HOT_WANDER`, `HOT_OPEN_STEP`).
+const HOT_NETS = 4; const HOT_NET_M = 0.4; const HOT_NET_STEP = 7.0; const HOT_CRACK_W = 0.06; const HOT_CRACK_MOST_M = 0.25;
+const HOT_CRACK_PX = 1.2; const HOT_DEEP = 0.12; const HOT_CRUST = 0.7; const HOT_AMBIENT = 0.7; const HOT_AMBIENT_GAIN = 0.35;
+const HOT_WANDER = 0.15; const HOT_OPEN_STEP = 3.0;
+// How far point `l` (of a lattice of plates a cell across) lies from the edge between its two nearest plates, in cells:
+// half the difference of their distances (Worley 1996), each plate's centre jittered in its cell by stream `k`.
+fn plate_edge(l: Lat, k: i32) -> f32 {
+  var d1 = 9.0;
+  var d2 = 9.0;
+  for (var j = -1; j <= 1; j++) {
+    for (var i = -1; i <= 1; i++) {
+      let c = l.i + vec2i(i, j);
+      let p = vec2f(f32(i), f32(j)) + vec2f(unit(c, k), unit(c, k + 1)) - l.f;
+      let d = length(p);
+      if (d < d1) { d2 = d1; d1 = d; } else if (d < d2) { d2 = d; }
+    }
+  }
+  return 0.5 * (d2 - d1);
+}
+fn hot_cracks(at: vec2f, e: f32, time: f32, hot: f32) -> vec3f {
+  // (The dull glow is the far stand-in for the cracks: where the plates show, the crust between them is dark.)
+  var light = HOT_AMBIENT_GAIN * glowing(HOT_AMBIENT * hot) * (1.0 - shows_at(HOT_NET_STEP * HOT_NET_M, e));
+  var size = HOT_NET_M;
+  let pulse = 1.0 + EMBER_PULSE * noise_l(lat_axes(4.0 * EMBER_M, vec2f(0.0, EMBER_HZ * time)), EMBER_NOISE + 6).x;
+  for (var k = 0; k < HOT_NETS; k++) {
+    let width = min(HOT_CRACK_W * size, HOT_CRACK_MOST_M);
+    let drawn = max(width, HOT_CRACK_PX * e);
+    let heat = hot * (0.55 + HOT_DEEP * f32(k)) * pulse;
+    // (Unseen: its light over the share of the ground its cracks cover, about two widths a plate's side.)
+    var net = glowing(heat) * min(2.0 * width / size, 1.0);
+    let seen = shows_at(size, e);
+    if (seen > 0.0) {
+      // (The plates' edges wander, `HOT_WANDER` of a plate, so a crack is jagged; and a net's cracks open in places
+      // and close in others, by its noise `HOT_OPEN_STEP` plates across.)
+      let wander = HOT_WANDER * vec2f(noise_l(lat_turned(0.3 * size, vec2f(0.5)), EMBER_NOISE + 20 + k).x, noise_l(lat_turned(0.3 * size, vec2f(0.9)), EMBER_NOISE + 24 + k).x);
+      var l = lat_turned(size, vec2f(0.37 * f32(k), 0.11 * f32(k)));
+      l.f += wander;
+      let edge = plate_edge(l, EMBER_NOISE + 10 + 2 * k) * size;
+      let open = ease(-0.3, 0.4, noise_l(lat_turned(HOT_OPEN_STEP * size, vec2f(0.2)), EMBER_NOISE + 30 + k).x);
+      net = mix(net, glowing(heat * open * (1.0 - smoothstep(0.0, drawn, edge))) * width / drawn, seen);
+    }
+    light = max(light, net);
+    size *= HOT_NET_STEP;
+  }
+  return light;
+}
+
 // The light of glowing char by its heat h (0..1, `glowing`): a blackbody's colour from dull red at about 800 K through
 // orange to yellow-white at about 1400 K (Planck's law through the eye's colour, as a glowing coal reads), its
 // brightness rising steeply with it (Stefan–Boltzmann: as T⁴).
@@ -218,14 +273,12 @@ fn burn_line(at: vec2f, blur_m: f32, e: f32, fine: bool) -> BurnLine {
     light += (line_light(at, rank_line, f.length, depth, f.wind, e, time) * front + inner * resolved + vec4f(embers, 0.0)) * share;
     plume += line_plume(at, rank_column, f.length, depth, f.wind, e, time) * front * share;
   }
-  // Hot ground (fire.wgsl `hot_at`) glows by its heat as the embers do (`glowing`): up close in a crust of cracks and
-  // coals, from afar its mean.
-  let hot = hot_at(at);
+  // Hot ground (fire.wgsl `hot_at`): a dark cooling crust (`hot_crust`) over it, broken by glowing cracks (`hot_cracks`).
+  let hot = hot_at(at, e);
   if (hot > 0.0) {
-    let crust = embers_at(at, e, time) / max(EMBER_MEAN * EMBER_RGB.r, 1e-6);
-    let near = shows_at(EMBER_CRACK_M, e);
-    let heat = hot * mix(0.75, 0.35 + 0.65 * ease(0.0, 3.0, crust.r), near);
-    light += vec4f(HOT_GAIN * glowing(heat), 0.0);
+    light += vec4f(HOT_GAIN * hot_cracks(at, e, time, hot), 0.0);
+    let crust = HOT_CRUST * min(2.0 * hot, 1.0);
+    plume += (1.0 - plume.a) * vec4f(CHAR * crust, crust);
   }
   // Thin wisps of smoke rise from the embers up close: `WISPS` of a veil as far as the embers glow, in billows
   // `WISP_M` across drifting with the wind and rising (smouldering gives a thin white smoke: from memory).
