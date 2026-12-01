@@ -1246,15 +1246,27 @@ reactions' rates (those of rot): surface fires are limited by heating the next f
 - **Edit strikes** (`edit::Act::Strike`, `World::strikes`, `flame::lights`) light their cell in the coming month, or at
   once when edits settle (`World::settle`, `flame::now`: no time, no drawn strikes, shown as the coming month's).
 - **Heat added** (`edit::Act::Heat`, handover 11.1, `World::heated`, `bed::heated`): it boils off the liquid the remains
-  and cured leaves hold over their whole depth (no more than the ground holds), then warms them to `t_light`: q J a m².
-  Heat e over the share s lights s × min(1, e / q), off the saturated share, on the covered share; that bed burns whole
-  and dry (`Bed::kept`) even where it would carry no flame. The vapour goes to the aside node with its heat and latent
-  heat, the rest of the heat taken to the air; unused heat stays in the ground (`flame::boiled`). `flame::needed` caps
-  what an edit adds.
+  and cured leaves hold over their whole depth (no more than the ground holds), then warms them to `t_light`, and warms
+  the soft tissue of the living crowns over them to `t_light` and boils off the liquid of their living tissue
+  (`life::WET_TISSUE`, `bed::crowns_take`): q J a m². Heat e over the share s lights s × min(1, e / q) (`Bed::over`), off
+  the saturated share, on the covered share; that bed burns whole and dry with the crowns over it (`Bed::kept`) even
+  where it would carry no flame. The vapour of the remains' liquid goes to the aside node with its heat and latent heat,
+  the rest of the heat (the crowns' liquid is not a substance of the world) to the air; unused heat stays in the ground
+  (`flame::boiled`). `flame::needed` caps what an edit adds. Where the cell's own beds carry a flame, the flame runs on
+  from it as a strike's does, over the rest of its ground and beyond.
+- **Crown flame** (`join::crown_run`, `flame::crown_speed`): crowns lit by heat added light a crown flame. It runs before
+  the low wind over each cell (none against it or across it) through cells whose remains carry a flame, for
+  `front_life`, at Cruz, Alexander and Wakimoto's (2005) speed R = `CROWN_A` U^`CROWN_U` CBD^`CROWN_CBD`
+  e^(`CROWN_M` M) m/min (U the wind along the way in km/h, M the lead bed's moisture in %), CBD the bulk density of the
+  soft tissue of the slots taller than `surface_m` over the depth from their lowest crown base to their highest top
+  (`bed::canopy`). Where R × CBD reaches Van Wagner's (1977) `CROWN_FLOW` the fire is active; short of it, passive, at
+  R e^(−R CBD / `CROWN_FLOW`). Every cell it reaches, its own first, burns all its covered ground with the crowns over
+  it (`Lit::crowned`). None runs where the lit cell's own crowns do not carry it before its wind.
 
 **3. The burn** (`flame/burn.rs`, `flame::burn`, one task per chunk):
 - The share f of a patch burnt is an event (3): a part becomes its own patch (`rng::Purpose::Burn`) and all its slots
-  burn; a patch burnt whole is made new; under `EVENT_LEAST` its slots burn on f. Slots of a patch a flame made or burnt
+  burn; a patch burnt whole is made new; under `EVENT_LEAST` its slots burn on f. On a patch heat lit, the lit part
+  burns first, then the flame that reached the cell burns the rest of the patch's ground (`burn::Burning::rest`). Slots of a patch a flame made or burnt
   whole forget their fallen crowns.
 - On f the cured leaves and the flaming remains burn, then the smouldering part. The flame moves at R = `flux_ahead` h_c δ
   / (τ Q), δ the flaming depth (cured leaves at `cured_rho`, remains at `litter_rho`), τ = 8 minutes an inch of `fine_d`
@@ -1263,9 +1275,10 @@ reactions' rates (those of rot): surface fires are limited by heating the next f
 - **Slots** (`burn::crown_burns`, `Cover::die_under`): a size group no taller than the scorch height dies above the
   ground on f. One no taller than `surface_m` keeps its plants, store and base (`base_share`) and resprouts; what stood
   above burns. A taller one loses f of its plants and built cover: soft tissue and fuel to the ground, walls standing dead
-  on the patch (`Patch::snag`, `snag_h`, `snag_age`), falling with mean life `snag_life`. Of slots taller than
-  `surface_m` the living crown burns in the flame and dies up to the scorch height (Bond and Midgley 2001). Seeds lying
-  survive.
+  on the patch (`Patch::snag`, `snag_h`, `snag_age`), falling with mean life `snag_life`; of their soft tissue what stood
+  in the flame burns. Of slots taller than `surface_m` the living crown burns in the flame and dies up to the scorch
+  height (Bond and Midgley 2001). Where heat lit the crowns or a crown flame burns them (`burn::Burning::whole`), flame
+  and scorch reach every crown: every slot dies above the ground on f, its crowns burnt. Seeds lying survive.
 - **Minerals** (`burn::break_down`): each mineral the burning gives breaks down by the reaction that takes it alone over
   1 − e^(−k τ), k at `t_burn`: 12 by reaction 11, its nitrogen to the air (Raison 1979); 11 by reaction 9, to lime.
 - Gases to the aside node, the rest to the ground as ash, through `life::book` within `Books::room`; the burning's heat to
@@ -1277,7 +1290,8 @@ reactions' rates (those of rot): surface fires are limited by heating the next f
 **Known limits**: dead leaves keep all their nitrogen (real plants pull back about half; Aerts 1996). The slow matter
 14, the fuel and the curbs in the remains do not burn. Smouldering has no depth or speed of its own. A natural flame
 boils off no liquid (its heat balance counts it). The scorch height has no term for air temperature or wind. No crown
-fire, no bark; return times come from regrowth and strikes alone.
+flame lit by a surface flame (Van Wagner's 1977 torching), only by heat added; the crown flame runs on the month's mean
+low wind, not a fire day's; no bark; return times come from regrowth and strikes alone.
 
 ## 4. Soil and minerals
 `core/src/soil/`. The loose ground of each terrain sample has a **texture**: fine (under 2 µm), middle (2 to 50 µm) and

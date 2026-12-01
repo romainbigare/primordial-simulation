@@ -18,11 +18,13 @@ fn root(up: &mut [u32], mut i: u32) -> u32 {
     i
 }
 
-/// What the flames of a span do to each cell (`shares`): the share of its land that burns, and when the first flame
-/// reaches it, s after the strike that lit that flame (infinite where none does).
+/// What the flames of a span do to each cell (`shares`): the share of its land that burns, when the first flame
+/// reaches it, s after the strike that lit that flame (infinite where none does), and whether a crown flame burns its
+/// crowns.
 pub struct Lit {
     pub share: Vec<f64>,
     pub at: Vec<f64>,
+    pub crowned: Vec<bool>,
 }
 
 /// Of the cells whose remains carry a flame on some patch of their cover (`beds`, by cell and patch; `Bed::carries`):
@@ -33,11 +35,12 @@ pub struct Lit {
 /// drawn by its covered ground, from the world's seed by the month and the region's first cell (`Purpose::Flame`), so
 /// the draws do not depend on the threads. Each flame runs over its region for `front_life` (`run`), and every cell it
 /// reaches burns all of the ground its remains cover on each patch that carries a flame. Each strike of an edit
-/// (`World::strikes`) lights its cell too, after them, where its remains carry a flame; and each cell of `heated`
-/// burns where the heat edits added keeps a flame (`Bed::kept`), its flame running on where its beds carry one. A
-/// patch that burnt keeps no remains to carry a flame until its cover's leaves build them again.
+/// (`World::strikes`) lights its cell too, after them, where its remains carry a flame. Each cell of `heated` burns
+/// where the heat edits added lit its remains and crowns (`Bed::kept`, burnt in `burn`), its flame running on where its
+/// beds carry one; and its burning crowns light a crown flame that runs on through the crowns (`crown_run`). A patch
+/// that burnt keeps no remains to carry a flame until its cover's leaves build them again.
 pub fn shares(w: &World, beds: &[Vec<Option<Bed>>], span: f64, heated: &[usize]) -> Lit {
-    let (cells, n) = (w.mesh.cells(), beds.len());
+    let (cells, n, ph) = (w.mesh.cells(), beds.len(), &w.cfg.phys);
     let carries = |i: usize| beds[i].iter().flatten().any(|b| b.carries());
     let mut up: Vec<u32> = (0..n as u32).collect();
     for i in (0..n).filter(|&i| carries(i)) {
@@ -55,12 +58,15 @@ pub fn shares(w: &World, beds: &[Vec<Option<Bed>>], span: f64, heated: &[usize])
     for i in (0..n).filter(|&i| carries(i)) {
         members[root(&mut up, i as u32) as usize].push(i as u32);
     }
-    let ph = &w.cfg.phys;
     let strikes = ph.strikes * span / w.cfg.calendar().year as f64;
-    let mut lit = Lit { share: vec![0.0; n], at: vec![f64::INFINITY; n] };
+    let mut lit = Lit { share: vec![0.0; n], at: vec![f64::INFINITY; n], crowned: vec![false; n] };
     let mut marks = Marks { best: vec![f64::INFINITY; n], done: vec![false; n] };
-    let mut reach = |from: usize, lit: &mut Lit| {
-        for (i, t) in run(w, beds, from, &mut marks) {
+    let surface = |i: usize, way: [f64; 2]| {
+        let wind = wind_at(w, i);
+        lead(&beds[i]).map(|b| super::reach(ph, b).speed * super::downwind(ph, b, wind.map(|v| v * b.waf), way))
+    };
+    let reach = |from: usize, lit: &mut Lit, marks: &mut Marks| {
+        for (i, t) in run(w, from, marks, surface) {
             (lit.share[i], lit.at[i]) = (covered(&beds[i]), lit.at[i].min(t));
         }
     };
@@ -73,25 +79,49 @@ pub fn shares(w: &World, beds: &[Vec<Option<Bed>>], span: f64, heated: &[usize])
                 at -= area_of(i as usize);
                 at < 0.0
             });
-            reach(at_cell.unwrap_or(region[region.len() - 1]) as usize, &mut lit);
+            reach(at_cell.unwrap_or(region[region.len() - 1]) as usize, &mut lit, &mut marks);
         }
     }
     for &struck in w.strikes.iter().filter(|&&i| carries(i as usize)) {
-        reach(struck as usize, &mut lit);
+        reach(struck as usize, &mut lit, &mut marks);
     }
     for &i in heated {
-        (lit.share[i], lit.at[i]) = (covered(&beds[i]), 0.0);
+        lit.at[i] = 0.0;
         if carries(i) {
-            reach(i, &mut lit);
+            reach(i, &mut lit, &mut marks);
         }
+        crown_run(w, beds, i, &mut lit, &mut marks);
     }
     lit
 }
 
-/// The share of a cell's ground the remains cover on the patches of its cover whose beds `beds` carry a flame or whose
-/// flame added heat keeps (`Bed::kept`).
+/// The wind near the ground over cell `i`, m/s [east, south] (`World::low_wind`; none before the air's first step).
+fn wind_at(w: &World, i: usize) -> [f64; 2] {
+    w.low_wind.get(w.mesh.up(i, 0, crate::AIR)).map_or([0.0; 2], |v| v.map(|x| x as f64))
+}
+
+/// A crown flame lit in the crowns of cell `from` (by heat added, `Bed::kept`): it runs before the wind over each cell
+/// through the crowns over remains that carry a flame (their lead bed, `lead`; `super::crown_speed`), for
+/// `front_life`, and every cell it reaches, its own first, burns all of the ground its remains cover with the crowns
+/// over it (`Lit::crowned`). None runs where the cell's own crowns do not carry it before its wind.
+fn crown_run(w: &World, beds: &[Vec<Option<Bed>>], from: usize, lit: &mut Lit, marks: &mut Marks) {
+    let crown = |i: usize, way: [f64; 2]| {
+        let wind = wind_at(w, i);
+        lead(&beds[i]).and_then(|b| super::crown_speed(b, wind[0] * way[0] + wind[1] * way[1]))
+    };
+    let wind = wind_at(w, from);
+    let speed = wind[0].hypot(wind[1]);
+    if speed <= 0.0 || crown(from, wind.map(|v| v / speed)).is_none() {
+        return;
+    }
+    for (i, t) in run(w, from, marks, crown) {
+        (lit.share[i], lit.at[i], lit.crowned[i]) = (covered(&beds[i]), lit.at[i].min(t), true);
+    }
+}
+
+/// The share of a cell's ground the remains cover on the patches of its cover whose beds `beds` carry a flame.
 fn covered(beds: &[Option<Bed>]) -> f64 {
-    beds.iter().flatten().filter(|b| b.carries() || b.kept).map(|b| b.cover * b.share).sum()
+    beds.iter().flatten().filter(|b| b.carries()).map(|b| b.cover * b.share).sum()
 }
 
 /// The bed a flame crosses a cell by, of its patches' `beds`: of those that carry a flame, the one whose remains cover
@@ -124,16 +154,12 @@ impl PartialOrd for Reached {
 }
 
 /// The cells a flame lit in cell `from` reaches within `front_life`: it crosses half the way between two cells' centres
-/// at the speed of each one's bed (`lead`, `reach`) along the way between them, the push of its wind at mid-flame added
-/// (`Bed::waf`, `super::downwind`), through
-/// cells whose remains carry a flame, the earliest first (Dijkstra's way over the times). Returns them with when the
+/// at each one's `speed` along the unit way between them, m/s (none where the flame does not run there: on the ground,
+/// the speed of its lead bed with the push of its wind at mid-flame, `lead`, `reach`, `Bed::waf`, `super::downwind`;
+/// through the crowns, `crown_run`), the earliest first (Dijkstra's way over the times). Returns them with when the
 /// flame reaches each, s, the lit one first; `marks` holds what it found of each cell while it runs.
-fn run(w: &World, beds: &[Vec<Option<Bed>>], from: usize, marks: &mut Marks) -> Vec<(usize, f64)> {
+fn run(w: &World, from: usize, marks: &mut Marks, speed: impl Fn(usize, [f64; 2]) -> Option<f64>) -> Vec<(usize, f64)> {
     let (cells, ph) = (w.mesh.cells(), &w.cfg.phys);
-    let speed = |i: usize, way: [f64; 2]| {
-        let wind = w.low_wind.get(w.mesh.up(i, 0, crate::AIR)).map_or([0.0; 2], |v| v.map(|x| x as f64));
-        lead(&beds[i]).map(|b| super::reach(ph, b).speed * super::downwind(ph, b, wind.map(|v| v * b.waf), way))
-    };
     let (mut touched, mut out) = (vec![from], Vec::new());
     marks.best[from] = 0.0;
     let mut heap = BinaryHeap::from([Reached(0.0, from)]);

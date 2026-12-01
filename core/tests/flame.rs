@@ -157,11 +157,9 @@ fn the_fixed_element_goes_to_the_air_and_the_rest_to_the_ground() {
     assert!((share - 0.5).abs() < 1e-9, "{share} of the mineral broke down, {to_air} mol to the air, {to_ground} to the ground");
 }
 
-/// A low slot whose crown stands under the scorch height dies above the ground on the burnt share and sprouts again:
-/// it keeps its plants and its store, and loses no more of its built cover than the share burnt of what stands above
-/// its base; a slot of one tall plant, whose crown rises above it, loses no plants.
-#[test]
-fn a_low_plant_burnt_to_its_base_keeps_its_plants_and_store() {
+/// The test's dry cell (`start`) with a tall slot of one plant beside its low slot: the world, the cell, the low slot
+/// and the tall one.
+fn with_tree() -> (World, usize, usize, usize) {
     let (mut w, i) = start();
     liquid_to(&mut w, i, 0.0);
     let tree = KINDS.iter().position(|k| k.name == "big slow light-eaters").unwrap();
@@ -170,6 +168,41 @@ fn a_low_plant_burnt_to_its_base_keeps_its_plants_and_store() {
     let (low, tall) = (slot(&w, LIGHT_ROW), slot(&w, tree));
     // All of the tall slot's mass in one plant: a tree.
     w.in_cell(i, |_, d| d.cover(i).plants[tall] = [1.0, 0.0, 0.0, 0.0]);
+    (w, i, low, tall)
+}
+
+/// Heat added under a brush lights the crowns over the remains with them (`flame::heated`): on the share it lights, a
+/// tall plant whose crown a flame of the remains alone leaves standing (`a_low_plant_burnt_to_its_base_keeps_its_plants
+/// _and_store`) dies, its soft tissue burnt, its walls left standing dead; the books are kept.
+#[test]
+fn heat_burns_the_crowns_a_flame_of_the_remains_leaves() {
+    use pcore::edit::{Act, Brush, Edit};
+    let (mut w, i, _, tall) = with_tree();
+    w.cfg.phys.strikes = 0.0;
+    let p = Parts::of(&w.chem).unwrap();
+    let [x0, y0, x1, y1] = w.map.bounds(i);
+    let brush = Brush { centre: [(x0 + x1) / 2.0, (y0 + y1) / 2.0], radius_m: 0.5 * w.map.side };
+    let over = w.under(&[brush]).iter().find(|u| u.cell == i).expect("the cell under the brush").share;
+    let joules_m2 = HEAT_OVER * flame::needed(&w, i, over).expect("heat lights them") / (over * pcore::contract::land(&w, i));
+    let mm = p.mm(&w.chem);
+    let soft = |w: &World| pcore::cover::SOFT.iter().map(|&q| w.life.cover(i).mol[tall][q] * mm[q]).sum::<f64>();
+    // The heat lights the share of the cell under the brush on the share of its ground the remains cover.
+    let lit = over * bed_of(&w, i).cover;
+    let (books, soft0, snag0) = (Books::now(&w), soft(&w), flame::snag(&w, i));
+    assert_eq!(w.edit(&[Edit { place: brush.centre, act: Act::Heat { radius_m: brush.radius_m, joules_m2 } }]), [true]);
+    w.settle();
+    let kept = w.life.cover(i).count(tall);
+    assert!(kept <= 1.0 - lit + 1e-9 && soft(&w) <= soft0 * (1.0 - lit) + 1e-9, "the tree kept {kept} of its plant and {} of {soft0} kg of soft tissue, the brush over {over}", soft(&w));
+    assert!(flame::snag(&w, i) > snag0 && w.counts.flame[flame::LIVING] > 0.0, "no walls left standing, or nothing living burnt");
+    books.assert_kept(&w, 1e-9);
+}
+
+/// A low slot whose crown stands under the scorch height dies above the ground on the burnt share and sprouts again:
+/// it keeps its plants and its store, and loses no more of its built cover than the share burnt of what stands above
+/// its base; a slot of one tall plant, whose crown rises above it, loses no plants.
+#[test]
+fn a_low_plant_burnt_to_its_base_keeps_its_plants_and_store() {
+    let (mut w, i, low, tall) = with_tree();
     let p = Parts::of(&w.chem).unwrap();
     let (bed, cell) = (bed_of(&w, i), w.life.cell_at(i).clone());
     let scorch = flame::reach(&w.cfg.phys, &bed).scorch;
@@ -307,6 +340,8 @@ fn heat_lights_remains_too_thin_to_carry_a_flame() {
     let over = w.under(&[brush]).iter().find(|u| u.cell == i).expect("the cell under the brush").share;
     let need = flame::needed(&w, i, over).expect("heat lights them");
     let books = Books::now(&w);
+    let vapour = |w: &World| w.store.amounts(Class::Aside)[p.liquid * w.mesh.cells().n() + i];
+    let vapour0 = vapour(&w);
     let joules_m2 = HEAT_OVER * need / (over * pcore::contract::land(&w, i));
     assert_eq!(w.edit(&[Edit { place: brush.centre, act: Act::Heat { radius_m: brush.radius_m, joules_m2 } }]), [true]);
     let added: f64 = w.heated.iter().filter(|h| h.0 == i as u32).map(|h| h.1[0]).sum();
@@ -314,7 +349,7 @@ fn heat_lights_remains_too_thin_to_carry_a_flame() {
     let reached = w.settle().burnt;
     assert!(reached.contains(&(i as u32, 0.0)) && w.heated.is_empty(), "reached {reached:?}");
     assert!(w.counts.flame[flame::REMAINS] > 0.0 && w.counts.flame_month[i].share > 0.0, "burnt {} kg, {:?}", w.counts.flame[flame::REMAINS], w.counts.flame_month[i]);
-    assert!(w.g(p.liquid, i) < held * DAMP && w.g(p.liquid, i) >= 0.0, "the liquid the remains held boiled off the ground: {} of {}", w.g(p.liquid, i), held * DAMP);
+    assert!(vapour(&w) > vapour0 && w.g(p.liquid, i) >= 0.0, "the liquid the remains held boiled off the ground as vapour: {} from {vapour0}", vapour(&w));
     books.assert_kept(&w, 1e-9);
 }
 

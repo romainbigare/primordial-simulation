@@ -69,6 +69,36 @@ pub fn downwind(ph: &crate::Physics, bed: &Bed, wind: [f64; 2], way: [f64; 2]) -
     1.0 + c * u.powf(b) * (packing / (PACK_OP * sigma.powf(PACK_OP_POW))).powf(-e)
 }
 
+/// Cruz, Alexander and Wakimoto's (2005) speed of an active crown flame: `CROWN_A` U^`CROWN_U` CBD^`CROWN_CBD`
+/// e^(`CROWN_M` M) m a minute, U the wind at 10 m in km/h, CBD the canopy's bulk density in kg/m³ and M the moisture of
+/// the fine dead fuel on the ground in %.
+const CROWN_A: f64 = 11.02;
+const CROWN_U: f64 = 0.90;
+const CROWN_CBD: f64 = 0.19;
+const CROWN_M: f64 = -0.17;
+/// km/h in a m/s, and % in a share, for their fit.
+const KMH_PER_M_S: f64 = 3.6;
+const PERCENT: f64 = 100.0;
+/// Van Wagner's (1977) least flow of crown fuel through an active crown flame's front, kg a m² of front a second (3 kg
+/// a m² a minute).
+const CROWN_FLOW: f64 = 0.05;
+
+/// How fast a crown flame, once its crowns are lit, runs through the crowns over `bed` along a way the wind `along` m/s
+/// blows (its share along the way; none against it or across it, nor with no crowns), m/s: Cruz, Alexander and
+/// Wakimoto's (2005) speed R of an active crown flame by the canopy's bulk density (`Bed::canopy`) and the moisture of
+/// the remains (`Bed::moist`), where R times the bulk density reaches Van Wagner's (1977) least flow (`CROWN_FLOW`); short
+/// of it the crowns torch one by one (a passive crown flame), at R e^(−C), C that product over the least flow (Cruz,
+/// Alexander and Wakimoto 2005).
+pub fn crown_speed(bed: &Bed, along: f64) -> Option<f64> {
+    if along <= 0.0 || bed.canopy <= 0.0 {
+        return None;
+    }
+    let per_min = CROWN_A * (along * KMH_PER_M_S).powf(CROWN_U) * bed.canopy.powf(CROWN_CBD) * (CROWN_M * bed.moist * PERCENT).exp();
+    let speed = per_min / S_PER_MIN;
+    let active = speed * bed.canopy / CROWN_FLOW;
+    Some(if active >= 1.0 { speed } else { speed * (-active).exp() })
+}
+
 /// Byram's (1959) flame: L = `FLAME_K` I^`FLAME_EXP` m, I the intensity in kW a m of front.
 pub const FLAME_K: f64 = 0.0775;
 pub const FLAME_EXP: f64 = 0.46;
@@ -187,11 +217,11 @@ pub fn needed(w: &World, i: usize, over: f64) -> Result<f64, Unlit> {
     Ok(bed::light_m2(w, &p, i)? * land * over)
 }
 
-/// The flames over `span` s: the bed of each patch of each land cell (`beds`), of a cell edits added heat to its beds
-/// as that heat dries and lights them (`heated`, `World::heated`, which it then forgets); the share of each cell that
-/// burns (`shares`, the strikes of edits and the heated cells with the strikes drawn over the span, which it then
-/// forgets), the flames on its patches (`burnings`, serial) and the burning of them (`burn`), on the chunks of `life`
-/// only where some burns; last, the heat the heated beds took leaves their ground for the air over them, as the heat
+/// The flames over `span` s: the bed of each patch of each land cell (`beds`), and of a cell edits added heat to the
+/// beds that heat dries and lights with the crowns over them (`heated`, `World::heated`, which it then forgets); the
+/// share of each cell that burns and whether its crowns burn (`shares`, the strikes of edits and the heated cells with
+/// the strikes drawn over the span, which it then forgets), the flames on its patches (`burnings`, serial) and the
+/// burning of them (`burn`), on the chunks of `life` only where some burns; last, the heat the heated beds took leaves their ground for the air over them, as the heat
 /// of their burning does. Over no time no strike is drawn, so only the cells a flame of the edits can reach need their
 /// beds (`reachable`). Returns each cell the flames reached and when, s after its strike or its heat (`Lit::at`);
 /// none where the chemistry has no cover.
@@ -205,17 +235,17 @@ fn flames(w: &mut World, span: f64) -> Option<Vec<(u32, f64)>> {
     for &i in lit_by_edits.iter().filter(|_| span <= 0.0) {
         (beds[i], known[i]) = (bed_of(w, i), true);
     }
-    let (mut lit_by_heat, mut took) = (Vec::new(), Vec::new());
+    let (mut lit_by_heat, mut took, mut hot) = (Vec::new(), Vec::new(), vec![Vec::new(); n]);
     for (i, [e, over]) in std::mem::take(&mut w.heated) {
         let (i, land) = (i as usize, crate::contract::land(w, i as usize));
         if land <= 0.0 || over <= 0.0 {
             continue;
         }
-        let hot = heated(w, &p, i, (e / (land * over), over));
-        if hot.iter().any(Result::is_ok) {
-            let [heat, liquid] = hot.iter().flatten().fold([0.0; 2], |a, b| [a[0] + b.1, a[1] + b.2]);
+        let lit = heated(w, &p, i, (e / (land * over), over));
+        if lit.iter().any(Result::is_ok) {
+            let [heat, liquid] = lit.iter().flatten().fold([0.0; 2], |a, b| [a[0] + b.1, a[1] + b.2]);
             took.push((i, heat.min(e), liquid));
-            beds[i] = hot.into_iter().map(|b| b.ok().map(|b| b.0)).collect();
+            hot[i] = lit.into_iter().map(|b| b.ok().map(|b| b.0)).collect();
             lit_by_heat.push(i);
         }
     }
@@ -224,7 +254,7 @@ fn flames(w: &mut World, span: f64) -> Option<Vec<(u32, f64)>> {
     }
     let lit = shares(w, &beds, span, &lit_by_heat);
     w.strikes.clear();
-    let on: Vec<Vec<Burning>> = (0..n).map(|i| if lit.share[i] > 0.0 { burnings(w, i, &beds[i]) } else { Vec::new() }).collect();
+    let on: Vec<Vec<Burning>> = (0..n).map(|i| burnings(w, i, if lit.share[i] > 0.0 { &beds[i] } else { &[] }, &hot[i], lit.crowned[i])).collect();
     let load = on.iter().filter(|f| !f.is_empty()).count();
     if load > 0 {
         crate::life::run_on(w, load, |cells| on[cells].iter().any(|f| !f.is_empty()), |w, d| {

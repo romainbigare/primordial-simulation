@@ -3,7 +3,7 @@
 
 use super::{Unlit, CARRY_SHARE, SORB_HIGHEST, SORB_T};
 use crate::chem::Phase;
-use crate::cover::{dec, per_input, Parts, LEAF, MATTER, WALL};
+use crate::cover::{dec, per_input, Parts, LEAF, MATTER, SOFT, WALL};
 use crate::life::WET_TISSUE;
 use crate::units::SIGMA;
 use crate::World;
@@ -15,8 +15,10 @@ use crate::World;
 /// and the most a kg could hold and still carry a flame (their moisture of extinction); what a kg of them frees burning,
 /// J, and what lighting a kg of them takes, J; the least load whose flame holds its heat (`least`), kg a m²; and the
 /// shares of the remains' load dry enough to flame and to smoulder (`layer`); the density of its particles, kg/m³ (the
-/// frame's); the share of the low wind that reaches the height of its flame (`sheltered`); and whether heat added from
-/// outside keeps its flame (`heated`: it burns where it does not carry a flame of its own).
+/// frame's); the share of the low wind that reaches the height of its flame (`sheltered`); the bulk density of the
+/// soft tissue in the crowns standing over it, kg/m³ (`canopy`); the share of the patch's ground it lies over (all of
+/// it, but where heat added lit a part, `heated`); and whether heat added from outside lit it and the crowns over it
+/// (`heated`: it burns where it does not carry a flame of its own, and the crowns burn whole).
 #[derive(Clone, Copy, Debug)]
 pub struct Bed {
     pub share: f64,
@@ -33,6 +35,8 @@ pub struct Bed {
     pub smoulder: f64,
     pub particle_rho: f64,
     pub waf: f64,
+    pub canopy: f64,
+    pub over: f64,
     pub kept: bool,
 }
 
@@ -157,7 +161,7 @@ fn patch_bed(w: &World, p: &Parts, (i, k, part): (usize, usize, f64), layer_of: 
     let light = dry + moist * per_liquid;
     let smoulder = l.share(ph.smoulder_moist, ph.duff_hold).max(flaming);
     let particle_rho = chem.subs[p.sub[WALL]].density[0];
-    let mut bed = Bed { share, part, load, standing, cover, moist, extinct, heat, light, least: least(ph, t, heat - light), flaming, smoulder, particle_rho, waf: 0.0, kept: false };
+    let mut bed = Bed { share, part, load, standing, cover, moist, extinct, heat, light, least: least(ph, t, heat - light), flaming, smoulder, particle_rho, waf: 0.0, canopy: canopy(w, p, (i, k)), over: 1.0, kept: false };
     bed.waf = sheltered(w, p, (i, k), bed.depth(ph));
     Ok(bed)
 }
@@ -165,10 +169,11 @@ fn patch_bed(w: &World, p: &Parts, (i, k, part): (usize, usize, f64), layer_of: 
 /// Steps over the depth of a layer of remains by which the liquid it holds is summed (`heated`): the midpoint rule.
 const DEPTH_STEPS: usize = 16;
 
-/// What lighting the remains of patch `k` of land cell `i` (the share `part` of the cell's, `parts`) and the cured
-/// leaves over them takes (`heated`): their fuel, the cell's layer of remains (read into `layer_of` where first needed),
-/// the liquid they hold, kg a m² of the patch's land, and the heat that warms and boils it off and warms them dry to
-/// `t_light`, J a m²; none where they cover none of its ground (`Unlit::Sparse`: no cover to give their leaf area,
+/// What lighting the remains of patch `k` of land cell `i` (the share `part` of the cell's, `parts`), the cured
+/// leaves over them and the living crowns standing over them takes (`heated`): their fuel, the cell's layer of remains
+/// (read into `layer_of` where first needed), the liquid the remains and cured leaves hold, kg a m² of the patch's land,
+/// and the heat that warms and boils it off and warms them dry to `t_light`, with what lighting the crowns takes
+/// (`crowns_take`), J a m²; none where they cover none of its ground (`Unlit::Sparse`: no cover to give their leaf area,
 /// `leaf_per_kg`), as heat there lights nothing. The liquid is their layer's whole depth (what its sorption curve holds and, as duff, what it draws
 /// from the ground, `Layer::share`), which is the ground's own (`World::g`): no more than the ground holds a m² of its
 /// land (`ground_liquid`).
@@ -184,8 +189,39 @@ fn to_light(w: &World, p: &Parts, (i, k, part): (usize, usize, f64), ground_liqu
         l.sorbed(l.h(z)) + ph.duff_hold * l.wet * z
     }).sum::<f64>() / DEPTH_STEPS as f64;
     let liquid = (fuel.cured * l.sorbed(l.top) + fuel.load * held).min(ground_liquid);
-    let q = (fuel.load + fuel.cured) * fuel.dry + liquid * fuel.per_liquid;
+    let q = (fuel.load + fuel.cured) * fuel.dry + liquid * fuel.per_liquid + crowns_take(w, p, (i, k), fuel.t, fuel.per_liquid);
     Ok((fuel, l, liquid, q))
+}
+
+/// What lighting the living crowns of patch `k` of land cell `i` takes, J a m² of the patch's land: the soft tissue of
+/// its slots warmed from `t` K to `t_light`, and the liquid of their living tissue (`life::WET_TISSUE` of their body
+/// matter's living mass) boiled off at `per_liquid` J a kg. That liquid is not a substance of the world (a plant's
+/// living tissue holds it whatever its ground holds), so its heat goes to the air as heat (`flame::boiled`).
+fn crowns_take(w: &World, p: &Parts, (i, k): (usize, usize), t: f64, per_liquid: f64) -> f64 {
+    let (chem, ph, mm, c) = (&w.chem, &w.cfg.phys, p.mm(&w.chem), w.life.cover(i));
+    let own = crate::contract::land(w, i) * c.patches[k].share;
+    if own <= 0.0 {
+        return 0.0;
+    }
+    let warm = |x: usize| SOFT.iter().map(|&q| c.mol[x][q].max(0.0) * chem.subs[p.sub[q]].cp).sum::<f64>() * (ph.t_light - t).max(0.0);
+    let boil = |x: usize| c.mol[x][MATTER].max(0.0) * mm[MATTER] * WET_TISSUE / (1.0 - WET_TISSUE) * per_liquid;
+    c.held_in(k).map(|x| warm(x) + boil(x)).sum::<f64>() / own
+}
+
+/// The bulk density of the soft tissue of the crowns standing over patch `k` of cell `i` (its slots taller than
+/// `surface_m`), kg/m³: their soft tissue over the patch's ground, over the depth from their lowest crown's base to
+/// their highest crown's top (`Cover::crown`; Cruz, Alexander and Wakimoto 2005 take the canopy's fine fuel so). None
+/// with no such slot.
+fn canopy(w: &World, p: &Parts, (i, k): (usize, usize)) -> f64 {
+    let (ph, mm, c) = (&w.cfg.phys, p.mm(&w.chem), w.life.cover(i));
+    let (ground, rho) = (crate::cover::ground(w, i), w.chem.subs[p.sub[WALL]].density[0]);
+    let own = ground * c.patches[k].share;
+    let tall = c.held_in(k).map(|x| (x, c.height(ph, &mm, rho, x))).filter(|&(_, h)| h > ph.surface_m);
+    let (kg, base, top) = tall.fold((0.0, f64::INFINITY, 0.0), |(kg, b, t): (f64, f64, f64), (x, h)| {
+        let (base, top) = c.crown(ph, &mm, ground, x, h);
+        (kg + SOFT.iter().map(|&q| c.mol[x][q].max(0.0) * mm[q]).sum::<f64>(), b.min(base), t.max(top))
+    });
+    if own > 0.0 && top > base { kg / own / (top - base) } else { 0.0 }
 }
 
 /// The liquid of land cell `i`'s ground a m² of its land, kg.
@@ -193,12 +229,12 @@ fn ground_liquid(w: &World, p: &Parts, i: usize) -> f64 {
     w.g(p.liquid, i).max(0.0) * w.chem.subs[p.liquid].molar_mass / crate::contract::land(w, i).max(f64::MIN_POSITIVE)
 }
 
-/// Heat added from outside to the remains of each patch in use of land cell `i` and the cured leaves over them, `e` J a
-/// m² over the share `over` of the cell (handover.md 11.1): on each patch it first warms and boils off the liquid they
-/// hold, then warms them dry to `t_light` (`to_light`): that is `q` J a m² of the patch's land, and the heat lights the
-/// share min(1, e / q) of `over` of it, on the share of its ground the remains cover (off the cell's saturated share,
-/// where liquid stands): a bed burnt whole, all of it dry (`Bed::kept`: the heat keeps its flame where it would carry
-/// none of its own). Returns each patch's bed with the heat it took, J, and the liquid it boiled off, kg; or why none:
+/// Heat added from outside to the remains of each patch in use of land cell `i`, the cured leaves and the living crowns
+/// over them, `e` J a m² over the share `over` of the cell (handover.md 11.1): on each patch it first warms and boils off
+/// the liquid they hold, then warms them dry to `t_light` (`to_light`): that is `q` J a m² of the patch's land, and the
+/// heat lights the share min(1, e / q) of `over` of it (`Bed::over`), on the share of its ground the remains cover (off
+/// the cell's saturated share, where liquid stands): a bed burnt whole, all of it dry, its crowns with it (`Bed::kept`:
+/// the heat keeps its flame where it would carry none of its own). Returns each patch's bed with the heat it took, J, and the liquid it boiled off, kg; or why none:
 /// nothing that burns, nothing that covers its ground, snow over it, or no air read yet.
 pub fn heated(w: &World, p: &Parts, i: usize, (e, over): (f64, f64)) -> Vec<Result<(Bed, f64, f64), Unlit>> {
     let (chem, ph, land) = (&w.chem, &w.cfg.phys, crate::contract::land(w, i));
@@ -208,7 +244,7 @@ pub fn heated(w: &World, p: &Parts, i: usize, (e, over): (f64, f64)) -> Vec<Resu
         let (Fuel { share, load, cured, cover, t, heat, dry, .. }, l, liquid, q) = to_light(w, p, (i, k, part), ground_liquid, &mut layer_of)?;
         let lit = over * (e / q.max(f64::MIN_POSITIVE)).min(1.0) * (1.0 - l.saturated);
         let particle_rho = chem.subs[p.sub[WALL]].density[0];
-        let mut bed = Bed { share, part, load, standing: cured, cover: cover * lit, moist: 0.0, extinct: f64::INFINITY, heat, light: dry, least: least(ph, t, heat - dry), flaming: 1.0, smoulder: 1.0, particle_rho, waf: 0.0, kept: true };
+        let mut bed = Bed { share, part, load, standing: cured, cover: cover * lit, moist: 0.0, extinct: f64::INFINITY, heat, light: dry, least: least(ph, t, heat - dry), flaming: 1.0, smoulder: 1.0, particle_rho, waf: 0.0, canopy: canopy(w, p, (i, k)), over: lit, kept: true };
         bed.waf = sheltered(w, p, (i, k), bed.depth(ph));
         Ok((bed, q * lit * land * share, liquid * lit * land * share))
     }).collect()
