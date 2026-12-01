@@ -44,7 +44,7 @@ const FIRE_LINGERS_MS = 1500;
 const FILLED_LEAST_M2 = 1e4;
 const FILLED = 'This buried water under land. Undo brings it back.';
 /** A planting whose ground's roots held under this share of what it holds for them last month (`Settled.roots`) says
- * the ground is dry: what is planted there wilts and may die before the rain comes. */
+ * the ground is dry: what is planted there wilts, and most of it dies within months unless rain comes. */
 const DRY_ROOTS = 0.2;
 /** Least time between two questions about the place under the cursor, ms. */
 const PROBE_MS = 80;
@@ -381,8 +381,10 @@ export class God {
     if (st.tool.trails) { this.trail = null; this.page.redraw(); }
     if (r.unplanted) this.lastWhy = st.tool.reason(r.unplanted);
     if (r.undo) this.undoable = true;
-    if (r.filled >= FILLED_LEAST_M2) this.note = FILLED;
-    if (st.tool.trails && r.planted > 0) this.note = planted(st.tool, r.planted, r.roots);
+    // (What a stroke did is said only while it is the last: not once another tool is on or another stroke began.)
+    const last = st.tool === this.tool && !this.stroke && !this.resting && !this.ended.length;
+    if (last && r.filled >= FILLED_LEAST_M2) this.note = FILLED;
+    if (last && st.tool.trails && r.planted > 0) this.note = planted(st.tool, r.planted, r.roots);
     this.show();
     if (!this.busy()) this.waiters.splice(0).forEach(f => f());
     if (!r.burnt.length) return;
@@ -459,7 +461,7 @@ export class God {
  * ground is dry (`roots`, `DRY_ROOTS`), that the plants may die. */
 function planted(t: GodTool, area: number, roots: number | null): string {
   const set = t.setting?.(), kind = set?.choices[set.on]?.label ?? 'Plants';
-  const dry = roots !== null && roots < DRY_ROOTS ? ' The ground is dry now. Many may die before the rain.' : '';
+  const dry = roots !== null && roots < DRY_ROOTS ? ' This ground is very dry now: most of these plants will likely die within a few months. Plants last longer on wet ground, near water.' : '';
   return `${kind}: planted on ${areaText(area)}.${dry}`;
 }
 

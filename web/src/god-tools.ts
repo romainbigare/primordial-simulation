@@ -111,7 +111,7 @@ function godTools(kinds: () => StartKind[]): GodTool[] {
   const plant: GodTool = {
     icon: 'plant', label: 'Plants', pic: 'plants', ink: '#7ed957', code: BRUSH_PLANT, row: plantRow, trails: true,
     about: 'Grows the kind you pick',
-    hint: 'Drag on the map where to plant. The plants grow when you let go. Right-drag moves the map.', verb: 'Hold to plant',
+    hint: 'Drag on the map where to plant. When you let go, the old plants there are cleared and the kind you pick grows. Right-drag moves the map.', verb: 'Hold to plant',
     why: (p: Probe | null) => (!kinds().length ? 'This world has no plants to plant.' : p && p.land <= 0 ? OPEN_WATER : ''),
     reason: why => UNPLANTED[why] ?? why,
     setting: () => {
