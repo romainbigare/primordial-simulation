@@ -31,23 +31,24 @@ impl World {
     /// heat, its plants with it (`Cover::cut`), booked as the cover's deaths (`DIED`). Its seeds lying, its cured leaves
     /// and its dead walls stay. False (nothing done) for a share outside that or a chemistry with no cover.
     pub fn clear(&mut self, i: usize, s: f64, at: Option<usize>) -> bool {
-        self.kill(i, s, at, 0.0)
+        self.kill(i, s, at, 0.0).is_some()
     }
 
     /// A clearing as a flood makes it (`clear`), but of the walls of the plants taller than `Physics::surface_m` the
     /// share `Config::edit_stand` stays standing dead on the new patch (`Patch::snag`, as a flame's dead walls do), its
     /// trees dead on their feet; the rest lie as remains. The standing walls stay in the cover, so only the amounts that
-    /// lie are booked as dying. The seeds lying on that ground are washed away with the mud.
-    pub fn drown(&mut self, i: usize, s: f64, at: Option<usize>) -> bool {
+    /// lie are booked as dying. The seeds lying on that ground are washed away with the mud. Returns what lies dead on
+    /// the cell's ground, mol of each substance (none: nothing done), which the flood may carry on.
+    pub fn drown(&mut self, i: usize, s: f64, at: Option<usize>) -> Option<Vec<(usize, f64)>> {
         self.kill(i, s, at, self.cfg.edit_stand)
     }
 
     /// The clearing of `clear` of the share `s` of cell `i`, the share `stand` of the walls of its tall plants left
-    /// standing.
-    fn kill(&mut self, i: usize, s: f64, at: Option<usize>, stand: f64) -> bool {
-        let Some(p) = Parts::of(&self.chem) else { return false };
+    /// standing. Returns what it laid dead on the cell's ground, mol of each substance (none: nothing done).
+    fn kill(&mut self, i: usize, s: f64, at: Option<usize>, stand: f64) -> Option<Vec<(usize, f64)>> {
+        let p = Parts::of(&self.chem)?;
         if !(s > 0.0 && s <= 1.0) {
-            return false;
+            return None;
         }
         let point = at.unwrap_or_else(|| self.centre_sample(i)) as u32;
         let (mm, rho, e) = (p.mm(&self.chem), self.chem.subs[p.sub[WALL]].density[0], p.content(&self.chem));
@@ -79,6 +80,6 @@ impl World {
         c.patches[patch].stand_dead(&left, tall, 0.0);
         self.counts.cover_budget[DIED] -= held(&e, &dead);
         crate::contract::died_at(self, i, (0..NP).map(|q| (p.sub[q], dead[q])), heat);
-        true
+        Some((0..NP).map(|q| (p.sub[q], dead[q])).filter(|d| d.1 > 0.0).collect())
     }
 }
