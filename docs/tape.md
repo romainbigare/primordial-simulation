@@ -185,7 +185,7 @@ by row; `Ground::rock_rows` sends the rows a build changed.
 | `ROW` (11) a square | of the cell at its centre: mean terrain height, m; ground temperature, K; how fast the air cools with height, K/m; ice, m; level of its standing liquid and its lowest ground, m; depth that stands, m; liquid in the pores and what they hold full, m; the wetness index level its soil's liquid departs about; share of its area that is land |
 | kinds, `KIND_ROW` (42) each, a square | its slots standing on any of its ground, heaviest first, per m² of the ground each stands on (`tape/src/stands.rs` `rows`): 22 numbers of the slot (kind, built cover, its large plants, genes, activity, frozen share, rooting, slot, patch), 4 numbers for each of 4 groups of plants (plants a m², height, stem's width, crown's width), 4 of where it stands (line under the level, share under liquid, density on saturated strips and on the drier rest) |
 | `PLACE_ROW` (6) a square | point (x, y, squares) and reach of each patch past the first |
-| `DEAD_ROW` (9) a square | of each patch: dead walls standing, kg/m²; their height, m; years since they died |
+| `DEAD_ROW` (15) a square | of each patch: dead walls, kg/m²; their height, m; years since they died; how they lie, east and south (`Patch::fell`: the mean of a unit vector foot to top along each trunk a blast felled, none for one standing; its length the share lying) |
 | ponds | level of each pond, m (NaN where no body holds it or it holds less than `DRY_M`, 0.1 m, on its mean) |
 | fetch | of each pond, the side of a square as large as its liquid's surface, m |
 | last | the number of kinds a square holds (`stands::kinds`) |

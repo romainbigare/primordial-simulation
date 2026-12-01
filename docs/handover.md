@@ -545,7 +545,7 @@ one owner module, one entry point, and one contract. A tool only calls pieces; i
 | `Act::Heat` | J/m² under a brush. It dries and lights what can burn; the flame law burns it, spreads it, kills plants, and leaves char and dead trunks. | `flame/` |
 | `Act::Ground` (and the crater profile) | A height change under a brush. The ground comes to rest. Moved ground is the same matter, booked by element. | `space/`, `edit/shape.rs` |
 | `Act::Surge` | A level of the key liquid over the land. The flood law lets it stand, drain (infiltration, runoff), swell and spill the channels, drown plants by depth (dead trees stay), and scour and lay loose ground. | flood law (`flow/`, `edit/surge.rs`) |
-| `Act::Clear`, `Act::Plant` | Plants cleared or placed. | `cover/` |
+| `Act::Clear`, `Act::Fell`, `Act::Plant` | Plants cleared (felled by a blast: their trunks lie dead, pointing away from it) or placed. | `cover/` |
 
 No tool kills plants, adds water or burns anything by itself: it asks a primitive. **`Act::Impact`** is the one
 compound edit. It cuts the crater with the ground primitive. On land it adds heat with `Heat`. In water it adds no

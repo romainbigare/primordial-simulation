@@ -751,6 +751,24 @@ fn a_flood_leaves_the_walls_of_tall_plants_standing_dead() {
     assert!(lying[1] < lying[0], "the flood laid {} as remains, the clearing {}", lying[1], lying[0]);
 }
 
+/// A blast (`Act::Fell`) kills like a clearing, but the trunks of the tall plants lie dead on their ground, pointing
+/// away from it (`Patch::fell`, a unit vector along them where all lie), and the books are kept.
+#[test]
+fn a_blast_fells_the_tall_plants_away_from_it() {
+    let mut w = small_world();
+    worldgen::life::soil(&mut w, &worldgen::chemistry0().1.soil);
+    let i = inland(&w);
+    worldgen::testkit::cover(&mut w, i, 30.0);
+    let [x0, y0, x1, y1] = w.map.bounds(i);
+    let place = [(x0 + x1) / 2.0, (y0 + y1) / 2.0];
+    let books = Books::now(&w);
+    assert_eq!(w.edit(&[Edit { place, act: Act::Fell { share: 1.0, from: [place[0], place[1] + 3.0] } }]), [true]);
+    books.assert_kept(&w, 1e-9);
+    let fell = w.life.cover(i).patches[0].fell;
+    assert!(pcore::flame::snag(&w, i) > 0.0, "the felled trunks lie in the cover");
+    assert!(fell[0].abs() < 1e-6 && (fell[1] + 1.0).abs() < 1e-6, "the trunks point {fell:?}, away from a blast to their south");
+}
+
 /// A surge (`Act::Surge`) lays the key liquid on the land under a brush from the outside node, `DEPTH` m deep at its
 /// centre by the brush's falloff (a third of `DEPTH` over its disc), and it stands over the ground (a sheet): the
 /// ground holds more of it, no more than was laid (what ran off past the open edges left), and the books are kept. Over

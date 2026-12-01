@@ -1,5 +1,5 @@
-//! Edits that kill the plants of a share of a cell (`World::clear`, `World::drown`): a new patch whose plants died above
-//! the ground, as a clearing or a flood makes it.
+//! Edits that kill the plants of a share of a cell (`World::clear`, `World::drown`, `World::fell`): a new patch whose
+//! plants died above the ground, as a clearing, a flood or a blast makes it.
 
 use super::budget::{held, DIED};
 use super::patches::{clear_whole, open};
@@ -23,6 +23,15 @@ impl Cover {
     }
 }
 
+/// How a clearing kills (`World::kill`): the share of the walls of its tall plants left dead on the new patch, whether
+/// the seeds lying there are washed away, and how those walls lie (`Patch::fell`: a unit vector along them, foot to
+/// top; none: they stand).
+struct Death {
+    stand: f64,
+    washed: bool,
+    fell: [f64; 2],
+}
+
 impl World {
     /// An edit: the share `s` (above 0, at most 1) of cell `i` becomes a new patch of its cover (`open`; the whole cell:
     /// its patches one, `clear_whole`), made at its sample `at` (`World::sample_in`; none: its centre,
@@ -31,7 +40,7 @@ impl World {
     /// heat, its plants with it (`Cover::cut`), booked as the cover's deaths (`DIED`). Its seeds lying, its cured leaves
     /// and its dead walls stay. False (nothing done) for a share outside that or a chemistry with no cover.
     pub fn clear(&mut self, i: usize, s: f64, at: Option<usize>) -> bool {
-        self.kill(i, s, at, 0.0)
+        self.kill(i, s, at, Death { stand: 0.0, washed: false, fell: [0.0; 2] })
     }
 
     /// A clearing as a flood makes it (`clear`), but of the walls of the plants taller than `Physics::surface_m` the
@@ -39,24 +48,33 @@ impl World {
     /// trees dead on their feet; the rest lie as remains. The standing walls stay in the cover, so only the amounts that
     /// lie are booked as dying. The seeds lying on that ground are washed away with the mud.
     pub fn drown(&mut self, i: usize, s: f64, at: Option<usize>) -> bool {
-        self.kill(i, s, at, self.cfg.edit_stand)
+        self.kill(i, s, at, Death { stand: self.cfg.edit_stand, washed: true, fell: [0.0; 2] })
     }
 
-    /// The clearing of `clear` of the share `s` of cell `i`, the share `stand` of the walls of its tall plants left
-    /// standing.
-    fn kill(&mut self, i: usize, s: f64, at: Option<usize>, stand: f64) -> bool {
+    /// A clearing as a blast makes it (`clear`): the air blast of an impact throws the trees down (Melosh 1989, ch. 6;
+    /// at Tunguska the trunks lie pointing away from the blast: Florenskiy 1963), so of the walls of the plants taller
+    /// than `Physics::surface_m` the share `Config::edit_stand` lies dead on the new patch, felled along `way` (a unit
+    /// vector, east and south, from the blast; `Patch::fell`), the rest broken up as remains. They stay in the cover as
+    /// the standing dead do, and rot to remains as those fall (`grow::fall`). The seeds lying stay.
+    pub fn fell(&mut self, i: usize, s: f64, at: Option<usize>, way: [f64; 2]) -> bool {
+        self.kill(i, s, at, Death { stand: self.cfg.edit_stand, washed: false, fell: way })
+    }
+
+    /// The clearing of `clear` of the share `s` of cell `i`, the walls of its tall plants left dead and the seeds lying
+    /// washed as `how` says.
+    fn kill(&mut self, i: usize, s: f64, at: Option<usize>, how: Death) -> bool {
         let Some(p) = Parts::of(&self.chem) else { return false };
         if !(s > 0.0 && s <= 1.0) {
             return false;
         }
         let point = at.unwrap_or_else(|| self.centre_sample(i)) as u32;
         let (mm, rho, e) = (p.mm(&self.chem), self.chem.subs[p.sub[WALL]].density[0], p.content(&self.chem));
-        let (walls, tall) = self.life.cells[i].cover.walls_left_standing(self, &p, (s, stand));
+        let (walls, tall) = self.life.cells[i].cover.walls_left_standing(self, &p, (s, how.stand));
         let c = &mut self.life.cells[i].cover;
         let t = c.temp(&self.chem, &p);
         let (mut dead, mut heat) = c.cut(&self.chem, &p, s);
         // A flood washes the seeds lying on the ground it covers away with its mud; a clearing leaves them.
-        if stand > 0.0 {
+        if how.washed {
             let (gone, warmth) = c.wash_lying(&self.chem, &p, s);
             (0..NP).for_each(|q| dead[q] += gone[q]);
             heat += warmth;
@@ -76,7 +94,7 @@ impl World {
         } else {
             open(c, s, point, None, (&self.cfg.phys, &mm, rho)).unwrap_or(0)
         };
-        c.patches[patch].stand_dead(&left, tall, 0.0);
+        c.patches[patch].stand_dead(&left, tall, 0.0, how.fell);
         self.counts.cover_budget[DIED] -= held(&e, &dead);
         crate::contract::died_at(self, i, (0..NP).map(|q| (p.sub[q], dead[q])), heat);
         true

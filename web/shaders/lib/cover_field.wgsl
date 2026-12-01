@@ -43,10 +43,12 @@ const WET_LAYER = 16;
 const STANDS = 2;
 // The patches of a cell's cover (the core's `cover::PATCHES`, laws.md 3): a square's field above is its cell's first
 // patch's, made of that patch's kinds; the field has `FIELD_LAYERS` layers a patch. Then two layers of where its
-// cell's other patches lie (canopy.ts `PLACES`), three of the dead walls standing on each of its patches, their height
-// and the years since they died (canopy.ts `DEAD`, `patch_dead`), and from `PATCH_FIELDS` the field of each other patch, made of its own
-// kinds, `FIELD_LAYERS` layers each (canopy.ts `patchLayer`).
-const FIELD_LAYERS = 17; const PLACES_LAYER = 17; const DEAD_LAYER = 19; const PATCH_FIELDS = 22;
+// cell's other patches lie (canopy.ts `PLACES`), five of the dead walls on each of its patches, their height, the years
+// since they died (canopy.ts `DEAD`, `patch_dead`) and how they lie, east and south (from `DEAD_LAYER` + 3: the core's
+// `Patch::fell`, a unit vector foot to top along each trunk a blast felled, none for one standing, meaned: its length
+// the share lying), and from `PATCH_FIELDS` the field of each other patch, made of its own kinds, `FIELD_LAYERS` layers
+// each (canopy.ts `patchLayer`).
+const FIELD_LAYERS = 17; const PLACES_LAYER = 17; const DEAD_LAYER = 19; const PATCH_FIELDS = 24;
 // A patch is the ground of its cell nearest its point (the core's `inside::patch_ground`): a disc about the point, cut by
 // its cell's edges. It is drawn on ground warped by up to `PATCH_WARP` of a square's side along the slope of noise
 // `PATCH_LOBES` of a side across, and a share `PATCH_FINE.x` of that along noise `PATCH_FINE.y` times finer, each way
