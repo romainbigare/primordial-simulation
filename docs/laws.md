@@ -1283,14 +1283,15 @@ reactions' rates (those of rot): surface fires are limited by heating the next f
   the rest of the heat (the crowns' liquid is not a substance of the world) to the air; unused heat stays in the ground
   (`flame::boiled`). `flame::needed` caps what an edit adds. Where the cell's own beds carry a flame, the flame runs on
   from it as a strike's does, over the rest of its ground and beyond.
-- **Crown flame** (`join::crown_run`, `flame::crown_speed`): crowns lit by heat added light a crown flame. It runs before
-  the low wind over each cell (none against it or across it) through cells whose remains carry a flame, for
-  `front_life`, at Cruz, Alexander and Wakimoto's (2005) speed R = `CROWN_A` U^`CROWN_U` CBD^`CROWN_CBD`
-  e^(`CROWN_M` M) m/min (U the wind along the way in km/h, M the lead bed's moisture in %), CBD the bulk density of the
-  soft tissue of the slots taller than `surface_m` over the depth from their lowest crown base to their highest top
-  (`bed::canopy`). Where R × CBD reaches Van Wagner's (1977) `CROWN_FLOW` the fire is active; short of it, passive, at
-  R e^(−R CBD / `CROWN_FLOW`). Every cell it reaches, its own first, burns all its covered ground with the crowns over
-  it (`Lit::crowned`). None runs where the lit cell's own crowns do not carry it before its wind.
+- **Crown flame** (`join::crown_run`, `flame::crown_speed`): crowns lit by heat added light a crown flame. It runs through
+  cells whose remains carry a flame, for `front_life`, at Cruz, Alexander and Wakimoto's (2005) speed before the low
+  wind (none against it or across it), R = `CROWN_A` U^`CROWN_U` CBD^`CROWN_CBD` e^(`CROWN_M` M) m/min (U the wind along
+  the way in km/h, M the lead bed's moisture in %), CBD the bulk density of the soft tissue of the slots taller than
+  `surface_m` over the depth from their lowest crown base to their highest top (`bed::canopy`). Where R × CBD reaches
+  Van Wagner's (1977) `CROWN_FLOW` the flame is active; short of it, passive, at R e^(−R CBD / `CROWN_FLOW`). The crowns
+  torch as the flame on the ground reaches them, so it is never slower than that flame (`join::run`'s surface speed),
+  in calm air too. Every cell it reaches, its own first, burns all its covered ground with the crowns over it
+  (`Lit::crowned`). None runs where the lit cell has no crowns over remains that carry a flame.
 
 **3. The burn** (`flame/burn.rs`, `flame::burn`, one task per chunk):
 - The share f of a patch burnt is an event (3): a part becomes its own patch (`rng::Purpose::Burn`) and all its slots

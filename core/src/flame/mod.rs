@@ -84,19 +84,24 @@ const PERCENT: f64 = 100.0;
 const CROWN_FLOW: f64 = 0.05;
 
 /// How fast a crown flame, once its crowns are lit, runs through the crowns over `bed` along a way the wind `along` m/s
-/// blows (its share along the way; none against it or across it, nor with no crowns), m/s: Cruz, Alexander and
-/// Wakimoto's (2005) speed R of an active crown flame by the canopy's bulk density (`Bed::canopy`) and the moisture of
-/// the remains (`Bed::moist`), where R times the bulk density reaches Van Wagner's (1977) least flow (`CROWN_FLOW`); short
-/// of it the crowns torch one by one (a passive crown flame), at R e^(−C), C that product over the least flow (Cruz,
-/// Alexander and Wakimoto 2005).
-pub fn crown_speed(bed: &Bed, along: f64) -> Option<f64> {
-    if along <= 0.0 || bed.canopy <= 0.0 {
+/// blows (its share along the way), over a flame on the ground beneath that moves `beneath` m/s along it, m/s (none
+/// with no crowns): Cruz, Alexander and Wakimoto's (2005) speed R of an active crown flame before the wind (none against
+/// it or across it) by the canopy's bulk density (`Bed::canopy`) and the moisture of the remains (`Bed::moist`), where R
+/// times the bulk density reaches Van Wagner's (1977) least flow (`CROWN_FLOW`); short of it the crowns torch one by one
+/// (a passive crown flame), at R e^(−C), C that product over the least flow (Cruz, Alexander and Wakimoto 2005). The
+/// crowns torch as the flame beneath reaches them, so it is never slower than that flame (Van Wagner 1977), in calm air
+/// too.
+pub fn crown_speed(bed: &Bed, along: f64, beneath: f64) -> Option<f64> {
+    if bed.canopy <= 0.0 {
         return None;
     }
-    let per_min = CROWN_A * (along * KMH_PER_M_S).powf(CROWN_U) * bed.canopy.powf(CROWN_CBD) * (CROWN_M * bed.moist * PERCENT).exp();
-    let speed = per_min / S_PER_MIN;
-    let active = speed * bed.canopy / CROWN_FLOW;
-    Some(if active >= 1.0 { speed } else { speed * (-active).exp() })
+    let mut speed = 0.0;
+    if along > 0.0 {
+        let per_min = CROWN_A * (along * KMH_PER_M_S).powf(CROWN_U) * bed.canopy.powf(CROWN_CBD) * (CROWN_M * bed.moist * PERCENT).exp();
+        let active = per_min / S_PER_MIN * bed.canopy / CROWN_FLOW;
+        speed = per_min / S_PER_MIN * if active >= 1.0 { 1.0 } else { (-active).exp() };
+    }
+    Some(speed.max(beneath))
 }
 
 /// Byram's (1959) flame: L = `FLAME_K` I^`FLAME_EXP` m, I the intensity in kW a m of front.
