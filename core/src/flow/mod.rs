@@ -30,7 +30,7 @@ pub use potential::total as potential;
 pub use basin::Pool;
 pub use channel::Channel;
 pub(crate) use level::level_of;
-pub use inside::{land_shares, levels, lowest, means, shores};
+pub use inside::{land_shares, levels, lowest, means, sheet_depths, sheet_levels, shores};
 pub use shore::{shore, Feet, Shore};
 pub use swell::swell;
 
@@ -102,6 +102,18 @@ pub fn liquid(w: &mut World, dt: f64) {
 /// The liquid settled over the ground as it stands now, in no time (`liquid::settle`).
 pub fn settle(w: &mut World) {
     with(w, true, liquid::settle);
+}
+
+/// The liquid settled as `settle` does, with the liquid `laid` (each a cell and its m³) that an edit put on those cells
+/// left standing over their ground (`State::sheet`): the pores take what they lack and the rest stays over the ground
+/// until the next pass over a month's time runs it off.
+pub fn lay_sheet(w: &mut World, laid: &[(usize, f64)]) {
+    let n = w.mesh.cells().n();
+    with(w, true, |w, s| {
+        s.state.sheet.resize(n, 0.0);
+        laid.iter().for_each(|&(i, m3)| s.state.sheet[i] += m3);
+        liquid::settle(w, s);
+    });
 }
 
 /// What the pores under `m2` m² of cell `i`'s ground lack to be full, m³ (`parts::pores_first`): of a cell of parts,

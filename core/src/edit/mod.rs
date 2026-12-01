@@ -15,7 +15,6 @@ mod shape;
 mod surge;
 
 pub use brush::{falloff, Brush, Under};
-pub(crate) use surge::FLOOD_KEPT;
 pub use impact::BLANKET_RADII;
 
 /// The most samples past its brush's radius an edit moves the ground or the loose ground the samples are built with:
@@ -74,11 +73,13 @@ pub struct Edit {
 }
 
 /// What settling the edits did (`World::settle`): whether the samples were built again over the ground edits shaped
-/// (`ground`), and each cell the flames of the strikes of edits reached and when, s after its strike (`burnt`).
+/// (`ground`), each cell the flames of the strikes of edits reached and when, s after its strike (`burnt`), and each
+/// cell a flood stands over (`Act::Surge`) with the depth of its sheet on the cell's mean, m (`flooded`).
 #[derive(Clone, Debug, Default, PartialEq, Serialize)]
 pub struct Settled {
     pub ground: bool,
     pub burnt: Vec<(u32, f64)>,
+    pub flooded: Vec<(u32, f64)>,
 }
 
 impl Act {
@@ -177,7 +178,7 @@ impl World {
             crate::flow::settle(self);
         }
         let burnt = if self.strikes.is_empty() && self.heated.is_empty() { Vec::new() } else { crate::flame::now(self) };
-        Settled { ground, burnt }
+        Settled { ground, burnt, flooded: crate::flow::sheet_depths(self) }
     }
 
     /// The newest patch of cell `i`'s cover, the one of the least age (the last of those).

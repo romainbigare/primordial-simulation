@@ -748,7 +748,7 @@ fn a_flood_leaves_the_walls_of_tall_plants_standing_dead() {
 }
 
 /// A surge (`Act::Surge`) lays the key liquid on the land under a brush from the outside node, `DEPTH` m deep at its
-/// centre by the brush's falloff (a third of `DEPTH` over its disc), and it settles over the ground at once: the
+/// centre by the brush's falloff (a third of `DEPTH` over its disc), and it stands over the ground (a sheet): the
 /// ground holds more of it, no more than was laid (what ran off past the open edges left), and the books are kept. Over
 /// the open low ground it lays none.
 #[test]
@@ -770,4 +770,21 @@ fn a_surge_lays_its_liquid_on_the_land() {
     let low = (0..n).find(|&j| !w.is_land(j) && w.mesh.cells().around(j).1.iter().all(|&m| !w.is_land(m as usize))).expect("the open low ground");
     let [x0, y0, x1, y1] = w.map.bounds(low);
     assert_eq!(w.edit(&[Edit { place: [(x0 + x1) / 2.0, (y0 + y1) / 2.0], act: Act::Surge { radius_m: 0.3 * w.map.side, depth_m: depth } }]), [false]);
+}
+
+/// The liquid of a surge stands over the land it floods (`flow::lay_sheet`) through the edits' settling, with a level over
+/// the ground of the cells it covers; the next month's pass runs it off.
+#[test]
+fn a_surge_leaves_a_sheet_that_the_next_month_runs_off() {
+    let mut w = small_world();
+    let i = inland(&w);
+    let [x0, y0, x1, y1] = w.map.bounds(i);
+    let all: Vec<usize> = (0..w.mesh.cells().n()).collect();
+    let depth = over_the_land(&w);
+    assert_eq!(w.edit(&[Edit { place: [(x0 + x1) / 2.0, (y0 + y1) / 2.0], act: Act::Surge { radius_m: 0.4 * w.map.side, depth_m: depth } }]), [true]);
+    w.settle();
+    let stands = |w: &World| pcore::flow::sheet_levels(w, &all).iter().filter(|&&l| l > 0.0).count();
+    assert!(stands(&w) > 0, "no sheet stands over the flooded land");
+    pcore::step(&mut w);
+    assert_eq!(stands(&w), 0, "the sheet still stands after the month's pass");
 }

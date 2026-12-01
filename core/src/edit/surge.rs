@@ -12,9 +12,6 @@ use std::collections::BTreeMap;
 
 /// A share of a cell's ground under this is not made a patch of drowned plants: it would only crowd the cell's patches.
 const DROWN_LEAST: f64 = 0.01;
-/// The share of a surge's level over 0 m that stays over a cell after each month's pass (`Counters::flood`): the
-/// flood's recession, which the page draws the sheet's edge by.
-pub(crate) const FLOOD_KEPT: f32 = 0.1;
 /// What the liquid of a surge carries, g/m³: a flood is thick with the mud it scoured (a muddy flood carries some tens
 /// to hundreds of g/m³; Kirk 1994, from memory).
 const FLOOD_LOAD: f32 = 100.0;
@@ -83,10 +80,8 @@ impl World {
         let area = self.mesh.cells().area().to_vec();
         let s = self.terrain_samples();
         let mut flooded: Vec<Flooded> = Vec::new();
-        let mut surface = vec![0.0f64; n];
         for c in self.covered(b, s.across) {
             let level = self.cfg.edit_runup * depth * falloff(c.d);
-            surface[c.cell] += level * s.area(c.k) / area[c.cell];
             if s.h[c.k] > 0.0 && SPRAY_REACH * level > s.h[c.k] {
                 flooded.push(Flooded { k: c.k, cell: c.cell, place: c.place, d: c.d, h: s.h[c.k], level, head: (level - s.h[c.k]).max(0.0) });
             }
@@ -112,21 +107,17 @@ impl World {
         let sub = &self.chem.subs[liquid];
         let per_m3 = sub.density[1] / sub.molar_mass;
         let sheet: Vec<(usize, f64)> = heads.into_iter().map(|(i, m3)| (i, m3 * (crate::contract::land(self, i) / area[i]).clamp(0.0, 1.0))).filter(|c| c.1 > 0.0).collect();
-        for (i, m3) in sheet {
+        for &(i, m3) in &sheet {
             self.put_liquid(i, liquid, m3 * per_m3);
         }
-        crate::flow::settle(self);
+        crate::flow::lay_sheet(self, &sheet);
         crate::month_start(self);
         // (It runs off over the month the next pass runs it: the swell is its mean flow in that month.)
         let per_m3_s = per_m3 / (self.cfg.days_per_month as f64 * crate::units::DAY);
         let ran = crate::flow::swell(self, &runs.iter().map(|&(k, m3)| (k, m3 * per_m3_s)).collect::<Vec<_>>());
         let wet: Vec<usize> = ran.iter().map(|&k| self.cell_under(self.sample_place(k, across))).collect();
         let c = &mut self.counts;
-        c.flood.resize(n, 0.0);
         c.load_month.resize(n, [0.0; 2]);
-        for i in (0..n).filter(|&i| surface[i] > 0.0) {
-            c.flood[i] = c.flood[i].max(surface[i] as f32);
-        }
         for i in wet {
             c.load_month[i][0] = FLOOD_LOAD;
         }
