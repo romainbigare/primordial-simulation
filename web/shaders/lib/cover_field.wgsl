@@ -67,7 +67,11 @@ const PATCH_EDGE_M = 250.0; const CELL_EDGE_M = 500.0; const PATCH_NOISE = 213; 
 // share the ground in clumps from `PATCH_CLUMP_M` across down to the pixel (each point the one its share passes the
 // clumps' number for, ragged.wgsl `ragged`, `PATCH_CLUMP_OCTAVES` octaves made about even over 0..1, eased over
 // `PATCH_CLUMP_EASE` of it), not as a blend of colours; and near the middle of the zone each is drawn `PATCH_PULL` of
-// the way to the two's mean (`patch_near`: 1 where they take the point evenly), so two neighbours' hues meet.
+// the way to the two's mean (`patch_near`: 1 where they take the point evenly), so two neighbours' hues meet. The
+// zone's fingers start at `PATCH_FINGER_M` across (a quarter of the zone's width): larger ones would bend the line
+// where the two are equally deep, which is all but straight (two discs' radii less their distances), only over
+// kilometres, and seen near it would read as a ruled line through the stands.
+const PATCH_FINGER_M = 75.0;
 const PATCH_MEET_M = 150.0; const PATCH_MEET_SOFT = 1.0; const PATCH_CLUMP_M = 60.0; const PATCH_CLUMP_OCTAVES = 3;
 const PATCH_CLUMP_EASE = 0.2; const PATCH_CLUMP_STREAM = 460; const PATCH_PULL = 0.3;
 // Kinds grow in stands of their own: a plant is of its square's first kind (canopy.ts `Paint`) where a smooth draw fixed
@@ -344,7 +348,7 @@ fn patch_of(at: vec2f, e: f32, cells: bool) -> PatchAt {
     // two patches so tightly that the zone about it would shrink to a few metres.)
     let plain = at / side - vec2f(q);
     let between = (b.y - length(plain - vec2f(a.w, b.x))) - (a.z - length(plain - a.xy));
-    t = meet(at, e, between * side, PATCH_MEET_M, PATCH_MEET_SOFT, 0.0, 0.0, 2.0 * PATCH_MEET_M, PATCH_NOISE + 3);
+    t = meet(at, e, between * side, PATCH_MEET_M, PATCH_MEET_SOFT, 0.0, 0.0, PATCH_FINGER_M, PATCH_NOISE + 3);
     out.near = 1.0 - abs(2.0 * t - 1.0);
     if (t > 0.0 && t < 1.0) {
       let u = 0.5 + 0.5 * ragged(at, e, PATCH_CLUMP_M, PATCH_CLUMP_OCTAVES, PATCH_CLUMP_STREAM);
