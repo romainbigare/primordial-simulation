@@ -14,7 +14,7 @@ import { Fire } from './fire';
 import { God } from './god';
 import { BrushFire } from './brush-fire';
 import { BrushMeteor } from './brush-meteor';
-import { BrushWave } from './brush-wave';
+import { BrushWave, type SeaMask } from './brush-wave';
 import { FireFront } from './front';
 import { nearestFrame, setTimeline } from './timeline';
 import { godClasses } from './god-tools';
@@ -100,13 +100,20 @@ const brushFire = new BrushFire($('cv'));
 const brushWave = new BrushWave($('cv'));
 /** The meteor shower over the map (its own canvas and GPU, made when the first body falls). */
 const brushMeteor = new BrushMeteor($('cv'));
+/** The sea's squares of the world open now, made when a wave first asks and kept for that world (the waves' shore). */
+let seaOf: { world: World; mask: SeaMask } | null = null;
+const seaMask = (): SeaMask | null => {
+  if (!world) return null;
+  if (seaOf?.world !== world) seaOf = { world, mask: { sea: wetOf(world, frame).sea, w: world.meta.w, h: world.meta.h } };
+  return seaOf.mask;
+};
 const mapBox = $('map');
 map.overlay = (ctx, ox, oy, s) => {
   slots.seen(ox, oy, s);
   const on = live !== null && godOn();
   if (on) god.draw(ctx, ox, oy, s);
   if (!brushFire.show(on ? god.fire : null, performance.now(), ox, oy, s, world?.meta.cell_m ?? 1)) map.redraw();
-  if (!brushWave.show(on ? god.wave : null, ox, oy, s, world?.meta.cell_m ?? 1)) map.redraw();
+  if (!brushWave.show(on ? god.wave : null, ox, oy, s, world?.meta.cell_m ?? 1, seaMask)) map.redraw();
   if (!brushMeteor.show(on ? god.meteor : null, performance.now(), ox, oy, s, world?.meta.cell_m ?? 1)) map.redraw();
   const [dx, dy] = on ? god.shake() : [0, 0];
   // (Grown by as much as it moves, so its edges stay covered.)
