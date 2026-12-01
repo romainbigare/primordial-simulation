@@ -126,6 +126,6 @@ export interface GodPage {
   burning(): boolean;
   /** The map's width and height, squares. */
   mapSquares(): [number, number];
-  /** Whether the square at a place (squares) is land, not the sea (a meteor's waves come ashore there). */
+  /** Whether the square at `at` (squares) is land (not the sea's). */
   landAt(at: [number, number]): boolean;
 }

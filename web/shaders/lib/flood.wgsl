@@ -41,7 +41,7 @@ const LIGHT_RANGE = vec2f(0.5, 1.35);
 const FOAM_RELIEF = 4.5;
 // The torrent's cover where deep, how much thinner it is toward its edge (`TORRENT_THIN`), the share of its mats and of
 // the wetted ground's cover, and the depth of the bore, radii.
-const TORRENT_COVER = 0.97; const TORRENT_THIN = 0.5; const MATS = 0.9; const WET_SHARE = 0.4; const BORE_RADII = 0.07;
+const TORRENT_COVER = 0.97; const TORRENT_THIN = 0.0; const MATS = 0.9; const WET_SHARE = 0.4; const BORE_RADII = 0.07;
 // The foam's cover over thin water: at least this share of it is lace's; the crest's foam hides the liquid under it.
 const FOAM_THIN = 0.5;
 // From `FAR_E.x` to `.y` m a pixel the torrent's relief fades by `FAR_FLAT`, its colour brightens by `FAR_BRIGHT` and it

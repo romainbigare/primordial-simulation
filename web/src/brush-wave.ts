@@ -21,7 +21,7 @@ export interface SeaMask { sea: Uint8Array; rise: Float32Array; w: number; h: nu
 const RISE_MAX_M = 256;
 /** The mask is drawn at this many texels a square, blurred over `SHORE_BLUR` texels either way, so a shore is a gentle ramp
  * (wave.wgsl `sea_at`) and no square shows. */
-const SHORE_TEXELS = 4, SHORE_BLUR = 3;
+const SHORE_TEXELS = 4, SHORE_BLUR = 5;
 
 export class BrushWave {
   private canvas: HTMLCanvasElement | null = null;

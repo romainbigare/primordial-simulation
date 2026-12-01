@@ -70,6 +70,8 @@ const SPLASH_RINGS = 3, SPLASH_RING_MS = 450, SPLASH_RADII = 6, SPLASH_WAVE_SHAR
 interface Stroke {
   tool: GodTool; last: [number, number, number]; began: number; now: [number, number]; path: [number, number][];
   sent: number; held: number; frame: number; waiting: boolean;
+  /** Of a tool that comes in waves: when its last wave was launched (ms). */
+  waved: number;
   /** Of a tool with a rate: the time its paints covered, ms (the last covers what a tap lacks, `GodTool.tapS`), and
    * what they added at the brush's centre, in its unit (`GodTool.strokeMost`). */
   covered: number; added: number;
@@ -281,7 +283,7 @@ export class God {
     this.page.picked();
     this.at = [x, y]; this.lastWhy = ''; this.note = '';
     const now = performance.now();
-    const st: Stroke = this.stroke = { tool: t, last: [x, y, now], began: now, now: [x, y], path: [], sent: on?.sent ?? 0, held: 0, frame: 0, waiting: on?.waiting ?? false, covered: 0, added: 0, progress: -1, lit: 0 };
+    const st: Stroke = this.stroke = { tool: t, last: [x, y, now], began: now, now: [x, y], path: [], waved: now, sent: on?.sent ?? 0, held: 0, frame: 0, waiting: on?.waiting ?? false, covered: 0, added: 0, progress: -1, lit: 0 };
     if (t.shower) { this.frames(st); this.shower.begin(); }
     else if (t.every) { this.launch(st); this.frames(st); }
     else if (t.rate && t.tapS === undefined) st.held = window.setTimeout(() => { if (this.stroke !== st) return; this.frames(st); this.paint(st); }, HOLD_MS);
@@ -304,7 +306,7 @@ export class God {
     const aim = this.page.aim();
     if (aim) { this.follow(st, aim); this.at = aim; }
     if (st.tool.shower) return;
-    if (st.tool.every) { if (!st.waiting && performance.now() - st.last[2] >= st.tool.every) { this.paint(st); this.launch(st); } }
+    if (st.tool.every) { if (!st.waiting && performance.now() - st.waved >= st.tool.every) { st.waved = performance.now(); this.launch(st); } }
     else if (st.tool.rate) { if (!st.waiting) this.paint(st); } else this.moved(st);
   }
 
@@ -314,7 +316,9 @@ export class God {
     const t = st.tool;
     if (!t.every) return;
     this.waves ??= new WaveRun(t.every / 1000);
-    this.waves.launch(performance.now(), { kind: 'front', at: st.now, radiusM: this.radius, low: this.probe?.low ?? null, map: this.page.mapSquares() }, t.amount?.() ?? 0, this.page.squareM());
+    this.waves.launch(performance.now(), { kind: 'front', at: st.now, radiusM: this.radius, low: this.probe?.low ?? null, map: this.page.mapSquares() }, t.amount?.() ?? 0, this.page.squareM(),
+      // (The surge is painted where the wave comes ashore.)
+      () => { if (this.stroke === st && !st.waiting) this.paint(st); });
     this.page.redraw();
   }
 
