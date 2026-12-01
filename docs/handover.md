@@ -549,7 +549,7 @@ one owner module, one entry point, and one contract. A tool only calls pieces; i
 
 No tool kills plants, adds water or burns anything by itself: it asks a primitive. **`Act::Impact`** is the one
 compound edit. It cuts the crater with the ground primitive. On land it adds heat with `Heat`. In water it adds no
-heat and reports `afloat`, so the page launches waves; the waves that reach a coast call `Surge`.
+heat and reports `afloat`, so the page launches waves; a wave that comes ashore calls `Surge`.
 
 **wasm: one answer shape.** `brush` answers what the edit did (cells, reasons, `afloat`). `settle` answers what the
 laws did (burnt cells and times, flooded cells and depths, the ground moved). The page draws from these answers and
@@ -560,8 +560,8 @@ from the world's own state, never from its own guess.
 | Look | Owner files | Contract | Used by |
 |---|---|---|---|
 | Fire | `fire.ts`, `burns.ts`, `brush-fire.ts`, `lib/flame.wgsl`, `lib/burn.wgsl`, `lib/fire.wgsl` | It draws flames, embers, hot ground glow, smoke, char and ash from the core's burnt cells and heat. | Fire, Meteor (the scorch, the burning rim, the glowing crater floor) |
-| Wave at sea | `god-wave.ts`, `brush-wave.ts`, `wave.wgsl` | `launch` takes a front (straight, toward a coast) or a ring (from a point), and a height. It plays the wave over the sea and calls back on arrival at each coast. It ends at the shore. | Tsunami, Meteor in water |
-| Flood | `lib/flood.wgsl` and its page module | It draws all liquid over land, moving (the run-up) or standing, from depth and speed. | Tsunami, Meteor in water, Lake |
+| Wave | `god-wave.ts`, `brush-wave.ts`, `wave.wgsl` | `launch` takes a front (straight, toward a coast) or a ring (from a point), and a height. It plays the wave over the sea, and a big wave does not stop at the shore: it runs on inland as a moving wall and bore, as far as its height carries it over the ground the core reports. Where it comes ashore it calls back, so the caller asks the core for `Surge`. As it loses height it subsides, and the Flood takes over what it leaves. | Tsunami, Meteor in water |
+| Flood | `lib/flood.wgsl` and its page module | It draws the liquid a wave leaves on land, and any other, from depth and speed: the slower flow once the wave has subsided, standing water, draining, spilling rivers. It is also the one muddy-water material that the Wave's inland bore is drawn with. | Tsunami, Meteor in water, Lake |
 | Ground | `ground.ts`, `tape/src/ground/` | It draws the world's ground: crater relief, ejecta, mud, sand. New tiles in view swap together, never one by one. No tool lays a picture on the ground. | every tool |
 | Jolt | `God.shake`, one flash/bloom helper | It shakes the map and flashes the screen by strength. | Meteor, Tsunami |
 
