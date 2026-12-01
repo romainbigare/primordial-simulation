@@ -15,10 +15,10 @@ impl World {
     /// samples by u², as loose ground of the substances it took (`take_ground`): the shore is stripped, and the ground
     /// laid thickest where the flow slows at the limit of the run-up. The samples are then built again over the ground
     /// (`flow::build::reshape`). Returns what was laid on each sample, m.
-    pub(super) fn scour(&mut self, flooded: &[Flooded]) -> Vec<(usize, f64)> {
+    pub(super) fn scour(&mut self, flooded: &[&Flooded]) -> Vec<(usize, f64)> {
         let s = self.terrain_samples();
         let across = s.across;
-        let rank = |f: &Flooded| f.h / (f.h + f.head);
+        let rank = |f: &&Flooded| f.h / (f.h + f.head);
         let area = self.mesh.cells().area();
         let mut loose: BTreeMap<usize, f64> = BTreeMap::new();
         let cut: Vec<(usize, f64)> = flooded.iter().filter_map(|f| {

@@ -166,7 +166,9 @@ potential energy of where they lie, so the books close.
   d from the brush's centre (the run-up: Synolakis 1987). Over a land sample it is as deep as the surface stands over
   its ground, its head: the low ground by the shore floods deepest, the flood fades inland and ends where the ground
   rises past the surface. Its heads do four things, in this order:
-  1. **They drown the plants** (`World::drown`): the share h / (h + `edit_drown_m`) of the land they cover. The plants die
+  1. **They drown the plants** (`World::drown`): the share h / (h + `edit_drown_m`) of the land they cover; where the ground
+     stands over the surface, up to `SPRAY_REACH` (2) times its level, spray and debris kill `SPRAY_KILL` (0.6) falling
+     to none, so the damage fades inland. The plants die
      above the ground as in a clearing (`World::clear`), but of the walls of the plants taller than `surface_m` the share
      `edit_stand` stays standing dead on the new patch (`Patch::snag`, as a flame's dead walls do), the rest lies as
      remains. The standing walls stay in the cover, with their heat. The page draws them as bare grey trees (charred

@@ -143,6 +143,10 @@ fn land_spots(at: vec2f, e: f32) -> Spots {
     q = mix(q, discharge_through(next.s), next.share);
     banks = banks_of(q);
   }
+  // Under a surge's sheet no stream shows: its water is the sheet's (`flood_over`).
+  let flooded = ease(FILM_M, 4.0 * FILM_M, flood_over(cs, g.h));
+  q *= 1.0 - flooded;
+  banks = banks_of(q);
   let mouth = through_band(g, e);
   let ch = channel_of(g, q, banks, mouth);
   let st = state_on(at, g, cs, depth_in(g, ch), vec3f(fine.drift.x, tiled.slope + fine.drift.yz), gully_drift(fine.spur, fine.fold));
@@ -155,7 +159,7 @@ fn land_spots(at: vec2f, e: f32) -> Spots {
   p.over = st.over;
   p.sea = surface.w;
   // A surge's sheet is the land's own flood, not the sea's: thick with the mud it scoured (`FLOOD_LOAD_G`).
-  if (st.flood > 0.0 && st.flood >= st.depth) { p.sea = 0.0; p.load = max(p.load, FLOOD_LOAD_G); }
+  if (st.flood > 0.0 && st.flood >= st.depth) { p.sea = 0.0; p.over = 0.0; p.load = max(p.load, FLOOD_LOAD_G); }
   p.wet = st.wet;
   p.filled = st.filled;
   p.t = st.t;
