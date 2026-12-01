@@ -202,22 +202,29 @@ fn read_tile(layer: i32, t: vec4f, at: vec2f, spline: bool) -> Tiled {
   let h4 = vec4f(c00.x + c00.y, c10.x + c10.y, c01.x + c01.y, c11.x + c11.y);
   let plain_slope = vec2f(mix(h4.y - h4.x, h4.w - h4.z, f.y), mix(h4.z - h4.x, h4.w - h4.y, f.x)) / texel;
   if (!spline) { return Tiled(o.x + o.y, plain_slope, o.z, abs(signed), d_slope, channel, ends, water, signed, along, lean, texel); }
-  // The weights of the texels from i - 1 to i + 2 along each axis, and their slopes.
+  // (The four texels about the point were read above.)
+  let h = spline_of(layer, i, f, array<vec4f, 4>(c00, c10, c01, c11), true);
+  return Tiled(h.x, h.yz / texel, o.z, abs(signed), d_slope, channel, ends, water, signed, along, lean, texel);
+}
+
+// The height of layer `layer` of the tiles through its texels from `i` - 1 to `i` + 2 along each axis as a Catmull-Rom
+// spline at `f` (0..1) past texel `i`, m, and its change a texel east and south; the four texels about the point given
+// as `inner` where `read` (else read here).
+fn spline_of(layer: i32, i: vec2i, f: vec2f, inner: array<vec4f, 4>, read: bool) -> vec3f {
+  let last = i32(textureDimensions(atlas).x) - 1;
   let w = catmull_rom(f);
   let dw = catmull_rom_slope(f);
   var h = vec3f(0.0);
-  // (The four texels about the point were read above.)
-  let inner = array<vec4f, 4>(c00, c10, c01, c11);
   for (var y = 0; y < 4; y++) {
     for (var x = 0; x < 4; x++) {
       var c: vec4f;
-      if (x >= 1 && x <= 2 && y >= 1 && y <= 2) { c = inner[(x - 1) + 2 * (y - 1)]; }
+      if (read && x >= 1 && x <= 2 && y >= 1 && y <= 2) { c = inner[(x - 1) + 2 * (y - 1)]; }
       else { c = textureLoad(atlas, clamp(i + vec2i(x - 1, y - 1), vec2i(0), vec2i(last)), layer, 0); }
       let v = c.x + c.y;
       h += v * vec3f(w[x].x * w[y].y, dw[x].x * w[y].y, w[x].x * dw[y].y);
     }
   }
-  return Tiled(h.x, h.yz / texel, o.z, abs(signed), d_slope, channel, ends, water, signed, along, lean, texel);
+  return h;
 }
 
 // The level of pond `p` (-1: none), m, and its fetch, m: from the rows of the table under its planes, two ponds a
@@ -264,11 +271,36 @@ fn cells_smooth(k: i32, s: vec2f) -> vec4f {
 // window, else of its coarsest tile.
 fn page_at(at: vec2f) -> vec4f {
   let window = textureLoad(pages, vec2i(0, 0), 0);
-  let coarse = textureLoad(pages, vec2i(1, 0), 0);
   let c = vec2i(floor(at / (land.map.x * land.tiles.x / exp2(land.tiles.z - land.map.w)))) - vec2i(window.xy);
   if (all(c >= vec2i(0)) && all(c < vec2i(window.zw))) { return textureLoad(pages, c + vec2i(0, 1), 0); }
+  return coarse_page(at);
+}
+// The layers the page names at `at` of its coarsest tile.
+fn coarse_page(at: vec2f) -> vec4f {
+  let window = textureLoad(pages, vec2i(0, 0), 0);
+  let coarse = textureLoad(pages, vec2i(1, 0), 0);
   let k = clamp(vec2i(floor(at / (land.map.x * land.tiles.x / exp2(coarse.x - land.map.w)))), vec2i(0), vec2i(coarse.yz) - 1);
   return textureLoad(pages, k + vec2i(0, 1 + i32(window.w)), 0);
+}
+
+// How fast the fall line turns at `at`, m from the map's north-west corner, radians a metre, on the ground of the
+// coarsest tiles (their slope through the texels as a spline, `spline_of`, at the point and a half texel east and
+// south of it: smooth, as the spline's slope is, where its curvature would step at each texel's edge): the turn over
+// the scale of the squares, the same at every zoom and for the marks as for the ground; none before any tile came.
+fn fall_turn(at: vec2f) -> f32 {
+  let page = coarse_page(at);
+  if (page.x < 0.0) { return 0.0; }
+  let layer = i32(page.x);
+  let t = textureLoad(tile_of, vec2i(layer, 0), 0);
+  let texel = land.map.x / exp2(t.x - land.map.w);
+  let none = array<vec4f, 4>(vec4f(0.0), vec4f(0.0), vec4f(0.0), vec4f(0.0));
+  var n: array<vec2f, 3>;
+  for (var k = 0; k < 3; k++) {
+    let q = (at + 0.5 * texel * vec2f(f32(k == 1), f32(k == 2))) / texel - (t.yz * land.tiles.x - land.tiles.y) - 0.5;
+    let s = spline_of(layer, vec2i(floor(q)), q - floor(q), none, false).yz;
+    n[k] = s / max(length(s), 1e-9);
+  }
+  return length(vec2f(length(n[1] - n[0]), length(n[2] - n[0]))) / (0.5 * texel);
 }
 
 // The ground at `at`, m from the map's north-west corner (`read_tile`, with `spline`): from the tile the page names
