@@ -43,9 +43,11 @@ const WET_LAYER = 16;
 const STANDS = 2;
 // The patches of a cell's cover (the core's `cover::PATCHES`, laws.md 3): a square's field above is its cell's first
 // patch's, made of that patch's kinds; the field has `FIELD_LAYERS` layers a patch. Then two layers of where its
-// cell's other patches lie (canopy.ts `PLACES`), five of the dead walls on each of its patches, their height, the years
+// cell's other patches lie (canopy.ts `PLACES`: where the edit that made each lay, the core's `Patch::foot`: a circle
+// about its brush's centre, which may lie outside the cell, and in the second layer's z and w the level each lies
+// under, m, where it is the cell's lowest ground, a flood's; -1e4 for none), five of the dead walls on each of its patches, their height, the years
 // since they died (canopy.ts `DEAD`, `patch_dead`) and how they lie, east and south (from `DEAD_LAYER` + 3: the core's
-// `Patch::fell`, a unit vector foot to top along each trunk a blast felled, none for one standing, meaned: its length
+// `Patch::lie`, a unit vector foot to top along each trunk a blast felled, none for one standing, meaned: its length
 // the share lying), and from `PATCH_FIELDS` the field of each other patch, made of its own kinds, `FIELD_LAYERS` layers
 // each (canopy.ts `patchLayer`).
 const FIELD_LAYERS = 17; const PLACES_LAYER = 17; const DEAD_LAYER = 19; const PATCH_FIELDS = 24;
@@ -415,6 +417,14 @@ fn patch_dead(p: vec3i) -> vec3f {
   if (p.x < 0) { return vec3f(0.0); }
   let q = clamp(p.yz, vec2i(0), vec2i(land.map.yz) - 1);
   return vec3f(textureLoad(cover_field_tex, q, DEAD_LAYER, 0)[p.x], textureLoad(cover_field_tex, q, DEAD_LAYER + 1, 0)[p.x], textureLoad(cover_field_tex, q, DEAD_LAYER + 2, 0)[p.x]);
+}
+
+// Of patch `p` of the cell of square `q`: how its dead trunks lie, east and south (`Patch::fell`: the mean of the unit
+// vectors from foot to top along the trunks a blast felled, none for one standing; its length the share lying).
+fn patch_fell(p: vec3i) -> vec2f {
+  if (p.x < 0) { return vec2f(0.0); }
+  let q = clamp(p.yz, vec2i(0), vec2i(land.map.yz) - 1);
+  return vec2f(textureLoad(cover_field_tex, q, DEAD_LAYER + 3, 0)[p.x], textureLoad(cover_field_tex, q, DEAD_LAYER + 4, 0)[p.x]);
 }
 
 // Whether dead walls stand on the rest of the cell of square `q` or of a cell across its nearer edges, `step` away

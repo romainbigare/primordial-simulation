@@ -64,9 +64,10 @@ pub(crate) fn point(w: &World, i: usize, k: usize, purpose: Purpose) -> u32 {
 /// sample of its cell where it was made, row by row from the cell's north-west corner (`inside::PatchGround`; the first
 /// patch, the rest of the cell, has none: 0), the walls of its plants flames killed whole that still stand dead on its
 /// ground until they fall (`flame::burn`, `grow::fall`), mol of each part, the height they stood to, m, the years
-/// since they died (each the mean of theirs by amount), and how they lie (`fell`): the mean by amount of a unit vector
-/// along each trunk a blast felled, from its foot to its top (east, south; `World::fell`), none for one that stands, so
-/// its length is the share of them lying and its way the way they point.
+/// since they died (each the mean of theirs by amount), and how they lie (`lie`): the mean by amount of a unit vector
+/// along each trunk a blast felled, from its foot to its top (east, south; `World::flatten`), none for one that stands, so
+/// its length is the share of them lying and its way the way they point. And where an edit made it, the ground the
+/// edit touched (`foot`, `Footprint`; none: about its sample).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct Patch {
     pub share: f64,
@@ -75,20 +76,30 @@ pub struct Patch {
     pub snag: [f64; NP],
     pub snag_h: f32,
     pub snag_age: f32,
-    pub fell: [f32; 2],
+    pub lie: [f32; 2],
+    pub foot: Option<Footprint>,
+}
+
+/// The ground of its cell an edit touched, which the patch it made takes (`inside::patch_ground`): the part nearest the
+/// centre of its brush (`Near`, in squares from the map's north-west corner; it may lie outside the cell), so the part
+/// the brush covered; or the cell's lowest ground (`Low`: a flood's, which stands deepest there).
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+pub enum Footprint {
+    Near([f32; 2]),
+    Low,
 }
 
 impl Patch {
-    /// The amounts `mol` of walls of plants `h` m tall, dead for `age` years, lying as `fell` says (`Patch::fell`; none:
+    /// The amounts `mol` of walls of plants `h` m tall, dead for `age` years, lying as `lie` says (`Patch::lie`; none:
     /// standing), now stand dead on its ground (`snag`).
-    pub(crate) fn stand_dead(&mut self, mol: &[f64; NP], h: f64, age: f64, fell: [f64; 2]) {
+    pub(crate) fn stand_dead(&mut self, mol: &[f64; NP], h: f64, age: f64, lie: [f64; 2]) {
         let (was, add) = (self.snag.iter().sum::<f64>(), mol.iter().sum::<f64>());
         if add <= 0.0 {
             return;
         }
         let mean = |a: f32, b: f64| ((a as f64 * was + b * add) / (was + add)) as f32;
         (self.snag_h, self.snag_age) = (mean(self.snag_h, h), mean(self.snag_age, age));
-        self.fell = [mean(self.fell[0], fell[0]), mean(self.fell[1], fell[1])];
+        self.lie = [mean(self.lie[0], lie[0]), mean(self.lie[1], lie[1])];
         self.snag.iter_mut().zip(mol).for_each(|(a, &m)| *a += m);
     }
     /// The share `f` of its dead walls standing, taken from it (they stand on that share of its ground).
@@ -195,12 +206,14 @@ fn alike(a: &(f64, f64, Vec<u32>), b: &(f64, f64, Vec<u32>)) -> bool {
 }
 
 /// Patch `from` of cover `c` joins patch `into`: their shares add, its age the mean of theirs by share, its dead walls
-/// standing join `into`'s, its slots stand in `into`. The patches after `from` move down a place.
+/// standing join `into`'s, its slots stand in `into`, and its ground is as the larger's (`Patch::foot`).
+/// The patches after `from` move down a place.
 fn join(c: &mut Cover, into: usize, from: usize) {
     let (a, b) = (c.patches[into], c.patches[from]);
     let share = a.share + b.share;
-    c.patches[into] = Patch { share, age: ((a.age as f64 * a.share + b.age as f64 * b.share) / share) as f32, ..a };
-    c.patches[into].stand_dead(&b.snag, b.snag_h as f64, b.snag_age as f64, b.fell.map(f64::from));
+    let foot = if b.share > a.share { b.foot } else { a.foot };
+    c.patches[into] = Patch { share, age: ((a.age as f64 * a.share + b.age as f64 * b.share) / share) as f32, foot, ..a };
+    c.patches[into].stand_dead(&b.snag, b.snag_h as f64, b.snag_age as f64, b.lie.map(f64::from));
     c.patches.copy_within(from + 1.., from);
     c.patches[PATCHES - 1] = Patch::default();
     for x in 0..SLOTS {
@@ -227,11 +240,11 @@ pub(super) fn open(c: &mut Cover, s: f64, point: u32, from: Option<usize>, at: (
     let mut dead = [0.0; NP];
     let mut gives = |p: &mut Patch, f: f64| p.take_dead(f).iter().zip(&mut dead).for_each(|(m, d)| *d += m);
     // (The height, the age and the lie of what moves: of the patch that gives it, or the mean of all by amount.)
-    let (mut h, mut age, mut fell, mut of) = (0.0, 0.0, [0.0; 2], 0.0);
+    let (mut h, mut age, mut lie, mut of) = (0.0, 0.0, [0.0; 2], 0.0);
     let mut weigh = |p: &Patch, f: f64| {
         let m = f * p.snag.iter().sum::<f64>();
         (h, age, of) = (h + m * p.snag_h as f64, age + m * p.snag_age as f64, of + m);
-        fell = [fell[0] + m * p.fell[0] as f64, fell[1] + m * p.fell[1] as f64];
+        lie = [lie[0] + m * p.lie[0] as f64, lie[1] + m * p.lie[1] as f64];
     };
     match from {
         Some(k) => {
@@ -246,7 +259,7 @@ pub(super) fn open(c: &mut Cover, s: f64, point: u32, from: Option<usize>, at: (
             p.share *= 1.0 - s;
         }),
     }
-    let (h, age, fell) = if of > 0.0 { (h / of, age / of, fell.map(|v| v / of)) } else { (0.0, 0.0, [0.0; 2]) };
+    let (h, age, lie) = if of > 0.0 { (h / of, age / of, lie.map(|v| v / of)) } else { (0.0, 0.0, [0.0; 2]) };
     let k = match low {
         None => {
             c.patches[n] = Patch { share: s, age: 0.0, at: point, ..Patch::default() };
@@ -258,7 +271,7 @@ pub(super) fn open(c: &mut Cover, s: f64, point: u32, from: Option<usize>, at: (
             low
         }
     };
-    c.patches[k].stand_dead(&dead, h, age, fell);
+    c.patches[k].stand_dead(&dead, h, age, lie);
     let all: f64 = c.patches.iter().map(|p| p.share).sum();
     c.patches.iter_mut().for_each(|p| p.share /= all);
     Some(k)

@@ -234,7 +234,7 @@ fn every_edit_keeps_the_books_and_a_strike_lights_its_cell() {
     let [w0, n0, e0, s0] = w.map.bounds(i);
     let place = [(w0 + e0) / 2.0, (n0 + s0) / 2.0];
     let books = Books::now(&w);
-    let acts = [Act::Split(0.2), Act::Clear(0.1), worldgen::schedule::plant(LIGHT_ROW), Act::Strike];
+    let acts = [Act::Split(0.2), Act::Clear { share: 0.1, about: place }, worldgen::schedule::plant(LIGHT_ROW), Act::Strike];
     assert_eq!(w.edit(&acts.map(|act| Edit { place, act })), [true; 4], "the edits on cell {i}");
     let told = w.drain_events().iter().filter(|e| matches!(e.kind, pcore::event::EventKind::Edit(_)) && e.node == i as u32).count();
     assert_eq!((told, w.life.cover(i).patch_count()), (4, 3), "the edits told, and the patches");
@@ -253,7 +253,7 @@ fn a_flame_leaves_a_young_clearing_and_burns_the_rest() {
     let (mut w, i) = start();
     liquid_to(&mut w, i, 0.0);
     let [w0, n0, e0, s0] = w.map.bounds(i);
-    let edit = pcore::edit::Edit { place: [(w0 + e0) / 2.0, (n0 + s0) / 2.0], act: pcore::edit::Act::Clear(0.3) };
+    let edit = pcore::edit::Edit { place: [(w0 + e0) / 2.0, (n0 + s0) / 2.0], act: pcore::edit::Act::Clear { share: 0.3, about: [(w0 + e0) / 2.0, (n0 + s0) / 2.0] } };
     assert_eq!(w.edit(&[edit]), [true]);
     w.in_cell(i, |_, d| d.cover(i).patches[0].age = 5.0);
     let p = Parts::of(&w.chem).unwrap();

@@ -356,7 +356,7 @@ fn lit_by(c: vec3f, lit: f32) -> vec3f { return select(c * lit, relief_tint(c, l
 // on flat ground: no more than `LIT_MOST`, and no less than the sky's light on it, `SKY_LIGHT` of the light on flat
 // ground times the share of the sky the slope sees, (1 + cos slope) / 2 (an even sky, Liu and Jordan 1963). So a slope
 // turned away from the sun is lit by the sky alone, the less the steeper, and still shows its shape.
-const SKY_LIGHT = 0.5; const LIT_MOST = 1.45;
+const SKY_LIGHT = 0.4; const LIT_MOST = 1.45;
 fn light(x: f32, slope: f32) -> f32 {
   let steep = EXAGGERATE * slope;
   return clamp(x, SKY_LIGHT * 0.5 * (1.0 + 1.0 / sqrt(1.0 + steep * steep)), LIT_MOST);

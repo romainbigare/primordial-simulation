@@ -472,7 +472,7 @@ fn dead_code() -> u32 { return u32(i32(land.map.y) * i32(land.map.z) * kinds_n()
 // plants that died, broken down by the years since they died (`snag_of`). `fp` is the patch at its foot (`foot_patch`).
 struct Dead { q: Snag, mean: f32, tall: f32 }
 fn dead_at(l: i32, k: vec2f, fp: vec3i) -> Dead {
-  var out = Dead(Snag(-1, 0, 0.0, 0.0, 0.0, 1.0, vec3f(1.0), 0.0), 0.0, 0.0);
+  var out = Dead(Snag(-1, 0, 0.0, 0.0, 0.0, 1.0, vec3f(1.0), 0.0, vec2f(0.0)), 0.0, 0.0);
   if (l != STANDS) { return out; }
   let at = cover.corner.xy + mark_foot(l, k);
   let dead = patch_dead(fp);
@@ -480,7 +480,7 @@ fn dead_at(l: i32, k: vec2f, fp: vec3i) -> Dead {
   let side = cover.grid[l].z;
   var burnt = 0.0;
   if (fire.map.x > 0.0) { burnt = burn_of(fire_at(at), dead.z); }
-  out.q = snag_of(cover.base[l].xy + vec2i(k), dead.z, dead.y, cover.reach[l].x * side, (cover.grid[l].w + cover.reach[l].x) * side, burnt);
+  out.q = snag_of(cover.base[l].xy + vec2i(k), dead.z, dead.y, cover.reach[l].x * side, (cover.grid[l].w + cover.reach[l].x) * side, burnt, patch_fell(fp));
   out.mean = dead_in_cell(at, dead.x / snag_kg(dead.y), side);
   out.tall = dead.y;
   return out;
@@ -515,6 +515,11 @@ fn dead_box(l: i32, q: Snag) -> f32 {
   let g = cover.grid[l];
   let r = cover.reach[l].x;
   let w = q.w;
+  if (q.kind == KIND_FELLED) {
+    let m = vec4f(q.h + w, q.h + w, w, q.h + w);
+    let steps = min(ceil(m / g.z * BOX_STEPS), vec4f(r, r, r + g.w, r) * BOX_STEPS);
+    return steps.x + 64.0 * (steps.y + 64.0 * (steps.z + 64.0 * steps.w));
+  }
   let body = 0.5 * w + abs(sin(q.lean)) * q.h;
   let c = snag_cast(q, r * g.z);
   let reach = cast_reach(c);

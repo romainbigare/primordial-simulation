@@ -230,7 +230,7 @@ impl Args {
         let mut out = Vec::new();
         for flag in ["--clear", "--split", "--plant"] {
             let make = |what: &str| match flag {
-                "--clear" => share(what).map(Act::Clear),
+                "--clear" => share(what).map(|share| Act::Clear { share, about: [0.0; 2] }),
                 "--split" => share(what).map(Act::Split),
                 _ => kind(what).map(plant),
             };
@@ -238,7 +238,13 @@ impl Args {
                 let due = || {
                     let [y, at, what]: [&str; 3] = text.split(':').collect::<Vec<_>>().try_into().ok()?;
                     let (x, z) = at.split_once(',')?;
-                    Some(Due { year: y.parse().ok()?, edit: Edit { place: [x.parse().ok()?, z.parse().ok()?], act: make(what)? } })
+                    let place = [x.parse().ok()?, z.parse().ok()?];
+                    // (A clearing lies about its place.)
+                    let act = match make(what)? {
+                        Act::Clear { share, .. } => Act::Clear { share, about: place },
+                        act => act,
+                    };
+                    Some(Due { year: y.parse().ok()?, edit: Edit { place, act } })
                 };
                 out.push(due().ok_or(format!("{flag} {text}: want YEAR:X,Y:SHARE (a share from 0 to 1) or, for --plant, YEAR:X,Y:KIND (a row of the starting kinds)"))?);
             }

@@ -151,18 +151,23 @@ fn row(w: &World, c: &Cover, mm: &[f64; NP], x: usize, g: &Ground) -> [f64; KIND
     out
 }
 
-/// Numbers of the places of a cell's patches (`places`): three for each patch past the first.
-pub const PLACE_ROW: usize = 3 * (cover::PATCHES - 1);
+/// Numbers of the places of a cell's patches (`places`): four for each patch past the first.
+pub const PLACE_ROW: usize = 4 * (cover::PATCHES - 1);
+/// The level a patch's place gives where it does not lie on its cell's lowest ground (`places`), m: under all ground.
+pub const NOT_LOW_M: f64 = -1e4;
 
 /// Where the patches of the cover of cell `i` of `w` past the first lie (`inside::patch_ground`), in squares from the
-/// map's north-west corner: of each its point, x and y, and its reach (all 0 for a patch not in use). A viewer draws a
-/// point of the cell in the first of them whose reach holds it, else in the first patch: the ground the samples give,
-/// its edge drawn smooth between them.
+/// map's north-west corner, the ground the edit that made each touched (`Patch::foot`): of each its point, x and y (the
+/// centre of its edit's brush, which may lie outside the cell; else its sample's), its reach (all 0 for a patch not in
+/// use), and the level its ground lies under, m, where it is its cell's lowest ground (a flood's, `Footprint::Low`;
+/// else `NOT_LOW_M`; its point and reach are then a circle about its samples). A viewer draws a point of the cell in
+/// the first of them that holds it, by its level where it has one (the point's ground under it), else by its reach;
+/// else in the first patch: the ground the samples give, its edge drawn smooth between them.
 pub fn places(w: &World, i: usize) -> [f64; PLACE_ROW] {
     let g = pcore::inside::patch_ground(w, i);
     let mut out = [0.0; PLACE_ROW];
     for (k, &([x, y], reach)) in g.reach.iter().enumerate().skip(1).filter(|(_, p)| p.1 > 0.0) {
-        out[3 * (k - 1)..3 * k].copy_from_slice(&[g.bounds[0] + x / w.map.side, g.bounds[1] + y / w.map.side, reach / w.map.side]);
+        out[4 * (k - 1)..4 * k].copy_from_slice(&[g.bounds[0] + x / w.map.side, g.bounds[1] + y / w.map.side, reach / w.map.side, g.level[k].unwrap_or(NOT_LOW_M)]);
     }
     out
 }
@@ -172,7 +177,7 @@ pub const DEAD_ROW: usize = 5 * cover::PATCHES;
 
 /// Of each patch of the cover of cell `i` of `w`, the dead walls flames, floods and blasts left on it, kg a m² of its
 /// own land; then of each the height they stood to, m (`flame::snag_of_patches`); then of each the years since they
-/// died (`Patch::snag_age`); then of each how they lie (`Patch::fell`), east, then south: the mean of a unit vector
+/// died (`Patch::snag_age`); then of each how they lie (`Patch::lie`), east, then south: the mean of a unit vector
 /// along each trunk a blast felled, foot to top, none for one standing (its length the share lying, its way the way
 /// they point, away from the blast). 0 for a patch not in use. A viewer draws the dead trees of a patch on its ground,
 /// as tall as they stood, broken down by the years, that share of them lying along that way.
@@ -182,8 +187,8 @@ pub fn dead(w: &World, i: usize) -> [f64; DEAD_ROW] {
         0 => d[k].0,
         1 => d[k - n].1,
         2 => c.patches[k - 2 * n].snag_age as f64,
-        3 => c.patches[k - 3 * n].fell[0] as f64,
-        _ => c.patches[k - 4 * n].fell[1] as f64,
+        3 => c.patches[k - 3 * n].lie[0] as f64,
+        _ => c.patches[k - 4 * n].lie[1] as f64,
     })
 }
 
