@@ -6,13 +6,17 @@
 // a basin under it at once, its floor a chosen depth under the lowest point of the brush's rim (or under the level of a
 // lake it reaches, which grows over it), and fills it; Plants clears a share of each cell under it and plants a grown
 // stand of a starting kind there; Fire heats the remains under it while held, the longer the faster, and those that
-// hold enough heat light and burn at once when the stroke ends. What the world cannot do is said in plain words, from
+// hold enough heat light and burn at once when the stroke ends; Meteor shower rains bodies under it while held, each
+// cutting a crater and heating the ground about it, which burns when the stroke ends. What the world cannot do is said in plain words, from
 // the core's own reasons. A new tool is one more entry of `godClasses`.
 import type { IconName } from './icons';
 import { AT_MOST, UNCHANGED, type GodClass, type GodTool, type Probe, type SoonTool, type StartKind } from './god-types';
 
-/** The core's brush tools (wasm/src/edit.rs `SHAPE`, `LAKE`, `PLANT`, `BURN`). */
-const BRUSH_SHAPE = 0, BRUSH_LAKE = 1, BRUSH_PLANT = 2, BRUSH_BURN = 3;
+/** The core's brush tools (wasm/src/edit.rs `SHAPE`, `LAKE`, `PLANT`, `BURN`, `IMPACT`). */
+const BRUSH_SHAPE = 0, BRUSH_LAKE = 1, BRUSH_PLANT = 2, BRUSH_BURN = 3, BRUSH_IMPACT = 4;
+/** The least radius of the Meteor shower's brush, m: its craters are some 0.4 of it across each way (meteor.ts), and a
+ * crater narrower than a few of the terrain's samples (125 m apart) shows as a dent, not a bowl. */
+const METEOR_LEAST_M = 600;
 /** The depths a lake may have, m under its level (the lowest point of the brush's rim, or a lake it reaches), with their
  * names (a choice shows the depth, its title the name); the second the first on. */
 const LAKE_DEPTHS: [string, number][] = [['Shallow', 2], ['Middle', 5], ['Deep', 15]];
@@ -76,7 +80,7 @@ const soon = (label: string, pic: string, about: string): SoonTool => ({ soon: t
 /** The classes of god mode's tools, with today's tools and those to come, the classes with tools of today first (the
  * list opens on the first); Plants plants one of the world's starting kinds (`kinds`). */
 export function godClasses(kinds: () => StartKind[]): GodClass[] {
-  const [raise, lower, lake, plant, burn] = godTools(kinds);
+  const [raise, lower, lake, plant, burn, meteor] = godTools(kinds);
   /** A category with no tools yet. */
   const empty = (label: string, icon: IconName) => ({ label, icon, tools: [] });
   return [
@@ -85,7 +89,7 @@ export function godClasses(kinds: () => StartKind[]): GodClass[] {
       { label: 'Edit', icon: 'edit', tools: [raise, lower, soon('Smooth land', 'smooth', 'Softens rough land')] },
     ] },
     { label: 'Destruction', icon: 'bolt', categories: [
-      { label: 'Fire', icon: 'fire', tools: [burn, soon('Meteor shower', 'meteor', 'Rocks fall from the sky'), soon('Volcano', 'volcano', 'A cone that pours lava')] },
+      { label: 'Fire', icon: 'fire', tools: [burn, meteor, soon('Volcano', 'volcano', 'A cone that pours lava')] },
       { label: 'Water', icon: 'lake', tools: [soon('Tsunami', 'tsunami', 'A great wave hits the coast'), soon('Flood', 'flood', 'Rivers and lakes spill over')] },
       { label: 'Climate', icon: 'heatwave', tools: [
         soon('Drought', 'climate-drought', 'No rain for a long time'), soon('Heatwave', 'heatwave', 'Days of fierce heat'), soon('Glacial times', 'glacial', 'Cold years, spreading ice'), soon('Tornado & storm', 'storm', 'Wind and heavy rain'),
@@ -99,7 +103,7 @@ export function godClasses(kinds: () => StartKind[]): GodClass[] {
   ];
 }
 
-/** Today's tools: Raise and Lower land, Lake, Plants (of the world's starting kinds, `kinds`), and Fire. */
+/** Today's tools: Raise and Lower land, Lake, Plants (of the world's starting kinds, `kinds`), Fire and Meteor shower. */
 function godTools(kinds: () => StartKind[]): GodTool[] {
   let row = -1;
   /** The kind Plants plants: the one picked, else the first kind (`FIRST_KIND`) of the world. */
@@ -152,5 +156,12 @@ function godTools(kinds: () => StartKind[]): GodTool[] {
       choices: LAKE_DEPTHS.map(([name, m]) => ({ label: `${m} m`, title: `${name}: ${m} m deep` })),
     }),
   };
-  return [shape(1), shape(-1), lake, plant, burn];
+  const meteor: GodTool = {
+    icon: 'meteor', label: 'Meteor shower', pic: 'meteor', ink: '#ff6a2b', code: BRUSH_IMPACT, row: () => -1, shower: true, least: METEOR_LEAST_M,
+    about: 'Rocks fall from the sky',
+    hint: 'Hold on the map. Meteors fall while you hold. Each one digs a huge crater and sets the land on fire. Right-drag moves the map.', verb: 'Hold for meteors',
+    why: () => '',
+    reason: why => (why === UNCHANGED ? 'No crater can be dug here.' : why),
+  };
+  return [shape(1), shape(-1), lake, plant, burn, meteor];
 }

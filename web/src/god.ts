@@ -17,6 +17,7 @@ import { litSites } from './god-fire';
 import type { BrushFireSpec } from './brush-fire';
 import { holdButton, mostWhy, radiusText } from './god-controls';
 import { GodMenu } from './god-menu';
+import { Shower } from './meteor';
 
 /** The brush's radii, m (its sizes), and the one it starts at. */
 const RADII_M = [150, 300, 600, 1000, 2000, 3000], FIRST_RADIUS = 2;
@@ -114,11 +115,18 @@ export class God {
    * the world's samples then, and when the core answered its settling (ms; 0: not yet). Its water is drawn in its
    * ring till the ground in view shows the samples it built (`GodPage.ground`). */
   private filling: { at: [number, number]; radius: number; ink: string; began: number; from: number; settled: number } | null = null;
+  /** The meteor shower of a tool that rains (`GodTool.shower`): its bodies falling and what their landings left. */
+  private shower: Shower;
 
   /** `editor`: the live world's, where there is one; `classes`: the tools, in their classes. */
   constructor(private page: GodPage, private editor: () => Editor | null, classes: GodClass[]) {
     // (The button starts a stroke at the sight, on a phone alone.)
     this.holdButton = holdButton(() => { const aim = this.page.aim(); return aim !== null && this.start(...aim); }, () => this.end());
+    this.shower = new Shower({
+      where: () => this.stroke?.now ?? null, radiusM: () => this.radius, squareM: () => page.squareM(),
+      impact: m => this.struck(m.at, m.craterM, m.depthM), landed: () => { if (this.resting?.tool.shower) this.settleNow(); },
+      shake: (x, y, deg) => page.shake(x, y, deg), redraw: () => page.redraw(),
+    });
     this.menu = new GodMenu(page.holdBox, page.panel, classes, this.holdButton, { pick: t => this.pick(t), undo: () => this.undo(), close: () => page.close(), size: m => this.sized(m) });
     this.show();
   }
@@ -129,7 +137,7 @@ export class God {
   /** Put the tool away and forget the place: a new world, or god mode closed. A stroke held ends as a stroke does
    * (`end`) and settles at once, so the core's answers to it come in their turn. */
   reset(): void {
-    this.end(); this.settleNow();
+    this.end(); this.settleNow(); this.shower.clear();
     this.holdButton.classList.remove('held');
     this.probe = null; this.asking = false; this.filling = null;
     this.pick(null);
@@ -161,6 +169,7 @@ export class God {
   private settleNow(): void {
     const st = this.resting;
     if (!st) return;
+    if (st.tool.shower) this.shower.flush();
     clearTimeout(this.restTimer);
     this.resting = null;
     this.editor()?.settle();
@@ -172,6 +181,7 @@ export class God {
     this.whenSettled(() => {
       if (!this.undoable) return;
       this.undoable = false; this.note = '';
+      this.shower.clear();
       this.editor()?.undo();
       this.show();
     });
@@ -243,7 +253,8 @@ export class God {
     this.at = [x, y]; this.lastWhy = ''; this.note = '';
     const now = performance.now();
     const st: Stroke = this.stroke = { tool: t, last: [x, y, now], began: now, now: [x, y], path: [], sent: on?.sent ?? 0, held: 0, frame: 0, waiting: on?.waiting ?? false, covered: 0, added: 0, progress: -1, lit: 0 };
-    if (t.rate && t.tapS === undefined) st.held = window.setTimeout(() => { if (this.stroke !== st) return; this.frames(st); this.paint(st); }, HOLD_MS);
+    if (t.shower) { this.frames(st); this.shower.begin(); }
+    else if (t.rate && t.tapS === undefined) st.held = window.setTimeout(() => { if (this.stroke !== st) return; this.frames(st); this.paint(st); }, HOLD_MS);
     else if (t.rate) this.frames(st);
     else { this.paint(st); if (!t.amount) this.frames(st); }
     // A lake's water is drawn in its ring from the tap.
@@ -262,6 +273,7 @@ export class God {
   private tick(st: Stroke): void {
     const aim = this.page.aim();
     if (aim) { this.follow(st, aim); this.at = aim; }
+    if (st.tool.shower) return;
     if (st.tool.rate) { if (!st.waiting) this.paint(st); } else this.moved(st);
   }
 
@@ -277,7 +289,7 @@ export class God {
     const st = this.stroke;
     if (!st) return;
     this.follow(st, [x, y]);
-    if (!st.tool.rate && !st.tool.amount) this.moved(st);
+    if (!st.tool.rate && !st.tool.amount && !st.tool.shower) this.moved(st);
   }
 
   /** A paint of stroke `st` where its brush is now, if it moved far and long enough since its last and the core
@@ -295,6 +307,8 @@ export class God {
     if (!st) return;
     clearTimeout(st.held); cancelAnimationFrame(st.frame);
     this.stroke = null;
+    // (A shower's bodies in the air still land: it settles once the last has, `Shower.landed`.)
+    if (st.tool.shower) { this.shower.release(); this.resting = st; if (!this.shower.inAir()) this.settleNow(); return; }
     if (st.tool.rate && st.tool.tapS === undefined && !st.sent) { this.page.redraw(); return; }
     if (st.tool.rate) this.paint(st, true);
     else if (!st.tool.amount && (st.now[0] !== st.last[0] || st.now[1] !== st.last[1])) this.paint(st);
@@ -327,6 +341,15 @@ export class God {
     }
     st.waiting = true; st.sent++;
     this.editor()?.brush(t.code, stamps, this.radius, t.row());
+  }
+
+  /** A body of the shower landed at `at` (squares): its crater of radius `craterM` m and depth `depthM` m cut, and the
+   * ground about it heated, in the stroke under way or resting (wasm/src/edit.rs `impact`). */
+  private struck(at: [number, number], craterM: number, depthM: number): void {
+    const st = this.stroke ?? this.resting;
+    if (!st) return;
+    st.waiting = true; st.sent++;
+    this.editor()?.brush(st.tool.code, [[at[0], at[1], depthM]], craterM, -1);
   }
 
   /** The places of a paint of `amount` of stroke `st` along the brush's path since its last paint (`Stroke.path`):
@@ -387,6 +410,8 @@ export class God {
     if (last && st.tool.trails && r.planted > 0) this.note = planted(st.tool, r.planted, r.roots);
     this.show();
     if (!this.busy()) this.waiters.splice(0).forEach(f => f());
+    // (A shower's burn grows from its landings, and what they left fades as it plays.)
+    if (st.tool.shower) { if (r.burnt.length) this.page.burnt(r.squares, st.now, this.shower.sites()); this.shower.fade(); return; }
     if (!r.burnt.length) return;
     const m = this.page.squareM();
     this.page.burnt(r.squares, st.now, litSites([st.now[0] * m, st.now[1] * m], this.radius, st.progress).map(s => [s.x, s.y]));
@@ -402,13 +427,14 @@ export class God {
     this.fire = null;
     const t = this.tool, aim = this.page.aim(), now = performance.now();
     this.drawFilling(ctx, ox, oy, s, now);
+    this.shower.draw(ctx, ox, oy, s, now);
     if (this.trail) drawTrail(ctx, this.trail.at.map(([x, y]) => [ox + x * s, oy + y * s]), this.trail.radius.map(r => (r / this.page.squareM()) * s), this.trail.ink);
     if (t && aim && !this.stroke && (!this.at || this.at[0] !== aim[0] || this.at[1] !== aim[1])) { this.at = aim; this.ask(); }
     if (!t || !this.at) return;
     const why = this.lastWhy || t.why(this.probe), ink = why ? NO_INK : t.ink;
     const [cx, cy] = [ox + this.at[0] * s, oy + this.at[1] * s];
     const r = (this.radius / this.page.squareM()) * s, progress = this.stroke?.progress ?? -1;
-    drawBrush(ctx, cx, cy, r, ink, this.stroke !== null, t.settlesLit === true, progress);
+    drawBrush(ctx, cx, cy, r, ink, this.stroke !== null, t.settlesLit === true || t.shower === true, progress);
     // The fire of the heat held, and of a burn that ended till the map's own fire has begun to spread from it. (It
     // flickers: the map's overlay is drawn again at the next frame while it burns.)
     if (this.lingers.till > 0 && now >= this.lingers.till && !this.page.burning()) this.lingers.till = 0;

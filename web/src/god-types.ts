@@ -67,6 +67,9 @@ export interface GodTool {
   /** Whether what it starts runs on its own once it took (a fire): its stroke ends as soon as a cell lights; and its
    * brush is drawn as its rim alone, so the ground under it shows as it burns. */
   settlesLit?: boolean;
+  /** Whether it rains bodies from the sky under the brush while held (meteor.ts `Shower`), each landing a crater; its
+   * brush is drawn as its rim alone. */
+  shower?: boolean;
   /** Whether what it does is made when its stroke ends (a planting): the brush's trail is drawn till then. */
   trails?: boolean;
   /** The amount it paints once, where the stroke begins (m of a lake's depth): a tool that makes one thing a stroke. */
@@ -107,4 +110,6 @@ export interface GodPage {
   ground(): [number, number];
   /** Whether a burn of a stroke is about to play on the map or plays now (fire.ts `playing`). */
   burning(): boolean;
+  /** Shake the map by (x, y) css px, turned by `deg` (all 0: still), as a landing of the meteor shower does. */
+  shake(x: number, y: number, deg: number): void;
 }

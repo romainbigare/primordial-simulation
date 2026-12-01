@@ -89,8 +89,15 @@ const god = new God({
   picked: () => { if (playing) togglePlay(); }, close: () => setGod(false), burnt: (b, strike, lit) => front.burnt(b, strike, lit),
   aim: () => (PHONE.matches && world ? map.sightAt() : null),
   ground: () => [live?.version ?? 0, land?.told ?? 0], burning: () => fire.playing(),
+  shake: (x, y, deg) => shakeMap(x, y, deg),
 }, () => live, godClasses(() => live?.kinds ?? []));
 god.listen($<HTMLCanvasElement>('cv'));
+/** Shake the map by (x, y) css px, turned by `deg` (god mode's meteor shower), grown by as much so its edges stay
+ * covered; all 0: still. */
+function shakeMap(x: number, y: number, deg: number): void {
+  const el = $('map'), most = Math.max(Math.abs(x), Math.abs(y));
+  el.style.transform = most ? `translate(${x}px,${y}px) rotate(${deg}deg) scale(${1 + (2.5 * most) / Math.min(el.clientWidth, el.clientHeight)})` : '';
+}
 /** The fire in the Fire tool's brush, over the map (its own canvas and GPU, made when a brush first holds heat). */
 const brushFire = new BrushFire($('cv'));
 map.overlay = (ctx, ox, oy, s) => {
