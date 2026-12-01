@@ -21,6 +21,8 @@ fn surge_at(q: vec2f, side: f32, layer: i32, e: f32, way: mat2x2f) -> vec4f {
 // (`FLOOD_DRIFT`, a unit vector, east and south): wind slicks (glassy, dark patches of water, mirror-like, beside rougher,
 // paler water), plumes of silt (paler and darker brown streaks that eddies bend), long lines where the current converges
 // that gather foam and rafts of sticks, and the sky's brightness across it. Its small ripples vary in size and way.
+// The depth, m, from which the sheet is silt water and not the ground wet: none at `.x`, all from `.y`.
+const FLOOD_SHOWS_M = vec2f(0.02, 0.4);
 const FLOOD_TINT = vec3f(1.2, 1.04, 0.58); const FLOOD_RIPPLE = 0.9; const FLOOD_GLOSS = 0.9;
 const FLOOD_WOOD_RGB = vec3f(0.13, 0.1, 0.065); const FLOOD_DRIFT = vec2f(0.6, 0.8);
 // The size, m, of the slicks (two scales), of the plumes (along the current and across it, two scales) and of the lines
@@ -74,5 +76,6 @@ fn flood_over_water(water: vec3f, p: Spot) -> vec3f {
   let raft = l2 * cluster * (0.35 + 0.65 * ease(0.15, 0.25, sticks)) * lines;
   rgb = mix(rgb, FLOOD_FOAM_RGB * (0.55 + 0.2 * sky), 0.3 * foam);
   rgb = mix(rgb, FLOOD_WOOD_RGB * (0.5 + 3.0 * sticks), 0.85 * raft);
-  return flood_lines(rgb, p.at, p.depth, p.e, 0.1, max(foam, raft));
+  // Where it is shallow the ground shows through, not the silt: the sheet's look comes in over its first decimetres.
+  return mix(water, flood_lines(rgb, p.at, p.depth, p.e, 0.1, max(foam, raft)), ease(FLOOD_SHOWS_M.x, FLOOD_SHOWS_M.y, p.depth));
 }

@@ -94,6 +94,8 @@ export class Land {
   private plumes: Uint8Array = new Uint8Array(0);
   /** The flood the surges left (wasm/src/lib.rs `flood`): its samples' depth and wrack, and its swollen channels' width and depth. */
   private flood: Uint8Array = new Uint8Array(0);
+  private floods: Texture | null = null;
+  private floodDue = true;
   private moved: Float32Array;
   private movedIn: Box | null = null;
   private flowsData: Uint16Array | null = null;
@@ -232,26 +234,21 @@ export class Land {
     this.plumesDue = true;
   }
 
-  /** The flood the surges left on the land, `bytes` (wasm/src/lib.rs `flood`): laid into the flows the GPU reads when it is
-   * new (`layFlood`). */
+  /** The flood the surges left on the land, `bytes` (wasm/src/lib.rs `flood`): laid into the flows (the swollen channels) and
+   * the flood's texture (`floodOf`) the GPU reads when it is new. */
   floodIn(bytes: Uint8Array): void {
     if (bytes.length === this.flood.length && bytes.every((b, i) => b === this.flood[i])) return;
     this.flood = bytes;
-    this.flowsDue = true;
+    this.flowsDue = this.floodDue = true;
   }
 
   /** Into the flows `out`: each swollen channel's discharge, the one whose width the law gives it (so the page draws the
-   * channel the core says), and the debris the flood laid (kg/m², minus: the plumes' load is plus, `wrack_at`). */
-  private layFlood(out: Uint16Array): void {
+   * channel the core says). */
+  private layChannels(out: Uint16Array): void {
     const b = this.flood;
     if (b.byteLength < 4) return;
     const view = new DataView(b.buffer, b.byteOffset, b.byteLength), n = this.samples.across * this.samples.down, l = this.laws;
-    let at = 0;
-    const reached = view.getUint32(at, true); at += 4;
-    for (let i = 0; i < reached && at + 12 <= b.byteLength; i++, at += 12) {
-      const k = view.getUint32(at, true), wrack = view.getFloat32(at + 8, true);
-      if (k < n && wrack > 0 && !(unhalf(out[4 * k + 3]) > 0)) out[4 * k + 3] = half(-wrack);
-    }
+    let at = 4 + 12 * view.getUint32(0, true);
     if (at + 4 > b.byteLength) return;
     const swollen = view.getUint32(at, true); at += 4;
     for (let i = 0; i < swollen && at + 12 <= b.byteLength; i++, at += 12) {
@@ -263,6 +260,19 @@ export class Land {
     }
   }
 
+  /** The flood's texture, a texel a sample: the depth its liquid stands over the sample's ground or channel bed, m, and the
+   * debris it laid there, kg/m² (land.wgsl `flood_depth`, rock.wgsl `wrack_at`). */
+  private floodOf(): Uint16Array {
+    const s = this.samples, n = s.across * s.down, out = new Uint16Array(4 * n), b = this.flood;
+    if (b.byteLength < 4) return out;
+    const view = new DataView(b.buffer, b.byteOffset, b.byteLength), reached = view.getUint32(0, true);
+    for (let i = 0, at = 4; i < reached && at + 12 <= b.byteLength; i++, at += 12) {
+      const k = view.getUint32(at, true);
+      if (k < n) { out[4 * k] = half(view.getFloat32(at + 4, true)); out[4 * k + 1] = half(view.getFloat32(at + 8, true)); }
+    }
+    return out;
+  }
+
   /** The flows the GPU reads (`flowsData`), made whole: the samples' discharge and load, how far edits moved each
    * sample's ground (`preview`), and the plumes' load (`layPlumes`). */
   private flowsOf(): Uint16Array {
@@ -270,7 +280,7 @@ export class Land {
     for (let k = 0; k < n; k++) { out[4 * k] = this.discharge[2 * k]; out[4 * k + 1] = this.discharge[2 * k + 1]; out[4 * k + 2] = half(this.moved[k]); out[4 * k + 3] = 0; }
     this.plumed = [];
     this.layPlumes(out);
-    this.layFlood(out);
+    this.layChannels(out);
     return out;
   }
 
@@ -453,6 +463,8 @@ export class Land {
       this.plumesDue = false;
     }
     if (this.movedBox && this.flowsData) { gpu.writeBox(this.flows, this.flowsData, this.movedBox); this.movedBox = null; this.written++; }
+    this.floods ??= gpu.texture('land', s.across, s.down, 'rgba16float');
+    if (this.floodDue) { gpu.write(this.floods, this.floodOf()); this.floodDue = false; this.written++; }
     this.rock ??= gpu.texture('land', s.across, ROCK_PLANES * s.down, 'rgba16float');
     if (this.rockAt !== this.tiles.rockVersion) {
       // (A new rock holds the ground's own everywhere: the preview is set in it anew.)
@@ -479,7 +491,7 @@ export class Land {
     const u = new Uniforms(LAND_VEC4S).vec4(m.cell_m, m.w, m.h, m.square_depth).vec4(tm.size, tm.gutter, t.page.depth, tm.step_most)
       .vec4(t.now, TILE_FADE_MS, this.melt, l.line).vec4(l.soil_m, l.wet_depth, l.rooted_from, 0).vec4(l.channel_width, l.channel_width_exp, l.channel_depth, l.channel_depth_exp)
       .vec4(s.across, s.down, s.depth, this.drawn).vec4(tm.along_wrap, l.flood, this.slid(this.flowAt ?? performance.now()), l.flood ** -l.station).vec4(...l.line_law);
-    return { 8: u.buffer, 9: t.atlas, 10: t.pages, 11: t.tiles, 12: this.tex, 13: t.areas, 24: t.others, 17: this.flows, 18: this.rock, 19: 'smooth' };
+    return { 8: u.buffer, 9: t.atlas, 10: t.pages, 11: t.tiles, 12: this.tex, 13: t.areas, 24: t.others, 17: this.flows, 18: this.rock, 19: 'smooth', 30: this.floods };
   }
 
   /** What the draws that read the live map's laws read (`lawBinds`) as it stands, as text, but for its time (the tiles'
@@ -489,7 +501,7 @@ export class Land {
 
   stop(gpu: Gpu | null): void {
     this.tiles.stop(gpu);
-    if (gpu) for (const t of [this.tex, this.flows, this.rock]) if (t) gpu.drop(t);
+    if (gpu) for (const t of [this.tex, this.flows, this.rock, this.floods]) if (t) gpu.drop(t);
   }
 }
 

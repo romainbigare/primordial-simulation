@@ -54,6 +54,8 @@ struct Land {
 // (wasm/src/lib.rs `preview`), and what the plumes in the bodies of liquid carry there, g/m³ (web/src/land.ts), a
 // texel a sample.
 @group(0) @binding(17) var flows: texture_2d<f32>;
+// What a flood left on each of the samples: the depth of its liquid there, m, and the debris it laid, kg/m² (web/src/land.ts).
+@group(0) @binding(30) var flood_tex: texture_2d<f32>;
 
 // The table's planes: the terrain's mean height over the cell, m, its ground's temperature, K, how fast its air cools
 // with height, K/m, and its ice, m; its standing liquid's level, its lowest ground and the depth that stands, m, and the
@@ -319,6 +321,15 @@ fn ground_at(at: vec2f, spline: bool) -> Tiled {
   return Tiled(mix(under.h, shown.h, w), mix(under.slope, shown.slope, w), mix(under.twi, shown.twi, w), mix(under.d, shown.d, w), mix(under.d_slope, shown.d_slope, w), shown.channel, shown.ends, mix(under.water, shown.water, w), mix(under.sd, shown.sd, w), shown.along, shown.lean, shown.texel);
 }
 
+// The height of the ground at `at`, m, and its slope east and south, from its tile alone (`ground_at` without what edits
+// moved since, and with no fade from the tile before it): for what reads no more of the flows (cover_field.wgsl `patch_of`).
+fn tile_height_at(at: vec2f) -> vec3f {
+  let page = page_at(at);
+  if (page.x < 0.0) { return vec3f(blended(GROUND, corners(at / land.map.x)).x, 0.0, 0.0); }
+  let t = read_tile(i32(page.x), textureLoad(tile_of, vec2i(i32(page.x), 0), 0), at, false);
+  return vec3f(t.h, t.slope);
+}
+
 // How far edits moved the ground at `at` since the samples the page's ground is made of, m, through the samples'
 // centres as a B-spline (draw.wgsl `b_spline`: no sample's square shows in the shading), and its slope east and south.
 fn moved_at(at: vec2f) -> vec3f {
@@ -494,16 +505,17 @@ fn through_band(g: Tiled, e: f32) -> f32 {
 // The depth of the liquid of the ponds about a point that stands over its ground `g` as drawn, m.
 fn standing(g: Tiled) -> f32 { return max(g.water.x - g.h, 0.0) * g.water.y; }
 
-// The level over the sea a surge's sheet stood at, blended between the squares' centres (the table's `LAND_ICE` plane,
-// its second number), over ground `h` m high: the sheet's depth there, m, negative where the ground stands over it.
-fn flood_over(cs: Corners, h: f32) -> f32 {
-  var level = 0.0;
-  for (var k = 0; k < 4; k++) { level += cs.w[k] * cell(LAND_ICE, cs.at[k]).y; }
-  return select(-NO_LIQUID_M, level - h, level > 0.0);
+// The depth of the sheet a surge left standing over the ground at `at` (`flood_at`: the samples' depth, blended through
+// their centres), m; none (`-NO_LIQUID_M`) where no sample of it holds liquid, so water shows only where the core holds it.
+fn flood_over(at: vec2f) -> f32 {
+  let deep = flood_at(at).x;
+  return select(-NO_LIQUID_M, deep, deep > 0.0);
 }
 // The ground beside a sheet's edge is wet (soaked and darkened) out to `FLOOD_WET_M` m over its surface, the more the
 // nearer, at most `FLOOD_WET` of the way to soaked.
 const FLOOD_WET_M = 4.0; const FLOOD_WET = 0.9;
+// A sheet this shallow, m, is wet ground, not water: it shows as water from `FLOOD_FILM_M` of depth on.
+const FLOOD_FILM_M = 0.05;
 
 // The state at `at`, m from the map's north-west corner, on ground `g` whose bed a channel cuts
 // `cut` m deep there (`depth_in`), whose forms the snow lies by stand `form.x` m over their mean and slope `form.yz`
@@ -546,8 +558,8 @@ fn state_on(at: vec2f, g: Tiled, cs: Corners, cut: f32, form: vec3f, drift: f32)
   }
   var p: State;
   // The sheet of a surge (`flood_over`), and the ground it wets beyond its edge.
-  let over_flood = flood_over(cs, g.h - cut);
-  p.flood = select(0.0, max(over_flood, 0.0), g.h - cut > 0.0);
+  let over_flood = flood_over(at);
+  p.flood = select(0.0, max(over_flood - FLOOD_FILM_M, 0.0), g.h - cut > 0.0);
   if (g.water.x > -NO_LIQUID_M && g.water.y > 0.0) {
     // Over the ponds' level, the height counts the more the less of the point is theirs, so a shore's fringe fades out
     // within a texel of the pond's last texel; under it, the depth shallows to none across that texel, so where the

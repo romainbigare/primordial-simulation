@@ -251,17 +251,18 @@ fn plume_at(at: vec2f) -> f32 {
   let c = b_spline(at / (land.map.x * land.map.yz) * land.samples.xy - 0.5);
   let last = vec2i(land.samples.xy) - 1;
   var sum = 0.0;
-  for (var n = 0; n < B_TAPS; n++) { sum += b_weight(c, n) * max(textureLoad(flows, clamp(b_texel(c, n), vec2i(0), last), 0).w, 0.0); }
+  for (var n = 0; n < B_TAPS; n++) { sum += b_weight(c, n) * textureLoad(flows, clamp(b_texel(c, n), vec2i(0), last), 0).w; }
   return sum;
 }
 
-// The debris a flood laid at `at`, kg/m²: the samples' (web/src/land.ts `layFlood`, minus in the same texel as the plumes'
-// load, which it never shares) through their centres as a B-spline, so no sample's square shows.
-fn wrack_at(at: vec2f) -> f32 {
+// What a flood left at `at`, m from the map's north-west corner: the depth its liquid stands over the ground there, m, and
+// the debris it laid, kg/m² (tape: wasm/src/lib.rs `flood`, web/src/land.ts `floodOf`), the samples' through their centres as
+// a B-spline (draw.wgsl `b_spline`), so no sample's square shows and no pond is round by a sample's reach.
+fn flood_at(at: vec2f) -> vec2f {
   let c = b_spline(at / (land.map.x * land.map.yz) * land.samples.xy - 0.5);
   let last = vec2i(land.samples.xy) - 1;
-  var sum = 0.0;
-  for (var n = 0; n < B_TAPS; n++) { sum += b_weight(c, n) * max(-textureLoad(flows, clamp(b_texel(c, n), vec2i(0), last), 0).w, 0.0); }
+  var sum = vec2f(0.0);
+  for (var n = 0; n < B_TAPS; n++) { sum += b_weight(c, n) * textureLoad(flood_tex, clamp(b_texel(c, n), vec2i(0), last), 0).xy; }
   return sum;
 }
 
