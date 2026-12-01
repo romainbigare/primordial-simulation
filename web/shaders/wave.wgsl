@@ -63,7 +63,7 @@ const RUN_RADII = 0.9; const RUN_S = 0.9; const DRAIN_S = 2.6;
 // Over the land the front picks up mud at once: its foam turns tan, and the gaps in it brown, over the first `MUDDY_S` s.
 const MUDDY_S = 0.5;
 // The mist over the muddy front is this much as light: it is thrown up from mud.
-const MUDDY_MIST = 0.55;
+const MUDDY_MIST = 0.3;
 // A wave rises over its first `RISE_S` s; its front reaches `WIDTH_RADII` radii to each side of its way at the brush,
 // wider far out by `WIDTH_FAR` of its distance, fading out from `ENDS.x` of that to `.y`; its sides trail by
 // `BOW_RADII` radii; its front is ragged by `RAGGED_RADII` radii of noise `RAGGED_SIZE` radii across, and finer.
@@ -83,7 +83,7 @@ const TRAIN_GROUPS = 0.5;
 // Colours, linear: the deep liquid of the thick wall, the light through its thin lip, the turbid sheet on the land, foam
 // in the sun, the tint foam takes in shade (the sky's), tan foam on the sheet, the brown of the gaps in it, and the mist.
 const WALL_DEEP = vec3f(0.003, 0.026, 0.062); const LIP_RGB = vec3f(0.025, 0.2, 0.2); const TURBID_RGB = vec3f(0.15, 0.13, 0.085);
-const FOAM_RGB = vec3f(0.64, 0.66, 0.67); const FOAM_SHADE_RGB = vec3f(0.62, 0.78, 1.0); const FOAM_TAN_RGB = vec3f(0.42, 0.31, 0.19); const MUD_GAP_RGB = vec3f(0.045, 0.032, 0.02);
+const FOAM_RGB = vec3f(0.64, 0.66, 0.67); const FOAM_SHADE_RGB = vec3f(0.62, 0.78, 1.0); const FOAM_TAN_RGB = vec3f(0.17, 0.105, 0.055); const MUD_GAP_RGB = vec3f(0.045, 0.032, 0.02);
 const MIST_RGB = vec3f(0.78, 0.82, 0.84);
 // How much each shows: the shadow's darkness, the mist's cover, the liquid's cover at its densest.
 const SHADOW = 0.35; const MIST = 0.4; const BODY = 0.96;
