@@ -711,13 +711,14 @@ fn a_surge_drowns_the_plants_and_lays_again_the_ground_it_scoured() {
     let mut w = small_world();
     worldgen::life::soil(&mut w, &worldgen::chemistry0().1.soil);
     let i = inland(&w);
-    worldgen::testkit::cover(&mut w, i, 2.0);
+    worldgen::testkit::cover(&mut w, i, 30.0);
     let mass = |w: &World| w.life.cover(i).mol.iter().flatten().sum::<f64>();
     let [x0, y0, x1, y1] = w.map.bounds(i);
     let (books, before) = (Books::now(&w), mass(&w));
     assert_eq!(w.edit(&[Edit { place: [(x0 + x1) / 2.0, (y0 + y1) / 2.0], act: Act::Surge { radius_m: 0.4 * w.map.side, depth_m: over_the_land(&w) } }]), [true]);
     books.assert_kept(&w, 1e-9);
     assert!(mass(&w) < 0.8 * before, "the plants of the cell weigh {} of {before}", mass(&w));
+    assert!(pcore::flame::snag(&w, i) > 0.0, "the trees the surge drowned stand dead");
     assert!(shaped(&w).abs() < 1e-6 * w.map.side.powi(2), "the ground moved made or lost {} m3", shaped(&w));
     assert!(w.relief.shaped.iter().any(|&m| m < 0.0) && w.relief.shaped.iter().any(|&m| m > 0.0), "ground was scoured and laid");
 }

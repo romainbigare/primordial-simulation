@@ -171,7 +171,7 @@ potential energy of where they lie, so the books close.
      to none, so the damage fades inland. The plants die
      above the ground as in a clearing (`World::clear`), but of the walls of the plants taller than `surface_m` the share
      `edit_stand` stays standing dead on the new patch (`Patch::snag`, as a flame's dead walls do), the rest lies as
-     remains. The standing walls stay in the cover, with their heat. The page draws them as bare grey trees (charred
+     remains, and the seeds lying on that ground are washed away. The standing walls stay in the cover, with their heat. The page draws them as bare grey trees (charred
      only where a burn killed them, `burn_of`).
   2. **They scour and lay ground** (`World::scour`): a flooded sample of height h under a head has the rank u = h / (h +
      head) (0 on the shore, 1 at the limit of the run-up). It is scoured by `edit_scour` × head × (1 − u) m, no deeper

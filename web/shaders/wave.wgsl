@@ -1,4 +1,4 @@
-// uses: draw.wgsl water.wgsl flood.wgsl
+// uses: draw.wgsl water.wgsl flood.wgsl torrent.wgsl
 // Tsunami's waves over the map (web/src/brush-wave.ts, god-wave.ts), drawn on a canvas of their own over it while waves
 // are under way. Each wave is a wall of liquid that rolls in from the open low ground toward the brush, seen from
 // above: a long front, bowed forward in its middle and ragged, that casts a shadow and throws spray ahead of it. Behind
@@ -301,7 +301,7 @@ fn one_wave(p: vec2f, at: vec4f, run: vec4f, high: f32, e: f32) -> vec4f {
     if (pl.muddy < 1.0) { let sea = liquid(pl, q, way, e); l = vec4f(sea.rgb * sea.a, sea.a) * (1.0 - pl.muddy); }
     if (pl.muddy > 0.0) {
       var t: Torrent;
-      t.q = q; t.x = pl.x; t.radius = pl.radius; t.toward = pl.toward;
+      t.q = q; t.x = pl.x; t.radius = pl.radius; t.toward = pl.toward; t.speed = 1.0;
       t.depth = pl.drained * pl.ends * ease(0.0, RISE_S, pl.age) * pl.reach; t.wet = pl.wet * pl.reach;
       let run = torrent(t, way, e);
       l += vec4f(run.rgb * run.a, run.a) * pl.muddy;

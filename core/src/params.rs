@@ -551,7 +551,7 @@ impl Default for Config {
             edit_scour: 0.06,
             edit_drown_m: 0.5,
             edit_stand: 0.6,
-            edit_sheet_days: 20.0,
+            edit_sheet_days: 12.0,
             wake_share: 0.05,
             sleep_days: 90,
             chunks: default_chunks(),
