@@ -61,7 +61,7 @@ impl World {
     /// Each cell then takes the volume of the heads over its samples times its share of land (`contract::land`: the
     /// liquid that stands on it already takes none), from the outside node at its ground temperature, liquid
     /// (`put_liquid`), and it stands as a sheet (`flow::lay_sheet`): the pores fill first, the rest stays over the ground
-    /// until the month's pass runs it off down the ways to the streams and the sea. `World::settle` answers each cell it
+    /// until the month's pass runs it off down the ways to the streams and the low ground. `World::settle` answers each cell it
     /// stands over (`Settled::flooded`). For the page each cell keeps the ground laid on it (`Counters::load_month`).
     /// Whether any was laid: none where the surface reaches no land.
     pub(crate) fn surge(&mut self, b: Brush, depth: f64) -> bool {
