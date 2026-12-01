@@ -20,6 +20,7 @@ import { WaveRun, type WaveSpec } from './god-wave';
 import { holdButton, mostWhy, radiusText } from './god-controls';
 import { GodMenu } from './god-menu';
 import { Shower, type Meteor } from './meteor';
+import type { MeteorSpec } from './brush-meteor';
 
 /** The brush's radii, m (its sizes), and the one it starts at. */
 const RADII_M = [150, 300, 600, 1000, 2000, 3000], FIRST_RADIUS = 2;
@@ -54,11 +55,11 @@ const PROBE_MS = 80;
 /** A lake's water is drawn in its ring at most this long after the stroke settled, ms, where the world's samples do not
  * change (a lake the core did not dig). */
 const FILL_MOST_MS = 4000;
-/** A body of the shower that strikes liquid raises this many waves, running out to this many radii of its crater, each
- * of a radius this share of that reach (god-wave.ts `Wave.radiusM`: its front some 2.6 of it wide each way); the flood they bring stands this many crater
+/** A body of the shower that strikes liquid raises this many rings of waves, this many ms apart, running out to this
+ * many radii of its crater, each of a radius this share of that reach (god-wave.ts `Wave.radiusM`); the flood they bring stands this many crater
  * radii deep at its centre (`Act::Surge`; less toward its edge, and none over the liquid). A body some hundred m across
  * raises waves tens of m high near it (Ward and Asphaug 2000). */
-const SPLASH_WAVES = 4, SPLASH_RADII = 6, SPLASH_WAVE_SHARE = 1 / 3, FLOOD_RADII = 0.12;
+const SPLASH_RINGS = 3, SPLASH_RING_MS = 450, SPLASH_RADII = 6, SPLASH_WAVE_SHARE = 0.2, FLOOD_RADII = 0.12;
 
 
 /** A stroke under way: its tool, the place and time of its last paint (squares, ms), when it began (ms), where the
@@ -128,6 +129,10 @@ export class God {
   private filling: { at: [number, number]; radius: number; ink: string; began: number; from: number; settled: number } | null = null;
   /** The meteor shower of a tool that rains (`GodTool.shower`): its bodies falling and what their landings left. */
   private shower: Shower;
+  /** What the meteor shower shows, for the GPU to draw (brush-meteor.ts; null: nothing), and the part of the map in
+   * view as last drawn, squares (west, north, east, south). */
+  meteor: MeteorSpec | null = null;
+  private viewed: [number, number, number, number] | null = null;
   /** The waves the shower's bodies raised where they struck liquid (null: none yet). */
   private splashes: WaveRun | null = null;
 
@@ -137,7 +142,7 @@ export class God {
     this.holdButton = holdButton(() => { const aim = this.page.aim(); return aim !== null && this.start(...aim); }, () => this.end());
     this.shower = new Shower({
       where: () => this.stroke?.now ?? null, radiusM: () => this.radius, squareM: () => page.squareM(),
-      probe: (at, answer) => this.editor()?.probe(at[0], at[1], answer),
+      probe: (at, answer) => this.editor()?.probe(at[0], at[1], answer), view: () => this.viewed,
       impact: (m, settle) => this.struck(m, settle), waves: (m, travelS) => this.splash(m, travelS), flood: m => this.flood(m),
       landed: () => { if (this.resting?.tool.shower) this.settleNow(); },
       redraw: () => page.redraw(),
@@ -385,18 +390,12 @@ export class God {
     this.editor()?.brush(st.tool.code, [[m.at[0], m.at[1], m.depthM]], m.craterM, settle ? 1 : -1);
   }
 
-  /** Body `m` of the shower struck standing liquid: `SPLASH_WAVES` of the Tsunami's waves (god-wave.ts) run out from it
-   * over `travelS` s to `SPLASH_RADII` of its crater's radius, each the way to its own side. */
+  /** Body `m` of the shower struck standing liquid: `SPLASH_RINGS` rings of the Tsunami's waves (god-wave.ts) run out
+   * from it, one after another, over `travelS` s to `SPLASH_RADII` of its crater's radius. */
   private splash(m: Meteor, travelS: number): void {
-    const sq = this.page.squareM(), reach = (SPLASH_RADII * m.craterM) / sq, turn = 2 * Math.PI * Math.random();
+    const reach = SPLASH_RADII * m.craterM, now = performance.now();
     this.splashes ??= new WaveRun(travelS);
-    for (let k = 0; k < SPLASH_WAVES; k++) {
-      const a = turn + (2 * Math.PI * k) / SPLASH_WAVES, u = [Math.cos(a), Math.sin(a)];
-      // (Starting where the body struck: god-wave.ts starts a wave one of its radii past the open low ground it comes
-      // from.)
-      const back = reach * (1 - SPLASH_WAVE_SHARE);
-      this.splashes.launch(performance.now(), [m.at[0] + u[0] * reach, m.at[1] + u[1] * reach], SPLASH_WAVE_SHARE * reach * sq, [-u[0] * back, -u[1] * back], this.page.mapSquares(), sq);
-    }
+    for (let k = 0; k < SPLASH_RINGS; k++) this.splashes.ring(now + k * SPLASH_RING_MS, m.at, reach, SPLASH_WAVE_SHARE * reach);
     this.page.redraw();
   }
 
@@ -494,7 +493,9 @@ export class God {
     this.wave = waves.length ? { waves } : null;
     if (this.wave) this.page.redraw();
     this.drawFilling(ctx, ox, oy, s, now);
-    this.shower.draw(ctx, ox, oy, s, now);
+    const W = ctx.canvas.clientWidth, H = ctx.canvas.clientHeight;
+    this.viewed = [-ox / s, -oy / s, (W - ox) / s, (H - oy) / s];
+    this.meteor = this.shower.spec(now, (H / s) * this.page.squareM());
     if (this.trail) drawTrail(ctx, this.trail.at.map(([x, y]) => [ox + x * s, oy + y * s]), this.trail.radius.map(r => (r / this.page.squareM()) * s), this.trail.ink);
     if (t && aim && !this.stroke && (!this.at || this.at[0] !== aim[0] || this.at[1] !== aim[1])) { this.at = aim; this.ask(); }
     if (!t || !this.at) return;
@@ -514,7 +515,6 @@ export class God {
     }
     if (aim) drawSight(ctx, cx, cy);
     // (A brush whose rim lies wholly out of the view says so, and its size, in place of the size picked.)
-    const W = ctx.canvas.clientWidth, H = ctx.canvas.clientHeight;
     if (r > Math.hypot(Math.max(cx, W - cx), Math.max(cy, H - cy))) drawWide(ctx, cx, cy, ink, radiusText(this.radius));
     else if (now < this.sizeShownTill) drawSizeTag(ctx, cx, cy, r, radiusText(this.radius));
     if (why) drawReason(ctx, cx, cy, r, why);
