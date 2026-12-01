@@ -52,9 +52,9 @@ const BACK_SLOPE = 0.2; const STEEPEN = 0.7; const FACE_SHADE = 0.55; const TRAI
 // Over the land the front picks up mud at once: its foam turns tan, and the gaps in it brown, over the first `MUDDY_S` s.
 const MUDDY_S = 0.5;
 // A wave of `RUN_REF_M` m runs up `RUN_RADII` radii; a higher one farther, a lower one less, between `RUN_SCALE.x` and `.y` of
-// that. It climbs `RUNUP` times its height, losing it over `FRICTION_RADII` of its run, and its cover thins over the last
-// `REACH_SOFT` of what it can climb.
-const RUN_REF_M = 25.0; const RUN_SCALE = vec2f(0.3, 2.5); const RUNUP = 2.0; const FRICTION_RADII = 1.2; const REACH_SOFT = 0.3;
+// that. It climbs `RUNUP` times its height, losing it over `FRICTION_RADII` of its run, and is opaque where it is more
+// than `DEEP_M` m deep over the ground (which is rough by `GROUND_RAGGED` m, in patches `RAGGED_GROUND_M` m across): only its thin edge lets the ground show.
+const RUN_REF_M = 25.0; const RUN_SCALE = vec2f(0.3, 2.5); const GROUND_RAGGED = 2.0; const RAGGED_GROUND_M = 140.0; const RUNUP = 2.0; const FRICTION_RADII = 1.2; const DEEP_M = 0.5;
 // The ground a torrent wetted stays dark this long after it drained, s.
 const WET_S = 1.0;
 // The mist over the muddy front is this much as light: it is thrown up from mud.
@@ -179,7 +179,9 @@ fn place(p: vec2f, at: vec4f, run: vec4f, high: f32) -> Place {
   // (friction, over `FRICTION_RADII` of the run), and stops where the ground is higher than that.
   let lift = select(high, RUN_REF_M, high <= 0.0);
   let inland = max(-a, 0.0) / (FRICTION_RADII * run_up * radius);
-  out.reach = ease(0.0, REACH_SOFT, (RUNUP * lift * exp(-inland) - ground_at(p)) / (RUNUP * lift));
+  // (The ground is as coarse as the map's squares: its rise is roughened over `RAGGED_GROUND_M` m so the water's edge is no grid.)
+  let rough = ground_at(p) + GROUND_RAGGED * (1.0 + 0.1 * lift) * noise((waves.frame.xy + p) / RAGGED_GROUND_M, NOISE_K + 50).x;
+  out.reach = ease(0.0, DEEP_M, RUNUP * lift * exp(-inland) - rough);
   out.radius = radius; out.age = age; out.toward = toward; out.ok = true;
   return out;
 }
