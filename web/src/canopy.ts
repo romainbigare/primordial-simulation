@@ -68,7 +68,7 @@ const PLACES = FIELD.count;
  * since they died, and how they lie, east and south (the mean of a unit vector foot to top along each trunk a blast
  * felled, none for one standing: its length the share lying) (tape/src/stands.rs `dead`, `DEAD_NUMBERS` of them; mark.wgsl
  * `dead_at`). */
-const DEAD = PLACES + 2, DEAD_NUMBERS = 5;
+const DEAD = PLACES + 2, DEAD_NUMBERS = 5, DEAD_FELL = 3;
 /** The first layer of the field of patch `p` (from 1) of a square's cell's cover (cover_field.wgsl `PATCH_FIELDS`). */
 export const patchLayer = (p: number) => DEAD + DEAD_NUMBERS + (p - 1) * FIELD.count;
 
@@ -78,7 +78,7 @@ export interface CoverField { w: number; h: number; layers: number; data: Float3
 /** The cover of a frame: the kinds' table (`planesOf` its `planes`, a texel a square, row by row, plane under plane,
  * `PLANES_DOWN` planes a column: `cols` columns), its field, of each lattice the tallest plant and the widest mark drawn
  * on it, m (0: no square holds its marks), and the reflectance of the walls the cover builds (its stems). */
-export interface Kinds { w: number; h: number; planes: Planes; cols: number; table: Float32Array; field: CoverField; tallest: number[]; widest: number[]; walls: Rgb }
+export interface Kinds { w: number; h: number; planes: Planes; cols: number; table: Float32Array; field: CoverField; tallest: number[]; widest: number[]; walls: Rgb; felled: boolean }
 
 /** A plant `width` m across darkens this many times the square of its width of ground with its shadow: the marks cast
  * their sprite, which covers as much as its crown, `MODEL_SHADOW_RUN` (2.6) as far south and from 1 (a crown 3 m wide
@@ -112,6 +112,7 @@ export function kindsOf(w: number, h: number, rows: Float32Array, row: number, a
   // Plane `plane` of square `i`: in column plane / `PLANES_DOWN`, row plane % `PLANES_DOWN`.
   const texel = (plane: number, i: number) => 4 * ((((plane % PLANES_DOWN) * h + Math.floor(i / w)) * cols + Math.floor(plane / PLANES_DOWN)) * w + (i % w));
   const s: Sheet = { rows, row, at, kinds, kindRow, places, dead, walls, falling, P, n, table: new Float32Array(4 * cols * down * n), texel, field: new Float32Array(4 * layers * n), tallest: LATTICES.map(() => 0), widest: LATTICES.map(() => 0) };
+  let felled = false;
   for (let i = 0; i < n; i++) {
     // A square whose cell holds no land and no kind (tape/src/stands.rs: a kind may stand on its ponds' ground) holds
     // 0 in every layer of the field.
@@ -120,9 +121,10 @@ export function kindsOf(w: number, h: number, rows: Float32Array, row: number, a
     if (!holds) continue;
     placesOf(s, i, w);
     for (let c = 0; c < DEAD_NUMBERS; c++) for (let p = 0; p < PATCHES; p++) s.field[4 * ((DEAD + c) * s.n + i) + p] = rows[dead + (i * DEAD_NUMBERS + c) * PATCHES + p];
+    for (let c = DEAD_FELL; c < DEAD_NUMBERS; c++) for (let p = 0; p < PATCHES; p++) felled ||= s.field[4 * ((DEAD + c) * s.n + i) + p] !== 0;
     for (let p = 0; p < PATCHES; p++) if (p === 0 || reachOf(rows, places, i, p) > 0) patchOf(s, i, p, p === 0 ? 0 : patchLayer(p));
   }
-  return { w, h, planes: P, cols, table: s.table, field: { w, h, layers, data: s.field }, tallest: s.tallest, widest: s.widest, walls };
+  return { w, h, planes: P, cols, table: s.table, field: { w, h, layers, data: s.field }, tallest: s.tallest, widest: s.widest, walls, felled };
 }
 
 /** Where the place of patch `p` (from 1) of square `i`'s cell lies in the core's table, whose places start at

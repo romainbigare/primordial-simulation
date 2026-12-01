@@ -566,7 +566,7 @@ from the world's own state, never from its own guess.
 | Jolt | `God.shake`, one flash/bloom helper | It shakes the map and flashes the screen by strength. | Meteor, Tsunami |
 
 **Tool modules own only their own moment.** The meteor (`meteor.ts`, `brush-meteor.ts`, `meteor.wgsl`) owns the fall,
-the blast (flash, fireball, dust cloud, shock ring) and the splash and steam over water. Then it calls the core
+the blast (flash, fireball, dust cloud, shock ring, which reads the ground window as the wave does: brighter on ridges, thin over liquid) and the splash and steam over water. Then it calls the core
 impact, the Fire look for what burns, `launch` (ring) when afloat, and the Jolt. The Tsunami owns its timing and
 hands the front to `launch`; the Fire tool owns its brush.
 

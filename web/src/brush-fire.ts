@@ -1,7 +1,8 @@
 // The fire in the Fire tool's brush while it holds heat (shaders/brushfire.wgsl): drawn by the GPU on a canvas of its own
 // over the map, with the flames of the map's own fire (shaders/lib/flame.wgsl). The canvas and its GPU are made when the
 // first brush fire is asked for, and the canvas is hidden, and nothing drawn, when none is.
-import { Gpu, HeldGpu, Uniforms, notMade, openGpu } from './gpu';
+import { Gpu, HeldGpu, Texture, Uniforms, notMade, openGpu } from './gpu';
+import type { GroundWindow } from './map';
 
 /** What the fire in the brush shows: where the brush is, m from the map's corner, its radius, m, how far the heat it holds
  * has lit the ground (0..1), and ms since the ground lit (less than 0: it has not). */
@@ -17,6 +18,26 @@ const SIDE_RADII = 2.6, ABOVE_RADII = 4.2;
 export const MOST_DPR = 2;
 /** A whole multiple of this many m is the origin of a draw (shaders/lib/draw.wgsl `pix_origin`). */
 export const ORIGIN_M = 1024;
+/** The texels of the ground window a brush's canvas reads across the view (`Map.groundWindow`). */
+export const GROUND_TEXELS = 256;
+
+/** A brush canvas's copy of the ground window (`Map.groundWindow`, read by lib/ground_window.wgsl): a 1 x 1 texture where
+ * there is none, written again when the window is another. */
+export class GroundCopy {
+  private tex: Texture | null = null;
+  private from: GroundWindow | null = null;
+  texture(gpu: HeldGpu, fine: GroundWindow | null): Texture {
+    if (this.tex && this.from === fine) return this.tex;
+    const n = fine ? fine.n : 1;
+    if (!this.tex || this.tex.w !== n) {
+      if (this.tex) gpu.drop(this.tex);
+      this.tex = gpu.texture('ground', n, n, 'rgba8unorm');
+    }
+    gpu.write(this.tex, fine ? fine.data : new Uint8Array(4));
+    this.from = fine;
+    return this.tex;
+  }
+}
 
 export class BrushFire {
   private canvas: HTMLCanvasElement | null = null;

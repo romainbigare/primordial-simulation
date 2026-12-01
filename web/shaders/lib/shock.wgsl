@@ -16,9 +16,16 @@ const MIST_THIN = 0.03; const MIST_FAINT = 0.1; const MIST_S = 0.45;
 // The dust's reflectance, linear: pale, loose ground.
 const BAND_RGB = vec3f(0.5, 0.42, 0.33);
 
+// The land the band runs over: how steeply it rises away from the strike (1: a face of a ridge square on to the front, -1: its
+// lee) and the share of it under standing liquid (meteor.wgsl `terrain_of`). The air's front piles the dust up on a ridge's
+// face (`RIDGE_DUST` more there, `RIDGE_LEE` less in its lee), and over liquid there is no dust to lift: the band keeps
+// `WET_KEEP` of itself.
+struct Terrain { ridge: f32, wet: f32 }
+const RIDGE_DUST = 0.8; const RIDGE_LEE = 0.5; const WET_KEEP = 0.2;
+
 // What the shock gives at `rel` (m from the strike) of a crater `rc` m wide, `age` s after it, at `e` m a pixel: the band as
 // a cover (premultiplied) and the mist as light.
-fn shock(rel: vec2f, rc: f32, age: f32, seed: i32, e: f32) -> Seen {
+fn shock(rel: vec2f, rc: f32, age: f32, seed: i32, e: f32, land: Terrain) -> Seen {
   var out = Seen(vec3f(0.0), vec4f(0.0));
   let seen = 1.0 - ease(0.0, SHOCK_SEEN_S, age);
   if (seen <= 0.0) { return out; }
@@ -33,7 +40,7 @@ fn shock(rel: vec2f, rc: f32, age: f32, seed: i32, e: f32) -> Seen {
   let clump = clamp(0.6 + 0.8 * lump.x + 0.35 * ray, 0.0, 1.4);
   let behind = front - d;
   let thick = BAND_THICK * (1.0 + BAND_WIDEN * front);
-  let band = ease(0.0, 0.25 * thick, behind) * exp(-max(behind, 0.0) / thick) * (1.0 - ease(0.8 * SHOCK_REACH, 1.15 * SHOCK_REACH, d)) * ease(0.9, 1.5, d) * clump;
+  let band = ease(0.0, 0.25 * thick, behind) * exp(-max(behind, 0.0) / thick) * (1.0 - ease(0.8 * SHOCK_REACH, 1.15 * SHOCK_REACH, d)) * ease(0.9, 1.5, d) * clump * mix(1.0 - RIDGE_LEE * -land.ridge, 1.0 + RIDGE_DUST * land.ridge, step(0.0, land.ridge)) * mix(1.0, WET_KEEP, land.wet);
   if (band > 0.002) {
     let a = (1.0 - exp(-2.0 * band)) * BAND_OPAQUE * seen * exp(-age / SETTLE_S);
     let n = normalize(vec3f(-0.25 * lump.yz, 1.0));

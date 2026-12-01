@@ -48,6 +48,9 @@ const HOT_NETS = 4; const HOT_NET_M = 0.4; const HOT_NET_STEP = 7.0; const HOT_C
 const HOT_CRACK_PX = 1.2; const HOT_DEEP = 0.12; const HOT_CRUST = 0.7; const HOT_AMBIENT = 0.7; const HOT_AMBIENT_GAIN = 0.2;
 // The far glow is broken: it shows through the crust in patches `HOT_PATCH_M` across (`HOT_PATCH_NOISE`), the crust's gaps,
 // and keeps `HOT_PATCH_FLOOR` of itself between them, so a hot floor is dark with glowing places, not uniformly red.
+// The crust is dark where the floor lies under melt (fire.wgsl `hot_at`); the pulverised rock about the melt keeps
+// `HOT_BARE_CRUST` of its darkness and `HOT_BARE_GLOW` of its glow: it lies pale, with the relief of the bowl's walls shaded on it.
+const HOT_BARE_CRUST = 0.1; const HOT_BARE_GLOW = 0.3;
 const HOT_PATCH_M = 40.0; const HOT_PATCH_NOISE = 440; const HOT_PATCH_FLOOR = 0.08;
 const HOT_WANDER = 0.15; const HOT_OPEN_STEP = 3.0;
 // How far point `l` (of a lattice of plates a cell across) lies from the edge between its two nearest plates, in cells:
@@ -285,10 +288,11 @@ fn burn_line(at: vec2f, blur_m: f32, e: f32, fine: bool) -> BurnLine {
     plume += line_plume(at, rank_column, f.length, depth, f.wind, e, time) * front * share;
   }
   // Hot ground (fire.wgsl `hot_at`): a dark cooling crust (`hot_crust`) over it, broken by glowing cracks (`hot_cracks`).
-  let hot = hot_at(at, e);
+  let ground_hot = hot_at(at, e);
+  let hot = ground_hot.x;
   if (hot > 0.0) {
-    light += vec4f(HOT_GAIN * hot_cracks(at, e, time, hot), 0.0);
-    let crust = HOT_CRUST * min(2.0 * hot, 1.0);
+    light += vec4f(HOT_GAIN * hot_cracks(at, e, time, hot) * mix(HOT_BARE_GLOW, 1.0, ground_hot.y), 0.0);
+    let crust = HOT_CRUST * mix(HOT_BARE_CRUST, 1.0, ground_hot.y) * min(2.0 * hot, 1.0);
     plume += (1.0 - plume.a) * vec4f(CHAR * crust, crust);
   }
   // Thin wisps of smoke rise from the embers up close: `WISPS` of a veil as far as the embers glow, in billows

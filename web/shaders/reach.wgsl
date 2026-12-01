@@ -8,5 +8,5 @@
   // The lattice whose rows hold the texel: the last that starts at or above it.
   var l = 0;
   for (var k = 1; k < COVER_LATTICES; k++) { if (f32(t.y) >= cover.rows[k]) { l = k; } }
-  return word_bytes(reach_of(l, vec2f(f32(t.x - MARK_MARGIN), f32(t.y - i32(cover.rows[l]) - MARK_MARGIN))));
+  return word_bytes(reach_of(l, vec2f(f32(t.x - margin(l)), f32(t.y - i32(cover.rows[l]) - margin(l)))));
 }

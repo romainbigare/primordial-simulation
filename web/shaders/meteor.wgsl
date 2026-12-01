@@ -1,4 +1,4 @@
-// uses: draw.wgsl water.wgsl flame.wgsl splash.wgsl blast.wgsl shock.wgsl
+// uses: draw.wgsl water.wgsl flame.wgsl splash.wgsl blast.wgsl shock.wgsl ground_window.wgsl
 // The Meteor shower over the map (web/src/brush-meteor.ts, meteor.ts), drawn on a canvas of its own while bodies fall
 // or what they left still shows, as a camera in the air sees it. All of it is made here from noise, fixed to the world
 // (its places in m), so nothing slides as the view moves. Light is worked in linear light and the sun is the map's own
@@ -32,8 +32,13 @@ struct Shower {
   // (0), how strong what it left still is (0..1), and its own number.
   hit: array<vec4f, 8>,
   state: array<vec4f, 8>,
+  // The ground window over the view (web/src/map.ts `groundWindow`): its west, north, width and height, m (width 0: none).
+  fine: vec4f,
 }
 @group(0) @binding(2) var<uniform> shower: Shower;
+// The ground's fine height (red, green), and the depth of the liquid standing on it (blue), over the window `shower.fine`
+// (lib/ground_window.wgsl), where the shock's band reads the land it runs over (`terrain_of`).
+@group(0) @binding(7) var fine_tex: texture_2d<f32>;
 
 const NOISE_K = 1301;
 // Of all drawn here, no pixel is covered more than this, and than the second in a view inside a blast: the ground
@@ -207,7 +212,7 @@ fn landing(p: vec2f, k: i32, e: f32, time: f32) -> Seen {
     return out;
   }
   // On the ground, under the cloud: the shock's band of dust and the cloud's shadow.
-  let front = shock(rel, rc, clock, seed, e);
+  let front = shock(rel, rc, clock, seed, e, terrain_of(rel, rc, e));
   out.light += front.light * exposure;
   let b = blast_for(rc, clock, e, seed);
   let fade = 1.0 - ease(CLOUD_FADE * CLOUD_S, CLOUD_S, clock);
@@ -221,6 +226,22 @@ fn landing(p: vec2f, k: i32, e: f32, time: f32) -> Seen {
   let cloud = blast_march(rel, b, hot, soot, under, exposure, jitter) * thin * fade;
   out.cover = over(cloud, ground);
   return out;
+}
+
+// The land under the shock's band at `rel` (m from the strike) of a crater `rc` m wide, seen at `e` m a pixel, from the ground
+// window (lib/shock.wgsl `Terrain`): how steeply the ground there rises away from the strike (`.ridge`, -1..1: the slope
+// over `RIDGE_SLOPE`, read over `RIDGE_STEP_M` m or a few pixels toward the strike, the front's side of a ridge faces it), and
+// how much of it lies under standing liquid (`.wet`, 0..1: deeper than `WET_DEPTH_M.x` to `.y` m). With no window, flat dry ground.
+const RIDGE_STEP_M = 20.0; const RIDGE_SLOPE = 0.35; const WET_DEPTH_M = vec2f(0.3, 2.0);
+fn terrain_of(rel: vec2f, rc: f32, e: f32) -> Terrain {
+  let at = shower.frame.xy + pix_local;
+  let here = fine_at(at, shower.fine);
+  if (here.share <= 0.0) { return Terrain(0.0, 0.0); }
+  let step = max(RIDGE_STEP_M, 4.0 * e) * normalize(rel + vec2f(1e-4, 0.0));
+  let toward = fine_at(at - step, shower.fine);
+  let g = fine_ground(here);
+  let rise = (g.x - fine_ground(toward).x) / max(length(step), 1e-3);
+  return Terrain(here.share * clamp(rise / RIDGE_SLOPE, -1.0, 1.0), here.share * ease(WET_DEPTH_M.x, WET_DEPTH_M.y, g.y));
 }
 
 @fragment fn fs(v: Varying) -> @location(0) vec4f {

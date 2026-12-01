@@ -11,6 +11,10 @@ export const LATTICES = [0.1, 0.5, 2.5];
 /** Of each lattice, the cells a mark reaches from its own (cover.wgsl looks that many cells each way about a pixel): the
  * trees' two, so a crown up to four sides across stands among the small ones of its lattice. */
 export const REACH = [1, 1, 2];
+/** The cells a felled trunk of the trees' lattice reaches from its foot, where a blast felled trees (lib/snag.wgsl `felled_of`): a trunk lies as long as its tree stood, so up to this many cells of the trees' lattice (cells.wgsl `reach_of`). */
+export const FELL_REACH = 15;
+/** A mark's box counts its extents in steps of its cell's side over this, six bits each (lib/cells.wgsl `box_steps`): where trunks lie felled the trees' lattice counts only so many that `FELL_REACH` cells fit. */
+export const BOX_STEPS = 12, BOX_STEPS_FELLED = 4;
 /** A plant stands up this share of its height on the map (lib/plant.wgsl `STAND`): the rows south of a pixel
  * looked at, past those its marks reach, reach its tallest plant, but no more than `ROWS_MOST` (each row costs a pixel
  * a look at marks for each cell across, textures.ts), so lattice l stands a plant up to (`ROWS_MOST` + `REACH`[l]) of

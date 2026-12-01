@@ -1,4 +1,4 @@
-// uses: draw.wgsl water.wgsl flood.wgsl torrent.wgsl
+// uses: draw.wgsl water.wgsl flood.wgsl torrent.wgsl ground_window.wgsl
 // Tsunami's waves over the map (web/src/brush-wave.ts, god-wave.ts), drawn on a canvas of their own over it while waves
 // are under way. Each wave is a wall of liquid that rolls in from the open low ground toward the brush, seen from
 // above: a long front, bowed forward in its middle and ragged, that casts a shadow and throws spray ahead of it. Behind
@@ -128,37 +128,10 @@ const CREST_SOLID = 0.55; const GAP_LIGHT = 0.4;
 const WAKE_FRONT = 0.8; const WAKE_RADII = 0.4; const STREAK_CELLS = vec2f(1.6, 0.05);
 const LINE_SHARE = 0.7; const LINE_RADII = 2.2; const LINE_CELLS = vec2f(2.5, 0.13);
 
-// The window's texels the point `at` (m from the map's corner) lies among, the share of the way to the next, and whether it
-// lies inside the window.
-struct Fine { i: vec2i, f: vec2f, inside: bool, share: f32 }
-fn fine_at(at: vec2f) -> Fine {
-  let n = f32(textureDimensions(fine_tex).x);
-  let q = (at - waves.fine.xy) / max(waves.fine.zw, vec2f(1e-3)) * n - 0.5;
-  let i = vec2i(floor(q));
-  let inside = waves.fine.z > 0.0 && all(q >= vec2f(0.0)) && all(q < vec2f(n - 1.0));
-  // (Its share fades out over `FINE_BAND` texels at its edge, where the page's coarse squares take over: no seam shows.)
-  let to_edge = min(min(q.x, q.y), min(n - 1.0 - q.x, n - 1.0 - q.y));
-  return Fine(i, q - floor(q), inside, select(0.0, ease(0.0, FINE_BAND, to_edge), inside));
-}
-// The window's share fades out over this many texels at its edge.
-const FINE_BAND = 24.0;
-// The ground's height there, m, and the depth of the liquid standing on it, m (bilinear over the window's texels).
-fn fine_ground(c: Fine) -> vec2f {
-  var out = vec2f(0.0);
-  for (var k = 0; k < 4; k++) {
-    let o = vec2i(k & 1, k >> 1);
-    let t = textureLoad(fine_tex, c.i + o, 0) * 255.0;
-    let w = select(1.0 - c.f.x, c.f.x, o.x == 1) * select(1.0 - c.f.y, c.f.y, o.y == 1);
-    let d = t.b / 255.0;
-    out += w * vec2f((t.r * 256.0 + t.g) / 65535.0 * 4096.0 - 256.0, 64.0 * d * d);
-  }
-  return out;
-}
-
 // The share of the sea at the pixel `p` m from the origin (1 in the sea, 0 on the land; the open sea beyond the world's
 // edge is the sea; with no mask, 0): from the ground window's liquid where it holds the pixel, else the page's coarse mask.
 fn sea_at(p: vec2f) -> f32 {
-  let c = fine_at(waves.frame.xy + p);
+  let c = fine_at(waves.frame.xy + p, waves.fine);
   let fine = select(0.0, ease(SEA_DEPTH_M.x, SEA_DEPTH_M.y, fine_ground(c).y), c.share > 0.0);
   if (c.share >= 1.0) { return fine; }
   var coarse = 0.0;
@@ -179,7 +152,7 @@ const SEA_DEPTH_M = vec2f(0.5, 3.0);
 // holds the pixel, else from the page's coarse squares (the green channel: a signed square root over `RISE_MAX_M`).
 const RISE_MAX_M = 256.0;
 fn ground_at(p: vec2f) -> f32 {
-  let c = fine_at(waves.frame.xy + p);
+  let c = fine_at(waves.frame.xy + p, waves.fine);
   let fine = select(0.0, max(fine_ground(c).x - waves.sea.w, 0.0), c.share > 0.0);
   if (c.share >= 1.0) { return fine; }
   var coarse = 0.0;
