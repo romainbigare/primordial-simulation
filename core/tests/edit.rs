@@ -698,6 +698,50 @@ fn an_impact_cuts_a_bowl_and_lays_its_rim() {
     books.assert_kept(&w, 1e-9);
 }
 
+/// A surge (`Act::Surge`) drowns the plants under it and moves ground: the cover of a cell at its centre falls (by the
+/// share the brush covers of it, by the share its head drowns), the ground it scoured is laid again (the edits shaped
+/// no ground in all: what is taken is laid, substance by substance), some samples are lower and some higher, a pulse of the liquid runs down the channels
+/// (`World::discharge`), and the books are kept.
+#[test]
+fn a_surge_drowns_the_plants_and_lays_again_the_ground_it_scoured() {
+    let mut w = small_world();
+    worldgen::life::soil(&mut w, &worldgen::chemistry0().1.soil);
+    let i = inland(&w);
+    worldgen::testkit::cover(&mut w, i, 2.0);
+    let mass = |w: &World| w.life.cover(i).mol.iter().flatten().sum::<f64>();
+    let [x0, y0, x1, y1] = w.map.bounds(i);
+    let (books, before, flux) = (Books::now(&w), mass(&w), w.discharge.iter().map(|&q| q as f64).sum::<f64>());
+    assert_eq!(w.edit(&[Edit { place: [(x0 + x1) / 2.0, (y0 + y1) / 2.0], act: Act::Surge { radius_m: 0.4 * w.map.side, depth_m: 25.0 } }]), [true]);
+    books.assert_kept(&w, 1e-9);
+    assert!(mass(&w) < 0.8 * before, "the plants of the cell weigh {} of {before}", mass(&w));
+    assert!(shaped(&w).abs() < 1e-6 * w.map.side.powi(2), "the ground moved made or lost {} m3", shaped(&w));
+    assert!(w.relief.shaped.iter().any(|&m| m < 0.0) && w.relief.shaped.iter().any(|&m| m > 0.0), "ground was scoured and laid");
+    assert!(w.discharge.iter().map(|&q| q as f64).sum::<f64>() > flux, "the channels swelled");
+}
+
+/// A flood kills plants like a clearing, but the walls of the tall ones stand dead (`World::drown`, `Config::edit_stand`
+/// of them): they stay in the cover with their heat, so the books are kept, and fewer lie as remains than a clearing
+/// leaves.
+#[test]
+fn a_flood_leaves_the_walls_of_tall_plants_standing_dead() {
+    let remains = |w: &World| w.store.amounts(pcore::store::Class::Ground).iter().sum::<f64>();
+    let mut stands = [0.0; 2];
+    let mut lying = [0.0; 2];
+    for (n, stand) in [false, true].into_iter().enumerate() {
+        let mut w = small_world();
+        worldgen::life::soil(&mut w, &worldgen::chemistry0().1.soil);
+        let i = inland(&w);
+        worldgen::testkit::cover(&mut w, i, 30.0);
+        let books = Books::now(&w);
+        let ground = remains(&w);
+        assert!(if stand { w.drown(i, 1.0, None) } else { w.clear(i, 1.0, None) });
+        books.assert_kept(&w, 1e-9);
+        (stands[n], lying[n]) = (pcore::flame::snag(&w, i), remains(&w) - ground);
+    }
+    assert!(stands[0] == 0.0 && stands[1] > 0.0, "dead walls standing after a clearing {} and a flood {}", stands[0], stands[1]);
+    assert!(lying[1] < lying[0], "the flood laid {} as remains, the clearing {}", lying[1], lying[0]);
+}
+
 /// A surge (`Act::Surge`) lays the key liquid on the land under a brush from the outside node, `DEPTH` m deep at its
 /// centre by the brush's falloff (a third of `DEPTH` over its disc), and it settles over the ground at once: the
 /// ground holds more of it, no more than was laid (what ran off past the open edges left), and the books are kept. Over

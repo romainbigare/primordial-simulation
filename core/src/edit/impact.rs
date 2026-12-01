@@ -4,13 +4,11 @@
 //! substance, through the outside node (`move_ground`), so the books close and no ground is made or lost.
 
 use super::Brush;
-use crate::chem::Phase;
-use crate::store::{Class, Node};
 use crate::World;
 
 /// The blanket of thrown-out ground reaches this many radii of its bowl from the centre: the continuous ejecta of a
 /// simple crater ends about one crater radius past its rim (Melosh 1989, 6.3).
-const BLANKET_RADII: f64 = 2.5;
+pub const BLANKET_RADII: f64 = 2.5;
 /// The blanket thins as the distance from the centre to this power, in bowl radii (McGetchin, Settle and Head 1973:
 /// thickness ∝ (r/R)^-3).
 const BLANKET_POWER: i32 = -3;
@@ -29,14 +27,7 @@ impl World {
         let across = self.terrain_samples().across;
         let bowl: Vec<(usize, f64)> = self.spanned(b, across).into_iter().map(|(k, d)| (k, -depth * (1.0 - d * d))).collect();
         let cut = self.cells_of(&bowl, across);
-        let held = |w: &World| -> Vec<f64> { (0..w.chem.ns()).map(|k| cut.keys().map(|&i| w.stock(Node::ground(i))(k) + w.stock(Node::new(Class::Bed, i))(k)).sum()).collect() };
-        let was = held(self);
-        if !self.move_ground(&cut, 0.0, &[]) {
-            return false;
-        }
-        // What the cut took, m³ of each substance (as solid): the blanket's mix.
-        let mix: Vec<(usize, f64)> = was.iter().zip(held(self)).enumerate().map(|(k, (a, b))| (k, (a - b) * self.chem.molar_volume(k, Phase::Solid))).filter(|&(_, v)| v > 0.0).collect();
-        let dug: f64 = mix.iter().map(|p| p.1).sum();
+        let Some((mix, dug)) = self.take_ground(&cut) else { return false };
         let blanket = Brush { centre: b.centre, radius_m: BLANKET_RADII * b.radius_m };
         let s = self.terrain_samples();
         let thick: Vec<(usize, f64)> = self.spanned(blanket, across).into_iter().filter_map(|(k, d)| {
