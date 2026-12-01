@@ -14,12 +14,13 @@ struct Fire {
   // south, a unit), how far its head runs ahead of its mean growth and its breadth over its length; how far its mean
   // growth has reached, m (past every square's once it burnt out), the months since it burnt, the share of the soft
   // tissue it killed and its flames' length, m; the count of the places it grew from, the flare of its first moments
-  // (1 as it takes, fading to 0) and how deep its flaming band is, m; those places, m, two a member.
-  burns: array<vec4f, 28>,
+  // (1 as it takes, fading to 0) and how deep its flaming band is, m; those places, m, two a member; the heat of what it
+  // left glowing, its embers and hot ground (1 fresh, cooling to 0: burns.ts `heat`).
+  burns: array<vec4f, 32>,
 }
 // The burns the uniforms hold, the members each takes and the most places each grows from (burns.ts `BURNS`,
 // `BURN_VEC4S`, `SEEDS`).
-const BURNS = 4; const BURN_VEC4S = 7; const SEEDS = 8;
+const BURNS = 4; const BURN_VEC4S = 8; const SEEDS = 8;
 @group(0) @binding(25) var fire_tex: texture_2d<f32>;
 @group(0) @binding(26) var fire_sampler: sampler;
 @group(0) @binding(27) var<uniform> fire: Fire;
@@ -179,11 +180,11 @@ const BURN_WARP = 0.3; const BURN_WARP_M = 900.0; const BURN_WARP_NOISE = 96;
 // inside its burnt land the point lies, m (less than 0: outside; -1e9 where none lies), the spread of that over the
 // pixel's patches, m, whether its front still moves there (1) or the square's share has been taken (0), its flames'
 // length, m, the months since it burnt, the share of the soft tissue on its land it killed (the burn's own), and the
-// ash on the land burnt of its square, kg/m² (the square's own, not blended with the squares about it), its flare and the
-// depth of its flaming band, m.
-struct BurnAt { inside: f32, soft: f32, live: f32, length: f32, age: f32, crown: f32, ash: f32, flare: f32, band: f32 }
+// ash on the land burnt of its square, kg/m² (the square's own, not blended with the squares about it), its flare, the
+// depth of its flaming band, m, and the heat of its embers (1 fresh, cooling to 0: burns.ts `heat`).
+struct BurnAt { inside: f32, soft: f32, live: f32, length: f32, age: f32, crown: f32, ash: f32, flare: f32, band: f32, heat: f32 }
 fn burn_at(at: vec2f, e: f32) -> BurnAt {
-  var out = BurnAt(-1e9, 1.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0);
+  var out = BurnAt(-1e9, 1.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0);
   // (No burn lies on the four squares about the point: none is read.)
   if (fire.map.x <= 0.0 || dot(fire_plane(3, at), vec4f(1.0)) <= 0.0) { return out; }
   let w = vec2f(ragged(at, e, BURN_WARP_M, 3, BURN_WARP_NOISE), ragged(at, e, BURN_WARP_M, 3, BURN_WARP_NOISE + 1));
@@ -202,7 +203,7 @@ fn burn_at(at: vec2f, e: f32) -> BurnAt {
     let inside = limit - burn_time(k, at) - scale * n.x;
     let more = fire.burns[k * BURN_VEC4S + 2];
     // (A square's flames go on over its flaming band after its front has taken its share.)
-    if (inside > out.inside) { out = BurnAt(inside, scale * n.y + 0.5 * e, select(0.0, 1.0, play.x < t + more.z), play.w, play.y, play.z, ash, more.y, more.z); }
+    if (inside > out.inside) { out = BurnAt(inside, scale * n.y + 0.5 * e, select(0.0, 1.0, play.x < t + more.z), play.w, play.y, play.z, ash, more.y, more.z, fire.burns[k * BURN_VEC4S + 3 + SEEDS / 2].x); }
   }
   return out;
 }
@@ -210,14 +211,14 @@ fn burn_at(at: vec2f, e: f32) -> BurnAt {
 // Hot ground (fire.ts `play`'s `hot`, an impact's floor): within the hot reach of a burn of god mode's places the
 // ground itself is hot, hottest at its middle and falling to none at the reach, the reach ragged by up to
 // `HOT_RAGGED` of itself in patches a quarter of it across (noise stream `HOT_NOISE`), so the hot ground ends in
-// broken tongues, not a circle; it cools by e^-(months / `HOT_MONTHS`) after its burn (a melt sheet's crust darkens
-// within hours, its inside glows for days: from memory). How hot the ground at `at` is, 0..1, seen at `e` m a pixel.
-const HOT_RAGGED = 0.35; const HOT_NOISE = 430; const HOT_MONTHS = 0.05;
+// broken tongues, not a circle; it cools as burns.ts `heat` tells (bright when fresh, a dark crust after about a day).
+// How hot the ground at `at` is, 0..1, seen at `e` m a pixel.
+const HOT_RAGGED = 0.35; const HOT_NOISE = 430;
 fn hot_at(at: vec2f, e: f32) -> f32 {
   var most = 0.0;
   for (var k = 0; k < BURNS; k++) {
     let more = fire.burns[k * BURN_VEC4S + 2];
-    if (more.w <= 0.0) { continue; }
+    if (more.w <= 0.0 || fire.burns[k * BURN_VEC4S + 3 + SEEDS / 2].x <= 0.0) { continue; }
     var d = 1e9;
     for (var j = 0; j < SEEDS; j++) {
       if (j >= i32(more.x)) { break; }
@@ -227,7 +228,7 @@ fn hot_at(at: vec2f, e: f32) -> f32 {
     if (d >= (1.0 + HOT_RAGGED) * more.w) { continue; }
     let reach = more.w * (1.0 + HOT_RAGGED * ragged(at, e, 0.25 * more.w, 3, HOT_NOISE));
     let x = clamp(d / max(reach, 1e-3), 0.0, 1.0);
-    most = max(most, (1.0 - x * x) * (1.0 - x * x) * exp(-fire.burns[k * BURN_VEC4S + 1].y / HOT_MONTHS));
+    most = max(most, (1.0 - x * x) * (1.0 - x * x) * fire.burns[k * BURN_VEC4S + 3 + SEEDS / 2].x);
   }
   return most;
 }

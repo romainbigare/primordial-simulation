@@ -58,11 +58,13 @@ const PLACE = 3;
  * then patch 2's point's x; then patch 2's y and reach (16-bit floats hold a place within a square to a 2,000th). */
 const PLACES = FIELD.count;
 /** The layers after those that hold where a square's patches lie that hold, of each of its cell's patches (x, y, z:
- * the first, then the others), the dead walls flames left standing on it, kg a m² of its land, the height they stood
- * to, m, and the years since they died (tape/src/stands.rs `dead`; mark.wgsl `dead_at`). */
-const DEAD = PLACES + 2;
+ * the first, then the others), the dead walls left on it, kg a m² of its land, the height they stood to, m, the years
+ * since they died, and how they lie, east and south (the mean of a unit vector foot to top along each trunk a blast
+ * felled, none for one standing: its length the share lying) (tape/src/stands.rs `dead`, `DEAD_NUMBERS` of them; mark.wgsl
+ * `dead_at`). */
+const DEAD = PLACES + 2, DEAD_NUMBERS = 5;
 /** The first layer of the field of patch `p` (from 1) of a square's cell's cover (cover_field.wgsl `PATCH_FIELDS`). */
-export const patchLayer = (p: number) => DEAD + 3 + (p - 1) * FIELD.count;
+export const patchLayer = (p: number) => DEAD + DEAD_NUMBERS + (p - 1) * FIELD.count;
 
 /** A field of the cover: `w` x `h` texels over the map, a texel a square, of each of `layers` layers (`FIELD`, then the
  * patches') a reflectance times the share of the ground it covers, and that share, RGBA layer by layer. */
@@ -111,7 +113,7 @@ export function kindsOf(w: number, h: number, rows: Float32Array, row: number, a
     for (let k = 0; k < kinds && !holds; k++) holds = holdsKind(s, i, k);
     if (!holds) continue;
     placesOf(s, i, w);
-    for (let c = 0; c < 3; c++) for (let p = 0; p < PATCHES; p++) s.field[4 * ((DEAD + c) * s.n + i) + p] = rows[dead + (i * 3 + c) * PATCHES + p];
+    for (let c = 0; c < DEAD_NUMBERS; c++) for (let p = 0; p < PATCHES; p++) s.field[4 * ((DEAD + c) * s.n + i) + p] = rows[dead + (i * DEAD_NUMBERS + c) * PATCHES + p];
     for (let p = 0; p < PATCHES; p++) if (p === 0 || reachOf(rows, places, i, p) > 0) patchOf(s, i, p, p === 0 ? 0 : patchLayer(p));
   }
   return { w, h, planes: P, cols, table: s.table, field: { w, h, layers, data: s.field }, tallest: s.tallest, widest: s.widest, walls };

@@ -19,7 +19,8 @@ export class FireFront {
   /** The entry point. The squares a stroke burnt (`Settled.burnt`'s cells as squares) from its strike at `strike`
    * (squares), its heat having lit the ground at `lit` (m; none: at the strike): played once the frame after it comes.
    * `hot` m about those places the ground itself is hot (an impact's floor, heat in the ground rather than in plants):
-   * it glows as embers, dull red to yellow-white, and cools over a month, whether or not anything burnt there (0: none). */
+   * it glows as embers, dull red to yellow-white, and cools to a dark crust over about a day (burns.ts `heat`), whether
+   * or not anything burnt there (0: none). */
   burnt(squares: number[], strike: [number, number], lit: [number, number][], hot = 0): void {
     this.waiting = { squares, strike, lit, hot };
     this.fire.hold();

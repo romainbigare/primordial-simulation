@@ -163,16 +163,16 @@ export class Fire {
 
   /** What the plants' marks read of fire (`planeBinds`) at time `now` (performance.now, ms), as text, but for the time
    * itself (which only the flames read): the planes put and the burns of god mode as they stand. */
-  contents(now: number): string { return [this.written, ...this.burns.uniforms(now, this.last[5])].join(); }
+  contents(now: number): string { return [this.written, ...this.burns.uniforms(now, this.last[5], false)].join(); }
 
   /** The world stepped: the burns have burnt out, and the fire shown is the core's own (each burn kept still lies
    * about its strike). */
   still(): void { this.burns.still(); this.held = false; this.before = null; }
 
-  /** While a burn plays, whether the map is to be drawn anew at time `now` (performance.now, ms): its front further on;
-   * once one played out, `played` is told. */
+  /** While a burn plays or its hot ground cools, whether the map is to be drawn anew at time `now` (performance.now,
+   * ms): its front further on, its ground cooler; once one played out, `played` is told. */
   step(now: number): boolean {
-    const { redraw, ended } = this.burns.step(now);
+    const { redraw, ended } = this.burns.step(now, this.last[5]);
     if (ended) this.played(false);
     return redraw;
   }

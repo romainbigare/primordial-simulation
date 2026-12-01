@@ -167,19 +167,23 @@ pub fn places(w: &World, i: usize) -> [f64; PLACE_ROW] {
     out
 }
 
-/// Numbers of the dead walls standing on a cell's patches (`dead`): three for each patch.
-pub const DEAD_ROW: usize = 3 * cover::PATCHES;
+/// Numbers of the dead walls on a cell's patches (`dead`): five for each patch.
+pub const DEAD_ROW: usize = 5 * cover::PATCHES;
 
-/// Of each patch of the cover of cell `i` of `w`, the dead walls flames left standing on it, kg a m² of its own land;
-/// then of each the height they stood to, m (`flame::snag_of_patches`); then of each the years since they died
-/// (`Patch::snag_age`). 0 for a patch not in use. A viewer draws the dead trees of a patch on its ground, as tall as
-/// they stood, broken down by the years.
+/// Of each patch of the cover of cell `i` of `w`, the dead walls flames, floods and blasts left on it, kg a m² of its
+/// own land; then of each the height they stood to, m (`flame::snag_of_patches`); then of each the years since they
+/// died (`Patch::snag_age`); then of each how they lie (`Patch::fell`), east, then south: the mean of a unit vector
+/// along each trunk a blast felled, foot to top, none for one standing (its length the share lying, its way the way
+/// they point, away from the blast). 0 for a patch not in use. A viewer draws the dead trees of a patch on its ground,
+/// as tall as they stood, broken down by the years, that share of them lying along that way.
 pub fn dead(w: &World, i: usize) -> [f64; DEAD_ROW] {
     let (d, c, n) = (pcore::flame::snag_of_patches(w, i), w.life.cover(i), cover::PATCHES);
     std::array::from_fn(|k| match k / n {
         0 => d[k].0,
         1 => d[k - n].1,
-        _ => c.patches[k - 2 * n].snag_age as f64,
+        2 => c.patches[k - 2 * n].snag_age as f64,
+        3 => c.patches[k - 3 * n].fell[0] as f64,
+        _ => c.patches[k - 4 * n].fell[1] as f64,
     })
 }
 

@@ -45,7 +45,7 @@ pub struct Config {
     pub edit_scour: f64,
     /// Depth of a flood's liquid the roots of a stand drown under, m (`edit::surge`)
     pub edit_drown_m: f64,
-    /// Share of the walls of the tall plants a flood kills that stay standing dead (`World::drown`)
+    /// Share of the walls of the tall plants a flood or a blast kills that stay dead on their ground, standing or felled (`World::drown`, `World::fell`)
     pub edit_stand: f64,
     /// Days in which the share 1 − 1/e of a flood's sheet runs off the land over a pass's time (`flow::runoff`)
     pub edit_sheet_days: f64,
