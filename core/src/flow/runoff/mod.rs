@@ -170,6 +170,7 @@ fn carry_load(w: &mut World, s: &mut Scratch, b: &Bodies, (flux, liq, tmin): (&[
     let carried = load::carry(w, s, b, (flux, &sol), &mut load, dt);
     book_all(w, s, &sol, &[&load]);
     (w.counts.load_month, w.counts.plumes) = (carried.loads, carried.plumes);
+    w.counts.flood.iter_mut().for_each(|l| *l *= crate::edit::FLOOD_KEPT);
     w.counts.load.iter_mut().zip(carried.volumes.counts()).for_each(|(a, v)| *a += v);
     load::mix(w, s, &carried.settled, &sol);
     let n = w.terrain_samples().h.len();

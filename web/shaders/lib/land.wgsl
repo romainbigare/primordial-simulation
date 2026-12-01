@@ -419,7 +419,7 @@ fn rooted(loose: f32, need: f32, spread: f32) -> f32 {
 // surface, m; how wet it is, 0..1; its temperature, K; the snow and ice on it, 0..1, as its cells' share left unmelted
 // there (`snow_at` places it), and the snow's depth, m; how readily it sheds its snow (`snow_bares`; `snow_at` reads
 // it); and the share of its pores the soil's liquid fills there, 0..1.
-struct State { depth: f32, over: f32, wet: f32, t: f32, snow: f32, snow_m: f32, bares: f32, filled: f32 }
+struct State { flood: f32, depth: f32, over: f32, wet: f32, t: f32, snow: f32, snow_m: f32, bares: f32, filled: f32 }
 
 // Inside a cell its snow lies first where the ground holds it (`snow_bares`): high ground before low (colder: the air's
 // fall with height; over `SNOW_RISE_M` a unit), slopes turned from the sun before those facing it (they melt first;
@@ -534,6 +534,11 @@ fn state_on(at: vec2f, g: Tiled, cs: Corners, cut: f32, form: vec3f, drift: f32)
     pores += w * s.x;
   }
   var p: State;
+  // The sheet of a surge: the level over the sea its liquid stood at, blended between the squares' centres (the table's
+  // `LAND_ICE` plane, its second number), over the ground above the sea.
+  var flood = 0.0;
+  for (var k = 0; k < 4; k++) { flood += cs.w[k] * cell(LAND_ICE, cs.at[k]).y; }
+  p.flood = select(0.0, max(flood - (g.h - cut), 0.0), g.h - cut > 0.0);
   if (g.water.x > -NO_LIQUID_M && g.water.y > 0.0) {
     // Over the ponds' level, the height counts the more the less of the point is theirs, so a shore's fringe fades out
     // within a texel of the pond's last texel; under it, the depth shallows to none across that texel, so where the
@@ -542,6 +547,7 @@ fn state_on(at: vec2f, g: Tiled, cs: Corners, cut: f32, form: vec3f, drift: f32)
   } else {
     p.depth = 0.0;
   }
+  p.depth = max(p.depth, p.flood);
   p.over = over_ponds(g, cut);
   // The ground's surface is as wet as its pores are full (moist soil darkens and a film shines on it only as its pores
   // fill: a soil holding some centimetres of liquid in half-empty pores looks dry), and soaked through under standing

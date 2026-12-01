@@ -72,14 +72,15 @@ fire.jpg`):
 
 | layer | what | source | author | licence |
 |---|---|---|---|---|
-| 0 | four sprites, a quarter each, their density alone (grey times cover) on black, each fitted to its quarter with its foot on the bottom middle: two flame tongues (`flame_05`, `flame_06`), two puffs of smoke (`smoke_07`, `smoke_08`); the map's own flames, sparks and smoke are made in the shader, `shaders/lib/flame.wgsl`, from noise, and the Fire tool's tongues are baked in `src/god-fire.ts`; the Meteor shower colours the puffs as fire, smoke, dust and spray (`src/meteor-draw.ts`), and `bake/god_fx.py` reads them | [Particle Pack 1.1](https://kenney.nl/assets/particle-pack), its `PNG (Transparent)` folder | Kenney Vleugels (kenney.nl) | CC0 1.0 |
+| 0 | four sprites, a quarter each, their density alone (grey times cover) on black, each fitted to its quarter with its foot on the bottom middle: two flame tongues (`flame_05`, `flame_06`), two puffs of smoke (`smoke_07`, `smoke_08`); the map's own flames, sparks and smoke are made in the shader, `shaders/lib/flame.wgsl`, from noise, and the Fire tool's tongues are baked in `src/god-fire.ts`; only `bake/god_fx.py` reads them | [Particle Pack 1.1](https://kenney.nl/assets/particle-pack), its `PNG (Transparent)` folder | Kenney Vleugels (kenney.nl) | CC0 1.0 |
 | 1 | burnt ground: charred soil, ash, needles and grass stalks; 1 m across | [burned_ground_01](https://polyhaven.com/a/burned_ground_01) (diffuse, 2k), shrunk, its light divided out as `ground.jpg`'s | Rob Tuytel (Poly Haven) | CC0 1.0 |
 
 ## meteor.jpg
 
 One 512 x 512 layer, made by `bake/meteor.py` (`python3 -I bake/meteor.py Lava001_1K-JPG_Emission.jpg meteor.jpg`), with
-its smaller sides (`meteor@256.jpg`, `@128`, `@64`) by `bake/sizes.py`; the page lays the side nearest the size it draws
-it at (`src/meteor-blast.ts`):
+its smaller sides (`meteor@256.jpg`, `@128`, `@64`) by `bake/sizes.py`; the GPU reads it through its mip levels
+(`shaders/meteor.wgsl`, `src/brush-meteor.ts`; a phone the 256 side), its brightest threads as the cracks of a fresh
+crater's floor:
 
 | layer | what | source | author | licence |
 |---|---|---|---|---|
