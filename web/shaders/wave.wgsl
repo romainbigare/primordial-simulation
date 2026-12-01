@@ -62,9 +62,11 @@ const MUDDY_S = 0.5;
 // than `DEEP_M` m deep over the ground (which is rough by `GROUND_RAGGED` m, in patches `RAGGED_GROUND_M` m across): only its thin edge lets the ground show.
 // The ground's rise is roughened by `GROUND_RAGGED` m in patches `RAGGED_GROUND_M` m across where only the page's coarse
 // squares hold it (`FINE_RAGGED` of that where the ground window does); the water's edge by `EDGE_RAGGED` m (of height) in
-// patches `EDGE_M` m across, the fingers it runs into the hollows. Its fringe of froth lies `EDGE_FRINGE_M.x` m (of height) ahead
+// patches `EDGE_M` m across, the fingers it runs into the hollows, and by `EDGE_FAR_RAGGED` m in patches `EDGE_FAR_M` m across
+// (a meander that shows from far). Its fringe of froth lies `EDGE_FRINGE_M.x` m (of height) ahead
 // of the water to `.y` m behind its edge, as bright and white as `EDGE_BORE_WHITE` of full where the front is still moving
 // (the bore); the ground it wetted ahead is dark over `WET_AHEAD_M` m of height, `WET_AHEAD` of full.
+const EDGE_FAR_M = vec3f(60.0, 240.0, 900.0); const EDGE_FAR_RAGGED = vec3f(0.5, 1.4, 3.5);
 const FINE_RAGGED = 0.15; const EDGE_M = vec3f(0.8, 3.5, 14.0); const EDGE_RAGGED = vec3f(0.06, 0.12, 0.25);
 const EDGE_FRINGE_M = vec2f(0.6, 2.5); const EDGE_BORE_WHITE = 0.8; const EDGE_BORE_RGB = vec3f(0.62, 0.6, 0.55);
 const WET_AHEAD_M = 2.5; const WET_AHEAD = 0.55;
@@ -80,7 +82,11 @@ const MUDDY_MIST = 0.3;
 // wider far out by `WIDTH_FAR` of its distance, fading out from `ENDS.x` of that to `.y`; its sides trail by
 // `BOW_RADII` radii; its front is ragged by `RAGGED_RADII` radii of noise `RAGGED_SIZE` radii across, and finer.
 const RISE_S = 0.5; const WIDTH_RADII = 2.6; const WIDTH_FAR = 0.35; const ENDS = vec2f(0.45, 1.0); const BOW_RADII = 0.9;
-const RAGGED_RADII = 0.11; const RAGGED_SIZE = 0.4;
+// Over the land its front's fingers reach `FINGER_RADII` radii.
+// The place the ground is read at is moved by `EDGE_WARP_PX` pixels and `EDGE_WARP_M` m, over noise `EDGE_WARP_CELL_PX` pixels
+// across (and as many m).
+const EDGE_WARP_PX = 5.0; const EDGE_WARP_M = 2.0; const EDGE_WARP_CELL_PX = 12.0;
+const FINGER_RADII = 0.3; const RAGGED_RADII = 0.11; const RAGGED_SIZE = 0.4;
 // Across the wave, radii from its front: its crest of breaking foam `CREST_RADII` deep; the spray and its mist
 // `SPRAY_RADII` ahead; its shadow `SHADOW_RADII` ahead; its liquid fades out behind it from `FADE_RADII.x` to `.y`.
 const CREST_RADII = 0.3; const SPRAY_RADII = 0.08; const SHADOW_RADII = 0.9;
@@ -116,14 +122,18 @@ const LINE_SHARE = 0.7; const LINE_RADII = 2.2; const LINE_CELLS = vec2f(2.5, 0.
 
 // The window's texels the point `at` (m from the map's corner) lies among, the share of the way to the next, and whether it
 // lies inside the window.
-struct Fine { i: vec2i, f: vec2f, inside: bool }
+struct Fine { i: vec2i, f: vec2f, inside: bool, share: f32 }
 fn fine_at(at: vec2f) -> Fine {
   let n = f32(textureDimensions(fine_tex).x);
   let q = (at - waves.fine.xy) / max(waves.fine.zw, vec2f(1e-3)) * n - 0.5;
   let i = vec2i(floor(q));
   let inside = waves.fine.z > 0.0 && all(q >= vec2f(0.0)) && all(q < vec2f(n - 1.0));
-  return Fine(i, q - floor(q), inside);
+  // (Its share fades out over `FINE_BAND` texels at its edge, where the page's coarse squares take over: no seam shows.)
+  let to_edge = min(min(q.x, q.y), min(n - 1.0 - q.x, n - 1.0 - q.y));
+  return Fine(i, q - floor(q), inside, select(0.0, ease(0.0, FINE_BAND, to_edge), inside));
 }
+// The window's share fades out over this many texels at its edge.
+const FINE_BAND = 24.0;
 // The ground's height there, m, and the depth of the liquid standing on it, m (bilinear over the window's texels).
 fn fine_ground(c: Fine) -> vec2f {
   var out = vec2f(0.0);
@@ -141,11 +151,15 @@ fn fine_ground(c: Fine) -> vec2f {
 // edge is the sea; with no mask, 0): from the ground window's liquid where it holds the pixel, else the page's coarse mask.
 fn sea_at(p: vec2f) -> f32 {
   let c = fine_at(waves.frame.xy + p);
-  if (c.inside) { return ease(SEA_DEPTH_M.x, SEA_DEPTH_M.y, fine_ground(c).y); }
-  if (waves.sea.z < 0.5) { return 0.0; }
-  let uv = (waves.frame.xy + p) * waves.sea.xy;
-  let inside = all(uv >= vec2f(0.0)) && all(uv <= vec2f(1.0));
-  return select(1.0, ease(COARSE_SEA.x, COARSE_SEA.y, textureSampleLevel(sea_tex, water_sampler, uv, 0.0).r), inside);
+  let fine = select(0.0, ease(SEA_DEPTH_M.x, SEA_DEPTH_M.y, fine_ground(c).y), c.share > 0.0);
+  if (c.share >= 1.0) { return fine; }
+  var coarse = 0.0;
+  if (waves.sea.z >= 0.5) {
+    let uv = (waves.frame.xy + p) * waves.sea.xy;
+    let inside = all(uv >= vec2f(0.0)) && all(uv <= vec2f(1.0));
+    coarse = select(1.0, ease(COARSE_SEA.x, COARSE_SEA.y, textureSampleLevel(sea_tex, water_sampler, uv, 0.0).r), inside);
+  }
+  return mix(coarse, fine, c.share);
 }
 // Where the page's coarse squares alone hold the shore (the ground window not come yet), a square is the sea's only from
 // `COARSE_SEA.x` to `.y` of its share: a coastal square is land, so the wave over it is the opaque torrent, not thin sea.
@@ -158,11 +172,15 @@ const SEA_DEPTH_M = vec2f(0.5, 3.0);
 const RISE_MAX_M = 256.0;
 fn ground_at(p: vec2f) -> f32 {
   let c = fine_at(waves.frame.xy + p);
-  if (c.inside) { return max(fine_ground(c).x - waves.sea.w, 0.0); }
-  if (waves.sea.z < 0.5) { return 0.0; }
-  let uv = (waves.frame.xy + p) * waves.sea.xy;
-  let g = 2.0 * textureSampleLevel(sea_tex, water_sampler, clamp(uv, vec2f(0.0), vec2f(1.0)), 0.0).g - 1.0;
-  return max(RISE_MAX_M * sign(g) * g * g, 0.0);
+  let fine = select(0.0, max(fine_ground(c).x - waves.sea.w, 0.0), c.share > 0.0);
+  if (c.share >= 1.0) { return fine; }
+  var coarse = 0.0;
+  if (waves.sea.z >= 0.5) {
+    let uv = (waves.frame.xy + p) * waves.sea.xy;
+    let g = 2.0 * textureSampleLevel(sea_tex, water_sampler, clamp(uv, vec2f(0.0), vec2f(1.0)), 0.0).g - 1.0;
+    coarse = max(RISE_MAX_M * sign(g) * g * g, 0.0);
+  }
+  return mix(coarse, fine, c.share);
 }
 
 // Where a pixel stands in a wave, in the wave's own frame.
@@ -221,7 +239,9 @@ fn place(p: vec2f, at: vec4f, run: vec4f, high: f32) -> Place {
   let n3 = noise(vec2f(b / (0.025 * radius), 1.7 * age), NOISE_K + 5).x;
   let swept = front + BOW_RADII * radius * across * across + RAGGED_RADII * radius * n1;
   let ends = 1.0 - ease(ENDS.x, ENDS.y, abs(across) + 0.2 * n1 + 0.1 * noise(vec2f(a / (0.3 * radius), b / (0.3 * radius)), NOISE_K + 6).x);
-  let x = (a - swept) / radius - RAGGED_RADII * (0.4 * n2 + 0.12 * n3);
+  // (Once it runs up the land the front breaks into fingers, long and short, that run ahead where it is easy.)
+  let fingers = FINGER_RADII * select(0.0, ease(0.0, MUDDY_S, broke), broke >= 0.0) * (0.6 * noise(vec2f(b / (0.5 * radius), 0.1 * age), NOISE_K + 70).x + 0.3 * noise(vec2f(b / (0.15 * radius), 0.2 * age), NOISE_K + 71).x + 0.15 * noise(vec2f(b / (0.05 * radius), 0.4 * age), NOISE_K + 72).x);
+  let x = (a - swept) / radius - RAGGED_RADII * (0.4 * n2 + 0.12 * n3) + fingers;
   if (ends <= 0.0 || x < -SHADOW_RADII - 0.1 || x > FADE_RADII.y) { return out; }
   out.a = a; out.b = b; out.x = x; out.x_body = (a - swept) / radius;
   out.came = start - front; out.front = front; out.broke = broke;
@@ -233,12 +253,20 @@ fn place(p: vec2f, at: vec4f, run: vec4f, high: f32) -> Place {
   let inland = max(-a, 0.0) / (FRICTION_RADII * run_up * radius);
   // (The ground is as coarse as the map's squares: its rise is roughened over `RAGGED_GROUND_M` m so the water's edge is no grid.)
   let wp = waves.frame.xy + p;
-  let coarse = select(1.0, FINE_RAGGED, fine_at(wp).inside);
-  var rough = ground_at(p) + coarse * GROUND_RAGGED * (1.0 + 0.1 * lift) * noise(wp / RAGGED_GROUND_M, NOISE_K + 50).x;
+  let coarse = mix(1.0, FINE_RAGGED, fine_at(wp).share);
+  // (Where the ground climbs steeply (a cliff, a hill's foot) the contour that stops the water is a straight stretch whatever its
+  // height does: the place it is read at is moved by noise, a few pixels, so the edge meanders there as water does.)
+  let warp = (EDGE_WARP_PX * waves.frame.z + EDGE_WARP_M) * vec2f(noise(wp / (EDGE_WARP_CELL_PX * waves.frame.z + EDGE_WARP_M), NOISE_K + 80).x, noise(wp / (EDGE_WARP_CELL_PX * waves.frame.z + EDGE_WARP_M) + vec2f(7.3, 2.1), NOISE_K + 80).x);
+  var rough = ground_at(p + warp) + coarse * GROUND_RAGGED * (1.0 + 0.1 * lift) * noise(wp / RAGGED_GROUND_M, NOISE_K + 50).x;
   // (The edge is broken at every size the eye reaches: fingers of water run into the hollows, the finest a few centimetres.)
   for (var k = 0; k < rolled(3); k++) {
     let size = EDGE_M[k];
     rough += shows_at(0.5 * size, waves.frame.z) * EDGE_RAGGED[k] * noise(wp / size, NOISE_K + 51 + k).x;
+  }
+  // (Seen from far the ground is smooth and its contour a straight stretch; the water's edge meanders over the sizes between.)
+  for (var k = 0; k < rolled(3); k++) {
+    let size = EDGE_FAR_M[k];
+    rough += shows_at(0.5 * size, waves.frame.z) * EDGE_FAR_RAGGED[k] * noise(wp / size, NOISE_K + 55 + k).x;
   }
   out.margin = RUNUP * lift * exp(-inland) - rough;
   out.reach = ease(0.0, DEEP_M, out.margin);
