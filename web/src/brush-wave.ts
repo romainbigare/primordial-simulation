@@ -16,7 +16,9 @@ const WATER_STRIP = { stem: 'water', layers: 2 }, SURGE_STRIP = { stem: 'surge',
 /** Till a strip's file is read, its texels are this: no slope, foam at half its lace. */
 const NO_STRIP = 128;
 /** Which squares of the map are the sea's (a byte each, 1 the sea), `w` by `h` squares: the shore's place for the waves. */
-export interface SeaMask { sea: Uint8Array; w: number; h: number }
+export interface SeaMask { sea: Uint8Array; rise: Float32Array; w: number; h: number }
+/** The ground's rise over the sea is kept to this many m, as its square root (wave.wgsl `ground_at`). */
+const RISE_MAX_M = 256;
 /** The mask is drawn at this many texels a square, blurred over `SHORE_BLUR` texels either way, so a shore is a gentle ramp
  * (wave.wgsl `sea_at`) and no square shows. */
 const SHORE_TEXELS = 4, SHORE_BLUR = 3;
@@ -47,11 +49,11 @@ export class BrushWave {
     cv.style.display = '';
     const mpp = squareM / (s * dpr), cornerX = (-ox / s) * squareM, cornerY = (-oy / s) * squareM;
     const origin = [Math.floor(cornerX / ORIGIN_M) * ORIGIN_M, Math.floor(cornerY / ORIGIN_M) * ORIGIN_M];
-    const sea = this.seaTexture(gpu, mask()), waves = spec.waves.slice(-WAVES_MOST), u = new Uniforms(3 + 2 * WAVES_MOST).vec4(origin[0], origin[1], mpp).vec4(cornerX - origin[0], cornerY - origin[1], waves.length);
+    const sea = this.seaTexture(gpu, mask()), waves = spec.waves.slice(-WAVES_MOST), u = new Uniforms(4 + 2 * WAVES_MOST).vec4(origin[0], origin[1], mpp).vec4(cornerX - origin[0], cornerY - origin[1], waves.length);
     for (let k = 0; k < WAVES_MOST; k++) { const w = waves[k]; u.vec4(...(w ? [w.at[0] - origin[0], w.at[1] - origin[1], ...w.from] : [])); }
     for (let k = 0; k < WAVES_MOST; k++) { const w = waves[k]; u.vec4(...(w ? [w.radiusM, w.startM, w.age, w.travel] : [])); }
     const m = this.seaFrom;
-    u.vec4(m ? 1 / (m.w * squareM) : 0, m ? 1 / (m.h * squareM) : 0, m ? 1 : 0);
+    u.vec4(m ? 1 / (m.w * squareM) : 0, m ? 1 / (m.h * squareM) : 0, m ? 1 : 0).vec4(...waves.map(w => w.heightM));
     gpu.begin();
     const pass = gpu.pass(null, [0, 0, 0, 0]);
     pass.draw('wave', { rect: [0, 0, W, H], binds: { 2: u.buffer, 3: water, 4: 'tile', 5: surge, 6: sea } }, true);
@@ -65,8 +67,10 @@ export class BrushWave {
   private seaTexture(gpu: HeldGpu, mask: SeaMask | null): Texture {
     if (this.sea && this.seaFrom === mask) return this.sea;
     const w = mask ? mask.w * SHORE_TEXELS : 1, h = mask ? mask.h * SHORE_TEXELS : 1;
+    const data = new Uint8Array(4 * w * h);
+    for (const [channel, field] of [[0, (i: number) => mask!.sea[i]], [1, (i: number) => Math.sqrt(Math.min(mask!.rise[i] / RISE_MAX_M, 1))]] as const) {
     let v = new Float32Array(w * h);
-    if (mask) for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) v[y * w + x] = mask.sea[Math.floor(y / SHORE_TEXELS) * mask.w + Math.floor(x / SHORE_TEXELS)];
+    if (mask) for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) v[y * w + x] = field(Math.floor(y / SHORE_TEXELS) * mask.w + Math.floor(x / SHORE_TEXELS));
     // (Two passes of a box blur along each axis: a ramp across the shore.)
     for (let pass = 0; pass < 2; pass++) {
       for (const along of [true, false]) {
@@ -82,8 +86,8 @@ export class BrushWave {
         v = out;
       }
     }
-    const data = new Uint8Array(4 * w * h);
-    for (let i = 0; i < w * h; i++) data[4 * i] = Math.round(255 * v[i]);
+    for (let i = 0; i < w * h; i++) data[4 * i + channel] = Math.round(255 * v[i]);
+    }
     if (this.sea) gpu.drop(this.sea);
     this.sea = gpu.texture('sea', w, h, 'rgba8unorm');
     gpu.write(this.sea, data);

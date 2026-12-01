@@ -311,7 +311,7 @@ export class God {
     const t = st.tool;
     if (!t.every) return;
     this.waves ??= new WaveRun(t.every / 1000);
-    this.waves.launch(performance.now(), st.now, this.radius, this.probe?.low ?? null, this.page.mapSquares(), this.page.squareM());
+    this.waves.launch(performance.now(), { kind: 'front', at: st.now, radiusM: this.radius, low: this.probe?.low ?? null, map: this.page.mapSquares() }, t.amount?.() ?? 0, this.page.squareM());
     this.page.redraw();
   }
 
@@ -395,7 +395,7 @@ export class God {
   private splash(m: Meteor, travelS: number): void {
     const reach = SPLASH_RADII * m.craterM, now = performance.now();
     this.splashes ??= new WaveRun(travelS);
-    for (let k = 0; k < SPLASH_RINGS; k++) this.splashes.ring(now + k * SPLASH_RING_MS, m.at, reach, SPLASH_WAVE_SHARE * reach);
+    for (let k = 0; k < SPLASH_RINGS; k++) this.splashes.launch(now + k * SPLASH_RING_MS, { kind: 'ring', at: m.at, reachM: reach, radiusM: SPLASH_WAVE_SHARE * reach }, FLOOD_RADII * m.craterM, this.page.squareM());
     this.page.redraw();
   }
 

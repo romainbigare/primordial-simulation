@@ -1,4 +1,4 @@
-import { World, YEAR_MONTHS, gunzip, parse, fmt, fmtYear, unitText, fetchBytes } from './data';
+import { World, decode, YEAR_MONTHS, gunzip, parse, fmt, fmtYear, unitText, fetchBytes } from './data';
 import { Speed } from './speed';
 import { CLASSES, GROUND_LAYERS, mapFields, rampFor, rampCss, wetOf } from './earth';
 import { MapView, RING_AS_VIEW_SCALE, View } from './map';
@@ -104,7 +104,14 @@ const brushMeteor = new BrushMeteor($('cv'));
 let seaOf: { world: World; mask: SeaMask } | null = null;
 const seaMask = (): SeaMask | null => {
   if (!world) return null;
-  if (seaOf?.world !== world) seaOf = { world, mask: { sea: wetOf(world, frame).sea, w: world.meta.w, h: world.meta.h } };
+  if (seaOf?.world !== world) {
+    const sea = wetOf(world, frame).sea, z = decode(world, frame, 'z'), depth = decode(world, frame, 'depth');
+    // (The sea's level: the mean surface of its squares; the land's rise is its height over it.)
+    let level = 0, n = 0;
+    sea.forEach((s, i) => { if (s) { level += z[i] + depth[i]; n++; } });
+    level = n ? level / n : 0;
+    seaOf = { world, mask: { sea, rise: Float32Array.from(z, (up: number, i: number) => (sea[i] ? 0 : Math.max(up - level, 0))), w: world.meta.w, h: world.meta.h } };
+  }
   return seaOf.mask;
 };
 const mapBox = $('map');
