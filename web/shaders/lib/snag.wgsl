@@ -99,7 +99,7 @@ fn snag_of(id: vec2i, years: f32, tall: f32, side: f32, north: f32, burnt: f32, 
 // as thick as `FELL_GIRTH` of its length (a stem of a tall tree is a fortieth of its height thick), no thinner than
 // `FELL_THIN_M`; it lies `FELL_SPREAD` radians either way of the blast's way. With fewer than `FELL_LEAST` of the dead
 // lying, none lie. It tapers to `FELL_TAPER` of its girth at its top.
-const FELL_LEAST = 0.05; const FELL_SHARE = 0.55; const FELL_GIRTH = 0.03; const FELL_THIN_M = 0.04; const FELL_SPREAD = 0.35;
+const FELL_LEAST = 0.05; const FELL_SHARE = 0.55; const FELL_GIRTH = 0.04; const FELL_THIN_M = 0.04; const FELL_SPREAD = 0.35;
 const FELL_TAPER = 0.55; const NOISE_TRUNK = 330;
 // The tree `tall` m tall of cell `id`, dead `years`, lying along the unit vector `way` (east, south): a trunk drawn as a
 // bar of bark from its foot to where its top broke off, no crown, within the box its lattice lets a mark reach (`side` m
