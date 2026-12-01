@@ -19,7 +19,7 @@ import type { BrushFireSpec } from './brush-fire';
 import { WaveRun, type WaveSpec } from './god-wave';
 import { holdButton, mostWhy, radiusText } from './god-controls';
 import { GodMenu } from './god-menu';
-import { Shower } from './meteor';
+import { Shower, type Meteor } from './meteor';
 
 /** The brush's radii, m (its sizes), and the one it starts at. */
 const RADII_M = [150, 300, 600, 1000, 2000, 3000], FIRST_RADIUS = 2;
@@ -54,6 +54,11 @@ const PROBE_MS = 80;
 /** A lake's water is drawn in its ring at most this long after the stroke settled, ms, where the world's samples do not
  * change (a lake the core did not dig). */
 const FILL_MOST_MS = 4000;
+/** A body of the shower that strikes liquid raises this many waves, running out to this many radii of its crater, each
+ * of a radius this share of that reach (god-wave.ts `Wave.radiusM`: its front some 2.6 of it wide each way); the flood they bring stands this many crater
+ * radii deep at its centre (`Act::Surge`; less toward its edge, and none over the liquid). A body some hundred m across
+ * raises waves tens of m high near it (Ward and Asphaug 2000). */
+const SPLASH_WAVES = 4, SPLASH_RADII = 6, SPLASH_WAVE_SHARE = 1 / 3, FLOOD_RADII = 0.12;
 
 
 /** A stroke under way: its tool, the place and time of its last paint (squares, ms), when it began (ms), where the
@@ -123,6 +128,8 @@ export class God {
   private filling: { at: [number, number]; radius: number; ink: string; began: number; from: number; settled: number } | null = null;
   /** The meteor shower of a tool that rains (`GodTool.shower`): its bodies falling and what their landings left. */
   private shower: Shower;
+  /** The waves the shower's bodies raised where they struck liquid (null: none yet). */
+  private splashes: WaveRun | null = null;
 
   /** `editor`: the live world's, where there is one; `classes`: the tools, in their classes. */
   constructor(private page: GodPage, private editor: () => Editor | null, classes: GodClass[]) {
@@ -130,7 +137,9 @@ export class God {
     this.holdButton = holdButton(() => { const aim = this.page.aim(); return aim !== null && this.start(...aim); }, () => this.end());
     this.shower = new Shower({
       where: () => this.stroke?.now ?? null, radiusM: () => this.radius, squareM: () => page.squareM(),
-      impact: m => this.struck(m.at, m.craterM, m.depthM), landed: () => { if (this.resting?.tool.shower) this.settleNow(); },
+      probe: (at, answer) => this.editor()?.probe(at[0], at[1], answer),
+      impact: (m, settle) => this.struck(m, settle), waves: (m, travelS) => this.splash(m, travelS), flood: m => this.flood(m),
+      landed: () => { if (this.resting?.tool.shower) this.settleNow(); },
       redraw: () => page.redraw(),
     });
     this.menu = new GodMenu(page.holdBox, page.panel, classes, this.holdButton, { pick: t => this.pick(t), undo: () => this.undo(), close: () => page.close(), size: m => this.sized(m) });
@@ -158,8 +167,8 @@ export class God {
 
   /** How far the map stands shaken now by the waves that broke and the meteors that landed, css px east and south. */
   shake(): [number, number] {
-    const now = performance.now(), [wx, wy] = this.waves?.shake(now) ?? [0, 0], [mx, my] = this.shower.shake(now);
-    return [wx + mx, wy + my];
+    const now = performance.now(), [wx, wy] = this.waves?.shake(now) ?? [0, 0], [mx, my] = this.shower.shake(now), [sx, sy] = this.splashes?.shake(now) ?? [0, 0];
+    return [wx + mx + sx, wy + my + sy];
   }
 
   /** Whether a tool is on. */
@@ -367,13 +376,37 @@ export class God {
     this.editor()?.brush(t.code, stamps, this.radius, t.row());
   }
 
-  /** A body of the shower landed at `at` (squares): its crater of radius `craterM` m and depth `depthM` m cut, and the
-   * ground about it heated, in the stroke under way or resting (wasm/src/edit.rs `impact`). */
-  private struck(at: [number, number], craterM: number, depthM: number): void {
+  /** Body `m` of the shower landed: its crater cut and the ground about it heated, in the stroke under way or resting
+   * (wasm/src/edit.rs `impact`), the world settling after it where `settle` (the core's `row` 1). */
+  private struck(m: Meteor, settle: boolean): void {
     const st = this.stroke ?? this.resting;
     if (!st) return;
     st.waiting = true; st.sent++;
-    this.editor()?.brush(st.tool.code, [[at[0], at[1], depthM]], craterM, -1);
+    this.editor()?.brush(st.tool.code, [[m.at[0], m.at[1], m.depthM]], m.craterM, settle ? 1 : -1);
+  }
+
+  /** Body `m` of the shower struck standing liquid: `SPLASH_WAVES` of the Tsunami's waves (god-wave.ts) run out from it
+   * over `travelS` s to `SPLASH_RADII` of its crater's radius, each the way to its own side. */
+  private splash(m: Meteor, travelS: number): void {
+    const sq = this.page.squareM(), reach = (SPLASH_RADII * m.craterM) / sq, turn = 2 * Math.PI * Math.random();
+    this.splashes ??= new WaveRun(travelS);
+    for (let k = 0; k < SPLASH_WAVES; k++) {
+      const a = turn + (2 * Math.PI * k) / SPLASH_WAVES, u = [Math.cos(a), Math.sin(a)];
+      // (Starting where the body struck: god-wave.ts starts a wave one of its radii past the open low ground it comes
+      // from.)
+      const back = reach * (1 - SPLASH_WAVE_SHARE);
+      this.splashes.launch(performance.now(), [m.at[0] + u[0] * reach, m.at[1] + u[1] * reach], SPLASH_WAVE_SHARE * reach * sq, [-u[0] * back, -u[1] * back], this.page.mapSquares(), sq);
+    }
+    this.page.redraw();
+  }
+
+  /** The waves of body `m` reached the shores: the Tsunami's surge (`GodTool.surge`, the core's `Act::Surge`) floods
+   * the land within `SPLASH_RADII` of its crater's radius, `FLOOD_RADII` of it deep at its centre. */
+  private flood(m: Meteor): void {
+    const st = this.stroke ?? this.resting, code = st?.tool.surge;
+    if (!st || code === undefined) return;
+    st.waiting = true; st.sent++;
+    this.editor()?.brush(code, [[m.at[0], m.at[1], FLOOD_RADII * m.craterM]], SPLASH_RADII * m.craterM, -1);
   }
 
   /** The places of a paint of `amount` of stroke `st` along the brush's path since its last paint (`Stroke.path`):
@@ -399,6 +432,13 @@ export class God {
     const st = this.ended[0] ?? this.resting ?? this.stroke;
     if (!st) return;
     st.waiting = false;
+    // (A shower's landing says whether it struck liquid, and of a settling what burnt; its flood says nothing.)
+    if (st.tool.shower) {
+      r.afloat?.forEach(w => this.shower.afloat(w));
+      if (r.burnt?.length && r.squares) this.page.burnt(r.squares, st.now, this.shower.sites());
+      this.page.redraw();
+      return;
+    }
     const heat = r.cells.filter(c => c.progress !== undefined);
     if (heat.length) this.heated(st, heat);
     // (The ground's tools and a lake answer no cells: only whether they changed the world.)
@@ -450,7 +490,8 @@ export class God {
     this.drawnAt = [ox, oy, s];
     this.fire = null;
     const t = this.tool, aim = this.page.aim(), now = performance.now();
-    this.wave = this.waves?.spec(now, this.page.squareM()) ?? null;
+    const waves = [this.waves, this.splashes].flatMap(w => w?.spec(now, this.page.squareM())?.waves ?? []);
+    this.wave = waves.length ? { waves } : null;
     if (this.wave) this.page.redraw();
     this.drawFilling(ctx, ox, oy, s, now);
     this.shower.draw(ctx, ox, oy, s, now);

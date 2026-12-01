@@ -282,6 +282,10 @@ fn burning_of(b: BurnAt) -> f32 {
   return burnt_by(b) * exp(-max(b.inside - depth, 0.0) / depth);
 }
 
+// The low plants on a scar burnt away in its flames grow back by e^-(months / `LOW_REGROW_MONTHS`) (a burnt sward greens
+// again within a season: from memory): the field's (burn.wgsl `burnt_field`) and the marks' (mark.wgsl `living_decided`).
+const LOW_REGROW_MONTHS = 4.0;
+
 // What fire does to the plants where fire did `f` (`fire_at`), its scar is `s` (`scar_of`) and a burn of god mode is
 // `b` (`burn_at`): how far soot darkens the living towards the char (`SCORCHED_COVER` of the share under fresh char,
 // `fresh_char`, by the share of the soft tissue the burn killed: soot stands as high as the flames and their heat

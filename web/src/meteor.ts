@@ -1,21 +1,34 @@
 // The Meteor shower of god mode (god-tools.ts): while the brush is held, bodies fall from the sky at random places
-// under it, one every few tenths of a second, each seen falling for about a second, and where each lands the core cuts
-// its crater and heats the ground about it (wasm/src/edit.rs `impact`: `Act::Impact` and `Act::Heat`). Let go, no more
-// fall; those in the air still land, then the stroke settles and what was heated burns on the map (front.ts). Each
-// impact shakes the map, more the larger its crater. This holds the bodies and their timing; meteor-draw.ts draws them.
+// under it, one every few tenths of a second, each seen falling for about a second. Where one strikes land the core
+// cuts its crater and heats the ground about it; where it strikes standing liquid it cuts its crater in the floor and
+// raises a ring of waves that floods the shores about it (wasm/src/edit.rs `impact`: `Act::Impact`, `Act::Heat`; the
+// waves are the Tsunami's, god-wave.ts, and their flood its core surge, `Act::Surge`, laid as they arrive). Every
+// `SETTLE_EVERY_MS` a landing asks the world to settle at once, the stroke going on, so the map shows the world's own
+// craters, scorched ground and fire as the shower falls (front.ts). Let go, no more fall; those in the air still land and
+// their waves arrive, then the stroke settles. Each landing shakes the map. This holds the bodies and their timing;
+// meteor-draw.ts draws them.
 import { drawShower, type ShowerView } from './meteor-draw';
+import type { Probe } from './god-types';
 
 /** A body of the shower: where it lands (squares), its crater's radius and depth (m), when it began to fall and how
  * long it falls (ms), the way it comes from on the screen (a unit, x east, y south), its own number (its draws), when
- * it landed (ms; 0: not yet), and when what it left began to fade (ms; Infinity: not yet, `Shower.fade`). */
-export interface Meteor { at: [number, number]; craterM: number; depthM: number; born: number; fallMs: number; way: [number, number]; seed: number; hit: number; fade: number }
+ * it landed (ms; 0: not yet), whether it strikes standing liquid (null: not known yet; the core's answer is the last
+ * word, `afloat`), when its waves were raised (ms; 0: none), and when what it left began to fade (ms; Infinity: not
+ * yet, `Shower.fade`). */
+export interface Meteor {
+  at: [number, number]; craterM: number; depthM: number; born: number; fallMs: number; way: [number, number]; seed: number; hit: number;
+  wet: boolean | null; splashed: number; fade: number;
+}
 
 /** What the shower asks of god mode: where the brush is (squares; null: nowhere), its radius and a square's side (m);
- * that a body landed (its impact sent to the core); that nothing is in the air any more; and the map drawn anew (it
- * reads the shake then, `shake`). */
+ * what lies under a place (the core's `probe`); that a body landed (its impact sent to the core; `settle`: the world
+ * settles after it); that a body in the liquid raises its waves (drawn), and that they reached the shores (their
+ * flood sent to the core); that nothing is in the air or on its way any more; and the map drawn anew. */
 export interface ShowerHooks {
   where(): [number, number] | null; radiusM(): number; squareM(): number;
-  impact(m: Meteor): void; landed(): void; redraw(): void;
+  probe(at: [number, number], answer: (p: Probe) => void): void;
+  impact(m: Meteor, settle: boolean): void; waves(m: Meteor, travelS: number): void; flood(m: Meteor): void;
+  landed(): void; redraw(): void;
 }
 
 /** A crater's radius is this share of the brush's radius (no less than `CRATER_LEAST_M`), times a draw between
@@ -24,11 +37,19 @@ const CRATER_SHARE = 0.4, CRATER_LEAST_M = 250, CRATER_SPREAD = [0.65, 1.35];
 /** A simple crater is a fifth as deep as it is wide (Pike 1977): its depth, in radii. */
 const DEPTH_RADII = 0.4;
 /** A body begins to fall every this many ms on average (drawn from an exponential), but no sooner than the least. */
-const EVERY_MS = 380, EVERY_LEAST_MS = 140;
+const EVERY_MS = 420, EVERY_LEAST_MS = 160;
 /** A body falls for this many ms, and up to this many more. */
-const FALL_MS = 950, FALL_MORE_MS = 400;
+const FALL_MS = 1100, FALL_MORE_MS = 400;
 /** The bodies of one shower come from one way on the screen (its radiant), each within this many radians of it. */
 const RADIANT_SPREAD = 0.35;
+/** A landing asks the world to settle at once (its craters built, its fire lit) when this long passed since the last
+ * that did, ms: often enough that the world's own fire runs with the shower, seldom enough for the core to keep up. */
+const SETTLE_EVERY_MS = 1500;
+/** Where the core has not answered yet, a place is taken as standing liquid where the open low ground lies within this
+ * many m of it (`Probe.low`), or its cell holds less than this share of land. */
+const WET_NEAR_M = 80, WET_LAND_SHARE = 0.15;
+/** The waves a body raises in the liquid run out to the shores for this long, s. */
+const WAVE_TRAVEL_S = 2.4;
 /** A landing shakes the map by this many css px for a crater of `LANDING_SHAKE_CRATER_M`, by the square root of its size, at
  * most `LANDING_SHAKE_MOST_PX`; the shake dies away by e^-(t / `LANDING_SHAKE_MS`). */
 const LANDING_SHAKE_PX = 11, LANDING_SHAKE_CRATER_M = 300, LANDING_SHAKE_MOST_PX = 30, LANDING_SHAKE_MS = 380;
@@ -36,8 +57,8 @@ const LANDING_SHAKE_PX = 11, LANDING_SHAKE_CRATER_M = 300, LANDING_SHAKE_MOST_PX
 const LANDING_RUMBLE_MS = 160;
 /** A landing's shake is spent once this many times `LANDING_SHAKE_MS` have passed. */
 const LANDING_SHAKE_SPENT = 6;
-/** What a landing leaves (fire, smoke, glow) lasts while the shower's stroke has not settled, then fades over
- * `SHOWER_FADE_MS` once its burn plays on the map (`fade`); its last smoke clears `CLEAR_MS` after that. */
+/** What a landing leaves in the air (smoke, steam, the glow of its melt) lasts while the shower's stroke has not
+ * settled, then fades over `SHOWER_FADE_MS` (`fade`); its last smoke clears `CLEAR_MS` after that. */
 export const SHOWER_FADE_MS = 5000, CLEAR_MS = 9000;
 /** The most landings drawn: the newest (a long hold leaves many). */
 const HITS_MOST = 48;
@@ -45,15 +66,20 @@ const HITS_MOST = 48;
 const LIT_MOST = 8;
 
 export class Shower {
-  /** The bodies in the air, and those that landed, oldest first. */
+  /** The bodies in the air, those that landed (oldest first), and those whose impact the core has not answered. */
   private falling: Meteor[] = [];
   private hits: Meteor[] = [];
+  private asked: Meteor[] = [];
   private held = false;
-  /** When the next body begins to fall (ms), the shower's way on the screen (radians), and the animation frame. */
+  /** When the next body begins to fall (ms), the shower's way on the screen (radians), the animation frame, and when a
+   * landing last asked the world to settle (ms). */
   private next = 0;
   private radiant = 0;
   private frame = 0;
   private seeds = 0;
+  private settledAt = 0;
+  /** When the places a burn grows from were last asked for (ms, `sites`). */
+  private sitesFrom = 0;
 
   constructor(private hooks: ShowerHooks) {}
 
@@ -61,6 +87,7 @@ export class Shower {
   begin(): void {
     this.held = true;
     this.next = performance.now();
+    this.settledAt = this.next;
     this.radiant = Math.random() * 2 * Math.PI;
     this.run();
   }
@@ -68,22 +95,33 @@ export class Shower {
   /** The brush is let go: no more fall; those in the air land. */
   release(): void { this.held = false; }
 
-  /** Whether a body is in the air. */
-  inAir(): boolean { return this.falling.length > 0; }
+  /** Whether a body is in the air, or its waves on their way to the shores. */
+  inAir(): boolean { return this.falling.length > 0 || this.hits.some(h => this.flooding(h)); }
 
-  /** Every body in the air lands now (the stroke settles at once). */
+  /** Every body in the air lands now and its waves arrive (the stroke settles at once). */
   flush(): void {
     this.held = false;
     for (const m of this.falling.splice(0)) this.land(m, performance.now());
+    for (const h of this.hits) if (this.flooding(h)) { h.splashed = -1; this.hooks.flood(h); }
   }
 
-  /** The places of this stroke's landings, m, for the burn the map plays (`LIT_MOST`, the newest). */
+  /** The core's answer to the oldest impact not answered: whether it struck standing liquid. */
+  afloat(wet: boolean): void {
+    const m = this.asked.shift();
+    if (!m) return;
+    m.wet = wet;
+    if (wet) this.splash(m);
+  }
+
+  /** The places of the landings on land since this was last asked, m, for the burn the map plays (`LIT_MOST`, the
+   * newest): the burn grows from them. */
   sites(): [number, number][] {
-    const m = this.hooks.squareM();
-    return this.hits.filter(h => h.fade === Infinity).slice(-LIT_MOST).map(h => [h.at[0] * m, h.at[1] * m]);
+    const m = this.hooks.squareM(), from = this.sitesFrom;
+    this.sitesFrom = performance.now();
+    return this.hits.filter(h => !h.wet && h.hit > from).slice(-LIT_MOST).map(h => [h.at[0] * m, h.at[1] * m]);
   }
 
-  /** The stroke settled and its burn plays on the map: what the landings left fades. */
+  /** The stroke settled: what the landings left in the air fades. */
   fade(): void {
     const now = performance.now();
     this.hits.forEach(h => { h.fade = Math.min(h.fade, now); });
@@ -92,7 +130,7 @@ export class Shower {
 
   /** Nothing of the shower stays (a new world, god mode closed, the stroke undone). */
   clear(): void {
-    this.held = false; this.falling = []; this.hits = [];
+    this.held = false; this.falling = []; this.hits = []; this.asked = [];
     cancelAnimationFrame(this.frame); this.frame = 0;
     this.hooks.redraw();
   }
@@ -104,13 +142,16 @@ export class Shower {
     drawShower(ctx, view, this.falling, this.hits, now);
   }
 
+  /** Whether the waves of landing `h` are on their way to the shores. */
+  private flooding(h: Meteor): boolean { return h.splashed > 0; }
+
   /** Run the shower's frames while a body falls or what landed shows. */
   private run(): void {
     if (!this.frame) this.frame = requestAnimationFrame(() => this.tick());
   }
 
-  /** A frame: bodies begin to fall while held, those due land, and the map is drawn anew (shaken, `shake`); the
-   * frames stop once nothing is left to show. */
+  /** A frame: bodies begin to fall while held, those due land, waves that reached the shores flood them, and the map
+   * is drawn anew (shaken, `shake`); the frames stop once nothing is left to show. */
   private tick(): void {
     this.frame = 0;
     const now = performance.now(), at = this.hooks.where();
@@ -119,32 +160,53 @@ export class Shower {
       this.next += Math.max(EVERY_LEAST_MS, -Math.log(1 - Math.random()) * EVERY_MS);
     }
     if (!this.held || !at) this.next = Math.max(this.next, now);
-    const was = this.falling.length;
+    const busy = this.inAir();
     this.falling = this.falling.filter(m => now < m.born + m.fallMs || (this.land(m, m.born + m.fallMs), false));
-    if (was && !this.falling.length && !this.held) this.hooks.landed();
+    for (const h of this.hits) if (this.flooding(h) && now >= h.splashed + 1000 * WAVE_TRAVEL_S) { h.splashed = -1; this.hooks.flood(h); }
+    if (busy && !this.inAir() && !this.held) this.hooks.landed();
     // (What faded is dropped, and the oldest past the most drawn.)
-    this.hits = this.hits.filter(h => now < h.fade + SHOWER_FADE_MS + CLEAR_MS).slice(-HITS_MOST);
+    this.hits = this.hits.filter(h => this.flooding(h) || now < h.fade + SHOWER_FADE_MS + CLEAR_MS).slice(-HITS_MOST);
     this.hooks.redraw();
     if (this.held || this.falling.length || this.hits.length) this.run();
   }
 
-  /** A body that begins to fall at `born` (ms) at a place drawn evenly over the brush about `at` (squares). */
+  /** A body that begins to fall at `born` (ms) at a place drawn evenly over the brush about `at` (squares); the core
+   * is asked what lies there while it falls. */
   private spawn(at: [number, number], born: number): Meteor {
     const r = this.hooks.radiusM(), sq = this.hooks.squareM(), d = r * Math.sqrt(Math.random()), a = Math.random() * 2 * Math.PI;
     const craterM = Math.max(CRATER_SHARE * r, CRATER_LEAST_M) * (CRATER_SPREAD[0] + (CRATER_SPREAD[1] - CRATER_SPREAD[0]) * Math.random());
     const w = this.radiant + RADIANT_SPREAD * (2 * Math.random() - 1);
-    return {
+    const m: Meteor = {
       at: [at[0] + (d * Math.cos(a)) / sq, at[1] + (d * Math.sin(a)) / sq], craterM, depthM: DEPTH_RADII * craterM,
-      born, fallMs: FALL_MS + FALL_MORE_MS * Math.random(), way: [Math.cos(w), Math.sin(w)], seed: this.seeds++ & 1023, hit: 0, fade: Infinity,
+      born, fallMs: FALL_MS + FALL_MORE_MS * Math.random(), way: [Math.cos(w), Math.sin(w)], seed: this.seeds++ & 1023, hit: 0,
+      wet: null, splashed: 0, fade: Infinity,
     };
+    this.hooks.probe(m.at, p => {
+      if (m.wet !== null) return;
+      const [x0, y0, x1, y1] = p.bounds, cell = (x1 - x0) * (y1 - y0) * sq * sq;
+      m.wet = (p.low !== null && Math.hypot(p.low[0], p.low[1]) * sq < WET_NEAR_M) || p.land < WET_LAND_SHARE * cell;
+    });
+    return m;
   }
 
-  /** Body `m` lands at `t` (ms): its impact goes to the core, and it shows what it left. */
+  /** Body `m` lands at `t` (ms): its impact goes to the core (asking the world to settle after it, every
+   * `SETTLE_EVERY_MS`), and it shows what it left; in the liquid it raises its waves. */
   private land(m: Meteor, t: number): void {
     m.hit = t;
     this.hits.push(m);
-    this.hooks.impact(m);
+    this.asked.push(m);
+    const settle = t - this.settledAt >= SETTLE_EVERY_MS;
+    if (settle) this.settledAt = t;
+    this.hooks.impact(m, settle);
+    if (m.wet) this.splash(m);
     navigator.vibrate?.(Math.round(LANDING_RUMBLE_MS * Math.min(Math.sqrt(m.craterM / LANDING_SHAKE_CRATER_M), 2)));
+  }
+
+  /** Landing `m` struck standing liquid: its waves run out (once). */
+  private splash(m: Meteor): void {
+    if (m.splashed || !m.hit) return;
+    m.splashed = performance.now();
+    this.hooks.waves(m, WAVE_TRAVEL_S);
   }
 
   /** How far the landings that are not spent shake the map at `now`, css px east and south: each a tremor of its own,
