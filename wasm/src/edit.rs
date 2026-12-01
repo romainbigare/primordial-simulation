@@ -4,6 +4,8 @@
 use crate::shown::Area;
 use crate::{give, handed, with, Live};
 use pcore::edit::{Act, Brush, Edit};
+use pcore::space::terrain::SAMPLE_DEPTH;
+use pcore::space::tree::Leaf;
 use pcore::World;
 use serde_json::json;
 
@@ -99,10 +101,18 @@ impl Live {
     }
 }
 
-/// The open liquid of world `before` that is land in world `after`, m²: the sum over the cells of the land each gained
-/// (`contract::lands`, as each world's month start found it).
+/// The open liquid of world `before` that the ground raised buried in world `after`, m²: the sum of the land each cell
+/// gained (`contract::lands`, as each world's month start found it) over the cells one of whose samples edits raised
+/// since `before`. Where the ground was lowered, the liquid that ran into the hollow left land behind that nothing
+/// buried, and it is not counted.
 fn filled(before: &World, after: &World) -> f64 {
-    pcore::contract::lands(after).iter().zip(pcore::contract::lands(before)).map(|(now, was)| (now - was).max(0.0)).sum()
+    let s = after.terrain_samples();
+    let raised = |l: Leaf| l.split(SAMPLE_DEPTH.max(l.depth)).any(|f| {
+        let k = s.index(&f);
+        after.relief.shaped_at(k) > before.relief.shaped_at(k)
+    });
+    let gained = pcore::contract::lands(after).into_iter().zip(pcore::contract::lands(before)).map(|(now, was)| (now - was).max(0.0));
+    after.map.leaves().iter().zip(gained).filter(|&(&l, _)| raised(l)).map(|(_, m2)| m2).sum()
 }
 
 /// What the page's edits read of the cell under the place `x`, `y` (squares from the map's north-west corner), as JSON:

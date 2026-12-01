@@ -381,8 +381,10 @@ export class God {
     if (st.tool.trails) { this.trail = null; this.page.redraw(); }
     if (r.unplanted) this.lastWhy = st.tool.reason(r.unplanted);
     if (r.undo) this.undoable = true;
-    if (r.filled >= FILLED_LEAST_M2) this.note = FILLED;
-    if (st.tool.trails && r.planted > 0) this.note = planted(st.tool, r.planted, r.roots);
+    // (What a stroke did is said only while it is the last: not once another tool is on or another stroke began.)
+    const last = st.tool === this.tool && !this.stroke && !this.resting && !this.ended.length;
+    if (last && r.filled >= FILLED_LEAST_M2) this.note = FILLED;
+    if (last && st.tool.trails && r.planted > 0) this.note = planted(st.tool, r.planted, r.roots);
     this.show();
     if (!this.busy()) this.waiters.splice(0).forEach(f => f());
     if (!r.burnt.length) return;
