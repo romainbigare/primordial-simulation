@@ -50,6 +50,13 @@ const ROUND_LONG_M = vec2f(1000.0, 4000.0);
 // ground's own swing.
 const KEEP_FALL = 0.35; const KEEP_SOFT = 0.05; const STEER_M = vec2f(1000.0, 2000.0); const STEER_LEAST = 0.05;
 const STEER_AGREE = vec2f(0.3, 0.8); const STEER_SHARE = 0.6;
+// A wave's phase turns with the way it runs across (`gully_wave`: a point about a cell from its cell's own point moves
+// by 2 pi `GULLY_PER_CELL` radians of phase for each radian the way turns), so where the fall line that steers it turns within a few of its waves (at a
+// peak, a spur's tip, a saddle) its floors and crests close into sharp lenses and wedges a few pixels wide that no
+// other zoom draws. An octave fades out where the turn of its steering fall line over a wave, times
+// `GULLY_PER_CELL`, passes `TURN_FADE.x`, none of it from `.y`: there its turn moves its phase about as fast as its
+// own wave does.
+const TURN_FADE = vec2f(0.5, 2.0);
 // An octave shows fully from 9 pixels a wave and none under 3: `shows_at` of this share of its wavelength.
 const GULLY_SHOW = 0.444;
 // Loose ground `SOIL_LOOSE_M` deep (less of it from slope `SOIL_STEEP.x` to `.y`: steep ground is cut whatever covers
@@ -232,6 +239,7 @@ fn gullies(e: f32, gg: GullyGround, fall_read: ptr<function, Fall>) -> Gullies {
   let sure = STEER_SHARE * ease(0.0, STEER_LEAST, length(far)) * ease(STEER_AGREE.x, STEER_AGREE.y, along_far);
   let q2 = NORM_SOFT * NORM_SOFT;
   let whole = sqrt(1.0 + q2);
+  let turn = fall_turn(pix_origin + pix_local);
   // The sums `spur` and `fold` are the means of: the profile weighted by each octave's wall slope, and the round wave
   // weighted by that times its length; and `rill`'s, as `spur`'s.
   var sums = vec4f(0.0);
@@ -244,7 +252,10 @@ fn gullies(e: f32, gg: GullyGround, fall_read: ptr<function, Fall>) -> Gullies {
     let shown = shows_at(GULLY_SHOW * wave, e);
     if (shown <= 0.0 || (rill && rill_ground <= 0.0)) { break; }
     // The fall line so far, never back up the ground's; the unit vector across it.
-    let base = mix(gg.slope, fall, sure * ease(STEER_M.x, STEER_M.y, wave));
+    let steer = sure * ease(STEER_M.x, STEER_M.y, wave);
+    let base = mix(gg.slope, fall, steer);
+    // (The squares' fall turns over kilometres: the share it steers takes no turn.)
+    let steady = 1.0 - ease(TURN_FADE.x, TURN_FADE.y, GULLY_PER_CELL * wave * (1.0 - steer) * turn);
     let g = base + keep_falling(base, out.slope, KEEP_FALL);
     let across = vec2f(-g.y, g.x) / max(length(g), 1e-9);
     let w = gully_wave(wave, across, rot, GULLY_STREAM + o, rill);
@@ -264,16 +275,17 @@ fn gullies(e: f32, gg: GullyGround, fall_read: ptr<function, Fall>) -> Gullies {
     let p = gully_profile(c, crisp * (1.0 - SOIL_ROUND * soil), sharp * crisp, max(SHARP_FLOOR, PI * CREASE_PX * e / wave));
     var wall = k * depth * (1.0 - SOIL_SHORT_CUT * soil * ease(SOIL_SHORT_M.x, SOIL_SHORT_M.y, wave)) * w.deep * select(1.0, rill_ground, rill);
     wall = wall / sqrt(1.0 + (wall / WALL_MOST) * (wall / WALL_MOST));
-    let a = shown * wall * wave / (2.0 * PI);
+    let a = shown * steady * wall * wave / (2.0 * PI);
     out.h += a * fork * (p.x - 0.5);
     out.slope += a * (fork * p.y * dc + (p.x - 0.5) * dfork);
-    if (!rill) { sums += shown * wall * fork * vec4f(p.x, 1.0, wave * 0.5 * (1.0 + c), wave); }
-    else { rills += shown * wall * fork * vec2f(p.x, 1.0); }
+    // (A faded octave counts in the means as standing halfway, neither floor nor crest: the octaves left keep their weight.)
+    if (!rill) { sums += shown * wall * fork * vec4f(mix(0.5, p.x, steady), 1.0, wave * mix(0.5, 0.5 * (1.0 + c), steady), wave); }
+    else { rills += shown * wall * fork * vec2f(mix(0.5, p.x, steady), 1.0); }
     // Its wash: how near the floor's middle the point lies, m (near it t = (1 + c) / 2 is about (phase / 2)^2), against
     // its half width spread over the pixel.
     if (wave <= WASH_LONG_M) {
       let line = pale_line(sqrt(0.5 * (1.0 + c)) * wave / PI, WASH_SHARE * wave, e);
-      out.wash = max(out.wash, shown * agree * ease(0.0, WASH_WALL, wall / select(1.0, RILL_K, rill)) * line);
+      out.wash = max(out.wash, shown * steady * agree * ease(0.0, WASH_WALL, wall / select(1.0, RILL_K, rill)) * line);
     }
     wave /= GULLY_STEP;
     k *= GULLY_DECAY;
