@@ -23,8 +23,8 @@ const RELIEF = 2.0; const AMBIENT = 0.30; const LIT_TOP = 1.7;
 // its height over `CAST_REACH_M`, so a knob rises out of the shade before the ground about it and the shade's edge
 // breaks into lit knobs and dark hollows. The edge widens by the knobs' change over `CAST_KNOB_PX` pixels: a knob of a
 // few pixels would break it into a pixel's steps.
-const STEEP_SHADE = 0.6; const STEEP_SLOPES = vec2f(0.03, 0.7);
-const CAST_SHADE = 0.8; const CAST_EDGE = vec2f(-0.10, 0.06); const CAST_REACH_M = 60.0; const CAST_KNOB_PX = 3.0;
+const STEEP_SHADE = 0.5; const STEEP_SLOPES = vec2f(0.03, 0.7);
+const CAST_SHADE = 0.65; const CAST_EDGE = vec2f(-0.10, 0.06); const CAST_REACH_M = 60.0; const CAST_KNOB_PX = 3.0;
 // Ground of one colour over kilometres is not of one tone: the Earth view lightens and darkens it by up to `TONE_SWAY`
 // either way over the noise of the samples' places (rock.wgsl `sample_place`, from hundreds of metres to a kilometre),
 // as a painted map's wash is uneven.

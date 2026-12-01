@@ -17,7 +17,7 @@ const TRUNK_SHARE = 0.5; const STUMP_SHARE = 0.15; const STUMP_MOST_M = 1.4; con
 // The kinds: bare whole trees and shrubs, charred trunks and charred stumps (snags.png, snag_sprites.wgsl: each stands
 // on its foot, the row where its trunk meets the ground); each one's height `SNAG_VARY` either way of its share of the
 // stem's, no taller and no wider than its lattice lets a mark reach (`snag_of`).
-const KIND_TRUNK = 0; const KIND_STUMP = 1; const KIND_BARE = 2;
+const KIND_TRUNK = 0; const KIND_STUMP = 1; const KIND_BARE = 2; const KIND_FELLED = 3;
 const KIND_FROM: array<i32, 2> = array<i32, 2>(TRUNK_FROM, STUMP_FROM);
 const KIND_N: array<i32, 2> = array<i32, 2>(TRUNK_N, STUMP_N);
 const SNAG_VARY = 0.2;
@@ -48,14 +48,20 @@ const BARE_TREES: array<i32, 21> = array<i32, 21>(0, 1, 2, 4, 6, 7, 8, 10, 11, 1
 
 // A dead tree: its kind (-1: none) and sprite (of snags.png, or the tree whose bare twin it is), its height and width,
 // m, its lean, radians, whether it is mirrored (-1) or not (1), its tint, and how charred it is (0..1, a whole tree's).
-struct Snag { kind: i32, s: i32, h: f32, w: f32, lean: f32, mirror: f32, tint: vec3f, char: f32 }
+// A felled tree (`KIND_FELLED`) lies along `fell`, the unit vector (east, south) from its foot to its top: its length is `h`,
+// its girth `w`.
+struct Snag { kind: i32, s: i32, h: f32, w: f32, lean: f32, mirror: f32, tint: vec3f, char: f32, fell: vec2f }
 
 // The dead tree of the cell `id` (fixed in the world), dead for `years`, of plants `tall` m tall, on a
 // lattice whose marks reach `side` m east, west and south of their foot and `north` m north: its kind by how far it
 // has broken down (`BREAK_YEARS`), whether a burn killed it (`burnt`), its sprite, its height, its width (a trunk's or a stump's its stem's,
 // `SQUEEZE_MOST`) and its lean within that box.
-fn snag_of(id: vec2i, years: f32, tall: f32, side: f32, north: f32, burnt: f32) -> Snag {
+fn snag_of(id: vec2i, years: f32, tall: f32, side: f32, north: f32, burnt: f32, fell: vec2f) -> Snag {
   var q: Snag;
+  q.fell = vec2f(0.0);
+  // (A blast's felled trunks lie along the way it threw them, as many of the dead as the share its mean says lies.)
+  let lying = length(fell);
+  if (lying > FELL_LEAST && unit(id, 51) < lying) { return felled_of(id, years, tall, side, north, burnt, fell / lying); }
   let stage = select(years / BREAK_YEARS + BREAK_DRAW * unit(id, 42), 0.0, tall < SHRUB_M);
   let old = min(stage / STUMP_FROM_STAGE, 1.0);
   let r = unit(id, 43);
@@ -87,6 +93,64 @@ fn snag_of(id: vec2i, years: f32, tall: f32, side: f32, north: f32, burnt: f32) 
   q.tint = 1.0 + TINT * (2.0 * unit(id, 50) - 1.0) * vec3f(1.0, 0.4, -0.6);
   q.char = CHARRED * burnt * exp(-years / GREY_YEARS);
   return q;
+}
+
+// A felled trunk is this share of the tree's height long at the least, and up to its whole height (the top breaks off),
+// as thick as `FELL_GIRTH` of its length (a stem of a tall tree is a fortieth of its height thick), no thinner than
+// `FELL_THIN_M`; it lies `FELL_SPREAD` radians either way of the blast's way. With fewer than `FELL_LEAST` of the dead
+// lying, none lie. It tapers to `FELL_TAPER` of its girth at its top.
+const FELL_LEAST = 0.05; const FELL_SHARE = 0.55; const FELL_GIRTH = 0.03; const FELL_THIN_M = 0.04; const FELL_SPREAD = 0.35;
+const FELL_TAPER = 0.55; const NOISE_TRUNK = 330;
+// The tree `tall` m tall of cell `id`, dead `years`, lying along the unit vector `way` (east, south): a trunk drawn as a
+// bar of bark from its foot to where its top broke off, no crown, within the box its lattice lets a mark reach (`side` m
+// east, west and south of its foot, `north` m north).
+fn felled_of(id: vec2i, years: f32, tall: f32, side: f32, north: f32, burnt: f32, way: vec2f) -> Snag {
+  var q: Snag;
+  q.kind = KIND_FELLED;
+  let turn = FELL_SPREAD * (2.0 * unit(id, 52) - 1.0);
+  q.fell = vec2f(cos(turn) * way.x - sin(turn) * way.y, sin(turn) * way.x + cos(turn) * way.y);
+  var len = tall * mix(FELL_SHARE, 1.0, unit(id, 53));
+  len = min(len, 0.9 * min(side, north));
+  q.h = len;
+  q.w = max(FELL_GIRTH * len, FELL_THIN_M);
+  q.mirror = 1.0;
+  q.tint = 1.0 + TINT * (2.0 * unit(id, 50) - 1.0) * vec3f(1.0, 0.4, -0.6);
+  q.char = CHARRED * burnt * exp(-years / GREY_YEARS);
+  return q;
+}
+
+struct SnagSeen { shadow: f32, rgba: vec4f }
+
+// A felled trunk q seen at `d` m (east, south) from its foot, `e` m a pixel: a rounded bar tapering to its top, its bark
+// grooved along it and ragged across it, lit as a cylinder by the sun (`LIGHT`), charred or weathered grey as a standing
+// dead tree's is; and its shadow on the ground beside it, thrown away from the sun, soft. Its coverage is eased over the
+// pixel's width at its edge (rgba: linear, cover; shadow: 0..1).
+fn felled_seen(q: Snag, d: vec2f, e: f32) -> SnagSeen {
+  var out = SnagSeen(0.0, vec4f(0.0));
+  let way = q.fell;
+  let side = vec2f(-way.y, way.x);
+  let along = dot(d, way);
+  let t = clamp(along / q.h, 0.0, 1.0);
+  let across = dot(d, side);
+  let r = 0.5 * q.w * mix(1.0, FELL_TAPER, t);
+  let away = -normalize(LIGHT.xy) * 0.6 * r;
+  let ts = clamp(dot(d - away, way) / q.h, 0.0, 1.0);
+  let ds = length(d - away - way * q.h * ts);
+  out.shadow = 0.5 * (1.0 - smoothstep(0.7 * r, 1.6 * r + e, ds));
+  // (Its top is ragged: the trunk broke.)
+  let rough = noise(vec2f(across, along) / max(0.12 * q.w, 2.0 * e), NOISE_TRUNK).x;
+  let end = q.h * (1.0 + 0.04 * rough) - along;
+  let edge = min(r - abs(across), end);
+  let cover = smoothstep(-e, e, edge) * smoothstep(-e, e, along + r);
+  if (cover <= 0.0) { return out; }
+  let s = clamp(across / max(r, 1e-4), -1.0, 1.0);
+  let n = normalize(vec3f(side * s, sqrt(max(1.0 - s * s, 0.05))));
+  let sun = clamp(dot(n, LIGHT) / LIGHT.z, 0.0, 2.0);
+  let grain = 0.7 + 0.5 * noise(vec2f(along / max(0.4 * q.w, 4.0 * e), across / max(0.06 * q.w, 2.0 * e)), NOISE_TRUNK + 1).x;
+  let wood = mix(vec3f(0.17, 0.14, 0.11), vec3f(0.30, 0.28, 0.25), GREYED) * q.tint;
+  let bark = mix(wood, wood * CHAR_OF_WOOD, q.char) * grain;
+  out.rgba = vec4f(bark * (0.35 + 0.65 * sun), cover);
+  return out;
 }
 
 // Snag q's content box: its width and its height over its foot as shares of its sprite's side.
@@ -122,8 +186,9 @@ fn snag_cast(q: Snag, side: f32) -> Cast { return cast_of(q.h, q.w, tan(q.lean) 
 // foot: its shadow's darkness (as a tree's, models.wgsl `model_shadow`: its sprite cast on the ground, `CROWN_SHADOW`
 // dark, and the contact shade of its stem at its foot: a trunk's or a stump's sprite is all stem), and itself (linear,
 // cover) standing up from the same foot as the map's angled view draws it, turned by its lean about it.
-struct SnagSeen { shadow: f32, rgba: vec4f }
+
 fn snag_seen(q: Snag, d: vec2f, e: f32, side: f32) -> SnagSeen {
+  if (q.kind == KIND_FELLED) { return felled_seen(q, d, e); }
   let w = q.w;
   var out = SnagSeen(0.0, vec4f(0.0));
   let c = snag_cast(q, side);

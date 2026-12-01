@@ -31,7 +31,7 @@ const GLOW_FLICKER = vec2f(0.8, 0.45); const GLOW_FLICKER_PX = 6.0; const GLOW_H
 // within `EMBER_CRACK_W` of it; the embers pulse by `EMBER_PULSE` about their heat at `EMBER_HZ` a second
 // (smouldering wood glows and fades with the air about it: from memory).
 const EMBERS = 0.35; const EMBER_M = 0.6; const EMBER_BED = vec2f(-0.1, 0.6); const EMBER_MEAN = 0.1;
-const EMBER_RGB = vec3f(0.95, 0.25, 0.04);
+const EMBER_RGB = vec3f(0.95, 0.25, 0.04); const EMBER_FAR_FLOOR = 0.1;
 const EMBER_CRACK_M = 0.18; const EMBER_CRACK_W = 0.08; const EMBER_COAL_M = 0.1; const EMBER_PULSE = 0.35;
 const EMBER_HZ = 0.7; const EMBER_NOISE = 23;
 const WISPS = 0.25; const WISP_M = 1.5;
@@ -106,7 +106,9 @@ fn glowing(h: f32) -> vec3f {
 // glows brightest, a dim red halo about it); from afar their mean.
 fn embers_at(at: vec2f, e: f32, time: f32) -> vec3f {
   let near = shows_at(EMBER_CRACK_M, e);
-  let far = EMBER_MEAN * EMBER_RGB;
+  // (From afar the embers are not a red disc: their mean shows in the patches the crust leaves open, `hot_cracks`'s.)
+  let gap = smoothstep(-EVEN_ONE, EVEN_ONE, ragged(at, e, HOT_PATCH_M, 3, HOT_PATCH_NOISE + 7));
+  let far = EMBER_MEAN * mix(EMBER_FAR_FLOOR, 1.0, gap * gap) * EMBER_RGB;
   if (near <= 0.0) { return far; }
   let live = ease(EMBER_BED.x, EMBER_BED.y, noise_l(lat_axes(EMBER_M, vec2f(0.0)), EMBER_NOISE).x);
   let crack = 1.0 - smoothstep(0.0, EMBER_CRACK_W, abs(noise_l(lat_turned(EMBER_CRACK_M, vec2f(0.3)), EMBER_NOISE + 1).x));
