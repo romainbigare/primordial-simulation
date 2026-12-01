@@ -303,6 +303,7 @@ pub(crate) fn build_on(seed: u64, map: Square, terrain: Terrain, (chem, init): (
         events: Vec::new(),
         strikes: Vec::new(),
         heated: Vec::new(),
+        laid: Default::default(),
         scratch: Default::default(),
     };
     world.soil = pcore::soil::of_world(&world);

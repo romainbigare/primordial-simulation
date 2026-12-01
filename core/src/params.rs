@@ -43,7 +43,7 @@ pub struct Config {
     pub edit_runup: f64,
     /// Ground a surge scours at its middle, m per m of its depth (`World::surge`)
     pub edit_scour: f64,
-    /// Thickest ground one surge lays on the land, at its deposit's peak, and the ground laid before over which the next lays 1/e as much, m (`World::scour`)
+    /// Thickest ground one surge lays on the land, at its deposit's peak, and the ground an earlier wave of the stroke laid over which the next lays 1/e as much, m (`World::scour`)
     pub edit_deposit_m: f64,
     /// Depth of a flood's liquid the roots of a stand drown under, m (`edit::surge`)
     pub edit_drown_m: f64,
