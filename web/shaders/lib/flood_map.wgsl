@@ -21,7 +21,7 @@ fn surge_at(q: vec2f, side: f32, layer: i32, e: f32, way: mat2x2f) -> vec4f {
 // (`FLOOD_DRIFT`, a unit vector, east and south): wind slicks (glassy, dark patches of water, mirror-like, beside rougher,
 // paler water), plumes of silt (paler and darker brown streaks that eddies bend), long lines where the current converges
 // that gather foam and rafts of sticks, and the sky's brightness across it. Its small ripples vary in size and way.
-const FLOOD_TINT = vec3f(1.25, 1.0, 0.72); const FLOOD_RIPPLE = 0.9; const FLOOD_GLOSS = 0.9;
+const FLOOD_TINT = vec3f(1.2, 1.04, 0.58); const FLOOD_RIPPLE = 0.9; const FLOOD_GLOSS = 0.9;
 const FLOOD_WOOD_RGB = vec3f(0.13, 0.1, 0.065); const FLOOD_DRIFT = vec2f(0.6, 0.8);
 // The size, m, of the slicks (two scales), of the plumes (along the current and across it, two scales) and of the lines
 // that gather foam and sticks (along and across).
@@ -40,7 +40,7 @@ fn flood_over_water(water: vec3f, p: Spot) -> vec3f {
   // (From far a plume is no narrower than a few pixels, or it would be a speckle: `PLUME_PX`.)
   let sizes = max(PLUME_SIZE_M, PLUME_PX * p.e * vec4f(3.0, 1.0, 1.6, 0.6));
   let plume = 0.65 * noise(vec2f(along / sizes.x, side / sizes.y), NOISE_K + 64).x + 0.35 * noise(vec2f(along / sizes.z, side / sizes.w), NOISE_K + 65).x;
-  let silt = (1.0 + 0.32 * plume) * mix(vec3f(0.92, 0.96, 1.06), vec3f(1.1, 1.0, 0.88), 0.5 + 0.5 * plume) * mix(1.0, 0.8, slick);
+  let silt = (1.0 + 0.32 * plume) * mix(vec3f(0.97, 0.98, 1.0), vec3f(1.06, 1.0, 0.9), 0.5 + 0.5 * plume) * mix(1.0, 0.8, slick);
   // The sky across it: a faint large-scale brightness, stronger in the slicks.
   let sky = 0.55 + 0.9 * (0.5 + 0.5 * noise(p.at / 520.0, NOISE_K + 66).x);
   // Ripples that vary in size (amplitude) and way (a turn of the slope), calm in a slick.
