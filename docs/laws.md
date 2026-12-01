@@ -186,11 +186,10 @@ potential energy of where they lie, so the books close.
      left down the samples' ways to the hollows, the streams and the sea, and the sheet ends. Life reads the cell's
      land (`contract::land`) with the sheet standing, so plants under it drown by the laws of their own cells.
      `World::settle` answers each cell a sheet stands over and its depth (`Settled::flooded`).
-  4. **The channels swell** (`flow::swell`): the liquid laid runs down the samples' ways, summed as the runoff's pass sums
-     it, as its mean flow over the month the next pass runs it, added to `World::discharge`; it fades as the months'
-     passes follow what runs.
+  4. **The channels swell by the pass**: the month's pass sends the sheet down the samples' ways, summed as every pass
+     sums what runs (`World::discharge`), so the channels carry it and its load as any run-off.
   The page draws the sheet from the cell's level (the table's last number, `flow::sheet_levels`) over the ground, muddy
-  (`FLOOD_LOAD`); the channels it swelled carry `FLOOD_LOAD` and the cells the mud laid (`Counters::load_month`).
+  (`FLOOD_LOAD_G` of the page); the cells carry the mud laid (`Counters::load_month`).
   The live page's Tsunami lays one surge a wave (wasm `surge`).
 - **Settling** (`World::settle`): what an edit starts that the laws treat as instant in a month runs at once, with no
   time on the clock. Where the ground was shaped: (a) it is worn (`World::wear_edits`, `World::worn`, `space/shaped.rs`)

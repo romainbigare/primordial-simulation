@@ -1,8 +1,8 @@
 //! A surge of liquid made by an edit (handover.md 11.1: a flood, liquid added): the key liquid laid over the land under
 //! a brush, from the outside node, as a sheet whose surface stands over 0 m at the surge's depth at the brush's
 //! centre, less toward its edge, and over the land only as high as that surface reaches (the run-up: the low ground by
-//! the shore floods deep, the high ground not at all). It fills the ground's pores first, and what stands over them
-//! runs down the ground at once, as the edits settle with no time (`flow::settle`). Its head drowns the plants under
+//! the shore floods deep, the high ground not at all). It fills the ground's pores first, and what stands over them stays
+//! as a sheet (`flow::lay_sheet`) until the month's pass runs it down the ways. Its head drowns the plants under
 //! it (a share of each cell's, `World::drown`: the dead trees stand), and scours the shore and lays what it took on the
 //! high ground (`World::scour`).
 
@@ -12,9 +12,6 @@ use std::collections::BTreeMap;
 
 /// A share of a cell's ground under this is not made a patch of drowned plants: it would only crowd the cell's patches.
 const DROWN_LEAST: f64 = 0.01;
-/// What the liquid of a surge carries, g/m³: a flood is thick with the mud it scoured (a muddy flood carries some tens
-/// to hundreds of g/m³; Kirk 1994, from memory).
-const FLOOD_LOAD: f32 = 100.0;
 
 /// Ground up to this many times as high as a surge's surface is reached by its spray and debris (`Flooded::share`).
 const SPRAY_REACH: f64 = 2.0;
@@ -55,18 +52,18 @@ struct Drowned {
 }
 
 impl World {
-    /// A surge of the key liquid at the brush `b`, its surface standing `Config::edit_runup` × `depth` m over 0 m at the brush's centre, by
-    /// `falloff` of that at a distance d from it (in radii; as `heat`). Over each covered land sample it is as deep as
-    /// its surface stands over the ground there, its head (`Flooded`: none where the ground is higher). The head h
-    /// drowns the share h / (h + `Config::edit_drown_m`) of the plants of the land it covers (`World::drown`; of a
-    /// cell's land, `contract::land`). The ground is scoured and laid (`World::scour`, the samples built again over it).
+    /// The one flood primitive (`Act::Surge`, handover.md 11.3): a surge of the key liquid at the brush `b`, its surface
+    /// standing `Config::edit_runup` × `depth` m over 0 m at the brush's centre, by `falloff` of that at a distance d
+    /// from it (in radii; as `heat`). Over each covered land sample it is as deep as its surface stands over the ground
+    /// there, its head (`Flooded`: none where the ground is higher). The head h drowns the share h / (h +
+    /// `Config::edit_drown_m`) of the plants of the land it covers (`World::drown`; of a cell's land, `contract::land`),
+    /// the dead trees left standing. The ground is scoured and laid (`World::scour`, the samples built again over it).
     /// Each cell then takes the volume of the heads over its samples times its share of land (`contract::land`: the
     /// liquid that stands on it already takes none), from the outside node at its ground temperature, liquid
-    /// (`put_liquid`); the liquid then settles over the ground in no time (`flow::settle`), and the passes of a
-    /// month's start find the world's state from it. It runs down the channels (`flow::swell`). For the page each cell
-    /// keeps the level its surface stood at over its samples (`Counters::flood`, kept `FLOOD_KEPT` in each month's
-    /// pass), the load its channels carry (`FLOOD_LOAD`) and the ground laid on it (`Counters::load_month`). Whether
-    /// any was laid: none where the surface reaches no land.
+    /// (`put_liquid`), and it stands as a sheet (`flow::lay_sheet`): the pores fill first, the rest stays over the ground
+    /// until the month's pass runs it off down the ways to the streams and the sea. `World::settle` answers each cell it
+    /// stands over (`Settled::flooded`). For the page each cell keeps the ground laid on it (`Counters::load_month`).
+    /// Whether any was laid: none where the surface reaches no land.
     pub(crate) fn surge(&mut self, b: Brush, depth: f64) -> bool {
         let Some(liquid) = crate::cover::Parts::of(&self.chem).map(|p| p.liquid) else { return false };
         if depth <= 0.0 {
@@ -94,10 +91,8 @@ impl World {
         let laid = self.scour(&flooded.iter().filter(|f| f.head > 0.0).collect::<Vec<_>>());
         crate::month_start(self);
         let s = self.terrain_samples();
-        let across = s.across;
         let mut heads: BTreeMap<usize, f64> = BTreeMap::new();
         flooded.iter().for_each(|f| *heads.entry(f.cell).or_default() += f.head * s.area(f.k));
-        let runs: Vec<(usize, f64)> = flooded.iter().map(|f| (f.k, f.head * s.area(f.k))).collect();
         let mut mud = vec![0.0f32; n];
         for &(k, m) in &laid {
             let i = self.cell_under(self.sample_place(k, s.across));
@@ -112,15 +107,8 @@ impl World {
         }
         crate::flow::lay_sheet(self, &sheet);
         crate::month_start(self);
-        // (It runs off over the month the next pass runs it: the swell is its mean flow in that month.)
-        let per_m3_s = per_m3 / (self.cfg.days_per_month as f64 * crate::units::DAY);
-        let ran = crate::flow::swell(self, &runs.iter().map(|&(k, m3)| (k, m3 * per_m3_s)).collect::<Vec<_>>());
-        let wet: Vec<usize> = ran.iter().map(|&k| self.cell_under(self.sample_place(k, across))).collect();
         let c = &mut self.counts;
         c.load_month.resize(n, [0.0; 2]);
-        for i in wet {
-            c.load_month[i][0] = FLOOD_LOAD;
-        }
         for i in (0..n).filter(|&i| mud[i] > 0.0) {
             c.load_month[i][1] += mud[i];
         }

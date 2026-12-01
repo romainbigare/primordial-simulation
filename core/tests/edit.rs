@@ -705,8 +705,7 @@ fn over_the_land(w: &World) -> f64 {
 
 /// A surge (`Act::Surge`) drowns the plants under it and moves ground: the cover of a cell at its centre falls (by the
 /// share the brush covers of it, by the share its head drowns), the ground it scoured is laid again (the edits shaped
-/// no ground in all: what is taken is laid, substance by substance), some samples are lower and some higher, a pulse of the liquid runs down the channels
-/// (`World::discharge`), and the books are kept.
+/// no ground in all: what is taken is laid, substance by substance), some samples are lower and some higher, and the books are kept.
 #[test]
 fn a_surge_drowns_the_plants_and_lays_again_the_ground_it_scoured() {
     let mut w = small_world();
@@ -715,13 +714,12 @@ fn a_surge_drowns_the_plants_and_lays_again_the_ground_it_scoured() {
     worldgen::testkit::cover(&mut w, i, 2.0);
     let mass = |w: &World| w.life.cover(i).mol.iter().flatten().sum::<f64>();
     let [x0, y0, x1, y1] = w.map.bounds(i);
-    let (books, before, flux) = (Books::now(&w), mass(&w), w.discharge.iter().map(|&q| q as f64).sum::<f64>());
+    let (books, before) = (Books::now(&w), mass(&w));
     assert_eq!(w.edit(&[Edit { place: [(x0 + x1) / 2.0, (y0 + y1) / 2.0], act: Act::Surge { radius_m: 0.4 * w.map.side, depth_m: over_the_land(&w) } }]), [true]);
     books.assert_kept(&w, 1e-9);
     assert!(mass(&w) < 0.8 * before, "the plants of the cell weigh {} of {before}", mass(&w));
     assert!(shaped(&w).abs() < 1e-6 * w.map.side.powi(2), "the ground moved made or lost {} m3", shaped(&w));
     assert!(w.relief.shaped.iter().any(|&m| m < 0.0) && w.relief.shaped.iter().any(|&m| m > 0.0), "ground was scoured and laid");
-    assert!(w.discharge.iter().map(|&q| q as f64).sum::<f64>() > flux, "the channels swelled");
 }
 
 /// A flood kills plants like a clearing, but the walls of the tall ones stand dead (`World::drown`, `Config::edit_stand`
@@ -787,4 +785,23 @@ fn a_surge_leaves_a_sheet_that_the_next_month_runs_off() {
     assert!(stands(&w) > 0, "no sheet stands over the flooded land");
     pcore::step(&mut w);
     assert_eq!(stands(&w), 0, "the sheet still stands after the month's pass");
+}
+
+/// The sheet a surge leaves runs down the ways in the next month's pass: the channels carry more than in a month of a
+/// world with no surge (`World::discharge`).
+#[test]
+fn the_sheet_of_a_surge_swells_the_channels_when_it_runs_off() {
+    let flux = |surge: bool| {
+        let mut w = small_world();
+        if surge {
+            let i = inland(&w);
+            let [x0, y0, x1, y1] = w.map.bounds(i);
+            let depth = over_the_land(&w);
+            assert_eq!(w.edit(&[Edit { place: [(x0 + x1) / 2.0, (y0 + y1) / 2.0], act: Act::Surge { radius_m: 0.4 * w.map.side, depth_m: depth } }]), [true]);
+            w.settle();
+        }
+        pcore::step(&mut w);
+        w.discharge.iter().map(|&q| q as f64).sum::<f64>()
+    };
+    assert!(flux(true) > flux(false), "the channels carry no more after a surge");
 }
