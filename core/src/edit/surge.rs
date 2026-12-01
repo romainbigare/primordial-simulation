@@ -14,21 +14,40 @@ use std::collections::BTreeMap;
 const DROWN_LEAST: f64 = 0.01;
 /// The share of a surge's level over 0 m that stays over a cell after each month's pass (`Counters::flood`): the
 /// flood's recession, which the page draws the sheet's edge by.
-pub(crate) const FLOOD_KEPT: f32 = 0.5;
+pub(crate) const FLOOD_KEPT: f32 = 0.1;
 /// What the liquid of a surge carries, g/m³: a flood is thick with the mud it scoured (a muddy flood carries some tens
 /// to hundreds of g/m³; Kirk 1994, from memory).
-const FLOOD_LOAD: f32 = 400.0;
+const FLOOD_LOAD: f32 = 100.0;
+
+/// Ground up to this many times as high as a surge's surface is reached by its spray and debris (`Flooded::share`).
+const SPRAY_REACH: f64 = 2.0;
+/// The share of the plants the spray and debris kill at the limit of the flood, falling to none at `SPRAY_REACH`.
+const SPRAY_KILL: f64 = 0.6;
 
 /// A land sample a surge floods (`World::surge`): its place among the samples, its cell, its centre in squares, its
-/// distance from the brush's centre in radii, its height over 0 m, m, and the depth of the surge's sheet over it
-/// (its head), m.
+/// distance from the brush's centre in radii, its height over 0 m, m, the height of the surge's surface over it, m,
+/// and the depth of the sheet over it (its head, m; none where the ground stands higher: spray and debris reach it).
 pub(super) struct Flooded {
     pub k: usize,
     pub cell: usize,
     pub place: [f64; 2],
     pub d: f64,
     pub h: f64,
+    pub level: f64,
     pub head: f64,
+}
+
+impl Flooded {
+    /// The share of the plants over the sample that die: the sheet's head h of h / (h + `edit_drown_m`), and where the
+    /// ground stands higher than the surface, `SPRAY_KILL` falling to none from the surface's level to `SPRAY_REACH`
+    /// times it, so the damage fades inland.
+    fn share(&self, drown_m: f64) -> f64 {
+        if self.head > 0.0 {
+            self.head / (self.head + drown_m)
+        } else {
+            SPRAY_KILL * ((SPRAY_REACH * self.level - self.h) / self.level).clamp(0.0, 1.0)
+        }
+    }
 }
 
 /// What a surge's head does to one cell: the land under it its head drowns, m² weighted by the share each sample's head
@@ -68,16 +87,16 @@ impl World {
         for c in self.covered(b, s.across) {
             let level = self.cfg.edit_runup * depth * falloff(c.d);
             surface[c.cell] += level * s.area(c.k) / area[c.cell];
-            if s.h[c.k] > 0.0 && level > s.h[c.k] {
-                flooded.push(Flooded { k: c.k, cell: c.cell, place: c.place, d: c.d, h: s.h[c.k], head: level - s.h[c.k] });
+            if s.h[c.k] > 0.0 && SPRAY_REACH * level > s.h[c.k] {
+                flooded.push(Flooded { k: c.k, cell: c.cell, place: c.place, d: c.d, h: s.h[c.k], level, head: (level - s.h[c.k]).max(0.0) });
             }
         }
         drop(s);
-        if !flooded.iter().any(|f| crate::contract::land(self, f.cell) > 0.0) {
+        if !flooded.iter().any(|f| f.head > 0.0 && crate::contract::land(self, f.cell) > 0.0) {
             return false;
         }
         self.drown_under(&flooded);
-        let laid = self.scour(&flooded);
+        let laid = self.scour(&flooded.iter().filter(|f| f.head > 0.0).collect::<Vec<_>>());
         crate::month_start(self);
         let s = self.terrain_samples();
         let across = s.across;
@@ -124,7 +143,7 @@ impl World {
         let mut drowned: BTreeMap<usize, Drowned> = BTreeMap::new();
         for f in flooded {
             let d = drowned.entry(f.cell).or_insert(Drowned { m2: 0.0, nearest: (f64::INFINITY, f.place) });
-            d.m2 += s.area(f.k) * f.head / (f.head + self.cfg.edit_drown_m);
+            d.m2 += s.area(f.k) * f.share(self.cfg.edit_drown_m);
             if f.d < d.nearest.0 {
                 d.nearest = (f.d, f.place);
             }

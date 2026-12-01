@@ -154,7 +154,7 @@ const LOADED_WATER = vec3f(0.14, 0.11, 0.05); const LOAD_HALF = 50.0;
 // The water of a tsunami's flood, one look for the wave that carries it (wave.wgsl) and the water it leaves standing on
 // the land (live_map.wgsl): thick with mud, `FLOOD_RGB` (linear) where it is seen as the wave's turbid body, and as the
 // map's water it carries `FLOOD_LOAD_G` g/m³ (core/src/edit/surge.rs `FLOOD_LOAD`).
-const FLOOD_RGB = vec3f(0.15, 0.13, 0.085); const FLOOD_LOAD_G = 400.0;
+const FLOOD_RGB = vec3f(0.15, 0.13, 0.085); const FLOOD_LOAD_G = 100.0;
 fn loaded_k(k: vec3f, load: f32) -> vec3f { return k + LOAD_ATTENUATION * load; }
 // The light `deep` that comes back from water too deep to show its bed, carrying `load` g/m³.
 fn loaded_deep(deep: vec3f, load: f32) -> vec3f { return mix(deep, LOADED_WATER, load / (load + LOAD_HALF)); }
