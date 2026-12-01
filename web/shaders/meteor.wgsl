@@ -1,4 +1,4 @@
-// uses: draw.wgsl water.wgsl flame.wgsl splash.wgsl
+// uses: draw.wgsl water.wgsl flame.wgsl splash.wgsl blast.wgsl shock.wgsl
 // The Meteor shower over the map (web/src/brush-meteor.ts, meteor.ts), drawn on a canvas of its own while bodies fall
 // or what they left still shows, as a camera in the air sees it. All of it is made here from noise, fixed to the world
 // (its places in m), so nothing slides as the view moves. Light is worked in linear light and the sun is the map's own
@@ -38,7 +38,9 @@ struct Shower {
 const NOISE_K = 1301;
 // Of all drawn here, no pixel is covered more than this, and than the second in a view inside a blast: the ground
 // shows through.
-const COVER_MOST = 0.75; const NEAR_MOST = 0.45;
+const COVER_MOST = 0.93; const NEAR_MOST = 0.45;
+// The cloud's shadow on the ground is this dark at its densest.
+const SHADOW_DARK = 0.5;
 // The light of the sun and of the sky on a cloud lit flat (`LIGHT`, as the map lights flat ground), linear.
 const SUN_RGB = vec3f(1.0, 0.96, 0.9); const SKY_RGB = vec3f(0.55, 0.62, 0.75); const SKY_SHARE = 0.35;
 // What the clouds reflect, linear: the soot of a fireball, dust, a body's fresh smoke, its old smoke, white spray and steam.
@@ -121,7 +123,8 @@ fn falling(p: vec2f, k: i32, e: f32, time: f32) -> Seen {
   let sa = clamp(dot(p - sh.xy, spath) / (slen * slen), 0.0, 1.0);
   let sd = length(p - sh.xy - sa * spath);
   let swide = rh * (TRAIL_WIDE.x + 0.5 * TRAIL_WIDE.y) * (1.0 + 2.0 * sa);
-  out.cover = vec4f(0.0, 0.0, 0.0, TRAIL_SHADOW * exp(-sd * sd / (swide * swide)) * (1.0 - ease(0.2, 0.6, sa)) * ease(0.0, 0.15, u) + 0.35 * exp(-sd * sd / (1.5 * rh * rh)) * (1.0 - ease(0.0, 0.05, sa)) * u);
+  let sn = noise(vec2f(sa * slen / (6.0 * rh), sd / swide * 2.0), NOISE_K + 70 + seed % 8).x;
+  out.cover = vec4f(0.0, 0.0, 0.0, TRAIL_SHADOW * clamp(0.75 + 0.6 * sn, 0.0, 1.3) * exp(-sd * sd / (swide * swide)) * (1.0 - ease(0.2, 0.6, sa)) * ease(0.0, 0.15, u) + 0.35 * exp(-sd * sd / (1.5 * rh * rh)) * (1.0 - ease(0.0, 0.05, sa)) * u);
   let rel = p - h.xy;
   let along = dot(rel, dir);
   let across = dot(rel, side);
@@ -171,18 +174,12 @@ fn falling(p: vec2f, k: i32, e: f32, time: f32) -> Seen {
 // The flash: its light at the strike for e^-(t / `FLASH_S`), a glow `FLASH_RADII` crater radii wide (the bloom over the
 // whole view is the Jolt's, jolt.ts).
 const FLASH_S = 0.06; const FLASH_RADII = 1.2;
-// The shock front: running out this many crater radii a second, seen for this long, s, this wide, radii; the dust it
-// kicks up reaches `KICK_RADII` radii and settles over e^-(t / `KICK_S`), s.
-const SHOCK_RADII_S = 8.0; const SHOCK_S = 1.2; const SHOCK_WIDE = 0.12; const KICK_RADII = 9.0; const KICK_S = 4.0;
-// The fireball: at first this many crater radii, swelling to this many more over e^-(t / `BALL_SWELL_S`); its middle
-// rising this many radii over e^-(t / `BALL_RISE_S`); its heat cooling by e^-(t / `BALL_COOL_S`); soot fills it over
-// `SOOT_S` s; its billows roll out from its middle by this share of its radius a second; its underside is lit by the fire
-// below for e^-(t / `UNDER_LIT_S`), s.
-const BALL_R = vec2f(0.8, 2.6); const BALL_SWELL_S = 0.3; const BALL_RISE = 3.0; const BALL_RISE_S = 2.5; const BALL_COOL_S = 0.8;
-const SOOT_S = 1.6; const ROLL = 0.12; const UNDER_LIT_S = 5.0;
-// The cloud lasts this long, s, thinning out; a view no taller than `NEAR_RADII` crater radii sees it thin faster (the
-// camera is in it), down to `NEAR_COVER` of its cover.
-const CLOUD_S = 22.0; const NEAR_RADII = 10.0; const NEAR_COVER = 0.3; const NEAR_LIGHT = 0.12;
+// The fireball: its heat cools by e^-(t / `BALL_COOL_S`), s; soot fills it over `SOOT_S` s; the fire on the ground lights
+// the cloud from below for e^-(t / `UNDER_LIT_S`), s (lib/blast.wgsl).
+const BALL_COOL_S = 0.8; const SOOT_S = 1.6; const UNDER_LIT_S = 4.0;
+// The cloud lasts this long, s, thinning out from `CLOUD_FADE` of it; a view no taller than `NEAR_RADII` crater radii sees it
+// thin faster (the camera is in it), down to `NEAR_COVER` of its cover.
+const CLOUD_S = 40.0; const CLOUD_FADE = 0.35; const NEAR_RADII = 10.0; const NEAR_COVER = 0.3; const NEAR_LIGHT = 0.12;
 fn landing(p: vec2f, k: i32, e: f32, time: f32) -> Seen {
   var out = Seen(vec3f(0.0), vec4f(0.0));
   let c = shower.hit[k];
@@ -209,75 +206,20 @@ fn landing(p: vec2f, k: i32, e: f32, time: f32) -> Seen {
     out.cover = w.cover;
     return out;
   }
-  // On the ground, under the clouds: the shock front, a thin bright ring of compressed air racing out, a faint dark
-  // band behind it, and the dust it kicks up off the ground in a ragged band that lingers and drifts.
-  var ground = vec4f(0.0);
-  var cloud = vec4f(0.0);
-  let front = 1.0 + SHOCK_RADII_S * age;
-  let passing = 1.0 - ease(0.0, SHOCK_S, age);
-  let ragged = fbm(rel / (0.6 * rc) - shower.wind.xy * clock / (0.6 * rc), NOISE_K + 80 + seed % 16, octaves_of(0.6 * rc, e));
-  if (passing > 0.0) {
-    let x = (d - front) / SHOCK_WIDE;
-    out.light += vec3f(0.85, 0.85, 0.82) * 0.12 * exp(-x * x) * passing;
-    ground = vec4f(0.0, 0.0, 0.0, 0.1 * exp(-(x + 1.5) * (x + 1.5)) * passing);
-  }
-  // (The dust: risen where the front has passed, thickest just behind it, out to `KICK_RADII`, settling over `KICK_S`.)
-  let behind = front - d;
-  let kick = ease(0.0, 0.6, behind) * exp(-max(behind - 0.6, 0.0) / 1.8) * (1.0 - ease(0.6 * KICK_RADII, KICK_RADII, d))
-    * clamp(0.55 + 0.75 * ragged.x, 0.0, 1.3) * exp(-clock / KICK_S) * ease(1.0, 1.6, d);
-  if (kick > 0.002) {
-    let a = (1.0 - exp(-1.2 * kick)) * thin;
-    cloud = vec4f(lit(DUST_RGB, dome_normal(vec2f(0.0), ragged.yz / 0.6, 0.15)) * a, a);
-  }
-  // The fireball: a blinding white ball that swells fast to many crater radii, rolling and boiling (its billows warped
-  // by slower noise, lit from within where they open and in their own shadow in their folds), rising and filling with
-  // soot into a towering dark cloud of dust and smoke, its underside lit orange by the fire below for a while, flattening
-  // into a cap over a stem as it rises, drifting with the wind.
-  let rb = rc * (BALL_R.x + BALL_R.y * (1.0 - exp(-clock / BALL_SWELL_S)) + 0.08 * clock);
-  let rise = rc * BALL_RISE * (1.0 - exp(-clock / BALL_RISE_S));
-  let mid = vec2f(0.0, -MAP_VIEW.y * rise) + shower.wind.xy * clock;
-  let flat = mix(1.0, 0.65, ease(0.8, 4.0, clock));
-  let qb = (rel - mid) / vec2f(rb * mix(1.0, 1.25, ease(0.8, 4.0, clock)), rb * flat);
-  let rr = length(qb);
-  if (rr < 1.9) {
-    let cellb = 0.3 * rb;
-    let oct = octaves_of(cellb, e);
-    // (Rolling: the billows on its top run out from its middle as it rises, and boil.)
-    let roll = qb * (1.0 - ROLL * min(clock, 3.0)) * (rb / cellb);
-    let warp = fbm(0.5 * roll + vec2f(0.4 * clock, -0.3 * clock), NOISE_K + 31 + seed % 16, max(oct - 2, 1));
-    let nb = fbm(roll + 0.5 * vec2f(warp.x, fbm(0.5 * roll + vec2f(5.2, 1.3), NOISE_K + 32 + seed % 16, max(oct - 2, 1)).x) + vec2f(0.0, 0.3 * clock), NOISE_K + 30 + seed % 16, oct);
-    let body = 1.0 - rr + 0.4 * nb.x;
-    let dens = ease(0.0, 0.6, body);
-    if (dens > 0.0) {
-      let hot = exp(-clock / BALL_COOL_S);
-      // (Inside: hottest in its middle and where its billows open, cooler and sooty in their folds.)
-      let heat = hot * (1.7 - 1.2 * rr * rr) + 0.6 * nb.x * exp(-clock / 2.0);
-      let soot = ease(0.15, SOOT_S, clock) * (0.55 + 0.45 * ease(-0.3, 0.6, rr - 0.6 * nb.x));
-      let fire = clamp(heat, 0.0, 1.3) * (1.0 - 0.9 * soot);
-      let nrm = dome_normal(qb, nb.yz * (rb / cellb), 0.25);
-      let albedo = mix(SOOT_RGB, DUST_RGB, ease(1.5, 8.0, clock));
-      // (Its underside, toward the ground, lit by the fire below while it burns.)
-      let under = ease(-0.2, 0.9, qb.y) * exp(-clock / UNDER_LIT_S) * ease(0.5, 1.5, clock);
-      let a = clamp(dens * mix(0.85, 1.0, soot), 0.0, 1.0) * thin;
-      let rgb = lit(albedo, nrm) + flame_rgb(fire) * fire * 3.0 * exposure + flame_rgb(0.55) * under * 0.5 * (0.6 + 0.4 * nb.x) * exposure;
-      cloud = over(vec4f(rgb * a, a), cloud);
-    }
-  }
-  // The stem: from the crater up to the cap, narrower, turbulent, of dust and smoke.
-  let zt = -(rel.y - shower.wind.y * clock * 0.5) / (MAP_VIEW.y * rc);
-  if (clock > 0.4 && zt > -0.3 && zt < rise / rc) {
-    let half = 0.3 * rb / rc + 0.1 * zt;
-    let xs = (rel.x - shower.wind.x * clock * clamp(zt * rc / max(rise, 1.0), 0.0, 1.0)) / rc;
-    let nst = fbm(vec2f(xs, zt + 0.6 * clock) * 2.5, NOISE_K + 50 + seed % 16, octaves_of(0.4 * rc, e));
-    let col = exp(-(xs * xs) / (half * half)) * clamp(0.6 + 0.7 * nst.x, 0.0, 1.3) * ease(0.4, 1.4, clock) * ease(-0.3, 0.2, zt);
-    let a = (1.0 - exp(-1.6 * col)) * thin;
-    let nrm = normalize(vec3f(clamp(xs / half, -1.0, 1.0) * 0.8 - 0.3 * nst.y, -0.2, 0.6));
-    let rgb = lit(mix(SOOT_RGB, DUST_RGB, 0.6), nrm) + flame_rgb(0.6) * exp(-zt / 0.5) * exp(-clock / UNDER_LIT_S) * 0.7 * exposure;
-    cloud = over(cloud, vec4f(rgb * a, a));
-  }
-  // The cloud thins out at the end of its life.
-  let fade = 1.0 - ease(0.4 * CLOUD_S, CLOUD_S, clock);
-  out.cover = over(cloud * fade, ground);
+  // On the ground, under the cloud: the shock's band of dust and the cloud's shadow.
+  let front = shock(rel, rc, clock, seed, e);
+  out.light += front.light * exposure;
+  let b = blast_for(rc, clock, e, seed);
+  let fade = 1.0 - ease(CLOUD_FADE * CLOUD_S, CLOUD_S, clock);
+  let shade = blast_shadow(rel, b) * SHADOW_DARK * thin * fade;
+  let ground = over(front.cover * thin, vec4f(0.0, 0.0, 0.0, shade));
+  // The cloud: a fireball that cools, blackens with soot, and rises into a column under a billowing cap.
+  let jitter = fract(sin(dot(floor(pix_local / e), vec2f(12.9898, 78.233))) * 43758.5453);
+  let hot = exp(-clock / BALL_COOL_S);
+  let soot = ease(0.15, SOOT_S, clock);
+  let under = exp(-clock / UNDER_LIT_S) * ease(0.5, 1.5, clock);
+  let cloud = blast_march(rel, b, hot, soot, under, exposure, jitter) * thin * fade;
+  out.cover = over(cloud, ground);
   return out;
 }
 
