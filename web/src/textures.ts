@@ -7,14 +7,16 @@
 // shows them at once.
 import { Draw, Format, Gpu, Pass, Texture, Uniforms, notMade } from './gpu';
 import { Kinds, PLANES_DOWN, half, patchLayer } from './canopy';
-import { LATTICES, REACH, ROWS_MOST, STAND } from './lattices';
+import { BOX_STEPS, BOX_STEPS_FELLED, FELL_REACH, LATTICES, REACH, ROWS_MOST, STAND, STANDS } from './lattices';
 import { groundDetail } from './detail';
 
 /** Of the uniforms of cover.wgsl (`Cover`) and of cover_field.wgsl (`CoverLook`), four-wide members. */
 const COVER_VEC4S = 4 + 3 * LATTICES.length, LOOK_VEC4S = 3;
 /** The cells a pixel looks at about its own along each axis (lib/cells.wgsl `MARK_MARGIN`: the farthest a mark reaches,
  * canopy.ts `REACH`), and one more for a pixel at the draw's far edge. */
-const MARK_MARGIN = Math.max(...REACH), MARK_SPARE = 1;
+export const MARK_SPARE = 1;
+/** The cells a pixel looks at about its own along each axis on lattice `l` (cells.wgsl `margin`): the farthest a mark reaches, `REACH`, and on the trees' lattice where trunks lie felled `FELL_REACH`. */
+export const markMargin = (l: number, felled: boolean) => (l === STANDS && felled ? FELL_REACH : REACH[l]);
 /** The words a mark is kept in, a texture each (lib/cells.wgsl `MARK_WORDS`), and their bindings; and the binding of the
  * cells whose marks reach each cell (lib/cells.wgsl `marks_reach`). */
 const MARK_BINDINGS = [5, 6, 7, 22], REACH_BINDING = 23;
@@ -121,7 +123,7 @@ export class CoverMarks {
       const g = [m.at[0] / a, m.at[1] / a], frac = g.map(v => v - Math.floor(v));
       const rows = Math.min(Math.max(Math.ceil((STAND * k.tallest[l]) / a) - REACH[l], 0), ROWS_MOST);
       // The cells about the view's: from `MARK_MARGIN` before its first to the rows a plant stands in past its last.
-      const span = (c: number, n: number) => (shown[l] > 0 ? Math.floor(frac[c] + size[c] / a) + 1 + 2 * MARK_MARGIN + MARK_SPARE + n : 0);
+      const span = (c: number, n: number) => (shown[l] > 0 ? Math.floor(frac[c] + size[c] / a) + 1 + 2 * markMargin(l, k.felled) + MARK_SPARE + n : 0);
       const cells = { cols: span(0, 0), rows: span(1, rows), row };
       row += cells.rows;
       return { a, base: g.map(Math.floor), frac, rows, cells };
@@ -135,7 +137,7 @@ export class CoverMarks {
     }
     const u = new Uniforms(COVER_VEC4S).vec4(...m.at, m.mpp).vec4(m.seenMpp, m.slope).vec4(...k.walls, k.planes.kinds).vec4(...grids.map(g => g.cells.row));
     grids.forEach(g => u.vec4(...g.frac, g.a, g.rows));
-    grids.forEach((_, l) => u.vec4(REACH[l]));
+    grids.forEach((_, l) => u.vec4(REACH[l], markMargin(l, k.felled), l === STANDS && k.felled ? BOX_STEPS_FELLED : BOX_STEPS));
     grids.forEach(g => u.ivec4(...g.base));
     const binds: Draw['binds'] = { ...m.land, ...this.fieldBinds(gpu, m.seenMpp), 1: u.buffer, 4: this.tableTex!, 20: detail, 21: 'tile' };
     const key = [inputs, this.version, new Uint32Array(u.buffer).join(), shown.join(), m.rect.join()].join('|');

@@ -28,7 +28,7 @@ window.__ew = { map, vegetation, fire, god, setGod, godTool: label => godClasses
   get world() { return world; }, get live() { return live; }, get land() { return land; }, get playing() { return playing; },
   setLayer, togglePlay, setSpeed(s) { live && live.rate(s); },
   open: u => fetch(u).then(r => r.arrayBuffer()).then(openSaved),
-  lattices: { LATTICES, REACH, STAND, ROWS_MOST, MARK_MARGIN, MARK_SPARE, PLANES_DOWN, GROUPS } };
+  lattices: { LATTICES, REACH, STAND, ROWS_MOST, markMargin, MARK_SPARE, PLANES_DOWN, GROUPS } };
 `;
 /** Where the hooks go: the end of the page's script (web/build.mjs). */
 const SCRIPT_END = '})();\n</script>';

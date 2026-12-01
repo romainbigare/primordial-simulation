@@ -21,7 +21,9 @@ struct Cover {
   // Of each lattice: its cell at the draw's corner (its fraction; its whole number is `base`), its cell's side, m, and
   // the rows south of a pixel a plant on it may stand in.
   grid: array<vec4f, COVER_LATTICES>,
-  // Of each lattice: the cells a mark reaches from its own (x; canopy.ts `REACH`).
+  // Of each lattice: the cells a mark reaches from its own (x; canopy.ts `REACH`), and the cells about the view whose marks
+  // are decided and the cells a pixel looks at about its own (y: that, or where trunks lie felled, `FELL_REACH`), and the steps of a cell
+  // a box counts its extents in (z).
   reach: array<vec4f, COVER_LATTICES>,
   base: array<vec4i, COVER_LATTICES>,
 }
@@ -41,8 +43,8 @@ const MARK_WORDS = 4;
 // a word of four bytes a texel.
 @group(0) @binding(23) var marks_reach: texture_2d<f32>;
 // The cells a pixel looks at reach this many before the cell that holds the draw's corner (the farthest a mark reaches,
-// canopy.ts `REACH`).
-const MARK_MARGIN = 2;
+// textures.ts `markMargin`).
+fn margin(l: i32) -> i32 { return i32(cover.reach[l].y); }
 
 // A cheaper hash for the first look at a cell (`lowbias`): one word, read as three of 11, 11 and 10 bits.
 fn place(c: vec2i, k: i32) -> vec3f {
@@ -95,7 +97,7 @@ fn word_of(b: vec4f) -> u32 {
 }
 
 // The texel of the marks' textures that holds cell k of lattice l (counted from its base).
-fn mark_texel(l: i32, k: vec2f) -> vec2i { return vec2i(k) + vec2i(MARK_MARGIN, MARK_MARGIN + i32(cover.rows[l])); }
+fn mark_texel(l: i32, k: vec2f) -> vec2i { return vec2i(k) + vec2i(margin(l), margin(l) + i32(cover.rows[l])); }
 
 // The foot of the mark of cell k of lattice l, m from the draw's corner: its place in its cell (`place`).
 fn mark_foot(l: i32, k: vec2f) -> vec2f {
@@ -106,15 +108,15 @@ fn mark_foot(l: i32, k: vec2f) -> vec2f {
 // The cells about cell k of lattice l whose marks may reach a pixel in it: of the cells a pixel would look at (its
 // lattice's reach each way, `cover.reach`, and the rows south its tallest plants stand in), those whose mark
 // stands and whose box (`mark_box`) meets the cell, within a pixel. Their least and most offsets across and down, each
-// `REACH_BIAS` more, in four bits each over a first bit of 1; 0 where none reaches. A function of the decided marks
+// `REACH_BIAS` more, in five bits each over a first bit of 1; 0 where none reaches. A function of the decided marks
 // alone, so it is worked out once a frame for each cell in view (reach.wgsl) and read by each pixel (cover.wgsl
 // `lattice`).
-const REACH_BIAS = 8;
+const REACH_BIAS = 16;
 fn reach_of(l: i32, k: vec2f) -> u32 {
   let g = cover.grid[l];
   let side = g.z;
   let e = cover.seen.x;
-  let r = i32(cover.reach[l].x);
+  let r = margin(l);
   // The lattice's own rows of the marks' textures: a cell past them is not decided.
   let size = vec2i(textureDimensions(marks_kind));
   let first = i32(cover.rows[l]);
@@ -132,14 +134,14 @@ fn reach_of(l: i32, k: vec2f) -> u32 {
       if (t.x < 0 || t.x >= size.x || t.y < first || t.y >= last) { continue; }
       if (word_of(textureLoad(marks_kind, t, 0)) == 0u) { continue; }
       let foot = mark_foot(l, c);
-      if (!box_meets(word_of(textureLoad(marks_box, t, 0)), lo - foot, hi - foot, side, e)) { continue; }
+      if (!box_meets(word_of(textureLoad(marks_box, t, 0)), lo - foot, hi - foot, l, e)) { continue; }
       least = min(least, vec2i(i, j));
       most = max(most, vec2i(i, j));
     }
   }
   if (most.x < least.x) { return 0u; }
   let b = vec4u(vec4i(least, most) + REACH_BIAS);
-  return 1u | (b.x << 1u) | (b.y << 5u) | (b.z << 9u) | (b.w << 13u);
+  return 1u | (b.x << 1u) | (b.y << 6u) | (b.z << 11u) | (b.w << 16u);
 }
 
 // The cells about a pixel's to look at for marks that reach it (`reach_of`): the least and most offsets across and
@@ -148,7 +150,7 @@ struct Reach { least: vec2i, most: vec2i }
 fn reach_at(l: i32, k: vec2f) -> Reach {
   let w = word_of(textureLoad(marks_reach, mark_texel(l, k), 0));
   if (w == 0u) { return Reach(vec2i(0), vec2i(-1)); }
-  let b = vec4i(vec4u(w >> 1u, w >> 5u, w >> 9u, w >> 13u) & vec4u(15u)) - REACH_BIAS;
+  let b = vec4i(vec4u(w >> 1u, w >> 6u, w >> 11u, w >> 16u) & vec4u(31u)) - REACH_BIAS;
   return Reach(b.xy, b.zw);
 }
 
@@ -163,7 +165,7 @@ fn decided(l: i32, k: vec2f, d: vec2f, e: f32) -> Seen {
   let code = word_of(textureLoad(marks_kind, t, 0));
   if (code == 0u) { return none; }
   let box = word_of(textureLoad(marks_box, t, 0));
-  if (!box_holds(box, d, cover.grid[l].z, e)) { return none; }
+  if (!box_holds(box, d, l, e)) { return none; }
   let w = word_of(textureLoad(marks_shows, t, 0));
   let q = vec3f(vec3u(w, w >> 7u, w >> 14u) & vec3u(127u)) / SHOWS_STEPS;
   return Seen(code, q.x, f32(w >> 21u) * DEPTH_STEP_M, q.y * LIGHT_MOST, q.z * LIGHT_MOST, f32((box >> 24u) & 15u) / LOOK_STEPS, f32(box >> 28u) / LOOK_STEPS);
@@ -176,17 +178,17 @@ fn dead_months(b: f32) -> f32 { return round(b * 255.0) - 1.0; }
 // (mark.wgsl `ground_shares`, its bytes as they are), read only where a plant stands there.
 fn decided_ground(l: i32, k: vec2f) -> vec4f { return textureLoad(marks_snow, mark_texel(l, k), 0); }
 
-// A box (mark.wgsl `mark_box`) counts its extents in steps of its cell's side over this.
-const BOX_STEPS = 12.0;
+// A box (mark.wgsl `mark_box`) counts its extents in steps of its cell's side over `box_steps` (six bits each, 63 steps
+// at most): 12, and where trunks lie felled on the trees' lattice, so reach `FELL_REACH` cells, coarser (textures.ts `boxSteps`).
+fn box_steps(l: i32) -> f32 { return cover.reach[l].z; }
 
-// Whether the box `word` of a mark (`mark_box`) on a lattice of cells `side` m holds the point `d` m from its foot,
-// within a pixel `e` m.
-fn box_holds(word: u32, d: vec2f, side: f32, e: f32) -> bool { return box_meets(word, d, d, side, e); }
+// Whether the box `word` of a mark (`mark_box`) on lattice l holds the point `d` m from its foot, within a pixel `e` m.
+fn box_holds(word: u32, d: vec2f, l: i32, e: f32) -> bool { return box_meets(word, d, d, l, e); }
 
-// Whether the box `word` of a mark (`mark_box`) on a lattice of cells `side` m meets the rectangle from `lo` to `hi` m
-// from its foot, within a pixel `e` m.
-fn box_meets(word: u32, lo: vec2f, hi: vec2f, side: f32, e: f32) -> bool {
-  let x = vec4f(vec4u(word, word >> 6u, word >> 12u, word >> 18u) & vec4u(63u)) * (side / BOX_STEPS) + e;
+// Whether the box `word` of a mark (`mark_box`) on lattice l meets the rectangle from `lo` to `hi` m from its foot, within
+// a pixel `e` m.
+fn box_meets(word: u32, lo: vec2f, hi: vec2f, l: i32, e: f32) -> bool {
+  let x = vec4f(vec4u(word, word >> 6u, word >> 12u, word >> 18u) & vec4u(63u)) * (cover.grid[l].z / box_steps(l)) + e;
   return hi.x >= -x.x && lo.x <= x.y && hi.y >= -x.z && lo.y <= x.w;
 }
 

@@ -38,10 +38,10 @@ export function marks(page) {
     const grids = L.LATTICES.map((a, l) => {
       const g = [d.at[0] / a, d.at[1] / a], frac = g.map(v => v - Math.floor(v));
       const rows = Math.min(Math.max(Math.ceil((L.STAND * k.tallest[l]) / a) - L.REACH[l], 0), L.ROWS_MOST);
-      const span = (c, n) => (shown[l] > 0 ? Math.floor(frac[c] + size[c] / a) + 1 + 2 * L.MARK_MARGIN + L.MARK_SPARE + n : 0);
+      const span = (c, n) => (shown[l] > 0 ? Math.floor(frac[c] + size[c] / a) + 1 + 2 * L.markMargin(l, k.felled) + L.MARK_SPARE + n : 0);
       const cells = { cols: span(0, 0), rows: span(1, rows), row };
       row += cells.rows;
-      return { base: g.map(Math.floor), cells };
+      return { base: g.map(Math.floor), cells, margin: L.markMargin(l, k.felled) };
     });
     const t = cm.marksTex[0], words = await e.map.gpu.read(t), P = k.planes, n = k.w;
     const texel = (plane, i) => 4 * ((((plane % L.PLANES_DOWN) * k.h + Math.floor(i / n)) * k.cols + Math.floor(plane / L.PLANES_DOWN)) * n + (i % n));
@@ -52,7 +52,7 @@ export function marks(page) {
         if (!word) continue;
         const c = word - 1, step = c % (L.GROUPS * PLACE_STEPS), kd = Math.floor(c / (L.GROUPS * PLACE_STEPS));
         const kind = kd % P.kinds, sq = Math.floor(kd / P.kinds), slot = k.table[texel(P.label + (kind >> 2), sq) + (kind & 3)];
-        out.push(`${l} ${g.base[0] + x - L.MARK_MARGIN} ${g.base[1] + y - L.MARK_MARGIN} ${sq} ${slot} ${Math.floor(step / PLACE_STEPS)}`);
+        out.push(`${l} ${g.base[0] + x - g.margin} ${g.base[1] + y - g.margin} ${sq} ${slot} ${Math.floor(step / PLACE_STEPS)}`);
       }
     });
     return out;
