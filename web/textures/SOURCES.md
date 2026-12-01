@@ -28,6 +28,7 @@ four layers (`ground.jpg`, `ground2.jpg`, ...; `bake/split.py`, `strips.json` na
 | 15 | ambientCG Ground100 (color), https://ambientcg.com/a/Ground100: rippled silt | 3.0 m |
 | 16 | ambientCG Ground083 (color), https://ambientcg.com/a/Ground083: mud under a film of algae | 2.0 m |
 | 17 | low_tide_rocks (diffuse), https://polyhaven.com/a/low_tide_rocks: wet gravelly sand | 2.17 m |
+| 18 | bark_brown_02 (diffuse, 2k), https://polyhaven.com/a/bark_brown_02: the bark of the felled trunks (snag.wgsl `felled_seen`), its moss's green taken back to 55 % of its colour; not laid as ground detail | 1.2 m |
 
 Each is the 2k diffuse (ambientCG's: its 2K-JPG colour map) shrunk to 512 x 512, its light divided by itself blurred (a
 Gaussian of 40 texels, wrapping round, so the layer still repeats) and scaled back to its mean. All are CC0

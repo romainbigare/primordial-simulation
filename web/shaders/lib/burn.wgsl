@@ -128,7 +128,11 @@ const ASH_FAR_E = vec2f(2.0, 8.0); const ASH_FAR = 0.55; const ASH_MOTTLE_M = 26
 // The squares are read about points moved by `ASH_WARP` of a square's side, along noise `ASH_WARP_M` across (`ASH_WARP_NOISE`).
 const ASH_WARP = 0.25; const ASH_WARP_M = 700.0; const ASH_WARP_NOISE = 98;
 const ISLAND_EDGE_PX = 4.0;
-const SCAR_ISLAND_M = 60.0; const SCAR_ISLAND_OCTAVES = 5; const SCAR_NOISE = 95; const SCAR_ISLAND_EDGE = 0.3;
+const SCAR_ISLAND_M = 60.0; const SCAR_ISLAND_OCTAVES = 5; const SCAR_NOISE = 95; const SCAR_ISLAND_EDGE = 0.45;
+// A fire does not blacken evenly: the scar's depth (how much of its marks show) varies over patches from `SCAR_TONE_M` across (noise
+// stream `SCAR_TONE_NOISE`) from `SCAR_TONE_LEAST` of itself to all, so a burnt stretch is mottled and its edge thins out, not a flat
+// grey shape with an outline.
+const SCAR_TONE_M = 120.0; const SCAR_TONE_NOISE = 99; const SCAR_TONE_LEAST = 0.45;
 const ASH_LOW = 1.5; const ASH_HIGH = 0.4; const SCORCH_SOIL = 0.85; const SCORCH_TINT = vec3f(0.78, 0.6, 0.5);
 // A fire scorches the soil unevenly, as its fuel lay: the scorch is `SCORCH_PATCHY` of itself either way over the
 // islands' noise, deepest in the islands' hearts.
@@ -155,6 +159,7 @@ fn burnt_floor(c: vec3f, p: Spot) -> vec4f {
   // (An island's edge is eased over no fewer than `ISLAND_EDGE_PX` pixels: from far it is a soft change, not a cut line.)
   let edge = max(SCAR_ISLAND_EDGE, ISLAND_EDGE_PX * p.e / (0.5 * SCAR_ISLAND_M));
   s.x = mix(s.x, smoothstep(n - edge, n + edge, level), shows_at(SCAR_ISLAND_M, p.e));
+  s.x *= mix(SCAR_TONE_LEAST, 1.0, smoothstep(-EVEN_ONE, EVEN_ONE, ragged(p.at, p.e, SCAR_TONE_M, 4, SCAR_TONE_NOISE)));
   let far = ease(ASH_FAR_E.x, ASH_FAR_E.y, p.e);
   let mottle = 0.5 + 0.5 * ragged(p.at * vec2f(1.0 / ASH_STREAK, 1.0), p.e, ASH_MOTTLE_M / ASH_STREAK, 3, ASH_MOTTLE_NOISE);
   s.z = clamp(ASH_COVER * s.z * mix(ASH_LOW, ASH_HIGH, p.hollow) * mix(1.0, ASH_FAR * (0.3 + 1.4 * mottle), far), 0.0, 1.0);

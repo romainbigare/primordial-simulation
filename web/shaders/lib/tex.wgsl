@@ -17,8 +17,10 @@ const PEBBLE_TEX = 0; const ROCK_TEX = 1; const MUD_TEX = 2; const MOSSY_TEX = 3
 const WET_SAND_TEX = 4; const DRY_SAND_TEX = 5; const DARK_MUD_TEX = 6; const ROUND_PEBBLE_TEX = 7; const GRAVEL_TEX = 8;
 const MOSS_MUD_TEX = 9; const LEAF_MAT_TEX = 10; const LOAM_TEX = 11; const CLAY_TEX = 12; const HUMUS_TEX = 13;
 const RIPPLE_FLAT_TEX = 14; const RIPPLE_SILT_TEX = 15; const ALGAL_MUD_TEX = 16; const WET_GRAVEL_TEX = 17;
+// Tree bark, grain along the layer's rows, the dead trunks lying on the ground are drawn with (snag.wgsl `felled_seen`; not laid as detail).
+const BARK_TEX = 18;
 // The photographs' layers, the carpets' first.
-const PHOTOS = 18;
+const PHOTOS = 19;
 // A mip level past the last of any layer's side (512 texels at most): the sampler reads the last, of one texel.
 const DETAIL_TOP = 16.0;
 
