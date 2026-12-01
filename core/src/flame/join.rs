@@ -90,7 +90,7 @@ pub fn shares(w: &World, beds: &[Vec<Option<Bed>>], span: f64, heated: &[usize])
         if carries(i) {
             reach(i, &mut lit, &mut marks);
         }
-        crown_run(w, beds, i, &mut lit, &mut marks);
+        crown_run(w, beds, i, (&mut lit, &mut marks), surface);
     }
     lit
 }
@@ -100,18 +100,19 @@ fn wind_at(w: &World, i: usize) -> [f64; 2] {
     w.low_wind.get(w.mesh.up(i, 0, crate::AIR)).map_or([0.0; 2], |v| v.map(|x| x as f64))
 }
 
-/// A crown flame lit in the crowns of cell `from` (by heat added, `Bed::kept`): it runs before the wind over each cell
-/// through the crowns over remains that carry a flame (their lead bed, `lead`; `super::crown_speed`), for
-/// `front_life`, and every cell it reaches, its own first, burns all of the ground its remains cover with the crowns
-/// over it (`Lit::crowned`). None runs where the cell's own crowns do not carry it before its wind.
-fn crown_run(w: &World, beds: &[Vec<Option<Bed>>], from: usize, lit: &mut Lit, marks: &mut Marks) {
+/// A crown flame lit in the crowns of cell `from` (by heat added, `Bed::kept`): it runs through the crowns over remains
+/// that carry a flame (their lead bed, `lead`; `super::crown_speed`, by the wind over each cell and the speed of the
+/// flame beneath, `surface`), for `front_life`, and every cell it reaches, its own first, burns all of the ground its
+/// remains cover with the crowns over it (`Lit::crowned`). None runs where the cell's own crowns do not carry it.
+fn crown_run(w: &World, beds: &[Vec<Option<Bed>>], from: usize, (lit, marks): (&mut Lit, &mut Marks), surface: impl Fn(usize, [f64; 2]) -> Option<f64> + Copy) {
     let crown = |i: usize, way: [f64; 2]| {
         let wind = wind_at(w, i);
-        lead(&beds[i]).and_then(|b| super::crown_speed(b, wind[0] * way[0] + wind[1] * way[1]))
+        lead(&beds[i]).and_then(|b| super::crown_speed(b, wind[0] * way[0] + wind[1] * way[1], surface(i, way).unwrap_or(0.0)))
     };
     let wind = wind_at(w, from);
     let speed = wind[0].hypot(wind[1]);
-    if speed <= 0.0 || crown(from, wind.map(|v| v / speed)).is_none() {
+    let way = if speed > 0.0 { wind.map(|v| v / speed) } else { [1.0, 0.0] };
+    if crown(from, way).is_none() {
         return;
     }
     for (i, t) in run(w, from, marks, crown) {
