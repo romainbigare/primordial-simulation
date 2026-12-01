@@ -679,13 +679,15 @@ fn an_edit_between_two_ponds_joins_them_and_keeps_their_liquid() {
 
 /// An impact (`Act::Impact`) cuts a bowl and lays what it took about it: the ground under its centre stands lower by
 /// most of its depth, its rim higher than it stood, the volume the edits shaped is none (what the bowl gave, the blanket
-/// took), and the books are kept, as they are once it settles.
+/// took), and the books are kept, as they are once it settles. Settling does not wear it: the samples built again
+/// stand as the crater was cut.
 #[test]
 fn an_impact_cuts_a_bowl_and_lays_its_rim() {
     let mut w = small_world();
     let i = inland(&w);
     let [x0, y0, x1, y1] = w.map.bounds(i);
     let books = Books::now(&w);
+    let height = |w: &World| { let s = w.terrain_samples(); (0..s.h.len()).map(|k| s.height_now(&w.relief, k)).collect::<Vec<f64>>() };
     let (place, r, depth) = ([(x0 + x1) / 2.0, (y0 + y1) / 2.0], 0.5 * w.map.side, 40.0);
     assert_eq!(w.edit(&[Edit { place, act: Act::Impact { radius_m: r, depth_m: depth } }]), [true]);
     books.assert_kept(&w, 1e-9);
@@ -694,8 +696,11 @@ fn an_impact_cuts_a_bowl_and_lays_its_rim() {
     let rim: Vec<usize> = disc_samples(&w, place, 1.6 * r).into_iter().filter(|k| !disc_samples(&w, place, 1.1 * r).contains(k)).collect();
     assert!(rim.iter().all(|&k| w.relief.shaped[k] > 0.0), "the rim rose");
     assert!(shaped(&w).abs() < 1e-6 * depth * disc(r), "the edits shaped {} m3", shaped(&w));
+    let cut = height(&w);
     w.settle();
     books.assert_kept(&w, 1e-9);
+    let built = &w.terrain_samples().h;
+    assert!(centre.iter().chain(&rim).all(|&k| (built[k] - cut[k]).abs() < 1e-3 * depth), "the crater wore as it settled");
 }
 
 /// A surge's depth, m, over the highest ground of `w`: its surface covers all the land under it.

@@ -160,7 +160,9 @@ potential energy of where they lie, so the books close.
   `RAY_GAIN` 4 times as thick on their lines as between them, their bearings drawn from the world's seed and the
   place; Shoemaker 1962), its volume the same. Both go through the outside node in equal amounts, so
   the books close and no ground is made or lost. Then the ground slides till it rests (`World::slid`), what slid laid
-  as that same loose ground. The page's Meteor shower adds `Act::Heat` about each impact (wasm `impact`).
+  as that same loose ground. The crater is not worn as settling wears shaped ground: made in a moment, it stands
+  fresh, its rim sharp and its blanket whole (Melosh 1989, ch. 7); what other edits shaped before it is worn first. The
+  page's Meteor shower adds `Act::Heat` about each impact (wasm `impact`).
 - **A surge of liquid** (`edit::Act::Surge`, `World::surge`, `edit/surge.rs`, `edit/scour.rs`): the key liquid laid over
   the land under the brush as a sheet whose surface stands `edit_runup` × depth × (1 − (d/r)²)² over 0 m at a distance
   d from the brush's centre (the run-up: Synolakis 1987). Over a land sample it is as deep as the surface stands over
@@ -195,7 +197,7 @@ potential energy of where they lie, so the books close.
   time on the clock. Where the ground was shaped: (a) it is worn (`World::wear_edits`, `World::worn`, `space/shaped.rs`)
   as the start's wear would after `edit_wear_years`: the terrain's swells (`terrain::swells`) by how far each sample
   moved, then `WORN_STEPS` steps of the start's law, no sample going under where it stood before the edits; what the
-  wear takes leaves the world; a basin's ground is not worn. (b) The samples are built again (`flow::build::reshape`:
+  wear takes leaves the world; a basin's ground and an impact's crater are not worn. (b) The samples are built again (`flow::build::reshape`:
   no lobes, the offsets and pond numbers kept, a new `Relief::version`), and what runs through each sample is rerouted
   down the new ways (`build::reroute`), so a river runs round a raised hill at once. (c) The month's start runs
   (`month_start`). (d) The liquid settles (`flow::settle`: the runoff's pass over no time; nothing drains, seeps, mixes
