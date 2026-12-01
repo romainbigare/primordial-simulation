@@ -723,9 +723,35 @@ fn a_surge_drowns_the_plants_and_lays_again_the_ground_it_scoured() {
     assert_eq!(w.edit(&[Edit { place: [(x0 + x1) / 2.0, (y0 + y1) / 2.0], act: Act::Surge { radius_m: 0.4 * w.map.side, depth_m: over_the_land(&w) } }]), [true]);
     books.assert_kept(&w, 1e-9);
     assert!(mass(&w) < 0.8 * before, "the plants of the cell weigh {} of {before}", mass(&w));
-    assert!(pcore::flame::snag(&w, i) > 0.0, "the trees the surge drowned stand dead");
+    assert!(w.life.cover(i).patches.iter().any(|p| p.snag.iter().sum::<f64>() > 0.0), "the trees the surge drowned stand dead");
     assert!(shaped(&w).abs() < 1e-6 * w.map.side.powi(2), "the ground moved made or lost {} m3", shaped(&w));
     assert!(w.relief.shaped.iter().any(|&m| m < 0.0) && w.relief.shaped.iter().any(|&m| m > 0.0), "ground was scoured and laid");
+}
+
+/// A surge that comes ashore runs up the land only as high as its level, and carries the dead plants it drowned to the
+/// limit of its run-up: the samples it laid them on are ones it flooded beside land it did not flood, and the books are
+/// kept (they went from the cells they died on to the cells they lie on).
+#[test]
+fn a_surge_lays_the_dead_it_drowned_at_the_limit_of_its_run_up() {
+    let mut w = small_world();
+    worldgen::life::soil(&mut w, &worldgen::chemistry0().1.soil);
+    let n = w.mesh.cells().n();
+    for i in (0..n).filter(|&i| w.is_land(i)).collect::<Vec<_>>() {
+        worldgen::testkit::cover(&mut w, i, 30.0);
+    }
+    let coast = (0..n).find(|&i| w.is_land(i) && w.mesh.cells().around(i).1.iter().any(|&m| !w.is_land(m as usize))).expect("a coast");
+    let [x0, y0, x1, y1] = w.map.bounds(coast);
+    let books = Books::now(&w);
+    let high = w.terrain_samples().h.iter().fold(0.0f64, |a, &h| a.max(h));
+    assert_eq!(w.edit(&[Edit { place: [(x0 + x1) / 2.0, (y0 + y1) / 2.0], act: Act::Surge { radius_m: 0.2 * w.map.side, depth_m: 0.1 * high } }]), [true]);
+    books.assert_kept(&w, 1e-9);
+    let s = w.terrain_samples();
+    let flooded: std::collections::BTreeSet<usize> = w.counts.flood.iter().filter(|f| f.1[0] > 0.0).map(|f| f.0 as usize).collect();
+    assert!(flooded.iter().any(|&k| s.h[k] > 0.0) && s.h.iter().enumerate().any(|(k, &h)| h > 0.0 && !flooded.contains(&k)), "it flooded some of the land, not all");
+    let laid: Vec<usize> = w.counts.flood.iter().filter(|f| f.1[1] > 0.0).map(|f| f.0 as usize).collect();
+    assert!(!laid.is_empty(), "the dead were laid somewhere");
+    let beside = |k: usize| [k.wrapping_sub(1), k + 1, k.wrapping_sub(s.across), k + s.across].into_iter().any(|j| j < s.h.len() && s.h[j] > 0.0 && !flooded.contains(&j));
+    assert!(laid.iter().all(|&k| flooded.contains(&k) && beside(k)), "the dead lie at the limit of the run-up");
 }
 
 /// A flood kills plants like a clearing, but the walls of the tall ones stand dead (`World::drown`, `Config::edit_stand`
@@ -743,7 +769,7 @@ fn a_flood_leaves_the_walls_of_tall_plants_standing_dead() {
         worldgen::testkit::cover(&mut w, i, 30.0);
         let books = Books::now(&w);
         let ground = remains(&w);
-        assert!(if stand { w.drown(i, 1.0, None) } else { w.clear(i, 1.0, None) });
+        assert!(if stand { w.drown(i, 1.0, None).is_some() } else { w.clear(i, 1.0, None) });
         books.assert_kept(&w, 1e-9);
         (stands[n], lying[n]) = (pcore::flame::snag(&w, i), remains(&w) - ground);
     }
@@ -769,10 +795,9 @@ fn a_blast_fells_the_tall_plants_away_from_it() {
     assert!(fell[0].abs() < 1e-6 && (fell[1] + 1.0).abs() < 1e-6, "the trunks point {fell:?}, away from a blast to their south");
 }
 
-/// A surge (`Act::Surge`) lays the key liquid on the land under a brush from the outside node, `DEPTH` m deep at its
-/// centre by the brush's falloff (a third of `DEPTH` over its disc), and it stands over the ground (a sheet): the
-/// ground holds more of it, no more than was laid (what ran off past the open edges left), and the books are kept. Over
-/// the open low ground it lays none.
+/// A surge (`Act::Surge`) lays the key liquid on the land it runs up over from the outside node, as deep as it stood
+/// over each sample (`Counters::flood`), and it stands over the ground (a sheet): the ground holds more of it, no more
+/// than was laid (what ran off past the open edges left), and the books are kept. Over the open low ground it lays none.
 #[test]
 fn a_surge_lays_its_liquid_on_the_land() {
     use pcore::store::Class;
@@ -787,11 +812,31 @@ fn a_surge_lays_its_liquid_on_the_land() {
     let (books, before) = (Books::now(&w), held(&w));
     assert_eq!(w.edit(&[Edit { place: [(x0 + x1) / 2.0, (y0 + y1) / 2.0], act: Act::Surge { radius_m: r, depth_m: depth } }]), [true]);
     books.assert_kept(&w, 1e-9);
-    let (gained, laid) = (held(&w) - before, w.cfg.edit_runup * depth * std::f64::consts::PI * r * r / 3.0);
+    let s = w.terrain_samples();
+    let laid: f64 = w.counts.flood.iter().filter(|f| s.h[f.0 as usize] > 0.0).map(|f| f.1[0] as f64 * s.area(f.0 as usize)).sum();
+    drop(s);
+    let gained = held(&w) - before;
     assert!(gained > 0.0 && gained <= 1.05 * laid, "the ground gained {gained} m3 of a surge of about {laid} m3");
     let low = (0..n).find(|&j| !w.is_land(j) && w.mesh.cells().around(j).1.iter().all(|&m| !w.is_land(m as usize))).expect("the open low ground");
     let [x0, y0, x1, y1] = w.map.bounds(low);
     assert_eq!(w.edit(&[Edit { place: [(x0 + x1) / 2.0, (y0 + y1) / 2.0], act: Act::Surge { radius_m: 0.3 * w.map.side, depth_m: depth } }]), [false]);
+}
+
+/// The liquid a surge lays comes at the ground's temperature, so the surface of no cell it reaches, its land or its
+/// liquid, ends warmer or colder than a kelvin past the surfaces it found: what a cell of parts gains or loses comes with
+/// its own heat to the part it goes to.
+#[test]
+fn a_surge_leaves_the_surface_temperatures_within_those_it_found() {
+    let mut w = small_world();
+    let n = w.mesh.cells().n();
+    let coast = (0..n).find(|&i| w.is_land(i) && w.mesh.cells().around(i).1.iter().any(|&m| !w.is_land(m as usize))).expect("a coast");
+    let [x0, y0, x1, y1] = w.map.bounds(coast);
+    let range = |w: &World| (0..n).map(|i| w.t_surface_last(i)).fold([f64::INFINITY, f64::NEG_INFINITY], |[a, b], t| [a.min(t), b.max(t)]);
+    let before = range(&w);
+    assert_eq!(w.edit(&[Edit { place: [(x0 + x1) / 2.0, (y0 + y1) / 2.0], act: Act::Surge { radius_m: 0.4 * w.map.side, depth_m: over_the_land(&w) } }]), [true]);
+    w.settle();
+    let after = range(&w);
+    assert!(after[0] > before[0] - 1.0 && after[1] < before[1] + 1.0, "the surfaces span {after:?} K after the surge, {before:?} K before");
 }
 
 /// The liquid of a surge stands over the land it floods (`flow::lay_sheet`) through the edits' settling, with a level over

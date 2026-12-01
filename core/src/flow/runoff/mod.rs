@@ -139,10 +139,15 @@ pub(super) fn surface(w: &mut World, s: &mut Scratch, (liq, tmin): (&[usize], f6
         discharge(w, &b, &mut h.into);
     }
     let flux = h.into;
+    // The cells a sheet stood over as the pass began: their channels carry its mud (`SHEET_LOAD_G`).
+    let sheeted: Vec<usize> = (0..s.state.sheet.len()).filter(|&i| s.state.sheet[i] > 0.0).collect();
     // (What of a sheet stays standing is what its cell kept, and its next pass keeps the same share of that.)
-    s.state.sheet.iter_mut().for_each(|m3| *m3 *= sheet_kept(w, dt));
-    if s.state.sheet.iter().all(|&m3| m3 < SHEET_LEAST_M3) {
+    // (A sheet thinner than `SHEET_LEAST_M` on its cell's mean is gone: it stands nowhere to be seen.)
+    let kept = sheet_kept(w, dt);
+    s.state.sheet.iter_mut().zip(w.mesh.cells().area()).for_each(|(m3, a)| *m3 = if *m3 * kept < SHEET_LEAST_M * a { 0.0 } else { *m3 * kept });
+    if s.state.sheet.iter().all(|&m3| m3 <= 0.0) {
         s.state.sheet = Vec::new();
+        w.counts.flood = Vec::new();
     }
     book_all(w, s, liq, &[&x, &edge]);
     if !edge.a.is_empty() {
@@ -154,6 +159,12 @@ pub(super) fn surface(w: &mut World, s: &mut Scratch, (liq, tmin): (&[usize], f6
     // the liquid carries none, and the yearly means of what runs do not move.
     if let Some(mut off) = off.filter(|_| dt > 0.0) {
         carry_load(w, s, &b, (&flux, liq, tmin), dt);
+        let month = &mut w.counts.load_month;
+        for &i in &sheeted {
+            if let Some(load) = month.get_mut(i) {
+                load[0] = load[0].max(SHEET_LOAD_G);
+            }
+        }
         for (l, row) in x.rows.chunks_exact(x.width).enumerate() {
             off.moved((x.a[l] as usize, x.b[l] as usize), row[..x.width - 1].iter().sum());
         }
@@ -184,8 +195,12 @@ fn carry_load(w: &mut World, s: &mut Scratch, b: &Bodies, (flux, liq, tmin): (&[
     apply(w, s, &[], &carried.broke);
 }
 
-/// A sheet of less than this many m³ in every cell is gone.
-const SHEET_LEAST_M3: f64 = 1.0;
+/// What the liquid of a flood's sheet carries into the channels, g/m³: thick with the mud it stood on (a muddy flood
+/// carries some tens to hundreds of g/m³; Kirk 1994, from memory).
+pub(crate) const SHEET_LOAD_G: f32 = 250.0;
+
+/// A cell's sheet thinner than this on its mean, m, is gone.
+const SHEET_LEAST_M: f64 = 0.01;
 
 /// The share of a sheet that stays standing over a pass of `dt` seconds (`Config::edit_sheet_days`): all over no time.
 fn sheet_kept(w: &World, dt: f64) -> f64 {

@@ -45,7 +45,10 @@ const WISPS = 0.25; const WISP_M = 1.5;
 // The crust between is dark (`HOT_CRUST` of the map covered by it where the ground is hottest). Cracks pulse; they
 // wander and open in stretches (`HOT_WANDER`, `HOT_OPEN_STEP`).
 const HOT_NETS = 4; const HOT_NET_M = 0.4; const HOT_NET_STEP = 7.0; const HOT_CRACK_W = 0.06; const HOT_CRACK_MOST_M = 0.25;
-const HOT_CRACK_PX = 1.2; const HOT_DEEP = 0.12; const HOT_CRUST = 0.7; const HOT_AMBIENT = 0.7; const HOT_AMBIENT_GAIN = 0.35;
+const HOT_CRACK_PX = 1.2; const HOT_DEEP = 0.12; const HOT_CRUST = 0.7; const HOT_AMBIENT = 0.7; const HOT_AMBIENT_GAIN = 0.2;
+// The far glow is broken: it shows through the crust in patches `HOT_PATCH_M` across (`HOT_PATCH_NOISE`), the crust's gaps,
+// and keeps `HOT_PATCH_FLOOR` of itself between them, so a hot floor is dark with glowing places, not uniformly red.
+const HOT_PATCH_M = 40.0; const HOT_PATCH_NOISE = 440; const HOT_PATCH_FLOOR = 0.08;
 const HOT_WANDER = 0.15; const HOT_OPEN_STEP = 3.0;
 // How far point `l` (of a lattice of plates a cell across) lies from the edge between its two nearest plates, in cells:
 // half the difference of their distances (Worley 1996), each plate's centre jittered in its cell by stream `k`.
@@ -64,7 +67,8 @@ fn plate_edge(l: Lat, k: i32) -> f32 {
 }
 fn hot_cracks(at: vec2f, e: f32, time: f32, hot: f32) -> vec3f {
   // (The dull glow is the far stand-in for the cracks: where the plates show, the crust between them is dark.)
-  var light = HOT_AMBIENT_GAIN * glowing(HOT_AMBIENT * hot) * (1.0 - shows_at(HOT_NET_STEP * HOT_NET_M, e));
+  let gap = smoothstep(-EVEN_ONE, EVEN_ONE, ragged(at, e, HOT_PATCH_M, 3, HOT_PATCH_NOISE));
+  var light = HOT_AMBIENT_GAIN * mix(HOT_PATCH_FLOOR, 1.0, gap * gap) * glowing(HOT_AMBIENT * hot) * (1.0 - shows_at(HOT_NET_STEP * HOT_NET_M, e));
   var size = HOT_NET_M;
   let pulse = 1.0 + EMBER_PULSE * noise_l(lat_axes(4.0 * EMBER_M, vec2f(0.0, EMBER_HZ * time)), EMBER_NOISE + 6).x;
   for (var k = 0; k < HOT_NETS; k++) {
@@ -149,7 +153,7 @@ const PLUME_PX = vec2f(4.0, 12.0); const COLUMN_SMOOTH = 0.4;
 // and covers no more than `SMOKE_EARTH_MOST` of the map under it, so a fire shows through its own smoke. It shows from
 // `SMOKE_NEAR_E` m a pixel on, fading in over a wide span of zoom, so the ground a fire left changes slowly as the map
 // nears it, not from a veil to bare char within one step.
-const EXTINCTION = 4.5; const SMOKE_EARTH = 2.0; const SMOKE_EARTH_MOST = 0.5;
+const EXTINCTION = 4.5; const SMOKE_EARTH = 2.0; const SMOKE_EARTH_MOST = 0.4;
 const SMOKE_NEAR_E = vec2f(0.3, 4.0);
 // Smoke scatters light about evenly over colours: grey to white (`SMOKE_RGB`), dark brown-grey within `SMOKE_YOUNG_M` of
 // the flames (`SMOKE_YOUNG_RGB`), where unburnt tar and soot darken it, and lit orange from below by the fire within
@@ -159,7 +163,10 @@ const SMOKE_LIT = 0.5; const SMOKE_LIT_M = 400.0;
 // The smoke's texture: noise `SMOKE_TEXTURE_M` across, its billows `SMOKE_BILLOWS` times smaller, moving with the wind;
 // it lies in plumes and billows with clear air between them, none where their sum falls under `SMOKE_GAPS.x`, all from
 // `.y` (smoke from a fire rises in columns and drifts in streaks, not as an even fog).
-const SMOKE_TEXTURE_M = 900.0; const SMOKE_BILLOWS = 3.0; const SMOKE_GAPS = vec2f(0.35, 1.1);
+const SMOKE_TEXTURE_M = 900.0; const SMOKE_BILLOWS = 3.0; const SMOKE_GAPS = vec2f(0.5, 1.6);
+// Its texture is drawn out along the wind into streaks `SMOKE_STREAK` times as long as wide, and has a mottle `SMOKE_MOTTLE`
+// times finer than its billows, `SMOKE_MOTTLE_SHARE` as strong: smoke seen from above lies in soft streaks, not blobs.
+const SMOKE_STREAK = 4.0; const SMOKE_MOTTLE = 4.0; const SMOKE_MOTTLE_SHARE = 0.25;
 
 // What a fire line gives at `at`, its flames `len` m long over a zone `depth` m deep, seen at `e` m a pixel at time
 // `time` s: its flames where they show and the glow of its zone and ahead of it, and the sparks over it: the light and
@@ -295,7 +302,9 @@ fn burn_line(at: vec2f, blur_m: f32, e: f32, fine: bool) -> BurnLine {
   // The smoke over it all, far: its column's depth, drawn thicker (`SMOKE_EARTH`); its texture moves with the wind.
   let col = smoke_at(at);
   let drift = at - f.wind * time;
-  let rough = 1.6 * ease(SMOKE_GAPS.x, SMOKE_GAPS.y, 0.55 + 0.6 * noise(drift / SMOKE_TEXTURE_M, 21).x + 0.35 * noise(SMOKE_BILLOWS * drift / SMOKE_TEXTURE_M, 22).x);
+  let wind_dir = f.wind / max(length(f.wind), 1e-3);
+  let streaked = vec2f(dot(drift, wind_dir) / SMOKE_STREAK, dot(drift, vec2f(-wind_dir.y, wind_dir.x))) / SMOKE_TEXTURE_M;
+  let rough = 1.6 * ease(SMOKE_GAPS.x, SMOKE_GAPS.y, 0.55 + 0.6 * noise(streaked, 21).x + 0.35 * noise(SMOKE_BILLOWS * streaked, 22).x + SMOKE_MOTTLE_SHARE * noise(SMOKE_BILLOWS * SMOKE_MOTTLE * streaked, 23).x);
   let smoke = 1.0 - exp(-EXTINCTION * col.x * SMOKE_EARTH * max(rough, 0.0));
   let tone = mix(mix(SMOKE_YOUNG_RGB, SMOKE_RGB, ease(0.0, SMOKE_YOUNG_M, col.y)), GLOW_RGB, SMOKE_LIT * exp(-col.y / SMOKE_LIT_M));
   // The smoke stands some hundreds of metres up: close to the ground the map draws what is under it, the smoke fading

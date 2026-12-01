@@ -391,6 +391,37 @@ pub extern "C" fn plumes() -> *const u8 {
     give(bytes)
 }
 
+/// The flood the surges left on the land since their sheet last ran off, for the page to draw it (`Act::Surge`;
+/// little-endian, two lists, each after its length as a u32):
+/// 1. Each terrain sample a surge reached (`Counters::flood`), by the samples' order: the sample (u32), then the deepest
+///    its liquid stood over the sample's channel bed, or over its ground where no channel runs (f32, m: on the low
+///    ground by the shore tens of m, a few cm at the limit of its run-up, where its level met the ground), and the dead
+///    plants it carried there and laid, its debris line (f32, kg/m²: none but along the limit of the run-up).
+/// 2. Each terrain sample whose channel the draining sheet swells (`flow::flood_channels`): the sample (u32), then that
+///    channel's width and depth (f32, m; `Physics::channel` of the year's discharge and the sheet's), wider and deeper
+///    than the channel the page draws from `discharge`. The mud its liquid carries is `discharge`'s load (g/m³).
+///
+/// Both are empty where no sheet stands.
+#[no_mangle]
+pub extern "C" fn flood() -> *const u8 {
+    let bytes = with(|l| {
+        let w = &l.world;
+        let reached = &w.counts.flood;
+        let swollen = pcore::flow::flood_channels(w);
+        let mut b = Vec::with_capacity(8 + 12 * (reached.len() + swollen.len()));
+        b.extend((reached.len() as u32).to_le_bytes());
+        for &(k, [deep, wrack]) in reached {
+            b.extend(k.to_le_bytes().into_iter().chain(deep.to_le_bytes()).chain(wrack.to_le_bytes()));
+        }
+        b.extend((swollen.len() as u32).to_le_bytes());
+        for (k, c) in swollen {
+            b.extend(k.to_le_bytes().into_iter().chain((c.width as f32).to_le_bytes()).chain((c.depth as f32).to_le_bytes()));
+        }
+        b
+    });
+    give(bytes)
+}
+
 /// What lies in each cell of the window from column `x` and row `y`, `w` x `h` squares: its slots of cover
 /// (`tape::things`), for the page to show.
 #[no_mangle]

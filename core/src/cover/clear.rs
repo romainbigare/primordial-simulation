@@ -40,14 +40,15 @@ impl World {
     /// heat, its plants with it (`Cover::cut`), booked as the cover's deaths (`DIED`). Its seeds lying, its cured leaves
     /// and its dead walls stay. False (nothing done) for a share outside that or a chemistry with no cover.
     pub fn clear(&mut self, i: usize, s: f64, at: Option<usize>) -> bool {
-        self.kill(i, s, at, Death { stand: 0.0, washed: false, fell: [0.0; 2] })
+        self.kill(i, s, at, Death { stand: 0.0, washed: false, fell: [0.0; 2] }).is_some()
     }
 
     /// A clearing as a flood makes it (`clear`), but of the walls of the plants taller than `Physics::surface_m` the
     /// share `Config::edit_stand` stays standing dead on the new patch (`Patch::snag`, as a flame's dead walls do), its
     /// trees dead on their feet; the rest lie as remains. The standing walls stay in the cover, so only the amounts that
-    /// lie are booked as dying. The seeds lying on that ground are washed away with the mud.
-    pub fn drown(&mut self, i: usize, s: f64, at: Option<usize>) -> bool {
+    /// lie are booked as dying. The seeds lying on that ground are washed away with the mud. Returns what lies dead on
+    /// the cell's ground, mol of each substance (none: nothing done), which the flood may carry on.
+    pub fn drown(&mut self, i: usize, s: f64, at: Option<usize>) -> Option<Vec<(usize, f64)>> {
         self.kill(i, s, at, Death { stand: self.cfg.edit_stand, washed: true, fell: [0.0; 2] })
     }
 
@@ -57,15 +58,15 @@ impl World {
     /// vector, east and south, from the blast; `Patch::fell`), the rest broken up as remains. They stay in the cover as
     /// the standing dead do, and rot to remains as those fall (`grow::fall`). The seeds lying stay.
     pub fn fell(&mut self, i: usize, s: f64, at: Option<usize>, way: [f64; 2]) -> bool {
-        self.kill(i, s, at, Death { stand: self.cfg.edit_stand, washed: false, fell: way })
+        self.kill(i, s, at, Death { stand: self.cfg.edit_stand, washed: false, fell: way }).is_some()
     }
 
     /// The clearing of `clear` of the share `s` of cell `i`, the walls of its tall plants left dead and the seeds lying
-    /// washed as `how` says.
-    fn kill(&mut self, i: usize, s: f64, at: Option<usize>, how: Death) -> bool {
-        let Some(p) = Parts::of(&self.chem) else { return false };
+    /// washed as `how` says. Returns what it laid dead on the cell's ground, mol of each substance (none: nothing done).
+    fn kill(&mut self, i: usize, s: f64, at: Option<usize>, how: Death) -> Option<Vec<(usize, f64)>> {
+        let p = Parts::of(&self.chem)?;
         if !(s > 0.0 && s <= 1.0) {
-            return false;
+            return None;
         }
         let point = at.unwrap_or_else(|| self.centre_sample(i)) as u32;
         let (mm, rho, e) = (p.mm(&self.chem), self.chem.subs[p.sub[WALL]].density[0], p.content(&self.chem));
@@ -97,6 +98,6 @@ impl World {
         c.patches[patch].stand_dead(&left, tall, 0.0, how.fell);
         self.counts.cover_budget[DIED] -= held(&e, &dead);
         crate::contract::died_at(self, i, (0..NP).map(|q| (p.sub[q], dead[q])), heat);
-        true
+        Some((0..NP).map(|q| (p.sub[q], dead[q])).filter(|d| d.1 > 0.0).collect())
     }
 }

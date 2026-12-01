@@ -18,7 +18,7 @@ impl World {
     pub(super) fn scour(&mut self, flooded: &[&Flooded]) -> Vec<(usize, f64)> {
         let s = self.terrain_samples();
         let across = s.across;
-        let rank = |f: &&Flooded| f.h / (f.h + f.head);
+        let rank = |f: &&Flooded| f.surface / f.level;
         let area = self.mesh.cells().area();
         let mut loose: BTreeMap<usize, f64> = BTreeMap::new();
         let cut: Vec<(usize, f64)> = flooded.iter().filter_map(|f| {

@@ -24,12 +24,13 @@ mod basin;
 pub mod build;
 mod channel;
 pub(crate) use air::air_temp;
+pub(crate) use runoff::SHEET_LOAD_G;
 pub use air::{band_depths, column, declination, insolation, on_slope, scale_height, sun_by_latitude, Heat, Planet, DOWN, UP};
 pub use potential::total as potential;
 pub use basin::Pool;
 pub use channel::Channel;
 pub(crate) use level::level_of;
-pub use inside::{land_shares, levels, lowest, means, sheet_depths, sheet_levels, shores};
+pub use inside::{flood_channels, land_shares, levels, lowest, means, sheet_depths, sheet_levels, shores};
 pub use shore::{shore, Feet, Shore};
 
 pub(crate) use potential::air_head;

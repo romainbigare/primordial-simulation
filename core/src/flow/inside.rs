@@ -3,6 +3,7 @@
 
 use super::{basin::movable, curve::with_fill, drain::liquid_heat_at, land::layers, potential::{scratch_of, stated}, range, Scratch};
 use crate::inside::Means;
+use crate::space::{network::NONE, terrain::SAMPLE_DEPTH};
 use crate::store::Class;
 use crate::World;
 
@@ -90,8 +91,9 @@ pub fn sheet_levels(w: &World, cells: &[usize]) -> Vec<f64> {
     (0..n).map(one).collect()
 }
 
-/// Each cell a sheet stands over (`lay_sheet`) and the depth of what stands over its pores on its mean, m, by Flow's state
-/// of the ground; none before it was built.
+/// Each cell a sheet stands over (`lay_sheet`) and the depth of the sheet on its mean, m: what of the sheet still stands
+/// over its pores (by Flow's state of the ground; the liquid that stood there before, a pond's or the open low ground's, not), over
+/// the cell's area; none before the state was built.
 pub fn sheet_depths(w: &World) -> Vec<(u32, f64)> {
     let cells: Vec<usize> = w.scratch.state.sheet.iter().enumerate().filter(|p| *p.1 > 0.0).map(|p| p.0).collect();
     if cells.is_empty() || !stated(w) {
@@ -99,7 +101,7 @@ pub fn sheet_depths(w: &World) -> Vec<(u32, f64)> {
     }
     let (s, area) = (scratch_of(w), w.mesh.cells().area());
     let x = wet(w, &s, &cells);
-    let deep = |c: usize| (x.vol[c] - x.vol[c].min(x.pores[c])).max(0.0) / area[cells[c]];
+    let deep = |c: usize| (x.vol[c] - x.vol[c].min(x.pores[c])).max(0.0).min(w.scratch.state.sheet[cells[c]]) / area[cells[c]];
     (0..cells.len()).map(|c| (cells[c] as u32, deep(c))).filter(|d| d.1 > 0.0).collect()
 }
 
@@ -122,4 +124,40 @@ pub fn shores(w: &World, cells: &[usize]) -> Option<Vec<(f64, Vec<f64>)>> {
         with_fill(w, &w.scratch, cells[c], |f| (1.0 - f.wet(stands), f.levels(stands)))
     };
     Some((0..cells.len()).map(one).collect())
+}
+
+/// A channel a flood's sheet swells under this, m³/s, is left out (`flood_channels`): a rill, not a channel's swell.
+const FLOOD_LEAST_M3S: f64 = 1.0;
+
+/// The channels a flood's sheet swells as it drains (`State::sheet`), by the samples' order: each the terrain's sample
+/// and the channel through it (`Physics::channel`) of what runs there over the year (`World::discharge`) and of the
+/// sheet that runs through it, at its volume over `Config::edit_sheet_days` (a store that drains as exp(−t / τ) runs
+/// out at its volume over τ at first). Each cell's sheet runs from its samples, by their area, down the samples' ways
+/// to the open low ground. None where the sheet carries under `FLOOD_LEAST_M3S` through a sample, or before Flow built
+/// its state.
+pub fn flood_channels(w: &World) -> Vec<(u32, super::Channel)> {
+    let sheet = &w.scratch.state.sheet;
+    if sheet.is_empty() || !stated(w) {
+        return Vec::new();
+    }
+    let s = w.terrain_samples();
+    let mut v = vec![0.0; s.h.len()];
+    for (i, l) in w.map.leaves().iter().enumerate().filter(|p| sheet.get(p.0).is_some_and(|&m3| m3 > 0.0)) {
+        let ks: Vec<usize> = if l.depth <= SAMPLE_DEPTH { l.split(SAMPLE_DEPTH).map(|f| s.index(&f)).collect() } else { vec![s.index(l)] };
+        let all: f64 = ks.iter().map(|&k| s.area(k)).sum();
+        ks.iter().for_each(|&k| v[k] += sheet[i] * s.area(k) / all.max(f64::MIN_POSITIVE));
+    }
+    for &k in s.order.iter().rev() {
+        let (k, to) = (k as usize, s.to[k as usize]);
+        if to != NONE && s.h[k] > 0.0 {
+            v[to as usize] += v[k];
+        }
+    }
+    let tau = w.cfg.edit_sheet_days * crate::units::DAY;
+    let per = s.across as f64 / w.map.w as f64;
+    (0..v.len()).filter(|&k| v[k] / tau >= FLOOD_LEAST_M3S).map(|k| {
+        let i = w.cell_under([((k % s.across) as f64 + 0.5) / per, ((k / s.across) as f64 + 0.5) / per]);
+        let per_m3 = w.liquid_in(i, w.stock(crate::store::Node::ground(i))).map_or(f64::INFINITY, |l| l.1);
+        (k as u32, w.cfg.phys.channel(w.discharge.get(k).map_or(0.0, |&q| q as f64) / per_m3 + v[k] / tau))
+    }).collect()
 }
