@@ -35,9 +35,11 @@ const FOAM_SIZES = 5; const FOAM_STEP = 4.5; const FOAM_SHOWN = 0.12; const SWIR
 const SWIRL_WEIGHT = 0.6; const FOAM_SOFT = 0.15; const FOAM_COARSER = 0.5;
 // The foam's light over its mean, as the lace's photograph gives it, held within this range (its darkest texels are the
 // gaps between bubbles, which seen whole are not black).
-const LIGHT_RANGE = vec2f(0.7, 1.25);
+const LIGHT_RANGE = vec2f(0.55, 1.3);
 // Along the way the wave runs its foam is drawn this many times longer than across it: streaks.
-const STREAK = 2.6;
+const STREAK = 1.6;
+// The liquid's places are stirred by `STIR_RADII` radii of noise `STIR_SIZE` radii across, so its foam swirls.
+const STIR_RADII = 0.04; const STIR_SIZE = 0.12;
 
 // A wave's front lies its start out when it is launched and comes in at one speed, reaching the brush's centre as it
 // breaks; then it runs up past it `RUN_RADII` radii, slowing over `RUN_S` s, and drains away over `DRAIN_S` s.
@@ -60,6 +62,10 @@ const FOAM_RGB = vec3f(0.85, 0.88, 0.88); const FOAM_SHADE_RGB = vec3f(0.36, 0.4
 const SKY_RGB = vec3f(0.25, 0.38, 0.55);
 // How much each shows: the shadow's darkness, the mist's cover, the liquid's cover at its densest.
 const SHADOW = 0.35; const MIST = 0.8; const BODY = 0.96;
+// The finest wisps of the mist are this many m across, and a fifth of that.
+const WISP_M = 8.0;
+// A drop of the spray shows while it is under `DROP_PX.x` pixels across, and none from `.y`.
+const DROP_PX = vec2f(3.0, 6.0);
 // The sheet of liquid on the land, once the wave broke, covers this much of the liquid's cover: the ground shows through.
 const SHEET = 0.8;
 // The crest's foam covers at least this share of it.
@@ -92,7 +98,7 @@ fn foam(q: vec2f, amount: f32, radius: f32, e: f32, way: mat2x2f) -> vec2f {
       let w = shown * pow(FOAM_COARSER, rank);
       sum += w * (select(t.r, t.g, (k & 1) == 1) - 0.5);
       weights += w * w;
-      light += w * (1.0 + 2.0 * (t.b - 0.5));
+      light += w * (1.0 + 3.0 * (t.b - 0.5));
       lit += w;
       rank += shown;
     }
@@ -145,12 +151,15 @@ fn one_wave(p: vec2f, at: vec4f, run: vec4f, e: f32) -> vec4f {
   let n1 = noise(vec2f(b / (RAGGED_SIZE * radius), 0.35 * age), NOISE_K).x;
   let n2 = noise(vec2f(b / (0.1 * radius), 0.9 * age), NOISE_K + 1).x;
   let n3 = noise(vec2f(b / (0.025 * radius), 1.7 * age), NOISE_K + 5).x;
-  let edge = front + BOW_RADII * radius * across * across + RAGGED_RADII * radius * (n1 + 0.4 * n2 + 0.12 * n3);
-  let x = (a - edge) / radius;
+  let swept = front + BOW_RADII * radius * across * across + RAGGED_RADII * radius * n1;
+  let x = (a - swept) / radius - RAGGED_RADII * (0.4 * n2 + 0.12 * n3);
+  // (The wave's height and light follow its front without its finer rag, which only tears its foam's edge.)
+  let x_body = (a - swept) / radius;
   let ends = 1.0 - ease(ENDS.x, ENDS.y, abs(across) + 0.2 * n1 + 0.1 * noise(vec2f(a / (0.3 * radius), b / (0.3 * radius)), NOISE_K + 6).x);
   if (ends <= 0.0 || x < -SPRAY_RADII - 0.1 || x > FADE_RADII.y) { return vec4f(0.0); }
   // The liquid's places as it moves with the front, and the way it runs (its foam is streaked along it).
-  let q = vec2f(a - front, b);
+  let flat = vec2f(a - front, b);
+  let q = flat + STIR_RADII * radius * vec2f(noise(flat / (STIR_SIZE * radius), NOISE_K + 12).x, noise(flat / (STIR_SIZE * radius) + vec2f(5.2, 1.3), NOISE_K + 12).x);
   let way = mat2x2f(1.0 / STREAK, 0.0, 0.0, 1.0);
   let strength = power * ends;
   var out = vec4f(0.0);
@@ -162,19 +171,19 @@ fn one_wave(p: vec2f, at: vec4f, run: vec4f, e: f32) -> vec4f {
   // The liquid behind the front: its height (a steep face, a long back) lights its slope; its surface its ripples.
   if (x > 0.0) {
     // (Its height (x / c) e^(1 - x / c) peaks at the crest, c = `CREST_RADII`; its slope falls through none there.)
-    let u = x / CREST_RADII;
+    let u = x_body / CREST_RADII;
     let dh = (1.0 - u) * exp(1.0 - u) / CREST_RADII;
     let swell = noise(vec2f(a / (0.35 * radius), b / (0.6 * radius)), NOISE_K + 7);
     let slope = STEEP * strength * dh * toward + 0.1 * swell.yz + 0.6 * ripples(q, e, way);
     let n = normalize(vec3f(-slope, 1.0));
     let sun = max(dot(n, LIGHT), 0.0) / LIGHT.z;
     let sheen = 0.02 + 0.35 * pow(1.0 - n.z, 1.3);
-    let lip = ease(1.0, 0.1, x) * strength;
+    let lip = ease(1.0, 0.1, x_body) * strength;
     let after = ease(0.0, RUN_S + 0.5, broke);
     var liquid = mix(DEEP_RGB, LIP_RGB, lip) * (0.55 + 0.45 * sun) + SKY_RGB * sheen;
     liquid = mix(liquid, TURBID_RGB * (0.6 + 0.4 * sun), 0.6 * after);
     // Foam: all of the crest, ragged at its back; whitewater thinning behind it in streaks; lace over the turbid sheet.
-    let crest = 1.0 - ease(0.5 * CREST_RADII, 1.5 * CREST_RADII, x + 0.12 * n2 + 0.05 * n3);
+    let crest = 1.0 - ease(0.5 * CREST_RADII, 1.5 * CREST_RADII, x_body + 0.3 * CREST_RADII * noise(q / (0.08 * radius), NOISE_K + 13).x);
     let wake = (0.75 * exp(-x / 0.5) + 0.04) * strength + 0.35 * after;
     let f = foam(q, clamp(max(0.98 * crest * strength, wake), 0.0, 0.985), radius, e, way);
     let foam_rgb = mix(FOAM_SHADE_RGB, FOAM_RGB, ease(0.1, 1.1, sun)) * f.y;
@@ -188,13 +197,20 @@ fn one_wave(p: vec2f, at: vec4f, run: vec4f, e: f32) -> vec4f {
     let billow = noise(vec2f(a / (0.12 * radius) + 1.5 * age, b / (0.2 * radius)), NOISE_K + 2).x;
     let fine = noise(vec2f(a / (0.03 * radius) + 3.0 * age, b / (0.05 * radius)), NOISE_K + 3).x;
     let reach = ease(-SPRAY_RADII * (0.6 + 0.5 * billow), 0.0, x) * (1.0 - ease(0.0, 0.6 * CREST_RADII, x));
-    let mist = MIST * strength * reach * ease(-0.7, 0.5, billow + 0.45 * fine) * select(1.0, 1.0 - ease(0.0, RUN_S + 0.5 * DRAIN_S, broke), broke > 0.0);
+    // (Near, the mist's own wisps, `WISP_M` m across and a fifth of that, come in as they show.)
+    var wisps = 0.0;
+    for (var k = 0; k < rolled(2); k++) {
+      let size = WISP_M * pow(0.2, f32(k));
+      wisps += shows_at(0.5 * size, e) * noise(vec2f(a / size + 2.0 * age, b / (1.6 * size)), NOISE_K + 8 + k).x * (0.35 - 0.12 * f32(k));
+    }
+    let mist = MIST * strength * reach * ease(-0.7, 0.5, billow + 0.45 * fine + wisps) * select(1.0, 1.0 - ease(0.0, RUN_S + 0.5 * DRAIN_S, broke), broke > 0.0);
     // Drops: a speck in some cells of a lattice `drop` m across that slides ahead with the spray.
     let drop = max(0.0015 * radius, 3.0 * e);
     let cell = floor(vec2f(q.x / drop + 2.0 * age, q.y / drop));
     let w = lowbias(vec2i(cell), NOISE_K + 4);
     let inside = fract(vec2f(q.x / drop + 2.0 * age, q.y / drop)) - vec2f(byte_of(w, 0u), byte_of(w, 1u)) * 0.6 - 0.2;
-    let speck = select(0.0, 1.0 - ease(0.05, 0.2, length(inside)), byte_of(w, 2u) < 0.15 * reach);
+    // (A drop is a speck of a few pixels: seen nearer, it would be a disc, and it fades out into the mist first.)
+    let speck = select(0.0, 1.0 - ease(0.05, 0.2, length(inside)), byte_of(w, 2u) < 0.15 * reach) * (1.0 - ease(DROP_PX.x * e, DROP_PX.y * e, 0.4 * drop));
     let haze = min(mist + 0.8 * speck * strength, 0.95);
     out = vec4f(MIST_RGB * haze, haze) + (1.0 - haze) * out;
   }

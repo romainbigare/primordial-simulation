@@ -44,8 +44,8 @@ fn burn_up(chem: &Chemistry, b: &mut Books, (sub, m): (&[usize], &mut [f64]), k:
 /// Slot `x` of cover `c`, its crown from `base` to `top` m (`contract::crown`), on the share `f` of its cell that a
 /// flame of reach `r` burns. Its plants no taller than the scorch height die above the ground (`Cover::die_under`):
 /// what of them stood above their base burns in the flame, those that die whole leave their soft tissue and the fuel
-/// in them by their share of the built cover to the ground and their walls standing dead on its patch (`Patch::snag`,
-/// as tall as they stood). Of a slot
+/// in them by their share of the built cover to the ground, but the soft tissue that stood in the flame, which burns,
+/// and their walls standing dead on its patch (`Patch::snag`, as tall as they stood). Of a slot
 /// taller than `surface_m` the soft tissue of its crown that lives and stands in the flame burns, and what stands
 /// between the flame and the scorch height dies to the ground. What burns and dies is counted in `flows`.
 fn crown_burns(w: &World, p: &Parts, (c, x, (base, top)): (&mut Cover, usize, (f64, f64)), (f, r): (f64, &Reach), (b, flows): (&mut Books, &mut [f64; super::FLOWS.len()])) {
@@ -63,6 +63,13 @@ fn crown_burns(w: &World, p: &Parts, (c, x, (base, top)): (&mut Cover, usize, (f
     }
     let mut dead = soft_in(&mm, &c.mol[x], whole[0]);
     dead[FUEL] = c.mol[x][FUEL].max(0.0) * (whole[0] + whole[1]) / built.max(f64::MIN_POSITIVE);
+    // Of the soft tissue of the plants that die whole, what stands in the flame burns.
+    let in_flame = if f > 0.0 { lit / f } else { 0.0 };
+    for q in SOFT {
+        let burnt = burn_up(chem, b, (&p.sub, &mut c.mol[x]), p.sub[q], dead[q] * in_flame);
+        dead[q] -= burnt;
+        flows[LIVING] += burnt * mm[q];
+    }
     let standing = (whole[1] / mm[WALL]).min(c.mol[x][WALL]);
     c.mol[x][WALL] -= standing;
     let mut walls = [0.0; NP];
@@ -105,29 +112,48 @@ fn break_down(chem: &Chemistry, ph: &crate::Physics, b: &mut Books) {
     }
 }
 
-/// A flame on patch `k` of a cell's cover, its remains lying as `bed`: on the share of the patch's ground they cover
-/// (`Bed::cover`) it burns what an event burns (`cover::hit`): a part of the patch, which becomes a patch of its own
-/// about the sample `point`; or the patch whole; or, under `EVENT_LEAST`, that share of the patch, spread over it.
+/// A flame on patch `k` of a cell's cover, its remains lying as `bed` over the share `rest` of the ground the patch
+/// held before the cell's flames began (less where heat lit a part first): on the share of the patch's ground they
+/// cover (`Bed::cover`) it burns what an event burns (`cover::hit`): a part of the patch, which becomes a patch of its
+/// own about the sample `point`; or the patch whole; or, under `EVENT_LEAST`, that share of the patch, spread over it.
+/// It burns the crowns over that ground whole where heat lit them or a crown flame runs through them (`whole`).
 pub struct Burning {
     k: usize,
     bed: Bed,
     hit: Option<Hit>,
     point: u32,
+    rest: f64,
+    whole: bool,
 }
 
-/// The flames on the patches of cell `i` of `w`, whose patches' beds are `beds` (`Burning`): one on each patch whose bed
-/// carries a flame or whose flame added heat keeps (`Bed::kept`), the point of the patch a part burnt opens about drawn in the patch (`cover::point`).
-pub fn burnings(w: &World, i: usize, beds: &[Option<Bed>]) -> Vec<Burning> {
-    let on = beds.iter().enumerate().filter_map(|(k, b)| b.filter(|b| (b.carries() || b.kept) && b.cover > 0.0).map(|b| (k, b)));
-    on.map(|(k, bed)| {
+/// The flames on the patches of cell `i` of `w` (`Burning`): on each patch first the bed heat added lit of `hot` (by
+/// patch; `Bed::kept`, its crowns with it), then of `beds` (by patch; none where no flame reached the cell) the bed that
+/// carries a flame, over the patch's ground the heat did not light (`Bed::over`), its crowns whole where a crown flame
+/// burns the cell (`crowned`); the point of the patch a part burnt opens about drawn in the patch (`cover::point`).
+pub fn burnings(w: &World, i: usize, beds: &[Option<Bed>], hot: &[Option<Bed>], crowned: bool) -> Vec<Burning> {
+    let mut on = Vec::new();
+    for k in 0..beds.len().max(hot.len()) {
+        let lit = hot.get(k).copied().flatten().filter(|b| b.cover > 0.0);
+        let rest = 1.0 - lit.map_or(0.0, |b| b.over);
+        let ran = beds.get(k).copied().flatten().filter(|b| b.carries() && b.cover * rest > 0.0);
+        on.extend(lit.map(|b| (k, b, 1.0, true)).into_iter().chain(ran.map(|b| (k, b, rest, crowned))));
+    }
+    on.into_iter().map(|(k, bed, rest, whole)| {
         let hit = hit(bed.cover);
-        Burning { k, bed, hit, point: if hit == Some(Hit::Part) { point(w, i, k, Purpose::Burn) } else { 0 } }
+        Burning { k, bed, hit, point: if hit == Some(Hit::Part) { point(w, i, k, Purpose::Burn) } else { 0 }, rest, whole }
     })
     .collect()
 }
 
-/// The slots of the cover of cell `i` of chunk `d` each flame of `burnings` burns, with the share of each slot's plants
-/// it burns and the flame's reach: the part a flame burns of a patch becomes a patch of its own (`cover::open_event`),
+/// The reach of the flame of a burning (`reach`), or, where it burns the crowns whole (`Burning::whole`), a flame and a
+/// scorch height over every crown.
+fn reach_of(ph: &crate::Physics, on: &Burning) -> Reach {
+    let r = reach(ph, &on.bed);
+    if on.whole { Reach { flame: f64::INFINITY, scorch: f64::INFINITY, ..r } } else { r }
+}
+
+/// The slots of the cover of cell `i` of chunk `d` each flame of `burnings` burns, in their order, with the share of each
+/// slot's plants it burns and the flame's reach (`reach_of`): the part a flame burns of a patch becomes a patch of its own (`cover::open_event`),
 /// each slot of the patch giving it that share of its plants, and the flame burns all of the new patch's slots; where
 /// none opens, and for a patch burnt whole or under `EVENT_LEAST`, it burns that share of each slot of the patch. The
 /// slots of a patch a flame made or burnt whole forget their fallen crowns (`Cover::fell`): the flame made their patch,
@@ -137,10 +163,10 @@ fn burnt_slots(w: &World, d: &mut Chunk, p: &Parts, i: usize, burnings: &[Burnin
     let (mm, rho) = (p.mm(&w.chem), w.chem.subs[p.sub[WALL]].density[0]);
     let c = d.cover(i);
     let (n, mut joined) = (c.patch_count(), false);
-    let own: Vec<Vec<usize>> = burnings.iter().map(|f| c.held_in(f.k).collect()).collect();
     let (mut slots, mut events) = (Vec::new(), Vec::new());
-    for (on, own) in burnings.iter().zip(own) {
-        let (f, r) = (on.bed.cover, reach(&w.cfg.phys, &on.bed));
+    for on in burnings {
+        let own: Vec<usize> = c.held_in(on.k).collect();
+        let (f, r) = (on.bed.cover, reach_of(&w.cfg.phys, on));
         let carve = (f * c.patches[on.k].share, on.point);
         let opened = if on.hit == Some(Hit::Part) { open_event(c, (&w.cfg.phys, &mm, rho), (on.k, carve.0, carve.1), |_| [[f; GROUPS]; SLOTS]) } else { None };
         match opened {
@@ -182,8 +208,8 @@ pub fn burn(w: &World, d: &mut Chunk, p: &Parts, i: usize, burnings: &[Burning])
     let mut flows = [0.0; super::FLOWS.len()];
     let cured = c.cured;
     let before = c.content(&e);
-    for Burning { bed, .. } in burnings {
-        let f = bed.part * bed.cover;
+    for Burning { bed, rest, .. } in burnings {
+        let f = bed.part * bed.cover * rest;
         for q in [MATTER, WALL] {
             let held = moves.amount(w, Node::ground(i), p.sub[q]).max(0.0) * f;
             flows[REMAINS] += burn_up(chem, &mut b, (&[], &mut []), p.sub[q], held * bed.flaming) * mm[q];
@@ -232,8 +258,8 @@ pub fn burn(w: &World, d: &mut Chunk, p: &Parts, i: usize, burnings: &[Burning])
     let ash: f64 = (0..chem.ns()).filter(|&k| k != p.liquid && chem.phase(k, t) != Phase::Gas).map(given).sum();
     // The share of the cell's land burnt, the flames' mean length over it, and the share of the soft tissue standing on
     // it they burnt or killed.
-    let share: f64 = burnings.iter().map(|x| x.bed.cover * x.bed.share).sum();
-    let length = burnings.iter().map(|x| x.bed.cover * x.bed.share * reach(&w.cfg.phys, &x.bed).flame).sum::<f64>() / share.max(f64::MIN_POSITIVE);
+    let share: f64 = burnings.iter().map(|x| x.bed.cover * x.bed.share * x.rest).sum();
+    let length = burnings.iter().map(|x| x.bed.cover * x.bed.share * x.rest * reach(&w.cfg.phys, &x.bed).flame).sum::<f64>() / share.max(f64::MIN_POSITIVE);
     let crown = if held > 0.0 { (lost / held).clamp(0.0, 1.0) } else { 0.0 };
     counts.flamed.push((i as u32, super::Flamed { share: share as f32, length: length as f32, ash: ash as f32, air: air as f32, crown: crown as f32 }));
     // The heat the burning frees goes to the air over the cell (its plume); the rest closes with the ground as the

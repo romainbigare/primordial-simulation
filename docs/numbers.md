@@ -238,6 +238,8 @@ slow work are left out.
 | `flame::WIND_C`, `WIND_C_EXP`, `WIND_C_POW`, `WIND_B`, `WIND_B_POW`, `WIND_E`, `WIND_E_EXP`, `PACK_OP`, `PACK_OP_POW` | 7.47, −0.133, 0.55, 0.02526, 0.54, 0.715, −3.59e-4, 3.348, −0.8189 | wind factor of a flame's spread, φ_w = C U^B (β / β_op)^−E | Rothermel 1972 (from memory) | anchored |
 | `OPEN_K`, `SHELTER_K`, `WAF_A`, `WAF_B`, `WAF_C`, `CROWN_FILL` (`core/src/flame/bed.rs`) | 1.83, 0.555, 20, 0.36, 0.13, 3 | share of the 20 ft wind at mid-flame, open and under a canopy | Albini and Baughman 1979, as Andrews 2012 gives them (from memory) | anchored |
 | `flame::SCORCH_K`, `SCORCH_EXP` | 0.1483, 2/3 | height the plume kills leaves to | Van Wagner 1973 | anchored |
+| `flame::CROWN_A`, `CROWN_U`, `CROWN_CBD`, `CROWN_M` | 11.02, 0.90, 0.19, −0.17 | speed of an active crown flame, m/min, by the wind at 10 m (km/h), the canopy's bulk density (kg/m³) and the dead fuel's moisture (%) | Cruz, Alexander and Wakimoto 2005 (from memory) | anchored |
+| `flame::CROWN_FLOW` | 0.05 kg/m²/s | least flow of crown fuel through an active crown flame's front; short of it the flame is passive, at e^(−flow ratio) of the speed | Van Wagner 1977; Cruz, Alexander and Wakimoto 2005 (from memory) | anchored |
 | `Kind::year` (`worldgen/src/life/kinds.rs`) | 0 | when each starting kind is placed after the first life | run: the kinds start together | tuned |
 | `Seeding::default` (`worldgen/src/life/seeding.rs`) | 20 rounds | mutation sprayed on a start | run: one generation's step is too small to select from | tuned |
 | `FIXERS` (`worldgen/src/life/seeding.rs`) | 0.1 | share of starting light-eaters that fix | legumes are 7% of flowering plants, not all fix (Judd et al. 2002) | anchored |
