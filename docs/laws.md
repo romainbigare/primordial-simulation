@@ -156,7 +156,9 @@ potential energy of where they lie, so the books close.
   ground under the brush is cut to a bowl, depth × (1 − (d/r)²), the loose ground first, never more than a cell holds.
   What the cut took, substance by substance, is laid past the bowl's edge as loose ground, as thick as
   x^`BLANKET_POWER` (x the distance in bowl radii, −3: McGetchin, Settle and Head 1973) × (1 − (x/`BLANKET_RADII`)²)²,
-  out to `BLANKET_RADII` (2.5) radii, so the rim stands raised. Both go through the outside node in equal amounts, so
+  out to `BLANKET_RADII` (2.5) radii, so the rim stands raised; it lies in 7 to 13 rays (`RAY_WIDTH` 0.12 rad wide,
+  `RAY_GAIN` 4 times as thick on their lines as between them, their bearings drawn from the world's seed and the
+  place; Shoemaker 1962), its volume the same. Both go through the outside node in equal amounts, so
   the books close and no ground is made or lost. Then the ground slides till it rests (`World::slid`), what slid laid
   as that same loose ground. The page's Meteor shower adds `Act::Heat` about each impact (wasm `impact`).
 - **A surge of liquid** (`edit::Act::Surge`, `World::surge`, `edit/surge.rs`, `edit/scour.rs`): the key liquid laid over
