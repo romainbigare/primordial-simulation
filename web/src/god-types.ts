@@ -112,12 +112,13 @@ export interface GodCategory { label: string; icon: IconName; tools: (GodTool | 
 export interface GodClass { label: string; icon: IconName; categories: GodCategory[] }
 /** What the page gives god mode: the box of the big button held for a stroke (a phone's), and its panel; the map drawn anew; that a tool was picked or a
  * stroke begins (the world pauses); that god mode is done; the side of a square, m; the squares a stroke burnt (`Settled`), where it struck
- * (squares) and where its heat lit the ground, m (god-fire.ts `litSites`, the most lit first); on a phone the
+ * (squares) and where its heat lit the ground, m (god-fire.ts `litSites`, the most lit first), and how far about those
+ * places the ground itself is hot, m (front.ts `burnt`); on a phone the
  * place at the sight in the middle of the map, squares (null: the brush is under the pointer); and which samples the
  * world holds and which the ground in view shows. */
 export interface GodPage {
   holdBox: HTMLElement; panel: HTMLElement;
-  redraw(): void; picked(): void; close(): void; squareM(): number; burnt(squares: number[], strike: [number, number], lit: [number, number][]): void;
+  redraw(): void; picked(): void; close(): void; squareM(): number; burnt(squares: number[], strike: [number, number], lit: [number, number][], hot?: number): void;
   aim(): [number, number] | null;
   /** The version of the live world's samples, and the version the ground in view is made of (`Land::told`). */
   ground(): [number, number];
@@ -125,4 +126,6 @@ export interface GodPage {
   burning(): boolean;
   /** The map's width and height, squares. */
   mapSquares(): [number, number];
+  /** Whether the square at a place (squares) is land, not the sea (a meteor's waves come ashore there). */
+  landAt(at: [number, number]): boolean;
 }
