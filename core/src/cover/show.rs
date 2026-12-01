@@ -58,6 +58,19 @@ impl Cover {
         self.e -= heat;
         (dead, heat)
     }
+    /// The share `f` of the seeds lying on its ground washed away, each lot alike: returns what left, mol of each part, and
+    /// its heat, J (at its temperature), as `cut` does of the plants.
+    pub(crate) fn wash_lying(&mut self, chem: &Chemistry, p: &Parts, f: f64) -> ([f64; NP], f64) {
+        let t = self.temp(chem, p);
+        let mut gone = [0.0; NP];
+        for m in &mut self.lying.mol {
+            (0..NP).for_each(|q| gone[q] += m[q] * f);
+            m.iter_mut().for_each(|a| *a -= *a * f);
+        }
+        let heat = ((0..NP).map(|q| gone[q] * chem.subs[p.sub[q]].cp).sum::<f64>() * t).min(self.e);
+        self.e -= heat;
+        (gone, heat)
+    }
     /// The share `g` of the shares `of(x)` of each part of each slot `x` taken whole, each part in its own proportion (a
     /// bite): returns what is taken of each substance, mol, and the heat that goes with it, J (at its temperature).
     pub(crate) fn take(&mut self, chem: &Chemistry, p: &Parts, g: f64, of: impl Fn(usize) -> [f64; NP]) -> ([f64; MAX_SUBSTANCES], f64) {

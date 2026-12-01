@@ -37,7 +37,7 @@ impl World {
     /// A clearing as a flood makes it (`clear`), but of the walls of the plants taller than `Physics::surface_m` the
     /// share `Config::edit_stand` stays standing dead on the new patch (`Patch::snag`, as a flame's dead walls do), its
     /// trees dead on their feet; the rest lie as remains. The standing walls stay in the cover, so only the amounts that
-    /// lie are booked as dying.
+    /// lie are booked as dying. The seeds lying on that ground are washed away with the mud.
     pub fn drown(&mut self, i: usize, s: f64, at: Option<usize>) -> bool {
         self.kill(i, s, at, self.cfg.edit_stand)
     }
@@ -55,6 +55,12 @@ impl World {
         let c = &mut self.life.cells[i].cover;
         let t = c.temp(&self.chem, &p);
         let (mut dead, mut heat) = c.cut(&self.chem, &p, s);
+        // A flood washes the seeds lying on the ground it covers away with its mud; a clearing leaves them.
+        if stand > 0.0 {
+            let (gone, warmth) = c.wash_lying(&self.chem, &p, s);
+            (0..NP).for_each(|q| dead[q] += gone[q]);
+            heat += warmth;
+        }
         // (The walls left standing stay in the cover with their heat: they leave neither its amounts nor its energy.)
         let mut left = [0.0; NP];
         left[WALL] = walls;

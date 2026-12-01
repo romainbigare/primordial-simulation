@@ -171,7 +171,7 @@ potential energy of where they lie, so the books close.
      to none, so the damage fades inland. The plants die
      above the ground as in a clearing (`World::clear`), but of the walls of the plants taller than `surface_m` the share
      `edit_stand` stays standing dead on the new patch (`Patch::snag`, as a flame's dead walls do), the rest lies as
-     remains. The standing walls stay in the cover, with their heat. The page draws them as bare grey trees (charred
+     remains, and the seeds lying on that ground are washed away. The standing walls stay in the cover, with their heat. The page draws them as bare grey trees (charred
      only where a burn killed them, `burn_of`).
   2. **They scour and lay ground** (`World::scour`): a flooded sample of height h under a head has the rank u = h / (h +
      head) (0 on the shore, 1 at the limit of the run-up). It is scoured by `edit_scour` × head × (1 − u) m, no deeper
@@ -182,7 +182,7 @@ potential energy of where they lie, so the books close.
   3. **The liquid is laid and stands** (`flow::lay_sheet`): the pores fill first, and what stands over them stays over
      the ground as a **sheet** (`State::sheet`, saved, m³ a cell), at a level over the cell's ground by its own curve
      (`flow::sheet_levels`), through the edits' settles (the runoff's pass over no time keeps it). The soil takes what it
-     can in the month's air steps (`drain::sink`); the month's pass (the runoff over a month's time) sends what is
+     can in the month's air steps (`drain::sink`); each month's pass (the runoff over a month's time) sends the share 1 − exp(−month / `edit_sheet_days`) of what is
      left down the samples' ways to the hollows, the streams and the sea, and the sheet ends. Life reads the cell's
      land (`contract::land`) with the sheet standing, so plants under it drown by the laws of their own cells.
      `World::settle` answers each cell a sheet stands over and its depth (`Settled::flooded`).
