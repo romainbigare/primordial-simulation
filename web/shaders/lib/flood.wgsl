@@ -98,6 +98,6 @@ fn flood_lines(rgb: vec3f, q: vec2f, depth: f32, e: f32, speed: f32, mats: f32) 
   let flecks = ease(0.3, 0.8, noise(q / 1.3, NOISE_K + 55).x + 0.5 * noise(q / 0.4, NOISE_K + 56).x * shows_at(0.4, e));
   let thin = 1.0 - ease(0.0, 0.12, depth);
   let fringe = thin * (0.4 + 0.6 * ease(-0.5, 0.3, noise(q / 2.0, NOISE_K + 54).x));
-  let foam = clamp(0.5 * slick * flecks + 0.7 * fringe, 0.0, 1.0) * (1.0 - 0.6 * mats);
+  let foam = clamp(0.12 * slick * flecks + 0.7 * fringe, 0.0, 1.0) * (1.0 - 0.6 * mats);
   return mix(rgb, FLOOD_FOAM_RGB * 0.9, foam);
 }
