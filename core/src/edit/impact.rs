@@ -9,7 +9,7 @@ use crate::World;
 
 /// The blanket of thrown-out ground reaches this many radii of its bowl from the centre: the continuous ejecta of a
 /// simple crater ends about one crater radius past its rim (Melosh 1989, 6.3).
-pub const BLANKET_RADII: f64 = 2.5;
+const BLANKET_RADII: f64 = 2.5;
 /// The blanket thins as the distance from the centre to this power, in bowl radii (McGetchin, Settle and Head 1973:
 /// thickness ∝ (r/R)^-3).
 const BLANKET_POWER: i32 = -3;
