@@ -11,7 +11,7 @@ use pcore::space::terrain::SAMPLE_DEPTH;
 use pcore::World;
 
 /// Numbers a square's row holds (`Table::frame`).
-pub const ROW: usize = 11;
+pub const ROW: usize = 12;
 /// A body that holds less liquid than this on its mean over its surface, m, is drawn dry: a film over a flat basin,
 /// soaked ground rather than water.
 const DRY_M: f64 = 0.1;
@@ -148,7 +148,8 @@ impl Table {
     /// ground, m, and the depth that stands, m; the liquid in its pores and what they hold full, m, the level of the
     /// wetness index its soil's liquid departs about as the laws found it at the start of life's month
     /// (`inside::WetGround::soil`; 0 where it lies evenly or none was found), and the share of its area that is land
-    /// (`Ctx::land`), on which a shell draws its cover.
+    /// (`Ctx::land`), on which a shell draws its cover, and the level over the sea that the sheet of a surge stood at over it,
+    /// m (`Counters::flood`; 0: none), which a shell draws the flood over the ground by.
     fn row(&self, c: &Ctx, i: usize, m: Option<Means>, level: Option<[f64; 2]>) -> [f64; ROW] {
         let w = c.w;
         let (z, depth) = (c.f.z[i], c.f.depth[i]);
@@ -156,7 +157,7 @@ impl Table {
         let [low, top] = level.unwrap_or([z, z + depth]);
         let soil = c.saturated[i].map_or(0.0, |g| g.soil);
         let cools = w.air_drop(i).unwrap_or(0.0);
-        [self.z[i], c.f.t[i], cools, c.f.ice[i], top, low, m.stands, m.pore, m.pores, soil, c.land[i]]
+        [self.z[i], c.f.t[i], cools, c.f.ice[i], top, low, m.stands, m.pore, m.pores, soil, c.land[i], w.counts.flood.get(i).map_or(0.0, |&l| l as f64)]
     }
 }
 

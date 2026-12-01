@@ -125,8 +125,9 @@ class WebGl2 implements Back {
   mipmap(t: Texture): void {
     const gl = this.gl, g = t as WebGl2Texture;
     if (gl.isContextLost() || g.mips < 2) return;
-    gl.bindTexture(gl.TEXTURE_2D, g.tex);
-    gl.generateMipmap(gl.TEXTURE_2D);
+    const kind = g.array ? gl.TEXTURE_2D_ARRAY : gl.TEXTURE_2D;
+    gl.bindTexture(kind, g.tex);
+    gl.generateMipmap(kind);
   }
 
   drop(t: Texture): void {

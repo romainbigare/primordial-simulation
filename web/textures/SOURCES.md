@@ -72,14 +72,15 @@ fire.jpg`):
 
 | layer | what | source | author | licence |
 |---|---|---|---|---|
-| 0 | four sprites, a quarter each, their density alone (grey times cover) on black, each fitted to its quarter with its foot on the bottom middle: two flame tongues (`flame_05`, `flame_06`), two puffs of smoke (`smoke_07`, `smoke_08`); the map's own flames, sparks and smoke are made in the shader, `shaders/lib/flame.wgsl`, from noise, and the Fire tool's tongues are baked in `src/god-fire.ts`; the Meteor shower colours the puffs as fire, smoke, dust and spray (`src/meteor-draw.ts`), and `bake/god_fx.py` reads them | [Particle Pack 1.1](https://kenney.nl/assets/particle-pack), its `PNG (Transparent)` folder | Kenney Vleugels (kenney.nl) | CC0 1.0 |
+| 0 | four sprites, a quarter each, their density alone (grey times cover) on black, each fitted to its quarter with its foot on the bottom middle: two flame tongues (`flame_05`, `flame_06`), two puffs of smoke (`smoke_07`, `smoke_08`); the map's own flames, sparks and smoke are made in the shader, `shaders/lib/flame.wgsl`, from noise, and the Fire tool's tongues are baked in `src/god-fire.ts`; only `bake/god_fx.py` reads them | [Particle Pack 1.1](https://kenney.nl/assets/particle-pack), its `PNG (Transparent)` folder | Kenney Vleugels (kenney.nl) | CC0 1.0 |
 | 1 | burnt ground: charred soil, ash, needles and grass stalks; 1 m across | [burned_ground_01](https://polyhaven.com/a/burned_ground_01) (diffuse, 2k), shrunk, its light divided out as `ground.jpg`'s | Rob Tuytel (Poly Haven) | CC0 1.0 |
 
 ## meteor.jpg
 
 One 512 x 512 layer, made by `bake/meteor.py` (`python3 -I bake/meteor.py Lava001_1K-JPG_Emission.jpg meteor.jpg`), with
-its smaller sides (`meteor@256.jpg`, `@128`, `@64`) by `bake/sizes.py`; the page lays the side nearest the size it draws
-it at (`src/meteor-blast.ts`):
+its smaller sides (`meteor@256.jpg`, `@128`, `@64`) by `bake/sizes.py`; the GPU reads it through its mip levels
+(`shaders/meteor.wgsl`, `src/brush-meteor.ts`; a phone the 256 side), its brightest threads as the cracks of a fresh
+crater's floor:
 
 | layer | what | source | author | licence |
 |---|---|---|---|---|
@@ -97,6 +98,19 @@ unpacked), then `bake/sizes.py` for its smaller sides. Drawn by `shaders/lib/tex
 |---|---|---|---|
 | 0 | a sea of small waves: red and green its slope east and south, blue the light it focuses on a bed (its caustics); laid 8 m and 2.5 m across | made by `bake/water.py` from a wave spectrum (no download) | CC0 (made here) |
 | 1 | sea foam's lace, two of them made even over 0..1 (red, green), and the foam's light over its mean, halved (blue); laid 6 m across | ambientCG [Foam001](https://ambientcg.com/a/Foam001) (opacity and colour maps) and [Foam002](https://ambientcg.com/a/Foam002) (opacity map), 1K-JPG, shrunk to 512 | CC0 1.0 (ambientcg.com/license) |
+
+## surge.png
+
+Three 512 x 512 layers, each repeating, that go with `water.png` in the Tsunami tool's waves (`web/src/brush-wave.ts`,
+`shaders/wave.wgsl`), made by `bake/surge.py` (`python3 -I bake/surge.py FOAM001_DIR FOAM003_DIR wood_chip_path_diff_1k.jpg surge.png`,
+the folders of the two 1K-JPG downloads unpacked), then `bake/sizes.py` for its smaller sides. Layers 0 and 1 hold numbers
+(as `water.png`'s); layer 2 holds colours.
+
+| layer | what | source | licence |
+|---|---|---|---|
+| 0 | a third sea foam: its lace made even over 0..1 (red), its relief, the normal's east and south (green, blue); laid 4.5 times as large as the first foam, in turn | ambientCG [Foam003](https://ambientcg.com/a/Foam003) (opacity and NormalGL maps), 1K-JPG, shrunk to 512 | CC0 1.0 (ambientcg.com/license) |
+| 1 | the relief of `water.png`'s foam: Foam001's normal, east and south (red, green); and Foam003's light over its mean, halved (blue) | ambientCG [Foam001](https://ambientcg.com/a/Foam001) (NormalGL map) and Foam003 (colour map), 1K-JPG, shrunk to 512 | CC0 1.0 |
+| 2 | what a muddy flood carries: flecks of bark and wood in earth, its large-scale light divided out as `ground.jpg`'s and its mean light set to 0.25 (linear); 3 m across | Poly Haven [wood_chip_path](https://polyhaven.com/a/wood_chip_path) (diffuse, 1k) | CC0 1.0 (polyhaven.com/license) |
 
 ## snags.png
 

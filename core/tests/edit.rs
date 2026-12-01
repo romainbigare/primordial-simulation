@@ -698,6 +698,11 @@ fn an_impact_cuts_a_bowl_and_lays_its_rim() {
     books.assert_kept(&w, 1e-9);
 }
 
+/// A surge's depth, m, over the highest ground of `w`: its surface covers all the land under it.
+fn over_the_land(w: &World) -> f64 {
+    w.terrain_samples().h.iter().fold(0.0f64, |a, &h| a.max(h)) + 10.0
+}
+
 /// A surge (`Act::Surge`) drowns the plants under it and moves ground: the cover of a cell at its centre falls (by the
 /// share the brush covers of it, by the share its head drowns), the ground it scoured is laid again (the edits shaped
 /// no ground in all: what is taken is laid, substance by substance), some samples are lower and some higher, a pulse of the liquid runs down the channels
@@ -711,7 +716,7 @@ fn a_surge_drowns_the_plants_and_lays_again_the_ground_it_scoured() {
     let mass = |w: &World| w.life.cover(i).mol.iter().flatten().sum::<f64>();
     let [x0, y0, x1, y1] = w.map.bounds(i);
     let (books, before, flux) = (Books::now(&w), mass(&w), w.discharge.iter().map(|&q| q as f64).sum::<f64>());
-    assert_eq!(w.edit(&[Edit { place: [(x0 + x1) / 2.0, (y0 + y1) / 2.0], act: Act::Surge { radius_m: 0.4 * w.map.side, depth_m: 25.0 } }]), [true]);
+    assert_eq!(w.edit(&[Edit { place: [(x0 + x1) / 2.0, (y0 + y1) / 2.0], act: Act::Surge { radius_m: 0.4 * w.map.side, depth_m: over_the_land(&w) } }]), [true]);
     books.assert_kept(&w, 1e-9);
     assert!(mass(&w) < 0.8 * before, "the plants of the cell weigh {} of {before}", mass(&w));
     assert!(shaped(&w).abs() < 1e-6 * w.map.side.powi(2), "the ground moved made or lost {} m3", shaped(&w));
@@ -749,8 +754,8 @@ fn a_flood_leaves_the_walls_of_tall_plants_standing_dead() {
 #[test]
 fn a_surge_lays_its_liquid_on_the_land() {
     use pcore::store::Class;
-    const DEPTH: f64 = 10.0;
     let mut w = small_world();
+    let depth = over_the_land(&w);
     let k = pcore::cover::Parts::of(&w.chem).expect("the liquid").liquid;
     let n = w.mesh.cells().n();
     let held = |w: &World| w.store.amounts(Class::Ground)[k * n..(k + 1) * n].iter().sum::<f64>() * w.chem.subs[k].molar_mass / w.chem.subs[k].density[1];
@@ -758,11 +763,11 @@ fn a_surge_lays_its_liquid_on_the_land() {
     let [x0, y0, x1, y1] = w.map.bounds(i);
     let r = 0.4 * w.map.side;
     let (books, before) = (Books::now(&w), held(&w));
-    assert_eq!(w.edit(&[Edit { place: [(x0 + x1) / 2.0, (y0 + y1) / 2.0], act: Act::Surge { radius_m: r, depth_m: DEPTH } }]), [true]);
+    assert_eq!(w.edit(&[Edit { place: [(x0 + x1) / 2.0, (y0 + y1) / 2.0], act: Act::Surge { radius_m: r, depth_m: depth } }]), [true]);
     books.assert_kept(&w, 1e-9);
-    let (gained, laid) = (held(&w) - before, DEPTH * std::f64::consts::PI * r * r / 3.0);
+    let (gained, laid) = (held(&w) - before, w.cfg.edit_runup * depth * std::f64::consts::PI * r * r / 3.0);
     assert!(gained > 0.0 && gained <= 1.05 * laid, "the ground gained {gained} m3 of a surge of about {laid} m3");
     let low = (0..n).find(|&j| !w.is_land(j) && w.mesh.cells().around(j).1.iter().all(|&m| !w.is_land(m as usize))).expect("the open low ground");
     let [x0, y0, x1, y1] = w.map.bounds(low);
-    assert_eq!(w.edit(&[Edit { place: [(x0 + x1) / 2.0, (y0 + y1) / 2.0], act: Act::Surge { radius_m: 0.3 * w.map.side, depth_m: DEPTH } }]), [false]);
+    assert_eq!(w.edit(&[Edit { place: [(x0 + x1) / 2.0, (y0 + y1) / 2.0], act: Act::Surge { radius_m: 0.3 * w.map.side, depth_m: depth } }]), [false]);
 }

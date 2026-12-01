@@ -154,6 +154,8 @@ fn land_spots(at: vec2f, e: f32) -> Spots {
   if (p.depth > 0.0) { p.load = plume_streaks(plume_at(at)); }
   p.over = st.over;
   p.sea = surface.w;
+  // A surge's sheet is the land's own flood, not the sea's: thick with the mud it scoured (`FLOOD_LOAD_G`).
+  if (st.flood > 0.0 && st.flood >= st.depth) { p.sea = 0.0; p.load = max(p.load, FLOOD_LOAD_G); }
   p.wet = st.wet;
   p.filled = st.filled;
   p.t = st.t;
