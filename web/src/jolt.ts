@@ -3,9 +3,9 @@
 // here (a meteor's landing, meteor.ts); the page shows them over the map (main.ts).
 
 /** A flash dies away by e^-(t / `FLASH_MS`); after `FLASH_SPENT` of that it is gone. */
-const FLASH_MS = 90, FLASH_SPENT = 6;
+const FLASH_MS = 80, FLASH_SPENT = 6;
 /** The flash of strength 1 covers the view with this much of its light: the ground always shows through it. */
-const FLASH_MOST = 0.5;
+const FLASH_MOST = 0.35;
 
 export class Flashes {
   /** The flashes not spent: when (ms) and how strong, 0..1. */
