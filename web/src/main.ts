@@ -292,6 +292,7 @@ function repaint(): void {
   map.setMap(() => mapFields(w, f, wet));
   if (land && live) land.set(w, live.table, live.takeDischarge(), wet, look);
   if (land && live) land.plumesIn(live.plumes);
+  if (land && live) land.floodIn(live.flood);
   if (land && live) land.tiles.rebuild(live.takeRelief(), !playing);
   if (layer || !live || !fire.playing()) vegetation.set(!layer && live ? w : null, live?.table ?? null);
   fire.set(land && live ? w : null);
