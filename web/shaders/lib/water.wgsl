@@ -143,18 +143,20 @@ fn water_over(bed: vec3f, depth: f32, g: vec2f, load: f32) -> vec3f {
 // that carries no load attenuates as the clearer inland waters do, a few tenths per m (Kirk 1994, from memory).
 const RUNNING_CLEAR = vec3f(0.5, 0.25, 0.5);
 // The load a liquid carries in suspension attenuates its light by `LOAD_ATTENUATION` per m for each g/m³ (the specific
-// attenuation of suspended mineral grains, some 0.03 to 0.1 m²/g; Kirk 1994, from memory), the blue a little more:
-// water carrying 10 g/m³ still shows a bed a metre down, at 100 g/m³ none past a few decimetres.
-const LOAD_ATTENUATION = vec3f(0.045, 0.05, 0.06);
+// attenuation of suspended mineral grains, some 0.03 to 0.1 m²/g; Kirk 1994, from memory), about even over the colours
+// (silt scatters and takes them alike; the blue a little more): water carrying 10 g/m³ still shows a bed a metre down,
+// at 100 g/m³ none past a few decimetres.
+const LOAD_ATTENUATION = vec3f(0.05, 0.052, 0.056);
 // What comes back from water too deep to show its bed moves to what its grains send back, `LOADED_WATER` (a muddy
-// river's water-leaving reflectance, about 0.1 in the red; from memory), as its load over its load and `LOAD_HALF`
-// g/m³ (the reflectance of turbid water saturates with its load: Nechad and others 2010).
-const LOADED_WATER = vec3f(0.14, 0.11, 0.05); const LOAD_HALF = 50.0;
+// river's water-leaving reflectance, about 0.1 in the red, a little less in the green and blue: the brown-grey of silt;
+// from memory), as its load over its load and `LOAD_HALF` g/m³ (the reflectance of turbid water saturates with its
+// load: Nechad and others 2010).
+const LOADED_WATER = vec3f(0.13, 0.105, 0.07); const LOAD_HALF = 50.0;
 // The attenuation `k` of water, 1/m, carrying `load` g/m³.
 // The water of a tsunami's flood, one look for the wave that carries it (wave.wgsl) and the water it leaves standing on
 // the land (live_map.wgsl): thick with mud, `FLOOD_RGB` (linear) where it is seen as the wave's turbid body, and as the
 // map's water it carries `FLOOD_LOAD_G` g/m³ (core/src/edit/surge.rs `FLOOD_LOAD`).
-const FLOOD_RGB = vec3f(0.15, 0.13, 0.085); const FLOOD_LOAD_G = 400.0;
+const FLOOD_RGB = vec3f(0.15, 0.13, 0.085); const FLOOD_LOAD_G = 100.0;
 fn loaded_k(k: vec3f, load: f32) -> vec3f { return k + LOAD_ATTENUATION * load; }
 // The light `deep` that comes back from water too deep to show its bed, carrying `load` g/m³.
 fn loaded_deep(deep: vec3f, load: f32) -> vec3f { return mix(deep, LOADED_WATER, load / (load + LOAD_HALF)); }

@@ -72,7 +72,7 @@ const OPEN_M: f32 = 30.0; const DEEP_M: f32 = 600.0;
 const INLAND_CLEAR = vec3f(0.36, 0.067, 0.022);
 const DOM_SPECTRUM = vec3f(0.06, 0.25, 0.9); const DOM_MOST = 3.0; const DOM_POW = 2.3; const DOM_THAW = vec2f(273.0, 283.0);
 const BB_FINES = vec3f(0.003, 0.003, 0.1); const BACKSCATTER = 0.33;
-const BB_LOAD = vec3f(0.05, 0.046, 0.018);
+const BB_LOAD = vec3f(0.05, 0.044, 0.03);
 const FLOUR = 1.5; const FLOUR_TINT = vec3f(1.04, 1.0, 3.0); const MELT_K = vec4f(271.0, 273.5, 275.5, 279.0);
 const WHITING = 0.36; const WHITING_TINT = vec3f(0.25, 1.0, 0.84); const WHITING_K = vec2f(285.0, 300.0);
 // What inland water takes from light, 1/m, and sends back where it is too deep to show its bed (linear).

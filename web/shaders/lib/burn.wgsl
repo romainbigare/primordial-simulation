@@ -25,7 +25,7 @@ const UNBURNT_EDGE = 0.12;
 // `ASH_NOISE`), as much of the ground as the scar's ash covers: seen close, a point is ash or char; as a drift takes
 // fewer pixels than `ASH_PX.y`, down to `ASH_PX.x`, their mean (a noise of a few pixels reads as grain, not drifts;
 // the span is wide, so the drifts come out of the mean over several steps of zoom).
-const ASH_DRIFT_M = 8.0; const ASH_OCTAVES = 4; const ASH_NOISE = 94; const ASH_EDGE = 0.15; const ASH_PX = vec2f(2.0, 16.0);
+const ASH_DRIFT_M = 8.0; const ASH_OCTAVES = 4; const ASH_NOISE = 94; const ASH_EDGE = 0.3; const ASH_PX = vec2f(2.0, 16.0);
 
 // Far away, where they are not drawn one by one (cover.wgsl, snag.wgsl), the Earth view draws the dead trees standing
 // on a patch as specks of their bark and shadow (cover_field.wgsl `specks`), as many as the marks draw near: one at
@@ -112,6 +112,9 @@ fn burnt_field(c: vec4f, low: f32, g: vec4f, scar: f32) -> vec4f {
 // thin off the rises: `ASH_LOW` times the scar's ash in the lowest of the hollows (`Spot.hollow`) to `ASH_HIGH` on the
 // highest. The scorched soil is its own soil burnt: `SCORCH_SOIL` of the way from `SCORCHED` to the soil's colour times
 // `SCORCH_TINT` (a soil's iron reddens and its organic matter chars, Certini 2005).
+// White ash covers at most `ASH_COVER` of a fresh burn's ground, in its drifts: the rest is char (a fresh crown fire's
+// ground reads black with grey ash in patches, not grey: Smith and Hudak 2005, read).
+const ASH_COVER = 0.45;
 const SCAR_ISLAND_M = 60.0; const SCAR_ISLAND_OCTAVES = 2; const SCAR_NOISE = 95; const SCAR_ISLAND_EDGE = 0.06;
 const ASH_LOW = 1.5; const ASH_HIGH = 0.4; const SCORCH_SOIL = 0.85; const SCORCH_TINT = vec3f(0.78, 0.6, 0.5);
 // A fire scorches the soil unevenly, as its fuel lay: the scorch is `SCORCH_PATCHY` of itself either way over the
@@ -135,15 +138,21 @@ fn burnt_floor(c: vec3f, p: Spot) -> vec4f {
   if (s.x <= 0.0) { return vec4f(c, 0.0); }
   let n = smoothstep(-EVEN_ONE, EVEN_ONE, ragged(p.at, p.e, SCAR_ISLAND_M, SCAR_ISLAND_OCTAVES, SCAR_NOISE));
   s.x = mix(s.x, smoothstep(n - SCAR_ISLAND_EDGE, n + SCAR_ISLAND_EDGE, s.x), shows_at(SCAR_ISLAND_M, p.e));
-  s.z = clamp(s.z * mix(ASH_LOW, ASH_HIGH, p.hollow), 0.0, 1.0);
+  s.z = clamp(ASH_COVER * s.z * mix(ASH_LOW, ASH_HIGH, p.hollow), 0.0, 1.0);
   s.w = clamp(s.w * (1.0 + SCORCH_PATCHY * (1.0 - 2.0 * n)), 0.0, 1.0);
   let near = shows_at(CHAR_PHOTO_M, p.e);
   var char_rgb = CHAR;
   var char_share = s.y;
+  var ash_rgb = ASH;
+  var powder = 1.0;
   if (near > 0.0) {
     let g = p.e / CHAR_PHOTO_M;
     let photo_rgb = photo(FIRE_FROM + 1, p.at / CHAR_PHOTO_M, vec2f(g, 0.0), vec2f(0.0, g)) / max(photo_mean(FIRE_FROM + 1), vec3f(1e-3));
     char_rgb = CHAR * mix(vec3f(1.0), photo_rgb * photo_rgb, near);
+    // The ash lies thin over the burnt litter: its twigs, needles and stones show through it in their light, and it
+    // lies unevenly, thinner where the powder's noise falls (`ash_powder`).
+    ash_rgb = ASH * mix(1.0, clamp(dot(photo_rgb, LUMA), ASH_RELIEF.x, ASH_RELIEF.y), ASH_SHOWS * near);
+    powder = ash_powder(p, near);
     let spots = smoothstep(-EVEN_ONE, EVEN_ONE, ragged(p.at, p.e, UNBURNT_M, UNBURNT_OCTAVES, 93));
     char_share *= 1.0 - near * shows_at(UNBURNT_M, p.e) * (1.0 - smoothstep(UNBURNT - UNBURNT_EDGE, UNBURNT + UNBURNT_EDGE, spots));
   }
@@ -151,12 +160,24 @@ fn burnt_floor(c: vec3f, p: Spot) -> vec4f {
   var rgb = mix(litter, mix(SCORCHED, litter * SCORCH_TINT, SCORCH_SOIL), s.w);
   rgb = mix(rgb, char_rgb, char_share);
   let drift = smoothstep(-EVEN_ONE, EVEN_ONE, ragged(p.at, p.e, ASH_DRIFT_M, ASH_OCTAVES, ASH_NOISE));
-  rgb = mix(rgb, ASH, mix(s.z, smoothstep(drift - ASH_EDGE, drift + ASH_EDGE, s.z), ease(ASH_PX.x * p.e, ASH_PX.y * p.e, ASH_DRIFT_M)));
+  rgb = mix(rgb, ash_rgb, powder * mix(s.z, smoothstep(drift - ASH_EDGE, drift + ASH_EDGE, s.z), ease(ASH_PX.x * p.e, ASH_PX.y * p.e, ASH_DRIFT_M)));
   return vec4f(mix(c, rgb, s.x), s.x * max(max(s.y, s.z), s.w));
+}
+
+// Ash up close is a thin powder, not a slab: within a drift it covers `ASH_THIN` of the ground where its noise
+// (`ASH_GRAIN_M` and a third of it across) is lowest, all of it where highest, softly between; it takes the light of the
+// burnt ground under it (the char's photograph) by `ASH_SHOWS`, that light held within `ASH_RELIEF` of its mean.
+const ASH_THIN = 0.35; const ASH_GRAIN_M = 0.25; const ASH_SHOWS = 0.7; const ASH_RELIEF = vec2f(0.45, 1.6);
+const ASH_GRAIN_NOISE = 410;
+fn ash_powder(p: Spot, near: f32) -> f32 {
+  let n = ragged(p.at, p.e, ASH_GRAIN_M, 2, ASH_GRAIN_NOISE);
+  return mix(1.0, mix(ASH_THIN, 1.0, smoothstep(-0.7, 0.7, n)), near * shows_at(ASH_GRAIN_M, p.e));
 }
 
 // A fire's char lies over the stones on its scar as over the soil between them: their colour `c` is drawn `SOOTED`
 // of the way to char as far as the char lies at spot p (`Spot.scar`), so a fresh burn reads as black ground with dark
 // stones in it, not as pale stones strewn on black; as its char fades (`CHAR_MONTHS`), they come back.
-const SOOTED = 0.75;
-fn sooted(c: vec3f, p: Spot) -> vec3f { return mix(c, CHAR, SOOTED * p.scar.x * p.scar.y); }
+// The ash falling over the scar dusts them as far as it lies, `ASH_DUST` of the way to its grey: stones on ash are
+// grey with it, not black holes in it.
+const SOOTED = 0.75; const ASH_DUST = 0.6;
+fn sooted(c: vec3f, p: Spot) -> vec3f { return mix(mix(c, CHAR, SOOTED * p.scar.x * p.scar.y), ASH * (0.6 + 0.4 * dot(c, LUMA) / max(dot(ASH, LUMA), 1e-3)), ASH_DUST * p.scar.x * p.scar.z); }

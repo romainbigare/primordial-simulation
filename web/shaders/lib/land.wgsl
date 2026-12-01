@@ -494,6 +494,17 @@ fn through_band(g: Tiled, e: f32) -> f32 {
 // The depth of the liquid of the ponds about a point that stands over its ground `g` as drawn, m.
 fn standing(g: Tiled) -> f32 { return max(g.water.x - g.h, 0.0) * g.water.y; }
 
+// The level over the sea a surge's sheet stood at, blended between the squares' centres (the table's `LAND_ICE` plane,
+// its second number), over ground `h` m high: the sheet's depth there, m, negative where the ground stands over it.
+fn flood_over(cs: Corners, h: f32) -> f32 {
+  var level = 0.0;
+  for (var k = 0; k < 4; k++) { level += cs.w[k] * cell(LAND_ICE, cs.at[k]).y; }
+  return select(-NO_LIQUID_M, level - h, level > 0.0);
+}
+// The ground beside a sheet's edge is wet (soaked and darkened) out to `FLOOD_WET_M` m over its surface, the more the
+// nearer, at most `FLOOD_WET` of the way to soaked.
+const FLOOD_WET_M = 4.0; const FLOOD_WET = 0.9;
+
 // The state at `at`, m from the map's north-west corner, on ground `g` whose bed a channel cuts
 // `cut` m deep there (`depth_in`), whose forms the snow lies by stand `form.x` m over their mean and slope `form.yz`
 // (the tiles' slope and relief.wgsl `Relief.drift`) and
@@ -534,11 +545,9 @@ fn state_on(at: vec2f, g: Tiled, cs: Corners, cut: f32, form: vec3f, drift: f32)
     pores += w * s.x;
   }
   var p: State;
-  // The sheet of a surge: the level over the sea its liquid stood at, blended between the squares' centres (the table's
-  // `LAND_ICE` plane, its second number), over the ground above the sea.
-  var flood = 0.0;
-  for (var k = 0; k < 4; k++) { flood += cs.w[k] * cell(LAND_ICE, cs.at[k]).y; }
-  p.flood = select(0.0, max(flood - (g.h - cut), 0.0), g.h - cut > 0.0);
+  // The sheet of a surge (`flood_over`), and the ground it wets beyond its edge.
+  let over_flood = flood_over(cs, g.h - cut);
+  p.flood = select(0.0, max(over_flood, 0.0), g.h - cut > 0.0);
   if (g.water.x > -NO_LIQUID_M && g.water.y > 0.0) {
     // Over the ponds' level, the height counts the more the less of the point is theirs, so a shore's fringe fades out
     // within a texel of the pond's last texel; under it, the depth shallows to none across that texel, so where the
@@ -555,6 +564,7 @@ fn state_on(at: vec2f, g: Tiled, cs: Corners, cut: f32, form: vec3f, drift: f32)
   p.filled = select(0.0, held / pores, pores > 0.0);
   let under = p.depth / (p.depth + land.soil.y);
   p.wet = 1.0 - (1.0 - p.filled) * (1.0 - under);
+  if (g.h - cut > 0.0) { p.wet = max(p.wet, FLOOD_WET * ease(-FLOOD_WET_M, 0.0, over_flood)); }
   // The ground's temperature is its cell's at the cell's mean height, less the air's fall with height above it.
   p.t = ground.y - ground.z * (g.h - ground.x);
   p.snow = covered * unmelted(p.t, land.time.z);
