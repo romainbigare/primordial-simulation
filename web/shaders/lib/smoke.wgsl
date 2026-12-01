@@ -31,8 +31,11 @@ fn smoke_texel(c: vec2i) -> vec2f {
 }
 
 // The column of smoke at `at`, m from the map's north-west corner, g/m², and the mean distance from where it was
-// sent, m: the texels about it blended, the distance weighted by the column.
-fn smoke_at(at: vec2f) -> vec2f {
+// sent, m, read about the point as the plume's texels (rows of them along the wind, each a thin strip) are not: the point
+// is moved by noise `SMOKE_WARP` texels (`SMOKE_WARP_M` across) and the texels are read at a 3 by 3 spread of points
+// `SMOKE_BLUR` texels apart, so no texel's row or end shows.
+const SMOKE_WARP = 2.5; const SMOKE_BLUR = 1.6; const SMOKE_WARP_M = 700.0;
+fn smoke_blended(at: vec2f) -> vec2f {
   let s = at / fire.map.x * SMOKE_PER_SQUARE - 0.5;
   let c = vec2i(floor(s));
   let f = fract(s);
@@ -44,5 +47,14 @@ fn smoke_at(at: vec2f) -> vec2f {
     g += w[k] * t.x;
     far += w[k] * t.x * t.y;
   }
-  return vec2f(g, PLUME_M * far / max(g, 1e-30));
+  return vec2f(g, far);
+}
+fn smoke_at(at: vec2f) -> vec2f {
+  let texel = fire.map.x / SMOKE_PER_SQUARE;
+  let moved = at + SMOKE_WARP * texel * vec2f(noise(at / SMOKE_WARP_M, 24).x, noise(at / SMOKE_WARP_M, 25).x);
+  var sum = vec2f(0.0);
+  for (var k = 0; k < 9; k++) {
+    sum += smoke_blended(moved + vec2f(f32(k % 3 - 1), f32(k / 3 - 1)) * SMOKE_BLUR * texel);
+  }
+  return vec2f(sum.x / 9.0, PLUME_M * sum.y / max(sum.x, 1e-30));
 }
