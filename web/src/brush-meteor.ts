@@ -3,7 +3,8 @@
 // waves in liquid the Tsunami's, brush-wave.ts; its crater the ground's). The canvas and its GPU are made when the first
 // body falls; the canvas is hidden, and nothing drawn, while nothing shows.
 import { Gpu, HeldGpu, Uniforms, notMade, openGpu } from './gpu';
-import { MOST_DPR, ORIGIN_M } from './brush-fire';
+import { GROUND_TEXELS, GroundCopy, MOST_DPR, ORIGIN_M } from './brush-fire';
+import type { GroundWindow } from './map';
 
 /** What the shower shows (meteor.ts `Shower.spec`), places in m from the map's corner: each body falling (where its
  * head is drawn, its radius, m, the share of its fall done; where the top of its trail is drawn, its whole fall, s,
@@ -24,6 +25,7 @@ const SHOWER_TIME_WRAP_S = 600;
 export class BrushMeteor {
   private canvas: HTMLCanvasElement | null = null;
   private gpu: HeldGpu | null = null;
+  private ground = new GroundCopy();
   private opened = false;
 
   /** `over`: the canvas the map is drawn under; the shower's canvas stands before it. */
@@ -32,7 +34,7 @@ export class BrushMeteor {
   /** Draw the shower `spec` (null: none; the canvas hides) at `now` (performance.now, ms) on a map whose corner is at
    * (`ox`, `oy`) css px and whose square takes `s` css px and `squareM` m. Returns whether it is drawn (false: its
    * program is still being made, and the caller asks again). */
-  show(spec: MeteorSpec | null, now: number, ox: number, oy: number, s: number, squareM: number): boolean {
+  show(spec: MeteorSpec | null, now: number, ox: number, oy: number, s: number, squareM: number, groundOf: (rect: [number, number, number, number], n: number) => GroundWindow | null): boolean {
     if (!spec || (!spec.falling.length && !spec.landed.length)) { this.hide(); return true; }
     if (!this.opened) this.open();
     const gpu = this.gpu, cv = this.canvas;
@@ -44,16 +46,19 @@ export class BrushMeteor {
     const mpp = squareM / (s * dpr), cornerX = (-ox / s) * squareM, cornerY = (-oy / s) * squareM;
     const origin = [Math.floor(cornerX / ORIGIN_M) * ORIGIN_M, Math.floor(cornerY / ORIGIN_M) * ORIGIN_M];
     const falls = spec.falling.slice(-SHOWER_MOST), hits = spec.landed.slice(-SHOWER_MOST);
-    const u = new Uniforms(3 + 5 * SHOWER_MOST).vec4(origin[0], origin[1], mpp, (now / 1000) % SHOWER_TIME_WRAP_S).vec4(cornerX - origin[0], cornerY - origin[1], falls.length, hits.length).vec4(...spec.wind, H * mpp);
+    const u = new Uniforms(4 + 5 * SHOWER_MOST).vec4(origin[0], origin[1], mpp, (now / 1000) % SHOWER_TIME_WRAP_S).vec4(cornerX - origin[0], cornerY - origin[1], falls.length, hits.length).vec4(...spec.wind, H * mpp);
     const at = (p: [number, number]) => [p[0] - origin[0], p[1] - origin[1]];
     for (let k = 0; k < SHOWER_MOST; k++) { const f = falls[k]; u.vec4(...(f ? [...at(f.head), f.headM, f.done] : [])); }
     for (let k = 0; k < SHOWER_MOST; k++) { const f = falls[k]; u.vec4(...(f ? [...at(f.top), f.fallS, f.seed] : [])); }
     for (let k = 0; k < SHOWER_MOST; k++) { const f = falls[k]; u.vec4(...(f ? [...at(f.under), ...at(f.underTop)] : [])); }
     for (let k = 0; k < SHOWER_MOST; k++) { const h = hits[k]; u.vec4(...(h ? [...at(h.at), h.craterM, h.age] : [])); }
     for (let k = 0; k < SHOWER_MOST; k++) { const h = hits[k]; u.vec4(...(h ? [h.wet ? 1 : 0, h.strong, h.seed] : [])); }
+    const fine = groundOf([cornerX, cornerY, W * mpp, H * mpp], GROUND_TEXELS);
+    u.vec4(...(fine ? fine.rect : [0, 0, 0, 0]));
+    const ground = this.ground.texture(gpu, fine);
     gpu.begin();
     const pass = gpu.pass(null, [0, 0, 0, 0]);
-    pass.draw('meteor', { rect: [0, 0, W, H], binds: { 2: u.buffer } }, true);
+    pass.draw('meteor', { rect: [0, 0, W, H], binds: { 2: u.buffer, 7: ground } }, true);
     pass.end();
     gpu.submit();
     return true;

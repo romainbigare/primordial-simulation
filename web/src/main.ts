@@ -139,7 +139,7 @@ map.overlay = (ctx, ox, oy, s) => {
   if (on) god.draw(ctx, ox, oy, s);
   if (!brushFire.show(on ? god.fire : null, performance.now(), ox, oy, s, world?.meta.cell_m ?? 1)) map.redraw();
   if (!brushWave.show(on ? god.wave : null, ox, oy, s, world?.meta.cell_m ?? 1, seaMask, (rect, n) => map.groundWindow(rect, n))) map.redraw();
-  if (!brushMeteor.show(on ? god.meteor : null, performance.now(), ox, oy, s, world?.meta.cell_m ?? 1)) map.redraw();
+  if (!brushMeteor.show(on ? god.meteor : null, performance.now(), ox, oy, s, world?.meta.cell_m ?? 1, (rect, n) => map.groundWindow(rect, n))) map.redraw();
   showFlash(flash, on ? god.flash() : 0);
   const [dx, dy] = on ? god.shake() : [0, 0];
   // (Grown by as much as it moves, so its edges stay covered.)

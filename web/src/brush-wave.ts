@@ -5,7 +5,7 @@
 import { Gpu, HeldGpu, Texture, Uniforms, notMade, openGpu } from './gpu';
 import type { RunUp, WaveSpec } from './god-wave';
 import type { GroundWindow } from './map';
-import { MOST_DPR, ORIGIN_M } from './brush-fire';
+import { GROUND_TEXELS, GroundCopy, MOST_DPR, ORIGIN_M } from './brush-fire';
 
 /** The most waves drawn at once (wave.wgsl `Waves`): the newest are kept. */
 const WAVES_MOST = 4;
@@ -18,8 +18,6 @@ const WATER_STRIP = { stem: 'water', layers: 2 }, SURGE_STRIP = { stem: 'surge',
 const NO_STRIP = 128;
 /** Which squares of the map are the sea's (a byte each, 1 the sea), `w` by `h` squares: the shore's place for the waves. */
 export interface SeaMask { sea: Uint8Array; rise: Float32Array; level: number; w: number; h: number }
-/** The texels of the ground window the waves read across the view (`Map.groundWindow`). */
-const GROUND_TEXELS = 256;
 /** The ground's rise over the sea level (below it, a sea bed's: negative) is kept to this many m, as a signed square root
  * (wave.wgsl `ground_at`). */
 const RISE_MAX_M = 256;
@@ -57,8 +55,7 @@ export class BrushWave {
   private surge: Texture | null = null;
   private sea: Texture | null = null;
   private seaFrom: SeaMask | null = null;
-  private ground: Texture | null = null;
-  private groundFrom: GroundWindow | null = null;
+  private ground = new GroundCopy();
   /** The core's run-ups the waves stand at, as one texture over the samples they hold (`reachTexture`), and its place. */
   private reach: Texture | null = null;
   private reachFrom: RunUp[] = [];
@@ -85,7 +82,7 @@ export class BrushWave {
     const sea = this.seaTexture(gpu, mask()), waves = spec.waves.slice(-WAVES_MOST), u = new Uniforms(7 + 2 * WAVES_MOST).vec4(origin[0], origin[1], mpp).vec4(cornerX - origin[0], cornerY - origin[1], waves.length);
     for (let k = 0; k < WAVES_MOST; k++) { const w = waves[k]; u.vec4(...(w ? [w.at[0] - origin[0], w.at[1] - origin[1], ...w.from] : [])); }
     for (let k = 0; k < WAVES_MOST; k++) { const w = waves[k]; u.vec4(...(w ? [w.radiusM, w.startM, w.age, w.travel] : [])); }
-    const m = this.seaFrom, fine = groundOf([cornerX, cornerY, W * mpp, H * mpp], GROUND_TEXELS), ground = this.groundTexture(gpu, fine);
+    const m = this.seaFrom, fine = groundOf([cornerX, cornerY, W * mpp, H * mpp], GROUND_TEXELS), ground = this.ground.texture(gpu, fine);
     const reach = this.reachTexture(gpu, waves.flatMap(w => w.reach), squareM);
     u.vec4(m ? 1 / (m.w * squareM) : 0, m ? 1 / (m.h * squareM) : 0, m ? 1 : 0, m ? m.level : 0).vec4(...waves.map(w => w.heightM)).vec4(...(fine ? fine.rect : [0, 0, 0, 0]));
     u.vec4(...waves.map(w => w.inlandM)).vec4(this.reachRect[0] - origin[0], this.reachRect[1] - origin[1], this.reachRect[2], this.reachRect[3]);
@@ -146,19 +143,6 @@ export class BrushWave {
     gpu.write(this.reach, data);
     this.reachFrom = runs;
     return this.reach;
-  }
-
-  /** The texture of the ground window `fine` (a 1 x 1 one where there is none), written again when the window is another. */
-  private groundTexture(gpu: HeldGpu, fine: GroundWindow | null): Texture {
-    if (this.ground && this.groundFrom === fine) return this.ground;
-    const n = fine ? fine.n : 1;
-    if (!this.ground || this.ground.w !== n) {
-      if (this.ground) gpu.drop(this.ground);
-      this.ground = gpu.texture('ground', n, n, 'rgba8unorm');
-    }
-    gpu.write(this.ground, fine ? fine.data : new Uint8Array(4));
-    this.groundFrom = fine;
-    return this.ground;
   }
 
   /** No waves: the canvas hides. */
