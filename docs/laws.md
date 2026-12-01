@@ -182,7 +182,7 @@ potential energy of where they lie, so the books close.
   3. **The liquid is laid and stands** (`flow::lay_sheet`): the pores fill first, and what stands over them stays over
      the ground as a **sheet** (`State::sheet`, saved, m³ a cell), at a level over the cell's ground by its own curve
      (`flow::sheet_levels`), through the edits' settles (the runoff's pass over no time keeps it). The soil takes what it
-     can in the month's air steps (`drain::sink`); the month's pass (the runoff over a month's time) sends what is
+     can in the month's air steps (`drain::sink`); each month's pass (the runoff over a month's time) sends the share 1 − exp(−month / `edit_sheet_days`) of what is
      left down the samples' ways to the hollows, the streams and the sea, and the sheet ends. Life reads the cell's
      land (`contract::land`) with the sheet standing, so plants under it drown by the laws of their own cells.
      `World::settle` answers each cell a sheet stands over and its depth (`Settled::flooded`).
