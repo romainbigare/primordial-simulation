@@ -251,7 +251,17 @@ fn plume_at(at: vec2f) -> f32 {
   let c = b_spline(at / (land.map.x * land.map.yz) * land.samples.xy - 0.5);
   let last = vec2i(land.samples.xy) - 1;
   var sum = 0.0;
-  for (var n = 0; n < B_TAPS; n++) { sum += b_weight(c, n) * textureLoad(flows, clamp(b_texel(c, n), vec2i(0), last), 0).w; }
+  for (var n = 0; n < B_TAPS; n++) { sum += b_weight(c, n) * max(textureLoad(flows, clamp(b_texel(c, n), vec2i(0), last), 0).w, 0.0); }
+  return sum;
+}
+
+// The debris a flood laid at `at`, kg/m²: the samples' (web/src/land.ts `layFlood`, minus in the same texel as the plumes'
+// load, which it never shares) through their centres as a B-spline, so no sample's square shows.
+fn wrack_at(at: vec2f) -> f32 {
+  let c = b_spline(at / (land.map.x * land.map.yz) * land.samples.xy - 0.5);
+  let last = vec2i(land.samples.xy) - 1;
+  var sum = 0.0;
+  for (var n = 0; n < B_TAPS; n++) { sum += b_weight(c, n) * max(-textureLoad(flows, clamp(b_texel(c, n), vec2i(0), last), 0).w, 0.0); }
   return sum;
 }
 

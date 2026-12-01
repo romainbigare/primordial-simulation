@@ -166,6 +166,30 @@ pub extern "C" fn probe(x: f64, y: f64) -> *const u8 {
     give(out.to_string().into_bytes())
 }
 
+/// How far a wave `height` m high that comes ashore at the place (x, y) in squares, as wide as a brush of `radius` m,
+/// runs up the land (`World::run_up_levels`, the run-up of the surge it lays there, `Act::Surge`): the one rule the
+/// page's drawn wave follows (handover.md 11.3). Little-endian: the terrain's samples a row and a square's side (u32),
+/// the count of samples (u32), then each sample by the samples' order (u32), the level the surge's surface stands at
+/// there over 0 m (f32, m), and how far that stands over the sample's surface (f32, m: over none, it does not flood
+/// it). Past the edge of the flood a sample beside it holds the highest level that came to it, under its ground, so
+/// the edge lies between them, where the level meets the ground.
+#[no_mangle]
+pub extern "C" fn run_up(x: f64, y: f64, radius: f64, height: f64) -> *const u8 {
+    let bytes = with(|l| {
+        let w = &l.world;
+        let levels = w.run_up_levels(Brush { centre: [x, y], radius_m: radius }, height);
+        let across = w.terrain_samples().across as u32;
+        let per = across / w.map.w as u32;
+        let mut b = Vec::with_capacity(12 + 12 * levels.len());
+        [across, per, levels.len() as u32].iter().for_each(|v| b.extend(v.to_le_bytes()));
+        for &(k, level, over) in &levels {
+            b.extend((k as u32).to_le_bytes().into_iter().chain((level as f32).to_le_bytes()).chain((over as f32).to_le_bytes()));
+        }
+        b
+    });
+    give(bytes)
+}
+
 /// The way from the place `at` (squares) to the centre of the nearest terrain sample in the open low ground (a pond of
 /// no pass), squares east and south; none where the map has none.
 fn nearest_low(w: &World, at: [f64; 2]) -> Option<[f64; 2]> {

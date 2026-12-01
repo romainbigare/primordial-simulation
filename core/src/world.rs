@@ -65,8 +65,9 @@ pub struct Counters {
     #[serde(skip)]
     pub plumes: Vec<(u32, f32)>,
     /// The samples the surges since their sheet last ran off reached (`World::surge`), by the samples' order, each with
-    /// the deepest its liquid stood over its channel's bed (its ground where no channel runs), m, and the dead plants it
-    /// laid there, kg/m² (`World::wrack`): what a shell draws a flood's depth and its debris line by
+    /// how deep its liquid stands over its channel's bed (its ground where no channel runs), m (the deepest it stood,
+    /// falling by the share of the sheet each month's pass runs off, `flow::runoff`), and the dead plants it laid there,
+    /// kg/m² (`World::wrack`): what a shell draws a flood's standing water, sample by sample, and its debris line by
     #[serde(skip)]
     pub flood: Vec<(u32, [f32; 2])>,
     /// The liquid that crossed into the map's open low ground at its open edges since the start (`flow::runoff`): m³,

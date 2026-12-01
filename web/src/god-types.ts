@@ -2,6 +2,7 @@
 // (god-tools.ts): the core's answers about a place, a brush and a stroke's settling; the worker's side of the tools; a
 // tool, its setting, and the classes and categories that hold the tools; and what the page gives god mode.
 import type { IconName } from './icons';
+import type { RunUp } from './god-wave';
 
 /** What the core says of the cell under a place (wasm/src/edit.rs `probe`): the cell, its edges in squares (west,
  * north, east, south), its land (m²), its patches, whether heat added there lights it ("yes", or the core's reason),
@@ -31,10 +32,12 @@ export const AT_MOST = 'AtMost';
 export interface Settled {
   burnt: [number, number][]; squares: number[]; unplanted: string; planted: number; roots: number | null; undo: boolean; filled: number;
 }
-/** The worker's side of the tools (live.ts `Live`): ask what lies under a place, paint at one or more places (each its
- * x and y in squares and its amount) in one message, end a stroke, and undo the last. */
+/** The worker's side of the tools (live.ts `Live`): ask what lies under a place, how far a wave runs up the land there
+ * (the core's rule, `RunUp`), paint at one or more places (each its x and y in squares and its amount) in one message,
+ * end a stroke, and undo the last. */
 export interface Editor {
-  probe(x: number, y: number, answer: (p: Probe) => void): void; brush(tool: number, stamps: [number, number, number][], radius: number, row: number): void;
+  probe(x: number, y: number, answer: (p: Probe) => void): void;
+  runUp(x: number, y: number, radiusM: number, heightM: number, answer: (r: RunUp) => void): void; brush(tool: number, stamps: [number, number, number][], radius: number, row: number): void;
   settle(): void; undo(): void;
 }
 

@@ -105,6 +105,18 @@ const FLOAT_TALL = 1.5;
 // wet by the capillary fringe over its water, which rises from the water's edge as the valley's side does, at least as
 // steeply as the channel's own banks. Its water (`river_on`) is as deep as its bed lies there; a pixel wider than the
 // channel sees its mean depth.
+// Debris (kg/m²) lies from `WRACK_KG.x` and in a solid heap from `WRACK_KG.y`; in heaps `WRACK_HEAP_M` across, thinning out
+// into flecks `WRACK_FLECK_M` across near. Its colour is grey wood over dark mud (linear).
+const WRACK_KG = vec2f(0.5, 18.0); const WRACK_HEAP_M = 7.0; const WRACK_FLECK_M = 1.6;
+const WRACK_WOOD_RGB = vec3f(0.16, 0.14, 0.12); const WRACK_MUD_RGB = vec3f(0.045, 0.035, 0.028);
+fn wrack_cover(wrack: f32, at: vec2f, e: f32) -> f32 {
+  let heap = noise(at / WRACK_HEAP_M, NOISE_K + 80).x + 0.5 * shows_at(WRACK_FLECK_M, e) * noise(at / WRACK_FLECK_M, NOISE_K + 81).x;
+  return 0.9 * ease(WRACK_KG.x, WRACK_KG.y, wrack) * ease(-0.4, 0.3, heap + 0.02 * wrack);
+}
+fn wrack_colour(at: vec2f, e: f32) -> vec3f {
+  return mix(WRACK_MUD_RGB, WRACK_WOOD_RGB, ease(-0.3, 0.5, noise(at / 0.9, NOISE_K + 82).x) * shows_at(0.9, e) + 0.35);
+}
+
 fn land_spots(at: vec2f, e: f32) -> Spots {
   let look = earth.look;
   let cs = corners(at / land.map.x);
@@ -171,6 +183,9 @@ fn land_spots(at: vec2f, e: f32) -> Spots {
   let snow_x = snow_past(st.snow, st.bares);
   p.snow = select(snow_at(at, e, st.snow, snow_x, fwidth(snow_past(st.snow, 0.0)), bares_grain(fine.drift.w * e)), st.snow, st.depth > 0.0);
   p.ground = surface.xyz;
+  // The debris line a flood left (core `flood`): piled wood and wrack, grey, over mud, in heaps along the limit of its run-up.
+  let wrack = wrack_at(at);
+  if (wrack > 0.0 && st.depth <= 0.0) { p.ground = mix(p.ground, wrack_colour(at, e), wrack_cover(wrack, at, e)); }
   // In the Earth view a thin soil shows the colour of the bed it is broken from (a residual soil, worldgen::terrain):
   // the cells' soil is a mean over kilometres, the bed's make is the samples'.
   // (The bed's make is read once, where something below asks for it.)

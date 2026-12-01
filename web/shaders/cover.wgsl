@@ -57,7 +57,7 @@ fn ground_lit(lit: f32) -> vec3f { return relief_tint(vec3f(1.0), lit); }
 // where it grew, dead, bare and charred, broken down as the years pass (snag.wgsl `snag_of`).
 fn burnt_tree(l: i32, k: vec2f, h: f32, months: f32) -> Snag {
   let side = cover.grid[l].z;
-  return snag_of(cover.base[l].xy + vec2i(k), months / YEAR_MONTHS, h, cover.reach[l].x * side, (cover.grid[l].w + cover.reach[l].x) * side, 1.0);
+  return snag_of(cover.base[l].xy + vec2i(k), months / YEAR_MONTHS, h, cover.reach[l].x * side, (cover.grid[l].w + cover.reach[l].x) * side, 1.0, vec2f(0.0));
 }
 
 // The marks of lattice l over dst at p, m from the draw's corner, e m a pixel, the deepest shadow laid on the pixel

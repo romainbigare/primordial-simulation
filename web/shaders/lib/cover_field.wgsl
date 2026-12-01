@@ -419,6 +419,14 @@ fn patch_dead(p: vec3i) -> vec3f {
   return vec3f(textureLoad(cover_field_tex, q, DEAD_LAYER, 0)[p.x], textureLoad(cover_field_tex, q, DEAD_LAYER + 1, 0)[p.x], textureLoad(cover_field_tex, q, DEAD_LAYER + 2, 0)[p.x]);
 }
 
+// Of patch `p` of the cell of square `q`: how its dead trunks lie, east and south (`Patch::fell`: the mean of the unit
+// vectors from foot to top along the trunks a blast felled, none for one standing; its length the share lying).
+fn patch_fell(p: vec3i) -> vec2f {
+  if (p.x < 0) { return vec2f(0.0); }
+  let q = clamp(p.yz, vec2i(0), vec2i(land.map.yz) - 1);
+  return vec2f(textureLoad(cover_field_tex, q, DEAD_LAYER + 3, 0)[p.x], textureLoad(cover_field_tex, q, DEAD_LAYER + 4, 0)[p.x]);
+}
+
 // Whether dead walls stand on the rest of the cell of square `q` or of a cell across its nearer edges, `step` away
 // (`dead_here`): where none does, the shares of the cells across weigh none.
 fn walls_about(q: vec2i, step: vec2i) -> bool {

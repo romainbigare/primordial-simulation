@@ -2,6 +2,7 @@ import { World, makeWorld, Meta } from './data';
 import { timed } from './cost';
 import type { Probe, StartKind, Brushed, Settled } from './god-types';
 import type { Built, Preview } from './ground';
+import type { RunUp } from './god-wave';
 
 /** What the core reports with each frame: its cells, the months stepped per second of real time, the time a month
  * took to step, ms, the share of the time the worker stepped, and the bytes of its memory. */
@@ -16,6 +17,14 @@ const ANSWER_MS = 1000;
  * (held until the map takes them, `takeDischarge`), and where load came into a body of liquid in the last month
  * (`plumes`), and the relief once the world built its samples anew (`takeRelief`). Each frame is answered once the page has drawn it (`shown`): while the
  * world plays, the worker posts the next only then. */
+/** The core's answer to `runUp` (wasm/src/edit.rs `run_up`), read from its bytes. */
+function runUpOf(b: Uint8Array): RunUp {
+  const v = new DataView(b.buffer, b.byteOffset, b.byteLength), n = v.getUint32(8, true);
+  const k = new Uint32Array(n), level = new Float32Array(n), over = new Float32Array(n);
+  for (let i = 0; i < n; i++) { k[i] = v.getUint32(12 + 12 * i, true); level[i] = v.getFloat32(16 + 12 * i, true); over[i] = v.getFloat32(20 + 12 * i, true); }
+  return { across: v.getUint32(0, true), per: v.getUint32(4, true), k, level, over };
+}
+
 export class Live {
   world: World | null = null;
   table: Float32Array<ArrayBufferLike> = new Float32Array(0);
@@ -23,6 +32,8 @@ export class Live {
   /** Where load came into a body of liquid in the last month: a sample (u32) and kg/s (f32) each (wasm/src/lib.rs
    * `plumes`). */
   plumes: Uint8Array = new Uint8Array(0);
+  /** The flood the surges left on the land, as wasm/src/lib.rs `flood` answers it. */
+  flood: Uint8Array = new Uint8Array(0);
   /** The relief the world last built its samples from and its version, come since it was last taken (wasm/src/lib.rs
    * `relief`, `ground_version`). */
   private relief: Built | null = null;
@@ -34,6 +45,8 @@ export class Live {
   private worker: Worker;
   /** The answers awaited about places, in the order asked (the worker answers in turn). */
   private answers: ((p: Probe) => void)[] = [];
+  /** The answers awaited about how far waves run up, in the order asked. */
+  private runUps: ((r: RunUp) => void)[] = [];
   private url: string;
   /** The frames taken that wait for their answer (`shown`), and the listener that answers them when the page is hidden. */
   private unanswered = 0;
@@ -44,10 +57,11 @@ export class Live {
     this.worker = new Worker(this.url);
     this.worker.onerror = e => on.error(e.message || 'The world\'s worker failed.');
     this.worker.onmessage = e => {
-      const m = e.data as { kind: string; meta: string; kinds: string; edited: boolean; frame: Uint8Array; table: Float32Array; discharge: Uint16Array | null; plumes: Uint8Array; relief: Uint8Array | null; reliefVersion: number; year: number; day: number; text: string; stats: Stats; things: Uint8Array | null; preview?: Preview; saved?: Uint8Array<ArrayBuffer> };
+      const m = e.data as { kind: string; meta: string; kinds: string; edited: boolean; frame: Uint8Array; table: Float32Array; discharge: Uint16Array | null; plumes: Uint8Array; flood: Uint8Array; relief: Uint8Array | null; reliefVersion: number; year: number; day: number; text: string; stats: Stats; things: Uint8Array | null; preview?: Preview; saved?: Uint8Array<ArrayBuffer>; runup?: Uint8Array };
       if (m.kind === 'ready') return on.ready();
       if (m.kind === 'error') return on.error(m.text);
       if (m.kind === 'probe') return this.answers.shift()?.(JSON.parse(m.text) as Probe);
+      if (m.kind === 'runup') return this.runUps.shift()?.(runUpOf(m.runup!));
       if (m.kind === 'saved') return on.saved(m.saved!, m.year);
       // The things of the window asked for, of a paused world (worker.ts `things`).
       if (m.kind === 'things') return timed('world frames', () => on.things(m.things));
@@ -62,6 +76,7 @@ export class Live {
       if (m.kind === 'undone') return on.undone((JSON.parse(m.text) as { done: boolean }).done);
       if (m.discharge) this.discharge = m.discharge;
       if (m.plumes) this.plumes = m.plumes;
+      if (m.flood) this.flood = m.flood;
       if (m.relief) this.relief = { relief: m.relief, version: m.reliefVersion };
       this.version = m.reliefVersion;
       if (m.kind === 'world') {
@@ -125,6 +140,12 @@ export class Live {
   things(at: [number, number, number, number] | null): void { this.worker.postMessage({ cmd: 'things', at }); }
   /** Ask what lies under the place (x, y) in squares (`probe`), the core's answer to `answer`. */
   probe(x: number, y: number, answer: (p: Probe) => void): void { this.answers.push(answer); this.worker.postMessage({ cmd: 'probe', at: [x, y] }); }
+  /** Ask how far a wave `heightM` m high, `radiusM` m wide, that comes ashore at (x, y) in squares runs up the land, by
+   * the core's rule (`RunUp`), the answer to `answer`. */
+  runUp(x: number, y: number, radiusM: number, heightM: number, answer: (r: RunUp) => void): void {
+    this.runUps.push(answer);
+    this.worker.postMessage({ cmd: 'runup', at: [x, y], radius: radiusM, height: heightM });
+  }
   /** Paint with brush tool `tool` (god-tools.ts) circles of `radius` m about the places of `stamps` (x and y in squares,
    * and the amount there: m the ground moves at its centre, J/m² of heat, m of a lake's depth), planting the starting
    * kind of `row`: one message, one answer (`on.brushed`). */
