@@ -156,7 +156,7 @@ fn land_spots(at: vec2f, e: f32) -> Spots {
     banks = banks_of(q);
   }
   // Under a surge's sheet no stream shows: its water is the sheet's (`flood_over`).
-  let flooded = ease(FILM_M, 4.0 * FILM_M, flood_over(cs, g.h));
+  let flooded = ease(FILM_M, 4.0 * FILM_M, flood_over(at));
   q *= 1.0 - flooded;
   banks = banks_of(q);
   let mouth = through_band(g, e);
@@ -184,7 +184,7 @@ fn land_spots(at: vec2f, e: f32) -> Spots {
   p.snow = select(snow_at(at, e, st.snow, snow_x, fwidth(snow_past(st.snow, 0.0)), bares_grain(fine.drift.w * e)), st.snow, st.depth > 0.0);
   p.ground = surface.xyz;
   // The debris line a flood left (core `flood`): piled wood and wrack, grey, over mud, in heaps along the limit of its run-up.
-  let wrack = wrack_at(at);
+  let wrack = flood_at(at).y;
   if (wrack > 0.0 && st.depth <= 0.0) { p.ground = mix(p.ground, wrack_colour(at, e), wrack_cover(wrack, at, e)); }
   // In the Earth view a thin soil shows the colour of the bed it is broken from (a residual soil, worldgen::terrain):
   // the cells' soil is a mean over kilometres, the bed's make is the samples'.
