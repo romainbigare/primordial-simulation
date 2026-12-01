@@ -283,12 +283,13 @@ export class Land {
    * fetch, last the kinds a square holds), the samples'
    * discharge and load if they came since (`discharge`, else null), its wet squares `wet`, and the layer `look` draws. The ponds
    * lie in rows under the planes, two a texel, each its level and its fetch (land.wgsl `pond_texel`; a level no body
-   * holds far below any ground). */
+   * holds far below any ground); the tiles draw their shores at these levels (ground.ts `stand`). */
   set(w: World, rows: Float32Array, discharge: Uint16Array | null, wet: Wet, look: MapLook): void {
     if (discharge) { this.discharge = discharge; this.flowsDue = true; }
     const { w: W, h: H } = w.meta, n = W * H, { row, kind_row, place_row, dead_row } = this.tiles.meta, kinds = rows[rows.length - 1];
     const ponds = rows.subarray(1 + (row + kinds * kind_row + place_row + dead_row) * n, rows.length - 1), count = ponds.length / 2;
     const levels = ponds.subarray(0, count), fetches = ponds.subarray(count);
+    this.tiles.stand(levels);
     this.rows = PLANES * H + Math.ceil(count / 2 / W);
     const data = new Float32Array(4 * W * this.rows);
     for (let p = 0, at = 4 * PLANES * n; p < count; p++, at += 2) { data[at] = Number.isNaN(levels[p]) ? -NO_POND_M : levels[p]; data[at + 1] = fetches[p]; }

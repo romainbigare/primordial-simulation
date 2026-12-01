@@ -20,6 +20,11 @@ const SHORE_RISE_LEAST = 1e-3;
 // under standing liquid deeper than `RELIEF_UNDER_M` (each of its knobs drew a round shoal in clear water, in rows along
 // the coast; the colour sways the bed's depth instead, water.wgsl `bed_sway`).
 const RELIEF_EDGE_SLOPE = 0.1; const RELIEF_UNDER_M = 2.0;
+// Beside standing liquid, on ground the tiles draw over its level, the relief lowers the ground by no more than
+// `RELIEF_DIP_M`: its knobs a few metres high would sink the slope of a pond's bank under the level in lens-shaped pools
+// cut off where the pond's texels end; so the water's edge moves by the relief only where the bank lies that near the
+// level.
+const RELIEF_DIP_M = 0.3;
 // A soil takes `SOIL_OF_BED` of its bed's colour where the bed is bare, less as its loose ground deepens, none from
 // `SOIL_OF_BED_M` m on (Earth view only): the bed's make as bare bed shows it on the thinnest, as a mantle smears it
 // from `SOIL_SMEAR_M` m deep on (rock.wgsl `Make`), and then `SOIL_SMEARED` as much of it (its own weathering and
@@ -121,6 +126,7 @@ fn land_spots(at: vec2f, e: f32) -> Spots {
   // The relief moves the ground's height as much as the ground drawn is steep (`RELIEF_EDGE_SLOPE`): on a flat shore a
   // bump of a few decimetres would move the water's edge by tens of metres into a fringe of puddles.
   g.h += fine.h * ease(0.0, RELIEF_EDGE_SLOPE, length(g.slope)) * (1.0 - ease(0.0, RELIEF_UNDER_M, standing(g)));
+  if (tiled.water.y > 0.0 && tiled.h > tiled.water.x) { g.h = max(g.h, tiled.h - RELIEF_DIP_M); }
   g.slope += fine.slope;
   // Its channel: what runs through it and the largest stone it moves, each grown evenly along it (rock.wgsl
   // `next_along`).

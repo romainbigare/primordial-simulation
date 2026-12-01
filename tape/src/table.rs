@@ -134,22 +134,7 @@ impl Table {
         table.extend(self.square.iter().flat_map(|&i| places[i].map(|v| v as f32)));
         let dead: Vec<_> = (0..n).map(|i| crate::stands::dead(w, i)).collect();
         table.extend(self.square.iter().flat_map(|&i| dead[i].map(|v| v as f32)));
-        let mut ponds = w.pond_levels();
-        let mut fetch = vec![0.0; ponds.len()];
-        for p in w.pools() {
-            if p.volume <= DRY_M * p.area {
-                ponds[p.pond] = f64::NAN;
-            } else {
-                fetch[p.pond] = p.area.sqrt();
-            }
-        }
-        // An empty place (`Samples::ponds`) reads the pond that holds its key now (`Relief::ponds`): a tile made before
-        // the samples were built again draws the pond grown over its own at that pond's level, not another's.
-        for p in (0..ponds.len()).filter(|&p| s.ponds[p].level.is_nan()) {
-            let k = w.relief.ponds.get(p).copied().unwrap_or(NONE);
-            let heir = if k == NONE { NONE } else { s.pond[k as usize] };
-            (ponds[p], fetch[p]) = if heir == NONE { (f64::NAN, 0.0) } else { (ponds[heir as usize], fetch[heir as usize]) };
-        }
+        let (ponds, fetch) = ponds_drawn(w);
         table.extend(ponds.iter().map(|&l| l as f32));
         table.extend(fetch.iter().map(|&f| f as f32));
         table.push(count as f32);
@@ -173,4 +158,33 @@ impl Table {
         let cools = w.air_drop(i).unwrap_or(0.0);
         [self.z[i], c.f.t[i], cools, c.f.ice[i], top, low, m.stands, m.pore, m.pores, soil, c.land[i]]
     }
+}
+
+/// The level each pond of world `w`'s samples is drawn at, m, and its fetch, m (`Table::frame`): its liquid's
+/// (`World::pond_levels`), NaN where no body holds it or where its body holds less than `DRY_M` of liquid on its mean;
+/// an empty place reads the pond that holds its key now (`Relief::ponds`), so a tile made before the samples were built
+/// again draws the pond grown over its own at that pond's level, not another's.
+fn ponds_drawn(w: &World) -> (Vec<f64>, Vec<f64>) {
+    let s = w.terrain_samples();
+    let mut ponds = w.pond_levels();
+    let mut fetch = vec![0.0; ponds.len()];
+    for p in w.pools() {
+        if p.volume <= DRY_M * p.area {
+            ponds[p.pond] = f64::NAN;
+        } else {
+            fetch[p.pond] = p.area.sqrt();
+        }
+    }
+    for p in (0..ponds.len()).filter(|&p| s.ponds[p].level.is_nan()) {
+        let k = w.relief.ponds.get(p).copied().unwrap_or(NONE);
+        let heir = if k == NONE { NONE } else { s.pond[k as usize] };
+        (ponds[p], fetch[p]) = if heir == NONE { (f64::NAN, 0.0) } else { (ponds[heir as usize], fetch[heir as usize]) };
+    }
+    (ponds, fetch)
+}
+
+/// The level each pond of world `w`'s samples is drawn at (`ponds_drawn`), where the world holds the state of its
+/// liquid (none for a world just read, till its month's start finds it).
+pub(crate) fn drawn_levels(w: &World) -> Option<Vec<f64>> {
+    (!w.pools().is_empty()).then(|| ponds_drawn(w).0)
 }
