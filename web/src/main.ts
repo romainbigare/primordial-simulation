@@ -13,6 +13,7 @@ import { Vegetation } from './vegetation';
 import { Fire } from './fire';
 import { God } from './god';
 import { BrushFire } from './brush-fire';
+import { BrushWave } from './brush-wave';
 import { FireFront } from './front';
 import { nearestFrame, setTimeline } from './timeline';
 import { godClasses } from './god-tools';
@@ -88,23 +89,25 @@ const god = new God({
   holdBox: $('god-hold'), panel: $('god-panel'), redraw: () => map.redraw(), squareM: () => world?.meta.cell_m ?? 1,
   picked: () => { if (playing) togglePlay(); }, close: () => setGod(false), burnt: (b, strike, lit) => front.burnt(b, strike, lit),
   aim: () => (PHONE.matches && world ? map.sightAt() : null),
-  ground: () => [live?.version ?? 0, land?.told ?? 0], burning: () => fire.playing(),
-  shake: (x, y, deg) => shakeMap(x, y, deg),
+  ground: () => [live?.version ?? 0, land?.told ?? 0], burning: () => fire.playing(), mapSquares: () => [world?.meta.w ?? 1, world?.meta.h ?? 1],
 }, () => live, godClasses(() => live?.kinds ?? []));
 god.listen($<HTMLCanvasElement>('cv'));
-/** Shake the map by (x, y) css px, turned by `deg` (god mode's meteor shower), grown by as much so its edges stay
- * covered; all 0: still. */
-function shakeMap(x: number, y: number, deg: number): void {
-  const el = $('map'), most = Math.max(Math.abs(x), Math.abs(y));
-  el.style.transform = most ? `translate(${x}px,${y}px) rotate(${deg}deg) scale(${1 + (2.5 * most) / Math.min(el.clientWidth, el.clientHeight)})` : '';
-}
 /** The fire in the Fire tool's brush, over the map (its own canvas and GPU, made when a brush first holds heat). */
 const brushFire = new BrushFire($('cv'));
+/** Tsunami's waves over the map (their own canvas and GPU, made when the first wave rolls in), and the map shaken as
+ * they break and as meteors land (`God.shake`). */
+const brushWave = new BrushWave($('cv'));
+const mapBox = $('map');
 map.overlay = (ctx, ox, oy, s) => {
   slots.seen(ox, oy, s);
   const on = live !== null && godOn();
   if (on) god.draw(ctx, ox, oy, s);
   if (!brushFire.show(on ? god.fire : null, performance.now(), ox, oy, s, world?.meta.cell_m ?? 1)) map.redraw();
+  if (!brushWave.show(on ? god.wave : null, ox, oy, s, world?.meta.cell_m ?? 1)) map.redraw();
+  const [dx, dy] = on ? god.shake() : [0, 0];
+  // (Grown by as much as it moves, so its edges stay covered.)
+  const grow = 1 + (2 * Math.max(Math.abs(dx), Math.abs(dy))) / Math.max(Math.min(mapBox.clientWidth, mapBox.clientHeight), 1);
+  mapBox.style.transform = dx || dy ? `translate(${dx.toFixed(1)}px, ${dy.toFixed(1)}px) scale(${grow.toFixed(4)})` : '';
 };
 map.paint = { on: () => godOn() && god.toolOn(), direct: () => !god.aiming(), start: (x, y) => live !== null && godOn() && !god.aiming() && god.start(x, y), move: (x, y) => god.move(x, y), end: () => god.end() };
 /** The GPU that draws the map (null: none yet, or the page cannot draw it). */

@@ -11,11 +11,11 @@ import { drawShower, type ShowerView } from './meteor-draw';
 export interface Meteor { at: [number, number]; craterM: number; depthM: number; born: number; fallMs: number; way: [number, number]; seed: number; hit: number; fade: number }
 
 /** What the shower asks of god mode: where the brush is (squares; null: nowhere), its radius and a square's side (m);
- * that a body landed (its impact sent to the core); that nothing is in the air any more; the map shaken by (x, y) css
- * px and turned by `deg`; and the map drawn anew. */
+ * that a body landed (its impact sent to the core); that nothing is in the air any more; and the map drawn anew (it
+ * reads the shake then, `shake`). */
 export interface ShowerHooks {
   where(): [number, number] | null; radiusM(): number; squareM(): number;
-  impact(m: Meteor): void; landed(): void; shake(x: number, y: number, deg: number): void; redraw(): void;
+  impact(m: Meteor): void; landed(): void; redraw(): void;
 }
 
 /** A crater's radius is this share of the brush's radius (no less than `CRATER_LEAST_M`), times a draw between
@@ -29,11 +29,13 @@ const EVERY_MS = 380, EVERY_LEAST_MS = 140;
 const FALL_MS = 950, FALL_MORE_MS = 400;
 /** The bodies of one shower come from one way on the screen (its radiant), each within this many radians of it. */
 const RADIANT_SPREAD = 0.35;
-/** A landing shakes the map by this many css px for a crater of `SHAKE_CRATER_M`, by the square root of its size, at
- * most `SHAKE_MOST_PX`; the shake dies away by e^-(t / `SHAKE_MS`), and turns the map by `SHAKE_DEG` a px. */
-const SHAKE_PX = 11, SHAKE_CRATER_M = 300, SHAKE_MOST_PX = 30, SHAKE_MS = 380, SHAKE_DEG = 0.04;
-/** A landing's shake is spent once this many times `SHAKE_MS` have passed. */
-const SHAKE_SPENT = 6;
+/** A landing shakes the map by this many css px for a crater of `LANDING_SHAKE_CRATER_M`, by the square root of its size, at
+ * most `LANDING_SHAKE_MOST_PX`; the shake dies away by e^-(t / `LANDING_SHAKE_MS`). */
+const LANDING_SHAKE_PX = 11, LANDING_SHAKE_CRATER_M = 300, LANDING_SHAKE_MOST_PX = 30, LANDING_SHAKE_MS = 380;
+/** A landing rumbles a phone for this many ms, a larger one up to twice as long. */
+const LANDING_RUMBLE_MS = 160;
+/** A landing's shake is spent once this many times `LANDING_SHAKE_MS` have passed. */
+const LANDING_SHAKE_SPENT = 6;
 /** What a landing leaves (fire, smoke, glow) lasts while the shower's stroke has not settled, then fades over
  * `SHOWER_FADE_MS` once its burn plays on the map (`fade`); its last smoke clears `CLEAR_MS` after that. */
 export const SHOWER_FADE_MS = 5000, CLEAR_MS = 9000;
@@ -92,7 +94,6 @@ export class Shower {
   clear(): void {
     this.held = false; this.falling = []; this.hits = [];
     cancelAnimationFrame(this.frame); this.frame = 0;
-    this.hooks.shake(0, 0, 0);
     this.hooks.redraw();
   }
 
@@ -108,8 +109,8 @@ export class Shower {
     if (!this.frame) this.frame = requestAnimationFrame(() => this.tick());
   }
 
-  /** A frame: bodies begin to fall while held, those due land, the map shakes, and it is drawn anew; the frames stop
-   * once nothing is left to show. */
+  /** A frame: bodies begin to fall while held, those due land, and the map is drawn anew (shaken, `shake`); the
+   * frames stop once nothing is left to show. */
   private tick(): void {
     this.frame = 0;
     const now = performance.now(), at = this.hooks.where();
@@ -121,12 +122,10 @@ export class Shower {
     const was = this.falling.length;
     this.falling = this.falling.filter(m => now < m.born + m.fallMs || (this.land(m, m.born + m.fallMs), false));
     if (was && !this.falling.length && !this.held) this.hooks.landed();
-    this.shake(now);
     // (What faded is dropped, and the oldest past the most drawn.)
     this.hits = this.hits.filter(h => now < h.fade + SHOWER_FADE_MS + CLEAR_MS).slice(-HITS_MOST);
     this.hooks.redraw();
     if (this.held || this.falling.length || this.hits.length) this.run();
-    else this.hooks.shake(0, 0, 0);
   }
 
   /** A body that begins to fall at `born` (ms) at a place drawn evenly over the brush about `at` (squares). */
@@ -145,18 +144,20 @@ export class Shower {
     m.hit = t;
     this.hits.push(m);
     this.hooks.impact(m);
+    navigator.vibrate?.(Math.round(LANDING_RUMBLE_MS * Math.min(Math.sqrt(m.craterM / LANDING_SHAKE_CRATER_M), 2)));
   }
 
-  /** The map shaken by the landings that are not spent: each a tremor of its own, dying away. */
-  private shake(now: number): void {
+  /** How far the landings that are not spent shake the map at `now`, css px east and south: each a tremor of its own,
+   * dying away. */
+  shake(now: number): [number, number] {
     let x = 0, y = 0;
     for (const h of this.hits) {
       const age = now - h.hit;
-      if (age < 0 || age > SHAKE_SPENT * SHAKE_MS) continue;
-      const amp = Math.min(SHAKE_PX * Math.sqrt(h.craterM / SHAKE_CRATER_M), SHAKE_MOST_PX) * Math.exp(-age / SHAKE_MS), p = h.seed * 1.7;
+      if (age < 0 || age > LANDING_SHAKE_SPENT * LANDING_SHAKE_MS) continue;
+      const amp = Math.min(LANDING_SHAKE_PX * Math.sqrt(h.craterM / LANDING_SHAKE_CRATER_M), LANDING_SHAKE_MOST_PX) * Math.exp(-age / LANDING_SHAKE_MS), p = h.seed * 1.7;
       x += amp * (0.65 * Math.sin(0.083 * age + p) + 0.35 * Math.sin(0.191 * age + 2 * p));
       y += amp * (0.6 * Math.cos(0.071 * age + 3 * p) + 0.4 * Math.sin(0.173 * age + p));
     }
-    this.hooks.shake(x, y, SHAKE_DEG * x);
+    return [x, y];
   }
 }

@@ -697,3 +697,28 @@ fn an_impact_cuts_a_bowl_and_lays_its_rim() {
     w.settle();
     books.assert_kept(&w, 1e-9);
 }
+
+/// A surge (`Act::Surge`) lays the key liquid on the land under a brush from the outside node, `DEPTH` m deep at its
+/// centre by the brush's falloff (a third of `DEPTH` over its disc), and it settles over the ground at once: the
+/// ground holds more of it, no more than was laid (what ran off past the open edges left), and the books are kept. Over
+/// the open low ground it lays none.
+#[test]
+fn a_surge_lays_its_liquid_on_the_land() {
+    use pcore::store::Class;
+    const DEPTH: f64 = 10.0;
+    let mut w = small_world();
+    let k = pcore::cover::Parts::of(&w.chem).expect("the liquid").liquid;
+    let n = w.mesh.cells().n();
+    let held = |w: &World| w.store.amounts(Class::Ground)[k * n..(k + 1) * n].iter().sum::<f64>() * w.chem.subs[k].molar_mass / w.chem.subs[k].density[1];
+    let i = inland(&w);
+    let [x0, y0, x1, y1] = w.map.bounds(i);
+    let r = 0.4 * w.map.side;
+    let (books, before) = (Books::now(&w), held(&w));
+    assert_eq!(w.edit(&[Edit { place: [(x0 + x1) / 2.0, (y0 + y1) / 2.0], act: Act::Surge { radius_m: r, depth_m: DEPTH } }]), [true]);
+    books.assert_kept(&w, 1e-9);
+    let (gained, laid) = (held(&w) - before, DEPTH * std::f64::consts::PI * r * r / 3.0);
+    assert!(gained > 0.0 && gained <= 1.05 * laid, "the ground gained {gained} m3 of a surge of about {laid} m3");
+    let low = (0..n).find(|&j| !w.is_land(j) && w.mesh.cells().around(j).1.iter().all(|&m| !w.is_land(m as usize))).expect("the open low ground");
+    let [x0, y0, x1, y1] = w.map.bounds(low);
+    assert_eq!(w.edit(&[Edit { place: [(x0 + x1) / 2.0, (y0 + y1) / 2.0], act: Act::Surge { radius_m: 0.3 * w.map.side, depth_m: DEPTH } }]), [false]);
+}

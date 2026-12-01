@@ -4,9 +4,9 @@
 import type { IconName } from './icons';
 
 /** What the core says of the cell under a place (wasm/src/edit.rs `probe`): the cell, its edges in squares (west,
- * north, east, south), its land (m²), its patches, and whether heat added there lights it ("yes", or the core's
- * reason). */
-export interface Probe { cell: number; bounds: [number, number, number, number]; land: number; patches: number; fire: string }
+ * north, east, south), its land (m²), its patches, whether heat added there lights it ("yes", or the core's reason),
+ * and the way to the nearest open low ground, squares east and south (null: none). */
+export interface Probe { cell: number; bounds: [number, number, number, number]; land: number; patches: number; fire: string; low: [number, number] | null }
 /** A starting kind the world's plan places (wasm/src/edit.rs `kinds`): its row and the core's name. */
 export interface StartKind { row: number; name: string }
 /** What a brush did (wasm/src/edit.rs `brush`), as god mode reads it: of a planting, each cell newly under it, the share
@@ -72,8 +72,13 @@ export interface GodTool {
   shower?: boolean;
   /** Whether what it does is made when its stroke ends (a planting): the brush's trail is drawn till then. */
   trails?: boolean;
-  /** The amount it paints once, where the stroke begins (m of a lake's depth): a tool that makes one thing a stroke. */
+  /** The amount it paints once, where the stroke begins (m of a lake's depth): a tool that makes one thing a stroke;
+   * with `every`, the amount of each of its paints. */
   amount?(): number;
+  /** Of a tool that comes in waves: the time between two of its paints while it is held, ms. Its first paint lands
+   * this long after the stroke begins, as the first wave rolled in from the open low ground; when it is let go, the
+   * wave on its way lands at once (a tap makes one). Its brush is drawn as its rim alone, so the waves show. */
+  every?: number;
   /** The least radius of its brush, m (none: the smallest of the sizes). */
   least?: number;
   /** Why it cannot act at the place the core answered about (null: none yet), or ''. */
@@ -110,6 +115,6 @@ export interface GodPage {
   ground(): [number, number];
   /** Whether a burn of a stroke is about to play on the map or plays now (fire.ts `playing`). */
   burning(): boolean;
-  /** Shake the map by (x, y) css px, turned by `deg` (all 0: still), as a landing of the meteor shower does. */
-  shake(x: number, y: number, deg: number): void;
+  /** The map's width and height, squares. */
+  mapSquares(): [number, number];
 }
