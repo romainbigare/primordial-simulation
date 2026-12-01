@@ -138,11 +138,17 @@ impl Ground {
         Ground { seed, map, terrain, lat, samples, law, at, raw, bends, shore, grain, strips, hill, most, rock_rows, phys: *phys, gravity }
     }
 
-    /// The ground of world `w`, on its samples as last built (`World::terrain_samples`).
+    /// The ground of world `w`, on its samples as last built (`World::terrain_samples`), its ponds' liquid where it
+    /// stands (`stand`).
     pub fn of(w: &World) -> Ground {
         // (Its samples first, so the terrain it keeps holds them and how they were raised, `Terrain::built`.)
         let samples = w.terrain_samples();
-        Ground::on(w.terrain.seed, (w.map.clone(), w.terrain.clone(), (w.cfg.lat_south, w.cfg.lat_north)), (&w.cfg.phys, w.cfg.gravity), samples)
+        let mut g = Ground::on(w.terrain.seed, (w.map.clone(), w.terrain.clone(), (w.cfg.lat_south, w.cfg.lat_north)), (&w.cfg.phys, w.cfg.gravity), samples);
+        // (Its ponds' liquid where the world holds its state: a world just read holds none till its month's start.)
+        if let Some(stood) = crate::table::drawn_levels(w) {
+            g.stand(&stood);
+        }
+        g
     }
 
     /// The relief a world built its samples from (`World::relief`), the years since its start at its last build and the
@@ -216,6 +222,25 @@ impl Ground {
         self.most = channels::most_drained(&new);
         (self.samples, self.at, self.raw, self.shore, self.grain, self.strips, self.hill) = (new, at, raw, shore, grain, strips, hill);
         squares
+    }
+
+    /// The ground with its ponds' liquid standing at the levels `stood`, m, one a pond of its samples (NaN where one
+    /// holds none: `table::drawn_levels`, the levels the tiles' water is drawn at): the shore is drawn at the level of
+    /// each pond's liquid, not at its pass, where it stands lower (`shore::Shore::stand`), so the ground of a pond that
+    /// holds little or none is drawn as its own, with no shore along its rim. Returns the squares whose tiles changed,
+    /// row by row (none where no level moved by more than `shore::stand::STAND_STEP_M`).
+    pub fn stand(&mut self, stood: &[f64]) -> Vec<bool> {
+        let s = self.samples.clone();
+        let shore_moved = self.shore.stand(&s, stood);
+        if !shore_moved.contains(&true) {
+            return vec![false; self.map.w * self.map.h];
+        }
+        let was = self.at.clone();
+        stems::update(&s, &self.shore, (&mut self.at, &mut self.raw), (&vec![false; s.h.len()], &shore_moved));
+        let changed: Vec<bool> = (0..s.h.len()).map(|k| shore_moved[k] || was[k] != self.at[k]).collect();
+        let reaches = bends::Reaches { seed: self.seed, s: &s, at: &self.at, law: self.law, metres: self.map.length(SAMPLE_DEPTH) };
+        self.bends.update(&reaches, &rebuild::readers(&s, &rebuild::near(&s, &changed, rebuild::BENDS_READ)));
+        rebuild::squares(&self.map, &s, &rebuild::readers(&s, &changed))
     }
 
     /// The tile of `depth` at column `tx` and row `ty` of tiles, `TILE` + 2 `GUTTER` texels a side row by row from its

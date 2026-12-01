@@ -153,6 +153,8 @@ fn a_ground_made_again_is_the_ground_made_anew() {
     table.update(&w);
     assert!(table.frame(&w).1 == crate::Table::new(&w).frame(&w).1 && table.discharge(&w) == crate::Table::new(&w).discharge(&w), "the cells' table found again");
     again.rebuild_from(&super::super::Ground::relief_bytes(&w)).expect("the relief");
+    // (A shell hands the levels of the world's ponds after each build, as the table holds them.)
+    again.stand(&crate::table::drawn_levels(&w).expect("the world's liquid"));
     let anew = super::super::Ground::of(&w);
     let colours = vec![[0.5; 3]; w.terrain.makes.len()];
     assert!(again.at == anew.at && again.raw == anew.raw && again.shore.dry() == anew.shore.dry(), "the points and the shore");
@@ -163,5 +165,31 @@ fn a_ground_made_again_is_the_ground_made_anew() {
         for (tx, ty) in (0..tiles).flat_map(|y| (0..tiles).map(move |x| (x, y))) {
             assert!(again.tile(depth, tx, ty) == anew.tile(depth, tx, ty), "tile {tx}, {ty} of depth {depth}");
         }
+    }
+}
+
+/// A pond's shore is drawn at the level its liquid stands at: a pond that holds none names no texel and its ground is
+/// drawn as land's; told it is full again, the ground is the ground made with every pond full.
+#[test]
+fn a_dry_pond_draws_no_shore() {
+    let w = worldgen::testkit::small_world();
+    let s = w.terrain_samples();
+    let make = || super::super::Ground::on(w.terrain.seed, (w.map.clone(), w.terrain.clone(), (w.cfg.lat_south, w.cfg.lat_north)), (&w.cfg.phys, w.cfg.gravity), s.clone());
+    let (full, mut g) = (make(), make());
+    let q = (0..s.ponds.len()).filter(|&q| s.ponds[q].pass != NONE).max_by_key(|&q| s.pond.iter().filter(|&&p| p as usize == q).count()).expect("a closed pond");
+    let passes: Vec<f64> = s.ponds.iter().map(|p| p.level).collect();
+    let mut dry = passes.clone();
+    dry[q] = f64::NAN;
+    assert!(g.stand(&dry).contains(&true), "a pond that dried changes its tiles");
+    let depth = super::super::depths(&w.map).start() + 2;
+    let side = super::super::TILE + 2 * super::super::GUTTER;
+    let tiles: Vec<(i64, i64)> = (0..4).flat_map(|y| (0..4).map(move |x| (x, y))).collect();
+    for &(tx, ty) in &tiles {
+        let t = g.tile(depth, tx, ty);
+        assert!((0..side * side).all(|i| super::super::unhalf(t[4 * side * side + 4 * i + 1]) as usize != q + 1), "tile {tx}, {ty} names the dry pond");
+    }
+    assert!(g.stand(&passes).contains(&true), "a pond full again changes its tiles");
+    for &(tx, ty) in &tiles {
+        assert!(g.tile(depth, tx, ty) == full.tile(depth, tx, ty), "tile {tx}, {ty} of the ponds full again");
     }
 }

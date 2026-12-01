@@ -60,6 +60,9 @@ const WORKERS = (navigator.hardwareConcurrency ?? 1) > SPARE_CORES ? 2 : 1;
  * again after it, so a worker would do nothing else, on a core the world's own worker needs; ten years' load moves
  * the ground too little to see between two. */
 const REBUILD_EVERY_MS = 30000;
+/** A pond's level that moved by less than this since the levels last handed to the workers is not handed again, m:
+ * its shore is drawn where it was (tape/src/ground/shore.rs `STAND_STEP_M`). */
+const STAND_STEP_M = 0.25;
 /** A tile's key: its depth, row and column, as one number. */
 const KEY_ROW = 1 << 12, KEY_DEPTH = KEY_ROW * KEY_ROW;
 const keyOf = (depth: number, x: number, y: number) => depth * KEY_DEPTH + y * KEY_ROW + x;
@@ -158,6 +161,9 @@ export class GroundTiles {
   /** The relief of the latest build not yet handed to the workers (`rebuild`), when the last was handed, ms, and the
    * timer of the next. */
   private waiting: Built | null = null;
+  /** The levels of the ponds' liquid not yet handed to the workers (`stand`), and those handed last, m (NaN: none). */
+  private levelsWaiting: Float64Array | null = null;
+  private levelsHanded: Float64Array | null = null;
   /** The version of the samples of each ground version handed to the workers (`gen`), and the version the preview of
    * edits is drawn over (`previewOver`). */
   private versionOf = new Map<number, number>();
@@ -200,37 +206,53 @@ export class GroundTiles {
   }
 
   /** The world built its samples anew from `relief` (wasm/src/lib.rs `relief`; null: no new build): each worker makes
-   * its ground again (`ground_built`), and the tiles asked after are of it. While the world plays (`now` false) at
-   * most once every `REBUILD_EVERY_MS`, of the latest build come; a paused world's ground at once. */
+   * its ground again (`ground_built`), with its shore at the levels its ponds' liquid stands at where they moved
+   * (`stand`, `ground_stood`), and the tiles asked after are of it. While the world plays (`now` false) at most once
+   * every `REBUILD_EVERY_MS`, of the latest build come; a paused world's ground at once. */
   rebuild(relief: Built | null, now: boolean): void {
     this.waiting = relief ?? this.waiting;
     this.urgent = now;
     clearTimeout(this.rebuildTimer);
-    if (!this.waiting || this.building > 0) return;
+    if ((!this.waiting && !this.levelsWaiting) || this.building > 0) return;
     const wait = now ? 0 : this.rebuiltAt + REBUILD_EVERY_MS - performance.now();
     if (wait > 0) { this.rebuildTimer = window.setTimeout(() => this.rebuild(null, true), wait); return; }
-    const built = this.waiting;
-    this.waiting = null;
+    const built = this.waiting, levels = this.levelsWaiting;
+    const version = built ? built.version : this.versionOf.get(this.gen) ?? this.previewed;
+    this.waiting = this.levelsWaiting = null;
+    if (levels) this.levelsHanded = levels.slice();
     this.rebuiltAt = performance.now();
     this.gen++;
     this.building = this.workers.length;
-    this.versionOf.set(this.gen, built.version);
-    const own = built.relief.byteOffset === 0 && built.relief.byteLength === built.relief.buffer.byteLength;
+    this.versionOf.set(this.gen, version);
+    const own = built !== null && built.relief.byteOffset === 0 && built.relief.byteLength === built.relief.buffer.byteLength;
     this.workers.forEach((w, k) => {
-      // (The last worker takes the relief itself where it is a buffer of its own: no copy.)
-      const copy = own && k === this.workers.length - 1 ? built.relief : built.relief.slice();
+      const last = k === this.workers.length - 1;
+      // (The last worker takes the relief and the levels themselves where they are buffers of their own: no copy.)
+      const relief = built ? (own && last ? built.relief : built.relief.slice()).buffer : null;
+      const stood = levels ? (last ? levels : levels.slice()).buffer : null;
       // (Only the first sends back the rock and the squares changed.)
-      w.worker.postMessage({ cmd: 'built', relief: copy.buffer, gen: this.gen, answer: k === 0 }, [copy.buffer]);
+      w.worker.postMessage({ cmd: 'built', relief, levels: stood, gen: this.gen, answer: k === 0 }, [relief, stood].filter((b): b is ArrayBuffer => b !== null));
     });
+  }
+
+  /** The levels of the world's ponds' liquid, m, one a pond of its samples (NaN: one holds none; land.ts `set`, the
+   * table's): handed to the workers with the next build where one moved by more than `STAND_STEP_M` since those handed
+   * last, or came to hold liquid or holds none any more. */
+  stand(levels: Float32Array): void {
+    const was = this.levelsHanded;
+    const moved = !was || was.length !== levels.length || levels.some((l, p) => Number.isNaN(l) !== Number.isNaN(was[p]) || Math.abs(l - was[p]) > STAND_STEP_M);
+    if (!moved) return;
+    this.levelsWaiting = Float64Array.from(levels);
   }
 
   /** A worker made the ground of the ground's version `gen` again: the build waiting is handed once all did. The
    * first's answer (`first`) brings the rows of the rock it changed, laid in place, and each tile kept of an older version over a square whose tiles
-   * changed (`squares`, a byte a square row by row) is stale, asked for again and drawn until it comes. */
+   * changed (`squares`, a byte a square row by row) is stale, asked for again and drawn until it comes. The build or the
+   * levels waiting are handed once all did. */
   private madeAgain(first: { squares: Uint8Array; rock?: Uint16Array; rows: [number, number] } | null, gen: number): void {
     this.building--;
     if (first) this.rebuilt(first.squares, first.rock!, first.rows, gen);
-    if (this.building === 0 && this.waiting) this.rebuild(null, this.urgent);
+    if (this.building === 0 && (this.waiting || this.levelsWaiting)) this.rebuild(null, this.urgent);
   }
 
   private rebuilt(squares: Uint8Array, band: Uint16Array, rows: [number, number], gen: number): void {

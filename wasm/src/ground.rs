@@ -46,6 +46,16 @@ pub extern "C" fn ground_built() -> *const u8 {
     })
 }
 
+/// The ground made by `ground` with its ponds' liquid standing at the levels handed in (`input`: one f64 little-endian
+/// a pond of its samples, NaN where one holds none: the levels of the table, `tape::Table::frame`), its shore drawn at them
+/// (`tape::Ground::stand`): returns a byte for each square of the map, row by row, 1 where its tiles changed.
+#[no_mangle]
+pub extern "C" fn ground_stood() -> *const u8 {
+    let stood: Vec<f64> = handed().chunks_exact(8).map(|c| f64::from_le_bytes(c.try_into().expect("eight bytes"))).collect();
+    let squares = with_ground(|d| d.ground.stand(&stood));
+    give(squares.iter().map(|&c| c as u8).collect::<Vec<u8>>())
+}
+
 /// Keep the ground `g`; nothing (`out_len` 0), or why its tiles cannot be drawn (`tape::Ground::drawable`), as text.
 fn keep(g: tape::Ground) -> Vec<u8> {
     let why = g.drawable().err().unwrap_or_default();

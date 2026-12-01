@@ -15,12 +15,15 @@
 //! one band. Liquid may stand on a texel beside a pond where the offset drawn lies under `EDGE_M`, and the ground drawn
 //! there lies over the level wherever the offset does (`drawn`): the edge of where it may stand is dry ground, a smooth
 //! line of the place, so no tile at any depth draws an edge of liquid along its texels or the samples. Each number is a
-//! function of the samples alone.
+//! function of the samples and of the levels the ponds' liquid stands at (`Shore::stand`): a pond is drawn at its
+//! pass, or at its liquid's level where that lies lower, and one that holds no liquid draws no shore.
 
 use super::bends::ease;
 use pcore::space::network::NONE;
 use pcore::space::samples::Samples;
-use pcore::space::wear::STAND_M;
+
+mod stand;
+use stand::levels_of;
 
 /// A sample's offset is held within this height either side of the level, m: the samples nearer the level than this
 /// decide where the shore runs by their height, those farther by their side alone.
@@ -89,37 +92,35 @@ pub(super) fn drowned(width: f64, depth: f64, off: f64) -> [f64; 2] {
 }
 
 /// Of each sample of the terrain: the pond it lies in or the nearest within `NEAR_SAMPLES` (`NONE`: none), and its
-/// offset and its depth under that pond's level, blurred (the module's doc), m; and the level of each pond, m.
+/// offset and its depth under that pond's level, blurred (the module's doc), m; the level each pond is drawn at, m
+/// (`level_of`), and the level its liquid stood at when last told (`stand`: infinite where never told, so its pass's;
+/// NaN where it holds none).
 #[derive(Default)]
 pub(super) struct Shore {
     across: usize,
     down: usize,
     pond: Vec<u32>,
     levels: Vec<f64>,
+    stood: Vec<f64>,
     offset: Vec<f64>,
     depth: Vec<f64>,
     far: Vec<bool>,
 }
 
-/// The pond sample `k` of `s` lies in or the nearest within `NEAR_SAMPLES` (`NONE`: none); none where it lies out of a
-/// pond and under its level: the ground its liquid spills down below its pass holds none, and its offset is held over
-/// the level, as land's.
-fn pond_near(s: &Samples, k: usize) -> u32 {
+/// The pond sample `k` of `s` lies in or the nearest within `NEAR_SAMPLES` (`NONE`: none), of the ponds that hold liquid
+/// (drawn at the levels `levels`, `level_of`); none where it lies out of a pond and under its level: the ground its
+/// liquid spills down below its pass holds none, and its offset is held over the level, as land's. A pond that holds no
+/// liquid is no pond to the shore: its ground is drawn as land's.
+fn pond_near(s: &Samples, k: usize, levels: &[f64]) -> u32 {
     let (across, down) = (s.across as i64, s.down as i64);
     let at = |c: i64, r: i64| r.clamp(0, down - 1) as usize * s.across + c.clamp(0, across - 1) as usize;
     let (c, r) = ((k % s.across) as i64, (k / s.across) as i64);
     let near = (-NEAR_SAMPLES..=NEAR_SAMPLES)
         .flat_map(|dr| (-NEAR_SAMPLES..=NEAR_SAMPLES).map(move |dc| (dc, dr)))
-        .filter(|&(dc, dr)| s.pond[at(c + dc, r + dr)] != NONE)
+        .filter(|&(dc, dr)| s.pond[at(c + dc, r + dr)] != NONE && levels[s.pond[at(c + dc, r + dr)] as usize] > f64::NEG_INFINITY)
         .min_by_key(|&(dc, dr)| dc * dc + dr * dr);
     let q = near.map_or(NONE, |(dc, dr)| s.pond[at(c + dc, r + dr)]);
-    if q != NONE && s.pond[k] == NONE && s.h[k] < level_of(s, q) { NONE } else { q }
-}
-
-/// The level of pond `q` of `s`, m: the sea's for the open low ground.
-fn level_of(s: &Samples, q: u32) -> f64 {
-    let p = &s.ponds[q as usize];
-    if p.pass == NONE { STAND_M } else { p.level }
+    if q != NONE && s.pond[k] == NONE && s.h[k] < levels[q as usize] { NONE } else { q }
 }
 
 /// The pond beside a point (`Shore::beside`; `NONE`: none) and its level, m (NaN: none), the share of the point's
@@ -150,9 +151,9 @@ impl Shore {
     /// The shore of the samples `s`.
     pub(super) fn new(s: &Samples) -> Shore {
         let n = s.h.len();
-        let pond: Vec<u32> = (0..n).map(|k| pond_near(s, k)).collect();
-        let levels: Vec<f64> = (0..s.ponds.len() as u32).map(|q| level_of(s, q)).collect();
-        let mut shore = Shore { across: s.across, down: s.down, pond, levels, offset: vec![0.0; n], depth: vec![0.0; n], far: vec![false; n] };
+        let levels = levels_of(s, &[]);
+        let pond: Vec<u32> = (0..n).map(|k| pond_near(s, k, &levels)).collect();
+        let mut shore = Shore { across: s.across, down: s.down, pond, levels, stood: Vec::new(), offset: vec![0.0; n], depth: vec![0.0; n], far: vec![false; n] };
         let all: Vec<usize> = (0..n).collect();
         shore.smooth(s, &all, &all);
         shore.far = (0..n).map(|k| shore.far_at(k)).collect();
@@ -164,14 +165,20 @@ impl Shore {
     /// then `SMOOTH_REACH` each way, then the spline's two), so it is the shore `new` makes, to the last bit. Returns the
     /// samples whose offset or depth may differ.
     pub(super) fn update(&mut self, old: &Samples, new: &Samples) -> Vec<bool> {
-        let level_moved = |q: u32, s: &Samples, t: &Samples| q != NONE && ((q as usize) >= t.ponds.len() || level_of(s, q).to_bits() != level_of(t, q).to_bits());
+        let (was, now) = (std::mem::take(&mut self.levels), levels_of(new, &self.stood));
+        let level_moved = |q: u32| q != NONE && (q as usize >= was.len() || q as usize >= now.len() || was[q as usize].to_bits() != now[q as usize].to_bits());
         let read: Vec<bool> = (0..new.h.len())
-            .map(|k| old.h[k].to_bits() != new.h[k].to_bits() || old.pond[k] != new.pond[k] || level_moved(new.pond[k], new, old) || level_moved(old.pond[k], old, new))
+            .map(|k| old.h[k].to_bits() != new.h[k].to_bits() || old.pond[k] != new.pond[k] || level_moved(new.pond[k]) || level_moved(old.pond[k]))
             .collect();
-        self.levels = (0..new.ponds.len() as u32).map(|q| level_of(new, q)).collect();
-        let near_pond = super::rebuild::near(new, &read, NEAR_SAMPLES);
+        self.levels = now;
+        self.refresh(new, &read)
+    }
+
+    /// Each number found again on the samples `new` where it may read a sample marked in `read` (`update`).
+    fn refresh(&mut self, new: &Samples, read: &[bool]) -> Vec<bool> {
+        let near_pond = super::rebuild::near(new, read, NEAR_SAMPLES);
         let pond_at: Vec<usize> = (0..new.h.len()).filter(|&k| near_pond[k]).collect();
-        pond_at.iter().for_each(|&k| self.pond[k] = pond_near(new, k));
+        pond_at.iter().for_each(|&k| self.pond[k] = pond_near(new, k, &self.levels));
         // (A sample's held height reads its own pond and height alone; the smoothing reads those of its rows and columns.)
         let rows = super::rebuild::near(new, &near_pond, SMOOTH_REACH);
         let both = super::rebuild::near(new, &rows, SMOOTH_REACH);
