@@ -132,6 +132,24 @@ const SHOWN_MOST_MS = 1500, SHOWN_POLL_MS = 30;
  * north-west: red and green the height as a 16-bit number (1/16 m over -256 m), blue the depth of the liquid standing over
  * the ground as a square root of its share of 64 m (shaders/shore.wgsl). */
 export interface GroundWindow { rect: [number, number, number, number]; n: number; data: Uint8Array; ground: string; at: number }
+/** The window's heights blurred over `WINDOW_BLUR` texels either way (a box, along each axis): the tiles it is read from are
+ * of different depths, and a step between two is no shore. The bytes of `data` (`GroundWindow`), made anew. */
+function smoothHeights(data: Uint8Array, n: number): Uint8Array {
+  const out = data.slice(), h = new Float32Array(n * n);
+  for (let i = 0; i < n * n; i++) h[i] = data[4 * i] * 256 + data[4 * i + 1];
+  for (const along of [true, false]) {
+    const was = h.slice();
+    for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) {
+      let sum = 0;
+      for (let d = -WINDOW_BLUR; d <= WINDOW_BLUR; d++) sum += was[(along ? y : Math.min(Math.max(y + d, 0), n - 1)) * n + (along ? Math.min(Math.max(x + d, 0), n - 1) : x)];
+      h[y * n + x] = sum / (2 * WINDOW_BLUR + 1);
+    }
+  }
+  for (let i = 0; i < n * n; i++) { const v = Math.round(h[i]); out[4 * i] = v >> 8; out[4 * i + 1] = v & 255; }
+  return out;
+}
+const WINDOW_BLUR = 3;
+
 /** A window is asked for `WINDOW_MARGIN` times as wide as the view, and asked for again where it is more than
  * `WINDOW_COARSEST` times as wide as the view. */
 const WINDOW_MARGIN = 1.3, WINDOW_COARSEST = 3;
@@ -1131,7 +1149,7 @@ export class MapView {
     p.end();
     this.windowBusy = true;
     const tiles = this.land?.contents() ?? '', at = performance.now();
-    gpu.read(this.windowTex).then(data => { this.windowGot = { rect: ask.rect, n: ask.n, data: data.slice(), ground: tiles, at }; this.windowBusy = false; });
+    gpu.read(this.windowTex).then(data => { this.windowGot = { rect: ask.rect, n: ask.n, data: smoothHeights(data, ask.n), ground: tiles, at }; this.windowBusy = false; });
   }
 
   /** Draw the classes of the map's squares, a pixel a square, and hand them to those that asked. */
