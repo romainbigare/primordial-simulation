@@ -22,7 +22,17 @@ interface Art { flame: HTMLCanvasElement[]; smoke: HTMLCanvasElement[]; dust: HT
 const LAYER_PX = 512, BURNT_M = 1, ROCKS_M = 50;
 /** A ground pattern repeats no finer than this many css px (far off, a finer one only shimmers or shows its
  * repeat): the burnt ground, the thrown-out rock, the molten rock. */
-const BURNT_LEAST_PX = 220, ROCKS_LEAST_PX = 160, MOLTEN_LEAST_PX = 200;
+const BURNT_LEAST_PX = 220, ROCKS_LEAST_PX = 160, MOLTEN_LEAST_PX = 380;
+/** The second laying of a photograph is this many times larger, turned by this many degrees. */
+const OCTAVE = 1.618, OCTAVE_DEG = 37;
+/** Molten rock's crust: the rocks' photograph laid this many m across (its plates some tens of cm). */
+const MOLTEN_M = 10;
+/** The thrown-out rock fades between these css px a side of its photograph: nearer, its 512 px show blurred, and
+ * the map's own stones show the ground. */
+const ROCKS_BLUR_PX = [900, 2200];
+/** No billow of a fireball or puff of smoke is drawn wider than this share of the view's larger side: near, a crater
+ * far wider than the view would bury it under one blur. */
+const WIDEST_VIEW = 0.6;
 /** A falling body starts this many heights of the view up the screen over where it lands, and this many off to the
  * side it comes from; its shadow starts this many off toward the south-east (the map's sun is in the north-west). */
 const LIFT = 1.05, SLANT = 0.4, SHADOW = [0.42, 0.3];
@@ -43,6 +53,10 @@ const COOL_MS = 22000;
 /** Flames stand in a grid fixed to the map, about this many css px apart, where their landing's fire reaches (within
  * `FIRE_RADII` crater radii), each as tall as `FLAME_M` m, in css px no less and no more than these. */
 const FLAME_GRID_PX = 46, FIRE_RADII = 2.4, FLAME_M = 7, FLAME_PX = [7, 120];
+/** A flame is no taller than this share of the view's height, and stands this many of its heights from the next. */
+const FLAME_VIEW = 0.22, FLAME_APART = 1.3;
+/** A flame shorter than this many css px is drawn as a speck of glowing fire, not a tongue. */
+const FLAME_SPECK_PX = 16;
 /** Smoke rises from a landing: this many puffs at a time, each living this long (ms), rising this many crater radii
  * and drifting this many east; no puff less than this many css px wide. */
 const PLUME_PUFFS = 12, PLUME_MS = 7000, PLUME_RISE = 5, PLUME_DRIFT = 2.5, PUFF_LEAST_PX = 10;
@@ -111,7 +125,7 @@ export function drawShower(ctx: CanvasRenderingContext2D, view: ShowerView, fall
   if (a) ground(ctx, a, view, hits, now);
   for (const h of hits) glow(ctx, px(h), h, k, now);
   if (a) flames(ctx, a, view, hits, now);
-  for (const h of hits) if (a) plume(ctx, a, px(h), h, k, now);
+  for (const h of hits) if (a) plume(ctx, a, px(h), h, k, view, now);
   for (const m of [...hits, ...falling]) trailSmoke(ctx, a, px(m), m, view, now);
   for (const h of hits) blast(ctx, a, px(h), h, k, view, now);
   for (const m of falling) fall(ctx, a, px(m), m, k, view, now);
@@ -131,10 +145,14 @@ function ground(ctx: CanvasRenderingContext2D, a: Art, view: ShowerView, hits: M
     return x + r > 0 && y + r > 0 && x - r < view.W && y - r < view.H;
   });
   if (!seen.length) return;
-  const pattern = (src: HTMLCanvasElement, sideM: number, least: number) => {
-    const p = ctx.createPattern(src, 'repeat')!, side = Math.max(sideM * k, least);
-    p.setTransform(new DOMMatrix().translate(view.ox, view.oy).scale(side / LAYER_PX));
-    return p;
+  // (Each photograph laid twice, the second larger and turned, so its repeat does not show.)
+  const pattern = (src: HTMLCanvasElement, sideM: number, least: number): [CanvasPattern, CanvasPattern] => {
+    const side = Math.max(sideM * k, least);
+    return [1, OCTAVE].map((f, i) => {
+      const p = ctx.createPattern(src, 'repeat')!;
+      p.setTransform(new DOMMatrix().translate(view.ox, view.oy).rotate(OCTAVE_DEG * i).scale((f * side) / LAYER_PX));
+      return p;
+    }) as [CanvasPattern, CanvasPattern];
   };
   const at = (h: Meteor) => [view.ox + h.at[0] * view.s, view.oy + h.at[1] * view.s, craterPx(h, k)];
   const grown = (h: Meteor) => smooth(0, 350, now - h.hit);
@@ -143,13 +161,13 @@ function ground(ctx: CanvasRenderingContext2D, a: Art, view: ShowerView, hits: M
     const [x, y, r] = at(h);
     blob(g, x, y, SCORCH_RADII * r * grown(h), 0.95);
     rays(g, h, x, y, r * grown(h), 0.8);
-  }), pattern(a.burnt, BURNT_M, BURNT_LEAST_PX), 'source-over', 0.85);
+  }), pattern(a.burnt, BURNT_M, BURNT_LEAST_PX), 'source-over', 0.7);
   // Thrown-out rock: the rim and the rays.
   groundLayer(ctx, a, g => seen.forEach(h => {
     const [x, y, r] = at(h);
     ring(g, x, y, r * grown(h), 0.9);
     rays(g, h, x, y, r * grown(h), 0.55);
-  }), pattern(a.rocks, ROCKS_M, ROCKS_LEAST_PX), 'source-over', 0.7);
+  }), pattern(a.rocks, ROCKS_M, ROCKS_LEAST_PX), 'source-over', 0.7 * (1 - smooth(ROCKS_BLUR_PX[0], ROCKS_BLUR_PX[1], ROCKS_M * k)));
   // The bowl darkens toward its floor.
   seen.forEach(h => {
     const [x, y, r] = at(h), g = ctx.createRadialGradient(x, y, 0, x, y, 1.15 * r);
@@ -160,7 +178,7 @@ function ground(ctx: CanvasRenderingContext2D, a: Art, view: ShowerView, hits: M
   groundLayer(ctx, a, g => seen.forEach(h => {
     const [x, y, r] = at(h), heat = Math.exp(-(now - h.hit) / COOL_MS) * grown(h);
     blob(g, x, y, 0.8 * r, heat);
-  }), pattern(a.molten, ROCKS_M, MOLTEN_LEAST_PX), 'lighter', 1);
+  }), pattern(a.molten, MOLTEN_M, MOLTEN_LEAST_PX), 'lighter', 1);
 }
 
 /** On the canvas `g`: a soft disc at (x, y) of radius `r`, as strong as `alpha` at its middle. */
@@ -188,8 +206,10 @@ function rays(g: CanvasRenderingContext2D, h: Meteor, x: number, y: number, r: n
   }
 }
 
-/** A layer of the ground: the mask `paint` draws (its alpha), filled with `fill`, laid on `ctx` by `op` at `alpha`. */
-function groundLayer(ctx: CanvasRenderingContext2D, a: Art, paint: (g: CanvasRenderingContext2D) => void, fill: CanvasPattern, op: GlobalCompositeOperation, alpha: number): void {
+/** A layer of the ground: the mask `paint` draws (its alpha), filled with `fill` and half with `over`, laid on `ctx` by
+ * `op` at `alpha`. */
+function groundLayer(ctx: CanvasRenderingContext2D, a: Art, paint: (g: CanvasRenderingContext2D) => void, [fill, over]: [CanvasPattern, CanvasPattern], op: GlobalCompositeOperation, alpha: number): void {
+  if (alpha <= 0) return;
   const c = a.work, W = ctx.canvas.width, H = ctx.canvas.height;
   if (c.width !== W || c.height !== H) { c.width = W; c.height = H; }
   const g = c.getContext('2d')!;
@@ -197,6 +217,7 @@ function groundLayer(ctx: CanvasRenderingContext2D, a: Art, paint: (g: CanvasRen
   g.setTransform(ctx.getTransform());
   paint(g);
   g.globalCompositeOperation = 'source-in'; g.fillStyle = fill; g.fillRect(-1e5, -1e5, 2e5, 2e5);
+  g.globalCompositeOperation = 'source-atop'; g.globalAlpha = 0.5; g.fillStyle = over; g.fillRect(-1e5, -1e5, 2e5, 2e5); g.globalAlpha = 1;
   ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.globalCompositeOperation = op; ctx.globalAlpha = alpha;
   ctx.drawImage(c, 0, 0);
   ctx.restore();
@@ -207,7 +228,7 @@ function glow(ctx: CanvasRenderingContext2D, [x, y]: [number, number], h: Meteor
   const s = left(h, now) * smooth(0, 200, now - h.hit), r = Math.max(2.6 * craterPx(h, k), 24);
   if (s <= 0) return;
   const f = 0.85 + 0.15 * Math.sin(now / 90 + h.seed), g = ctx.createRadialGradient(x, y, 0, x, y, r);
-  g.addColorStop(0, `rgba(255,140,40,${0.55 * s * f})`); g.addColorStop(0.4, `rgba(255,90,20,${0.3 * s * f})`); g.addColorStop(1, 'rgba(255,60,10,0)');
+  g.addColorStop(0, `rgba(255,140,40,${0.45 * s * f})`); g.addColorStop(0.4, `rgba(255,90,20,${0.22 * s * f})`); g.addColorStop(1, 'rgba(255,60,10,0)');
   ctx.globalCompositeOperation = 'lighter'; ctx.fillStyle = g; ctx.beginPath(); ctx.arc(x, y, r, 0, 2 * Math.PI); ctx.fill();
   ctx.globalCompositeOperation = 'source-over';
 }
@@ -216,12 +237,12 @@ function glow(ctx: CanvasRenderingContext2D, [x, y]: [number, number], h: Meteor
  * as the view moves), a flame stands at a drawn place of each square of it where a landing's fire reaches, the more
  * of them the nearer the rim; each flickers between the two tongues and sways. */
 function flames(ctx: CanvasRenderingContext2D, a: Art, view: ShowerView, hits: Meteor[], now: number): void {
-  const k = view.s / view.squareM, step = 2 ** Math.round(Math.log2(FLAME_GRID_PX / k)), sq = view.squareM;
+  const k = view.s / view.squareM, sq = view.squareM, tall = Math.min(Math.max(FLAME_M * k, FLAME_PX[0]), FLAME_PX[1], FLAME_VIEW * view.H);
+  const step = 2 ** Math.round(Math.log2(Math.max(FLAME_GRID_PX, FLAME_APART * tall) / k));
   const live = hits.filter(h => left(h, now) > 0 && now - h.hit > 60);
   if (!live.length) return;
   const toM = (px: number, o: number) => ((px - o) / view.s) * sq;
   const [x0, y0, x1, y1] = [toM(0, view.ox), toM(0, view.oy), toM(view.W, view.ox), toM(view.H, view.oy)];
-  const tall = Math.min(Math.max(FLAME_M * k, FLAME_PX[0]), FLAME_PX[1]);
   for (let gy = Math.floor(y0 / step); gy * step <= y1 + 2 * tall / k; gy++) {
     for (let gx = Math.floor(x0 / step); gx * step <= x1; gx++) {
       const x = (gx + draw01(gx, gy, 21)) * step, y = (gy + draw01(gx, gy, 22)) * step;
@@ -233,25 +254,35 @@ function flames(ctx: CanvasRenderingContext2D, a: Art, view: ShowerView, hits: M
       if (most <= draw01(gx, gy, 23)) continue;
       const X = view.ox + (x / sq) * view.s, Y = view.oy + (y / sq) * view.s, n = gx * 7 + gy * 13;
       const sway = 1 + 0.2 * Math.sin(now / 70 + n) + 0.1 * Math.sin(now / 31 + 2 * n), h = tall * (0.6 + 0.6 * draw01(gx, gy, 24)) * sway * Math.min(1, most * 1.5);
-      const img = a.flame[(Math.floor(now / 110 + n) & 1)];
+      // (Far off, a flame is a glowing speck: its tongue's white core would show as a tick.)
+      if (h < FLAME_SPECK_PX) {
+        ctx.globalCompositeOperation = 'lighter'; ctx.globalAlpha = 0.9 * most;
+        ctx.drawImage(a.ball[n & 1], X - 0.6 * h, Y - h, 1.2 * h, 1.2 * h);
+        ctx.globalCompositeOperation = 'source-over'; ctx.globalAlpha = 1;
+        continue;
+      }
+      // (Each its own: either tongue, either way round, as wide as its own draw.)
+      const img = a.flame[(Math.floor(now / 110 + n) & 1)], w = h * (0.5 + 0.35 * draw01(gx, gy, 25)), flip = draw01(gx, gy, 26) < 0.5 ? -1 : 1;
+      ctx.save(); ctx.translate(X, Y); ctx.scale(flip, 1);
       ctx.globalAlpha = Math.min(1, 0.4 + most);
-      ctx.drawImage(img, X - 0.35 * h, Y - h, 0.7 * h, h);
+      ctx.drawImage(img, -0.5 * w, -h, w, h);
       ctx.globalCompositeOperation = 'lighter'; ctx.globalAlpha = 0.35 * most;
-      ctx.drawImage(img, X - 0.5 * h, Y - 1.15 * h, h, 1.3 * h);
-      ctx.globalCompositeOperation = 'source-over'; ctx.globalAlpha = 1;
+      ctx.drawImage(img, -0.7 * w, -1.15 * h, 1.4 * w, 1.3 * h);
+      ctx.restore();
     }
   }
 }
 
 /** The smoke rising from landing `h` at `p`: puffs born in turn, each rising, drifting east with the wind and growing
  * as it thins; thick while the fire burns, thinning as it fades. */
-function plume(ctx: CanvasRenderingContext2D, a: Art, [x, y]: [number, number], h: Meteor, k: number, now: number): void {
-  const age = now - h.hit, r = craterPx(h, k), strong = left(h, now, SHOWER_FADE_MS + CLEAR_MS);
+function plume(ctx: CanvasRenderingContext2D, a: Art, [x, y]: [number, number], h: Meteor, k: number, view: ShowerView, now: number): void {
+  const wide = WIDEST_VIEW * Math.max(view.W, view.H), age = now - h.hit, r = craterPx(h, k), strong = left(h, now, SHOWER_FADE_MS + CLEAR_MS);
   for (let j = 0; j < PLUME_PUFFS; j++) {
     const f = (age / PLUME_MS + j / PLUME_PUFFS) % 1, born = age - f * PLUME_MS;
     if (born < 0 || (h.fade !== Infinity && h.hit + born > h.fade + SHOWER_FADE_MS)) continue;
-    const size = Math.max(r * (0.7 + 2.2 * f), PUFF_LEAST_PX * (1 + 3 * f)), rise = Math.max(r, 12) * PLUME_RISE * f;
-    const alpha = 0.6 * strong * Math.sin(Math.PI * Math.min(f * 3, 1) / 2) * (1 - f) ** 1.4;
+    const grown = Math.max(r * (0.7 + 2.2 * f), PUFF_LEAST_PX * (1 + 3 * f)), size = Math.min(grown, wide), rise = Math.max(r, 12) * PLUME_RISE * f;
+    // (A puff held to the widest is thinner: near, the smoke is a haze through which the ground shows.)
+    const alpha = 0.6 * strong * Math.sin(Math.PI * Math.min(f * 3, 1) / 2) * (1 - f) ** 1.4 * Math.sqrt(size / grown);
     const px = x + Math.max(r, 12) * PLUME_DRIFT * f * f + r * 0.4 * (draw01(h.seed, j, 31) - 0.5), py = y - rise;
     ctx.globalAlpha = alpha;
     ctx.drawImage(a.smoke[(j + h.seed) & 1], px - size, py - size, 2 * size, 2 * size);
@@ -339,12 +370,13 @@ function blast(ctx: CanvasRenderingContext2D, a: Art | null, [x, y]: [number, nu
   }
   if (age < BALL_MS) {
     // The fireball: a white-hot glow, and billows of fire swelling and rising, reddening as they cool.
-    const f = age / BALL_MS, grow = 1 - Math.exp(-age / 240), br = r * (0.5 + 2.1 * grow), fade = (1 - f) ** 1.5;
+    const f = age / BALL_MS, grow = 1 - Math.exp(-age / 240), wide = WIDEST_VIEW * Math.max(view.W, view.H);
+    const br = Math.min(r * (0.5 + 1.8 * grow), 1.5 * wide), fade = (1 - f) ** 2;
     const g = ctx.createRadialGradient(x, y, 0, x, y, br);
-    g.addColorStop(0, `rgba(255,250,225,${fade})`); g.addColorStop(0.35, `rgba(255,190,90,${0.7 * fade})`); g.addColorStop(1, 'rgba(220,60,0,0)');
+    g.addColorStop(0, `rgba(255,250,225,${fade})`); g.addColorStop(0.2, `rgba(255,210,120,${0.75 * fade})`); g.addColorStop(0.55, `rgba(255,120,30,${0.3 * fade})`); g.addColorStop(1, 'rgba(220,60,0,0)');
     ctx.fillStyle = g; ctx.beginPath(); ctx.arc(x, y, br, 0, 2 * Math.PI); ctx.fill();
     if (a) for (let j = 0; j < BILLOWS; j++) {
-      const w = 2 * Math.PI * draw01(h.seed, j, 41), d = br * 0.5 * draw01(h.seed, j, 42), size = br * (0.55 + 0.4 * draw01(h.seed, j, 43));
+      const w = 2 * Math.PI * draw01(h.seed, j, 41), d = br * 0.5 * draw01(h.seed, j, 42), size = Math.min(br * (0.55 + 0.4 * draw01(h.seed, j, 43)), wide);
       const bx = x + Math.cos(w) * d, by = y + Math.sin(w) * d * 0.7 - r * 1.6 * f * (0.4 + draw01(h.seed, j, 44));
       ctx.save(); ctx.translate(bx, by); ctx.rotate(w + f); ctx.globalAlpha = 0.85 * fade * Math.min(1, age / 60);
       ctx.drawImage(a.ball[j & 1], -size, -size, 2 * size, 2 * size);
@@ -364,7 +396,7 @@ function blast(ctx: CanvasRenderingContext2D, a: Art | null, [x, y]: [number, nu
     for (let j = 0; j < ROCKS; j++) {
       const w = 2 * Math.PI * draw01(h.seed, j, 51), go = r * (1.2 + 2.2 * draw01(h.seed, j, 52)), f = age / (ROCK_MS * (0.6 + 0.4 * draw01(h.seed, j, 53)));
       if (f > 1) continue;
-      const rx = x + Math.cos(w) * go * f, ry = y + Math.sin(w) * go * f - r * 2.2 * f * (1 - f), size = Math.max(1.6, 0.06 * r);
+      const rx = x + Math.cos(w) * go * f, ry = y + Math.sin(w) * go * f - r * 2.2 * f * (1 - f), size = Math.min(Math.max(1.4, 0.03 * r), 4);
       ctx.fillStyle = `rgba(255,${Math.round(220 - 150 * f)},${Math.round(120 - 110 * f)},.95)`;
       ctx.beginPath(); ctx.arc(rx, ry, size, 0, 2 * Math.PI); ctx.fill();
     }
