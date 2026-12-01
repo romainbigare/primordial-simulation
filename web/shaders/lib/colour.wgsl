@@ -378,9 +378,13 @@ fn ground_for(p: Spot, running: bool) -> Ground {
   return ground_of(p, select(p.snow, 0.0, p.depth > 0.0 || running));
 }
 
+// Bare steep ground shows its relief `BARE_RELIEF` more (its slopes' light and shade drawn that much stronger), fully
+// from the slope `BARE_STEEP.y`, none under `.x`: no plants soften it, and a fresh scarp or a crater's wall stands out.
+const BARE_RELIEF = 0.8; const BARE_STEEP = vec2f(0.2, 0.6);
 // The light on spot p over the light on flat ground, in the view drawn (`light`, in the style `relief_light`).
 fn lit_at(p: Spot) -> f32 {
-  let x = snow_lit(p.shade, p.snow);
+  let bare = (1.0 - p.cover.a) * ease(BARE_STEEP.x, BARE_STEEP.y, p.slope);
+  let x = 1.0 + (snow_lit(p.shade, p.snow) - 1.0) * (1.0 + BARE_RELIEF * bare);
   return select(light(x, p.slope), filled(relief_light(x), p.fill), styled());
 }
 
