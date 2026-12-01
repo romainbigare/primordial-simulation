@@ -123,7 +123,7 @@ const seaMask = (): SeaMask | null => {
     let level = 0, n = 0;
     sea.forEach((s, i) => { if (s) { level += z[i] + depth[i]; n++; } });
     level = n ? level / n : 0;
-    seaOf = { world, mask: { sea, rise: Float32Array.from(z, (up: number) => up - level), w: world.meta.w, h: world.meta.h } };
+    seaOf = { world, mask: { sea, rise: Float32Array.from(z, (up: number) => up - level), level, w: world.meta.w, h: world.meta.h } };
   }
   return seaOf.mask;
 };
@@ -133,7 +133,7 @@ map.overlay = (ctx, ox, oy, s) => {
   const on = live !== null && godOn();
   if (on) god.draw(ctx, ox, oy, s);
   if (!brushFire.show(on ? god.fire : null, performance.now(), ox, oy, s, world?.meta.cell_m ?? 1)) map.redraw();
-  if (!brushWave.show(on ? god.wave : null, ox, oy, s, world?.meta.cell_m ?? 1, seaMask)) map.redraw();
+  if (!brushWave.show(on ? god.wave : null, ox, oy, s, world?.meta.cell_m ?? 1, seaMask, (rect, n) => map.groundWindow(rect, n))) map.redraw();
   if (!brushMeteor.show(on ? god.meteor : null, performance.now(), ox, oy, s, world?.meta.cell_m ?? 1)) map.redraw();
   const [dx, dy] = on ? god.shake() : [0, 0];
   // (Grown by as much as it moves, so its edges stay covered.)

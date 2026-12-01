@@ -1,0 +1,20 @@
+// uses: draw.wgsl ragged.wgsl water.wgsl style.wgsl land.wgsl rock.wgsl
+// The ground's fine height and standing liquid over a window of the world, a texel each, for the page to read back
+// (web/src/map.ts `groundWindow`, the Ground look's accessor for the tools that draw over the map on a GPU of their own:
+// the waves). Red and green: the height as a 16-bit number, to 0.0625 m, over `HEIGHT_MIN_M`; blue: the depth of the
+// standing liquid over the ground, as the square root of its share of `DEPTH_MAX_M`.
+
+// The window: its north-west corner and its size, m from the map's north-west corner.
+struct Window { rect: vec4f }
+@group(0) @binding(2) var<uniform> window: Window;
+
+// The lowest height held, m, and its range (a 16-bit number of 1/16 m); the deepest liquid held, m.
+const HEIGHT_MIN_M = -256.0; const HEIGHT_RANGE_M = 4096.0; const DEPTH_MAX_M = 64.0;
+
+@fragment fn fs(v: Varying) -> @location(0) vec4f {
+  let at = window.rect.xy + (v.px / draw.size) * window.rect.zw;
+  let g = ground_at(at, false);
+  let h = u32(round(clamp((g.h - HEIGHT_MIN_M) / HEIGHT_RANGE_M, 0.0, 1.0) * 65535.0));
+  let depth = sqrt(clamp(standing(g) / DEPTH_MAX_M, 0.0, 1.0));
+  return vec4f(f32(h >> 8u) / 255.0, f32(h & 255u) / 255.0, depth, 1.0);
+}

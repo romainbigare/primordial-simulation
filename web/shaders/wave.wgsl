@@ -24,13 +24,19 @@ struct Waves {
   at: array<vec4f, 4>,
   run: array<vec4f, 4>,
   // The sea's mask over the world: 1 / the world's width and height, m, and whether there is one (0: none).
+  // (Its fourth number: the sea's level, m.)
   sea: vec4f,
   // The height of each wave, m (0: not told).
   high: vec4f,
+  // The ground window over the view (web/src/map.ts `groundWindow`): its west, north, width and height, m (width 0: none).
+  fine: vec4f,
 }
 @group(0) @binding(2) var<uniform> waves: Waves;
 // The sea over the world (red: 1 where it is the sea's, a ramp across a shore), laid over the world's square.
 @group(0) @binding(6) var sea_tex: texture_2d<f32>;
+// The ground's fine height (red, green), and the depth of the liquid standing on it (blue), over the window `waves.fine`
+// (shaders/shore.wgsl).
+@group(0) @binding(7) var fine_tex: texture_2d<f32>;
 // (Green: the ground's rise over the sea, its square root over `RISE_MAX_M` of the page's mask.)
 
 // Along the way the wave runs its foam is drawn `STREAK` times longer than across it at the front, `STREAK_BACK` more
@@ -97,18 +103,48 @@ const CREST_SOLID = 0.55; const GAP_LIGHT = 0.4;
 const WAKE_FRONT = 0.8; const WAKE_RADII = 0.4; const STREAK_CELLS = vec2f(1.6, 0.05);
 const LINE_SHARE = 0.7; const LINE_RADII = 2.2; const LINE_CELLS = vec2f(2.5, 0.13);
 
+// The window's texels the point `at` (m from the map's corner) lies among, the share of the way to the next, and whether it
+// lies inside the window.
+struct Fine { i: vec2i, f: vec2f, inside: bool }
+fn fine_at(at: vec2f) -> Fine {
+  let n = f32(textureDimensions(fine_tex).x);
+  let q = (at - waves.fine.xy) / max(waves.fine.zw, vec2f(1e-3)) * n - 0.5;
+  let i = vec2i(floor(q));
+  let inside = waves.fine.z > 0.0 && all(q >= vec2f(0.0)) && all(q < vec2f(n - 1.0));
+  return Fine(i, q - floor(q), inside);
+}
+// The ground's height there, m, and the depth of the liquid standing on it, m (bilinear over the window's texels).
+fn fine_ground(c: Fine) -> vec2f {
+  var out = vec2f(0.0);
+  for (var k = 0; k < 4; k++) {
+    let o = vec2i(k & 1, k >> 1);
+    let t = textureLoad(fine_tex, c.i + o, 0) * 255.0;
+    let w = select(1.0 - c.f.x, c.f.x, o.x == 1) * select(1.0 - c.f.y, c.f.y, o.y == 1);
+    let d = t.b / 255.0;
+    out += w * vec2f((t.r * 256.0 + t.g) / 65535.0 * 4096.0 - 256.0, 64.0 * d * d);
+  }
+  return out;
+}
+
 // The share of the sea at the pixel `p` m from the origin (1 in the sea, 0 on the land; the open sea beyond the world's
-// edge is the sea; with no mask, 0).
+// edge is the sea; with no mask, 0): from the ground window's liquid where it holds the pixel, else the page's coarse mask.
 fn sea_at(p: vec2f) -> f32 {
+  let c = fine_at(waves.frame.xy + p);
+  if (c.inside) { return ease(SEA_DEPTH_M.x, SEA_DEPTH_M.y, fine_ground(c).y); }
   if (waves.sea.z < 0.5) { return 0.0; }
   let uv = (waves.frame.xy + p) * waves.sea.xy;
   let inside = all(uv >= vec2f(0.0)) && all(uv <= vec2f(1.0));
   return select(1.0, textureSampleLevel(sea_tex, water_sampler, uv, 0.0).r, inside);
 }
+// Liquid standing this deep (from `.x` to `.y` m) over the ground is the sea's: a puddle or a river is not.
+const SEA_DEPTH_M = vec2f(0.5, 3.0);
 
-// The ground's rise over the sea at the pixel `p` m from the origin, m (0 in the sea and with no mask).
+// The ground's rise over the sea at the pixel `p` m from the origin, m (0 in the sea): from the ground window where it
+// holds the pixel, else from the page's coarse squares (the green channel: a signed square root over `RISE_MAX_M`).
 const RISE_MAX_M = 256.0;
 fn ground_at(p: vec2f) -> f32 {
+  let c = fine_at(waves.frame.xy + p);
+  if (c.inside) { return max(fine_ground(c).x - waves.sea.w, 0.0); }
   if (waves.sea.z < 0.5) { return 0.0; }
   let uv = (waves.frame.xy + p) * waves.sea.xy;
   let g = 2.0 * textureSampleLevel(sea_tex, water_sampler, clamp(uv, vec2f(0.0), vec2f(1.0)), 0.0).g - 1.0;
