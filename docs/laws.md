@@ -1159,8 +1159,9 @@ cell under its place (`World::cell_under`).
 - `Clear` (`World::clear`): the share s becomes a new patch of age 0 about the edit's sample (`World::sample_in`), every
   patch giving s; s of every slot's amounts and plants goes to the ground with its heat (`Cover::cut`, booked as
   deaths); seeds lying, cured leaves and dead walls stay.
-- `Fell` (`World::fell`): a clearing as a blast from a place makes it (the page's Meteor shower, wasm `wreck`, out to
-  its blast's reach): of the walls of the plants taller than `surface_m` the share `edit_stand` lies dead on the new
+- `Fell` (`World::fell`): a clearing as a blast from a place makes it (the page's Meteor shower, wasm `wreck`: under
+  each impact's blanket, `edit::BLANKET_RADII`, the plants are buried and cleared, `Clear`; past it, out to its blast's
+  reach, felled; its heat reaches as far): of the walls of the plants taller than `surface_m` the share `edit_stand` lies dead on the new
   patch (`Patch::snag`, booked as a flood's standing dead are), the rest as remains; seeds lying stay. The patch keeps
   how its dead walls lie (`Patch::fell`): the mean by amount of a unit vector foot to top along each trunk, felled
   pointing away from the blast (as at Tunguska: Florenskiy 1963), none for one standing; dead walls that move between
