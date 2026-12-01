@@ -45,7 +45,10 @@ const WISPS = 0.25; const WISP_M = 1.5;
 // The crust between is dark (`HOT_CRUST` of the map covered by it where the ground is hottest). Cracks pulse; they
 // wander and open in stretches (`HOT_WANDER`, `HOT_OPEN_STEP`).
 const HOT_NETS = 4; const HOT_NET_M = 0.4; const HOT_NET_STEP = 7.0; const HOT_CRACK_W = 0.06; const HOT_CRACK_MOST_M = 0.25;
-const HOT_CRACK_PX = 1.2; const HOT_DEEP = 0.12; const HOT_CRUST = 0.7; const HOT_AMBIENT = 0.7; const HOT_AMBIENT_GAIN = 0.35;
+const HOT_CRACK_PX = 1.2; const HOT_DEEP = 0.12; const HOT_CRUST = 0.7; const HOT_AMBIENT = 0.7; const HOT_AMBIENT_GAIN = 0.2;
+// The far glow is broken: it shows through the crust in patches `HOT_PATCH_M` across (`HOT_PATCH_NOISE`), the crust's gaps,
+// and keeps `HOT_PATCH_FLOOR` of itself between them, so a hot floor is dark with glowing places, not uniformly red.
+const HOT_PATCH_M = 40.0; const HOT_PATCH_NOISE = 440; const HOT_PATCH_FLOOR = 0.08;
 const HOT_WANDER = 0.15; const HOT_OPEN_STEP = 3.0;
 // How far point `l` (of a lattice of plates a cell across) lies from the edge between its two nearest plates, in cells:
 // half the difference of their distances (Worley 1996), each plate's centre jittered in its cell by stream `k`.
@@ -64,7 +67,8 @@ fn plate_edge(l: Lat, k: i32) -> f32 {
 }
 fn hot_cracks(at: vec2f, e: f32, time: f32, hot: f32) -> vec3f {
   // (The dull glow is the far stand-in for the cracks: where the plates show, the crust between them is dark.)
-  var light = HOT_AMBIENT_GAIN * glowing(HOT_AMBIENT * hot) * (1.0 - shows_at(HOT_NET_STEP * HOT_NET_M, e));
+  let gap = smoothstep(-EVEN_ONE, EVEN_ONE, ragged(at, e, HOT_PATCH_M, 3, HOT_PATCH_NOISE));
+  var light = HOT_AMBIENT_GAIN * mix(HOT_PATCH_FLOOR, 1.0, gap * gap) * glowing(HOT_AMBIENT * hot) * (1.0 - shows_at(HOT_NET_STEP * HOT_NET_M, e));
   var size = HOT_NET_M;
   let pulse = 1.0 + EMBER_PULSE * noise_l(lat_axes(4.0 * EMBER_M, vec2f(0.0, EMBER_HZ * time)), EMBER_NOISE + 6).x;
   for (var k = 0; k < HOT_NETS; k++) {
