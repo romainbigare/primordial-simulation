@@ -87,12 +87,11 @@ fn scarred(p: Spot, f: FireAt, fired: bool) -> Spot {
 // plants: they take neither the cured leaves' straw nor a burn of the low plants.
 fn low_seen(p: Spot) -> f32 { return min(p.low * (1.0 - min(p.canopy, 1.0)) / max(p.cover.a, 1e-3), 1.0); }
 
-// The low plants on a scar burnt away in its flames and grow back by e^-(months / `LOW_REGROW_MONTHS`) (a burnt sward
-// greens again within a season: from memory). The woody plants its burn killed stand dead and bare, charred
+// The low plants on a scar burnt away in its flames and grow back by e^-(months / `LOW_REGROW_MONTHS`) (fire.wgsl). The woody plants its burn killed stand dead and bare, charred
 // (`DEAD_BARK`), covering `BARE_COVER` of what their crowns did (a bare crown's stems and twigs hide about a third of
 // the ground under them: from memory); from afar they fall and give way by e^-(months / `DEAD_STAND_MONTHS`) (the
 // years over which the dead trees drawn one by one break down, snag.wgsl `BREAK_YEARS`).
-const LOW_REGROW_MONTHS = 4.0; const BARE_COVER = 0.3; const DEAD_STAND_MONTHS = 96.0;
+const BARE_COVER = 0.3; const DEAD_STAND_MONTHS = 96.0;
 
 // The cover `c` of the field (premultiplied), `low` of it low plants, on a scar of share `scar` with fire `g` on its
 // plants (fire.wgsl `plant_fire`): the low plants on it burnt away, the woody plants it killed dead and bare, the rest

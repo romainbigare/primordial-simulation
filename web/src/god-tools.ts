@@ -181,9 +181,9 @@ function godTools(kinds: () => StartKind[]): GodTool[] {
     }),
   };
   const meteor: GodTool = {
-    icon: 'meteor', label: 'Meteor shower', pic: 'meteor', ink: '#ff6a2b', code: BRUSH_IMPACT, row: () => -1, shower: true, least: METEOR_LEAST_M,
+    icon: 'meteor', label: 'Meteor shower', pic: 'meteor', ink: '#ff6a2b', code: BRUSH_IMPACT, row: () => -1, shower: true, surge: BRUSH_SURGE, least: METEOR_LEAST_M,
     about: 'Rocks fall from the sky',
-    hint: 'Hold on the map. Meteors fall while you hold. Each one digs a huge crater and sets the land on fire. Right-drag moves the map.', verb: 'Hold for meteors',
+    hint: 'Hold on the map. Meteors fall while you hold. On land each digs a huge crater and sets the land on fire. In the sea or a lake it raises giant waves that flood the shore. Right-drag moves the map.', verb: 'Hold for meteors',
     why: () => '',
     reason: why => (why === UNCHANGED ? 'No crater can be dug here.' : why),
   };
