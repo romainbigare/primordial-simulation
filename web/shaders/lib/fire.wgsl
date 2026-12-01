@@ -51,13 +51,14 @@ const DEAD_SPECK = 0.22;
 fn dead_seen_w(h: f32) -> f32 { return DEAD_SPECK * h; }
 
 // The dead trees a cell `side` m across of the trees' lattice holds on the mean at `at`, where their walls stand
-// `per_m2` stems a m² (walls over `snag_kg`): in clumps `DEAD_CLUMP_M` across (noise stream `DEAD_CLUMP_NOISE`, twice
-// the mean in a clump's heart, none between them). Near, a cell draws one dead tree at most, with this as its chance
+// `per_m2` stems a m² (walls over `snag_kg`): in clumps `DEAD_CLUMP_M` across (noise stream `DEAD_CLUMP_NOISE`, `1 + DEAD_CLUMP_DEEP`
+// times the mean in a clump's heart, `1 - DEAD_CLUMP_DEEP` between them). Near, a cell draws one dead tree at most, with this as its chance
 // (mark.wgsl `dead_decided`); far, the specks are as many as those trees (burn.wgsl `dead_far`), so the one gives way
 // to the other with the same count.
-const DEAD_CLUMP_M = 40.0; const DEAD_CLUMP_NOISE = 97;
+const DEAD_CLUMP_M = 40.0; const DEAD_CLUMP_NOISE = 97; const DEAD_CLUMP_DEEP = 0.6;
 fn dead_in_cell(at: vec2f, per_m2: f32, side: f32) -> f32 {
-  let clump = 2.0 * smoothstep(-EVEN_ONE, EVEN_ONE, noise_turned(at / DEAD_CLUMP_M, DEAD_CLUMP_NOISE));
+  // (Mortality is patchy, not all or none: seen from far, a stand of dead trees is mottled, not spotted.)
+  let clump = 1.0 + DEAD_CLUMP_DEEP * (2.0 * smoothstep(-EVEN_ONE, EVEN_ONE, noise_turned(at / DEAD_CLUMP_M, DEAD_CLUMP_NOISE)) - 1.0);
   return clump * per_m2 * side * side;
 }
 
@@ -170,9 +171,9 @@ fn burn_time(k: i32, at: vec2f) -> f32 {
 
 // A burn of god mode's edge is ragged by `BURN_RAGGED` of how far it reached (no less than `BURN_RAGGED_LEAST_M`), in
 // patches from `BURN_EDGE_M` across down to the pixel (noise stream `BURN_EDGE_NOISE`): a fire's edge runs out along
-// its fuel and stops at gaps. A point takes the burns of the square `BURN_WARP` of a side about it, moved along noise
-// `BURN_WARP_M` across (streams `BURN_WARP_NOISE` and the next), so a burn that ends at a square's edge ends on a winding
-// line.
+// its fuel and stops at gaps. A point takes the burns of the squares about it blended between their centres, read
+// about a point moved by `BURN_WARP` of a side along noise `BURN_WARP_M` across (streams `BURN_WARP_NOISE` and the next), so a
+// burn that ends at a square's edge ends on a winding, ragged fringe.
 const BURN_RAGGED = 0.45; const BURN_RAGGED_LEAST_M = 20.0; const BURN_EDGE_M = 120.0; const BURN_EDGE_NOISE = 95;
 const EDGE_STREAK = 2.0; const EDGE_STREAK_E = vec2f(1.0, 6.0); const BURN_SOFT = 0.2; const BURN_WARP = 0.3; const BURN_WARP_M = 900.0; const BURN_WARP_NOISE = 96;
 
@@ -188,8 +189,12 @@ fn burn_at(at: vec2f, e: f32) -> BurnAt {
   // (No burn lies on the four squares about the point: none is read.)
   if (fire.map.x <= 0.0 || dot(fire_plane(3, at), vec4f(1.0)) <= 0.0) { return out; }
   let w = vec2f(ragged(at, e, BURN_WARP_M, 3, BURN_WARP_NOISE), ragged(at, e, BURN_WARP_M, 3, BURN_WARP_NOISE + 1));
-  let sq = vec2i(floor(at / fire.map.x + BURN_WARP * w));
-  let limits = fire_texel(3, sq);
+  // (The limits of the squares about the point blend between their centres: a square's limit falls away to its edge, so where a
+  // burn ends at a square's edge the fringe is the raggedness below, not a cut along the square.)
+  let sp = at / fire.map.x + BURN_WARP * w - 0.5;
+  let sc = vec2i(floor(sp));
+  let sf = fract(sp);
+  let limits = mix(mix(fire_texel(3, sc), fire_texel(3, sc + vec2i(1, 0)), sf.x), mix(fire_texel(3, sc + vec2i(0, 1)), fire_texel(3, sc + vec2i(1, 1)), sf.x), sf.y);
   // (Its ash blended between the squares' centres, as the core's scar's is: a square's own would end at its edge in a
   // straight line.)
   let ash = fire_plane(1, at).x / max(fire_plane(0, at).x, 1e-6);
@@ -238,10 +243,15 @@ fn blanket_at(at: vec2f, e: f32) -> f32 {
 // ground itself is hot, hottest at its middle and falling to none at the reach, the reach ragged by up to
 // `HOT_RAGGED` of itself in patches a quarter of it across (noise stream `HOT_NOISE`), so the hot ground ends in
 // broken tongues, not a circle; it cools as burns.ts `heat` tells (bright when fresh, a dark crust after about a day).
-// How hot the ground at `at` is, 0..1, seen at `e` m a pixel.
+// How hot the ground at `at` is, 0..1, and how much of it lies under melt (0..1), seen at `e` m a pixel. The melt sheet
+// of an impact fills the middle of the floor out to `MELT_SHARE` of its reach (Grieve and Cintala 1992: melt pools in
+// the deep middle and as patches on the floor), its edge ragged by `MELT_RAGGED` of itself in patches `MELT_PATCH` of the
+// reach across (noise stream `HOT_NOISE` + 5) and eased over `MELT_EDGE` of it; the floor about it is pulverised rock.
 const HOT_RAGGED = 0.35; const HOT_NOISE = 430;
-fn hot_at(at: vec2f, e: f32) -> f32 {
+const MELT_SHARE = 0.5; const MELT_RAGGED = 0.35; const MELT_PATCH = 0.12; const MELT_EDGE = 0.3;
+fn hot_at(at: vec2f, e: f32) -> vec2f {
   var most = 0.0;
+  var melt = 0.0;
   for (var k = 0; k < BURNS; k++) {
     let more = fire.burns[k * BURN_VEC4S + 2];
     if (more.w <= 0.0 || fire.burns[k * BURN_VEC4S + 3 + SEEDS / 2].x <= 0.0) { continue; }
@@ -254,9 +264,12 @@ fn hot_at(at: vec2f, e: f32) -> f32 {
     if (d >= (1.0 + HOT_RAGGED) * more.w) { continue; }
     let reach = more.w * (1.0 + HOT_RAGGED * ragged(at, e, 0.25 * more.w, 3, HOT_NOISE));
     let x = clamp(d / max(reach, 1e-3), 0.0, 1.0);
-    most = max(most, (1.0 - x * x) * (1.0 - x * x) * fire.burns[k * BURN_VEC4S + 3 + SEEDS / 2].x);
+    let heat = (1.0 - x * x) * (1.0 - x * x) * fire.burns[k * BURN_VEC4S + 3 + SEEDS / 2].x;
+    let edge = MELT_SHARE * (1.0 + MELT_RAGGED * ragged(at, e, MELT_PATCH * more.w, 4, HOT_NOISE + 5));
+    most = max(most, heat);
+    melt = max(melt, heat * (1.0 - smoothstep((1.0 - MELT_EDGE) * edge, (1.0 + MELT_EDGE) * edge, x)));
   }
-  return most;
+  return vec2f(most, melt / max(most, 1e-6));
 }
 
 // The longest flames of the burns of god mode, m (none: 0).
