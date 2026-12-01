@@ -266,6 +266,47 @@ fn flood_at(at: vec2f) -> vec2f {
   return sum;
 }
 
+// The height of the coarsest tile's ground at `at`, m, blended between its texels (the ground the samples are made of).
+fn coarse_height(at: vec2f) -> f32 {
+  let page = coarse_page(at);
+  if (page.x < 0.0) { return blended(GROUND, corners(at / land.map.x)).x; }
+  let layer = i32(page.x);
+  let t = textureLoad(tile_of, vec2i(layer, 0), 0);
+  let q = at / (land.map.x / exp2(t.x - land.map.w)) - (t.yz * land.tiles.x - land.tiles.y) - 0.5;
+  let i = vec2i(floor(q));
+  let f = q - floor(q);
+  let last = i32(textureDimensions(atlas).x) - 1;
+  let a = clamp(i, vec2i(0), vec2i(last));
+  let b = clamp(i + 1, vec2i(0), vec2i(last));
+  let c00 = textureLoad(atlas, a, layer, 0);
+  let c10 = textureLoad(atlas, vec2i(b.x, a.y), layer, 0);
+  let c01 = textureLoad(atlas, vec2i(a.x, b.y), layer, 0);
+  let c11 = textureLoad(atlas, b, layer, 0);
+  return mix(mix(c00.x + c00.y, c10.x + c10.y, f.x), mix(c01.x + c01.y, c11.x + c11.y, f.x), f.y);
+}
+
+// The surface a flood's water stood at over `at`, m, the depth it stood there blended from the samples, m, and the share
+// of the point the flooded samples hold, 0..1 (none: level `-NO_LIQUID_M`): the mean over the flooded samples about the
+// point (through their centres as a B-spline, draw.wgsl `b_spline`) of each one's ground (the coarsest tile's height at its
+// centre) plus its depth. The water's surface is level where its ground is not: the page sets it against the fine ground,
+// so the shore follows every bump and hollow, not the samples' squares.
+fn flood_level(at: vec2f) -> vec3f {
+  let side = land.map.x * land.map.yz / land.samples.xy;
+  let c = b_spline(at / side - 0.5);
+  let last = vec2i(land.samples.xy) - 1;
+  var sum = vec3f(0.0);
+  for (var n = 0; n < B_TAPS; n++) {
+    let s = clamp(b_texel(c, n), vec2i(0), last);
+    let depth = textureLoad(flood_tex, s, 0).x;
+    if (depth > 0.0) {
+      let w = b_weight(c, n);
+      sum += w * vec3f(coarse_height((vec2f(s) + 0.5) * side) + depth, depth, 1.0);
+    }
+  }
+  if (sum.z <= 0.0) { return vec3f(-NO_LIQUID_M, 0.0, 0.0); }
+  return vec3f(sum.x / sum.z, sum.y, sum.z);
+}
+
 // The sample next along the channel of sample `s` from the point `at` (m from the map's north-west corner), and the
 // share of the way from `s`'s centre to that one's the point lies (0: none): a channel's numbers grow evenly from one
 // sample's centre to the next one's along it (`links_of`), so its width has no step where two samples meet; a

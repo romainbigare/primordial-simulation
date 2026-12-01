@@ -16,4 +16,4 @@ fn wave_patch(e: f32) -> f32 { return 0.0; }
 fn waves_shown(e: f32) -> f32 { return 0.0; }
 fn foam_read(e: f32, drift: vec2f) -> vec2f { return vec2f(-1.0, 0.5); }
 // No flood's water is drawn (flood_map.wgsl `flood_over_water`): the lake's.
-fn flood_over_water(water: vec3f, p: Spot) -> vec3f { return water; }
+fn flood_over_water(water: vec3f, bed: vec3f, p: Spot) -> vec3f { return water; }

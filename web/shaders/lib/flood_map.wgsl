@@ -16,20 +16,26 @@ fn surge_at(q: vec2f, side: f32, layer: i32, e: f32, way: mat2x2f) -> vec4f {
 }
 
 
-// A standing sheet is a shallow, very muddy pond (colour.wgsl: the lake's optics with the flood's load, its small waves
-// damped), with what a flood has and a pond lacks, all of it fixed in the world and drawn out along the current
-// (`FLOOD_DRIFT`, a unit vector, east and south): wind slicks (glassy, dark patches of water, mirror-like, beside rougher,
-// paler water), plumes of silt (paler and darker brown streaks that eddies bend), long lines where the current converges
-// that gather foam and rafts of sticks, and the sky's brightness across it. Its small ripples vary in size and way.
-// The depth, m, from which the sheet is silt water and not the ground wet: none at `.x`, all from `.y`.
-const FLOOD_SHOWS_M = vec2f(0.1, 0.8);
-const FLOOD_TINT = vec3f(1.2, 1.04, 0.58); const FLOOD_RIPPLE = 0.9; const FLOOD_GLOSS = 0.9;
+// A standing sheet is a shallow, very muddy pond over the land it drowned (colour.wgsl): the ground, its plants and the
+// wood the flood left show through it as far as the silt lets light pass (Beer-Lambert: `FLOOD_K` per m, two ways) and
+// fade into the water's own colour, a light sandy tan where it is shallow over the pale ground, a dark brown where it is
+// deep. It has what a flood has and a pond lacks, all of it fixed in the world and drawn out along the current
+// (`FLOOD_DRIFT`, a unit vector, east and south): wind slicks (glassy, dark patches of water, mirror-like, clearer, beside
+// rougher, paler water), plumes of silt (murkier and clearer streaks that eddies bend), long lines where the current
+// converges that gather foam and rafts of sticks, soft clouds in the sky it mirrors, and a margin of lace foam, wrack
+// and wet mud where it thins to its shore. Its small ripples vary in size and way.
+// The silt's attenuation, 1/m, red green blue (the finest grains take the blue most: a bed shows through about a third
+// of a metre), and the water's own colour (linear) over a pale shallow bed and in deep water, which it reaches between
+// `FLOOD_DEEP_M` of depth.
+const FLOOD_K = vec3f(1.5, 1.8, 2.5);
+const FLOOD_BODY = vec3f(0.3, 0.21, 0.11); const FLOOD_BODY_DEEP = vec3f(0.16, 0.105, 0.055); const FLOOD_DEEP_M = vec2f(0.5, 6.0);
+const FLOOD_RIPPLE = 0.9; const FLOOD_GLOSS = 0.5;
 const FLOOD_WOOD_RGB = vec3f(0.13, 0.1, 0.065); const FLOOD_DRIFT = vec2f(0.6, 0.8);
-// The size, m, of the slicks (two scales), of the plumes (along the current and across it, two scales) and of the lines
-// that gather foam and sticks (along and across).
-const PLUME_PX = 14.0;
+// The size, m, of the slicks (two scales), of the plumes (along the current and across it, two scales), of the lines
+// that gather foam and sticks (along and across), and of the clouds in the sky it mirrors.
+const PLUME_PX = 14.0; const CLOUD_M = 900.0;
 const SLICK_SIZE_M = vec2f(260.0, 90.0); const PLUME_SIZE_M = vec4f(140.0, 22.0, 45.0, 7.0); const LINE_SIZE_M = vec2f(170.0, 26.0);
-fn flood_over_water(water: vec3f, p: Spot) -> vec3f {
+fn flood_over_water(water: vec3f, bed: vec3f, p: Spot) -> vec3f {
   let across = vec2f(-FLOOD_DRIFT.y, FLOOD_DRIFT.x);
   // The place in the current's frame, bent by eddies (slow noise that swirls it).
   let eddy = 16.0 * vec2f(noise(p.at / 170.0, NOISE_K + 60).x, noise(p.at / 170.0 + 7.3, NOISE_K + 61).x);
@@ -42,9 +48,9 @@ fn flood_over_water(water: vec3f, p: Spot) -> vec3f {
   // (From far a plume is no narrower than a few pixels, or it would be a speckle: `PLUME_PX`.)
   let sizes = max(PLUME_SIZE_M, PLUME_PX * p.e * vec4f(3.0, 1.0, 1.6, 0.6));
   let plume = 0.65 * noise(vec2f(along / sizes.x, side / sizes.y), NOISE_K + 64).x + 0.35 * noise(vec2f(along / sizes.z, side / sizes.w), NOISE_K + 65).x;
-  let silt = (1.0 + 0.32 * plume) * mix(vec3f(0.97, 0.98, 1.0), vec3f(1.06, 1.0, 0.9), 0.5 + 0.5 * plume) * mix(1.0, 0.8, slick);
-  // The sky across it: a faint large-scale brightness, stronger in the slicks.
-  let sky = 0.55 + 0.9 * (0.5 + 0.5 * noise(p.at / 520.0, NOISE_K + 66).x);
+  // Clouds in the sky it mirrors: soft shapes, brighter than the open sky, over a faint large-scale brightness.
+  let cloud = ease(-0.2, 0.7, 0.7 * noise(p.at / CLOUD_M, NOISE_K + 66).x + 0.4 * noise(p.at / (0.31 * CLOUD_M) + 3.1, NOISE_K + 78).x);
+  let sky = 0.5 + 0.35 * (0.5 + 0.5 * noise(p.at / 520.0, NOISE_K + 79).x) + 0.9 * cloud;
   // Ripples that vary in size (amplitude) and way (a turn of the slope), calm in a slick.
   let surf = waves_read(p.e, vec2f(0.0), wave_patch(p.e));
   let turn = 0.9 * noise(p.at / 17.0, NOISE_K + 67).x;
@@ -53,7 +59,17 @@ fn flood_over_water(water: vec3f, p: Spot) -> vec3f {
   let calm = mix(1.2, 0.18, slick);
   let ripple = sqrt(0.5 * SEA_MSS * FLOOD_RIPPLE) * size * calm * (spin * surf.xy);
   let mirror = FLOOD_GLOSS * mix(1.0, 2.4, slick) * sky * surface_seen(ripple, MAP_VIEW, SEA_MSS * FLOOD_RIPPLE * calm * (1.0 - waves_shown(p.e)));
-  var rgb = water * FLOOD_TINT * silt + mirror;
+  // What the light does in the silt: it reaches the bed and comes back through `turbid` times the silt (murkier in a
+  // plume, clearer in a slick), so the bed fades into the water's colour, which is lighter over a shallow bed (the
+  // silt scatters the sky's light up from a thin layer only) and darker, browner and bluer in a deep body.
+  // Fine streaks of silt along the current, a few metres long and a few decimetres across.
+  let streak = noise(vec2f(along / 6.0, side / 0.9), NOISE_K + 80).x * shows_at(0.5, p.e);
+  let turbid = clamp(1.0 + 0.45 * plume - 0.3 * slick, 0.45, 1.8);
+  let sight = exp(-2.0 * FLOOD_K * turbid * p.depth);
+  let body = mix(FLOOD_BODY, FLOOD_BODY_DEEP, ease(FLOOD_DEEP_M.x, FLOOD_DEEP_M.y, p.depth * turbid))
+    * mix(vec3f(0.92, 0.95, 1.05), vec3f(1.18, 1.0, 0.78), 0.5 + 0.5 * plume) * (0.75 + 0.35 * sky) * (1.0 - 0.15 * slick) * (1.0 + 0.3 * plume + 0.14 * streak);
+  let seen = mix(bed, BEACH_SAND * BED_TONE, 0.12);
+  var rgb = seen * sight + body * (1.0 - sight) + mirror * ease(0.0, 0.06, p.depth);
   // Lines where the current converges, parallel to it, thin (none from far, where they would be a haze): some gather
   // foam, some rafts of sticks in clusters.
   let lines = 1.0 - ease(2.0, 8.0, p.e);
@@ -76,6 +92,6 @@ fn flood_over_water(water: vec3f, p: Spot) -> vec3f {
   let raft = l2 * cluster * (0.35 + 0.65 * ease(0.15, 0.25, sticks)) * lines;
   rgb = mix(rgb, FLOOD_FOAM_RGB * (0.55 + 0.2 * sky), 0.3 * foam);
   rgb = mix(rgb, FLOOD_WOOD_RGB * (0.5 + 3.0 * sticks), 0.85 * raft);
-  // Where it is shallow the ground shows through, not the silt: the sheet's look comes in over its first decimetres.
-  return mix(water, flood_lines(rgb, p.at, p.depth, p.e, 0.1, max(foam, raft)), ease(FLOOD_SHOWS_M.x, FLOOD_SHOWS_M.y, p.depth));
+  // (Over its last centimetres the water is the lake's film over the ground: `water`.)
+  return mix(water, flood_lines(rgb, p.at, p.depth, p.e, 0.1, max(foam, raft)), ease(0.0, FILM_M, p.depth));
 }

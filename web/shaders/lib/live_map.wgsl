@@ -156,12 +156,14 @@ fn land_spots(at: vec2f, e: f32) -> Spots {
     banks = banks_of(q);
   }
   // Under a surge's sheet no stream shows: its water is the sheet's (`flood_over`).
-  let flooded = ease(FILM_M, 4.0 * FILM_M, flood_over(at));
+  // (Its level against the ground with all its relief, whatever the slope: the sheet's shore follows every bump.)
+  let sheet = flood_over(at, tiled.h + fine.h);
+  let flooded = ease(FILM_M, 4.0 * FILM_M, sheet);
   q *= 1.0 - flooded;
   banks = banks_of(q);
   let mouth = through_band(g, e);
   let ch = channel_of(g, q, banks, mouth);
-  let st = state_on(at, g, cs, depth_in(g, ch), vec3f(fine.drift.x, tiled.slope + fine.drift.yz), gully_drift(fine.spur, fine.fold));
+  let st = state_on(at, g, cs, depth_in(g, ch), vec3f(fine.drift.x, tiled.slope + fine.drift.yz), gully_drift(fine.spur, fine.fold), sheet);
   let surface = blended(SURFACE, cs);
   var p: Spot;
   // A film of liquid over the drawn ground is soaked ground, not water (`FILM_M`).

@@ -429,7 +429,7 @@ fn colour_on(p: Spot, g: Ground) -> Shaded {
       var broken = 0.0;
       if (!flooded) { broken = foam(p.depth / waves, bed_slope, p.e, p.at); }
       water = mix(standing_painted(BED_SHOWN * bed, seen, surface, hidden, p.sea, o, p.load) + sheen * SKY, FOAM_RGB, waves * (1.0 - p.mouth) * broken);
-      if (flooded) { water = flood_over_water(water, p); }
+      if (flooded) { water = flood_over_water(water, bed, p); }
     } else {
       water = water_over(bed, p.depth, ripple, p.load);
     }

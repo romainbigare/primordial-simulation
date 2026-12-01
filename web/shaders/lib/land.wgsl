@@ -505,15 +505,24 @@ fn through_band(g: Tiled, e: f32) -> f32 {
 // The depth of the liquid of the ponds about a point that stands over its ground `g` as drawn, m.
 fn standing(g: Tiled) -> f32 { return max(g.water.x - g.h, 0.0) * g.water.y; }
 
-// The depth of the sheet a surge left standing over the ground at `at` (`flood_at`: the samples' depth, blended through
-// their centres), m; none (`-NO_LIQUID_M`) where no sample of it holds liquid, so water shows only where the core holds it.
-fn flood_over(at: vec2f) -> f32 {
-  let deep = flood_at(at).x;
-  return select(-NO_LIQUID_M, deep, deep > 0.0);
+// The depth of the sheet a surge left standing over the ground of height `h` at `at`, m: the level its water stood at
+// (`flood_level`) over that ground, so the sheet ends where its surface meets the ground drawn, along every bump,
+// hollow and slope, not along the samples. Where the flooded samples hold the point only in part (`FLOOD_REACH` of
+// their weight, ragged by `FLOOD_RAGGED`) the water holds only the hollows, `FLOOD_HOLLOW_M` deeper than the samples'
+// depth at most. Over ground above the surface it is the height over it, m, negative, fading to none past the reach;
+// none (`-NO_LIQUID_M`) where no flooded sample holds the point.
+const FLOOD_HOLLOW_M = 0.8; const FLOOD_REACH = vec2f(0.1, 0.5); const FLOOD_RAGGED = 0.3; const FLOOD_RAGGED_M = 60.0;
+fn flood_over(at: vec2f, h: f32) -> f32 {
+  let f = flood_level(at);
+  if (f.z <= 0.0) { return -NO_LIQUID_M; }
+  let reach = ease(FLOOD_REACH.x, FLOOD_REACH.y, f.z + FLOOD_RAGGED * noise(at / FLOOD_RAGGED_M, 17).x);
+  let over = f.x - h;
+  if (over >= 0.0) { return min(over, f.y + FLOOD_HOLLOW_M) * reach; }
+  return over - FLOOD_WET_M * (1.0 - reach);
 }
 // The ground beside a sheet's edge is wet (soaked and darkened) out to `FLOOD_WET_M` m over its surface, the more the
 // nearer, at most `FLOOD_WET` of the way to soaked.
-const FLOOD_WET_M = 4.0; const FLOOD_WET = 0.9;
+const FLOOD_WET_M = 0.6; const FLOOD_WET = 0.9;
 // A sheet this shallow, m, is wet ground, not water: it shows as water from `FLOOD_FILM_M` of depth on.
 const FLOOD_FILM_M = 0.15;
 
@@ -521,8 +530,8 @@ const FLOOD_FILM_M = 0.15;
 // `cut` m deep there (`depth_in`), whose forms the snow lies by stand `form.x` m over their mean and slope `form.yz`
 // (the tiles' slope and relief.wgsl `Relief.drift`) and
 // whose gullies hold its snow as ground `drift` m higher would (`gully_drift`): the cells' values blended between the
-// squares' centres (`cs`), and the laws inside a cell applied at the point.
-fn state_on(at: vec2f, g: Tiled, cs: Corners, cut: f32, form: vec3f, drift: f32) -> State {
+// squares' centres (`cs`), and the laws inside a cell applied at the point; `sheet` is the surge's sheet over the ground there (`flood_over`).
+fn state_on(at: vec2f, g: Tiled, cs: Corners, cut: f32, form: vec3f, drift: f32, sheet: f32) -> State {
   // The cells' ground, and the share of it each one's frozen cover covers, blended: the shares, not the depths, so a
   // snowy cell beside a bare one draws its share falling across the space between their centres, not at once along a
   // line where the blended depth reaches what covers all (tanh saturates within a few centimetres).
@@ -557,8 +566,8 @@ fn state_on(at: vec2f, g: Tiled, cs: Corners, cut: f32, form: vec3f, drift: f32)
     pores += w * s.x;
   }
   var p: State;
-  // The sheet of a surge (`flood_over`), and the ground it wets beyond its edge.
-  let over_flood = flood_over(at);
+  // The sheet of a surge (`flood_over`, `sheet`), and the ground it wets beyond its edge.
+  let over_flood = sheet;
   p.flood = select(0.0, max(over_flood - FLOOD_FILM_M, 0.0), g.h - cut > 0.0);
   if (g.water.x > -NO_LIQUID_M && g.water.y > 0.0) {
     // Over the ponds' level, the height counts the more the less of the point is theirs, so a shore's fringe fades out
@@ -592,7 +601,7 @@ fn state_on(at: vec2f, g: Tiled, cs: Corners, cut: f32, form: vec3f, drift: f32)
 fn state_at(at: vec2f, g: Tiled, cs: Corners) -> State {
   let c = channel_at(g, discharge_at(g, at));
   let cut = depth_in(g, c);
-  var p = state_on(at, g, cs, cut, vec3f(0.0, g.slope), 0.0);
+  var p = state_on(at, g, cs, cut, vec3f(0.0, g.slope), 0.0, flood_over(at, g.h));
   p.depth = max(max(p.depth, cut), select(0.0, NO_LIQUID_M, g.d < c.bed));
   return p;
 }
