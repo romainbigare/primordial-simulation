@@ -101,7 +101,7 @@ const TRAIL_HIGH = vec2f(0.95, 0.55); const TRAIL_WIDE = vec2f(4.0, 10.0); const
 // Its shadow on the ground: this dark at its densest.
 const TRAIL_SHADOW = 0.28;
 // A trail this many of its widths across the view or less is about the eye, and covers down to this share (`falling`).
-const TRAIL_NEAR = 8.0; const TRAIL_NEAR_COVER = 0.3;
+const TRAIL_NEAR = 12.0; const TRAIL_NEAR_COVER = 0.12;
 fn falling(p: vec2f, k: i32, e: f32, time: f32) -> Seen {
   var out = Seen(vec3f(0.0), vec4f(0.0));
   let h = shower.head[k];
