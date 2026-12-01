@@ -21,6 +21,7 @@ interface Core {
   table(): number;
   discharge(): number;
   plumes(): number;
+  flood(): number;
   ground_version(): number;
   settled_relief(): number;
   relief(): number;
@@ -135,6 +136,7 @@ function postFrame(kind: 'world' | 'frame', edited = false): void {
   const table = new Float32Array(bytes(c.table(), c.out_len()).buffer);
   const flows = c.discharge(), discharge = c.out_len() > 0 ? new Uint16Array(bytes(flows, c.out_len()).buffer) : null;
   const plumes = bytes(c.plumes(), c.out_len());
+  const flood = bytes(c.flood(), c.out_len());
   // A new world's ground is the seed's, a saved one's as last built: the relief goes to the ground once the world builds
   // its samples anew.
   if (kind === 'world') sentBuilds = c.ground_version();
@@ -147,8 +149,8 @@ function postFrame(kind: 'world' | 'frame', edited = false): void {
     stepped = 0; steppingMs = 0; since = now;
   }
   const stats = { cells: c.cells(), pace, monthMs, busy, memory: c.memory.buffer.byteLength };
-  const moved = [frame.buffer, table.buffer, plumes.buffer, ...(things ? [things.buffer] : []), ...(discharge ? [discharge.buffer] : []), ...(relief ? [relief.buffer] : [])];
-  host.postMessage({ kind, meta: head, kinds, edited, frame, table, discharge, plumes, relief, reliefVersion: sentBuilds, year: c.year(), day: c.day(), stats, things }, moved);
+  const moved = [frame.buffer, table.buffer, plumes.buffer, flood.buffer, ...(things ? [things.buffer] : []), ...(discharge ? [discharge.buffer] : []), ...(relief ? [relief.buffer] : [])];
+  host.postMessage({ kind, meta: head, kinds, edited, frame, table, discharge, plumes, flood, relief, reliefVersion: sentBuilds, year: c.year(), day: c.day(), stats, things }, moved);
   posted = now; owed = false; unshown++;
 }
 
