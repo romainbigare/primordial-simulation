@@ -1112,6 +1112,10 @@ export class MapView {
     return got;
   }
 
+  /** Have the ground window's program made (it is large: a card may take seconds to make it), so the first window comes the
+   * moment one is asked for. Called as soon as a tool that draws waves is on. */
+  warmGroundWindow(): void { if (this.gpu) notMade(this.gpu, ['shore']); }
+
   /** Draw the ground window asked for (`groundWindow`) and read it back, once the card can (the program is made, the ground's
    * tiles and laws are on it). */
   private readWindow(gpu: Gpu): void {

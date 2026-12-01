@@ -68,6 +68,9 @@ const MUDDY_S = 0.5;
 const FINE_RAGGED = 0.15; const EDGE_M = vec3f(0.8, 3.5, 14.0); const EDGE_RAGGED = vec3f(0.06, 0.12, 0.25);
 const EDGE_FRINGE_M = vec2f(0.6, 2.5); const EDGE_BORE_WHITE = 0.8; const EDGE_BORE_RGB = vec3f(0.62, 0.6, 0.55);
 const WET_AHEAD_M = 2.5; const WET_AHEAD = 0.55;
+// The fringe's push varies along the edge over `PUSH_M` m; patches of foam `SCATTER_M` m across, `SCATTER` of full, lie
+// behind it from `SCATTER_FROM_M` to `SCATTER_TO_M` m (of height) from its edge.
+const PUSH_M = 60.0; const SCATTER_M = 28.0; const SCATTER = 0.55; const SCATTER_FROM_M = 2.0; const SCATTER_TO_M = 9.0;
 const RUN_REF_M = 25.0; const RUN_SCALE = vec2f(0.3, 2.5); const GROUND_RAGGED = 2.0; const RAGGED_GROUND_M = 140.0; const RUNUP = 2.0; const FRICTION_RADII = 1.2; const DEEP_M = 0.5;
 // The ground a torrent wetted stays dark this long after it drained, s.
 const WET_S = 1.0;
@@ -142,8 +145,11 @@ fn sea_at(p: vec2f) -> f32 {
   if (waves.sea.z < 0.5) { return 0.0; }
   let uv = (waves.frame.xy + p) * waves.sea.xy;
   let inside = all(uv >= vec2f(0.0)) && all(uv <= vec2f(1.0));
-  return select(1.0, textureSampleLevel(sea_tex, water_sampler, uv, 0.0).r, inside);
+  return select(1.0, ease(COARSE_SEA.x, COARSE_SEA.y, textureSampleLevel(sea_tex, water_sampler, uv, 0.0).r), inside);
 }
+// Where the page's coarse squares alone hold the shore (the ground window not come yet), a square is the sea's only from
+// `COARSE_SEA.x` to `.y` of its share: a coastal square is land, so the wave over it is the opaque torrent, not thin sea.
+const COARSE_SEA = vec2f(0.8, 0.98);
 // Liquid standing this deep (from `.x` to `.y` m) over the ground is the sea's: a puddle or a river is not.
 const SEA_DEPTH_M = vec2f(0.5, 3.0);
 
@@ -301,13 +307,20 @@ fn trail(q: vec2f, x: f32, radius: f32) -> f32 {
 
 // The froth along the water's edge at `pl`: a lace of foam and debris a few steps wide, over the ground just ahead of the water
 // and the thin water at its edge, white where the front still moves (the bore); premultiplied.
-fn edge_fringe(pl: Place, q: vec2f, way: mat2x2f, e: f32) -> vec4f {
-  let band = ease(-EDGE_FRINGE_M.x, 0.0, pl.margin) * (1.0 - ease(0.3 * EDGE_FRINGE_M.y, EDGE_FRINGE_M.y, pl.margin));
-  if (band <= 0.0) { return vec4f(0.0); }
+fn edge_fringe(pl: Place, wp: vec2f, q: vec2f, way: mat2x2f, e: f32) -> vec4f {
+  // (Where the water pushes hard the fringe is wide, where it is still none: a push that comes and goes along the edge, and
+  // patches of foam scattered behind it.)
   let moving = ease(0.0, 0.6, pl.broke) * (1.0 - ease(1.5, 3.5, pl.broke));
-  let f = foam(q, 0.92 * band, pl.radius, e, way);
+  let push = ease(-0.3, 0.6, noise(wp / PUSH_M, NOISE_K + 60).x + 0.5 * moving - 0.25);
+  let ahead = EDGE_FRINGE_M.x * push;
+  let behind = EDGE_FRINGE_M.y * push;
+  let band = ease(-ahead, 0.0, pl.margin) * (1.0 - ease(0.3 * behind, behind, pl.margin)) * ease(0.0, 0.1, push);
+  let scatter = ease(0.35, 0.8, noise(wp / SCATTER_M, NOISE_K + 61).x) * ease(0.0, 0.5, pl.margin) * (1.0 - ease(SCATTER_FROM_M, SCATTER_TO_M, pl.margin));
+  let dense = max(band, SCATTER * scatter);
+  if (dense <= 0.0) { return vec4f(0.0); }
+  let f = foam(q, 0.92 * dense, pl.radius, e, way);
   let froth = mix(FLOOD_FOAM_RGB, EDGE_BORE_RGB, EDGE_BORE_WHITE * moving) * f.light;
-  let a = f.cover * band * pl.drained;
+  let a = f.cover * dense * pl.drained;
   return vec4f(froth * a, a);
 }
 
@@ -371,7 +384,7 @@ fn one_wave(p: vec2f, at: vec4f, run: vec4f, high: f32, e: f32) -> vec4f {
       t.depth = pl.drained * pl.ends * ease(0.0, RISE_S, pl.age) * pl.reach; t.wet = pl.wet * pl.reach;
       let run = torrent(t, way, e);
       l += vec4f(run.rgb * run.a, run.a) * pl.muddy;
-      let fringe = edge_fringe(pl, q, way, e);
+      let fringe = edge_fringe(pl, waves.frame.xy + p, q, way, e);
       l = fringe * pl.muddy + (1.0 - fringe.a * pl.muddy) * l;
       let wet = WET_AHEAD * ease(-WET_AHEAD_M, 0.0, pl.margin) * (1.0 - pl.reach) * pl.muddy * ease(0.0, RISE_S, pl.age);
       l += (1.0 - l.a) * vec4f(FLOOD_WET_RGB * wet, wet);
