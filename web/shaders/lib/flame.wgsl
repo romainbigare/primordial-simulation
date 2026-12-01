@@ -61,8 +61,6 @@ fn flame_rgb(heat: f32) -> vec3f {
   return mix(c, FLAME_WHITE, ease(0.78, 1.15, heat));
 }
 
-// A random word's byte `k` (0..3) as a number 0..1.
-fn byte_of(w: u32, k: u32) -> f32 { return f32((w >> (8u * k)) & 255u) * (1.0 / 255.0); }
 
 // The wind's lean of flames `len` m long (tan of the angle from the upright, east and south): a flame of length L leans
 // by tan θ = `LEAN` u / √(g L) (u the wind, g `GRAVITY`, water.wgsl: a flame's lean goes with its Froude number, Albini

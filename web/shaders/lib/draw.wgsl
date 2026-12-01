@@ -96,6 +96,9 @@ fn lowbias(c: vec2i, k: i32) -> u32 {
 // A random number 0..1 of the grid cell c and the stream k (`lowbias`).
 fn unit(c: vec2i, k: i32) -> f32 { return f32(lowbias(c, k)) * (1.0 / 4294967296.0); }
 
+// A random word's byte `k` (0..3) as a number 0..1.
+fn byte_of(w: u32, k: u32) -> f32 { return f32((w >> (8u * k)) & 255u) * (1.0 / 255.0); }
+
 // The place of the pixel being drawn, for detail finer than a float holds at a map's size (land.wgsl sets them): the
 // world's origin of the draw, a whole multiple of 1024 m, and the point's distance from it, m. A position held as one
 // float over tens of kilometres has steps of millimetres, which centimetre detail shows as rows and columns.

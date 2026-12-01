@@ -5,7 +5,8 @@
 // ground once the brush rested after it. With a mouse the brush is where the pointer is; on a phone it stands at a
 // sight in the middle of the map (`GodPage.aim`): a finger moves the map under it, and a stroke
 // lasts while the tool's big button is held, so a finger never hides the brush nor paints by mistake. A burn's stroke
-// ends as soon as the ground lights, and its fire spreads on the map (front.ts). The tools themselves stand in classes
+// ends as soon as the ground lights, and its fire spreads on the map (front.ts). A tool that comes in waves paints once a
+// wave while held, each wave rolling in over the map first (god-wave.ts). The tools themselves stand in classes
 // (god-tools.ts `godClasses`); this is what they share: the menu (god-menu.ts: the bar of the tool on with its sizes and
 // its setting, done and the undo of the last stroke, and the list of all the tools to pick one), the strokes and
 // the core's answers to them, the question to the core about the place under the cursor (`probe`), and the brush drawn
@@ -15,6 +16,7 @@ import { AT_MOST, UNCHANGED, type Brushed, type Editor, type GodClass, type GodP
 import { drawBrush, drawFill, drawReason, drawSight, drawSizeTag, drawTrail, drawWide } from './god-draw';
 import { litSites } from './god-fire';
 import type { BrushFireSpec } from './brush-fire';
+import { WaveRun, type WaveSpec } from './god-wave';
 import { holdButton, mostWhy, radiusText } from './god-controls';
 import { GodMenu } from './god-menu';
 
@@ -98,6 +100,10 @@ export class God {
   private sizeShownTill = 0;
   /** The fire in the brush as the last `draw` found it, for the GPU to draw (brush-fire.ts; null: none). */
   fire: BrushFireSpec | null = null;
+  /** The waves of a tool that comes in waves (`GodTool.every`) under way, for the GPU to draw (null: none), and their
+   * run (null: none since god mode opened). */
+  wave: WaveSpec | null = null;
+  private waves: WaveRun | null = null;
   /** The fire of the last burn, drawn where it struck (squares) till the map's own has begun (`till`, ms). */
   private lingers: { at: [number, number]; progress: number; till: number; lit: number } = { at: [0, 0], progress: 0, till: 0, lit: 0 };
   /** What the last stroke did that the player should know ('': nothing): it buried water (`FILLED`). */
@@ -141,6 +147,9 @@ export class God {
     this.undoable = false;
     this.show();
   }
+
+  /** How far the map stands shaken now by the waves that broke, css px east and south. */
+  shake(): [number, number] { return this.waves?.shake(performance.now()) ?? [0, 0]; }
 
   /** Whether a tool is on. */
   toolOn(): boolean { return this.tool !== null; }
@@ -243,11 +252,12 @@ export class God {
     this.at = [x, y]; this.lastWhy = ''; this.note = '';
     const now = performance.now();
     const st: Stroke = this.stroke = { tool: t, last: [x, y, now], began: now, now: [x, y], path: [], sent: on?.sent ?? 0, held: 0, frame: 0, waiting: on?.waiting ?? false, covered: 0, added: 0, progress: -1, lit: 0 };
-    if (t.rate && t.tapS === undefined) st.held = window.setTimeout(() => { if (this.stroke !== st) return; this.frames(st); this.paint(st); }, HOLD_MS);
+    if (t.every) { this.launch(st); this.frames(st); }
+    else if (t.rate && t.tapS === undefined) st.held = window.setTimeout(() => { if (this.stroke !== st) return; this.frames(st); this.paint(st); }, HOLD_MS);
     else if (t.rate) this.frames(st);
     else { this.paint(st); if (!t.amount) this.frames(st); }
     // A lake's water is drawn in its ring from the tap.
-    if (t.amount) this.filling = { at: [x, y], radius: this.radius, ink: t.ink, began: now, from: this.page.ground()[0], settled: 0 };
+    if (t.amount && !t.every) this.filling = { at: [x, y], radius: this.radius, ink: t.ink, began: now, from: this.page.ground()[0], settled: 0 };
     return true;
   }
 
@@ -262,7 +272,18 @@ export class God {
   private tick(st: Stroke): void {
     const aim = this.page.aim();
     if (aim) { this.follow(st, aim); this.at = aim; }
-    if (st.tool.rate) { if (!st.waiting) this.paint(st); } else this.moved(st);
+    if (st.tool.every) { if (!st.waiting && performance.now() - st.last[2] >= st.tool.every) { this.paint(st); this.launch(st); } }
+    else if (st.tool.rate) { if (!st.waiting) this.paint(st); } else this.moved(st);
+  }
+
+  /** A wave of stroke `st`'s tool launched toward where its brush is now, from the open low ground the core last
+   * found from the place under it (`Probe.low`). */
+  private launch(st: Stroke): void {
+    const t = st.tool;
+    if (!t.every) return;
+    this.waves ??= new WaveRun(t.every / 1000);
+    this.waves.launch(performance.now(), st.now, this.radius, this.probe?.low ?? null, this.page.mapSquares(), this.page.squareM());
+    this.page.redraw();
   }
 
   /** The brush of stroke `st` is at `at` (squares) now: of a tool that follows the path, where it was is kept. */
@@ -296,7 +317,7 @@ export class God {
     clearTimeout(st.held); cancelAnimationFrame(st.frame);
     this.stroke = null;
     if (st.tool.rate && st.tool.tapS === undefined && !st.sent) { this.page.redraw(); return; }
-    if (st.tool.rate) this.paint(st, true);
+    if (st.tool.rate || st.tool.every) this.paint(st, true);
     else if (!st.tool.amount && (st.now[0] !== st.last[0] || st.now[1] !== st.last[1])) this.paint(st);
     this.resting = st;
     if (st.tool.rests) this.restTimer = window.setTimeout(() => this.settleNow(), SHAPE_REST_MS);
@@ -401,6 +422,8 @@ export class God {
     this.drawnAt = [ox, oy, s];
     this.fire = null;
     const t = this.tool, aim = this.page.aim(), now = performance.now();
+    this.wave = this.waves?.spec(now, this.page.squareM()) ?? null;
+    if (this.wave) this.page.redraw();
     this.drawFilling(ctx, ox, oy, s, now);
     if (this.trail) drawTrail(ctx, this.trail.at.map(([x, y]) => [ox + x * s, oy + y * s]), this.trail.radius.map(r => (r / this.page.squareM()) * s), this.trail.ink);
     if (t && aim && !this.stroke && (!this.at || this.at[0] !== aim[0] || this.at[1] !== aim[1])) { this.at = aim; this.ask(); }
@@ -408,7 +431,7 @@ export class God {
     const why = this.lastWhy || t.why(this.probe), ink = why ? NO_INK : t.ink;
     const [cx, cy] = [ox + this.at[0] * s, oy + this.at[1] * s];
     const r = (this.radius / this.page.squareM()) * s, progress = this.stroke?.progress ?? -1;
-    drawBrush(ctx, cx, cy, r, ink, this.stroke !== null, t.settlesLit === true, progress);
+    drawBrush(ctx, cx, cy, r, ink, this.stroke !== null, t.settlesLit === true || t.every !== undefined, progress);
     // The fire of the heat held, and of a burn that ended till the map's own fire has begun to spread from it. (It
     // flickers: the map's overlay is drawn again at the next frame while it burns.)
     if (this.lingers.till > 0 && now >= this.lingers.till && !this.page.burning()) this.lingers.till = 0;
