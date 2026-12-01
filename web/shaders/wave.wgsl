@@ -32,7 +32,7 @@ const SEA_M = 8.0; const FOAM_M = 6.0;
 const FOAM_SIZES = 5; const FOAM_STEP = 4.5; const FOAM_SHOWN = 0.12; const SWIRL_RADII = vec2f(0.05, 0.16);
 // The swirls weigh this much against a lace; a stroke of foam fades in over this much of the summed lace about its
 // threshold (a photograph's foam thins at its edge).
-const SWIRL_WEIGHT = 0.6; const FOAM_SOFT = 0.15;
+const SWIRL_WEIGHT = 0.6; const FOAM_SOFT = 0.15; const FOAM_COARSER = 0.5;
 // The foam's light over its mean, as the lace's photograph gives it, held within this range (its darkest texels are the
 // gaps between bubbles, which seen whole are not black).
 const LIGHT_RANGE = vec2f(0.7, 1.25);
@@ -48,19 +48,22 @@ const RUN_RADII = 0.9; const RUN_S = 0.9; const DRAIN_S = 2.6;
 const RISE_S = 0.5; const WIDTH_RADII = 2.6; const WIDTH_FAR = 0.35; const ENDS = vec2f(0.45, 1.0); const BOW_RADII = 0.9;
 const RAGGED_RADII = 0.09; const RAGGED_SIZE = 0.4;
 // Across the wave, radii from its front: its crest of breaking foam `CREST_RADII` deep; the spray and its mist
-// `SPRAY_RADII` ahead; its shadow `SHADOW_RADII` ahead; its face's height falls behind the crest over `BACK_RADII`; its
-// liquid fades out behind it from `FADE_RADII.x` to `.y`.
-const CREST_RADII = 0.3; const SPRAY_RADII = 0.5; const SHADOW_RADII = 0.6; const BACK_RADII = 0.6;
+// `SPRAY_RADII` ahead; its shadow `SHADOW_RADII` ahead; its liquid fades out behind it from `FADE_RADII.x` to `.y`.
+const CREST_RADII = 0.3; const SPRAY_RADII = 0.5; const SHADOW_RADII = 0.6;
 const FADE_RADII = vec2f(1.4, 4.0);
 // The wave's height over its width for its light: a wall this many times as high as it is deep, so its face is steep.
 const STEEP = 1.6;
 // Colours, linear: the deep liquid, the wave's face lit through its lip, the turbid sheet on the land, foam in the sun,
 // foam in shade, the mist, and the sky the liquid reflects.
-const DEEP_RGB = vec3f(0.004, 0.024, 0.06); const LIP_RGB = vec3f(0.02, 0.16, 0.19); const TURBID_RGB = vec3f(0.15, 0.13, 0.085);
-const FOAM_RGB = vec3f(0.85, 0.88, 0.88); const FOAM_SHADE_RGB = vec3f(0.34, 0.42, 0.46); const MIST_RGB = vec3f(0.78, 0.82, 0.84);
+const DEEP_RGB = vec3f(0.01, 0.045, 0.2); const LIP_RGB = vec3f(0.03, 0.25, 0.36); const TURBID_RGB = vec3f(0.15, 0.13, 0.085);
+const FOAM_RGB = vec3f(0.85, 0.88, 0.88); const FOAM_SHADE_RGB = vec3f(0.36, 0.48, 0.58); const MIST_RGB = vec3f(0.78, 0.82, 0.84);
 const SKY_RGB = vec3f(0.25, 0.38, 0.55);
 // How much each shows: the shadow's darkness, the mist's cover, the liquid's cover at its densest.
-const SHADOW = 0.55; const MIST = 0.8; const BODY = 0.96;
+const SHADOW = 0.35; const MIST = 0.8; const BODY = 0.96;
+// The sheet of liquid on the land, once the wave broke, covers this much of the liquid's cover: the ground shows through.
+const SHEET = 0.8;
+// The crest's foam covers at least this share of it.
+const CREST_SOLID = 0.85;
 const NOISE_K = 911;
 
 // The wave's photograph's layer `layer` at `q` m (along the wave's way and across it), tiles `side` m, seen at `e` m a
@@ -72,28 +75,32 @@ fn water_at(q: vec2f, side: f32, layer: i32, e: f32, way: mat2x2f) -> vec4f {
 }
 
 // The foam over a place `q` m of a wave of radius `radius` m, seen at `e` m a pixel, that covers about the share
-// `amount` of it: the lace at each of its sizes that shows and the swirls, each even over 0..1, summed and brought back
-// to the spread of one, a stroke of foam where that passes the share's threshold; and its light (about 1).
+// `amount` of it: the lace at each of its sizes that shows and the swirls, each even over 0..1, summed (the finest that
+// shows weighs most, each coarser `FOAM_COARSER` times less, so near the photograph's lace shows as it is) and brought
+// back to the spread of one, a stroke of foam where that passes the share's threshold; and its light (about 1).
 fn foam(q: vec2f, amount: f32, radius: f32, e: f32, way: mat2x2f) -> vec2f {
   var sum = 0.0;
   var weights = 0.0;
   var light = 0.0;
   var lit = 0.0;
+  var rank = 0.0;
   var side = FOAM_M;
   for (var k = 0; k < rolled(FOAM_SIZES); k++) {
     let shown = shows_at(FOAM_SHOWN * side, e);
     if (shown > 0.0) {
       let t = water_at(q + vec2f(37.0, 11.0) * f32(k) * side, side, 1, e, way);
-      sum += shown * (select(t.r, t.g, (k & 1) == 1) - 0.5);
-      weights += shown * shown;
-      light += shown * (1.0 + 2.0 * (t.b - 0.5));
-      lit += shown;
+      let w = shown * pow(FOAM_COARSER, rank);
+      sum += w * (select(t.r, t.g, (k & 1) == 1) - 0.5);
+      weights += w * w;
+      light += w * (1.0 + 2.0 * (t.b - 0.5));
+      lit += w;
+      rank += shown;
     }
     side *= FOAM_STEP;
   }
   for (var j = 0; j < rolled(2); j++) {
     let size = SWIRL_RADII[j] * radius;
-    let shown = SWIRL_WEIGHT * shows_at(0.5 * size, e);
+    let shown = SWIRL_WEIGHT * shows_at(0.5 * size, e) * pow(FOAM_COARSER, rank);
     let n = noise(way * q / size, NOISE_K + 10 + j).x;
     sum += shown * (smoothstep(-EVEN_ONE, EVEN_ONE, n) - 0.5);
     weights += shown * shown;
@@ -149,12 +156,14 @@ fn one_wave(p: vec2f, at: vec4f, run: vec4f, e: f32) -> vec4f {
   var out = vec4f(0.0);
   // Its shadow on the land ahead.
   if (x < 0.0) {
-    let shade = SHADOW * strength * (0.4 * ease(-SHADOW_RADII, 0.0, x) + 0.6 * ease(-0.2 * SHADOW_RADII, 0.0, x)) * select(1.0, drained, broke > 0.0);
+    let shade = SHADOW * strength * ease(-SHADOW_RADII, 0.0, x) * select(1.0, drained, broke > 0.0);
     out = vec4f(0.0, 0.0, 0.0, shade);
   }
   // The liquid behind the front: its height (a steep face, a long back) lights its slope; its surface its ripples.
   if (x > 0.0) {
-    let dh = select(-exp(-(x - CREST_RADII) / BACK_RADII) / BACK_RADII, 1.0 / CREST_RADII, x < CREST_RADII);
+    // (Its height (x / c) e^(1 - x / c) peaks at the crest, c = `CREST_RADII`; its slope falls through none there.)
+    let u = x / CREST_RADII;
+    let dh = (1.0 - u) * exp(1.0 - u) / CREST_RADII;
     let swell = noise(vec2f(a / (0.35 * radius), b / (0.6 * radius)), NOISE_K + 7);
     let slope = STEEP * strength * dh * toward + 0.1 * swell.yz + 0.6 * ripples(q, e, way);
     let n = normalize(vec3f(-slope, 1.0));
@@ -166,11 +175,12 @@ fn one_wave(p: vec2f, at: vec4f, run: vec4f, e: f32) -> vec4f {
     liquid = mix(liquid, TURBID_RGB * (0.6 + 0.4 * sun), 0.6 * after);
     // Foam: all of the crest, ragged at its back; whitewater thinning behind it in streaks; lace over the turbid sheet.
     let crest = 1.0 - ease(0.5 * CREST_RADII, 1.5 * CREST_RADII, x + 0.12 * n2 + 0.05 * n3);
-    let wake = (0.75 * exp(-x / 0.6) + 0.12) * strength + 0.35 * after;
+    let wake = (0.75 * exp(-x / 0.5) + 0.04) * strength + 0.35 * after;
     let f = foam(q, clamp(max(0.98 * crest * strength, wake), 0.0, 0.985), radius, e, way);
     let foam_rgb = mix(FOAM_SHADE_RGB, FOAM_RGB, ease(0.1, 1.1, sun)) * f.y;
-    let rgb = mix(liquid, foam_rgb, f.x);
-    let cover = BODY * strength * drained * (1.0 - ease(FADE_RADII.x, FADE_RADII.y, x)) * ease(0.0, 0.01, x);
+    // (The crest is foam through and through: no hole in it shows the deep.)
+    let rgb = mix(liquid, foam_rgb, max(f.x, CREST_SOLID * crest * strength));
+    let cover = BODY * mix(1.0, SHEET, after) * strength * drained * (1.0 - ease(FADE_RADII.x, FADE_RADII.y, x)) * ease(0.0, 0.03, x);
     out = vec4f(rgb * cover, cover) + (1.0 - cover) * out;
   }
   // The spray thrown ahead of the crest: a mist in billows, and drops.
@@ -184,7 +194,7 @@ fn one_wave(p: vec2f, at: vec4f, run: vec4f, e: f32) -> vec4f {
     let cell = floor(vec2f(q.x / drop + 2.0 * age, q.y / drop));
     let w = lowbias(vec2i(cell), NOISE_K + 4);
     let inside = fract(vec2f(q.x / drop + 2.0 * age, q.y / drop)) - vec2f(byte_of(w, 0u), byte_of(w, 1u)) * 0.6 - 0.2;
-    let speck = select(0.0, 1.0 - ease(0.05, 0.2, length(inside)), byte_of(w, 2u) < 0.35 * reach);
+    let speck = select(0.0, 1.0 - ease(0.05, 0.2, length(inside)), byte_of(w, 2u) < 0.15 * reach);
     let haze = min(mist + 0.8 * speck * strength, 0.95);
     out = vec4f(MIST_RGB * haze, haze) + (1.0 - haze) * out;
   }

@@ -24,7 +24,7 @@ const WAVE_HEIGHTS: [string, number][] = [['Big', 10], ['Huge', 25], ['Giant', 6
  * (god-wave.ts `WAVE_TRAVEL_S`). */
 const WAVE_MS = 2600;
 /** The least radius of a tsunami, m: a wave narrower than the land it hits is no wave. */
-const WAVE_LEAST_M = 600;
+const WAVE_LEAST_M = 1000;
 /** The least radius of the Meteor shower's brush, m: its craters are some 0.4 of it across each way (meteor.ts), and a
  * crater narrower than a few of the terrain's samples (125 m apart) shows as a dent, not a bowl. */
 const METEOR_LEAST_M = 600;
