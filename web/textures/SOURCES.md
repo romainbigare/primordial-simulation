@@ -86,6 +86,19 @@ unpacked), then `bake/sizes.py` for its smaller sides. Drawn by `shaders/lib/tex
 | 0 | a sea of small waves: red and green its slope east and south, blue the light it focuses on a bed (its caustics); laid 8 m and 2.5 m across | made by `bake/water.py` from a wave spectrum (no download) | CC0 (made here) |
 | 1 | sea foam's lace, two of them made even over 0..1 (red, green), and the foam's light over its mean, halved (blue); laid 6 m across | ambientCG [Foam001](https://ambientcg.com/a/Foam001) (opacity and colour maps) and [Foam002](https://ambientcg.com/a/Foam002) (opacity map), 1K-JPG, shrunk to 512 | CC0 1.0 (ambientcg.com/license) |
 
+## surge.png
+
+Three 512 x 512 layers, each repeating, that go with `water.png` in the Tsunami tool's waves (`web/src/brush-wave.ts`,
+`shaders/wave.wgsl`), made by `bake/surge.py` (`python3 -I bake/surge.py FOAM001_DIR FOAM003_DIR wood_chip_path_diff_1k.jpg surge.png`,
+the folders of the two 1K-JPG downloads unpacked), then `bake/sizes.py` for its smaller sides. Layers 0 and 1 hold numbers
+(as `water.png`'s); layer 2 holds colours.
+
+| layer | what | source | licence |
+|---|---|---|---|
+| 0 | a third sea foam: its lace made even over 0..1 (red), its relief, the normal's east and south (green, blue); laid 4.5 times as large as the first foam, in turn | ambientCG [Foam003](https://ambientcg.com/a/Foam003) (opacity and NormalGL maps), 1K-JPG, shrunk to 512 | CC0 1.0 (ambientcg.com/license) |
+| 1 | the relief of `water.png`'s foam: Foam001's normal, east and south (red, green); and Foam003's light over its mean, halved (blue) | ambientCG [Foam001](https://ambientcg.com/a/Foam001) (NormalGL map) and Foam003 (colour map), 1K-JPG, shrunk to 512 | CC0 1.0 |
+| 2 | what a muddy flood carries: flecks of bark and wood in earth, its large-scale light divided out as `ground.jpg`'s and its mean light set to 0.25 (linear); 3 m across | Poly Haven [wood_chip_path](https://polyhaven.com/a/wood_chip_path) (diffuse, 1k) | CC0 1.0 (polyhaven.com/license) |
+
 ## snags.png
 
 512 x 512 layers, the trunks each a whole layer and the stumps each a quarter of one, each a sprite with its cover,
