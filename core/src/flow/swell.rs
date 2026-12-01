@@ -7,11 +7,11 @@ use crate::World;
 /// The liquid `runs` (each a sample and its flow, mol/s) of an edit, added to what runs through the samples
 /// (`World::discharge`): summed down the samples' ways, each sample before the one it runs to, as the runoff's pass sums
 /// it (`runoff::discharge`); a pond takes what reaches it. It fades as the months' passes follow what runs.
-pub fn swell(w: &mut World, runs: &[(usize, f64)]) {
+pub fn swell(w: &mut World, runs: &[(usize, f64)]) -> Vec<usize> {
     let s = w.terrain_samples();
     let mut q = vec![0.0f64; s.h.len()];
     if w.discharge.len() != q.len() {
-        return;
+        return Vec::new();
     }
     runs.iter().for_each(|&(k, r)| q[k] += r);
     for k in s.order.iter().rev().map(|&k| k as usize) {
@@ -21,4 +21,5 @@ pub fn swell(w: &mut World, runs: &[(usize, f64)]) {
     }
     drop(s);
     w.discharge.iter_mut().zip(&q).for_each(|(d, &r)| *d += r as f32);
+    (0..q.len()).filter(|&k| q[k] > 0.0).collect()
 }

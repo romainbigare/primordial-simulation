@@ -40,8 +40,9 @@ the row says more), never the physical ones. The budget for tuned numbers is in 
 | `edit_top_m` | 1 m | loose ground an edit that raises the ground lays over the rock it raises | loose ground on gentle slopes is about 1 m deep (Heimsath, Dietrich, Nishiizumi and Finkel 1997) | anchored |
 | `edit_bank_m` | 3 m | bank a dug basin raises over its liquid where its rim would leak | none: a dug pond's spoil is a few metres high | tuned, first guess |
 | `edit_wear_years` | 1e6 yr | years of the start's wear a shaped stroke is laid as worn by | none: half the start's 2e6 years cuts valleys into a raised hill | tuned, first guess |
+| `edit_runup` | 3 | height over the sea a surge's surface runs up to at its middle, per m of its depth (the wave's height) | tsunami run-up reaches some times the wave's height on a gentle coast (Synolakis 1987, from memory) | tuned, first guess |
 | `edit_scour` | 0.06 m per m | ground a surge scours at its middle, per m of its depth | none: a flood's scour is some decimetres to metres where it runs fast (Goto et al. 2011, from memory) | tuned, first guess |
-| `edit_drown_m` | 2 m | depth of a surge's liquid over a stand that kills half of its plants | trees die under weeks of standing salt water; a wave's sheet is here a moment, so more than a flood's depth | tuned, first guess |
+| `edit_drown_m` | 0.5 m | depth of a surge's liquid over a stand that kills half of its plants | trees die under weeks of standing salt water; a wave's sheet is here a moment, so more than a flood's depth | tuned, first guess |
 | `edit_stand` | 0.6 | share of the walls of the tall plants a flood kills that stay standing dead | drowned and salted trees stand as ghost forests for years; a wave topples part of them | tuned, first guess |
 | `skin_m` | 2 m | layer that exchanges with the surface within a year (heat, pores) | the yearly swing of heat reaches 2 to 4 m; 95% of roots lie in the top 2 m (Schenk and Jackson 2002, from memory) | anchored |
 | `air_top_m` | 1e4 m | height of the air column | Earth's lower air, 8 to 16 km | anchored |

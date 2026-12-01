@@ -15,6 +15,7 @@ mod shape;
 mod surge;
 
 pub use brush::{falloff, Brush, Under};
+pub(crate) use surge::FLOOD_KEPT;
 pub use impact::BLANKET_RADII;
 
 /// The most samples past its brush's radius an edit moves the ground or the loose ground the samples are built with:

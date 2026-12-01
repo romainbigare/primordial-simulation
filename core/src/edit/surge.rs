@@ -1,9 +1,10 @@
 //! A surge of liquid made by an edit (handover.md 11.1: a flood, liquid added): the key liquid laid over the land under
-//! a brush, from the outside node, as a sheet deepest at the brush's centre; it fills the ground's pores first, and what
-//! stands over them runs down the ground at once, as the edits settle with no time (`flow::settle`): into the hollows
-//! the surge scoured (`World::scour`), which hold it as ponds to their passes, and on to the open low ground. Its head
-//! drowns the plants under it (a share of each cell's, `World::drown`: the dead trees stand), and scours the low
-//! ground and lays what it took on the high ground.
+//! a brush, from the outside node, as a sheet whose surface stands over the sea at the surge's depth at the brush's
+//! centre, less toward its edge, and over the land only as high as that surface reaches (the run-up: the low ground by
+//! the shore floods deep, the high ground not at all). It fills the ground's pores first, and what stands over them
+//! runs down the ground at once, as the edits settle with no time (`flow::settle`). Its head drowns the plants under
+//! it (a share of each cell's, `World::drown`: the dead trees stand), and scours the shore and lays what it took on the
+//! high ground (`World::scour`).
 
 use super::{falloff, Brush};
 use crate::World;
@@ -11,23 +12,45 @@ use std::collections::BTreeMap;
 
 /// A share of a cell's ground under this is not made a patch of drowned plants: it would only crowd the cell's patches.
 const DROWN_LEAST: f64 = 0.01;
+/// The share of a surge's level over the sea that stays over a cell after each month's pass (`Counters::flood`): the
+/// flood's recession, which the page draws the sheet's edge by.
+pub(crate) const FLOOD_KEPT: f32 = 0.5;
+/// What the liquid of a surge carries, g/m³: a flood is thick with the mud it scoured (a muddy flood carries some tens
+/// to hundreds of g/m³; Kirk 1994, from memory).
+const FLOOD_LOAD: f32 = 80.0;
+
+/// A land sample a surge floods (`World::surge`): its place among the samples, its cell, its centre in squares, its
+/// distance from the brush's centre in radii, its height over the sea, m, and the depth of the surge's sheet over it
+/// (its head), m.
+pub(super) struct Flooded {
+    pub k: usize,
+    pub cell: usize,
+    pub place: [f64; 2],
+    pub d: f64,
+    pub h: f64,
+    pub head: f64,
+}
 
 /// What a surge's head does to one cell: the land under it its head drowns, m² weighted by the share each sample's head
-/// drowns, and the place of the sample under the brush nearest its centre, with its distance from it, in radii.
+/// drowns, and the place of the sample nearest the brush's centre, with its distance from it, in radii.
 struct Drowned {
     m2: f64,
     nearest: (f64, [f64; 2]),
 }
 
 impl World {
-    /// A surge of the key liquid `depth` m deep at the centre of the brush `b`, by `falloff` of that at a distance d from
-    /// it (in radii; as `heat`), over the samples it covers (`covered`). Its head over a sample, the depth there h,
+    /// A surge of the key liquid at the brush `b`, its surface standing `Config::edit_runup` × `depth` m over the sea at the brush's centre, by
+    /// `falloff` of that at a distance d from it (in radii; as `heat`). Over each covered land sample it is as deep as
+    /// its surface stands over the ground there, its head (`Flooded`: none where the ground is higher). The head h
     /// drowns the share h / (h + `Config::edit_drown_m`) of the plants of the land it covers (`World::drown`; of a
     /// cell's land, `contract::land`). The ground is scoured and laid (`World::scour`, the samples built again over it).
-    /// Each cell then takes the volume over its samples times its share of land (`contract::land`: the liquid that
-    /// stands on it already takes none), from the outside node at its ground temperature, liquid (`put_liquid`); the
-    /// liquid then settles over the ground in no time (`flow::settle`), and the passes of a month's start find the world's state from it. Whether any was laid: none where the brush covers no
-    /// land.
+    /// Each cell then takes the volume of the heads over its samples times its share of land (`contract::land`: the
+    /// liquid that stands on it already takes none), from the outside node at its ground temperature, liquid
+    /// (`put_liquid`); the liquid then settles over the ground in no time (`flow::settle`), and the passes of a
+    /// month's start find the world's state from it. It runs down the channels (`flow::swell`). For the page each cell
+    /// keeps the level its surface stood at over its samples (`Counters::flood`, kept `FLOOD_KEPT` in each month's
+    /// pass), the load its channels carry (`FLOOD_LOAD`) and the ground laid on it (`Counters::load_month`). Whether
+    /// any was laid: none where the surface reaches no land.
     pub(crate) fn surge(&mut self, b: Brush, depth: f64) -> bool {
         let Some(liquid) = crate::cover::Parts::of(&self.chem).map(|p| p.liquid) else { return false };
         if depth <= 0.0 {
@@ -37,26 +60,76 @@ impl World {
             self.wear_edits();
             crate::flow::build::reshape(self);
         }
+        let n = self.mesh.cells().n();
+        let area = self.mesh.cells().area().to_vec();
         let s = self.terrain_samples();
-        let mut heads: BTreeMap<usize, f64> = BTreeMap::new();
-        let mut runs: Vec<(usize, f64)> = Vec::new();
-        let mut drowned: BTreeMap<usize, Drowned> = BTreeMap::new();
+        let mut flooded: Vec<Flooded> = Vec::new();
+        let mut surface = vec![0.0f64; n];
         for c in self.covered(b, s.across) {
-            let head = depth * falloff(c.d);
-            *heads.entry(c.cell).or_default() += head * s.area(c.k);
-            if s.h[c.k] > 0.0 {
-                runs.push((c.k, head * s.area(c.k)));
-                let d = drowned.entry(c.cell).or_insert(Drowned { m2: 0.0, nearest: (f64::INFINITY, c.place) });
-                d.m2 += s.area(c.k) * head / (head + self.cfg.edit_drown_m);
-                if c.d < d.nearest.0 {
-                    d.nearest = (c.d, c.place);
-                }
+            let level = self.cfg.edit_runup * depth * falloff(c.d);
+            surface[c.cell] += level * s.area(c.k) / area[c.cell];
+            if s.h[c.k] > 0.0 && level > s.h[c.k] {
+                flooded.push(Flooded { k: c.k, cell: c.cell, place: c.place, d: c.d, h: s.h[c.k], head: level - s.h[c.k] });
             }
         }
         drop(s);
-        if !heads.keys().any(|&i| crate::contract::land(self, i) > 0.0) {
+        if !flooded.iter().any(|f| crate::contract::land(self, f.cell) > 0.0) {
             return false;
         }
+        self.drown_under(&flooded);
+        let laid = self.scour(&flooded);
+        crate::month_start(self);
+        let s = self.terrain_samples();
+        let across = s.across;
+        let mut heads: BTreeMap<usize, f64> = BTreeMap::new();
+        flooded.iter().for_each(|f| *heads.entry(f.cell).or_default() += f.head * s.area(f.k));
+        let runs: Vec<(usize, f64)> = flooded.iter().map(|f| (f.k, f.head * s.area(f.k))).collect();
+        let mut mud = vec![0.0f32; n];
+        for &(k, m) in &laid {
+            let i = self.cell_under(self.sample_place(k, s.across));
+            mud[i] += (m * s.area(k) / area[i]) as f32;
+        }
+        drop(s);
+        let sub = &self.chem.subs[liquid];
+        let per_m3 = sub.density[1] / sub.molar_mass;
+        let sheet: Vec<(usize, f64)> = heads.into_iter().map(|(i, m3)| (i, m3 * (crate::contract::land(self, i) / area[i]).clamp(0.0, 1.0))).filter(|c| c.1 > 0.0).collect();
+        for (i, m3) in sheet {
+            self.put_liquid(i, liquid, m3 * per_m3);
+        }
+        crate::flow::settle(self);
+        crate::month_start(self);
+        // (It runs off over the month the next pass runs it: the swell is its mean flow in that month.)
+        let per_m3_s = per_m3 / (self.cfg.days_per_month as f64 * crate::units::DAY);
+        let ran = crate::flow::swell(self, &runs.iter().map(|&(k, m3)| (k, m3 * per_m3_s)).collect::<Vec<_>>());
+        let wet: Vec<usize> = ran.iter().map(|&k| self.cell_under(self.sample_place(k, across))).collect();
+        let c = &mut self.counts;
+        c.flood.resize(n, 0.0);
+        c.load_month.resize(n, [0.0; 2]);
+        for i in (0..n).filter(|&i| surface[i] > 0.0) {
+            c.flood[i] = c.flood[i].max(surface[i] as f32);
+        }
+        for i in wet {
+            c.load_month[i][0] = FLOOD_LOAD;
+        }
+        for i in (0..n).filter(|&i| mud[i] > 0.0) {
+            c.load_month[i][1] += mud[i];
+        }
+        true
+    }
+
+    /// The plants under the surge's heads `flooded` drowned (`World::drown`): of each cell the share of its land its
+    /// heads drown, about the sample nearest the brush's centre.
+    fn drown_under(&mut self, flooded: &[Flooded]) {
+        let s = self.terrain_samples();
+        let mut drowned: BTreeMap<usize, Drowned> = BTreeMap::new();
+        for f in flooded {
+            let d = drowned.entry(f.cell).or_insert(Drowned { m2: 0.0, nearest: (f64::INFINITY, f.place) });
+            d.m2 += s.area(f.k) * f.head / (f.head + self.cfg.edit_drown_m);
+            if f.d < d.nearest.0 {
+                d.nearest = (f.d, f.place);
+            }
+        }
+        drop(s);
         for (i, d) in drowned {
             let land = crate::contract::land(self, i);
             let share = if land > 0.0 { (d.m2 / land).min(1.0) } else { 0.0 };
@@ -65,20 +138,5 @@ impl World {
                 self.drown(i, share, Some(at));
             }
         }
-        self.scour(b, depth);
-        crate::month_start(self);
-        let area = self.mesh.cells().area();
-        let sub = &self.chem.subs[liquid];
-        let per_m3 = sub.density[1] / sub.molar_mass;
-        let laid: Vec<(usize, f64)> = heads.into_iter().map(|(i, m3)| (i, m3 * (crate::contract::land(self, i) / area[i]).clamp(0.0, 1.0))).filter(|c| c.1 > 0.0).collect();
-        for (i, m3) in laid {
-            self.put_liquid(i, liquid, m3 * per_m3);
-        }
-        crate::flow::settle(self);
-        crate::month_start(self);
-        // (It runs off over the month the next pass runs it: the swell is its mean flow in that month.)
-        let per_m3_s = per_m3 / (self.cfg.days_per_month as f64 * crate::units::DAY);
-        crate::flow::swell(self, &runs.iter().map(|&(k, m3)| (k, m3 * per_m3_s)).collect::<Vec<_>>());
-        true
     }
 }
