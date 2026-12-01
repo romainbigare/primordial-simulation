@@ -183,7 +183,9 @@ fn burn_at(at: vec2f, e: f32) -> BurnAt {
   let w = vec2f(ragged(at, e, BURN_WARP_M, 3, BURN_WARP_NOISE), ragged(at, e, BURN_WARP_M, 3, BURN_WARP_NOISE + 1));
   let sq = vec2i(floor(at / fire.map.x + BURN_WARP * w));
   let limits = fire_texel(3, sq);
-  let ash = fire_texel(1, sq).x / max(fire_texel(0, sq).x, 1e-6);
+  // (Its ash blended between the squares' centres, as the core's scar's is: a square's own would end at its edge in a
+  // straight line.)
+  let ash = fire_plane(1, at).x / max(fire_plane(0, at).x, 1e-6);
   let n = meet_noise(at, e, BURN_EDGE_M, BURN_EDGE_NOISE);
   for (var k = 0; k < BURNS; k++) {
     let t = limits[k];
@@ -200,11 +202,12 @@ fn burn_at(at: vec2f, e: f32) -> BurnAt {
 }
 
 // Hot ground (fire.ts `play`'s `hot`, an impact's floor): within the hot reach of a burn of god mode's places the
-// ground itself glows, fully inside `1 - HOT_EDGE` of it and fading to none at it, cooling by e^-(months / `HOT_MONTHS`)
-// after its burn (a melt sheet's crust darkens within hours, its inside glows for days: from memory). How hot the
-// ground at `at` is, 0..1.
-const HOT_EDGE = 0.45; const HOT_MONTHS = 0.25;
-fn hot_at(at: vec2f) -> f32 {
+// ground itself is hot, hottest at its middle and falling to none at the reach, the reach ragged by up to
+// `HOT_RAGGED` of itself in patches a quarter of it across (noise stream `HOT_NOISE`), so the hot ground ends in
+// broken tongues, not a circle; it cools by e^-(months / `HOT_MONTHS`) after its burn (a melt sheet's crust darkens
+// within hours, its inside glows for days: from memory). How hot the ground at `at` is, 0..1, seen at `e` m a pixel.
+const HOT_RAGGED = 0.35; const HOT_NOISE = 430; const HOT_MONTHS = 0.05;
+fn hot_at(at: vec2f, e: f32) -> f32 {
   var most = 0.0;
   for (var k = 0; k < BURNS; k++) {
     let more = fire.burns[k * BURN_VEC4S + 2];
@@ -215,7 +218,10 @@ fn hot_at(at: vec2f) -> f32 {
       let pair = fire.burns[k * BURN_VEC4S + 3 + j / 2];
       d = min(d, length(at - select(pair.xy, pair.zw, j % 2 == 1)));
     }
-    most = max(most, (1.0 - ease((1.0 - HOT_EDGE) * more.w, more.w, d)) * exp(-fire.burns[k * BURN_VEC4S + 1].y / HOT_MONTHS));
+    if (d >= (1.0 + HOT_RAGGED) * more.w) { continue; }
+    let reach = more.w * (1.0 + HOT_RAGGED * ragged(at, e, 0.25 * more.w, 3, HOT_NOISE));
+    let x = clamp(d / max(reach, 1e-3), 0.0, 1.0);
+    most = max(most, (1.0 - x * x) * (1.0 - x * x) * exp(-fire.burns[k * BURN_VEC4S + 1].y / HOT_MONTHS));
   }
   return most;
 }

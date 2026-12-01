@@ -135,6 +135,7 @@ flash.style.display = 'none';
 map.overlay = (ctx, ox, oy, s) => {
   slots.seen(ox, oy, s);
   const on = live !== null && godOn();
+  if (on) map.warmGroundWindow();
   if (on) god.draw(ctx, ox, oy, s);
   if (!brushFire.show(on ? god.fire : null, performance.now(), ox, oy, s, world?.meta.cell_m ?? 1)) map.redraw();
   if (!brushWave.show(on ? god.wave : null, ox, oy, s, world?.meta.cell_m ?? 1, seaMask, (rect, n) => map.groundWindow(rect, n))) map.redraw();
