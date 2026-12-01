@@ -814,8 +814,10 @@ const UNDER_FILL = 0.8; const UNDER_FOLIAGE = 0.6;
 // The trees' canopy seen from above is a rough top of crowns in groups (clumps.wgsl `clump_light`), its clumps' rims
 // lit by up to `CANOPY_RIM` within `CANOPY_RIM_CROWNS` crowns' widths of their edge as they face the sun or turn from
 // it; and the ground beyond a clump's edge away from the sun lies in its cast shade, as long as the marks'
-// (`MODEL_SHADOW_RUN` times the trees' height) and as dark as a crown's shadow (`CROWN_SHADOW`), its edge eased over
-// half a crown (it is the edge crowns' shadows) or a pixel.
+// (`MODEL_SHADOW_RUN` times the trees' height) and as dark as a crown's shadow (`CROWN_SHADOW`) where the clump is a
+// closed grove (its crowns cover `CANOPY_FILL` of its ground), lighter as its crowns are sparser (a clump of a few
+// seedlings casts the shade of a few seedlings), its edge eased over half a crown (it is the edge crowns' shadows) or a
+// pixel.
 const CANOPY_RIM = 0.2; const CANOPY_RIM_CROWNS = 1.5;
 // The bushes and young trees of the low lattices are lit domes over their shadows as the trees' crowns are (`domes`),
 // each lighter or darker by up to `GRAIN_TREE_TONE` by its own draw, as the trees' blobs (crowns.wgsl
@@ -856,7 +858,7 @@ fn lattice_field(at: vec2f, e: f32, l: i32, f: vec4f, wide: vec4f, b: Beneath, h
     tone *= 1.0 + CANOPY_RIM * c.shows * rim;
     let soft = max(e, 0.5 * w);
     let shaded = smoothstep(-soft, soft, edge.x - MODEL_SHADOW_RUN * field_at(at, TALL_LAYER)[l] * edge.y);
-    dark = max(dark, CROWN_SHADOW * c.shows * shaded);
+    dark = max(dark, CROWN_SHADOW * c.shows * shaded * min(max(c.fill, near) / CANOPY_FILL, 1.0));
   }
   // The blobs' lower foliage between their crowns (`UNDER_FOLIAGE`).
   let lower = mix(stands_colour(kinds, first) * clump_light(c, near) * tone, vec3f(1.0), CANOPY_SNOW * b.snow);

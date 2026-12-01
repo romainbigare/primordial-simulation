@@ -6,12 +6,16 @@
 // (stone.wgsl). Fixed in the world: nothing moves as the view pans or zooms, and what is smaller than a pixel fades
 // into its mean.
 
-// Bare soil's tone varies by up to this share over clods `CLOD_M` across.
-const CLOD = 0.06; const CLOD_M = 0.5;
+// Bare soil's tone varies at every size from patches `SOIL_PATCH_M` across down to clods `CLOD_M` across, in
+// `SOIL_OCTAVES` octaves evenly apart in size (noise streams from `SOIL_TONE_STREAM`), each by up to its own share,
+// from `SOIL_MOTTLE` at the patches to `CLOD` at the clods, evenly between (a soil's tone has no favoured size between
+// them: each zoom shows the octave a few pixels across as its grain, and an octave under a pixel fades to its mean,
+// draw.wgsl `shows_at`, so the mean colour does not move with the zoom).
+const CLOD = 0.06; const CLOD_M = 0.5; const SOIL_OCTAVES = 5; const SOIL_TONE_STREAM = 480;
 // Open soil (no canopy over it) is darker in the low ground of its relief and paler on its rises, as wash gathers the
 // damp fines in the hollows and leaves the crests dry and coarse (from memory): by up to `SOIL_LOW` either way by how
 // low it lies among its basins and `SOIL_HOLLOW` among its hollows (relief.wgsl `Relief`, so its tone follows the
-// light's shapes); it varies in tone by up to `SOIL_MOTTLE` over patches `SOIL_PATCH_M` across, and in grit `GRIT_M` across by up to `GRIT`, `SAND_GRIT` times that more where all its grain is coarse (bare
+// light's shapes); it varies in tone over its patches and clods (`soil_tone`), and in grit `GRIT_M` across by up to `GRIT`, `SAND_GRIT` times that more where all its grain is coarse (bare
 // sand glints); where it is dry (wetter than `CRUST_WET` none) its crust cracks in lines `CRUST_M` and a third of that
 // apart, `CRUST_W` of their spacing wide, darker by up to `CRUST_DARK`, as far as it shrinks when it dries: by its fine
 // grain and `SILT_SHRINK` of its middle grain, all of it from a share `SHRINK_FULL` (clay shrinks and swells, sand
@@ -95,14 +99,9 @@ fn floor_of(c: vec3f, e: f32, canopy: f32, wet: f32, grain: vec4f, low: vec2f) -
   let litter = LITTER * STYLE * canopy;
   let soft = mix(c, vec3f(dot(c, vec3f(1.0 / 3.0))), FLOOR_GREY * STYLE * canopy);
   var out = soft * mix(vec3f(1.0), LITTER_TINT, litter) * (1.0 - UNDER_DARK * STYLE * canopy);
-  // Each grain only where it shows: its noise costs a few reads of the hash.
-  let clods = shows_at(CLOD_M, e);
-  if (clods > 0.0) { out *= 1.0 + CLOD * STYLE * noise_l(lat_axes(CLOD_M, vec2f(0.0)), 51).x * clods; }
-  // Open soil: its patches, its grit and, where dry, its cracked crust.
+  // Open soil: its patches and clods, its grit and, where dry, its cracked crust.
   let open = 1.0 - min(canopy, 1.0);
-  var m = SOIL_LOW * (2.0 * low.x - 1.0) + SOIL_HOLLOW * (2.0 * low.y - 1.0);
-  let patches = shows_at(SOIL_PATCH_M, e);
-  if (patches > 0.0) { m += SOIL_MOTTLE * patches * noise_l(lat_turned(SOIL_PATCH_M, vec2f(0.0)), 56).x; }
+  let m = SOIL_LOW * (2.0 * low.x - 1.0) + SOIL_HOLLOW * (2.0 * low.y - 1.0) + soil_tone(e);
   out *= 1.0 + open * m;
   let grit = shows_at(2.0 * GRIT_M, e);
   if (grit > 0.0) { out *= 1.0 + GRIT * (1.0 + SAND_GRIT * grain.x) * open * grit * noise_l(lat_turned(GRIT_M, vec2f(1.0)), 58).x; }
@@ -116,6 +115,19 @@ fn floor_of(c: vec3f, e: f32, canopy: f32, wet: f32, grain: vec4f, low: vec2f) -
   let moss = MOSS * litter * wet * shows_at(MOSS_M, e);
   if (moss > 0.0) { out *= mix(vec3f(1.0), MOSS_TINT, moss * ease(0.0, 0.4, noise_l(lat_axes(MOSS_M, vec2f(0.0)), 52).x)); }
   return out;
+}
+
+// The share open soil's tone departs from its mean at the pixel, seen at `e` m a pixel (`SOIL_OCTAVES`): each octave
+// only where it shows, as its noise costs a few reads of the hash.
+fn soil_tone(e: f32) -> f32 {
+  var m = 0.0;
+  for (var o = 0; o < rolled(SOIL_OCTAVES); o++) {
+    let t = f32(o) / f32(SOIL_OCTAVES - 1);
+    let size = SOIL_PATCH_M * pow(CLOD_M / SOIL_PATCH_M, t);
+    let shown = shows_at(size, e);
+    if (shown > 0.0) { m += mix(SOIL_MOTTLE, CLOD, t) * shown * noise_l(lat_turned(size, vec2f(0.0)), SOIL_TONE_STREAM + o).x; }
+  }
+  return m;
 }
 
 // The ground of a point of drawn slope `steep` (rise over run) that is a cliff.

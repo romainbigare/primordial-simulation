@@ -324,9 +324,10 @@ fn with_moved(t: Tiled, layer: i32, at: vec2f) -> Tiled {
 
 // The liquid in the soil at a point of wetness index `twi` of a cell whose pores hold `pore` m and `pores` m full, its
 // index's level `c` (inside/shares.rs `soil_held`): departed from the mean by `soil_m` per unit of the index over the
-// level, within none and full; even where the pores hold none or are full.
+// level, within none and full; even where the pores hold none or are full, or where the cell's liquid lies evenly (the
+// table's level 0, tape/src/table.rs: the laws found no level, `inside::WetGround::soil`).
 fn soil_held(pore: f32, pores: f32, c: f32, twi: f32) -> f32 {
-  if (pore <= 0.0 || pore >= pores) { return pore; }
+  if (pore <= 0.0 || pore >= pores || c == 0.0) { return pore; }
   return clamp(pore + land.soil.x * (twi - c), 0.0, pores);
 }
 
@@ -510,9 +511,12 @@ fn state_on(at: vec2f, g: Tiled, cs: Corners, cut: f32, form: vec3f, drift: f32)
     p.depth = 0.0;
   }
   p.over = over_ponds(g, cut);
-  let half = land.soil.y;
-  p.wet = (held + p.depth) / (held + p.depth + half);
+  // The ground's surface is as wet as its pores are full (moist soil darkens and a film shines on it only as its pores
+  // fill: a soil holding some centimetres of liquid in half-empty pores looks dry), and soaked through under standing
+  // liquid, half at `wet_depth` (`Physics::wetness`).
   p.filled = select(0.0, held / pores, pores > 0.0);
+  let under = p.depth / (p.depth + land.soil.y);
+  p.wet = 1.0 - (1.0 - p.filled) * (1.0 - under);
   // The ground's temperature is its cell's at the cell's mean height, less the air's fall with height above it.
   p.t = ground.y - ground.z * (g.h - ground.x);
   p.snow = covered * unmelted(p.t, land.time.z);
