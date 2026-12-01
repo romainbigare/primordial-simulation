@@ -10,12 +10,13 @@ use pcore::World;
 use serde_json::json;
 
 /// A stroke of the brush under way: where it plants, and the starting kind (planted when it ends, `Live::settle`); where
-/// the blankets of its impacts reached (their plants wrecked when it ends, `Live::wreck`); the make of the loose ground it lays where it raises the ground (`World::draw_make`), the world as it was before it
+/// the blankets of its impacts buried and their blasts reached (their plants wrecked when it ends, `Live::wreck`); the make of the loose ground it lays where it raises the ground (`World::draw_make`), the world as it was before it
 /// began, whether one of its edits was made (then that world is the one an undo puts back), and the samples its paints
 /// may have moved.
 pub(crate) struct Stroke {
     planting: Vec<Brush>,
     row: usize,
+    buried: Vec<Brush>,
     surged: Vec<Brush>,
     make: u8,
     before: World,
@@ -59,7 +60,7 @@ impl Live {
                 st.changed |= p.made;
             }
             if !st.surged.is_empty() {
-                st.changed |= self.wreck(&st.surged);
+                st.changed |= self.wreck(&st.buried, &st.surged);
             }
             if st.changed {
                 self.before = Some((st.before, st.moved));
@@ -104,13 +105,27 @@ impl Live {
         Planted { made, why: String::from(if 2 * wet >= under.len() { "NoLand" } else { "NoRoom" }), area, roots }
     }
 
-    /// Of each land cell under the blasts `surged` (`World::under`), the share of it they covered felled from the
-    /// centre of the blast nearest it (`Act::Fell`: its plants die above the ground, its tall ones' trunks lie pointing
-    /// away from that centre, the rest as remains). Whether any was made.
-    fn wreck(&mut self, surged: &[Brush]) -> bool {
+    /// Of each land cell under the blankets `buried` (`World::under`), the share of it they covered cleared
+    /// (`Act::Clear`: its plants buried under the thrown-out ground, dead to remains); of the share the blasts `surged`
+    /// covered past that, felled from the centre of the blast nearest it (`Act::Fell`: its plants die above the
+    /// ground, its tall ones' trunks lie pointing away from that centre, the rest as remains). Whether any was made.
+    fn wreck(&mut self, buried: &[Brush], surged: &[Brush]) -> bool {
         let w = &self.world;
         let from = |p: [f64; 2]| surged.iter().map(|b| b.centre).min_by(|a, z| (a[0] - p[0]).hypot(a[1] - p[1]).total_cmp(&(z[0] - p[0]).hypot(z[1] - p[1]))).unwrap_or(p);
-        let edits: Vec<Edit> = w.under(surged).iter().filter(|u| pcore::contract::land(w, u.cell) > 0.0).map(|u| Edit { place: u.place, act: Act::Fell { share: u.share, from: from(u.place) } }).collect();
+        let under = w.under(buried);
+        let edits: Vec<Edit> = w.under(surged).iter().filter(|u| pcore::contract::land(w, u.cell) > 0.0).flat_map(|u| {
+            let b = under.iter().find(|c| c.cell == u.cell);
+            let share = b.map_or(0.0, |c| c.share);
+            let mut cell = Vec::new();
+            if let Some(c) = b {
+                cell.push(Edit { place: c.place, act: Act::Clear(share) });
+            }
+            // (The share past the blankets, of what the clearing left of the cell.)
+            if u.share > share {
+                cell.push(Edit { place: u.place, act: Act::Fell { share: (u.share - share) / (1.0 - share), from: from(u.place) } });
+            }
+            cell
+        }).collect();
         let made = self.world.edit(&edits).iter().any(|&d| d);
         self.unframed |= made;
         made
@@ -177,12 +192,13 @@ const BURN: u32 = 3;
 const SURGE: u32 = 4;
 const IMPACT: u32 = 5;
 
-/// An impact heats the ground out to this many radii of its crater: the fireball and the hot ejecta light what lies
-/// about the rim (Melosh 1989, ch. 6: the fireball of a strike spans some crater diameters).
-const IMPACT_HEAT_RADII: f64 = 2.5;
-/// An impact's blast lays flat what stands out to this many radii of its crater (`Act::Clear` when the stroke ends,
+/// An impact's blast lays flat what stands out to this many radii of its crater (`Act::Fell` when the stroke ends,
 /// `Live::wreck`): past its blanket, as far as the air blast of a strike throws down a forest (Melosh 1989, ch. 6).
 const IMPACT_BLAST_RADII: f64 = 4.0;
+/// An impact heats the ground as far as its blast lays the plants flat: its fireball and the thermal pulse before the
+/// blast scorch and light what they throw down (Glasstone and Dolan 1977, ch. 7: a large burst's thermal pulse
+/// lights fuels out past the radius its blast fells trees), so the scorched ground has no living ring.
+const IMPACT_HEAT_RADII: f64 = IMPACT_BLAST_RADII;
 /// The heat an impact adds at its centre, J/m² (less toward the edge, `Act::Heat`): far more than lights the wettest
 /// remains (the core adds no more than lights them: core/src/edit/heat.rs).
 const IMPACT_HEAT_J_M2: f64 = 1e9;
@@ -209,7 +225,7 @@ pub extern "C" fn brush(tool: u32, radius: f64, row: u32) -> *const u8 {
         if l.stroke.is_none() {
             let before = l.ready.take().unwrap_or_else(|| l.world.clone());
             l.strokes += 1;
-            l.stroke = Some(Stroke { planting: Vec::new(), row: 0, surged: Vec::new(), make: l.world.draw_make(l.strokes), before, changed: false, moved: Area::NONE });
+            l.stroke = Some(Stroke { planting: Vec::new(), row: 0, buried: Vec::new(), surged: Vec::new(), make: l.world.draw_make(l.strokes), before, changed: false, moved: Area::NONE });
         }
         l.painted = Area::NONE;
         if tool == SHAPE {
@@ -314,6 +330,7 @@ fn impact(l: &mut Live, stamps: &[([f64; 2], f64)], radius: f64, now: bool) -> s
     let done = make_ground(l, &edits, &stamps.iter().map(|p| p.0).collect::<Vec<_>>(), IMPACT_HEAT_RADII * radius);
     // (What stood under its blast is wrecked when the stroke ends: `Live::wreck`.)
     let st = l.stroke.as_mut().expect("a stroke under way");
+    st.buried.extend(stamps.iter().map(|&(centre, _)| Brush { centre, radius_m: pcore::edit::BLANKET_RADII * radius }));
     st.surged.extend(stamps.iter().map(|&(centre, _)| Brush { centre, radius_m: IMPACT_BLAST_RADII * radius }));
     if !now {
         return json!({"cells": [], "changed": done, "preview": "paint", "frame": false, "afloat": wet});
