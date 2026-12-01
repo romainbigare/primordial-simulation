@@ -40,7 +40,13 @@ const DEAD_BARK = vec3f(0.035, 0.032, 0.03);
 fn burnt_spot(p: Spot) -> Spot {
   let fired = p.depth <= 0.0 && fire.map.x > 0.0;
   var f = FireAt();
-  if (fired) { f = fire_at(p.at); }
+  if (fired) {
+    // (Seen from far, the fire's squares are read about points moved along noise: its marks wander over the land, not in
+    // the squares' own blends.)
+    let far = ease(ASH_FAR_E.x, ASH_FAR_E.y, p.e);
+    let drawn = vec2f(ragged(p.at, p.e, ASH_WARP_M, 3, ASH_WARP_NOISE), ragged(p.at, p.e, ASH_WARP_M, 3, ASH_WARP_NOISE + 1));
+    f = fire_at(p.at + far * ASH_WARP * fire.map.x * drawn);
+  }
   return dead_far(scarred(p, f, fired), f, fired);
 }
 
@@ -115,6 +121,12 @@ fn burnt_field(c: vec4f, low: f32, g: vec4f, scar: f32) -> vec4f {
 // White ash covers at most `ASH_COVER` of a fresh burn's ground, in its drifts: the rest is char (a fresh crown fire's
 // ground reads black with grey ash in patches, not grey: Smith and Hudak 2005, read).
 const ASH_COVER = 0.45;
+// Seen from far (a pixel `ASH_FAR_E.x` to `ASH_FAR_E.y` m, none nearer), the ash is not a map of the core's squares: it keeps
+// `ASH_FAR` of itself, mottled soft (`ASH_MOTTLE_M` across, `ASH_MOTTLE_NOISE`) and drawn out into streaks `ASH_STREAK` times
+// as long as wide along the prevailing wind (east), and the burn is mostly dark char.
+const ASH_FAR_E = vec2f(2.0, 8.0); const ASH_FAR = 0.55; const ASH_MOTTLE_M = 260.0; const ASH_MOTTLE_NOISE = 97; const ASH_STREAK = 5.0;
+// The squares are read about points moved by `ASH_WARP` of a square's side, along noise `ASH_WARP_M` across (`ASH_WARP_NOISE`).
+const ASH_WARP = 0.25; const ASH_WARP_M = 700.0; const ASH_WARP_NOISE = 98;
 const SCAR_ISLAND_M = 60.0; const SCAR_ISLAND_OCTAVES = 3; const SCAR_NOISE = 95; const SCAR_ISLAND_EDGE = 0.15;
 const ASH_LOW = 1.5; const ASH_HIGH = 0.4; const SCORCH_SOIL = 0.85; const SCORCH_TINT = vec3f(0.78, 0.6, 0.5);
 // A fire scorches the soil unevenly, as its fuel lay: the scorch is `SCORCH_PATCHY` of itself either way over the
@@ -140,7 +152,9 @@ fn burnt_floor(c: vec3f, p: Spot) -> vec4f {
   // (The islands' numbers run over 0..1 widened by their edge, so ground burnt whole keeps no island.)
   let level = s.x * (1.0 + 2.0 * SCAR_ISLAND_EDGE) - SCAR_ISLAND_EDGE;
   s.x = mix(s.x, smoothstep(n - SCAR_ISLAND_EDGE, n + SCAR_ISLAND_EDGE, level), shows_at(SCAR_ISLAND_M, p.e));
-  s.z = clamp(ASH_COVER * s.z * mix(ASH_LOW, ASH_HIGH, p.hollow), 0.0, 1.0);
+  let far = ease(ASH_FAR_E.x, ASH_FAR_E.y, p.e);
+  let mottle = 0.5 + 0.5 * ragged(p.at * vec2f(1.0 / ASH_STREAK, 1.0), p.e, ASH_MOTTLE_M / ASH_STREAK, 3, ASH_MOTTLE_NOISE);
+  s.z = clamp(ASH_COVER * s.z * mix(ASH_LOW, ASH_HIGH, p.hollow) * mix(1.0, ASH_FAR * (0.3 + 1.4 * mottle), far), 0.0, 1.0);
   s.w = clamp(s.w * (1.0 + SCORCH_PATCHY * (1.0 - 2.0 * n)), 0.0, 1.0);
   let near = shows_at(CHAR_PHOTO_M, p.e);
   var char_rgb = CHAR;

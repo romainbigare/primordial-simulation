@@ -139,7 +139,13 @@ fn scar_age(at: vec2f, rank: vec2f) -> f32 {
 const BURN_PATCH_M = 600.0; const BURN_NOISE = 91;
 
 // The patches' number at point `at` seen at `e` m a pixel, and the spread a share read on it takes (`meet_noise`).
-fn burn_rank(at: vec2f, e: f32) -> vec2f { return meet_noise(at, e, BURN_PATCH_M, BURN_NOISE); }
+// Seen from far (a pixel `PATCH_FAR_E.x` to `.y` m, none nearer) its edges are soft, as a burn thins out: the spread of a
+// share read on it is no less than `PATCH_FAR_SPREAD`.
+const PATCH_FAR_E = vec2f(2.0, 8.0); const PATCH_FAR_SPREAD = 0.35;
+fn burn_rank(at: vec2f, e: f32) -> vec2f {
+  let r = meet_noise(at, e, BURN_PATCH_M, BURN_NOISE);
+  return vec2f(r.x, max(r.y, PATCH_FAR_SPREAD * ease(PATCH_FAR_E.x, PATCH_FAR_E.y, e)));
+}
 
 // How far burn k's mean growth has reached when its edge reaches `at`, m (burns.ts `reachAt`): the least over the
 // places it grew from of the ellipse of semi-axes t along the wind and its breadth times t across it, its centre its

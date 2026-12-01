@@ -123,7 +123,8 @@ fn falling(p: vec2f, k: i32, e: f32, time: f32) -> Seen {
   let sa = clamp(dot(p - sh.xy, spath) / (slen * slen), 0.0, 1.0);
   let sd = length(p - sh.xy - sa * spath);
   let swide = rh * (TRAIL_WIDE.x + 0.5 * TRAIL_WIDE.y) * (1.0 + 2.0 * sa);
-  out.cover = vec4f(0.0, 0.0, 0.0, TRAIL_SHADOW * exp(-sd * sd / (swide * swide)) * (1.0 - ease(0.2, 0.6, sa)) * ease(0.0, 0.15, u) + 0.35 * exp(-sd * sd / (1.5 * rh * rh)) * (1.0 - ease(0.0, 0.05, sa)) * u);
+  let sn = noise(vec2f(sa * slen / (6.0 * rh), sd / swide * 2.0), NOISE_K + 70 + seed % 8).x;
+  out.cover = vec4f(0.0, 0.0, 0.0, TRAIL_SHADOW * clamp(0.75 + 0.6 * sn, 0.0, 1.3) * exp(-sd * sd / (swide * swide)) * (1.0 - ease(0.2, 0.6, sa)) * ease(0.0, 0.15, u) + 0.35 * exp(-sd * sd / (1.5 * rh * rh)) * (1.0 - ease(0.0, 0.05, sa)) * u);
   let rel = p - h.xy;
   let along = dot(rel, dir);
   let across = dot(rel, side);

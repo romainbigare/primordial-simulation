@@ -102,10 +102,12 @@ fn blast_shape(P: vec3f, b: Blast) -> f32 {
 
 // The density 0..1 at `P` with `oct` octaves of billows: the shape eroded by noise that is the cap's own (it grows with it)
 // and rolls up through it.
-fn blast_density(P: vec3f, b: Blast, oct: i32) -> f32 {
+fn blast_density(P: vec3f, b: Blast, oct: i32) -> f32 { return blast_density_soft(P, b, oct, 0.3); }
+// The same with its edge eased over `soft` of the shape's depth (a shadow's, softer the higher what casts it).
+fn blast_density_soft(P: vec3f, b: Blast, oct: i32, soft: f32) -> f32 {
   let c = vec3f(drift_at(b, P.z), b.zc);
   let q = (P - c) * (BILLOW_CELLS / b.rb) + vec3f(0.0, 0.0, -BILLOW_RISE * b.clock);
-  return ease(0.0, 0.3, blast_shape(P, b) + ERODE * fbm3(q, NOISE_K + 200 + b.seed % 16, oct));
+  return ease(0.0, soft, blast_shape(P, b) + ERODE * fbm3(q, NOISE_K + 200 + b.seed % 16, oct));
 }
 
 // The eye's march through the cloud at ground point `rel` (m from the strike) as the map draws it, at `e` m a pixel: what
@@ -154,13 +156,13 @@ fn blast_shadow(rel: vec2f, b: Blast) -> f32 {
   // (The nearest the ray comes to the cloud's axis between the ground and the cloud's top, m: the cloud is only marched
   // where it can touch it.)
   let along = clamp(-dot(rel, slant) / max(dot(slant, slant), 1e-6), 0.0, b.zt);
-  if (length(rel + slant * along) > 1.35 * b.rb + b.flare + length(shower.wind.xy) * b.clock * HIGH_WIND) { return 0.0; }
+  if (length(rel + slant * along) > 2.2 * b.rb + b.flare + length(shower.wind.xy) * b.clock * HIGH_WIND) { return 0.0; }
   let dz = b.zt / f32(MARCH_STEPS);
   let seg = dz / LIGHT.z;
   var tau = 0.0;
   for (var s = 0; s < rolled(MARCH_STEPS); s++) {
     let z = (f32(s) + 0.5) * dz;
-    tau += blast_density(vec3f(rel + slant * z, z), b, 2) * seg;
+    tau += blast_density_soft(vec3f(rel + slant * z, z), b, 3, 0.3 + 0.9 * z / b.zt) * seg;
   }
   return 1.0 - exp(-CLOUD_K * tau / b.rb);
 }
