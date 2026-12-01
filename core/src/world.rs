@@ -60,7 +60,7 @@ pub struct Counters {
     /// and fresh deposits by
     #[serde(skip)]
     pub load_month: Vec<[f32; 2]>,
-    /// Per cell, the level over the sea the sheet of the last surges stood at over its samples, m (0: none), which falls
+    /// Per cell, the level over 0 m the sheet of the last surges stood at over its samples, m (0: none), which falls
     /// in each month's pass (`edit::surge`): what a shell draws the flood's edge by
     #[serde(skip)]
     pub flood: Vec<f32>,

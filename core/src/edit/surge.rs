@@ -1,5 +1,5 @@
 //! A surge of liquid made by an edit (handover.md 11.1: a flood, liquid added): the key liquid laid over the land under
-//! a brush, from the outside node, as a sheet whose surface stands over the sea at the surge's depth at the brush's
+//! a brush, from the outside node, as a sheet whose surface stands over 0 m at the surge's depth at the brush's
 //! centre, less toward its edge, and over the land only as high as that surface reaches (the run-up: the low ground by
 //! the shore floods deep, the high ground not at all). It fills the ground's pores first, and what stands over them
 //! runs down the ground at once, as the edits settle with no time (`flow::settle`). Its head drowns the plants under
@@ -12,7 +12,7 @@ use std::collections::BTreeMap;
 
 /// A share of a cell's ground under this is not made a patch of drowned plants: it would only crowd the cell's patches.
 const DROWN_LEAST: f64 = 0.01;
-/// The share of a surge's level over the sea that stays over a cell after each month's pass (`Counters::flood`): the
+/// The share of a surge's level over 0 m that stays over a cell after each month's pass (`Counters::flood`): the
 /// flood's recession, which the page draws the sheet's edge by.
 pub(crate) const FLOOD_KEPT: f32 = 0.5;
 /// What the liquid of a surge carries, g/m³: a flood is thick with the mud it scoured (a muddy flood carries some tens
@@ -20,7 +20,7 @@ pub(crate) const FLOOD_KEPT: f32 = 0.5;
 const FLOOD_LOAD: f32 = 400.0;
 
 /// A land sample a surge floods (`World::surge`): its place among the samples, its cell, its centre in squares, its
-/// distance from the brush's centre in radii, its height over the sea, m, and the depth of the surge's sheet over it
+/// distance from the brush's centre in radii, its height over 0 m, m, and the depth of the surge's sheet over it
 /// (its head), m.
 pub(super) struct Flooded {
     pub k: usize,
@@ -39,7 +39,7 @@ struct Drowned {
 }
 
 impl World {
-    /// A surge of the key liquid at the brush `b`, its surface standing `Config::edit_runup` × `depth` m over the sea at the brush's centre, by
+    /// A surge of the key liquid at the brush `b`, its surface standing `Config::edit_runup` × `depth` m over 0 m at the brush's centre, by
     /// `falloff` of that at a distance d from it (in radii; as `heat`). Over each covered land sample it is as deep as
     /// its surface stands over the ground there, its head (`Flooded`: none where the ground is higher). The head h
     /// drowns the share h / (h + `Config::edit_drown_m`) of the plants of the land it covers (`World::drown`; of a

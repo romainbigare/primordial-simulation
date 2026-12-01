@@ -39,7 +39,7 @@ pub struct Config {
     pub edit_bank_m: f64,
     /// Years of the start's wear the ground a stroke of the ground shaped is laid as worn by, years (`World::wear_edits`)
     pub edit_wear_years: f64,
-    /// Height over the sea a surge's surface runs up to at its middle, per m of its depth (`World::surge`)
+    /// Height over 0 m a surge's surface runs up to at its middle, per m of its depth (`World::surge`)
     pub edit_runup: f64,
     /// Ground a surge scours at its middle, m per m of its depth (`World::surge`)
     pub edit_scour: f64,
