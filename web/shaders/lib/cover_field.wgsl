@@ -314,6 +314,14 @@ var<private> across_share: vec2f = vec2f(0.0);
 // way), the edge's patches fingering it into the cells' meeting band, so it meets no cell's edge along a line. Where
 // no cell holds a patch (the field has no patch's layers) no noise is read: the square the point lies in, none of its
 // neighbours'. With `cells` the shares of the cells across are found everywhere (as a mark's foot reads them).
+// Any level above this is a flood patch's (tape/src/stands.rs `NOT_LOW_M`, -1e4, none), and a point is held inside a flood
+// patch no farther than `LOW_REACH_M` m from its level's contour (a flat shore's contour lies kilometres off).
+const NOT_LOW_LEAST_M = -9000.0; const LOW_REACH_M = 400.0; const LOW_SLOPE_LEAST = 0.02;
+// How far inside a flood patch of level `level` a point on ground `g` lies, in squares of `side` m: its height under the
+// level over the ground's slope, the distance to the contour.
+fn low_inside(level: f32, g: Tiled, side: f32) -> f32 {
+  return clamp((level - g.h) / max(length(g.slope), LOW_SLOPE_LEAST), -LOW_REACH_M, LOW_REACH_M) / side;
+}
 struct PatchAt { cell: vec2i, which: i32, share: f32, step: vec2i, across: vec2f, second: f32, near: f32 }
 fn patch_of(at: vec2f, e: f32, cells: bool) -> PatchAt {
   let side = land.map.x;
@@ -344,14 +352,22 @@ fn patch_of(at: vec2f, e: f32, cells: bool) -> PatchAt {
   let b = textureLoad(cover_field_tex, q, PLACES_LAYER + 1, 0);
   // How far inside each patch's reach the point lies, m, and the second's share of the two where they meet
   // (`PATCH_MEET_M`); the patch that takes the more of the point is its own (`which`), the other its `second`.
-  var inside = a.z - length(o - a.xy);
+  // A patch that took its cell's lowest ground (a flood's: its level in `b.z` or `b.w`, tape `NOT_LOW_M` where it did not)
+  // holds the points whose ground lies under that level: how far inside it a point lies is its distance to that
+  // level's contour, along the ground's slope (`low_inside`), in squares; else a circle about its point.
+  let low1 = b.z > NOT_LOW_LEAST_M;
+  let low2 = b.w > NOT_LOW_LEAST_M && b.y > 0.0;
+  var ground = Tiled();
+  if (low1 || low2) { ground = ground_at(at, false); }
+  var inside = select(a.z - length(o - a.xy), low_inside(b.z, ground, side), low1);
   var t = 0.0;
   if (b.y > 0.0) {
-    let deep = b.y - length(o - vec2f(a.w, b.x));
+    let deep = select(b.y - length(o - vec2f(a.w, b.x)), low_inside(b.w, ground, side), low2);
     // (Where the two are equally deep is found on the ground unwarped: the warp's fine noise folds the line between
     // two patches so tightly that the zone about it would shrink to a few metres.)
     let plain = at / side - vec2f(q);
-    let between = (b.y - length(plain - vec2f(a.w, b.x))) - (a.z - length(plain - a.xy));
+    let first_deep = select(a.z - length(plain - a.xy), inside, low1);
+    let between = select(b.y - length(plain - vec2f(a.w, b.x)), deep, low2) - first_deep;
     t = meet(at, e, between * side, PATCH_MEET_M, PATCH_MEET_SOFT, 0.0, 0.0, PATCH_FINGER_M, PATCH_NOISE + 3);
     out.near = 1.0 - abs(2.0 * t - 1.0);
     if (t > 0.0 && t < 1.0) {

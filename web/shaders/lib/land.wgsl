@@ -505,6 +505,8 @@ fn flood_over(at: vec2f) -> f32 {
 // The ground beside a sheet's edge is wet (soaked and darkened) out to `FLOOD_WET_M` m over its surface, the more the
 // nearer, at most `FLOOD_WET` of the way to soaked.
 const FLOOD_WET_M = 4.0; const FLOOD_WET = 0.9;
+// A sheet this shallow, m, is wet ground, not water: it shows as water from `FLOOD_FILM_M` of depth on.
+const FLOOD_FILM_M = 0.05;
 
 // The state at `at`, m from the map's north-west corner, on ground `g` whose bed a channel cuts
 // `cut` m deep there (`depth_in`), whose forms the snow lies by stand `form.x` m over their mean and slope `form.yz`
@@ -548,7 +550,7 @@ fn state_on(at: vec2f, g: Tiled, cs: Corners, cut: f32, form: vec3f, drift: f32)
   var p: State;
   // The sheet of a surge (`flood_over`), and the ground it wets beyond its edge.
   let over_flood = flood_over(at);
-  p.flood = select(0.0, max(over_flood, 0.0), g.h - cut > 0.0);
+  p.flood = select(0.0, max(over_flood - FLOOD_FILM_M, 0.0), g.h - cut > 0.0);
   if (g.water.x > -NO_LIQUID_M && g.water.y > 0.0) {
     // Over the ponds' level, the height counts the more the less of the point is theirs, so a shore's fringe fades out
     // within a texel of the pond's last texel; under it, the depth shallows to none across that texel, so where the
