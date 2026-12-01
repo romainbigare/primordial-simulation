@@ -161,36 +161,53 @@ potential energy of where they lie, so the books close.
   place; Shoemaker 1962), its volume the same. Both go through the outside node in equal amounts, so
   the books close and no ground is made or lost. Then the ground slides till it rests (`World::slid`), what slid laid
   as that same loose ground. The page's Meteor shower adds `Act::Heat` about each impact (wasm `impact`).
-- **A surge of liquid** (`edit::Act::Surge`, `World::surge`, `edit/surge.rs`, `edit/scour.rs`): the key liquid laid over
-  the land under the brush as a sheet whose surface stands `edit_runup` × depth × (1 − (d/r)²)² over 0 m at a distance
-  d from the brush's centre (the run-up: Synolakis 1987). Over a land sample it is as deep as the surface stands over
-  its ground, its head: the low ground by the shore floods deepest, the flood fades inland and ends where the ground
-  rises past the surface. Its heads do four things, in this order:
-  1. **They drown the plants** (`World::drown`): the share h / (h + `edit_drown_m`) of the land they cover; where the ground
-     stands over the surface, up to `SPRAY_REACH` (2) times its level, spray and debris kill `SPRAY_KILL` (0.6) falling
-     to none, so the damage fades inland. The plants die
-     above the ground as in a clearing (`World::clear`), but of the walls of the plants taller than `surface_m` the share
-     `edit_stand` stays standing dead on the new patch (`Patch::snag`, as a flame's dead walls do), the rest lies as
-     remains, and the seeds lying on that ground are washed away. The standing walls stay in the cover, with their heat. The page draws them as bare grey trees (charred
-     only where a burn killed them, `burn_of`).
-  2. **They scour and lay ground** (`World::scour`): a flooded sample of height h under a head has the rank u = h / (h +
-     head) (0 on the shore, 1 at the limit of the run-up). It is scoured by `edit_scour` × head × (1 − u) m, no deeper
-     than the loose ground of its cell, and what was taken is laid as loose ground of the same substances
-     (`World::take_ground`, `World::move_ground`) over the flooded samples by u²: the shore is stripped, and the ground
-     is laid thickest where the flow slows at the limit of the run-up (a flow carries load as the cube of its speed:
-     Soulsby 1997). No ground is made or lost. The samples are built again over it (`flow::build::reshape`).
-  3. **The liquid is laid and stands** (`flow::lay_sheet`): the pores fill first, and what stands over them stays over
-     the ground as a **sheet** (`State::sheet`, saved, m³ a cell), at a level over the cell's ground by its own curve
+- **A surge of liquid** (`edit::Act::Surge`, `World::surge`, `edit/surge.rs`, `edit/runup.rs`, `edit/scour.rs`,
+  `edit/wrack.rs`): the key liquid a wave of height H brings ashore under the brush.
+  1. **It runs up** (`World::run_up`): over the open liquid under the brush its surface stands `edit_runup` × H ×
+     (1 − (d/r)²)² (d the distance from the brush's centre, r its radius: the wave's sides are lower). From there it
+     runs to each neighbouring sample within `SPAN_RADII` (3) radii, losing height over the way by the friction slope
+     of a bore, n² g D^(−1/3) (Manning's law with the bore's speed √(g D); n `edit_roughness`, D the flow's depth over
+     the bed; Hills and Mader 1997), and reaches a sample where its level stands over the sample's bed. Each sample keeps
+     the highest level that reaches it. A sample's surface is its ground, or the level of the liquid standing over it
+     (the open liquid, a pond); in a channel its bed lies the channel's depth lower (`Physics::channel` of its
+     discharge), so the surge runs deep and far up the rivers, inside their banks, and spills onto the valley floor
+     where its level stands over them: a river's backwater. It runs far over the low ground and stops at the foot of
+     the hills. Over a land sample its head is how far its level stands over the sample's surface.
+  2. **It drowns the plants** (`World::drown`): the roots under a head h stand under the liquid while its sheet drains
+     (as exp(−t / `edit_sheet_days`)), for `edit_sheet_days` × ln(1 + h / `edit_drown_m`), and die at the rate
+     1 / `edit_drown_days` (Kozlowski 1997): the share 1 − (1 + h / `edit_drown_m`)^(−`edit_sheet_days` /
+     `edit_drown_days`) dies (0.55 under 0.3 m, 0.85 under 1 m, 0.98 under 5 m). The plants die above the ground as in
+     a clearing (`World::clear`), but of the walls of the plants taller than `surface_m` the share `edit_stand` stays
+     standing dead on the new patch (`Patch::snag`, as a flame's dead walls do), the rest lies as remains, and the seeds
+     lying on that ground are washed away. The standing walls stay in the cover, with their heat. The page draws them
+     as bare grey trees (charred only where a burn killed them, `burn_of`).
+  3. **It scours and lays ground** (`World::scour`): a flooded sample has the rank u = surface / level (0 on the shore,
+     1 at the limit of the run-up). It is scoured by `edit_scour` × head × (1 − u) m, no deeper than the loose ground of
+     its cell, and what was taken is laid as loose ground of the same substances (`World::take_ground`,
+     `World::move_ground`) over the flooded samples by u²: the shore is stripped, and the ground is laid thickest where
+     the flow slows at the limit of the run-up (a flow carries load as the cube of its speed: Soulsby 1997). No ground
+     is made or lost. The samples are built again over it (`flow::build::reshape`).
+  4. **It lays a debris line** (`World::wrack`): the dead that lie are carried to the limit of the run-up, the flooded
+     samples beside land it did not flood, each cell's by the limit's area and by exp(−d / ℓ) (d from the cell's
+     centre, ℓ the flood's spread about it), so most land on the limit nearest them (Szczuciński 2012). They go
+     through the outside node from the ground of the cell they died on to the ground of the cell they are laid on,
+     substance by substance.
+  5. **The liquid is laid and stands** (`flow::lay_sheet`): each cell takes the volume of the heads over its samples
+     from the outside node, at its ground temperature. The pores fill first, and what stands over them stays over the
+     ground as a **sheet** (`State::sheet`, saved, m³ a cell), at a level over the cell's ground by its own curve
      (`flow::sheet_levels`), through the edits' settles (the runoff's pass over no time keeps it). The soil takes what it
-     can in the month's air steps (`drain::sink`); each month's pass (the runoff over a month's time) sends the share 1 − exp(−month / `edit_sheet_days`) of what is
-     left down the samples' ways to the hollows, the streams and the sea, and the sheet ends. Life reads the cell's
-     land (`contract::land`) with the sheet standing, so plants under it drown by the laws of their own cells.
-     `World::settle` answers each cell a sheet stands over and its depth (`Settled::flooded`).
-  4. **The channels swell by the pass**: the month's pass sends the sheet down the samples' ways, summed as every pass
-     sums what runs (`World::discharge`), so the channels carry it and its load as any run-off.
-  The page draws the sheet from the cell's level (the table's last number, `flow::sheet_levels`) over the ground, muddy
-  (`FLOOD_LOAD_G` of the page); the cells carry the mud laid (`Counters::load_month`).
-  The live page's Tsunami lays one surge a wave (wasm `surge`).
+     can in the month's air steps (`drain::sink`); each month's pass (the runoff over a month's time) sends the share 1 −
+     exp(−month / `edit_sheet_days`) of what is left down the samples' ways to the hollows, the streams and the sea, and
+     a cell's sheet ends once it is thinner than `SHEET_LEAST_M` (1 cm) on its mean. `World::settle` answers each cell a
+     sheet stands over and the depth of the sheet on its mean
+     (`Settled::flooded`).
+  6. **The channels swell**: the month's pass sends the sheet down the samples' ways, summed as every pass sums what
+     runs (`World::discharge`), so the channels carry it and its load as any run-off, thick with mud (`SHEET_LOAD_G`).
+     While it drains, each channel it runs through carries the sheet at its volume over `edit_sheet_days`, and swells
+     to that channel (`flow::flood_channels`).
+  For the page: the cells keep the ground laid and the sheet's mud (`Counters::load_month`), and the samples reached
+  the depth the surge stood to and the dead laid on them (`Counters::flood`), until its sheet ran off. The wasm
+  `flood` hands both, with the swollen channels. The live page's Tsunami lays one surge a wave (wasm `surge`).
 - **Settling** (`World::settle`): what an edit starts that the laws treat as instant in a month runs at once, with no
   time on the clock. Where the ground was shaped: (a) it is worn (`World::wear_edits`, `World::worn`, `space/shaped.rs`)
   as the start's wear would after `edit_wear_years`: the terrain's swells (`terrain::swells`) by how far each sample

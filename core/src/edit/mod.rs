@@ -10,9 +10,11 @@ mod brush;
 mod heat;
 mod basin;
 mod impact;
+mod runup;
 mod scour;
 mod shape;
 mod surge;
+mod wrack;
 
 pub use brush::{falloff, Brush, Under};
 
