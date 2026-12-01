@@ -41,6 +41,17 @@ impl Relief {
         }
         self.laid[k] += m;
     }
+    /// `m` m laid on sample `k` of `n` samples by a flow an edit made (a surge's sheet of what it scoured, `World::scour`):
+    /// as the load lays it (`lay`), loose ground that settled, but in the samples at their next build at once (`built`,
+    /// as a build takes it; `flow::build::reshape` after the edits), so no build finds it piled at a mouth (`since`).
+    pub fn lay_built(&mut self, k: usize, m: f64, n: usize) {
+        self.lay(k, m, n);
+        if self.built.len() != n {
+            self.built.resize(n, 0.0);
+        }
+        self.built[k] += m;
+        self.due = true;
+    }
     /// At most `m` m taken from sample `k`'s relief, never under none: what was taken, m.
     pub fn take(&mut self, k: usize, m: f64) -> f64 {
         let Some(at) = self.laid.get_mut(k) else { return 0.0 };

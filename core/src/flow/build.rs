@@ -51,7 +51,8 @@ pub fn reshape(w: &mut World) {
         super::scratch::refresh(w, s);
         let old = w.terrain_samples();
         let from = anew(w, s, &old);
-        reroute(w, (&old, &w.terrain_samples()), &from);
+        let full = spilling(w, s);
+        reroute(w, (&old, &w.terrain_samples()), (&from, &full));
         super::book_by(w, s, Some(crate::store::Boundary::Outside));
     });
     after(w);
@@ -64,10 +65,12 @@ pub fn reshape(w: &mut World) {
 /// keep what reaches them. A pond that keeps its pass (it came from a pond of `old` with that pass, `came_from`) lets
 /// over it what it did, which stays in what its pass adds of its own; every other pond passes on what comes into it
 /// from its pass, as a mean over the years does (a body fills first, then spills, and then all that comes in runs
-/// through), and a pond of `old` that no pond keeps the pass of no longer lets anything over it: what came into it (what
+/// through) once its body is full (`full`, `spilling`): a hollow the edits made that its liquid does not fill, a crater
+/// or a pit, or a valley dammed, takes all that comes into it till it fills, and the channels past its pass run dry;
+/// and a pond of `old` that no pond keeps the pass of no longer lets anything over it: what came into it (what
 /// reached its samples), at most what its pass adds of its own, is taken off that pass. So what a pond passes on is
 /// counted once. `from`: the pond of `old` each pond of `new` came from (`came_from`).
-fn reroute(w: &mut World, (old, new): (&Samples, &Samples), from: &[u32]) {
+fn reroute(w: &mut World, (old, new): (&Samples, &Samples), (from, full): (&[u32], &[bool])) {
     let n = old.h.len();
     if w.discharge.len() != n || new.h.len() != n {
         return;
@@ -98,7 +101,7 @@ fn reroute(w: &mut World, (old, new): (&Samples, &Samples), from: &[u32]) {
     for &k in new.order.iter().rev() {
         let k = k as usize;
         if let Some(ps) = at_pass.get(&k) {
-            ps.iter().for_each(|&p| q[k] += into[p]);
+            ps.iter().filter(|&&p| full[p]).for_each(|&p| q[k] += into[p]);
         }
         if new.pond[k] != NONE {
             into[new.pond[k] as usize] += q[k];
@@ -134,6 +137,27 @@ fn after(w: &mut World) {
     w.rise_south = w.rise_at_build();
 }
 
+/// Whether the body of each pond of the samples as built stands full to its pass (`body_levels`, `basin::spills`), by
+/// the ponds' numbers; a pond of no body as full (all it gets runs on).
+fn spilling(w: &World, s: &Scratch) -> Vec<bool> {
+    let mut full = vec![true; w.terrain_samples().ponds.len()];
+    for (body, level) in s.bodies.list.iter().zip(body_levels(w, s)) {
+        full[body.pond as usize] = super::basin::spills(level, body.level);
+    }
+    full
+}
+
+/// Each body's level: what its parts hold (the saved state) at one level over their samples (`level::level_over`), each
+/// cell's at its ground found from its amounts (`World::ground_z`), no higher than its pass; so a loaded world finds
+/// the same, as it reads no cache of the run.
+fn body_levels(w: &World, s: &Scratch) -> Vec<f64> {
+    s.bodies.list.iter().map(|body| {
+        let parts: Vec<(&super::curve::Part, f64)> = body.cells.iter().zip(&body.part).map(|(&i, &q)| (&s.curves[i as usize].parts[q], w.ground_z(i as usize))).collect();
+        let held: f64 = body.cells.iter().zip(&body.part).map(|(&i, &q)| s.state.held[i as usize].m3[q]).sum();
+        super::level::level_over(&parts, held).min(body.level)
+    }).collect()
+}
+
 /// The load piled at the mouths since the last build (what was laid on the samples of the bodies since, `Relief::since`)
 /// laid out as lobes on the samples as last built (`Terrain::lobes_of`, `delta::lobes`): each body's liquid at its
 /// level now (from what its parts hold), the samples of its liquid its pond's (a lobe stays in its
@@ -145,14 +169,7 @@ fn after(w: &mut World) {
 /// most what it holds loose (the rest stays, for the offsets); it mixes into the cell it reaches (`runoff::mix`).
 fn lay(w: &mut World, s: &mut Scratch, samples: &Samples) {
     let (n, b) = (samples.h.len(), &s.bodies);
-    // Each body's level: what its parts hold (the saved state) at one level over their samples (`level::level_over`),
-    // each cell's at its ground found from its amounts (`World::ground_z`), no higher than its pass; so a loaded world
-    // finds the same, as it reads no cache of the run.
-    let levels: Vec<f64> = b.list.iter().map(|body| {
-        let parts: Vec<(&super::curve::Part, f64)> = body.cells.iter().zip(&body.part).map(|(&i, &q)| (&s.curves[i as usize].parts[q], w.ground_z(i as usize))).collect();
-        let held: f64 = body.cells.iter().zip(&body.part).map(|(&i, &q)| s.state.held[i as usize].m3[q]).sum();
-        super::level::level_over(&parts, held).min(body.level)
-    }).collect();
+    let levels = body_levels(w, s);
     let body: Vec<u32> = (0..n).map(|k| b.at.get(k).copied().unwrap_or(NONE)).collect();
     let level: Vec<f64> = body.iter().map(|&x| if x == NONE { f64::NEG_INFINITY } else { levels[x as usize] }).collect();
     let mut mouths = Vec::new();

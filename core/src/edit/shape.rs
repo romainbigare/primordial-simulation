@@ -9,6 +9,7 @@
 
 use super::Brush;
 use crate::rng::{Purpose, Rng};
+use crate::space::relief::Relief;
 use crate::store::{Boundary, Class, Node};
 use crate::World;
 use std::collections::BTreeMap;
@@ -130,6 +131,12 @@ impl World {
     /// on the samples it lowers first (`lower`), and its samples move by the share it took (`Relief::shape`; all of what
     /// they say where the cell's volume does not change, as where ground slides inside it). Whether any ground moved.
     pub(super) fn move_ground(&mut self, cells: &BTreeMap<usize, Vec<(usize, f64)>>, loose: f64, mix: &[(usize, f64)]) -> bool {
+        self.move_ground_as(cells, (loose, mix), Relief::shape)
+    }
+
+    /// The ground of each cell of `cells` moved as `move_ground` moves it, what its samples moved by written on the
+    /// relief by `mark` (`Relief::shape`: shaped by an edit; `Relief::lay_built`: laid as a flow's load).
+    pub(super) fn move_ground_as(&mut self, cells: &BTreeMap<usize, Vec<(usize, f64)>>, (loose, mix): (f64, &[(usize, f64)]), mark: fn(&mut Relief, usize, f64, usize)) -> bool {
         let s = self.terrain_samples();
         let mut moved = false;
         for (&i, samples) in cells {
@@ -139,7 +146,7 @@ impl World {
             let on_cut = |depth: f64| samples.iter().map(|&(k, dh)| (-dh).clamp(0.0, depth) * s.area(k)).sum::<f64>();
             let got = if v >= 0.0 { self.raise(i, v, loose, mix) } else { -self.lower(i, -v, &on_cut) };
             let share = if v != 0.0 { got / v } else { 1.0 };
-            samples.iter().for_each(|&(k, dh)| self.relief.shape(k, dh * share, s.h.len()));
+            samples.iter().for_each(|&(k, dh)| mark(&mut self.relief, k, dh * share, s.h.len()));
             moved |= got != 0.0;
         }
         moved

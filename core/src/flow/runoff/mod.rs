@@ -145,12 +145,15 @@ pub(super) fn surface(w: &mut World, s: &mut Scratch, (liq, tmin): (&[usize], f6
     // (A sheet thinner than `SHEET_LEAST_M` on its cell's mean is gone: it stands nowhere to be seen.)
     let kept = sheet_kept(w, dt);
     s.state.sheet.iter_mut().zip(w.mesh.cells().area()).for_each(|(m3, a)| *m3 = if *m3 * kept < SHEET_LEAST_M * a { 0.0 } else { *m3 * kept });
-    // (Where the surges stood, their liquid falls as the sheet drains, the same share; what they laid stays.)
-    w.counts.flood.iter_mut().for_each(|f| f.1[0] *= kept as f32);
+    // (Where the surges stood, their liquid falls as the sheet drains, the same share; the dead they laid stay, and
+    // rot as the dead walls standing fall, `Physics::snag_life`.)
+    let rots = (-dt / w.cfg.phys.snag_life).exp() as f32;
+    w.counts.flood.iter_mut().for_each(|f| f.1 = [f.1[0] * kept as f32, f.1[1] * rots]);
     if s.state.sheet.iter().all(|&m3| m3 <= 0.0) {
         s.state.sheet = Vec::new();
-        w.counts.flood = Vec::new();
+        w.counts.flood.iter_mut().for_each(|f| f.1[0] = 0.0);
     }
+    w.counts.flood.retain(|f| f.1[0] > 0.0 || f.1[1] >= WRACK_LEAST_KG);
     book_all(w, s, liq, &[&x, &edge]);
     if !edge.a.is_empty() {
         let heat: f64 = edge.rows.chunks_exact(edge.width).map(|r| r[edge.width - 1]).sum();
@@ -203,6 +206,10 @@ pub(crate) const SHEET_LOAD_G: f32 = 250.0;
 
 /// A cell's sheet thinner than this on its mean, m, is gone.
 const SHEET_LEAST_M: f64 = 0.01;
+
+/// A surge's debris on a sample lighter than this, kg/m², once its sheet ran off, is gone from the flood's record
+/// (`Counters::flood`): a few twigs a m².
+const WRACK_LEAST_KG: f32 = 0.05;
 
 /// The share of a sheet that stays standing over a pass of `dt` seconds (`Config::edit_sheet_days`): all over no time.
 fn sheet_kept(w: &World, dt: f64) -> f64 {

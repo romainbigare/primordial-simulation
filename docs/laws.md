@@ -199,7 +199,9 @@ potential energy of where they lie, so the books close.
      landward and seaward (a flow carries load as the cube of its speed: Soulsby 1997; Jaffe and Gelfenbaum 2007; Goto and
      others 2011). What the land does not take the backwash carries out as suspended load: it settles on the floor of
      the open liquid the surge reached, under the planet's level, by its depth there (all on the land where it reached
-     none). The shore stays stripped. No ground is made or lost. The samples are built again over it
+     none). The shore stays stripped. No ground is made or lost. What it laid is loose ground that settled, as a
+     flow's load lays it (`Relief::lay_built`: in the samples' `loose` and `settled` at once, not shaped), so the soil
+     and the page read it as a deposit; what it scoured is shaped. The samples are built again over it
      (`flow::build::reshape`).
   4. **It lays a debris line** (`World::wrack`): the dead that lie are carried to the limit of the run-up, the flooded
      samples beside land it did not flood, each cell's by the limit's area and by exp(−d / ℓ) (d from the cell's
@@ -222,8 +224,9 @@ potential energy of where they lie, so the books close.
      to that channel (`flow::flood_channels`).
   For the page: the cells keep the ground laid and the sheet's mud (`Counters::load_month`), and the land samples
   flooded (not the open liquid nor a pond, nor a shore scoured under the planet's level) the depth the surge stood to
-  over their channel's bed, falling by the share of the sheet each pass runs off, and the dead laid on them
-  (`Counters::flood`), until its sheet ran off: where its water stands, sample by sample (the cell's one sheet level,
+  over their channel's bed, falling by the share of the sheet each pass runs off (none once it ran off), and the dead
+  laid on them (`Counters::flood`), which rot as the dead walls standing fall (`Physics::snag_life`) and are kept
+  till they are gone: where its water stands and its debris lies, sample by sample (the cell's one sheet level,
   `flow::sheet_levels`, stands over the whole cell, hollows the surge never reached too). The wasm
   `flood` hands both, with the swollen channels. The live page's Tsunami lays one surge a wave (wasm `surge`).
   The page's wave runs up by this one rule: at launch it asks the core for the run-up of the surge it will lay (wasm
@@ -235,7 +238,10 @@ potential energy of where they lie, so the books close.
   moved, then `WORN_STEPS` steps of the start's law, no sample going under where it stood before the edits; what the
   wear takes leaves the world; a basin's ground and an impact's crater are not worn. (b) The samples are built again (`flow::build::reshape`:
   no lobes, the offsets and pond numbers kept, a new `Relief::version`), and what runs through each sample is rerouted
-  down the new ways (`build::reroute`), so a river runs round a raised hill at once. (c) The month's start runs
+  down the new ways (`build::reroute`), so a river runs round a raised hill at once. A new pond whose body does not
+  stand full to its pass (`flow::spills`: a crater, a pit, a dammed valley) passes nothing on from its pass: it takes
+  all that comes into it till the month's passes fill it, and the channel past it runs dry (the page draws a river
+  into such a hollow only as far as it runs down, `tape::Table::discharge`). (c) The month's start runs
   (`month_start`). (d) The liquid settles (`flow::settle`: the runoff's pass over no time; nothing drains, seeps, mixes
   or carries load). Then strikes and added heat burn (`flame::now`, 3c). This is honest because a month's step already
   treats these as one event, and every move goes through the store. The samples' loose ground follows

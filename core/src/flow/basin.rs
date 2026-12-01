@@ -47,6 +47,15 @@ pub(crate) fn dry_at(s: &crate::space::samples::Samples, levels: &[f64], k: usiz
     surface_at(s, levels, k) <= s.h[k]
 }
 
+/// A body is full when its level stands within this of its pass, m: it spills.
+const FULL_M: f64 = 1e-3;
+
+/// Whether a body whose liquid stands at `level` spills over its pass at `pass` (m): it is full, and all that comes into
+/// it runs on over the pass.
+pub fn spills(level: f64, pass: f64) -> bool {
+    level >= pass - FULL_M
+}
+
 impl World {
     /// The level of the liquid of each pond of the terrain's samples (`Samples::ponds`), m, as Flow's last runoff's pass
     /// or full build of the ground's state left it; NaN before Flow first ran.

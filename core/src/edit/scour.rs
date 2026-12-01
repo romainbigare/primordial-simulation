@@ -8,6 +8,7 @@
 //! was taken, substance by substance, so no ground is made or lost.
 
 use super::surge::Flooded;
+use crate::space::relief::Relief;
 use crate::World;
 use std::collections::BTreeMap;
 
@@ -59,9 +60,9 @@ impl World {
             let on_land = if whole > 0.0 { dug.min(most) } else { 0.0 };
             laid = weights.iter().map(|&(k, w)| (k, w * on_land / whole.max(f64::MIN_POSITIVE))).filter(|p| p.1 > 0.0).collect();
             let out: Vec<(usize, f64)> = floor.iter().map(|&(k, d)| (k, d * (dug - on_land) / deep.max(f64::MIN_POSITIVE))).filter(|p| p.1 > 0.0).collect();
-            self.move_ground(&self.cells_of(&laid, across), 1.0, &mix);
+            self.move_ground_as(&self.cells_of(&laid, across), (1.0, &mix), Relief::lay_built);
             laid.iter().for_each(|&(k, m)| *self.laid.entry(k as u32).or_default() += m);
-            self.move_ground(&self.cells_of(&out, across), 1.0, &mix);
+            self.move_ground_as(&self.cells_of(&out, across), (1.0, &mix), Relief::lay_built);
         }
         crate::flow::build::reshape(self);
         laid
