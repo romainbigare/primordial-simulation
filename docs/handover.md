@@ -533,6 +533,43 @@ An action lands at the next step boundary and is saved in the tape as an edit ev
 "200 years later" the player goes on and watches. **Planned:** a save before each action (a file, not a second
 timeline); a "then and now" view against the snapshot of the action's year; "what happened since" as a short story.
 
+### 11.3 How the tools are built (must)
+
+A disaster is never its own physics or its own picture. It is a **composition** of a few shared pieces. Each piece has
+one owner module, one entry point, and one contract. A tool only calls pieces; it never copies one.
+
+**Core: four primitive edits.** Each goes through the law it belongs to. Only the primitives change the world.
+
+| Primitive | Contract: what it takes, what it does | Law |
+|---|---|---|
+| `Act::Heat` | J/m² under a brush. It dries and lights what can burn; the flame law burns it, spreads it, kills plants, and leaves char and dead trunks. | `flame/` |
+| `Act::Ground` (and the crater profile) | A height change under a brush. The ground comes to rest. Moved ground is the same matter, booked by element. | `space/`, `edit/shape.rs` |
+| `Act::Surge` | A level of the key liquid over the land. The flood law lets it stand, drain (infiltration, runoff), swell and spill the channels, drown plants by depth (dead trees stay), and scour and lay loose ground. | flood law (`flow/`, `edit/surge.rs`) |
+| `Act::Clear`, `Act::Plant` | Plants cleared or placed. | `cover/` |
+
+No tool kills plants, adds water or burns anything by itself: it asks a primitive. **`Act::Impact`** is the one
+compound edit. It cuts the crater with the ground primitive. On land it adds heat with `Heat`. In water it adds no
+heat and reports `afloat`, so the page launches waves; the waves that reach a coast call `Surge`.
+
+**wasm: one answer shape.** `brush` answers what the edit did (cells, reasons, `afloat`). `settle` answers what the
+laws did (burnt cells and times, flooded cells and depths, the ground moved). The page draws from these answers and
+from the world's own state, never from its own guess.
+
+**Page: five shared looks.** Each owns its files. A tool's own module draws only what exists nowhere else.
+
+| Look | Owner files | Contract | Used by |
+|---|---|---|---|
+| Fire | `fire.ts`, `burns.ts`, `brush-fire.ts`, `lib/flame.wgsl`, `lib/burn.wgsl`, `lib/fire.wgsl` | It draws flames, embers, hot ground glow, smoke, char and ash from the core's burnt cells and heat. | Fire, Meteor (the scorch, the burning rim, the glowing crater floor) |
+| Wave at sea | `god-wave.ts`, `brush-wave.ts`, `wave.wgsl` | `launch` takes a front (straight, toward a coast) or a ring (from a point), and a height. It plays the wave over the sea and calls back on arrival at each coast. It ends at the shore. | Tsunami, Meteor in water |
+| Flood | `lib/flood.wgsl` and its page module | It draws all liquid over land, moving (the run-up) or standing, from depth and speed. | Tsunami, Meteor in water, Lake |
+| Ground | `ground.ts`, `tape/src/ground/` | It draws the world's ground: crater relief, ejecta, mud, sand. New tiles in view swap together, never one by one. No tool lays a picture on the ground. | every tool |
+| Jolt | `God.shake`, one flash/bloom helper | It shakes the map and flashes the screen by strength. | Meteor, Tsunami |
+
+**Tool modules own only their own moment.** The meteor (`meteor.ts`, `brush-meteor.ts`, `meteor.wgsl`) owns the fall,
+the blast (flash, fireball, dust cloud, shock ring) and the splash and steam over water. Then it calls the core
+impact, the Fire look for what burns, `launch` (ring) when afloat, and the Jolt. The Tsunami owns its timing and
+hands the front to `launch`; the Fire tool owns its brush.
+
 ---
 
 ## 12. Engineering
