@@ -992,3 +992,18 @@ fn a_later_wave_of_one_train_lays_less_than_a_later_event() {
     let (in_train, after) = (laid(&train, &was), laid(&later, &was));
     assert!(in_train < 0.9 * after, "the second wave of the train laid {in_train} m in all, a later event {after} m");
 }
+
+/// Two floods of a cell, the first drowning nearly all its land: the first's patch of the drowned takes all the land
+/// samples and the second's is left none (`inside::patch_ground`), which holds no sample and no level.
+#[test]
+fn a_flood_patch_left_no_land_holds_none() {
+    let mut w = small_world();
+    worldgen::life::soil(&mut w, &worldgen::chemistry0().1.soil);
+    let i = inland(&w);
+    worldgen::testkit::cover(&mut w, i, 30.0);
+    let low = Some(pcore::cover::Footprint::Low);
+    assert!(w.drown(i, 0.9999, low).is_some() && w.drown(i, 0.0001, low).is_some());
+    let (g, c) = (pcore::inside::patch_ground(&w, i), w.life.cover(i));
+    let last = c.patch_count() - 1;
+    assert!(c.patches[last].foot == low && g.of.iter().all(|&p| p as usize != last) && g.level[last].is_none(), "the last flood's patch holds ground");
+}
