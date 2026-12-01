@@ -166,6 +166,7 @@ const SMOKE_LIT = 0.5; const SMOKE_LIT_M = 400.0;
 const SMOKE_TEXTURE_M = 900.0; const SMOKE_BILLOWS = 3.0; const SMOKE_GAPS = vec2f(0.5, 1.6);
 // Its texture is drawn out along the wind into streaks `SMOKE_STREAK` times as long as wide, and has a mottle `SMOKE_MOTTLE`
 // times finer than its billows, `SMOKE_MOTTLE_SHARE` as strong: smoke seen from above lies in soft streaks, not blobs.
+const SMOKE_COLUMN_MOST = 0.25; const SMOKE_WIND = vec2f(4.0, 1.0);
 const SMOKE_STREAK = 4.0; const SMOKE_MOTTLE = 4.0; const SMOKE_MOTTLE_SHARE = 0.25;
 
 // What a fire line gives at `at`, its flames `len` m long over a zone `depth` m deep, seen at `e` m a pixel at time
@@ -301,11 +302,14 @@ fn burn_line(at: vec2f, blur_m: f32, e: f32, fine: bool) -> BurnLine {
   light += vec4f(glow * GLOW_RGB, 0.0);
   // The smoke over it all, far: its column's depth, drawn thicker (`SMOKE_EARTH`); its texture moves with the wind.
   let col = smoke_at(at);
-  let drift = at - f.wind * time;
-  let wind_dir = f.wind / max(length(f.wind), 1e-3);
+  // (Its texture drifts with one wind for all the map: the squares' own winds, times a long time, would shear it at their edges.)
+  let drift = at - SMOKE_WIND * time;
+  let wind_dir = normalize(SMOKE_WIND);
   let streaked = vec2f(dot(drift, wind_dir) / SMOKE_STREAK, dot(drift, vec2f(-wind_dir.y, wind_dir.x))) / SMOKE_TEXTURE_M;
   let rough = 1.6 * ease(SMOKE_GAPS.x, SMOKE_GAPS.y, 0.55 + 0.6 * noise(streaked, 21).x + 0.35 * noise(SMOKE_BILLOWS * streaked, 22).x + SMOKE_MOTTLE_SHARE * noise(SMOKE_BILLOWS * SMOKE_MOTTLE * streaked, 23).x);
-  let smoke = 1.0 - exp(-EXTINCTION * col.x * SMOKE_EARTH * max(rough, 0.0));
+  // (A thick column does not make the smoke a step at its texture's edge: its depth is held soft under `SMOKE_COLUMN_MOST`, g/m², so the texture's billows set how much shows.)
+  let depth = SMOKE_COLUMN_MOST * (1.0 - exp(-col.x / SMOKE_COLUMN_MOST));
+  let smoke = 1.0 - exp(-EXTINCTION * depth * SMOKE_EARTH * max(rough, 0.0));
   let tone = mix(mix(SMOKE_YOUNG_RGB, SMOKE_RGB, ease(0.0, SMOKE_YOUNG_M, col.y)), GLOW_RGB, SMOKE_LIT * exp(-col.y / SMOKE_LIT_M));
   // The smoke stands some hundreds of metres up: close to the ground the map draws what is under it, the smoke fading
   // out as a pixel takes from `SMOKE_NEAR_E.y` down to `SMOKE_NEAR_E.x` m. The plume of the flames is drawn over it, and under them.
