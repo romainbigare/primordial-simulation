@@ -22,7 +22,7 @@ fn surge_at(q: vec2f, side: f32, layer: i32, e: f32, way: mat2x2f) -> vec4f {
 // paler water), plumes of silt (paler and darker brown streaks that eddies bend), long lines where the current converges
 // that gather foam and rafts of sticks, and the sky's brightness across it. Its small ripples vary in size and way.
 const FLOOD_TINT = vec3f(1.25, 1.0, 0.72); const FLOOD_RIPPLE = 0.9; const FLOOD_GLOSS = 0.9;
-const FLOOD_FAR_RGB = vec3f(0.24, 0.18, 0.125); const FLOOD_WOOD_RGB = vec3f(0.13, 0.1, 0.065); const FLOOD_DRIFT = vec2f(0.6, 0.8);
+const FLOOD_WOOD_RGB = vec3f(0.13, 0.1, 0.065); const FLOOD_DRIFT = vec2f(0.6, 0.8);
 // The size, m, of the slicks (two scales), of the plumes (along the current and across it, two scales) and of the lines
 // that gather foam and sticks (along and across).
 const PLUME_PX = 14.0;
@@ -51,9 +51,7 @@ fn flood_over_water(water: vec3f, p: Spot) -> vec3f {
   let calm = mix(1.2, 0.18, slick);
   let ripple = sqrt(0.5 * SEA_MSS * FLOOD_RIPPLE) * size * calm * (spin * surf.xy);
   let mirror = FLOOD_GLOSS * mix(1.0, 2.4, slick) * sky * surface_seen(ripple, MAP_VIEW, SEA_MSS * FLOOD_RIPPLE * calm * (1.0 - waves_shown(p.e)));
-  // From far the sheet is the warm brown it is from near, not the sky its small waves would mirror from afar.
-  let far = ease(2.0, 10.0, p.e);
-  var rgb = mix(water * FLOOD_TINT, FLOOD_FAR_RGB, far) * silt + mix(mirror, 0.15 * mirror, far);
+  var rgb = water * FLOOD_TINT * silt + mirror;
   // Lines where the current converges, parallel to it, thin (none from far, where they would be a haze): some gather
   // foam, some rafts of sticks in clusters.
   let lines = 1.0 - ease(2.0, 8.0, p.e);
@@ -62,16 +60,19 @@ fn flood_over_water(water: vec3f, p: Spot) -> vec3f {
   let bend = 26.0 * noise(vec2f(along / 130.0, 0.37), NOISE_K + 73).x + 9.0 * noise(vec2f(along / 38.0, 0.81), NOISE_K + 74).x;
   let wander = side + bend;
   let swell = 0.6 + 0.8 * (0.5 + 0.5 * noise(vec2f(along / 60.0, side / 30.0), NOISE_K + 75).x);
-  let width = swell * (0.05 + 0.5 * p.e / LINE_SIZE_M.y);
+  let width = swell * (0.016 + 0.35 * p.e / LINE_SIZE_M.y);
   let r1 = noise(vec2f(along / LINE_SIZE_M.x, wander / LINE_SIZE_M.y), NOISE_K + 69).x;
   let r2 = noise(vec2f((along + 0.4 * wander) / (0.7 * LINE_SIZE_M.x), wander / (1.5 * LINE_SIZE_M.y)), NOISE_K + 70).x;
   let l1 = 1.0 - ease(0.4 * width, width, min(abs(r1), abs(r2) + 0.1));
   let l2 = 1.0 - ease(0.4 * width, width, min(abs(r2), abs(r1) + 0.15));
-  let foam = l1 * ease(0.0, 0.6, noise(vec2f(along / 28.0, wander / 9.0), NOISE_K + 71).x) * lines;
+  // Foam is lace: a thin, faint filament that fades in and out along its line and breaks up into ragged flecks.
+  let broken = ease(0.15, 0.65, noise(vec2f(along / 22.0, wander / 9.0), NOISE_K + 71).x);
+  let lace = ease(-0.15, 0.55, noise(p.at / 0.45, NOISE_K + 76).x + 0.6 * noise(p.at / 0.13, NOISE_K + 77).x);
+  let foam = l1 * broken * mix(1.0, lace, shows_at(0.45, p.e)) * lines;
   let sticks = dot(surge_at(p.at, DEBRIS_M, 2, p.e, mat2x2f(1.0, 0.0, 0.0, 1.0)).rgb, vec3f(1.0 / 3.0));
   let cluster = ease(0.0, 0.6, noise(vec2f(along / 18.0, wander / 5.0), NOISE_K + 72).x);
   let raft = l2 * cluster * (0.35 + 0.65 * ease(0.15, 0.25, sticks)) * lines;
-  rgb = mix(rgb, FLOOD_FOAM_RGB * (0.55 + 0.2 * sky), 0.5 * foam);
+  rgb = mix(rgb, FLOOD_FOAM_RGB * (0.55 + 0.2 * sky), 0.3 * foam);
   rgb = mix(rgb, FLOOD_WOOD_RGB * (0.5 + 3.0 * sticks), 0.85 * raft);
   return flood_lines(rgb, p.at, p.depth, p.e, 0.1, max(foam, raft));
 }
