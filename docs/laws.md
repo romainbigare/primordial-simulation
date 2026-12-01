@@ -152,6 +152,12 @@ potential energy of where they lie, so the books close.
   The key liquid fills the pond to its pass, with what the pores under it lack (`flow::pores_lack`), from the outside
   node at the ground's temperature, poured into each cell's part of that pond (`flow::pour`); none where the floor opens
   to the sea. What pores and other liquid took is poured again, at most `TOP_UPS` times.
+- **A surge of liquid** (`edit::Act::Surge`, `World::surge`, `edit/surge.rs`): the key liquid laid over the land under
+  the brush, (1 − (d/r)²)² of its depth at the centre, each cell taking its samples' share times its share of land,
+  from the outside node at the ground's temperature. It settles at once (`flow::settle`): the pores fill first, what
+  stands over them runs down into the hollows, which hold it to their passes, and on to the sea. The live page's
+  Tsunami lays one surge a wave and, when its stroke ends, clears the share of each land cell its waves covered
+  (`Act::Clear`: the plants die above the ground and lie as remains).
 - **Settling** (`World::settle`): what an edit starts that the laws treat as instant in a month runs at once, with no
   time on the clock. Where the ground was shaped: (a) it is worn (`World::wear_edits`, `World::worn`, `space/shaped.rs`)
   as the start's wear would after `edit_wear_years`: the terrain's swells (`terrain::swells`) by how far each sample
