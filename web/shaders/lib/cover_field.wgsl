@@ -317,10 +317,10 @@ var<private> across_share: vec2f = vec2f(0.0);
 // Any level above this is a flood patch's (tape/src/stands.rs `NOT_LOW_M`, -1e4, none), and a point is held inside a flood
 // patch no farther than `LOW_REACH_M` m from its level's contour (a flat shore's contour lies kilometres off).
 const NOT_LOW_LEAST_M = -9000.0; const LOW_REACH_M = 400.0; const LOW_SLOPE_LEAST = 0.02;
-// How far inside a flood patch of level `level` a point on ground `g` lies, in squares of `side` m: its height under the
+// How far inside a flood patch of level `level` a point on ground `g` (height, slope east and south) lies, in squares of `side` m: its height under the
 // level over the ground's slope, the distance to the contour.
-fn low_inside(level: f32, g: Tiled, side: f32) -> f32 {
-  return clamp((level - g.h) / max(length(g.slope), LOW_SLOPE_LEAST), -LOW_REACH_M, LOW_REACH_M) / side;
+fn low_inside(level: f32, g: vec3f, side: f32) -> f32 {
+  return clamp((level - g.x) / max(length(g.yz), LOW_SLOPE_LEAST), -LOW_REACH_M, LOW_REACH_M) / side;
 }
 struct PatchAt { cell: vec2i, which: i32, share: f32, step: vec2i, across: vec2f, second: f32, near: f32 }
 fn patch_of(at: vec2f, e: f32, cells: bool) -> PatchAt {
@@ -357,8 +357,8 @@ fn patch_of(at: vec2f, e: f32, cells: bool) -> PatchAt {
   // level's contour, along the ground's slope (`low_inside`), in squares; else a circle about its point.
   let low1 = b.z > NOT_LOW_LEAST_M;
   let low2 = b.w > NOT_LOW_LEAST_M && b.y > 0.0;
-  var ground = Tiled();
-  if (low1 || low2) { ground = ground_at(at, false); }
+  var ground = vec3f(0.0);
+  if (low1 || low2) { ground = tile_height_at(at); }
   var inside = select(a.z - length(o - a.xy), low_inside(b.z, ground, side), low1);
   var t = 0.0;
   if (b.y > 0.0) {

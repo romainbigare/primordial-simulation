@@ -321,6 +321,15 @@ fn ground_at(at: vec2f, spline: bool) -> Tiled {
   return Tiled(mix(under.h, shown.h, w), mix(under.slope, shown.slope, w), mix(under.twi, shown.twi, w), mix(under.d, shown.d, w), mix(under.d_slope, shown.d_slope, w), shown.channel, shown.ends, mix(under.water, shown.water, w), mix(under.sd, shown.sd, w), shown.along, shown.lean, shown.texel);
 }
 
+// The height of the ground at `at`, m, and its slope east and south, from its tile alone (`ground_at` without what edits
+// moved since, and with no fade from the tile before it): for what reads no more of the flows (cover_field.wgsl `patch_of`).
+fn tile_height_at(at: vec2f) -> vec3f {
+  let page = page_at(at);
+  if (page.x < 0.0) { return vec3f(blended(GROUND, corners(at / land.map.x)).x, 0.0, 0.0); }
+  let t = read_tile(i32(page.x), textureLoad(tile_of, vec2i(i32(page.x), 0), 0), at, false);
+  return vec3f(t.h, t.slope);
+}
+
 // How far edits moved the ground at `at` since the samples the page's ground is made of, m, through the samples'
 // centres as a B-spline (draw.wgsl `b_spline`: no sample's square shows in the shading), and its slope east and south.
 fn moved_at(at: vec2f) -> vec3f {
