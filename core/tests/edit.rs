@@ -699,8 +699,8 @@ fn an_impact_cuts_a_bowl_and_lays_its_rim() {
 }
 
 /// A surge (`Act::Surge`) drowns the plants under it and moves ground: the cover of a cell at its centre falls (by the
-/// share the brush covers of it, by the share its head drowns), the ground it scoured is laid again (the edits shaped no ground in all: what is taken is
-/// laid, substance by substance), some samples are lower and some higher, a pulse of the liquid runs down the rivers
+/// share the brush covers of it, by the share its head drowns), the ground it scoured is laid again (the edits shaped
+/// no ground in all: what is taken is laid, substance by substance), some samples are lower and some higher, a pulse of the liquid runs down the channels
 /// (`World::discharge`), and the books are kept.
 #[test]
 fn a_surge_drowns_the_plants_and_lays_again_the_ground_it_scoured() {
@@ -710,13 +710,13 @@ fn a_surge_drowns_the_plants_and_lays_again_the_ground_it_scoured() {
     worldgen::testkit::cover(&mut w, i, 2.0);
     let mass = |w: &World| w.life.cover(i).mol.iter().flatten().sum::<f64>();
     let [x0, y0, x1, y1] = w.map.bounds(i);
-    let (books, before, river) = (Books::now(&w), mass(&w), w.discharge.iter().map(|&q| q as f64).sum::<f64>());
+    let (books, before, flux) = (Books::now(&w), mass(&w), w.discharge.iter().map(|&q| q as f64).sum::<f64>());
     assert_eq!(w.edit(&[Edit { place: [(x0 + x1) / 2.0, (y0 + y1) / 2.0], act: Act::Surge { radius_m: 0.4 * w.map.side, depth_m: 25.0 } }]), [true]);
     books.assert_kept(&w, 1e-9);
     assert!(mass(&w) < 0.8 * before, "the plants of the cell weigh {} of {before}", mass(&w));
     assert!(shaped(&w).abs() < 1e-6 * w.map.side.powi(2), "the ground moved made or lost {} m3", shaped(&w));
     assert!(w.relief.shaped.iter().any(|&m| m < 0.0) && w.relief.shaped.iter().any(|&m| m > 0.0), "ground was scoured and laid");
-    assert!(w.discharge.iter().map(|&q| q as f64).sum::<f64>() > river, "the rivers swelled");
+    assert!(w.discharge.iter().map(|&q| q as f64).sum::<f64>() > flux, "the channels swelled");
 }
 
 /// A flood kills plants like a clearing, but the walls of the tall ones stand dead (`World::drown`, `Config::edit_stand`

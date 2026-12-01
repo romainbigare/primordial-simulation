@@ -1,6 +1,6 @@
 //! The ground a surge moves (handover.md 11.1): its head scours the low ground, where it runs deepest over it, and what
 //! it took is laid on the high ground, where it slows and drops its load (Soulsby 1997: a flow carries load as the cube
-//! of its speed, which falls as the water shoals). What is scoured is loose ground only, and it goes through the
+//! of its speed, which falls as the liquid shoals). What is scoured is loose ground only, and it goes through the
 //! outside node (`take_ground`, `move_ground`) in the amounts it was taken, substance by substance, so no ground is
 //! made or lost.
 
