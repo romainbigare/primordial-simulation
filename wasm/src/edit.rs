@@ -10,7 +10,7 @@ use pcore::World;
 use serde_json::json;
 
 /// A stroke of the brush under way: where it plants, and the starting kind (planted when it ends, `Live::settle`); where
-/// its surges reached (their plants wrecked when it ends, `Live::wreck`); the make of the loose ground it lays where it raises the ground (`World::draw_make`), the world as it was before it
+/// its surges and the blankets of its impacts reached (their plants wrecked when it ends, `Live::wreck`); the make of the loose ground it lays where it raises the ground (`World::draw_make`), the world as it was before it
 /// began, whether one of its edits was made (then that world is the one an undo puts back), and the samples its paints
 /// may have moved.
 pub(crate) struct Stroke {
@@ -182,11 +182,13 @@ const IMPACT_HEAT_RADII: f64 = 2.5;
 /// The heat an impact adds at its centre, J/m² (less toward the edge, `Act::Heat`): far more than lights the wettest
 /// remains (the core adds no more than lights them: core/src/edit/heat.rs).
 const IMPACT_HEAT_J_M2: f64 = 1e9;
+/// A place under standing liquid at least this deep, m, is struck in the liquid (`afloat`): a splash, no fire.
+const AFLOAT_M: f64 = 2.0;
 
 /// The brush of radius `radius` m with the tool `tool` at the places the page handed in (`input`: of each its x and y in
 /// squares and its amount, three f64 little-endian), between two months: by its amount (`shape`, `lake`, `burn`,
 /// `surge`), or
-/// of the starting kind of row `row` (`keep_planting`). A paint of the ground makes all its places in one call
+/// of the starting kind of row `row` (`keep_planting`; of `impact`, 1 to settle at once). A paint of the ground makes all its places in one call
 /// (`shape`); another tool makes them in turn and answers for the last. The first call of a stroke begins it
 /// (`Stroke`), with the world as it was (`ready`, else a copy) for its undo. Returns, as JSON, what the tool says
 /// (`cells`, whether it changed the world), and what the page is to be sent: the preview of the ground moved
@@ -210,7 +212,7 @@ pub extern "C" fn brush(tool: u32, radius: f64, row: u32) -> *const u8 {
             return shape(l, &stamps, radius);
         }
         if tool == IMPACT {
-            return impact(l, &stamps, radius);
+            return impact(l, &stamps, radius, row == 1);
         }
         let mut out = serde_json::Value::Null;
         for &(centre, amount) in &stamps {
@@ -289,14 +291,44 @@ fn make_ground(l: &mut Live, edits: &[Edit], centres: &[[f64; 2]], radius: f64) 
 }
 
 /// An impact at each place of `stamps` (x and y in squares, the crater's depth at its centre, m), its crater of radius
-/// `radius` m (`Act::Impact`), the ground about it out to `IMPACT_HEAT_RADII` of that heated by `IMPACT_HEAT_J_M2` at
-/// its centre (`Act::Heat`), which lights the remains there when the stroke settles. The page draws the craters from
-/// the preview of the part they moved, as `shape`'s; it names no cells.
-fn impact(l: &mut Live, stamps: &[([f64; 2], f64)], radius: f64) -> serde_json::Value {
+/// `radius` m (`Act::Impact`); where it strikes land, the ground about it out to `IMPACT_HEAT_RADII` of that heated by
+/// `IMPACT_HEAT_J_M2` at its centre (`Act::Heat`), and the plants on the ground it threw out wrecked when the stroke
+/// ends (`Live::wreck`); where it strikes standing liquid (`afloat`) none, its crater cut in
+/// the floor (the page then sends the waves it raises, `SURGE`). Where `now` (the page's `row` 1), what the edits of
+/// the stroke so far start that takes no time runs at once (`World::settle`: the samples built again, the liquid
+/// settled, what was heated burnt), the stroke going on: the page draws the world's own ground and fire as the shower
+/// falls. Returns, as JSON, whether each place was afloat (`afloat`), and of a settling the cells the flames reached and
+/// when, s after their strike (`burnt`), and the squares whose centre lies in one of them (`squares`), with the whole
+/// preview and a frame (as `lake`); else the preview of the part the craters moved, as `shape`'s. It names no cells.
+fn impact(l: &mut Live, stamps: &[([f64; 2], f64)], radius: f64, now: bool) -> serde_json::Value {
+    let wet: Vec<bool> = stamps.iter().map(|&(place, _)| afloat(&l.world, place)).collect();
     let heat = Act::Heat { radius_m: IMPACT_HEAT_RADII * radius, joules_m2: IMPACT_HEAT_J_M2 };
-    let edits: Vec<Edit> = stamps.iter().flat_map(|&(place, depth_m)| [Edit { place, act: Act::Impact { radius_m: radius, depth_m } }, Edit { place, act: heat }]).collect();
+    let edits: Vec<Edit> = stamps.iter().zip(&wet).flat_map(|(&(place, depth_m), &w)| {
+        let crater = Edit { place, act: Act::Impact { radius_m: radius, depth_m } };
+        if w { vec![crater] } else { vec![crater, Edit { place, act: heat }] }
+    }).collect();
     let done = make_ground(l, &edits, &stamps.iter().map(|p| p.0).collect::<Vec<_>>(), IMPACT_HEAT_RADII * radius);
-    json!({"cells": [], "changed": done, "preview": "paint", "frame": false})
+    // (What stood on the ground it threw out is wrecked when the stroke ends, as under a surge: `Live::wreck`.)
+    let st = l.stroke.as_mut().expect("a stroke under way");
+    st.surged.extend(stamps.iter().map(|&(centre, _)| Brush { centre, radius_m: pcore::edit::BLANKET_RADII * radius }));
+    if !now {
+        return json!({"cells": [], "changed": done, "preview": "paint", "frame": false, "afloat": wet});
+    }
+    let e = l.world.settle();
+    l.follow();
+    let reached: std::collections::BTreeSet<usize> = e.burnt.iter().map(|b| b.0 as usize).collect();
+    json!({"cells": [], "changed": done, "preview": "whole", "frame": true, "afloat": wet, "burnt": e.burnt, "squares": l.cells.squares_in(|i| reached.contains(&i))})
+}
+
+/// Whether the place `at` (squares) lies under standing liquid deeper than `AFLOAT_M` (the terrain's sample under it,
+/// in a pond whose liquid stands over it: a lake, or the open low ground).
+fn afloat(w: &World, at: [f64; 2]) -> bool {
+    let s = w.terrain_samples();
+    let per = (s.across / w.map.w) as f64;
+    let cell = |v: f64, n: usize| ((v * per).floor().max(0.0) as usize).min(n - 1);
+    let k = cell(at[1], s.down) * s.across + cell(at[0], s.across);
+    let pond = s.pond[k];
+    pond != pcore::space::network::NONE && w.pond_levels()[pond as usize] - s.h[k] > AFLOAT_M
 }
 
 /// A lake under the brush `b` at once, its floor `depth` m under its rim, full to its pass (`Act::Basin`: the samples

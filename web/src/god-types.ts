@@ -13,7 +13,12 @@ export interface StartKind { row: number; name: string }
  * of it under the brush, whether each of its edits was made and the core's reason where not; of heat, each cell under
  * it, its share, how much of the heat that lights its remains it holds (`progress`, 0 to 1) and why none would light.
  * (A brush of the ground, or a lake, answers no cells.) And whether it changed the world. */
-export interface Brushed { cells: { cell: number; share: number; done?: boolean[]; progress?: number; why: string }[]; changed: boolean }
+export interface Brushed {
+  cells: { cell: number; share: number; done?: boolean[]; progress?: number; why: string }[]; changed: boolean;
+  /** Of an impact: whether each of its places lay under standing liquid; and where the world settled after it, the
+   * cells the flames reached and when (as `Settled.burnt`) and the squares in them. */
+  afloat?: boolean[]; burnt?: [number, number][]; squares?: number[];
+}
 /** The reason god mode gives a tool (`GodTool.reason`) where a paint whose cells hold no reason changed nothing. */
 export const UNCHANGED = 'Unchanged';
 /** The reason god mode gives a tool (`GodTool.reason`) whose stroke added the most it may (`GodTool.strokeMost`). */
@@ -70,6 +75,9 @@ export interface GodTool {
   /** Whether it rains bodies from the sky under the brush while held (meteor.ts `Shower`), each landing a crater; its
    * brush is drawn as its rim alone. */
   shower?: boolean;
+  /** Of a tool that rains: the core's brush tool that floods the shores where a body strikes liquid (wasm/src/edit.rs
+   * `SURGE`). */
+  surge?: number;
   /** Whether what it does is made when its stroke ends (a planting): the brush's trail is drawn till then. */
   trails?: boolean;
   /** The amount it paints once, where the stroke begins (m of a lake's depth): a tool that makes one thing a stroke;
