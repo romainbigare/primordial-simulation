@@ -179,6 +179,9 @@ const IMPACT: u32 = 5;
 /// An impact heats the ground out to this many radii of its crater: the fireball and the hot ejecta light what lies
 /// about the rim (Melosh 1989, ch. 6: the fireball of a strike spans some crater diameters).
 const IMPACT_HEAT_RADII: f64 = 2.5;
+/// An impact's blast lays flat what stands out to this many radii of its crater (`Act::Clear` when the stroke ends,
+/// `Live::wreck`): past its blanket, as far as the air blast of a strike throws down a forest (Melosh 1989, ch. 6).
+const IMPACT_BLAST_RADII: f64 = 4.0;
 /// The heat an impact adds at its centre, J/m² (less toward the edge, `Act::Heat`): far more than lights the wettest
 /// remains (the core adds no more than lights them: core/src/edit/heat.rs).
 const IMPACT_HEAT_J_M2: f64 = 1e9;
@@ -308,9 +311,9 @@ fn impact(l: &mut Live, stamps: &[([f64; 2], f64)], radius: f64, now: bool) -> s
         if w { vec![crater] } else { vec![crater, Edit { place, act: heat }] }
     }).collect();
     let done = make_ground(l, &edits, &stamps.iter().map(|p| p.0).collect::<Vec<_>>(), IMPACT_HEAT_RADII * radius);
-    // (What stood on the ground it threw out is wrecked when the stroke ends: `Live::wreck`.)
+    // (What stood under its blast is wrecked when the stroke ends: `Live::wreck`.)
     let st = l.stroke.as_mut().expect("a stroke under way");
-    st.surged.extend(stamps.iter().map(|&(centre, _)| Brush { centre, radius_m: pcore::edit::BLANKET_RADII * radius }));
+    st.surged.extend(stamps.iter().map(|&(centre, _)| Brush { centre, radius_m: IMPACT_BLAST_RADII * radius }));
     if !now {
         return json!({"cells": [], "changed": done, "preview": "paint", "frame": false, "afloat": wet});
     }
