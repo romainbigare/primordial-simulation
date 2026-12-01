@@ -515,7 +515,7 @@ fn flood_over(at: vec2f) -> f32 {
 // nearer, at most `FLOOD_WET` of the way to soaked.
 const FLOOD_WET_M = 4.0; const FLOOD_WET = 0.9;
 // A sheet this shallow, m, is wet ground, not water: it shows as water from `FLOOD_FILM_M` of depth on.
-const FLOOD_FILM_M = 0.05;
+const FLOOD_FILM_M = 0.15;
 
 // The state at `at`, m from the map's north-west corner, on ground `g` whose bed a channel cuts
 // `cut` m deep there (`depth_in`), whose forms the snow lies by stand `form.x` m over their mean and slope `form.yz`
