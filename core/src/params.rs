@@ -545,7 +545,7 @@ impl Default for Config {
             edit_top_m: 1.0,
             edit_bank_m: 3.0,
             edit_wear_years: 1e6,
-            edit_runup: 3.0,
+            edit_runup: 6.0,
             edit_scour: 0.06,
             edit_drown_m: 0.5,
             edit_stand: 0.6,

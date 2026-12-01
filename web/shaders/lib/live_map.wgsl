@@ -44,8 +44,6 @@ const SOIL_OF_BED = 0.9; const SOIL_OF_BED_M = 3.0; const SOIL_SMEAR_M = 0.3; co
 // across a pixel, m (relief.wgsl `Relief.knob`), its tone (style.wgsl `tone_of`), and how high it stands in the broad
 // hollows of its gullies and in its rills (gullies.wgsl `Gullies.fold`, `rill`), and how far it lies in a channel's
 // riparian strip (river.wgsl `riparian`).
-// What a surge's flood water carries, g/m³ (core/src/edit/surge.rs `FLOOD_LOAD`): the brown of mud in suspension.
-const FLOOD_LOAD_G = 80.0;
 struct Spots { dry: Spot, wet: Spot, share: f32, pool: f32, flow: vec3f, water: vec2f, down: vec2f, shaped: f32, horizon: f32, knob: vec2f, tone: f32, fold: f32, rill: f32, damp: f32 }
 
 // The spot `s` with its channel's stones: on the bed of channel `ch` (of discharge `q`, on ground `g`), and beside it

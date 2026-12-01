@@ -82,7 +82,7 @@ const TRAIN_SLOPE = 0.55; const TRAIN_RADII = 0.5; const TRAIN_FALL = 1.8; const
 const TRAIN_GROUPS = 0.5;
 // Colours, linear: the deep liquid of the thick wall, the light through its thin lip, the turbid sheet on the land, foam
 // in the sun, the tint foam takes in shade (the sky's), tan foam on the sheet, the brown of the gaps in it, and the mist.
-const WALL_DEEP = vec3f(0.003, 0.026, 0.062); const LIP_RGB = vec3f(0.025, 0.2, 0.2); const TURBID_RGB = vec3f(0.15, 0.13, 0.085);
+const WALL_DEEP = vec3f(0.003, 0.026, 0.062); const LIP_RGB = vec3f(0.025, 0.2, 0.2); const TURBID_RGB = FLOOD_RGB;
 const FOAM_RGB = vec3f(0.64, 0.66, 0.67); const FOAM_SHADE_RGB = vec3f(0.62, 0.78, 1.0); const FOAM_TAN_RGB = vec3f(0.17, 0.105, 0.055); const MUD_GAP_RGB = vec3f(0.045, 0.032, 0.02);
 const MIST_RGB = vec3f(0.78, 0.82, 0.84);
 // How much each shows: the shadow's darkness, the mist's cover, the liquid's cover at its densest.

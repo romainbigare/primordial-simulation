@@ -17,7 +17,7 @@ const DROWN_LEAST: f64 = 0.01;
 pub(crate) const FLOOD_KEPT: f32 = 0.5;
 /// What the liquid of a surge carries, g/m³: a flood is thick with the mud it scoured (a muddy flood carries some tens
 /// to hundreds of g/m³; Kirk 1994, from memory).
-const FLOOD_LOAD: f32 = 80.0;
+const FLOOD_LOAD: f32 = 400.0;
 
 /// A land sample a surge floods (`World::surge`): its place among the samples, its cell, its centre in squares, its
 /// distance from the brush's centre in radii, its height over the sea, m, and the depth of the surge's sheet over it
