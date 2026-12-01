@@ -14,9 +14,9 @@ const BRUSH_TIME_WRAP_S = 600;
 /** The drawn area reaches this many radii to each side and below the brush, and this many above it (flames and smoke). */
 const SIDE_RADII = 2.6, ABOVE_RADII = 4.2;
 /** The fire is drawn at no more pixels a css pixel than this (a phone's screen has more than it needs). */
-const MOST_DPR = 2;
+export const MOST_DPR = 2;
 /** A whole multiple of this many m is the origin of a draw (shaders/lib/draw.wgsl `pix_origin`). */
-const ORIGIN_M = 1024;
+export const ORIGIN_M = 1024;
 
 export class BrushFire {
   private canvas: HTMLCanvasElement | null = null;

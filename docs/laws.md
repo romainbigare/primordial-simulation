@@ -152,6 +152,19 @@ potential energy of where they lie, so the books close.
   The key liquid fills the pond to its pass, with what the pores under it lack (`flow::pores_lack`), from the outside
   node at the ground's temperature, poured into each cell's part of that pond (`flow::pour`); none where the floor opens
   to the sea. What pores and other liquid took is poured again, at most `TOP_UPS` times.
+- **An impact crater** (`edit::Act::Impact`, `World::impact`, `edit/impact.rs`; a simple crater, Melosh 1989): the
+  ground under the brush is cut to a bowl, depth × (1 − (d/r)²), the loose ground first, never more than a cell holds.
+  What the cut took, substance by substance, is laid past the bowl's edge as loose ground, as thick as
+  x^`BLANKET_POWER` (x the distance in bowl radii, −3: McGetchin, Settle and Head 1973) × (1 − (x/`BLANKET_RADII`)²)²,
+  out to `BLANKET_RADII` (2.5) radii, so the rim stands raised. Both go through the outside node in equal amounts, so
+  the books close and no ground is made or lost. Then the ground slides till it rests (`World::slid`), what slid laid
+  as that same loose ground. The page's Meteor shower adds `Act::Heat` about each impact (wasm `impact`).
+- **A surge of liquid** (`edit::Act::Surge`, `World::surge`, `edit/surge.rs`): the key liquid laid over the land under
+  the brush, (1 − (d/r)²)² of its depth at the centre, each cell taking its samples' share times its share of land,
+  from the outside node at the ground's temperature. It settles at once (`flow::settle`): the pores fill first, what
+  stands over them runs down into the hollows, which hold it to their passes, and on to the sea. The live page's
+  Tsunami lays one surge a wave and, when its stroke ends, clears the share of each land cell its waves covered
+  (`Act::Clear`: the plants die above the ground and lie as remains).
 - **Settling** (`World::settle`): what an edit starts that the laws treat as instant in a month runs at once, with no
   time on the clock. Where the ground was shaped: (a) it is worn (`World::wear_edits`, `World::worn`, `space/shaped.rs`)
   as the start's wear would after `edit_wear_years`: the terrain's swells (`terrain::swells`) by how far each sample
