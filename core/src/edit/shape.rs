@@ -97,7 +97,7 @@ impl World {
     }
 
     /// The samples `moved` (each with how far it moves, m; of samples `across` a row) by the cell each lies in.
-    fn cells_of(&self, moved: &[(usize, f64)], across: usize) -> BTreeMap<usize, Vec<(usize, f64)>> {
+    pub(super) fn cells_of(&self, moved: &[(usize, f64)], across: usize) -> BTreeMap<usize, Vec<(usize, f64)>> {
         let mut cells: BTreeMap<usize, Vec<(usize, f64)>> = BTreeMap::new();
         moved.iter().for_each(|&(k, dh)| cells.entry(self.cell_under(self.sample_place(k, across))).or_default().push((k, dh)));
         cells

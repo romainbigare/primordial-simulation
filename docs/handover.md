@@ -519,7 +519,8 @@ Disasters are never scripted. The player paints with a round brush (`web/src/god
 | Plant or clear | a share of each cell made a new patch; a grown stand of a starting kind placed (trees planted show as trees) | yes |
 | Move or dry up a river | ground lowered along a new path and raised on the old; or its source taken away | no |
 | Flood, drought | liquid added; less rain over an area for some years | no |
-| Volcano, meteor | heat, rock and gas at one spot | no |
+| Meteor shower | while held, impacts under the brush: each a crater cut, its ground thrown out as a raised rim and a blanket, and heat added about it that lights what can burn | yes |
+| Volcano | heat, rock and gas at one spot | no |
 | Change the climate | the sun's strength, or the air's heat-holding gas | only at a run's start (`--sun`, `--absorber`) |
 | Add or remove animals | takers of a kind placed or taken | no |
 

@@ -140,12 +140,20 @@ pub extern "C" fn kinds() -> *const u8 {
 }
 
 /// The brush's tools (`brush`): raise or lower the ground, make a lake, plant (a clearing about the place nearest the
-/// brush's centre in each cell, planted with a grown stand of a starting kind) and burn (heat added to the remains under
-/// it).
+/// brush's centre in each cell, planted with a grown stand of a starting kind), burn (heat added to the remains under
+/// it) and strike (an impact crater, the ground about it heated).
 const SHAPE: u32 = 0;
 const LAKE: u32 = 1;
 const PLANT: u32 = 2;
 const BURN: u32 = 3;
+const IMPACT: u32 = 4;
+
+/// An impact heats the ground out to this many radii of its crater: the fireball and the hot ejecta light what lies
+/// about the rim (Melosh 1989, ch. 6: the fireball of a strike spans some crater diameters).
+const IMPACT_HEAT_RADII: f64 = 2.5;
+/// The heat an impact adds at its centre, J/m² (less toward the edge, `Act::Heat`): far more than lights the wettest
+/// remains (the core adds no more than lights them: core/src/edit/heat.rs).
+const IMPACT_HEAT_J_M2: f64 = 1e9;
 
 /// The brush of radius `radius` m with the tool `tool` at the places the page handed in (`input`: of each its x and y in
 /// squares and its amount, three f64 little-endian), between two months: by its amount (`shape`, `lake`, `burn`), or
@@ -159,7 +167,7 @@ const BURN: u32 = 3;
 pub extern "C" fn brush(tool: u32, radius: f64, row: u32) -> *const u8 {
     let f64_at = |c: &[u8], i: usize| f64::from_le_bytes(c[8 * i..8 * (i + 1)].try_into().expect("eight bytes"));
     let stamps: Vec<([f64; 2], f64)> = handed().chunks_exact(24).map(|c| ([f64_at(c, 0), f64_at(c, 1)], f64_at(c, 2))).collect();
-    if !matches!(tool, SHAPE | LAKE | BURN | PLANT) || stamps.is_empty() {
+    if !matches!(tool, SHAPE | LAKE | BURN | PLANT | IMPACT) || stamps.is_empty() {
         return give(json!({"refused": format!("The core has no brush tool {tool}, or the paint has no place.")}).to_string().into_bytes());
     }
     let out = with(|l| {
@@ -171,6 +179,9 @@ pub extern "C" fn brush(tool: u32, radius: f64, row: u32) -> *const u8 {
         l.painted = Area::NONE;
         if tool == SHAPE {
             return shape(l, &stamps, radius);
+        }
+        if tool == IMPACT {
+            return impact(l, &stamps, radius);
         }
         let mut out = serde_json::Value::Null;
         for &(centre, amount) in &stamps {
@@ -228,12 +239,33 @@ fn shape(l: &mut Live, stamps: &[([f64; 2], f64)], radius: f64) -> serde_json::V
     };
     let edits: Vec<Edit> = stamps.iter().map(|&(place, height_m)| Edit { place, act: Act::Ground { radius_m: radius, height_m, stroke_m: raised(place).max(0.0), make: st.make } }).collect();
     drop(s);
-    let may = reach(l, &stamps.iter().map(|p| p.0).collect::<Vec<_>>(), radius);
+    let done = make_ground(l, &edits, &stamps.iter().map(|p| p.0).collect::<Vec<_>>(), radius);
+    json!({"cells": [], "changed": done, "preview": "paint", "frame": false})
+}
+
+/// The edits `edits` of the ground about the places `centres` within `radius` m (and `REACH_SAMPLES` past it, `reach`)
+/// made in the stroke under way (`make`); the page draws them from the preview of the part they moved
+/// (`Live::painted`: the samples they moved and one about them, whose slope moved) until the stroke settles. Whether
+/// one was made.
+fn make_ground(l: &mut Live, edits: &[Edit], centres: &[[f64; 2]], radius: f64) -> bool {
+    let (across, down) = { let s = l.world.terrain_samples(); (s.across, s.down) };
+    let may = reach(l, centres, radius);
     let was: Vec<f64> = may.samples(across).map(|k| l.world.relief.shaped_at(k)).collect();
-    let done = make(l, &edits);
+    let done = make(l, edits);
     let moved = may.samples(across).zip(was).filter(|&(k, m)| l.world.relief.shaped_at(k) != m).fold(Area::NONE, |a, (k, _)| a.or(Area::sample(k, across)));
     l.painted = moved.grown(1, (across, down));
     moved_ground(l, may);
+    done
+}
+
+/// An impact at each place of `stamps` (x and y in squares, the crater's depth at its centre, m), its crater of radius
+/// `radius` m (`Act::Impact`), the ground about it out to `IMPACT_HEAT_RADII` of that heated by `IMPACT_HEAT_J_M2` at
+/// its centre (`Act::Heat`), which lights the remains there when the stroke settles. The page draws the craters from
+/// the preview of the part they moved, as `shape`'s; it names no cells.
+fn impact(l: &mut Live, stamps: &[([f64; 2], f64)], radius: f64) -> serde_json::Value {
+    let heat = Act::Heat { radius_m: IMPACT_HEAT_RADII * radius, joules_m2: IMPACT_HEAT_J_M2 };
+    let edits: Vec<Edit> = stamps.iter().flat_map(|&(place, depth_m)| [Edit { place, act: Act::Impact { radius_m: radius, depth_m } }, Edit { place, act: heat }]).collect();
+    let done = make_ground(l, &edits, &stamps.iter().map(|p| p.0).collect::<Vec<_>>(), IMPACT_HEAT_RADII * radius);
     json!({"cells": [], "changed": done, "preview": "paint", "frame": false})
 }
 
