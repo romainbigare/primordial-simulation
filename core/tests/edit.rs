@@ -903,3 +903,65 @@ fn the_sheet_of_a_surge_swells_the_channels_when_it_runs_off() {
     };
     assert!(flux(true) > flux(false), "the channels carry no more after a surge");
 }
+
+/// The flood a surge leaves at a coast is the land's (`Counters::flood`): each sample it names is land, out of the open
+/// liquid and the ponds, and no deeper over its channel's bed than the surge's level over the planet's
+/// (`Config::edit_runup` × its height) stands over the bed. A second surge as high at once stands at the same level: what the first's sheet
+/// holds stands under it already, so the sheet holds as much as after the first, and the books are kept.
+#[test]
+fn a_surge_floods_the_land_to_its_level_and_a_second_one_adds_no_depth() {
+    let mut w = small_world();
+    let n = w.mesh.cells().n();
+    let coast = (0..n).find(|&i| w.is_land(i) && w.mesh.cells().around(i).1.iter().any(|&m| !w.is_land(m as usize))).expect("a coast");
+    let [x0, y0, x1, y1] = w.map.bounds(coast);
+    let high = w.terrain_samples().h.iter().fold(0.0f64, |a, &h| a.max(h));
+    let surge = Edit { place: [(x0 + x1) / 2.0, (y0 + y1) / 2.0], act: Act::Surge { radius_m: 0.3 * w.map.side, depth_m: 0.1 * high } };
+    let books = Books::now(&w);
+    assert_eq!(w.edit(&[surge]), [true]);
+    let sheet = |w: &World| pcore::flow::sheet_depths(w).iter().map(|d| d.1 * w.mesh.cells().area()[d.0 as usize]).sum::<f64>();
+    let (first, s) = (sheet(&w), w.terrain_samples());
+    let levels = w.pond_levels();
+    let level = w.cfg.edit_runup * 0.1 * high;
+    let wet = |k: usize| s.pond[k] != pcore::space::network::NONE && levels.get(s.pond[k] as usize).is_some_and(|&l| l.is_finite() && l >= s.h[k]);
+    assert!(!w.counts.flood.is_empty(), "it flooded no land");
+    for &(k, [deep, _]) in &w.counts.flood {
+        let k = k as usize;
+        assert!(s.h[k] > 0.0 && !wet(k), "sample {k} at {} m is flooded under standing liquid", s.h[k]);
+        let per = (s.across / w.map.w) as f64;
+        let place = [((k % s.across) as f64 + 0.5) / per, ((k / s.across) as f64 + 0.5) / per];
+        let bed = w.channel(w.cell_under(place), w.discharge.get(k).map_or(0.0, |&q| q as f64)).depth;
+        assert!((deep as f64) <= level - s.h[k] + bed + 1e-3, "sample {k} at {} m flooded {deep} m deep over its bed by a level of {level} m", s.h[k]);
+    }
+    drop(s);
+    assert_eq!(w.edit(&[surge]), [true]);
+    books.assert_kept(&w, 1e-9);
+    let second = sheet(&w);
+    assert!(second < 1.2 * first, "the sheet holds {second} m3 after a second surge, {first} m3 after the first");
+}
+
+/// The plants a surge drowns at a coast lie on the land it flooded (`Footprint::Low`, `inside::patch_ground`): the
+/// patch of the drowned holds no sample under the open liquid, and holds most of the cell's land samples it flooded.
+#[test]
+fn a_flood_drowns_the_plants_of_the_land_it_covers() {
+    let mut w = small_world();
+    worldgen::life::soil(&mut w, &worldgen::chemistry0().1.soil);
+    let n = w.mesh.cells().n();
+    let coast = (0..n).filter(|&i| w.is_land(i) && w.mesh.cells().around(i).1.iter().any(|&m| !w.is_land(m as usize))).max_by(|&a, &b| {
+        let wet = |i: usize| pcore::flow::land_shares(&w, &[i]).map_or(0.0, |l| 1.0 - l[0]);
+        wet(a).total_cmp(&wet(b))
+    }).expect("a coast");
+    worldgen::testkit::cover(&mut w, coast, 30.0);
+    let [x0, y0, x1, y1] = w.map.bounds(coast);
+    let high = w.terrain_samples().h.iter().fold(0.0f64, |a, &h| a.max(h));
+    assert_eq!(w.edit(&[Edit { place: [(x0 + x1) / 2.0, (y0 + y1) / 2.0], act: Act::Surge { radius_m: 0.3 * w.map.side, depth_m: 0.1 * high } }]), [true]);
+    let (g, c, s) = (pcore::inside::patch_ground(&w, coast), w.life.cover(coast), w.terrain_samples());
+    let k = (0..c.patch_count()).find(|&k| c.patches[k].foot == Some(pcore::cover::Footprint::Low)).expect("a patch of the drowned");
+    let samples: Vec<usize> = w.map.leaves()[coast].split(pcore::space::terrain::SAMPLE_DEPTH).map(|f| s.index(&f)).collect();
+    assert!(samples.iter().any(|&j| s.h[j] <= 0.0), "the coast holds no open liquid");
+    let flooded: std::collections::BTreeSet<usize> = w.counts.flood.iter().filter(|f| f.1[0] > 1.0).map(|f| f.0 as usize).collect();
+    let mine: Vec<usize> = (0..samples.len()).filter(|&p| g.of[p] as usize == k).collect();
+    assert!(mine.iter().all(|&p| s.h[samples[p]] > 0.0), "the drowned lie under the open liquid");
+    let under: Vec<usize> = (0..samples.len()).filter(|&p| flooded.contains(&samples[p])).collect();
+    let held = under.iter().filter(|&&p| g.of[p] as usize == k).count();
+    assert!(!under.is_empty() && held * 5 >= under.len() * 4, "of {} land samples flooded over a metre deep the drowned hold {held}", under.len());
+}

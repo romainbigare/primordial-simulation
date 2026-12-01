@@ -33,12 +33,14 @@ const SPAN_RADII: f64 = 4.0;
 const THINNEST_M: f64 = 0.01;
 
 /// A sample the surge reaches: its place among the samples, the height of its surface (its ground, or the level of the
-/// liquid that stands over it: the open liquid's, a pond's), m, the height of its channel's bed (its surface less the
-/// depth of the channel through it; its surface where none runs), m, and the level the surge stands at over it, m.
+/// liquid that stands over it: the open liquid's, a pond's; `flow::surface_at`), m, whether it is land (its surface its
+/// ground, `flow::dry_at`), the height of its channel's bed (its surface less the depth of the channel through it; its
+/// surface where none runs), m, and the level the surge stands at over it, m.
 #[derive(Clone, Copy, Debug)]
 pub(super) struct Reached {
     pub k: usize,
     pub surface: f64,
+    pub land: bool,
     pub bed: f64,
     pub level: f64,
 }
@@ -66,7 +68,8 @@ impl Ord for Front {
 impl World {
     /// The samples of the span of a surge `height` m high at the brush `b`, each with the level it stands at over it
     /// (`Reached`; none, −∞, where none came). It comes ashore from the open liquid under the brush and `ASHORE_RADII` of it to each
-    /// side (the samples under the planet's level or a pond's), its level there `Config::edit_runup` × `height` ×
+    /// side (the samples under the planet's level or a pond's, `flow::surface_at`), of the one body of them nearest the
+    /// brush's centre (a wave runs over one), its level there `Config::edit_runup` × `height` ×
     /// `breadth` of the distance from the brush's centre in `ASHORE_RADII` over the liquid's (its ends lower); where
     /// no liquid lies there, over the ground of the sample under the brush's centre. From each sample reached it runs to
     /// each of its eight neighbours within `SPAN_RADII` of the centre, its level falling over the way by the friction
@@ -81,14 +84,16 @@ impl World {
         let mut at: std::collections::BTreeMap<usize, Reached> = std::collections::BTreeMap::new();
         for c in &span {
             let k = c.k;
-            let pond = s.pond.get(k).and_then(|&p| ponds.get(p as usize)).copied().filter(|l| l.is_finite()).unwrap_or(f64::NEG_INFINITY);
-            let surface = s.h[k].max(pond).max(if s.h[k] <= 0.0 { 0.0 } else { f64::NEG_INFINITY });
+            let surface = crate::flow::surface_at(&s, &ponds, k);
             let bed = surface - self.channel(c.cell, self.discharge.get(k).map_or(0.0, |&q| q as f64)).depth;
-            at.insert(k, Reached { k, surface, bed, level: f64::NEG_INFINITY });
+            at.insert(k, Reached { k, surface, land: crate::flow::dry_at(&s, &ponds, k), bed, level: f64::NEG_INFINITY });
         }
         let ashore = self.cfg.edit_runup * height;
         // (A sample's distance from the centre in the brush's radii: `covered` gives it in the span's.)
-        let wet: Vec<(usize, f64)> = span.iter().map(|c| (c.k, c.d * SPAN_RADII / ASHORE_RADII)).filter(|&(k, d)| d <= 1.0 && at[&k].surface > s.h[k]).collect();
+        let open: Vec<(usize, f64)> = span.iter().map(|c| (c.k, c.d * SPAN_RADII / ASHORE_RADII)).filter(|&(k, d)| d <= 1.0 && !at[&k].land).collect();
+        // (It comes over one body of liquid, the one nearest the centre: another it reaches on the way it floods.)
+        let body = open.iter().min_by(|a, b| a.1.total_cmp(&b.1)).map(|&(k, _)| s.pond[k]);
+        let wet: Vec<(usize, f64)> = open.into_iter().filter(|&(k, _)| Some(s.pond[k]) == body).collect();
         let centre = span.iter().min_by(|a, b| a.d.total_cmp(&b.d)).map(|c| (c.k, 0.0));
         let mut front = BinaryHeap::new();
         for (k, d) in if wet.is_empty() { centre.into_iter().collect() } else { wet } {

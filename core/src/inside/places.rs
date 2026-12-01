@@ -1,7 +1,7 @@
 //! Where each patch of a cell's cover lies on its ground (laws.md 3, `cover::Patch`): the laws hold a patch as a share
 //! of its cell, and a patch past the first keeps where it lies: the sample where it was made (`Patch::at`), or the
 //! ground the edit that made it touched (`Patch::foot`). Its ground is
-//! the share of the cell's samples nearest that point, by distance over the ground, those of the patches before it
+//! the share of the cell's land samples nearest that point, by distance over the ground, those of the patches before it
 //! taken out first, so no two overlap; the rest of the cell is the first patch. Nothing of it is stored: every reader
 //! (the tape, a shell's pictures) finds it here.
 
@@ -67,8 +67,9 @@ impl World {
 }
 
 /// The ground of each patch of the cover of cell `i` of `w` (`PatchGround`): each patch past the first in turn takes
-/// as many of the samples not yet taken as its share of the cell's (rounded, at least one while any is left), ties by
-/// their order: the lowest where it is an edit's on the cell's lowest ground (`Footprint::Low`), else those nearest its
+/// as many of the land samples not yet taken (those out of the liquid that stands, `flow::dry_at`: the cover lives on
+/// the land; all samples where none is land) as its share of the cell's land samples (rounded, at least one while any
+/// is left), ties by their order: the lowest where it is an edit's on the cell's lowest ground (`Footprint::Low`), else those nearest its
 /// point by the distance in metres (the centre of its edit's brush, `Footprint::Near`, so a patch an edit made of the
 /// share its brush covered takes the samples it covered; else the centre of its sample, `Patch::at`). What no patch
 /// took is the first patch's.
@@ -85,8 +86,13 @@ pub fn patch_ground(w: &World, i: usize) -> PatchGround {
     let samples: Vec<_> = l.split(depth).collect();
     let dx: Vec<f64> = (0..side).map(|r| w.map.place_of(&samples[r * side], w.cfg.lat_south, w.cfg.lat_north).0 / dy).collect();
     let centre = |p: usize| [(p % side) as f64 * dx[p / side] + dx[p / side] / 2.0, (p / side) as f64 * dy + dy / 2.0];
-    let s = w.terrain_samples();
+    let (s, ponds) = (w.terrain_samples(), w.pond_levels());
     let height = |p: usize| s.height_now(&w.relief, s.index(&samples[p]));
+    // (The cover lives on the land: its patches share the samples out of the liquid that stands, all where none is.)
+    let dry: Vec<bool> = (0..n).map(|p| s.index(&samples[p])).map(|k| crate::flow::dry_at(&s, &ponds, k)).collect();
+    let wet_all = !dry.contains(&true);
+    let land = |p: usize| dry[p] || wet_all;
+    let all = (0..n).filter(|&p| land(p)).count();
     for k in 1..c.patch_count() {
         let foot = c.patches[k].foot;
         let point = match foot {
@@ -102,9 +108,9 @@ pub fn patch_ground(w: &World, i: usize) -> PatchGround {
             (q[0] - at[0]).hypot(q[1] - at[1])
         };
         let low = foot == Some(Footprint::Low);
-        let mut open: Vec<(f64, usize)> = (0..n).filter(|&p| out.of[p] == 0).map(|p| (if low { height(p) } else { far(p, point) }, p)).collect();
+        let mut open: Vec<(f64, usize)> = (0..n).filter(|&p| out.of[p] == 0 && land(p)).map(|p| (if low { height(p) } else { far(p, point) }, p)).collect();
         open.sort_by(|a, b| a.0.total_cmp(&b.0).then(a.1.cmp(&b.1)));
-        let take = ((c.patches[k].share * n as f64).round() as usize).max(1).min(open.len());
+        let take = ((c.patches[k].share * all as f64).round() as usize).max(1).min(open.len());
         open[..take].iter().for_each(|&(_, p)| out.of[p] = k as u8);
         if low {
             // (Its level between its highest and the lowest left; its circle about the middle of its samples.)

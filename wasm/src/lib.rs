@@ -393,7 +393,8 @@ pub extern "C" fn plumes() -> *const u8 {
 
 /// The flood the surges left on the land since their sheet last ran off, for the page to draw it (`Act::Surge`;
 /// little-endian, two lists, each after its length as a u32):
-/// 1. Each terrain sample a surge reached (`Counters::flood`), by the samples' order: the sample (u32), then how deep
+/// 1. Each land sample a surge flooded (`Counters::flood`; never one under the open liquid or a pond: those are no
+///    flood), by the samples' order: the sample (u32), then how deep
 ///    its liquid stands over the sample's channel bed, or over its ground where no channel runs (f32, m: the deepest it
 ///    stood, on the low ground by the shore tens of m, a few cm at the limit of its run-up, falling as the sheet drains
 ///    month by month; the one source of where the flood's water stands, sample by sample), and the dead
