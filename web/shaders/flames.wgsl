@@ -112,8 +112,9 @@ fn embers_at(at: vec2f, e: f32, time: f32) -> vec3f {
   let halo = 0.3 * live * ease(0.1, 0.8, coal);
   return mix(far, 2.5 * glowing(max(heat, halo)), near);
 }
-// The ground a burn of god mode left glows with embers for the month it burnt in (`SMOULDER_MONTHS`), `EMBER_FLOOR` of
-// them far behind its flames.
+// The ground a burn of god mode left glows with embers for the month it burnt in (`SMOULDER_MONTHS`) as they cool
+// (fire.wgsl `BurnAt.heat`; their light falls with its cube, as `glowing`'s does), `EMBER_FLOOR` of them far behind its
+// flames.
 const SMOULDER_MONTHS = 0.5; const EMBER_FLOOR = 0.4;
 // A burning square glows over its ground and the squares about it, seen from afar: as bright as `GLOW` times its
 // burning share over `GLOW_SHARE` (held to 1) times its flames' length over `GLOW_M` (held to 1), fading in as a pixel
@@ -251,7 +252,7 @@ fn burn_line(at: vec2f, blur_m: f32, e: f32, fine: bool) -> BurnLine {
     let depth = max(flame_depth(len), b.band);
     let inside = burnt_by(b);
     let behind = ease(depth - b.soft, depth + b.soft, b.inside);
-    let embers = EMBERS * inside * behind * mix(EMBER_FLOOR, 1.0, exp(-max(b.inside - depth, 0.0) / depth)) * specks;
+    let embers = EMBERS * inside * behind * mix(EMBER_FLOOR, 1.0, exp(-max(b.inside - depth, 0.0) / depth)) * pow(b.heat, 3.0) * specks;
     light += vec4f(embers, 0.0) * on_liquid;
     if (b.live > 0.0) {
       light += line_light(at, b_line, len, depth, f.wind, e, time) * on_liquid;

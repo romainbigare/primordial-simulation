@@ -8,15 +8,23 @@
 // while its front sweeps them in the order the fire reached them. Up to `BURNS` burns lie on the map, each with its own
 // share of a square, age and damage.
 
-/** Hot ground glows this many months after its burn (fire.wgsl `HOT_MONTHS`). */
-const HOT_MONTHS = 1;
+/** What a burn left glowing cools, its embers and its hot ground (an impact's floor): its heat, 1 when fresh, falls by
+ * e^-(hours / `HOT_COOL_H`) of the world's time since its front played out (embers smoulder for hours; a melt sheet's
+ * crust glows bright at first, dims over hours and is dark after about a day: from memory). While the world stands
+ * still the page plays the cooling at `HOT_PLAY_H_S` hours a second, as it plays a burn's front; once the world steps,
+ * a month has passed and it is cold. A heat under `HOT_GONE` glows no more (fire.wgsl `burn_at`, `hot_at`). */
+const HOT_COOL_H = 8, HOT_PLAY_H_S = 0.5, HOT_GONE = 0.01;
+/** Hours in a month of the world (30 days). */
+const MONTH_H = 720;
+/** While what a burn left glowing cools, the map is drawn anew each time its heat moved by this much (`heat`). */
+const HOT_STEP = 0.02;
 /** The most burns the map draws at once (fire.wgsl `BURNS`): the newest. */
 export const BURNS = 4;
 /** The most places a burn grows from (fire.wgsl `SEEDS`). */
 export const SEEDS = 8;
 /** Of fire.wgsl's uniforms (`Fire.burns`), the four-wide members a burn takes: its shape, its play and damage, the
- * count of its places, and its places two a member. */
-export const BURN_VEC4S = 3 + SEEDS / 2;
+ * count of its places, its places two a member, and the heat of its hot ground. */
+export const BURN_VEC4S = 4 + SEEDS / 2;
 /** A front that has passed: its reach, m, past any square's (fire.wgsl `burn_at`). */
 const PASSED_M = 1e9;
 /** The wind at mid-flame is this share of the low wind (an unsheltered fuel bed's wind adjustment factor, about 0.4:
@@ -52,10 +60,11 @@ interface Growth { way: [number, number]; ahead: number; breadth: number; seeds:
 /** A burn: how it grows; each square it burnt with how far its mean growth reaches when it has taken that square's
  * share (`limits`, m); the farthest of those; the share of the soft tissue on its land it killed and its flames' length,
  * m (the core's, of its squares); the world's month the core burnt it in; and its play: when it began and was last drawn
- * (performance.now, ms), how long it plays (ms), and whether it played out. */
+ * (performance.now, ms), how long it plays (ms), and whether it played out; how far about its places the ground is
+ * hot, m (0: none), and the heat of what it left glowing as last drawn (`heat`). */
 interface Burn extends Growth {
   squares: Map<number, number>; end: number; crown: number; length: number; month: number;
-  begun: number; drawn: number; ms: number; over: boolean; hot: number;
+  begun: number; drawn: number; ms: number; over: boolean; hot: number; shown: number;
 }
 
 /** The shape of a fire in the low wind (`east`, `north`, m/s): the way downwind, how far its head runs ahead of its
@@ -111,7 +120,7 @@ export class Burns {
     const g = { ...shape(...wind), seeds: taken }, squares = limits(g, shares, w, cellM);
     const end = Math.max(0, ...squares.values()), now = performance.now();
     const ms = Math.min(Math.max((end / FRONT_M_S) * 1000, FRONT_LEAST_MS), FRONT_MOST_MS);
-    this.list.push({ ...g, ...damage, squares, end, month: month + 1, begun: now, drawn: 0, ms, over: false, hot });
+    this.list.push({ ...g, ...damage, squares, end, month: month + 1, begun: now, drawn: 0, ms, over: false, hot, shown: 1 });
     this.list.splice(0, this.list.length - BURNS);
   }
 
@@ -121,11 +130,15 @@ export class Burns {
   /** The world stepped: every burn has burnt out. */
   still(): void { this.list.forEach(b => (b.over = true)); }
 
-  /** Whether the map is to be drawn anew at time `now` (performance.now, ms) as a burn plays: at most `FRONT_FPS` times
-   * a second; and the burns that played out by now (their flames burn on `FLAME_BAND_S` s after their front's last
-   * step), which then stop. */
-  step(now: number): { redraw: boolean; ended: boolean } {
+  /** Whether the map is to be drawn anew at time `now` (performance.now, ms) in the world's month `month` as a burn
+   * plays (at most `FRONT_FPS` times a second) or what it left glowing cools (`HOT_STEP`); and the burns that played out by
+   * now (their flames burn on `FLAME_BAND_S` s after their front's last step), which then stop. */
+  step(now: number, month: number): { redraw: boolean; ended: boolean } {
     let redraw = false, ended = false;
+    for (const b of this.list) {
+      const heat = this.heat(b, now, month);
+      if (Math.abs(heat - b.shown) >= HOT_STEP || (heat === 0 && b.shown > 0)) { redraw = true; b.shown = heat; }
+    }
     for (const b of this.list.filter(b => !b.over && now - b.drawn >= 1000 / FRONT_FPS)) {
       redraw = true; b.drawn = now;
       if (now - b.begun > b.ms + FLAME_BAND_S * 1000) { b.over = true; ended = true; }
@@ -136,9 +149,19 @@ export class Burns {
   /** The burns kept that still lie on some square of a map whose months since each square last burnt are `age`, in the
    * world's month `month` (`never`: the months that mean none): a square holds a burn while it has burnt no earlier
    * since (an undo takes the burn back), and no burn older than `never` months is kept; one whose ground is hot is kept
-   * while it glows (`HOT_MONTHS`), though nothing on it burnt. */
+   * while it glows (`heat`), though nothing on it burnt. */
   keep(age: Float32Array, month: number, never: number): void {
-    this.list = this.list.filter(b => month - b.month < never && ((b.hot > 0 && this.since(b, month) < HOT_MONTHS) || [...b.squares.keys()].some(i => this.holds(b, i, age, month))));
+    const now = performance.now();
+    this.list = this.list.filter(b => month - b.month < never && ((b.hot > 0 && this.heat(b, now, month) > 0) || [...b.squares.keys()].some(i => this.holds(b, i, age, month))));
+  }
+
+  /** The heat of what burn `b` left glowing at `now` (performance.now, ms) in the world's month `month`, 0..1
+   * (`HOT_COOL_H`): 1 while its front plays; then the world's hours since (the core burns in the month after, `add`),
+   * and the page's play of the hours while the world stood still. */
+  private heat(b: Burn, now: number, month: number): number {
+    const hours = Math.max(month - (b.month - 1), 0) * MONTH_H + (Math.max(now - b.begun - b.ms, 0) / 1000) * HOT_PLAY_H_S;
+    const heat = Math.exp(-hours / HOT_COOL_H);
+    return heat >= HOT_GONE ? heat : 0;
   }
 
   /** The boxes of hot ground of the burns kept, in squares of `cellM` m [x0, y0, x1, y1] (`add`'s `hot`). */
@@ -165,14 +188,15 @@ export class Burns {
    * of each, the way downwind, its head's lead and its breadth; how far its front has reached (m), the months since it
    * burnt, the share of the soft tissue it killed and its flames' length (m); the count of its places, its flare
    * (`FLARE_MS`), how deep its flaming band is (m, `FLAME_BAND_S`, `FLAME_BAND_LENGTHS`) and how far about its places
-   * the ground is hot (m, `add`); and its places (m). */
-  uniforms(now: number, month: number): number[] {
+   * the ground is hot (m, `add`); its places (m); and the heat of what it left glowing, its embers and hot ground
+   * (`heat`; where not `cooling`, 1: what the plants' marks read, which do not change as it cools). */
+  uniforms(now: number, month: number, cooling = true): number[] {
     const out = new Array<number>(BURNS * BURN_VEC4S * 4).fill(0);
     this.list.forEach((b, k) => {
       const reach = b.over ? PASSED_M : b.end * Math.min(Math.max((now - b.begun) / b.ms, 0), 1);
       const seeds = Array.from({ length: SEEDS }, (_, s) => b.seeds[s] ?? [0, 0]).flat();
       const flare = b.over ? 0 : Math.exp(-Math.max(now - b.begun, 0) / FLARE_MS), band = Math.min((FLAME_BAND_S * b.end * 1000) / b.ms, FLAME_BAND_LENGTHS * b.length);
-      out.splice(k * BURN_VEC4S * 4, BURN_VEC4S * 4, ...b.way, b.ahead, b.breadth, reach, this.since(b, month), b.crown, b.length, b.seeds.length, flare, band, b.hot, ...seeds);
+      out.splice(k * BURN_VEC4S * 4, BURN_VEC4S * 4, ...b.way, b.ahead, b.breadth, reach, this.since(b, month), b.crown, b.length, b.seeds.length, flare, band, b.hot, ...seeds, cooling ? this.heat(b, now, month) : 1, 0, 0, 0);
     });
     return out;
   }
