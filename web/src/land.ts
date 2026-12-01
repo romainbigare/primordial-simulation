@@ -92,6 +92,8 @@ export class Land {
   private flows: Texture | null = null;
   private discharge: Uint16Array;
   private plumes: Uint8Array = new Uint8Array(0);
+  /** The flood the surges left (wasm/src/lib.rs `flood`): its samples' depth and wrack, and its swollen channels' width and depth. */
+  private flood: Uint8Array = new Uint8Array(0);
   private moved: Float32Array;
   private movedIn: Box | null = null;
   private flowsData: Uint16Array | null = null;
@@ -230,6 +232,37 @@ export class Land {
     this.plumesDue = true;
   }
 
+  /** The flood the surges left on the land, `bytes` (wasm/src/lib.rs `flood`): laid into the flows the GPU reads when it is
+   * new (`layFlood`). */
+  floodIn(bytes: Uint8Array): void {
+    if (bytes.length === this.flood.length && bytes.every((b, i) => b === this.flood[i])) return;
+    this.flood = bytes;
+    this.flowsDue = true;
+  }
+
+  /** Into the flows `out`: each swollen channel's discharge, the one whose width the law gives it (so the page draws the
+   * channel the core says), and the debris the flood laid (kg/m², minus: the plumes' load is plus, `wrack_at`). */
+  private layFlood(out: Uint16Array): void {
+    const b = this.flood;
+    if (b.byteLength < 4) return;
+    const view = new DataView(b.buffer, b.byteOffset, b.byteLength), n = this.samples.across * this.samples.down, l = this.laws;
+    let at = 0;
+    const reached = view.getUint32(at, true); at += 4;
+    for (let i = 0; i < reached && at + 12 <= b.byteLength; i++, at += 12) {
+      const k = view.getUint32(at, true), wrack = view.getFloat32(at + 8, true);
+      if (k < n && wrack > 0 && !(unhalf(out[4 * k + 3]) > 0)) out[4 * k + 3] = half(-wrack);
+    }
+    if (at + 4 > b.byteLength) return;
+    const swollen = view.getUint32(at, true); at += 4;
+    for (let i = 0; i < swollen && at + 12 <= b.byteLength; i++, at += 12) {
+      const k = view.getUint32(at, true), width = view.getFloat32(at + 4, true);
+      if (k >= n || !(width > 0)) continue;
+      // (The bed is the channel law at `flood` times the flow: that flow's width is the swollen channel's.)
+      const q = (width / l.channel_width) ** (1 / l.channel_width_exp) / l.flood;
+      if (q > unhalf(out[4 * k])) out[4 * k] = half(q);
+    }
+  }
+
   /** The flows the GPU reads (`flowsData`), made whole: the samples' discharge and load, how far edits moved each
    * sample's ground (`preview`), and the plumes' load (`layPlumes`). */
   private flowsOf(): Uint16Array {
@@ -237,6 +270,7 @@ export class Land {
     for (let k = 0; k < n; k++) { out[4 * k] = this.discharge[2 * k]; out[4 * k + 1] = this.discharge[2 * k + 1]; out[4 * k + 2] = half(this.moved[k]); out[4 * k + 3] = 0; }
     this.plumed = [];
     this.layPlumes(out);
+    this.layFlood(out);
     return out;
   }
 

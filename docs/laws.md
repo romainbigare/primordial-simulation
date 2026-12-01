@@ -210,6 +210,9 @@ potential energy of where they lie, so the books close.
   For the page: the cells keep the ground laid and the sheet's mud (`Counters::load_month`), and the samples reached
   the depth the surge stood to and the dead laid on them (`Counters::flood`), until its sheet ran off. The wasm
   `flood` hands both, with the swollen channels. The live page's Tsunami lays one surge a wave (wasm `surge`).
+  The page's wave runs up by this one rule: at launch it asks the core for the run-up of the surge it will lay (wasm
+  `run_up`, `World::run_up_levels`: the level over each sample reached and beside it), runs inland as far as that
+  floods, and stands its water at that level over the ground, so the water drawn ends where the flood does.
 - **Settling** (`World::settle`): what an edit starts that the laws treat as instant in a month runs at once, with no
   time on the clock. Where the ground was shaped: (a) it is worn (`World::wear_edits`, `World::worn`, `space/shaped.rs`)
   as the start's wear would after `edit_wear_years`: the terrain's swells (`terrain::swells`) by how far each sample
@@ -1159,8 +1162,9 @@ cell under its place (`World::cell_under`).
 - `Clear` (`World::clear`): the share s becomes a new patch of age 0 about the edit's sample (`World::sample_in`), every
   patch giving s; s of every slot's amounts and plants goes to the ground with its heat (`Cover::cut`, booked as
   deaths); seeds lying, cured leaves and dead walls stay.
-- `Fell` (`World::fell`): a clearing as a blast from a place makes it (the page's Meteor shower, wasm `wreck`, out to
-  its blast's reach): of the walls of the plants taller than `surface_m` the share `edit_stand` lies dead on the new
+- `Fell` (`World::fell`): a clearing as a blast from a place makes it (the page's Meteor shower, wasm `wreck`: under
+  each impact's blanket, `edit::BLANKET_RADII`, the plants are buried and cleared, `Clear`; past it, out to its blast's
+  reach, felled; its heat reaches as far): of the walls of the plants taller than `surface_m` the share `edit_stand` lies dead on the new
   patch (`Patch::snag`, booked as a flood's standing dead are), the rest as remains; seeds lying stay. The patch keeps
   how its dead walls lie (`Patch::fell`): the mean by amount of a unit vector foot to top along each trunk, felled
   pointing away from the blast (as at Tunguska: Florenskiy 1963), none for one standing; dead walls that move between

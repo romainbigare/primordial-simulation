@@ -21,12 +21,14 @@ interface Core {
   table(): number;
   discharge(): number;
   plumes(): number;
+  flood(): number;
   ground_version(): number;
   settled_relief(): number;
   relief(): number;
   things(x: number, y: number, w: number, h: number): number;
   cells(): number;
   probe(x: number, y: number): number;
+  run_up(x: number, y: number, radius: number, height: number): number;
   kinds(): number;
   brush(tool: number, radius: number, row: number): number;
   settle(): number;
@@ -45,6 +47,7 @@ type Command =
   | { cmd: 'rate'; rate: number }
   | { cmd: 'things'; at: [number, number, number, number] | null }
   | { cmd: 'probe'; at: [number, number] }
+  | { cmd: 'runup'; at: [number, number]; radius: number; height: number }
   | { cmd: 'brush'; tool: number; stamps: Float64Array; radius: number; row: number }
   | { cmd: 'settle' }
   | { cmd: 'undo' }
@@ -135,6 +138,7 @@ function postFrame(kind: 'world' | 'frame', edited = false): void {
   const table = new Float32Array(bytes(c.table(), c.out_len()).buffer);
   const flows = c.discharge(), discharge = c.out_len() > 0 ? new Uint16Array(bytes(flows, c.out_len()).buffer) : null;
   const plumes = bytes(c.plumes(), c.out_len());
+  const flood = bytes(c.flood(), c.out_len());
   // A new world's ground is the seed's, a saved one's as last built: the relief goes to the ground once the world builds
   // its samples anew.
   if (kind === 'world') sentBuilds = c.ground_version();
@@ -147,8 +151,8 @@ function postFrame(kind: 'world' | 'frame', edited = false): void {
     stepped = 0; steppingMs = 0; since = now;
   }
   const stats = { cells: c.cells(), pace, monthMs, busy, memory: c.memory.buffer.byteLength };
-  const moved = [frame.buffer, table.buffer, plumes.buffer, ...(things ? [things.buffer] : []), ...(discharge ? [discharge.buffer] : []), ...(relief ? [relief.buffer] : [])];
-  host.postMessage({ kind, meta: head, kinds, edited, frame, table, discharge, plumes, relief, reliefVersion: sentBuilds, year: c.year(), day: c.day(), stats, things }, moved);
+  const moved = [frame.buffer, table.buffer, plumes.buffer, flood.buffer, ...(things ? [things.buffer] : []), ...(discharge ? [discharge.buffer] : []), ...(relief ? [relief.buffer] : [])];
+  host.postMessage({ kind, meta: head, kinds, edited, frame, table, discharge, plumes, flood, relief, reliefVersion: sentBuilds, year: c.year(), day: c.day(), stats, things }, moved);
   posted = now; owed = false; unshown++;
 }
 
@@ -219,6 +223,11 @@ host.onmessage = async e => {
     else if (stopped && m.cmd !== 'shown') host.postMessage({ kind: 'error', text: stopped }, []);
     else if (m.cmd === 'shown') unshown = Math.max(0, unshown - m.frames);
     else if (m.cmd === 'probe' && core) host.postMessage({ kind: 'probe', text: text(core.probe(...m.at)) }, []);
+    else if (m.cmd === 'runup' && core) {
+      // How far a wave runs up the land, by the core's rule (wasm/src/edit.rs `run_up`).
+      const runup = bytes(core.run_up(m.at[0], m.at[1], m.radius, m.height), core.out_len());
+      host.postMessage({ kind: 'runup', runup }, [runup.buffer]);
+    }
     else if (m.cmd === 'brush' && core) {
       // The brush between two months at the places of a paint (wasm/src/edit.rs `brush`): its answer says whether the
       // page is sent the preview of the ground it moved (of the part the paint may have moved, or whole; drawn till the

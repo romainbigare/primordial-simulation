@@ -16,7 +16,7 @@ import { AT_MOST, UNCHANGED, type Brushed, type Editor, type GodClass, type GodP
 import { drawBrush, drawFill, drawReason, drawSight, drawSizeTag, drawTrail, drawWide } from './god-draw';
 import { litSites } from './god-fire';
 import type { BrushFireSpec } from './brush-fire';
-import { WaveRun, type Shore, type WaveSpec } from './god-wave';
+import { WaveRun, type RunUp, type Shore, type WaveSpec } from './god-wave';
 import { holdButton, mostWhy, radiusText } from './god-controls';
 import { GodMenu } from './god-menu';
 import { Shower, type Meteor } from './meteor';
@@ -317,8 +317,8 @@ export class God {
     if (!t.every) return;
     this.waves ??= new WaveRun(t.every / 1000);
     this.waves.launch(performance.now(), { kind: 'front', at: st.now, radiusM: this.radius, low: this.probe?.low ?? null, map: this.page.mapSquares() }, t.amount?.() ?? 0, this.page.squareM(),
-      // (The surge is painted where the wave comes ashore.)
-      () => { if (this.stroke === st && !st.waiting) this.paint(st); });
+      // (The surge is painted where the wave comes ashore; the wave runs up as far as the core says it will.)
+      () => { if (this.stroke === st && !st.waiting) this.paint(st); }, this.runUp);
     this.page.redraw();
   }
 
@@ -404,11 +404,15 @@ export class God {
     const reach = SPLASH_RADII * m.craterM, now = performance.now();
     this.splashes ??= new WaveRun(travelS);
     for (let k = 0; k < SPLASH_RINGS; k++) {
-      const ring = { kind: 'ring' as const, at: m.at, reachM: reach, radiusM: SPLASH_WAVE_SHARE * reach, landAt: k === 0 ? (p: [number, number]) => this.page.landAt(p) : undefined };
-      this.splashes.launch(now + k * SPLASH_RING_MS, ring, FLOOD_RADII * m.craterM, this.page.squareM(), k === 0 ? s => this.ashore(s) : undefined);
+      // (Each ring runs up the land the core's way from where it comes ashore; the first one's surge floods it.)
+      const ring = { kind: 'ring' as const, at: m.at, reachM: reach, radiusM: SPLASH_WAVE_SHARE * reach, landAt: (p: [number, number]) => this.page.landAt(p) };
+      this.splashes.launch(now + k * SPLASH_RING_MS, ring, FLOOD_RADII * m.craterM, this.page.squareM(), k === 0 ? s => this.ashore(s) : undefined, this.runUp);
     }
     this.page.redraw();
   }
+
+  /** Ask the core how far the surge of a wave that comes ashore at `s` runs up the land (`Editor.runUp`). */
+  private runUp = (s: Shore, answer: (r: RunUp) => void): void => this.editor()?.runUp(s.at[0], s.at[1], s.radiusM, s.heightM, answer);
 
   /** A wave of the shower came ashore at `s`: the Tsunami's surge (`GodTool.surge`, the core's `Act::Surge`) floods the
    * land there, as wide as the wave and as deep as it is high at its middle. */

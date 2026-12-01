@@ -64,16 +64,16 @@ impl Ord for Front {
 }
 
 impl World {
-    /// The samples a surge `height` m high at the brush `b` reaches and the level it stands at over each (`Reached`),
-    /// by the samples' order. It comes ashore from the open liquid under the brush and `ASHORE_RADII` of it to each
+    /// The samples of the span of a surge `height` m high at the brush `b`, each with the level it stands at over it
+    /// (`Reached`; none, −∞, where none came). It comes ashore from the open liquid under the brush and `ASHORE_RADII` of it to each
     /// side (the samples under the planet's level or a pond's), its level there `Config::edit_runup` × `height` ×
     /// `breadth` of the distance from the brush's centre in `ASHORE_RADII` over the liquid's (its ends lower); where
     /// no liquid lies there, over the ground of the sample under the brush's centre. From each sample reached it runs to
     /// each of its eight neighbours within `SPAN_RADII` of the centre, its level falling over the way by the friction
     /// slope n² g / D^(1/3) (n `Config::edit_roughness`, D the flow's depth over the bed: in a channel the channel's
     /// depth too), and reaches it where its level stands over the neighbour's bed. Each sample keeps the highest level
-    /// that reaches it.
-    pub(super) fn run_up(&self, b: Brush, height: f64) -> Vec<Reached> {
+    /// that came to it: one under its bed did not reach it.
+    fn run_up_from(&self, b: Brush, height: f64) -> std::collections::BTreeMap<usize, Reached> {
         let s = self.terrain_samples();
         let (across, down) = (s.across, s.down);
         let span = self.covered(Brush { centre: b.centre, radius_m: SPAN_RADII * b.radius_m }, across);
@@ -112,12 +112,31 @@ impl World {
                 }
                 let j = ny as usize * across + nx as usize;
                 let next = level - loss * ((dx as f64 * ew).hypot(dy as f64 * ns));
-                if let Some(r) = at.get_mut(&j).filter(|r| next > r.bed && next > r.level) {
+                // (A level that does not reach a sample's bed is kept too, as the highest that came to it: the edge of the
+                // run-up lies between it and the sample it came from, `run_up_levels`.)
+                if let Some(r) = at.get_mut(&j).filter(|r| next > r.level) {
                     r.level = next;
-                    front.push(Front(next, j));
+                    if next > r.bed {
+                        front.push(Front(next, j));
+                    }
                 }
             }
         }
-        at.into_values().filter(|r| r.level > r.bed).collect()
+        at
+    }
+
+    /// The samples a surge `height` m high at the brush `b` reaches, with the level it stands at over each
+    /// (`Reached`; `run_up_from`), by the samples' order.
+    pub(super) fn run_up(&self, b: Brush, height: f64) -> Vec<Reached> {
+        self.run_up_from(b, height).into_values().filter(|r| r.level > r.bed).collect()
+    }
+
+    /// Of each sample a surge `height` m high at the brush `b` reaches, and of each beside those (`run_up_from`), by the
+    /// samples' order: the level its surface stands at over 0 m, m (beside them the highest that came, which did not
+    /// reach the bed), and how far it stands over the sample's surface, m (under none: it does not flood it). What a
+    /// shell draws the surge's run-up by, its edge where that level meets the ground, so the liquid drawn runs exactly
+    /// as far as the surge floods (handover.md 11.3).
+    pub fn run_up_levels(&self, b: Brush, height: f64) -> Vec<(usize, f64, f64)> {
+        self.run_up_from(b, height).into_values().filter(|r| r.level.is_finite()).map(|r| (r.k, r.level, r.level - r.surface)).collect()
     }
 }
