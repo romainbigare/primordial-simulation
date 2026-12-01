@@ -771,6 +771,22 @@ fn a_surge_lays_its_liquid_on_the_land() {
     assert_eq!(w.edit(&[Edit { place: [(x0 + x1) / 2.0, (y0 + y1) / 2.0], act: Act::Surge { radius_m: 0.3 * w.map.side, depth_m: depth } }]), [false]);
 }
 
+/// The liquid a surge lays comes at the ground's temperature, so the surface of no cell it reaches, its land or its
+/// liquid, warms or cools by more than a kelvin as it settles: what a cell of parts gains or loses comes with its own
+/// heat to the part it goes to.
+#[test]
+fn a_surge_leaves_the_surface_temperatures_as_they_were() {
+    let mut w = small_world();
+    let n = w.mesh.cells().n();
+    let coast = (0..n).find(|&i| w.is_land(i) && w.mesh.cells().around(i).1.iter().any(|&m| !w.is_land(m as usize))).expect("a coast");
+    let [x0, y0, x1, y1] = w.map.bounds(coast);
+    let before: Vec<f64> = (0..n).map(|i| w.t_surface_last(i)).collect();
+    assert_eq!(w.edit(&[Edit { place: [(x0 + x1) / 2.0, (y0 + y1) / 2.0], act: Act::Surge { radius_m: 0.4 * w.map.side, depth_m: over_the_land(&w) } }]), [true]);
+    w.settle();
+    let most = (0..n).map(|i| (w.t_surface_last(i) - before[i]).abs()).fold(0.0, f64::max);
+    assert!(most < 1.0, "a surface moved {most} K as the surge settled");
+}
+
 /// The liquid of a surge stands over the land it floods (`flow::lay_sheet`) through the edits' settling, with a level over
 /// the ground of the cells it covers; the month's passes run it off a share at a time.
 #[test]

@@ -335,8 +335,11 @@ with its own heat, phases, soft cover and reflectance: a mosaic of tiles (Avissa
 - The store holds the cell's one ground node; Flow keeps how its matter and heat lie between the parts (`parts::Parts`,
   saved) and solves each part's state from what it holds (`parts::solve`, at every build of the state). Ice forms on the
   top at its melting point as soft cover.
-- What other laws move (Change, life, sideways heat, falls) is shared between the parts: each substance by the share of
-  it each holds, heat by heat capacity (`moves::reconcile`). What Flow moves of one part it books there.
+- What other laws and edits move (Change, life, sideways heat, falls, an edit's liquid or ground) is shared between the
+  parts: each substance by the share of it each holds, and what a part gains or loses of it comes or goes with its heat
+  at that part's temperature; the rest of the heat by heat capacity (`moves::reconcile`). So a part that takes much
+  matter with it takes its heat too, and no part jumps in temperature (a flood's liquid at the coast does not freeze
+  the top). What Flow moves of one part it books there.
 - The land keeps its own pores' liquid; what lies over them runs to the top with its heat (`moves::settle`). The share
   under the liquid follows what stands, newly covered pores filling first (`moves::covers`), and ground changes part
   with all it holds (`moves::strip`), so what stands is the same either way. Liquid moving between top and deep takes
