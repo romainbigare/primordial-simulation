@@ -45,6 +45,12 @@ export class WaveRun {
     this.launched.push({ t0: now, at, from, radiusM, startM, rumbled: false });
   }
 
+  /** A ring of a wave launched at `now` (ms) from `at` (squares), running out `reachM` m in its travel, of a wave of
+   * radius `radiusM` m (wave.wgsl: a ring has no way it comes from). */
+  ring(now: number, at: [number, number], reachM: number, radiusM: number): void {
+    this.launched.push({ t0: now, at, from: [0, 0], radiusM, startM: reachM, rumbled: false });
+  }
+
   /** Whether a wave is still under way at `now` (ms). */
   live(now: number): boolean {
     this.launched = this.launched.filter(l => (now - l.t0) / 1000 < this.travel + AFTER_S);

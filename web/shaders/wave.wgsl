@@ -14,7 +14,8 @@ struct Waves {
   // The world's point under the first pixel, m from the origin, and how many waves there are.
   corner: vec4f,
   // Of each wave: where it breaks, m from the origin, and the way it comes from (a unit vector, toward the open low
-  // ground); its radius, m, how far out it starts, m, its age and the time it rolls in, s.
+  // ground; none: a ring that runs out from there); its radius, m, how far out it starts (of a ring: how far out it
+  // breaks), m, its age and the time it rolls in, s.
   at: array<vec4f, 4>,
   run: array<vec4f, 4>,
 }
@@ -38,6 +39,8 @@ const SWIRL_WEIGHT = 0.6; const FOAM_SOFT = 0.15; const FOAM_COARSER = 0.5;
 const LIGHT_RANGE = vec2f(0.55, 1.3);
 // Along the way the wave runs its foam is drawn this many times longer than across it: streaks.
 const STREAK = 1.6;
+// The fixed way across a ring's front its noise runs along (a unit vector, east and south).
+const RING_SIDE = vec2f(0.6, 0.8);
 // The liquid's places are stirred by `STIR_RADII` radii of noise `STIR_SIZE` radii across, so its foam swirls.
 const STIR_RADII = 0.04; const STIR_SIZE = 0.12;
 
@@ -134,12 +137,16 @@ fn one_wave(p: vec2f, at: vec4f, run: vec4f, e: f32) -> vec4f {
   let start = run.y;
   let age = run.z;
   let travel = run.w;
-  let toward = at.zw;
-  let side_way = vec2f(-toward.y, toward.x);
   let rel = p - at.xy;
-  // Along the wave's way (toward the open low ground) and across it, m.
-  let a = dot(rel, toward);
-  let b = dot(rel, side_way);
+  // A ring (no way, `at.zw` none): it runs out from `at`, its way back toward there; else a front from the way `at.zw`.
+  let ring = dot(at.zw, at.zw) < 0.25;
+  let rho = max(length(rel), 1e-3);
+  let toward = select(at.zw, -rel / rho, ring);
+  let side_way = vec2f(-toward.y, toward.x);
+  // Along the wave's way (toward the open low ground, or the ring's middle) and across it, m: of a ring, from where it
+  // breaks `start` m out, and across along one fixed way (its noise has no seam round the ring).
+  let a = select(dot(rel, toward), start - rho, ring);
+  let b = select(dot(rel, side_way), dot(rel, RING_SIDE), ring);
   let broke = age - travel;
   let front = select(-RUN_RADII * radius * (1.0 - exp(-broke / RUN_S)), start * (1.0 - age / travel), broke < 0.0);
   let power = ease(0.0, RISE_S, age) * select(exp(-broke / (RUN_S + DRAIN_S)), 1.0, broke < 0.0);
@@ -147,7 +154,7 @@ fn one_wave(p: vec2f, at: vec4f, run: vec4f, e: f32) -> vec4f {
   if (power * drained <= 0.002) { return vec4f(0.0); }
   // Its front: bowed and ragged, moving with the wave (the noise slides along it as the wave comes in).
   let width = radius * (WIDTH_RADII + WIDTH_FAR * max(front, 0.0) / radius);
-  let across = b / width;
+  let across = select(b / width, 0.0, ring);
   let n1 = noise(vec2f(b / (RAGGED_SIZE * radius), 0.35 * age), NOISE_K).x;
   let n2 = noise(vec2f(b / (0.1 * radius), 0.9 * age), NOISE_K + 1).x;
   let n3 = noise(vec2f(b / (0.025 * radius), 1.7 * age), NOISE_K + 5).x;
