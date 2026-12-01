@@ -90,14 +90,18 @@ fn flood_body(pl: Torrent, way: mat2x2f, e: f32) -> FloodBody {
   return FloodBody(rgb, streak, flow, mats, big, small);
 }
 
-// Foam over flood water `rgb` that is `depth` m deep at `q` m: flecks of foam gathered into slicks
-// where the water is slack, and a fringe of it where the water thins to its margin. `mats` of the water lie under debris.
+// Foam over flood water `rgb` that is `depth` m deep at `q` m: flecks of foam gathered into slicks where the water is
+// slack, and at its shore (under `SHORE_M` of depth) a lace of pale foam broken into ragged tongues with a line of wrack
+// (dark sticks and reeds) at the waterline. `mats` of the water lie under debris.
 const SLICK_M = 90.0;
+const SHORE_FOAM_RGB = vec3f(0.62, 0.55, 0.45); const SHORE_WRACK_RGB = vec3f(0.07, 0.055, 0.04); const SHORE_M = vec2f(0.03, 0.3);
 fn flood_lines(rgb: vec3f, q: vec2f, depth: f32, e: f32, speed: f32, mats: f32) -> vec3f {
   let slick = ease(-0.1, 0.6, noise(q / SLICK_M, NOISE_K + 52).x) * mix(1.0, 0.5, speed);
   let flecks = ease(0.3, 0.8, noise(q / 1.3, NOISE_K + 55).x + 0.5 * noise(q / 0.4, NOISE_K + 56).x * shows_at(0.4, e));
-  let thin = 1.0 - ease(0.0, 0.12, depth);
-  let fringe = thin * (0.4 + 0.6 * ease(-0.5, 0.3, noise(q / 2.0, NOISE_K + 54).x));
-  let foam = clamp(0.12 * slick * flecks + 0.7 * fringe, 0.0, 1.0) * (1.0 - 0.6 * mats);
-  return mix(rgb, FLOOD_FOAM_RGB * 0.9, foam);
+  let lace = ease(-0.25, 0.45, noise(q / 2.2, NOISE_K + 84).x + 0.7 * noise(q / 0.6, NOISE_K + 85).x * shows_at(0.6, e));
+  let fringe = (1.0 - ease(SHORE_M.x, SHORE_M.y, depth)) * (0.3 + 0.7 * lace);
+  let foam = clamp(0.12 * slick * flecks + 0.85 * fringe, 0.0, 1.0) * (1.0 - 0.6 * mats);
+  let sticks = ease(0.25, 0.65, noise(q / 0.8, NOISE_K + 86).x + 0.5 * noise(q / 0.27, NOISE_K + 87).x) * shows_at(0.3, e);
+  let wrack = (1.0 - ease(SHORE_M.x, 0.45 * SHORE_M.y, depth)) * sticks;
+  return mix(mix(rgb, SHORE_FOAM_RGB, foam), SHORE_WRACK_RGB, 0.8 * wrack);
 }

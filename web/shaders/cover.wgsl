@@ -42,10 +42,16 @@ fn shadow(dst: ptr<function, vec4f>, shade: ptr<function, f32>, a: f32) {
 
 // Dead tree q standing in cell k of lattice l, over dst at p, m from the draw's corner, e m a pixel, as strongly as
 // `fade`, its colour times `lit` (the ground's light at its foot, `ground_lit`).
-fn snag_over(dst: ptr<function, vec4f>, shade: ptr<function, f32>, q: Snag, p: vec2f, l: i32, k: vec2f, e: f32, fade: f32, lit: vec3f) {
-  let seen = snag_seen(q, p - mark_foot(l, k), e, cover.reach[l].x * cover.grid[l].z);
+fn snag_over(dst: ptr<function, vec4f>, shade: ptr<function, f32>, q: Snag, p: vec2f, l: i32, k: vec2f, e: f32, fade: f32, lit: vec3f, depth: f32) {
+  let d = p - mark_foot(l, k);
+  let seen = snag_seen(q, d, e, cover.reach[l].x * cover.grid[l].z);
   shadow(dst, shade, fade * seen.shadow);
-  if (seen.rgba.a > 0.0) { over(dst, seen.rgba.rgb * lit, seen.rgba.a * fade); }
+  if (seen.rgba.a <= 0.0) { return; }
+  // (Standing in a flood's sheet it is seen through the silt below the surface: a point's height over its foot is its
+  // way up the screen over the map's view.)
+  var rgb = seen.rgba.rgb * lit;
+  if (depth > 0.0) { rgb = flood_wade(rgb, depth, -d.y / MAP_VIEW.y, e / MAP_VIEW.y); }
+  over(dst, rgb, seen.rgba.a * fade);
 }
 
 // What the colour (linear) of a plant standing on ground the sun lights `lit` times flat ground's (mark.wgsl `Foot`)
@@ -81,14 +87,14 @@ fn lattice(dst: ptr<function, vec4f>, shade: ptr<function, f32>, p: vec2f, l: i3
       if (m.code == 0u) { continue; }
       foot_shade = m.shade;
       let light = ground_lit(m.lit);
-      if (m.code - 1u >= dead_code()) { snag_over(dst, shade, dead_at(l, k, foot_patch(cover.corner.xy + mark_foot(l, k))).q, p, l, k, e, fade * m.shows, light); continue; }
+      if (m.code - 1u >= dead_code()) { snag_over(dst, shade, dead_at(l, k, foot_patch(cover.corner.xy + mark_foot(l, k)), lie_read(m)).q, p, l, k, e, fade * m.shows, light, m.depth); continue; }
       // Its square, kind and place among the kind's groups (mark.wgsl `decide`).
       let packed = i32(m.code - 1u);
       let kd = packed / (GROUPS * PLACE_STEPS);
       let s = kd / kinds_n();
       let g = decided_ground(l, k);
       let q = mark_plant(l, k, vec2i(s % n, s / n), kd % kinds_n(), place_of(packed % (GROUPS * PLACE_STEPS)), m.tint, m.depth);
-      if (g.z > 0.0) { snag_over(dst, shade, burnt_tree(l, k, q.h, dead_months(g.z)), p, l, k, e, fade * m.shows, light); continue; }
+      if (g.z > 0.0) { snag_over(dst, shade, burnt_tree(l, k, q.h, dead_months(g.z)), p, l, k, e, fade * m.shows, light, 0.0); continue; }
       plant(dst, shade, q, p, e, fade * m.shows, g.x, g.yw, light * (1.0 - SWARD_SHADE * m.under) * select(vec3f(1.0), canopy, l == STANDS));
     }
   }

@@ -266,6 +266,19 @@ fn flood_at(at: vec2f) -> vec2f {
   return sum;
 }
 
+// How much of the point `at` a flood reached (a sample holds an entry of its flood: it stood there, or left debris), 0..1:
+// the samples' through their centres as a B-spline (draw.wgsl `b_spline`).
+fn flood_reached(at: vec2f) -> f32 {
+  let c = b_spline(at / (land.map.x * land.map.yz) * land.samples.xy - 0.5);
+  let last = vec2i(land.samples.xy) - 1;
+  var sum = 0.0;
+  for (var n = 0; n < B_TAPS; n++) {
+    let t = textureLoad(flood_tex, clamp(b_texel(c, n), vec2i(0), last), 0).xy;
+    if (t.x > 0.0 || t.y > 0.0) { sum += b_weight(c, n); }
+  }
+  return sum;
+}
+
 // The height of the coarsest tile's ground at `at`, m, blended between its texels (the ground the samples are made of).
 fn coarse_height(at: vec2f) -> f32 {
   let page = coarse_page(at);

@@ -113,8 +113,71 @@ fn wrack_cover(wrack: f32, at: vec2f, e: f32) -> f32 {
   let heap = noise(at / WRACK_HEAP_M, NOISE_K + 80).x + 0.5 * shows_at(WRACK_FLECK_M, e) * noise(at / WRACK_FLECK_M, NOISE_K + 81).x;
   return 0.9 * ease(WRACK_KG.x, WRACK_KG.y, wrack) * ease(-0.4, 0.3, heap + 0.02 * wrack);
 }
+// The debris is pieces of wood lying every way: branches (`WRACK_STICK`: cells of this side in m, the pieces' length as
+// a share of it, their radius in m, the share of cells that hold one) and logs, which a heap piles on each other. A piece is
+// no thinner than a pixel, and as faint as it is thinner than its radius.
+const WRACK_STICK = vec4f(0.7, 1.4, 0.018, 0.8); const WRACK_LOG = vec4f(3.2, 1.0, 0.1, 0.4);
+const WRACK_BARK_RGB = vec3f(0.25, 0.21, 0.17);
+// The share of the point `at` that a layer of pieces `layer` (a `WRACK_STICK`) covers: the nearest of the pieces of the
+// cells about it, each a segment through a place of its cell at its own turn.
+fn wrack_pieces(at: vec2f, e: f32, layer: vec4f, salt: i32) -> f32 {
+  let c = vec2i(floor(at / layer.x));
+  let wide = max(layer.z, 0.6 * e);
+  var best = 0.0;
+  for (var j = -1; j <= 1; j++) {
+    for (var i = -1; i <= 1; i++) {
+      let id = c + vec2i(i, j);
+      if (unit(id, salt + 3) > layer.w) { continue; }
+      let centre = (vec2f(id) + vec2f(unit(id, salt), unit(id, salt + 1))) * layer.x;
+      let turn = PI * unit(id, salt + 2);
+      let way = vec2f(cos(turn), sin(turn));
+      let half = 0.5 * layer.x * layer.y * (0.6 + 0.8 * unit(id, salt + 4));
+      let d = at - centre;
+      let near = length(d - way * clamp(dot(d, way), -half, half));
+      best = max(best, (1.0 - ease(0.6 * wide, wide, near)) * min(layer.z / wide, 1.0));
+    }
+  }
+  return best;
+}
+// The debris' colour at `at`: grey wood over dark mud, with branches and logs lying on it near.
 fn wrack_colour(at: vec2f, e: f32) -> vec3f {
-  return mix(WRACK_MUD_RGB, WRACK_WOOD_RGB, ease(-0.3, 0.5, noise(at / 0.9, NOISE_K + 82).x) * shows_at(0.9, e) + 0.35);
+  var rgb = mix(WRACK_MUD_RGB, WRACK_WOOD_RGB, ease(-0.3, 0.5, noise(at / 0.9, NOISE_K + 82).x) * shows_at(0.9, e) + 0.35);
+  let wood = max(wrack_pieces(at, e, WRACK_STICK, 200), wrack_pieces(at, e, WRACK_LOG, 210));
+  return mix(rgb, WRACK_BARK_RGB * (0.7 + 0.6 * noise(at / 0.3, NOISE_K + 88).x), 0.85 * wood);
+}
+
+// What a flood leaves on the ground it ran over and drained from is a sheet of silt and sand: pale where it is sand, darker
+// and cracked as it dries where fines settled (patches `SHEET_SILT_M` across), rippled across the way the water ran
+// (`SHEET_RIPPLE_M` crest to crest) where it is sand. Its edge wanders (noise `SHEET_RAGGED_M` across), and it thins as the
+// debris of the flood rots away (`WRACK_KG`).
+const SHEET_SAND_RGB = vec3f(0.34, 0.285, 0.2); const SHEET_MUD_RGB = vec3f(0.19, 0.155, 0.115); const SHEET_CRACK_RGB = vec3f(0.07, 0.055, 0.04);
+const SHEET_SILT_M = 23.0; const SHEET_RIPPLE_M = 0.26; const SHEET_RAGGED_M = 11.0; const SHEET_CRACK_M = 0.6;
+// The nearest two distances to the points of a jittered grid of side `side` m about `at` (Worley 1996), m.
+fn worley2(at: vec2f, side: f32, salt: i32) -> vec2f {
+  let c = vec2i(floor(at / side));
+  var near = vec2f(1e9);
+  for (var j = -1; j <= 1; j++) {
+    for (var i = -1; i <= 1; i++) {
+      let id = c + vec2i(i, j);
+      let d = length(at - (vec2f(id) + vec2f(unit(id, salt), unit(id, salt + 1))) * side);
+      if (d < near.x) { near = vec2f(d, near.x); } else if (d < near.y) { near.y = d; }
+    }
+  }
+  return near;
+}
+// The ground `ground` (its reflectance) at `at`, seen at `e` m a pixel, under a flood's sheet where the flood reached it
+// `reached` (0..1) and left `wrack` kg/m² of debris, on a slope `slope` (east, south).
+fn flood_sheet(ground: vec3f, at: vec2f, e: f32, reached: f32, wrack: f32, slope: vec2f) -> vec3f {
+  let ragged = ease(0.25, 0.7, reached + 0.3 * noise(at / SHEET_RAGGED_M, NOISE_K + 100).x + 0.12 * noise(at / 3.0, NOISE_K + 101).x);
+  let young = 0.45 + 0.55 * ease(WRACK_KG.x, WRACK_KG.y, wrack);
+  let silt = ease(-0.1, 0.5, noise(at / SHEET_SILT_M, NOISE_K + 102).x + 0.4 * noise(at / 6.0, NOISE_K + 103).x);
+  let way = slope / max(length(slope), 1e-9);
+  let crest = dot(at, way) / SHEET_RIPPLE_M + 2.5 * noise(at / 2.0, NOISE_K + 104).x;
+  let ripple = (1.0 + 0.14 * sin(2.0 * PI * crest) * (1.0 - silt) * shows_at(SHEET_RIPPLE_M, e)) * (0.9 + 0.2 * noise(at / 1.7, NOISE_K + 105).x);
+  let edge = worley2(at, SHEET_CRACK_M, 220);
+  let crack = (1.0 - ease(0.0, 0.03 + 0.7 * e, edge.y - edge.x)) * silt * shows_at(0.12, e);
+  let rgb = mix(mix(SHEET_SAND_RGB, SHEET_MUD_RGB, silt) * ripple, SHEET_CRACK_RGB, 0.8 * crack);
+  return mix(ground, rgb, 0.85 * ragged * young);
 }
 
 fn land_spots(at: vec2f, e: f32) -> Spots {
@@ -187,6 +250,8 @@ fn land_spots(at: vec2f, e: f32) -> Spots {
   p.ground = surface.xyz;
   // The debris line a flood left (core `flood`): piled wood and wrack, grey, over mud, in heaps along the limit of its run-up.
   let wrack = flood_at(at).y;
+  let reached = flood_reached(at);
+  if (reached > 0.0 && st.depth <= 0.0) { p.ground = flood_sheet(p.ground, at, e, reached, wrack, g.slope); }
   if (wrack > 0.0 && st.depth <= 0.0) { p.ground = mix(p.ground, wrack_colour(at, e), wrack_cover(wrack, at, e)); }
   // In the Earth view a thin soil shows the colour of the bed it is broken from (a residual soil, worldgen::terrain):
   // the cells' soil is a mean over kilometres, the bed's make is the samples'.

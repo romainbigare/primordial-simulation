@@ -90,16 +90,24 @@ fn sandy_of(grain: vec4f) -> f32 { return ease(DRIFT_COARSE, DRIFT_COARSE_FULL, 
 // The load the liquid laid (`Spot.deposit`) shows as a deposit from `LAID_M.x` deep, all of it from `.y` (thinner, it
 // is the creep that fills the foot of a slope, and the ground's own soil is worked into it), as far as the water
 // reaches it: all of it to `FLOOD_FULL` of `FLOOD_M` over the nearest water, standing or running, none from `FLOOD_M`
-// (`over_level`; a river's floods rise a metre or three over its banks and a storm's surge as much over the sea, from
-// memory: a delta's top is its floods' surface). Higher, the load laid long ago is soil.
+// (`over_level`; a river's floods rise a metre or three over its banks, from memory: a delta's top is its floods'
+// surface). Higher, the load laid long ago is soil. A load laid in the last years (`laid_new`: whole under
+// `NEW_LOG_YEARS.x` of the decimal logarithm of the years its loose ground has lain, none from `.y`) is a sheet of its
+// own: no soil is worked into it yet, so it shows from `LAID_NEW_M.x` deep (all of it from `.y`), and a surge that laid
+// it ran up as high as `SURGE_REACH_M` over the sea (a tsunami's run-up is tens of metres; Synolakis and Bernard 2006).
 const LAID_M = vec2f(0.5, 3.0); const FLOOD_M = 3.0; const FLOOD_FULL = 0.5;
+const NEW_LOG_YEARS = vec2f(0.0, 1.0); const LAID_NEW_M = vec2f(0.04, 0.25); const SURGE_REACH_M = 60.0;
 // How high spot p lies over the nearest water, m: over the liquid about it (`Spot.over`, known by the ponds' shores
 // and a channel's banks), and no higher than over the sea's level, which a low coast stands over however far from its
 // shore.
 fn over_level(p: Spot) -> f32 { return min(p.over, max(p.z - earth.view.z, 0.0)); }
+// How new spot p's deposit is, 0..1: laid within the last year or so.
+fn laid_new(p: Spot) -> f32 { return ease(NEW_LOG_YEARS.y, NEW_LOG_YEARS.x, p.deposit.y); }
 // The share of spot p's ground that is a deposit, 0..1.
 fn laid_share(p: Spot) -> f32 {
-  return ease(LAID_M.x, LAID_M.y, p.deposit.x) * ease(FLOOD_M, FLOOD_FULL * FLOOD_M, over_level(p));
+  let fresh = laid_new(p);
+  let reach = mix(FLOOD_M, SURGE_REACH_M, fresh);
+  return ease(mix(LAID_M.x, LAID_NEW_M.x, fresh), mix(LAID_M.y, LAID_NEW_M.y, fresh), p.deposit.x) * ease(reach, FLOOD_FULL * reach, over_level(p));
 }
 // A deposit is fresh (bare, its ripples sharp) where the water still works it, within `REWORK_M` of its surface, and
 // where its loose ground has lain no more than 10^`FRESH_LOG_YEARS.x` years, old from 10^`.y` (plants and a soil take

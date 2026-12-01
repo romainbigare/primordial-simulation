@@ -24,11 +24,6 @@ fn surge_at(q: vec2f, side: f32, layer: i32, e: f32, way: mat2x2f) -> vec4f {
 // rougher, paler water), plumes of silt (murkier and clearer streaks that eddies bend), long lines where the current
 // converges that gather foam and rafts of sticks, soft clouds in the sky it mirrors, and a margin of lace foam, wrack
 // and wet mud where it thins to its shore. Its small ripples vary in size and way.
-// The silt's attenuation, 1/m, red green blue (the finest grains take the blue most: a bed shows through about a third
-// of a metre), and the water's own colour (linear) over a pale shallow bed and in deep water, which it reaches between
-// `FLOOD_DEEP_M` of depth.
-const FLOOD_K = vec3f(1.5, 1.8, 2.5);
-const FLOOD_BODY = vec3f(0.3, 0.21, 0.11); const FLOOD_BODY_DEEP = vec3f(0.16, 0.105, 0.055); const FLOOD_DEEP_M = vec2f(0.5, 6.0);
 const FLOOD_RIPPLE = 0.9; const FLOOD_GLOSS = 0.5;
 const FLOOD_WOOD_RGB = vec3f(0.13, 0.1, 0.065); const FLOOD_DRIFT = vec2f(0.6, 0.8);
 // The size, m, of the slicks (two scales), of the plumes (along the current and across it, two scales), of the lines
@@ -63,7 +58,7 @@ fn flood_over_water(water: vec3f, bed: vec3f, p: Spot) -> vec3f {
   // plume, clearer in a slick), so the bed fades into the water's colour, which is lighter over a shallow bed (the
   // silt scatters the sky's light up from a thin layer only) and darker, browner and bluer in a deep body.
   // Fine streaks of silt along the current, a few metres long and a few decimetres across.
-  let streak = noise(vec2f(along / 6.0, side / 0.9), NOISE_K + 80).x * shows_at(0.5, p.e);
+  let streak = noise(vec2f(along / 6.0, side / 0.9), NOISE_K + 83).x * shows_at(0.5, p.e);
   let turbid = clamp(1.0 + 0.45 * plume - 0.3 * slick, 0.45, 1.8);
   let sight = exp(-2.0 * FLOOD_K * turbid * p.depth);
   let body = mix(FLOOD_BODY, FLOOD_BODY_DEEP, ease(FLOOD_DEEP_M.x, FLOOD_DEEP_M.y, p.depth * turbid))

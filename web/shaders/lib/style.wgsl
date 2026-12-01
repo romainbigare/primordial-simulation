@@ -307,6 +307,17 @@ fn seen_in_liquid(c: vec3f, depth: f32, height: f32, e: f32) -> vec3f {
   }
   return seen + WATERLINE * SKY * (1.0 - smoothstep(0.0, e, abs(below)));
 }
+// The same where the liquid is a flood's sheet (`FLOOD_K`, `FLOOD_BODY`): under the surface a point is seen through the
+// silt into the water's colour, and where it meets the surface a ring of the sky's light.
+fn flood_wade(c: vec3f, depth: f32, height: f32, e: f32) -> vec3f {
+  let below = depth - height;
+  var seen = c;
+  if (below > 0.0) {
+    let t = exp(-2.0 * FLOOD_K * below);
+    seen = c * t + FLOOD_BODY * (1.0 - t);
+  }
+  return seen + WATERLINE * SKY * (1.0 - smoothstep(0.0, e, abs(below)));
+}
 
 // The foam over water `depth` m deep at `at` where the bed rises at `slope` (rise over run), seen at `e` m a pixel: its
 // lines (`FOAM_LINES`) where they show, else its rim; fading out as its band grows narrower than a pixel (`FOAM_PX`),

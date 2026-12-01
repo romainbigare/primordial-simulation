@@ -159,6 +159,11 @@ const LOADED_WATER = vec3f(0.13, 0.105, 0.07); const LOAD_HALF = 50.0;
 const FLOOD_RGB = vec3f(0.15, 0.13, 0.085); const FLOOD_LOAD_G = 250.0;
 // The share of a lake's small waves and sheen that a flood's sheet, thick with silt, keeps.
 const FLOOD_CALM = 0.55;
+// The silt's attenuation, 1/m, red green blue (the finest grains take the blue most: a bed shows through about a third
+// of a metre), and the water's own colour (linear) over a pale shallow bed and in deep water, which it reaches between
+// `FLOOD_DEEP_M` of depth.
+const FLOOD_K = vec3f(1.5, 1.8, 2.5);
+const FLOOD_BODY = vec3f(0.28, 0.215, 0.135); const FLOOD_BODY_DEEP = vec3f(0.15, 0.108, 0.062); const FLOOD_DEEP_M = vec2f(0.5, 6.0);
 fn loaded_k(k: vec3f, load: f32) -> vec3f { return k + LOAD_ATTENUATION * load; }
 // The light `deep` that comes back from water too deep to show its bed, carrying `load` g/m³.
 fn loaded_deep(deep: vec3f, load: f32) -> vec3f { return mix(deep, LOADED_WATER, load / (load + LOAD_HALF)); }
