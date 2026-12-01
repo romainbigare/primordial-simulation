@@ -20,9 +20,39 @@ const FRONT_GLOW = 0.9; const GLOW_RGB = vec3f(1.0, 0.36, 0.06);
 // Its brightness flickers by `GLOW_FLICKER.y` about `GLOW_FLICKER.x` in patches a flame length across (no less than
 // `GLOW_FLICKER_PX` pixels), `GLOW_HZ` flame lengths a second.
 const GLOW_FLICKER = vec2f(0.8, 0.45); const GLOW_FLICKER_PX = 6.0; const GLOW_HZ = 1.2;
-// Behind the front the burnt share of this month glows with embers: `EMBERS` of the flames' red, in sparse specks of
-// about `EMBER_M` that flicker (where the noise passes `EMBER_SPARSE`); seen from afar, their mean (`EMBER_MEAN`).
-const EMBERS = 0.35; const EMBER_M = 0.6; const EMBER_SPARSE = 0.75; const EMBER_MEAN = 0.1; const EMBER_RGB = vec3f(0.95, 0.25, 0.04);
+// Behind the front the burnt share of this month glows with embers (`embers_at`), `EMBERS` bright: mostly black ash
+// with, in beds about `EMBER_M` across (where their noise passes `EMBER_BED`), thin glowing cracks and small glowing
+// coals `EMBER_COAL_M` across, hottest at their cores and dimmer and redder at their edges, pulsing; seen from afar,
+// their mean (`EMBER_MEAN` of `EMBER_RGB`). Cracks run where a finer noise `EMBER_CRACK_M` across meets its middle,
+// within `EMBER_CRACK_W` of it; the embers pulse by `EMBER_PULSE` about their heat at `EMBER_HZ` a second
+// (smouldering wood glows and fades with the air about it: from memory).
+const EMBERS = 0.35; const EMBER_M = 0.6; const EMBER_BED = vec2f(-0.1, 0.6); const EMBER_MEAN = 0.1;
+const EMBER_RGB = vec3f(0.95, 0.25, 0.04);
+const EMBER_CRACK_M = 0.18; const EMBER_CRACK_W = 0.08; const EMBER_COAL_M = 0.1; const EMBER_PULSE = 0.35;
+const EMBER_HZ = 0.7; const EMBER_NOISE = 23;
+const WISPS = 0.25; const WISP_M = 1.5;
+// The light of glowing char by its heat h (0..1, `glowing`): a blackbody's colour from dull red at about 800 K through
+// orange to yellow-white at about 1400 K (Planck's law through the eye's colour, as a glowing coal reads), its
+// brightness rising steeply with it (Stefan–Boltzmann: as T⁴).
+fn glowing(h: f32) -> vec3f {
+  let t = clamp(h, 0.0, 1.0);
+  let hue = mix(mix(vec3f(0.55, 0.04, 0.0), vec3f(1.0, 0.28, 0.03), ease(0.0, 0.55, t)), vec3f(1.0, 0.75, 0.38), ease(0.55, 1.0, t));
+  return hue * t * t * (0.6 + 0.4 * t);
+}
+// The embers' light at `at`, seen at `e` m a pixel at time `time` s: their heat through `glowing` (a coal's core
+// glows brightest, a dim red halo about it); from afar their mean.
+fn embers_at(at: vec2f, e: f32, time: f32) -> vec3f {
+  let near = shows_at(EMBER_CRACK_M, e);
+  let far = EMBER_MEAN * EMBER_RGB;
+  if (near <= 0.0) { return far; }
+  let live = ease(EMBER_BED.x, EMBER_BED.y, noise_l(lat_axes(EMBER_M, vec2f(0.0)), EMBER_NOISE).x);
+  let crack = 1.0 - smoothstep(0.0, EMBER_CRACK_W, abs(noise_l(lat_turned(EMBER_CRACK_M, vec2f(0.3)), EMBER_NOISE + 1).x));
+  let coal = noise_l(lat_turned(EMBER_COAL_M, vec2f(0.7)), EMBER_NOISE + 4).x;
+  let pulse = 1.0 + EMBER_PULSE * noise_l(lat_axes(0.5 * EMBER_M, vec2f(0.0, EMBER_HZ * time)), EMBER_NOISE + 2).x;
+  let heat = live * max(0.8 * crack, ease(0.5, 1.0, coal)) * pulse;
+  let halo = 0.3 * live * ease(0.1, 0.8, coal);
+  return mix(far, 2.5 * glowing(max(heat, halo)), near);
+}
 // The ground a burn of god mode left glows with embers for the month it burnt in (`SMOULDER_MONTHS`), `EMBER_FLOOR` of
 // them far behind its flames.
 const SMOULDER_MONTHS = 0.5; const EMBER_FLOOR = 0.4;
@@ -59,15 +89,17 @@ const PLUME_PX = vec2f(4.0, 12.0); const COLUMN_SMOOTH = 0.4;
 // and covers no more than `SMOKE_EARTH_MOST` of the map under it, so a fire shows through its own smoke. It shows from
 // `SMOKE_NEAR_E` m a pixel on, fading in over a wide span of zoom, so the ground a fire left changes slowly as the map
 // nears it, not from a veil to bare char within one step.
-const EXTINCTION = 4.5; const SMOKE_EARTH = 3.0; const SMOKE_EARTH_MOST = 0.7;
+const EXTINCTION = 4.5; const SMOKE_EARTH = 2.0; const SMOKE_EARTH_MOST = 0.5;
 const SMOKE_NEAR_E = vec2f(0.3, 4.0);
 // Smoke scatters light about evenly over colours: grey to white (`SMOKE_RGB`), dark brown-grey within `SMOKE_YOUNG_M` of
 // the flames (`SMOKE_YOUNG_RGB`), where unburnt tar and soot darken it, and lit orange from below by the fire within
 // `SMOKE_LIT_M` of it, by `SMOKE_LIT` of its light.
-const SMOKE_RGB = vec3f(0.78, 0.78, 0.80); const SMOKE_YOUNG_RGB = vec3f(0.20, 0.18, 0.17); const SMOKE_YOUNG_M = 1500.0;
+const SMOKE_RGB = vec3f(0.62, 0.62, 0.64); const SMOKE_YOUNG_RGB = vec3f(0.20, 0.18, 0.17); const SMOKE_YOUNG_M = 3000.0;
 const SMOKE_LIT = 0.5; const SMOKE_LIT_M = 400.0;
-// The smoke's texture: noise `SMOKE_TEXTURE_M` across, its billows `SMOKE_BILLOWS` times smaller, moving with the wind.
-const SMOKE_TEXTURE_M = 900.0; const SMOKE_BILLOWS = 3.0;
+// The smoke's texture: noise `SMOKE_TEXTURE_M` across, its billows `SMOKE_BILLOWS` times smaller, moving with the wind;
+// it lies in plumes and billows with clear air between them, none where their sum falls under `SMOKE_GAPS.x`, all from
+// `.y` (smoke from a fire rises in columns and drifts in streaks, not as an even fog).
+const SMOKE_TEXTURE_M = 900.0; const SMOKE_BILLOWS = 3.0; const SMOKE_GAPS = vec2f(0.35, 1.1);
 
 // What a fire line gives at `at`, its flames `len` m long over a zone `depth` m deep, seen at `e` m a pixel at time
 // `time` s: its flames where they show and the glow of its zone and ahead of it, and the sparks over it: the light and
@@ -79,7 +111,13 @@ fn line_light(at: vec2f, line: Line, len: f32, depth: f32, wind: vec2f, e: f32, 
   let halo = HALO_SHARE * exp(-max(-line.m, 0.0) / max(HALO_LENGTHS * len, HALO_PX * e)) * (1.0 - ease(0.0, 0.1 * w, line.m));
   var glow = max(band, halo);
   if (glow > 0.0) { glow *= GLOW_FLICKER.x + GLOW_FLICKER.y * noise(at / max(len, GLOW_FLICKER_PX * e) + vec2f(0.0, time * GLOW_HZ), 18).x; }
-  var light = vec4f(FRONT_GLOW * GLOW_RGB * glow * mix(1.0, FLAME_GLOW, shown), 0.0);
+  // (Up close the glowing band is the burning bed itself: its light by its heat (`glowing`), hottest at the band's core
+  // and on the embers' beds, redder and dimmer at its edges; from afar its colour.)
+  let close = shows_at(4.0 * EMBER_M, e);
+  let bed = embers_at(at, e, time);
+  let hot = glow * (0.55 + 0.45 * ease(0.0, 0.3, max(bed.r, max(bed.g, bed.b))));
+  let rgb = mix(GLOW_RGB * glow, 1.6 * glowing(hot), close);
+  var light = vec4f(FRONT_GLOW * rgb * mix(1.0, FLAME_GLOW, shown), 0.0);
   if (shown > 0.0) {
     light += shown * flame_volume(at, line, len, depth, flame_lean(wind, len), vec4f(0.0), TONGUE_CELL, e, time);
     light = vec4f(light.rgb + shown * sparks(at, line, len, depth, wind, e, time), light.a);
@@ -140,8 +178,7 @@ fn burn_line(at: vec2f, blur_m: f32, e: f32, fine: bool) -> BurnLine {
   let dry = dry_at(at);
   var light = vec4f(0.0);
   var plume = vec4f(0.0);
-  let speck = ease(EMBER_SPARSE, 1.0, noise_l(lat_axes(EMBER_M, vec2f(0.0, 3.0 * time)), 13).x);
-  let specks = mix(EMBER_MEAN, speck, shows_at(EMBER_M, e));
+  let specks = embers_at(at, e, time);
   // (No flame stands on liquid: the ground is read only where a flame may stand.)
   var on_liquid = 1.0;
   if (b.live > 0.0 || f.flame > 0.0) { on_liquid = select(1.0, 0.0, standing(ground_at(at, false)) > FILM_M); }
@@ -152,7 +189,7 @@ fn burn_line(at: vec2f, blur_m: f32, e: f32, fine: bool) -> BurnLine {
     let depth = max(flame_depth(len), b.band);
     let inside = burnt_by(b);
     let behind = ease(depth - b.soft, depth + b.soft, b.inside);
-    let embers = EMBERS * inside * behind * mix(EMBER_FLOOR, 1.0, exp(-max(b.inside - depth, 0.0) / depth)) * specks * EMBER_RGB;
+    let embers = EMBERS * inside * behind * mix(EMBER_FLOOR, 1.0, exp(-max(b.inside - depth, 0.0) / depth)) * specks;
     light += vec4f(embers, 0.0) * on_liquid;
     if (b.live > 0.0) {
       light += line_light(at, b_line, len, depth, f.wind, e, time) * on_liquid;
@@ -169,10 +206,18 @@ fn burn_line(at: vec2f, blur_m: f32, e: f32, fine: bool) -> BurnLine {
     let inner = line_light(at, sweep_line, f.length, depth, f.wind, e, time);
     let burnt = under_share(r, f.rest, at);
     let behind = 1.0 - fract(sweep);
-    let embers = EMBERS * burnt * ease(depth, depth + e, sweep_line.m) * mix(EMBER_BASE, 1.0, exp(-behind / EMBER_FADE)) * specks * EMBER_RGB;
+    let embers = EMBERS * burnt * ease(depth, depth + e, sweep_line.m) * mix(EMBER_BASE, 1.0, exp(-behind / EMBER_FADE)) * specks;
     let share = ease(0.0, FLAME_FADE, f.flame) * on_liquid * dry;
     light += (line_light(at, rank_line, f.length, depth, f.wind, e, time) * front + inner * resolved + vec4f(embers, 0.0)) * share;
     plume += line_plume(at, rank_column, f.length, depth, f.wind, e, time) * front * share;
+  }
+  // Thin wisps of smoke rise from the embers up close: `WISPS` of a veil as far as the embers glow, in billows
+  // `WISP_M` across drifting with the wind and rising (smouldering gives a thin white smoke: from memory).
+  let ember_glow = min(4.0 * dot(light.rgb, LUMA), 1.0);
+  if (ember_glow > 0.0) {
+    let billow = ease(0.0, 0.8, noise_l(lat_axes(WISP_M, -f.wind * time / WISP_M + vec2f(0.0, 0.4 * time)), EMBER_NOISE + 3).x);
+    let wisp = WISPS * ember_glow * billow * shows_at(WISP_M, e);
+    plume += (1.0 - plume.a) * vec4f(SMOKE_RGB * wisp, wisp);
   }
   // The glow of the burning squares, seen from afar.
   let glow = GLOW * GLOW_EARTH * ease(0.0, GLOW_SHARE, f.flame) * min(f.length / GLOW_M, 1.0) * ease(GLOW_E.x, GLOW_E.y, e);
@@ -180,7 +225,7 @@ fn burn_line(at: vec2f, blur_m: f32, e: f32, fine: bool) -> BurnLine {
   // The smoke over it all, far: its column's depth, drawn thicker (`SMOKE_EARTH`); its texture moves with the wind.
   let col = smoke_at(at);
   let drift = at - f.wind * time;
-  let rough = 0.55 + 0.5 * noise(drift / SMOKE_TEXTURE_M, 21).x + 0.3 * noise(SMOKE_BILLOWS * drift / SMOKE_TEXTURE_M, 22).x;
+  let rough = 1.6 * ease(SMOKE_GAPS.x, SMOKE_GAPS.y, 0.55 + 0.6 * noise(drift / SMOKE_TEXTURE_M, 21).x + 0.35 * noise(SMOKE_BILLOWS * drift / SMOKE_TEXTURE_M, 22).x);
   let smoke = 1.0 - exp(-EXTINCTION * col.x * SMOKE_EARTH * max(rough, 0.0));
   let tone = mix(mix(SMOKE_YOUNG_RGB, SMOKE_RGB, ease(0.0, SMOKE_YOUNG_M, col.y)), GLOW_RGB, SMOKE_LIT * exp(-col.y / SMOKE_LIT_M));
   // The smoke stands some hundreds of metres up: close to the ground the map draws what is under it, the smoke fading
