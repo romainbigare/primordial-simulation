@@ -17,6 +17,10 @@ const FLARE_GAIN = 1.5;
 // (no less than `HALO_PX` pixels) as bright as `HALO_SHARE` of the line's; by `FLAME_GLOW` of it where flames show.
 const GLOW_PX = 5.0; const HALO_LENGTHS = 2.5; const HALO_PX = 6.0; const HALO_SHARE = 0.4; const FLAME_GLOW = 0.5;
 const FRONT_GLOW = 0.9; const GLOW_RGB = vec3f(1.0, 0.36, 0.06);
+const FRONT_COOL = 0.3; const FRONT_VARY_LENGTHS = 12.0; const FRONT_VARY_PX = 24.0; const FRONT_VARY_HZ = 0.15;
+const FRONT_HEAT_GAIN = 1.8;
+// Hot ground's light at its hottest (`glowing`).
+const HOT_GAIN = 1.5;
 // Its brightness flickers by `GLOW_FLICKER.y` about `GLOW_FLICKER.x` in patches a flame length across (no less than
 // `GLOW_FLICKER_PX` pixels), `GLOW_HZ` flame lengths a second.
 const GLOW_FLICKER = vec2f(0.8, 0.45); const GLOW_FLICKER_PX = 6.0; const GLOW_HZ = 1.2;
@@ -111,13 +115,16 @@ fn line_light(at: vec2f, line: Line, len: f32, depth: f32, wind: vec2f, e: f32, 
   let halo = HALO_SHARE * exp(-max(-line.m, 0.0) / max(HALO_LENGTHS * len, HALO_PX * e)) * (1.0 - ease(0.0, 0.1 * w, line.m));
   var glow = max(band, halo);
   if (glow > 0.0) { glow *= GLOW_FLICKER.x + GLOW_FLICKER.y * noise(at / max(len, GLOW_FLICKER_PX * e) + vec2f(0.0, time * GLOW_HZ), 18).x; }
-  // (Up close the glowing band is the burning bed itself: its light by its heat (`glowing`), hottest at the band's core
-  // and on the embers' beds, redder and dimmer at its edges; from afar its colour.)
-  let close = shows_at(4.0 * EMBER_M, e);
+  // The band glows by its heat (`glowing`): hottest, yellow-white, in a thin line at the front itself, cooling to deep
+  // orange-red and dark red behind it over `FRONT_COOL` of its depth; along the front its heat flares and fails in
+  // stretches `FRONT_VARY_LENGTHS` flame lengths long (no less than `FRONT_VARY_PX` pixels) that shift at
+  // `FRONT_VARY_HZ`, with gaps where the fuel runs out; up close it is hottest on the embers' beds.
+  let along = ease(-0.35, 0.65, noise_l(lat_axes(max(FRONT_VARY_LENGTHS * len, FRONT_VARY_PX * e), vec2f(0.0, FRONT_VARY_HZ * time)), EMBER_NOISE + 5).x);
+  let lead = exp(-max(line.m, 0.0) / max(FRONT_COOL * w, e));
   let bed = embers_at(at, e, time);
-  let hot = glow * (0.55 + 0.45 * ease(0.0, 0.3, max(bed.r, max(bed.g, bed.b))));
-  let rgb = mix(GLOW_RGB * glow, 1.6 * glowing(hot), close);
-  var light = vec4f(FRONT_GLOW * rgb * mix(1.0, FLAME_GLOW, shown), 0.0);
+  let on_bed = mix(1.0, 0.55 + 0.45 * ease(0.0, 0.3, max(bed.r, max(bed.g, bed.b))), shows_at(4.0 * EMBER_M, e));
+  let heat = glow * mix(0.4, 1.0, lead) * mix(0.2, 1.15, along) * on_bed;
+  var light = vec4f(FRONT_GLOW * FRONT_HEAT_GAIN * glowing(heat) * mix(1.0, FLAME_GLOW, shown), 0.0);
   if (shown > 0.0) {
     light += shown * flame_volume(at, line, len, depth, flame_lean(wind, len), vec4f(0.0), TONGUE_CELL, e, time);
     light = vec4f(light.rgb + shown * sparks(at, line, len, depth, wind, e, time), light.a);
@@ -210,6 +217,15 @@ fn burn_line(at: vec2f, blur_m: f32, e: f32, fine: bool) -> BurnLine {
     let share = ease(0.0, FLAME_FADE, f.flame) * on_liquid * dry;
     light += (line_light(at, rank_line, f.length, depth, f.wind, e, time) * front + inner * resolved + vec4f(embers, 0.0)) * share;
     plume += line_plume(at, rank_column, f.length, depth, f.wind, e, time) * front * share;
+  }
+  // Hot ground (fire.wgsl `hot_at`) glows by its heat as the embers do (`glowing`): up close in a crust of cracks and
+  // coals, from afar its mean.
+  let hot = hot_at(at);
+  if (hot > 0.0) {
+    let crust = embers_at(at, e, time) / max(EMBER_MEAN * EMBER_RGB.r, 1e-6);
+    let near = shows_at(EMBER_CRACK_M, e);
+    let heat = hot * mix(0.75, 0.35 + 0.65 * ease(0.0, 3.0, crust.r), near);
+    light += vec4f(HOT_GAIN * glowing(heat), 0.0);
   }
   // Thin wisps of smoke rise from the embers up close: `WISPS` of a veil as far as the embers glow, in billows
   // `WISP_M` across drifting with the wind and rising (smouldering gives a thin white smoke: from memory).

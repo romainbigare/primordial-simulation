@@ -20,7 +20,7 @@ const CURED_HIDES_KG = 0.15; const STRAW = vec3f(0.62, 0.50, 0.22);
 // metre: Key and Benson 2006, read).
 const CHAR_PHOTO_M = 1.0; const UNBURNT = 0.07; const UNBURNT_M = 0.6; const UNBURNT_OCTAVES = 2;
 // The unburnt spots' edge fades over this much of the spots' noise either side (soft, as char thins out at its edge).
-const UNBURNT_EDGE = 0.12;
+const UNBURNT_EDGE = 0.2;
 // Ash lies in drifts where the fuel lay thickest (logs, shrubs, litter heaped), from `ASH_DRIFT_M` across (noise stream
 // `ASH_NOISE`), as much of the ground as the scar's ash covers: seen close, a point is ash or char; as a drift takes
 // fewer pixels than `ASH_PX.y`, down to `ASH_PX.x`, their mean (a noise of a few pixels reads as grain, not drifts;
@@ -124,7 +124,7 @@ const SCORCH_PATCHY = 0.6;
 // scar the floor goes to `LITTER_SCORCHED` of its own lightness in the scorched soil's hue, as far as the scorch is fresh
 // (from memory: scorched leaves lose their green within hours and darken), so its unburnt spots are no pasted shapes of
 // the floor's own colour.
-const LITTER_SCORCHED = 0.5;
+const LITTER_SCORCHED = 0.3;
 fn scorched_litter(c: vec3f, fresh: f32) -> vec3f {
   return mix(c, LITTER_SCORCHED * dot(c, LUMA) * SCORCH_TINT / dot(SCORCH_TINT, LUMA), fresh);
 }

@@ -199,6 +199,27 @@ fn burn_at(at: vec2f, e: f32) -> BurnAt {
   return out;
 }
 
+// Hot ground (fire.ts `play`'s `hot`, an impact's floor): within the hot reach of a burn of god mode's places the
+// ground itself glows, fully inside `1 - HOT_EDGE` of it and fading to none at it, cooling by e^-(months / `HOT_MONTHS`)
+// after its burn (a melt sheet's crust darkens within hours, its inside glows for days: from memory). How hot the
+// ground at `at` is, 0..1.
+const HOT_EDGE = 0.45; const HOT_MONTHS = 0.25;
+fn hot_at(at: vec2f) -> f32 {
+  var most = 0.0;
+  for (var k = 0; k < BURNS; k++) {
+    let more = fire.burns[k * BURN_VEC4S + 2];
+    if (more.w <= 0.0) { continue; }
+    var d = 1e9;
+    for (var j = 0; j < SEEDS; j++) {
+      if (j >= i32(more.x)) { break; }
+      let pair = fire.burns[k * BURN_VEC4S + 3 + j / 2];
+      d = min(d, length(at - select(pair.xy, pair.zw, j % 2 == 1)));
+    }
+    most = max(most, (1.0 - ease((1.0 - HOT_EDGE) * more.w, more.w, d)) * exp(-fire.burns[k * BURN_VEC4S + 1].y / HOT_MONTHS));
+  }
+  return most;
+}
+
 // The longest flames of the burns of god mode, m (none: 0).
 fn longest_burn() -> f32 {
   var most = 0.0;
@@ -227,6 +248,18 @@ fn under_share(r: vec2f, share: f32, at: vec2f) -> f32 {
 // The share of the ground at `at` that can burn: none of the saturated ground (land.wgsl `saturated_at`).
 fn dry_at(at: vec2f) -> f32 { return 1.0 - saturated_at(at); }
 
+// A square the core burnt whole (its own share in patches, not blended) is burnt to its edge: the share blended between
+// the squares' centres would leave its outer half in spared islands, though the flame ran over all of it. Its edge is
+// ragged by up to `WHOLE_RAGGED` of a square's side either way, in patches from `WHOLE_RAGGED_M` across (noise stream
+// `WHOLE_NOISE`), and eased in from `WHOLE_FROM` of its share burnt (a square burnt in part keeps its patches).
+const WHOLE_RAGGED = 0.12; const WHOLE_RAGGED_M = 500.0; const WHOLE_NOISE = 420; const WHOLE_FROM = vec2f(0.85, 0.98);
+fn whole_square(at: vec2f, e: f32) -> f32 {
+  let warp = WHOLE_RAGGED * fire.map.x * vec2f(ragged(at, e, WHOLE_RAGGED_M, 3, WHOLE_NOISE), ragged(at, e, WHOLE_RAGGED_M, 3, WHOLE_NOISE + 5));
+  // (Its share of the dry land: the caller takes the saturated ground out, `dry_at`.)
+  let t = fire_texel(2, vec2i(floor((at + warp) / fire.map.x)));
+  return ease(WHOLE_FROM.x, WHOLE_FROM.y, t.w / max(1.0 - t.y, 1e-6));
+}
+
 // The scar at `at` of what fire did there `f` (`fire_at`) and the burn of god mode there `b` (`burn_at`), seen at `e`
 // m a pixel: the share of the point under it (its share in patches, `under_share`, or the burn's land), how much of it
 // is char, ash and scorched soil (0 where none lies there, burn.wgsl `burnt_floor`).
@@ -238,7 +271,7 @@ fn scar_of(f: FireAt, b: BurnAt, at: vec2f, e: f32) -> vec4f {
   var patches = 0.0;
   if (f.rest > 0.0) {
     rank = burn_rank(at, e);
-    patches = under_share(rank, f.rest, at);
+    patches = max(under_share(rank, f.rest, at), whole_square(at, e));
   }
   var burn = burnt_by(b);
   if (max(patches, burn) <= 0.0) { return vec4f(0.0); }
