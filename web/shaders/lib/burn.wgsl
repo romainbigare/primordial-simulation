@@ -19,11 +19,13 @@ const CURED_HIDES_KG = 0.15; const STRAW = vec3f(0.62, 0.50, 0.22);
 // the ground it runs over only scorched, in ragged spots from `UNBURNT_M` across (a burn's patchiness down to the
 // metre: Key and Benson 2006, read).
 const CHAR_PHOTO_M = 1.0; const UNBURNT = 0.07; const UNBURNT_M = 0.6; const UNBURNT_OCTAVES = 2;
+// The unburnt spots' edge fades over this much of the spots' noise either side (soft, as char thins out at its edge).
+const UNBURNT_EDGE = 0.12;
 // Ash lies in drifts where the fuel lay thickest (logs, shrubs, litter heaped), from `ASH_DRIFT_M` across (noise stream
 // `ASH_NOISE`), as much of the ground as the scar's ash covers: seen close, a point is ash or char; as a drift takes
 // fewer pixels than `ASH_PX.y`, down to `ASH_PX.x`, their mean (a noise of a few pixels reads as grain, not drifts;
 // the span is wide, so the drifts come out of the mean over several steps of zoom).
-const ASH_DRIFT_M = 8.0; const ASH_OCTAVES = 4; const ASH_NOISE = 94; const ASH_EDGE = 0.05; const ASH_PX = vec2f(2.0, 16.0);
+const ASH_DRIFT_M = 8.0; const ASH_OCTAVES = 4; const ASH_NOISE = 94; const ASH_EDGE = 0.15; const ASH_PX = vec2f(2.0, 16.0);
 
 // Far away, where they are not drawn one by one (cover.wgsl, snag.wgsl), the Earth view draws the dead trees standing
 // on a patch as specks of their bark and shadow (cover_field.wgsl `specks`), as many as the marks draw near: one at
@@ -115,10 +117,18 @@ const ASH_LOW = 1.5; const ASH_HIGH = 0.4; const SCORCH_SOIL = 0.85; const SCORC
 // A fire scorches the soil unevenly, as its fuel lay: the scorch is `SCORCH_PATCHY` of itself either way over the
 // islands' noise, deepest in the islands' hearts.
 const SCORCH_PATCHY = 0.6;
+// The litter, moss and herbs a fire passed over but did not burn are blackened and browned by its heat: under a fresh
+// scar the floor goes to `LITTER_SCORCHED` of its own lightness in the scorched soil's hue, as far as the scorch is fresh
+// (from memory: scorched leaves lose their green within hours and darken), so its unburnt spots are no pasted shapes of
+// the floor's own colour.
+const LITTER_SCORCHED = 0.5;
+fn scorched_litter(c: vec3f, fresh: f32) -> vec3f {
+  return mix(c, LITTER_SCORCHED * dot(c, LUMA) * SCORCH_TINT / dot(SCORCH_TINT, LUMA), fresh);
+}
 
 // The Earth view's floor `c` (colour.wgsl `ground_of`) under the scar at spot p: its scorched soil, its char, its ash
 // (`burnt_spot`), each over the last, in its islands; up close the char in the photograph's colours and its unburnt
-// spots scorched alone. And the share of the soil's own tint the scar takes: as much as its char, ash or scorch still
+// spots scorched alone, their litter blackened (`scorched_litter`). And the share of the soil's own tint the scar takes: as much as its char, ash or scorch still
 // show (an old scar whose marks have faded leaves the soil its colour, not a grey stain).
 fn burnt_floor(c: vec3f, p: Spot) -> vec4f {
   var s = p.scar;
@@ -135,9 +145,10 @@ fn burnt_floor(c: vec3f, p: Spot) -> vec4f {
     let photo_rgb = photo(FIRE_FROM + 1, p.at / CHAR_PHOTO_M, vec2f(g, 0.0), vec2f(0.0, g)) / max(photo_mean(FIRE_FROM + 1), vec3f(1e-3));
     char_rgb = CHAR * mix(vec3f(1.0), photo_rgb * photo_rgb, near);
     let spots = smoothstep(-EVEN_ONE, EVEN_ONE, ragged(p.at, p.e, UNBURNT_M, UNBURNT_OCTAVES, 93));
-    char_share *= 1.0 - near * shows_at(UNBURNT_M, p.e) * (1.0 - smoothstep(UNBURNT - 0.05, UNBURNT + 0.05, spots));
+    char_share *= 1.0 - near * shows_at(UNBURNT_M, p.e) * (1.0 - smoothstep(UNBURNT - UNBURNT_EDGE, UNBURNT + UNBURNT_EDGE, spots));
   }
-  var rgb = mix(c, mix(SCORCHED, c * SCORCH_TINT, SCORCH_SOIL), s.w);
+  let litter = scorched_litter(c, p.scar.w);
+  var rgb = mix(litter, mix(SCORCHED, litter * SCORCH_TINT, SCORCH_SOIL), s.w);
   rgb = mix(rgb, char_rgb, char_share);
   let drift = smoothstep(-EVEN_ONE, EVEN_ONE, ragged(p.at, p.e, ASH_DRIFT_M, ASH_OCTAVES, ASH_NOISE));
   rgb = mix(rgb, ASH, mix(s.z, smoothstep(drift - ASH_EDGE, drift + ASH_EDGE, s.z), ease(ASH_PX.x * p.e, ASH_PX.y * p.e, ASH_DRIFT_M)));
