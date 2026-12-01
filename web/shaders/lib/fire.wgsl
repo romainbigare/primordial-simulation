@@ -167,7 +167,7 @@ fn burn_time(k: i32, at: vec2f) -> f32 {
 // `BURN_WARP_M` across (streams `BURN_WARP_NOISE` and the next), so a burn that ends at a square's edge ends on a winding
 // line.
 const BURN_RAGGED = 0.3; const BURN_RAGGED_LEAST_M = 20.0; const BURN_EDGE_M = 120.0; const BURN_EDGE_NOISE = 95;
-const BURN_WARP = 0.06; const BURN_WARP_M = 600.0; const BURN_WARP_NOISE = 96;
+const BURN_WARP = 0.3; const BURN_WARP_M = 900.0; const BURN_WARP_NOISE = 96;
 
 // The burn of god mode at `at` (of those on its square, the one it lies deepest inside), seen at `e` m a pixel: how far
 // inside its burnt land the point lies, m (less than 0: outside; -1e9 where none lies), the spread of that over the
