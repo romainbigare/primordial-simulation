@@ -63,6 +63,10 @@ const REBUILD_EVERY_MS = 30000;
 /** A pond's level that moved by less than this since the levels last handed to the workers is not handed again, m:
  * its shore is drawn where it was (tape/src/ground/shore.rs `STAND_STEP_M`). */
 const STAND_STEP_M = 0.25;
+/** Tiles made again after an edit, that take the place of stale ones in view, are held back till every stale tile in
+ * view came, then sent to the GPU together, so the map never shows the old ground and the new side by side in
+ * rectangles; but no longer than this, ms, so a slow worker never keeps the old ground drawn for long. */
+const SWAP_MOST_MS = 4000;
 /** A tile's key: its depth, row and column, as one number. */
 const KEY_ROW = 1 << 12, KEY_DEPTH = KEY_ROW * KEY_ROW;
 const keyOf = (depth: number, x: number, y: number) => depth * KEY_DEPTH + y * KEY_ROW + x;
@@ -122,6 +126,11 @@ export class GroundTiles {
   private free: number[] = Array.from({ length: MOST_TILES }, (_, k) => MOST_TILES - 1 - k);
   /** Tiles come, not yet on the GPU; the page and the tiles' numbers to send to it. */
   private come: { layer: number; data: Uint16Array }[] = [];
+  /** Tiles made again that take the place of stale ones in view, held back till the rest in view came (`swap`), with
+   * when the first was held (ms) and the timer that sends them at the latest. */
+  private swaps = new Map<number, { layer: number; data: Uint16Array }>();
+  private swapsFrom = 0;
+  private swapTimer = 0;
   private page: Page | null = null;
   /** The page the GPU holds (`textures`): the land reads its window by it. */
   private pageSent: Page | null = null;
@@ -331,6 +340,7 @@ export class GroundTiles {
     this.queue = wanted.sort((a, b) => shown(a) - shown(b) || +a.stale - +b.stale || a.depth - b.depth || a.far - b.far);
     this.wanted = depth;
     this.settle();
+    this.swap();
     this.next();
   }
 
@@ -363,7 +373,7 @@ export class GroundTiles {
    * is drawn over the tiles made of them alone (a tile made since holds what moved). */
   previewOver(version: number): void {
     this.previewed = version;
-    for (const k of this.kept.values()) this.numbers[4 * (MOST_TILES + k.layer)] = +(k.version === version);
+    for (const k of this.kept.values()) if (!this.swaps.has(k.layer)) this.numbers[4 * (MOST_TILES + k.layer)] = +(k.version === version);
     this.numbersDue = true;
   }
 
@@ -409,6 +419,8 @@ export class GroundTiles {
     this.kept.clear();
     this.stale.clear();
     this.come = [];
+    this.swaps.clear();
+    clearTimeout(this.swapTimer);
     this.free = Array.from({ length: MOST_TILES }, (_, k) => MOST_TILES - 1 - k);
     this.numbers.fill(0);
     this.numbersDue = true;
@@ -427,16 +439,16 @@ export class GroundTiles {
     let layer = had ? had.layer : this.free.pop();
     if (layer === undefined) {
       const old = this.oldest();
-      if (old) { this.kept.delete(keyOf(old.depth, old.x, old.y)); this.stale.delete(keyOf(old.depth, old.x, old.y)); layer = old.layer; }
+      if (old) { this.kept.delete(keyOf(old.depth, old.x, old.y)); this.stale.delete(keyOf(old.depth, old.x, old.y)); this.swaps.delete(old.layer); layer = old.layer; }
     }
     if (layer !== undefined) {
       const came = performance.now() - this.start;
       const version = this.versionOf.get(gen) ?? this.previewed;
       this.kept.set(keyOf(depth, x, y), { depth, x, y, layer, came: had ? had.came : came, asked: this.views, gen, version });
-      this.come.push({ layer, data });
-      this.numbers.set([depth, x, y, had ? had.came : came], 4 * layer);
-      this.numbers[4 * (MOST_TILES + layer)] = +(version === this.previewed);
-      this.numbersDue = true;
+      // (A tile made again in view waits for the rest in view: its layer keeps the old ground till then.)
+      if (had && this.seen(depth, x, y)) this.hold(layer, data);
+      else this.send(layer, data);
+      this.swap();
       const before = this.page;
       this.settle();
       // A tile that takes a stale one's place shows at once, with no fade (the ground under it barely moved), so a
@@ -449,6 +461,37 @@ export class GroundTiles {
     // view asks for it again, else nothing would till the view moves.
     if (gen !== this.gen && this.last) this.view(this.last);
     else this.next();
+  }
+
+  /** Send the tile `data` that came to the GPU on `layer` at the next draw, with its numbers. */
+  private send(layer: number, data: Uint16Array): void {
+    const k = [...this.kept.values()].find(t => t.layer === layer);
+    this.come.push({ layer, data });
+    if (k) {
+      this.numbers.set([k.depth, k.x, k.y, k.came], 4 * layer);
+      this.numbers[4 * (MOST_TILES + layer)] = +(k.version === this.previewed);
+    }
+    this.numbersDue = true;
+  }
+
+  /** Hold the tile `data` made again for `layer` back till the rest in view came (`swap`). */
+  private hold(layer: number, data: Uint16Array): void {
+    if (!this.swaps.size) {
+      this.swapsFrom = performance.now();
+      this.swapTimer = window.setTimeout(() => { this.swap(true); this.changed(true); }, SWAP_MOST_MS);
+    }
+    this.swaps.set(layer, { layer, data });
+  }
+
+  /** Send the tiles held back to the GPU together once no tile in view is stale any more (or `now`, or once they
+   * waited `SWAP_MOST_MS`). */
+  private swap(now = false): void {
+    if (!this.swaps.size) return;
+    const waiting = [...this.inView].some(k => this.stale.has(k) || this.making.has(k));
+    if (waiting && !now && performance.now() - this.swapsFrom < SWAP_MOST_MS) return;
+    clearTimeout(this.swapTimer);
+    for (const t of this.swaps.values()) this.send(t.layer, t.data);
+    this.swaps.clear();
   }
 
   /** Whether the tile of `depth` at column `x` and row `y` lies in the last view. */
@@ -542,6 +585,7 @@ export class GroundTiles {
 
   stop(gpu: Gpu | null): void {
     clearTimeout(this.rebuildTimer);
+    clearTimeout(this.swapTimer);
     this.workers.forEach(w => w.worker.terminate());
     URL.revokeObjectURL(this.url);
     if (gpu) for (const t of [this.atlas, this.areas, this.others, this.pages, this.tilesTex]) if (t) gpu.drop(t);
