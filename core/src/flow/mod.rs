@@ -20,6 +20,7 @@ mod scratch;
 mod shore;
 mod spare;
 mod stack;
+mod swell;
 mod basin;
 pub mod build;
 mod channel;
@@ -31,6 +32,7 @@ pub use channel::Channel;
 pub(crate) use level::level_of;
 pub use inside::{land_shares, levels, lowest, means, shores};
 pub use shore::{shore, Feet, Shore};
+pub use swell::swell;
 
 pub(crate) use potential::air_head;
 pub(crate) use stack::gain;

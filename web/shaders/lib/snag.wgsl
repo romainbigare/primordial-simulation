@@ -28,7 +28,7 @@ const SQUEEZE_MOST = 2.0;
 // The older (`old`, its stage over `STUMP_FROM_STAGE`, at most 1), the more a dead tree leans, by up to `LEAN_MOST`
 // radians, more on the broken than on the whole.
 const LEAN_MOST = 0.6;
-// A fresh whole dead tree is charred: its bark drawn `CHARRED` of the way to char at once, as light as `CHAR_OF_WOOD`
+// A fresh whole dead tree that a burn killed (`burnt`, 0..1: the share of it) is charred: its bark drawn `CHARRED` of the way to char at once, as light as `CHAR_OF_WOOD`
 // of its grey wood where the light falls on it (charcoal reflects 4 to 6 % of the light, weathered wood 20 to 30 %:
 // from memory), weathering grey over `GREY_YEARS` (charcoal flakes off within a few years: from memory), drawn
 // `GREYED` of the way to its own grey, lit to `GREY_LIGHT` times as light. Each dead tree's tone is moved by up to
@@ -52,9 +52,9 @@ struct Snag { kind: i32, s: i32, h: f32, w: f32, lean: f32, mirror: f32, tint: v
 
 // The dead tree of the cell `id` (fixed in the world), dead for `years`, of plants `tall` m tall, on a
 // lattice whose marks reach `side` m east, west and south of their foot and `north` m north: its kind by how far it
-// has broken down (`BREAK_YEARS`), its sprite, its height, its width (a trunk's or a stump's its stem's,
+// has broken down (`BREAK_YEARS`), whether a burn killed it (`burnt`), its sprite, its height, its width (a trunk's or a stump's its stem's,
 // `SQUEEZE_MOST`) and its lean within that box.
-fn snag_of(id: vec2i, years: f32, tall: f32, side: f32, north: f32) -> Snag {
+fn snag_of(id: vec2i, years: f32, tall: f32, side: f32, north: f32, burnt: f32) -> Snag {
   var q: Snag;
   let stage = select(years / BREAK_YEARS + BREAK_DRAW * unit(id, 42), 0.0, tall < SHRUB_M);
   let old = min(stage / STUMP_FROM_STAGE, 1.0);
@@ -85,7 +85,7 @@ fn snag_of(id: vec2i, years: f32, tall: f32, side: f32, north: f32) -> Snag {
   q.w = w * fit;
   q.mirror = select(1.0, -1.0, unit(id, 49) < 0.5);
   q.tint = 1.0 + TINT * (2.0 * unit(id, 50) - 1.0) * vec3f(1.0, 0.4, -0.6);
-  q.char = CHARRED * exp(-years / GREY_YEARS);
+  q.char = CHARRED * burnt * exp(-years / GREY_YEARS);
   return q;
 }
 

@@ -8,7 +8,6 @@
 //! `gaps`; a flame, `flame::burn`), and so do edits (`World::clear`, `World::split`); once a year alike patches fuse
 //! (`year`).
 
-use super::budget::{held, DIED};
 use super::groups::Group;
 use super::{stand, Cover, Parts, FUEL, GROUPS, NO_ROOT, NP, SLOTS, WALL};
 use crate::life::kin;
@@ -261,7 +260,7 @@ pub(super) fn open(c: &mut Cover, s: f64, point: u32, from: Option<usize>, at: (
 
 /// The whole cell of cover `c` cleared (`World::clear` of a share of 1): its patches joined into one (`join`), of age
 /// 0, made at its sample `point`, with every dead wall standing on them.
-fn clear_whole(c: &mut Cover, point: u32) {
+pub(super) fn clear_whole(c: &mut Cover, point: u32) {
     while c.patch_count() > 1 {
         join(c, 0, c.patch_count() - 1);
     }
@@ -349,33 +348,6 @@ pub(super) fn year(w: &mut World) {
 }
 
 impl World {
-    /// An edit: the share `s` (above 0, at most 1) of cell `i` becomes a new patch of its cover (`open`; the whole cell:
-    /// its patches one, `clear_whole`), made at its sample `at` (`World::sample_in`; none: its centre,
-    /// `World::centre_sample`), whose plants all die above
-    /// the ground, a clearing: of every slot the share `s` of its amounts goes to the cell's ground as remains with its
-    /// heat, its plants with it (`Cover::cut`), booked as the cover's deaths (`DIED`). Its seeds lying, its cured leaves
-    /// and its dead walls stay. False (nothing done) for a share outside that or a chemistry with no cover.
-    pub fn clear(&mut self, i: usize, s: f64, at: Option<usize>) -> bool {
-        let Some(p) = Parts::of(&self.chem) else { return false };
-        if !(s > 0.0 && s <= 1.0) {
-            return false;
-        }
-        let point = at.unwrap_or_else(|| self.centre_sample(i)) as u32;
-        let (mm, rho, e) = (p.mm(&self.chem), self.chem.subs[p.sub[WALL]].density[0], p.content(&self.chem));
-        let c = &mut self.life.cells[i].cover;
-        let (dead, heat) = c.cut(&self.chem, &p, s);
-        for x in (0..SLOTS).filter(|&x| c.root[x] != NO_ROOT) {
-            c.plants[x].iter_mut().for_each(|n| *n -= *n * s);
-        }
-        if s == 1.0 {
-            clear_whole(c, point);
-        } else {
-            open(c, s, point, None, (&self.cfg.phys, &mm, rho));
-        }
-        self.counts.cover_budget[DIED] -= held(&e, &dead);
-        crate::contract::died_at(self, i, (0..NP).map(|q| (p.sub[q], dead[q])), heat);
-        true
-    }
     /// An edit that changes nothing: the share `s` (0 to 1) of the first patch of cell `i` becomes a new patch of its
     /// cover at its centre (`World::centre_sample`), of its age, each slot of the first patch giving it the share `s` of
     /// its amounts and plants as a slot of its own there (`carve`); the two patches are alike. A control run the

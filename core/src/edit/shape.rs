@@ -145,13 +145,26 @@ impl World {
         moved
     }
 
+    /// The ground of the cells `cut` lowered (`move_ground`, taking the loose ground first): what it took, m³ of each
+    /// substance as solid (the mix a lay of it is made of), and its sum; none where no ground moved.
+    pub(super) fn take_ground(&mut self, cut: &BTreeMap<usize, Vec<(usize, f64)>>) -> Option<(Vec<(usize, f64)>, f64)> {
+        let held = |w: &World| -> Vec<f64> { (0..w.chem.ns()).map(|k| cut.keys().map(|&i| w.stock(Node::ground(i))(k) + w.stock(Node::new(Class::Bed, i))(k)).sum()).collect() };
+        let was = held(self);
+        if !self.move_ground(cut, 0.0, &[]) {
+            return None;
+        }
+        let mix: Vec<(usize, f64)> = was.iter().zip(held(self)).enumerate().map(|(k, (a, b))| (k, (a - b) * self.chem.molar_volume(k, crate::chem::Phase::Solid))).filter(|&(_, v)| v > 0.0).collect();
+        let dug = mix.iter().map(|p| p.1).sum();
+        Some((mix, dug))
+    }
+
     /// `v` m³ put on cell `i`: the share `loose` as loose ground of the substances `mix` (each with its share by volume),
     /// the rest as its bed's own mixture of the substances that hold the ground up (`holds_up`; all of `mix` where it
     /// holds none). Returns the volume put, m³ (none where neither can be made).
     fn raise(&mut self, i: usize, v: f64, loose: f64, mix: &[(usize, f64)]) -> f64 {
         let ns = self.chem.ns();
         let mv = |w: &World, k: usize| w.chem.molar_volume(k, crate::chem::Phase::Solid);
-        let rock: f64 = (0..ns).filter(|&k| self.holds_up(k)).map(|k| self.b(k, i) * mv(self, k)).sum();
+        let rock = self.rock_m3(i);
         let whole: f64 = mix.iter().map(|p| p.1).sum();
         let (to_loose, to_bed) = if rock > 0.0 { (v * loose, v * (1.0 - loose)) } else { (v, 0.0) };
         if (to_loose > 0.0 && whole <= 0.0) || v <= 0.0 {
@@ -169,9 +182,7 @@ impl World {
     /// loose ground, not the whole cell's), then its bed's, each by its mixture. Returns the volume taken, m³.
     fn lower(&mut self, i: usize, v: f64, on_cut: &dyn Fn(f64) -> f64) -> f64 {
         let ns = self.chem.ns();
-        let mv = |w: &World, k: usize| w.chem.molar_volume(k, crate::chem::Phase::Solid);
-        let held = |w: &World, at: &dyn Fn(usize) -> f64| (0..ns).filter(|&k| w.holds_up(k)).map(|k| at(k) * mv(w, k)).sum::<f64>();
-        let (loose, rock) = (held(self, &|k| self.g(k, i)), held(self, &|k| self.b(k, i)));
+        let (loose, rock) = (self.loose_m3(i), self.rock_m3(i));
         let from_loose = v.min(loose).min(on_cut(loose / self.mesh.cells().area()[i].max(f64::MIN_POSITIVE)));
         let from_rock = (v - from_loose).min(rock);
         let take = |share: f64, at: &dyn Fn(usize) -> f64| (0..ns).map(|k| if self.holds_up(k) && share > 0.0 { -at(k) * share } else { 0.0 }).collect::<Vec<f64>>();
@@ -179,6 +190,21 @@ impl World {
         let bed = take(if rock > 0.0 { from_rock / rock } else { 0.0 }, &|k| self.b(k, i));
         self.put(i, &g, &bed);
         from_loose + from_rock
+    }
+
+    /// The volume of the solids that hold the ground up (`holds_up`) in cell `i`'s loose ground, m³.
+    pub(super) fn loose_m3(&self, i: usize) -> f64 {
+        self.holds_up_m3(|k| self.g(k, i))
+    }
+
+    /// The volume of the solids that hold the ground up in cell `i`'s bed, m³.
+    fn rock_m3(&self, i: usize) -> f64 {
+        self.holds_up_m3(|k| self.b(k, i))
+    }
+
+    /// The volume of the solids that hold the ground up, of `at(k)` mol of each substance `k`, m³.
+    fn holds_up_m3(&self, at: impl Fn(usize) -> f64) -> f64 {
+        (0..self.chem.ns()).filter(|&k| self.holds_up(k)).map(|k| at(k) * self.chem.molar_volume(k, crate::chem::Phase::Solid)).sum()
     }
 
     /// `mol` of the liquid `k` put in ground node `i` from the outside node (`put`) as a liquid: where the node's

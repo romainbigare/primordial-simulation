@@ -117,7 +117,8 @@ fn scatter(g: vec3f, p: Spot, t: Strewn) -> vec3f {
       // Snow on its faces that look up, its upper part's lit texels, keeping their light.
       let lit = dot(t.rgb, LUMA) / max(dot(model_texel(s, uv, 1.0).rgb, LUMA), 1e-4);
       let cap = p.snow * f32(sort != DEAD_BUSH_SORT) * smoothstep(0.7, 0.35, uv.y) * smoothstep(0.8, 1.3, lit);
-      let rgb = mix(wet_stone(t.rgb, lit, wet, 0.0), SNOW * clamp(lit, 0.75, 1.1), SNOW_CAP * cap);
+      // (On a burn's fresh char a thing is charred as the stones are, burn.wgsl `sooted`.)
+      let rgb = sooted(mix(wet_stone(t.rgb, lit, wet, 0.0), SNOW * clamp(lit, 0.75, 1.1), SNOW_CAP * cap), p);
       out = mix(out, rgb, t.a * seen);
     }
   }

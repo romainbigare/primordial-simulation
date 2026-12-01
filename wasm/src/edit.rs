@@ -10,7 +10,7 @@ use pcore::World;
 use serde_json::json;
 
 /// A stroke of the brush under way: where it plants, and the starting kind (planted when it ends, `Live::settle`); where
-/// its surges and the blankets of its impacts reached (their plants wrecked when it ends, `Live::wreck`); the make of the loose ground it lays where it raises the ground (`World::draw_make`), the world as it was before it
+/// the blankets of its impacts reached (their plants wrecked when it ends, `Live::wreck`); the make of the loose ground it lays where it raises the ground (`World::draw_make`), the world as it was before it
 /// began, whether one of its edits was made (then that world is the one an undo puts back), and the samples its paints
 /// may have moved.
 pub(crate) struct Stroke {
@@ -167,7 +167,7 @@ pub extern "C" fn kinds() -> *const u8 {
 
 /// The brush's tools (`brush`): raise or lower the ground, make a lake, plant (a clearing about the place nearest the
 /// brush's centre in each cell, planted with a grown stand of a starting kind), burn (heat added to the remains under
-/// it), surge (a sheet of liquid laid over the land under it, its plants wrecked when the stroke ends) and strike (an
+/// it), surge (a sheet of liquid laid over the land under it, its plants drowned and its ground scoured) and strike (an
 /// impact crater, the ground about it heated).
 const SHAPE: u32 = 0;
 const LAKE: u32 = 1;
@@ -308,7 +308,7 @@ fn impact(l: &mut Live, stamps: &[([f64; 2], f64)], radius: f64, now: bool) -> s
         if w { vec![crater] } else { vec![crater, Edit { place, act: heat }] }
     }).collect();
     let done = make_ground(l, &edits, &stamps.iter().map(|p| p.0).collect::<Vec<_>>(), IMPACT_HEAT_RADII * radius);
-    // (What stood on the ground it threw out is wrecked when the stroke ends, as under a surge: `Live::wreck`.)
+    // (What stood on the ground it threw out is wrecked when the stroke ends: `Live::wreck`.)
     let st = l.stroke.as_mut().expect("a stroke under way");
     st.surged.extend(stamps.iter().map(|&(centre, _)| Brush { centre, radius_m: pcore::edit::BLANKET_RADII * radius }));
     if !now {
@@ -342,15 +342,15 @@ fn lake(l: &mut Live, b: Brush, depth: f64) -> serde_json::Value {
     json!({"cells": [], "changed": done, "preview": "whole", "frame": done})
 }
 
-/// A surge of liquid `depth` m deep at the centre of the brush `b` laid over the land under it and settled at once
-/// (`Act::Surge`), the brush kept for the wreck of the plants under it when the stroke ends (`Live::wreck`): a frame
-/// shows where the liquid went. It names no cells, as `shape`.
+/// A surge of liquid `depth` m deep at the centre of the brush `b` laid over the land under it (`Act::Surge`: it drowns
+/// the plants, scours and lays ground, and swells the rivers): a frame shows the water, and the whole preview the ground
+/// it moved. It names no cells, as `shape`.
 fn surge(l: &mut Live, b: Brush, depth: f64) -> serde_json::Value {
     let done = make(l, &[Edit { place: b.centre, act: Act::Surge { radius_m: b.radius_m, depth_m: depth } }]);
-    if done {
-        l.stroke.as_mut().expect("a stroke under way").surged.push(b);
-    }
-    json!({"cells": [], "changed": done, "preview": "", "frame": done})
+    l.follow();
+    let area = reach(l, &[b.centre], b.radius_m);
+    moved_ground(l, area);
+    json!({"cells": [], "changed": done, "preview": "whole", "frame": done})
 }
 
 /// `joules_m2` J a m² of heat added under the brush `b` to the remains lying there (`Act::Heat`), which dries and lights

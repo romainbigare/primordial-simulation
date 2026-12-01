@@ -311,6 +311,12 @@ fn burnt_plant(rgb: vec3f, a: f32, soot: f32, burning: f32) -> vec3f { return mi
 const SAME_BURN_MONTHS = 1.5; const YEAR_MONTHS = 12.0;
 fn dead_on_scar(f: FireAt, years: f32, scar: f32) -> f32 {
   if (f.burnt <= 0.0) { return 1.0; }
-  let same = ease(2.0 * SAME_BURN_MONTHS, SAME_BURN_MONTHS, abs(years * YEAR_MONTHS - f.age));
-  return mix(1.0, scar / f.burnt, same);
+  return mix(1.0, scar / f.burnt, burn_of(f, years));
+}
+
+// The share of dead walls that died `years` ago that the burn of a square's scar killed (`SAME_BURN_MONTHS`): 0 where
+// no fire burnt the square. The rest died of something else (a flood), and stand as bare wood, not charred.
+fn burn_of(f: FireAt, years: f32) -> f32 {
+  if (f.burnt <= 0.0) { return 0.0; }
+  return ease(2.0 * SAME_BURN_MONTHS, SAME_BURN_MONTHS, abs(years * YEAR_MONTHS - f.age));
 }

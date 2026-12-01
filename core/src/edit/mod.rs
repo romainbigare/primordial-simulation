@@ -10,6 +10,7 @@ mod brush;
 mod heat;
 mod basin;
 mod impact;
+mod scour;
 mod shape;
 mod surge;
 
@@ -58,7 +59,8 @@ pub enum Act {
     /// the ground it took laid about it as a blanket of loose ground that thins away from its rim (`World::impact`)
     Impact { radius_m: f64, depth_m: f64 },
     /// A sheet of the key liquid `depth_m` m deep at the centre of a brush of radius `radius_m` m about the place, less
-    /// toward its edge, laid on the land under it and settled over the ground at once (`World::surge`)
+    /// toward its edge, laid on the land under it and settled over the ground at once; its plants drown, its ground is
+    /// scoured and laid, and the channels swell (`World::surge`)
     Surge { radius_m: f64, depth_m: f64 },
 }
 

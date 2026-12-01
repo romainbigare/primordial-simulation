@@ -159,12 +159,28 @@ potential energy of where they lie, so the books close.
   out to `BLANKET_RADII` (2.5) radii, so the rim stands raised. Both go through the outside node in equal amounts, so
   the books close and no ground is made or lost. Then the ground slides till it rests (`World::slid`), what slid laid
   as that same loose ground. The page's Meteor shower adds `Act::Heat` about each impact (wasm `impact`).
-- **A surge of liquid** (`edit::Act::Surge`, `World::surge`, `edit/surge.rs`): the key liquid laid over the land under
-  the brush, (1 − (d/r)²)² of its depth at the centre, each cell taking its samples' share times its share of land,
-  from the outside node at the ground's temperature. It settles at once (`flow::settle`): the pores fill first, what
-  stands over them runs down into the hollows, which hold it to their passes, and on to the sea. The live page's
-  Tsunami lays one surge a wave and, when its stroke ends, clears the share of each land cell its waves covered
-  (`Act::Clear`: the plants die above the ground and lie as remains).
+- **A surge of liquid** (`edit::Act::Surge`, `World::surge`, `edit/surge.rs`, `edit/scour.rs`): the key liquid laid over
+  the land under the brush, (1 − (d/r)²)² of its depth at the centre, each cell taking its samples' share times its
+  share of land, from the outside node at the ground's temperature. Its head h over a sample (its depth there) does
+  four things, in this order:
+  1. **It drowns the plants** (`World::drown`): the share h / (h + `edit_drown_m`) of the land it covers. They die above
+     the ground as in a clearing (`World::clear`), but of the walls of the plants taller than `surface_m` the share
+     `edit_stand` stays standing dead on the new patch (`Patch::snag`, as a flame's dead walls do), the rest lies as
+     remains. The standing walls stay in the cover, with their heat. The page draws them as bare grey trees (charred
+     only where a burn killed them, `burn_of`).
+  2. **It scours and lays ground** (`World::scour`): of the covered land samples, each has a height rank u in the brush
+     (0 lowest, 1 highest). A sample is scoured by `edit_scour` × depth × (1 − (d/r)²)² × (1 − u) m, no deeper than the
+     loose ground of its cell, and what was taken is laid as loose ground of the same substances (`World::take_ground`,
+     `World::move_ground`) over the samples by (1 − (d/r)²)² × u: the low ground is scoured where the flow runs
+     deepest, the high ground is laid where it slows (a flow carries load as the cube of its speed: Soulsby 1997). No
+     ground is made or lost. The samples are built again over it (`flow::build::reshape`).
+  3. **The liquid is laid and settles** (`flow::settle`): the pores fill first, what stands over them runs down into
+     the hollows, which hold it as ponds to their passes, and on to the sea. Only ponds are drawn as liquid on land.
+  4. **The rivers swell** (`flow::swell`): the liquid laid on the land runs down the samples' ways, summed as the
+     runoff's pass sums it, as its mean flow over the month the next pass runs it (its volume over the month), added to
+     `World::discharge`. It fades as the months' passes follow what runs.
+  The live page's Tsunami lays one surge a wave (wasm `surge`), so a few waves leave the ground bare and brown with
+  mud, dead trees standing, and the rivers wide.
 - **Settling** (`World::settle`): what an edit starts that the laws treat as instant in a month runs at once, with no
   time on the clock. Where the ground was shaped: (a) it is worn (`World::wear_edits`, `World::worn`, `space/shaped.rs`)
   as the start's wear would after `edit_wear_years`: the terrain's swells (`terrain::swells`) by how far each sample
@@ -1267,14 +1283,15 @@ reactions' rates (those of rot): surface fires are limited by heating the next f
   the rest of the heat (the crowns' liquid is not a substance of the world) to the air; unused heat stays in the ground
   (`flame::boiled`). `flame::needed` caps what an edit adds. Where the cell's own beds carry a flame, the flame runs on
   from it as a strike's does, over the rest of its ground and beyond.
-- **Crown flame** (`join::crown_run`, `flame::crown_speed`): crowns lit by heat added light a crown flame. It runs before
-  the low wind over each cell (none against it or across it) through cells whose remains carry a flame, for
-  `front_life`, at Cruz, Alexander and Wakimoto's (2005) speed R = `CROWN_A` U^`CROWN_U` CBD^`CROWN_CBD`
-  e^(`CROWN_M` M) m/min (U the wind along the way in km/h, M the lead bed's moisture in %), CBD the bulk density of the
-  soft tissue of the slots taller than `surface_m` over the depth from their lowest crown base to their highest top
-  (`bed::canopy`). Where R × CBD reaches Van Wagner's (1977) `CROWN_FLOW` the fire is active; short of it, passive, at
-  R e^(−R CBD / `CROWN_FLOW`). Every cell it reaches, its own first, burns all its covered ground with the crowns over
-  it (`Lit::crowned`). None runs where the lit cell's own crowns do not carry it before its wind.
+- **Crown flame** (`join::crown_run`, `flame::crown_speed`): crowns lit by heat added light a crown flame. It runs through
+  cells whose remains carry a flame, for `front_life`, at Cruz, Alexander and Wakimoto's (2005) speed before the low
+  wind (none against it or across it), R = `CROWN_A` U^`CROWN_U` CBD^`CROWN_CBD` e^(`CROWN_M` M) m/min (U the wind along
+  the way in km/h, M the lead bed's moisture in %), CBD the bulk density of the soft tissue of the slots taller than
+  `surface_m` over the depth from their lowest crown base to their highest top (`bed::canopy`). Where R × CBD reaches
+  Van Wagner's (1977) `CROWN_FLOW` the flame is active; short of it, passive, at R e^(−R CBD / `CROWN_FLOW`). The crowns
+  torch as the flame on the ground reaches them, so it is never slower than that flame (`join::run`'s surface speed),
+  in calm air too. Every cell it reaches, its own first, burns all its covered ground with the crowns over it
+  (`Lit::crowned`). None runs where the lit cell has no crowns over remains that carry a flame.
 
 **3. The burn** (`flame/burn.rs`, `flame::burn`, one task per chunk):
 - The share f of a patch burnt is an event (3): a part becomes its own patch (`rng::Purpose::Burn`) and all its slots

@@ -10,6 +10,7 @@ mod around;
 mod budget;
 mod build;
 mod canopy;
+mod clear;
 mod gaps;
 mod grow;
 mod groups;
