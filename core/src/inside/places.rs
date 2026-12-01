@@ -72,7 +72,7 @@ impl World {
 /// is left), ties by their order: the lowest where it is an edit's on the cell's lowest ground (`Footprint::Low`), else those nearest its
 /// point by the distance in metres (the centre of its edit's brush, `Footprint::Near`, so a patch an edit made of the
 /// share its brush covered takes the samples it covered; else the centre of its sample, `Patch::at`). What no patch
-/// took is the first patch's.
+/// took is the first patch's; a patch left none by those before it holds none.
 pub fn patch_ground(w: &World, i: usize) -> PatchGround {
     let (side, depth) = sides(w, i);
     let (c, l) = (w.life.cover(i), w.map.leaves()[i]);
@@ -112,6 +112,10 @@ pub fn patch_ground(w: &World, i: usize) -> PatchGround {
         open.sort_by(|a, b| a.0.total_cmp(&b.0).then(a.1.cmp(&b.1)));
         let take = ((c.patches[k].share * all as f64).round() as usize).max(1).min(open.len());
         open[..take].iter().for_each(|&(_, p)| out.of[p] = k as u8);
+        // (The patches before it took all the land: it holds no sample, no level and no reach.)
+        if take == 0 {
+            continue;
+        }
         if low {
             // (Its level between its highest and the lowest left; its circle about the middle of its samples.)
             out.level[k] = Some(match open.get(take) {
