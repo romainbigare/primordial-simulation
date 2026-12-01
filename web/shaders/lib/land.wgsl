@@ -511,9 +511,12 @@ fn state_on(at: vec2f, g: Tiled, cs: Corners, cut: f32, form: vec3f, drift: f32)
     p.depth = 0.0;
   }
   p.over = over_ponds(g, cut);
-  let half = land.soil.y;
-  p.wet = (held + p.depth) / (held + p.depth + half);
+  // The ground's surface is as wet as its pores are full (moist soil darkens and a film shines on it only as its pores
+  // fill: a soil holding some centimetres of liquid in half-empty pores looks dry), and soaked through under standing
+  // liquid, half at `wet_depth` (`Physics::wetness`).
   p.filled = select(0.0, held / pores, pores > 0.0);
+  let under = p.depth / (p.depth + land.soil.y);
+  p.wet = 1.0 - (1.0 - p.filled) * (1.0 - under);
   // The ground's temperature is its cell's at the cell's mean height, less the air's fall with height above it.
   p.t = ground.y - ground.z * (g.h - ground.x);
   p.snow = covered * unmelted(p.t, land.time.z);
