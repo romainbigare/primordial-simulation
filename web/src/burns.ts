@@ -8,6 +8,8 @@
 // while its front sweeps them in the order the fire reached them. Up to `BURNS` burns lie on the map, each with its own
 // share of a square, age and damage.
 
+/** Hot ground glows this many months after its burn (fire.wgsl `HOT_MONTHS`). */
+const HOT_MONTHS = 1;
 /** The most burns the map draws at once (fire.wgsl `BURNS`): the newest. */
 export const BURNS = 4;
 /** The most places a burn grows from (fire.wgsl `SEEDS`). */
@@ -53,7 +55,7 @@ interface Growth { way: [number, number]; ahead: number; breadth: number; seeds:
  * (performance.now, ms), how long it plays (ms), and whether it played out. */
 interface Burn extends Growth {
   squares: Map<number, number>; end: number; crown: number; length: number; month: number;
-  begun: number; drawn: number; ms: number; over: boolean;
+  begun: number; drawn: number; ms: number; over: boolean; hot: number;
 }
 
 /** The shape of a fire in the low wind (`east`, `north`, m/s): the way downwind, how far its head runs ahead of its
@@ -101,14 +103,15 @@ export class Burns {
    * month `month`, which burnt the share `shares` of each square's dry land, of a map `w` squares across of `cellM` m,
    * killing the share `crown` of the soft tissue standing there with flames `length` m long: it plays from now. (The
    * core burns an edit's fire in the coming month, the core's `flame::now`: its squares' months since they burnt are none
-   * till that month has run.) */
-  add(seeds: [number, number][], wind: [number, number], shares: Map<number, number>, damage: { crown: number; length: number }, month: number, w: number, cellM: number): void {
+   * till that month has run.) The ground within `hot` m of its places is itself hot (an impact's floor) and glows as
+   * embers do whatever burns on it (fire.wgsl `hot_at`). */
+  add(seeds: [number, number][], wind: [number, number], shares: Map<number, number>, damage: { crown: number; length: number }, month: number, w: number, cellM: number, hot = 0): void {
     // (More places than it holds: as many taken evenly among them, so they spread as the lit places did.)
     const taken = seeds.length <= SEEDS ? seeds : Array.from({ length: SEEDS }, (_, k) => seeds[Math.floor((k * seeds.length) / SEEDS)]);
     const g = { ...shape(...wind), seeds: taken }, squares = limits(g, shares, w, cellM);
     const end = Math.max(0, ...squares.values()), now = performance.now();
     const ms = Math.min(Math.max((end / FRONT_M_S) * 1000, FRONT_LEAST_MS), FRONT_MOST_MS);
-    this.list.push({ ...g, ...damage, squares, end, month: month + 1, begun: now, drawn: 0, ms, over: false });
+    this.list.push({ ...g, ...damage, squares, end, month: month + 1, begun: now, drawn: 0, ms, over: false, hot });
     this.list.splice(0, this.list.length - BURNS);
   }
 
@@ -132,9 +135,15 @@ export class Burns {
 
   /** The burns kept that still lie on some square of a map whose months since each square last burnt are `age`, in the
    * world's month `month` (`never`: the months that mean none): a square holds a burn while it has burnt no earlier
-   * since (an undo takes the burn back), and no burn older than `never` months is kept. */
+   * since (an undo takes the burn back), and no burn older than `never` months is kept; one whose ground is hot is kept
+   * while it glows (`HOT_MONTHS`), though nothing on it burnt. */
   keep(age: Float32Array, month: number, never: number): void {
-    this.list = this.list.filter(b => month - b.month < never && [...b.squares.keys()].some(i => this.holds(b, i, age, month)));
+    this.list = this.list.filter(b => month - b.month < never && ((b.hot > 0 && this.since(b, month) < HOT_MONTHS) || [...b.squares.keys()].some(i => this.holds(b, i, age, month))));
+  }
+
+  /** The boxes of hot ground of the burns kept, in squares of `cellM` m [x0, y0, x1, y1] (`add`'s `hot`). */
+  hotBoxes(cellM: number): [number, number, number, number][] {
+    return this.list.filter(b => b.hot > 0).flatMap(b => b.seeds.map(([x, y]): [number, number, number, number] => [(x - b.hot) / cellM, (y - b.hot) / cellM, (x + b.hot) / cellM, (y + b.hot) / cellM]));
   }
 
   /** Of square `i`: into `limits` how far each burn kept that lies on it reaches when it has taken the square's share
@@ -155,14 +164,15 @@ export class Burns {
   /** The burns as fire.wgsl reads them (`Fire.burns`) at time `now` (performance.now, ms) in the world's month `month`:
    * of each, the way downwind, its head's lead and its breadth; how far its front has reached (m), the months since it
    * burnt, the share of the soft tissue it killed and its flames' length (m); the count of its places, its flare
-   * (`FLARE_MS`) and how deep its flaming band is (m, `FLAME_BAND_S`, `FLAME_BAND_LENGTHS`); and its places (m). */
+   * (`FLARE_MS`), how deep its flaming band is (m, `FLAME_BAND_S`, `FLAME_BAND_LENGTHS`) and how far about its places
+   * the ground is hot (m, `add`); and its places (m). */
   uniforms(now: number, month: number): number[] {
     const out = new Array<number>(BURNS * BURN_VEC4S * 4).fill(0);
     this.list.forEach((b, k) => {
       const reach = b.over ? PASSED_M : b.end * Math.min(Math.max((now - b.begun) / b.ms, 0), 1);
       const seeds = Array.from({ length: SEEDS }, (_, s) => b.seeds[s] ?? [0, 0]).flat();
       const flare = b.over ? 0 : Math.exp(-Math.max(now - b.begun, 0) / FLARE_MS), band = Math.min((FLAME_BAND_S * b.end * 1000) / b.ms, FLAME_BAND_LENGTHS * b.length);
-      out.splice(k * BURN_VEC4S * 4, BURN_VEC4S * 4, ...b.way, b.ahead, b.breadth, reach, this.since(b, month), b.crown, b.length, b.seeds.length, flare, band, 0, ...seeds);
+      out.splice(k * BURN_VEC4S * 4, BURN_VEC4S * 4, ...b.way, b.ahead, b.breadth, reach, this.since(b, month), b.crown, b.length, b.seeds.length, flare, band, b.hot, ...seeds);
     });
     return out;
   }

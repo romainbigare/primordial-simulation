@@ -1,6 +1,8 @@
-// The fire of a stroke of Burn, played on the map though the world stands still: the core says which squares lie in the
-// cells its flames reached (god-types.ts `Settled`); the frame that follows says which of them burnt now, and the burn
-// grows from its strike over them, each to the share of its land the core says burnt (fire.ts `play`, burns.ts).
+// The Fire look's one entry point (handover.md 11.3), for every tool whose edit burns (Fire, Meteor): `FireFront.burnt`
+// with the core's answer. The fire of a stroke is played on the map though the world stands still: the core says
+// which squares lie in the cells its flames reached (god-types.ts `Settled`); the frame that follows says which of them
+// burnt now, and the burn grows from its strike over them, each to the share of its land the core says burnt (fire.ts
+// `play`, burns.ts); the flames, embers, smoke, char, ash and dead trunks follow from the world's own state.
 import { World, decode } from './data';
 import type { Fire } from './fire';
 
@@ -10,14 +12,16 @@ const NOW_MONTHS = 1;
 export class FireFront {
   /** The squares in the cells a stroke's flames reached, where it struck (squares) and where its heat lit the ground
    * (m), till the frame after the stroke comes. */
-  private waiting: { squares: number[]; strike: [number, number]; lit: [number, number][] } | null = null;
+  private waiting: { squares: number[]; strike: [number, number]; lit: [number, number][]; hot: number } | null = null;
 
   constructor(private fire: Fire) {}
 
-  /** The squares a stroke burnt (`Settled`) from its strike at `strike` (squares), its heat having lit the ground at
-   * `lit` (m): played once the frame after it comes. */
-  burnt(squares: number[], strike: [number, number], lit: [number, number][]): void {
-    this.waiting = { squares, strike, lit };
+  /** The entry point. The squares a stroke burnt (`Settled.burnt`'s cells as squares) from its strike at `strike`
+   * (squares), its heat having lit the ground at `lit` (m; none: at the strike): played once the frame after it comes.
+   * `hot` m about those places the ground itself is hot (an impact's floor, heat in the ground rather than in plants):
+   * it glows as embers, dull red to yellow-white, and cools over a month, whether or not anything burnt there (0: none). */
+  burnt(squares: number[], strike: [number, number], lit: [number, number][], hot = 0): void {
+    this.waiting = { squares, strike, lit, hot };
     this.fire.hold();
   }
 
@@ -30,6 +34,6 @@ export class FireFront {
     if (!w.index.has('burnt_age')) return this.fire.still();
     const age = decode(w, 0, 'burnt_age'), reached = new Uint8Array(age.length);
     for (const i of burn.squares) if (age[i] < NOW_MONTHS) reached[i] = 1;
-    this.fire.play(reached, burn.strike, burn.lit);
+    this.fire.play(reached, burn.strike, burn.lit, burn.hot);
   }
 }
