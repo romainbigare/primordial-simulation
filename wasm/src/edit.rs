@@ -10,13 +10,12 @@ use pcore::World;
 use serde_json::json;
 
 /// A stroke of the brush under way: where it plants, and the starting kind (planted when it ends, `Live::settle`); where
-/// its surges reached (their plants wrecked when it ends, `Live::wreck`); the make of the loose ground it lays where it raises the ground (`World::draw_make`), the world as it was before it
+/// the make of the loose ground it lays where it raises the ground (`World::draw_make`), the world as it was before it
 /// began, whether one of its edits was made (then that world is the one an undo puts back), and the samples its paints
 /// may have moved.
 pub(crate) struct Stroke {
     planting: Vec<Brush>,
     row: usize,
-    surged: Vec<Brush>,
     make: u8,
     before: World,
     changed: bool,
@@ -57,9 +56,6 @@ impl Live {
             if !st.planting.is_empty() {
                 p = self.plant(&st.planting, st.row);
                 st.changed |= p.made;
-            }
-            if !st.surged.is_empty() {
-                st.changed |= self.wreck(&st.surged);
             }
             if st.changed {
                 self.before = Some((st.before, st.moved));
@@ -102,17 +98,6 @@ impl Live {
         }
         let wet = under.iter().filter(|u| pcore::contract::land(w, u.cell) <= 0.0).count();
         Planted { made, why: String::from(if 2 * wet >= under.len() { "NoLand" } else { "NoRoom" }), area, roots }
-    }
-
-    /// Of each land cell under the brushes `surged` (`World::under`), the share of it they covered cleared (`Act::Clear`:
-    /// its plants die above the ground and lie as remains), as a surge of liquid tears them out. Whether any clearing was
-    /// made.
-    fn wreck(&mut self, surged: &[Brush]) -> bool {
-        let w = &self.world;
-        let edits: Vec<Edit> = w.under(surged).iter().filter(|u| pcore::contract::land(w, u.cell) > 0.0).map(|u| Edit { place: u.place, act: Act::Clear(u.share) }).collect();
-        let made = self.world.edit(&edits).iter().any(|&d| d);
-        self.unframed |= made;
-        made
     }
 }
 
@@ -167,7 +152,7 @@ pub extern "C" fn kinds() -> *const u8 {
 
 /// The brush's tools (`brush`): raise or lower the ground, make a lake, plant (a clearing about the place nearest the
 /// brush's centre in each cell, planted with a grown stand of a starting kind), burn (heat added to the remains under
-/// it), surge (a sheet of liquid laid over the land under it, its plants wrecked when the stroke ends) and strike (an
+/// it), surge (a sheet of liquid laid over the land under it, its plants drowned and its ground scoured) and strike (an
 /// impact crater, the ground about it heated).
 const SHAPE: u32 = 0;
 const LAKE: u32 = 1;
@@ -203,7 +188,7 @@ pub extern "C" fn brush(tool: u32, radius: f64, row: u32) -> *const u8 {
         if l.stroke.is_none() {
             let before = l.ready.take().unwrap_or_else(|| l.world.clone());
             l.strokes += 1;
-            l.stroke = Some(Stroke { planting: Vec::new(), row: 0, surged: Vec::new(), make: l.world.draw_make(l.strokes), before, changed: false, moved: Area::NONE });
+            l.stroke = Some(Stroke { planting: Vec::new(), row: 0, make: l.world.draw_make(l.strokes), before, changed: false, moved: Area::NONE });
         }
         l.painted = Area::NONE;
         if tool == SHAPE {
@@ -310,15 +295,15 @@ fn lake(l: &mut Live, b: Brush, depth: f64) -> serde_json::Value {
     json!({"cells": [], "changed": done, "preview": "whole", "frame": done})
 }
 
-/// A surge of liquid `depth` m deep at the centre of the brush `b` laid over the land under it and settled at once
-/// (`Act::Surge`), the brush kept for the wreck of the plants under it when the stroke ends (`Live::wreck`): a frame
-/// shows where the liquid went. It names no cells, as `shape`.
+/// A surge of liquid `depth` m deep at the centre of the brush `b` laid over the land under it (`Act::Surge`: it drowns
+/// the plants, scours and lays ground, and stands till the world next runs a month): a frame shows the water, and the
+/// whole preview the ground it moved. It names no cells, as `shape`.
 fn surge(l: &mut Live, b: Brush, depth: f64) -> serde_json::Value {
     let done = make(l, &[Edit { place: b.centre, act: Act::Surge { radius_m: b.radius_m, depth_m: depth } }]);
-    if done {
-        l.stroke.as_mut().expect("a stroke under way").surged.push(b);
-    }
-    json!({"cells": [], "changed": done, "preview": "", "frame": done})
+    l.follow();
+    let area = reach(l, &[b.centre], b.radius_m);
+    moved_ground(l, area);
+    json!({"cells": [], "changed": done, "preview": "whole", "frame": done})
 }
 
 /// `joules_m2` J a m² of heat added under the brush `b` to the remains lying there (`Act::Heat`), which dries and lights

@@ -472,7 +472,9 @@ fn dead_at(l: i32, k: vec2f, fp: vec3i) -> Dead {
   let dead = patch_dead(fp);
   if (dead.x <= 0.0 || dead.y <= 0.0) { return out; }
   let side = cover.grid[l].z;
-  out.q = snag_of(cover.base[l].xy + vec2i(k), dead.z, dead.y, cover.reach[l].x * side, (cover.grid[l].w + cover.reach[l].x) * side);
+  var burnt = 0.0;
+  if (fire.map.x > 0.0) { burnt = burn_of(fire_at(at), dead.z); }
+  out.q = snag_of(cover.base[l].xy + vec2i(k), dead.z, dead.y, cover.reach[l].x * side, (cover.grid[l].w + cover.reach[l].x) * side, burnt);
   out.mean = dead_in_cell(at, dead.x / snag_kg(dead.y), side);
   out.tall = dead.y;
   return out;
