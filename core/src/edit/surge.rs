@@ -3,8 +3,8 @@
 //! shore floods deep, the channels far up their valleys, the hills not at all). It fills the ground's pores first, and
 //! what stands over them stays as a sheet (`flow::lay_sheet`) until the month's passes run it down the ways. It drowns
 //! the plants under it by its depth and the time it stands (`drown_share`, `World::drown`: the dead trees stand), it
-//! carries the dead plants that lie to the limit of its run-up (`World::wrack`), and it scours the shore and lays what
-//! it took on the high ground (`World::scour`).
+//! carries the dead plants that lie to the limit of its run-up (`World::wrack`), and it scours the shore, lays a sheet
+//! of what it took on the land and carries the rest out over the open liquid (`World::scour`).
 
 use super::Brush;
 use crate::cover::Footprint;
@@ -74,7 +74,8 @@ impl World {
         if !flooded.iter().any(|f| crate::contract::land(self, f.cell) > 0.0) {
             return false;
         }
-        let laid = self.scour(&flooded.iter().collect::<Vec<_>>());
+        let offshore: Vec<usize> = reached.iter().filter(|r| !r.land).map(|r| r.k).collect();
+        let laid = self.scour(&flooded.iter().collect::<Vec<_>>(), &offshore);
         crate::month_start(self);
         let (s, ponds) = (self.terrain_samples(), self.pond_levels());
         // (The plants of the land it scoured under the open liquid are not drowned there: that land is not land now.)

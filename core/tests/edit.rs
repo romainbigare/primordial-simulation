@@ -906,7 +906,9 @@ fn the_sheet_of_a_surge_swells_the_channels_when_it_runs_off() {
 
 /// The flood a surge leaves at a coast is the land's (`Counters::flood`): each sample it names is land, out of the open
 /// liquid and the ponds, and no deeper over its channel's bed than the surge's level over the planet's
-/// (`Config::edit_runup` × its height) stands over the bed. A second surge as high at once stands at the same level: what the first's sheet
+/// (`Config::edit_runup` × its height) stands over the bed. It lays no more than `Config::edit_deposit_m` of ground on
+/// the land, and the backwash carries the rest it scoured to the floor of the open liquid.
+/// A second surge as high at once stands at the same level: what the first's sheet
 /// holds stands under it already, so the sheet holds as much as after the first, and the books are kept.
 #[test]
 fn a_surge_floods_the_land_to_its_level_and_a_second_one_adds_no_depth() {
@@ -932,6 +934,9 @@ fn a_surge_floods_the_land_to_its_level_and_a_second_one_adds_no_depth() {
         let bed = w.channel(w.cell_under(place), w.discharge.get(k).map_or(0.0, |&q| q as f64)).depth;
         assert!((deep as f64) <= level - s.h[k] + bed + 1e-3, "sample {k} at {} m flooded {deep} m deep over its bed by a level of {level} m", s.h[k]);
     }
+    let laid = w.relief.shaped.iter().enumerate().filter(|&(k, _)| s.h[k] > 0.0).fold(0.0f64, |a, (_, &m)| a.max(m));
+    assert!(laid > 0.0 && laid <= w.cfg.edit_deposit_m + 1e-9, "it laid {laid} m on the land, at most {} m", w.cfg.edit_deposit_m);
+    assert!(w.relief.shaped.iter().enumerate().any(|(k, &m)| s.h[k] < 0.0 && m > 0.0), "the backwash laid nothing on the floor of the open liquid");
     drop(s);
     assert_eq!(w.edit(&[surge]), [true]);
     books.assert_kept(&w, 1e-9);
