@@ -158,7 +158,7 @@ const LOADED_WATER = vec3f(0.13, 0.105, 0.07); const LOAD_HALF = 50.0;
 // map's water it carries `FLOOD_LOAD_G` g/m³.
 const FLOOD_RGB = vec3f(0.15, 0.13, 0.085); const FLOOD_LOAD_G = 250.0;
 // The share of a lake's small waves and sheen that a flood's sheet, thick with silt, keeps.
-const FLOOD_CALM = 0.25;
+const FLOOD_CALM = 0.55;
 fn loaded_k(k: vec3f, load: f32) -> vec3f { return k + LOAD_ATTENUATION * load; }
 // The light `deep` that comes back from water too deep to show its bed, carrying `load` g/m³.
 fn loaded_deep(deep: vec3f, load: f32) -> vec3f { return mix(deep, LOADED_WATER, load / (load + LOAD_HALF)); }
