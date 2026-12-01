@@ -3,7 +3,7 @@
 // texel a square), then what others draw on the GPU (the plant cover, vegetation.ts).
 // The page's map canvas lies over the GPU's own canvas, takes the pointer, and holds in 2D what is drawn by hand: a globe's lines of latitude, the squares under the pointer and
 // picked, and the scale bar.
-import { Draw, Format, Gpu, HeldGpu, Pass, Texture, Uniforms, openGpu, seenFrom } from './gpu';
+import { Draw, Format, Gpu, HeldGpu, Pass, Texture, Uniforms, notMade, openGpu, seenFrom } from './gpu';
 import { Fields } from './fields';
 import { FieldWindow, MapLook, frameOf, openSea } from './field-window';
 import { FLOW_FPS, Land } from './land';
@@ -128,6 +128,14 @@ interface Sharpening { tiles: number[][]; xs: number[]; d: number; key: string; 
  * looks whether that picture is whole, ms. */
 const SHOWN_MOST_MS = 1500, SHOWN_POLL_MS = 30;
 
+/** A window of the ground (`Map.groundWindow`): the rect it holds (m), its texels a side and their bytes, row by row from the
+ * north-west: red and green the height as a 16-bit number (1/16 m over -256 m), blue the depth of the liquid standing over
+ * the ground as a square root of its share of 64 m (shaders/shore.wgsl). */
+export interface GroundWindow { rect: [number, number, number, number]; n: number; data: Uint8Array }
+/** A window is asked for `WINDOW_MARGIN` times as wide as the view, and asked for again where it is more than
+ * `WINDOW_COARSEST` times as wide as the view. */
+const WINDOW_MARGIN = 1.3, WINDOW_COARSEST = 3;
+
 export class MapView {
   hover = -1;
   pick = -1;
@@ -162,6 +170,12 @@ export class MapView {
   private look: MapLook = { mode: 'earth', layer: '', ramp: [], ground: 0 };
   /** The map's classes asked for: what waits for them, and the texture they are drawn into. */
   private asked: ((cls: Uint8Array) => void)[] = [];
+  /** The ground window asked for and not yet drawn, the one being read back, the texture it is drawn into and the last
+   * one read (`groundWindow`). */
+  private windowAsk: { rect: [number, number, number, number]; n: number } | null = null;
+  private windowBusy = false;
+  private windowTex: Texture | null = null;
+  private windowGot: GroundWindow | null = null;
   private classes: Texture | null = null;
   private seen = '';
   /** The share of the screen's pixels along each axis the map is drawn at, the time the last timed frame would have
@@ -592,6 +606,7 @@ export class MapView {
     this.fadeFrom = null;
     const squares = this.asked.length ? this.squares() : null;
     if (squares) this.readClasses(gpu, squares);
+    if (this.windowAsk) this.readWindow(gpu);
     gpu.submit();
     if (timer) this.time(timer, r);
     if (quick) { this.movedDrawn = false; gpu.done().then(() => { this.movedDrawn = true; }); }
@@ -1073,6 +1088,42 @@ export class MapView {
       this.scale = SCALES.find(k => this.fullMs * k * k <= FRAME_BUDGET_MS * (k > was ? SCALE_UP_SHARE : 1)) ?? SCALES[SCALES.length - 1];
       if (this.scale !== was) this.onScale();
     });
+  }
+
+  /**
+   * THE GROUND LOOK'S ACCESSOR for what draws over the map on a GPU of its own (the waves, wave.wgsl; a card's textures are
+   * not shared between contexts): the ground's fine height and standing liquid over `rect` (m from the map's north-west
+   * corner: its west, north, width and height), as the map itself reads them (shaders/lib/land.wgsl `ground_at`: the
+   * tiles the page shows, at the depth drawn), `n` x `n` texels. Returns the last window read (null before the first), which
+   * may be of another rect; asks for a new one, drawn with the next frame and read back, where that does not hold `rect`
+   * or is much coarser. Call it every frame from the overlay.
+   */
+  groundWindow(rect: [number, number, number, number], n: number): GroundWindow | null {
+    const got = this.windowGot;
+    const covers = got !== null && got.n === n && rect[0] >= got.rect[0] && rect[1] >= got.rect[1] && rect[0] + rect[2] <= got.rect[0] + got.rect[2]
+      && rect[1] + rect[3] <= got.rect[1] + got.rect[3] && got.rect[2] <= WINDOW_COARSEST * rect[2];
+    if (!covers && !this.windowBusy && !this.windowAsk) {
+      const grow = (WINDOW_MARGIN - 1) / 2;
+      this.windowAsk = { rect: [rect[0] - grow * rect[2], rect[1] - grow * rect[3], WINDOW_MARGIN * rect[2], WINDOW_MARGIN * rect[3]], n };
+    }
+    return got;
+  }
+
+  /** Draw the ground window asked for (`groundWindow`) and read it back, once the card can (the program is made, the ground's
+   * tiles and laws are on it). */
+  private readWindow(gpu: Gpu): void {
+    const ask = this.windowAsk!, ground = this.land?.lawBinds(gpu);
+    if (!ground || notMade(gpu, ['shore']).length) return;
+    this.windowAsk = null;
+    if (this.windowTex?.w !== ask.n) {
+      if (this.windowTex) gpu.drop(this.windowTex);
+      this.windowTex = gpu.texture('shore', ask.n, ask.n, 'rgba8unorm', 1, 1, true);
+    }
+    const p = gpu.pass(this.windowTex);
+    p.draw('shore', { rect: [0, 0, ask.n, ask.n], binds: { ...ground, 2: new Uniforms(1).vec4(...ask.rect).buffer } }, false);
+    p.end();
+    this.windowBusy = true;
+    gpu.read(this.windowTex).then(data => { this.windowGot = { rect: ask.rect, n: ask.n, data: data.slice() }; this.windowBusy = false; });
   }
 
   /** Draw the classes of the map's squares, a pixel a square, and hand them to those that asked. */

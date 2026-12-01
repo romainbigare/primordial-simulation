@@ -4,6 +4,7 @@
 // hidden, and nothing drawn, while none is under way.
 import { Gpu, HeldGpu, Texture, Uniforms, notMade, openGpu } from './gpu';
 import type { WaveSpec } from './god-wave';
+import type { GroundWindow } from './map';
 import { MOST_DPR, ORIGIN_M } from './brush-fire';
 
 /** The most waves drawn at once (wave.wgsl `Waves`): the newest are kept. */
@@ -16,12 +17,38 @@ const WATER_STRIP = { stem: 'water', layers: 2 }, SURGE_STRIP = { stem: 'surge',
 /** Till a strip's file is read, its texels are this: no slope, foam at half its lace. */
 const NO_STRIP = 128;
 /** Which squares of the map are the sea's (a byte each, 1 the sea), `w` by `h` squares: the shore's place for the waves. */
-export interface SeaMask { sea: Uint8Array; rise: Float32Array; w: number; h: number }
-/** The ground's rise over the sea is kept to this many m, as its square root (wave.wgsl `ground_at`). */
+export interface SeaMask { sea: Uint8Array; rise: Float32Array; level: number; w: number; h: number }
+/** The texels of the ground window the waves read across the view (`Map.groundWindow`). */
+const GROUND_TEXELS = 256;
+/** The ground's rise over the sea level (below it, a sea bed's: negative) is kept to this many m, as a signed square root
+ * (wave.wgsl `ground_at`). */
 const RISE_MAX_M = 256;
-/** The mask is drawn at this many texels a square, blurred over `SHORE_BLUR` texels either way, so a shore is a gentle ramp
- * (wave.wgsl `sea_at`) and no square shows. */
-const SHORE_TEXELS = 4, SHORE_BLUR = 5;
+/** The mask is drawn at this many texels a square. */
+const SHORE_TEXELS = 8;
+
+/** The field `f` of `w` x `h` squares at `k` texels a square, through a quadratic B-spline of the squares (the map's own
+ * way to read its relief): smooth across the squares' edges. */
+function splineUp(f: Float32Array, w: number, h: number, k: number): Float32Array {
+  const out = new Float32Array(w * k * h * k);
+  // The square nearest the point `p` (in squares, less half a square) and the weights of it and its two neighbours.
+  const along = (p: number): [number, number[]] => {
+    const i = Math.round(p), t = p - i, a = 0.5 * (0.5 - t) * (0.5 - t), c = 0.5 * (0.5 + t) * (0.5 + t);
+    return [i, [a, 1 - a - c, c]];
+  };
+  for (let y = 0; y < h * k; y++) {
+    const [iy, wy] = along((y + 0.5) / k - 0.5);
+    for (let x = 0; x < w * k; x++) {
+      const [ix, wx] = along((x + 0.5) / k - 0.5);
+      let sum = 0;
+      for (let j = 0; j < 3; j++) for (let i = 0; i < 3; i++) {
+        const yy = Math.min(Math.max(iy - 1 + j, 0), h - 1), xx = Math.min(Math.max(ix - 1 + i, 0), w - 1);
+        sum += wy[j] * wx[i] * f[yy * w + xx];
+      }
+      out[y * w * k + x] = sum;
+    }
+  }
+  return out;
+}
 
 export class BrushWave {
   private canvas: HTMLCanvasElement | null = null;
@@ -30,6 +57,8 @@ export class BrushWave {
   private surge: Texture | null = null;
   private sea: Texture | null = null;
   private seaFrom: SeaMask | null = null;
+  private ground: Texture | null = null;
+  private groundFrom: GroundWindow | null = null;
   private opened = false;
 
   /** `over`: the canvas the map is drawn under; the waves' canvas stands before it. */
@@ -38,7 +67,7 @@ export class BrushWave {
   /** Draw the waves `spec` (null: none; the canvas hides) on a map whose corner is at (`ox`, `oy`) css px and whose
    * square takes `s` css px. Returns whether they are drawn (false: the program is still being made, and the caller
    * asks again). */
-  show(spec: WaveSpec | null, ox: number, oy: number, s: number, squareM: number, mask: () => SeaMask | null): boolean {
+  show(spec: WaveSpec | null, ox: number, oy: number, s: number, squareM: number, mask: () => SeaMask | null, groundOf: (rect: [number, number, number, number], n: number) => GroundWindow | null): boolean {
     if (!spec) { this.hide(); return true; }
     if (!this.opened) this.open();
     const gpu = this.gpu, cv = this.canvas, water = this.water, surge = this.surge;
@@ -49,14 +78,14 @@ export class BrushWave {
     cv.style.display = '';
     const mpp = squareM / (s * dpr), cornerX = (-ox / s) * squareM, cornerY = (-oy / s) * squareM;
     const origin = [Math.floor(cornerX / ORIGIN_M) * ORIGIN_M, Math.floor(cornerY / ORIGIN_M) * ORIGIN_M];
-    const sea = this.seaTexture(gpu, mask()), waves = spec.waves.slice(-WAVES_MOST), u = new Uniforms(4 + 2 * WAVES_MOST).vec4(origin[0], origin[1], mpp).vec4(cornerX - origin[0], cornerY - origin[1], waves.length);
+    const sea = this.seaTexture(gpu, mask()), waves = spec.waves.slice(-WAVES_MOST), u = new Uniforms(5 + 2 * WAVES_MOST).vec4(origin[0], origin[1], mpp).vec4(cornerX - origin[0], cornerY - origin[1], waves.length);
     for (let k = 0; k < WAVES_MOST; k++) { const w = waves[k]; u.vec4(...(w ? [w.at[0] - origin[0], w.at[1] - origin[1], ...w.from] : [])); }
     for (let k = 0; k < WAVES_MOST; k++) { const w = waves[k]; u.vec4(...(w ? [w.radiusM, w.startM, w.age, w.travel] : [])); }
-    const m = this.seaFrom;
-    u.vec4(m ? 1 / (m.w * squareM) : 0, m ? 1 / (m.h * squareM) : 0, m ? 1 : 0).vec4(...waves.map(w => w.heightM));
+    const m = this.seaFrom, fine = groundOf([cornerX, cornerY, W * mpp, H * mpp], GROUND_TEXELS), ground = this.groundTexture(gpu, fine);
+    u.vec4(m ? 1 / (m.w * squareM) : 0, m ? 1 / (m.h * squareM) : 0, m ? 1 : 0, m ? m.level : 0).vec4(...waves.map(w => w.heightM)).vec4(...(fine ? fine.rect : [0, 0, 0, 0]));
     gpu.begin();
     const pass = gpu.pass(null, [0, 0, 0, 0]);
-    pass.draw('wave', { rect: [0, 0, W, H], binds: { 2: u.buffer, 3: water, 4: 'tile', 5: surge, 6: sea } }, true);
+    pass.draw('wave', { rect: [0, 0, W, H], binds: { 2: u.buffer, 3: water, 4: 'tile', 5: surge, 6: sea, 7: ground } }, true);
     pass.end();
     gpu.submit();
     return true;
@@ -68,31 +97,35 @@ export class BrushWave {
     if (this.sea && this.seaFrom === mask) return this.sea;
     const w = mask ? mask.w * SHORE_TEXELS : 1, h = mask ? mask.h * SHORE_TEXELS : 1;
     const data = new Uint8Array(4 * w * h);
-    for (const [channel, field] of [[0, (i: number) => mask!.sea[i]], [1, (i: number) => Math.sqrt(Math.min(mask!.rise[i] / RISE_MAX_M, 1))]] as const) {
-    let v = new Float32Array(w * h);
-    if (mask) for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) v[y * w + x] = field(Math.floor(y / SHORE_TEXELS) * mask.w + Math.floor(x / SHORE_TEXELS));
-    // (Two passes of a box blur along each axis: a ramp across the shore.)
-    for (let pass = 0; pass < 2; pass++) {
-      for (const along of [true, false]) {
-        const out = new Float32Array(w * h);
-        for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
-          let sum = 0;
-          for (let d = -SHORE_BLUR; d <= SHORE_BLUR; d++) {
-            const xx = along ? Math.min(Math.max(x + d, 0), w - 1) : x, yy = along ? y : Math.min(Math.max(y + d, 0), h - 1);
-            sum += v[yy * w + xx];
-          }
-          out[y * w + x] = sum / (2 * SHORE_BLUR + 1);
-        }
-        v = out;
+    if (mask) {
+      // (As the map shades its relief: a quadratic B-spline through the squares, smooth across their edges, so no square
+      // shows in the shore or in how far the water climbs.)
+      const sea = splineUp(Float32Array.from(mask.sea), mask.w, mask.h, SHORE_TEXELS), rise = splineUp(mask.rise, mask.w, mask.h, SHORE_TEXELS);
+      for (let i = 0; i < w * h; i++) {
+        data[4 * i] = Math.round(255 * Math.min(Math.max(sea[i], 0), 1));
+        // (The rise as a signed square root, 0.5 at the sea's level.)
+        const r = Math.sqrt(Math.min(Math.abs(rise[i]) / RISE_MAX_M, 1)) * Math.sign(rise[i]);
+        data[4 * i + 1] = Math.round(255 * (0.5 + 0.5 * r));
       }
-    }
-    for (let i = 0; i < w * h; i++) data[4 * i + channel] = Math.round(255 * v[i]);
     }
     if (this.sea) gpu.drop(this.sea);
     this.sea = gpu.texture('sea', w, h, 'rgba8unorm');
     gpu.write(this.sea, data);
     this.seaFrom = mask;
     return this.sea;
+  }
+
+  /** The texture of the ground window `fine` (a 1 x 1 one where there is none), written again when the window is another. */
+  private groundTexture(gpu: HeldGpu, fine: GroundWindow | null): Texture {
+    if (this.ground && this.groundFrom === fine) return this.ground;
+    const n = fine ? fine.n : 1;
+    if (!this.ground || this.ground.w !== n) {
+      if (this.ground) gpu.drop(this.ground);
+      this.ground = gpu.texture('ground', n, n, 'rgba8unorm');
+    }
+    gpu.write(this.ground, fine ? fine.data : new Uint8Array(4));
+    this.groundFrom = fine;
+    return this.ground;
   }
 
   /** No waves: the canvas hides. */

@@ -1,14 +1,15 @@
 // The Meteor shower of god mode (god-tools.ts): while the brush is held, bodies fall from the sky at random places
 // under it, one every few tenths of a second, each seen falling for about a second. Where one strikes land the core
 // cuts its crater and heats the ground about it; where it strikes standing liquid it cuts its crater in the floor and
-// raises a ring of waves that floods the shores about it (wasm/src/edit.rs `impact`: `Act::Impact`, `Act::Heat`; the
-// waves are the Tsunami's, god-wave.ts, and their flood its core surge, `Act::Surge`, laid as they arrive). Every
+// raises rings of waves (wasm/src/edit.rs `impact`: `Act::Impact`, `Act::Heat`; the waves are the Tsunami's, god-wave.ts
+// `WaveRun.launch`, which call the core's surge, `Act::Surge`, where they come ashore). Every
 // `SETTLE_EVERY_MS` a landing asks the world to settle at once, the stroke going on, so the map shows the world's own
 // craters, scorched ground and fire as the shower falls (front.ts). Let go, no more fall; those in the air still land and
 // their waves arrive, then the stroke settles. Each landing shakes the map. This holds the bodies and their timing;
-// meteor-draw.ts draws them.
+// brush-meteor.ts draws them.
 import type { MeteorSpec } from './brush-meteor';
 import type { Probe } from './god-types';
+import { Flashes } from './jolt';
 
 /** A body of the shower: where it lands (squares), its crater's radius and depth (m), when it began to fall and how
  * long it falls (ms), the way it comes from on the screen (a unit, x east, y south), its own number (its draws), when
@@ -22,14 +23,14 @@ export interface Meteor {
 
 /** What the shower asks of god mode: where the brush is (squares; null: nowhere), its radius and a square's side (m);
  * what lies under a place (the core's `probe`); that a body landed (its impact sent to the core; `settle`: the world
- * settles after it); that a body in the liquid raises its waves (drawn), and that they reached the shores (their
- * flood sent to the core); that nothing is in the air or on its way any more; and the map drawn anew. */
+ * settles after it); that a body in the liquid raises its waves (they flood the shores they reach, god.ts); that
+ * nothing is in the air or on its way any more; and the map drawn anew. */
 export interface ShowerHooks {
   where(): [number, number] | null; radiusM(): number; squareM(): number;
   /** The part of the map in view, squares (west, north, east, south; null: not drawn yet). */
   view(): [number, number, number, number] | null;
   probe(at: [number, number], answer: (p: Probe) => void): void;
-  impact(m: Meteor, settle: boolean): void; waves(m: Meteor, travelS: number): void; flood(m: Meteor): void;
+  impact(m: Meteor, settle: boolean): void; waves(m: Meteor, travelS: number): void;
   landed(): void; redraw(): void;
 }
 
@@ -48,8 +49,9 @@ const RADIANT_SPREAD = 0.35;
  * view's sky, and this many off to the side it comes from (the map's angled view stands height up the screen). */
 const LIFT = 1.1, SLANT = 0.35;
 /** The head's radius at the start and at the end of the fall, in crater radii (it heats and swells as it comes into
- * thicker air); no wider than this share of the view's height (near, it fills the view), no less than this share. */
-const HEAD_RADII = [0.05, 0.14], HEAD_VIEW = 0.3, HEAD_LEAST_VIEW = 0.006;
+ * thicker air); no wider than this share of the view's height (near, a white-hot ball never fills the view), no less
+ * than this share. */
+const HEAD_RADII = [0.05, 0.14], HEAD_VIEW = 0.05, HEAD_LEAST_VIEW = 0.006;
 /** The wind over the shower's smoke, m/s east and south. */
 const WIND_M_S: [number, number] = [4, 1];
 /** Where the view is narrower than the brush, this share of the bodies fall within the view (most of the shower is
@@ -61,17 +63,21 @@ const SETTLE_EVERY_MS = 1500;
 /** Where the core has not answered yet, a place is taken as standing liquid where the open low ground lies within this
  * many m of it (`Probe.low`), or its cell holds less than this share of land. */
 const WET_NEAR_M = 80, WET_LAND_SHARE = 0.15;
-/** The waves a body raises in the liquid run out to the shores for this long, s. */
-const WAVE_TRAVEL_S = 2.4;
+/** The waves a body raises in the liquid run out to the shores for this long, s; the stroke waits this much longer
+ * before it settles, so the last shore they reach has its flood sent (god-wave.ts `onShore`, at a frame). */
+const WAVE_TRAVEL_S = 2.4, SHORE_WAIT_S = 0.3;
 /** A landing shakes the map by this many css px for a crater of `LANDING_SHAKE_CRATER_M`, by the square root of its size, at
  * most `LANDING_SHAKE_MOST_PX`; the shake dies away by e^-(t / `LANDING_SHAKE_MS`). */
 const LANDING_SHAKE_PX = 11, LANDING_SHAKE_CRATER_M = 300, LANDING_SHAKE_MOST_PX = 30, LANDING_SHAKE_MS = 380;
+/** A landing flashes the view (jolt.ts) with this strength for a crater of `LANDING_SHAKE_CRATER_M`, by the square root of
+ * its size, at most 1; in liquid `FLASH_WET` of that. */
+const LANDING_FLASH = 0.7, FLASH_WET = 0.5;
 /** A landing rumbles a phone for this many ms, a larger one up to twice as long. */
 const LANDING_RUMBLE_MS = 160;
 /** A landing's shake is spent once this many times `LANDING_SHAKE_MS` have passed. */
 const LANDING_SHAKE_SPENT = 6;
-/** What a landing leaves in the air (smoke, steam, the glow of its melt) lasts while the shower's stroke has not
- * settled, then fades over `SHOWER_FADE_MS` (`fade`); its last smoke clears `CLEAR_MS` after that. */
+/** What a landing's blast leaves in the air (its cloud of dust and soot, its steam) lasts while the shower's stroke has
+ * not settled, then fades over `SHOWER_FADE_MS` (`fade`); its last clears `CLEAR_MS` after that. */
 export const SHOWER_FADE_MS = 5000, CLEAR_MS = 9000;
 /** The most landings drawn: the newest (a long hold leaves many). */
 const HITS_MOST = 48;
@@ -83,6 +89,8 @@ export class Shower {
   private falling: Meteor[] = [];
   private hits: Meteor[] = [];
   private asked: Meteor[] = [];
+  /** The flashes of the landings (the Jolt's). */
+  private flashes = new Flashes();
   private held = false;
   /** When the next body begins to fall (ms), the shower's way on the screen (radians), the animation frame, and when a
    * landing last asked the world to settle (ms). */
@@ -111,11 +119,11 @@ export class Shower {
   /** Whether a body is in the air, or its waves on their way to the shores. */
   inAir(): boolean { return this.falling.length > 0 || this.hits.some(h => this.flooding(h)); }
 
-  /** Every body in the air lands now and its waves arrive (the stroke settles at once). */
+  /** Every body in the air lands now and the stroke waits for no wave (it settles at once). */
   flush(): void {
     this.held = false;
     for (const m of this.falling.splice(0)) this.land(m, performance.now());
-    for (const h of this.hits) if (this.flooding(h)) { h.splashed = -1; this.hooks.flood(h); }
+    for (const h of this.hits) if (this.flooding(h)) h.splashed = -1;
   }
 
   /** The core's answer to the oldest impact not answered: whether it struck standing liquid. */
@@ -127,11 +135,13 @@ export class Shower {
   }
 
   /** The places of the landings on land since this was last asked, m, for the burn the map plays (`LIT_MOST`, the
-   * newest): the burn grows from them. */
-  sites(): [number, number][] {
+   * newest): the burn grows from them; and the largest of their craters' radii, m: the ground is hot that far about
+   * them (front.ts `burnt`). */
+  sites(): { lit: [number, number][]; hotM: number } {
     const m = this.hooks.squareM(), from = this.sitesFrom;
     this.sitesFrom = performance.now();
-    return this.hits.filter(h => !h.wet && h.hit > from).slice(-LIT_MOST).map(h => [h.at[0] * m, h.at[1] * m]);
+    const landed = this.hits.filter(h => !h.wet && h.hit > from).slice(-LIT_MOST);
+    return { lit: landed.map(h => [h.at[0] * m, h.at[1] * m]), hotM: Math.max(0, ...landed.map(h => h.craterM)) };
   }
 
   /** The stroke settled: what the landings left in the air fades. */
@@ -144,6 +154,7 @@ export class Shower {
   /** Nothing of the shower stays (a new world, god mode closed, the stroke undone). */
   clear(): void {
     this.held = false; this.falling = []; this.hits = []; this.asked = [];
+    this.flashes.clear();
     cancelAnimationFrame(this.frame); this.frame = 0;
     this.hooks.redraw();
   }
@@ -155,18 +166,23 @@ export class Shower {
     if (!this.falling.length && !this.hits.length) return null;
     const sq = this.hooks.squareM(), m = (p: [number, number]): [number, number] => [p[0] * sq, p[1] * sq];
     const drawn = (b: Meteor, u: number): [number, number] => {
+      const [x, y] = under(b, u);
+      return [x, y - LIFT * (1 - u) * viewM];
+    };
+    // (The point on the ground under it: the view draws its height as the lift up the screen.)
+    const under = (b: Meteor, u: number): [number, number] => {
       const left = (1 - u) * viewM, [x, y] = m(b.at);
-      return [x + b.way[0] * SLANT * left, y + b.way[1] * SLANT * left - LIFT * left];
+      return [x + b.way[0] * SLANT * left, y + b.way[1] * SLANT * left];
     };
     return {
       falling: this.falling.map(b => {
         const u = Math.min(Math.max((now - b.born) / b.fallMs, 0), 1), grow = u * u;
         const headM = Math.min(b.craterM * (HEAD_RADII[0] + (HEAD_RADII[1] - HEAD_RADII[0]) * grow), HEAD_VIEW * viewM);
-        return { head: drawn(b, u), headM: Math.max(headM, HEAD_LEAST_VIEW * viewM), done: u, top: drawn(b, 0), fallS: b.fallMs / 1000, seed: b.seed };
+        return { head: drawn(b, u), headM: Math.max(headM, HEAD_LEAST_VIEW * viewM), done: u, top: drawn(b, 0), fallS: b.fallMs / 1000, seed: b.seed, under: under(b, u), underTop: under(b, 0) };
       }),
       landed: this.hits.map(h => ({
         at: m(h.at), craterM: h.craterM, age: (now - h.hit) / 1000, wet: h.wet === true, seed: h.seed,
-        strong: h.fade === Infinity ? 1 : Math.max(0, 1 - (now - h.fade) / (SHOWER_FADE_MS + CLEAR_MS)), heat: 1,
+        strong: h.fade === Infinity ? 1 : Math.max(0, 1 - (now - h.fade) / (SHOWER_FADE_MS + CLEAR_MS)),
       })),
       wind: WIND_M_S,
     };
@@ -180,7 +196,7 @@ export class Shower {
     if (!this.frame) this.frame = requestAnimationFrame(() => this.tick());
   }
 
-  /** A frame: bodies begin to fall while held, those due land, waves that reached the shores flood them, and the map
+  /** A frame: bodies begin to fall while held, those due land, waves that reached the shores are done with, and the map
    * is drawn anew (shaken, `shake`); the frames stop once nothing is left to show. */
   private tick(): void {
     this.frame = 0;
@@ -192,7 +208,7 @@ export class Shower {
     if (!this.held || !at) this.next = Math.max(this.next, now);
     const busy = this.inAir();
     this.falling = this.falling.filter(m => now < m.born + m.fallMs || (this.land(m, m.born + m.fallMs), false));
-    for (const h of this.hits) if (this.flooding(h) && now >= h.splashed + 1000 * WAVE_TRAVEL_S) { h.splashed = -1; this.hooks.flood(h); }
+    for (const h of this.hits) if (this.flooding(h) && now >= h.splashed + 1000 * (WAVE_TRAVEL_S + SHORE_WAIT_S)) h.splashed = -1;
     if (busy && !this.inAir() && !this.held) this.hooks.landed();
     // (What faded is dropped, and the oldest past the most drawn.)
     this.hits = this.hits.filter(h => this.flooding(h) || now < h.fade + SHOWER_FADE_MS + CLEAR_MS).slice(-HITS_MOST);
@@ -246,6 +262,7 @@ export class Shower {
     const settle = t - this.settledAt >= SETTLE_EVERY_MS;
     if (settle) this.settledAt = t;
     this.hooks.impact(m, settle);
+    this.flashes.add(t, LANDING_FLASH * Math.sqrt(m.craterM / LANDING_SHAKE_CRATER_M) * (m.wet ? FLASH_WET : 1));
     if (m.wet) this.splash(m);
     navigator.vibrate?.(Math.round(LANDING_RUMBLE_MS * Math.min(Math.sqrt(m.craterM / LANDING_SHAKE_CRATER_M), 2)));
   }
@@ -256,6 +273,9 @@ export class Shower {
     m.splashed = performance.now();
     this.hooks.waves(m, WAVE_TRAVEL_S);
   }
+
+  /** How strong the landings' flash is at `now` (ms), 0..1 (jolt.ts). */
+  flash(now: number): number { return this.flashes.level(now); }
 
   /** How far the landings that are not spent shake the map at `now`, css px east and south: each a tremor of its own,
    * dying away. */

@@ -14,6 +14,7 @@ import { Fire } from './fire';
 import { God } from './god';
 import { BrushFire } from './brush-fire';
 import { BrushMeteor } from './brush-meteor';
+import { showFlash } from './jolt';
 import { BrushWave, type SeaMask } from './brush-wave';
 import { FireFront } from './front';
 import { nearestFrame, setTimeline } from './timeline';
@@ -88,7 +89,7 @@ map.layer = vegetation;
 const front = new FireFront(fire);
 const god = new God({
   holdBox: $('god-hold'), panel: $('god-panel'), redraw: () => map.redraw(), squareM: () => world?.meta.cell_m ?? 1,
-  picked: () => { if (playing) togglePlay(); }, close: () => setGod(false), burnt: (b, strike, lit) => front.burnt(b, strike, lit),
+  picked: () => { if (playing) togglePlay(); }, close: () => setGod(false), burnt: (b, strike, lit, hot) => front.burnt(b, strike, lit, hot),
   aim: () => (PHONE.matches && world ? map.sightAt() : null),
   ground: () => [live?.version ?? 0, land?.told ?? 0], burning: () => fire.playing(), mapSquares: () => [world?.meta.w ?? 1, world?.meta.h ?? 1],
   landAt: at => { const m = seaMask(); return m !== null && at[0] >= 0 && at[1] >= 0 && at[0] < m.w && at[1] < m.h && !m.sea[Math.floor(at[1]) * m.w + Math.floor(at[0])]; },
@@ -123,18 +124,22 @@ const seaMask = (): SeaMask | null => {
     let level = 0, n = 0;
     sea.forEach((s, i) => { if (s) { level += z[i] + depth[i]; n++; } });
     level = n ? level / n : 0;
-    seaOf = { world, mask: { sea, rise: Float32Array.from(z, (up: number, i: number) => (sea[i] ? 0 : Math.max(up - level, 0))), w: world.meta.w, h: world.meta.h } };
+    seaOf = { world, mask: { sea, rise: Float32Array.from(z, (up: number) => up - level), level, w: world.meta.w, h: world.meta.h } };
   }
   return seaOf.mask;
 };
 const mapBox = $('map');
+/** The flash of a blast over the map (the Jolt's, jolt.ts). */
+const flash = mapBox.appendChild(Object.assign(document.createElement('div'), { className: 'flash' }));
+flash.style.display = 'none';
 map.overlay = (ctx, ox, oy, s) => {
   slots.seen(ox, oy, s);
   const on = live !== null && godOn();
   if (on) god.draw(ctx, ox, oy, s);
   if (!brushFire.show(on ? god.fire : null, performance.now(), ox, oy, s, world?.meta.cell_m ?? 1)) map.redraw();
-  if (!brushWave.show(on ? god.wave : null, ox, oy, s, world?.meta.cell_m ?? 1, seaMask)) map.redraw();
+  if (!brushWave.show(on ? god.wave : null, ox, oy, s, world?.meta.cell_m ?? 1, seaMask, (rect, n) => map.groundWindow(rect, n))) map.redraw();
   if (!brushMeteor.show(on ? god.meteor : null, performance.now(), ox, oy, s, world?.meta.cell_m ?? 1)) map.redraw();
+  showFlash(flash, on ? god.flash() : 0);
   const [dx, dy] = on ? god.shake() : [0, 0];
   // (Grown by as much as it moves, so its edges stay covered.)
   const grow = 1 + (2 * Math.max(Math.abs(dx), Math.abs(dy))) / Math.max(Math.min(mapBox.clientWidth, mapBox.clientHeight), 1);
