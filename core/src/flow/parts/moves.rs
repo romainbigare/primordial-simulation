@@ -27,12 +27,16 @@ pub(super) fn unmoved(w: &World, i: usize, p: &Parts) -> bool {
 
 /// What other laws moved in cell `i` since Flow last set its parts `p` (the node's amounts and heat against theirs) is
 /// shared between them: of each substance by the share of it each holds (by the share of the cell's ground each holds
-/// where none holds any, `Parts::ground`), of the heat by their heat capacities, so a heat all share warms them alike;
-/// and none holds less heat than its matter at `T_FLOOR`.
+/// where none holds any, `Parts::ground`), and what each part gains or loses of it comes or goes with its heat at that
+/// part's temperature (`carried_at`: matter carries its own heat, so a part's temperature does not jump when much
+/// matter comes to it with little heat or leaves it with much; a part that held nothing has no temperature and takes
+/// none so); the rest of the heat by their heat capacities, so a heat all share warms them alike; and none holds less
+/// heat than its matter at `T_FLOOR`.
 pub(super) fn reconcile(w: &World, s: &Scratch, i: usize, p: &mut Parts) {
     let (n, ground) = (w.mesh.cells().n(), [LAND, TOP, DEEP].map(|q| p.ground(q)));
     let amounts = w.store.amounts(Class::Ground);
     p.amt.resize(w.chem.ns(), [0.0; PARTS]);
+    let mut carried = [0.0; PARTS];
     for (k, a) in p.amt.iter_mut().enumerate() {
         let (now, held) = (amounts[k * n + i], a[LAND] + a[TOP] + a[DEEP]);
         if moved(now, held) {
@@ -42,14 +46,17 @@ pub(super) fn reconcile(w: &World, s: &Scratch, i: usize, p: &mut Parts) {
             } else {
                 (now * ground[TOP], now * ground[DEEP])
             };
+            let was = *a;
             *a = [now - top - deep, top, deep];
+            (0..PARTS).filter(|&q| p.t[q] > 0.0).for_each(|q| carried[q] += (a[q] - was[q]) * carried_at(s, p.t[q], p.on[q], k));
         }
     }
     let (e, held) = (w.store.heat(Class::Ground)[i], p.heat[LAND] + p.heat[TOP] + p.heat[DEEP]);
     let cap = [LAND, TOP, DEEP].map(|q| s.part_cap(s.skin[i] * p.ground(q), |k| p.amt[k][q]));
     if moved(e, held) {
         let all = (cap[LAND] + cap[TOP] + cap[DEEP]).max(f64::MIN_POSITIVE);
-        let (top, deep) = (p.heat[TOP] + (e - held) * cap[TOP] / all, p.heat[DEEP] + (e - held) * cap[DEEP] / all);
+        let rest = e - held - carried.iter().sum::<f64>();
+        let (top, deep) = (p.heat[TOP] + carried[TOP] + rest * cap[TOP] / all, p.heat[DEEP] + carried[DEEP] + rest * cap[DEEP] / all);
         p.heat = [e - top - deep, top, deep];
     }
     // No part holds less heat than its matter at the coldest a draw may take a ground node (`T_FLOOR`): the first
@@ -63,6 +70,17 @@ pub(super) fn reconcile(w: &World, s: &Scratch, i: usize, p: &mut Parts) {
             (p.heat[q], p.heat[r]) = (p.heat[q] + lack, p.heat[r] - lack);
         }
     }
+}
+
+/// The heat a mol of substance `k` carries into or out of a part at its temperature `t`, K, with its plateau `on`
+/// (`Parts::on`), J: its heat capacity times `t` and the fusion enthalpy of its molten share.
+fn carried_at(s: &Scratch, t: f64, on: Option<(usize, f64)>, k: usize) -> f64 {
+    let sp = &s.sp[k];
+    let molten = match on {
+        Some((q, phi)) if q == k => phi,
+        _ => f64::from(t > sp.melt),
+    };
+    sp.carried(t, molten)
 }
 
 /// The liquid over the pores of the land of `p` (found as `f`, porosity `por`) runs down to the liquid's top,
