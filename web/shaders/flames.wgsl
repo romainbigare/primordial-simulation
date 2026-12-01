@@ -57,9 +57,10 @@ const PLUME_PX = vec2f(4.0, 12.0); const COLUMN_SMOOTH = 0.4;
 // through lib/smoke.wgsl `smoke_at`). Light passes the column by e^-(`EXTINCTION` × g/m²): biomass smoke takes 3.5 to
 // 5 m² a gram (Reid and others 2005). The map draws it `SMOKE_EARTH` times as thick, so a fire's plume shows,
 // and covers no more than `SMOKE_EARTH_MOST` of the map under it, so a fire shows through its own smoke. It shows from
-// `SMOKE_NEAR_E` m a pixel on.
+// `SMOKE_NEAR_E` m a pixel on, fading in over a wide span of zoom, so the ground a fire left changes slowly as the map
+// nears it, not from a veil to bare char within one step.
 const EXTINCTION = 4.5; const SMOKE_EARTH = 3.0; const SMOKE_EARTH_MOST = 0.7;
-const SMOKE_NEAR_E = vec2f(0.15, 1.5);
+const SMOKE_NEAR_E = vec2f(0.3, 4.0);
 // Smoke scatters light about evenly over colours: grey to white (`SMOKE_RGB`), dark brown-grey within `SMOKE_YOUNG_M` of
 // the flames (`SMOKE_YOUNG_RGB`), where unburnt tar and soot darken it, and lit orange from below by the fire within
 // `SMOKE_LIT_M` of it, by `SMOKE_LIT` of its light.
