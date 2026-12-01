@@ -34,6 +34,9 @@ pub enum Act {
     /// The share of the cell (above 0, at most 1) made a new patch whose plants die above the ground (`World::clear`),
     /// about the cell's sample under the place (`World::sample_in`)
     Clear(f64),
+    /// The share `share` of the cell (above 0, at most 1) cleared as a blast from the place `from` (squares) clears it
+    /// (`World::fell`): its tall plants felled, their trunks lying pointing away from `from`
+    Fell { share: f64, from: [f64; 2] },
     /// The share of the cell's first patch made a new patch alike to it, a control that changes nothing (`World::split`)
     Split(f64),
     /// `kg` per m² of the cover of genes `genes` and starting kind `root` placed in the cell's newest patch, the one of
@@ -99,6 +102,7 @@ impl Edit {
         let finite = |v: &[f64]| v.iter().all(|x| x.is_finite());
         let act = match self.act {
             Act::Clear(s) | Act::Split(s) => finite(&[s]),
+            Act::Fell { share, from } => finite(&[share, from[0], from[1]]),
             Act::Plant { genes, kg, .. } | Act::Grown { genes, kg, .. } => finite(&[kg]) && genes.iter().all(|g| g.is_finite()),
             Act::Strike => true,
             Act::Heat { radius_m, joules_m2 } => finite(&[radius_m, joules_m2]) && radius_m >= 0.0,
@@ -120,6 +124,7 @@ impl Edit {
     pub fn line(&self, i: usize, done: bool) -> String {
         let what = match self.act {
             Act::Clear(s) => format!("cleared {s} of the cover of cell {i} as a new patch"),
+            Act::Fell { share, from } => format!("felled {share} of the cover of cell {i} as a new patch, away from {from:?}"),
             Act::Split(s) => format!("split {s} of the cover of cell {i} off as a new patch alike to the rest"),
             Act::Plant { root, kg, .. } => format!("placed {kg} kg per m2 of starting kind {root} in the newest patch of cell {i}"),
             Act::Grown { root, .. } => format!("placed a grown stand of starting kind {root} in the newest patch of cell {i}"),
@@ -194,6 +199,12 @@ impl World {
             Act::Clear(s) => {
                 let at = self.sample_in(i, e.place);
                 self.clear(i, s, Some(at))
+            }
+            Act::Fell { share, from } => {
+                let at = self.sample_in(i, e.place);
+                let (dx, dy) = (e.place[0] - from[0], e.place[1] - from[1]);
+                let d = dx.hypot(dy);
+                self.fell(i, share, Some(at), if d > 0.0 { [dx / d, dy / d] } else { [0.0; 2] })
             }
             Act::Split(s) => self.split(i, s),
             Act::Plant { genes, root, kg } => crate::cover::place(self, i, self.newest(i), genes, root, kg),

@@ -74,7 +74,7 @@ fn crown_burns(w: &World, p: &Parts, (c, x, (base, top)): (&mut Cover, usize, (f
     c.mol[x][WALL] -= standing;
     let mut walls = [0.0; NP];
     walls[WALL] = standing;
-    c.patches[c.patch[x] as usize].stand_dead(&walls, tall, 0.0);
+    c.patches[c.patch[x] as usize].stand_dead(&walls, tall, 0.0, [0.0; 2]);
     flows[KILLED] += dead.iter().zip(&mm).map(|(m, kg)| m * kg).sum::<f64>() + standing * mm[WALL];
     flows[KILLED_WALLS] += standing * mm[WALL];
     flows[PLANTS] += died;

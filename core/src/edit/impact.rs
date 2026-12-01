@@ -28,11 +28,13 @@ impl World {
     /// bowl radii as x^`BLANKET_POWER` × (1 − (x / `BLANKET_RADII`)²)², out to `BLANKET_RADII`, thicker on its rays
     /// (`rays`, drawn from the world's seed and the place); then the ground slides
     /// till it stands no steeper than loose ground rests at (`World::slid`), what slid laid as that same loose ground.
-    /// Whether any ground moved.
+    /// The crater is not worn (`World::wear_edits`): it is made in a moment and stands fresh, its rim sharp and its
+    /// blanket whole (Melosh 1989, ch. 7); what other edits shaped before it is worn first. Whether any ground moved.
     pub(crate) fn impact(&mut self, b: Brush, depth: f64) -> bool {
         if depth <= 0.0 {
             return false;
         }
+        self.wear_edits();
         let across = self.terrain_samples().across;
         let bowl: Vec<(usize, f64)> = self.spanned(b, across).into_iter().map(|(k, d)| (k, -depth * (1.0 - d * d))).collect();
         let cut = self.cells_of(&bowl, across);
@@ -55,6 +57,7 @@ impl World {
         let givers: Vec<usize> = bowl.iter().chain(&thick).map(|p| p.0).collect();
         let slid = self.slid(&givers, &givers.iter().map(|&k| (k, 0.0)).collect::<Vec<_>>());
         self.move_ground(&self.cells_of(&slid, across), 1.0, &mix);
+        self.relief.worn = true;
         true
     }
 

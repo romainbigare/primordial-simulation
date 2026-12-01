@@ -679,13 +679,15 @@ fn an_edit_between_two_ponds_joins_them_and_keeps_their_liquid() {
 
 /// An impact (`Act::Impact`) cuts a bowl and lays what it took about it: the ground under its centre stands lower by
 /// most of its depth, its rim higher than it stood, the volume the edits shaped is none (what the bowl gave, the blanket
-/// took), and the books are kept, as they are once it settles.
+/// took), and the books are kept, as they are once it settles. Settling does not wear it: the samples built again
+/// stand as the crater was cut.
 #[test]
 fn an_impact_cuts_a_bowl_and_lays_its_rim() {
     let mut w = small_world();
     let i = inland(&w);
     let [x0, y0, x1, y1] = w.map.bounds(i);
     let books = Books::now(&w);
+    let height = |w: &World| { let s = w.terrain_samples(); (0..s.h.len()).map(|k| s.height_now(&w.relief, k)).collect::<Vec<f64>>() };
     let (place, r, depth) = ([(x0 + x1) / 2.0, (y0 + y1) / 2.0], 0.5 * w.map.side, 40.0);
     assert_eq!(w.edit(&[Edit { place, act: Act::Impact { radius_m: r, depth_m: depth } }]), [true]);
     books.assert_kept(&w, 1e-9);
@@ -694,8 +696,11 @@ fn an_impact_cuts_a_bowl_and_lays_its_rim() {
     let rim: Vec<usize> = disc_samples(&w, place, 1.6 * r).into_iter().filter(|k| !disc_samples(&w, place, 1.1 * r).contains(k)).collect();
     assert!(rim.iter().all(|&k| w.relief.shaped[k] > 0.0), "the rim rose");
     assert!(shaped(&w).abs() < 1e-6 * depth * disc(r), "the edits shaped {} m3", shaped(&w));
+    let cut = height(&w);
     w.settle();
     books.assert_kept(&w, 1e-9);
+    let built = &w.terrain_samples().h;
+    assert!(centre.iter().chain(&rim).all(|&k| (built[k] - cut[k]).abs() < 1e-3 * depth), "the crater wore as it settled");
 }
 
 /// A surge's depth, m, over the highest ground of `w`: its surface covers all the land under it.
@@ -770,6 +775,24 @@ fn a_flood_leaves_the_walls_of_tall_plants_standing_dead() {
     }
     assert!(stands[0] == 0.0 && stands[1] > 0.0, "dead walls standing after a clearing {} and a flood {}", stands[0], stands[1]);
     assert!(lying[1] < lying[0], "the flood laid {} as remains, the clearing {}", lying[1], lying[0]);
+}
+
+/// A blast (`Act::Fell`) kills like a clearing, but the trunks of the tall plants lie dead on their ground, pointing
+/// away from it (`Patch::fell`, a unit vector along them where all lie), and the books are kept.
+#[test]
+fn a_blast_fells_the_tall_plants_away_from_it() {
+    let mut w = small_world();
+    worldgen::life::soil(&mut w, &worldgen::chemistry0().1.soil);
+    let i = inland(&w);
+    worldgen::testkit::cover(&mut w, i, 30.0);
+    let [x0, y0, x1, y1] = w.map.bounds(i);
+    let place = [(x0 + x1) / 2.0, (y0 + y1) / 2.0];
+    let books = Books::now(&w);
+    assert_eq!(w.edit(&[Edit { place, act: Act::Fell { share: 1.0, from: [place[0], place[1] + 3.0] } }]), [true]);
+    books.assert_kept(&w, 1e-9);
+    let fell = w.life.cover(i).patches[0].fell;
+    assert!(pcore::flame::snag(&w, i) > 0.0, "the felled trunks lie in the cover");
+    assert!(fell[0].abs() < 1e-6 && (fell[1] + 1.0).abs() < 1e-6, "the trunks point {fell:?}, away from a blast to their south");
 }
 
 /// A surge (`Act::Surge`) lays the key liquid on the land it runs up over from the outside node, as deep as it stood

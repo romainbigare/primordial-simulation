@@ -104,12 +104,13 @@ impl Live {
         Planted { made, why: String::from(if 2 * wet >= under.len() { "NoLand" } else { "NoRoom" }), area, roots }
     }
 
-    /// Of each land cell under the brushes `surged` (`World::under`), the share of it they covered cleared (`Act::Clear`:
-    /// its plants die above the ground and lie as remains), as a surge of liquid tears them out. Whether any clearing was
-    /// made.
+    /// Of each land cell under the blasts `surged` (`World::under`), the share of it they covered felled from the
+    /// centre of the blast nearest it (`Act::Fell`: its plants die above the ground, its tall ones' trunks lie pointing
+    /// away from that centre, the rest as remains). Whether any was made.
     fn wreck(&mut self, surged: &[Brush]) -> bool {
         let w = &self.world;
-        let edits: Vec<Edit> = w.under(surged).iter().filter(|u| pcore::contract::land(w, u.cell) > 0.0).map(|u| Edit { place: u.place, act: Act::Clear(u.share) }).collect();
+        let from = |p: [f64; 2]| surged.iter().map(|b| b.centre).min_by(|a, z| (a[0] - p[0]).hypot(a[1] - p[1]).total_cmp(&(z[0] - p[0]).hypot(z[1] - p[1]))).unwrap_or(p);
+        let edits: Vec<Edit> = w.under(surged).iter().filter(|u| pcore::contract::land(w, u.cell) > 0.0).map(|u| Edit { place: u.place, act: Act::Fell { share: u.share, from: from(u.place) } }).collect();
         let made = self.world.edit(&edits).iter().any(|&d| d);
         self.unframed |= made;
         made
