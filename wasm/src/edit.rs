@@ -401,7 +401,7 @@ pub extern "C" fn settled_relief() -> *const u8 {
 /// End the brush's stroke and run at once, with no time on the world's clock, what its edits start that takes no time
 /// (`World::settle`): the samples built again over the ground it shaped and the liquid settled over them (`ground`
 /// true: the page asks for the new version's relief), and the strikes burnt. Returns, as JSON, whether the ground was
-/// built again, each cell the flames reached and when, s after its strike (`burnt`: [cell, s] pairs), the squares whose
+/// built again, each cell the flames reached and when, s after its strike (`burnt`: [cell, s] pairs), each cell a flood stands over and its depth, m (`flooded`: [cell, m] pairs), the squares whose
 /// centre lies in one of those cells (`squares`), of its planting why it placed nothing (`unplanted`: "" where it placed
 /// some), the ground it planted, m² (`planted`), and what its roots held last month (`roots`, a share, or null), whether
 /// the stroke can be undone (`undo`: one of its edits was made), the open liquid it filled, m² (`filled`; all as
@@ -412,7 +412,7 @@ pub extern "C" fn settle() -> *const u8 {
     let out = with(|l| {
         let e = l.settle();
         let reached: std::collections::BTreeSet<usize> = e.done.burnt.iter().map(|b| b.0 as usize).collect();
-        let frame = l.unframed || e.done.ground || !e.done.burnt.is_empty();
+        let frame = l.unframed || e.done.ground || !e.done.burnt.is_empty() || !e.done.flooded.is_empty();
         let mut out = json!(e.done);
         (out["squares"], out["unplanted"], out["planted"], out["roots"]) = (json!(l.cells.squares_in(|i| reached.contains(&i))), json!(e.unplanted), json!(e.planted), json!(e.roots));
         (out["undo"], out["filled"], out["frame"]) = (json!(e.undo), json!(e.filled), json!(frame));

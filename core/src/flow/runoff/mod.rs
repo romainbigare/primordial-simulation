@@ -139,6 +139,9 @@ pub(super) fn surface(w: &mut World, s: &mut Scratch, (liq, tmin): (&[usize], f6
         discharge(w, &b, &mut h.into);
     }
     let flux = h.into;
+    if dt > 0.0 {
+        s.state.sheet = Vec::new();
+    }
     book_all(w, s, liq, &[&x, &edge]);
     if !edge.a.is_empty() {
         let heat: f64 = edge.rows.chunks_exact(edge.width).map(|r| r[edge.width - 1]).sum();
@@ -170,7 +173,6 @@ fn carry_load(w: &mut World, s: &mut Scratch, b: &Bodies, (flux, liq, tmin): (&[
     let carried = load::carry(w, s, b, (flux, &sol), &mut load, dt);
     book_all(w, s, &sol, &[&load]);
     (w.counts.load_month, w.counts.plumes) = (carried.loads, carried.plumes);
-    w.counts.flood.iter_mut().for_each(|l| *l *= crate::edit::FLOOD_KEPT);
     w.counts.load.iter_mut().zip(carried.volumes.counts()).for_each(|(a, v)| *a += v);
     load::mix(w, s, &carried.settled, &sol);
     let n = w.terrain_samples().h.len();
@@ -197,9 +199,11 @@ fn runs_off(w: &World, s: &Scratch, h: &mut Held, (liq, slope, runs): (&[usize],
         let hill = if s.basin.is[i] || super::parts::has(s, i) { 0.0 } else { to_channels(&ph, soil, slope[i], dt, (free, lp)) };
         let held: f64 = s.state.held[i].m3.iter().sum();
         let kept = held.min((stands - hill).max(0.0));
+        // What an edit laid stays standing where it lies over no time; over a month it runs off with the rest.
+        let sheet = if dt > 0.0 { 0.0 } else { s.state.sheet.get(i).map_or(0.0, |&m3| m3.min((stands - hill - kept).max(0.0))) };
         h.part[i].iter_mut().zip(&s.state.held[i].m3).for_each(|(p, &was)| *p = if held > 0.0 { was * kept / held } else { 0.0 });
         let all = gains(s, liq, i, &h.q[i * h.width..(i + 1) * h.width - 1]);
-        off[i] = (((stands - kept).max(hill) + runs[i]) / all.max(f64::MIN_POSITIVE)).min(1.0);
+        off[i] = (((stands - kept - sheet).max(hill) + runs[i]) / all.max(f64::MIN_POSITIVE)).min(1.0);
     }
     off
 }
