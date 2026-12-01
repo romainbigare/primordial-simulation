@@ -174,7 +174,7 @@ fn burn_time(k: i32, at: vec2f) -> f32 {
 // `BURN_WARP_M` across (streams `BURN_WARP_NOISE` and the next), so a burn that ends at a square's edge ends on a winding
 // line.
 const BURN_RAGGED = 0.45; const BURN_RAGGED_LEAST_M = 20.0; const BURN_EDGE_M = 120.0; const BURN_EDGE_NOISE = 95;
-const EDGE_STREAK = 2.0; const BURN_WARP = 0.3; const BURN_WARP_M = 900.0; const BURN_WARP_NOISE = 96;
+const EDGE_STREAK = 2.0; const EDGE_STREAK_E = vec2f(1.0, 6.0); const BURN_SOFT = 0.2; const BURN_WARP = 0.3; const BURN_WARP_M = 900.0; const BURN_WARP_NOISE = 96;
 
 // The burn of god mode at `at` (of those on its square, the one it lies deepest inside), seen at `e` m a pixel: how far
 // inside its burnt land the point lies, m (less than 0: outside; -1e9 where none lies), the spread of that over the
@@ -195,7 +195,9 @@ fn burn_at(at: vec2f, e: f32) -> BurnAt {
   let ash = fire_plane(1, at).x / max(fire_plane(0, at).x, 1e-6);
   // (The edge's patches are drawn out along the wind, `EDGE_STREAK` times as long as wide: a fire's edge runs out in tongues.)
   let way = normalize(fire.burns[0].xy + vec2f(1e-4, 0.0));
-  let n = meet_noise(vec2f(dot(at, way) / EDGE_STREAK, dot(at, vec2f(-way.y, way.x))), e, BURN_EDGE_M, BURN_EDGE_NOISE);
+  // (Only from far: close, an unburnt island is a small, irregular patch, not a stretched shape.)
+  let streak = mix(1.0, EDGE_STREAK, ease(EDGE_STREAK_E.x, EDGE_STREAK_E.y, e));
+  let n = meet_noise(vec2f(dot(at, way) / streak, dot(at, vec2f(-way.y, way.x))), e, BURN_EDGE_M, BURN_EDGE_NOISE);
   for (var k = 0; k < BURNS; k++) {
     let t = limits[k];
     if (t <= 0.0) { continue; }
@@ -205,7 +207,7 @@ fn burn_at(at: vec2f, e: f32) -> BurnAt {
     let inside = limit - burn_time(k, at) - scale * n.x;
     let more = fire.burns[k * BURN_VEC4S + 2];
     // (A square's flames go on over its flaming band after its front has taken its share.)
-    if (inside > out.inside) { out = BurnAt(inside, scale * n.y + 0.5 * e, select(0.0, 1.0, play.x < t + more.z), play.w, play.y, play.z, ash, more.y, more.z, fire.burns[k * BURN_VEC4S + 3 + SEEDS / 2].x); }
+    if (inside > out.inside) { out = BurnAt(inside, max(scale * n.y + 0.5 * e, BURN_SOFT * scale), select(0.0, 1.0, play.x < t + more.z), play.w, play.y, play.z, ash, more.y, more.z, fire.burns[k * BURN_VEC4S + 3 + SEEDS / 2].x); }
   }
   return out;
 }
@@ -289,11 +291,12 @@ fn dry_at(at: vec2f) -> f32 { return 1.0 - saturated_at(at); }
 // the squares' centres would leave its outer half in spared islands, though the flame ran over all of it. Its edge is
 // ragged by up to `WHOLE_RAGGED` of a square's side either way, in patches from `WHOLE_RAGGED_M` across (noise stream
 // `WHOLE_NOISE`), and eased in from `WHOLE_FROM` of its share burnt (a square burnt in part keeps its patches).
-const WHOLE_RAGGED = 0.12; const WHOLE_RAGGED_M = 500.0; const WHOLE_NOISE = 420; const WHOLE_FROM = vec2f(0.85, 0.98);
+const WHOLE_RAGGED = 0.25; const WHOLE_RAGGED_M = 500.0; const WHOLE_NOISE = 420; const WHOLE_FROM = vec2f(0.85, 0.98);
 fn whole_square(at: vec2f, e: f32) -> f32 {
   let warp = WHOLE_RAGGED * fire.map.x * vec2f(ragged(at, e, WHOLE_RAGGED_M, 3, WHOLE_NOISE), ragged(at, e, WHOLE_RAGGED_M, 3, WHOLE_NOISE + 5));
   // (Its share of the dry land: the caller takes the saturated ground out, `dry_at`.)
-  let t = fire_texel(2, vec2i(floor((at + warp) / fire.map.x)));
+  // (Read blended between the squares' centres, not from one square: a burnt square's edge is a slope, not a cut line.)
+  let t = fire_plane(2, at + warp);
   return ease(WHOLE_FROM.x, WHOLE_FROM.y, t.w / max(1.0 - t.y, 1e-6));
 }
 
