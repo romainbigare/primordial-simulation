@@ -219,8 +219,9 @@ s { display: inline-block; width: 12px; height: 12px; border-radius: 3px; text-d
 /* God mode (god-menu.ts, god-list.ts): at the left, the bar of the tool on (its name, Undo and Done, its sizes and its
    setting), the reason it cannot act here, the card of its setting's choices, how to use it, and under them the list of
    all the tools while it is open. A picture missing shows as a quiet dark tile (`--tile`). The big button held for a
-   stroke is the phone's alone. */
-.god { --covers: left; position: fixed; z-index: 2; left: var(--edge); top: calc(var(--edge) + var(--bar) + var(--gap)); width: 340px; max-height: calc(100dvh - var(--bar) - 3 * var(--edge)); display: flex; flex-direction: column; }
+   stroke is the phone's alone. Its width is a share of the window's, so on a narrow window it hides less of the map
+   it edits. */
+.god { --covers: left; position: fixed; z-index: 2; left: var(--edge); top: calc(var(--edge) + var(--bar) + var(--gap)); width: clamp(280px, 28vw, 340px); max-height: calc(100dvh - var(--bar) - 3 * var(--edge)); display: flex; flex-direction: column; }
 .godhold { display: none; }
 .godpanel { --gline: 34px; min-height: 0; display: flex; flex-direction: column; gap: var(--gap); }
 :where(.godpanel) button { border: 0; padding: 0; background: none; }
@@ -239,7 +240,7 @@ s { display: inline-block; width: 12px; height: 12px; border-radius: 3px; text-d
 :is(.gtool, .gact:not(:disabled), .gchip, .dot):hover { background-color: var(--hover); }
 .gact:disabled { opacity: .35; }
 .dots { display: flex; align-items: center; }
-.dot { flex: none; width: 23px; height: var(--gline); display: grid; place-items: center; border-radius: 10px; }
+.dot { flex: none; width: 21px; height: var(--gline); display: grid; place-items: center; border-radius: 10px; }
 .dot span { width: var(--d); height: var(--d); border-radius: 50%; background: rgba(230, 232, 234, .3); }
 .dot[aria-pressed="true"] span { background: var(--tool); box-shadow: 0 0 0 3px color-mix(in srgb, var(--tool) 30%, transparent); }
 .dsize { margin-left: 6px; font-size: 12.5px; font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; }
