@@ -68,19 +68,24 @@ impl Table {
     /// (`World::discharge`) at the mol per m³ of the liquid its cell's ground holds (`World::liquid_in`); none where that
     /// cell holds no liquid. A shell sizes the channel of each sample by it (`Physics::channel`). A sample of a pond
     /// that holds no liquid, that its body's liquid does not reach (a body not full stands under its pass), or that
-    /// the shore a shell draws leaves out of the liquid (`dry`), carries no less than its main way upstream brings: a
-    /// river runs on along a dry floor, and to the shore drawn, which lies up to a few samples from the samples' own. Under a body's liquid no channel runs.
+    /// the shore a shell draws leaves out of the liquid (`dry`), carries no less than its main way upstream brings
+    /// where its body spills (its liquid stands at its pass: all that comes in runs through), or where it lies no
+    /// higher than that way (the liquid runs down into a hollow it does not fill, a crater's or a pit's, and pools at
+    /// its foot; it climbs to no pass): a river runs on along a dry floor, and to the shore drawn, which lies up to a
+    /// few samples from the samples' own. Under a body's liquid no channel runs.
     pub fn discharge(&self, w: &World) -> Vec<f32> {
         let per_m3: Vec<f64> = (0..w.mesh.cells().n()).map(|i| w.liquid_in(i, |k| w.g(k, i)).map_or(0.0, |l| l.1)).collect();
         let per = |k: usize| per_m3[self.cell[k] as usize];
         let mut out: Vec<f32> = w.discharge.iter().enumerate().map(|(k, &q)| if per(k) > 0.0 { (q as f64 / per(k)) as f32 } else { 0.0 }).collect();
         let under = self.under_liquid(w);
-        let s = w.terrain_samples();
+        let (s, levels) = (w.terrain_samples(), w.pond_levels());
+        let spills = |p: usize| pcore::flow::spills(levels[p], s.ponds[p].level);
         // In the flood's order from the last sample reached: a sample comes before the one its liquid runs to.
         for &k in s.order.iter().rev() {
             let k = k as usize;
+            let (p, up) = (s.pond[k], s.main[k]);
             // (And one sample on, so the line's last piece runs into the liquid drawn.)
-            if s.pond[k] != NONE && s.main[k] != NONE && (!under[k] || !under[s.main[k] as usize]) {
+            if p != NONE && up != NONE && (!under[k] || !under[up as usize]) && (spills(p as usize) || s.h[k] <= s.h[up as usize]) {
                 out[k] = out[k].max(out[s.main[k] as usize]);
             }
         }

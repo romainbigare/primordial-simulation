@@ -58,6 +58,13 @@ fn shaped(w: &World) -> f64 {
     w.relief.shaped.iter().enumerate().map(|(k, &m)| m * s.area(k)).sum()
 }
 
+/// What a flow laid on each of the terrain's samples of `w` that its samples are built with (`Relief::built`), m: a
+/// surge's sheet (`Relief::lay_built`).
+fn built(w: &World) -> Vec<f64> {
+    let n = w.terrain_samples().h.len();
+    (0..n).map(|k| w.relief.built.get(k).copied().unwrap_or(0.0)).collect()
+}
+
 /// A raise lays the cell's own rock and, at the top of a stroke, `edit_top_m` of loose ground: the cell's ground rises by
 /// the volume its samples rose by, the books are kept (its brush a quarter of a square: what it lays spreads to twice
 /// its radius, `World::rest`, inside its cell). When the edits settle, the samples are built again over it (a
@@ -382,6 +389,12 @@ fn to_low(w: &World, s: &pcore::space::samples::Samples) -> f64 {
     (0..s.h.len()).filter(|&k| s.pond[k] == NONE && s.to[k] != NONE && open(s.to[k] as usize)).map(|k| w.discharge[k] as f64).sum()
 }
 
+/// What comes into pond `p` of the samples `s` of world `w`, mol/s: what its samples keep (`flow::build::reroute`: a
+/// pond's samples take what reaches them).
+fn into_pond(w: &World, s: &pcore::space::samples::Samples, p: u32) -> f64 {
+    (0..s.h.len()).filter(|&k| s.pond[k] == p).map(|k| w.discharge[k] as f64).sum()
+}
+
 /// A world `w` with a hill raised at sample `k` (radius `r` m, 60 m high) and settled.
 fn hill_at(w: &World, k: usize, r: f64) -> World {
     let s = w.terrain_samples();
@@ -399,12 +412,12 @@ const HILL_M: f64 = 60.0;
 /// yearly flows (32-bit).
 const TO_LOW_SHARE: f64 = 1e-4;
 
-/// A hill raised across a channel moves the channel, never drops it: the yearly flows run down the samples' new ways,
-/// and a pond the hill dams passes on what comes into it from its pass (`flow::build::reroute`), so what runs into the
-/// open low ground is what ran into it before, to the rounding of the flows. Of the test's channels, the first a hill
-/// dams into a new pond.
+/// A hill raised across a channel dams it: the yearly flows run down the samples' new ways, and the new pond the hill
+/// dams, empty, takes all that comes into it till it fills, passing nothing on from its pass (`flow::build::reroute`),
+/// so what runs into the open low ground is what ran into it before less what comes into the new ponds, to the
+/// rounding of the flows. Of the test's channels, the first a hill dams into a new pond.
 #[test]
-fn a_hill_that_dams_a_channel_keeps_what_runs_to_the_low_ground() {
+fn a_hill_that_dams_a_channel_holds_back_what_runs_into_its_pond() {
     use pcore::space::network::NONE;
     let w = small_world();
     let s = w.terrain_samples();
@@ -415,18 +428,20 @@ fn a_hill_that_dams_a_channel_keeps_what_runs_to_the_low_ground() {
     let dammed = channels.iter().take(DAM_TRIES).find_map(|&k| {
         let v = hill_at(&w, k, 0.3 * w.map.side);
         let t = v.terrain_samples();
-        t.ponds.iter().any(|p| p.pass != NONE && !passes.contains(&p.pass)).then(|| to_low(&v, &t))
+        let new: Vec<usize> = (0..t.ponds.len()).filter(|&p| t.ponds[p].pass != NONE && !passes.contains(&t.ponds[p].pass)).collect();
+        (!new.is_empty()).then(|| (to_low(&v, &t), new.iter().map(|&p| into_pond(&v, &t, p as u32)).sum::<f64>()))
     });
-    let after = dammed.expect("a hill that dams a channel");
-    assert!(before > 0.0 && ((after - before) / before).abs() < TO_LOW_SHARE, "ran to the low ground {before} mol/s, now {after}");
+    let (after, held) = dammed.expect("a hill that dams a channel");
+    assert!(before > 0.0 && held > 0.0 && ((after + held - before) / before).abs() < TO_LOW_SHARE, "ran to the low ground {before} mol/s, now {after}, the new pond holds back {held}");
 }
 
-/// A hill raised on a pond's pass moves its pass: the pond passes on what comes into it from its new pass, and its old
-/// pass no longer lets it over (`flow::build::reroute`), so what runs into the open low ground is what ran into it
-/// before, to the rounding of the flows, and no flow is counted twice. Of the closed ponds, those that most comes into
+/// A hill raised on a pond's pass moves its pass higher: its old pass no longer lets it over, and the pond, its liquid
+/// now under its new pass, takes all that comes into it till it fills again (`flow::build::reroute`), so what runs
+/// into the open low ground is what ran into it before less what comes into the pond, to the rounding of the flows, and
+/// no flow is counted twice. Of the closed ponds, those that most comes into
 /// first, the first whose pass a hill moves to a new sample out of it while it stays a pond.
 #[test]
-fn a_hill_on_a_pass_keeps_what_runs_to_the_low_ground() {
+fn a_hill_on_a_pass_holds_back_what_runs_into_its_pond() {
     use pcore::space::network::NONE;
     let w = small_world();
     let s = w.terrain_samples();
@@ -440,10 +455,10 @@ fn a_hill_on_a_pass_keeps_what_runs_to_the_low_ground() {
         let v = hill_at(&w, pass as usize, PASS_HILL_SHARE * w.map.side);
         let t = v.terrain_samples();
         let p = t.pond[key];
-        (p != NONE && t.ponds[p as usize].pass != NONE && !passes.contains(&t.ponds[p as usize].pass) && t.pond[pass as usize] == NONE).then(|| to_low(&v, &t))
+        (p != NONE && t.ponds[p as usize].pass != NONE && !passes.contains(&t.ponds[p as usize].pass) && t.pond[pass as usize] == NONE).then(|| (to_low(&v, &t), into_pond(&v, &t, p)))
     });
-    let after = moved.expect("a hill that moves a pass");
-    assert!(before > 0.0 && ((after - before) / before).abs() < TO_LOW_SHARE, "ran to the low ground {before} mol/s, now {after}");
+    let (after, held) = moved.expect("a hill that moves a pass");
+    assert!(before > 0.0 && held > 0.0 && ((after + held - before) / before).abs() < TO_LOW_SHARE, "ran to the low ground {before} mol/s, now {after}, the pond holds back {held}");
 }
 
 /// The radius of the hill raised on a pass, a share of a square's side.
@@ -719,13 +734,16 @@ fn a_surge_drowns_the_plants_and_lays_again_the_ground_it_scoured() {
     worldgen::testkit::cover(&mut w, i, 30.0);
     let mass = |w: &World| w.life.cover(i).mol.iter().flatten().sum::<f64>();
     let [x0, y0, x1, y1] = w.map.bounds(i);
-    let (books, before) = (Books::now(&w), mass(&w));
+    let (books, before, was) = (Books::now(&w), mass(&w), built(&w));
     assert_eq!(w.edit(&[Edit { place: [(x0 + x1) / 2.0, (y0 + y1) / 2.0], act: Act::Surge { radius_m: 0.4 * w.map.side, depth_m: over_the_land(&w) } }]), [true]);
     books.assert_kept(&w, 1e-9);
+    let laid: Vec<f64> = built(&w).iter().zip(&was).map(|(a, b)| a - b).collect();
     assert!(mass(&w) < 0.8 * before, "the plants of the cell weigh {} of {before}", mass(&w));
     assert!(w.life.cover(i).patches.iter().any(|p| p.snag.iter().sum::<f64>() > 0.0), "the trees the surge drowned stand dead");
-    assert!(shaped(&w).abs() < 1e-6 * w.map.side.powi(2), "the ground moved made or lost {} m3", shaped(&w));
-    assert!(w.relief.shaped.iter().any(|&m| m < 0.0) && w.relief.shaped.iter().any(|&m| m > 0.0), "ground was scoured and laid");
+    let s = w.terrain_samples();
+    let moved = shaped(&w) + laid.iter().enumerate().map(|(k, &m)| m * s.area(k)).sum::<f64>();
+    assert!(moved.abs() < 1e-6 * w.map.side.powi(2), "the ground moved made or lost {moved} m3");
+    assert!(w.relief.shaped.iter().any(|&m| m < 0.0) && laid.iter().any(|&m| m > 0.0), "ground was scoured and laid");
 }
 
 /// A surge that comes ashore runs up the land only as high as its level, and carries the dead plants it drowned to the
@@ -918,7 +936,7 @@ fn a_surge_floods_the_land_to_its_level_and_a_second_one_adds_no_depth() {
     let [x0, y0, x1, y1] = w.map.bounds(coast);
     let high = w.terrain_samples().h.iter().fold(0.0f64, |a, &h| a.max(h));
     let surge = Edit { place: [(x0 + x1) / 2.0, (y0 + y1) / 2.0], act: Act::Surge { radius_m: 0.3 * w.map.side, depth_m: 0.1 * high } };
-    let books = Books::now(&w);
+    let (books, was) = (Books::now(&w), built(&w));
     assert_eq!(w.edit(&[surge]), [true]);
     let sheet = |w: &World| pcore::flow::sheet_depths(w).iter().map(|d| d.1 * w.mesh.cells().area()[d.0 as usize]).sum::<f64>();
     let (first, s) = (sheet(&w), w.terrain_samples());
@@ -934,9 +952,10 @@ fn a_surge_floods_the_land_to_its_level_and_a_second_one_adds_no_depth() {
         let bed = w.channel(w.cell_under(place), w.discharge.get(k).map_or(0.0, |&q| q as f64)).depth;
         assert!((deep as f64) <= level - s.h[k] + bed + 1e-3, "sample {k} at {} m flooded {deep} m deep over its bed by a level of {level} m", s.h[k]);
     }
-    let laid = w.relief.shaped.iter().enumerate().filter(|&(k, _)| s.h[k] > 0.0).fold(0.0f64, |a, (_, &m)| a.max(m));
+    let on: Vec<f64> = built(&w).iter().zip(&was).map(|(a, b)| a - b).collect();
+    let laid = on.iter().enumerate().filter(|&(k, _)| s.h[k] > 0.0).fold(0.0f64, |a, (_, &m)| a.max(m));
     assert!(laid > 0.0 && laid <= w.cfg.edit_deposit_m + 1e-9, "it laid {laid} m on the land, at most {} m", w.cfg.edit_deposit_m);
-    assert!(w.relief.shaped.iter().enumerate().any(|(k, &m)| s.h[k] < 0.0 && m > 0.0), "the backwash laid nothing on the floor of the open liquid");
+    assert!(on.iter().enumerate().any(|(k, &m)| s.h[k] < 0.0 && m > 0.0), "the backwash laid nothing on the floor of the open liquid");
     drop(s);
     assert_eq!(w.edit(&[surge]), [true]);
     books.assert_kept(&w, 1e-9);
@@ -983,10 +1002,10 @@ fn a_later_wave_of_one_train_lays_less_than_a_later_event() {
     let surge = Edit { place: [(x0 + x1) / 2.0, (y0 + y1) / 2.0], act: Act::Surge { radius_m: 0.3 * w.map.side, depth_m: 0.1 * high } };
     assert_eq!(w.edit(&[surge]), [true]);
     let land: Vec<bool> = w.terrain_samples().h.iter().map(|&h| h > 0.0).collect();
-    let laid = |w: &World, was: &[f64]| w.relief.shaped.iter().zip(was).enumerate().filter(|&(k, _)| land[k]).map(|(_, (&a, &b))| (a - b).max(0.0)).sum::<f64>();
+    let laid = |w: &World, was: &[f64]| built(w).iter().zip(was).enumerate().filter(|&(k, _)| land[k]).map(|(_, (&a, &b))| (a - b).max(0.0)).sum::<f64>();
     let (mut train, mut later) = (w.clone(), w.clone());
     later.settle();
-    let was = w.relief.shaped.clone();
+    let was = built(&w);
     assert_eq!(train.edit(&[surge]), [true]);
     assert_eq!(later.edit(&[surge]), [true]);
     let (in_train, after) = (laid(&train, &was), laid(&later, &was));

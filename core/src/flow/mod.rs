@@ -27,7 +27,7 @@ pub(crate) use air::air_temp;
 pub(crate) use runoff::SHEET_LOAD_G;
 pub use air::{band_depths, column, declination, insolation, on_slope, scale_height, sun_by_latitude, Heat, Planet, DOWN, UP};
 pub use potential::total as potential;
-pub use basin::Pool;
+pub use basin::{spills, Pool};
 pub(crate) use basin::{dry_at, surface_at};
 pub use channel::Channel;
 pub(crate) use level::level_of;
