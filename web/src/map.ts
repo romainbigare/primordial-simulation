@@ -131,10 +131,12 @@ const SHOWN_MOST_MS = 1500, SHOWN_POLL_MS = 30;
 /** A window of the ground (`Map.groundWindow`): the rect it holds (m), its texels a side and their bytes, row by row from the
  * north-west: red and green the height as a 16-bit number (1/16 m over -256 m), blue the depth of the liquid standing over
  * the ground as a square root of its share of 64 m (shaders/shore.wgsl). */
-export interface GroundWindow { rect: [number, number, number, number]; n: number; data: Uint8Array }
+export interface GroundWindow { rect: [number, number, number, number]; n: number; data: Uint8Array; ground: string; at: number }
 /** A window is asked for `WINDOW_MARGIN` times as wide as the view, and asked for again where it is more than
  * `WINDOW_COARSEST` times as wide as the view. */
 const WINDOW_MARGIN = 1.3, WINDOW_COARSEST = 3;
+/** A window is read again where the ground's tiles changed since it was drawn (`Land.contents`), no oftener than this, ms. */
+const WINDOW_REFRESH_MS = 1500;
 
 export class MapView {
   hover = -1;
@@ -1101,7 +1103,8 @@ export class MapView {
   groundWindow(rect: [number, number, number, number], n: number): GroundWindow | null {
     const got = this.windowGot;
     const covers = got !== null && got.n === n && rect[0] >= got.rect[0] && rect[1] >= got.rect[1] && rect[0] + rect[2] <= got.rect[0] + got.rect[2]
-      && rect[1] + rect[3] <= got.rect[1] + got.rect[3] && got.rect[2] <= WINDOW_COARSEST * rect[2];
+      && rect[1] + rect[3] <= got.rect[1] + got.rect[3] && got.rect[2] <= WINDOW_COARSEST * rect[2]
+      && (got.ground === this.land?.contents() || performance.now() - got.at < WINDOW_REFRESH_MS);
     if (!covers && !this.windowBusy && !this.windowAsk) {
       const grow = (WINDOW_MARGIN - 1) / 2;
       this.windowAsk = { rect: [rect[0] - grow * rect[2], rect[1] - grow * rect[3], WINDOW_MARGIN * rect[2], WINDOW_MARGIN * rect[3]], n };
@@ -1123,7 +1126,8 @@ export class MapView {
     p.draw('shore', { rect: [0, 0, ask.n, ask.n], binds: { ...ground, 2: new Uniforms(1).vec4(...ask.rect).buffer } }, false);
     p.end();
     this.windowBusy = true;
-    gpu.read(this.windowTex).then(data => { this.windowGot = { rect: ask.rect, n: ask.n, data: data.slice() }; this.windowBusy = false; });
+    const tiles = this.land?.contents() ?? '', at = performance.now();
+    gpu.read(this.windowTex).then(data => { this.windowGot = { rect: ask.rect, n: ask.n, data: data.slice(), ground: tiles, at }; this.windowBusy = false; });
   }
 
   /** Draw the classes of the map's squares, a pixel a square, and hand them to those that asked. */

@@ -60,6 +60,14 @@ const MUDDY_S = 0.5;
 // A wave of `RUN_REF_M` m runs up `RUN_RADII` radii; a higher one farther, a lower one less, between `RUN_SCALE.x` and `.y` of
 // that. It climbs `RUNUP` times its height, losing it over `FRICTION_RADII` of its run, and is opaque where it is more
 // than `DEEP_M` m deep over the ground (which is rough by `GROUND_RAGGED` m, in patches `RAGGED_GROUND_M` m across): only its thin edge lets the ground show.
+// The ground's rise is roughened by `GROUND_RAGGED` m in patches `RAGGED_GROUND_M` m across where only the page's coarse
+// squares hold it (`FINE_RAGGED` of that where the ground window does); the water's edge by `EDGE_RAGGED` m (of height) in
+// patches `EDGE_M` m across, the fingers it runs into the hollows. Its fringe of froth lies `EDGE_FRINGE_M.x` m (of height) ahead
+// of the water to `.y` m behind its edge, as bright and white as `EDGE_BORE_WHITE` of full where the front is still moving
+// (the bore); the ground it wetted ahead is dark over `WET_AHEAD_M` m of height, `WET_AHEAD` of full.
+const FINE_RAGGED = 0.15; const EDGE_M = vec3f(0.8, 3.5, 14.0); const EDGE_RAGGED = vec3f(0.06, 0.12, 0.25);
+const EDGE_FRINGE_M = vec2f(0.6, 2.5); const EDGE_BORE_WHITE = 0.8; const EDGE_BORE_RGB = vec3f(0.62, 0.6, 0.55);
+const WET_AHEAD_M = 2.5; const WET_AHEAD = 0.55;
 const RUN_REF_M = 25.0; const RUN_SCALE = vec2f(0.3, 2.5); const GROUND_RAGGED = 2.0; const RAGGED_GROUND_M = 140.0; const RUNUP = 2.0; const FRICTION_RADII = 1.2; const DEEP_M = 0.5;
 // The ground a torrent wetted stays dark this long after it drained, s.
 const WET_S = 1.0;
@@ -166,6 +174,8 @@ struct Place {
   // How far the wave's water reaches over the real ground here, 0..1: where the ground has risen past what the wave's
   // height carries (and its run-up has lost to friction), none.
   reach: f32,
+  // How far the water's surface stands over the ground here, m (negative: the ground is higher).
+  margin: f32,
   radius: f32, age: f32, toward: vec2f, front: f32, ok: bool,
 }
 
@@ -216,8 +226,16 @@ fn place(p: vec2f, at: vec4f, run: vec4f, high: f32) -> Place {
   let lift = select(high, RUN_REF_M, high <= 0.0);
   let inland = max(-a, 0.0) / (FRICTION_RADII * run_up * radius);
   // (The ground is as coarse as the map's squares: its rise is roughened over `RAGGED_GROUND_M` m so the water's edge is no grid.)
-  let rough = ground_at(p) + GROUND_RAGGED * (1.0 + 0.1 * lift) * noise((waves.frame.xy + p) / RAGGED_GROUND_M, NOISE_K + 50).x;
-  out.reach = ease(0.0, DEEP_M, RUNUP * lift * exp(-inland) - rough);
+  let wp = waves.frame.xy + p;
+  let coarse = select(1.0, FINE_RAGGED, fine_at(wp).inside);
+  var rough = ground_at(p) + coarse * GROUND_RAGGED * (1.0 + 0.1 * lift) * noise(wp / RAGGED_GROUND_M, NOISE_K + 50).x;
+  // (The edge is broken at every size the eye reaches: fingers of water run into the hollows, the finest a few centimetres.)
+  for (var k = 0; k < rolled(3); k++) {
+    let size = EDGE_M[k];
+    rough += shows_at(0.5 * size, waves.frame.z) * EDGE_RAGGED[k] * noise(wp / size, NOISE_K + 51 + k).x;
+  }
+  out.margin = RUNUP * lift * exp(-inland) - rough;
+  out.reach = ease(0.0, DEEP_M, out.margin);
   out.radius = radius; out.age = age; out.toward = toward; out.ok = true;
   return out;
 }
@@ -281,6 +299,18 @@ fn trail(q: vec2f, x: f32, radius: f32) -> f32 {
   return LINE_SHARE * some * line * exp(-x / LINE_RADII);
 }
 
+// The froth along the water's edge at `pl`: a lace of foam and debris a few steps wide, over the ground just ahead of the water
+// and the thin water at its edge, white where the front still moves (the bore); premultiplied.
+fn edge_fringe(pl: Place, q: vec2f, way: mat2x2f, e: f32) -> vec4f {
+  let band = ease(-EDGE_FRINGE_M.x, 0.0, pl.margin) * (1.0 - ease(0.3 * EDGE_FRINGE_M.y, EDGE_FRINGE_M.y, pl.margin));
+  if (band <= 0.0) { return vec4f(0.0); }
+  let moving = ease(0.0, 0.6, pl.broke) * (1.0 - ease(1.5, 3.5, pl.broke));
+  let f = foam(q, 0.92 * band, pl.radius, e, way);
+  let froth = mix(FLOOD_FOAM_RGB, EDGE_BORE_RGB, EDGE_BORE_WHITE * moving) * f.light;
+  let a = f.cover * band * pl.drained;
+  return vec4f(froth * a, a);
+}
+
 // The spray thrown ahead of the crest at `pl`, seen at `e` m a pixel, premultiplied: a mist in billows, and drops. `q`
 // is the place of its drops (m).
 fn spray(pl: Place, q: vec2f, e: f32) -> vec4f {
@@ -341,6 +371,10 @@ fn one_wave(p: vec2f, at: vec4f, run: vec4f, high: f32, e: f32) -> vec4f {
       t.depth = pl.drained * pl.ends * ease(0.0, RISE_S, pl.age) * pl.reach; t.wet = pl.wet * pl.reach;
       let run = torrent(t, way, e);
       l += vec4f(run.rgb * run.a, run.a) * pl.muddy;
+      let fringe = edge_fringe(pl, q, way, e);
+      l = fringe * pl.muddy + (1.0 - fringe.a * pl.muddy) * l;
+      let wet = WET_AHEAD * ease(-WET_AHEAD_M, 0.0, pl.margin) * (1.0 - pl.reach) * pl.muddy * ease(0.0, RISE_S, pl.age);
+      l += (1.0 - l.a) * vec4f(FLOOD_WET_RGB * wet, wet);
     }
     out = l + (1.0 - l.a) * out;
   }
