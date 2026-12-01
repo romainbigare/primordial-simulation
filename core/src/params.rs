@@ -43,6 +43,8 @@ pub struct Config {
     pub edit_runup: f64,
     /// Ground a surge scours at its middle, m per m of its depth (`World::surge`)
     pub edit_scour: f64,
+    /// Thickest ground one surge lays on the land, at its deposit's peak, and the ground laid before over which the next lays 1/e as much, m (`World::scour`)
+    pub edit_deposit_m: f64,
     /// Depth of a flood's liquid the roots of a stand drown under, m (`edit::surge`)
     pub edit_drown_m: f64,
     /// Share of the walls of the tall plants a flood or a blast kills that stay dead on their ground, standing or felled (`World::drown`, `World::flatten`)
@@ -503,7 +505,7 @@ impl Config {
         require(p.h_mix > 0.0 && p.thermocline >= 0.0, || format!("h_mix ({}) must be above 0 and thermocline ({}) not below", p.h_mix, p.thermocline))?;
         require(self.build_years > 0, || format!("build_years ({}) must be above 0", self.build_years))?;
         require(self.edit_top_m >= 0.0 && self.edit_bank_m >= 0.0 && (0.0..f64::INFINITY).contains(&self.edit_wear_years), || format!("edit_top_m ({}), edit_bank_m ({}) and edit_wear_years ({}) must not be below 0, the last finite", self.edit_top_m, self.edit_bank_m, self.edit_wear_years))?;
-        require(self.edit_runup > 0.0 && self.edit_scour >= 0.0 && self.edit_drown_m > 0.0 && (0.0..=1.0).contains(&self.edit_stand) && self.edit_sheet_days > 0.0 && self.edit_roughness > 0.0 && self.edit_drown_days > 0.0, || format!("edit_runup ({}) must be above 0, edit_scour ({}) must not be below 0, edit_drown_m ({}) above 0, edit_stand ({}) in [0, 1], edit_sheet_days ({}), edit_roughness ({}) and edit_drown_days ({}) above 0", self.edit_runup, self.edit_scour, self.edit_drown_m, self.edit_stand, self.edit_sheet_days, self.edit_roughness, self.edit_drown_days))?;
+        require(self.edit_runup > 0.0 && self.edit_scour >= 0.0 && self.edit_deposit_m >= 0.0 && self.edit_drown_m > 0.0 && (0.0..=1.0).contains(&self.edit_stand) && self.edit_sheet_days > 0.0 && self.edit_roughness > 0.0 && self.edit_drown_days > 0.0, || format!("edit_runup ({}) must be above 0, edit_scour ({}) and edit_deposit_m ({}) must not be below 0, edit_drown_m ({}) above 0, edit_stand ({}) in [0, 1], edit_sheet_days ({}), edit_roughness ({}) and edit_drown_days ({}) above 0", self.edit_runup, self.edit_scour, self.edit_deposit_m, self.edit_drown_m, self.edit_stand, self.edit_sheet_days, self.edit_roughness, self.edit_drown_days))?;
         require(self.skin_m > 0.0 && p.bed_depth > 0.0, || format!("skin_m ({}) and bed_depth ({}) must be above 0", self.skin_m, p.bed_depth))?;
         // The moistest air of a node saturates before the node does, and not when it holds nothing (`seen::saturated`).
         require(self.moist_min > 0.0 && self.moist_min < 1.0, || format!("moist_min ({}) must be above 0 and below 1", self.moist_min))?;
@@ -553,6 +555,7 @@ impl Default for Config {
             edit_wear_years: 1e6,
             edit_runup: 2.0,
             edit_scour: 0.06,
+            edit_deposit_m: 1.0,
             edit_drown_m: 0.5,
             edit_stand: 0.6,
             edit_sheet_days: 12.0,

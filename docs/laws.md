@@ -192,9 +192,15 @@ potential energy of where they lie, so the books close.
   3. **It scours and lays ground** (`World::scour`): a flooded sample has the rank u = surface / level (0 on the shore,
      1 at the limit of the run-up). It is scoured by `edit_scour` × head × (1 − u) m, no deeper than the loose ground of
      its cell, and what was taken is laid as loose ground of the same substances (`World::take_ground`,
-     `World::move_ground`) over the flooded samples by u²: the shore is stripped, and the ground is laid thickest where
-     the flow slows at the limit of the run-up (a flow carries load as the cube of its speed: Soulsby 1997). No ground
-     is made or lost. The samples are built again over it (`flow::build::reshape`).
+     `World::move_ground`) over the flooded samples by the shape u³ (1 − u), thickest at u = 3/4 and none on the shore
+     and at the limit, no thicker than `edit_deposit_m` (1 m) at its peak, and where edits laid ground L before (an
+     earlier wave of the train) only the share exp(−L / `edit_deposit_m`) of that, as the wave reworks the sheet it runs
+     over: six waves lay at most about twice `edit_deposit_m` on one sample. It is a sheet of sand and mud that thins
+     landward and seaward (a flow carries load as the cube of its speed: Soulsby 1997; Jaffe and Gelfenbaum 2007; Goto and
+     others 2011). What the land does not take the backwash carries out as suspended load: it settles on the floor of
+     the open liquid the surge reached, under the planet's level, by its depth there (all on the land where it reached
+     none). The shore stays stripped. No ground is made or lost. The samples are built again over it
+     (`flow::build::reshape`).
   4. **It lays a debris line** (`World::wrack`): the dead that lie are carried to the limit of the run-up, the flooded
      samples beside land it did not flood, each cell's by the limit's area and by exp(−d / ℓ) (d from the cell's
      centre, ℓ the flood's spread about it), so most land on the limit nearest them (Szczuciński 2012). They go
