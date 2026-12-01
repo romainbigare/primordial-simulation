@@ -314,16 +314,15 @@ fn a_clearing_keeps_the_books_and_fuses_back() {
     books.assert_kept(&w, 1e-9);
 }
 
-/// A patch lies on its ground (laws.md 3, `inside::patch_ground`): of two clearings made at their places, one at the
-/// cell's edge and one at its middle over it, each holds its share of the cell's samples to within one, the nearest to
-/// its point of those the patches before it left (the later clearing's share taken from the earlier one's too), no
+/// A patch lies on its ground (laws.md 3, `inside::patch_ground`): of two clearings, one about a point on the cell's
+/// edge (`Footprint::Near`) and one at its middle over it, each holds its share of the cell's samples to within one, the
+/// nearest to its point of those the patches before it left (the later clearing's share taken from the earlier one's too), no
 /// sample in two, and the first patch holds the rest.
 #[test]
 fn a_patch_holds_its_share_of_the_samples_nearest_its_point() {
     let (mut w, i) = grown(LIGHT_ROW, 0.1, 8);
     let [w0, n0, e0, s0] = w.map.bounds(i);
-    let edge = w.sample_in(i, [w0, (n0 + s0) / 2.0]);
-    assert!(w.clear(i, 0.1, Some(edge)) && w.clear(i, 0.2, None));
+    assert!(w.clear(i, 0.1, Some(cover::Footprint::Near([w0 as f32, ((n0 + s0) / 2.0) as f32]))) && w.clear(i, 0.2, None));
     let (g, c) = (pcore::inside::patch_ground(&w, i), w.life.cover(i));
     let n = g.side * g.side;
     assert!(n > 100 && e0 > w0 && c.patch_count() == 3, "a cell of {n} samples, {} patches", c.patch_count());
@@ -335,12 +334,33 @@ fn a_patch_holds_its_share_of_the_samples_nearest_its_point() {
         if k == 0 {
             continue;
         }
-        let point = at(c.patches[k].at as usize);
+        // (Its point in samples from the cell's corner, as `at` gives a sample's: its brush's centre, else its sample.)
+        let point = match c.patches[k].foot {
+            Some(cover::Footprint::Near([x, y])) => [(x as f64 - w0) / (e0 - w0) * g.side as f64 - 0.5, (y as f64 - n0) / (s0 - n0) * g.side as f64 - 0.5],
+            _ => at(c.patches[k].at as usize),
+        };
         let far = |p: usize| (at(p)[0] - point[0]).hypot(at(p)[1] - point[1]);
         let farthest = mine.iter().map(|&p| far(p)).fold(0.0, f64::max);
         let left = (0..n).filter(|&p| g.of[p] == 0 || g.of[p] as usize > k).map(far).fold(f64::INFINITY, f64::min);
         assert!(farthest <= left, "patch {k}: a sample {farthest} samples from its point, one it left {left}");
     }
+}
+
+/// A flood's dead patch lies on its cell's lowest ground (`Footprint::Low`, `inside::patch_ground`): it holds its share
+/// of the samples, none higher than any it left, and its level lies between them.
+#[test]
+fn a_floods_patch_lies_on_the_lowest_ground() {
+    let (mut w, i) = grown(LIGHT_ROW, 0.1, 8);
+    assert!(w.drown(i, 0.3, Some(cover::Footprint::Low)).is_some());
+    let (g, s) = (pcore::inside::patch_ground(&w, i), w.terrain_samples());
+    let k = w.life.cover(i).patch_count() - 1;
+    let leaves: Vec<_> = w.map.leaves()[i].split(pcore::space::terrain::SAMPLE_DEPTH).collect();
+    let h = |p: usize| s.h[s.index(&leaves[p])];
+    let (mine, left): (Vec<usize>, Vec<usize>) = (0..g.of.len()).partition(|&p| g.of[p] as usize == k);
+    let (top, floor) = (mine.iter().map(|&p| h(p)).fold(f64::NEG_INFINITY, f64::max), left.iter().map(|&p| h(p)).fold(f64::INFINITY, f64::min));
+    let level = g.level[k].expect("a level");
+    assert!(top <= floor && top <= level && level <= floor, "its samples up to {top} m, those it left from {floor} m, its level {level} m");
+    assert!((mine.len() as f64 - 0.3 * g.of.len() as f64).abs() <= 1.0, "{} samples of {}", mine.len(), g.of.len());
 }
 
 /// How far below its ground's temperature of the month before the frost gene of a stand's trees is set for the last

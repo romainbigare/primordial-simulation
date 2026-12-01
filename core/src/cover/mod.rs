@@ -34,7 +34,7 @@ pub(crate) use build::per_input;
 pub(crate) use budget::{BURNT, ROUNDED};
 pub use lying::{Lying, FROZEN, LANDED, SEED_FLOWS, SPROUTED, TAKEN_LYING, WORN};
 pub use month::{landed, release, CellRan, Ran};
-pub use patches::{Patch, EVENT_LEAST, PATCHES};
+pub use patches::{Footprint, Patch, EVENT_LEAST, PATCHES};
 pub(crate) use patches::{hit, open_event, point, settle, Hit};
 pub use seed::{land, lodge, place, place_grown, set_plants, sown, Landed, Seed};
 pub(crate) use show::lose;

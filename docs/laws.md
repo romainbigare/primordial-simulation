@@ -1140,8 +1140,12 @@ above a leaf whatever slot holds it (`Slot::layer`); one more kg at depth z gain
 summing to 1) and an age; each slot stands in one (`Cover::patch`). A patch is a stand of its own (Watt 1947; Shugart
 1984): its plants hold, shade, crowd, fill crowns and merge within it alone. Soil, liquid, minerals and air stay the
 cell's, each patch drawing its share; light caught is found per patch (1.4); seeds lying are one pool. The laws know no
-place of a patch; for pictures a patch past the first keeps one sample (`Patch::at`) and its ground is found from it
-(`inside::patch_ground`).
+place of a patch; for pictures a patch past the first takes its share of the cell's samples (`inside::patch_ground`)
+on the ground the edit that made it touched (`Patch::foot`): those nearest the centre of its brush (`Footprint::Near`,
+which may lie outside the cell, so the patch is the part of the cell the brush covered: a clearing, a burial under an
+impact's blanket, a blast), or the cell's lowest (`Footprint::Low`: a flood's, which stands deepest there); else those
+nearest its sample (`Patch::at`). Where a patch joins another, the larger keeps its ground. **Known limit:** a cell
+under two brushes of one stroke takes the part nearest one of their centres.
 - **Once a year** (`patches::year`): patches age; alike ones fuse, the younger into the older (same starting kinds hold
   them, `HOLDS`; tallest plants within `ALIKE_HEIGHT`; built cover per m² within `ALIKE_COVER`); slots meet their kind,
   a patch over `variety` slots folds (`patches::fold`); then gaps open.
@@ -1156,14 +1160,14 @@ place of a patch; for pictures a patch past the first keeps one sample (`Patch::
 
 **Edits of the cover** (`World::edit`, `edit::Act`; handover 11): an edit runs the month-start passes, then acts on the
 cell under its place (`World::cell_under`).
-- `Clear` (`World::clear`): the share s becomes a new patch of age 0 about the edit's sample (`World::sample_in`), every
+- `Clear` (`World::clear`): the share s becomes a new patch of age 0 on the part of the cell nearest the centre of its brush (`about`), every
   patch giving s; s of every slot's amounts and plants goes to the ground with its heat (`Cover::cut`, booked as
   deaths); seeds lying, cured leaves and dead walls stay.
-- `Fell` (`World::fell`): a clearing as a blast from a place makes it (the page's Meteor shower, wasm `wreck`: under
+- `Flatten` (`World::flatten`): a clearing as a blast from a place makes it (the page's Meteor shower, wasm `wreck`: under
   each impact's blanket, `edit::BLANKET_RADII`, the plants are buried and cleared, `Clear`; past it, out to its blast's
   reach, felled; its heat reaches as far): of the walls of the plants taller than `surface_m` the share `edit_stand` lies dead on the new
   patch (`Patch::snag`, booked as a flood's standing dead are), the rest as remains; seeds lying stay. The patch keeps
-  how its dead walls lie (`Patch::fell`): the mean by amount of a unit vector foot to top along each trunk, felled
+  how its dead walls lie (`Patch::lie`): the mean by amount of a unit vector foot to top along each trunk, felled
   pointing away from the blast (as at Tunguska: Florenskiy 1963), none for one standing; dead walls that move between
   patches carry it, so its length is the share lying. Lying trunks rot to remains as the standing dead fall
   (`grow::fall`); **known limit:** the flames burn them as standing dead.

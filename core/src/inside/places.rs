@@ -1,10 +1,11 @@
 //! Where each patch of a cell's cover lies on its ground (laws.md 3, `cover::Patch`): the laws hold a patch as a share
-//! of its cell, and a patch past the first keeps one point, the sample where it was made (`Patch::at`). Its ground is
+//! of its cell, and a patch past the first keeps where it lies: the sample where it was made (`Patch::at`), or the
+//! ground the edit that made it touched (`Patch::foot`). Its ground is
 //! the share of the cell's samples nearest that point, by distance over the ground, those of the patches before it
 //! taken out first, so no two overlap; the rest of the cell is the first patch. Nothing of it is stored: every reader
 //! (the tape, a shell's pictures) finds it here.
 
-use crate::cover::PATCHES;
+use crate::cover::{Footprint, PATCHES};
 use crate::space::terrain::SAMPLE_DEPTH;
 use crate::World;
 
@@ -23,6 +24,10 @@ pub struct PatchGround {
     /// holds its samples' centres and no other's (a sample's diagonal past its farthest where it took all that were
     /// left). The first patch and those not in use: none (a reach of 0).
     pub reach: [([f64; 2], f64); PATCHES],
+    /// Of each patch past the first that took the cell's lowest ground (`Footprint::Low`), the level its ground lies
+    /// under, m: halfway between the highest sample it took and the lowest it left (its point and reach are then of a
+    /// circle about its samples' middle that holds them). Others: none.
+    pub level: [Option<f64>; PATCHES],
 }
 
 impl PatchGround {
@@ -62,14 +67,16 @@ impl World {
 }
 
 /// The ground of each patch of the cover of cell `i` of `w` (`PatchGround`): each patch past the first in turn takes
-/// the samples not yet taken nearest its point (`Patch::at`), by the distance between their centres in metres, ties by
-/// their order, as many as its share of the cell's samples (rounded, at least one while any is left); what no patch
+/// as many of the samples not yet taken as its share of the cell's (rounded, at least one while any is left), ties by
+/// their order: the lowest where it is an edit's on the cell's lowest ground (`Footprint::Low`), else those nearest its
+/// point by the distance in metres (the centre of its edit's brush, `Footprint::Near`, so a patch an edit made of the
+/// share its brush covered takes the samples it covered; else the centre of its sample, `Patch::at`). What no patch
 /// took is the first patch's.
 pub fn patch_ground(w: &World, i: usize) -> PatchGround {
     let (side, depth) = sides(w, i);
     let (c, l) = (w.life.cover(i), w.map.leaves()[i]);
     let n = side * side;
-    let mut out = PatchGround { bounds: w.map.bounds(i), side, of: vec![0; n], reach: [([0.0; 2], 0.0); PATCHES] };
+    let mut out = PatchGround { bounds: w.map.bounds(i), side, of: vec![0; n], reach: [([0.0; 2], 0.0); PATCHES], level: [None; PATCHES] };
     if c.patch_count() < 2 {
         return out;
     }
@@ -78,16 +85,37 @@ pub fn patch_ground(w: &World, i: usize) -> PatchGround {
     let samples: Vec<_> = l.split(depth).collect();
     let dx: Vec<f64> = (0..side).map(|r| w.map.place_of(&samples[r * side], w.cfg.lat_south, w.cfg.lat_north).0 / dy).collect();
     let centre = |p: usize| [(p % side) as f64 * dx[p / side] + dx[p / side] / 2.0, (p / side) as f64 * dy + dy / 2.0];
+    let s = w.terrain_samples();
+    let height = |p: usize| s.height_now(&w.relief, s.index(&samples[p]));
     for k in 1..c.patch_count() {
-        let point = centre((c.patches[k].at as usize).min(n - 1));
-        let far = |p: usize| {
-            let q = centre(p);
-            (q[0] - point[0]).hypot(q[1] - point[1])
+        let foot = c.patches[k].foot;
+        let point = match foot {
+            // (In metres east and south of the cell's corner, at the width of a sample of its middle row.)
+            Some(Footprint::Near([x, y])) => {
+                let b = out.bounds;
+                [(x as f64 - b[0]) / (b[2] - b[0]) * side as f64 * dx[side / 2], (y as f64 - b[1]) / (b[3] - b[1]) * side as f64 * dy]
+            }
+            _ => centre((c.patches[k].at as usize).min(n - 1)),
         };
-        let mut open: Vec<(f64, usize)> = (0..n).filter(|&p| out.of[p] == 0).map(|p| (far(p), p)).collect();
+        let far = |p: usize, at: [f64; 2]| {
+            let q = centre(p);
+            (q[0] - at[0]).hypot(q[1] - at[1])
+        };
+        let low = foot == Some(Footprint::Low);
+        let mut open: Vec<(f64, usize)> = (0..n).filter(|&p| out.of[p] == 0).map(|p| (if low { height(p) } else { far(p, point) }, p)).collect();
         open.sort_by(|a, b| a.0.total_cmp(&b.0).then(a.1.cmp(&b.1)));
         let take = ((c.patches[k].share * n as f64).round() as usize).max(1).min(open.len());
         open[..take].iter().for_each(|&(_, p)| out.of[p] = k as u8);
+        if low {
+            // (Its level between its highest and the lowest left; its circle about the middle of its samples.)
+            out.level[k] = Some(match open.get(take) {
+                Some(next) => (open[take - 1].0 + next.0) / 2.0,
+                None => open[take - 1].0,
+            });
+            let mid = open[..take].iter().fold([0.0; 2], |m, &(_, p)| [m[0] + centre(p)[0] / take as f64, m[1] + centre(p)[1] / take as f64]);
+            out.reach[k] = (mid, open[..take].iter().map(|&(_, p)| far(p, mid)).fold(0.0, f64::max) + dy.hypot(dx[0]) / 2.0);
+            continue;
+        }
         let reach = match (take.checked_sub(1).map(|t| open[t].0), open.get(take)) {
             (Some(last), Some(next)) => (last + next.0) / 2.0,
             (Some(last), None) => last + dy.hypot(dx[0]),

@@ -8,6 +8,7 @@
 
 use super::runup::Reached;
 use super::Brush;
+use crate::cover::Footprint;
 use crate::World;
 use std::collections::BTreeMap;
 
@@ -38,12 +39,6 @@ impl Flooded {
     }
 }
 
-/// What a surge's head does to one cell: the land under it its head drowns, m² weighted by the share each sample's head
-/// drowns, and the place of its deepest sample, with its head, m.
-struct Drowned {
-    m2: f64,
-    deepest: (f64, [f64; 2]),
-}
 
 impl World {
     /// The one flood primitive (`Act::Surge`, handover.md 11.3): a surge of the key liquid `depth` m high at the brush
@@ -129,26 +124,22 @@ impl World {
     }
 
     /// The plants under the surge's heads `flooded` drowned (`World::drown`): of each cell the share of its land its
-    /// heads drown (`Flooded::drown_share`), about its deepest sample. Returns what of them lies dead on each cell's
-    /// ground, mol of each substance (`World::drown`).
+    /// heads drown (`Flooded::drown_share`), on its lowest ground (`Footprint::Low`: the flood stands
+    /// deepest there). Returns what of them lies dead on each cell's ground, mol of each substance (`World::drown`).
     fn drown_under(&mut self, flooded: &[Flooded]) -> Vec<(usize, Vec<(usize, f64)>)> {
         let s = self.terrain_samples();
-        let mut drowned: BTreeMap<usize, Drowned> = BTreeMap::new();
+        // (Of each cell, the land its heads drown, m², weighted by the share each sample's head drowns.)
+        let mut drowned: BTreeMap<usize, f64> = BTreeMap::new();
         for f in flooded {
-            let d = drowned.entry(f.cell).or_insert(Drowned { m2: 0.0, deepest: (f64::NEG_INFINITY, f.place) });
-            d.m2 += s.area(f.k) * f.drown_share(&self.cfg);
-            if f.head > d.deepest.0 {
-                d.deepest = (f.head, f.place);
-            }
+            *drowned.entry(f.cell).or_insert(0.0) += s.area(f.k) * f.drown_share(&self.cfg);
         }
         drop(s);
         let mut dead = Vec::new();
-        for (i, d) in drowned {
+        for (i, m2) in drowned {
             let land = crate::contract::land(self, i);
-            let share = if land > 0.0 { (d.m2 / land).min(1.0) } else { 0.0 };
+            let share = if land > 0.0 { (m2 / land).min(1.0) } else { 0.0 };
             if share >= DROWN_LEAST {
-                let at = self.sample_in(i, d.deepest.1);
-                if let Some(lying) = self.drown(i, share, Some(at)) {
+                if let Some(lying) = self.drown(i, share, Some(Footprint::Low)) {
                     dead.push((i, lying));
                 }
             }

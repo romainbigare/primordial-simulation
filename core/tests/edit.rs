@@ -237,7 +237,7 @@ fn a_planted_kind_stands_as_the_worlds_grown_stand_of_it() {
     let books = Books::now(&w);
     let [x0, y0, x1, y1] = w.map.bounds(to);
     let place = [(x0 + x1) / 2.0, (y0 + y1) / 2.0];
-    assert_eq!(w.edit(&[Edit { place, act: Act::Clear(0.5) }, Edit { place, act: worldgen::schedule::grown(LIGHT_ROW) }]), [true, true]);
+    assert_eq!(w.edit(&[Edit { place, act: Act::Clear { share: 0.5, about: place } }, Edit { place, act: worldgen::schedule::grown(LIGHT_ROW) }]), [true, true]);
     books.assert_kept(&w, 1e-9);
     let c = w.life.cover(to);
     let x = c.held().find(|&x| c.root[x] == LIGHT_ROW as u32).expect("a slot of the kind");
@@ -534,7 +534,7 @@ fn an_edit_of_numbers_not_finite_is_refused() {
         Act::Ground { radius_m: 0.4 * w.map.side, height_m: f64::NAN, stroke_m: 0.0, make: 0 },
         Act::Basin { radius_m: f64::INFINITY, depth_m: 5.0 },
         Act::Heat { radius_m: 0.4 * w.map.side, joules_m2: f64::INFINITY },
-        Act::Clear(f64::NAN),
+        Act::Clear { share: f64::NAN, about: place },
     ];
     let edits: Vec<Edit> = acts.iter().map(|&act| Edit { place, act }).chain([Edit { place: [f64::NAN, 1.0], act: Act::Strike }]).collect();
     assert!(w.edit(&edits).iter().all(|&done| !done));
@@ -777,8 +777,8 @@ fn a_flood_leaves_the_walls_of_tall_plants_standing_dead() {
     assert!(lying[1] < lying[0], "the flood laid {} as remains, the clearing {}", lying[1], lying[0]);
 }
 
-/// A blast (`Act::Fell`) kills like a clearing, but the trunks of the tall plants lie dead on their ground, pointing
-/// away from it (`Patch::fell`, a unit vector along them where all lie), and the books are kept.
+/// A blast (`Act::Flatten`) kills like a clearing, but the trunks of the tall plants lie dead on their ground, pointing
+/// away from it (`Patch::lie`, a unit vector along them where all lie), and the books are kept.
 #[test]
 fn a_blast_fells_the_tall_plants_away_from_it() {
     let mut w = small_world();
@@ -788,11 +788,33 @@ fn a_blast_fells_the_tall_plants_away_from_it() {
     let [x0, y0, x1, y1] = w.map.bounds(i);
     let place = [(x0 + x1) / 2.0, (y0 + y1) / 2.0];
     let books = Books::now(&w);
-    assert_eq!(w.edit(&[Edit { place, act: Act::Fell { share: 1.0, from: [place[0], place[1] + 3.0] } }]), [true]);
+    assert_eq!(w.edit(&[Edit { place, act: Act::Flatten { share: 1.0, from: [place[0], place[1] + 3.0] } }]), [true]);
     books.assert_kept(&w, 1e-9);
-    let fell = w.life.cover(i).patches[0].fell;
+    let lie = w.life.cover(i).patches[0].lie;
     assert!(pcore::flame::snag(&w, i) > 0.0, "the felled trunks lie in the cover");
-    assert!(fell[0].abs() < 1e-6 && (fell[1] + 1.0).abs() < 1e-6, "the trunks point {fell:?}, away from a blast to their south");
+    assert!(lie[0].abs() < 1e-6 && (lie[1] + 1.0).abs() < 1e-6, "the trunks point {lie:?}, away from a blast to their south");
+}
+
+/// A clearing lies where its brush lay (`Footprint::Near`, `inside::patch_ground`): a brush centred on a cell's west edge
+/// clears the share of the cell it covers, and the new patch's ground is the samples it covered, to within one.
+#[test]
+fn a_clearing_lies_where_its_brush_lay() {
+    let mut w = small_world();
+    worldgen::life::soil(&mut w, &worldgen::chemistry0().1.soil);
+    let i = inland(&w);
+    worldgen::testkit::cover(&mut w, i, 30.0);
+    let [x0, y0, x1, y1] = w.map.bounds(i);
+    let b = Brush { centre: [x0, (y0 + y1) / 2.0], radius_m: 0.4 * w.map.side };
+    let u = w.under(&[b]).into_iter().find(|u| u.cell == i).expect("the brush covers the cell");
+    assert_eq!(w.edit(&[Edit { place: u.place, act: Act::Clear { share: u.share, about: b.centre } }]), [true]);
+    let g = pcore::inside::patch_ground(&w, i);
+    let k = w.life.cover(i).patch_count() - 1;
+    let covered = |p: usize| {
+        let at = [x0 + ((p % g.side) as f64 + 0.5) * (x1 - x0) / g.side as f64, y0 + ((p / g.side) as f64 + 0.5) * (y1 - y0) / g.side as f64];
+        (at[0] - b.centre[0]).hypot(at[1] - b.centre[1]) * w.map.side <= b.radius_m
+    };
+    let wrong = (0..g.of.len()).filter(|&p| (g.of[p] as usize == k) != covered(p)).count();
+    assert!(wrong <= 1, "{wrong} samples of the patch lie off the brush");
 }
 
 /// A surge (`Act::Surge`) lays the key liquid on the land it runs up over from the outside node, as deep as it stood

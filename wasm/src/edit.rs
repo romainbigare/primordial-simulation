@@ -86,7 +86,7 @@ impl Live {
     /// reason most cells give ("NoLand" or "NoRoom").
     fn plant(&mut self, planting: &[Brush], row: usize) -> Planted {
         let under = self.world.under(planting);
-        let edits: Vec<Edit> = under.iter().flat_map(|u| [Act::Clear(u.share), worldgen::schedule::grown(row)].map(|act| Edit { place: u.place, act })).collect();
+        let edits: Vec<Edit> = under.iter().flat_map(|u| [Act::Clear { share: u.share, about: nearest(planting, u.place) }, worldgen::schedule::grown(row)].map(|act| Edit { place: u.place, act })).collect();
         let done = self.world.edit(&edits);
         let made = done.iter().any(|&d| d);
         self.unframed |= made;
@@ -107,22 +107,21 @@ impl Live {
 
     /// Of each land cell under the blankets `buried` (`World::under`), the share of it they covered cleared
     /// (`Act::Clear`: its plants buried under the thrown-out ground, dead to remains); of the share the blasts `surged`
-    /// covered past that, felled from the centre of the blast nearest it (`Act::Fell`: its plants die above the
+    /// covered past that, felled from the centre of the blast nearest it (`Act::Flatten`: its plants die above the
     /// ground, its tall ones' trunks lie pointing away from that centre, the rest as remains). Whether any was made.
     fn wreck(&mut self, buried: &[Brush], surged: &[Brush]) -> bool {
         let w = &self.world;
-        let from = |p: [f64; 2]| surged.iter().map(|b| b.centre).min_by(|a, z| (a[0] - p[0]).hypot(a[1] - p[1]).total_cmp(&(z[0] - p[0]).hypot(z[1] - p[1]))).unwrap_or(p);
         let under = w.under(buried);
         let edits: Vec<Edit> = w.under(surged).iter().filter(|u| pcore::contract::land(w, u.cell) > 0.0).flat_map(|u| {
             let b = under.iter().find(|c| c.cell == u.cell);
             let share = b.map_or(0.0, |c| c.share);
             let mut cell = Vec::new();
             if let Some(c) = b {
-                cell.push(Edit { place: c.place, act: Act::Clear(share) });
+                cell.push(Edit { place: c.place, act: Act::Clear { share, about: nearest(buried, c.place) } });
             }
             // (The share past the blankets, of what the clearing left of the cell.)
             if u.share > share {
-                cell.push(Edit { place: u.place, act: Act::Fell { share: (u.share - share) / (1.0 - share), from: from(u.place) } });
+                cell.push(Edit { place: u.place, act: Act::Flatten { share: (u.share - share) / (1.0 - share), from: nearest(surged, u.place) } });
             }
             cell
         }).collect();
@@ -130,6 +129,12 @@ impl Live {
         self.unframed |= made;
         made
     }
+}
+
+/// The centre of the brush of `brushes` nearest the place `p` (squares; `p` itself where there is none): the point a
+/// patch an edit makes under them grows from (`Footprint::Near`).
+fn nearest(brushes: &[Brush], p: [f64; 2]) -> [f64; 2] {
+    brushes.iter().map(|b| b.centre).min_by(|a, z| (a[0] - p[0]).hypot(a[1] - p[1]).total_cmp(&(z[0] - p[0]).hypot(z[1] - p[1]))).unwrap_or(p)
 }
 
 /// The open liquid of world `before` that the ground raised buried in world `after`, m²: the sum of the land each cell
@@ -192,7 +197,7 @@ const BURN: u32 = 3;
 const SURGE: u32 = 4;
 const IMPACT: u32 = 5;
 
-/// An impact's blast lays flat what stands out to this many radii of its crater (`Act::Fell` when the stroke ends,
+/// An impact's blast lays flat what stands out to this many radii of its crater (`Act::Flatten` when the stroke ends,
 /// `Live::wreck`): past its blanket, as far as the air blast of a strike throws down a forest (Melosh 1989, ch. 6).
 const IMPACT_BLAST_RADII: f64 = 4.0;
 /// An impact heats the ground as far as its blast lays the plants flat: its fireball and the thermal pulse before the
