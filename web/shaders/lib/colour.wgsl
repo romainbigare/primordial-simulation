@@ -413,13 +413,20 @@ fn colour_on(p: Spot, g: Ground) -> Shaded {
       let seen = standing_seen(p.depth * mix(1.0, 1.0 / LAKE_SCALE, p.sea) * bed_sway(p.place_n), rel);
       let rough = gusts(p.e);
       let steep = max(1.0 + GUST_RIPPLE * rough, 0.0);
-      let surface = ripples(p.e) * calm * steep;
-      var sheen = GUST_SHEEN * rough;
+      // (A flood's sheet is thick with silt: its small waves are damped, `FLOOD_CALM` of a lake's.)
+      let flooded = p.load >= FLOOD_LOAD_G;
+      let damped = select(1.0, FLOOD_CALM, flooded);
+      let surface = ripples(p.e) * calm * steep * damped;
+      var sheen = GUST_SHEEN * rough * damped;
       if (p.sea > 0.0) { sheen += SWELL_SHEEN * p.sea * rel * swell(p.at, p.e); }
       let waves = max(waves_of(p.sea, p.fetch).x / SEA_WAVE.x, 1e-3);
       let o = inland_optics(p.t, p.grain.z, p.load);
       let hidden = mss * (1.0 - waves_shown(p.e));
-      water = mix(standing_painted(BED_SHOWN * bed, seen, surface, hidden, p.sea, o, p.load) + sheen * SKY, FOAM_RGB, waves * (1.0 - p.mouth) * foam(p.depth / waves, bed_slope, p.e, p.at));
+      // (A flood's sheet has no breakers' foam: its own lines are `flood_standing`.)
+      var broken = 0.0;
+      if (!flooded) { broken = foam(p.depth / waves, bed_slope, p.e, p.at); }
+      water = mix(standing_painted(BED_SHOWN * bed, seen, surface, hidden, p.sea, o, p.load) + sheen * SKY, FOAM_RGB, waves * (1.0 - p.mouth) * broken);
+      if (flooded) { water = flood_standing(water, p.depth, p.e); }
     } else {
       water = water_over(bed, p.depth, ripple, p.load);
     }

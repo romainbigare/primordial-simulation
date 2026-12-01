@@ -124,7 +124,7 @@ const seaMask = (): SeaMask | null => {
     let level = 0, n = 0;
     sea.forEach((s, i) => { if (s) { level += z[i] + depth[i]; n++; } });
     level = n ? level / n : 0;
-    seaOf = { world, mask: { sea, rise: Float32Array.from(z, (up: number, i: number) => (sea[i] ? 0 : Math.max(up - level, 0))), w: world.meta.w, h: world.meta.h } };
+    seaOf = { world, mask: { sea, rise: Float32Array.from(z, (up: number) => up - level), w: world.meta.w, h: world.meta.h } };
   }
   return seaOf.mask;
 };

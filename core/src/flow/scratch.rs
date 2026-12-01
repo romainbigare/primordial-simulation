@@ -198,6 +198,9 @@ pub(super) struct State {
     /// Of each cell, what its part of each body of standing liquid holds of what stands over its pores (`Holding`), as the
     /// last runoff's pass left it (`runoff::stand`): the share of a cell's liquid each of its bodies has.
     pub(super) held: Vec<Holding>,
+    /// Of each cell, the liquid an edit laid over its ground and left standing there, m³ (`flow::lay_sheet`; empty
+    /// where none): the runoff's settle over no time keeps it, a pass over a month's time runs it off (`runoff::surface`).
+    pub(super) sheet: Vec<f64>,
 }
 
 /// What a cell's parts of the bodies hold (`State::held`): the pond of each part (`curve::Curve::ponds`, in their

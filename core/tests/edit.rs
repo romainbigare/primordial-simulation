@@ -705,8 +705,7 @@ fn over_the_land(w: &World) -> f64 {
 
 /// A surge (`Act::Surge`) drowns the plants under it and moves ground: the cover of a cell at its centre falls (by the
 /// share the brush covers of it, by the share its head drowns), the ground it scoured is laid again (the edits shaped
-/// no ground in all: what is taken is laid, substance by substance), some samples are lower and some higher, a pulse of the liquid runs down the channels
-/// (`World::discharge`), and the books are kept.
+/// no ground in all: what is taken is laid, substance by substance), some samples are lower and some higher, and the books are kept.
 #[test]
 fn a_surge_drowns_the_plants_and_lays_again_the_ground_it_scoured() {
     let mut w = small_world();
@@ -715,13 +714,12 @@ fn a_surge_drowns_the_plants_and_lays_again_the_ground_it_scoured() {
     worldgen::testkit::cover(&mut w, i, 2.0);
     let mass = |w: &World| w.life.cover(i).mol.iter().flatten().sum::<f64>();
     let [x0, y0, x1, y1] = w.map.bounds(i);
-    let (books, before, flux) = (Books::now(&w), mass(&w), w.discharge.iter().map(|&q| q as f64).sum::<f64>());
+    let (books, before) = (Books::now(&w), mass(&w));
     assert_eq!(w.edit(&[Edit { place: [(x0 + x1) / 2.0, (y0 + y1) / 2.0], act: Act::Surge { radius_m: 0.4 * w.map.side, depth_m: over_the_land(&w) } }]), [true]);
     books.assert_kept(&w, 1e-9);
     assert!(mass(&w) < 0.8 * before, "the plants of the cell weigh {} of {before}", mass(&w));
     assert!(shaped(&w).abs() < 1e-6 * w.map.side.powi(2), "the ground moved made or lost {} m3", shaped(&w));
     assert!(w.relief.shaped.iter().any(|&m| m < 0.0) && w.relief.shaped.iter().any(|&m| m > 0.0), "ground was scoured and laid");
-    assert!(w.discharge.iter().map(|&q| q as f64).sum::<f64>() > flux, "the channels swelled");
 }
 
 /// A flood kills plants like a clearing, but the walls of the tall ones stand dead (`World::drown`, `Config::edit_stand`
@@ -748,7 +746,7 @@ fn a_flood_leaves_the_walls_of_tall_plants_standing_dead() {
 }
 
 /// A surge (`Act::Surge`) lays the key liquid on the land under a brush from the outside node, `DEPTH` m deep at its
-/// centre by the brush's falloff (a third of `DEPTH` over its disc), and it settles over the ground at once: the
+/// centre by the brush's falloff (a third of `DEPTH` over its disc), and it stands over the ground (a sheet): the
 /// ground holds more of it, no more than was laid (what ran off past the open edges left), and the books are kept. Over
 /// the open low ground it lays none.
 #[test]
@@ -770,4 +768,40 @@ fn a_surge_lays_its_liquid_on_the_land() {
     let low = (0..n).find(|&j| !w.is_land(j) && w.mesh.cells().around(j).1.iter().all(|&m| !w.is_land(m as usize))).expect("the open low ground");
     let [x0, y0, x1, y1] = w.map.bounds(low);
     assert_eq!(w.edit(&[Edit { place: [(x0 + x1) / 2.0, (y0 + y1) / 2.0], act: Act::Surge { radius_m: 0.3 * w.map.side, depth_m: depth } }]), [false]);
+}
+
+/// The liquid of a surge stands over the land it floods (`flow::lay_sheet`) through the edits' settling, with a level over
+/// the ground of the cells it covers; the next month's pass runs it off.
+#[test]
+fn a_surge_leaves_a_sheet_that_the_next_month_runs_off() {
+    let mut w = small_world();
+    let i = inland(&w);
+    let [x0, y0, x1, y1] = w.map.bounds(i);
+    let all: Vec<usize> = (0..w.mesh.cells().n()).collect();
+    let depth = over_the_land(&w);
+    assert_eq!(w.edit(&[Edit { place: [(x0 + x1) / 2.0, (y0 + y1) / 2.0], act: Act::Surge { radius_m: 0.4 * w.map.side, depth_m: depth } }]), [true]);
+    w.settle();
+    let stands = |w: &World| pcore::flow::sheet_levels(w, &all).iter().filter(|&&l| l > 0.0).count();
+    assert!(stands(&w) > 0, "no sheet stands over the flooded land");
+    pcore::step(&mut w);
+    assert_eq!(stands(&w), 0, "the sheet still stands after the month's pass");
+}
+
+/// The sheet a surge leaves runs down the ways in the next month's pass: the channels carry more than in a month of a
+/// world with no surge (`World::discharge`).
+#[test]
+fn the_sheet_of_a_surge_swells_the_channels_when_it_runs_off() {
+    let flux = |surge: bool| {
+        let mut w = small_world();
+        if surge {
+            let i = inland(&w);
+            let [x0, y0, x1, y1] = w.map.bounds(i);
+            let depth = over_the_land(&w);
+            assert_eq!(w.edit(&[Edit { place: [(x0 + x1) / 2.0, (y0 + y1) / 2.0], act: Act::Surge { radius_m: 0.4 * w.map.side, depth_m: depth } }]), [true]);
+            w.settle();
+        }
+        pcore::step(&mut w);
+        w.discharge.iter().map(|&q| q as f64).sum::<f64>()
+    };
+    assert!(flux(true) > flux(false), "the channels carry no more after a surge");
 }

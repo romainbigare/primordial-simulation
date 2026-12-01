@@ -71,6 +71,38 @@ pub fn levels(w: &World, cells: &[usize]) -> Option<Vec<[f64; 2]>> {
     Some((0..cells.len()).map(one).collect())
 }
 
+/// Of each of `cells`: the level the liquid an edit left standing over it reaches (`lay_sheet`), m, by Flow's state of
+/// the ground; none (0) where no sheet stands there or the state is not built.
+pub fn sheet_levels(w: &World, cells: &[usize]) -> Vec<f64> {
+    let (sheet, n) = (&w.scratch.state.sheet, cells.len());
+    if sheet.is_empty() || !stated(w) {
+        return vec![0.0; n];
+    }
+    let s = scratch_of(w);
+    let x = wet(w, &s, cells);
+    let one = |c: usize| {
+        let stands = (x.vol[c] - x.vol[c].min(x.pores[c])).max(0.0);
+        if sheet[cells[c]] <= 0.0 || stands <= 0.0 {
+            return 0.0;
+        }
+        with_fill(w, &w.scratch, cells[c], |f| x.z[c] + f.level(stands))
+    };
+    (0..n).map(one).collect()
+}
+
+/// Each cell a sheet stands over (`lay_sheet`) and the depth of what stands over its pores on its mean, m, by Flow's state
+/// of the ground; none before it was built.
+pub fn sheet_depths(w: &World) -> Vec<(u32, f64)> {
+    let cells: Vec<usize> = w.scratch.state.sheet.iter().enumerate().filter(|p| *p.1 > 0.0).map(|p| p.0).collect();
+    if cells.is_empty() || !stated(w) {
+        return Vec::new();
+    }
+    let (s, area) = (scratch_of(w), w.mesh.cells().area());
+    let x = wet(w, &s, &cells);
+    let deep = |c: usize| (x.vol[c] - x.vol[c].min(x.pores[c])).max(0.0) / area[cells[c]];
+    (0..cells.len()).map(|c| (cells[c] as u32, deep(c))).filter(|d| d.1 > 0.0).collect()
+}
+
 /// Of each of `cells`: the share of its area that is land, its own ground out of the liquid that stands over its pores
 /// (1 − `curve::Fill::wet`), 0..1, by Flow's state of the ground (`shores`). None before Flow first built the state.
 pub fn land_shares(w: &World, cells: &[usize]) -> Option<Vec<f64>> {

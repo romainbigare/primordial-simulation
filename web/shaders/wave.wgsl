@@ -111,8 +111,8 @@ const RISE_MAX_M = 256.0;
 fn ground_at(p: vec2f) -> f32 {
   if (waves.sea.z < 0.5) { return 0.0; }
   let uv = (waves.frame.xy + p) * waves.sea.xy;
-  let g = textureSampleLevel(sea_tex, water_sampler, clamp(uv, vec2f(0.0), vec2f(1.0)), 0.0).g;
-  return RISE_MAX_M * g * g;
+  let g = 2.0 * textureSampleLevel(sea_tex, water_sampler, clamp(uv, vec2f(0.0), vec2f(1.0)), 0.0).g - 1.0;
+  return max(RISE_MAX_M * sign(g) * g * g, 0.0);
 }
 
 // Where a pixel stands in a wave, in the wave's own frame.

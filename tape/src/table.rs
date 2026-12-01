@@ -121,7 +121,8 @@ impl Table {
         frame(&c, &self.square, &mut bytes);
         let n = w.mesh.cells().n();
         let levels = pcore::flow::levels(w, &(0..n).collect::<Vec<usize>>());
-        let rows: Vec<[f64; ROW]> = (0..n).map(|i| self.row(&c, i, c.means.as_ref().map(|m| m[i]), levels.as_ref().map(|l| l[i]))).collect();
+        let sheets = pcore::flow::sheet_levels(w, &(0..n).collect::<Vec<usize>>());
+        let rows: Vec<[f64; ROW]> = (0..n).map(|i| self.row(&c, i, c.means.as_ref().map(|m| m[i]), (levels.as_ref().map(|l| l[i]), sheets[i]))).collect();
         let stands = |i: usize| levels.as_ref().map_or(0.0, |l| l[i][1] - l[i][0]);
         let count = crate::stands::kinds(w);
         let s = w.terrain_samples();
@@ -148,16 +149,16 @@ impl Table {
     /// ground, m, and the depth that stands, m; the liquid in its pores and what they hold full, m, the level of the
     /// wetness index its soil's liquid departs about as the laws found it at the start of life's month
     /// (`inside::WetGround::soil`; 0 where it lies evenly or none was found), and the share of its area that is land
-    /// (`Ctx::land`), on which a shell draws its cover, and the level over the sea that the sheet of a surge stood at over it,
-    /// m (`Counters::flood`; 0: none), which a shell draws the flood over the ground by.
-    fn row(&self, c: &Ctx, i: usize, m: Option<Means>, level: Option<[f64; 2]>) -> [f64; ROW] {
+    /// (`Ctx::land`), on which a shell draws its cover, and the level the liquid an edit left standing over it reaches
+    /// (`flow::sheet_levels`; 0: none), which a shell draws the flood over the ground by.
+    fn row(&self, c: &Ctx, i: usize, m: Option<Means>, (level, sheet): (Option<[f64; 2]>, f64)) -> [f64; ROW] {
         let w = c.w;
         let (z, depth) = (c.f.z[i], c.f.depth[i]);
         let m = m.unwrap_or(Means { pore: 0.0, pores: 0.0, stands: depth, ..Default::default() });
         let [low, top] = level.unwrap_or([z, z + depth]);
         let soil = c.saturated[i].map_or(0.0, |g| g.soil);
         let cools = w.air_drop(i).unwrap_or(0.0);
-        [self.z[i], c.f.t[i], cools, c.f.ice[i], top, low, m.stands, m.pore, m.pores, soil, c.land[i], w.counts.flood.get(i).map_or(0.0, |&l| l as f64)]
+        [self.z[i], c.f.t[i], cools, c.f.ice[i], top, low, m.stands, m.pore, m.pores, soil, c.land[i], sheet]
     }
 }
 
