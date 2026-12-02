@@ -43,7 +43,7 @@ struct Storm {
 const NOISE_K = 2111;
 // No pixel is covered more than this: the ground shows through; a view inside the rain (no taller than `NEAR_VIEW_RADII`
 // of the cell's radius) is covered no more than the second.
-const COVER_MOST = 0.9; const NEAR_MOST = 0.62; const NEAR_VIEW_RADII = 0.45;
+const COVER_MOST = 0.9; const NEAR_MOST = 0.42; const NEAR_VIEW_RADII = 0.45;
 // The light of the sun and of the sky on a cloud lit flat, linear.
 const SUN_RGB = vec3f(1.0, 0.95, 0.88); const SKY_RGB = vec3f(0.5, 0.58, 0.72);
 // The light of a bolt: its channel's core and its glow, linear.
@@ -366,7 +366,7 @@ fn drops(p: vec2f, e: f32, wet: f32, time: f32) -> f32 {
 
   // The mist low over the ground about the rain: grey, in billows.
   let mist_n = 0.5 + 0.5 * noise(rel / (0.12 * c.r) + vec2f(0.2 * time, 0.0), NOISE_K + 140).x;
-  let mist = clamp(rain * 1.3, 0.0, 1.0) * mist_n * 0.34 * mix(0.2, 1.0, near);
+  let mist = clamp(rain * 1.3, 0.0, 1.0) * mist_n * 0.34 * mix(0.08, 1.0, near);
   let mist_rgb = vec3f(0.18, 0.2, 0.23) * (1.0 + 4.0 * flash);
   cover = over(vec4f(mist_rgb * mist, mist), cover);
 
@@ -386,7 +386,7 @@ fn drops(p: vec2f, e: f32, wet: f32, time: f32) -> f32 {
   }
   column = column / f32(steps);
   lit = lit / f32(steps);
-  let veil_thin = mix(0.1, 1.0, ease(1.0, 14.0, e));
+  let veil_thin = mix(0.05, 1.0, ease(1.0, 14.0, e));
   // (Shafts: soft striations along the fall, finer the nearer the view.)
   let fall = normalize(vec2f(lean.x * 0.5 + 0.1, 1.0));
   let stri = 0.5 + 0.5 * noise(vec2f(dot(pix_local, vec2f(-fall.y, fall.x)) / (0.012 * c.r), dot(pix_local, fall) / (0.12 * c.r) - 0.6 * time), NOISE_K + 170).x;
