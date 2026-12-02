@@ -163,8 +163,11 @@ potential energy of where they lie, so the books close.
   as that same loose ground. The crater is not worn as settling wears shaped ground: made in a moment, it stands
   fresh, its rim sharp and its blanket whole (Melosh 1989, ch. 7); what other edits shaped before it is worn first. The
   page's Meteor shower adds `Act::Heat` about each impact (wasm `impact`).
-- **A surge of liquid** (`edit::Act::Surge`, `World::surge`, `edit/surge.rs`, `edit/runup.rs`, `edit/scour.rs`,
-  `edit/wrack.rs`): the key liquid a wave of height H brings ashore under the brush.
+- **A surge of liquid** (`edit::Act::Surge`, `World::surge`, `edit/surge.rs`, `edit/runup.rs`): the key liquid a
+  wave of height H brings ashore under the brush. Step 1 is the surge's own (how its liquid arrives); steps 2 to 6 are
+  **the flood path** (`World::flood`, `edit/flood.rs`, `edit/scour.rs`, `edit/wrack.rs`), the same for every flood
+  (a deluge too, below): each flooded land sample has a head (how deep the flood stands over its surface), a level, and
+  a rank u (0 where the flood runs deepest, 1 at its edge).
   1. **It runs up** (`World::run_up`): over the open liquid under the brush, of the one body nearest the brush's centre
      (a wave runs over one: a pond it reaches inland it floods, it does not come ashore from it), its surface stands
      `edit_runup` × H × (1 − (d/r)²)² (d the distance from the brush's centre, r its radius: the wave's sides are
@@ -189,8 +192,8 @@ potential energy of where they lie, so the books close.
      as bare grey trees (charred only where a burn killed them, `burn_of`). The drowned take the cell's lowest land
      (`Footprint::Low`); the lowest ground an earlier flood drowned (the share d of the land) lies under this one first,
      so of a drowned share s only (s − d) / (1 − d) of the rest dies.
-  3. **It scours and lays ground** (`World::scour`): a flooded sample has the rank u = surface / level (0 on the shore,
-     1 at the limit of the run-up). It is scoured by `edit_scour` × head × (1 − u) m, no deeper than the loose ground of
+  3. **It scours and lays ground** (`World::scour`): a surge's flooded sample has the rank u = surface / level (0 on
+     the shore, 1 at the limit of the run-up). It is scoured by `edit_scour` × head × (1 − u) m, no deeper than the loose ground of
      its cell, and what was taken is laid as loose ground of the same substances (`World::take_ground`,
      `World::move_ground`) over the flooded samples by the shape u³ (1 − u), thickest at u = 3/4 and none on the shore
      and at the limit, no thicker than `edit_deposit_m` (1 m) at its peak, and where an earlier wave of the train laid
@@ -232,6 +235,30 @@ potential energy of where they lie, so the books close.
   The page's wave runs up by this one rule: at launch it asks the core for the run-up of the surge it will lay (wasm
   `run_up`, `World::run_up_levels`: the level over each sample reached and beside it), runs inland as far as that
   floods, and stands its water at that level over the ground, so the water drawn ends where the flood does.
+- **A deluge** (`edit::Act::Rain`, `World::rain`, `edit/rain.rs`): D m of the key liquid falls from the outside node
+  at the centre of the brush, D × (1 − (d/r)²)² at d from it, over a storm of `edit_storm_days` (1 day), anywhere: no
+  open liquid need be near. Only how its liquid arrives is its own; then the flood path (steps 2 to 6 above).
+  1. **It soaks in** where it falls on land: the pores of its cell take what they lack (`flow::pores_lack`), no more
+     than their conductivity when full (`Pores::seep`) over the storm (infiltration excess: Horton 1933). Rain on
+     standing liquid joins it.
+  2. **The rest runs off** (`run_off`) down the samples' ways (`Samples::to`, from the top), summed as it goes. A
+     closed hollow (a pond with a pass) keeps at its outlet what it has room for between its level now and its pass,
+     and the rest runs on over the pass. It runs no further than the open low ground.
+  3. **It floods** (`World::flooded`). A hollow that kept some fills to the level that holds it (`fill_level`), over
+     its ground and its liquid. A sample out of the hollows through which over `FLOOD_LEAST_M3S` (1 m³/s) runs in the
+     storm, what runs there over the year and what the storm passes over `edit_storm_days` (the rational method,
+     Q = V / T: Mulvaney 1851; Kuichling 1889), is a channel; its swollen channel (`Physics::channel`) runs deeper than
+     the year's, and its level stands that much over its bank. Each land sample takes the level of the first channel
+     down its way and is flooded where that stands over its ground (height above the nearest drainage: Rennó and others
+     2008; Zheng and others 2018), so the valley floors flood, downstream of the brush too, and the slopes shed it.
+     Where these heads hold more than ran off (less what the hollows kept), all are made shallower by one share, so
+     they hold no more than fell. A sample's rank is 1 − its head over the deepest head: the channels scour and the
+     floodplain's edge takes the deposit.
+  4. **All that ran off stands as the sheet** (`Arrives::Fallen`): the heads where the flood stands, and the rest on
+     the cells it ran off, on its way, by what each shed; what soaked in is laid on the cells it fell on. So all that
+     fell is laid, from the outside node, at the ground's temperature. The month's pass runs the sheet off as any flood's.
+  The live page's Flood paints the rain of a stroke while the brush is held (wasm `RAIN`, a rate in m a second at
+  the centre) and lets it fall as one deluge for each place when the stroke ends (`Live::rain`).
 - **Settling** (`World::settle`): what an edit starts that the laws treat as instant in a month runs at once, with no
   time on the clock. Where the ground was shaped: (a) it is worn (`World::wear_edits`, `World::worn`, `space/shaped.rs`)
   as the start's wear would after `edit_wear_years`: the terrain's swells (`terrain::swells`) by how far each sample

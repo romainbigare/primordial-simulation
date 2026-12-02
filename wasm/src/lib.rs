@@ -391,14 +391,15 @@ pub extern "C" fn plumes() -> *const u8 {
     give(bytes)
 }
 
-/// The flood the surges left on the land since their sheet last ran off, for the page to draw it (`Act::Surge`;
-/// little-endian, two lists, each after its length as a u32):
-/// 1. Each land sample a surge flooded (`Counters::flood`; never one under the open liquid or a pond: those are no
+/// The flood the surges and deluges left on the land since their sheet last ran off, for the page to draw it
+/// (`Act::Surge`, `Act::Rain`: one flood path, `edit::flood`; little-endian, two lists, each after its length as a u32):
+/// 1. Each land sample a flood stood over (`Counters::flood`; never one under the open liquid or a pond: those are no
 ///    flood), by the samples' order: the sample (u32), then how deep
 ///    its liquid stands over the sample's channel bed, or over its ground where no channel runs (f32, m: the deepest it
-///    stood, on the low ground by the shore tens of m, a few cm at the limit of its run-up, falling as the sheet drains
+///    stood: after a surge, on the low ground by the shore tens of m, a few cm at the limit of its run-up; after a deluge,
+///    its swollen channels' rise over their banks on the valley floors and the hollows it filled; falling as the sheet drains
 ///    month by month; the one source of where the flood's water stands, sample by sample), and the dead
-///    plants it carried there and laid, its debris line (f32, kg/m²: none but along the limit of the run-up).
+///    plants it carried there and laid, its debris line (f32, kg/m²: none but along the edge of the flood).
 /// 2. Each terrain sample whose channel the draining sheet swells (`flow::flood_channels`): the sample (u32), then that
 ///    channel's width and depth (f32, m; `Physics::channel` of the year's discharge and the sheet's), wider and deeper
 ///    than the channel the page draws from `discharge`. The mud its liquid carries is `discharge`'s load (g/m³).

@@ -519,7 +519,8 @@ Disasters are never scripted. The player paints with a round brush (`web/src/god
 | Plant or clear | a share of each cell made a new patch; a grown stand of a starting kind placed (trees planted show as trees) | yes |
 | Move or dry up a river | ground lowered along a new path and raised on the old; or its source taken away | no |
 | Tsunami | a surge of the key liquid laid over the land under the brush, settled at once; the plants under it drown and stand dead, the low ground is scoured and the high ground laid, the rivers swell | yes |
-| Flood, drought | liquid added; less rain over an area for some years | no |
+| Flood | a deluge of the key liquid fallen from the air under the brush, anywhere: it soaks in, runs off down the ways, fills the hollows and swells the channels over their banks, downstream too; then the flood path, as the Tsunami's | yes (the core; the page's storm look comes with its tool) |
+| Drought | less rain over an area for some years | no |
 | Meteor shower | while held, impacts under the brush: each a crater cut, its ground thrown out as a raised rim and a blanket, and heat added about it that lights what can burn | yes |
 | Volcano | heat, rock and gas at one spot | no |
 | Change the climate | the sun's strength, or the air's heat-holding gas | only at a run's start (`--sun`, `--absorber`) |
@@ -544,14 +545,22 @@ one owner module, one entry point, and one contract. A tool only calls pieces; i
 |---|---|---|
 | `Act::Heat` | J/m² under a brush. It dries and lights what can burn; the flame law burns it, spreads it, kills plants, and leaves char and dead trunks. | `flame/` |
 | `Act::Ground` (and the crater profile) | A height change under a brush. The ground comes to rest. Moved ground is the same matter, booked by element. | `space/`, `edit/shape.rs` |
-| `Act::Surge` | A level of the key liquid over the land. The flood law lets it stand, drain (infiltration, runoff), swell and spill the channels, drown plants by depth (dead trees stay), and scour and lay loose ground. | flood law (`flow/`, `edit/surge.rs`) |
+| `Act::Surge` | A level of the key liquid that comes ashore from the open liquid and runs up the land (`edit/surge.rs`, `runup.rs`); then the flood path. | flood law (`flow/`, `edit/flood.rs`) |
+| `Act::Rain` | A depth of the key liquid fallen from the air under a brush, anywhere: it soaks in, runs off down the ways, fills the hollows, and floods where the swollen channels stand over their banks (`edit/rain.rs`); then the flood path. | flood law (`flow/`, `edit/flood.rs`) |
 | `Act::Clear`, `Act::Flatten`, `Act::Plant` | Plants cleared (felled by a blast: their trunks lie dead, pointing away from it) or placed. | `cover/` |
+
+**The flood path** (`World::flood`, `edit/flood.rs`) is one, whatever brought the liquid: it takes the flooded land
+samples (each a head and a rank), and lets the liquid stand and drain (infiltration, runoff), swell and spill the
+channels, drown plants by depth (dead trees stay), scour and lay loose ground, and carry the dead to its edge. A new
+way for liquid to arrive is a new primitive that finds its heads and calls it.
 
 No tool kills plants, adds water or burns anything by itself: it asks a primitive. **`Act::Impact`** is the one
 compound edit. It cuts the crater with the ground primitive. On land it adds heat with `Heat`. In water it adds no
 heat and reports `afloat`, so the page launches waves; a wave that comes ashore calls `Surge`.
 
-**wasm: one answer shape.** `brush` answers what the edit did (cells, reasons, `afloat`). `settle` answers what the
+**wasm: one answer shape.** `brush` answers what the edit did (cells, reasons, `afloat`; of `RAIN`, 6, the rain the
+stroke keeps at the place, `rained`, m, which falls when the stroke ends: `settle` says `unrained` "NoLand" where it all
+fell on open liquid). `settle` answers what the
 laws did (burnt cells and times, flooded cells and depths, the ground moved). The page draws from these answers and
 from the world's own state, never from its own guess.
 
@@ -561,7 +570,7 @@ from the world's own state, never from its own guess.
 |---|---|---|---|
 | Fire | `fire.ts`, `burns.ts`, `brush-fire.ts`, `lib/flame.wgsl`, `lib/burn.wgsl`, `lib/fire.wgsl` | It draws flames, embers, hot ground glow, smoke, char and ash from the core's burnt cells and heat. | Fire, Meteor (the scorch, the burning rim, the glowing crater floor) |
 | Wave | `god-wave.ts`, `brush-wave.ts`, `wave.wgsl` | `launch` takes a front (straight, toward a coast) or a ring (from a point), and a height. It plays the wave over the sea, and a big wave does not stop at the shore: it runs on inland as a moving wall and bore, exactly as far as the core's run-up of its surge floods (wasm `run_up`), its water at the core's level. Where it comes ashore it calls back, so the caller asks the core for `Surge`. As it loses height it subsides, and the Flood takes over what it leaves. | Tsunami, Meteor in water |
-| Flood | `lib/flood.wgsl` (the one water: `flood_body`, `flood_lines`), `lib/torrent.wgsl` (the wave's bore, over it), `lib/flood_map.wgsl` (the standing sheet on the map, over it) | It draws the liquid a wave leaves on land, and any other, from depth and speed: the slower flow once the wave has subsided, standing water, draining, spilling rivers. The standing sheet ends where its level (the samples' ground plus their depth, `rock.wgsl` `flood_level`) meets the map's fine ground, so its shore follows every bump and hollow; it is seen through (silt, Beer-Lambert), fades to brown in depth, and has lace foam and wrack at its edge. Trees stand in it (`style.wgsl` `flood_wade`); what it leaves is a rippled, cracked sheet of silt and sand and its wrack (`live_map.wgsl`). It is also the one muddy-water material that the Wave's inland bore is drawn with. | Tsunami, Meteor in water, Lake |
+| Flood | `lib/flood.wgsl` (the one water: `flood_body`, `flood_lines`), `lib/torrent.wgsl` (the wave's bore, over it), `lib/flood_map.wgsl` (the standing sheet on the map, over it) | It draws the liquid a wave leaves on land, and any other, from depth and speed: the slower flow once the wave has subsided, standing water, draining, spilling rivers. The standing sheet ends where its level (the samples' ground plus their depth, `rock.wgsl` `flood_level`) meets the map's fine ground, so its shore follows every bump and hollow; it is seen through (silt, Beer-Lambert), fades to brown in depth, and has lace foam and wrack at its edge. Trees stand in it (`style.wgsl` `flood_wade`); what it leaves is a rippled, cracked sheet of silt and sand and its wrack (`live_map.wgsl`). It is also the one muddy-water material that the Wave's inland bore is drawn with. | Tsunami, Meteor in water, Lake, Flood |
 | Ground | `ground.ts`, `tape/src/ground/` | It draws the world's ground: crater relief, ejecta, mud, sand. New tiles in view swap together, never one by one. No tool lays a picture on the ground. | every tool |
 | Jolt | `God.shake`, one flash/bloom helper | It shakes the map and flashes the screen by strength. | Meteor, Tsunami |
 

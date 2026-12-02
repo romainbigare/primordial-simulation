@@ -13,6 +13,8 @@ mod impact;
 mod runup;
 mod scour;
 mod shape;
+mod flood;
+mod rain;
 mod surge;
 mod wrack;
 
@@ -70,6 +72,10 @@ pub enum Act {
     /// toward its edge, laid on the land under it and settled over the ground at once; its plants drown, its ground is
     /// scoured and laid, and the sheet that stands runs off in the month's pass (`World::surge`)
     Surge { radius_m: f64, depth_m: f64 },
+    /// A deluge: `depth_m` m of the key liquid fallen at the centre of a brush of radius `radius_m` m about the place,
+    /// less toward its edge, over a storm (`Config::edit_storm_days`); what the ground does not take runs off down the
+    /// ways, fills the hollows and swells the channels, and floods as a surge does (`World::rain`)
+    Rain { radius_m: f64, depth_m: f64 },
 }
 
 /// An edit: what it does (`act`) to the cell under its place, in squares from the map's north-west corner (x east, y
@@ -111,7 +117,7 @@ impl Edit {
             Act::Plant { genes, kg, .. } | Act::Grown { genes, kg, .. } => finite(&[kg]) && genes.iter().all(|g| g.is_finite()),
             Act::Strike => true,
             Act::Heat { radius_m, joules_m2 } => finite(&[radius_m, joules_m2]) && radius_m >= 0.0,
-            Act::Basin { radius_m, depth_m } | Act::Surge { radius_m, depth_m } | Act::Impact { radius_m, depth_m } => finite(&[radius_m, depth_m]) && radius_m >= 0.0,
+            Act::Basin { radius_m, depth_m } | Act::Surge { radius_m, depth_m } | Act::Rain { radius_m, depth_m } | Act::Impact { radius_m, depth_m } => finite(&[radius_m, depth_m]) && radius_m >= 0.0,
             Act::Ground { radius_m, height_m, stroke_m, .. } => finite(&[radius_m, height_m, stroke_m]) && radius_m >= 0.0,
         };
         finite(&self.place) && act
@@ -137,6 +143,7 @@ impl Edit {
             Act::Basin { radius_m, depth_m } => format!("a basin of liquid {depth_m} m deep within {radius_m} m of a place in cell {i}"),
             Act::Impact { radius_m, depth_m } => format!("an impact crater {depth_m} m deep within {radius_m} m of a place in cell {i}"),
             Act::Surge { radius_m, depth_m } => format!("a surge of liquid {depth_m} m deep laid within {radius_m} m of a place in cell {i}"),
+            Act::Rain { radius_m, depth_m } => format!("{depth_m} m of liquid fallen from the air within {radius_m} m of a place in cell {i}"),
             Act::Heat { radius_m, joules_m2 } => format!("{joules_m2} J per m2 of heat added within {radius_m} m of a place in cell {i}"),
             Act::Ground { radius_m, height_m, .. } => format!("the ground within {radius_m} m of a place in cell {i} raised by {height_m} m at its middle"),
         };
@@ -225,6 +232,7 @@ impl World {
             Act::Basin { radius_m, depth_m } => self.basin(Brush { centre: e.place, radius_m }, depth_m),
             Act::Impact { radius_m, depth_m } => self.impact(Brush { centre: e.place, radius_m }, depth_m),
             Act::Surge { radius_m, depth_m } => self.surge(Brush { centre: e.place, radius_m }, depth_m),
+            Act::Rain { radius_m, depth_m } => self.rain(Brush { centre: e.place, radius_m }, depth_m),
             Act::Heat { radius_m, joules_m2 } => self.heat(Brush { centre: e.place, radius_m }, joules_m2),
             // (Made with those beside it: `World::edit`, `World::shape`.)
             Act::Ground { .. } => false,
