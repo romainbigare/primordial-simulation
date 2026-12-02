@@ -7,7 +7,7 @@
 //! down the ways.
 
 use super::flood::{Arrives, Flooded};
-use super::Brush;
+use super::{Brush, Source};
 use crate::World;
 
 impl World {
@@ -19,7 +19,7 @@ impl World {
     /// does not take; the plants drown; the dead are carried to the limit of the run-up; and each cell takes the volume
     /// of the heads over its samples, less what an earlier surge's sheet still holds there (that liquid stands under
     /// this one's level already). Whether any was laid: none where it reaches no land.
-    pub(crate) fn surge(&mut self, b: Brush, depth: f64) -> bool {
+    pub(crate) fn surge(&mut self, b: Brush, depth: f64, source: Source) -> bool {
         let Some(liquid) = crate::cover::Parts::of(&self.chem).map(|p| p.liquid) else { return false };
         if depth <= 0.0 {
             return false;
@@ -28,7 +28,7 @@ impl World {
             self.wear_edits();
             crate::flow::build::reshape(self);
         }
-        let reached = self.run_up(b, depth);
+        let Some(reached) = self.run_up(b, depth, source) else { return false };
         let across = self.terrain_samples().across;
         let flooded: Vec<Flooded> = reached.iter().filter(|r| r.land && r.level > r.surface).map(|r| {
             let place = self.sample_place(r.k, across);
