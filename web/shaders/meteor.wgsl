@@ -1,4 +1,4 @@
-// uses: draw.wgsl water.wgsl flame.wgsl splash.wgsl blast.wgsl shock.wgsl ground_window.wgsl
+// uses: draw.wgsl water.wgsl flame.wgsl splash.wgsl noise3.wgsl blast.wgsl shock.wgsl ground_window.wgsl
 // The Meteor shower over the map (web/src/brush-meteor.ts, meteor.ts), drawn on a canvas of its own while bodies fall
 // or what they left still shows, as a camera in the air sees it. All of it is made here from noise, fixed to the world
 // (its places in m), so nothing slides as the view moves. Light is worked in linear light and the sun is the map's own

@@ -14,8 +14,8 @@
 import type { IconName } from './icons';
 import { AT_MOST, UNCHANGED, type GodClass, type GodTool, type Probe, type SoonTool, type StartKind } from './god-types';
 
-/** The core's brush tools (wasm/src/edit.rs `SHAPE`, `LAKE`, `PLANT`, `BURN`, `SURGE`, `IMPACT`). */
-const BRUSH_SHAPE = 0, BRUSH_LAKE = 1, BRUSH_PLANT = 2, BRUSH_BURN = 3, BRUSH_SURGE = 4, BRUSH_IMPACT = 5;
+/** The core's brush tools (wasm/src/edit.rs `SHAPE`, `LAKE`, `PLANT`, `BURN`, `SURGE`, `IMPACT`, `RAIN`). */
+const BRUSH_SHAPE = 0, BRUSH_LAKE = 1, BRUSH_PLANT = 2, BRUSH_BURN = 3, BRUSH_SURGE = 4, BRUSH_IMPACT = 5, BRUSH_RAIN = 6;
 /** The heights of a tsunami's waves: the depth of the liquid each lays at the brush's centre, m (less toward its edge,
  * a third of it over its disc), with their names; the second the first on. A real tsunami runs up 10 to 40 m on the
  * coasts it hits hardest. */
@@ -28,6 +28,14 @@ const WAVE_LEAST_M = 1000;
 /** The least radius of the Meteor shower's brush, m: its craters are some 0.6 of it across each way (meteor.ts), and a
  * crater narrower than a few of the terrain's samples (125 m apart) shows as a dent, not a bowl. */
 const METEOR_LEAST_M = 600;
+/** How hard the Flood tool rains at the brush's centre while held: the depth of liquid it lays on the ground each second, m
+ * (the core's `Act::Rain`), with the names of the three rains; the second the first on. A real cloudburst gives some 100 mm
+ * in an hour; the tool rains a few thousand times harder, so a hold of seconds floods the land. */
+const RAIN_RATES: [string, number][] = [['Heavy', 0.2], ['Violent', 0.6], ['Deluge', 1.5]];
+/** The least radius of the Flood tool's brush, m: a storm cell narrower than the land's samples (125 m) is no storm. */
+const RAIN_LEAST_M = 600;
+/** The Flood tool's hold at least this long, s, rains the least that makes standing water (a tap shows a storm that passes). */
+const RAIN_TAP_S = 1.5;
 /** The depths a lake may have, m under its level (the lowest point of the brush's rim, or a lake it reaches), with their
  * names (a choice shows the depth, its title the name); the second the first on. */
 const LAKE_DEPTHS: [string, number][] = [['Shallow', 2], ['Middle', 5], ['Deep', 15]];
@@ -91,7 +99,7 @@ const soon = (label: string, pic: string, about: string): SoonTool => ({ soon: t
 /** The classes of god mode's tools, with today's tools and those to come, the classes with tools of today first (the
  * list opens on the first); Plants plants one of the world's starting kinds (`kinds`). */
 export function godClasses(kinds: () => StartKind[]): GodClass[] {
-  const [raise, lower, lake, plant, burn, tsunami, meteor] = godTools(kinds);
+  const [raise, lower, lake, plant, burn, tsunami, meteor, flood] = godTools(kinds);
   /** A category with no tools yet. */
   const empty = (label: string, icon: IconName) => ({ label, icon, tools: [] });
   return [
@@ -101,7 +109,7 @@ export function godClasses(kinds: () => StartKind[]): GodClass[] {
     ] },
     { label: 'Destruction', icon: 'bolt', categories: [
       { label: 'Fire', icon: 'fire', tools: [burn, meteor, soon('Volcano', 'volcano', 'A cone that pours lava')] },
-      { label: 'Water', icon: 'lake', tools: [tsunami, soon('Flood', 'flood', 'Rivers and lakes spill over')] },
+      { label: 'Water', icon: 'lake', tools: [tsunami, flood] },
       { label: 'Climate', icon: 'heatwave', tools: [
         soon('Drought', 'climate-drought', 'No rain for a long time'), soon('Heatwave', 'heatwave', 'Days of fierce heat'), soon('Glacial times', 'glacial', 'Cold years, spreading ice'), soon('Tornado & storm', 'storm', 'Wind and heavy rain'),
       ] },
@@ -114,8 +122,8 @@ export function godClasses(kinds: () => StartKind[]): GodClass[] {
   ];
 }
 
-/** Today's tools: Raise and Lower land, Lake, Plants (of the world's starting kinds, `kinds`), Fire, Tsunami and Meteor
- * shower. */
+/** Today's tools: Raise and Lower land, Lake, Plants (of the world's starting kinds, `kinds`), Fire, Tsunami, Meteor
+ * shower and Flood. */
 function godTools(kinds: () => StartKind[]): GodTool[] {
   let row = -1;
   /** The kind Plants plants: the one picked, else the first kind (`FIRST_KIND`) of the world. */
@@ -187,5 +195,17 @@ function godTools(kinds: () => StartKind[]): GodTool[] {
     why: () => '',
     reason: why => (why === UNCHANGED ? 'No crater can be dug here.' : why),
   };
-  return [shape(1), shape(-1), lake, plant, burn, tsunami, meteor];
+  let rain = 1;
+  const flood: GodTool = {
+    icon: 'flood', label: 'Flood', pic: 'flood', ink: '#6f8fb8', code: BRUSH_RAIN, row: () => -1, rate: () => RAIN_RATES[rain][1], tapS: RAIN_TAP_S, storm: true, least: RAIN_LEAST_M,
+    about: 'A storm that drowns the land',
+    hint: 'Hold on the map. A storm builds over it, and rain pours down while you hold. Lakes and rivers spill over and the low land floods. It does not need the sea. Right-drag moves the map.', verb: 'Hold for a storm',
+    why: (p: Probe | null) => (p && p.land <= 0 ? 'This is open water already.' : ''),
+    reason: why => (why === UNCHANGED ? 'No rain can fall here.' : why),
+    setting: () => ({
+      name: 'Rain', look: 'depth', on: rain, pick: i => { rain = i; },
+      choices: RAIN_RATES.map(([name, m]) => ({ label: name, title: `${name}: ${m} m of water a second` })),
+    }),
+  };
+  return [shape(1), shape(-1), lake, plant, burn, tsunami, meteor, flood];
 }

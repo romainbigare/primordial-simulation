@@ -78,6 +78,9 @@ export interface GodTool {
   /** Whether it rains bodies from the sky under the brush while held (meteor.ts `Shower`), each landing a crater; its
    * brush is drawn as its rim alone. */
   shower?: boolean;
+  /** Whether it brings a storm over the brush while held (storm.ts `Storm`: cloud, rain, lightning); the core lays the
+   * deluge with the tool's `rate`. Its brush is drawn as its rim alone. */
+  storm?: boolean;
   /** Of a tool that rains: the core's brush tool that floods the shores where a body strikes liquid (wasm/src/edit.rs
    * `SURGE`). */
   surge?: number;

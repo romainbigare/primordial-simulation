@@ -20,6 +20,8 @@ import { WaveRun, type RunUp, type Shore, type WaveSpec } from './god-wave';
 import { holdButton, mostWhy, radiusText } from './god-controls';
 import { GodMenu } from './god-menu';
 import { Shower, type Meteor } from './meteor';
+import { Storm } from './storm';
+import type { StormSpec } from './brush-storm';
 import type { MeteorSpec } from './brush-meteor';
 
 /** The brush's radii, m (its sizes), and the one it starts at. */
@@ -135,6 +137,10 @@ export class God {
    * view as last drawn, squares (west, north, east, south). */
   meteor: MeteorSpec | null = null;
   private viewed: [number, number, number, number] | null = null;
+  /** The storm of a tool that brings one (`GodTool.storm`), and what it shows, for the GPU to draw (brush-storm.ts; null:
+   * nothing). */
+  private storm: Storm;
+  stormSpec: StormSpec | null = null;
   /** The waves the shower's bodies raised where they struck liquid (null: none yet). */
   private splashes: WaveRun | null = null;
 
@@ -149,6 +155,7 @@ export class God {
       landed: () => { if (this.resting?.tool.shower) this.settleNow(); },
       redraw: () => page.redraw(),
     });
+    this.storm = new Storm({ where: () => this.stroke?.now ?? null, radiusM: () => this.radius, squareM: () => page.squareM(), view: () => this.viewed, redraw: () => page.redraw() });
     this.menu = new GodMenu(page.holdBox, page.panel, classes, this.holdButton, { pick: t => this.pick(t), undo: () => this.undo(), close: () => page.close(), size: m => this.sized(m) });
     this.show();
   }
@@ -159,7 +166,7 @@ export class God {
   /** Put the tool away and forget the place: a new world, or god mode closed. A stroke held ends as a stroke does
    * (`end`) and settles at once, so the core's answers to it come in their turn. */
   reset(): void {
-    this.end(); this.settleNow(); this.shower.clear();
+    this.end(); this.settleNow(); this.shower.clear(); this.storm.clear();
     this.holdButton.classList.remove('held');
     this.probe = null; this.asking = false; this.filling = null;
     this.pick(null);
@@ -173,12 +180,12 @@ export class God {
   }
 
   /** How strong the flash of the blasts is now, 0..1 (jolt.ts). */
-  flash(): number { return this.shower.flash(performance.now()); }
+  flash(): number { const now = performance.now(); return Math.max(this.shower.flash(now), this.storm.flash(now)); }
 
   /** How far the map stands shaken now by the waves that broke and the meteors that landed, css px east and south. */
   shake(): [number, number] {
-    const now = performance.now(), [wx, wy] = this.waves?.shake(now) ?? [0, 0], [mx, my] = this.shower.shake(now), [sx, sy] = this.splashes?.shake(now) ?? [0, 0];
-    return [wx + mx + sx, wy + my + sy];
+    const now = performance.now(), [wx, wy] = this.waves?.shake(now) ?? [0, 0], [mx, my] = this.shower.shake(now), [sx, sy] = this.splashes?.shake(now) ?? [0, 0], [tx, ty] = this.storm.shake(now);
+    return [wx + mx + sx + tx, wy + my + sy + ty];
   }
 
   /** Whether a tool is on. */
@@ -284,6 +291,7 @@ export class God {
     this.at = [x, y]; this.lastWhy = ''; this.note = '';
     const now = performance.now();
     const st: Stroke = this.stroke = { tool: t, last: [x, y, now], began: now, now: [x, y], path: [], waved: now, sent: on?.sent ?? 0, held: 0, frame: 0, waiting: on?.waiting ?? false, covered: 0, added: 0, progress: -1, lit: 0 };
+    if (t.storm) this.storm.begin();
     if (t.shower) { this.frames(st); this.shower.begin(); }
     else if (t.every) { this.launch(st); this.frames(st); }
     else if (t.rate && t.tapS === undefined) st.held = window.setTimeout(() => { if (this.stroke !== st) return; this.frames(st); this.paint(st); }, HOLD_MS);
@@ -352,6 +360,7 @@ export class God {
     if (!st) return;
     clearTimeout(st.held); cancelAnimationFrame(st.frame);
     this.stroke = null;
+    if (st.tool.storm) this.storm.release();
     // (A shower's bodies in the air still land: it settles once the last has, `Shower.landed`.)
     if (st.tool.shower) { this.shower.release(); this.resting = st; if (!this.shower.inAir()) this.settleNow(); return; }
     if (st.tool.rate && st.tool.tapS === undefined && !st.sent) { this.page.redraw(); return; }
@@ -511,13 +520,14 @@ export class God {
     const W = ctx.canvas.clientWidth, H = ctx.canvas.clientHeight;
     this.viewed = [-ox / s, -oy / s, (W - ox) / s, (H - oy) / s];
     this.meteor = this.shower.spec(now, (H / s) * this.page.squareM());
+    this.stormSpec = this.storm.spec(now);
     if (this.trail) drawTrail(ctx, this.trail.at.map(([x, y]) => [ox + x * s, oy + y * s]), this.trail.radius.map(r => (r / this.page.squareM()) * s), this.trail.ink);
     if (t && aim && !this.stroke && (!this.at || this.at[0] !== aim[0] || this.at[1] !== aim[1])) { this.at = aim; this.ask(); }
     if (!t || !this.at) return;
     const why = this.lastWhy || t.why(this.probe), ink = why ? NO_INK : t.ink;
     const [cx, cy] = [ox + this.at[0] * s, oy + this.at[1] * s];
     const r = (this.radius / this.page.squareM()) * s, progress = this.stroke?.progress ?? -1;
-    drawBrush(ctx, cx, cy, r, ink, this.stroke !== null, t.settlesLit === true || t.every !== undefined || t.shower === true, progress);
+    drawBrush(ctx, cx, cy, r, ink, this.stroke !== null, t.settlesLit === true || t.every !== undefined || t.shower === true || t.storm === true, progress);
     // The fire of the heat held, and of a burn that ended till the map's own fire has begun to spread from it. (It
     // flickers: the map's overlay is drawn again at the next frame while it burns.)
     if (this.lingers.till > 0 && now >= this.lingers.till && !this.page.burning()) this.lingers.till = 0;
