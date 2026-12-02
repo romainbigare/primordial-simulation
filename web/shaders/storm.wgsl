@@ -54,17 +54,17 @@ const VEIL_DARK = vec3f(0.14, 0.155, 0.19); const VEIL_LIT = vec3f(0.55, 0.58, 0
 // The cell's shape, in m: its base's height and its top's, at the most and as grown; the radius of its wide base and of
 // its core; how far the core leans downwind at the top, the anvil's length and width, the thickness of the base.
 const BASE_Z = 0.55; const TOP_Z = vec2f(0.8, 1.3); const SLAB_R = 0.85; const CORE_R = 0.5; const LEAN = 0.32;
-const ANVIL = vec2f(1.0, 0.5); const SLAB_THICK = 0.24;
+const ANVIL = vec2f(1.5, 0.8); const CLOUD_SCALE = 1.7; const SLAB_THICK = 0.24;
 // The noise: its first octave's cells are this many radii across; it rises this many cells a second and turns this many
 // radians a second; it erodes the shape by this much.
-const CELL_R = 0.1; const RISE = 0.2; const TURN_RATE = 0.04; const ERODE = 0.16;
+const CELL_R = 0.07; const RISE = 0.2; const TURN_RATE = 0.04; const ERODE = 0.3;
 // The march: this many steps through the cloud's height, this many taps toward the sun, how far each reaches (radii)
 // and how much the cloud there darkens what it lights; and the shadow's march.
 const MARCH = 30; const SUN_STEPS = 3; const SUN_REACH = vec3f(0.03, 0.2, 0.7); const SUN_SHADE = vec3f(5.5, 3.4, 2.6);
 const SHADOW_STEPS = 12; const SHADOW_SLANT = 0.45;
 // The cloud's opacity: a radius of dense cloud this thick (optical depth); the sun's light on it is this many times flat
 // ground's.
-const CLOUD_K = 20.0; const SUN_GAIN = 5.6;
+const CLOUD_K = 20.0; const SUN_GAIN = 3.4;
 // The octaves that show of noise whose cells are `size` m, at `e` m a pixel (the finest no less than 3 pixels), at most `most`.
 fn octaves_of(size: f32, e: f32, most: i32) -> i32 { return clamp(i32(log2(max(size / (3.0 * e), 1.0))) + 1, 1, most); }
 
@@ -72,7 +72,8 @@ fn octaves_of(size: f32, e: f32, most: i32) -> i32 { return clamp(i32(log2(max(s
 fn over(top: vec4f, under: vec4f) -> vec4f { return top + (1.0 - top.a) * under; }
 
 struct Cell {
-  r: f32, zb: f32, zt: f32, rb: f32,
+  // The cloud's radius, m (`CLOUD_SCALE` times the brush's), the brush's radius, where the rain falls, m, the base's height and the top's, and the base's radius.
+  r: f32, rr: f32, zb: f32, zt: f32, rb: f32,
   // The way the wind blows (a unit vector, east and south); how far the cloud grew; how far it has come apart.
   wd: vec2f, grow: f32, decay: f32,
   // The octaves that show.
@@ -81,13 +82,14 @@ struct Cell {
 
 fn cell_of(e: f32) -> Cell {
   var c: Cell;
-  c.r = storm.cell.z;
+  c.rr = storm.cell.z;
+  c.r = CLOUD_SCALE * c.rr;
   c.grow = storm.state.x; c.decay = storm.state.z;
   c.zb = BASE_Z * c.r;
   c.zt = c.r * mix(TOP_Z.x, TOP_Z.y, c.grow);
   c.rb = c.r * (0.45 + 0.55 * c.grow);
   c.wd = normalize(storm.wind.xy + vec2f(1e-3, 0.0));
-  c.oct = octaves_of(CELL_R * c.r, e, 3);
+  c.oct = octaves_of(CELL_R * c.r, e, 4);
   c.seed = i32(storm.cell.w) % 16;
   return c;
 }
@@ -95,7 +97,7 @@ fn cell_of(e: f32) -> Cell {
 // The turret `i` of the core (a dome of the cauliflower top): where its middle is, m from the cell's middle (east, south, up),
 // and its radius, m. The first is the overshooting top at the middle; the rest stand about it, lower and smaller toward
 // the rim, each leaning downwind as it rises, and swelling and sinking a little as the heat boils up.
-const TURRETS = 11; const TURRET_R = vec2f(0.2, 0.46);
+const TURRETS = 15; const TURRET_R = vec2f(0.2, 0.46);
 fn turret(i: i32, c: Cell) -> vec4f {
   let h1 = hash3(vec3i(i, 1, 0), NOISE_K + c.seed) * 0.5 + 0.5;
   let h2 = hash3(vec3i(i, 2, 0), NOISE_K + c.seed) * 0.5 + 0.5;
@@ -108,6 +110,8 @@ fn turret(i: i32, c: Cell) -> vec4f {
   var r = c.r * mix(TURRET_R.x, TURRET_R.y, h3) * mix(0.65, 1.15, u) * (0.35 + 0.65 * c.grow) * boil;
   var z = c.zb + 0.6 * r + (c.zt - c.zb - 1.7 * r) * pow(u, 0.7) * (0.65 + 0.35 * h3);
   if (i == 0) { r = 0.4 * c.r * (0.35 + 0.65 * c.grow); z = c.zt - 0.9 * r; }
+  // (Two more towers of the cluster, nearly as tall.)
+  if (i == 1 || i == 2) { r = 0.27 * c.r * (0.35 + 0.65 * c.grow) * boil; z = c.zt - (1.2 + 0.4 * h3) * r; }
   let up = clamp((z - c.zb) / max(c.zt - c.zb, 1.0), 0.0, 1.0);
   let lean = c.wd * LEAN * c.r * up * up * c.grow;
   return vec4f(vec2f(cos(a), sin(a)) * rho + lean, z, r);
@@ -182,11 +186,13 @@ fn cloud_march(rel: vec2f, c: Cell, jitter: f32) -> vec4f {
       }
       let zr = clamp((z - c.zb) / max(c.zt - c.zb, 1.0), 0.0, 1.0);
       // (The base is dark: the light that reaches it has crossed the whole cloud; the top and the anvil are lit.)
-      let sky = SKY_RGB * mix(0.08, 0.5, zr) * (1.0 - 0.45 * clamp(dens, 0.0, 1.0));
-      let albedo = mix(vec3f(0.7, 0.74, 0.8), vec3f(1.0, 1.0, 1.0), zr);
-      var scatter = albedo * (SUN_RGB * SUN_GAIN * sun * mix(0.35, 1.0, zr) + sky);
+      let sky = SKY_RGB * mix(0.14, 0.7, zr) * (1.0 - 0.45 * clamp(dens, 0.0, 1.0));
+      let albedo = mix(vec3f(0.8, 0.84, 0.9), vec3f(1.0, 1.0, 1.0), zr);
+      // (What stands open to the sky above it is brilliant.)
+      let open = exp(-SUN_SHADE[1] * density_at(P + vec3f(0.0, 0.0, 0.07 * c.r), c, 1, 0.3));
+      var scatter = albedo * (SUN_RGB * SUN_GAIN * (0.7 * sun + 0.3 * open) * mix(0.45, 1.0, zr) + sky);
       // (Deep in the cloud the light is spent: what lies behind the first billows is dark.)
-      scatter *= mix(0.55, 1.0, T);
+      scatter *= mix(0.75, 1.0, T);
       scatter += GLOW_RGB * 16.0 * within(P, c);
       let a = 1.0 - exp(-CLOUD_K * dens * seg / c.rb);
       col += T * a * scatter;
@@ -217,7 +223,7 @@ fn cloud_shadow(rel: vec2f, c: Cell) -> f32 {
 // leans, drifting with the wind and swept by the gust; 0..1.
 fn curtains(g: vec2f, c: Cell, time: f32) -> f32 {
   let along = dot(g, c.wd); let across = dot(g, vec2f(-c.wd.y, c.wd.x));
-  let sweep = vec2f(0.5 * along, across) / (0.12 * c.r) + vec2f(0.0, 0.0) - vec2f(0.45 * time, 0.0);
+  let sweep = vec2f(0.5 * along, across) / (0.12 * c.rr) - vec2f(0.45 * time, 0.0);
   let a = noise(sweep, NOISE_K + 40 + c.seed).x;
   let b = noise(sweep * vec2f(1.7, 3.1) + vec2f(5.3, 1.1), NOISE_K + 60 + c.seed).x;
   return clamp(0.62 + 0.5 * a + 0.28 * b, 0.0, 1.0);
@@ -226,8 +232,8 @@ fn curtains(g: vec2f, c: Cell, time: f32) -> f32 {
 // How heavily the rain falls at a ground point `g` (m from the cell's middle), 0..1: the cell's disc with a ragged edge,
 // its shafts, and the gust.
 fn rain_at(g: vec2f, c: Cell, time: f32) -> f32 {
-  let edge = noise(g / (0.2 * c.r) + vec2f(time * 0.2, 0.0), NOISE_K + 80 + c.seed).x;
-  let disc = 1.0 - ease(0.45, 1.0, length(g) / (SLAB_R * c.rb * 0.95) + 0.18 * edge);
+  let edge = noise(g / (0.2 * c.rr) + vec2f(time * 0.2, 0.0), NOISE_K + 80 + c.seed).x;
+  let disc = 1.0 - ease(0.45, 1.0, length(g) / (0.95 * c.rr * (0.5 + 0.5 * c.grow)) + 0.18 * edge);
   return disc * curtains(g, c, time) * mix(0.8, 1.15, storm.state.w) * storm.state.y;
 }
 
@@ -286,7 +292,7 @@ fn bolt(p: vec2f, k: i32, e: f32, c: Cell) -> vec3f {
   let power = b.z;
   let seed = i32(b.w);
   let strike = b.xy;
-  let flash = power * exp(-length(p - strike) / (0.5 * c.r));
+  let flash = power * exp(-length(p - strike) / (0.5 * c.rr));
   if (f.w > 0.5) { return vec3f(0.0, 0.0, 0.35 * flash); }
   let top = vec2f(f.x, f.y - MAP_VIEW.y * f.z);
   let l = length(strike - top);
@@ -347,7 +353,7 @@ fn drops(p: vec2f, e: f32, wet: f32, time: f32) -> f32 {
   let rel = pix_local - storm.cell.xy;
   var light = vec3f(0.0);
   var cover = vec4f(0.0);
-  let near = clamp(storm.corner.w / (NEAR_VIEW_RADII * c.r), 0.0, 1.0);
+  let near = clamp(storm.corner.w / (NEAR_VIEW_RADII * c.rr), 0.0, 1.0);
   // The bolts: their channels' cores and glow, and their flash on the ground and the rain.
   var flash = 0.0; var channels = 0.0; var glow = 0.0;
   for (var k = 0; k < rolled(i32(storm.corner.z)); k++) {
@@ -365,7 +371,7 @@ fn drops(p: vec2f, e: f32, wet: f32, time: f32) -> f32 {
   cover = over(vec4f(0.0, 0.0, 0.0, min(shade + wet, 0.78)), cover);
 
   // The mist low over the ground about the rain: grey, in billows.
-  let mist_n = 0.5 + 0.5 * noise(rel / (0.12 * c.r) + vec2f(0.2 * time, 0.0), NOISE_K + 140).x;
+  let mist_n = 0.5 + 0.5 * noise(rel / (0.12 * c.rr) + vec2f(0.2 * time, 0.0), NOISE_K + 140).x;
   let mist = clamp(rain * 1.3, 0.0, 1.0) * mist_n * 0.34 * mix(0.08, 1.0, near);
   let mist_rgb = vec3f(0.18, 0.2, 0.23) * (1.0 + 4.0 * flash);
   cover = over(vec4f(mist_rgb * mist, mist), cover);
@@ -382,15 +388,15 @@ fn drops(p: vec2f, e: f32, wet: f32, time: f32) -> f32 {
     let d = rain_at(P, c, time);
     column += d;
     // (The sun reaches the near side of a shaft: the rain beside a lit gap shines.)
-    lit += d * exp(-1.6 * rain_at(P + LIGHT.xy * 0.15 * c.r, c, time));
+    lit += d * exp(-1.6 * rain_at(P + LIGHT.xy * 0.15 * c.rr, c, time));
   }
   column = column / f32(steps);
   lit = lit / f32(steps);
   let veil_thin = mix(0.05, 1.0, ease(1.0, 14.0, e));
   // (Shafts: soft striations along the fall, finer the nearer the view.)
   let fall = normalize(vec2f(lean.x * 0.5 + 0.1, 1.0));
-  let stri = 0.5 + 0.5 * noise(vec2f(dot(pix_local, vec2f(-fall.y, fall.x)) / (0.012 * c.r), dot(pix_local, fall) / (0.12 * c.r) - 0.6 * time), NOISE_K + 170).x;
-  let veil = (1.0 - exp(-4.4 * column * (zr_top / (0.3 * c.r)) * (0.55 + 0.7 * stri))) * veil_thin;
+  let stri = 0.5 + 0.5 * noise(vec2f(dot(pix_local, vec2f(-fall.y, fall.x)) / (0.012 * c.rr), dot(pix_local, fall) / (0.12 * c.rr) - 0.6 * time), NOISE_K + 170).x;
+  let veil = (1.0 - exp(-4.4 * column * (zr_top / (0.3 * c.r)) * (0.3 + 1.1 * stri))) * veil_thin;
   let veil_rgb = mix(VEIL_DARK, VEIL_LIT, clamp(lit / max(column, 0.02), 0.0, 1.0) * 0.8) * (1.0 + 6.0 * flash);
   cover = over(vec4f(veil_rgb * veil, veil), cover);
 
@@ -412,7 +418,7 @@ fn drops(p: vec2f, e: f32, wet: f32, time: f32) -> f32 {
   let at = storm.frame.xy + pix_local;
   let here = fine_at(at, storm.fine);
   let wet_here = select(0.0, 1.0, here.share > 0.0 && fine_ground(here).y > 0.04);
-  let spray = drops(at, e, wet_here, time) * clamp(rain * 1.4, 0.0, 1.0);
+  let spray = drops(at, e, wet_here, time) * clamp(rain * 1.4, 0.0, 1.0) * wet_here * (1.0 - ease(1.5, 4.0, e));
   light += vec3f(0.55, 0.6, 0.66) * spray * 0.55 * mix(0.4, 1.0, near);
 
   // The cloud: its march.

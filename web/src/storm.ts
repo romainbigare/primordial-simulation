@@ -39,8 +39,8 @@ const BOLT_EVERY_MS = 1300, BOLT_LEAST_MS = 450, BOLTS_FROM_GROW = 0.45, TO_GROU
 const STROKES: [number, number][] = [[0, 1], [0.1, 0.7], [0.23, 0.55]];
 const STROKE_S = 0.045, KEEP = 0.16, BOLT_S = 0.5;
 /** A bolt strikes within this share of the cell's radius of its middle (in the view, where the view is narrower); it
- * leaves the cloud this many radii off its strike, at this share of the cell's height; and at most this many show. */
-const STRIKE_RADII = 0.7, LEAVES_RADII = 0.2, LEAVES_Z = 0.32, BOLTS_SHOWN = 4;
+ * leaves the cloud this many of the brush's radii off its strike, this many up (the cloud's base); and at most this many show. */
+const STRIKE_RADII = 0.7, LEAVES_RADII = 0.5, LEAVES_Z = 1.1, BOLTS_SHOWN = 4;
 /** The flash of a bolt: its strength for a bolt that reaches the ground, and for one in the cloud. */
 const FLASH_GROUND = 0.5, FLASH_CLOUD = 0.2;
 /** The rumble after a bolt: it comes this long after, ms (a little more for a farther bolt), shakes the map by this many
