@@ -45,7 +45,7 @@ pub struct Config {
     pub edit_scour: f64,
     /// Thickest ground one surge lays on the land, at its deposit's peak, and the ground an earlier wave of the stroke laid over which the next lays 1/e as much, m (`World::scour`)
     pub edit_deposit_m: f64,
-    /// Depth of a flood's liquid the roots of a stand drown under, m (`edit::surge`)
+    /// Depth of a flood's liquid the roots of a stand drown under, m (`edit::flood`)
     pub edit_drown_m: f64,
     /// Share of the walls of the tall plants a flood or a blast kills that stay dead on their ground, standing or felled (`World::drown`, `World::flatten`)
     pub edit_stand: f64,
@@ -53,8 +53,10 @@ pub struct Config {
     pub edit_sheet_days: f64,
     /// Bed roughness a surge runs over, Manning's n, s/m^(1/3) (`edit::runup`)
     pub edit_roughness: f64,
-    /// Days of roots standing under a flood's liquid in which the share 1 − 1/e of the plants die (`edit::surge`)
+    /// Days of roots standing under a flood's liquid in which the share 1 − 1/e of the plants die (`edit::flood`)
     pub edit_drown_days: f64,
+    /// Days a deluge an edit makes falls over, and its runoff passes a sample in (`edit::rain`)
+    pub edit_storm_days: f64,
     /// Speed setting: a sleeping node that has gained over this share of an amount it held when it fell asleep wakes
     pub wake_share: f64,
     /// Speed setting: the longest a ground or air node's reactions sleep, days (0: every node reacts every step)
@@ -505,7 +507,7 @@ impl Config {
         require(p.h_mix > 0.0 && p.thermocline >= 0.0, || format!("h_mix ({}) must be above 0 and thermocline ({}) not below", p.h_mix, p.thermocline))?;
         require(self.build_years > 0, || format!("build_years ({}) must be above 0", self.build_years))?;
         require(self.edit_top_m >= 0.0 && self.edit_bank_m >= 0.0 && (0.0..f64::INFINITY).contains(&self.edit_wear_years), || format!("edit_top_m ({}), edit_bank_m ({}) and edit_wear_years ({}) must not be below 0, the last finite", self.edit_top_m, self.edit_bank_m, self.edit_wear_years))?;
-        require(self.edit_runup > 0.0 && self.edit_scour >= 0.0 && self.edit_deposit_m >= 0.0 && self.edit_drown_m > 0.0 && (0.0..=1.0).contains(&self.edit_stand) && self.edit_sheet_days > 0.0 && self.edit_roughness > 0.0 && self.edit_drown_days > 0.0, || format!("edit_runup ({}) must be above 0, edit_scour ({}) and edit_deposit_m ({}) must not be below 0, edit_drown_m ({}) above 0, edit_stand ({}) in [0, 1], edit_sheet_days ({}), edit_roughness ({}) and edit_drown_days ({}) above 0", self.edit_runup, self.edit_scour, self.edit_deposit_m, self.edit_drown_m, self.edit_stand, self.edit_sheet_days, self.edit_roughness, self.edit_drown_days))?;
+        require(self.edit_runup > 0.0 && self.edit_scour >= 0.0 && self.edit_deposit_m >= 0.0 && self.edit_drown_m > 0.0 && (0.0..=1.0).contains(&self.edit_stand) && self.edit_sheet_days > 0.0 && self.edit_roughness > 0.0 && self.edit_drown_days > 0.0 && self.edit_storm_days > 0.0, || format!("edit_runup ({}) must be above 0, edit_scour ({}) and edit_deposit_m ({}) must not be below 0, edit_drown_m ({}) above 0, edit_stand ({}) in [0, 1], edit_sheet_days ({}), edit_roughness ({}), edit_drown_days ({}) and edit_storm_days ({}) above 0", self.edit_runup, self.edit_scour, self.edit_deposit_m, self.edit_drown_m, self.edit_stand, self.edit_sheet_days, self.edit_roughness, self.edit_drown_days, self.edit_storm_days))?;
         require(self.skin_m > 0.0 && p.bed_depth > 0.0, || format!("skin_m ({}) and bed_depth ({}) must be above 0", self.skin_m, p.bed_depth))?;
         // The moistest air of a node saturates before the node does, and not when it holds nothing (`seen::saturated`).
         require(self.moist_min > 0.0 && self.moist_min < 1.0, || format!("moist_min ({}) must be above 0 and below 1", self.moist_min))?;
@@ -561,6 +563,7 @@ impl Default for Config {
             edit_sheet_days: 12.0,
             edit_roughness: 0.04,
             edit_drown_days: 7.0,
+            edit_storm_days: 1.0,
             wake_share: 0.05,
             sleep_days: 90,
             chunks: default_chunks(),

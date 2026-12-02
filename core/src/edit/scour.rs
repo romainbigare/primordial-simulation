@@ -7,7 +7,7 @@
 //! scoured is loose ground only, and it goes through the outside node (`take_ground`, `move_ground`) in the amounts it
 //! was taken, substance by substance, so no ground is made or lost.
 
-use super::surge::Flooded;
+use super::flood::Flooded;
 use crate::space::relief::Relief;
 use crate::World;
 use std::collections::BTreeMap;
@@ -22,8 +22,8 @@ fn deposit_shape(u: f64) -> f64 {
 }
 
 impl World {
-    /// The ground under the surge's heads `flooded` scoured and laid. Each flooded sample has a rank u, its height over
-    /// the surface's (1 at the limit of the run-up, 0 on the shore). It is scoured by `Config::edit_scour` × its head ×
+    /// The ground under a flood's heads `flooded` scoured and laid (`World::flood`). Each flooded sample has a rank u
+    /// (`Flooded::rank`: 0 where the flood runs deepest, a surge's shore; 1 at its edge, a surge's limit). It is scoured by `Config::edit_scour` × its head ×
     /// (1 − u) m, no deeper than the loose ground its cell holds lies over it. What that took is laid over the flooded
     /// samples by `deposit_shape` of u, as loose ground of the substances it took (`take_ground`), no thicker than
     /// `Config::edit_deposit_m` at its peak, and on a sample where an earlier wave of the train laid ground L (a surge
@@ -31,13 +31,13 @@ impl World {
     /// of its load on (Goto and others 2011: the sheet of a whole wave train is mostly under a metre), so six waves
     /// lay at most about 2 `edit_deposit_m` on one sample. The rest goes out with the backwash, laid on the floor of
     /// the open liquid it reached `offshore` (samples under the planet's level) by its depth there, the deep floor
-    /// taking the most; where it reached none, all is laid on the land. The samples are then built again over the
+    /// taking the most; where it reached none (a deluge reaches none), all is laid on the land. The samples are then built again over the
     /// ground (`flow::build::reshape`).
     /// Returns what was laid on each land sample, m.
     pub(super) fn scour(&mut self, flooded: &[&Flooded], offshore: &[usize]) -> Vec<(usize, f64)> {
         let s = self.terrain_samples();
         let across = s.across;
-        let rank = |f: &&Flooded| f.surface / f.level;
+        let rank = |f: &&Flooded| f.rank;
         let area = self.mesh.cells().area();
         let mut loose: BTreeMap<usize, f64> = BTreeMap::new();
         let cut: Vec<(usize, f64)> = flooded.iter().filter_map(|f| {

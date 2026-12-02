@@ -132,7 +132,7 @@ pub fn shores(w: &World, cells: &[usize]) -> Option<Vec<(f64, Vec<f64>)>> {
 }
 
 /// A channel a flood's sheet swells under this, m³/s, is left out (`flood_channels`): a rill, not a channel's swell.
-const FLOOD_LEAST_M3S: f64 = 1.0;
+pub(crate) const FLOOD_LEAST_M3S: f64 = 1.0;
 
 /// The channels a flood's sheet swells as it drains (`State::sheet`), by the samples' order: each the terrain's sample
 /// and the channel through it (`Physics::channel`) of what runs there over the year (`World::discharge`) and of the
