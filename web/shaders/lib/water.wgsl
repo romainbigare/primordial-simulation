@@ -163,7 +163,7 @@ const FLOOD_CALM = 0.55;
 // of a metre), and the water's own colour (linear) over a pale shallow bed and in deep water, which it reaches between
 // `FLOOD_DEEP_M` of depth.
 const FLOOD_K = vec3f(1.5, 1.8, 2.5);
-const FLOOD_BODY = vec3f(0.28, 0.215, 0.135); const FLOOD_BODY_DEEP = vec3f(0.15, 0.108, 0.062); const FLOOD_DEEP_M = vec2f(0.5, 6.0);
+const FLOOD_BODY = vec3f(0.25, 0.195, 0.125); const FLOOD_BODY_DEEP = vec3f(0.13, 0.095, 0.056); const FLOOD_DEEP_M = vec2f(0.5, 6.0);
 fn loaded_k(k: vec3f, load: f32) -> vec3f { return k + LOAD_ATTENUATION * load; }
 // The light `deep` that comes back from water too deep to show its bed, carrying `load` g/m³.
 fn loaded_deep(deep: vec3f, load: f32) -> vec3f { return mix(deep, LOADED_WATER, load / (load + LOAD_HALF)); }

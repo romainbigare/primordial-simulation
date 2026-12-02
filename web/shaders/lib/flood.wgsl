@@ -5,8 +5,8 @@
 // of the small waves and of the debris through `water_at` and `surge_at`, which the program that includes it defines over
 // its own textures (wave.wgsl its canvas's, tex.wgsl the map's). Colours in linear light.
 
-// The torrent's lit water, linear, its froth, the dark gaps of the froth, and the ground wetted by it.
-const TORRENT_WATER_RGB = FLOOD_RGB * vec3f(0.67, 0.5, 0.45); const FLOOD_FOAM_RGB = vec3f(0.5, 0.39, 0.27);
+// The torrent's lit water (the sheet's own colours, flood_map.wgsl), linear, its froth, the dark gaps of the froth, and the ground wetted by it.
+const TORRENT_WATER_RGB = 0.6 * FLOOD_BODY + 0.4 * FLOOD_BODY_DEEP; const FLOOD_FOAM_RGB = vec3f(0.5, 0.39, 0.27);
 const FLOOD_GAP_RGB = vec3f(0.04, 0.03, 0.019); const FLOOD_WET_RGB = vec3f(0.03, 0.023, 0.015);
 // The flood water's colour where the sun's light on its surface is `sun` (1 flat), the share of its streaks that are
 // pale `streak` (0..1) and the debris' mats `mats` (0..1) float on it.
@@ -24,7 +24,7 @@ const SEA_M = 8.0; const DEBRIS_M = 1.2; const WAVE_TURN_K = 0.9;
 const FLOOD_MATS = 0.9;
 // From `FAR_E.x` to `.y` m a pixel the torrent's relief fades by `FAR_FLAT`, its colour brightens by `FAR_BRIGHT` and it
 // reflects `FAR_GLOSS` more of the sky.
-const FAR_E = vec2f(2.0, 10.0); const FAR_FLAT = 0.8; const FAR_BRIGHT = 0.6; const FAR_GLOSS = 0.6;
+const FAR_E = vec2f(2.0, 10.0); const FAR_FLAT = 0.8; const FAR_BRIGHT = 0.15; const FAR_GLOSS = 0.6;
 const NOISE_K = 911;
 
 // The turn of `WAVE_TURN_K` radians `k` times, as a matrix (which stands the photograph's slopes in the wave's frame by
@@ -100,7 +100,8 @@ fn flood_lines(rgb: vec3f, q: vec2f, depth: f32, e: f32, speed: f32, mats: f32) 
   let flecks = ease(0.3, 0.8, noise(q / 1.3, NOISE_K + 55).x + 0.5 * noise(q / 0.4, NOISE_K + 56).x * shows_at(0.4, e));
   let lace = ease(-0.25, 0.45, noise(q / 2.2, NOISE_K + 84).x + 0.7 * noise(q / 0.6, NOISE_K + 85).x * shows_at(0.6, e));
   let fringe = (1.0 - ease(SHORE_M.x, SHORE_M.y, depth)) * (0.3 + 0.7 * lace);
-  let foam = clamp(0.12 * slick * flecks + 0.85 * fringe, 0.0, 1.0) * (1.0 - 0.6 * mats);
+  let waterline = (1.0 - ease(0.0, 0.07, depth)) * (0.55 + 0.45 * lace);
+  let foam = clamp(0.12 * slick * flecks + 0.85 * fringe + 0.7 * waterline, 0.0, 1.0) * (1.0 - 0.6 * mats);
   let sticks = ease(0.25, 0.65, noise(q / 0.8, NOISE_K + 86).x + 0.5 * noise(q / 0.27, NOISE_K + 87).x) * shows_at(0.3, e);
   let wrack = (1.0 - ease(SHORE_M.x, 0.45 * SHORE_M.y, depth)) * sticks;
   return mix(mix(rgb, SHORE_FOAM_RGB, foam), SHORE_WRACK_RGB, 0.8 * wrack);

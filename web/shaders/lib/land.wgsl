@@ -511,12 +511,14 @@ fn standing(g: Tiled) -> f32 { return max(g.water.x - g.h, 0.0) * g.water.y; }
 // their weight, ragged by `FLOOD_RAGGED`) the water holds only the hollows, `FLOOD_HOLLOW_M` deeper than the samples'
 // depth at most. Over ground above the surface it is the height over it, m, negative, fading to none past the reach;
 // none (`-NO_LIQUID_M`) where no flooded sample holds the point.
-const FLOOD_HOLLOW_M = 0.8; const FLOOD_REACH = vec2f(0.1, 0.5); const FLOOD_RAGGED = 0.3; const FLOOD_RAGGED_M = 60.0;
+const FLOOD_SWASH_M = vec2f(0.08, 0.04); const FLOOD_HOLLOW_M = 0.8; const FLOOD_REACH = vec2f(0.1, 0.5); const FLOOD_RAGGED = 0.3; const FLOOD_RAGGED_M = 60.0;
 fn flood_over(at: vec2f, h: f32) -> f32 {
   let f = flood_level(at);
   if (f.z <= 0.0) { return -NO_LIQUID_M; }
   let reach = ease(FLOOD_REACH.x, FLOOD_REACH.y, f.z + FLOOD_RAGGED * noise(at / FLOOD_RAGGED_M, 17).x);
-  let over = f.x - h;
+  // (The swash and the wrack lift and drop the surface by a few centimetres, at every scale from metres to decimetres: the
+  // waterline wanders where the ground is smooth.)
+  let over = f.x - h + FLOOD_SWASH_M.x * noise(at / 5.0, 110).x + FLOOD_SWASH_M.y * noise(at / 1.3, 111).x;
   if (over >= 0.0) { return min(over, f.y + FLOOD_HOLLOW_M) * reach; }
   return over - FLOOD_WET_M * (1.0 - reach);
 }
