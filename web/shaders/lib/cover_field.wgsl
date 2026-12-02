@@ -322,6 +322,13 @@ const NOT_LOW_LEAST_M = -9000.0; const LOW_REACH_M = 400.0; const LOW_SLOPE_LEAS
 fn low_inside(level: f32, g: vec3f, side: f32) -> f32 {
   return clamp((level - g.x) / max(length(g.yz), LOW_SLOPE_LEAST), -LOW_REACH_M, LOW_REACH_M) / side;
 }
+// Whether the cell of square `c` (held on the map) is the sea's (land.wgsl `state_on`: its air's fall marked under
+// none), holds no cover, or holds a flood patch (`NOT_LOW_LEAST_M`).
+fn drowned_or_dry(c: vec2i) -> bool {
+  let at = clamp(c, vec2i(0), vec2i(land.map.yz) - 1);
+  let b = textureLoad(cover_field_tex, at, PLACES_LAYER + 1, 0);
+  return cell(GROUND, at).z < 0.0 || textureLoad(cover_field_tex, at, LAND_LAYER, 0).x <= 0.0 || b.z > NOT_LOW_LEAST_M || b.w > NOT_LOW_LEAST_M;
+}
 struct PatchAt { cell: vec2i, which: i32, share: f32, step: vec2i, across: vec2f, second: f32, near: f32 }
 fn patch_of(at: vec2f, e: f32, cells: bool) -> PatchAt {
   let side = land.map.x;
@@ -377,6 +384,12 @@ fn patch_of(at: vec2f, e: f32, cells: bool) -> PatchAt {
     inside = max(inside, deep);
   }
   if (inside * side <= -2.0 * PATCH_EDGE_M) { return out; }
+  // (A point under a flood patch's level is its own cell's along an axis whose cell across holds no land, or a flood
+  // patch of its own: the drowned ground runs on to the shore and across the cells' edge, as the core lays it
+  // (`inside::patch_ground`), and does not thin out to the cell across's living rest.)
+  if ((low1 || low2) && inside > 0.0) {
+    out.across *= vec2f(select(1.0, 0.0, drowned_or_dry(q + vec2i(out.step.x, 0))), select(1.0, 0.0, drowned_or_dry(q + vec2i(0, out.step.y))));
+  }
   out.which = select(1, 2, t > 0.5);
   let own = clamp(1.0 - 2.0 * out.across, vec2f(0.0), vec2f(1.0));
   let both = meet(at, e, inside * side, PATCH_EDGE_M, 1.0, 0.0, 0.0, 2.0 * PATCH_EDGE_M, PATCH_NOISE) * own.x * own.y;
