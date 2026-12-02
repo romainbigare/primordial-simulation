@@ -108,5 +108,5 @@ fn flood_over_water(water: vec3f, bed: vec3f, p: Spot) -> vec3f {
   rgb = mix(rgb, FLOOD_FOAM_RGB * (0.55 + 0.2 * sky), 0.3 * foam);
   rgb = mix(rgb, FLOOD_WOOD_RGB * (0.5 + 3.0 * sticks), 0.85 * raft);
   // (Over its last centimetres the water is the lake's film over the ground: `water`.)
-  return mix(water, flood_lines(rgb, p.at, p.depth, p.e, 0.1, max(foam, raft)), ease(0.0, FILM_M, p.depth));
+  return mix(water, flood_lines(rgb, p.at, p.depth, p.e, 0.1, max(foam, raft), flood_rise(p.slope / earth.look.x, p.e)), ease(0.0, FILM_M, p.depth));
 }

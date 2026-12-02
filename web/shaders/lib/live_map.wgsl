@@ -16,6 +16,19 @@ const STONED_PX = vec2f(2.0, 4.0);
 // The edge of standing liquid is found from how fast its depth changes across the ground, the ground's slope: no slower
 // than this (rise over run), so on flat ground the edge still lies within a pixel's footprint where the depth crosses.
 const SHORE_RISE_LEAST = 1e-3;
+// A sheet's edge is soft over `FLOOD_EDGE_PX` pixels: the water fades into the wet ground over that many pixels of the
+// ground's rise, not over a fixed depth, so it is a few pixels wide from far and sharp near. The ground beside it is
+// wet and dark over `FLOOD_HALO_PX` pixels at least.
+const FLOOD_EDGE_PX = 3.0; const FLOOD_HALO_PX = 6.0;
+// How much a sheet's surface rises over the ground across a pixel at its edge, m: the slope (at least `SHORE_RISE_LEAST`)
+// times the pixel's side `e`, m.
+fn flood_rise(slope: f32, e: f32) -> f32 { return max(slope, SHORE_RISE_LEAST) * e; }
+// The share of a pixel at a sheet's edge that is water, 0..1, where the sheet is `sheet` m over the ground and the surface
+// rises `rise` m across the pixel: the sheet shows as water from `FLOOD_FILM_M + FILM_M`, and fades in across `FLOOD_EDGE_PX` pixels.
+fn flood_cover(sheet: f32, rise: f32) -> f32 {
+  let half = 0.5 * FLOOD_EDGE_PX * rise;
+  return ease(FLOOD_FILM_M + FILM_M - half, FLOOD_FILM_M + FILM_M + half, sheet);
+}
 // The relief moves the ground's height fully on ground drawn this steep (rise over run), less on gentler, and none
 // under standing liquid deeper than `RELIEF_UNDER_M` (each of its knobs drew a round shoal in clear water, in rows along
 // the coast; the colour sways the bed's depth instead, water.wgsl `bed_sway`).
@@ -191,6 +204,8 @@ fn land_spots(at: vec2f, e: f32) -> Spots {
   // (Its level against the ground with all its relief, whatever the slope: the sheet's shore follows every bump.)
   let sheet = flood_over(at, tiled.h + fine.h);
   let flooded = ease(FILM_M, 4.0 * FILM_M, sheet);
+  let flood_rim = flood_rise(length(tiled.slope), e);
+  let flood_soft = flood_cover(sheet, flood_rim);
   q *= 1.0 - flooded;
   banks = banks_of(q);
   let mouth = through_band(g, e);
@@ -205,7 +220,7 @@ fn land_spots(at: vec2f, e: f32) -> Spots {
   p.over = st.over;
   p.sea = surface.w;
   // A surge's sheet is the land's own flood, not the sea's: thick with the mud it scoured (`FLOOD_LOAD_G`).
-  if (st.flood > 0.0 && st.flood >= st.depth) { p.sea = 0.0; p.over = 0.0; p.load = max(p.load, FLOOD_LOAD_G); }
+  if ((st.flood > 0.0 || flood_soft > 0.0) && st.flood >= st.depth) { p.sea = 0.0; p.over = 0.0; p.load = max(p.load, FLOOD_LOAD_G); }
   p.wet = st.wet;
   p.filled = st.filled;
   p.t = st.t;
@@ -219,7 +234,7 @@ fn land_spots(at: vec2f, e: f32) -> Spots {
   p.ground = surface.xyz;
   // The debris line a flood left (core `flood`): piled wood and wrack, grey, over mud, in heaps along the limit of its run-up.
   let wrack = flood_at(at).y;
-  if (st.depth <= 0.0) { p.ground *= 1.0 - SHEET_WET_DARK * ease(-SHEET_WET_M, 0.0, sheet); }
+  if (st.depth <= 0.0) { p.ground *= 1.0 - SHEET_WET_DARK * ease(-max(SHEET_WET_M, FLOOD_HALO_PX * flood_rim), 0.0, sheet); }
   if (wrack > 0.0 && st.depth <= 0.0) { p.ground = mix(p.ground, wrack_colour(at, e), wrack_cover(wrack, at, e)); }
   // In the Earth view a thin soil shows the colour of the bed it is broken from (a residual soil, worldgen::terrain):
   // the cells' soil is a mean over kilometres, the bed's make is the samples'.
@@ -308,7 +323,9 @@ fn land_spots(at: vec2f, e: f32) -> Spots {
   // The depth less the film, signed (under the ground drawn: minus its height over the level, as the share of the point
   // that is the ponds' weighs it), over the depth's change across a pixel.
   let signed = st.depth - min(st.over, NO_LIQUID_M) * g.water.y - FILM_M;
-  let pool = select(0.0, tent(signed / (max(length(g.slope) * g.water.y, SHORE_RISE_LEAST) * e)), g.water.y > 0.0);
+  var pool = select(0.0, tent(signed / (max(length(g.slope) * g.water.y, SHORE_RISE_LEAST) * e)), g.water.y > 0.0);
+  // The edge of a surge's sheet is soft over a few pixels (land.wgsl `flood_cover`), drawn as the ponds' edge is.
+  if (pool <= 0.0 && flood_soft > 0.0 && flood_soft < 1.0) { pool = flood_soft; }
   // The marks of fire on dry ground: its burn scars and the plants they took (burn.wgsl).
   p = burnt_spot(p);
   var out = Spots(p, p, 0.0, pool, vec3f(0.0), vec2f(0.0), vec2f(0.0), 0.0, laid.horizon, vec2f(fine.knob.x, fine.knob.y * e), tone_of(place.n), fine.fold, fine.rill, 0.0);
