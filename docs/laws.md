@@ -211,7 +211,10 @@ potential energy of where they lie, so the books close.
      centre, ℓ the flood's spread about it), so most land on the limit nearest them (Szczuciński 2012). They go
      through the outside node from the ground of the cell they died on to the ground of the cell they are laid on,
      substance by substance.
-  5. **The liquid is laid and stands** (`flow::lay_sheet`): each cell takes the volume of the heads over its samples,
+  5. **The liquid is laid and stands**. What stands in a closed hollow (a pond with a pass: a crater, a dug basin) is
+     poured into the hollow's body (`World::fill_hollows`, `pour_pond`) to the highest level the flood stands at over its
+     samples or its pass, the lower: the hollow keeps it, and it leaves by soaking in and by the air only. The rest is
+     laid as a sheet (`flow::lay_sheet`): each cell takes the volume of the heads over its other samples,
      less what an earlier surge's sheet still holds there (it stands under this one's level already: waves one after
      another raise the level, not stack their depths), from the outside node, at its ground temperature. The pores
      fill first, and what stands over them stays over the ground as a **sheet** (`State::sheet`, saved, m³ a cell), at a level over the cell's ground by its own curve

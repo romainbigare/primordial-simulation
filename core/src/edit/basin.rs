@@ -163,7 +163,8 @@ impl World {
         // from the basin once it settled.)
         let mut from = f64::NEG_INFINITY;
         for _ in 0..=TOP_UPS {
-            let more = filled && self.pour_pond(pond, liquid, from);
+            let pass = self.terrain_samples().ponds[pond as usize].level;
+            let more = filled && self.pour_pond(pond, liquid, (from, pass), true);
             crate::flow::settle(self);
             if !more {
                 break;
@@ -175,20 +176,19 @@ impl World {
     }
 
     /// The key liquid `liquid` poured into each cell's part of pond `pond`, in one pour (`flow::pour`): over each of its
-    /// samples to the pond's level from its ground or from the level `from` where higher, and what the pores of the
+    /// samples to the level `level` (the pond's pass or lower) from its ground or from the level `from` where higher, and where `floor_dry` what the pores of the
     /// ground that covers lack to be full, which they take first (`flow::pores_lack`, under the pond's samples in the
     /// cell: so it stands that deep over a dry floor too), m³, from the outside node at each cell's ground temperature,
     /// liquid (`put_liquid`). Whether it poured more than `TOP_UP_SHARE` of the pond's room over its floor.
-    fn pour_pond(&mut self, pond: u32, liquid: usize, from: f64) -> bool {
+    pub(super) fn pour_pond(&mut self, pond: u32, liquid: usize, (from, level): (f64, f64), floor_dry: bool) -> bool {
         let s = self.terrain_samples();
-        let level = s.ponds[pond as usize].level;
         let (mut by, mut room): (BTreeMap<usize, f64>, f64) = (BTreeMap::new(), 0.0);
         for (i, l) in self.map.leaves().iter().enumerate() {
             let members: Vec<usize> = l.split(SAMPLE_DEPTH.max(l.depth)).map(|f| s.index(&f)).filter(|&k| s.pond[k] == pond).collect();
             room += members.iter().map(|&k| (level - s.h[k]).max(0.0) * s.area(k)).sum::<f64>();
             let stands: f64 = members.iter().map(|&k| (level - s.h[k].max(from)).max(0.0) * s.area(k)).sum();
             let covers: f64 = members.iter().filter(|&&k| s.h[k].max(from) < level).map(|&k| s.area(k)).sum();
-            let v = stands + crate::flow::pores_lack(self, i, covers);
+            let v = stands + if floor_dry { crate::flow::pores_lack(self, i, covers) } else { 0.0 };
             if v > 0.0 {
                 by.insert(i, v);
             }

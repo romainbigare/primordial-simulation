@@ -1115,3 +1115,33 @@ fn a_deluge_inland_floods_swells_the_channels_drowns_by_depth_and_drains() {
     }
     assert!(depth(&w) < 0.1 * first, "the sheet is {} m deep after three months, {first} m at first", depth(&w));
 }
+
+/// A closed hollow keeps the liquid a flood leaves in it (`World::flood`): a deluge that falls on a crater (an impact
+/// cut in the inland ground, a pond with a pass) stands in the crater's body, not as a sheet that runs off the cell: of
+/// what fell inside its rim the body holds most right after, and as much a month after (it only gains from what runs
+/// into it), and the books are kept.
+#[test]
+fn a_deluge_leaves_its_liquid_in_the_crater_it_falls_in() {
+    let mut w = small_world();
+    let i = inland(&w);
+    let place = centre_of(&w, floor_of(&w, i));
+    let r = 0.15 * w.map.side;
+    assert_eq!(w.edit(&[Edit { place, act: Act::Impact { radius_m: r, depth_m: 0.4 * r } }]), [true]);
+    w.settle();
+    let s = w.terrain_samples();
+    let pond = s.pond[floor_of(&w, i)];
+    assert!(pond != pcore::space::network::NONE && s.ponds[pond as usize].pass != pcore::space::network::NONE, "the crater is no closed hollow");
+    let rim = disc_samples(&w, place, r);
+    let (depth, brush) = (1.0, 2.0 * r);
+    let fell: f64 = disc_samples(&w, place, brush).iter().filter(|k| rim.contains(k)).map(|&k| depth * pcore::edit::falloff(w.map.length(pcore::space::terrain::SAMPLE_DEPTH) * ((k % s.across) as f64 + 0.5 - place[0] * (s.across / w.map.w) as f64).hypot((k / s.across) as f64 + 0.5 - place[1] * (s.across / w.map.w) as f64) / brush) * s.area(k)).sum();
+    drop(s);
+    let held = |w: &World| w.pools().iter().find(|p| p.pond == pond as usize).map_or(0.0, |p| p.volume);
+    let books = Books::now(&w);
+    assert_eq!(w.edit(&[Edit { place, act: Act::Rain { radius_m: brush, depth_m: depth } }]), [true]);
+    books.assert_kept(&w, 1e-9);
+    w.settle();
+    let now = held(&w);
+    assert!(now > 0.2 * fell, "the crater holds {now} m3 of the {fell} m3 that fell in it");
+    pcore::step(&mut w);
+    assert!(held(&w) > 0.8 * now, "the crater holds {} m3 a month after, {now} m3 at first", held(&w));
+}
