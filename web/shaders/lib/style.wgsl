@@ -295,7 +295,7 @@ fn standing_painted(bed: vec3f, depth: f32, g: vec2f, hidden: f32, sea: f32, o: 
 // lies over the point, the column seen as deep as the map draws it on the flat ground the plants stand on
 // (`standing_seen`, `shore_rim`): a shallow root shows dimly, one near the bed takes the bed's look and the water's
 // colour; where it meets the surface, within `e` m of height (a pixel), lighter by `WATERLINE` of the sky's light (the
-// surface's ring about a stem).
+// surface's ring about a stem, `waterline_ring`).
 const WATERLINE = 0.25;
 fn seen_in_liquid(c: vec3f, depth: f32, height: f32, e: f32) -> vec3f {
   if (depth <= 0.0) { return c; }
@@ -305,18 +305,29 @@ fn seen_in_liquid(c: vec3f, depth: f32, height: f32, e: f32) -> vec3f {
     let column = standing_seen(depth, shore_rim(depth, 0.0, e, LAKE_RIM_M));
     seen = standing_painted(BED_SHOWN * c, column * min(below / depth, 1.0), vec2f(0.0), 0.0, 0.0, clear_inland(), 0.0);
   }
-  return seen + WATERLINE * SKY * (1.0 - smoothstep(0.0, e, abs(below)));
+  return seen + waterline_ring(depth, below, e) * SKY;
 }
-// The same where the liquid is a flood's sheet (`FLOOD_K`, `FLOOD_BODY`): under the surface a point is seen through the
-// silt into the water's colour, and where it meets the surface a ring of the sky's light.
-fn flood_wade(c: vec3f, depth: f32, height: f32, e: f32) -> vec3f {
+// The share of the sky's light the surface's ring lays about a stem, where a point lies `below` m under a surface `depth` m
+// over the foot, within `e` m of it. A ring shows from a few pixels of depth on: over the foot of a stem in less, it is
+// the stem's own foot row that it would light, a line across the sprite's width.
+fn waterline_ring(depth: f32, below: f32, e: f32) -> f32 {
+  return WATERLINE * (1.0 - smoothstep(0.0, e, abs(below))) * smoothstep(e, 3.0 * e, depth);
+}
+// The same where the liquid is a flood's sheet (`FLOOD_K`): the colour of a point under its surface, and how much of the
+// water drawn behind it that colour hides. Under the surface a point is seen through the silt: it keeps what the silt lets
+// through (Beer-Lambert) and the rest is the sheet's own colour behind it, as drawn there, so a trunk fades into the
+// water about it and is cut by no flat edge; where it meets the surface lies a ring of the sky's light.
+fn flood_wade(c: vec3f, depth: f32, height: f32, e: f32) -> vec4f {
   let below = depth - height;
+  let ring = waterline_ring(depth, below, e);
   var seen = c;
+  var hides = 1.0;
   if (below > 0.0) {
     let t = exp(-2.0 * FLOOD_K * below);
-    seen = c * t + FLOOD_BODY * (1.0 - t);
+    hides = dot(t, vec3f(1.0 / 3.0));
+    seen = c * t / hides;
   }
-  return seen + WATERLINE * SKY * (1.0 - smoothstep(0.0, e, abs(below)));
+  return vec4f(seen + ring * SKY, max(hides, ring));
 }
 
 // The foam over water `depth` m deep at `at` where the bed rises at `slope` (rise over run), seen at `e` m a pixel: its
