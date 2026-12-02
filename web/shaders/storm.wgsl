@@ -49,7 +49,7 @@ const SUN_RGB = vec3f(1.0, 0.95, 0.88); const SKY_RGB = vec3f(0.5, 0.58, 0.72);
 // The light of a bolt: its channel's core and its glow, linear.
 const BOLT_RGB = vec3f(1.0, 0.96, 0.9); const GLOW_RGB = vec3f(0.5, 0.6, 1.0);
 // What the rain's veil reflects in the cloud's dark and where the sun reaches it, linear.
-const VEIL_DARK = vec3f(0.14, 0.155, 0.19); const VEIL_LIT = vec3f(0.55, 0.58, 0.64);
+const VEIL_DARK = vec3f(0.09, 0.1, 0.13); const VEIL_LIT = vec3f(0.36, 0.38, 0.44);
 
 // The cell's shape, in m: its base's height and its top's, at the most and as grown; the radius of its wide base and of
 // its core; how far the core leans downwind at the top, the anvil's length and width, the thickness of the base.
@@ -78,6 +78,8 @@ struct Cell {
   wd: vec2f, grow: f32, decay: f32,
   // The octaves that show.
   oct: i32, seed: i32,
+  // The metres a pixel takes.
+  e: f32,
 }
 
 fn cell_of(e: f32) -> Cell {
@@ -91,6 +93,7 @@ fn cell_of(e: f32) -> Cell {
   c.wd = normalize(storm.wind.xy + vec2f(1e-3, 0.0));
   c.oct = octaves_of(CELL_R * c.r, e, 4);
   c.seed = i32(storm.cell.w) % 16;
+  c.e = e;
   return c;
 }
 
@@ -135,8 +138,9 @@ fn shape_of(P: vec3f, c: Cell, under: f32) -> f32 {
   let along = dot(P.xy - lean, c.wd) - 0.75 * c.r * grown;
   let across = dot(P.xy - lean, vec2f(-c.wd.y, c.wd.x));
   // (Its edge ragged and its body fibrous: noise stretched along the wind.)
-  let fibre = noise(vec2f(along / (0.5 * c.r), across / (0.05 * c.r)), NOISE_K + 90 + c.seed).x * 0.5 + 0.5 * noise(vec2f(along / (0.2 * c.r), across / (0.35 * c.r)), NOISE_K + 91 + c.seed).x;
-  let plate = (1.0 - length(vec2f(along / (ANVIL.x * c.r * grown + 1.0), across / (ANVIL.y * c.r * grown + 1.0))) + 0.22 * fibre) * 1.6;
+  // (Fibres along the wind, none finer than a few pixels: a finer streak would only grain.)
+  let fibre = noise(vec2f(along / (0.5 * c.r), across / max(0.05 * c.r, 5.0 * c.e)), NOISE_K + 90 + c.seed).x * 0.45 + 0.2 * noise(vec2f(along / (0.7 * c.r), across / max(0.02 * c.r, 4.0 * c.e)), NOISE_K + 92 + c.seed).x + 0.3 * noise(vec2f(along / (0.2 * c.r), across / (0.35 * c.r)), NOISE_K + 91 + c.seed).x;
+  let plate = (1.0 - length(vec2f(along / (ANVIL.x * c.r * grown + 1.0), across / (ANVIL.y * c.r * grown + 1.0))) + 0.3 * fibre) * 1.6;
   let za = c.zt - 0.32 * c.r;
   let anvil = min(plate, min((P.z - (za - 0.05 * c.r)) / (0.04 * c.r), (za + 0.04 * c.r - P.z) / (0.04 * c.r)));
   return max(core, max(0.8 * slab, anvil)) - 1.5 * c.decay;
@@ -205,7 +209,7 @@ fn cloud_march(rel: vec2f, c: Cell, jitter: f32) -> vec4f {
 
 // The cloud's shadow on the ground at `rel` (m from the cell's middle), 0..1: the sun's ray from there up through the cloud,
 // the sun taken `SHADOW_SLANT` of as far from the vertical as it is, so the shade lies mostly under the cell.
-fn cloud_shadow(rel: vec2f, c: Cell) -> f32 {
+fn cloud_shadow(rel: vec2f, c: Cell, jitter: f32) -> f32 {
   let slant = LIGHT.xy / LIGHT.z * SHADOW_SLANT;
   let reach = (SLAB_R * c.rb + 1.0 * c.r) + (ANVIL.x + 0.75) * c.r * ease(0.4, 0.95, c.grow) + length(slant) * c.zt;
   if (length(rel) > reach) { return 0.0; }
@@ -213,10 +217,30 @@ fn cloud_shadow(rel: vec2f, c: Cell) -> f32 {
   let seg = dz / LIGHT.z * SHADOW_SLANT;
   var tau = 0.0;
   for (var s = 0; s < rolled(SHADOW_STEPS); s++) {
-    let z = (f32(s) + 0.5) * dz;
+    let z = (f32(s) + jitter) * dz;
     tau += density_at(vec3f(rel + slant * z, z), c, 2, 0.4 + 0.9 * z / c.zt) * seg;
   }
   return (1.0 - exp(-CLOUD_K * tau / c.rb)) * (1.0 - storm.wind.w);
+}
+
+// How far a drop's path leans over the ground for each m of height (m, east and south), and the way a streak of the fall
+// lies on the map: up the screen, a little to the east with the wind.
+fn rain_lean() -> vec2f { return storm.wind.xy * (0.5 / 9.0); }
+fn fall_dir() -> vec2f { let l = rain_lean(); return normalize(vec2f(l.x, l.y - MAP_VIEW.y)); }
+
+// The grain of a veil of rain at map point `p` (m): noise stretched along the fall and drifting down it, in octaves of
+// stripes `w0` m across, half that, and so on, only those wider than a few pixels at `e` m a pixel; -1..1 about.
+const GRAIN_LONG = 9.0; const GRAIN_OCTAVES = 6;
+fn rain_grain(p: vec2f, e: f32, w0: f32, time: f32, seed: i32) -> f32 {
+  let fall = fall_dir();
+  let across = dot(p, vec2f(-fall.y, fall.x)); let along = dot(p, fall);
+  var s = 0.0; var amp = 1.0; var w = w0;
+  for (var i = 0; i < rolled(GRAIN_OCTAVES); i++) {
+    let shown = ease(1.2 * e, 2.8 * e, w);
+    s += amp * shown * noise(vec2f(across / w, along / (w * GRAIN_LONG) + time * (0.5 + 0.25 * f32(i))), NOISE_K + 170 + i + seed).x;
+    amp *= 0.72; w *= 0.5;
+  }
+  return s * 0.6;
 }
 
 // Noise of the rain's weight over the ground at `g` (m from the cell's middle): shafts stretched along the way the rain
@@ -319,13 +343,14 @@ fn bolt(p: vec2f, k: i32, e: f32, c: Cell) -> vec3f {
 }
 
 // The drops that strike the ground, small rings on water (`wet` 1) and a puff of spray on land, at ground point `p` (m from
-// the map's corner): in cells fixed to the world, each `SPLASH_PX` pixels across; their light, 0..1 about.
-const SPLASH_PX = 16.0;
+// the map's corner): in cells of `SPLASH_M` m fixed to the world; their light, 0..1 about. Only near views draw them (a
+// ring is a hand's breadth).
+const SPLASH_M = 0.5;
 fn drops(p: vec2f, e: f32, wet: f32, time: f32) -> f32 {
-  let size = SPLASH_PX * e;
   var s = 0.0;
+  let w = max(0.02, 1.1 * e);
   for (var layer = 0; layer < 2; layer++) {
-    let q = p / size + vec2f(0.37, 0.61) * f32(layer);
+    let q = p / SPLASH_M + vec2f(0.37, 0.61) * f32(layer);
     let id = floor(q);
     let f = fract(q) - 0.5;
     let r1 = noise(id * 0.713 + vec2f(1.3, 2.9) * f32(layer + 1), NOISE_K + 120).x * 0.5 + 0.5;
@@ -333,11 +358,11 @@ fn drops(p: vec2f, e: f32, wet: f32, time: f32) -> f32 {
     let r3 = noise(id * 2.217 + vec2f(4.1, 8.3) * f32(layer + 1), NOISE_K + 122).x * 0.5 + 0.5;
     let age = fract(time * (0.9 + 0.5 * r1) + r2);
     let at = (vec2f(r2, r3) - 0.5) * 0.25;
-    let d = length(f - at) * SPLASH_PX;
+    let d = length(f - at) * SPLASH_M;
     // (On water: a ring that grows and fades. On land: a small flash of spray that is gone at once.)
-    let ring_r = 0.5 + 6.0 * age;
-    let ring = exp(-pow(d - ring_r, 2.0) / 0.9) * (1.0 - age) * (1.0 - age);
-    let puff = exp(-d * d / 1.6) * (1.0 - ease(0.0, 0.18, age)) * 0.6;
+    let ring_r = 0.03 + 0.2 * age;
+    let ring = exp(-pow(d - ring_r, 2.0) / (w * w)) * (1.0 - age) * (1.0 - age);
+    let puff = exp(-d * d / (3.0 * w * w)) * (1.0 - ease(0.0, 0.18, age)) * 0.6;
     s += select(puff, ring, wet > 0.5) * select(0.0, 1.0, r3 < 0.6);
   }
   return s;
@@ -366,7 +391,9 @@ fn drops(p: vec2f, e: f32, wet: f32, time: f32) -> f32 {
 
   // The ground: its shade under the cloud, and its wet dark under the rain.
   let rain = rain_at(rel, c, time);
-  let shade = cloud_shadow(rel, c) * 0.85 * storm.state.x;
+  // (The shadow's steps move from pixel to pixel, so the lumps of the base cast no layered edges.)
+  let ign = fract(52.9829189 * fract(dot(v.px, vec2f(0.06711056, 0.00583715))));
+  let shade = cloud_shadow(rel, c, ign) * 0.85 * storm.state.x;
   let wet = 0.2 * smoothstep(0.0, 0.5, rain);
   cover = over(vec4f(0.0, 0.0, 0.0, min(shade + wet, 0.78)), cover);
 
@@ -377,7 +404,7 @@ fn drops(p: vec2f, e: f32, wet: f32, time: f32) -> f32 {
   cover = over(vec4f(mist_rgb * mist, mist), cover);
 
   // The rain: marched through the heights under the base, each step's shaft shifted along the wind with its height.
-  let lean = (storm.wind.xy / 9.0) * 0.5;
+  let lean = rain_lean();
   let zr_top = c.zb + 0.05 * c.r;
   let steps = 8;
   var column = 0.0;
@@ -392,12 +419,11 @@ fn drops(p: vec2f, e: f32, wet: f32, time: f32) -> f32 {
   }
   column = column / f32(steps);
   lit = lit / f32(steps);
-  let veil_thin = mix(0.05, 1.0, ease(1.0, 14.0, e));
-  // (Shafts: soft striations along the fall, finer the nearer the view.)
-  let fall = normalize(vec2f(lean.x * 0.5 + 0.1, 1.0));
-  let stri = 0.5 + 0.5 * noise(vec2f(dot(pix_local, vec2f(-fall.y, fall.x)) / (0.012 * c.rr), dot(pix_local, fall) / (0.12 * c.rr) - 0.6 * time), NOISE_K + 170).x;
-  let veil = (1.0 - exp(-4.4 * column * (zr_top / (0.3 * c.r)) * (0.3 + 1.1 * stri))) * veil_thin;
-  let veil_rgb = mix(VEIL_DARK, VEIL_LIT, clamp(lit / max(column, 0.02), 0.0, 1.0) * 0.8) * (1.0 + 6.0 * flash);
+  let veil_thin = mix(0.65, 1.0, ease(0.5, 6.0, e));
+  // (Soft curtains streaked along the fall, finer the nearer the view, drifting down it.)
+  let stri = clamp(1.0 + 1.3 * rain_grain(pix_local, e, max(5.0 * e, 0.04 * c.rr), time, c.seed), 0.1, 2.3);
+  let veil = (1.0 - exp(-1.2 * column * (zr_top / (0.3 * c.r)) * stri)) * veil_thin;
+  let veil_rgb = mix(VEIL_DARK, VEIL_LIT, clamp(lit / max(column, 0.02), 0.0, 1.0) * 0.55) * (1.0 + 3.0 * flash);
   cover = over(vec4f(veil_rgb * veil, veil), cover);
 
   // The streaks: three layers of falling drops, each finer and fainter the farther it is, on top of the veil; the gust bends them.
@@ -410,7 +436,7 @@ fn drops(p: vec2f, e: f32, wet: f32, time: f32) -> f32 {
   drops_seen += 0.7 * streaks(q, normalize(vec2f(lean_px * 1.05, 1.0)), 3.8 * dpr, 28.0 * dpr, 980.0 * dpr, column * 0.9, NOISE_K + 210, time);
   drops_seen += 0.9 * streaks(q, normalize(vec2f(lean_px * 1.1, 1.0)), 6.5 * dpr, 52.0 * dpr, 1250.0 * dpr, column * 0.55, NOISE_K + 220, time);
   // (From afar a streak is under a pixel: it only grains the veil, so it fades out.)
-  let streak_a = clamp(drops_seen, 0.0, 1.0) * 0.55 * (1.0 - 0.85 * ease(1.5, 9.0, e));
+  let streak_a = clamp(drops_seen, 0.0, 1.0) * 0.5 * (1.0 - ease(0.7, 2.5, e));
   let streak_rgb = (vec3f(0.55, 0.6, 0.66) + 2.5 * GLOW_RGB * flash) * 0.9;
   cover = over(vec4f(streak_rgb * streak_a, streak_a), cover);
 
@@ -418,19 +444,22 @@ fn drops(p: vec2f, e: f32, wet: f32, time: f32) -> f32 {
   let at = storm.frame.xy + pix_local;
   let here = fine_at(at, storm.fine);
   let wet_here = select(0.0, 1.0, here.share > 0.0 && fine_ground(here).y > 0.04);
-  let spray = drops(at, e, wet_here, time) * clamp(rain * 1.4, 0.0, 1.0) * wet_here * (1.0 - ease(1.5, 4.0, e));
+  let spray = drops(at, e, wet_here, time) * clamp(rain * 1.4, 0.0, 1.0) * wet_here * (1.0 - ease(0.08, 0.3, e));
   light += vec3f(0.55, 0.6, 0.66) * spray * 0.55 * mix(0.4, 1.0, near);
 
   // The cloud: its march.
-  let jitter = 0.5;
-  let cloud = cloud_march(rel, c, jitter) * storm.state.x;
+  // (A view small against the cloud sees into its gloom: the cloud there fades to a dark thin veil, so the rain, the mist and the
+  // wet ground show. The steps move from pixel to pixel, the more the thinner the cloud, so no layers show.)
+  let gloom = 1.0 - ease(1.0, 3.0, storm.corner.w / c.r);
+  let jitter = 0.5 + mix(0.3, 1.0, gloom) * (ign - 0.5);
+  let cloud = cloud_march(rel, c, jitter) * storm.state.x * vec4f(vec3f(mix(1.0, 0.1, gloom)), mix(1.0, 0.25, gloom));
   cover = over(cloud * mix(0.45, 1.0, near), cover);
 
   // The lightning over all: the channels, their glow and the flash on the ground.
   // (A channel shows below the cloud's edge only: the cloud hides the rest, lit from within instead.)
   light += (BOLT_RGB * 3.2 * channels + GLOW_RGB * 0.9 * glow) * (1.0 - cloud.a) + vec3f(0.55, 0.62, 0.9) * 0.3 * flash;
 
-  let most = mix(NEAR_MOST, COVER_MOST, near);
+  let most = mix(NEAR_MOST, COVER_MOST, near) * mix(1.0, 0.8, gloom);
   let a = min(cover.a, most);
   let base = srgb(cover.rgb / max(cover.a, 1e-4)) * a;
   let shine_light = min(srgb(light), vec3f(most));
