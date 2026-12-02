@@ -510,15 +510,21 @@ fn standing(g: Tiled) -> f32 { return max(g.water.x - g.h, 0.0) * g.water.y; }
 // hollow and slope, not along the samples. Where the flooded samples hold the point only in part (`FLOOD_REACH` of
 // their weight, ragged by `FLOOD_RAGGED`) the water holds only the hollows, `FLOOD_HOLLOW_M` deeper than the samples'
 // depth at most. Over ground above the surface it is the height over it, m, negative, fading to none past the reach;
-// none (`-NO_LIQUID_M`) where no flooded sample holds the point.
-const FLOOD_SWASH_M = vec2f(0.08, 0.04); const FLOOD_HOLLOW_M = 0.8; const FLOOD_REACH = vec2f(0.1, 0.5); const FLOOD_RAGGED = 0.3; const FLOOD_RAGGED_M = 60.0;
-fn flood_over(at: vec2f, h: f32) -> f32 {
+// none (`-NO_LIQUID_M`) where no flooded sample holds the point. The mud the water lies on is never smooth: its ripples
+// and clods lift and drop the surface over it by `FLOOD_MUD_M` (at the sizes `FLOOD_MUD_SIZE_M`), as far as a pixel at
+// `e` m shows them: the waterline is ragged to the centimetre.
+const FLOOD_SWASH_M = vec2f(0.08, 0.04); const FLOOD_MUD_M = vec2f(0.014, 0.005); const FLOOD_MUD_SIZE_M = vec2f(0.35, 0.1); const FLOOD_HOLLOW_M = 0.8; const FLOOD_REACH = vec2f(0.1, 0.5); const FLOOD_RAGGED = 0.3; const FLOOD_RAGGED_M = 60.0;
+fn flood_over(at: vec2f, h: f32, e: f32) -> f32 {
   let f = flood_level(at);
   if (f.z <= 0.0) { return -NO_LIQUID_M; }
   let reach = ease(FLOOD_REACH.x, FLOOD_REACH.y, f.z + FLOOD_RAGGED * noise(at / FLOOD_RAGGED_M, 17).x);
   // (The swash and the wrack lift and drop the surface by a few centimetres, at every scale from metres to decimetres: the
   // waterline wanders where the ground is smooth.)
-  let over = f.x - h + FLOOD_SWASH_M.x * noise(at / 5.0, 110).x + FLOOD_SWASH_M.y * noise(at / 1.3, 111).x;
+  var over = f.x - h + FLOOD_SWASH_M.x * noise(at / 5.0, 110).x + FLOOD_SWASH_M.y * noise(at / 1.3, 111).x;
+  for (var k = 0; k < rolled(2); k++) {
+    let size = FLOOD_MUD_SIZE_M[k];
+    over += FLOOD_MUD_M[k] * shows_at(size, e) * noise_far(at, size, 112 + k).x;
+  }
   if (over >= 0.0) { return min(over, f.y + FLOOD_HOLLOW_M) * reach; }
   return over - FLOOD_WET_M * (1.0 - reach);
 }
@@ -596,6 +602,8 @@ fn state_on(at: vec2f, g: Tiled, cs: Corners, cut: f32, form: vec3f, drift: f32,
   return p;
 }
 
+// A plant's foot reads the sheet at a pixel no finer than this, m: it is the same sheet but for the mud's centimetres.
+const FLOOD_PLANT_E = 1.0;
 // The state at `at` on ground `g` as a plant's foot reads it (cover.wgsl), on the tiles' ground (no
 // relief finer than them): the water of the point's channel stands over its bed too, and in the whole of the bed its
 // floods cut (`channel_at`, widened at its mouth) the liquid is taken as deeper than any plant's roots reach: the core
@@ -603,7 +611,7 @@ fn state_on(at: vec2f, g: Tiled, cs: Corners, cut: f32, form: vec3f, drift: f32,
 fn state_at(at: vec2f, g: Tiled, cs: Corners) -> State {
   let c = channel_at(g, discharge_at(g, at));
   let cut = depth_in(g, c);
-  var p = state_on(at, g, cs, cut, vec3f(0.0, g.slope), 0.0, flood_over(at, g.h));
+  var p = state_on(at, g, cs, cut, vec3f(0.0, g.slope), 0.0, flood_over(at, g.h, FLOOD_PLANT_E));
   p.depth = max(max(p.depth, cut), select(0.0, NO_LIQUID_M, g.d < c.bed));
   return p;
 }

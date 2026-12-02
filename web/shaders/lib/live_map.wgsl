@@ -202,7 +202,7 @@ fn land_spots(at: vec2f, e: f32) -> Spots {
   }
   // Under a surge's sheet no stream shows: its water is the sheet's (`flood_over`).
   // (Its level against the ground with all its relief, whatever the slope: the sheet's shore follows every bump.)
-  let sheet = flood_over(at, tiled.h + fine.h);
+  let sheet = flood_over(at, tiled.h + fine.h, e);
   let flooded = ease(FILM_M, 4.0 * FILM_M, sheet);
   let flood_rim = flood_rise(length(tiled.slope), e);
   let flood_soft = flood_cover(sheet, flood_rim);
