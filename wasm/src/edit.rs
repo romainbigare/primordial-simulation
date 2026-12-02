@@ -10,12 +10,14 @@ use pcore::World;
 use serde_json::json;
 
 /// A stroke of the brush under way: where it plants, and the starting kind (planted when it ends, `Live::settle`); where
+/// it rains and how much, m at each paint's centre (fallen when it ends, `Live::rain`); where
 /// the blankets of its impacts buried and their blasts reached (their plants wrecked when it ends, `Live::wreck`); the make of the loose ground it lays where it raises the ground (`World::draw_make`), the world as it was before it
 /// began, whether one of its edits was made (then that world is the one an undo puts back), and the samples its paints
 /// may have moved.
 pub(crate) struct Stroke {
     planting: Vec<Brush>,
     row: usize,
+    raining: Vec<(Brush, f64)>,
     buried: Vec<Brush>,
     surged: Vec<Brush>,
     make: u8,
@@ -27,10 +29,12 @@ pub(crate) struct Stroke {
 /// What ending a stroke did (`Live::settle`): what settling did; of its planting, why it placed nothing ("" where it
 /// placed some, or there was none), the ground it planted, m², and the share of what that ground holds for roots its
 /// roots held last month, by area (`CellRan::roots`; none where no month ran there since the world was opened);
-/// whether the stroke can be undone; and the open liquid it filled where it built the ground again, m².
+/// of its rain, why none fell (`Live::rain`: "" where some fell, or there was none); whether the stroke can be undone;
+/// and the open liquid it filled where it built the ground again, m².
 pub(crate) struct Ended {
     pub done: pcore::edit::Settled,
     pub unplanted: String,
+    pub unrained: String,
     pub planted: f64,
     pub roots: Option<f64>,
     pub undo: bool,
@@ -53,11 +57,16 @@ impl Live {
     /// (`Ended`).
     pub(crate) fn settle(&mut self) -> Ended {
         let mut p = Planted { made: false, why: String::new(), area: 0.0, roots: None };
-        let mut changed = false;
+        let (mut changed, mut unrained) = (false, String::new());
         if let Some(mut st) = self.stroke.take() {
             if !st.planting.is_empty() {
                 p = self.plant(&st.planting, st.row);
                 st.changed |= p.made;
+            }
+            if !st.raining.is_empty() {
+                let fell = self.rain(&st.raining);
+                st.changed |= fell;
+                unrained = String::from(if fell { "" } else { "NoLand" });
             }
             if !st.surged.is_empty() {
                 st.changed |= self.wreck(&st.buried, &st.surged);
@@ -75,7 +84,7 @@ impl Live {
             _ => 0.0,
         };
         self.follow();
-        Ended { done, unplanted: p.why, planted: p.area, roots: p.roots, undo: changed, filled }
+        Ended { done, unplanted: p.why, unrained, planted: p.area, roots: p.roots, undo: changed, filled }
     }
 
     /// Of each cell under the brushes `planting` (`World::under`), the share of it they covered cleared about its
@@ -105,6 +114,16 @@ impl Live {
         Planted { made, why: String::from(if 2 * wet >= under.len() { "NoLand" } else { "NoRoom" }), area, roots }
     }
 
+    /// The rain of a stroke's paints `raining` (each its brush and the depth it adds at its centre, m) fallen at once
+    /// (`Act::Rain`, one deluge for the paints of one place, `places`), so the flood is that of all of it, not of each
+    /// paint's share. Whether any fell on land.
+    fn rain(&mut self, raining: &[(Brush, f64)]) -> bool {
+        let edits: Vec<Edit> = places(raining, self.world.map.side).into_iter().map(|(b, depth_m)| Edit { place: b.centre, act: Act::Rain { radius_m: b.radius_m, depth_m } }).collect();
+        let made = self.world.edit(&edits).iter().any(|&d| d);
+        self.unframed |= made;
+        made
+    }
+
     /// Of each land cell under the blankets `buried` (`World::under`), the share of it they covered cleared
     /// (`Act::Clear`: its plants buried under the thrown-out ground, dead to remains); of the share the blasts `surged`
     /// covered past that, felled from the centre of the blast nearest it (`Act::Flatten`: its plants die above the
@@ -129,6 +148,25 @@ impl Live {
         self.unframed |= made;
         made
     }
+}
+
+/// Paints of rain whose centres lie within this share of the brush's radius of the first of a place's are of that place
+/// (`places`): a brush held still, or near it, rains one deluge.
+const RAIN_PLACE_RADII: f64 = 0.25;
+
+/// The paints of rain `raining` (each its brush and depth, m) on a map of squares `side` m wide gathered by place, in
+/// the order each place was first painted: of each, the brush of the first paint there, its centre the mean of its
+/// paints' by their depth, and the sum of their depths (`RAIN_PLACE_RADII`).
+fn places(raining: &[(Brush, f64)], side: f64) -> Vec<(Brush, f64)> {
+    let mut out: Vec<(Brush, [f64; 2], f64)> = Vec::new();
+    for &(b, depth) in raining.iter().filter(|p| p.1 > 0.0) {
+        let near = |o: &&mut (Brush, [f64; 2], f64)| (o.0.centre[0] - b.centre[0]).hypot(o.0.centre[1] - b.centre[1]) * side <= RAIN_PLACE_RADII * o.0.radius_m;
+        match out.iter_mut().find(near) {
+            Some(o) => (o.1, o.2) = ([o.1[0] + depth * b.centre[0], o.1[1] + depth * b.centre[1]], o.2 + depth),
+            None => out.push((b, [depth * b.centre[0], depth * b.centre[1]], depth)),
+        }
+    }
+    out.into_iter().map(|(b, sum, depth)| (Brush { centre: [sum[0] / depth, sum[1] / depth], radius_m: b.radius_m }, depth)).collect()
 }
 
 /// The centre of the brush of `brushes` nearest the place `p` (squares; `p` itself where there is none): the point a
@@ -213,13 +251,14 @@ pub extern "C" fn kinds() -> *const u8 {
 /// The brush's tools (`brush`): raise or lower the ground, make a lake, plant (a clearing about the place nearest the
 /// brush's centre in each cell, planted with a grown stand of a starting kind), burn (heat added to the remains under
 /// it), surge (a sheet of liquid laid over the land under it, its plants drowned and its ground scoured) and strike (an
-/// impact crater, the ground about it heated).
+/// impact crater, the ground about it heated), and rain (a deluge fallen under it when the stroke ends, `Act::Rain`).
 const SHAPE: u32 = 0;
 const LAKE: u32 = 1;
 const PLANT: u32 = 2;
 const BURN: u32 = 3;
 const SURGE: u32 = 4;
 const IMPACT: u32 = 5;
+const RAIN: u32 = 6;
 
 /// An impact's blast lays flat what stands out to this many radii of its crater (`Act::Flatten` when the stroke ends,
 /// `Live::wreck`): past its blanket, as far as the air blast of a strike throws down a forest (Melosh 1989, ch. 6).
@@ -236,7 +275,7 @@ const AFLOAT_M: f64 = 2.0;
 
 /// The brush of radius `radius` m with the tool `tool` at the places the page handed in (`input`: of each its x and y in
 /// squares and its amount, three f64 little-endian), between two months: by its amount (`shape`, `lake`, `burn`,
-/// `surge`), or
+/// `surge`, `rain`: m of liquid at its centre), or
 /// of the starting kind of row `row` (`keep_planting`; of `impact`, 1 to settle at once). A paint of the ground makes all its places in one call
 /// (`shape`); another tool makes them in turn and answers for the last. The first call of a stroke begins it
 /// (`Stroke`), with the world as it was (`ready`, else a copy) for its undo. Returns, as JSON, what the tool says
@@ -247,14 +286,14 @@ const AFLOAT_M: f64 = 2.0;
 pub extern "C" fn brush(tool: u32, radius: f64, row: u32) -> *const u8 {
     let f64_at = |c: &[u8], i: usize| f64::from_le_bytes(c[8 * i..8 * (i + 1)].try_into().expect("eight bytes"));
     let stamps: Vec<([f64; 2], f64)> = handed().chunks_exact(24).map(|c| ([f64_at(c, 0), f64_at(c, 1)], f64_at(c, 2))).collect();
-    if !matches!(tool, SHAPE | LAKE | BURN | PLANT | SURGE | IMPACT) || stamps.is_empty() {
+    if !matches!(tool, SHAPE | LAKE | BURN | PLANT | SURGE | IMPACT | RAIN) || stamps.is_empty() {
         return give(json!({"refused": format!("The core has no brush tool {tool}, or the paint has no place.")}).to_string().into_bytes());
     }
     let out = with(|l| {
         if l.stroke.is_none() {
             let before = l.ready.take().unwrap_or_else(|| l.world.clone());
             l.strokes += 1;
-            l.stroke = Some(Stroke { planting: Vec::new(), row: 0, buried: Vec::new(), surged: Vec::new(), make: l.world.draw_make(l.strokes), before, changed: false, moved: Area::NONE });
+            l.stroke = Some(Stroke { planting: Vec::new(), row: 0, raining: Vec::new(), buried: Vec::new(), surged: Vec::new(), make: l.world.draw_make(l.strokes), before, changed: false, moved: Area::NONE });
         }
         l.painted = Area::NONE;
         if tool == SHAPE {
@@ -270,6 +309,7 @@ pub extern "C" fn brush(tool: u32, radius: f64, row: u32) -> *const u8 {
                 LAKE => lake(l, b, amount),
                 BURN => burn(l, b, amount),
                 SURGE => surge(l, b, amount),
+                RAIN => keep_raining(l, b, amount),
                 // (`PLANT`: a tool the shell has not is refused above.)
                 _ => keep_planting(l, b, row),
             };
@@ -436,6 +476,23 @@ fn keep_planting(l: &mut Live, b: Brush, row: u32) -> serde_json::Value {
     json!({"cells": cells, "changed": false, "preview": "", "frame": false})
 }
 
+/// The rain of `depth` m at the centre of the brush `b` kept for the stroke, fallen when it ends (`Live::rain`): the page
+/// paints it at each frame while the brush is held (a rate, m a second at the centre), and the flood is that of the
+/// whole stroke's rain. Each cell under it, the share it covers, whether it holds land (`done`) and "NoLand" where not;
+/// and the rain the stroke has kept so far at this place (`rained`, m at the centre: `places`).
+fn keep_raining(l: &mut Live, b: Brush, depth: f64) -> serde_json::Value {
+    let st = l.stroke.as_mut().expect("a stroke under way");
+    st.raining.push((b, depth));
+    let w = &l.world;
+    let side = w.map.side;
+    let rained = places(&st.raining, side).iter().filter(|p| (p.0.centre[0] - b.centre[0]).hypot(p.0.centre[1] - b.centre[1]) * side <= RAIN_PLACE_RADII * p.0.radius_m).map(|p| p.1).fold(0.0, f64::max);
+    let cells: Vec<_> = w.under(&[b]).iter().map(|u| {
+        let land = pcore::contract::land(w, u.cell) > 0.0;
+        json!({"cell": u.cell, "share": u.share, "done": [land], "why": if land { "" } else { "NoLand" }})
+    }).collect();
+    json!({"cells": cells, "changed": false, "preview": "", "frame": false, "rained": rained})
+}
+
 /// The relief the world's samples will be built from when its stroke settles (`tape::Ground::settled_relief_bytes`),
 /// the ground its edits shaped worn first, as settling does (`World::wear_edits`), for the page's ground to be made
 /// again while the world settles; nothing (`out_len` 0) where none can be told before.
@@ -453,7 +510,8 @@ pub extern "C" fn settled_relief() -> *const u8 {
 /// true: the page asks for the new version's relief), and the strikes burnt. Returns, as JSON, whether the ground was
 /// built again, each cell the flames reached and when, s after its strike (`burnt`: [cell, s] pairs), each cell a flood stands over and its depth, m (`flooded`: [cell, m] pairs), the squares whose
 /// centre lies in one of those cells (`squares`), of its planting why it placed nothing (`unplanted`: "" where it placed
-/// some), the ground it planted, m² (`planted`), and what its roots held last month (`roots`, a share, or null), whether
+/// some), of its rain why none fell (`unrained`: "NoLand" where all fell on open liquid; "" where some fell on land, or
+/// it had none), the ground it planted, m² (`planted`), and what its roots held last month (`roots`, a share, or null), whether
 /// the stroke can be undone (`undo`: one of its edits was made), the open liquid it filled, m² (`filled`; all as
 /// `Ended`), and whether the page is to be sent a frame (`frame`: the world changed since the last, `Live::unframed`,
 /// or as it settled).
@@ -464,7 +522,7 @@ pub extern "C" fn settle() -> *const u8 {
         let reached: std::collections::BTreeSet<usize> = e.done.burnt.iter().map(|b| b.0 as usize).collect();
         let frame = l.unframed || e.done.ground || !e.done.burnt.is_empty() || !e.done.flooded.is_empty();
         let mut out = json!(e.done);
-        (out["squares"], out["unplanted"], out["planted"], out["roots"]) = (json!(l.cells.squares_in(|i| reached.contains(&i))), json!(e.unplanted), json!(e.planted), json!(e.roots));
+        (out["squares"], out["unplanted"], out["unrained"], out["planted"], out["roots"]) = (json!(l.cells.squares_in(|i| reached.contains(&i))), json!(e.unplanted), json!(e.unrained), json!(e.planted), json!(e.roots));
         (out["undo"], out["filled"], out["frame"]) = (json!(e.undo), json!(e.filled), json!(frame));
         out
     });

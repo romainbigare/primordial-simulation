@@ -1,19 +1,19 @@
-//! The debris line of a surge (handover.md 11.1): the dead plants it lays down lie where they fell only a moment; its
-//! flow carries them as far as it runs and drops them where it stops and turns back, at the limit of its run-up, as a
-//! line of wrack (Goto and others 2011; Szczuciński 2012). They go through the outside node (`World::put`) from the
+//! The debris line of a flood (handover.md 11.1): the dead plants it lays down lie where they fell only a moment; its
+//! flow carries them as far as it runs and drops them where it stops and turns back, at its edge (a surge's: the limit
+//! of its run-up), as a line of wrack (Goto and others 2011; Szczuciński 2012). They go through the outside node (`World::put`) from the
 //! ground of the cell they died on to the ground of the cell they are laid on, substance by substance, so no matter is
 //! made or lost.
 
-use super::surge::Flooded;
+use super::flood::Flooded;
 use crate::World;
 use std::collections::{BTreeMap, BTreeSet};
 
 impl World {
-    /// The dead `dead` (each cell's, mol of each substance, as `World::drown` laid them) carried to the limit of the
-    /// surge's run-up: the samples of `flooded` beside a land sample it did not flood (one of their four neighbours).
+    /// The dead `dead` (each cell's, mol of each substance, as `World::drown` laid them) carried to the edge of the
+    /// flood (a surge's: the limit of its run-up): the samples of `flooded` beside a land sample it did not flood (one of their four neighbours).
     /// Each cell's dead go to the limit's samples by their area and by exp(−d / ℓ), d their distance from the cell's
     /// centre and ℓ the span of the flood (the root mean square distance of its samples from that centre): the wave
-    /// carries them along its way, so most land on the limit nearest them. Returns the dead laid on each sample, kg/m².
+    /// carries them along its way, so most land on the edge nearest them. Returns the dead laid on each sample, kg/m².
     pub(super) fn wrack(&mut self, flooded: &[Flooded], dead: &[(usize, Vec<(usize, f64)>)]) -> BTreeMap<usize, f64> {
         let s = self.terrain_samples();
         let (across, down) = (s.across, s.down);

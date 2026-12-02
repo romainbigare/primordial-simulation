@@ -1026,3 +1026,83 @@ fn a_flood_patch_left_no_land_holds_none() {
     let last = c.patch_count() - 1;
     assert!(c.patches[last].foot == low && g.of.iter().all(|&p| p as usize != last) && g.level[last].is_none(), "the last flood's patch holds ground");
 }
+
+/// The lowest terrain sample of cell `i` (its valley floor).
+fn floor_of(w: &World, i: usize) -> usize {
+    let s = w.terrain_samples();
+    w.map.leaves()[i].split(pcore::space::terrain::SAMPLE_DEPTH).map(|f| s.index(&f)).min_by(|&a, &b| s.h[a].total_cmp(&s.h[b])).expect("a sample")
+}
+
+/// The centre of terrain sample `k`, in squares.
+fn centre_of(w: &World, k: usize) -> [f64; 2] {
+    let s = w.terrain_samples();
+    let per = (s.across / w.map.w) as f64;
+    [((k % s.across) as f64 + 0.5) / per, ((k / s.across) as f64 + 0.5) / per]
+}
+
+/// The samples down the way from a deluge's centre whose channels a test reads: some 5 km.
+const DOWN_SAMPLES: usize = 40;
+
+/// The plants of all the cells of `w`, mol.
+fn plants(w: &World) -> f64 {
+    (0..w.mesh.cells().n()).map(|i| w.life.cover(i).mol.iter().flatten().sum::<f64>()).sum()
+}
+
+/// `small_world` with its soil and its land all planted.
+fn planted() -> World {
+    let mut w = small_world();
+    worldgen::life::soil(&mut w, &worldgen::chemistry0().1.soil);
+    for i in (0..w.mesh.cells().n()).filter(|&i| w.is_land(i)).collect::<Vec<_>>() {
+        worldgen::testkit::cover(&mut w, i, 30.0);
+    }
+    w
+}
+
+/// A deluge (`Act::Rain`) of `depth` m at its centre over a brush 3 km across, on the valley floor of dry land far from
+/// the open liquid, its land all planted (`planted`): the world after it, the sample under its centre, the plants
+/// before it, mol, and the books before it.
+fn rained(depth: f64) -> (World, usize, f64, Books) {
+    let mut w = planted();
+    let (k, mass, books) = (floor_of(&w, inland(&w)), plants(&w), Books::now(&w));
+    assert_eq!(w.edit(&[Edit { place: centre_of(&w, k), act: Act::Rain { radius_m: 1500.0, depth_m: depth } }]), [true]);
+    (w, k, mass, books)
+}
+
+/// A deluge on dry inland ground floods it with no open liquid near (`Act::Rain`): the books are kept, a flood stands
+/// on its land (`Counters::flood`, a sheet over the cells), it drowns more of the plants the deeper it is, the month
+/// after it the channels carry more than with none (`World::discharge`), and the months' passes run its sheet off.
+#[test]
+fn a_deluge_inland_floods_swells_the_channels_drowns_by_depth_and_drains() {
+    let (mut w, centre, before, books) = rained(0.5);
+    books.assert_kept(&w, 1e-9);
+    w.settle();
+    books.assert_kept(&w, 1e-9);
+    assert!(w.counts.flood.iter().any(|f| f.1[0] > 0.1), "no flood stands over 10 cm deep");
+    let (light, _, light_before, _) = rained(0.1);
+    let (killed, light_killed) = (1.0 - plants(&w) / before, 1.0 - plants(&light) / light_before);
+    assert!(killed > light_killed && killed > 0.0, "a deluge of 0.5 m killed {killed} of the plants, of 0.1 m {light_killed}");
+    let depth = |w: &World| pcore::flow::sheet_depths(w).iter().map(|d| d.1).sum::<f64>();
+    let first = depth(&w);
+    assert!(first > 0.0, "no sheet stands");
+    // (The most that runs through one of the samples down the way from the deluge's centre, `DOWN_SAMPLES` of them.)
+    let flux = |w: &mut World| {
+        pcore::step(w);
+        let s = w.terrain_samples();
+        let mut k = centre;
+        let mut most = 0.0f32;
+        for _ in 0..DOWN_SAMPLES {
+            most = most.max(w.discharge[k]);
+            if s.to[k] == pcore::space::network::NONE {
+                break;
+            }
+            k = s.to[k] as usize;
+        }
+        most
+    };
+    let (wet, none) = (flux(&mut w), flux(&mut planted()));
+    assert!(wet > none, "the channels carry {wet} the month after a deluge, {none} with none");
+    for _ in 0..2 {
+        pcore::step(&mut w);
+    }
+    assert!(depth(&w) < 0.1 * first, "the sheet is {} m deep after three months, {first} m at first", depth(&w));
+}
