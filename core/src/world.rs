@@ -71,6 +71,14 @@ pub struct Counters {
     /// shell draws a flood's standing liquid, sample by sample, and its debris line by
     #[serde(skip)]
     pub flood: Vec<(u32, [f32; 2])>,
+    /// The samples a deluge's storm swells (`World::rain`), by the samples' order, each with the peak its runoff runs
+    /// through it at, m³/s, at the time `storm_at` (s): what a shell draws the flash flood's channels by, receding from
+    /// then (`flow::storm_now`); forgotten once it fell under `flow::FLOOD_LEAST_M3S` (`flow::runoff`)
+    #[serde(skip)]
+    pub storm: Vec<(u32, f32)>,
+    /// The time of the last deluge's storm, s since the start (`storm`)
+    #[serde(skip)]
+    pub storm_at: u64,
     /// The liquid that crossed into the map's open low ground at its open edges since the start (`flow::runoff`): m³,
     /// and its heat, J
     pub edge_liquid: [f64; 2],
@@ -85,7 +93,7 @@ impl Counters {
     /// The counts `c` of a chunk are added (`World::take_chunks`), and start again. Every field is named, so a new one
     /// cannot be left out.
     pub(crate) fn add(&mut self, c: &mut Counters) {
-        let Counters { clamped_heat, rounded, cover_lost, cover_budget, seeds, takers_died, grown, grown_year, grown_last, ran, ran_month, flamed, flame_month, burnt_months, burnt_age, burnt_last, flame, flame_air, edges, edge_liquid, load_month, plumes, flood, load } = std::mem::take(c);
+        let Counters { clamped_heat, rounded, cover_lost, cover_budget, seeds, takers_died, grown, grown_year, grown_last, ran, ran_month, flamed, flame_month, burnt_months, burnt_age, burnt_last, flame, flame_air, edges, edge_liquid, load_month, plumes, flood, storm, storm_at, load } = std::mem::take(c);
         self.clamped_heat += clamped_heat;
         self.add_rounded(rounded);
         self.cover_lost.iter_mut().zip(cover_lost).for_each(|(a, b)| *a += b);
@@ -96,7 +104,7 @@ impl Counters {
         self.ran.extend(ran);
         // (A chunk's counts hold no year: the world's are its own.)
         debug_assert!(grown_year.is_empty() && grown_last.is_empty() && ran_month.is_empty() && flame_month.is_empty() && burnt_months.is_empty() && burnt_age.is_empty() && burnt_last.is_empty(), "a chunk counted a year");
-        debug_assert!(load_month.is_empty() && plumes.is_empty() && flood.is_empty(), "a chunk counted the month's load");
+        debug_assert!(load_month.is_empty() && plumes.is_empty() && flood.is_empty() && storm.is_empty() && storm_at == 0, "a chunk counted the month's load");
         self.flamed.extend(flamed);
         self.flame.iter_mut().zip(flame).for_each(|(a, b)| *a += b);
         if self.flame_air.len() < flame_air.len() {

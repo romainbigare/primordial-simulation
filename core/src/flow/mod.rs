@@ -31,7 +31,7 @@ pub use basin::{spills, Pool};
 pub(crate) use basin::{dry_at, surface_at};
 pub use channel::Channel;
 pub(crate) use level::level_of;
-pub use inside::{flood_channels, land_shares, levels, lowest, means, sheet_depths, sheet_levels, shores};
+pub use inside::{flood_channels, land_shares, levels, lowest, means, sheet_depths, sheet_levels, shores, storm_now};
 pub(crate) use inside::{sheet_m3, FLOOD_LEAST_M3S};
 pub use shore::{shore, Feet, Shore};
 

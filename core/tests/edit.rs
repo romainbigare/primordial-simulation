@@ -1069,7 +1069,8 @@ fn rained(depth: f64) -> (World, usize, f64, Books) {
 }
 
 /// A deluge on dry inland ground floods it with no open liquid near (`Act::Rain`): the books are kept, a flood stands
-/// on its land (`Counters::flood`, a sheet over the cells), it drowns more of the plants the deeper it is, the month
+/// on its land (`Counters::flood`, a sheet over the cells), the channels below it run at the storm's peak past its
+/// brush and fall back within a week (`flow::flood_channels`), it drowns more of the plants the deeper it is, the month
 /// after it the channels carry more than with none (`World::discharge`), and the months' passes run its sheet off.
 #[test]
 fn a_deluge_inland_floods_swells_the_channels_drowns_by_depth_and_drains() {
@@ -1078,6 +1079,14 @@ fn a_deluge_inland_floods_swells_the_channels_drowns_by_depth_and_drains() {
     w.settle();
     books.assert_kept(&w, 1e-9);
     assert!(w.counts.flood.iter().any(|f| f.1[0] > 0.1), "no flood stands over 10 cm deep");
+    // (Right after the storm the channels below run at its peak, past the brush too; they fall back within days.)
+    let s = w.terrain_samples();
+    let far = |k: u32| s.h[k as usize] < s.h[centre] && w.map.length(pcore::space::terrain::SAMPLE_DEPTH) * ((k as usize % s.across) as f64 - (centre % s.across) as f64).hypot((k as usize / s.across) as f64 - (centre / s.across) as f64) > 1500.0;
+    assert!(pcore::flow::flood_channels(&w).iter().any(|c| far(c.0)), "no channel swells past the brush");
+    drop(s);
+    let mut later = w.clone();
+    later.time += 7 * 86_400;
+    assert!(pcore::flow::flood_channels(&later).len() < pcore::flow::flood_channels(&w).len(), "the swollen channels do not fall back");
     let (light, _, light_before, _) = rained(0.1);
     let (killed, light_killed) = (1.0 - plants(&w) / before, 1.0 - plants(&light) / light_before);
     assert!(killed > light_killed && killed > 0.0, "a deluge of 0.5 m killed {killed} of the plants, of 0.1 m {light_killed}");
