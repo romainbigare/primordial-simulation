@@ -400,11 +400,12 @@ pub extern "C" fn plumes() -> *const u8 {
 ///    its swollen channels' rise over their banks on the valley floors and the hollows it filled; falling as the sheet drains
 ///    month by month; the one source of where the flood's water stands, sample by sample), and the dead
 ///    plants it carried there and laid, its debris line (f32, kg/m²: none but along the edge of the flood).
-/// 2. Each terrain sample whose channel the draining sheet swells (`flow::flood_channels`): the sample (u32), then that
-///    channel's width and depth (f32, m; `Physics::channel` of the year's discharge and the sheet's), wider and deeper
-///    than the channel the page draws from `discharge`. The mud its liquid carries is `discharge`'s load (g/m³).
+/// 2. Each terrain sample whose channel a flood swells (`flow::flood_channels`): the sample (u32), then that channel's
+///    width and depth (f32, m; `Physics::channel` of the year's discharge and the flood's: right after a deluge its
+///    storm's peak, falling back to the draining sheet's within days), wider and deeper than the channel the page
+///    draws from `discharge`. The mud its liquid carries is `discharge`'s load (g/m³).
 ///
-/// Both are empty where no sheet stands.
+/// Both are empty where no sheet stands and no storm runs.
 #[no_mangle]
 pub extern "C" fn flood() -> *const u8 {
     let bytes = with(|l| {

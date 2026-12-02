@@ -61,7 +61,9 @@ impl World {
         }
         let ran = run_off(&s, &ponds, excess.clone());
         let flooded = self.flooded(&s, &ponds, &ran, excess.iter().sum());
+        let peaks: Vec<(u32, f64)> = (0..s.h.len()).filter(|&k| s.h[k] > 0.0).map(|k| (k as u32, ran.through[k] / storm)).filter(|p| p.1 >= crate::flow::FLOOD_LEAST_M3S).collect();
         drop(s);
+        self.storm(&peaks);
         // (The heads stand where the flood does; the rest of the runoff stands on the cells it ran off, on its way.)
         let ran_off: f64 = fell.values().map(|f| f[1]).sum();
         let s = self.terrain_samples();
@@ -72,6 +74,15 @@ impl World {
         let soaked = fell.iter().map(|(&i, f)| (i, f[0])).collect();
         self.flood(liquid, &flooded, &[], Arrives::Fallen { running, soaked });
         true
+    }
+
+    /// The storm's peaks `peaks` (each a sample and what the storm's runoff runs through it at, m³/s) kept for the page
+    /// (`Counters::storm`): added to what an earlier storm still carries there (`flow::storm_now`), at the time now.
+    fn storm(&mut self, peaks: &[(u32, f64)]) {
+        let mut all: BTreeMap<u32, f64> = self.counts.storm.iter().map(|&(k, q)| (k, crate::flow::storm_now(self, q))).collect();
+        peaks.iter().for_each(|&(k, q)| *all.entry(k).or_default() += q);
+        self.counts.storm = all.into_iter().map(|(k, q)| (k, q as f32)).collect();
+        self.counts.storm_at = self.time;
     }
 
     /// The land samples the runoff `ran` floods, by the samples' order, no more of it standing than the `excess` m³ that

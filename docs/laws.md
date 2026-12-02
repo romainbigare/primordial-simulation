@@ -224,7 +224,10 @@ potential energy of where they lie, so the books close.
   6. **The channels swell**: the month's pass sends the sheet down the samples' ways, summed as every pass sums what
      runs (`World::discharge`), so the channels carry it and its load as any run-off, thick with mud (`SHEET_LOAD_G`).
      While it drains, each channel it runs through carries the sheet at its volume over `edit_sheet_days`, and swells
-     to that channel (`flow::flood_channels`).
+     to that channel (`flow::flood_channels`); right after a deluge it carries the larger of that and what the storm
+     still runs through it (`Counters::storm`, `flow::storm_now`: its peak Q₀ receding as Q₀ exp(−t / `edit_storm_days`)),
+     so the rivers burst at once and fall back to the sheet's drain within days. The month's pass forgets a storm once
+     it carries under `FLOOD_LEAST_M3S`.
   For the page: the cells keep the ground laid and the sheet's mud (`Counters::load_month`), and the land samples
   flooded (not the open liquid nor a pond, nor a shore scoured under the planet's level) the depth the surge stood to
   over their channel's bed, falling by the share of the sheet each pass runs off (none once it ran off), and the dead
@@ -254,7 +257,10 @@ potential energy of where they lie, so the books close.
      Where these heads hold more than ran off (less what the hollows kept), all are made shallower by one share, so
      they hold no more than fell. A sample's rank is 1 − its head over the deepest head: the channels scour and the
      floodplain's edge takes the deposit.
-  4. **All that ran off stands as the sheet** (`Arrives::Fallen`): the heads where the flood stands, and the rest on
+  4. **The storm's peaks are kept** (`Counters::storm`, for the page): through each land sample where the storm's
+     runoff passes at over `FLOOD_LEAST_M3S` (V / `edit_storm_days`), that peak, added to what an earlier storm still
+     carries there, at the time now. The swollen channels drawn are those of step 6 of the flood path.
+  5. **All that ran off stands as the sheet** (`Arrives::Fallen`): the heads where the flood stands, and the rest on
      the cells it ran off, on its way, by what each shed; what soaked in is laid on the cells it fell on. So all that
      fell is laid, from the outside node, at the ground's temperature. The month's pass runs the sheet off as any flood's.
   The live page's Flood paints the rain of a stroke while the brush is held (wasm `RAIN`, a rate in m a second at

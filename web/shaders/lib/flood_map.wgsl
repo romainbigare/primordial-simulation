@@ -24,7 +24,13 @@ fn surge_at(q: vec2f, side: f32, layer: i32, e: f32, way: mat2x2f) -> vec4f {
 // rougher, paler water), plumes of silt (murkier and clearer streaks that eddies bend), long lines where the current
 // converges that gather foam and rafts of sticks, soft clouds in the sky it mirrors, and a margin of lace foam, wrack
 // and wet mud where it thins to its shore. Its small ripples vary in size and way.
-const FLOOD_RIPPLE = 0.9; const FLOOD_GLOSS = 0.5;
+const FLOOD_RIPPLE = 0.9; const FLOOD_GLOSS = 1.0;
+// The slopes of the swells (two sizes), of the style's ripples (a share of theirs), of the standing waves over a shoal and
+// their depth from crest to crest, m, and the pixel sizes, m, over which the ripples fade out (a flood's surface is
+// smooth from far); how steep the faces drawn for their light are (a multiple), and how much of the water's
+// colour their light and shade move.
+const SWELL_SLOPE = vec2f(0.009, 0.007); const FLOOD_WAVELET = 0.8; const SHOAL_SLOPE = 0.02; const WAVELETS_E = vec2f(0.1, 0.7); const SHOAL_WAVE_M = 0.3;
+const FLOOD_SHADE = 0.8; const FLOOD_FACES = 0.12;
 const FLOOD_WOOD_RGB = vec3f(0.13, 0.1, 0.065); const FLOOD_DRIFT = vec2f(0.6, 0.8);
 // The size, m, of the slicks (two scales), of the plumes (along the current and across it, two scales), of the lines
 // that gather foam and sticks (along and across), and of the clouds in the sky it mirrors.
@@ -46,14 +52,27 @@ fn flood_over_water(water: vec3f, bed: vec3f, p: Spot) -> vec3f {
   // Clouds in the sky it mirrors: soft shapes, brighter than the open sky, over a faint large-scale brightness.
   let cloud = ease(-0.2, 0.7, 0.7 * noise(p.at / CLOUD_M, NOISE_K + 66).x + 0.4 * noise(p.at / (0.31 * CLOUD_M) + 3.1, NOISE_K + 78).x);
   let sky = 0.5 + 0.35 * (0.5 + 0.5 * noise(p.at / 520.0, NOISE_K + 79).x) + 0.9 * cloud;
-  // Ripples that vary in size (amplitude) and way (a turn of the slope), calm in a slick.
+  // The surface's slope (east, south), calm in a slick: swells tens of metres long, the photographed small waves turned
+  // this way and that (their size and way vary), and the style's ripples, octave by octave down to 3 cm; over a shoal
+  // (shallow water, where the water runs over what lies under it) standing waves in bands that follow the bed's depth.
   let surf = waves_read(p.e, vec2f(0.0), wave_patch(p.e));
   let turn = 0.9 * noise(p.at / 17.0, NOISE_K + 67).x;
   let spin = mat2x2f(cos(turn), sin(turn), -sin(turn), cos(turn));
   let size = 0.6 + 0.8 * (0.5 + 0.5 * noise(p.at / 11.0, NOISE_K + 68).x);
   let calm = mix(1.2, 0.18, slick);
-  let ripple = sqrt(0.5 * SEA_MSS * FLOOD_RIPPLE) * size * calm * (spin * surf.xy);
-  let mirror = FLOOD_GLOSS * mix(1.0, 2.4, slick) * sky * surface_seen(ripple, MAP_VIEW, SEA_MSS * FLOOD_RIPPLE * calm * (1.0 - waves_shown(p.e)));
+  let swells = SWELL_SLOPE.x * noise(f / 46.0, NOISE_K + 90).yz + SWELL_SLOPE.y * noise(f / 17.0 + 5.0, NOISE_K + 91).yz;
+  let small = (1.0 - ease(WAVELETS_E.x, WAVELETS_E.y, p.e)) * (sqrt(0.5 * SEA_MSS * FLOOD_RIPPLE) * size * (spin * surf.xy) + FLOOD_WAVELET * ripples(p.e));
+  let shoal = ease(0.04, 0.2, p.depth) * (1.0 - ease(0.15, 1.4, p.depth)) * (1.0 - ease(0.3, 1.5, p.e));
+  let bands = sin(2.0 * PI * (p.depth / SHOAL_WAVE_M + 0.8 * noise(p.at / 6.0, NOISE_K + 96).x));
+  let slope = calm * (swells * (1.0 - 0.7 * ease(1.0, 8.0, p.e)) + small) + SHOAL_SLOPE * shoal * bands * FLOOD_DRIFT;
+  let hidden = SEA_MSS * FLOOD_RIPPLE * calm * (1.0 - waves_shown(p.e));
+  let mirror = FLOOD_GLOSS * mix(1.0, 2.4, slick) * sky * surface_seen(slope, MAP_VIEW, hidden);
+  // The light on the waves' faces: the sun lights the slopes that face it and leaves the others in shade.
+  let facing = clamp(dot(normalize(vec3f(-FLOOD_SHADE * slope, 1.0)), LIGHT) / LIGHT.z, 0.0, 2.0);
+  // Swirls of silt, bent by the eddies (slow noise that swirls the place first), a few metres across and a few
+  // decimetres: lighter and darker brown.
+  let warp = 9.0 * vec2f(noise(f / 30.0, NOISE_K + 92).x, noise(f / 30.0 + 4.1, NOISE_K + 93).x);
+  let swirl = 0.6 * noise((f + warp) / 7.0, NOISE_K + 94).x * shows_at(2.0, p.e) + 0.4 * noise((f + 0.4 * warp) / 1.9, NOISE_K + 95).x * shows_at(0.6, p.e);
   // What the light does in the silt: it reaches the bed and comes back through `turbid` times the silt (murkier in a
   // plume, clearer in a slick), so the bed fades into the water's colour, which is lighter over a shallow bed (the
   // silt scatters the sky's light up from a thin layer only) and darker, browner and bluer in a deep body.
@@ -62,9 +81,10 @@ fn flood_over_water(water: vec3f, bed: vec3f, p: Spot) -> vec3f {
   let turbid = clamp(1.0 + 0.45 * plume - 0.3 * slick, 0.45, 1.8);
   let sight = exp(-2.0 * FLOOD_K * turbid * p.depth);
   let body = mix(FLOOD_BODY, FLOOD_BODY_DEEP, ease(FLOOD_DEEP_M.x, FLOOD_DEEP_M.y, p.depth * turbid))
-    * mix(vec3f(0.92, 0.95, 1.05), vec3f(1.18, 1.0, 0.78), 0.5 + 0.5 * plume) * (0.75 + 0.35 * sky) * (1.0 - 0.15 * slick) * (1.0 + 0.3 * plume + 0.14 * streak);
+    * mix(vec3f(0.94, 0.98, 1.04), vec3f(1.1, 1.0, 0.84), 0.5 + 0.5 * plume) * (0.75 + 0.35 * sky) * (1.0 - 0.15 * slick)
+    * (1.0 + 0.3 * plume + 0.14 * streak + 0.2 * swirl) * (1.0 - FLOOD_FACES + FLOOD_FACES * facing);
   let seen = mix(bed, BEACH_SAND * BED_TONE, 0.12);
-  var rgb = seen * sight + body * (1.0 - sight) + mirror * ease(0.0, 0.06, p.depth);
+  var rgb = seen * sight * (1.0 - FLOOD_FACES + FLOOD_FACES * facing) + body * (1.0 - sight) + mirror * ease(0.0, 0.06, p.depth);
   // Lines where the current converges, parallel to it, thin (none from far, where they would be a haze): some gather
   // foam, some rafts of sticks in clusters.
   let lines = 1.0 - ease(2.0, 8.0, p.e);

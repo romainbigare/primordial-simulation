@@ -134,15 +134,25 @@ pub fn shores(w: &World, cells: &[usize]) -> Option<Vec<(f64, Vec<f64>)>> {
 /// A channel a flood's sheet swells under this, m³/s, is left out (`flood_channels`): a rill, not a channel's swell.
 pub(crate) const FLOOD_LEAST_M3S: f64 = 1.0;
 
-/// The channels a flood's sheet swells as it drains (`State::sheet`), by the samples' order: each the terrain's sample
-/// and the channel through it (`Physics::channel`) of what runs there over the year (`World::discharge`) and of the
-/// sheet that runs through it, at its volume over `Config::edit_sheet_days` (a store that drains as exp(−t / τ) runs
-/// out at its volume over τ at first). Each cell's sheet runs from its samples, by their area, down the samples' ways
-/// to the open low ground. None where the sheet carries under `FLOOD_LEAST_M3S` through a sample, or before Flow built
-/// its state.
+/// What a deluge's storm (`Counters::storm`, its peak Q₀ through a sample) still carries through it now, m³/s: the
+/// flash flood recedes as Q₀ exp(−t / T), t the time since the storm and T `Config::edit_storm_days`, the time its
+/// runoff passes a sample in. None where no storm was.
+pub fn storm_now(w: &World, peak: f32) -> f64 {
+    let t = w.time.saturating_sub(w.counts.storm_at) as f64;
+    peak as f64 * (-t / (w.cfg.edit_storm_days * crate::units::DAY)).exp()
+}
+
+/// The channels a flood swells, by the samples' order: each the terrain's sample and the channel through it
+/// (`Physics::channel`) of what runs there over the year (`World::discharge`) and of the flood's flow through it. That
+/// is the larger of the sheet that drains through it (`State::sheet`), at its volume over `Config::edit_sheet_days` (a
+/// store that drains as exp(−t / τ) runs out at its volume over τ at first), and what a deluge's storm still carries
+/// there (`storm_now`): right after a storm the channels run at its peak and burst their banks, and they fall back to
+/// the sheet's drain over the following days. Each cell's sheet runs from its samples, by their area, down the samples'
+/// ways to the open low ground. None where the flood carries under `FLOOD_LEAST_M3S` through a sample, or before Flow
+/// built its state.
 pub fn flood_channels(w: &World) -> Vec<(u32, super::Channel)> {
     let sheet = &w.scratch.state.sheet;
-    if sheet.is_empty() || !stated(w) {
+    if (sheet.is_empty() && w.counts.storm.is_empty()) || !stated(w) {
         return Vec::new();
     }
     let s = w.terrain_samples();
@@ -159,10 +169,12 @@ pub fn flood_channels(w: &World) -> Vec<(u32, super::Channel)> {
         }
     }
     let tau = w.cfg.edit_sheet_days * crate::units::DAY;
+    let mut runs: Vec<f64> = v.iter().map(|m3| m3 / tau).collect();
+    w.counts.storm.iter().for_each(|&(k, peak)| runs[k as usize] = runs[k as usize].max(storm_now(w, peak)));
     let per = s.across as f64 / w.map.w as f64;
-    (0..v.len()).filter(|&k| v[k] / tau >= FLOOD_LEAST_M3S).map(|k| {
+    (0..runs.len()).filter(|&k| runs[k] >= FLOOD_LEAST_M3S).map(|k| {
         let i = w.cell_under([((k % s.across) as f64 + 0.5) / per, ((k / s.across) as f64 + 0.5) / per]);
         let per_m3 = w.liquid_in(i, w.stock(crate::store::Node::ground(i))).map_or(f64::INFINITY, |l| l.1);
-        (k as u32, w.cfg.phys.channel(w.discharge.get(k).map_or(0.0, |&q| q as f64) / per_m3 + v[k] / tau))
+        (k as u32, w.cfg.phys.channel(w.discharge.get(k).map_or(0.0, |&q| q as f64) / per_m3 + runs[k]))
     }).collect()
 }
