@@ -28,7 +28,7 @@ interface Core {
   things(x: number, y: number, w: number, h: number): number;
   cells(): number;
   probe(x: number, y: number): number;
-  run_up(x: number, y: number, radius: number, height: number): number;
+  run_up(x: number, y: number, radius: number, height: number, tool: number): number;
   kinds(): number;
   brush(tool: number, radius: number, row: number): number;
   settle(): number;
@@ -47,7 +47,7 @@ type Command =
   | { cmd: 'rate'; rate: number }
   | { cmd: 'things'; at: [number, number, number, number] | null }
   | { cmd: 'probe'; at: [number, number] }
-  | { cmd: 'runup'; at: [number, number]; radius: number; height: number }
+  | { cmd: 'runup'; at: [number, number]; radius: number; height: number; tool: number }
   | { cmd: 'brush'; tool: number; stamps: Float64Array; radius: number; row: number }
   | { cmd: 'settle' }
   | { cmd: 'undo' }
@@ -225,7 +225,7 @@ host.onmessage = async e => {
     else if (m.cmd === 'probe' && core) host.postMessage({ kind: 'probe', text: text(core.probe(...m.at)) }, []);
     else if (m.cmd === 'runup' && core) {
       // How far a wave runs up the land, by the core's rule (wasm/src/edit.rs `run_up`).
-      const runup = bytes(core.run_up(m.at[0], m.at[1], m.radius, m.height), core.out_len());
+      const runup = bytes(core.run_up(m.at[0], m.at[1], m.radius, m.height, m.tool), core.out_len());
       host.postMessage({ kind: 'runup', runup }, [runup.buffer]);
     }
     else if (m.cmd === 'brush' && core) {

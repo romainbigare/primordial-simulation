@@ -18,11 +18,13 @@ const ANSWER_MS = 1000;
  * (`plumes`), and the relief once the world built its samples anew (`takeRelief`). Each frame is answered once the page has drawn it (`shown`): while the
  * world plays, the worker posts the next only then. */
 /** The core's answer to `runUp` (wasm/src/edit.rs `run_up`), read from its bytes. */
-function runUpOf(b: Uint8Array): RunUp {
-  const v = new DataView(b.buffer, b.byteOffset, b.byteLength), n = v.getUint32(8, true);
-  const k = new Uint32Array(n), level = new Float32Array(n), over = new Float32Array(n);
-  for (let i = 0; i < n; i++) { k[i] = v.getUint32(12 + 12 * i, true); level[i] = v.getFloat32(16 + 12 * i, true); over[i] = v.getFloat32(20 + 12 * i, true); }
-  return { across: v.getUint32(0, true), per: v.getUint32(4, true), k, level, over };
+function runUpOf(b: Uint8Array): RunUp | null {
+  const v = new DataView(b.buffer, b.byteOffset, b.byteLength);
+  if (v.getUint32(0, true) === 0) return null;
+  const n = v.getUint32(12, true), k = new Uint32Array(n), level = new Float32Array(n), over = new Float32Array(n);
+  for (let i = 0; i < n; i++) { k[i] = v.getUint32(32 + 12 * i, true); level[i] = v.getFloat32(36 + 12 * i, true); over[i] = v.getFloat32(40 + 12 * i, true); }
+  const f = (i: number) => v.getFloat32(16 + 4 * i, true);
+  return { across: v.getUint32(4, true), per: v.getUint32(8, true), at: [f(0), f(1)], seaward: [f(2), f(3)], k, level, over };
 }
 
 export class Live {
@@ -46,7 +48,7 @@ export class Live {
   /** The answers awaited about places, in the order asked (the worker answers in turn). */
   private answers: ((p: Probe) => void)[] = [];
   /** The answers awaited about how far waves run up, in the order asked. */
-  private runUps: ((r: RunUp) => void)[] = [];
+  private runUps: ((r: RunUp | null) => void)[] = [];
   private url: string;
   /** The frames taken that wait for their answer (`shown`), and the listener that answers them when the page is hidden. */
   private unanswered = 0;
@@ -140,11 +142,12 @@ export class Live {
   things(at: [number, number, number, number] | null): void { this.worker.postMessage({ cmd: 'things', at }); }
   /** Ask what lies under the place (x, y) in squares (`probe`), the core's answer to `answer`. */
   probe(x: number, y: number, answer: (p: Probe) => void): void { this.answers.push(answer); this.worker.postMessage({ cmd: 'probe', at: [x, y] }); }
-  /** Ask how far a wave `heightM` m high, `radiusM` m wide, that comes ashore at (x, y) in squares runs up the land, by
-   * the core's rule (`RunUp`), the answer to `answer`. */
-  runUp(x: number, y: number, radiusM: number, heightM: number, answer: (r: RunUp) => void): void {
+  /** Ask where a wave `heightM` m high, `radiusM` m wide, of brush tool `tool` (god-tools.ts `GodTool.code`) comes ashore
+   * for a brush at (x, y) in squares, and how far it runs up the land, by the core's rule (`RunUp`; null: the sea is out
+   * of its reach), the answer to `answer`. */
+  runUp(x: number, y: number, radiusM: number, heightM: number, tool: number, answer: (r: RunUp | null) => void): void {
     this.runUps.push(answer);
-    this.worker.postMessage({ cmd: 'runup', at: [x, y], radius: radiusM, height: heightM });
+    this.worker.postMessage({ cmd: 'runup', at: [x, y], radius: radiusM, height: heightM, tool });
   }
   /** Paint with brush tool `tool` (god-tools.ts) circles of `radius` m about the places of `stamps` (x and y in squares,
    * and the amount there: m the ground moves at its centre, J/m² of heat, m of a lake's depth), planting the starting

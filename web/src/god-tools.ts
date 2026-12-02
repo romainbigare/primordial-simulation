@@ -12,10 +12,10 @@
 // and heating the ground about it, which burns when the stroke ends. What the world cannot do is said in plain words,
 // from the core's own reasons. A new tool is one more entry of `godClasses`.
 import type { IconName } from './icons';
-import { AT_MOST, UNCHANGED, type GodClass, type GodTool, type Probe, type SoonTool, type StartKind } from './god-types';
+import { AT_MOST, TOO_FAR, UNCHANGED, type GodClass, type GodTool, type Probe, type SoonTool, type StartKind } from './god-types';
 
-/** The core's brush tools (wasm/src/edit.rs `SHAPE`, `LAKE`, `PLANT`, `BURN`, `SURGE`, `IMPACT`, `RAIN`). */
-const BRUSH_SHAPE = 0, BRUSH_LAKE = 1, BRUSH_PLANT = 2, BRUSH_BURN = 3, BRUSH_SURGE = 4, BRUSH_IMPACT = 5, BRUSH_RAIN = 6;
+/** The core's brush tools (wasm/src/edit.rs `SHAPE`, `LAKE`, `PLANT`, `BURN`, `SURGE`, `IMPACT`, `RAIN`, `SHORE_SURGE`). */
+const BRUSH_SHAPE = 0, BRUSH_LAKE = 1, BRUSH_PLANT = 2, BRUSH_BURN = 3, BRUSH_SURGE = 4, BRUSH_IMPACT = 5, BRUSH_RAIN = 6, BRUSH_SHORE_SURGE = 7;
 /** The heights of a tsunami's waves: the depth of the liquid each lays at the brush's centre, m (less toward its edge,
  * a third of it over its disc), with their names; the second the first on. A real tsunami runs up 10 to 40 m on the
  * coasts it hits hardest. */
@@ -182,16 +182,16 @@ function godTools(kinds: () => StartKind[]): GodTool[] {
   const tsunami: GodTool = {
     icon: 'wave', label: 'Tsunami', pic: 'tsunami', ink: '#5ec8f0', code: BRUSH_SURGE, row: () => -1, amount: () => WAVE_HEIGHTS[high][1], every: WAVE_MS, least: WAVE_LEAST_M,
     about: 'Giant waves flood the land',
-    hint: 'Hold on the map. Waves roll in from the sea while you hold. Right-drag moves the map.', verb: 'Hold for waves',
-    why: (p: Probe | null) => (p && !p.low ? 'This world has no sea to send a wave from.' : ''),
-    reason: why => (why === UNCHANGED ? 'There is no land here for the wave to flood.' : why),
+    hint: 'Hold on the map. Waves roll in from the sea nearest to where you hold, break on its coast, and run inland as far as their height and the land let them. Right-drag moves the map.', verb: 'Hold for waves',
+    why: () => '',
+    reason: why => (why === TOO_FAR ? 'The sea is too far from here for a wave to reach.' : why === UNCHANGED ? 'There is no land here for the wave to flood.' : why),
     setting: () => ({
       name: 'Height', look: 'depth', on: high, pick: i => { high = i; },
       choices: WAVE_HEIGHTS.map(([name, m]) => ({ label: `${m} m`, title: `${name}: ${m} m of water at the middle` })),
     }),
   };
   const meteor: GodTool = {
-    icon: 'meteor', label: 'Meteor shower', pic: 'meteor', ink: '#ff6a2b', code: BRUSH_IMPACT, row: () => -1, shower: true, surge: BRUSH_SURGE, least: METEOR_LEAST_M,
+    icon: 'meteor', label: 'Meteor shower', pic: 'meteor', ink: '#ff6a2b', code: BRUSH_IMPACT, row: () => -1, shower: true, surge: BRUSH_SHORE_SURGE, least: METEOR_LEAST_M,
     about: 'Rocks fall from the sky',
     hint: 'Hold on the map. Meteors fall while you hold. On land each digs a huge crater and sets the land on fire. In the sea or a lake it raises giant waves that flood the shore. Right-drag moves the map.', verb: 'Hold for meteors',
     why: () => '',
