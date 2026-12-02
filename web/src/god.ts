@@ -490,6 +490,7 @@ export class God {
     if (this.filling && st.tool.amount) this.filling.settled = performance.now();
     if (st.tool.trails) { this.trail = null; this.page.redraw(); }
     if (r.unplanted) this.lastWhy = st.tool.reason(r.unplanted);
+    if (r.unrained) this.lastWhy = st.tool.reason(r.unrained);
     if (r.undo) this.undoable = true;
     // (What a stroke did is said only while it is the last: not once another tool is on or another stroke began.)
     const last = st.tool === this.tool && !this.stroke && !this.resting && !this.ended.length;

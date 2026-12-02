@@ -30,7 +30,7 @@ export const AT_MOST = 'AtMost';
  * roots held last month (null: no month ran there yet); whether the stroke can be undone (it changed the world); and
  * the open water it filled with ground, m². */
 export interface Settled {
-  burnt: [number, number][]; squares: number[]; unplanted: string; planted: number; roots: number | null; undo: boolean; filled: number;
+  burnt: [number, number][]; squares: number[]; unplanted: string; unrained: string; planted: number; roots: number | null; undo: boolean; filled: number;
 }
 /** The worker's side of the tools (live.ts `Live`): ask what lies under a place, how far a wave runs up the land there
  * (the core's rule, `RunUp`), paint at one or more places (each its x and y in squares and its amount) in one message,

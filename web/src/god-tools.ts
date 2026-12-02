@@ -28,13 +28,15 @@ const WAVE_LEAST_M = 1000;
 /** The least radius of the Meteor shower's brush, m: its craters are some 0.6 of it across each way (meteor.ts), and a
  * crater narrower than a few of the terrain's samples (125 m apart) shows as a dent, not a bowl. */
 const METEOR_LEAST_M = 600;
-/** How hard the Flood tool rains at the brush's centre while held: the depth of liquid it lays on the ground each second, m
- * (the core's `Act::Rain`), with the names of the three rains; the second the first on. A real cloudburst gives some 100 mm
- * in an hour; the tool rains a few thousand times harder, so a hold of seconds floods the land. */
-const RAIN_RATES: [string, number][] = [['Heavy', 0.2], ['Violent', 0.6], ['Deluge', 1.5]];
+/** How hard the Flood tool rains at the brush's centre while held: the depth of liquid it keeps for the deluge each second,
+ * m (the core's `Act::Rain`, which lets it fall when the stroke ends), with the names of the three rains; the second the
+ * first on. Held `RAIN_HOLD_S` s they keep 0.5, 1 and 2 m: half a metre floods a few km2 of low land for days, a metre
+ * and more swells the channels to burst. A cloudburst gives some 100 mm in an hour. */
+const RAIN_HOLD_S = 4;
+const RAIN_RATES: [string, number][] = [['Heavy', 0.5 / RAIN_HOLD_S], ['Violent', 1 / RAIN_HOLD_S], ['Deluge', 2 / RAIN_HOLD_S]];
 /** The least radius of the Flood tool's brush, m: a storm cell narrower than the land's samples (125 m) is no storm. */
 const RAIN_LEAST_M = 600;
-/** The Flood tool's hold at least this long, s, rains the least that makes standing water (a tap shows a storm that passes). */
+/** The Flood tool's hold at least this long, s, rains the least that floods the low ground (a tap shows a storm that passes). */
 const RAIN_TAP_S = 1.5;
 /** The depths a lake may have, m under its level (the lowest point of the brush's rim, or a lake it reaches), with their
  * names (a choice shows the depth, its title the name); the second the first on. */
@@ -201,10 +203,10 @@ function godTools(kinds: () => StartKind[]): GodTool[] {
     about: 'A storm that drowns the land',
     hint: 'Hold on the map. A storm builds over it, and rain pours down while you hold. Lakes and rivers spill over and the low land floods. It does not need the sea. Right-drag moves the map.', verb: 'Hold for a storm',
     why: (p: Probe | null) => (p && p.land <= 0 ? 'This is open water already.' : ''),
-    reason: why => (why === UNCHANGED ? 'No rain can fall here.' : why),
+    reason: why => (why === 'NoLand' ? 'This is open water. The rain only adds to it.' : why === UNCHANGED ? 'No rain can fall here.' : why),
     setting: () => ({
       name: 'Rain', look: 'depth', on: rain, pick: i => { rain = i; },
-      choices: RAIN_RATES.map(([name, m]) => ({ label: name, title: `${name}: ${m} m of water a second` })),
+      choices: RAIN_RATES.map(([name, m]) => ({ label: name, title: `${name}: ${(m * RAIN_HOLD_S).toFixed(1)} m of rain in ${RAIN_HOLD_S} seconds` })),
     }),
   };
   return [shape(1), shape(-1), lake, plant, burn, tsunami, meteor, flood];
