@@ -75,7 +75,9 @@ fn drawn_noise(ways: vec3f, size: vec2f, warp: vec2f, k: i32) -> f32 {
 // out along the current's ways and finer swirls, so no line parts brown water from clear. The eddies' sizes, m, and
 // their weights (each size of the swirls shows as far as a pixel at `e` m resolves it), and the reach between which the
 // silt goes from thin to as thick as the flood's.
-const SILT_EDDY_M = vec3f(600.0, 150.0, 38.0); const SILT_EDDY = vec3f(0.2, 0.12, 0.08); const SILT_FRONT = vec2f(0.05, 0.75);
+const SILT_EDDY_M = vec3f(600.0, 150.0, 38.0); const SILT_EDDY = vec3f(0.16, 0.08, 0.06); const SILT_FRONT = vec2f(0.0, 0.45);
+// The finest swirls fade out between these pixel sizes, m: from farther they would be a speckle, not a swirl.
+const SILT_SWIRL_E = vec2f(1.0, 3.0);
 fn silt_share(at: vec2f, reach: f32, flood: f32, depth: f32, e: f32) -> f32 {
   let sheet = select(0.0, ease(0.0, 1.0, flood / depth), flood > 0.0);
   if (reach <= 0.0) { return sheet; }
@@ -85,7 +87,7 @@ fn silt_share(at: vec2f, reach: f32, flood: f32, depth: f32, e: f32) -> f32 {
     let size = SILT_EDDY_M[k];
     var n: f32;
     if (k < 2) { n = drawn_noise(ways, vec2f(SILT_LONG * size, size), vec2f(0.0), 230 + 3 * k); } else { n = noise_l(lat_turned(size, vec2f(0.43)), 240).x; }
-    eddies += SILT_EDDY[k] * shows_at(size, e) * n;
+    eddies += SILT_EDDY[k] * shows_at(size, e) * select(1.0, 1.0 - ease(SILT_SWIRL_E.x, SILT_SWIRL_E.y, e), k == 2) * n;
   }
   return max(sheet, ease(SILT_FRONT.x, SILT_FRONT.y, reach + eddies));
 }
