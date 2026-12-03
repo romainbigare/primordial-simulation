@@ -735,7 +735,7 @@ fn a_surge_drowns_the_plants_and_lays_again_the_ground_it_scoured() {
     let mass = |w: &World| w.life.cover(i).mol.iter().flatten().sum::<f64>();
     let [x0, y0, x1, y1] = w.map.bounds(i);
     let (books, before, was) = (Books::now(&w), mass(&w), built(&w));
-    assert_eq!(w.edit(&[Edit { place: [(x0 + x1) / 2.0, (y0 + y1) / 2.0], act: Act::Surge { radius_m: 0.4 * w.map.side, depth_m: over_the_land(&w), source: Source::Sea } }]), [true]);
+    assert_eq!(w.edit(&[Edit { place: [(x0 + x1) / 2.0, (y0 + y1) / 2.0], act: Act::Surge { radius_m: 0.4 * w.map.side, depth_m: over_the_land(&w), source: Source::Open } }]), [true]);
     books.assert_kept(&w, 1e-9);
     let laid: Vec<f64> = built(&w).iter().zip(&was).map(|(a, b)| a - b).collect();
     assert!(mass(&w) < 0.8 * before, "the plants of the cell weigh {} of {before}", mass(&w));
@@ -761,7 +761,7 @@ fn a_surge_lays_the_dead_it_drowned_at_the_limit_of_its_run_up() {
     let [x0, y0, x1, y1] = w.map.bounds(coast);
     let books = Books::now(&w);
     let high = w.terrain_samples().h.iter().fold(0.0f64, |a, &h| a.max(h));
-    assert_eq!(w.edit(&[Edit { place: [(x0 + x1) / 2.0, (y0 + y1) / 2.0], act: Act::Surge { radius_m: 0.2 * w.map.side, depth_m: 0.1 * high, source: Source::Sea } }]), [true]);
+    assert_eq!(w.edit(&[Edit { place: [(x0 + x1) / 2.0, (y0 + y1) / 2.0], act: Act::Surge { radius_m: 0.2 * w.map.side, depth_m: 0.1 * high, source: Source::Open } }]), [true]);
     books.assert_kept(&w, 1e-9);
     let s = w.terrain_samples();
     let flooded: std::collections::BTreeSet<usize> = w.counts.flood.iter().filter(|f| f.1[0] > 0.0).map(|f| f.0 as usize).collect();
@@ -850,7 +850,7 @@ fn a_surge_lays_its_liquid_on_the_land() {
     let [x0, y0, x1, y1] = w.map.bounds(i);
     let r = 0.4 * w.map.side;
     let (books, before) = (Books::now(&w), held(&w));
-    assert_eq!(w.edit(&[Edit { place: [(x0 + x1) / 2.0, (y0 + y1) / 2.0], act: Act::Surge { radius_m: r, depth_m: depth, source: Source::Sea } }]), [true]);
+    assert_eq!(w.edit(&[Edit { place: [(x0 + x1) / 2.0, (y0 + y1) / 2.0], act: Act::Surge { radius_m: r, depth_m: depth, source: Source::Open } }]), [true]);
     books.assert_kept(&w, 1e-9);
     let s = w.terrain_samples();
     let laid: f64 = w.counts.flood.iter().filter(|f| s.h[f.0 as usize] > 0.0).map(|f| f.1[0] as f64 * s.area(f.0 as usize)).sum();
@@ -859,12 +859,12 @@ fn a_surge_lays_its_liquid_on_the_land() {
     assert!(gained > 0.0 && gained <= 1.05 * laid, "the ground gained {gained} m3 of a surge of about {laid} m3");
 }
 
-/// A surge from the sea (`Source::Sea`) comes ashore at the coast nearest its place, within the reach of its wave: a wave
-/// too low to run as far inland as the sea lies from the place floods nothing; one that reaches floods the land from the
+/// A surge from the open low ground (`Source::Open`) comes ashore at the coast nearest its place, within the reach of its wave: a wave
+/// too low to run as far inland as the open ground lies from the place floods nothing; one that reaches floods the land from the
 /// coast, not about the place; and a surge from the shore of the body of liquid at its place (`Source::Shore`) floods
 /// nothing where none lies within its breadth.
 #[test]
-fn a_surge_comes_ashore_from_the_sea_where_its_wave_can_reach() {
+fn a_surge_comes_ashore_from_the_open_ground_where_its_wave_can_reach() {
     let w = small_world();
     let i = inland(&w);
     let [x0, y0, x1, y1] = w.map.bounds(i);
@@ -872,9 +872,9 @@ fn a_surge_comes_ashore_from_the_sea_where_its_wave_can_reach() {
     let at = |act| Edit { place, act };
     let high = w.terrain_samples().h.iter().fold(0.0f64, |a, &h| a.max(h));
     let r = 0.05 * w.map.side;
-    assert_eq!(w.clone().edit(&[at(Act::Surge { radius_m: r, depth_m: 0.001, source: Source::Sea })]), [false], "a wave of a millimetre ran up from a far sea");
+    assert_eq!(w.clone().edit(&[at(Act::Surge { radius_m: r, depth_m: 0.001, source: Source::Open })]), [false], "a wave of a millimetre ran up from far open ground");
     assert_eq!(w.clone().edit(&[at(Act::Surge { radius_m: r, depth_m: 0.1 * high, source: Source::Shore })]), [false], "a surge came ashore from a shore that is not there");
-    let from_coast = w.run_up_levels(Brush { centre: place, radius_m: r }, 0.1 * high, Source::Sea).expect("a coast within reach");
+    let from_coast = w.run_up_levels(Brush { centre: place, radius_m: r }, 0.1 * high, Source::Open).expect("a coast within reach");
     let s = w.terrain_samples();
     let per = (s.across / w.map.w) as f64;
     let sample = |p: [f64; 2]| (p[1] * per) as usize * s.across + (p[0] * per) as usize;
@@ -887,9 +887,9 @@ fn a_surge_comes_ashore_from_the_sea_where_its_wave_can_reach() {
     assert!(flooded.iter().filter(|&&k| k > s.across && k + s.across + 1 < s.h.len()).all(|&k| around(k).iter().all(|j| all.contains(j) || s.open_samples().contains(j))), "the run-up ends short of the ground that stands over its level");
     let far = flooded.iter().map(|&k| ((k % s.across) as f64 + 0.5 - from_coast.at[0] * per).hypot((k / s.across) as f64 + 0.5 - from_coast.at[1] * per)).fold(0.0f64, f64::max) * w.map.length(pcore::space::terrain::SAMPLE_DEPTH);
     assert!(far > 4.0 * r, "it ran {far} m inland, no farther than a search of 4 radii of {r} m");
-    // (Running down the ground it does not deepen: no flow stands deeper over the ground than the wave stood over the sea.)
+    // (Running down the ground it does not deepen: no flow stands deeper over the ground than the wave stood over the open ground.)
     let deepest = from_coast.levels.iter().map(|l| l.2).fold(0.0f64, f64::max);
-    assert!(deepest <= w.cfg.edit_runup * 0.1 * high + 1e-9, "a flow stands {deepest} m over the ground, the wave {} m over the sea", w.cfg.edit_runup * 0.1 * high);
+    assert!(deepest <= w.cfg.edit_runup * 0.1 * high + 1e-9, "a flow stands {deepest} m over the ground, the wave {} m over the open ground", w.cfg.edit_runup * 0.1 * high);
 }
 
 /// The liquid a surge lays comes at the ground's temperature, so the surface of no cell it reaches, its land or its
@@ -904,7 +904,7 @@ fn a_surge_leaves_the_surface_temperatures_within_those_it_found() {
     let range = |w: &World| (0..n).map(|i| w.t_surface_last(i)).fold([f64::INFINITY, f64::NEG_INFINITY], |[a, b], t| [a.min(t), b.max(t)]);
     let before = range(&w);
     let high = w.terrain_samples().h.iter().fold(0.0f64, |a, &h| a.max(h));
-    assert_eq!(w.edit(&[Edit { place: [(x0 + x1) / 2.0, (y0 + y1) / 2.0], act: Act::Surge { radius_m: 0.4 * w.map.side, depth_m: 0.1 * high, source: Source::Sea } }]), [true]);
+    assert_eq!(w.edit(&[Edit { place: [(x0 + x1) / 2.0, (y0 + y1) / 2.0], act: Act::Surge { radius_m: 0.4 * w.map.side, depth_m: 0.1 * high, source: Source::Open } }]), [true]);
     w.settle();
     let after = range(&w);
     assert!(after[0] > before[0] - 1.0 && after[1] < before[1] + 1.0, "the surfaces span {after:?} K after the surge, {before:?} K before");
@@ -919,7 +919,7 @@ fn a_surge_leaves_a_sheet_that_the_next_month_runs_off() {
     let [x0, y0, x1, y1] = w.map.bounds(i);
     let all: Vec<usize> = (0..w.mesh.cells().n()).collect();
     let depth = over_the_land(&w);
-    assert_eq!(w.edit(&[Edit { place: [(x0 + x1) / 2.0, (y0 + y1) / 2.0], act: Act::Surge { radius_m: 0.4 * w.map.side, depth_m: depth, source: Source::Sea } }]), [true]);
+    assert_eq!(w.edit(&[Edit { place: [(x0 + x1) / 2.0, (y0 + y1) / 2.0], act: Act::Surge { radius_m: 0.4 * w.map.side, depth_m: depth, source: Source::Open } }]), [true]);
     w.settle();
     let stands = |w: &World| pcore::flow::sheet_levels(w, &all).iter().filter(|&&l| l > 0.0).count();
     let depth = |w: &World| pcore::flow::sheet_depths(w).iter().map(|d| d.1).sum::<f64>();
@@ -944,7 +944,7 @@ fn the_sheet_of_a_surge_swells_the_channels_when_it_runs_off() {
             let i = inland(&w);
             let [x0, y0, x1, y1] = w.map.bounds(i);
             let depth = over_the_land(&w);
-            assert_eq!(w.edit(&[Edit { place: [(x0 + x1) / 2.0, (y0 + y1) / 2.0], act: Act::Surge { radius_m: 0.4 * w.map.side, depth_m: depth, source: Source::Sea } }]), [true]);
+            assert_eq!(w.edit(&[Edit { place: [(x0 + x1) / 2.0, (y0 + y1) / 2.0], act: Act::Surge { radius_m: 0.4 * w.map.side, depth_m: depth, source: Source::Open } }]), [true]);
             w.settle();
         }
         pcore::step(&mut w);
@@ -966,7 +966,7 @@ fn a_surge_floods_the_land_to_its_level_and_a_second_one_adds_no_depth() {
     let coast = (0..n).find(|&i| w.is_land(i) && w.mesh.cells().around(i).1.iter().any(|&m| !w.is_land(m as usize))).expect("a coast");
     let [x0, y0, x1, y1] = w.map.bounds(coast);
     let high = w.terrain_samples().h.iter().fold(0.0f64, |a, &h| a.max(h));
-    let surge = Edit { place: [(x0 + x1) / 2.0, (y0 + y1) / 2.0], act: Act::Surge { radius_m: 0.3 * w.map.side, depth_m: 0.1 * high, source: Source::Sea } };
+    let surge = Edit { place: [(x0 + x1) / 2.0, (y0 + y1) / 2.0], act: Act::Surge { radius_m: 0.3 * w.map.side, depth_m: 0.1 * high, source: Source::Open } };
     let (books, was) = (Books::now(&w), built(&w));
     assert_eq!(w.edit(&[surge]), [true]);
     let sheet = |w: &World| pcore::flow::sheet_depths(w).iter().map(|d| d.1 * w.mesh.cells().area()[d.0 as usize]).sum::<f64>();
@@ -1008,7 +1008,7 @@ fn a_flood_drowns_the_plants_of_the_land_it_covers() {
     worldgen::testkit::cover(&mut w, coast, 30.0);
     let [x0, y0, x1, y1] = w.map.bounds(coast);
     let high = w.terrain_samples().h.iter().fold(0.0f64, |a, &h| a.max(h));
-    assert_eq!(w.edit(&[Edit { place: [(x0 + x1) / 2.0, (y0 + y1) / 2.0], act: Act::Surge { radius_m: 0.3 * w.map.side, depth_m: 0.1 * high, source: Source::Sea } }]), [true]);
+    assert_eq!(w.edit(&[Edit { place: [(x0 + x1) / 2.0, (y0 + y1) / 2.0], act: Act::Surge { radius_m: 0.3 * w.map.side, depth_m: 0.1 * high, source: Source::Open } }]), [true]);
     let (g, c, s) = (pcore::inside::patch_ground(&w, coast), w.life.cover(coast), w.terrain_samples());
     let k = (0..c.patch_count()).find(|&k| c.patches[k].foot == Some(pcore::cover::Footprint::Low)).expect("a patch of the drowned");
     let samples: Vec<usize> = w.map.leaves()[coast].split(pcore::space::terrain::SAMPLE_DEPTH).map(|f| s.index(&f)).collect();
@@ -1030,7 +1030,7 @@ fn a_later_wave_of_one_train_lays_less_than_a_later_event() {
     let coast = (0..n).find(|&i| w.is_land(i) && w.mesh.cells().around(i).1.iter().any(|&m| !w.is_land(m as usize))).expect("a coast");
     let [x0, y0, x1, y1] = w.map.bounds(coast);
     let high = w.terrain_samples().h.iter().fold(0.0f64, |a, &h| a.max(h));
-    let surge = Edit { place: [(x0 + x1) / 2.0, (y0 + y1) / 2.0], act: Act::Surge { radius_m: 0.3 * w.map.side, depth_m: 0.1 * high, source: Source::Sea } };
+    let surge = Edit { place: [(x0 + x1) / 2.0, (y0 + y1) / 2.0], act: Act::Surge { radius_m: 0.3 * w.map.side, depth_m: 0.1 * high, source: Source::Open } };
     assert_eq!(w.edit(&[surge]), [true]);
     let land: Vec<bool> = w.terrain_samples().h.iter().map(|&h| h > 0.0).collect();
     let laid = |w: &World, was: &[f64]| built(w).iter().zip(was).enumerate().filter(|&(k, _)| land[k]).map(|(_, (&a, &b))| (a - b).max(0.0)).sum::<f64>();

@@ -264,7 +264,7 @@ const SURGE: u32 = 4;
 const IMPACT: u32 = 5;
 const RAIN: u32 = 6;
 /// A surge that comes ashore on the shore of the body of liquid at its place (`Source::Shore`: the waves of a meteor in a
-/// lake or the sea); `SURGE` comes from the sea at the coast nearest its place (`Source::Sea`: the Tsunami's).
+/// lake or the sea); `SURGE` comes from the sea at the coast nearest its place (`Source::Open`: the Tsunami's).
 const SHORE_SURGE: u32 = 7;
 
 /// An impact's blast lays flat what stands out to this many radii of its crater (`Act::Flatten` when the stroke ends,
@@ -441,7 +441,7 @@ fn lake(l: &mut Live, b: Brush, depth: f64) -> serde_json::Value {
 
 /// The open liquid a surge of the brush tool `tool` (`SURGE`, `SHORE_SURGE`) comes ashore from.
 fn source_of(tool: u32) -> Source {
-    if tool == SHORE_SURGE { Source::Shore } else { Source::Sea }
+    if tool == SHORE_SURGE { Source::Shore } else { Source::Open }
 }
 
 /// A surge of liquid `depth` m high at the brush `b` that comes ashore from `source` and runs up the land (`Act::Surge`: it drowns

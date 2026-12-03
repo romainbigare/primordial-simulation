@@ -70,7 +70,7 @@ pub enum Act {
     /// the ground it took laid about it as a blanket of loose ground that thins away from its rim (`World::impact`)
     Impact { radius_m: f64, depth_m: f64 },
     /// A surge of the key liquid `depth_m` m high at the centre of a wave `radius_m` m across that comes ashore from
-    /// `source` (the place's coast of the sea, or the body of liquid at the place) and runs up the land as far as its
+    /// `source` (the place's coast of the open low ground, or the body of liquid at the place) and runs up the land as far as its
     /// height carries it; its plants drown, its ground is scoured and laid, and the sheet that stands runs off in the
     /// month's pass (`World::surge`)
     Surge { radius_m: f64, depth_m: f64, source: Source },

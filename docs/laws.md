@@ -168,7 +168,7 @@ potential energy of where they lie, so the books close.
   **the flood path** (`World::flood`, `edit/flood.rs`, `edit/scour.rs`, `edit/wrack.rs`), the same for every flood
   (a deluge too, below): each flooded land sample has a head (how deep the flood stands over its surface), a level, and
   a rank u (0 where the flood runs deepest, 1 at its edge).
-  1. **It runs up** (`World::run_up`): a wave of the Tsunami comes ashore from the sea (`Source::Sea`: the open low
+  1. **It runs up** (`World::run_up`): a wave of the Tsunami comes ashore from the sea (`Source::Open`: the open low
      ground, a pond of no pass) at the coast nearest the brush, found only as far as a wave of height H runs over level
      ground, (3/4) D^(4/3) / (n² g) with D = `edit_runup` × H (the integral of the friction slope below); where the sea lies
      farther, the surge floods nothing. A wave of a meteor in a lake or the sea (`Source::Shore`) comes ashore on the one

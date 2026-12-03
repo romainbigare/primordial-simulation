@@ -6,7 +6,7 @@
 //! the surge runs up the channels farther than over the land about them, in their banks, and spills onto the valley
 //! floor where its level stands over them (a channel's backwater). Over ground that falls away the flow does not
 //! deepen: its level falls with the ground, so it stands no deeper over any ground than the wave stood over the liquid it
-//! came from (a wave off a high lake does not fill the low land below it to the lake's level). Nothing but the friction
+//! came from (a wave off a high pond does not fill the low land below it to the pond's level). Nothing but the friction
 //! and the ground stops it: its level falls at every step, so it always ends.
 
 use super::Brush;
@@ -21,10 +21,10 @@ use std::collections::{BTreeMap, BinaryHeap};
 /// The open liquid a surge comes ashore from (`Act::Surge`).
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 pub enum Source {
-    /// The sea (the open low ground, a pond of no pass), at the stretch of coast nearest the place, as far from it as a
-    /// wave of the surge's height can run over level ground (`World::reach_m`): none where the sea lies farther.
-    Sea,
-    /// The one body of liquid, a lake or the sea, nearest the place within `ASHORE_RADII` of the surge's radii: a wave
+    /// The open low ground (a pond of no pass), at the stretch of coast nearest the place, as far from it as a
+    /// wave of the surge's height can run over level ground (`World::reach_m`): none where the open ground lies farther.
+    Open,
+    /// The one body of liquid, a pond or the open low ground, nearest the place within `ASHORE_RADII` of the surge's radii: a wave
     /// that crossed it comes ashore on its shore there.
     Shore,
 }
@@ -121,15 +121,15 @@ impl Ground<'_> {
         !crate::flow::dry_at(self.s, &self.ponds, k)
     }
 
-    /// Is sample `k` under the sea: the open low ground, a pond of no pass, with liquid over it?
-    fn sea(&self, k: usize) -> bool {
+    /// Is sample `k` under the open low ground (a pond of no pass), with liquid over it?
+    fn open(&self, k: usize) -> bool {
         self.wet(k) && self.s.pond[k] != NONE && self.s.ponds[self.s.pond[k] as usize].pass == NONE
     }
 
     /// Is sample `k` under liquid the surge can come from (`Source`)?
     fn liquid(&self, k: usize) -> bool {
         match self.source {
-            Source::Sea => self.sea(k),
+            Source::Open => self.open(k),
             Source::Shore => self.wet(k),
         }
     }
@@ -155,11 +155,11 @@ impl World {
         0.75 * level.powf(4.0 / 3.0) / (self.cfg.edit_roughness.powi(2) * self.cfg.gravity)
     }
 
-    /// The sample of the coast nearest the place `at` (squares) within `reach` m: one under the sea (`Ground::sea`)
+    /// The sample of the coast nearest the place `at` (squares) within `reach` m: one under the open low ground (`Ground::open`)
     /// that has land beside it.
     fn coast(&self, ground: &Ground, at: [f64; 2], reach: f64) -> Option<usize> {
         let s = ground.s;
-        let coast = |k: usize| ground.sea(k) && AROUND.iter().filter_map(|&step| beside(k, step, (s.across, s.down))).any(|j| !ground.wet(j));
+        let coast = |k: usize| ground.open(k) && AROUND.iter().filter_map(|&step| beside(k, step, (s.across, s.down))).any(|j| !ground.wet(j));
         self.spanned(Brush { centre: at, radius_m: reach }, s.across).into_iter().filter(|&(k, _)| coast(k)).min_by(|a, b| a.1.total_cmp(&b.1).then(a.0.cmp(&b.0))).map(|(k, _)| k)
     }
 
@@ -167,7 +167,7 @@ impl World {
     /// come from. It comes ashore over the open liquid under the place it comes ashore at and `ASHORE_RADII` of the
     /// brush's radii of it to each side, of the one body of it nearest the place (a wave runs over one), its level there
     /// `Config::edit_runup` × `height` × `breadth` of the distance from the place in `ASHORE_RADII` over the liquid's
-    /// (its ends lower); the place is the brush's centre, or of the sea the coast nearest it (`coast`). From each sample
+    /// (its ends lower); the place is the brush's centre, or of the open low ground the coast nearest it (`coast`). From each sample
     /// reached it runs to each of its eight neighbours that is not of the body it came from, its level falling over the
     /// way by the friction slope n² g / D^(1/3) (n `Config::edit_roughness`, D the flow's depth over the bed: in a channel
     /// the channel's depth too), less the fall of the ground where it falls away, and reaches it where its level stands over the neighbour's bed. Each sample keeps the
@@ -176,7 +176,7 @@ impl World {
         let s = self.terrain_samples();
         let mut ground = Ground { w: self, s: &s, ponds: self.pond_levels(), source, at: BTreeMap::new() };
         let ashore = match source {
-            Source::Sea => self.sample_place(self.coast(&ground, b.centre, self.reach_m(height))?, s.across),
+            Source::Open => self.sample_place(self.coast(&ground, b.centre, self.reach_m(height))?, s.across),
             Source::Shore => b.centre,
         };
         let near = self.covered(Brush { centre: ashore, radius_m: ASHORE_RADII * b.radius_m }, s.across);
@@ -230,7 +230,7 @@ impl World {
     /// Where a surge `height` m high at the brush `b` from `source` comes ashore and how far it runs up the land
     /// (`Ashore`; `run_up_from`): what a shell draws the surge's run-up by, its edge where the level meets the ground,
     /// so the liquid drawn runs exactly as far as the surge floods (handover.md 11.3). None where it has no liquid to
-    /// come from (of `Source::Sea`: no coast of the sea within `reach_m`).
+    /// come from (of `Source::Open`: no coast of the open low ground within `reach_m`).
     pub fn run_up_levels(&self, b: Brush, height: f64, source: Source) -> Option<Ashore> {
         let run = self.run_up_from(b, height, source)?;
         let levels = run.reached.into_values().filter(|r| r.level.is_finite()).map(|r| (r.k, r.level, r.level - r.surface)).collect();
