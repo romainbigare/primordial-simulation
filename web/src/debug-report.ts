@@ -43,7 +43,7 @@ Kinds:
   of the screen's pixels the map is drawn at). A browser does not tell a page its CPU or GPU use: these
   numbers are the nearest it gives.
 - flag: the player flagged this moment: n, at (clock time), note (their words; null: none given), the
-  state, last_tap_px, picture (shots/...jpg: the map, a red ring where the last tap went down) and world
+  state, last_tap_px, picture (shots/...jpg: the map) and world
   (worlds/...bin.gz: the world at that moment).
 - auto-flag: the page flagged a moment itself. reason: screen-freeze (no frame drawn for gap_ms),
   screen-stuck (no frame for long while the page's thread was free), sim-freeze (the world plays but its

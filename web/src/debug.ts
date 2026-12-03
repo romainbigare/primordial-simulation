@@ -211,7 +211,7 @@ export class DebugLog {
     if (!r || r.shots >= MOST_SHOTS) return null;
     r.shots++;
     const path = `shots/${name}.jpg`;
-    r.pending.push(shotOf(this.mapBox, () => this.page.picture(), () => this.page.redraw(), this.lastDown).then(b => { if (b) r.files.push({ path, bytes: b }); }));
+    r.pending.push(shotOf(this.mapBox, () => this.page.picture(), () => this.page.redraw()).then(b => { if (b) r.files.push({ path, bytes: b }); }));
     return path;
   }
 

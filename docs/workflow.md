@@ -136,7 +136,7 @@ To update it after a push to main:
 
 The page's Debug button (top right on a phone, beside World) records a log of a session (`web/src/debug.ts`). It
 becomes a red Stop button with the time recorded, and a Flag button comes beside it. Flag keeps the moment: a note
-from the owner, a picture of the map (a red ring where the last tap went down) and a snapshot of the world. Stop
+from the owner, a picture of the map and a snapshot of the world. Stop
 downloads a zip, `ew-debug-<date>-<time>.zip`:
 
 - `summary.txt`: read it first. The device and its GPU, the page's build (git commit), the world and how to make it
