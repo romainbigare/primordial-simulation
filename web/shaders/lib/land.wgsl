@@ -54,7 +54,7 @@ struct Land {
 // (wasm/src/lib.rs `preview`), and what the plumes in the bodies of liquid carry there, g/m³ (web/src/land.ts), a
 // texel a sample.
 @group(0) @binding(17) var flows: texture_2d<f32>;
-// What a flood left on each of the samples: the depth of its liquid there, m, and the debris it laid, kg/m² (web/src/land.ts).
+// What a flood left on each of the samples: the depth of its liquid there, m, the debris it laid, kg/m², and the reach of its silt, 0..1 (web/src/land.ts).
 @group(0) @binding(30) var flood_tex: texture_2d<f32>;
 
 // The table's planes: the terrain's mean height over the cell, m, its ground's temperature, K, how fast its air cools

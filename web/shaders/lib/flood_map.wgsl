@@ -69,6 +69,27 @@ fn drawn_noise(ways: vec3f, size: vec2f, warp: vec2f, k: i32) -> f32 {
   return v;
 }
 
+// How much of the liquid at a point is a flood's silt-laden water and how much the clear water it runs into: where the
+// flood stands deeper than the clear water (`flood` over `depth`, m) it is all the flood's, and out from there the
+// silt thins as the reach of the flood's samples falls (`reach`, 0..1: flood_at), its front frayed by eddies, tongues drawn
+// out along the current's ways and finer swirls, so no line parts brown water from clear. The eddies' sizes, m, and
+// their weights (each size of the swirls shows as far as a pixel at `e` m resolves it), and the reach between which the
+// silt goes from thin to as thick as the flood's.
+const SILT_EDDY_M = vec3f(600.0, 150.0, 38.0); const SILT_EDDY = vec3f(0.2, 0.12, 0.08); const SILT_FRONT = vec2f(0.05, 0.75);
+fn silt_share(at: vec2f, reach: f32, flood: f32, depth: f32, e: f32) -> f32 {
+  let sheet = select(0.0, ease(0.0, 1.0, flood / depth), flood > 0.0);
+  if (reach <= 0.0) { return sheet; }
+  let ways = flood_ways(at);
+  var eddies = 0.0;
+  for (var k = 0; k < rolled(3); k++) {
+    let size = SILT_EDDY_M[k];
+    var n: f32;
+    if (k < 2) { n = drawn_noise(ways, vec2f(SILT_LONG * size, size), vec2f(0.0), 230 + 3 * k); } else { n = noise_l(lat_turned(size, vec2f(0.43)), 240).x; }
+    eddies += SILT_EDDY[k] * shows_at(size, e) * n;
+  }
+  return max(sheet, ease(SILT_FRONT.x, SILT_FRONT.y, reach + eddies));
+}
+
 // The silt's clouds at `at` m, seen at `e` m a pixel: how light the water is from them, -1..1 (the sizes that show, each
 // weighing `SILT_GAIN` of the one before, brought back to a spread of one), and how murky, from the two largest alone.
 struct Silt { light: f32, murk: f32 }
