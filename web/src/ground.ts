@@ -383,6 +383,8 @@ export class GroundTiles {
   inViewCount(): number { return this.inView.size; }
   /** The tiles kept. */
   count(): number { return this.kept.size; }
+  /** The tile at the place (x, y) in squares at the depth the view is drawn at: its depth, column and row. */
+  tileAt(x: number, y: number): [number, number, number] { const s = this.squaresOf(this.depth); return [this.depth, Math.floor(x / s), Math.floor(y / s)]; }
   /** The bytes of each worker's core's memory, as it last said. */
   memory(): number[] { return this.workers.map(w => w.memory); }
   /** Whether a tile still fades in at `now` (performance.now, ms). */

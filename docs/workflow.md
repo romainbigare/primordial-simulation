@@ -131,3 +131,25 @@ To update it after a push to main:
 - Push to `main` only as a fast-forward of a commit whose gate passed:
   `git fetch -q origin main && git merge-base --is-ancestor origin/main HEAD && git push origin HEAD:main`, then
   `git branch -f main origin/main`.
+
+## 9. Debug logs from the owner
+
+The page's Debug button (top right on a phone, beside World) records a log of a session (`web/src/debug.ts`). It
+becomes a red Stop button with the time recorded, and a Flag button comes beside it. Flag keeps the moment: a note
+from the owner, a picture of the map (a red ring where the last tap went down) and a snapshot of the world. Stop
+downloads a zip, `ew-debug-<date>-<time>.zip`:
+
+- `summary.txt`: read it first. The device and its GPU, the page's build (git commit), the world and how to make it
+  again, each flag with its note, the moments the page flagged itself, and the pace.
+- `log.jsonl`: every event, one a line. `README.txt` in the zip says what each kind holds.
+- `shots/`: the pictures of the flags (`flag-NN.jpg`) and of some of the page's own flags (`auto-...jpg`).
+- `worlds/`: the world when the log began (`start.bin.gz`) and at each flag (`flag-NN.bin.gz`): open one with
+  `index.html?world=<URL>` or `ew resume`.
+
+The page flags by itself: a frame that took over 0.7 s (`screen-freeze`), no frame for 2.5 s while its thread is free
+(`screen-stuck`), a playing world whose date did not move (`sim-freeze`), an error, a lost GPU. A browser does not tell
+a page its CPU or GPU use: `perf` gives what it can, once a second (frames, the time of the page's thread and of the GPU
+a frame, how busy the world's worker is, memory, the ground's tiles).
+
+To review a log: read the flags and their pictures, find in `log.jsonl` what came before each (taps, view, tool,
+`perf`), open the flag's world in the page at the same view (`view.centre_sq`, `view.m_per_px`), and reproduce it.

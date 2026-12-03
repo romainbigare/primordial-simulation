@@ -98,6 +98,9 @@ interface Pic { t: Texture; x: number; y: number; w: number; h: number; look: st
 function picOf(t: Texture, cam: Camera, k: number, look: string): Pic {
   return { t, x: -cam.ox / cam.s, y: -cam.oy / cam.s, w: t.w / k / cam.s, h: t.h / k / cam.s, look, mipped: false };
 }
+/** The last picture of the map drawn (`MapView.picture`): its pixels (RGBA, rows from the top) and the box of the
+ * canvas it covers now (css px: x, y, w, h). */
+export interface MapPicture { w: number; h: number; data: Uint8Array; box: [number, number, number, number] }
 /** The share by which a picture shown at the size it was drawn may seem smaller by rounding alone (`compose`). */
 const ROUNDED = 1e-6;
 /** How often a frame drawn without a program not made yet looks whether it is made, ms (`drawWhenMade`). */
@@ -318,7 +321,7 @@ export class MapView {
     /** The pointer that paints (-1: none), and where it is; the finger that waits to paint (`TOUCH_PAINT_MS`). */
     let painter = -1, painterAt = { x: 0, y: 0 };
     let touch: { id: number; x: number; y: number; moved: number; timer: number } | null = null;
-    const at = (e: { offsetX: number; offsetY: number }): [number, number] => [(e.offsetX - this.cam.ox) / this.cam.s, (e.offsetY - this.cam.oy) / this.cam.s];
+    const at = (e: { offsetX: number; offsetY: number }) => this.placeAt(e.offsetX, e.offsetY);
     this.painterMoved = () => { if (painter >= 0) this.paint?.move(...at({ offsetX: painterAt.x, offsetY: painterAt.y })); };
     const stopPainting = () => { if (painter >= 0) { painter = -1; this.paint?.end(); } };
     /** The finger that waited paints from where it went down, or, where the tool takes no stroke, moves the map. */
@@ -446,9 +449,21 @@ export class MapView {
 
   /** The place in the middle of the part of the map the controls leave free, squares. */
   sightAt(): [number, number] {
-    const [top, right, bottom, left] = this.covered, x = (left + this.cv.clientWidth - right) / 2, y = (top + this.cv.clientHeight - bottom) / 2;
-    return [(x - this.cam.ox) / this.cam.s, (y - this.cam.oy) / this.cam.s];
+    const [top, right, bottom, left] = this.covered;
+    return this.placeAt((left + this.cv.clientWidth - right) / 2, (top + this.cv.clientHeight - bottom) / 2);
   }
+
+  /** The last picture of the map drawn, read back from the card (the GPU's canvas itself is cleared once shown); null:
+   * none. */
+  async picture(): Promise<MapPicture | null> {
+    const p = this.last, gpu = this.gpu, { s, ox, oy } = this.cam;
+    if (!p || !gpu) return null;
+    const box: MapPicture['box'] = [ox + p.x * s, oy + p.y * s, p.w * s, p.h * s];
+    return { w: p.t.w, h: p.t.h, data: await gpu.read(p.t), box };
+  }
+
+  /** The place under css px (x, y) of the map's canvas, squares. */
+  placeAt(x: number, y: number): [number, number] { return [(x - this.cam.ox) / this.cam.s, (y - this.cam.oy) / this.cam.s]; }
 
   /** The share of the screen's pixels along each axis the map is drawn at now. */
   get drawnAt(): number { return this.scale; }

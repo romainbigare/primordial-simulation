@@ -134,4 +134,6 @@ export interface GodPage {
   burning(): boolean;
   /** Whether the square at `at` (squares) is land (not the sea's). */
   landAt(at: [number, number]): boolean;
+  /** A stroke began (`began`) or ended at `at` (squares), with its tool and the brush's radius, m (the debug log). */
+  stroked(began: boolean, at: [number, number], tool: string, radiusM: number): void;
 }

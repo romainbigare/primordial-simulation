@@ -163,6 +163,9 @@ export class God {
   /** Whether the brush stands at the sight (a phone), not under the pointer. */
   aiming(): boolean { return this.page.aim() !== null; }
 
+  /** The tool on and its brush's radius, m; null: none. */
+  brushNow(): { tool: string; radius_m: number } | null { return this.tool ? { tool: this.tool.label, radius_m: this.radius } : null; }
+
   /** Put the tool away and forget the place: a new world, or god mode closed. A stroke held ends as a stroke does
    * (`end`) and settles at once, so the core's answers to it come in their turn. */
   reset(): void {
@@ -299,6 +302,7 @@ export class God {
     else { this.paint(st); if (!t.amount) this.frames(st); }
     // A lake's water is drawn in its ring from the tap.
     if (t.amount && !t.every) this.filling = { at: [x, y], radius: this.radius, ink: t.ink, began: now, from: this.page.ground()[0], settled: 0 };
+    this.page.stroked(true, [x, y], t.label, this.radius);
     return true;
   }
 
@@ -365,6 +369,7 @@ export class God {
     if (!st) return;
     clearTimeout(st.held); cancelAnimationFrame(st.frame);
     this.stroke = null;
+    this.page.stroked(false, st.now, st.tool.label, this.radius);
     if (st.tool.storm) this.storm.release();
     // (A shower's bodies in the air still land: it settles once the last has, `Shower.landed`.)
     if (st.tool.shower) { this.shower.release(); this.resting = st; if (!this.shower.inAir()) this.settleNow(); return; }

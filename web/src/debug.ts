@@ -1,0 +1,283 @@
+// The debug log: a record of a session of play to send for review. The Debug button starts it; it then becomes Stop,
+// with a Flag button beside it. The log holds the world (to make it again), what the player does (taps, keys, the
+// view's moves and zooms, the tools), the page's pace each second, and the moments flagged: by the player (a note and
+// a picture of the map) and by the page itself (debug-watch.ts: a freeze, an error). Stop ends it at once and hands
+// the browser a zip to keep (debug-report.ts: what is in it).
+import type { Meta } from './data';
+import type { MapPicture, View } from './map';
+import type { Stats } from './live';
+import type { WorldAsked } from './world-form';
+import { iconSvg } from './icons';
+import { shotOf } from './debug-shot';
+import { DebugWatch } from './debug-watch';
+import { debugZip, type Recording } from './debug-report';
+
+/** The page's build: the git commit it was built from (build.mjs). */
+declare const PAGE_BUILD: string;
+
+/** What the log reads of the page. */
+export interface DebugPage {
+  /** The world shown, where it came from (`new`, `saved`, `tape`), and the settings of the form a new one was made with. */
+  world(): { meta: Meta; from: string; asked: WorldAsked | null } | null;
+  /** The date shown, years (null: no world). */
+  year(): number | null;
+  playing(): boolean;
+  /** Whether the page is not yet to be used: the loading screen is up, or a new world grows behind it. */
+  busy(): boolean;
+  /** Months of the world a second. */
+  speed(): number;
+  layer(): string | null;
+  /** The god tool on, and its brush's radius (m); null: none. */
+  tool(): { tool: string; radius_m: number } | null;
+  view(): View;
+  /** The place under css px (x, y) of the map, in squares. */
+  placeAt(x: number, y: number): [number, number];
+  /** The ground's tiles: the one at the place (x, y) in squares at the depth the view is drawn at, those kept and those
+   * in view still to come; null: no live map. */
+  tiles(x?: number, y?: number): { depth: number; col: number; row: number; kept: number; toCome: number } | null;
+  stats(): Stats | null;
+  /** The GPU's name and the share of the screen's pixels the map is drawn at; null: none. */
+  gpu(): { name: string; drawnAt: number } | null;
+  /** The live world as a snapshot file of `ew run` (its gzip) and its year; null: no live world. */
+  snapshot(): Promise<{ gz: Uint8Array; year: number }> | null;
+  /** The map's last picture, read back from the card. */
+  picture(): Promise<MapPicture | null>;
+  /** Draw the map anew at the next animation frame. */
+  redraw(): void;
+}
+
+/** While the view moves it is logged at most this often, ms; and once more when it rests this long. */
+const VIEW_EVERY_MS = 250, VIEW_REST_MS = 400;
+/** The most events a log keeps: past them the taps and the view's moves are counted, not kept. */
+const MOST_EVENTS = 200000;
+/** The most pictures and snapshots of the world a log keeps (each snapshot is a few MB). */
+const MOST_SHOTS = 60, MOST_SNAPSHOTS = 12;
+/** A flag of the page's own takes a picture only this long after its last, ms. */
+const AUTO_SHOT_GAP_MS = 15000;
+/** Stop waits this long at most for the pictures and snapshots under way, ms. */
+const STOP_WAIT_MS = 6000;
+/** Text a tap on a control is named by, cut to this many characters. */
+const NAME_CHARS = 60;
+
+export class DebugLog {
+  private rec: Recording | null = null;
+  private watch: DebugWatch;
+  private lastView = 0; private viewTimer = 0; private viewPending: View | null = null;
+  private ticker = 0;
+  /** Where each pointer down on the map went down (css px, ms), and the last place (css px). */
+  private downs = new Map<number, { x: number; y: number; t: number }>();
+  private lastDown: [number, number] | null = null;
+  private lastAutoShot = -Infinity;
+
+  constructor(private button: HTMLButtonElement, private flagButton: HTMLButtonElement, private noteBox: HTMLElement, private mapBox: HTMLElement, private page: DebugPage) {
+    this.watch = new DebugWatch(page, (k, d) => this.event(k, d), (k, d) => this.autoFlag(k, d));
+    button.onclick = () => (this.rec ? this.stop() : this.start());
+    flagButton.onclick = () => this.flag();
+    this.listen();
+    this.showButtons();
+  }
+
+  /** Log an event of kind `kind` (nothing while the log is off). */
+  event(kind: string, data: Record<string, unknown> = {}): Record<string, unknown> | null {
+    const r = this.rec;
+    if (!r) return null;
+    if (r.events.length >= MOST_EVENTS && (kind === 'pointer' || kind === 'view' || kind === 'perf')) { r.dropped++; return null; }
+    const e = { t: Math.round(performance.now() - r.t0), k: kind, ...data };
+    r.events.push(e);
+    return e;
+  }
+
+  /** The view moved: logged at most every `VIEW_EVERY_MS` while it moves, and once it rests. */
+  viewed(v: View): void {
+    if (!this.rec) return;
+    this.viewPending = v;
+    clearTimeout(this.viewTimer);
+    const now = performance.now();
+    if (now - this.lastView >= VIEW_EVERY_MS) this.logView();
+    else this.viewTimer = window.setTimeout(() => this.logView(), VIEW_REST_MS);
+  }
+
+  /** A new world came. */
+  newWorld(): void { this.event('world', this.worldInfo()); }
+
+  /** The live world's frame came; `moved`: its date moved. */
+  worldFrame(moved: boolean): void { if (this.rec) this.watch.worldFrame(moved); }
+
+  /** The state of the page now: the date, the view, the tool, the pace. */
+  private state(): Record<string, unknown> {
+    const s = this.page.stats();
+    return {
+      year: this.page.year(), playing: this.page.playing(), speed: this.page.speed(), layer: this.page.layer(), tool: this.page.tool(),
+      view: this.viewInfo(this.page.view()), ...(s ? { world_months_per_s: s.pace, worker_busy_pct: Math.round(100 * s.busy) } : {}),
+    };
+  }
+
+  private viewInfo(v: View): Record<string, unknown> {
+    const m = this.page.world()?.meta, cellM = m?.cell_m ?? 1, cx = v.x + v.w / 2, cy = v.y + v.h / 2;
+    const r = (a: number) => Math.round(a * 100) / 100;
+    return {
+      centre_sq: [r(cx), r(cy)], centre_m: [Math.round(cx * cellM), Math.round(cy * cellM)], window_sq: [r(v.x), r(v.y), r(v.w), r(v.h)],
+      px_per_sq: r(v.s), m_per_px: Number((cellM / v.s).toPrecision(3)), zoom: r(v.zoom), tile: this.page.tiles(cx, cy),
+    };
+  }
+
+  private logView(): void {
+    const v = this.viewPending;
+    if (!v) return;
+    this.viewPending = null; this.lastView = performance.now();
+    this.event('view', this.viewInfo(v));
+  }
+
+  private worldInfo(): Record<string, unknown> {
+    const w = this.page.world();
+    if (!w) return { world: null };
+    const m = w.meta, meta = { seed: m.seed, w: m.w, h: m.h, cell_m: m.cell_m, globe: m.globe, lat_south: m.lat_south, lat_north: m.lat_north, shape: m.shape ?? null, square_depth: m.square_depth ?? null, days_per_year: m.days_per_year };
+    const a = w.asked;
+    // (The page made again: the form's settings in its address, as world-form.ts `fillForm` reads them.)
+    const url = a ? `?seed=${a.seed}&size=${a.size}&variety=${a.variety}&band=${a.band.join(',')}&shape=${a.drawn ? 'drawn' : 'one'}&weather=${a.soft ? 'soft' : 'strong'}` : null;
+    return { from: w.from, meta, asked: a, page_query: url, year: this.page.year() };
+  }
+
+  private start(): void {
+    // (The session's numbers first: asking the GPU's name may wait for the card.)
+    const g = this.page.gpu(), nav = navigator as Navigator & { deviceMemory?: number }, now = new Date();
+    const session = {
+      started: now.toISOString(), page: location.href.split('#')[0], agent: navigator.userAgent, screen_css: [innerWidth, innerHeight],
+      device_pixel_ratio: devicePixelRatio, cores: navigator.hardwareConcurrency, device_memory_gb: nav.deviceMemory ?? null,
+      gpu: g?.name ?? null, build: PAGE_BUILD,
+    };
+    this.rec = { t0: performance.now(), wall0: now, events: [], files: [], pending: [], flags: 0, shots: 0, snapshots: 0, dropped: 0 };
+    this.event('session', session);
+    this.newWorld();
+    this.event('state', this.state());
+    this.snapshot('start');
+    this.watch.start();
+    this.ticker = window.setInterval(() => this.showButtons(), 1000);
+    this.showButtons();
+  }
+
+  /** The log ends at once; its zip is handed to the browser once the pictures under way are done. */
+  private async stop(): Promise<void> {
+    const r = this.rec;
+    if (!r) return;
+    this.event('state', this.state());
+    this.event('end', { ended: new Date().toISOString() });
+    this.rec = null;
+    this.watch.stop(); clearInterval(this.ticker); clearTimeout(this.viewTimer);
+    this.noteBox.hidden = true;
+    this.showButtons();
+    await Promise.race([Promise.allSettled(r.pending), new Promise(done => setTimeout(done, STOP_WAIT_MS))]);
+    const a = document.createElement('a'), url = URL.createObjectURL(debugZip(r));
+    const p = (n: number) => String(n).padStart(2, '0'), d = r.wall0;
+    a.href = url; a.download = `ew-debug-${d.getFullYear()}${p(d.getMonth() + 1)}${p(d.getDate())}-${p(d.getHours())}${p(d.getMinutes())}${p(d.getSeconds())}.zip`;
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), STOP_WAIT_MS);
+  }
+
+  /** The player flags this moment: its time and state, a picture of the map, a snapshot of the world, and a note. */
+  private flag(): void {
+    const r = this.rec;
+    if (!r) return;
+    const n = ++r.flags, name = `flag-${String(n).padStart(2, '0')}`;
+    const e = this.event('flag', { n, at: new Date().toISOString(), note: null, last_tap_px: this.lastDown, ...this.state() })!;
+    e.picture = this.shot(name);
+    e.world = this.snapshot(name);
+    const text = this.noteBox.querySelector('textarea')!;
+    text.value = '';
+    this.noteBox.hidden = false;
+    text.focus();
+    const done = (keep: boolean) => {
+      this.noteBox.hidden = true;
+      if (keep) e.note = text.value.trim();
+      this.noteBox.querySelectorAll('button').forEach(b => (b.onclick = null));
+    };
+    this.noteBox.querySelector<HTMLButtonElement>('[data-ok]')!.onclick = () => done(true);
+    this.noteBox.querySelector<HTMLButtonElement>('[data-skip]')!.onclick = () => done(false);
+  }
+
+  /** The page flags this moment by itself (debug-watch.ts), with a picture if the last was long enough ago. */
+  private autoFlag(reason: string, data: Record<string, unknown>): void {
+    const e = this.event('auto-flag', { reason, ...data, ...this.state() });
+    if (!e || !this.rec) return;
+    const now = performance.now();
+    if (now - this.lastAutoShot < AUTO_SHOT_GAP_MS) return;
+    this.lastAutoShot = now;
+    e.picture = this.shot(`auto-${String(this.rec.events.length).padStart(6, '0')}-${reason}`);
+  }
+
+  /** Take a picture of the map into `shots/<name>.jpg`; its path, or null past `MOST_SHOTS`. */
+  private shot(name: string): string | null {
+    const r = this.rec;
+    if (!r || r.shots >= MOST_SHOTS) return null;
+    r.shots++;
+    const path = `shots/${name}.jpg`;
+    r.pending.push(shotOf(this.mapBox, () => this.page.picture(), () => this.page.redraw(), this.lastDown).then(b => { if (b) r.files.push({ path, bytes: b }); }));
+    return path;
+  }
+
+  /** Keep a snapshot of the live world into `worlds/<name>.bin.gz`; its path, or null (no live world, or past
+   * `MOST_SNAPSHOTS`). */
+  private snapshot(name: string): string | null {
+    const r = this.rec, asked = r && r.snapshots < MOST_SNAPSHOTS ? this.page.snapshot() : null;
+    if (!r || !asked) return null;
+    r.snapshots++;
+    const path = `worlds/${name}.bin.gz`;
+    r.pending.push(asked.then(s => { r.files.push({ path, bytes: s.gz }); this.event('snapshot', { path, year: s.year }); }));
+    return path;
+  }
+
+  /** The buttons: Debug, or Stop with the time recorded and Flag beside it. */
+  private showButtons(): void {
+    const r = this.rec, b = this.button;
+    b.classList.toggle('rec', r !== null);
+    b.setAttribute('aria-pressed', String(r !== null));
+    this.flagButton.hidden = r === null;
+    if (!r) { b.innerHTML = `${iconSvg('bug')}<span class="lb">Debug</span>`; b.title = 'Debug: record a log of this session, to send for review'; return; }
+    const s = Math.floor((performance.now() - r.t0) / 1000);
+    b.innerHTML = `${iconSvg('stop')}<span class="lb">${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}</span>`;
+    b.title = 'Stop the log and download it';
+  }
+
+  /** Taps and clicks, keys, the controls changed, the page hidden or resized: logged while the log is on. */
+  private listen(): void {
+    const box = this.mapBox, opts = { capture: true, passive: true };
+    box.addEventListener('pointerdown', e => {
+      const at = this.at(e);
+      this.downs.set(e.pointerId, { x: at[0], y: at[1], t: performance.now() });
+      this.lastDown = at;
+      this.event('pointer', { act: 'down', id: e.pointerId, type: e.pointerType, button: e.button, px: at, sq: this.page.placeAt(...at), tool: this.page.tool()?.tool ?? null });
+    }, opts);
+    const up = (e: PointerEvent) => {
+      const d = this.downs.get(e.pointerId), at = this.at(e);
+      this.downs.delete(e.pointerId);
+      this.event('pointer', { act: e.type === 'pointerup' ? 'up' : 'cancel', id: e.pointerId, px: at, sq: this.page.placeAt(...at), moved_px: d ? Math.round(Math.hypot(at[0] - d.x, at[1] - d.y)) : null, held_ms: d ? Math.round(performance.now() - d.t) : null });
+    };
+    box.addEventListener('pointerup', up, opts); box.addEventListener('pointercancel', up, opts);
+    document.addEventListener('click', e => {
+      const el = (e.target as HTMLElement).closest<HTMLElement>('button, a, label, select, summary, [role=radio], [role=button]');
+      if (el && !box.contains(el)) this.event('control', { name: controlName(el) });
+    }, opts);
+    document.addEventListener('change', e => {
+      const el = e.target as HTMLInputElement;
+      if (el.tagName !== 'TEXTAREA') this.event('change', { name: controlName(el), value: el.type === 'file' ? el.files?.[0]?.name ?? '' : el.value });
+    }, opts);
+    document.addEventListener('keydown', e => {
+      const tag = (e.target as HTMLElement).tagName;
+      if (tag !== 'TEXTAREA' && tag !== 'INPUT') this.event('key', { key: e.key, ctrl: e.ctrlKey || e.metaKey, shift: e.shiftKey });
+    }, opts);
+    document.addEventListener('visibilitychange', () => this.event('visible', { on: !document.hidden }));
+    addEventListener('resize', () => this.event('screen', { css: [innerWidth, innerHeight], device_pixel_ratio: devicePixelRatio }));
+  }
+
+  /** The place of a pointer's event in the map's box, css px. */
+  private at(e: PointerEvent): [number, number] {
+    const r = this.mapBox.getBoundingClientRect();
+    return [Math.round(e.clientX - r.left), Math.round(e.clientY - r.top)];
+  }
+}
+
+/** A control named as the log says it: its id, its label or title, or its text. */
+function controlName(el: HTMLElement): string {
+  const words = el.getAttribute('aria-label') || el.title || el.textContent?.trim().replace(/\s+/g, ' ') || '';
+  return `${el.tagName.toLowerCase()}${el.id ? `#${el.id}` : ''}${words ? ` "${words.slice(0, NAME_CHARS)}"` : ''}`;
+}

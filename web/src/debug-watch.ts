@@ -1,0 +1,132 @@
+// What the debug log (debug.ts) watches on its own while it records: the page's pace each second (its frames, the time
+// its thread and the GPU spend, the world's worker, the memory, the ground's tiles), and the moments it flags by
+// itself: the screen that stops drawing, the world that stops stepping while it plays, an error, a lost GPU.
+import { spent } from './cost';
+import type { DebugPage } from './debug';
+
+/** A sample of the page's pace is taken this often, ms. */
+const SAMPLE_MS = 1000;
+/** A gap between two animation frames of a visible page longer than this is slow, ms (a frame of 60 Hz is 17 ms). */
+const SLOW_FRAME_MS = 100;
+/** A gap between two animation frames of a visible page longer than this is a freeze of the screen, flagged, ms. */
+const FREEZE_MS = 700;
+/** No animation frame for this long while the page's timers still run (its thread free) is a screen stuck, flagged, ms. */
+const STUCK_MS = 2500;
+/** A playing world whose date has not moved for this long is stuck, flagged, ms; at a slow speed, the time of
+ * `SIM_STALL_MONTHS` of its months if longer. */
+const SIM_STALL_MS = 4000, SIM_STALL_MONTHS = 3;
+/** The page's own log lines (console.error, console.warn) are cut to this many characters. */
+const CONSOLE_CHARS = 600;
+
+type Log = (kind: string, data: Record<string, unknown>) => void;
+
+export class DebugWatch {
+  private sampler = 0;
+  private raf = 0;
+  private nextSampleAt = 0;
+  /** Since the last sample: animation frames, slow ones, the longest gap between two (ms), and the long tasks' time
+   * (ms, where the browser says it). */
+  private frames = 0; private slow = 0; private worst = 0; private longTasks = 0;
+  /** When the last animation frame came, and when the page last became visible (ms). */
+  private lastRaf = 0; private shownAt = 0;
+  private stuck = false;
+  /** When the world's date last moved (or it began to play), whether it plays, and whether it was flagged stuck. */
+  private dateAt = 0; private wasPlaying = false; private simStuck = false;
+  private observer: PerformanceObserver | null = null;
+  private consoleWas: { error: typeof console.error; warn: typeof console.warn } | null = null;
+
+  constructor(private page: DebugPage, private log: Log, private flag: Log) {
+    addEventListener('error', e => this.failed('error', e.error instanceof Error ? `${e.error.message}\n${e.error.stack ?? ''}` : String(e.message)));
+    addEventListener('unhandledrejection', e => this.failed('error', e.reason instanceof Error ? `${e.reason.message}\n${e.reason.stack ?? ''}` : String(e.reason)));
+    // (A lost GPU is said on the canvas alone: a listener on the document's capture phase hears every canvas.)
+    document.addEventListener('webglcontextlost', e => this.failed('gpu-lost', (e.target as HTMLElement).className || 'canvas'), true);
+    document.addEventListener('webglcontextrestored', () => this.log('gpu-restored', {}), true);
+    document.addEventListener('visibilitychange', () => { if (!document.hidden) this.shownAt = performance.now(); });
+  }
+
+  start(): void {
+    const now = performance.now();
+    this.frames = this.slow = this.worst = this.longTasks = 0;
+    this.lastRaf = this.shownAt = this.dateAt = now;
+    this.stuck = this.simStuck = false; this.wasPlaying = this.page.playing();
+    this.nextSampleAt = now + SAMPLE_MS;
+    this.sampler = window.setInterval(() => this.sample(), SAMPLE_MS);
+    const tick = (t: number) => { this.frame(t); this.raf = requestAnimationFrame(tick); };
+    this.raf = requestAnimationFrame(tick);
+    if (PerformanceObserver.supportedEntryTypes?.includes('longtask')) {
+      this.observer = new PerformanceObserver(list => { for (const e of list.getEntries()) this.longTasks += e.duration; });
+      this.observer.observe({ type: 'longtask' });
+    }
+    // (The page's own log lines go in the log too, and on to the console as before.)
+    const was = this.consoleWas = { error: console.error, warn: console.warn };
+    const said = (args: unknown[]) => args.map(a => (a instanceof Error ? a.message : typeof a === 'string' ? a : JSON.stringify(a) ?? String(a))).join(' ').slice(0, CONSOLE_CHARS);
+    console.error = (...args: unknown[]) => { this.failed('console-error', said(args)); was.error.apply(console, args); };
+    console.warn = (...args: unknown[]) => { this.log('console-warn', { text: said(args) }); was.warn.apply(console, args); };
+  }
+
+  stop(): void {
+    clearInterval(this.sampler); cancelAnimationFrame(this.raf);
+    this.observer?.disconnect(); this.observer = null;
+    if (this.consoleWas) { console.error = this.consoleWas.error; console.warn = this.consoleWas.warn; this.consoleWas = null; }
+  }
+
+  /** The live world's frame came; `moved`: its date moved. */
+  worldFrame(moved: boolean): void {
+    if (!moved) return;
+    const now = performance.now();
+    if (this.simStuck) this.log('sim-resumed', { stuck_ms: Math.round(now - this.dateAt) });
+    this.simStuck = false; this.dateAt = now;
+  }
+
+  /** An error, flagged (`kind`: where it came from). */
+  private failed(kind: string, text: string): void { this.flag(kind, { text }); }
+
+  /** An animation frame: its gap to the last, slow or a freeze. */
+  private frame(now: number): void {
+    const gap = now - this.lastRaf;
+    this.lastRaf = now; this.frames++;
+    this.worst = Math.max(this.worst, gap);
+    if (this.stuck) { this.stuck = false; this.log('screen-resumed', { stuck_ms: Math.round(gap) }); return; }
+    // (A page just shown again had no frames while hidden: no freeze.)
+    if (document.hidden || now - this.shownAt < gap) return;
+    if (gap > FREEZE_MS) this.flag('screen-freeze', { gap_ms: Math.round(gap), playing: this.page.playing() });
+    else if (gap > SLOW_FRAME_MS) this.slow++;
+  }
+
+  /** A sample of the page's pace; and a screen or a world stuck. */
+  private sample(): void {
+    const now = performance.now(), late = Math.max(0, now - this.nextSampleAt);
+    this.nextSampleAt = now + SAMPLE_MS;
+    if (!document.hidden && !this.stuck && now - this.lastRaf > STUCK_MS && now - this.shownAt > STUCK_MS) {
+      this.stuck = true;
+      this.flag('screen-stuck', { no_frame_ms: Math.round(now - this.lastRaf) });
+    }
+    this.watchWorld(now);
+    const s = this.page.stats(), gpuN = spent('gpu n'), heap = (performance as Performance & { memory?: { usedJSHeapSize: number } }).memory?.usedJSHeapSize;
+    const tiles = this.page.tiles(), round = (v: number, d = 1) => Math.round(v * 10 ** d) / 10 ** d;
+    this.log('perf', {
+      fps: this.frames, slow_frames: this.slow, worst_frame_ms: Math.round(this.worst), timer_late_ms: Math.round(late),
+      long_tasks_ms: Math.round(this.longTasks),
+      page_draw_ms: round(spent('draw')), page_world_frames_ms: round(spent('world frames')), page_tiles_ms: round(spent('tiles')),
+      gpu_ms_per_frame: gpuN > 0 ? round(spent('gpu') / gpuN) : null,
+      ...(s ? { world_months_per_s: round(s.pace), world_month_ms: round(s.monthMs), worker_busy_pct: Math.round(100 * s.busy), world_mb: round(s.memory / 2 ** 20) } : {}),
+      tiles_worker_ms: round(spent('tile ms')), tiles_kept: tiles?.kept ?? null, tiles_to_come: tiles?.toCome ?? null,
+      js_heap_mb: heap ? round(heap / 2 ** 20) : null, drawn_at: this.page.gpu()?.drawnAt ?? null,
+      year: this.page.year(), playing: this.page.playing(), speed: this.page.speed(), hidden: document.hidden,
+    });
+    this.frames = this.slow = this.worst = this.longTasks = 0;
+  }
+
+  /** A playing world whose date does not move is flagged once, till it moves again. */
+  private watchWorld(now: number): void {
+    const playing = this.page.playing() && !this.page.busy() && !document.hidden;
+    if (playing && !this.wasPlaying) this.dateAt = now;
+    this.wasPlaying = playing;
+    if (!playing || this.simStuck) return;
+    const speed = this.page.speed(), most = Math.max(SIM_STALL_MS, (SIM_STALL_MONTHS * 1000) / speed);
+    if (now - this.dateAt > most) {
+      this.simStuck = true;
+      this.flag('sim-freeze', { no_new_month_ms: Math.round(now - this.dateAt), speed_months_per_s: speed });
+    }
+  }
+}

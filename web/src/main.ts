@@ -27,9 +27,10 @@ import { Inspector, layerLabel } from './inspect';
 import { LayerTiles } from './layer-tiles';
 import { worldPicture } from './pictures';
 import { Numbers } from './numbers';
-import { fillForm, readForm, listenForm } from './world-form';
+import { fillForm, readForm, listenForm, type WorldAsked } from './world-form';
 import { showErrors } from './errors';
 import { Boot, BootStep } from './boot';
+import { DebugLog } from './debug';
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 /** The layers of the soil's grain, shown with the texture classes' legend (soil.ts). */
@@ -65,7 +66,34 @@ let world: World | null = null;
 let live: Live | null = null;
 let frame = 0, playing = false, layer: string | null = null;
 
-const map = new MapView($<HTMLCanvasElement>('cv'), () => inspect(), () => inspect(), v => viewSoon(v));
+const map = new MapView($<HTMLCanvasElement>('cv'), () => inspect(), () => inspect(), v => { debug.viewed(v); viewSoon(v); });
+/** The settings of the form the live world was made with (null: none, or a saved world). */
+let worldAsked: WorldAsked | null = null;
+/** Who asked for each save of the live world not yet answered, in the order asked (the worker answers in turn): the
+ * Save button (a download) or the debug log (a snapshot kept in its zip). */
+let savesAsked: ((gz: Uint8Array<ArrayBuffer>, year: number) => void)[] = [];
+/** The debug log of this session (debug.ts). */
+const debug = new DebugLog($<HTMLButtonElement>('dbg-btn'), $<HTMLButtonElement>('dbg-flag'), $('dbg-note'), $('map'), {
+  world: () => world && { meta: world.meta, from: live ? (saved ? 'saved' : 'new') : 'tape', asked: live && !saved ? worldAsked : null },
+  year: () => world?.meta.frames[frame].year ?? null,
+  playing: () => playing, busy: () => boot.up || growing, speed: () => speed.value, layer: () => layer,
+  tool: () => (live && godOn() ? god.brushNow() : null),
+  view: () => map.view(), placeAt: (x, y) => map.placeAt(x, y),
+  tiles: (x = 0, y = 0) => {
+    const t = land?.tiles;
+    if (!t) return null;
+    const [depth, col, row] = t.tileAt(x, y);
+    return { depth, col, row, kept: t.count(), toCome: t.toCome() };
+  },
+  stats: () => live?.stats ?? null,
+  gpu: () => drawing && { name: drawing.about(), drawnAt: map.drawnAt },
+  snapshot: () => {
+    const l = live;
+    return l && new Promise(resolve => god.whenSettled(() => { if (live === l) { savesAsked.push((gz, year) => resolve({ gz, year })); l.save(); } }));
+  },
+  picture: () => map.picture(),
+  redraw: () => map.invalidate(),
+});
 /** The live map: the ground's tiles and the cells' table (live world only). */
 let land: Land | null = null;
 /** The core's WebAssembly, for the worker that makes the ground's tiles of each new world. */
@@ -93,6 +121,7 @@ const god = new God({
   picked: () => { if (playing) togglePlay(); }, close: () => setGod(false), burnt: (b, strike, lit, hot) => front.burnt(b, strike, lit, hot),
   aim: () => (PHONE.matches && world ? map.sightAt() : null),
   ground: () => [live?.version ?? 0, land?.told ?? 0], burning: () => fire.playing(),
+  stroked: (began, at, tool, radiusM) => debug.event(began ? 'stroke-start' : 'stroke-end', { sq: at.map(v => Math.round(v * 100) / 100), tool, radius_m: radiusM }),
   landAt: at => { const m = seaMask(); return m !== null && at[0] >= 0 && at[1] >= 0 && at[0] < m.w && at[1] < m.h && !m.sea[Math.floor(at[1]) * m.w + Math.floor(at[0])]; },
 }, () => live, godClasses(() => live?.kinds ?? []));
 god.listen($<HTMLCanvasElement>('cv'));
@@ -221,6 +250,7 @@ async function load(buf: ArrayBuffer): Promise<void> {
   world = next;
   setMode(false);
   setup(world);
+  debug.newWorld();
 }
 const say = (t: string) => { $('msg').textContent = t; $('msg').hidden = !t; };
 /** Say what went wrong, with the loading screen lifted at once so it is read. */
@@ -325,6 +355,7 @@ function setLayer(n: string | null): void {
     $('rampunit').textContent = [unitText(l.unit), l.scale === 'log' ? 'log scale' : ''].filter(t => t).join(', ');
   }
   syncUi(); repaint();
+  debug.event('layer', { layer: n });
 }
 
 function syncUi(): void {
@@ -344,6 +375,7 @@ function setGod(on: boolean): void {
   document.body.classList.toggle('god-on', on);
   $('god-btn').setAttribute('aria-pressed', String(on));
   if (!on) god.reset();
+  debug.event('powers', { on });
 }
 
 // ---- playback
@@ -369,12 +401,14 @@ function togglePlay(): void {
   if (l) return god.whenSettled(() => {
     if (live !== l) return;
     playing = !playing; l.play(playing);
+    debug.event('play', { on: playing });
     // (The core forgets the last stroke as the world plays on.)
     if (playing) god.forgetUndo(); else land?.tiles.rebuild(null, true);
     syncUi();
   });
   if (!playing && frame >= world.meta.frames.length - 1) setFrame(0);
   playing = !playing; acc = 0; syncUi();
+  debug.event('play', { on: playing });
 }
 
 // ---- wiring
@@ -399,7 +433,7 @@ const RING_SCALES = [1, 0.5, 0.35, 0.25, 0.125], RING_SCALE_KEY = 'ew.ringScale'
   };
 }
 const panels = new Panels($('cv'), p => { if (p === $('panel-map') && world) layerTiles.draw(world, frame, wetOf(world, frame).sea); });
-const speed = new Speed($('speed-btn'), $('panel-speed'), s => live?.rate(s));
+const speed = new Speed($('speed-btn'), $('panel-speed'), s => { live?.rate(s); debug.event('speed', { months_per_s: s }); });
 watchCovered([$('bar'), $('year'), $('god-hold'), $('god-panel'), $('inspect-card'), $('timebar')], edges => map.setCovered(edges));
 PHONE.addEventListener('change', () => map.setFill(PHONE.matches, world && landBox(world)));
 $('clearlayer').onclick = () => setLayer(null);
@@ -414,14 +448,14 @@ $('inspect-btn').onclick = () => {
 };
 $('god-btn').onclick = () => setGod(!godOn());
 // (Between strokes: a stroke that rests settles first.)
-$('save').onclick = () => god.whenSettled(() => live?.save());
+$('save').onclick = () => god.whenSettled(() => { if (live) { savesAsked.push(download); live.save(); } });
 $('fit').onclick = () => map.fit();
 $<HTMLInputElement>('chartfind').oninput = e => charts.filter((e.target as HTMLInputElement).value);
 $<HTMLInputElement>('tl').oninput = e => setFrame(+(e.target as HTMLInputElement).value);
 addEventListener('keydown', e => {
   if (boot.up) return; // (the page under the loading screen is not yet to be used)
   const tag = (e.target as HTMLElement).tagName;
-  if ((e.target as HTMLInputElement).type === 'search') return; // typing in a search (charts, layers)
+  if ((e.target as HTMLInputElement).type === 'search' || tag === 'TEXTAREA') return; // typing in a search (charts, layers) or a note
   if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z' && tag !== 'INPUT') { e.preventDefault(); god.undo(); }
   else if (e.key === ' ' && tag !== 'BUTTON' && tag !== 'INPUT') { e.preventDefault(); togglePlay(); }
   else if (e.key === 'ArrowLeft' && tag !== 'INPUT') setFrame(frame - (e.shiftKey ? 10 : 1));
@@ -443,14 +477,15 @@ async function startLive(from: ArrayBuffer | null): Promise<void> {
   const q = new URLSearchParams(location.search);
   fillForm(q);
   live?.stop();
-  world = null;
+  world = null; savesAsked = [];
   const l = live = new Live($('worker-src').textContent ?? '', wasm, {
     ready: () => (from ? openSaved(from) : newWorld()),
-    world: w => { world = w; land = vegetation.land = landOf(w); map.setLand(land); thingsKey = ''; slots.set(null); god.reset(); god.forgetUndo(); setup(w); land?.tiles.view(map.view()); showStats(l.stats); },
+    world: w => { world = w; land = vegetation.land = landOf(w); map.setLand(land); thingsKey = ''; slots.set(null); god.reset(); god.forgetUndo(); setup(w); land?.tiles.view(map.view()); showStats(l.stats); debug.newWorld(); },
     things: data => { if (live === l && world) slots.set(data); },
     frame: (stats, changed, edited) => {
       if (live !== l) return;
       if (changed && !edited) fire.still();
+      debug.worldFrame(changed && !edited);
       // (A playing world's frame comes in over the last in the time to the next: one month at the speed asked.)
       if (changed && !edited && playing && !growing) map.frameFades(1000 / speed.value);
       if (changed) setFrame(0);
@@ -465,7 +500,7 @@ async function startLive(from: ArrayBuffer | null): Promise<void> {
     undone: () => { if (live === l) fire.still(); },
     preview: p => { if (live === l && land) { land.preview(p); map.showNow(); } },
     relief: () => { if (live === l) land?.tiles.rebuild(l.takeRelief(), true); },
-    saved: (gz, year) => { if (live === l) download(gz, year); },
+    saved: (gz, year) => { if (live === l) (savesAsked.shift() ?? download)(gz, year); },
     error: text => { playing = false; syncUi(); fail(text); },
   });
   boot.wait('start', BOOT_MS.start);
@@ -521,7 +556,7 @@ function download(gz: Uint8Array<ArrayBuffer>, year: number): void {
 /** Whether a banded world was made in this session: the first one makes the planet's air too, which takes a while. */
 let banded = false;
 function newWorld(): void {
-  const { seed, size, band, drawn, variety, soft } = readForm();
+  const { seed, size, band, drawn, variety, soft } = worldAsked = readForm();
   playing = false; saved = null;
   const air = band[0] < band[1] && !banded;
   say(air ? 'Making the world, and once the air of the planet around it (a few seconds)…' : 'Making the world…');

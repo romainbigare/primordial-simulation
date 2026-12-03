@@ -83,6 +83,9 @@ const ICONS = {
   file: '<path d="M6 3h8l4 4v14H6z"/><path d="M14 3v4h4"/>',
   save: '<path d="M12 4v11M7.5 10.5 12 15l4.5-4.5M5 20h14"/>',
   cells: '<circle cx="8" cy="8" r="3"/><circle cx="16.5" cy="9" r="2.5"/><circle cx="11" cy="16.5" r="3.5"/>',
+  bug: '<rect x="7.5" y="8" width="9" height="12" rx="4.5"/><path d="M12 12.5V20M9.5 5l1.3 3M14.5 5l-1.3 3M3.5 13.5h4M16.5 13.5h4M4.5 9l3.3 1.8M19.5 9l-3.3 1.8M4.5 18.5l3.3-1.8M19.5 18.5l-3.3-1.8"/>',
+  stop: '<rect x="6.5" y="6.5" width="11" height="11" rx="2" fill="currentColor"/>',
+  flag: '<path d="M5.5 21V3.5M5.5 4.5h12l-3 4 3 4h-12"/>',
 };
 export type IconName = keyof typeof ICONS;
 
