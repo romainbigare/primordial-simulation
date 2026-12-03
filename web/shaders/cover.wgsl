@@ -45,7 +45,7 @@ fn shadow(dst: ptr<function, vec4f>, shade: ptr<function, f32>, a: f32) {
 fn snag_over(dst: ptr<function, vec4f>, shade: ptr<function, f32>, q: Snag, p: vec2f, l: i32, k: vec2f, e: f32, fade: f32, lit: vec3f, depth: f32) {
   let d = p - mark_foot(l, k);
   let seen = snag_seen(q, d, e, cover.reach[l].x * cover.grid[l].z);
-  shadow(dst, shade, fade * seen.shadow);
+  shadow(dst, shade, fade * seen.shadow * select(1.0, flood_shadow(depth), depth > 0.0));
   if (seen.rgba.a <= 0.0) { return; }
   // (Standing in a flood's sheet it is seen through the silt below the surface: a point's height over its foot is its
   // way up the screen over the map's view.)

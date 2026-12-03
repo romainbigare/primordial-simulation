@@ -514,8 +514,8 @@ fn standing(g: Tiled) -> f32 { return max(g.water.x - g.h, 0.0) * g.water.y; }
 // over it, m, negative, fading to none past the reach; none (`-NO_LIQUID_M`) where no flooded sample holds the point. The
 // mud the water lies on is never smooth: its ripples and clods lift and drop the surface over it by `FLOOD_MUD_M` (at the
 // sizes `FLOOD_MUD_SIZE_M`), and the swash and the wrack move the line of the water over the ground by `FLOOD_WASH_M` m
-// (at the sizes `FLOOD_WASH_SIZE_M`) whatever the ground's slope, and the reach of the samples by `FLOOD_WARP_M`, as far as a pixel at `e` m shows them: on a slope the
-// line is ragged by metres, not by the centimetres a smooth bank would hold it to.
+// (at the sizes `FLOOD_WASH_SIZE_M`) whatever the ground's slope, and the reach of the samples by `FLOOD_WARP_M`, as far as
+// a pixel at `e` m shows them: the line is ragged by metres, not by the centimetres a smooth bank would hold it to.
 const FLOOD_SWASH_M = vec2f(0.08, 0.04); const FLOOD_MUD_M = vec2f(0.05, 0.02); const FLOOD_MUD_SIZE_M = vec2f(0.8, 0.25); const FLOOD_HOLLOW_M = 0.8; const FLOOD_REACH = vec2f(0.1, 0.5); const FLOOD_RAGGED = 0.3; const FLOOD_RAGGED_M = 60.0;
 const FLOOD_WASH_M = vec3f(3.0, 1.0, 0.3); const FLOOD_WASH_SIZE_M = vec3f(14.0, 4.0, 1.2);
 // How far the swash and the wrack move the flood's reach along the ground, m, at the sizes `FLOOD_WARP_SIZE_M`: where the

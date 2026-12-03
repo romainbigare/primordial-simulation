@@ -318,6 +318,13 @@ fn waterline_ring(depth: f32, below: f32, e: f32) -> f32 {
 // through (Beer-Lambert) and the rest is the sheet's own colour behind it, as drawn there, so a trunk fades into the
 // water about it and is cut by no flat edge; where it meets the surface lies a ring of the sky's light, `FLOOD_RING` of a clear liquid's (silt dulls it).
 const FLOOD_RING = 0.4;
+// How much of a shadow falls on a flood's sheet `depth` m deep, 0..1: on the muddy surface a shadow shows only as far as
+// the light reaches the bed through the silt (Beer-Lambert, as `flood_wade`), plus `FLOOD_SHADOW` of it, which the
+// water's own body, lit and unlit, always keeps.
+const FLOOD_SHADOW = 0.25;
+fn flood_shadow(depth: f32) -> f32 {
+  return FLOOD_SHADOW + (1.0 - FLOOD_SHADOW) * dot(exp(-2.0 * FLOOD_K * depth), vec3f(1.0 / 3.0));
+}
 fn flood_wade(c: vec3f, depth: f32, height: f32, e: f32) -> vec4f {
   let below = depth - height;
   let ring = FLOOD_RING * waterline_ring(depth, below, e);
