@@ -513,7 +513,7 @@ fn standing(g: Tiled) -> f32 { return max(g.water.x - g.h, 0.0) * g.water.y; }
 // none (`-NO_LIQUID_M`) where no flooded sample holds the point. The mud the water lies on is never smooth: its ripples
 // and clods lift and drop the surface over it by `FLOOD_MUD_M` (at the sizes `FLOOD_MUD_SIZE_M`), as far as a pixel at
 // `e` m shows them: the waterline is ragged to the centimetre.
-const FLOOD_SWASH_M = vec2f(0.08, 0.04); const FLOOD_MUD_M = vec2f(0.014, 0.005); const FLOOD_MUD_SIZE_M = vec2f(0.35, 0.1); const FLOOD_HOLLOW_M = 0.8; const FLOOD_REACH = vec2f(0.1, 0.5); const FLOOD_RAGGED = 0.3; const FLOOD_RAGGED_M = 60.0;
+const FLOOD_SWASH_M = vec2f(0.08, 0.04); const FLOOD_MUD_M = vec2f(0.05, 0.02); const FLOOD_MUD_SIZE_M = vec2f(0.8, 0.25); const FLOOD_HOLLOW_M = 0.8; const FLOOD_REACH = vec2f(0.1, 0.5); const FLOOD_RAGGED = 0.3; const FLOOD_RAGGED_M = 60.0;
 fn flood_over(at: vec2f, h: f32, e: f32) -> f32 {
   let f = flood_level(at);
   if (f.z <= 0.0) { return -NO_LIQUID_M; }

@@ -45,6 +45,8 @@ const FLOOD_WAY_A = vec2f(0.6, 0.8); const FLOOD_WAY_B = vec2f(-0.9928, 0.1196);
 const SILT_M = 90.0; const SILT_STEP = 0.29; const SILT_GAIN = 0.8; const SILT_LONG = 2.2; const SILT_ROUND_M = 3.0; const SILT_SIZES = 7; const SILT_DRAWN = 4; const SILT_FAR_PX = 14.0;
 // The lines where the current converges: their size along the current and across it, m.
 const LINE_SIZE_M = vec2f(170.0, 26.0);
+// The lines fade out between these pixel sizes, m: from farther their thin foam and sticks would be hairs.
+const LINES_E = vec2f(0.3, 2.5);
 
 // The share of each way the current runs at `at` m: three shares that add to one, each grown from a slow noise.
 fn flood_ways(at: vec2f) -> vec3f {
@@ -184,7 +186,7 @@ fn flood_over_water(water: vec3f, bed: vec3f, p: Spot) -> vec3f {
   let seen = mix(bed, BEACH_SAND * BED_TONE, 0.12);
   var rgb = seen * sight * (1.0 - FLOOD_FACES + FLOOD_FACES * facing) + body * (1.0 - sight) + mirror * ease(0.0, 0.06, p.depth);
   // Foam and rafts along the lines of the current's convergence, each way's by its share.
-  let lines = 1.0 - ease(2.0, 8.0, p.e);
+  let lines = 1.0 - ease(LINES_E.x, LINES_E.y, p.e);
   var gathered = vec2f(0.0);
   if (lines > 0.0) {
     if (ways.x > WAY_LEAST) { gathered += ways.x * flood_converge(f, FLOOD_WAY_A, p.e); }
