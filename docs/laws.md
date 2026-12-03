@@ -177,7 +177,9 @@ potential energy of where they lie, so the books close.
      level, all of it across `FULL_SHARE` (0.45) of the breadth and falling smoothly to none at its ends (the wave's
      sides are lower). From there it runs to each neighbouring sample, losing height over the way by the friction slope
      of a bore, n² g D^(−1/3) (Manning's law with the bore's speed √(g D); n `edit_roughness`, D the flow's depth over
-     the bed; Hills and Mader 1997), and reaches a sample where its level stands over the sample's bed. No search
+     the bed; Hills and Mader 1997), less the ground's fall where it falls away from a sample to the next (the flow
+     does not deepen running downhill, so a wave off a high lake does not fill the low land below it to the lake's
+     level), and reaches a sample where its level stands over the sample's bed. No search
      radius ends it: its level falls at every step, so only the friction and the ground that stands over its level stop
      it. Each sample keeps
      the highest level that reaches it. A sample's surface is its ground, or the level of the liquid standing over it

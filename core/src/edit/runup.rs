@@ -4,8 +4,10 @@
 //! √(g D) over a flow D deep: Hills and Mader 1997; Kotani and others 1998), until the ground stands higher than it: it
 //! runs far over the low ground, where it is deep, and stops at the foot of the hills. A channel is deep in its bed, so
 //! the surge runs up the channels farther than over the land about them, in their banks, and spills onto the valley
-//! floor where its level stands over them (a channel's backwater). Nothing but the friction and the ground stops it:
-//! its level falls at every step, so it always ends.
+//! floor where its level stands over them (a channel's backwater). Over ground that falls away the flow does not
+//! deepen: its level falls with the ground, so it stands no deeper over any ground than the wave stood over the liquid it
+//! came from (a wave off a high lake does not fill the low land below it to the lake's level). Nothing but the friction
+//! and the ground stops it: its level falls at every step, so it always ends.
 
 use super::Brush;
 use crate::space::network::NONE;
@@ -168,7 +170,7 @@ impl World {
     /// (its ends lower); the place is the brush's centre, or of the sea the coast nearest it (`coast`). From each sample
     /// reached it runs to each of its eight neighbours that is not of the body it came from, its level falling over the
     /// way by the friction slope n² g / D^(1/3) (n `Config::edit_roughness`, D the flow's depth over the bed: in a channel
-    /// the channel's depth too), and reaches it where its level stands over the neighbour's bed. Each sample keeps the
+    /// the channel's depth too), less the fall of the ground where it falls away, and reaches it where its level stands over the neighbour's bed. Each sample keeps the
     /// highest level that came to it: one under its bed did not reach it.
     fn run_up_from(&self, b: Brush, height: f64, source: Source) -> Option<Run> {
         let s = self.terrain_samples();
@@ -202,10 +204,12 @@ impl World {
             let loss = slope / (level - from.bed).max(THINNEST_M).cbrt();
             for step in AROUND {
                 let Some(j) = beside(k, step, (s.across, s.down)).filter(|&j| !(s.pond[j] == body && ground.liquid(j))) else { continue };
-                let next = level - loss * (step.0 as f64 * ew).hypot(step.1 as f64 * ns);
+                let r = ground.reached(j);
+                // (Down the ground the flow does not deepen: its level falls with the ground, as the flow's head is kept,
+                // and up it the level stands.)
+                let next = level - loss * (step.0 as f64 * ew).hypot(step.1 as f64 * ns) - (from.surface - r.surface).max(0.0);
                 // (A level that does not reach a sample's bed is kept too, as the highest that came to it: the edge of the
                 // run-up lies between it and the sample it came from, `run_up_levels`.)
-                let r = ground.reached(j);
                 if next > r.level {
                     r.level = next;
                     if next > r.bed {

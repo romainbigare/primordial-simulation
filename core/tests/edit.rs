@@ -887,6 +887,9 @@ fn a_surge_comes_ashore_from_the_sea_where_its_wave_can_reach() {
     assert!(flooded.iter().filter(|&&k| k > s.across && k + s.across + 1 < s.h.len()).all(|&k| around(k).iter().all(|j| all.contains(j) || s.open_samples().contains(j))), "the run-up ends short of the ground that stands over its level");
     let far = flooded.iter().map(|&k| ((k % s.across) as f64 + 0.5 - from_coast.at[0] * per).hypot((k / s.across) as f64 + 0.5 - from_coast.at[1] * per)).fold(0.0f64, f64::max) * w.map.length(pcore::space::terrain::SAMPLE_DEPTH);
     assert!(far > 4.0 * r, "it ran {far} m inland, no farther than a search of 4 radii of {r} m");
+    // (Running down the ground it does not deepen: no flow stands deeper over the ground than the wave stood over the sea.)
+    let deepest = from_coast.levels.iter().map(|l| l.2).fold(0.0f64, f64::max);
+    assert!(deepest <= w.cfg.edit_runup * 0.1 * high + 1e-9, "a flow stands {deepest} m over the ground, the wave {} m over the sea", w.cfg.edit_runup * 0.1 * high);
 }
 
 /// The liquid a surge lays comes at the ground's temperature, so the surface of no cell it reaches, its land or its
