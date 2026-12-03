@@ -202,7 +202,7 @@ fn land_spots(at: vec2f, e: f32) -> Spots {
   }
   // Under a surge's sheet no stream shows: its water is the sheet's (`flood_over`).
   // (Its level against the ground with all its relief, whatever the slope: the sheet's shore follows every bump.)
-  let sheet = flood_over(at, tiled.h + fine.h, e);
+  let sheet = flood_over(at, tiled.h + fine.h, length(tiled.slope), e);
   let flooded = ease(FILM_M, 4.0 * FILM_M, sheet);
   let flood_rim = flood_rise(length(tiled.slope), e);
   let flood_soft = flood_cover(sheet, flood_rim);
@@ -403,7 +403,8 @@ fn live_map(v: Varying) -> vec4f {
     var share = 1.0;
     if (k == LAYER_EDGE) {
       share = select(0.0, select(1.0 - spots.pool, spots.pool, spots.dry.depth <= 0.0), spots.pool > 0.0 && spots.pool < 1.0);
-      p.depth = select(FILM_M, 0.0, spots.dry.depth > 0.0);
+      // (Where the liquid is a flood's sheet the edge is more of its water, not the bare ground: no line between it and a lake.)
+      p.depth = select(FILM_M, select(0.0, spots.dry.depth, spots.dry.mud > 0.0), spots.dry.depth > 0.0);
     }
     if (k == LAYER_RIVER) { p = spots.wet; share = spots.share; }
     // (Under a channel's water that covers the whole pixel no other layer shows: none is coloured.)

@@ -32,6 +32,8 @@ const FLOOD_RIPPLE = 0.9; const FLOOD_GLOSS = 1.0;
 // and how much of the water's colour their light and shade move.
 const SWELL_SLOPE = vec2f(0.009, 0.007); const FLOOD_WAVELET = 0.8; const WAVELETS_E = vec2f(0.1, 0.7);
 const FLOOD_SHADE = 0.8; const FLOOD_FACES = 0.12;
+// From `FLOOD_FAR_E.x` to `.y` m a pixel a deep sheet loses `FLOOD_FAR_LIGHT` of its darkening with depth.
+const FLOOD_FAR_E = vec2f(3.0, 20.0); const FLOOD_FAR_LIGHT = 0.75;
 const FLOOD_WOOD_RGB = vec3f(0.13, 0.1, 0.065);
 // The size, m, of the slicks (two scales), of the clouds in the sky it mirrors, and of the stretches over which the
 // current keeps one way; how sharply one way takes over from the next (the share of a way grows as this power of its noise).
@@ -180,7 +182,9 @@ fn flood_over_water(water: vec3f, bed: vec3f, p: Spot) -> vec3f {
   let silt = silt_of(p.at, ways, warp, p.e);
   let turbid = clamp(1.0 + 0.25 * silt.murk - 0.3 * slick, 0.55, 1.6);
   let sight = exp(-2.0 * FLOOD_K * turbid * p.depth);
-  let body = mix(FLOOD_BODY, FLOOD_BODY_DEEP, ease(FLOOD_DEEP_M.x, FLOOD_DEEP_M.y, p.depth * turbid))
+  // (From far the silt scatters the sky's light up from the whole body: a deep sheet is a light tan, not dark brown.)
+  let far = ease(FLOOD_FAR_E.x, FLOOD_FAR_E.y, p.e);
+  let body = mix(FLOOD_BODY, FLOOD_BODY_DEEP, (1.0 - FLOOD_FAR_LIGHT * far) * ease(FLOOD_DEEP_M.x, FLOOD_DEEP_M.y, p.depth * turbid))
     * mix(vec3f(0.96, 0.99, 1.03), vec3f(1.05, 1.0, 0.92), 0.5 + 0.5 * silt.murk) * (0.75 + 0.35 * sky) * (1.0 - 0.15 * slick)
     * (1.0 + 0.16 * silt.murk + 0.3 * silt.light) * (1.0 - FLOOD_FACES + FLOOD_FACES * facing);
   let seen = mix(bed, BEACH_SAND * BED_TONE, 0.12);
