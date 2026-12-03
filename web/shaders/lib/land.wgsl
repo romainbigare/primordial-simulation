@@ -530,6 +530,8 @@ fn flood_warp(at: vec2f, e: f32) -> vec2f {
   return d;
 }
 fn flood_over(at: vec2f, h: f32, slope: f32, e: f32) -> f32 {
+  // (Far from the flooded samples the warp, a few metres against their 125 m, would change nothing: it is not drawn.)
+  if (flood_level(at).z <= 0.0) { return -NO_LIQUID_M; }
   let f = flood_level(at + flood_warp(at, e));
   if (f.z <= 0.0) { return -NO_LIQUID_M; }
   let held = ease(0.0, FLOOD_REACH.x, f.z);
