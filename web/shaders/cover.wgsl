@@ -50,8 +50,13 @@ fn snag_over(dst: ptr<function, vec4f>, shade: ptr<function, f32>, q: Snag, p: v
   // (Standing in a flood's sheet it is seen through the silt below the surface: a point's height over its foot is its
   // way up the screen over the map's view.)
   var rgb = seen.rgba.rgb * lit;
-  if (depth > 0.0) { rgb = flood_wade(rgb, depth, -d.y / MAP_VIEW.y, e / MAP_VIEW.y); }
-  over(dst, rgb, seen.rgba.a * fade);
+  var hides = 1.0;
+  if (depth > 0.0) {
+    let wade = flood_wade(rgb, depth, -d.y / MAP_VIEW.y, e / MAP_VIEW.y);
+    rgb = wade.rgb;
+    hides = wade.a;
+  }
+  over(dst, rgb, seen.rgba.a * fade * hides);
 }
 
 // What the colour (linear) of a plant standing on ground the sun lights `lit` times flat ground's (mark.wgsl `Foot`)

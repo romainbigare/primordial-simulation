@@ -179,6 +179,14 @@ fn noise(p: vec2f, k: i32) -> vec3f {
   return noise_l(Lat(vec2i(i), p - i), k);
 }
 
+// The same at `at` m over cells `size` m across, for a fine size at a place far from the map's corner: the noise repeats
+// every `NOISE_SIDE` cells, so the place is taken within that period (a float holds it to the cell's last bit, where
+// `at / size` alone is no float's step). Along the world's axes.
+fn noise_far(at: vec2f, size: f32, k: i32) -> vec3f {
+  let period = f32(NOISE_SIDE) * size;
+  return noise((at - floor(at / period) * period) / size, k);
+}
+
 // Noise at p (in its grid's cells) of stream k turned off the grid's axes by `TURN_A` radians (`lat_turned`): -1..1,
 // spread about 0.43 (even over 0..1 through `smoothstep(-EVEN_ONE, EVEN_ONE, n)`).
 fn noise_turned(p: vec2f, k: i32) -> f32 {

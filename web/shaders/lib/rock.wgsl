@@ -255,14 +255,15 @@ fn plume_at(at: vec2f) -> f32 {
   return sum;
 }
 
-// What a flood left at `at`, m from the map's north-west corner: the depth its liquid stands over the ground there, m, and
-// the debris it laid, kg/m² (tape: wasm/src/lib.rs `flood`, web/src/land.ts `floodOf`), the samples' through their centres as
+// What a flood left at `at`, m from the map's north-west corner: the depth its liquid stands over the ground there, m, the
+// debris it laid, kg/m² (tape: wasm/src/lib.rs `flood`, web/src/land.ts `floodOf`), and the reach of its silt, 0..1 (the
+// share of the samples about the point where the flood stands, `siltReach`), the samples' through their centres as
 // a B-spline (draw.wgsl `b_spline`), so no sample's square shows and no pond is round by a sample's reach.
-fn flood_at(at: vec2f) -> vec2f {
+fn flood_at(at: vec2f) -> vec3f {
   let c = b_spline(at / (land.map.x * land.map.yz) * land.samples.xy - 0.5);
   let last = vec2i(land.samples.xy) - 1;
-  var sum = vec2f(0.0);
-  for (var n = 0; n < B_TAPS; n++) { sum += b_weight(c, n) * textureLoad(flood_tex, clamp(b_texel(c, n), vec2i(0), last), 0).xy; }
+  var sum = vec3f(0.0);
+  for (var n = 0; n < B_TAPS; n++) { sum += b_weight(c, n) * textureLoad(flood_tex, clamp(b_texel(c, n), vec2i(0), last), 0).xyz; }
   return sum;
 }
 

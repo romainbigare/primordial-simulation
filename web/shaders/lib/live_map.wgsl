@@ -202,7 +202,7 @@ fn land_spots(at: vec2f, e: f32) -> Spots {
   }
   // Under a surge's sheet no stream shows: its water is the sheet's (`flood_over`).
   // (Its level against the ground with all its relief, whatever the slope: the sheet's shore follows every bump.)
-  let sheet = flood_over(at, tiled.h + fine.h);
+  let sheet = flood_over(at, tiled.h + fine.h, e);
   let flooded = ease(FILM_M, 4.0 * FILM_M, sheet);
   let flood_rim = flood_rise(length(tiled.slope), e);
   let flood_soft = flood_cover(sheet, flood_rim);
@@ -217,10 +217,14 @@ fn land_spots(at: vec2f, e: f32) -> Spots {
   p.depth = select(st.depth, 0.0, st.depth < FILM_M);
   // What standing liquid carries: its plumes' load (web/src/land.ts), in the Earth view in streaks (`PLUME_STREAK`).
   if (p.depth > 0.0) { p.load = plume_streaks(plume_at(at)); }
-  p.over = st.over;
-  p.sea = surface.w;
-  // A surge's sheet is the land's own flood, not the sea's: thick with the mud it scoured (`FLOOD_LOAD_G`).
-  if ((st.flood > 0.0 || flood_soft > 0.0) && st.flood >= st.depth) { p.sea = 0.0; p.over = 0.0; p.load = max(p.load, FLOOD_LOAD_G); }
+  // A surge's sheet is the land's own flood, not the sea's: thick with the mud it scoured (`FLOOD_LOAD_G`). Where it
+  // runs into other liquid the silt mixes in (`silt_share`): that liquid is the sea's and its own by what the silt
+  // leaves clear, and carries the silt as load.
+  let silt = flood_at(at);
+  p.mud = silt_share(at, silt.z, st.flood, st.depth, e);
+  p.sea = surface.w * (1.0 - p.mud);
+  p.over = st.over * (1.0 - p.mud);
+  p.load = max(p.load, FLOOD_LOAD_G * p.mud);
   p.wet = st.wet;
   p.filled = st.filled;
   p.t = st.t;
@@ -235,7 +239,7 @@ fn land_spots(at: vec2f, e: f32) -> Spots {
   p.snow = select(snow_at(at, e, st.snow, snow_x, fwidth(snow_past(st.snow, 0.0)), bares_grain(fine.drift.w * e)) * (1.0 - flooded), st.snow, ponded);
   p.ground = surface.xyz;
   // The debris line a flood left (core `flood`): piled wood and wrack, grey, over mud, in heaps along the limit of its run-up.
-  let wrack = flood_at(at).y;
+  let wrack = silt.y;
   if (st.depth <= 0.0) { p.ground *= 1.0 - SHEET_WET_DARK * ease(-max(SHEET_WET_M, FLOOD_HALO_PX * flood_rim), 0.0, sheet); }
   if (wrack > 0.0 && st.depth <= 0.0) { p.ground = mix(p.ground, wrack_colour(at, e), wrack_cover(wrack, at, e)); }
   // In the Earth view a thin soil shows the colour of the bed it is broken from (a residual soil, worldgen::terrain):
@@ -338,7 +342,7 @@ fn land_spots(at: vec2f, e: f32) -> Spots {
   if (!near) { return out; }
   var r = river_spots(out, g, ch, q, moved, fall, grows_short, line_of(q, e), mouth, other_of(at));
   // A channel's water carries its sample's load, grown along it as its discharge is.
-  r.wet.load = mix(load_of(reach), load_of(next.s), next.share);
+  r.wet.load = max(mix(load_of(reach), load_of(next.s), next.share), FLOOD_LOAD_G * p.mud);
   return r;
 }
 

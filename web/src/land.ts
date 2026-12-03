@@ -49,6 +49,10 @@ const LAND_VEC4S = 8;
  * ice is drawn on the mean. A square is open sea where it is the sea's and its ground lies `OPEN_SEA_M` under its
  * surface on the mean: a coast's squares hold land, whose ice is its snow. */
 const SEA_BLUR = 1.5, SEA_REACH = 4, OPEN_SEA_M = 20;
+/** A flood's silt mixes into the clear water beside it over a few samples: the flood's texture holds, for each sample, the
+ * share of a Gaussian of `SILT_BLUR` samples (out to `SILT_REACH`) that lies on flooded samples, the reach of its silt
+ * (lib/rock.wgsl `flood_at`, lib/live_map.wgsl `silt_share`). */
+const SILT_BLUR = 4, SILT_REACH = 11;
 /** The surface of a channel's water, its waves and foam, slides down it (lib/river_water.wgsl `running_surface`): it
  * steps this many times a second, the slowest water's by this many metres a second; it shows where a pixel takes no
  * more than `FLOW_SHOWS_E` m (farther, a slide of the waves' centimetres a step does not show) on water at least
@@ -260,8 +264,8 @@ export class Land {
     }
   }
 
-  /** The flood's texture, a texel a sample: the depth its liquid stands over the sample's ground or channel bed, m, and the
-   * debris it laid there, kg/m² (land.wgsl `flood_depth`, rock.wgsl `wrack_at`). */
+  /** The flood's texture, a texel a sample: the depth its liquid stands over the sample's ground or channel bed, m, the
+   * debris it laid there, kg/m², and the reach of its silt (`siltReach`; lib/rock.wgsl `flood_at`). */
   private floodOf(): Uint16Array {
     const s = this.samples, n = s.across * s.down, out = new Uint16Array(4 * n), b = this.flood;
     if (b.byteLength < 4) return out;
@@ -270,6 +274,8 @@ export class Land {
       const k = view.getUint32(at, true);
       if (k < n) { out[4 * k] = half(view.getFloat32(at + 4, true)); out[4 * k + 1] = half(view.getFloat32(at + 8, true)); }
     }
+    const reach = siltReach(out, s.across, s.down);
+    for (let k = 0; k < n; k++) out[4 * k + 2] = half(reach[k]);
     return out;
   }
 
@@ -522,6 +528,25 @@ function forBox(box: Box | null, across: number, f: (k: number) => void): void {
   if (!box) return;
   const [x0, y0, w, h] = box;
   for (let y = y0; y < y0 + h; y++) for (let k = y * across + x0; k < y * across + x0 + w; k++) f(k);
+}
+
+/** The share of a Gaussian of `SILT_BLUR` samples (out to `SILT_REACH`) about each of `w` x `h` samples that lies on samples
+ * where the flood stands (the first number of `flood`'s texels, a depth, m). */
+function siltReach(flood: Uint16Array, w: number, h: number): Float32Array {
+  const k = Array.from({ length: 2 * SILT_REACH + 1 }, (_, d) => Math.exp(-0.5 * ((d - SILT_REACH) / SILT_BLUR) ** 2));
+  const norm = k.reduce((a, b) => a + b, 0);
+  const rows = new Float32Array(w * h), out = new Float32Array(w * h);
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+    let sum = 0;
+    for (let d = -SILT_REACH; d <= SILT_REACH; d++) { const xx = x + d; if (xx >= 0 && xx < w && unhalf(flood[4 * (y * w + xx)]) > 0) sum += k[d + SILT_REACH]; }
+    rows[y * w + x] = sum / norm;
+  }
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+    let sum = 0;
+    for (let d = -SILT_REACH; d <= SILT_REACH; d++) { const yy = y + d; if (yy >= 0 && yy < h) sum += k[d + SILT_REACH] * rows[yy * w + x]; }
+    out[y * w + x] = sum / norm;
+  }
+  return out;
 }
 
 /** The open sea squares' ground temperature and ice (the first plane's second and fourth numbers) of the table `data`, `w`
