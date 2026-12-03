@@ -24,6 +24,8 @@ export interface Brushed {
 export const UNCHANGED = 'Unchanged';
 /** The reason god mode gives a tool (`GodTool.reason`) whose stroke added the most it may (`GodTool.strokeMost`). */
 export const AT_MOST = 'AtMost';
+/** The reason of a wave whose sea lies beyond the reach of its run-up (`Editor.runUp` answers none). */
+export const TOO_FAR = 'TooFar';
 /** What a stroke's settling did (wasm/src/edit.rs `settle`): each cell the flames of its strikes reached, and when, s
  * after the strike, and the squares whose centre lies in one of them; of its planting, why it placed nothing ('' where
  * it placed some, or there was none), the ground it planted, m², and the share of what that ground holds for roots its
@@ -37,7 +39,7 @@ export interface Settled {
  * end a stroke, and undo the last. */
 export interface Editor {
   probe(x: number, y: number, answer: (p: Probe) => void): void;
-  runUp(x: number, y: number, radiusM: number, heightM: number, answer: (r: RunUp) => void): void; brush(tool: number, stamps: [number, number, number][], radius: number, row: number): void;
+  runUp(x: number, y: number, radiusM: number, heightM: number, tool: number, answer: (r: RunUp | null) => void): void; brush(tool: number, stamps: [number, number, number][], radius: number, row: number): void;
   settle(): void; undo(): void;
 }
 
@@ -82,7 +84,7 @@ export interface GodTool {
    * deluge with the tool's `rate`. Its brush is drawn as its rim alone. */
   storm?: boolean;
   /** Of a tool that rains: the core's brush tool that floods the shores where a body strikes liquid (wasm/src/edit.rs
-   * `SURGE`). */
+   * `SHORE_SURGE`). */
   surge?: number;
   /** Whether what it does is made when its stroke ends (a planting): the brush's trail is drawn till then. */
   trails?: boolean;
@@ -130,8 +132,6 @@ export interface GodPage {
   ground(): [number, number];
   /** Whether a burn of a stroke is about to play on the map or plays now (fire.ts `playing`). */
   burning(): boolean;
-  /** The map's width and height, squares. */
-  mapSquares(): [number, number];
   /** Whether the square at `at` (squares) is land (not the sea's). */
   landAt(at: [number, number]): boolean;
 }

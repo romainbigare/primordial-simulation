@@ -7,8 +7,9 @@
 //! (`flow::flood_channels`).
 
 use crate::cover::Footprint;
+use crate::space::network::NONE;
 use crate::World;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 /// A share of a cell's ground under this is not made a patch of drowned plants: it would only crowd the cell's patches.
 const DROWN_LEAST: f64 = 0.01;
@@ -74,9 +75,10 @@ impl World {
         drop(s);
         let dead = self.drown_under(&standing);
         let wrack = self.wrack(flooded, &dead);
+        let hollows = self.fill_hollows(liquid, flooded);
         let s = self.terrain_samples();
         let mut heads: BTreeMap<usize, f64> = BTreeMap::new();
-        flooded.iter().for_each(|f| *heads.entry(f.cell).or_default() += f.head * s.area(f.k));
+        flooded.iter().filter(|f| !hollows.contains(&f.k)).for_each(|f| *heads.entry(f.cell).or_default() += f.head * s.area(f.k));
         let mut mud = vec![0.0f32; n];
         for &(k, m) in &laid {
             let i = self.cell_under(self.sample_place(k, s.across));
@@ -103,6 +105,28 @@ impl World {
         crate::flow::lay_sheet(self, &sheet);
         crate::month_start(self);
         self.count_flood(flooded, &sheet, (&mud, &wrack));
+    }
+
+    /// The liquid a flood leaves in the closed hollows it stands over (ponds with a pass, `Samples::ponds`: a crater, a
+    /// dug basin, a valley behind a ridge) poured into their bodies (`pour_pond`), to the highest level the flood stands
+    /// at over their samples (`Flooded::level`) or their pass, the lower: a hollow keeps what stands in it, and what it
+    /// holds stays until it soaks in or is taken up, not run off as a sheet over the cell's ground. The flooded samples
+    /// of those hollows are returned: their liquid is not laid as a sheet too.
+    fn fill_hollows(&mut self, liquid: usize, flooded: &[Flooded]) -> BTreeSet<usize> {
+        let (s, levels) = (self.terrain_samples(), self.pond_levels());
+        let closed = |k: usize| s.pond[k] != NONE && s.ponds[s.pond[k] as usize].pass != NONE;
+        let mut stands: BTreeMap<u32, f64> = BTreeMap::new();
+        for f in flooded.iter().filter(|f| closed(f.k)) {
+            let at = stands.entry(s.pond[f.k]).or_insert(f64::NEG_INFINITY);
+            *at = at.max(f.level);
+        }
+        let hollows: BTreeSet<usize> = flooded.iter().map(|f| f.k).filter(|&k| closed(k)).collect();
+        let pours: Vec<(u32, f64, f64)> = stands.into_iter().map(|(p, level)| (p, levels.get(p as usize).copied().filter(|l| l.is_finite()).unwrap_or(f64::NEG_INFINITY), level.min(s.ponds[p as usize].level))).collect();
+        drop(s);
+        for (pond, from, level) in pours {
+            self.pour_pond(pond, liquid, (from, level), false);
+        }
+        hollows
     }
 
     /// The flood's numbers kept for the page: of each cell the ground laid on it, m (`Counters::load_month`, its second),

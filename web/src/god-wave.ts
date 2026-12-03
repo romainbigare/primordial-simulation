@@ -1,13 +1,15 @@
 // Tsunami's waves over the map while its stroke is held (god-tools.ts, drawn by brush-wave.ts and shaders/wave.wgsl):
-// each wave is launched far out on the side of the open low ground as one paint lands the one before it, rolls in for
-// the time between two paints (`GodTool.every`), so it breaks over the brush as the core lays its liquid there, runs
-// up past it and drains away. The map shakes as each one breaks.
+// each wave is launched out at sea as one paint lands the one before it, rolls in for the time between two paints
+// (`GodTool.every`), so it breaks on the coast the core says it comes ashore at, runs up past it as far as the core's
+// run-up goes and drains away. The map shakes as each one breaks.
 
 /** How far a wave runs up the land, by the core's rule (wasm/src/edit.rs `run_up`, the surge it lays, `Act::Surge`):
- * the terrain's samples a row and a square's side (`across`, `per`), and of each sample the surge reaches or comes
- * beside (`k`, by the samples' order) the level its surface stands at over 0 m (`level`, m) and how far that stands
- * over the sample's ground (`over`, m: over none, it does not flood it; its edge lies where the level meets the ground). */
-export interface RunUp { across: number; per: number; k: Uint32Array; level: Float32Array; over: Float32Array }
+ * where it comes ashore (`at`, squares) and the unit vector from there toward the open liquid (`seaward`, east and
+ * south); the terrain's samples a row and a square's side (`across`, `per`), and of each sample the surge reaches or
+ * comes beside (`k`, by the samples' order) the level its surface stands at over 0 m (`level`, m) and how far that
+ * stands over the sample's ground (`over`, m: over none, it does not flood it; its edge lies where the level meets the
+ * ground). */
+export interface RunUp { at: [number, number]; seaward: [number, number]; across: number; per: number; k: Uint32Array; level: Float32Array; over: Float32Array }
 
 /** A wave as the GPU draws it: where it breaks, m from the map's corner; the way it comes from (a unit vector, toward
  * the open low ground; none, [0, 0]: a ring that runs out from there); the brush's radius, m; how far out it starts (of a
@@ -17,24 +19,19 @@ export interface Wave { at: [number, number]; from: [number, number]; radiusM: n
 /** What the waves show now: the waves under way, the oldest first. */
 export interface WaveSpec { waves: Wave[] }
 
-/** A wave to launch: a straight front that rolls in toward `at` (squares) from the open low ground `low` (squares east and
- * south of `at`; null: none) over a map of `map` squares, its breadth `radiusM` m; or a ring that runs out from `at` over
- * `reachM` m, its breadth `radiusM` m. A ring tells where it meets land through `landAt` (a square: whether it is land), if
- * the caller can say. */
+/** A wave to launch: a straight front that rolls in from the sea to break where the core's run-up `run` says it comes
+ * ashore, its breadth `radiusM` m; or a ring that runs out from `at` (squares) over `reachM` m, its breadth `radiusM` m.
+ * A ring tells where it meets land through `landAt` (a square: whether it is land), if the caller can say. */
 export type WaveShape =
-  | { kind: 'front'; at: [number, number]; radiusM: number; low: [number, number] | null; map: [number, number] }
+  | { kind: 'front'; radiusM: number; run: RunUp }
   | { kind: 'ring'; at: [number, number]; reachM: number; radiusM: number; landAt?: (at: [number, number]) => boolean };
 /** Where a wave comes ashore: the place (squares), the breadth of the wave there (m) and its height (m). */
 export interface Shore { at: [number, number]; radiusM: number; heightM: number }
 
-/** A wave starts this many radii out at least, and at most (the open low ground farther away than that is not waited
- * for), and this many radii past the shore where the shore is nearer. */
-const START_LEAST = 3, START_MOST = 6, PAST_SHORE = 1;
+/** A front starts this many radii out at sea. */
+const START_RADII = 3;
 /** Past the brush's centre a wave runs up, slows and drains away for this long, s (wave.wgsl `RUN_S` and `DRAIN_S`). */
 const AFTER_S = 4.5;
-/** The open low ground counts as the way a wave comes from where it lies at least this many radii away; where it is
- * nearer (the brush stands on it or at its edge), a wave comes from outside the map's middle, the way to its edge. */
-const LOW_LEAST = 0.5;
 /** The map shakes as a wave breaks: by this many css pixels at most for a brush of `SHAKE_RADIUS_M` (more for a wider
  * one, up to twice), dying away over `SHAKE_S`, at `SHAKE_HZ`. A phone also rumbles for `RUMBLE_MS`. */
 const SHAKE_PX = 9, SHAKE_RADIUS_M = 1000, SHAKE_S = 0.6, SHAKE_HZ = 17, RUMBLE_MS = 220;
@@ -75,7 +72,7 @@ interface Launched {
  *     run.spec(now, squareM)                                       // what to draw now (null: nothing), once a frame
  *     run.shake(now)                                               // how far the map stands shaken now, css px
  *
- * `launch` sets a wave going at `now` (ms): a straight front toward `at`, or a ring out from it, `heightM` m high (a
+ * `launch` sets a wave going at `now` (ms): a straight front from the sea to the coast the core's run-up names, or a ring out from a point, `heightM` m high (a
  * higher wave comes ashore with a taller wall and runs farther inland: exactly as far as the core's run-up floods). `onShore` is called once for each place it comes ashore (a front: where it breaks; a ring: each way
  * it meets land, where `landAt` says so, else once at its end): the caller then asks the core for `Act::Surge` there,
  * and the flood look (lib/flood.wgsl) takes the water over as the wave subsides. `runUp` asks the core, at launch, how
@@ -89,17 +86,15 @@ export class WaveRun {
   constructor(private travel: number) {}
 
   /** Launch a wave at `now` (ms): see the class. `squareM`: a square of the map, m. */
-  launch(now: number, shape: WaveShape, heightM: number, squareM: number, onShore?: (shore: Shore) => void, runUp?: (shore: Shore, answer: (r: RunUp) => void) => void): void {
-    const l: Launched = { t0: now, at: shape.at, from: [0, 0], radiusM: shape.radiusM, startM: 0, heightM, rumbled: false, ashore: [], onShore, reach: [], inlandM: 0 };
+  launch(now: number, shape: WaveShape, heightM: number, squareM: number, onShore?: (shore: Shore) => void, runUp?: (shore: Shore, answer: (r: RunUp | null) => void) => void): void {
+    const at = shape.kind === 'front' ? shape.run.at : shape.at;
+    const l: Launched = { t0: now, at, from: [0, 0], radiusM: shape.radiusM, startM: 0, heightM, rumbled: false, ashore: [], onShore, reach: [], inlandM: 0 };
     if (shape.kind === 'front') {
-      const lowM = shape.low ? Math.hypot(shape.low[0], shape.low[1]) * squareM : 0;
-      if (shape.low && lowM >= LOW_LEAST * shape.radiusM) l.from = [shape.low[0] * squareM / lowM, shape.low[1] * squareM / lowM];
-      else {
-        const out = [shape.at[0] - shape.map[0] / 2, shape.at[1] - shape.map[1] / 2], d = Math.hypot(out[0], out[1]);
-        l.from = d > 0 ? [out[0] / d, out[1] / d] : [-1, 0];
-      }
-      l.startM = Math.min(Math.max(lowM + PAST_SHORE * shape.radiusM, START_LEAST * shape.radiusM), START_MOST * shape.radiusM);
-      l.ashore.push({ ms: now + this.travel * 1000, shore: { at: shape.at, radiusM: shape.radiusM, heightM }, done: false });
+      l.from = shape.run.seaward;
+      l.startM = START_RADII * shape.radiusM;
+      l.reach = [shape.run];
+      l.inlandM = inland(l, shape.run, squareM);
+      l.ashore.push({ ms: now + this.travel * 1000, shore: { at, radiusM: shape.radiusM, heightM }, done: false });
     } else {
       l.startM = shape.reachM;
       const step = 0.25 * squareM;
@@ -112,7 +107,7 @@ export class WaveRun {
       }
       if (!shape.landAt) l.ashore.push({ ms: now + this.travel * 1000, shore: { at: shape.at, radiusM: shape.radiusM, heightM }, done: false });
     }
-    for (const a of l.ashore) runUp?.(a.shore, r => { l.reach = [...l.reach, r]; l.inlandM = Math.max(l.inlandM, inland(l, r, squareM)); });
+    if (shape.kind === 'ring') for (const a of l.ashore) runUp?.(a.shore, r => { if (r) { l.reach = [...l.reach, r]; l.inlandM = Math.max(l.inlandM, inland(l, r, squareM)); } });
     this.launched.push(l);
   }
 

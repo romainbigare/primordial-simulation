@@ -12,7 +12,7 @@
 // the core's answers to them, the question to the core about the place under the cursor (`probe`), and the brush drawn
 // over the map at its true size (god-draw.ts).
 
-import { AT_MOST, UNCHANGED, type Brushed, type Editor, type GodClass, type GodPage, type GodTool, type Probe, type Settled } from './god-types';
+import { AT_MOST, TOO_FAR, UNCHANGED, type Brushed, type Editor, type GodClass, type GodPage, type GodTool, type Probe, type Settled } from './god-types';
 import { drawBrush, drawFill, drawReason, drawSight, drawSizeTag, drawTrail, drawWide } from './god-draw';
 import { litSites } from './god-fire';
 import type { BrushFireSpec } from './brush-fire';
@@ -318,16 +318,21 @@ export class God {
     else if (st.tool.rate) { if (!st.waiting) this.paint(st); } else this.moved(st);
   }
 
-  /** A wave of stroke `st`'s tool launched toward where its brush is now, from the open low ground the core last
-   * found from the place under it (`Probe.low`). */
+  /** A wave of stroke `st`'s tool launched from the sea toward the coast nearest where its brush is now, as the core's
+   * run-up names it (`Editor.runUp`); where the sea lies beyond the wave's reach, none, and the tool says so. */
   private launch(st: Stroke): void {
-    const t = st.tool;
+    const t = st.tool, height = t.amount?.() ?? 0;
     if (!t.every) return;
-    this.waves ??= new WaveRun(t.every / 1000);
-    this.waves.launch(performance.now(), { kind: 'front', at: st.now, radiusM: this.radius, low: this.probe?.low ?? null, map: this.page.mapSquares() }, t.amount?.() ?? 0, this.page.squareM(),
-      // (The surge is painted where the wave comes ashore; the wave runs up as far as the core says it will.)
-      () => { if (this.stroke === st && !st.waiting) this.paint(st); }, this.runUp);
-    this.page.redraw();
+    this.editor()?.runUp(st.now[0], st.now[1], this.radius, height, t.code, run => {
+      if (this.stroke !== st) return;
+      this.lastWhy = run ? '' : t.reason(TOO_FAR);
+      if (run) {
+        this.waves ??= new WaveRun(t.every! / 1000);
+        // (The surge is painted where the wave comes ashore; the wave runs up as far as the core says it will.)
+        this.waves.launch(performance.now(), { kind: 'front', radiusM: this.radius, run }, height, this.page.squareM(), () => { if (this.stroke === st && !st.waiting) this.paint(st); });
+      }
+      this.page.redraw();
+    });
   }
 
   /** The brush of stroke `st` is at `at` (squares) now: of a tool that follows the path, where it was is kept. */
@@ -420,8 +425,11 @@ export class God {
     this.page.redraw();
   }
 
-  /** Ask the core how far the surge of a wave that comes ashore at `s` runs up the land (`Editor.runUp`). */
-  private runUp = (s: Shore, answer: (r: RunUp) => void): void => this.editor()?.runUp(s.at[0], s.at[1], s.radiusM, s.heightM, answer);
+  /** Ask the core how far the surge of a wave that comes ashore at `s` of the shower's shores runs up the land (`Editor.runUp`). */
+  private runUp = (s: Shore, answer: (r: RunUp | null) => void): void => {
+    const code = (this.stroke ?? this.resting)?.tool.surge;
+    if (code !== undefined) this.editor()?.runUp(s.at[0], s.at[1], s.radiusM, s.heightM, code, answer);
+  };
 
   /** A wave of the shower came ashore at `s`: the Tsunami's surge (`GodTool.surge`, the core's `Act::Surge`) floods the
    * land there, as wide as the wave and as deep as it is high at its middle. */

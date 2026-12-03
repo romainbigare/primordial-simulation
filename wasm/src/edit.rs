@@ -3,7 +3,7 @@
 
 use crate::shown::Area;
 use crate::{give, handed, with, Live};
-use pcore::edit::{Act, Brush, Edit};
+use pcore::edit::{Act, Brush, Edit, Source};
 use pcore::space::terrain::SAMPLE_DEPTH;
 use pcore::space::tree::Leaf;
 use pcore::World;
@@ -204,23 +204,27 @@ pub extern "C" fn probe(x: f64, y: f64) -> *const u8 {
     give(out.to_string().into_bytes())
 }
 
-/// How far a wave `height` m high that comes ashore at the place (x, y) in squares, as wide as a brush of `radius` m,
-/// runs up the land (`World::run_up_levels`, the run-up of the surge it lays there, `Act::Surge`): the one rule the
-/// page's drawn wave follows (handover.md 11.3). Little-endian: the terrain's samples a row and a square's side (u32),
-/// the count of samples (u32), then each sample by the samples' order (u32), the level the surge's surface stands at
-/// there over 0 m (f32, m), and how far that stands over the sample's surface (f32, m: over none, it does not flood
-/// it). Past the edge of the flood a sample beside it holds the highest level that came to it, under its ground, so
-/// the edge lies between them, where the level meets the ground.
+/// Where a wave `height` m high as wide as a brush of `radius` m comes ashore for the brush tool `tool` (`SURGE`: from the
+/// sea at the coast nearest the place (x, y) in squares; `SHORE_SURGE`: on the shore of the liquid at it) and how far it runs
+/// up the land (`World::run_up_levels`, the run-up of the surge it lays there, `Act::Surge`): the one rule the page's
+/// drawn wave follows (handover.md 11.3). Little-endian: whether it comes ashore at all (u32; 0: the sea lies beyond the
+/// reach of the wave, and nothing follows), the terrain's samples a row and a square's side (u32), the count of samples
+/// (u32), the place it comes ashore at and the unit vector from it toward the open liquid, east and south (four f32, in
+/// squares), then each sample by the samples' order (u32), the level the surge's surface stands at there over 0 m (f32,
+/// m), and how far that stands over the sample's surface (f32, m: over none, it does not flood it). Past the edge of the
+/// flood a sample beside it holds the highest level that came to it, under its ground, so the edge lies between them,
+/// where the level meets the ground.
 #[no_mangle]
-pub extern "C" fn run_up(x: f64, y: f64, radius: f64, height: f64) -> *const u8 {
+pub extern "C" fn run_up(x: f64, y: f64, radius: f64, height: f64, tool: u32) -> *const u8 {
     let bytes = with(|l| {
         let w = &l.world;
-        let levels = w.run_up_levels(Brush { centre: [x, y], radius_m: radius }, height);
+        let Some(ashore) = w.run_up_levels(Brush { centre: [x, y], radius_m: radius }, height, source_of(tool)) else { return 0u32.to_le_bytes().to_vec() };
         let across = w.terrain_samples().across as u32;
         let per = across / w.map.w as u32;
-        let mut b = Vec::with_capacity(12 + 12 * levels.len());
-        [across, per, levels.len() as u32].iter().for_each(|v| b.extend(v.to_le_bytes()));
-        for &(k, level, over) in &levels {
+        let mut b = Vec::with_capacity(32 + 12 * ashore.levels.len());
+        [1, across, per, ashore.levels.len() as u32].iter().for_each(|v| b.extend(v.to_le_bytes()));
+        [ashore.at[0], ashore.at[1], ashore.seaward[0], ashore.seaward[1]].iter().for_each(|&v| b.extend((v as f32).to_le_bytes()));
+        for &(k, level, over) in &ashore.levels {
             b.extend((k as u32).to_le_bytes().into_iter().chain((level as f32).to_le_bytes()).chain((over as f32).to_le_bytes()));
         }
         b
@@ -259,6 +263,9 @@ const BURN: u32 = 3;
 const SURGE: u32 = 4;
 const IMPACT: u32 = 5;
 const RAIN: u32 = 6;
+/// A surge that comes ashore on the shore of the body of liquid at its place (`Source::Shore`: the waves of a meteor in a
+/// lake or the sea); `SURGE` comes from the sea at the coast nearest its place (`Source::Open`: the Tsunami's).
+const SHORE_SURGE: u32 = 7;
 
 /// An impact's blast lays flat what stands out to this many radii of its crater (`Act::Flatten` when the stroke ends,
 /// `Live::wreck`): past its blanket, as far as the air blast of a strike throws down a forest (Melosh 1989, ch. 6).
@@ -286,7 +293,7 @@ const AFLOAT_M: f64 = 2.0;
 pub extern "C" fn brush(tool: u32, radius: f64, row: u32) -> *const u8 {
     let f64_at = |c: &[u8], i: usize| f64::from_le_bytes(c[8 * i..8 * (i + 1)].try_into().expect("eight bytes"));
     let stamps: Vec<([f64; 2], f64)> = handed().chunks_exact(24).map(|c| ([f64_at(c, 0), f64_at(c, 1)], f64_at(c, 2))).collect();
-    if !matches!(tool, SHAPE | LAKE | BURN | PLANT | SURGE | IMPACT | RAIN) || stamps.is_empty() {
+    if !matches!(tool, SHAPE | LAKE | BURN | PLANT | SURGE | SHORE_SURGE | IMPACT | RAIN) || stamps.is_empty() {
         return give(json!({"refused": format!("The core has no brush tool {tool}, or the paint has no place.")}).to_string().into_bytes());
     }
     let out = with(|l| {
@@ -308,7 +315,7 @@ pub extern "C" fn brush(tool: u32, radius: f64, row: u32) -> *const u8 {
             out = match tool {
                 LAKE => lake(l, b, amount),
                 BURN => burn(l, b, amount),
-                SURGE => surge(l, b, amount),
+                SURGE | SHORE_SURGE => surge(l, b, amount, source_of(tool)),
                 RAIN => keep_raining(l, b, amount),
                 // (`PLANT`: a tool the shell has not is refused above.)
                 _ => keep_planting(l, b, row),
@@ -432,14 +439,21 @@ fn lake(l: &mut Live, b: Brush, depth: f64) -> serde_json::Value {
     json!({"cells": [], "changed": done, "preview": "whole", "frame": done})
 }
 
-/// A surge of liquid `depth` m deep at the centre of the brush `b` laid over the land under it (`Act::Surge`: it drowns
+/// The open liquid a surge of the brush tool `tool` (`SURGE`, `SHORE_SURGE`) comes ashore from.
+fn source_of(tool: u32) -> Source {
+    if tool == SHORE_SURGE { Source::Shore } else { Source::Open }
+}
+
+/// A surge of liquid `depth` m high at the brush `b` that comes ashore from `source` and runs up the land (`Act::Surge`: it drowns
 /// the plants, scours and lays ground, and swells the rivers): a frame shows the water, and the whole preview the ground
-/// it moved. It names no cells, as `shape`.
-fn surge(l: &mut Live, b: Brush, depth: f64) -> serde_json::Value {
-    let done = make(l, &[Edit { place: b.centre, act: Act::Surge { radius_m: b.radius_m, depth_m: depth } }]);
+/// it moved, which lies where the surge ran (the box of the samples of its run-up, `World::run_up_levels`, and
+/// `REACH_SAMPLES` past it). It names no cells, as `shape`.
+fn surge(l: &mut Live, b: Brush, depth: f64, source: Source) -> serde_json::Value {
+    let (across, down) = { let s = l.world.terrain_samples(); (s.across, s.down) };
+    let ran = l.world.run_up_levels(b, depth, source).map_or(Area::NONE, |a| a.levels.iter().fold(Area::NONE, |box_, &(k, ..)| box_.or(Area::sample(k, across))));
+    let done = make(l, &[Edit { place: b.centre, act: Act::Surge { radius_m: b.radius_m, depth_m: depth, source } }]);
     l.follow();
-    let area = reach(l, &[b.centre], b.radius_m);
-    moved_ground(l, area);
+    moved_ground(l, ran.grown(pcore::edit::REACH_SAMPLES.ceil() as usize, (across, down)));
     json!({"cells": [], "changed": done, "preview": "whole", "frame": done})
 }
 

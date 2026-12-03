@@ -229,8 +229,10 @@ fn land_spots(at: vec2f, e: f32) -> Spots {
   // scale of the forms the snow lies by, down to a few metres, and its change across a pixel's block of four would draw
   // the blocks. Its edge is eased over the index's change across the pixel by those forms' slope, `bares_grain`, worked
   // out, not taken from the block.)
+  // (A pond freezes over as the cells' share says; a surge's sheet does not freeze, its water melts the snow it covers.)
   let snow_x = snow_past(st.snow, st.bares);
-  p.snow = select(snow_at(at, e, st.snow, snow_x, fwidth(snow_past(st.snow, 0.0)), bares_grain(fine.drift.w * e)), st.snow, st.depth > 0.0);
+  let ponded = st.depth > 0.0 && !(st.flood > 0.0 && st.flood >= st.depth);
+  p.snow = select(snow_at(at, e, st.snow, snow_x, fwidth(snow_past(st.snow, 0.0)), bares_grain(fine.drift.w * e)) * (1.0 - flooded), st.snow, ponded);
   p.ground = surface.xyz;
   // The debris line a flood left (core `flood`): piled wood and wrack, grey, over mud, in heaps along the limit of its run-up.
   let wrack = flood_at(at).y;

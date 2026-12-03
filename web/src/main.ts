@@ -92,7 +92,7 @@ const god = new God({
   holdBox: $('god-hold'), panel: $('god-panel'), redraw: () => map.redraw(), squareM: () => world?.meta.cell_m ?? 1,
   picked: () => { if (playing) togglePlay(); }, close: () => setGod(false), burnt: (b, strike, lit, hot) => front.burnt(b, strike, lit, hot),
   aim: () => (PHONE.matches && world ? map.sightAt() : null),
-  ground: () => [live?.version ?? 0, land?.told ?? 0], burning: () => fire.playing(), mapSquares: () => [world?.meta.w ?? 1, world?.meta.h ?? 1],
+  ground: () => [live?.version ?? 0, land?.told ?? 0], burning: () => fire.playing(),
   landAt: at => { const m = seaMask(); return m !== null && at[0] >= 0 && at[1] >= 0 && at[0] < m.w && at[1] < m.h && !m.sea[Math.floor(at[1]) * m.w + Math.floor(at[0])]; },
 }, () => live, godClasses(() => live?.kinds ?? []));
 god.listen($<HTMLCanvasElement>('cv'));

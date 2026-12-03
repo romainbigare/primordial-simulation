@@ -168,13 +168,20 @@ potential energy of where they lie, so the books close.
   **the flood path** (`World::flood`, `edit/flood.rs`, `edit/scour.rs`, `edit/wrack.rs`), the same for every flood
   (a deluge too, below): each flooded land sample has a head (how deep the flood stands over its surface), a level, and
   a rank u (0 where the flood runs deepest, 1 at its edge).
-  1. **It runs up** (`World::run_up`): over the open liquid under the brush, of the one body nearest the brush's centre
-     (a wave runs over one: a pond it reaches inland it floods, it does not come ashore from it), its surface stands
-     `edit_runup` × H × (1 − (d/r)²)² (d the distance from the brush's centre, r its radius: the wave's sides are
-     lower). From there it
-     runs to each neighbouring sample within `SPAN_RADII` (3) radii, losing height over the way by the friction slope
+  1. **It runs up** (`World::run_up`): a wave of the Tsunami comes ashore from the sea (`Source::Open`: the open low
+     ground, a pond of no pass) at the coast nearest the brush, found only as far as a wave of height H runs over level
+     ground, (3/4) D^(4/3) / (n² g) with D = `edit_runup` × H (the integral of the friction slope below); where the sea lies
+     farther, the surge floods nothing. A wave of a meteor in a lake or the sea (`Source::Shore`) comes ashore on the one
+     body of liquid nearest the brush's centre within `ASHORE_RADII` (2.6) radii of it. Over the open liquid of that
+     body within that breadth of the place it comes ashore at, its surface stands `edit_runup` × H over the liquid's
+     level, all of it across `FULL_SHARE` (0.45) of the breadth and falling smoothly to none at its ends (the wave's
+     sides are lower). From there it runs to each neighbouring sample, losing height over the way by the friction slope
      of a bore, n² g D^(−1/3) (Manning's law with the bore's speed √(g D); n `edit_roughness`, D the flow's depth over
-     the bed; Hills and Mader 1997), and reaches a sample where its level stands over the sample's bed. Each sample keeps
+     the bed; Hills and Mader 1997), less the ground's fall where it falls away from a sample to the next (the flow
+     does not deepen running downhill, so a wave off a high lake does not fill the low land below it to the lake's
+     level), and reaches a sample where its level stands over the sample's bed. No search
+     radius ends it: its level falls at every step, so only the friction and the ground that stands over its level stop
+     it. Each sample keeps
      the highest level that reaches it. A sample's surface is its ground, or the level of the liquid standing over it
      (the open liquid, a pond); in a channel its bed lies the channel's depth lower (`Physics::channel` of its
      discharge), so the surge runs deep and far up the rivers, inside their banks, and spills onto the valley floor
@@ -211,7 +218,10 @@ potential energy of where they lie, so the books close.
      centre, ℓ the flood's spread about it), so most land on the limit nearest them (Szczuciński 2012). They go
      through the outside node from the ground of the cell they died on to the ground of the cell they are laid on,
      substance by substance.
-  5. **The liquid is laid and stands** (`flow::lay_sheet`): each cell takes the volume of the heads over its samples,
+  5. **The liquid is laid and stands**. What stands in a closed hollow (a pond with a pass: a crater, a dug basin) is
+     poured into the hollow's body (`World::fill_hollows`, `pour_pond`) to the highest level the flood stands at over its
+     samples or its pass, the lower: the hollow keeps it, and it leaves by soaking in and by the air only. The rest is
+     laid as a sheet (`flow::lay_sheet`): each cell takes the volume of the heads over its other samples,
      less what an earlier surge's sheet still holds there (it stands under this one's level already: waves one after
      another raise the level, not stack their depths), from the outside node, at its ground temperature. The pores
      fill first, and what stands over them stays over the ground as a **sheet** (`State::sheet`, saved, m³ a cell), at a level over the cell's ground by its own curve
