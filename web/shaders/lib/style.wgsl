@@ -316,10 +316,11 @@ fn waterline_ring(depth: f32, below: f32, e: f32) -> f32 {
 // The same where the liquid is a flood's sheet (`FLOOD_K`): the colour of a point under its surface, and how much of the
 // water drawn behind it that colour hides. Under the surface a point is seen through the silt: it keeps what the silt lets
 // through (Beer-Lambert) and the rest is the sheet's own colour behind it, as drawn there, so a trunk fades into the
-// water about it and is cut by no flat edge; where it meets the surface lies a ring of the sky's light.
+// water about it and is cut by no flat edge; where it meets the surface lies a ring of the sky's light, `FLOOD_RING` of a clear liquid's (silt dulls it).
+const FLOOD_RING = 0.4;
 fn flood_wade(c: vec3f, depth: f32, height: f32, e: f32) -> vec4f {
   let below = depth - height;
-  let ring = waterline_ring(depth, below, e);
+  let ring = FLOOD_RING * waterline_ring(depth, below, e);
   var seen = c;
   var hides = 1.0;
   if (below > 0.0) {
