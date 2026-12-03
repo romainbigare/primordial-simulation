@@ -403,7 +403,8 @@ fn live_map(v: Varying) -> vec4f {
     var share = 1.0;
     if (k == LAYER_EDGE) {
       share = select(0.0, select(1.0 - spots.pool, spots.pool, spots.dry.depth <= 0.0), spots.pool > 0.0 && spots.pool < 1.0);
-      p.depth = select(FILM_M, 0.0, spots.dry.depth > 0.0);
+      // (Where the liquid is a flood's sheet the edge is more of its water, not the bare ground: no line between it and a lake.)
+      p.depth = select(FILM_M, select(0.0, spots.dry.depth, spots.dry.mud > 0.0), spots.dry.depth > 0.0);
     }
     if (k == LAYER_RIVER) { p = spots.wet; share = spots.share; }
     // (Under a channel's water that covers the whole pixel no other layer shows: none is coloured.)
