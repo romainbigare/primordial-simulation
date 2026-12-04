@@ -8,7 +8,8 @@ struct Fire {
   // Where a pixel of the target lies in the world (field-window.ts `frameOf`): the origin of the draw, m, the metres a
   // pixel of the target and of the screen take; the world's point under the target's first pixel, m from the origin.
   frame: vec4f, corner: vec4f,
-  // The time, s (wrapped); the months since a burn that mean none (the core tells no more apart).
+  // The time, s (wrapped); the months since a burn that mean none (the core tells no more apart); how far the picture
+  // stands between the frame before and the latest (between.wgsl; 1: the latest).
   air: vec4f,
   // The burns of god mode (web/src/burns.ts `Burns.uniforms`), `BURN_VEC4S` members each: the way downwind (east,
   // south, a unit), how far its head runs ahead of its mean growth and its breadth over its length; how far its mean
@@ -80,17 +81,26 @@ const SCORCHED_COVER = 0.75;
 // The planes of the fire's texture (fire.ts), one under the other.
 const FIRE_PLANES = 4.0;
 
-// Plane k of the fire's texture at `at`, blended between the squares' centres and held inside its plane.
+// The planes of the fire's texture hold the latest frame's, then the frame before's, `FIRE_PLANES` each: every number is
+// an amount (a share of the ground, ash, gas, wind, cured leaves; the shares weigh the ones they multiply), so the frames
+// blend by the share between them (`fire.air.z`).
+// Plane k of the fire's texture at `at`, blended between the squares' centres and held inside its plane, and between the frames.
 fn fire_plane(k: i32, at: vec2f) -> vec4f {
   let n = fire.map.yz;
   let s = clamp(at / fire.map.x, vec2f(0.5), n - 0.5);
-  return textureSampleLevel(fire_tex, fire_sampler, (s + vec2f(0.0, f32(k) * n.y)) / vec2f(n.x, FIRE_PLANES * n.y), 0.0);
+  let size = vec2f(n.x, 2.0 * FIRE_PLANES * n.y);
+  let latest = textureSampleLevel(fire_tex, fire_sampler, (s + vec2f(0.0, f32(k) * n.y)) / size, 0.0);
+  if (fire.air.z >= 1.0) { return latest; }
+  return mix(textureSampleLevel(fire_tex, fire_sampler, (s + vec2f(0.0, (f32(k) + FIRE_PLANES) * n.y)) / size, 0.0), latest, fire.air.z);
 }
 
-// Plane k of the fire's texture at square `c` (held inside the map), its own numbers.
+// Plane k of the fire's texture at square `c` (held inside the map), its own numbers, between the frames.
 fn fire_texel(k: i32, c: vec2i) -> vec4f {
   let n = vec2i(fire.map.yz);
-  return textureLoad(fire_tex, clamp(c, vec2i(0), n - 1) + vec2i(0, k * n.y), 0);
+  let at = clamp(c, vec2i(0), n - 1) + vec2i(0, k * n.y);
+  let latest = textureLoad(fire_tex, at, 0);
+  if (fire.air.z >= 1.0) { return latest; }
+  return mix(textureLoad(fire_tex, at + vec2i(0, i32(FIRE_PLANES) * n.y), 0), latest, fire.air.z);
 }
 
 fn fire_at(at: vec2f) -> FireAt {

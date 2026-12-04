@@ -13,8 +13,9 @@ struct CoverLook {
 }
 @group(0) @binding(14) var<uniform> cover_look: CoverLook;
 // The field of the latest frame in its layers, then the field of the frame before in as many layers after them
-// (`field_layers`); the layers of the plants' colours, shares, heights and roots, and of the patches' fields, blend
-// between the frames (`field_texel`, `field_tap`: amounts); where the patches lie and the dead walls are the latest's alone.
+// (`field_layers`); the layers of the plants' colours, shares, heights and roots, of the patches' fields and of the
+// dead walls (their weight, height, years and lie) blend between the frames (`field_texel`, `field_tap`: amounts); where
+// the patches lie is the latest's alone.
 @group(0) @binding(15) var cover_field_tex: texture_2d_array<f32>;
 @group(0) @binding(16) var cover_field_sampler: sampler;
 // The layers of the field of one frame.
@@ -456,7 +457,7 @@ fn foot_patch_at(at: vec2f) -> vec3i {
 fn patch_dead(p: vec3i) -> vec3f {
   if (p.x < 0) { return vec3f(0.0); }
   let q = clamp(p.yz, vec2i(0), vec2i(land.map.yz) - 1);
-  return vec3f(textureLoad(cover_field_tex, q, DEAD_LAYER, 0)[p.x], textureLoad(cover_field_tex, q, DEAD_LAYER + 1, 0)[p.x], textureLoad(cover_field_tex, q, DEAD_LAYER + 2, 0)[p.x]);
+  return vec3f(field_texel(q, DEAD_LAYER)[p.x], field_texel(q, DEAD_LAYER + 1)[p.x], field_texel(q, DEAD_LAYER + 2)[p.x]);
 }
 
 // Of patch `p` of the cell of square `q`: how its dead trunks lie, east and south (`Patch::fell`: the mean of the unit
@@ -464,7 +465,7 @@ fn patch_dead(p: vec3i) -> vec3f {
 fn patch_fell(p: vec3i) -> vec2f {
   if (p.x < 0) { return vec2f(0.0); }
   let q = clamp(p.yz, vec2i(0), vec2i(land.map.yz) - 1);
-  return vec2f(textureLoad(cover_field_tex, q, DEAD_LAYER + 3, 0)[p.x], textureLoad(cover_field_tex, q, DEAD_LAYER + 4, 0)[p.x]);
+  return vec2f(field_texel(q, DEAD_LAYER + 3)[p.x], field_texel(q, DEAD_LAYER + 4)[p.x]);
 }
 
 // Whether dead walls stand on the rest of the cell of square `q` or of a cell across its nearer edges, `step` away
@@ -473,7 +474,7 @@ fn walls_about(q: vec2i, step: vec2i) -> bool {
   var walls = false;
   for (var k = 0; k < 4; k++) {
     let c = clamp(q + vec2i(select(0, step.x, k % 2 == 1), select(0, step.y, k / 2 == 1)), vec2i(0), vec2i(land.map.yz) - 1);
-    walls = walls || textureLoad(cover_field_tex, c, DEAD_LAYER, 0).x > 0.0;
+    walls = walls || field_texel(c, DEAD_LAYER).x > 0.0;
   }
   return walls;
 }
