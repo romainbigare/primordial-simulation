@@ -40,6 +40,54 @@
     }
   },
   "sets": {
+    "between_flood": {
+      "world": "snow_in",
+      "rain": [16.69, 12.33, 2.0, 3000],
+      "views": [4.0, 0.3],
+      "cost_views": [4.0],
+      "scenes": [
+        { "name": "reach", "about": "a stream's valley after a deluge: the sheet it left runs off over a month", "at": [16.69, 12.33] }
+      ]
+    },
+    "between_edge_near": {
+      "world": "snow_in",
+      "views": [0.02],
+      "cost_views": [0.02],
+      "scenes": [
+        { "name": "near_b", "about": "the edge of a snow patch on the ground, eight metres across the view", "at": [16.7113, 12.3423] },
+        { "name": "near_c", "about": "as near_b", "at": [20.4187, 13.3315] }
+      ]
+    },
+    "between_edge_close": {
+      "world": "snow_in",
+      "views": [0.3],
+      "cost_views": [0.3],
+      "scenes": [
+        { "name": "close_b", "about": "the snow line's own ragged patches, a tenth of a square across", "at": [16.69, 12.33] },
+        { "name": "close_c", "about": "as close_b", "at": [20.41, 13.33] }
+      ]
+    },
+    "between_edge": {
+      "world": "snow_in",
+      "views": [4.0],
+      "cost_views": [4.0],
+      "scenes": [
+        { "name": "edge_a", "about": "squares where the snow line climbs across the ground in a month", "at": [17.5, 10.5] },
+        { "name": "edge_b", "about": "as edge_a", "at": [16.5, 12.5] },
+        { "name": "edge_c", "about": "as edge_a, with snow already in part at the start", "at": [20.5, 13.5] },
+        { "name": "edge_d", "about": "as edge_a, in the west", "at": [10.5, 13.5] }
+      ]
+    },
+    "between_plants": {
+      "world": "seed1",
+      "views": [1.0, 0.3],
+      "cost_views": [1.0],
+      "scenes": [
+        { "name": "forest", "about": "a forest whose leaves turn between late summer and autumn", "at": [21.63, 16.38] },
+        { "name": "woodland", "about": "an open woodland over a sward, as the month turns", "at": [26.5, 10.5] },
+        { "name": "green", "about": "green hills with shrubs and young trees", "at": [13.0, 17.3] }
+      ]
+    },
     "between": {
       "world": "snow_in",
       "views": [85.0, 4.0, 0.3, 0.02],

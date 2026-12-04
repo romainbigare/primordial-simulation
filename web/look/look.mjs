@@ -214,7 +214,8 @@ async function cost(out) {
 /** The shares of the blend between two frames of the world `between` takes pictures at. */
 const SHARES = [0, 0.25, 0.5, 0.75, 1];
 
-/** `between OUT [--months 1] [--shares 0,0.25,...]`: the set's world opened at its date, played `--months` months and
+/** `between OUT [--months 1] [--shares 0,0.25,...]`: the set's world opened at its date (rained on first where the set
+ * has a `rain`), played `--months` months and
  * paused (`page.between`), and each scene of the set at each of its views at each share of the blend between the last two
  * frames (the page's clock held at it): `OUT/<scene>_<mpp>_s<share>.png`, and a contact sheet of each scene's view
  * (`OUT/<scene>_<mpp>.png`: the shares side by side). Use a world whose date stands where the thing to look at changes
@@ -224,6 +225,7 @@ async function between(out) {
   const at = worlds(set.world, world, dates(world))[world.at], s = await start();
   mkdirSync(out, { recursive: true });
   const page = await P.open(s.browser, s.url, 'site', at, { px, scale });
+  if (set.rain) await P.rain(page, set.rain);
   const blend = await P.between(page, +(flags.months ?? 1));
   say(`blend from year ${blend.from.toFixed(4)} to ${blend.to.toFixed(4)}`);
   const result = { set: name, world: at, blend, shares, px, scenes: {} };

@@ -509,7 +509,23 @@ settlements, fields):
   time, never on the world's.
 
 The table, the samples' flows and the floods hold both frames in one texture (the frame before under the latest), so a
-program reads no more textures than before. **Planned:** event markers in plain words ("Year 3,410: first metal tools
+program reads no more textures than before. So do the cover's field (its layers, the frame before's after the latest's),
+the kinds of cover (`kinds_before.ts`: each kind of the latest laid against its own in the frame before, by its slot in
+its square's cover; a kind that is new comes in as its chance of marks grows from 0, one that is gone is kept in a spare
+place and goes out as it falls to 0; the chance of marks, the density, the colours, the heights, the widths, the leaves
+left and how closed the crown is blend; the slot, the patch and the crown's form are the latest's) and the planes of
+fire (the scar, the ash, the cured leaves, the flames' share). A mark that stands in one frame and not in the other
+appears or goes at the time its own draw falls under the chance of the kind (a place seeded by the mark, not by the
+square), the chance being the blended one.
+
+**Keyframes.** The map is not drawn at every share the clock passes: a whole draw is as costly as a picture. While the
+world's frames blend the map is drawn by the numbers at up to six keyframes of the blend (shares 1/n, 2/n ... 1), as many
+as take the card a quarter of the blend's time (`MapView.keyCount`, from the time a whole draw took), and each comes in
+over the last by an even fade of the picture over the time between them. The keyframes are drawn by the numbers, so the
+snow line, the waterline and the marks move; the fade between two close ones hides the steps. A card that cannot draw
+one in time skips it, and a card that draws the map at fewer pixels than the screen's has one keyframe (the latest
+frame, in over the frame before by the same even fade, as a pixel fade does). `Between.nextKey` is the one timer for
+every timed layer: none asks for a redraw of its own. **Planned:** event markers in plain words ("Year 3,410: first metal tools
 (≈ bronze)").
 
 ### 10.7 Planned layers
