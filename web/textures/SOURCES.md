@@ -166,8 +166,8 @@ library, by their kind's genes):
 | sheep | [Woolly Sheep](https://sketchfab.com/3d-models/woolly-sheep-354e7259470048ab9b29933978c0176c) | iRahulRajput | CC BY 4.0 | 1.2 m |
 | cow | [Realistic Holstein Cow - Game Ready Asset](https://sketchfab.com/3d-models/realistic-holstein-cow-game-ready-asset-0bd2f1c0c79a4b5b9d36e67f0f700c5e) | 3Dima | CC BY 4.0 | 2.3 m |
 | goat | [Realistic Domestic Goat - Curved Horns](https://sketchfab.com/3d-models/f67b3514cb834587ace458ec37c59c1e) | Pigcraft | CC BY 4.0 | 1.1 m |
-| pig | [Domestic Pig - male](https://sketchfab.com/3d-models/3abdf13ff0c341078526d4a4a79560f5) | Noa Seller | CC BY 4.0 | 1.5 m |
-| donkey | [Realistic Animated Donkey 3D Model](https://sketchfab.com/3d-models/2b4086035df94d9e88fd0f18d34b3872) (its materials made metal and rough, its saddle hidden) | WildMesh_3D | CC BY 4.0 | 1.5 m |
+| pig | [Domestic Pig - male](https://sketchfab.com/3d-models/3abdf13ff0c341078526d4a4a79560f5) (its colour made lighter) | Noa Seller | CC BY 4.0 | 1.5 m |
+| donkey | [Realistic Animated Donkey 3D Model](https://sketchfab.com/3d-models/2b4086035df94d9e88fd0f18d34b3872) (its materials made metal and rough, its saddle hidden, its colour made lighter) | WildMesh_3D | CC BY 4.0 | 1.5 m |
 | chicken | [Realistic Brown Chicken Hen - Game Ready Asset](https://sketchfab.com/3d-models/realistic-brown-chicken-hen-game-ready-asset-43f9097171404f3cadce8b5fea33ce95) | 3Dima | CC BY 4.0 | 0.4 m |
 
 ## trees.png, models.png and the sprites' table

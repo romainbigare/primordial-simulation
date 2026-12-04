@@ -18,7 +18,8 @@
 // model in MODELS), `length_m` (the real length, nose to rump, of the animal as it stands, m), `forward` (the way its
 // nose points: "+z" (default), "-z", "+x", "-x"; its up is +y), `stand`, `graze` ({ clip, t }: an animation's name and the
 // share of its length; none: the model as it comes; `graze` none: the animal does not graze) and `walk` ({ clip, frames }:
-// a cycle sampled in `frames` (2 to `WALK_MOST`) even steps; none: it does not walk, and turns on the spot).
+// a cycle sampled in `frames` (2 to `WALK_MOST`) even steps; none: it does not walk, and turns on the spot) and `tint`
+// (none, or [r, g, b]: a linear colour its materials' colours are multiplied by).
 // Entries whose model is missing from MODELS are left out with a note; with names, only those are baked.
 const { chromium } = require('playwright');
 const fs = require('fs');

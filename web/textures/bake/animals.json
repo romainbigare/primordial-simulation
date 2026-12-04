@@ -244,7 +244,12 @@
    "source": "https://sketchfab.com/3d-models/3abdf13ff0c341078526d4a4a79560f5",
    "file": "pig_n.glb",
    "length_m": 1.5,
-   "forward": "+z"
+   "forward": "+z",
+   "tint": [
+    7,
+    5.5,
+    5
+   ]
   },
   {
    "name": "donkey",
@@ -262,7 +267,12 @@
    "walk": {
     "clip": "H_Walk",
     "frames": 3
-   }
+   },
+   "tint": [
+    2.6,
+    2.3,
+    1.9
+   ]
   },
   {
    "name": "chicken",
@@ -282,7 +292,12 @@
    "source": "https://sketchfab.com/3d-models/878b929ac77e4af7a5cb068c1a06ee50",
    "file": "ostrich_k.glb",
    "length_m": 1.6,
-   "forward": "+z"
+   "forward": "+z",
+   "tint": [
+    2.2,
+    2.2,
+    2.2
+   ]
   },
   {
    "name": "giraffe",

@@ -48,9 +48,11 @@ async function fbx(url) {
 }
 
 // A material as the sprites draw it: matte, both sides, its cut-out leaves cut at half cover. A material that is not
-// physically based (an FBX file's Phong) is made one of its colour, colour map and cover map, so it is as matte.
-function matte(m) {
+// physically based (an FBX file's Phong) is made one of its colour, colour map and cover map, so it is as matte. With
+// `tint` ([r, g, b], linear), its colour is multiplied by it (a model whose map is too dark or too cool).
+function matte(m, tint) {
   const mat = m.isMeshStandardMaterial ? m.clone() : new THREE.MeshStandardMaterial({ name: m.name, color: m.color, map: m.map, alphaMap: m.alphaMap, normalMap: m.normalMap, transparent: m.transparent, alphaTest: m.alphaTest });
+  if (tint) mat.color = mat.color.clone().multiply(new THREE.Color(...tint));
   mat.side = THREE.DoubleSide; mat.metalness = 0; mat.roughness = 1; mat.roughnessMap = null; mat.metalnessMap = null;
   if (mat.transparent || mat.alphaTest > 0 || mat.alphaMap) { mat.alphaTest = 0.5; mat.transparent = false; }
   return mat;
@@ -97,8 +99,8 @@ async function meshesOf(s) {
     geo.applyMatrix4(o.matrixWorld);
     // A mesh of several materials (an FBX file's) is split into one a material.
     const mats = Array.isArray(o.material) ? o.material : [o.material];
-    if (mats.length === 1) { out.push(new THREE.Mesh(geo, matte(mats[0]))); return; }
-    for (const grp of geo.groups) out.push(new THREE.Mesh(groupOf(geo, grp), matte(mats[grp.materialIndex])));
+    if (mats.length === 1) { out.push(new THREE.Mesh(geo, matte(mats[0], s.tint))); return; }
+    for (const grp of geo.groups) out.push(new THREE.Mesh(groupOf(geo, grp), matte(mats[grp.materialIndex], s.tint)));
   });
   return s.clump ? clumped(out, s.clump) : out;
 }
