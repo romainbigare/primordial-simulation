@@ -36,6 +36,9 @@ export class Live {
   plumes: Uint8Array = new Uint8Array(0);
   /** The flood the surges left on the land, as wasm/src/lib.rs `flood` answers it. */
   flood: Uint8Array = new Uint8Array(0);
+  /** The takers of every cell as of the last frame (wasm/src/lib.rs `takers`, tape/src/herds.rs): a new buffer each time
+   * they changed, so the page tells a new one by identity. */
+  takers: Uint8Array = new Uint8Array(0);
   /** The relief the world last built its samples from and its version, come since it was last taken (wasm/src/lib.rs
    * `relief`, `ground_version`). */
   private relief: Built | null = null;
@@ -59,7 +62,7 @@ export class Live {
     this.worker = new Worker(this.url);
     this.worker.onerror = e => on.error(e.message || 'The world\'s worker failed.');
     this.worker.onmessage = e => {
-      const m = e.data as { kind: string; meta: string; kinds: string; edited: boolean; frame: Uint8Array; table: Float32Array; discharge: Uint16Array | null; plumes: Uint8Array; flood: Uint8Array; relief: Uint8Array | null; reliefVersion: number; year: number; day: number; text: string; stats: Stats; things: Uint8Array | null; preview?: Preview; saved?: Uint8Array<ArrayBuffer>; runup?: Uint8Array };
+      const m = e.data as { kind: string; meta: string; kinds: string; edited: boolean; frame: Uint8Array; table: Float32Array; discharge: Uint16Array | null; plumes: Uint8Array; flood: Uint8Array; takers: Uint8Array | null; relief: Uint8Array | null; reliefVersion: number; year: number; day: number; text: string; stats: Stats; things: Uint8Array | null; preview?: Preview; saved?: Uint8Array<ArrayBuffer>; runup?: Uint8Array };
       if (m.kind === 'ready') return on.ready();
       if (m.kind === 'error') return on.error(m.text);
       if (m.kind === 'probe') return this.answers.shift()?.(JSON.parse(m.text) as Probe);
@@ -79,6 +82,7 @@ export class Live {
       if (m.discharge) this.discharge = m.discharge;
       if (m.plumes) this.plumes = m.plumes;
       if (m.flood) this.flood = m.flood;
+      if (m.takers) this.takers = m.takers;
       if (m.relief) this.relief = { relief: m.relief, version: m.reliefVersion };
       this.version = m.reliefVersion;
       if (m.kind === 'world') {
