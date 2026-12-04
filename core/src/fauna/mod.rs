@@ -21,7 +21,7 @@ mod thirst;
 pub mod way;
 
 pub use body::{shell, BAND, WORK_T};
-pub use land::land;
+pub use land::{land, TakerFlow};
 pub use month::step;
 pub use place::place;
 pub use sense::{sense, Sense};

@@ -566,6 +566,9 @@ fn takers_walk_toward_forage_and_the_books_are_kept() {
         pcore::step(&mut w);
         books.assert_kept(&w, 1e-9);
         let all: f64 = (0..w.mesh.cells().n()).map(|k| kg_in(&w, k)).sum();
+        // (The lots that landed are counted for the tape, each from the cell they left.)
+        let landed: f64 = w.counts.taker_flows.iter().inspect(|t| assert_eq!(t.from, i as u32)).map(|t| t.members).sum();
+        assert!(landed > 0.0 || w.counts.takers_moved[0] == 0.0, "{} members sent, none landed", w.counts.takers_moved[0]);
         (kg_in(&w, j) / all, kg_in(&w, i) / all, w.counts.takers_moved[0])
     };
     let ((lush, stay, sent), (spread_lush, spread_stay, spread_sent)) = (after((4.0, 0.0, 0.0)), after((0.0, 0.0, 0.0)));
