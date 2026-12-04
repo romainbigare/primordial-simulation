@@ -28,6 +28,11 @@
       "run": ["--seed", "1", "--size", "48", "--band", "20,65", "--roster", "--fauna-year", "52"],
       "at": 42.75
     },
+    "snow_in": {
+      "about": "the page's own world in the month the snow comes in on the mountains (month 10 of year 42), played a month by `between`",
+      "run": ["--seed", "1", "--size", "32", "--band", "20,65", "--roster", "--fauna-year", "52"],
+      "at": 42.833333333333336
+    },
     "young": {
       "about": "the page's own world when young, much of its ground still bare (9.75, late in year 9)",
       "run": ["--seed", "1", "--size", "32", "--band", "20,65", "--roster", "--fauna-year", "52"],
@@ -35,6 +40,14 @@
     }
   },
   "sets": {
+    "between": {
+      "world": "snow_in",
+      "views": [85.0, 4.0, 0.3, 0.02],
+      "cost_views": [4.0],
+      "scenes": [
+        { "name": "snow_line", "about": "the snow line on the north-east mountains, which climbs in a month", "at": [19.0, 10.95] }
+      ]
+    },
     "seed1": {
       "world": "seed1",
       "views": [1.04, 0.52, 0.26],

@@ -211,8 +211,43 @@ async function cost(out) {
   say(`cost ${name}: ${items.length} pictures in ${secs(t0)}, ${result.errors.length} page errors; ${join(out, 'sheet.png')}, ${join(out, 'cost.json')}`);
 }
 
-const COMMANDS = { set, compare, shot, sheet: sheetCmd, years, cost };
-if (!COMMANDS[cmd]) { say('usage: npm run look -- set|compare|shot|sheet|years|cost ... (web/look/README.md)'); process.exit(2); }
+/** The shares of the blend between two frames of the world `between` takes pictures at. */
+const SHARES = [0, 0.25, 0.5, 0.75, 1];
+
+/** `between OUT [--months 1] [--shares 0,0.25,...]`: the set's world opened at its date, played `--months` months and
+ * paused (`page.between`), and each scene of the set at each of its views at each share of the blend between the last two
+ * frames (the page's clock held at it): `OUT/<scene>_<mpp>_s<share>.png`, and a contact sheet of each scene's view
+ * (`OUT/<scene>_<mpp>.png`: the shares side by side). Use a world whose date stands where the thing to look at changes
+ * (the world's `at`, made with `--snapshots-at`). */
+async function between(out) {
+  const t0 = Date.now(), { name, set, world, scenes } = setOf(), shares = flags.shares ? flags.shares.split(',').map(Number) : SHARES;
+  const at = worlds(set.world, world, dates(world))[world.at], s = await start();
+  mkdirSync(out, { recursive: true });
+  const page = await P.open(s.browser, s.url, 'site', at, { px, scale });
+  const blend = await P.between(page, +(flags.months ?? 1));
+  say(`blend from year ${blend.from.toFixed(4)} to ${blend.to.toFixed(4)}`);
+  const result = { set: name, world: at, blend, shares, px, scenes: {} };
+  for (const scene of scenes) {
+    result.scenes[scene.name] = { about: scene.about, at: scene.at };
+    for (const mpp of scene.views ?? set.views) {
+      const t = Date.now(), items = [];
+      for (const share of shares) {
+        await P.look(page, { x: scene.at[0], y: scene.at[1], mpp, share });
+        const { png } = await P.shot(page, join(out, `${scene.name}_${mpp}_s${share}.png`));
+        items.push({ label: `${scene.name} ${mpp} m/px share ${share}`, png });
+      }
+      writeFileSync(join(out, `${scene.name}_${mpp}.png`), await sheet(s.lab, items, items.length));
+      say(`${scene.name} ${mpp}: ${secs(t)}`);
+    }
+  }
+  result.errors = page.errors;
+  writeFileSync(join(out, 'between.json'), JSON.stringify(result, null, 1));
+  await s.stop();
+  say(`between ${name}: ${secs(t0)}, ${result.errors.length} page errors; ${out}`);
+}
+
+const COMMANDS = { set, compare, shot, sheet: sheetCmd, years, cost, between };
+if (!COMMANDS[cmd]) { say('usage: npm run look -- set|compare|shot|sheet|years|cost|between ... (web/look/README.md)'); process.exit(2); }
 // (npm runs the tool in web/: paths are read from where the command was typed, `INIT_CWD`.)
 const here = process.env.INIT_CWD ?? process.cwd();
 await COMMANDS[cmd](...words.map((w, i) => (cmd === 'sheet' && i === 1 ? w : resolve(here, w))));

@@ -20,6 +20,7 @@ back to SwiftShader, twice as slow. What it makes goes to `out/look/` (not in gi
 | `shot OUT.png --at X,Y --mpp M [--world FILE]` | one picture: of the set's world, or of a snapshot you give | about 1.5 min (the page makes its programs first) |
 | `sheet OUT.png COLS FILE...` | a contact sheet of pictures, each labelled with its file name | a few s |
 | `cost OUT [--scenes NAME] [--only A,B]` | the cost of a pixel as a count: each scene drawn once at each of the set's `cost_views` by two counted builds, the ground's and the marks' (below): `OUT/cost.json`, the count pictures `OUT/<scene>_<mpp>_<build>.png`, `OUT/sheet.png`, the counts as drawn in `OUT/raw/` | not timed with llvmpipe |
+| `between OUT [--scenes NAME] [--only A,B] [--months 1] [--shares 0,0.25,0.5,0.75,1]` | the set's world opened at its date, played `--months` months and paused; each scene at each view at each share of the blend between the last two frames (the page's clock held at it): `OUT/<scene>_<mpp>_s<share>.png`, each view's shares side by side in `OUT/<scene>_<mpp>.png`, `OUT/between.json` | the first picture 1 to 1.5 min, then 1 to 10 s each |
 | `years OUT [--scenes NAME]` | the set's `years` scenes at its `years_view` in each of 10 years at the same date, from 10 saved worlds a year apart: the pictures, `OUT/years.png`, `OUT/years.json` | not timed with llvmpipe; 30 s to make its 10 worlds |
 
 The map is `--px` css pixels a side (400 by default), taken at `--scale` screen pixels a css pixel (1 by default). The
@@ -133,7 +134,7 @@ texture reads, green at 64 noises, blue at 32 photographs. `compare` shows the c
 ## The hooks
 
 The tool copies the built page (`web/dist`) and puts one object, `window.__ew`, at the end of the page's script
-(`page.mjs` `HOOKS`): the map, the cover, the world, play and pause, the speed, the view and the layer shown, opening a saved
+(`page.mjs` `HOOKS`): the map, the cover, the world, play and pause, the speed, the view, the layer shown and the page's clock (`between.ts`: the share is held for a picture), opening a saved
 world by URL, and the numbers the marks' textures are laid out by. The shipped page holds none of it: the hooks cost
 it no code. They name the page's own variables (`main.ts`, `lattices.ts`, `textures.ts`, `canopy.ts`, `kind_row.ts`): when one is renamed, the
 page fails to start in the tool (an error at once), and `HOOKS` is changed with it. `read.mjs` `marks` repeats the
