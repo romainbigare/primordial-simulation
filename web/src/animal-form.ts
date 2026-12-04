@@ -1,0 +1,113 @@
+// Which real animal a kind of taker is drawn as (web/shaders/herds.wgsl draws its sprite): a rule from its kind's genes and
+// its members' mass alone (tape/src/herds.rs), as a tree's crown form is from its kind's genes (form.ts), the one place
+// the animal is chosen. Each animal of the library (`LIBRARY`) scores the numbers that favour it, the departure of each from
+// its own anchor over a span; the best score wins, as surely as it leads the next (`ANIMAL_SURE`): that share of the
+// kind's animals are drawn as the best, each by its own draw, the rest as the next, so a kind that evolves from one animal
+// to the other passes through both animal by animal and never jumps. Only the animals whose sprites are baked
+// (`ANIMALS`, web/textures/animals.json, written by web/textures/bake/animals.cjs) can be drawn: with none, no single animal is.
+// A drawn animal's size is its own mass's (`lengthOf`), never its library animal's: the library's length only gives the
+// shape's proportion (`shapeOf`).
+import { clamp, smooth } from './earth';
+
+/** What the page reads of a slot of takers to tell its animal by: the living mass of an adult, kg, and its kind's genes: the
+ * middle of the band of heights it searches, log10 m (`fauna::REACH`), the body temperature it keeps, K (`KEEP`), the
+ * insulation of its coat, a share of the core's (`COAT`), and the capacity of its gut to split walls, log10 mol per kg
+ * living per s (`ENZYME`). */
+export interface Genes { kg: number; reach: number; keep: number; coat: number; enzyme: number }
+
+/** An animal of the library: its adult mass, kg; the middle of the heights it feeds at, m; the body temperature it keeps, K;
+ * the insulation of its coat, a share of the core's (`Physics::r_coat` at 1); and how much more of the walls its gut
+ * splits than a taker of its mass does, log10 (`FIBRE_AT_1KG`; negative: it picks soft food, as a boar or a bear). */
+interface Anchor { name: string; kg: number; feed_m: number; keep: number; coat: number; fibre: number }
+
+/** The library, by mass (docs/numbers.md "The animals"). Masses are adult means of the species named (Jones and others 2009,
+ * PanTHERIA); the rest is from field guides (from memory). */
+export const LIBRARY: Anchor[] = [
+  { name: 'mouse', kg: 0.03, feed_m: 0.03, keep: 311, coat: 0.2, fibre: -0.1 },
+  { name: 'tortoise', kg: 1.5, feed_m: 0.05, keep: 285, coat: 0.0, fibre: 0.3 },
+  { name: 'hare', kg: 3.8, feed_m: 0.1, keep: 311, coat: 0.5, fibre: 0.2 },
+  { name: 'roe_deer', kg: 24, feed_m: 0.6, keep: 311, coat: 0.5, fibre: -0.3 },
+  { name: 'gazelle', kg: 25, feed_m: 0.4, keep: 311, coat: 0.2, fibre: -0.2 },
+  { name: 'kangaroo', kg: 40, feed_m: 0.5, keep: 309, coat: 0.4, fibre: 0.1 },
+  { name: 'mouflon', kg: 40, feed_m: 0.2, keep: 311, coat: 0.7, fibre: 0.2 },
+  { name: 'ibex', kg: 75, feed_m: 0.6, keep: 311, coat: 0.8, fibre: 0.1 },
+  { name: 'boar', kg: 100, feed_m: 0.15, keep: 311, coat: 0.6, fibre: -0.5 },
+  { name: 'ostrich', kg: 105, feed_m: 1.0, keep: 313, coat: 0.3, fibre: 0.3 },
+  { name: 'reindeer', kg: 110, feed_m: 0.4, keep: 311, coat: 1.0, fibre: 0.0 },
+  { name: 'red_deer', kg: 150, feed_m: 0.7, keep: 311, coat: 0.6, fibre: 0.0 },
+  { name: 'bear', kg: 200, feed_m: 0.3, keep: 310, coat: 0.8, fibre: -0.6 },
+  { name: 'wildebeest', kg: 200, feed_m: 0.25, keep: 311, coat: 0.3, fibre: 0.3 },
+  { name: 'zebra', kg: 280, feed_m: 0.3, keep: 311, coat: 0.2, fibre: 0.3 },
+  { name: 'horse', kg: 300, feed_m: 0.3, keep: 311, coat: 0.5, fibre: 0.3 },
+  { name: 'moose', kg: 450, feed_m: 1.5, keep: 311, coat: 0.9, fibre: 0.1 },
+  { name: 'camel', kg: 500, feed_m: 1.5, keep: 310, coat: 0.5, fibre: 0.1 },
+  { name: 'bison', kg: 700, feed_m: 0.3, keep: 311, coat: 0.9, fibre: 0.3 },
+  { name: 'giraffe', kg: 1100, feed_m: 3.5, keep: 311, coat: 0.1, fibre: -0.2 },
+  { name: 'rhinoceros', kg: 2000, feed_m: 0.2, keep: 311, coat: 0.0, fibre: 0.3 },
+  { name: 'elephant', kg: 3500, feed_m: 2.0, keep: 311, coat: 0.0, fibre: 0.3 },
+];
+
+/** The animals whose sprites are baked and how they stand (web/textures/animals.json), in the order of their cells (the
+ * shader's `animal_*`): the library's name, the real length of the sprite's long axis, m, the frames of its walk, and
+ * whether it has a grazing pose. */
+declare const ANIMALS: { entries: { name: string; length_m: number; walk: number; graze: boolean }[] };
+/** How many animals are baked (none: no single animal is drawn). */
+export const baked = () => ANIMALS.entries.length;
+
+/** The body length of an animal of 1 kg, m: a body's length is this times its mass in kg to the power 1/3 (an animal
+ * of 70 kg is 1.6 m, of 4 kg 0.6 m, as the animals the numbers of the core's takers are fitted to). */
+export const BODY_LENGTH_M = 0.4;
+/** The body length of an animal of `kg` kg, m. */
+export const lengthOf = (kg: number) => BODY_LENGTH_M * Math.cbrt(kg);
+
+/** The capacity of the gut to split walls of a taker of 1 kg and how fast it falls with the mass, log10 mol per kg living per
+ * s and per decade (the starting kinds', worldgen/src/life/takers.rs: each splits the walls its mass takes a day). */
+const FIBRE_AT_1KG = -6.67, FIBRE_SLOPE = -0.244;
+/** The weights of the numbers a score reads, in the order: mass, how high it feeds over its own length (log10), how much
+ * more of the walls its gut splits (log10), body temperature, coat. Mass weighs most: it is what a kind of taker
+ * is first, and what the eye tells first. */
+const WEIGHTS = { mass: 3, browse: 1, fibre: 0.7, keep: 2, coat: 1 };
+/** The span of each number (the departure of one span costs one weight): the mass's in decades; the heights' (log10) and
+ * the gut's (log10); the temperature's, K; the coat's, a share. */
+const SPANS = { mass: 0.3, browse: 0.4, fibre: 0.5, keep: 15, coat: 0.35 };
+/** A number counts in a score as far as this many spans from its anchor, no farther: one gene far out does not outvote all
+ * the others. */
+const GENE_SPANS_MOST = 4;
+/** An animal leading the next by this much of a score or more is drawn by all of the kind's animals that are not the
+ * next's: by none of them below that, the two share the kind equally at no lead. */
+const ANIMAL_SURE = 5;
+
+/** How an animal of a slot is drawn: the baked animal of most of them and the one of the rest (their numbers in the
+ * baked order, the same where one is baked), the share that are drawn as the first, and each one's shape factor
+ * (`shapeOf`). */
+export interface Pick { first: number; second: number; share: number; shapes: [number, number] }
+
+/** The score of an animal of the library for genes `g`: 0 at the animal itself, less the farther the genes lie from it. */
+function scoreOf(a: Anchor, g: Genes): number {
+  const off = (x: number, anchor: number, span: number) => Math.min(((x - anchor) / span) ** 2, GENE_SPANS_MOST ** 2);
+  const browse = g.reach - Math.log10(lengthOf(g.kg)), fibre = g.enzyme - FIBRE_AT_1KG - FIBRE_SLOPE * Math.log10(g.kg);
+  return -(WEIGHTS.mass * off(Math.log10(g.kg), Math.log10(a.kg), SPANS.mass)
+    + WEIGHTS.browse * off(browse, Math.log10(a.feed_m / lengthOf(a.kg)), SPANS.browse)
+    + WEIGHTS.fibre * off(fibre, a.fibre, SPANS.fibre)
+    + WEIGHTS.keep * off(g.keep, a.keep, SPANS.keep)
+    + WEIGHTS.coat * off(clamp(g.coat, 0, 1.2), a.coat, SPANS.coat));
+}
+
+/** The proportion of baked animal `k`: its length over the body length its adult mass gives (`lengthOf`), so an animal of
+ * any mass is drawn at its own mass's length with the library animal's shape. */
+function shapeOf(k: number): number {
+  const baked = ANIMALS.entries[k], a = LIBRARY.find(l => l.name === baked.name)!;
+  return baked.length_m / lengthOf(a.kg);
+}
+
+/** The animals of the baked order that `g` is drawn as, none where nothing is baked. */
+export function pickOf(g: Genes): Pick | null {
+  const baked = ANIMALS.entries.map(e => LIBRARY.find(l => l.name === e.name)!);
+  if (!baked.length) return null;
+  const scores = baked.map(a => scoreOf(a, g));
+  const first = scores.indexOf(Math.max(...scores));
+  const rest = scores.map((s, k) => (k === first ? -Infinity : s));
+  const second = baked.length > 1 ? rest.indexOf(Math.max(...rest)) : first;
+  const lead = baked.length > 1 ? scores[first] - rest[second] : Infinity;
+  return { first, second, share: 0.5 + 0.5 * smooth(0, ANIMAL_SURE, lead), shapes: [shapeOf(first), shapeOf(second)] };
+}
