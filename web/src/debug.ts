@@ -11,6 +11,7 @@ import { iconSvg } from './icons';
 import { shotOf } from './debug-shot';
 import { DebugWatch } from './debug-watch';
 import { debugZip, type Recording } from './debug-report';
+import { saveFile } from './save-file';
 
 /** The page's build: the git commit it was built from (build.mjs). */
 declare const PAGE_BUILD: string;
@@ -167,11 +168,8 @@ export class DebugLog {
     this.noteBox.hidden = true;
     this.showButtons();
     await Promise.race([Promise.allSettled(r.pending), new Promise(done => setTimeout(done, STOP_WAIT_MS))]);
-    const a = document.createElement('a'), url = URL.createObjectURL(debugZip(r));
     const p = (n: number) => String(n).padStart(2, '0'), d = r.wall0;
-    a.href = url; a.download = `ew-debug-${d.getFullYear()}${p(d.getMonth() + 1)}${p(d.getDate())}-${p(d.getHours())}${p(d.getMinutes())}${p(d.getSeconds())}.zip`;
-    document.body.appendChild(a); a.click(); a.remove();
-    setTimeout(() => URL.revokeObjectURL(url), STOP_WAIT_MS);
+    await saveFile(`ew-debug-${d.getFullYear()}${p(d.getMonth() + 1)}${p(d.getDate())}-${p(d.getHours())}${p(d.getMinutes())}${p(d.getSeconds())}.zip`, debugZip(r));
   }
 
   /** The player flags this moment: its time and state, a picture of the map, a snapshot of the world, and a note. */

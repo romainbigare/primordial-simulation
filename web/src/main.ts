@@ -31,6 +31,7 @@ import { fillForm, readForm, listenForm, type WorldAsked } from './world-form';
 import { showErrors } from './errors';
 import { Boot, BootStep } from './boot';
 import { DebugLog } from './debug';
+import { saveFile } from './save-file';
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 /** The layers of the soil's grain, shown with the texture classes' legend (soil.ts). */
@@ -544,13 +545,11 @@ function thingsOf(v: View): void {
   live.things(at);
 }
 
-/** Hand the browser the live world saved (`gz`, a snapshot file of `ew run`) of year `year` to keep, named as `ew run`
+/** Hand the viewer the live world saved (`gz`, a snapshot file of `ew run`) of year `year` to keep, named as `ew run`
  * names its snapshots (`snap_YYYYY_MM.bin.gz`). */
 function download(gz: Uint8Array<ArrayBuffer>, year: number): void {
   const months = Math.floor(year * YEAR_MONTHS + 1e-6), name = `snap_${String(Math.floor(months / YEAR_MONTHS)).padStart(5, '0')}_${String(months % YEAR_MONTHS).padStart(2, '0')}.bin.gz`;
-  const a = document.createElement('a'), url = URL.createObjectURL(new Blob([gz], { type: 'application/gzip' }));
-  a.href = url; a.download = name; a.click();
-  setTimeout(() => URL.revokeObjectURL(url), 0);
+  void saveFile(name, new Blob([gz], { type: 'application/gzip' }));
 }
 
 /** Whether a banded world was made in this session: the first one makes the planet's air too, which takes a while. */
