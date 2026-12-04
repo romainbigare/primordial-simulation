@@ -124,8 +124,10 @@ What `main` holds. The laws are in `docs/laws.md`.
   leaves of low plants stand through it.
 - **Fire** (`core/src/flame/`): remains and cured leaves burn by the chemistry's reactions at a speed from the heat
   balance (Rothermel 1972); keyed strikes; a burnt patch is a firebreak until it grows back; low plants sprout again.
-- **Takers** (`core/src/fauna/`): F1 built in part (section 5). The page places them 50 years after the first life
-  (`TAKERS_YEAR` in `wasm/src/lib.rs`); the CLI places none unless `--fauna-year N`. No single animal is drawn.
+- **Takers** (`core/src/fauna/`): F1 built in part; F2's walk built, its meeting law not (section 5). Members walk
+  between cells by what they sense (`fauna::hop`, `fauna::sense`). The page places them 50 years after the first life
+  (`TAKERS_YEAR` in `wasm/src/lib.rs`); the CLI places none unless `--fauna-year N`. The page draws a cell's members as
+  herds; it does not yet show the walk (section 5.8).
 - **The contract** (`core/src/contract/`): what a cell shows; take, give, press; what stands on a cell. The natural world
   never names a taker's module (`cli/tests/sides.rs`).
 - **God mode** (`core/src/edit/`, `web/src/god*.ts`): edits are physics edits at a step's boundary. Built: raise and
@@ -306,6 +308,12 @@ built yet as a slow test; the fast tests are in `core/tests/fauna.rs`.
 7. **The slot rule selects between kinds; it never splits one** (a gene moves 0.063 steps a generation; the join is 2
    steps wide). A split needs a law of its own: a slot's spread of a gene, split where the two ends do better than the
    middle. F2 or later.
+8. **With the walk, the 400 kg kind fills the good land and the 60 kg kind dies out** (seeds 1 and 2, size 32, by
+   year 120): the large kind holds about 17 members a km², 16 times Damuth's line, so it eats too easily (fault 2),
+   and the walk lets it reach all the cells it can eat bare. The 3 kg kind is far above the line too, with or without
+   the walk. Fix the eating (fault 2), not the walk.
+9. **The crowd is seen at the month's start**: many slots may choose the same rich cell in one month. `FAITH` (4 for
+   every starting kind) is a first guess.
 
 ### 5.6 The stages after F1
 
@@ -328,6 +336,24 @@ will need a thin layer of single agents and things (a band, a household, a store
 with a place inside a cell, a memory and what it holds. The passage keeps exact books, real counts and one writer for
 each number: a member leaves a slot with its exact share of the slot's matter and heat and joins again by sums
 (section 6). The contract already lets a single agent be one more taker beside the field.
+
+### 5.8 For the page: the walk (not built)
+
+The page is being reworked; these wait for it. Today `tape::herds` sends each cell's members per slot, and the page
+splits them evenly over the cell's squares (`web/src/herds.ts` `split`). A slot that walks to the next cell shows as
+members dying in one cell and born in the other between two frames.
+- **The flows.** `tape::herds` sends, per slot, the members it sent to each cell in the last month (from, to, kind,
+  members): the lots `fauna::land` lands. The page walks that share of the herd across the edge between the frames,
+  in place of a death and a birth. Its record grows at the end, so the reader that skips `slot_words` keeps working.
+- **One clock.** The walk between frames reads the page's one clock between frames (`between.ts`), as births do.
+- **Where in the cell.** Herds stand by what the kind senses inside its cell (forage it reaches, liquid), as the core
+  reads it, not spread evenly over the squares: the place inside a cell is one function the core and the page both
+  read (5.6). Until that function exists, a herd that arrived over an edge may stand near the edge it came by.
+- **A count that moves fast.** Large kinds now change cell often (by year 120 in seed 1, about 400,000 members walked);
+  their herds should drift, never jump, between monthly frames.
+- **The new genes** (`ROAM`, `FORAGE`, `CROWD`, `WARM`, `FAITH`) are not sent; the animal drawn is picked by the
+  genes it is sent today. `ROAM` could set the gait's pace (a wide ranger walks more), with care: the picture must
+  follow the numbers.
 
 ## 6. Laws kept for the animal field
 
