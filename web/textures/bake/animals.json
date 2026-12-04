@@ -90,23 +90,31 @@
   },
   {
    "name": "white_tail",
-   "title": "Male Deer Animal 3d model free",
-   "author": "iRahulRajput",
+   "title": "Realistic Whitetailed deer / free commercial use",
+   "author": "avatarka",
    "licence": "CC BY 4.0",
-   "source": "https://sketchfab.com/3d-models/male-deer-animal-3d-model-free-0793c1cf39464dd19fbda9a07c27902e",
-   "file": "deer_b.glb",
-   "length_m": 1.8,
-   "forward": "-z"
+   "source": "https://sketchfab.com/3d-models/d8192bb6909042a0b8ba08774358a8f1",
+   "file": "wtd_f.glb",
+   "length_m": 1.7,
+   "forward": "+x"
   },
   {
    "name": "red_deer",
-   "title": "Red deer 3d",
-   "author": "SnowCrow",
+   "title": "Realistic Animated Elk 3D Model",
+   "author": "WildMesh_3D",
    "licence": "CC BY 4.0",
-   "source": "https://sketchfab.com/3d-models/red-deer-3d-2aacd34e7c0e43908053f54851ef3190",
-   "file": "red_deer_b.glb",
+   "source": "https://sketchfab.com/3d-models/787834f9caa2474d9f1814b807c072d7",
+   "file": "elk_m.glb",
    "length_m": 2.1,
-   "forward": "+z"
+   "forward": "+z",
+   "stand": {
+    "clip": "Stand_Breathing_01",
+    "t": 0
+   },
+   "graze": {
+    "clip": "Stand_Eating_01",
+    "t": 0.5
+   }
   },
   {
    "name": "sheep",
@@ -130,7 +138,7 @@
   },
   {
    "name": "boar",
-   "title": "Bristled Wild Boar 🐗 3D Model Free",
+   "title": "Bristled Wild Boar \ud83d\udc17 3D Model Free",
    "author": "iRahulRajput",
    "licence": "CC BY 4.0",
    "source": "https://sketchfab.com/3d-models/bristled-wild-boar-3d-model-free-1c243598b9e54606a0bf1d8f5bf0a8b1",
@@ -170,7 +178,7 @@
   },
   {
    "name": "horse",
-   "title": "Akhal-Teke Stallion — Rigged & Animated 3D Model",
+   "title": "Akhal-Teke Stallion \u2014 Rigged & Animated 3D Model",
    "author": "Animal Animator",
    "licence": "CC BY 4.0",
    "source": "https://sketchfab.com/3d-models/akhal-teke-stallion-rigged-animated-3d-model-3d6e93ffd4154c308ee2e35cfde3bc42",
@@ -220,33 +228,41 @@
   },
   {
    "name": "goat",
-   "title": "Goat",
-   "author": "GerardoA400",
-   "licence": "CC BY 4.0",
-   "source": "https://sketchfab.com/3d-models/goat-5d7431517b634f4e9e8c0f3729cd9c59",
-   "file": "goat.glb",
-   "length_m": 1.1,
-   "forward": "+z"
-  },
-  {
-   "name": "pig",
-   "title": "Realistic Domestic Pig - Mottled Barrel Body",
+   "title": "Realistic Domestic Goat - Curved Horns",
    "author": "Pigcraft",
    "licence": "CC BY 4.0",
-   "source": "https://sketchfab.com/3d-models/realistic-domestic-pig-mottled-barrel-body-659af444a45a4740b80b0f437e270356",
-   "file": "pig2.glb",
-   "length_m": 1.4,
+   "source": "https://sketchfab.com/3d-models/f67b3514cb834587ace458ec37c59c1e",
+   "file": "goat_s.glb",
+   "length_m": 1.1,
    "forward": "-x"
   },
   {
-   "name": "donkey",
-   "title": "Donkey_ Foal_3d model free",
-   "author": "iRahulRajput",
+   "name": "pig",
+   "title": "Domestic Pig - male",
+   "author": "Noa Seller",
    "licence": "CC BY 4.0",
-   "source": "https://sketchfab.com/3d-models/donkey--foal-3d-model-free-f1557f40c7664070bec9bf1413fd9cec",
-   "file": "donkey.glb",
-   "length_m": 1.2,
+   "source": "https://sketchfab.com/3d-models/3abdf13ff0c341078526d4a4a79560f5",
+   "file": "pig_n.glb",
+   "length_m": 1.5,
    "forward": "+z"
+  },
+  {
+   "name": "donkey",
+   "title": "Realistic Animated Donkey 3D Model",
+   "author": "WildMesh_3D",
+   "licence": "CC BY 4.0",
+   "source": "https://sketchfab.com/3d-models/2b4086035df94d9e88fd0f18d34b3872",
+   "file": "donkey_m.glb",
+   "length_m": 1.5,
+   "forward": "+x",
+   "stand": {
+    "clip": "H_Idle_01",
+    "t": 0
+   },
+   "walk": {
+    "clip": "H_Walk",
+    "frames": 3
+   }
   },
   {
    "name": "chicken",
@@ -260,11 +276,11 @@
   },
   {
    "name": "ostrich",
-   "title": "African ostrich (Revised version)",
-   "author": "Андрей",
+   "title": "Ostrich",
+   "author": "kenchoo",
    "licence": "CC BY 4.0",
-   "source": "https://sketchfab.com/3d-models/african-ostrich-revised-version-0999e676453e4562a7777cd006125738",
-   "file": "ostrich.glb",
+   "source": "https://sketchfab.com/3d-models/878b929ac77e4af7a5cb068c1a06ee50",
+   "file": "ostrich_k.glb",
    "length_m": 1.6,
    "forward": "+z"
   },

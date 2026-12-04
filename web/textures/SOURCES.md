@@ -145,8 +145,8 @@ and `length_m`, the animal's real length from nose to rump.
 | gazelle | [Gazella](https://sketchfab.com/3d-models/gazella-b2c70a0821ef4c6ca0c096e33bc97593) | kenchoo | CC BY 4.0 | 1.1 m |
 | roe_deer | [Roe deer](https://sketchfab.com/3d-models/roe-deer-76d164a7136044d4854b3db2e198d70d) | faerbogdan99 | CC BY 4.0 | 1.2 m |
 | fallow_deer | [FREE High quality Red Deer 3D model (animals)](https://sketchfab.com/3d-models/free-high-quality-red-deer-3d-model-animals-7fc717257b5f4c7f9d868c9d973a88e2) | blendertojo | CC BY 4.0 | 1.5 m |
-| white_tail | [Male Deer Animal 3d model free](https://sketchfab.com/3d-models/male-deer-animal-3d-model-free-0793c1cf39464dd19fbda9a07c27902e) | iRahulRajput | CC BY 4.0 | 1.8 m |
-| red_deer | [Red deer 3d](https://sketchfab.com/3d-models/red-deer-3d-2aacd34e7c0e43908053f54851ef3190) | SnowCrow | CC BY 4.0 | 2.1 m |
+| white_tail | [Realistic Whitetailed deer / free commercial use](https://sketchfab.com/3d-models/d8192bb6909042a0b8ba08774358a8f1) | avatarka | CC BY 4.0 | 1.7 m |
+| red_deer | [Realistic Animated Elk 3D Model](https://sketchfab.com/3d-models/787834f9caa2474d9f1814b807c072d7) (its materials made metal and rough) | WildMesh_3D | CC BY 4.0 | 2.1 m |
 | ibex | [Alpine ibex Goat 3D Model](https://sketchfab.com/3d-models/alpine-ibex-goat-3d-model-ae0234e8def04ddd807040e6618d105f) | iRahulRajput | CC BY 4.0 | 1.3 m |
 | boar | [Bristled Wild Boar 🐗 3D Model Free](https://sketchfab.com/3d-models/bristled-wild-boar-3d-model-free-1c243598b9e54606a0bf1d8f5bf0a8b1) | iRahulRajput | CC BY 4.0 | 1.5 m |
 | bison | [Bison buffalo](https://sketchfab.com/3d-models/bison-buffalo-317d538305cc4b3e993489edd9d52277) | iRahulRajput | CC BY 4.0 | 3.0 m |
@@ -154,7 +154,7 @@ and `length_m`, the animal's real length from nose to rump.
 | horse | [Akhal-Teke Stallion — Rigged & Animated 3D Model](https://sketchfab.com/3d-models/akhal-teke-stallion-rigged-animated-3d-model-3d6e93ffd4154c308ee2e35cfde3bc42) | Animal Animator | CC BY 4.0 | 2.4 m |
 | grizzly | [Realistic Grizzly Bear - Game Ready Asset](https://sketchfab.com/3d-models/realistic-grizzly-bear-game-ready-asset-4657008bf6004ede9ff8e1f66e0df91f) | 3Dima | CC BY 4.0 | 2.0 m |
 | tiger | [Siberian Tiger - Rigged, Animated, Fur (Amur)](https://sketchfab.com/3d-models/siberian-tiger-rigged-animated-fur-amur-860f119b7a9f485096136789eedee908) | Animal Animator | CC BY 4.0 | 2.5 m |
-| ostrich | [African ostrich (Revised version)](https://sketchfab.com/3d-models/african-ostrich-revised-version-0999e676453e4562a7777cd006125738) | Андрей | CC BY 4.0 | 1.6 m |
+| ostrich | [Ostrich](https://sketchfab.com/3d-models/878b929ac77e4af7a5cb068c1a06ee50) | kenchoo | CC BY 4.0 | 1.6 m |
 | giraffe | [Reticulated Giraffe - Rigged & Animated](https://sketchfab.com/3d-models/reticulated-giraffe-rigged-animated-b8a7cf34d2614b8c93e76d5300f9aaaa) | Animal Animator | CC BY 4.0 | 3.2 m |
 | elephant | [African Elephant Bull - Rigged & Animated](https://sketchfab.com/3d-models/african-elephant-bull-rigged-animated-436483857ce84c77bd0f6c76fb3d4d2d) | Animal Animator | CC BY 4.0 | 4.5 m |
 
@@ -165,9 +165,9 @@ library, by their kind's genes):
 |---|---|---|---|---|
 | sheep | [Woolly Sheep](https://sketchfab.com/3d-models/woolly-sheep-354e7259470048ab9b29933978c0176c) | iRahulRajput | CC BY 4.0 | 1.2 m |
 | cow | [Realistic Holstein Cow - Game Ready Asset](https://sketchfab.com/3d-models/realistic-holstein-cow-game-ready-asset-0bd2f1c0c79a4b5b9d36e67f0f700c5e) | 3Dima | CC BY 4.0 | 2.3 m |
-| goat | [Goat](https://sketchfab.com/3d-models/goat-5d7431517b634f4e9e8c0f3729cd9c59) | GerardoA400 | CC BY 4.0 | 1.1 m |
-| pig | [Realistic Domestic Pig - Mottled Barrel Body](https://sketchfab.com/3d-models/realistic-domestic-pig-mottled-barrel-body-659af444a45a4740b80b0f437e270356) | Pigcraft | CC BY 4.0 | 1.4 m |
-| donkey | [Donkey_ Foal_3d model free](https://sketchfab.com/3d-models/donkey--foal-3d-model-free-f1557f40c7664070bec9bf1413fd9cec) | iRahulRajput | CC BY 4.0 | 1.2 m |
+| goat | [Realistic Domestic Goat - Curved Horns](https://sketchfab.com/3d-models/f67b3514cb834587ace458ec37c59c1e) | Pigcraft | CC BY 4.0 | 1.1 m |
+| pig | [Domestic Pig - male](https://sketchfab.com/3d-models/3abdf13ff0c341078526d4a4a79560f5) | Noa Seller | CC BY 4.0 | 1.5 m |
+| donkey | [Realistic Animated Donkey 3D Model](https://sketchfab.com/3d-models/2b4086035df94d9e88fd0f18d34b3872) (its materials made metal and rough, its saddle hidden) | WildMesh_3D | CC BY 4.0 | 1.5 m |
 | chicken | [Realistic Brown Chicken Hen - Game Ready Asset](https://sketchfab.com/3d-models/realistic-brown-chicken-hen-game-ready-asset-43f9097171404f3cadce8b5fea33ce95) | 3Dima | CC BY 4.0 | 0.4 m |
 
 ## trees.png, models.png and the sprites' table
