@@ -1,0 +1,112 @@
+// The live layer: what moves in real time over the map, drawn at every frame over the slow layer's picture and never part of
+// its fade (docs/laws.md 11). The map is drawn as two layers.
+//  - The slow layer (ground, plants, snow, soil) is drawn into a picture, and pictures that follow each other fade by
+//    the world's keyframes (between.ts, map.ts `present`).
+//  - The live layer (animals, flames; water to come) is drawn straight on the screen over the picture shown, from the
+//    page's own clock (`between.live`): a herd walks, a fire front creeps, a flame flickers, and between two frames of the
+//    world a thing changes by motion alone, never by one picture coming in over another.
+// The slow layer still hides the live one where it stands in front of it: beside its colour the plant cover writes the
+// trees' depth into a second target of the same size (lib/live_depth.wgsl): where trees stand, how far south of the
+// pixel the front-most one's foot lies, how strongly they cover it, and the shadows laid there. A live thing reads it at
+// its own pixel and is hidden by the trees whose foot lies as far south as its own (lib/trees_read.wgsl): the rule the
+// cover applied to the animals it drew among its marks. While a picture fades in over another, the depth is the newer's:
+// it is the picture the slow layer converges on, and a depth cannot be blended (its bytes are a number).
+// A layer of the live layer (`LiveLayer`) decides what it draws from the frame (`prepare`), draws it in the pass over the
+// screen (`draw`), and says how often it moves (`moving`): the map draws the live layer anew at that pace over the picture
+// it keeps, without drawing the map again (map.ts `liveSoon`). Water joins it by being one more `LiveLayer` whose draw reads the
+// same depth (`LiveFrame.depth`); it needs no other design.
+import { Draw, Gpu, Pass, Texture, Uniforms } from './gpu';
+import type { GpuLayer } from './map';
+import { COVER_ALPHA } from './vegetation';
+
+/** The slow picture the live layer is drawn over: where it lies on the target (px: x, y, width, height), and the trees' depth
+ * its cover wrote (none where it drew no cover). */
+export interface Under { rect: number[]; trees: Texture | null }
+
+/** What the live layers are given at each frame: the map's corner (css px) and a square's size (css px), the target's pixels
+ * a css px (the screen's: the detail drawn is chosen by it), the view's size (css px), the map's squares across and down
+ * and a square's metres, whether the view is a layer's (no fire), the programs a layer goes without as they are not made
+ * yet, and the bindings that give a layer's draw the picture's trees (`depth`). */
+export interface LiveFrame {
+  gpu: Gpu; ox: number; oy: number; s: number; d: number; w: number; h: number;
+  map: { w: number; h: number; cellM: number }; layerView: boolean; waiting: string[]; depth: Draw['binds'];
+}
+
+/** A layer of the live layer. */
+export interface LiveLayer {
+  /** Decide what it draws for the frame, before the pass. */
+  prepare(f: LiveFrame): void;
+  /** Draw it in `p`, the pass over the screen. */
+  draw(p: Pass): void;
+  /** The period, ms, at which it moves in real time while it is in view (none: it holds still). */
+  moving(): number | null;
+}
+
+/** The binding of the trees' uniforms (lib/trees_read.wgsl `TreesRead`) and of their texture. */
+const TREES_UNIFORM = 19, TREES_TEXTURE = 31;
+
+export class LivePass {
+  /** The layers, in the order they are drawn: the first lies under the next. */
+  layers: LiveLayer[] = [];
+  /** The trees' depth of each picture kept (`treesOf`), and of those that are not kept, by their size (`treesOf`). */
+  private depths = new Map<Texture, Texture>();
+  private scratch = new Map<string, Texture>();
+  private blank: Texture | null = null;
+
+  /** The period, ms, of the soonest of the layers that move in view; none: nothing moves. */
+  moving(): number | null {
+    const periods = this.layers.map(l => l.moving()).filter((p): p is number => p !== null);
+    return periods.length ? Math.min(...periods) : null;
+  }
+
+  /** The texture the trees' depth of picture `picture` is drawn into, of its size: one to each picture kept (`keep`), one
+   * shared by size for the pictures that are never shown under the live layer (those about the view). */
+  private treesOf(gpu: Gpu, picture: Texture, keep: boolean): Texture {
+    const key = `${picture.w}x${picture.h}`, found = keep ? this.depths.get(picture) : this.scratch.get(key);
+    if (found?.w === picture.w && found.h === picture.h) return found;
+    if (found) gpu.drop(found);
+    const made = gpu.texture('trees', picture.w, picture.h, 'rgba8unorm', 1, 1, true);
+    if (keep) this.depths.set(picture, made); else this.scratch.set(key, made);
+    return made;
+  }
+
+  /** Draw the plant cover `layer` over `picture` (its ground drawn) inside `clip` (x, y, w, h px) where given, and beside it
+   * the trees' depth: cleared first, then written by the cover's draw in a pass of two targets. */
+  cover(gpu: Gpu, layer: GpuLayer, picture: Texture, clip?: number[], keep = true): void {
+    const trees = this.treesOf(gpu, picture, keep);
+    gpu.pass(trees, [0, 0, 0, 0], clip).end();
+    const p = gpu.pass([picture, trees], undefined, clip);
+    layer.draw(p);
+    p.end();
+  }
+
+  /** The trees' depth of `picture` as `cover` wrote it (none: it has none). */
+  treesIn(picture: Texture): Texture | null { return this.depths.get(picture) ?? null; }
+
+  /** Picture `picture` is let go: its trees' depth with it. */
+  forget(gpu: Gpu, picture: Texture): void {
+    const trees = this.depths.get(picture);
+    if (trees) gpu.drop(trees);
+    this.depths.delete(picture);
+  }
+
+  /** The bindings that give a layer's draw the trees of picture `under` (lib/trees_read.wgsl): none stand where the picture
+   * has no depth. */
+  depthBinds(gpu: Gpu, under: Under): Draw['binds'] {
+    if (!this.blank) { this.blank = gpu.texture('trees', 1, 1, 'rgba8unorm'); gpu.write(this.blank, new Uint8Array(4)); }
+    return { [TREES_UNIFORM]: new Uniforms(2).vec4(...under.rect).vec4(COVER_ALPHA).buffer, [TREES_TEXTURE]: under.trees ?? this.blank };
+  }
+
+  /** Draw the live layers over what the screen shows now (the slow picture `under`, composed just before), in one pass. */
+  draw(gpu: Gpu, frame: Omit<LiveFrame, 'depth'>, under: Under): void {
+    if (!this.layers.length) return;
+    const f = { ...frame, depth: this.depthBinds(gpu, under) };
+    for (const l of this.layers) l.prepare(f);
+    const p = gpu.pass(null);
+    for (const l of this.layers) l.draw(p);
+    p.end();
+  }
+
+  /** The textures it holds are gone (a lost context): they are made anew. */
+  lost(): void { this.depths.clear(); this.scratch.clear(); this.blank = null; }
+}

@@ -1,4 +1,4 @@
-// uses: draw.wgsl ragged.wgsl water.wgsl style.wgsl land.wgsl between.wgsl rock.wgsl fire.wgsl smoke.wgsl flame.wgsl
+// uses: draw.wgsl ragged.wgsl water.wgsl style.wgsl land.wgsl between.wgsl rock.wgsl fire.wgsl smoke.wgsl flame.wgsl live_depth.wgsl trees_read.wgsl
 // The fires burning this month over the live map, over its plants (web/src/fire.ts; drawn only over the squares they
 // burn and the smoke's reach): the glow of the burning ground, the flames along the front of each burning patch (the
 // outer edge of the square's burnt share, fire.wgsl `under_share`) and of a burn of god mode as it grows (fire.wgsl
@@ -325,7 +325,9 @@ fn burn_line(at: vec2f, blur_m: f32, e: f32, fine: bool) -> BurnLine {
   // Light the flames give, dimmed by the smoke far over them, over the map and the smoke as far as it outshines them
   // (`FLAME_COVER` of its brightest channel: a flame hides what is behind it): the flames stand in front of the smoke
   // that rises from them.
-  let lit = light.rgb * (1.0 - 0.7 * a);
+  // (The trees in front of the flames' feet hide them, and the fire on the ground under a crown, not the smoke above.)
+  let seen = 1.0 - trees_hide(trees_at(v.px), tongue_feet.y / max(tongue_feet.x, 1e-9));
+  let lit = seen * light.rgb * (1.0 - 0.7 * a);
   let shine = min(FLAME_COVER * max(lit.r, max(lit.g, lit.b)), 1.0);
   return vec4f(lit + (1.0 - shine) * smoke_over.rgb, shine + (1.0 - shine) * smoke_over.a) * draw.alpha;
 }

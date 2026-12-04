@@ -122,15 +122,14 @@ export class CoverMarks {
    * are drawn from them), nor before the programs that decide and draw them are made for the map's targets (those not
    * made are added to `waiting`, and made first). Where the last decided were of the same cells, cover and detail, and
    * of what `inputs` says of the live map and of fire (vegetation.ts `prepare`), they are kept: the flow's signs, the
-   * flames and a fade change none of them. With `animals` (some are drawn among them, creatures.ts), the cover is drawn
-   * where no lattice shows as marks too: its plants are not drawn, its animals are. */
-  prepare(gpu: Gpu, m: Marks, waiting: string[], inputs: string, animals: boolean): void {
+   * flames and a fade change none of them. */
+  prepare(gpu: Gpu, m: Marks, waiting: string[], inputs: string): void {
     this.decided = null;
     // (Till the rendered models are loaded no lattice shows as marks: the field draws all the cover, as it does far
     // away, so the plants never leave bare ground between the far field and the marks.)
     const k = this.kinds, detail = groundDetail(gpu);
     this.made = detail.w > 1;
-    if (!k || !this.made || (!animals && this.shown(m.seenMpp).every(s => s <= 0))) return;
+    if (!k || !this.made || this.shown(m.seenMpp).every(s => s <= 0)) return;
     const missing = notMade(gpu, ['marks', 'reach', 'cover']);
     waiting.push(...missing);
     this.made = !missing.length;
@@ -176,9 +175,9 @@ export class CoverMarks {
     this.kept = { key, detail, decided: { ...Object.fromEntries(MARK_BINDINGS.map((b, word) => [b, this.marksTex[word]])), [REACH_BINDING]: this.reachTex! } };
   }
 
-  /** Draw marks `m` in pass `p` on `gpu`, as decided before the pass (`prepare`), with the bindings `animals` the animals among
-   * them are read by. */
-  draw(p: Pass, m: Marks, animals?: Draw['binds']): void {
-    if (this.decided) p.draw('cover', { rect: m.rect, binds: { ...this.decided, ...animals } }, true);
+  /** Draw marks `m` in pass `p`, which has two targets: the picture and its depth (live-pass.ts), as decided before the pass
+   * (`prepare`). */
+  draw(p: Pass, m: Marks): void {
+    if (this.decided) p.draw('cover', { rect: m.rect, binds: this.decided }, true);
   }
 }

@@ -480,8 +480,8 @@ the cover's law, its colour from a measured leaf moved by its genes, with random
 and die at their own moment between two frames. Far away (more than 40 m a pixel, and wherever an animal is under about a pixel long) nothing is drawn; then single
 animals, each a baked sprite of a real animal (`web/textures/bake/animals.cjs`, from CC0 or CC BY 4.0 models,
 `web/textures/SOURCES.md`) seen as the plants are: with the plants' camera and light, in five headings (three mirrored)
-and its poses (standing, grazing, the frames of a walk), standing on its foot in its own short shadow, drawn among the
-plants' marks (`web/shaders/cover.wgsl`) so a crown south of it hides it and it hides the trunk north of it. The animal
+and its poses (standing, grazing, the frames of a walk), standing on its foot in its own short shadow, drawn in the live
+layer (10.9) over the plants' picture, so a crown south of it hides it and it hides the trunk north of it. The animal
 is chosen by the kind's genes and mass alone (`web/src/animal-form.ts`), as a tree's form is; between two animals a kind
 passes animal by animal. Its size is its mass's, its gait is real time (the page clock, between.ts `now`); a model with no walk
 clip stands where it is and turns slowly. **Planned:** small axonometric
@@ -548,6 +548,19 @@ genes. **Planned:** the Earth name with its badge, the local name, what it is ma
 (the fingerprint tests that passed) and "show evidence".
 
 ---
+
+### 10.9 The live layer
+
+The map is two layers. The **slow layer** (ground, plants, snow, soil) is drawn into a picture, and the pictures fade into
+each other by the world's frames (`web/src/map.ts`, `web/src/between.ts`). The **live layer** (animals, flames; water
+later) is drawn on the screen over the picture shown, at every frame, from the page's own clock (`between.live`): a herd
+walks, a flame flickers and a fire front creeps, and nothing of it is part of the fade (`web/src/live-pass.ts`). The slow
+layer still stands in front: beside its colour the plants' cover writes a **depth** into a second target of the same
+size (`web/shaders/lib/live_depth.wgsl`: how far south of the pixel the front-most tree's foot lies, how much the trees
+cover it, the shadows laid there). A live thing reads it at its own pixel (`lib/trees_read.wgsl`) and is hidden by the
+trees whose foot lies as far south as its own. While a picture fades in over another, the depth is the newer picture's:
+a depth is a number and cannot be blended, and the newer picture is the one the slow layer ends on. The live layer runs
+only while a thing of it is in view and moving; it then redraws only itself over the picture it keeps.
 
 ## 11. God mode
 
