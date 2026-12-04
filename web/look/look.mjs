@@ -1,6 +1,7 @@
 // The picture tool: `npm run look -- <command>` (README.md).
 import { readFileSync, writeFileSync, mkdirSync, existsSync } from 'node:fs';
 import { join, resolve, basename } from 'node:path';
+import { execFileSync } from 'node:child_process';
 import * as P from './page.mjs';
 import { lab, numbers, same, sheet, MIDDLE } from './lab.mjs';
 import { worlds, dates } from './worlds.mjs';
@@ -248,8 +249,49 @@ async function between(out) {
   say(`between ${name}: ${secs(t0)}, ${result.errors.length} page errors; ${out}`);
 }
 
-const COMMANDS = { set, compare, shot, sheet: sheetCmd, years, cost, between };
-if (!COMMANDS[cmd]) { say('usage: npm run look -- set|compare|shot|sheet|years|cost|between ... (web/look/README.md)'); process.exit(2); }
+/** The pictures of every scene and view of the set at each real time of `--times` (s; the first is the one the map is
+ * drawn at, the rest are the light pass of the moving water's over it, or each drawn anew with `--redraw yes`), the
+ * view standing still. Writes `OUT/<scene>_<mpp>_t<time>.png` and each view's times side by side in
+ * `OUT/<scene>_<mpp>.png`; where `keep` is given, the pictures are returned for `anim`. */
+async function times(out, keep = null) {
+  const t0 = Date.now(), { name, set, world, scenes } = setOf(), at = worlds(set.world, world, dates(world))[world.at];
+  const list = (flags.times ?? '0,0.25,0.5,1').split(',').map(Number), again = flags.redraw === 'yes', s = await start();
+  mkdirSync(out, { recursive: true });
+  const page = await P.open(s.browser, s.url, 'site', at, { px, scale });
+  if (world.step) await P.step(page, world.step);
+  for (const scene of scenes) for (const mpp of (scene.views ?? set.views).filter(m => !flags.views || flags.views.split(",").includes(String(m)))) {
+    const items = [], file = k => join(out, `${scene.name}_${mpp}_t${list[k]}.png`);
+    for (let k = 0; k < list.length; k++) {
+      if (k === 0 || again) await P.look(page, { x: scene.at[0], y: scene.at[1], mpp, real: list[k] }); else await P.beatAt(page, list[k]);
+      const { png } = await P.shot(page, file(k));
+      items.push({ label: `${scene.name} ${mpp} m/px at ${list[k]} s`, png });
+    }
+    if (!keep) writeFileSync(join(out, `${scene.name}_${mpp}.png`), await sheet(s.lab, items, items.length));
+    keep?.push({ scene: scene.name, mpp, files: list.map((_, k) => file(k)) });
+    say(`${scene.name} ${mpp}: ${list.length} times`);
+  }
+  say(`times ${name}: ${secs(t0)}, ${page.errors.length} page errors; ${out}`);
+  await s.stop();
+}
+
+/** `anim OUT [--scenes NAME] [--only A,B] [--views M,M] [--frames 10] [--dt 0.1]`: for each scene and view, the view standing still at
+ * `--frames` real times `--dt` s apart (`times`) as an animation played in real time: `OUT/<scene>_<mpp>.gif` and `.webp`. */
+async function anim(out) {
+  const n = +(flags.frames ?? 10), dt = +(flags.dt ?? 0.1), made = [];
+  flags.times = Array.from({ length: n }, (_, k) => +(k * dt).toFixed(3)).join(',');
+  const frames = join(out, 'frames');
+  await times(frames, made);
+  for (const { scene, mpp, files } of made) {
+    const stem = join(out, `${scene}_${mpp}`), list = join(out, `${scene}_${mpp}.txt`);
+    writeFileSync(list, files.map(f => `file '${f}'\nduration ${dt}`).join('\n') + `\nfile '${files[files.length - 1]}'\n`);
+    execFileSync('ffmpeg', ['-y', '-v', 'error', '-f', 'concat', '-safe', '0', '-i', list, '-vf', 'split[a][b];[a]palettegen[p];[b][p]paletteuse', '-loop', '0', `${stem}.gif`]);
+    execFileSync('ffmpeg', ['-y', '-v', 'error', '-f', 'concat', '-safe', '0', '-i', list, '-c:v', 'libwebp', '-lossless', '0', '-q:v', '85', '-loop', '0', `${stem}.webp`]);
+    say(`${stem}.gif, .webp (${n} frames, ${dt} s apart)`);
+  }
+}
+
+const COMMANDS = { set, compare, shot, sheet: sheetCmd, years, cost, between, times: out => times(out), anim };
+if (!COMMANDS[cmd]) { say('usage: npm run look -- set|compare|shot|sheet|years|cost|between|times|anim ... (web/look/README.md)'); process.exit(2); }
 // (npm runs the tool in web/: paths are read from where the command was typed, `INIT_CWD`.)
 const here = process.env.INIT_CWD ?? process.cwd();
 await COMMANDS[cmd](...words.map((w, i) => (cmd === 'sheet' && i === 1 ? w : resolve(here, w))));
