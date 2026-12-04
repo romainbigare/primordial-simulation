@@ -41,6 +41,9 @@ pub(super) struct Body {
     pub(super) busy: f64,
     /// The work a m walked costs it, J
     pub(super) per_m: f64,
+    /// The heat of digesting what it ate, W (`Physics::feeding_heat` of the energy it digests, `Gut::digestible`); it is
+    /// set once the bite is known
+    pub(super) fed: f64,
     /// The widest stem its jaw cuts, m (`contract::widest`)
     pub(super) widest: f64,
     /// The heights it reaches, m, and its bite's floor above the snow lying, m
@@ -112,6 +115,7 @@ pub(super) fn body(w: &World, p: &Parts, f: &Fauna, (x, mm): (usize, &[f64; NF])
         chew: ph.chew * m.powf(ph.upkeep_exp) / DAY * work,
         busy,
         per_m: ph.c_move * (m / ph.move_ref).powf(ph.move_exp) * m,
+        fed: 0.0,
         widest: contract::widest(w, p, ph.jaw * m.powf(ph.jaw_exp)),
         band,
         floor: ph.bite_floor * len,
@@ -129,16 +133,16 @@ impl Body {
         out * self.open + (1.0 - out) * self.shelled.max(made).min(self.open)
     }
     /// The heat it burns a s while it works the share `work` of its working time, searching `walk` m a s at full work,
-    /// W: its rest and its walk, and no less than its body loses where it keeps its heat (`lost`).
+    /// W: its rest, its digesting and its walk, and no less than its body loses where it keeps its heat (`lost`).
     pub(super) fn heat(&self, walk: f64, work: f64) -> f64 {
-        let made = self.rest + work * walk * self.per_m;
+        let made = self.rest + self.fed + work * walk * self.per_m;
         if self.held { made.max(self.lost(made)) } else { made }
     }
     /// The key liquid it sheds as vapour a s at that, mol (`heat`): what it makes beyond what its body loses where it
     /// keeps its heat, at the liquid's heat of vaporisation `lv`; none at its ground's temperature, where its heat goes to
     /// its ground.
     pub(super) fn vapour(&self, walk: f64, work: f64, lv: f64) -> f64 {
-        let made = self.rest + work * walk * self.per_m;
+        let made = self.rest + self.fed + work * walk * self.per_m;
         if self.held { (made - self.lost(made)).max(0.0) / lv } else { 0.0 }
     }
     /// Its wear over `dt` s at `heat` W: the energy it burns per kg over `e_life` × 10^REPAIR (Rubner 1908).

@@ -34,6 +34,26 @@ impl Gut {
     pub(super) fn matter(&self, chem: &Chemistry) -> f64 {
         self.matter.map_or(0.0, |(k, per)| -chem.dh(k) / per)
     }
+    /// The walls a gut of capacity `most` mol (a month's) splits of `took` (mol of life's parts), mol, no more than the
+    /// key liquid `liquid` mol lets it split: no more than it took, slowed by what it took that slows the splitting
+    /// (`Reaction::inhibited`, by its mol per kg of what it took).
+    fn splits(&self, chem: &Chemistry, p: &Parts, took: &[f64; NP], (most, liquid): (f64, f64)) -> f64 {
+        let Some((k, _)) = self.split else { return 0.0 };
+        let rx = &chem.reactions[k];
+        let per_liquid = rx.inputs.iter().find(|q| q.0 as usize == p.liquid).map_or(0.0, |q| q.1 as f64);
+        let per_wall = rx.inputs.iter().find(|q| q.0 as usize == p.sub[WALL]).map_or(1.0, |q| q.1 as f64);
+        let mm = p.mm(chem);
+        let kg: f64 = (0..NP).map(|q| took[q].max(0.0) * mm[q]).sum();
+        let slowed = rx.inhibited(|k| p.sub.iter().position(|&s| s == k).map_or(0.0, |q| took[q].max(0.0) / kg.max(1e-300)));
+        let units = (took[WALL].min(most * slowed) / per_wall).min(if per_liquid > 0.0 { liquid / per_liquid } else { f64::INFINITY }).max(0.0);
+        units * per_wall
+    }
+    /// The energy a gut of capacity `most` mol digests of `took` (mol of life's parts), J: the fuel and body matter it took
+    /// and the fuel its splitting of walls makes, as burning them would free it (the key liquid of the splitting is not
+    /// read: the ground holds it but in a drought).
+    pub(super) fn digestible(&self, chem: &Chemistry, p: &Parts, took: &[f64; NP], most: f64) -> f64 {
+        took[FUEL].max(0.0) * self.fuel(chem) + took[MATTER].max(0.0) * self.matter(chem) + self.splits(chem, p, took, (most, f64::INFINITY)) * self.per_wall(chem)
+    }
     /// The fuel a mol of walls split makes, J of it burnt (none without a splitting reaction).
     pub(super) fn per_wall(&self, chem: &Chemistry) -> f64 {
         self.split.map_or(0.0, |s| s.1 * self.fuel(chem))
@@ -62,10 +82,7 @@ pub(super) fn digest(chem: &Chemistry, (p, gut): (&Parts, &Gut), (f, x): (&mut F
         let rx = &chem.reactions[k];
         let per_liquid = rx.inputs.iter().find(|q| q.0 as usize == p.liquid).map_or(0.0, |q| q.1 as f64);
         let per_wall = rx.inputs.iter().find(|q| q.0 as usize == p.sub[WALL]).map_or(1.0, |q| q.1 as f64);
-        let mm = p.mm(chem);
-        let kg: f64 = (0..NP).map(|q| took[q].max(0.0) * mm[q]).sum();
-        let slowed = rx.inhibited(|k| p.sub.iter().position(|&s| s == k).map_or(0.0, |q| took[q].max(0.0) / kg.max(1e-300)));
-        let units = (took[WALL].min(most * slowed) / per_wall).min(if per_liquid > 0.0 { *liquid / per_liquid } else { f64::INFINITY }).max(0.0);
+        let units = gut.splits(chem, p, &took, (most, *liquid)) / per_wall;
         b.run(chem, &p.sub, &mut took, rx, units);
         *liquid -= units * per_liquid;
     }

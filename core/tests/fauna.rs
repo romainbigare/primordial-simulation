@@ -406,9 +406,9 @@ fn newborns_grow_by_the_law_of_growth_and_the_books_are_kept() {
 }
 
 /// What a taker digests beyond its need builds young whatever its form (laws.md 3b): a slot of adults with no store at all,
-/// on a cell of cover rich in body matter, bears the same living mass in its first month as one with a store over the most
-/// it keeps (`litter`): the work of building is paid by burning body matter where the fuel it took is spent on its
-/// upkeep; the books are kept.
+/// on a cell of cover rich in body matter, bears young in its first month, no more than the law of growth gives
+/// (`litter`, what a store over the most it keeps pays for): the work of building is paid by burning body matter where the
+/// fuel it took is spent on its upkeep and its digesting; the books are kept.
 #[test]
 fn a_slot_with_no_store_builds_young_of_the_matter_it_takes() {
     let mut w = testkit::living(8, 12);
@@ -422,8 +422,32 @@ fn a_slot_with_no_store_builds_young_of_the_matter_it_takes() {
     let f = of(&w, i);
     let (built, law) = (f.living_of(&mm, FS), litter(&w, row, f.n[0]));
     println!("{:.1} adults bore {built:.4e} kg of young; the law {law:.4e} kg", f.n[0]);
-    assert!((built - law).abs() <= 1e-6 * law, "the young hold {built} kg of a slot with no store, the law of growth gives {law} kg");
+    assert!(built > 0.0 && built <= law * (1.0 + 1e-6), "the young hold {built} kg of a slot with no store, the law of growth gives {law} kg at most");
     books.assert_kept(&w, 1e-9);
+}
+
+/// Digesting heats the body (laws.md 3b): two slots alike that take the same, one in a world whose digesting gives no heat
+/// (`feeding_heat` 0) and one in a world where it gives the share 0.25 of the energy digested, burn more in the second, so
+/// what they keep (`Fauna::net`) is less; the books are kept in both.
+#[test]
+fn digesting_heats_the_body() {
+    let nets: Vec<f32> = [0.0, 0.25]
+        .into_iter()
+        .map(|feeding_heat| {
+            let mut w = testkit::living(8, 12);
+            let i = testkit::mild_land(&w);
+            testkit::cover(&mut w, i, FED_KG);
+            (w.life.env[i][1], w.life.env[i][3]) = (1.0, 0.0);
+            w.cfg.phys.feeding_heat = feeding_heat;
+            let books = Books::now(&w);
+            testkit::takers(&mut w, i, 1, (MANY, 0.0));
+            testkit::takers_month(&mut w, i);
+            books.assert_kept(&w, 1e-9);
+            of(&w, i).net[0]
+        })
+        .collect();
+    println!("what they keep a kg a month: {} with no digesting heat, {} with it", nets[0], nets[1]);
+    assert!(nets[1] < nets[0], "digesting heated the body, yet it kept {} against {}", nets[1], nets[0]);
 }
 
 /// A body works at the pace of its own temperature (laws.md 3b): of two kinds alike but for the heat they keep, one at

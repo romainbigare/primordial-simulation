@@ -226,6 +226,8 @@ pub struct Physics {
     pub move_exp: f64,
     /// A taker's chewing power over its living mass to `upkeep_exp`, J per kg^`upkeep_exp` per day at `t_cat`
     pub chew: f64,
+    /// Share of the energy a taker digests that leaves as heat in processing it (the heat increment of feeding)
+    pub feeding_heat: f64,
     /// Share of the day a taker searches and takes
     pub busy: f64,
     /// Least height a taker's bite reaches down to, a share of its body's length
@@ -407,6 +409,7 @@ impl Default for Physics {
             move_ref: 30.0,
             move_exp: -0.32,
             chew: 2.9e3,
+            feeding_heat: 0.25,
             busy: 0.5,
             bite_floor: 0.1,
             reach_len: 5.0,
@@ -504,6 +507,7 @@ impl Config {
         require(p.flux_ahead > 0.0 && p.flux_ahead <= 1.0, || format!("flux_ahead ({}) must be above 0 and at most 1", p.flux_ahead))?;
         require((0.0..1.0).contains(&p.base_share) && p.snag_life > 0.0, || format!("base_share ({}) must be in [0, 1), snag_life ({}) above 0", p.base_share, p.snag_life))?;
         require(p.surface_m >= 0.0 && p.cured_life > 0.0 && p.cured_rho > 0.0, || format!("surface_m ({}) must not be below 0, cured_life ({}) and cured_rho ({}) must be above 0", p.surface_m, p.cured_life, p.cured_rho))?;
+        require((0.0..1.0).contains(&p.feeding_heat), || format!("feeding_heat ({}) must be in [0, 1)", p.feeding_heat))?;
         require((0.0..1.0).contains(&p.leaf_walls), || format!("leaf_walls ({}) must be in [0, 1)", p.leaf_walls))?;
         require(p.duff_hold >= 0.0 && p.smoulder_moist >= 0.0, || format!("duff_hold ({}) and smoulder_moist ({}) must not be below 0", p.duff_hold, p.smoulder_moist))?;
         require(p.t_burn > p.t_light, || format!("t_burn ({}) must be above t_light ({})", p.t_burn, p.t_light))?;

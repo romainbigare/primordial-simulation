@@ -1295,6 +1295,11 @@ its own mass):
   temperature its rates were measured at (Bennett 1980, 1990).
 - **Upkeep at rest**: (`c_basal` + `c_muscle`) m^`upkeep_exp` a day × pace × repair factor (Kleiber 1932; Elia 1992),
   plus `c_capacity` of the fuel its gut's capacity (`ENZYME`) could free.
+- **Digesting heats** (`gut::Gut::digestible`, `Body::fed`): once the bite is known, digesting it heats the body by the
+  share `feeding_heat` of the energy it digests (the fuel and body matter it took and the fuel its splitting of walls
+  makes; Blaxter 1989; ARC 1980). That heat adds to its rest and walk in its heat balance: it is burnt by the order of
+  digestion below, a body held warm that makes more than its coat loses sheds the rest as vapour, and it wears the body
+  as any burning does.
 - **Reach** (`take::layers`, `take::reachable`, `contract::slots`): each cover slot as its soft part (its soft tissue,
   its fuel and the walls of its leaves, so it breaks at the walls' stress) and its frame (its stems), standing in its crown (`contract::crown`), and the seeds lying. A member of length L = (m / `rho_body`)^(1/3) searches
   ± `fauna::BAND` decades about `REACH`, no higher than `reach_len` L, no lower than `bite_floor` L over the snow

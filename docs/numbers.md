@@ -158,6 +158,7 @@ law of its main burning from there.
 | `move_ref` | 30 kg | reference mass of `c_move` | a middle mass of the takers, at which `c_move` is given | anchored |
 | `move_exp` | −0.32 | power of mass over `move_ref` the work goes as | Taylor et al. 1982 (from memory) | anchored |
 | `chew` | 2.9e3 J/(kg^0.75 day) | chewing power at `t_cat` | grazers take 42 to 80 g dry per kg^0.75 a day (van der Merwe and van Niekerk 1980, from memory) | anchored, from memory |
+| `feeding_heat` | 0.25 | share of the energy a taker digests that leaves as heat in digesting it | the heat increment of feeding is 0.2 to 0.3 of the metabolisable energy of forage diets (Blaxter 1989; ARC 1980, from memory), its middle | anchored, from memory |
 | `busy` | 0.5 | share of the day a taker searches and takes | grazers feed 8 to 13 hours a day (from memory) | anchored |
 | `bite_floor` | 0.1 body lengths | least height a bite reaches down to | grazing heights of 3 to 10 cm (from memory) | anchored, weak |
 | `reach_len` | 5 body lengths | highest a taker reaches | a tall browser reaches 5.5 m at about 1 m long (from memory) | anchored |

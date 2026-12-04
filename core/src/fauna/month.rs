@@ -44,7 +44,7 @@ fn cell(w: &World, d: &mut Chunk, (p, gut): (&Parts, &Gut), i: usize) {
     // What lies on its ground, kg a m², and each member's share of the cell's: each sits in its own heap.
     let (remains, members) = (contract::remains(w, d, i), d.at(i).fauna.n.iter().sum::<f64>());
     let share = remains * area / members.max(1.0);
-    let bodies: [Body; GROUPS] = {
+    let mut bodies: [Body; GROUPS] = {
         let f = &d.at(i).fauna;
         std::array::from_fn(|g| body(w, p, f, (g, &mm), t, (gut.per_wall(chem), remains, share)))
     };
@@ -64,6 +64,11 @@ fn cell(w: &World, d: &mut Chunk, (p, gut): (&Parts, &Gut), i: usize) {
     let (taken, searching) = take::scheme(&take::eaters(&bodies, &reach.share, &plan.work), (&reach.stock, &reach.breaking), area, days);
     let walks: [f64; GROUPS] = std::array::from_fn(|g| bodies[g].walking * searching[g] / DAY);
     let (took, heat) = take::bite(w, d, i, &layers, &taken);
+    // What each digests heats it by `feeding_heat` of the energy it digests (the heat increment of feeding).
+    for (g, b) in bodies.iter_mut().enumerate().filter(|(_, b)| b.n > 0.0) {
+        let part: [f64; NP] = std::array::from_fn(|q| took[g][p.sub[q]]);
+        b.fed = w.cfg.phys.feeding_heat * gut.digestible(chem, p, &part, b.gut * b.n * dt) / (b.n * dt);
+    }
     // The vapour they shed leaves the cell's liquid (the open liquid, what ran over it, what they ate and fetched join it
     // there), then the soft solid; the liquid their guts split walls with leaves it too.
     let shed: f64 = (0..GROUPS).map(|g| bodies[g].vapour(walks[g], plan.work[g], lv) * bodies[g].n * dt * (1.0 - plan.lack[g])).sum();
