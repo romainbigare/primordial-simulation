@@ -1,36 +1,48 @@
-// node animals.cjs animals.json MODELS OUT [name...]: renders the animals that animals.json lists (animal.html) and writes
-// what the page needs of them: OUT/animals.png, animals2.png, ... (strips of 512 x 512 layers, four cells a layer, at most
-// `STRIP_LAYERS` layers a file, each animal `FRAMES` cells: standing, grazing, the frames of its walk), OUT/strips.json
-// (naming them under `animals`; a file that is there keeps its other groups), OUT/animals.wgsl (the table the shader reads:
-// web/shaders/lib/animals.wgsl), OUT/animals.json (what the page's mapping reads: web/textures/animals.json) and OUT/sheet.png
-// (a contact sheet of the standing sprites on grass) and OUT/frames.png (all the cells of each animal, a row each). Then `python3 -I sizes.py OUT` makes the files' smaller sides (the mips
-// the page loads from afar: sizes.py) and the files go beside the page with the rest of the strips (textures/SOURCES.md).
+// node animals.cjs animals.json MODELS OUT [name...]: renders the animals that animals.json lists with the camera and
+// light of the plants (sprite.html: the angled view of the map, looking north and down, lit from the north-west) and writes
+// what the page needs of them: OUT/animals.png, animals2.png, ... (strips of 512 x 512 layers, at most `STRIP_LAYERS`
+// layers a file; an animal's cells are `CLASSES` texels wide by how big the animal's frame is, so a layer holds 64, 16 or 4
+// of them: the animals of one class follow each other, each class beginning on a layer of its own), OUT/strips.json (naming them under `animals`; a file that is there keeps its other
+// groups), OUT/animals.wgsl (the table the shader reads: web/shaders/lib/animals.wgsl) and OUT/animals.json (what the
+// page's mapping reads: web/textures/animals.json), OUT/sheet.png (a contact sheet: each animal's standing cells, its
+// five headings) and OUT/frames.png (all the cells of each animal, a row each). Then `python3 -I sizes.py OUT` makes the
+// files' smaller sides (the mips the page loads from afar: sizes.py) and the files go beside the page with the rest of
+// the strips (textures/SOURCES.md).
 //
-// animals.json: { "entries": [ ... ] }, in the order of the cells; each entry, by `kind`:
-//   "glb": a glTF or GLB model (rigged or not) in MODELS/<file>; "photo": a top-down photograph cut out, a PNG with cover
-//   (alpha) in MODELS/<file>, its head up. Both: `name` (the library's, web/src/animal-form.ts), `title`, `author`, `licence`
-//   (CC0 or CC BY 4.0), `source` (the URL), `length_m` (the real length, nose to rump, of the animal as it stands, m: the
-//   sprite's long axis), and for a glb `forward` (the way its nose points: "+z" (default), "-z", "+x", "-x"; its up is +y),
-//   `stand`, `graze` ({ clip, t }: an animation's name and the share of its length; none: the model as it comes; `graze`
-//   none: the animal does not graze) and `walk` ({ clip, frames }: a cycle sampled in `frames` (at most `FRAMES` - 2) even
-//   steps; none: it does not walk and stands where it is).
-// Entries that are not baked (a model missing from MODELS) are left out with a note; with names, only those are baked.
+// An animal's cells: for each of its poses (standing, grazing where it has the pose, then the frames of its walk) its
+// headings `HEADINGS` (north, north-east, east, south-east, south: the other three are those mirrored, the animal being
+// as it is on both sides), all in one frame and at one scale (sprite.html `animalFrame`), its foot on one point of the cell.
+//
+// animals.json: { "entries": [ ... ] }, in the order of the cells; each entry: `name` (the library's,
+// web/src/animal-form.ts), `title`, `author`, `licence` (CC0 or CC BY 4.0), `source` (the URL), `file` (a glTF or GLB
+// model in MODELS), `length_m` (the real length, nose to rump, of the animal as it stands, m), `forward` (the way its
+// nose points: "+z" (default), "-z", "+x", "-x"; its up is +y), `stand`, `graze` ({ clip, t }: an animation's name and the
+// share of its length; none: the model as it comes; `graze` none: the animal does not graze) and `walk` ({ clip, frames }:
+// a cycle sampled in `frames` (2 to `WALK_MOST`) even steps; none: it does not walk, and turns on the spot).
+// Entries whose model is missing from MODELS are left out with a note; with names, only those are baked.
 const { chromium } = require('playwright');
 const fs = require('fs');
 const http = require('http');
 const path = require('path');
 const [listFile, MODELS, OUT, ...only] = process.argv.slice(2);
-// A sprite's cell, texels; the cells' strip's layer side (as the page's strips); at most this many layers a file
-// (split.py `STRIP_LAYERS`); the cells an animal has (animal.html).
-const CELL = 256, SIDE = 512, STRIP_LAYERS = 4, FRAMES = 6;
+// A cell's side, texels; its strip's layer side; the cells a layer (four by four); at most this many layers a file
+// (split.py `STRIP_LAYERS`); the most frames of a walk.
+const SIDE = 512, STRIP_LAYERS = 4, WALK_MOST = 4;
+// The texels an animal's cell is wide by the metres its frame is wide, [least metres, texels]: the texel stays within about
+// 0.03 m of the animal's (a small animal needs fewer texels, a big one more).
+const CLASSES = [[0, 64], [1, 128], [4.5, 256]];
+// The headings baked, degrees about the vertical that turn a nose along +z to them (north is -z, east +x), and the turn
+// that sets each of a model's `forward` along +z.
+const HEADINGS = [180, 135, 90, 45, 0];
+const FORWARD_TURN = { '+z': 0, '-z': 180, '+x': -90, '-x': 90 };
 // The contact sheet's cell, columns and ground colour.
-const SHEET_CELL = 192, SHEET_GROUND = '#6f8a45', SHEET_COLS = +process.env.SHEET_COLS || 6;
+const SHEET_CELL = 128, SHEET_GROUND = '#6f8a45', SHEET_COLS = +process.env.SHEET_COLS || 8;
 const here = __dirname;
 
-// A server of the page (animal.html), three.js (THREE, the folder holding node_modules/three) and the models.
+// A server of the page (sprite.html), three.js (THREE, the folder holding node_modules/three) and the models.
 function serve() {
   const three = process.env.THREE || path.join(here, '..');
-  const roots = [['/render/', here], ['/node_modules/', path.join(three, 'node_modules')], ['/models/', MODELS]];
+  const roots = [['/render/node_modules/', path.join(three, 'node_modules')], ['/render/', here], ['/assets/', MODELS]];
   const types = { '.html': 'text/html', '.js': 'text/javascript', '.png': 'image/png', '.glb': 'model/gltf-binary', '.gltf': 'model/gltf+json' };
   return new Promise(ok => {
     const s = http.createServer((q, r) => {
@@ -54,49 +66,93 @@ const wgslTable = (name, type, values) => `const ${name.toUpperCase()}_TABLE: ar
   const p = await b.newPage({ viewport: { width: 1100, height: 1100 } });
   p.on('console', m => { if (m.type() === 'error') console.log('ERR', m.text()); });
   p.on('pageerror', e => console.log('PAGEERR', e.message));
-  await p.goto(`http://localhost:${server.address().port}/render/animal.html`);
+  await p.goto(`http://localhost:${server.address().port}/render/sprite.html`);
   await p.waitForFunction(() => window.ready === true);
-  const baked = [];
+  // Each animal's poses and frame first, then its cells where its class's layers have room.
+  const framed = [];
   for (const e of wanted) {
-    const t = Date.now();
-    const info = await p.evaluate(e => window.load(e), e);
-    if (e.walk && (e.walk.frames > FRAMES - 2 || e.walk.frames < 2)) throw new Error(`${e.name}: a walk of 2 to ${FRAMES - 2} frames`);
-    if (e.kind === 'glb' && [e.stand, e.graze, e.walk].some(x => x?.clip && !info.clips.some(c => c.startsWith(`${x.clip} `)))) throw new Error(`${e.name}: a clip is not among ${info.clips.join(', ')}`);
-    const r = await p.evaluate(([e, c]) => window.cells(e, c), [e, CELL]);
-    baked.push({ ...e, ...r });
-    console.log('baked', e.name, 'length share', r.h.toFixed(3), 'model m', (r.stand_m ?? 0).toFixed(2), 'walk', r.walk, 'graze', r.graze, 'clips', info.clips.join(', '), (Date.now() - t) / 1000, 's');
+    if (e.walk && (e.walk.frames > WALK_MOST || e.walk.frames < 2)) throw new Error(`${e.name}: a walk of 2 to ${WALK_MOST} frames`);
+    const walk = e.walk ? Array.from({ length: e.walk.frames }, (_, k) => ({ clip: e.walk.clip, t: k / e.walk.frames })) : [];
+    // The poses in the order of the cells: standing, grazing (where it grazes), the frames of its walk.
+    const poses = [e.stand ?? null, ...(e.graze ? [e.graze] : []), ...walk];
+    const base = { ...e, animal: true };
+    const frame = await p.evaluate(([s, poses]) => window.animalFrame(s, poses), [base, poses]);
+    const unit = e.length_m / frame.length, side_m = frame.side * unit;
+    framed.push({ e, walk, poses, base, frame, unit, side_m, px: CLASSES.filter(([m]) => side_m >= m).pop()[1] });
   }
-  const names = baked.map(e => e.name);
-  // The strips: each file holds the cells from `from` to `to` of the whole strip (an animal's cells may run over two files).
-  const files = [], cellsOf = names.length * FRAMES, layersOf = Math.ceil(cellsOf / 4);
-  for (let layer = 0; layer < layersOf; layer += STRIP_LAYERS) {
-    const from = layer * 4, to = Math.min(cellsOf, from + STRIP_LAYERS * 4);
-    const png = Buffer.from((await p.evaluate(([n, side, from, to]) => window.strip(n, side, from, to), [names, SIDE, from, to])).split(',')[1], 'base64');
-    const name = `animals${files.length ? files.length + 1 : ''}.png`;
-    fs.writeFileSync(path.join(OUT, name), png);
-    files.push(name);
+  const layers = [], baked = [], cells = [];
+  for (const px of [...new Set(CLASSES.map(c => c[1]))]) {
+    const per = (SIDE / px) ** 2;
+    let layer = null;
+    for (const f of framed.filter(f => f.px === px)) {
+      const t = Date.now();
+      const open = layer && layer.cells.length < per, first = open ? layer.cells.length : 0, layer0 = layers.length - (open ? 1 : 0);
+      const mine = [];
+      for (const pose of f.poses) {
+        for (const heading of HEADINGS) {
+          const i = await p.evaluate(([s, c]) => window.animalCell(s, c), [{ ...f.base, pose, turn: FORWARD_TURN[f.e.forward || '+z'] + heading, middle: f.frame.middle, frame: f.frame }, px]);
+          if (!layer || layer.cells.length === per) layers.push(layer = { cells: [], per });
+          layer.cells.push([i, 'leafy']);
+          mine.push(i);
+        }
+      }
+      cells.push(...mine);
+      baked.push({ ...f.e, layer0, cell0: first, grid: SIDE / px, cells: mine, poses: f.poses.length, side_m: f.side_m, foot: f.frame.foot, high_m: f.frame.height * f.unit, walk: f.walk.length, graze: !!f.e.graze });
+      console.log('baked', f.e.name, 'cells', mine.length, 'of', px, 'px, side', f.side_m.toFixed(2), 'm, high', (f.frame.height * f.unit).toFixed(2), 'm, model length', f.frame.length.toFixed(2), (Date.now() - t) / 1000, 's');
+    }
+    layer = null;
+  }
+  // The strips: each file holds `STRIP_LAYERS` layers.
+  const names = [];
+  for (let at = 0; at < layers.length; at += STRIP_LAYERS) {
+    const png = Buffer.from((await p.evaluate(([l, side]) => window.layers(l, side), [layers.slice(at, at + STRIP_LAYERS), SIDE])).split(',')[1], 'base64');
+    names.push(`animals${names.length ? names.length + 1 : ''}.png`);
+    fs.writeFileSync(path.join(OUT, names[names.length - 1]), png);
   }
   const named = fs.existsSync(path.join(OUT, 'strips.json')) ? JSON.parse(fs.readFileSync(path.join(OUT, 'strips.json'))) : {};
-  named.animals = files;
+  named.animals = names;
   fs.writeFileSync(path.join(OUT, 'strips.json'), JSON.stringify(named, null, 1) + '\n');
   fs.writeFileSync(path.join(OUT, 'animals.json'), JSON.stringify({ entries: baked.map(e => ({ name: e.name, length_m: e.length_m, walk: e.walk, graze: e.graze })) }, null, 1) + '\n');
+  const f = (v, d) => v.toFixed(d);
   fs.writeFileSync(path.join(OUT, 'animals.wgsl'), [
     '// The animals\' sprites\' table, written by web/textures/bake/animals.cjs from animals.json (web/textures/SOURCES.md):',
-    `// ${names.length} animals, ${FRAMES} cells each (standing, grazing, the frames of the walk), four to a layer of animals.png.`,
-    `const ANIMALS_N = ${names.length}; const ANIMAL_LAYERS = ${layersOf}; const ANIMAL_FRAMES = ${FRAMES};`,
-    ...(names.length ? [
-      '// Each animal\'s length, as a share of its cell (its head up).',
-      wgslTable('animal_h', 'f32', baked.map(e => e.h.toFixed(4))),
-      '// Each animal\'s frames of walk (none: it stands where it is), and whether it has a grazing pose.',
+    `// ${baked.length} animals, ${cells.length} cells in ${layers.length} layers of animals.png (4, 16 or 64 to a layer by the animal's grid); an animal's cells`,
+    `// by pose (standing, grazing where it grazes, the frames of its walk), each pose's ${HEADINGS.length} headings (north, north-east, east,`,
+    '// south-east, south) in turn.',
+    `const ANIMALS_N = ${baked.length}; const ANIMAL_LAYERS = ${layers.length}; const ANIMAL_HEADINGS = ${HEADINGS.length};`,
+    ...(baked.length ? [
+      '// Each animal\'s first layer and its first cell in it, the cells to a side of a layer (its cells\' texels: 512 over it), the frames of its walk (none: it stands where it is, and turns), and whether it has a grazing pose.',
+      wgslTable('animal_layer0', 'i32', baked.map(e => e.layer0)),
+      wgslTable('animal_cell0', 'i32', baked.map(e => e.cell0)),
+      wgslTable('animal_grid', 'i32', baked.map(e => e.grid)),
       wgslTable('animal_walk', 'i32', baked.map(e => e.walk)),
       wgslTable('animal_graze', 'bool', baked.map(e => e.graze)),
+      '// Each animal\'s length, m (nose to rump, standing), the side of its cell where it is that long, m, the height of its foot in the cell (0 its top,',
+      '// 1 its bottom) and its own height, m.',
+      wgslTable('animal_len', 'f32', baked.map(e => f(e.length_m, 3))),
+      wgslTable('animal_side', 'f32', baked.map(e => f(e.side_m, 4))),
+      wgslTable('animal_foot', 'f32', baked.map(e => f(e.foot, 4))),
+      wgslTable('animal_high', 'f32', baked.map(e => f(e.high_m, 3))),
     ] : [
-      'fn animal_h(e: i32) -> f32 { return 1.0; }', 'fn animal_walk(e: i32) -> i32 { return 0; }', 'fn animal_graze(e: i32) -> bool { return false; }',
+      'fn animal_layer0(e: i32) -> i32 { return 0; }', 'fn animal_cell0(e: i32) -> i32 { return 0; }', 'fn animal_grid(e: i32) -> i32 { return 1; }', 'fn animal_walk(e: i32) -> i32 { return 0; }', 'fn animal_graze(e: i32) -> bool { return false; }',
+      'fn animal_len(e: i32) -> f32 { return 1.0; }', 'fn animal_side(e: i32) -> f32 { return 1.0; }', 'fn animal_foot(e: i32) -> f32 { return 1.0; }', 'fn animal_high(e: i32) -> f32 { return 1.0; }',
     ]),
   ].join('\n') + '\n');
-  if (names.length) fs.writeFileSync(path.join(OUT, 'sheet.png'), Buffer.from((await p.evaluate(([n, c, s, g]) => window.sheet(n, 0, c, s, g), [names, SHEET_COLS, SHEET_CELL, SHEET_GROUND])).split(',')[1], 'base64'));
-  if (names.length) fs.writeFileSync(path.join(OUT, 'frames.png'), Buffer.from((await p.evaluate(([n, s, g]) => window.frames(n, s, g), [names, SHEET_CELL, SHEET_GROUND])).split(',')[1], 'base64'));
-  console.log(names.length, 'animals,', layersOf, 'layers in', files.length, 'files');
+  // The sheets: the animals' standing cells, and all of each animal's cells.
+  const sheet = (rows, cols) => p.evaluate(([rows, cols, size, ground]) => {
+    const cv = document.createElement('canvas'), n = rows.length;
+    cv.width = cols * size; cv.height = Math.ceil(n / cols) * size;
+    const g = cv.getContext('2d'); g.fillStyle = ground; g.fillRect(0, 0, cv.width, cv.height);
+    rows.forEach((i, k) => g.drawImage(window.cellCanvas(i), (k % cols) * size, Math.floor(k / cols) * size, size, size));
+    return cv.toDataURL('image/png');
+  }, [rows, cols, SHEET_CELL, SHEET_GROUND]);
+  await p.evaluate(() => { window.cellCanvas = i => window.cellOfCanvas(i); });
+  const save = async (name, rows, cols) => fs.writeFileSync(path.join(OUT, name), Buffer.from((await sheet(rows, cols)).split(',')[1], 'base64'));
+  if (baked.length) {
+    await save('sheet.png', baked.flatMap(e => e.cells.slice(0, HEADINGS.length)), HEADINGS.length * 3);
+    for (const e of baked) await save(`cells_${e.name}.png`, e.cells, HEADINGS.length);
+  }
+  console.log(baked.length, 'animals,', cells.length, "cells,", layers.length, "layers in", names.length, 'files');
   await b.close();
   server.close();
 })();

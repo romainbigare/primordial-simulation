@@ -33,8 +33,8 @@ async function load(s) {
   const url = s.file ? `/assets/${s.file}` : `/assets/gltf/${s.model}/${s.model}.gltf`;
   if (loaded.name !== url) {
     loaded = { name: url, model: /\.fbx$/i.test(url)
-      ? fbx(url).then(scene => ({ scene, node: () => undefined }))
-      : gltfLoader.loadAsync(url).then(g => ({ scene: g.scene, node: o => g.parser.associations.get(o)?.nodes })) };
+      ? fbx(url).then(scene => ({ scene, node: () => undefined, animations: scene.animations }))
+      : gltfLoader.loadAsync(url).then(g => ({ scene: g.scene, node: o => g.parser.associations.get(o)?.nodes, animations: g.animations })) };
   }
   return loaded.model;
 }
@@ -56,17 +56,45 @@ function matte(m) {
   return mat;
 }
 
+// Model `g` (`load`) set in the pose `p` ({ clip, t }: an animation's name and the share of its length; none: as it
+// comes, its skeleton at rest): its bones moved, so its skinned meshes can be baked where they stand (`meshesOf`).
+function posed(g, p) {
+  g.mixer ??= new THREE.AnimationMixer(g.scene);
+  g.mixer.stopAllAction();
+  g.scene.traverse(o => { if (o.isSkinnedMesh) o.skeleton.pose(); });
+  if (p?.clip) {
+    const clip = g.animations.find(c => c.name === p.clip);
+    if (!clip) throw new Error(`no animation ${p.clip} among ${g.animations.map(c => c.name).join(', ')}`);
+    g.mixer.clipAction(clip).play();
+    g.mixer.setTime(p.t * clip.duration);
+  }
+  g.scene.updateMatrixWorld(true);
+  g.scene.traverse(o => { if (o.isSkinnedMesh) o.skeleton.update(); });
+}
+
+// A skinned mesh's geometry `geo` with its vertices where its bones now put them (`posed`), in the mesh's own space.
+function skinned(o, geo) {
+  const pos = geo.attributes.position, v = new THREE.Vector3();
+  for (let i = 0; i < pos.count; i++) { v.fromBufferAttribute(pos, i); o.applyBoneTransform(i, v); pos.setXYZ(i, v.x, v.y, v.z); }
+  geo.computeVertexNormals();
+  return geo;
+}
+
 // The meshes of model `s.model` (its nodes `s.nodes`, else all), baked in place with their materials: both sides,
-// cut-out leaves, matte; with `s.clump`, stood as a clump (`clumped`).
+// cut-out leaves, matte; with `s.clump`, stood as a clump (`clumped`); with `s.pose` (an animal: `posed`), in that pose,
+// its skinned meshes baked as the bones put them.
 async function meshesOf(s) {
   const g = await load(s);
+  if (s.animal) posed(g, s.pose);
   g.scene.updateMatrixWorld(true);
   const out = [];
   g.scene.traverse(o => {
     if (!o.isMesh) return;
     let n = o; while (n && g.node(n) === undefined) n = n.parent;
     if (s.nodes && !s.nodes.includes(n && g.node(n))) return;
-    const geo = o.geometry.clone(); geo.applyMatrix4(o.matrixWorld);
+    const geo = o.geometry.clone();
+    if (o.isSkinnedMesh) skinned(o, geo);
+    geo.applyMatrix4(o.matrixWorld);
     // A mesh of several materials (an FBX file's) is split into one a material.
     const mats = Array.isArray(o.material) ? o.material : [o.material];
     if (mats.length === 1) { out.push(new THREE.Mesh(geo, matte(mats[0]))); return; }
@@ -157,7 +185,9 @@ async function render(s, px, hide, scale) {
   if (s.rest) body.quaternion.copy(restingTurn(meshes));
   body.updateMatrixWorld(true);
   const box = new THREE.Box3().setFromObject(body), height = box.max.y - box.min.y;
-  body.position.set(-(box.min.x + box.max.x) / 2, -box.min.y - (s.sink || 0) * height, -(box.min.z + box.max.z) / 2);
+  // (An animal stands about the middle of its standing pose's box, so its frames of a walk do not slide.)
+  const middle = s.middle ?? { x: (box.min.x + box.max.x) / 2, z: (box.min.z + box.max.z) / 2 };
+  body.position.set(-middle.x, -box.min.y - (s.sink || 0) * height, -middle.z);
   const turned = new THREE.Group(); turned.add(body); turned.rotation.y = THREE.MathUtils.degToRad(s.turn || 0);
   const ground = (s.cut || 0) * height;
   if (scale) meshes.forEach(m => { m.material = heightOf(m.material, ground, scale); });
@@ -166,7 +196,9 @@ async function render(s, px, hide, scale) {
   const down = THREE.MathUtils.degToRad(DOWN), up = new THREE.Vector3(0, Math.cos(down), -Math.sin(down));
   let half = 0, top = -Infinity, bottom = Infinity;
   const v = new THREE.Vector3();
-  turned.traverse(o => {
+  // An animal's frame is the same for all its headings and poses (`animalFrame`): its footprint's circle and its height.
+  if (s.frame) { half = s.frame.radius; top = s.frame.height * Math.cos(down) + s.frame.radius * Math.sin(down); bottom = -s.frame.radius * Math.sin(down); }
+  else turned.traverse(o => {
     if (!o.isMesh) return;
     const p = o.geometry.attributes.position;
     for (let i = 0; i < p.count; i++) {
@@ -283,19 +315,57 @@ window.sprite = async (s, size, heightSize) => {
 };
 // Sprite i's part: 'leafy' (itself), 'bare' (its bare twin) or 'height' (its heights).
 const partOf = (i, part) => (part === 'leafy' ? sprites[i] : sprites[i][part]);
+window.cellOfCanvas = i => sprites[i].cell;
 window.cellOf = (i, part) => partOf(i, part).cell.toDataURL('image/png');
 window.rowOf = (i, part) => partOf(i, part).row;
-// A strip of layers `side` texels wide, `per` cells a layer (1 or 4: two by two), of the sprites' parts listed as
-// [index, part].
-window.strip = (list, side, per) => {
-  const cells = per === 4 ? 2 : 1, cv = document.createElement('canvas');
-  cv.width = side; cv.height = side * Math.ceil(list.length / per);
-  const g = cv.getContext('2d'), c = side / cells;
-  list.forEach(([i, part], k) => {
-    const s = partOf(i, part).cell, layer = Math.floor(k / per), q = k % per;
-    g.drawImage(s, (q % cells) * c, layer * side + Math.floor(q / cells) * c, c, c);
+// A strip of `layers` `side` texels wide, each { cells: [[index, part], ...], per }: its cells (at most `per`, a square number:
+// 1 or 4 or more, side by side) of the sprites' parts.
+window.layers = (layers, side) => {
+  const cv = document.createElement('canvas');
+  cv.width = side; cv.height = side * layers.length;
+  const g = cv.getContext('2d');
+  layers.forEach(({ cells: list, per }, layer) => {
+    const cells = Math.round(Math.sqrt(per)), c = side / cells;
+    list.forEach(([i, part], q) => g.drawImage(partOf(i, part).cell, (q % cells) * c, layer * side + Math.floor(q / cells) * c, c, c));
   });
   return cv.toDataURL('image/png');
+};
+// The same of `list` ([index, part]) laid out `per` cells a layer.
+window.strip = (list, side, per) => window.layers(Array.from({ length: Math.ceil(list.length / per) }, (_, l) => ({ cells: list.slice(l * per, (l + 1) * per), per })), side);
+
+// An animal `s` (animals.cjs: a model with `animal`, `pose`, `forward`): about its standing pose's box, its frame for every
+// pose of `poses` ({ clip, t } or null, the standing pose first): the middle of that box (`middle`), the radius of the
+// circle about it that holds the animal's feet in every pose (`radius`), its greatest height over the ground (`height`),
+// its length nose to rump standing (`length`), all in the model's units, and the share of a frame's height the middle
+// of its feet stands over its bottom (`foot`: the sprites' foot).
+window.animalFrame = async (s, poses) => {
+  let middle = null, radius = 0, height = 0, length = 0;
+  const v = new THREE.Vector3();
+  for (const [i, pose] of poses.entries()) {
+    const meshes = await meshesOf({ ...s, pose }), box = new THREE.Box3();
+    meshes.forEach(m => { m.geometry.computeBoundingBox(); box.union(m.geometry.boundingBox); });
+    if (i === 0) {
+      middle = { x: (box.min.x + box.max.x) / 2, z: (box.min.z + box.max.z) / 2 };
+      length = /x$/.test(s.forward || '+z') ? box.max.x - box.min.x : box.max.z - box.min.z;
+    }
+    height = Math.max(height, box.max.y - box.min.y);
+    for (const m of meshes) {
+      const p = m.geometry.attributes.position;
+      for (let k = 0; k < p.count; k++) { v.fromBufferAttribute(p, k); radius = Math.max(radius, Math.hypot(v.x - middle.x, v.z - middle.z)); }
+    }
+  }
+  const down = THREE.MathUtils.degToRad(DOWN), bottom = -radius * Math.sin(down), top = height * Math.cos(down) - bottom;
+  const side = 1.03 * Math.max(2 * radius, top - bottom);
+  return { middle, radius, height, length, side, foot: 1 - 0.015 + bottom / side };
+};
+// The cell of animal `s` (with `middle`, `frame`: `animalFrame`; `pose`, `turn`) `size` texels wide, kept; its index.
+window.animalCell = async (s, size) => {
+  const cv = await render(s, SUPER * size), cell = document.createElement('canvas');
+  cell.width = cell.height = size;
+  const g = cell.getContext('2d'); g.imageSmoothingEnabled = true; g.imageSmoothingQuality = 'high';
+  g.drawImage(cv, 0, 0, size, size);
+  sprites.push({ cell, row: {} });
+  return sprites.length - 1;
 };
 window.ready = true;
 </script></body></html>
