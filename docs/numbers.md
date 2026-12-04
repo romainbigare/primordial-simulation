@@ -261,7 +261,7 @@ slow work are left out.
 | `contract::GROUND_M` | 0.01 m | height what lies on the ground stands to a mouth | about a seed's size | anchored |
 | `LEVELS` (`core/src/contract/liquid.rs`) | 13 | decades of the ways to open liquid, 10^0 to 10^12 mol | a rule of the model | anchored |
 | `fauna::N_WHOLE` | 64 | below this many members a slot's count is whole | the noise of a count of 64 is an eighth | anchored |
-| `TAKER_KINDS` (`worldgen/src/life/takers.rs`) | five kinds | the starting takers' genes | real plant-eaters of 30 g, 3 kg, 60 kg, 400 kg and a cold-bodied 2 kg; the rest set by hand | tuned |
+| `TAKER_KINDS` (`worldgen/src/life/takers.rs`) | five kinds | the starting takers' genes | real plant-eaters of 30 g, 3 kg, 60 kg, 400 kg and a cold-bodied 2 kg; `ROAM` a radius of 1 km (M / 100 kg)^0.5, the range's growth with mass (Kelt and Van Vuren 2001; Jetz et al. 2004), the weights `FORAGE` 1, `CROWD` −1 and `WARM` 0 a first guess; the rest set by hand | tuned |
 | `START_SHARE`, `DAMUTH_A`, `DAMUTH_EXP` (`worldgen/src/life/takers.rs`) | 1/3, 4.23, 0.75 | starting takers a cell: a third of log10 D = 4.23 − 0.75 log10 W | Damuth 1981 | anchored |
 | `START_STORE` (`worldgen/src/life/takers.rs`) | 0.1 kg/kg | store a starting taker carries | half the low end of 20 to 40% (from memory) | anchored |
 | `COVER_GENES` and the roster's kinds (`worldgen/src/life/kinds.rs`) | genes | the starting cover's genes | run: the cover covers the land in its first years; the tree from a forest stand (kinds.rs) | tuned |

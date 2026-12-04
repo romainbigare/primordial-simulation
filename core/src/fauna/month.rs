@@ -43,10 +43,10 @@ fn cell(w: &World, d: &mut Chunk, (p, gut): (&Parts, &Gut), i: usize) {
     let share = remains * area / members.max(1.0);
     let bodies: [Body; GROUPS] = {
         let f = &d.at(i).fauna;
-        std::array::from_fn(|g| body(w, p, f, (g, &mm), (i, t), (gut.per_wall(chem), remains, share)))
+        std::array::from_fn(|g| body(w, p, f, (g, &mm), t, (gut.per_wall(chem), remains, share)))
     };
     // A cell with no land offers no ground to search: its takers find nothing there and starve by the law of upkeep.
-    let layers = if area > 0.0 { take::layers(w, d, i) } else { Vec::new() };
+    let layers = if area > 0.0 { take::layers(w, i, d.at(i)) } else { Vec::new() };
     let reach = take::reachable(w, i, &layers, &bodies);
     let found = contract::liquid(w, d, i);
     let plan = plan(w, p, (i, &bodies), (&layers, &reach), &found);

@@ -5,7 +5,7 @@
 use super::body::Body;
 use super::GROUPS;
 use crate::contract::{self, Layer, Shown};
-use crate::life::Chunk;
+use crate::life::{Cell, Chunk};
 use crate::units::MAX_SUBSTANCES;
 use crate::World;
 
@@ -21,9 +21,37 @@ pub(super) struct Found {
     pub(super) span: (f64, f64),
 }
 
-/// The layers of the cover of cell `i` that show anything: each slot of its cover by height, then the seeds lying.
-pub(super) fn layers(w: &World, d: &Chunk, i: usize) -> Vec<Found> {
-    let cell = d.at(i);
+impl Found {
+    /// What of it decides how much of it a mouth reaches (`Fodder`).
+    pub(super) fn fodder(&self) -> Fodder {
+        Fodder { frame: matches!(self.layer, Layer::Frame(_)), kg: self.shown.kg, width: self.shown.width, span: self.span }
+    }
+}
+
+/// A layer of the cover as far as what a mouth of a given band, floor and jaw reaches of it: whether it is a frame, what
+/// it shows, kg, the width of a frame's main stem, m, and the span of heights it stands over, m. It is all a cell's
+/// takers need to find the forage it offers (`Fodder::reached`), so a table of cells keeps no more of a layer.
+#[derive(Clone, Copy, Debug)]
+pub(super) struct Fodder {
+    frame: bool,
+    pub(super) kg: f64,
+    width: f64,
+    span: (f64, f64),
+}
+
+impl Fodder {
+    /// The share of what the layer shows above `snow` m of soft solid that a member `b` reaches: its band, over its bite's
+    /// floor above that snow (`contract::reached`), and of a frame only the stems its jaw can cut (`contract::cut`).
+    pub(super) fn reached(&self, w: &World, b: &Body, snow: f64) -> f64 {
+        let shown = contract::above(snow, self.span);
+        let reach = if b.n <= 0.0 || shown <= 0.0 { 0.0 } else { (contract::reached(b.band, b.floor + snow, self.span) / shown).min(1.0) };
+        reach * if self.frame { contract::cut(w, self.width, b.force) } else { 1.0 }
+    }
+}
+
+/// The layers of the cover of `cell` (cell `i`) that show anything: each slot of its cover by height, then the seeds
+/// lying.
+pub(super) fn layers(w: &World, i: usize, cell: &Cell) -> Vec<Found> {
     let slots = contract::slots(w, i, cell).into_iter().chain([(Layer::Seeds, (0.0, 0.0))]);
     slots.filter_map(|(layer, span)| Some(Found { layer, shown: contract::shown(w, i, cell, layer)?, span })).filter(|f| f.shown.kg > 0.0).collect()
 }
@@ -93,15 +121,13 @@ pub(super) struct Reach {
     pub(super) share: Vec<Vec<f64>>,
 }
 
-/// What the slots of cell `i`, its members `bodies`, can reach of `layers` (`Reach`, `reach`), of a frame only what its
-/// jaw can cut.
+/// What the slots of cell `i`, its members `bodies`, can reach of `layers` (`Reach`, `Fodder::reached`).
 pub(super) fn reachable(w: &World, i: usize, layers: &[Found], bodies: &[Body; GROUPS]) -> Reach {
     let snow = contract::place(w, i).snow;
-    // Of a frame, only the stems its jaw can cut (`contract::cut`).
-    let cuts = |b: &Body, f: &Found| if matches!(f.layer, Layer::Frame(_)) { contract::cut(w, f.shown.width, b.force) } else { 1.0 };
-    let reach: Vec<Vec<f64>> = bodies.iter().map(|b| layers.iter().map(|f| reach(b, f, snow) * cuts(b, f)).collect()).collect();
+    let fodder: Vec<Fodder> = layers.iter().map(Found::fodder).collect();
+    let reach: Vec<Vec<f64>> = bodies.iter().map(|b| fodder.iter().map(|f| f.reached(w, b, snow)).collect()).collect();
     let widest: Vec<f64> = (0..layers.len()).map(|l| reach.iter().map(|r| r[l]).fold(0.0, f64::max)).collect();
-    let stock = layers.iter().zip(&widest).map(|(f, &r)| f.shown.kg * r).collect();
+    let stock = fodder.iter().zip(&widest).map(|(f, &r)| f.kg * r).collect();
     let breaking = layers.iter().map(|f| f.shown.breaking / f.shown.kg).collect();
     let share = reach.iter().map(|r| r.iter().zip(&widest).map(|(r, &m)| if m > 0.0 { r / m } else { 0.0 }).collect()).collect();
     Reach { stock, breaking, share }
@@ -131,11 +157,4 @@ pub(super) fn bite(w: &World, d: &mut Chunk, i: usize, layers: &[Found], taken: 
         }
     }
     (mol, heat)
-}
-
-/// The share of what layer `f` shows above `snow` m of soft solid that a member `b` reaches: its band, over its bite's
-/// floor (`contract::reached`).
-fn reach(b: &Body, f: &Found, snow: f64) -> f64 {
-    let shown = contract::above(snow, f.span);
-    if b.n <= 0.0 || shown <= 0.0 { 0.0 } else { (contract::reached(b.band, b.floor, f.span) / shown).min(1.0) }
 }

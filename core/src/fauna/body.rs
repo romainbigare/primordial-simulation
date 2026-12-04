@@ -3,7 +3,6 @@
 //! capacity, and the least liquid it passes through.
 
 use super::{Fauna, BODY, COAT, ENZYME, FS, KEEP, NF, REACH, REPAIR};
-use crate::contract;
 use crate::life::{Parts, WET_TISSUE};
 use crate::math::dec;
 use crate::units::DAY;
@@ -43,7 +42,7 @@ pub(super) struct Body {
     pub(super) per_m: f64,
     /// The force its jaw closes with, N (`jaw` × m^`jaw_exp`)
     pub(super) force: f64,
-    /// The heights it reaches, m, and its bite's floor above the snow, m
+    /// The heights it reaches, m, and its bite's floor above the snow lying, m
     pub(super) band: (f64, f64),
     pub(super) floor: f64,
     /// Walls its gut can split, mol a s; the least key liquid it passes through, mol a s
@@ -51,7 +50,7 @@ pub(super) struct Body {
     pub(super) least: f64,
 }
 
-/// A member of group `x` of `f` (`GROUPS`: its slot's adults or young; its parts' molar masses `mm`) of cell `i` on ground at `t` K, its gut splitting walls
+/// A member of group `x` of `f` (`GROUPS`: its slot's adults or young; its parts' molar masses `mm`) on ground at `t` K, its gut splitting walls
 /// into `fuel` J of fuel a mol (`gut::split`).
 /// - Its body stands at its `KEEP` gene where the ground is colder, else at the ground's temperature; its upkeep and its
 ///   work run at the pace of its burning there (the bare rate law, Gillooly et al. 2001): its upkeep over the pace at
@@ -70,7 +69,7 @@ pub(super) struct Body {
 ///   `contract::cut`); the band ± `BAND` decades about its `REACH` gene, no higher than `reach_len` lengths; its bite's
 ///   floor `bite_floor` lengths.
 /// - Liquid: `drink_least` × m^`drink_exp` kg a day pass through it besides its cooling (Nagy and Peterson 1988).
-pub(super) fn body(w: &World, p: &Parts, f: &Fauna, (x, mm): (usize, &[f64; NF]), (i, t): (usize, f64), (fuel, remains, gathered): (f64, f64, f64)) -> Body {
+pub(super) fn body(w: &World, p: &Parts, f: &Fauna, (x, mm): (usize, &[f64; NF]), t: f64, (fuel, remains, gathered): (f64, f64, f64)) -> Body {
     let (chem, ph, g, n) = (&w.chem, &w.cfg.phys, &f.genes[x % FS], f.n[x]);
     if n <= 0.0 || f.mol[x][BODY] <= 0.0 {
         return Body::default();
@@ -114,7 +113,7 @@ pub(super) fn body(w: &World, p: &Parts, f: &Fauna, (x, mm): (usize, &[f64; NF])
         per_m: ph.c_move * (m / ph.move_ref).powf(ph.move_exp) * m,
         force: ph.jaw * m.powf(ph.jaw_exp),
         band,
-        floor: ph.bite_floor * len + contract::place(w, i).snow,
+        floor: ph.bite_floor * len,
         gut,
         least: ph.drink_least * m.powf(ph.drink_exp) / DAY / chem.subs[p.liquid].molar_mass,
     }

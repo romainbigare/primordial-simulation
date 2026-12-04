@@ -24,20 +24,43 @@ pub(super) struct Evicted {
     pub(super) mol: [f64; NF],
 }
 
-/// Where what lands with genes `genes` of starting kind `root` goes among the slots of `f`: the slot of its kind within
+/// The slots of a cell as the slot rule reads them (`seat`): their genes, starting kinds (`NO_ROOT`: empty) and balances.
+#[derive(Clone, Copy, Debug)]
+pub(super) struct Slots {
+    pub(super) genes: [[f32; NG]; FS],
+    pub(super) root: [u32; FS],
+    pub(super) net: [f32; FS],
+}
+
+impl Slots {
+    /// The slots of `f`.
+    pub(super) fn of(f: &Fauna) -> Slots {
+        Slots { genes: f.genes, root: f.root, net: f.net }
+    }
+}
+
+/// Which slot what lands with genes `genes` of starting kind `root` takes among `slots`: the slot of its kind within
 /// `APART` × `alike` (`Physics::alike`) steps of it in every gene, the nearest (`kin::kin`; false: it joins); else a slot it founds (true):
-/// an empty one, else the one most in deficit (`Fauna::net` below zero, not one of `not`), whose members and amounts it
-/// clears (`Evicted`); else none.
+/// an empty one, else the one most in deficit (`net` below zero, not one of `not`); else none.
+pub(super) fn seat(alike: f32, slots: &Slots, (genes, root): (&[f32; NG], u32), not: &[usize]) -> Option<(usize, bool)> {
+    if let Some(y) = kin::kin(&slots.genes, &slots.root, (genes, root), APART * alike, distance) {
+        return Some((y, false));
+    }
+    if let Some(y) = kin::empty(&slots.root) {
+        return Some((y, true));
+    }
+    let poorest = (0..FS).filter(|&y| slots.root[y] != NO_ROOT && slots.net[y] < 0.0 && !not.contains(&y)).min_by(|&a, &z| slots.net[a].total_cmp(&slots.net[z]));
+    poorest.map(|y| (y, true))
+}
+
+/// Where what lands with genes `genes` of starting kind `root` goes among the slots of `f` (`seat`); a slot it founds in
+/// deficit has its members and amounts cleared (`Evicted`).
 pub(super) fn room(alike: f32, f: &mut Fauna, (genes, root): (&[f32; NG], u32), not: &[usize]) -> (Option<(usize, bool)>, Evicted) {
     let mut out = Evicted::default();
-    if let Some(y) = kin::kin(&f.genes, &f.root, (genes, root), APART * alike, distance) {
-        return (Some((y, false)), out);
+    let Some((y, founds)) = seat(alike, &Slots::of(f), (genes, root), not) else { return (None, out) };
+    if !founds || f.root[y] == NO_ROOT {
+        return (Some((y, founds)), out);
     }
-    if let Some(y) = kin::empty(&f.root) {
-        return (Some((y, true)), out);
-    }
-    let poorest = (0..FS).filter(|&y| f.root[y] != NO_ROOT && f.net[y] < 0.0 && !not.contains(&y)).min_by(|&a, &z| f.net[a].total_cmp(&f.net[z]));
-    let Some(y) = poorest else { return (None, out) };
     out.n = f.members(y);
     for g in [y, FS + y] {
         (0..NF).for_each(|q| out.mol[q] += f.mol[g][q]);

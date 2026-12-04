@@ -1277,8 +1277,8 @@ light) shades (1.4) and holds the ground (1.3).
 ## 3b. Life: the takers, as a field
 `core/src/fauna/`. A cell holds up to `fauna::FS` slots (`Fauna`, `life::Cell::fauna`), each one kind in two groups,
 adults and young: per group a real count of members (whole below `N_WHOLE`) and the mol of stored fuel (5) and body
-matter (10); per slot its heat, its balance (`Fauna::net`), 8 genes (`fauna::MASS`, `CHILD`, `YOUNG`, `ENZYME`,
-`REACH`, `KEEP`, `COAT`, `REPAIR`; `fauna::RANGE`) and its starting kind. Living mass is body matter / (1 −
+matter (10); per slot its heat, its balance (`Fauna::net`), 12 genes (`fauna::MASS`, `CHILD`, `YOUNG`, `ENZYME`,
+`REACH`, `KEEP`, `COAT`, `REPAIR`, `ROAM`, `FORAGE`, `CROWD`, `WARM`; `fauna::RANGE`) and its starting kind. Living mass is body matter / (1 −
 `WET_TISSUE`); that liquid is not booked. They are part of the cell's life node (one writer: the chunk), reach the land
 only through the contract (0; `cli/tests/sides.rs`) and book as the life (`life::Books`, `life::book`). They live on
 its land (`contract::land`); where it goes under they find nothing and starve.

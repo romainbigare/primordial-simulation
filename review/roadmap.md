@@ -235,7 +235,7 @@ Each law's known limits are in `docs/laws.md`. These touch the plan.
 
 A slot (`fauna::Fauna` in `life::Cell`; one writer, the cell's chunk; up to 8 a cell) holds its adults and young, each
 a real count, whole below `N_WHOLE` (64) by keyed draws; the mol of their fuel store and body matter, 64-bit; one heat
-(each slot at its own temperature); a running balance; 8 genes. Living mass is matter / (1 − `WET_TISSUE`); that
+(each slot at its own temperature); a running balance; 12 genes. Living mass is matter / (1 − `WET_TISSUE`); that
 liquid is not booked.
 
 | Gene | Sets | Its price |
@@ -248,9 +248,11 @@ liquid is not booked.
 | `KEEP` | the body temperature it keeps | the coat's loss; fast upkeep when warm |
 | `COAT` | insulation | heat that must leave as vapour in warm months |
 | `REPAIR` | wear life | upkeep |
+| `ROAM` | how far its members wander in a month | the work of the walk; landing where there is no room |
+| `FORAGE`, `CROWD`, `WARM` | the weights of the forage it can reach, of the takers crowding a cell and of its warmth, in choosing where to walk | none of their own: the wrong weights send it where it starves, is crowded or freezes |
 
 "Warm or cold" is one axis: a cold-bodied kind is one whose `KEEP` is below its ground's temperature. Group size, prey
-by size, the place inside a cell, range per day and habits wait for F2 and F3.
+by size, the place inside a cell and habits wait for F3; where a slot walks is F2.
 
 ### 5.3 The month's pass, in outline
 
