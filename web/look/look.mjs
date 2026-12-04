@@ -61,7 +61,7 @@ async function set(out) {
     const shots = [];
     if (scene.plumes) await P.plumes(page, scene.plumes);
     for (const mpp of scene.views ?? set.views) {
-      const t = Date.now(), view = { x: scene.at[0], y: scene.at[1], mpp };
+      const t = Date.now(), view = { x: scene.at[0], y: scene.at[1], mpp, ...scene.clock };
       await P.look(page, view);
       const { png, waited } = await P.shot(page, join(out, fileOf(scene, mpp)));
       let mask = null;

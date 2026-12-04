@@ -26,6 +26,8 @@ export class Vegetation implements GpuLayer {
   private mapH = 0;
   /** The live map, whose laws mask each mark at its foot (none: a tape's map, no cover drawn over it). */
   land: Land | null = null;
+  /** The animals the marks are drawn among (creatures.ts): their bindings go to the cover's draw. */
+  animals: { binds(): Draw['binds']; shows: boolean } | null = null;
   /** The draw of the marks `prepare` decided last (none: no cover drawn). */
   private drawn: Marks | null = null;
 
@@ -70,11 +72,11 @@ export class Vegetation implements GpuLayer {
     this.drawn = { rect: [x0, y0, x1 - x0, y1 - y0], mpp: mpp / d, seenMpp: mpp / seen, at: [(x0 / d - ox) * mpp, (y0 / d - oy) * mpp], slope: this.land!.slopeRead(), land: { ...laws, ...fire } };
     // (While a tile fades in, the ground the marks stand on changes at each frame: they are decided anew.)
     const land = this.land!, fading = land.tiles.fading(performance.now()) ? performance.now() : 0;
-    this.marks.prepare(gpu, this.drawn, waiting, [land.contents(), fading, this.fire.contents(now)].join('|'));
+    this.marks.prepare(gpu, this.drawn, waiting, [land.contents(), fading, this.fire.contents(now)].join('|'), this.animals?.shows ?? false);
   }
 
   /** Draw the cover in pass `p`, as `prepare` decided it. */
   draw(p: Pass): void {
-    if (this.drawn) this.marks.draw(p, this.drawn);
+    if (this.drawn) this.marks.draw(p, this.drawn, this.animals?.binds());
   }
 }

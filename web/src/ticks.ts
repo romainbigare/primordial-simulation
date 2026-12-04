@@ -1,36 +1,31 @@
-// The one timer of everything the map shows that moves with the real time while the world and the view stand still: the
-// water's light (map.ts `beat`) and the flames (map.ts `fireTime`). Each says how often it beats and when it is wanted;
-// the page is seen for all of them or for none; nothing beats where nothing is wanted.
+// The animations of the map that beat in real time while the world and the view stand still: the water's light (map.ts
+// `beatNow`) and the flames' frames. Each says how often it beats and when it is wanted; the map's one timer
+// (`betweenSoon`, with the keyframes of the world's blend and the layer's moves) asks when the soonest is due and runs
+// the ones whose step is over. Nothing beats where nothing is wanted.
 
-/** One animation: how many times a second it beats, whether it is wanted now (the page is seen: `Ticks` asks that), and
- * what it does at a beat. */
+/** One animation: how many times a second it beats, whether it is wanted now, and what it does at a beat. */
 export interface Tick { fps(): number; wants(): boolean; run(): void }
 
 export class Ticks {
-  /** When each animation beat last (performance.now, ms), and the timer of the next beat of any. */
+  /** When each animation beat last (performance.now, ms). */
   private last = new Map<Tick, number>();
-  private timer = 0;
 
   constructor(private ticks: Tick[]) {}
 
-  /** Look again at what is wanted and set the timer to the soonest beat: called whenever what is drawn, seen or in view
-   * changes. A beat of an animation that has not beat for a whole step runs at once. */
-  arm(): void {
-    clearTimeout(this.timer);
-    if (document.hidden) return;
-    const now = performance.now();
+  /** The ms until the soonest wanted animation beats (0: now; Infinity: none is wanted). An animation that has not beat
+   * for a whole step beats at once. */
+  wait(now: number): number {
     let wait = Infinity;
     for (const t of this.ticks) {
       if (!t.wants()) { this.last.delete(t); continue; }
-      const next = (this.last.get(t) ?? now - 1000 / t.fps()) + 1000 / t.fps();
-      wait = Math.min(wait, Math.max(next - now, 0));
+      const step = 1000 / t.fps();
+      wait = Math.min(wait, Math.max((this.last.get(t) ?? now - step) + step - now, 0));
     }
-    if (Number.isFinite(wait)) this.timer = window.setTimeout(() => this.beat(), wait);
+    return wait;
   }
 
-  /** Run the animations whose step is over, then set the timer again. */
-  private beat(): void {
-    const now = performance.now();
+  /** Run the animations whose step is over. */
+  run(now: number): void {
     for (const t of this.ticks) {
       if (!t.wants()) continue;
       const step = 1000 / t.fps();
@@ -38,7 +33,6 @@ export class Ticks {
       this.last.set(t, now);
       t.run();
     }
-    this.arm();
   }
 }
 

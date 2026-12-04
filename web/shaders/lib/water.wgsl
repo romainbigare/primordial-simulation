@@ -80,7 +80,7 @@ fn ripples(e: f32) -> vec2f {
 // patches `PAW_M` across, `PAW` as strong, roughen it between them; close, the wind's streaks lie along it in lines
 // `WINDROW_M.y` apart and some `WINDROW_M.x` long (windrows, Langmuir 1938), `WINDROW_W` of the noise wide (no
 // narrower than a pixel and a half), `WINDROW` as rough. Where the wind roughens it by r (`gusts`, about -1..1, 0 on
-// the mean) the surface sends back `GUST_SHEEN` r more of the sky's light (as the wind's strength over the reference wind: motion.wgsl `wind_strength`), and its ripples are `GUST_RIPPLE` r steeper.
+// the mean) the surface sends back `GUST_SHEEN` r more of the sky's light (as the wind's strength over the reference wind: motion.wgsl `seen_strength`), and its ripples are `GUST_RIPPLE` r steeper.
 const WIND_WAY = vec2f(0.91, 0.415); const GUST_LANE_M = vec2f(2400.0, 450.0); const PAW_M = 150.0; const PAW = 0.7;
 const WINDROW_M = vec2f(400.0, 30.0); const WINDROW_W = 0.1; const WINDROW = 1.0;
 const GUST_SHEEN = 0.008; const GUST_RIPPLE = 0.6;

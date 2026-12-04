@@ -196,3 +196,9 @@ it carries, g/m³ (`Table::load`), as two 16-bit floats; sent again when one has
 
 **Slots in view** (`things`, `tape/src/things.rs`): close up, of each cell in a window, its patches (share, age) and
 each slot's kind, built cover and capture area per m², genes and patch.
+
+**Takers** (`takers`, `tape/src/herds.rs`): the live page's list of every cell that holds takers, as 32-bit words
+(little-endian): the number of cells, then for each cell its index (u32), its west, north, east and south edges in
+squares (f32) and its number of slots (u32); then for each slot its slot (u32), its starting kind (u32), its adults
+and young (f32), the body mass of an adult and of a young one, kg (f32), and the genes the page tells kinds by:
+`REACH`, `KEEP`, `COAT`, `ENZYME` (f32). The page is sent the list again when it changed.

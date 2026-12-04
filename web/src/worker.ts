@@ -22,6 +22,7 @@ interface Core {
   discharge(): number;
   plumes(): number;
   flood(): number;
+  takers(): number;
   ground_version(): number;
   settled_relief(): number;
   relief(): number;
@@ -90,6 +91,8 @@ let thingsAt: [number, number, number, number] | null = null;
 let stepped = 0, since = 0, pace = 0, steppingMs = 0, monthMs = 0, busy = 0;
 /** The version of the samples (`ground_version`) whose relief the page has: a new one's is sent with the next frame. */
 let sentBuilds = 0;
+/** The takers (wasm/src/lib.rs `takers`) last posted: a frame carries them only when they differ. */
+let sentTakers: Uint8Array | null = null;
 /** When the last frame was posted (ms), whether months were stepped since, and how many frames posted the page has not
  * yet drawn. */
 let posted = 0, owed = false, unshown = 0;
@@ -144,6 +147,10 @@ function postFrame(kind: 'world' | 'frame', edited = false): void {
   if (kind === 'world') sentBuilds = c.ground_version();
   const relief = c.ground_version() !== sentBuilds ? bytes(c.relief(), c.out_len()) : null;
   sentBuilds = c.ground_version();
+  const takers = bytes(c.takers(), c.out_len());
+  const takersChanged = kind === 'world' || !sentTakers || sentTakers.length !== takers.length || sentTakers.some((b, i) => b !== takers[i]);
+  // (A copy: the buffer posted is handed over.)
+  if (takersChanged) sentTakers = takers.slice();
   const things = thingsAt ? bytes(c.things(...thingsAt), c.out_len()) : null;
   const now = performance.now();
   if (now - since >= PACE_MS) {
@@ -151,8 +158,8 @@ function postFrame(kind: 'world' | 'frame', edited = false): void {
     stepped = 0; steppingMs = 0; since = now;
   }
   const stats = { cells: c.cells(), pace, monthMs, busy, memory: c.memory.buffer.byteLength };
-  const moved = [frame.buffer, table.buffer, plumes.buffer, flood.buffer, ...(things ? [things.buffer] : []), ...(discharge ? [discharge.buffer] : []), ...(relief ? [relief.buffer] : [])];
-  host.postMessage({ kind, meta: head, kinds, edited, frame, table, discharge, plumes, flood, relief, reliefVersion: sentBuilds, year: c.year(), day: c.day(), stats, things }, moved);
+  const moved = [frame.buffer, table.buffer, plumes.buffer, flood.buffer, ...(things ? [things.buffer] : []), ...(takersChanged ? [takers.buffer] : []), ...(discharge ? [discharge.buffer] : []), ...(relief ? [relief.buffer] : [])];
+  host.postMessage({ kind, meta: head, kinds, edited, frame, table, discharge, plumes, flood, takers: takersChanged ? takers : null, relief, reliefVersion: sentBuilds, year: c.year(), day: c.day(), stats, things }, moved);
   posted = now; owed = false; unshown++;
 }
 

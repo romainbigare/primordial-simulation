@@ -1,0 +1,347 @@
+{
+ "entries": [
+  {
+   "name": "tortoise",
+   "title": "Tortoise Realistic Stylized Animal Character",
+   "author": "Pigcraft",
+   "licence": "CC BY 4.0",
+   "source": "https://sketchfab.com/3d-models/tortoise-realistic-stylized-animal-character-f113a5c650364565aa4bc03d7312abc5",
+   "file": "tort_r.glb",
+   "length_m": 0.35,
+   "forward": "+x"
+  },
+  {
+   "name": "squirrel",
+   "title": "Curious Squirrel",
+   "author": "iRahulRajput",
+   "licence": "CC BY 4.0",
+   "source": "https://sketchfab.com/3d-models/curious-squirrel-0b5e2372910c4bd18e5c2fe2f1ee0b4c",
+   "file": "squirrel_b.glb",
+   "length_m": 0.4,
+   "forward": "+z"
+  },
+  {
+   "name": "rabbit",
+   "title": "Curious Rabbit",
+   "author": "iRahulRajput",
+   "licence": "CC BY 4.0",
+   "source": "https://sketchfab.com/3d-models/curious-rabbit-4c9f0862c7954d25ac8cd13dd37175a2",
+   "file": "rabbit_b.glb",
+   "length_m": 0.45,
+   "forward": "+z"
+  },
+  {
+   "name": "wolf",
+   "title": "Grey Wolf Rebuilt",
+   "author": "kenchoo",
+   "licence": "CC BY 4.0",
+   "source": "https://sketchfab.com/3d-models/grey-wolf-rebuilt-c0fd1738fa31413b906e2914f5a332b9",
+   "file": "wolf_k.glb",
+   "length_m": 1.4,
+   "forward": "+z"
+  },
+  {
+   "name": "hyena",
+   "title": "Elder Spotted Hyena (Crocuta) - Sculpted, Furry",
+   "author": "Animal Animator",
+   "licence": "CC BY 4.0",
+   "source": "https://sketchfab.com/3d-models/elder-spotted-hyena-crocuta-sculpted-furry-dc49d898720f4b1297d7ee22452c9452",
+   "file": "hyena.glb",
+   "length_m": 1.3,
+   "forward": "+x",
+   "stand": {
+    "clip": "01_Idle_Breathing_Scanning",
+    "t": 0
+   },
+   "walk": {
+    "clip": "02_Walk_LateralSequence",
+    "frames": 3
+   }
+  },
+  {
+   "name": "gazelle",
+   "title": "Gazella",
+   "author": "kenchoo",
+   "licence": "CC BY 4.0",
+   "source": "https://sketchfab.com/3d-models/gazella-b2c70a0821ef4c6ca0c096e33bc97593",
+   "file": "gazelle.glb",
+   "length_m": 1.1,
+   "forward": "+z"
+  },
+  {
+   "name": "roe_deer",
+   "title": "Roe deer",
+   "author": "faerbogdan99",
+   "licence": "CC BY 4.0",
+   "source": "https://sketchfab.com/3d-models/roe-deer-76d164a7136044d4854b3db2e198d70d",
+   "file": "roe_deer.glb",
+   "length_m": 1.2,
+   "forward": "+z"
+  },
+  {
+   "name": "fallow_deer",
+   "title": "FREE High quality Red Deer 3D model (animals)",
+   "author": "blendertojo",
+   "licence": "CC BY 4.0",
+   "source": "https://sketchfab.com/3d-models/free-high-quality-red-deer-3d-model-animals-7fc717257b5f4c7f9d868c9d973a88e2",
+   "file": "red_deer_a.glb",
+   "length_m": 1.5,
+   "forward": "+x"
+  },
+  {
+   "name": "white_tail",
+   "title": "Realistic Whitetailed deer / free commercial use",
+   "author": "avatarka",
+   "licence": "CC BY 4.0",
+   "source": "https://sketchfab.com/3d-models/d8192bb6909042a0b8ba08774358a8f1",
+   "file": "wtd_f.glb",
+   "length_m": 1.7,
+   "forward": "+x"
+  },
+  {
+   "name": "red_deer",
+   "title": "Realistic Animated Elk 3D Model",
+   "author": "WildMesh_3D",
+   "licence": "CC BY 4.0",
+   "source": "https://sketchfab.com/3d-models/787834f9caa2474d9f1814b807c072d7",
+   "file": "elk_m.glb",
+   "length_m": 2.1,
+   "forward": "+z",
+   "stand": {
+    "clip": "Stand_Breathing_01",
+    "t": 0
+   },
+   "graze": {
+    "clip": "Stand_Eating_01",
+    "t": 0.5
+   }
+  },
+  {
+   "name": "sheep",
+   "title": "Woolly Sheep",
+   "author": "iRahulRajput",
+   "licence": "CC BY 4.0",
+   "source": "https://sketchfab.com/3d-models/woolly-sheep-354e7259470048ab9b29933978c0176c",
+   "file": "sheep_b.glb",
+   "length_m": 1.2,
+   "forward": "+z"
+  },
+  {
+   "name": "ibex",
+   "title": "Alpine ibex Goat 3D Model",
+   "author": "iRahulRajput",
+   "licence": "CC BY 4.0",
+   "source": "https://sketchfab.com/3d-models/alpine-ibex-goat-3d-model-ae0234e8def04ddd807040e6618d105f",
+   "file": "ibex.glb",
+   "length_m": 1.3,
+   "forward": "+z"
+  },
+  {
+   "name": "boar",
+   "title": "Bristled Wild Boar \ud83d\udc17 3D Model Free",
+   "author": "iRahulRajput",
+   "licence": "CC BY 4.0",
+   "source": "https://sketchfab.com/3d-models/bristled-wild-boar-3d-model-free-1c243598b9e54606a0bf1d8f5bf0a8b1",
+   "file": "boar_b.glb",
+   "length_m": 1.5,
+   "forward": "+z"
+  },
+  {
+   "name": "cow",
+   "title": "Realistic Holstein Cow - Game Ready Asset",
+   "author": "3Dima",
+   "licence": "CC BY 4.0",
+   "source": "https://sketchfab.com/3d-models/realistic-holstein-cow-game-ready-asset-0bd2f1c0c79a4b5b9d36e67f0f700c5e",
+   "file": "holstein.glb",
+   "length_m": 2.3,
+   "forward": "+x"
+  },
+  {
+   "name": "bison",
+   "title": "Bison buffalo",
+   "author": "iRahulRajput",
+   "licence": "CC BY 4.0",
+   "source": "https://sketchfab.com/3d-models/bison-buffalo-317d538305cc4b3e993489edd9d52277",
+   "file": "bison_b.glb",
+   "length_m": 3.0,
+   "forward": "+z"
+  },
+  {
+   "name": "wildebeest",
+   "title": "Wildebeest",
+   "author": "hendrikReyneke",
+   "licence": "CC BY 4.0",
+   "source": "https://sketchfab.com/3d-models/wildebeest-f01175538f7b4ffe8e2648d772e94c5c",
+   "file": "wildebeest.glb",
+   "length_m": 2.1,
+   "forward": "+z"
+  },
+  {
+   "name": "horse",
+   "title": "Akhal-Teke Stallion \u2014 Rigged & Animated 3D Model",
+   "author": "Animal Animator",
+   "licence": "CC BY 4.0",
+   "source": "https://sketchfab.com/3d-models/akhal-teke-stallion-rigged-animated-3d-model-3d6e93ffd4154c308ee2e35cfde3bc42",
+   "file": "horse.glb",
+   "length_m": 2.4,
+   "forward": "+z",
+   "stand": {
+    "clip": "Chewing",
+    "t": 0
+   },
+   "graze": {
+    "clip": "Chewing",
+    "t": 0.5
+   },
+   "walk": {
+    "clip": "Trot",
+    "frames": 3
+   }
+  },
+  {
+   "name": "grizzly",
+   "title": "Realistic Grizzly Bear - Game Ready Asset",
+   "author": "3Dima",
+   "licence": "CC BY 4.0",
+   "source": "https://sketchfab.com/3d-models/realistic-grizzly-bear-game-ready-asset-4657008bf6004ede9ff8e1f66e0df91f",
+   "file": "grizzly.glb",
+   "length_m": 2.0,
+   "forward": "+z"
+  },
+  {
+   "name": "tiger",
+   "title": "Siberian Tiger - Rigged, Animated, Fur (Amur)",
+   "author": "Animal Animator",
+   "licence": "CC BY 4.0",
+   "source": "https://sketchfab.com/3d-models/siberian-tiger-rigged-animated-fur-amur-860f119b7a9f485096136789eedee908",
+   "file": "tiger.glb",
+   "length_m": 2.5,
+   "forward": "+z",
+   "stand": {
+    "clip": "01_Idle",
+    "t": 0
+   },
+   "walk": {
+    "clip": "02_Walk",
+    "frames": 3
+   }
+  },
+  {
+   "name": "goat",
+   "title": "Realistic Domestic Goat - Curved Horns",
+   "author": "Pigcraft",
+   "licence": "CC BY 4.0",
+   "source": "https://sketchfab.com/3d-models/f67b3514cb834587ace458ec37c59c1e",
+   "file": "goat_s.glb",
+   "length_m": 1.1,
+   "forward": "-x"
+  },
+  {
+   "name": "pig",
+   "title": "Domestic Pig - male",
+   "author": "Noa Seller",
+   "licence": "CC BY 4.0",
+   "source": "https://sketchfab.com/3d-models/3abdf13ff0c341078526d4a4a79560f5",
+   "file": "pig_n.glb",
+   "length_m": 1.5,
+   "forward": "+z",
+   "tint": [
+    7,
+    5.5,
+    5
+   ]
+  },
+  {
+   "name": "donkey",
+   "title": "Realistic Animated Donkey 3D Model",
+   "author": "WildMesh_3D",
+   "licence": "CC BY 4.0",
+   "source": "https://sketchfab.com/3d-models/2b4086035df94d9e88fd0f18d34b3872",
+   "file": "donkey_m.glb",
+   "length_m": 1.5,
+   "forward": "+x",
+   "stand": {
+    "clip": "H_Idle_01",
+    "t": 0
+   },
+   "walk": {
+    "clip": "H_Walk",
+    "frames": 3
+   },
+   "tint": [
+    2.6,
+    2.3,
+    1.9
+   ]
+  },
+  {
+   "name": "chicken",
+   "title": "Realistic Brown Chicken Hen - Game Ready Asset",
+   "author": "3Dima",
+   "licence": "CC BY 4.0",
+   "source": "https://sketchfab.com/3d-models/realistic-brown-chicken-hen-game-ready-asset-43f9097171404f3cadce8b5fea33ce95",
+   "file": "chicken.glb",
+   "length_m": 0.4,
+   "forward": "+x"
+  },
+  {
+   "name": "ostrich",
+   "title": "Ostrich",
+   "author": "kenchoo",
+   "licence": "CC BY 4.0",
+   "source": "https://sketchfab.com/3d-models/878b929ac77e4af7a5cb068c1a06ee50",
+   "file": "ostrich_k.glb",
+   "length_m": 1.6,
+   "forward": "+z",
+   "tint": [
+    2.2,
+    2.2,
+    2.2
+   ]
+  },
+  {
+   "name": "giraffe",
+   "title": "Reticulated Giraffe - Rigged & Animated",
+   "author": "Animal Animator",
+   "licence": "CC BY 4.0",
+   "source": "https://sketchfab.com/3d-models/reticulated-giraffe-rigged-animated-b8a7cf34d2614b8c93e76d5300f9aaaa",
+   "file": "giraffe.glb",
+   "length_m": 3.2,
+   "forward": "+z",
+   "stand": {
+    "clip": "01_Idle_Ruminating",
+    "t": 0
+   },
+   "graze": {
+    "clip": "04_Eat_Browsing",
+    "t": 0.5
+   },
+   "walk": {
+    "clip": "02_Walk",
+    "frames": 3
+   }
+  },
+  {
+   "name": "elephant",
+   "title": "African Elephant Bull - Rigged & Animated",
+   "author": "Animal Animator",
+   "licence": "CC BY 4.0",
+   "source": "https://sketchfab.com/3d-models/african-elephant-bull-rigged-animated-436483857ce84c77bd0f6c76fb3d4d2d",
+   "file": "elephant.glb",
+   "length_m": 4.5,
+   "forward": "+z",
+   "stand": {
+    "clip": "01_Idle",
+    "t": 0
+   },
+   "graze": {
+    "clip": "04_Eating",
+    "t": 0.5
+   },
+   "walk": {
+    "clip": "02_Walk",
+    "frames": 3
+   }
+  }
+ ]
+}

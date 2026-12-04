@@ -120,6 +120,8 @@ export interface GpuLayer {
   prepare(gpu: Gpu, ox: number, oy: number, s: number, d: number, seen: number, w: number, h: number, now: number, waiting: string[], clip?: number[]): void;
   draw(p: Pass): void;
   under(gpu: Gpu, s: number, seen: number): Draw['binds'];
+  /** The period, ms, at which what the layer draws moves in real time (none: it holds still): the map is drawn anew at it (`betweenSoon`). */
+  moving?(): number | null;
 }
 
 /** The format of the textures the map is drawn into below the screen's pixels and for its sharp picture. */
@@ -265,7 +267,7 @@ export class MapView {
   /** Whether the GPU's picture is to be drawn anew at the next frame. */
   private gpuDue = false;
   /** The light of the moving water (beat.ts), and the one timer of what moves in real time while the view and the world
-   * stand still: its beats, and the flames' frames (`ticks`). The picture the last beat drew, shown in place of the last
+   * stand still: its beats, and the flames' frames (`ticks`, run by `betweenSoon`). The picture the last beat drew, shown in place of the last
    * picture drawn (null: none; the picture is the last drawn). */
   private beat = new Beat();
   private animated: Pic | null = null;
@@ -315,7 +317,7 @@ export class MapView {
     this.gpuCv = c;
     this.resize();
     between.paced = () => this.betweenSoon();
-    document.addEventListener('visibilitychange', () => this.ticks.arm());
+    document.addEventListener('visibilitychange', () => this.betweenSoon());
     const restored = () => { this.stopPictures(); this.timing = false; this.sharpOf = ''; this.last = this.whole = this.fadeFrom = this.fade = null; this.rings = RINGS.map(() => null); this.animated = null; this.beat.clear(); this.land?.tiles.lost(); this.fire?.stop(null); detailLost(); this.invalidate(); };
     this.ready = Promise.resolve(openGpu(c, restored)).then(g => {
       this.gpu = g;
@@ -664,7 +666,6 @@ export class MapView {
       this.sharpTimer = window.setTimeout(() => { this.resting = false; this.sharpenSoon(xs, d); }, REST_MS);
     } else if (r >= 1 && !fading && !waiting.length) this.aroundSoon();
     this.drawWhenMade(gpu, waiting);
-    this.ticks.arm();
     this.betweenSoon();
   }
 
@@ -739,13 +740,23 @@ export class MapView {
     return Math.min(KEYS_MOST, Math.max(1, Math.floor((KEY_BUDGET * between.length()) / Math.max(this.pace.fullMs, 1))));
   }
 
-  /** Draw the next keyframe of the world's blend when its time comes (between.ts `nextKey`): the one timer of every
-   * timed layer. The page is seen. */
+  /** Draw the next keyframe of the world's blend when its time comes (between.ts `nextKey`), or the layer's next step
+   * where it moves in real time (`GpuLayer.moving`: a gait), whichever is sooner: the one timer of every timed layer, and of the
+   * animations that beat over the picture drawn (`ticks`). The page is seen and, for the layer's moves, the map is drawn
+   * at the screen's own pixels. */
   private betweenSoon(): void {
     clearTimeout(this.keyTimer);
-    if (document.hidden || this.keysFor !== between.frames) return;
-    const next = between.nextKey(this.keyShare);
-    if (next) this.keyTimer = window.setTimeout(() => this.invalidate(), next.wait + 1);
+    if (document.hidden) return;
+    const now = performance.now();
+    const next = this.keysFor === between.frames ? between.nextKey(this.keyShare) : null;
+    const step = this.pace.share < 1 ? null : this.layer?.moving?.() ?? null;
+    const drawn = Math.min(next ? next.wait + 1 : Infinity, step === null ? Infinity : step - (now % step) + 1);
+    const wait = Math.min(drawn, this.ticks.wait(now));
+    if (wait === Infinity) return;
+    this.keyTimer = window.setTimeout(() => {
+      this.ticks.run(performance.now());
+      if (drawn <= wait + 1) this.invalidate(); else this.betweenSoon();
+    }, wait);
   }
 
   /** The view the map is drawn in, as text: the camera, the canvas, the copies and the look. */
@@ -1064,7 +1075,7 @@ export class MapView {
     gpu.submit();
     // A frame that came due meanwhile is drawn now, over this picture.
     if (!job.tiles.length && this.gpuDue) this.redraw();
-    if (!job.tiles.length) { this.betweenSoon(); this.ticks.arm(); }
+    if (!job.tiles.length) this.betweenSoon();
     // The time the whole picture took the GPU is that of a frame at the screen's pixels: the next one's tiles are
     // sized by it (`sharpenSoon`), as the frames drawn whole are timed (`time`).
     const t0 = performance.now(), last = !job.tiles.length;

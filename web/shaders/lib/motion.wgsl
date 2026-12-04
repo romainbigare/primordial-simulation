@@ -60,8 +60,8 @@ fn wind_in(square: vec2f, share: f32) -> vec2f {
 // the slope `LANE_SLOPE` the wind makes of them, spread about it as widely as `LANE_SPREAD` as the exponent of their
 // cosine, none over water shallower than `LANE_DEEP_M` (it lies calm), and (the wind's gusts do not roughen them: they are the gusts) slide with the wind, at
 // `LANE_WIND_SHARE` of the reference wind `WIND_M_S` (a gust front and a cat's paw are carried by the air near the
-// surface, not by the speed of waves; Stull 2000, from memory); their strength and the way they lie take the world's own
-// wind of the place (`wind_in`), but their slide the one reference wind (a phase driven by the wind of each place would
+// surface, not by the speed of waves; Stull 2000, from memory); their strength is that of the seen wind (`seen_strength`: the
+// world's own wind of the place, `wind_in`, shown no lighter than `WIND_SEEN_LEAST`) and the way they lie the world's own, but their slide the one reference wind (a phase driven by the wind of each place would
 // shear apart as the time passes). The waves under them run at their own speed, c = sqrt(g / k + (σ / ρ) k).
 // A train's wave vector lies on the lattice whose cell is `LATTICE_M` (the origin of a draw is a whole multiple of it,
 // field-window.ts `ORIGIN_STEP_M`), so its phase is exact over any distance from the map's corner, and its frequency
@@ -126,6 +126,10 @@ struct Seas { g: vec2f, hidden: f32, sheen: f32 }
 
 // The wind's strength over liquid as a share of the reference wind's slope.
 fn wind_strength(speed: f32) -> f32 { return sqrt((MSS_CALM + MSS_PER_M_S * speed) / SEA_MSS); }
+// The wind the look shows: a light wind is shown as `WIND_SEEN_LEAST` m/s, so waves always show; a stronger wind is shown
+// as it is. (A choice of the look, not physics: the way of the wind is the world's own.)
+const WIND_SEEN_LEAST = 4.0;
+fn seen_strength(wind: vec2f) -> f32 { return wind_strength(max(length(wind), WIND_SEEN_LEAST)); }
 
 // Train `n` of octave `j` of wavelength `wave`: its lattice vector (cells of `LATTICE_M`), its direction (east, south),
 // the whole number of its cycles in the real time's wrap and where its phase starts, 0..1.
@@ -147,7 +151,7 @@ fn warp_of(n: i32) -> f32 { return select(select(select(select(0.9, -1.1, n == 3
 fn standing_waves(m: Standing, wind: vec2f, gust: f32, e: f32, t: f32) -> Seas {
   let speed = length(wind);
   let way = select(WIND_WAY, wind / max(speed, 1e-6), speed > WIND_CALM_M_S);
-  let steady = wind_strength(speed) * m.calm;
+  let steady = seen_strength(wind) * m.calm;
   let strength = steady * max(1.0 + GUST_RIPPLE * gust, 0.0);
   let longest = max(longest_wave(m.waves), RIPPLE_LONGEST_M);
   var g = vec2f(0.0);

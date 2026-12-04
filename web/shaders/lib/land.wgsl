@@ -325,13 +325,16 @@ fn fall_turn(at: vec2f) -> f32 {
   return length(vec2f(length(n[1] - n[0]), length(n[2] - n[0]))) / (0.5 * texel);
 }
 
+// The ground at `at` where no tile came yet: the cells' mean heights, flat.
+fn flat_ground(at: vec2f) -> Tiled {
+  return Tiled(blended(GROUND, corners(at / land.map.x)).x, vec2f(0.0), 0.0, NO_LIQUID_M, vec2f(0.0), vec2i(-1), NO_LIQUID_M, vec3f(-NO_LIQUID_M, 0.0, 0.0), NO_LIQUID_M, 0.0, 0.0, land.map.x);
+}
+
 // The ground at `at`, m from the map's north-west corner (`read_tile`, with `spline`): from the tile the page names
 // there, fading in over the one before it; before any tile came, the cells' mean heights, flat.
 fn ground_at(at: vec2f, spline: bool) -> Tiled {
   let page = page_at(at);
-  if (page.x < 0.0) {
-    return Tiled(blended(GROUND, corners(at / land.map.x)).x, vec2f(0.0), 0.0, NO_LIQUID_M, vec2f(0.0), vec2i(-1), NO_LIQUID_M, vec3f(-NO_LIQUID_M, 0.0, 0.0), NO_LIQUID_M, 0.0, 0.0, land.map.x);
-  }
+  if (page.x < 0.0) { return flat_ground(at); }
   let row = textureLoad(tile_of, vec2i(i32(page.x), 0), 0);
   let shown = with_moved(read_tile(i32(page.x), row, at, spline), i32(page.x), at);
   let came = row.w;
@@ -341,12 +344,17 @@ fn ground_at(at: vec2f, spline: bool) -> Tiled {
   return Tiled(mix(under.h, shown.h, w), mix(under.slope, shown.slope, w), mix(under.twi, shown.twi, w), mix(under.d, shown.d, w), mix(under.d_slope, shown.d_slope, w), shown.channel, shown.ends, mix(under.water, shown.water, w), mix(under.sd, shown.sd, w), shown.along, shown.lean, shown.texel);
 }
 
-// The height of the ground at `at`, m, and its slope east and south, from its tile alone (`ground_at` without what edits
-// moved since, and with no fade from the tile before it): for what reads no more of the flows (cover_field.wgsl `patch_of`).
-fn tile_height_at(at: vec2f) -> vec3f {
+// The ground at `at` from its tile alone (`ground_at` without what edits moved since, and with no fade from the tile before
+// it): for what reads no more of the flows (cover_field.wgsl `patch_of`, herd_marks.wgsl).
+fn tile_at(at: vec2f) -> Tiled {
   let page = page_at(at);
-  if (page.x < 0.0) { return vec3f(blended(GROUND, corners(at / land.map.x)).x, 0.0, 0.0); }
-  let t = read_tile(i32(page.x), textureLoad(tile_of, vec2i(i32(page.x), 0), 0), at, false);
+  if (page.x < 0.0) { return flat_ground(at); }
+  return read_tile(i32(page.x), textureLoad(tile_of, vec2i(i32(page.x), 0), 0), at, false);
+}
+
+// The height of the ground at `at`, m, and its slope east and south, from its tile alone (`tile_at`).
+fn tile_height_at(at: vec2f) -> vec3f {
+  let t = tile_at(at);
   return vec3f(t.h, t.slope);
 }
 

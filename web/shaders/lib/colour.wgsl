@@ -439,7 +439,7 @@ fn colour_on(p: Spot, g: Ground) -> Shaded {
       var broken = 0.0;
       if (p.mud < 1.0) { broken = (1.0 - p.mud) * foam(p.depth / waves, bed_slope, p.e, p.at); }
       let foam_share = waves * (1.0 - p.mouth) * broken;
-      water = mix(standing_painted(BED_SHOWN * bed, seen, sea.g, sea.hidden, p.sea, o, p.load) + (GUST_SHEEN * rough * damped * wind_strength(length(wind)) + sea.sheen) * SKY, FOAM_RGB, foam_share);
+      water = mix(standing_painted(BED_SHOWN * bed, seen, sea.g, sea.hidden, p.sea, o, p.load) + (GUST_SHEEN * rough * damped * seen_strength(wind) + sea.sheen) * SKY, FOAM_RGB, foam_share);
       if (p.mud > 0.0) { water = mix(water, flood_over_water(water, bed, p), p.mud); }
       moves = (1.0 - foam_share) * (1.0 - p.mud);
     } else {
