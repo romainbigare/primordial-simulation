@@ -154,11 +154,16 @@ potential energy of where they lie, so the books close.
   to the sea. What pores and other liquid took is poured again, at most `TOP_UPS` times.
 - **An impact crater** (`edit::Act::Impact`, `World::impact`, `edit/impact.rs`; a simple crater, Melosh 1989): the
   ground under the brush is cut to a bowl, depth × (1 − (d/r)²), the loose ground first, never more than a cell holds.
-  What the cut took, substance by substance, is laid past the bowl's edge as loose ground, as thick as
-  x^`BLANKET_POWER` (x the distance in bowl radii, −3: McGetchin, Settle and Head 1973) × (1 − (x/`BLANKET_RADII`)²)²,
-  out to `BLANKET_RADII` (2.5) radii, so the rim stands raised; it lies in 7 to 13 rays (`RAY_WIDTH` 0.12 rad wide,
-  `RAY_GAIN` 4 times as thick on their lines as between them, their bearings drawn from the world's seed and the
-  place; Shoemaker 1962), its volume the same. Both go through the outside node in equal amounts, so
+  What the cut took, substance by substance, is laid past the bowl's edge as loose ground, out to `BLANKET_RADII`
+  (2.5) radii: the ejecta, `RIM_M` × R^`RIM_POWER` m thick at the rim (R the bowl's radius, m; 0.14 R^0.74, about 23 m
+  at 1 km: McGetchin, Settle and Head 1973) and thinner as x^`BLANKET_POWER` (x the distance in bowl radii, −3) ×
+  (1 − (x/`BLANKET_RADII`)²)², no more than the cut gave; and the rest of the cut, the ground the blow compacts and
+  heaves up at the rim (Pike 1977: the rim of a crater stands 0.036 of its diameter), a ring as thick as
+  (1 − (x/`BLANKET_RADII`)²)². So the rim stands raised: where the cut is deep (the page's bowls are a fifth as deep as
+  they are wide) the ring holds most of it, since the books keep every m³ of solid ground. The ejecta lie in 7 to 13
+  rays (`RAY_WIDTH` 0.12 rad wide, `RAY_GAIN` 4 times as thick on their lines as between them, their bearings drawn
+  from the world's seed and the place; Shoemaker 1962), none within `RAYS_FROM` (1.25) radii of the centre and whole
+  from `RAYS_FROM` + `RAYS_FADE` (1.75), their volume the same. Both go through the outside node in equal amounts, so
   the books close and no ground is made or lost. Then the ground slides till it rests (`World::slid`), what slid laid
   as that same loose ground. The crater is not worn as settling wears shaped ground: made in a moment, it stands
   fresh, its rim sharp and its blanket whole (Melosh 1989, ch. 7); what other edits shaped before it is worn first. The
