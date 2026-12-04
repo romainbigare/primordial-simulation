@@ -152,6 +152,13 @@ fn model_texel(s: i32, uv: vec2f, g: f32) -> vec4f {
   return vec4f(exposed(t.rgb), t.a * box_fade(uv, vec2f(g)));
 }
 
+// How many times a texel of sprite s is wider than a pixel that takes `g` of its content (1: a texel a pixel; more: it is
+// stretched, soft): a sprite of the models has a quarter of its layer's side, a tree's the whole.
+fn model_magnified(s: i32, g: f32) -> f32 {
+  let side = f32(textureDimensions(detail_tex).x) * select(0.5, 1.0, s < TREES);
+  return 1.0 / max(g * model_w(s) * side, 1e-6);
+}
+
 // The height over the ground of the point of sprite s at `uv` in its content (`g` of it a pixel), drawn `h` m tall, the
 // point `up` m north of its foot on the map, m: from its heights (heights.wgsl: each texel's as a share of its height,
 // held to 1, in the cells of their quarter two texels over its edge, as the models'); else as a point of a stem

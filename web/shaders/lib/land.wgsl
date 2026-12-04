@@ -30,6 +30,9 @@ struct Land {
   // The line a channel is drawn as from afar (tape/src/ground/channels.rs `LINE_PX`): its css pixels where its
   // discharge is the one that shows, the power of its discharge over that it widens by, and the most times.
   line: vec4f,
+  // The clock between two frames of the world (web/src/between.ts, between.wgsl): the share, the world's time shown, days,
+  // the real time, s, and the rows one frame of the table takes.
+  between: vec4f,
 }
 @group(0) @binding(8) var<uniform> land: Land;
 // The tiles kept, a layer each: of each texel the ground's height, m, as the sum of two 16-bit floats (to a millimetre),
@@ -47,14 +50,15 @@ struct Land {
 // Of each layer: its tile's depth, column and row, and when it came, ms; in the second row, 1 where its tile is made of
 // the samples edits have moved since (`moved_at`).
 @group(0) @binding(11) var tile_of: texture_2d<f32>;
-// The cells' table: `PLANES` planes of a texel a square, one under the other.
+// The cells' table: `PLANES` planes of a texel a square, one under the other, then the ponds' rows (`between_table_rows`
+// in all), and the same of the frame before under them.
 @group(0) @binding(12) var table: texture_2d<f32>;
 // What runs through each of the terrain's samples, m³/s, and what its channel's liquid carries, g/m³ (tape/src/table.rs
 // `discharge` and `load`), how far edits moved its ground since the samples the page's ground is made of, m
 // (wasm/src/lib.rs `preview`), and what the plumes in the bodies of liquid carry there, g/m³ (web/src/land.ts), a
-// texel a sample.
+// texel a sample; the same of the frame before under them (`flows_of`).
 @group(0) @binding(17) var flows: texture_2d<f32>;
-// What a flood left on each of the samples: the depth of its liquid there, m, the debris it laid, kg/m², and the reach of its silt, 0..1 (web/src/land.ts).
+// What a flood left on each of the samples: the depth of its liquid there, m, the debris it laid, kg/m², and the reach of its silt, 0..1 (web/src/land.ts); the same of the frame before under them (`flood_of`).
 @group(0) @binding(30) var flood_tex: texture_2d<f32>;
 
 // The table's planes: the terrain's mean height over the cell, m, its ground's temperature, K, how fast its air cools
@@ -232,19 +236,36 @@ fn spline_of(layer: i32, i: vec2i, f: vec2f, inner: array<vec4f, 4>, read: bool)
 // The level of pond `p` (-1: none), m, and its fetch, m: from the rows of the table under its planes, two ponds a
 // texel (its level, its fetch); the level far below any ground for none (no body holds it, or the texel lies in no
 // pond).
+// Between the frames a pond's level and fetch blend; one that no body held (or holds) in the frame before (or latest)
+// switches at the pond's own time (`between_label`).
 fn pond_texel(p: i32) -> vec2f {
   let w = i32(land.map.y);
   let q = p / 2;
-  let t = textureLoad(table, vec2i(q % w, PLANES * i32(land.map.z) + q / w), 0);
-  return select(t.xy, t.zw, p % 2 == 1);
+  let at = vec2i(q % w, PLANES * i32(land.map.z) + q / w);
+  let cur = textureLoad(table, at, 0);
+  let latest = select(cur.xy, cur.zw, p % 2 == 1);
+  if (between_share() >= 1.0) { return latest; }
+  let old = textureLoad(table, at + vec2i(0, between_table_rows()), 0);
+  let prev = select(old.xy, old.zw, p % 2 == 1);
+  if (prev.x <= -NO_LIQUID_M || latest.x <= -NO_LIQUID_M) { return select(prev, latest, between_share() >= between_switch_at(vec2i(p, 0))); }
+  return mix(prev, latest, between_share());
 }
 fn pond_of(p: i32) -> vec2f { return select(pond_texel(p), vec2f(-NO_LIQUID_M, 0.0), p < 0); }
 
-// Cell value `k` (a plane of the table) of the square at column and row c, the nearest on the map.
+// Cell value `k` (a plane of the table) of the square at column and row c, the nearest on the map, between the frame
+// before and the latest. Every number of the table is an amount and blends, but the sign of the ground's air fall
+// (plane `GROUND`, third number: negative marks a sea's square, web/src/land.ts), a label that switches at the
+// square's own time.
 fn cell(k: i32, c: vec2i) -> vec4f {
   let n = vec2i(i32(land.map.y), i32(land.map.z));
   let q = clamp(c, vec2i(0), n - 1);
-  return textureLoad(table, vec2i(q.x, k * n.y + q.y), 0);
+  let at = vec2i(q.x, k * n.y + q.y);
+  let latest = textureLoad(table, at, 0);
+  if (between_share() >= 1.0) { return latest; }
+  let prev = textureLoad(table, at + vec2i(0, between_table_rows()), 0);
+  var out = between_amount(prev, latest);
+  if (k == GROUND && (prev.z < 0.0) != (latest.z < 0.0)) { out.z = between_label(prev.z, latest.z, q); }
+  return out;
 }
 
 // The four squares about a point `s` squares from the map's corner, between whose centres it is blended, and its weight

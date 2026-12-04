@@ -7,10 +7,12 @@ import { Draw, Format, Gpu, HeldGpu, Pass, Texture, Uniforms, notMade, openGpu, 
 import { Fields } from './fields';
 import { FieldWindow, MapLook, frameOf, openSea } from './field-window';
 import { FLOW_FPS, Land } from './land';
+import { between } from './between';
 import { Box, FIRE_FPS, Fire } from './fire';
 import { detailComing, detailHeld, detailLost, detailSeen, sendDetail } from './detail';
 import { spend, timed } from './cost';
 import { Camera, Gesture } from './gesture';
+import { FRAME_BUDGET_MS, Pace } from './pace';
 
 const LAT_STEP = 30; // degrees between a globe's lines of latitude
 const css = (name: string) => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
@@ -30,12 +32,6 @@ const SCALE_MARGIN_PX = 14;
  * stretched onto it, 2.25 times fewer pixels for a picture a little softer (what is drawn over it, the lines and the
  * text, keeps the screen's own). */
 export const MOST_DRAWN_PX = 2;
-/** The time a frame may take on the GPU, ms, before the map is drawn at fewer pixels; and the shares of the screen's
- * pixels along each axis it may be drawn at, largest first: few, so the picture does not pump, and none under a half. */
-const FRAME_BUDGET_MS = 16, SCALES = [1, 0.75, 0.5];
-/** The share of the screen's pixels is taken from the mean time of this many frames timed last; and a frame would take
- * no more than this share of `FRAME_BUDGET_MS` at a larger share than now before the map is drawn at it (`time`). */
-const TIMED_FRAMES = 4, SCALE_UP_SHARE = 0.8;
 /** The time the view rests before the map drawn at fewer pixels is drawn anew at the screen's own, ms, a tile a frame,
  * each of about `SHARPEN_MS` on the GPU (the view rests, so a frame may take longer) and no less than `TILE_LEAST` px a
  * side. */
@@ -82,10 +78,10 @@ const AROUND_ORDER = (() => {
 /** A picture drawn anew after the view moved, or sharp over the softer picture of its view, comes in over what the
  * screen showed in this long, ms (`present`): it does not jump in. */
 const FADE_MS = 220;
-/** A playing world's next frame comes in over the last in the time the world takes to the next frame (`frameFades`),
- * so the map changes smoothly and never jumps from month to month; at most this long, ms, and this share of that time,
- * so it is whole before the next comes. */
-const FRAME_FADE_MOST_MS = 8000, FRAME_FADE_SHARE = 0.95;
+/** While the world's frames blend (between.ts) the map is drawn by the numbers at up to `KEYS_MOST` keyframes of the
+ * blend, as many as take the card no more than `KEY_BUDGET` of the blend's time (`keyCount`); the keyframes come in
+ * over one another by an even fade of the picture (`nextFade`), whose length is the time to the next. */
+const KEYS_MOST = 6, KEY_BUDGET = 0.25;
 /** The textures in turn for the pictures drawn whole, and for the sharp pictures: the one shown, the one it comes in
  * over (`present`), and the one drawn into next. */
 const PICTURE_TURNS = 3;
@@ -98,6 +94,9 @@ interface Pic { t: Texture; x: number; y: number; w: number; h: number; look: st
 function picOf(t: Texture, cam: Camera, k: number, look: string): Pic {
   return { t, x: -cam.ox / cam.s, y: -cam.oy / cam.s, w: t.w / k / cam.s, h: t.h / k / cam.s, look, mipped: false };
 }
+/** The last picture of the map drawn (`MapView.picture`): its pixels (RGBA, rows from the top) and the box of the
+ * canvas it covers now (css px: x, y, w, h). */
+export interface MapPicture { w: number; h: number; data: Uint8Array; box: [number, number, number, number] }
 /** The share by which a picture shown at the size it was drawn may seem smaller by rounding alone (`compose`). */
 const ROUNDED = 1e-6;
 /** How often a frame drawn without a program not made yet looks whether it is made, ms (`drawWhenMade`). */
@@ -114,7 +113,7 @@ export interface GpuLayer {
   prepare(gpu: Gpu, ox: number, oy: number, s: number, d: number, seen: number, w: number, h: number, now: number, waiting: string[], clip?: number[]): void;
   draw(p: Pass): void;
   under(gpu: Gpu, s: number, seen: number): Draw['binds'];
-  /** How long until what the layer draws moves again, ms (none: it holds still): the map is drawn anew by then (`layerSoon`). */
+  /** The period, ms, at which what the layer draws moves in real time (none: it holds still): the map is drawn anew at it (`betweenSoon`). */
   moving?(): number | null;
 }
 
@@ -200,23 +199,17 @@ export class MapView {
   private windowGot: GroundWindow | null = null;
   private classes: Texture | null = null;
   private seen = '';
-  /** The share of the screen's pixels along each axis the map is drawn at, the time the last timed frame would have
-   * taken the GPU at the screen's pixels, ms, whether a frame is being timed, the texture the map is drawn into below the screen's
-   * pixels; and the timer of the sharp picture drawn once the view rests, the tiles of it left to draw (none: it is not
-   * being drawn), and the texture it is drawn into. */
-  private scale = 1;
+  /** The share of the screen's pixels along each axis the map is drawn at, and the time a frame would take the GPU at the
+   * screen's pixels (pace.ts). */
+  private pace = new Pace();
   /** Told the share the map is drawn at whenever it changes. */
   onScale: () => void = () => {};
-  private fullMs = 0;
+  /** Whether a frame is being timed. */
   private timing = false;
-  /** The times of the last frames timed, at the screen's pixels, ms (`time`). */
-  private timedMs: number[] = [];
   /** The textures the map drawn whole goes into, by turns (`spare`): the one shown last, and the one it comes in over,
    * stay whole while the next is drawn. */
   private pictures: (Texture | null)[] = Array(PICTURE_TURNS).fill(null);
-  /** The textures a fade under way is caught into by turns, as the screen shows it (`frameFades`). */
-  private blends: (Texture | null)[] = [null, null];
-  /** The last picture shown whole on the screen (of `pictures`, the sharp picture, or a fade caught: `frameFades`) and the camera and look it was drawn with,
+  /** The last picture shown whole on the screen (of `pictures` or the sharp picture) and the camera and look it was drawn with,
    * which a moving view shows moved (`showMoved`); when the view last moved, ms, and the timer that draws the map anew
    * once the view rests. */
   private last: Pic | null = null;
@@ -245,15 +238,18 @@ export class MapView {
   private aroundFor = '';
   /** What the screen showed that the next picture drawn whole comes in over (`present`): what a moving view showed
    * last (`showMoved`), or the last picture where the next draws what it went without (`fadeNext`); and the pictures
-   * the last comes in over and when it began. */
+   * the last comes in over and when it began. (A world's frame is not one of them: its numbers blend, between.ts.) */
   private fadeFrom: Pic[] | null = null;
   private fade: { from: Pic[]; at: number; ms: number; even: boolean } | null = null;
-  /** How long the next fade begun takes, ms, and whether it changes at an even pace (a world's frames, which follow
-   * one another) rather than easing in and out (`frameFades`). */
-  private nextFade = { ms: FADE_MS, even: false };
-  /** When the world's last frame came, ms (`frameFades`). */
-  private frameAt = -Infinity;
   private fadeFrame = 0;
+  /** How long the next fade begun takes, ms, and whether it changes at an even pace (a keyframe of the world's blend)
+   * rather than easing in and out (`keyframe`). */
+  private nextFade = { ms: FADE_MS, even: false };
+  /** The share of the blend between the world's frames (between.ts) the map shows, as the last keyframe drawn; the world's
+   * frames it was set for (`between.frames`), and the timer that draws the next keyframe (`betweenSoon`). */
+  private keyShare = 1;
+  private keysFor = -1;
+  private keyTimer = 0;
   private movedAt = -Infinity;
   /** When the map was last drawn anew as the view moves, or the view began to move, ms (`MOVE_REDRAW_MS`), and whether
    * the card has drawn it. */
@@ -263,11 +259,9 @@ export class MapView {
   private sharpTimer = 0;
   /** Whether the GPU's picture is to be drawn anew at the next frame. */
   private gpuDue = false;
-  /** The timer of the next frame of the flow's signs (`flowSoon`), of the flames (`fireSoon`) and of the layer's moves
-   * (`layerSoon`). */
+  /** The timer of the next frame of the flow's signs (`flowSoon`), and of the flames (`fireSoon`). */
   private flowTimer = 0;
   private fireTimer = 0;
-  private layerTimer = 0;
   private sharpening: Sharpening | null = null;
   /** The sharp picture shown last, and the textures sharp pictures are drawn into by turns (`spare`). */
   private sharp: Texture | null = null;
@@ -309,6 +303,7 @@ export class MapView {
     cv.before(c);
     this.gpuCv = c;
     this.resize();
+    between.paced = () => this.betweenSoon();
     const restored = () => { this.stopPictures(); this.timing = false; this.sharpOf = ''; this.last = this.whole = this.fadeFrom = this.fade = null; this.rings = RINGS.map(() => null); this.land?.tiles.lost(); this.fire?.stop(null); detailLost(); this.invalidate(); };
     this.ready = Promise.resolve(openGpu(c, restored)).then(g => {
       this.gpu = g;
@@ -322,7 +317,7 @@ export class MapView {
     /** The pointer that paints (-1: none), and where it is; the finger that waits to paint (`TOUCH_PAINT_MS`). */
     let painter = -1, painterAt = { x: 0, y: 0 };
     let touch: { id: number; x: number; y: number; moved: number; timer: number } | null = null;
-    const at = (e: { offsetX: number; offsetY: number }): [number, number] => [(e.offsetX - this.cam.ox) / this.cam.s, (e.offsetY - this.cam.oy) / this.cam.s];
+    const at = (e: { offsetX: number; offsetY: number }) => this.placeAt(e.offsetX, e.offsetY);
     this.painterMoved = () => { if (painter >= 0) this.paint?.move(...at({ offsetX: painterAt.x, offsetY: painterAt.y })); };
     const stopPainting = () => { if (painter >= 0) { painter = -1; this.paint?.end(); } };
     /** The finger that waited paints from where it went down, or, where the tool takes no stroke, moves the map. */
@@ -450,12 +445,24 @@ export class MapView {
 
   /** The place in the middle of the part of the map the controls leave free, squares. */
   sightAt(): [number, number] {
-    const [top, right, bottom, left] = this.covered, x = (left + this.cv.clientWidth - right) / 2, y = (top + this.cv.clientHeight - bottom) / 2;
-    return [(x - this.cam.ox) / this.cam.s, (y - this.cam.oy) / this.cam.s];
+    const [top, right, bottom, left] = this.covered;
+    return this.placeAt((left + this.cv.clientWidth - right) / 2, (top + this.cv.clientHeight - bottom) / 2);
   }
 
+  /** The last picture of the map drawn, read back from the card (the GPU's canvas itself is cleared once shown); null:
+   * none. */
+  async picture(): Promise<MapPicture | null> {
+    const p = this.last, gpu = this.gpu, { s, ox, oy } = this.cam;
+    if (!p || !gpu) return null;
+    const box: MapPicture['box'] = [ox + p.x * s, oy + p.y * s, p.w * s, p.h * s];
+    return { w: p.t.w, h: p.t.h, data: await gpu.read(p.t), box };
+  }
+
+  /** The place under css px (x, y) of the map's canvas, squares. */
+  placeAt(x: number, y: number): [number, number] { return [(x - this.cam.ox) / this.cam.s, (y - this.cam.oy) / this.cam.s]; }
+
   /** The share of the screen's pixels along each axis the map is drawn at now. */
-  get drawnAt(): number { return this.scale; }
+  get drawnAt(): number { return this.pace.share; }
 
   /** Draw the map anew at the next frame, on the GPU and over it. */
   invalidate(): void { this.gpuDue = true; this.redraw(); }
@@ -548,9 +555,10 @@ export class MapView {
     // meanwhile: the camera did not move), it is left to finish, and the frame stays due till it is whole (`sharpen`):
     // tiles that come one after another never keep the map from getting sharp.
     const viewed = this.viewKey(xs);
-    const held = this.scale < 1 && !this.asked.length && (this.sharpening?.key === viewed || (this.resting && this.restOf === viewed));
+    const held = this.pace.share < 1 && !this.asked.length && (this.sharpening?.key === viewed || (this.resting && this.restOf === viewed));
     const now = performance.now(), moving = now - this.movedAt < MOVE_REST_MS && this.last?.look === this.lookKey();
     this.hold(moving);
+    if (!held && this.gpuDue) between.unpin();
     if (held) { /* (stays due) */ } else if (this.gpu && this.gpuDue && moving) {
       // The view moves: on a fast card the map drawn anew whenever the card is free (`MOVE_DRAW_SHARE`); else the last
       // picture moved with it, over those of the area about it (the widest lowest) and of the whole map, at every
@@ -558,7 +566,7 @@ export class MapView {
       // card is free, every `MOVE_REDRAW_MS`, or at once where none of them covers the view sharp enough (a zoom out
       // past them); and the map drawn anew once the view rests.
       const pics = [this.whole, ...[...this.rings].reverse(), this.last];
-      const fast = this.scale >= 1 && this.timedMs.length > 0 && this.fullMs <= MOVE_DRAW_SHARE * FRAME_BUDGET_MS;
+      const fast = this.pace.share >= 1 && this.pace.known && this.pace.fullMs <= MOVE_DRAW_SHARE * FRAME_BUDGET_MS;
       // (One drawn on its cadence goes though the card still draws the frames shown moved, which are cheap: so it comes
       // on a card that is never quite free as the view moves; but never before the last one drawn anew is whole.)
       const due = this.movedDrawn && (now - this.movedDrawAt >= MOVE_REDRAW_MS || (!this.gpu.busy && !this.coversView(pics, xs)));
@@ -576,12 +584,11 @@ export class MapView {
       clearTimeout(this.sharpTimer);
       this.resting = false;
       this.sharpening = null;
-      if (this.land) this.land.flowAt = null;
       // A view whose sharp picture is whole (the world stepped, a tile came: the camera did not move) is drawn sharp
       // again over it, so a playing world's map stays sharp on a slow card; else the frame is drawn whole first.
       // (A frame that draws with programs the last went without may cost far more than the last one timed: it is
       // drawn whole at fewer pixels first, and timed, as a frame after the ground's detail came is, `sendDetail`.)
-      const again = this.scale < 1 && this.sharpOf === viewed && !this.asked.length && !this.wentWithout;
+      const again = this.pace.share < 1 && this.sharpOf === viewed && !this.asked.length && !this.wentWithout;
       timed('draw', () => (again ? this.sharpenSoon(xs, this.drawnDpr()) : this.drawGpu(this.gpu!, xs, this.drawnDpr())));
     }
     this.overlay?.(ctx, ox, oy, s);
@@ -605,10 +612,11 @@ export class MapView {
    * one as the view at rest (on a fast card, `MOVE_DRAW_SHARE`), shown at once. */
   private drawGpu(gpu: HeldGpu, xs: number[], d: number, moving: 'quick' | 'whole' | null = null): void {
     const { cam: { s, ox, oy } } = this, W = this.gpuCv!.width, H = this.gpuCv!.height, quick = moving === 'quick';
-    const r = quick ? this.moveScale() : this.scale, k = d * r, tw = Math.max(1, Math.round(W * r)), th = Math.max(1, Math.round(H * r));
+    const r = quick ? this.moveScale() : this.pace.share, k = d * r, tw = Math.max(1, Math.round(W * r)), th = Math.max(1, Math.round(H * r));
     // (Drawn into a texture at the screen's pixels too, so a moving view can show it moved, `showMoved`.)
     const picture = this.spare(gpu, this.pictures, tw, th);
     const waiting: string[] = [];
+    this.keyframe();
     // (A frame drawn whole is timed on the card, one at a time: `time`.)
     const timer = quick || this.timing ? null : gpu.timer();
     if (timer) this.timing = true;
@@ -645,7 +653,7 @@ export class MapView {
     this.drawWhenMade(gpu, waiting);
     this.flowSoon();
     this.fireSoon();
-    this.layerSoon();
+    this.betweenSoon();
   }
 
   /** Draw the map anew once the programs `waiting` that the frame just drawn went without are made (looked at every
@@ -668,9 +676,41 @@ export class MapView {
   private flowSoon(): void {
     clearTimeout(this.flowTimer);
     const v = this.view();
-    if (document.hidden || this.scale < 1 || !this.land?.flowing(v.x, v.y, v.w, v.h, this.cellM / (v.s * this.drawnDpr()))) return;
+    if (document.hidden || this.pace.share < 1 || !this.land?.flowing(v.x, v.y, v.w, v.h, this.cellM / (v.s * this.drawnDpr()))) return;
     const step = 1000 / FLOW_FPS;
     this.flowTimer = window.setTimeout(() => this.invalidate(), step - (performance.now() % step) + 1);
+  }
+
+  /** The keyframe of the world's blend (between.ts) the map shows from now on: the next where it is due, and the picture
+   * that follows comes in over the last by an even fade till the clock reaches its share (`nextFade`). A new frame of the
+   * world starts the blend at share 0 (what the screen shows) or, where it is shown at once, at 1. The number of keyframes
+   * a blend has (`keyCount`) is set here from what a whole draw costs. */
+  private keyframe(): void {
+    if (this.keysFor !== between.frames) { this.keysFor = between.frames; this.keyShare = between.running() ? 0 : 1; }
+    between.setKeys(this.keyCount());
+    const next = between.nextKey(this.keyShare);
+    if (next && next.wait <= 0) { this.keyShare = next.share; this.nextFade = { ms: next.ms, even: true }; this.fadeNext(); }
+    between.show(this.keyShare >= 1 && !between.running() ? null : this.keyShare);
+  }
+
+  /** How many keyframes a blend has: as many as the card draws whole in `KEY_BUDGET` of the time it takes (at most
+   * `KEYS_MOST`); one (the latest frame, come in over the frame before by an even fade) where the map is drawn at fewer
+   * pixels than the screen's, or no draw has been timed yet. */
+  private keyCount(): number {
+    if (this.pace.share < 1 || !this.pace.known) return 1;
+    return Math.min(KEYS_MOST, Math.max(1, Math.floor((KEY_BUDGET * between.length()) / Math.max(this.pace.fullMs, 1))));
+  }
+
+  /** Draw the next keyframe of the world's blend when its time comes (between.ts `nextKey`), or the layer's next step
+   * where it moves in real time (`GpuLayer.moving`: a gait), whichever is sooner: the one timer of every timed layer. The
+   * page is seen and, for the layer's moves, the map is drawn at the screen's own pixels. */
+  private betweenSoon(): void {
+    clearTimeout(this.keyTimer);
+    if (document.hidden) return;
+    const next = this.keysFor === between.frames ? between.nextKey(this.keyShare) : null;
+    const step = this.pace.share < 1 ? null : this.layer?.moving?.() ?? null;
+    const wait = Math.min(next ? next.wait + 1 : Infinity, step === null ? Infinity : step - (performance.now() % step) + 1);
+    if (wait < Infinity) this.keyTimer = window.setTimeout(() => this.invalidate(), wait);
   }
 
   /** Draw the map again when the flames next move (`FIRE_FPS`), while the world plays, a fire burns in view, the page
@@ -678,18 +718,9 @@ export class MapView {
   private fireSoon(): void {
     clearTimeout(this.fireTimer);
     const b = this.fire?.flames, v = this.view();
-    if (!b || !this.playing || document.hidden || this.scale < 1 || b[2] <= v.x || b[0] >= v.x + v.w || b[3] <= v.y || b[1] >= v.y + v.h) return;
+    if (!b || !this.playing || document.hidden || this.pace.share < 1 || b[2] <= v.x || b[0] >= v.x + v.w || b[3] <= v.y || b[1] >= v.y + v.h) return;
     const step = 1000 / FIRE_FPS;
     this.fireTimer = window.setTimeout(() => this.invalidate(), step - (performance.now() % step) + 1);
-  }
-
-  /** Draw the map again when what its layer draws next moves (`GpuLayer.moving`), while the page is seen and the map is
-   * drawn at the screen's own pixels. */
-  private layerSoon(): void {
-    clearTimeout(this.layerTimer);
-    const ms = this.layer?.moving?.() ?? null;
-    if (ms === null || document.hidden || this.scale < 1) return;
-    this.layerTimer = window.setTimeout(() => this.invalidate(), ms - (performance.now() % ms) + 1);
   }
 
   /** The view the map is drawn in, as text: the camera, the canvas, the copies and the look. */
@@ -729,8 +760,10 @@ export class MapView {
     const gpu = this.gpu, W = this.gpuCv!.width, H = this.gpuCv!.height, tiles = this.tilesOf(W, H);
     if (!gpu) return;
     if (this.sharp?.w !== W || this.sharp.h !== H) this.sharpOf = '';
-    // All the sharp picture's tiles show the flow's signs where they stood as it began.
-    if (this.land) this.land.flowAt = performance.now();
+    // All the sharp picture's tiles show one moment: the flow's signs where they stood and the world's frames at the
+    // keyframe it began at.
+    this.keyframe();
+    between.pin();
     // What the layer works out before its draws holds for the whole view, so it is worked out once for all the tiles
     // (a new frame stops them); a program it goes without is waited for as a whole frame's is (`drawWhenMade`).
     const { cam: { s, ox, oy } } = this, waiting: string[] = [];
@@ -828,10 +861,11 @@ export class MapView {
   }
 
   /** Show the last picture drawn: where `from` is given (what the screen showed before it), it comes in over that in
-   * the time `nextFade` asks (`FADE_MS` but for a world's frames), a frame at a time; a fade under way goes on from
+   * the time `nextFade` asks (`FADE_MS` but for a keyframe of the world's blend), a frame at a time; a fade under way goes on from
    * what it came in over. */
   private present(gpu: Gpu, from: Pic[] | null): void {
-    if (from?.length && !this.fade) { this.fade = { from, at: performance.now(), ...this.nextFade }; this.nextFade = { ms: FADE_MS, even: false }; }
+    if (from?.length && !this.fade) this.fade = { from, at: performance.now(), ...this.nextFade };
+    this.nextFade = { ms: FADE_MS, even: false };
     cancelAnimationFrame(this.fadeFrame);
     const paint = () => {
       const look = this.lookKey(), last = this.last;
@@ -855,7 +889,7 @@ export class MapView {
    * `SHARPEN_MS` on the GPU (by the time a whole frame at the screen's pixels took) and no less than `TILE_LEAST` px a
    * side: so no draw holds the card long. */
   private tilesOf(w: number, h: number): number[][] {
-    const side = Math.max(TILE_LEAST, Math.floor(Math.sqrt((SHARPEN_MS / Math.max(this.fullMs, SHARPEN_MS)) * w * h))), tiles: number[][] = [];
+    const side = Math.max(TILE_LEAST, Math.floor(Math.sqrt((SHARPEN_MS / Math.max(this.pace.fullMs, SHARPEN_MS)) * w * h))), tiles: number[][] = [];
     for (let y = 0; y < h; y += side) for (let x = 0; x < w; x += side) tiles.push([x, y, Math.min(side, w - x), Math.min(side, h - y)]);
     return tiles;
   }
@@ -961,26 +995,6 @@ export class MapView {
     return pool[i]!;
   }
 
-  /** The world's next frame, which comes `gapMs` after this one at the speed asked, comes in over the last at an even
-   * pace in nearly that time (`FRAME_FADE_SHARE`, no more than the time since the last frame came, and no less than
-   * `FADE_MS`): a slow world changes smoothly from month to month. */
-  frameFades(gapMs: number): void {
-    const now = performance.now(), since = now - this.frameAt;
-    this.frameAt = now;
-    this.nextFade = { ms: Math.max(FADE_MS, FRAME_FADE_SHARE * Math.min(gapMs, since, FRAME_FADE_MOST_MS)), even: true };
-    // A fade still under way (the card drew the last frame late) is caught as the screen shows it now, into a picture
-    // of its own, which the next frame comes in over: the map never jumps to the end of a fade.
-    const gpu = this.gpu, f = this.fade, last = this.last, look = this.lookKey();
-    if (gpu && f && last?.look === look) {
-      const t = this.spare(gpu, this.blends, this.gpuCv!.width, this.gpuCv!.height);
-      this.compose(gpu, [...f.from.filter(p => p.look === look), last], this.faded(), t);
-      gpu.submit();
-      this.fade = null;
-      this.last = picOf(t, this.cam, this.drawnDpr(), look);
-    }
-    this.fadeNext();
-  }
-
   /** Draw the map and the layer over it into texture `t` with camera `cam`, `k` of its pixels a css pixel, its detail
    * (the ground's and the plants') chosen as on a screen of `seen` px a css pixel, inside `clip` (x, y, w, h px) where
    * given; false where a program it needs is not made yet (then it is drawn without it). The layer is decided for this
@@ -1023,12 +1037,13 @@ export class MapView {
     gpu.submit();
     // A frame that came due meanwhile is drawn now, over this picture.
     if (!job.tiles.length && this.gpuDue) this.redraw();
+    if (!job.tiles.length) this.betweenSoon();
     // The time the whole picture took the GPU is that of a frame at the screen's pixels: the next one's tiles are
     // sized by it (`sharpenSoon`), as the frames drawn whole are timed (`time`).
     const t0 = performance.now(), last = !job.tiles.length;
     gpu.done().then(() => {
       job.ms += performance.now() - t0;
-      if (last) this.fullMs = job.ms; else nextFrame(() => this.sharpen(job));
+      if (last) this.pace.take(job.ms); else nextFrame(() => this.sharpen(job));
     });
   }
 
@@ -1094,33 +1109,26 @@ export class MapView {
     });
   }
 
-  /** The time the flames stand at, ms: while one picture is drawn in tiles, the one it began at (as the flow's signs). */
-  private fireTime(): number { return this.land?.flowAt ?? performance.now(); }
+  /** The time the flames stand at, ms: while one picture is drawn in tiles, the one it began at (the clock's, between.ts). */
+  private fireTime(): number { return between.now().ms; }
 
   /** The share of the screen's pixels along each axis the map is drawn anew at as the view moves (`quick`): the most
    * at which the last frames timed would take the card `MOVE_DRAW_SHARE` of `FRAME_BUDGET_MS`, so a frame that follows
    * the view never waits long for it; no more than the screen's pixels, no less than `QUICK_SCALE` (also where none
    * was timed). */
   private moveScale(): number {
-    const fits = this.timedMs.length ? Math.sqrt((MOVE_DRAW_SHARE * FRAME_BUDGET_MS) / Math.max(this.fullMs, 1e-9)) : 0;
+    const fits = this.pace.known ? Math.sqrt((MOVE_DRAW_SHARE * FRAME_BUDGET_MS) / Math.max(this.pace.fullMs, 1e-9)) : 0;
     return Math.min(Math.max(fits, QUICK_SCALE), 1);
   }
 
   /** Take the time of the frame `timer` timed (`drawGpu`, one at a time), drawn at `r` of the screen's pixels along
-   * each axis, and from the mean of the last `TIMED_FRAMES` the share the next frames are drawn at: the largest of
-   * `SCALES` at which a frame would meet `FRAME_BUDGET_MS` (a larger one than now within `SCALE_UP_SHARE` of it, so the
-   * share does not flip between two), else the least. */
+   * each axis: the share the next frames are drawn at is chosen by it (pace.ts). */
   private time(timer: { end(): Promise<number | null> }, r: number): void {
     timer.end().then(ms => {
       this.timing = false;
       if (ms === null) return;
       spend('gpu', ms); spend('gpu n', 1);
-      this.timedMs.push(ms / (r * r));
-      if (this.timedMs.length > TIMED_FRAMES) this.timedMs.shift();
-      this.fullMs = this.timedMs.reduce((a, b) => a + b, 0) / this.timedMs.length;
-      const was = this.scale;
-      this.scale = SCALES.find(k => this.fullMs * k * k <= FRAME_BUDGET_MS * (k > was ? SCALE_UP_SHARE : 1)) ?? SCALES[SCALES.length - 1];
-      if (this.scale !== was) this.onScale();
+      if (this.pace.time(ms, r, performance.now())) this.onScale();
     });
   }
 

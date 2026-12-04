@@ -9,6 +9,8 @@ import { Draw, Format, Gpu, Pass, Texture, Uniforms, notMade } from './gpu';
 import { Kinds, PLANES_DOWN, half, patchLayer } from './canopy';
 import { BOX_STEPS, BOX_STEPS_FELLED, FELL_REACH, LATTICES, REACH, ROWS_MOST, STAND, STANDS } from './lattices';
 import { groundDetail } from './detail';
+import { between } from './between';
+import { laidBefore, sideBySide } from './kinds_before';
 
 /** Of the uniforms of cover.wgsl (`Cover`) and of cover_field.wgsl (`CoverLook`), four-wide members. */
 const COVER_VEC4S = 4 + 3 * LATTICES.length, LOOK_VEC4S = 3;
@@ -34,11 +36,18 @@ export interface Marks { rect: number[]; mpp: number; seenMpp: number; at: [numb
 /** The cover on the GPU: the kinds' table and the field, sent once a frame of the world. */
 export class CoverMarks {
   private kinds: Kinds | null = null;
+  /** The kinds of the frame before (the latest frame's before it turned), which the marks blend from (kinds_before.ts). */
+  private before: Kinds | null = null;
   private tableTex: Texture | null = null;
   private fieldTex: Texture | null = null;
-  /** The field as the GPU takes it, 16-bit floats (kept from frame to frame: the GPU's copy after a lost context). */
+  /** The field as the GPU takes it, 16-bit floats: the latest frame's layers, then the frame before's (kept from frame to
+   * frame: the GPU's copy after a lost context). */
   private halves: Uint16Array | null = null;
   private due = false;
+  /** The frame the cover was last set for (`between.frames`), and whether the latest field is to become the frame before
+   * when it is next sent (a frame arrived since). */
+  private frameSeen = -1;
+  private turnDue = false;
   /** The marks decided this frame (`prepare`): the bindings the cover draws with; the textures they are in, one for
    * each of their words; and the texture of the cells whose marks reach each cell. */
   private decided: Draw['binds'] | null = null;
@@ -58,9 +67,13 @@ export class CoverMarks {
 
   /** Read the cover from `k`; none: no cover is drawn. */
   set(k: Kinds | null): void {
+    const turned = this.frameSeen !== between.frames;
+    if (turned) this.before = this.kinds;
     this.kinds = k;
     this.due = true;
     this.version++;
+    this.turnDue ||= turned;
+    this.frameSeen = between.frames;
   }
 
   /** Of each lattice, 1 where a pixel of the screen takes `mpp` m and its widest marks take enough pixels to show as
@@ -72,20 +85,27 @@ export class CoverMarks {
   /** Send what waits to the GPU. */
   private upload(gpu: Gpu): void {
     if (!this.due && this.fieldTex) return;
-    const k = this.kinds, w = k?.w ?? 1, h = k?.h ?? 1, tw = (k?.cols ?? 1) * w, th = Math.min(k?.planes.count ?? 1, PLANES_DOWN) * h, layers = k?.field.layers ?? patchLayer(1);
-    if (this.fieldTex?.w !== w || this.fieldTex.h !== h || this.fieldTex.layers !== layers || this.tableTex?.w !== tw || this.tableTex.h !== th) {
+    const k = this.kinds, w = k?.w ?? 1, h = k?.h ?? 1, tw = 2 * (k?.cols ?? 1) * w, th = Math.min(k?.planes.count ?? 1, PLANES_DOWN) * h, layers = k?.field.layers ?? patchLayer(1);
+    if (this.fieldTex?.w !== w || this.fieldTex.h !== h || this.fieldTex.layers !== 2 * layers || this.tableTex?.w !== tw || this.tableTex.h !== th) {
       if (this.tableTex) gpu.drop(this.tableTex);
       if (this.fieldTex) gpu.drop(this.fieldTex);
       this.tableTex = gpu.texture('cover', tw, th, 'rgba32float');
-      this.fieldTex = gpu.texture('cover', w, h, 'rgba16float', layers);
+      this.fieldTex = gpu.texture('cover', w, h, 'rgba16float', 2 * layers);
     }
     if (k) {
-      gpu.write(this.tableTex!, k.table);
-      const d = k.field.data;
-      if (this.halves?.length !== d.length) this.halves = new Uint16Array(d.length);
-      for (let i = 0; i < d.length; i++) this.halves[i] = half(d[i]);
-      gpu.write(this.fieldTex!, this.halves);
+      // The kinds' table of the latest frame, then that of the frame before beside it (mark.wgsl `kind`).
+      const laid = laidBefore(this.before, k);
+      gpu.write(this.tableTex!, sideBySide(laid.latest, laid.before, 4 * k.cols * w));
+      // The frame before lies after the latest's layers (cover_field.wgsl `field_layers`): the latest as it was where a frame
+      // arrived since, else as it stood; the latest itself where there was none.
+      const d = k.field.data, was = this.halves, whole = new Uint16Array(2 * d.length);
+      for (let i = 0; i < d.length; i++) whole[i] = half(d[i]);
+      if (was?.length === whole.length) whole.set(was.subarray(this.turnDue ? 0 : d.length, this.turnDue ? d.length : 2 * d.length), d.length);
+      else whole.copyWithin(d.length, 0, d.length);
+      this.halves = whole;
+      gpu.write(this.fieldTex!, whole);
     }
+    this.turnDue = false;
     this.due = false;
   }
 

@@ -1,4 +1,4 @@
-// uses: draw.wgsl ragged.wgsl water.wgsl style.wgsl land.wgsl rock.wgsl
+// uses: draw.wgsl ragged.wgsl water.wgsl style.wgsl land.wgsl between.wgsl rock.wgsl
 // The ground's fine height and standing liquid over a window of the world, a texel each, for the page to read back
 // (web/src/map.ts `groundWindow`, the Ground look's accessor for the tools that draw over the map on a GPU of their own:
 // the waves). Red and green: the height as a 16-bit number, to 0.0625 m, over `HEIGHT_MIN_M`; blue: the depth of the

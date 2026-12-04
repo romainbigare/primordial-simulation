@@ -1,4 +1,4 @@
-// uses: draw.wgsl water.wgsl flame.wgsl splash.wgsl noise3.wgsl blast.wgsl shock.wgsl ground_window.wgsl
+// uses: draw.wgsl water.wgsl flame.wgsl splash.wgsl noise3.wgsl shower.wgsl shock.wgsl ground_window.wgsl
 // The Meteor shower over the map (web/src/brush-meteor.ts, meteor.ts), drawn on a canvas of its own while bodies fall
 // or what they left still shows, as a camera in the air sees it. All of it is made here from noise, fixed to the world
 // (its places in m), so nothing slides as the view moves. Light is worked in linear light and the sun is the map's own
@@ -15,65 +15,22 @@
 // The map's angled view draws a point z m above the ground `MAP_VIEW.y` z north of it: a cloud rises up the screen.
 // Nothing here covers the whole view: the ground always shows through (`COVER_MOST`).
 
-struct Shower {
-  // The origin of the draw, m from the map's corner (a whole multiple of 1024), the metres a pixel takes, the time, s.
-  frame: vec4f,
-  // The world's point under the first pixel, m from the origin; how many bodies fall and how many landed.
-  corner: vec4f,
-  // The wind, m/s east and south; the height of the view, m.
-  wind: vec4f,
-  // Of each body falling: where its head is drawn, m from the origin, its radius, m, and the share of its fall done;
-  // where the top of its trail is drawn, m from the origin, its whole fall, s, and its own number; where the shadows of
-  // its head and of the top of its trail fall on the ground, m from the origin.
-  head: array<vec4f, 8>,
-  tail: array<vec4f, 8>,
-  shadow: array<vec4f, 8>,
-  // Of each landing: where, m from the origin, its crater's radius, m, and its age, s; whether in liquid (1) or not
-  // (0), how strong what it left still is (0..1), and its own number.
-  hit: array<vec4f, 8>,
-  state: array<vec4f, 8>,
-  // The ground window over the view (web/src/map.ts `groundWindow`): its west, north, width and height, m (width 0: none).
-  fine: vec4f,
-}
-@group(0) @binding(2) var<uniform> shower: Shower;
 // The ground's fine height (red, green), and the depth of the liquid standing on it (blue), over the window `shower.fine`
 // (lib/ground_window.wgsl), where the shock's band reads the land it runs over (`terrain_of`).
 @group(0) @binding(7) var fine_tex: texture_2d<f32>;
+// The clouds and their shadows of all the landings, premultiplied, linear, drawn by cloud.wgsl over the canvas at a share of
+// its pixels, and how they are read between texels.
+@group(0) @binding(8) var cloud_tex: texture_2d<f32>;
+@group(0) @binding(9) var cloud_sampler: sampler;
 
-const NOISE_K = 1301;
 // Of all drawn here, no pixel is covered more than this, and than the second in a view inside a blast: the ground
 // shows through.
 const COVER_MOST = 0.93; const NEAR_MOST = 0.45;
-// The cloud's shadow on the ground is this dark at its densest.
-const SHADOW_DARK = 0.5;
-// The light of the sun and of the sky on a cloud lit flat (`LIGHT`, as the map lights flat ground), linear.
-const SUN_RGB = vec3f(1.0, 0.96, 0.9); const SKY_RGB = vec3f(0.55, 0.62, 0.75); const SKY_SHARE = 0.35;
 // What the clouds reflect, linear: the soot of a fireball, dust, a body's fresh smoke, its old smoke, white spray and steam.
 const SOOT_RGB = vec3f(0.035, 0.03, 0.027); const DUST_RGB = vec3f(0.2, 0.16, 0.12); const TRAIL_RGB = vec3f(0.26, 0.24, 0.21);
 const TRAIL_OLD_RGB = vec3f(0.36, 0.36, 0.37); const SPRAY_RGB = vec3f(0.8, 0.82, 0.84); const STEAM_RGB = vec3f(0.72, 0.74, 0.77);
 // The ionised streak and the flash, linear.
 const ION_RGB = vec3f(0.55, 0.75, 1.0); const FLASH_RGB = vec3f(1.0, 0.85, 0.65);
-
-// Octaves of gradient noise at `q` (cells), each twice finer and half as strong, turned from the last, `oct` of them:
-// its value (-1..1 about) and its slope (per cell of `q`). No warp and no threshold: billows soft at every size.
-const TURN = mat2x2f(1.6, -1.2, 1.2, 1.6);
-fn fbm(q: vec2f, k: i32, oct: i32) -> vec3f {
-  var m = mat2x2f(1.0, 0.0, 0.0, 1.0);
-  var s = vec3f(0.0);
-  var a = 0.55;
-  for (var i = 0; i < rolled(oct); i++) {
-    let n = noise(m * q + vec2f(3.1, 1.7) * f32(i), k + i);
-    s += vec3f(a * n.x, a * (transpose(m) * n.yz));
-    m = TURN * m;
-    a *= 0.5;
-  }
-  return s;
-}
-
-// The octaves that show of noise whose cells are `size` m, seen at `e` m a pixel (the finest no less than 3 pixels), at
-// most `OCTAVES_MOST`.
-const OCTAVES_MOST = 6;
-fn octaves_of(size: f32, e: f32) -> i32 { return clamp(i32(log2(max(size / (3.0 * e), 1.0))) + 1, 1, OCTAVES_MOST); }
 
 // The light a cloud of reflectance `albedo` sends back where its surface's normal is `n` (a unit vector, east, south,
 // up), linear: the sun's (Lambert, 1 on flat ground) and the sky's.
@@ -88,9 +45,6 @@ fn dome_normal(d: vec2f, slope: vec2f, bumps: f32) -> vec3f {
   let dd = d / max(1.0, length(d));
   return normalize(vec3f(dd - bumps * slope, sqrt(max(1.0 - dot(dd, dd), 0.04))));
 }
-
-// Over `under`, premultiplied: `over` (premultiplied) on top.
-fn over(top: vec4f, under: vec4f) -> vec4f { return top + (1.0 - top.a) * under; }
 
 // What one thing drawn gives a pixel: light it gives off (linear, added) and what it covers (premultiplied, linear).
 struct Seen { light: vec3f, cover: vec4f }
@@ -175,56 +129,31 @@ fn falling(p: vec2f, k: i32, e: f32, time: f32) -> Seen {
   return out;
 }
 
-// The landing `k` on land or in liquid at `p`, seen at `e` m a pixel at time `time`.
+// The landing `k` on land or in liquid at `p`, seen at `e` m a pixel at time `time`, but for its cloud and the cloud's shadow
+// (cloud.wgsl, drawn at fewer pixels).
 // The flash: its light at the strike for e^-(t / `FLASH_S`), a glow `FLASH_RADII` crater radii wide (the bloom over the
 // whole view is the Jolt's, jolt.ts).
 const FLASH_S = 0.06; const FLASH_RADII = 1.2;
-// The fireball: its heat cools by e^-(t / `BALL_COOL_S`), s; soot fills it over `SOOT_S` s; the fire on the ground lights
-// the cloud from below for e^-(t / `UNDER_LIT_S`), s (lib/blast.wgsl).
-const BALL_COOL_S = 0.8; const SOOT_S = 1.6; const UNDER_LIT_S = 4.0;
-// The cloud lasts this long, s, thinning out from `CLOUD_FADE` of it; a view no taller than `NEAR_RADII` crater radii sees it
-// thin faster (the camera is in it), down to `NEAR_COVER` of its cover.
-const CLOUD_S = 40.0; const CLOUD_FADE = 0.35; const NEAR_RADII = 10.0; const NEAR_COVER = 0.3; const NEAR_LIGHT = 0.12;
 fn landing(p: vec2f, k: i32, e: f32, time: f32) -> Seen {
   var out = Seen(vec3f(0.0), vec4f(0.0));
-  let c = shower.hit[k];
-  let s = shower.state[k];
-  let rc = c.z;
-  let age = c.w;
-  let wet = s.x > 0.5;
-  let strong = s.y;
-  let seed = i32(s.z);
-  let rel = p - c.xy;
-  let d = length(rel) / rc;
-  // How near the eye stands: a view only a few crater radii tall is in the cloud, which thins faster about it, and
-  // whose light is held to `NEAR_LIGHT` of what it is from afar (the eye's exposure).
-  let near = clamp(shower.wind.z / (NEAR_RADII * rc), 0.0, 1.0);
-  let exposure = mix(NEAR_LIGHT, 1.0, near * near);
+  let l = landing_of(k);
+  let rel = p - shower.hit[k].xy;
+  let d = length(rel) / l.rc;
   // The flash.
-  let size = min(sqrt(rc / 300.0), 1.5);
-  out.light += FLASH_RGB * 2.5 * exposure * exp(-age / FLASH_S) * exp(-d / FLASH_RADII) * size * select(1.0, 0.5, wet);
-  let thin = mix(NEAR_COVER, 1.0, near) * strong;
-  let clock = age * mix(2.5, 1.0, near);
-  if (wet) {
-    let w = splash(rel, rc, age, seed, e, time);
+  let size = min(sqrt(l.rc / 300.0), 1.5);
+  out.light += FLASH_RGB * 2.5 * l.exposure * exp(-l.age / FLASH_S) * exp(-d / FLASH_RADII) * size * select(1.0, 0.5, l.wet);
+  if (l.wet) {
+    let w = splash(rel, l.rc, l.age, l.seed, e, time);
     out.light += w.light;
     out.cover = w.cover;
     return out;
   }
-  // On the ground, under the cloud: the shock's band of dust and the cloud's shadow.
-  let front = shock(rel, rc, clock, seed, e, terrain_of(rel, rc, e));
-  out.light += front.light * exposure;
-  let b = blast_for(rc, clock, e, seed);
-  let fade = 1.0 - ease(CLOUD_FADE * CLOUD_S, CLOUD_S, clock);
-  let shade = blast_shadow(rel, b) * SHADOW_DARK * thin * fade;
-  let ground = over(front.cover * thin, vec4f(0.0, 0.0, 0.0, shade));
-  // The cloud: a fireball that cools, blackens with soot, and rises into a column under a billowing cap.
-  let jitter = fract(sin(dot(floor(pix_local / e), vec2f(12.9898, 78.233))) * 43758.5453);
-  let hot = exp(-clock / BALL_COOL_S);
-  let soot = ease(0.15, SOOT_S, clock);
-  let under = exp(-clock / UNDER_LIT_S) * ease(0.5, 1.5, clock);
-  let cloud = blast_march(rel, b, hot, soot, under, exposure, jitter) * thin * fade;
-  out.cover = over(cloud, ground);
+  // On the ground, under the cloud: the shock's band of dust (while it is seen).
+  if (l.clock < SHOCK_SEEN_S) {
+    let front = shock(rel, l.rc, l.clock, l.seed, e, terrain_of(rel, l.rc, e));
+    out.light += front.light * l.exposure;
+    out.cover = front.cover * l.thin;
+  }
   return out;
 }
 
@@ -256,6 +185,8 @@ fn terrain_of(rel: vec2f, rc: f32, e: f32) -> Terrain {
     light = light * (1.0 - s.cover.a) + s.light;
     cover = over(s.cover, cover);
   }
+  // The clouds of the landings and their shadows, drawn at fewer pixels (cloud.wgsl), over the ground's dust and under the bodies falling.
+  cover = over(textureSampleLevel(cloud_tex, cloud_sampler, v.uv, 0.0), cover);
   for (var k = 0; k < rolled(i32(shower.corner.z)); k++) {
     let s = falling(pix_local, k, e, time);
     light = light * (1.0 - s.cover.a) + s.light;

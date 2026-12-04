@@ -24,7 +24,7 @@ function playwright() {
  * this. */
 const HOOKS = `
 boot.end(true);
-window.__ew = { map, vegetation, creatures, fire, god, setGod, godTool: label => godClasses(() => live?.kinds ?? []).flatMap(c => c.categories).flatMap(c => c.tools).find(t => t.label === label),
+window.__ew = { map, vegetation, creatures, fire, god, between, setGod, godTool: label => godClasses(() => live?.kinds ?? []).flatMap(c => c.categories).flatMap(c => c.tools).find(t => t.label === label),
   get world() { return world; }, get live() { return live; }, get land() { return land; }, get playing() { return playing; },
   setLayer, togglePlay, setSpeed(s) { live && live.rate(s); },
   open: u => fetch(u).then(r => r.arrayBuffer()).then(openSaved),
@@ -135,14 +135,14 @@ export async function settle(page, most = SETTLE_MOST_MS) {
   return -1;
 }
 
-/** Put world point (x, y in squares) at the middle of the map, a css pixel `mpp` metres. The signs of the flow on the
- * channels stand still at their start (land.ts `flowAt`, map.ts `flowSoon`): a picture never waits on their slide, and
- * two pictures of one build show the same water. */
-export async function look(page, { x, y, mpp }) {
-  await page.evaluate(({ x, y, mpp }) => { const e = window.__ew, m = e.map, cv = document.getElementById('cv'), s = e.world.meta.cell_m / mpp;
-    if (m.land) Object.defineProperty(m.land, 'flowAt', { get: () => 0, set: () => {}, configurable: true });
+/** Put world point (x, y in squares) at the middle of the map, a css pixel `mpp` metres. The page's clock is held at
+ * `share` (1: the latest frame) between the last two frames and at real time `real` s, 0 (between.ts `hold`): the signs of the flow on the channels stand still at their start
+ * (map.ts `flowSoon`), a picture never waits on their slide, and two pictures of one build show the same water. */
+export async function look(page, { x, y, mpp, share = 1, real = 0 }) {
+  await page.evaluate(({ x, y, mpp, share, real }) => { const e = window.__ew, m = e.map, cv = document.getElementById('cv'), s = e.world.meta.cell_m / mpp;
+    e.between.hold(share, real * 1000);
     m.flowSoon = () => {};
-    m.cam = { s, ox: cv.clientWidth / 2 - x * s, oy: cv.clientHeight / 2 - y * s }; m.fitted = false; m.invalidate(); }, { x, y, mpp });
+    m.cam = { s, ox: cv.clientWidth / 2 - x * s, oy: cv.clientHeight / 2 - y * s }; m.fitted = false; m.invalidate(); }, { x, y, mpp, share, real });
   await sleep(400);
 }
 
@@ -153,6 +153,29 @@ export async function step(page, months) {
   await page.waitForFunction(([at, months]) => { const f = window.__ew.world.meta.frames[0]; return f.year * 360 + f.day >= at + 30 * months; }, [at, months], { timeout: 600000, polling: 100 });
   await page.evaluate(() => window.__ew.togglePlay());
   await sleep(1000);
+}
+
+/** Rain on the world in `page` as the Flood tool does (god-tools.ts `BRUSH_RAIN`): `depth` m of liquid at the middle of a
+ * brush `radius` m wide at (x, y) in squares, and the stroke ends: the sheet it floods stands on the land at once (the
+ * page shows an edit's frame at once). */
+export async function rain(page, [x, y, depth, radius]) {
+  await page.evaluate(([x, y, depth, radius]) => { const l = window.__ew.live; l.brush(6, [[x, y, depth]], radius, -1); l.settle(); }, [x, y, depth, radius]);
+  await sleep(8000);
+  await page.waitForFunction(() => !window.__ew.between.running(), null, { timeout: 120000, polling: 100 });
+}
+
+/** Play the world in `page` for `months` months at the speed of the page's live start, then pause, and wait until the clock
+ * (web/src/between.ts) has blended to the frame the pause brought. Returns the world time the last blend runs between,
+ * years: from the frame before to the latest (`look` then holds the page at a share of it). */
+export async function between(page, months = 1) {
+  const y0 = await year(page);
+  await page.evaluate(() => { const e = window.__ew; e.setSpeed(0.5); e.togglePlay(); });
+  await page.waitForFunction(y => window.__ew.world.meta.frames[0].year >= y, y0 + months / 12 - 1e-6, { timeout: 600000, polling: 100 });
+  await page.evaluate(() => window.__ew.togglePlay());
+  await page.waitForFunction(() => !window.__ew.playing && !window.__ew.between.running(), null, { timeout: 60000, polling: 100 });
+  await sleep(1500);
+  await page.waitForFunction(() => !window.__ew.between.running(), null, { timeout: 60000, polling: 100 });
+  return page.evaluate(() => { const b = window.__ew.between, d = window.__ew.world.meta.days_per_year * 86400; return { from: b.from / d, to: b.to / d }; });
 }
 
 /** In `page`, the plumes `list` (each [x, y, kg/s], x and y in squares) in place of the world's: a test of how a plume
@@ -178,21 +201,6 @@ export async function shot(page, out = null) {
   const png = await (await page.$('#map')).screenshot();
   if (out) { mkdirSync(dirname(out), { recursive: true }); writeFileSync(out, png); }
   return { png, waited };
-}
-
-/** The core's months a year, to place a share of a monthly gap in the world's time. */
-const MONTHS_A_YEAR = 12;
-
-/** In `page`, hold the animals' clocks still at `clock` ({ share, real }: the share of the gap since the frame before,
- * the page's seconds), the world's time following from the share (the frame's year less what is left of its month); none
- * lets them run on the page's own time. */
-export async function clock(page, clock) {
-  await page.evaluate(({ clock, months }) => {
-    const e = window.__ew, f = e.world.meta.frames[0];
-    e.creatures.clocks = clock ? () => ({ share: clock.share, world: f.year - (1 - clock.share) / months, real: clock.real })
-      : () => ({ share: 1, world: f.year, real: performance.now() / 1000 });
-    e.map.invalidate();
-  }, { clock, months: MONTHS_A_YEAR });
 }
 
 /** The year of the world the page stands on. */

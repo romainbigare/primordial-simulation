@@ -154,28 +154,38 @@ potential energy of where they lie, so the books close.
   to the sea. What pores and other liquid took is poured again, at most `TOP_UPS` times.
 - **An impact crater** (`edit::Act::Impact`, `World::impact`, `edit/impact.rs`; a simple crater, Melosh 1989): the
   ground under the brush is cut to a bowl, depth × (1 − (d/r)²), the loose ground first, never more than a cell holds.
-  What the cut took, substance by substance, is laid past the bowl's edge as loose ground, as thick as
-  x^`BLANKET_POWER` (x the distance in bowl radii, −3: McGetchin, Settle and Head 1973) × (1 − (x/`BLANKET_RADII`)²)²,
-  out to `BLANKET_RADII` (2.5) radii, so the rim stands raised; it lies in 7 to 13 rays (`RAY_WIDTH` 0.12 rad wide,
-  `RAY_GAIN` 4 times as thick on their lines as between them, their bearings drawn from the world's seed and the
-  place; Shoemaker 1962), its volume the same. Both go through the outside node in equal amounts, so
+  What the cut took, substance by substance, is laid past the bowl's edge as loose ground, out to `BLANKET_RADII`
+  (2.5) radii: the ejecta, `RIM_M` × R^`RIM_POWER` m thick at the rim (R the bowl's radius, m; 0.14 R^0.74, about 23 m
+  at 1 km: McGetchin, Settle and Head 1973) and thinner as x^`BLANKET_POWER` (x the distance in bowl radii, −3) ×
+  (1 − (x/`BLANKET_RADII`)²)², no more than the cut gave; and the rest of the cut, the ground the blow compacts and
+  heaves up at the rim (Pike 1977: the rim of a crater stands 0.036 of its diameter), a ring as thick as
+  (1 − (x/`BLANKET_RADII`)²)². So the rim stands raised: where the cut is deep (the page's bowls are a fifth as deep as
+  they are wide) the ring holds most of it, since the books keep every m³ of solid ground. The ejecta lie in 7 to 13
+  rays (`RAY_WIDTH` 0.12 rad wide, `RAY_GAIN` 4 times as thick on their lines as between them, their bearings drawn
+  from the world's seed and the place; Shoemaker 1962), none within `RAYS_FROM` (1.25) radii of the centre and whole
+  from `RAYS_FROM` + `RAYS_FADE` (1.75), their volume the same. Both go through the outside node in equal amounts, so
   the books close and no ground is made or lost. Then the ground slides till it rests (`World::slid`), what slid laid
   as that same loose ground. The crater is not worn as settling wears shaped ground: made in a moment, it stands
   fresh, its rim sharp and its blanket whole (Melosh 1989, ch. 7); what other edits shaped before it is worn first. The
-  page's Meteor shower adds `Act::Heat` about each impact (wasm `impact`).
+  page's Meteor shower adds `Act::Heat` about each impact, out to `edit_blast_radii` radii of its crater (wasm `impact`).
 - **A surge of liquid** (`edit::Act::Surge`, `World::surge`, `edit/surge.rs`, `edit/runup.rs`): the key liquid a
   wave of height H brings ashore under the brush. Step 1 is the surge's own (how its liquid arrives); steps 2 to 6 are
   **the flood path** (`World::flood`, `edit/flood.rs`, `edit/scour.rs`, `edit/wrack.rs`), the same for every flood
   (a deluge too, below): each flooded land sample has a head (how deep the flood stands over its surface), a level, and
   a rank u (0 where the flood runs deepest, 1 at its edge).
-  1. **It runs up** (`World::run_up`): a wave of the Tsunami comes ashore from the sea (`Source::Open`: the open low
-     ground, a pond of no pass) at the coast nearest the brush, found only as far as a wave of height H runs over level
-     ground, (3/4) D^(4/3) / (n² g) with D = `edit_runup` × H (the integral of the friction slope below); where the sea lies
-     farther, the surge floods nothing. A wave of a meteor in a lake or the sea (`Source::Shore`) comes ashore on the one
-     body of liquid nearest the brush's centre within `ASHORE_RADII` (2.6) radii of it. Over the open liquid of that
-     body within that breadth of the place it comes ashore at, its surface stands `edit_runup` × H over the liquid's
-     level, all of it across `FULL_SHARE` (0.45) of the breadth and falling smoothly to none at its ends (the wave's
-     sides are lower). From there it runs to each neighbouring sample, losing height over the way by the friction slope
+  1. **It runs up** (`World::run_up`): a wave is no higher than the liquid it rises from can hold: H is held to
+     `edit_breaking` (0.78: a solitary wave breaks at that share of its depth, McCowan 1894) times the median depth of
+     the body's liquid over the samples it comes ashore over, and the run-up answers the height it kept (a lake some
+     metres deep makes no wave of tens of metres; the open sea holds a tsunami). A wave of the Tsunami comes ashore from
+     the sea (`Source::Open`: the open low ground, a pond of no pass) at the coast nearest the brush, found only as far
+     as a wave of height H runs over level ground, (3/4) D^(4/3) / (n² g) with D = `edit_runup` × H (the integral of the
+     friction slope below); where the sea lies farther, the surge floods nothing. Over the open liquid within
+     `ASHORE_RADII` (2.6) radii of the brush of the place it comes ashore at, its surface stands `edit_runup` × H over
+     the liquid's level across `FULL_SHARE` (0.45) of that breadth and falls smoothly to none at its ends (the wave's
+     sides are lower). The waves of a meteor in a lake or the sea (`Source::Ring`) run out from the brush's centre
+     over the widest body of liquid within the brush's radius (the hole the strike cut holds little of it), and come
+     ashore along all the shore of that body within that radius: one run-up for the whole ring, its surface standing `edit_runup` × H over the liquid's level
+     at every shore sample. From there it runs to each neighbouring sample, losing height over the way by the friction slope
      of a bore, n² g D^(−1/3) (Manning's law with the bore's speed √(g D); n `edit_roughness`, D the flow's depth over
      the bed; Hills and Mader 1997), less the ground's fall where it falls away from a sample to the next (the flow
      does not deepen running downhill, so a wave off a high lake does not fill the low land below it to the lake's
@@ -220,7 +230,9 @@ potential energy of where they lie, so the books close.
      substance by substance.
   5. **The liquid is laid and stands**. What stands in a closed hollow (a pond with a pass: a crater, a dug basin) is
      poured into the hollow's body (`World::fill_hollows`, `pour_pond`) to the highest level the flood stands at over its
-     samples or its pass, the lower: the hollow keeps it, and it leaves by soaking in and by the air only. The rest is
+     samples or its pass, the lower: the hollow keeps it, and it leaves by soaking in and by the air only. The body a
+     wave rose from is none of these: its own liquid thrown up pours no new liquid into it, so a strike in a pond does
+     not raise the pond, and its next wave stands no higher for the last. The rest is
      laid as a sheet (`flow::lay_sheet`): each cell takes the volume of the heads over its other samples,
      less what an earlier surge's sheet still holds there (it stands under this one's level already: waves one after
      another raise the level, not stack their depths), from the outside node, at its ground temperature. The pores
@@ -244,10 +256,11 @@ potential energy of where they lie, so the books close.
   laid on them (`Counters::flood`), which rot as the dead walls standing fall (`Physics::snag_life`) and are kept
   till they are gone: where its water stands and its debris lies, sample by sample (the cell's one sheet level,
   `flow::sheet_levels`, stands over the whole cell, hollows the surge never reached too). The wasm
-  `flood` hands both, with the swollen channels. The live page's Tsunami lays one surge a wave (wasm `surge`).
+  `flood` hands both, with the swollen channels. The live page's Tsunami lays one surge a wave (wasm `surge`). A body of the Meteor shower that strikes liquid lays one surge of `Source::Ring` for the whole shore of its body, and asks the core for its run-up once (wasm `run_up`), whatever the rings it draws.
   The page's wave runs up by this one rule: at launch it asks the core for the run-up of the surge it will lay (wasm
-  `run_up`, `World::run_up_levels`: the level over each sample reached and beside it), runs inland as far as that
-  floods, and stands its water at that level over the ground, so the water drawn ends where the flood does.
+  `run_up`, `World::run_up_levels`: the height the wave keeps and the level over each sample reached and beside it),
+  runs inland as far as that floods, and stands its water at that level over the ground, so the water drawn ends where
+  the flood does.
 - **A deluge** (`edit::Act::Rain`, `World::rain`, `edit/rain.rs`): D m of the key liquid falls from the outside node
   at the centre of the brush, D × (1 − (d/r)²)² at d from it, over a storm of `edit_storm_days` (1 day), anywhere: no
   open liquid need be near. Only how its liquid arrives is its own; then the flood path (steps 2 to 6 above).
@@ -1234,7 +1247,7 @@ cell under its place (`World::cell_under`).
   deaths); seeds lying, cured leaves and dead walls stay.
 - `Flatten` (`World::flatten`): a clearing as a blast from a place makes it (the page's Meteor shower, wasm `wreck`: under
   each impact's blanket, `edit::BLANKET_RADII`, the plants are buried and cleared, `Clear`; past it, out to its blast's
-  reach, felled; its heat reaches as far): of the walls of the plants taller than `surface_m` the share `edit_stand` lies dead on the new
+  reach, `edit_blast_radii` (2) radii of its crater, felled; its heat reaches as far): of the walls of the plants taller than `surface_m` the share `edit_stand` lies dead on the new
   patch (`Patch::snag`, booked as a flood's standing dead are), the rest as remains; seeds lying stay. The patch keeps
   how its dead walls lie (`Patch::lie`): the mean by amount of a unit vector foot to top along each trunk, felled
   pointing away from the blast (as at Tunguska: Florenskiy 1963), none for one standing; dead walls that move between

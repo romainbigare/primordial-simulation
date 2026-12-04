@@ -339,6 +339,8 @@ export class HeldGpu implements Gpu {
   read(t: Texture): Promise<Uint8Array> { return this.back.read((t as HeldTexture).inner); }
   /** The programs being made (`Warming.pending`), as text. */
   making(): string { return this.back.making(); }
+  /** The card's name, as the browser gives it. */
+  about(): string { return this.back.about(); }
 
   /** Send what was drawn, and watch that the card finishes it: one that has not within `STALL_MS` is said on the page. */
   submit(): void {

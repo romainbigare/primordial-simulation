@@ -205,12 +205,12 @@ pub extern "C" fn probe(x: f64, y: f64) -> *const u8 {
 }
 
 /// Where a wave `height` m high as wide as a brush of `radius` m comes ashore for the brush tool `tool` (`SURGE`: from the
-/// sea at the coast nearest the place (x, y) in squares; `SHORE_SURGE`: on the shore of the liquid at it) and how far it runs
+/// sea at the coast nearest the place (x, y) in squares; `RING_SURGE`: from the body of liquid at it, along its shore within `radius`) and how far it runs
 /// up the land (`World::run_up_levels`, the run-up of the surge it lays there, `Act::Surge`): the one rule the page's
 /// drawn wave follows (handover.md 11.3). Little-endian: whether it comes ashore at all (u32; 0: the sea lies beyond the
 /// reach of the wave, and nothing follows), the terrain's samples a row and a square's side (u32), the count of samples
-/// (u32), the place it comes ashore at and the unit vector from it toward the open liquid, east and south (four f32, in
-/// squares), then each sample by the samples' order (u32), the level the surge's surface stands at there over 0 m (f32,
+/// (u32), the height of the wave (f32, m: the one asked, or the highest the liquid it rises from holds), the place it comes
+/// ashore at and the unit vector from it toward the open liquid, east and south (four f32, in squares), then each sample by the samples' order (u32), the level the surge's surface stands at there over 0 m (f32,
 /// m), and how far that stands over the sample's surface (f32, m: over none, it does not flood it). Past the edge of the
 /// flood a sample beside it holds the highest level that came to it, under its ground, so the edge lies between them,
 /// where the level meets the ground.
@@ -221,9 +221,9 @@ pub extern "C" fn run_up(x: f64, y: f64, radius: f64, height: f64, tool: u32) ->
         let Some(ashore) = w.run_up_levels(Brush { centre: [x, y], radius_m: radius }, height, source_of(tool)) else { return 0u32.to_le_bytes().to_vec() };
         let across = w.terrain_samples().across as u32;
         let per = across / w.map.w as u32;
-        let mut b = Vec::with_capacity(32 + 12 * ashore.levels.len());
+        let mut b = Vec::with_capacity(36 + 12 * ashore.levels.len());
         [1, across, per, ashore.levels.len() as u32].iter().for_each(|v| b.extend(v.to_le_bytes()));
-        [ashore.at[0], ashore.at[1], ashore.seaward[0], ashore.seaward[1]].iter().for_each(|&v| b.extend((v as f32).to_le_bytes()));
+        [ashore.height, ashore.at[0], ashore.at[1], ashore.seaward[0], ashore.seaward[1]].iter().for_each(|&v| b.extend((v as f32).to_le_bytes()));
         for &(k, level, over) in &ashore.levels {
             b.extend((k as u32).to_le_bytes().into_iter().chain((level as f32).to_le_bytes()).chain((over as f32).to_le_bytes()));
         }
@@ -263,17 +263,10 @@ const BURN: u32 = 3;
 const SURGE: u32 = 4;
 const IMPACT: u32 = 5;
 const RAIN: u32 = 6;
-/// A surge that comes ashore on the shore of the body of liquid at its place (`Source::Shore`: the waves of a meteor in a
-/// lake or the sea); `SURGE` comes from the sea at the coast nearest its place (`Source::Open`: the Tsunami's).
-const SHORE_SURGE: u32 = 7;
+/// A surge that comes ashore along the shore of the body of liquid at its place, within the brush's radius
+/// (`Source::Ring`: the waves of a meteor in a lake or the sea); `SURGE` comes from the sea at the coast nearest its place (`Source::Open`: the Tsunami's).
+const RING_SURGE: u32 = 7;
 
-/// An impact's blast lays flat what stands out to this many radii of its crater (`Act::Flatten` when the stroke ends,
-/// `Live::wreck`): past its blanket, as far as the air blast of a strike throws down a forest (Melosh 1989, ch. 6).
-const IMPACT_BLAST_RADII: f64 = 4.0;
-/// An impact heats the ground as far as its blast lays the plants flat: its fireball and the thermal pulse before the
-/// blast scorch and light what they throw down (Glasstone and Dolan 1977, ch. 7: a large burst's thermal pulse
-/// lights fuels out past the radius its blast fells trees), so the scorched ground has no living ring.
-const IMPACT_HEAT_RADII: f64 = IMPACT_BLAST_RADII;
 /// The heat an impact adds at its centre, J/m² (less toward the edge, `Act::Heat`): far more than lights the wettest
 /// remains (the core adds no more than lights them: core/src/edit/heat.rs).
 const IMPACT_HEAT_J_M2: f64 = 1e9;
@@ -293,7 +286,7 @@ const AFLOAT_M: f64 = 2.0;
 pub extern "C" fn brush(tool: u32, radius: f64, row: u32) -> *const u8 {
     let f64_at = |c: &[u8], i: usize| f64::from_le_bytes(c[8 * i..8 * (i + 1)].try_into().expect("eight bytes"));
     let stamps: Vec<([f64; 2], f64)> = handed().chunks_exact(24).map(|c| ([f64_at(c, 0), f64_at(c, 1)], f64_at(c, 2))).collect();
-    if !matches!(tool, SHAPE | LAKE | BURN | PLANT | SURGE | SHORE_SURGE | IMPACT | RAIN) || stamps.is_empty() {
+    if !matches!(tool, SHAPE | LAKE | BURN | PLANT | SURGE | RING_SURGE | IMPACT | RAIN) || stamps.is_empty() {
         return give(json!({"refused": format!("The core has no brush tool {tool}, or the paint has no place.")}).to_string().into_bytes());
     }
     let out = with(|l| {
@@ -315,7 +308,7 @@ pub extern "C" fn brush(tool: u32, radius: f64, row: u32) -> *const u8 {
             out = match tool {
                 LAKE => lake(l, b, amount),
                 BURN => burn(l, b, amount),
-                SURGE | SHORE_SURGE => surge(l, b, amount, source_of(tool)),
+                SURGE | RING_SURGE => surge(l, b, amount, source_of(tool)),
                 RAIN => keep_raining(l, b, amount),
                 // (`PLANT`: a tool the shell has not is refused above.)
                 _ => keep_planting(l, b, row),
@@ -387,7 +380,7 @@ fn make_ground(l: &mut Live, edits: &[Edit], centres: &[[f64; 2]], radius: f64) 
 }
 
 /// An impact at each place of `stamps` (x and y in squares, the crater's depth at its centre, m), its crater of radius
-/// `radius` m (`Act::Impact`); where it strikes land, the ground about it out to `IMPACT_HEAT_RADII` of that heated by
+/// `radius` m (`Act::Impact`); where it strikes land, the ground about it out to `Config::edit_blast_radii` of that heated by
 /// `IMPACT_HEAT_J_M2` at its centre (`Act::Heat`), and the plants on the ground it threw out wrecked when the stroke
 /// ends (`Live::wreck`); where it strikes standing liquid (`afloat`) none, its crater cut in
 /// the floor (the page then sends the waves it raises, `SURGE`). Where `now` (the page's `row` 1), what the edits of
@@ -398,16 +391,19 @@ fn make_ground(l: &mut Live, edits: &[Edit], centres: &[[f64; 2]], radius: f64) 
 /// preview and a frame (as `lake`); else the preview of the part the craters moved, as `shape`'s. It names no cells.
 fn impact(l: &mut Live, stamps: &[([f64; 2], f64)], radius: f64, now: bool) -> serde_json::Value {
     let wet: Vec<bool> = stamps.iter().map(|&(place, _)| afloat(&l.world, place)).collect();
-    let heat = Act::Heat { radius_m: IMPACT_HEAT_RADII * radius, joules_m2: IMPACT_HEAT_J_M2 };
+    // (An impact heats the ground as far as its blast lays the plants flat, `Config::edit_blast_radii`: its fireball and
+    // thermal pulse scorch and light what the blast throws down, so the scorched ground has no living ring.)
+    let blast = l.world.cfg.edit_blast_radii * radius;
+    let heat = Act::Heat { radius_m: blast, joules_m2: IMPACT_HEAT_J_M2 };
     let edits: Vec<Edit> = stamps.iter().zip(&wet).flat_map(|(&(place, depth_m), &w)| {
         let crater = Edit { place, act: Act::Impact { radius_m: radius, depth_m } };
         if w { vec![crater] } else { vec![crater, Edit { place, act: heat }] }
     }).collect();
-    let done = make_ground(l, &edits, &stamps.iter().map(|p| p.0).collect::<Vec<_>>(), IMPACT_HEAT_RADII * radius);
+    let done = make_ground(l, &edits, &stamps.iter().map(|p| p.0).collect::<Vec<_>>(), blast);
     // (What stood under its blast is wrecked when the stroke ends: `Live::wreck`.)
     let st = l.stroke.as_mut().expect("a stroke under way");
     st.buried.extend(stamps.iter().map(|&(centre, _)| Brush { centre, radius_m: pcore::edit::BLANKET_RADII * radius }));
-    st.surged.extend(stamps.iter().map(|&(centre, _)| Brush { centre, radius_m: IMPACT_BLAST_RADII * radius }));
+    st.surged.extend(stamps.iter().map(|&(centre, _)| Brush { centre, radius_m: blast }));
     if !now {
         return json!({"cells": [], "changed": done, "preview": "paint", "frame": false, "afloat": wet});
     }
@@ -439,9 +435,9 @@ fn lake(l: &mut Live, b: Brush, depth: f64) -> serde_json::Value {
     json!({"cells": [], "changed": done, "preview": "whole", "frame": done})
 }
 
-/// The open liquid a surge of the brush tool `tool` (`SURGE`, `SHORE_SURGE`) comes ashore from.
+/// The open liquid a surge of the brush tool `tool` (`SURGE`, `RING_SURGE`) comes ashore from.
 fn source_of(tool: u32) -> Source {
-    if tool == SHORE_SURGE { Source::Shore } else { Source::Open }
+    if tool == RING_SURGE { Source::Ring } else { Source::Open }
 }
 
 /// A surge of liquid `depth` m high at the brush `b` that comes ashore from `source` and runs up the land (`Act::Surge`: it drowns

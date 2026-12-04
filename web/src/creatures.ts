@@ -2,11 +2,11 @@
 // the GPU among the plants' marks at every frame (web/shaders/lib/herd_marks.wgsl, drawn by cover.wgsl): far away not at
 // all, then single animals, sprites of real animals (web/textures/bake/animals.cjs) seen as the plants are, that walk and
 // graze in their shadows, behind the crowns south of them and in front of those north. Two
-// clocks drive them and the page never makes either: the world's time and the share of the gap between the frame before
+// clocks drive them and the layer makes neither: the world's time and the share of the gap between the frame before
 // and the frame now that has passed (where a member's birth or death stands, and where a herd has drifted to), and the
-// page's real time (the gait and the small moves, so a slow world still shows walking legs); both come from `clocks`.
-// The layer keeps no timer: the map asks `wantsRedraw` when it schedules the redraws of a blend, and draws as often as
-// the gait needs (`GAIT_HZ`).
+// page's real time (the gait and the small moves, so a slow world still shows walking legs); both are the page's clock
+// (between.ts `now`). The layer keeps no timer: the map asks `moving` when it schedules its redraws (`betweenSoon`).
+import { DAY_S, between } from './between';
 import { World } from './data';
 import { Draw, Gpu, Pass, Uniforms } from './gpu';
 import { groundDetail } from './detail';
@@ -14,11 +14,6 @@ import type { GpuLayer } from './map';
 import type { Land } from './land';
 import { SITES_SIDE, SLOTS, SLOT_TEXELS, TakerCell, WINDOW, readTakers, slotTable, windowOf } from './herds';
 import { baked, lengthOf } from './animal-form';
-
-/** The clocks that move what is drawn at the moment it is drawn: the share of the gap between the frame before and
- * the frame now that has passed (0..1; 1 for a world at rest on its frame), the world's time (years) and the page's
- * real time (seconds). */
-export interface Clocks { share: number; world: number; real: number }
 
 /** Animals are drawn where a pixel of the screen takes no more than this many metres: farther, none shows (a herd's
  * patch is under a thousandth of the ground). */
@@ -40,10 +35,7 @@ const UNIFORM_VEC4S = HEAD_VEC4S + WINDOW * WINDOW * SLOTS * SLOT_TEXELS;
 export class Creatures implements GpuLayer {
   /** The live map, whose ground the animals stand on (none: a tape's map, no animal drawn). */
   land: Land | null = null;
-  /** The clocks at the moment of a draw: by default the world at rest on its frame, the page's own time. */
-  clocks: () => Clocks = () => ({ share: 1, world: this.year, real: performance.now() / 1000 });
   private world: World | null = null;
-  private year = 0;
   /** The takers of the frame before and of the frame now, as the core sent them: the buffer of the frame now, to tell a
    * new one by. */
   private before: TakerCell[] | null = null;
@@ -63,7 +55,6 @@ export class Creatures implements GpuLayer {
   set(w: World | null, takers: Uint8Array | null): void {
     if (!w || !takers || !w.meta.herds) { this.world = null; this.source = null; this.before = null; this.after = []; return; }
     if (w !== this.world) { this.world = w; this.source = null; this.before = null; this.after = []; }
-    this.year = w.meta.frames[0].year;
     if (takers === this.source) return;
     this.before = this.source ? this.after : null;
     this.after = readTakers(takers, w.meta.herds);
@@ -107,9 +98,9 @@ export class Creatures implements GpuLayer {
     // The draw's corner as a site cell and the metres into it, in double precision, so the GPU's single precision only counts
     // metres inside a site cell.
     const at = [(x0 / d - ox) * mpp, (y0 / d - oy) * mpp], whole = at.map(v => Math.floor(v / site)), into = at.map((v, i) => v - whole[i] * site);
-    const clocks = this.clocks(), detail = groundDetail(gpu);
+    const moment = between.now(), detail = groundDetail(gpu), years = moment.worldS / (m.days_per_year * DAY_S);
     const u = new Uniforms(UNIFORM_VEC4S).vec4(into[0], into[1], mpp / d, mpp / seen).ivec4(whole[0], whole[1], m.w, m.h)
-      .vec4(m.cell_m, SITES_SIDE, this.land!.slopeRead(), ANIMAL_ALPHA).vec4(clocks.share, clocks.world, clocks.real, detail.w > 1 ? 1 : 0).ivec4(span[0], span[2]);
+      .vec4(m.cell_m, SITES_SIDE, this.land!.slopeRead(), ANIMAL_ALPHA).vec4(moment.share, years, moment.realS, detail.w > 1 ? 1 : 0).ivec4(span[0], span[2]);
     new Float32Array(u.buffer, 16 * HEAD_VEC4S).set(windowOf(this.table!, m.w, m.h, m.herds!.slots, span[0], span[2]));
     this.seen = { 3: u.buffer };
     this.shows = true;
@@ -124,6 +115,6 @@ export class Creatures implements GpuLayer {
   /** The animals draw nothing into the ground's own draw. */
   under(): Draw['binds'] { return {}; }
 
-  /** Whether the map must be drawn anew for the animals' gait (`GAIT_HZ`): some stand on their own in view. */
-  wantsRedraw(): boolean { return this.shows; }
+  /** The period, ms, of the animals' gait while some stand on their own in view (the map draws anew at it: `betweenSoon`). */
+  moving(): number | null { return this.shows ? 1000 / GAIT_HZ : null; }
 }

@@ -176,14 +176,15 @@ fn bed_photos(under: vec3f, p: Spot) -> vec3f {
 }
 
 // A channel's boulders as rocks (rendered models) where the largest stone it moves (`Spot.moved`) passes
-// `BED_ROCK_STONE.x` m, all from `.y`: in cells `BED_ROCK_CELL` of that size across, one in `BED_ROCK_FILL` of them,
-// each `BED_ROCK_SIZE` of it: worn rocks with moss on them (moss grows on rock a stream keeps wet), or where the
+// `BED_ROCK_STONE.x` m, all from `.y`: in a lattice of cells `BED_ROCK_CELL_M` across (one cell size for the whole map: a
+// lattice whose cell varied from pixel to pixel would jump its cell index between them and squash a rock to a bar), one
+// in `BED_ROCK_FILL` of them, each `BED_ROCK_SIZE` of that stone's size, no wider than its cell: worn rocks with moss on them (moss grows on rock a stream keeps wet), or where the
 // channel has worn its stones round (`BED_ROUND`, as its gravel is drawn), cobbles.
-const BED_ROCK_STONE = vec2f(0.15, 0.4); const BED_ROCK_CELL = 6.0; const BED_ROCK_FILL = 0.6;
+const BED_ROCK_STONE = vec2f(0.15, 0.4); const BED_ROCK_CELL_M = 2.4; const BED_ROCK_FILL = 0.6;
 const BED_ROCK_SIZE = vec2f(1.0, 2.5);
 
 // The boulders of spot p's channel, as far as `open` of its ground is open to them, `wet` wet.
 fn bed_rocks(p: Spot, open: f32, wet: f32) -> Strewn {
   let many = open * min(p.stony, 1.0) * ease(BED_ROCK_STONE.x, BED_ROCK_STONE.y, p.moved);
-  return Strewn(select(MOSSY_ROCK_SORT, COBBLE_SORT, p.worn > BED_ROUND), BED_ROCK_CELL * p.moved, BED_ROCK_FILL, BED_ROCK_SIZE * p.moved, many, wet, 156);
+  return Strewn(select(MOSSY_ROCK_SORT, COBBLE_SORT, p.worn > BED_ROUND), BED_ROCK_CELL_M, BED_ROCK_FILL, min(BED_ROCK_SIZE * p.moved, vec2f(BED_ROCK_CELL_M)), many, wet, 156);
 }

@@ -83,7 +83,8 @@ export interface Kinds { w: number; h: number; planes: Planes; cols: number; tab
 /** A plant `width` m across darkens this many times the square of its width of ground with its shadow: the marks cast
  * their sprite, which covers as much as its crown, `MODEL_SHADOW_RUN` (2.6) as far south and from 1 (a crown 3 m wide
  * and narrower) to 1.5 (8 m and wider) its width across the light's way, sqrt 2 of that along a row (models.wgsl
- * `model_cast`, `SHADOW_WIDE`, `crown_big`, `cast_uv`), so the field far away is as dark as the marks near. */
+ * `model_cast`, `SHADOW_WIDE`, `crown_big`, `cast_uv`), so the field far away is as dark as the marks near; as much of it
+ * as the crown is closed and in leaf (`closed`, `left`: a bare crown casts a thin shadow), as its cover. */
 function shadowWidths(width: number): number {
   const t = Math.min(Math.max((width - 3) / (8 - 3), 0), 1), big = t * t * (3 - 2 * t);
   return 2.6 * (1 + 0.5 * big) * Math.SQRT2 * (Math.PI / 4);
@@ -239,7 +240,7 @@ function kindOf(s: Sheet, i: number, k: number, r: Float32Array, g: Gather): voi
       s.tallest[l] = Math.max(s.tallest[l], pl[K.height]);
       s.widest[l] = Math.max(s.widest[l], o.width);
       // The share of the ground its plants cover, as closed and as leafy as its marks draw them (`closed`, `left`).
-      g.paint[l].add(k, order, c, o.covers * stands * closed * left, (chances[q] / (a * a)) * o.width * o.width * shadowWidths(o.width), [pl[K.height], mean, stand[2]], o.width);
+      g.paint[l].add(k, order, c, o.covers * stands * closed * left, (chances[q] / (a * a)) * o.width * o.width * shadowWidths(o.width) * closed * left, [pl[K.height], mean, stand[2]], o.width);
       g.shed += leavesFalling(o.covers * stands * pl[K.crown], look.left, s.falling);
     });
   });

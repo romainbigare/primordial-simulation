@@ -410,6 +410,10 @@ fn blades(e: f32) -> vec2f {
 // `seen_in_liquid`). Their colour (linear) and cover.
 const TUFT_WIDE = vec2f(1.0, 1.8);
 const TUFT_HUE = 0.3;
+// A tuft fades in over this much of the cover above its cell's draw, and fades out as its sprite's texels are stretched over
+// the first of these many pixels to the second (a texel wider than the second is no sharper than the blades drawn one by one,
+// `blades`, which show in its place) (`sward_tufts`).
+const TUFT_FADE = 0.2; const TUFT_STRETCH = vec2f(1.5, 3.0);
 fn sward_tufts(c: vec3f, veil: vec3f, e: f32, s: f32, t: Tufts, depth: f32) -> vec4f {
   let wide = 0.5 * (TUFT_WIDE.x + TUFT_WIDE.y);
   let seen = tufts_seen(t, e);
@@ -425,11 +429,16 @@ fn sward_tufts(c: vec3f, veil: vec3f, e: f32, s: f32, t: Tufts, depth: f32) -> v
     for (var i = -1; i <= 1; i++) {
       let cell = l.i + vec2i(i, j);
       let x = lowbias(cell, t.k);
-      if (f32(x & 1023u) / 1024.0 >= held) { continue; }
+      // (A tuft fades in over `TUFT_FADE` of cover above its cell's draw, so where the cover falls, as at a clump's edge, it
+      // is not cut along the line its draw falls under: it thins away.)
+      let drawn = smoothstep(0.0, TUFT_FADE, held - f32(x & 1023u) / 1024.0);
+      if (drawn <= 0.0) { continue; }
       let foot = vec2f(f32(i), f32(j)) + vec2f(f32((x >> 10u) & 255u), f32((x >> 18u) & 255u)) / 256.0;
       let other = f32((lowbias(cell, t.k + 1) >> 8u) & 1023u) / 1024.0 < t.others;
       let k = select(t.first + i32((x >> 26u) % u32(t.n)), t.other.x + i32((x >> 26u) % u32(t.other.y)), other);
       let w = mix(TUFT_WIDE.x, TUFT_WIDE.y, f32(lowbias(cell, t.k + 1) & 255u) / 255.0);
+      let present = drawn * (1.0 - ease(TUFT_STRETCH.x, TUFT_STRETCH.y, model_magnified(k, e / (w * t.cell_m))));
+      if (present <= 0.0) { continue; }
       let h = w * model_h(k) / model_w(k);
       let v = l.f - foot;
       let uv = clamp(vec2f(v.x / w + 0.5, 1.0 + v.y / h - foot_rise(k)), vec2f(-1.0), vec2f(2.0));
@@ -440,12 +449,12 @@ fn sward_tufts(c: vec3f, veil: vec3f, e: f32, s: f32, t: Tufts, depth: f32) -> v
       let lit = dot(tex.rgb, LUMA) / TUFT_MEAN;
       var rgb = mix(c * lit, tex.rgb * dot(c, LUMA) / TUFT_MEAN, TUFT_HUE);
       if (depth > 0.0 && tex.a > 0.0) { rgb = seen_in_liquid(rgb, depth, model_height_m(k, uv, e / (w * t.cell_m), -v.y * t.cell_m, h * t.cell_m), e / MAP_VIEW.y); }
-      dst += vec4f(rgb * tex.a, tex.a) * (1.0 - dst.a);
+      dst += vec4f(rgb * tex.a, tex.a) * present * (1.0 - dst.a);
       // Its shadow away from the sun, on the ground at its foot or on the surface of the liquid it stands in (where its
       // stem meets it, the cosine of the depth north of its foot: water.wgsl `MAP_VIEW`), as much as it stands out of it.
       let rise = min(MAP_VIEW.y * depth / t.cell_m, h);
       let sv = (v + vec2f(0.0, rise) + sun * t.shadow.y * w) / (t.shadow.z * vec2f(0.4 * w, 0.2 * w));
-      dst += vec4f(0.0, 0.0, 0.0, t.shadow.x * (1.0 - rise / h) * (1.0 - smoothstep(0.5, 1.0, length(sv)))) * (1.0 - dst.a);
+      dst += vec4f(0.0, 0.0, 0.0, t.shadow.x * (1.0 - rise / h) * (1.0 - smoothstep(0.5, 1.0, length(sv))) * present) * (1.0 - dst.a);
     }
   }
   return mix(vec4f(veil, s), vec4f(dst.rgb / max(dst.a, 1e-4), dst.a), seen);

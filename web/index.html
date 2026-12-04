@@ -20,6 +20,11 @@
       <svg class="logo" viewBox="0 0 32 32" aria-hidden="true"><circle cx="16" cy="16" r="14" fill="#2f6f9f"/><path d="M7 20c4-9 9-3 12-9 3 3 5 6 6 9z" fill="#9cc16c"/></svg>
       <h1>Emergent World</h1>
       <button class="ib world" data-panel="world" data-icon="map" aria-label="World" title="World: this world, a new one, open a file"><span class="lb">World</span></button>
+      <!-- The debug log (debug.ts): Debug starts it and becomes Stop; Flag marks a moment. On a phone, beside World. -->
+      <div class="dbg">
+        <button class="ib dbgbtn" id="dbg-btn" aria-label="Debug log" aria-pressed="false"></button>
+        <button class="ib dbgflag" id="dbg-flag" data-icon="flag" aria-label="Flag" title="Flag this moment: a note, a picture of the map and the world as it is" hidden><span class="lb">Flag</span></button>
+      </div>
     </div>
     <div class="grp">
       <button class="ib play" id="play" aria-label="Play" title="Play or pause (space)"></button>
@@ -105,6 +110,11 @@
   <div class="god" id="god" hidden>
     <section class="godpanel" id="god-panel" aria-label="God tools"></section>
     <div class="godhold" id="god-hold"></div>
+  </div>
+  <div class="dbgnote glass" id="dbg-note" role="dialog" aria-label="Flag" hidden>
+    <b>What is wrong here?</b>
+    <textarea rows="3" placeholder="Say what you see (you can leave it empty)" aria-label="Note"></textarea>
+    <div class="row"><button type="button" data-skip>No note</button><button type="button" class="primary" data-ok>Save flag</button></div>
   </div>
   <div class="busy glass" id="busy" role="status" hidden><i></i>Updating ground…</div>
 
