@@ -475,9 +475,14 @@ farmland and settlements come from the pattern finder, with match badges.
 ### 10.4 Drawn from numbers
 
 Each thing is drawn from its own numbers: a tree's form from its kind's genes (`web/src/form.ts`), its height from
-the cover's law, its colour from a measured leaf moved by its genes, with randomness seeded by place. **Planned:**
-animals from the takers' field (far away nothing, then a herd as a soft blob, then single animals); small
-axonometric sprites for made things, one style and angle, tinted by their materials.
+the cover's law, its colour from a measured leaf moved by its genes, with randomness seeded by place. Animals are drawn from the takers' field (`tape::herds` posts each cell's slots: mass, count and the genes `REACH`, `KEEP`,
+`COAT`, `ENZYME`). A herd's places are seeded on a lattice and move with world time, never stored; its members are born
+and die at their own moment between two frames. Far away (more than 40 m a pixel) nothing is drawn; then a herd is a
+soft patch on dry ground; then single animals, each a baked sprite seen from above (`web/textures/bake/animals.cjs`,
+from CC0 or CC BY 4.0 models, `web/textures/SOURCES.md`) with its shadow from its own cover. The animal is chosen by
+the kind's genes and mass alone (`web/src/animal-form.ts`), as a tree's form is; between two animals a kind passes
+animal by animal. Its size is its mass's, its gait is real time (`Creatures.clocks`). **Planned:** small axonometric
+sprites for made things, one style and angle, tinted by their materials.
 
 ### 10.5 Zoom
 

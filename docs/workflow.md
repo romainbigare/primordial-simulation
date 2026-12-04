@@ -98,6 +98,7 @@ The owner tests the page as a private artifact: https://claude.ai/artifact/GKxSQ
 Their page for tests and comments is https://claude.ai/artifact/RN1QQ9J1awdrSS3iJ8cmSY.
 To update it after a push to main:
 
+1a. (page logic) `cd web && node --test test/animal-form.test.mjs` after the build: the gene-to-animal mapping.
 1. `cd web && npm run build && npm run wasm`.
 2. Copy `dist/ew.wasm` and the pictures beside the page (the detail's files that `web/textures/strips.json` names,
    `fire.jpg`, `snags.png`, each with its `@256`, `@128`, `@64` copies) to a scratch folder, and the page without its doctype, its

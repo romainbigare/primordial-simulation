@@ -29,7 +29,7 @@ loader.setMeshoptDecoder(MeshoptDecoder);
 function matte(m) {
   const mat = m.isMeshStandardMaterial ? m.clone() : new THREE.MeshStandardMaterial({ name: m.name, color: m.color, map: m.map, alphaMap: m.alphaMap, normalMap: m.normalMap, transparent: m.transparent, alphaTest: m.alphaTest });
   mat.side = THREE.DoubleSide; mat.metalness = 0; mat.roughness = 1; mat.roughnessMap = null; mat.metalnessMap = null;
-  mat.envMap = null; mat.emissiveIntensity = 0;
+  mat.envMap = null; mat.aoMap = null; mat.lightMap = null; mat.emissiveIntensity = 0;
   if (mat.transparent || mat.alphaTest > 0 || mat.alphaMap) { mat.alphaTest = 0.5; mat.transparent = false; mat.depthWrite = true; }
   return mat;
 }
@@ -169,6 +169,15 @@ window.sheet = (names, frame, cols, size, ground) => {
   const g = cv.getContext('2d');
   g.fillStyle = ground; g.fillRect(0, 0, cv.width, cv.height);
   names.forEach((n, k) => { const s = made.get(n)[frame]; if (s) g.drawImage(s, (k % cols) * size, Math.floor(k / cols) * size, size, size); });
+  return cv.toDataURL('image/png');
+};
+// A sheet of all the cells of the animals `names`, one animal a row, `size` texels a cell, over `ground`, as PNG.
+window.frames = (names, size, ground) => {
+  const cv = document.createElement('canvas');
+  cv.width = FRAMES * size; cv.height = names.length * size;
+  const g = cv.getContext('2d');
+  g.fillStyle = ground; g.fillRect(0, 0, cv.width, cv.height);
+  names.forEach((n, i) => made.get(n).forEach((s, f) => { if (s) g.drawImage(s, f * size, i * size, size, size); }));
   return cv.toDataURL('image/png');
 };
 window.ready = true;

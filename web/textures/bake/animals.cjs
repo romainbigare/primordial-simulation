@@ -3,7 +3,7 @@
 // `STRIP_LAYERS` layers a file, each animal `FRAMES` cells: standing, grazing, the frames of its walk), OUT/strips.json
 // (naming them under `animals`; a file that is there keeps its other groups), OUT/animals.wgsl (the table the shader reads:
 // web/shaders/lib/animals.wgsl), OUT/animals.json (what the page's mapping reads: web/textures/animals.json) and OUT/sheet.png
-// (a contact sheet of the standing sprites on grass). Then `python3 -I sizes.py OUT` makes the files' smaller sides (the mips
+// (a contact sheet of the standing sprites on grass) and OUT/frames.png (all the cells of each animal, a row each). Then `python3 -I sizes.py OUT` makes the files' smaller sides (the mips
 // the page loads from afar: sizes.py) and the files go beside the page with the rest of the strips (textures/SOURCES.md).
 //
 // animals.json: { "entries": [ ... ] }, in the order of the cells; each entry, by `kind`:
@@ -64,7 +64,7 @@ const wgslTable = (name, type, values) => `const ${name.toUpperCase()}_TABLE: ar
     if (e.kind === 'glb' && [e.stand, e.graze, e.walk].some(x => x?.clip && !info.clips.some(c => c.startsWith(`${x.clip} `)))) throw new Error(`${e.name}: a clip is not among ${info.clips.join(', ')}`);
     const r = await p.evaluate(([e, c]) => window.cells(e, c), [e, CELL]);
     baked.push({ ...e, ...r });
-    console.log('baked', e.name, 'length share', r.h.toFixed(3), 'walk', r.walk, 'graze', r.graze, 'clips', info.clips.join(', '), (Date.now() - t) / 1000, 's');
+    console.log('baked', e.name, 'length share', r.h.toFixed(3), 'model m', (r.stand_m ?? 0).toFixed(2), 'walk', r.walk, 'graze', r.graze, 'clips', info.clips.join(', '), (Date.now() - t) / 1000, 's');
   }
   const names = baked.map(e => e.name);
   // The strips: each file holds the cells from `from` to `to` of the whole strip (an animal's cells may run over two files).
@@ -95,6 +95,7 @@ const wgslTable = (name, type, values) => `const ${name.toUpperCase()}_TABLE: ar
     ]),
   ].join('\n') + '\n');
   if (names.length) fs.writeFileSync(path.join(OUT, 'sheet.png'), Buffer.from((await p.evaluate(([n, c, s, g]) => window.sheet(n, 0, c, s, g), [names, SHEET_COLS, SHEET_CELL, SHEET_GROUND])).split(',')[1], 'base64'));
+  if (names.length) fs.writeFileSync(path.join(OUT, 'frames.png'), Buffer.from((await p.evaluate(([n, s, g]) => window.frames(n, s, g), [names, SHEET_CELL, SHEET_GROUND])).split(',')[1], 'base64'));
   console.log(names.length, 'animals,', layersOf, 'layers in', files.length, 'files');
   await b.close();
   server.close();

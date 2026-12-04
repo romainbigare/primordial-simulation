@@ -1,0 +1,185 @@
+{
+ "entries": [
+  {
+   "name": "tortoise",
+   "kind": "glb",
+   "file": "tortoise_zoo.glb",
+   "title": "Tortoise (Beauval Zoo scan)",
+   "author": "nebulousflynn",
+   "licence": "CC BY 4.0",
+   "source": "https://sketchfab.com/3d-models/282c8c0383ba4f8d8dc07d38e2b1b766",
+   "length_m": 0.5,
+   "forward": "-x"
+  },
+  {
+   "name": "roe_deer",
+   "kind": "glb",
+   "file": "roe_deer.glb",
+   "title": "Roe deer",
+   "author": "faerbogdan99",
+   "licence": "CC BY 4.0",
+   "source": "https://sketchfab.com/3d-models/76d164a7136044d4854b3db2e198d70d",
+   "length_m": 1.2,
+   "forward": "+z"
+  },
+  {
+   "name": "gazelle",
+   "kind": "glb",
+   "file": "gazelle.glb",
+   "title": "Gazelle",
+   "author": "kenchoo",
+   "licence": "CC BY 4.0",
+   "source": "https://sketchfab.com/3d-models/b2c70a0821ef4c6ca0c096e33bc97593",
+   "length_m": 1.1,
+   "forward": "+z"
+  },
+  {
+   "name": "hyena",
+   "kind": "glb",
+   "file": "hyena.glb",
+   "title": "Elder Spotted Hyena",
+   "author": "animalanimator",
+   "licence": "CC BY 4.0",
+   "source": "https://sketchfab.com/3d-models/dc49d898720f4b1297d7ee22452c9452",
+   "length_m": 1.3,
+   "forward": "+x",
+   "stand": {
+    "clip": "01_Idle_Breathing_Scanning",
+    "t": 0
+   },
+   "walk": {
+    "clip": "02_Walk_LateralSequence",
+    "frames": 4
+   }
+  },
+  {
+   "name": "wildebeest",
+   "kind": "glb",
+   "file": "wildebeest.glb",
+   "title": "Wildebeest",
+   "author": "hendrikReyneke",
+   "licence": "CC BY 4.0",
+   "source": "https://sketchfab.com/3d-models/f01175538f7b4ffe8e2648d772e94c5c",
+   "length_m": 2.1,
+   "forward": "+z"
+  },
+  {
+   "name": "panda",
+   "kind": "glb",
+   "file": "panda.glb",
+   "title": "Giant Panda",
+   "author": "animalanimator",
+   "licence": "CC BY 4.0",
+   "source": "https://sketchfab.com/3d-models/6a13eaa35143434392693c7f56fd9c7f",
+   "length_m": 1.6,
+   "forward": "+z",
+   "stand": {
+    "clip": "01_Idle",
+    "t": 0
+   },
+   "walk": {
+    "clip": "02_Walk",
+    "frames": 4
+   }
+  },
+  {
+   "name": "tiger",
+   "kind": "glb",
+   "file": "tiger.glb",
+   "title": "Siberian Tiger",
+   "author": "animalanimator",
+   "licence": "CC BY 4.0",
+   "source": "https://sketchfab.com/3d-models/860f119b7a9f485096136789eedee908",
+   "length_m": 2.5,
+   "forward": "+z",
+   "stand": {
+    "clip": "01_Idle",
+    "t": 0
+   },
+   "walk": {
+    "clip": "02_Walk",
+    "frames": 4
+   }
+  },
+  {
+   "name": "bear",
+   "kind": "glb",
+   "file": "bear.glb",
+   "title": "Bear",
+   "author": "andrey.",
+   "licence": "CC BY 4.0",
+   "source": "https://sketchfab.com/3d-models/2f59c850fa4e46c08c3c72dd99a63c4b",
+   "length_m": 2.0,
+   "forward": "+z"
+  },
+  {
+   "name": "horse",
+   "kind": "glb",
+   "file": "horse.glb",
+   "title": "Akhal-Teke Stallion",
+   "author": "animalanimator",
+   "licence": "CC BY 4.0",
+   "source": "https://sketchfab.com/3d-models/3d6e93ffd4154c308ee2e35cfde3bc42",
+   "length_m": 2.4,
+   "forward": "+z",
+   "stand": {
+    "clip": "Chewing",
+    "t": 0
+   },
+   "graze": {
+    "clip": "Chewing",
+    "t": 0.5
+   },
+   "walk": {
+    "clip": "Trot",
+    "frames": 4
+   }
+  },
+  {
+   "name": "giraffe",
+   "kind": "glb",
+   "file": "giraffe.glb",
+   "title": "Reticulated Giraffe",
+   "author": "animalanimator",
+   "licence": "CC BY 4.0",
+   "source": "https://sketchfab.com/3d-models/b8a7cf34d2614b8c93e76d5300f9aaaa",
+   "length_m": 3.2,
+   "forward": "+z",
+   "stand": {
+    "clip": "01_Idle_Ruminating",
+    "t": 0
+   },
+   "graze": {
+    "clip": "04_Eat_Browsing",
+    "t": 0.5
+   },
+   "walk": {
+    "clip": "02_Walk",
+    "frames": 4
+   }
+  },
+  {
+   "name": "elephant",
+   "kind": "glb",
+   "file": "elephant.glb",
+   "title": "African Elephant Bull",
+   "author": "animalanimator",
+   "licence": "CC BY 4.0",
+   "source": "https://sketchfab.com/3d-models/436483857ce84c77bd0f6c76fb3d4d2d",
+   "length_m": 4.5,
+   "forward": "+z",
+   "stand": {
+    "clip": "01_Idle",
+    "t": 0
+   },
+   "graze": {
+    "clip": "04_Eating",
+    "t": 0.5
+   },
+   "walk": {
+    "clip": "02_Walk",
+    "frames": 4
+   }
+  }
+ ]
+}

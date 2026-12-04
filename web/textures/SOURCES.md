@@ -119,6 +119,34 @@ shrunk, sharpened, their light scaled). Drawn by `shaders/lib/snag.wgsl` among t
 | `burned_trunk_lassen` | [Burned tree trunk - Lassen Volcano Park](https://sketchfab.com/3d-models/burned-tree-trunk-lassen-volcano-park-82f510d9e012414d9aa980bf944efc93) | [David Antalek](https://sketchfab.com/David.Antalek) | CC BY 4.0 |
 | `old_burned_tree` | [Old burned tree](https://sketchfab.com/3d-models/old-burned-tree-f15f10996647483185a04926a33758e6) | [Igor Denisov](https://sketchfab.com/Digor) | CC BY 4.0 |
 
+## animals.png
+
+The single animals the map draws where a herd is seen close (`shaders/herds.wgsl`): each rendered from above, head up, by
+`bake/animals.cjs` (three.js in headless Chromium, `bake/animal.html`) from a 3D model downloaded from Sketchfab (sketchfab.com)
+under CC BY 4.0; the models themselves are not kept in the repository. Six cells an animal, 256 texels each, four to a
+layer: standing, grazing, and four frames of its walk (an animal whose model has no walk stands where it is). The list
+`bake/animals.json` names each animal (the library's name, `web/src/animal-form.ts`), its file, its credit and its length.
+`node bake/animals.cjs bake/animals.json MODELS OUT` writes `animals*.png`, `strips.json`, `animals.json` (`textures/`) and
+`animals.wgsl` (`shaders/lib/`) to OUT; `python3 -I bake/sizes.py OUT` makes the smaller sides.
+
+An entry of the list is a `glb` (a glTF or GLB model: `file`, `forward`, the clips `stand`, `graze`, `walk`) or a `photo` (a PNG
+with cover, a top-down photograph cut out, head up: `file`); both give `name`, `title`, `author`, `licence` (CC0 or CC BY 4.0),
+`source` and `length_m`, the animal's real length from nose to rump.
+
+| animal | model | author | licence | length |
+|---|---|---|---|---|
+| tortoise | [Tortoise (Beauval Zoo scan)](https://sketchfab.com/3d-models/282c8c0383ba4f8d8dc07d38e2b1b766) | nebulousflynn | CC BY 4.0 | 0.5 m |
+| roe_deer | [Roe deer](https://sketchfab.com/3d-models/76d164a7136044d4854b3db2e198d70d) | faerbogdan99 | CC BY 4.0 | 1.2 m |
+| gazelle | [Gazelle](https://sketchfab.com/3d-models/b2c70a0821ef4c6ca0c096e33bc97593) | kenchoo | CC BY 4.0 | 1.1 m |
+| hyena | [Elder Spotted Hyena](https://sketchfab.com/3d-models/dc49d898720f4b1297d7ee22452c9452) | animalanimator | CC BY 4.0 | 1.3 m |
+| wildebeest | [Wildebeest](https://sketchfab.com/3d-models/f01175538f7b4ffe8e2648d772e94c5c) | hendrikReyneke | CC BY 4.0 | 2.1 m |
+| panda | [Giant Panda](https://sketchfab.com/3d-models/6a13eaa35143434392693c7f56fd9c7f) | animalanimator | CC BY 4.0 | 1.6 m |
+| tiger | [Siberian Tiger](https://sketchfab.com/3d-models/860f119b7a9f485096136789eedee908) | animalanimator | CC BY 4.0 | 2.5 m |
+| bear | [Bear](https://sketchfab.com/3d-models/2f59c850fa4e46c08c3c72dd99a63c4b) | andrey. | CC BY 4.0 | 2.0 m |
+| horse | [Akhal-Teke Stallion](https://sketchfab.com/3d-models/3d6e93ffd4154c308ee2e35cfde3bc42) | animalanimator | CC BY 4.0 | 2.4 m |
+| giraffe | [Reticulated Giraffe](https://sketchfab.com/3d-models/b8a7cf34d2614b8c93e76d5300f9aaaa) | animalanimator | CC BY 4.0 | 3.2 m |
+| elephant | [African Elephant Bull](https://sketchfab.com/3d-models/436483857ce84c77bd0f6c76fb3d4d2d) | animalanimator | CC BY 4.0 | 4.5 m |
+
 ## trees.png, models.png and the sprites' table
 
 Sprites rendered from Poly Haven's CC0 3D models (glTF, 1k textures) and from Sketchfab's CC0 and CC BY 4.0 models

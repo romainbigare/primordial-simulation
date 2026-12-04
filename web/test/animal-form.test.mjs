@@ -7,7 +7,7 @@ import { readFileSync } from 'node:fs';
 // The modules as the page holds them: one scope, imports and exports taken out (build.mjs `plain`).
 const plain = n => readFileSync(new URL(`../dist/.js/${n}.js`, import.meta.url), 'utf8').replace(/^import .*$/gm, '').replace(/^export \{\};$/gm, '').replace(/^export /gm, '');
 // Baked animals: the library's lengths, as a bake would write them.
-const BAKED = [['mouse', 0.09], ['tortoise', 0.25], ['hare', 0.6], ['roe_deer', 1.1], ['red_deer', 1.9], ['bison', 3.0]];
+const BAKED = [['tortoise', 0.5], ['roe_deer', 1.2], ['hyena', 1.3], ['wildebeest', 2.1], ['horse', 2.4], ['giraffe', 3.2], ['elephant', 4.5]];
 const code = ['data', 'fields', 'earth', 'animal-form'].map(plain).join('\n');
 const ANIMALS = { entries: BAKED.map(([name, length_m]) => ({ name, length_m, walk: 4, graze: true })) };
 const { pickOf } = new Function('ANIMALS', `${code}\nreturn { pickOf, lengthOf };`)(ANIMALS);
@@ -15,10 +15,10 @@ const name = k => BAKED[k][0];
 // The genes of the starting kinds (worldgen/src/life/takers.rs): mass kg, reach, keep, coat, enzyme.
 const kind = (kg, reach, keep, coat, enzyme) => ({ kg, reach, keep, coat, enzyme });
 
-test('the starting kinds are drawn as the animal of their mass', () => {
-  assert.equal(name(pickOf(kind(0.03, -1.52, 310, 0.2, -6.3)).first), 'mouse');
-  assert.equal(name(pickOf(kind(3, -0.824, 311, 0.4, -6.8)).first), 'hare');
-  assert.equal(name(pickOf(kind(400, -0.523, 311, 0.8, -7.3)).first), 'bison');
+test('a kind is drawn as the animal of its mass', () => {
+  assert.equal(name(pickOf(kind(24, -0.2, 311, 0.5, -7.0)).first), 'roe_deer');
+  assert.equal(name(pickOf(kind(300, -0.5, 311, 0.5, -6.0)).first), 'horse');
+  assert.equal(name(pickOf(kind(3500, 0.3, 311, 0.0, -7.5)).first), 'elephant');
 });
 
 test('a kind that keeps no heat of its own is the animal that keeps none', () => {
