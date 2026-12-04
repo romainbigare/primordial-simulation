@@ -8,8 +8,8 @@
  * south); the terrain's samples a row and a square's side (`across`, `per`), and of each sample the surge reaches or
  * comes beside (`k`, by the samples' order) the level its surface stands at over 0 m (`level`, m) and how far that
  * stands over the sample's ground (`over`, m: over none, it does not flood it; its edge lies where the level meets the
- * ground). */
-export interface RunUp { at: [number, number]; seaward: [number, number]; across: number; per: number; k: Uint32Array; level: Float32Array; over: Float32Array }
+ * ground); and the height the core gives the wave (`heightM`, m: no higher than the liquid it rises from holds). */
+export interface RunUp { heightM: number; at: [number, number]; seaward: [number, number]; across: number; per: number; k: Uint32Array; level: Float32Array; over: Float32Array }
 
 /** A wave as the GPU draws it: where it breaks, m from the map's corner; the way it comes from (a unit vector, toward
  * the open low ground; none, [0, 0]: a ring that runs out from there); the brush's radius, m; how far out it starts (of a
@@ -91,6 +91,7 @@ export class WaveRun {
     const l: Launched = { t0: now, at, from: [0, 0], radiusM: shape.radiusM, startM: 0, heightM, rumbled: false, ashore: [], onShore, reach: [], inlandM: 0 };
     if (shape.kind === 'front') {
       l.from = shape.run.seaward;
+      l.heightM = shape.run.heightM;
       l.startM = START_RADII * shape.radiusM;
       l.reach = [shape.run];
       l.inlandM = inland(l, shape.run, squareM);
@@ -107,7 +108,7 @@ export class WaveRun {
       }
       if (!shape.landAt) l.ashore.push({ ms: now + this.travel * 1000, shore: { at: shape.at, radiusM: shape.radiusM, heightM }, done: false });
     }
-    if (shape.kind === 'ring') for (const a of l.ashore) runUp?.(a.shore, r => { if (r) { l.reach = [...l.reach, r]; l.inlandM = Math.max(l.inlandM, inland(l, r, squareM)); } });
+    if (shape.kind === 'ring') for (const a of l.ashore) runUp?.(a.shore, r => { if (r) { l.heightM = Math.min(l.heightM, r.heightM); l.reach = [...l.reach, r]; l.inlandM = Math.max(l.inlandM, inland(l, r, squareM)); } });
     this.launched.push(l);
   }
 

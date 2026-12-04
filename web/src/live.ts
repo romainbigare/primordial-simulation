@@ -22,9 +22,9 @@ function runUpOf(b: Uint8Array): RunUp | null {
   const v = new DataView(b.buffer, b.byteOffset, b.byteLength);
   if (v.getUint32(0, true) === 0) return null;
   const n = v.getUint32(12, true), k = new Uint32Array(n), level = new Float32Array(n), over = new Float32Array(n);
-  for (let i = 0; i < n; i++) { k[i] = v.getUint32(32 + 12 * i, true); level[i] = v.getFloat32(36 + 12 * i, true); over[i] = v.getFloat32(40 + 12 * i, true); }
+  for (let i = 0; i < n; i++) { k[i] = v.getUint32(36 + 12 * i, true); level[i] = v.getFloat32(40 + 12 * i, true); over[i] = v.getFloat32(44 + 12 * i, true); }
   const f = (i: number) => v.getFloat32(16 + 4 * i, true);
-  return { across: v.getUint32(4, true), per: v.getUint32(8, true), at: [f(0), f(1)], seaward: [f(2), f(3)], k, level, over };
+  return { across: v.getUint32(4, true), per: v.getUint32(8, true), heightM: f(0), at: [f(1), f(2)], seaward: [f(3), f(4)], k, level, over };
 }
 
 export class Live {

@@ -209,8 +209,8 @@ pub extern "C" fn probe(x: f64, y: f64) -> *const u8 {
 /// up the land (`World::run_up_levels`, the run-up of the surge it lays there, `Act::Surge`): the one rule the page's
 /// drawn wave follows (handover.md 11.3). Little-endian: whether it comes ashore at all (u32; 0: the sea lies beyond the
 /// reach of the wave, and nothing follows), the terrain's samples a row and a square's side (u32), the count of samples
-/// (u32), the place it comes ashore at and the unit vector from it toward the open liquid, east and south (four f32, in
-/// squares), then each sample by the samples' order (u32), the level the surge's surface stands at there over 0 m (f32,
+/// (u32), the height of the wave (f32, m: the one asked, or the highest the liquid it rises from holds), the place it comes
+/// ashore at and the unit vector from it toward the open liquid, east and south (four f32, in squares), then each sample by the samples' order (u32), the level the surge's surface stands at there over 0 m (f32,
 /// m), and how far that stands over the sample's surface (f32, m: over none, it does not flood it). Past the edge of the
 /// flood a sample beside it holds the highest level that came to it, under its ground, so the edge lies between them,
 /// where the level meets the ground.
@@ -221,9 +221,9 @@ pub extern "C" fn run_up(x: f64, y: f64, radius: f64, height: f64, tool: u32) ->
         let Some(ashore) = w.run_up_levels(Brush { centre: [x, y], radius_m: radius }, height, source_of(tool)) else { return 0u32.to_le_bytes().to_vec() };
         let across = w.terrain_samples().across as u32;
         let per = across / w.map.w as u32;
-        let mut b = Vec::with_capacity(32 + 12 * ashore.levels.len());
+        let mut b = Vec::with_capacity(36 + 12 * ashore.levels.len());
         [1, across, per, ashore.levels.len() as u32].iter().for_each(|v| b.extend(v.to_le_bytes()));
-        [ashore.at[0], ashore.at[1], ashore.seaward[0], ashore.seaward[1]].iter().for_each(|&v| b.extend((v as f32).to_le_bytes()));
+        [ashore.height, ashore.at[0], ashore.at[1], ashore.seaward[0], ashore.seaward[1]].iter().for_each(|&v| b.extend((v as f32).to_le_bytes()));
         for &(k, level, over) in &ashore.levels {
             b.extend((k as u32).to_le_bytes().into_iter().chain((level as f32).to_le_bytes()).chain((over as f32).to_le_bytes()));
         }

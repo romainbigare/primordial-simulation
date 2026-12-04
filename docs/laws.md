@@ -168,7 +168,10 @@ potential energy of where they lie, so the books close.
   **the flood path** (`World::flood`, `edit/flood.rs`, `edit/scour.rs`, `edit/wrack.rs`), the same for every flood
   (a deluge too, below): each flooded land sample has a head (how deep the flood stands over its surface), a level, and
   a rank u (0 where the flood runs deepest, 1 at its edge).
-  1. **It runs up** (`World::run_up`): a wave of the Tsunami comes ashore from the sea (`Source::Open`: the open low
+  1. **It runs up** (`World::run_up`): a wave is no higher than the liquid it rises from can hold: H is held to
+     `edit_breaking` (0.78: a solitary wave breaks at that share of its depth, McCowan 1894) times the median depth of
+     the body's liquid over the samples it comes ashore over, and the run-up answers the height it kept (a lake some
+     metres deep makes no wave of tens of metres; the open sea holds a tsunami). A wave of the Tsunami comes ashore from the sea (`Source::Open`: the open low
      ground, a pond of no pass) at the coast nearest the brush, found only as far as a wave of height H runs over level
      ground, (3/4) D^(4/3) / (n² g) with D = `edit_runup` × H (the integral of the friction slope below); where the sea lies
      farther, the surge floods nothing. A wave of a meteor in a lake or the sea (`Source::Shore`) comes ashore on the one
@@ -246,8 +249,9 @@ potential energy of where they lie, so the books close.
   `flow::sheet_levels`, stands over the whole cell, hollows the surge never reached too). The wasm
   `flood` hands both, with the swollen channels. The live page's Tsunami lays one surge a wave (wasm `surge`).
   The page's wave runs up by this one rule: at launch it asks the core for the run-up of the surge it will lay (wasm
-  `run_up`, `World::run_up_levels`: the level over each sample reached and beside it), runs inland as far as that
-  floods, and stands its water at that level over the ground, so the water drawn ends where the flood does.
+  `run_up`, `World::run_up_levels`: the height the wave keeps and the level over each sample reached and beside it),
+  runs inland as far as that floods, and stands its water at that level over the ground, so the water drawn ends where
+  the flood does.
 - **A deluge** (`edit::Act::Rain`, `World::rain`, `edit/rain.rs`): D m of the key liquid falls from the outside node
   at the centre of the brush, D × (1 − (d/r)²)² at d from it, over a storm of `edit_storm_days` (1 day), anywhere: no
   open liquid need be near. Only how its liquid arrives is its own; then the flood path (steps 2 to 6 above).

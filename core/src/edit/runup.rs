@@ -7,7 +7,10 @@
 //! floor where its level stands over them (a channel's backwater). Over ground that falls away the flow does not
 //! deepen: its level falls with the ground, so it stands no deeper over any ground than the wave stood over the liquid it
 //! came from (a wave off a high pond does not fill the low land below it to the pond's level). Nothing but the friction
-//! and the ground stops it: its level falls at every step, so it always ends.
+//! and the ground stops it: its level falls at every step, so it always ends. A wave is no higher than the liquid it
+//! rises from can hold: the typical depth of that liquid at the place it comes ashore times `Config::edit_breaking`,
+//! the breaking limit of a wave (McCowan 1894), so a pond some metres deep holds no wave of tens of metres, and the deep open
+//! liquid holds a tall one.
 
 use super::Brush;
 use crate::space::network::NONE;
@@ -62,19 +65,23 @@ pub(super) struct Reached {
     pub level: f64,
 }
 
-/// A surge's run-up (`World::run_up_from`): the place it comes ashore at (squares), the way to the open liquid it comes
-/// from there (a unit vector, east and south), and each sample it reached or came beside.
+/// A surge's run-up (`World::run_up_from`): its height, m (the wave's, no higher than its liquid holds), the place it
+/// comes ashore at (squares), the way to the open liquid it comes from there (a unit vector, east and south), and each
+/// sample it reached or came beside.
 struct Run {
+    height: f64,
     ashore: [f64; 2],
     seaward: [f64; 2],
     reached: BTreeMap<usize, Reached>,
 }
 
-/// Where a surge comes ashore and how far it runs up the land (`World::run_up_levels`): the place (squares), the way
+/// Where a surge comes ashore and how far it runs up the land (`World::run_up_levels`): the height of the wave, m (the
+/// one asked, or the highest the liquid it rises from holds), the place (squares), the way
 /// to the open liquid it comes from there (a unit vector, east and south), and of each sample it reached or came beside,
 /// by the samples' order, its place among them, the level its surface stands at over 0 m, m (beside them the highest that
 /// came, which did not reach the bed), and how far it stands over the sample's surface, m (under none: it does not flood it).
 pub struct Ashore {
+    pub height: f64,
     pub at: [f64; 2],
     pub seaward: [f64; 2],
     pub levels: Vec<(usize, f64, f64)>,
@@ -134,6 +141,19 @@ impl Ground<'_> {
         }
     }
 
+    /// How deep the liquid stands over sample `k`, m (none over land).
+    fn depth(&self, k: usize) -> f64 {
+        crate::flow::surface_at(self.s, &self.ponds, k) - self.s.h[k]
+    }
+
+    /// The typical depth, m, of the liquid over the samples `of`: their median, which the hole of a crater cut under
+    /// the liquid does not move.
+    fn typical_depth(&self, of: &[usize]) -> f64 {
+        let mut depths: Vec<f64> = of.iter().map(|&k| self.depth(k)).collect();
+        depths.sort_by(f64::total_cmp);
+        depths.get(depths.len() / 2).copied().unwrap_or(0.0)
+    }
+
     /// Sample `k`'s ground as it is first met; its level none (−∞).
     fn reached(&mut self, k: usize) -> &mut Reached {
         let (w, s, ponds) = (self.w, self.s, &self.ponds);
@@ -166,7 +186,7 @@ impl World {
     /// The run-up of a surge `height` m high at the brush `b`, from `source` (`Source`), or none where it has none to
     /// come from. It comes ashore over the open liquid under the place it comes ashore at and `ASHORE_RADII` of the
     /// brush's radii of it to each side, of the one body of it nearest the place (a wave runs over one), its level there
-    /// `Config::edit_runup` × `height` × `breadth` of the distance from the place in `ASHORE_RADII` over the liquid's
+    /// `Config::edit_runup` × `height` (no more than `Config::edit_breaking` of the typical depth of the body's liquid over the samples it comes ashore over) × `breadth` of the distance from the place in `ASHORE_RADII` over the liquid's
     /// (its ends lower); the place is the brush's centre, or of the open low ground the coast nearest it (`coast`). From each sample
     /// reached it runs to each of its eight neighbours that is not of the body it came from, its level falling over the
     /// way by the friction slope n² g / D^(1/3) (n `Config::edit_roughness`, D the flow's depth over the bed: in a channel
@@ -183,6 +203,7 @@ impl World {
         let open: Vec<_> = near.iter().filter(|c| c.d <= 1.0 && ground.liquid(c.k)).collect();
         let body = s.pond[open.iter().min_by(|a, b| a.d.total_cmp(&b.d))?.k];
         let wet: Vec<_> = open.into_iter().filter(|c| s.pond[c.k] == body).collect();
+        let height = height.min(self.cfg.edit_breaking * ground.typical_depth(&wet.iter().map(|c| c.k).collect::<Vec<_>>()));
         let way = wet.iter().fold([0.0; 2], |a, c| [a[0] + c.place[0] - ashore[0], a[1] + c.place[1] - ashore[1]]);
         let length = way[0].hypot(way[1]);
         let seaward = if length > 0.0 { [way[0] / length, way[1] / length] } else { [0.0, -1.0] };
@@ -218,7 +239,7 @@ impl World {
                 }
             }
         }
-        Some(Run { ashore, seaward, reached: ground.at })
+        Some(Run { height, ashore, seaward, reached: ground.at })
     }
 
     /// The samples a surge `height` m high at the brush `b` from `source` reaches, with the level it stands at over each
@@ -234,6 +255,6 @@ impl World {
     pub fn run_up_levels(&self, b: Brush, height: f64, source: Source) -> Option<Ashore> {
         let run = self.run_up_from(b, height, source)?;
         let levels = run.reached.into_values().filter(|r| r.level.is_finite()).map(|r| (r.k, r.level, r.level - r.surface)).collect();
-        Some(Ashore { at: run.ashore, seaward: run.seaward, levels })
+        Some(Ashore { height: run.height, at: run.ashore, seaward: run.seaward, levels })
     }
 }

@@ -850,11 +850,15 @@ fn a_surge_lays_its_liquid_on_the_land() {
     let [x0, y0, x1, y1] = w.map.bounds(i);
     let r = 0.4 * w.map.side;
     let (books, before) = (Books::now(&w), held(&w));
-    assert_eq!(w.edit(&[Edit { place: [(x0 + x1) / 2.0, (y0 + y1) / 2.0], act: Act::Surge { radius_m: r, depth_m: depth, source: Source::Open } }]), [true]);
-    books.assert_kept(&w, 1e-9);
+    // (The liquid the surge stands over the land it floods: its head over each land sample its run-up reaches. The shore it
+    // scours under the planet's level is the open liquid's after, so the counters of the flood no longer hold it.)
+    let place = [(x0 + x1) / 2.0, (y0 + y1) / 2.0];
+    let run = w.run_up_levels(Brush { centre: place, radius_m: r }, depth, Source::Open).expect("a coast within reach");
     let s = w.terrain_samples();
-    let laid: f64 = w.counts.flood.iter().filter(|f| s.h[f.0 as usize] > 0.0).map(|f| f.1[0] as f64 * s.area(f.0 as usize)).sum();
+    let laid: f64 = run.levels.iter().filter(|l| s.h[l.0] > 0.0).map(|l| l.2.max(0.0) * s.area(l.0)).sum();
     drop(s);
+    assert_eq!(w.edit(&[Edit { place, act: Act::Surge { radius_m: r, depth_m: depth, source: Source::Open } }]), [true]);
+    books.assert_kept(&w, 1e-9);
     let gained = held(&w) - before;
     assert!(gained > 0.0 && gained <= 1.05 * laid, "the ground gained {gained} m3 of a surge of about {laid} m3");
 }
