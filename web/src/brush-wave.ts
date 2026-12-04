@@ -83,7 +83,7 @@ export class BrushWave {
     for (let k = 0; k < WAVES_MOST; k++) { const w = waves[k]; u.vec4(...(w ? [w.at[0] - origin[0], w.at[1] - origin[1], ...w.from] : [])); }
     for (let k = 0; k < WAVES_MOST; k++) { const w = waves[k]; u.vec4(...(w ? [w.radiusM, w.startM, w.age, w.travel] : [])); }
     const m = this.seaFrom, fine = groundOf([cornerX, cornerY, W * mpp, H * mpp], GROUND_TEXELS), ground = this.ground.texture(gpu, fine);
-    const reach = this.reachTexture(gpu, waves.flatMap(w => w.reach), squareM);
+    const reach = this.reachTexture(gpu, [...new Set(waves.flatMap(w => w.reach))], squareM);
     u.vec4(m ? 1 / (m.w * squareM) : 0, m ? 1 / (m.h * squareM) : 0, m ? 1 : 0, m ? m.level : 0).vec4(...waves.map(w => w.heightM)).vec4(...(fine ? fine.rect : [0, 0, 0, 0]));
     u.vec4(...waves.map(w => w.inlandM)).vec4(this.reachRect[0] - origin[0], this.reachRect[1] - origin[1], this.reachRect[2], this.reachRect[3]);
     gpu.begin();

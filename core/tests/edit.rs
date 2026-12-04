@@ -865,8 +865,8 @@ fn a_surge_lays_its_liquid_on_the_land() {
 
 /// A surge from the open low ground (`Source::Open`) comes ashore at the coast nearest its place, within the reach of its wave: a wave
 /// too low to run as far inland as the open ground lies from the place floods nothing; one that reaches floods the land from the
-/// coast, not about the place; and a surge from the shore of the body of liquid at its place (`Source::Shore`) floods
-/// nothing where none lies within its breadth.
+/// coast, not about the place; and a surge from the body of liquid at its place (`Source::Ring`) floods
+/// nothing where none lies within its radius.
 #[test]
 fn a_surge_comes_ashore_from_the_open_ground_where_its_wave_can_reach() {
     let w = small_world();
@@ -877,7 +877,7 @@ fn a_surge_comes_ashore_from_the_open_ground_where_its_wave_can_reach() {
     let high = w.terrain_samples().h.iter().fold(0.0f64, |a, &h| a.max(h));
     let r = 0.05 * w.map.side;
     assert_eq!(w.clone().edit(&[at(Act::Surge { radius_m: r, depth_m: 0.001, source: Source::Open })]), [false], "a wave of a millimetre ran up from far open ground");
-    assert_eq!(w.clone().edit(&[at(Act::Surge { radius_m: r, depth_m: 0.1 * high, source: Source::Shore })]), [false], "a surge came ashore from a shore that is not there");
+    assert_eq!(w.clone().edit(&[at(Act::Surge { radius_m: r, depth_m: 0.1 * high, source: Source::Ring })]), [false], "a surge came ashore from a body of liquid that is not there");
     let from_coast = w.run_up_levels(Brush { centre: place, radius_m: r }, 0.1 * high, Source::Open).expect("a coast within reach");
     let s = w.terrain_samples();
     let per = (s.across / w.map.w) as f64;

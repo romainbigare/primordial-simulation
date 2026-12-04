@@ -171,14 +171,16 @@ potential energy of where they lie, so the books close.
   1. **It runs up** (`World::run_up`): a wave is no higher than the liquid it rises from can hold: H is held to
      `edit_breaking` (0.78: a solitary wave breaks at that share of its depth, McCowan 1894) times the median depth of
      the body's liquid over the samples it comes ashore over, and the run-up answers the height it kept (a lake some
-     metres deep makes no wave of tens of metres; the open sea holds a tsunami). A wave of the Tsunami comes ashore from the sea (`Source::Open`: the open low
-     ground, a pond of no pass) at the coast nearest the brush, found only as far as a wave of height H runs over level
-     ground, (3/4) D^(4/3) / (n² g) with D = `edit_runup` × H (the integral of the friction slope below); where the sea lies
-     farther, the surge floods nothing. A wave of a meteor in a lake or the sea (`Source::Shore`) comes ashore on the one
-     body of liquid nearest the brush's centre within `ASHORE_RADII` (2.6) radii of it. Over the open liquid of that
-     body within that breadth of the place it comes ashore at, its surface stands `edit_runup` × H over the liquid's
-     level, all of it across `FULL_SHARE` (0.45) of the breadth and falling smoothly to none at its ends (the wave's
-     sides are lower). From there it runs to each neighbouring sample, losing height over the way by the friction slope
+     metres deep makes no wave of tens of metres; the open sea holds a tsunami). A wave of the Tsunami comes ashore from
+     the sea (`Source::Open`: the open low ground, a pond of no pass) at the coast nearest the brush, found only as far
+     as a wave of height H runs over level ground, (3/4) D^(4/3) / (n² g) with D = `edit_runup` × H (the integral of the
+     friction slope below); where the sea lies farther, the surge floods nothing. Over the open liquid within
+     `ASHORE_RADII` (2.6) radii of the brush of the place it comes ashore at, its surface stands `edit_runup` × H over
+     the liquid's level across `FULL_SHARE` (0.45) of that breadth and falls smoothly to none at its ends (the wave's
+     sides are lower). The waves of a meteor in a lake or the sea (`Source::Ring`) run out from the brush's centre
+     over the widest body of liquid within the brush's radius (the hole the strike cut holds little of it), and come
+     ashore along all the shore of that body within that radius: one run-up for the whole ring, its surface standing `edit_runup` × H over the liquid's level
+     at every shore sample. From there it runs to each neighbouring sample, losing height over the way by the friction slope
      of a bore, n² g D^(−1/3) (Manning's law with the bore's speed √(g D); n `edit_roughness`, D the flow's depth over
      the bed; Hills and Mader 1997), less the ground's fall where it falls away from a sample to the next (the flow
      does not deepen running downhill, so a wave off a high lake does not fill the low land below it to the lake's
@@ -247,7 +249,7 @@ potential energy of where they lie, so the books close.
   laid on them (`Counters::flood`), which rot as the dead walls standing fall (`Physics::snag_life`) and are kept
   till they are gone: where its water stands and its debris lies, sample by sample (the cell's one sheet level,
   `flow::sheet_levels`, stands over the whole cell, hollows the surge never reached too). The wasm
-  `flood` hands both, with the swollen channels. The live page's Tsunami lays one surge a wave (wasm `surge`).
+  `flood` hands both, with the swollen channels. The live page's Tsunami lays one surge a wave (wasm `surge`). A body of the Meteor shower that strikes liquid lays one surge of `Source::Ring` for the whole shore of its body, and asks the core for its run-up once (wasm `run_up`), whatever the rings it draws.
   The page's wave runs up by this one rule: at launch it asks the core for the run-up of the surge it will lay (wasm
   `run_up`, `World::run_up_levels`: the height the wave keeps and the level over each sample reached and beside it),
   runs inland as far as that floods, and stands its water at that level over the ground, so the water drawn ends where

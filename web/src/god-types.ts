@@ -84,7 +84,7 @@ export interface GodTool {
    * deluge with the tool's `rate`. Its brush is drawn as its rim alone. */
   storm?: boolean;
   /** Of a tool that rains: the core's brush tool that floods the shores where a body strikes liquid (wasm/src/edit.rs
-   * `SHORE_SURGE`). */
+   * `RING_SURGE`). */
   surge?: number;
   /** Whether what it does is made when its stroke ends (a planting): the brush's trail is drawn till then. */
   trails?: boolean;

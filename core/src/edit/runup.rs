@@ -12,6 +12,7 @@
 //! the breaking limit of a wave (McCowan 1894), so a pond some metres deep holds no wave of tens of metres, and the deep open
 //! liquid holds a tall one.
 
+use super::brush::Covered;
 use super::Brush;
 use crate::space::network::NONE;
 use crate::space::samples::Samples;
@@ -27,13 +28,14 @@ pub enum Source {
     /// The open low ground (a pond of no pass), at the stretch of coast nearest the place, as far from it as a
     /// wave of the surge's height can run over level ground (`World::reach_m`): none where the open ground lies farther.
     Open,
-    /// The one body of liquid, a pond or the open low ground, nearest the place within `ASHORE_RADII` of the surge's radii: a wave
-    /// that crossed it comes ashore on its shore there.
-    Shore,
+    /// The waves of a strike in a body of liquid, a pond or the open low ground: they run out from the place over the
+    /// widest body within the surge's radius (the hole the strike cut holds a little of it), and come ashore along all
+    /// its shore within that.
+    Ring,
 }
 
-/// A surge comes ashore over the open liquid within this many of its brush's radii of the place it comes ashore at, its
-/// sides lower: as wide as the page's wave front (`WIDTH_RADII` of wave.wgsl).
+/// A surge of `Source::Open` comes ashore over the open liquid within this many of its brush's radii of the place it
+/// comes ashore at, its sides lower: as wide as the page's wave front (`WIDTH_RADII` of wave.wgsl).
 const ASHORE_RADII: f64 = 2.6;
 /// A surge stands at its full height across this share of the breadth it comes ashore over, and falls smoothly to
 /// none at its ends (as the page's wave front, `ENDS` of wave.wgsl).
@@ -48,6 +50,14 @@ fn breadth(d: f64) -> f64 {
 
 /// The thinnest flow, m, whose friction the run-up reads (the slope grows without end as the flow thins).
 const THINNEST_M: f64 = 0.01;
+
+/// The body among `ponds` (the body of each sample of liquid) that holds the most samples, the lowest numbered of equals;
+/// none where there are none.
+fn widest(ponds: &[u32]) -> Option<u32> {
+    let mut held: BTreeMap<u32, usize> = BTreeMap::new();
+    ponds.iter().for_each(|&p| *held.entry(p).or_default() += 1);
+    held.into_iter().max_by(|a, b| a.1.cmp(&b.1).then(b.0.cmp(&a.0))).map(|(p, _)| p)
+}
 
 /// The eight neighbours of a sample, as steps across and down.
 const AROUND: [(i64, i64); 8] = [(-1, -1), (0, -1), (1, -1), (-1, 0), (1, 0), (-1, 1), (0, 1), (1, 1)];
@@ -137,7 +147,7 @@ impl Ground<'_> {
     fn liquid(&self, k: usize) -> bool {
         match self.source {
             Source::Open => self.open(k),
-            Source::Shore => self.wet(k),
+            Source::Ring => self.wet(k),
         }
     }
 
@@ -185,7 +195,7 @@ impl World {
 
     /// The run-up of a surge `height` m high at the brush `b`, from `source` (`Source`), or none where it has none to
     /// come from. It comes ashore over the open liquid under the place it comes ashore at and `ASHORE_RADII` of the
-    /// brush's radii of it to each side, of the one body of it nearest the place (a wave runs over one), its level there
+    /// brush's radii of it to each side, of the one body of it nearest the place (of a ring, the widest: a wave runs over one), its level there
     /// `Config::edit_runup` × `height` (no more than `Config::edit_breaking` of the typical depth of the body's liquid over the samples it comes ashore over) × `breadth` of the distance from the place in `ASHORE_RADII` over the liquid's
     /// (its ends lower); the place is the brush's centre, or of the open low ground the coast nearest it (`coast`). From each sample
     /// reached it runs to each of its eight neighbours that is not of the body it came from, its level falling over the
@@ -197,19 +207,31 @@ impl World {
         let mut ground = Ground { w: self, s: &s, ponds: self.pond_levels(), source, at: BTreeMap::new() };
         let ashore = match source {
             Source::Open => self.sample_place(self.coast(&ground, b.centre, self.reach_m(height))?, s.across),
-            Source::Shore => b.centre,
+            Source::Ring => b.centre,
         };
-        let near = self.covered(Brush { centre: ashore, radius_m: ASHORE_RADII * b.radius_m }, s.across);
+        let breadth_m = if source == Source::Ring { b.radius_m } else { ASHORE_RADII * b.radius_m };
+        let near = self.covered(Brush { centre: ashore, radius_m: breadth_m }, s.across);
         let open: Vec<_> = near.iter().filter(|c| c.d <= 1.0 && ground.liquid(c.k)).collect();
-        let body = s.pond[open.iter().min_by(|a, b| a.d.total_cmp(&b.d))?.k];
+        let body = match source {
+            Source::Open => s.pond[open.iter().min_by(|a, b| a.d.total_cmp(&b.d))?.k],
+            Source::Ring => widest(&open.iter().map(|c| s.pond[c.k]).collect::<Vec<_>>())?,
+        };
         let wet: Vec<_> = open.into_iter().filter(|c| s.pond[c.k] == body).collect();
         let height = height.min(self.cfg.edit_breaking * ground.typical_depth(&wet.iter().map(|c| c.k).collect::<Vec<_>>()));
         let way = wet.iter().fold([0.0; 2], |a, c| [a[0] + c.place[0] - ashore[0], a[1] + c.place[1] - ashore[1]]);
         let length = way[0].hypot(way[1]);
-        let seaward = if length > 0.0 { [way[0] / length, way[1] / length] } else { [0.0, -1.0] };
+        // (A ring runs out to every way: it has none to come from.)
+        let seaward = match (source, length > 0.0) {
+            (Source::Open, true) => [way[0] / length, way[1] / length],
+            (Source::Open, false) => [0.0, -1.0],
+            (Source::Ring, _) => [0.0, 0.0],
+        };
         let mut front = BinaryHeap::new();
-        for c in &wet {
-            let level = height * self.cfg.edit_runup * breadth(c.d);
+        // (Of a ring only the shore starts: a sample with a neighbour that is not of its body's liquid.)
+        let shore = |k: usize| AROUND.iter().filter_map(|&step| beside(k, step, (s.across, s.down))).any(|j| !(s.pond[j] == body && ground.liquid(j)));
+        let starts: Vec<&Covered> = wet.iter().copied().filter(|c| source == Source::Open || shore(c.k)).collect();
+        for c in starts {
+            let level = height * self.cfg.edit_runup * if source == Source::Ring { 1.0 } else { breadth(c.d) };
             let r = ground.reached(c.k);
             r.level = r.surface + level;
             front.push(Front(r.level, c.k));

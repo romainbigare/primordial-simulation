@@ -205,7 +205,7 @@ pub extern "C" fn probe(x: f64, y: f64) -> *const u8 {
 }
 
 /// Where a wave `height` m high as wide as a brush of `radius` m comes ashore for the brush tool `tool` (`SURGE`: from the
-/// sea at the coast nearest the place (x, y) in squares; `SHORE_SURGE`: on the shore of the liquid at it) and how far it runs
+/// sea at the coast nearest the place (x, y) in squares; `RING_SURGE`: from the body of liquid at it, along its shore within `radius`) and how far it runs
 /// up the land (`World::run_up_levels`, the run-up of the surge it lays there, `Act::Surge`): the one rule the page's
 /// drawn wave follows (handover.md 11.3). Little-endian: whether it comes ashore at all (u32; 0: the sea lies beyond the
 /// reach of the wave, and nothing follows), the terrain's samples a row and a square's side (u32), the count of samples
@@ -263,9 +263,9 @@ const BURN: u32 = 3;
 const SURGE: u32 = 4;
 const IMPACT: u32 = 5;
 const RAIN: u32 = 6;
-/// A surge that comes ashore on the shore of the body of liquid at its place (`Source::Shore`: the waves of a meteor in a
-/// lake or the sea); `SURGE` comes from the sea at the coast nearest its place (`Source::Open`: the Tsunami's).
-const SHORE_SURGE: u32 = 7;
+/// A surge that comes ashore along the shore of the body of liquid at its place, within the brush's radius
+/// (`Source::Ring`: the waves of a meteor in a lake or the sea); `SURGE` comes from the sea at the coast nearest its place (`Source::Open`: the Tsunami's).
+const RING_SURGE: u32 = 7;
 
 /// An impact's blast lays flat what stands out to this many radii of its crater (`Act::Flatten` when the stroke ends,
 /// `Live::wreck`): past its blanket, as far as the air blast of a strike throws down a forest (Melosh 1989, ch. 6).
@@ -293,7 +293,7 @@ const AFLOAT_M: f64 = 2.0;
 pub extern "C" fn brush(tool: u32, radius: f64, row: u32) -> *const u8 {
     let f64_at = |c: &[u8], i: usize| f64::from_le_bytes(c[8 * i..8 * (i + 1)].try_into().expect("eight bytes"));
     let stamps: Vec<([f64; 2], f64)> = handed().chunks_exact(24).map(|c| ([f64_at(c, 0), f64_at(c, 1)], f64_at(c, 2))).collect();
-    if !matches!(tool, SHAPE | LAKE | BURN | PLANT | SURGE | SHORE_SURGE | IMPACT | RAIN) || stamps.is_empty() {
+    if !matches!(tool, SHAPE | LAKE | BURN | PLANT | SURGE | RING_SURGE | IMPACT | RAIN) || stamps.is_empty() {
         return give(json!({"refused": format!("The core has no brush tool {tool}, or the paint has no place.")}).to_string().into_bytes());
     }
     let out = with(|l| {
@@ -315,7 +315,7 @@ pub extern "C" fn brush(tool: u32, radius: f64, row: u32) -> *const u8 {
             out = match tool {
                 LAKE => lake(l, b, amount),
                 BURN => burn(l, b, amount),
-                SURGE | SHORE_SURGE => surge(l, b, amount, source_of(tool)),
+                SURGE | RING_SURGE => surge(l, b, amount, source_of(tool)),
                 RAIN => keep_raining(l, b, amount),
                 // (`PLANT`: a tool the shell has not is refused above.)
                 _ => keep_planting(l, b, row),
@@ -439,9 +439,9 @@ fn lake(l: &mut Live, b: Brush, depth: f64) -> serde_json::Value {
     json!({"cells": [], "changed": done, "preview": "whole", "frame": done})
 }
 
-/// The open liquid a surge of the brush tool `tool` (`SURGE`, `SHORE_SURGE`) comes ashore from.
+/// The open liquid a surge of the brush tool `tool` (`SURGE`, `RING_SURGE`) comes ashore from.
 fn source_of(tool: u32) -> Source {
-    if tool == SHORE_SURGE { Source::Shore } else { Source::Open }
+    if tool == RING_SURGE { Source::Ring } else { Source::Open }
 }
 
 /// A surge of liquid `depth` m high at the brush `b` that comes ashore from `source` and runs up the land (`Act::Surge`: it drowns

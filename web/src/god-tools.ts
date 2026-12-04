@@ -14,8 +14,8 @@
 import type { IconName } from './icons';
 import { AT_MOST, TOO_FAR, UNCHANGED, type GodClass, type GodTool, type Probe, type SoonTool, type StartKind } from './god-types';
 
-/** The core's brush tools (wasm/src/edit.rs `SHAPE`, `LAKE`, `PLANT`, `BURN`, `SURGE`, `IMPACT`, `RAIN`, `SHORE_SURGE`). */
-const BRUSH_SHAPE = 0, BRUSH_LAKE = 1, BRUSH_PLANT = 2, BRUSH_BURN = 3, BRUSH_SURGE = 4, BRUSH_IMPACT = 5, BRUSH_RAIN = 6, BRUSH_SHORE_SURGE = 7;
+/** The core's brush tools (wasm/src/edit.rs `SHAPE`, `LAKE`, `PLANT`, `BURN`, `SURGE`, `IMPACT`, `RAIN`, `RING_SURGE`). */
+const BRUSH_SHAPE = 0, BRUSH_LAKE = 1, BRUSH_PLANT = 2, BRUSH_BURN = 3, BRUSH_SURGE = 4, BRUSH_IMPACT = 5, BRUSH_RAIN = 6, BRUSH_RING_SURGE = 7;
 /** The heights of a tsunami's waves: the depth of the liquid each lays at the brush's centre, m (less toward its edge,
  * a third of it over its disc), with their names; the second the first on. A real tsunami runs up 10 to 40 m on the
  * coasts it hits hardest. */
@@ -191,7 +191,7 @@ function godTools(kinds: () => StartKind[]): GodTool[] {
     }),
   };
   const meteor: GodTool = {
-    icon: 'meteor', label: 'Meteor shower', pic: 'meteor', ink: '#ff6a2b', code: BRUSH_IMPACT, row: () => -1, shower: true, surge: BRUSH_SHORE_SURGE, least: METEOR_LEAST_M,
+    icon: 'meteor', label: 'Meteor shower', pic: 'meteor', ink: '#ff6a2b', code: BRUSH_IMPACT, row: () => -1, shower: true, surge: BRUSH_RING_SURGE, least: METEOR_LEAST_M,
     about: 'Rocks fall from the sky',
     hint: 'Hold on the map. Meteors fall while you hold. On land each digs a huge crater and sets the land on fire. In the sea or a lake it raises giant waves that flood the shore. Right-drag moves the map.', verb: 'Hold for meteors',
     why: () => '',
