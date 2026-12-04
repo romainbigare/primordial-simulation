@@ -189,14 +189,15 @@ export class Burns {
    * burnt, the share of the soft tissue it killed and its flames' length (m); the count of its places, its flare
    * (`FLARE_MS`), how deep its flaming band is (m, `FLAME_BAND_S`, `FLAME_BAND_LENGTHS`) and how far about its places
    * the ground is hot (m, `add`); its places (m); and the heat of what it left glowing, its embers and hot ground
-   * (`heat`; where not `cooling`, 1: what the plants' marks read, which do not change as it cools). */
-  uniforms(now: number, month: number, cooling = true): number[] {
+   * (`heat`). With `forMarks`, the burns as the plants' marks read them: the flare 0 and the heat 1 (the marks read
+   * neither, and both change at each frame), so the text of them changes only when what the marks read does. */
+  uniforms(now: number, month: number, forMarks = false): number[] {
     const out = new Array<number>(BURNS * BURN_VEC4S * 4).fill(0);
     this.list.forEach((b, k) => {
       const reach = b.over ? PASSED_M : b.end * Math.min(Math.max((now - b.begun) / b.ms, 0), 1);
       const seeds = Array.from({ length: SEEDS }, (_, s) => b.seeds[s] ?? [0, 0]).flat();
-      const flare = b.over ? 0 : Math.exp(-Math.max(now - b.begun, 0) / FLARE_MS), band = Math.min((FLAME_BAND_S * b.end * 1000) / b.ms, FLAME_BAND_LENGTHS * b.length);
-      out.splice(k * BURN_VEC4S * 4, BURN_VEC4S * 4, ...b.way, b.ahead, b.breadth, reach, this.since(b, month), b.crown, b.length, b.seeds.length, flare, band, b.hot, ...seeds, cooling ? this.heat(b, now, month) : 1, 0, 0, 0);
+      const flare = b.over || forMarks ? 0 : Math.exp(-Math.max(now - b.begun, 0) / FLARE_MS), band = Math.min((FLAME_BAND_S * b.end * 1000) / b.ms, FLAME_BAND_LENGTHS * b.length);
+      out.splice(k * BURN_VEC4S * 4, BURN_VEC4S * 4, ...b.way, b.ahead, b.breadth, reach, this.since(b, month), b.crown, b.length, b.seeds.length, flare, band, b.hot, ...seeds, forMarks ? 1 : this.heat(b, now, month), 0, 0, 0);
     });
     return out;
   }

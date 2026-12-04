@@ -163,7 +163,7 @@ export class Fire {
 
   /** What the plants' marks read of fire (`planeBinds`) at time `now` (performance.now, ms), as text, but for the time
    * itself (which only the flames read): the planes put and the burns of god mode as they stand. */
-  contents(now: number): string { return [this.written, ...this.burns.uniforms(now, this.last[5], false)].join(); }
+  contents(now: number): string { return [this.written, ...this.burns.uniforms(now, this.last[5], true)].join(); }
 
   /** The world stepped: the burns have burnt out, and the fire shown is the core's own (each burn kept still lies
    * about its strike). */
