@@ -128,6 +128,7 @@ Means over the map are weighted by cell area (`measure::area_mean`); counts of c
 | `river_flux` | mol/s | the liquid flux of those cells, summed |
 | `cells` | 1 | cells of the map |
 | `cover_slots`, `cover_kg` | 1, kg | slots of cover in the world, and its mass |
+| `takers_moved`, `takers_walked` | 1, kg m | since the run began: the members of takers that walked to other cells (`fauna::send`), and the living mass of all that walked about the cells times the distance (`fauna::hop`) |
 | `cover_died_<cause>` | kg/yr | cover that died in the year: `lack`, `phase` (frost), `spent` (upkeep unpaid), `taken` (by a taker), `broken` (pressed loose), `age`, `drowned`, `flame` |
 | `cover_budget_<flow>` | J/yr | flows of the cover's budget, + into the cover (`cover::BUDGET`): `stored`, `basal`, `capacity`, `firmness`, `leaves`, `sapwood`, `root_breath`, `root_renew`, `building`, `shed`, `died`, `exuded`, `seeds`, `seeds_died`, `takers`, `placed`, `rounded`, `burnt` |
 | `seeds_kg` | kg | seeds lying on the ground |

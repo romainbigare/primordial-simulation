@@ -74,6 +74,10 @@ impl Recorder {
         let cover = pcore::cover::sums(w);
         row.push("cover_slots", "1", cover.iter().map(|s| s.slots).sum::<f64>());
         row.push("cover_kg", "kg", cover.iter().map(|s| s.kg).sum::<f64>());
+        // What the takers' walks to other cells came to since the run began: the members sent, and the living kg of all that walked
+        // about the cells times the distance (`Counters::takers_moved`).
+        row.push("takers_moved", "1", w.counts.takers_moved[0]);
+        row.push("takers_walked", "kg m", w.counts.takers_moved[1]);
         // The cover that died in the year, kg, by cause (taken by a taker: `taken`; pressed loose: `broken`).
         for (cause, &x) in CAUSES.iter().zip(&self.year.cover_lost) {
             row.push(format!("cover_died_{cause}"), "kg/yr", x);
