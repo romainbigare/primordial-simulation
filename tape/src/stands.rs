@@ -126,7 +126,7 @@ fn row(w: &World, c: &Cover, mm: &[f64; NP], x: usize, g: &Ground) -> [f64; KIND
         p.width,
         p.cover,
         p.crown,
-        c.walls(mm, x) / built.max(1e-300),
+        c.walls(ph, mm, x) / built.max(1e-300),
         gene(LEAF),
         gene(LIGHT) + gene(MOIST) - gene(LEAF),
         gene(MOIST),

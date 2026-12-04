@@ -284,9 +284,21 @@ impl Cover {
     pub fn living(&self, mm: &[f64; NP], x: usize) -> f64 {
         self.mol[x][MATTER] * mm[MATTER] / (1.0 - WET_TISSUE)
     }
-    /// Its walls, kg.
-    pub fn walls(&self, mm: &[f64; NP], x: usize) -> f64 {
-        self.mol[x][WALL] * mm[WALL]
+    /// Its stems and branches: its walls but those in its leaves (`leaf_walls`), kg. The height, the stem and the conducting
+    /// walls of its plants are these.
+    pub fn walls(&self, ph: &crate::Physics, mm: &[f64; NP], x: usize) -> f64 {
+        (self.mol[x][WALL] - self.leaf_walls(ph, mm, x)).max(0.0) * mm[WALL]
+    }
+    /// The walls in the leaves of slot `x`, mol: its leaves hold `Physics::leaf_walls` of their dry mass as walls, so a kg
+    /// of its body matter holds `leaf_per_matter` kg of walls, no more than all its walls (a slot of few walls has them
+    /// all in its leaves).
+    pub fn leaf_walls(&self, ph: &crate::Physics, mm: &[f64; NP], x: usize) -> f64 {
+        (leaf_per_matter(ph) * self.mol[x][MATTER].max(0.0) * mm[MATTER] / mm[WALL]).min(self.mol[x][WALL].max(0.0))
+    }
+    /// The share of the walls of slot `x` that stand in its leaves (`leaf_walls`).
+    pub fn leaf_share(&self, ph: &crate::Physics, mm: &[f64; NP], x: usize) -> f64 {
+        let walls = self.mol[x][WALL];
+        if walls <= 0.0 { 0.0 } else { self.leaf_walls(ph, mm, x) / walls }
     }
     /// Its capture area, m².
     pub fn leaf(&self, mm: &[f64; NP], x: usize) -> f64 {
@@ -323,6 +335,12 @@ impl Cover {
         }
         a
     }
+}
+
+/// The kg of walls a kg of body matter holds in its leaves: a leaf is the share `Physics::leaf_walls` of its dry mass
+/// wall, so its matter is the rest.
+pub fn leaf_per_matter(ph: &crate::Physics) -> f64 {
+    ph.leaf_walls / (1.0 - ph.leaf_walls)
 }
 
 /// The built cover of amounts `m` (mol of each part), kg: the working tissue and the frame of its plants, its body
@@ -415,8 +433,7 @@ pub fn lying(w: &crate::World) -> Vec<f64> {
     w.life.cells.iter().enumerate().map(|(i, c)| c.cover.lying.kg(&mm) / area[i]).collect()
 }
 
-/// What the cover of each ground cell holds per m², summed over its slots by `of` (`Cover::kg`, `Cover::walls`,
-/// `Cover::leaf`).
+/// What the cover of each ground cell holds per m², summed over its slots by `of` (`Cover::kg`, its stems, `Cover::leaf`).
 pub fn per_m2(w: &crate::World, of: impl Fn(&Cover, &[f64; NP], usize) -> f64) -> Vec<f64> {
     let mut out = vec![0.0; w.mesh.cells().n()];
     let Some(p) = Parts::of(&w.chem) else { return out };

@@ -296,22 +296,27 @@ built yet as a slow test; the fast tests are in `core/tests/fauna.rs`.
 1. **Grazers eat the reachable layer bare and the pair swings.** A cell's takers eat all they can reach within the
    month; everything rests on the refuge (the bite floor, the band of heights, the walls' toughness). Watch
    `bite_floor` first.
-2. **Large grazers eat too easily**: the soft part breaks so easily that the most they eat is many times their need.
-   Walls inside the leaf (one anchored row: 30 to 60% of a leaf's dry mass) would bring it near the real. Not built.
+2. **Large grazers still eat a little too easily.** The leaves hold walls (`leaf_walls`, 45% of a leaf's dry mass) and
+   the surplus of what a taker digests builds young in any form, so a 400 kg member digests 1.1 to 1.3 times its need
+   (it was 5) at 28 to 34 g a kg^0.75 a day (real 42 to 80), and throws 5 to 20% of what it digests (it was 80%). What is
+   left: births ride on any surplus, so a little too much food still makes members. A cap on what a taker eats (satiety)
+   did not bind, as the stores are empty and matter cannot be stored; not built.
 3. **The 30 g kind dies out.** Its limit is its chewing: the `chew` row stands for a whole day's eating but is spent
    over the working half of the day (`busy`); it finds nothing for three months under snow; seeds are mostly walls.
    Chewing spread over the feeding hours made it live in a trial (not committed, not checked).
-4. **Births are too many**: the measured figure counts young at weaning; ours feed themselves at once, at a few percent
-   of the adult's mass, where real young become independent at 17 to 40%.
+4. **Births are too many**: they are paid from the surplus that is digested, fuel and body matter (the share `YOUNG` of
+   each), but the measured figure counts young at weaning; ours feed themselves at once, at a few percent of the
+   adult's mass, where real young become independent at 17 to 40%.
 5. **No part below the ground is a refuge** from a mouth (a root-to-shoot share; the fire's `base_share` may serve).
 6. **Large kinds die out by chance** in cells of few members; the kernel is the way back. Measure times to extinction.
 7. **The slot rule selects between kinds; it never splits one** (a gene moves 0.063 steps a generation; the join is 2
    steps wide). A split needs a law of its own: a slot's spread of a gene, split where the two ends do better than the
    middle. F2 or later.
-8. **With the walk, the 400 kg kind fills the good land and the 60 kg kind dies out** (seeds 1 and 2, size 32, by
-   year 120): the large kind holds about 17 members a km², 16 times Damuth's line, so it eats too easily (fault 2),
-   and the walk lets it reach all the cells it can eat bare. The 3 kg kind is far above the line too, with or without
-   the walk. Fix the eating (fault 2), not the walk.
+8. **The takers still sit far above Damuth's line, and swing** (seeds 1 and 2, size 32, years 40, 80 and 120, with the
+   walk): the 60 kg kind now lives to year 120 in both seeds (11 to 170 members a km², the line 4.4), the 400 kg kind
+   holds 0.9 to 44 members a km² (the line 1.07; seed 1 is at 42 times it at year 120, seed 2 at 0.8 to 5 times), and the
+   3 kg kind 70 to 130 times the line, as before. The kinds under 10 kg swing most. Fix the rest of the eating (fault 2),
+   not the walk.
 9. **The crowd is seen at the month's start**: many slots may choose the same rich cell in one month. `FAITH` (4 for
    every starting kind) is a first guess.
 

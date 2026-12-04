@@ -89,7 +89,7 @@ Per cell. "Per m² of land" is over the cell's land (`contract::lands`), none wh
 | `wind_u`, `wind_v` | m/s, lin −20 to 20 | low wind to the east and to the north at the air's last step |
 | `vapor` | mol/m², log 1 to 1e5 | column of condensable gases |
 | `absorber` | 1, lin 0 to 5 | heat-absorbing column: the gases' optical depth summed over the bands |
-| `plants`, `wood` | kg/m² of land, log 0.03 to 300; 0.01 to 300 | the cover's mass, and its walls |
+| `plants`, `wood` | kg/m² of land, log 0.03 to 300; 0.01 to 300 | the cover's mass (the walls of its leaves with it), and its stems |
 | `leaf` | m²/m² of land, log 0.01 to 30 | the cover's capture area |
 | `seeds` | kg/m² of land, log 1e-5 to 0.1 | seeds lying on the ground |
 | `grown` | kg/m²/yr of land, log 0.01 to 10 | dry matter the cover built in the last whole year (0 in the first year) |

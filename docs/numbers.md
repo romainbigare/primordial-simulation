@@ -172,6 +172,7 @@ law of its main burning from there.
 | `bite_exp` | 0.36 | power of living mass it grows as | the same fit | anchored, from memory |
 | `crown_density` | 1 m²/m³ | capture area a crown holds per its volume | leaf area densities 0.5 to 2 m²/m³ (from memory) | anchored, from memory |
 | `thin_exp` | 2/3 | the frame thinner than d goes as (d / main stem)^this | the pipe model (Shinozaki et al. 1964) with West, Brown and Enquist (1999) | anchored |
+| `leaf_walls` | 0.45 | share of a leaf's dry mass that is wall (kg a kg); the leaves of a slot hold it of their mass as walls | cell walls are 30 to 60% of a leaf's dry mass, its middle (Poorter et al. 2009; Onoda et al. 2017, from memory) | anchored |
 
 ### Flames in the remains on the ground (`flame`)
 

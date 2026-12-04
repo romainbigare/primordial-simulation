@@ -1031,7 +1031,11 @@ temperature.
 its plants by size group; its line and footing; `net`, `full`, `patch`, `fell`. Per cell: seeds lying (`Lying`), cured
 leaves (`cured`), patches (`Patch`), `idle`, heat `e`.
 - **Masses.** Living cover = body matter / (1 − `WET_TISSUE`) (`Cover::living`). Built cover = body matter + walls
-  (`cover::built_kg`); a plant's mass, height, crown and room go by it. Soft tissue = body matter with the curbs it
+  (`cover::built_kg`); a plant's mass, crown and room go by it. The walls are the leaves' and the stems': a leaf is
+  `leaf_walls` of its dry mass wall, so a kg of body matter holds `leaf_walls` / (1 − `leaf_walls`) kg of walls
+  (`cover::leaf_per_matter`), no more than all the slot's walls (`Cover::leaf_walls`); the rest are its stems and
+  branches (`Cover::walls`), which set its height and conduct its liquid. The leaves' walls are no more state than that:
+  they come and go with the body matter. Soft tissue = body matter with the curbs it
   holds (`life::SOFT`, `cover::soft_in`): they leave with it (shed, burnt, seeds), pay no upkeep, do not wear, and are
   no part of built or living cover. Walls pay no upkeep and do not wear, so capacity, capture area, upkeep, wear and
   fixing go by living cover (Ryan 1990). The cover's own burning does not read its curbs (Poulton 1990).
@@ -1062,7 +1066,7 @@ ground under standing liquid, by height from the terrain's samples and the level
 
 **Plants by size** (`cover/groups.rs`). One pool of matter per slot; its plants in up to `GROUPS` size groups, each a
 real count (`Cover::plants`) and a share of built cover (`Cover::share`), smallest first. Walls go to groups by built
-cover times the share of walls a plant of that mass builds, m / (m + `wall_kg`) (`stand::walled`; Poorter and others
+cover times the share of stems a plant of that mass builds, m / (m + `wall_kg`) (`stand::walled`; Poorter and others
 2012), each at most all of its plant; the rest is each group's living cover and capture area (`Cover::sizes`).
 - Founding seeds are one group, a plant per `seed_kg`, at most the self-thinning count (`stand::founded`). Joining seeds
   are a new group, or join the smallest where all are held (`Cover::recruit`). When slots join, groups of one mass are
@@ -1071,7 +1075,7 @@ cover times the share of walls a plant of that mass builds, m / (m + `wall_kg`) 
   asymmetry for light (Weiner 1990). Deaths by upkeep, wear, frost or drowning are whole plants of every group alike;
   bites and shedding take mass of every group alike.
 
-**Height and crown** (`stand::height`, `stand::stem`): walls make a stem of `stem_form` and `stem_solid`, as tall as
+**Height and crown** (`stand::height`, `stand::stem`): stems make a stem of `stem_form` and `stem_solid`, as tall as
 `tall` × width^(2/3), the buckling limit (McMahon 1973). The last group sets the slot's height (`Cover::height`). The
 crown (`Cover::crown`) runs down from the top the depth its capture area fills at `crown_density` over the ground its
 plants hold, no lower than the ground. Conducting walls (`stand::sapwood`): the pipe model, `huber` × capture area of
@@ -1172,8 +1176,8 @@ above a leaf whatever slot holds it (`Slot::layer`); one more kg at depth z gain
   the month's upkeep it keeps the layers whose loss over those months is less than building them anew
   (`Parts::living_cost`; Kikuzawa 1991), no more than its fuel keeps through them; the rest it drops as leaves. With no
   gain its layers are alike: all or none.
-- Shed soft tissue goes to the remains, or stands cured on plants no taller than `surface_m` (`season::shed_to`).
-  Walls, fuel and plants stay. A leafless slot pays no upkeep, builds and exudes nothing; once a leaf would pay again
+- Shed soft tissue goes to the remains, or stands cured on plants no taller than `surface_m` (`season::shed_to`), with
+  the walls of the leaves shed (`Cover::leaf_walls`). Stems, fuel and plants stay. A leafless slot pays no upkeep, builds and exudes nothing; once a leaf would pay again
   (known from its `LEAF` gene) it builds leaves of its whole store.
 - `Cover::net`: stored less upkeep per kg, a running mean over a year.
 
@@ -1182,18 +1186,18 @@ above a leaf whatever slot holds it (`Slot::layer`); one more kg at depth z gain
   minerals, by the conversions of growth, paying `c_copy` a kg by burning fuel.
 - **Minerals** (`grow::shares`, `build::wants`): each patch's slots share its share of the ground's. Where it holds
   enough, by what each would take; where short, by fine roots (Casper and Jackson 1997), none past its want.
-- **A kg** (`cover::built_shares`): matter and walls at 10^`WALLS` × `stand::walled` per kg of matter (by group,
-  `Cover::walled_new`), and of soft tissue the shares 10^`SPLIT_CURBS`, 10^`BURN_CURBS` as 23 and 24 (none where off).
+- **A kg** (`cover::built_shares`): matter, and walls at `leaf_per_matter` for its leaves plus 10^`WALLS` ×
+  `stand::walled` per kg of matter for its stems (by group, `Cover::walled_new`), and of soft tissue the shares 10^`SPLIT_CURBS`, 10^`BURN_CURBS` as 23 and 24 (none where off).
 - **A fixer** (`FIX` on) makes the mineral its growth lacks by reaction 10, at most 10^`FIX` mol per kg living per s at
   the reaction's pace and its activity, paid in fuel.
-- **Walls alone** (`build::frame`, `frame_short`): then walls of the fuel over its reserve, up to those its plants hold
-  (`Cover::walled_held`). A plant short of minerals, or full, still grows taller, and its stand thins.
+- **Stems alone** (`build::frame`, `frame_short`): then walls of the fuel over its reserve, up to the stems its plants
+  hold (`Cover::walled_held`). A plant short of minerals, or full, still grows taller, and its stand thins.
 - **Exudation**: in season the fuel over its reserve it could not use goes to its ground (Jones, Hodge and Kuzyakov
   2004), where the open world rots it.
 
 **Seeds.**
-- **Made** (`build::build`): the share `SEED` of what it builds, all of it when full; soft tissue first, then walls;
-  each carries fuel at its `STORE` gene (short fuel makes fewer seeds, not lighter ones); one generation's mutation
+- **Made** (`build::build`): the share `SEED` of what it builds, all of it when full; soft tissue first (with the walls of its leaves), then
+  other walls; each carries fuel at its `STORE` gene (short fuel makes fewer seeds, not lighter ones); one generation's mutation
   (`life::kin::mutate`: noise × step × `mut_size`).
 - **Dispersal** (`life::lot`, `seed::send`): `seed::LOTS` lots, each from a point drawn evenly over its cell, moved by an
   isotropic Gaussian of `kernel_near` or (chance `kernel_far_share`) `kernel_far` (Clark et al. 1999); what lands in its
@@ -1291,8 +1295,8 @@ its own mass):
   temperature its rates were measured at (Bennett 1980, 1990).
 - **Upkeep at rest**: (`c_basal` + `c_muscle`) m^`upkeep_exp` a day × pace × repair factor (Kleiber 1932; Elia 1992),
   plus `c_capacity` of the fuel its gut's capacity (`ENZYME`) could free.
-- **Reach** (`take::layers`, `take::reachable`, `contract::slots`): each cover slot as its soft part and its frame,
-  standing in its crown (`contract::crown`), and the seeds lying. A member of length L = (m / `rho_body`)^(1/3) searches
+- **Reach** (`take::layers`, `take::reachable`, `contract::slots`): each cover slot as its soft part (its soft tissue,
+  its fuel and the walls of its leaves, so it breaks at the walls' stress) and its frame (its stems), standing in its crown (`contract::crown`), and the seeds lying. A member of length L = (m / `rho_body`)^(1/3) searches
   ± `fauna::BAND` decades about `REACH`, no higher than `reach_len` L, no lower than `bite_floor` L over the snow
   (`contract::reached`); seeds only where its floor and band reach under `contract::GROUND_M`.
 - **A jaw cuts** (`contract::cut`) a stem of width d where `jaw` m^`jaw_exp` N is the frame's stress for a cut
@@ -1459,8 +1463,8 @@ reactions' rates (those of rot): surface fires are limited by heating the next f
   scorch `SCORCH_K` I^(2/3) m (Van Wagner 1973), I in kW/m (`burn::reach`).
 - **Slots** (`burn::crown_burns`, `Cover::die_under`): a size group no taller than the scorch height dies above the
   ground on f. One no taller than `surface_m` keeps its plants, store and base (`base_share`) and resprouts; what stood
-  above burns. A taller one loses f of its plants and built cover: soft tissue and fuel to the ground, walls standing dead
-  on the patch (`Patch::snag`, `snag_h`, `snag_age`), falling with mean life `snag_life`; of their soft tissue what stood
+  above burns. A taller one loses f of its plants and built cover: soft tissue, the walls of its leaves and fuel to the
+  ground, stems standing dead on the patch (`Patch::snag`, `snag_h`, `snag_age`), falling with mean life `snag_life`; of their soft tissue what stood
   in the flame burns. Of slots taller than `surface_m` the living crown burns in the flame and dies up to the scorch
   height (Bond and Midgley 2001). Where heat lit the crowns or a crown flame burns them (`burn::Burning::whole`), flame
   and scorch reach every crown: every slot dies above the ground on f, its crowns burnt. Seeds lying survive.

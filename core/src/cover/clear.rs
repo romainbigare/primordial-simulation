@@ -7,15 +7,16 @@ use super::{Cover, Footprint, Parts, NO_ROOT, NP, SLOTS, WALL};
 use crate::World;
 
 impl Cover {
-    /// The walls of the plants taller than `surface_m` the share `s` of its ground kills, the share `stand` of them
+    /// The stems of the plants taller than `surface_m` the share `s` of its ground kills, the share `stand` of them
     /// left standing dead: their amount, mol, and the mean height they stood to, m (by amount; 0 for none).
     fn walls_left_standing(&self, w: &World, p: &Parts, (s, stand): (f64, f64)) -> (f64, f64) {
-        let (mm, rho) = (p.mm(&w.chem), w.chem.subs[p.sub[WALL]].density[0]);
+        let mm = p.mm(&w.chem);
+        let rho = w.chem.subs[p.sub[WALL]].density[0];
         let (mut mol, mut tall) = (0.0, 0.0);
         for x in (0..SLOTS).filter(|&x| self.root[x] != NO_ROOT) {
             let h = self.height(&w.cfg.phys, &mm, rho, x);
             if h > w.cfg.phys.surface_m {
-                let m = self.mol[x][WALL] * s * stand;
+                let m = self.walls(&w.cfg.phys, &mm, x) / mm[WALL] * s * stand;
                 (mol, tall) = (mol + m, tall + m * h);
             }
         }

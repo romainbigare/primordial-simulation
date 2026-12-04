@@ -253,12 +253,13 @@ pub fn set_plants(w: &mut World, i: usize, root: u32, groups: &[(f64, f64)]) -> 
 }
 
 /// `kg` per m² of cover of genes `genes` and starting kind `root` as seeds for cell `i` of `area` m² at `t` K: its
-/// built cover at the share of walls a plant of its mass builds (the plants it founds, `super::stand::founded` and
-/// `super::stand::walled`), its fuel at its `STORE` gene, with its heat.
+/// built cover at the share of stems a plant of its mass builds (the plants it founds, `super::stand::founded` and
+/// `super::stand::walled`) and the walls of its leaves (`super::leaf_per_matter`), its fuel at its `STORE` gene, with
+/// its heat.
 pub fn sown(chem: &Chemistry, ph: &crate::Physics, p: &Parts, (i, area, t): (usize, f64, f64), genes: [f32; NG], root: u32, kg: f64) -> Seed {
     let mm = p.mm(chem);
     let built = kg * area / (1.0 + dec(genes[STORE]));
-    let walls = dec(genes[WALLS]) * super::stand::walled(ph, built / super::stand::founded(ph, built, area));
+    let walls = dec(genes[WALLS]) * super::stand::walled(ph, built / super::stand::founded(ph, built, area)) + super::leaf_per_matter(ph);
     let shares = super::built_shares(&genes, walls);
     // (Its walls as `walls` kg a kg of its body matter.)
     let mol: [f64; NP] = std::array::from_fn(|q| match q {

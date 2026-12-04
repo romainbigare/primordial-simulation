@@ -162,7 +162,7 @@ pub(crate) struct Ctx<'a> {
     pub t_air: Vec<f64>,
     pub vapor: Vec<f64>,
     pub absorber: Vec<f64>,
-    /// Per ground cell: the cover's mass ("plants", `cover::per_m2`), its walls ("wood"), kg/m², and its capture area
+    /// Per ground cell: the cover's mass ("plants", `cover::per_m2`), its stems ("wood", `Cover::walls`), kg/m², and its capture area
     /// ("leaf"), m²/m²
     pub plants: Vec<f64>,
     pub wood: Vec<f64>,
@@ -206,7 +206,7 @@ impl<'a> Ctx<'a> {
         let land: Vec<f64> = pcore::contract::lands(w).iter().zip(area).map(|(m2, a)| m2 / a).collect();
         let saturated: Vec<Option<pcore::inside::WetGround>> = (0..n).map(|i| w.life.wet.get(i).copied().flatten()).collect();
         let filled = saturated.iter().map(|g| g.map_or(f64::NAN, |g| g.filled.min(1.0))).collect();
-        let mut c = Ctx { w, f, t_air, vapor: vec![], absorber: vec![], plants: per_m2(w, Cover::kg), wood: per_m2(w, Cover::walls), leaf: per_m2(w, Cover::leaf), seeds: lying(w), grown, takers: pcore::fauna::per_km2(w), wet, filled, land, dead: means.as_deref().map(|m| pcore::soil::holdings(w, m)), saturated, means };
+        let mut c = Ctx { w, f, t_air, vapor: vec![], absorber: vec![], plants: per_m2(w, Cover::kg), wood: per_m2(w, |c, mm, x| c.walls(&w.cfg.phys, mm, x)), leaf: per_m2(w, Cover::leaf), seeds: lying(w), grown, takers: pcore::fauna::per_km2(w), wet, filled, land, dead: means.as_deref().map(|m| pcore::soil::holdings(w, m)), saturated, means };
         (c.absorber, c.vapor) = par::map_n(w.mesh.level(AIR).n(), par::UNCOUNTED, |j| air_column(w, j)).into_iter().unzip();
         c
     }

@@ -3,7 +3,7 @@
 
 use pcore::contract::{self, Layer};
 use pcore::cover::{self, FROST};
-use pcore::life::{BROKEN, PHASE, TAKEN};
+use pcore::life::{Parts, BROKEN, FUEL, MATTER, PHASE, TAKEN, WALL};
 use pcore::rng::{Purpose, Rng};
 use pcore::space::Leaf;
 use pcore::store::Class;
@@ -216,6 +216,32 @@ fn what_a_taker_takes_its_slot_loses() {
         assert!(taker.took.iter().sum::<f64>() > 0.0, "the taker took nothing");
     }
     assert!(left[1] < left[0], "the cell grazed harder holds more: {left:?}");
+}
+
+/// A leaf holds `leaf_walls` of its dry mass as walls (laws.md 3): the soft part a taker meets (`Layer::Soft`) holds that
+/// share in walls, of the body matter and those walls, in what is sown and after a year of growth, shedding and seeds
+/// (they come and go with the body matter); the frame holds the rest, and the walls are kept (the books, every element).
+#[test]
+fn a_leaf_holds_its_share_of_walls() {
+    let (mut w, i) = start();
+    assert!(pcore::cover::place(&mut w, i, 0, genes(), 0, 1.0));
+    let p = Parts::of(&w.chem).expect("the cover's parts");
+    let books = Books::now(&w);
+    let walls = |w: &pcore::World| {
+        let (soft, frame) = (shown(w, i, Layer::Soft(0)), shown(w, i, Layer::Frame(0)));
+        let (matter, leaf) = (soft.mol[p.sub[MATTER]] * w.chem.subs[p.sub[MATTER]].molar_mass, soft.mol[p.sub[WALL]] * w.chem.subs[p.sub[WALL]].molar_mass);
+        assert!(frame.mol[p.sub[MATTER]] == 0.0 && frame.mol[p.sub[FUEL]] == 0.0, "the frame holds only walls");
+        (leaf / (matter + leaf), frame.kg)
+    };
+    let (share, _) = walls(&w);
+    assert!((share - w.cfg.phys.leaf_walls).abs() < 1e-9, "a sown leaf holds {share} walls, not {}", w.cfg.phys.leaf_walls);
+    for _ in 0..12 {
+        pcore::step(&mut w);
+    }
+    let (share, frame) = walls(&w);
+    assert!(frame > 0.0, "a kind of stems holds a frame");
+    assert!((share - w.cfg.phys.leaf_walls).abs() < 1e-6, "a leaf holds {share} walls after a year, not {}", w.cfg.phys.leaf_walls);
+    books.assert_kept(&w, 1e-9);
 }
 
 /// Work pressed on a cell of cover breaks it (`contract::press`): what it loses of each substance its ground gains, to
@@ -688,7 +714,7 @@ fn a_stand_drops_its_leaves_for_a_long_dry_season_but_not_for_a_frozen_one() {
             let a = testkit::garden(&w, &c, (if good || !frozen { 295.0 } else { 270.0 }, if good { 1.0 } else { 0.0 }, sun, m));
             let _ = cover::live(&w, &mut c, &p, &a, (i, month), &mut counts);
             let Some(x) = c.held().find(|&x| c.root[x] == TREE_ROW as u32) else { panic!("month {m}: the stand died; {held:?}") };
-            held.push((c.living(&mm, x) / area, c.walls(&mm, x) / area, c.mol[x][cover::FUEL] * mm[cover::FUEL] / area));
+            held.push((c.living(&mm, x) / area, c.walls(&w.cfg.phys, &mm, x) / area, c.mol[x][cover::FUEL] * mm[cover::FUEL] / area));
         }
         held
     };

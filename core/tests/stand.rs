@@ -233,7 +233,7 @@ fn a_slot_keeps_its_groups_whole() {
                 let mut shed = c.clone();
                 shed.mol[x][cover::MATTER] *= SHED;
                 for (c, what) in [(c, "as it is"), (&shed, "shed")] {
-                    let ((held, most), walls) = (group_walls(c, &mm, &w.cfg.phys, x), c.walls(&mm, x));
+                    let ((held, most), walls) = (group_walls(c, &mm, &w.cfg.phys, x), c.walls(&w.cfg.phys, &mm, x));
                     assert!((held - walls).abs() <= 1e-9 * walls && most <= 1.0, "{what}: its groups hold {held} kg of its {walls} kg of walls, one {most} of its plant");
                 }
             }
@@ -284,8 +284,8 @@ fn a_split_that_changes_nothing_changes_nothing() {
 }
 
 /// Years a clearing of herbs is given to fuse back: until its cover per m² is near the rest's (`ALIKE_COVER`), which
-/// takes this world's thinning herb stand 67 years (seen).
-const CLEARING_YEARS: usize = 70;
+/// takes this world's thinning herb stand 73 years (seen).
+const CLEARING_YEARS: usize = 80;
 
 /// A clearing keeps the books (laws.md 3): `CLEARED` of a cell of herbs made a patch whose plants die (`World::clear`)
 /// loses that share of its cover to its ground, the elements and energy kept; the herbs fill the clearing again from

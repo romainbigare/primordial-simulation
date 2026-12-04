@@ -135,7 +135,7 @@ pub fn live(w: &World, c: &mut Cover, p: &Parts, a: &Around, (i, dt): (usize, f6
         // under the liquid full.
         let foot = feet[q];
         let (act, work) = ((1.0 - foot.wet) * foot.act + foot.wet * super::activity(&c.genes[q], 1.0), foot.work);
-        let sapwood = super::stand::sapwood(ph, (leaf, sizes.lift(ph, rho)), c.walls(&mm, q), rho);
+        let sapwood = super::stand::sapwood(ph, (leaf, sizes.lift(ph, rho)), c.walls(ph, &mm, q), rho);
         let roots = super::upkeep::root_share(w, p, (t, dt), per_unit, &c.genes[q]);
         *sq = Slot { built, living: c.living(&mm, q), leaf, abs: leaf * (1.0 - c.reflectance(chem, p, q)), act, work, wet: foot.wet, airless: foot.airless, rise: foot.rise, sapwood, roots, ..Default::default() };
         // The share of its ground (`cover::ground`) its plants hold: where its loose ground is as deep as their roots need (found again

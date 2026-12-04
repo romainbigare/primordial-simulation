@@ -45,14 +45,15 @@ fn burn_up(chem: &Chemistry, b: &mut Books, (sub, m): (&[usize], &mut [f64]), k:
 /// flame of reach `r` burns. Its plants no taller than the scorch height die above the ground (`Cover::die_under`):
 /// what of them stood above their base burns in the flame, those that die whole leave their soft tissue and the fuel
 /// in them by their share of the built cover to the ground, but the soft tissue that stood in the flame, which burns,
-/// and their walls standing dead on its patch (`Patch::snag`, as tall as they stood). Of a slot
+/// and their stems standing dead on its patch (`Patch::snag`, as tall as they stood); the walls of the leaves that burn
+/// or die go with them to the remains. Of a slot
 /// taller than `surface_m` the soft tissue of its crown that lives and stands in the flame burns, and what stands
 /// between the flame and the scorch height dies to the ground. What burns and dies is counted in `flows`.
 fn crown_burns(w: &World, p: &Parts, (c, x, (base, top)): (&mut Cover, usize, (f64, f64)), (f, r): (f64, &Reach), (b, flows): (&mut Books, &mut [f64; super::FLOWS.len()])) {
     let (chem, ph, mm) = (&w.chem, &w.cfg.phys, p.mm(&w.chem));
     let rho = chem.subs[p.sub[WALL]].density[0];
     let [lit, under] = [r.flame, r.scorch].map(|h| f * crate::contract::reached((0.0, h), 0.0, (base, top)));
-    let (built, soft) = (c.built(&mm, x), c.mol[x]);
+    let (built, soft, leaf_walls) = (c.built(&mm, x), c.mol[x], c.leaf_walls(ph, &mm, x));
     let ([tops, whole], died, tall) = c.die_under(ph, (&mm, rho), x, (f, r.scorch));
     // What stood above their base burns: its soft tissue as the slot holds it (`cover::soft_in`), and its walls.
     let mut above = soft_in(&mm, &c.mol[x], tops[0]);
@@ -89,6 +90,10 @@ fn crown_burns(w: &World, p: &Parts, (c, x, (base, top)): (&mut Cover, usize, (f
             dead[q] += scorched;
             flows[SCORCHED] += scorched * mm[q];
         }
+    }
+    // The walls of its leaves go with the body matter that burnt or died, to the remains.
+    if soft[MATTER] > 0.0 {
+        dead[WALL] += leaf_walls * ((soft[MATTER] - c.mol[x][MATTER] + dead[MATTER]) / soft[MATTER]).clamp(0.0, 1.0);
     }
     // (Shares of the slot taken one after another may pass what it holds by rounding: no more than it holds dies.)
     for (q, &d) in dead.iter().enumerate() {

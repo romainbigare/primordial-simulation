@@ -252,6 +252,8 @@ pub struct Physics {
     pub crown_density: f64,
     /// The share of a plant's frame in stems thinner than d goes as (d / its main stem's width) to this power
     pub thin_exp: f64,
+    /// The share of a leaf's dry mass that is cell wall, kg a kg: the leaves of a slot hold this much of it of its walls, no more than all
+    pub leaf_walls: f64,
 
     // Flames in the remains on the ground (`flame`)
     /// Share of the heat a kg of burning remains frees that reaches the remains ahead of it (the propagating flux ratio)
@@ -419,6 +421,7 @@ impl Default for Physics {
             bite_exp: 0.36,
             crown_density: 1.0,
             thin_exp: 2.0 / 3.0,
+            leaf_walls: 0.45,
             flux_ahead: 0.05,
             t_light: 600.0,
             t_burn: 1100.0,
@@ -501,6 +504,7 @@ impl Config {
         require(p.flux_ahead > 0.0 && p.flux_ahead <= 1.0, || format!("flux_ahead ({}) must be above 0 and at most 1", p.flux_ahead))?;
         require((0.0..1.0).contains(&p.base_share) && p.snag_life > 0.0, || format!("base_share ({}) must be in [0, 1), snag_life ({}) above 0", p.base_share, p.snag_life))?;
         require(p.surface_m >= 0.0 && p.cured_life > 0.0 && p.cured_rho > 0.0, || format!("surface_m ({}) must not be below 0, cured_life ({}) and cured_rho ({}) must be above 0", p.surface_m, p.cured_life, p.cured_rho))?;
+        require((0.0..1.0).contains(&p.leaf_walls), || format!("leaf_walls ({}) must be in [0, 1)", p.leaf_walls))?;
         require(p.duff_hold >= 0.0 && p.smoulder_moist >= 0.0, || format!("duff_hold ({}) and smoulder_moist ({}) must not be below 0", p.duff_hold, p.smoulder_moist))?;
         require(p.t_burn > p.t_light, || format!("t_burn ({}) must be above t_light ({})", p.t_burn, p.t_light))?;
         require(p.t_light > 0.0 && p.strikes >= 0.0 && p.fine_d > 0.0 && p.front_life >= 0.0, || format!("t_light ({}) and fine_d ({}) must be above 0, strikes ({}) and front_life ({}) not below", p.t_light, p.fine_d, p.strikes, p.front_life))?;
