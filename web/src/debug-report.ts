@@ -44,11 +44,11 @@ Kinds:
   numbers are the nearest it gives.
 - flag: the player flagged this moment: n, at (clock time), note (their words; null: none given), the
   state, last_tap_px, picture (shots/...jpg: the map) and world
-  (worlds/...bin.gz: the world at that moment).
+  (worlds/...bin.gz: the world at that moment, asked at once; world_late_ms: how long it took to come).
 - auto-flag: the page flagged a moment itself. reason: screen-freeze (no frame drawn for gap_ms),
   screen-stuck (no frame for long while the page's thread was free), sim-freeze (the world plays but its
   date did not move), error, console-error, gpu-lost. Some have a picture.
-- screen-resumed, sim-resumed: a freeze ended. console-warn: the page's warnings. snapshot: a world kept.
+- screen-resumed, sim-resumed: a freeze ended. console-warn: the page's warnings. snapshot: a world kept (late_ms: how long it took to come).
 
 A snapshot in worlds/ opens in the page as index.html?world=<its URL>, paused at its date, or with
 ew resume. worlds/start.bin.gz is the world as the log began.

@@ -179,7 +179,7 @@ export class DebugLog {
     const n = ++r.flags, name = `flag-${String(n).padStart(2, '0')}`;
     const e = this.event('flag', { n, at: new Date().toISOString(), note: null, last_tap_px: this.lastDown, ...this.state() })!;
     e.picture = this.shot(name);
-    e.world = this.snapshot(name);
+    e.world = this.snapshot(name, e);
     const text = this.noteBox.querySelector('textarea')!;
     text.value = '';
     this.noteBox.hidden = false;
@@ -213,14 +213,20 @@ export class DebugLog {
     return path;
   }
 
-  /** Keep a snapshot of the live world into `worlds/<name>.bin.gz`; its path, or null (no live world, or past
-   * `MOST_SNAPSHOTS`). */
-  private snapshot(name: string): string | null {
+  /** Keep a snapshot of the live world into `worlds/<name>.bin.gz`, asked of the world at once; its path, or null (no live
+   * world, or past `MOST_SNAPSHOTS`). The ms it took to come are in its event (`late_ms`) and in the flag `flagged` it is of
+   * (`world_late_ms`). */
+  private snapshot(name: string, flagged?: Record<string, unknown>): string | null {
     const r = this.rec, asked = r && r.snapshots < MOST_SNAPSHOTS ? this.page.snapshot() : null;
     if (!r || !asked) return null;
     r.snapshots++;
-    const path = `worlds/${name}.bin.gz`;
-    r.pending.push(asked.then(s => { r.files.push({ path, bytes: s.gz }); this.event('snapshot', { path, year: s.year }); }));
+    const path = `worlds/${name}.bin.gz`, at = performance.now();
+    r.pending.push(asked.then(s => {
+      const late = Math.round(performance.now() - at);
+      r.files.push({ path, bytes: s.gz });
+      this.event('snapshot', { path, year: s.year, late_ms: late });
+      if (flagged) flagged.world_late_ms = late;
+    }));
     return path;
   }
 

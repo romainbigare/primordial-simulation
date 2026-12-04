@@ -90,7 +90,8 @@ const debug = new DebugLog($<HTMLButtonElement>('dbg-btn'), $<HTMLButtonElement>
   gpu: () => drawing && { name: drawing.about(), drawnAt: map.drawnAt },
   snapshot: () => {
     const l = live;
-    return l && new Promise(resolve => god.whenSettled(() => { if (live === l) { savesAsked.push((gz, year) => resolve({ gz, year })); l.save(); } }));
+    // (Asked at once, never after a stroke settles: the world as the core holds it now, which the log's flag records.)
+    return l && new Promise(resolve => { savesAsked.push((gz, year) => resolve({ gz, year })); l.save(); });
   },
   picture: () => map.picture(),
   redraw: () => map.invalidate(),
