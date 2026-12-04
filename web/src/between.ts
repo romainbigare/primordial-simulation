@@ -1,0 +1,131 @@
+// The page's clock between two frames of the world: the one place that says where the picture stands between the frame
+// before and the latest one. The core steps a month (or several) at a time and posts a frame; the page does not jump to
+// it. Each layer that changes with the world keeps a "from" and a "to" state, and draws the state at `share`.
+//
+// The contract of a timed layer (the land's table, the rivers, the floods; later the animals, the people, the
+// settlements, the fields):
+//  - The clock is the only thing that computes a share. A layer reads `between.now()` (and, on the GPU,
+//    web/shaders/lib/between.wgsl, which reads the same numbers from the live map's uniforms); it never times a blend
+//    by itself.
+//  - A layer keeps the state of the frame before (from) and of the latest frame (to), and turns from into to when
+//    `frames` changes (a frame arrived): `from` becomes what `to` was, `to` is the new frame.
+//  - Amounts (temperature, ice and snow, water depth, flood level, wetness, cover amounts) blend as numbers:
+//    mix(from, to, share). What the picture shows (the snow line, the waterline, a channel's width) is worked out from
+//    the blended numbers, never by blending pixels.
+//  - Labels, ids and kinds that cannot blend switch from `from` to `to` at a time of the share that is seeded by the
+//    place (between.wgsl `blend_label`): a change spreads over the gap, it does not flip everywhere at once.
+//  - Things that move (an animal, a person) get their place as a pure function of their seed and the world time shown
+//    (`Moment.worldS`), so a pause, a play and a picture taken at a given share agree. What loops in real time (a
+//    gait, the flow's signs, flames) runs on `Moment.realS`, never on the world's time.
+//  - A frame that an edit made, a new or opened world and a tape's frames are shown at once (`arrive`, blend false).
+//
+// The share goes from 0 at the frame before to 1 at the latest at an even pace over the time the world takes to the
+// next frame at the speed asked. A frame that comes while the blend is under way waits till it is done (`whenDone`):
+// the picture never jumps. A pause finishes the blend at once (`settle`).
+
+/** Seconds in a day: the world's time is in seconds. */
+export const DAY_S = 86400;
+/** A blend takes at least this long, ms (a world that steps faster than the page draws shows each frame this long),
+ * this share of the time to the next frame at most (so it is done before that comes), and never more than `BLEND_MOST_MS`. */
+const BLEND_LEAST_MS = 220, BLEND_SHARE = 0.95, BLEND_MOST_MS = 8000;
+/** The real time in seconds the shaders are told is kept modulo this many seconds, so a 32-bit float holds it to under a
+ * millisecond. */
+const REAL_WRAP_S = 4096;
+
+/** The clock at one moment: how far the picture stands between the frame before (0) and the latest (1), the world's
+ * time shown, s, the page's real time, s, and the same real time in ms (what the flow's signs and the flames slide by). */
+export interface Moment { share: number; worldS: number; realS: number; ms: number }
+
+export class Between {
+  /** How many frames arrived (`arrive`, `cut`): a timed layer turns its from and to states when it changes. */
+  frames = 0;
+  /** The world time of the frame before and of the latest, s. */
+  private from = 0;
+  private to = 0;
+  /** The share at `since` (ms), and how fast it grows, a ms. */
+  private start = 1;
+  private since = 0;
+  private pace = 0;
+  /** When the last frame arrived, ms. */
+  private arrived = -Infinity;
+  private playing = false;
+  /** The moment a picture drawn in tiles holds all its tiles to (`pin`), and one a test holds the page at (`hold`). */
+  private pinned: Moment | null = null;
+  private held: Moment | null = null;
+  /** What waits for the blend to be done (`whenDone`) and its timer. */
+  private waiting: (() => void) | null = null;
+  private timer = 0;
+
+  /** The share now, 0..1. */
+  private grown(ms: number): number { return Math.min(1, this.start + (ms - this.since) * this.pace); }
+
+  /** The clock now: the moment held for a test, else the one pinned for a picture drawn in tiles, else the present. */
+  now(): Moment {
+    if (this.held) return this.held;
+    if (this.pinned) return this.pinned;
+    return this.moment(performance.now());
+  }
+
+  private moment(ms: number): Moment {
+    const share = this.grown(ms);
+    return { share, worldS: this.from + share * (this.to - this.from), realS: (ms / 1000) % REAL_WRAP_S, ms };
+  }
+
+  /** Hold all the draws that follow to the moment now (a picture drawn in tile after tile shows one date), till `unpin`. */
+  pin(): void { this.pinned = this.moment(performance.now()); }
+  unpin(): void { this.pinned = null; }
+
+  /** For a test: hold the page at `share` between the last two frames and at real time `ms` (null: let it run). */
+  hold(share: number | null, ms = 0): void {
+    this.held = share === null ? null : { share, worldS: this.from + share * (this.to - this.from), realS: (ms / 1000) % REAL_WRAP_S, ms };
+  }
+
+  /** Whether the blend is under way: the share is under 1 and nothing holds it. */
+  running(): boolean { return !this.held && this.grown(performance.now()) < 1; }
+
+  /** A frame of the world at world time `worldS` (s) arrived, and the next comes `gapMs` after it at the speed asked
+   * (ms). `blend` false (an edit's frame, a new or opened world, a tape's frame): it is shown at once. */
+  arrive(worldS: number, gapMs: number, blend: boolean): void {
+    const ms = performance.now(), lately = ms - this.arrived;
+    this.arrived = ms;
+    this.frames++;
+    this.waiting = null;
+    clearTimeout(this.timer);
+    if (!blend) { this.from = this.to = worldS; this.start = 1; this.since = ms; this.pace = 0; return; }
+    this.from = this.to;
+    this.to = worldS;
+    this.start = 0;
+    this.since = ms;
+    this.pace = 1 / this.duration(this.playing ? Math.min(gapMs, lately) : 0);
+  }
+
+  /** The time a whole blend takes, ms, where the next frame comes `gapMs` after: no more than that, and no less than
+   * `BLEND_LEAST_MS`. */
+  private duration(gapMs: number): number {
+    return Math.max(BLEND_LEAST_MS, BLEND_SHARE * Math.min(gapMs, BLEND_MOST_MS));
+  }
+
+  /** The speed changed: the blend under way goes on from where it stands at the new pace, and the world plays (or not). */
+  retime(gapMs: number, playing: boolean): void {
+    const ms = performance.now();
+    this.start = this.grown(ms);
+    this.since = ms;
+    this.playing = playing;
+    this.pace = 1 / this.duration(playing ? gapMs : 0);
+  }
+
+  /** The world was paused: the blend under way is finished within `BLEND_LEAST_MS`, and the frame the pause brings
+   * blends over as short a time. */
+  settle(): void { this.retime(0, false); }
+
+  /** Run `then` once the blend under way is done (at once where none is); a frame that comes meanwhile takes its place. */
+  whenDone(then: () => void): void {
+    clearTimeout(this.timer);
+    if (!this.running()) { this.waiting = null; then(); return; }
+    this.waiting = then;
+    this.timer = window.setTimeout(() => { const go = this.waiting; this.waiting = null; go?.(); }, Math.max(0, (1 - this.grown(performance.now())) / this.pace) + 1);
+  }
+}
+
+/** The page's clock. */
+export const between = new Between();

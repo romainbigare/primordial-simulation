@@ -30,6 +30,7 @@ import { Numbers } from './numbers';
 import { fillForm, readForm, listenForm } from './world-form';
 import { showErrors } from './errors';
 import { Boot, BootStep } from './boot';
+import { DAY_S, between } from './between';
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 /** The layers of the soil's grain, shown with the texture classes' legend (soil.ts). */
@@ -260,6 +261,7 @@ function setup(w: World): void {
   const years = m.frames.map(f => f.year);
   if (!live) charts.set(m.series, m.series_units, years);
   setTimeline(m, setFrame);
+  between.arrive(worldSeconds(w, 0), 0, false);
   setFrame(0); setLayer(null); syncUi();
 }
 
@@ -277,6 +279,9 @@ function landBox(w: World): [number, number, number, number] | null {
 }
 
 // ---- state changes
+/** The world time of frame `f` of world `w`, s (between.ts). */
+const worldSeconds = (w: World, f: number) => w.meta.frames[f].year * w.meta.days_per_year * DAY_S;
+
 function setFrame(f: number): void {
   if (!world) return;
   frame = Math.min(Math.max(f, 0), world.meta.frames.length - 1);
@@ -284,7 +289,7 @@ function setFrame(f: number): void {
   $<HTMLInputElement>('tl').value = String(frame);
   $('year').innerHTML = `<b>Year ${fmtYear(Math.floor(y))}</b><small>month ${Math.floor((y - Math.floor(y)) * YEAR_MONTHS) + 1}</small>`;
   document.body.dataset.year = String(y);
-  if (!live) { charts.setYear(y); showStats(null); }
+  if (!live) { charts.setYear(y); showStats(null); between.arrive(worldSeconds(world, frame), 0, false); }
   repaint();
 }
 
@@ -369,6 +374,8 @@ function togglePlay(): void {
   if (l) return god.whenSettled(() => {
     if (live !== l) return;
     playing = !playing; l.play(playing);
+    // (A pause finishes the blend under way; the frame it brings blends in as short a time.)
+    if (playing) between.retime(1000 / speed.value, true); else between.settle();
     // (The core forgets the last stroke as the world plays on.)
     if (playing) god.forgetUndo(); else land?.tiles.rebuild(null, true);
     syncUi();
@@ -399,7 +406,7 @@ const RING_SCALES = [1, 0.5, 0.35, 0.25, 0.125], RING_SCALE_KEY = 'ew.ringScale'
   };
 }
 const panels = new Panels($('cv'), p => { if (p === $('panel-map') && world) layerTiles.draw(world, frame, wetOf(world, frame).sea); });
-const speed = new Speed($('speed-btn'), $('panel-speed'), s => live?.rate(s));
+const speed = new Speed($('speed-btn'), $('panel-speed'), s => { live?.rate(s); between.retime(1000 / s, playing); });
 watchCovered([$('bar'), $('year'), $('god-hold'), $('god-panel'), $('inspect-card'), $('timebar')], edges => map.setCovered(edges));
 PHONE.addEventListener('change', () => map.setFill(PHONE.matches, world && landBox(world)));
 $('clearlayer').onclick = () => setLayer(null);
@@ -450,15 +457,20 @@ async function startLive(from: ArrayBuffer | null): Promise<void> {
     things: data => { if (live === l && world) slots.set(data); },
     frame: (stats, changed, edited) => {
       if (live !== l) return;
-      if (changed && !edited) fire.still();
-      // (A playing world's frame comes in over the last in the time to the next: one month at the speed asked.)
-      if (changed && !edited && playing && !growing) map.frameFades(1000 / speed.value);
-      if (changed) setFrame(0);
-      if (changed && growing && world) growFrame(world);
-      if (edited) map.showNow();
-      if (world) front.frame(world);
-      groundBusy();
-      showStats(stats);
+      // A playing world's frame blends in over the last in the time to the next (one month at the speed asked), after the
+      // blend under way is done (between.ts); an edit's frame is shown at once.
+      const apply = () => {
+        if (live !== l || !world) return;
+        if (changed && !edited) fire.still();
+        if (changed) between.arrive(worldSeconds(world, 0), 1000 / speed.value, !edited && !growing && !document.hidden);
+        if (changed) setFrame(0);
+        if (changed && growing) growFrame(world);
+        if (edited) map.showNow();
+        front.frame(world);
+        groundBusy();
+        showStats(stats);
+      };
+      if (changed && !edited) between.whenDone(apply); else apply();
     },
     brushed: r => { if (live === l) god.brushed(r); },
     settled: r => { if (live === l) god.settled(r); },

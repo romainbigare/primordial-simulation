@@ -9,6 +9,7 @@ import { MapLook, earthUniforms } from './field-window';
 import { Wet, seaSquares } from './earth';
 import { half, unhalf } from './canopy';
 import { groundDetail } from './detail';
+import { DAY_S, between } from './between';
 
 /** The numbers of the laws inside a cell as the core sends them (wasm/src/lib.rs `meta`, `Physics`), the discharge
  * per metre a css pixel takes past which a channel shows as a line, m³/s per m, and that line's law (its css pixels,
@@ -42,7 +43,7 @@ const NO_ROCK_YET_M = 1;
 /** The planes of the rock of the samples, one under the other (rock.wgsl `LOOSE_PLANE`...). */
 const ROCK_PLANES = 4;
 /** Of the uniforms of land.wgsl (`Land`), four-wide members. */
-const LAND_VEC4S = 8;
+const LAND_VEC4S = 9;
 /** The open low ground freezes cell by cell, and its cells are blocks of squares (8 km: the core's coarse low ground), so
  * an open sea square's ice and temperature are drawn blurred over the open sea squares about it, by a Gaussian of
  * `SEA_BLUR` squares out to `SEA_REACH`: the ice's edge follows a smooth field through the blocks' values, and the same
@@ -59,8 +60,6 @@ const SILT_BLUR = 4, SILT_REACH = 11;
  * `FLOW_PX` pixels wide. */
 export const FLOW_FPS = 6;
 const FLOW_M_S = 0.35, FLOW_SHOWS_E = 0.6, FLOW_PX = 4;
-/** Seconds in a day. */
-const DAY_S = 86400;
 /** A plume (drawing only: the core moves no currents in a body of liquid): what a river brings into standing liquid,
  * kg/s, is in the river's own water at its mouth, its discharge (no less than `MUD_Q_LEAST` m³/s): its load there, g/m³,
  * held to `MUD_PLUME_MOST_G`. That water spreads over the body as a layer `MUD_PLUME_DEEP_M` thick for
@@ -75,6 +74,8 @@ export class Land {
   /** The screen's pixels a css pixel, which the detail drawn is chosen by (map.ts `drawMap`): a picture drawn at fewer
    * pixels and stretched is the same picture, and what is sized in css pixels does not change. */
   drawn = devicePixelRatio;
+  /** The table's two frames, the latest and under it the frame before (land.wgsl `between_table_rows`): each `PLANES`
+   * planes of `rows` rows (one frame's `rows`). */
   private data: Float32Array | null = null;
   private tex: Texture | null = null;
   private due = false;
@@ -96,10 +97,16 @@ export class Land {
   private flows: Texture | null = null;
   private discharge: Uint16Array;
   private plumes: Uint8Array = new Uint8Array(0);
-  /** The flood the surges left (wasm/src/lib.rs `flood`): its samples' depth and wrack, and its swollen channels' width and depth. */
+  /** The flood the surges left (wasm/src/lib.rs `flood`): its samples' depth and wrack, and its swollen channels' width and depth;
+   * the flood's texels as the GPU holds them, the latest and under it the frame before (`floodOf`). */
   private flood: Uint8Array = new Uint8Array(0);
   private floods: Texture | null = null;
+  private floodData: Uint16Array | null = null;
   private floodDue = true;
+  /** The frame the table was last set for (`between.frames`), and whether the flows and the flood are to turn their
+   * latest into the frame before when they are next made (a frame arrived since). */
+  private frameSeen = -1;
+  private turnDue = false;
   private moved: Float32Array;
   private movedIn: Box | null = null;
   private flowsData: Uint16Array | null = null;
@@ -133,9 +140,6 @@ export class Land {
   private grainOf: { version: number; coarse: Float32Array; fine: Float32Array } | null = null;
   /** The rows of samples a build laid anew in the rock since the grain was last summed (`grainShift`; none: null). */
   private grainRows: [number, number] | null = null;
-  /** The time the flow's signs stand at while one picture is drawn in tiles (performance.now, ms; null: each draw's
-   * own), so all its tiles show the signs at one place along the channels. */
-  flowAt: number | null = null;
   /** How many times the table, the flows or the rock were sent to the GPU (`lawBinds`): what is drawn from them changed. */
   private written = 0;
 
@@ -264,29 +268,36 @@ export class Land {
     }
   }
 
-  /** The flood's texture, a texel a sample: the depth its liquid stands over the sample's ground or channel bed, m, the
+  /** The flood's texture, a texel a sample, of the latest frame, then under it the frame before (`turnDue`: the latest as
+   * it was; else the frame before as it stood): the depth its liquid stands over the sample's ground or channel bed, m, the
    * debris it laid there, kg/m², and the reach of its silt (`siltReach`; lib/rock.wgsl `flood_at`). */
   private floodOf(): Uint16Array {
-    const s = this.samples, n = s.across * s.down, out = new Uint16Array(4 * n), b = this.flood;
-    if (b.byteLength < 4) return out;
-    const view = new DataView(b.buffer, b.byteOffset, b.byteLength), reached = view.getUint32(0, true);
-    for (let i = 0, at = 4; i < reached && at + 12 <= b.byteLength; i++, at += 12) {
-      const k = view.getUint32(at, true);
-      if (k < n) { out[4 * k] = half(view.getFloat32(at + 4, true)); out[4 * k + 1] = half(view.getFloat32(at + 8, true)); }
+    const s = this.samples, n = s.across * s.down, out = new Uint16Array(8 * n), b = this.flood, was = this.floodData;
+    if (was?.length === out.length) out.set(was.subarray(this.turnDue ? 0 : 4 * n, this.turnDue ? 4 * n : 8 * n), 4 * n);
+    if (b.byteLength >= 4) {
+      const view = new DataView(b.buffer, b.byteOffset, b.byteLength), reached = view.getUint32(0, true);
+      for (let i = 0, at = 4; i < reached && at + 12 <= b.byteLength; i++, at += 12) {
+        const k = view.getUint32(at, true);
+        if (k < n) { out[4 * k] = half(view.getFloat32(at + 4, true)); out[4 * k + 1] = half(view.getFloat32(at + 8, true)); }
+      }
+      const reach = siltReach(out, s.across, s.down);
+      for (let k = 0; k < n; k++) out[4 * k + 2] = half(reach[k]);
     }
-    const reach = siltReach(out, s.across, s.down);
-    for (let k = 0; k < n; k++) out[4 * k + 2] = half(reach[k]);
+    if (was?.length !== out.length) out.copyWithin(4 * n, 0, 4 * n);
     return out;
   }
 
   /** The flows the GPU reads (`flowsData`), made whole: the samples' discharge and load, how far edits moved each
-   * sample's ground (`preview`), and the plumes' load (`layPlumes`). */
+   * sample's ground (`preview`), and the plumes' load (`layPlumes`), of the latest frame, then under it the frame before
+   * (the latest as it was where `turnDue`, else as it stood). */
   private flowsOf(): Uint16Array {
-    const s = this.samples, n = s.across * s.down, out = this.flowsData ?? new Uint16Array(4 * n);
+    const s = this.samples, n = s.across * s.down, first = !this.flowsData, out = this.flowsData ?? new Uint16Array(8 * n);
+    if (this.turnDue) out.copyWithin(4 * n, 0, 4 * n);
     for (let k = 0; k < n; k++) { out[4 * k] = this.discharge[2 * k]; out[4 * k + 1] = this.discharge[2 * k + 1]; out[4 * k + 2] = half(this.moved[k]); out[4 * k + 3] = 0; }
     this.plumed = [];
     this.layPlumes(out);
     this.layChannels(out);
+    if (first) out.copyWithin(4 * n, 0, 4 * n);
     return out;
   }
 
@@ -387,7 +398,15 @@ export class Land {
     // The sea's squares are marked by their air's fall with height as -(it + 1) (land.wgsl `state_on`): only a point
     // with one of them about it reads the land's own numbers.
     for (let i = 0; i < n; i++) if (wet.sea[i]) data[4 * i + 2] = -(data[4 * i + 2] + 1);
-    this.data = data;
+    // The frame before lies under the latest (land.wgsl `between_table_rows`): the latest as it stood where a frame arrived
+    // since (`between.frames`), else the frame before as it stood, with the layer shown set anew (a look is not a frame).
+    const len = data.length, was = this.data, both = new Float32Array(2 * len), turn = this.frameSeen !== between.frames;
+    this.frameSeen = between.frames;
+    both.set(data, 0);
+    both.set(was?.length === both.length ? was.subarray(turn ? 0 : len, turn ? len : 2 * len) : data, len);
+    if (!turn) for (let i = 0; i < n; i++) both[len + at(5, i)] = data[at(5, i)];
+    if (turn) this.turnDue = this.flowsDue = this.floodDue = true;
+    this.data = both;
     this.due = true;
   }
 
@@ -457,11 +476,11 @@ export class Land {
   lawBinds(gpu: Gpu): Draw['binds'] | null {
     if (!this.data) return null;
     const m = this.tiles.map;
-    if (this.tex && this.tex.h !== this.rows) { gpu.drop(this.tex); this.tex = null; }
-    this.tex ??= gpu.texture('land', m.w, this.rows, 'rgba32float');
+    if (this.tex && this.tex.h !== 2 * this.rows) { gpu.drop(this.tex); this.tex = null; }
+    this.tex ??= gpu.texture('land', m.w, 2 * this.rows, 'rgba32float');
     if (this.due) { gpu.write(this.tex, this.data); this.due = false; this.written++; }
     const s = this.samples;
-    this.flows ??= gpu.texture('land', s.across, s.down, 'rgba16float');
+    this.flows ??= gpu.texture('land', s.across, 2 * s.down, 'rgba16float');
     if (this.flowsDue || !this.flowsData) { this.flowsData = this.flowsOf(); gpu.write(this.flows, this.flowsData); this.flowsDue = this.plumesDue = false; this.movedBox = null; this.written++; }
     if (this.plumesDue) {
       const rows = this.plumesAgain(this.flowsData);
@@ -469,8 +488,9 @@ export class Land {
       this.plumesDue = false;
     }
     if (this.movedBox && this.flowsData) { gpu.writeBox(this.flows, this.flowsData, this.movedBox); this.movedBox = null; this.written++; }
-    this.floods ??= gpu.texture('land', s.across, s.down, 'rgba16float');
-    if (this.floodDue) { gpu.write(this.floods, this.floodOf()); this.floodDue = false; this.written++; }
+    this.floods ??= gpu.texture('land', s.across, 2 * s.down, 'rgba16float');
+    if (this.floodDue) { this.floodData = this.floodOf(); gpu.write(this.floods, this.floodData); this.floodDue = false; this.written++; }
+    this.turnDue = false;
     this.rock ??= gpu.texture('land', s.across, ROCK_PLANES * s.down, 'rgba16float');
     if (this.rockAt !== this.tiles.rockVersion) {
       // (A new rock holds the ground's own everywhere: the preview is set in it anew.)
@@ -493,17 +513,18 @@ export class Land {
       this.rockBox = null;
       this.written++;
     }
-    const t = this.tiles.textures(gpu), l = this.laws, tm = this.tiles.meta;
+    const t = this.tiles.textures(gpu), l = this.laws, tm = this.tiles.meta, moment = between.now();
     const u = new Uniforms(LAND_VEC4S).vec4(m.cell_m, m.w, m.h, m.square_depth).vec4(tm.size, tm.gutter, t.page.depth, tm.step_most)
       .vec4(t.now, TILE_FADE_MS, this.melt, l.line).vec4(l.soil_m, l.wet_depth, l.rooted_from, 0).vec4(l.channel_width, l.channel_width_exp, l.channel_depth, l.channel_depth_exp)
-      .vec4(s.across, s.down, s.depth, this.drawn).vec4(tm.along_wrap, l.flood, this.slid(this.flowAt ?? performance.now()), l.flood ** -l.station).vec4(...l.line_law);
+      .vec4(s.across, s.down, s.depth, this.drawn).vec4(tm.along_wrap, l.flood, this.slid(moment.ms), l.flood ** -l.station).vec4(...l.line_law)
+      .vec4(moment.share, moment.worldS / DAY_S, moment.realS, this.rows);
     return { 8: u.buffer, 9: t.atlas, 10: t.pages, 11: t.tiles, 12: this.tex, 13: t.areas, 24: t.others, 17: this.flows, 18: this.rock, 19: 'smooth', 30: this.floods };
   }
 
-  /** What the draws that read the live map's laws read (`lawBinds`) as it stands, as text, but for its time (the tiles'
-   * fade, the flow's signs): it changes with what was sent to the GPU, the depth drawn and the pixels the detail is
-   * chosen by. */
-  contents(): string { return [this.written, this.tiles.written, this.tiles.depth, this.drawn].join(); }
+  /** What the draws that read the live map's laws read (`lawBinds`) as it stands, as text, but for its real time (the
+   * tiles' fade, the flow's signs): it changes with what was sent to the GPU, the depth drawn, the pixels the detail is
+   * chosen by and the share between the frames (between.ts). */
+  contents(): string { return [this.written, this.tiles.written, this.tiles.depth, this.drawn, between.now().share].join(); }
 
   stop(gpu: Gpu | null): void {
     this.tiles.stop(gpu);

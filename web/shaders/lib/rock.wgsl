@@ -234,24 +234,42 @@ fn loose_unseen(mean: f32, e: f32) -> f32 { return mean * patches_of(mean) * rag
 // The share of the bed that shows through `loose` m of loose ground (`loose_seen`).
 fn bed_shows(loose: f32) -> f32 { return 1.0 - ease(0.0, HIDES_BED_M, loose); }
 
+// The flows of sample `s` (a texel of the flows' texture, clamped to the samples): what runs through it, m³/s, what its
+// channel's liquid carries, g/m³, and what the plumes carry there, g/m³ (the third number, how far edits moved the
+// ground, is the latest's alone: land.wgsl `moved_at`), between the frame before and the latest: amounts, which blend.
+fn flows_of(s: vec2i) -> vec4f {
+  let at = clamp(s, vec2i(0), vec2i(land.samples.xy) - 1);
+  let latest = textureLoad(flows, at, 0);
+  if (between_share() >= 1.0) { return latest; }
+  return between_amount(textureLoad(flows, at + vec2i(0, i32(land.samples.y)), 0), latest);
+}
+// What a flood left on sample `s` (clamped to the samples): its depth, m, its debris, kg/m², and the reach of its silt,
+// between the frame before and the latest: amounts, which blend (a flood that comes deepens from none, one that goes
+// shallows to none).
+fn flood_of(s: vec2i) -> vec4f {
+  let at = clamp(s, vec2i(0), vec2i(land.samples.xy) - 1);
+  let latest = textureLoad(flood_tex, at, 0);
+  if (between_share() >= 1.0) { return latest; }
+  return between_amount(textureLoad(flood_tex, at + vec2i(0, i32(land.samples.y)), 0), latest);
+}
+
 // What runs through sample `s` (-1: none), m³/s.
 fn discharge_of(s: vec2i) -> f32 {
   if (s.x < 0) { return 0.0; }
-  return textureLoad(flows, clamp(s, vec2i(0), vec2i(land.samples.xy) - 1), 0).x;
+  return flows_of(s).x;
 }
 // What the channel's liquid of sample `s` (-1: none) carries, g/m³.
 fn load_of(s: vec2i) -> f32 {
   if (s.x < 0) { return 0.0; }
-  return textureLoad(flows, clamp(s, vec2i(0), vec2i(land.samples.xy) - 1), 0).y;
+  return flows_of(s).y;
 }
 // What the standing liquid at `at`, m from the map's north-west corner, carries, g/m³: the plumes' load of the samples
 // (web/src/land.ts) through their centres as a B-spline (draw.wgsl `b_spline`), so no sample's square shows in a
 // plume. A channel's load is not read here: it would spread from the samples of the shore into the body.
 fn plume_at(at: vec2f) -> f32 {
   let c = b_spline(at / (land.map.x * land.map.yz) * land.samples.xy - 0.5);
-  let last = vec2i(land.samples.xy) - 1;
   var sum = 0.0;
-  for (var n = 0; n < B_TAPS; n++) { sum += b_weight(c, n) * textureLoad(flows, clamp(b_texel(c, n), vec2i(0), last), 0).w; }
+  for (var n = 0; n < B_TAPS; n++) { sum += b_weight(c, n) * flows_of(b_texel(c, n)).w; }
   return sum;
 }
 
@@ -261,9 +279,8 @@ fn plume_at(at: vec2f) -> f32 {
 // a B-spline (draw.wgsl `b_spline`), so no sample's square shows and no pond is round by a sample's reach.
 fn flood_at(at: vec2f) -> vec3f {
   let c = b_spline(at / (land.map.x * land.map.yz) * land.samples.xy - 0.5);
-  let last = vec2i(land.samples.xy) - 1;
   var sum = vec3f(0.0);
-  for (var n = 0; n < B_TAPS; n++) { sum += b_weight(c, n) * textureLoad(flood_tex, clamp(b_texel(c, n), vec2i(0), last), 0).xyz; }
+  for (var n = 0; n < B_TAPS; n++) { sum += b_weight(c, n) * flood_of(b_texel(c, n)).xyz; }
   return sum;
 }
 
@@ -298,7 +315,7 @@ fn flood_level(at: vec2f) -> vec3f {
   var sum = vec3f(0.0);
   for (var n = 0; n < B_TAPS; n++) {
     let s = clamp(b_texel(c, n), vec2i(0), last);
-    let depth = textureLoad(flood_tex, s, 0).x;
+    let depth = flood_of(s).x;
     if (depth > 0.0) {
       let w = b_weight(c, n);
       sum += w * vec3f(coarse_height((vec2f(s) + 0.5) * side) + depth, depth, 1.0);
