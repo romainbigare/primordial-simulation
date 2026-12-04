@@ -1,13 +1,13 @@
-//! What a slot of takers does with its surplus in a month (laws.md 3b): the share `YOUNG` of the fuel its store gained
-//! and what its store holds beyond `store_most` build body matter, first into its young that live, then into newborns
-//! of its adults, from the body matter it took and did not burn; its young that grow past its adults' mass join them;
-//! the rest of the fuel goes back to its store and what is left passes to the ground. Building is limited by the rate
-//! of living (West, Brown and Enquist 2001).
+//! What a slot of takers does with its surplus in a month (laws.md 3b): the share `YOUNG` of the fuel its store gained,
+//! what its store holds beyond `store_most` and the share `YOUNG` of the body matter it took and did not burn build body
+//! matter, first into its young that live, then into newborns of its adults; its young that grow past its adults' mass
+//! join them; the rest of the fuel goes back to its store and what is left passes to the ground. The work of building is
+//! paid by burning the fuel, then body matter. Building is limited by the rate of living (West, Brown and Enquist 2001).
 
 use super::body::Body;
 use super::gut::{burn, Gut};
 use super::{adult, sub, Fauna, BODY, CHILD, FS, N_WHOLE, NF, STORE, YOUNG};
-use crate::life::{Books, Parts, WET_TISSUE};
+use crate::life::{Books, Parts, MATTER, NP, WET_TISSUE};
 use crate::math::dec;
 use crate::rng::Rng;
 use crate::units::DAY;
@@ -41,8 +41,9 @@ fn cap(w: &World, b: &Body, cost: f64) -> f64 {
 
 /// Slot `x` of `f` (its adults `bodies.0`, its young `bodies.1`) grows on its `surplus` over `dt` s: its pot of fuel is
 /// the share `YOUNG` of what each group's store gained and what each store holds beyond `store_most` of its group's
-/// living mass; the pot pays the work of building, `c_copy` a kg of body matter, by burning (`gut::burn`), and the
-/// body matter comes from what it took. First its young grow, each at most at its cap (`cap`); of them the share that
+/// living mass; the pot pays the work of building, `c_copy` a kg of body matter, by burning (`gut::burn`) and, where it
+/// falls short, by burning body matter it took (`Gut::burn_matter`), and the body matter comes from the share `YOUNG` of
+/// what it took and did not burn. First its young grow, each at most at its cap (`cap`); of them the share that
 /// crosses its adults' mass in the month joins its adults (von Foerster's flux across a mass: their masses taken as
 /// even in log mass between a newborn's and an adult's, the share min(1, Δln m / ln(M / m0))), with its share of the
 /// young's amounts; then its adults bear newborns of `CHILD` of their mass, each adult at most at the share `bearing`
@@ -66,17 +67,25 @@ pub(super) fn grow(w: &World, (p, gut): (&Parts, &Gut), (f, x, bodies): (&mut Fa
     }
     let cost = p.living_cost(chem, ph);
     let (work, kg_of) = (ph.c_copy * (1.0 - WET_TISSUE), mm[BODY] / (1.0 - WET_TISSUE));
-    let mut matter = surplus.matter;
-    // Builds at most `upto` kg of living mass into group `k`, from the pot's fuel at `per_kg` J a kg and the matter left;
-    // returns the kg.
+    let young_share = g[YOUNG].clamp(0.0, 1.0) as f64;
+    let mut matter = young_share * surplus.matter;
+    let per_matter = gut.matter(chem);
+    // Builds at most `upto` kg of living mass into group `k` at `per_kg` J a kg: the pot's fuel pays the work first, then
+    // body matter burnt (`Gut::burn_matter`, as the gut burns it for upkeep); the body is made of the matter that is left.
+    // Returns the kg.
     let mut build = |f: &mut Fauna, (k, upto, per_kg): (usize, f64, f64), pot: &mut f64, matter: &mut f64| -> f64 {
-        let afford = *pot * gut.fuel(chem) / per_kg;
-        let kg = upto.min(*matter * kg_of).min(afford).max(0.0);
+        let (by_fuel, by_matter) = (*pot * gut.fuel(chem), *matter * kg_of);
+        // The most the fuel and the matter allow: a kg takes 1 / `kg_of` mol of matter, and, beyond what the fuel pays, `per_kg` J of its burning.
+        let most = if per_matter <= 0.0 { by_matter.min(by_fuel / per_kg) } else if by_matter < by_fuel / per_kg { by_matter } else { (*matter + by_fuel / per_matter) / (1.0 / kg_of + per_kg / per_matter) };
+        let kg = upto.min(most).max(0.0);
         let mut fuel = [*pot, 0.0];
-        let unpaid = burn(chem, gut, (&sub, &mut fuel), kg * per_kg, b);
+        let short = burn(chem, gut, (&sub, &mut fuel), kg * per_kg, b);
+        let mut parts = [0.0; NP];
+        parts[MATTER] = *matter;
+        let unpaid = gut.burn_matter(chem, (&p.sub, &mut parts), short, b);
         let kg = kg * if kg > 0.0 { 1.0 - unpaid / (kg * per_kg) } else { 0.0 };
         *pot = fuel[STORE];
-        *matter -= kg / kg_of;
+        *matter = parts[MATTER] - kg / kg_of;
         f.mol[k][BODY] += kg / kg_of;
         kg
     };
@@ -116,7 +125,7 @@ pub(super) fn grow(w: &World, (p, gut): (&Parts, &Gut), (f, x, bodies): (&mut Fa
         (f.mol[k][STORE], pot) = (f.mol[k][STORE] + back, pot - back);
     }
     b.dead[sub[STORE]] += pot;
-    b.dead[sub[BODY]] += matter;
+    b.dead[sub[BODY]] += matter + (1.0 - young_share) * surplus.matter;
     out
 }
 

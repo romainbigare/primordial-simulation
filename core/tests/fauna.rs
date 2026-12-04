@@ -359,12 +359,23 @@ fn bearing(child: f64) -> f64 {
     child / most / t
 }
 
+/// The living mass, kg, that `n` adults of the starting kind of row `row` bear in a month at their cap (`bearing`; the
+/// cap: Kleiber's rest (`c_basal` + `c_muscle`) m^`upkeep_exp` at the pace of its body's temperature over the energy a kg
+/// of living tissue holds and costs, `Parts::living_cost`).
+fn litter(w: &World, row: usize, n: f64) -> f64 {
+    let (ph, g) = (&w.cfg.phys, &TAKER_KINDS[row].genes);
+    let m = fauna::adult(g);
+    let p = Parts::of(&w.chem).expect("life's parts");
+    let rx = &w.chem.reactions[p.burn];
+    let pace = rx.arrhenius(g[KEEP] as f64) / rx.arrhenius(ph.t_cat);
+    let cap = (ph.c_basal + ph.c_muscle) * m.powf(ph.upkeep_exp) * pace / p.living_cost(&w.chem, ph);
+    cap * bearing(10f64.powf(g[fauna::CHILD] as f64)) * n * w.cfg.days_per_month as f64
+}
+
 /// Newborns grow at the law every body grows by, and the books are kept through births and growth: a slot of adults
 /// with a store over the most it keeps, on a cell of cover rich in body matter, bears in its first month the living mass
-/// its adults' cap feeds litter after litter (`bearing`; the cap: Kleiber's rest (`c_basal` + `c_muscle`)
-/// m^`upkeep_exp` at the pace of its body's temperature over the energy a kg of living tissue holds and costs,
-/// `Parts::living_cost`), as newborns of `CHILD` of their mass; over the next months its young grow and join its
-/// adults, every count under `N_WHOLE` is whole, and every element and the energy are kept.
+/// its adults' cap feeds litter after litter (`litter`), as newborns of `CHILD` of their mass; over the next months its
+/// young grow and join its adults, every count under `N_WHOLE` is whole, and every element and the energy are kept.
 #[test]
 fn newborns_grow_by_the_law_of_growth_and_the_books_are_kept() {
     let mut w = testkit::living(8, 12);
@@ -377,13 +388,10 @@ fn newborns_grow_by_the_law_of_growth_and_the_books_are_kept() {
     let books = Books::now(&w);
     testkit::takers(&mut w, i, row, (MANY, 2.0 * ph.store_most * m));
     let p = Parts::of(&w.chem).expect("life's parts");
-    let rx = &w.chem.reactions[p.burn];
-    let pace = rx.arrhenius(g[KEEP] as f64) / rx.arrhenius(ph.t_cat);
-    let cap = (ph.c_basal + ph.c_muscle) * m.powf(ph.upkeep_exp) * pace / p.living_cost(&w.chem, &ph);
     let mm = fauna::mm(&w.chem, &p);
     testkit::takers_month(&mut w, i);
     let f = of(&w, i);
-    let (built, law) = (f.living_of(&mm, FS), cap * bearing(child / m) * f.n[0] * w.cfg.days_per_month as f64);
+    let (built, law) = (f.living_of(&mm, FS), litter(&w, row, f.n[0]));
     println!("month 1: {:.1} adults bore {:.1} young, {built:.4e} kg; the law {law:.4e} kg (the share {:.4} of their cap)", f.n[0], f.n[FS], bearing(child / m));
     assert!((built - law).abs() <= 1e-6 * law, "the newborns hold {built} kg, the law of growth gives {law} kg");
     assert!((f.n[FS] - built / child).abs() <= 1e-9 * f.n[FS], "{} newborns of {built} kg at {child} kg each", f.n[FS]);
@@ -394,6 +402,27 @@ fn newborns_grow_by_the_law_of_growth_and_the_books_are_kept() {
         assert!(f.n.iter().all(|&n| n >= N_WHOLE || n.fract() == 0.0), "month {k}: a count under {N_WHOLE} not whole: {:?}", f.n);
     }
     assert!(of(&w, i).n[0] > 0.0 && of(&w, i).n[FS] > 0.0, "no adults or no young after six months");
+    books.assert_kept(&w, 1e-9);
+}
+
+/// What a taker digests beyond its need builds young whatever its form (laws.md 3b): a slot of adults with no store at all,
+/// on a cell of cover rich in body matter, bears the same living mass in its first month as one with a store over the most
+/// it keeps (`litter`): the work of building is paid by burning body matter where the fuel it took is spent on its
+/// upkeep; the books are kept.
+#[test]
+fn a_slot_with_no_store_builds_young_of_the_matter_it_takes() {
+    let mut w = testkit::living(8, 12);
+    let i = testkit::mild_land(&w);
+    testkit::cover(&mut w, i, FED_KG);
+    (w.life.env[i][1], w.life.env[i][3]) = (1.0, 0.0);
+    let (row, books) = (1, Books::now(&w));
+    testkit::takers(&mut w, i, row, (MANY, 0.0));
+    let mm = fauna::mm(&w.chem, &Parts::of(&w.chem).expect("life's parts"));
+    testkit::takers_month(&mut w, i);
+    let f = of(&w, i);
+    let (built, law) = (f.living_of(&mm, FS), litter(&w, row, f.n[0]));
+    println!("{:.1} adults bore {built:.4e} kg of young; the law {law:.4e} kg", f.n[0]);
+    assert!((built - law).abs() <= 1e-6 * law, "the young hold {built} kg of a slot with no store, the law of growth gives {law} kg");
     books.assert_kept(&w, 1e-9);
 }
 

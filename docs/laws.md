@@ -1330,10 +1330,12 @@ its own mass):
   wear the energy burnt per kg over `e_life` × 10^`REPAIR`; frozen (`Physics::frozen`, the key liquid's melting point
   lowered by `harden` (1 − min(1, pace)), `PHASE`); thirst (`LACK`). Below `N_WHOLE` the dead are a binomial draw and a
   count becomes whole by a draw that keeps its mean (`grow::whole`). Their matter and store go to the ground.
-- **Growth and births** (`fauna::grow`). The pot is `YOUNG` of the fuel each store gained plus what each store holds over
-  `store_most` of its living mass. It pays `c_copy` a kg of body matter built; the matter is what the slot took and did
-  not burn. A member builds at most Kleiber's rest over `Parts::living_cost` (`grow::cap`; West, Brown and Enquist 2001;
-  Gillooly et al. 2002).
+- **Growth and births** (`fauna::grow`). What a slot digests beyond its need builds young whatever its form: the pot's
+  fuel is `YOUNG` of the fuel each store gained plus what each store holds over `store_most` of its living mass, and the
+  matter to build is `YOUNG` of the body matter the slot took and did not burn (matter cannot be stored). Building pays
+  `c_copy` a kg of body matter built by burning the pot's fuel first, then body matter (`Gut::burn_matter`, the burning
+  the gut runs for upkeep); the body is made of the matter left. A member builds at most Kleiber's rest over
+  `Parts::living_cost` (`grow::cap`; West, Brown and Enquist 2001; Gillooly et al. 2002).
   - Young grow at their cap; the share that crosses the adult mass joins the adults (von Foerster's flux, masses even in
     log between the newborn's, `CHILD` of the adult's, and the adult's: min(1, Δln m / ln(M / m0))).
   - Adults bear newborns of `CHILD` of their mass. An unborn grows by dm/dt = a m^(3/4)(1 − u), u = (m / M)^(1/4), its
