@@ -1277,8 +1277,8 @@ light) shades (1.4) and holds the ground (1.3).
 ## 3b. Life: the takers, as a field
 `core/src/fauna/`. A cell holds up to `fauna::FS` slots (`Fauna`, `life::Cell::fauna`), each one kind in two groups,
 adults and young: per group a real count of members (whole below `N_WHOLE`) and the mol of stored fuel (5) and body
-matter (10); per slot its heat, its balance (`Fauna::net`), 12 genes (`fauna::MASS`, `CHILD`, `YOUNG`, `ENZYME`,
-`REACH`, `KEEP`, `COAT`, `REPAIR`, `ROAM`, `FORAGE`, `CROWD`, `WARM`; `fauna::RANGE`) and its starting kind. Living mass is body matter / (1 −
+matter (10); per slot its heat, its balance (`Fauna::net`), 13 genes (`fauna::MASS`, `CHILD`, `YOUNG`, `ENZYME`,
+`REACH`, `KEEP`, `COAT`, `REPAIR`, `ROAM`, `FORAGE`, `CROWD`, `WARM`, `FAITH`; `fauna::RANGE`) and its starting kind. Living mass is body matter / (1 −
 `WET_TISSUE`); that liquid is not booked. They are part of the cell's life node (one writer: the chunk), reach the land
 only through the contract (0; `cli/tests/sides.rs`) and book as the life (`life::Books`, `life::book`). They live on
 its land (`contract::land`); where it goes under they find nothing and starve.
@@ -1349,8 +1349,10 @@ its own mass):
   al. 2016): a member makes `HOPS` hops a month, each a step to one of its cell's neighbours or none. From cell a it
   stays with the weight e^(s_a) and steps to neighbour k with A_k e^(s_k), A_k = exp(−d² / (2 σ²)), d the distance
   between the cells' centres and σ = 10^`ROAM` / √`HOPS` (so the month's spread, 10^`ROAM` m, does not depend on the
-  hops). The worth of a cell is s = `FORAGE` ln (F + `FORAGE_LEAST`) + `CROWD` ln (C + `CROWD_LEAST`) + `WARM` T / `WARM_STEP`:
-  F the forage the slot's body reaches there (`take::Fodder::reached`: its band, floor over the snow and jaw, the same as
+  hops; `ROAM` is how far a member can range, not a drift of its home). The worth of a cell is s = `FORAGE` ln (F +
+  `FORAGE_LEAST`) + `CROWD` ln (C + `CROWD_LEAST`) + `WARM` T / `WARM_STEP`, plus `FAITH` for the cell the member began the
+  month in, at every hop (its memory of its range: a member's wanderings return to it, and it leaves for a cell only that
+  much worthier than its own, Fagan et al. 2013; `FAITH` 0 is a walk with no range): F the forage the slot's body reaches there (`take::Fodder::reached`: its band, floor over the snow and jaw, the same as
   in its own cell, kg a m² of land), C the takers' living mass a m² of land there, T its ground's temperature. A cell
   with no land, or where the kind would find no room (`lodge::seat`), has no weight. The share of members in each cell
   is carried through the hops on the cells reached; a hop whose weight for its length is under `STEP_CUT` is not tried,

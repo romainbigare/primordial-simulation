@@ -1,7 +1,7 @@
 //! The takers (laws.md 3b): slots of members that pay their upkeep from their store and die by what they cannot pay,
 //! keeping the books, their counts whole when few.
 
-use pcore::fauna::{self, take, Fauna, BODY, CROWD, FORAGE, FS, KEEP, N_WHOLE, REPAIR, ROAM, STORE, WARM};
+use pcore::fauna::{self, take, Fauna, BODY, CROWD, FAITH, FORAGE, FS, KEEP, N_WHOLE, REPAIR, ROAM, STORE, WARM};
 use pcore::life::{Parts, NO_ROOT, WET_TISSUE};
 use pcore::units::DAY;
 use pcore::World;
@@ -132,8 +132,6 @@ fn matter_and_energy_are_kept_with_takers() {
     for _ in 0..w.cfg.months_per_year {
         pcore::step(&mut w);
     }
-    println!("walked to other cells: {} members, {:.3e} kg m", w.counts.takers_moved[0], w.counts.takers_moved[1]);
-    assert!(w.counts.takers_moved[0] > 0.0, "no taker walked to another cell");
     books.assert_kept(&w, 1e-9);
 }
 
@@ -535,7 +533,7 @@ fn the_soft_part_stands_in_the_crown() {
 /// world `w`.
 fn walkers(w: &mut World, i: usize, (forage, crowd, warm): (f32, f32, f32)) {
     let mut genes = TAKER_KINDS[3].genes;
-    (genes[FORAGE], genes[CROWD], genes[WARM]) = (forage, crowd, warm);
+    (genes[FORAGE], genes[CROWD], genes[WARM], genes[FAITH]) = (forage, crowd, warm, 0.0);
     assert!(fauna::place(w, i, (genes, 3), (MANY, 0.1 * fauna::adult(&genes))));
 }
 
@@ -584,7 +582,7 @@ fn a_small_range_keeps_a_kind_in_its_cell() {
         let mut w = testkit::living(8, 12);
         let i = testkit::mild_land(&w);
         let mut genes = TAKER_KINDS[0].genes;
-        genes[ROAM] = roam;
+        (genes[ROAM], genes[FAITH]) = (roam, 0.0);
         assert!(fauna::place(&mut w, i, (genes, 0), (MANY, 0.1 * fauna::adult(&genes))));
         pcore::step(&mut w);
         (0..w.mesh.cells().n()).filter(|&k| of(&w, k).any()).count()
@@ -609,7 +607,7 @@ fn the_walk_is_paid_from_the_store() {
         let mut w = w0.clone();
         let books = Books::now(&w);
         let mut genes = TAKER_KINDS[COLD_ROW].genes;
-        genes[ROAM] = roam;
+        (genes[ROAM], genes[FAITH]) = (roam, 0.0);
         assert!(fauna::place(&mut w, i, (genes, COLD_ROW as u32), (MANY, store)));
         pcore::step(&mut w);
         books.assert_kept(&w, 1e-9);
@@ -622,4 +620,23 @@ fn the_walk_is_paid_from_the_store() {
     println!("still: {still:.4e} kg of store; walked {:.3e} kg m, {work:.3e} J: {walked:.4e} kg of store, {:.4e} kg less, the law says {law:.4e}", moved[1], still - walked);
     assert!(none == [0.0; 2] && unpaid_still == 0.0 && unpaid_walked == 0.0 && moved[1] > 0.0, "{none:?} {moved:?} {unpaid_still} {unpaid_walked}");
     assert!((still - walked - law).abs() <= 0.02 * law, "the store fell by {} kg more for the walk, the law says {law}", still - walked);
+}
+
+/// A member keeps to its range by `FAITH` (laws.md 3b): the 400 kg kind, which spreads over a cell and its neighbours
+/// in a month, sends half its members or more to other cells at `FAITH` 0, and a few in a hundred at `FAITH` 4: the
+/// worth of its own cell is raised by the weight at every hop, so a cell beats it only by that much more.
+#[test]
+fn faith_keeps_members_in_their_range() {
+    let sent = |faith: f32| {
+        let mut w = testkit::living(8, 12);
+        let i = testkit::mild_land(&w);
+        let mut genes = TAKER_KINDS[3].genes;
+        (genes[FORAGE], genes[CROWD], genes[WARM], genes[FAITH]) = (0.0, 0.0, 0.0, faith);
+        assert!(fauna::place(&mut w, i, (genes, 3), (MANY, 0.1 * fauna::adult(&genes))));
+        pcore::step(&mut w);
+        w.counts.takers_moved[0] / MANY
+    };
+    let (free, kept) = (sent(0.0), sent(TAKER_KINDS[3].genes[FAITH]));
+    println!("share of the members sent to other cells in a month: {free:.3} at faith 0, {kept:.3} at faith {}", TAKER_KINDS[3].genes[FAITH]);
+    assert!(free > 0.5 && kept < 0.1 * free, "{free} sent at faith 0, {kept} at the kind's faith");
 }

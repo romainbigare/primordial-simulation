@@ -2,12 +2,13 @@
 //! et al. 2016): `HOPS` times a member steps to one of its cell's neighbours or stays, each choice weighted by how far
 //! the step reaches against the spread of its wandering, and by what it can sense of the cell it would stand in. Nothing
 //! is written for one behaviour: a kind sees only the forage it reaches, the takers crowding the cell and its warmth, in
-//! the weights its genes give (`FORAGE`, `CROWD`, `WARM`), and pays for the walk (`Hops::walked`).
+//! the weights its genes give (`FORAGE`, `CROWD`, `WARM`), keeps to the cell it began the month in by the weight `FAITH`
+//! (its memory of its range), and pays for the walk (`Hops::walked`).
 
 use super::lodge::seat;
 use super::take::Fodder;
 use super::body::Body;
-use super::{CROWD, FORAGE, NG, ROAM, WARM};
+use super::{CROWD, FAITH, FORAGE, NG, ROAM, WARM};
 use crate::contract;
 use crate::World;
 use std::collections::BTreeMap;
@@ -46,6 +47,8 @@ struct Taste<'a> {
     genes: &'a [f32; NG],
     root: u32,
     body: &'a Body,
+    /// The cell the member began the month in, which its `FAITH` favours at every hop
+    start: u32,
     /// The worth of each cell looked at (`worth`): none where the kind could not stand in it
     seen: BTreeMap<u32, Option<f64>>,
 }
@@ -53,7 +56,7 @@ struct Taste<'a> {
 impl Taste<'_> {
     /// The worth of cell `c` to the kind, the log of its weight: `FORAGE` ln (the forage it can reach there per m² of land,
     /// plus `FORAGE_LEAST`), plus `CROWD` ln (the takers' living mass per m², plus `CROWD_LEAST`), plus `WARM` times its
-    /// ground's temperature over `WARM_STEP`. None where it has no land, or the kind would find no room (`lodge::seat`),
+    /// ground's temperature over `WARM_STEP`, plus `FAITH` if it is the cell the member began the month in. None where it has no land, or the kind would find no room (`lodge::seat`),
     /// so no weight.
     fn worth(&mut self, c: u32) -> Option<f64> {
         if let Some(&s) = self.seen.get(&c) {
@@ -65,7 +68,7 @@ impl Taste<'_> {
         let s = (land > 0.0 && room).then(|| {
             let forage: f64 = sense.fodder(i).iter().map(|f: &Fodder| f.kg * f.reached(w, self.body, place.snow)).sum::<f64>() / land;
             let g = |k: usize| self.genes[k] as f64;
-            g(FORAGE) * (forage + FORAGE_LEAST).ln() + g(CROWD) * (sense.crowd(i) + CROWD_LEAST).ln() + g(WARM) * place.t / WARM_STEP
+            g(FORAGE) * (forage + FORAGE_LEAST).ln() + g(CROWD) * (sense.crowd(i) + CROWD_LEAST).ln() + g(WARM) * place.t / WARM_STEP + if c == self.start { g(FAITH) } else { 0.0 }
         });
         self.seen.insert(c, s);
         s
@@ -87,7 +90,7 @@ pub(super) fn plan(w: &World, i: usize, (genes, root): (&[f32; NG], u32), body: 
     if !w.life.sense.sees(i) || !links.iter().any(|&l| tried(cells.dist()[l as usize])) {
         return Hops::default();
     }
-    let mut taste = Taste { w, genes, root, body, seen: BTreeMap::new() };
+    let mut taste = Taste { w, genes, root, body, start: i as u32, seen: BTreeMap::new() };
     let (mut at, mut walked) = (BTreeMap::from([(i as u32, 1.0)]), 0.0);
     for _ in 0..HOPS {
         let mut next: BTreeMap<u32, f64> = BTreeMap::new();

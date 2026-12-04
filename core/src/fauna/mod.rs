@@ -57,7 +57,7 @@ pub const KEEP: usize = 5;
 pub const COAT: usize = 6;
 /// Repair, log10: its wear life is 10^REPAIR times the rate of living's (laws.md 3)
 pub const REPAIR: usize = 7;
-/// Spread of where its members' wandering takes them in a month, log10 m (the standard deviation of a Gaussian)
+/// Spread of where its members' wandering takes them in a month, log10 m: how far it can range (the standard deviation of a Gaussian)
 pub const ROAM: usize = 8;
 /// Weight of the forage it can reach in a cell (its ln) in choosing where to walk
 pub const FORAGE: usize = 9;
@@ -65,7 +65,9 @@ pub const FORAGE: usize = 9;
 pub const CROWD: usize = 10;
 /// Weight of a cell's ground temperature, in 10 K, in choosing where to walk
 pub const WARM: usize = 11;
-pub const NG: usize = 12;
+/// Weight added to the worth of the cell a member began the month in, at every hop (its ln): a member's memory of its range
+pub const FAITH: usize = 12;
+pub const NG: usize = 13;
 /// Mutation step (times `Physics::mut_size`) and range of each gene.
 pub const RANGE: [(f32, f32, f32); NG] = [
     (0.05, -1.5, 3.5),
@@ -80,6 +82,7 @@ pub const RANGE: [(f32, f32, f32); NG] = [
     (0.05, -2.0, 4.0),
     (0.05, -4.0, 2.0),
     (0.05, -2.0, 2.0),
+    (0.05, 0.0, 8.0),
 ];
 
 /// Below this many members a slot's count is whole and changes by draws: the relative noise of a count of 64 is an

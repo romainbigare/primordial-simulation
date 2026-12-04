@@ -3,7 +3,7 @@
 //! 1981), all adults, with a store of fuel.
 
 use super::open_land;
-use pcore::fauna::{self, CHILD, COAT, CROWD, ENZYME, FORAGE, KEEP, MASS, NG, N_WHOLE, REACH, REPAIR, ROAM, WARM, YOUNG};
+use pcore::fauna::{self, CHILD, COAT, CROWD, ENZYME, FAITH, FORAGE, KEEP, MASS, NG, N_WHOLE, REACH, REPAIR, ROAM, WARM, YOUNG};
 use pcore::rng::{Purpose, Rng};
 use pcore::World;
 
@@ -27,11 +27,11 @@ pub struct TakerKind {
 /// temperature (5.6 at 310 K; 0.83 for the cold kind at 288 K): 1.2 g, 40 g, 0.39 kg, 1.6 kg and 24 g of walls a day
 /// give 10^-6.3, 10^-6.8, 10^-7.1, 10^-7.3 and 10^-6.0 mol a kg a s.
 pub const TAKER_KINDS: [TakerKind; 5] = [
-    TakerKind { name: "small low takers", key: 101, genes: [-1.5, -1.2, 0.8, -6.3, -1.52, 310.0, 0.2, -0.5, 1.25, 1.0, -1.0, 0.0] },
-    TakerKind { name: "small takers", key: 102, genes: [0.477, -1.5, 0.6, -6.8, -0.824, 311.0, 0.4, 0.0, 2.24, 1.0, -1.0, 0.0] },
-    TakerKind { name: "high takers", key: 103, genes: [1.778, -1.2, 0.4, -7.1, 0.0, 311.0, 0.4, 0.0, 2.89, 1.0, -1.0, 0.0] },
-    TakerKind { name: "large low takers", key: 104, genes: [2.602, -1.3, 0.3, -7.3, -0.523, 311.0, 0.8, 0.0, 3.3, 1.0, -1.0, 0.0] },
-    TakerKind { name: "cold low takers", key: 105, genes: [0.301, -1.7, 0.3, -6.0, -1.0, 250.0, 0.0, 0.5, 2.15, 1.0, -1.0, 0.0] },
+    TakerKind { name: "small low takers", key: 101, genes: [-1.5, -1.2, 0.8, -6.3, -1.52, 310.0, 0.2, -0.5, 1.25, 1.0, -1.0, 0.0, 4.0] },
+    TakerKind { name: "small takers", key: 102, genes: [0.477, -1.5, 0.6, -6.8, -0.824, 311.0, 0.4, 0.0, 2.24, 1.0, -1.0, 0.0, 4.0] },
+    TakerKind { name: "high takers", key: 103, genes: [1.778, -1.2, 0.4, -7.1, 0.0, 311.0, 0.4, 0.0, 2.89, 1.0, -1.0, 0.0, 4.0] },
+    TakerKind { name: "large low takers", key: 104, genes: [2.602, -1.3, 0.3, -7.3, -0.523, 311.0, 0.8, 0.0, 3.3, 1.0, -1.0, 0.0, 4.0] },
+    TakerKind { name: "cold low takers", key: 105, genes: [0.301, -1.7, 0.3, -6.0, -1.0, 250.0, 0.0, 0.5, 2.15, 1.0, -1.0, 0.0, 4.0] },
 ];
 
 /// Damuth's line of plant-eating mammals: log10 of the members per km² = `DAMUTH_A` − `DAMUTH_EXP` × log10 of the body
@@ -72,8 +72,8 @@ pub fn place_takers(w: &mut World) -> Vec<String> {
         }
         let g = &kind.genes;
         said.push(format!(
-            "year {:.1}: placed the takers {} on {cells} cells ({members:.0} members of 10^{} kg, at {START_SHARE:.2} of Damuth's line, a store of {START_STORE} of their mass; newborn 10^{} of it, {:.0}% of a surplus to young, gut 10^{} mol per kg per s, reach 10^{} m, keeps {} K, coat {}, repair {}; wanders 10^{} m a month, weights forage {}, crowd {}, warmth {})",
-            w.year(), kind.name, g[MASS], g[CHILD], 100.0 * g[YOUNG], g[ENZYME], g[REACH], g[KEEP], g[COAT], g[REPAIR], g[ROAM], g[FORAGE], g[CROWD], g[WARM]
+            "year {:.1}: placed the takers {} on {cells} cells ({members:.0} members of 10^{} kg, at {START_SHARE:.2} of Damuth's line, a store of {START_STORE} of their mass; newborn 10^{} of it, {:.0}% of a surplus to young, gut 10^{} mol per kg per s, reach 10^{} m, keeps {} K, coat {}, repair {}; wanders 10^{} m a month, weights forage {}, crowd {}, warmth {}, faith {})",
+            w.year(), kind.name, g[MASS], g[CHILD], 100.0 * g[YOUNG], g[ENZYME], g[REACH], g[KEEP], g[COAT], g[REPAIR], g[ROAM], g[FORAGE], g[CROWD], g[WARM], g[FAITH]
         ));
     }
     said
