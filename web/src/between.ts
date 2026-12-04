@@ -20,7 +20,11 @@
 //  - A frame that an edit made, a new or opened world and a tape's frames are shown at once (`arrive`, blend false).
 //
 // The share goes from 0 at the frame before to 1 at the latest at an even pace over the time the world takes to the
-// next frame at the speed asked. A frame that comes while the blend is under way waits till it is done (`whenDone`):
+// next frame at the speed asked. The map is not drawn at every share the clock passes: it is drawn by the numbers at a
+// few keyframes of the blend (`nextKey`: shares 1/n, 2/n ... 1, n chosen from what a whole draw costs, `setKeys`), each
+// shown in over the last by an even fade of the picture, so the cost of a blend is that of n draws, and the steps
+// between two keyframes are hidden by the fade. This is the one timer of every timed layer: a layer never asks for a
+// redraw of its own. A frame that comes while the blend is under way waits till it is done (`whenDone`):
 // the picture never jumps. A pause finishes the blend at once (`settle`).
 
 /** Seconds in a day: the world's time is in seconds. */
@@ -28,6 +32,10 @@ export const DAY_S = 86400;
 /** A blend takes at least this long, ms (a world that steps faster than the page draws shows each frame this long),
  * this share of the time to the next frame at most (so it is done before that comes), and never more than `BLEND_MOST_MS`. */
 const BLEND_LEAST_MS = 220, BLEND_SHARE = 0.95, BLEND_MOST_MS = 8000;
+/** No keyframe comes sooner than this after the last, ms: a blend shorter than this many times its keyframes has fewer. */
+const KEY_LEAST_MS = 400;
+/** A keyframe comes in over the last in no less than this, ms. */
+const FADE_LEAST_MS = 220;
 /** The real time in seconds the shaders are told is kept modulo this many seconds, so a 32-bit float holds it to under a
  * millisecond. */
 const REAL_WRAP_S = 4096;
@@ -49,9 +57,15 @@ export class Between {
   /** When the last frame arrived, ms. */
   private arrived = -Infinity;
   private playing = false;
+  /** The number of keyframes a blend has (`setKeys`), and the share the map draws now (a keyframe's, `show`; null: the
+   * clock's own). */
+  private keys = 1;
+  private shown: number | null = null;
   /** The moment a picture drawn in tiles holds all its tiles to (`pin`), and one a test holds the page at (`hold`). */
   private pinned: Moment | null = null;
   private held: Moment | null = null;
+  /** Told when the pace of the blend changed (`retime`): the map looks again when its next keyframe is due. */
+  paced: (() => void) | null = null;
   /** What waits for the blend to be done (`whenDone`) and its timer. */
   private waiting: (() => void) | null = null;
   private timer = 0;
@@ -67,7 +81,7 @@ export class Between {
   }
 
   private moment(ms: number): Moment {
-    const share = this.grown(ms);
+    const share = this.shown ?? this.grown(ms);
     return { share, worldS: this.from + share * (this.to - this.from), realS: (ms / 1000) % REAL_WRAP_S, ms };
   }
 
@@ -80,6 +94,30 @@ export class Between {
     this.held = share === null ? null : { share, worldS: this.from + share * (this.to - this.from), realS: (ms / 1000) % REAL_WRAP_S, ms };
   }
 
+  /** The map draws the keyframe at `share` from now on (null: the clock's own share): all draws show it. */
+  show(share: number | null): void { this.shown = share; }
+
+  /** The number of keyframes the blend under way and the next have: at least 1 (the latest frame alone, shown in over the
+   * frame before by an even fade), as many as `n` where the blend is long enough (`KEY_LEAST_MS`). */
+  setKeys(n: number): void { this.keys = Math.max(1, Math.floor(n)); }
+
+  /** The time the blend under way takes whole, ms. */
+  length(): number { return this.pace > 0 ? 1 / this.pace : 0; }
+
+  /** The next keyframe to draw after the last drawn, at share `drawn` (its share, 1 where the blend is done): its share;
+   * how long to wait, ms, till the map is to start drawing it (the time the keyframe before it is on the screen, the
+   * clock's share being its share); and the time its picture takes to come in over the last's, ms, even to the time the
+   * clock reaches its share (no less than `FADE_LEAST_MS`). A card that is late skips the keyframes the clock has
+   * passed. Null where there is none: all are drawn. */
+  nextKey(drawn: number): { share: number; wait: number; ms: number } | null {
+    const ms = performance.now(), now = this.grown(ms);
+    if (this.held || drawn >= 1) return null;
+    const n = Math.max(1, Math.min(this.keys, Math.floor(this.length() / KEY_LEAST_MS)));
+    const j = Math.min(n, Math.floor(Math.max(drawn, now) * n + 1e-6) + 1), share = j / n;
+    const at = this.pace > 0 ? this.since + (share - this.start) / this.pace : ms, from = this.pace > 0 ? at - 1 / (n * this.pace) : ms;
+    return { share, wait: Math.max(0, from - ms), ms: Math.max(at - Math.max(from, ms), FADE_LEAST_MS) };
+  }
+
   /** Whether the blend is under way: the share is under 1 and nothing holds it. */
   running(): boolean { return !this.held && this.grown(performance.now()) < 1; }
 
@@ -90,6 +128,7 @@ export class Between {
     this.arrived = ms;
     this.frames++;
     this.waiting = null;
+    this.shown = null;
     clearTimeout(this.timer);
     if (!blend) { this.from = this.to = worldS; this.start = 1; this.since = ms; this.pace = 0; return; }
     this.from = this.to;
@@ -112,6 +151,7 @@ export class Between {
     this.since = ms;
     this.playing = playing;
     this.pace = 1 / this.duration(playing ? gapMs : 0);
+    this.paced?.();
   }
 
   /** The world was paused: the blend under way is finished within `BLEND_LEAST_MS`, and the frame the pause brings

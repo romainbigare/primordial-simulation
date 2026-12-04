@@ -83,8 +83,10 @@ const AROUND_ORDER = (() => {
 /** A picture drawn anew after the view moved, or sharp over the softer picture of its view, comes in over what the
  * screen showed in this long, ms (`present`): it does not jump in. */
 const FADE_MS = 220;
-/** While the world's frames blend (between.ts) the map is drawn again this many times a second at most (`betweenSoon`). */
-const BETWEEN_FPS = 15;
+/** While the world's frames blend (between.ts) the map is drawn by the numbers at up to `KEYS_MOST` keyframes of the
+ * blend, as many as take the card no more than `KEY_BUDGET` of the blend's time (`keyCount`); the keyframes come in
+ * over one another by an even fade of the picture (`nextFade`), whose length is the time to the next. */
+const KEYS_MOST = 6, KEY_BUDGET = 0.25;
 /** The textures in turn for the pictures drawn whole, and for the sharp pictures: the one shown, the one it comes in
  * over (`present`), and the one drawn into next. */
 const PICTURE_TURNS = 3;
@@ -242,12 +244,16 @@ export class MapView {
    * last (`showMoved`), or the last picture where the next draws what it went without (`fadeNext`); and the pictures
    * the last comes in over and when it began. (A world's frame is not one of them: its numbers blend, between.ts.) */
   private fadeFrom: Pic[] | null = null;
-  private fade: { from: Pic[]; at: number } | null = null;
+  private fade: { from: Pic[]; at: number; ms: number; even: boolean } | null = null;
   private fadeFrame = 0;
-  /** The share between the world's frames (between.ts) the map was last drawn at, and the timer that draws it again
-   * while the share moves (`betweenSoon`). */
-  private drawnShare = 1;
-  private betweenTimer = 0;
+  /** How long the next fade begun takes, ms, and whether it changes at an even pace (a keyframe of the world's blend)
+   * rather than easing in and out (`keyframe`). */
+  private nextFade = { ms: FADE_MS, even: false };
+  /** The share of the blend between the world's frames (between.ts) the map shows, as the last keyframe drawn; the world's
+   * frames it was set for (`between.frames`), and the timer that draws the next keyframe (`betweenSoon`). */
+  private keyShare = 1;
+  private keysFor = -1;
+  private keyTimer = 0;
   private movedAt = -Infinity;
   /** When the map was last drawn anew as the view moves, or the view began to move, ms (`MOVE_REDRAW_MS`), and whether
    * the card has drawn it. */
@@ -301,6 +307,7 @@ export class MapView {
     cv.before(c);
     this.gpuCv = c;
     this.resize();
+    between.paced = () => this.betweenSoon();
     const restored = () => { this.stopPictures(); this.timing = false; this.sharpOf = ''; this.last = this.whole = this.fadeFrom = this.fade = null; this.rings = RINGS.map(() => null); this.land?.tiles.lost(); this.fire?.stop(null); detailLost(); this.invalidate(); };
     this.ready = Promise.resolve(openGpu(c, restored)).then(g => {
       this.gpu = g;
@@ -601,7 +608,7 @@ export class MapView {
     // (Drawn into a texture at the screen's pixels too, so a moving view can show it moved, `showMoved`.)
     const picture = this.spare(gpu, this.pictures, tw, th);
     const waiting: string[] = [];
-    this.drawnShare = between.now().share;
+    this.keyframe();
     // (A frame drawn whole is timed on the card, one at a time: `time`.)
     const timer = quick || this.timing ? null : gpu.timer();
     if (timer) this.timing = true;
@@ -666,13 +673,33 @@ export class MapView {
     this.flowTimer = window.setTimeout(() => this.invalidate(), step - (performance.now() % step) + 1);
   }
 
-  /** Draw the map again while the world's frames blend (between.ts): at most `BETWEEN_FPS` times a second, till it was
-   * drawn at the share it ended at; the page is seen. */
+  /** The keyframe of the world's blend (between.ts) the map shows from now on: the next where it is due, and the picture
+   * that follows comes in over the last by an even fade till the clock reaches its share (`nextFade`). A new frame of the
+   * world starts the blend at share 0 (what the screen shows) or, where it is shown at once, at 1. The number of keyframes
+   * a blend has (`keyCount`) is set here from what a whole draw costs. */
+  private keyframe(): void {
+    if (this.keysFor !== between.frames) { this.keysFor = between.frames; this.keyShare = between.running() ? 0 : 1; }
+    between.setKeys(this.keyCount());
+    const next = between.nextKey(this.keyShare);
+    if (next && next.wait <= 0) { this.keyShare = next.share; this.nextFade = { ms: next.ms, even: true }; this.fadeNext(); }
+    between.show(this.keyShare >= 1 && !between.running() ? null : this.keyShare);
+  }
+
+  /** How many keyframes a blend has: as many as the card draws whole in `KEY_BUDGET` of the time it takes (at most
+   * `KEYS_MOST`); one (the latest frame, come in over the frame before by an even fade) where the map is drawn at fewer
+   * pixels than the screen's, or no draw has been timed yet. */
+  private keyCount(): number {
+    if (this.scale < 1 || !this.timedMs.length) return 1;
+    return Math.min(KEYS_MOST, Math.max(1, Math.floor((KEY_BUDGET * between.length()) / Math.max(this.fullMs, 1))));
+  }
+
+  /** Draw the next keyframe of the world's blend when its time comes (between.ts `nextKey`): the one timer of every
+   * timed layer. The page is seen. */
   private betweenSoon(): void {
-    clearTimeout(this.betweenTimer);
-    const share = between.now().share;
-    if (document.hidden || (share === this.drawnShare && !between.running())) return;
-    this.betweenTimer = window.setTimeout(() => this.invalidate(), 1000 / BETWEEN_FPS);
+    clearTimeout(this.keyTimer);
+    if (document.hidden || this.keysFor !== between.frames) return;
+    const next = between.nextKey(this.keyShare);
+    if (next) this.keyTimer = window.setTimeout(() => this.invalidate(), next.wait + 1);
   }
 
   /** Draw the map again when the flames next move (`FIRE_FPS`), while the world plays, a fire burns in view, the page
@@ -723,9 +750,9 @@ export class MapView {
     if (!gpu) return;
     if (this.sharp?.w !== W || this.sharp.h !== H) this.sharpOf = '';
     // All the sharp picture's tiles show one moment: the flow's signs where they stood and the world's frames at the
-    // share they stood at as it began.
+    // keyframe it began at.
+    this.keyframe();
     between.pin();
-    this.drawnShare = between.now().share;
     // What the layer works out before its draws holds for the whole view, so it is worked out once for all the tiles
     // (a new frame stops them); a program it goes without is waited for as a whole frame's is (`drawWhenMade`).
     const { cam: { s, ox, oy } } = this, waiting: string[] = [];
@@ -823,10 +850,11 @@ export class MapView {
   }
 
   /** Show the last picture drawn: where `from` is given (what the screen showed before it), it comes in over that in
-   * `FADE_MS`, a frame at a time; a fade under way goes on from
+   * the time `nextFade` asks (`FADE_MS` but for a keyframe of the world's blend), a frame at a time; a fade under way goes on from
    * what it came in over. */
   private present(gpu: Gpu, from: Pic[] | null): void {
-    if (from?.length && !this.fade) this.fade = { from, at: performance.now() };
+    if (from?.length && !this.fade) this.fade = { from, at: performance.now(), ...this.nextFade };
+    this.nextFade = { ms: FADE_MS, even: false };
     cancelAnimationFrame(this.fadeFrame);
     const paint = () => {
       const look = this.lookKey(), last = this.last;
@@ -839,11 +867,11 @@ export class MapView {
     paint();
   }
 
-  /** How far the fade under way has come now, as the share the picture shown covers what it comes in over, eased in
-   * and out; 1 where none is under way. */
+  /** How far the fade under way has come now, as the share the picture shown covers what it comes in over: eased in
+   * and out, or at an even pace (`nextFade`); 1 where none is under way. */
   private faded(): number {
-    const f = this.fade, a = f ? Math.min(1, (performance.now() - f.at) / FADE_MS) : 1;
-    return a * a * (3 - 2 * a);
+    const f = this.fade, a = f ? Math.min(1, (performance.now() - f.at) / f.ms) : 1;
+    return f?.even ? a : a * a * (3 - 2 * a);
   }
 
   /** The tiles (x, y, w, h px) a picture of `w` x `h` px at the screen's pixels is drawn in, each of about
