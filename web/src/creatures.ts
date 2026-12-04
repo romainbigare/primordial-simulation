@@ -28,9 +28,9 @@ const ANIMAL_ALPHA = 1;
 /** How often the map must be drawn anew for the animals' gait while some stand on its own in view, times a second: a walk
  * cycle's frames (`ANIMAL_WALK_FRAMES` of the bake) at a few strides a second (`GAIT_HZ` of them each second). */
 export const GAIT_HZ = 10;
-/** An animal stands on its own (and so moves at the gait's pace) where its body is this many pixels long at least
- * (swarm.wgsl `ONE_BY_ONE_PX`); under that it melts into its herd's patch, which does not move at the page's pace. */
-const SINGLE_FROM_PX = 1.2;
+/** An animal is drawn (and so moves at the gait's pace) where its body is this many pixels long at least (swarm.wgsl
+ * `ONE_BY_ONE_PX`); under that it is not drawn. */
+const SINGLE_FROM_PX = 0.6;
 
 /** The four-wide members of the animals' uniforms before the takers' slots (lib/herd_marks.wgsl `Herds`), and all of them. */
 const HEAD_VEC4S = 5;
@@ -55,9 +55,8 @@ export class Creatures implements GpuLayer {
    * blank ones. */
   private seen: Draw['binds'] = {};
   private blank: Draw['binds'] | null = null;
-  private inView = false;
-  /** Whether a pixel of the last view takes so little that animals stand on their own in it. */
-  private near = false;
+  /** Whether some animal in the last view is long enough to be drawn (`SINGLE_FROM_PX`) and the draw holds its squares. */
+  shows = false;
 
   /** The takers `takers` (tape/src/herds.rs; the same buffer while they did not change) of world `w` at its frame, or none
    * (another view than the earth's, or a tape). */
@@ -85,7 +84,7 @@ export class Creatures implements GpuLayer {
    * (x, y, w, h px) is drawn where given, . */
   prepare(gpu: Gpu, ox: number, oy: number, s: number, d: number, seen: number, W: number, H: number, _now: number, _waiting: string[], clip?: number[]): void {
     this.seen = this.blank ??= { 3: new Uniforms(UNIFORM_VEC4S).buffer };
-    this.inView = false; this.near = false;
+    this.shows = false;
     const w = this.world, laws = this.land?.lawBinds(gpu);
     if (!w || !laws || !this.source) return;
     const m = w.meta, mpp = m.cell_m / s;
@@ -99,9 +98,7 @@ export class Creatures implements GpuLayer {
     const [west, north, east, south] = [-ox / s, -oy / s, (W - ox) / s, (H - oy) / s];
     const longest = Math.max(0, ...this.after.filter(cell => cell.east > west && cell.west < east && cell.south > north && cell.north < south)
       .flatMap(cell => cell.slots.map(t => lengthOf(t.adultKg > 0 ? t.adultKg : t.youngKg))));
-    this.inView = longest > 0;
-    if (!this.inView) return;
-    this.near = baked() > 0 && longest >= SINGLE_FROM_PX * mpp / seen;
+    if (baked() <= 0 || longest < SINGLE_FROM_PX * mpp / seen) return;
     // The squares the draw covers are the window of the squares whose takers it holds (a view of more draws none).
     const span = [x0, x1, y0, y1].map((v, i) => Math.floor(((v / d - (i < 2 ? ox : oy)) * mpp) / m.cell_m - (i % 2 ? 1e-9 : 0)));
     if (span[1] - span[0] >= WINDOW || span[3] - span[2] >= WINDOW) return;
@@ -112,9 +109,10 @@ export class Creatures implements GpuLayer {
     const at = [(x0 / d - ox) * mpp, (y0 / d - oy) * mpp], whole = at.map(v => Math.floor(v / site)), into = at.map((v, i) => v - whole[i] * site);
     const clocks = this.clocks(), detail = groundDetail(gpu);
     const u = new Uniforms(UNIFORM_VEC4S).vec4(into[0], into[1], mpp / d, mpp / seen).ivec4(whole[0], whole[1], m.w, m.h)
-      .vec4(m.cell_m, SITES_SIDE, this.land!.slopeRead(), ANIMAL_ALPHA).vec4(clocks.share, clocks.world, clocks.real, detail.w > 1 && baked() > 0 ? 1 : 0).ivec4(span[0], span[2]);
+      .vec4(m.cell_m, SITES_SIDE, this.land!.slopeRead(), ANIMAL_ALPHA).vec4(clocks.share, clocks.world, clocks.real, detail.w > 1 ? 1 : 0).ivec4(span[0], span[2]);
     new Float32Array(u.buffer, 16 * HEAD_VEC4S).set(windowOf(this.table!, m.w, m.h, m.herds!.slots, span[0], span[2]));
     this.seen = { 3: u.buffer };
+    this.shows = true;
   }
 
   /** The bindings the cover's draw reads the animals by (vegetation.ts). */
@@ -127,5 +125,5 @@ export class Creatures implements GpuLayer {
   under(): Draw['binds'] { return {}; }
 
   /** Whether the map must be drawn anew for the animals' gait (`GAIT_HZ`): some stand on their own in view. */
-  wantsRedraw(): boolean { return this.near; }
+  wantsRedraw(): boolean { return this.shows; }
 }
