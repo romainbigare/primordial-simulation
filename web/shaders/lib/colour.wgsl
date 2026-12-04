@@ -407,14 +407,14 @@ fn colour_on(p: Spot, g: Ground) -> Shaded {
   // Under the liquid: its bed, soaked, seen through it, flat: at no depth it is the soaked ground with its film of
   // liquid.
   if (p.depth > 0.0) {
-    // Its surface's waves, fixed in the world, as rough as the wind makes them over it (water.wgsl `standing_mss`),
-    // and the light they focus on its bed in the shallows (water.wgsl `CAUSTICS`).
+    // The light its waves focus on its bed in the shallows (water.wgsl `CAUSTICS`).
     let calm = 1.0 - p.snow;
-    let mss = standing_mss(p.sea, p.fetch) * calm;
     let surf = waves_read(p.e, vec2f(0.0), wave_patch(p.e));
-    let ripple = sqrt(0.5 * mss) * surf.xy;
     let bed = soil(g, 1.0, lit) * mix(1.0, surf.z, CAUSTICS * calm * (1.0 - ease(0.0, CAUSTIC_DEEP_M, p.depth)));
     var water: vec3f;
+    // The share of the pixel that is water whose surface moves (motion.wgsl).
+    var moves = 0.0;
+    var code = vec3f(0.0);
     if (styled()) {
       // The style: clear water over its bed, deepening to the open water (a lake's turquoise to its deep blue green,
       // style.wgsl `LAKE_WATER`), foam at its edge where the waves break (style.wgsl `foam`): a lake's, of smaller
@@ -422,28 +422,28 @@ fn colour_on(p: Spot, g: Ground) -> Shaded {
       // Standing liquid is coloured as a channel is (style.wgsl `standing_seen`), its shore the channel's shallows and
       // its open water past the band deeper; the sea by its own depth, a lake as `LAKE_SCALE` times as deep.
       // Its depth as the colour reads it is swayed (water.wgsl `bed_sway`), the wind roughens its surface (`gusts`), and
-      // the sea's swell runs over it past its shore's shelf (`swell`); its ripples are its own (water.wgsl `ripples`).
+      // its waves are trains that travel (motion.wgsl `standing_waves`), as high as its fetch lets the wind raise them.
       let bed_slope = p.slope / earth.look.x;
       let rel = shore_rim(p.depth, bed_slope, p.e, max(LAKE_RIM_M, SHELF_M * bed_slope));
       let seen = standing_seen(p.depth * mix(1.0, 1.0 / LAKE_SCALE, p.sea) * bed_sway(p.place_n), rel);
       let rough = gusts(p.e);
-      let steep = max(1.0 + GUST_RIPPLE * rough, 0.0);
       let damped = mix(1.0, FLOOD_CALM, p.mud);
-      let surface = ripples(p.e) * calm * steep * damped;
-      var sheen = GUST_SHEEN * rough * damped;
-      if (p.sea > 0.0) { sheen += SWELL_SHEEN * p.sea * rel * swell(p.at, p.e); }
       let waves = max(waves_of(p.sea, p.fetch).x / SEA_WAVE.x, 1e-3);
+      code = standing_coded(waves, calm * damped, p.depth);
+      let wind = wind_at(p.at);
+      let sea = standing_waves(standing_of(code), wind, rough, p.e, motion_clock());
       let o = inland_optics(p.t, p.grain.z, p.load);
-      let hidden = mss * (1.0 - waves_shown(p.e));
       // (A flood's sheet has no breakers' foam: its water is the flood's own, `flood_over_water`; where the silt has
       // mixed into clear water, the clear water's own colour takes its load (`standing_painted`) and the flood's
       // water is laid over it by the share that is the flood's.)
       var broken = 0.0;
       if (p.mud < 1.0) { broken = (1.0 - p.mud) * foam(p.depth / waves, bed_slope, p.e, p.at); }
-      water = mix(standing_painted(BED_SHOWN * bed, seen, surface, hidden, p.sea, o, p.load) + sheen * SKY, FOAM_RGB, waves * (1.0 - p.mouth) * broken);
+      let foam_share = waves * (1.0 - p.mouth) * broken;
+      water = mix(standing_painted(BED_SHOWN * bed, seen, sea.g, sea.hidden, p.sea, o, p.load) + (GUST_SHEEN * rough * damped * wind_strength(length(wind)) + sea.sheen) * SKY, FOAM_RGB, foam_share);
       if (p.mud > 0.0) { water = mix(water, flood_over_water(water, bed, p), p.mud); }
+      moves = (1.0 - foam_share) * (1.0 - p.mud);
     } else {
-      water = water_over(bed, p.depth, ripple, p.load);
+      water = water_over(bed, p.depth, sqrt(0.5 * standing_mss(p.sea, p.fetch) * calm) * surf.xy, p.load);
     }
     // What floats on still water (afloat.wgsl), and the plants that stand in it down to their line
     // (draw.wgsl `stands_in`), over it as on land, as far as its waves leave them (`waves_strip`).
@@ -456,6 +456,7 @@ fn colour_on(p: Spot, g: Ground) -> Shaded {
     // Ice where the cells' share of it lies (ice.wgsl `ice_cover`), as floes at its margin.
     let ice = ice_cover(p.snow, p.depth, p.at, p.e);
     let rgb = ice_on(water, ice, p.depth, p.at, p.e);
+    motion_out = Motion(vec4f(moves * (1.0 - ice) * (1.0 - standing) / WEIGHT_MOST, MOTION_STANDING, code.x, code.y), vec4f(code.z, 0.0, 0.0, 0.0));
     var kind = select(LAKE, select(SHALLOW, DEEP, p.depth > DEEP_SEA_M), p.sea >= 0.5);
     if (ice > 0.5) { kind = ICE; }
     // A layer's view shades the bed's colours as far as the bed shows (`Shaded.m`, `in_view_of`).

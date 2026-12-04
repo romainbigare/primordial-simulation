@@ -287,6 +287,12 @@ fn srgb(c: vec3f) -> vec3f {
   return select(1.055 * pow(x, vec3f(1.0 / 2.4)) - 0.055, 12.92 * x, x <= vec3f(0.0031308));
 }
 
+// The linear light that `srgb` shows as `s` (0..1), where it did not clip.
+fn unsrgb(s: vec3f) -> vec3f {
+  let x = select(pow((s + vec3f(0.055)) / 1.055, vec3f(2.4)), s / 12.92, s <= vec3f(0.04045));
+  return x / EXPOSURE;
+}
+
 // The light of a texel of an image read as light (an sRGB texture, which the GPU reads back to light): `srgb`
 // backwards, past its exposure.
 fn exposed(light: vec3f) -> vec3f { return light / EXPOSURE; }

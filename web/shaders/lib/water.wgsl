@@ -80,7 +80,7 @@ fn ripples(e: f32) -> vec2f {
 // patches `PAW_M` across, `PAW` as strong, roughen it between them; close, the wind's streaks lie along it in lines
 // `WINDROW_M.y` apart and some `WINDROW_M.x` long (windrows, Langmuir 1938), `WINDROW_W` of the noise wide (no
 // narrower than a pixel and a half), `WINDROW` as rough. Where the wind roughens it by r (`gusts`, about -1..1, 0 on
-// the mean) the surface sends back `GUST_SHEEN` r more of the sky's light, and its ripples are `GUST_RIPPLE` r steeper.
+// the mean) the surface sends back `GUST_SHEEN` r more of the sky's light (as the wind's strength over the reference wind: motion.wgsl `wind_strength`), and its ripples are `GUST_RIPPLE` r steeper.
 const WIND_WAY = vec2f(0.91, 0.415); const GUST_LANE_M = vec2f(2400.0, 450.0); const PAW_M = 150.0; const PAW = 0.7;
 const WINDROW_M = vec2f(400.0, 30.0); const WINDROW_W = 0.1; const WINDROW = 1.0;
 const GUST_SHEEN = 0.008; const GUST_RIPPLE = 0.6;
@@ -107,20 +107,6 @@ fn gusts(e: f32) -> f32 {
     r += WINDROW * rows * (1.0 - smoothstep(0.0, max(WINDROW_W, 1.5 * px), abs(n.x)));
   }
   return r;
-}
-
-// The open sea's swell runs with the wind (its waves `SEA_WAVE` long), its crests bent by `SWELL_BEND` of a wavelength
-// over noise `SWELL_BEND_M` across and stronger and weaker along them by `SWELL_GROUPS` of that noise (a swell comes
-// in groups); where a crest's face is turned to the sun it sends back `SWELL_SHEEN` more of the sky's light, less on
-// its back. It shows as its wavelength takes the pixels a patch of the wind's does (`SWAY_PX`). The share of that
-// sheen at the pixel at `at`, seen at `e` m a pixel, -1..1.
-const SWELL_BEND = 0.8; const SWELL_BEND_M = 350.0; const SWELL_GROUPS = 0.5; const SWELL_SHEEN = 0.009; const SWELL_STREAM = 223;
-fn swell(at: vec2f, e: f32) -> f32 {
-  let shown = sway_shows(SEA_WAVE.y, e);
-  if (shown <= 0.0) { return 0.0; }
-  let n = noise_l(lat_turned(SWELL_BEND_M, vec2f(0.0)), SWELL_STREAM).x;
-  let phase = 2.0 * PI * (dot(at, WIND_WAY) / SEA_WAVE.y + SWELL_BEND * n);
-  return shown * (1.0 - SWELL_GROUPS + SWELL_GROUPS * n) * sin(phase);
 }
 
 // The bed under standing liquid is drawn as uneven as a real one, which the samples are too coarse to hold: the depth

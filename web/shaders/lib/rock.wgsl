@@ -382,7 +382,7 @@ fn discharge_at(g: Tiled, at: vec2f) -> f32 {
 fn banks_of(q: f32) -> f32 { return 0.5 * land.channel.x * pow(land.reach.y * q, land.channel.y); }
 
 // At one place a channel's water grows wider with its discharge far less than from channel to channel (tape/src/ground/
-// bends.rs `STATION_EXP`): at its mean flow the water is `land.reach.w` of the bed its floods cut wide.
+// bends.rs `STATION_EXP`): at its mean flow the water is `land.reach.z` of the bed its floods cut wide.
 // A bed's width varies along it by up to `BED_VARY` either way, over lengths of `BED_VARY_M` (the second half as
 // strong), each a whole share of the length the place along a channel is kept modulo. (Farther from the line than
 // `BED_NEAR` of the bed's half widths the width is the law's: nothing drawn there tells the two apart, and no noise is
@@ -465,7 +465,7 @@ fn channel_of(g: Tiled, q: f32, banks: f32, mouth: f32) -> Channel {
   let outer = select(1.0, -1.0, g.lean < 0.0);
   let bed = law * vary;
   let wide = mix(1.0 + RIFFLE_WIDE, 1.0 - POOL_NARROW, bend);
-  let water = min(law * vary * land.reach.w * wide, law * vary);
+  let water = min(law * vary * land.reach.z * wide, law * vary);
   let middle = outer * ease(0.0, POOL_AT_BANK, bend) * (law * vary - water);
   return Channel(bed, water, middle, land.channel.z * pow(q, land.channel.w) / flare, 1.0 / wide, bend, outer, banks);
 }

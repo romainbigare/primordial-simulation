@@ -23,9 +23,8 @@ struct Land {
   // The terrain's samples across and down, their depth, and the pixels drawn a css pixel.
   samples: vec4f,
   // The length a texel's place along its channel is kept modulo, m (tape/src/ground/channels.rs `ALONG_WRAP_M`), how
-  // many times the mean flow the flood that shapes a channel's bed passes (tape/src/ground/bends.rs `FLOOD`), how
-  // far the signs of the flow have slid down the slowest water, m (web/src/land.ts `slid`), and the share of its bed's
-  // width a channel's water takes at its mean flow (`FLOOD` to the power minus `STATION_EXP`).
+  // many times the mean flow the flood that shapes a channel's bed passes (tape/src/ground/bends.rs `FLOOD`), the share
+  // of its bed's width a channel's water takes at its mean flow (`FLOOD` to the power minus `STATION_EXP`); w is not read.
   reach: vec4f,
   // The line a channel is drawn as from afar (tape/src/ground/channels.rs `LINE_PX`): its css pixels where its
   // discharge is the one that shows, the power of its discharge over that it widens by, and the most times.
