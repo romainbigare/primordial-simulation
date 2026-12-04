@@ -230,7 +230,9 @@ potential energy of where they lie, so the books close.
      substance by substance.
   5. **The liquid is laid and stands**. What stands in a closed hollow (a pond with a pass: a crater, a dug basin) is
      poured into the hollow's body (`World::fill_hollows`, `pour_pond`) to the highest level the flood stands at over its
-     samples or its pass, the lower: the hollow keeps it, and it leaves by soaking in and by the air only. The rest is
+     samples or its pass, the lower: the hollow keeps it, and it leaves by soaking in and by the air only. The body a
+     wave rose from is none of these: its own liquid thrown up pours no new liquid into it, so a strike in a pond does
+     not raise the pond, and its next wave stands no higher for the last. The rest is
      laid as a sheet (`flow::lay_sheet`): each cell takes the volume of the heads over its other samples,
      less what an earlier surge's sheet still holds there (it stands under this one's level already: waves one after
      another raise the level, not stack their depths), from the outside node, at its ground temperature. The pores

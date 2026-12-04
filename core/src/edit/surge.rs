@@ -28,7 +28,7 @@ impl World {
             self.wear_edits();
             crate::flow::build::reshape(self);
         }
-        let Some(reached) = self.run_up(b, depth, source) else { return false };
+        let Some((reached, body)) = self.run_up(b, depth, source) else { return false };
         let across = self.terrain_samples().across;
         let flooded: Vec<Flooded> = reached.iter().filter(|r| r.land && r.level > r.surface).map(|r| {
             let place = self.sample_place(r.k, across);
@@ -38,7 +38,7 @@ impl World {
             return false;
         }
         let offshore: Vec<usize> = reached.iter().filter(|r| !r.land).map(|r| r.k).collect();
-        self.flood(liquid, &flooded, &offshore, Arrives::Ashore);
+        self.flood(liquid, &flooded, &offshore, Arrives::Ashore(body));
         true
     }
 }

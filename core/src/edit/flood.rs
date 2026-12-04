@@ -43,8 +43,9 @@ impl Flooded {
 /// Where a flood's liquid comes from (`World::flood`).
 pub(super) enum Arrives {
     /// Over the land from the open liquid, to the level it stands at (`World::surge`): what an earlier flood's sheet
-    /// still holds on a cell stands under that level already, and this one lays the rest.
-    Ashore,
+    /// still holds on a cell stands under that level already, and this one lays the rest. It rose from the body of
+    /// liquid `u32` (a pond, or the open low ground): that body's own liquid thrown up, so it pours none into it.
+    Ashore(u32),
     /// From the air (`World::rain`): all its heads are new liquid. Besides them, on each cell of `running` (m³) runoff
     /// still on its way to the channels stands as the flood's sheet too, and on each of `soaked` (m³) liquid fell that its
     /// pores take.
@@ -75,7 +76,8 @@ impl World {
         drop(s);
         let dead = self.drown_under(&standing);
         let wrack = self.wrack(flooded, &dead);
-        let hollows = self.fill_hollows(liquid, flooded);
+        let from = if let Arrives::Ashore(body) = arrives { Some(body) } else { None };
+        let hollows = self.fill_hollows(liquid, flooded, from);
         let s = self.terrain_samples();
         let mut heads: BTreeMap<usize, f64> = BTreeMap::new();
         flooded.iter().filter(|f| !hollows.contains(&f.k)).for_each(|f| *heads.entry(f.cell).or_default() += f.head * s.area(f.k));
@@ -89,7 +91,7 @@ impl World {
         let per_m3 = sub.density[1] / sub.molar_mass;
         let sheet: Vec<(usize, f64)> = match &arrives {
             // (What of an earlier surge's sheet still stands on a cell is part of this one's level over it: it lays the rest.)
-            Arrives::Ashore => heads.into_iter().map(|(i, m3)| (i, m3 - crate::flow::sheet_m3(self, i))).filter(|c| c.1 > 0.0).collect(),
+            Arrives::Ashore(_) => heads.into_iter().map(|(i, m3)| (i, m3 - crate::flow::sheet_m3(self, i))).filter(|c| c.1 > 0.0).collect(),
             Arrives::Fallen { running, .. } => {
                 running.iter().for_each(|&(i, m3)| *heads.entry(i).or_default() += m3);
                 heads.into_iter().filter(|c| c.1 > 0.0).collect()
@@ -111,10 +113,11 @@ impl World {
     /// dug basin, a valley behind a ridge) poured into their bodies (`pour_pond`), to the highest level the flood stands
     /// at over their samples (`Flooded::level`) or their pass, the lower: a hollow keeps what stands in it, and what it
     /// holds stays until it soaks in or is taken up, not run off as a sheet over the cell's ground. The flooded samples
-    /// of those hollows are returned: their liquid is not laid as a sheet too.
-    fn fill_hollows(&mut self, liquid: usize, flooded: &[Flooded]) -> BTreeSet<usize> {
+    /// of those hollows are returned: their liquid is not laid as a sheet too. The body `from` a wave rose from is no
+    /// hollow of it.
+    fn fill_hollows(&mut self, liquid: usize, flooded: &[Flooded], from: Option<u32>) -> BTreeSet<usize> {
         let (s, levels) = (self.terrain_samples(), self.pond_levels());
-        let closed = |k: usize| s.pond[k] != NONE && s.ponds[s.pond[k] as usize].pass != NONE;
+        let closed = |k: usize| s.pond[k] != NONE && Some(s.pond[k]) != from && s.ponds[s.pond[k] as usize].pass != NONE;
         let mut stands: BTreeMap<u32, f64> = BTreeMap::new();
         for f in flooded.iter().filter(|f| closed(f.k)) {
             let at = stands.entry(s.pond[f.k]).or_insert(f64::NEG_INFINITY);

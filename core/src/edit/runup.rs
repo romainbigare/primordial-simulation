@@ -77,9 +77,11 @@ pub(super) struct Reached {
 
 /// A surge's run-up (`World::run_up_from`): its height, m (the wave's, no higher than its liquid holds), the place it
 /// comes ashore at (squares), the way to the open liquid it comes from there (a unit vector, east and south), and each
-/// sample it reached or came beside.
+/// sample it reached or came beside, and the body of liquid it rose from (the pond or open low ground, its number among
+/// the samples' ponds).
 struct Run {
     height: f64,
+    body: u32,
     ashore: [f64; 2],
     seaward: [f64; 2],
     reached: BTreeMap<usize, Reached>,
@@ -261,13 +263,15 @@ impl World {
                 }
             }
         }
-        Some(Run { height, ashore, seaward, reached: ground.at })
+        Some(Run { height, body, ashore, seaward, reached: ground.at })
     }
 
     /// The samples a surge `height` m high at the brush `b` from `source` reaches, with the level it stands at over each
-    /// (`Reached`; `run_up_from`), by the samples' order; none where it has no liquid to come from.
-    pub(super) fn run_up(&self, b: Brush, height: f64, source: Source) -> Option<Vec<Reached>> {
-        Some(self.run_up_from(b, height, source)?.reached.into_values().filter(|r| r.level > r.bed).collect())
+    /// (`Reached`; `run_up_from`), by the samples' order, and the body of liquid it rises from; none where it has no
+    /// liquid to come from.
+    pub(super) fn run_up(&self, b: Brush, height: f64, source: Source) -> Option<(Vec<Reached>, u32)> {
+        let run = self.run_up_from(b, height, source)?;
+        Some((run.reached.into_values().filter(|r| r.level > r.bed).collect(), run.body))
     }
 
     /// Where a surge `height` m high at the brush `b` from `source` comes ashore and how far it runs up the land
