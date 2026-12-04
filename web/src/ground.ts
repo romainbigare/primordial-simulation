@@ -50,6 +50,9 @@ const OUT_OF_VIEW = 1e9;
 const TEXEL_PX = 1;
 /** Tiles asked of each worker at once: it makes the next while the page takes the last. */
 const MAKING = 2;
+/** The view moves while it is asked for again within this long of the last time, ms (as map.ts `MOVE_REST_MS`): it rests
+ * once none comes for this long, and its final tiles are asked for then. */
+const TILES_REST_MS = 120;
 /** Cores the page, the world's worker, a tiles' worker and the drawing keep busy. */
 const SPARE_CORES = 4;
 /** The tiles' workers: two where the browser has cores to spare beside the world's worker and the page (it says how
@@ -119,6 +122,9 @@ export class GroundTiles {
   /** The views asked so far, and the keys of the last one's tiles in view at its own depth (`wanted`). */
   private views = 0;
   private inView = new Set<number>();
+  /** Whether the view moves (`view`), and the timer that finds it at rest. */
+  private moving = false;
+  private restTimer = 0;
   /** The depth the view is drawn at, and the depth the last view asked for, which it is drawn at once its tiles in
    * view came (`settle`). */
   depth: number;
@@ -283,7 +289,7 @@ export class GroundTiles {
       this.numbersDue = true;
     }
     this.changed(true);
-    if (this.last) this.view(this.last);
+    if (this.last) this.ask(this.last);
   }
 
   /** Squares a tile of `depth` spans. */
@@ -291,11 +297,23 @@ export class GroundTiles {
   /** Tiles of `depth` across and down the map. */
   private across(depth: number): [number, number] { const s = this.squaresOf(depth); return [Math.ceil(this.map.w / s), Math.ceil(this.map.h / s)]; }
 
+  /** The view moved to `v` (or is asked for again): while it keeps moving, the tiles of the depth it is drawn at in view
+   * are asked for only when no tile is being made, the nearest depth kept showing stretched till they come (the depths a
+   * zoom passes through are never asked for), and what is queued but not begun is dropped when the view goes on; once it
+   * rests (`TILES_REST_MS`) the tiles it rests at are asked for (`ask`). */
+  view(v: View): void {
+    this.moving = true;
+    clearTimeout(this.restTimer);
+    this.restTimer = window.setTimeout(() => { this.moving = false; if (this.last) this.ask(this.last); }, TILES_REST_MS);
+    this.ask(v);
+  }
+
   /** The tiles of view `v`: drawn at the depth whose texels take no more than `TEXEL_PX` of the screen's pixels (no
    * more than `VIEW_TILES` of them), its tiles there, at the depth above and at the coarsest, coarse first; then those
    * in view of the depth below, nearest its middle first, as many as the tiles kept have room for, so a zoom in finds
-   * them made. */
-  view(v: View): void {
+   * them made. Of a view that moves, the coarsest and those in view at its depth alone, and none while a tile is being made. */
+  private ask(v: View): void {
+    const moving = this.moving;
     this.last = v;
     const [d0, d1] = this.meta.depths, sq = this.map.square_depth;
     const tiles = (d: number) => { const s = this.squaresOf(d); return (Math.ceil(v.w / s) + 1) * (Math.ceil(v.h / s) + 1); };
@@ -306,8 +324,8 @@ export class GroundTiles {
     this.inView.clear();
     // (The tiles this view asks for, kept or not: the depth below takes the room the others leave.)
     let asks = 0;
-    for (const d of new Set([d0, Math.max(depth - 1, d0), depth])) {
-      const s = this.squaresOf(d), [nx, ny] = this.across(d), ahead = d === depth ? AHEAD : 0;
+    for (const d of new Set(moving ? [d0, depth] : [d0, Math.max(depth - 1, d0), depth])) {
+      const s = this.squaresOf(d), [nx, ny] = this.across(d), ahead = d === depth && !moving ? AHEAD : 0;
       const range = (from: number, span: number, n: number) => [Math.max(0, Math.floor((from - ahead * span) / s)), Math.min(n - 1, Math.floor((from + span * (1 + ahead)) / s))];
       const [x0, x1] = range(v.x, v.w, nx), [y0, y1] = range(v.y, v.h, ny);
       for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) {
@@ -322,7 +340,7 @@ export class GroundTiles {
         if (!k && inside) this.keepAncestor(d, x, y, asked);
       }
     }
-    if (depth < d1) {
+    if (depth < d1 && !moving) {
       const d = depth + 1, s = this.squaresOf(d), [nx, ny] = this.across(d), below: { x: number; y: number; far: number }[] = [];
       const cover = (from: number, span: number, n: number) => [Math.max(0, Math.floor(from / s)), Math.min(n - 1, Math.floor((from + span) / s))];
       const [x0, x1] = cover(v.x, v.w, nx), [y0, y1] = cover(v.y, v.h, ny);
@@ -337,7 +355,7 @@ export class GroundTiles {
     // those about it); then tiles not kept before those kept stale (which are drawn meanwhile), so a zoom's tiles never
     // wait behind the ground a build changed; then coarse before fine, nearest the view's middle first.
     const shown = (q: { depth: number; far: number }) => +!(q.depth === depth && q.far < OUT_OF_VIEW);
-    this.queue = wanted.sort((a, b) => shown(a) - shown(b) || +a.stale - +b.stale || a.depth - b.depth || a.far - b.far);
+    this.queue = moving && this.making.size > 0 ? [] : wanted.sort((a, b) => shown(a) - shown(b) || +a.stale - +b.stale || a.depth - b.depth || a.far - b.far);
     this.wanted = depth;
     this.settle();
     this.swap();
@@ -427,7 +445,7 @@ export class GroundTiles {
     this.numbers.fill(0);
     this.numbersDue = true;
     this.makePage();
-    if (this.last) this.view(this.last);
+    if (this.last) this.ask(this.last);
   }
 
   /** Keep the tile that came (made of the ground's version `gen`), on its own layer where it is kept stale, else on a
@@ -461,7 +479,7 @@ export class GroundTiles {
     }
     // A tile of an older build (made by another worker while the first told what the new build changed) is stale: the
     // view asks for it again, else nothing would till the view moves.
-    if (gen !== this.gen && this.last) this.view(this.last);
+    if (gen !== this.gen && this.last) this.ask(this.last);
     else this.next();
   }
 
