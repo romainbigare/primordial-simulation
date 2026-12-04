@@ -32,9 +32,44 @@
       "about": "the page's own world when young, much of its ground still bare (9.75, late in year 9)",
       "run": ["--seed", "1", "--size", "32", "--band", "20,65", "--roster", "--fauna-year", "52"],
       "at": 9.75
+    },
+    "animals": {
+      "about": "the page's own world at 55.75, three and three quarter years after the takers are placed",
+      "run": ["--seed", "1", "--size", "32", "--band", "20,65", "--roster", "--fauna-year", "52"],
+      "at": 55.75
+    },
+    "animals_gap": {
+      "about": "the same world stepped a month in the page, so the animals have a frame before and a frame now",
+      "run": ["--seed", "1", "--size", "32", "--band", "20,65", "--roster", "--fauna-year", "52"],
+      "at": 55.75,
+      "step": 1
     }
   },
   "sets": {
+    "animals": {
+      "world": "animals",
+      "views": [85, 6, 1, 0.3, 0.1, 0.02],
+      "cost_views": [85, 6, 1, 0.1],
+      "scenes": [
+        { "name": "herd_a", "about": "grass with all kinds, a few large (roots 1 to 4)", "at": [15.5, 22.5] },
+        { "name": "herd_b", "about": "woodland with hundreds of middle kinds (roots 1 and 2)", "at": [18.5, 22.5] },
+        { "name": "herd_c", "about": "the densest square, tens of thousands of the small kind", "at": [12.5, 21.5] }
+      ]
+    },
+    "animals_gap": {
+      "world": "animals_gap",
+      "views": [1, 0.3],
+      "cost_views": [1],
+      "scenes": [
+        { "name": "gap_0", "about": "a month's gap at its start (share 0)", "at": [15.5, 22.5], "clock": { "share": 0, "real": 0 } },
+        { "name": "gap_1", "about": "a quarter through", "at": [15.5, 22.5], "clock": { "share": 0.25, "real": 0 } },
+        { "name": "gap_2", "about": "half through", "at": [15.5, 22.5], "clock": { "share": 0.5, "real": 0 } },
+        { "name": "gap_3", "about": "three quarters through", "at": [15.5, 22.5], "clock": { "share": 0.75, "real": 0 } },
+        { "name": "gap_4", "about": "at its end (share 1)", "at": [15.5, 22.5], "clock": { "share": 1, "real": 0 } },
+        { "name": "gait_0", "about": "close: a gait phase", "at": [15.5, 22.5], "views": [0.1], "clock": { "share": 1, "real": 0 } },
+        { "name": "gait_1", "about": "close: another gait phase, half a second on", "at": [15.5, 22.5], "views": [0.1], "clock": { "share": 1, "real": 0.5 } }
+      ]
+    },
     "seed1": {
       "world": "seed1",
       "views": [1.04, 0.52, 0.26],

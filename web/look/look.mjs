@@ -59,6 +59,8 @@ async function set(out) {
     say(`${scene.name} (${scene.about}) at ${scene.at}: ${r.kinds}`);
     const shots = [];
     if (scene.plumes) await P.plumes(page, scene.plumes);
+    // The animals' clocks stand still in a picture (the world at rest on its frame, the page's time at its start).
+    await P.clock(page, scene.clock ?? { share: 1, real: 0 });
     for (const mpp of scene.views ?? set.views) {
       const t = Date.now(), view = { x: scene.at[0], y: scene.at[1], mpp };
       await P.look(page, view);

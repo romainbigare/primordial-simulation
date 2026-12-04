@@ -24,7 +24,7 @@ function playwright() {
  * this. */
 const HOOKS = `
 boot.end(true);
-window.__ew = { map, vegetation, fire, god, setGod, godTool: label => godClasses(() => live?.kinds ?? []).flatMap(c => c.categories).flatMap(c => c.tools).find(t => t.label === label),
+window.__ew = { map, vegetation, creatures, fire, god, setGod, godTool: label => godClasses(() => live?.kinds ?? []).flatMap(c => c.categories).flatMap(c => c.tools).find(t => t.label === label),
   get world() { return world; }, get live() { return live; }, get land() { return land; }, get playing() { return playing; },
   setLayer, togglePlay, setSpeed(s) { live && live.rate(s); },
   open: u => fetch(u).then(r => r.arrayBuffer()).then(openSaved),
@@ -178,6 +178,21 @@ export async function shot(page, out = null) {
   const png = await (await page.$('#map')).screenshot();
   if (out) { mkdirSync(dirname(out), { recursive: true }); writeFileSync(out, png); }
   return { png, waited };
+}
+
+/** The core's months a year, to place a share of a monthly gap in the world's time. */
+const MONTHS_A_YEAR = 12;
+
+/** In `page`, hold the animals' clocks still at `clock` ({ share, real }: the share of the gap since the frame before,
+ * the page's seconds), the world's time following from the share (the frame's year less what is left of its month); none
+ * lets them run on the page's own time. */
+export async function clock(page, clock) {
+  await page.evaluate(({ clock, months }) => {
+    const e = window.__ew, f = e.world.meta.frames[0];
+    e.creatures.clocks = clock ? () => ({ share: clock.share, world: f.year - (1 - clock.share) / months, real: clock.real })
+      : () => ({ share: 1, world: f.year, real: performance.now() / 1000 });
+    e.map.invalidate();
+  }, { clock, months: MONTHS_A_YEAR });
 }
 
 /** The year of the world the page stands on. */

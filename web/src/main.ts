@@ -10,6 +10,8 @@ import { GroundTiles, GroundOf } from './ground';
 import { Land } from './land';
 import { CoverSlots, THINGS_PX } from './slots';
 import { Vegetation } from './vegetation';
+import { Creatures } from './creatures';
+import { Layers } from './layers';
 import { Fire } from './fire';
 import { God } from './god';
 import { BrushFire } from './brush-fire';
@@ -85,7 +87,9 @@ map.fire = fire;
 fire.played = begun => { if (!begun) repaint(); map.forgetAround(); };
 /** The cover of the live map (with no layer shown), its plants scorched on fresh scars. */
 const vegetation = new Vegetation(fire);
-map.layer = vegetation;
+/** The animals over it (the takers of the core's frames). */
+const creatures = new Creatures();
+map.layer = new Layers([vegetation, creatures]);
 /** God mode: the tools that edit the live world (live world only), shown while the god button is pressed. */
 const front = new FireFront(fire);
 const god = new God({
@@ -217,7 +221,7 @@ async function load(buf: ArrayBuffer): Promise<void> {
   } catch (e) { return fail(String(e instanceof Error ? e.message : e)); }
   boot.at('read', 1);
   live?.stop(); live = null;
-  land = vegetation.land = null; map.setLand(null);
+  land = vegetation.land = creatures.land = null; map.setLand(null);
   world = next;
   setMode(false);
   setup(world);
@@ -299,6 +303,7 @@ function repaint(): void {
   if (land && live) land.floodIn(live.flood);
   if (land && live) land.tiles.rebuild(live.takeRelief(), !playing);
   if (layer || !live || !fire.playing()) vegetation.set(!layer && live ? w : null, live?.table ?? null);
+  creatures.set(!layer && live ? w : null, live?.takers ?? null);
   fire.set(land && live ? w : null);
   map.setLook(look);
   inspector.painted();
@@ -446,7 +451,7 @@ async function startLive(from: ArrayBuffer | null): Promise<void> {
   world = null;
   const l = live = new Live($('worker-src').textContent ?? '', wasm, {
     ready: () => (from ? openSaved(from) : newWorld()),
-    world: w => { world = w; land = vegetation.land = landOf(w); map.setLand(land); thingsKey = ''; slots.set(null); god.reset(); god.forgetUndo(); setup(w); land?.tiles.view(map.view()); showStats(l.stats); },
+    world: w => { world = w; land = vegetation.land = creatures.land = landOf(w); map.setLand(land); thingsKey = ''; slots.set(null); god.reset(); god.forgetUndo(); setup(w); land?.tiles.view(map.view()); showStats(l.stats); },
     things: data => { if (live === l && world) slots.set(data); },
     frame: (stats, changed, edited) => {
       if (live !== l) return;

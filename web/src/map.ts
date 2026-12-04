@@ -114,6 +114,8 @@ export interface GpuLayer {
   prepare(gpu: Gpu, ox: number, oy: number, s: number, d: number, seen: number, w: number, h: number, now: number, waiting: string[], clip?: number[]): void;
   draw(p: Pass): void;
   under(gpu: Gpu, s: number, seen: number): Draw['binds'];
+  /** How long until what the layer draws moves again, ms (none: it holds still): the map is drawn anew by then (`layerSoon`). */
+  moving?(): number | null;
 }
 
 /** The format of the textures the map is drawn into below the screen's pixels and for its sharp picture. */
@@ -261,9 +263,11 @@ export class MapView {
   private sharpTimer = 0;
   /** Whether the GPU's picture is to be drawn anew at the next frame. */
   private gpuDue = false;
-  /** The timer of the next frame of the flow's signs (`flowSoon`), and of the flames (`fireSoon`). */
+  /** The timer of the next frame of the flow's signs (`flowSoon`), of the flames (`fireSoon`) and of the layer's moves
+   * (`layerSoon`). */
   private flowTimer = 0;
   private fireTimer = 0;
+  private layerTimer = 0;
   private sharpening: Sharpening | null = null;
   /** The sharp picture shown last, and the textures sharp pictures are drawn into by turns (`spare`). */
   private sharp: Texture | null = null;
@@ -641,6 +645,7 @@ export class MapView {
     this.drawWhenMade(gpu, waiting);
     this.flowSoon();
     this.fireSoon();
+    this.layerSoon();
   }
 
   /** Draw the map anew once the programs `waiting` that the frame just drawn went without are made (looked at every
@@ -676,6 +681,15 @@ export class MapView {
     if (!b || !this.playing || document.hidden || this.scale < 1 || b[2] <= v.x || b[0] >= v.x + v.w || b[3] <= v.y || b[1] >= v.y + v.h) return;
     const step = 1000 / FIRE_FPS;
     this.fireTimer = window.setTimeout(() => this.invalidate(), step - (performance.now() % step) + 1);
+  }
+
+  /** Draw the map again when what its layer draws next moves (`GpuLayer.moving`), while the page is seen and the map is
+   * drawn at the screen's own pixels. */
+  private layerSoon(): void {
+    clearTimeout(this.layerTimer);
+    const ms = this.layer?.moving?.() ?? null;
+    if (ms === null || document.hidden || this.scale < 1) return;
+    this.layerTimer = window.setTimeout(() => this.invalidate(), ms - (performance.now() % ms) + 1);
   }
 
   /** The view the map is drawn in, as text: the camera, the canvas, the copies and the look. */
