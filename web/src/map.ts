@@ -11,6 +11,7 @@ import { Box, FIRE_FPS, Fire } from './fire';
 import { detailComing, detailHeld, detailLost, detailSeen, sendDetail } from './detail';
 import { spend, timed } from './cost';
 import { Camera, Gesture } from './gesture';
+import { FRAME_BUDGET_MS, Pace } from './pace';
 
 const LAT_STEP = 30; // degrees between a globe's lines of latitude
 const css = (name: string) => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
@@ -30,12 +31,6 @@ const SCALE_MARGIN_PX = 14;
  * stretched onto it, 2.25 times fewer pixels for a picture a little softer (what is drawn over it, the lines and the
  * text, keeps the screen's own). */
 export const MOST_DRAWN_PX = 2;
-/** The time a frame may take on the GPU, ms, before the map is drawn at fewer pixels; and the shares of the screen's
- * pixels along each axis it may be drawn at, largest first: few, so the picture does not pump, and none under a half. */
-const FRAME_BUDGET_MS = 16, SCALES = [1, 0.75, 0.5];
-/** The share of the screen's pixels is taken from the mean time of this many frames timed last; and a frame would take
- * no more than this share of `FRAME_BUDGET_MS` at a larger share than now before the map is drawn at it (`time`). */
-const TIMED_FRAMES = 4, SCALE_UP_SHARE = 0.8;
 /** The time the view rests before the map drawn at fewer pixels is drawn anew at the screen's own, ms, a tile a frame,
  * each of about `SHARPEN_MS` on the GPU (the view rests, so a frame may take longer) and no less than `TILE_LEAST` px a
  * side. */
@@ -201,17 +196,13 @@ export class MapView {
   private windowGot: GroundWindow | null = null;
   private classes: Texture | null = null;
   private seen = '';
-  /** The share of the screen's pixels along each axis the map is drawn at, the time the last timed frame would have
-   * taken the GPU at the screen's pixels, ms, whether a frame is being timed, the texture the map is drawn into below the screen's
-   * pixels; and the timer of the sharp picture drawn once the view rests, the tiles of it left to draw (none: it is not
-   * being drawn), and the texture it is drawn into. */
-  private scale = 1;
+  /** The share of the screen's pixels along each axis the map is drawn at, and the time a frame would take the GPU at the
+   * screen's pixels (pace.ts). */
+  private pace = new Pace();
   /** Told the share the map is drawn at whenever it changes. */
   onScale: () => void = () => {};
-  private fullMs = 0;
+  /** Whether a frame is being timed. */
   private timing = false;
-  /** The times of the last frames timed, at the screen's pixels, ms (`time`). */
-  private timedMs: number[] = [];
   /** The textures the map drawn whole goes into, by turns (`spare`): the one shown last, and the one it comes in over,
    * stay whole while the next is drawn. */
   private pictures: (Texture | null)[] = Array(PICTURE_TURNS).fill(null);
@@ -466,7 +457,7 @@ export class MapView {
   placeAt(x: number, y: number): [number, number] { return [(x - this.cam.ox) / this.cam.s, (y - this.cam.oy) / this.cam.s]; }
 
   /** The share of the screen's pixels along each axis the map is drawn at now. */
-  get drawnAt(): number { return this.scale; }
+  get drawnAt(): number { return this.pace.share; }
 
   /** Draw the map anew at the next frame, on the GPU and over it. */
   invalidate(): void { this.gpuDue = true; this.redraw(); }
@@ -559,7 +550,7 @@ export class MapView {
     // meanwhile: the camera did not move), it is left to finish, and the frame stays due till it is whole (`sharpen`):
     // tiles that come one after another never keep the map from getting sharp.
     const viewed = this.viewKey(xs);
-    const held = this.scale < 1 && !this.asked.length && (this.sharpening?.key === viewed || (this.resting && this.restOf === viewed));
+    const held = this.pace.share < 1 && !this.asked.length && (this.sharpening?.key === viewed || (this.resting && this.restOf === viewed));
     const now = performance.now(), moving = now - this.movedAt < MOVE_REST_MS && this.last?.look === this.lookKey();
     this.hold(moving);
     if (held) { /* (stays due) */ } else if (this.gpu && this.gpuDue && moving) {
@@ -569,7 +560,7 @@ export class MapView {
       // card is free, every `MOVE_REDRAW_MS`, or at once where none of them covers the view sharp enough (a zoom out
       // past them); and the map drawn anew once the view rests.
       const pics = [this.whole, ...[...this.rings].reverse(), this.last];
-      const fast = this.scale >= 1 && this.timedMs.length > 0 && this.fullMs <= MOVE_DRAW_SHARE * FRAME_BUDGET_MS;
+      const fast = this.pace.share >= 1 && this.pace.known && this.pace.fullMs <= MOVE_DRAW_SHARE * FRAME_BUDGET_MS;
       // (One drawn on its cadence goes though the card still draws the frames shown moved, which are cheap: so it comes
       // on a card that is never quite free as the view moves; but never before the last one drawn anew is whole.)
       const due = this.movedDrawn && (now - this.movedDrawAt >= MOVE_REDRAW_MS || (!this.gpu.busy && !this.coversView(pics, xs)));
@@ -592,7 +583,7 @@ export class MapView {
       // again over it, so a playing world's map stays sharp on a slow card; else the frame is drawn whole first.
       // (A frame that draws with programs the last went without may cost far more than the last one timed: it is
       // drawn whole at fewer pixels first, and timed, as a frame after the ground's detail came is, `sendDetail`.)
-      const again = this.scale < 1 && this.sharpOf === viewed && !this.asked.length && !this.wentWithout;
+      const again = this.pace.share < 1 && this.sharpOf === viewed && !this.asked.length && !this.wentWithout;
       timed('draw', () => (again ? this.sharpenSoon(xs, this.drawnDpr()) : this.drawGpu(this.gpu!, xs, this.drawnDpr())));
     }
     this.overlay?.(ctx, ox, oy, s);
@@ -616,7 +607,7 @@ export class MapView {
    * one as the view at rest (on a fast card, `MOVE_DRAW_SHARE`), shown at once. */
   private drawGpu(gpu: HeldGpu, xs: number[], d: number, moving: 'quick' | 'whole' | null = null): void {
     const { cam: { s, ox, oy } } = this, W = this.gpuCv!.width, H = this.gpuCv!.height, quick = moving === 'quick';
-    const r = quick ? this.moveScale() : this.scale, k = d * r, tw = Math.max(1, Math.round(W * r)), th = Math.max(1, Math.round(H * r));
+    const r = quick ? this.moveScale() : this.pace.share, k = d * r, tw = Math.max(1, Math.round(W * r)), th = Math.max(1, Math.round(H * r));
     // (Drawn into a texture at the screen's pixels too, so a moving view can show it moved, `showMoved`.)
     const picture = this.spare(gpu, this.pictures, tw, th);
     const waiting: string[] = [];
@@ -678,7 +669,7 @@ export class MapView {
   private flowSoon(): void {
     clearTimeout(this.flowTimer);
     const v = this.view();
-    if (document.hidden || this.scale < 1 || !this.land?.flowing(v.x, v.y, v.w, v.h, this.cellM / (v.s * this.drawnDpr()))) return;
+    if (document.hidden || this.pace.share < 1 || !this.land?.flowing(v.x, v.y, v.w, v.h, this.cellM / (v.s * this.drawnDpr()))) return;
     const step = 1000 / FLOW_FPS;
     this.flowTimer = window.setTimeout(() => this.invalidate(), step - (performance.now() % step) + 1);
   }
@@ -688,7 +679,7 @@ export class MapView {
   private fireSoon(): void {
     clearTimeout(this.fireTimer);
     const b = this.fire?.flames, v = this.view();
-    if (!b || !this.playing || document.hidden || this.scale < 1 || b[2] <= v.x || b[0] >= v.x + v.w || b[3] <= v.y || b[1] >= v.y + v.h) return;
+    if (!b || !this.playing || document.hidden || this.pace.share < 1 || b[2] <= v.x || b[0] >= v.x + v.w || b[3] <= v.y || b[1] >= v.y + v.h) return;
     const step = 1000 / FIRE_FPS;
     this.fireTimer = window.setTimeout(() => this.invalidate(), step - (performance.now() % step) + 1);
   }
@@ -856,7 +847,7 @@ export class MapView {
    * `SHARPEN_MS` on the GPU (by the time a whole frame at the screen's pixels took) and no less than `TILE_LEAST` px a
    * side: so no draw holds the card long. */
   private tilesOf(w: number, h: number): number[][] {
-    const side = Math.max(TILE_LEAST, Math.floor(Math.sqrt((SHARPEN_MS / Math.max(this.fullMs, SHARPEN_MS)) * w * h))), tiles: number[][] = [];
+    const side = Math.max(TILE_LEAST, Math.floor(Math.sqrt((SHARPEN_MS / Math.max(this.pace.fullMs, SHARPEN_MS)) * w * h))), tiles: number[][] = [];
     for (let y = 0; y < h; y += side) for (let x = 0; x < w; x += side) tiles.push([x, y, Math.min(side, w - x), Math.min(side, h - y)]);
     return tiles;
   }
@@ -1029,7 +1020,7 @@ export class MapView {
     const t0 = performance.now(), last = !job.tiles.length;
     gpu.done().then(() => {
       job.ms += performance.now() - t0;
-      if (last) this.fullMs = job.ms; else nextFrame(() => this.sharpen(job));
+      if (last) this.pace.take(job.ms); else nextFrame(() => this.sharpen(job));
     });
   }
 
@@ -1103,25 +1094,18 @@ export class MapView {
    * the view never waits long for it; no more than the screen's pixels, no less than `QUICK_SCALE` (also where none
    * was timed). */
   private moveScale(): number {
-    const fits = this.timedMs.length ? Math.sqrt((MOVE_DRAW_SHARE * FRAME_BUDGET_MS) / Math.max(this.fullMs, 1e-9)) : 0;
+    const fits = this.pace.known ? Math.sqrt((MOVE_DRAW_SHARE * FRAME_BUDGET_MS) / Math.max(this.pace.fullMs, 1e-9)) : 0;
     return Math.min(Math.max(fits, QUICK_SCALE), 1);
   }
 
   /** Take the time of the frame `timer` timed (`drawGpu`, one at a time), drawn at `r` of the screen's pixels along
-   * each axis, and from the mean of the last `TIMED_FRAMES` the share the next frames are drawn at: the largest of
-   * `SCALES` at which a frame would meet `FRAME_BUDGET_MS` (a larger one than now within `SCALE_UP_SHARE` of it, so the
-   * share does not flip between two), else the least. */
+   * each axis: the share the next frames are drawn at is chosen by it (pace.ts). */
   private time(timer: { end(): Promise<number | null> }, r: number): void {
     timer.end().then(ms => {
       this.timing = false;
       if (ms === null) return;
       spend('gpu', ms); spend('gpu n', 1);
-      this.timedMs.push(ms / (r * r));
-      if (this.timedMs.length > TIMED_FRAMES) this.timedMs.shift();
-      this.fullMs = this.timedMs.reduce((a, b) => a + b, 0) / this.timedMs.length;
-      const was = this.scale;
-      this.scale = SCALES.find(k => this.fullMs * k * k <= FRAME_BUDGET_MS * (k > was ? SCALE_UP_SHARE : 1)) ?? SCALES[SCALES.length - 1];
-      if (this.scale !== was) this.onScale();
+      if (this.pace.time(ms, r, performance.now())) this.onScale();
     });
   }
 
