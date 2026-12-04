@@ -295,6 +295,14 @@ impl Cover {
     pub fn leaf_walls(&self, ph: &crate::Physics, mm: &[f64; NP], x: usize) -> f64 {
         (leaf_per_matter(ph) * self.mol[x][MATTER].max(0.0) * mm[MATTER] / mm[WALL]).min(self.mol[x][WALL].max(0.0))
     }
+    /// The leaves of slot `x`, mol of each part: its soft tissue (`life::SOFT`) and the walls of its leaves
+    /// (`leaf_walls`), what a flame reaches of a crown.
+    pub fn foliage(&self, ph: &crate::Physics, mm: &[f64; NP], x: usize) -> [f64; NP] {
+        let mut m = [0.0; NP];
+        SOFT.iter().for_each(|&q| m[q] = self.mol[x][q].max(0.0));
+        m[WALL] = self.leaf_walls(ph, mm, x);
+        m
+    }
     /// The share of the walls of slot `x` that stand in its leaves (`leaf_walls`).
     pub fn leaf_share(&self, ph: &crate::Physics, mm: &[f64; NP], x: usize) -> f64 {
         let walls = self.mol[x][WALL];

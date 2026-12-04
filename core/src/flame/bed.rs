@@ -3,7 +3,7 @@
 
 use super::{Unlit, CARRY_SHARE, SORB_HIGHEST, SORB_T};
 use crate::chem::Phase;
-use crate::cover::{dec, per_input, Parts, LEAF, MATTER, SOFT, WALL};
+use crate::cover::{dec, per_input, Parts, LEAF, MATTER, WALL};
 use crate::life::WET_TISSUE;
 use crate::units::SIGMA;
 use crate::World;
@@ -193,8 +193,8 @@ fn to_light(w: &World, p: &Parts, (i, k, part): (usize, usize, f64), ground_liqu
     Ok((fuel, l, liquid, q))
 }
 
-/// What lighting the living crowns of patch `k` of land cell `i` takes, J a m² of the patch's land: the soft tissue of
-/// its slots warmed from `t` K to `t_light`, and the liquid of their living tissue (`life::WET_TISSUE` of their body
+/// What lighting the living crowns of patch `k` of land cell `i` takes, J a m² of the patch's land: the leaves (soft
+/// tissue and their walls, `Cover::foliage`) of its slots warmed from `t` K to `t_light`, and the liquid of their living tissue (`life::WET_TISSUE` of their body
 /// matter's living mass) boiled off at `per_liquid` J a kg. That liquid is not a substance of the world (a plant's
 /// living tissue holds it whatever its ground holds), so its heat goes to the air as heat (`flame::boiled`).
 fn crowns_take(w: &World, p: &Parts, (i, k): (usize, usize), t: f64, per_liquid: f64) -> f64 {
@@ -203,7 +203,7 @@ fn crowns_take(w: &World, p: &Parts, (i, k): (usize, usize), t: f64, per_liquid:
     if own <= 0.0 {
         return 0.0;
     }
-    let warm = |x: usize| SOFT.iter().map(|&q| c.mol[x][q].max(0.0) * chem.subs[p.sub[q]].cp).sum::<f64>() * (ph.t_light - t).max(0.0);
+    let warm = |x: usize| c.foliage(ph, &mm, x).iter().enumerate().map(|(q, m)| m * chem.subs[p.sub[q]].cp).sum::<f64>() * (ph.t_light - t).max(0.0);
     let boil = |x: usize| c.mol[x][MATTER].max(0.0) * mm[MATTER] * WET_TISSUE / (1.0 - WET_TISSUE) * per_liquid;
     c.held_in(k).map(|x| warm(x) + boil(x)).sum::<f64>() / own
 }
@@ -219,7 +219,7 @@ fn canopy(w: &World, p: &Parts, (i, k): (usize, usize)) -> f64 {
     let tall = c.held_in(k).map(|x| (x, c.height(ph, &mm, rho, x))).filter(|&(_, h)| h > ph.surface_m);
     let (kg, base, top) = tall.fold((0.0, f64::INFINITY, 0.0), |(kg, b, t): (f64, f64, f64), (x, h)| {
         let (base, top) = c.crown(ph, &mm, ground, x, h);
-        (kg + SOFT.iter().map(|&q| c.mol[x][q].max(0.0) * mm[q]).sum::<f64>(), b.min(base), t.max(top))
+        (kg + c.foliage(ph, &mm, x).iter().zip(&mm).map(|(m, kg)| m * kg).sum::<f64>(), b.min(base), t.max(top))
     });
     if own > 0.0 && top > base { kg / own / (top - base) } else { 0.0 }
 }

@@ -1435,7 +1435,7 @@ reactions' rates (those of rot): surface fires are limited by heating the next f
   once when edits settle (`World::settle`, `flame::now`: no time, no drawn strikes, shown as the coming month's).
 - **Heat added** (`edit::Act::Heat`, handover 11.1, `World::heated`, `bed::heated`): it boils off the liquid the remains
   and cured leaves hold over their whole depth (no more than the ground holds), then warms them to `t_light`, and warms
-  the soft tissue of the living crowns over them to `t_light` and boils off the liquid of their living tissue
+  the leaves of the living crowns over them (soft tissue and the walls of their leaves, `Cover::foliage`) to `t_light` and boils off the liquid of their living tissue
   (`life::WET_TISSUE`, `bed::crowns_take`): q J a m². Heat e over the share s lights s × min(1, e / q) (`Bed::over`), off
   the saturated share, on the covered share; that bed burns whole and dry with the crowns over it (`Bed::kept`) even
   where it would carry no flame. The vapour of the remains' liquid goes to the aside node with its heat and latent heat,
@@ -1445,7 +1445,7 @@ reactions' rates (those of rot): surface fires are limited by heating the next f
 - **Crown flame** (`join::crown_run`, `flame::crown_speed`): crowns lit by heat added light a crown flame. It runs through
   cells whose remains carry a flame, for `front_life`, at Cruz, Alexander and Wakimoto's (2005) speed before the low
   wind (none against it or across it), R = `CROWN_A` U^`CROWN_U` CBD^`CROWN_CBD` e^(`CROWN_M` M) m/min (U the wind along
-  the way in km/h, M the lead bed's moisture in %), CBD the bulk density of the soft tissue of the slots taller than
+  the way in km/h, M the lead bed's moisture in %), CBD the bulk density of the leaves (`Cover::foliage`) of the slots taller than
   `surface_m` over the depth from their lowest crown base to their highest top (`bed::canopy`). Where R × CBD reaches
   Van Wagner's (1977) `CROWN_FLOW` the flame is active; short of it, passive, at R e^(−R CBD / `CROWN_FLOW`). The crowns
   torch as the flame on the ground reaches them, so it is never slower than that flame (`join::run`'s surface speed),
@@ -1465,7 +1465,8 @@ reactions' rates (those of rot): surface fires are limited by heating the next f
   ground on f. One no taller than `surface_m` keeps its plants, store and base (`base_share`) and resprouts; what stood
   above burns. A taller one loses f of its plants and built cover: soft tissue, the walls of its leaves and fuel to the
   ground, stems standing dead on the patch (`Patch::snag`, `snag_h`, `snag_age`), falling with mean life `snag_life`; of their soft tissue what stood
-  in the flame burns. Of slots taller than `surface_m` the living crown burns in the flame and dies up to the scorch
+  in the flame burns. The walls of a slot's leaves go with its body matter: those of the matter that burns burn as walls
+  do, those of the matter that dies lie with the remains. Of slots taller than `surface_m` the living crown burns in the flame and dies up to the scorch
   height (Bond and Midgley 2001). Where heat lit the crowns or a crown flame burns them (`burn::Burning::whole`), flame
   and scorch reach every crown: every slot dies above the ground on f, its crowns burnt. Seeds lying survive.
 - **Minerals** (`burn::break_down`): each mineral the burning gives breaks down by the reaction that takes it alone over

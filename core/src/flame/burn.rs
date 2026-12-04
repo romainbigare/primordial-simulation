@@ -45,8 +45,8 @@ fn burn_up(chem: &Chemistry, b: &mut Books, (sub, m): (&[usize], &mut [f64]), k:
 /// flame of reach `r` burns. Its plants no taller than the scorch height die above the ground (`Cover::die_under`):
 /// what of them stood above their base burns in the flame, those that die whole leave their soft tissue and the fuel
 /// in them by their share of the built cover to the ground, but the soft tissue that stood in the flame, which burns,
-/// and their stems standing dead on its patch (`Patch::snag`, as tall as they stood); the walls of the leaves that burn
-/// or die go with them to the remains. Of a slot
+/// and their stems standing dead on its patch (`Patch::snag`, as tall as they stood); the walls of the leaves go with
+/// the body matter, burning with what burns and lying with what dies. Of a slot
 /// taller than `surface_m` the soft tissue of its crown that lives and stands in the flame burns, and what stands
 /// between the flame and the scorch height dies to the ground. What burns and dies is counted in `flows`.
 fn crown_burns(w: &World, p: &Parts, (c, x, (base, top)): (&mut Cover, usize, (f64, f64)), (f, r): (f64, &Reach), (b, flows): (&mut Books, &mut [f64; super::FLOWS.len()])) {
@@ -91,9 +91,13 @@ fn crown_burns(w: &World, p: &Parts, (c, x, (base, top)): (&mut Cover, usize, (f
             flows[SCORCHED] += scorched * mm[q];
         }
     }
-    // The walls of its leaves go with the body matter that burnt or died, to the remains.
+    // The walls of its leaves go with the body matter: those of the matter that burnt burn as its walls do, those of
+    // the matter that died go to the remains.
     if soft[MATTER] > 0.0 {
-        dead[WALL] += leaf_walls * ((soft[MATTER] - c.mol[x][MATTER] + dead[MATTER]) / soft[MATTER]).clamp(0.0, 1.0);
+        let burnt = ((soft[MATTER] - c.mol[x][MATTER]) / soft[MATTER]).clamp(0.0, 1.0);
+        let mol = (leaf_walls * burnt).min(c.mol[x][WALL].max(0.0));
+        flows[LIVING] += burn_up(chem, b, (&p.sub, &mut c.mol[x]), p.sub[WALL], mol) * mm[WALL];
+        dead[WALL] += leaf_walls * (dead[MATTER] / soft[MATTER]).clamp(0.0, 1.0);
     }
     // (Shares of the slot taken one after another may pass what it holds by rounding: no more than it holds dies.)
     for (q, &d) in dead.iter().enumerate() {
@@ -226,7 +230,7 @@ pub fn burn(w: &World, d: &mut Chunk, p: &Parts, i: usize, burnings: &[Burning])
         }
     }
     // The soft tissue of the slots on the ground burnt, kg, and what of it the flames burnt or killed (`Flamed::crown`).
-    let soft_kg = |c: &Cover, x: usize| SOFT.iter().map(|&q| c.mol[x][q].max(0.0) * mm[q]).sum::<f64>();
+    let soft_kg = |c: &Cover, x: usize| c.foliage(&w.cfg.phys, &mm, x).iter().zip(&mm).map(|(m, kg)| m * kg).sum::<f64>();
     let [mut held, mut lost] = [0.0; 2];
     for (x, f, r, crown) in crowns {
         let before = soft_kg(c, x);
