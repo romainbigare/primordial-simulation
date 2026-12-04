@@ -419,15 +419,19 @@ struct Channel { bed: f32, water: f32, middle: f32, mean: f32, deep: f32, bend: 
 fn channel_at(g: Tiled, q: f32) -> Channel { return channel_of(g, q, banks_of(q), through_band(g, 0.0)); }
 // The height of ground `g` over the nearest water, standing or running, m: over the standing liquid's level `over`
 // (land.wgsl `over_ponds`), or over channel `ch`'s water as its banks rise from its edge, as far as the channel shows
-// (`shown`, 0..1), out to a texel past its bed (`Tiled.texel`): a texel holds the line of one channel, out to its bed
-// and `CLAIM_TEXELS` past it (tape/src/ground/channels.rs), and past that it holds another's, so a channel's low banks
-// drawn wider ended along the texels' sides, a stepped strip along a small channel (in a flat valley the bank of a
-// rill a hand deep rises slowly, over metres).
+// (`shown`, 0..1). A texel holds the line of one channel, out to its bed and `CLAIM_TEXELS` past it (tape/src/ground/
+// channels.rs), and past that it holds another's, so the channel's reach `held` (1 to 0) ends over `BANK_FADE_M` m
+// (a texel at least) past its bed. The height there counts the more the less of the point is the channel's, as
+// `over_ponds` does: the banks' height divided by `held`, not a blend with `over` (up to `NO_LIQUID_M`, which would
+// swamp the banks' height at once), so a shore that reads this height (the reeds' band) fades over those metres, not
+// along the texels' sides. (A flat valley's bank rises slowly, over metres: the height is the least of the two.)
+const BANK_FADE_M = 3.0;
 fn over_water(g: Tiled, ch: Channel, over: f32, shown: f32) -> f32 {
   if (ch.water <= 0.0) { return over; }
   let away = abs(g.sd - ch.middle);
-  let held = 1.0 - smoothstep(ch.bed, ch.bed + g.texel, away);
-  return mix(over, min(over, max(away - ch.water, 0.0) * max(length(g.slope), ch.mean / max(ch.water, 1e-6))), shown * held);
+  let held = 1.0 - smoothstep(ch.bed, ch.bed + max(g.texel, BANK_FADE_M), away);
+  if (held <= 0.0) { return over; }
+  return mix(over, min(over, max(away - ch.water, 0.0) * max(length(g.slope), ch.mean / max(ch.water, 1e-6)) / held), shown);
 }
 // (The same, of a channel whose bed the law makes `banks` m half wide, `mouth` of the way through the band of shallows
 // of the liquid it runs into.)
