@@ -52,7 +52,7 @@ slower. Measured on this machine:
 3. Run only the tests of what you changed: `cargo test --profile fast -p pcore --test flow` (one test file, seconds).
 4. Run a world: `target/fast/ew run --seed 1 --size 32 --band 20,65 --roster --years 20 --out DIR` (about 10 s).
    Without `--fauna-year` no takers (animals) are placed: runs and tests are without animals for now.
-5. For a change of the page or its shaders: `cd web && npm run build`, then pictures (section 6).
+5. For a change of the page or its shaders: `cd web && npm run build`, then pictures (section 6). The mapping from genes to animal has a test: `node --test test/animal-form.test.mjs` after the build.
 
 The whole fast suite (`cargo test --profile fast --workspace`) takes about 2 min to run. The slow tests are
 `#[ignore]`: `cargo test --profile fast --workspace --no-fail-fast -- --ignored`, only when a law changed.
@@ -98,7 +98,6 @@ The owner tests the page as a private artifact: https://claude.ai/artifact/GKxSQ
 Their page for tests and comments is https://claude.ai/artifact/RN1QQ9J1awdrSS3iJ8cmSY.
 To update it after a push to main:
 
-1a. (page logic) `cd web && node --test test/animal-form.test.mjs` after the build: the gene-to-animal mapping.
 1. `cd web && npm run build && npm run wasm`.
 2. Copy `dist/ew.wasm` and the pictures beside the page (the detail's files that `web/textures/strips.json` names,
    `fire.jpg`, `snags.png`, each with its `@256`, `@128`, `@64` copies) to a scratch folder, and the page without its doctype, its
