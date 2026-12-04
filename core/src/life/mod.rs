@@ -54,6 +54,9 @@ pub struct Life {
     /// land to the nearest cell with open liquid of at least each decade over the month, m, and that cell
     /// (`contract::to_liquid`). Not saved: life's month finds it before any law reads it
     pub(crate) to_liquid: Vec<[(f64, u32); crate::contract::LEVELS]>,
+    /// From the start of a month of life with takers (`fauna::sense`; else empty): what the takers of each cell see of the
+    /// cells round it (`fauna::Sense`). Not saved: life's month finds it before any law reads it
+    pub(crate) sense: crate::fauna::Sense,
     /// Per cell, its samples sorted (`inside::Sorted`), with the samples they are of (`inside::sort_samples`). Not
     /// saved: sorted again where they are not the samples now
     pub(crate) sorted: Option<(std::sync::Arc<crate::space::samples::Samples>, Vec<crate::inside::Sorted>)>,
@@ -64,25 +67,27 @@ pub struct Life {
 }
 
 impl Clone for Life {
-    /// A copy of it, without the ways to liquid (`Life::to_liquid`), which life's month finds again before its takers
-    /// read them, and with no pass running (`Life::air_seen` empty).
+    /// A copy of it, without the ways to liquid (`Life::to_liquid`) and the takers' view (`Life::sense`), which life's
+    /// month finds again before its takers read them, and with no pass running (`Life::air_seen` empty).
     fn clone(&self) -> Life {
-        let Life { cells, stands, env, land, levels, wet, to_liquid: _, sorted, air_seen: _ } = self;
-        Life { cells: cells.clone(), stands: stands.clone(), env: env.clone(), land: land.clone(), levels: levels.clone(), wet: wet.clone(), to_liquid: Vec::new(), sorted: sorted.clone(), air_seen: Vec::new() }
+        let Life { cells, stands, env, land, levels, wet, to_liquid: _, sense: _, sorted, air_seen: _ } = self;
+        Life { cells: cells.clone(), stands: stands.clone(), env: env.clone(), land: land.clone(), levels: levels.clone(), wet: wet.clone(), to_liquid: Vec::new(), sense: Default::default(), sorted: sorted.clone(), air_seen: Vec::new() }
     }
 }
 
 /// Once a month, after Flow's state is built in full: where the soil's liquid saturates each cell's land
-/// (`contract::wet_grounds`) and, where takers live, who walk them, the ways to liquid (`contract::ways_to_liquid`;
-/// none else); the month of each cell's life, one task per chunk on the pool;
+/// (`contract::wet_grounds`) and, where takers live, who walk them, the ways to liquid (`contract::ways_to_liquid`) and
+/// what they see of the cells round them (`fauna::sense`; none else); the month of each cell's life, one task per chunk on the pool;
 /// then the flames in what it left on the ground (`flame::month`); the cover's seeds land (`cover::landed`), and what
 /// the takers sent (`fauna::land`).
 pub fn month(w: &mut World) {
     crate::contract::wet_grounds(w);
     if w.life.cells.iter().any(|c| c.fauna.any()) {
         crate::contract::ways_to_liquid(w);
+        crate::fauna::sense(w);
     } else {
         w.life.to_liquid.clear();
+        w.life.sense = Default::default();
     }
     let load = w.life.cells.iter().filter(|c| c.cover.any() || c.fauna.any()).count();
     run(w, load, |w, d| {

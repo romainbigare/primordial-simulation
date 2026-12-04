@@ -1343,11 +1343,31 @@ its own mass):
     An empty group gives its amounts to the other; the pot's rest goes back to the stores up to their most, then to
     the ground. A slot of no members is empty.
   - One keyed stream per slot and month (`rng::Purpose::Fauna`), in order: deaths of adults, of young, maturing, births,
-    dispersal, mutation.
-- **The young leave** (`land::disperse`, `fauna::land`) in lots (one per member under `N_WHOLE`, else 8) drawn by the
-  seeds' kernel (`life::lot`); lots for another cell wait in the outbox with their heat and land after every chunk, cell
-  by cell, by the slot rule (a slot in deficit they take dies), whole by a keyed draw; with no land or room they die
-  there (`contract::died_at`). Their potential energy is booked (`contract::travelled`).
+    dispersal, the cells its members walk to, mutation.
+- **Movement** (`fauna::hop`, `fauna::sense`, `land::send`). Nothing is written for one behaviour: a slot walks by what it
+  can sense, in weights its genes give, and pays for the walk. Integrated step selection (Fortin et al. 2005; Avgar et
+  al. 2016): a member makes `HOPS` hops a month, each a step to one of its cell's neighbours or none. From cell a it
+  stays with the weight e^(s_a) and steps to neighbour k with A_k e^(s_k), A_k = exp(−d² / (2 σ²)), d the distance
+  between the cells' centres and σ = 10^`ROAM` / √`HOPS` (so the month's spread, 10^`ROAM` m, does not depend on the
+  hops). The worth of a cell is s = `FORAGE` ln (F + `FORAGE_LEAST`) + `CROWD` ln (C + `CROWD_LEAST`) + `WARM` T / `WARM_STEP`:
+  F the forage the slot's body reaches there (`take::Fodder::reached`: its band, floor over the snow and jaw, the same as
+  in its own cell, kg a m² of land), C the takers' living mass a m² of land there, T its ground's temperature. A cell
+  with no land, or where the kind would find no room (`lodge::seat`), has no weight. The share of members in each cell
+  is carried through the hops on the cells reached; a hop whose weight for its length is under `STEP_CUT` is not tried,
+  so a slot none of whose first steps is tried (a small kind) stays, at no cost. A share under `SHARE_LEAST` stays. All
+  is seen as the month started, in a table made once before the cells' month (`fauna::sense`: per cell the takers'
+  mass, the cover's layers as `take::Fodder` and the slots as the slot rule reads them; the ground's temperature, snow and
+  land are read where they are), so a slot sees its neighbours though chunks cannot read each other's cells. The
+  walk is work: `c_move` (m / `move_ref`)^`move_exp` J per kg and m over the distance each member hops in all, paid with the walk to the liquid
+  (`Plan::way`, `burnt`), so unpaid work is `SPENT` deaths. The members then leave after growth: of each group, adults
+  and young alike (the newborns of the month stay where they were born), a group under `N_WHOLE` members draws a cell for
+  each member; a real count sends its share, in lots of at least `LOT_LEAST` members.
+- **Lots leave** (`land::disperse`, `land::send`, `fauna::land`): a lot is members of one group of one slot going to a
+  cell, with their amounts and heat. Young that mature go in lots (one per member under `N_WHOLE`, else 8) drawn by the
+  seeds' kernel (`life::lot`); walkers go by the movement above. Lots for another cell wait in the outbox and land after
+  every chunk, cell by cell, by the slot rule (a slot in deficit they take dies), whole by a keyed draw, young as young
+  and adults as adults; with no land or room they die there (`contract::died_at`). Their potential energy is booked
+  (`contract::travelled`).
 - **Mutation and the slot rule** (`fauna::lodge`, `life::kin`): a month's newborns are one packet with the slot's genes
   after one mutation. It joins its kind's slot within `APART` × `alike` in every gene (means by living mass); else founds
   one: empty, else the one most in deficit (`Fauna::net` < 0; not its own, nor one whose newborns wait), whose members

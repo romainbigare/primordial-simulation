@@ -1,7 +1,7 @@
 //! The takers (laws.md 3b): slots of members that pay their upkeep from their store and die by what they cannot pay,
 //! keeping the books, their counts whole when few.
 
-use pcore::fauna::{self, take, Fauna, BODY, FS, KEEP, N_WHOLE, REPAIR, STORE};
+use pcore::fauna::{self, take, Fauna, BODY, CROWD, FORAGE, FS, KEEP, N_WHOLE, REPAIR, ROAM, STORE, WARM};
 use pcore::life::{Parts, NO_ROOT, WET_TISSUE};
 use pcore::units::DAY;
 use pcore::World;
@@ -16,6 +16,11 @@ const MANY: f64 = 1000.0;
 const FEW: f64 = 0.01;
 /// The share of a month's upkeep its store holds (within the most a taker stores, `store_most`).
 const STORE_MONTHS: f64 = 0.6;
+/// The months of upkeep a store holds for the test of the walk's pay: the month's upkeep and the work of a walk with room.
+const WALK_STORE_MONTHS: f64 = 1.1;
+/// The light-eaters placed beside a walker's cell, kg per m²: far more than the cover round it, so its forage is the
+/// most of the cells it may step to.
+const LUSH_KG: f64 = 5.0;
 /// The light-eaters placed on the cell of a test that feeds takers, kg per m² (`testkit::cover`): the cover of a cell
 /// of ground wet through its growing season; the test world's mildest cell is dry for months and holds far less.
 const FED_KG: f64 = 1.0;
@@ -127,6 +132,8 @@ fn matter_and_energy_are_kept_with_takers() {
     for _ in 0..w.cfg.months_per_year {
         pcore::step(&mut w);
     }
+    println!("walked to other cells: {} members, {:.3e} kg m", w.counts.takers_moved[0], w.counts.takers_moved[1]);
+    assert!(w.counts.takers_moved[0] > 0.0, "no taker walked to another cell");
     books.assert_kept(&w, 1e-9);
 }
 
@@ -522,4 +529,97 @@ fn the_soft_part_stands_in_the_crown() {
     let slots = pcore::contract::slots(&w, i, w.life.cell_at(i));
     slots.iter().for_each(|(layer, (base, top))| println!("{layer:?}: crown from {base:.3} to {top:.3} m"));
     assert!(slots.iter().any(|s| s.1 .0 == 0.0 && s.1 .1 > 0.0), "no herb's crown reaches the ground: {slots:?}");
+}
+
+/// A big kind of takers (`TAKER_KINDS[3]`, 400 kg) of the weights given, `MANY` members in cell `i` with a store, in the
+/// world `w`.
+fn walkers(w: &mut World, i: usize, (forage, crowd, warm): (f32, f32, f32)) {
+    let mut genes = TAKER_KINDS[3].genes;
+    (genes[FORAGE], genes[CROWD], genes[WARM]) = (forage, crowd, warm);
+    assert!(fauna::place(w, i, (genes, 3), (MANY, 0.1 * fauna::adult(&genes))));
+}
+
+/// A dry land cell beside the mildest one (`testkit::mild_land`).
+fn neighbour(w: &World) -> usize {
+    let (dry, i) = (testkit::dry_lands(w), testkit::mild_land(w));
+    w.mesh.cells().around(i).1.iter().map(|&j| j as usize).find(|j| dry.contains(j)).expect("dry land beside the mildest")
+}
+
+/// The living mass of the takers of cell `i`, kg.
+fn kg_in(w: &World, i: usize) -> f64 {
+    let (p, f) = (Parts::of(&w.chem).expect("life's parts"), of(w, i));
+    let mm = fauna::mm(&w.chem, &p);
+    f.held().map(|x| f.living(&mm, x)).sum()
+}
+
+/// The takers walk by what they sense (laws.md 3b, movement): a big kind in the mildest cell, beside a cell of lush
+/// cover, ends its month mostly in the lush cell when it weighs forage (`FORAGE` 4), and spreads over the cells round
+/// by their distance alone when all its weights are 0, the lush cell's share then no more than the cells' share of it
+/// by their distance (at most a third of the mass); and the books are kept across the cells it leaves and reaches.
+#[test]
+fn takers_walk_toward_forage_and_the_books_are_kept() {
+    let after = |weights: (f32, f32, f32)| {
+        let mut w = testkit::living(8, 12);
+        let (i, j) = (testkit::mild_land(&w), neighbour(&w));
+        let books = Books::now(&w);
+        testkit::cover(&mut w, j, LUSH_KG);
+        walkers(&mut w, i, weights);
+        pcore::step(&mut w);
+        books.assert_kept(&w, 1e-9);
+        let all: f64 = (0..w.mesh.cells().n()).map(|k| kg_in(&w, k)).sum();
+        (kg_in(&w, j) / all, kg_in(&w, i) / all, w.counts.takers_moved[0])
+    };
+    let ((lush, stay, sent), (spread_lush, spread_stay, spread_sent)) = (after((4.0, 0.0, 0.0)), after((0.0, 0.0, 0.0)));
+    println!("weighing forage: {lush:.2} of the mass in the lush cell, {stay:.2} in its cell, {sent:.0} members sent; weighing nothing: {spread_lush:.2}, {spread_stay:.2}, {spread_sent:.0}");
+    assert!(lush > 0.8, "a kind that weighs forage left {lush} of its mass in the lush cell");
+    assert!(spread_lush < 0.35 && spread_stay < 0.5 && spread_sent > 0.0, "a kind that weighs nothing: {spread_lush} in the lush cell, {spread_stay} in its cell, {spread_sent} sent");
+}
+
+/// How far a kind walks is its `ROAM` gene (laws.md 3b): a 30 g kind (a spread of 17 m a month, no step to a cell 2 km
+/// off is tried) keeps every member in its cell, and the same kind given the spread of a 400 kg kind (2 km) has members
+/// in other cells after a month.
+#[test]
+fn a_small_range_keeps_a_kind_in_its_cell() {
+    let cells_held = |roam: f32| {
+        let mut w = testkit::living(8, 12);
+        let i = testkit::mild_land(&w);
+        let mut genes = TAKER_KINDS[0].genes;
+        genes[ROAM] = roam;
+        assert!(fauna::place(&mut w, i, (genes, 0), (MANY, 0.1 * fauna::adult(&genes))));
+        pcore::step(&mut w);
+        (0..w.mesh.cells().n()).filter(|&k| of(&w, k).any()).count()
+    };
+    let (small, large) = (cells_held(TAKER_KINDS[0].genes[ROAM]), cells_held(TAKER_KINDS[3].genes[ROAM]));
+    println!("cells held after a month: {small} of the kind's own spread, {large} at the spread of a big kind");
+    assert!(small == 1 && large > 1, "{small} cells held at a spread of 17 m, {large} at 2 km");
+}
+
+/// The walk is paid (laws.md 3b): a kind that has a month's upkeep and a little over in store, with no forage, burns its
+/// store for the walk as for any work: the store of the takers after a month falls by `c_move` (m / `move_ref`)^`move_exp`
+/// J per kg and m of the living kg m walked (`Counters::takers_moved`) over what a kg of store frees burnt, more than it
+/// does where the same members stand still, to a few parts in a hundred (the wear of walkers differs a little).
+#[test]
+fn the_walk_is_paid_from_the_store() {
+    let (w0, i) = start();
+    let (t, days) = (pcore::contract::place(&w0, i).t, w0.cfg.days_per_month as f64);
+    let (m, ph) = (fauna::adult(&TAKER_KINDS[COLD_ROW].genes), &w0.cfg.phys);
+    let store = WALK_STORE_MONTHS * burnt_a_day(&w0, COLD_ROW, m, t) * days / per_kg(&w0);
+    assert!(store <= ph.store_most * m, "a store of {store} kg is over the most a member stores");
+    let month = |roam: f32| {
+        let mut w = w0.clone();
+        let books = Books::now(&w);
+        let mut genes = TAKER_KINDS[COLD_ROW].genes;
+        genes[ROAM] = roam;
+        assert!(fauna::place(&mut w, i, (genes, COLD_ROW as u32), (MANY, store)));
+        pcore::step(&mut w);
+        books.assert_kept(&w, 1e-9);
+        let kept: f64 = (0..w.mesh.cells().n()).map(|k| of(&w, k).mol.iter().map(|g| g[STORE]).sum::<f64>()).sum();
+        (kept * w.chem.subs[Parts::of(&w.chem).expect("life's parts").sub[pcore::life::FUEL]].molar_mass, w.counts.takers_moved, w.counts.takers_died[pcore::life::SPENT as usize])
+    };
+    let ((still, none, unpaid_still), (walked, moved, unpaid_walked)) = (month(0.0), month(TAKER_KINDS[3].genes[ROAM]));
+    let work = moved[1] * ph.c_move * (m / ph.move_ref).powf(ph.move_exp);
+    let law = work / per_kg(&w0);
+    println!("still: {still:.4e} kg of store; walked {:.3e} kg m, {work:.3e} J: {walked:.4e} kg of store, {:.4e} kg less, the law says {law:.4e}", moved[1], still - walked);
+    assert!(none == [0.0; 2] && unpaid_still == 0.0 && unpaid_walked == 0.0 && moved[1] > 0.0, "{none:?} {moved:?} {unpaid_still} {unpaid_walked}");
+    assert!((still - walked - law).abs() <= 0.02 * law, "the store fell by {} kg more for the walk, the law says {law}", still - walked);
 }

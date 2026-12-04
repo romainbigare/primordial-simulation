@@ -25,6 +25,10 @@ pub struct Counters {
     /// Takers that died, members, by cause (`life::LACK` to `DROWNED`)
     #[serde(skip)]
     pub takers_died: [f64; crate::life::DEATHS],
+    /// Takers that walked to other cells (`fauna::send`): the members sent, and the living mass of all that walked about
+    /// the cells (`fauna::hop`) times the distance, kg m
+    #[serde(skip)]
+    pub takers_moved: [f64; 2],
     /// What the cover of a cell built in a month, kg of dry matter (cell, kg), until its month ends (`cover::landed`)
     #[serde(skip)]
     pub grown: Vec<(u32, f64)>,
@@ -93,13 +97,14 @@ impl Counters {
     /// The counts `c` of a chunk are added (`World::take_chunks`), and start again. Every field is named, so a new one
     /// cannot be left out.
     pub(crate) fn add(&mut self, c: &mut Counters) {
-        let Counters { clamped_heat, rounded, cover_lost, cover_budget, seeds, takers_died, grown, grown_year, grown_last, ran, ran_month, flamed, flame_month, burnt_months, burnt_age, burnt_last, flame, flame_air, edges, edge_liquid, load_month, plumes, flood, storm, storm_at, load } = std::mem::take(c);
+        let Counters { clamped_heat, rounded, cover_lost, cover_budget, seeds, takers_died, takers_moved, grown, grown_year, grown_last, ran, ran_month, flamed, flame_month, burnt_months, burnt_age, burnt_last, flame, flame_air, edges, edge_liquid, load_month, plumes, flood, storm, storm_at, load } = std::mem::take(c);
         self.clamped_heat += clamped_heat;
         self.add_rounded(rounded);
         self.cover_lost.iter_mut().zip(cover_lost).for_each(|(a, b)| *a += b);
         self.cover_budget.iter_mut().zip(cover_budget).for_each(|(a, b)| *a += b);
         self.seeds.iter_mut().zip(seeds).for_each(|(a, b)| *a += b);
         self.takers_died.iter_mut().zip(takers_died).for_each(|(a, b)| *a += b);
+        self.takers_moved.iter_mut().zip(takers_moved).for_each(|(a, b)| *a += b);
         self.grown.extend(grown);
         self.ran.extend(ran);
         // (A chunk's counts hold no year: the world's are its own.)

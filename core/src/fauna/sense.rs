@@ -1,0 +1,71 @@
+//! What the takers of a cell see of the cells round them while they walk about in a month (laws.md 3b): per cell the
+//! takers' living mass per m² of its land, the cover's layers as far as a mouth's reach finds forage in them (`take::Fodder`)
+//! and its slots as the slot rule reads them (`lodge::Slots`), as the month started. Chunks cannot read each other's
+//! cells, so this table, built once before life's month where takers live (`sense`) and read only while it runs, is how
+//! a slot sees its neighbours. The ground's temperature, its snow and its land are read where they already are
+//! (`contract::place`, `contract::land`). It is built again each month and not saved.
+
+use super::lodge::Slots;
+use super::take::{self, Fodder, Found};
+use super::{mm, Fauna};
+use crate::contract;
+use crate::life::Parts;
+use crate::World;
+
+/// The cells as the takers saw them at the month's start.
+#[derive(Debug, Default)]
+pub struct Sense {
+    /// Per cell: the living mass of its takers per m² of its land, kg (none where it has no land)
+    crowd: Vec<f64>,
+    /// Per cell: its layers of cover as takers find them, `fodder[start[i]..start[i + 1]]`
+    start: Vec<u32>,
+    fodder: Vec<Fodder>,
+    /// Per cell: its slots as the slot rule reads them
+    slots: Vec<Slots>,
+}
+
+impl Sense {
+    /// Whether the table holds cell `i` (it holds none before life's month finds it).
+    pub(super) fn sees(&self, i: usize) -> bool {
+        i < self.crowd.len()
+    }
+    /// The living mass of the takers of cell `i` per m² of its land, kg.
+    pub(super) fn crowd(&self, i: usize) -> f64 {
+        self.crowd[i]
+    }
+    /// The layers of the cover of cell `i` as takers find them.
+    pub(super) fn fodder(&self, i: usize) -> &[Fodder] {
+        &self.fodder[self.start[i] as usize..self.start[i + 1] as usize]
+    }
+    /// The slots of cell `i` as the slot rule reads them.
+    pub(super) fn slots(&self, i: usize) -> &Slots {
+        &self.slots[i]
+    }
+}
+
+/// What the takers see of every cell at the start of life's month (`Sense`), on the pool: the cells that hold land show
+/// their cover, and every cell its takers' mass and its slots. None where life has no parts for takers.
+pub fn sense(w: &mut World) {
+    let Some(p) = Parts::of(&w.chem) else { return };
+    let (n, mm) = (w.mesh.cells().n(), mm(&w.chem, &p));
+    let seen = |i: usize| {
+        let (cell, land) = (&w.life.cells[i], contract::land(w, i));
+        let (fodder, kg) = if land > 0.0 { (take::layers(w, i, cell).iter().map(Found::fodder).collect(), living(&cell.fauna, &mm) / land) } else { (Vec::new(), 0.0) };
+        (kg, fodder, Slots::of(&cell.fauna))
+    };
+    let all: Vec<(f64, Vec<Fodder>, Slots)> = crate::par::map_n(n, crate::par::UNCOUNTED, seen);
+    let mut table = Sense { crowd: Vec::with_capacity(n), start: Vec::with_capacity(n + 1), ..Default::default() };
+    for (kg, fodder, slots) in all {
+        table.start.push(table.fodder.len() as u32);
+        table.crowd.push(kg);
+        table.fodder.extend(fodder);
+        table.slots.push(slots);
+    }
+    table.start.push(table.fodder.len() as u32);
+    w.life.sense = table;
+}
+
+/// The living mass of all the takers of `f`, kg (parts' molar masses `mm`).
+fn living(f: &Fauna, mm: &[f64; super::NF]) -> f64 {
+    f.held().map(|x| f.living(mm, x)).sum()
+}

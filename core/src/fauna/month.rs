@@ -1,13 +1,15 @@
 //! A month of the takers of each cell of a chunk (laws.md 3b): the slots find what they reach of the cover (`take`),
-//! cut their work to the liquid they have (`thirst`), take one bite of each layer for all, shed the heat their coat
-//! cannot pass as vapour, digest what they took and pay their upkeep (`gut`), and lose the members they could not keep:
-//! unpaid, worn out, frozen, and those whose heat stays unshed even at rest (life's causes `SPENT`, `AGE`, `PHASE`,
-//! `LACK`); then each slot grows and bears young (`grow`). Their remains go to the ground; everything they take and give is booked through the contract and the books
+//! cut their work to the liquid they have (`thirst`) and choose where they walk (`hop`), take one bite of each layer for
+//! all, shed the heat their coat cannot pass as vapour, digest what they took and pay their upkeep and their walks
+//! (`gut`), and lose the members they could not keep: unpaid, worn out, frozen, and those whose heat stays unshed even at
+//! rest (life's causes `SPENT`, `AGE`, `PHASE`, `LACK`); then each slot grows and bears young (`grow`) and sends its
+//! walkers and its young on their way (`land`). Their remains go to the ground; everything they take and give is booked through the contract and the books
 //! of the cell's life (`life::book`), with its heat.
 
 use super::body::{body, Body};
 use super::grow::{grow, whole, Surplus};
-use super::land::disperse;
+use super::hop::{self, Hops};
+use super::land::{disperse, send};
 use super::lodge::{lodge, merge_alike, Packet};
 use super::gut::{digest, Digested, Gut};
 use super::thirst::{self, Thirst};
@@ -30,9 +32,10 @@ pub fn step(w: &World, d: &mut Chunk) {
     }
 }
 
-/// The month of the takers of cell `i` of chunk `d`: what they take at the work their liquid allows (`plan`), one bite
-/// of each layer for all, their vapour, then each slot's groups' digestion and deaths (`settle`), its growth and births
-/// (`grow`), and the books.
+/// The month of the takers of cell `i` of chunk `d`: what they take at the work their liquid allows (`plan`) and the
+/// walks they pay for (`hop::plan`, with the walks to liquid in `Plan::way`), one bite of each layer for all, their
+/// vapour, then each slot's groups' digestion and deaths (`settle`), its growth and births (`grow`), the members it
+/// sends away (`send`), and the books.
 fn cell(w: &World, d: &mut Chunk, (p, gut): (&Parts, &Gut), i: usize) {
     let (chem, dt, t) = (&w.chem, w.cfg.calendar().month as f64, contract::place(w, i).t);
     let (area, lv, days) = (contract::land(w, i), chem.subs[p.liquid].lv, dt / DAY);
@@ -49,7 +52,15 @@ fn cell(w: &World, d: &mut Chunk, (p, gut): (&Parts, &Gut), i: usize) {
     let layers = if area > 0.0 { take::layers(w, i, d.at(i)) } else { Vec::new() };
     let reach = take::reachable(w, i, &layers, &bodies);
     let found = contract::liquid(w, d, i);
-    let plan = plan(w, p, (i, &bodies), (&layers, &reach), &found);
+    let mut plan = plan(w, p, (i, &bodies), (&layers, &reach), &found);
+    let hops: [Hops; FS] = std::array::from_fn(|x| {
+        let f = &d.at(i).fauna;
+        let body = if bodies[x].n > 0.0 { &bodies[x] } else { &bodies[FS + x] };
+        if f.root[x] == NO_ROOT || body.n <= 0.0 { Hops::default() } else { hop::plan(w, i, (&f.genes[x], f.root[x]), body) }
+    });
+    // Their walks about the cells are paid as the walk to the liquid is: the work of every member over the distance it walks.
+    let walks_about: [f64; GROUPS] = std::array::from_fn(|g| bodies[g].n * hops[g % FS].walked);
+    (0..GROUPS).for_each(|g| plan.way[g] += walks_about[g] * bodies[g].per_m);
     let (taken, searching) = take::scheme(&take::eaters(&bodies, &reach.share, &plan.work), (&reach.stock, &reach.breaking), area, days);
     let walks: [f64; GROUPS] = std::array::from_fn(|g| bodies[g].walking * searching[g] / DAY);
     let (took, heat) = take::bite(w, d, i, &layers, &taken);
@@ -61,13 +72,14 @@ fn cell(w: &World, d: &mut Chunk, (p, gut): (&Parts, &Gut), i: usize) {
     let paid = contract::vapour(w, d, i, [drunk, (shed - drunk).min(found.soft)]);
     let mut b: Books<0> = Books::new(contract::air(w, d, i), []);
     let (f, moves, counts) = d.fauna_with(i);
+    counts.takers_moved[1] += (0..GROUPS).map(|g| walks_about[g] * bodies[g].m).sum::<f64>();
     let e = f.heat() + heat.iter().sum::<f64>() - paid;
     let mut liquid = ground - drunk;
     let (held, year): (Vec<usize>, f32) = (f.held().collect(), w.cfg.months_per_year as f32);
     let mut packets = Vec::new();
     for x in held {
         // One stream of draws per slot and month, drawn in a fixed order: deaths of its adults, of its young, its
-        // maturing, its births, the mutation of its newborns.
+        // maturing, its births, the cells its young disperse to, the cells its members walk to, the mutation of its newborns.
         let mut r = Rng::new(w.seed, w.month(), (i * FS + x) as u64, Purpose::Fauna);
         let (mut surplus, mut balance) = (Surplus { gained: [0.0; 2], matter: 0.0 }, 0.0);
         for (c, g) in [x, FS + x].into_iter().enumerate().filter(|&(_, g)| bodies[g].n > 0.0) {
@@ -78,6 +90,7 @@ fn cell(w: &World, d: &mut Chunk, (p, gut): (&Parts, &Gut), i: usize) {
         }
         let grown = grow(w, (p, gut), (f, x, (&bodies[x], &bodies[FS + x])), &surplus, (&mut r, &mut b));
         disperse(w, (f, x, i), (grown.matured, &grown.moved), &mut r);
+        counts.takers_moved[0] += send(f, x, &hops[x], &grown, &mut r);
         tidy(f, x, &sub(p), &mut b);
         [x, FS + x].into_iter().for_each(|g| rounded(f, g, &mut counts.rounded[0]));
         if f.root[x] != NO_ROOT {
@@ -98,16 +111,17 @@ fn cell(w: &World, d: &mut Chunk, (p, gut): (&Parts, &Gut), i: usize) {
     // Each slot's heat, and the young that leave, end at their members' temperature; what the burning released beyond
     // it goes to the ground.
     let target: [f64; FS] = std::array::from_fn(|x| f.cap(chem, &sub(p), x) * (f.genes[x][KEEP] as f64).max(t));
-    let leaving: Vec<f64> = f.out.young.iter().map(|y| y.cap(chem, &sub(p)) * y.tb(t)).collect();
+    let leaving: Vec<f64> = f.out.lots.iter().map(|y| y.cap(chem, &sub(p)) * y.tb(t)).collect();
     let all: f64 = target.iter().sum::<f64>() + leaving.iter().sum::<f64>();
     let left = book(w, moves, (i, t), (e, 0.0), all, &b);
     let share = if all > 0.0 { left / all } else { 0.0 };
     f.e = target.map(|x| x * share);
-    f.out.young.iter_mut().zip(leaving).for_each(|(y, h)| y.heat = h * share);
+    f.out.lots.iter_mut().zip(leaving).for_each(|(y, h)| y.heat = h * share);
 }
 
 /// What the slots of cell `i` do for liquid in the month: the share of their work each keeps, the share of its members
-/// that die of thirst, the work of their ways to the liquid, J, and the cell each fetched liquid from and the mol.
+/// that die of thirst, the work of their ways, J (to the liquid, and about the cells, `hop`), and the cell each fetched
+/// liquid from and the mol.
 struct Plan {
     work: [f64; GROUPS],
     lack: [f64; GROUPS],

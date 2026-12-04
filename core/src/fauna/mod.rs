@@ -10,10 +10,12 @@
 mod body;
 mod grow;
 mod gut;
+mod hop;
 mod land;
 mod lodge;
 mod month;
 mod place;
+mod sense;
 pub mod take;
 mod thirst;
 pub mod way;
@@ -22,6 +24,7 @@ pub use body::{shell, BAND, WORK_T};
 pub use land::land;
 pub use month::step;
 pub use place::place;
+pub use sense::{sense, Sense};
 
 use crate::chem::Chemistry;
 use crate::life::{Parts, FUEL, MATTER, NO_ROOT, WET_TISSUE};
