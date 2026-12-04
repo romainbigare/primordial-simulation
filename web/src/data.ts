@@ -15,6 +15,8 @@ export interface Meta {
   tiles?: TileMeta;
   samples?: SamplesOf;
   laws?: Laws;
+  /** The live world only: the records of the takers' list (tape/src/herds.rs) and the slots a cell holds. */
+  herds?: { cell_words: number; slot_words: number; slots: number };
   frames: { day: number; year: number }[];
   /** One value a year per column; null where the tape wrote NaN (none that year). */
   series: Record<string, (number | null)[]>;

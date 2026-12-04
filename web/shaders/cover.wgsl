@@ -1,4 +1,4 @@
-// uses: draw.wgsl ragged.wgsl water.wgsl style.wgsl land.wgsl between.wgsl rock.wgsl hollows.wgsl gullies.wgsl relief.wgsl clumps.wgsl crowns.wgsl cover_field.wgsl lush.wgsl no_grass.wgsl sprites.wgsl snag_sprites.wgsl heights.wgsl tex.wgsl plant.wgsl cells.wgsl mark.wgsl models.wgsl fire.wgsl snag.wgsl
+// uses: draw.wgsl ragged.wgsl water.wgsl style.wgsl land.wgsl between.wgsl rock.wgsl hollows.wgsl gullies.wgsl relief.wgsl clumps.wgsl crowns.wgsl cover_field.wgsl lush.wgsl no_grass.wgsl sprites.wgsl snag_sprites.wgsl heights.wgsl tex.wgsl plant.wgsl cells.wgsl mark.wgsl models.wgsl fire.wgsl snag.wgsl swarm.wgsl wander.wgsl animals.wgsl herd_marks.wgsl
 // The plant cover's marks over the live map (web/src/textures.ts): the trees and bushes, at every frame, plant by plant
 // where a plant takes a few pixels; where it takes less, the ground draws it as a field of the same colours
 // (lib/cover_field.wgsl), and the herbs always so, as its sward. Each lattice of marks (web/src/canopy.ts `LATTICES`)
@@ -71,6 +71,19 @@ fn burnt_tree(l: i32, k: vec2f, h: f32, months: f32) -> Snag {
   return snag_of(cover.base[l].xy + vec2i(k), months / YEAR_MONTHS, h, cover.reach[l].x * side, (cover.grid[l].w + cover.reach[l].x) * side, 0.0, 1.0, vec2f(0.0));
 }
 
+// The animals standing at the pixel (lib/herd_marks.wgsl) whose feet lie north of `upto` (m down the draw), not yet laid over
+// dst: each as a plant is, its shadow on the ground and then its sprite, in the ground's light at its foot, so one stands
+// behind the crowns south of it and in front of those north of it.
+fn animals_lay(dst: ptr<function, vec4f>, shade: ptr<function, f32>, upto: f32) {
+  while (hits_laid < hits_n && hits[hits_laid].foot_y <= upto) {
+    let hit = hits[hits_laid];
+    hits_laid++;
+    foot_shade = 1.0;
+    shadow(dst, shade, hit.shade);
+    if (hit.a > 0.0) { over(dst, hit.rgb * hit.lit, hit.a); }
+  }
+}
+
 // The marks of lattice l over dst at p, m from the draw's corner, e m a pixel, the deepest shadow laid on the pixel
 // `shade`: of the cells about the pixel's whose marks reach its cell (`reach_at`), the marks that stand and cover it
 // (`decided`): living plants, and dead trees where fire left dead walls standing (mark.wgsl `dead_decided`), in one
@@ -88,7 +101,9 @@ fn lattice(dst: ptr<function, vec4f>, shade: ptr<function, f32>, p: vec2f, l: i3
   for (var j = reach.least.y; j <= reach.most.y; j++) {
     for (var i = reach.least.x; i <= reach.most.x; i++) {
       let k = cell + vec2f(f32(i), f32(j));
-      let m = decided(l, k, p - mark_foot(l, k), e);
+      let foot = mark_foot(l, k);
+      if (l == STANDS) { animals_lay(dst, shade, foot.y); }
+      let m = decided(l, k, p - foot, e);
       if (m.code == 0u) { continue; }
       foot_shade = m.shade;
       let light = ground_lit(m.lit);
@@ -116,7 +131,9 @@ fn marks_over(v: Varying) -> vec4f {
   var shade = 0.0;
   var canopy = vec3f(1.0);
   if (cover_look.shown[STANDS] > 0.0) { canopy = max(1.0 + GRAIN_MARKS * (canopy_grain(cover.corner.xy + p, field_at(cover.corner.xy + p, WIDE_LAYER)[STANDS], e).tone - 1.0), vec3f(0.0)); }
+  animals_decide(p, e);
   for (var l = 0; l < rolled(COVER_LATTICES); l++) { lattice(&dst, &shade, p, l, e, canopy); }
+  animals_lay(&dst, &shade, 1e30);
   // Linear light turned into the screen's share once (draw.wgsl `srgb`), in the style (style.wgsl `painted`), times the
   // ground's shade under the marks (`shade_laid`), premultiplied.
   if (dst.a <= 0.0) { return vec4f(0.0); }

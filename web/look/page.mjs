@@ -24,7 +24,7 @@ function playwright() {
  * this. */
 const HOOKS = `
 boot.end(true);
-window.__ew = { map, vegetation, fire, god, between, setGod, godTool: label => godClasses(() => live?.kinds ?? []).flatMap(c => c.categories).flatMap(c => c.tools).find(t => t.label === label),
+window.__ew = { map, vegetation, creatures, fire, god, between, setGod, godTool: label => godClasses(() => live?.kinds ?? []).flatMap(c => c.categories).flatMap(c => c.tools).find(t => t.label === label),
   get world() { return world; }, get live() { return live; }, get land() { return land; }, get playing() { return playing; },
   setLayer, togglePlay, setSpeed(s) { live && live.rate(s); },
   open: u => fetch(u).then(r => r.arrayBuffer()).then(openSaved),
@@ -136,13 +136,13 @@ export async function settle(page, most = SETTLE_MOST_MS) {
 }
 
 /** Put world point (x, y in squares) at the middle of the map, a css pixel `mpp` metres. The page's clock is held at
- * `share` (1: the latest frame) between the last two frames and at real time 0 (between.ts `hold`): the signs of the flow on the channels stand still at their start
+ * `share` (1: the latest frame) between the last two frames and at real time `real` s, 0 (between.ts `hold`): the signs of the flow on the channels stand still at their start
  * (map.ts `flowSoon`), a picture never waits on their slide, and two pictures of one build show the same water. */
-export async function look(page, { x, y, mpp, share = 1 }) {
-  await page.evaluate(({ x, y, mpp, share }) => { const e = window.__ew, m = e.map, cv = document.getElementById('cv'), s = e.world.meta.cell_m / mpp;
-    e.between.hold(share, 0);
+export async function look(page, { x, y, mpp, share = 1, real = 0 }) {
+  await page.evaluate(({ x, y, mpp, share, real }) => { const e = window.__ew, m = e.map, cv = document.getElementById('cv'), s = e.world.meta.cell_m / mpp;
+    e.between.hold(share, real * 1000);
     m.flowSoon = () => {};
-    m.cam = { s, ox: cv.clientWidth / 2 - x * s, oy: cv.clientHeight / 2 - y * s }; m.fitted = false; m.invalidate(); }, { x, y, mpp, share });
+    m.cam = { s, ox: cv.clientWidth / 2 - x * s, oy: cv.clientHeight / 2 - y * s }; m.fitted = false; m.invalidate(); }, { x, y, mpp, share, real });
   await sleep(400);
 }
 

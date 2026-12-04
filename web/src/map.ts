@@ -113,6 +113,8 @@ export interface GpuLayer {
   prepare(gpu: Gpu, ox: number, oy: number, s: number, d: number, seen: number, w: number, h: number, now: number, waiting: string[], clip?: number[]): void;
   draw(p: Pass): void;
   under(gpu: Gpu, s: number, seen: number): Draw['binds'];
+  /** The period, ms, at which what the layer draws moves in real time (none: it holds still): the map is drawn anew at it (`betweenSoon`). */
+  moving?(): number | null;
 }
 
 /** The format of the textures the map is drawn into below the screen's pixels and for its sharp picture. */
@@ -699,13 +701,16 @@ export class MapView {
     return Math.min(KEYS_MOST, Math.max(1, Math.floor((KEY_BUDGET * between.length()) / Math.max(this.pace.fullMs, 1))));
   }
 
-  /** Draw the next keyframe of the world's blend when its time comes (between.ts `nextKey`): the one timer of every
-   * timed layer. The page is seen. */
+  /** Draw the next keyframe of the world's blend when its time comes (between.ts `nextKey`), or the layer's next step
+   * where it moves in real time (`GpuLayer.moving`: a gait), whichever is sooner: the one timer of every timed layer. The
+   * page is seen and, for the layer's moves, the map is drawn at the screen's own pixels. */
   private betweenSoon(): void {
     clearTimeout(this.keyTimer);
-    if (document.hidden || this.keysFor !== between.frames) return;
-    const next = between.nextKey(this.keyShare);
-    if (next) this.keyTimer = window.setTimeout(() => this.invalidate(), next.wait + 1);
+    if (document.hidden) return;
+    const next = this.keysFor === between.frames ? between.nextKey(this.keyShare) : null;
+    const step = this.pace.share < 1 ? null : this.layer?.moving?.() ?? null;
+    const wait = Math.min(next ? next.wait + 1 : Infinity, step === null ? Infinity : step - (performance.now() % step) + 1);
+    if (wait < Infinity) this.keyTimer = window.setTimeout(() => this.invalidate(), wait);
   }
 
   /** Draw the map again when the flames next move (`FIRE_FPS`), while the world plays, a fire burns in view, the page

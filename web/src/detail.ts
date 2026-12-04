@@ -11,11 +11,11 @@ import { timed } from './cost';
 
 /** The strips' files of each group, in its layers' order (web/textures/strips.json, written by the bake tools,
  * bake/split.py and bake/sprites.cjs, and put in the page by build.mjs). */
-declare const STRIPS: Record<StripGroup, string[]>;
+declare const STRIPS: Partial<Record<StripGroup, string[]>>;
 /** The groups of the strips in their layers' order in the texture array (tex.wgsl's `*_FROM`): the photographs, the
- * ground cover, the fire's, the water's surface and foam, the snags, the rendered models, the heights of those that stand in water, and the trees
- * last (cut-outs). */
-const STRIP_GROUPS = ['ground', 'carpets', 'fire', 'water', 'snags', 'models', 'heights', 'trees'] as const;
+ * ground cover, the fire's, the water's surface and foam, the snags, the rendered models, the heights of those that stand in water, the trees
+ * (cut-outs) and the animals last (none until their sprites are baked, web/textures/bake/animals.cjs). */
+const STRIP_GROUPS = ['ground', 'carpets', 'fire', 'water', 'snags', 'models', 'heights', 'trees', 'animals'] as const;
 type StripGroup = typeof STRIP_GROUPS[number];
 
 /** The side of each layer of the strips' files, texels (tex.wgsl's `*_TEX` and the rest: the photographs, the ground
@@ -78,7 +78,7 @@ const NUMBER_LAYERS: Partial<Record<StripGroup, number>> = { fire: 1, water: Inf
  * order, whether each is the trees' (cut-outs), and how many of its first layers hold numbers (`NUMBER_LAYERS`). */
 function stripFiles(side: number): [string, boolean, number][] {
   const at = (f: string) => (side === PHOTO_SIDE ? f : f.replace(/(\.[a-z]+)$/, `@${side}$1`));
-  return STRIP_GROUPS.flatMap(g => STRIPS[g].map(f => [at(f), g === 'trees', NUMBER_LAYERS[g] ?? 0] as [string, boolean, number]));
+  return STRIP_GROUPS.flatMap(g => (STRIPS[g] ?? []).map(f => [at(f), g === 'trees', NUMBER_LAYERS[g] ?? 0] as [string, boolean, number]));
 }
 
 /** The height of the image in `bytes`, px, read from its head (a PNG's IHDR, a JPEG's start of frame), so the layers

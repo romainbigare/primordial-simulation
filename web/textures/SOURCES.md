@@ -119,6 +119,57 @@ shrunk, sharpened, their light scaled). Drawn by `shaders/lib/snag.wgsl` among t
 | `burned_trunk_lassen` | [Burned tree trunk - Lassen Volcano Park](https://sketchfab.com/3d-models/burned-tree-trunk-lassen-volcano-park-82f510d9e012414d9aa980bf944efc93) | [David Antalek](https://sketchfab.com/David.Antalek) | CC BY 4.0 |
 | `old_burned_tree` | [Old burned tree](https://sketchfab.com/3d-models/old-burned-tree-f15f10996647483185a04926a33758e6) | [Igor Denisov](https://sketchfab.com/Digor) | CC BY 4.0 |
 
+## animals.png
+
+The single animals the map draws among the plants (`shaders/lib/herd_marks.wgsl`): each rendered by `bake/animals.cjs` with
+the plants' camera and light (`bake/sprite.html`: an orthographic camera looking north and 35 degrees down, lit by the sky and
+the sun from the north-west) from a 3D model downloaded from Sketchfab (sketchfab.com) under CC0 or CC BY 4.0; the models
+themselves are not kept in the repository. An animal's cells are its poses (standing, grazing where its model has the pose,
+two to four frames of its walk where it has a walk clip) each in five headings (north, north-east, east, south-east, south;
+the three to the west are those mirrored); a model with no walk clip stands where it is and turns. The cells are 64, 128 or
+256 texels wide by the animal's size, so a layer of 512 x 512 holds 64, 16 or 4 of them; the page's detail array holds
+them after the trees' layers. The list `bake/animals.json` names each animal (the library's name, `web/src/animal-form.ts`),
+its model's file, title, author, licence and source, and its real length.
+`node bake/animals.cjs bake/animals.json MODELS OUT` writes `animals*.png`, `strips.json`, `animals.json` (`textures/`) and
+`animals.wgsl` (`shaders/lib/`) to OUT; `python3 -I bake/sizes.py OUT` makes the smaller sides. An entry of the list is a
+glTF or GLB model (`file`, `forward`, the clips `stand`, `graze`, `walk`) with `name`, `title`, `author`, `licence`, `source`
+and `length_m`, the animal's real length from nose to rump.
+
+| animal | model | author | licence | length |
+|---|---|---|---|---|
+| tortoise | [Tortoise Realistic Stylized Animal Character](https://sketchfab.com/3d-models/tortoise-realistic-stylized-animal-character-f113a5c650364565aa4bc03d7312abc5) | Pigcraft | CC BY 4.0 | 0.35 m |
+| squirrel | [Curious Squirrel](https://sketchfab.com/3d-models/curious-squirrel-0b5e2372910c4bd18e5c2fe2f1ee0b4c) | iRahulRajput | CC BY 4.0 | 0.4 m |
+| rabbit | [Curious Rabbit](https://sketchfab.com/3d-models/curious-rabbit-4c9f0862c7954d25ac8cd13dd37175a2) | iRahulRajput | CC BY 4.0 | 0.45 m |
+| wolf | [Grey Wolf Rebuilt](https://sketchfab.com/3d-models/grey-wolf-rebuilt-c0fd1738fa31413b906e2914f5a332b9) | kenchoo | CC BY 4.0 | 1.4 m |
+| hyena | [Elder Spotted Hyena (Crocuta) - Sculpted, Furry](https://sketchfab.com/3d-models/elder-spotted-hyena-crocuta-sculpted-furry-dc49d898720f4b1297d7ee22452c9452) | Animal Animator | CC BY 4.0 | 1.3 m |
+| gazelle | [Gazella](https://sketchfab.com/3d-models/gazella-b2c70a0821ef4c6ca0c096e33bc97593) | kenchoo | CC BY 4.0 | 1.1 m |
+| roe_deer | [Roe deer](https://sketchfab.com/3d-models/roe-deer-76d164a7136044d4854b3db2e198d70d) | faerbogdan99 | CC BY 4.0 | 1.2 m |
+| fallow_deer | [FREE High quality Red Deer 3D model (animals)](https://sketchfab.com/3d-models/free-high-quality-red-deer-3d-model-animals-7fc717257b5f4c7f9d868c9d973a88e2) | blendertojo | CC BY 4.0 | 1.5 m |
+| white_tail | [Realistic Whitetailed deer / free commercial use](https://sketchfab.com/3d-models/d8192bb6909042a0b8ba08774358a8f1) | avatarka | CC BY 4.0 | 1.7 m |
+| red_deer | [Realistic Animated Elk 3D Model](https://sketchfab.com/3d-models/787834f9caa2474d9f1814b807c072d7) (its materials made metal and rough) | WildMesh_3D | CC BY 4.0 | 2.1 m |
+| ibex | [Alpine ibex Goat 3D Model](https://sketchfab.com/3d-models/alpine-ibex-goat-3d-model-ae0234e8def04ddd807040e6618d105f) | iRahulRajput | CC BY 4.0 | 1.3 m |
+| boar | [Bristled Wild Boar 🐗 3D Model Free](https://sketchfab.com/3d-models/bristled-wild-boar-3d-model-free-1c243598b9e54606a0bf1d8f5bf0a8b1) | iRahulRajput | CC BY 4.0 | 1.5 m |
+| bison | [Bison buffalo](https://sketchfab.com/3d-models/bison-buffalo-317d538305cc4b3e993489edd9d52277) | iRahulRajput | CC BY 4.0 | 3.0 m |
+| wildebeest | [Wildebeest](https://sketchfab.com/3d-models/wildebeest-f01175538f7b4ffe8e2648d772e94c5c) | hendrikReyneke | CC BY 4.0 | 2.1 m |
+| horse | [Akhal-Teke Stallion — Rigged & Animated 3D Model](https://sketchfab.com/3d-models/akhal-teke-stallion-rigged-animated-3d-model-3d6e93ffd4154c308ee2e35cfde3bc42) | Animal Animator | CC BY 4.0 | 2.4 m |
+| grizzly | [Realistic Grizzly Bear - Game Ready Asset](https://sketchfab.com/3d-models/realistic-grizzly-bear-game-ready-asset-4657008bf6004ede9ff8e1f66e0df91f) | 3Dima | CC BY 4.0 | 2.0 m |
+| tiger | [Siberian Tiger - Rigged, Animated, Fur (Amur)](https://sketchfab.com/3d-models/siberian-tiger-rigged-animated-fur-amur-860f119b7a9f485096136789eedee908) | Animal Animator | CC BY 4.0 | 2.5 m |
+| ostrich | [Ostrich](https://sketchfab.com/3d-models/878b929ac77e4af7a5cb068c1a06ee50) | kenchoo | CC BY 4.0 | 1.6 m |
+| giraffe | [Reticulated Giraffe - Rigged & Animated](https://sketchfab.com/3d-models/reticulated-giraffe-rigged-animated-b8a7cf34d2614b8c93e76d5300f9aaaa) | Animal Animator | CC BY 4.0 | 3.2 m |
+| elephant | [African Elephant Bull - Rigged & Animated](https://sketchfab.com/3d-models/african-elephant-bull-rigged-animated-436483857ce84c77bd0f6c76fb3d4d2d) | Animal Animator | CC BY 4.0 | 4.5 m |
+
+The domestic types, the animals people kept for milk, meat, work and eggs (they are drawn as any other animal of the
+library, by their kind's genes):
+
+| animal | model | author | licence | length |
+|---|---|---|---|---|
+| sheep | [Woolly Sheep](https://sketchfab.com/3d-models/woolly-sheep-354e7259470048ab9b29933978c0176c) | iRahulRajput | CC BY 4.0 | 1.2 m |
+| cow | [Realistic Holstein Cow - Game Ready Asset](https://sketchfab.com/3d-models/realistic-holstein-cow-game-ready-asset-0bd2f1c0c79a4b5b9d36e67f0f700c5e) | 3Dima | CC BY 4.0 | 2.3 m |
+| goat | [Realistic Domestic Goat - Curved Horns](https://sketchfab.com/3d-models/f67b3514cb834587ace458ec37c59c1e) | Pigcraft | CC BY 4.0 | 1.1 m |
+| pig | [Domestic Pig - male](https://sketchfab.com/3d-models/3abdf13ff0c341078526d4a4a79560f5) (its colour made lighter) | Noa Seller | CC BY 4.0 | 1.5 m |
+| donkey | [Realistic Animated Donkey 3D Model](https://sketchfab.com/3d-models/2b4086035df94d9e88fd0f18d34b3872) (its materials made metal and rough, its saddle hidden, its colour made lighter) | WildMesh_3D | CC BY 4.0 | 1.5 m |
+| chicken | [Realistic Brown Chicken Hen - Game Ready Asset](https://sketchfab.com/3d-models/realistic-brown-chicken-hen-game-ready-asset-43f9097171404f3cadce8b5fea33ce95) | 3Dima | CC BY 4.0 | 0.4 m |
+
 ## trees.png, models.png and the sprites' table
 
 Sprites rendered from Poly Haven's CC0 3D models (glTF, 1k textures) and from Sketchfab's CC0 and CC BY 4.0 models

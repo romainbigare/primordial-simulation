@@ -3,7 +3,7 @@
 //! results from the instance's memory. One steps the world: `meta` is JSON in the form of a tape's header, `frame` is
 //! the bytes of one tape frame and `table` the cells' table made with it (`tape::Table`), `discharge` what runs through
 //! each of the terrain's samples when it changed enough to show, `things` the list of what lies in the cells of a
-//! window (`tape::things`). The other makes
+//! window (`tape::things`), `takers` the takers of every cell (`tape::herds`). The other makes
 //! the ground's tiles (`ground`, `tile`: `tape::Ground`), which need no world. Either may instead stand on a saved world
 //! the page hands in (`input`): a snapshot of `ew run` (`open_world`, `ground_of_world`).
 
@@ -336,6 +336,7 @@ pub extern "C" fn meta() -> *const u8 {
             "w": g.w, "h": g.h, "cell_m": g.side, "square_depth": g.square_depth(), "globe": g.wrap, "lat_north": w.cfg.lat_north, "lat_south": w.cfg.lat_south,
             "seed": w.seed, "shape": w.terrain.shape, "days_per_year": w.days_per_year(), "layers": layers,
             "tiles": {"size": tape::TILE, "gutter": tape::GUTTER, "depths": [depths.start(), depths.end()], "step_most": tape::STEP_MOST, "along_wrap": tape::ALONG_WRAP_M, "row": tape::ROW, "kind_row": tape::KIND_ROW, "place_row": tape::PLACE_ROW, "dead_row": tape::DEAD_ROW, "walls": walls},
+            "herds": {"cell_words": tape::CELL_WORDS, "slot_words": tape::SLOT_WORDS, "slots": pcore::fauna::FS},
             "samples": {"across": s.across, "down": s.down, "depth": pcore::space::terrain::SAMPLE_DEPTH},
             "laws": {"soil_m": ph.soil_m, "wet_depth": ph.wet_depth, "rooted_from": ph.rooted_from, "channel_width": ph.channel_width, "channel_width_exp": ph.channel_width_exp, "channel_depth": ph.channel_depth, "channel_depth_exp": ph.channel_depth_exp, "line": tape::TYPICAL_RUNOFF * tape::SHOW_M, "line_law": [tape::LINE_PX, tape::LINE_GROW, tape::LINE_MOST], "flood": tape::FLOOD, "station": tape::STATION_EXP},
             "frames": [], "series": {}, "series_units": {}, "events": [], "months": [],
@@ -431,6 +432,13 @@ pub extern "C" fn flood() -> *const u8 {
 #[no_mangle]
 pub extern "C" fn things(x: f64, y: f64, w: f64, h: f64) -> *const u8 {
     let bytes = with(|l| tape::things(&l.world, [x, y, w, h]));
+    give(bytes)
+}
+
+/// The takers of every cell, for the page to draw as herds (`tape::herds`).
+#[no_mangle]
+pub extern "C" fn takers() -> *const u8 {
+    let bytes = with(|l| tape::herds(&l.world));
     give(bytes)
 }
 
