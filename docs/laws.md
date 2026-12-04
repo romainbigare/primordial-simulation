@@ -1359,10 +1359,12 @@ its own mass):
   distribution), T its ground's temperature. A cell
   with no land, or where the kind would find no room (`lodge::seat`), has no weight. The share of members in each cell
   is carried through the hops on the cells reached; a hop whose weight for its length is under `STEP_CUT` is not tried,
-  so a slot none of whose first steps is tried (a small kind) stays, at no cost. A share under `SHARE_LEAST` stays. All
-  is seen as the month started, in a table made once before the cells' month (`fauna::sense`: per cell the takers'
-  mass, the cover's layers as `take::Fodder` and the slots as the slot rule reads them; the ground's temperature, snow and
-  land are read where they are), so a slot sees its neighbours though chunks cannot read each other's cells. The
+  so a slot none of whose first steps is tried (a small kind) stays, at no cost. A share under `SHARE_LEAST` stays, and so does a
+  whole slot when `HOPS` times the most that can leave in the first hop, Σ_k A_k e^(s_k − s_a), is under it (the chain is
+  not run: with `FAITH` most slots stay). All is seen as the month started, in a table made once before the cells' month
+  (`fauna::sense`: per cell the takers' mass and the slots as the slot rule reads them, and the cover's layers as
+  `take::Fodder` for the cells a slot that walks can reach in `HOPS` links; the ground's temperature, snow and land are
+  read where they are), so a slot sees its neighbours though chunks cannot read each other's cells. The
   walk is work: `c_move` (m / `move_ref`)^`move_exp` J per kg and m over the distance each member hops in all, paid with the walk to the liquid
   (`Plan::way`, `burnt`), so unpaid work is `SPENT` deaths. The members then leave after growth: of each group, adults
   and young alike (the newborns of the month stay where they were born), a group under `N_WHOLE` members draws a cell for

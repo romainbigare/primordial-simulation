@@ -1,10 +1,12 @@
 //! What the takers of a cell see of the cells round them while they walk about in a month (laws.md 3b): per cell the
-//! takers' living mass per m² of its land, the cover's layers as far as a mouth's reach finds forage in them (`take::Fodder`)
-//! and its slots as the slot rule reads them (`lodge::Slots`), as the month started. Chunks cannot read each other's
+//! takers' living mass per m² of its land and its slots as the slot rule reads them (`lodge::Slots`), and, for the cells
+//! a slot that walks can reach, the cover's layers as far as a mouth's reach finds forage in them (`take::Fodder`), as the
+//! month started. Chunks cannot read each other's
 //! cells, so this table, built once before life's month where takers live (`sense`) and read only while it runs, is how
 //! a slot sees its neighbours. The ground's temperature, its snow and its land are read where they already are
 //! (`contract::place`, `contract::land`). It is built again each month and not saved.
 
+use super::hop;
 use super::lodge::Slots;
 use super::take::{self, Fodder, Found};
 use super::{mm, Fauna};
@@ -44,13 +46,15 @@ impl Sense {
 }
 
 /// What the takers see of every cell at the start of life's month (`Sense`), on the pool: the cells that hold land show
-/// their cover, and every cell its takers' mass and its slots. None where life has no parts for takers.
+/// their cover if a slot that walks can reach them (`reached`), and every cell its takers' mass and its slots. None where life has no parts for takers.
 pub fn sense(w: &mut World) {
     let Some(p) = Parts::of(&w.chem) else { return };
     let (n, mm) = (w.mesh.cells().n(), mm(&w.chem, &p));
+    let reach = reached(w);
     let seen = |i: usize| {
         let (cell, land) = (&w.life.cells[i], contract::land(w, i));
-        let (fodder, kg) = if land > 0.0 { (take::layers(w, i, cell).iter().map(Found::fodder).collect(), living(&cell.fauna, &mm) / land) } else { (Vec::new(), 0.0) };
+        let kg = if land > 0.0 { living(&cell.fauna, &mm) / land } else { 0.0 };
+        let fodder = if land > 0.0 && reach[i] { take::layers(w, i, cell).iter().map(Found::fodder).collect() } else { Vec::new() };
         (kg, fodder, Slots::of(&cell.fauna))
     };
     let all: Vec<(f64, Vec<Fodder>, Slots)> = crate::par::map_n(n, crate::par::UNCOUNTED, seen);
@@ -63,6 +67,18 @@ pub fn sense(w: &mut World) {
     }
     table.start.push(table.fodder.len() as u32);
     w.life.sense = table;
+}
+
+/// The cells a slot that walks (`hop::walks`) can reach in a month: its own and those within `hop::HOPS` links of it. The
+/// cover of the others is not looked at: no hop of the month ends there.
+fn reached(w: &World) -> Vec<bool> {
+    let cells = w.mesh.cells();
+    let mut at: Vec<bool> = (0..cells.n()).map(|i| w.life.cells[i].fauna.held().any(|x| hop::walks(w, i, &w.life.cells[i].fauna.genes[x]))).collect();
+    for _ in 0..hop::HOPS {
+        let now = at.clone();
+        (0..cells.n()).filter(|&c| now[c]).for_each(|c| cells.around(c).1.iter().for_each(|&k| at[k as usize] = true));
+    }
+    at
 }
 
 /// The living mass of all the takers of `f`, kg (parts' molar masses `mm`).

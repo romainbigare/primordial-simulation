@@ -11,7 +11,6 @@ use super::body::Body;
 use super::{CROWD, FAITH, FORAGE, NG, ROAM, WARM};
 use crate::contract;
 use crate::World;
-use std::collections::BTreeMap;
 
 /// The hops of a member in a month: its wandering of 10^`ROAM` m a month is `HOPS` steps of a spread 1 / √`HOPS` of it,
 /// so the month's spread does not depend on how many (a rule of the model).
@@ -49,8 +48,8 @@ struct Taste<'a> {
     own: f64,
     /// The cell the member began the month in, which its `FAITH` favours at every hop
     start: u32,
-    /// The worth of each cell looked at (`worth`): none where the kind could not stand in it
-    seen: BTreeMap<u32, Option<f64>>,
+    /// The worth of each cell looked at (`worth`), by cell: none where the kind could not stand in it
+    seen: Vec<(u32, Option<f64>)>,
 }
 
 impl Taste<'_> {
@@ -60,9 +59,10 @@ impl Taste<'_> {
     /// ground's temperature over `WARM_STEP`, plus `FAITH` if it is the cell the member began the month in. None where it has no land, or the kind would find no room (`lodge::seat`),
     /// so no weight.
     fn worth(&mut self, c: u32) -> Option<f64> {
-        if let Some(&s) = self.seen.get(&c) {
-            return s;
-        }
+        let at = match self.seen.binary_search_by_key(&c, |x| x.0) {
+            Ok(k) => return self.seen[k].1,
+            Err(k) => k,
+        };
         let (w, i, sense) = (self.w, c as usize, &self.w.life.sense);
         let (land, place) = (contract::land(w, i), contract::place(w, i));
         let room = seat(w.cfg.phys.alike, sense.slots(i), (self.genes, self.root), &[]).is_some();
@@ -71,48 +71,84 @@ impl Taste<'_> {
             let g = |k: usize| self.genes[k] as f64;
             g(FORAGE) * (forage + FORAGE_LEAST).ln() + g(CROWD) * (sense.crowd(i) + if c == self.start { 0.0 } else { self.own }).ln() + g(WARM) * place.t / WARM_STEP + if c == self.start { g(FAITH) } else { 0.0 }
         });
-        self.seen.insert(c, s);
+        self.seen.insert(at, (c, s));
         s
     }
+}
+
+/// The spread of a hop: 2 σ², m², σ = 10^`ROAM` / √`HOPS`.
+struct Spread(f64);
+
+impl Spread {
+    fn of(genes: &[f32; NG]) -> Spread {
+        Spread(2.0 * (10f64.powf(genes[ROAM] as f64) / (HOPS as f64).sqrt()).powi(2))
+    }
+    /// The log of the weight of a step of `d` m for its length: its Gaussian, under 0.
+    fn cost(&self, d: f64) -> f64 {
+        d * d / self.0
+    }
+    /// Whether a step of `d` m is tried (`STEP_CUT`).
+    fn tried(&self, d: f64) -> bool {
+        self.cost(d) <= -STEP_CUT.ln()
+    }
+}
+
+/// Whether the members of a slot of genes `genes` in cell `i` try a step to any of its neighbours (`STEP_CUT`): a slot
+/// that does not stays, at no cost.
+pub(super) fn walks(w: &World, i: usize, genes: &[f32; NG]) -> bool {
+    let (cells, spread) = (w.mesh.cells(), Spread::of(genes));
+    cells.around(i).0.iter().any(|&l| spread.tried(cells.dist()[l as usize]))
+}
+
+/// What a member of cell `a` may do, in a hop: stay (a step of no length), or step to a neighbour that is tried and
+/// has a weight: the cell, the step, m, and the log of its weight (its worth less the cost of the step).
+fn options(taste: &mut Taste, a: u32, spread: &Spread) -> Vec<(u32, f64, f64)> {
+    let cells = taste.w.mesh.cells();
+    let (links, around) = cells.around(a as usize);
+    let mut may: Vec<(u32, f64, f64)> = taste.worth(a).map(|s| (a, 0.0, s)).into_iter().collect();
+    for (&l, &c) in links.iter().zip(around) {
+        let d = cells.dist()[l as usize];
+        if let Some(s) = spread.tried(d).then(|| taste.worth(c)).flatten() {
+            may.push((c, d, s - spread.cost(d)));
+        }
+    }
+    may
 }
 
 /// Where the members of a slot of cell `i`, of genes `genes` and starting kind `root`, of body `body`, walk in a month:
 /// from cell a, in each hop, to the cell k the share A_k e^s_k and stays the share e^s_a, over the sum of what it may do
 /// (s the worth of a cell, `Taste::worth`; A_k = exp(−d²/(2 σ²)) for the distance d between the centres of the cells and
-/// σ = 10^`ROAM` / √`HOPS`, the spread of a hop). The share of members in each cell is iterated `HOPS` times on the cells
-/// they reach; the distance walked is the share that moves times the step, summed over the hops. A share under
-/// `SHARE_LEAST` of the members stays in its cell. None of the first steps tried (`STEP_CUT`) means all stay, and so does a
-/// life with no table of the cells' view.
+/// σ the spread of a hop, `Spread`). The share of members in each cell is iterated `HOPS` times on the cells they reach;
+/// the distance walked is the share that moves times the step, summed over the hops. A share under `SHARE_LEAST` of the
+/// members stays in its cell. So does the whole slot when the share that can leave is under it at the first hop: at most
+/// Σ_k A_k e^(s_k − s_a) of the members leave their cell in a hop, and `HOPS` hops at most `HOPS` times that (a bound
+/// that saves the chain: with `FAITH` most slots do not walk). None of the first steps tried (`STEP_CUT`) means all
+/// stay, and so does a life with no table of the cells' view.
 pub(super) fn plan(w: &World, i: usize, (genes, root): (&[f32; NG], u32), (body, own): (&Body, f64)) -> Hops {
-    let cells = w.mesh.cells();
-    let two_sigma_sq = 2.0 * (10f64.powf(genes[ROAM] as f64) / (HOPS as f64).sqrt()).powi(2);
-    let tried = |d: f64| d * d / two_sigma_sq <= -STEP_CUT.ln();
-    let links = cells.around(i).0;
-    if !w.life.sense.sees(i) || !links.iter().any(|&l| tried(cells.dist()[l as usize])) {
+    if !w.life.sense.sees(i) || !walks(w, i, genes) {
         return Hops::default();
     }
-    let mut taste = Taste { w, genes, root, body, own, start: i as u32, seen: BTreeMap::new() };
-    let (mut at, mut walked) = (BTreeMap::from([(i as u32, 1.0)]), 0.0);
+    let spread = Spread::of(genes);
+    let mut taste = Taste { w, genes, root, body, own, start: i as u32, seen: Vec::new() };
+    if let Some(here) = taste.worth(i as u32) {
+        let leaving: f64 = options(&mut taste, i as u32, &spread).iter().filter(|m| m.1 > 0.0).map(|m| (m.2 - here).exp()).sum();
+        if HOPS as f64 * leaving < SHARE_LEAST {
+            return Hops::default();
+        }
+    }
+    let (mut at, mut walked) = (vec![(i as u32, 1.0)], 0.0);
     for _ in 0..HOPS {
-        let mut next: BTreeMap<u32, f64> = BTreeMap::new();
-        for (&a, &share) in &at {
-            let (links, around) = cells.around(a as usize);
-            // What a member of cell a may do: stay (a step of no length), or step to a neighbour: the cell, the step, m, and the log of its weight.
-            let mut may: Vec<(u32, f64, f64)> = taste.worth(a).map(|s| (a, 0.0, s)).into_iter().collect();
-            for (&l, &c) in links.iter().zip(around) {
-                let d = cells.dist()[l as usize];
-                if let Some(s) = tried(d).then(|| taste.worth(c)).flatten() {
-                    may.push((c, d, s - d * d / two_sigma_sq));
-                }
-            }
+        let mut next: Vec<(u32, f64)> = Vec::new();
+        for &(a, share) in &at {
+            let may = options(&mut taste, a, &spread);
             let most = may.iter().map(|m| m.2).fold(f64::NEG_INFINITY, f64::max);
             let total: f64 = may.iter().map(|m| (m.2 - most).exp()).sum();
             if may.is_empty() {
-                *next.entry(a).or_default() += share;
+                share_in(&mut next, a, share);
             }
             for &(c, d, s) in &may {
                 let moved = share * (s - most).exp() / total;
-                *next.entry(c).or_default() += moved;
+                share_in(&mut next, c, moved);
                 walked += moved * d;
             }
         }
@@ -120,4 +156,13 @@ pub(super) fn plan(w: &World, i: usize, (genes, root): (&[f32; NG], u32), (body,
     }
     let to = at.into_iter().filter(|&(c, share)| c != i as u32 && share >= SHARE_LEAST).collect();
     Hops { to, walked }
+}
+
+/// Adds `share` to the share of cell `c` in `shares`, which stays sorted by cell (the cells reached are few: at most a
+/// few dozen).
+fn share_in(shares: &mut Vec<(u32, f64)>, c: u32, share: f64) {
+    match shares.binary_search_by_key(&c, |x| x.0) {
+        Ok(k) => shares[k].1 += share,
+        Err(k) => shares.insert(k, (c, share)),
+    }
 }
