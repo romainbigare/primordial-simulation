@@ -155,8 +155,9 @@ export class CoverMarks {
     this.kept = { key, detail, decided: { ...Object.fromEntries(MARK_BINDINGS.map((b, word) => [b, this.marksTex[word]])), [REACH_BINDING]: this.reachTex! } };
   }
 
-  /** Draw marks `m` in pass `p` on `gpu`, as decided before the pass (`prepare`). */
-  draw(p: Pass, m: Marks): void {
-    if (this.decided) p.draw('cover', { rect: m.rect, binds: this.decided }, true);
+  /** Draw marks `m` in pass `p` on `gpu`, as decided before the pass (`prepare`), with the bindings `animals` the animals among
+   * them are read by. */
+  draw(p: Pass, m: Marks, animals?: Draw['binds']): void {
+    if (this.decided) p.draw('cover', { rect: m.rect, binds: { ...this.decided, ...animals } }, true);
   }
 }

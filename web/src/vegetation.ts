@@ -26,6 +26,8 @@ export class Vegetation implements GpuLayer {
   private mapH = 0;
   /** The live map, whose laws mask each mark at its foot (none: a tape's map, no cover drawn over it). */
   land: Land | null = null;
+  /** The animals the marks are drawn among (creatures.ts): their bindings go to the cover's draw. */
+  animals: { binds(): Draw['binds'] } | null = null;
   /** The draw of the marks `prepare` decided last (none: no cover drawn). */
   private drawn: Marks | null = null;
 
@@ -75,6 +77,6 @@ export class Vegetation implements GpuLayer {
 
   /** Draw the cover in pass `p`, as `prepare` decided it. */
   draw(p: Pass): void {
-    if (this.drawn) this.marks.draw(p, this.drawn);
+    if (this.drawn) this.marks.draw(p, this.drawn, this.animals?.binds());
   }
 }

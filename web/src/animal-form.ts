@@ -1,4 +1,4 @@
-// Which real animal a kind of taker is drawn as (web/shaders/herds.wgsl draws its sprite): a rule from its kind's genes and
+// Which real animal a kind of taker is drawn as (web/shaders/lib/herd_marks.wgsl draws its sprite): a rule from its kind's genes and
 // its members' mass alone (tape/src/herds.rs), as a tree's crown form is from its kind's genes (form.ts), the one place
 // the animal is chosen. Each animal of the library (`LIBRARY`) scores the numbers that favour it, the departure of each from
 // its own anchor over a span; the best score wins, as surely as it leads the next (`ANIMAL_SURE`): that share of the
@@ -23,15 +23,30 @@ interface Anchor { name: string; kg: number; feed_m: number; keep: number; coat:
 /** The library, by mass (docs/numbers.md "The animals"). Masses are adult means of the species named (Jones and others 2009,
  * PanTHERIA); the rest is from field guides (from memory). */
 export const LIBRARY: Anchor[] = [
-  { name: 'tortoise', kg: 1.5, feed_m: 0.05, keep: 285, coat: 0.0, fibre: 0.3 },
+  { name: 'tortoise', kg: 2, feed_m: 0.05, keep: 285, coat: 0.0, fibre: 0.3 },
+  { name: 'squirrel', kg: 0.4, feed_m: 1.5, keep: 311, coat: 0.4, fibre: -0.6 },
+  { name: 'rabbit', kg: 2, feed_m: 0.1, keep: 311, coat: 0.5, fibre: 0.2 },
+  { name: 'wolf', kg: 35, feed_m: 0.3, keep: 311, coat: 0.7, fibre: -0.8 },
   { name: 'hyena', kg: 60, feed_m: 0.3, keep: 311, coat: 0.4, fibre: -0.6 },
-  { name: 'roe_deer', kg: 24, feed_m: 0.6, keep: 311, coat: 0.5, fibre: -0.3 },
   { name: 'gazelle', kg: 25, feed_m: 0.4, keep: 311, coat: 0.2, fibre: -0.2 },
-  { name: 'panda', kg: 110, feed_m: 0.3, keep: 310, coat: 0.9, fibre: -0.4 },
-  { name: 'tiger', kg: 190, feed_m: 0.3, keep: 311, coat: 0.6, fibre: -0.7 },
-  { name: 'bear', kg: 200, feed_m: 0.3, keep: 310, coat: 0.8, fibre: -0.6 },
+  { name: 'roe_deer', kg: 24, feed_m: 0.6, keep: 311, coat: 0.5, fibre: -0.3 },
+  { name: 'fallow_deer', kg: 70, feed_m: 0.5, keep: 311, coat: 0.5, fibre: 0.0 },
+  { name: 'white_tail', kg: 90, feed_m: 0.7, keep: 311, coat: 0.5, fibre: -0.2 },
+  { name: 'red_deer', kg: 180, feed_m: 0.6, keep: 311, coat: 0.6, fibre: 0.1 },
+  { name: 'sheep', kg: 60, feed_m: 0.15, keep: 311, coat: 0.9, fibre: 0.4 },
+  { name: 'ibex', kg: 80, feed_m: 0.5, keep: 311, coat: 0.8, fibre: 0.2 },
+  { name: 'boar', kg: 100, feed_m: 0.1, keep: 311, coat: 0.5, fibre: -0.5 },
+  { name: 'cow', kg: 600, feed_m: 0.15, keep: 311, coat: 0.4, fibre: 0.5 },
+  { name: 'bison', kg: 700, feed_m: 0.2, keep: 311, coat: 0.9, fibre: 0.4 },
   { name: 'wildebeest', kg: 200, feed_m: 0.25, keep: 311, coat: 0.3, fibre: 0.3 },
   { name: 'horse', kg: 300, feed_m: 0.3, keep: 311, coat: 0.5, fibre: 0.3 },
+  { name: 'grizzly', kg: 250, feed_m: 0.3, keep: 310, coat: 0.8, fibre: -0.6 },
+  { name: 'tiger', kg: 190, feed_m: 0.3, keep: 311, coat: 0.6, fibre: -0.7 },
+  { name: 'goat', kg: 50, feed_m: 0.6, keep: 311, coat: 0.7, fibre: 0.3 },
+  { name: 'pig', kg: 120, feed_m: 0.05, keep: 311, coat: 0.3, fibre: -0.4 },
+  { name: 'donkey', kg: 200, feed_m: 0.3, keep: 311, coat: 0.4, fibre: 0.4 },
+  { name: 'chicken', kg: 2.5, feed_m: 0.05, keep: 314, coat: 0.4, fibre: -0.3 },
+  { name: 'ostrich', kg: 110, feed_m: 0.5, keep: 313, coat: 0.1, fibre: 0.0 },
   { name: 'giraffe', kg: 1100, feed_m: 3.5, keep: 311, coat: 0.1, fibre: -0.2 },
   { name: 'elephant', kg: 3500, feed_m: 2.0, keep: 311, coat: 0.0, fibre: 0.3 },
 ];

@@ -89,7 +89,8 @@ fire.played = begun => { if (!begun) repaint(); map.forgetAround(); };
 const vegetation = new Vegetation(fire);
 /** The animals over it (the takers of the core's frames). */
 const creatures = new Creatures();
-map.layer = new Layers([vegetation, creatures]);
+vegetation.animals = creatures;
+map.layer = new Layers([creatures, vegetation]);
 /** God mode: the tools that edit the live world (live world only), shown while the god button is pressed. */
 const front = new FireFront(fire);
 const god = new God({

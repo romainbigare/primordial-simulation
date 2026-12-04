@@ -123,7 +123,7 @@ const SNAGS_FROM = WATER_FROM + 2;
 // water four to a layer from `HEIGHTS_FROM` on (heights.png, heights.wgsl).
 const MODELS_FROM = SNAGS_FROM + SNAG_LAYERS; const HEIGHTS_FROM = MODELS_FROM + MODEL_LAYERS; const TREES_FROM = HEIGHTS_FROM + HEIGHT_LAYERS;
 // The animals' sprites (web/textures/animals.png, after the trees': their table in animals.wgsl, which the bake tool writes):
-// `ANIMAL_FRAMES` cells to an animal, four to a layer, from `ANIMALS_FROM` on (herds.wgsl draws them).
+// `ANIMAL_LAYERS` layers from `ANIMALS_FROM` on (lib/herd_marks.wgsl draws them).
 const ANIMALS_FROM = TREES_FROM + TREES;
 // The mean lightness of the grass tufts' blades (linear).
 const TUFT_MEAN = 0.048;

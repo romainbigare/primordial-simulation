@@ -1,5 +1,5 @@
 // The takers of a world's cells as the page holds them (wasm/src/lib.rs `takers`, tape/src/herds.rs), and the table the GPU
-// draws herds from (web/shaders/herds.wgsl): between two frames each slot of takers of each square holds its members
+// draws herds from (web/shaders/lib/herd_marks.wgsl): between two frames each slot of takers of each square holds its members
 // before and after, whole, and the page draws each member born or dying at its own moment in between.
 import { Genes, Pick, lengthOf, pickOf } from './animal-form';
 
@@ -31,13 +31,13 @@ export function readTakers(bytes: Uint8Array, words: Words): TakerCell[] {
   return cells;
 }
 
-/** The sites on a square's side that a herd's place is one of (herds.wgsl `herd_at`; a power of two). */
+/** The sites on a square's side that a herd's place is one of (lib/herd_marks.wgsl `herd_at`; a power of two). */
 export const SITES_SIDE = 64;
 /** The members a herd holds at least, and the sizes it grows through (doubling) as a slot's members outnumber the herds
- * a square's sites hold for it, `SITES_SIDE`² / slots; and the most (herds.wgsl `MEMBERS_MOST`). */
+ * a square's sites hold for it, `SITES_SIDE`² / slots; and the most (lib/herd_marks.wgsl `MEMBERS_MOST`). */
 const HERD_SIZE = 12, HERD_SIZE_MOST = 96;
-/** The texels a slot takes in the table, side by side (herds.wgsl `SLOT_TEXELS`), and the numbers a texel holds. */
-export const SLOT_TEXELS = 4;
+/** The texels a slot takes in the table, side by side (lib/herd_marks.wgsl `SLOT_TEXELS`), and the numbers a texel holds. */
+export const SLOT_TEXELS = 3;
 const TEXEL = 4;
 
 /** The share of the members of a slot of `n` whole members that stand in square `j` of the `q` squares of its cell:
@@ -62,8 +62,8 @@ function lookOf(a: TakerSlot | undefined, b: TakerSlot | undefined): { pick: Pic
 /** The share of an adult's mass a young member weighs, where one of the two groups holds none to say. */
 const YOUNG_MASS_SHARE = 0.1;
 
-/** The table of slots (herds.wgsl `slot_of`) for the squares `w` x `h` of a map that holds `slots` slots a square: a
- * texture `w` x `SLOT_TEXELS` texels wide and `h` x `slots` high of four-number texels, row by row. Of each slot (a slot
+/** The table of slots for the squares `w` x `h` of a map that holds `slots` slots a square: `w` x `SLOT_TEXELS` texels wide and
+ * `h` x `slots` high of four-number texels, row by row. Of each slot (a slot
  * that changed its kind in the gap takes a place of its own): its members before and after, whole, and the share of them
  * young; the body length of an adult and a young member (`lengthOf`), m, and the members of its herds; the animals its
  * members are drawn as, their first, their second and the share drawn as the first (`pickOf`; -1 where none is baked);
@@ -98,10 +98,31 @@ export function slotTable(before: TakerCell[] | null, after: TakerCell[], w: num
         const was = split(members(p), squares, j), is = split(members(q), squares, j);
         const at = ((sy * slots + row) * w + sx) * SLOT_TEXELS * TEXEL;
         out.set([was, is, Number.isNaN(yBefore) ? yAfter : yBefore, Number.isNaN(yAfter) ? yBefore : yAfter], at);
-        out.set([look.adult, look.young, herdSize(Math.max(was, is), herds), 0], at + TEXEL);
-        out.set(look.pick ? [look.pick.first, look.pick.second, look.pick.share, 0] : [-1, -1, 1, 0], at + 2 * TEXEL);
-        out.set(look.pick ? [...look.pick.shapes, 0, 0] : [1, 1, 0, 0], at + 3 * TEXEL);
+        const [shape0, shape1] = look.pick ? look.pick.shapes : [1, 1];
+        out.set([look.adult, look.young, herdSize(Math.max(was, is), herds), shape0], at + TEXEL);
+        out.set(look.pick ? [look.pick.first, look.pick.second, look.pick.share, shape1] : [-1, -1, 1, shape1], at + 2 * TEXEL);
       }
+    }
+  }
+  return out;
+}
+
+/** The slots a square holds, as the core says (`meta`'s `herds.slots`; lib/herd_marks.wgsl `SLOTS`). */
+export const SLOTS = 8;
+
+/** The squares across and down the window of squares the GPU holds the takers of (lib/herd_marks.wgsl `WINDOW`). */
+export const WINDOW = 6;
+
+/** The slots of the squares of the window whose first column and row are `x0`, `y0`, from the table `table` of a map `w` squares across
+ * that holds `slots` slots a square (`slotTable`): a square after another row by row, in each its slots, in each its texels
+ * (none for a square off the map, `rows` squares down). */
+export function windowOf(table: Float32Array, w: number, rows: number, slots: number, x0: number, y0: number): Float32Array {
+  const out = new Float32Array(WINDOW * WINDOW * slots * SLOT_TEXELS * TEXEL), row = SLOT_TEXELS * TEXEL;
+  for (let j = 0; j < WINDOW; j++) {
+    for (let i = 0; i < WINDOW; i++) {
+      const sx = x0 + i, sy = y0 + j;
+      if (sx < 0 || sy < 0 || sx >= w || sy >= rows) continue;
+      for (let r = 0; r < slots; r++) out.set(table.subarray(((sy * slots + r) * w + sx) * row, ((sy * slots + r) * w + sx + 1) * row), ((j * WINDOW + i) * slots + r) * row);
     }
   }
   return out;

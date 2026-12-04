@@ -1,17 +1,18 @@
 // The animals of the live map (handover 10.4): the takers of each square as the core's frames bring them (herds.ts), drawn by
-// the GPU over the map at every frame (web/shaders/herds.wgsl): far away not at all, then each herd as a soft patch, then
-// single animals, sprites of real animals (web/textures/bake/animals.cjs) that walk and graze in their shadows. Two
+// the GPU among the plants' marks at every frame (web/shaders/lib/herd_marks.wgsl, drawn by cover.wgsl): far away not at
+// all, then single animals, sprites of real animals (web/textures/bake/animals.cjs) seen as the plants are, that walk and
+// graze in their shadows, behind the crowns south of them and in front of those north. Two
 // clocks drive them and the page never makes either: the world's time and the share of the gap between the frame before
 // and the frame now that has passed (where a member's birth or death stands, and where a herd has drifted to), and the
 // page's real time (the gait and the small moves, so a slow world still shows walking legs); both come from `clocks`.
 // The layer keeps no timer: the map asks `wantsRedraw` when it schedules the redraws of a blend, and draws as often as
 // the gait needs (`GAIT_HZ`).
 import { World } from './data';
-import { Draw, Gpu, Pass, Texture, Uniforms, notMade } from './gpu';
+import { Draw, Gpu, Pass, Uniforms } from './gpu';
 import { groundDetail } from './detail';
 import type { GpuLayer } from './map';
 import type { Land } from './land';
-import { SITES_SIDE, SLOT_TEXELS, TakerCell, readTakers, slotTable } from './herds';
+import { SITES_SIDE, SLOTS, SLOT_TEXELS, TakerCell, WINDOW, readTakers, slotTable, windowOf } from './herds';
 import { baked, lengthOf } from './animal-form';
 
 /** The clocks that move what is drawn at the moment it is drawn: the share of the gap between the frame before and
@@ -31,6 +32,10 @@ export const GAIT_HZ = 10;
  * (swarm.wgsl `ONE_BY_ONE_PX`); under that it melts into its herd's patch, which does not move at the page's pace. */
 const SINGLE_FROM_PX = 1.2;
 
+/** The four-wide members of the animals' uniforms before the takers' slots (lib/herd_marks.wgsl `Herds`), and all of them. */
+const HEAD_VEC4S = 5;
+const UNIFORM_VEC4S = HEAD_VEC4S + WINDOW * WINDOW * SLOTS * SLOT_TEXELS;
+
 /** The animals over the live map: what it reads (`set`), drawn by the GPU at every frame. */
 export class Creatures implements GpuLayer {
   /** The live map, whose ground the animals stand on (none: a tape's map, no animal drawn). */
@@ -44,10 +49,12 @@ export class Creatures implements GpuLayer {
   private before: TakerCell[] | null = null;
   private after: TakerCell[] = [];
   private source: Uint8Array | null = null;
-  private table: Texture | null = null;
+  private table: Float32Array | null = null;
   private due = false;
-  /** The draw `prepare` decided (none: nothing is drawn), and whether takers stand in the view. */
-  private drawn: { rect: number[]; binds: Draw['binds'] } | null = null;
+  /** The bindings the cover's draw reads the animals by, as `prepare` decided (blank ones where no animal is drawn), and the
+   * blank ones. */
+  private seen: Draw['binds'] = {};
+  private blank: Draw['binds'] | null = null;
   private inView = false;
   /** Whether a pixel of the last view takes so little that animals stand on their own in it. */
   private near = false;
@@ -65,19 +72,20 @@ export class Creatures implements GpuLayer {
     this.due = true;
   }
 
-  /** Send what waits to the GPU. */
-  private upload(gpu: Gpu, w: World): void {
-    const m = w.meta, slots = m.herds!.slots, width = m.w * SLOT_TEXELS, height = m.h * slots;
-    if (this.table && (this.table.w !== width || this.table.h !== height)) { gpu.drop(this.table); this.table = null; this.due = true; }
-    this.table ??= gpu.texture('herds', width, height, 'rgba32float');
-    if (this.due) { gpu.write(this.table, slotTable(this.before, this.after, m.w, m.h, slots)); this.due = false; }
+  /** Make the table of slots of the takers, as they are now (`slotTable`). */
+  private upload(w: World): void {
+    if (!this.due && this.table) return;
+    const m = w.meta;
+    this.table = slotTable(this.before, this.after, m.w, m.h, m.herds!.slots);
+    this.due = false;
   }
 
   /** Decide the draw of the animals on a map whose corner is at (ox, oy) and whose square takes `s` css px, `d` px of the
    * target and `seen` px of the screen a css px, in a view `W` x `H` css px of which only the part `clip` of the target
-   * (x, y, w, h px) is drawn where given, adding to `waiting` the programs it goes without. */
-  prepare(gpu: Gpu, ox: number, oy: number, s: number, d: number, seen: number, W: number, H: number, _now: number, waiting: string[], clip?: number[]): void {
-    this.drawn = null; this.inView = false; this.near = false;
+   * (x, y, w, h px) is drawn where given, . */
+  prepare(gpu: Gpu, ox: number, oy: number, s: number, d: number, seen: number, W: number, H: number, _now: number, _waiting: string[], clip?: number[]): void {
+    this.seen = this.blank ??= { 3: new Uniforms(UNIFORM_VEC4S).buffer };
+    this.inView = false; this.near = false;
     const w = this.world, laws = this.land?.lawBinds(gpu);
     if (!w || !laws || !this.source) return;
     const m = w.meta, mpp = m.cell_m / s;
@@ -94,28 +102,30 @@ export class Creatures implements GpuLayer {
     this.inView = longest > 0;
     if (!this.inView) return;
     this.near = baked() > 0 && longest >= SINGLE_FROM_PX * mpp / seen;
-    const missing = notMade(gpu, ['herds']);
-    waiting.push(...missing);
-    if (missing.length) return;
-    this.upload(gpu, w);
+    // The squares the draw covers are the window of the squares whose takers it holds (a view of more draws none).
+    const span = [x0, x1, y0, y1].map((v, i) => Math.floor(((v / d - (i < 2 ? ox : oy)) * mpp) / m.cell_m - (i % 2 ? 1e-9 : 0)));
+    if (span[1] - span[0] >= WINDOW || span[3] - span[2] >= WINDOW) return;
+    this.upload(w);
     const site = m.cell_m / SITES_SIDE;
     // The draw's corner as a site cell and the metres into it, in double precision, so the GPU's single precision only counts
     // metres inside a site cell.
     const at = [(x0 / d - ox) * mpp, (y0 / d - oy) * mpp], whole = at.map(v => Math.floor(v / site)), into = at.map((v, i) => v - whole[i] * site);
     const clocks = this.clocks(), detail = groundDetail(gpu);
-    const u = new Uniforms(4).vec4(into[0], into[1], mpp / d, mpp / seen).ivec4(whole[0], whole[1], m.w, m.h)
-      .vec4(m.cell_m, SITES_SIDE, this.land!.slopeRead(), ANIMAL_ALPHA).vec4(clocks.share, clocks.world, clocks.real, detail.w > 1 && baked() > 0 ? 1 : 0);
-    this.drawn = { rect: [x0, y0, x1 - x0, y1 - y0], binds: { ...laws, 1: u.buffer, 2: this.table!, 20: detail, 21: 'tile' } };
+    const u = new Uniforms(UNIFORM_VEC4S).vec4(into[0], into[1], mpp / d, mpp / seen).ivec4(whole[0], whole[1], m.w, m.h)
+      .vec4(m.cell_m, SITES_SIDE, this.land!.slopeRead(), ANIMAL_ALPHA).vec4(clocks.share, clocks.world, clocks.real, detail.w > 1 && baked() > 0 ? 1 : 0).ivec4(span[0], span[2]);
+    new Float32Array(u.buffer, 16 * HEAD_VEC4S).set(windowOf(this.table!, m.w, m.h, m.herds!.slots, span[0], span[2]));
+    this.seen = { 3: u.buffer };
   }
 
-  /** Draw the animals in pass `p`, as `prepare` decided. */
-  draw(p: Pass): void {
-    if (this.drawn) p.draw('herds', { rect: this.drawn.rect, binds: this.drawn.binds }, true);
-  }
+  /** The bindings the cover's draw reads the animals by (vegetation.ts). */
+  binds(): Draw['binds'] { return this.seen; }
+
+  /** The animals draw nothing of their own: the cover draws them (`binds`). */
+  draw(_p: Pass): void {}
 
   /** The animals draw nothing into the ground's own draw. */
   under(): Draw['binds'] { return {}; }
 
   /** Whether the map must be drawn anew for the animals' gait (`GAIT_HZ`): some stand on their own in view. */
-  wantsRedraw(): boolean { return this.drawn !== null && this.near; }
+  wantsRedraw(): boolean { return this.near; }
 }
