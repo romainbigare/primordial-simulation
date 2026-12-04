@@ -231,14 +231,14 @@ const REED_HERBS = 0.1;
 // longer shadow, the cattails as many as the liquid stands deep over their ground, to all of them from `CATTAIL_M`
 // (cattails hold the flooded shallows, reeds the margin above them: from memory); rushes and sedges in cells
 // `RUSH_CELL_M` m wide on soaked ground off the water's edge; both on `REED_STANDS` of a clump's cells (so their stems
-// stand apart), in clumps with a sharp edge over noise `REED_CLUMP_M` across, about `REED_CLUMPS` of the ground they
+// stand apart), in clumps with a soft edge over noise `REED_CLUMP_M` across, about `REED_CLUMPS` of the ground they
 // hold (tall marsh grasses grow 1.5 to 3 m tall in clonal clumps, rushes and sedges 0.5 to 1.5 m: from memory).
 struct Tufts { first: i32, n: i32, other: vec2i, others: f32, cell_m: f32, covers: f32, aspect: f32, south: i32, k: i32, shadow: vec3f }
 const TUFT_CELL_M = 0.08; const TUFT_COVERS = 0.14; const TUFT_ASPECT = 0.81; const TUFT_SOUTH = 2; const TUFT_SHADOW = vec3f(0.3, 0.25, 1.0);
 const REED_CELL_M = 0.9; const REED_SOUTH = 6; const REED_SHADOW = vec3f(0.4, 0.5, 1.3); const CATTAIL_M = 0.3;
 const REED_STRAW = vec3f(0.42, 0.38, 0.17); const REED_STEM = 0.8;
 const RUSH_CELL_M = 0.2; const RUSH_SOUTH = 7; const RUSH_SHADOW = vec3f(0.35, 0.4, 1.2);
-const REED_CLUMP_M = 2.5; const REED_CLUMPS = 0.4; const REED_CLUMP_EDGE = 0.1; const REED_STANDS = 0.5;
+const REED_CLUMP_M = 2.5; const REED_CLUMPS = 0.4; const REED_CLUMP_EDGE = 0.25; const REED_STANDS = 0.5;
 fn grass_tufts() -> Tufts { return Tufts(TUFT_FROM, TUFT_N, vec2i(TUFT_FROM, TUFT_N), 0.0, TUFT_CELL_M, TUFT_COVERS, TUFT_ASPECT, TUFT_SOUTH, 170, TUFT_SHADOW); }
 // The tufts of the set of `n` sprites from `first`, the share `others` of them of the set `other`, measured on its first
 // sprite (sprites.wgsl).
