@@ -105,8 +105,9 @@ fn fire_at(at: vec2f) -> FireAt {
 // about it, drawn by the rank made even (0..1) with the chance of each square's blend weight times its scar in
 // patches. So where scars of different ages meet, the point takes one of them, and their meeting is as ragged as the
 // patches; a blend of their ages would lay a straight line where the younger one's char fades. Two squares' ages meet
-// over the rank's spread, no less than `SCAR_MIXED` (`under_share`): a wide zone where the two burns' marks mix.
-fn scar_age(at: vec2f, rank: vec2f) -> f32 {
+// over the rank's spread, no less than `SCAR_MIXED` (`under_share`): a wide zone where the two burns' marks mix. Where no
+// square holds a scar there, its age is `fallback`.
+fn scar_age(at: vec2f, rank: vec2f, fallback: f32) -> f32 {
   let s = at / fire.map.x - 0.5;
   let c = vec2i(floor(s));
   let f = fract(s);
@@ -117,6 +118,8 @@ fn scar_age(at: vec2f, rank: vec2f) -> f32 {
     w[k] *= fire_texel(2, c + vec2i(k % 2, k / 2)).w;
   }
   let total = w.x + w.y + w.z + w.w;
+  // (No square holds a scar about the point: the age of the square's own scar, never none, which would read as fresh char.)
+  if (total <= 1e-6) { return fallback; }
   // The rank made even, and its spread in the same units (the slope of `smoothstep` there).
   let even = smoothstep(-EVEN_ONE, EVEN_ONE, rank.x);
   let u = clamp((rank.x + EVEN_ONE) / (2.0 * EVEN_ONE), 0.0, 1.0);
@@ -335,7 +338,7 @@ fn scar_of(f: FireAt, b: BurnAt, at: vec2f, e: f32) -> vec4f {
   if (scar <= 0.0) { return vec4f(0.0); }
   // (Each part of the scar is as old as its own burn.)
   var age = b.age;
-  if (burn <= patches) { age = scar_age(at, rank); }
+  if (burn <= patches) { age = scar_age(at, rank, f.age); }
   // (The core's ash is per m² of the square's land: it lies on the land burnt, its share of it; on a burn of god mode's
   // land, its own square's.)
   let ash = select(f.ash / max(f.burnt, 1e-6), b.ash, burn > patches);

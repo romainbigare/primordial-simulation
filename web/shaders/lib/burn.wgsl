@@ -40,14 +40,16 @@ const DEAD_BARK = vec3f(0.035, 0.032, 0.03);
 fn burnt_spot(p: Spot) -> Spot {
   let fired = p.depth <= 0.0 && fire.map.x > 0.0;
   var f = FireAt();
+  var seen = p.at;
   if (fired) {
     // (Seen from far, the fire's squares are read about points moved along noise: its marks wander over the land, not in
     // the squares' own blends.)
     let far = ease(ASH_FAR_E.x, ASH_FAR_E.y, p.e);
     let drawn = vec2f(ragged(p.at, p.e, ASH_WARP_M, 3, ASH_WARP_NOISE), ragged(p.at, p.e, ASH_WARP_M, 3, ASH_WARP_NOISE + 1));
-    f = fire_at(p.at + far * ASH_WARP * fire.map.x * drawn);
+    seen = p.at + far * ASH_WARP * fire.map.x * drawn;
+    f = fire_at(seen);
   }
-  return dead_far(scarred(p, f, fired), f, fired);
+  return dead_far(scarred(p, f, seen, fired), f, fired);
 }
 
 // The dead trees standing at spot p as its field is read (cover_field.wgsl `dead_here`: the rest of the cells' and its
@@ -74,8 +76,10 @@ fn dead_far(p: Spot, f: FireAt, fired: bool) -> Spot {
   return q;
 }
 
-// Spot p with the scar and the cured leaves of fire on it, the fire's numbers there `f`, where `fired` (`burnt_spot`).
-fn scarred(p: Spot, f: FireAt, fired: bool) -> Spot {
+// Spot p with the scar and the cured leaves of fire on it, the fire's numbers there `f` read at the point `seen` (the
+// spot's own, or moved along noise: all of one scar is read at one point, its share, rank, age and burn), where `fired`
+// (`burnt_spot`).
+fn scarred(p: Spot, f: FireAt, seen: vec2f, fired: bool) -> Spot {
   var q = p;
   // (Squares of side 0: the page knows no fire, or draws none, fire.ts `groundBinds`.)
   if (!fired) { return q; }
@@ -83,8 +87,8 @@ fn scarred(p: Spot, f: FireAt, fired: bool) -> Spot {
     // (The cured leaves stand in the low plants: the share of the cover that is theirs takes the tint.)
     q.cover = vec4f(mix(q.cover.rgb, STRAW * q.cover.a, low_seen(p) * -expm1(-f.cured / CURED_HIDES_KG)), q.cover.a);
   }
-  let b = burn_at(p.at, p.e);
-  q.scar = scar_of(f, b, p.at, p.e);
+  let b = burn_at(seen, p.e);
+  q.scar = scar_of(f, b, seen, p.e);
   // The Earth view draws the plants on a scar burnt (as the marks drawn one by one, cover.wgsl).
   if (styled()) { q.cover = burnt_field(q.cover, low_seen(p), plant_fire(f, q.scar, b), q.scar.x); }
   return q;
