@@ -58,7 +58,7 @@ fn wind_in(square: vec2f, share: f32) -> vec2f {
 // The trains of `LANE_M` and longer are the wind's lanes and gust fronts, not waves the fetch raised: the wind ruffles any
 // liquid in bands and patches that slide along it (seen from the air a lake and a sea are streaked by their wind), of
 // the slope `LANE_SLOPE` the wind makes of them, spread about it as widely as `LANE_SPREAD` as the exponent of their
-// cosine, none over water shallower than `LANE_DEEP_M` (it lies calm), and (the wind's gusts do not roughen them: they are the gusts) slide with the wind, at
+// cosine, none over water shallower than `LANE_DEEP_M` (it lies calm), a faint change of the light where a pixel is a few metres (`LANE_NEAR`: their share `.x` up to `.y` m a pixel, whole from `.z`; no gusts roughen them: they are the gusts), and slide with the wind, at
 // `LANE_WIND_SHARE` of the reference wind `WIND_M_S` (a gust front and a cat's paw are carried by the air near the
 // surface, not by the speed of waves; Stull 2000, from memory); their strength is that of the seen wind (`seen_strength`: the
 // world's own wind of the place, `wind_in`, shown no lighter than `WIND_SEEN_LEAST`) and the way they lie the world's own, but their slide the one reference wind (a phase driven by the wind of each place would
@@ -67,8 +67,12 @@ fn wind_in(square: vec2f, share: f32) -> vec2f {
 // field-window.ts `ORIGIN_STEP_M`), so its phase is exact over any distance from the map's corner, and its frequency
 // is a whole number of cycles in the real time's wrap, so it comes round with no jump.
 const TRAIN_LONGEST_M = 512.0; const TRAIN_OCTAVES = 15; const TRAINS = 5; const TRAIN_LEN = 0.4;
-const TRAIN_WARP = 0.35; const TRAIN_WARP_M = 5.0; const TRAIN_SPREAD = 10.0; const TRAIN_STREAM = 240;
+const TRAIN_WARP = 0.5; const TRAIN_WARP_M = 1.5; const TRAIN_SPREAD = 3.0; const TRAIN_STREAM = 240;
 const SHALLOW_SLOPE = 0.5; const LATTICE_M = 1024.0;
+// The slope of a ripple of the style (water.wgsl `ripples`) is `RIPPLE_SLOPE` times the gradient of its noise, whose root
+// mean square is some `RIPPLE_GAIN` times the noise's own: a train of the same octave is as steep.
+const RIPPLE_GAIN = 2.5;
+const LANE_NEAR = vec3f(0.25, 2.0, 12.0);
 const LANE_M = 64.0; const LANE_SLOPE = 0.03; const LANE_SPREAD = 2.0; const LANE_DEEP_M = 4.0; const LANE_WIND_SHARE = 0.5;
 const CAPILLARY = 7.3e-5;
 // The sky is brighter toward the sun: a wave face turned toward it (the way of `LIGHT`) mirrors more of that sky, by
@@ -107,7 +111,7 @@ fn longest_wave(waves: f32) -> f32 {
 // `GLITTER_HZ` times a second and blended between, with a long tail (many dim moments, a few bright), by up to
 // `GLITTER_DEPTH` of its spread, from `GLITTER_E.x` m a pixel to `.y` (nearer, the facets show as waves). The cells of a
 // whole number of draws come round in the real time's wrap.
-const GLITTER_E = vec2f(4.0, 24.0); const GLITTER_DEPTH = 0.6; const GLITTER_HZ = 3.0; const GLITTER_STREAM = 270;
+const GLITTER_E = vec2f(4.0, 24.0); const GLITTER_DEPTH = 0.3; const GLITTER_HZ = 3.0; const GLITTER_STREAM = 270;
 fn twinkle(e: f32, t: f32) -> f32 {
   let depth = GLITTER_DEPTH * ease(GLITTER_E.x, GLITTER_E.y, e);
   if (depth <= 0.0) { return 1.0; }
@@ -128,7 +132,7 @@ struct Seas { g: vec2f, hidden: f32, sheen: f32 }
 fn wind_strength(speed: f32) -> f32 { return sqrt((MSS_CALM + MSS_PER_M_S * speed) / SEA_MSS); }
 // The wind the look shows: a light wind is shown as `WIND_SEEN_LEAST` m/s, so waves always show; a stronger wind is shown
 // as it is. (A choice of the look, not physics: the way of the wind is the world's own.)
-const WIND_SEEN_LEAST = 4.0;
+const WIND_SEEN_LEAST = 5.5;
 fn seen_strength(wind: vec2f) -> f32 { return wind_strength(max(length(wind), WIND_SEEN_LEAST)); }
 
 // Train `n` of octave `j` of wavelength `wave`: its lattice vector (cells of `LATTICE_M`), its direction (east, south),
@@ -161,7 +165,7 @@ fn standing_waves(m: Standing, wind: vec2f, gust: f32, e: f32, t: f32) -> Seas {
     let long = 1.0 - ease(0.7 * longest, 1.3 * longest, wave);
     let cap = mix(1.0, SHALLOW_SLOPE * m.depth / wave, ease(0.3, 1.0, wave));
     let lane = wave >= LANE_M;
-    let a = select(min(RIPPLE_SLOPE * strength * long, cap), LANE_SLOPE * steady * ease(0.0, LANE_DEEP_M, m.depth), lane);
+    let a = select(min(RIPPLE_GAIN * RIPPLE_SLOPE * strength * long, cap), LANE_SLOPE * steady * ease(0.0, LANE_DEEP_M, m.depth) * mix(LANE_NEAR.x, 1.0, ease(LANE_NEAR.y, LANE_NEAR.z, e)), lane);
     let shown = 1.0 - ease(wave / 8.0, wave / 2.0, e);
     // What of the octave is too small to show reflects as a rough surface (water.wgsl `ROUGH_SKY`).
     hidden += (1.0 - shown) * a * a;
