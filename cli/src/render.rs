@@ -243,6 +243,32 @@ pub fn table(w: &World, path: &str) -> Result<(), String> {
     std::fs::write(path, out).map_err(|e| format!("{path}: {e}"))
 }
 
+/// The names of the genes in the takers' table (a column `gene_NAME` each): its genes in the order of `pcore::fauna` (`MASS` to
+/// `WARM`).
+const GENE_COLUMNS: [&str; pcore::fauna::NG] = ["mass", "child", "young", "enzyme", "reach", "keep", "coat", "repair", "roam", "forage", "crowd", "warm"];
+
+/// Write a table of the takers of `w` to `path` (CSV, one row a held slot): the cell, its centre and side in squares
+/// from the map's north-west corner, the slot, the starting kind it descends from, its adults, its young, its living
+/// mass (kg, and per km² of the cell's land), its running balance (J per kg living a month) and its genes.
+pub fn takers(w: &World, path: &str) -> Result<(), String> {
+    let mut out = format!("cell,x_sq,y_sq,side_sq,slot,root,adults,young,living_kg,living_kg_km2,net_j_kg_month,{}\n", GENE_COLUMNS.map(|g| format!("gene_{g}")).join(","));
+    if let Some(p) = pcore::life::Parts::of(&w.chem) {
+        let (mm, land) = (pcore::fauna::mm(&w.chem, &p), pcore::contract::lands(w));
+        for (i, &land) in land.iter().enumerate() {
+            let f = &w.life.cell_at(i).fauna;
+            let [west, north, east, _] = w.map.bounds(i);
+            let (side, x, y) = (east - west, (west + east) / 2.0, north + (east - west) / 2.0);
+            for slot in f.held() {
+                let kg = f.living(&mm, slot);
+                let per_km2 = if land > 0.0 { kg / land * pcore::units::M2_PER_KM2 } else { 0.0 };
+                let genes: Vec<String> = f.genes[slot].iter().map(f32::to_string).collect();
+                out += &format!("{i},{x},{y},{side},{slot},{},{},{},{kg},{per_km2},{},{}\n", f.root[slot], f.n[slot], f.n[pcore::fauna::FS + slot], f.net[slot], genes.join(","));
+            }
+        }
+    }
+    std::fs::write(path, out).map_err(|e| format!("{path}: {e}"))
+}
+
 /// The colour of texture `t`: of sand, silt and clay by their shares, darker as it holds more organic matter.
 fn texture(t: &pcore::soil::Texture) -> Rgb {
     let (sand, silt, clay) = ([235.0, 200.0, 110.0], [175.0, 175.0, 160.0], [150.0, 60.0, 55.0]);

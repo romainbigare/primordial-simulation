@@ -88,11 +88,13 @@ fn view(a: &Args) {
     }
 }
 
-/// `ew cells`: write a table of a snapshot's cells (`render::table`).
+/// `ew cells`: write a table of a snapshot's cells (`render::table`), and with `--takers` a table of its takers
+/// (`render::takers`).
 fn cells(a: &Args) {
     let from = a.get("--from", String::new());
     let w = loaded(&from);
-    if let Err(e) = render::table(&w, &a.get("--out", String::from("cells.csv"))) {
+    let tables = [Some(render::table(&w, &a.get("--out", String::from("cells.csv")))), a.value::<String>("--takers").map(|path| render::takers(&w, &path))];
+    if let Some(e) = tables.into_iter().flatten().find_map(Result::err) {
         eprintln!("ew: {e}");
         std::process::exit(2);
     }

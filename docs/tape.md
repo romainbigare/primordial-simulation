@@ -18,7 +18,8 @@ reaction burns; in chemistry 0, 0 is substance 12 and 1 is substance 11), `<K>` 
 | `yearNNNN.png` | five panels side by side: map, temperature, rain, the cover (life) and the depth of the cells (a cell of one square light grey, coarser dark, finer warmer); every `--pictures-every` years, at the start and at the end; none by default |
 
 Other commands write files of a snapshot, not of a run: `ew view` a PNG of one panel (`view.png`), `ew cells` a table of
-the cells (`cells.csv`), `ew card` the test card (`worldgen::testkit::card`) as a snapshot with a plan that places nothing.
+the cells (`cells.csv`; with `--takers FILE` also a table of the takers, a row a held slot: cell, its centre and side
+in squares, slot, starting kind, adults, young, living kg and kg/km² of land, `net`, its genes), `ew card` the test card (`worldgen::testkit::card`) as a snapshot with a plan that places nothing.
 
 **Snapshots.** A snapshot is taken at a month's start and holds no cache: what the laws build again before they read it
 (Flow's caches, `flow::Scratch`; each cell's place, `Life::env`; what stands on each cell, `contract::Stand`, worked out
