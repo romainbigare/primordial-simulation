@@ -3,6 +3,7 @@
 //! capacity, and the least liquid it passes through.
 
 use super::{Fauna, BODY, COAT, ENZYME, FS, KEEP, NF, REACH, REPAIR};
+use crate::contract;
 use crate::life::{Parts, WET_TISSUE};
 use crate::math::dec;
 use crate::units::DAY;
@@ -40,8 +41,8 @@ pub(super) struct Body {
     pub(super) busy: f64,
     /// The work a m walked costs it, J
     pub(super) per_m: f64,
-    /// The force its jaw closes with, N (`jaw` × m^`jaw_exp`)
-    pub(super) force: f64,
+    /// The widest stem its jaw cuts, m (`contract::widest`)
+    pub(super) widest: f64,
     /// The heights it reaches, m, and its bite's floor above the snow lying, m
     pub(super) band: (f64, f64),
     pub(super) floor: f64,
@@ -66,7 +67,7 @@ pub(super) struct Body {
 ///   bite by bite: a bite of area (`bite_breadth` m^`bite_exp`)² (Illius and Gordon 1987; Gordon, Illius and Milne 1996)
 ///   takes `bite_time` to clip (Shipley et al. 1994), so the ground it clips is bounded by its bites.
 /// - Its chewing power `chew` × m^`upkeep_exp`; its jaw's force `jaw` × m^`jaw_exp` (what frame it can cut,
-///   `contract::cut`); the band ± `BAND` decades about its `REACH` gene, no higher than `reach_len` lengths; its bite's
+///   `contract::widest`); the band ± `BAND` decades about its `REACH` gene, no higher than `reach_len` lengths; its bite's
 ///   floor `bite_floor` lengths.
 /// - Liquid: `drink_least` × m^`drink_exp` kg a day pass through it besides its cooling (Nagy and Peterson 1988).
 pub(super) fn body(w: &World, p: &Parts, f: &Fauna, (x, mm): (usize, &[f64; NF]), t: f64, (fuel, remains, gathered): (f64, f64, f64)) -> Body {
@@ -111,7 +112,7 @@ pub(super) fn body(w: &World, p: &Parts, f: &Fauna, (x, mm): (usize, &[f64; NF])
         chew: ph.chew * m.powf(ph.upkeep_exp) / DAY * work,
         busy,
         per_m: ph.c_move * (m / ph.move_ref).powf(ph.move_exp) * m,
-        force: ph.jaw * m.powf(ph.jaw_exp),
+        widest: contract::widest(w, p, ph.jaw * m.powf(ph.jaw_exp)),
         band,
         floor: ph.bite_floor * len,
         gut,

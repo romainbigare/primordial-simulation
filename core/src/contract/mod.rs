@@ -263,16 +263,19 @@ pub fn shown(w: &World, i: usize, cell: &Cell, layer: Layer) -> Option<Shown> {
     })
 }
 
-/// The share of a frame of main stem `width` m that a jaw closing with `force` N can cut: it cuts a stem of width d
-/// where the force is at least the frame's stress for a cut (`Substance::shear`) over the solid wall of the stem's
-/// section (`stem_solid` of π d² / 4); a stand whose branches keep their section from stem to twigs (Shinozaki and
-/// others 1964) with lengths as the radius to 2/3 (West, Brown and Enquist 1999) holds the share (d / width)^`thin_exp`
-/// of its frame in stems thinner than d, at most all.
-pub fn cut(w: &World, width: f64, force: f64) -> f64 {
-    let Some(p) = Parts::of(&w.chem) else { return 0.0 };
-    let (ph, shear) = (&w.cfg.phys, w.chem.subs[p.sub[crate::life::WALL]].shear);
-    let d = (4.0 * force.max(0.0) / (std::f64::consts::PI * shear * ph.stem_solid).max(1e-300)).sqrt();
-    if width <= d { 1.0 } else { (d / width).powf(ph.thin_exp) }
+/// The widest stem d, m, that a jaw closing with `force` N can cut: where the force is at least the frame's stress for
+/// a cut (`Substance::shear`) over the solid wall of the stem's section (`stem_solid` of π d² / 4).
+pub fn widest(w: &World, p: &Parts, force: f64) -> f64 {
+    let shear = w.chem.subs[p.sub[crate::life::WALL]].shear;
+    (4.0 * force.max(0.0) / (std::f64::consts::PI * shear * w.cfg.phys.stem_solid).max(1e-300)).sqrt()
+}
+
+/// The share of a frame of main stem `width` m that a jaw cutting stems up to `widest` m (`widest`) can cut: a stand
+/// whose branches keep their section from stem to twigs (Shinozaki and others 1964) with lengths as the radius to 2/3
+/// (West, Brown and Enquist 1999) holds the share (d / width)^`thin_exp` of its frame in stems thinner than d, at most
+/// all.
+pub fn cut(w: &World, width: f64, widest: f64) -> f64 {
+    if width <= widest { 1.0 } else { (widest / width).powf(w.cfg.phys.thin_exp) }
 }
 
 /// The slots of the cover of `cell` (cell `i`) that hold plants, each as its soft part and its frame, with the span of

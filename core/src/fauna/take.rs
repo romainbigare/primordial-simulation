@@ -41,11 +41,11 @@ pub(super) struct Fodder {
 
 impl Fodder {
     /// The share of what the layer shows above `snow` m of soft solid that a member `b` reaches: its band, over its bite's
-    /// floor above that snow (`contract::reached`), and of a frame only the stems its jaw can cut (`contract::cut`).
+    /// floor above that snow (`contract::reached`), and of a frame only the stems its jaw can cut (`contract::cut`, `Body::widest`).
     pub(super) fn reached(&self, w: &World, b: &Body, snow: f64) -> f64 {
         let shown = contract::above(snow, self.span);
         let reach = if b.n <= 0.0 || shown <= 0.0 { 0.0 } else { (contract::reached(b.band, b.floor + snow, self.span) / shown).min(1.0) };
-        reach * if self.frame { contract::cut(w, self.width, b.force) } else { 1.0 }
+        reach * if self.frame { contract::cut(w, self.width, b.widest) } else { 1.0 }
     }
 }
 
