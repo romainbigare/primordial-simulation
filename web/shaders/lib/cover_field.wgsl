@@ -12,8 +12,20 @@ struct CoverLook {
   look: vec4f,
 }
 @group(0) @binding(14) var<uniform> cover_look: CoverLook;
+// The field of the latest frame in its layers, then the field of the frame before in as many layers after them
+// (`field_layers`); the layers of the plants' colours, shares, heights and roots, of the patches' fields and of the
+// dead walls (their weight, height, years and lie) blend between the frames (`field_texel`, `field_tap`: amounts); where
+// the patches lie is the latest's alone.
 @group(0) @binding(15) var cover_field_tex: texture_2d_array<f32>;
 @group(0) @binding(16) var cover_field_sampler: sampler;
+// The layers of the field of one frame.
+fn field_layers() -> i32 { return i32(textureNumLayers(cover_field_tex)) / 2; }
+// Layer l of the field at texel q, between the frame before and the latest.
+fn field_texel(q: vec2i, l: i32) -> vec4f {
+  let latest = textureLoad(cover_field_tex, q, l, 0);
+  if (between_share() >= 1.0) { return latest; }
+  return between_amount(textureLoad(cover_field_tex, q, l + field_layers(), 0), latest);
+}
 
 // The layers of the field after the lattices' (canopy.ts `FIELD`): the herbs' sward and their flowers, and the part of
 // the sward and of the lattice of stands (`STANDS`, the trees') that is its first kind.
@@ -144,7 +156,7 @@ fn held_at(at: vec2f, b: Beneath) -> vec4f {
       let last = vec2i(land.map.yz) - 1;
       for (var s = 0; s < 4; s++) {
         let q = clamp(cs.at[s], vec2i(0), last);
-        held += cs.w[s] * held_on(textureLoad(cover_field_tex, q, HELD_LAYER, 0), textureLoad(cover_field_tex, q, NEED_LAYER, 0), loose, b.loose_px);
+        held += cs.w[s] * held_on(field_texel(q, HELD_LAYER), field_texel(q, NEED_LAYER), loose, b.loose_px);
       }
       held = on_land(held, land_plain);
     }
@@ -333,7 +345,7 @@ struct PatchAt { cell: vec2i, which: i32, share: f32, step: vec2i, across: vec2f
 fn patch_of(at: vec2f, e: f32, cells: bool) -> PatchAt {
   let side = land.map.x;
   var s = at / side;
-  let patches = i32(textureNumLayers(cover_field_tex)) > PATCH_FIELDS;
+  let patches = field_layers() > PATCH_FIELDS;
   if (patches) {
     let lobes = noise(at / (PATCH_LOBES * side), 211).yz + PATCH_FINE.x * noise(PATCH_FINE.y * at / (PATCH_LOBES * side), 212).yz;
     s += clamp(PATCH_WARP * lobes, vec2f(-PATCH_WARP_MOST), vec2f(PATCH_WARP_MOST));
@@ -445,7 +457,7 @@ fn foot_patch_at(at: vec2f) -> vec3i {
 fn patch_dead(p: vec3i) -> vec3f {
   if (p.x < 0) { return vec3f(0.0); }
   let q = clamp(p.yz, vec2i(0), vec2i(land.map.yz) - 1);
-  return vec3f(textureLoad(cover_field_tex, q, DEAD_LAYER, 0)[p.x], textureLoad(cover_field_tex, q, DEAD_LAYER + 1, 0)[p.x], textureLoad(cover_field_tex, q, DEAD_LAYER + 2, 0)[p.x]);
+  return vec3f(field_texel(q, DEAD_LAYER)[p.x], field_texel(q, DEAD_LAYER + 1)[p.x], field_texel(q, DEAD_LAYER + 2)[p.x]);
 }
 
 // Of patch `p` of the cell of square `q`: how its dead trunks lie, east and south (`Patch::fell`: the mean of the unit
@@ -453,7 +465,7 @@ fn patch_dead(p: vec3i) -> vec3f {
 fn patch_fell(p: vec3i) -> vec2f {
   if (p.x < 0) { return vec2f(0.0); }
   let q = clamp(p.yz, vec2i(0), vec2i(land.map.yz) - 1);
-  return vec2f(textureLoad(cover_field_tex, q, DEAD_LAYER + 3, 0)[p.x], textureLoad(cover_field_tex, q, DEAD_LAYER + 4, 0)[p.x]);
+  return vec2f(field_texel(q, DEAD_LAYER + 3)[p.x], field_texel(q, DEAD_LAYER + 4)[p.x]);
 }
 
 // Whether dead walls stand on the rest of the cell of square `q` or of a cell across its nearer edges, `step` away
@@ -462,7 +474,7 @@ fn walls_about(q: vec2i, step: vec2i) -> bool {
   var walls = false;
   for (var k = 0; k < 4; k++) {
     let c = clamp(q + vec2i(select(0, step.x, k % 2 == 1), select(0, step.y, k / 2 == 1)), vec2i(0), vec2i(land.map.yz) - 1);
-    walls = walls || textureLoad(cover_field_tex, c, DEAD_LAYER, 0).x > 0.0;
+    walls = walls || field_texel(c, DEAD_LAYER).x > 0.0;
   }
   return walls;
 }
@@ -498,7 +510,7 @@ fn dead_here() -> vec3f {
 fn patch_field(l: i32) -> vec4f { return patch_field_of(cell_patch, l); }
 // Layer l of the field of patch `which` of the cell `patch_cell`.
 fn patch_field_of(which: i32, l: i32) -> vec4f {
-  return textureLoad(cover_field_tex, patch_cell, PATCH_FIELDS + (which - 1) * FIELD_LAYERS + l, 0);
+  return field_texel(patch_cell, PATCH_FIELDS + (which - 1) * FIELD_LAYERS + l);
 }
 // Layer l of the patches at the point alone, each by its share of them (`patch_share`, `other_share`), pulled toward
 // their mean near their middle (`PATCH_PULL`).
@@ -529,7 +541,7 @@ fn spline_field(at: vec2f, l: i32) -> vec4f {
   let c = b_spline(at / land.map.x - 0.5);
   let last = vec2i(textureDimensions(cover_field_tex).xy) - 1;
   var sum = vec4f(0.0);
-  for (var n = 0; n < B_TAPS; n++) { sum += b_weight(c, n) * textureLoad(cover_field_tex, clamp(b_texel(c, n), vec2i(0), last), l, 0); }
+  for (var n = 0; n < B_TAPS; n++) { sum += b_weight(c, n) * field_texel(clamp(b_texel(c, n), vec2i(0), last), l); }
   return sum;
 }
 
@@ -545,7 +557,11 @@ fn field_at(at: vec2f, l: i32) -> vec4f {
 }
 
 // The field of lattice l at uv, blended between its texels.
-fn field_tap(uv: vec2f, l: i32) -> vec4f { return textureSampleLevel(cover_field_tex, cover_field_sampler, uv, l, 0.0); }
+fn field_tap(uv: vec2f, l: i32) -> vec4f {
+  let latest = textureSampleLevel(cover_field_tex, cover_field_sampler, uv, l, 0.0);
+  if (between_share() >= 1.0) { return latest; }
+  return between_amount(textureSampleLevel(cover_field_tex, cover_field_sampler, uv, l + field_layers(), 0.0), latest);
+}
 
 // The field of lattice l at `at` through its texels' centres as a B-spline read texel by texel (draw.wgsl `b_spline`)
 // over the squares with land (`on_land`, `land_smooth`): no square shows in it, and no staircase of the GPU's blend. Over

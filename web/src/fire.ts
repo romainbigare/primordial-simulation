@@ -8,6 +8,7 @@ import { AGE_SLACK, BURNS, BURN_VEC4S, Burns } from './burns';
 import { Draw, Gpu, Texture, Uniforms, notMade } from './gpu';
 import { half } from './canopy';
 import type { MapLook } from './field-window';
+import { between } from './between';
 
 /** What fire did on each square, a number a square (the core's layers, `LAYERS`). */
 export interface FirePlanes {
@@ -52,7 +53,12 @@ const BURN_FLAME_M = 1.5;
 export type Box = [number, number, number, number];
 
 export class Fire {
+  /** The planes of the latest frame as the GPU takes them, and the frame before's (`dataBefore`: what was `data` when the last
+   * frame came; null: none known then, the planes of nothing): the texture holds the latest, then the frame before's, and
+   * fire.wgsl blends the two by the share between the frames (between.ts). */
   private data: Uint16Array | null = null;
+  private dataBefore: Uint16Array | null = null;
+  private frameSeen = -1;
   private tex: Texture | null = null;
   private due = false;
   private w = 0;
@@ -107,13 +113,19 @@ export class Fire {
   put(w: number, h: number, cellM: number, p: FirePlanes | null, never: number, month: number): void {
     this.last = [w, h, cellM, p, never, month];
     if (this.held) return;
+    if (this.frameSeen !== between.frames) { this.dataBefore = this.data; this.frameSeen = between.frames; }
     this.written++;
     this.w = w; this.h = h; this.cellM = cellM; this.never = never;
     if (p) this.burns.keep(p.age, month, never);
     // (Saturated ground does not burn: a scar lies on the dry land alone.)
     const n = w * h, scar = (i: number) => (!p || p.age[i] >= never ? 0 : Math.min(p.last[i], 1 - p.wet[i]));
     this.flames = p ? withHot(smokeBox(p, w, h, cellM), this.burns.hotBoxes(cellM), w, h) : null;
-    if (!p || !(this.flames || p.ash.some((a, i) => a > 0 || p.cured[i] > 0 || scar(i) > 0))) { this.data = null; return; }
+    // (Fire that ended in the frame fades out of the frame before's: the planes of nothing are the latest's.)
+    if (!p || !(this.flames || p.ash.some((a, i) => a > 0 || p.cured[i] > 0 || scar(i) > 0))) {
+      this.data = this.dataBefore && p ? new Uint16Array(4 * FIRE_PLANES * n) : null;
+      this.due = this.data !== null;
+      return;
+    }
     const data = new Uint16Array(4 * FIRE_PLANES * n), limits = new Array<number>(BURNS).fill(0);
     const put = (at: number, a: number, b: number, c: number, d: number) => { data[at] = half(a); data[at + 1] = half(b); data[at + 2] = half(c); data[at + 3] = half(d); };
     for (let i = 0; i < n; i++) {
@@ -189,7 +201,7 @@ export class Fire {
       this.smoke = gpu.texture('fire', w, h, SMOKE_FORMAT, 1, 1, true);
     }
     const p = gpu.pass(this.smoke);
-    p.draw('smoke', { rect: [0, 0, w, h], binds: this.binds(gpu, [0, 0, 0, 0, 0, 0, 0, 0], 0)! }, false);
+    p.draw('smoke', { rect: [0, 0, w, h], binds: this.binds(gpu, [0, 0, 0, 0, 0, 0, 0, 0], 0, 1)! }, false);
     p.end();
     this.smokeDue = false;
   }
@@ -197,13 +209,19 @@ export class Fire {
   /** The bindings fire.wgsl read on `gpu` for a draw of the Earth view
    * whose pixels lie as `frame` says (field-window.ts `frameOf`), at time `now` (performance.now, ms); null when nothing of
    * fire is known. */
-  binds(gpu: Gpu, frame: number[], now: number): Draw['binds'] | null {
+  binds(gpu: Gpu, frame: number[], now: number, share = between.now().share): Draw['binds'] | null {
     if (!this.data) return null;
-    if (this.tex && (this.tex.w !== this.w || this.tex.h !== FIRE_PLANES * this.h)) { gpu.drop(this.tex); this.tex = null; }
-    this.tex ??= gpu.texture('fire', this.w, FIRE_PLANES * this.h, 'rgba16float');
-    if (this.due) { gpu.write(this.tex, this.data); this.due = false; }
+    if (this.tex && (this.tex.w !== this.w || this.tex.h !== 2 * FIRE_PLANES * this.h)) { gpu.drop(this.tex); this.tex = null; }
+    this.tex ??= gpu.texture('fire', this.w, 2 * FIRE_PLANES * this.h, 'rgba16float');
+    if (this.due) {
+      const both = new Uint16Array(2 * this.data.length);
+      both.set(this.data, 0);
+      both.set(this.dataBefore?.length === this.data.length ? this.dataBefore : this.data, this.data.length);
+      gpu.write(this.tex, both);
+      this.due = false;
+    }
     const u = new Uniforms(FIRE_VEC4S).vec4(this.cellM, this.w, this.h).vec4(...frame.slice(0, 4)).vec4(...frame.slice(4))
-      .vec4((now / 1000) % TIME_WRAP_S, this.never);
+      .vec4((now / 1000) % TIME_WRAP_S, this.never, share);
     const burns = this.burns.uniforms(now, this.last[5]);
     for (let k = 0; k < burns.length; k += 4) u.vec4(...burns.slice(k, k + 4));
     if (!this.noSmoke) { this.noSmoke = gpu.texture('fire', 1, 1, SMOKE_FORMAT); gpu.write(this.noSmoke, new Uint8Array(4)); }
@@ -221,7 +239,7 @@ export class Fire {
   planeBinds(gpu: Gpu, frame: number[] | null, now: number): Draw['binds'] {
     const b = frame ? this.binds(gpu, frame, now) : null;
     if (b) return { 25: b[25], 26: b[26], 27: b[27] };
-    return { 25: this.none(gpu), 26: 'smooth', 27: new Uniforms(FIRE_VEC4S).vec4(0, 1, 1).buffer };
+    return { 25: this.none(gpu), 26: 'smooth', 27: new Uniforms(FIRE_VEC4S).vec4(0, 1, 1).vec4(0, 0, 0, 0).vec4(0, 0, 0, 0).vec4(0, 0, 1).buffer };
   }
 
   /** A texture of one texel of nothing, where no fire is known. */

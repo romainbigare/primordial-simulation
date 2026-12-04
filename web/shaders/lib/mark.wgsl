@@ -23,11 +23,45 @@ fn pcg3d(w: vec3u) -> vec3u {
 }
 fn rand3(c: vec2i, k: i32) -> vec3f { return vec3f(pcg3d(vec3u(vec2u(c), u32(k)))) * (1.0 / 4294967296.0); }
 // Plane `k` of the kinds' table at the square at column and row c, the nearest on the map (`PLANES_DOWN` planes a
-// column).
+// column), between the frame before and the latest (the table holds the latest frame's columns, then the frame before's,
+// each kind laid against its own: web/src/kinds_before.ts): amounts blend (`kind_blend`).
 fn kind(k: i32, c: vec2i) -> vec4f {
   let n = vec2i(i32(land.map.y), i32(land.map.z));
   let q = clamp(c, vec2i(0), n - 1);
-  return textureLoad(kinds, vec2i((k / PLANES_DOWN) * n.x + q.x, (k % PLANES_DOWN) * n.y + q.y), 0);
+  let at = vec2i((k / PLANES_DOWN) * n.x + q.x, (k % PLANES_DOWN) * n.y + q.y);
+  let latest = textureLoad(kinds, at, 0);
+  if (between_share() >= 1.0) { return latest; }
+  let before = textureLoad(kinds, at + vec2i(i32(textureDimensions(kinds).x) / 2, 0), 0);
+  return kind_blend(k, before, latest);
+}
+
+// Plane `k` of the kinds' table between the frame before `before` and the latest `latest`: the amounts (a chance of marks,
+// the density, the roots' need, the depth of liquid, the colours, the heights and widths, how dry and wet, how tender)
+// blend; the labels (a kind's slot and its patch, and the crown's form) are the latest's; the leaves left and how
+// closed the crown is, which share one number (canopy.ts `LEFT_STEPS`), blend each by itself; a chance keeps its sign
+// (the first kind of a square on the lattice of stands is negated, `Paint`): the latest's, else the frame before's.
+fn kind_blend(k: i32, before: vec4f, latest: vec4f) -> vec4f {
+  let n = kinds_n();
+  let g = groups();
+  let share = between_share();
+  if (k < COVER_LATTICES * n) {
+    let was = select(vec4f(1.0), vec4f(-1.0), before < vec4f(0.0));
+    let sign = select(was, select(vec4f(1.0), vec4f(-1.0), latest < vec4f(0.0)), latest != vec4f(0.0));
+    return sign * mix(abs(before), abs(latest), share);
+  }
+  let r = k - COVER_LATTICES * n;
+  if (r >= 3 * g && r < 4 * g || r >= 5 * g && r < 6 * g) { return latest; }
+  if (r >= 6 * g && r < 6 * g + n) { return form_blend(before, latest, share); }
+  return mix(before, latest, share);
+}
+// A kind's form plane between the frames: its leaves left (the whole part of the first number, in steps of 1 / `LEFT_STEPS`)
+// and how closed its crown is (the fraction) blend each by itself, its crown's form (the whole part of the second) is the
+// latest's and how surely it is drawn (the fraction) blends, how dry and wet and how tender blend.
+fn form_blend(before: vec4f, latest: vec4f, share: f32) -> vec4f {
+  let left = round(mix(floor(before.x), floor(latest.x), share));
+  let closed = mix(fract(before.x), fract(latest.x), share);
+  let sure = mix(fract(before.y), fract(latest.y), share);
+  return vec4f(left + closed, floor(latest.y) + sure, mix(before.zw, latest.zw, share));
 }
 
 // The kinds' table's planes (canopy.ts `planesOf`) for squares of `kinds_n` kinds: of the planes of one number a kind,

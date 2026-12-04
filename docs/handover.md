@@ -486,9 +486,47 @@ view, so a place keeps its colour after any pan or zoom.
 
 ### 10.6 Time
 
-Play, pause and speeds; a tape has a timeline with its events and charts of its series. While a live world plays,
-the map fades from each month's picture to the next in the time between them, so it changes smoothly. **Planned:** event markers
-in plain words ("Year 3,410: first metal tools (≈ bronze)").
+Play, pause and speeds; a tape has a timeline with its events and charts of its series. The core steps a month (or
+several) at a time; the page never jumps to the new frame. `web/src/between.ts` is the one clock between two frames of
+the world: `share` goes from 0 at the frame before to 1 at the latest at an even pace, over the time the world takes to
+the next frame at the speed asked. It also holds the world time shown (the frame before's time + share × the gap) and
+the page's real time. A pause finishes the blend to the frame the pause brings (the date shown is the core's); an edit's
+frame, a new or opened world and a tape's frames show at once; a frame that comes while a blend is under way waits till it
+is done. The shaders read the same numbers from the live map's uniforms (`lib/between.wgsl`).
+
+**The blend contract**, which each timed layer follows (the land's table, the rivers, the floods; later animals, people,
+settlements, fields):
+
+- Only the clock computes a share. A layer keeps a "from" and a "to" state (the frame before and the latest), turns them
+  when `between.frames` changes, and draws the state at `share`.
+- Amounts (temperature, snow and ice, water depth, flood level, wetness, cover amounts) blend as numbers. What the picture
+  shows (the snow line, the waterline, a channel's width) is worked out from the blended numbers, never by blending
+  pixels: snow climbs a slope as the temperature falls, a flood's water recedes as its depth falls.
+- Labels, ids and kinds that cannot blend switch from the frame before's to the latest's at a time of the share seeded
+  by the place (`between_label`): a change spreads over the gap, it does not flip everywhere at once.
+- Things that move get their place as a pure function of their seed and the world time shown, so a pause, a play and a
+  picture taken at a given share agree. What loops in real time (a gait, the flow's signs, flames) runs on the real
+  time, never on the world's.
+
+The table, the samples' flows and the floods hold both frames in one texture (the frame before under the latest), so a
+program reads no more textures than before. So do the cover's field (its layers, the frame before's after the latest's),
+the kinds of cover (`kinds_before.ts`: each kind of the latest laid against its own in the frame before, by its slot in
+its square's cover; a kind that is new comes in as its chance of marks grows from 0, one that is gone is kept in a spare
+place and goes out as it falls to 0; the chance of marks, the density, the colours, the heights, the widths, the leaves
+left and how closed the crown is blend; the slot, the patch and the crown's form are the latest's) and the planes of
+fire (the scar, the ash, the cured leaves, the flames' share). A mark that stands in one frame and not in the other
+appears or goes at the time its own draw falls under the chance of the kind (a place seeded by the mark, not by the
+square), the chance being the blended one.
+
+**Keyframes.** The map is not drawn at every share the clock passes: a whole draw is as costly as a picture. While the
+world's frames blend the map is drawn by the numbers at up to six keyframes of the blend (shares 1/n, 2/n ... 1), as many
+as take the card a quarter of the blend's time (`MapView.keyCount`, from the time a whole draw took), and each comes in
+over the last by an even fade of the picture over the time between them. The keyframes are drawn by the numbers, so the
+snow line, the waterline and the marks move; the fade between two close ones hides the steps. A card that cannot draw
+one in time skips it, and a card that draws the map at fewer pixels than the screen's has one keyframe (the latest
+frame, in over the frame before by the same even fade, as a pixel fade does). `Between.nextKey` is the one timer for
+every timed layer: none asks for a redraw of its own. **Planned:** event markers in plain words ("Year 3,410: first metal tools
+(≈ bronze)").
 
 ### 10.7 Planned layers
 
