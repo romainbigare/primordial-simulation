@@ -162,7 +162,7 @@ potential energy of where they lie, so the books close.
   the books close and no ground is made or lost. Then the ground slides till it rests (`World::slid`), what slid laid
   as that same loose ground. The crater is not worn as settling wears shaped ground: made in a moment, it stands
   fresh, its rim sharp and its blanket whole (Melosh 1989, ch. 7); what other edits shaped before it is worn first. The
-  page's Meteor shower adds `Act::Heat` about each impact (wasm `impact`).
+  page's Meteor shower adds `Act::Heat` about each impact, out to `edit_blast_radii` radii of its crater (wasm `impact`).
 - **A surge of liquid** (`edit::Act::Surge`, `World::surge`, `edit/surge.rs`, `edit/runup.rs`): the key liquid a
   wave of height H brings ashore under the brush. Step 1 is the surge's own (how its liquid arrives); steps 2 to 6 are
   **the flood path** (`World::flood`, `edit/flood.rs`, `edit/scour.rs`, `edit/wrack.rs`), the same for every flood
@@ -1240,7 +1240,7 @@ cell under its place (`World::cell_under`).
   deaths); seeds lying, cured leaves and dead walls stay.
 - `Flatten` (`World::flatten`): a clearing as a blast from a place makes it (the page's Meteor shower, wasm `wreck`: under
   each impact's blanket, `edit::BLANKET_RADII`, the plants are buried and cleared, `Clear`; past it, out to its blast's
-  reach, felled; its heat reaches as far): of the walls of the plants taller than `surface_m` the share `edit_stand` lies dead on the new
+  reach, `edit_blast_radii` (2) radii of its crater, felled; its heat reaches as far): of the walls of the plants taller than `surface_m` the share `edit_stand` lies dead on the new
   patch (`Patch::snag`, booked as a flood's standing dead are), the rest as remains; seeds lying stay. The patch keeps
   how its dead walls lie (`Patch::lie`): the mean by amount of a unit vector foot to top along each trunk, felled
   pointing away from the blast (as at Tunguska: Florenskiy 1963), none for one standing; dead walls that move between

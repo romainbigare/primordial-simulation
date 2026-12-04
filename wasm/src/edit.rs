@@ -267,13 +267,6 @@ const RAIN: u32 = 6;
 /// (`Source::Ring`: the waves of a meteor in a lake or the sea); `SURGE` comes from the sea at the coast nearest its place (`Source::Open`: the Tsunami's).
 const RING_SURGE: u32 = 7;
 
-/// An impact's blast lays flat what stands out to this many radii of its crater (`Act::Flatten` when the stroke ends,
-/// `Live::wreck`): past its blanket, as far as the air blast of a strike throws down a forest (Melosh 1989, ch. 6).
-const IMPACT_BLAST_RADII: f64 = 4.0;
-/// An impact heats the ground as far as its blast lays the plants flat: its fireball and the thermal pulse before the
-/// blast scorch and light what they throw down (Glasstone and Dolan 1977, ch. 7: a large burst's thermal pulse
-/// lights fuels out past the radius its blast fells trees), so the scorched ground has no living ring.
-const IMPACT_HEAT_RADII: f64 = IMPACT_BLAST_RADII;
 /// The heat an impact adds at its centre, J/m² (less toward the edge, `Act::Heat`): far more than lights the wettest
 /// remains (the core adds no more than lights them: core/src/edit/heat.rs).
 const IMPACT_HEAT_J_M2: f64 = 1e9;
@@ -387,7 +380,7 @@ fn make_ground(l: &mut Live, edits: &[Edit], centres: &[[f64; 2]], radius: f64) 
 }
 
 /// An impact at each place of `stamps` (x and y in squares, the crater's depth at its centre, m), its crater of radius
-/// `radius` m (`Act::Impact`); where it strikes land, the ground about it out to `IMPACT_HEAT_RADII` of that heated by
+/// `radius` m (`Act::Impact`); where it strikes land, the ground about it out to `Config::edit_blast_radii` of that heated by
 /// `IMPACT_HEAT_J_M2` at its centre (`Act::Heat`), and the plants on the ground it threw out wrecked when the stroke
 /// ends (`Live::wreck`); where it strikes standing liquid (`afloat`) none, its crater cut in
 /// the floor (the page then sends the waves it raises, `SURGE`). Where `now` (the page's `row` 1), what the edits of
@@ -398,16 +391,19 @@ fn make_ground(l: &mut Live, edits: &[Edit], centres: &[[f64; 2]], radius: f64) 
 /// preview and a frame (as `lake`); else the preview of the part the craters moved, as `shape`'s. It names no cells.
 fn impact(l: &mut Live, stamps: &[([f64; 2], f64)], radius: f64, now: bool) -> serde_json::Value {
     let wet: Vec<bool> = stamps.iter().map(|&(place, _)| afloat(&l.world, place)).collect();
-    let heat = Act::Heat { radius_m: IMPACT_HEAT_RADII * radius, joules_m2: IMPACT_HEAT_J_M2 };
+    // (An impact heats the ground as far as its blast lays the plants flat, `Config::edit_blast_radii`: its fireball and
+    // thermal pulse scorch and light what the blast throws down, so the scorched ground has no living ring.)
+    let blast = l.world.cfg.edit_blast_radii * radius;
+    let heat = Act::Heat { radius_m: blast, joules_m2: IMPACT_HEAT_J_M2 };
     let edits: Vec<Edit> = stamps.iter().zip(&wet).flat_map(|(&(place, depth_m), &w)| {
         let crater = Edit { place, act: Act::Impact { radius_m: radius, depth_m } };
         if w { vec![crater] } else { vec![crater, Edit { place, act: heat }] }
     }).collect();
-    let done = make_ground(l, &edits, &stamps.iter().map(|p| p.0).collect::<Vec<_>>(), IMPACT_HEAT_RADII * radius);
+    let done = make_ground(l, &edits, &stamps.iter().map(|p| p.0).collect::<Vec<_>>(), blast);
     // (What stood under its blast is wrecked when the stroke ends: `Live::wreck`.)
     let st = l.stroke.as_mut().expect("a stroke under way");
     st.buried.extend(stamps.iter().map(|&(centre, _)| Brush { centre, radius_m: pcore::edit::BLANKET_RADII * radius }));
-    st.surged.extend(stamps.iter().map(|&(centre, _)| Brush { centre, radius_m: IMPACT_BLAST_RADII * radius }));
+    st.surged.extend(stamps.iter().map(|&(centre, _)| Brush { centre, radius_m: blast }));
     if !now {
         return json!({"cells": [], "changed": done, "preview": "paint", "frame": false, "afloat": wet});
     }
