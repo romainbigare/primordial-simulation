@@ -477,7 +477,7 @@ export class Land {
    * table. */
   stillBinds(gpu: Gpu): Draw['binds'] | null {
     if (!this.data) return null;
-    return { 20: groundDetail(gpu), 21: 'tile', 31: this.windOf(gpu) };
+    return { 20: groundDetail(gpu), 21: 'tile', 31: this.windOf(gpu), 32: 'smooth' };
   }
 
   /** Whether water that moves lies in the window of squares from (`x`, `y`), `w` x `h` of them, where a pixel takes `e` m:
@@ -542,7 +542,7 @@ export class Land {
       .vec4(t.now, TILE_FADE_MS, this.melt, l.line).vec4(l.soil_m, l.wet_depth, l.rooted_from, 0).vec4(l.channel_width, l.channel_width_exp, l.channel_depth, l.channel_depth_exp)
       .vec4(s.across, s.down, s.depth, this.drawn).vec4(tm.along_wrap, l.flood, l.flood ** -l.station, 0).vec4(...l.line_law)
       .vec4(moment.share, moment.worldS / DAY_S, moment.realS, this.rows);
-    return { 8: u.buffer, 9: t.atlas, 10: t.pages, 11: t.tiles, 12: this.tex, 13: t.areas, 24: t.others, 17: this.flows, 18: this.rock, 19: 'smooth', 30: this.floods, 31: this.windOf(gpu) };
+    return { 8: u.buffer, 9: t.atlas, 10: t.pages, 11: t.tiles, 12: this.tex, 13: t.areas, 24: t.others, 17: this.flows, 18: this.rock, 19: 'smooth', 30: this.floods, 31: this.windOf(gpu), 32: 'smooth' };
   }
 
   /** The wind's texture on `gpu` (a calm 1 x 2 texel one before any came), sent where it is new. */

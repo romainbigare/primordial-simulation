@@ -18,8 +18,8 @@ const SKY_ZENITH = vec3f(0.42, 0.58, 0.86); const SKY_HORIZON = vec3f(0.78, 0.84
 const SUN = vec3f(1.0, 0.96, 0.83);
 // The sun shows in a wave as sharply as this power of the cosine between its slope and the half-way light, at most
 // this share of its light (the sun's disc is small: a glint is a sparkle, not a sheet).
-const GLINT_POWER = 150.0;
-const GLINT_MOST = 0.4;
+const GLINT_POWER = 110.0;
+const GLINT_MOST = 0.3;
 // Waves too small for the pixel to show still reflect more of the sky and the sun on the mean than a flat surface: a
 // surface of mean square slope s² seen from the map's view reflects `ROUGH_SKY` s² more of the sky's light and
 // `ROUGH_GLINT` s² of the sun's (the mean of `surface_seen` over the water's waves, fitted for slopes of 0.05 to 0.3).

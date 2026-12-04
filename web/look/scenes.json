@@ -250,7 +250,7 @@
       "cost_views": [40.0, 4.0, 1.0],
       "scenes": [
         { "name": "river", "about": "a river valley, the river in the middle", "at": [26.4883, 14.6091], "views": [85.0, 12.0, 2.0] },
-        { "name": "river_in", "about": "in the river, water to every side at close views", "at": [26.4883, 14.627], "views": [0.3, 0.02] },
+        { "name": "river_in", "about": "in the river, water to every side at close views", "at": [26.4883, 14.627], "views": [0.02, 0.3] },
         { "name": "lake", "about": "the big lake, west shore", "at": [14.8, 17.0] },
         { "name": "sea", "about": "the open sea off a steep coast", "at": [4.7, 16.25] }
       ]

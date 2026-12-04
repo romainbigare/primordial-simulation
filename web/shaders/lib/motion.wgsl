@@ -26,22 +26,13 @@ fn quant(x: f32) -> f32 { return round(clamp(x, 0.0, 1.0) * 255.0) / 255.0; }
 // The wind of the world's squares, east and south, m/s, in a texture of the latest frame over the frame before, blended
 // by `share` (between.wgsl); `square` is the point in squares from the map's corner.
 @group(0) @binding(31) var wind_tex: texture_2d<f32>;
+@group(0) @binding(32) var wind_sampler: sampler;
 fn wind_in(square: vec2f, share: f32) -> vec2f {
-  let size = vec2i(textureDimensions(wind_tex));
-  let rows = size.y / 2;
-  let p = clamp(square - 0.5, vec2f(0.0), vec2f(f32(size.x - 1), f32(rows - 1)));
-  let i = vec2i(floor(p));
-  let f = p - floor(p);
-  let hi = vec2i(min(i.x + 1, size.x - 1), min(i.y + 1, rows - 1));
-  var latest = vec2f(0.0);
-  var before = vec2f(0.0);
-  for (var k = 0; k < 2; k++) {
-    let row = k * rows;
-    let v = mix(
-      mix(textureLoad(wind_tex, vec2i(i.x, i.y + row), 0).xy, textureLoad(wind_tex, vec2i(hi.x, i.y + row), 0).xy, f.x),
-      mix(textureLoad(wind_tex, vec2i(i.x, hi.y + row), 0).xy, textureLoad(wind_tex, vec2i(hi.x, hi.y + row), 0).xy, f.x), f.y);
-    if (k == 0) { latest = v; } else { before = v; }
-  }
+  let size = vec2f(textureDimensions(wind_tex));
+  let rows = 0.5 * size.y;
+  let p = clamp(square, vec2f(0.5), vec2f(size.x - 0.5, rows - 0.5));
+  let latest = textureSampleLevel(wind_tex, wind_sampler, p / size, 0.0).xy;
+  let before = textureSampleLevel(wind_tex, wind_sampler, (p + vec2f(0.0, rows)) / size, 0.0).xy;
   return mix(before, latest, share);
 }
 
@@ -67,11 +58,13 @@ fn wind_in(square: vec2f, share: f32) -> vec2f {
 // field-window.ts `ORIGIN_STEP_M`), so its phase is exact over any distance from the map's corner, and its frequency
 // is a whole number of cycles in the real time's wrap, so it comes round with no jump.
 const TRAIN_LONGEST_M = 512.0; const TRAIN_OCTAVES = 15; const TRAINS = 5; const TRAIN_LEN = 0.4;
-const TRAIN_WARP = 0.5; const TRAIN_WARP_M = 1.5; const TRAIN_SPREAD = 3.0; const TRAIN_STREAM = 240;
+const TRAIN_WARP = 0.8; const TRAIN_WARP_M = 1.0; const TRAIN_SPREAD = 3.0; const TRAIN_STREAM = 240;
 const SHALLOW_SLOPE = 0.5; const LATTICE_M = 1024.0;
 // The slope of a ripple of the style (water.wgsl `ripples`) is `RIPPLE_SLOPE` times the gradient of its noise, whose root
-// mean square is some `RIPPLE_GAIN` times the noise's own: a train of the same octave is as steep.
-const RIPPLE_GAIN = 2.5;
+// mean square is some `RIPPLE_GAIN` times the noise's own: a train of the same octave is as steep, up to `GAIN_LONG_M.x`
+// m long; the longer swells keep the slope of the style alone (`GAIN_LONG_M.y`) so they do not show as bands. Between a pixel of `GAIN_MID_E.x` and `GAIN_MID_E.z` m the gain is `RIPPLE_GAIN.y` and the
+// reach `GAIN_LONG_M.z` (most at `GAIN_MID_E.y`), so the grain of a lake shows at a middle distance as it does close up.
+const RIPPLE_GAIN = vec2f(2.5, 3.2); const GAIN_LONG_M = vec3f(10.0, 20.0, 28.0); const GAIN_MID_E = vec3f(0.3, 2.0, 6.0);
 const LANE_NEAR = vec3f(0.25, 2.0, 12.0);
 const LANE_M = 64.0; const LANE_SLOPE = 0.03; const LANE_SPREAD = 2.0; const LANE_DEEP_M = 4.0; const LANE_WIND_SHARE = 0.5;
 const CAPILLARY = 7.3e-5;
@@ -158,6 +151,7 @@ fn standing_waves(m: Standing, wind: vec2f, gust: f32, e: f32, t: f32) -> Seas {
   let steady = seen_strength(wind) * m.calm;
   let strength = steady * max(1.0 + GUST_RIPPLE * gust, 0.0);
   let longest = max(longest_wave(m.waves), RIPPLE_LONGEST_M);
+  let gain_mid = ease(GAIN_MID_E.x, GAIN_MID_E.y, e) * (1.0 - ease(GAIN_MID_E.y, GAIN_MID_E.z, e));
   var g = vec2f(0.0);
   var hidden = 0.0;
   for (var j = 0; j < TRAIN_OCTAVES; j++) {
@@ -165,8 +159,8 @@ fn standing_waves(m: Standing, wind: vec2f, gust: f32, e: f32, t: f32) -> Seas {
     let long = 1.0 - ease(0.7 * longest, 1.3 * longest, wave);
     let cap = mix(1.0, SHALLOW_SLOPE * m.depth / wave, ease(0.3, 1.0, wave));
     let lane = wave >= LANE_M;
-    let a = select(min(RIPPLE_GAIN * RIPPLE_SLOPE * strength * long, cap), LANE_SLOPE * steady * ease(0.0, LANE_DEEP_M, m.depth) * mix(LANE_NEAR.x, 1.0, ease(LANE_NEAR.y, LANE_NEAR.z, e)), lane);
-    let shown = 1.0 - ease(wave / 8.0, wave / 2.0, e);
+    let a = select(min(mix(mix(RIPPLE_GAIN.x, RIPPLE_GAIN.y, gain_mid), 1.0, ease(GAIN_LONG_M.x, mix(GAIN_LONG_M.y, GAIN_LONG_M.z, gain_mid), wave)) * RIPPLE_SLOPE * strength * long, cap), LANE_SLOPE * steady * ease(0.0, LANE_DEEP_M, m.depth) * mix(LANE_NEAR.x, 1.0, ease(LANE_NEAR.y, LANE_NEAR.z, e)), lane);
+    let shown = 1.0 - ease(wave / 4.0, wave / 2.0, e);
     // What of the octave is too small to show reflects as a rough surface (water.wgsl `ROUGH_SKY`).
     hidden += (1.0 - shown) * a * a;
     if (shown <= 0.0 || a <= 0.0) { continue; }
