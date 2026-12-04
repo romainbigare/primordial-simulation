@@ -640,3 +640,22 @@ fn faith_keeps_members_in_their_range() {
     println!("share of the members sent to other cells in a month: {free:.3} at faith 0, {kept:.3} at faith {}", TAKER_KINDS[3].genes[FAITH]);
     assert!(free > 0.5 && kept < 0.1 * free, "{free} sent at faith 0, {kept} at the kind's faith");
 }
+
+/// A member that walks takes its kind's crowding with it (laws.md 3b): a lone slot, with every cell round it empty, finds
+/// an empty cell as crowded as its own, so a weight on the crowd (`CROWD` -4) sends no more of its members away than no
+/// weight does.
+#[test]
+fn a_walker_takes_its_crowd_along() {
+    let sent = |crowd: f32| {
+        let mut w = testkit::living(8, 12);
+        let i = testkit::mild_land(&w);
+        let mut genes = TAKER_KINDS[3].genes;
+        (genes[FORAGE], genes[CROWD], genes[WARM], genes[FAITH]) = (0.0, crowd, 0.0, 0.0);
+        assert!(fauna::place(&mut w, i, (genes, 3), (MANY, 0.1 * fauna::adult(&genes))));
+        pcore::step(&mut w);
+        w.counts.takers_moved[0] / MANY
+    };
+    let (weighed, plain) = (sent(-4.0), sent(0.0));
+    println!("share of the members sent away in a month: {weighed:.4} weighing the crowd, {plain:.4} not");
+    assert!(plain > 0.5 && (weighed - plain).abs() < 1e-3 * plain, "{weighed} sent weighing the crowd, {plain} not");
+}

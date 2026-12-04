@@ -23,9 +23,6 @@ const STEP_CUT: f64 = 1e-6;
 /// The forage, kg per m², under which a taker senses no difference in the cell's forage: about a gram, the thinnest sward
 /// a mouth can find a bite in (a rule of the model).
 const FORAGE_LEAST: f64 = 1e-3;
-/// The takers' living mass, kg per m², under which a taker senses no crowd: a kg a km², the least a taker's range holds
-/// of its kind at the sparsest lines of the animals (Damuth 1981; a rule of the model).
-const CROWD_LEAST: f64 = 1e-6;
 /// The ground's temperature the warmth weight counts in, K.
 const WARM_STEP: f64 = 10.0;
 /// A share of a slot's members under this does not leave for a cell: it stays, so a slot sends a few lots (a rule of
@@ -47,6 +44,9 @@ struct Taste<'a> {
     genes: &'a [f32; NG],
     root: u32,
     body: &'a Body,
+    /// The living mass of the member's slot per m² of land of the cell it began the month in, kg: the crowd its kind takes
+    /// along where it walks
+    own: f64,
     /// The cell the member began the month in, which its `FAITH` favours at every hop
     start: u32,
     /// The worth of each cell looked at (`worth`): none where the kind could not stand in it
@@ -55,7 +55,8 @@ struct Taste<'a> {
 
 impl Taste<'_> {
     /// The worth of cell `c` to the kind, the log of its weight: `FORAGE` ln (the forage it can reach there per m² of land,
-    /// plus `FORAGE_LEAST`), plus `CROWD` ln (the takers' living mass per m², plus `CROWD_LEAST`), plus `WARM` times its
+    /// plus `FORAGE_LEAST`), plus `CROWD` ln (the takers' living mass per m² of land there, and in a cell but the one it began in, plus the crowd
+    /// its own slot takes along, `own`), plus `WARM` times its
     /// ground's temperature over `WARM_STEP`, plus `FAITH` if it is the cell the member began the month in. None where it has no land, or the kind would find no room (`lodge::seat`),
     /// so no weight.
     fn worth(&mut self, c: u32) -> Option<f64> {
@@ -68,7 +69,7 @@ impl Taste<'_> {
         let s = (land > 0.0 && room).then(|| {
             let forage: f64 = sense.fodder(i).iter().map(|f: &Fodder| f.kg * f.reached(w, self.body, place.snow)).sum::<f64>() / land;
             let g = |k: usize| self.genes[k] as f64;
-            g(FORAGE) * (forage + FORAGE_LEAST).ln() + g(CROWD) * (sense.crowd(i) + CROWD_LEAST).ln() + g(WARM) * place.t / WARM_STEP + if c == self.start { g(FAITH) } else { 0.0 }
+            g(FORAGE) * (forage + FORAGE_LEAST).ln() + g(CROWD) * (sense.crowd(i) + if c == self.start { 0.0 } else { self.own }).ln() + g(WARM) * place.t / WARM_STEP + if c == self.start { g(FAITH) } else { 0.0 }
         });
         self.seen.insert(c, s);
         s
@@ -82,7 +83,7 @@ impl Taste<'_> {
 /// they reach; the distance walked is the share that moves times the step, summed over the hops. A share under
 /// `SHARE_LEAST` of the members stays in its cell. None of the first steps tried (`STEP_CUT`) means all stay, and so does a
 /// life with no table of the cells' view.
-pub(super) fn plan(w: &World, i: usize, (genes, root): (&[f32; NG], u32), body: &Body) -> Hops {
+pub(super) fn plan(w: &World, i: usize, (genes, root): (&[f32; NG], u32), (body, own): (&Body, f64)) -> Hops {
     let cells = w.mesh.cells();
     let two_sigma_sq = 2.0 * (10f64.powf(genes[ROAM] as f64) / (HOPS as f64).sqrt()).powi(2);
     let tried = |d: f64| d * d / two_sigma_sq <= -STEP_CUT.ln();
@@ -90,7 +91,7 @@ pub(super) fn plan(w: &World, i: usize, (genes, root): (&[f32; NG], u32), body: 
     if !w.life.sense.sees(i) || !links.iter().any(|&l| tried(cells.dist()[l as usize])) {
         return Hops::default();
     }
-    let mut taste = Taste { w, genes, root, body, start: i as u32, seen: BTreeMap::new() };
+    let mut taste = Taste { w, genes, root, body, own, start: i as u32, seen: BTreeMap::new() };
     let (mut at, mut walked) = (BTreeMap::from([(i as u32, 1.0)]), 0.0);
     for _ in 0..HOPS {
         let mut next: BTreeMap<u32, f64> = BTreeMap::new();

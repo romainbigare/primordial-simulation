@@ -1350,10 +1350,13 @@ its own mass):
   stays with the weight e^(s_a) and steps to neighbour k with A_k e^(s_k), A_k = exp(−d² / (2 σ²)), d the distance
   between the cells' centres and σ = 10^`ROAM` / √`HOPS` (so the month's spread, 10^`ROAM` m, does not depend on the
   hops; `ROAM` is how far a member can range, not a drift of its home). The worth of a cell is s = `FORAGE` ln (F +
-  `FORAGE_LEAST`) + `CROWD` ln (C + `CROWD_LEAST`) + `WARM` T / `WARM_STEP`, plus `FAITH` for the cell the member began the
+  `FORAGE_LEAST`) + `CROWD` ln C + `WARM` T / `WARM_STEP`, plus `FAITH` for the cell the member began the
   month in, at every hop (its memory of its range: a member's wanderings return to it, and it leaves for a cell only that
-  much worthier than its own, Fagan et al. 2013; `FAITH` 0 is a walk with no range): F the forage the slot's body reaches there (`take::Fodder::reached`: its band, floor over the snow and jaw, the same as
-  in its own cell, kg a m² of land), C the takers' living mass a m² of land there, T its ground's temperature. A cell
+  much worthier than its own, Fagan et al. 2013; `FAITH` 0 is a walk with no range): F the forage the slot's body reaches
+  there (`take::Fodder::reached`: its band, floor over the snow and jaw, the same as in its own cell, kg a m² of land), C
+  the takers' living mass a m² of land there; in a cell but the one the member began in, C also holds its own slot's
+  (a member that walks takes its kind's crowding with it: how many would share the cell, not a rule of the ideal free
+  distribution), T its ground's temperature. A cell
   with no land, or where the kind would find no room (`lodge::seat`), has no weight. The share of members in each cell
   is carried through the hops on the cells reached; a hop whose weight for its length is under `STEP_CUT` is not tried,
   so a slot none of whose first steps is tried (a small kind) stays, at no cost. A share under `SHARE_LEAST` stays. All
