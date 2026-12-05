@@ -43,11 +43,34 @@ fn cap(w: &World, b: &Body, cost: f64) -> f64 {
     if b.n <= 0.0 { 0.0 } else { (ph.c_basal + ph.c_muscle) * b.m.powf(ph.upkeep_exp) * b.pace / DAY / cost }
 }
 
+/// The energy of the work of building a kg of living mass, J (`Physics::c_copy` a kg of body matter built).
+fn work_per_kg(ph: &crate::Physics) -> f64 {
+    ph.c_copy * (1.0 - WET_TISSUE)
+}
+
+/// The most living mass a young member like `b` builds a s, kg, of an adult of mass `adult` kg: its cap (`cap`) over the
+/// share of it its body holds back as it nears its adult size, 1 − (m / M)^(1/4): the law every body grows by
+/// (dm/dt = a m^(3/4) (1 − (m / M)^(1/4)), West, Brown and Enquist 2001).
+fn growing(w: &World, b: &Body, (cost, adult): (f64, f64)) -> f64 {
+    cap(w, b, cost) * (1.0 - (b.m / adult).powf(0.25)).max(0.0)
+}
+
+/// The most energy a member like `b` puts into building a s, W: of a young member the tissue it grows (`growing`), each
+/// kg at the work of building (`work_per_kg`) and `cost` J; of an adult, of the newborns of mass `child` of its own that
+/// it bears and their unborn, the share `bearing` of its cap, each kg at the work and `unborn` times `cost`.
+pub(super) fn builds(w: &World, b: &Body, (cost, adult): (f64, f64), child: Option<f64>) -> f64 {
+    let work = work_per_kg(&w.cfg.phys);
+    match child {
+        None => growing(w, b, (cost, adult)) * (work + cost),
+        Some(c) => cap(w, b, cost) * bearing(c) * (work + unborn(c.powf(0.25)) * cost),
+    }
+}
+
 /// Slot `x` of `f` (its adults `bodies.0`, its young `bodies.1`) grows on its `surplus` over `dt` s: its pot of fuel is
 /// the share `YOUNG` of what each group's store gained and what each store holds beyond `store_most` of its group's
 /// living mass; the pot pays the work of building, `c_copy` a kg of body matter, by burning (`gut::burn`) and, where it
 /// falls short, by burning body matter it took (`Gut::burn_matter`), and the body matter comes from the share `YOUNG` of
-/// what it took and did not burn. First its young grow, each at most at its cap (`cap`); of them the share that
+/// what it took and did not burn. First its young grow, each at most at `growing`; of them the share that
 /// crosses its adults' mass in the month joins its adults (von Foerster's flux across a mass: their masses taken as
 /// even in log mass between a newborn's and an adult's, the share min(1, Δln m / ln(M / m0))), with its share of the
 /// young's amounts; then its adults bear newborns of `CHILD` of their mass, each adult at most at the share `bearing`
@@ -71,7 +94,7 @@ pub(super) fn grow(w: &World, (p, gut): (&Parts, &Gut), (f, x, bodies): (&mut Fa
         pot += to_young + over;
     }
     let cost = p.living_cost(chem, ph);
-    let (work, kg_of) = (ph.c_copy * (1.0 - WET_TISSUE), mm[BODY] / (1.0 - WET_TISSUE));
+    let (work, kg_of) = (work_per_kg(ph), mm[BODY] / (1.0 - WET_TISSUE));
     let young_share = g[YOUNG].clamp(0.0, 1.0) as f64;
     let mut matter = young_share * surplus.matter;
     let per_matter = gut.matter(chem);
@@ -98,7 +121,7 @@ pub(super) fn grow(w: &World, (p, gut): (&Parts, &Gut), (f, x, bodies): (&mut Fa
     let (m_adult, m_child) = (adult(&g), adult(&g) * dec(g[CHILD]));
     if f.n[young] > 0.0 {
         let before = f.living_of(&mm, young);
-        let upto = cap(w, bodies.1, cost) * f.n[young] * dt;
+        let upto = growing(w, bodies.1, (cost, m_adult)) * f.n[young] * dt;
         build(f, (young, upto, work), &mut pot, &mut matter);
         let (m, grown) = (f.living_of(&mm, young) / f.n[young], (f.living_of(&mm, young) / before.max(1e-300)).ln());
         let share = if m >= m_adult { 1.0 } else { (grown / (m_adult / m_child).ln().max(1e-9)).clamp(0.0, 1.0) };

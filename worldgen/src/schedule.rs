@@ -63,8 +63,10 @@ impl Schedule {
                 said.push(life::seed_with(w, kind, &self.seeding));
             }
         }
-        if self.life.is_some() && self.takers == Some(year) {
-            said.extend(life::place_takers(w));
+        if let (Some(_), Some(from)) = (self.life, self.takers) {
+            if year >= from {
+                said.extend(life::place_takers(w, year - from));
+            }
         }
         let due: Vec<Edit> = self.edits.iter().filter(|e| e.year == year).map(|e| e.edit).collect();
         let done = w.edit(&due);

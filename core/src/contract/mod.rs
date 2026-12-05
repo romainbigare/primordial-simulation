@@ -290,6 +290,22 @@ pub fn slots(w: &World, i: usize, cell: &Cell) -> Vec<(Layer, (f64, f64))> {
     v
 }
 
+/// The capture area of each slot of the cover of `cell` (cell `i`) per m² of its land, m²/m², with the span of its crown
+/// (`crown`): what a line of sight through the cover meets (`leafage`).
+pub fn leaf_by_crown(w: &World, i: usize, cell: &Cell) -> Vec<(f64, (f64, f64))> {
+    let Some(p) = Parts::of(&w.chem) else { return Vec::new() };
+    let (mm, ground) = (p.mm(&w.chem), land(w, i));
+    cell.cover.held().map(|x| (cell.cover.leaf(&mm, x) / ground.max(1e-300), crown(w, i, cell, &p, x))).collect()
+}
+
+/// The capture area per m² of land between the heights `band` m, over `floor` m (the snow lying), of the cover whose slots
+/// are `crowns` (`leaf_by_crown`): the capture area of each spread evenly over its crown, as the light's law spreads it
+/// (`cover::canopy::shade`), so the share of it within the band is `reached`. A line of sight through it, over a length x
+/// at the mean density this is over the band's depth, stays clear with the chance e^(−that density x), Beer's law.
+pub fn leafage(crowns: &[(f64, (f64, f64))], band: (f64, f64), floor: f64) -> f64 {
+    crowns.iter().map(|&(leaf, span)| leaf * reached(band, floor, span)).sum()
+}
+
 /// What a taker took in one bite (`take`): its mass, kg, what it holds of each substance, mol, and its heat, J.
 #[derive(Clone, Copy, Debug)]
 pub struct Bite {

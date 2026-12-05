@@ -1,5 +1,6 @@
 //! What the takers of a cell see of the cells round them while they walk about in a month (laws.md 3b): per cell the
-//! takers' living mass per m² of its land and its slots as the slot rule reads them (`lodge::Slots`), and, for the cells
+//! takers' living mass per m² of its land, the groups of them that take prey (`Threat`) and its slots as the slot rule
+//! reads them (`lodge::Slots`), and, for the cells
 //! a slot that walks can reach, the cover's layers as far as a mouth's reach finds forage in them (`take::Fodder`), as the
 //! month started. Chunks cannot read each other's
 //! cells, so this table, built once before life's month where takers live (`sense`) and read only while it runs, is how
@@ -14,11 +15,22 @@ use crate::contract;
 use crate::life::Parts;
 use crate::World;
 
+/// A group of takers of a cell that take prey, as a member of another kind finds it a danger: the heaviest prey a member of
+/// it subdues, kg (`Body::grip`), its starting kind, and its living mass per m² of the cell's land, kg.
+#[derive(Clone, Copy, Debug)]
+pub(super) struct Threat {
+    pub(super) grip: f64,
+    pub(super) kin: u32,
+    pub(super) kg: f64,
+}
+
 /// The cells as the takers saw them at the month's start.
 #[derive(Debug, Default)]
 pub struct Sense {
     /// Per cell: the living mass of its takers per m² of its land, kg (none where it has no land)
     crowd: Vec<f64>,
+    /// Per cell: the groups of its takers that take prey
+    threats: Vec<Vec<Threat>>,
     /// Per cell: its layers of cover as takers find them, `fodder[start[i]..start[i + 1]]`
     start: Vec<u32>,
     fodder: Vec<Fodder>,
@@ -34,6 +46,11 @@ impl Sense {
     /// The living mass of the takers of cell `i` per m² of its land, kg.
     pub(super) fn crowd(&self, i: usize) -> f64 {
         self.crowd[i]
+    }
+    /// The mass per m² of land of the takers of cell `i` that could take a member of mass `m` kg of the starting kind
+    /// `kin`, kg: of the groups that take prey, those that subdue a member so heavy and are not of its kind.
+    pub(super) fn danger(&self, i: usize, (m, kin): (f64, u32)) -> f64 {
+        self.threats[i].iter().filter(|t| t.kin != kin && t.grip >= m).map(|t| t.kg).sum()
     }
     /// The layers of the cover of cell `i` as takers find them.
     pub(super) fn fodder(&self, i: usize) -> &[Fodder] {
@@ -51,17 +68,20 @@ pub fn sense(w: &mut World) {
     let Some(p) = Parts::of(&w.chem) else { return };
     let (n, mm) = (w.mesh.cells().n(), mm(&w.chem, &p));
     let reach = reached(w);
+    let hunting = w.life.cells.iter().any(|c| take::hunts(&c.fauna));
     let seen = |i: usize| {
         let (cell, land) = (&w.life.cells[i], contract::land(w, i));
         let kg = if land > 0.0 { living(&cell.fauna, &mm) / land } else { 0.0 };
-        let fodder = if land > 0.0 && reach[i] { take::layers(w, i, cell).iter().map(Found::fodder).collect() } else { Vec::new() };
-        (kg, fodder, Slots::of(&cell.fauna))
+        let threats = if land > 0.0 { threats(&cell.fauna, &mm, land) } else { Vec::new() };
+        let fodder = if land > 0.0 && reach[i] { take::layers(w, i, cell, hunting).iter().map(Found::fodder).collect() } else { Vec::new() };
+        (kg, threats, fodder, Slots::of(&cell.fauna))
     };
-    let all: Vec<(f64, Vec<Fodder>, Slots)> = crate::par::map_n(n, crate::par::UNCOUNTED, seen);
-    let mut table = Sense { crowd: Vec::with_capacity(n), start: Vec::with_capacity(n + 1), ..Default::default() };
-    for (kg, fodder, slots) in all {
+    let all: Vec<(f64, Vec<Threat>, Vec<Fodder>, Slots)> = crate::par::map_n(n, crate::par::UNCOUNTED, seen);
+    let mut table = Sense { crowd: Vec::with_capacity(n), threats: Vec::with_capacity(n), start: Vec::with_capacity(n + 1), ..Default::default() };
+    for (kg, threats, fodder, slots) in all {
         table.start.push(table.fodder.len() as u32);
         table.crowd.push(kg);
+        table.threats.push(threats);
         table.fodder.extend(fodder);
         table.slots.push(slots);
     }
@@ -84,4 +104,10 @@ fn reached(w: &World) -> Vec<bool> {
 /// The living mass of all the takers of `f`, kg (parts' molar masses `mm`).
 fn living(f: &Fauna, mm: &[f64; super::NF]) -> f64 {
     f.held().map(|x| f.living(mm, x)).sum()
+}
+
+/// The groups of `f` that take prey, as threats on a cell of `land` m² (parts' molar masses `mm`).
+fn threats(f: &Fauna, mm: &[f64; super::NF], land: f64) -> Vec<Threat> {
+    let groups = f.held().filter(|&x| f.genes[x][super::STRENGTH] > 0.0).flat_map(|x| [x, super::FS + x]);
+    groups.filter(|&g| f.n[g] > 0.0).map(|g| Threat { grip: f.genes[g % super::FS][super::STRENGTH] as f64 * f.living_of(mm, g) / f.n[g], kin: f.root[g % super::FS], kg: f.living_of(mm, g) / land }).collect()
 }

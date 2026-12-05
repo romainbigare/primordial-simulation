@@ -21,7 +21,7 @@ fn roster(threads: usize, chunks: u32) -> String {
         for &k in &ROSTER {
             seed(&mut w, k);
         }
-        assert!(!place_takers(&mut w).is_empty(), "no takers placed");
+        assert!(!place_takers(&mut w, 0).is_empty(), "no takers placed");
         for _ in 0..YEARS * w.cfg.months_per_year as u64 {
             pcore::step(&mut w);
         }

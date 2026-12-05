@@ -2,7 +2,7 @@
 //! at rest, the heat its coat loses, how fast it walks, searches and chews, the band of heights it reaches, its gut's
 //! capacity, and the least liquid it passes through.
 
-use super::{Fauna, BODY, COAT, ENZYME, FS, KEEP, NF, REACH, REPAIR};
+use super::{Fauna, BODY, COAT, ENZYME, FS, KEEP, NF, REACH, REPAIR, STRENGTH};
 use crate::contract;
 use crate::life::{Parts, WET_TISSUE};
 use crate::math::dec;
@@ -54,6 +54,12 @@ pub(super) struct Body {
     /// Walls its gut can split, mol a s; the least key liquid it passes through, mol a s
     pub(super) gut: f64,
     pub(super) least: f64,
+    /// The heaviest prey member it subdues, kg (max(`STRENGTH`, 0) × its mass); the ground it searches for prey a s, m²; its
+    /// starting kind (it takes no prey of its own); how far it sees prey in the open, m
+    pub(super) grip: f64,
+    pub(super) hunt: f64,
+    pub(super) sight: f64,
+    pub(super) kin: u32,
 }
 
 /// A member of group `x` of `f` (`GROUPS`: its slot's adults or young; its parts' molar masses `mm`) on ground at `t` K, its gut splitting walls
@@ -62,8 +68,9 @@ pub(super) struct Body {
 ///   work run at the pace of its burning there (the bare rate law, Gillooly et al. 2001): its upkeep over the pace at
 ///   `t_cat`, where Kleiber's numbers stand; its work (walking, chewing) over the pace at `WORK_T`, where the rows of
 ///   work were measured, at most 1 (a cold body runs and bites slower: Bennett 1990).
-/// - Upkeep at rest: Kleiber's law, (`c_basal` + `c_muscle`) × m^`upkeep_exp` × pace × its repair factor a day (Kleiber
-///   1932; Elia 1992), and its gut's capacity, `c_capacity` of the fuel it could free (as the cover's light capacity).
+/// - Upkeep at rest: Kleiber's law, (`c_basal` + `c_muscle` + `c_strength` × max(`STRENGTH`, 0)) × m^`upkeep_exp` × pace × its
+///   repair factor a day (Kleiber 1932; Elia 1992), and its gut's capacity, `c_capacity` of the fuel it could free (as the
+///   cover's light capacity).
 /// - Heat: held above its ground it loses g (T_b − t) through its coat, g = `meeh` m^(2/3) / (`r_air` + COAT ×
 ///   `r_coat`) (Meeh 1879; Scholander et al. 1950), at work in the open; at rest through the shell it gathers of what
 ///   lies on the ground (`shell`), `gathered` kg of it lying `remains` kg a m² of its cell.
@@ -75,6 +82,10 @@ pub(super) struct Body {
 ///   `contract::widest`); the band ± `BAND` decades about its `REACH` gene, no higher than `reach_len` lengths; its bite's
 ///   floor `bite_floor` lengths.
 /// - Liquid: `drink_least` × m^`drink_exp` kg a day pass through it besides its cooling (Nagy and Peterson 1988).
+/// - Prey: it subdues a member of up to max(`STRENGTH`, 0) × m kg (`grip`), and searches for it `c_hunt` × m^`hunt_exp` m² a s,
+///   at its pace of work (the allometry of a consumer's search rate over ground, Pawar, Dell and Savage 2012), over a
+///   strip as wide as it sees on both sides while it walks at its speed: it sees prey in the open the distance
+///   `hunt` / (2 `speed`) away (`sight`), less where the cover hides them (`take::visible`).
 pub(super) fn body(w: &World, p: &Parts, f: &Fauna, (x, mm): (usize, &[f64; NF]), t: f64, (fuel, remains, gathered): (f64, f64, f64)) -> Body {
     let (chem, ph, g, n) = (&w.chem, &w.cfg.phys, &f.genes[x % FS], f.n[x]);
     if n <= 0.0 || f.mol[x][BODY] <= 0.0 {
@@ -87,7 +98,8 @@ pub(super) fn body(w: &World, p: &Parts, f: &Fauna, (x, mm): (usize, &[f64; NF])
     let pace = rx.relative_rate(tb, ph.t_cat);
     let k = pace * ph.repair(g[REPAIR] as f64);
     let gut = dec(g[ENZYME]) * m * pace;
-    let rest = (m.powf(ph.upkeep_exp) * (ph.c_basal + ph.c_muscle) / DAY + ph.c_capacity * dec(g[ENZYME]) * m * fuel) * k;
+    let strength = (g[STRENGTH] as f64).max(0.0);
+    let rest = (m.powf(ph.upkeep_exp) * (ph.c_basal + ph.c_muscle + ph.c_strength * strength) / DAY + ph.c_capacity * dec(g[ENZYME]) * m * fuel) * k;
     let held = keep > t;
     let work = rx.relative_rate(tb, WORK_T).min(1.0);
     let field = if held { field_activity(ph, m, (pace, work)) } else { 0.0 };
@@ -96,6 +108,7 @@ pub(super) fn body(w: &World, p: &Parts, f: &Fauna, (x, mm): (usize, &[f64; NF])
     let coat = area / (ph.r_air + g[COAT] as f64 * ph.r_coat);
     let lying = gathered.min(speed * len * busy * remains);
     let (open, shelled) = if held { (coat * (keep - t), shell(ph, area, coat, lying) * (keep - t)) } else { (0.0, 0.0) };
+    let hunt = ph.c_hunt * m.powf(ph.hunt_exp) * work;
     let (reach, wide) = (dec(g[REACH]), 10f64.powf(BAND));
     let band = (reach / wide, (reach * wide).min(ph.reach_len * len));
     // Its search by bites: each bite costs the walk over the bite's area at its swath and the clipping (work, at its
@@ -125,6 +138,10 @@ pub(super) fn body(w: &World, p: &Parts, f: &Fauna, (x, mm): (usize, &[f64; NF])
         floor: ph.bite_floor * len,
         gut,
         least: ph.drink_least * m.powf(ph.drink_exp) / DAY / chem.subs[p.liquid].molar_mass,
+        grip: strength * m,
+        hunt,
+        sight: if speed > 0.0 { hunt / (2.0 * speed) } else { 0.0 },
+        kin: f.root[x % FS],
     }
 }
 
@@ -154,9 +171,11 @@ impl Body {
         let made = self.made(walk, work);
         if self.held { (made - self.lost(made)).max(0.0) / lv } else { 0.0 }
     }
-    /// Its wear over `dt` s at `heat` W: the energy it burns per kg over `e_life` × 10^REPAIR (Rubner 1908).
-    pub(super) fn wear(&self, ph: &crate::Physics, repair: f32, heat: f64, dt: f64) -> f64 {
-        heat * dt / (self.m * ph.e_life * dec(repair)).max(1e-300)
+    /// Its wear over `dt` s: the energy its body spends at rest (`rest`: Kleiber's law at its pace, its gut and its
+    /// repair) per kg over `e_life` × 10^REPAIR, the rate a lifetime's energy per kg is a law of (Rubner 1908; Speakman
+    /// 2005), not what its work and its heat beyond it burn.
+    pub(super) fn wear(&self, ph: &crate::Physics, repair: f32, dt: f64) -> f64 {
+        self.rest * dt / (self.m * ph.e_life * dec(repair)).max(1e-300)
     }
 }
 

@@ -11,10 +11,12 @@ mod body;
 mod grow;
 mod gut;
 mod hop;
+mod kill;
 mod land;
 mod lodge;
 mod month;
 mod place;
+mod satiety;
 mod sense;
 pub mod take;
 mod thirst;
@@ -67,7 +69,12 @@ pub const CROWD: usize = 10;
 pub const WARM: usize = 11;
 /// Weight added to the worth of the cell a member began the month in, at every hop (its ln): a member's memory of its range
 pub const FAITH: usize = 12;
-pub const NG: usize = 13;
+/// Strength: the heaviest prey a member subdues, a multiple of its own mass, paid in its upkeep; at or below 0 a member
+/// has none (it kills none and pays none), so the walk of its steps is unbiased around 0
+pub const STRENGTH: usize = 13;
+/// Weight of the danger of a cell (the mass there of the takers that could take a member, its ln, taken away) in choosing where to walk (0: it ignores it)
+pub const FEAR: usize = 14;
+pub const NG: usize = 15;
 /// The range of the `CHILD` gene, log10 of the share of its adult's mass a young holds when it feeds itself: 17 to 40% (the
 /// mass real young are weaned at, from memory).
 const WEANED: (f32, f32) = (-0.77, -0.4);
@@ -86,6 +93,8 @@ pub const RANGE: [(f32, f32, f32); NG] = [
     (0.05, -4.0, 2.0),
     (0.05, -2.0, 2.0),
     (0.05, 0.0, 8.0),
+    (0.05, -1.0, 3.0),
+    (0.05, -2.0, 4.0),
 ];
 
 /// Below this many members a slot's count is whole and changes by draws: the relative noise of a count of 64 is an
@@ -173,6 +182,14 @@ pub fn distance(a: &[f32; NG], b: &[f32; NG]) -> f32 {
 /// The living mass of an adult of genes `g`, kg (its `MASS` gene).
 pub fn adult(g: &[f32; NG]) -> f64 {
     crate::math::dec(g[MASS])
+}
+
+/// The living mass of the takers of each ground cell, kg.
+pub fn kg_per_cell(w: &crate::World) -> Vec<f64> {
+    let n = w.mesh.cells().n();
+    let Some(p) = Parts::of(&w.chem) else { return vec![0.0; n] };
+    let mm = mm(&w.chem, &p);
+    (0..n).map(|i| w.life.cell_at(i).fauna.held().map(|x| w.life.cell_at(i).fauna.living(&mm, x)).sum::<f64>()).collect()
 }
 
 /// The living mass of the takers of each ground cell per km² of its land, kg (`contract::lands`; none where it holds
