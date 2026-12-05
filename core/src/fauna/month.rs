@@ -64,7 +64,7 @@ fn cell(w: &World, d: &mut Chunk, (p, gut): (&Parts, &Gut), i: usize) {
     // Their walks about the cells are paid as the walk to the liquid is: the work of every member over the distance it walks.
     let mut walks_about: [f64; GROUPS] = std::array::from_fn(|g| bodies[g].n * hops[g % FS].walked);
     (0..GROUPS).for_each(|g| plan.way[g] += walks_about[g] * bodies[g].per_m);
-    let (taken, searching) = take::scheme(&take::eaters(&bodies, &reach.share, (&plan.work, &most)), &reach.forage(), area, days);
+    let (taken, searching) = take::scheme(&take::eaters(&bodies, (&reach.share, &reach.kill), (&plan.work, &most)), &reach.forage(), area, days);
     let walks: [f64; GROUPS] = std::array::from_fn(|g| bodies[g].walking * searching[g] / DAY);
     let (mut took, mut walled, mut heat) = take::bite(w, d, (i, p), &layers, &taken);
     // The prey they killed: its members leave, and what is left of their month is that of the members that live.
@@ -159,7 +159,7 @@ struct Plan {
 fn plan(w: &World, p: &Parts, (i, bodies): (usize, &[Body; GROUPS]), (layers, reach, most): (&[take::Found], &take::Reach, &[f64; GROUPS]), found: &contract::Liquid) -> Plan {
     let (chem, dt) = (&w.chem, w.cfg.calendar().month as f64);
     let (lv, liquid_mm, days) = (chem.subs[p.liquid].lv, chem.subs[p.liquid].molar_mass, dt / DAY);
-    let (full, searching) = take::scheme(&take::eaters(bodies, &reach.share, (&[1.0; GROUPS], most)), &reach.forage(), contract::land(w, i), days);
+    let (full, searching) = take::scheme(&take::eaters(bodies, (&reach.share, &reach.kill), (&[1.0; GROUPS], most)), &reach.forage(), contract::land(w, i), days);
     let matter = chem.subs[p.sub[MATTER]].molar_mass;
     let wet: Vec<f64> = layers.iter().map(|f| f.shown.mol[p.sub[MATTER]] * matter / f.shown.kg * WET_TISSUE / (1.0 - WET_TISSUE) / liquid_mm).collect();
     let walks: [f64; GROUPS] = std::array::from_fn(|x| bodies[x].walking * searching[x] / DAY);

@@ -1335,7 +1335,7 @@ its own mass):
 - **The diet** (`take::diet`; the prey model, MacArthur and Pianka 1966; Charnov 1976; Stephens and Krebs 1986): of the
   layers a member reaches, each holds e J a kg that it digests (gross, as the heat of digesting, `feeding_heat`, is the
   same share of every layer's): its fuel and body matter (`Reach::energy`) and the fuel its walls make (`Reach::walls`,
-  `Reach::per_wall`) by the share d that its gut splits, and takes h = b / P s to break a kg. The fuel and body matter of
+  `Reach::per_wall`) by the share d that its gut splits, and takes h = b / P s to break a kg (of prey, plus the time of a kill a kg, below). The fuel and body matter of
   a layer that holds walls (its leaves) sit inside cells: they count by the share `gut::freed` (`Physics::chewed` of the
   cells, which chewing breaks, and of the rest the share d / `Physics::split_open`, at most 1, whose walls are split); those of prey, with no walls, count in full. A gut splits walls at most
   as fast as its capacity, `Body::gut` mol a s, so d = min(1, capacity / the walls a s a member would take of a diet
@@ -1364,6 +1364,12 @@ its own mass):
   step before, all of it at the first), a resting member in its shelter being hard to find and the risk of a prey growing
   with its activity (Lima and Dill 1990; Werner and Anholt 1993); hunters and prey work in the same part of the day. A
   prey that needs little food is hard to find; one that must search the whole of its working time is as open as before.
+  Each member taken costs the hunter a handling time besides the time to break it: h = `c_kill` M_taker^`kill_exp_taker`
+  M_prey^`kill_exp_prey` s (chase, subdue and eat; the allometry of handling time over functional responses, Rall et al.
+  2012; Pawar, Dell and Savage 2012), which is h / M_prey s more a kg in the handling of the layer (`take::kill_time`, `Eater::kill`),
+  in the diet's ranking and in the disk law alike: a hunter kills at most 1 / h members a s, and a small member costs nearly the
+  time of a large one, so a kg of small prey pays less and the diet drops it where larger prey are met often enough (Carbone et al.
+  1999). A taker that has no mass takes no time.
   The scheme's share f of a group's stock is f of its members: a kill takes whole
   members (a binomial draw below `N_WHOLE`), each with its share of the group's amounts, heat and what it ate in the month,
   all given to the eaters as what they took; the dead are counted as `TAKEN` and the books are kept on the same node.
