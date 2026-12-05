@@ -50,7 +50,7 @@ export async function killsOf(page) {
     for (const [at, rows] of t.kills) for (const [hunterRow, pairs] of rows) for (const p of pairs) {
       const sx = at % m.w, sy = Math.floor(at / m.w), a = row(sx, sy, p.preyRow), b = row(sx, sy, hunterRow), T = t.table;
       out.push({ ...p, sx, sy, cellM: m.cell_m,
-        prey: { size: T[a + 4 + 2], len: T[a + 4], first: T[a + 8], second: T[a + 9], share: T[a + 10], was: T[a], is: T[a + 1] },
+        prey: { size: T[a + 4 + 2], len: T[a + 4], young: T[a + 4 + 1], first: T[a + 8], second: T[a + 9], share: T[a + 10], was: T[a], is: T[a + 1] },
         hunter: { size: T[b + 4 + 2], len: T[b + 4], first: T[b + 8], second: T[b + 9], share: T[b + 10], was: T[b], is: T[b + 1] } });
     }
     return out;
@@ -58,7 +58,9 @@ export async function killsOf(page) {
   const names = baked(), kg = len => (len / 0.4) ** 3;
   return raw.map(k => {
     const prey = homeOf([k.sx, k.sy], k.preyRow, Math.floor(k.preyRank / k.prey.size), k.cellM), hunter = homeOf([k.sx, k.sy], k.hunterRow, Math.floor(k.hunterRank / k.hunter.size), k.cellM);
-    return { ...k, preyAt: prey, hunterAt: hunter, preyKind: `${names[k.prey.first]} ${kg(k.prey.len).toFixed(1)} kg`, hunterKind: `${names[k.hunter.first]} ${kg(k.hunter.len).toFixed(1)} kg`,
+    // (A young prey is shown at its group's mass, never the adult's.)
+    const preyLen = k.young ? k.prey.young : k.prey.len;
+    return { ...k, preyAt: prey, hunterAt: hunter, preyLen, preyKind: `${names[k.prey.first]} ${kg(preyLen).toFixed(1)} kg${k.young ? ' young' : ''}`, preyAdultKind: `${names[k.prey.first]} ${kg(k.prey.len).toFixed(1)} kg`, hunterKind: `${names[k.hunter.first]} ${kg(k.hunter.len).toFixed(1)} kg`,
       apart: Math.hypot(prey[0] - hunter[0], prey[1] - hunter[1]) * k.cellM };
   }).sort((a, b) => a.apart - b.apart);
 }

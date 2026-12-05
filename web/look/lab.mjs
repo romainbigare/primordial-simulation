@@ -90,37 +90,6 @@ export async function sheet(page, items, cols) {
 /** A pixel changed from one picture to another where its largest channel differs by more than this of 255. */
 const CHANGED = 6;
 
-/** A picture (PNG bytes) of what changed from `base` to `shot` (two pictures of one view): the pixels whose largest channel differs by more
- * than `CHANGED` of 255 painted magenta over `base` dimmed to a third, the others as `base` dims. With `base` the view drawn without a layer,
- * it shows that layer alone. */
-export async function changed(page, shot, base) {
-  const b64 = await page.evaluate(async ({ a, b, CHANGED }) => {
-    const read = async s => { const i = new Image(); i.src = `data:image/png;base64,${s}`; await i.decode(); const c = new OffscreenCanvas(i.width, i.height), g = c.getContext('2d'); g.drawImage(i, 0, 0); return g.getImageData(0, 0, i.width, i.height); };
-    const p = await read(a), q = await read(b), out = new ImageData(p.width, p.height);
-    for (let k = 0; k < p.data.length; k += 4) {
-      const most = Math.max(Math.abs(p.data[k] - q.data[k]), Math.abs(p.data[k + 1] - q.data[k + 1]), Math.abs(p.data[k + 2] - q.data[k + 2]));
-      const hit = most > CHANGED;
-      for (let c = 0; c < 3; c++) out.data[k + c] = hit ? (c === 1 ? 0 : 255) : q.data[k + c] / 3;
-      out.data[k + 3] = 255;
-    }
-    const c = document.getElementById('c'); c.width = p.width; c.height = p.height;
-    c.getContext('2d').putImageData(out, 0, 0);
-    return c.toDataURL('image/png').split(',')[1];
-  }, { a: shot.toString('base64'), b: base.toString('base64'), CHANGED });
-  return Buffer.from(b64, 'base64');
-}
-
-/** The share of the pixels of two pictures of one view that differ (by more than `CHANGED`), %. */
-export async function changedShare(page, shot, base) {
-  return page.evaluate(async ({ a, b, CHANGED }) => {
-    const read = async s => { const i = new Image(); i.src = `data:image/png;base64,${s}`; await i.decode(); const c = new OffscreenCanvas(i.width, i.height), g = c.getContext('2d'); g.drawImage(i, 0, 0); return g.getImageData(0, 0, i.width, i.height).data; };
-    const p = await read(a), q = await read(b);
-    let n = 0;
-    for (let k = 0; k < p.length; k += 4) n += Math.max(Math.abs(p[k] - q[k]), Math.abs(p[k + 1] - q[k + 1]), Math.abs(p[k + 2] - q[k + 2])) > CHANGED;
-    return +(100 * n / (p.length / 4)).toFixed(3);
-  }, { a: shot.toString('base64'), b: base.toString('base64'), CHANGED });
-}
-
 /** A mark's cell, px: the pixels of a mask are grouped into blobs on a grid of cells this wide, and cells that touch are one blob. */
 const BLOB_CELL = 4;
 /** The fewest pixels a blob holds, and the most blobs `blobs` returns (the largest). */
@@ -159,18 +128,29 @@ export async function blobs(page, shot, other, base) {
   }, { a: shot.toString('base64'), b: other.toString('base64'), c: base.toString('base64'), CHANGED, CELL: BLOB_CELL, LEAST: BLOB_LEAST, MOST: BLOBS_MOST });
 }
 
-/** How far outside a blob its ring lies, px, and the ring's width. */
-const RING_GAP = 6, RING_WIDTH = 2;
+/** A pixel of a roles picture (roles.mjs) is a hunter's where it is red (its red high, its green and blue low) and a prey's where it is magenta
+ * (its blue at least `ROLE_PREY_BLUE` of its red): the least red, the most green, and the blue's share of the red below which it is a hunter's (of 255). */
+const ROLE_RED = 110, ROLE_GREEN = 60, ROLE_BLUE_SHARE = 0.3, ROLE_PREY_BLUE = 0.45;
 
-/** `png` with a yellow ring around each of `list` (`blobs`). */
-export async function ring(page, png, list) {
-  const b64 = await page.evaluate(async ({ a, list, GAP, WIDTH }) => {
-    const i = new Image(); i.src = `data:image/png;base64,${a}`; await i.decode();
-    const c = document.getElementById('c'); c.width = i.width; c.height = i.height;
-    const g = c.getContext('2d'); g.drawImage(i, 0, 0);
-    g.strokeStyle = '#ffee00'; g.lineWidth = WIDTH;
-    for (const b of list) { g.beginPath(); g.arc(b.x, b.y, b.r + GAP, 0, 2 * Math.PI); g.stroke(); }
-    return c.toDataURL('image/png').split(',')[1];
-  }, { a: png.toString('base64'), list, GAP: RING_GAP, WIDTH: RING_WIDTH });
-  return Buffer.from(b64, 'base64');
+/** The animals of a view told apart: `tinted`, `png` and `bare` are pictures of one view (PNG bytes): with the roles' colours (roles.mjs), as the
+ * page draws it, and with no animal. Returns { png, hunter, prey }: a picture in which the pixels of the hunters are red, those of the prey
+ * magenta, those of the other animals grey and the rest the bare picture dimmed; and the pixels of the hunters and of the prey. */
+export async function roles(page, tinted, png, bare) {
+  const r = await page.evaluate(async ({ t, a, b, CHANGED, RED, GREEN, SHARE, PREY }) => {
+    const read = async s => { const i = new Image(); i.src = `data:image/png;base64,${s}`; await i.decode(); const cv = new OffscreenCanvas(i.width, i.height), g = cv.getContext('2d'); g.drawImage(i, 0, 0); return g.getImageData(0, 0, i.width, i.height); };
+    const [x, p, q] = [await read(t), await read(a), await read(b)], out = new ImageData(p.width, p.height);
+    let hunter = 0, prey = 0;
+    for (let k = 0; k < p.data.length; k += 4) {
+      const [r, g, bl] = [x.data[k], x.data[k + 1], x.data[k + 2]], red = r > RED && g < GREEN && g < 0.4 * r;
+      const isHunter = red && bl < SHARE * r, isPrey = red && bl >= PREY * r;
+      const other = Math.max(Math.abs(p.data[k] - q.data[k]), Math.abs(p.data[k + 1] - q.data[k + 1]), Math.abs(p.data[k + 2] - q.data[k + 2])) > CHANGED;
+      const rgb = isHunter ? [255, 0, 0] : isPrey ? [255, 0, 255] : other ? [170, 170, 170] : [q.data[k] / 3, q.data[k + 1] / 3, q.data[k + 2] / 3];
+      hunter += isHunter; prey += isPrey;
+      out.data.set([...rgb, 255], k);
+    }
+    const c = document.getElementById('c'); c.width = p.width; c.height = p.height;
+    c.getContext('2d').putImageData(out, 0, 0);
+    return { png: c.toDataURL('image/png').split(',')[1], hunter, prey };
+  }, { t: tinted.toString('base64'), a: png.toString('base64'), b: bare.toString('base64'), CHANGED, RED: ROLE_RED, GREEN: ROLE_GREEN, SHARE: ROLE_BLUE_SHARE, PREY: ROLE_PREY_BLUE });
+  return { png: Buffer.from(r.png, 'base64'), hunter: r.hunter, prey: r.prey };
 }
