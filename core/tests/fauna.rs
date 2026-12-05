@@ -169,10 +169,18 @@ fn counts_are_never_rounded_up() {
 /// The energy a kg of a layer of the scheme's tests gives, J: layers alike in it are taken by their handling alone.
 const ENERGY: f64 = 1e6;
 
+/// The scheme's take of `eaters` over `days` days of layers `(stock kg, breaking J a kg)` that each hold `ENERGY` J a kg
+/// and no walls.
+fn scheme(eaters: &[take::Eater], layers: &[(f64, f64)], area: f64, days: f64) -> (Vec<Vec<f64>>, Vec<f64>) {
+    let (stock, breaking): (Vec<f64>, Vec<f64>) = layers.iter().cloned().unzip();
+    let (energy, walls) = (vec![ENERGY; layers.len()], vec![0.0; layers.len()]);
+    take::scheme(eaters, &take::Forage { stock: &stock, breaking: &breaking, energy: &energy, walls: &walls, per_wall: 0.0 }, area, days)
+}
+
 /// Members `n` of one eater of the scheme, searching `search` m²/s for `busy` s a day, chewing at `chew` W, reaching
 /// all of `layers` layers.
 fn eater(n: f64, (search, busy, chew): (f64, f64, f64), layers: usize) -> take::Eater {
-    take::Eater { n, search, busy, chew, reach: vec![1.0; layers] }
+    take::Eater { n, search, busy, chew, gut: 0.0, reach: vec![1.0; layers] }
 }
 
 /// The take in steps meets the exact answer (Holling's disk law over a month): one eater on one layer falls as
@@ -184,7 +192,7 @@ fn eater(n: f64, (search, busy, chew): (f64, f64, f64), layers: usize) -> take::
 fn the_take_in_steps_meets_the_exact_answer() {
     let (area, days, a, busy, chew) = (4e6, 30.0, 0.5, 43_200.0, 30.0);
     let (n, d0, breaking) = (200.0, 0.05, 4e4);
-    let (taken, _) = take::scheme(&[eater(n, (a, busy, chew), 1)], (&[d0 * area], &[breaking], &[ENERGY]), area, days);
+    let (taken, _) = scheme(&[eater(n, (a, busy, chew), 1)], &[(d0 * area, breaking)], area, days);
     let h = breaking / chew;
     let gap = |d: f64| (d / d0).ln() + a * h * (d - d0) + n / area * busy * a * days;
     let (mut lo, mut hi) = (0.0, d0);
@@ -199,7 +207,7 @@ fn the_take_in_steps_meets_the_exact_answer() {
     let (first_layer, second, w2) = ((0.2 * area, 3e3), (0.01 * area, 3e3), 0.1);
     let mut both = eater(n, (a, busy, chew), 2);
     both.reach[1] = w2;
-    let (taken, _) = take::scheme(&[both], (&[first_layer.0, second.0], &[first_layer.1, second.1], &[ENERGY; 2]), area, days);
+    let (taken, _) = scheme(&[both], &[first_layer, second], area, days);
     let slow = 1.0 + a * (first_layer.0 * first_layer.1 + w2 * second.0 * second.1) / area / chew;
     let first = n * busy * a * w2 * second.0 / area / slow * days;
     println!("two layers: the first {:.3e} of {:.3e} kg taken; of the second {:.3e} kg, at the month's first rates {first:.3e} kg", taken[0][0], first_layer.0, taken[0][1]);
@@ -214,7 +222,7 @@ fn the_take_in_steps_meets_the_exact_answer() {
 fn an_eater_leaves_the_frame_while_the_soft_layer_is_plentiful() {
     let (area, a, busy, chew, n) = (4e6, 0.5, 43_200.0, 30.0, 20.0);
     let (plenty, little, frame) = (0.2 * area, 0.01 * area, (0.5 * area, 8e4));
-    let eat = |days: f64, soft_kg: f64| take::scheme(&[eater(n, (a, busy, chew), 2)], (&[soft_kg, frame.0], &[3e3, frame.1], &[ENERGY; 2]), area, days).0[0].clone();
+    let eat = |days: f64, soft_kg: f64| scheme(&[eater(n, (a, busy, chew), 2)], &[(soft_kg, 3e3), frame], area, days).0[0].clone();
     let early = eat(1.0, plenty);
     println!("a day on a plentiful soft layer: {:.3e} kg of soft, {:.3e} kg of frame", early[0], early[1]);
     assert!(early[0] > 0.0 && early[1] == 0.0, "the frame was taken while the soft layer was plentiful: {early:?}");
@@ -223,6 +231,27 @@ fn an_eater_leaves_the_frame_while_the_soft_layer_is_plentiful() {
     let month = eat(30.0, little);
     println!("a month: {:.3e} of {little:.3e} kg of soft, {:.3e} kg of frame", month[0], month[1]);
     assert!(month[0] > 0.5 * little && month[1] > 0.0, "the diet did not widen as the soft layer ran out: {month:?}");
+}
+
+/// A gut counts the walls of a layer only as far as it can split them (laws.md 3b): of a layer whose walls would pay
+/// more than a soft layer if split, and that soft layer, both plentiful and as quick to break, an eater whose gut splits
+/// little of the walls takes the soft layer alone, and one whose gut splits what it takes of them takes the layer of walls.
+#[test]
+fn a_gut_that_cannot_split_walls_does_not_take_a_layer_for_them() {
+    let (area, days, a, busy, chew, n) = (4e6, 30.0, 0.5, 43_200.0, 30.0, 20.0);
+    let (stock, breaking) = ([0.2 * area, 0.2 * area], [3e3, 3e3]);
+    // The soft layer holds `ENERGY` J a kg; the other holds 5 mol of walls a kg, each freeing 4e5 J: twice as much.
+    let (energy, walls, per_wall) = ([ENERGY, 0.0], [0.0, 5.0], 4e5);
+    let layers = take::Forage { stock: &stock, breaking: &breaking, energy: &energy, walls: &walls, per_wall };
+    let eat = |gut: f64| {
+        let mut x = eater(n, (a, busy, chew), 2);
+        x.gut = gut;
+        take::scheme(&[x], &layers, area, days).0[0].clone()
+    };
+    let (small, large) = (eat(1e-4), eat(1.0));
+    println!("a small gut takes {:.3e} kg of soft, {:.3e} kg of walls; a large one {:.3e} and {:.3e}", small[0], small[1], large[0], large[1]);
+    assert!(small[0] > 0.0 && small[1] == 0.0, "a gut that splits little took the layer of walls: {small:?}");
+    assert!(large[1] > 0.0, "a gut that splits all it takes left the layer of walls: {large:?}");
 }
 
 /// The living mass of the slot of takers of `a_taker_takes_no_more_than_it_reaches`, kg: 10,000 of the 400 kg kind, far
@@ -573,7 +602,7 @@ fn a_member_takes_what_it_eats_bite_by_bite() {
         let bite = (ph.bite_breadth * m.powf(ph.bite_exp)).powi(2);
         let search = 1.0 / (1.0 / (speed * len) + ph.bite_time / bite);
         let chew = ph.chew * m.powf(ph.upkeep_exp) / DAY;
-        let (taken, _) = take::scheme(&[eater(n, (search, busy, chew), 1)], (&[d * area], &[3e3], &[ENERGY]), area, days);
+        let (taken, _) = scheme(&[eater(n, (search, busy, chew), 1)], &[(d * area, 3e3)], area, days);
         (taken[0][0] / (n * days), busy / ph.bite_time * bite * d)
     };
     let thin = 1e-4;

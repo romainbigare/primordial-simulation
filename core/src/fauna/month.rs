@@ -61,7 +61,7 @@ fn cell(w: &World, d: &mut Chunk, (p, gut): (&Parts, &Gut), i: usize) {
     // Their walks about the cells are paid as the walk to the liquid is: the work of every member over the distance it walks.
     let walks_about: [f64; GROUPS] = std::array::from_fn(|g| bodies[g].n * hops[g % FS].walked);
     (0..GROUPS).for_each(|g| plan.way[g] += walks_about[g] * bodies[g].per_m);
-    let (taken, searching) = take::scheme(&take::eaters(&bodies, &reach.share, &plan.work), (&reach.stock, &reach.breaking, &reach.energy), area, days);
+    let (taken, searching) = take::scheme(&take::eaters(&bodies, &reach.share, &plan.work), &reach.forage(), area, days);
     let walks: [f64; GROUPS] = std::array::from_fn(|g| bodies[g].walking * searching[g] / DAY);
     let (took, heat) = take::bite(w, d, i, &layers, &taken);
     // What each digests heats it by `feeding_heat` of the energy it digests (the heat increment of feeding).
@@ -141,7 +141,7 @@ struct Plan {
 fn plan(w: &World, p: &Parts, (i, bodies): (usize, &[Body; GROUPS]), (layers, reach): (&[take::Found], &take::Reach), found: &contract::Liquid) -> Plan {
     let (chem, dt) = (&w.chem, w.cfg.calendar().month as f64);
     let (lv, liquid_mm, days) = (chem.subs[p.liquid].lv, chem.subs[p.liquid].molar_mass, dt / DAY);
-    let (full, searching) = take::scheme(&take::eaters(bodies, &reach.share, &[1.0; GROUPS]), (&reach.stock, &reach.breaking, &reach.energy), contract::land(w, i), days);
+    let (full, searching) = take::scheme(&take::eaters(bodies, &reach.share, &[1.0; GROUPS]), &reach.forage(), contract::land(w, i), days);
     let matter = chem.subs[p.sub[MATTER]].molar_mass;
     let wet: Vec<f64> = layers.iter().map(|f| f.shown.mol[p.sub[MATTER]] * matter / f.shown.kg * WET_TISSUE / (1.0 - WET_TISSUE) / liquid_mm).collect();
     let walks: [f64; GROUPS] = std::array::from_fn(|x| bodies[x].walking * searching[x] / DAY);
