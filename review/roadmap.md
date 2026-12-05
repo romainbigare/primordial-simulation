@@ -127,7 +127,7 @@ What `main` holds. The laws are in `docs/laws.md`.
 - **Takers** (`core/src/fauna/`): F1 built in part; F2's walk built, its meeting law not (section 5). Members walk
   between cells by what they sense (`fauna::hop`, `fauna::sense`). The page places them 50 years after the first life
   (`TAKERS_YEAR` in `wasm/src/lib.rs`); the CLI places none unless `--fauna-year N`. The page draws a cell's members as
-  herds; it does not yet show the walk (section 5.8).
+  herds, and shows the walk across a cell edge between two frames (section 5.8).
 - **The contract** (`core/src/contract/`): what a cell shows; take, give, press; what stands on a cell. The natural world
   never names a taker's module (`cli/tests/sides.rs`).
 - **God mode** (`core/src/edit/`, `web/src/god*.ts`): edits are physics edits at a step's boundary. Built: raise and
@@ -337,11 +337,13 @@ with a place inside a cell, a memory and what it holds. The passage keeps exact 
 each number: a member leaves a slot with its exact share of the slot's matter and heat and joins again by sums
 (section 6). The contract already lets a single agent be one more taker beside the field.
 
-### 5.8 For the page: the walk (not built)
+### 5.8 For the page: the walk (the walk built; the points after it not)
 
-The page is being reworked; these wait for it. Today `tape::herds` sends each cell's members per slot, and the page
-splits them evenly over the cell's squares (`web/src/herds.ts` `split`). A slot that walks to the next cell shows as
-members dying in one cell and born in the other between two frames.
+`tape::herds` sends each cell's members per slot, and the page splits them evenly over the cell's squares
+(`web/src/herds.ts` `split`). A slot that walks to the next cell crosses the edge between two frames as walkers
+(`web/shaders/walkers.wgsl`): the first members to die in the from-slot walk to the shared edge, and the first members
+born in the to-slot walk in from it, each in its own window of the gap (`lib/herd_marks.wgsl` `walk_of`). A world opened
+from a snapshot has no flows until the page steps a month; its walk shows as death and birth until then.
 - **The flows.** `tape::herds` sends, per slot, the members it sent to each cell in the last month (from, to, kind,
   members): the lots `fauna::land` lands. The page walks that share of the herd across the edge between the frames,
   in place of a death and a birth. Its record grows at the end, so the reader that skips `slot_words` keeps working.

@@ -562,6 +562,13 @@ trees whose foot lies as far south as its own. While a picture fades in over ano
 a depth is a number and cannot be blended, and the newer picture is the one the slow layer ends on. The live layer runs
 only while a thing of it is in view and moving; it then redraws only itself over the picture it keeps.
 
+A herd that walks over a cell edge between two frames is drawn by a second, instanced pass of the live layer (one quad per
+walker, `web/shaders/walkers.wgsl`). The slot table says, per slot and square, how many members came and went and by
+which side; a member's place stays a function of (square, slot, rank). An arriving member walks from the shared edge to its
+place, a departing one from its place to the edge, each in its own window of the gap from a hash of its rank, at a steady
+pace and eased at both ends; the per-pixel path skips a rank while it walks, and at the walk's start and end the walker
+stands exactly where the per-pixel path draws it.
+
 ## 11. God mode
 
 Each action is a **physics edit** made at a step boundary (`core/src/edit/`, `World::edit`) through the law it
