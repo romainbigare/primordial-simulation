@@ -408,7 +408,9 @@ fn decide(l: i32, k: vec2f) -> Mark {
 // is as lush as `lush` (lush.wgsl `lushed`; the most they may, before the ground is read, where it is the lushest, 1):
 // as the field draws them (cover_field.wgsl `lattice_field`), the share they cover of the ground the trees leave in
 // clumps (clumps.wgsl `clumped`, the trees' edges eased over their crowns, `crowned`, the low plants in the trees'
-// gaps, `low_rank`) over their mean; so on the mean they keep their number, and a clump's edge thins mark by mark.
+// gaps, `low_rank`) over their mean; so on the mean they keep their number, and a clump's edge thins mark by mark. The
+// share is of the ground their crowns cover as their wood holds them, not as their leaves close it this season
+// (canopy.ts `FIELD`): the clumps, and the marks in them, keep their places through the year.
 fn marks_thick(l: i32, at: vec2f, c: Clumps, lush: f32) -> f32 {
   let trees = min(field_at(at, STANDS).a, 1.0);
   let own = min(select(field_at(at, l).a, trees, l == STANDS), 1.0);
@@ -419,13 +421,13 @@ fn marks_thick(l: i32, at: vec2f, c: Clumps, lush: f32) -> f32 {
   return max(cl.fill, near) * clump_ramp(cl.rank, clump_line(cl, near)) / max(own * left, 1e-6);
 }
 
-// The share of the ground at a mark's foot at `at` that the trees' crowns close, among clumps `c` where the ground is
-// as lush as `lush`, as the field draws them (cover_field.wgsl `cover_field`): a low plant there stands in their
-// shade, as the sward does (`SWARD_SHADE`).
+// The share of the ground at a mark's foot at `at` that the trees' crowns close in leaf, among clumps `c` where the
+// ground is as lush as `lush`, as the field draws them (cover_field.wgsl `cover_field`): a low plant there stands in
+// their shade, as the sward does (`SWARD_SHADE`).
 fn crowns_over(at: vec2f, c: Clumps, lush: f32) -> f32 {
   let trees = min(field_at(at, STANDS).a, 1.0);
   let crowns = lushed(trees, lush);
-  return clumped(crowned(c, field_at(at, WIDE_LAYER)[STANDS], trees), crowns, crowns);
+  return clumped(crowned(c, field_at(at, WIDE_LAYER)[STANDS], trees), crowns, crowns) * field_at(at, LEAFY_LAYER)[STANDS];
 }
 
 // The mark of a living plant of cell k of lattice l (`decide`), or that none claims the cell (its dead tree is decided
