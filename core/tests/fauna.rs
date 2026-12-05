@@ -43,7 +43,8 @@ fn of(w: &World, i: usize) -> &Fauna {
 /// The energy a member of the starting kind of row `row` burns in a day on ground at `t` K, finding nothing, by the
 /// law of upkeep, the walk and the heat, J, its living mass `m` kg: at rest Kleiber's (`c_basal` + `c_muscle`)
 /// m^`upkeep_exp` and its gut's capacity (`c_capacity` of the fuel it could free), at the pace of its burning at its
-/// body's temperature, times its repair factor; the walk of its whole working time searching, bite by bite (speed
+/// body's temperature, times its repair factor, and where it holds its heat above its ground the field activity
+/// (`fauna::field_activity`); the walk of its whole working time searching, bite by bite (speed
 /// (`walk_froude` g L)^0.5, slowed by the clipping of its bites, at `c_move` (m / `move_ref`)^`move_exp` J per kg and m); no less than its coat loses to
 /// colder ground.
 fn burnt_a_day(w: &World, row: usize, m: f64, t: f64) -> f64 {
@@ -58,12 +59,13 @@ fn burnt_a_day(w: &World, row: usize, m: f64, t: f64) -> f64 {
     let gut = ph.c_capacity * 10f64.powf(g[fauna::ENZYME] as f64) * m * fuel_a_wall * DAY;
     let rest = ((ph.c_basal + ph.c_muscle) * m.powf(ph.upkeep_exp) + gut) * pace * ph.repair(g[REPAIR] as f64);
     let (work, len) = ((rx.arrhenius(tb) / rx.arrhenius(fauna::WORK_T)).min(1.0), (m / ph.rho_body).cbrt());
+    let field = if g[KEEP] as f64 > t { fauna::field_activity(ph, m, (pace, work)) * DAY } else { 0.0 };
     let speed = (ph.walk_froude * w.cfg.gravity * len).sqrt() * work;
     let bite = (ph.bite_breadth * m.powf(ph.bite_exp)).powi(2);
     let walking = 1.0 / (1.0 / (speed * len) + ph.bite_time / work / bite) / len;
     let walk = walking * ph.busy * DAY * ph.c_move * (m / ph.move_ref).powf(ph.move_exp) * m;
     let coat = ph.meeh * m.powf(2.0 / 3.0) / (ph.r_air + g[fauna::COAT] as f64 * ph.r_coat);
-    (rest + walk).max(coat * (g[KEEP] as f64 - t).max(0.0) * DAY)
+    (rest + field + walk).max(coat * (g[KEEP] as f64 - t).max(0.0) * DAY)
 }
 
 /// The energy a kg of the takers' store frees when burnt, J.
@@ -523,6 +525,27 @@ fn digesting_heats_the_body() {
         .collect();
     println!("what they keep a kg a month: {} with no digesting heat, {} with it", nets[0], nets[1]);
     assert!(nets[1] < nets[0], "digesting heated the body, yet it kept {} against {}", nets[1], nets[0]);
+}
+
+/// A free-living body that keeps its heat burns the field metabolic rate of mammals (laws.md 3b; Nagy, Girard and Brown
+/// 1999): for each starting kind that holds its heat, its rest at its pace and its field activity together are the line
+/// `c_field` m^`field_exp` a day at its pace over that at `WORK_T`, less the share `feeding_heat` its digesting
+/// makes; where its rest alone passes the line it has no field activity; and the kind that keeps no heat has none.
+#[test]
+fn a_free_living_warm_body_burns_the_field_rate() {
+    let w = testkit::small_world();
+    let (ph, p) = (&w.cfg.phys, Parts::of(&w.chem).expect("life's parts"));
+    let rx = &w.chem.reactions[p.burn];
+    for kind in TAKER_KINDS.iter().enumerate().filter(|(row, _)| *row != COLD_ROW).map(|(_, kind)| kind) {
+        let (m, tb) = (fauna::adult(&kind.genes), kind.genes[KEEP] as f64);
+        let (pace, work) = (rx.arrhenius(tb) / rx.arrhenius(ph.t_cat), (rx.arrhenius(tb) / rx.arrhenius(fauna::WORK_T)).min(1.0));
+        let (rest, field) = ((ph.c_basal + ph.c_muscle) * m.powf(ph.upkeep_exp) * pace / DAY, fauna::field_activity(ph, m, (pace, work)));
+        let line = (1.0 - ph.feeding_heat) * ph.c_field * m.powf(ph.field_exp) * work / DAY;
+        println!("{}: rest {rest:.3e} W, field activity {field:.3e} W, the line {line:.3e} W: {:.2} times its rest with its digesting", kind.name, (rest + field) / (1.0 - ph.feeding_heat) / rest);
+        assert!(field > 0.0, "{}: a free-living body burns more than its rest", kind.name);
+        assert!((rest + field - line).abs() <= 1e-9 * line, "{}: rest and field activity make {} W, the line {line} W", kind.name, rest + field);
+        assert_eq!(fauna::field_activity(ph, m, (pace, 0.0)), 0.0, "{}: no field activity where its rest passes the line", kind.name);
+    }
 }
 
 /// A body works at the pace of its own temperature (laws.md 3b): of two kinds alike but for the heat they keep, one at

@@ -148,6 +148,8 @@ law of its main burning from there.
 |---|---|---|---|---|
 | `c_muscle` | 1.12e4 J/(kg^0.75 day) | upkeep of resting muscle at `t_cat`, on top of `c_basal` | muscles take a fifth of the resting rate (Elia 1992) | anchored |
 | `upkeep_exp` | 0.75 | power of living mass upkeep grows as | Kleiber's 3/4 (Kleiber 1947) | anchored |
+| `c_field` | 7.68e5 J/(kg^0.734 day) | a free-living warm-bodied taker's whole burning at `WORK_T` | field metabolic rate of mammals, 4.82 kJ a day × (mass in g)^0.734 (Nagy, Girard and Brown 1999, Table 2), over 1000^0.734 for kg: 2.4 to 2.9 times Kleiber's rest | anchored |
+| `field_exp` | 0.734 | power of living mass the field rate grows as | the slope of the field metabolic rate of mammals (Nagy, Girard and Brown 1999) | anchored |
 | `meeh` | 0.1 m²/kg^(2/3) | surface over living mass to the 2/3 | Meeh's rule for mammals (Meeh 1879, from memory) | anchored |
 | `r_air` | 0.12 m² K/W | insulation of the still air at a taker's surface | 0.1 to 0.2 in light wind (Campbell and Norman 1998, from memory) | anchored |
 | `r_coat` | 0.9 m² K/W | insulation of the coat at `COAT` 1 | arctic fur, 0.5 to 1.5 (Scholander et al. 1950, from memory) | anchored |
@@ -157,7 +159,7 @@ law of its main burning from there.
 | `c_move` | 3 J/(kg m) | work to walk a m per kg at `move_ref` | 10.7 m^−0.32 J/(kg m): 3.6 at 30 kg (Taylor et al. 1982, from memory) | anchored |
 | `move_ref` | 30 kg | reference mass of `c_move` | a middle mass of the takers, at which `c_move` is given | anchored |
 | `move_exp` | −0.32 | power of mass over `move_ref` the work goes as | Taylor et al. 1982 (from memory) | anchored |
-| `chew` | 2.9e3 J/(kg^0.75 day) | chewing power at `t_cat` | grazers take 42 to 80 g dry per kg^0.75 a day (van der Merwe and van Niekerk 1980, from memory) | anchored, from memory |
+| `chew` | 5.28e3 J/(kg^0.75 day) | chewing power at `t_cat`, while it works: a ceiling | grazers take 42 to 80 g dry per kg^0.75 a day (van der Merwe and van Niekerk 1980, from memory); this is the most a grazer is seen to take, mean intakes sit below it. A body chews in its working time, `busy` of the day, so the most it takes is `busy` × `chew` / b, b the energy to break a kg of the soft part of the cover (`Shown::breaking` over `Shown::kg`, measured on the takers' cells: 29.9 to 34.9 kJ/kg for the five kinds, 33 kJ/kg in the mean): `chew` = 0.080 kg × 33e3 J/kg / 0.5 = 5.28e3 | anchored, from memory |
 | `feeding_heat` | 0.25 | share of the energy a taker digests that leaves as heat in digesting it | the heat increment of feeding is 0.2 to 0.3 of the metabolisable energy of forage diets (Blaxter 1989; ARC 1980, from memory), its middle | anchored, from memory |
 | `busy` | 0.5 | share of the day a taker searches and takes | grazers feed 8 to 13 hours a day (from memory) | anchored |
 | `bite_floor` | 0.1 body lengths | least height a bite reaches down to | grazing heights of 3 to 10 cm (from memory) | anchored, weak |

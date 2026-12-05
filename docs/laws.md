@@ -1295,6 +1295,17 @@ its own mass):
   temperature its rates were measured at (Bennett 1980, 1990).
 - **Upkeep at rest**: (`c_basal` + `c_muscle`) m^`upkeep_exp` a day × pace × repair factor (Kleiber 1932; Elia 1992),
   plus `c_capacity` of the fuel its gut's capacity (`ENZYME`) could free.
+- **Field activity** (`body::field_activity`): a body that holds its heat above its ground burns, free-living, the field
+  metabolic rate of mammals, `c_field` m^`field_exp` a day at `WORK_T` (Nagy, Girard and Brown 1999), at its work's pace
+  (the pace at its body's temperature over that at `WORK_T`, at most 1): 2.4 to 2.9 times Kleiber's rest. Its rest is not
+  all of it: its locomotion, standing, vigilance, quarrels and keeping warm add the rest. The model walks its bites and
+  its hops by their own law; this term is the line less the heat of digesting (`feeding_heat` of the rate) less Kleiber's
+  rest at its pace, none below zero. It adds to the body's heat balance with its rest, its digesting and its walk
+  (`Body::made`), so the heat its coat loses is met by it first. A gut's capacity and the repair gene come on top of it,
+  so their cost is paid. A body that does not hold its heat has none: its rest at its own pace is already over what
+  free-living reptiles burn (Nagy 2005, from memory).
+  Known limit: the line already holds the locomotion of free-living bodies, and the walk is booked again on top of it, so a
+  body burns 3 to 11 % over the line.
 - **Digesting heats** (`gut::Gut::digestible`, `Body::fed`): once the bite is known, digesting it heats the body by the
   share `feeding_heat` of the energy it digests (the fuel and body matter it took and the fuel its splitting of walls
   makes; Blaxter 1989; ARC 1980). That heat adds to its rest and walk in its heat balance: it is burnt by the order of
