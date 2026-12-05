@@ -51,10 +51,11 @@ pub fn sense(w: &mut World) {
     let Some(p) = Parts::of(&w.chem) else { return };
     let (n, mm) = (w.mesh.cells().n(), mm(&w.chem, &p));
     let reach = reached(w);
+    let hunting = w.life.cells.iter().any(|c| take::hunts(&c.fauna));
     let seen = |i: usize| {
         let (cell, land) = (&w.life.cells[i], contract::land(w, i));
         let kg = if land > 0.0 { living(&cell.fauna, &mm) / land } else { 0.0 };
-        let fodder = if land > 0.0 && reach[i] { take::layers(w, i, cell).iter().map(Found::fodder).collect() } else { Vec::new() };
+        let fodder = if land > 0.0 && reach[i] { take::layers(w, i, cell, hunting).iter().map(Found::fodder).collect() } else { Vec::new() };
         (kg, fodder, Slots::of(&cell.fauna))
     };
     let all: Vec<(f64, Vec<Fodder>, Slots)> = crate::par::map_n(n, crate::par::UNCOUNTED, seen);

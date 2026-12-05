@@ -261,9 +261,9 @@ These must emerge. If one does not, improve physics, perception, memory or learn
   catches light, runs its light reaction, pays upkeep, fixes nitrogen, builds, dies and sends seeds, which lie on the
   ground until it lets them grow (`docs/laws.md` 3).
 - **The takers** (`core/src/fauna/`): animals as a field. Up to 8 slots a cell, each one kind in adults and young,
-  with real counts, stores, body matter, heat and 13 genes. They take the cover by the height its plants stand at and
-  the seeds lying, digest by their enzyme, pay upkeep by Kleiber's law at their body's pace, keep heat by their coat,
-  and die of hunger, wear, frost and thirst (`docs/laws.md` 3b). A run places them with `--fauna-year`.
+  with real counts, stores, body matter, heat and 14 genes. They take the cover by the height its plants stand at, the
+  seeds lying and the members of other kinds they are strong enough to kill, digest by their enzyme, pay upkeep by Kleiber's law at their body's pace, keep heat by their coat,
+  and die of hunger, wear, frost, thirst and being eaten (`docs/laws.md` 3b). A run places them with `--fauna-year`.
 - **Flames** (`core/src/flame/`): the remains of life on the ground burn where they are dry and joined enough, by the
   chemistry's burning reactions, at a speed set by the heat balance of the bed (Rothermel 1972; `docs/laws.md` 3c).
 - **Soil** (`core/src/soil/`): the texture, organic matter, pores and minerals of the loose ground (`docs/laws.md` 4).

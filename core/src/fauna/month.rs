@@ -9,6 +9,7 @@
 use super::body::{body, Body};
 use super::grow::{grow, whole, Surplus};
 use super::hop::{self, Hops};
+use super::kill;
 use super::land::{disperse, send};
 use super::lodge::{lodge, merge_alike, Packet};
 use super::gut::{digest, Digested, Gut};
@@ -49,7 +50,7 @@ fn cell(w: &World, d: &mut Chunk, (p, gut): (&Parts, &Gut), i: usize) {
         std::array::from_fn(|g| body(w, p, f, (g, &mm), t, (gut.per_wall(chem), remains, share)))
     };
     // A cell with no land offers no ground to search: its takers find nothing there and starve by the law of upkeep.
-    let layers = if area > 0.0 { take::layers(w, i, d.at(i)) } else { Vec::new() };
+    let layers = if area > 0.0 { take::layers(w, i, d.at(i), take::hunts(&d.at(i).fauna)) } else { Vec::new() };
     let reach = take::reachable(w, i, (p, gut), &layers, &bodies);
     let found = contract::liquid(w, d, i);
     let mut plan = plan(w, p, (i, &bodies), (&layers, &reach), &found);
@@ -59,11 +60,22 @@ fn cell(w: &World, d: &mut Chunk, (p, gut): (&Parts, &Gut), i: usize) {
         if f.root[x] == NO_ROOT || body.n <= 0.0 || area <= 0.0 { Hops::default() } else { hop::plan(w, i, (&f.genes[x], f.root[x]), (body, f.living(&mm, x) / area)) }
     });
     // Their walks about the cells are paid as the walk to the liquid is: the work of every member over the distance it walks.
-    let walks_about: [f64; GROUPS] = std::array::from_fn(|g| bodies[g].n * hops[g % FS].walked);
+    let mut walks_about: [f64; GROUPS] = std::array::from_fn(|g| bodies[g].n * hops[g % FS].walked);
     (0..GROUPS).for_each(|g| plan.way[g] += walks_about[g] * bodies[g].per_m);
     let (taken, searching) = take::scheme(&take::eaters(&bodies, &reach.share, &plan.work), &reach.forage(), area, days);
     let walks: [f64; GROUPS] = std::array::from_fn(|g| bodies[g].walking * searching[g] / DAY);
-    let (took, heat) = take::bite(w, d, i, &layers, &taken);
+    let (mut took, mut heat) = take::bite(w, d, i, &layers, &taken);
+    // The prey they killed: its members leave, and what is left of their month is that of the members that live.
+    let alive = {
+        let (f, _, counts) = d.fauna_with(i);
+        kill::kills(w, i, f, (&layers, &taken), (&mut took, &mut heat), &mut counts.takers_died)
+    };
+    for g in 0..GROUPS {
+        bodies[g].n *= alive[g];
+        plan.way[g] *= alive[g];
+        plan.drink[g].1 *= alive[g];
+        walks_about[g] *= alive[g];
+    }
     // What each digests heats it by `feeding_heat` of the energy it digests (the heat increment of feeding).
     for (g, b) in bodies.iter_mut().enumerate().filter(|(_, b)| b.n > 0.0) {
         let part: [f64; NP] = std::array::from_fn(|q| took[g][p.sub[q]]);
@@ -76,6 +88,10 @@ fn cell(w: &World, d: &mut Chunk, (p, gut): (&Parts, &Gut), i: usize) {
     let drunk = shed.min(ground);
     let paid = contract::vapour(w, d, i, [drunk, (shed - drunk).min(found.soft)]);
     let mut b: Books<0> = Books::new(contract::air(w, d, i), []);
+    // What a group killed to the last member took after its kill (the prey it killed in the order of the kills) lies on the ground.
+    for g in (0..GROUPS).filter(|&g| bodies[g].n <= 0.0) {
+        took[g].iter().enumerate().for_each(|(k, m)| b.dead[k] += m);
+    }
     let (f, moves, counts) = d.fauna_with(i);
     counts.takers_moved[1] += (0..GROUPS).map(|g| walks_about[g] * bodies[g].m).sum::<f64>();
     let e = f.heat() + heat.iter().sum::<f64>() - paid;

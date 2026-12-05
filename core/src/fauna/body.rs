@@ -2,7 +2,7 @@
 //! at rest, the heat its coat loses, how fast it walks, searches and chews, the band of heights it reaches, its gut's
 //! capacity, and the least liquid it passes through.
 
-use super::{Fauna, BODY, COAT, ENZYME, FS, KEEP, NF, REACH, REPAIR};
+use super::{Fauna, BODY, COAT, ENZYME, FS, KEEP, NF, REACH, REPAIR, STRENGTH};
 use crate::contract;
 use crate::life::{Parts, WET_TISSUE};
 use crate::math::dec;
@@ -54,6 +54,11 @@ pub(super) struct Body {
     /// Walls its gut can split, mol a s; the least key liquid it passes through, mol a s
     pub(super) gut: f64,
     pub(super) least: f64,
+    /// The heaviest prey member it subdues, kg (`STRENGTH` × its mass); the ground it searches for prey a s, m²; its
+    /// starting kind (it takes no prey of its own)
+    pub(super) grip: f64,
+    pub(super) hunt: f64,
+    pub(super) kin: u32,
 }
 
 /// A member of group `x` of `f` (`GROUPS`: its slot's adults or young; its parts' molar masses `mm`) on ground at `t` K, its gut splitting walls
@@ -62,8 +67,9 @@ pub(super) struct Body {
 ///   work run at the pace of its burning there (the bare rate law, Gillooly et al. 2001): its upkeep over the pace at
 ///   `t_cat`, where Kleiber's numbers stand; its work (walking, chewing) over the pace at `WORK_T`, where the rows of
 ///   work were measured, at most 1 (a cold body runs and bites slower: Bennett 1990).
-/// - Upkeep at rest: Kleiber's law, (`c_basal` + `c_muscle`) × m^`upkeep_exp` × pace × its repair factor a day (Kleiber
-///   1932; Elia 1992), and its gut's capacity, `c_capacity` of the fuel it could free (as the cover's light capacity).
+/// - Upkeep at rest: Kleiber's law, (`c_basal` + `c_muscle` + `c_strength` × `STRENGTH`) × m^`upkeep_exp` × pace × its
+///   repair factor a day (Kleiber 1932; Elia 1992), and its gut's capacity, `c_capacity` of the fuel it could free (as the
+///   cover's light capacity).
 /// - Heat: held above its ground it loses g (T_b − t) through its coat, g = `meeh` m^(2/3) / (`r_air` + COAT ×
 ///   `r_coat`) (Meeh 1879; Scholander et al. 1950), at work in the open; at rest through the shell it gathers of what
 ///   lies on the ground (`shell`), `gathered` kg of it lying `remains` kg a m² of its cell.
@@ -75,6 +81,8 @@ pub(super) struct Body {
 ///   `contract::widest`); the band ± `BAND` decades about its `REACH` gene, no higher than `reach_len` lengths; its bite's
 ///   floor `bite_floor` lengths.
 /// - Liquid: `drink_least` × m^`drink_exp` kg a day pass through it besides its cooling (Nagy and Peterson 1988).
+/// - Prey: it subdues a member of up to `STRENGTH` × m kg (`grip`), and searches for it `c_hunt` × m^`hunt_exp` m² a s,
+///   at its pace of work (the allometry of a consumer's search rate over ground, Pawar, Dell and Savage 2012).
 pub(super) fn body(w: &World, p: &Parts, f: &Fauna, (x, mm): (usize, &[f64; NF]), t: f64, (fuel, remains, gathered): (f64, f64, f64)) -> Body {
     let (chem, ph, g, n) = (&w.chem, &w.cfg.phys, &f.genes[x % FS], f.n[x]);
     if n <= 0.0 || f.mol[x][BODY] <= 0.0 {
@@ -87,7 +95,8 @@ pub(super) fn body(w: &World, p: &Parts, f: &Fauna, (x, mm): (usize, &[f64; NF])
     let pace = rx.relative_rate(tb, ph.t_cat);
     let k = pace * ph.repair(g[REPAIR] as f64);
     let gut = dec(g[ENZYME]) * m * pace;
-    let rest = (m.powf(ph.upkeep_exp) * (ph.c_basal + ph.c_muscle) / DAY + ph.c_capacity * dec(g[ENZYME]) * m * fuel) * k;
+    let strength = g[STRENGTH] as f64;
+    let rest = (m.powf(ph.upkeep_exp) * (ph.c_basal + ph.c_muscle + ph.c_strength * strength) / DAY + ph.c_capacity * dec(g[ENZYME]) * m * fuel) * k;
     let held = keep > t;
     let work = rx.relative_rate(tb, WORK_T).min(1.0);
     let field = if held { field_activity(ph, m, (pace, work)) } else { 0.0 };
@@ -125,6 +134,9 @@ pub(super) fn body(w: &World, p: &Parts, f: &Fauna, (x, mm): (usize, &[f64; NF])
         floor: ph.bite_floor * len,
         gut,
         least: ph.drink_least * m.powf(ph.drink_exp) / DAY / chem.subs[p.liquid].molar_mass,
+        grip: strength * m,
+        hunt: ph.c_hunt * m.powf(ph.hunt_exp) * work,
+        kin: f.root[x % FS],
     }
 }
 

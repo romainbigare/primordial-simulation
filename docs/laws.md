@@ -1281,8 +1281,8 @@ light) shades (1.4) and holds the ground (1.3).
 ## 3b. Life: the takers, as a field
 `core/src/fauna/`. A cell holds up to `fauna::FS` slots (`Fauna`, `life::Cell::fauna`), each one kind in two groups,
 adults and young: per group a real count of members (whole below `N_WHOLE`) and the mol of stored fuel (5) and body
-matter (10); per slot its heat, its balance (`Fauna::net`), 13 genes (`fauna::MASS`, `CHILD`, `YOUNG`, `ENZYME`,
-`REACH`, `KEEP`, `COAT`, `REPAIR`, `ROAM`, `FORAGE`, `CROWD`, `WARM`, `FAITH`; `fauna::RANGE`) and its starting kind. Living mass is body matter / (1 −
+matter (10); per slot its heat, its balance (`Fauna::net`), 14 genes (`fauna::MASS`, `CHILD`, `YOUNG`, `ENZYME`,
+`REACH`, `KEEP`, `COAT`, `REPAIR`, `ROAM`, `FORAGE`, `CROWD`, `WARM`, `FAITH`, `STRENGTH`; `fauna::RANGE`) and its starting kind. Living mass is body matter / (1 −
 `WET_TISSUE`); that liquid is not booked. They are part of the cell's life node (one writer: the chunk), reach the land
 only through the contract (0; `cli/tests/sides.rs`) and book as the life (`life::Books`, `life::book`). They live on
 its land (`contract::land`); where it goes under they find nothing and starve.
@@ -1293,8 +1293,9 @@ its own mass):
   else at the ground's temperature. Upkeep, gut and growth run at its burning's pace there over that at `t_cat`
   (Gillooly et al. 2001); work (walking, chewing, clipping) at the pace over that at `WORK_T`, at most 1, the
   temperature its rates were measured at (Bennett 1980, 1990).
-- **Upkeep at rest**: (`c_basal` + `c_muscle`) m^`upkeep_exp` a day × pace × repair factor (Kleiber 1932; Elia 1992),
-  plus `c_capacity` of the fuel its gut's capacity (`ENZYME`) could free.
+- **Upkeep at rest**: (`c_basal` + `c_muscle` + `c_strength` `STRENGTH`) m^`upkeep_exp` a day × pace × repair factor
+  (Kleiber 1932; Elia 1992), plus `c_capacity` of the fuel its gut's capacity (`ENZYME`) could free. Strength is paid by
+  every member that holds it, whether or not it kills.
 - **Field activity** (`body::field_activity`): a body that holds its heat above its ground burns, free-living, the field
   metabolic rate of mammals, `c_field` m^`field_exp` a day at `WORK_T` (Nagy, Girard and Brown 1999), at its work's pace
   (the pace at its body's temperature over that at `WORK_T`, at most 1): 2.4 to 2.9 times Kleiber's rest. Its rest is not
@@ -1399,7 +1400,8 @@ its own mass):
   `FORAGE_LEAST`) + `CROWD` ln C + `WARM` T / `WARM_STEP`, plus `FAITH` for the cell the member began the
   month in, at every hop (its memory of its range: a member's wanderings return to it, and it leaves for a cell only that
   much worthier than its own, Fagan et al. 2013; `FAITH` 0 is a walk with no range): F the forage the slot's body reaches
-  there (`take::Fodder::reached`: its band, floor over the snow and jaw, the same as in its own cell, kg a m² of land), C
+  there (`take::Fodder::reached`: its band, floor over the snow and jaw, the same as in its own cell, and the prey it could
+  take: kg a m² of land), C
   the takers' living mass a m² of land there; in a cell but the one the member began in, C also holds its own slot's
   (a member that walks takes its kind's crowding with it: how many would share the cell, not a rule of the ideal free
   distribution), T its ground's temperature. A cell
@@ -1603,8 +1605,11 @@ never read a kind.
   ground (`WET_TREE`), woody cover of dry ground holding 23 (`DRY_WOODY`), tall fast cover with a large seed share holding
   24 (`TALL_FAST`). `--spray` rounds of mutation (`Seeding`); `FIXERS` of the cells carry the fixing gene at `FIX_GENE`
   (`--fixers`).
-- **Takers**, only with `--fauna-year` (none by default, none on the page): the five `worldgen::life::TAKER_KINDS` (30
-  g, 3 kg, 60 kg and 400 kg kinds that keep a mammal's heat, and a 2 kg kind that keeps none) on every open land cell,
-  all adults, at `START_SHARE` of Damuth's line of members per area against mass (Damuth 1981), whole below `N_WHOLE` by
-  a keyed draw, with `START_STORE` of their living mass as fuel, at body temperature, from the outside node
+- **Takers**, only with `--fauna-year` (none by default, none on the page): the seven `worldgen::life::TAKER_KINDS`.
+  The five that take no prey (30 g, 3 kg, 60 kg and 400 kg kinds that keep a mammal's heat, and a 2 kg kind that keeps
+  none) are placed in the takers' year on every open land cell, all adults, at `START_SHARE` of Damuth's line of members
+  per area against mass (Damuth 1981); the two that take prey (5 kg and 60 kg, strengths 1 and 1.5) `PREY_TAKERS_AFTER`
+  years after it, on every cell whose takers have mass, at `START_SHARE` of `PREDATOR_LINE` of that mass (about 90 kg of
+  carnivore to 10,000 kg of prey, Carbone and Gittleman 2002); whole below `N_WHOLE` by a keyed draw, with `START_STORE`
+  of their living mass as fuel, at body temperature, from the outside node
   (`worldgen::life::place_takers`, `fauna::place`, `contract::placed`).

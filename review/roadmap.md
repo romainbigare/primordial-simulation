@@ -237,7 +237,7 @@ Each law's known limits are in `docs/laws.md`. These touch the plan.
 
 A slot (`fauna::Fauna` in `life::Cell`; one writer, the cell's chunk; up to 8 a cell) holds its adults and young, each
 a real count, whole below `N_WHOLE` (64) by keyed draws; the mol of their fuel store and body matter, 64-bit; one heat
-(each slot at its own temperature); a running balance; 13 genes. Living mass is matter / (1 − `WET_TISSUE`); that
+(each slot at its own temperature); a running balance; 14 genes. Living mass is matter / (1 − `WET_TISSUE`); that
 liquid is not booked.
 
 | Gene | Sets | Its price |
@@ -252,7 +252,8 @@ liquid is not booked.
 | `REPAIR` | wear life | upkeep |
 | `ROAM` | how far its members can range in a month | the work of the walk; landing where there is no room |
 | `FAITH` | how much worthier than its own cell another must be for a member to leave it (its memory of its range) | a member that leaves for a poorer place than it left, and starves; 0 spreads a kind by diffusion into cells that cannot feed it |
-| `FORAGE`, `CROWD`, `WARM` | the weights of the forage it can reach, of the takers crowding a cell and of its warmth, in choosing where to walk | none of their own: the wrong weights send it where it starves, is crowded or freezes |
+| `FORAGE`, `CROWD`, `WARM` | the weights of the forage it can reach (plants and the prey it could take), of the takers crowding a cell and of its warmth, in choosing where to walk | none of their own: the wrong weights send it where it starves, is crowded or freezes |
+| `STRENGTH` | the heaviest prey a member subdues, a multiple of its own mass; 0 kills none | upkeep `c_strength` × `STRENGTH` (Elia 1992), paid by every member that holds it |
 
 "Warm or cold" is one axis: a cold-bodied kind is one whose `KEEP` is below its ground's temperature. Group size, prey
 by size, the place inside a cell and habits wait for F3; where a slot walks is F2.
@@ -328,13 +329,22 @@ built yet as a slow test; the fast tests are in `core/tests/fauna.rs`.
    (fault 2), not the walk.
 9. **The crowd is seen at the month's start**: many slots may choose the same rich cell in one month. `FAITH` (4 for
    every starting kind) is a first guess.
+10. **Predators eat far more than they need** (F3, first part). Nothing caps what a taker eats, and prey is cheap to
+    break (a kg of body matter takes about 4 kJ, a leaf 3 to 10 kJ, and holds ten times the energy), so a 5 kg predator
+    could chew 2 kg of prey matter a day against a need of 0.03 kg. It kills what it meets: in a cell of 1 kg/m² of
+    3 kg prey, 50 predators killed all 1,300 prey in a month. Seeds 1 and 2, size 32, predators placed at year 30: by
+    year 50 the 3 kg, 2 kg cold and 60 kg plant-eaters are gone, the 5 kg predator is gone (the 60 kg predator takes it),
+    and the 60 kg predator lives on the young of the 400 kg kind (up to 90 kg: its newborn is 20 kg) and on the 30 g
+    kind. What is missing is a satiety (a cap on what a member digests a day, as a multiple of its rest; sustained
+    scope is about 7 times the basal rate, Peterson, Nagy and Diamond 1990) and the time a kill and its digestion take
+    (Holling's handling time of a predator holds both). Not built.
 
 ### 5.6 The stages after F1
 
 | Stage | Goal | Ends when |
 |---|---|---|
 | **F2. Movement** | members flow to the 8 neighbours by a spread and a pull by what they sense next door (forage, crowd, warmth, eaters), each weight a gene, paid by the walk; a meeting law for breeding | kinds sort by zone; the gain per member comes out nearly even between neighbours without being put in (the ideal free distribution is a check, never the rule); a wide ranger's mean latitude turns over the year |
-| **F3. Eaters and the web** | eaters of takers and of remains; group size (less risk each, Hamilton 1971; more fight for food); meetings by how two kinds' places overlap in a cell | eater mass grows as prey mass to about 0.75 (Hatton and others 2015); eaters and prey swing in some places; a kind dies out in a region and comes back from next door |
+| **F3. Eaters and the web** (first part built: eaters of takers, `STRENGTH`, laws.md 3b; see fault 10) | eaters of takers and of remains; group size (less risk each, Hamilton 1971; more fight for food); meetings by how two kinds' places overlap in a cell | eater mass grows as prey mass to about 0.75 (Hatton and others 2015); eaters and prey swing in some places; a kind dies out in a region and comes back from next door |
 | **F4. Animals on the page** | single animals and herds drawn from the field, on the ground their kind likes, each at a place seeded by (cell, slot, index), holding no state | the owner sees a herd at the 200 m view where its kind likes |
 | **F5. Habits** | first inherited weights over what is sensed (no hidden layer; all weights at zero is the null run); then learned habits as a field, passed to the young by a share that is a gene (Boyd and Richerson 1985) | a habit spreads faster than a gene, against the null run |
 | **P. People** | a design round with the owner first | a page of decisions before any code |
@@ -380,7 +390,6 @@ breaking stress replace the old tuned `sweep`, `c_handle` and `take`; the growth
 |---|---|---|---|---|
 | Drag in liquid | J per kg per m = ½ ρ `DRAG` (wet L²) v² / (m `MUSCLE`) | `DRAG` 1.05, `MUSCLE` 0.25 | Hoerner 1965; Smith, Barclay and Loiselle 2005 | takers in water |
 | A held edge | each material's energy × min(1, e / l) where the edge is harder; the edge loses `abrade` × W / (`TABOR` σ) | `abrade` 1e-5, `TABOR` 3 | Atkins 2009; Tabor 1951; Archard 1953 | teeth, tools |
-| Strength | upkeep term `c_strength` × STRENGTH, 1.12e4 J/(kg^0.75 day) at `t_cat` | | Elia 1992 | fights, pulling |
 
 **The exact split and join of members** (`nodes::Lot`, `nodes::rejoin` at `16a774d`), for single agents:
 - A split takes the share f of the members and the share fa of the stores, heat and brood (fa > f where those who
