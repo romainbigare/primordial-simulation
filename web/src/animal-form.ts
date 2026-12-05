@@ -5,6 +5,7 @@
 // kind's animals are drawn as the best, each by its own draw, the rest as the next, so a kind that evolves from one animal
 // to the other passes through both animal by animal and never jumps. Only the animals whose sprites are baked
 // (`ANIMALS`, web/textures/animals.json, written by web/textures/bake/animals.cjs) can be drawn: with none, no single animal is.
+// A kind that takes prey (its `strength` over 0) is told among the animals that hunt, any other among those that do not.
 // A drawn animal's size is its own mass's (`lengthOf`), never its library animal's: the library's length only gives the
 // shape's proportion (`shapeOf`).
 import { clamp, smooth } from './earth';
@@ -17,38 +18,41 @@ export interface Genes { kg: number; reach: number; keep: number; coat: number; 
 
 /** An animal of the library: its adult mass, kg; the middle of the heights it feeds at, m; the body temperature it keeps, K;
  * the insulation of its coat, a share of the core's (`Physics::r_coat` at 1); and how much more of the walls its gut
- * splits than a taker of its mass does, log10 (`FIBRE_AT_1KG`; negative: it picks soft food, as a boar or a bear). */
-interface Anchor { name: string; kg: number; feed_m: number; keep: number; coat: number; fibre: number }
+ * splits than a taker of its mass does, log10 (`FIBRE_AT_1KG`; negative: it picks soft food, as a boar or a bear); and whether it
+ * hunts (a wolf, a hyena, a tiger, a fox: a kind whose `strength` is over 0 is drawn as an animal that hunts, any other kind as one that does not;
+ * the grizzly is among those that do not, a bear being told by its body, and the core's strength alone says who takes prey). */
+interface Anchor { name: string; kg: number; feed_m: number; keep: number; coat: number; fibre: number; hunts: boolean }
 
 /** The library, by mass (docs/numbers.md "The animals"). Masses are adult means of the species named (Jones and others 2009,
  * PanTHERIA); the rest is from field guides (from memory). */
 export const LIBRARY: Anchor[] = [
-  { name: 'tortoise', kg: 2, feed_m: 0.05, keep: 285, coat: 0.0, fibre: 0.3 },
-  { name: 'squirrel', kg: 0.4, feed_m: 1.5, keep: 311, coat: 0.4, fibre: -0.6 },
-  { name: 'rabbit', kg: 2, feed_m: 0.1, keep: 311, coat: 0.5, fibre: 0.2 },
-  { name: 'wolf', kg: 35, feed_m: 0.3, keep: 311, coat: 0.7, fibre: -0.8 },
-  { name: 'hyena', kg: 60, feed_m: 0.3, keep: 311, coat: 0.4, fibre: -0.6 },
-  { name: 'gazelle', kg: 25, feed_m: 0.4, keep: 311, coat: 0.2, fibre: -0.2 },
-  { name: 'roe_deer', kg: 24, feed_m: 0.6, keep: 311, coat: 0.5, fibre: -0.3 },
-  { name: 'fallow_deer', kg: 70, feed_m: 0.5, keep: 311, coat: 0.5, fibre: 0.0 },
-  { name: 'white_tail', kg: 90, feed_m: 0.7, keep: 311, coat: 0.5, fibre: -0.2 },
-  { name: 'red_deer', kg: 180, feed_m: 0.6, keep: 311, coat: 0.6, fibre: 0.1 },
-  { name: 'sheep', kg: 60, feed_m: 0.15, keep: 311, coat: 0.9, fibre: 0.4 },
-  { name: 'ibex', kg: 80, feed_m: 0.5, keep: 311, coat: 0.8, fibre: 0.2 },
-  { name: 'boar', kg: 100, feed_m: 0.1, keep: 311, coat: 0.5, fibre: -0.5 },
-  { name: 'cow', kg: 600, feed_m: 0.15, keep: 311, coat: 0.4, fibre: 0.5 },
-  { name: 'bison', kg: 700, feed_m: 0.2, keep: 311, coat: 0.9, fibre: 0.4 },
-  { name: 'wildebeest', kg: 200, feed_m: 0.25, keep: 311, coat: 0.3, fibre: 0.3 },
-  { name: 'horse', kg: 300, feed_m: 0.3, keep: 311, coat: 0.5, fibre: 0.3 },
-  { name: 'grizzly', kg: 250, feed_m: 0.3, keep: 310, coat: 0.8, fibre: -0.6 },
-  { name: 'tiger', kg: 190, feed_m: 0.3, keep: 311, coat: 0.6, fibre: -0.7 },
-  { name: 'goat', kg: 50, feed_m: 0.6, keep: 311, coat: 0.7, fibre: 0.3 },
-  { name: 'pig', kg: 120, feed_m: 0.05, keep: 311, coat: 0.3, fibre: -0.4 },
-  { name: 'donkey', kg: 200, feed_m: 0.3, keep: 311, coat: 0.4, fibre: 0.4 },
-  { name: 'chicken', kg: 2.5, feed_m: 0.05, keep: 314, coat: 0.4, fibre: -0.3 },
-  { name: 'ostrich', kg: 110, feed_m: 0.5, keep: 313, coat: 0.1, fibre: 0.0 },
-  { name: 'giraffe', kg: 1100, feed_m: 3.5, keep: 311, coat: 0.1, fibre: -0.2 },
-  { name: 'elephant', kg: 3500, feed_m: 2.0, keep: 311, coat: 0.0, fibre: 0.3 },
+  { name: 'tortoise', kg: 2, feed_m: 0.05, keep: 285, coat: 0.0, fibre: 0.3, hunts: false },
+  { name: 'squirrel', kg: 0.4, feed_m: 1.5, keep: 311, coat: 0.4, fibre: -0.6, hunts: false },
+  { name: 'rabbit', kg: 2, feed_m: 0.1, keep: 311, coat: 0.5, fibre: 0.2, hunts: false },
+  { name: 'wolf', kg: 35, feed_m: 0.3, keep: 311, coat: 0.7, fibre: -0.8, hunts: true },
+  { name: 'hyena', kg: 60, feed_m: 0.3, keep: 311, coat: 0.4, fibre: -0.6, hunts: true },
+  { name: 'gazelle', kg: 25, feed_m: 0.4, keep: 311, coat: 0.2, fibre: -0.2, hunts: false },
+  { name: 'roe_deer', kg: 24, feed_m: 0.6, keep: 311, coat: 0.5, fibre: -0.3, hunts: false },
+  { name: 'fallow_deer', kg: 70, feed_m: 0.5, keep: 311, coat: 0.5, fibre: 0.0, hunts: false },
+  { name: 'white_tail', kg: 90, feed_m: 0.7, keep: 311, coat: 0.5, fibre: -0.2, hunts: false },
+  { name: 'red_deer', kg: 180, feed_m: 0.6, keep: 311, coat: 0.6, fibre: 0.1, hunts: false },
+  { name: 'sheep', kg: 60, feed_m: 0.15, keep: 311, coat: 0.9, fibre: 0.4, hunts: false },
+  { name: 'ibex', kg: 80, feed_m: 0.5, keep: 311, coat: 0.8, fibre: 0.2, hunts: false },
+  { name: 'boar', kg: 100, feed_m: 0.1, keep: 311, coat: 0.5, fibre: -0.5, hunts: false },
+  { name: 'cow', kg: 600, feed_m: 0.15, keep: 311, coat: 0.4, fibre: 0.5, hunts: false },
+  { name: 'bison', kg: 700, feed_m: 0.2, keep: 311, coat: 0.9, fibre: 0.4, hunts: false },
+  { name: 'wildebeest', kg: 200, feed_m: 0.25, keep: 311, coat: 0.3, fibre: 0.3, hunts: false },
+  { name: 'horse', kg: 300, feed_m: 0.3, keep: 311, coat: 0.5, fibre: 0.3, hunts: false },
+  { name: 'grizzly', kg: 250, feed_m: 0.3, keep: 310, coat: 0.8, fibre: -0.6, hunts: false },
+  { name: 'tiger', kg: 190, feed_m: 0.3, keep: 311, coat: 0.6, fibre: -0.7, hunts: true },
+  { name: 'goat', kg: 50, feed_m: 0.6, keep: 311, coat: 0.7, fibre: 0.3, hunts: false },
+  { name: 'pig', kg: 120, feed_m: 0.05, keep: 311, coat: 0.3, fibre: -0.4, hunts: false },
+  { name: 'donkey', kg: 200, feed_m: 0.3, keep: 311, coat: 0.4, fibre: 0.4, hunts: false },
+  { name: 'red_fox', kg: 4.8, feed_m: 0.3, keep: 311, coat: 0.6, fibre: -0.8, hunts: true },
+  { name: 'chicken', kg: 2.5, feed_m: 0.05, keep: 314, coat: 0.4, fibre: -0.3, hunts: false },
+  { name: 'ostrich', kg: 110, feed_m: 0.5, keep: 313, coat: 0.1, fibre: 0.0, hunts: false },
+  { name: 'giraffe', kg: 1100, feed_m: 3.5, keep: 311, coat: 0.1, fibre: -0.2, hunts: false },
+  { name: 'elephant', kg: 3500, feed_m: 2.0, keep: 311, coat: 0.0, fibre: 0.3, hunts: false },
 ];
 
 /** The animals whose sprites are baked and how they stand (web/textures/animals.json), in the order of their cells (the
@@ -104,14 +108,17 @@ function shapeOf(k: number): number {
   return baked.length_m / lengthOf(a.kg);
 }
 
-/** The animals of the baked order that `g` is drawn as, none where nothing is baked. */
+/** The animals of the baked order that `g` is drawn as, none where nothing is baked. A kind that takes prey (`strength` over 0) is drawn
+ * among the baked animals that hunt, any other among those that do not; where no baked animal is of the kind's sort (no hunter baked), among all. */
 export function pickOf(g: Genes): Pick | null {
   const baked = ANIMALS.entries.map(e => LIBRARY.find(l => l.name === e.name)!);
   if (!baked.length) return null;
-  const scores = baked.map(a => scoreOf(a, g));
+  const sort = baked.map(a => a.hunts === g.strength > 0);
+  const of = sort.some(Boolean) ? sort : baked.map(() => true);
+  const scores = baked.map((a, k) => (of[k] ? scoreOf(a, g) : -Infinity));
   const first = scores.indexOf(Math.max(...scores));
   const rest = scores.map((s, k) => (k === first ? -Infinity : s));
-  const second = baked.length > 1 ? rest.indexOf(Math.max(...rest)) : first;
-  const lead = baked.length > 1 ? scores[first] - rest[second] : Infinity;
+  const second = of.filter(Boolean).length > 1 ? rest.indexOf(Math.max(...rest)) : first;
+  const lead = second !== first ? scores[first] - rest[second] : Infinity;
   return { first, second, share: 0.5 + 0.5 * smooth(0, ANIMAL_SURE, lead), shapes: [shapeOf(first), shapeOf(second)] };
 }
