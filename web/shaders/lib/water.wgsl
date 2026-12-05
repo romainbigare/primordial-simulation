@@ -18,8 +18,8 @@ const SKY_ZENITH = vec3f(0.42, 0.58, 0.86); const SKY_HORIZON = vec3f(0.78, 0.84
 const SUN = vec3f(1.0, 0.96, 0.83);
 // The sun shows in a wave as sharply as this power of the cosine between its slope and the half-way light, at most
 // this share of its light (the sun's disc is small: a glint is a sparkle, not a sheet).
-const GLINT_POWER = 110.0;
-const GLINT_MOST = 0.3;
+const GLINT_POWER = 150.0;
+const GLINT_MOST = 0.4;
 // Waves too small for the pixel to show still reflect more of the sky and the sun on the mean than a flat surface: a
 // surface of mean square slope s² seen from the map's view reflects `ROUGH_SKY` s² more of the sky's light and
 // `ROUGH_GLINT` s² of the sun's (the mean of `surface_seen` over the water's waves, fitted for slopes of 0.05 to 0.3).
@@ -53,10 +53,37 @@ const RIPPLE_LONGEST_M = 8.0;
 const RIPPLE_OCTAVES = 9;
 const RIPPLE_SLOPE = 0.05;
 
-// The slope (east, south) of a liquid's surface at the pixel, seen at `e` m a pixel: octaves of ripples fixed
-// in the world, each turned from the last so they stand in no grid, each fading out as it shrinks below a few pixels
-// (it would only flicker).
-fn ripples(e: f32) -> vec2f {
+// Waves travel. A pattern of noise of size `size` m drifts along `way` (a unit vector, east and south) at `speed` m/s as
+// two copies `DRIFT_SPAN` sizes apart in their places, each blended in and out as it has drifted half that far from
+// where it began, so the pattern slides and also changes (a flow noise: Perlin and Neyret 2001). The drift comes round
+// in a whole number of turns in the real time's wrap (`WRAP_S`, web/src/between.ts `REAL_WRAP_S`), s, with no jump.
+// `drift` gives the two copies' shifts, m, and the weight of the first (the second's is what is left); `drifted_noise`
+// reads the noise `stream` over the map `m` (cells a metre) so, its mean square kept.
+const WRAP_S = 4096.0; const DRIFT_SPAN = 2.0;
+fn drift(speed: f32, size: f32, t: f32) -> vec3f {
+  let span = DRIFT_SPAN * size;
+  let p = fract(max(round(WRAP_S * speed / span), 1.0) * t / WRAP_S);
+  let s = sin(PI * p);
+  return vec3f(span * (p - 0.5), span * (fract(p + 0.5) - 0.5), s * s);
+}
+fn drifted_noise(m: mat2x2f, way: vec2f, d: vec3f, stream: i32) -> vec3f {
+  var first = vec3f(0.0);
+  if (d.z > 0.0) { first = noise_l(lat(m, -(m * way) * d.x), stream); }
+  let second = noise_l(lat(m, -(m * way) * d.y), stream);
+  return (d.z * first + (1.0 - d.z) * second) * inverseSqrt(d.z * d.z + (1.0 - d.z) * (1.0 - d.z));
+}
+// The speed, m/s, of waves of wavelength `wave` m on liquid `depth` m deep: c² = (g / k + (σ / ρ) k) tanh(k h), k = 2π / L
+// (gravity and capillary waves: Kinsman 1965).
+const CAPILLARY = 7.3e-5;
+fn phase_speed(wave: f32, depth: f32) -> f32 {
+  let k = 2.0 * PI / wave;
+  return sqrt((GRAVITY / k + CAPILLARY * k) * tanh(k * depth));
+}
+
+// The slope (east, south) of a liquid's surface at the pixel, seen at `e` m a pixel, at real time `t` s: octaves of
+// ripples fixed in the world, each turned from the last so they stand in no grid, each fading out as it shrinks below a
+// few pixels (it would only flicker), each drifting along `way` at the speed of its waves over `depth` m of liquid.
+fn ripples_drift(e: f32, t: f32, way: vec2f, depth: f32) -> vec2f {
   var g = vec2f(0.0);
   var wave = RIPPLE_LONGEST_M;
   // The octave's turn from the world's axes; a turn of about 37 degrees between octaves.
@@ -67,12 +94,17 @@ fn ripples(e: f32) -> vec2f {
     // `LEAST_E`).
     if (least_e() >= 0.5 * wave) { break; }
     let shown = 1.0 - ease(wave / 8.0, wave / 2.0, e);
-    if (shown > 0.0) { g += shown * RIPPLE_SLOPE * (transpose(rot) * noise_l(lat(rot * (1.0 / wave), vec2f(0.0)), k).yz); }
+    if (shown > 0.0) {
+      let n = drifted_noise(rot * (1.0 / wave), way, drift(phase_speed(wave, depth), wave, t), k);
+      g += shown * RIPPLE_SLOPE * (transpose(rot) * n.yz);
+    }
     wave *= 0.5;
     rot = turn * rot;
   }
   return g;
 }
+// The same standing still.
+fn ripples(e: f32) -> vec2f { return ripples_drift(e, 0.0, WIND_WAY, 0.0); }
 
 // The wind roughens standing liquid unevenly, and a rougher patch sends back more of the bright sky near the horizon,
 // a calmer one less (seen from the air a lake is streaked and blotched by its wind; from memory): gusts run in lanes
@@ -80,33 +112,52 @@ fn ripples(e: f32) -> vec2f {
 // patches `PAW_M` across, `PAW` as strong, roughen it between them; close, the wind's streaks lie along it in lines
 // `WINDROW_M.y` apart and some `WINDROW_M.x` long (windrows, Langmuir 1938), `WINDROW_W` of the noise wide (no
 // narrower than a pixel and a half), `WINDROW` as rough. Where the wind roughens it by r (`gusts`, about -1..1, 0 on
-// the mean) its ripples are `GUST_RIPPLE` r steeper (a rougher lane or windrow is rougher water: it shows in the ripples, not as a sheet of light).
+// the mean) the surface sends back `GUST_SHEEN` r more of the sky's light, and its ripples are `GUST_RIPPLE` r steeper.
 const WIND_WAY = vec2f(0.91, 0.415); const GUST_LANE_M = vec2f(2400.0, 450.0); const PAW_M = 150.0; const PAW = 0.7;
-const WINDROW_M = vec2f(400.0, 30.0); const WINDROW_W = 0.3; const WINDROW = 0.4;
-const GUST_RIPPLE = 0.15;
+const WINDROW_M = vec2f(400.0, 30.0); const WINDROW_W = 0.1; const WINDROW = 1.0;
+const GUST_SHEEN = 0.008; const GUST_RIPPLE = 0.6;
 const GUST_STREAM = 220; const PAW_STREAM = 221; const WINDROW_STREAM = 222;
 // A patch of the wind's roughness shows from `SWAY_PX.x` pixels across, fully from `.y`: smaller, it reads as a stain,
 // not as water.
 const SWAY_PX = vec2f(6.0, 16.0);
 fn sway_shows(size: f32, e: f32) -> f32 { return select(ease(SWAY_PX.x * e, SWAY_PX.y * e, size), 0.0, least_e() >= size / SWAY_PX.x); }
-// The lattice of cells `size.x` m long along the wind and `size.y` m across it.
-fn wind_lat(size: vec2f) -> Lat {
-  return lat(mat2x2f(WIND_WAY.x / size.x, -WIND_WAY.y / size.y, WIND_WAY.y / size.x, WIND_WAY.x / size.y), vec2f(0.0));
+// The map of the cells `size.x` m long along the wind and `size.y` m across it (cells a metre).
+fn wind_map(size: vec2f) -> mat2x2f {
+  return mat2x2f(WIND_WAY.x / size.x, -WIND_WAY.y / size.y, WIND_WAY.y / size.x, WIND_WAY.x / size.y);
 }
-fn gusts(e: f32) -> f32 {
+// The roughness the gusts give the surface at real time `t` s: its lanes, paws and windrows drift along the wind `way`
+// at `GUST_DRIFT` of the reference wind (a gust front is carried by the surface wind, about half of it).
+const GUST_DRIFT = 0.5;
+fn gusts(e: f32, t: f32, way: vec2f) -> f32 {
   var r = 0.0;
+  let d = drift(GUST_DRIFT * WIND_M_S, GUST_LANE_M.y, t);
   let lanes = sway_shows(GUST_LANE_M.y, e);
-  if (lanes > 0.0) { r += lanes * noise_l(wind_lat(GUST_LANE_M), GUST_STREAM).x; }
+  if (lanes > 0.0) { r += lanes * drifted_noise(wind_map(GUST_LANE_M), way, d, GUST_STREAM).x; }
   let paws = sway_shows(PAW_M, e);
-  if (paws > 0.0) { r += PAW * paws * noise_l(lat_turned(PAW_M, vec2f(0.0)), PAW_STREAM).x; }
+  if (paws > 0.0) { r += PAW * paws * drifted_noise(turned_map(PAW_M), way, d, PAW_STREAM).x; }
   let rows = sway_shows(WINDROW_M.y, e);
   if (rows > 0.0) {
-    let n = noise_l(wind_lat(WINDROW_M), WINDROW_STREAM);
+    let n = drifted_noise(wind_map(WINDROW_M), way, d, WINDROW_STREAM);
     // (The noise's change across a pixel, from its slope along and across the wind.)
     let px = length(n.yz / WINDROW_M) * e;
     r += WINDROW * rows * (1.0 - smoothstep(0.0, max(WINDROW_W, 1.5 * px), abs(n.x)));
   }
   return r;
+}
+
+// The open sea's swell runs with the wind (its waves `SEA_WAVE` long, at their speed `phase_speed`), its crests bent by
+// `SWELL_BEND` of a wavelength over noise `SWELL_BEND_M` across and stronger and weaker along them by `SWELL_GROUPS` of
+// that noise (a swell comes in groups); where a crest's face is turned to the sun it sends back `SWELL_SHEEN` more of the
+// sky's light, less on its back. It shows as its wavelength takes the pixels a patch of the wind's does (`SWAY_PX`). The
+// share of that sheen at the pixel at `at`, seen at `e` m a pixel, at real time `t` s, -1..1.
+const SWELL_BEND = 0.8; const SWELL_BEND_M = 350.0; const SWELL_GROUPS = 0.5; const SWELL_SHEEN = 0.009; const SWELL_STREAM = 223;
+fn swell(at: vec2f, e: f32, t: f32) -> f32 {
+  let shown = sway_shows(SEA_WAVE.y, e);
+  if (shown <= 0.0) { return 0.0; }
+  let n = noise_l(lat_turned(SWELL_BEND_M, vec2f(0.0)), SWELL_STREAM).x;
+  let turns = round(WRAP_S * phase_speed(SEA_WAVE.y, SEA_WAVE.y) / SEA_WAVE.y);
+  let phase = 2.0 * PI * (dot(at, WIND_WAY) / SEA_WAVE.y + SWELL_BEND * n - fract(turns * t / WRAP_S));
+  return shown * (1.0 - SWELL_GROUPS + SWELL_GROUPS * n) * sin(phase);
 }
 
 // The bed under standing liquid is drawn as uneven as a real one, which the samples are too coarse to hold: the depth

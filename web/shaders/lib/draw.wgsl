@@ -128,9 +128,8 @@ fn lat(m: mat2x2f, off: vec2f) -> Lat {
 // shows no square cells).
 fn lat_axes(size: f32, off: vec2f) -> Lat { return lat(mat2x2f(1.0 / size, 0.0, 0.0, 1.0 / size), off); }
 const TURN_A = 0.55; const EVEN_ONE = 0.95;
-fn lat_turned(size: f32, off: vec2f) -> Lat {
-  return lat(mat2x2f(cos(TURN_A), sin(TURN_A), -sin(TURN_A), cos(TURN_A)) * (1.0 / size), off);
-}
+fn turned_map(size: f32) -> mat2x2f { return mat2x2f(cos(TURN_A), sin(TURN_A), -sin(TURN_A), cos(TURN_A)) * (1.0 / size); }
+fn lat_turned(size: f32, off: vec2f) -> Lat { return lat(turned_map(size), off); }
 
 // The gradients at lattice point c of stream k and at the point east of it (xy, zw), each of their two numbers -1..1
 // (no trigonometry: the gradients need not be of one length for the noise to show no grid): read from a table of

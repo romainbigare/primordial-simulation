@@ -49,7 +49,7 @@ fn running_surface(e: f32, down: vec2f, flow: vec3f, white: f32, t: f32) -> Surf
   let mottle = wave_patch(e);
   var g = vec2f(0.0);
   var weights = 0.0;
-  var s = Surface(vec2f(0.0), mss * (1.0 - waves_shown(e)) * twinkle(e, t), 0.0, 0.0, 0.0);
+  var s = Surface(vec2f(0.0), mss * (1.0 - waves_shown(e)), 0.0, 0.0, 0.0);
   for (var k = 0; k < rolled(2); k++) {
     let phase = fract(cycle + 0.5 * f32(k));
     let weight = 1.0 - abs(2.0 * phase - 1.0);

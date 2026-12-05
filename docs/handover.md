@@ -518,9 +518,9 @@ settlements, fields):
 
 **Moving water.** Water moves while the view and the world stand still: a channel's surface runs down its flow, a lake's
 and the sea's waves travel with the world's wind, at every zoom where the water is a pixel wide (to `WATER_SHOWS_E` m a
-pixel, `web/src/land.ts`): close, waves and ripples; from far, the wind's lanes and gust fronts on a body, and the rolls
-of a reach on a channel, each fading out where a pixel is too big to show it; and a twinkle of the glints of the
-facets a pixel is too big to show (sun glitter). The map draws the surface at the real time it is
+pixel, `web/src/land.ts`): the picture is the style's own (its ripples, the wind's gusts and the sea's swell), each
+drifting along the wind at the speed of its waves, two copies blended so the pattern changes as it slides; and on a
+channel the rolls of a reach, each fading out where a pixel is too big to show it. The map draws the surface at the real time it is
 drawn at (`lib/motion.wgsl`, `lib/running.wgsl`) and writes beside the picture, in two more targets, the share of each
 pixel that is moving water and a few bytes that say which surface it is. At each beat of the page's one real-time timer
 (`web/src/ticks.ts`; the flames beat on it too) the light pass `still.wgsl` (`web/src/beat.ts`) takes the surface's

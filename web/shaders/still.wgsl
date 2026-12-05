@@ -30,9 +30,9 @@ fn surface_lit(a: vec4f, b: vec4f, at: vec2f, e: f32) -> Lit {
     let flow = running_flow(code);
     return Lit(running_light(running_surface(e, down, flow, 0.0, still.time.x)), running_light(running_surface(e, down, flow, 0.0, still.time.y)));
   }
-  let m = standing_of(code);
+  let m = standing_of(code, vec2f(b.y, b.z));
   let wind = wind_in(at / still.corner.z, still.corner.w);
-  return Lit(standing_light(standing_waves(m, wind, 0.0, e, still.time.x)), standing_light(standing_waves(m, wind, 0.0, e, still.time.y)));
+  return Lit(standing_light(standing_waves(m, wind, at, e, still.time.x)), standing_light(standing_waves(m, wind, at, e, still.time.y)));
 }
 
 @fragment fn fs(v: Varying) -> @location(0) vec4f {

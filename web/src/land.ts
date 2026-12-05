@@ -55,10 +55,9 @@ const SEA_BLUR = 1.5, SEA_REACH = 4, OPEN_SEA_M = 20;
  * (lib/rock.wgsl `flood_at`, lib/live_map.wgsl `silt_share`). */
 const SILT_BLUR = 4, SILT_REACH = 11;
 /** The surface of water moves with the real time (lib/motion.wgsl, lib/running.wgsl) as far as a pixel can take: a body of
- * standing liquid's lanes and gust fronts show to `WATER_SHOWS_E` m a pixel (the half of the longest train, 512 m, motion.wgsl
- * `TRAIN_LONGEST_M`, over its 2 pixels, and the far views' 85 m a pixel on a phone with room above), a channel's rolls to
- * the same on water at least `WATER_PX` pixels wide (running.wgsl `ROLL_LONGEST_M`). */
-const WATER_SHOWS_E = 128, WATER_PX = 1;
+ * standing liquid's gust lanes (water.wgsl `GUST_LANE_M`, 450 m wide) show from 6 pixels wide (`SWAY_PX`), so to `WATER_SHOWS_E`
+ * m a pixel; a channel's rolls (running.wgsl `ROLL_LONGEST_M`) to the same on water at least `WATER_PX` pixels wide. */
+const WATER_SHOWS_E = 75, WATER_PX = 1;
 /** A plume (drawing only: the core moves no currents in a body of liquid): what a river brings into standing liquid,
  * kg/s, is in the river's own water at its mouth, its discharge (no less than `MUD_Q_LEAST` m³/s): its load there, g/m³,
  * held to `MUD_PLUME_MOST_G`. That water spreads over the body as a layer `MUD_PLUME_DEEP_M` thick for
