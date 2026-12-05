@@ -1031,7 +1031,11 @@ temperature.
 its plants by size group; its line and footing; `net`, `full`, `patch`, `fell`. Per cell: seeds lying (`Lying`), cured
 leaves (`cured`), patches (`Patch`), `idle`, heat `e`.
 - **Masses.** Living cover = body matter / (1 − `WET_TISSUE`) (`Cover::living`). Built cover = body matter + walls
-  (`cover::built_kg`); a plant's mass, height, crown and room go by it. Soft tissue = body matter with the curbs it
+  (`cover::built_kg`); a plant's mass, crown and room go by it. The walls are the leaves' and the stems': a leaf is
+  `leaf_walls` of its dry mass wall, so a kg of body matter holds `leaf_walls` / (1 − `leaf_walls`) kg of walls
+  (`cover::leaf_per_matter`), no more than all the slot's walls (`Cover::leaf_walls`); the rest are its stems and
+  branches (`Cover::walls`), which set its height and conduct its liquid. The leaves' walls are no more state than that:
+  they come and go with the body matter. Soft tissue = body matter with the curbs it
   holds (`life::SOFT`, `cover::soft_in`): they leave with it (shed, burnt, seeds), pay no upkeep, do not wear, and are
   no part of built or living cover. Walls pay no upkeep and do not wear, so capacity, capture area, upkeep, wear and
   fixing go by living cover (Ryan 1990). The cover's own burning does not read its curbs (Poulton 1990).
@@ -1062,7 +1066,7 @@ ground under standing liquid, by height from the terrain's samples and the level
 
 **Plants by size** (`cover/groups.rs`). One pool of matter per slot; its plants in up to `GROUPS` size groups, each a
 real count (`Cover::plants`) and a share of built cover (`Cover::share`), smallest first. Walls go to groups by built
-cover times the share of walls a plant of that mass builds, m / (m + `wall_kg`) (`stand::walled`; Poorter and others
+cover times the share of stems a plant of that mass builds, m / (m + `wall_kg`) (`stand::walled`; Poorter and others
 2012), each at most all of its plant; the rest is each group's living cover and capture area (`Cover::sizes`).
 - Founding seeds are one group, a plant per `seed_kg`, at most the self-thinning count (`stand::founded`). Joining seeds
   are a new group, or join the smallest where all are held (`Cover::recruit`). When slots join, groups of one mass are
@@ -1071,7 +1075,7 @@ cover times the share of walls a plant of that mass builds, m / (m + `wall_kg`) 
   asymmetry for light (Weiner 1990). Deaths by upkeep, wear, frost or drowning are whole plants of every group alike;
   bites and shedding take mass of every group alike.
 
-**Height and crown** (`stand::height`, `stand::stem`): walls make a stem of `stem_form` and `stem_solid`, as tall as
+**Height and crown** (`stand::height`, `stand::stem`): stems make a stem of `stem_form` and `stem_solid`, as tall as
 `tall` × width^(2/3), the buckling limit (McMahon 1973). The last group sets the slot's height (`Cover::height`). The
 crown (`Cover::crown`) runs down from the top the depth its capture area fills at `crown_density` over the ground its
 plants hold, no lower than the ground. Conducting walls (`stand::sapwood`): the pipe model, `huber` × capture area of
@@ -1172,8 +1176,8 @@ above a leaf whatever slot holds it (`Slot::layer`); one more kg at depth z gain
   the month's upkeep it keeps the layers whose loss over those months is less than building them anew
   (`Parts::living_cost`; Kikuzawa 1991), no more than its fuel keeps through them; the rest it drops as leaves. With no
   gain its layers are alike: all or none.
-- Shed soft tissue goes to the remains, or stands cured on plants no taller than `surface_m` (`season::shed_to`).
-  Walls, fuel and plants stay. A leafless slot pays no upkeep, builds and exudes nothing; once a leaf would pay again
+- Shed soft tissue goes to the remains, or stands cured on plants no taller than `surface_m` (`season::shed_to`), with
+  the walls of the leaves shed (`Cover::leaf_walls`). Stems, fuel and plants stay. A leafless slot pays no upkeep, builds and exudes nothing; once a leaf would pay again
   (known from its `LEAF` gene) it builds leaves of its whole store.
 - `Cover::net`: stored less upkeep per kg, a running mean over a year.
 
@@ -1182,18 +1186,18 @@ above a leaf whatever slot holds it (`Slot::layer`); one more kg at depth z gain
   minerals, by the conversions of growth, paying `c_copy` a kg by burning fuel.
 - **Minerals** (`grow::shares`, `build::wants`): each patch's slots share its share of the ground's. Where it holds
   enough, by what each would take; where short, by fine roots (Casper and Jackson 1997), none past its want.
-- **A kg** (`cover::built_shares`): matter and walls at 10^`WALLS` × `stand::walled` per kg of matter (by group,
-  `Cover::walled_new`), and of soft tissue the shares 10^`SPLIT_CURBS`, 10^`BURN_CURBS` as 23 and 24 (none where off).
+- **A kg** (`cover::built_shares`): matter, and walls at `leaf_per_matter` for its leaves plus 10^`WALLS` ×
+  `stand::walled` per kg of matter for its stems (by group, `Cover::walled_new`), and of soft tissue the shares 10^`SPLIT_CURBS`, 10^`BURN_CURBS` as 23 and 24 (none where off).
 - **A fixer** (`FIX` on) makes the mineral its growth lacks by reaction 10, at most 10^`FIX` mol per kg living per s at
   the reaction's pace and its activity, paid in fuel.
-- **Walls alone** (`build::frame`, `frame_short`): then walls of the fuel over its reserve, up to those its plants hold
-  (`Cover::walled_held`). A plant short of minerals, or full, still grows taller, and its stand thins.
+- **Stems alone** (`build::frame`, `frame_short`): then walls of the fuel over its reserve, up to the stems its plants
+  hold (`Cover::walled_held`). A plant short of minerals, or full, still grows taller, and its stand thins.
 - **Exudation**: in season the fuel over its reserve it could not use goes to its ground (Jones, Hodge and Kuzyakov
   2004), where the open world rots it.
 
 **Seeds.**
-- **Made** (`build::build`): the share `SEED` of what it builds, all of it when full; soft tissue first, then walls;
-  each carries fuel at its `STORE` gene (short fuel makes fewer seeds, not lighter ones); one generation's mutation
+- **Made** (`build::build`): the share `SEED` of what it builds, all of it when full; soft tissue first (with the walls of its leaves), then
+  other walls; each carries fuel at its `STORE` gene (short fuel makes fewer seeds, not lighter ones); one generation's mutation
   (`life::kin::mutate`: noise × step × `mut_size`).
 - **Dispersal** (`life::lot`, `seed::send`): `seed::LOTS` lots, each from a point drawn evenly over its cell, moved by an
   isotropic Gaussian of `kernel_near` or (chance `kernel_far_share`) `kernel_far` (Clark et al. 1999); what lands in its
@@ -1291,8 +1295,24 @@ its own mass):
   temperature its rates were measured at (Bennett 1980, 1990).
 - **Upkeep at rest**: (`c_basal` + `c_muscle`) m^`upkeep_exp` a day × pace × repair factor (Kleiber 1932; Elia 1992),
   plus `c_capacity` of the fuel its gut's capacity (`ENZYME`) could free.
-- **Reach** (`take::layers`, `take::reachable`, `contract::slots`): each cover slot as its soft part and its frame,
-  standing in its crown (`contract::crown`), and the seeds lying. A member of length L = (m / `rho_body`)^(1/3) searches
+- **Field activity** (`body::field_activity`): a body that holds its heat above its ground burns, free-living, the field
+  metabolic rate of mammals, `c_field` m^`field_exp` a day at `WORK_T` (Nagy, Girard and Brown 1999), at its work's pace
+  (the pace at its body's temperature over that at `WORK_T`, at most 1): 2.4 to 2.9 times Kleiber's rest. Its rest is not
+  all of it: its locomotion, standing, vigilance, quarrels and keeping warm add the rest. The model walks its bites and
+  its hops by their own law; this term is the line less the heat of digesting (`feeding_heat` of the rate) less Kleiber's
+  rest at its pace, none below zero. It adds to the body's heat balance with its rest, its digesting and its walk
+  (`Body::made`), so the heat its coat loses is met by it first. A gut's capacity and the repair gene come on top of it,
+  so their cost is paid. A body that does not hold its heat has none: its rest at its own pace is already over what
+  free-living reptiles burn (Nagy 2005, from memory).
+  Known limit: the line already holds the locomotion of free-living bodies, and the walk is booked again on top of it, so a
+  body burns 3 to 11 % over the line.
+- **Digesting heats** (`gut::Gut::digestible`, `Body::fed`): once the bite is known, digesting it heats the body by the
+  share `feeding_heat` of the energy it digests (the fuel and body matter it took and the fuel its splitting of walls
+  makes; Blaxter 1989; ARC 1980). That heat adds to its rest and walk in its heat balance: it is burnt by the order of
+  digestion below, a body held warm that makes more than its coat loses sheds the rest as vapour, and it wears the body
+  as any burning does.
+- **Reach** (`take::layers`, `take::reachable`, `contract::slots`): each cover slot as its soft part (its soft tissue,
+  its fuel and the walls of its leaves, so it breaks at the walls' stress) and its frame (its stems), standing in its crown (`contract::crown`), and the seeds lying. A member of length L = (m / `rho_body`)^(1/3) searches
   ± `fauna::BAND` decades about `REACH`, no higher than `reach_len` L, no lower than `bite_floor` L over the snow
   (`contract::reached`); seeds only where its floor and band reach under `contract::GROUND_M`.
 - **A jaw cuts** (`contract::cut`) a stem of width d where `jaw` m^`jaw_exp` N is the frame's stress for a cut
@@ -1302,7 +1322,18 @@ its own mass):
   Jayes 1983), a bite clips A = (`bite_breadth` m^`bite_exp`)² (Illius and Gordon 1987; Gordon, Illius and Milne 1996)
   in `bite_time` (Shipley et al. 1994), so it clips a = 1 / (1 / (v L) + `bite_time` / A) m²/s for `busy` of the day
   (T), and chews with P = `chew` m^`upkeep_exp`. A layer of D kg/m², w reached, b J to break a kg (`Shown::breaking`,
-  `life::breaking`), gives I = T a w D / (1 + a Σ w D b / P) kg a day. In `take::SUBSTEPS` steps each layer falls by S
+  `life::breaking`), gives I = T a w D / (1 + a Σ w D b / P) kg a day, the sum over the layers of its diet.
+- **The diet** (`take::diet`; the prey model, MacArthur and Pianka 1966; Charnov 1976; Stephens and Krebs 1986): of the
+  layers a member reaches, each holds e J a kg that it digests (gross, as the heat of digesting, `feeding_heat`, is the
+  same share of every layer's): its fuel and body matter (`Reach::energy`) and the fuel its walls make (`Reach::walls`,
+  `Reach::per_wall`) by the share d that its gut splits, and takes h = b / P s to break a kg. A gut splits walls at most
+  as fast as its capacity, `Body::gut` mol a s, so d = min(1, capacity / the walls a s a member would take of a diet
+  that counts walls in full): a layer rich in walls does not rank high, and does not set a high rate that shuts out the
+  soft layers, for a gut that cannot split them. The layers are ranked by profit e / h and taken from the best down while
+  a layer's profit is more than the rate of those taken before it, Σ a w D e / (1 + Σ a w D h) J a s (Holling's disk
+  law); a layer out of the diet is met and chewed by no one. The ranking is made at every step, so as the layers that pay
+  run low the diet widens within the month: a member leaves the frame (b ≈ 80 kJ a kg, against 3 to 10 for leaves) while
+  leaves are plentiful, and takes it once they are not. In `take::SUBSTEPS` steps each layer falls by S
   (1 − e^(−k Δ)), k = Σ n I / S, at midpoint rates: never overdrawn, shared by rate. Then one bite of each layer for all
   (`take::bite`, `contract::take`).
 - **Heat**: held above its ground it loses g (T_b − t), g = `meeh` m^(2/3) / (`r_air` + `COAT` `r_coat`) (Meeh 1879;
@@ -1320,7 +1351,8 @@ its own mass):
   `contract::to_liquid`), as often as `dry_most` allows, paying the walk. Still short, its work is cut (`thirst::work`);
   only where at no work it is short do members die, by the unmet share (`LACK`). Vapour leaves the cell's liquid then
   the soft solid for its aside node with its latent heat (`contract::vapour`). Fetched liquid is taken from the far cell
-  after every chunk ran (`contract::fetched`).
+  after every chunk ran and given to the cell it was carried to (`contract::fetched`); the potential energy of the world's
+  matter changes by what each stack gains or loses, booked once for each cell from its net mol (`flow::gain`).
 - **Digestion** (`gut::digest`): the gut splits walls into fuel (reaction 13, with the ground's key liquid) up to
   capacity × living mass × pace, slowed by what it took that slows the splitting (23 in chemistry 0;
   `Reaction::inhibited`, per kg of what it took). It burns first the fuel it took and split, then body matter it took
@@ -1330,18 +1362,31 @@ its own mass):
   wear the energy burnt per kg over `e_life` × 10^`REPAIR`; frozen (`Physics::frozen`, the key liquid's melting point
   lowered by `harden` (1 − min(1, pace)), `PHASE`); thirst (`LACK`). Below `N_WHOLE` the dead are a binomial draw and a
   count becomes whole by a draw that keeps its mean (`grow::whole`). Their matter and store go to the ground.
-- **Growth and births** (`fauna::grow`). The pot is `YOUNG` of the fuel each store gained plus what each store holds over
-  `store_most` of its living mass. It pays `c_copy` a kg of body matter built; the matter is what the slot took and did
-  not burn. A member builds at most Kleiber's rest over `Parts::living_cost` (`grow::cap`; West, Brown and Enquist 2001;
-  Gillooly et al. 2002).
+- **Growth and births** (`fauna::grow`). What a slot digests beyond its need builds young whatever its form: the pot's
+  fuel is `YOUNG` of the fuel each store gained plus what each store holds over `store_most` of its living mass, and the
+  matter to build is `YOUNG` of the body matter the slot took and did not burn. Building pays
+  `c_copy` a kg of body matter built by burning the pot's fuel first, then body matter (`Gut::burn_matter`, the burning
+  the gut runs for upkeep); the body is made of the matter left. A member builds at most Kleiber's rest over
+  `Parts::living_cost` (`grow::cap`; West, Brown and Enquist 2001; Gillooly et al. 2002).
   - Young grow at their cap; the share that crosses the adult mass joins the adults (von Foerster's flux, masses even in
     log between the newborn's, `CHILD` of the adult's, and the adult's: min(1, Δln m / ln(M / m0))).
-  - Adults bear newborns of `CHILD` of their mass. An unborn grows by dm/dt = a m^(3/4)(1 − u), u = (m / M)^(1/4), its
+  - Adults bear newborns of `CHILD` of their mass: young that feed themselves, so `CHILD` is the share of the adult's
+    mass real young are weaned at, 17 to 40% (its range; from memory), and the mother pays for all their growth from
+    nothing, gestation and suckling together. An unborn grows by dm/dt = a m^(3/4)(1 − u), u = (m / M)^(1/4), its
     mother paying all its burning, 4 E_m ∫₀^u_c u³ / (1 − u) du / u_c⁴ per kg of newborn (`grow::unborn`), u_c =
-    `CHILD`^(1/4); she bears at most u_c / (4 (−ln(1 − u_c))) of her cap (`grow::bearing`).
+    `CHILD`^(1/4); she bears at most u_c / (4 (−ln(1 − u_c))) of her cap (`grow::bearing`), and only half of a kind's adults
+    bear (`grow::MOTHERS`, a sex ratio of 1 : 1; Fisher 1930), so an adult's mean is half of that. At a quarter of her
+    mass a litter is of about 3 and takes about a year (60 kg), so a mother bears about 0.6 of her mass a year, and a
+    kind from few members on rich ground grows within a factor of three of the line of the most a kind increases,
+    M^-0.26 a year (Fenchel 1974; Hennemann 1983; the coefficient from memory; `core/tests/fauna.rs`).
   - Below `N_WHOLE` maturing is a binomial draw, newborns the whole part plus one by a draw; a draw never makes matter.
-    An empty group gives its amounts to the other; the pot's rest goes back to the stores up to their most, then to
-    the ground. A slot of no members is empty.
+    An empty group gives its amounts to the other; the pot's rest goes back to the stores up to their most. A slot of no
+    members is empty.
+  - **The store** takes the body matter that was neither burnt nor built, up to the room it has under `store_most` of
+    its living mass, by the reverse of growth (`Chemistry::unbuild`, `Gut::store_matter`): a unit takes 1 of body matter
+    and the 26 of the key liquid growth gave out from the cell's ground, and gives 118 of fuel; its 3 of the nitrogen
+    mineral and 1 of the salt go to the ground. It costs the work of building, `c_copy` a kg of the matter, burnt from
+    the fuel it made (the liquid and the gas the cell offers limit it). What the store cannot hold goes to the ground.
   - One keyed stream per slot and month (`rng::Purpose::Fauna`), in order: deaths of adults, of young, maturing, births,
     dispersal, the cells its members walk to, mutation.
 - **Movement** (`fauna::hop`, `fauna::sense`, `land::send`). Nothing is written for one behaviour: a slot walks by what it
@@ -1429,7 +1474,7 @@ reactions' rates (those of rot): surface fires are limited by heating the next f
   once when edits settle (`World::settle`, `flame::now`: no time, no drawn strikes, shown as the coming month's).
 - **Heat added** (`edit::Act::Heat`, handover 11.1, `World::heated`, `bed::heated`): it boils off the liquid the remains
   and cured leaves hold over their whole depth (no more than the ground holds), then warms them to `t_light`, and warms
-  the soft tissue of the living crowns over them to `t_light` and boils off the liquid of their living tissue
+  the leaves of the living crowns over them (soft tissue and the walls of their leaves, `Cover::foliage`) to `t_light` and boils off the liquid of their living tissue
   (`life::WET_TISSUE`, `bed::crowns_take`): q J a m². Heat e over the share s lights s × min(1, e / q) (`Bed::over`), off
   the saturated share, on the covered share; that bed burns whole and dry with the crowns over it (`Bed::kept`) even
   where it would carry no flame. The vapour of the remains' liquid goes to the aside node with its heat and latent heat,
@@ -1439,7 +1484,7 @@ reactions' rates (those of rot): surface fires are limited by heating the next f
 - **Crown flame** (`join::crown_run`, `flame::crown_speed`): crowns lit by heat added light a crown flame. It runs through
   cells whose remains carry a flame, for `front_life`, at Cruz, Alexander and Wakimoto's (2005) speed before the low
   wind (none against it or across it), R = `CROWN_A` U^`CROWN_U` CBD^`CROWN_CBD` e^(`CROWN_M` M) m/min (U the wind along
-  the way in km/h, M the lead bed's moisture in %), CBD the bulk density of the soft tissue of the slots taller than
+  the way in km/h, M the lead bed's moisture in %), CBD the bulk density of the leaves (`Cover::foliage`) of the slots taller than
   `surface_m` over the depth from their lowest crown base to their highest top (`bed::canopy`). Where R × CBD reaches
   Van Wagner's (1977) `CROWN_FLOW` the flame is active; short of it, passive, at R e^(−R CBD / `CROWN_FLOW`). The crowns
   torch as the flame on the ground reaches them, so it is never slower than that flame (`join::run`'s surface speed),
@@ -1457,9 +1502,10 @@ reactions' rates (those of rot): surface fires are limited by heating the next f
   scorch `SCORCH_K` I^(2/3) m (Van Wagner 1973), I in kW/m (`burn::reach`).
 - **Slots** (`burn::crown_burns`, `Cover::die_under`): a size group no taller than the scorch height dies above the
   ground on f. One no taller than `surface_m` keeps its plants, store and base (`base_share`) and resprouts; what stood
-  above burns. A taller one loses f of its plants and built cover: soft tissue and fuel to the ground, walls standing dead
-  on the patch (`Patch::snag`, `snag_h`, `snag_age`), falling with mean life `snag_life`; of their soft tissue what stood
-  in the flame burns. Of slots taller than `surface_m` the living crown burns in the flame and dies up to the scorch
+  above burns. A taller one loses f of its plants and built cover: soft tissue, the walls of its leaves and fuel to the
+  ground, stems standing dead on the patch (`Patch::snag`, `snag_h`, `snag_age`), falling with mean life `snag_life`; of their soft tissue what stood
+  in the flame burns. The walls of a slot's leaves go with its body matter: those of the matter that burns burn as walls
+  do, those of the matter that dies lie with the remains. Of slots taller than `surface_m` the living crown burns in the flame and dies up to the scorch
   height (Bond and Midgley 2001). Where heat lit the crowns or a crown flame burns them (`burn::Burning::whole`), flame
   and scorch reach every crown: every slot dies above the ground on f, its crowns burnt. Seeds lying survive.
 - **Minerals** (`burn::break_down`): each mineral the burning gives breaks down by the reaction that takes it alone over

@@ -163,6 +163,15 @@ fn painted(c: vec3f) -> vec3f {
   return mix(out, vec3f(1.0), LIFT * STYLE);
 }
 
+// The display colour that `painted` made `y` from (its steps backwards: the lift, the contrast, then the saturation,
+// which keeps the grey).
+fn unpainted(y: vec3f) -> vec3f {
+  let out2 = (y - vec3f(LIFT * STYLE)) / (1.0 - LIFT * STYLE);
+  let out1 = vec3f(0.5) + (out2 - vec3f(0.5)) / (1.0 + CONTRAST * STYLE);
+  let grey = dot(out1, LUMA);
+  return vec3f(grey) + (out1 - vec3f(grey)) / (1.0 + SATURATE * STYLE);
+}
+
 // The light on ground whose light is `x` times flat ground's: its departure made stronger, held softly between the
 // ambient light and the lit top.
 fn relief_light(x: f32) -> f32 {

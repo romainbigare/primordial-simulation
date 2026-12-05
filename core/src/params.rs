@@ -208,6 +208,10 @@ pub struct Physics {
     pub c_muscle: f64,
     /// Power of a taker's living mass, kg, its upkeep grows as (Kleiber's law)
     pub upkeep_exp: f64,
+    /// A free-living taker's whole burning at `WORK_T`, J per kg^`field_exp` per day, and the power of its living mass, kg,
+    /// it grows as (the field metabolic rate)
+    pub c_field: f64,
+    pub field_exp: f64,
     /// A taker's surface over its living mass to the 2/3, m² per kg^(2/3)
     pub meeh: f64,
     /// Insulation of the still air at a taker's surface, and of its coat at a `COAT` gene of 1, m² K/W
@@ -226,6 +230,8 @@ pub struct Physics {
     pub move_exp: f64,
     /// A taker's chewing power over its living mass to `upkeep_exp`, J per kg^`upkeep_exp` per day at `t_cat`
     pub chew: f64,
+    /// Share of the energy a taker digests that leaves as heat in processing it (the heat increment of feeding)
+    pub feeding_heat: f64,
     /// Share of the day a taker searches and takes
     pub busy: f64,
     /// Least height a taker's bite reaches down to, a share of its body's length
@@ -252,6 +258,8 @@ pub struct Physics {
     pub crown_density: f64,
     /// The share of a plant's frame in stems thinner than d goes as (d / its main stem's width) to this power
     pub thin_exp: f64,
+    /// The share of a leaf's dry mass that is cell wall, kg a kg: the leaves of a slot hold this much of it of its walls, no more than all
+    pub leaf_walls: f64,
 
     // Flames in the remains on the ground (`flame`)
     /// Share of the heat a kg of burning remains frees that reaches the remains ahead of it (the propagating flux ratio)
@@ -395,6 +403,8 @@ impl Default for Physics {
             rooted_from: 0.25,
             c_muscle: 1.12e4,
             upkeep_exp: 0.75,
+            c_field: 7.68e5,
+            field_exp: 0.734,
             meeh: 0.1,
             r_air: 0.12,
             r_coat: 0.9,
@@ -404,7 +414,8 @@ impl Default for Physics {
             c_move: 3.0,
             move_ref: 30.0,
             move_exp: -0.32,
-            chew: 2.9e3,
+            chew: 5.28e3,
+            feeding_heat: 0.25,
             busy: 0.5,
             bite_floor: 0.1,
             reach_len: 5.0,
@@ -419,6 +430,7 @@ impl Default for Physics {
             bite_exp: 0.36,
             crown_density: 1.0,
             thin_exp: 2.0 / 3.0,
+            leaf_walls: 0.45,
             flux_ahead: 0.05,
             t_light: 600.0,
             t_burn: 1100.0,
@@ -501,6 +513,9 @@ impl Config {
         require(p.flux_ahead > 0.0 && p.flux_ahead <= 1.0, || format!("flux_ahead ({}) must be above 0 and at most 1", p.flux_ahead))?;
         require((0.0..1.0).contains(&p.base_share) && p.snag_life > 0.0, || format!("base_share ({}) must be in [0, 1), snag_life ({}) above 0", p.base_share, p.snag_life))?;
         require(p.surface_m >= 0.0 && p.cured_life > 0.0 && p.cured_rho > 0.0, || format!("surface_m ({}) must not be below 0, cured_life ({}) and cured_rho ({}) must be above 0", p.surface_m, p.cured_life, p.cured_rho))?;
+        require(p.c_field >= 0.0 && p.c_field.is_finite() && p.field_exp.is_finite(), || format!("c_field ({}) must not be below 0, c_field and field_exp ({}) finite", p.c_field, p.field_exp))?;
+        require((0.0..1.0).contains(&p.feeding_heat), || format!("feeding_heat ({}) must be in [0, 1)", p.feeding_heat))?;
+        require((0.0..1.0).contains(&p.leaf_walls), || format!("leaf_walls ({}) must be in [0, 1)", p.leaf_walls))?;
         require(p.duff_hold >= 0.0 && p.smoulder_moist >= 0.0, || format!("duff_hold ({}) and smoulder_moist ({}) must not be below 0", p.duff_hold, p.smoulder_moist))?;
         require(p.t_burn > p.t_light, || format!("t_burn ({}) must be above t_light ({})", p.t_burn, p.t_light))?;
         require(p.t_light > 0.0 && p.strikes >= 0.0 && p.fine_d > 0.0 && p.front_life >= 0.0, || format!("t_light ({}) and fine_d ({}) must be above 0, strikes ({}) and front_life ({}) not below", p.t_light, p.fine_d, p.strikes, p.front_life))?;

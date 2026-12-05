@@ -6,7 +6,7 @@
 // another picture. Two clocks drive them and the layer makes neither: the world's time and the share of the gap between the
 // frame before and the frame now that has passed (where a member's birth or death stands, and where a herd has drifted
 // to), and the page's real time (the gait and the small moves, so a slow world still shows walking legs). The layer keeps
-// no timer: the map asks `moving` when it schedules the live layer (map.ts `liveSoon`). A member that crosses a cell edge
+// no timer: the map asks `moving` when it schedules the live layer (map.ts `ticks`). A member that crosses a cell edge
 // between the two frames is not drawn by the per-pixel pass while it walks: a second pass draws it, one instanced quad per
 // walker (walkers.wgsl, herds.ts `windowOf`), from the edge to its place or back.
 import { DAY_S, between } from './between';
@@ -128,6 +128,6 @@ export class Creatures implements LiveLayer {
     if (this.walking > 0) p.draw('walkers', { rect: this.rect, binds: this.binds, instances: this.walking }, true);
   }
 
-  /** The period, ms, of the animals' gait while some stand on their own in view (the live layer is drawn anew at it, map.ts `liveSoon`). */
+  /** The period, ms, of the animals' gait while some stand on their own in view (the live layer is drawn anew at it, map.ts `ticks`). */
   moving(): number | null { return this.shows ? 1000 / GAIT_HZ : null; }
 }

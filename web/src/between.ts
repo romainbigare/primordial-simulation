@@ -80,8 +80,9 @@ export class Between {
     return this.moment(performance.now());
   }
 
-  /** The clock now for the live layer (animals, flames: web/src/live-pass.ts): the clock's own share, whatever keyframe the
-   * slow layer is drawn at, so what moves never steps with the pictures. The moment held for a test holds it too. */
+  /** The clock now for the live layer (animals, flames: web/src/live-pass.ts) and for what moves in real time on a picture
+   * held in tiles (the water's beat, beat.ts): the clock's own share, whatever keyframe the slow layer is drawn at, so what
+   * moves never steps with the pictures. The moment held for a test holds it too. */
   live(): Moment {
     return this.held ?? this.moment(performance.now(), true);
   }
@@ -99,6 +100,9 @@ export class Between {
   hold(share: number | null, ms = 0): void {
     this.held = share === null ? null : { share, worldS: this.from + share * (this.to - this.from), realS: (ms / 1000) % REAL_WRAP_S, ms };
   }
+
+  /** Whether a test holds the page at a moment (`hold`). */
+  isHeld(): boolean { return this.held !== null; }
 
   /** The map draws the keyframe at `share` from now on (null: the clock's own share): all draws show it. */
   show(share: number | null): void { this.shown = share; }

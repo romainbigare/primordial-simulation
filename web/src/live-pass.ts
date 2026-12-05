@@ -13,8 +13,9 @@
 // it is the picture the slow layer converges on, and a depth cannot be blended (its bytes are a number).
 // A layer of the live layer (`LiveLayer`) decides what it draws from the frame (`prepare`), draws it in the pass over the
 // screen (`draw`), and says how often it moves (`moving`): the map draws the live layer anew at that pace over the picture
-// it keeps, without drawing the map again (map.ts `liveSoon`). Water joins it by being one more `LiveLayer` whose draw reads the
-// same depth (`LiveFrame.depth`); it needs no other design.
+// it keeps, without drawing the map again (map.ts `ticks`, the one timer of what moves in real time). Each frame is drawn in
+// this order: the slow picture, the water's light over it (beat.ts, which moves the surface of the picture itself), then the
+// live layer, every layer of it read against the same depth (`LiveFrame.depth`).
 import { Draw, Gpu, Pass, Texture, Uniforms } from './gpu';
 import type { GpuLayer } from './map';
 import { COVER_ALPHA } from './vegetation';

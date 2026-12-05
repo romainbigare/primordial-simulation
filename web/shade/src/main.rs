@@ -191,7 +191,9 @@ mod tests {
         assert!(all["land"]["least"].as_array().is_some_and(|l| l.contains(&json!("3.0"))));
         // The marks' program decides each mark's four words into four targets at once.
         assert_eq!(all["marks"]["targets"], json!(4));
-        assert_eq!(all["land"]["targets"], json!(1));
+        // The live map writes its colour and the two words of water motion at once.
+        assert_eq!(all["land"]["targets"], json!(3));
+        assert_eq!(all["still"]["targets"], json!(1));
         for (name, p) in &all {
             for stage in ["vertex", "fragment"] {
                 assert!(p[stage].as_str().is_some_and(|g| g.starts_with("#version 300 es")), "{name} {stage}");

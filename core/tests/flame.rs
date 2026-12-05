@@ -173,7 +173,8 @@ fn with_tree() -> (World, usize, usize, usize) {
 
 /// Heat added under a brush lights the crowns over the remains with them (`flame::heated`): on the share it lights, a
 /// tall plant whose crown a flame of the remains alone leaves standing (`a_low_plant_burnt_to_its_base_keeps_its_plants
-/// _and_store`) dies, its soft tissue burnt, its walls left standing dead; the books are kept.
+/// _and_store`) dies, its soft tissue burnt, its walls left standing dead; the walls of its leaves go with its leaves
+/// (burnt or to the remains), so its stems left are no more than the share it kept; the books are kept.
 #[test]
 fn heat_burns_the_crowns_a_flame_of_the_remains_leaves() {
     use pcore::edit::{Act, Brush, Edit};
@@ -188,11 +189,13 @@ fn heat_burns_the_crowns_a_flame_of_the_remains_leaves() {
     let soft = |w: &World| pcore::cover::SOFT.iter().map(|&q| w.life.cover(i).mol[tall][q] * mm[q]).sum::<f64>();
     // The heat lights the share of the cell under the brush on the share of its ground the remains cover.
     let lit = over * bed_of(&w, i).cover;
-    let (books, soft0, snag0) = (Books::now(&w), soft(&w), flame::snag(&w, i));
+    let stems = |w: &World| w.life.cover(i).walls(&w.cfg.phys, &mm, tall);
+    let (books, soft0, snag0, stems0) = (Books::now(&w), soft(&w), flame::snag(&w, i), stems(&w));
     assert_eq!(w.edit(&[Edit { place: brush.centre, act: Act::Heat { radius_m: brush.radius_m, joules_m2 } }]), [true]);
     w.settle();
     let kept = w.life.cover(i).count(tall);
     assert!(kept <= 1.0 - lit + 1e-9 && soft(&w) <= soft0 * (1.0 - lit) + 1e-9, "the tree kept {kept} of its plant and {} of {soft0} kg of soft tissue, the brush over {over}", soft(&w));
+    assert!(stems(&w) <= stems0 * (1.0 - lit) + 1e-9, "the tree kept {} of {stems0} kg of stems, its leaves' walls left among them", stems(&w));
     assert!(flame::snag(&w, i) > snag0 && w.counts.flame[flame::LIVING] > 0.0, "no walls left standing, or nothing living burnt");
     books.assert_kept(&w, 1e-9);
 }

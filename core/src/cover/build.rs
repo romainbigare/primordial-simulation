@@ -20,7 +20,8 @@ const KEY_STEPS: f32 = 1024.0;
 
 /// What slot `x` of cover `c` (its slot `s` in the month) builds a kg of at its share of walls (`WALLS`; a small plant
 /// builds few walls, `stand::walled`, each group of its plants by its share `growth` of what it builds,
-/// `Cover::walled_new`; a slot that shed all its leaves builds them anew on the walls it stands on, matter alone), by the
+/// `Cover::walled_new`; a slot that shed all its leaves builds them anew on the walls it stands on, no stems), and the
+/// walls of its leaves (`leaf_per_matter`) with each kg of body matter, by the
 /// conversions of growth (`Chemistry::build`, `builds`): the units of each conversion, what they take of each
 /// substance, mol, and the fuel a kg costs with the work of building (`c_copy`), mol. None where the chemistry builds no
 /// cover.
@@ -32,7 +33,8 @@ pub(super) struct PerKg<'a> {
 
 pub(super) fn per_kg<'a>(w: &'a World, c: &Cover, p: &Parts, x: usize, (s, growth): (&Slot, &[f64; GROUPS])) -> Option<PerKg<'a>> {
     let (chem, ph, mm) = (&w.chem, &w.cfg.phys, p.mm(&w.chem));
-    let walls = if s.living > 0.0 { dec(c.genes[x][WALLS]) * c.walled_new(ph, &mm, x, growth) } else { 0.0 };
+    let stems = if s.living > 0.0 { dec(c.genes[x][WALLS]) * c.walled_new(ph, &mm, x, growth) } else { 0.0 };
+    let walls = stems + super::leaf_per_matter(ph);
     let shares = super::built_shares(&c.genes[x], walls);
     let made = |q: usize| chem.build.iter().chain(&chem.builds).find(|r| r.outputs[0].0 as usize == p.sub[q]).map(|rx| (rx, shares[q] / mm[q] / rx.outputs[0].1 as f64));
     let units = [made(MATTER)?, made(WALL)?, made(SPLIT_CURB)?, made(BURN_CURB)?];
@@ -117,9 +119,9 @@ pub(super) fn build(w: &World, (c, k): (&mut Cover, &PerKg), p: &Parts, x: usize
     let store = dec(g[STORE]) / mm[FUEL];
     let seed = (if pays { g[SEED].clamp(0.0, 1.0) as f64 } else { 1.0 }).min(c.mol[x][FUEL].max(0.0) / (store * new).max(1e-300));
     if seed > 0.0 {
-        // Seeds are soft tissue first (an embryo and its store, with what that tissue holds as it grew, little wall),
-        // then walls.
-        let mut mol = super::soft_in(&mm, &grew, seed * new);
+        // Seeds are soft tissue first (an embryo and its store, with what that tissue holds as it grew, and the walls of
+        // its leaves), then other walls.
+        let mut mol = super::soft_in(&mm, &grew, seed * new / (1.0 + super::leaf_per_matter(ph)));
         let left = seed * new - super::built_kg(&mm, &mol);
         mol[WALL] = (left / mm[WALL]).min(grew[WALL]).max(0.0);
         (0..NP).filter(|&q| q != FUEL).for_each(|q| c.mol[x][q] -= mol[q]);
@@ -147,15 +149,15 @@ pub(super) fn build(w: &World, (c, k): (&mut Cover, &PerKg), p: &Parts, x: usize
 }
 
 
-/// The walls slot `x` lacks of those its plants hold (`WALLS` × `stand::walled` of each group's plant by its share,
-/// `Cover::walled_held`, per kg of matter), kg.
+/// The stems and branches slot `x` lacks of those its plants hold (`WALLS` × `stand::walled` of each group's plant by its
+/// share, `Cover::walled_held`, per kg of matter; `Cover::walls`), kg.
 pub(super) fn frame_short(w: &World, c: &Cover, p: &Parts, x: usize) -> f64 {
     let mm = p.mm(&w.chem);
     let walls = dec(c.genes[x][WALLS]) * c.walled_held(&w.cfg.phys, &mm, x);
-    (walls * c.mol[x][MATTER] * mm[MATTER] - c.walls(&mm, x)).max(0.0)
+    (walls * c.mol[x][MATTER] * mm[MATTER] - c.walls(&w.cfg.phys, &mm, x)).max(0.0)
 }
 
-/// Slot `x` builds walls alone of its fuel over its reserve (`STORE`), up to those its plants hold (`frame_short`),
+/// Slot `x` builds stems alone of its fuel over its reserve (`STORE`), up to those its plants hold (`frame_short`),
 /// paying `c_copy` per kg by burning fuel with the gas the cell's share of its air node still offers. Walls are built of
 /// the fuel alone and pay no upkeep, so a plant short of minerals, or whose leaves are all its light pays for, still
 /// grows its frame, and with it its height, from the fuel it makes; it then thins out (`stand::most_plants`).

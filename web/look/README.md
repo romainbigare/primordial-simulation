@@ -21,6 +21,8 @@ back to SwiftShader, twice as slow. What it makes goes to `out/look/` (not in gi
 | `sheet OUT.png COLS FILE...` | a contact sheet of pictures, each labelled with its file name | a few s |
 | `cost OUT [--scenes NAME] [--only A,B]` | the cost of a pixel as a count: each scene drawn once at each of the set's `cost_views` by two counted builds, the ground's and the marks' (below): `OUT/cost.json`, the count pictures `OUT/<scene>_<mpp>_<build>.png`, `OUT/sheet.png`, the counts as drawn in `OUT/raw/` | not timed with llvmpipe |
 | `between OUT [--scenes NAME] [--only A,B] [--months 1] [--shares 0,0.25,0.5,0.75,1]` | the set's world opened at its date (rained on first, as the Flood tool does, where the set has a `rain`: `[x, y, depth m, radius m]`), played `--months` months and paused; each scene at each view at each share of the blend between the last two frames (the page's clock held at it): `OUT/<scene>_<mpp>_s<share>.png`, each view's shares side by side in `OUT/<scene>_<mpp>.png`, `OUT/between.json` | the first picture 1 to 1.5 min, then 1 to 10 s each |
+| `times OUT [--scenes NAME] [--only A,B] [--views M,M] [--times 0,0.25,0.5,1] [--redraw yes]` | each scene and view with the view standing still, at each real time (s) of `--times`: the first is drawn by the map, the others by the light pass of the moving water over it (map.ts `beatNow`), or each drawn anew with `--redraw yes`: `OUT/<scene>_<mpp>_t<time>.png`, each view's times side by side in `OUT/<scene>_<mpp>.png` | the first picture 2 to 3 min, then 1 to 10 s each |
+| `anim OUT [--scenes NAME] [--only A,B] [--views M,M] [--frames 10] [--dt 0.1]` | `times` at `--frames` real times `--dt` s apart, as an animation played in real time: `OUT/<scene>_<mpp>.gif` and `.webp` (needs ffmpeg), the frames in `OUT/frames/` | as `times` |
 | `years OUT [--scenes NAME]` | the set's `years` scenes at its `years_view` in each of 10 years at the same date, from 10 saved worlds a year apart: the pictures, `OUT/years.png`, `OUT/years.json` | not timed with llvmpipe; 30 s to make its 10 worlds |
 
 The map is `--px` css pixels a side (400 by default), taken at `--scale` screen pixels a css pixel (1 by default). The
@@ -28,8 +30,7 @@ first picture of a page takes 1 to 3 min: the browser makes the programs' machin
 picture after it in the same page takes 1 to 10 s. So take many pictures in one command, not many `shot`s. Each build
 (the page, the mask, the counted builds) runs in a browser of its own, so their programs are made side by side. A
 picture that is not whole within 5 min is never taken: the command stops with an error. Two `set`s of one build give
-the same numbers, but for pictures with flowing liquid, which may differ by a few hundredths (the flow's signs move with
-the clock).
+the same numbers (the page's clock is held at real time 0, so the moving water stands still, `page.mjs` `look`).
 
 ## Scenes and worlds (`scenes.json`)
 
@@ -64,6 +65,8 @@ rock, steep hills of thin soil, the edge of the snow on them, a dry plain and a 
 middle (85 m), the snowy hills from far (40 m) and the bare ground at a confluence (6 to 1 m); its cost views are 40, 4 and 1 m a pixel.
 
 The scene set `water` stands on `seed1`'s world where it is wet, from far to near: the island's middle (85 m a pixel), the big lake from far (40 m), a stream's inlet into the big lake (12 to 0.3 m), a bay of the sea under a steep coast, the east river's mouth at the sea (12 to 1 m) and a river valley (12 to 0.3 m); its cost views are 40, 4 and 1 m a pixel.
+
+The scene set `still` stands on `seed1`'s world at a river, the big lake and the open sea with its shore, for the moving water (`times`, `anim`): each from 85 m to 0.02 m a pixel; its cost views are 40, 4 and 1 m a pixel.
 
 The scene set `close` stands on the world `young` (the page's own world at 9.75, much of its ground still bare) from
 4 m to very near (1, 0.3, 0.1, 0.05 and 0.02 m a pixel, as a phone zoomed in far): a stream and a small stream over

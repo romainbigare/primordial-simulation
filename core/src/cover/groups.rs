@@ -6,7 +6,7 @@
 //! more than `GROUPS`, the two groups of smaller plants nearest in mass fuse, as cohorts fuse in the ecosystem
 //! demography model (Moorcroft, Hurtt and Pacala 2001). The shares hold nothing: the books are the slot's.
 
-use super::{stand, Cover, GROUPS, NO_ROOT, NP, SLOTS};
+use super::{stand, Cover, GROUPS, MATTER, NO_ROOT, NP, SLOTS, WALL};
 use crate::Physics;
 
 /// A group as the bookkeeping moves it: its plants, a real count, and its built cover, kg.
@@ -65,7 +65,7 @@ impl Cover {
     /// its plant, what a full group cannot hold going to the others (`share_walls`); the rest of each group's built cover
     /// is its living cover, whose share is the group's capture area.
     pub fn sizes(&self, ph: &Physics, mm: &[f64; NP], x: usize) -> Sizes {
-        let (built, walls) = (self.built(mm, x), self.walls(mm, x));
+        let (built, walls) = (self.built(mm, x), self.walls(ph, mm, x));
         let mut s = Sizes { held: self.held_groups(x), ..Sizes::default() };
         let kg = self.share[x].map(|f| f * built);
         (0..s.held).for_each(|g| (s.count[g], s.mass[g]) = (self.plants[x][g], kg[g] / self.plants[x][g]));
@@ -216,12 +216,15 @@ impl Cover {
     /// `surface_m` keeps its part below the ground, the share `base_share` of its built cover, and its plants: they grow
     /// again from it and their store, as herbs and shrubs burnt to the ground sprout from their base (Bond and Midgley
     /// 2001). A group of taller plants loses that share of its plants and of its built cover. Returns what they lost, kg:
-    /// of the plants that sprout and of those that died, their body matter and their walls; how many died; and the
+    /// of the plants that sprout and of those that died, their body matter and their stems (the walls of their leaves go
+    /// with the body matter, `Cover::leaf_walls`); how many died; and the
     /// height of those that died, m (the mean by their walls; 0: none). The caller takes those amounts from the slot.
     pub fn die_under(&mut self, ph: &Physics, (mm, rho): (&[f64; NP], f64), x: usize, (f, height): (f64, f64)) -> ([[f64; 2]; 2], f64, f64) {
         let s = self.sizes(ph, mm, x);
         let (mut g, held) = self.groups(mm, x);
         let (mut kg, mut died, mut tall) = ([[0.0; 2]; 2], 0.0, 0.0);
+        // (What is not stem is body matter and the walls of its leaves, a kg of matter holding `per_matter` kg of them.)
+        let per_matter = if self.mol[x][MATTER] > 0.0 { self.leaf_walls(ph, mm, x) * mm[WALL] / (self.mol[x][MATTER] * mm[MATTER]) } else { 0.0 };
         for k in (0..held).filter(|&k| s.height(ph, rho, k) <= height) {
             let sprouts = s.height(ph, rho, k) <= ph.surface_m;
             if !sprouts && k + 1 == held {
@@ -229,7 +232,7 @@ impl Cover {
             }
             let dead = g[k].kg * f * if sprouts { 1.0 - ph.base_share } else { 1.0 };
             let lost = &mut kg[(!sprouts) as usize];
-            (lost[0], lost[1]) = (lost[0] + dead * (1.0 - s.walls[k]), lost[1] + dead * s.walls[k]);
+            (lost[0], lost[1]) = (lost[0] + dead * (1.0 - s.walls[k]) / (1.0 + per_matter), lost[1] + dead * s.walls[k]);
             if !sprouts {
                 tall += dead * s.walls[k] * s.height(ph, rho, k);
             }

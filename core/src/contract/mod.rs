@@ -170,22 +170,24 @@ pub enum Layer {
     /// All the cover, each slot giving in proportion to what it holds of what is taken (a bite of the field)
     Cover,
     /// The soft part of the plants of one slot: its soft tissue (the leaves that capture light and the living cells of
-    /// its sapwood, with what that tissue holds) and its fuel
+    /// its sapwood, with what that tissue holds), its fuel and the walls of its leaves
     Soft(usize),
-    /// The frame of the plants of one slot: its walls (its stems and branches, and the walls of its leaves)
+    /// The frame of the plants of one slot: the rest of its walls (its stems and branches)
     Frame(usize),
     /// The seeds lying on the ground, each lot giving in proportion to what it holds
     Seeds,
 }
 
 impl Layer {
-    /// The share of each part of slot `x` of the cover this layer holds (`life::Parts`): the soft part its fuel and its
-    /// soft tissue (`life::SOFT`), the frame its walls.
-    fn parts(self, x: usize) -> [f64; NP] {
+    /// The share of each part of slot `x` of the cover this layer holds (`life::Parts`), `leaf` the share of its walls that
+    /// stand in its leaves (`Cover::leaf_share`): the soft part its fuel, its soft tissue (`life::SOFT`) and the walls of
+    /// its leaves, the frame the rest of its walls.
+    fn parts(self, x: usize, leaf: f64) -> [f64; NP] {
+        use crate::life::WALL;
         match self {
             Layer::Cover => [1.0; NP],
-            Layer::Soft(y) if x == y => std::array::from_fn(|q| (q != crate::life::WALL) as u8 as f64),
-            Layer::Frame(y) if x == y => std::array::from_fn(|q| (q == crate::life::WALL) as u8 as f64),
+            Layer::Soft(y) if x == y => std::array::from_fn(|q| if q == WALL { leaf } else { 1.0 }),
+            Layer::Frame(y) if x == y => std::array::from_fn(|q| if q == WALL { 1.0 - leaf } else { 0.0 }),
             _ => [0.0; NP],
         }
     }
@@ -231,7 +233,7 @@ fn reach<'a>(w: &'a World, i: usize, cell: &'a Cell, p: &'a Parts, layer: Layer,
     move |x| match layer {
         Layer::Seeds => [above(snow, (0.0, 0.0)); NP],
         _ => {
-            let parts = layer.parts(x);
+            let parts = layer.parts(x, cell.cover.leaf_share(&w.cfg.phys, &p.mm(&w.chem), x));
             if parts == [0.0; NP] { parts } else { parts.map(|f| f * above(snow, crown(w, i, cell, p, x))) }
         }
     }

@@ -6,7 +6,7 @@
 import { Draw, Format, Gpu, HeldGpu, Pass, Texture, Uniforms, notMade, openGpu, seenFrom } from './gpu';
 import { Fields } from './fields';
 import { FieldWindow, MapLook, frameOf, openSea } from './field-window';
-import { FLOW_FPS, Land } from './land';
+import { Land } from './land';
 import { between } from './between';
 import type { Fire } from './fire';
 import { LivePass } from './live-pass';
@@ -14,6 +14,8 @@ import { detailComing, detailHeld, detailLost, detailSeen, sendDetail } from './
 import { spend, timed } from './cost';
 import { Camera, Gesture } from './gesture';
 import { FRAME_BUDGET_MS, Pace } from './pace';
+import { Beat, Motion } from './beat';
+import { Ticks } from './ticks';
 
 const LAT_STEP = 30; // degrees between a globe's lines of latitude
 const css = (name: string) => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
@@ -87,14 +89,20 @@ const KEYS_MOST = 6, KEY_BUDGET = 0.25;
  * over (`present`), and the one drawn into next. */
 const PICTURE_TURNS = 3;
 /** A picture the map was drawn into: its texture, the square at its top-left corner (x, y, squares), the squares it
- * spans across and down, the look and canvas it was drawn for (`MapView.lookKey`), and whether its mip levels are made
- * (only once it is shown smaller than it was drawn, `compose`: most are never). */
-interface Pic { t: Texture; x: number; y: number; w: number; h: number; look: string; mipped: boolean }
+ * spans across and down, the look and canvas it was drawn for (`MapView.lookKey`), whether its mip levels are made
+ * (only once it is shown smaller than it was drawn, `compose`: most are never), the texture the map was drawn into (`drawn`:
+ * the one whose trees' depth the live layer reads, also where the water's beat shows another texture), and its moving water (beat.ts; null: none
+ * moves, or it is not drawn at the screen's pixels). */
+interface Pic { t: Texture; drawn: Texture; x: number; y: number; w: number; h: number; look: string; mipped: boolean; motion: Motion | null }
 /** The picture texture `t` holds, drawn with camera `cam` (css px a square, the map's corner, css px) at `k` of its
- * pixels a css pixel. */
-function picOf(t: Texture, cam: Camera, k: number, look: string): Pic {
-  return { t, x: -cam.ox / cam.s, y: -cam.oy / cam.s, w: t.w / k / cam.s, h: t.h / k / cam.s, look, mipped: false };
+ * pixels a css pixel, with its moving water `motion`. */
+function picOf(t: Texture, cam: Camera, k: number, look: string, motion: Motion | null = null): Pic {
+  return { t, drawn: t, x: -cam.ox / cam.s, y: -cam.oy / cam.s, w: t.w / k / cam.s, h: t.h / k / cam.s, look, mipped: false, motion };
 }
+/** Where a draw of the map goes: the texture, what it is first filled with, the part of it drawn (x, y, w, h px), and
+ * (for a picture that holds moving water) the two textures beside it that the live map writes its moving water to
+ * (lib/motion.wgsl), and the places of the copies of the map it draws (beat.ts `Motion.copies`). */
+interface Target { into: Texture; clear?: number[]; clip?: number[]; data?: Texture[]; copies?: Motion['copies'] }
 /** The last picture of the map drawn (`MapView.picture`): its pixels (RGBA, rows from the top) and the box of the
  * canvas it covers now (css px: x, y, w, h). */
 export interface MapPicture { w: number; h: number; data: Uint8Array; box: [number, number, number, number] }
@@ -102,6 +110,8 @@ export interface MapPicture { w: number; h: number; data: Uint8Array; box: [numb
 const ROUNDED = 1e-6;
 /** How often a frame drawn without a program not made yet looks whether it is made, ms (`drawWhenMade`). */
 const MADE_POLL_MS = 50;
+/** The live layer is not drawn again by its own beat while it was drawn within this share of its step (the water's beat draws it too). */
+const LIVE_FRESH = 0.5;
 
 /** Drawn on the GPU over the map by another module, in the map's pass, at every frame: what it works out before the
  * pass, where the map's corner is at (ox, oy) css px, a square takes `s` css px, a css px `d` px of the target and
@@ -125,7 +135,7 @@ const MAP_TARGET: Format = 'rgba8unorm';
  * (css px), the device pixels a css pixel, the view it is of (`viewKey`), the texture it is drawn into (out of
  * sight, shown once whole: `MapView.sharpenSoon`), the time its tiles drawn so far took the GPU, ms, and the camera it
  * is drawn with. */
-interface Sharpening { tiles: number[][]; xs: number[]; d: number; key: string; into: Texture; ms: number; cam: Camera }
+interface Sharpening { tiles: number[][]; xs: number[]; d: number; key: string; into: Texture; ms: number; cam: Camera; motion: Motion }
 /** How long the world's next frame waits at most for the sharp picture of the last, ms (`shown`), and how often it
  * looks whether that picture is whole, ms. */
 const SHOWN_MOST_MS = 1500, SHOWN_POLL_MS = 30;
@@ -260,12 +270,18 @@ export class MapView {
   private sharpTimer = 0;
   /** Whether the GPU's picture is to be drawn anew at the next frame. */
   private gpuDue = false;
-  /** The timer of the next frame of the flow's signs (`flowSoon`), and of the live layer (`liveSoon`). */
-  private flowTimer = 0;
-  private liveTimer = 0;
-  /** The timer that looks whether the programs the live layer went without are made (`liveWhenMade`), and whether it went without some. */
-  private madeLiveTimer = 0;
+  /** The light of the moving water (beat.ts), and the one timer of what moves in real time while the view and the world
+   * stand still (`ticks`, run by `betweenSoon`): the water's beats and the live layer's frames. The picture the last beat
+   * drew, shown in place of the last picture drawn (null: none; the picture is the last drawn). */
+  private beat = new Beat();
+  private animated: Pic | null = null;
+  /** Whether the live layer went without a program that is not made yet (`drawLive`), and when it was drawn last, ms. */
   private liveWaiting = false;
+  private liveAt = -Infinity;
+  private ticks = new Ticks([
+    { fps: () => this.beat.pace.fps(), wants: () => this.waterWanted(), run: () => { this.beatNow(); } },
+    { fps: () => this.liveFps(), wants: () => this.liveWanted(), run: () => this.liveFrame() },
+  ]);
   private sharpening: Sharpening | null = null;
   /** The sharp picture shown last, and the textures sharp pictures are drawn into by turns (`spare`). */
   private sharp: Texture | null = null;
@@ -309,7 +325,8 @@ export class MapView {
     this.gpuCv = c;
     this.resize();
     between.paced = () => this.betweenSoon();
-    const restored = () => { this.stopPictures(); this.timing = false; this.sharpOf = ''; this.last = this.whole = this.fadeFrom = this.fade = null; this.rings = RINGS.map(() => null); this.land?.tiles.lost(); this.fire?.stop(null); this.live.lost(); detailLost(); this.invalidate(); };
+    document.addEventListener('visibilitychange', () => this.betweenSoon());
+    const restored = () => { this.stopPictures(); this.timing = false; this.sharpOf = ''; this.last = this.whole = this.fadeFrom = this.fade = null; this.rings = RINGS.map(() => null); this.animated = null; this.beat.clear(); this.land?.tiles.lost(); this.fire?.stop(null); this.live.lost(); detailLost(); this.invalidate(); };
     this.ready = Promise.resolve(openGpu(c, restored)).then(g => {
       this.gpu = g;
       // A new set of the ground's detail: the pictures begun with the set before (whose bindings name it) stop, and
@@ -457,7 +474,7 @@ export class MapView {
   /** The last picture of the map drawn, read back from the card (the GPU's canvas itself is cleared once shown); null:
    * none. */
   async picture(): Promise<MapPicture | null> {
-    const p = this.last, gpu = this.gpu, { s, ox, oy } = this.cam;
+    const p = this.animated ?? this.last, gpu = this.gpu, { s, ox, oy } = this.cam;
     if (!p || !gpu) return null;
     const box: MapPicture['box'] = [ox + p.x * s, oy + p.y * s, p.w * s, p.h * s];
     return { w: p.t.w, h: p.t.h, data: await gpu.read(p.t), box };
@@ -621,22 +638,23 @@ export class MapView {
     // (Drawn into a texture at the screen's pixels too, so a moving view can show it moved, `showMoved`.)
     const picture = this.spare(gpu, this.pictures, tw, th);
     const waiting: string[] = [];
+    // (Its moving water is written beside it where it will be moved: a frame of a view at rest, at the screen's pixels.)
+    const motion = moving === null && r >= 1 && this.land ? this.motionOf(gpu, picture) : null;
     this.keyframe();
     // (A frame drawn whole is timed on the card, one at a time: `time`.)
     const timer = quick || this.timing ? null : gpu.timer();
     if (timer) this.timing = true;
     gpu.begin();
     this.layer?.prepare(gpu, ox, oy, s, k, d, this.cv.clientWidth, this.cv.clientHeight, this.fireTime(), waiting);
-    const p = gpu.pass(picture);
     // While a tile of the ground fades in, the map is drawn again at each frame; none fades where the card cannot
     // draw a frame at the screen's pixels in time (it would draw nothing but fades while tiles come).
     if (this.land) this.land.tiles.fades = r >= 1;
     const fading = this.land?.tiles.fading(performance.now()) ?? false;
     if (fading) this.invalidate();
-    this.drawMap(gpu, p, xs, k, d, [tw, th], waiting);
+    const p = this.drawMap(gpu, { into: picture, data: motion?.data, copies: motion?.copies }, xs, k, d, [tw, th], waiting);
     p.end();
     if (this.layer) this.live.cover(gpu, this.layer, picture);
-    this.last = picOf(picture, this.cam, k, this.lookKey());
+    this.last = picOf(picture, this.cam, k, this.lookKey(), motion);
     this.present(gpu, this.fadeFrom);
     this.fadeFrom = null;
     const squares = this.asked.length ? this.squares() : null;
@@ -654,7 +672,6 @@ export class MapView {
       this.sharpTimer = window.setTimeout(() => { this.resting = false; this.sharpenSoon(xs, d); }, REST_MS);
     } else if (r >= 1 && !fading && !waiting.length) this.aroundSoon();
     this.drawWhenMade(gpu, waiting);
-    this.flowSoon();
     this.betweenSoon();
   }
 
@@ -672,15 +689,34 @@ export class MapView {
     this.madeTimer = window.setTimeout(look, MADE_POLL_MS);
   }
 
-  /** Draw the map again when the signs of the flow next step along the channels (land.ts `FLOW_FPS`), while a channel
-   * in view shows them, the page is seen, and the map is drawn at the screen's own pixels (a card that cannot keep up
-   * shows them still: the sharp picture is not drawn over and over). Else no frame is drawn until something changes. */
-  private flowSoon(): void {
-    clearTimeout(this.flowTimer);
-    const v = this.view();
-    if (document.hidden || this.pace.share < 1 || !this.land?.flowing(v.x, v.y, v.w, v.h, this.cellM / (v.s * this.drawnDpr()))) return;
-    const step = 1000 / FLOW_FPS;
-    this.flowTimer = window.setTimeout(() => this.invalidate(), step - (performance.now() % step) + 1);
+  /** The moving water of the picture `t` the map is drawn into now, at the real time of the clock the draw is held to
+   * (between.ts): its two textures, and the places of the copies of the map the draw fills in (`drawMap`). */
+  private motionOf(gpu: Gpu, t: Texture): Motion {
+    const m = between.now();
+    return { data: this.beat.dataFor(gpu, t), copies: [], at: m.realS, share: m.share };
+  }
+
+  /** Whether the water's light beats now: the page is seen, the map is drawn at the screen's pixels and rests, the last
+   * picture drawn holds moving water in view that shows (land.ts `watered`), none is coming in over another, the clock
+   * is not held, and the card keeps up (pace.ts `WaterPace`). */
+  private waterWanted(): boolean {
+    const v = this.view(), now = performance.now(), last = this.last;
+    return !document.hidden && !!this.land && !!last?.motion && last.look === this.lookKey() && this.look.mode === 'earth' && this.pace.share >= 1
+      && now - this.movedAt >= MOVE_REST_MS && !this.fade && !this.sharpening && !this.beat.pace.stopped(now) && !between.isHeld()
+      && this.land.watered(v.x, v.y, v.w, v.h, this.cellM / (v.s * this.drawnDpr()));
+  }
+
+  /** Draw the water's light at the real time now over the last picture drawn, and show it in its place. A card still
+   * drawing the last frame leaves the beat out. */
+  beatNow(): boolean {
+    const gpu = this.gpu, last = this.last, land = this.land;
+    if (!gpu || !land || !last?.motion || gpu.busy || this.fade) return false;
+    const t = this.beat.draw(gpu, land, last.t, last.motion, this.cellM);
+    if (!t) return false;
+    this.animated = { ...last, t, motion: null };
+    this.compose(gpu, [this.animated], 1);
+    gpu.submit();
+    return true;
   }
 
   /** The keyframe of the world's blend (between.ts) the map shows from now on: the next where it is due, and the picture
@@ -704,36 +740,42 @@ export class MapView {
   }
 
   /** Draw the next keyframe of the world's blend when its time comes (between.ts `nextKey`), or the layer's next step
-   * where it moves in real time (`GpuLayer.moving`: a gait), whichever is sooner: the one timer of every timed layer. The
-   * page is seen and, for the layer's moves, the map is drawn at the screen's own pixels. */
+   * where it moves in real time (`GpuLayer.moving`: a gait), whichever is sooner: the one timer of every timed layer, and of the
+   * animations that beat over the picture drawn (`ticks`). The page is seen and, for the layer's moves, the map is drawn
+   * at the screen's own pixels. */
   private betweenSoon(): void {
     clearTimeout(this.keyTimer);
     if (document.hidden) return;
+    const now = performance.now();
     const next = this.keysFor === between.frames ? between.nextKey(this.keyShare) : null;
     const step = this.pace.share < 1 ? null : this.layer?.moving?.() ?? null;
-    const wait = Math.min(next ? next.wait + 1 : Infinity, step === null ? Infinity : step - (performance.now() % step) + 1);
-    if (wait < Infinity) this.keyTimer = window.setTimeout(() => this.invalidate(), wait);
+    const drawn = Math.min(next ? next.wait + 1 : Infinity, step === null ? Infinity : step - (now % step) + 1);
+    const wait = Math.min(drawn, this.ticks.wait(now));
+    if (wait === Infinity) return;
+    this.keyTimer = window.setTimeout(() => {
+      this.ticks.run(performance.now());
+      if (drawn <= wait + 1) this.invalidate(); else this.betweenSoon();
+    }, wait);
   }
 
-  /** Draw the live layer again (animals, flames: live-pass.ts) when it next moves, over the picture the screen keeps, while
-   * some layer of it moves in view (`LivePass.moving`) and the page is seen and the map is drawn at the screen's own
-   * pixels: the map itself is not drawn again. Run after every frame the screen shows (`compose`), so it goes on by itself
-   * and stops once nothing moves. */
-  private liveSoon(): void {
-    clearTimeout(this.liveTimer);
-    const step = this.live.moving();
-    if (step === null || document.hidden || this.pace.share < 1) return;
-    this.liveTimer = window.setTimeout(() => this.liveFrame(), step - (performance.now() % step) + 1);
+  /** Whether the live layer (animals, flames: live-pass.ts) is drawn again at its own pace: some layer of it moves in view
+   * (`LivePass.moving`) and the page is seen and the map is drawn at the screen's own pixels; or it went without a program
+   * that is not made yet (it is looked at every `MADE_POLL_MS`). */
+  private liveWanted(): boolean {
+    return !document.hidden && (this.liveWaiting || (this.pace.share >= 1 && this.live.moving() !== null));
   }
 
-  /** Draw the live layer anew over the last picture, unless the card is busy (it is drawn at the next), a whole map is
-   * due or being drawn (it shows the live layer itself), a picture is coming in or the view moves (each frame of those
-   * draws it). */
+  /** How often the live layer is drawn again, times a second (`liveWanted`). */
+  private liveFps(): number { return 1000 / (this.liveWaiting ? MADE_POLL_MS : this.live.moving() ?? MADE_POLL_MS); }
+
+  /** Draw the live layer anew over the last picture, as the water's beat does (`compose`), unless it was drawn within
+   * `LIVE_FRESH` of its step, the card is busy (it is drawn at the next), a whole map is due or being drawn (it shows the
+   * live layer itself), a picture is coming in or the view moves (each frame of those draws it). */
   private liveFrame(): void {
-    const gpu = this.gpu, last = this.last;
+    const gpu = this.gpu, last = this.animated ?? this.last;
     if (!gpu || !last || last.look !== this.lookKey()) return;
-    if (this.gpuDue || this.fade || performance.now() - this.movedAt < MOVE_REST_MS) return;
-    if (gpu.busy) { this.liveTimer = window.setTimeout(() => this.liveFrame(), MADE_POLL_MS); return; }
+    if (this.gpuDue || this.fade || performance.now() - this.movedAt < MOVE_REST_MS || gpu.busy) return;
+    if (performance.now() - this.liveAt < LIVE_FRESH * 1000 / this.liveFps()) return;
     gpu.begin();
     this.compose(gpu, [last], 1);
     gpu.submit();
@@ -780,13 +822,14 @@ export class MapView {
     // keyframe it began at.
     this.keyframe();
     between.pin();
+    const into = this.spare(gpu, this.sharps, W, H), motion = this.motionOf(gpu, into);
     // What the layer works out before its draws holds for the whole view, so it is worked out once for all the tiles
     // (a new frame stops them); a program it goes without is waited for as a whole frame's is (`drawWhenMade`).
     const { cam: { s, ox, oy } } = this, waiting: string[] = [];
     gpu.begin();
     this.layer?.prepare(gpu, ox, oy, s, d, d, this.cv.clientWidth, this.cv.clientHeight, this.fireTime(), waiting);
     this.drawWhenMade(gpu, waiting);
-    const job = { tiles, xs, d, key: this.viewKey(xs), into: this.spare(gpu, this.sharps, W, H), ms: 0, cam: { ...this.cam } };
+    const job = { tiles, xs, d, key: this.viewKey(xs), into, ms: 0, cam: { ...this.cam }, motion };
     this.sharpening = job;
     this.sharpen(job);
   }
@@ -799,7 +842,8 @@ export class MapView {
 
   /** Drop picture texture `t` on `gpu`, and forget it as a picture shown. */
   private dropPicture(gpu: Gpu, t: Texture): void {
-    if (this.last?.t === t) this.last = null;
+    if (this.last?.t === t) this.last = this.animated = null;
+    this.beat.forget(gpu, t);
     if (this.fade?.from.some(p => p.t === t)) this.fade = null;
     if (this.fadeFrom?.some(p => p.t === t)) this.fadeFrom = null;
     this.live.forget(gpu, t);
@@ -837,6 +881,7 @@ export class MapView {
   private showMoved(gpu: Gpu, pics: (Pic | null)[]): void {
     this.stopPictures();
     cancelAnimationFrame(this.fadeFrame);
+    this.animated = null;
     const look = this.lookKey(), f = this.fade, a = this.faded();
     this.fadeFrom = pics.filter((p): p is Pic => p?.look === look);
     if (f && a < 1 && this.last?.look === look) {
@@ -869,23 +914,15 @@ export class MapView {
   }
 
   /** Draw the live layer over the screen, which `compose` just drew picture `pic` on at `rect` (px: x, y, w, h), as the
-   * camera stands now: from the page's own clock, never faded. Then the next frame of it is asked for (`liveSoon`). */
+   * camera stands now: from the page's own clock, never faded. The next frame of it is the timer's (`ticks`). */
   private drawLive(gpu: Gpu, pic: Pic, rect: number[]): void {
     const { s, ox, oy } = this.cam, d = this.drawnDpr(), waiting: string[] = [];
     if (this.land) this.land.drawn = d;
     const frame = { gpu, ox, oy, s, d, w: this.cv.clientWidth, h: this.cv.clientHeight, map: { w: this.w, h: this.h, cellM: this.cellM }, layerView: this.look.mode === 'layer', waiting };
-    this.live.draw(gpu, frame, { rect, trees: this.live.treesIn(pic.t) });
+    this.live.draw(gpu, frame, { rect, trees: this.live.treesIn(pic.drawn) });
     this.liveWaiting = waiting.length > 0;
-    if (this.liveWaiting) this.liveWhenMade(gpu, waiting);
-    this.liveSoon();
-  }
-
-  /** Draw the live layer anew once the programs `waiting` that it went without are made (looked at every `MADE_POLL_MS`). */
-  private liveWhenMade(gpu: Gpu, waiting: string[]): void {
-    clearTimeout(this.madeLiveTimer);
-    this.madeLiveTimer = window.setTimeout(() => {
-      if (waiting.every(name => gpu.ready(name))) { this.liveWaiting = false; this.liveFrame(); } else this.liveWhenMade(gpu, waiting);
-    }, MADE_POLL_MS);
+    this.liveAt = performance.now();
+    this.betweenSoon();
   }
 
   /** Where picture `p`, drawn at `r` (px: x, y, w, h), is drawn on a screen of `d` px a css px: past each of its sides
@@ -904,6 +941,7 @@ export class MapView {
    * the time `nextFade` asks (`FADE_MS` but for a keyframe of the world's blend), a frame at a time; a fade under way goes on from
    * what it came in over. */
   private present(gpu: Gpu, from: Pic[] | null): void {
+    this.animated = null;
     if (from?.length && !this.fade) this.fade = { from, at: performance.now(), ...this.nextFade };
     this.nextFade = { ms: FADE_MS, even: false };
     cancelAnimationFrame(this.fadeFrame);
@@ -1044,8 +1082,7 @@ export class MapView {
     this.cam = { ...cam };
     gpu.begin();
     this.layer?.prepare(gpu, cam.ox, cam.oy, cam.s, k, seen, t.w / k, t.h / k, this.fireTime(), waiting, clip);
-    const p = gpu.pass(t, [...openSea(), 1], clip);
-    this.drawMap(gpu, p, [cam.ox], k, seen, [t.w, t.h], waiting);
+    const p = this.drawMap(gpu, { into: t, clear: [...openSea(), 1], clip }, [cam.ox], k, seen, [t.w, t.h], waiting);
     p.end();
     if (this.layer) this.live.cover(gpu, this.layer, t, clip, false);
     this.cam = was;
@@ -1060,8 +1097,7 @@ export class MapView {
     const gpu = this.gpu, tile = job.tiles.shift(), W = this.gpuCv!.width, H = this.gpuCv!.height;
     if (this.sharpening !== job || !gpu || !tile || job.into.w !== W || job.into.h !== H) return;
     this.drawingInto(gpu, job.into);
-    const p = gpu.pass(job.into, undefined, tile);
-    this.drawMap(gpu, p, job.xs, job.d, job.d, [W, H], []);
+    const p = this.drawMap(gpu, { into: job.into, clip: tile, data: job.motion.data, copies: job.motion.copies }, job.xs, job.d, job.d, [W, H], []);
     p.end();
     if (this.layer) this.live.cover(gpu, this.layer, job.into, tile);
     if (!job.tiles.length) {
@@ -1069,7 +1105,7 @@ export class MapView {
       this.sharp = job.into;
       // (Sharp over the softer picture of the view it replaces, or the last frame's, which it comes in over.)
       const before = this.last;
-      this.last = picOf(this.sharp, job.cam, job.d, this.lookKey());
+      this.last = picOf(this.sharp, job.cam, job.d, this.lookKey(), job.motion);
       this.present(gpu, before ? [before] : null);
       this.aroundSoon();
     }
@@ -1086,10 +1122,12 @@ export class MapView {
     });
   }
 
-  /** Draw into pass `p` (of `size` px, `k` px a css px, on a screen of `d` px a css px) the
+  /** Draw into `target` (of `size` px, `k` px a css px, on a screen of `d` px a css px) the
    * background, and the live map or the map's squares (a copy at each of `xs`, css px); the live
-   * map only once a program for it is made (`seenFrom`, else it adds the one it waits for to `waiting`). */
-  private drawMap(gpu: Gpu, p: Pass, xs: number[], k: number, d: number, size: number[], waiting: string[]): void {
+   * map only once a program for it is made (`seenFrom`, else it adds the one it waits for to `waiting`). Where the
+   * target has data textures the live map writes its moving water to them, in a pass of its own (a program that writes
+   * one target is never drawn into several). Returns the pass that goes on drawing into the texture. */
+  private drawMap(gpu: Gpu, target: Target, xs: number[], k: number, d: number, size: number[], waiting: string[]): Pass {
     const { cam: { s, oy }, w, h, look } = this;
     // Copies meet on whole pixels, so no thin line shows between them.
     const edge = (c: number) => Math.round((xs[0] + c * w * s) * k);
@@ -1102,6 +1140,9 @@ export class MapView {
     const frames = xs.map((_, c) => frameOf(edge(c), oy * k, mpp, seen));
     const lands = frames.map(f => this.land?.binds(gpu, look, f));
     const live = lands[0] && under;
+    const { into, clear, clip: part, data } = target;
+    if (data) gpu.pass(data, [0, 0, 0, 0], part).end();
+    let p = gpu.pass(into, clear, part);
     this.drawBackdrop(p, xs, k, size, [edge(0), oy * k, edge(xs.length), (oy + h * s) * k], live ? program !== null : this.mapOf !== null);
     if (live) {
       if (program) xs.forEach((_, c) => {
@@ -1109,9 +1150,17 @@ export class MapView {
         if (x1 <= x0 || y1 <= y0) return;
         // With the marks of fire on the ground (none in a layer's view, or where no fire is known).
         const fire = this.fire?.groundBinds(gpu, look, frames[c], this.fireTime());
-        p.draw(program, { rect: [x0, y0, x1 - x0, y1 - y0], binds: { ...lands[c]!, ...under, ...fire } }, false);
+        const rect = [x0, y0, x1 - x0, y1 - y0], binds = { ...lands[c]!, ...under, ...fire };
+        if (!data) { p.draw(program, { rect, binds }, false); return; }
+        p.end();
+        const q = gpu.pass([into, ...data], undefined, part);
+        q.draw(program, { rect, binds }, false);
+        q.end();
+        p = gpu.pass(into, undefined, part);
+        if (target.copies && !target.copies.some(o => o.rect.join() === rect.join())) target.copies.push({ rect, frame: frames[c] });
       });
     } else if (this.mapOf) { const squares = this.squares()!; xs.forEach((_, c) => p.draw('earth', { rect: [edge(c), oy * k, edge(c + 1) - edge(c), h * s * k], binds: squares.binds(gpu, look) }, false)); }
+    return p;
   }
 
   /** Draw into pass `p` (as `drawMap`) the background; where the map is drawn over it

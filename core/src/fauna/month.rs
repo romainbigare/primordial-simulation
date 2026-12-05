@@ -44,13 +44,13 @@ fn cell(w: &World, d: &mut Chunk, (p, gut): (&Parts, &Gut), i: usize) {
     // What lies on its ground, kg a m², and each member's share of the cell's: each sits in its own heap.
     let (remains, members) = (contract::remains(w, d, i), d.at(i).fauna.n.iter().sum::<f64>());
     let share = remains * area / members.max(1.0);
-    let bodies: [Body; GROUPS] = {
+    let mut bodies: [Body; GROUPS] = {
         let f = &d.at(i).fauna;
         std::array::from_fn(|g| body(w, p, f, (g, &mm), t, (gut.per_wall(chem), remains, share)))
     };
     // A cell with no land offers no ground to search: its takers find nothing there and starve by the law of upkeep.
     let layers = if area > 0.0 { take::layers(w, i, d.at(i)) } else { Vec::new() };
-    let reach = take::reachable(w, i, &layers, &bodies);
+    let reach = take::reachable(w, i, (p, gut), &layers, &bodies);
     let found = contract::liquid(w, d, i);
     let mut plan = plan(w, p, (i, &bodies), (&layers, &reach), &found);
     let hops: [Hops; FS] = std::array::from_fn(|x| {
@@ -61,9 +61,14 @@ fn cell(w: &World, d: &mut Chunk, (p, gut): (&Parts, &Gut), i: usize) {
     // Their walks about the cells are paid as the walk to the liquid is: the work of every member over the distance it walks.
     let walks_about: [f64; GROUPS] = std::array::from_fn(|g| bodies[g].n * hops[g % FS].walked);
     (0..GROUPS).for_each(|g| plan.way[g] += walks_about[g] * bodies[g].per_m);
-    let (taken, searching) = take::scheme(&take::eaters(&bodies, &reach.share, &plan.work), (&reach.stock, &reach.breaking), area, days);
+    let (taken, searching) = take::scheme(&take::eaters(&bodies, &reach.share, &plan.work), &reach.forage(), area, days);
     let walks: [f64; GROUPS] = std::array::from_fn(|g| bodies[g].walking * searching[g] / DAY);
     let (took, heat) = take::bite(w, d, i, &layers, &taken);
+    // What each digests heats it by `feeding_heat` of the energy it digests (the heat increment of feeding).
+    for (g, b) in bodies.iter_mut().enumerate().filter(|(_, b)| b.n > 0.0) {
+        let part: [f64; NP] = std::array::from_fn(|q| took[g][p.sub[q]]);
+        b.fed = w.cfg.phys.feeding_heat * gut.digestible(chem, p, &part, b.gut * b.n * dt) / (b.n * dt);
+    }
     // The vapour they shed leaves the cell's liquid (the open liquid, what ran over it, what they ate and fetched join it
     // there), then the soft solid; the liquid their guts split walls with leaves it too.
     let shed: f64 = (0..GROUPS).map(|g| bodies[g].vapour(walks[g], plan.work[g], lv) * bodies[g].n * dt * (1.0 - plan.lack[g])).sum();
@@ -88,7 +93,7 @@ fn cell(w: &World, d: &mut Chunk, (p, gut): (&Parts, &Gut), i: usize) {
             counts.takers_died.iter_mut().zip(died).for_each(|(a, d)| *a += d);
             (surplus.gained[c], surplus.matter, balance) = (kept.gained, surplus.matter + kept.matter, balance + kept.balance);
         }
-        let grown = grow(w, (p, gut), (f, x, (&bodies[x], &bodies[FS + x])), &surplus, (&mut r, &mut b));
+        let grown = grow(w, (p, gut), (f, x, (&bodies[x], &bodies[FS + x])), &surplus, (&mut r, &mut b, &mut liquid));
         disperse(w, (f, x, i), (grown.matured, &grown.moved), &mut r);
         counts.takers_moved[0] += send(f, x, &hops[x], &grown, &mut r);
         tidy(f, x, &sub(p), &mut b);
@@ -136,7 +141,7 @@ struct Plan {
 fn plan(w: &World, p: &Parts, (i, bodies): (usize, &[Body; GROUPS]), (layers, reach): (&[take::Found], &take::Reach), found: &contract::Liquid) -> Plan {
     let (chem, dt) = (&w.chem, w.cfg.calendar().month as f64);
     let (lv, liquid_mm, days) = (chem.subs[p.liquid].lv, chem.subs[p.liquid].molar_mass, dt / DAY);
-    let (full, searching) = take::scheme(&take::eaters(bodies, &reach.share, &[1.0; GROUPS]), (&reach.stock, &reach.breaking), contract::land(w, i), days);
+    let (full, searching) = take::scheme(&take::eaters(bodies, &reach.share, &[1.0; GROUPS]), &reach.forage(), contract::land(w, i), days);
     let matter = chem.subs[p.sub[MATTER]].molar_mass;
     let wet: Vec<f64> = layers.iter().map(|f| f.shown.mol[p.sub[MATTER]] * matter / f.shown.kg * WET_TISSUE / (1.0 - WET_TISSUE) / liquid_mm).collect();
     let walks: [f64; GROUPS] = std::array::from_fn(|x| bodies[x].walking * searching[x] / DAY);

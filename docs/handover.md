@@ -513,8 +513,21 @@ settlements, fields):
 - Labels, ids and kinds that cannot blend switch from the frame before's to the latest's at a time of the share seeded
   by the place (`between_label`): a change spreads over the gap, it does not flip everywhere at once.
 - Things that move get their place as a pure function of their seed and the world time shown, so a pause, a play and a
-  picture taken at a given share agree. What loops in real time (a gait, the flow's signs, flames) runs on the real
+  picture taken at a given share agree. What loops in real time (a gait, the water's surface, flames) runs on the real
   time, never on the world's.
+
+**Moving water.** Water moves while the view and the world stand still: a channel's surface runs down its flow, a lake's
+and the sea's waves travel with the world's wind, at every zoom where the water is a pixel wide (to `WATER_SHOWS_E` m a
+pixel, `web/src/land.ts`): the picture is the style's own (its ripples, the wind's gusts and the sea's swell), each
+drifting along the wind at the speed of its waves, two copies blended so the pattern changes as it slides; and on a
+channel the rolls of a reach, each fading out where a pixel is too big to show it. The map draws the surface at the real time it is
+drawn at (`lib/motion.wgsl`, `lib/running.wgsl`) and writes beside the picture, in two more targets, the share of each
+pixel that is moving water and a few bytes that say which surface it is. At each beat of the page's one real-time timer
+(`web/src/ticks.ts`; the live layer beats on it too, 10.9) the light pass `still.wgsl` (`web/src/beat.ts`) takes the surface's
+light the picture was drawn at away and puts its light now in its place, over those pixels alone; the map is not drawn
+again. Both read the same function of the same bytes, so a picture drawn at a time and the picture moved to that time
+agree. The beat stops where the page is hidden, no moving water is in view, the view moves or the card cannot keep up
+(`WaterPace`, `pace.ts`).
 
 The table, the samples' flows and the floods hold both frames in one texture (the frame before under the latest), so a
 program reads no more textures than before. So do the cover's field (its layers, the frame before's after the latest's),
@@ -552,15 +565,17 @@ genes. **Planned:** the Earth name with its badge, the local name, what it is ma
 ### 10.9 The live layer
 
 The map is two layers. The **slow layer** (ground, plants, snow, soil) is drawn into a picture, and the pictures fade into
-each other by the world's frames (`web/src/map.ts`, `web/src/between.ts`). The **live layer** (animals, flames; water
-later) is drawn on the screen over the picture shown, at every frame, from the page's own clock (`between.live`): a herd
+each other by the world's frames (`web/src/map.ts`, `web/src/between.ts`). The **live layer** (animals, flames) is drawn on the screen over the picture shown, at every frame, from the page's own clock (`between.live`): a herd
 walks, a flame flickers and a fire front creeps, and nothing of it is part of the fade (`web/src/live-pass.ts`). The slow
 layer still stands in front: beside its colour the plants' cover writes a **depth** into a second target of the same
 size (`web/shaders/lib/live_depth.wgsl`: how far south of the pixel the front-most tree's foot lies, how much the trees
 cover it, the shadows laid there). A live thing reads it at its own pixel (`lib/trees_read.wgsl`) and is hidden by the
 trees whose foot lies as far south as its own. While a picture fades in over another, the depth is the newer picture's:
 a depth is a number and cannot be blended, and the newer picture is the one the slow layer ends on. The live layer runs
-only while a thing of it is in view and moving; it then redraws only itself over the picture it keeps.
+only while a thing of it is in view and moving; it then redraws only itself over the picture it keeps, at a beat of the
+page's one real-time timer (`web/src/ticks.ts`). A frame is drawn in this order: the slow picture, the water's light
+over it (`beat.ts`), then the live layer, read against the depth of the picture the map drew. Flames are drawn by the
+live layer alone.
 
 A herd that walks over a cell edge between two frames is drawn by a second, instanced pass of the live layer (one quad per
 walker, `web/shaders/walkers.wgsl`). The slot table says, per slot and square, how many members came and went and by

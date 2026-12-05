@@ -1,13 +1,14 @@
-//! What a slot of takers does with its surplus in a month (laws.md 3b): the share `YOUNG` of the fuel its store gained
-//! and what its store holds beyond `store_most` build body matter, first into its young that live, then into newborns
-//! of its adults, from the body matter it took and did not burn; its young that grow past its adults' mass join them;
-//! the rest of the fuel goes back to its store and what is left passes to the ground. Building is limited by the rate
-//! of living (West, Brown and Enquist 2001).
+//! What a slot of takers does with its surplus in a month (laws.md 3b): the share `YOUNG` of the fuel its store gained,
+//! what its store holds beyond `store_most` and the share `YOUNG` of the body matter it took and did not burn build body
+//! matter, first into its young that live, then into newborns of its adults; its young that grow past its adults' mass
+//! join them; the rest of the fuel goes back to its store, the body matter left fills the store by the reverse of
+//! growth (`Gut::store_matter`), and what is left passes to the ground. The work of building is
+//! paid by burning the fuel, then body matter. Building is limited by the rate of living (West, Brown and Enquist 2001).
 
 use super::body::Body;
 use super::gut::{burn, Gut};
 use super::{adult, sub, Fauna, BODY, CHILD, FS, N_WHOLE, NF, STORE, YOUNG};
-use crate::life::{Books, Parts, WET_TISSUE};
+use crate::life::{Books, Parts, MATTER, NP, WET_TISSUE};
 use crate::math::dec;
 use crate::rng::Rng;
 use crate::units::DAY;
@@ -19,6 +20,9 @@ pub(super) struct Surplus {
     pub(super) gained: [f64; 2],
     pub(super) matter: f64,
 }
+
+/// The share of a kind's adults that bear young: half, a sex ratio of 1 : 1 (Fisher 1930).
+const MOTHERS: f64 = 0.5;
 
 /// What a slot's month of growth made: its newborns and the mol of body matter they hold, and its young that matured
 /// and the mol of each part they took to its adults.
@@ -41,17 +45,19 @@ fn cap(w: &World, b: &Body, cost: f64) -> f64 {
 
 /// Slot `x` of `f` (its adults `bodies.0`, its young `bodies.1`) grows on its `surplus` over `dt` s: its pot of fuel is
 /// the share `YOUNG` of what each group's store gained and what each store holds beyond `store_most` of its group's
-/// living mass; the pot pays the work of building, `c_copy` a kg of body matter, by burning (`gut::burn`), and the
-/// body matter comes from what it took. First its young grow, each at most at its cap (`cap`); of them the share that
+/// living mass; the pot pays the work of building, `c_copy` a kg of body matter, by burning (`gut::burn`) and, where it
+/// falls short, by burning body matter it took (`Gut::burn_matter`), and the body matter comes from the share `YOUNG` of
+/// what it took and did not burn. First its young grow, each at most at its cap (`cap`); of them the share that
 /// crosses its adults' mass in the month joins its adults (von Foerster's flux across a mass: their masses taken as
 /// even in log mass between a newborn's and an adult's, the share min(1, Δln m / ln(M / m0))), with its share of the
 /// young's amounts; then its adults bear newborns of `CHILD` of their mass, each adult at most at the share `bearing`
 /// of its cap.
 /// Below `N_WHOLE` the young that mature are a binomial draw from `r` and the newborns the whole part of what was built
 /// and one more by a draw on the rest, so a draw never makes matter; a count that falls below `N_WHOLE` becomes whole
-/// (`whole`). What is left of the pot goes back to the stores up to their most, the rest of it and of the matter to
-/// the remains. Returns what grew (`Grown`).
-pub(super) fn grow(w: &World, (p, gut): (&Parts, &Gut), (f, x, bodies): (&mut Fauna, usize, (&Body, &Body)), surplus: &Surplus, (r, b): (&mut Rng, &mut Books<0>)) -> Grown {
+/// (`whole`). What is left of the pot goes back to the stores up to their most; the body matter left fills what room
+/// they have by the reverse of growth (`Gut::store_matter`, the key liquid `liquid` mol the ground holds lessened by
+/// it); the rest of both goes to the remains. Returns what grew (`Grown`).
+pub(super) fn grow(w: &World, (p, gut): (&Parts, &Gut), (f, x, bodies): (&mut Fauna, usize, (&Body, &Body)), surplus: &Surplus, (r, b, liquid): (&mut Rng, &mut Books<0>, &mut f64)) -> Grown {
     let (chem, ph, dt) = (&w.chem, &w.cfg.phys, w.cfg.calendar().month as f64);
     let (sub, mm, g) = (sub(p), super::mm(chem, p), f.genes[x]);
     let (old, young) = (x, FS + x);
@@ -66,17 +72,25 @@ pub(super) fn grow(w: &World, (p, gut): (&Parts, &Gut), (f, x, bodies): (&mut Fa
     }
     let cost = p.living_cost(chem, ph);
     let (work, kg_of) = (ph.c_copy * (1.0 - WET_TISSUE), mm[BODY] / (1.0 - WET_TISSUE));
-    let mut matter = surplus.matter;
-    // Builds at most `upto` kg of living mass into group `k`, from the pot's fuel at `per_kg` J a kg and the matter left;
-    // returns the kg.
+    let young_share = g[YOUNG].clamp(0.0, 1.0) as f64;
+    let mut matter = young_share * surplus.matter;
+    let per_matter = gut.matter(chem);
+    // Builds at most `upto` kg of living mass into group `k` at `per_kg` J a kg: the pot's fuel pays the work first, then
+    // body matter burnt (`Gut::burn_matter`, as the gut burns it for upkeep); the body is made of the matter that is left.
+    // Returns the kg.
     let mut build = |f: &mut Fauna, (k, upto, per_kg): (usize, f64, f64), pot: &mut f64, matter: &mut f64| -> f64 {
-        let afford = *pot * gut.fuel(chem) / per_kg;
-        let kg = upto.min(*matter * kg_of).min(afford).max(0.0);
+        let (by_fuel, by_matter) = (*pot * gut.fuel(chem), *matter * kg_of);
+        // The most the fuel and the matter allow: a kg takes 1 / `kg_of` mol of matter, and, beyond what the fuel pays, `per_kg` J of its burning.
+        let most = if per_matter <= 0.0 { by_matter.min(by_fuel / per_kg) } else if by_matter < by_fuel / per_kg { by_matter } else { (*matter + by_fuel / per_matter) / (1.0 / kg_of + per_kg / per_matter) };
+        let kg = upto.min(most).max(0.0);
         let mut fuel = [*pot, 0.0];
-        let unpaid = burn(chem, gut, (&sub, &mut fuel), kg * per_kg, b);
+        let short = burn(chem, gut, (&sub, &mut fuel), kg * per_kg, b);
+        let mut parts = [0.0; NP];
+        parts[MATTER] = *matter;
+        let unpaid = gut.burn_matter(chem, (&p.sub, &mut parts), short, b);
         let kg = kg * if kg > 0.0 { 1.0 - unpaid / (kg * per_kg) } else { 0.0 };
         *pot = fuel[STORE];
-        *matter -= kg / kg_of;
+        *matter = parts[MATTER] - kg / kg_of;
         f.mol[k][BODY] += kg / kg_of;
         kg
     };
@@ -115,23 +129,31 @@ pub(super) fn grow(w: &World, (p, gut): (&Parts, &Gut), (f, x, bodies): (&mut Fa
         let back = pot.min((store_most(f, k) - f.mol[k][STORE]).max(0.0));
         (f.mol[k][STORE], pot) = (f.mol[k][STORE] + back, pot - back);
     }
+    let mut spare = matter + (1.0 - young_share) * surplus.matter;
+    for k in [old, young] {
+        let room = (store_most(f, k) - f.mol[k][STORE]).max(0.0);
+        spare -= gut.store_matter(chem, ph.c_copy, (&sub, &mut f.mol[k][STORE]), (room, spare, liquid), b);
+    }
     b.dead[sub[STORE]] += pot;
-    b.dead[sub[BODY]] += matter;
+    b.dead[sub[BODY]] += spare;
     out
 }
 
-/// The newborn mass a mother bears a s over her cap (`cap`), where her newborns hold the share `child` of her mass M:
-/// an unborn grows from nothing by the law every body grows by (West, Brown and Enquist 2001: it burns a E_m m^(3/4),
-/// of which the share 1 − u, u = (m / M)^(1/4), becomes body: dm/dt = a m^(3/4) (1 − u)), all of it paid by its mother,
-/// so it reaches the newborn's u_c = `child`^(1/4) after t = 4 M^(1/4) (−ln(1 − u_c)) / a; its burning a E_m M^(3/4) u³
-/// is greatest at its birth, and her cap, a E_m M^(3/4), feeds at once a litter of 1 / u_c³. Litter after litter she
-/// bears u_c⁴ M a litter each t: the share u_c / (4 (−ln(1 − u_c))) of her cap, a quarter for a small newborn.
+/// The newborn mass a mother bears a s over her cap (`cap`), where her newborns, young that feed themselves, hold the
+/// share `child` of her mass M (17 to 40%, the mass real young are weaned at): an unborn grows from nothing by the law
+/// every body grows by (West, Brown and Enquist 2001: it burns a E_m m^(3/4), of which the share 1 − u, u = (m / M)^(1/4),
+/// becomes body: dm/dt = a m^(3/4) (1 − u)), all of it paid by its mother, so it reaches the newborn's u_c =
+/// `child`^(1/4) after t = 4 M^(1/4) (−ln(1 − u_c)) / a (about a year for a 60 kg mother and a quarter of her mass); its
+/// burning a E_m M^(3/4) u³ is greatest at its birth, and her cap, a E_m M^(3/4), feeds at once a litter of 1 / u_c³,
+/// of mass u_c M. Litter after litter she bears u_c M each t: the share u_c / (4 (−ln(1 − u_c))) of her cap, a quarter
+/// for a small newborn. Of a kind's adults only the share `MOTHERS` bear, so the share of an adult's cap that goes to
+/// newborns, the mean of the adults, is `MOTHERS` of that.
 fn bearing(child: f64) -> f64 {
     let u = child.clamp(0.0, 1.0).powf(0.25);
     if u <= 0.0 || u >= 1.0 {
-        return if u >= 1.0 { 0.0 } else { 0.25 };
+        return if u >= 1.0 { 0.0 } else { MOTHERS * 0.25 };
     }
-    u / (4.0 * -(1.0 - u).ln())
+    MOTHERS * u / (4.0 * -(1.0 - u).ln())
 }
 
 /// What an unborn burns from nothing to the newborn's u_c, over the energy its body holds and cost to build (E_m a kg,

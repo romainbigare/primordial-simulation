@@ -32,7 +32,7 @@ pub(super) fn pay(w: &World, c: &mut Cover, (p, e): (&Parts, &[f64; NP]), (s, st
         if !season[x] {
             // What its fuel can pay: keeping a kg through the months it expects, this one at least.
             let fuel = c.mol[x][FUEL].max(0.0) * e[FUEL] / (s[x].living * keep * months.max(1.0)).max(f64::MIN_POSITIVE);
-            let shed = shed(c, x, &s[x], (floor(keep, (keep, rebuild), Some(months)) / net, fuel));
+            let shed = shed(c, (ph, &mm), x, &s[x], (floor(keep, (keep, rebuild), Some(months)) / net, fuel));
             shed_to(ph, c, (x, rho), (b, counts), (p, &mm, e), shed);
             s[x] = after_shed(ph, c, (&mm, rho), x, s[x]);
         }
@@ -41,7 +41,7 @@ pub(super) fn pay(w: &World, c: &mut Cover, (p, e): (&Parts, &[f64; NP]), (s, st
         pays[x] = s[x].gain * net > keep;
         c.full[x] = !pays[x];
         if !pays[x] && season[x] {
-            let shed = shed(c, x, &s[x], (floor(keep, (keep, rebuild), None) / net, 1.0));
+            let shed = shed(c, (ph, &mm), x, &s[x], (floor(keep, (keep, rebuild), None) / net, 1.0));
             shed_to(ph, c, (x, rho), (b, counts), (p, &mm, e), shed);
         }
         // Its balance over about a year: what it stored less its upkeep, per kg.
@@ -50,14 +50,15 @@ pub(super) fn pay(w: &World, c: &mut Cover, (p, e): (&Parts, &[f64; NP]), (s, st
     (pays, season)
 }
 
-/// What slot `x` of cover `c` shed, `shed` mol of each part of its soft tissue (`life::SOFT`), is counted as spent
+/// What slot `x` of cover `c` shed, `shed` mol of each part of its soft tissue (`life::SOFT`) and of the walls of its
+/// leaves (`Cover::leaf_walls`), is counted as spent
 /// (`SPENT`). Where its plants stand no taller than `surface_m` (its walls of density `rho`) the dead leaves stay
 /// standing on them, cured, among the cover's own (`Cover::cured`), as the dead leaves of herbs stay on their stems
 /// through a dry season; the leaves of taller plants fall at once to its remains, booked (`SHED`).
 fn shed_to(ph: &crate::Physics, c: &mut Cover, (x, rho): (usize, f64), (b, counts): (&mut Books, &mut Counters), (p, mm, e): (&Parts, &[f64; NP], &[f64; NP]), shed: [f64; NP]) {
-    counts.cover_lost[SPENT as usize] += SOFT.iter().map(|&q| shed[q] * mm[q]).sum::<f64>();
+    counts.cover_lost[SPENT as usize] += SOFT.iter().chain(&[WALL]).map(|&q| shed[q] * mm[q]).sum::<f64>();
     let stands = c.height(ph, mm, rho, x) <= ph.surface_m;
-    for q in SOFT {
+    for q in SOFT.into_iter().chain([WALL]) {
         if stands {
             c.cured[q] += shed[q];
         } else {
@@ -72,7 +73,7 @@ fn shed_to(ph: &crate::Physics, c: &mut Cover, (x, rho): (usize, f64), (b, count
 fn after_shed(ph: &crate::Physics, c: &Cover, (mm, rho): (&[f64; NP], f64), x: usize, s: Slot) -> Slot {
     let k = if s.living > 0.0 { c.living(mm, x) / s.living } else { 0.0 };
     let (leaf, height) = (s.leaf * k, c.lift(ph, mm, rho, x));
-    Slot { built: c.built(mm, x), living: c.living(mm, x), leaf, abs: s.abs * k, sapwood: super::stand::sapwood(ph, (leaf, height), c.walls(mm, x), rho), ..s }
+    Slot { built: c.built(mm, x), living: c.living(mm, x), leaf, abs: s.abs * k, sapwood: super::stand::sapwood(ph, (leaf, height), c.walls(ph, mm, x), rho), ..s }
 }
 
 /// The least a layer of a slot's leaves must gain a month, J per kg of living cover, to be kept (Kikuzawa 1991): a leaf
@@ -98,8 +99,9 @@ fn floor(per_kg: f64, (keep, rebuild): (f64, f64), months: Option<f64>) -> f64 {
 /// season, those its fuel can keep through the months it expects: what it cannot pay for it drops as leaves rather than
 /// die of it as whole plants). A slot that gains nothing keeps all its leaves or none by `floor`, as its layers are
 /// alike. Returns the mol shed of each part of its soft tissue (`life::SOFT`: its body matter and what that holds, to
-/// its remains); its walls, its fuel and its plants stay.
-fn shed(c: &mut Cover, x: usize, s: &Slot, (floor, most): (f64, f64)) -> [f64; NP] {
+/// its remains) and of the walls of its leaves, as many as its leaves hold of them; its stems, its fuel and its plants
+/// stay.
+fn shed(c: &mut Cover, (ph, mm): (&crate::Physics, &[f64; NP]), x: usize, s: &Slot, (floor, most): (f64, f64)) -> [f64; NP] {
     let y = s.layer;
     if y <= 0.0 || (floor <= 0.0 && most >= 1.0) {
         return [0.0; NP];
@@ -111,6 +113,8 @@ fn shed(c: &mut Cover, x: usize, s: &Slot, (floor, most): (f64, f64)) -> [f64; N
     };
     let keep = paid.min(most);
     let mut m = [0.0; NP];
+    m[WALL] = c.leaf_walls(ph, mm, x) * (1.0 - keep);
+    c.mol[x][WALL] -= m[WALL];
     for q in SOFT {
         m[q] = c.mol[x][q].max(0.0) * (1.0 - keep);
         c.mol[x][q] -= m[q];

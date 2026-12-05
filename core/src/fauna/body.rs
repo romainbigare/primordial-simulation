@@ -32,6 +32,8 @@ pub(super) struct Body {
     pub(super) rest: f64,
     pub(super) open: f64,
     pub(super) shelled: f64,
+    /// What a free-living body burns beyond its rest and its digesting, W (`field_activity`)
+    pub(super) field: f64,
     /// Its walking speed, m/s; the width of ground it searches a s, m²/s; its chewing power, W; its working time, s a day
     pub(super) speed: f64,
     pub(super) search: f64,
@@ -41,6 +43,9 @@ pub(super) struct Body {
     pub(super) busy: f64,
     /// The work a m walked costs it, J
     pub(super) per_m: f64,
+    /// The heat of digesting what it ate, W (`Physics::feeding_heat` of the energy it digests, `Gut::digestible`); it is
+    /// set once the bite is known
+    pub(super) fed: f64,
     /// The widest stem its jaw cuts, m (`contract::widest`)
     pub(super) widest: f64,
     /// The heights it reaches, m, and its bite's floor above the snow lying, m
@@ -85,6 +90,7 @@ pub(super) fn body(w: &World, p: &Parts, f: &Fauna, (x, mm): (usize, &[f64; NF])
     let rest = (m.powf(ph.upkeep_exp) * (ph.c_basal + ph.c_muscle) / DAY + ph.c_capacity * dec(g[ENZYME]) * m * fuel) * k;
     let held = keep > t;
     let work = rx.relative_rate(tb, WORK_T).min(1.0);
+    let field = if held { field_activity(ph, m, (pace, work)) } else { 0.0 };
     let speed = (ph.walk_froude * w.cfg.gravity * len).sqrt() * work;
     let (area, busy) = (ph.meeh * m.powf(2.0 / 3.0), ph.busy * DAY);
     let coat = area / (ph.r_air + g[COAT] as f64 * ph.r_coat);
@@ -106,12 +112,14 @@ pub(super) fn body(w: &World, p: &Parts, f: &Fauna, (x, mm): (usize, &[f64; NF])
         rest,
         open,
         shelled,
+        field,
         speed,
         search: bitten,
         walking: if speed * len > 0.0 { speed * bitten / (speed * len) } else { 0.0 },
         chew: ph.chew * m.powf(ph.upkeep_exp) / DAY * work,
         busy,
         per_m: ph.c_move * (m / ph.move_ref).powf(ph.move_exp) * m,
+        fed: 0.0,
         widest: contract::widest(w, p, ph.jaw * m.powf(ph.jaw_exp)),
         band,
         floor: ph.bite_floor * len,
@@ -128,23 +136,39 @@ impl Body {
         let out = self.busy / DAY;
         out * self.open + (1.0 - out) * self.shelled.max(made).min(self.open)
     }
+    /// The heat it makes a s while it works the share `work` of its working time, searching `walk` m a s at full work, W:
+    /// its rest, its field activity, its digesting and its walk.
+    fn made(&self, walk: f64, work: f64) -> f64 {
+        self.rest + self.field + self.fed + work * walk * self.per_m
+    }
     /// The heat it burns a s while it works the share `work` of its working time, searching `walk` m a s at full work,
-    /// W: its rest and its walk, and no less than its body loses where it keeps its heat (`lost`).
+    /// W: what it makes (`made`), and no less than its body loses where it keeps its heat (`lost`).
     pub(super) fn heat(&self, walk: f64, work: f64) -> f64 {
-        let made = self.rest + work * walk * self.per_m;
+        let made = self.made(walk, work);
         if self.held { made.max(self.lost(made)) } else { made }
     }
     /// The key liquid it sheds as vapour a s at that, mol (`heat`): what it makes beyond what its body loses where it
     /// keeps its heat, at the liquid's heat of vaporisation `lv`; none at its ground's temperature, where its heat goes to
     /// its ground.
     pub(super) fn vapour(&self, walk: f64, work: f64, lv: f64) -> f64 {
-        let made = self.rest + work * walk * self.per_m;
+        let made = self.made(walk, work);
         if self.held { (made - self.lost(made)).max(0.0) / lv } else { 0.0 }
     }
     /// Its wear over `dt` s at `heat` W: the energy it burns per kg over `e_life` × 10^REPAIR (Rubner 1908).
     pub(super) fn wear(&self, ph: &crate::Physics, repair: f32, heat: f64, dt: f64) -> f64 {
         heat * dt / (self.m * ph.e_life * dec(repair)).max(1e-300)
     }
+}
+
+/// What a free-living body of living mass `m` kg burns beyond its rest and its digesting, W, at the pace `pace` of its
+/// burning over that at `t_cat` and the work `work` of its body over that at `WORK_T` (`body`): the field metabolic rate
+/// of mammals, `c_field` m^`field_exp` a day at `WORK_T` (Nagy, Girard and Brown 1999), at its body's pace, less the heat
+/// of digesting it (`feeding_heat` of what it digests: the rest and the field activity are what its meal pays for, and
+/// the digesting heats it beside them) and less Kleiber's rest at its pace. It is what a free-living body does that a
+/// resting one does not (locomotion, standing, vigilance, quarrels, the heat to keep warm); none below zero. The cost of
+/// its gut and its repair (genes) come on top of it, not out of it.
+pub fn field_activity(ph: &crate::Physics, m: f64, (pace, work): (f64, f64)) -> f64 {
+    ((1.0 - ph.feeding_heat) * ph.c_field * m.powf(ph.field_exp) * work - (ph.c_basal + ph.c_muscle) * m.powf(ph.upkeep_exp) * pace).max(0.0) / DAY
 }
 
 /// The conductance from a body of surface `area` m² and coat conductance `coat` W/K to its ground at rest in a shell of

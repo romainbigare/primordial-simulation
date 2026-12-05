@@ -43,7 +43,8 @@ fn of(w: &World, i: usize) -> &Fauna {
 /// The energy a member of the starting kind of row `row` burns in a day on ground at `t` K, finding nothing, by the
 /// law of upkeep, the walk and the heat, J, its living mass `m` kg: at rest Kleiber's (`c_basal` + `c_muscle`)
 /// m^`upkeep_exp` and its gut's capacity (`c_capacity` of the fuel it could free), at the pace of its burning at its
-/// body's temperature, times its repair factor; the walk of its whole working time searching, bite by bite (speed
+/// body's temperature, times its repair factor, and where it holds its heat above its ground the field activity
+/// (`fauna::field_activity`); the walk of its whole working time searching, bite by bite (speed
 /// (`walk_froude` g L)^0.5, slowed by the clipping of its bites, at `c_move` (m / `move_ref`)^`move_exp` J per kg and m); no less than its coat loses to
 /// colder ground.
 fn burnt_a_day(w: &World, row: usize, m: f64, t: f64) -> f64 {
@@ -58,12 +59,13 @@ fn burnt_a_day(w: &World, row: usize, m: f64, t: f64) -> f64 {
     let gut = ph.c_capacity * 10f64.powf(g[fauna::ENZYME] as f64) * m * fuel_a_wall * DAY;
     let rest = ((ph.c_basal + ph.c_muscle) * m.powf(ph.upkeep_exp) + gut) * pace * ph.repair(g[REPAIR] as f64);
     let (work, len) = ((rx.arrhenius(tb) / rx.arrhenius(fauna::WORK_T)).min(1.0), (m / ph.rho_body).cbrt());
+    let field = if g[KEEP] as f64 > t { fauna::field_activity(ph, m, (pace, work)) * DAY } else { 0.0 };
     let speed = (ph.walk_froude * w.cfg.gravity * len).sqrt() * work;
     let bite = (ph.bite_breadth * m.powf(ph.bite_exp)).powi(2);
     let walking = 1.0 / (1.0 / (speed * len) + ph.bite_time / work / bite) / len;
     let walk = walking * ph.busy * DAY * ph.c_move * (m / ph.move_ref).powf(ph.move_exp) * m;
     let coat = ph.meeh * m.powf(2.0 / 3.0) / (ph.r_air + g[fauna::COAT] as f64 * ph.r_coat);
-    (rest + walk).max(coat * (g[KEEP] as f64 - t).max(0.0) * DAY)
+    (rest + field + walk).max(coat * (g[KEEP] as f64 - t).max(0.0) * DAY)
 }
 
 /// The energy a kg of the takers' store frees when burnt, J.
@@ -166,10 +168,21 @@ fn counts_are_never_rounded_up() {
     books.assert_kept(&w, 1e-9);
 }
 
+/// The energy a kg of a layer of the scheme's tests gives, J: layers alike in it are taken by their handling alone.
+const ENERGY: f64 = 1e6;
+
+/// The scheme's take of `eaters` over `days` days of layers `(stock kg, breaking J a kg)` that each hold `ENERGY` J a kg
+/// and no walls.
+fn scheme(eaters: &[take::Eater], layers: &[(f64, f64)], area: f64, days: f64) -> (Vec<Vec<f64>>, Vec<f64>) {
+    let (stock, breaking): (Vec<f64>, Vec<f64>) = layers.iter().cloned().unzip();
+    let (energy, walls) = (vec![ENERGY; layers.len()], vec![0.0; layers.len()]);
+    take::scheme(eaters, &take::Forage { stock: &stock, breaking: &breaking, energy: &energy, walls: &walls, per_wall: 0.0 }, area, days)
+}
+
 /// Members `n` of one eater of the scheme, searching `search` m²/s for `busy` s a day, chewing at `chew` W, reaching
 /// all of `layers` layers.
 fn eater(n: f64, (search, busy, chew): (f64, f64, f64), layers: usize) -> take::Eater {
-    take::Eater { n, search, busy, chew, reach: vec![1.0; layers] }
+    take::Eater { n, search, busy, chew, gut: 0.0, reach: vec![1.0; layers] }
 }
 
 /// The take in steps meets the exact answer (Holling's disk law over a month): one eater on one layer falls as
@@ -181,7 +194,7 @@ fn eater(n: f64, (search, busy, chew): (f64, f64, f64), layers: usize) -> take::
 fn the_take_in_steps_meets_the_exact_answer() {
     let (area, days, a, busy, chew) = (4e6, 30.0, 0.5, 43_200.0, 30.0);
     let (n, d0, breaking) = (200.0, 0.05, 4e4);
-    let (taken, _) = take::scheme(&[eater(n, (a, busy, chew), 1)], (&[d0 * area], &[breaking]), area, days);
+    let (taken, _) = scheme(&[eater(n, (a, busy, chew), 1)], &[(d0 * area, breaking)], area, days);
     let h = breaking / chew;
     let gap = |d: f64| (d / d0).ln() + a * h * (d - d0) + n / area * busy * a * days;
     let (mut lo, mut hi) = (0.0, d0);
@@ -196,11 +209,51 @@ fn the_take_in_steps_meets_the_exact_answer() {
     let (first_layer, second, w2) = ((0.2 * area, 3e3), (0.01 * area, 3e3), 0.1);
     let mut both = eater(n, (a, busy, chew), 2);
     both.reach[1] = w2;
-    let (taken, _) = take::scheme(&[both], (&[first_layer.0, second.0], &[first_layer.1, second.1]), area, days);
+    let (taken, _) = scheme(&[both], &[first_layer, second], area, days);
     let slow = 1.0 + a * (first_layer.0 * first_layer.1 + w2 * second.0 * second.1) / area / chew;
     let first = n * busy * a * w2 * second.0 / area / slow * days;
     println!("two layers: the first {:.3e} of {:.3e} kg taken; of the second {:.3e} kg, at the month's first rates {first:.3e} kg", taken[0][0], first_layer.0, taken[0][1]);
     assert!(taken[0][0] > 0.9 * first_layer.0 && taken[0][1] > 2.0 * first, "the eater did not switch: {:?}", taken[0]);
+}
+
+/// An eater takes the layers that pay (laws.md 3b, the prey model: MacArthur and Pianka 1966; Charnov 1976): of a rich
+/// soft layer and a hard frame whose kg holds as much to digest but takes far longer to break, it takes none of the frame
+/// while the soft layer is plentiful (its rate of intake is above what the frame pays), and takes it once the soft layer
+/// is gone: the diet widens in the month as the layer that pays runs low.
+#[test]
+fn an_eater_leaves_the_frame_while_the_soft_layer_is_plentiful() {
+    let (area, a, busy, chew, n) = (4e6, 0.5, 43_200.0, 30.0, 20.0);
+    let (plenty, little, frame) = (0.2 * area, 0.01 * area, (0.5 * area, 8e4));
+    let eat = |days: f64, soft_kg: f64| scheme(&[eater(n, (a, busy, chew), 2)], &[(soft_kg, 3e3), frame], area, days).0[0].clone();
+    let early = eat(1.0, plenty);
+    println!("a day on a plentiful soft layer: {:.3e} kg of soft, {:.3e} kg of frame", early[0], early[1]);
+    assert!(early[0] > 0.0 && early[1] == 0.0, "the frame was taken while the soft layer was plentiful: {early:?}");
+    let bare = eat(30.0, 0.0);
+    assert!(bare[1] > 0.0, "the frame was not taken when the soft layer was gone: {bare:?}");
+    let month = eat(30.0, little);
+    println!("a month: {:.3e} of {little:.3e} kg of soft, {:.3e} kg of frame", month[0], month[1]);
+    assert!(month[0] > 0.5 * little && month[1] > 0.0, "the diet did not widen as the soft layer ran out: {month:?}");
+}
+
+/// A gut counts the walls of a layer only as far as it can split them (laws.md 3b): of a layer whose walls would pay
+/// more than a soft layer if split, and that soft layer, both plentiful and as quick to break, an eater whose gut splits
+/// little of the walls takes the soft layer alone, and one whose gut splits what it takes of them takes the layer of walls.
+#[test]
+fn a_gut_that_cannot_split_walls_does_not_take_a_layer_for_them() {
+    let (area, days, a, busy, chew, n) = (4e6, 30.0, 0.5, 43_200.0, 30.0, 20.0);
+    let (stock, breaking) = ([0.2 * area, 0.2 * area], [3e3, 3e3]);
+    // The soft layer holds `ENERGY` J a kg; the other holds 5 mol of walls a kg, each freeing 4e5 J: twice as much.
+    let (energy, walls, per_wall) = ([ENERGY, 0.0], [0.0, 5.0], 4e5);
+    let layers = take::Forage { stock: &stock, breaking: &breaking, energy: &energy, walls: &walls, per_wall };
+    let eat = |gut: f64| {
+        let mut x = eater(n, (a, busy, chew), 2);
+        x.gut = gut;
+        take::scheme(&[x], &layers, area, days).0[0].clone()
+    };
+    let (small, large) = (eat(1e-4), eat(1.0));
+    println!("a small gut takes {:.3e} kg of soft, {:.3e} kg of walls; a large one {:.3e} and {:.3e}", small[0], small[1], large[0], large[1]);
+    assert!(small[0] > 0.0 && small[1] == 0.0, "a gut that splits little took the layer of walls: {small:?}");
+    assert!(large[1] > 0.0, "a gut that splits all it takes left the layer of walls: {large:?}");
 }
 
 /// The living mass of the slot of takers of `a_taker_takes_no_more_than_it_reaches`, kg: 10,000 of the 400 kg kind, far
@@ -359,12 +412,26 @@ fn bearing(child: f64) -> f64 {
     child / most / t
 }
 
+/// The share of a kind's adults that bear: half, a sex ratio of 1 : 1.
+const MOTHERS: f64 = 0.5;
+
+/// The living mass, kg, that `n` adults of the starting kind of row `row` bear in a month at their cap (`bearing`, of the
+/// `MOTHERS` of them; the cap: Kleiber's rest (`c_basal` + `c_muscle`) m^`upkeep_exp` at the pace of its body's temperature over the energy a kg
+/// of living tissue holds and costs, `Parts::living_cost`).
+fn litter(w: &World, row: usize, n: f64) -> f64 {
+    let (ph, g) = (&w.cfg.phys, &TAKER_KINDS[row].genes);
+    let m = fauna::adult(g);
+    let p = Parts::of(&w.chem).expect("life's parts");
+    let rx = &w.chem.reactions[p.burn];
+    let pace = rx.arrhenius(g[KEEP] as f64) / rx.arrhenius(ph.t_cat);
+    let cap = (ph.c_basal + ph.c_muscle) * m.powf(ph.upkeep_exp) * pace / p.living_cost(&w.chem, ph);
+    cap * bearing(10f64.powf(g[fauna::CHILD] as f64)) * MOTHERS * n * w.cfg.days_per_month as f64
+}
+
 /// Newborns grow at the law every body grows by, and the books are kept through births and growth: a slot of adults
 /// with a store over the most it keeps, on a cell of cover rich in body matter, bears in its first month the living mass
-/// its adults' cap feeds litter after litter (`bearing`; the cap: Kleiber's rest (`c_basal` + `c_muscle`)
-/// m^`upkeep_exp` at the pace of its body's temperature over the energy a kg of living tissue holds and costs,
-/// `Parts::living_cost`), as newborns of `CHILD` of their mass; over the next months its young grow and join its
-/// adults, every count under `N_WHOLE` is whole, and every element and the energy are kept.
+/// its adults' cap feeds litter after litter (`litter`), as newborns of `CHILD` of their mass; over the next months its
+/// young grow and join its adults, every count under `N_WHOLE` is whole, and every element and the energy are kept.
 #[test]
 fn newborns_grow_by_the_law_of_growth_and_the_books_are_kept() {
     let mut w = testkit::living(8, 12);
@@ -377,13 +444,10 @@ fn newborns_grow_by_the_law_of_growth_and_the_books_are_kept() {
     let books = Books::now(&w);
     testkit::takers(&mut w, i, row, (MANY, 2.0 * ph.store_most * m));
     let p = Parts::of(&w.chem).expect("life's parts");
-    let rx = &w.chem.reactions[p.burn];
-    let pace = rx.arrhenius(g[KEEP] as f64) / rx.arrhenius(ph.t_cat);
-    let cap = (ph.c_basal + ph.c_muscle) * m.powf(ph.upkeep_exp) * pace / p.living_cost(&w.chem, &ph);
     let mm = fauna::mm(&w.chem, &p);
     testkit::takers_month(&mut w, i);
     let f = of(&w, i);
-    let (built, law) = (f.living_of(&mm, FS), cap * bearing(child / m) * f.n[0] * w.cfg.days_per_month as f64);
+    let (built, law) = (f.living_of(&mm, FS), litter(&w, row, f.n[0]));
     println!("month 1: {:.1} adults bore {:.1} young, {built:.4e} kg; the law {law:.4e} kg (the share {:.4} of their cap)", f.n[0], f.n[FS], bearing(child / m));
     assert!((built - law).abs() <= 1e-6 * law, "the newborns hold {built} kg, the law of growth gives {law} kg");
     assert!((f.n[FS] - built / child).abs() <= 1e-9 * f.n[FS], "{} newborns of {built} kg at {child} kg each", f.n[FS]);
@@ -395,6 +459,96 @@ fn newborns_grow_by_the_law_of_growth_and_the_books_are_kept() {
     }
     assert!(of(&w, i).n[0] > 0.0 && of(&w, i).n[FS] > 0.0, "no adults or no young after six months");
     books.assert_kept(&w, 1e-9);
+}
+
+/// What a taker digests beyond its need builds young whatever its form (laws.md 3b): a slot of adults with no store at all,
+/// on a cell of cover rich in body matter, bears the same living mass in its first month as one with a store over the most
+/// it keeps (`litter`) where its members digest more than their need and their cap of growth: the work of building is paid
+/// by burning body matter where the fuel it took is spent on its upkeep and its digesting; the books are kept.
+#[test]
+fn a_slot_with_no_store_builds_young_of_the_matter_it_takes() {
+    let mut w = testkit::living(8, 12);
+    let i = testkit::mild_land(&w);
+    testkit::cover(&mut w, i, FED_KG);
+    (w.life.env[i][1], w.life.env[i][3]) = (1.0, 0.0);
+    // A world whose members chew twice as fast, so that they digest more than their need and their cap of growth.
+    w.cfg.phys.chew *= 2.0;
+    let (row, books) = (1, Books::now(&w));
+    testkit::takers(&mut w, i, row, (MANY, 0.0));
+    let mm = fauna::mm(&w.chem, &Parts::of(&w.chem).expect("life's parts"));
+    testkit::takers_month(&mut w, i);
+    let f = of(&w, i);
+    let (built, law) = (f.living_of(&mm, FS), litter(&w, row, f.n[0]));
+    println!("{:.1} adults bore {built:.4e} kg of young; the law {law:.4e} kg", f.n[0]);
+    assert!((built - law).abs() <= 1e-6 * law, "the young hold {built} kg of a slot with no store, the law of growth gives {law} kg");
+    books.assert_kept(&w, 1e-9);
+}
+
+/// A taker keeps the body matter it took and neither burnt nor built in its store (laws.md 3b): of a slot that digests
+/// more than its need and its growth (members that chew twice as fast), its store holds fuel at the end of the month,
+/// no more than `store_most` of its living mass, and the books are kept: the reverse of growth gave back the fuel, its
+/// minerals and liquid with the ground, and its work was burnt.
+#[test]
+fn a_surplus_of_body_matter_is_kept_in_the_store() {
+    let mut w = testkit::living(8, 12);
+    let i = testkit::mild_land(&w);
+    testkit::cover(&mut w, i, FED_KG);
+    (w.life.env[i][1], w.life.env[i][3]) = (1.0, 0.0);
+    w.cfg.phys.chew *= 2.0;
+    let books = Books::now(&w);
+    testkit::takers(&mut w, i, 1, (MANY, 0.0));
+    let mm = fauna::mm(&w.chem, &Parts::of(&w.chem).expect("life's parts"));
+    testkit::takers_month(&mut w, i);
+    let f = of(&w, i);
+    let (held, most) = ((0..2 * FS).map(|x| f.mol[x][STORE]).sum::<f64>(), w.cfg.phys.store_most * (0..2 * FS).map(|g| f.living_of(&mm, g)).sum::<f64>() / mm[STORE]);
+    println!("the stores hold {held:.4e} mol of fuel, at most {most:.4e}");
+    assert!(held > 0.0 && held <= most * (1.0 + 1e-9), "the stores hold {held} mol of fuel, the most is {most}");
+    books.assert_kept(&w, 1e-9);
+}
+
+/// Digesting heats the body (laws.md 3b): two slots alike that take the same, one in a world whose digesting gives no heat
+/// (`feeding_heat` 0) and one in a world where it gives the share 0.25 of the energy digested, burn more in the second, so
+/// what they keep (`Fauna::net`) is less; the books are kept in both.
+#[test]
+fn digesting_heats_the_body() {
+    let nets: Vec<f32> = [0.0, 0.25]
+        .into_iter()
+        .map(|feeding_heat| {
+            let mut w = testkit::living(8, 12);
+            let i = testkit::mild_land(&w);
+            testkit::cover(&mut w, i, FED_KG);
+            (w.life.env[i][1], w.life.env[i][3]) = (1.0, 0.0);
+            w.cfg.phys.feeding_heat = feeding_heat;
+            let books = Books::now(&w);
+            testkit::takers(&mut w, i, 1, (MANY, 0.0));
+            testkit::takers_month(&mut w, i);
+            books.assert_kept(&w, 1e-9);
+            of(&w, i).net[0]
+        })
+        .collect();
+    println!("what they keep a kg a month: {} with no digesting heat, {} with it", nets[0], nets[1]);
+    assert!(nets[1] < nets[0], "digesting heated the body, yet it kept {} against {}", nets[1], nets[0]);
+}
+
+/// A free-living body that keeps its heat burns the field metabolic rate of mammals (laws.md 3b; Nagy, Girard and Brown
+/// 1999): for each starting kind that holds its heat, its rest at its pace and its field activity together are the line
+/// `c_field` m^`field_exp` a day at its pace over that at `WORK_T`, less the share `feeding_heat` its digesting
+/// makes; where its rest alone passes the line it has no field activity; and the kind that keeps no heat has none.
+#[test]
+fn a_free_living_warm_body_burns_the_field_rate() {
+    let w = testkit::small_world();
+    let (ph, p) = (&w.cfg.phys, Parts::of(&w.chem).expect("life's parts"));
+    let rx = &w.chem.reactions[p.burn];
+    for kind in TAKER_KINDS.iter().enumerate().filter(|(row, _)| *row != COLD_ROW).map(|(_, kind)| kind) {
+        let (m, tb) = (fauna::adult(&kind.genes), kind.genes[KEEP] as f64);
+        let (pace, work) = (rx.arrhenius(tb) / rx.arrhenius(ph.t_cat), (rx.arrhenius(tb) / rx.arrhenius(fauna::WORK_T)).min(1.0));
+        let (rest, field) = ((ph.c_basal + ph.c_muscle) * m.powf(ph.upkeep_exp) * pace / DAY, fauna::field_activity(ph, m, (pace, work)));
+        let line = (1.0 - ph.feeding_heat) * ph.c_field * m.powf(ph.field_exp) * work / DAY;
+        println!("{}: rest {rest:.3e} W, field activity {field:.3e} W, the line {line:.3e} W: {:.2} times its rest with its digesting", kind.name, (rest + field) / (1.0 - ph.feeding_heat) / rest);
+        assert!(field > 0.0, "{}: a free-living body burns more than its rest", kind.name);
+        assert!((rest + field - line).abs() <= 1e-9 * line, "{}: rest and field activity make {} W, the line {line} W", kind.name, rest + field);
+        assert_eq!(fauna::field_activity(ph, m, (pace, 0.0)), 0.0, "{}: no field activity where its rest passes the line", kind.name);
+    }
 }
 
 /// A body works at the pace of its own temperature (laws.md 3b): of two kinds alike but for the heat they keep, one at
@@ -496,7 +650,7 @@ fn a_member_takes_what_it_eats_bite_by_bite() {
         let bite = (ph.bite_breadth * m.powf(ph.bite_exp)).powi(2);
         let search = 1.0 / (1.0 / (speed * len) + ph.bite_time / bite);
         let chew = ph.chew * m.powf(ph.upkeep_exp) / DAY;
-        let (taken, _) = take::scheme(&[eater(n, (search, busy, chew), 1)], (&[d * area], &[3e3]), area, days);
+        let (taken, _) = scheme(&[eater(n, (search, busy, chew), 1)], &[(d * area, 3e3)], area, days);
         (taken[0][0] / (n * days), busy / ph.bite_time * bite * d)
     };
     let thin = 1e-4;
@@ -662,4 +816,29 @@ fn a_walker_takes_its_crowd_along() {
     let (weighed, plain) = (sent(-4.0), sent(0.0));
     println!("share of the members sent away in a month: {weighed:.4} weighing the crowd, {plain:.4} not");
     assert!(plain > 0.5 && (weighed - plain).abs() < 1e-3 * plain, "{weighed} sent weighing the crowd, {plain} not");
+}
+
+/// The most a kind's members increase a year, e-folds, from few on rich ground: about M^-0.26 a year for a body of M kg
+/// (Fenchel 1974; Hennemann 1983; the line's coefficient from memory). A mother's young cost her the growth of each from
+/// nothing to the mass it feeds itself at (laws.md 3b), so her yearly young are limited by her rest, and the kinds grow
+/// within a factor of three of the line, not by tens a year.
+#[test]
+fn few_members_on_rich_ground_grow_near_the_line_of_the_most() {
+    for row in [1usize, 2, 3] {
+        let mut w = testkit::living(8, 12);
+        let i = testkit::mild_land(&w);
+        testkit::cover(&mut w, i, FED_KG);
+        (w.life.env[i][1], w.life.env[i][3]) = (1.0, 0.0);
+        let m = fauna::adult(&TAKER_KINDS[row].genes);
+        testkit::takers(&mut w, i, row, (200.0, 0.1 * m));
+        let members = |w: &World| fauna::sums(w)[row][0];
+        let before = members(&w);
+        for _ in 0..12 {
+            pcore::step(&mut w);
+        }
+        let grew = (members(&w) / before).ln();
+        let line = m.powf(-0.26);
+        println!("a kind of {m:.1} kg: {} members -> {:.0} in a year, {grew:.2} a year, the line {line:.2}", before, members(&w));
+        assert!(grew > line / 3.0 && grew < 3.0 * line, "a kind of {m:.1} kg grew {grew:.2} a year, the line is {line:.2}");
+    }
 }

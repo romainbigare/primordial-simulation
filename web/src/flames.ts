@@ -2,7 +2,7 @@
 // drawn over the slow picture at every frame from the page's own clock, so the flames flicker in real time and the front
 // that burns between two frames of the world creeps with the clock's share (`between.live`), never faded between pictures.
 // The trees of the picture hide what stands behind them (lib/trees_read.wgsl). The layer keeps no timer: the map asks
-// `moving` when it schedules the live layer.
+// `moving` when it sets the live layer's beat (map.ts `ticks`).
 import { between } from './between';
 import { Draw, Pass, seenFrom } from './gpu';
 import { frameOf } from './field-window';
