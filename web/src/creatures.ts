@@ -6,14 +6,16 @@
 // another picture. Two clocks drive them and the layer makes neither: the world's time and the share of the gap between the
 // frame before and the frame now that has passed (where a member's birth or death stands, and where a herd has drifted
 // to), and the page's real time (the gait and the small moves, so a slow world still shows walking legs). The layer keeps
-// no timer: the map asks `moving` when it schedules the live layer (map.ts `liveSoon`).
+// no timer: the map asks `moving` when it schedules the live layer (map.ts `liveSoon`). A member that crosses a cell edge
+// between the two frames is not drawn by the per-pixel pass while it walks: a second pass draws it, one instanced quad per
+// walker (walkers.wgsl, herds.ts `windowOf`), from the edge to its place or back.
 import { DAY_S, between } from './between';
 import { World } from './data';
 import { Draw, Pass, Uniforms, notMade } from './gpu';
 import { groundDetail } from './detail';
 import type { LiveFrame, LiveLayer } from './live-pass';
 import type { Land } from './land';
-import { SITES_SIDE, SLOTS, SLOT_TEXELS, TakerCell, WINDOW, readTakers, slotTable, windowOf } from './herds';
+import { SITES_SIDE, SLOTS, SLOT_TEXELS, TakerCell, Takers, WALKERS_MOST, WINDOW, readTakers, slotTable, windowOf } from './herds';
 import { baked, lengthOf } from './animal-form';
 
 /** Animals are drawn where a pixel of the screen takes no more than this many metres: farther, none shows (a herd's
@@ -30,6 +32,8 @@ const SINGLE_FROM_PX = 0.6;
 
 /** The four-wide members of the animals' uniforms before the takers' slots (lib/herd_marks.wgsl `Herds`), and all of them. */
 const HEAD_VEC4S = 5;
+/** The four-wide members of the walkers' list (lib/walkers.wgsl `Walkers`): four words each, a walker to a word. */
+const WALKER_VEC4S = WALKERS_MOST / 4;
 const UNIFORM_VEC4S = HEAD_VEC4S + WINDOW * WINDOW * SLOTS * SLOT_TEXELS;
 
 /** The animals over the live map: what it reads (`set`), drawn by the GPU at every frame. */
@@ -40,24 +44,25 @@ export class Creatures implements LiveLayer {
   /** The takers of the frame before and of the frame now, as the core sent them: the buffer of the frame now, to tell a
    * new one by. */
   private before: TakerCell[] | null = null;
-  private after: TakerCell[] = [];
+  private after: Takers = { cells: [], flows: [] };
   private source: Uint8Array | null = null;
   private table: Float32Array | null = null;
   private due = false;
-  /** What `prepare` decided to draw: its rectangle of the screen (x, y, w, h px) and the bindings of its draw (none: no animal
-   * is drawn). */
+  /** What `prepare` decided to draw: its rectangle of the screen (x, y, w, h px), the bindings of its draw (none: no animal
+   * is drawn) and the walkers over an edge it draws one by one (`walkers`, their number `walking`). */
   private rect: number[] | null = null;
   private binds: Draw['binds'] = {};
+  private walking = 0;
   /** Whether some animal in the last view is long enough to be drawn (`SINGLE_FROM_PX`) and the draw holds its squares. */
   shows = false;
 
   /** The takers `takers` (tape/src/herds.rs; the same buffer while they did not change) of world `w` at its frame, or none
    * (another view than the earth's, or a tape). */
   set(w: World | null, takers: Uint8Array | null): void {
-    if (!w || !takers || !w.meta.herds) { this.world = null; this.source = null; this.before = null; this.after = []; return; }
-    if (w !== this.world) { this.world = w; this.source = null; this.before = null; this.after = []; }
+    if (!w || !takers || !w.meta.herds) { this.world = null; this.source = null; this.before = null; this.after = { cells: [], flows: [] }; return; }
+    if (w !== this.world) { this.world = w; this.source = null; this.before = null; this.after = { cells: [], flows: [] }; }
     if (takers === this.source) return;
-    this.before = this.source ? this.after : null;
+    this.before = this.source ? this.after.cells : null;
     this.after = readTakers(takers, w.meta.herds);
     this.source = takers;
     this.due = true;
@@ -87,7 +92,7 @@ export class Creatures implements LiveLayer {
     if (x1 <= x0 || y1 <= y0) return;
     // Takers stand in view: some cell that holds them meets the squares in sight.
     const [west, north, east, south] = [-ox / s, -oy / s, (W - ox) / s, (H - oy) / s];
-    const longest = Math.max(0, ...this.after.filter(cell => cell.east > west && cell.west < east && cell.south > north && cell.north < south)
+    const longest = Math.max(0, ...this.after.cells.filter(cell => cell.east > west && cell.west < east && cell.south > north && cell.north < south)
       .flatMap(cell => cell.slots.map(t => lengthOf(t.adultKg > 0 ? t.adultKg : t.youngKg))));
     if (baked() <= 0 || longest < SINGLE_FROM_PX * mpp / seen) return;
     // The squares the draw covers are the window of the squares whose takers it holds (a view of more draws none).
@@ -101,19 +106,26 @@ export class Creatures implements LiveLayer {
     const moment = between.live(), detail = groundDetail(gpu), years = moment.worldS / (m.days_per_year * DAY_S);
     const u = new Uniforms(UNIFORM_VEC4S).vec4(into[0], into[1], mpp / d, mpp / seen).ivec4(whole[0], whole[1], m.w, m.h)
       .vec4(m.cell_m, SITES_SIDE, this.land!.slopeRead(), ANIMAL_ALPHA).vec4(moment.share, years, moment.realS, detail.w > 1 ? 1 : 0).ivec4(span[0], span[2]);
-    new Float32Array(u.buffer, 16 * HEAD_VEC4S).set(windowOf(this.table!, m.w, m.h, m.herds!.slots, span[0], span[2]));
+    const near = windowOf(this.table!, m.w, m.h, m.herds!.slots, span[0], span[2], span[1] - span[0] + 1, span[3] - span[2] + 1);
+    new Float32Array(u.buffer, 16 * HEAD_VEC4S).set(near.slots);
+    const walkers = new Uniforms(WALKER_VEC4S);
+    new Uint32Array(walkers.buffer).set(near.walkers);
     this.shows = true;
-    // (Their program is made in its turn; the frames go on meanwhile, and it draws once it is.)
-    const missing = notMade(gpu, ['animals']);
+    // (Their programs are made in their turn; the frames go on meanwhile, and they draw once they are.)
+    const missing = notMade(gpu, ['animals', 'walkers']);
     f.waiting.push(...missing);
     if (missing.length) return;
     this.rect = [x0, y0, x1 - x0, y1 - y0];
-    this.binds = { ...laws, ...f.depth, 3: u.buffer, 20: detail, 21: 'tile' };
+    this.binds = { ...laws, ...f.depth, 3: u.buffer, 4: walkers.buffer, 20: detail, 21: 'tile' };
+    this.walking = near.count;
   }
 
-  /** Draw the animals in `p`, as `prepare` decided. */
+  /** Draw the animals in `p`, as `prepare` decided: those that stand, pixel by pixel; then those that walk over an edge, each in a
+   * quad of its own. */
   draw(p: Pass): void {
-    if (this.rect) p.draw('animals', { rect: this.rect, binds: this.binds }, true);
+    if (!this.rect) return;
+    p.draw('animals', { rect: this.rect, binds: this.binds }, true);
+    if (this.walking > 0) p.draw('walkers', { rect: this.rect, binds: this.binds, instances: this.walking }, true);
   }
 
   /** The period, ms, of the animals' gait while some stand on their own in view (the live layer is drawn anew at it, map.ts `liveSoon`). */
