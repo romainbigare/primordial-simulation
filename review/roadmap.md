@@ -344,8 +344,9 @@ built yet as a slow test; the fast tests are in `core/tests/fauna.rs`.
     predators (98% of its deaths, 70 to 80% by the 5 kg predator) and is gone by year 36 in seed 2 and under 0.01 a km² in
     seed 1. It is out 0.7 to 0.8 of its working time (the 30 g kind 0.99, the 3 kg kind 0.96, the 60 kg kind 0.5 to 0.8):
     it is short of food like the others, so hiding while it rests cuts the hunters' finds by a quarter only. The 400 kg plant-eater stays at 0.2 to 7 a km². The predators eat the small
-    kinds out and then live on the rest (apparent competition, Holt 1977). The cold 2 kg kind lives 110 to 150 years by
-    wear (real 12; its low pace and its repair gene). Not built: the time a kill and its digestion take, births that
+    kinds out and then live on the rest (apparent competition, Holt 1977). The cold 2 kg kind burns the cold-bodied line (its tissue's share `c_ecto` of a mammal's, laws.md 3b): 1.5 to 1.6 times Nagy's reptile line
+    with the heat of digesting its surplus (the line itself 1.0), and lives by wear 10 years at 303 K (real 10 to 20), 50 to 140 at its own
+    cold ground (it cannot bask). It is 8 to 36 members a km² (0.04 to 0.5 of Damuth's line) and is still eaten out. Not built: the time a kill and its digestion take, births that
     follow meals (sustained scope is about 7 times the basal rate, Peterson, Nagy and Diamond 1990), a mortality of the
     young. Size 64 is not run since these changes. Genes that start on the edge of their range and so creep up from it (a walk clamped at its edge): the 30 g kind's `MASS` (-1.5) and the cold kind's `KEEP` (250 K) and `COAT` (0).
 

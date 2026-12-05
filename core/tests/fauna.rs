@@ -42,9 +42,9 @@ fn of(w: &World, i: usize) -> &Fauna {
 
 /// The energy a member of the starting kind of row `row` burns in a day on ground at `t` K, finding nothing, by the
 /// law of upkeep, the walk and the heat, J, its living mass `m` kg: at rest Kleiber's (`c_basal` + `c_muscle`)
-/// m^`upkeep_exp` and its gut's capacity (`c_capacity` of the fuel it could free), at the pace of its burning at its
-/// body's temperature, times its repair factor, and where it holds its heat above its ground the field activity
-/// (`fauna::field_activity`); the walk of its whole working time searching, bite by bite (speed
+/// m^`upkeep_exp` in its tissue's share (`fauna::tissue`) and its gut's capacity (`c_capacity` of the fuel it could free), at the pace of its burning at its
+/// body's temperature, times its repair factor, and the field activity
+/// (`fauna::field_activity`, in its tissue's share); the walk of its whole working time searching, bite by bite (speed
 /// (`walk_froude` g L)^0.5, slowed by the clipping of its bites, at `c_move` (m / `move_ref`)^`move_exp` J per kg and m); no less than its coat loses to
 /// colder ground.
 fn burnt_a_day(w: &World, row: usize, m: f64, t: f64) -> f64 {
@@ -55,7 +55,8 @@ fn burnt_a_day(w: &World, row: usize, m: f64, t: f64) -> f64 {
     let pace = rx.arrhenius(tb) / rx.arrhenius(ph.t_cat);
     let rest = rest_a_day(w, row, m, t);
     let (work, len) = ((rx.arrhenius(tb) / rx.arrhenius(fauna::WORK_T)).min(1.0), (m / ph.rho_body).cbrt());
-    let field = if g[KEEP] as f64 > t { fauna::field_activity(ph, m, (pace, work)) * DAY } else { 0.0 };
+    let tissue = fauna::tissue(ph, g[KEEP] as f64);
+    let field = tissue * fauna::field_activity(ph, m, (pace, work)) * DAY;
     let speed = (ph.walk_froude * w.cfg.gravity * len).sqrt() * work;
     let bite = (ph.bite_breadth * m.powf(ph.bite_exp)).powi(2);
     let walking = 1.0 / (1.0 / (speed * len) + ph.bite_time / work / bite) / len;
@@ -76,7 +77,7 @@ fn rest_a_day(w: &World, row: usize, m: f64, t: f64) -> f64 {
     let split = chem.reactions.iter().find(|r| makes(&r.inputs, pcore::life::WALL) && makes(&r.outputs, pcore::life::FUEL)).expect("walls split into fuel");
     let fuel_a_wall = split.outputs.iter().find(|q| q.0 as usize == p.sub[pcore::life::FUEL]).map_or(0.0, |q| q.1 as f64) * per_kg(w) * chem.subs[p.sub[pcore::life::FUEL]].molar_mass;
     let gut = ph.c_capacity * 10f64.powf(g[fauna::ENZYME] as f64) * m * fuel_a_wall * DAY;
-    ((ph.c_basal + ph.c_muscle) * m.powf(ph.upkeep_exp) + gut) * pace * ph.repair(g[REPAIR] as f64)
+    ((ph.c_basal + ph.c_muscle) * m.powf(ph.upkeep_exp) * fauna::tissue(ph, g[KEEP] as f64) + gut) * pace * ph.repair(g[REPAIR] as f64)
 }
 
 /// The energy a kg of the takers' store frees when burnt, J.
@@ -102,7 +103,7 @@ fn a_slot_that_takes_nothing_starves_as_its_upkeep_says() {
     let books = Books::now(&w);
     let store = STORE_MONTHS * month / per_kg(&w);
     testkit::takers(&mut w, i, COLD_ROW, (MANY, store));
-    let wear = 1.0 - (-rest_a_day(&w, COLD_ROW, m, t) * days / (m * w.cfg.phys.e_life * pcore::cover::dec(TAKER_KINDS[COLD_ROW].genes[REPAIR]))).exp();
+    let wear = 1.0 - (-rest_a_day(&w, COLD_ROW, m, t) * days / (m * w.cfg.phys.e_life * fauna::tissue(&w.cfg.phys, TAKER_KINDS[COLD_ROW].genes[KEEP] as f64) * pcore::cover::dec(TAKER_KINDS[COLD_ROW].genes[REPAIR]))).exp();
     let mut n = MANY;
     let store_most = w.cfg.phys.store_most * m;
     assert!(store <= store_most, "a store of {store} kg is over the most a member stores, {store_most} kg");
@@ -541,20 +542,27 @@ fn digesting_heats_the_body() {
     assert!(nets[1] < nets[0], "digesting heated the body, yet it kept {} against {}", nets[1], nets[0]);
 }
 
-/// A free-living body that keeps its heat burns the field metabolic rate of mammals (laws.md 3b; Nagy, Girard and Brown
-/// 1999): for each starting kind that holds its heat, its rest at its pace and its field activity together are the line
-/// `c_field` m^`field_exp` a day at its pace over that at `WORK_T`, less the share `feeding_heat` its digesting
-/// makes; where its rest alone passes the line it has no field activity; and the kind that keeps no heat has none.
+/// A free-living body burns the field metabolic rate of mammals in the share its tissue burns (laws.md 3b; Nagy, Girard
+/// and Brown 1999; Nagy 2005): for each starting kind, its rest at its pace and its field activity together are the line
+/// `c_field` m^`field_exp` a day at its pace over that at `WORK_T`, less the share `feeding_heat` its digesting makes,
+/// times its tissue's share; where its rest alone passes the line it has no field activity. A body that keeps no heat
+/// burns the share `c_ecto` of the line at its own pace, a body that keeps `WORK_T` the whole of it.
 #[test]
-fn a_free_living_warm_body_burns_the_field_rate() {
+fn a_free_living_body_burns_the_field_rate_in_its_tissues_share() {
     let w = testkit::small_world();
     let (ph, p) = (&w.cfg.phys, Parts::of(&w.chem).expect("life's parts"));
     let rx = &w.chem.reactions[p.burn];
-    for kind in TAKER_KINDS.iter().enumerate().filter(|(row, _)| *row != COLD_ROW).map(|(_, kind)| kind) {
-        let (m, tb) = (fauna::adult(&kind.genes), kind.genes[KEEP] as f64);
+    assert_eq!(fauna::tissue(ph, ph.t_cat), ph.c_ecto, "a body that keeps no more than t_cat has the tissue of the cold-bodied line");
+    assert_eq!(fauna::tissue(ph, fauna::WORK_T), 1.0, "a body that keeps WORK_T has a mammal's tissue");
+    assert_eq!(fauna::tissue(ph, 250.0), ph.c_ecto);
+    assert!(fauna::tissue(ph, 300.0) > ph.c_ecto && fauna::tissue(ph, 300.0) < 1.0);
+    for kind in TAKER_KINDS.iter().filter(|kind| kind.genes[fauna::STRENGTH] <= 0.0) {
+        let (m, keep) = (fauna::adult(&kind.genes), kind.genes[KEEP] as f64);
+        let tb = keep.max(ph.t_cat);
         let (pace, work) = (rx.arrhenius(tb) / rx.arrhenius(ph.t_cat), (rx.arrhenius(tb) / rx.arrhenius(fauna::WORK_T)).min(1.0));
-        let (rest, field) = ((ph.c_basal + ph.c_muscle) * m.powf(ph.upkeep_exp) * pace / DAY, fauna::field_activity(ph, m, (pace, work)));
-        let line = (1.0 - ph.feeding_heat) * ph.c_field * m.powf(ph.field_exp) * work / DAY;
+        let tissue = fauna::tissue(ph, keep);
+        let (rest, field) = (tissue * (ph.c_basal + ph.c_muscle) * m.powf(ph.upkeep_exp) * pace / DAY, tissue * fauna::field_activity(ph, m, (pace, work)));
+        let line = tissue * (1.0 - ph.feeding_heat) * ph.c_field * m.powf(ph.field_exp) * work / DAY;
         println!("{}: rest {rest:.3e} W, field activity {field:.3e} W, the line {line:.3e} W: {:.2} times its rest with its digesting", kind.name, (rest + field) / (1.0 - ph.feeding_heat) / rest);
         assert!(field > 0.0, "{}: a free-living body burns more than its rest", kind.name);
         assert!((rest + field - line).abs() <= 1e-9 * line, "{}: rest and field activity make {} W, the line {line} W", kind.name, rest + field);
@@ -565,7 +573,8 @@ fn a_free_living_warm_body_burns_the_field_rate() {
 /// A body works at the pace of its own temperature (laws.md 3b): of two kinds alike but for the heat they keep, one at
 /// its ground's temperature and one held at `WORK_T` in a thick coat, on the same cell, the cold one takes the share
 /// pace(t) / pace(`WORK_T`) of what the warm one takes, the share its upkeep is of the warm one's: being cold does
-/// not multiply what it takes over what it burns.
+/// not multiply what it takes over what it burns. The members start with no store, so the most they can use is far over
+/// what they take.
 #[test]
 fn a_cold_body_takes_in_the_proportion_it_burns() {
     let mut w0 = testkit::living(8, 12);
@@ -578,8 +587,7 @@ fn a_cold_body_takes_in_the_proportion_it_burns() {
         let mut w = w0.clone();
         let mut genes = TAKER_KINDS[COLD_ROW].genes;
         (genes[KEEP], genes[fauna::COAT]) = (keep, coat);
-        let m = fauna::adult(&genes);
-        assert!(fauna::place(&mut w, i, (genes, COLD_ROW as u32), (FEW, 0.1 * m)));
+        assert!(fauna::place(&mut w, i, (genes, COLD_ROW as u32), (FEW, 0.0)));
         let before = cover(&w);
         testkit::takers_month(&mut w, i);
         before - cover(&w)

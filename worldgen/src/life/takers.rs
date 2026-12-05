@@ -34,13 +34,15 @@ pub struct TakerKind {
 /// kg a day over their molar mass (0.162 kg/mol) over m × pace × a day's s, at the pace of its body's temperature (5.6 at
 /// 310 K; 0.83 for the cold kind at 288 K): 1.1 g, 25 g, 0.28 kg, 1.0 kg and 4.4 g of walls a day give 10^-6.3, 10^-7.0,
 /// 10^-7.2, 10^-7.5 and 10^-6.7 mol a kg a s. In every kind a young feeds itself at a quarter of an adult's mass (`CHILD`
-/// 10^-0.6), the middle of the share real young are weaned at (17 to 40%, from memory).
+/// 10^-0.6), the middle of the share real young are weaned at (17 to 40%, from memory). Every kind starts at a repair gene
+/// of 0, where `e_life` stands (nothing measured gives a kind more or less repair); the kind that keeps no heat burns
+/// the tissue share `c_ecto` of a mammal's (`fauna::tissue`) and so lives by wear as long as a mammal's body at its pace.
 pub const TAKER_KINDS: [TakerKind; 7] = [
     TakerKind { name: "small low takers", key: 101, after: 0, genes: [-1.5, -0.6, 0.8, -6.3, -1.52, 310.0, 0.2, -0.5, 1.25, 1.0, -1.0, 0.0, 4.0, -0.5, 1.0] },
     TakerKind { name: "small takers", key: 102, after: 0, genes: [0.477, -0.6, 0.6, -7.0, -0.824, 311.0, 0.4, 0.0, 2.24, 1.0, -1.0, 0.0, 4.0, -0.5, 1.0] },
     TakerKind { name: "high takers", key: 103, after: 0, genes: [1.778, -0.6, 0.4, -7.2, 0.0, 311.0, 0.4, 0.0, 2.89, 1.0, -1.0, 0.0, 4.0, -0.5, 1.0] },
     TakerKind { name: "large low takers", key: 104, after: 0, genes: [2.602, -0.6, 0.3, -7.5, -0.523, 311.0, 0.8, 0.0, 3.3, 1.0, -1.0, 0.0, 4.0, -0.5, 1.0] },
-    TakerKind { name: "cold low takers", key: 105, after: 0, genes: [0.301, -0.6, 0.3, -6.7, -1.0, 250.0, 0.0, 0.5, 2.15, 1.0, -1.0, 0.0, 4.0, -0.5, 1.0] },
+    TakerKind { name: "cold low takers", key: 105, after: 0, genes: [0.301, -0.6, 0.3, -6.7, -1.0, 250.0, 0.0, 0.0, 2.15, 1.0, -1.0, 0.0, 4.0, -0.5, 1.0] },
     TakerKind { name: "small prey takers", key: 106, after: PREY_TAKERS_AFTER, genes: [0.699, -0.6, 0.5, -9.0, -0.5, 311.0, 0.4, 0.0, 3.35, 1.0, 0.0, 0.0, 4.0, 1.0, 0.0] },
     TakerKind { name: "large prey takers", key: 107, after: PREY_TAKERS_AFTER, genes: [1.778, -0.6, 0.4, -9.0, -0.5, 311.0, 0.4, 0.0, 3.89, 1.0, 0.0, 0.0, 4.0, 1.5, 0.0] },
 ];

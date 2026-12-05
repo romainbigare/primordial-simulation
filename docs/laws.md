@@ -1293,18 +1293,26 @@ its own mass):
   else at the ground's temperature. Upkeep, gut and growth run at its burning's pace there over that at `t_cat`
   (Gillooly et al. 2001); work (walking, chewing, clipping) at the pace over that at `WORK_T`, at most 1, the
   temperature its rates were measured at (Bennett 1980, 1990).
-- **Upkeep at rest**: (`c_basal` + `c_muscle` + `c_strength` max(`STRENGTH`, 0)) m^`upkeep_exp` a day × pace × repair factor
-  (Kleiber 1932; Elia 1992), plus `c_capacity` of the fuel its gut's capacity (`ENZYME`) could free. Strength is paid by
+- **Tissue** (`body::tissue`): a body burns the share of a mammal's tissue burning that its `KEEP` gene gives: `c_ecto`
+  where it keeps no more than `t_cat`, 1 where it keeps `WORK_T` or more, between them by the heat it keeps above `t_cat`.
+  Mammal tissue burns about 4 times a reptile's at the same temperature (leakier membranes, more mitochondria; Else and
+  Hulbert 1981), and the whole animal 5 to 10 times (Bennett and Ruben 1979), so the cold-bodied line stands at about a
+  quarter of Kleiber's at the same pace (from memory). The share scales the rest, the field activity and the lifetime
+  energy per kg (`e_life`) alike: tissue that burns a quarter as fast wears out after a quarter of the energy, so what a
+  body's wear sets is its pace (its temperature), the same for every body.
+- **Upkeep at rest**: (`c_basal` + `c_muscle` + `c_strength` max(`STRENGTH`, 0)) m^`upkeep_exp` a day × tissue × pace × repair
+  factor (Kleiber 1932; Elia 1992), plus `c_capacity` of the fuel its gut's capacity (`ENZYME`) could free. Strength is paid by
   every member that holds it, whether or not it kills.
-- **Field activity** (`body::field_activity`): a body that holds its heat above its ground burns, free-living, the field
-  metabolic rate of mammals, `c_field` m^`field_exp` a day at `WORK_T` (Nagy, Girard and Brown 1999), at its work's pace
-  (the pace at its body's temperature over that at `WORK_T`, at most 1): 2.4 to 2.9 times Kleiber's rest. Its rest is not
+- **Field activity** (`body::field_activity`): a free-living body burns the field metabolic rate of mammals,
+  `c_field` m^`field_exp` a day at `WORK_T` (Nagy, Girard and Brown 1999), at its work's pace
+  (the pace at its body's temperature over that at `WORK_T`, at most 1): 2.4 to 2.9 times Kleiber's rest; in its tissue's
+  share, so a body that keeps no heat burns the cold-bodied line (free-living reptiles burn about a quarter of a mammal's
+  rate at the same temperature, Nagy 2005, from memory). Its rest is not
   all of it: its locomotion, standing, vigilance, quarrels and keeping warm add the rest. The model walks its bites and
   its hops by their own law; this term is the line less the heat of digesting (`feeding_heat` of the rate) less Kleiber's
   rest at its pace, none below zero. It adds to the body's heat balance with its rest, its digesting and its walk
   (`Body::made`), so the heat its coat loses is met by it first. A gut's capacity and the repair gene come on top of it,
-  so their cost is paid. A body that does not hold its heat has none: its rest at its own pace is already over what
-  free-living reptiles burn (Nagy 2005, from memory).
+  so their cost is paid.
   Known limit: the line already holds the locomotion of free-living bodies, and the walk is booked again on top of it, so a
   body burns 3 to 11 % over the line.
 - **Digesting heats** (`gut::Gut::digestible`, `Body::fed`): once the bite is known, digesting it heats the body by the
