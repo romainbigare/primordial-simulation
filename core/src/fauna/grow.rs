@@ -43,6 +43,14 @@ fn cap(w: &World, b: &Body, cost: f64) -> f64 {
     if b.n <= 0.0 { 0.0 } else { (ph.c_basal + ph.c_muscle) * b.m.powf(ph.upkeep_exp) * b.pace / DAY / cost }
 }
 
+/// The most energy a member like `b` puts into building a s, W: of a young member its cap (`cap`) of tissue, each kg at
+/// `cost` J; of an adult, of the newborns of mass `child` of its own that it bears and their unborn, the share `bearing`
+/// of its cap, each kg at `unborn` times `cost`.
+pub(super) fn builds(w: &World, b: &Body, (cost, child): (f64, Option<f64>)) -> f64 {
+    let at_cap = cap(w, b, cost) * cost;
+    child.map_or(at_cap, |c| at_cap * bearing(c) * unborn(c.powf(0.25)))
+}
+
 /// Slot `x` of `f` (its adults `bodies.0`, its young `bodies.1`) grows on its `surplus` over `dt` s: its pot of fuel is
 /// the share `YOUNG` of what each group's store gained and what each store holds beyond `store_most` of its group's
 /// living mass; the pot pays the work of building, `c_copy` a kg of body matter, by burning (`gut::burn`) and, where it

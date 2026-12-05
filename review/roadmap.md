@@ -306,8 +306,8 @@ built yet as a slow test; the fast tests are in `core/tests/fauna.rs`.
    cost of the animal's own activity beyond walking, the cost of its young (fault 4), and anything that holds a kind
    down (eaters of takers, disease, the share of the cover that is not food). Body matter that is neither burnt nor built
    fills the store (`Gut::store_matter`): the stores of the 60 kg, 400 kg and cold kinds are 0.6 to 0.8 full, those of
-   the 3 kg kind 0.2 and the 30 g kind's empty. The 60 kg and 400 kg kinds then crowd 14 to 51 times Damuth's line. A cap on what
-   a taker eats (satiety) did not bind; not built.
+   the 3 kg kind 0.2 and the 30 g kind's empty. The 60 kg and 400 kg kinds then crowd 14 to 51 times Damuth's line. The cap on
+   what a taker eats (satiety, laws.md 3b) does not bind on the plant-eaters: their take stays under their use.
 3. **The 30 g kind digests under its need** (0.86 to 0.95 of it; 10 to 25% of its need goes unpaid, its store is empty). Its limit is its chewing: the `chew` row stands for a whole day's eating but is spent
    over the working half of the day (`busy`); it finds nothing for three months under snow; seeds are mostly walls.
    Chewing spread over the feeding hours made it live in a trial (not committed, not checked).
@@ -330,15 +330,17 @@ built yet as a slow test; the fast tests are in `core/tests/fauna.rs`.
    (fault 2), not the walk.
 9. **The crowd is seen at the month's start**: many slots may choose the same rich cell in one month. `FAITH` (4 for
    every starting kind) is a first guess.
-10. **Predators eat far more than they need** (F3, first part). Nothing caps what a taker eats, and prey is cheap to
-    break (a kg of body matter takes about 4 kJ, a leaf 3 to 10 kJ, and holds ten times the energy), so a 5 kg predator
-    could chew 2 kg of prey matter a day against a need of 0.03 kg. It kills what it meets: in a cell of 1 kg/m² of
-    3 kg prey, 50 predators killed all 1,300 prey in a month. Seeds 1 and 2, size 32, predators placed at year 30: by
-    year 50 the 3 kg, 2 kg cold and 60 kg plant-eaters are gone, the 5 kg predator is gone (the 60 kg predator takes it),
-    and the 60 kg predator lives on the young of the 400 kg kind (up to 90 kg: its newborn is 20 kg) and on the 30 g
-    kind. What is missing is a satiety (a cap on what a member digests a day, as a multiple of its rest; sustained
-    scope is about 7 times the basal rate, Peterson, Nagy and Diamond 1990) and the time a kill and its digestion take
-    (Holling's handling time of a predator holds both). Not built.
+10. **Predators grow far above the line of carnivores and eat their prey out** (F3, first part). Satiety is built
+    (`satiety::most`): in a cell of prey, 50 predators of 5 kg kill the same members at ten times the prey, where they
+    killed all of it. It did not save the prey: seeds 1 and 2, size 32, predators placed at year 30, by year 40 the 3 kg,
+    2 kg cold and 60 kg plant-eaters are gone in both seeds (the 30 g kind too in seed 2); the 5 kg predator is gone (the
+    60 kg predator takes it); the 60 kg predator lives on the young of the 400 kg kind (up to 90 kg: its newborn is 20 kg)
+    and on what is left of the small kinds. Its mass goes from a third of the line (0.003 of the prey's) at its start
+    to 0.4 to 0.7 of the prey's at year 40, 0.08 to 0.15 at year 120 (the line is 0.01; Carbone and Gittleman 2002), while
+    it lives on the same few kinds (apparent competition, Holt 1977). What is missing: the time a kill and its digestion take
+    (Holling's handling time of a predator holds both), prey that hide at low density (a refuge) and a predator's
+    births that follow its meals (sustained scope is about 7 times the basal rate, Peterson, Nagy and Diamond 1990).
+    Not built.
 
 ### 5.6 The stages after F1
 

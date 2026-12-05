@@ -193,7 +193,7 @@ fn scheme(eaters: &[take::Eater], layers: &[(f64, f64)], area: f64, days: f64) -
 /// Members `n` of one eater of the scheme, searching `search` m²/s for `busy` s a day, chewing at `chew` W, reaching
 /// all of `layers` layers.
 fn eater(n: f64, (search, busy, chew): (f64, f64, f64), layers: usize) -> take::Eater {
-    take::Eater { n, search, hunt: 0.0, busy, chew, gut: 0.0, reach: vec![1.0; layers] }
+    take::Eater { n, search, hunt: 0.0, busy, chew, gut: 0.0, most: f64::INFINITY, reach: vec![1.0; layers] }
 }
 
 /// The take in steps meets the exact answer (Holling's disk law over a month): one eater on one layer falls as
@@ -866,24 +866,24 @@ const PREY_LUSH_KG: f64 = 3.0 * LUSH_KG;
 const HUNTERS: f64 = 50.0;
 
 /// A world of the kill: the mildest land cell `i` with a pond on it, `HUNTERS` of the starting kind `HUNTER_ROW` with
-/// `strength` of `STRENGTH` and a store of a month, and prey of the starting kind of row `prey`, `PREY_KG_M2` of living
+/// `strength` of `STRENGTH` and a store of a month, and prey of the starting kind of row `prey`, `prey_kg_m2` of living
 /// mass a m² of the cell's land.
-fn hunt(prey: usize, strength: f32) -> (World, usize) {
+fn hunt(prey: usize, (strength, prey_kg_m2): (f32, f64)) -> (World, usize) {
     let (mut w, i) = start();
     let mut genes = TAKER_KINDS[HUNTER_ROW].genes;
     genes[fauna::STRENGTH] = strength;
     let m = fauna::adult(&genes);
     assert!(fauna::place(&mut w, i, (genes, HUNTER_ROW as u32), (HUNTERS, 0.1 * m)));
     let m_prey = fauna::adult(&TAKER_KINDS[prey].genes);
-    let members = PREY_KG_M2 * pcore::contract::land(&w, i) / m_prey;
+    let members = prey_kg_m2 * pcore::contract::land(&w, i) / m_prey;
     testkit::takers(&mut w, i, prey, (members, 0.1 * m_prey));
     (w, i)
 }
 
 /// What a month of `hunt` did: the members of the prey slot before and after, and the members that died eaten and of all
 /// causes, the hunters' deaths among them.
-fn a_hunt(prey: usize, strength: f32) -> (f64, f64, f64, f64) {
-    let (mut w, i) = hunt(prey, strength);
+fn a_hunt(prey: usize, (strength, prey_kg_m2): (f32, f64)) -> (f64, f64, f64, f64) {
+    let (mut w, i) = hunt(prey, (strength, prey_kg_m2));
     let (books, before) = (Books::now(&w), of(&w, i).members(1));
     testkit::takers_month(&mut w, i);
     books.assert_kept(&w, 1e-9);
@@ -896,7 +896,7 @@ fn a_hunt(prey: usize, strength: f32) -> (f64, f64, f64, f64) {
 /// prey's deaths of all causes are no fewer, and the books are kept; the same body with no strength takes none.
 #[test]
 fn a_hunter_kills_members_of_its_prey() {
-    let ((before, after, eaten, died), (_, _, none, _)) = (a_hunt(SMALL_PREY_ROW, 1.0), a_hunt(SMALL_PREY_ROW, 0.0));
+    let ((before, after, eaten, died), (_, _, none, _)) = (a_hunt(SMALL_PREY_ROW, (1.0, PREY_KG_M2)), a_hunt(SMALL_PREY_ROW, (0.0, PREY_KG_M2)));
     println!("{before:.0} prey; {after:.0} after a month; {eaten:.0} eaten, {died:.0} died of all causes; with no strength {none:.0} eaten");
     assert!(eaten > 0.0 && none == 0.0, "{eaten} eaten by hunters, {none} eaten by a body of no strength");
     assert!(after <= before - eaten + 1e-6 && after >= before - died - 1e-6, "{before} prey, {after} after, {eaten} eaten, {died} dead of all causes");
@@ -907,7 +907,7 @@ fn a_hunter_kills_members_of_its_prey() {
 /// (3.5 kg) takes it.
 #[test]
 fn a_hunter_takes_no_prey_beyond_its_strength() {
-    let eaten = |prey: usize, strength: f32| a_hunt(prey, strength).2;
+    let eaten = |prey: usize, strength: f32| a_hunt(prey, (strength, PREY_KG_M2)).2;
     let (light, heavy, weak, enough) = (eaten(SMALL_PREY_ROW, 1.0), eaten(LARGE_PREY_ROW, 1.0), eaten(SMALL_PREY_ROW, 0.5), eaten(SMALL_PREY_ROW, 0.7));
     println!("eaten: {light:.0} of a 3 kg kind, {heavy:.0} of a 400 kg kind (strength 1), {weak:.0} at 0.5, {enough:.0} at 0.7");
     assert!(light > 0.0 && heavy == 0.0 && weak == 0.0 && enough > 0.0, "{light} {heavy} {weak} {enough}");
@@ -974,4 +974,60 @@ fn prey_keep_away_from_predators() {
     println!("prey that fear: {feared:.0} in the cell of hunters, {free:.0} in the cell of none; with no fear {care_danger:.0} and {care_safe:.0}");
     assert!(free > 0.0 && feared < 0.05 * free, "prey that fear: {feared} in the cell of hunters, {free} in the other");
     assert!((care_danger - care_safe).abs() < 0.05 * care_safe && care_safe > 0.0, "prey that do not fear: {care_danger} and {care_safe}");
+}
+
+/// An eater takes no more than it can use (laws.md 3b, satiety): one that would digest ten times its most in a month of
+/// plentiful stock takes that most (within the fall of the stock over a step), and the other eater of a layer too small
+/// for both then takes more than it does beside a greedy one.
+#[test]
+fn an_eater_takes_no_more_than_it_can_use() {
+    let (area, days, a, busy, chew, n) = (4e6, 30.0, 0.5, 43_200.0, 30.0, 20.0);
+    let plenty = (0.2 * area, 3e3);
+    let greedy = scheme(&[eater(n, (a, busy, chew), 1)], &[plenty], area, days).0[0][0];
+    let full = || take::Eater { most: 0.1 * greedy * ENERGY / (n * days), ..eater(n, (a, busy, chew), 1) };
+    let kept = scheme(&[full()], &[plenty], area, days).0[0][0];
+    println!("greedy {greedy:.4e} kg; a tenth of it {:.4e} kg; the eater that can use that took {kept:.4e} kg", 0.1 * greedy);
+    assert!((kept - 0.1 * greedy).abs() <= 0.01 * greedy, "an eater that can use {} kg took {kept} kg", 0.1 * greedy);
+    let scarce = (0.3 * greedy, 3e3);
+    let beside_greedy = scheme(&[eater(n, (a, busy, chew), 1), eater(n, (a, busy, chew), 1)], &[scarce], area, days).0[1][0];
+    let beside_full = scheme(&[full(), eater(n, (a, busy, chew), 1)], &[scarce], area, days).0[1][0];
+    println!("the second eater takes {beside_greedy:.4e} kg beside a greedy one, {beside_full:.4e} kg beside one that is full");
+    assert!(beside_full > 1.2 * beside_greedy, "the other eater took {beside_full} kg beside a full eater, {beside_greedy} kg beside a greedy one");
+}
+
+/// Hunters with prey to spare kill what they can use and no more (laws.md 3b, satiety; no overkill): 50 hunters of the 5 kg
+/// kind with a month's store, in a cell of prey, kill as many members whether the cell holds one or ten times the prey: what they
+/// kill is what they use.
+#[test]
+fn hunters_with_prey_to_spare_kill_what_they_use() {
+    let killed = |prey_kg_m2: f64| a_hunt(SMALL_PREY_ROW, (1.0, prey_kg_m2));
+    let (some, more) = (killed(PREY_KG_M2), killed(10.0 * PREY_KG_M2));
+    println!("prey {:.0}: {:.0} eaten; prey {:.0}: {:.0} eaten", some.0, some.2, more.0, more.2);
+    assert!(some.2 > 0.0 && (more.2 - some.2).abs() <= 0.02 * some.2, "{} eaten of {:.0} prey, {} of {:.0}", some.2, some.0, more.2, more.0);
+}
+
+/// A plant-eater takes no more than it can use (laws.md 3b, satiety): a slot of the 3 kg kind with its store full, on
+/// plentiful cover, in a world where its members chew four times and eight times as fast, takes the same of it (what it
+/// uses), and far less than the cover holds.
+#[test]
+fn a_plant_eater_with_cover_to_spare_takes_what_it_uses() {
+    let taken = |chew: f64| {
+        let mut w = testkit::living(8, 12);
+        let i = testkit::mild_land(&w);
+        testkit::cover(&mut w, i, FED_KG);
+        (w.life.env[i][1], w.life.env[i][3]) = (1.0, 0.0);
+        w.cfg.phys.chew *= chew;
+        let m = fauna::adult(&TAKER_KINDS[1].genes);
+        let store = w.cfg.phys.store_most * m;
+        let books = Books::now(&w);
+        testkit::takers(&mut w, i, 1, (MANY, store));
+        let cover = |w: &World| pcore::cover::per_m2(w, pcore::cover::Cover::kg)[i] + pcore::cover::lying(w)[i];
+        let before = cover(&w);
+        testkit::takers_month(&mut w, i);
+        books.assert_kept(&w, 1e-9);
+        (before, before - cover(&w))
+    };
+    let (four, eight) = (taken(4.0), taken(8.0));
+    println!("chewing 4 times as fast it took {:.4e} kg/m2 of {:.3}; 8 times as fast {:.4e} kg/m2", four.1, four.0, eight.1);
+    assert!(four.1 > 0.0 && four.1 < 0.5 * four.0 && (eight.1 - four.1).abs() <= 0.02 * four.1, "took {} of {} kg/m2, then {} kg/m2", four.1, four.0, eight.1);
 }

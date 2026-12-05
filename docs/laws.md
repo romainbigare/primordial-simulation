@@ -1337,6 +1337,15 @@ its own mass):
   leaves are plentiful, and takes it once they are not. In `take::SUBSTEPS` steps each layer falls by S
   (1 − e^(−k Δ)), k = Σ n I / S, at midpoint rates: never overdrawn, shared by rate. Then one bite of each layer for all
   (`take::bite`, `contract::take`).
+- **Satiety** (`satiety::most`, `take::scheme`; chemostatic regulation: Conrad 1964; Mertens 1987; Illius and Gordon
+  1991): a member digests no more in a day than its body can use: what it burns at full work (`Body::heat`: its rest, its
+  walk over its working time and the heat of its coat, with the heat of digesting it all, `feeding_heat`), what it builds
+  at the most its body can (`grow::builds`: a young member at its cap of growth, an adult at the share of its cap that
+  bears newborns, with their unborn), and the room left in its store under `store_most`, over the month. An eater whose
+  intake (Σ I_l e_l, e_l the energy a kg of layer l digests for its gut, walls as far as it splits them) would pass
+  that eats and searches only the share of its day that digests it. So the other eaters of a layer find what one leaves,
+  a layer is taken only as far as it is eaten, and prey is killed only for what is eaten: a taker with a full store takes
+  what it burns and builds, not what it meets (Holling 1959's satiation, a predator that stops when full).
 - **Heat**: held above its ground it loses g (T_b − t), g = `meeh` m^(2/3) / (`r_air` + `COAT` `r_coat`) (Meeh 1879;
   Scholander et al. 1950). It makes its rest and its walk (`c_move` (m / `move_ref`)^`move_exp` J per kg and m; Taylor et
   al. 1982); where that is less than its loss it burns more, where more the excess leaves as vapour. At its ground's

@@ -107,7 +107,8 @@ fn prey(w: &World, f: &Fauna) -> Vec<Found> {
 
 /// A slot as a taker of the scheme (`scheme`): its members, the ground it searches a s per member, m²/s, and the ground
 /// it searches for prey, m²/s (`Body::hunt`), its working time, s a day, its chewing power, W, the walls its gut splits a
-/// s per member, mol (`Body::gut`), and the share of each layer's reachable stock it reaches.
+/// s per member, mol (`Body::gut`), the most energy a member digests a day, J (`satiety::most`), and the share of each
+/// layer's reachable stock it reaches.
 pub struct Eater {
     pub n: f64,
     pub search: f64,
@@ -115,6 +116,7 @@ pub struct Eater {
     pub busy: f64,
     pub chew: f64,
     pub gut: f64,
+    pub most: f64,
     pub reach: Vec<f64>,
 }
 
@@ -131,7 +133,7 @@ pub struct Forage<'a> {
 }
 
 /// What an eater's members do at some stocks of the scheme: the fall a day of each layer's stock (k), its searching
-/// time, s a day per member, and the walls its members take a s, mol a member.
+/// time, s a day per member, and the walls its members take a s, mol a member (all at the share of the day it eats, `scheme`).
 struct Rate {
     fall: Vec<f64>,
     searching: f64,
@@ -167,7 +169,9 @@ fn diet(meet: &[f64], handle: &[f64], energy: &[f64]) -> Vec<bool> {
 /// of the diet is met and chewed by no one, so as the layers that pay run low the diet widens within the month. A gut
 /// splits walls at most as fast as its capacity: the walls of a layer count for an eater by the share
 /// d = min(1, capacity / the walls a s its members would take of a diet that counts them in full), so a layer rich in
-/// walls does not rank high for a gut that cannot split them. Over a step of Δ days each layer falls by S (1 − e^(−k Δ)),
+/// walls does not rank high for a gut that cannot split them. An eater that would digest more than it can use (its
+/// `most` a member) eats and searches only the share of its day that digests its most, so a layer is taken only as far as
+/// it is eaten, and what an eater leaves is for the others. Over a step of Δ days each layer falls by S (1 − e^(−k Δ)),
 /// k = Σ n I_l / S (so it is never overdrawn), shared by the parts of k, the last eater taking what the others leave.
 /// The denominators are those of the stocks at the step's middle, found by a half step at the start's rates (the
 /// midpoint rule), so a layer that runs low within a step speeds its takers' handling of the rest as it does in time.
@@ -184,8 +188,10 @@ pub fn scheme(eaters: &[Eater], layers: &Forage, area: f64, days: f64) -> (Vec<V
         let on = diet(&meet, &handle, &energy);
         let slow = 1.0 + (0..nl).filter(|&l| on[l]).map(|l| meet[l] * handle[l]).sum::<f64>();
         let each: Vec<f64> = (0..nl).map(|l| if on[l] { x.busy * found(l) * x.reach[l] / area / slow } else { 0.0 }).collect();
-        let walls = (0..nl).map(|l| each[l] * at[l] * layers.walls[l]).sum::<f64>() / DAY;
-        Rate { fall: each.iter().map(|k| x.n * k).collect(), searching: x.busy / slow, walls }
+        let digested: f64 = (0..nl).map(|l| each[l] * at[l] * energy[l]).sum();
+        let full = if digested > x.most { x.most / digested } else { 1.0 };
+        let walls = full * (0..nl).map(|l| each[l] * at[l] * layers.walls[l]).sum::<f64>() / DAY;
+        Rate { fall: each.iter().map(|k| x.n * k * full).collect(), searching: full * x.busy / slow, walls }
     };
     let rates = |at: &[f64]| -> Vec<Rate> {
         let per = |x: &Eater| {
@@ -259,9 +265,9 @@ pub(super) fn reachable(w: &World, i: usize, (p, gut): (&Parts, &Gut), layers: &
 }
 
 /// The slots of `bodies` as eaters of the scheme, each of its members at work the share `work` of its working time (a
-/// slot cut to the share f works as f of its members would).
-pub(super) fn eaters(bodies: &[Body; GROUPS], share: &[Vec<f64>], work: &[f64; GROUPS]) -> Vec<Eater> {
-    (0..GROUPS).map(|x| Eater { n: bodies[x].n * work[x], search: bodies[x].search, hunt: bodies[x].hunt, busy: bodies[x].busy, chew: bodies[x].chew, gut: bodies[x].gut, reach: share[x].clone() }).collect()
+/// slot cut to the share f works as f of its members would) and digesting at most `most` J a day.
+pub(super) fn eaters(bodies: &[Body; GROUPS], share: &[Vec<f64>], (work, most): (&[f64; GROUPS], &[f64; GROUPS])) -> Vec<Eater> {
+    (0..GROUPS).map(|x| Eater { n: bodies[x].n * work[x], search: bodies[x].search, hunt: bodies[x].hunt, busy: bodies[x].busy, chew: bodies[x].chew, gut: bodies[x].gut, most: most[x], reach: share[x].clone() }).collect()
 }
 
 /// One bite of each layer of the cover among `layers` of cell `i` of chunk `d` for all the slots (`contract::take`),
