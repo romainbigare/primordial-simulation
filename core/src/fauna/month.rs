@@ -70,7 +70,7 @@ fn cell(w: &World, d: &mut Chunk, (p, gut): (&Parts, &Gut), i: usize) {
     // The prey they killed: its members leave, and what is left of their month is that of the members that live.
     let alive = {
         let (f, _, counts) = d.fauna_with(i);
-        kill::kills(w, i, f, (&layers, &taken), (&mut took, &mut heat), &mut counts.takers_died)
+        kill::kills(w, i, f, (&layers, &taken), (&mut took, &mut heat), counts)
     };
     for g in 0..GROUPS {
         bodies[g].n *= alive[g];

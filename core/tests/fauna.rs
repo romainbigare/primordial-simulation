@@ -895,6 +895,20 @@ fn a_hunt(prey: usize, (strength, prey_kg_m2): (f32, f64)) -> (f64, f64, f64, f6
     (before, after, w.counts.takers_died[pcore::life::TAKEN as usize], w.counts.takers_died.iter().sum())
 }
 
+/// The kills the tape holds (`Counters::taker_kills`) are the members that died eaten: one record per cell, prey slot and
+/// eater slot, in that order, and their sum is the deaths by `TAKEN` of the month.
+#[test]
+fn the_kills_of_the_tape_are_the_members_that_died_eaten() {
+    let (mut w, i) = hunt(SMALL_PREY_ROW, (1.0, PREY_KG_M2));
+    testkit::takers_month(&mut w, i);
+    let (eaten, kills) = (w.counts.takers_died[pcore::life::TAKEN as usize], &w.counts.taker_kills);
+    let sum: f64 = kills.iter().map(|k| k.members).sum();
+    println!("{eaten:.3} eaten, {sum:.3} in {} records", kills.len());
+    assert!(eaten > 0.0 && (sum - eaten).abs() <= 1e-9 * eaten, "{sum} in the records, {eaten} died eaten");
+    assert!(kills.iter().all(|k| k.cell == i as u32 && k.prey_slot == 1 && k.eater_slot == 0), "the records name the cell and the slots");
+    assert!(kills.windows(2).all(|p| (p[0].cell, p[0].prey_slot, p[0].eater_slot) < (p[1].cell, p[1].prey_slot, p[1].eater_slot)), "one record for each cell, prey slot and eater slot, in order");
+}
+
 /// Takers that take prey kill whole members of it (laws.md 3b, the kill): hunters of the 5 kg kind with a strength of 1
 /// in a cell with a 3 kg kind take members of it, the members that die eaten are no more than the prey lost and the
 /// prey's deaths of all causes are no fewer, and the books are kept; the same body with a strength below 0, none, takes none.
