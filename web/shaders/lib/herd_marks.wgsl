@@ -22,8 +22,9 @@ const WINDOW = 5;
 // gap (whole) and the share of them young before and after; the body length of an adult and of a young member, m, the
 // members a herd holds, and the proportions of the first animal; the animals its members are drawn as (the first, the
 // second, the share drawn as the first) and the proportions of the second; the members that walked in over an edge and out
-// over one, and the codes of those edges (`edge_point`).
-const SLOT_TEXELS = 4;
+// over one, and the codes of those edges (`edge_point`); the members killed in the square, the members that hunt in it and the
+// place in the list of kills of the first hunter's kill (web/src/kills.ts).
+const SLOT_TEXELS = 5;
 const SLOT_VEC4S = WINDOW * WINDOW * SLOTS * SLOT_TEXELS;
 struct Herds {
   // The metres into its site cell the draw's corner lies (x, y), the metres a pixel of the target takes (z) and the
@@ -43,6 +44,14 @@ struct Herds {
   slots: array<vec4f, SLOT_VEC4S>,
 }
 @group(0) @binding(3) var<uniform> herds: Herds;
+
+// The kills of the window (web/src/herds.ts `windowOf`): the walkers listed (x) and the kills (y), then the words of each kill: its
+// square of the window, its prey's row in the table and its hunter's (`square | prey << 5 | hunter << 8`), the rank of the prey and of
+// the hunter in the square. The kills listed are those of the slot's hunters: a hunter of rank k in a square holds the kill at
+// `Slot.kill.z` + k.
+const KILLS_MOST = 256;
+struct Kills { head: vec4u, items: array<vec4u, KILLS_MOST> }
+@group(0) @binding(5) var<uniform> kills: Kills;
 
 // The lengths between neighbours in a herd, and how far a member walks from its place in it, in body lengths.
 const HERD_SPACING = 2.5;
@@ -126,16 +135,16 @@ fn site_of(place: HerdPlace) -> vec2i {
   return place.sq * m + vec2i(at % m, at / m);
 }
 
-struct Slot { counts: vec4f, sizes: vec4f, pick: vec4f, shapes: vec2f, walk: vec4f }
+struct Slot { counts: vec4f, sizes: vec4f, pick: vec4f, shapes: vec2f, walk: vec4f, kill: vec4f }
 // Slot `x` of square `sq` (none outside the window).
 fn slot_of(sq: vec2i, x: i32) -> Slot {
   let w = sq - herds.window.xy;
-  if (any(w < vec2i(0)) || any(w >= vec2i(WINDOW))) { return Slot(vec4f(0.0), vec4f(0.0), vec4f(-1.0, -1.0, 1.0, 0.0), vec2f(1.0), vec4f(0.0)); }
+  if (any(w < vec2i(0)) || any(w >= vec2i(WINDOW))) { return Slot(vec4f(0.0), vec4f(0.0), vec4f(-1.0, -1.0, 1.0, 0.0), vec2f(1.0), vec4f(0.0), vec4f(0.0)); }
   let at = ((w.y * WINDOW + w.x) * SLOTS + x) * SLOT_TEXELS;
   let a = herds.slots[at];
   let b = herds.slots[at + 1];
   let c = herds.slots[at + 2];
-  return Slot(a, vec4f(b.xyz, 0.0), c, vec2f(b.w, c.w), herds.slots[at + 3]);
+  return Slot(a, vec4f(b.xyz, 0.0), c, vec2f(b.w, c.w), herds.slots[at + 3], herds.slots[at + 4]);
 }
 
 // What the gap holds of member `rank`'s walk over a cell's edge: `kind` 0 none, 1 it walks in (one of the first that are
@@ -158,6 +167,41 @@ fn walk_of(s: Slot, rank: i32, seed: vec2i) -> Walk {
 
 // Whether the member whose walk is `w` is on its way at share `share` of the gap: it stands before and after.
 fn walking_now(w: Walk, share: f32) -> bool { return w.kind != 0 && share > w.start && share < w.end; }
+
+// A kill's scene, in shares of the gap, each time seeded by the prey's seed (`kill_times`): it starts this far into the gap (least,
+// most) when the hunter leaves its place; the hunter walks to the prey for this long; the prey runs for this long; the hunter
+// eats for this long and walks back for this long. The longest of them from the latest start is under the whole gap.
+const KILL_START = vec2f(0.02, 0.18);
+const KILL_APPROACH = vec2f(0.14, 0.22);
+const KILL_RUN = vec2f(0.05, 0.08);
+const KILL_EAT = vec2f(0.14, 0.22);
+const KILL_BACK = vec2f(0.14, 0.22);
+// The moments of a kill: the hunter leaves, the prey starts to run, the prey is taken, the hunter leaves it, the hunter is home.
+struct KillTimes { start: f32, run: f32, taken: f32, eaten: f32, home: f32 }
+fn kill_times(seed: vec2i) -> KillTimes {
+  var t: KillTimes;
+  t.start = mix(KILL_START.x, KILL_START.y, unit(seed, 51));
+  t.run = t.start + mix(KILL_APPROACH.x, KILL_APPROACH.y, unit(seed, 52));
+  t.taken = t.run + mix(KILL_RUN.x, KILL_RUN.y, unit(seed, 53));
+  t.eaten = t.taken + mix(KILL_EAT.x, KILL_EAT.y, unit(seed, 54));
+  t.home = t.eaten + mix(KILL_BACK.x, KILL_BACK.y, unit(seed, 55));
+  return t;
+}
+
+// Whether member `rank` of slot `s` is a prey that is killed in the gap (the ranks that vanish after those that walk away, web/src/herds.ts),
+// and the kill the hunter of rank `rank` holds (-1: it hunts none).
+fn prey_killed(s: Slot, rank: i32) -> bool {
+  let first = i32(floor(s.counts.y)) + i32(s.walk.y);
+  return rank >= first && rank < first + i32(s.kill.x);
+}
+fn hunter_kill(s: Slot, rank: i32) -> i32 { return select(-1, i32(s.kill.z) + rank, rank < i32(s.kill.y)); }
+
+// The seed of the prey of the kill whose words are `k`: that of a member of its slot (`member_of`), by which the kill's times are drawn.
+fn kill_prey_seed(k: vec4u) -> vec2i {
+  let square = i32(k.x & 31u);
+  let sq = herds.window.xy + vec2i(square % WINDOW, square / WINDOW);
+  return vec2i(i32(lowbias(sq, 70 + i32((k.x >> 5u) & 7u)) & 0x7fffffffu), i32(k.y));
+}
 
 // How far along its way a walker is at share `u` of its walk (x, 0..1) and how fast it goes (y, 1 at its steady pace): it
 // speeds up over the first `WALK_EASE` of its time, walks at one pace, and slows down over the last.
@@ -393,9 +437,15 @@ fn herd_seen(place: HerdPlace, c: vec2i, d: vec2i, loc: vec2f, p: vec2f, e: f32)
     if (j >= h.count) { break; }
     let rank = h.first + j;
     let walk = walk_of(h.s, rank, vec2i(h.sm, rank));
-    // (A member on its way over an edge is drawn by lib/walkers.wgsl.)
+    // (A member on its way over an edge, and a hunter and a prey in the scene of a kill, are drawn by lib/walkers.wgsl.)
     if (walking_now(walk, herds.time.x)) { continue; }
-    let alive = member_alive(h.s.counts.x, h.s.counts.y, rank, herds.time.x, vec2i(h.sm, rank), walk);
+    let hunt = hunter_kill(h.s, rank);
+    if (hunt >= 0 && hunt < i32(kills.head.y)) {
+      let t = kill_times(kill_prey_seed(kills.items[hunt]));
+      if (herds.time.x > t.start && herds.time.x < t.home) { continue; }
+    }
+    var alive = member_alive(h.s.counts.x, h.s.counts.y, rank, herds.time.x, vec2i(h.sm, rank), walk);
+    if (prey_killed(h.s, rank)) { alive = select(0.0, 1.0, herds.time.x <= kill_times(vec2i(h.sm, rank)).run); }
     if (alive <= 0.0) { continue; }
     let m = member_of(h, j, alive);
     if (m.ent < 0) { continue; }

@@ -14,12 +14,18 @@ const wgsl = name => {
 };
 const walkers = readFileSync(new URL('../shaders/walkers.wgsl', import.meta.url), 'utf8');
 const walkersConst = name => +walkers.match(new RegExp(`^const ${name} = (\\d+);`, 'm'))[1];
-const herds = new Function('ANIMALS', `${['data', 'fields', 'earth', 'animal-form', 'herds'].map(plain).join('\n')}\nreturn { WINDOW, SLOTS, SLOT_TEXELS, SITES_SIDE, WALKERS_MOST, WALKER_SQUARE_BITS, WALKER_SLOT_BITS, edgeCode, readTakers, slotTable, windowOf };`)(ANIMALS);
+const herds = new Function('ANIMALS', `${['data', 'fields', 'earth', 'animal-form', 'kills', 'herds'].map(plain).join('\n')}\nreturn { WINDOW, SLOTS, SLOT_TEXELS, SITES_SIDE, WALKERS_MOST, KILLS_MOST, assignKills, WALKER_SQUARE_BITS, WALKER_SLOT_BITS, edgeCode, readTakers, slotTable, windowOf };`)(ANIMALS);
 
 test('the squares, slots and texels of the table are the shader\'s', () => {
   assert.equal(herds.WINDOW, wgsl('WINDOW'));
   assert.equal(herds.SLOTS, wgsl('SLOTS'));
   assert.equal(herds.SLOT_TEXELS, wgsl('SLOT_TEXELS'));
+});
+
+test('the kills\' list is the shader\'s', () => {
+  assert.equal(herds.KILLS_MOST, wgsl('KILLS_MOST'));
+  assert.ok(herds.WINDOW * herds.WINDOW * (herds.KILLS_MOST / herds.WINDOW ** 2 | 0) <= herds.KILLS_MOST);
+  assert.match(shader, new RegExp(`items: array<vec4u, KILLS_MOST>`));
 });
 
 test('the uniform of the takers\' table fits the 16 KB every WebGL2 card holds', () => {
@@ -58,7 +64,7 @@ const texel = (table, x, y, slot, t) => [...table.subarray((((y * SLOTS + slot) 
 test('members that walked over an edge are the first born where they came and the first to die where they left', () => {
   // Cell 1 (square 1,0) lost 4 of 10 members and cell 2 (square 1,1), south of it, gained 5 of 3 to 8; 3.7 landed.
   const a = cell(1, [1, 0, 2, 1], [[2, 10]]), b = cell(2, [1, 1, 2, 2], [[2, 3]]);
-  const table = herds.slotTable([a, b], { cells: [cell(1, [1, 0, 2, 1], [[2, 6]]), cell(2, [1, 1, 2, 2], [[2, 8]])], flows: [{ from: 1, fromSlot: 2, to: 2, toSlot: 2, members: 3.7 }] }, W, H, SLOTS);
+  const table = herds.slotTable([a, b], { cells: [cell(1, [1, 0, 2, 1], [[2, 6]]), cell(2, [1, 1, 2, 2], [[2, 8]])], flows: [{ from: 1, fromSlot: 2, to: 2, toSlot: 2, members: 3.7 }], kills: [] }, W, H, SLOTS, 0).table;
   // North cell: 4 died, 3 of them walked south, by the cell's south edge: code 3 + 4 x its row 1.
   assert.deepEqual(texel(table, 1, 0, 2, 0), [10, 6, 0, 0]);
   assert.deepEqual(texel(table, 1, 0, 2, 3), [0, 3, 0, 7]);
@@ -68,17 +74,17 @@ test('members that walked over an edge are the first born where they came and th
 });
 
 test('no member walks where the world is shown at once, or where the slot did not grow and shrink by the lot', () => {
-  const after = { cells: [cell(1, [1, 0, 2, 1], [[2, 6]]), cell(2, [1, 1, 2, 2], [[2, 8]])], flows: [{ from: 1, fromSlot: 2, to: 2, toSlot: 2, members: 3.7 }] };
-  assert.deepEqual(texel(herds.slotTable(null, after, W, H, SLOTS), 1, 1, 2, 3), [0, 0, 0, 0]);
+  const after = { cells: [cell(1, [1, 0, 2, 1], [[2, 6]]), cell(2, [1, 1, 2, 2], [[2, 8]])], flows: [{ from: 1, fromSlot: 2, to: 2, toSlot: 2, members: 3.7 }], kills: [] };
+  assert.deepEqual(texel(herds.slotTable(null, after, W, H, SLOTS, 0).table, 1, 1, 2, 3), [0, 0, 0, 0]);
   // The lot is larger than the members the slot gained: only those it gained came.
-  const small = herds.slotTable([cell(1, [1, 0, 2, 1], [[2, 10]]), cell(2, [1, 1, 2, 2], [[2, 7]])], after, W, H, SLOTS);
+  const small = herds.slotTable([cell(1, [1, 0, 2, 1], [[2, 10]]), cell(2, [1, 1, 2, 2], [[2, 7]])], after, W, H, SLOTS, 0).table;
   assert.deepEqual(texel(small, 1, 1, 2, 3), [1, 0, 5, 0]);
   assert.deepEqual(texel(small, 1, 0, 2, 3), [0, 3, 0, 7]);
 });
 
 test('a slot that did not exist before, or does not after, walks too: all its members came, or all went', () => {
   const a = cell(1, [1, 0, 2, 1], [[2, 5]]), b = cell(2, [1, 1, 2, 2], [[4, 1]]);
-  const table = herds.slotTable([a, b], { cells: [cell(1, [1, 0, 2, 1], []), cell(2, [1, 1, 2, 2], [[4, 1], [3, 5]])], flows: [{ from: 1, fromSlot: 2, to: 2, toSlot: 3, members: 5 }] }, W, H, SLOTS);
+  const table = herds.slotTable([a, b], { cells: [cell(1, [1, 0, 2, 1], []), cell(2, [1, 1, 2, 2], [[4, 1], [3, 5]])], flows: [{ from: 1, fromSlot: 2, to: 2, toSlot: 3, members: 5 }], kills: [] }, W, H, SLOTS, 0).table;
   assert.deepEqual(texel(table, 1, 0, 2, 3), [0, 5, 0, 7]);
   assert.deepEqual(texel(table, 1, 1, 3, 3), [5, 0, 5, 0]);
 });
@@ -86,7 +92,7 @@ test('a slot that did not exist before, or does not after, walks too: all its me
 test('a cell of several squares splits those that walked as it splits its members, square by square', () => {
   // A cell of 2 x 2 squares gains 6 of 4 to 10; 5 walked in: member r stands in square r mod 4.
   const big = cell(1, [0, 0, 2, 2], [[2, 4]]), far = cell(2, [2, 0, 3, 1], [[2, 9]]);
-  const table = herds.slotTable([big, far], { cells: [cell(1, [0, 0, 2, 2], [[2, 10]]), cell(2, [2, 0, 3, 1], [[2, 9]])], flows: [{ from: 2, fromSlot: 2, to: 1, toSlot: 2, members: 5 }] }, W, H, SLOTS);
+  const table = herds.slotTable([big, far], { cells: [cell(1, [0, 0, 2, 2], [[2, 10]]), cell(2, [2, 0, 3, 1], [[2, 9]])], flows: [{ from: 2, fromSlot: 2, to: 1, toSlot: 2, members: 5 }], kills: [] }, W, H, SLOTS, 0).table;
   const came = [[0, 0], [1, 0], [0, 1], [1, 1]].map(([x, y]) => texel(table, x, y, 2, 3)[0]);
   assert.deepEqual(came, [2, 1, 1, 1]);
   assert.equal(came.reduce((s, n) => s + n, 0), 5);
@@ -96,7 +102,7 @@ test('a cell of several squares splits those that walked as it splits its member
 
 test('the walkers of a window are listed square by square, as many as the list holds, and the rest are left to be born', () => {
   const a = cell(1, [1, 1, 2, 2], [[2, 9000]]), b = cell(2, [1, 2, 2, 3], [[2, 0]]);
-  const table = herds.slotTable([a, b], { cells: [cell(1, [1, 1, 2, 2], [[2, 0]]), cell(2, [1, 2, 2, 3], [[2, 9000]])], flows: [{ from: 1, fromSlot: 2, to: 2, toSlot: 2, members: 9000 }] }, W, H, SLOTS);
+  const table = herds.slotTable([a, b], { cells: [cell(1, [1, 1, 2, 2], [[2, 0]]), cell(2, [1, 2, 2, 3], [[2, 9000]])], flows: [{ from: 1, fromSlot: 2, to: 2, toSlot: 2, members: 9000 }], kills: [] }, W, H, SLOTS, 0);
   const near = herds.windowOf(table, W, H, SLOTS, 0, 0, 3, 3);
   assert.equal(near.count, herds.WALKERS_MOST);
   const row = herds.SLOT_TEXELS * 4;
@@ -130,4 +136,35 @@ test('the site cell of a herd is found back from its square, slot and rank', () 
       assert.deepEqual(siteOf(h >>> 0, m, slot, rank), local);
     }
   }
+});
+
+/** A prey slot and an eater slot of one cell of `q` squares (slot rows 1 and 2), the prey that held `was` and holds `is` members, `out` of those
+ * that vanish walking away; the hunters stand throughout. */
+const killers = (q, [was, is, out], hunters) => [{ row: 1, slot: 1, was, is, out }, { row: 2, slot: 2, was: hunters, is: hunters, out: 0 }];
+const record = members => [{ cell: 9, preySlot: 1, eaterSlot: 2, members }];
+
+test('the members killed are the first that vanish by no walk, each with a hunter of the same square, never rounded up', () => {
+  // 12 prey in 3 squares fell to 4: 8 vanish, 2 of them walked away; 6 hunters (2 in each square) stand.
+  const slots = killers(3, [12, 4, 2], 6);
+  const at = herds.assignKills(9, 3, record(3.0), slots, 0, 99);
+  assert.equal(at.pairs.length, 3);
+  // 4 prey stood in each square: ranks 0 and 1 of the first square stay, rank 0 of the others, and rank 1 of the others walked away, so the
+  // killed are ranks 2 and 3 of each square.
+  for (const k of at.pairs) {
+    assert.ok(k.preyRank >= 2 && k.preyRank < 4, `prey rank ${k.preyRank} of square ${k.square}`);
+    assert.ok(k.hunterRank < 2, 'a hunter of the square');
+  }
+  const ranks = new Set(at.pairs.map(k => `${k.square}:${k.preyRank}`));
+  assert.equal(ranks.size, at.pairs.length, 'no prey is killed twice');
+  // Never more than the members of the record, and a fraction is drawn: over many months its mean is the fraction.
+  let sum = 0;
+  for (let month = 0; month < 400; month++) sum += herds.assignKills(9, 3, record(0.3), slots, month, 99).pairs.length;
+  assert.ok(Math.abs(sum / 400 - 0.3) < 0.08, `a mean of ${sum / 400} kills for 0.3`);
+  assert.equal(herds.assignKills(9, 3, record(3.0), slots, 0, 2).pairs.length, 2, 'no more than the most');
+});
+
+test('no more kills than prey that vanish or hunters that stand', () => {
+  assert.equal(herds.assignKills(9, 3, record(50), killers(3, [12, 4, 2], 6), 0, 99).pairs.length, 6, 'six of the eight that vanish: two walked');
+  assert.equal(herds.assignKills(9, 3, record(50), killers(3, [12, 4, 2], 1), 0, 99).pairs.length, 1, 'one hunter');
+  assert.equal(herds.assignKills(9, 3, record(5), killers(3, [4, 12, 0], 6), 0, 99).pairs.length, 0, 'the slot grew: none vanish');
 });

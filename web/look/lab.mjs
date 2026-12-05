@@ -86,3 +86,37 @@ export async function sheet(page, items, cols) {
   }, { items: items.map(it => ({ label: it.label, png: it.png.toString('base64') })), cols });
   return Buffer.from(b64, 'base64');
 }
+
+/** A pixel changed from one picture to another where its largest channel differs by more than this of 255. */
+const CHANGED = 6;
+
+/** A picture (PNG bytes) of what changed from `base` to `shot` (two pictures of one view): the pixels whose largest channel differs by more
+ * than `CHANGED` of 255 painted magenta over `base` dimmed to a third, the others as `base` dims. With `base` the view drawn without a layer,
+ * it shows that layer alone. */
+export async function changed(page, shot, base) {
+  const b64 = await page.evaluate(async ({ a, b, CHANGED }) => {
+    const read = async s => { const i = new Image(); i.src = `data:image/png;base64,${s}`; await i.decode(); const c = new OffscreenCanvas(i.width, i.height), g = c.getContext('2d'); g.drawImage(i, 0, 0); return g.getImageData(0, 0, i.width, i.height); };
+    const p = await read(a), q = await read(b), out = new ImageData(p.width, p.height);
+    for (let k = 0; k < p.data.length; k += 4) {
+      const most = Math.max(Math.abs(p.data[k] - q.data[k]), Math.abs(p.data[k + 1] - q.data[k + 1]), Math.abs(p.data[k + 2] - q.data[k + 2]));
+      const hit = most > CHANGED;
+      for (let c = 0; c < 3; c++) out.data[k + c] = hit ? (c === 1 ? 0 : 255) : q.data[k + c] / 3;
+      out.data[k + 3] = 255;
+    }
+    const c = document.getElementById('c'); c.width = p.width; c.height = p.height;
+    c.getContext('2d').putImageData(out, 0, 0);
+    return c.toDataURL('image/png').split(',')[1];
+  }, { a: shot.toString('base64'), b: base.toString('base64'), CHANGED });
+  return Buffer.from(b64, 'base64');
+}
+
+/** The share of the pixels of two pictures of one view that differ (by more than `CHANGED`), %. */
+export async function changedShare(page, shot, base) {
+  return page.evaluate(async ({ a, b, CHANGED }) => {
+    const read = async s => { const i = new Image(); i.src = `data:image/png;base64,${s}`; await i.decode(); const c = new OffscreenCanvas(i.width, i.height), g = c.getContext('2d'); g.drawImage(i, 0, 0); return g.getImageData(0, 0, i.width, i.height).data; };
+    const p = await read(a), q = await read(b);
+    let n = 0;
+    for (let k = 0; k < p.length; k += 4) n += Math.max(Math.abs(p[k] - q[k]), Math.abs(p[k + 1] - q[k + 1]), Math.abs(p[k + 2] - q[k + 2])) > CHANGED;
+    return +(100 * n / (p.length / 4)).toFixed(3);
+  }, { a: shot.toString('base64'), b: base.toString('base64'), CHANGED });
+}

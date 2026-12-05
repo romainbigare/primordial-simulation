@@ -3,11 +3,12 @@ import { readFileSync, writeFileSync, mkdirSync, existsSync } from 'node:fs';
 import { join, resolve, basename } from 'node:path';
 import { execFileSync } from 'node:child_process';
 import * as P from './page.mjs';
-import { lab, numbers, same, sheet, MIDDLE } from './lab.mjs';
+import { lab, numbers, same, sheet, changed, changedShare, MIDDLE } from './lab.mjs';
 import { worlds, dates } from './worlds.mjs';
 import { maskShaders } from './mask.mjs';
 import { PASSES, costShaders, counts } from './cost.mjs';
 import { kinds, marks, persist } from './read.mjs';
+import { killsOf } from './kills.mjs';
 
 const SCENES = JSON.parse(readFileSync(new URL('./scenes.json', import.meta.url), 'utf8'));
 /** The map's side by default, css pixels: small, as a picture is drawn in software here. */
@@ -290,8 +291,78 @@ async function anim(out) {
   }
 }
 
-const COMMANDS = { set, compare, shot, sheet: sheetCmd, years, cost, between, times: out => times(out), anim };
-if (!COMMANDS[cmd]) { say('usage: npm run look -- set|compare|shot|sheet|years|cost|between|times|anim ... (web/look/README.md)'); process.exit(2); }
+/** The frames of a kill's film, the share of the month the film runs over (the scene lasts under it: herd_marks.wgsl `kill_times`) and
+ * the months played to find kills at most. */
+/** The middle of the hunters world (squares: its size is 32), where the first close view is taken. */
+const KILL_MIDDLE = 16;
+/** The longest wait for the page to make the month's table of kills, ms (a frame takes up to a minute in software). */
+const KILL_TABLE_MS = 300000;
+/** The longest wait for one picture of the film to be whole, ms (a view full of animals in software). */
+const KILL_SETTLE_MS = 900000;
+const KILL_FRAMES = 25, KILL_FILM = [0, 0.96], KILL_MONTHS_MOST = 6;
+
+/** `kills OUT [--frames 25]`: on the hunters world, the animals of the kills of one month. `OUT/hunters_0.1.png`: a small and a large hunter and
+ * a small and a large plant-eater side by side at 0.1 m/px; `OUT/kill_0.1.gif` and `OUT/kill_1m.gif`: one kill, the camera still, `--frames`
+ * frames through the month; each frame over a row of the animals alone (the pixels the animals change, magenta). Prints the ms a live
+ * frame takes with and without the kills on screen. */
+async function kills(out) {
+  const t0 = Date.now(), { world } = { world: SCENES.worlds.hunters }, at = worlds('hunters', world, dates(world))[world.at], s = await start();
+  mkdirSync(out, { recursive: true });
+  const page = await P.open(s.browser, s.url, 'site', at, { px, scale }), n = +(flags.frames ?? KILL_FRAMES);
+  const at0 = [KILL_MIDDLE, KILL_MIDDLE];
+  let list = [];
+  for (let m = 0; m < KILL_MONTHS_MOST && !list.length; m++) {
+    await P.between(page, 1);
+    await P.look(page, { x: at0[0], y: at0[1], mpp: 0.1, share: 1 });
+    await page.waitForFunction(() => { const c = window.__ew.creatures; return c.table && !c.due; }, null, { timeout: KILL_TABLE_MS, polling: 500 });
+    list = await killsOf(page);
+  }
+  if (!list.length) throw new Error(`no kill on the page in ${KILL_MONTHS_MOST} months`);
+  say(`${list.length} kills on the page; nearest: ${list[0].hunterKind} -> ${list[0].preyKind}, ${list[0].apart.toFixed(0)} m apart`);
+  const shotAt = async (x, y, mpp, share) => { await P.look(page, { x, y, mpp, share }); await P.settle(page, KILL_SETTLE_MS); return (await P.shot(page)).png; };
+  // The kinds side by side: the smallest and largest hunter and prey, each at its herd's home.
+  const by = (key, k) => k[key].len, small = key => list.reduce((a, b) => (by(key, b) < by(key, a) ? b : a)), large = key => list.reduce((a, b) => (by(key, b) > by(key, a) ? b : a));
+  const panels = [['hunter', small('hunter'), 'hunterAt', 'hunterKind'], ['hunter', large('hunter'), 'hunterAt', 'hunterKind'], ['prey', small('prey'), 'preyAt', 'preyKind'], ['prey', large('prey'), 'preyAt', 'preyKind']];
+  const items = [];
+  for (const [role, k, where, kind] of panels) items.push({ label: `${role === 'hunter' ? 'hunter' : 'plant-eater'}: ${k[kind]}`, png: await shotAt(k[where][0], k[where][1], 0.1, 0) });
+  writeFileSync(join(out, 'hunters_0.1.png'), await sheet(s.lab, items, 4));
+  // The film of the nearest kill: the camera on the prey (0.1 m/px) or the middle of the two (1 m/px).
+  const k = list[0], cams = { '0.1': [0.1, k.preyAt], '1m': [1, [(k.preyAt[0] + k.hunterAt[0]) / 2, (k.preyAt[1] + k.hunterAt[1]) / 2]] };
+  for (const [name, [mpp, [x, y]]] of Object.entries(cams)) {
+    const rows = [], files = [];
+    for (let i = 0; i < n; i++) {
+      const share = KILL_FILM[0] + (KILL_FILM[1] - KILL_FILM[0]) * i / (n - 1);
+      const png = await shotAt(x, y, mpp, share);
+      await page.evaluate(() => { const c = window.__ew.creatures; window.__ew.__land = c.land; c.land = null; window.__ew.map.invalidate(); });
+      const base = await shotAt(x, y, mpp, share);
+      await page.evaluate(() => { window.__ew.creatures.land = window.__ew.__land; window.__ew.map.invalidate(); });
+      const alone = await changed(s.lab, png, base);
+      const file = join(out, 'frames', `kill_${name}_${String(i).padStart(2, '0')}.png`);
+      mkdirSync(join(out, 'frames'), { recursive: true });
+      writeFileSync(file, await sheet(s.lab, [{ label: `${k.hunterKind} hunts ${k.preyKind}, ${mpp} m/px, share ${share.toFixed(2)}`, png }, { label: `animals only, ${(await changedShare(s.lab, png, base))}% of pixels`, png: alone }], 1));
+      files.push(file);
+    }
+    const dt = 0.2, list2 = join(out, `kill_${name}.txt`);
+    writeFileSync(list2, files.map(f => `file '${f}'\nduration ${dt}`).join('\n') + `\nfile '${files[files.length - 1]}'\n`);
+    execFileSync('ffmpeg', ['-y', '-v', 'error', '-f', 'concat', '-safe', '0', '-i', list2, '-vf', 'split[a][b];[a]palettegen[p];[b][p]paletteuse', '-loop', '0', join(out, `kill_${name}.gif`)]);
+    say(`${join(out, `kill_${name}.gif`)} (${n} frames)`);
+  }
+  // The cost: ms a live frame takes with the kills on screen and with them out of the table, the same view and share.
+  const cost = async () => page.evaluate(async () => {
+    const e = window.__ew, N = 20; const t = []; for (let i = 0; i < N; i++) { e.map.invalidate(); const a = performance.now(); await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r))); t.push(performance.now() - a); }
+    t.sort((a, b) => a - b); return t[N >> 1];
+  });
+  await P.look(page, { x: k.preyAt[0], y: k.preyAt[1], mpp: 0.1, share: 0.5 });
+  const withKills = await cost();
+  await page.evaluate(() => { const t = window.__ew.creatures.table; window.__ew.__kills = t.kills; t.kills = new Map(); });
+  const without = await cost();
+  say(`ms a frame, median of 20: ${withKills.toFixed(0)} with kills on screen, ${without.toFixed(0)} without (software GL)`);
+  say(`${page.errors.length} page errors; ${secs(t0)}; ${out}`);
+  await s.stop();
+}
+
+const COMMANDS = { kills, set, compare, shot, sheet: sheetCmd, years, cost, between, times: out => times(out), anim };
+if (!COMMANDS[cmd]) { say('usage: npm run look -- set|compare|shot|sheet|years|cost|between|times|anim|kills ... (web/look/README.md)'); process.exit(2); }
 // (npm runs the tool in web/: paths are read from where the command was typed, `INIT_CWD`.)
 const here = process.env.INIT_CWD ?? process.cwd();
 await COMMANDS[cmd](...words.map((w, i) => (cmd === 'sheet' && i === 1 ? w : resolve(here, w))));

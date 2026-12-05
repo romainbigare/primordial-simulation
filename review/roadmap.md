@@ -371,7 +371,7 @@ with a place inside a cell, a memory and what it holds. The passage keeps exact 
 each number: a member leaves a slot with its exact share of the slot's matter and heat and joins again by sums
 (section 6). The contract already lets a single agent be one more taker beside the field.
 
-### 5.8 For the page: the walk (the walk built; the points after it not)
+### 5.8 For the page: the walk and the kills (both built; the points after them not)
 
 `tape::herds` sends each cell's members per slot, and the page splits them evenly over the cell's squares
 (`web/src/herds.ts` `split`). A slot that walks to the next cell crosses the edge between two frames as walkers
@@ -381,6 +381,7 @@ from a snapshot has no flows until the page steps a month; its walk shows as dea
 - **The flows.** `tape::herds` sends, per slot, the members it sent to each cell in the last month (from, to, kind,
   members): the lots `fauna::land` lands. The page walks that share of the herd across the edge between the frames,
   in place of a death and a birth. Its record grows at the end, so the reader that skips `slot_words` keeps working.
+- **The kills.** The core counts the members each eater slot took from each prey slot of a cell (`TakerKill`); `tape::herds` sends them after the flows. The page draws a scene for each whole member of them: the hunter (a slot that takes prey is drawn as a hunter) walks to the prey, the prey runs a short way and is gone at the kill, the hunter eats and walks back, on the page's one clock, by the walkers' pass. The killed are the ranks that vanish from the prey slot. Not built: hiding in cover and fear; a kill where the prey slot grows in the month; a hunter from outside the square of the prey.
 - **One clock.** The walk between frames reads the page's one clock between frames (`between.ts`), as births do.
 - **Where in the cell.** Herds stand by what the kind senses inside its cell (forage it reaches, liquid), as the core
   reads it, not spread evenly over the squares: the place inside a cell is one function the core and the page both
