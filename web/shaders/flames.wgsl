@@ -1,4 +1,4 @@
-// uses: draw.wgsl ragged.wgsl water.wgsl style.wgsl land.wgsl between.wgsl rock.wgsl fire.wgsl smoke.wgsl flame.wgsl
+// uses: draw.wgsl ragged.wgsl water.wgsl style.wgsl land.wgsl between.wgsl rock.wgsl fire.wgsl smoke.wgsl flame.wgsl live_depth.wgsl trees_read.wgsl
 // The fires burning this month over the live map, over its plants (web/src/fire.ts; drawn only over the squares they
 // burn and the smoke's reach): the glow of the burning ground, the flames along the front of each burning patch (the
 // outer edge of the square's burnt share, fire.wgsl `under_share`) and of a burn of god mode as it grows (fire.wgsl
@@ -218,7 +218,7 @@ struct BurnLine { b: BurnAt, line: Line }
 fn burn_line(at: vec2f, blur_m: f32, e: f32, fine: bool) -> BurnLine {
   let s = max(e, blur_m);
   let b = burn_at(at, s);
-  var g = vec2f(dpdx(b.inside), dpdy(b.inside)) / e;
+  var g = vec2f(dpdx(b.inside), rows_down() * dpdy(b.inside)) / e;
   if (fine && e < STENCIL_E && b.live > 0.0) {
     let h = STENCIL_STEP * s;
     g = vec2f(burn_at(at + vec2f(h, 0.0), s).inside - b.inside, burn_at(at + vec2f(0.0, h), s).inside - b.inside) / h;
@@ -241,16 +241,16 @@ fn burn_line(at: vec2f, blur_m: f32, e: f32, fine: bool) -> BurnLine {
   let b = burn.b;
   let b_line = burn.line;
   let r = burn_rank(at, max(e, FRONT_SMOOTH * f.length));
-  let rank_line = line_of(burnt_level(f.rest, at) - r.x, -vec2f(dpdx(r.x), dpdy(r.x)) / e);
+  let rank_line = line_of(burnt_level(f.rest, at) - r.x, -vec2f(dpdx(r.x), rows_down() * dpdy(r.x)) / e);
   // (The columns of smoke rise from the fires seen over their whole height.)
   let wide = COLUMN_SMOOTH * SMOKE_Z.y;
   let b_column_line = burn_line(at, wide * longest, e, false).line;
   let r_column = burn_rank(at, max(e, wide * f.length));
-  let rank_column = line_of(burnt_level(f.rest, at) - r_column.x, -vec2f(dpdx(r_column.x), dpdy(r_column.x)) / e);
+  let rank_column = line_of(burnt_level(f.rest, at) - r_column.x, -vec2f(dpdx(r_column.x), rows_down() * dpdy(r_column.x)) / e);
   // The fronts inside the burning share (`SWEEP`): how far behind the last front the point lies, as a share of the way
   // between two, and in metres.
   let sweep = (0.5 + 0.5 * ragged(at, max(e, FRONT_SMOOTH * f.length), SWEEP_M, SWEEP_OCTAVES, 17)) * SWEEP_LEVELS - time / SWEEP_S;
-  let sweep_line = line_of(1.0 - fract(sweep), -vec2f(dpdx(sweep), dpdy(sweep)) / e);
+  let sweep_line = line_of(1.0 - fract(sweep), -vec2f(dpdx(sweep), rows_down() * dpdy(sweep)) / e);
   let dry = dry_at(at);
   var light = vec4f(0.0);
   var plume = vec4f(0.0);
@@ -325,7 +325,9 @@ fn burn_line(at: vec2f, blur_m: f32, e: f32, fine: bool) -> BurnLine {
   // Light the flames give, dimmed by the smoke far over them, over the map and the smoke as far as it outshines them
   // (`FLAME_COVER` of its brightest channel: a flame hides what is behind it): the flames stand in front of the smoke
   // that rises from them.
-  let lit = light.rgb * (1.0 - 0.7 * a);
+  // (The trees in front of the flames' feet hide them, and the fire on the ground under a crown, not the smoke above.)
+  let seen = 1.0 - trees_hide(trees_at(v.px), tongue_feet.y / max(tongue_feet.x, 1e-9));
+  let lit = seen * light.rgb * (1.0 - 0.7 * a);
   let shine = min(FLAME_COVER * max(lit.r, max(lit.g, lit.b)), 1.0);
   return vec4f(lit + (1.0 - shine) * smoke_over.rgb, shine + (1.0 - shine) * smoke_over.a) * draw.alpha;
 }

@@ -74,6 +74,9 @@ bare ground, a thin dry sward, a patch of young shrubs and trees on bare dry gro
 open woodland; its cost views are 1, 0.1 and 0.02 m a pixel. No round stamp, no step
 and no crisp outline may show in it at any view.
 
+The scene set `fire` stands on the world `fire` (the run of seed 1 stopped at year 54.67, two months stepped): a fire front
+with trees standing before it, viewed at 2 and 0.3 m a pixel. It shows the flames drawn live behind the trees' depth.
+
 The scene set `card` stands on the test card (`ew card`, `worldgen/src/testkit/card.rs`): an island of 12 x 10
 squares whose block of 6 x 4 squares from square 3, 3 is set by hand, each square a kind of stand or ground the map
 draws (a tall closed stand of four size groups, an open stand over a sward, a young dense stand near 4 m, tall soft

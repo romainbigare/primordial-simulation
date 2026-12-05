@@ -1,7 +1,8 @@
 //! The page's shaders, written in WGSL (`web/shaders/`), checked and translated for the map's renderer
 //! (`web/src/gpu.ts`, `gpu-webgl2.ts`): WebGL2 reads the GLSL ES 3.00 that naga (the shader translator of the wgpu
 //! project) writes from it. A program is `web/shaders/<name>.wgsl` with the files of `web/shaders/lib/` its first
-//! line names (`// uses: a.wgsl b.wgsl`) before it, and the entry points `vs` and `fs`. Every program starts with
+//! line names (`// uses: a.wgsl b.wgsl`) before it, and the entry points `vs` and `fs` (`vs`: that of `lib/quad.wgsl` unless
+//! the program's own text holds one). Every program starts with
 //! `const LEAST_E` (draw.wgsl): the least metres a pixel takes in its draws, 0. A program with a line that names more
 //! of them (`// least metres a pixel: 1 3`) is made once more for each, so the detail that cannot show at those sizes
 //! of a pixel is compiled out of it (draw.wgsl `shows_at`); those differ from it in that constant alone, which the page
@@ -24,6 +25,11 @@ const USES: &str = "// uses:";
 const LEAST: &str = "// least metres a pixel:";
 const LEAST_START: &str = "// least";
 
+/// The file of `lib/` that holds the vertex stage of a program that fills the draw's rectangle: put after the files a program
+/// uses, for each whose own text holds no vertex stage (a line that starts with `VERTEX`).
+const QUAD: &str = "quad.wgsl";
+const VERTEX: &str = "@vertex";
+
 /// The program in `dir` named `name` for draws whose pixels take at least `least` metres: its own text with the files
 /// of `lib/` it uses before it, after `LEAST_E`. Its first line must name them (`USES`), and no other line may.
 fn source(dir: &Path, name: &str, least: f32) -> Result<String, String> {
@@ -35,6 +41,10 @@ fn source(dir: &Path, name: &str, least: f32) -> Result<String, String> {
     let mut text = format!("const LEAST_E: f32 = {least:?};\n");
     for lib in uses.split_whitespace() {
         text += &fs::read_to_string(dir.join("lib").join(lib)).map_err(|e| format!("{name}: {lib}: {e}"))?;
+        text.push('\n');
+    }
+    if !own.lines().any(|l| l.starts_with(VERTEX)) {
+        text += &fs::read_to_string(dir.join("lib").join(QUAD)).map_err(|e| format!("{name}: {QUAD}: {e}"))?;
         text.push('\n');
     }
     Ok(text + &own)

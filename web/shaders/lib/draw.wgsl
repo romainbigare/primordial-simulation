@@ -1,6 +1,6 @@
 // A draw of the map's renderer (web/src/gpu/): a rectangle of the target filled by a program's fragment stage. Every
-// program reads it at binding 0 and has this vertex stage: four corners as a triangle strip. With the helpers every
-// program may use.
+// program reads it at binding 0 and has the vertex stage of lib/quad.wgsl (web/shade adds it) unless its own text has
+// one. With the helpers every program may use.
 
 struct Draw {
   // The target's size, px; the sign of its rows (-1 where the back end keeps a target's rows bottom up, WebGL2 drawing
@@ -18,21 +18,16 @@ struct Draw {
 // the marks' kinds) took it minutes on a phone, holding back every frame behind it.
 fn rolled(n: i32) -> i32 { return n + min(i32(draw.size.x), 0); }
 
+// The sign that turns a screen derivative (`dpdy`) into the change down the target's rows: the card counts the rows of
+// the canvas upwards and a texture's (kept with `flip` -1) downwards, so `rows_down() * dpdy(x)` is the change of `x`
+// from one row of the target to the next below it, whichever target is drawn on.
+fn rows_down() -> f32 { return -draw.flip; }
+
 struct Varying {
   @builtin(position) pos: vec4f,
   // The point of the source, uv, and of the target, px from its top-left corner.
   @location(0) uv: vec2f,
   @location(1) px: vec2f,
-}
-
-@vertex fn vs(@builtin(vertex_index) i: u32) -> Varying {
-  let corner = vec2f(f32(i & 1u), f32(i >> 1u));
-  let px = draw.rect.xy + corner * draw.rect.zw;
-  var v: Varying;
-  v.pos = vec4f(2.0 * px.x / draw.size.x - 1.0, (1.0 - 2.0 * px.y / draw.size.y) * draw.flip, 0.0, 1.0);
-  v.uv = mix(draw.src.xy, draw.src.zw, corner);
-  v.px = px;
-  return v;
 }
 
 const PI = 3.14159265;

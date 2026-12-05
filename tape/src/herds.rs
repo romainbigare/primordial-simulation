@@ -8,6 +8,10 @@
 //! of the band of heights it searches (`fauna::REACH`, log10 m), the body temperature it keeps (`fauna::KEEP`, K), the
 //! insulation of its coat (`fauna::COAT`, a share of `Physics::r_coat`) and the capacity of its gut to split walls
 //! (`fauna::ENZYME`, log10 mol per kg living per s).
+//!
+//! After the cells, the lots that landed in another cell in the last month (`fauna::land`): `u32` their number, then for
+//! each `u32` the cell they left, `u32` the slot they left, `u32` the cell they joined, `u32` the slot they joined and
+//! `f32` their members. A reader that stops after the cells does not see them.
 
 use pcore::fauna::{self, COAT, ENZYME, KEEP, REACH};
 use pcore::life::Parts;
@@ -17,6 +21,8 @@ use pcore::World;
 pub const CELL_WORDS: usize = 6;
 /// Words a slot's record holds.
 pub const SLOT_WORDS: usize = 10;
+/// Words a landed lot's record holds.
+pub const FLOW_WORDS: usize = 5;
 
 /// The takers of every cell of world `w` that holds any, cell by cell in their order (the module's list); empty where
 /// life has no parts to make a body of.
@@ -39,6 +45,11 @@ pub fn herds(w: &World) -> Vec<u8> {
             [f.n[x], f.n[fauna::FS + x], each(x), each(fauna::FS + x)].iter().for_each(|&v| out.f32(v));
             [REACH, KEEP, COAT, ENZYME].iter().for_each(|&g| out.f32(f.genes[x][g] as f64));
         }
+    }
+    out.u32(w.counts.taker_flows.len() as u32);
+    for t in &w.counts.taker_flows {
+        [t.from, t.from_slot, t.to, t.to_slot].iter().for_each(|&v| out.u32(v));
+        out.f32(t.members);
     }
     out.0
 }

@@ -120,7 +120,11 @@ export async function reopen(page, url) {
 
 /** The longest wait for a picture to be whole, ms: the first picture of a page makes its programs (about 1.5 min with
  * llvmpipe), and a fine view over forest draws in tiles. */
-const SETTLE_MOST_MS = 300000;
+const SETTLE_MOST_MS = 900000;
+
+/** The longest wait for the screenshot itself, ms: a card that draws a frame of a fine view in a minute leaves the page's
+ * compositor no time for it. */
+const SHOT_MOST_MS = 180000;
 
 /** Wait until the picture is whole: no tile and no detail to come, no frame due, the sharp picture drawn; the ms
  * waited, or -1. */
@@ -158,12 +162,15 @@ export async function beatAt(page, real, share = 1) {
   throw new Error(`the light pass of the water drew no picture at ${real} s`);
 }
 
+/** The speed a step plays at, months a second: slow, so the page pauses long before the core posts one month more. */
+const STEP_MONTHS_PER_S = 0.05;
+
 /** Play the world in `page` until `months` months have passed, then pause: what the core counts only as it steps and
  * does not save (a month's load in the channels, its plumes) is then drawn. */
 export async function step(page, months) {
-  const at = await page.evaluate(() => { const e = window.__ew, f = e.world.meta.frames[0]; e.setSpeed(1); e.togglePlay(); return f.year * 360 + f.day; });
-  await page.waitForFunction(([at, months]) => { const f = window.__ew.world.meta.frames[0]; return f.year * 360 + f.day >= at + 30 * months; }, [at, months], { timeout: 600000, polling: 100 });
-  await page.evaluate(() => window.__ew.togglePlay());
+  const at = await page.evaluate(rate => { const e = window.__ew; e.setSpeed(rate); e.togglePlay(); return e.world.meta.frames[0].day; }, STEP_MONTHS_PER_S);
+  await page.waitForFunction(([at, months]) => window.__ew.world.meta.frames[0].day >= at + 30 * months, [at, months], { timeout: 600000, polling: 100 });
+  await page.evaluate(() => { window.__ew.togglePlay(); window.__ew.setSpeed(1); });
   await sleep(1000);
 }
 
@@ -210,7 +217,7 @@ export async function shot(page, out = null) {
   const waited = await settle(page);
   if (waited < 0) throw new Error(`the picture was not whole after ${SETTLE_MOST_MS / 1000} s: not taken${out ? ` (${out})` : ''}`);
   await page.mouse.move(2, 2);
-  const png = await (await page.$('#map')).screenshot();
+  const png = await (await page.$('#map')).screenshot({ timeout: SHOT_MOST_MS });
   if (out) { mkdirSync(dirname(out), { recursive: true }); writeFileSync(out, png); }
   return { png, waited };
 }

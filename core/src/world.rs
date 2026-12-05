@@ -29,6 +29,9 @@ pub struct Counters {
     /// the cells (`fauna::hop`) times the distance, kg m
     #[serde(skip)]
     pub takers_moved: [f64; 2],
+    /// The takers that landed alive in another cell in the last month, lot by lot in the order they landed (`fauna::land`)
+    #[serde(skip)]
+    pub taker_flows: Vec<crate::fauna::TakerFlow>,
     /// What the cover of a cell built in a month, kg of dry matter (cell, kg), until its month ends (`cover::landed`)
     #[serde(skip)]
     pub grown: Vec<(u32, f64)>,
@@ -97,7 +100,7 @@ impl Counters {
     /// The counts `c` of a chunk are added (`World::take_chunks`), and start again. Every field is named, so a new one
     /// cannot be left out.
     pub(crate) fn add(&mut self, c: &mut Counters) {
-        let Counters { clamped_heat, rounded, cover_lost, cover_budget, seeds, takers_died, takers_moved, grown, grown_year, grown_last, ran, ran_month, flamed, flame_month, burnt_months, burnt_age, burnt_last, flame, flame_air, edges, edge_liquid, load_month, plumes, flood, storm, storm_at, load } = std::mem::take(c);
+        let Counters { clamped_heat, rounded, cover_lost, cover_budget, seeds, takers_died, takers_moved, taker_flows, grown, grown_year, grown_last, ran, ran_month, flamed, flame_month, burnt_months, burnt_age, burnt_last, flame, flame_air, edges, edge_liquid, load_month, plumes, flood, storm, storm_at, load } = std::mem::take(c);
         self.clamped_heat += clamped_heat;
         self.add_rounded(rounded);
         self.cover_lost.iter_mut().zip(cover_lost).for_each(|(a, b)| *a += b);
@@ -109,6 +112,7 @@ impl Counters {
         self.ran.extend(ran);
         // (A chunk's counts hold no year: the world's are its own.)
         debug_assert!(grown_year.is_empty() && grown_last.is_empty() && ran_month.is_empty() && flame_month.is_empty() && burnt_months.is_empty() && burnt_age.is_empty() && burnt_last.is_empty(), "a chunk counted a year");
+        debug_assert!(taker_flows.is_empty(), "a chunk landed takers");
         debug_assert!(load_month.is_empty() && plumes.is_empty() && flood.is_empty() && storm.is_empty() && storm_at == 0, "a chunk counted the month's load");
         self.flamed.extend(flamed);
         self.flame.iter_mut().zip(flame).for_each(|(a, b)| *a += b);

@@ -134,8 +134,6 @@ fn dense_cover(s: i32, a: f32, dense: f32, px: f32) -> f32 {
   if (s >= TREES) { return d; }
   return mix(d, smoothstep(0.5 - TREE_EDGE, 0.5 + TREE_EDGE, d), ease(SHARP_PX.x, SHARP_PX.y, px));
 }
-// The share of `dense` layers of a texel's cover `a` that a ray meets.
-fn layered_cover(a: f32, dense: f32) -> f32 { return 1.0 - pow(1.0 - min(a, 1.0), dense); }
 
 // A clump's sprites at a pixel gathered front to back are taken as covering it from this much cover on (the ones behind
 // are not read).
@@ -201,43 +199,6 @@ fn model_plant(q: Plant, fit: ModelFit, p: vec2f, e: f32, snow: f32) -> vec4f {
   return vec4f(seen_in_liquid(rgb, q.wades, model_height_m(s, uv, e / w, up, h), e / MAP_VIEW.y), a + under);
 }
 
-// A thing standing up from its foot (a plant, a dead tree) casts its sprite on the ground away from the sun
-// (south-east): each of its texels over its foot, at a height on it, laid `MODEL_SHADOW_RUN` (draw.wgsl) of that height
-// south and as far east, and across the light's way as far as it lies across the sprite. A crown and a stem are round,
-// so the sun meets them as wide as the map sees them: the shadow is the sprite's whole width across the light, not the
-// narrower shadow of a flat card facing south. A pixel looks for a mark no farther than its lattice's reach `side` m east
-// and south of the mark's foot (cover.wgsl `lattice`, mark.wgsl `mark_box`): a shadow that would reach farther is drawn
-// smaller, all of it by one factor, so it is never cut by a straight line. The cast of a thing `h` m tall and `w` m
-// wide, its top leaning `top` m east: how long it lies south, how wide, and how far east its top lies, m.
-struct Cast { long: f32, w: f32, top: f32 }
-fn cast_of(h: f32, w: f32, top: f32, side: f32) -> Cast {
-  let long = MODEL_SHADOW_RUN * h;
-  let k = min(1.0, side / max(cast_reach(Cast(long, w, top)).x, 1e-6));
-  return Cast(k * long, k * w, k * top);
-}
-
-// The light's way runs north-west to south-east: a ground point lies (east - south) times this across it from a cast's
-// axis, and half a cast's width across it reaches half this of its width east and south (1 / sqrt 2).
-const ACROSS_LIGHT = 0.70711;
-// How far cast `c` reaches east and south of its foot, m.
-fn cast_reach(c: Cast) -> vec2f {
-  let side = c.long + 0.5 * ACROSS_LIGHT * c.w;
-  return vec2f(side + max(c.top, 0.0), side);
-}
-
-// A stem stands round on the ground: its shadow starts across its whole base, and the base is read `BASE_ROW` of the
-// sprite's height over its foot (the lowest rows of a sprite are the near rim of its stem's foot, narrower than the stem).
-const BASE_ROW = 0.03;
-
-// Where the ground point v (m from the foot, east and south) lies on the sprite cast `c` lays (uv: across, and down, 1
-// at the sprite's bottom; its foot `foot` of its height over that), its base read as the stem just over it (`BASE_ROW`);
-// out of 0..1 where the cast does not reach.
-fn cast_uv(c: Cast, v: vec2f, foot: f32) -> vec2f {
-  let up = v.y / max(c.long, 1e-6);
-  if (up < 0.0 || up > 1.0) { return vec2f(-1.0); }
-  return vec2f(ACROSS_LIGHT * (v.x - v.y - c.top * up) / c.w + 0.5, min((1.0 - foot) * (1.0 - up), 1.0 - foot - BASE_ROW));
-}
-
 // Where a stem meets the ground, the sky's light is shut out on every side but one: the ground under and about its foot
 // is darker than its cast shadow (ambient occlusion): `CONTACT_SHADE` dark under the stem's round base, the ground point
 // `v` m from its foot, fading out from half the stem's reach `most` m to it.
@@ -263,7 +224,7 @@ const STEM_REACH = 0.03;
 // keeps its own shape. Each pair: for a small crown, `SMALL_CROWN_M` wide and narrower, and for a big one,
 // `BIG_CROWN_M` and wider; between them as `crown_big`.
 const SHADOW_BLUR = 0.03;
-const SHADOW_SOFT = vec2f(0.08, 0.2); const SHADOW_LAYERS = vec2f(2.0, 3.0); const SHADOW_WIDE = vec2f(1.0, 1.5);
+const SHADOW_SOFT = vec2f(0.08, 0.2); const SHADOW_WIDE = vec2f(1.0, 1.5);
 const SMALL_CROWN_M = 3.0; const BIG_CROWN_M = 8.0;
 // How big a crown `w` m wide is, 0 (small) to 1 (big).
 fn crown_big(w: f32) -> f32 { return smoothstep(SMALL_CROWN_M, BIG_CROWN_M, w); }

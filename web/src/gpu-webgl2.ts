@@ -159,7 +159,7 @@ class WebGl2 implements Back {
           gl.bindSampler(u.unit, this.samplers[u.sampler === null ? 'texel' : d.binds[u.sampler] as Sampler]);
         }
         if (blend) { gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA); } else gl.disable(gl.BLEND);
-        gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+        if (d.instances === undefined) gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4); else gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, d.instances);
       },
       end: () => {},
     };

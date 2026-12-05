@@ -19,12 +19,13 @@ const COLOUR = `vec4f(vec3f(n_reads / ${READ_STEP}.0, n_noise, n_photo) / 255.0,
 const READ = /\btexture(?:Sample\w*|Load)\(/g;
 const LAND_OUT = '  return vec4f(clamp(rgb / 255.0, vec3f(0.0), vec3f(1.0)) * draw.alpha, draw.alpha);';
 const FLAMES_OUT = '  return vec4f(lit + (1.0 - shine) * smoke_over.rgb, shine + (1.0 - shine) * smoke_over.a) * draw.alpha;';
-const MARKS_OUT = '@fragment fn fs(v: Varying) -> @location(0) vec4f { return marks_over(v); }';
+const MARKS_OUT = '  let colour = marks_over(v);';
+const ANIMALS_OUT = '{ return animals_over(v); }';
 
 /** The counted programs: `ground`, the ground's, or `marks`, the marks'. */
 export const PASSES = {
-  ground: { land: `  return ${COLOUR};`, marks: '@fragment fn fs(v: Varying) -> @location(0) vec4f { return vec4f(0.0); }' },
-  marks: { land: '  return vec4f(0.0, 0.0, 0.0, 1.0);', marks: `@fragment fn fs(v: Varying) -> @location(0) vec4f { _ = marks_over(v); return ${COLOUR}; }` },
+  ground: { land: `  return ${COLOUR};`, marks: '  let colour = vec4f(0.0);' },
+  marks: { land: '  return vec4f(0.0, 0.0, 0.0, 1.0);', marks: `  _ = marks_over(v);\n  let colour = ${COLOUR};` },
 };
 
 /** WGSL text `s` with each texture read outside a comment counted (`counted(...)`), those inside its arguments too. */
@@ -56,8 +57,9 @@ export function costShaders(pass) {
     writeFileSync(draw, COUNTERS + readFileSync(draw, 'utf8'));
     ed('lib/live_map.wgsl', LAND_OUT, PASSES[pass].land);
     ed('cover.wgsl', MARKS_OUT, PASSES[pass].marks);
-    // The flames and smoke over the map are not counted: they draw nothing over the counts.
+    // The animals, flames and smoke over the map are not counted: they draw nothing over the counts.
     ed('flames.wgsl', FLAMES_OUT, '  return vec4f(0.0);');
+    ed('animals.wgsl', ANIMALS_OUT, '{ return vec4f(0.0); }');
   });
 }
 

@@ -80,12 +80,15 @@ export class Between {
     return this.moment(performance.now());
   }
 
-  /** The clock now whatever picture is held in tiles (`pin`): what moves in real time on a picture already drawn is
-   * drawn at this (map.ts `beat`); the moment held for a test holds it too. */
-  latest(): Moment { return this.held ?? this.moment(performance.now()); }
+  /** The clock now for the live layer (animals, flames: web/src/live-pass.ts) and for what moves in real time on a picture
+   * held in tiles (the water's beat, beat.ts): the clock's own share, whatever keyframe the slow layer is drawn at, so what
+   * moves never steps with the pictures. The moment held for a test holds it too. */
+  live(): Moment {
+    return this.held ?? this.moment(performance.now(), true);
+  }
 
-  private moment(ms: number): Moment {
-    const share = this.shown ?? this.grown(ms);
+  private moment(ms: number, own = false): Moment {
+    const share = (own ? null : this.shown) ?? this.grown(ms);
     return { share, worldS: this.from + share * (this.to - this.from), realS: (ms / 1000) % REAL_WRAP_S, ms };
   }
 

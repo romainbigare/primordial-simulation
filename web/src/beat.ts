@@ -50,7 +50,7 @@ export class Beat {
     }
     const timer = this.timing ? null : gpu.timer();
     if (timer) this.timing = true;
-    const now = between.latest().realS, p = gpu.pass(this.anim);
+    const now = between.live().realS, p = gpu.pass(this.anim);
     // (The first copy is drawn over the whole target, so the picture's edges outside the map come with it.)
     [{ ...m.copies[0], rect: [0, 0, t.w, t.h] }, ...m.copies.slice(1)].forEach(c => {
       const still = new Uniforms(3).vec4(...c.frame.slice(0, 4)).vec4(c.frame[4], c.frame[5], cellM, m.share).vec4(now, m.at);

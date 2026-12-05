@@ -48,6 +48,12 @@
       "run": ["--seed", "1", "--size", "32", "--band", "20,65", "--roster", "--fauna-year", "52"],
       "at": 55.75,
       "step": 1
+    },
+    "fire": {
+      "about": "the page's own world at 54.667, stepped two months in the page: the fire the core itself lit burns in both frames, its front a square south in the second (no god brush)",
+      "run": ["--seed", "1", "--size", "32", "--band", "20,65", "--roster", "--fauna-year", "52"],
+      "at": 54.666666666666664,
+      "step": 2
     }
   },
   "sets": {
@@ -58,6 +64,14 @@
       "scenes": [
         { "name": "herd_a", "about": "a dense square, tens of thousands of the small kind", "at": [12.5, 21.5] },
         { "name": "herd_b", "about": "a dense square of the middle kinds", "at": [18.5, 25.5] }
+      ]
+    },
+    "fire": {
+      "world": "fire",
+      "views": [2, 0.3],
+      "cost_views": [2, 0.3],
+      "scenes": [
+        { "name": "front", "about": "a fire's front along the edge of a forest, crowns beside its flames, half way between the two frames", "at": [24.065, 17.783], "clock": { "share": 0.5, "real": 0 } }
       ]
     },
     "animals_gap": {
