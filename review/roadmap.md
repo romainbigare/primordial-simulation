@@ -386,6 +386,8 @@ members dying in one cell and born in the other between two frames.
   read (5.6). Until that function exists, a herd that arrived over an edge may stand near the edge it came by.
 - **A count that moves fast.** Large kinds now change cell often (by year 120 in seed 1, about 400,000 members walked);
   their herds should drift, never jump, between monthly frames.
+- **Trails.** The Animals panel's trails (`web/src/herd-badges.ts`) show a herd's drift about its home, a few metres; once
+  herds walk between cells on the page, they should show the walk.
 - **The new genes** (`ROAM`, `FORAGE`, `CROWD`, `WARM`, `FAITH`) are not sent; the animal drawn is picked by the
   genes it is sent today. `ROAM` could set the gait's pace (a wide ranger walks more), with care: the picture must
   follow the numbers.

@@ -3,7 +3,7 @@
 import { readFileSync, writeFileSync, rmSync, copyFileSync, readdirSync, mkdirSync } from 'node:fs';
 import { execSync } from 'node:child_process';
 
-const order = ['data', 'errors', 'between', 'cost', 'fields', 'earth', 'style', 'form', 'kind_row', 'lattices', 'paint', 'canopy', 'kinds_before', 'gpu', 'gpu-webgl2', 'detail', 'field-window', 'ground', 'land', 'burns', 'fire', 'gesture', 'pace', 'ticks', 'beat', 'map', 'charts', 'live', 'textures', 'vegetation', 'animal-form', 'herds', 'creatures', 'layers', 'slots', 'soil', 'icons', 'sheet-drag', 'panels', 'god-types', 'jolt', 'god-fire', 'brush-fire', 'god-wave', 'brush-wave', 'god-draw', 'brush-meteor', 'meteor', 'brush-storm', 'storm', 'god-controls', 'god-list', 'god-menu', 'god', 'god-tools', 'front', 'timeline', 'choices', 'world-form', 'inspect', 'pictures', 'layer-tiles', 'numbers', 'boot', 'speed', 'save-file', 'debug-zip', 'debug-shot', 'debug-report', 'debug-watch', 'debug', 'main'];
+const order = ['data', 'errors', 'between', 'cost', 'fields', 'earth', 'style', 'form', 'kind_row', 'lattices', 'paint', 'canopy', 'kinds_before', 'gpu', 'gpu-webgl2', 'detail', 'field-window', 'ground', 'land', 'burns', 'fire', 'gesture', 'pace', 'ticks', 'beat', 'map', 'charts', 'live', 'textures', 'vegetation', 'animal-form', 'herds', 'creatures', 'herd-places', 'herd-badges', 'animals-panel', 'layers', 'slots', 'soil', 'icons', 'sheet-drag', 'panels', 'god-types', 'jolt', 'god-fire', 'brush-fire', 'god-wave', 'brush-wave', 'god-draw', 'brush-meteor', 'meteor', 'brush-storm', 'storm', 'god-controls', 'god-list', 'god-menu', 'god', 'god-tools', 'front', 'timeline', 'choices', 'world-form', 'inspect', 'pictures', 'layer-tiles', 'numbers', 'boot', 'speed', 'save-file', 'debug-zip', 'debug-shot', 'debug-report', 'debug-watch', 'debug', 'main'];
 // A module as plain script: its imports and exports taken out (the modules share one scope).
 const plain = n => readFileSync(`dist/.js/${n}.js`, 'utf8').replace(/^import .*$/gm, '').replace(/^export \{\};$/gm, '').replace(/^export /gm, '');
 // The live world's two workers (the world's and the ground's tiles') and the detail's (its strips' levels) run on
@@ -42,6 +42,8 @@ for (const f of Object.values(strips).flat()) {
   const [stem, ext] = [f.replace(/\.[a-z]+$/, ''), f.slice(f.lastIndexOf('.'))];
   for (const g of [f, ...sized.filter(n => n.startsWith(`${stem}@`) && n.endsWith(ext))]) copyFileSync(`textures/${g}`, `dist/${g}`);
 }
+// The animals' icons (textures/animal-icons.png, written by textures/bake/icons.py), beside the page.
+copyFileSync('textures/animal-icons.png', 'dist/animal-icons.png');
 // God mode's pictures (god-list.ts, god-controls.ts), beside the page in `god/`: each tool's and each starting kind's.
 mkdirSync('dist/god', { recursive: true });
 for (const f of readdirSync('textures/god').filter(n => n.endsWith('.jpg'))) copyFileSync(`textures/god/${f}`, `dist/god/${f}`);

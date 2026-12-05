@@ -11,6 +11,8 @@ import { Land } from './land';
 import { CoverSlots, THINGS_PX } from './slots';
 import { Vegetation } from './vegetation';
 import { Creatures } from './creatures';
+import { HerdMarks } from './herd-badges';
+import { AnimalsPanel } from './animals-panel';
 import { Layers } from './layers';
 import { Fire } from './fire';
 import { God } from './god';
@@ -121,6 +123,8 @@ const vegetation = new Vegetation(fire);
 /** The animals over it (the takers of the core's frames). */
 const creatures = new Creatures();
 vegetation.animals = creatures;
+/** The herds marked over the map by hand (badges, rings, trails). */
+const herdMarks = new HerdMarks();
 map.layer = new Layers([creatures, vegetation]);
 /** God mode: the tools that edit the live world (live world only), shown while the god button is pressed. */
 const front = new FireFront(fire);
@@ -181,6 +185,7 @@ map.overlay = (ctx, ox, oy, s) => {
   if (!brushWave.show(on ? god.wave : null, ox, oy, s, world?.meta.cell_m ?? 1, seaMask, (rect, n) => map.groundWindow(rect, n))) map.redraw();
   if (!brushMeteor.show(on ? god.meteor : null, performance.now(), ox, oy, s, world?.meta.cell_m ?? 1, (rect, n) => map.groundWindow(rect, n))) map.redraw();
   if (!brushStorm.show(on ? god.stormSpec : null, performance.now(), ox, oy, s, world?.meta.cell_m ?? 1, (rect, n) => map.groundWindow(rect, n))) map.redraw();
+  if (herdMarks.draw(ctx, ox, oy, s, mapBox.clientWidth, mapBox.clientHeight)) map.redraw();
   showFlash(flash, on ? god.flash() : 0);
   const [dx, dy] = on ? god.shake() : [0, 0];
   // (Grown by as much as it moves, so its edges stay covered.)
@@ -342,6 +347,8 @@ function repaint(): void {
   if (land && live) land.tiles.rebuild(live.takeRelief(), !playing);
   if (layer || !live || !fire.playing()) vegetation.set(!layer && live ? w : null, live?.table ?? null);
   creatures.set(!layer && live ? w : null, live?.takers ?? null);
+  const herdCells = herdMarks.set(!layer && live ? w : null, live?.takers ?? null, wet.wet);
+  if (herdCells) animalsPanel.set(w, herdCells);
   fire.set(land && live ? w : null);
   map.setLook(look);
   inspector.painted();
@@ -448,6 +455,17 @@ const RING_SCALES = [1, 0.5, 0.35, 0.25, 0.125], RING_SCALE_KEY = 'ew.ringScale'
   };
 }
 const panels = new Panels($('cv'), p => { if (p === $('panel-map') && world) layerTiles.draw(world, frame, wetOf(world, frame).sea); });
+/** The share of the free map's narrower side a herd Find flies to takes. */
+const FIND_SHARE = 0.4;
+/** The Animals panel: Find flies the map to a herd, in the middle of the map's part above the panel on a phone. */
+const animalsPanel = new AnimalsPanel($('panel-animals'), herdMarks, (x, y, wide) => {
+  if (!world) return;
+  const cellM = world.meta.cell_m, sheet = $('panel-animals'), r = sheet.getBoundingClientRect();
+  const bottom = PHONE.matches && panels.isOpen(sheet) ? r.top : mapBox.clientHeight;
+  const across = Math.min(mapBox.clientWidth, bottom) * FIND_SHARE;
+  map.lookAt(x / cellM, y / cellM, (cellM * across) / wide, mapBox.clientWidth / 2, bottom / 2);
+}, () => map.redraw());
+animalsPanel.centre = () => { const [x, y] = map.sightAt(), m = world?.meta.cell_m ?? 1; return [x * m, y * m]; };
 const speed = new Speed($('speed-btn'), $('panel-speed'), s => { live?.rate(s); between.retime(1000 / s, playing); debug.event('speed', { months_per_s: s }); });
 watchCovered([$('bar'), $('year'), $('god-hold'), $('god-panel'), $('inspect-card'), $('timebar')], edges => map.setCovered(edges));
 PHONE.addEventListener('change', () => map.setFill(PHONE.matches, world && landBox(world)));

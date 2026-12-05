@@ -38,7 +38,7 @@ export const SITES_SIDE = 64;
 const HERD_SIZE = 12, HERD_SIZE_MOST = 96;
 /** The texels a slot takes in the table, side by side (lib/herd_marks.wgsl `SLOT_TEXELS`), and the numbers a texel holds. */
 export const SLOT_TEXELS = 3;
-const TEXEL = 4;
+export const TEXEL = 4;
 
 /** The share of the members of a slot of `n` whole members that stand in square `j` of the `q` squares of its cell:
  * member r stands in square r mod q. */

@@ -135,6 +135,9 @@ its model's file, title, author, licence and source, and its real length.
 glTF or GLB model (`file`, `forward`, the clips `stand`, `graze`, `walk`) with `name`, `title`, `author`, `licence`, `source`
 and `length_m`, the animal's real length from nose to rump.
 
+`python3 -I bake/icons.py .` cuts `animal-icons.png` from these sprites: each animal standing, seen from the side, one
+cell of 96 texels a side in a row, which the page draws on the herds' badges and the Animals panel's cards.
+
 | animal | model | author | licence | length |
 |---|---|---|---|---|
 | tortoise | [Tortoise Realistic Stylized Animal Character](https://sketchfab.com/3d-models/tortoise-realistic-stylized-animal-character-f113a5c650364565aa4bc03d7312abc5) | Pigcraft | CC BY 4.0 | 0.35 m |

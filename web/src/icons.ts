@@ -22,6 +22,8 @@ const ICONS = {
   right: '<path d="m9.5 6 6 6-6 6"/>',
   up: '<path d="m6 15 6-6 6 6"/>',
   down: '<path d="m6 9 6 6 6-6"/>',
+  badge: '<circle cx="12" cy="9.5" r="6"/><rect x="7" y="17" width="10" height="4.5" rx="2.25"/>',
+  trail: '<circle cx="18.5" cy="5.5" r="2.5"/><path d="M4 20.5h.01M7 17.5h.01M10.5 15h.01M13.5 12h.01M16 9h.01" stroke-width="2.6"/>',
   human: '<circle cx="12" cy="7.5" r="3.5"/><path d="M5 20.5c.6-3.9 3.4-6.5 7-6.5s6.4 2.6 7 6.5"/>',
   animals: '<path d="M12 13c-2.8 0-5.5 3-5.5 5.3 0 1.5 1.2 2.2 2.6 2.2 1.2 0 1.9-.6 2.9-.6s1.7.6 2.9.6c1.4 0 2.6-.7 2.6-2.2 0-2.3-2.7-5.3-5.5-5.3z"/><ellipse cx="5.3" cy="10.3" rx="1.6" ry="2.1" transform="rotate(-20 5.3 10.3)"/><ellipse cx="9.4" cy="5.9" rx="1.6" ry="2.2"/><ellipse cx="14.6" cy="5.9" rx="1.6" ry="2.2"/><ellipse cx="18.7" cy="10.3" rx="1.6" ry="2.1" transform="rotate(20 18.7 10.3)"/>',
   nature: '<path d="M5 19c0-8.5 5-14 15-15 .5 9.5-5 15-15 15z"/><path d="M5 19c3-4 6-6.8 9.5-9"/>',
