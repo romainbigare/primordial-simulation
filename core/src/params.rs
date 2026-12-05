@@ -255,6 +255,10 @@ pub struct Physics {
     /// The ground a taker of 1 kg living searches for prey a s, m², and the power of its living mass it grows as
     pub c_hunt: f64,
     pub hunt_exp: f64,
+    /// The time a taker of 1 kg takes to chase, subdue and eat a prey member of 1 kg, s, and the powers of the taker's and the prey's living mass it grows as
+    pub c_kill: f64,
+    pub kill_exp_taker: f64,
+    pub kill_exp_prey: f64,
     /// The time a taker takes to clip one bite, s, whatever its size
     pub bite_time: f64,
     /// The breadth of a taker's bite at 1 kg living, m, and the power of its living mass it grows as; its bite's area is
@@ -440,6 +444,9 @@ impl Default for Physics {
             c_strength: 1.12e4,
             c_hunt: 1.7,
             hunt_exp: 0.68,
+            c_kill: 3e4,
+            kill_exp_taker: -0.75,
+            kill_exp_prey: 0.5,
             bite_time: 0.9,
             bite_breadth: 8.6e-3,
             bite_exp: 0.36,
@@ -532,6 +539,7 @@ impl Config {
         require(p.surface_m >= 0.0 && p.cured_life > 0.0 && p.cured_rho > 0.0, || format!("surface_m ({}) must not be below 0, cured_life ({}) and cured_rho ({}) must be above 0", p.surface_m, p.cured_life, p.cured_rho))?;
         require(p.c_ecto > 0.0 && p.c_ecto <= 1.0, || format!("c_ecto ({}) must be above 0 and at most 1", p.c_ecto))?;
         require(p.c_field >= 0.0 && p.c_field.is_finite() && p.field_exp.is_finite(), || format!("c_field ({}) must not be below 0, c_field and field_exp ({}) finite", p.c_field, p.field_exp))?;
+        require(p.c_kill >= 0.0 && p.c_kill.is_finite() && p.kill_exp_taker.is_finite() && p.kill_exp_prey.is_finite(), || format!("c_kill ({}) must not be below 0, c_kill and its powers ({}, {}) finite", p.c_kill, p.kill_exp_taker, p.kill_exp_prey))?;
         require((0.0..1.0).contains(&p.feeding_heat), || format!("feeding_heat ({}) must be in [0, 1)", p.feeding_heat))?;
         require(p.split_open > 0.0 && p.split_open <= 1.0, || format!("split_open ({}) must be above 0 and at most 1", p.split_open))?;
         require((0.0..=1.0).contains(&p.chewed), || format!("chewed ({}) must be in [0, 1]", p.chewed))?;

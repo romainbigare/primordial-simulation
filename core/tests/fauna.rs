@@ -194,7 +194,7 @@ fn scheme(eaters: &[take::Eater], layers: &[(f64, f64)], area: f64, days: f64) -
 /// Members `n` of one eater of the scheme, searching `search` m²/s for `busy` s a day, chewing at `chew` W, reaching
 /// all of `layers` layers.
 fn eater(n: f64, (search, busy, chew): (f64, f64, f64), layers: usize) -> take::Eater {
-    take::Eater { n, search, hunt: 0.0, sight: 0.0, busy, chew, gut: 0.0, most: f64::INFINITY, reach: vec![1.0; layers] }
+    take::Eater { n, search, hunt: 0.0, sight: 0.0, busy, chew, gut: 0.0, most: f64::INFINITY, reach: vec![1.0; layers], kill: vec![0.0; layers] }
 }
 
 /// The take in steps meets the exact answer (Holling's disk law over a month): one eater on one layer falls as
@@ -1137,4 +1137,28 @@ fn a_kind_of_no_strength_does_not_drift_into_a_grip() {
     assert!(strong < 0.05, "{strong} of the lines of a plant-eater have a strength over 0 after 5000 generations");
     assert!(mean < 0.01, "the plant-eaters' mean strength after 5000 generations is {mean}");
     assert!(hunters.iter().all(|&s| s > 0.5), "a hunter's strength after 5000 generations: {hunters:?}");
+}
+
+/// A kill takes a time (laws.md 3b, Holling 1959): a hunter that meets prey without limit (a search that finds far more than
+/// it can handle) kills a member every `take::kill_time` s of its working time at most, so it takes fewer kg of the same
+/// stock as the members get smaller (the time is per member, the same stock is more members), and a large hunter
+/// kills more members of the same prey than a small one.
+#[test]
+fn a_kill_takes_a_time() {
+    let ph = pcore::Config::default().phys;
+    let (area, days, stock, busy) = (4e6, 30.0, 1e6, 43_200.0);
+    let kills = |m_hunter: f64, m_prey: f64| {
+        let kill = take::kill_time(&ph, m_hunter, m_prey) / m_prey;
+        let layers = take::Forage { prey: &[Some(1)], screen: &[0.0], stock: &[stock], breaking: &[1.0], energy: &[ENERGY], walls: &[0.0], per_wall: 0.0, chewed: 0.0, opened: 0.5 };
+        let hunter = take::Eater { hunt: 1e6, sight: 1e3, kill: vec![kill], ..eater(1.0, (0.0, busy, 1e9), 1) };
+        take::scheme(&[hunter, eater(1.0, (0.0, busy, 30.0), 1)], &layers, area, days).0[0][0] / m_prey
+    };
+    let limit = |m_hunter: f64, m_prey: f64| busy * days / take::kill_time(&ph, m_hunter, m_prey);
+    let (large, small) = (kills(60.0, 60.0), kills(60.0, 0.03));
+    println!("a 60 kg hunter kills {large:.0} members of 60 kg, {small:.0} of 30 g in a month (at most {:.0} and {:.0})", limit(60.0, 60.0), limit(60.0, 0.03));
+    for (h, p, k) in [(60.0, 60.0, large), (60.0, 0.03, small), (5.0, 3.0, kills(5.0, 3.0))] {
+        assert!(k <= limit(h, p) * 1.0001 && k > 0.9 * limit(h, p), "{k} kills of {p} kg by {h} kg; the most is {}", limit(h, p));
+    }
+    assert!(small * 0.03 < 0.05 * large * 60.0, "{} kg of small members against {} kg of large ones", small * 0.03, large * 60.0);
+    assert!(kills(60.0, 3.0) > kills(5.0, 3.0), "a large hunter kills more 3 kg members a month than a small one");
 }

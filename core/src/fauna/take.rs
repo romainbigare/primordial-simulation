@@ -36,6 +36,14 @@ pub(super) fn visible(screen: f64, sight: f64) -> f64 {
     crate::math::mean_decay(screen * sight)
 }
 
+/// The time a taker of living mass `m_taker` kg takes to chase, subdue and eat one prey member of living mass `m_prey` kg,
+/// s: the handling time of a consumer on a resource, h0 M_taker^b_t M_prey^b_p (the allometry of handling time over
+/// functional responses: Rall et al. 2012; Pawar, Dell and Savage 2012), so a large taker handles any member faster and a
+/// small member takes less time. It is added to the time to break a kg of prey (`diet`, `scheme`) per member, h / `m_prey` a kg.
+pub fn kill_time(ph: &crate::Physics, m_taker: f64, m_prey: f64) -> f64 {
+    ph.c_kill * m_taker.powf(ph.kill_exp_taker) * m_prey.powf(ph.kill_exp_prey)
+}
+
 /// What a layer is: a layer of the cover, or prey.
 #[derive(Clone, Copy, Debug)]
 pub(super) enum Source {
@@ -130,7 +138,7 @@ fn prey(w: &World, (i, cell): (usize, &Cell)) -> Vec<Found> {
 /// A slot as a taker of the scheme (`scheme`): its members, the ground it searches a s per member, m²/s, and the ground
 /// it searches for prey, m²/s (`Body::hunt`), how far it sees prey in the open, m (`Body::sight`), its working time, s a day, its chewing power, W, the walls its gut splits a
 /// s per member, mol (`Body::gut`), the most energy a member digests a day, J (`satiety::most`), and the share of each
-/// layer's reachable stock it reaches.
+/// layer's reachable stock it reaches, and the time a kg of each layer costs it to chase and subdue besides breaking it, s (`kill_time`; none for cover).
 pub struct Eater {
     pub n: f64,
     pub search: f64,
@@ -141,6 +149,7 @@ pub struct Eater {
     pub gut: f64,
     pub most: f64,
     pub reach: Vec<f64>,
+    pub kill: Vec<f64>,
 }
 
 /// The layers of a cell as the scheme takes them: the stock within reach, kg, the energy to break a kg, J, the energy a kg
@@ -218,7 +227,7 @@ pub fn scheme(eaters: &[Eater], layers: &Forage, area: f64, days: f64) -> (Vec<V
     let rate = |x: &Eater, at: &[f64], d: f64, out: &[f64]| -> Rate {
         let found = |l: usize| layers.prey[l].map_or(x.search, |e| x.hunt * visible(layers.screen[l], x.sight) * out[e]);
         let meet: Vec<f64> = (0..nl).map(|l| found(l) * x.reach[l] * at[l] / area).collect();
-        let handle: Vec<f64> = (0..nl).map(|l| layers.breaking[l] / x.chew.max(1e-300)).collect();
+        let handle: Vec<f64> = (0..nl).map(|l| layers.breaking[l] / x.chew.max(1e-300) + x.kill[l]).collect();
         let energy: Vec<f64> = (0..nl).map(|l| layers.energy[l] * if layers.walls[l] > 0.0 { freed(layers.chewed, layers.opened, d) } else { 1.0 } + d * layers.walls[l] * layers.per_wall).collect();
         let on = diet(&meet, &handle, &energy);
         let slow = 1.0 + (0..nl).filter(|&l| on[l]).map(|l| meet[l] * handle[l]).sum::<f64>();
@@ -280,6 +289,7 @@ pub(super) struct Reach {
     pub(super) chewed: f64,
     pub(super) opened: f64,
     pub(super) share: Vec<Vec<f64>>,
+    pub(super) kill: Vec<Vec<f64>>,
 }
 
 impl Reach {
@@ -305,13 +315,14 @@ pub(super) fn reachable(w: &World, i: usize, (p, gut): (&Parts, &Gut), layers: &
     let share = reach.iter().map(|r| r.iter().zip(&widest).map(|(r, &m)| if m > 0.0 { r / m } else { 0.0 }).collect()).collect();
     let prey = layers.iter().map(|f| if let Source::Prey(p) = f.source { Some(p.group) } else { None }).collect();
     let screen = layers.iter().map(|f| if let Source::Prey(p) = f.source { p.screen } else { 0.0 }).collect();
-    Reach { stock, breaking, energy, walls, prey, screen, per_wall: gut.per_wall(&w.chem), chewed: gut.chewed, opened: gut.opened, share }
+    let kill = bodies.iter().map(|b| layers.iter().map(|f| if let (Source::Prey(p), true) = (f.source, b.m > 0.0) { kill_time(&w.cfg.phys, b.m, p.mass) / p.mass } else { 0.0 }).collect()).collect();
+    Reach { stock, breaking, energy, walls, prey, screen, per_wall: gut.per_wall(&w.chem), chewed: gut.chewed, opened: gut.opened, share, kill }
 }
 
 /// The slots of `bodies` as eaters of the scheme, each of its members at work the share `work` of its working time (a
 /// slot cut to the share f works as f of its members would) and digesting at most `most` J a day.
-pub(super) fn eaters(bodies: &[Body; GROUPS], share: &[Vec<f64>], (work, most): (&[f64; GROUPS], &[f64; GROUPS])) -> Vec<Eater> {
-    (0..GROUPS).map(|x| Eater { n: bodies[x].n * work[x], search: bodies[x].search, hunt: bodies[x].hunt, sight: bodies[x].sight, busy: bodies[x].busy, chew: bodies[x].chew, gut: bodies[x].gut, most: most[x], reach: share[x].clone() }).collect()
+pub(super) fn eaters(bodies: &[Body; GROUPS], (share, kill): (&[Vec<f64>], &[Vec<f64>]), (work, most): (&[f64; GROUPS], &[f64; GROUPS])) -> Vec<Eater> {
+    (0..GROUPS).map(|x| Eater { n: bodies[x].n * work[x], search: bodies[x].search, hunt: bodies[x].hunt, sight: bodies[x].sight, busy: bodies[x].busy, chew: bodies[x].chew, gut: bodies[x].gut, most: most[x], reach: share[x].clone(), kill: kill[x].clone() }).collect()
 }
 
 /// One bite of each layer of the cover among `layers` of cell `i` of chunk `d` (its life's parts `p`) for all the slots (`contract::take`),
