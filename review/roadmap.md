@@ -388,6 +388,14 @@ members dying in one cell and born in the other between two frames.
 - **The new genes** (`ROAM`, `FORAGE`, `CROWD`, `WARM`, `FAITH`) are not sent; the animal drawn is picked by the
   genes it is sent today. `ROAM` could set the gait's pace (a wide ranger walks more), with care: the picture must
   follow the numbers.
+- **Hunters.** Two hunting kinds (5 kg and 60 kg, `STRENGTH` above 0) come `PREY_TAKERS_AFTER` years after the
+  plant-eaters. `STRENGTH` and `FEAR` are not sent in `tape::herds`, so the page draws a hunter by its other genes, as
+  a plant-eater of its size. It should send `STRENGTH` (a hunter is a kind of `STRENGTH` above 0) and pick a hunter's
+  form by it.
+- **Kills.** The members a hunter takes (deaths booked as `TAKEN`, per prey slot and hunter kind) are not sent. The page
+  could show a kill where a hunter's slot and its prey's share a cell, between two frames, from those counts only.
+- **Hiding and fear.** Prey are found less in dense low cover and keep away from cells of their hunters (`FEAR`); the
+  place inside a cell (5.6) should follow that: small prey stand in the cover, not in the open.
 
 ## 6. Laws kept for the animal field
 
