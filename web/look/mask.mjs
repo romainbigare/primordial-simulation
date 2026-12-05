@@ -13,8 +13,8 @@ const PATCHES = [
   ['cover.wgsl', 'over(dst, burnt_plant(m.rgb, 1.0, burnt.x, burnt.y) * lit * (1.0 - CROWN_CAST * laid), m.a * fade);',
     `over(dst, select(burnt_plant(m.rgb, 1.0, burnt.x, burnt.y) * lit * (1.0 - CROWN_CAST * laid), ${MAGENTA}, mask_stands), m.a * fade);`],
   ['lib/cover_field.wgsl', '  let col = mix(stands_colour(kinds, first)', '  var col = mix(stands_colour(kinds, first)'],
-  ['lib/cover_field.wgsl', '  share *= unshown;',
-    `  if (l == STANDS) { col = ${MAGENTA}; }\n  share *= unshown;`],
+  ['lib/cover_field.wgsl', '  share *= unshown * leafy;',
+    `  if (l == STANDS) { col = ${MAGENTA}; }\n  share *= unshown * leafy;`],
 ];
 
 /** The programs of the mask build, as the JSON web/shade writes (for `page.site`). */
