@@ -31,6 +31,24 @@ pub(super) fn freed(chewed: f64, opened: f64, split: f64) -> f64 {
     chewed + (1.0 - chewed) * (split / opened.max(1e-9)).min(1.0)
 }
 
+/// The energy a member digests of a kg of a layer that holds `energy` J besides its walls and `walls` mol of them, J: of a
+/// layer with walls the fuel and body matter as far as `freed` (chewing breaks `chewed` of its cells, a gut that splits the
+/// share `d` of the walls opens the rest as far as `opened`), and the fuel the walls it splits make (`per_wall` J a mol); of
+/// a layer with none, all of it.
+pub(super) fn digested_per_kg((energy, walls): (f64, f64), per_wall: f64, (chewed, opened): (f64, f64), d: f64) -> f64 {
+    energy * if walls > 0.0 { freed(chewed, opened, d) } else { 1.0 } + d * walls * per_wall
+}
+
+/// The share d of the walls of a layer that a gut of capacity `gut` mol a s splits for a member that digests `need` W of
+/// it: the capacity over the walls a s the member takes of the layer when it counts its walls in full, at most 1 (a layer
+/// with no walls: 1).
+pub(super) fn split_share(gut: f64, need: f64, (energy, walls): (f64, f64), per_wall: f64) -> f64 {
+    if walls <= 0.0 {
+        return 1.0;
+    }
+    (gut * (energy + walls * per_wall) / (need.max(1e-300) * walls)).min(1.0)
+}
+
 impl Gut {
     /// The gut of life of parts `p` in `chem`.
     pub(super) fn of(chem: &Chemistry, p: &Parts, ph: &crate::Physics) -> Gut {

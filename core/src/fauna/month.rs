@@ -59,7 +59,7 @@ fn cell(w: &World, d: &mut Chunk, (p, gut): (&Parts, &Gut), i: usize) {
     let hops: [Hops; FS] = std::array::from_fn(|x| {
         let f = &d.at(i).fauna;
         let body = if bodies[x].n > 0.0 { &bodies[x] } else { &bodies[FS + x] };
-        if f.root[x] == NO_ROOT || body.n <= 0.0 || area <= 0.0 { Hops::default() } else { hop::plan(w, i, (&f.genes[x], f.root[x]), (body, f.living(&mm, x) / area)) }
+        if f.root[x] == NO_ROOT || body.n <= 0.0 || area <= 0.0 { Hops::default() } else { hop::plan(w, i, (&f.genes[x], f.root[x]), (body, f.living(&mm, x) / area, satiety::fullness(&w.cfg.phys, f, &mm, x))) }
     });
     // Their walks about the cells are paid as the walk to the liquid is: the work of every member over the distance it walks.
     let mut walks_about: [f64; GROUPS] = std::array::from_fn(|g| bodies[g].n * hops[g % FS].walked);

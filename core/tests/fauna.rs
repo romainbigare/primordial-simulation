@@ -823,7 +823,7 @@ fn the_walk_is_paid_from_the_store() {
     assert!((still - walked - law).abs() <= 0.02 * law, "the store fell by {} kg more for the walk, the law says {law}", still - walked);
 }
 
-/// A member keeps to its range by `FAITH` (laws.md 3b): the 400 kg kind, which spreads over a cell and its neighbours
+/// A member keeps to its range by `FAITH` (laws.md 3b) while its store is full: the 400 kg kind, which spreads over a cell and its neighbours
 /// in a month, sends half its members or more to other cells at `FAITH` 0, and a few in a hundred at `FAITH` 4: the
 /// worth of its own cell is raised by the weight at every hop, so a cell beats it only by that much more.
 #[test]
@@ -833,7 +833,8 @@ fn faith_keeps_members_in_their_range() {
         let i = testkit::mild_land(&w);
         let mut genes = TAKER_KINDS[3].genes;
         (genes[FORAGE], genes[CROWD], genes[WARM], genes[FAITH]) = (0.0, 0.0, 0.0, faith);
-        assert!(fauna::place(&mut w, i, (genes, 3), (MANY, 0.1 * fauna::adult(&genes))));
+        let full = w.cfg.phys.store_most * fauna::adult(&genes);
+        assert!(fauna::place(&mut w, i, (genes, 3), (MANY, full)));
         pcore::step(&mut w);
         w.counts.takers_moved[0] / MANY
     };
@@ -898,6 +899,9 @@ const PREY_KG_M2: f64 = 1e-3;
 /// a third of it, over the lush cover of the test of the walk (`LUSH_KG`) by as much as the cover about it hides (laws.md 3b,
 /// concealment).
 const PREY_LUSH_KG: f64 = 100.0 * LUSH_KG;
+/// Living mass of prey a m² that holds more than the energy a hunter digests of lush cover (`LUSH_KG`) when its gut splits no walls (a
+/// fifth of the cover's contents, `Physics::chewed`) and less than what a gut that splits them digests of it.
+const PREY_ENERGY_KG: f64 = 5.0;
 /// Hunters of the test of the kill: members of the 5 kg kind.
 const HUNTERS: f64 = 50.0;
 
@@ -1161,4 +1165,56 @@ fn a_kill_takes_a_time() {
     }
     assert!(small * 0.03 < 0.05 * large * 60.0, "{} kg of small members against {} kg of large ones", small * 0.03, large * 60.0);
     assert!(kills(60.0, 3.0) > kills(5.0, 3.0), "a large hunter kills more 3 kg members a month than a small one");
+}
+
+/// A taker senses the energy it can digest (laws.md 3b, movement): hunters of the 5 kg kind that weigh forage alone
+/// (`FORAGE` 4), in the mildest cell, with lush cover in one cell beside it and prey in an equal cell the same way off, end
+/// the month in the cell of prey when their guts split no walls (a kg of leaves gives them only what chewing frees, a kg of
+/// prey all of it), and in the cell of cover when their guts split walls fast enough to live on it.
+#[test]
+fn a_hunter_walks_toward_what_it_can_digest() {
+    let shares = |enzyme: f32| {
+        let mut w = testkit::living(8, 12);
+        let (i, lush, prey) = twin_neighbours(&w);
+        testkit::cover(&mut w, lush, LUSH_KG);
+        let m_prey = fauna::adult(&TAKER_KINDS[SMALL_PREY_ROW].genes);
+        let members = PREY_ENERGY_KG * pcore::contract::land(&w, prey) / m_prey;
+        testkit::takers(&mut w, prey, SMALL_PREY_ROW, (members, 0.1 * m_prey));
+        let mut genes = TAKER_KINDS[HUNTER_ROW].genes;
+        (genes[FORAGE], genes[CROWD], genes[WARM], genes[FAITH], genes[ROAM], genes[fauna::ENZYME]) = (4.0, 0.0, 0.0, 0.0, 3.3, enzyme);
+        assert!(fauna::place(&mut w, i, (genes, HUNTER_ROW as u32), (MANY, 0.1 * fauna::adult(&genes))));
+        let books = Books::now(&w);
+        pcore::step(&mut w);
+        books.assert_kept(&w, 1e-9);
+        let hunters = |k: usize| of(&w, k).held().filter(|&x| of(&w, k).root[x] == HUNTER_ROW as u32).map(|x| of(&w, k).members(x)).sum::<f64>();
+        (hunters(prey), hunters(lush))
+    };
+    let ((no_gut_prey, no_gut_lush), (gut_prey, gut_lush)) = (shares(-9.0), shares(-4.0));
+    println!("hunters that split no walls: {no_gut_prey:.0} in the cell of prey, {no_gut_lush:.0} in the cell of cover; with a gut that splits them {gut_prey:.0} and {gut_lush:.0}");
+    assert!(no_gut_prey > 4.0 * no_gut_lush, "hunters with no gut: {no_gut_prey} in the cell of prey, {no_gut_lush} in the cell of cover");
+    assert!(gut_lush > 4.0 * gut_prey, "hunters with a gut: {gut_prey} in the cell of prey, {gut_lush} in the cell of cover");
+}
+
+/// A member gives up its range as its store empties (laws.md 3b, movement; Charnov 1976): a 3 kg kind that weighs forage
+/// and keeps to its range (`FAITH` 4), in the mildest cell, beside a cell of lush cover, ends the month mostly where it
+/// began when its store is full, and leaves it for the cover in far greater share when its store is empty.
+#[test]
+fn an_empty_member_gives_up_its_range() {
+    let stays = |store: f64| {
+        let mut w = testkit::living(8, 12);
+        let (i, lush, _) = twin_neighbours(&w);
+        testkit::cover(&mut w, lush, LUSH_KG);
+        let mut genes = TAKER_KINDS[SMALL_PREY_ROW].genes;
+        (genes[FORAGE], genes[CROWD], genes[WARM], genes[FAITH], genes[ROAM], genes[fauna::FEAR]) = (1.0, 0.0, 0.0, 4.0, 3.3, 0.0);
+        assert!(fauna::place(&mut w, i, (genes, SMALL_PREY_ROW as u32), (MANY, store * fauna::adult(&genes))));
+        let books = Books::now(&w);
+        pcore::step(&mut w);
+        books.assert_kept(&w, 1e-9);
+        let members = |k: usize| of(&w, k).held().filter(|&x| of(&w, k).root[x] == SMALL_PREY_ROW as u32).map(|x| of(&w, k).members(x)).sum::<f64>();
+        let all: f64 = (0..w.mesh.cells().n()).map(members).sum();
+        members(i) / all
+    };
+    let (full, empty) = (stays(0.3), stays(0.0));
+    println!("share of the members that stay in their cell: {full:.2} with a full store, {empty:.2} with an empty one");
+    assert!(full > 0.5 && empty < 0.5 * full, "{full} of the members stay with a full store, {empty} with an empty one");
 }
