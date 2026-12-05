@@ -1,11 +1,13 @@
 //! What the slots of takers of a cell take of its cover in a month (laws.md 3b): Holling's disk law over many layers
 //! and many slots (Holling 1959), in `SUBSTEPS` steps, each in the exponential form, so the slots share a layer by
-//! their rates, switch to the next as one runs out, and never overdraw it in any order.
+//! their rates, switch to the next as one runs out, and never overdraw it in any order. Each eater takes the layers
+//! of the diet that pays (`diet`): the prey model's zero-one rule (MacArthur and Pianka 1966; Charnov 1976).
 
 use super::body::Body;
+use super::gut::Gut;
 use super::GROUPS;
 use crate::contract::{self, Layer, Shown};
-use crate::life::{Cell, Chunk};
+use crate::life::{Cell, Chunk, Parts, FUEL, MATTER, NP, WALL};
 use crate::units::MAX_SUBSTANCES;
 use crate::World;
 
@@ -66,24 +68,48 @@ pub struct Eater {
     pub reach: Vec<f64>,
 }
 
+/// The layers an eater takes: the prey model's zero-one rule (MacArthur and Pianka 1966; Charnov 1976; Stephens and
+/// Krebs 1986). A layer is met `meet` kg a s of search and takes `handle` s a kg to break and holds `energy` J a kg that
+/// its member digests (gross: the heat of digesting it, `Physics::feeding_heat`, is the same share of every layer's, so it
+/// changes no ranking). Layers are ranked by their profit, energy over handling time, and taken from the best down
+/// while a layer's profit is more than the rate of the layers taken before it, Σ meet energy / (1 + Σ meet handle) J a s
+/// (Holling's disk law): a layer that pays less than that costs more of the time than it brings. A layer that holds
+/// nothing to digest is not taken; one that is not met adds nothing to the rate, and is taken as it is found.
+fn diet(meet: &[f64], handle: &[f64], energy: &[f64]) -> Vec<bool> {
+    let profit = |l: usize| energy[l] / handle[l].max(1e-300);
+    let mut order: Vec<usize> = (0..meet.len()).filter(|&l| energy[l] > 0.0).collect();
+    order.sort_by(|&a, &b| profit(b).total_cmp(&profit(a)));
+    let (mut gain, mut time, mut taken) = (0.0, 1.0, vec![false; meet.len()]);
+    for l in order {
+        if profit(l) <= gain / time {
+            break;
+        }
+        (taken[l], gain, time) = (true, gain + meet[l] * energy[l], time + meet[l] * handle[l]);
+    }
+    taken
+}
+
 /// What `eaters` take over `days` days of layers whose stock within reach is `stock` kg on a cell of `area` m², each
-/// kg taking `breaking` J to break: kg of each layer per eater, and each eater's searching time, s a day per member, in
-/// the mean over the steps. Per member and day of layer l (D its stock per m², w the share it reaches, h = breaking /
-/// chewing power its handling time a kg): I_l = T a w_l D_l / (1 + a Σ_k w_k D_k h_k) (Holling's disk law: a thin layer is
-/// slow to find, a thick one slow to chew). Over a step of Δ days each layer falls by S (1 − e^(−k Δ)), k = Σ n I_l / S
+/// kg taking `breaking` J to break and holding `energy` J a kg to digest: kg of each layer per eater, and each eater's
+/// searching time, s a day per member, in the mean over the steps. Per member and day of layer l of its diet (`diet`; D
+/// its stock per m², w the share it reaches, h = breaking / chewing power its handling time a kg): I_l = T a w_l D_l /
+/// (1 + a Σ_k w_k D_k h_k) (Holling's disk law: a thin layer is slow to find, a thick one slow to chew); a layer out
+/// of the diet is met and chewed by no one, so as the layers that pay run low the diet widens within the month. Over a step of Δ days each layer falls by S (1 − e^(−k Δ)), k = Σ n I_l / S
 /// (so it is never overdrawn), shared by the parts of k, the last eater taking what the others leave. The denominators
 /// are those of the stocks at the step's middle, found by a half step at the start's rates (the midpoint rule), so a
 /// layer that runs low within a step speeds its takers' handling of the rest as it does in time.
-pub fn scheme(eaters: &[Eater], (stock, breaking): (&[f64], &[f64]), area: f64, days: f64) -> (Vec<Vec<f64>>, Vec<f64>) {
+pub fn scheme(eaters: &[Eater], (stock, breaking, energy): (&[f64], &[f64], &[f64]), area: f64, days: f64) -> (Vec<Vec<f64>>, Vec<f64>) {
     let (nl, step) = (stock.len(), days / SUBSTEPS as f64);
     let mut s = stock.to_vec();
     let (mut taken, mut searching) = (vec![vec![0.0; nl]; eaters.len()], vec![0.0; eaters.len()]);
     // Per eater and layer, its members' take a day per kg of the layer's stock at stocks `at`, and its searching time.
     let rates = |at: &[f64]| -> Vec<(Vec<f64>, f64)> {
         let per = |x: &Eater| {
-            let found = |l: usize| x.search * x.reach[l] * at[l] / area;
-            let slow = 1.0 + (0..nl).map(|l| found(l) * breaking[l] / x.chew.max(1e-300)).sum::<f64>();
-            ((0..nl).map(|l| x.n * x.busy * x.search * x.reach[l] / area / slow).collect(), x.busy / slow)
+            let meet: Vec<f64> = (0..nl).map(|l| x.search * x.reach[l] * at[l] / area).collect();
+            let handle: Vec<f64> = (0..nl).map(|l| breaking[l] / x.chew.max(1e-300)).collect();
+            let on = diet(&meet, &handle, energy);
+            let slow = 1.0 + (0..nl).filter(|&l| on[l]).map(|l| meet[l] * handle[l]).sum::<f64>();
+            ((0..nl).map(|l| if on[l] { x.n * x.busy * x.search * x.reach[l] / area / slow } else { 0.0 }).collect(), x.busy / slow)
         };
         eaters.iter().map(per).collect()
     };
@@ -113,24 +139,32 @@ pub fn scheme(eaters: &[Eater], (stock, breaking): (&[f64], &[f64]), area: f64, 
 }
 
 /// What the slots of a cell can reach of its layers: the reachable stock of each layer, kg (the widest share any slot
-/// reaches of what it shows above the snow), the energy to break a kg of it, J, and each slot's share of each layer's
-/// reachable stock.
+/// reaches of what it shows above the snow), the energy to break a kg of it, J, the energy a kg of it gives a member that
+/// digests it, J (`Gut::digestible` of what it holds), and each slot's share of each layer's reachable stock.
 pub(super) struct Reach {
     pub(super) stock: Vec<f64>,
     pub(super) breaking: Vec<f64>,
+    pub(super) energy: Vec<f64>,
     pub(super) share: Vec<Vec<f64>>,
 }
 
-/// What the slots of cell `i`, its members `bodies`, can reach of `layers` (`Reach`, `Fodder::reached`).
-pub(super) fn reachable(w: &World, i: usize, layers: &[Found], bodies: &[Body; GROUPS]) -> Reach {
+/// What the slots of cell `i`, its members `bodies`, can reach of `layers` (`Reach`, `Fodder::reached`), for a gut `gut`
+/// of life's parts `p`: a kg of a layer gives the fuel and body matter it holds and the fuel its walls make, as burning
+/// them would free it (the capacity of its gut to split walls is not read: its gene is set to the walls a member takes a
+/// day, laws.md 3b).
+pub(super) fn reachable(w: &World, i: usize, (p, gut): (&Parts, &Gut), layers: &[Found], bodies: &[Body; GROUPS]) -> Reach {
     let snow = contract::place(w, i).snow;
     let fodder: Vec<Fodder> = layers.iter().map(Found::fodder).collect();
     let reach: Vec<Vec<f64>> = bodies.iter().map(|b| fodder.iter().map(|f| f.reached(w, b, snow)).collect()).collect();
     let widest: Vec<f64> = (0..layers.len()).map(|l| reach.iter().map(|r| r[l]).fold(0.0, f64::max)).collect();
     let stock = fodder.iter().zip(&widest).map(|(f, &r)| f.kg * r).collect();
     let breaking = layers.iter().map(|f| f.shown.breaking / f.shown.kg).collect();
+    let energy = layers.iter().map(|f| {
+        let held: [f64; NP] = std::array::from_fn(|q| f.shown.mol[p.sub[q]]);
+        (held[FUEL].max(0.0) * gut.fuel(&w.chem) + held[MATTER].max(0.0) * gut.matter(&w.chem) + held[WALL].max(0.0) * gut.per_wall(&w.chem)) / f.shown.kg
+    }).collect();
     let share = reach.iter().map(|r| r.iter().zip(&widest).map(|(r, &m)| if m > 0.0 { r / m } else { 0.0 }).collect()).collect();
-    Reach { stock, breaking, share }
+    Reach { stock, breaking, energy, share }
 }
 
 /// The slots of `bodies` as eaters of the scheme, each of its members at work the share `work` of its working time (a

@@ -166,6 +166,9 @@ fn counts_are_never_rounded_up() {
     books.assert_kept(&w, 1e-9);
 }
 
+/// The energy a kg of a layer of the scheme's tests gives, J: layers alike in it are taken by their handling alone.
+const ENERGY: f64 = 1e6;
+
 /// Members `n` of one eater of the scheme, searching `search` m²/s for `busy` s a day, chewing at `chew` W, reaching
 /// all of `layers` layers.
 fn eater(n: f64, (search, busy, chew): (f64, f64, f64), layers: usize) -> take::Eater {
@@ -181,7 +184,7 @@ fn eater(n: f64, (search, busy, chew): (f64, f64, f64), layers: usize) -> take::
 fn the_take_in_steps_meets_the_exact_answer() {
     let (area, days, a, busy, chew) = (4e6, 30.0, 0.5, 43_200.0, 30.0);
     let (n, d0, breaking) = (200.0, 0.05, 4e4);
-    let (taken, _) = take::scheme(&[eater(n, (a, busy, chew), 1)], (&[d0 * area], &[breaking]), area, days);
+    let (taken, _) = take::scheme(&[eater(n, (a, busy, chew), 1)], (&[d0 * area], &[breaking], &[ENERGY]), area, days);
     let h = breaking / chew;
     let gap = |d: f64| (d / d0).ln() + a * h * (d - d0) + n / area * busy * a * days;
     let (mut lo, mut hi) = (0.0, d0);
@@ -196,11 +199,30 @@ fn the_take_in_steps_meets_the_exact_answer() {
     let (first_layer, second, w2) = ((0.2 * area, 3e3), (0.01 * area, 3e3), 0.1);
     let mut both = eater(n, (a, busy, chew), 2);
     both.reach[1] = w2;
-    let (taken, _) = take::scheme(&[both], (&[first_layer.0, second.0], &[first_layer.1, second.1]), area, days);
+    let (taken, _) = take::scheme(&[both], (&[first_layer.0, second.0], &[first_layer.1, second.1], &[ENERGY; 2]), area, days);
     let slow = 1.0 + a * (first_layer.0 * first_layer.1 + w2 * second.0 * second.1) / area / chew;
     let first = n * busy * a * w2 * second.0 / area / slow * days;
     println!("two layers: the first {:.3e} of {:.3e} kg taken; of the second {:.3e} kg, at the month's first rates {first:.3e} kg", taken[0][0], first_layer.0, taken[0][1]);
     assert!(taken[0][0] > 0.9 * first_layer.0 && taken[0][1] > 2.0 * first, "the eater did not switch: {:?}", taken[0]);
+}
+
+/// An eater takes the layers that pay (laws.md 3b, the prey model: MacArthur and Pianka 1966; Charnov 1976): of a rich
+/// soft layer and a hard frame whose kg holds as much to digest but takes far longer to break, it takes none of the frame
+/// while the soft layer is plentiful (its rate of intake is above what the frame pays), and takes it once the soft layer
+/// is gone: the diet widens in the month as the layer that pays runs low.
+#[test]
+fn an_eater_leaves_the_frame_while_the_soft_layer_is_plentiful() {
+    let (area, a, busy, chew, n) = (4e6, 0.5, 43_200.0, 30.0, 20.0);
+    let (plenty, little, frame) = (0.2 * area, 0.01 * area, (0.5 * area, 8e4));
+    let eat = |days: f64, soft_kg: f64| take::scheme(&[eater(n, (a, busy, chew), 2)], (&[soft_kg, frame.0], &[3e3, frame.1], &[ENERGY; 2]), area, days).0[0].clone();
+    let early = eat(1.0, plenty);
+    println!("a day on a plentiful soft layer: {:.3e} kg of soft, {:.3e} kg of frame", early[0], early[1]);
+    assert!(early[0] > 0.0 && early[1] == 0.0, "the frame was taken while the soft layer was plentiful: {early:?}");
+    let bare = eat(30.0, 0.0);
+    assert!(bare[1] > 0.0, "the frame was not taken when the soft layer was gone: {bare:?}");
+    let month = eat(30.0, little);
+    println!("a month: {:.3e} of {little:.3e} kg of soft, {:.3e} kg of frame", month[0], month[1]);
+    assert!(month[0] > 0.5 * little && month[1] > 0.0, "the diet did not widen as the soft layer ran out: {month:?}");
 }
 
 /// The living mass of the slot of takers of `a_taker_takes_no_more_than_it_reaches`, kg: 10,000 of the 400 kg kind, far
@@ -406,15 +428,17 @@ fn newborns_grow_by_the_law_of_growth_and_the_books_are_kept() {
 }
 
 /// What a taker digests beyond its need builds young whatever its form (laws.md 3b): a slot of adults with no store at all,
-/// on a cell of cover rich in body matter, bears young in its first month, no more than the law of growth gives
-/// (`litter`, what a store over the most it keeps pays for): the work of building is paid by burning body matter where the
-/// fuel it took is spent on its upkeep and its digesting; the books are kept.
+/// on a cell of cover rich in body matter, bears the same living mass in its first month as one with a store over the most
+/// it keeps (`litter`) where its members digest more than their need and their cap of growth: the work of building is paid
+/// by burning body matter where the fuel it took is spent on its upkeep and its digesting; the books are kept.
 #[test]
 fn a_slot_with_no_store_builds_young_of_the_matter_it_takes() {
     let mut w = testkit::living(8, 12);
     let i = testkit::mild_land(&w);
     testkit::cover(&mut w, i, FED_KG);
     (w.life.env[i][1], w.life.env[i][3]) = (1.0, 0.0);
+    // A world whose members chew twice as fast, so that they digest more than their need and their cap of growth.
+    w.cfg.phys.chew *= 2.0;
     let (row, books) = (1, Books::now(&w));
     testkit::takers(&mut w, i, row, (MANY, 0.0));
     let mm = fauna::mm(&w.chem, &Parts::of(&w.chem).expect("life's parts"));
@@ -422,7 +446,7 @@ fn a_slot_with_no_store_builds_young_of_the_matter_it_takes() {
     let f = of(&w, i);
     let (built, law) = (f.living_of(&mm, FS), litter(&w, row, f.n[0]));
     println!("{:.1} adults bore {built:.4e} kg of young; the law {law:.4e} kg", f.n[0]);
-    assert!(built > 0.0 && built <= law * (1.0 + 1e-6), "the young hold {built} kg of a slot with no store, the law of growth gives {law} kg at most");
+    assert!((built - law).abs() <= 1e-6 * law, "the young hold {built} kg of a slot with no store, the law of growth gives {law} kg");
     books.assert_kept(&w, 1e-9);
 }
 
@@ -549,7 +573,7 @@ fn a_member_takes_what_it_eats_bite_by_bite() {
         let bite = (ph.bite_breadth * m.powf(ph.bite_exp)).powi(2);
         let search = 1.0 / (1.0 / (speed * len) + ph.bite_time / bite);
         let chew = ph.chew * m.powf(ph.upkeep_exp) / DAY;
-        let (taken, _) = take::scheme(&[eater(n, (search, busy, chew), 1)], (&[d * area], &[3e3]), area, days);
+        let (taken, _) = take::scheme(&[eater(n, (search, busy, chew), 1)], (&[d * area], &[3e3], &[ENERGY]), area, days);
         (taken[0][0] / (n * days), busy / ph.bite_time * bite * d)
     };
     let thin = 1e-4;

@@ -1311,7 +1311,16 @@ its own mass):
   Jayes 1983), a bite clips A = (`bite_breadth` m^`bite_exp`)² (Illius and Gordon 1987; Gordon, Illius and Milne 1996)
   in `bite_time` (Shipley et al. 1994), so it clips a = 1 / (1 / (v L) + `bite_time` / A) m²/s for `busy` of the day
   (T), and chews with P = `chew` m^`upkeep_exp`. A layer of D kg/m², w reached, b J to break a kg (`Shown::breaking`,
-  `life::breaking`), gives I = T a w D / (1 + a Σ w D b / P) kg a day. In `take::SUBSTEPS` steps each layer falls by S
+  `life::breaking`), gives I = T a w D / (1 + a Σ w D b / P) kg a day, the sum over the layers of its diet.
+- **The diet** (`take::diet`; the prey model, MacArthur and Pianka 1966; Charnov 1976; Stephens and Krebs 1986): of the
+  layers a member reaches, each holds e J a kg that it digests (`Reach::energy`: its fuel, its body matter and the fuel
+  its walls make, as burning them would free it; gross, as the heat of digesting, `feeding_heat`, is the same share of
+  every layer's) and takes h = b / P s to break a kg. They are ranked by profit e / h and taken from the best down while a
+  layer's profit is more than the rate of those taken before it, Σ a w D e / (1 + Σ a w D h) J a s (Holling's disk law);
+  a layer out of the diet is met and chewed by no one. The ranking is made at every step, so as the layers that pay run
+  low the diet widens within the month: a member leaves the frame (b ≈ 80 kJ a kg, against 3 to 10 for leaves) while
+  leaves are plentiful, and takes it once they are not. The capacity of its gut to split walls is not read (its gene is
+  the walls a member takes a day). In `take::SUBSTEPS` steps each layer falls by S
   (1 − e^(−k Δ)), k = Σ n I / S, at midpoint rates: never overdrawn, shared by rate. Then one bite of each layer for all
   (`take::bite`, `contract::take`).
 - **Heat**: held above its ground it loses g (T_b − t), g = `meeh` m^(2/3) / (`r_air` + `COAT` `r_coat`) (Meeh 1879;

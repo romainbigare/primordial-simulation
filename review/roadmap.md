@@ -296,13 +296,14 @@ built yet as a slow test; the fast tests are in `core/tests/fauna.rs`.
 1. **Grazers eat the reachable layer bare and the pair swings.** A cell's takers eat all they can reach within the
    month; everything rests on the refuge (the bite floor, the band of heights, the walls' toughness). Watch
    `bite_floor` first.
-2. **Takers now digest about what they need, and the largest kind dies out.** The leaves hold walls (`leaf_walls`), the
-   surplus of what a taker digests builds young in any form, and digesting heats the body (`feeding_heat`, 0.25), so a
-   member digests 1.0 to 1.1 times its need (it was 5) at 33 to 36 g a kg^0.75 a day (real 42 to 80), throws 2 to 6% of
-   what it digests (it was 80%) and burns 1.4 times its rest (the field rate is about 2.4, Nagy 1999). With no surplus
-   the 400 kg kind cannot replace its dead and is gone before year 40 in seeds 1 and 2. What may be missing: the cost
-   of the animal's own activity beyond walking, and the cost of growth of its young (fault 4). A cap on what a taker
-   eats (satiety) did not bind, as the stores are empty and matter cannot be stored; not built.
+2. **Takers digest about what they need, and still crowd far above Damuth's line.** The leaves hold walls
+   (`leaf_walls`), the surplus of what a taker digests builds young in any form, digesting heats the body
+   (`feeding_heat`) and an eater takes the layers that pay (`take::diet`), so a member digests 1.0 to 1.2 times its need
+   (it was 5), throws 1 to 11% of what it digests (it was 80%), eats 34 to 40 g a kg^0.75 a day (real 42 to 80) and 1 to 7%
+   of it is frame. Members burn 1.4 times their rest (the field rate is about 2.4, Nagy 1999). What may be missing: the
+   cost of the animal's own activity beyond walking, the cost of its young (fault 4), and anything that holds a kind
+   down (eaters of takers, disease, the share of the cover that is not food). A cap on what a taker eats (satiety) did
+   not bind, as the stores are empty and matter cannot be stored; not built.
 3. **The 30 g kind dies out.** Its limit is its chewing: the `chew` row stands for a whole day's eating but is spent
    over the working half of the day (`busy`); it finds nothing for three months under snow; seeds are mostly walls.
    Chewing spread over the feeding hours made it live in a trial (not committed, not checked).
@@ -314,10 +315,9 @@ built yet as a slow test; the fast tests are in `core/tests/fauna.rs`.
 7. **The slot rule selects between kinds; it never splits one** (a gene moves 0.063 steps a generation; the join is 2
    steps wide). A split needs a law of its own: a slot's spread of a gene, split where the two ends do better than the
    middle. F2 or later.
-8. **Small takers swing, and the 400 kg kind is gone** (seeds 1 and 2, size 32, years 40, 80 and 120, with the walk):
-   members a km² against Damuth's line: the 60 kg kind 38 to 127 (line 4.4), the 3 kg kind 0 to 450 (line 42; one
-   member left at year 120 in seed 1), the 30 g kind 1.9k to 15k (line 1.3k); the 400 kg kind is extinct before year
-   40. Fix the eating (fault 2), not the walk.
+8. **Every kind lives, far above Damuth's line** (seeds 1 and 2, size 32, years 40, 80 and 120, with the walk): members a
+   km² against the line: the 400 kg kind 1.7 to 21 (1.07), the 60 kg kind 170 to 335 (4.4), the 3 kg kind 1.2k to 4k
+   (42), the 30 g kind 0.25k to 31k (1.3k). Fix the rest of the eating (fault 2), not the walk.
 9. **The crowd is seen at the month's start**: many slots may choose the same rich cell in one month. `FAITH` (4 for
    every starting kind) is a first guess.
 
