@@ -243,6 +243,18 @@
         { "name": "confluence", "about": "bare ground where a stream joins a river (the scene set rivers' confluence)", "at": [14.188, 22.742], "views": [6.0, 2.0, 1.0] }
       ]
     },
+    "still": {
+      "world": "seed1",
+      "about": "water that moves while the view rests: a river, a lake and the open sea with its shore, from far to very near",
+      "views": [85.0, 12.0, 2.0, 0.3, 0.02],
+      "cost_views": [40.0, 4.0, 1.0],
+      "scenes": [
+        { "name": "river", "about": "a river valley, the river in the middle", "at": [26.4883, 14.6091], "views": [85.0, 12.0, 2.0] },
+        { "name": "river_in", "about": "in the river, water to every side at close views", "at": [26.4883, 14.627], "views": [0.02, 0.3] },
+        { "name": "lake", "about": "the big lake, west shore", "at": [14.8, 17.0] },
+        { "name": "sea", "about": "the open sea off a steep coast", "at": [4.7, 16.25] }
+      ]
+    },
     "water": {
       "world": "seed1",
       "views": [12.0, 3.0, 1.0],

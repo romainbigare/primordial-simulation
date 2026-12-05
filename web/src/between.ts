@@ -80,6 +80,10 @@ export class Between {
     return this.moment(performance.now());
   }
 
+  /** The clock now whatever picture is held in tiles (`pin`): what moves in real time on a picture already drawn is
+   * drawn at this (map.ts `beat`); the moment held for a test holds it too. */
+  latest(): Moment { return this.held ?? this.moment(performance.now()); }
+
   private moment(ms: number): Moment {
     const share = this.shown ?? this.grown(ms);
     return { share, worldS: this.from + share * (this.to - this.from), realS: (ms / 1000) % REAL_WRAP_S, ms };
@@ -93,6 +97,9 @@ export class Between {
   hold(share: number | null, ms = 0): void {
     this.held = share === null ? null : { share, worldS: this.from + share * (this.to - this.from), realS: (ms / 1000) % REAL_WRAP_S, ms };
   }
+
+  /** Whether a test holds the page at a moment (`hold`). */
+  isHeld(): boolean { return this.held !== null; }
 
   /** The map draws the keyframe at `share` from now on (null: the clock's own share): all draws show it. */
   show(share: number | null): void { this.shown = share; }
