@@ -303,6 +303,8 @@ const KILL_SETTLE_MS = 900000;
 const KILL_SHOWN = 0.02;
 /** The share of the gap a hunter is looked at over its prey: it is eating, in every kill's scene. */
 const KILL_EATING = 0.55;
+/** The most herds whose kills the tool looks for the scene of. */
+const KILL_CANDIDATES = 8;
 const KILL_FRAMES = 25, KILL_FILM = [0, 0.96], KILL_MONTHS_MOST = 6;
 
 /** `kills OUT [--frames 25]`: on the hunters world, the animals of the kills of one month. `OUT/hunters_0.1.png`: a small and a large hunter and
@@ -313,6 +315,8 @@ async function kills(out) {
   const t0 = Date.now(), { world } = { world: SCENES.worlds.hunters }, at = worlds('hunters', world, dates(world))[world.at], s = await start();
   mkdirSync(out, { recursive: true });
   const page = await P.open(s.browser, s.url, 'site', at, { px, scale }), n = +(flags.frames ?? KILL_FRAMES);
+  // (The badges and rings the page draws over its herds hide the animals and are no part of what is drawn on the map.)
+  await page.evaluate(() => { window.__ew.herdMarks.badges = false; });
   const at0 = [KILL_MIDDLE, KILL_MIDDLE];
   let list = [];
   for (let m = 0; m < KILL_MONTHS_MOST && !list.length; m++) {
@@ -322,6 +326,8 @@ async function kills(out) {
     list = await killsOf(page);
   }
   if (!list.length) throw new Error(`no kill on the page in ${KILL_MONTHS_MOST} months`);
+  // The herds that kill, each once (a herd's kills in a square stand near each other), the nearest few.
+  list = [...new Map(list.map(k => [`${k.sx}:${k.sy}:${k.preyRow}:${k.hunterRow}`, k]).reverse()).values()].sort((a, b) => a.apart - b.apart).slice(0, KILL_CANDIDATES);
   say(`${list.length} kills on the page; nearest: ${list[0].hunterKind} -> ${list[0].preyKind}, ${list[0].apart.toFixed(0)} m apart`);
   // The scene of each kill: where it stands (its animals are drawn nowhere else), or none where the trees hide it.
   const where = new Map();
