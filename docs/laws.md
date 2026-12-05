@@ -1351,7 +1351,8 @@ its own mass):
   `contract::to_liquid`), as often as `dry_most` allows, paying the walk. Still short, its work is cut (`thirst::work`);
   only where at no work it is short do members die, by the unmet share (`LACK`). Vapour leaves the cell's liquid then
   the soft solid for its aside node with its latent heat (`contract::vapour`). Fetched liquid is taken from the far cell
-  after every chunk ran (`contract::fetched`).
+  after every chunk ran and given to the cell it was carried to (`contract::fetched`); the potential energy of the world's
+  matter changes by what each stack gains or loses, booked once for each cell from its net mol (`flow::gain`).
 - **Digestion** (`gut::digest`): the gut splits walls into fuel (reaction 13, with the ground's key liquid) up to
   capacity × living mass × pace, slowed by what it took that slows the splitting (23 in chemistry 0;
   `Reaction::inhibited`, per kg of what it took). It burns first the fuel it took and split, then body matter it took
