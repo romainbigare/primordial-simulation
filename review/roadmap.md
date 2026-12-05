@@ -306,8 +306,8 @@ built yet as a slow test; the fast tests are in `core/tests/fauna.rs`.
    cost of the animal's own activity beyond walking, the cost of its young (fault 4), and anything that holds a kind
    down (eaters of takers, disease, the share of the cover that is not food). Body matter that is neither burnt nor built
    fills the store (`Gut::store_matter`): the stores of the 60 kg, 400 kg and cold kinds are 0.6 to 0.8 full, those of
-   the 3 kg kind 0.2 and the 30 g kind's empty. The 60 kg and 400 kg kinds then crowd 14 to 51 times Damuth's line. The cap on
-   what a taker eats (satiety, laws.md 3b) does not bind on the plant-eaters: their take stays under their use.
+   the 3 kg kind 0.2 and the 30 g kind's empty. The cap on what a taker eats (satiety, laws.md 3b) binds on the plant-eaters now that they burn the field rate: without it
+   the 60 kg and 400 kg kinds stand at 188 and 1.0 members a km² at year 30 (seed 1), with it at 9 and 0.2.
 3. **The 30 g kind digests under its need** (0.86 to 0.95 of it; 10 to 25% of its need goes unpaid, its store is empty). Its limit is its chewing: the `chew` row stands for a whole day's eating but is spent
    over the working half of the day (`busy`); it finds nothing for three months under snow; seeds are mostly walls.
    Chewing spread over the feeding hours made it live in a trial (not committed, not checked).
@@ -317,31 +317,32 @@ built yet as a slow test; the fast tests are in `core/tests/fauna.rs`.
    from nothing (laws.md 3b). From few members on rich ground the 3, 60 and 400 kg kinds grow 1.5, 0.94 and 0.51 a year
    (the test); the line of the most, M^-0.26, is 0.75, 0.34 and 0.21 (Fenchel 1974; Hennemann 1983; the coefficient from
    memory). Not built: young grow at their cap all the way up (West's law slows them near the adult's mass, so they
-   would mature later), a young dies only of hunger (no disease, no cold of its own).
+   would mature later), a young dies only of hunger or a mouth (no disease, no cold of its own). The 60 kg predator,
+   626 members at year 31 (seed 1), has 1,400 at year 32 and 1,900 at year 34.
 5. **No part below the ground is a refuge** from a mouth (a root-to-shoot share; the fire's `base_share` may serve).
 6. **Large kinds die out by chance** in cells of few members; the kernel is the way back. Measure times to extinction.
 7. **The slot rule selects between kinds; it never splits one** (a gene moves 0.063 steps a generation; the join is 2
    steps wide). A split needs a law of its own: a slot's spread of a gene, split where the two ends do better than the
    middle. F2 or later.
-8. **Every kind lives, far above Damuth's line** (seeds 1 and 2, size 32, year 120, with the walk): members a km²
-   against the line: the 400 kg kind 14 to 19 (1.07), the 60 kg kind 61 to 226 (4.4), the 3 kg kind 290 to 500 (42), the
-   30 g kind 4.5k to 15k (1.3k), the 2 kg cold kind 1.3k to 2.4k (57); the takers weigh 14,000 to 18,000 kg a km². A
-   member's balance in a month is 2 to 3.4 times its rest for the 60 kg and 400 kg kinds. Fix the rest of the eating
-   (fault 2), not the walk.
+8. **The plant-eaters stand above Damuth's line while their predators are away** (seeds 1 and 2, size 32, year 30,
+   before the predators): members a km² against the line: the 400 kg kind 0.2 and 0.1 (1.07), the 60 kg kind 9 and 6
+   (4.4), the 3 kg kind 1,150 and 480 (42), the 30 g kind 46 and 5,600 (1.3k), the 2 kg cold kind 10 and 6 (57). The
+   3 kg and 30 g kinds are limited by their chewing and gut (fault 3), not by the cap on what they eat.
 9. **The crowd is seen at the month's start**: many slots may choose the same rich cell in one month. `FAITH` (4 for
    every starting kind) is a first guess.
-10. **Predators multiply a hundredfold in a year and eat their prey out** (F3, first part). Satiety (`satiety::most`) and
-    concealment by cover (`take::visible`) are built: 50 predators of 5 kg kill the same members at ten times the prey,
-    and in a dense sward a hunter finds a small prey a twelfth as well as on bare ground (the test). They halve the kills of
-    the first year (seed 1: 15M eaten, 37M with neither), but do not save the prey. Seeds 1 and 2, size 32, predators
-    placed at year 30: the 3 kg, 2 kg cold and 60 kg plant-eaters are gone by year 32 to 40 and the 5 kg predator by year
-    33; the 60 kg predator goes from a few hundred members to 37,000 to 48,000 in the first year, 0.3 to 0.35 of the prey's
-    mass at year 40 (the line is 0.01; Carbone and Gittleman 2002), and 0.07 to 0.2 at year 120. It does so because its
-    members bear about 8 newborns a year at the cap of growth, all of which live and mature inside the year while the
-    prey is plentiful (fault 4: it grows about 9 times a year, a wolf's best is about 1.5, from memory), and
-    because it lives on the 400 kg kind's young (up to 90 kg: its newborn is 20 kg) and on the 30 g kind while it eats the
-    rest out (apparent competition, Holt 1977). Not built: the time a kill and its digestion take, births that follow
-    meals (sustained scope is about 7 times the basal rate, Peterson, Nagy and Diamond 1990), a mortality of the young.
+10. **Predators live but swing, and eat the small prey out** (F3, first part). Satiety (`satiety::most`), concealment by
+    cover (`take::visible`) and births paid by the mother (fault 4) are built. Predators placed at year 30, seeds 1 and
+    2 at size 32 and seed 1 at size 64 (5,100 km², four times the land): the 5 kg predator is gone within 30 years in all
+    three runs; the 60 kg predator lives to year 120 in all three, at 0.14, 0.22 and 0.28 members a km² (13 kg a km² at
+    size 64). Its mass over its prey's is 0.10 to 0.14 at year 40 (the line is 0.009; Carbone and Gittleman 2002), falls
+    to 0.0025 to 0.07 by year 60 and swings between 0.003 and 0.19 after. The 3 kg kind is eaten out by year 40 in seed 1
+    (it is back at 31 a km² at year 120 in seed 2); the 2 kg cold kind stays under 1.3 a km² after year 40; the 400 kg kind stays at 0.02 to
+    0.3 a km²; the 60 kg plant-eater is gone at size 32 by year 120 and at 21 a km² at size 64. The eaten share of all
+    deaths is 8, 27 and 10% in the first decade and under 5% after. The predators eat the small kinds out and then live
+    on the rest (apparent competition, Holt 1977). A bigger world does not change the picture: the 60 kg predator keeps
+    some 180 to 270 members at size 32 and 1,400 at size 64. Not built: the time a kill and its digestion take, births that
+    follow meals (sustained scope is about 7 times the basal rate, Peterson, Nagy and Diamond 1990), a mortality of the
+    young.
 
 ### 5.6 The stages after F1
 
