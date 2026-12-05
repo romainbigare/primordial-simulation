@@ -105,7 +105,7 @@ law of its main burning from there.
 | `c_firm` | 20 K | K of frost tolerance below the key liquid's melting point that add the light capacity's upkeep again | none found | tuned, first guess |
 | `c_basal` | 4.22e4 J/(kg day) | basal upkeep of living tissue | Kleiber's resting rate less resting muscle, at `t_cat` (Kleiber 1947; Elia 1992); plants' maintenance breathing agrees (Penning de Vries 1975) | anchored |
 | `c_leaf` | 2e3 J/(m² day) | upkeep of capture area | run: so the starting plants pay their way; a leaf's own breathing is 20 times more | tuned |
-| `e_life` | 1e9 J/kg | energy a kg of tissue turns over before it is worn out, at `REPAIR` 0 | about 1e6 J per g in a life of resting energy (Rubner 1908, as reviewed by Speakman 2005; a taker's wear counts its rest, a plant's its upkeep) | anchored |
+| `e_life` | 1e9 J/kg | energy a kg of tissue turns over before it is worn out, at `REPAIR` 0 | about 1e6 J per g in a life of resting energy (Rubner 1908, as reviewed by Speakman 2005; a taker's wear counts its rest, a plant's its upkeep); a taker's is times its tissue's share (`c_ecto`) | anchored |
 | `c_repair` | 0.25 | share of upkeep that is repair at `REPAIR` 0 | remaking a body's matter takes 20 to 30% of resting upkeep (from memory) | anchored |
 | `dormancy` | 5.7 | power of a dry seed's activity on the liquid it holds | Harrington's rule: seed life doubles for each 1% less moisture, n = ln 512 / ln 3 (Harrington 1972) | anchored |
 | `dormant` | 0.02 | least activity a dormant slot wears out at | dry seeds live about 50 times longer than active tissue (Walters 1998, from memory) | anchored |
@@ -148,6 +148,7 @@ law of its main burning from there.
 |---|---|---|---|---|
 | `c_muscle` | 1.12e4 J/(kg^0.75 day) | upkeep of resting muscle at `t_cat`, on top of `c_basal` | muscles take a fifth of the resting rate (Elia 1992) | anchored |
 | `upkeep_exp` | 0.75 | power of living mass upkeep grows as | Kleiber's 3/4 (Kleiber 1947) | anchored |
+| `c_ecto` | 0.25 | share of a mammal's rest, field burning and lifetime energy per kg that the tissue of a taker that keeps no heat has (`KEEP` at or under `t_cat`; 1 at `WORK_T`) | mammal tissue burns about 4 times a reptile's at the same temperature (Else and Hulbert 1981), and a reptile's standard rate at 20 °C and its free-living rate at 30 °C sit at 0.24 to 0.28 of the mammal line at the same temperature (Andrews and Pough 1985; Nagy 2005; both from memory); the lifetime energy of a reptile of 2 kg living 15 years at 30 °C is about a quarter of 1e9 J/kg (from memory) | anchored, from memory |
 | `c_field` | 7.68e5 J/(kg^0.734 day) | a free-living warm-bodied taker's whole burning at `WORK_T` | field metabolic rate of mammals, 4.82 kJ a day × (mass in g)^0.734 (Nagy, Girard and Brown 1999, Table 2), over 1000^0.734 for kg: 2.4 to 2.9 times Kleiber's rest | anchored |
 | `field_exp` | 0.734 | power of living mass the field rate grows as | the slope of the field metabolic rate of mammals (Nagy, Girard and Brown 1999) | anchored |
 | `meeh` | 0.1 m²/kg^(2/3) | surface over living mass to the 2/3 | Meeh's rule for mammals (Meeh 1879, from memory) | anchored |

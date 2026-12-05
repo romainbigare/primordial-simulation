@@ -208,6 +208,8 @@ pub struct Physics {
     pub c_muscle: f64,
     /// Power of a taker's living mass, kg, its upkeep grows as (Kleiber's law)
     pub upkeep_exp: f64,
+    /// The share of a mammal's rest, field burning and lifetime energy per kg that the tissue of a taker that keeps no heat has
+    pub c_ecto: f64,
     /// A free-living taker's whole burning at `WORK_T`, J per kg^`field_exp` per day, and the power of its living mass, kg,
     /// it grows as (the field metabolic rate)
     pub c_field: f64,
@@ -408,6 +410,7 @@ impl Default for Physics {
             rooted_from: 0.25,
             c_muscle: 1.12e4,
             upkeep_exp: 0.75,
+            c_ecto: 0.25,
             c_field: 7.68e5,
             field_exp: 0.734,
             meeh: 0.1,
@@ -521,6 +524,7 @@ impl Config {
         require(p.flux_ahead > 0.0 && p.flux_ahead <= 1.0, || format!("flux_ahead ({}) must be above 0 and at most 1", p.flux_ahead))?;
         require((0.0..1.0).contains(&p.base_share) && p.snag_life > 0.0, || format!("base_share ({}) must be in [0, 1), snag_life ({}) above 0", p.base_share, p.snag_life))?;
         require(p.surface_m >= 0.0 && p.cured_life > 0.0 && p.cured_rho > 0.0, || format!("surface_m ({}) must not be below 0, cured_life ({}) and cured_rho ({}) must be above 0", p.surface_m, p.cured_life, p.cured_rho))?;
+        require(p.c_ecto > 0.0 && p.c_ecto <= 1.0, || format!("c_ecto ({}) must be above 0 and at most 1", p.c_ecto))?;
         require(p.c_field >= 0.0 && p.c_field.is_finite() && p.field_exp.is_finite(), || format!("c_field ({}) must not be below 0, c_field and field_exp ({}) finite", p.c_field, p.field_exp))?;
         require((0.0..1.0).contains(&p.feeding_heat), || format!("feeding_heat ({}) must be in [0, 1)", p.feeding_heat))?;
         require((0.0..1.0).contains(&p.leaf_walls), || format!("leaf_walls ({}) must be in [0, 1)", p.leaf_walls))?;

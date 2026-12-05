@@ -27,6 +27,8 @@ pub(super) struct Body {
     pub(super) tb: f64,
     pub(super) pace: f64,
     pub(super) held: bool,
+    /// The share of a mammal's tissue burning its tissue burns at the same temperature (`tissue`)
+    pub(super) tissue: f64,
     /// Its upkeep at rest (Kleiber's and its gut's), W; the heat its coat loses to its ground in the open, W, and at rest
     /// in its shell of what lies on the ground (`shell`), W
     pub(super) rest: f64,
@@ -68,7 +70,7 @@ pub(super) struct Body {
 ///   work run at the pace of its burning there (the bare rate law, Gillooly et al. 2001): its upkeep over the pace at
 ///   `t_cat`, where Kleiber's numbers stand; its work (walking, chewing) over the pace at `WORK_T`, where the rows of
 ///   work were measured, at most 1 (a cold body runs and bites slower: Bennett 1990).
-/// - Upkeep at rest: Kleiber's law, (`c_basal` + `c_muscle` + `c_strength` × max(`STRENGTH`, 0)) × m^`upkeep_exp` × pace × its
+/// - Upkeep at rest: Kleiber's law, (`c_basal` + `c_muscle` + `c_strength` × max(`STRENGTH`, 0)) × m^`upkeep_exp` × `tissue` × pace × its
 ///   repair factor a day (Kleiber 1932; Elia 1992), and its gut's capacity, `c_capacity` of the fuel it could free (as the
 ///   cover's light capacity).
 /// - Heat: held above its ground it loses g (T_b − t) through its coat, g = `meeh` m^(2/3) / (`r_air` + COAT ×
@@ -97,12 +99,13 @@ pub(super) fn body(w: &World, p: &Parts, f: &Fauna, (x, mm): (usize, &[f64; NF])
     let tb = keep.max(t);
     let pace = rx.relative_rate(tb, ph.t_cat);
     let k = pace * ph.repair(g[REPAIR] as f64);
+    let tissue = tissue(ph, keep);
     let gut = dec(g[ENZYME]) * m * pace;
     let strength = (g[STRENGTH] as f64).max(0.0);
-    let rest = (m.powf(ph.upkeep_exp) * (ph.c_basal + ph.c_muscle + ph.c_strength * strength) / DAY + ph.c_capacity * dec(g[ENZYME]) * m * fuel) * k;
+    let rest = (m.powf(ph.upkeep_exp) * (ph.c_basal + ph.c_muscle + ph.c_strength * strength) / DAY * tissue + ph.c_capacity * dec(g[ENZYME]) * m * fuel) * k;
     let held = keep > t;
     let work = rx.relative_rate(tb, WORK_T).min(1.0);
-    let field = if held { field_activity(ph, m, (pace, work)) } else { 0.0 };
+    let field = tissue * field_activity(ph, m, (pace, work));
     let speed = (ph.walk_froude * w.cfg.gravity * len).sqrt() * work;
     let (area, busy) = (ph.meeh * m.powf(2.0 / 3.0), ph.busy * DAY);
     let coat = area / (ph.r_air + g[COAT] as f64 * ph.r_coat);
@@ -122,6 +125,7 @@ pub(super) fn body(w: &World, p: &Parts, f: &Fauna, (x, mm): (usize, &[f64; NF])
         tb,
         pace,
         held,
+        tissue,
         rest,
         open,
         shelled,
@@ -172,11 +176,21 @@ impl Body {
         if self.held { (made - self.lost(made)).max(0.0) / lv } else { 0.0 }
     }
     /// Its wear over `dt` s: the energy its body spends at rest (`rest`: Kleiber's law at its pace, its gut and its
-    /// repair) per kg over `e_life` × 10^REPAIR, the rate a lifetime's energy per kg is a law of (Rubner 1908; Speakman
-    /// 2005), not what its work and its heat beyond it burn.
+    /// repair) per kg over `e_life` × `tissue` × 10^REPAIR, the rate a lifetime's energy per kg is a law of (Rubner 1908;
+    /// Speakman 2005): a tissue that burns a share of a mammal's wears out after that share of a mammal's energy. It is
+    /// not what its work and its heat beyond it burn.
     pub(super) fn wear(&self, ph: &crate::Physics, repair: f32, dt: f64) -> f64 {
-        self.rest * dt / (self.m * ph.e_life * dec(repair)).max(1e-300)
+        self.rest * dt / (self.m * ph.e_life * self.tissue * dec(repair)).max(1e-300)
     }
+}
+
+/// The share of a mammal's tissue burning that the tissue of a body whose `KEEP` gene is `keep` K burns at the same
+/// temperature: `c_ecto` for a body that keeps no more than `t_cat`, 1 for one that keeps `WORK_T` or more, between them
+/// by the heat it keeps above `t_cat` (a rule of the model: the tissue's leak and its organs follow the heat the body
+/// means to hold, Else and Hulbert 1981). It scales the rest, the field activity and the lifetime energy per kg.
+pub fn tissue(ph: &crate::Physics, keep: f64) -> f64 {
+    let kept = ((keep - ph.t_cat) / (WORK_T - ph.t_cat)).clamp(0.0, 1.0);
+    ph.c_ecto + (1.0 - ph.c_ecto) * kept
 }
 
 /// What a free-living body of living mass `m` kg burns beyond its rest and its digesting, W, at the pace `pace` of its
