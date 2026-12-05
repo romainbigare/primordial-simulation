@@ -473,6 +473,30 @@ fn newborns_grow_by_the_law_of_growth_and_the_books_are_kept() {
     books.assert_kept(&w, 1e-9);
 }
 
+/// A newborn carries the store its mother holds per kg of her living mass (laws.md 3b): a slot of adults with a store at
+/// the most it keeps bears young in its first month whose store per kg of living mass is its adults', within a twentieth
+/// (the month's returns to the stores fill both to the most), and the books are kept.
+#[test]
+fn a_newborn_carries_its_mothers_store_per_kg() {
+    let mut w = testkit::living(8, 12);
+    let i = testkit::mild_land(&w);
+    testkit::cover(&mut w, i, FED_KG);
+    (w.life.env[i][1], w.life.env[i][3]) = (1.0, 0.0);
+    let (row, ph) = (1, w.cfg.phys);
+    let m = fauna::adult(&TAKER_KINDS[row].genes);
+    let books = Books::now(&w);
+    testkit::takers(&mut w, i, row, (MANY, 2.0 * ph.store_most * m));
+    let mm = fauna::mm(&w.chem, &Parts::of(&w.chem).expect("life's parts"));
+    testkit::takers_month(&mut w, i);
+    let f = of(&w, i);
+    let per_kg = |g: usize| f.mol[g][STORE] / f.living_of(&mm, g);
+    let (old, young) = (per_kg(0), per_kg(FS));
+    println!("store per kg of living mass: adults {old:.4e} mol, newborns {young:.4e} mol");
+    assert!(f.n[FS] > 0.0 && young > 0.0, "no young, or young with no store");
+    assert!((young - old).abs() <= 0.05 * old, "the newborns hold {young} mol of store a kg, their mothers {old}");
+    books.assert_kept(&w, 1e-9);
+}
+
 /// What a taker digests beyond its need builds young whatever its form (laws.md 3b): a slot of adults with no store at all,
 /// on a cell of cover rich in body matter, bears the same living mass in its first month as one with a store over the most
 /// it keeps (`litter`) where its members digest more than their need and their cap of growth: the work of building is paid

@@ -120,7 +120,7 @@ fn cell(w: &World, d: &mut Chunk, (p, gut): (&Parts, &Gut), i: usize) {
             f.net[x] += ((balance / f.living(&mm, x).max(1e-300)) as f32 - f.net[x]) / year;
         }
         if grown.born > 0.0 {
-            packets.push((Packet { x, n: grown.born, body: grown.held }, r));
+            packets.push((Packet { x, n: grown.born, body: grown.held, store: grown.stored }, r));
         }
     }
     // The newborns lodge in the order of their slots, then slots alike in every gene join.

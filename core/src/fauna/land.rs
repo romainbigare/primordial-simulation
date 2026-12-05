@@ -94,12 +94,16 @@ pub(super) fn send(f: &mut Fauna, x: usize, hops: &Hops, grown: &Grown, r: &mut 
     let mut sent = 0.0;
     for g in [x, FS + x] {
         let young = g >= FS;
-        let (born, held) = if young { (grown.born, grown.held) } else { (0.0, 0.0) };
+        let (born, held, stored) = if young { (grown.born, grown.held, grown.stored) } else { (0.0, 0.0, 0.0) };
         let n = f.n[g] - born;
         if n <= 0.0 || hops.to.is_empty() {
             continue;
         }
-        let ready = |q: usize, mol: f64| if young && q == super::BODY { mol - held } else { mol };
+        let ready = |q: usize, mol: f64| match q {
+            super::BODY if young => mol - held,
+            super::STORE if young => mol - stored,
+            _ => mol,
+        };
         let base: [f64; NF] = std::array::from_fn(|q| ready(q, f.mol[g][q]).max(0.0));
         let counted = f.n[g] < N_WHOLE;
         let members: Vec<f64> = if counted { whole_draws(n, hops, r) } else { hops.to.iter().map(|&(_, s)| n * s).collect() };

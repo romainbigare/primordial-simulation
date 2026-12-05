@@ -1430,6 +1430,9 @@ its own mass):
     mass a litter is of about 3 and takes about a year (60 kg), so a mother bears about 0.6 of her mass a year, and a
     kind from few members on rich ground grows within a factor of three of the line of the most a kind increases,
     M^-0.26 a year (Fenchel 1974; Hennemann 1983; the coefficient from memory; `core/tests/fauna.rs`).
+  - A young that feeds itself at weaning carries fat (Pond 1978; from memory): each newborn is born with the store its mother
+    holds per kg of her living mass, the fuel moved from her store to the young's (both groups of the slot, nothing booked
+    outside), and it travels with the packet (`lodge`) and with the young that walk (`land::send`).
   - Below `N_WHOLE` maturing is a binomial draw, newborns the whole part plus one by a draw; a draw never makes matter.
     An empty group gives its amounts to the other; the pot's rest goes back to the stores up to their most. A slot of no
     members is empty.
