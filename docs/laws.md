@@ -1359,7 +1359,8 @@ its own mass):
   (reaction 7, minerals to the ground), then its store, each within `Books::room`. Unburnt fuel goes to store; unsplit
   walls and other solids to the ground; unburnt matter to growth.
 - **Deaths** (`month::settle`, `month::die`), each on what the one before left: unpaid (`SPENT`); 1 − e^(−wear) (`AGE`),
-  wear the energy burnt per kg over `e_life` × 10^`REPAIR`; frozen (`Physics::frozen`, the key liquid's melting point
+  wear the energy its body spends at rest (`Body::rest`: Kleiber's law at its pace, its gut and its repair) per kg over
+  `e_life` × 10^`REPAIR` (Rubner 1908), not what its work and walking burn beyond it; frozen (`Physics::frozen`, the key liquid's melting point
   lowered by `harden` (1 − min(1, pace)), `PHASE`); thirst (`LACK`). Below `N_WHOLE` the dead are a binomial draw and a
   count becomes whole by a draw that keeps its mean (`grow::whole`). Their matter and store go to the ground.
 - **Growth and births** (`fauna::grow`). What a slot digests beyond its need builds young whatever its form: the pot's

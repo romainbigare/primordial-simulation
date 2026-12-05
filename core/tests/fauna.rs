@@ -53,11 +53,7 @@ fn burnt_a_day(w: &World, row: usize, m: f64, t: f64) -> f64 {
     let rx = &chem.reactions[p.burn];
     let tb = (g[KEEP] as f64).max(t);
     let pace = rx.arrhenius(tb) / rx.arrhenius(ph.t_cat);
-    let makes = |v: &[(u16, u16)], k: usize| v.iter().any(|q| q.0 as usize == p.sub[k]);
-    let split = chem.reactions.iter().find(|r| makes(&r.inputs, pcore::life::WALL) && makes(&r.outputs, pcore::life::FUEL)).expect("walls split into fuel");
-    let fuel_a_wall = split.outputs.iter().find(|q| q.0 as usize == p.sub[pcore::life::FUEL]).map_or(0.0, |q| q.1 as f64) * per_kg(w) * chem.subs[p.sub[pcore::life::FUEL]].molar_mass;
-    let gut = ph.c_capacity * 10f64.powf(g[fauna::ENZYME] as f64) * m * fuel_a_wall * DAY;
-    let rest = ((ph.c_basal + ph.c_muscle) * m.powf(ph.upkeep_exp) + gut) * pace * ph.repair(g[REPAIR] as f64);
+    let rest = rest_a_day(w, row, m, t);
     let (work, len) = ((rx.arrhenius(tb) / rx.arrhenius(fauna::WORK_T)).min(1.0), (m / ph.rho_body).cbrt());
     let field = if g[KEEP] as f64 > t { fauna::field_activity(ph, m, (pace, work)) * DAY } else { 0.0 };
     let speed = (ph.walk_froude * w.cfg.gravity * len).sqrt() * work;
@@ -66,6 +62,21 @@ fn burnt_a_day(w: &World, row: usize, m: f64, t: f64) -> f64 {
     let walk = walking * ph.busy * DAY * ph.c_move * (m / ph.move_ref).powf(ph.move_exp) * m;
     let coat = ph.meeh * m.powf(2.0 / 3.0) / (ph.r_air + g[fauna::COAT] as f64 * ph.r_coat);
     (rest + field + walk).max(coat * (g[KEEP] as f64 - t).max(0.0) * DAY)
+}
+
+/// The energy a member of row `row` of the kinds, of living mass `m` kg, spends a day at rest on ground at `t` K, J:
+/// Kleiber's (`c_basal` + `c_muscle`) m^`upkeep_exp` and its gut's capacity (`c_capacity` of the fuel it could free), at
+/// the pace of its burning at its body's temperature, times its repair factor; the energy its wear counts.
+fn rest_a_day(w: &World, row: usize, m: f64, t: f64) -> f64 {
+    let (ph, g, chem) = (&w.cfg.phys, &TAKER_KINDS[row].genes, &w.chem);
+    let p = Parts::of(chem).expect("life's parts");
+    let rx = &chem.reactions[p.burn];
+    let pace = rx.arrhenius((g[KEEP] as f64).max(t)) / rx.arrhenius(ph.t_cat);
+    let makes = |v: &[(u16, u16)], k: usize| v.iter().any(|q| q.0 as usize == p.sub[k]);
+    let split = chem.reactions.iter().find(|r| makes(&r.inputs, pcore::life::WALL) && makes(&r.outputs, pcore::life::FUEL)).expect("walls split into fuel");
+    let fuel_a_wall = split.outputs.iter().find(|q| q.0 as usize == p.sub[pcore::life::FUEL]).map_or(0.0, |q| q.1 as f64) * per_kg(w) * chem.subs[p.sub[pcore::life::FUEL]].molar_mass;
+    let gut = ph.c_capacity * 10f64.powf(g[fauna::ENZYME] as f64) * m * fuel_a_wall * DAY;
+    ((ph.c_basal + ph.c_muscle) * m.powf(ph.upkeep_exp) + gut) * pace * ph.repair(g[REPAIR] as f64)
 }
 
 /// The energy a kg of the takers' store frees when burnt, J.
@@ -91,7 +102,7 @@ fn a_slot_that_takes_nothing_starves_as_its_upkeep_says() {
     let books = Books::now(&w);
     let store = STORE_MONTHS * month / per_kg(&w);
     testkit::takers(&mut w, i, COLD_ROW, (MANY, store));
-    let wear = 1.0 - (-month / (m * w.cfg.phys.e_life * pcore::cover::dec(TAKER_KINDS[COLD_ROW].genes[REPAIR]))).exp();
+    let wear = 1.0 - (-rest_a_day(&w, COLD_ROW, m, t) * days / (m * w.cfg.phys.e_life * pcore::cover::dec(TAKER_KINDS[COLD_ROW].genes[REPAIR]))).exp();
     let mut n = MANY;
     let store_most = w.cfg.phys.store_most * m;
     assert!(store <= store_most, "a store of {store} kg is over the most a member stores, {store_most} kg");

@@ -105,7 +105,7 @@ law of its main burning from there.
 | `c_firm` | 20 K | K of frost tolerance below the key liquid's melting point that add the light capacity's upkeep again | none found | tuned, first guess |
 | `c_basal` | 4.22e4 J/(kg day) | basal upkeep of living tissue | Kleiber's resting rate less resting muscle, at `t_cat` (Kleiber 1947; Elia 1992); plants' maintenance breathing agrees (Penning de Vries 1975) | anchored |
 | `c_leaf` | 2e3 J/(m² day) | upkeep of capture area | run: so the starting plants pay their way; a leaf's own breathing is 20 times more | tuned |
-| `e_life` | 1e9 J/kg | energy a kg of tissue turns over before it is worn out, at `REPAIR` 0 | about 1e6 J per g in a life (Rubner 1908, as reviewed by Speakman 2005) | anchored |
+| `e_life` | 1e9 J/kg | energy a kg of tissue turns over before it is worn out, at `REPAIR` 0 | about 1e6 J per g in a life of resting energy (Rubner 1908, as reviewed by Speakman 2005; a taker's wear counts its rest, a plant's its upkeep) | anchored |
 | `c_repair` | 0.25 | share of upkeep that is repair at `REPAIR` 0 | remaking a body's matter takes 20 to 30% of resting upkeep (from memory) | anchored |
 | `dormancy` | 5.7 | power of a dry seed's activity on the liquid it holds | Harrington's rule: seed life doubles for each 1% less moisture, n = ln 512 / ln 3 (Harrington 1972) | anchored |
 | `dormant` | 0.02 | least activity a dormant slot wears out at | dry seeds live about 50 times longer than active tissue (Walters 1998, from memory) | anchored |

@@ -154,9 +154,11 @@ impl Body {
         let made = self.made(walk, work);
         if self.held { (made - self.lost(made)).max(0.0) / lv } else { 0.0 }
     }
-    /// Its wear over `dt` s at `heat` W: the energy it burns per kg over `e_life` × 10^REPAIR (Rubner 1908).
-    pub(super) fn wear(&self, ph: &crate::Physics, repair: f32, heat: f64, dt: f64) -> f64 {
-        heat * dt / (self.m * ph.e_life * dec(repair)).max(1e-300)
+    /// Its wear over `dt` s: the energy its body spends at rest (`rest`: Kleiber's law at its pace, its gut and its
+    /// repair) per kg over `e_life` × 10^REPAIR, the rate a lifetime's energy per kg is a law of (Rubner 1908; Speakman
+    /// 2005), not what its work and its heat beyond it burn.
+    pub(super) fn wear(&self, ph: &crate::Physics, repair: f32, dt: f64) -> f64 {
+        self.rest * dt / (self.m * ph.e_life * dec(repair)).max(1e-300)
     }
 }
 

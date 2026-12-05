@@ -168,7 +168,7 @@ fn settle(w: &World, (p, gut): (&Parts, &Gut), (f, g, b): (&mut Fauna, usize, &B
     let part: [f64; NP] = std::array::from_fn(|q| took[p.sub[q]]);
     let kept = digest(chem, (p, gut), (f, g), (part, b.gut * b.n * dt, liquid), burnt * b.n * dt, books);
     let frozen = ph.frozen((chem.subs[p.liquid].melt, ph.harden), b.tb, b.pace.min(1.0));
-    let worn = one_minus_exp(b.wear(ph, f.genes[g % FS][REPAIR], burnt, dt));
+    let worn = one_minus_exp(b.wear(ph, f.genes[g % FS][REPAIR], dt));
     let causes = [(kept.unpaid, SPENT), (worn, AGE), (frozen, PHASE), (lack, LACK)];
     let dead = die(f, (g, &sub), causes.map(|c| c.0), r, books);
     // The dead shared by the causes as they combine, each on what the one before left.
