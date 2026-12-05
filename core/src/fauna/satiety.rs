@@ -6,7 +6,7 @@
 use super::body::Body;
 use super::grow::builds;
 use super::gut::Gut;
-use super::{Fauna, CHILD, FS, GROUPS, STORE};
+use super::{adult, Fauna, CHILD, FS, GROUPS, STORE};
 use crate::life::Parts;
 use crate::math::dec;
 use crate::units::DAY;
@@ -27,6 +27,6 @@ pub(super) fn most(w: &World, (p, gut): (&Parts, &Gut), f: &Fauna, bodies: &[Bod
         }
         let child = (g < FS).then(|| dec(f.genes[g][CHILD]));
         let room = (ph.store_most * f.living_of(&mm, g) / mm[STORE] - f.mol[g][STORE]).max(0.0) * gut.fuel(chem) / days / b.n;
-        ((b.heat(b.walking * b.busy / DAY, 1.0) + builds(w, b, (cost, child))) * DAY + room) / (1.0 - ph.feeding_heat)
+        ((b.heat(b.walking * b.busy / DAY, 1.0) + builds(w, b, (cost, adult(&f.genes[g % FS])), child)) * DAY + room) / (1.0 - ph.feeding_heat)
     })
 }

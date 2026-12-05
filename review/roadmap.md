@@ -311,13 +311,17 @@ built yet as a slow test; the fast tests are in `core/tests/fauna.rs`.
 3. **The 30 g kind digests under its need** (0.86 to 0.95 of it; 10 to 25% of its need goes unpaid, its store is empty). Its limit is its chewing: the `chew` row stands for a whole day's eating but is spent
    over the working half of the day (`busy`); it finds nothing for three months under snow; seeds are mostly walls.
    Chewing spread over the feeding hours made it live in a trial (not committed, not checked).
-4. **Births are still too many, by about 2 to 3 times.** They are paid from the surplus that is digested, fuel and body
+4. **Births are above the line, inside its doubt.** They are paid from the surplus that is digested, fuel and body
    matter (the share `YOUNG` of each), half the adults bear (`grow::MOTHERS`), and a young feeds itself at a quarter of
    its adult's mass (`CHILD`, 17 to 40% where real young are weaned, from memory), its mother paying all its growth
-   from nothing (laws.md 3b). From few members on rich ground the 3, 60 and 400 kg kinds grow 1.5, 0.94 and 0.51 a year
-   (the test); the line of the most, M^-0.26, is 0.75, 0.34 and 0.21 (Fenchel 1974; Hennemann 1983; the coefficient from
-   memory). Not built: young grow at their cap all the way up (West's law slows them near the adult's mass, so they
-   would mature later), a young dies only of hunger or a mouth (no disease, no cold of its own). The 60 kg predator,
+   from nothing (laws.md 3b). Young grow by West's law, slowed near the adult's mass, so they mature at about the real age.
+   From few members on rich ground the 3, 60 and 400 kg kinds grow 1.45, 0.74 and 0.52 a year (the test); the line of
+   the most, M^-0.26, is 0.75, 0.34 and 0.21 (Fenchel 1974; Hennemann 1983; the coefficient from memory). What is left
+   is the litter: 1/u³ = 2.8 young at a quarter of the adult's mass, with no time between conception and the newborn.
+   The weaned young of a mother weigh about 0.5 of her mass a year at 60 and 400 kg, close to real deer and cattle.
+   The coefficient of the line is unsure: r_max of about 0.025 M^-0.26 a day (M in g; Hennemann 1983, from memory) is
+   1.14, 0.52 and 0.32 a year for 3, 60 and 400 kg, and the model is 1.3 to 1.6 times that, inside what is known. No litter
+   rule is added. Not built: a young dies only of hunger or a mouth (no disease, no cold of its own). The 60 kg predator,
    626 members at year 31 (seed 1), has 1,400 at year 32 and 1,900 at year 34.
 5. **No part below the ground is a refuge** from a mouth (a root-to-shoot share; the fire's `base_share` may serve).
 6. **Large kinds die out by chance** in cells of few members; the kernel is the way back. Measure times to extinction.

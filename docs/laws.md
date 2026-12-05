@@ -1354,7 +1354,7 @@ its own mass):
 - **Satiety** (`satiety::most`, `take::scheme`; chemostatic regulation: Conrad 1964; Mertens 1987; Illius and Gordon
   1991): a member digests no more in a day than its body can use: what it burns at full work (`Body::heat`: its rest, its
   walk over its working time and the heat of its coat, with the heat of digesting it all, `feeding_heat`), what it builds
-  at the most its body can (`grow::builds`: a young member at its cap of growth, an adult at the share of its cap that
+  at the most its body can (`grow::builds`: a young member at its cap of growth less the share it holds back near its adult size, an adult at the share of its cap that
   bears newborns, with their unborn, and the work of building each kg, `c_copy`), and the room left in its store under `store_most`, over the month. An eater whose
   intake (Σ I_l e_l, e_l the energy a kg of layer l digests for its gut, walls as far as it splits them) would pass
   that eats and searches only the share of its day that digests it. So the other eaters of a layer find what one leaves,
@@ -1393,7 +1393,10 @@ its own mass):
   `c_copy` a kg of body matter built by burning the pot's fuel first, then body matter (`Gut::burn_matter`, the burning
   the gut runs for upkeep); the body is made of the matter left. A member builds at most Kleiber's rest over
   `Parts::living_cost` (`grow::cap`; West, Brown and Enquist 2001; Gillooly et al. 2002).
-  - Young grow at their cap; the share that crosses the adult mass joins the adults (von Foerster's flux, masses even in
+  - Young grow at their cap less the share they hold back as they near the adult's mass, 1 − (m / M)^(1/4): dm/dt =
+    a m^(3/4)(1 − (m / M)^(1/4)) (`grow::growing`; West, Brown and Enquist 2001), so a young takes about two litter
+    intervals to reach nine tenths of the adult's mass (about 0.8, 1.7 and 2.7 years for 3, 60 and 400 kg, real first
+    births at about 0.7, 1.7 and 3 years, from memory); the share that crosses the adult mass joins the adults (von Foerster's flux, masses even in
     log between the newborn's, `CHILD` of the adult's, and the adult's: min(1, Δln m / ln(M / m0))).
   - Adults bear newborns of `CHILD` of their mass: young that feed themselves, so `CHILD` is the share of the adult's
     mass real young are weaned at, 17 to 40% (its range; from memory), and the mother pays for all their growth from
