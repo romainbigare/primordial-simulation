@@ -1355,7 +1355,7 @@ its own mass):
   1991): a member digests no more in a day than its body can use: what it burns at full work (`Body::heat`: its rest, its
   walk over its working time and the heat of its coat, with the heat of digesting it all, `feeding_heat`), what it builds
   at the most its body can (`grow::builds`: a young member at its cap of growth, an adult at the share of its cap that
-  bears newborns, with their unborn), and the room left in its store under `store_most`, over the month. An eater whose
+  bears newborns, with their unborn, and the work of building each kg, `c_copy`), and the room left in its store under `store_most`, over the month. An eater whose
   intake (Σ I_l e_l, e_l the energy a kg of layer l digests for its gut, walls as far as it splits them) would pass
   that eats and searches only the share of its day that digests it. So the other eaters of a layer find what one leaves,
   a layer is taken only as far as it is eaten, and prey is killed only for what is eaten: a taker with a full store takes

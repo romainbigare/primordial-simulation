@@ -43,12 +43,17 @@ fn cap(w: &World, b: &Body, cost: f64) -> f64 {
     if b.n <= 0.0 { 0.0 } else { (ph.c_basal + ph.c_muscle) * b.m.powf(ph.upkeep_exp) * b.pace / DAY / cost }
 }
 
+/// The energy of the work of building a kg of living mass, J (`Physics::c_copy` a kg of body matter built).
+fn work_per_kg(ph: &crate::Physics) -> f64 {
+    ph.c_copy * (1.0 - WET_TISSUE)
+}
+
 /// The most energy a member like `b` puts into building a s, W: of a young member its cap (`cap`) of tissue, each kg at
-/// `cost` J; of an adult, of the newborns of mass `child` of its own that it bears and their unborn, the share `bearing`
-/// of its cap, each kg at `unborn` times `cost`.
+/// the work of building (`work_per_kg`) and `cost` J; of an adult, of the newborns of mass `child` of its own that it
+/// bears and their unborn, the share `bearing` of its cap, each kg at the work and `unborn` times `cost`.
 pub(super) fn builds(w: &World, b: &Body, (cost, child): (f64, Option<f64>)) -> f64 {
-    let at_cap = cap(w, b, cost) * cost;
-    child.map_or(at_cap, |c| at_cap * bearing(c) * unborn(c.powf(0.25)))
+    let (at_cap, work) = (cap(w, b, cost), work_per_kg(&w.cfg.phys));
+    child.map_or(at_cap * (work + cost), |c| at_cap * bearing(c) * (work + unborn(c.powf(0.25)) * cost))
 }
 
 /// Slot `x` of `f` (its adults `bodies.0`, its young `bodies.1`) grows on its `surplus` over `dt` s: its pot of fuel is
@@ -79,7 +84,7 @@ pub(super) fn grow(w: &World, (p, gut): (&Parts, &Gut), (f, x, bodies): (&mut Fa
         pot += to_young + over;
     }
     let cost = p.living_cost(chem, ph);
-    let (work, kg_of) = (ph.c_copy * (1.0 - WET_TISSUE), mm[BODY] / (1.0 - WET_TISSUE));
+    let (work, kg_of) = (work_per_kg(ph), mm[BODY] / (1.0 - WET_TISSUE));
     let young_share = g[YOUNG].clamp(0.0, 1.0) as f64;
     let mut matter = young_share * surplus.matter;
     let per_matter = gut.matter(chem);
