@@ -125,7 +125,7 @@ What `main` holds. The laws are in `docs/laws.md`.
 - **Fire** (`core/src/flame/`): remains and cured leaves burn by the chemistry's reactions at a speed from the heat
   balance (Rothermel 1972); keyed strikes; a burnt patch is a firebreak until it grows back; low plants sprout again.
 - **Takers** (`core/src/fauna/`): F1 built in part; F2's walk built, its meeting law not (section 5). Members walk
-  between cells by what they sense (`fauna::hop`, `fauna::sense`). The page places them 50 years after the first life
+  between cells by what they sense (`fauna::hop`, `fauna::sense`). The page places them 8 years after the first life (year 10)
   (`TAKERS_YEAR` in `wasm/src/lib.rs`); the CLI places none unless `--fauna-year N`. The page draws a cell's members as
   herds; it does not yet show the walk (section 5.8).
 - **The contract** (`core/src/contract/`): what a cell shows; take, give, press; what stands on a cell. The natural world
