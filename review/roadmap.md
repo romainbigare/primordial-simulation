@@ -330,17 +330,18 @@ built yet as a slow test; the fast tests are in `core/tests/fauna.rs`.
    (fault 2), not the walk.
 9. **The crowd is seen at the month's start**: many slots may choose the same rich cell in one month. `FAITH` (4 for
    every starting kind) is a first guess.
-10. **Predators grow far above the line of carnivores and eat their prey out** (F3, first part). Satiety is built
-    (`satiety::most`): in a cell of prey, 50 predators of 5 kg kill the same members at ten times the prey, where they
-    killed all of it. It did not save the prey: seeds 1 and 2, size 32, predators placed at year 30, by year 40 the 3 kg,
-    2 kg cold and 60 kg plant-eaters are gone in both seeds (the 30 g kind too in seed 2); the 5 kg predator is gone (the
-    60 kg predator takes it); the 60 kg predator lives on the young of the 400 kg kind (up to 90 kg: its newborn is 20 kg)
-    and on what is left of the small kinds. Its mass goes from a third of the line (0.003 of the prey's) at its start
-    to 0.4 to 0.7 of the prey's at year 40, 0.08 to 0.15 at year 120 (the line is 0.01; Carbone and Gittleman 2002), while
-    it lives on the same few kinds (apparent competition, Holt 1977). What is missing: the time a kill and its digestion take
-    (Holling's handling time of a predator holds both), prey that hide at low density (a refuge) and a predator's
-    births that follow its meals (sustained scope is about 7 times the basal rate, Peterson, Nagy and Diamond 1990).
-    Not built.
+10. **Predators multiply a hundredfold in a year and eat their prey out** (F3, first part). Satiety (`satiety::most`) and
+    concealment by cover (`take::visible`) are built: 50 predators of 5 kg kill the same members at ten times the prey,
+    and in a dense sward a hunter finds a small prey a twelfth as well as on bare ground (the test). They halve the kills of
+    the first year (seed 1: 15M eaten, 37M with neither), but do not save the prey. Seeds 1 and 2, size 32, predators
+    placed at year 30: the 3 kg, 2 kg cold and 60 kg plant-eaters are gone by year 32 to 40 and the 5 kg predator by year
+    33; the 60 kg predator goes from a few hundred members to 37,000 to 48,000 in the first year, 0.3 to 0.35 of the prey's
+    mass at year 40 (the line is 0.01; Carbone and Gittleman 2002), and 0.07 to 0.2 at year 120. It does so because its
+    members bear about 8 newborns a year at the cap of growth, all of which live and mature inside the year while the
+    prey is plentiful (fault 4: it grows about 9 times a year, a wolf's best is about 1.5, from memory), and
+    because it lives on the 400 kg kind's young (up to 90 kg: its newborn is 20 kg) and on the 30 g kind while it eats the
+    rest out (apparent competition, Holt 1977). Not built: the time a kill and its digestion take, births that follow
+    meals (sustained scope is about 7 times the basal rate, Peterson, Nagy and Diamond 1990), a mortality of the young.
 
 ### 5.6 The stages after F1
 

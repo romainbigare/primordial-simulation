@@ -187,13 +187,13 @@ const ENERGY: f64 = 1e6;
 fn scheme(eaters: &[take::Eater], layers: &[(f64, f64)], area: f64, days: f64) -> (Vec<Vec<f64>>, Vec<f64>) {
     let (stock, breaking): (Vec<f64>, Vec<f64>) = layers.iter().cloned().unzip();
     let (energy, walls) = (vec![ENERGY; layers.len()], vec![0.0; layers.len()]);
-    take::scheme(eaters, &take::Forage { prey: &vec![false; stock.len()], stock: &stock, breaking: &breaking, energy: &energy, walls: &walls, per_wall: 0.0 }, area, days)
+    take::scheme(eaters, &take::Forage { prey: &vec![false; stock.len()], screen: &vec![0.0; stock.len()], stock: &stock, breaking: &breaking, energy: &energy, walls: &walls, per_wall: 0.0 }, area, days)
 }
 
 /// Members `n` of one eater of the scheme, searching `search` m²/s for `busy` s a day, chewing at `chew` W, reaching
 /// all of `layers` layers.
 fn eater(n: f64, (search, busy, chew): (f64, f64, f64), layers: usize) -> take::Eater {
-    take::Eater { n, search, hunt: 0.0, busy, chew, gut: 0.0, most: f64::INFINITY, reach: vec![1.0; layers] }
+    take::Eater { n, search, hunt: 0.0, sight: 0.0, busy, chew, gut: 0.0, most: f64::INFINITY, reach: vec![1.0; layers] }
 }
 
 /// The take in steps meets the exact answer (Holling's disk law over a month): one eater on one layer falls as
@@ -255,7 +255,7 @@ fn a_gut_that_cannot_split_walls_does_not_take_a_layer_for_them() {
     let (stock, breaking) = ([0.2 * area, 0.2 * area], [3e3, 3e3]);
     // The soft layer holds `ENERGY` J a kg; the other holds 5 mol of walls a kg, each freeing 4e5 J: twice as much.
     let (energy, walls, per_wall) = ([ENERGY, 0.0], [0.0, 5.0], 4e5);
-    let layers = take::Forage { prey: &[false; 2], stock: &stock, breaking: &breaking, energy: &energy, walls: &walls, per_wall };
+    let layers = take::Forage { prey: &[false; 2], screen: &[0.0; 2], stock: &stock, breaking: &breaking, energy: &energy, walls: &walls, per_wall };
     let eat = |gut: f64| {
         let mut x = eater(n, (a, busy, chew), 2);
         x.gut = gut;
@@ -860,8 +860,9 @@ const LARGE_PREY_ROW: usize = 3;
 /// hunters find it at once.
 const PREY_KG_M2: f64 = 1e-3;
 /// The living mass of prey on a m² of the cell the hunters of a walk are drawn to, kg: its body matter and store are about
-/// a third of it, as much as the lush cover of the test of the walk (`LUSH_KG`).
-const PREY_LUSH_KG: f64 = 3.0 * LUSH_KG;
+/// a third of it, over the lush cover of the test of the walk (`LUSH_KG`) by as much as the cover about it hides (laws.md 3b,
+/// concealment).
+const PREY_LUSH_KG: f64 = 100.0 * LUSH_KG;
 /// Hunters of the test of the kill: members of the 5 kg kind.
 const HUNTERS: f64 = 50.0;
 
@@ -1030,4 +1031,30 @@ fn a_plant_eater_with_cover_to_spare_takes_what_it_uses() {
     let (four, eight) = (taken(4.0), taken(8.0));
     println!("chewing 4 times as fast it took {:.4e} kg/m2 of {:.3}; 8 times as fast {:.4e} kg/m2", four.1, four.0, eight.1);
     assert!(four.1 > 0.0 && four.1 < 0.5 * four.0 && (eight.1 - four.1).abs() <= 0.02 * four.1, "took {} of {} kg/m2, then {} kg/m2", four.1, four.0, eight.1);
+}
+
+/// Cover hides prey (laws.md 3b, concealment): on the cover of a cell of ground wet through its growing season (a sward
+/// about a metre tall of 7 m² of capture area to each m² of ground), a hunter that sees 4 m of open ground finds, in a month
+/// of stock that is more than it can find, far fewer members of a small kind (3 kg) than it does on bare ground,
+/// and of a large kind (10 t, standing over the cover) a larger share of what it finds there.
+#[test]
+fn cover_hides_small_prey_from_a_hunter() {
+    let mut w = testkit::living(8, 12);
+    let i = testkit::mild_land(&w);
+    testkit::cover(&mut w, i, FED_KG);
+    let crowns = pcore::contract::leaf_by_crown(&w, i, w.life.cell_at(i));
+    // The capture area per m³ over the height of a member of mass `m` kg: where the cover hides it (`take::Prey::screen`).
+    let screen = |m: f64| {
+        let height = (m / w.cfg.phys.rho_body).cbrt();
+        pcore::contract::leafage(&crowns, (0.0, height), 0.0) / height
+    };
+    let (area, days, stock) = (4e6, 30.0, 1e4);
+    let found = |screen: f64| {
+        let layers = take::Forage { prey: &[true], screen: &[screen], stock: &[stock], breaking: &[3e3], energy: &[ENERGY], walls: &[0.0], per_wall: 0.0 };
+        take::scheme(&[take::Eater { hunt: 5.0, sight: 4.0, ..eater(1.0, (0.0, 43_200.0, 30.0), 1) }], &layers, area, days).0[0][0]
+    };
+    let (open, small, large) = (found(0.0), found(screen(3.0)), found(screen(1e4)));
+    println!("capture area a m³: {:.1} over a 3 kg member, {:.1} over a 10 t one; found on bare ground {open:.1} kg, small {small:.2} kg, large {large:.2} kg", screen(3.0), screen(1e4));
+    assert!(open > 0.0 && small < 0.1 * open, "a small kind: {small} kg found in cover, {open} kg on bare ground");
+    assert!(large > 2.0 * small && large < open, "a large kind: {large} kg found in cover, a small one {small}, {open} kg on bare ground");
 }

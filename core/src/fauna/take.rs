@@ -17,13 +17,23 @@ use crate::World;
 /// of one running out (a rule of the model).
 pub const SUBSTEPS: usize = 6;
 
-/// The members of one group of takers as prey: the group (`GROUPS`), the living mass of a member, kg, and the starting
-/// kind of the slot (the kin of its members, which a kind does not take).
+/// The members of one group of takers as prey: the group (`GROUPS`), the living mass of a member, kg, the starting kind of
+/// the slot (the kin of its members, which a kind does not take) and the capture area of the cover per m³ over the height
+/// of a member, m²/m³ (`contract::leafage` over its length, what hides it from a hunter's sight, `visible`).
 #[derive(Clone, Copy, Debug)]
 pub(super) struct Prey {
     pub(super) group: usize,
     pub(super) mass: f64,
     pub(super) kin: u32,
+    pub(super) screen: f64,
+}
+
+/// The share of the ground a hunter that sees `sight` m clear searches that it finds prey on, where the cover's capture
+/// area per m³ about the prey is `screen`: a line of sight of length x stays clear with the chance e^(−screen x) (Beer's
+/// law, as the cover's light law), so the width it detects at is the integral of that over its sight, (1 − e^(−screen
+/// sight)) / screen, of `sight` where nothing hides the prey.
+pub(super) fn visible(screen: f64, sight: f64) -> f64 {
+    crate::math::mean_decay(screen * sight)
 }
 
 /// What a layer is: a layer of the cover, or prey.
@@ -75,6 +85,11 @@ impl Fodder {
         let reach = if b.n <= 0.0 || shown <= 0.0 { 0.0 } else { (contract::reached(b.band, b.floor + snow, self.span) / shown).min(1.0) };
         reach * if self.frame { contract::cut(w, self.width, b.widest) } else { 1.0 }
     }
+    /// The share of what a member `b` reaches of the layer that it sees, through the cover that hides it (`visible`): all of
+    /// a layer of the cover.
+    pub(super) fn seen(&self, b: &Body) -> f64 {
+        self.prey.map_or(1.0, |p| visible(p.screen, b.sight))
+    }
 }
 
 /// Whether any slot of `f` is strong enough to take prey (`STRENGTH` over 0).
@@ -89,30 +104,38 @@ pub(super) fn hunts(f: &Fauna) -> bool {
 pub(super) fn layers(w: &World, i: usize, cell: &Cell, hunting: bool) -> Vec<Found> {
     let slots = contract::slots(w, i, cell).into_iter().chain([(Layer::Seeds, (0.0, 0.0))]);
     let cover = slots.filter_map(|(layer, span)| Some(Found { source: Source::Cover(layer), shown: contract::shown(w, i, cell, layer)?, span })).filter(|f| f.shown.kg > 0.0);
-    cover.chain(if hunting { prey(w, &cell.fauna) } else { Vec::new() }).collect()
+    cover.chain(if hunting { prey(w, (i, cell)) } else { Vec::new() }).collect()
 }
 
-/// The groups of takers `f` holds as prey layers (`layers`).
-fn prey(w: &World, f: &Fauna) -> Vec<Found> {
+/// The groups of takers of `cell` (cell `i`) as prey layers (`layers`), each with the cover about its members' height: its
+/// length (m / `rho_body`)^(1/3) over the snow (`contract::leafage`).
+fn prey(w: &World, (i, cell): (usize, &Cell)) -> Vec<Found> {
     let Some(p) = Parts::of(&w.chem) else { return Vec::new() };
-    let (sub, mm) = (sub(&p), mm(&w.chem, &p));
+    let (sub, mm, f) = (sub(&p), mm(&w.chem, &p), &cell.fauna);
+    let (crowns, snow) = (contract::leaf_by_crown(w, i, cell), contract::place(w, i).snow);
+    let screen = |mass: f64| {
+        let height = (mass / w.cfg.phys.rho_body).cbrt();
+        contract::leafage(&crowns, (0.0, snow + height), snow) / height
+    };
     (0..GROUPS).filter(|&g| f.n[g] > 0.0 && f.mol[g][BODY] > 0.0).map(|g| {
         let mut mol = [0.0; MAX_SUBSTANCES];
         (0..super::NF).for_each(|q| mol[sub[q]] = f.mol[g][q]);
         let kg = (0..super::NF).map(|q| f.mol[g][q] * mm[q]).sum();
-        let source = Source::Prey(Prey { group: g, mass: f.living_of(&mm, g) / f.n[g], kin: f.root[g % FS] });
+        let mass = f.living_of(&mm, g) / f.n[g];
+        let source = Source::Prey(Prey { group: g, mass, kin: f.root[g % FS], screen: screen(mass) });
         Found { source, shown: Shown { kg, mol, breaking: crate::life::breaking(&w.chem, &w.cfg.phys, &mol), width: 0.0 }, span: (0.0, 0.0) }
     }).collect()
 }
 
 /// A slot as a taker of the scheme (`scheme`): its members, the ground it searches a s per member, m²/s, and the ground
-/// it searches for prey, m²/s (`Body::hunt`), its working time, s a day, its chewing power, W, the walls its gut splits a
+/// it searches for prey, m²/s (`Body::hunt`), how far it sees prey in the open, m (`Body::sight`), its working time, s a day, its chewing power, W, the walls its gut splits a
 /// s per member, mol (`Body::gut`), the most energy a member digests a day, J (`satiety::most`), and the share of each
 /// layer's reachable stock it reaches.
 pub struct Eater {
     pub n: f64,
     pub search: f64,
     pub hunt: f64,
+    pub sight: f64,
     pub busy: f64,
     pub chew: f64,
     pub gut: f64,
@@ -122,9 +145,11 @@ pub struct Eater {
 
 /// The layers of a cell as the scheme takes them: the stock within reach, kg, the energy to break a kg, J, the energy a kg
 /// holds to digest besides its walls (fuel and body matter), J, the walls in a kg, mol, and the energy a mol of walls
-/// split frees, J, and whether each layer is prey (searched at `Eater::hunt`).
+/// split frees, J, and whether each layer is prey (searched at `Eater::hunt`, within `Eater::sight` as far as the cover's
+/// capture area per m³ about it, `screen`, hides it: `visible`).
 pub struct Forage<'a> {
     pub prey: &'a [bool],
+    pub screen: &'a [f64],
     pub stock: &'a [f64],
     pub breaking: &'a [f64],
     pub energy: &'a [f64],
@@ -181,7 +206,7 @@ pub fn scheme(eaters: &[Eater], layers: &Forage, area: f64, days: f64) -> (Vec<V
     let (mut taken, mut searching) = (vec![vec![0.0; nl]; eaters.len()], vec![0.0; eaters.len()]);
     // What the members of eater `x` do at stocks `at`, its walls counting by the share `d`.
     let rate = |x: &Eater, at: &[f64], d: f64| -> Rate {
-        let found = |l: usize| if layers.prey[l] { x.hunt } else { x.search };
+        let found = |l: usize| if layers.prey[l] { x.hunt * visible(layers.screen[l], x.sight) } else { x.search };
         let meet: Vec<f64> = (0..nl).map(|l| found(l) * x.reach[l] * at[l] / area).collect();
         let handle: Vec<f64> = (0..nl).map(|l| layers.breaking[l] / x.chew.max(1e-300)).collect();
         let energy: Vec<f64> = (0..nl).map(|l| layers.energy[l] + d * layers.walls[l] * layers.per_wall).collect();
@@ -235,6 +260,7 @@ pub(super) struct Reach {
     pub(super) energy: Vec<f64>,
     pub(super) walls: Vec<f64>,
     pub(super) prey: Vec<bool>,
+    pub(super) screen: Vec<f64>,
     pub(super) per_wall: f64,
     pub(super) share: Vec<Vec<f64>>,
 }
@@ -242,7 +268,7 @@ pub(super) struct Reach {
 impl Reach {
     /// The layers as the scheme takes them.
     pub(super) fn forage(&self) -> Forage<'_> {
-        Forage { prey: &self.prey, stock: &self.stock, breaking: &self.breaking, energy: &self.energy, walls: &self.walls, per_wall: self.per_wall }
+        Forage { prey: &self.prey, screen: &self.screen, stock: &self.stock, breaking: &self.breaking, energy: &self.energy, walls: &self.walls, per_wall: self.per_wall }
     }
 }
 
@@ -261,13 +287,14 @@ pub(super) fn reachable(w: &World, i: usize, (p, gut): (&Parts, &Gut), layers: &
     let walls = layers.iter().map(|f| held(f, WALL)).collect();
     let share = reach.iter().map(|r| r.iter().zip(&widest).map(|(r, &m)| if m > 0.0 { r / m } else { 0.0 }).collect()).collect();
     let prey = layers.iter().map(|f| matches!(f.source, Source::Prey(_))).collect();
-    Reach { stock, breaking, energy, walls, prey, per_wall: gut.per_wall(&w.chem), share }
+    let screen = layers.iter().map(|f| if let Source::Prey(p) = f.source { p.screen } else { 0.0 }).collect();
+    Reach { stock, breaking, energy, walls, prey, screen, per_wall: gut.per_wall(&w.chem), share }
 }
 
 /// The slots of `bodies` as eaters of the scheme, each of its members at work the share `work` of its working time (a
 /// slot cut to the share f works as f of its members would) and digesting at most `most` J a day.
 pub(super) fn eaters(bodies: &[Body; GROUPS], share: &[Vec<f64>], (work, most): (&[f64; GROUPS], &[f64; GROUPS])) -> Vec<Eater> {
-    (0..GROUPS).map(|x| Eater { n: bodies[x].n * work[x], search: bodies[x].search, hunt: bodies[x].hunt, busy: bodies[x].busy, chew: bodies[x].chew, gut: bodies[x].gut, most: most[x], reach: share[x].clone() }).collect()
+    (0..GROUPS).map(|x| Eater { n: bodies[x].n * work[x], search: bodies[x].search, hunt: bodies[x].hunt, sight: bodies[x].sight, busy: bodies[x].busy, chew: bodies[x].chew, gut: bodies[x].gut, most: most[x], reach: share[x].clone() }).collect()
 }
 
 /// One bite of each layer of the cover among `layers` of cell `i` of chunk `d` for all the slots (`contract::take`),

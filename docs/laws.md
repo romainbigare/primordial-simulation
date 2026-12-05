@@ -1337,6 +1337,20 @@ its own mass):
   leaves are plentiful, and takes it once they are not. In `take::SUBSTEPS` steps each layer falls by S
   (1 − e^(−k Δ)), k = Σ n I / S, at midpoint rates: never overdrawn, shared by rate. Then one bite of each layer for all
   (`take::bite`, `contract::take`).
+- **Prey and the kill** (`take::layers`, `take::visible`, `kill::kills`): where a cell holds a taker of `STRENGTH` over 0,
+  each group of its takers is one more layer beside the cover's: its stock the members' body matter and store, its
+  energy that of fuel and body matter, its break that of body matter as living tissue (`life::breaking`). A member
+  subdues a prey member of up to `STRENGTH` m kg (Carbone and others 1999), none of its own starting kind, and meets it
+  over c_hunt m^`hunt_exp` m² a s at its pace of work (Pawar, Dell and Savage 2012): a strip 2 d wide at its speed v, so it
+  sees d = `Body::hunt` / (2 v) m in the open. The cover hides prey: a line of sight of length x through capture area
+  a per m³ stays clear with the chance e^(−a x) (Beer's law, the cover's own light law, `cover::canopy`), a the capture
+  area of the cover between the ground (over the snow) and the height of a member, its length (m / `rho_body`)^(1/3), over
+  that height (`contract::leafage`, each slot's capture area spread over its crown, `contract::reached`). The width a hunter
+  detects at is the integral of that over its sight, (1 − e^(−a d)) / a, of d in the open: its search of the layer is cut by
+  that share over d. On bare ground nothing changes; in dense low cover a small prey is hard to find and one standing above
+  it is not. A walk senses the same cut. The scheme's share f of a group's stock is f of its members: a kill takes whole
+  members (a binomial draw below `N_WHOLE`), each with its share of the group's amounts, heat and what it ate in the month,
+  all given to the eaters as what they took; the dead are counted as `TAKEN` and the books are kept on the same node.
 - **Satiety** (`satiety::most`, `take::scheme`; chemostatic regulation: Conrad 1964; Mertens 1987; Illius and Gordon
   1991): a member digests no more in a day than its body can use: what it burns at full work (`Body::heat`: its rest, its
   walk over its working time and the heat of its coat, with the heat of digesting it all, `feeding_heat`), what it builds

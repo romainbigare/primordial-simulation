@@ -55,9 +55,10 @@ pub(super) struct Body {
     pub(super) gut: f64,
     pub(super) least: f64,
     /// The heaviest prey member it subdues, kg (`STRENGTH` × its mass); the ground it searches for prey a s, m²; its
-    /// starting kind (it takes no prey of its own)
+    /// starting kind (it takes no prey of its own); how far it sees prey in the open, m
     pub(super) grip: f64,
     pub(super) hunt: f64,
+    pub(super) sight: f64,
     pub(super) kin: u32,
 }
 
@@ -82,7 +83,9 @@ pub(super) struct Body {
 ///   floor `bite_floor` lengths.
 /// - Liquid: `drink_least` × m^`drink_exp` kg a day pass through it besides its cooling (Nagy and Peterson 1988).
 /// - Prey: it subdues a member of up to `STRENGTH` × m kg (`grip`), and searches for it `c_hunt` × m^`hunt_exp` m² a s,
-///   at its pace of work (the allometry of a consumer's search rate over ground, Pawar, Dell and Savage 2012).
+///   at its pace of work (the allometry of a consumer's search rate over ground, Pawar, Dell and Savage 2012), over a
+///   strip as wide as it sees on both sides while it walks at its speed: it sees prey in the open the distance
+///   `hunt` / (2 `speed`) away (`sight`), less where the cover hides them (`take::visible`).
 pub(super) fn body(w: &World, p: &Parts, f: &Fauna, (x, mm): (usize, &[f64; NF]), t: f64, (fuel, remains, gathered): (f64, f64, f64)) -> Body {
     let (chem, ph, g, n) = (&w.chem, &w.cfg.phys, &f.genes[x % FS], f.n[x]);
     if n <= 0.0 || f.mol[x][BODY] <= 0.0 {
@@ -105,6 +108,7 @@ pub(super) fn body(w: &World, p: &Parts, f: &Fauna, (x, mm): (usize, &[f64; NF])
     let coat = area / (ph.r_air + g[COAT] as f64 * ph.r_coat);
     let lying = gathered.min(speed * len * busy * remains);
     let (open, shelled) = if held { (coat * (keep - t), shell(ph, area, coat, lying) * (keep - t)) } else { (0.0, 0.0) };
+    let hunt = ph.c_hunt * m.powf(ph.hunt_exp) * work;
     let (reach, wide) = (dec(g[REACH]), 10f64.powf(BAND));
     let band = (reach / wide, (reach * wide).min(ph.reach_len * len));
     // Its search by bites: each bite costs the walk over the bite's area at its swath and the clipping (work, at its
@@ -135,7 +139,8 @@ pub(super) fn body(w: &World, p: &Parts, f: &Fauna, (x, mm): (usize, &[f64; NF])
         gut,
         least: ph.drink_least * m.powf(ph.drink_exp) / DAY / chem.subs[p.liquid].molar_mass,
         grip: strength * m,
-        hunt: ph.c_hunt * m.powf(ph.hunt_exp) * work,
+        hunt,
+        sight: if speed > 0.0 { hunt / (2.0 * speed) } else { 0.0 },
         kin: f.root[x % FS],
     }
 }

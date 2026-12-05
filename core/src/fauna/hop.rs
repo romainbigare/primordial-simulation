@@ -73,7 +73,7 @@ impl Taste<'_> {
         let (land, place) = (contract::land(w, i), contract::place(w, i));
         let room = seat(w.cfg.phys.alike, sense.slots(i), (self.genes, self.root), &[]).is_some();
         let s = (land > 0.0 && room).then(|| {
-            let forage: f64 = sense.fodder(i).iter().map(|f: &Fodder| f.kg * f.reached(w, self.body, place.snow)).sum::<f64>() / land;
+            let forage: f64 = sense.fodder(i).iter().map(|f: &Fodder| f.kg * f.reached(w, self.body, place.snow) * f.seen(self.body)).sum::<f64>() / land;
             let g = |k: usize| self.genes[k] as f64;
             g(FORAGE) * (forage + FORAGE_LEAST).ln() + g(CROWD) * (sense.crowd(i) + if c == self.start { 0.0 } else { self.own }).ln() - g(FEAR) * (1.0 + sense.danger(i, (self.body.m, self.body.kin)) / DANGER_REF).ln() + g(WARM) * place.t / WARM_STEP + if c == self.start { g(FAITH) } else { 0.0 }
         });
