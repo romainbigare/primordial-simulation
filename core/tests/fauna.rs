@@ -187,7 +187,7 @@ const ENERGY: f64 = 1e6;
 fn scheme(eaters: &[take::Eater], layers: &[(f64, f64)], area: f64, days: f64) -> (Vec<Vec<f64>>, Vec<f64>) {
     let (stock, breaking): (Vec<f64>, Vec<f64>) = layers.iter().cloned().unzip();
     let (energy, walls) = (vec![ENERGY; layers.len()], vec![0.0; layers.len()]);
-    take::scheme(eaters, &take::Forage { prey: &vec![false; stock.len()], screen: &vec![0.0; stock.len()], stock: &stock, breaking: &breaking, energy: &energy, walls: &walls, per_wall: 0.0 }, area, days)
+    take::scheme(eaters, &take::Forage { prey: &vec![None; stock.len()], screen: &vec![0.0; stock.len()], stock: &stock, breaking: &breaking, energy: &energy, walls: &walls, per_wall: 0.0 }, area, days)
 }
 
 /// Members `n` of one eater of the scheme, searching `search` m²/s for `busy` s a day, chewing at `chew` W, reaching
@@ -255,7 +255,7 @@ fn a_gut_that_cannot_split_walls_does_not_take_a_layer_for_them() {
     let (stock, breaking) = ([0.2 * area, 0.2 * area], [3e3, 3e3]);
     // The soft layer holds `ENERGY` J a kg; the other holds 5 mol of walls a kg, each freeing 4e5 J: twice as much.
     let (energy, walls, per_wall) = ([ENERGY, 0.0], [0.0, 5.0], 4e5);
-    let layers = take::Forage { prey: &[false; 2], screen: &[0.0; 2], stock: &stock, breaking: &breaking, energy: &energy, walls: &walls, per_wall };
+    let layers = take::Forage { prey: &[None; 2], screen: &[0.0; 2], stock: &stock, breaking: &breaking, energy: &energy, walls: &walls, per_wall };
     let eat = |gut: f64| {
         let mut x = eater(n, (a, busy, chew), 2);
         x.gut = gut;
@@ -1050,13 +1050,35 @@ fn cover_hides_small_prey_from_a_hunter() {
     };
     let (area, days, stock) = (4e6, 30.0, 1e4);
     let found = |screen: f64| {
-        let layers = take::Forage { prey: &[true], screen: &[screen], stock: &[stock], breaking: &[3e3], energy: &[ENERGY], walls: &[0.0], per_wall: 0.0 };
-        take::scheme(&[take::Eater { hunt: 5.0, sight: 4.0, ..eater(1.0, (0.0, 43_200.0, 30.0), 1) }], &layers, area, days).0[0][0]
+        let layers = take::Forage { prey: &[Some(1)], screen: &[screen], stock: &[stock], breaking: &[3e3], energy: &[ENERGY], walls: &[0.0], per_wall: 0.0 };
+        let (hunter, prey) = (take::Eater { hunt: 5.0, sight: 4.0, ..eater(1.0, (0.0, 43_200.0, 30.0), 1) }, eater(1.0, (0.0, 43_200.0, 30.0), 1));
+        take::scheme(&[hunter, prey], &layers, area, days).0[0][0]
     };
     let (open, small, large) = (found(0.0), found(screen(3.0)), found(screen(1e4)));
     println!("capture area a m³: {:.1} over a 3 kg member, {:.1} over a 10 t one; found on bare ground {open:.1} kg, small {small:.2} kg, large {large:.2} kg", screen(3.0), screen(1e4));
     assert!(open > 0.0 && small < 0.1 * open, "a small kind: {small} kg found in cover, {open} kg on bare ground");
     assert!(large > 2.0 * small && large < open, "a large kind: {large} kg found in cover, a small one {small}, {open} kg on bare ground");
+}
+
+/// Prey are found only while they are out (laws.md 3b): a hunter meets the members of a prey layer at its search rate over
+/// the share of their working time they are out feeding. Members that feed on a layer of cover (the second eater, over
+/// 1 kg of layer 0 in 43,200 s of work) and may digest only a quarter of what they would, are out a quarter of their
+/// working time, and a hunter that finds far less than the stock takes a quarter of the members it takes of the same
+/// members out all the time.
+#[test]
+fn prey_are_found_only_while_they_are_out() {
+    let (area, days) = (4e6, 30.0);
+    let (stock, breaking, energy) = ([1e3, 1e4], [3e3, 3e3], [ENERGY, ENERGY]);
+    let layers = take::Forage { prey: &[None, Some(1)], screen: &[0.0, 0.0], stock: &stock, breaking: &breaking, energy: &energy, walls: &[0.0, 0.0], per_wall: 0.0 };
+    let feeding = |most: f64| take::Eater { reach: vec![1.0, 0.0], most, ..eater(1.0, (1e-4, 43_200.0, 30.0), 2) };
+    let hunter = || take::Eater { hunt: 0.2, sight: 4.0, reach: vec![0.0, 1.0], ..eater(1.0, (0.0, 43_200.0, 30.0), 2) };
+    let all_day = take::scheme(&[hunter(), feeding(f64::INFINITY)], &layers, area, days).0;
+    let a_day = all_day[1][0] * ENERGY / days;
+    let quarter = take::scheme(&[hunter(), feeding(a_day / 4.0)], &layers, area, days).0;
+    let (open, shy) = (all_day[0][1], quarter[0][1]);
+    println!("members found {open:.3} kg out all the time, {shy:.3} kg out a quarter of it (the eater digests {:.3e} of {a_day:.3e} J a day)", quarter[1][0] * ENERGY / days);
+    assert!(open > 0.0 && open < 0.1 * stock[1], "the hunter found {open} of {} kg", stock[1]);
+    assert!((shy / open - 0.25).abs() < 0.02, "found {shy} kg of prey out a quarter of the time, {open} kg of prey out all of it");
 }
 
 /// The steps of a gene walk unbiased about the start, so a plant-eater (strength -0.5, none) does not creep up into a

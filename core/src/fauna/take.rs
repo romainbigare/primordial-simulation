@@ -145,10 +145,11 @@ pub struct Eater {
 
 /// The layers of a cell as the scheme takes them: the stock within reach, kg, the energy to break a kg, J, the energy a kg
 /// holds to digest besides its walls (fuel and body matter), J, the walls in a kg, mol, and the energy a mol of walls
-/// split frees, J, and whether each layer is prey (searched at `Eater::hunt`, within `Eater::sight` as far as the cover's
-/// capture area per m³ about it, `screen`, hides it: `visible`).
+/// split frees, J, and of each layer that is prey the eater its members are (searched at `Eater::hunt`, within
+/// `Eater::sight` as far as the cover's capture area per m³ about it, `screen`, hides it: `visible`, and only while its
+/// members are out: `Rate::out`).
 pub struct Forage<'a> {
-    pub prey: &'a [bool],
+    pub prey: &'a [Option<usize>],
     pub screen: &'a [f64],
     pub stock: &'a [f64],
     pub breaking: &'a [f64],
@@ -158,11 +159,13 @@ pub struct Forage<'a> {
 }
 
 /// What an eater's members do at some stocks of the scheme: the fall a day of each layer's stock (k), its searching
-/// time, s a day per member, and the walls its members take a s, mol a member (all at the share of the day it eats, `scheme`).
+/// time, s a day per member, the walls its members take a s, mol a member (all at the share of the day it eats, `scheme`),
+/// and the share of its working time its members are out, searching and handling (`out`: that share of the day it eats).
 struct Rate {
     fall: Vec<f64>,
     searching: f64,
     walls: f64,
+    out: f64,
 }
 
 /// The layers an eater takes: the prey model's zero-one rule (MacArthur and Pianka 1966; Charnov 1976; Stephens and
@@ -200,13 +203,17 @@ fn diet(meet: &[f64], handle: &[f64], energy: &[f64]) -> Vec<bool> {
 /// k = Σ n I_l / S (so it is never overdrawn), shared by the parts of k, the last eater taking what the others leave.
 /// The denominators are those of the stocks at the step's middle, found by a half step at the start's rates (the
 /// midpoint rule), so a layer that runs low within a step speeds its takers' handling of the rest as it does in time.
+/// Prey are found only while they are out: a hunter meets the members of a prey layer at its search rate over the share
+/// of its working time the members are out feeding (`Rate::out` of the eater they are, at the step before; all of it at
+/// the first), a resting member in its shelter being hard to find as the risk of a prey grows with its activity (Lima
+/// and Dill 1990; Werner and Anholt 1993), the hunters and the prey working in the same part of the day.
 pub fn scheme(eaters: &[Eater], layers: &Forage, area: f64, days: f64) -> (Vec<Vec<f64>>, Vec<f64>) {
     let (nl, step, stock) = (layers.stock.len(), days / SUBSTEPS as f64, layers.stock);
     let mut s = stock.to_vec();
     let (mut taken, mut searching) = (vec![vec![0.0; nl]; eaters.len()], vec![0.0; eaters.len()]);
     // What the members of eater `x` do at stocks `at`, its walls counting by the share `d`.
-    let rate = |x: &Eater, at: &[f64], d: f64| -> Rate {
-        let found = |l: usize| if layers.prey[l] { x.hunt * visible(layers.screen[l], x.sight) } else { x.search };
+    let rate = |x: &Eater, at: &[f64], d: f64, out: &[f64]| -> Rate {
+        let found = |l: usize| layers.prey[l].map_or(x.search, |e| x.hunt * visible(layers.screen[l], x.sight) * out[e]);
         let meet: Vec<f64> = (0..nl).map(|l| found(l) * x.reach[l] * at[l] / area).collect();
         let handle: Vec<f64> = (0..nl).map(|l| layers.breaking[l] / x.chew.max(1e-300)).collect();
         let energy: Vec<f64> = (0..nl).map(|l| layers.energy[l] + d * layers.walls[l] * layers.per_wall).collect();
@@ -216,20 +223,25 @@ pub fn scheme(eaters: &[Eater], layers: &Forage, area: f64, days: f64) -> (Vec<V
         let digested: f64 = (0..nl).map(|l| each[l] * at[l] * energy[l]).sum();
         let full = if digested > x.most { x.most / digested } else { 1.0 };
         let walls = full * (0..nl).map(|l| each[l] * at[l] * layers.walls[l]).sum::<f64>() / DAY;
-        Rate { fall: each.iter().map(|k| x.n * k * full).collect(), searching: full * x.busy / slow, walls }
+        Rate { fall: each.iter().map(|k| x.n * k * full).collect(), searching: full * x.busy / slow, walls, out: full }
     };
-    let rates = |at: &[f64]| -> Vec<Rate> {
+    let rates = |at: &[f64], out: &[f64]| -> Vec<Rate> {
         let per = |x: &Eater| {
-            let full = rate(x, at, 1.0);
-            if full.walls > x.gut { rate(x, at, x.gut / full.walls) } else { full }
+            let full = rate(x, at, 1.0, out);
+            if full.walls > x.gut { rate(x, at, x.gut / full.walls, out) } else { full }
         };
         eaters.iter().map(per).collect()
     };
+    let mut out = vec![1.0; eaters.len()];
+    if layers.prey.iter().any(Option::is_some) {
+        out = rates(&s, &out).iter().map(|r| r.out).collect();
+    }
     let fall = |r: &[Rate], l: usize| r.iter().map(|e| e.fall[l]).sum::<f64>();
     for _ in 0..SUBSTEPS {
-        let start = rates(&s);
+        let start = rates(&s, &out);
         let middle: Vec<f64> = (0..nl).map(|l| s[l] * (1.0 - fall(&start, l) * step / 2.0).max(0.0)).collect();
-        let r = rates(&middle);
+        let r = rates(&middle, &out);
+        out = r.iter().map(|x| x.out).collect();
         r.iter().enumerate().for_each(|(e, x)| searching[e] += x.searching / SUBSTEPS as f64);
         for l in 0..nl {
             let all = fall(&r, l);
@@ -259,7 +271,7 @@ pub(super) struct Reach {
     pub(super) breaking: Vec<f64>,
     pub(super) energy: Vec<f64>,
     pub(super) walls: Vec<f64>,
-    pub(super) prey: Vec<bool>,
+    pub(super) prey: Vec<Option<usize>>,
     pub(super) screen: Vec<f64>,
     pub(super) per_wall: f64,
     pub(super) share: Vec<Vec<f64>>,
@@ -286,7 +298,7 @@ pub(super) fn reachable(w: &World, i: usize, (p, gut): (&Parts, &Gut), layers: &
     let energy = layers.iter().map(|f| held(f, FUEL) * gut.fuel(&w.chem) + held(f, MATTER) * gut.matter(&w.chem)).collect();
     let walls = layers.iter().map(|f| held(f, WALL)).collect();
     let share = reach.iter().map(|r| r.iter().zip(&widest).map(|(r, &m)| if m > 0.0 { r / m } else { 0.0 }).collect()).collect();
-    let prey = layers.iter().map(|f| matches!(f.source, Source::Prey(_))).collect();
+    let prey = layers.iter().map(|f| if let Source::Prey(p) = f.source { Some(p.group) } else { None }).collect();
     let screen = layers.iter().map(|f| if let Source::Prey(p) = f.source { p.screen } else { 0.0 }).collect();
     Reach { stock, breaking, energy, walls, prey, screen, per_wall: gut.per_wall(&w.chem), share }
 }

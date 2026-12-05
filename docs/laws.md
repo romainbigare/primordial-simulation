@@ -1348,7 +1348,13 @@ its own mass):
   that height (`contract::leafage`, each slot's capture area spread over its crown, `contract::reached`). The width a hunter
   detects at is the integral of that over its sight, (1 − e^(−a d)) / a, of d in the open: its search of the layer is cut by
   that share over d. On bare ground nothing changes; in dense low cover a small prey is hard to find and one standing above
-  it is not. A walk senses the same cut. The scheme's share f of a group's stock is f of its members: a kill takes whole
+  it is not. A walk senses the same cut. Prey are found only while they are out: a layer of prey is met at that rate over the
+  share of their working time its members are out, searching and handling (`take::scheme`, `Rate::out`: the share of
+  its day an eater eats, so a member that digests only a part of what it could, its most, is out that part; the one the
+  step before, all of it at the first), a resting member in its shelter being hard to find and the risk of a prey growing
+  with its activity (Lima and Dill 1990; Werner and Anholt 1993); hunters and prey work in the same part of the day. A
+  prey that needs little food is hard to find; one that must search the whole of its working time is as open as before.
+  The scheme's share f of a group's stock is f of its members: a kill takes whole
   members (a binomial draw below `N_WHOLE`), each with its share of the group's amounts, heat and what it ate in the month,
   all given to the eaters as what they took; the dead are counted as `TAKEN` and the books are kept on the same node.
 - **Satiety** (`satiety::most`, `take::scheme`; chemostatic regulation: Conrad 1964; Mertens 1987; Illius and Gordon
