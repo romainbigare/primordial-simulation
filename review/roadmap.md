@@ -334,19 +334,19 @@ built yet as a slow test; the fast tests are in `core/tests/fauna.rs`.
    3 kg and 30 g kinds are limited by their chewing and gut (fault 3), not by the cap on what they eat.
 9. **The crowd is seen at the month's start**: many slots may choose the same rich cell in one month. `FAITH` (4 for
    every starting kind) is a first guess.
-10. **Predators live but swing, and eat the small prey out** (F3, first part). Satiety (`satiety::most`), concealment by
-    cover (`take::visible`) and births paid by the mother (fault 4) are built. Predators placed at year 30, seeds 1 and
-    2 at size 32 and seed 1 at size 64 (5,100 km², four times the land): the 5 kg predator is gone within 30 years in all
-    three runs; the 60 kg predator lives to year 120 in all three, at 0.14, 0.22 and 0.28 members a km² (13 kg a km² at
-    size 64). Its mass over its prey's is 0.10 to 0.14 at year 40 (the line is 0.009; Carbone and Gittleman 2002), falls
-    to 0.0025 to 0.07 by year 60 and swings between 0.003 and 0.19 after. The 3 kg kind is eaten out by year 40 in seed 1
-    (it is back at 31 a km² at year 120 in seed 2); the 2 kg cold kind stays under 1.3 a km² after year 40; the 400 kg kind stays at 0.02 to
-    0.3 a km²; the 60 kg plant-eater is gone at size 32 by year 120 and at 21 a km² at size 64. The eaten share of all
-    deaths is 8, 27 and 10% in the first decade and under 5% after. The predators eat the small kinds out and then live
-    on the rest (apparent competition, Holt 1977). A bigger world does not change the picture: the 60 kg predator keeps
-    some 180 to 270 members at size 32 and 1,400 at size 64. Not built: the time a kill and its digestion take, births that
+10. **Predators die out in one seed, and the cold kind is eaten out** (F3, first part). Satiety (`satiety::most`),
+    concealment by cover (`take::visible`), births paid by the mother (fault 4), no strength from nothing (laws.md 3b,
+    `fauna::newborn_genes`) and wear by the rest (`Body::wear`) are built. Predators placed at year 30, seeds 1 and 2 at
+    size 32: the 5 kg predator is gone by year 50 in both (the 60 kg predator eats it: 2.7e4 of its 3.0e4 deaths in the
+    first decade in seed 1). The 60 kg predator lives to year 120 in seed 1 (0.16 members a km²) and is gone by year 73 in
+    seed 2. Its mass over its prey's is 0.19 and 0.0095 at year 40 (the line is 0.009; Carbone and Gittleman 2002), then
+    0.0003 to 0.015. The 30 g kind lives in both seeds (250 and 3,000 a km² at year 120). The 2 kg cold kind is eaten out
+    in the first decade of the predators (98% of its deaths, 70 to 80% by the 5 kg predator) and is gone by year 36 in
+    seed 2 and under 0.01 a km² in seed 1. The 400 kg plant-eater stays at 0.2 to 7 a km². The predators eat the small
+    kinds out and then live on the rest (apparent competition, Holt 1977). The cold 2 kg kind lives 110 to 150 years by
+    wear (real 12; its low pace and its repair gene). Not built: the time a kill and its digestion take, births that
     follow meals (sustained scope is about 7 times the basal rate, Peterson, Nagy and Diamond 1990), a mortality of the
-    young.
+    young. Size 64 is not run since these changes.
 
 ### 5.6 The stages after F1
 
