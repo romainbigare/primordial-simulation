@@ -70,7 +70,9 @@ pub const WARM: usize = 11;
 pub const FAITH: usize = 12;
 /// Strength: the heaviest prey a member subdues, a multiple of its own mass (0: it kills none), paid in its upkeep
 pub const STRENGTH: usize = 13;
-pub const NG: usize = 14;
+/// Weight of the danger of a cell (the mass there of the takers that could take a member, its ln, taken away) in choosing where to walk (0: it ignores it)
+pub const FEAR: usize = 14;
+pub const NG: usize = 15;
 /// The range of the `CHILD` gene, log10 of the share of its adult's mass a young holds when it feeds itself: 17 to 40% (the
 /// mass real young are weaned at, from memory).
 const WEANED: (f32, f32) = (-0.77, -0.4);
@@ -90,6 +92,7 @@ pub const RANGE: [(f32, f32, f32); NG] = [
     (0.05, -2.0, 2.0),
     (0.05, 0.0, 8.0),
     (0.05, 0.0, 3.0),
+    (0.05, -2.0, 4.0),
 ];
 
 /// Below this many members a slot's count is whole and changes by draws: the relative noise of a count of 64 is an

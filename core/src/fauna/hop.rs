@@ -8,7 +8,7 @@
 use super::lodge::seat;
 use super::take::Fodder;
 use super::body::Body;
-use super::{CROWD, FAITH, FORAGE, NG, ROAM, WARM};
+use super::{CROWD, FAITH, FEAR, FORAGE, NG, ROAM, WARM};
 use crate::contract;
 use crate::World;
 
@@ -22,6 +22,11 @@ const STEP_CUT: f64 = 1e-6;
 /// The forage, kg per m², under which a taker senses no difference in the cell's forage: about a gram, the thinnest sward
 /// a mouth can find a bite in (a rule of the model).
 const FORAGE_LEAST: f64 = 1e-3;
+/// The living mass of takers that could take a member, per m² of land, that is a danger of one to it, kg (the danger is
+/// ln(1 + mass over this)): about 15 kg of carnivore to a km², the 90 kg of carnivore to 10,000 kg of prey (Carbone and
+/// Gittleman 2002) of the 1,700 kg of takers a km² of a land typically holds (Fritz and others 2002; from memory), so
+/// a danger is felt where predators are as common as they are in a real land.
+const DANGER_REF: f64 = 1.5e-5;
 /// The ground's temperature the warmth weight counts in, K.
 const WARM_STEP: f64 = 10.0;
 /// A share of a slot's members under this does not leave for a cell: it stays, so a slot sends a few lots (a rule of
@@ -55,7 +60,8 @@ struct Taste<'a> {
 impl Taste<'_> {
     /// The worth of cell `c` to the kind, the log of its weight: `FORAGE` ln (the forage it can reach there per m² of land,
     /// plus `FORAGE_LEAST`), plus `CROWD` ln (the takers' living mass per m² of land there, and in a cell but the one it began in, plus the crowd
-    /// its own slot takes along, `own`), plus `WARM` times its
+    /// its own slot takes along, `own`), less `FEAR` ln (1 + the living mass per m² of land of the takers there that could
+    /// take a member over `DANGER_REF`), plus `WARM` times its
     /// ground's temperature over `WARM_STEP`, plus `FAITH` if it is the cell the member began the month in. None where it has no land, or the kind would find no room (`lodge::seat`),
     /// so no weight.
     fn worth(&mut self, c: u32) -> Option<f64> {
@@ -69,7 +75,7 @@ impl Taste<'_> {
         let s = (land > 0.0 && room).then(|| {
             let forage: f64 = sense.fodder(i).iter().map(|f: &Fodder| f.kg * f.reached(w, self.body, place.snow)).sum::<f64>() / land;
             let g = |k: usize| self.genes[k] as f64;
-            g(FORAGE) * (forage + FORAGE_LEAST).ln() + g(CROWD) * (sense.crowd(i) + if c == self.start { 0.0 } else { self.own }).ln() + g(WARM) * place.t / WARM_STEP + if c == self.start { g(FAITH) } else { 0.0 }
+            g(FORAGE) * (forage + FORAGE_LEAST).ln() + g(CROWD) * (sense.crowd(i) + if c == self.start { 0.0 } else { self.own }).ln() - g(FEAR) * (1.0 + sense.danger(i, (self.body.m, self.body.kin)) / DANGER_REF).ln() + g(WARM) * place.t / WARM_STEP + if c == self.start { g(FAITH) } else { 0.0 }
         });
         self.seen.insert(at, (c, s));
         s

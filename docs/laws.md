@@ -1281,8 +1281,8 @@ light) shades (1.4) and holds the ground (1.3).
 ## 3b. Life: the takers, as a field
 `core/src/fauna/`. A cell holds up to `fauna::FS` slots (`Fauna`, `life::Cell::fauna`), each one kind in two groups,
 adults and young: per group a real count of members (whole below `N_WHOLE`) and the mol of stored fuel (5) and body
-matter (10); per slot its heat, its balance (`Fauna::net`), 14 genes (`fauna::MASS`, `CHILD`, `YOUNG`, `ENZYME`,
-`REACH`, `KEEP`, `COAT`, `REPAIR`, `ROAM`, `FORAGE`, `CROWD`, `WARM`, `FAITH`, `STRENGTH`; `fauna::RANGE`) and its starting kind. Living mass is body matter / (1 −
+matter (10); per slot its heat, its balance (`Fauna::net`), 15 genes (`fauna::MASS`, `CHILD`, `YOUNG`, `ENZYME`,
+`REACH`, `KEEP`, `COAT`, `REPAIR`, `ROAM`, `FORAGE`, `CROWD`, `WARM`, `FAITH`, `STRENGTH`, `FEAR`; `fauna::RANGE`) and its starting kind. Living mass is body matter / (1 −
 `WET_TISSUE`); that liquid is not booked. They are part of the cell's life node (one writer: the chunk), reach the land
 only through the contract (0; `cli/tests/sides.rs`) and book as the life (`life::Books`, `life::book`). They live on
 its land (`contract::land`); where it goes under they find nothing and starve.
@@ -1397,20 +1397,23 @@ its own mass):
   stays with the weight e^(s_a) and steps to neighbour k with A_k e^(s_k), A_k = exp(−d² / (2 σ²)), d the distance
   between the cells' centres and σ = 10^`ROAM` / √`HOPS` (so the month's spread, 10^`ROAM` m, does not depend on the
   hops; `ROAM` is how far a member can range, not a drift of its home). The worth of a cell is s = `FORAGE` ln (F +
-  `FORAGE_LEAST`) + `CROWD` ln C + `WARM` T / `WARM_STEP`, plus `FAITH` for the cell the member began the
+  `FORAGE_LEAST`) + `CROWD` ln C + `WARM` T / `WARM_STEP` − `FEAR` ln (1 + D / `DANGER_REF`), plus `FAITH` for the cell the member began the
   month in, at every hop (its memory of its range: a member's wanderings return to it, and it leaves for a cell only that
   much worthier than its own, Fagan et al. 2013; `FAITH` 0 is a walk with no range): F the forage the slot's body reaches
   there (`take::Fodder::reached`: its band, floor over the snow and jaw, the same as in its own cell, and the prey it could
   take: kg a m² of land), C
   the takers' living mass a m² of land there; in a cell but the one the member began in, C also holds its own slot's
   (a member that walks takes its kind's crowding with it: how many would share the cell, not a rule of the ideal free
-  distribution), T its ground's temperature. A cell
+  distribution), T its ground's temperature, D the living mass a m² of land there of the groups of takers that could take
+  the member (those with `STRENGTH` times their member mass at least its member mass, of another starting kind: the
+  landscape of fear, Laundré and others 2010; `FEAR` 0 does not care). A cell
   with no land, or where the kind would find no room (`lodge::seat`), has no weight. The share of members in each cell
   is carried through the hops on the cells reached; a hop whose weight for its length is under `STEP_CUT` is not tried,
   so a slot none of whose first steps is tried (a small kind) stays, at no cost. A share under `SHARE_LEAST` stays, and so does a
   whole slot when `HOPS` times the most that can leave in the first hop, Σ_k A_k e^(s_k − s_a), is under it (the chain is
   not run: with `FAITH` most slots stay). All is seen as the month started, in a table made once before the cells' month
-  (`fauna::sense`: per cell the takers' mass and the slots as the slot rule reads them, and the cover's layers as
+  (`fauna::sense`: per cell the takers' mass, its groups that take prey with the heaviest prey a member of each subdues
+  and its mass a m² (`Threat`), and the slots as the slot rule reads them, and the cover's layers as
   `take::Fodder` for the cells a slot that walks can reach in `HOPS` links; the ground's temperature, snow and land are
   read where they are), so a slot sees its neighbours though chunks cannot read each other's cells. The
   walk is work: `c_move` (m / `move_ref`)^`move_exp` J per kg and m over the distance each member hops in all, paid with the walk to the liquid

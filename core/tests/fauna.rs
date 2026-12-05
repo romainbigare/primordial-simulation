@@ -938,3 +938,40 @@ fn a_hunter_walks_toward_prey() {
     println!("share of the hunters in the cell of prey: {strong:.2}; with no strength {weak:.2}");
     assert!(strong > 0.8 && weak < 0.4, "{strong} of the hunters in the cell of prey, {weak} of a body that cannot take it");
 }
+
+/// Two dry land cells beside the mildest one, the same way off (`Cells::dist`), and the mildest one.
+fn twin_neighbours(w: &World) -> (usize, usize, usize) {
+    let (dry, i) = (testkit::dry_lands(w), testkit::mild_land(w));
+    let cells = w.mesh.cells();
+    let (links, around) = cells.around(i);
+    let near: Vec<(usize, f64)> = links.iter().zip(around).map(|(&l, &j)| (j as usize, cells.dist()[l as usize])).filter(|(j, _)| dry.contains(j)).collect();
+    let pair = near.iter().enumerate().find_map(|(a, p)| near[a + 1..].iter().find(|q| (q.1 - p.1).abs() < 1e-9 * p.1).map(|q| (p.0, q.0))).expect("two dry cells the same way off the mildest");
+    (i, pair.0, pair.1)
+}
+
+/// A taker fears the danger of a cell (laws.md 3b, movement): a 3 kg kind that weighs nothing else (`FORAGE`, `CROWD`,
+/// `WARM`, `FAITH` 0), in the mildest cell, with a cell of hunters that could take it on one side and an equal cell of none
+/// on the other, ends the month in the cell with no hunters when it fears (`FEAR` 2), and shares the two cells equally
+/// when it does not (`FEAR` 0).
+#[test]
+fn prey_keep_away_from_predators() {
+    let shares = |fear: f32| {
+        let mut w = testkit::living(8, 12);
+        let (i, danger, safe) = twin_neighbours(&w);
+        let mut genes = TAKER_KINDS[SMALL_PREY_ROW].genes;
+        (genes[FORAGE], genes[CROWD], genes[WARM], genes[FAITH], genes[ROAM], genes[fauna::FEAR]) = (0.0, 0.0, 0.0, 0.0, 3.3, fear);
+        assert!(fauna::place(&mut w, i, (genes, SMALL_PREY_ROW as u32), (MANY, 0.1 * fauna::adult(&genes))));
+        let hunter = TAKER_KINDS[HUNTER_ROW].genes;
+        let members = PREY_KG_M2 * pcore::contract::land(&w, danger) / fauna::adult(&hunter);
+        assert!(fauna::place(&mut w, danger, (hunter, HUNTER_ROW as u32), (members, 0.1 * fauna::adult(&hunter))));
+        let books = Books::now(&w);
+        pcore::step(&mut w);
+        books.assert_kept(&w, 1e-9);
+        let prey = |k: usize| of(&w, k).held().filter(|&x| of(&w, k).root[x] == SMALL_PREY_ROW as u32).map(|x| of(&w, k).members(x)).sum::<f64>();
+        (prey(danger), prey(safe))
+    };
+    let ((feared, free), (care_danger, care_safe)) = (shares(2.0), shares(0.0));
+    println!("prey that fear: {feared:.0} in the cell of hunters, {free:.0} in the cell of none; with no fear {care_danger:.0} and {care_safe:.0}");
+    assert!(free > 0.0 && feared < 0.05 * free, "prey that fear: {feared} in the cell of hunters, {free} in the other");
+    assert!((care_danger - care_safe).abs() < 0.05 * care_safe && care_safe > 0.0, "prey that do not fear: {care_danger} and {care_safe}");
+}

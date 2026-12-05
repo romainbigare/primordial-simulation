@@ -237,7 +237,7 @@ Each law's known limits are in `docs/laws.md`. These touch the plan.
 
 A slot (`fauna::Fauna` in `life::Cell`; one writer, the cell's chunk; up to 8 a cell) holds its adults and young, each
 a real count, whole below `N_WHOLE` (64) by keyed draws; the mol of their fuel store and body matter, 64-bit; one heat
-(each slot at its own temperature); a running balance; 14 genes. Living mass is matter / (1 − `WET_TISSUE`); that
+(each slot at its own temperature); a running balance; 15 genes. Living mass is matter / (1 − `WET_TISSUE`); that
 liquid is not booked.
 
 | Gene | Sets | Its price |
@@ -254,6 +254,7 @@ liquid is not booked.
 | `FAITH` | how much worthier than its own cell another must be for a member to leave it (its memory of its range) | a member that leaves for a poorer place than it left, and starves; 0 spreads a kind by diffusion into cells that cannot feed it |
 | `FORAGE`, `CROWD`, `WARM` | the weights of the forage it can reach (plants and the prey it could take), of the takers crowding a cell and of its warmth, in choosing where to walk | none of their own: the wrong weights send it where it starves, is crowded or freezes |
 | `STRENGTH` | the heaviest prey a member subdues, a multiple of its own mass; 0 kills none | upkeep `c_strength` × `STRENGTH` (Elia 1992), paid by every member that holds it |
+| `FEAR` | the weight of the danger of a cell (the mass there of the takers that could take a member) in choosing where to walk; 0 ignores it | a prey kind that leaves the best forage for fear of predators that are not there; it pays the walk |
 
 "Warm or cold" is one axis: a cold-bodied kind is one whose `KEEP` is below its ground's temperature. Group size, prey
 by size, the place inside a cell and habits wait for F3; where a slot walks is F2.

@@ -22,7 +22,7 @@ pub struct TakerKind {
 /// The starting kinds, each at the size of a real kind of its mass (the genes in the order of `pcore::fauna`'s: log10 mass,
 /// log10 share of the adult's mass at which a young feeds itself, share of a surplus to young, log10 gut capacity for walls, log10 middle of the heights searched,
 /// temperature kept, coat, repair, log10 spread of a month's wandering, the weights of forage, crowd and warmth in choosing
-/// where to walk, faith in its range, strength): 30 g, 3 kg, 60 kg and 400 kg kinds of plant-eaters that keep a mammal's
+/// where to walk, faith in its range, strength, fear): 30 g, 3 kg, 60 kg and 400 kg kinds of plant-eaters that keep a mammal's
 /// heat, and a 2 kg kind that keeps none of its own, none of them strong; then a 5 kg and a 60 kg kind that take prey
 /// (strengths 1 and 1.5: prey up to that many times their mass; predators over about 21 kg take prey near their own mass,
 /// Carbone and others 1999), whose guts split no walls (a capacity of 10^-9) and who weigh no crowd (their prey is the
@@ -35,13 +35,13 @@ pub struct TakerKind {
 /// 10^-7.2, 10^-7.5 and 10^-6.7 mol a kg a s. In every kind a young feeds itself at a quarter of an adult's mass (`CHILD`
 /// 10^-0.6), the middle of the share real young are weaned at (17 to 40%, from memory).
 pub const TAKER_KINDS: [TakerKind; 7] = [
-    TakerKind { name: "small low takers", key: 101, after: 0, genes: [-1.5, -0.6, 0.8, -6.3, -1.52, 310.0, 0.2, -0.5, 1.25, 1.0, -1.0, 0.0, 4.0, 0.0] },
-    TakerKind { name: "small takers", key: 102, after: 0, genes: [0.477, -0.6, 0.6, -7.0, -0.824, 311.0, 0.4, 0.0, 2.24, 1.0, -1.0, 0.0, 4.0, 0.0] },
-    TakerKind { name: "high takers", key: 103, after: 0, genes: [1.778, -0.6, 0.4, -7.2, 0.0, 311.0, 0.4, 0.0, 2.89, 1.0, -1.0, 0.0, 4.0, 0.0] },
-    TakerKind { name: "large low takers", key: 104, after: 0, genes: [2.602, -0.6, 0.3, -7.5, -0.523, 311.0, 0.8, 0.0, 3.3, 1.0, -1.0, 0.0, 4.0, 0.0] },
-    TakerKind { name: "cold low takers", key: 105, after: 0, genes: [0.301, -0.6, 0.3, -6.7, -1.0, 250.0, 0.0, 0.5, 2.15, 1.0, -1.0, 0.0, 4.0, 0.0] },
-    TakerKind { name: "small prey takers", key: 106, after: PREY_TAKERS_AFTER, genes: [0.699, -0.6, 0.5, -9.0, -0.5, 311.0, 0.4, 0.0, 3.35, 1.0, 0.0, 0.0, 4.0, 1.0] },
-    TakerKind { name: "large prey takers", key: 107, after: PREY_TAKERS_AFTER, genes: [1.778, -0.6, 0.4, -9.0, -0.5, 311.0, 0.4, 0.0, 3.89, 1.0, 0.0, 0.0, 4.0, 1.5] },
+    TakerKind { name: "small low takers", key: 101, after: 0, genes: [-1.5, -0.6, 0.8, -6.3, -1.52, 310.0, 0.2, -0.5, 1.25, 1.0, -1.0, 0.0, 4.0, 0.0, 1.0] },
+    TakerKind { name: "small takers", key: 102, after: 0, genes: [0.477, -0.6, 0.6, -7.0, -0.824, 311.0, 0.4, 0.0, 2.24, 1.0, -1.0, 0.0, 4.0, 0.0, 1.0] },
+    TakerKind { name: "high takers", key: 103, after: 0, genes: [1.778, -0.6, 0.4, -7.2, 0.0, 311.0, 0.4, 0.0, 2.89, 1.0, -1.0, 0.0, 4.0, 0.0, 1.0] },
+    TakerKind { name: "large low takers", key: 104, after: 0, genes: [2.602, -0.6, 0.3, -7.5, -0.523, 311.0, 0.8, 0.0, 3.3, 1.0, -1.0, 0.0, 4.0, 0.0, 1.0] },
+    TakerKind { name: "cold low takers", key: 105, after: 0, genes: [0.301, -0.6, 0.3, -6.7, -1.0, 250.0, 0.0, 0.5, 2.15, 1.0, -1.0, 0.0, 4.0, 0.0, 1.0] },
+    TakerKind { name: "small prey takers", key: 106, after: PREY_TAKERS_AFTER, genes: [0.699, -0.6, 0.5, -9.0, -0.5, 311.0, 0.4, 0.0, 3.35, 1.0, 0.0, 0.0, 4.0, 1.0, 0.0] },
+    TakerKind { name: "large prey takers", key: 107, after: PREY_TAKERS_AFTER, genes: [1.778, -0.6, 0.4, -9.0, -0.5, 311.0, 0.4, 0.0, 3.89, 1.0, 0.0, 0.0, 4.0, 1.5, 0.0] },
 ];
 
 /// The years after the takers' year the kinds that take prey are placed (a rule of the model): the plant-eaters have
