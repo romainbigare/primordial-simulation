@@ -412,8 +412,11 @@ fn bearing(child: f64) -> f64 {
     child / most / t
 }
 
-/// The living mass, kg, that `n` adults of the starting kind of row `row` bear in a month at their cap (`bearing`; the
-/// cap: Kleiber's rest (`c_basal` + `c_muscle`) m^`upkeep_exp` at the pace of its body's temperature over the energy a kg
+/// The share of a kind's adults that bear: half, a sex ratio of 1 : 1.
+const MOTHERS: f64 = 0.5;
+
+/// The living mass, kg, that `n` adults of the starting kind of row `row` bear in a month at their cap (`bearing`, of the
+/// `MOTHERS` of them; the cap: Kleiber's rest (`c_basal` + `c_muscle`) m^`upkeep_exp` at the pace of its body's temperature over the energy a kg
 /// of living tissue holds and costs, `Parts::living_cost`).
 fn litter(w: &World, row: usize, n: f64) -> f64 {
     let (ph, g) = (&w.cfg.phys, &TAKER_KINDS[row].genes);
@@ -422,7 +425,7 @@ fn litter(w: &World, row: usize, n: f64) -> f64 {
     let rx = &w.chem.reactions[p.burn];
     let pace = rx.arrhenius(g[KEEP] as f64) / rx.arrhenius(ph.t_cat);
     let cap = (ph.c_basal + ph.c_muscle) * m.powf(ph.upkeep_exp) * pace / p.living_cost(&w.chem, ph);
-    cap * bearing(10f64.powf(g[fauna::CHILD] as f64)) * n * w.cfg.days_per_month as f64
+    cap * bearing(10f64.powf(g[fauna::CHILD] as f64)) * MOTHERS * n * w.cfg.days_per_month as f64
 }
 
 /// Newborns grow at the law every body grows by, and the books are kept through births and growth: a slot of adults
@@ -810,4 +813,29 @@ fn a_walker_takes_its_crowd_along() {
     let (weighed, plain) = (sent(-4.0), sent(0.0));
     println!("share of the members sent away in a month: {weighed:.4} weighing the crowd, {plain:.4} not");
     assert!(plain > 0.5 && (weighed - plain).abs() < 1e-3 * plain, "{weighed} sent weighing the crowd, {plain} not");
+}
+
+/// The most a kind's members increase a year, e-folds, from few on rich ground: about M^-0.26 a year for a body of M kg
+/// (Fenchel 1974; Hennemann 1983; the line's coefficient from memory). A mother's young cost her the growth of each from
+/// nothing to the mass it feeds itself at (laws.md 3b), so her yearly young are limited by her rest, and the kinds grow
+/// within a factor of three of the line, not by tens a year.
+#[test]
+fn few_members_on_rich_ground_grow_near_the_line_of_the_most() {
+    for row in [1usize, 2, 3] {
+        let mut w = testkit::living(8, 12);
+        let i = testkit::mild_land(&w);
+        testkit::cover(&mut w, i, FED_KG);
+        (w.life.env[i][1], w.life.env[i][3]) = (1.0, 0.0);
+        let m = fauna::adult(&TAKER_KINDS[row].genes);
+        testkit::takers(&mut w, i, row, (200.0, 0.1 * m));
+        let members = |w: &World| fauna::sums(w)[row][0];
+        let before = members(&w);
+        for _ in 0..12 {
+            pcore::step(&mut w);
+        }
+        let grew = (members(&w) / before).ln();
+        let line = m.powf(-0.26);
+        println!("a kind of {m:.1} kg: {} members -> {:.0} in a year, {grew:.2} a year, the line {line:.2}", before, members(&w));
+        assert!(grew > line / 3.0 && grew < 3.0 * line, "a kind of {m:.1} kg grew {grew:.2} a year, the line is {line:.2}");
+    }
 }

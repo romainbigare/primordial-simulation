@@ -43,7 +43,7 @@ pub const BODY: usize = 1;
 // The genes of a kind of takers.
 /// Living mass of an adult, log10 kg
 pub const MASS: usize = 0;
-/// Mass of a newborn, log10 share of the adult's
+/// Mass of a newborn, which feeds itself at once (a weaned young; its mother pays its growth from nothing), log10 share of the adult's
 pub const CHILD: usize = 1;
 /// Share of the month's surplus put into young
 pub const YOUNG: usize = 2;
@@ -68,10 +68,13 @@ pub const WARM: usize = 11;
 /// Weight added to the worth of the cell a member began the month in, at every hop (its ln): a member's memory of its range
 pub const FAITH: usize = 12;
 pub const NG: usize = 13;
+/// The range of the `CHILD` gene, log10 of the share of its adult's mass a young holds when it feeds itself: 17 to 40% (the
+/// mass real young are weaned at, from memory).
+const WEANED: (f32, f32) = (-0.77, -0.4);
 /// Mutation step (times `Physics::mut_size`) and range of each gene.
 pub const RANGE: [(f32, f32, f32); NG] = [
     (0.05, -1.5, 3.5),
-    (0.05, -3.0, -0.5),
+    (0.05, WEANED.0, WEANED.1),
     (0.05, 0.0, 1.0),
     (0.2, -12.0, -5.0),
     (0.05, -2.0, 1.0),

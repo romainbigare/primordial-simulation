@@ -1369,9 +1369,15 @@ its own mass):
   `Parts::living_cost` (`grow::cap`; West, Brown and Enquist 2001; Gillooly et al. 2002).
   - Young grow at their cap; the share that crosses the adult mass joins the adults (von Foerster's flux, masses even in
     log between the newborn's, `CHILD` of the adult's, and the adult's: min(1, Δln m / ln(M / m0))).
-  - Adults bear newborns of `CHILD` of their mass. An unborn grows by dm/dt = a m^(3/4)(1 − u), u = (m / M)^(1/4), its
+  - Adults bear newborns of `CHILD` of their mass: young that feed themselves, so `CHILD` is the share of the adult's
+    mass real young are weaned at, 17 to 40% (its range; from memory), and the mother pays for all their growth from
+    nothing, gestation and suckling together. An unborn grows by dm/dt = a m^(3/4)(1 − u), u = (m / M)^(1/4), its
     mother paying all its burning, 4 E_m ∫₀^u_c u³ / (1 − u) du / u_c⁴ per kg of newborn (`grow::unborn`), u_c =
-    `CHILD`^(1/4); she bears at most u_c / (4 (−ln(1 − u_c))) of her cap (`grow::bearing`).
+    `CHILD`^(1/4); she bears at most u_c / (4 (−ln(1 − u_c))) of her cap (`grow::bearing`), and only half of a kind's adults
+    bear (`grow::MOTHERS`, a sex ratio of 1 : 1; Fisher 1930), so an adult's mean is half of that. At a quarter of her
+    mass a litter is of about 3 and takes about a year (60 kg), so a mother bears about 0.6 of her mass a year, and a
+    kind from few members on rich ground grows within a factor of three of the line of the most a kind increases,
+    M^-0.26 a year (Fenchel 1974; Hennemann 1983; the coefficient from memory; `core/tests/fauna.rs`).
   - Below `N_WHOLE` maturing is a binomial draw, newborns the whole part plus one by a draw; a draw never makes matter.
     An empty group gives its amounts to the other; the pot's rest goes back to the stores up to their most. A slot of no
     members is empty.

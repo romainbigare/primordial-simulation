@@ -21,6 +21,9 @@ pub(super) struct Surplus {
     pub(super) matter: f64,
 }
 
+/// The share of a kind's adults that bear young: half, a sex ratio of 1 : 1 (Fisher 1930).
+const MOTHERS: f64 = 0.5;
+
 /// What a slot's month of growth made: its newborns and the mol of body matter they hold, and its young that matured
 /// and the mol of each part they took to its adults.
 #[derive(Default)]
@@ -136,18 +139,21 @@ pub(super) fn grow(w: &World, (p, gut): (&Parts, &Gut), (f, x, bodies): (&mut Fa
     out
 }
 
-/// The newborn mass a mother bears a s over her cap (`cap`), where her newborns hold the share `child` of her mass M:
-/// an unborn grows from nothing by the law every body grows by (West, Brown and Enquist 2001: it burns a E_m m^(3/4),
-/// of which the share 1 − u, u = (m / M)^(1/4), becomes body: dm/dt = a m^(3/4) (1 − u)), all of it paid by its mother,
-/// so it reaches the newborn's u_c = `child`^(1/4) after t = 4 M^(1/4) (−ln(1 − u_c)) / a; its burning a E_m M^(3/4) u³
-/// is greatest at its birth, and her cap, a E_m M^(3/4), feeds at once a litter of 1 / u_c³. Litter after litter she
-/// bears u_c⁴ M a litter each t: the share u_c / (4 (−ln(1 − u_c))) of her cap, a quarter for a small newborn.
+/// The newborn mass a mother bears a s over her cap (`cap`), where her newborns, young that feed themselves, hold the
+/// share `child` of her mass M (17 to 40%, the mass real young are weaned at): an unborn grows from nothing by the law
+/// every body grows by (West, Brown and Enquist 2001: it burns a E_m m^(3/4), of which the share 1 − u, u = (m / M)^(1/4),
+/// becomes body: dm/dt = a m^(3/4) (1 − u)), all of it paid by its mother, so it reaches the newborn's u_c =
+/// `child`^(1/4) after t = 4 M^(1/4) (−ln(1 − u_c)) / a (about a year for a 60 kg mother and a quarter of her mass); its
+/// burning a E_m M^(3/4) u³ is greatest at its birth, and her cap, a E_m M^(3/4), feeds at once a litter of 1 / u_c³,
+/// of mass u_c M. Litter after litter she bears u_c M each t: the share u_c / (4 (−ln(1 − u_c))) of her cap, a quarter
+/// for a small newborn. Of a kind's adults only the share `MOTHERS` bear, so the share of an adult's cap that goes to
+/// newborns, the mean of the adults, is `MOTHERS` of that.
 fn bearing(child: f64) -> f64 {
     let u = child.clamp(0.0, 1.0).powf(0.25);
     if u <= 0.0 || u >= 1.0 {
-        return if u >= 1.0 { 0.0 } else { 0.25 };
+        return if u >= 1.0 { 0.0 } else { MOTHERS * 0.25 };
     }
-    u / (4.0 * -(1.0 - u).ln())
+    MOTHERS * u / (4.0 * -(1.0 - u).ln())
 }
 
 /// What an unborn burns from nothing to the newborn's u_c, over the energy its body holds and cost to build (E_m a kg,
