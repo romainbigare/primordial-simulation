@@ -267,6 +267,10 @@ pub struct Physics {
     pub thin_exp: f64,
     /// The share of a leaf's dry mass that is cell wall, kg a kg: the leaves of a slot hold this much of it of its walls, no more than all
     pub leaf_walls: f64,
+    /// The share of the cells of a layer that holds walls that a taker's chewing breaks open, kg a kg: what a gut with no splitting of walls frees of their contents
+    pub chewed: f64,
+    /// The share of a leaf's walls that a fermenting gut splits when all its cells are open, kg a kg
+    pub split_open: f64,
 
     // Flames in the remains on the ground (`flame`)
     /// Share of the heat a kg of burning remains frees that reaches the remains ahead of it (the propagating flux ratio)
@@ -442,6 +446,8 @@ impl Default for Physics {
             crown_density: 1.0,
             thin_exp: 2.0 / 3.0,
             leaf_walls: 0.45,
+            chewed: 0.2,
+            split_open: 0.5,
             flux_ahead: 0.05,
             t_light: 600.0,
             t_burn: 1100.0,
@@ -527,6 +533,8 @@ impl Config {
         require(p.c_ecto > 0.0 && p.c_ecto <= 1.0, || format!("c_ecto ({}) must be above 0 and at most 1", p.c_ecto))?;
         require(p.c_field >= 0.0 && p.c_field.is_finite() && p.field_exp.is_finite(), || format!("c_field ({}) must not be below 0, c_field and field_exp ({}) finite", p.c_field, p.field_exp))?;
         require((0.0..1.0).contains(&p.feeding_heat), || format!("feeding_heat ({}) must be in [0, 1)", p.feeding_heat))?;
+        require(p.split_open > 0.0 && p.split_open <= 1.0, || format!("split_open ({}) must be above 0 and at most 1", p.split_open))?;
+        require((0.0..=1.0).contains(&p.chewed), || format!("chewed ({}) must be in [0, 1]", p.chewed))?;
         require((0.0..1.0).contains(&p.leaf_walls), || format!("leaf_walls ({}) must be in [0, 1)", p.leaf_walls))?;
         require(p.duff_hold >= 0.0 && p.smoulder_moist >= 0.0, || format!("duff_hold ({}) and smoulder_moist ({}) must not be below 0", p.duff_hold, p.smoulder_moist))?;
         require(p.t_burn > p.t_light, || format!("t_burn ({}) must be above t_light ({})", p.t_burn, p.t_light))?;

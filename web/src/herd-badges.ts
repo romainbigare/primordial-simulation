@@ -9,7 +9,7 @@
 // panel (animals-panel.ts) stands out: its badges pulse and the others fade.
 import { DAY_S, between } from './between';
 import { World } from './data';
-import { SITES_SIDE, TakerCell, readTakers } from './herds';
+import { SITES_SIDE, TakerCell, Takers, readTakers } from './herds';
 import { Herd, SITE_DRIFT, herdAt, herdsOf } from './herd-places';
 
 /** The side of a cell of the icons' sheet (textures/animal-icons.png, written by textures/bake/icons.py), texels. */
@@ -93,7 +93,7 @@ export class HerdMarks {
   herds: Herd[] = [];
   world: World | null = null;
   private source: Uint8Array | null = null;
-  private after: TakerCell[] = [];
+  private after: Takers = { cells: [], flows: [] };
   private icons = Object.assign(new Image(), { src: 'animal-icons.png' });
   private layout: Layout | null = null;
   /** The doubling the zoom has left the layout's for, and since when (ms); null while it is within the layout's. */
@@ -102,14 +102,14 @@ export class HerdMarks {
   /** The takers `takers` of world `w` (the same buffer while they did not change), its wet squares `wet` then, or none
    * (no live map shown). Answers the cells' takers when they are new, else null. */
   set(w: World | null, takers: Uint8Array | null, wet: Uint8Array): TakerCell[] | null {
-    if (!w || !takers || !w.meta.herds) { this.world = null; this.source = null; this.herds = []; this.after = []; return null; }
-    if (w !== this.world) { this.world = w; this.source = null; this.after = []; }
+    if (!w || !takers || !w.meta.herds) { this.world = null; this.source = null; this.herds = []; this.after = { cells: [], flows: [] }; return null; }
+    if (w !== this.world) { this.world = w; this.source = null; this.after = { cells: [], flows: [] }; }
     if (takers === this.source) return null;
-    const before = this.source ? this.after : null, m = w.meta;
+    const before = this.source ? this.after.cells : null, m = w.meta;
     this.after = readTakers(takers, m.herds!);
     this.source = takers;
     this.herds = herdsOf(before, this.after, m.w, m.h, m.herds!.slots, m.cell_m, wet);
-    return this.after;
+    return this.after.cells;
   }
 
   /** The world's time now, years (the page's clock, as the animals are drawn by, creatures.ts). */

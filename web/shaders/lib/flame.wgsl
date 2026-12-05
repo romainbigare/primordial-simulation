@@ -82,6 +82,9 @@ const BED_GAIN = 1.4; const BED_GROW = 0.3;
 // light they give (the screen's shares, added, so flames in front of flames burn brighter) and how much of the map behind
 // they hide. The tongues are met from the south, the nearest first (the viewer looks from there); those behind are
 // dimmer (`BACK_DIM`); the feet stand `cell_len` flame lengths apart (`TONGUE_CELL` on the map). Turbulence warps them all: licks and curls that flow up, the finer faster, and tear at the top.
+// The feet of the tongues `flame_volume` drew at the pixel: the sum of their weights and of the weights times how far south
+// of the pixel each foot lies, m (the live layer hides a flame by the trees in front of its foot, lib/trees_read.wgsl).
+var<private> tongue_feet: vec2f = vec2f(0.0);
 fn flame_volume(at: vec2f, line: Line, flame_m: f32, depth: f32, lean: vec2f, bed: vec4f, cell_len: f32, e: f32, time: f32) -> vec4f {
   let len = flame_m / sqrt(1.0 + dot(lean, lean));
   let up = MAP_VIEW.y - lean.y;
@@ -157,6 +160,7 @@ fn flame_volume(at: vec2f, line: Line, flame_m: f32, depth: f32, lean: vec2f, be
       let soot = 1.0 - SOOT * ease(0.45, 1.0, a) * (1.0 - ease(0.2, 0.6, heat));
       light += (FLAME_ADD + (1.0 - FLAME_ADD) * open) * seen * dim * soot * flame_rgb(clamp(heat, 0.0, 1.2));
       open *= 1.0 - seen * FLAME_HIDE;
+      tongue_feet += seen * dim * vec2f(1.0, foot.y);
     }
   }
   return vec4f(FLAME_GAIN * light, 1.0 - open);

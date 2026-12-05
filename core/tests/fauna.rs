@@ -188,7 +188,7 @@ const ENERGY: f64 = 1e6;
 fn scheme(eaters: &[take::Eater], layers: &[(f64, f64)], area: f64, days: f64) -> (Vec<Vec<f64>>, Vec<f64>) {
     let (stock, breaking): (Vec<f64>, Vec<f64>) = layers.iter().cloned().unzip();
     let (energy, walls) = (vec![ENERGY; layers.len()], vec![0.0; layers.len()]);
-    take::scheme(eaters, &take::Forage { prey: &vec![None; stock.len()], screen: &vec![0.0; stock.len()], stock: &stock, breaking: &breaking, energy: &energy, walls: &walls, per_wall: 0.0 }, area, days)
+    take::scheme(eaters, &take::Forage { prey: &vec![None; stock.len()], screen: &vec![0.0; stock.len()], stock: &stock, breaking: &breaking, energy: &energy, walls: &walls, per_wall: 0.0, chewed: 0.0, opened: 0.5 }, area, days)
 }
 
 /// Members `n` of one eater of the scheme, searching `search` m²/s for `busy` s a day, chewing at `chew` W, reaching
@@ -256,7 +256,7 @@ fn a_gut_that_cannot_split_walls_does_not_take_a_layer_for_them() {
     let (stock, breaking) = ([0.2 * area, 0.2 * area], [3e3, 3e3]);
     // The soft layer holds `ENERGY` J a kg; the other holds 5 mol of walls a kg, each freeing 4e5 J: twice as much.
     let (energy, walls, per_wall) = ([ENERGY, 0.0], [0.0, 5.0], 4e5);
-    let layers = take::Forage { prey: &[None; 2], screen: &[0.0; 2], stock: &stock, breaking: &breaking, energy: &energy, walls: &walls, per_wall };
+    let layers = take::Forage { prey: &[None; 2], screen: &[0.0; 2], stock: &stock, breaking: &breaking, energy: &energy, walls: &walls, per_wall, chewed: 0.0, opened: 0.5 };
     let eat = |gut: f64| {
         let mut x = eater(n, (a, busy, chew), 2);
         x.gut = gut;
@@ -470,6 +470,30 @@ fn newborns_grow_by_the_law_of_growth_and_the_books_are_kept() {
         assert!(f.n.iter().all(|&n| n >= N_WHOLE || n.fract() == 0.0), "month {k}: a count under {N_WHOLE} not whole: {:?}", f.n);
     }
     assert!(of(&w, i).n[0] > 0.0 && of(&w, i).n[FS] > 0.0, "no adults or no young after six months");
+    books.assert_kept(&w, 1e-9);
+}
+
+/// A newborn carries the store its mother holds per kg of her living mass (laws.md 3b): a slot of adults with a store at
+/// the most it keeps bears young in its first month whose store per kg of living mass is its adults', within a twentieth
+/// (the month's returns to the stores fill both to the most), and the books are kept.
+#[test]
+fn a_newborn_carries_its_mothers_store_per_kg() {
+    let mut w = testkit::living(8, 12);
+    let i = testkit::mild_land(&w);
+    testkit::cover(&mut w, i, FED_KG);
+    (w.life.env[i][1], w.life.env[i][3]) = (1.0, 0.0);
+    let (row, ph) = (1, w.cfg.phys);
+    let m = fauna::adult(&TAKER_KINDS[row].genes);
+    let books = Books::now(&w);
+    testkit::takers(&mut w, i, row, (MANY, 2.0 * ph.store_most * m));
+    let mm = fauna::mm(&w.chem, &Parts::of(&w.chem).expect("life's parts"));
+    testkit::takers_month(&mut w, i);
+    let f = of(&w, i);
+    let per_kg = |g: usize| f.mol[g][STORE] / f.living_of(&mm, g);
+    let (old, young) = (per_kg(0), per_kg(FS));
+    println!("store per kg of living mass: adults {old:.4e} mol, newborns {young:.4e} mol");
+    assert!(f.n[FS] > 0.0 && young > 0.0, "no young, or young with no store");
+    assert!((young - old).abs() <= 0.05 * old, "the newborns hold {young} mol of store a kg, their mothers {old}");
     books.assert_kept(&w, 1e-9);
 }
 
@@ -739,6 +763,9 @@ fn takers_walk_toward_forage_and_the_books_are_kept() {
         pcore::step(&mut w);
         books.assert_kept(&w, 1e-9);
         let all: f64 = (0..w.mesh.cells().n()).map(|k| kg_in(&w, k)).sum();
+        // (The lots that landed are counted for the tape, each from the cell they left.)
+        let landed: f64 = w.counts.taker_flows.iter().inspect(|t| assert_eq!(t.from, i as u32)).map(|t| t.members).sum();
+        assert!(landed > 0.0 || w.counts.takers_moved[0] == 0.0, "{} members sent, none landed", w.counts.takers_moved[0]);
         (kg_in(&w, j) / all, kg_in(&w, i) / all, w.counts.takers_moved[0])
     };
     let ((lush, stay, sent), (spread_lush, spread_stay, spread_sent)) = (after((4.0, 0.0, 0.0)), after((0.0, 0.0, 0.0)));
@@ -1058,7 +1085,7 @@ fn cover_hides_small_prey_from_a_hunter() {
     };
     let (area, days, stock) = (4e6, 30.0, 1e4);
     let found = |screen: f64| {
-        let layers = take::Forage { prey: &[Some(1)], screen: &[screen], stock: &[stock], breaking: &[3e3], energy: &[ENERGY], walls: &[0.0], per_wall: 0.0 };
+        let layers = take::Forage { prey: &[Some(1)], screen: &[screen], stock: &[stock], breaking: &[3e3], energy: &[ENERGY], walls: &[0.0], per_wall: 0.0, chewed: 0.0, opened: 0.5 };
         let (hunter, prey) = (take::Eater { hunt: 5.0, sight: 4.0, ..eater(1.0, (0.0, 43_200.0, 30.0), 1) }, eater(1.0, (0.0, 43_200.0, 30.0), 1));
         take::scheme(&[hunter, prey], &layers, area, days).0[0][0]
     };
@@ -1077,7 +1104,7 @@ fn cover_hides_small_prey_from_a_hunter() {
 fn prey_are_found_only_while_they_are_out() {
     let (area, days) = (4e6, 30.0);
     let (stock, breaking, energy) = ([1e3, 1e4], [3e3, 3e3], [ENERGY, ENERGY]);
-    let layers = take::Forage { prey: &[None, Some(1)], screen: &[0.0, 0.0], stock: &stock, breaking: &breaking, energy: &energy, walls: &[0.0, 0.0], per_wall: 0.0 };
+    let layers = take::Forage { prey: &[None, Some(1)], screen: &[0.0, 0.0], stock: &stock, breaking: &breaking, energy: &energy, walls: &[0.0, 0.0], per_wall: 0.0, chewed: 0.0, opened: 0.5 };
     let feeding = |most: f64| take::Eater { reach: vec![1.0, 0.0], most, ..eater(1.0, (1e-4, 43_200.0, 30.0), 2) };
     let hunter = || take::Eater { hunt: 0.2, sight: 4.0, reach: vec![0.0, 1.0], ..eater(1.0, (0.0, 43_200.0, 30.0), 2) };
     let all_day = take::scheme(&[hunter(), feeding(f64::INFINITY)], &layers, area, days).0;

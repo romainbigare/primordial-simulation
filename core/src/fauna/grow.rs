@@ -24,12 +24,13 @@ pub(super) struct Surplus {
 /// The share of a kind's adults that bear young: half, a sex ratio of 1 : 1 (Fisher 1930).
 const MOTHERS: f64 = 0.5;
 
-/// What a slot's month of growth made: its newborns and the mol of body matter they hold, and its young that matured
+/// What a slot's month of growth made: its newborns, the mol of body matter they hold and of store they carry, and its young that matured
 /// and the mol of each part they took to its adults.
 #[derive(Default)]
 pub(super) struct Grown {
     pub(super) born: f64,
     pub(super) held: f64,
+    pub(super) stored: f64,
     pub(super) matured: f64,
     pub(super) moved: [f64; NF],
 }
@@ -145,7 +146,10 @@ pub(super) fn grow(w: &World, (p, gut): (&Parts, &Gut), (f, x, bodies): (&mut Fa
             born = born.floor() + (r.f64() < born.fract()) as u8 as f64;
         }
         f.n[young] += born;
-        (out.born, out.held) = (born, kg / kg_of);
+        // Each newborn carries the store its mother holds per kg of her living mass: the fuel moves from her store to theirs.
+        let stored = (f.mol[old][STORE] * kg / f.living_of(&mm, old).max(1e-300)).clamp(0.0, f.mol[old][STORE].max(0.0));
+        (f.mol[old][STORE], f.mol[young][STORE]) = (f.mol[old][STORE] - stored, f.mol[young][STORE] + stored);
+        (out.born, out.held, out.stored) = (born, kg / kg_of, stored);
     }
     for k in [old, young] {
         f.n[k] = whole(f.n[k], r);

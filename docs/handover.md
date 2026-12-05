@@ -480,8 +480,8 @@ the cover's law, its colour from a measured leaf moved by its genes, with random
 and die at their own moment between two frames. Far away (more than 40 m a pixel, and wherever an animal is under about a pixel long) nothing is drawn; then single
 animals, each a baked sprite of a real animal (`web/textures/bake/animals.cjs`, from CC0 or CC BY 4.0 models,
 `web/textures/SOURCES.md`) seen as the plants are: with the plants' camera and light, in five headings (three mirrored)
-and its poses (standing, grazing, the frames of a walk), standing on its foot in its own short shadow, drawn among the
-plants' marks (`web/shaders/cover.wgsl`) so a crown south of it hides it and it hides the trunk north of it. The animal
+and its poses (standing, grazing, the frames of a walk), standing on its foot in its own short shadow, drawn in the live
+layer (10.9) over the plants' picture, so a crown south of it hides it and it hides the trunk north of it. The animal
 is chosen by the kind's genes and mass alone (`web/src/animal-form.ts`), as a tree's form is; between two animals a kind
 passes animal by animal. Its size is its mass's, its gait is real time (the page clock, between.ts `now`); a model with no walk
 clip stands where it is and turns slowly. **Planned:** small axonometric
@@ -523,7 +523,7 @@ drifting along the wind at the speed of its waves, two copies blended so the pat
 channel the rolls of a reach, each fading out where a pixel is too big to show it. The map draws the surface at the real time it is
 drawn at (`lib/motion.wgsl`, `lib/running.wgsl`) and writes beside the picture, in two more targets, the share of each
 pixel that is moving water and a few bytes that say which surface it is. At each beat of the page's one real-time timer
-(`web/src/ticks.ts`; the flames beat on it too) the light pass `still.wgsl` (`web/src/beat.ts`) takes the surface's
+(`web/src/ticks.ts`; the live layer beats on it too, 10.9) the light pass `still.wgsl` (`web/src/beat.ts`) takes the surface's
 light the picture was drawn at away and puts its light now in its place, over those pixels alone; the map is not drawn
 again. Both read the same function of the same bytes, so a picture drawn at a time and the picture moved to that time
 agree. The beat stops where the page is hidden, no moving water is in view, the view moves or the card cannot keep up
@@ -561,6 +561,28 @@ genes. **Planned:** the Earth name with its badge, the local name, what it is ma
 (the fingerprint tests that passed) and "show evidence".
 
 ---
+
+### 10.9 The live layer
+
+The map is two layers. The **slow layer** (ground, plants, snow, soil) is drawn into a picture, and the pictures fade into
+each other by the world's frames (`web/src/map.ts`, `web/src/between.ts`). The **live layer** (animals, flames) is drawn on the screen over the picture shown, at every frame, from the page's own clock (`between.live`): a herd
+walks, a flame flickers and a fire front creeps, and nothing of it is part of the fade (`web/src/live-pass.ts`). The slow
+layer still stands in front: beside its colour the plants' cover writes a **depth** into a second target of the same
+size (`web/shaders/lib/live_depth.wgsl`: how far south of the pixel the front-most tree's foot lies, how much the trees
+cover it, the shadows laid there). A live thing reads it at its own pixel (`lib/trees_read.wgsl`) and is hidden by the
+trees whose foot lies as far south as its own. While a picture fades in over another, the depth is the newer picture's:
+a depth is a number and cannot be blended, and the newer picture is the one the slow layer ends on. The live layer runs
+only while a thing of it is in view and moving; it then redraws only itself over the picture it keeps, at a beat of the
+page's one real-time timer (`web/src/ticks.ts`). A frame is drawn in this order: the slow picture, the water's light
+over it (`beat.ts`), then the live layer, read against the depth of the picture the map drew. Flames are drawn by the
+live layer alone.
+
+A herd that walks over a cell edge between two frames is drawn by a second, instanced pass of the live layer (one quad per
+walker, `web/shaders/walkers.wgsl`). The slot table says, per slot and square, how many members came and went and by
+which side; a member's place stays a function of (square, slot, rank). An arriving member walks from the shared edge to its
+place, a departing one from its place to the edge, each in its own window of the gap from a hash of its rank, at a steady
+pace and eased at both ends; the per-pixel path skips a rank while it walks, and at the walk's start and end the walker
+stands exactly where the per-pixel path draws it.
 
 ## 11. God mode
 

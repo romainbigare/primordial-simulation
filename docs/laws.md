@@ -1316,7 +1316,7 @@ its own mass):
   Known limit: the line already holds the locomotion of free-living bodies, and the walk is booked again on top of it, so a
   body burns 3 to 11 % over the line.
 - **Digesting heats** (`gut::Gut::digestible`, `Body::fed`): once the bite is known, digesting it heats the body by the
-  share `feeding_heat` of the energy it digests (the fuel and body matter it took and the fuel its splitting of walls
+  share `feeding_heat` of the energy it digests (the fuel and body matter it took that is open (`Gut::shut`) and the fuel its splitting of walls
   makes; Blaxter 1989; ARC 1980). That heat adds to its rest and walk in its heat balance: it is burnt by the order of
   digestion below, a body held warm that makes more than its coat loses sheds the rest as vapour, and it wears the body
   as any burning does.
@@ -1335,7 +1335,9 @@ its own mass):
 - **The diet** (`take::diet`; the prey model, MacArthur and Pianka 1966; Charnov 1976; Stephens and Krebs 1986): of the
   layers a member reaches, each holds e J a kg that it digests (gross, as the heat of digesting, `feeding_heat`, is the
   same share of every layer's): its fuel and body matter (`Reach::energy`) and the fuel its walls make (`Reach::walls`,
-  `Reach::per_wall`) by the share d that its gut splits, and takes h = b / P s to break a kg. A gut splits walls at most
+  `Reach::per_wall`) by the share d that its gut splits, and takes h = b / P s to break a kg. The fuel and body matter of
+  a layer that holds walls (its leaves) sit inside cells: they count by the share `gut::freed` (`Physics::chewed` of the
+  cells, which chewing breaks, and of the rest the share d / `Physics::split_open`, at most 1, whose walls are split); those of prey, with no walls, count in full. A gut splits walls at most
   as fast as its capacity, `Body::gut` mol a s, so d = min(1, capacity / the walls a s a member would take of a diet
   that counts walls in full): a layer rich in walls does not rank high, and does not set a high rate that shuts out the
   soft layers, for a gut that cannot split them. The layers are ranked by profit e / h and taken from the best down while
@@ -1395,7 +1397,14 @@ its own mass):
   capacity × living mass × pace, slowed by what it took that slows the splitting (23 in chemistry 0;
   `Reaction::inhibited`, per kg of what it took). It burns first the fuel it took and split, then body matter it took
   (reaction 7, minerals to the ground), then its store, each within `Books::room`. Unburnt fuel goes to store; unsplit
-  walls and other solids to the ground; unburnt matter to growth.
+  walls and other solids to the ground; unburnt matter to growth. The fuel and body matter that sat inside cells with walls
+  (`take::bite`: a layer that holds walls; carried with the gut contents of prey a kill takes) are the gut's only as far as
+  chewing broke their cells (`Physics::chewed`) or the gut split their walls, the share s of the walls it took:
+  `chewed` + (1 − `chewed`) min(1, s / `split_open`) (`Gut::shut`, `gut::freed`): a cell opens once its wall is breached, long
+  before the wall is digested (cell solubles are nearly fully digestible where the walls are 40 to 60% digested in grazers,
+  `split_open` 0.5; Van Soest 1994; Lucas 2004). The rest goes to the ground with the
+  walls it did not split. A short gut with no splitting gets little of a leaf; a prey's body has no walls and is open to
+  every gut. `Gut::digestible` reads the same, so the heat of digesting follows.
 - **Deaths** (`month::settle`, `month::die`), each on what the one before left: unpaid (`SPENT`); 1 − e^(−wear) (`AGE`),
   wear the energy its body spends at rest (`Body::rest`: Kleiber's law at its pace, its gut and its repair) per kg over
   `e_life` × 10^`REPAIR` (Rubner 1908), not what its work and walking burn beyond it; frozen (`Physics::frozen`, the key liquid's melting point
@@ -1421,6 +1430,9 @@ its own mass):
     mass a litter is of about 3 and takes about a year (60 kg), so a mother bears about 0.6 of her mass a year, and a
     kind from few members on rich ground grows within a factor of three of the line of the most a kind increases,
     M^-0.26 a year (Fenchel 1974; Hennemann 1983; the coefficient from memory; `core/tests/fauna.rs`).
+  - A young that feeds itself at weaning carries fat (Pond 1978; from memory): each newborn is born with the store its mother
+    holds per kg of her living mass, the fuel moved from her store to the young's (both groups of the slot, nothing booked
+    outside), and it travels with the packet (`lodge`) and with the young that walk (`land::send`).
   - Below `N_WHOLE` maturing is a binomial draw, newborns the whole part plus one by a draw; a draw never makes matter.
     An empty group gives its amounts to the other; the pot's rest goes back to the stores up to their most. A slot of no
     members is empty.

@@ -6,7 +6,7 @@
 // time. The GPU draws no herd whose home is under liquid (it tries other homes in its site cell, `HOME_TRIES`); the CPU
 // knows only which squares are wet (earth.ts `wetOf`), so it leaves out the herds of wet squares, and a herd of a dry
 // square under a pond's liquid is still marked here.
-import { SITES_SIDE, SLOT_TEXELS, TEXEL, TakerCell, slotTable } from './herds';
+import { SITES_SIDE, SLOT_TEXELS, TEXEL, TakerCell, Takers, slotTable } from './herds';
 
 /** Mirrors of herd_marks.wgsl: a herd's site's jitter from its site cell's middle and its drift from it, in site cells; the
  * lengths between neighbours in a herd, in body lengths; the widest a herd spreads, in site cells. */
@@ -53,7 +53,7 @@ export interface Herd { sx: number; sy: number; slot: number; rank: number; memb
 
 /** The herds of the takers `after` (and `before`, the frame before, as the GPU holds them) of a map of `w` x `h` squares of
  * `cellM` m, `slots` slots a square, but those of the squares `wet` marks (a byte a square). */
-export function herdsOf(before: TakerCell[] | null, after: TakerCell[], w: number, h: number, slots: number, cellM: number, wet: Uint8Array): Herd[] {
+export function herdsOf(before: TakerCell[] | null, after: Takers, w: number, h: number, slots: number, cellM: number, wet: Uint8Array): Herd[] {
   const table = slotTable(before, after, w, h, slots), sp = cellM / SITES_SIDE, out: Herd[] = [];
   for (let sy = 0; sy < h; sy++) {
     for (let sx = 0; sx < w; sx++) {

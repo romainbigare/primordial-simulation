@@ -17,12 +17,13 @@
 const SLOTS = 8;
 // The squares across and down the window of squares whose takers the draw holds (web/src/creatures.ts `WINDOW`): the
 // uniforms of a draw hold no more (a view of more squares draws none).
-const WINDOW = 6;
+const WINDOW = 5;
 // The texels a slot takes in the table, each four numbers (web/src/herds.ts `slotTable`): its members before and after the
 // gap (whole) and the share of them young before and after; the body length of an adult and of a young member, m, the
 // members a herd holds, and the proportions of the first animal; the animals its members are drawn as (the first, the
-// second, the share drawn as the first) and the proportions of the second.
-const SLOT_TEXELS = 3;
+// second, the share drawn as the first) and the proportions of the second; the members that walked in over an edge and out
+// over one, and the codes of those edges (`edge_point`).
+const SLOT_TEXELS = 4;
 const SLOT_VEC4S = WINDOW * WINDOW * SLOTS * SLOT_TEXELS;
 struct Herds {
   // The metres into its site cell the draw's corner lies (x, y), the metres a pixel of the target takes (z) and the
@@ -71,6 +72,12 @@ const MEMBERS_MOST = 96;
 // A member's moment of birth or death lies this far from the gap's ends, and the share of the gap it takes.
 const BIRTH_FROM = 0.04;
 const BIRTH_SPAN = 0.12;
+// A member that walks over a cell's edge in the gap starts this far into it (least, most, as a share of the gap) and walks
+// for this long (least, most); the first and last `WALK_EASE` of its time it speeds up and slows down, between them it walks
+// at one pace.
+const WALK_FROM = vec2f(0.02, 0.52);
+const WALK_FOR = vec2f(0.3, 0.46);
+const WALK_EASE = 0.2;
 // A member grows from young to adult over this share of young (web/src/herds.ts says which are young).
 const MATURE_SPAN = 0.04;
 // The share of its length an animal is as it is born.
@@ -105,21 +112,79 @@ fn herd_at(c: vec2i) -> HerdPlace {
   return HerdPlace(sq, g / each, g % each);
 }
 
-struct Slot { counts: vec4f, sizes: vec4f, pick: vec4f, shapes: vec2f }
+// The site cell that hosts herd `place` (the inverse of `herd_at`: the stride is odd, so it has an inverse in the integers
+// modulo a power of two, found by Newton's steps, each doubling the bits it is right in).
+fn site_of(place: HerdPlace) -> vec2i {
+  let m = i32(herds.map.y);
+  let h = lowbias(place.sq, 51);
+  let stride = (h & 2047u) * 2u + 1u;
+  let start = (h >> 11u) & 4095u;
+  var inverse = stride;
+  for (var k = 0; k < 5; k++) { inverse *= 2u - stride * inverse; }
+  let g = u32(place.slot * (m * m / SLOTS) + place.rank);
+  let at = i32((inverse * (g - start)) & u32(m * m - 1));
+  return place.sq * m + vec2i(at % m, at / m);
+}
+
+struct Slot { counts: vec4f, sizes: vec4f, pick: vec4f, shapes: vec2f, walk: vec4f }
 // Slot `x` of square `sq` (none outside the window).
 fn slot_of(sq: vec2i, x: i32) -> Slot {
   let w = sq - herds.window.xy;
-  if (any(w < vec2i(0)) || any(w >= vec2i(WINDOW))) { return Slot(vec4f(0.0), vec4f(0.0), vec4f(-1.0, -1.0, 1.0, 0.0), vec2f(1.0)); }
+  if (any(w < vec2i(0)) || any(w >= vec2i(WINDOW))) { return Slot(vec4f(0.0), vec4f(0.0), vec4f(-1.0, -1.0, 1.0, 0.0), vec2f(1.0), vec4f(0.0)); }
   let at = ((w.y * WINDOW + w.x) * SLOTS + x) * SLOT_TEXELS;
   let a = herds.slots[at];
   let b = herds.slots[at + 1];
   let c = herds.slots[at + 2];
-  return Slot(a, vec4f(b.xyz, 0.0), c, vec2f(b.w, c.w));
+  return Slot(a, vec4f(b.xyz, 0.0), c, vec2f(b.w, c.w), herds.slots[at + 3]);
+}
+
+// What the gap holds of member `rank`'s walk over a cell's edge: `kind` 0 none, 1 it walks in (one of the first that are
+// born), 2 it walks out (one of the first to die); the shares of the gap its walk starts and ends at; the edge's code. The
+// walk's own moments are its rank's draws.
+struct Walk { kind: i32, start: f32, end: f32, edge: f32 }
+fn walk_of(s: Slot, rank: i32, seed: vec2i) -> Walk {
+  var w = Walk(0, 0.0, 0.0, 0.0);
+  let was = i32(floor(s.counts.x));
+  let is = i32(floor(s.counts.y));
+  if (rank >= was && rank < was + i32(s.walk.x)) {
+    w = Walk(1, 0.0, 0.0, s.walk.z);
+  } else if (rank >= is && rank < min(is + i32(s.walk.y), was)) {
+    w = Walk(2, 0.0, 0.0, s.walk.w);
+  }
+  w.start = mix(WALK_FROM.x, WALK_FROM.y, unit(seed, 16));
+  w.end = w.start + mix(WALK_FOR.x, WALK_FOR.y, unit(seed, 17));
+  return w;
+}
+
+// Whether the member whose walk is `w` is on its way at share `share` of the gap: it stands before and after.
+fn walking_now(w: Walk, share: f32) -> bool { return w.kind != 0 && share > w.start && share < w.end; }
+
+// How far along its way a walker is at share `u` of its walk (x, 0..1) and how fast it goes (y, 1 at its steady pace): it
+// speeds up over the first `WALK_EASE` of its time, walks at one pace, and slows down over the last.
+fn walk_along(u: f32) -> vec2f {
+  let r = WALK_EASE;
+  var x = 0.5 * r + (u - r);
+  if (u < r) { x = 0.5 * u * u / r; }
+  if (u > 1.0 - r) { x = (1.0 - r) - 0.5 * (1.0 - u) * (1.0 - u) / r; }
+  return vec2f(x / (1.0 - r), min(min(u / r, (1.0 - u) / r), 1.0));
+}
+
+// The point of the cell's edge `code` (web/src/herds.ts `edgeCode`: the side, west, north, east or south, then four times
+// its place in squares) that is nearest the point `at`, m from the corner of the site cell `c`, in the same frame.
+fn edge_point(code: f32, at: vec2f, c: vec2i) -> vec2f {
+  let side = i32(code) & 3;
+  let place = i32(code) >> 2u;
+  let column = side % 2 == 0;
+  let off = f32(place * i32(herds.map.y) - select(c.y, c.x, column)) * (herds.map.x / herds.map.y);
+  return select(vec2f(at.x, off), vec2f(off, at.y), column);
 }
 
 // How much of member `rank` of a slot that held `before` members and holds `after` stands at share `share` of the
-// gap: one that is in both stays; one in only one is born or dies at a moment of its own, over `BIRTH_SPAN`.
-fn member_alive(before: f32, after: f32, rank: i32, share: f32, seed: vec2i) -> f32 {
+// gap: one that is in both stays; one in only one is born or dies at a moment of its own, over `BIRTH_SPAN`; one that
+// walks over an edge is there where it does not walk (after its walk in, before its walk out).
+fn member_alive(before: f32, after: f32, rank: i32, share: f32, seed: vec2i, walk: Walk) -> f32 {
+  if (walk.kind == 1) { return select(0.0, 1.0, share >= walk.end); }
+  if (walk.kind == 2) { return select(0.0, 1.0, share <= walk.start); }
   let r = f32(rank);
   let was = r < floor(before);
   let is = r < floor(after);
@@ -218,74 +283,129 @@ fn animal_seen(q: vec2f, len: f32, e: f32, ent: i32, cell: Cell) -> AnimalSeen {
   return seen;
 }
 
-// The herd `place` hosts, whose site cell lies `d` cells from the pixel's, seen at the pixel `loc` m from its site cell's
-// corner (`at`: the pixel's place on the map, `p` its place down the draw), `e` m a pixel.
-fn herd_seen(place: HerdPlace, d: vec2i, loc: vec2f, at: vec2f, p: vec2f, e: f32) {
-  if (place.sq.x < 0 || place.sq.y < 0 || place.sq.x >= herds.whole.z || place.sq.y >= herds.whole.w) { return; }
-  let s = slot_of(place.sq, place.slot);
-  let most = floor(max(s.counts.x, s.counts.y));
-  let size = s.sizes.z;
-  if (most < 1.0 || f32(place.rank) * size >= most) { return; }
+// A herd as the draw holds it: its slot, its members' ranks (`first`, `count`; none where `count` is 0), the draws that tell
+// its place and its members, and what its members share: the body length of an adult and of a young one, the spread of
+// the herd about its home, and the share of its members young at this moment.
+struct Herd { s: Slot, first: i32, count: i32, seed: vec2i, sm: i32, adult: f32, young: f32, spread: f32, radius: f32, young_share: f32 }
+fn herd_of(place: HerdPlace) -> Herd {
+  var h: Herd;
+  h.count = 0;
+  if (place.sq.x < 0 || place.sq.y < 0 || place.sq.x >= herds.whole.z || place.sq.y >= herds.whole.w) { return h; }
+  h.s = slot_of(place.sq, place.slot);
+  let most = floor(max(h.s.counts.x, h.s.counts.y));
+  let size = h.s.sizes.z;
+  if (most < 1.0 || f32(place.rank) * size >= most) { return h; }
+  h.first = place.rank * i32(size);
+  h.count = min(i32(size), i32(most) - h.first);
+  h.seed = vec2i(i32(lowbias(place.sq, 60 + place.slot) & 0x7fffffffu), place.rank);
+  h.sm = i32(lowbias(place.sq, 70 + place.slot) & 0x7fffffffu);
+  h.adult = h.s.sizes.x;
+  h.young = h.s.sizes.y;
+  h.spread = HERD_SPACING * h.adult * 0.5641896;
+  h.radius = min(h.spread * sqrt(f32(h.count)), HERD_RADIUS_MOST * herds.map.x / herds.map.y);
+  h.young_share = mix(h.s.counts.z, h.s.counts.w, herds.time.x);
+  return h;
+}
+
+// Where in its site cell (m from its corner) a herd's home is at its `k`th try: the first near the cell's middle.
+fn home_try(seed: vec2i, k: i32) -> vec2f {
   let sp = herds.map.x / herds.map.y;
-  let first = place.rank * i32(size);
-  let count = min(i32(size), i32(most) - first);
-  let seed = vec2i(i32(lowbias(place.sq, 60 + place.slot) & 0x7fffffffu), place.rank);
-  let adult = s.sizes.x;
-  let young = s.sizes.y;
-  let spread = HERD_SPACING * adult * 0.5641896;
-  let radius = min(spread * sqrt(f32(count)), HERD_RADIUS_MOST * sp);
-  let single = on_its_own(adult, e);
-  if (single <= 0.0) { return; }
-  // The herd's place: the first of its tries in its site cell (the first near the cell's middle) that is dry ground.
-  var home = (vec2f(d) + 0.5) * sp + (vec2f(unit(seed, 1), unit(seed, 2)) - 0.5) * 2.0 * SITE_JITTER * sp;
-  if (length(loc - home) > radius + (BODY_REACH + SHADOW_REACH) * adult + SITE_DRIFT * sp) { return; }
-  var dry = dry_of(tile_at(at - (loc - home)));
+  if (k == 0) { return (vec2f(0.5) + (vec2f(unit(seed, 1), unit(seed, 2)) - 0.5) * 2.0 * SITE_JITTER) * sp; }
+  return vec2f(unit(seed, 20 + k), unit(seed, 30 + k)) * sp;
+}
+
+// A herd's home in its site cell `c`, m from the cell's corner (x, y), and how dry it is (z): the first of its tries that
+// is dry ground; a herd with no dry home is not there.
+fn herd_home(c: vec2i, seed: vec2i) -> vec3f {
+  let corner = vec2f(c) * (herds.map.x / herds.map.y);
+  var home = home_try(seed, 0);
+  var dry = dry_of(tile_at(corner + home));
   for (var k = 1; k < HOME_TRIES && dry <= 0.0; k++) {
-    home = (vec2f(d) + vec2f(unit(seed, 20 + k), unit(seed, 30 + k))) * sp;
-    dry = dry_of(tile_at(at - (loc - home)));
+    home = home_try(seed, k);
+    dry = dry_of(tile_at(corner + home));
   }
-  if (dry <= 0.0) { return; }
-  let centre = home + wander_drift(seed, herds.time.y) * SITE_DRIFT * sp;
-  let to = loc - centre;
-  if (length(to) > radius + (BODY_REACH + SHADOW_REACH) * adult) { return; }
-  let sm = i32(lowbias(place.sq, 70 + place.slot) & 0x7fffffffu);
-  let young_share = mix(s.counts.z, s.counts.w, herds.time.x);
+  return vec3f(home, dry);
+}
+
+// Member `j` of herd `h`, drawn `alive` grown (0..1, a birth's size): its draws, the animal it is (`ent`, none: -1) and its
+// length, where it stands in its herd (m from the herd's centre) and whether its animal walks (one with no walk baked
+// stands where it is).
+struct Member { seed: vec2i, ent: i32, len: f32, own: vec2f, walker: bool }
+fn member_of(h: Herd, j: i32, alive: f32) -> Member {
+  let seed_m = vec2i(h.sm, h.first + j);
+  // Its animal, of the kind's two (`pickOf`), and how young it is: it grows up as the share of young falls below its own draw.
+  let first_of = unit(seed_m, 11) < h.s.pick.z;
+  let ent = i32(select(h.s.pick.y, h.s.pick.x, first_of));
+  var m = Member(seed_m, -1, 0.0, vec2f(0.0), false);
+  if (ent < 0 || ent >= ANIMALS_N) { return m; }
+  let youth = 1.0 - smoothstep(h.young_share - MATURE_SPAN, h.young_share + MATURE_SPAN, MATURE_SPAN + (1.0 - MATURE_SPAN) * unit(seed_m, 7));
+  let angle = 2.399963 * f32(j) + WANDER_TAU * unit(h.seed, 3);
+  m.ent = ent;
+  m.len = mix(h.adult, h.young, youth) * select(h.s.shapes.y, h.s.shapes.x, first_of) * mix(BORN_SIZE, 1.0, alive);
+  m.own = h.spread * sqrt(f32(j) + 0.5) * vec2f(cos(angle), sin(angle)) + (vec2f(unit(seed_m, 5), unit(seed_m, 6)) - 0.5) * 0.5 * h.spread;
+  m.walker = animal_walk(ent) > 0;
+  return m;
+}
+
+// The walk of member `m` about its place, at the page's real time.
+fn member_walk(m: Member) -> WanderWalk { return wander_walk(m.seed, herds.time.z, MEMBER_REACH * m.len, STRIDE * m.len); }
+
+// How a member goes: its pace (0 at a rest, 1 and more), the strides it has taken (cycles) and the unit vector it heads along.
+struct Gait { pace: f32, steps: f32, heading: vec2f }
+fn gait_of(walk: WanderWalk) -> Gait { return Gait(walk.pace, walk.steps, walk.heading); }
+
+// The cell of member `m` as it goes by `gait`: a walker walks as its pace says and heads where it goes; one that does not
+// walk turns about slowly, as its own draws say, and grazes or stands.
+fn member_cell(m: Member, gait: Gait) -> Cell {
+  let grazing = animal_graze(m.ent) && fract(herds.time.z / POSE_S + unit(m.seed, 12)) < GRAZE_SHARE;
+  var pose = select(0, 1, grazing);
+  var heading = gait.heading;
+  if (m.walker) {
+    if (gait.pace >= WALKS_FROM) { pose = select(1, 2, animal_graze(m.ent)) + i32(floor(fract(gait.steps) * f32(animal_walk(m.ent)))) % animal_walk(m.ent); }
+  } else {
+    let turn = TURN_MOST * sin(WANDER_TAU * (herds.time.z / mix(TURN_S.x, TURN_S.y, unit(m.seed, 13)) + unit(m.seed, 14))) + WANDER_TAU * unit(m.seed, 15);
+    heading = vec2f(sin(turn), -cos(turn));
+  }
+  return cell_of(m.ent, pose, heading);
+}
+
+// The animal a member of the herd is, in the pixel's light: it stands in the ground's light there, not in liquid.
+fn member_hit(foot_y: f32, seen: AnimalSeen, ground: Tiled, alive: f32, single: f32) -> AnimalHit {
+  let wet = dry_of(ground) * alive * single * herds.map.w;
+  return AnimalHit(foot_y, seen.rgb, seen.a * wet, seen.shade * wet, light_on(ground.slope));
+}
+
+// The herd `place` hosts, whose site cell `c` lies `d` cells from the pixel's, seen at the pixel `loc` m from its site cell's
+// corner (`p` its place down the draw), `e` m a pixel.
+fn herd_seen(place: HerdPlace, c: vec2i, d: vec2i, loc: vec2f, p: vec2f, e: f32) {
+  let h = herd_of(place);
+  if (h.count < 1) { return; }
+  let sp = herds.map.x / herds.map.y;
+  let single = on_its_own(h.adult, e);
+  if (single <= 0.0) { return; }
+  // The herd's place: its home in its site cell, and the drift about it.
+  if (length(loc - (vec2f(d) * sp + home_try(h.seed, 0))) > h.radius + (BODY_REACH + SHADOW_REACH) * h.adult + SITE_DRIFT * sp) { return; }
+  let home = herd_home(c, h.seed);
+  if (home.z <= 0.0) { return; }
+  let centre = vec2f(d) * sp + home.xy + wander_drift(h.seed, herds.time.y) * SITE_DRIFT * sp;
+  if (length(loc - centre) > h.radius + (BODY_REACH + SHADOW_REACH) * h.adult) { return; }
   for (var j = 0; j < MEMBERS_MOST; j++) {
-    if (j >= count) { break; }
-    let rank = first + j;
-    let seed_m = vec2i(sm, rank);
-    let alive = member_alive(s.counts.x, s.counts.y, rank, herds.time.x, seed_m);
+    if (j >= h.count) { break; }
+    let rank = h.first + j;
+    let walk = walk_of(h.s, rank, vec2i(h.sm, rank));
+    // (A member on its way over an edge is drawn by lib/walkers.wgsl.)
+    if (walking_now(walk, herds.time.x)) { continue; }
+    let alive = member_alive(h.s.counts.x, h.s.counts.y, rank, herds.time.x, vec2i(h.sm, rank), walk);
     if (alive <= 0.0) { continue; }
-    // Its animal, of the kind's two (`pickOf`), and how young it is: it grows up as the share of young falls below its own draw.
-    let first_of = unit(seed_m, 11) < s.pick.z;
-    let ent = i32(select(s.pick.y, s.pick.x, first_of));
-    if (ent < 0 || ent >= ANIMALS_N) { continue; }
-    let youth = 1.0 - smoothstep(young_share - MATURE_SPAN, young_share + MATURE_SPAN, MATURE_SPAN + (1.0 - MATURE_SPAN) * unit(seed_m, 7));
-    let len = mix(adult, young, youth) * select(s.shapes.y, s.shapes.x, first_of) * mix(BORN_SIZE, 1.0, alive);
-    let angle = 2.399963 * f32(j) + WANDER_TAU * unit(seed, 3);
-    let own = spread * sqrt(f32(j) + 0.5) * vec2f(cos(angle), sin(angle)) + (vec2f(unit(seed_m, 5), unit(seed_m, 6)) - 0.5) * 0.5 * spread;
-    let walk = wander_walk(seed_m, herds.time.z, MEMBER_REACH * len, STRIDE * len);
-    let walker = animal_walk(ent) > 0;
-    // (An animal with no walk baked stands where it is.)
-    let q = loc - (centre + own + select(vec2f(0.0), walk.at, walker));
-    if (dot(q, q) > SHADOW_REACH * SHADOW_REACH * len * len) { continue; }
-    // Its pose and heading: a walker walks as its pace says and heads where it goes; one that does not walk turns about
-    // slowly, as its own draws say, and grazes or stands.
-    let grazing = animal_graze(ent) && fract(herds.time.z / POSE_S + unit(seed_m, 12)) < GRAZE_SHARE;
-    var pose = select(0, 1, grazing);
-    var heading = walk.heading;
-    if (walker) {
-      if (walk.pace >= WALKS_FROM) { pose = select(1, 2, animal_graze(ent)) + i32(floor(fract(walk.steps) * f32(animal_walk(ent)))) % animal_walk(ent); }
-    } else {
-      let turn = TURN_MOST * sin(WANDER_TAU * (herds.time.z / mix(TURN_S.x, TURN_S.y, unit(seed_m, 13)) + unit(seed_m, 14))) + WANDER_TAU * unit(seed_m, 15);
-      heading = vec2f(sin(turn), -cos(turn));
-    }
-    let seen = animal_seen(q, len, e, ent, cell_of(ent, pose, heading));
+    let m = member_of(h, j, alive);
+    if (m.ent < 0) { continue; }
+    let wander = member_walk(m);
+    let at = centre + m.own + select(vec2f(0.0), wander.at, m.walker);
+    let q = loc - at;
+    if (dot(q, q) > SHADOW_REACH * SHADOW_REACH * m.len * m.len) { continue; }
+    let seen = animal_seen(q, m.len, e, m.ent, member_cell(m, gait_of(wander)));
     if (seen.a <= 0.0 && seen.shade <= 0.0) { continue; }
-    // It stands where it stands: not in liquid, in the ground's light there.
-    let ground = tile_at(at - q);
-    let wet = dry_of(ground) * alive * single * herds.map.w;
-    hit_keep(AnimalHit(p.y - q.y, seen.rgb, seen.a * wet, seen.shade * wet, light_on(ground.slope)));
+    hit_keep(member_hit(p.y - q.y, seen, tile_at(vec2f(c - d) * sp + at), alive, single));
   }
 }
 
@@ -300,10 +420,26 @@ fn animals_decide(p: vec2f, e: f32) {
   let cell = floor(into / sp);
   let loc = into - cell * sp;
   let c0 = herds.whole.xy + vec2i(cell);
-  let at = vec2f(c0) * sp + loc;
   for (var j = -1; j <= 1; j++) {
     for (var i = -1; i <= 1; i++) {
-      herd_seen(herd_at(c0 + vec2i(i, j)), vec2i(i, j), loc, at, p, e);
+      herd_seen(herd_at(c0 + vec2i(i, j)), c0 + vec2i(i, j), vec2i(i, j), loc, p, e);
     }
   }
+}
+
+// The animals of `hits` laid over the pixel `px` of the target (`p` its place down the draw), premultiplied, from the north in
+// the order their feet lie, each hidden by the trees in front of it (lib/trees_read.wgsl).
+fn hits_over(p: vec2f, px: vec2f) -> vec4f {
+  let trees = trees_at(px);
+  var dst = vec4f(0.0);
+  var shade = trees.shade;
+  for (var k = 0; k < hits_n; k++) {
+    let hit = hits[k];
+    let seen = 1.0 - trees_hide(trees, hit.foot_y - p.y);
+    shadow(&dst, &shade, hit.shade * seen);
+    if (hit.a > 0.0) { over(&dst, hit.rgb * hit.lit, hit.a * seen); }
+  }
+  if (dst.a <= 0.0) { return vec4f(0.0); }
+  let a = dst.a * mix(trees_read.look.x, 1.0, trees.cover);
+  return vec4f(painted(srgb(dst.rgb / dst.a)), 1.0) * a;
 }

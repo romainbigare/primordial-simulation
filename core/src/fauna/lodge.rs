@@ -3,17 +3,18 @@
 //! of its kind it is alike to, or founds one of its own. Slots of takers join only when alike in every gene, never
 //! because the cell's slots are all held: a mean of two unlike kinds would be good at neither.
 
-use super::{distance, grow::whole, Fauna, BODY, FS, NF, NG, RANGE};
+use super::{distance, grow::whole, Fauna, BODY, FS, NF, NG, RANGE, STORE};
 use crate::life::kin::{self, APART};
 use crate::life::{Books, NO_ROOT, WET_TISSUE};
 use crate::rng::Rng;
 use crate::World;
 
-/// The newborns of a slot in a month: their slot, their count and the mol of body matter they hold (in its young).
+/// The newborns of a slot in a month: their slot, their count, the mol of body matter they hold and of store they carry (in its young).
 pub(super) struct Packet {
     pub(super) x: usize,
     pub(super) n: f64,
     pub(super) body: f64,
+    pub(super) store: f64,
 }
 
 /// A slot that something landing took because it was in deficit (`room`): its members and its amounts, mol of each
@@ -96,6 +97,7 @@ pub(super) fn lodge(w: &World, (f, p): (&mut Fauna, &Packet), (sub, mm): (&[usiz
     if to != x {
         (f.n[FS + x], f.mol[FS + x][BODY]) = (f.n[FS + x] - p.n, f.mol[FS + x][BODY] - p.body);
         (f.n[FS + to], f.mol[FS + to][BODY]) = (f.n[FS + to] + p.n, f.mol[FS + to][BODY] + p.body);
+        (f.mol[FS + x][STORE], f.mol[FS + to][STORE]) = (f.mol[FS + x][STORE] - p.store, f.mol[FS + to][STORE] + p.store);
         f.n[FS + to] = whole(f.n[FS + to], r);
     }
     let living = f.living(mm, to);

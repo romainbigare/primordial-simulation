@@ -40,8 +40,6 @@ const SMOKE_PER_SQUARE = 8;
 const FIRE_PLANES = 4;
 /** The format of the smoke's texture: four bytes (lib/smoke.wgsl `smoke_packed`). */
 const SMOKE_FORMAT = 'rgba8unorm';
-/** Frames a second while a fire in view burns and the world plays. */
-export const FIRE_FPS = 8;
 /** The time the flames are drawn at, s, wraps round after this many seconds (a float keeps its steps fine). */
 const TIME_WRAP_S = 600;
 /** Of the uniforms of fire.wgsl (`Fire`), four-wide members: four, then the burns'. */

@@ -1,7 +1,7 @@
 //! The takers of every cell (`tape::herds`): the cells that hold takers, each with its edges and its slots' kinds, members,
 //! masses and the genes the page tells kinds by, read from the world.
 
-use pcore::fauna::{COAT, ENZYME, KEEP, MASS, REACH};
+use pcore::fauna::{TakerFlow, COAT, ENZYME, KEEP, MASS, REACH};
 use worldgen::life::TAKER_KINDS;
 use worldgen::testkit;
 
@@ -25,13 +25,13 @@ impl Read<'_> {
 #[test]
 fn the_list_holds_each_cell_with_takers_and_their_slots() {
     let (mut w, i) = testkit::start();
-    assert_eq!(tape::herds(&w), 0u32.to_le_bytes(), "no takers, an empty list of cells");
+    assert_eq!(tape::herds(&w), [0u32.to_le_bytes(), 0u32.to_le_bytes()].concat(), "no takers, no cells and no lots landed");
 
     let (members, row) = (120.0, 1);
     testkit::takers(&mut w, i, row, (members, 0.1));
     let bytes = tape::herds(&w);
     let words = bytes.len() / 4;
-    assert_eq!(words, 1 + tape::CELL_WORDS + tape::SLOT_WORDS, "one cell, one slot");
+    assert_eq!(words, 1 + tape::CELL_WORDS + tape::SLOT_WORDS + 1, "one cell, one slot, no lots landed");
 
     let mut r = Read(&bytes);
     assert_eq!((r.u32(), r.u32()), (1, i as u32));
@@ -47,6 +47,22 @@ fn the_list_holds_each_cell_with_takers_and_their_slots() {
     assert!((adult_kg as f64 / mass - 1.0).abs() < 0.1, "an adult of {adult_kg} kg for a gene of {mass} kg");
     assert_eq!(young_kg, 0.0, "no young, no mass to say");
     assert_eq!([r.f32(), r.f32(), r.f32(), r.f32()], [REACH, KEEP, COAT, ENZYME].map(|g| genes[g]));
+    assert_eq!(r.u32(), 0, "no lot landed");
     assert!(r.0.is_empty(), "nothing after the last record");
     assert!(w.life.cell_at(i).fauna.held().eq([slot]), "the slot it names holds them");
+}
+
+#[test]
+fn the_lots_that_landed_follow_the_cells() {
+    let (mut w, i) = testkit::start();
+    let flow = TakerFlow { from: i as u32, from_slot: 2, to: 7, to_slot: 5, members: 3.5 };
+    w.counts.taker_flows.push(flow);
+    let bytes = tape::herds(&w);
+    let mut r = Read(&bytes);
+    assert_eq!(r.u32(), 0, "no cell holds takers");
+    assert_eq!(r.u32(), 1, "one lot landed");
+    assert_eq!([r.u32(), r.u32(), r.u32(), r.u32()], [flow.from, flow.from_slot, flow.to, flow.to_slot]);
+    assert_eq!(r.f32() as f64, flow.members);
+    assert!(r.0.is_empty(), "nothing after the last lot");
+    assert_eq!(bytes.len() / 4, 2 + tape::FLOW_WORDS);
 }

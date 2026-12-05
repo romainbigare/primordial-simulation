@@ -188,7 +188,7 @@ fn land_spots(at: vec2f, e: f32) -> Spots {
   // Its channel: what runs through it and the largest stone it moves, each grown evenly along it (rock.wgsl
   // `next_along`).
   // (Its change across a pixel taken the short way round the length the place along is kept modulo.)
-  let grows = vec2f(dpdx(g.along), dpdy(g.along));
+  let grows = vec2f(dpdx(g.along), rows_down() * dpdy(g.along));
   let grows_short = grows - land.reach.x * round(grows / land.reach.x);
   var next = Next(reach, 0.0);
   // (Most points that hold a channel lie far from its line, in its reach alone: there its own sample's discharge says
@@ -290,7 +290,7 @@ fn land_spots(at: vec2f, e: f32) -> Spots {
     p.moved = moved;
     cobble = max(STONE_SEEN * own.x, COBBLE_M);
   }
-  let deepens = vec2f(dpdx(loose), dpdy(loose));
+  let deepens = vec2f(dpdx(loose), rows_down() * dpdy(loose));
   if (!unseen(STONE_MOST_M / THING_PX.x)) {
     p = stony(p, g, ch, q, moved, cobble);
     p.below = mix(BELOW_LEAST, 1.0, 0.5 - 0.5 * dot(deepens, g.slope) / max(length(deepens) * length(g.slope), 1e-9));
@@ -322,7 +322,7 @@ fn land_spots(at: vec2f, e: f32) -> Spots {
   p.place_n = place.n;
   p.e = e;
   p.hollow = fine.hollow;
-  p.hollow_d = vec2f(dpdx(fine.hollow), dpdy(fine.hollow));
+  p.hollow_d = vec2f(dpdx(fine.hollow), rows_down() * dpdy(fine.hollow));
   p.basin = fine.basin;
   p.wash = fine.wash;
   p.low = cf.low;
