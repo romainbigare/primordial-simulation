@@ -18,6 +18,11 @@ struct Draw {
 // the marks' kinds) took it minutes on a phone, holding back every frame behind it.
 fn rolled(n: i32) -> i32 { return n + min(i32(draw.size.x), 0); }
 
+// The sign that turns a screen derivative (`dpdy`) into the change down the target's rows: the card counts the rows of
+// the canvas upwards and a texture's (kept with `flip` -1) downwards, so `rows_down() * dpdy(x)` is the change of `x`
+// from one row of the target to the next below it, whichever target is drawn on.
+fn rows_down() -> f32 { return -draw.flip; }
+
 struct Varying {
   @builtin(position) pos: vec4f,
   // The point of the source, uv, and of the target, px from its top-left corner.

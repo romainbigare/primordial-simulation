@@ -52,6 +52,11 @@ const SWARD_REST = 14; const STANDS_REST = 15;
 // Of the plants that stand in liquid (canopy.ts `FIELD.wet`): the share of the cover that is of kinds the core stands
 // on the ground under liquid there, the depth they stand in (down to their line), m, and the herbs' depth and height, m.
 const WET_LAYER = 16;
+// Of each lattice and the sward, the share of the ground they cover that their leaves close (canopy.ts `FIELD.leafy`):
+// a lattice's own layer holds the ground its crowns cover as their wood holds them, all year, so its clumps keep their
+// places, near and far; as far as they stand bare its crowns are drawn seen through, and shade less (`cover_field`,
+// `lattice_field`; mark.wgsl `crowns_over`).
+const LEAFY_LAYER = 17;
 const STANDS = 2;
 // The patches of a cell's cover (the core's `cover::PATCHES`, laws.md 3): a square's field above is its cell's first
 // patch's, made of that patch's kinds; the field has `FIELD_LAYERS` layers a patch. Then two layers of where its
@@ -62,7 +67,7 @@ const STANDS = 2;
 // `Patch::lie`, a unit vector foot to top along each trunk a blast felled, none for one standing, meaned: its length
 // the share lying), and from `PATCH_FIELDS` the field of each other patch, made of its own kinds, `FIELD_LAYERS` layers
 // each (canopy.ts `patchLayer`).
-const FIELD_LAYERS = 17; const PLACES_LAYER = 17; const DEAD_LAYER = 19; const PATCH_FIELDS = 24;
+const FIELD_LAYERS = 18; const PLACES_LAYER = 18; const DEAD_LAYER = 20; const PATCH_FIELDS = 25;
 // A patch is the ground of its cell nearest its point (the core's `inside::patch_ground`): a disc about the point, cut by
 // its cell's edges. It is drawn on ground warped by up to `PATCH_WARP` of a square's side along the slope of noise
 // `PATCH_LOBES` of a side across, and a share `PATCH_FINE.x` of that along noise `PATCH_FINE.y` times finer, each way
@@ -783,6 +788,10 @@ fn cover_field(at: vec2f, e: f32, b: Beneath) -> CoverAt {
   if (cover_look.sides[STANDS] > 0.0) { trees = field_smooth(at, STANDS); }
   let crowns = lushed(min(trees.a * hold[STANDS], 1.0), b.lush);
   let crowns_here = clumped(crowned(tc, wide[STANDS], trees.a), crowns, crowns);
+  // How closed each lattice's crowns are with the leaves they bear (`LEAFY_LAYER`), and the trees' crowns that shade the
+  // point: as far as they are in leaf.
+  let leafy = field_at(at, LEAFY_LAYER);
+  let shading = crowns_here * leafy[STANDS];
   // The low kinds take the light the trees leave (the cover's light law, laws.md 3: a kind below gets the light of
   // the ground the taller does not hold and what passes its layer): they thin under the crowns that stand at the point
   // and stand as much thicker on the ground that holds no tree, their square keeping its cover. So ground too thin for
@@ -807,10 +816,10 @@ fn cover_field(at: vec2f, e: f32, b: Beneath) -> CoverAt {
   if (least_e() < LOW_FAR_FULL_E && far < 1.0) {
     swarded = field_smooth(at, SWARD_LAYER);
     sward_read = true;
-    dst = sward(at, e, b, swarded, crowns_here, hold.w, lc, closed, drift);
+    dst = sward(at, e, b, swarded, shading, hold.w, lc, closed, drift);
     // A lattice no square holds adds nothing: its field is not read.
     for (var l = 0; l < rolled(STANDS); l++) {
-      if (cover_look.sides[l] > 0.0) { dst = lattice_field(at, e, l, field_smooth(at, l), wide, b, hold[l], dst, lc, closed, crowns_here); }
+      if (cover_look.sides[l] > 0.0) { dst = lattice_field(at, e, l, field_smooth(at, l), wide, b, hold[l], leafy[l], dst, lc, closed, shading); }
     }
   }
   if (far > 0.0) {
@@ -841,18 +850,19 @@ fn cover_field(at: vec2f, e: f32, b: Beneath) -> CoverAt {
       tone = mix(1.0, low_specks.tone, TUSSOCK_FAR_LIT);
     }
     seen = vec4f(colour * lush_hue(b.lush) * drift * clump_light(lc, mean * (1.0 - closed)) * tone * filled, filled);
-    dst = mix(dst, vec4f(seen.rgb * (1.0 - SWARD_SHADE * crowns_here), seen.a), far);
+    dst = mix(dst, vec4f(seen.rgb * (1.0 - SWARD_SHADE * shading), seen.a), far);
   }
-  dst = lattice_field(at, e, STANDS, trees, wide, b, hold[STANDS], dst, tc, 0.0, 0.0);
-  // The crowns that stand over the point shade its floor (crag.wgsl `floor_of`).
-  return CoverAt(dst, crowns_here, field_at(at, SHADE_LAYER).w, wet, min(field_at(at, SWARD_LAYER).a, 1.0), lushed(min(field_at(at, LOW_LAYER).a * low_hold, 1.0), b.lush));
+  dst = lattice_field(at, e, STANDS, trees, wide, b, hold[STANDS], leafy[STANDS], dst, tc, 0.0, 0.0);
+  // The crowns that stand over the point in leaf shade its floor (crag.wgsl `floor_of`).
+  return CoverAt(dst, shading, field_at(at, SHADE_LAYER).w, wet, min(field_at(at, SWARD_LAYER).a, 1.0), lushed(min(field_at(at, LOW_LAYER).a * low_hold, 1.0), b.lush));
 }
 
 // Lattice l's field `f` at `at`, seen at `e` m a pixel over `b`, its marks' mean widths there `wide` (`WIDE_LAYER`),
 // as far as its marks do not show (draw.wgsl `as_crown` by the width of its marks there, as each mark shows,
 // mark.wgsl `decide`), as lush as the ground is (lush.wgsl `lushed`), holding `hold` of its plants there, in clumps `c`
 // in the gaps of the trees, which close `closed` of the ground on their mean (0 for the trees: clumps.wgsl `clumped`),
-// over `dst` (premultiplied): its shadows darken what lies below, its crowns cover their share; the trees' in their
+// over `dst` (premultiplied): its shadows darken what lies below, its crowns cover their share as far as their leaves
+// close it (`leafy`, `LEAFY_LAYER`: a bare crown is seen through, in its place, and its gloom thins); the trees' in their
 // stands, snowy as the ground under them, their clumps' edges made of crowns (clumps.wgsl `crowned`), their canopy
 // grained by their groups (crowns.wgsl `canopy_grain`), each crown a lit dome over its shadow (crowns.wgsl `specks`, as
 // wide as the marks there, each of its stand's first kind or the rest by its own draw, `stand_share`) from where it
@@ -882,7 +892,7 @@ const CANOPY_RIM = 0.2; const CANOPY_RIM_CROWNS = 1.5;
 // between them, not a wash of paint. Noise streams: the trees' from `STANDS_DOME_STREAM`, lattice l's from
 // `LOW_DOME_STREAM` + 6 l (`specks` reads six).
 const STANDS_DOME_STREAM = 83; const LOW_DOME_STREAM = 360;
-fn lattice_field(at: vec2f, e: f32, l: i32, f: vec4f, wide: vec4f, b: Beneath, hold: f32, dst: vec4f, clumps: Clumps, closed: f32, canopy: f32) -> vec4f {
+fn lattice_field(at: vec2f, e: f32, l: i32, f: vec4f, wide: vec4f, b: Beneath, hold: f32, leafy: f32, dst: vec4f, clumps: Clumps, closed: f32, canopy: f32) -> vec4f {
   if (cover_look.sides[l] <= 0.0 || f.a <= 0.0) { return dst; }
   let w = wide[l];
   var unshown = 1.0;
@@ -895,12 +905,12 @@ fn lattice_field(at: vec2f, e: f32, l: i32, f: vec4f, wide: vec4f, b: Beneath, h
   if (l == STANDS) { c = crowned(clumps, w, f.a); }
   let crowns = clumped(c, mean, near);
   var dark = CROWN_SHADOW * min(field_at(at, SHADE_LAYER)[l] * hold * lush_thick(plain, b.lush), 1.0) * mix(1.0, min(crowns / mean, 1.0), c.shows);
-  let gloom = select(0.0, FLOOR_GLOOM * min(crowns, 1.0), l == STANDS);
+  let gloom = select(0.0, FLOOR_GLOOM * min(crowns, 1.0) * leafy, l == STANDS);
   if (l != STANDS) {
     let d = domes(at, w, crowns, e, dark, LOW_DOME_STREAM + 6 * l);
     let own = 1.0 + GRAIN_TREE_TONE * d.s.look * (2.0 * d.s.own - 1.0);
     let col = f.rgb / f.a * clump_light(c, near) * d.s.tone * own * (1.0 - SWARD_SHADE * min(canopy, 1.0));
-    let share = d.s.on * unshown;
+    let share = d.s.on * unshown * leafy;
     return vec4f(col * share, share) + darkened(dst, min(d.dark, 1.0) * unshown) * (1.0 - share);
   }
   let kinds = stands_of(at, e, f, STANDS, STANDS_FIRST, STANDS_REST, STAND_M);
@@ -915,11 +925,11 @@ fn lattice_field(at: vec2f, e: f32, l: i32, f: vec4f, wide: vec4f, b: Beneath, h
     tone *= 1.0 + CANOPY_RIM * c.shows * rim;
     let soft = max(e, 0.5 * w);
     let shaded = smoothstep(-soft, soft, edge.x - MODEL_SHADOW_RUN * field_at(at, TALL_LAYER)[l] * edge.y);
-    dark = max(dark, CROWN_SHADOW * c.shows * shaded * min(max(c.fill, near) / CANOPY_FILL, 1.0));
+    dark = max(dark, CROWN_SHADOW * c.shows * shaded * min(max(c.fill, near) / CANOPY_FILL, 1.0) * leafy);
   }
   // The blobs' lower foliage between their crowns (`UNDER_FOLIAGE`).
   let lower = mix(stands_colour(kinds, first) * clump_light(c, near) * tone, vec3f(1.0), CANOPY_SNOW * b.snow);
-  let foliage = UNDER_FILL * grain.on * min(crowns, 1.0);
+  let foliage = UNDER_FILL * grain.on * min(crowns, 1.0) * leafy;
   if (unshown <= 0.0) { return over_cover(darkened(dst, gloom), UNDER_FOLIAGE * lower, foliage); }
   let d = domes(at, w, crowns, e, dark, STANDS_DOME_STREAM);
   dark = d.dark;
@@ -927,7 +937,7 @@ fn lattice_field(at: vec2f, e: f32, l: i32, f: vec4f, wide: vec4f, b: Beneath, h
   tone *= d.s.tone;
   first = mix(first, select(0.0, 1.0, stand_pick(u, d.s.own) < kinds.share), d.s.look);
   let col = mix(stands_colour(kinds, first) * clump_light(c, near) * tone, vec3f(1.0), CANOPY_SNOW * b.snow);
-  share *= unshown;
+  share *= unshown * leafy;
   dark = mix(gloom, min(dark, 1.0), unshown);
   // (The lower foliage shows between the specks as far as they show as crowns, `specks_show`.)
   let below = over_cover(darkened(dst, dark), UNDER_FOLIAGE * lower, foliage * mix(1.0, specks_show(w, e), unshown));

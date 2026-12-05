@@ -1293,22 +1293,30 @@ its own mass):
   else at the ground's temperature. Upkeep, gut and growth run at its burning's pace there over that at `t_cat`
   (Gillooly et al. 2001); work (walking, chewing, clipping) at the pace over that at `WORK_T`, at most 1, the
   temperature its rates were measured at (Bennett 1980, 1990).
-- **Upkeep at rest**: (`c_basal` + `c_muscle` + `c_strength` max(`STRENGTH`, 0)) m^`upkeep_exp` a day × pace × repair factor
-  (Kleiber 1932; Elia 1992), plus `c_capacity` of the fuel its gut's capacity (`ENZYME`) could free. Strength is paid by
+- **Tissue** (`body::tissue`): a body burns the share of a mammal's tissue burning that its `KEEP` gene gives: `c_ecto`
+  where it keeps no more than `t_cat`, 1 where it keeps `WORK_T` or more, between them by the heat it keeps above `t_cat`.
+  Mammal tissue burns about 4 times a reptile's at the same temperature (leakier membranes, more mitochondria; Else and
+  Hulbert 1981), and the whole animal 5 to 10 times (Bennett and Ruben 1979), so the cold-bodied line stands at about a
+  quarter of Kleiber's at the same pace (from memory). The share scales the rest, the field activity and the lifetime
+  energy per kg (`e_life`) alike: tissue that burns a quarter as fast wears out after a quarter of the energy, so what a
+  body's wear sets is its pace (its temperature), the same for every body.
+- **Upkeep at rest**: (`c_basal` + `c_muscle` + `c_strength` max(`STRENGTH`, 0)) m^`upkeep_exp` a day × tissue × pace × repair
+  factor (Kleiber 1932; Elia 1992), plus `c_capacity` of the fuel its gut's capacity (`ENZYME`) could free. Strength is paid by
   every member that holds it, whether or not it kills.
-- **Field activity** (`body::field_activity`): a body that holds its heat above its ground burns, free-living, the field
-  metabolic rate of mammals, `c_field` m^`field_exp` a day at `WORK_T` (Nagy, Girard and Brown 1999), at its work's pace
-  (the pace at its body's temperature over that at `WORK_T`, at most 1): 2.4 to 2.9 times Kleiber's rest. Its rest is not
+- **Field activity** (`body::field_activity`): a free-living body burns the field metabolic rate of mammals,
+  `c_field` m^`field_exp` a day at `WORK_T` (Nagy, Girard and Brown 1999), at its work's pace
+  (the pace at its body's temperature over that at `WORK_T`, at most 1): 2.4 to 2.9 times Kleiber's rest; in its tissue's
+  share, so a body that keeps no heat burns the cold-bodied line (free-living reptiles burn about a quarter of a mammal's
+  rate at the same temperature, Nagy 2005, from memory). Its rest is not
   all of it: its locomotion, standing, vigilance, quarrels and keeping warm add the rest. The model walks its bites and
   its hops by their own law; this term is the line less the heat of digesting (`feeding_heat` of the rate) less Kleiber's
   rest at its pace, none below zero. It adds to the body's heat balance with its rest, its digesting and its walk
   (`Body::made`), so the heat its coat loses is met by it first. A gut's capacity and the repair gene come on top of it,
-  so their cost is paid. A body that does not hold its heat has none: its rest at its own pace is already over what
-  free-living reptiles burn (Nagy 2005, from memory).
+  so their cost is paid.
   Known limit: the line already holds the locomotion of free-living bodies, and the walk is booked again on top of it, so a
   body burns 3 to 11 % over the line.
 - **Digesting heats** (`gut::Gut::digestible`, `Body::fed`): once the bite is known, digesting it heats the body by the
-  share `feeding_heat` of the energy it digests (the fuel and body matter it took and the fuel its splitting of walls
+  share `feeding_heat` of the energy it digests (the fuel and body matter it took that is open (`Gut::shut`) and the fuel its splitting of walls
   makes; Blaxter 1989; ARC 1980). That heat adds to its rest and walk in its heat balance: it is burnt by the order of
   digestion below, a body held warm that makes more than its coat loses sheds the rest as vapour, and it wears the body
   as any burning does.
@@ -1327,7 +1335,9 @@ its own mass):
 - **The diet** (`take::diet`; the prey model, MacArthur and Pianka 1966; Charnov 1976; Stephens and Krebs 1986): of the
   layers a member reaches, each holds e J a kg that it digests (gross, as the heat of digesting, `feeding_heat`, is the
   same share of every layer's): its fuel and body matter (`Reach::energy`) and the fuel its walls make (`Reach::walls`,
-  `Reach::per_wall`) by the share d that its gut splits, and takes h = b / P s to break a kg. A gut splits walls at most
+  `Reach::per_wall`) by the share d that its gut splits, and takes h = b / P s to break a kg. The fuel and body matter of
+  a layer that holds walls (its leaves) sit inside cells: they count by the share `gut::freed` (`Physics::chewed` of the
+  cells, which chewing breaks, and of the rest the share d / `Physics::split_open`, at most 1, whose walls are split); those of prey, with no walls, count in full. A gut splits walls at most
   as fast as its capacity, `Body::gut` mol a s, so d = min(1, capacity / the walls a s a member would take of a diet
   that counts walls in full): a layer rich in walls does not rank high, and does not set a high rate that shuts out the
   soft layers, for a gut that cannot split them. The layers are ranked by profit e / h and taken from the best down while
@@ -1387,7 +1397,14 @@ its own mass):
   capacity × living mass × pace, slowed by what it took that slows the splitting (23 in chemistry 0;
   `Reaction::inhibited`, per kg of what it took). It burns first the fuel it took and split, then body matter it took
   (reaction 7, minerals to the ground), then its store, each within `Books::room`. Unburnt fuel goes to store; unsplit
-  walls and other solids to the ground; unburnt matter to growth.
+  walls and other solids to the ground; unburnt matter to growth. The fuel and body matter that sat inside cells with walls
+  (`take::bite`: a layer that holds walls; carried with the gut contents of prey a kill takes) are the gut's only as far as
+  chewing broke their cells (`Physics::chewed`) or the gut split their walls, the share s of the walls it took:
+  `chewed` + (1 − `chewed`) min(1, s / `split_open`) (`Gut::shut`, `gut::freed`): a cell opens once its wall is breached, long
+  before the wall is digested (cell solubles are nearly fully digestible where the walls are 40 to 60% digested in grazers,
+  `split_open` 0.5; Van Soest 1994; Lucas 2004). The rest goes to the ground with the
+  walls it did not split. A short gut with no splitting gets little of a leaf; a prey's body has no walls and is open to
+  every gut. `Gut::digestible` reads the same, so the heat of digesting follows.
 - **Deaths** (`month::settle`, `month::die`), each on what the one before left: unpaid (`SPENT`); 1 − e^(−wear) (`AGE`),
   wear the energy its body spends at rest (`Body::rest`: Kleiber's law at its pace, its gut and its repair) per kg over
   `e_life` × 10^`REPAIR` (Rubner 1908), not what its work and walking burn beyond it; frozen (`Physics::frozen`, the key liquid's melting point

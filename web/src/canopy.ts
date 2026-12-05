@@ -239,9 +239,11 @@ function kindOf(s: Sheet, i: number, k: number, r: Float32Array, g: Gather): voi
       const pl = groups[q];
       s.tallest[l] = Math.max(s.tallest[l], pl[K.height]);
       s.widest[l] = Math.max(s.widest[l], o.width);
-      // The share of the ground its plants cover, as closed and as leafy as its marks draw them (`closed`, `left`).
-      g.paint[l].add(k, order, c, o.covers * stands * closed * left, (chances[q] / (a * a)) * o.width * o.width * shadowWidths(o.width) * closed * left, [pl[K.height], mean, stand[2]], o.width);
-      g.shed += leavesFalling(o.covers * stands * pl[K.crown], look.left, s.falling);
+      // The share of the ground its crowns cover as their wood holds them (where its marks stand, all year), and of it
+      // as closed and as leafy as its marks draw them (`closed`, `left`).
+      const covers = o.covers * stands;
+      g.paint[l].add(k, order, c, covers, covers * closed * left, (chances[q] / (a * a)) * o.width * o.width * shadowWidths(o.width) * closed * left, [pl[K.height], mean, stand[2]], o.width);
+      g.shed += leavesFalling(covers * pl[K.crown], look.left, s.falling);
     });
   });
 }

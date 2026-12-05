@@ -56,7 +56,7 @@ export const SITES_SIDE = 64;
 const HERD_SIZE = 12, HERD_SIZE_MOST = 96;
 /** The texels a slot takes in the table, side by side (lib/herd_marks.wgsl `SLOT_TEXELS`), and the numbers a texel holds. */
 export const SLOT_TEXELS = 5;
-const TEXEL = 4;
+export const TEXEL = 4;
 
 
 /** The members a herd holds in a slot whose most members in a square are `most`: `HERD_SIZE`, doubled as often as the herds a

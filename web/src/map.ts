@@ -24,6 +24,8 @@ const css = (name: string) => getComputedStyle(document.documentElement).getProp
 export interface View { x: number; y: number; w: number; h: number; s: number; zoom: number }
 /** The most pixels a metre takes on screen, and the least share of the fit's that a zoom out takes the map to. */
 const MOST_PX_PER_M = 80, LEAST_ZOOM = 0.5;
+/** How long a flight of the camera to a place takes, ms (`lookAt`). */
+const LOOK_MS = 900;
 /** A pointer that goes up having moved less than this, css px, taps the map (picks its square). */
 const TAP_PX = 6;
 /** A finger down on the map paints with a tool (`MapView.paint`) only once it stayed alone this long, ms, or moved
@@ -186,6 +188,8 @@ export class MapView {
   /** The edges of the map covered by the controls over it, css px (top, right, bottom, left): a fit fills the rest, and
    * the scale bar stands in its bottom left corner. */
   private covered: [number, number, number, number] = [0, 0, 0, 0];
+  /** The animation frame of the camera's flight under way (`lookAt`). */
+  private flight = 0;
   private w = 0; private h = 0; private cellM = 1;
   /** On a phone the map is drawn out to the screen's edges (past the map, the open sea: picture.wgsl) and a fit frames
    * `focus`, the land (squares: x0, y0, x1, y1; null: the whole map). */
@@ -351,6 +355,7 @@ export class MapView {
       else this.gesture.down(t.id, t.x, t.y);
     };
     cv.addEventListener('pointerdown', e => {
+      cancelAnimationFrame(this.flight);
       cv.setPointerCapture(e.pointerId);
       if (touch) {
         // A second finger before the first painted: the two move the map.
@@ -463,6 +468,22 @@ export class MapView {
     if (covered.every((v, k) => v === this.covered[k])) return;
     this.covered = covered;
     if (this.fitted && this.w) this.fit(); else this.redraw();
+  }
+
+  /** Fly the camera to place (x, y), squares, at `s` css px a square (as `limit` allows), the place coming to rest at
+   * css px (px, py) of the map's canvas; the flight eases over `LOOK_MS`, its scale on a log scale. */
+  lookAt(x: number, y: number, s: number, px: number, py: number): void {
+    cancelAnimationFrame(this.flight);
+    const from = { ...this.cam }, to = this.limit(s), t0 = performance.now();
+    const [fx, fy] = this.placeAt(px, py);
+    const step = () => {
+      const t = Math.min(1, (performance.now() - t0) / LOOK_MS), e = t * t * (3 - 2 * t);
+      const k = from.s * (to / from.s) ** e, cx = fx + (x - fx) * e, cy = fy + (y - fy) * e;
+      this.cam = { s: k, ox: px - cx * k, oy: py - cy * k };
+      this.fitted = false; this.moved(); this.invalidate();
+      if (t < 1) this.flight = requestAnimationFrame(step);
+    };
+    this.flight = requestAnimationFrame(step);
   }
 
   /** The place in the middle of the part of the map the controls leave free, squares. */

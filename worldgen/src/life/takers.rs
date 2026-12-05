@@ -31,16 +31,21 @@ pub struct TakerKind {
 /// 2001; Jetz et al. 2004): log10 of it is 3 + (`MASS` − 2) / 2; a predator over ten times as far, as carnivores' ranges are
 /// (the same sources): 4 + (`MASS` − 2) / 2. Each plant-eater's gut's capacity splits the walls a member of its kind takes
 /// a day on a cell of good low cover in its warm month, and no more (its capacity is paid for whether used or not): walls w
-/// kg a day over their molar mass (0.162 kg/mol) over m × pace × a day's s, at the pace of its body's temperature (5.6 at
-/// 310 K; 0.83 for the cold kind at 288 K): 1.1 g, 25 g, 0.28 kg, 1.0 kg and 4.4 g of walls a day give 10^-6.3, 10^-7.0,
-/// 10^-7.2, 10^-7.5 and 10^-6.7 mol a kg a s. In every kind a young feeds itself at a quarter of an adult's mass (`CHILD`
-/// 10^-0.6), the middle of the share real young are weaned at (17 to 40%, from memory).
+/// kg a day over their molar mass (0.162 kg/mol) over m × pace × a day's s, over the share s of its capacity that what it took leaves
+/// it (`Reaction::inhibited`). Measured on seeds 1 and 2 over years 20 to 50 (the cells of a warm month, the body's pace within
+/// a tenth of its highest, where members digest their need), a member takes 1.4 g, 35 g, 0.31 kg, 1.24 kg and 4.5 g of walls a
+/// day at a pace of 5.62, 6.09, 6.09, 6.09 and 1.91, and its capacity is left 0.995, 0.994, 0.997, 0.983 and 0.90 of itself:
+/// 10^-6.25, 10^-6.86, 10^-7.21, 10^-7.43 and 10^-7.03 mol a kg a s. The gut's capacity then splits all the walls a member takes
+/// on such a cell, and the contents of a leaf are free as far as the walls are split (`Physics::chewed`). In every kind a young feeds itself at a quarter of an adult's mass (`CHILD`
+/// 10^-0.6), the middle of the share real young are weaned at (17 to 40%, from memory). Every kind starts at a repair gene
+/// of 0, where `e_life` stands (nothing measured gives a kind more or less repair); the kind that keeps no heat burns
+/// the tissue share `c_ecto` of a mammal's (`fauna::tissue`) and so lives by wear as long as a mammal's body at its pace.
 pub const TAKER_KINDS: [TakerKind; 7] = [
-    TakerKind { name: "small low takers", key: 101, after: 0, genes: [-1.5, -0.6, 0.8, -6.3, -1.52, 310.0, 0.2, -0.5, 1.25, 1.0, -1.0, 0.0, 4.0, -0.5, 1.0] },
-    TakerKind { name: "small takers", key: 102, after: 0, genes: [0.477, -0.6, 0.6, -7.0, -0.824, 311.0, 0.4, 0.0, 2.24, 1.0, -1.0, 0.0, 4.0, -0.5, 1.0] },
-    TakerKind { name: "high takers", key: 103, after: 0, genes: [1.778, -0.6, 0.4, -7.2, 0.0, 311.0, 0.4, 0.0, 2.89, 1.0, -1.0, 0.0, 4.0, -0.5, 1.0] },
-    TakerKind { name: "large low takers", key: 104, after: 0, genes: [2.602, -0.6, 0.3, -7.5, -0.523, 311.0, 0.8, 0.0, 3.3, 1.0, -1.0, 0.0, 4.0, -0.5, 1.0] },
-    TakerKind { name: "cold low takers", key: 105, after: 0, genes: [0.301, -0.6, 0.3, -6.7, -1.0, 250.0, 0.0, 0.5, 2.15, 1.0, -1.0, 0.0, 4.0, -0.5, 1.0] },
+    TakerKind { name: "small low takers", key: 101, after: 0, genes: [-1.5, -0.6, 0.8, -6.25, -1.52, 310.0, 0.2, -0.5, 1.25, 1.0, -1.0, 0.0, 4.0, -0.5, 1.0] },
+    TakerKind { name: "small takers", key: 102, after: 0, genes: [0.477, -0.6, 0.6, -6.86, -0.824, 311.0, 0.4, 0.0, 2.24, 1.0, -1.0, 0.0, 4.0, -0.5, 1.0] },
+    TakerKind { name: "high takers", key: 103, after: 0, genes: [1.778, -0.6, 0.4, -7.21, 0.0, 311.0, 0.4, 0.0, 2.89, 1.0, -1.0, 0.0, 4.0, -0.5, 1.0] },
+    TakerKind { name: "large low takers", key: 104, after: 0, genes: [2.602, -0.6, 0.3, -7.43, -0.523, 311.0, 0.8, 0.0, 3.3, 1.0, -1.0, 0.0, 4.0, -0.5, 1.0] },
+    TakerKind { name: "cold low takers", key: 105, after: 0, genes: [0.301, -0.6, 0.3, -7.03, -1.0, 250.0, 0.0, 0.0, 2.15, 1.0, -1.0, 0.0, 4.0, -0.5, 1.0] },
     TakerKind { name: "small prey takers", key: 106, after: PREY_TAKERS_AFTER, genes: [0.699, -0.6, 0.5, -9.0, -0.5, 311.0, 0.4, 0.0, 3.35, 1.0, 0.0, 0.0, 4.0, 1.0, 0.0] },
     TakerKind { name: "large prey takers", key: 107, after: PREY_TAKERS_AFTER, genes: [1.778, -0.6, 0.4, -9.0, -0.5, 311.0, 0.4, 0.0, 3.89, 1.0, 0.0, 0.0, 4.0, 1.5, 0.0] },
 ];

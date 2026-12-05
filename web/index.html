@@ -34,6 +34,7 @@
     <div class="grp">
       <button class="ib tool" data-panel="map" data-icon="layers" aria-label="Layers" title="Layers: a layer over the map, and the legend"><span class="lb">Layers</span></button>
       <button class="ib tool" id="inspect-btn" data-icon="inspect" aria-label="Look" aria-pressed="false" title="Look: what lies under the cursor"><span class="lb">Look</span></button>
+      <button class="ib tool live-only" id="animals-btn" data-panel="animals" data-icon="animals" aria-label="Animals" title="Animals: the herds, where they are and where they went"><span class="lb">Animals</span></button>
       <button class="ib tool live-only" id="god-btn" data-icon="bolt" aria-label="Powers" aria-pressed="false" title="Powers: change the world"><span class="lb">Powers</span></button>
     </div>
   </header>
@@ -99,6 +100,17 @@
       <h3>Legend</h3>
       <ul class="classes" id="classes"></ul>
     </div>
+  </section>
+
+  <!-- The Animals panel (animals-panel.ts): the herds' badges and trails on the map, and the kinds of animal. -->
+  <section class="panel glass" id="panel-animals" aria-label="Animals">
+    <div class="head"><h2>Animals</h2><div class="acts">
+      <button class="round" id="herd-badges" data-icon="badge" aria-pressed="true" aria-label="Herd badges" title="Herd badges: each herd's animal and count on the map"></button>
+      <button class="round" id="herd-trails" data-icon="trail" aria-pressed="false" aria-label="Trails" title="Trails: where each herd went (seen close up)"></button>
+      <button class="ib sm" data-close data-icon="close" aria-label="Close" title="Close (Esc)"></button></div></div>
+    <div class="trail-len" hidden><span>Trail length</span><div class="seg" id="trail-months" role="group" aria-label="Trail length in months"></div><span class="unit">months</span></div>
+    <p class="asum"><span id="animals-sum"></span><button type="button" class="clear" id="animals-clear" hidden></button></p>
+    <div class="akinds" id="animal-kinds"></div>
   </section>
 
   <aside class="card glass" id="inspect-card" aria-label="Inspect" hidden>

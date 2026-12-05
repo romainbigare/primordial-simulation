@@ -570,5 +570,5 @@ fn in_view_of(c: Shaded, o: f32) -> vec3f {
 
 // The metres of the world a pixel of the target takes where it shows uv of the window.
 fn metres_a_pixel(uv: vec2f) -> f32 {
-  return max(length(dpdx(uv) * earth.place.zw), length(dpdy(uv) * earth.place.zw));
+  return max(length(dpdx(uv) * earth.place.zw), length(rows_down() * dpdy(uv) * earth.place.zw));
 }
