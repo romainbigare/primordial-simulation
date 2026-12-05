@@ -71,7 +71,7 @@ fn walking_quad(i: u32, foot: vec2f, len: f32, cell: vec3f, ground: Tiled, singl
   if (!walking_now(walk, herds.time.x)) { return walking_none(); }
   let c = site_of(place);
   let home = herd_home(c, h.seed);
-  let m = member_of(h, rank - h.first, 1.0);
+  let m = member_of(h, rank - h.first, 1.0, false);
   if (home.z <= 0.0 || m.ent < 0) { return walking_none(); }
   let sp = herds.map.x / herds.map.y;
   // Where it stands, m from its site cell's corner: where its herd's drift and its own walk put it, or the nearest point
@@ -97,7 +97,7 @@ fn walking_quad(i: u32, foot: vec2f, len: f32, cell: vec3f, ground: Tiled, singl
 // walk about it (`live`), both m down the draw, and how much of it shows; `ok` where it stands at all (its herd has a dry home and its
 // animal is baked).
 struct Placed { ok: bool, m: Member, wander: WanderWalk, base: vec2f, live: vec2f, single: f32 }
-fn placed_of(sq: vec2i, slot: i32, rank: i32) -> Placed {
+fn placed_of(sq: vec2i, slot: i32, rank: i32, young: bool) -> Placed {
   var p: Placed;
   p.ok = false;
   let place = HerdPlace(sq, slot, rank / max(i32(slot_of(sq, slot).sizes.z), 1));
@@ -106,7 +106,7 @@ fn placed_of(sq: vec2i, slot: i32, rank: i32) -> Placed {
   if (h.count < 1 || p.single <= 0.0 || herds.time.w < 0.5) { return p; }
   let c = site_of(place);
   let home = herd_home(c, h.seed);
-  p.m = member_of(h, rank - h.first, 1.0);
+  p.m = member_of(h, rank - h.first, 1.0, young);
   if (home.z <= 0.0 || p.m.ent < 0) { return p; }
   let sp = herds.map.x / herds.map.y;
   p.wander = member_walk(p.m);
@@ -147,8 +147,8 @@ fn kill_scene(i: u32, n: u32) -> Walking {
   let rec = kills.items[k];
   let square = i32(rec.x & 31u);
   let sq = herds.window.xy + vec2i(square % WINDOW, square / WINDOW);
-  let prey = placed_of(sq, i32((rec.x >> 5u) & 7u), i32(rec.y));
-  let hunter = placed_of(sq, i32((rec.x >> 8u) & 7u), i32(rec.z));
+  let prey = placed_of(sq, i32((rec.x >> 5u) & 7u), i32(rec.y), rec.w == 1u);
+  let hunter = placed_of(sq, i32((rec.x >> 8u) & 7u), i32(rec.z), false);
   if (!prey.ok || !hunter.ok) { return walking_none(); }
   let t = kill_times(prey.m.seed);
   let u = herds.time.x;

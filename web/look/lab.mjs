@@ -120,3 +120,57 @@ export async function changedShare(page, shot, base) {
     return +(100 * n / (p.length / 4)).toFixed(3);
   }, { a: shot.toString('base64'), b: base.toString('base64'), CHANGED });
 }
+
+/** A mark's cell, px: the pixels of a mask are grouped into blobs on a grid of cells this wide, and cells that touch are one blob. */
+const BLOB_CELL = 4;
+/** The fewest pixels a blob holds, and the most blobs `blobs` returns (the largest). */
+const BLOB_LEAST = 3, BLOBS_MOST = 4;
+
+/** The blobs of what `shot` draws that `other` does not, over `base` (three pictures of one view, `base` drawn without the layer): the pixels
+ * the layer changes in `shot` and not in `other`, grouped where they touch. Each is { x, y, r, n }: its middle, radius and pixels, largest first. */
+export async function blobs(page, shot, other, base) {
+  return page.evaluate(async ({ a, b, c, CHANGED, CELL, LEAST, MOST }) => {
+    const read = async s => { const i = new Image(); i.src = `data:image/png;base64,${s}`; await i.decode(); const cv = new OffscreenCanvas(i.width, i.height), g = cv.getContext('2d'); g.drawImage(i, 0, 0); return g.getImageData(0, 0, i.width, i.height); };
+    const [p, q, r] = [await read(a), await read(b), await read(c)];
+    const moves = (x, k) => Math.max(Math.abs(x.data[k] - r.data[k]), Math.abs(x.data[k + 1] - r.data[k + 1]), Math.abs(x.data[k + 2] - r.data[k + 2])) > CHANGED;
+    const across = Math.ceil(p.width / CELL), down = Math.ceil(p.height / CELL), cells = new Map();
+    for (let y = 0; y < p.height; y++) for (let x = 0; x < p.width; x++) {
+      const k = 4 * (y * p.width + x);
+      if (moves(p, k) && !moves(q, k)) { const at = Math.floor(y / CELL) * across + Math.floor(x / CELL); (cells.get(at) ?? cells.set(at, []).get(at)).push([x, y]); }
+    }
+    const seen = new Set(), out = [];
+    for (const start of cells.keys()) {
+      if (seen.has(start)) continue;
+      const stack = [start], pixels = [];
+      seen.add(start);
+      while (stack.length) {
+        const at = stack.pop(), cx = at % across, cy = Math.floor(at / across);
+        pixels.push(...cells.get(at));
+        for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
+          const nx = cx + dx, ny = cy + dy, n = ny * across + nx;
+          if (nx >= 0 && ny >= 0 && nx < across && ny < down && cells.has(n) && !seen.has(n)) { seen.add(n); stack.push(n); }
+        }
+      }
+      if (pixels.length < LEAST) continue;
+      const xs = pixels.map(v => v[0]), ys = pixels.map(v => v[1]), [x0, x1, y0, y1] = [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)];
+      out.push({ x: (x0 + x1) / 2, y: (y0 + y1) / 2, r: Math.max(x1 - x0, y1 - y0) / 2, n: pixels.length });
+    }
+    return out.sort((u, v) => v.n - u.n).slice(0, MOST);
+  }, { a: shot.toString('base64'), b: other.toString('base64'), c: base.toString('base64'), CHANGED, CELL: BLOB_CELL, LEAST: BLOB_LEAST, MOST: BLOBS_MOST });
+}
+
+/** How far outside a blob its ring lies, px, and the ring's width. */
+const RING_GAP = 6, RING_WIDTH = 2;
+
+/** `png` with a yellow ring around each of `list` (`blobs`). */
+export async function ring(page, png, list) {
+  const b64 = await page.evaluate(async ({ a, list, GAP, WIDTH }) => {
+    const i = new Image(); i.src = `data:image/png;base64,${a}`; await i.decode();
+    const c = document.getElementById('c'); c.width = i.width; c.height = i.height;
+    const g = c.getContext('2d'); g.drawImage(i, 0, 0);
+    g.strokeStyle = '#ffee00'; g.lineWidth = WIDTH;
+    for (const b of list) { g.beginPath(); g.arc(b.x, b.y, b.r + GAP, 0, 2 * Math.PI); g.stroke(); }
+    return c.toDataURL('image/png').split(',')[1];
+  }, { a: png.toString('base64'), list, GAP: RING_GAP, WIDTH: RING_WIDTH });
+  return Buffer.from(b64, 'base64');
+}

@@ -52,7 +52,7 @@ test('the list reads a slot\'s strength and the kills after the lots', () => {
   const t = herds.readTakers(new Uint8Array(out.buffer), words);
   assert.equal(t.cells[0].slots[0].genes.strength, 1.5);
   assert.deepEqual(t.flows.length, 1);
-  assert.deepEqual(t.kills, [{ cell: 9, preySlot: 3, eaterSlot: 2, members: 2.25 }]);
+  assert.deepEqual(t.kills, [{ cell: 9, preyGroup: 3, eaterGroup: 2, members: 2.25 }]);
 });
 
 /** A cell of takers: one slot of `adults` members of the starting kind `slot`. */
@@ -141,12 +141,14 @@ test('the site cell of a herd is found back from its square, slot and rank', () 
 /** A prey slot and an eater slot of one cell of `q` squares (slot rows 1 and 2), the prey that held `was` and holds `is` members, `out` of those
  * that vanish walking away; the hunters stand throughout. */
 const killers = (q, [was, is, out], hunters) => [{ row: 1, slot: 1, was, is, out }, { row: 2, slot: 2, was: hunters, is: hunters, out: 0 }];
-const record = members => [{ cell: 9, preySlot: 1, eaterSlot: 2, members }];
+/** The slots a cell holds and so the group a slot's young start at. */
+const GROUPS = 8;
+const record = (members, preyGroup = 1) => [{ cell: 9, preyGroup, eaterGroup: 2, members }];
 
 test('the members killed are the first that vanish by no walk, each with a hunter of the same square, never rounded up', () => {
   // 12 prey in 3 squares fell to 4: 8 vanish, 2 of them walked away; 6 hunters (2 in each square) stand.
   const slots = killers(3, [12, 4, 2], 6);
-  const at = herds.assignKills(9, 3, record(3.0), slots, 0, 99);
+  const at = herds.assignKills(9, 3, record(3.0), slots, 0, 99, GROUPS);
   assert.equal(at.pairs.length, 3);
   // 4 prey stood in each square: ranks 0 and 1 of the first square stay, rank 0 of the others, and rank 1 of the others walked away, so the
   // killed are ranks 2 and 3 of each square.
@@ -158,13 +160,27 @@ test('the members killed are the first that vanish by no walk, each with a hunte
   assert.equal(ranks.size, at.pairs.length, 'no prey is killed twice');
   // Never more than the members of the record, and a fraction is drawn: over many months its mean is the fraction.
   let sum = 0;
-  for (let month = 0; month < 400; month++) sum += herds.assignKills(9, 3, record(0.3), slots, month, 99).pairs.length;
+  for (let month = 0; month < 400; month++) sum += herds.assignKills(9, 3, record(0.3), slots, month, 99, GROUPS).pairs.length;
   assert.ok(Math.abs(sum / 400 - 0.3) < 0.08, `a mean of ${sum / 400} kills for 0.3`);
-  assert.equal(herds.assignKills(9, 3, record(3.0), slots, 0, 2).pairs.length, 2, 'no more than the most');
+  assert.equal(herds.assignKills(9, 3, record(3.0), slots, 0, 2, GROUPS).pairs.length, 2, 'no more than the most');
+});
+
+test('young prey are killed before adults and the killed young are the first killed', () => {
+  const slots = killers(3, [12, 4, 2], 6);
+  const records = [...record(2.0, 1), ...record(2.0, 1 + GROUPS)];
+  const at = herds.assignKills(9, 3, records, slots, 0, 99, GROUPS);
+  assert.equal(at.pairs.length, 4);
+  assert.equal(at.pairs.filter(k => k.young).length, 2, 'the young kill of the record of the young');
+  // In each square the young killed take the first killed ranks: the count of young killed is what the table says.
+  for (let j = 0; j < 3; j++) {
+    const ofSquare = at.pairs.filter(k => k.square === j).sort((a, b) => a.preyRank - b.preyRank);
+    const young = at.killedYoung.get(1)[j];
+    assert.deepEqual(ofSquare.map(k => k.young), ofSquare.map((_, r) => r < young), `square ${j}: the young are the first ranks`);
+  }
 });
 
 test('no more kills than prey that vanish or hunters that stand', () => {
-  assert.equal(herds.assignKills(9, 3, record(50), killers(3, [12, 4, 2], 6), 0, 99).pairs.length, 6, 'six of the eight that vanish: two walked');
-  assert.equal(herds.assignKills(9, 3, record(50), killers(3, [12, 4, 2], 1), 0, 99).pairs.length, 1, 'one hunter');
-  assert.equal(herds.assignKills(9, 3, record(5), killers(3, [4, 12, 0], 6), 0, 99).pairs.length, 0, 'the slot grew: none vanish');
+  assert.equal(herds.assignKills(9, 3, record(50), killers(3, [12, 4, 2], 6), 0, 99, GROUPS).pairs.length, 6, 'six of the eight that vanish: two walked');
+  assert.equal(herds.assignKills(9, 3, record(50), killers(3, [12, 4, 2], 1), 0, 99, GROUPS).pairs.length, 1, 'one hunter');
+  assert.equal(herds.assignKills(9, 3, record(5), killers(3, [4, 12, 0], 6), 0, 99, GROUPS).pairs.length, 0, 'the slot grew: none vanish');
 });

@@ -47,7 +47,7 @@ struct Herds {
 
 // The kills of the window (web/src/herds.ts `windowOf`): the walkers listed (x) and the kills (y), then the words of each kill: its
 // square of the window, its prey's row in the table and its hunter's (`square | prey << 5 | hunter << 8`), the rank of the prey and of
-// the hunter in the square. The kills listed are those of the slot's hunters: a hunter of rank k in a square holds the kill at
+// the hunter in the square, and 1 where the prey is young (a member of the slot's young group). The kills listed are those of the slot's hunters: a hunter of rank k in a square holds the kill at
 // `Slot.kill.z` + k.
 const KILLS_MOST = 256;
 struct Kills { head: vec4u, items: array<vec4u, KILLS_MOST> }
@@ -194,6 +194,9 @@ fn prey_killed(s: Slot, rank: i32) -> bool {
   let first = i32(floor(s.counts.y)) + i32(s.walk.y);
   return rank >= first && rank < first + i32(s.kill.x);
 }
+// Whether the prey that is killed at rank `rank` is young (the first `Slot.kill.w` of the killed are, web/src/kills.ts): it is drawn at a
+// young member's length from the start, as the scene of its kill draws it.
+fn prey_young(s: Slot, rank: i32) -> bool { return rank < i32(floor(s.counts.y)) + i32(s.walk.y) + i32(s.kill.w); }
 fn hunter_kill(s: Slot, rank: i32) -> i32 { return select(-1, i32(s.kill.z) + rank, rank < i32(s.kill.y)); }
 
 // The seed of the prey of the kill whose words are `k`: that of a member of its slot (`member_of`), by which the kill's times are drawn.
@@ -375,14 +378,15 @@ fn herd_home(c: vec2i, seed: vec2i) -> vec3f {
 // length, where it stands in its herd (m from the herd's centre) and whether its animal walks (one with no walk baked
 // stands where it is).
 struct Member { seed: vec2i, ent: i32, len: f32, own: vec2f, walker: bool }
-fn member_of(h: Herd, j: i32, alive: f32) -> Member {
+fn member_of(h: Herd, j: i32, alive: f32, young: bool) -> Member {
   let seed_m = vec2i(h.sm, h.first + j);
   // Its animal, of the kind's two (`pickOf`), and how young it is: it grows up as the share of young falls below its own draw.
   let first_of = unit(seed_m, 11) < h.s.pick.z;
   let ent = i32(select(h.s.pick.y, h.s.pick.x, first_of));
   var m = Member(seed_m, -1, 0.0, vec2f(0.0), false);
   if (ent < 0 || ent >= ANIMALS_N) { return m; }
-  let youth = 1.0 - smoothstep(h.young_share - MATURE_SPAN, h.young_share + MATURE_SPAN, MATURE_SPAN + (1.0 - MATURE_SPAN) * unit(seed_m, 7));
+  let grown = 1.0 - smoothstep(h.young_share - MATURE_SPAN, h.young_share + MATURE_SPAN, MATURE_SPAN + (1.0 - MATURE_SPAN) * unit(seed_m, 7));
+  let youth = select(grown, 1.0, young);
   let angle = 2.399963 * f32(j) + WANDER_TAU * unit(h.seed, 3);
   m.ent = ent;
   m.len = mix(h.adult, h.young, youth) * select(h.s.shapes.y, h.s.shapes.x, first_of) * mix(BORN_SIZE, 1.0, alive);
@@ -447,7 +451,7 @@ fn herd_seen(place: HerdPlace, c: vec2i, d: vec2i, loc: vec2f, p: vec2f, e: f32)
     var alive = member_alive(h.s.counts.x, h.s.counts.y, rank, herds.time.x, vec2i(h.sm, rank), walk);
     if (prey_killed(h.s, rank)) { alive = select(0.0, 1.0, herds.time.x <= kill_times(vec2i(h.sm, rank)).run); }
     if (alive <= 0.0) { continue; }
-    let m = member_of(h, j, alive);
+    let m = member_of(h, j, alive, prey_killed(h.s, rank) && prey_young(h.s, rank));
     if (m.ent < 0) { continue; }
     let wander = member_walk(m);
     let at = centre + m.own + select(vec2f(0.0), wander.at, m.walker);

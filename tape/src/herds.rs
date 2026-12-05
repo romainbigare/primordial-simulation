@@ -14,8 +14,9 @@
 //! `f32` their members. A reader that stops after the cells does not see them.
 //!
 //! After the lots, the members the takers killed in the last month (`fauna::kill`): `u32` the number of records, then for
-//! each `u32` the cell, `u32` the slot of its prey, `u32` the slot of the eaters that killed them (the eaters and the prey
-//! of a cell are slots of that cell) and `f32` the members killed, adults and young together.
+//! each `u32` the cell, `u32` the group of its prey, `u32` the group of the eaters that killed them (a group is a slot's adults,
+//! 0 to `slots` - 1, or its young, `slots` on; the eaters and the prey of a cell are groups of that cell) and `f32` the members
+//! killed.
 
 use pcore::fauna::{self, COAT, ENZYME, KEEP, REACH, STRENGTH};
 use pcore::life::Parts;
@@ -59,7 +60,7 @@ pub fn herds(w: &World) -> Vec<u8> {
     }
     out.u32(w.counts.taker_kills.len() as u32);
     for k in &w.counts.taker_kills {
-        [k.cell, k.prey_slot, k.eater_slot].iter().for_each(|&v| out.u32(v));
+        [k.cell, k.prey_group, k.eater_group].iter().for_each(|&v| out.u32(v));
         out.f32(k.members);
     }
     out.0

@@ -71,12 +71,12 @@ fn the_lots_that_landed_follow_the_cells() {
 #[test]
 fn the_kills_follow_the_lots() {
     let (mut w, i) = testkit::start();
-    let kill = TakerKill { cell: i as u32, prey_slot: 1, eater_slot: 4, members: 2.25 };
+    let kill = TakerKill { cell: i as u32, prey_group: 9, eater_group: 4, members: 2.25 };
     w.counts.taker_kills.push(kill);
     let bytes = tape::herds(&w);
     let mut r = Read(&bytes);
     assert_eq!((r.u32(), r.u32(), r.u32()), (0, 0, 1), "no cell, no lot, one kill");
-    assert_eq!([r.u32(), r.u32(), r.u32()], [kill.cell, kill.prey_slot, kill.eater_slot]);
+    assert_eq!([r.u32(), r.u32(), r.u32()], [kill.cell, kill.prey_group, kill.eater_group]);
     assert_eq!(r.f32() as f64, kill.members);
     assert!(r.0.is_empty(), "nothing after the last kill");
     assert_eq!(bytes.len() / 4, 3 + tape::KILL_WORDS);

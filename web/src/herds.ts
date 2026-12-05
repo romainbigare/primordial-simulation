@@ -44,7 +44,7 @@ export function readTakers(bytes: Uint8Array, words: Words): Takers {
   }
   const kills: TakerKill[] = [];
   for (let n = at < bytes.length / 4 ? u(at++) : 0; n > 0; n--, at += words.kill_words) {
-    kills.push({ cell: u(at), preySlot: u(at + 1), eaterSlot: u(at + 2), members: f(at + 3) });
+    kills.push({ cell: u(at), preyGroup: u(at + 1), eaterGroup: u(at + 2), members: f(at + 3) });
   }
   return { cells, flows, kills };
 }
@@ -152,7 +152,7 @@ export function slotTable(before: TakerCell[] | null, after: Takers, w: number, 
       const arrived = q ? came.get(`${i}:${q.slot}`) : undefined, left = p ? went.get(`${i}:${p.slot}`) : undefined;
       return { wasAll, isAll, arrived, left, nIn: Math.min(arrived?.members ?? 0, Math.max(isAll - wasAll, 0)), nOut: Math.min(left?.members ?? 0, Math.max(wasAll - isAll, 0)) };
     });
-    const killed = assignKills(i, squares, killsOf.get(i) ?? [], placed.flatMap(({ row, p, q }, k) => (p && q && row >= 0 ? [{ row, slot: q.slot, was: walks[k].wasAll, is: walks[k].isAll, out: walks[k].nOut }] : [])), month, KILLS_PER_CELL);
+    const killed = assignKills(i, squares, killsOf.get(i) ?? [], placed.flatMap(({ row, p, q }, k) => (p && q && row >= 0 ? [{ row, slot: q.slot, was: walks[k].wasAll, is: walks[k].isAll, out: walks[k].nOut }] : [])), month, KILLS_PER_CELL, slots);
     for (const pair of killed.pairs) {
       const at = (Math.round(cell.north) + Math.floor(pair.square / across)) * w + west + (pair.square % across);
       const bySlot = drawn.get(at) ?? drawn.set(at, new Map()).get(at)!;
@@ -175,7 +175,7 @@ export function slotTable(before: TakerCell[] | null, after: Takers, w: number, 
         out.set([look.adult, look.young, herdSize(Math.max(was, is), herds), shape0], at + TEXEL);
         out.set(look.pick ? [look.pick.first, look.pick.second, look.pick.share, shape1] : [-1, -1, 1, shape1], at + 2 * TEXEL);
         out.set([split(wasAll + nIn, squares, j) - was, split(isAll + nOut, squares, j) - is, edgeIn, edgeOut], at + 3 * TEXEL);
-        out.set([killed.killed.get(row)?.[j] ?? 0, killed.hunting.get(row)?.[j] ?? 0, 0, 0], at + 4 * TEXEL);
+        out.set([killed.killed.get(row)?.[j] ?? 0, killed.hunting.get(row)?.[j] ?? 0, 0, killed.killedYoung.get(row)?.[j] ?? 0], at + 4 * TEXEL);
       }
     });
   }
@@ -196,7 +196,7 @@ export const KILLS_MOST = 256;
 /** The kills one cell shows in a month, at most: its share of the draw's list when each square of the window is a cell of its own. */
 const KILLS_PER_CELL = Math.floor(KILLS_MOST / (WINDOW * WINDOW));
 /** The words a kill takes in the draw's list (`windowOf`): its square of the window, its prey's row and its hunter's row in the table
- * (`square | prey << 5 | hunter << 8`), the ranks of the prey and of the hunter in the square, and a word of room. */
+ * (`square | prey << 5 | hunter << 8`), the ranks of the prey and of the hunter in the square, and 1 where the prey is young. */
 export const KILL_WORDS_DRAWN = 4;
 
 /** The members that walk across an edge a draw lists at most (one instance each, in the quads of lib/walkers.wgsl): those
@@ -232,7 +232,7 @@ export function windowOf(made: SlotTable, w: number, rows: number, slots: number
         // The kills of this slot's hunters, one for each rank that hunts, follow each other in the list.
         const pairs = kills.get(sy * w + sx)?.get(r) ?? [];
         out[at + 4 * TEXEL + 2] = killCount;
-        for (const k of pairs) killWords.set([(j * WINDOW + i) | k.preyRow << 5 | k.hunterRow << 8, k.preyRank, k.hunterRank, 0], KILL_WORDS_DRAWN * killCount++);
+        for (const k of pairs) killWords.set([(j * WINDOW + i) | k.preyRow << 5 | k.hunterRow << 8, k.preyRank, k.hunterRank, k.young ? 1 : 0], KILL_WORDS_DRAWN * killCount++);
         for (let kind = 0; kind < 2; kind++) {
           const n = out[at + 3 * TEXEL + kind];
           const listed = i < across && j < down ? Math.min(n, WALKERS_MOST - count) : 0;

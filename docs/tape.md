@@ -208,6 +208,7 @@ and young (f32), the body mass of an adult and of a young one, kg (f32), and the
 the cell it joined and the slot it joined (u32 each) and its members (f32). A reader that stops after the cells does not
 see them; the page walks that share across the edge between the two frames (web/src/herds.ts). After the lots come the
 members the takers killed in the last month (`fauna::kill`, `Counters::taker_kills`; not saved): their number (u32), then
-for each the cell (u32), the slot of its prey (u32), the slot of the eaters that killed them (u32) and the members killed
-(f32; adults and young of the prey slot together, the part of each eater slot). One record for each cell, prey slot and
-eater slot, in that order. The page is sent the list again when it changed.
+for each the cell (u32), the group of its prey (u32), the group of the eaters that killed them (u32) and the members killed
+(f32). A group is a slot's adults (0 to `slots` - 1) or its young (`slots` on), so a record says whether adults or young were
+killed, and a hunter grips only prey up to its strength times its own mass. One record for each cell, prey group and eater
+group, in that order. The page is sent the list again when it changed.

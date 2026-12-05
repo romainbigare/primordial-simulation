@@ -122,6 +122,10 @@ export async function reopen(page, url) {
  * llvmpipe), and a fine view over forest draws in tiles. */
 const SETTLE_MOST_MS = 300000;
 
+/** The longest wait for the page to take a screenshot, ms: it waits for the map to stand still over two frames, and a frame of a view full of
+ * animals takes tens of seconds in software. */
+const SHOT_MS = 300000;
+
 /** Wait until the picture is whole: no tile and no detail to come, no frame due, the sharp picture drawn; the ms
  * waited, or -1. */
 export async function settle(page, most = SETTLE_MOST_MS) {
@@ -210,7 +214,7 @@ export async function shot(page, out = null) {
   const waited = await settle(page);
   if (waited < 0) throw new Error(`the picture was not whole after ${SETTLE_MOST_MS / 1000} s: not taken${out ? ` (${out})` : ''}`);
   await page.mouse.move(2, 2);
-  const png = await (await page.$('#map')).screenshot();
+  const png = await (await page.$('#map')).screenshot({ timeout: SHOT_MS });
   if (out) { mkdirSync(dirname(out), { recursive: true }); writeFileSync(out, png); }
   return { png, waited };
 }
