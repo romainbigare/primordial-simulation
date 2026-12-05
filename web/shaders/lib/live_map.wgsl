@@ -352,7 +352,7 @@ fn land_spots(at: vec2f, e: f32) -> Spots {
 @group(0) @binding(24) var others: texture_2d_array<f32>;
 
 // The other channel near the point at `at` (river.wgsl `joined`): its water's half width at its mean flow
-// this month, m (rock.wgsl `banks_of`, `land.reach.w` of it), the distance to its line, m, blended over the four
+// this month, m (rock.wgsl `banks_of`, `land.reach.z` of it), the distance to its line, m, blended over the four
 // texels about the point that name the same sample as the nearest, and the depth of its middle, m (`BED_MIDDLE`);
 // none (0) where no other channel is near.
 fn other_of(at: vec2f) -> vec3f {
@@ -377,7 +377,7 @@ fn other_of(at: vec2f) -> vec3f {
   }
   let qo = discharge_of(s);
   if (qo <= 0.0) { return vec3f(0.0); }
-  return vec3f(banks_of(qo) * land.reach.w, d.x / d.y, BED_MIDDLE * land.channel.z * pow(qo, land.channel.w));
+  return vec3f(banks_of(qo) * land.reach.z, d.x / d.y, BED_MIDDLE * land.channel.z * pow(qo, land.channel.w));
 }
 
 // The colours a pixel mixes, each over the last by the share of the pixel it covers: its ground (`LAYER_GROUND`); where
@@ -398,6 +398,10 @@ fn live_map(v: Varying) -> vec4f {
   // Detail is chosen by the screen's pixel, so a picture drawn at fewer pixels is the same picture.
   let spots = land_spots(at, earth.frame.w);
   var c = Shaded(vec3f(0.0), 1.0, BARE);
+  // What moves in the pixel (motion.wgsl): its share and the numbers of the layer that is most of it.
+  var moving = Motion(vec4f(0.0), vec4f(0.0));
+  var most = 0.0;
+  var share_moving = 0.0;
   for (var k = LAYER_GROUND; k < rolled(LAYERS); k++) {
     var p = spots.dry;
     var share = 1.0;
@@ -411,9 +415,14 @@ fn live_map(v: Varying) -> vec4f {
     if (share <= 0.0 || (k != LAYER_RIVER && spots.share >= 1.0)) { continue; }
     let g = ground_for(p, k == LAYER_RIVER);
     var o: Shaded;
+    motion_out = Motion(vec4f(0.0), vec4f(0.0));
     if (k == LAYER_RIVER) { o = river_on(p, g, spots.flow, spots.water, spots.down, spots.shaped); } else { o = colour_on(p, g); }
     c = Shaded(mix(c.rgb, o.rgb, share), mix(c.m, o.m, share), select(c.kind, o.kind, share > 0.5));
+    share_moving = mix(share_moving, motion_out.a.x, share);
+    if (motion_out.a.x * share >= most && motion_out.a.x > 0.0) { most = motion_out.a.x * share; moving = motion_out; }
   }
+  moving.a.x = share_moving;
+  motion_final = moving;
   var shown = 0.0;
   if (earth.view.x == 1.0) { shown = layer_at(at, spots.dry); }
   var rgb = in_view_of(c, shown);

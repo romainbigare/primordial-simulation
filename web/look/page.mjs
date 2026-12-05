@@ -136,14 +136,26 @@ export async function settle(page, most = SETTLE_MOST_MS) {
 }
 
 /** Put world point (x, y in squares) at the middle of the map, a css pixel `mpp` metres. The page's clock is held at
- * `share` (1: the latest frame) between the last two frames and at real time `real` s, 0 (between.ts `hold`): the signs of the flow on the channels stand still at their start
- * (map.ts `flowSoon`), a picture never waits on their slide, and two pictures of one build show the same water. */
+ * `share` (1: the latest frame) between the last two frames and at `real` s of real time (between.ts `hold`): the
+ * water moves with the real time (lib/motion.wgsl), and a held clock never beats (map.ts `waterWanted`), so a picture
+ * never waits on the water and two pictures of one build show the same water. */
 export async function look(page, { x, y, mpp, share = 1, real = 0 }) {
   await page.evaluate(({ x, y, mpp, share, real }) => { const e = window.__ew, m = e.map, cv = document.getElementById('cv'), s = e.world.meta.cell_m / mpp;
-    e.between.hold(share, real * 1000);
-    m.flowSoon = () => {};
+    e.between.hold(share, 1000 * real);
     m.cam = { s, ox: cv.clientWidth / 2 - x * s, oy: cv.clientHeight / 2 - y * s }; m.fitted = false; m.invalidate(); }, { x, y, mpp, share, real });
   await sleep(400);
+}
+
+/** The picture of the page's view moved to `real` s of real time by the light pass of the moving water (map.ts
+ * `beatNow`) over the picture drawn (at the time `look` set): the page's clock is held at `share` and `real`. Throws
+ * where the picture holds no moving water or the beat could not draw. */
+export async function beatAt(page, real, share = 1) {
+  for (let k = 0; k < 240; k++) {
+    const done = await page.evaluate(({ real, share }) => { const e = window.__ew; e.between.hold(share, 1000 * real); return e.map.beatNow(); }, { real, share });
+    if (done) { await sleep(300); return; }
+    await sleep(250);
+  }
+  throw new Error(`the light pass of the water drew no picture at ${real} s`);
 }
 
 /** Play the world in `page` until `months` months have passed, then pause: what the core counts only as it steps and

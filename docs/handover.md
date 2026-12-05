@@ -513,8 +513,21 @@ settlements, fields):
 - Labels, ids and kinds that cannot blend switch from the frame before's to the latest's at a time of the share seeded
   by the place (`between_label`): a change spreads over the gap, it does not flip everywhere at once.
 - Things that move get their place as a pure function of their seed and the world time shown, so a pause, a play and a
-  picture taken at a given share agree. What loops in real time (a gait, the flow's signs, flames) runs on the real
+  picture taken at a given share agree. What loops in real time (a gait, the water's surface, flames) runs on the real
   time, never on the world's.
+
+**Moving water.** Water moves while the view and the world stand still: a channel's surface runs down its flow, a lake's
+and the sea's waves travel with the world's wind, at every zoom where the water is a pixel wide (to `WATER_SHOWS_E` m a
+pixel, `web/src/land.ts`): the picture is the style's own (its ripples, the wind's gusts and the sea's swell), each
+drifting along the wind at the speed of its waves, two copies blended so the pattern changes as it slides; and on a
+channel the rolls of a reach, each fading out where a pixel is too big to show it. The map draws the surface at the real time it is
+drawn at (`lib/motion.wgsl`, `lib/running.wgsl`) and writes beside the picture, in two more targets, the share of each
+pixel that is moving water and a few bytes that say which surface it is. At each beat of the page's one real-time timer
+(`web/src/ticks.ts`; the flames beat on it too) the light pass `still.wgsl` (`web/src/beat.ts`) takes the surface's
+light the picture was drawn at away and puts its light now in its place, over those pixels alone; the map is not drawn
+again. Both read the same function of the same bytes, so a picture drawn at a time and the picture moved to that time
+agree. The beat stops where the page is hidden, no moving water is in view, the view moves or the card cannot keep up
+(`WaterPace`, `pace.ts`).
 
 The table, the samples' flows and the floods hold both frames in one texture (the frame before under the latest), so a
 program reads no more textures than before. So do the cover's field (its layers, the frame before's after the latest's),

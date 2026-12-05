@@ -54,12 +54,10 @@ const SEA_BLUR = 1.5, SEA_REACH = 4, OPEN_SEA_M = 20;
  * share of a Gaussian of `SILT_BLUR` samples (out to `SILT_REACH`) that lies on flooded samples, the reach of its silt
  * (lib/rock.wgsl `flood_at`, lib/live_map.wgsl `silt_share`). */
 const SILT_BLUR = 4, SILT_REACH = 11;
-/** The surface of a channel's water, its waves and foam, slides down it (lib/river_water.wgsl `running_surface`): it
- * steps this many times a second, the slowest water's by this many metres a second; it shows where a pixel takes no
- * more than `FLOW_SHOWS_E` m (farther, a slide of the waves' centimetres a step does not show) on water at least
- * `FLOW_PX` pixels wide. */
-export const FLOW_FPS = 6;
-const FLOW_M_S = 0.35, FLOW_SHOWS_E = 0.6, FLOW_PX = 4;
+/** The surface of water moves with the real time (lib/motion.wgsl, lib/running.wgsl) as far as a pixel can take: a body of
+ * standing liquid's gust lanes (water.wgsl `GUST_LANE_M`, 450 m wide) show from 6 pixels wide (`SWAY_PX`), so to `WATER_SHOWS_E`
+ * m a pixel; a channel's rolls (running.wgsl `ROLL_LONGEST_M`) to the same on water at least `WATER_PX` pixels wide. */
+const WATER_SHOWS_E = 75, WATER_PX = 1;
 /** A plume (drawing only: the core moves no currents in a body of liquid): what a river brings into standing liquid,
  * kg/s, is in the river's own water at its mouth, its discharge (no less than `MUD_Q_LEAST` m³/s): its load there, g/m³,
  * held to `MUD_PLUME_MOST_G`. That water spreads over the body as a layer `MUD_PLUME_DEEP_M` thick for
@@ -110,6 +108,13 @@ export class Land {
   private moved: Float32Array;
   private movedIn: Box | null = null;
   private flowsData: Uint16Array | null = null;
+  /** The wind of the world's squares (m/s east, south; a half float each) as the GPU reads it, the latest frame's over
+   * the frame before's (lib/motion.wgsl `wind_in`), the texture, and whether it is to be sent; and the squares that hold
+   * liquid (`Wet.wet`), over which standing liquid's waves move. */
+  private wind: Texture | null = null;
+  private windData: Uint16Array | null = null;
+  private windDue = false;
+  private liquid: Uint8Array = new Uint8Array(0);
   private flowsDue = true;
   private plumesDue = false;
   private plumed: [number, number, number, number][] = [];
@@ -408,6 +413,21 @@ export class Land {
     if (turn) this.turnDue = this.flowsDue = this.floodDue = true;
     this.data = both;
     this.due = true;
+    this.liquid = wet.wet;
+    this.windIn(w, turn);
+  }
+
+  /** The wind of frame 0 of world `w` as the GPU reads it: the latest frame's squares over the frame before's (the latest
+   * as it was where a frame arrived since, `turn`), calm where the world holds no wind. */
+  private windIn(w: World, turn: boolean): void {
+    const n = w.meta.w * w.meta.h, out = new Uint16Array(4 * n), was = this.windData;
+    if (w.index.has('wind_u') && w.index.has('wind_v')) {
+      const u = decode(w, 0, 'wind_u'), v = decode(w, 0, 'wind_v');
+      for (let i = 0; i < n; i++) { out[2 * i] = half(u[i]); out[2 * i + 1] = half(v[i]); }
+    }
+    out.set(was?.length === out.length ? was.subarray(turn ? 0 : 2 * n, turn ? 2 * n : 4 * n) : out.subarray(0, 2 * n), 2 * n);
+    this.windData = out;
+    this.windDue = true;
   }
 
   /** Of each square of a map `W` x `H`, the mean of its samples' shares of coarse and fine grain as the rock draws
@@ -451,21 +471,24 @@ export class Land {
     return { ...laws, 1: earthUniforms(look, read, [0, 0, m.w * m.cell_m, m.h * m.cell_m], this.sea, frame), 20: groundDetail(gpu), 21: 'tile' };
   }
 
-  /** How far the flow's signs have slid along the slowest water at `now` (performance.now, ms), m: in steps of
-   * 1 / `FLOW_FPS` s, modulo the length a place along a channel is kept modulo (the signs come again after it, so the
-   * slide has no jump). */
-  private slid(now: number): number {
-    return ((Math.floor((now * FLOW_FPS) / 1000) / FLOW_FPS) * FLOW_M_S) % this.tiles.meta.along_wrap;
+  /** The bindings the light pass of the moving water reads (shaders/still.wgsl) besides its picture and its two data
+   * textures: the wind and the ground's detail (the pass's own uniform is the beat's, beat.ts). Null before the first
+   * table. */
+  stillBinds(gpu: Gpu): Draw['binds'] | null {
+    if (!this.data) return null;
+    return { 20: groundDetail(gpu), 21: 'tile', 31: this.windOf(gpu), 32: 'smooth' };
   }
 
-  /** Whether a channel in the window of squares from (`x`, `y`), `w` x `h` of them, shows the signs of its flow where a
-   * pixel takes `e` m: one of the samples there carries water at least `FLOW_PX` pixels wide (the bed's width by the
-   * channel law at the flood's discharge; the water fills most of it). */
-  flowing(x: number, y: number, w: number, h: number, e: number): boolean {
-    if (e > FLOW_SHOWS_E) return false;
-    const s = this.samples, per = s.across / this.tiles.map.w, l = this.laws;
-    // The discharge whose bed is `FLOW_PX` pixels wide.
-    const least = (FLOW_PX * e / l.channel_width) ** (1 / l.channel_width_exp) / l.flood;
+  /** Whether water that moves lies in the window of squares from (`x`, `y`), `w` x `h` of them, where a pixel takes `e` m:
+   * a channel whose bed is `WATER_PX` pixels wide (the bed's width by the channel law at the flood's discharge; the
+   * water fills most of it), or a square that holds liquid, while a pixel takes no more than `WATER_SHOWS_E` m. */
+  watered(x: number, y: number, w: number, h: number, e: number): boolean {
+    if (e > WATER_SHOWS_E) return false;
+    const s = this.samples, per = s.across / this.tiles.map.w, l = this.laws, W = this.tiles.map.w;
+    const sx0 = Math.max(0, Math.floor(x)), sx1 = Math.min(W - 1, Math.ceil(x + w)), sy0 = Math.max(0, Math.floor(y)), sy1 = Math.min(this.tiles.map.h - 1, Math.ceil(y + h));
+    for (let r = sy0; r <= sy1; r++) for (let c = sx0; c <= sx1; c++) if (this.liquid[r * W + c]) return true;
+    // The discharge whose bed is `WATER_PX` pixels wide.
+    const least = (WATER_PX * e / l.channel_width) ** (1 / l.channel_width_exp) / l.flood;
     const x0 = Math.max(0, Math.floor(x * per)), x1 = Math.min(s.across - 1, Math.ceil((x + w) * per));
     const y0 = Math.max(0, Math.floor(y * per)), y1 = Math.min(s.down - 1, Math.ceil((y + h) * per));
     for (let r = y0; r <= y1; r++) for (let c = x0; c <= x1; c++) if (unhalf(this.discharge[2 * (r * s.across + c)]) >= least) return true;
@@ -516,19 +539,28 @@ export class Land {
     const t = this.tiles.textures(gpu), l = this.laws, tm = this.tiles.meta, moment = between.now();
     const u = new Uniforms(LAND_VEC4S).vec4(m.cell_m, m.w, m.h, m.square_depth).vec4(tm.size, tm.gutter, t.page.depth, tm.step_most)
       .vec4(t.now, TILE_FADE_MS, this.melt, l.line).vec4(l.soil_m, l.wet_depth, l.rooted_from, 0).vec4(l.channel_width, l.channel_width_exp, l.channel_depth, l.channel_depth_exp)
-      .vec4(s.across, s.down, s.depth, this.drawn).vec4(tm.along_wrap, l.flood, this.slid(moment.ms), l.flood ** -l.station).vec4(...l.line_law)
+      .vec4(s.across, s.down, s.depth, this.drawn).vec4(tm.along_wrap, l.flood, l.flood ** -l.station, 0).vec4(...l.line_law)
       .vec4(moment.share, moment.worldS / DAY_S, moment.realS, this.rows);
-    return { 8: u.buffer, 9: t.atlas, 10: t.pages, 11: t.tiles, 12: this.tex, 13: t.areas, 24: t.others, 17: this.flows, 18: this.rock, 19: 'smooth', 30: this.floods };
+    return { 8: u.buffer, 9: t.atlas, 10: t.pages, 11: t.tiles, 12: this.tex, 13: t.areas, 24: t.others, 17: this.flows, 18: this.rock, 19: 'smooth', 30: this.floods, 31: this.windOf(gpu), 32: 'smooth' };
+  }
+
+  /** The wind's texture on `gpu` (a calm 1 x 2 texel one before any came), sent where it is new. */
+  private windOf(gpu: Gpu): Texture {
+    const m = this.tiles.map;
+    if (this.wind && this.windData && this.wind.h !== 2 * m.h) { gpu.drop(this.wind); this.wind = null; this.windDue = true; }
+    this.wind ??= gpu.texture('land', this.windData ? m.w : 1, this.windData ? 2 * m.h : 2, 'rg16float');
+    if (this.windDue && this.windData) { gpu.write(this.wind, this.windData); this.windDue = false; this.written++; }
+    return this.wind;
   }
 
   /** What the draws that read the live map's laws read (`lawBinds`) as it stands, as text, but for its real time (the
-   * tiles' fade, the flow's signs): it changes with what was sent to the GPU, the depth drawn, the pixels the detail is
+   * tiles' fade, the water's motion): it changes with what was sent to the GPU, the depth drawn, the pixels the detail is
    * chosen by and the share between the frames (between.ts). */
   contents(): string { return [this.written, this.tiles.written, this.tiles.depth, this.drawn, between.now().share].join(); }
 
   stop(gpu: Gpu | null): void {
     this.tiles.stop(gpu);
-    if (gpu) for (const t of [this.tex, this.flows, this.rock, this.floods]) if (t) gpu.drop(t);
+    if (gpu) for (const t of [this.tex, this.flows, this.rock, this.floods, this.wind]) if (t) gpu.drop(t);
   }
 }
 
