@@ -12,8 +12,8 @@ import { clamp, smooth } from './earth';
 /** What the page reads of a slot of takers to tell its animal by: the living mass of an adult, kg, and its kind's genes: the
  * middle of the band of heights it searches, log10 m (`fauna::REACH`), the body temperature it keeps, K (`KEEP`), the
  * insulation of its coat, a share of the core's (`COAT`), and the capacity of its gut to split walls, log10 mol per kg
- * living per s (`ENZYME`). */
-export interface Genes { kg: number; reach: number; keep: number; coat: number; enzyme: number }
+ * living per s (`ENZYME`), and its strength (`STRENGTH`: over 0, it takes prey). */
+export interface Genes { kg: number; reach: number; keep: number; coat: number; enzyme: number; strength: number }
 
 /** An animal of the library: its adult mass, kg; the middle of the heights it feeds at, m; the body temperature it keeps, K;
  * the insulation of its coat, a share of the core's (`Physics::r_coat` at 1); and how much more of the walls its gut

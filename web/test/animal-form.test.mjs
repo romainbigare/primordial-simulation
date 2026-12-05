@@ -7,8 +7,8 @@ import { plain, BAKED, ANIMALS } from './kit.mjs';
 const code = ['data', 'fields', 'earth', 'animal-form'].map(plain).join('\n');
 const { pickOf } = new Function('ANIMALS', `${code}\nreturn { pickOf, lengthOf };`)(ANIMALS);
 const name = k => BAKED[k][0];
-// The genes of the starting kinds (worldgen/src/life/takers.rs): mass kg, reach, keep, coat, enzyme.
-const kind = (kg, reach, keep, coat, enzyme) => ({ kg, reach, keep, coat, enzyme });
+// The genes of the starting kinds (worldgen/src/life/takers.rs): mass kg, reach, keep, coat, enzyme, strength.
+const kind = (kg, reach, keep, coat, enzyme, strength = -0.5) => ({ kg, reach, keep, coat, enzyme, strength });
 
 test('a kind is drawn as the animal of its mass', () => {
   assert.ok(['roe_deer', 'gazelle'].includes(name(pickOf(kind(24, -0.2, 311, 0.5, -7.0)).first)));

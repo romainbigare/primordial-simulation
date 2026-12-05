@@ -203,8 +203,11 @@ each slot's kind, built cover and capture area per m², genes and patch.
 (little-endian): the number of cells, then for each cell its index (u32), its west, north, east and south edges in
 squares (f32) and its number of slots (u32); then for each slot its slot (u32), its starting kind (u32), its adults
 and young (f32), the body mass of an adult and of a young one, kg (f32), and the genes the page tells kinds by:
-`REACH`, `KEEP`, `COAT`, `ENZYME` (f32). After the cells come the lots that landed alive in another cell in the last month
+`REACH`, `KEEP`, `COAT`, `ENZYME`, `STRENGTH` (f32; a strength over 0 is a taker that takes prey). After the cells come the lots that landed alive in another cell in the last month
 (`fauna::land`, `Counters::taker_flows`; not saved): their number (u32), then for each the cell it left, the slot it left,
 the cell it joined and the slot it joined (u32 each) and its members (f32). A reader that stops after the cells does not
-see them; the page walks that share across the edge between the two frames (web/src/herds.ts). The page is sent the list
-again when it changed.
+see them; the page walks that share across the edge between the two frames (web/src/herds.ts). After the lots come the
+members the takers killed in the last month (`fauna::kill`, `Counters::taker_kills`; not saved): their number (u32), then
+for each the cell (u32), the slot of its prey (u32), the slot of the eaters that killed them (u32) and the members killed
+(f32; adults and young of the prey slot together, the part of each eater slot). One record for each cell, prey slot and
+eater slot, in that order. The page is sent the list again when it changed.

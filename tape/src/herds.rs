@@ -6,23 +6,29 @@
 //! `u32` the starting kind it descends from, `f32` its adults and its young (members), `f32` the living mass of an
 //! adult and of a young member, kg (0 where it has none), and its genes the viewer draws a kind from: `f32` the middle
 //! of the band of heights it searches (`fauna::REACH`, log10 m), the body temperature it keeps (`fauna::KEEP`, K), the
-//! insulation of its coat (`fauna::COAT`, a share of `Physics::r_coat`) and the capacity of its gut to split walls
-//! (`fauna::ENZYME`, log10 mol per kg living per s).
+//! insulation of its coat (`fauna::COAT`, a share of `Physics::r_coat`), the capacity of its gut to split walls
+//! (`fauna::ENZYME`, log10 mol per kg living per s) and its strength (`fauna::STRENGTH`: over 0, it takes prey).
 //!
 //! After the cells, the lots that landed in another cell in the last month (`fauna::land`): `u32` their number, then for
 //! each `u32` the cell they left, `u32` the slot they left, `u32` the cell they joined, `u32` the slot they joined and
 //! `f32` their members. A reader that stops after the cells does not see them.
+//!
+//! After the lots, the members the takers killed in the last month (`fauna::kill`): `u32` the number of records, then for
+//! each `u32` the cell, `u32` the slot of its prey, `u32` the slot of the eaters that killed them (the eaters and the prey
+//! of a cell are slots of that cell) and `f32` the members killed, adults and young together.
 
-use pcore::fauna::{self, COAT, ENZYME, KEEP, REACH};
+use pcore::fauna::{self, COAT, ENZYME, KEEP, REACH, STRENGTH};
 use pcore::life::Parts;
 use pcore::World;
 
 /// Words a cell's record holds before its slots.
 pub const CELL_WORDS: usize = 6;
 /// Words a slot's record holds.
-pub const SLOT_WORDS: usize = 10;
+pub const SLOT_WORDS: usize = 11;
 /// Words a landed lot's record holds.
 pub const FLOW_WORDS: usize = 5;
+/// Words a kill's record holds.
+pub const KILL_WORDS: usize = 4;
 
 /// The takers of every cell of world `w` that holds any, cell by cell in their order (the module's list); empty where
 /// life has no parts to make a body of.
@@ -43,13 +49,18 @@ pub fn herds(w: &World) -> Vec<u8> {
             out.u32(x as u32);
             out.u32(f.root[x]);
             [f.n[x], f.n[fauna::FS + x], each(x), each(fauna::FS + x)].iter().for_each(|&v| out.f32(v));
-            [REACH, KEEP, COAT, ENZYME].iter().for_each(|&g| out.f32(f.genes[x][g] as f64));
+            [REACH, KEEP, COAT, ENZYME, STRENGTH].iter().for_each(|&g| out.f32(f.genes[x][g] as f64));
         }
     }
     out.u32(w.counts.taker_flows.len() as u32);
     for t in &w.counts.taker_flows {
         [t.from, t.from_slot, t.to, t.to_slot].iter().for_each(|&v| out.u32(v));
         out.f32(t.members);
+    }
+    out.u32(w.counts.taker_kills.len() as u32);
+    for k in &w.counts.taker_kills {
+        [k.cell, k.prey_slot, k.eater_slot].iter().for_each(|&v| out.u32(v));
+        out.f32(k.members);
     }
     out.0
 }

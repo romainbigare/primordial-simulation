@@ -1,7 +1,7 @@
 //! The takers of every cell (`tape::herds`): the cells that hold takers, each with its edges and its slots' kinds, members,
 //! masses and the genes the page tells kinds by, read from the world.
 
-use pcore::fauna::{TakerFlow, COAT, ENZYME, KEEP, MASS, REACH};
+use pcore::fauna::{TakerFlow, TakerKill, COAT, ENZYME, KEEP, MASS, REACH, STRENGTH};
 use worldgen::life::TAKER_KINDS;
 use worldgen::testkit;
 
@@ -25,13 +25,13 @@ impl Read<'_> {
 #[test]
 fn the_list_holds_each_cell_with_takers_and_their_slots() {
     let (mut w, i) = testkit::start();
-    assert_eq!(tape::herds(&w), [0u32.to_le_bytes(), 0u32.to_le_bytes()].concat(), "no takers, no cells and no lots landed");
+    assert_eq!(tape::herds(&w), [0u32.to_le_bytes(); 3].concat(), "no takers, no cells, no lots landed and no kills");
 
     let (members, row) = (120.0, 1);
     testkit::takers(&mut w, i, row, (members, 0.1));
     let bytes = tape::herds(&w);
     let words = bytes.len() / 4;
-    assert_eq!(words, 1 + tape::CELL_WORDS + tape::SLOT_WORDS + 1, "one cell, one slot, no lots landed");
+    assert_eq!(words, 1 + tape::CELL_WORDS + tape::SLOT_WORDS + 2, "one cell, one slot, no lots landed and no kills");
 
     let mut r = Read(&bytes);
     assert_eq!((r.u32(), r.u32()), (1, i as u32));
@@ -46,8 +46,8 @@ fn the_list_holds_each_cell_with_takers_and_their_slots() {
     let mass = 10f64.powf(genes[MASS] as f64);
     assert!((adult_kg as f64 / mass - 1.0).abs() < 0.1, "an adult of {adult_kg} kg for a gene of {mass} kg");
     assert_eq!(young_kg, 0.0, "no young, no mass to say");
-    assert_eq!([r.f32(), r.f32(), r.f32(), r.f32()], [REACH, KEEP, COAT, ENZYME].map(|g| genes[g]));
-    assert_eq!(r.u32(), 0, "no lot landed");
+    assert_eq!([r.f32(), r.f32(), r.f32(), r.f32(), r.f32()], [REACH, KEEP, COAT, ENZYME, STRENGTH].map(|g| genes[g]));
+    assert_eq!((r.u32(), r.u32()), (0, 0), "no lot landed, no kill");
     assert!(r.0.is_empty(), "nothing after the last record");
     assert!(w.life.cell_at(i).fauna.held().eq([slot]), "the slot it names holds them");
 }
@@ -63,6 +63,21 @@ fn the_lots_that_landed_follow_the_cells() {
     assert_eq!(r.u32(), 1, "one lot landed");
     assert_eq!([r.u32(), r.u32(), r.u32(), r.u32()], [flow.from, flow.from_slot, flow.to, flow.to_slot]);
     assert_eq!(r.f32() as f64, flow.members);
+    assert_eq!(r.u32(), 0, "no kill");
     assert!(r.0.is_empty(), "nothing after the last lot");
-    assert_eq!(bytes.len() / 4, 2 + tape::FLOW_WORDS);
+    assert_eq!(bytes.len() / 4, 3 + tape::FLOW_WORDS);
+}
+
+#[test]
+fn the_kills_follow_the_lots() {
+    let (mut w, i) = testkit::start();
+    let kill = TakerKill { cell: i as u32, prey_slot: 1, eater_slot: 4, members: 2.25 };
+    w.counts.taker_kills.push(kill);
+    let bytes = tape::herds(&w);
+    let mut r = Read(&bytes);
+    assert_eq!((r.u32(), r.u32(), r.u32()), (0, 0, 1), "no cell, no lot, one kill");
+    assert_eq!([r.u32(), r.u32(), r.u32()], [kill.cell, kill.prey_slot, kill.eater_slot]);
+    assert_eq!(r.f32() as f64, kill.members);
+    assert!(r.0.is_empty(), "nothing after the last kill");
+    assert_eq!(bytes.len() / 4, 3 + tape::KILL_WORDS);
 }

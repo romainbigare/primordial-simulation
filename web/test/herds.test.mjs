@@ -14,7 +14,7 @@ const wgsl = name => {
 };
 const walkers = readFileSync(new URL('../shaders/walkers.wgsl', import.meta.url), 'utf8');
 const walkersConst = name => +walkers.match(new RegExp(`^const ${name} = (\\d+);`, 'm'))[1];
-const herds = new Function('ANIMALS', `${['data', 'fields', 'earth', 'animal-form', 'herds'].map(plain).join('\n')}\nreturn { WINDOW, SLOTS, SLOT_TEXELS, SITES_SIDE, WALKERS_MOST, WALKER_SQUARE_BITS, WALKER_SLOT_BITS, edgeCode, slotTable, windowOf };`)(ANIMALS);
+const herds = new Function('ANIMALS', `${['data', 'fields', 'earth', 'animal-form', 'herds'].map(plain).join('\n')}\nreturn { WINDOW, SLOTS, SLOT_TEXELS, SITES_SIDE, WALKERS_MOST, WALKER_SQUARE_BITS, WALKER_SLOT_BITS, edgeCode, readTakers, slotTable, windowOf };`)(ANIMALS);
 
 test('the squares, slots and texels of the table are the shader\'s', () => {
   assert.equal(herds.WINDOW, wgsl('WINDOW'));
@@ -34,8 +34,23 @@ test('the walkers\' word and list are the shader\'s', () => {
   assert.match(walkers, new RegExp(`array<vec4u, ${herds.WALKERS_MOST / 4}>`));
 });
 
+test('the list reads a slot\'s strength and the kills after the lots', () => {
+  const words = { cell_words: 6, slot_words: 11, flow_words: 5, kill_words: 4, slots: 8 };
+  const out = new DataView(new ArrayBuffer(4 * (1 + 6 + 11 + 1 + 5 + 1 + 4)));
+  let at = 0;
+  const u = v => out.setUint32(4 * at++, v, true), f = v => out.setFloat32(4 * at++, v, true);
+  u(1); u(9); [1, 2, 3, 4].forEach(f); u(1);
+  u(3); u(5); [10, 2, 30, 0.5].forEach(f); [0.1, 311, 0.4, -9, 1.5].forEach(f);
+  u(1); [9, 3, 8, 3].forEach(u); f(1.5);
+  u(1); [9, 3, 2].forEach(u); f(2.25);
+  const t = herds.readTakers(new Uint8Array(out.buffer), words);
+  assert.equal(t.cells[0].slots[0].genes.strength, 1.5);
+  assert.deepEqual(t.flows.length, 1);
+  assert.deepEqual(t.kills, [{ cell: 9, preySlot: 3, eaterSlot: 2, members: 2.25 }]);
+});
+
 /** A cell of takers: one slot of `adults` members of the starting kind `slot`. */
-const cell = (id, [west, north, east, south], slots) => ({ cell: id, west, north, east, south, slots: slots.map(([slot, adults]) => ({ slot, root: slot, adults, young: 0, adultKg: 30, youngKg: 0, genes: { reach: 0, keep: 311, coat: 0.5, enzyme: -7 } })) });
+const cell = (id, [west, north, east, south], slots) => ({ cell: id, west, north, east, south, slots: slots.map(([slot, adults]) => ({ slot, root: slot, adults, young: 0, adultKg: 30, youngKg: 0, genes: { reach: 0, keep: 311, coat: 0.5, enzyme: -7, strength: -0.5 } })) });
 const W = 4, H = 4, SLOTS = 8;
 /** The texel `t` of the slot `slot` of the square (x, y) of a table. */
 const texel = (table, x, y, slot, t) => [...table.subarray((((y * SLOTS + slot) * W + x) * herds.SLOT_TEXELS + t) * 4, (((y * SLOTS + slot) * W + x) * herds.SLOT_TEXELS + t + 1) * 4)];

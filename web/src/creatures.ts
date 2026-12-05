@@ -44,7 +44,7 @@ export class Creatures implements LiveLayer {
   /** The takers of the frame before and of the frame now, as the core sent them: the buffer of the frame now, to tell a
    * new one by. */
   private before: TakerCell[] | null = null;
-  private after: Takers = { cells: [], flows: [] };
+  private after: Takers = { cells: [], flows: [], kills: [] };
   private source: Uint8Array | null = null;
   private table: Float32Array | null = null;
   private due = false;
@@ -59,8 +59,8 @@ export class Creatures implements LiveLayer {
   /** The takers `takers` (tape/src/herds.rs; the same buffer while they did not change) of world `w` at its frame, or none
    * (another view than the earth's, or a tape). */
   set(w: World | null, takers: Uint8Array | null): void {
-    if (!w || !takers || !w.meta.herds) { this.world = null; this.source = null; this.before = null; this.after = { cells: [], flows: [] }; return; }
-    if (w !== this.world) { this.world = w; this.source = null; this.before = null; this.after = { cells: [], flows: [] }; }
+    if (!w || !takers || !w.meta.herds) { this.world = null; this.source = null; this.before = null; this.after = { cells: [], flows: [], kills: [] }; return; }
+    if (w !== this.world) { this.world = w; this.source = null; this.before = null; this.after = { cells: [], flows: [], kills: [] }; }
     if (takers === this.source) return;
     this.before = this.source ? this.after.cells : null;
     this.after = readTakers(takers, w.meta.herds);

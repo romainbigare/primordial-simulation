@@ -6,8 +6,8 @@
 import { Genes, Pick, lengthOf, pickOf } from './animal-form';
 
 /** The record sizes of the takers' list, as the core says (`meta`'s `herds`): words a cell, words a slot, words a landed lot,
- * slots a cell. */
-export interface Words { cell_words: number; slot_words: number; flow_words: number; slots: number }
+ * words a kill, slots a cell. */
+export interface Words { cell_words: number; slot_words: number; flow_words: number; kill_words: number; slots: number }
 /** A slot of takers of a cell: its slot, the starting kind it descends from, its adults and young (members), their
  * living mass each, kg, and its kind's genes the animal is told by (animal-form.ts: all but the mass). */
 export interface TakerSlot { slot: number; root: number; adults: number; young: number; adultKg: number; youngKg: number; genes: Omit<Genes, 'kg'> }
@@ -17,12 +17,15 @@ export interface TakerCell { cell: number; west: number; north: number; east: nu
 /** A lot of members that landed in another cell in the last month: the cell and slot it left, the cell and slot it joined,
  * and its members (tape/src/herds.rs). */
 export interface TakerFlow { from: number; fromSlot: number; to: number; toSlot: number; members: number }
-/** The takers of every cell that holds any, and the lots that landed in the month before them. */
-export interface Takers { cells: TakerCell[]; flows: TakerFlow[] }
+/** The members of prey slot `preySlot` of cell `cell` that the eater slot `eaterSlot` of the same cell killed in the last
+ * month (tape/src/herds.rs). */
+export interface TakerKill { cell: number; preySlot: number; eaterSlot: number; members: number }
+/** The takers of every cell that holds any, the lots that landed in the month before them, and the kills of that month. */
+export interface Takers { cells: TakerCell[]; flows: TakerFlow[]; kills: TakerKill[] }
 
 /** Read the takers' list `bytes` (tape/src/herds.rs). */
 export function readTakers(bytes: Uint8Array, words: Words): Takers {
-  if (bytes.length < 4) return { cells: [], flows: [] };
+  if (bytes.length < 4) return { cells: [], flows: [], kills: [] };
   const v = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
   const u = (i: number) => v.getUint32(4 * i, true), f = (i: number) => v.getFloat32(4 * i, true);
   const cells: TakerCell[] = [];
@@ -33,7 +36,7 @@ export function readTakers(bytes: Uint8Array, words: Words): Takers {
     const n = u(at + 5);
     at += words.cell_words;
     for (let s = 0; s < n; s++, at += words.slot_words) {
-      slots.push({ slot: u(at), root: u(at + 1), adults: f(at + 2), young: f(at + 3), adultKg: f(at + 4), youngKg: f(at + 5), genes: { reach: f(at + 6), keep: f(at + 7), coat: f(at + 8), enzyme: f(at + 9) } });
+      slots.push({ slot: u(at), root: u(at + 1), adults: f(at + 2), young: f(at + 3), adultKg: f(at + 4), youngKg: f(at + 5), genes: { reach: f(at + 6), keep: f(at + 7), coat: f(at + 8), enzyme: f(at + 9), strength: f(at + 10) } });
     }
     cells.push(cell);
   }
@@ -41,7 +44,11 @@ export function readTakers(bytes: Uint8Array, words: Words): Takers {
   for (let n = at < bytes.length / 4 ? u(at++) : 0; n > 0; n--, at += words.flow_words) {
     flows.push({ from: u(at), fromSlot: u(at + 1), to: u(at + 2), toSlot: u(at + 3), members: f(at + 4) });
   }
-  return { cells, flows };
+  const kills: TakerKill[] = [];
+  for (let n = at < bytes.length / 4 ? u(at++) : 0; n > 0; n--, at += words.kill_words) {
+    kills.push({ cell: u(at), preySlot: u(at + 1), eaterSlot: u(at + 2), members: f(at + 3) });
+  }
+  return { cells, flows, kills };
 }
 
 /** The sites on a square's side that a herd's place is one of (lib/herd_marks.wgsl `herd_at`; a power of two). */
