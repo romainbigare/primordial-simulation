@@ -20,8 +20,8 @@ const GATHER_PX = 80, MERGE_PX = 140;
 /** At most this many badges on the screen: the largest. */
 const BADGES_MOST = 10;
 /** The marks are laid out for a zoom by doublings: again only once the zoom leaves its doubling by more than this share
- * of a doubling, and has rested out of it for `SETTLE_MS` ms. */
-const ZOOM_SLACK = 0.25, SETTLE_MS = 600;
+ * of a doubling, and has rested out of it for `ZOOM_REST_MS` ms. */
+const ZOOM_SLACK = 0.25, ZOOM_REST_MS = 600;
 /** A badge's radius for one member and for `BADGE_FULL` members or more, css px: it grows with the log of its members. */
 const BADGE_R = [10, 16], BADGE_FULL = 1e5;
 /** A herd's animals are long enough to be seen from this many css px: no mark is drawn for it then. */
@@ -147,7 +147,7 @@ export class HerdMarks {
     if (raw >= kept - ZOOM_SLACK && raw < kept + 1 + ZOOM_SLACK) { this.leaving = null; return [kept, false]; }
     const level = Math.floor(raw);
     if (this.leaving?.level !== level) this.leaving = { level, since: now };
-    return now - this.leaving.since >= SETTLE_MS ? [level, false] : [kept, true];
+    return now - this.leaving.since >= ZOOM_REST_MS ? [level, false] : [kept, true];
   }
 
   /** The marks laid out for the zoom of `level`, on a map of `cellM` m squares (kept while the level, the herds and the
