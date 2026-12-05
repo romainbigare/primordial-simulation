@@ -1458,8 +1458,11 @@ its own mass):
   `FORAGE_LEAST`) + `CROWD` ln C + `WARM` T / `WARM_STEP` − `FEAR` ln (1 + D / `DANGER_REF`), plus `FAITH` for the cell the member began the
   month in, at every hop (its memory of its range: a member's wanderings return to it, and it leaves for a cell only that
   much worthier than its own, Fagan et al. 2013; `FAITH` 0 is a walk with no range): F the forage the slot's body reaches
-  there (`take::Fodder::reached`: its band, floor over the snow and jaw, the same as in its own cell, and the prey it could
-  take: kg a m² of land), C
+  there, in the energy it digests of it, J a m² of land (`take::Fodder::reached`: its band, floor over the snow and jaw, the same
+  as in its own cell, and the prey it could take, as far as it sees them through the cover; times what a kg gives it,
+  `take::Fodder::digests`, the diet's own `gut::digested_per_kg` with the share of the layer's walls its gut splits,
+  `gut::split_share`: leaves are little to a gut that splits no walls, prey are all of it; `FORAGE_LEAST` is counted in the
+  energy of that mass of fuel burnt), C
   the takers' living mass a m² of land there; in a cell but the one the member began in, C also holds its own slot's
   (a member that walks takes its kind's crowding with it: how many would share the cell, not a rule of the ideal free
   distribution), T its ground's temperature, D the living mass a m² of land there of the groups of takers that could take

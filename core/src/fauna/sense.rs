@@ -9,8 +9,9 @@
 
 use super::hop;
 use super::lodge::Slots;
-use super::take::{self, Fodder, Found};
-use super::{mm, Fauna};
+use super::gut::Gut;
+use super::take::{self, Fodder};
+use super::{mm, Fauna, FUEL};
 use crate::contract;
 use crate::life::Parts;
 use crate::World;
@@ -36,6 +37,9 @@ pub struct Sense {
     fodder: Vec<Fodder>,
     /// Per cell: its slots as the slot rule reads them
     slots: Vec<Slots>,
+    /// The fuel a walls' splitting makes a mol of walls, J (`Gut::per_wall`), and the energy a kg of fuel burnt frees, J
+    per_wall: f64,
+    fuel_kg: f64,
 }
 
 impl Sense {
@@ -56,6 +60,14 @@ impl Sense {
     pub(super) fn fodder(&self, i: usize) -> &[Fodder] {
         &self.fodder[self.start[i] as usize..self.start[i + 1] as usize]
     }
+    /// The fuel a mol of walls split makes, J (`Gut::per_wall`).
+    pub(super) fn per_wall(&self) -> f64 {
+        self.per_wall
+    }
+    /// The energy a kg of fuel burnt frees, J: the unit the forage's least is counted in (`hop::FORAGE_LEAST`).
+    pub(super) fn fuel_kg(&self) -> f64 {
+        self.fuel_kg
+    }
     /// The slots of cell `i` as the slot rule reads them.
     pub(super) fn slots(&self, i: usize) -> &Slots {
         &self.slots[i]
@@ -67,17 +79,18 @@ impl Sense {
 pub fn sense(w: &mut World) {
     let Some(p) = Parts::of(&w.chem) else { return };
     let (n, mm) = (w.mesh.cells().n(), mm(&w.chem, &p));
+    let gut = Gut::of(&w.chem, &p, &w.cfg.phys);
     let reach = reached(w);
     let hunting = w.life.cells.iter().any(|c| take::hunts(&c.fauna));
     let seen = |i: usize| {
         let (cell, land) = (&w.life.cells[i], contract::land(w, i));
         let kg = if land > 0.0 { living(&cell.fauna, &mm) / land } else { 0.0 };
         let threats = if land > 0.0 { threats(&cell.fauna, &mm, land) } else { Vec::new() };
-        let fodder = if land > 0.0 && reach[i] { take::layers(w, i, cell, hunting).iter().map(Found::fodder).collect() } else { Vec::new() };
+        let fodder = if land > 0.0 && reach[i] { take::layers(w, i, cell, hunting).iter().map(|f| f.fodder(&w.chem, (&p, &gut))).collect() } else { Vec::new() };
         (kg, threats, fodder, Slots::of(&cell.fauna))
     };
     let all: Vec<(f64, Vec<Threat>, Vec<Fodder>, Slots)> = crate::par::map_n(n, crate::par::UNCOUNTED, seen);
-    let mut table = Sense { crowd: Vec::with_capacity(n), threats: Vec::with_capacity(n), start: Vec::with_capacity(n + 1), ..Default::default() };
+    let mut table = Sense { crowd: Vec::with_capacity(n), threats: Vec::with_capacity(n), start: Vec::with_capacity(n + 1), per_wall: gut.per_wall(&w.chem), fuel_kg: gut.fuel(&w.chem) / mm[FUEL], ..Default::default() };
     for (kg, threats, fodder, slots) in all {
         table.start.push(table.fodder.len() as u32);
         table.crowd.push(kg);

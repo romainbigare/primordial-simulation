@@ -19,8 +19,9 @@ pub const HOPS: usize = 4;
 /// millionth of a hop's choice is under what a count resolves (a rule of the model). A slot none of whose first steps
 /// is tried stays, which is the saving for small kinds.
 const STEP_CUT: f64 = 1e-6;
-/// The forage, kg per m², under which a taker senses no difference in the cell's forage: about a gram, the thinnest sward
-/// a mouth can find a bite in (a rule of the model).
+/// The forage, kg of fuel per m², under which a taker senses no difference in the cell's forage (the forage is counted in the
+/// energy a member digests, J per m²: this times the energy a kg of fuel burnt frees, `Sense::fuel_kg`): about a gram, the
+/// thinnest sward a mouth can find a bite in (a rule of the model).
 const FORAGE_LEAST: f64 = 1e-3;
 /// The living mass of takers that could take a member, per m² of land, that is a danger of one to it, kg (the danger is
 /// ln(1 + mass over this)): about 15 kg of carnivore to a km², the 90 kg of carnivore to 10,000 kg of prey (Carbone and
@@ -73,9 +74,9 @@ impl Taste<'_> {
         let (land, place) = (contract::land(w, i), contract::place(w, i));
         let room = seat(w.cfg.phys.alike, sense.slots(i), (self.genes, self.root), &[]).is_some();
         let s = (land > 0.0 && room).then(|| {
-            let forage: f64 = sense.fodder(i).iter().map(|f: &Fodder| f.kg * f.reached(w, self.body, place.snow) * f.seen(self.body)).sum::<f64>() / land;
+            let forage: f64 = sense.fodder(i).iter().map(|f: &Fodder| f.kg * f.reached(w, self.body, place.snow) * f.seen(self.body) * f.digests(&w.cfg.phys, self.body, sense.per_wall())).sum::<f64>() / land;
             let g = |k: usize| self.genes[k] as f64;
-            g(FORAGE) * (forage + FORAGE_LEAST).ln() + g(CROWD) * (sense.crowd(i) + if c == self.start { 0.0 } else { self.own }).ln() - g(FEAR) * (1.0 + sense.danger(i, (self.body.m, self.body.kin)) / DANGER_REF).ln() + g(WARM) * place.t / WARM_STEP + if c == self.start { g(FAITH) } else { 0.0 }
+            g(FORAGE) * (forage + FORAGE_LEAST * sense.fuel_kg()).ln() + g(CROWD) * (sense.crowd(i) + if c == self.start { 0.0 } else { self.own }).ln() - g(FEAR) * (1.0 + sense.danger(i, (self.body.m, self.body.kin)) / DANGER_REF).ln() + g(WARM) * place.t / WARM_STEP + if c == self.start { g(FAITH) } else { 0.0 }
         });
         self.seen.insert(at, (c, s));
         s

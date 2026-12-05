@@ -275,7 +275,7 @@ slow work are left out.
 | `LEVELS` (`core/src/contract/liquid.rs`) | 13 | decades of the ways to open liquid, 10^0 to 10^12 mol | a rule of the model | anchored |
 | `HOPS` (`core/src/fauna/hop.rs`) | 4 | hops a month in the walk of the takers | a rule of the model: the month's spread is 10^`ROAM` m whatever it is, since a hop's spread is that over √`HOPS` | anchored |
 | `STEP_CUT` (`core/src/fauna/hop.rs`) | 1e-6 | a step whose weight for its length is under this is not tried | a rule of the model: a millionth of a hop's choice is under what a count resolves; it lets small kinds skip the walk | tuned, first guess |
-| `FORAGE_LEAST` (`core/src/fauna/hop.rs`) | 1e-3 kg/m² | the forage under which a taker senses no difference between cells | about a gram of forage a m², the thinnest sward a mouth finds a bite in (from memory) | tuned, first guess |
+| `FORAGE_LEAST` (`core/src/fauna/hop.rs`) | 1e-3 kg/m² of fuel | the forage under which a taker senses no difference between cells; counted in energy as this times the energy of a kg of fuel burnt (`Sense::fuel_kg`) | about a gram of forage a m², the thinnest sward a mouth finds a bite in (from memory) | tuned, first guess |
 | `WARM_STEP` (`core/src/fauna/hop.rs`) | 10 K | the unit the warmth weight counts a cell's ground temperature in | a rule of the model: a weight of 1 a 10 K step | anchored |
 | `SHARE_LEAST`, `LOT_LEAST` (`core/src/fauna/hop.rs`, `land.rs`) | 1e-3, 1 member | a share of a slot's members under this, or a lot of real count under a member, does not leave | a rule of the model: it keeps lots few and whole | tuned, first guess |
 | `fauna::N_WHOLE` | 64 | below this many members a slot's count is whole | the noise of a count of 64 is an eighth | anchored |
