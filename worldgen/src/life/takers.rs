@@ -28,8 +28,9 @@ pub struct TakerKind {
 /// (strengths 1 and 1.5: prey up to that many times their mass; predators over about 21 kg take prey near their own mass,
 /// Carbone and others 1999), whose guts split no walls (a capacity of 10^-9) and who weigh no crowd (their prey is the
 /// crowd). A plant-eater wanders over a radius of 1 km (M / 100 kg)^0.5, the range's growth with mass (Kelt and Van Vuren
-/// 2001; Jetz et al. 2004): log10 of it is 3 + (`MASS` − 2) / 2; a predator over ten times as far, as carnivores' ranges are
-/// (the same sources): 4 + (`MASS` − 2) / 2. Each plant-eater's gut's capacity splits the walls a member of its kind takes
+/// 2001; Jetz et al. 2004): log10 of it is 3 + (`MASS` − 2) / 2; a predator's range is 10 to 20 times the area of a
+/// plant-eater's of the same mass (Jetz et al. 2004, from memory), 14 times at the middle on a log scale (√200), so its radius is
+/// √14 = 3.76 times as far, log10 0.575: 3.575 + (`MASS` − 2) / 2, which is 2.92 for the 5 kg kind and 3.46 for the 60 kg kind. Each plant-eater's gut's capacity splits the walls a member of its kind takes
 /// a day on a cell of good low cover in its warm month, and no more (its capacity is paid for whether used or not): walls w
 /// kg a day over their molar mass (0.162 kg/mol) over m × pace × a day's s, over the share s of its capacity that what it took leaves
 /// it (`Reaction::inhibited`). Measured on seeds 1 and 2 over years 20 to 50 (the cells of a warm month, the body's pace within
@@ -46,8 +47,8 @@ pub const TAKER_KINDS: [TakerKind; 7] = [
     TakerKind { name: "high takers", key: 103, after: 0, genes: [1.778, -0.6, 0.4, -7.21, 0.0, 311.0, 0.4, 0.0, 2.89, 1.0, -1.0, 0.0, 4.0, -0.5, 1.0] },
     TakerKind { name: "large low takers", key: 104, after: 0, genes: [2.602, -0.6, 0.3, -7.43, -0.523, 311.0, 0.8, 0.0, 3.3, 1.0, -1.0, 0.0, 4.0, -0.5, 1.0] },
     TakerKind { name: "cold low takers", key: 105, after: 0, genes: [0.301, -0.6, 0.3, -7.03, -1.0, 250.0, 0.0, 0.0, 2.15, 1.0, -1.0, 0.0, 4.0, -0.5, 1.0] },
-    TakerKind { name: "small prey takers", key: 106, after: PREY_TAKERS_AFTER, genes: [0.699, -0.6, 0.5, -9.0, -0.5, 311.0, 0.4, 0.0, 3.35, 1.0, 0.0, 0.0, 4.0, 1.0, 0.0] },
-    TakerKind { name: "large prey takers", key: 107, after: PREY_TAKERS_AFTER, genes: [1.778, -0.6, 0.4, -9.0, -0.5, 311.0, 0.4, 0.0, 3.89, 1.0, 0.0, 0.0, 4.0, 1.5, 0.0] },
+    TakerKind { name: "small prey takers", key: 106, after: PREY_TAKERS_AFTER, genes: [0.699, -0.6, 0.5, -9.0, -0.5, 311.0, 0.4, 0.0, 2.92, 1.0, 0.0, 0.0, 4.0, 1.0, 0.0] },
+    TakerKind { name: "large prey takers", key: 107, after: PREY_TAKERS_AFTER, genes: [1.778, -0.6, 0.4, -9.0, -0.5, 311.0, 0.4, 0.0, 3.46, 1.0, 0.0, 0.0, 4.0, 1.5, 0.0] },
 ];
 
 /// The years after the takers' year the kinds that take prey are placed (a rule of the model): the plant-eaters have
