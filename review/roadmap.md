@@ -335,8 +335,7 @@ built yet as a slow test; the fast tests are in `core/tests/fauna.rs`.
 9. **The crowd is seen at the month's start**: many slots may choose the same rich cell in one month. `FAITH` (4 for
    every starting kind) is a first guess.
 10. **Predators die out in one seed, and the cold kind is eaten out** (F3, first part). Satiety (`satiety::most`),
-    concealment by cover (`take::visible`), births paid by the mother (fault 4), no strength from nothing (laws.md 3b,
-    `fauna::newborn_genes`) and wear by the rest (`Body::wear`) are built. Predators placed at year 30, seeds 1 and 2 at
+    concealment by cover (`take::visible`), births paid by the mother (fault 4), a `STRENGTH` range below 0 (laws.md 3b) and wear by the rest (`Body::wear`) are built. Predators placed at year 30, seeds 1 and 2 at
     size 32: the 5 kg predator is gone by year 50 in both (the 60 kg predator eats it: 2.7e4 of its 3.0e4 deaths in the
     first decade in seed 1). The 60 kg predator lives to year 120 in seed 1 (0.16 members a km²) and is gone by year 73 in
     seed 2. Its mass over its prey's is 0.19 and 0.0095 at year 40 (the line is 0.009; Carbone and Gittleman 2002), then
@@ -346,7 +345,7 @@ built yet as a slow test; the fast tests are in `core/tests/fauna.rs`.
     kinds out and then live on the rest (apparent competition, Holt 1977). The cold 2 kg kind lives 110 to 150 years by
     wear (real 12; its low pace and its repair gene). Not built: the time a kill and its digestion take, births that
     follow meals (sustained scope is about 7 times the basal rate, Peterson, Nagy and Diamond 1990), a mortality of the
-    young. Size 64 is not run since these changes.
+    young. Size 64 is not run since these changes. Genes that start on the edge of their range and so creep up from it (a walk clamped at its edge): the 30 g kind's `MASS` (-1.5) and the cold kind's `KEEP` (250 K) and `COAT` (0).
 
 ### 5.6 The stages after F1
 
