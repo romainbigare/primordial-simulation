@@ -125,7 +125,7 @@ export class HerdMarks {
   herds: Herd[] = [];
   world: World | null = null;
   private source: Uint8Array | null = null;
-  private after: Takers = { cells: [], flows: [] };
+  private after: Takers = { cells: [], flows: [], kills: [] };
   private icons = Object.assign(new Image(), { src: 'animal-icons.png' });
   /** Each animal's shape in one colour, cut from the icons' sheet, by animal and colour. */
   private ghosts = new Map<string, HTMLCanvasElement>();
@@ -136,8 +136,8 @@ export class HerdMarks {
   /** The takers `takers` of world `w` (the same buffer while they did not change), its wet squares `wet` then, or none
    * (no live map shown). Answers the cells' takers when they are new, else null. */
   set(w: World | null, takers: Uint8Array | null, wet: Uint8Array): TakerCell[] | null {
-    if (!w || !takers || !w.meta.herds) { this.world = null; this.source = null; this.herds = []; this.after = { cells: [], flows: [] }; return null; }
-    if (w !== this.world) { this.world = w; this.source = null; this.after = { cells: [], flows: [] }; }
+    if (!w || !takers || !w.meta.herds) { this.world = null; this.source = null; this.herds = []; this.after = { cells: [], flows: [], kills: [] }; return null; }
+    if (w !== this.world) { this.world = w; this.source = null; this.after = { cells: [], flows: [], kills: [] }; }
     if (takers === this.source) return null;
     const before = this.source ? this.after.cells : null, m = w.meta;
     this.after = readTakers(takers, m.herds!);

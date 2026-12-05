@@ -58,6 +58,17 @@ pub struct TakerFlow {
     pub members: f64,
 }
 
+/// The members of prey group `prey_group` (`GROUPS`: slot `prey_group % FS`, the young from `FS` on) of cell `cell` that eater
+/// group `eater_group` of the same cell killed in a month, for the tape (`Counters::taker_kills`): the part of each kill that
+/// eater took.
+#[derive(Clone, Copy, Debug)]
+pub struct TakerKill {
+    pub cell: u32,
+    pub prey_group: u32,
+    pub eater_group: u32,
+    pub members: f64,
+}
+
 /// What a cell's takers sent in their last month, landed after every chunk ran (`land`): the lots that left, and per
 /// far cell the key liquid they fetched from it, mol.
 #[derive(Clone, Debug, Default)]

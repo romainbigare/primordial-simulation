@@ -145,6 +145,12 @@
    "graze": false
   },
   {
+   "name": "red_fox",
+   "length_m": 1,
+   "walk": 0,
+   "graze": false
+  },
+  {
    "name": "giraffe",
    "length_m": 3.2,
    "walk": 3,

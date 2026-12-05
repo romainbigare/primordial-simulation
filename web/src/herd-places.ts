@@ -54,7 +54,8 @@ export interface Herd { sx: number; sy: number; slot: number; rank: number; memb
 /** The herds of the takers `after` (and `before`, the frame before, as the GPU holds them) of a map of `w` x `h` squares of
  * `cellM` m, `slots` slots a square, but those of the squares `wet` marks (a byte a square). */
 export function herdsOf(before: TakerCell[] | null, after: Takers, w: number, h: number, slots: number, cellM: number, wet: Uint8Array): Herd[] {
-  const table = slotTable(before, after, w, h, slots), sp = cellM / SITES_SIDE, out: Herd[] = [];
+  // (A herd's place does not depend on the month's kills: none are given.)
+  const table = slotTable(before, { ...after, kills: [] }, w, h, slots, 0).table, sp = cellM / SITES_SIDE, out: Herd[] = [];
   for (let sy = 0; sy < h; sy++) {
     for (let sx = 0; sx < w; sx++) {
       if (wet[sy * w + sx]) continue;

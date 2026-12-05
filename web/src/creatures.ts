@@ -10,12 +10,12 @@
 // between the two frames is not drawn by the per-pixel pass while it walks: a second pass draws it, one instanced quad per
 // walker (walkers.wgsl, herds.ts `windowOf`), from the edge to its place or back.
 import { DAY_S, between } from './between';
-import { World } from './data';
+import { World, YEAR_MONTHS } from './data';
 import { Draw, Pass, Uniforms, notMade } from './gpu';
 import { groundDetail } from './detail';
 import type { LiveFrame, LiveLayer } from './live-pass';
 import type { Land } from './land';
-import { SITES_SIDE, SLOTS, SLOT_TEXELS, TakerCell, Takers, WALKERS_MOST, WINDOW, readTakers, slotTable, windowOf } from './herds';
+import { KILLS_MOST, KILL_WORDS_DRAWN, SITES_SIDE, SLOTS, SLOT_TEXELS, SlotTable, TakerCell, Takers, WALKERS_MOST, WINDOW, readTakers, slotTable, windowOf } from './herds';
 import { baked, lengthOf } from './animal-form';
 
 /** Animals are drawn where a pixel of the screen takes no more than this many metres: farther, none shows (a herd's
@@ -34,6 +34,8 @@ const SINGLE_FROM_PX = 0.6;
 const HEAD_VEC4S = 5;
 /** The four-wide members of the walkers' list (lib/walkers.wgsl `Walkers`): four words each, a walker to a word. */
 const WALKER_VEC4S = WALKERS_MOST / 4;
+/** The kills' uniforms (lib/herd_marks.wgsl `Kills`): the walkers' and kills' numbers, then each kill's words. */
+const KILL_VEC4S = 1 + KILLS_MOST * KILL_WORDS_DRAWN / 4;
 const UNIFORM_VEC4S = HEAD_VEC4S + WINDOW * WINDOW * SLOTS * SLOT_TEXELS;
 
 /** The animals over the live map: what it reads (`set`), drawn by the GPU at every frame. */
@@ -44,9 +46,9 @@ export class Creatures implements LiveLayer {
   /** The takers of the frame before and of the frame now, as the core sent them: the buffer of the frame now, to tell a
    * new one by. */
   private before: TakerCell[] | null = null;
-  private after: Takers = { cells: [], flows: [] };
+  private after: Takers = { cells: [], flows: [], kills: [] };
   private source: Uint8Array | null = null;
-  private table: Float32Array | null = null;
+  private table: SlotTable | null = null;
   private due = false;
   /** What `prepare` decided to draw: its rectangle of the screen (x, y, w, h px), the bindings of its draw (none: no animal
    * is drawn) and the walkers over an edge it draws one by one (`walkers`, their number `walking`). */
@@ -59,8 +61,8 @@ export class Creatures implements LiveLayer {
   /** The takers `takers` (tape/src/herds.rs; the same buffer while they did not change) of world `w` at its frame, or none
    * (another view than the earth's, or a tape). */
   set(w: World | null, takers: Uint8Array | null): void {
-    if (!w || !takers || !w.meta.herds) { this.world = null; this.source = null; this.before = null; this.after = { cells: [], flows: [] }; return; }
-    if (w !== this.world) { this.world = w; this.source = null; this.before = null; this.after = { cells: [], flows: [] }; }
+    if (!w || !takers || !w.meta.herds) { this.world = null; this.source = null; this.before = null; this.after = { cells: [], flows: [], kills: [] }; return; }
+    if (w !== this.world) { this.world = w; this.source = null; this.before = null; this.after = { cells: [], flows: [], kills: [] }; }
     if (takers === this.source) return;
     this.before = this.source ? this.after.cells : null;
     this.after = readTakers(takers, w.meta.herds);
@@ -72,7 +74,8 @@ export class Creatures implements LiveLayer {
   private upload(w: World): void {
     if (!this.due && this.table) return;
     const m = w.meta;
-    this.table = slotTable(this.before, this.after, m.w, m.h, m.herds!.slots);
+    // (The month a kill is drawn for: the frame's, `Math.round(year * months)`.)
+    this.table = slotTable(this.before, this.after, m.w, m.h, m.herds!.slots, Math.round(m.frames[0].year * YEAR_MONTHS));
     this.due = false;
   }
 
@@ -110,14 +113,17 @@ export class Creatures implements LiveLayer {
     new Float32Array(u.buffer, 16 * HEAD_VEC4S).set(near.slots);
     const walkers = new Uniforms(WALKER_VEC4S);
     new Uint32Array(walkers.buffer).set(near.walkers);
+    const kills = new Uniforms(KILL_VEC4S);
+    new Uint32Array(kills.buffer).set([near.count, near.killCount], 0);
+    new Uint32Array(kills.buffer, 16).set(near.kills);
     this.shows = true;
     // (Their programs are made in their turn; the frames go on meanwhile, and they draw once they are.)
     const missing = notMade(gpu, ['animals', 'walkers']);
     f.waiting.push(...missing);
     if (missing.length) return;
     this.rect = [x0, y0, x1 - x0, y1 - y0];
-    this.binds = { ...laws, ...f.depth, 3: u.buffer, 4: walkers.buffer, 20: detail, 21: 'tile' };
-    this.walking = near.count;
+    this.binds = { ...laws, ...f.depth, 3: u.buffer, 4: walkers.buffer, 5: kills.buffer, 20: detail, 21: 'tile' };
+    this.walking = near.count + 2 * near.killCount;
   }
 
   /** Draw the animals in `p`, as `prepare` decided: those that stand, pixel by pixel; then those that walk over an edge, each in a

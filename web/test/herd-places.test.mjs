@@ -6,7 +6,7 @@ import { readFileSync } from 'node:fs';
 
 // The modules as the page holds them: one scope, imports and exports taken out (build.mjs `plain`).
 const plain = n => readFileSync(new URL(`../dist/.js/${n}.js`, import.meta.url), 'utf8').replace(/^import .*$/gm, '').replace(/^export \{\};$/gm, '').replace(/^export /gm, '');
-const code = ['data', 'fields', 'earth', 'animal-form', 'herds', 'herd-places'].map(plain).join('\n');
+const code = ['data', 'fields', 'earth', 'animal-form', 'kills', 'herds', 'herd-places'].map(plain).join('\n');
 const ANIMALS = { entries: [{ name: 'rabbit', length_m: 0.45, walk: 0, graze: false }, { name: 'roe_deer', length_m: 1.2, walk: 0, graze: false }] };
 const { siteOf, herdsOf, herdAt, lowbias, SITES_SIDE, SITE_DRIFT } = new Function('ANIMALS', `${code}\nreturn { siteOf, herdsOf, herdAt, lowbias, SITES_SIDE, SITE_DRIFT };`)(ANIMALS);
 const SLOTS = 8;

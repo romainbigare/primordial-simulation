@@ -8,6 +8,8 @@ import { worlds, dates } from './worlds.mjs';
 import { maskShaders } from './mask.mjs';
 import { PASSES, costShaders, counts } from './cost.mjs';
 import { kinds, marks, persist } from './read.mjs';
+import { hunt } from './hunt.mjs';
+import { rolesShaders } from './roles.mjs';
 
 const SCENES = JSON.parse(readFileSync(new URL('./scenes.json', import.meta.url), 'utf8'));
 /** The map's side by default, css pixels: small, as a picture is drawn in software here. */
@@ -290,8 +292,24 @@ async function anim(out) {
   }
 }
 
-const COMMANDS = { set, compare, shot, sheet: sheetCmd, years, cost, between, times: out => times(out), anim };
-if (!COMMANDS[cmd]) { say('usage: npm run look -- set|compare|shot|sheet|years|cost|between|times|anim ... (web/look/README.md)'); process.exit(2); }
+/** The frames of a kill's film, the share of the month the film runs over (the scene lasts under it: herd_marks.wgsl `kill_times`) and
+ * the months played to find kills at most. */
+/** The frames of a kill's film. */
+const KILL_FRAMES = 25;
+
+/** `kills OUT [--frames 25]`: on the hunters world, the animals of the kills of one month, in two pages (hunt.mjs): `OUT/hunters_0.02.png` (a hunter
+ * and a plant-eater of each kind, each in a view centred on one animal), `OUT/kill_0.02.gif` and `OUT/kill_0.05.gif` (one kill, the camera still,
+ * `--frames` frames through the month, each over a row of the animals alone: the hunter red, the prey magenta, the others grey), the pixels of each
+ * in each frame, `OUT/hunter_hidden_0.02.png` (a hunter the trees hide in part) and the ms a frame takes with and without the kill on screen. */
+async function kills(out) {
+  const t0 = Date.now(), world = SCENES.worlds.hunters, at = worlds('hunters', world, dates(world))[world.at], s = await start({ 'site-roles': rolesShaders() });
+  await hunt(s, at, { px, scale, n: +(flags.frames ?? KILL_FRAMES), out, say });
+  await s.stop();
+  say(`kills: ${secs(t0)}; ${out}`);
+}
+
+const COMMANDS = { kills, set, compare, shot, sheet: sheetCmd, years, cost, between, times: out => times(out), anim };
+if (!COMMANDS[cmd]) { say('usage: npm run look -- set|compare|shot|sheet|years|cost|between|times|anim|kills ... (web/look/README.md)'); process.exit(2); }
 // (npm runs the tool in web/: paths are read from where the command was typed, `INIT_CWD`.)
 const here = process.env.INIT_CWD ?? process.cwd();
 await COMMANDS[cmd](...words.map((w, i) => (cmd === 'sheet' && i === 1 ? w : resolve(here, w))));

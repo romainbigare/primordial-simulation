@@ -6,6 +6,11 @@
       "at": 42.75,
       "years": 10
     },
+    "hunters": {
+      "about": "the page's own world with hunters: seed 1, size 32, band 20,65, the six starting kinds in year 10 and the two that take prey in year 20, late summer of year 31",
+      "run": ["--seed", "1", "--size", "32", "--band", "20,65", "--roster", "--fauna-year", "10"],
+      "at": 31.75
+    },
     "card": {
       "about": "the test card: an island whose squares are set by hand (worldgen::testkit::card), late summer of year 0",
       "card": true,
@@ -125,6 +130,11 @@
         { "name": "edge_c", "about": "as edge_a, with snow already in part at the start", "at": [20.5, 13.5] },
         { "name": "edge_d", "about": "as edge_a, in the west", "at": [10.5, 13.5] }
       ]
+    },
+    "hunters": {
+      "world": "hunters",
+      "views": [0.1, 1.0],
+      "scenes": []
     },
     "between_plants": {
       "world": "seed1",

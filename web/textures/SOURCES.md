@@ -160,6 +160,7 @@ cell of 96 texels a side in a row, which the page draws on the herds' badges and
 | ostrich | [Ostrich](https://sketchfab.com/3d-models/878b929ac77e4af7a5cb068c1a06ee50) | kenchoo | CC BY 4.0 | 1.6 m |
 | giraffe | [Reticulated Giraffe - Rigged & Animated](https://sketchfab.com/3d-models/reticulated-giraffe-rigged-animated-b8a7cf34d2614b8c93e76d5300f9aaaa) | Animal Animator | CC BY 4.0 | 3.2 m |
 | elephant | [African Elephant Bull - Rigged & Animated](https://sketchfab.com/3d-models/african-elephant-bull-rigged-animated-436483857ce84c77bd0f6c76fb3d4d2d) | Animal Animator | CC BY 4.0 | 4.5 m |
+| red_fox | [Red Fox Standing Pose Realistic](https://sketchfab.com/3d-models/red-fox-standing-pose-realistic-3278bddb17024f3287aa374cc1e9f6f6) (a still pose: it stands and turns, as the wolf does) | s8819296 | CC BY 4.0 | 1.0 m (with its tail) |
 
 The domestic types, the animals people kept for milk, meat, work and eggs (they are drawn as any other animal of the
 library, by their kind's genes):
