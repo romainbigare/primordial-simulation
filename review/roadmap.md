@@ -125,7 +125,7 @@ What `main` holds. The laws are in `docs/laws.md`.
 - **Fire** (`core/src/flame/`): remains and cured leaves burn by the chemistry's reactions at a speed from the heat
   balance (Rothermel 1972); keyed strikes; a burnt patch is a firebreak until it grows back; low plants sprout again.
 - **Takers** (`core/src/fauna/`): F1 built in part; F2's walk built, its meeting law not (section 5). Members walk
-  between cells by what they sense (`fauna::hop`, `fauna::sense`). The page places them 50 years after the first life
+  between cells by what they sense (`fauna::hop`, `fauna::sense`). The page places them 8 years after the first life (year 10)
   (`TAKERS_YEAR` in `wasm/src/lib.rs`); the CLI places none unless `--fauna-year N`. The page draws a cell's members as
   herds, and shows the walk across a cell edge between two frames (section 5.8).
 - **The contract** (`core/src/contract/`): what a cell shows; take, give, press; what stands on a cell. The natural world
@@ -237,7 +237,7 @@ Each law's known limits are in `docs/laws.md`. These touch the plan.
 
 A slot (`fauna::Fauna` in `life::Cell`; one writer, the cell's chunk; up to 8 a cell) holds its adults and young, each
 a real count, whole below `N_WHOLE` (64) by keyed draws; the mol of their fuel store and body matter, 64-bit; one heat
-(each slot at its own temperature); a running balance; 13 genes. Living mass is matter / (1 − `WET_TISSUE`); that
+(each slot at its own temperature); a running balance; 15 genes. Living mass is matter / (1 − `WET_TISSUE`); that
 liquid is not booked.
 
 | Gene | Sets | Its price |
@@ -252,7 +252,9 @@ liquid is not booked.
 | `REPAIR` | wear life | upkeep |
 | `ROAM` | how far its members can range in a month | the work of the walk; landing where there is no room |
 | `FAITH` | how much worthier than its own cell another must be for a member to leave it (its memory of its range) | a member that leaves for a poorer place than it left, and starves; 0 spreads a kind by diffusion into cells that cannot feed it |
-| `FORAGE`, `CROWD`, `WARM` | the weights of the forage it can reach, of the takers crowding a cell and of its warmth, in choosing where to walk | none of their own: the wrong weights send it where it starves, is crowded or freezes |
+| `FORAGE`, `CROWD`, `WARM` | the weights of the forage it can reach (plants and the prey it could take), of the takers crowding a cell and of its warmth, in choosing where to walk | none of their own: the wrong weights send it where it starves, is crowded or freezes |
+| `STRENGTH` | the heaviest prey a member subdues, a multiple of its own mass; 0 kills none | upkeep `c_strength` × `STRENGTH` (Elia 1992), paid by every member that holds it |
+| `FEAR` | the weight of the danger of a cell (the mass there of the takers that could take a member) in choosing where to walk; 0 ignores it | a prey kind that leaves the best forage for fear of predators that are not there; it pays the walk |
 
 "Warm or cold" is one axis: a cold-bodied kind is one whose `KEEP` is below its ground's temperature. Group size, prey
 by size, the place inside a cell and habits wait for F3; where a slot walks is F2.
@@ -304,37 +306,55 @@ built yet as a slow test; the fast tests are in `core/tests/fauna.rs`.
    cost of the animal's own activity beyond walking, the cost of its young (fault 4), and anything that holds a kind
    down (eaters of takers, disease, the share of the cover that is not food). Body matter that is neither burnt nor built
    fills the store (`Gut::store_matter`): the stores of the 60 kg, 400 kg and cold kinds are 0.6 to 0.8 full, those of
-   the 3 kg kind 0.2 and the 30 g kind's empty. The 60 kg and 400 kg kinds then crowd 14 to 51 times Damuth's line. A cap on what
-   a taker eats (satiety) did not bind; not built.
+   the 3 kg kind 0.2 and the 30 g kind's empty. The cap on what a taker eats (satiety, laws.md 3b) binds on the plant-eaters now that they burn the field rate: without it
+   the 60 kg and 400 kg kinds stand at 188 and 1.0 members a km² at year 30 (seed 1), with it at 9 and 0.2.
 3. **The 30 g kind digests under its need** (0.86 to 0.95 of it; 10 to 25% of its need goes unpaid, its store is empty). Its limit is its chewing: the `chew` row stands for a whole day's eating but is spent
    over the working half of the day (`busy`); it finds nothing for three months under snow; seeds are mostly walls.
    Chewing spread over the feeding hours made it live in a trial (not committed, not checked).
-4. **Births are still too many, by about 2 to 3 times.** They are paid from the surplus that is digested, fuel and body
+4. **Births are above the line, inside its doubt.** They are paid from the surplus that is digested, fuel and body
    matter (the share `YOUNG` of each), half the adults bear (`grow::MOTHERS`), and a young feeds itself at a quarter of
    its adult's mass (`CHILD`, 17 to 40% where real young are weaned, from memory), its mother paying all its growth
-   from nothing (laws.md 3b). From few members on rich ground the 3, 60 and 400 kg kinds grow 1.5, 0.94 and 0.51 a year
-   (the test); the line of the most, M^-0.26, is 0.75, 0.34 and 0.21 (Fenchel 1974; Hennemann 1983; the coefficient from
-   memory). Not built: young grow at their cap all the way up (West's law slows them near the adult's mass, so they
-   would mature later), a young dies only of hunger (no disease, no cold of its own).
+   from nothing (laws.md 3b). Young grow by West's law, slowed near the adult's mass, so they mature at about the real age.
+   From few members on rich ground the 3, 60 and 400 kg kinds grow 1.45, 0.74 and 0.52 a year (the test); the line of
+   the most, M^-0.26, is 0.75, 0.34 and 0.21 (Fenchel 1974; Hennemann 1983; the coefficient from memory). What is left
+   is the litter: 1/u³ = 2.8 young at a quarter of the adult's mass, with no time between conception and the newborn.
+   The weaned young of a mother weigh about 0.5 of her mass a year at 60 and 400 kg, close to real deer and cattle.
+   The coefficient of the line is unsure: r_max of about 0.025 M^-0.26 a day (M in g; Hennemann 1983, from memory) is
+   1.14, 0.52 and 0.32 a year for 3, 60 and 400 kg, and the model is 1.3 to 1.6 times that, inside what is known. No litter
+   rule is added. Not built: a young dies only of hunger or a mouth (no disease, no cold of its own). The 60 kg predator,
+   626 members at year 31 (seed 1), has 1,400 at year 32 and 1,900 at year 34.
 5. **No part below the ground is a refuge** from a mouth (a root-to-shoot share; the fire's `base_share` may serve).
 6. **Large kinds die out by chance** in cells of few members; the kernel is the way back. Measure times to extinction.
 7. **The slot rule selects between kinds; it never splits one** (a gene moves 0.063 steps a generation; the join is 2
    steps wide). A split needs a law of its own: a slot's spread of a gene, split where the two ends do better than the
    middle. F2 or later.
-8. **Every kind lives, far above Damuth's line** (seeds 1 and 2, size 32, year 120, with the walk): members a km²
-   against the line: the 400 kg kind 14 to 19 (1.07), the 60 kg kind 61 to 226 (4.4), the 3 kg kind 290 to 500 (42), the
-   30 g kind 4.5k to 15k (1.3k), the 2 kg cold kind 1.3k to 2.4k (57); the takers weigh 14,000 to 18,000 kg a km². A
-   member's balance in a month is 2 to 3.4 times its rest for the 60 kg and 400 kg kinds. Fix the rest of the eating
-   (fault 2), not the walk.
+8. **The plant-eaters stand above Damuth's line while their predators are away** (seeds 1 and 2, size 32, year 30,
+   before the predators): members a km² against the line: the 400 kg kind 0.2 and 0.1 (1.07), the 60 kg kind 9 and 6
+   (4.4), the 3 kg kind 1,150 and 480 (42), the 30 g kind 46 and 5,600 (1.3k), the 2 kg cold kind 10 and 6 (57). The
+   3 kg and 30 g kinds are limited by their chewing and gut (fault 3), not by the cap on what they eat.
 9. **The crowd is seen at the month's start**: many slots may choose the same rich cell in one month. `FAITH` (4 for
    every starting kind) is a first guess.
+10. **Predators die out in one seed, and the cold kind is eaten out** (F3, first part). Satiety (`satiety::most`),
+    concealment by cover (`take::visible`), births paid by the mother (fault 4), a `STRENGTH` range below 0 (laws.md 3b) and wear by the rest (`Body::wear`) and prey found only while they are out
+    (`take::scheme`, `Rate::out`) are built. Predators placed at year 30, seeds 1 and 2 at size 32: the 5 kg predator is
+    gone by year 50 in both (the 60 kg predator eats it: 2.8e4 of its 3.0e4 deaths in the first decade). The 60 kg
+    predator lives to year 120 in seed 1 (0.12 members a km²) and is gone by year 50 in seed 2. Its mass over its prey's
+    is 0.115 and 0.019 at year 40 (the line is 0.009; Carbone and Gittleman 2002), then 0.0015 to 0.06. The 30 g kind
+    lives in both seeds (5,600 and 9,300 a km² at year 120). The 2 kg cold kind is eaten out in the first decade of the
+    predators (98% of its deaths, 70 to 80% by the 5 kg predator) and is gone by year 36 in seed 2 and under 0.01 a km² in
+    seed 1. It is out 0.7 to 0.8 of its working time (the 30 g kind 0.99, the 3 kg kind 0.96, the 60 kg kind 0.5 to 0.8):
+    it is short of food like the others, so hiding while it rests cuts the hunters' finds by a quarter only. The 400 kg plant-eater stays at 0.2 to 7 a km². The predators eat the small
+    kinds out and then live on the rest (apparent competition, Holt 1977). The cold 2 kg kind lives 110 to 150 years by
+    wear (real 12; its low pace and its repair gene). Not built: the time a kill and its digestion take, births that
+    follow meals (sustained scope is about 7 times the basal rate, Peterson, Nagy and Diamond 1990), a mortality of the
+    young. Size 64 is not run since these changes. Genes that start on the edge of their range and so creep up from it (a walk clamped at its edge): the 30 g kind's `MASS` (-1.5) and the cold kind's `KEEP` (250 K) and `COAT` (0).
 
 ### 5.6 The stages after F1
 
 | Stage | Goal | Ends when |
 |---|---|---|
 | **F2. Movement** | members flow to the 8 neighbours by a spread and a pull by what they sense next door (forage, crowd, warmth, eaters), each weight a gene, paid by the walk; a meeting law for breeding | kinds sort by zone; the gain per member comes out nearly even between neighbours without being put in (the ideal free distribution is a check, never the rule); a wide ranger's mean latitude turns over the year |
-| **F3. Eaters and the web** | eaters of takers and of remains; group size (less risk each, Hamilton 1971; more fight for food); meetings by how two kinds' places overlap in a cell | eater mass grows as prey mass to about 0.75 (Hatton and others 2015); eaters and prey swing in some places; a kind dies out in a region and comes back from next door |
+| **F3. Eaters and the web** (first part built: eaters of takers, `STRENGTH`, laws.md 3b; see fault 10) | eaters of takers and of remains; group size (less risk each, Hamilton 1971; more fight for food); meetings by how two kinds' places overlap in a cell | eater mass grows as prey mass to about 0.75 (Hatton and others 2015); eaters and prey swing in some places; a kind dies out in a region and comes back from next door |
 | **F4. Animals on the page** | single animals and herds drawn from the field, on the ground their kind likes, each at a place seeded by (cell, slot, index), holding no state | the owner sees a herd at the 200 m view where its kind likes |
 | **F5. Habits** | first inherited weights over what is sensed (no hidden layer; all weights at zero is the null run); then learned habits as a field, passed to the young by a share that is a gene (Boyd and Richerson 1985) | a habit spreads faster than a gene, against the null run |
 | **P. People** | a design round with the owner first | a page of decisions before any code |
@@ -370,6 +390,14 @@ from a snapshot has no flows until the page steps a month; its walk shows as dea
 - **The new genes** (`ROAM`, `FORAGE`, `CROWD`, `WARM`, `FAITH`) are not sent; the animal drawn is picked by the
   genes it is sent today. `ROAM` could set the gait's pace (a wide ranger walks more), with care: the picture must
   follow the numbers.
+- **Hunters.** Two hunting kinds (5 kg and 60 kg, `STRENGTH` above 0) come `PREY_TAKERS_AFTER` years after the
+  plant-eaters. `STRENGTH` and `FEAR` are not sent in `tape::herds`, so the page draws a hunter by its other genes, as
+  a plant-eater of its size. It should send `STRENGTH` (a hunter is a kind of `STRENGTH` above 0) and pick a hunter's
+  form by it.
+- **Kills.** The members a hunter takes (deaths booked as `TAKEN`, per prey slot and hunter kind) are not sent. The page
+  could show a kill where a hunter's slot and its prey's share a cell, between two frames, from those counts only.
+- **Hiding and fear.** Prey are found less in dense low cover and keep away from cells of their hunters (`FEAR`); the
+  place inside a cell (5.6) should follow that: small prey stand in the cover, not in the open.
 
 ## 6. Laws kept for the animal field
 
@@ -382,7 +410,6 @@ breaking stress replace the old tuned `sweep`, `c_handle` and `take`; the growth
 |---|---|---|---|---|
 | Drag in liquid | J per kg per m = ½ ρ `DRAG` (wet L²) v² / (m `MUSCLE`) | `DRAG` 1.05, `MUSCLE` 0.25 | Hoerner 1965; Smith, Barclay and Loiselle 2005 | takers in water |
 | A held edge | each material's energy × min(1, e / l) where the edge is harder; the edge loses `abrade` × W / (`TABOR` σ) | `abrade` 1e-5, `TABOR` 3 | Atkins 2009; Tabor 1951; Archard 1953 | teeth, tools |
-| Strength | upkeep term `c_strength` × STRENGTH, 1.12e4 J/(kg^0.75 day) at `t_cat` | | Elia 1992 | fights, pulling |
 
 **The exact split and join of members** (`nodes::Lot`, `nodes::rejoin` at `16a774d`), for single agents:
 - A split takes the share f of the members and the share fa of the stores, heat and brood (fa > f where those who

@@ -245,7 +245,7 @@ pub fn table(w: &World, path: &str) -> Result<(), String> {
 
 /// The names of the genes in the takers' table (a column `gene_NAME` each): its genes in the order of `pcore::fauna` (`MASS` to
 /// `FAITH`).
-const GENE_COLUMNS: [&str; pcore::fauna::NG] = ["mass", "child", "young", "enzyme", "reach", "keep", "coat", "repair", "roam", "forage", "crowd", "warm", "faith"];
+const GENE_COLUMNS: [&str; pcore::fauna::NG] = ["mass", "child", "young", "enzyme", "reach", "keep", "coat", "repair", "roam", "forage", "crowd", "warm", "faith", "strength", "fear"];
 
 /// Write a table of the takers of `w` to `path` (CSV, one row a held slot): the cell, its centre and side in squares
 /// from the map's north-west corner, the slot, the starting kind it descends from, its adults, its young, its living

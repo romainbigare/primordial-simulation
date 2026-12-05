@@ -9,9 +9,11 @@
 use super::body::{body, Body};
 use super::grow::{grow, whole, Surplus};
 use super::hop::{self, Hops};
+use super::kill;
 use super::land::{disperse, send};
 use super::lodge::{lodge, merge_alike, Packet};
 use super::gut::{digest, Digested, Gut};
+use super::satiety;
 use super::thirst::{self, Thirst};
 use super::{mm, sub, take, way, Fauna, FS, GROUPS, KEEP, NF, N_WHOLE, REPAIR};
 use crate::contract;
@@ -49,21 +51,33 @@ fn cell(w: &World, d: &mut Chunk, (p, gut): (&Parts, &Gut), i: usize) {
         std::array::from_fn(|g| body(w, p, f, (g, &mm), t, (gut.per_wall(chem), remains, share)))
     };
     // A cell with no land offers no ground to search: its takers find nothing there and starve by the law of upkeep.
-    let layers = if area > 0.0 { take::layers(w, i, d.at(i)) } else { Vec::new() };
+    let layers = if area > 0.0 { take::layers(w, i, d.at(i), take::hunts(&d.at(i).fauna)) } else { Vec::new() };
     let reach = take::reachable(w, i, (p, gut), &layers, &bodies);
+    let most = satiety::most(w, (p, gut), &d.at(i).fauna, &bodies);
     let found = contract::liquid(w, d, i);
-    let mut plan = plan(w, p, (i, &bodies), (&layers, &reach), &found);
+    let mut plan = plan(w, p, (i, &bodies), (&layers, &reach, &most), &found);
     let hops: [Hops; FS] = std::array::from_fn(|x| {
         let f = &d.at(i).fauna;
         let body = if bodies[x].n > 0.0 { &bodies[x] } else { &bodies[FS + x] };
         if f.root[x] == NO_ROOT || body.n <= 0.0 || area <= 0.0 { Hops::default() } else { hop::plan(w, i, (&f.genes[x], f.root[x]), (body, f.living(&mm, x) / area)) }
     });
     // Their walks about the cells are paid as the walk to the liquid is: the work of every member over the distance it walks.
-    let walks_about: [f64; GROUPS] = std::array::from_fn(|g| bodies[g].n * hops[g % FS].walked);
+    let mut walks_about: [f64; GROUPS] = std::array::from_fn(|g| bodies[g].n * hops[g % FS].walked);
     (0..GROUPS).for_each(|g| plan.way[g] += walks_about[g] * bodies[g].per_m);
-    let (taken, searching) = take::scheme(&take::eaters(&bodies, &reach.share, &plan.work), &reach.forage(), area, days);
+    let (taken, searching) = take::scheme(&take::eaters(&bodies, &reach.share, (&plan.work, &most)), &reach.forage(), area, days);
     let walks: [f64; GROUPS] = std::array::from_fn(|g| bodies[g].walking * searching[g] / DAY);
-    let (took, heat) = take::bite(w, d, i, &layers, &taken);
+    let (mut took, mut heat) = take::bite(w, d, i, &layers, &taken);
+    // The prey they killed: its members leave, and what is left of their month is that of the members that live.
+    let alive = {
+        let (f, _, counts) = d.fauna_with(i);
+        kill::kills(w, i, f, (&layers, &taken), (&mut took, &mut heat), &mut counts.takers_died)
+    };
+    for g in 0..GROUPS {
+        bodies[g].n *= alive[g];
+        plan.way[g] *= alive[g];
+        plan.drink[g].1 *= alive[g];
+        walks_about[g] *= alive[g];
+    }
     // What each digests heats it by `feeding_heat` of the energy it digests (the heat increment of feeding).
     for (g, b) in bodies.iter_mut().enumerate().filter(|(_, b)| b.n > 0.0) {
         let part: [f64; NP] = std::array::from_fn(|q| took[g][p.sub[q]]);
@@ -76,6 +90,10 @@ fn cell(w: &World, d: &mut Chunk, (p, gut): (&Parts, &Gut), i: usize) {
     let drunk = shed.min(ground);
     let paid = contract::vapour(w, d, i, [drunk, (shed - drunk).min(found.soft)]);
     let mut b: Books<0> = Books::new(contract::air(w, d, i), []);
+    // What a group killed to the last member took after its kill (the prey it killed in the order of the kills) lies on the ground.
+    for g in (0..GROUPS).filter(|&g| bodies[g].n <= 0.0) {
+        took[g].iter().enumerate().for_each(|(k, m)| b.dead[k] += m);
+    }
     let (f, moves, counts) = d.fauna_with(i);
     counts.takers_moved[1] += (0..GROUPS).map(|g| walks_about[g] * bodies[g].m).sum::<f64>();
     let e = f.heat() + heat.iter().sum::<f64>() - paid;
@@ -138,10 +156,10 @@ struct Plan {
 /// liquid of it (`WET_TISSUE` of the living mass of the body matter), their need at that work (`Thirst`), their shares of
 /// the open liquid `found`, what they fetch by the way to the nearest open liquid of the rest (`way::fetch`), and the
 /// work each keeps (`thirst::work`).
-fn plan(w: &World, p: &Parts, (i, bodies): (usize, &[Body; GROUPS]), (layers, reach): (&[take::Found], &take::Reach), found: &contract::Liquid) -> Plan {
+fn plan(w: &World, p: &Parts, (i, bodies): (usize, &[Body; GROUPS]), (layers, reach, most): (&[take::Found], &take::Reach, &[f64; GROUPS]), found: &contract::Liquid) -> Plan {
     let (chem, dt) = (&w.chem, w.cfg.calendar().month as f64);
     let (lv, liquid_mm, days) = (chem.subs[p.liquid].lv, chem.subs[p.liquid].molar_mass, dt / DAY);
-    let (full, searching) = take::scheme(&take::eaters(bodies, &reach.share, &[1.0; GROUPS]), &reach.forage(), contract::land(w, i), days);
+    let (full, searching) = take::scheme(&take::eaters(bodies, &reach.share, (&[1.0; GROUPS], most)), &reach.forage(), contract::land(w, i), days);
     let matter = chem.subs[p.sub[MATTER]].molar_mass;
     let wet: Vec<f64> = layers.iter().map(|f| f.shown.mol[p.sub[MATTER]] * matter / f.shown.kg * WET_TISSUE / (1.0 - WET_TISSUE) / liquid_mm).collect();
     let walks: [f64; GROUPS] = std::array::from_fn(|x| bodies[x].walking * searching[x] / DAY);
@@ -168,7 +186,7 @@ fn settle(w: &World, (p, gut): (&Parts, &Gut), (f, g, b): (&mut Fauna, usize, &B
     let part: [f64; NP] = std::array::from_fn(|q| took[p.sub[q]]);
     let kept = digest(chem, (p, gut), (f, g), (part, b.gut * b.n * dt, liquid), burnt * b.n * dt, books);
     let frozen = ph.frozen((chem.subs[p.liquid].melt, ph.harden), b.tb, b.pace.min(1.0));
-    let worn = one_minus_exp(b.wear(ph, f.genes[g % FS][REPAIR], burnt, dt));
+    let worn = one_minus_exp(b.wear(ph, f.genes[g % FS][REPAIR], dt));
     let causes = [(kept.unpaid, SPENT), (worn, AGE), (frozen, PHASE), (lack, LACK)];
     let dead = die(f, (g, &sub), causes.map(|c| c.0), r, books);
     // The dead shared by the causes as they combine, each on what the one before left.

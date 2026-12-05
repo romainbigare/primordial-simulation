@@ -248,6 +248,11 @@ pub struct Physics {
     /// The force a taker's jaw closes with at 1 kg living, N, and the power of its living mass it grows as
     pub jaw: f64,
     pub jaw_exp: f64,
+    /// Upkeep of the strength of a taker (its `STRENGTH` gene of 1), J per kg^`upkeep_exp` per day at `t_cat`
+    pub c_strength: f64,
+    /// The ground a taker of 1 kg living searches for prey a s, m², and the power of its living mass it grows as
+    pub c_hunt: f64,
+    pub hunt_exp: f64,
     /// The time a taker takes to clip one bite, s, whatever its size
     pub bite_time: f64,
     /// The breadth of a taker's bite at 1 kg living, m, and the power of its living mass it grows as; its bite's area is
@@ -425,6 +430,9 @@ impl Default for Physics {
             litter_k: 0.06,
             jaw: 50.9,
             jaw_exp: 0.43,
+            c_strength: 1.12e4,
+            c_hunt: 1.7,
+            hunt_exp: 0.68,
             bite_time: 0.9,
             bite_breadth: 8.6e-3,
             bite_exp: 0.36,

@@ -1281,8 +1281,8 @@ light) shades (1.4) and holds the ground (1.3).
 ## 3b. Life: the takers, as a field
 `core/src/fauna/`. A cell holds up to `fauna::FS` slots (`Fauna`, `life::Cell::fauna`), each one kind in two groups,
 adults and young: per group a real count of members (whole below `N_WHOLE`) and the mol of stored fuel (5) and body
-matter (10); per slot its heat, its balance (`Fauna::net`), 13 genes (`fauna::MASS`, `CHILD`, `YOUNG`, `ENZYME`,
-`REACH`, `KEEP`, `COAT`, `REPAIR`, `ROAM`, `FORAGE`, `CROWD`, `WARM`, `FAITH`; `fauna::RANGE`) and its starting kind. Living mass is body matter / (1 −
+matter (10); per slot its heat, its balance (`Fauna::net`), 15 genes (`fauna::MASS`, `CHILD`, `YOUNG`, `ENZYME`,
+`REACH`, `KEEP`, `COAT`, `REPAIR`, `ROAM`, `FORAGE`, `CROWD`, `WARM`, `FAITH`, `STRENGTH`, `FEAR`; `fauna::RANGE`) and its starting kind. Living mass is body matter / (1 −
 `WET_TISSUE`); that liquid is not booked. They are part of the cell's life node (one writer: the chunk), reach the land
 only through the contract (0; `cli/tests/sides.rs`) and book as the life (`life::Books`, `life::book`). They live on
 its land (`contract::land`); where it goes under they find nothing and starve.
@@ -1293,8 +1293,9 @@ its own mass):
   else at the ground's temperature. Upkeep, gut and growth run at its burning's pace there over that at `t_cat`
   (Gillooly et al. 2001); work (walking, chewing, clipping) at the pace over that at `WORK_T`, at most 1, the
   temperature its rates were measured at (Bennett 1980, 1990).
-- **Upkeep at rest**: (`c_basal` + `c_muscle`) m^`upkeep_exp` a day × pace × repair factor (Kleiber 1932; Elia 1992),
-  plus `c_capacity` of the fuel its gut's capacity (`ENZYME`) could free.
+- **Upkeep at rest**: (`c_basal` + `c_muscle` + `c_strength` max(`STRENGTH`, 0)) m^`upkeep_exp` a day × pace × repair factor
+  (Kleiber 1932; Elia 1992), plus `c_capacity` of the fuel its gut's capacity (`ENZYME`) could free. Strength is paid by
+  every member that holds it, whether or not it kills.
 - **Field activity** (`body::field_activity`): a body that holds its heat above its ground burns, free-living, the field
   metabolic rate of mammals, `c_field` m^`field_exp` a day at `WORK_T` (Nagy, Girard and Brown 1999), at its work's pace
   (the pace at its body's temperature over that at `WORK_T`, at most 1): 2.4 to 2.9 times Kleiber's rest. Its rest is not
@@ -1336,6 +1337,35 @@ its own mass):
   leaves are plentiful, and takes it once they are not. In `take::SUBSTEPS` steps each layer falls by S
   (1 − e^(−k Δ)), k = Σ n I / S, at midpoint rates: never overdrawn, shared by rate. Then one bite of each layer for all
   (`take::bite`, `contract::take`).
+- **Prey and the kill** (`take::layers`, `take::visible`, `kill::kills`): where a cell holds a taker of `STRENGTH` over 0,
+  each group of its takers is one more layer beside the cover's: its stock the members' body matter and store, its
+  energy that of fuel and body matter, its break that of body matter as living tissue (`life::breaking`). A member
+  subdues a prey member of up to max(`STRENGTH`, 0) m kg (a `STRENGTH` at or below 0 is none; its range runs to -1, so its mutation walks unbiased about a plant-eater's start of -0.5 instead of creeping up from a floor at 0; Carbone and others 1999), none of its own starting kind, and meets it
+  over c_hunt m^`hunt_exp` m² a s at its pace of work (Pawar, Dell and Savage 2012): a strip 2 d wide at its speed v, so it
+  sees d = `Body::hunt` / (2 v) m in the open. The cover hides prey: a line of sight of length x through capture area
+  a per m³ stays clear with the chance e^(−a x) (Beer's law, the cover's own light law, `cover::canopy`), a the capture
+  area of the cover between the ground (over the snow) and the height of a member, its length (m / `rho_body`)^(1/3), over
+  that height (`contract::leafage`, each slot's capture area spread over its crown, `contract::reached`). The width a hunter
+  detects at is the integral of that over its sight, (1 − e^(−a d)) / a, of d in the open: its search of the layer is cut by
+  that share over d. On bare ground nothing changes; in dense low cover a small prey is hard to find and one standing above
+  it is not. A walk senses the same cut. Prey are found only while they are out: a layer of prey is met at that rate over the
+  share of their working time its members are out, searching and handling (`take::scheme`, `Rate::out`: the share of
+  its day an eater eats, so a member that digests only a part of what it could, its most, is out that part; the one the
+  step before, all of it at the first), a resting member in its shelter being hard to find and the risk of a prey growing
+  with its activity (Lima and Dill 1990; Werner and Anholt 1993); hunters and prey work in the same part of the day. A
+  prey that needs little food is hard to find; one that must search the whole of its working time is as open as before.
+  The scheme's share f of a group's stock is f of its members: a kill takes whole
+  members (a binomial draw below `N_WHOLE`), each with its share of the group's amounts, heat and what it ate in the month,
+  all given to the eaters as what they took; the dead are counted as `TAKEN` and the books are kept on the same node.
+- **Satiety** (`satiety::most`, `take::scheme`; chemostatic regulation: Conrad 1964; Mertens 1987; Illius and Gordon
+  1991): a member digests no more in a day than its body can use: what it burns at full work (`Body::heat`: its rest, its
+  walk over its working time and the heat of its coat, with the heat of digesting it all, `feeding_heat`), what it builds
+  at the most its body can (`grow::builds`: a young member at its cap of growth less the share it holds back near its adult size, an adult at the share of its cap that
+  bears newborns, with their unborn, and the work of building each kg, `c_copy`), and the room left in its store under `store_most`, over the month. An eater whose
+  intake (Σ I_l e_l, e_l the energy a kg of layer l digests for its gut, walls as far as it splits them) would pass
+  that eats and searches only the share of its day that digests it. So the other eaters of a layer find what one leaves,
+  a layer is taken only as far as it is eaten, and prey is killed only for what is eaten: a taker with a full store takes
+  what it burns and builds, not what it meets (Holling 1959's satiation, a predator that stops when full).
 - **Heat**: held above its ground it loses g (T_b − t), g = `meeh` m^(2/3) / (`r_air` + `COAT` `r_coat`) (Meeh 1879;
   Scholander et al. 1950). It makes its rest and its walk (`c_move` (m / `move_ref`)^`move_exp` J per kg and m; Taylor et
   al. 1982); where that is less than its loss it burns more, where more the excess leaves as vapour. At its ground's
@@ -1359,7 +1389,8 @@ its own mass):
   (reaction 7, minerals to the ground), then its store, each within `Books::room`. Unburnt fuel goes to store; unsplit
   walls and other solids to the ground; unburnt matter to growth.
 - **Deaths** (`month::settle`, `month::die`), each on what the one before left: unpaid (`SPENT`); 1 − e^(−wear) (`AGE`),
-  wear the energy burnt per kg over `e_life` × 10^`REPAIR`; frozen (`Physics::frozen`, the key liquid's melting point
+  wear the energy its body spends at rest (`Body::rest`: Kleiber's law at its pace, its gut and its repair) per kg over
+  `e_life` × 10^`REPAIR` (Rubner 1908), not what its work and walking burn beyond it; frozen (`Physics::frozen`, the key liquid's melting point
   lowered by `harden` (1 − min(1, pace)), `PHASE`); thirst (`LACK`). Below `N_WHOLE` the dead are a binomial draw and a
   count becomes whole by a draw that keeps its mean (`grow::whole`). Their matter and store go to the ground.
 - **Growth and births** (`fauna::grow`). What a slot digests beyond its need builds young whatever its form: the pot's
@@ -1368,7 +1399,10 @@ its own mass):
   `c_copy` a kg of body matter built by burning the pot's fuel first, then body matter (`Gut::burn_matter`, the burning
   the gut runs for upkeep); the body is made of the matter left. A member builds at most Kleiber's rest over
   `Parts::living_cost` (`grow::cap`; West, Brown and Enquist 2001; Gillooly et al. 2002).
-  - Young grow at their cap; the share that crosses the adult mass joins the adults (von Foerster's flux, masses even in
+  - Young grow at their cap less the share they hold back as they near the adult's mass, 1 − (m / M)^(1/4): dm/dt =
+    a m^(3/4)(1 − (m / M)^(1/4)) (`grow::growing`; West, Brown and Enquist 2001), so a young takes about two litter
+    intervals to reach nine tenths of the adult's mass (about 0.8, 1.7 and 2.7 years for 3, 60 and 400 kg, real first
+    births at about 0.7, 1.7 and 3 years, from memory); the share that crosses the adult mass joins the adults (von Foerster's flux, masses even in
     log between the newborn's, `CHILD` of the adult's, and the adult's: min(1, Δln m / ln(M / m0))).
   - Adults bear newborns of `CHILD` of their mass: young that feed themselves, so `CHILD` is the share of the adult's
     mass real young are weaned at, 17 to 40% (its range; from memory), and the mother pays for all their growth from
@@ -1395,19 +1429,23 @@ its own mass):
   stays with the weight e^(s_a) and steps to neighbour k with A_k e^(s_k), A_k = exp(−d² / (2 σ²)), d the distance
   between the cells' centres and σ = 10^`ROAM` / √`HOPS` (so the month's spread, 10^`ROAM` m, does not depend on the
   hops; `ROAM` is how far a member can range, not a drift of its home). The worth of a cell is s = `FORAGE` ln (F +
-  `FORAGE_LEAST`) + `CROWD` ln C + `WARM` T / `WARM_STEP`, plus `FAITH` for the cell the member began the
+  `FORAGE_LEAST`) + `CROWD` ln C + `WARM` T / `WARM_STEP` − `FEAR` ln (1 + D / `DANGER_REF`), plus `FAITH` for the cell the member began the
   month in, at every hop (its memory of its range: a member's wanderings return to it, and it leaves for a cell only that
   much worthier than its own, Fagan et al. 2013; `FAITH` 0 is a walk with no range): F the forage the slot's body reaches
-  there (`take::Fodder::reached`: its band, floor over the snow and jaw, the same as in its own cell, kg a m² of land), C
+  there (`take::Fodder::reached`: its band, floor over the snow and jaw, the same as in its own cell, and the prey it could
+  take: kg a m² of land), C
   the takers' living mass a m² of land there; in a cell but the one the member began in, C also holds its own slot's
   (a member that walks takes its kind's crowding with it: how many would share the cell, not a rule of the ideal free
-  distribution), T its ground's temperature. A cell
+  distribution), T its ground's temperature, D the living mass a m² of land there of the groups of takers that could take
+  the member (those with `STRENGTH` times their member mass at least its member mass, of another starting kind: the
+  landscape of fear, Laundré and others 2010; `FEAR` 0 does not care). A cell
   with no land, or where the kind would find no room (`lodge::seat`), has no weight. The share of members in each cell
   is carried through the hops on the cells reached; a hop whose weight for its length is under `STEP_CUT` is not tried,
   so a slot none of whose first steps is tried (a small kind) stays, at no cost. A share under `SHARE_LEAST` stays, and so does a
   whole slot when `HOPS` times the most that can leave in the first hop, Σ_k A_k e^(s_k − s_a), is under it (the chain is
   not run: with `FAITH` most slots stay). All is seen as the month started, in a table made once before the cells' month
-  (`fauna::sense`: per cell the takers' mass and the slots as the slot rule reads them, and the cover's layers as
+  (`fauna::sense`: per cell the takers' mass, its groups that take prey with the heaviest prey a member of each subdues
+  and its mass a m² (`Threat`), and the slots as the slot rule reads them, and the cover's layers as
   `take::Fodder` for the cells a slot that walks can reach in `HOPS` links; the ground's temperature, snow and land are
   read where they are), so a slot sees its neighbours though chunks cannot read each other's cells. The
   walk is work: `c_move` (m / `move_ref`)^`move_exp` J per kg and m over the distance each member hops in all, paid with the walk to the liquid
@@ -1602,8 +1640,11 @@ never read a kind.
   ground (`WET_TREE`), woody cover of dry ground holding 23 (`DRY_WOODY`), tall fast cover with a large seed share holding
   24 (`TALL_FAST`). `--spray` rounds of mutation (`Seeding`); `FIXERS` of the cells carry the fixing gene at `FIX_GENE`
   (`--fixers`).
-- **Takers**, only with `--fauna-year` (none by default, none on the page): the five `worldgen::life::TAKER_KINDS` (30
-  g, 3 kg, 60 kg and 400 kg kinds that keep a mammal's heat, and a 2 kg kind that keeps none) on every open land cell,
-  all adults, at `START_SHARE` of Damuth's line of members per area against mass (Damuth 1981), whole below `N_WHOLE` by
-  a keyed draw, with `START_STORE` of their living mass as fuel, at body temperature, from the outside node
+- **Takers**, only with `--fauna-year` (none by default, none on the page): the seven `worldgen::life::TAKER_KINDS`.
+  The five that take no prey (30 g, 3 kg, 60 kg and 400 kg kinds that keep a mammal's heat, and a 2 kg kind that keeps
+  none) are placed in the takers' year on every open land cell, all adults, at `START_SHARE` of Damuth's line of members
+  per area against mass (Damuth 1981); the two that take prey (5 kg and 60 kg, strengths 1 and 1.5) `PREY_TAKERS_AFTER`
+  years after it, on every cell whose takers have mass, at `START_SHARE` of `PREDATOR_LINE` of that mass (about 90 kg of
+  carnivore to 10,000 kg of prey, Carbone and Gittleman 2002); whole below `N_WHOLE` by a keyed draw, with `START_STORE`
+  of their living mass as fuel, at body temperature, from the outside node
   (`worldgen::life::place_takers`, `fauna::place`, `contract::placed`).

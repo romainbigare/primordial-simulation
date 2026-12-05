@@ -25,9 +25,9 @@ const LIFE_YEAR: u64 = 2;
 /// Rounds of mutation given to the founders: the default of `ew run`.
 const SPRAY_ROUNDS: u32 = 20;
 
-/// The year the live island's starting kinds of takers are placed: 50 years after the first life, when the cover
-/// stands over most of the land it will hold (a start's choice, as `ew run --fauna-year`).
-const TAKERS_YEAR: u64 = LIFE_YEAR + 50;
+/// The year the live island's starting kinds of takers are placed: 8 years after the first life, so a visitor sees
+/// them early, while the cover still spreads (a start's choice, as `ew run --fauna-year`).
+const TAKERS_YEAR: u64 = LIFE_YEAR + 8;
 
 /// A channel's width goes as its discharge to the power `channel_width_exp` (about 1/2): the page is sent the samples'
 /// discharge again once one has changed by more than this share since it was last sent, a change of its width of
