@@ -133,12 +133,14 @@ fn scene_quad(i: u32, foot: vec2f, p: Placed, cell: Cell) -> Walking {
 
 // The scene of the kill whose two animals are instances `2 k` (its prey) and `2 k + 1` (its hunter). Both stand as the per-pixel draw
 // has them until the scene's moments (`kill_times`); then, along the way the prey runs (a direction of its own draw):
-//  - the hunter walks from its place to `KILL_CLOSE` of its lengths behind the prey, on the side the prey runs from;
+//  - the hunter walks in from `KILL_START_LENGTHS` of its lengths behind the prey (on the side the prey runs from) to `KILL_CLOSE` of its lengths behind it;
 //  - the prey runs `KILL_RUN_LENGTHS` of its lengths away, the hunter at its heels, and is taken (it is drawn no more);
 //  - the hunter stands where it fell, eating (the grazing pose where its animal has one, else standing), then walks back to its place.
 // What begins and ends each way is eased as a walker's is (`walk_along`), and each starts from the place the per-pixel draw has the
 // animal at, so nothing jumps.
 const KILL_RUN_LENGTHS = 5.0;
+// How far behind the prey the hunter starts its walk in, in its own lengths.
+const KILL_START_LENGTHS = 6.0;
 const KILL_CLOSE = 3.0;
 const KILL_CONTACT = 0.6;
 fn kill_scene(i: u32, n: u32) -> Walking {
@@ -172,12 +174,13 @@ fn kill_scene(i: u32, n: u32) -> Walking {
   var heading = away;
   var cell = rest;
   if (u < t.run) {
-    // It walks to the prey's heels.
+    // It walks in from `KILL_START_LENGTHS` of its lengths behind the prey (the way from its herd's place is not drawn), to the prey's heels.
+    let begin = prey.live - away * KILL_START_LENGTHS * lh;
     let close = prey.live - away * KILL_CLOSE * lh;
     let along = walk_along((u - t.start) / (t.run - t.start));
-    foot = mix(hunter.live, close, along.x);
-    heading = normalize(close - hunter.live + vec2f(1e-6));
-    steps += along.x * length(close - hunter.live) / (STRIDE * lh);
+    foot = mix(begin, close, along.x);
+    heading = normalize(close - begin + vec2f(1e-6));
+    steps += along.x * length(close - begin) / (STRIDE * lh);
     pace = along.y;
     cell = scene_cell(hunter.m, pace, steps, heading, rest);
   } else if (u < t.taken) {
