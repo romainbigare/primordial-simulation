@@ -3,7 +3,10 @@
 // `home_try`), so the tool works it out here from the same hashes, without the GPU: the home of a herd is in its site cell, to within the
 // drift the world's time gives it (`SITE_DRIFT`).
 import { readFileSync } from 'node:fs';
-import { ROOT } from './page.mjs';
+import * as P from './page.mjs';
+import { blobs } from './lab.mjs';
+
+const { ROOT } = P;
 
 /** The sites on a square's side (herds.ts `SITES_SIDE`), the slots of a square, the share of a site cell a herd's home lies from its
  * middle at most (`SITE_JITTER`) and the share it drifts (`SITE_DRIFT`). */
@@ -58,4 +61,47 @@ export async function killsOf(page) {
     return { ...k, preyAt: prey, hunterAt: hunter, preyKind: `${names[k.prey.first]} ${kg(k.prey.len).toFixed(1)} kg`, hunterKind: `${names[k.hunter.first]} ${kg(k.hunter.len).toFixed(1)} kg`,
       apart: Math.hypot(prey[0] - hunter[0], prey[1] - hunter[1]) * k.cellM };
   }).sort((a, b) => a.apart - b.apart);
+}
+
+/** The longest wait for one picture of a view to be whole, ms (a view full of animals in software). */
+const SETTLE_MS = 900000;
+
+/** The picture of the view at (x, y) squares, `mpp` m a css px, at share `share` of the gap (PNG bytes). */
+export async function take(page, [x, y], mpp, share) {
+  await P.look(page, { x, y, mpp, share });
+  await P.settle(page, SETTLE_MS);
+  return (await P.shot(page)).png;
+}
+
+/** What `run` gives with one thing of the page left out: `what` is 'animals' (the animals' layer draws none) or 'kills' (the table holds no
+ * kill, so every animal is drawn as the herd has it). */
+export async function without(page, what, run) {
+  await page.evaluate(what => { const e = window.__ew, c = e.creatures; if (what === 'animals') { e.__land = c.land; c.land = null; } else { e.__kills = c.table.kills; c.table.kills = new Map(); } e.map.invalidate(); }, what);
+  try { return await run(); } finally {
+    await page.evaluate(what => { const e = window.__ew, c = e.creatures; if (what === 'animals') c.land = e.__land; else c.table.kills = e.__kills; e.map.invalidate(); }, what);
+  }
+}
+
+/** The three pictures of a view: as it is (`png`), with no animal drawn (`bare`), and with the kills left out (`plain`): what `png` draws that
+ * `plain` does not is the scene of a kill, and what it draws that `bare` does not is the animals. */
+export async function trio(page, at, mpp, share) {
+  const png = await take(page, at, mpp, share);
+  return { png, bare: await without(page, 'animals', () => take(page, at, mpp, share)), plain: await without(page, 'kills', () => take(page, at, mpp, share)) };
+}
+
+/** The shares of the gap at which a kill's scene is looked for: after the prey is taken and before the hunter leaves, over the earliest and
+ * the latest the moments fall (lib/herd_marks.wgsl `kill_times`) the hunter is at the heels, eating or walking away. */
+const LOOK_SHARES = [0.45, 0.55, 0.65];
+
+/** Where the scene of kill `k` stands, in squares, and how many pixels it draws there: the kill's camera (the prey's herd's home) moved to the
+ * middle of the largest blob the scene draws at `LOOK_SHARES` (`blobs`); null where it draws none in the view (trees hide it, or it lies
+ * outside). */
+export async function locate(page, lab, k, mpp) {
+  const width = await page.evaluate(() => document.getElementById('cv').clientWidth);
+  let best = null;
+  for (const share of LOOK_SHARES) {
+    const t = await trio(page, k.preyAt, mpp, share), [b] = await blobs(lab, t.png, t.plain, t.bare);
+    if (b && (!best || b.n > best.n)) best = { n: b.n, at: k.preyAt.map((v, i) => v + ((i ? b.y : b.x) - width / 2) * mpp / k.cellM) };
+  }
+  return best;
 }

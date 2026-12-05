@@ -8,7 +8,7 @@ import { worlds, dates } from './worlds.mjs';
 import { maskShaders } from './mask.mjs';
 import { PASSES, costShaders, counts } from './cost.mjs';
 import { kinds, marks, persist } from './read.mjs';
-import { killsOf } from './kills.mjs';
+import { killsOf, locate, trio } from './kills.mjs';
 
 const SCENES = JSON.parse(readFileSync(new URL('./scenes.json', import.meta.url), 'utf8'));
 /** The map's side by default, css pixels: small, as a picture is drawn in software here. */
@@ -301,14 +301,9 @@ const KILL_TABLE_MS = 300000;
 const KILL_SETTLE_MS = 900000;
 /** The share of a view's pixels the animals must change for the view to show them (%). */
 const KILL_SHOWN = 0.02;
+/** The share of the gap a hunter is looked at over its prey: it is eating, in every kill's scene. */
+const KILL_EATING = 0.55;
 const KILL_FRAMES = 25, KILL_FILM = [0, 0.96], KILL_MONTHS_MOST = 6;
-
-/** Of the herds `seen` ({ role, share, k }), the kill to film: of those whose prey the animals show in, the one whose hunter stands nearest
- * to it (the hunter walks into the view the sooner); else the one whose prey shows most. */
-function pickKill(seen) {
-  const preys = seen.filter(v => v.role === 'prey'), shown = preys.filter(v => v.share >= KILL_SHOWN);
-  return shown.length ? shown.reduce((a, c) => (c.k.apart < a.k.apart ? c : a)).k : preys.reduce((a, c) => (c.share > a.share ? c : a)).k;
-}
 
 /** `kills OUT [--frames 25]`: on the hunters world, the animals of the kills of one month. `OUT/hunters_0.1.png`: a small and a large hunter and
  * a small and a large plant-eater side by side at 0.1 m/px; `OUT/kill_0.1.gif` and `OUT/kill_1m.gif`: one kill, the camera still, `--frames`
@@ -328,38 +323,34 @@ async function kills(out) {
   }
   if (!list.length) throw new Error(`no kill on the page in ${KILL_MONTHS_MOST} months`);
   say(`${list.length} kills on the page; nearest: ${list[0].hunterKind} -> ${list[0].preyKind}, ${list[0].apart.toFixed(0)} m apart`);
-  const shotAt = async (x, y, mpp, share) => { await P.look(page, { x, y, mpp, share }); await P.settle(page, KILL_SETTLE_MS); return (await P.shot(page)).png; };
-  // How much of a view the animals draw (% of its pixels, at share 0, the view without them drawn against it): a herd under trees or far from
-  // its home as the tool works it out draws none, and a picture of none proves nothing.
-  const bare = async fn => { await page.evaluate(() => { const c = window.__ew.creatures; window.__ew.__land = c.land; c.land = null; window.__ew.map.invalidate(); }); try { return await fn(); } finally { await page.evaluate(() => { window.__ew.creatures.land = window.__ew.__land; window.__ew.map.invalidate(); }); } };
-  const shown = async ([x, y]) => { const png = await shotAt(x, y, 0.1, 0); return { png, share: await changedShare(s.lab, png, await bare(() => shotAt(x, y, 0.1, 0))) }; };
-  const seen = [];
-  for (const k of list) for (const role of ['hunter', 'prey']) seen.push({ k, role, kind: k[`${role}Kind`], len: k[role].len, ...(await shown(k[`${role}At`])) });
-  say(seen.map(v => `${v.role} ${v.kind}: ${v.share}% of pixels`).join('\n'));
-  // The kinds side by side: the smallest and largest hunter and plant-eater among the herds the animals show in.
-  const pick = (role, more) => { const all = seen.filter(v => v.role === role), shows = all.filter(v => v.share >= KILL_SHOWN), from = shows.length ? shows : all; return from.reduce((a, c) => ((c.len > a.len) === more && c.len !== a.len ? c : a)); };
-  const items = [['hunter', false], ['hunter', true], ['prey', false], ['prey', true]].map(([role, more]) => { const v = pick(role, more); return { label: `${role === 'hunter' ? 'hunter' : 'plant-eater'}: ${v.kind}`, png: v.png }; });
+  // The scene of each kill: where it stands (its animals are drawn nowhere else), or none where the trees hide it.
+  const where = new Map();
+  for (const k of list) where.set(k, await locate(page, s.lab, k, 0.1));
+  say(list.map(k => `${k.hunterKind} hunts ${k.preyKind}: ${k.apart.toFixed(0)} m apart, scene ${where.get(k) ? `found, ${where.get(k).n} px` : 'not seen'}`).join('\n'));
+  const found = list.filter(k => where.get(k));
+  if (!found.length) throw new Error('the scene of no kill shows in its view');
+  // The kinds side by side: the smallest and largest hunter (at the scene of its kill, as it stands over the prey) and plant-eater (in its herd).
+  const by = (kinds, more) => kinds.reduce((a, c) => ((c.len > a.len) === more && c.len !== a.len ? c : a));
+  const hunters = found.map(k => ({ k, len: k.hunter.len })), preys = [];
+  for (const k of list) {
+    const t = await trio(page, k.preyAt, 0.1, 0);
+    preys.push({ k, len: k.prey.len, png: t.png, share: await changedShare(s.lab, t.png, t.bare) });
+  }
+  const shows = preys.filter(v => v.share >= KILL_SHOWN), prey = shows.length ? shows : preys, items = [];
+  for (const more of [false, true]) { const { k } = by(hunters, more); items.push({ label: `hunter: ${k.hunterKind}`, png: (await trio(page, where.get(k).at, 0.1, KILL_EATING)).png }); }
+  for (const more of [false, true]) { const v = by(prey, more); items.push({ label: `plant-eater: ${v.k.preyKind}`, png: v.png }); }
   writeFileSync(join(out, 'hunters_0.1.png'), await sheet(s.lab, items, 4));
-  // The film of the kill `pickKill` finds: the camera on the prey (0.1 m/px) or the middle of the two (1 m/px).
-  const k = pickKill(seen), cams = { '0.1': [0.1, k.preyAt], '1m': [1, [(k.preyAt[0] + k.hunterAt[0]) / 2, (k.preyAt[1] + k.hunterAt[1]) / 2]] };
+  // The film of the kill whose scene draws most pixels (the least hidden by trees): the camera on its scene (0.1 m/px) or the middle of the scene and the hunter's home (1 m/px).
+  const k = found.reduce((a, c) => (where.get(c).n > where.get(a).n ? c : a)), site = where.get(k).at, mid = [(site[0] + k.hunterAt[0]) / 2, (site[1] + k.hunterAt[1]) / 2];
   say(`the film: ${k.hunterKind} hunts ${k.preyKind}, ${k.apart.toFixed(0)} m apart`);
-  for (const [name, [mpp, [x, y]]] of Object.entries(cams)) {
+  for (const [name, mpp, camera] of [['0.1', 0.1, site], ['1m', 1, mid]]) {
     const files = [];
     for (let i = 0; i < n; i++) {
-      const share = KILL_FILM[0] + (KILL_FILM[1] - KILL_FILM[0]) * i / (n - 1);
-      const png = await shotAt(x, y, mpp, share);
-      await page.evaluate(() => { const c = window.__ew.creatures; window.__ew.__land = c.land; c.land = null; window.__ew.map.invalidate(); });
-      const base = await shotAt(x, y, mpp, share);
-      await page.evaluate(() => { window.__ew.creatures.land = window.__ew.__land; window.__ew.map.invalidate(); });
-      // The same view with the kills out of the table: what the png draws that this does not is the scene of the kill, the hunter and its prey.
-      await page.evaluate(() => { const t = window.__ew.creatures.table; window.__ew.__kills = t.kills; t.kills = new Map(); window.__ew.map.invalidate(); });
-      const plain = await shotAt(x, y, mpp, share);
-      await page.evaluate(() => { window.__ew.creatures.table.kills = window.__ew.__kills; window.__ew.map.invalidate(); });
-      const marked = await ring(s.lab, png, await blobs(s.lab, png, plain, base));
-      const alone = await changed(s.lab, png, base);
+      const share = KILL_FILM[0] + (KILL_FILM[1] - KILL_FILM[0]) * i / (n - 1), t = await trio(page, camera, mpp, share);
+      const marked = await ring(s.lab, t.png, await blobs(s.lab, t.png, t.plain, t.bare));
       const file = join(out, 'frames', `kill_${name}_${String(i).padStart(2, '0')}.png`);
       mkdirSync(join(out, 'frames'), { recursive: true });
-      writeFileSync(file, await sheet(s.lab, [{ label: `${k.hunterKind} hunts ${k.preyKind}, ${mpp} m/px, share ${share.toFixed(2)}, rings: the kill's animals`, png: marked }, { label: `animals only, ${(await changedShare(s.lab, png, base))}% of pixels`, png: alone }], 1));
+      writeFileSync(file, await sheet(s.lab, [{ label: `${k.hunterKind} hunts ${k.preyKind}, ${mpp} m/px, share ${share.toFixed(2)}, rings: the kill's animals`, png: marked }, { label: `animals only, ${await changedShare(s.lab, t.png, t.bare)}% of pixels`, png: await changed(s.lab, t.png, t.bare) }], 1));
       files.push(file);
     }
     const dt = 0.2, list2 = join(out, `kill_${name}.txt`);
@@ -372,12 +363,13 @@ async function kills(out) {
     const e = window.__ew, N = 20; const t = []; for (let i = 0; i < N; i++) { e.map.invalidate(); const a = performance.now(); await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r))); t.push(performance.now() - a); }
     t.sort((a, b) => a - b); return t[N >> 1];
   });
-  await P.look(page, { x: k.preyAt[0], y: k.preyAt[1], mpp: 0.1, share: 0.5 });
+  await P.look(page, { x: site[0], y: site[1], mpp: 0.1, share: KILL_EATING });
   const withKills = await cost();
   await page.evaluate(() => { const t = window.__ew.creatures.table; window.__ew.__kills = t.kills; t.kills = new Map(); });
   const without = await cost();
   say(`ms a frame, median of 20: ${withKills.toFixed(0)} with kills on screen, ${without.toFixed(0)} without (software GL)`);
   say(`${page.errors.length} page errors; ${secs(t0)}; ${out}`);
+  for (const e of new Set(page.errors)) say(`  ${e.slice(0, 200)}`);
   await s.stop();
 }
 
