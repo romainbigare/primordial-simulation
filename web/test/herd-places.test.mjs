@@ -35,12 +35,12 @@ test('every member stands in some herd, and a herd stays within its drift of hom
     { slot: 0, root: 0, adults: 900, young: 101, adultKg: 2.5, youngKg: 0.3, genes },
     { slot: 3, root: 1, adults: 40, young: 5, adultKg: 47, youngKg: 5, genes },
   ] };
-  const cellM = 1250, herds = herdsOf(null, [cell], 8, 8, SLOTS, cellM, new Uint8Array(64));
+  const cellM = 1250, herds = herdsOf(null, { cells: [cell], flows: [] }, 8, 8, SLOTS, cellM, new Uint8Array(64));
   // A cell's members are split over its squares whole (herds.ts `split`), so the herds hold the whole members.
   assert.equal(herds.reduce((a, d) => a + d.members, 0), 1001 + 45);
   // No herd stands in a wet square.
   const wet = new Uint8Array(64); wet[3 * 8 + 3] = 1;
-  assert.ok(herdsOf(null, [cell], 8, 8, SLOTS, cellM, wet).every(d => d.sx === 2));
+  assert.ok(herdsOf(null, { cells: [cell], flows: [] }, 8, 8, SLOTS, cellM, wet).every(d => d.sx === 2));
   const sp = cellM / SITES_SIDE;
   for (const d of herds) {
     assert.ok(d.sx >= 2 && d.sx < 4 && d.sy === 3);
