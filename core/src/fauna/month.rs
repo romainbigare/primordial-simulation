@@ -93,7 +93,7 @@ fn cell(w: &World, d: &mut Chunk, (p, gut): (&Parts, &Gut), i: usize) {
             counts.takers_died.iter_mut().zip(died).for_each(|(a, d)| *a += d);
             (surplus.gained[c], surplus.matter, balance) = (kept.gained, surplus.matter + kept.matter, balance + kept.balance);
         }
-        let grown = grow(w, (p, gut), (f, x, (&bodies[x], &bodies[FS + x])), &surplus, (&mut r, &mut b));
+        let grown = grow(w, (p, gut), (f, x, (&bodies[x], &bodies[FS + x])), &surplus, (&mut r, &mut b, &mut liquid));
         disperse(w, (f, x, i), (grown.matured, &grown.moved), &mut r);
         counts.takers_moved[0] += send(f, x, &hops[x], &grown, &mut r);
         tidy(f, x, &sub(p), &mut b);

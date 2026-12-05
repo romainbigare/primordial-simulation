@@ -1,7 +1,8 @@
 //! What a slot of takers does with its surplus in a month (laws.md 3b): the share `YOUNG` of the fuel its store gained,
 //! what its store holds beyond `store_most` and the share `YOUNG` of the body matter it took and did not burn build body
 //! matter, first into its young that live, then into newborns of its adults; its young that grow past its adults' mass
-//! join them; the rest of the fuel goes back to its store and what is left passes to the ground. The work of building is
+//! join them; the rest of the fuel goes back to its store, the body matter left fills the store by the reverse of
+//! growth (`Gut::store_matter`), and what is left passes to the ground. The work of building is
 //! paid by burning the fuel, then body matter. Building is limited by the rate of living (West, Brown and Enquist 2001).
 
 use super::body::Body;
@@ -50,9 +51,10 @@ fn cap(w: &World, b: &Body, cost: f64) -> f64 {
 /// of its cap.
 /// Below `N_WHOLE` the young that mature are a binomial draw from `r` and the newborns the whole part of what was built
 /// and one more by a draw on the rest, so a draw never makes matter; a count that falls below `N_WHOLE` becomes whole
-/// (`whole`). What is left of the pot goes back to the stores up to their most, the rest of it and of the matter to
-/// the remains. Returns what grew (`Grown`).
-pub(super) fn grow(w: &World, (p, gut): (&Parts, &Gut), (f, x, bodies): (&mut Fauna, usize, (&Body, &Body)), surplus: &Surplus, (r, b): (&mut Rng, &mut Books<0>)) -> Grown {
+/// (`whole`). What is left of the pot goes back to the stores up to their most; the body matter left fills what room
+/// they have by the reverse of growth (`Gut::store_matter`, the key liquid `liquid` mol the ground holds lessened by
+/// it); the rest of both goes to the remains. Returns what grew (`Grown`).
+pub(super) fn grow(w: &World, (p, gut): (&Parts, &Gut), (f, x, bodies): (&mut Fauna, usize, (&Body, &Body)), surplus: &Surplus, (r, b, liquid): (&mut Rng, &mut Books<0>, &mut f64)) -> Grown {
     let (chem, ph, dt) = (&w.chem, &w.cfg.phys, w.cfg.calendar().month as f64);
     let (sub, mm, g) = (sub(p), super::mm(chem, p), f.genes[x]);
     let (old, young) = (x, FS + x);
@@ -124,8 +126,13 @@ pub(super) fn grow(w: &World, (p, gut): (&Parts, &Gut), (f, x, bodies): (&mut Fa
         let back = pot.min((store_most(f, k) - f.mol[k][STORE]).max(0.0));
         (f.mol[k][STORE], pot) = (f.mol[k][STORE] + back, pot - back);
     }
+    let mut spare = matter + (1.0 - young_share) * surplus.matter;
+    for k in [old, young] {
+        let room = (store_most(f, k) - f.mol[k][STORE]).max(0.0);
+        spare -= gut.store_matter(chem, ph.c_copy, (&sub, &mut f.mol[k][STORE]), (room, spare, liquid), b);
+    }
     b.dead[sub[STORE]] += pot;
-    b.dead[sub[BODY]] += matter + (1.0 - young_share) * surplus.matter;
+    b.dead[sub[BODY]] += spare;
     out
 }
 

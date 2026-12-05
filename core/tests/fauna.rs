@@ -479,6 +479,28 @@ fn a_slot_with_no_store_builds_young_of_the_matter_it_takes() {
     books.assert_kept(&w, 1e-9);
 }
 
+/// A taker keeps the body matter it took and neither burnt nor built in its store (laws.md 3b): of a slot that digests
+/// more than its need and its growth (members that chew twice as fast), its store holds fuel at the end of the month,
+/// no more than `store_most` of its living mass, and the books are kept: the reverse of growth gave back the fuel, its
+/// minerals and liquid with the ground, and its work was burnt.
+#[test]
+fn a_surplus_of_body_matter_is_kept_in_the_store() {
+    let mut w = testkit::living(8, 12);
+    let i = testkit::mild_land(&w);
+    testkit::cover(&mut w, i, FED_KG);
+    (w.life.env[i][1], w.life.env[i][3]) = (1.0, 0.0);
+    w.cfg.phys.chew *= 2.0;
+    let books = Books::now(&w);
+    testkit::takers(&mut w, i, 1, (MANY, 0.0));
+    let mm = fauna::mm(&w.chem, &Parts::of(&w.chem).expect("life's parts"));
+    testkit::takers_month(&mut w, i);
+    let f = of(&w, i);
+    let (held, most) = ((0..2 * FS).map(|x| f.mol[x][STORE]).sum::<f64>(), w.cfg.phys.store_most * (0..2 * FS).map(|g| f.living_of(&mm, g)).sum::<f64>() / mm[STORE]);
+    println!("the stores hold {held:.4e} mol of fuel, at most {most:.4e}");
+    assert!(held > 0.0 && held <= most * (1.0 + 1e-9), "the stores hold {held} mol of fuel, the most is {most}");
+    books.assert_kept(&w, 1e-9);
+}
+
 /// Digesting heats the body (laws.md 3b): two slots alike that take the same, one in a world whose digesting gives no heat
 /// (`feeding_heat` 0) and one in a world where it gives the share 0.25 of the energy digested, burn more in the second, so
 /// what they keep (`Fauna::net`) is less; the books are kept in both.

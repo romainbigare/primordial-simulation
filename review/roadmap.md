@@ -299,12 +299,14 @@ built yet as a slow test; the fast tests are in `core/tests/fauna.rs`.
 2. **Takers digest about what they need, and still crowd far above Damuth's line.** The leaves hold walls
    (`leaf_walls`), the surplus of what a taker digests builds young in any form, digesting heats the body
    (`feeding_heat`) and an eater takes the layers that pay (`take::diet`), so a member digests 1.0 to 1.2 times its need
-   (it was 5), throws 1 to 11% of what it digests (it was 80%), eats 34 to 40 g a kg^0.75 a day (real 42 to 80) and 1 to 7%
+   (it was 5), throws 0 to 3% of what it digests (it was 80%), eats 34 to 39 g a kg^0.75 a day (real 42 to 80) and 1 to 12%
    of it is frame. Members burn 1.4 times their rest (the field rate is about 2.4, Nagy 1999). What may be missing: the
    cost of the animal's own activity beyond walking, the cost of its young (fault 4), and anything that holds a kind
-   down (eaters of takers, disease, the share of the cover that is not food). A cap on what a taker eats (satiety) did
-   not bind, as the stores are empty and matter cannot be stored; not built.
-3. **The 30 g kind dies out.** Its limit is its chewing: the `chew` row stands for a whole day's eating but is spent
+   down (eaters of takers, disease, the share of the cover that is not food). Body matter that is neither burnt nor built
+   fills the store (`Gut::store_matter`): the stores of the 60 kg, 400 kg and cold kinds are 0.6 to 0.8 full, those of
+   the 3 kg kind 0.2 and the 30 g kind's empty. The 400 kg kind then crowds 35 to 80 times Damuth's line. A cap on what
+   a taker eats (satiety) did not bind; not built.
+3. **The 30 g kind digests under its need** (0.86 to 0.95 of it; 10 to 25% of its need goes unpaid, its store is empty). Its limit is its chewing: the `chew` row stands for a whole day's eating but is spent
    over the working half of the day (`busy`); it finds nothing for three months under snow; seeds are mostly walls.
    Chewing spread over the feeding hours made it live in a trial (not committed, not checked).
 4. **Births are too many**: they are paid from the surplus that is digested, fuel and body matter (the share `YOUNG` of

@@ -1352,7 +1352,7 @@ its own mass):
   count becomes whole by a draw that keeps its mean (`grow::whole`). Their matter and store go to the ground.
 - **Growth and births** (`fauna::grow`). What a slot digests beyond its need builds young whatever its form: the pot's
   fuel is `YOUNG` of the fuel each store gained plus what each store holds over `store_most` of its living mass, and the
-  matter to build is `YOUNG` of the body matter the slot took and did not burn (matter cannot be stored). Building pays
+  matter to build is `YOUNG` of the body matter the slot took and did not burn. Building pays
   `c_copy` a kg of body matter built by burning the pot's fuel first, then body matter (`Gut::burn_matter`, the burning
   the gut runs for upkeep); the body is made of the matter left. A member builds at most Kleiber's rest over
   `Parts::living_cost` (`grow::cap`; West, Brown and Enquist 2001; Gillooly et al. 2002).
@@ -1362,8 +1362,13 @@ its own mass):
     mother paying all its burning, 4 E_m ∫₀^u_c u³ / (1 − u) du / u_c⁴ per kg of newborn (`grow::unborn`), u_c =
     `CHILD`^(1/4); she bears at most u_c / (4 (−ln(1 − u_c))) of her cap (`grow::bearing`).
   - Below `N_WHOLE` maturing is a binomial draw, newborns the whole part plus one by a draw; a draw never makes matter.
-    An empty group gives its amounts to the other; the pot's rest goes back to the stores up to their most, then to
-    the ground. A slot of no members is empty.
+    An empty group gives its amounts to the other; the pot's rest goes back to the stores up to their most. A slot of no
+    members is empty.
+  - **The store** takes the body matter that was neither burnt nor built, up to the room it has under `store_most` of
+    its living mass, by the reverse of growth (`Chemistry::unbuild`, `Gut::store_matter`): a unit takes 1 of body matter
+    and the 26 of the key liquid growth gave out from the cell's ground, and gives 118 of fuel; its 3 of the nitrogen
+    mineral and 1 of the salt go to the ground. It costs the work of building, `c_copy` a kg of the matter, burnt from
+    the fuel it made (the liquid and the gas the cell offers limit it). What the store cannot hold goes to the ground.
   - One keyed stream per slot and month (`rng::Purpose::Fauna`), in order: deaths of adults, of young, maturing, births,
     dispersal, the cells its members walk to, mutation.
 - **Movement** (`fauna::hop`, `fauna::sense`, `land::send`). Nothing is written for one behaviour: a slot walks by what it

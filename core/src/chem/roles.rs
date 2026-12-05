@@ -115,6 +115,12 @@ impl Chemistry {
         Some((m, self.burner(m)?))
     }
 
+    /// The reverse of growth (`build`): body matter and the liquid it gave out make its fuel and minerals again (none where
+    /// life does not grow). Its heat is `build`'s, reversed.
+    pub fn unbuild(&self) -> Option<Reaction> {
+        self.build.as_ref().map(|b| Reaction::conversion(b.outputs.clone(), b.inputs.clone()))
+    }
+
     /// The fixing reaction: the one that makes a mineral of growth (`minerals`) from an element only a gas it takes brings.
     pub fn fixing(&self) -> Option<usize> {
         self.derived().fixing

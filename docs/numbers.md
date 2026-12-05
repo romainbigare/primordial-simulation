@@ -118,7 +118,7 @@ law of its main burning from there.
 | `kernel_far` | 800 m | standard deviation of its far scale | the tail reaches hundreds of metres to km (Clark et al. 1999) | tuned |
 | `kernel_far_share` | 0.1 | share that lands by the far scale | long-distance dispersal is rare but sets a front's speed (Clark et al. 1999) | tuned |
 | `rho_body` | 1000 kg/m³ | density of living tissue | about the density of the liquid | physical |
-| `c_copy` | 1e7 J/kg | work to make one kg of body matter | growth keeps 10 to 20% of the energy it eats | anchored |
+| `c_copy` | 1e7 J/kg | work to make one kg of body matter, and to turn one kg back into fuel for a store | growth keeps 10 to 20% of the energy it eats; the reverse costs the same work (no better anchor) | anchored |
 | `alike` | 4 steps | genes within this many mutation steps are alike | run: it says who mixes, so what a kind is | tuned |
 
 ### The cover (`cover`)

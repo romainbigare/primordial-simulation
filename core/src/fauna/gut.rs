@@ -4,17 +4,18 @@
 //! back its mineral at once), then its store; the fuel it took beyond its need goes to its store and the body matter
 //! to its growth (`grow`); the walls it did not split pass to the ground.
 
-use super::{Fauna, NF, STORE};
-use crate::chem::Chemistry;
+use super::{Fauna, BODY, NF, STORE};
+use crate::chem::{Chemistry, Reaction};
 use crate::life::{Books, Parts, FUEL, MATTER, NP, WALL};
 
 /// The reactions a gut runs, found from the chemistry: the splitting of walls into fuel (if any) and the fuel it makes
-/// a unit, the burning of the fuel and the fuel a unit takes, and the burning of body matter (if any) and the matter a
-/// unit takes.
+/// a unit, the burning of the fuel and the fuel a unit takes, the burning of body matter (if any) and the matter a
+/// unit takes, and the reverse of growth (`Chemistry::unbuild`, if any) with the liquid a unit takes.
 pub(super) struct Gut {
     pub(super) split: Option<(usize, f64)>,
     burn: (usize, f64),
     matter: Option<(usize, f64)>,
+    unbuild: Option<(Reaction, f64)>,
 }
 
 impl Gut {
@@ -24,7 +25,7 @@ impl Gut {
         let split = chem.split().map(|k| (k, has(&chem.reactions[k].outputs, p.sub[FUEL]).unwrap_or(0.0) / has(&chem.reactions[k].inputs, p.sub[WALL]).unwrap_or(1.0)));
         let burn = (p.burn, has(&chem.reactions[p.burn].inputs, p.sub[FUEL]).unwrap_or(1.0));
         let matter = chem.matter_roles().map(|r| (r.1, has(&chem.reactions[r.1].inputs, p.sub[MATTER]).unwrap_or(1.0)));
-        Gut { split, burn, matter }
+        Gut { split, burn, matter, unbuild: chem.unbuild().map(|rx| { let liquid = has(&rx.inputs, p.liquid).unwrap_or(0.0); (rx, liquid) }) }
     }
     /// What a mol of fuel frees burnt, J.
     pub(super) fn fuel(&self, chem: &Chemistry) -> f64 {
@@ -120,4 +121,30 @@ pub(super) fn burn(chem: &Chemistry, gut: &Gut, (sub, mol): (&[usize; NF], &mut 
     let burnt = (units * per).min(mol[STORE].max(0.0)).min(b.room(sub, rx) * per);
     b.run(chem, sub, mol, rx, burnt / per);
     if units > 0.0 { energy * (1.0 - burnt / (units * per)) } else { 0.0 }
+}
+
+impl Gut {
+    /// The store `store` (mol of fuel; the substances `sub`) takes up to `room` mol of fuel of the body matter `matter` mol
+    /// it has to spare, by the reverse of growth (`Chemistry::unbuild`): a unit takes its matter and the liquid growth gave
+    /// out (`liquid` mol the ground holds, lessened by it) and gives its fuel, the minerals going to the ground; it costs
+    /// the work of building, `c_copy` J a kg of the matter, paid by burning the fuel it made (`burn`, no more than the gas
+    /// the cell's share of its air node offers). It takes no more matter than the room holds. Returns the matter taken, mol.
+    pub(super) fn store_matter(&self, chem: &Chemistry, c_copy: f64, (sub, store): (&[usize; NF], &mut f64), (room, matter, liquid): (f64, f64, &mut f64), b: &mut Books<0>) -> f64 {
+        let Some((rx, per_liquid)) = self.unbuild.as_ref() else { return 0.0 };
+        let per = |v: &[(u16, u16)], k: usize| v.iter().find(|q| q.0 as usize == k).map_or(0.0, |q| q.1 as f64);
+        let (matter_in, fuel_out) = (per(&rx.inputs, sub[BODY]), per(&rx.outputs, sub[STORE]));
+        let work = c_copy * chem.subs[sub[BODY]].molar_mass * matter_in;
+        let net = fuel_out - work / self.fuel(chem);
+        let gas = b.room(sub, &chem.reactions[self.burn.0]) * -chem.dh(self.burn.0) / work.max(1e-300);
+        let units = (matter / matter_in).min(room / net.max(1e-300)).min(*liquid / per_liquid.max(1e-300)).min(gas);
+        if net <= 0.0 || units <= 0.0 {
+            return 0.0;
+        }
+        let mut mol = [*store, units * matter_in];
+        b.run(chem, sub, &mut mol, rx, units);
+        *liquid -= units * per_liquid;
+        burn(chem, self, (sub, &mut mol), units * work, b);
+        *store = mol[STORE];
+        units * matter_in
+    }
 }
