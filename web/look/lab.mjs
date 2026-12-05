@@ -134,23 +134,28 @@ const ROLE_RED = 110, ROLE_GREEN = 60, ROLE_BLUE_SHARE = 0.3, ROLE_PREY_BLUE = 0
 
 /** The animals of a view told apart: `tinted`, `png` and `bare` are pictures of one view (PNG bytes): with the roles' colours (roles.mjs), as the
  * page draws it, and with no animal. Returns { png, hunter, prey }: a picture in which the pixels of the hunters are red, those of the prey
- * magenta, those of the other animals grey and the rest the bare picture dimmed; and the pixels of the hunters and of the prey. */
+ * magenta, those of the other animals grey and the rest the bare picture dimmed; the pixels of the hunters and of the prey; and the middle of each
+ * (a point of the picture in px, null where it has none). */
 export async function roles(page, tinted, png, bare) {
   const r = await page.evaluate(async ({ t, a, b, CHANGED, RED, GREEN, SHARE, PREY }) => {
     const read = async s => { const i = new Image(); i.src = `data:image/png;base64,${s}`; await i.decode(); const cv = new OffscreenCanvas(i.width, i.height), g = cv.getContext('2d'); g.drawImage(i, 0, 0); return g.getImageData(0, 0, i.width, i.height); };
     const [x, p, q] = [await read(t), await read(a), await read(b)], out = new ImageData(p.width, p.height);
     let hunter = 0, prey = 0;
+    const sum = { hunter: [0, 0], prey: [0, 0] };
     for (let k = 0; k < p.data.length; k += 4) {
       const [r, g, bl] = [x.data[k], x.data[k + 1], x.data[k + 2]], red = r > RED && g < GREEN && g < 0.4 * r;
       const isHunter = red && bl < SHARE * r, isPrey = red && bl >= PREY * r;
       const other = Math.max(Math.abs(p.data[k] - q.data[k]), Math.abs(p.data[k + 1] - q.data[k + 1]), Math.abs(p.data[k + 2] - q.data[k + 2])) > CHANGED;
       const rgb = isHunter ? [255, 0, 0] : isPrey ? [255, 0, 255] : other ? [170, 170, 170] : [q.data[k] / 3, q.data[k + 1] / 3, q.data[k + 2] / 3];
       hunter += isHunter; prey += isPrey;
+      const role = isHunter ? 'hunter' : isPrey ? 'prey' : null;
+      if (role) { sum[role][0] += (k / 4) % p.width; sum[role][1] += Math.floor(k / 4 / p.width); }
       out.data.set([...rgb, 255], k);
     }
     const c = document.getElementById('c'); c.width = p.width; c.height = p.height;
     c.getContext('2d').putImageData(out, 0, 0);
-    return { png: c.toDataURL('image/png').split(',')[1], hunter, prey };
+    const middle = (s, n) => (n ? [s[0] / n, s[1] / n] : null);
+    return { png: c.toDataURL('image/png').split(',')[1], hunter, prey, hunterAt: middle(sum.hunter, hunter), preyAt: middle(sum.prey, prey) };
   }, { t: tinted.toString('base64'), a: png.toString('base64'), b: bare.toString('base64'), CHANGED, RED: ROLE_RED, GREEN: ROLE_GREEN, SHARE: ROLE_BLUE_SHARE, PREY: ROLE_PREY_BLUE });
-  return { png: Buffer.from(r.png, 'base64'), hunter: r.hunter, prey: r.prey };
+  return { png: Buffer.from(r.png, 'base64'), hunter: r.hunter, prey: r.prey, hunterAt: r.hunterAt, preyAt: r.preyAt };
 }

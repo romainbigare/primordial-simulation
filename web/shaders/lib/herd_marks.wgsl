@@ -169,22 +169,18 @@ fn walk_of(s: Slot, rank: i32, seed: vec2i) -> Walk {
 fn walking_now(w: Walk, share: f32) -> bool { return w.kind != 0 && share > w.start && share < w.end; }
 
 // A kill's scene, in shares of the gap, each time seeded by the prey's seed (`kill_times`): it starts this far into the gap (least,
-// most) when the hunter leaves its place; the hunter walks to the prey for this long; the prey runs for this long; the hunter
-// eats for this long and walks back for this long. The longest of them from the latest start is under the whole gap.
+// most) when the hunter walks in from where it stands near the prey; the hunter walks to the prey for this long; the prey runs
+// for this long. The hunter then stays at the kill until the gap ends. The longest of them from the latest start is under the whole gap.
 const KILL_START = vec2f(0.02, 0.18);
 const KILL_APPROACH = vec2f(0.14, 0.22);
 const KILL_RUN = vec2f(0.05, 0.08);
-const KILL_EAT = vec2f(0.14, 0.22);
-const KILL_BACK = vec2f(0.14, 0.22);
-// The moments of a kill: the hunter leaves, the prey starts to run, the prey is taken, the hunter leaves it, the hunter is home.
-struct KillTimes { start: f32, run: f32, taken: f32, eaten: f32, home: f32 }
+// The moments of a kill: the hunter starts to walk in, the prey starts to run, the prey is taken.
+struct KillTimes { start: f32, run: f32, taken: f32 }
 fn kill_times(seed: vec2i) -> KillTimes {
   var t: KillTimes;
   t.start = mix(KILL_START.x, KILL_START.y, unit(seed, 51));
   t.run = t.start + mix(KILL_APPROACH.x, KILL_APPROACH.y, unit(seed, 52));
   t.taken = t.run + mix(KILL_RUN.x, KILL_RUN.y, unit(seed, 53));
-  t.eaten = t.taken + mix(KILL_EAT.x, KILL_EAT.y, unit(seed, 54));
-  t.home = t.eaten + mix(KILL_BACK.x, KILL_BACK.y, unit(seed, 55));
   return t;
 }
 
@@ -199,12 +195,6 @@ fn prey_killed(s: Slot, rank: i32) -> bool {
 fn prey_young(s: Slot, rank: i32) -> bool { return rank < i32(floor(s.counts.y)) + i32(s.walk.y) + i32(s.kill.w); }
 fn hunter_kill(s: Slot, rank: i32) -> i32 { return select(-1, i32(s.kill.z) + rank, rank < i32(s.kill.y)); }
 
-// The seed of the prey of the kill whose words are `k`: that of a member of its slot (`member_of`), by which the kill's times are drawn.
-fn kill_prey_seed(k: vec4u) -> vec2i {
-  let square = i32(k.x & 31u);
-  let sq = herds.window.xy + vec2i(square % WINDOW, square / WINDOW);
-  return vec2i(i32(lowbias(sq, 70 + i32((k.x >> 5u) & 7u)) & 0x7fffffffu), i32(k.y));
-}
 
 // How far along its way a walker is at share `u` of its walk (x, 0..1) and how fast it goes (y, 1 at its steady pace): it
 // speeds up over the first `WALK_EASE` of its time, walks at one pace, and slows down over the last.
@@ -444,10 +434,7 @@ fn herd_seen(place: HerdPlace, c: vec2i, d: vec2i, loc: vec2f, p: vec2f, e: f32)
     // (A member on its way over an edge, and a hunter and a prey in the scene of a kill, are drawn by lib/walkers.wgsl.)
     if (walking_now(walk, herds.time.x)) { continue; }
     let hunt = hunter_kill(h.s, rank);
-    if (hunt >= 0 && hunt < i32(kills.head.y)) {
-      let t = kill_times(kill_prey_seed(kills.items[hunt]));
-      if (herds.time.x > t.start && herds.time.x < t.home) { continue; }
-    }
+    if (hunt >= 0 && hunt < i32(kills.head.y)) { continue; }
     var alive = member_alive(h.s.counts.x, h.s.counts.y, rank, herds.time.x, vec2i(h.sm, rank), walk);
     if (prey_killed(h.s, rank)) { alive = select(0.0, 1.0, herds.time.x <= kill_times(vec2i(h.sm, rank)).run); }
     if (alive <= 0.0) { continue; }

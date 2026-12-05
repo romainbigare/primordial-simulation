@@ -91,9 +91,9 @@ export async function trio(page, at, mpp, share) {
   return { png, bare: await without(page, 'animals', () => take(page, at, mpp, share)), plain: await without(page, 'kills', () => take(page, at, mpp, share)) };
 }
 
-/** The shares of the gap at which a kill's scene is looked for: after the prey is taken and before the hunter leaves, over the earliest and
- * the latest the moments fall (lib/herd_marks.wgsl `kill_times`) the hunter is at the heels, eating or walking away. */
-const LOOK_SHARES = [0.45, 0.55, 0.65];
+/** The shares of the gap at which a kill's scene is looked for: after the prey is taken (at the latest 0.48; lib/herd_marks.wgsl `kill_times`) the
+ * hunter stays at the kill, eating, until the gap ends. */
+const LOOK_SHARES = [0.5, 0.7, 0.9];
 
 /** Where the scene of kill `k` stands, in squares, and how many pixels it draws there: the kill's camera (the prey's herd's home) moved to the
  * middle of the largest blob the scene draws at `LOOK_SHARES` (`blobs`); null where it draws none in the view (trees hide it, or it lies

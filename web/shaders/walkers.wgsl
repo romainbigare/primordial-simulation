@@ -7,8 +7,8 @@
 // `walking_now`: it is drawn by one or the other, never both), so nothing jumps where one hands it to the other. The same
 // pass draws the scenes of the kills (web/src/kills.ts): after the walkers, two instances for each kill, its prey's and its
 // hunter's, each from its place in the herd (`placed_of`) over the gap's moments (`kill_times`), and handed back to the
-// per-pixel draw in the same way: the prey is drawn here from the moment it runs to the moment it is taken, the hunter from
-// the moment it leaves its place to the moment it is home.
+// per-pixel draw in the same way: the prey is drawn here from the moment it runs to the moment it is taken, the hunter for the
+// whole gap (it stands near its prey from the start of the gap, so nothing jumps inside it).
 
 // The walkers the list holds at most (web/src/herds.ts `WALKERS_MOST`), a word each, and the bits of a word that tell its
 // square of the window, its slot and whether it came or went (`windowOf`).
@@ -135,9 +135,9 @@ fn scene_quad(i: u32, foot: vec2f, p: Placed, cell: Cell) -> Walking {
 // has them until the scene's moments (`kill_times`); then, along the way the prey runs (a direction of its own draw):
 //  - the hunter walks in from `KILL_START_LENGTHS` of its lengths behind the prey (on the side the prey runs from) to `KILL_CLOSE` of its lengths behind it;
 //  - the prey runs `KILL_RUN_LENGTHS` of its lengths away, the hunter at its heels, and is taken (it is drawn no more);
-//  - the hunter stands where it fell, eating (the grazing pose where its animal has one, else standing), then walks back to its place.
-// What begins and ends each way is eased as a walker's is (`walk_along`), and each starts from the place the per-pixel draw has the
-// animal at, so nothing jumps.
+//  - the hunter stands where the prey fell, eating (the grazing pose where its animal has one, else standing), until the gap ends.
+// The prey stands as the per-pixel draw has it until it runs; the hunter stands `KILL_START_LENGTHS` behind it from the start of the
+// gap. What begins and ends each way is eased as a walker's is (`walk_along`). At the next frame the normal fade takes the hunter to its place.
 const KILL_RUN_LENGTHS = 5.0;
 // How far behind the prey the hunter starts its walk in, in its own lengths.
 const KILL_START_LENGTHS = 6.0;
@@ -166,16 +166,18 @@ fn kill_scene(i: u32, n: u32) -> Walking {
     let cell = scene_cell(prey.m, along.y, steps, away, member_cell(prey.m, gait_of(prey.wander)));
     return scene_quad(i, mix(prey.live, flight, along.x), prey, cell);
   }
-  if (u <= t.start || u >= t.home) { return walking_none(); }
   let rest = member_cell(hunter.m, gait_of(hunter.wander));
   var foot: vec2f;
   var pace = 1.0;
   var steps = unit(hunter.m.seed, 18);
   var heading = away;
   var cell = rest;
-  if (u < t.run) {
+  let begin = prey.live - away * KILL_START_LENGTHS * lh;
+  if (u <= t.start) {
+    // It stands where it will start its walk in.
+    foot = begin;
+  } else if (u < t.run) {
     // It walks in from `KILL_START_LENGTHS` of its lengths behind the prey (the way from its herd's place is not drawn), to the prey's heels.
-    let begin = prey.live - away * KILL_START_LENGTHS * lh;
     let close = prey.live - away * KILL_CLOSE * lh;
     let along = walk_along((u - t.start) / (t.run - t.start));
     foot = mix(begin, close, along.x);
@@ -189,18 +191,10 @@ fn kill_scene(i: u32, n: u32) -> Walking {
     foot = mix(prey.live, flight, along.x) - away * mix(KILL_CLOSE, KILL_CONTACT, along.x) * lh;
     steps += along.x * KILL_RUN_LENGTHS * prey.m.len / (STRIDE * lh);
     cell = scene_cell(hunter.m, max(along.y, 0.6), steps, heading, rest);
-  } else if (u < t.eaten) {
-    // It stands where the prey fell, eating.
+  } else {
+    // It stays where the prey fell, eating.
     foot = flight - away * KILL_CONTACT * lh;
     cell = cell_of(hunter.m.ent, select(0, 1, animal_graze(hunter.m.ent)), away);
-  } else {
-    // It goes back to its place.
-    let fell = flight - away * KILL_CONTACT * lh;
-    let along = walk_along((u - t.eaten) / (t.home - t.eaten));
-    foot = mix(fell, hunter.live, along.x);
-    heading = normalize(hunter.live - fell + vec2f(1e-6));
-    steps += along.x * length(hunter.live - fell) / (STRIDE * lh);
-    cell = scene_cell(hunter.m, along.y, steps, heading, rest);
   }
   return scene_quad(i, foot, hunter, cell);
 }

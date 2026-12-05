@@ -7,7 +7,7 @@ import { join } from 'node:path';
 import { execFileSync } from 'node:child_process';
 import * as P from './page.mjs';
 import { sheet, blobs, roles } from './lab.mjs';
-import { killsOf, locate, take, trio, without } from './kills.mjs';
+import { killsOf, locate, take, without } from './kills.mjs';
 
 /** The middle of the hunters world (squares: its size is 32), where the first close view is taken. */
 const MIDDLE = 16;
@@ -16,9 +16,9 @@ const MIDDLE = 16;
 const MONTHS_MOST = 6, TABLE_MS = 300000;
 /** The views of the film, m a css px, and the view the scenes are looked for in (a wide one, that holds the whole scene). */
 const VIEWS = [0.02, 0.05], FIND_MPP = 0.1;
-/** The shares of the gap a hunter is looked for over its prey: after the prey is taken (at the latest 0.48) and before the hunter has eaten and
- * gone back (at the earliest 0.35 + 0.14; lib/herd_marks.wgsl `kill_times`), it stands there. */
-const EATING = [0.5, 0.46, 0.42];
+/** The shares of the gap a hunter is looked for at its kill: after the prey is taken (at the latest 0.48; lib/herd_marks.wgsl `kill_times`) it
+ * stays there until the gap ends. */
+const EATING = [0.5, 0.7, 0.9];
 /** The shares of the gap the film runs over. */
 const FILM = [0, 0.96];
 /** The most herds whose kills the tool looks for the scene of, and the seconds each frame of the film lasts. */
@@ -46,37 +46,50 @@ async function monthOfKills(page, tint) {
   return [...each.values()].sort((a, b) => a.apart - b.apart).slice(0, CANDIDATES);
 }
 
-/** Where the hunter of kill `k` stands as it eats, and at which of `EATING` it does (squares; the share): from the scene's largest blob in a wide view;
- * null where none shows. */
-async function hunterAt(page, lab, k) {
-  const width = await page.evaluate(() => document.getElementById('cv').clientWidth);
+/** Where animal `role` ('hunter' or 'prey') of kill `k` stands at `share` of the gap (squares), and its pixels, from its red or magenta pixels in the
+ * roles' page in a wide view; null where none shows. */
+async function whereAt({ page, tint }, lab, k, share, role) {
+  const width = await page.evaluate(() => document.getElementById('cv').clientWidth), shot = await take(tint, k.preyAt, FIND_MPP, share);
+  const row = await roles(lab, shot, shot, shot), px = row[`${role}At`];
+  return px ? { n: row[role], at: k.preyAt.map((v, i) => v + (px[i] - width / 2) * FIND_MPP / k.cellM) } : null;
+}
+
+/** Where the hunter of kill `k` stands at its kill, and at which of `EATING`: null where none shows. */
+async function hunterAt(pages, lab, k) {
   for (const share of EATING) {
-    const t = await trio(page, k.preyAt, FIND_MPP, share), [b] = await blobs(lab, t.png, t.plain, t.bare);
-    if (b) return { share, at: k.preyAt.map((v, i) => v + ((i ? b.y : b.x) - width / 2) * FIND_MPP / k.cellM) };
+    const found = await whereAt(pages, lab, k, share, 'hunter');
+    if (found) return { share, at: found.at };
   }
   return null;
 }
 
-/** Where an animal of the herd at `at` stands (squares), from the largest blob the animals draw in a wide view before the gap: null where none shows. */
-async function animalAt(page, lab, at, cellM) {
-  const png = await take(page, at, FIND_MPP, 0), bare = await without(page, 'animals', () => take(page, at, FIND_MPP, 0)), [b] = await blobs(lab, png, bare, bare);
-  const width = await page.evaluate(() => document.getElementById('cv').clientWidth);
-  return b ? at.map((v, i) => v + ((i ? b.y : b.x) - width / 2) * FIND_MPP / cellM) : null;
+/** The view of `mpp` m a pixel centred at `at` (squares) at `share` of the gap, as a picture of the page and its roles' row. */
+async function seenAt({ page, tint }, lab, at, mpp, share) {
+  const png = await take(page, at, mpp, share), bare = await without(page, 'animals', () => take(page, at, mpp, share));
+  return { png, row: await roles(lab, await take(tint, at, mpp, share), png, bare) };
 }
 
 /** The kinds of animals side by side, each in a view of `mpp` centred on one of them: of the hunters and the plant-eaters of the kills, the
- * smallest and the largest kind of each; one panel for each that shows. */
-async function kinds(page, lab, list, where, mpp) {
-  const items = [], once = (all, key) => [...new Map(all.map(v => [v.name, v])).values()].sort((a, b) => a[key] - b[key]);
+ * smallest and the largest kind of each; one panel for each that shows, of the member of the kind that stands in the openest ground (most of
+ * its pixels showing, the trees hiding the fewest). */
+async function kinds(pages, lab, list, where, mpp) {
+  const items = [], group = (all, name, len) => [...all.reduce((m, k) => m.set(name(k), [...(m.get(name(k)) ?? []), k]), new Map()).values()].sort((a, b) => len(a[0]) - len(b[0]));
   const ends = all => (all.length > 1 ? [all[0], all[all.length - 1]] : all);
-  const hunters = ends(once(list.filter(k => where.get(k)).map(k => ({ k, name: k.hunterKind.split(' ')[0], len: k.hunter.len })), 'len'));
-  for (const { k } of hunters) {
-    const eats = await hunterAt(page, lab, k);
-    if (eats) items.push({ label: `hunter: ${k.hunterKind}, ${mpp} m/px`, png: await take(page, eats.at, mpp, eats.share) });
+  const panel = async (label, ks, role, locate, share) => {
+    let best = null;
+    for (const k of ks) {
+      const at = await locate(k);
+      if (!at) continue;
+      const seen = await seenAt(pages, lab, at.at, mpp, share ?? at.share);
+      if (!best || seen.row[role] > best.row[role]) best = { ...seen, k };
+    }
+    if (best) items.push({ label: label(best.k, best.row[role]), png: best.png });
+  };
+  for (const ks of ends(group(list.filter(k => where.get(k)), k => k.hunterKind.split(' ')[0], k => k.hunter.len))) {
+    await panel((k, n) => `hunter: ${k.hunterKind}, ${mpp} m/px, ${n} px`, ks, 'hunter', k => hunterAt(pages, lab, k));
   }
-  for (const { k } of ends(once(list.map(k => ({ k, name: k.preyAdultKind.split(' ')[0], len: k.prey.len })), 'len'))) {
-    const at = await animalAt(page, lab, k.preyAt, k.cellM);
-    if (at) items.push({ label: `plant-eater: ${k.preyAdultKind}, ${mpp} m/px`, png: await take(page, at, mpp, 0) });
+  for (const ks of ends(group(list, k => k.preyAdultKind.split(' ')[0], k => k.prey.len))) {
+    await panel((k, n) => `plant-eater: ${k.preyAdultKind}, ${mpp} m/px, ${n} px`, ks, 'prey', k => whereAt(pages, lab, k, 0, 'prey'), 0);
   }
   return items;
 }
@@ -125,22 +138,28 @@ export async function hunt(s, at, { px, scale, n, out, say }) {
   say(list.map(k => `${k.hunterKind} hunts ${k.preyKind}: ${k.apart.toFixed(0)} m apart, scene ${where.get(k) ? `found, ${where.get(k).n} px` : 'not seen'}`).join('\n'));
   const found = list.filter(k => where.get(k));
   if (!found.length) throw new Error('the scene of no kill shows in its view');
-  const items = await kinds(page, lab, list, where, VIEWS[0]);
+  const pages = { page, tint }, items = await kinds(pages, lab, list, where, VIEWS[0]);
   writeFileSync(join(out, `hunters_${VIEWS[0]}.png`), await sheet(lab, items, items.length));
-  const k = found.reduce((a, c) => (where.get(c).n > where.get(a).n ? c : a)), site = where.get(k).at;
-  say(`the film: ${k.hunterKind} hunts ${k.preyKind}`);
+  // The film's kill: of those whose hunter shows before the gap's first moments and at its end, the scene that draws most; its camera is the middle
+  // of the two places, so the hunter stays in the view from its start to its kill.
+  const ends = new Map();
+  for (const c of found) {
+    const [first, last] = [await whereAt(pages, lab, c, FILM[0], 'hunter'), await whereAt(pages, lab, c, FILM[1], 'hunter')];
+    if (first && last) ends.set(c, first.at.map((v, i) => (v + last.at[i]) / 2));
+  }
+  const whole = found.filter(c => ends.has(c)), k = (whole.length ? whole : found).reduce((a, c) => (where.get(c).n > where.get(a).n ? c : a));
+  const site = ends.get(k) ?? where.get(k).at;
+  say(`the film: ${k.hunterKind} hunts ${k.preyKind}${ends.has(k) ? '' : ' (the hunter is not seen at both ends of the gap)'}`);
   for (const mpp of VIEWS) {
-    const counts = await film({ page, tint }, lab, k, site, mpp, n, out);
+    const counts = await film(pages, lab, k, site, mpp, n, out);
     say(`${mpp} m/px, pixels by share of the gap (hunter/prey): ${counts.map(c => `${c.share}:${c.hunter}/${c.prey}`).join(' ')}`);
     say(`${join(out, `kill_${mpp}.gif`)}`);
   }
   // A hunter the trees hide in part: of the hunters that show, the one whose red pixels are fewest, in a view at the kill.
   const seen = [];
   for (const c of found) {
-    const eats = await hunterAt(page, lab, c);
-    if (!eats) continue;
-    const png = await take(page, eats.at, VIEWS[0], eats.share), bare = await without(page, 'animals', () => take(page, eats.at, VIEWS[0], eats.share));
-    seen.push({ c, png, row: await roles(lab, await take(tint, eats.at, VIEWS[0], eats.share), png, bare) });
+    const eats = await hunterAt(pages, lab, c);
+    if (eats) seen.push({ c, ...await seenAt(pages, lab, eats.at, VIEWS[0], eats.share) });
   }
   const hid = seen.filter(v => v.row.hunter > 0).reduce((a, v) => (v.row.hunter < a.row.hunter ? v : a));
   writeFileSync(join(out, `hunter_hidden_${VIEWS[0]}.png`), await sheet(lab, [{ label: `${hid.c.hunterKind} at its kill, ${VIEWS[0]} m/px`, png: hid.png }, { label: `animals only: hunter red ${hid.row.hunter} px, others grey`, png: hid.row.png }], 2));
