@@ -6,10 +6,11 @@
 use super::body::Body;
 use super::grow::builds;
 use super::gut::Gut;
-use super::{adult, Fauna, CHILD, FS, GROUPS, STORE};
+use super::{adult, Fauna, CHILD, FS, GROUPS, NF, STORE};
 use crate::life::Parts;
 use crate::math::dec;
 use crate::units::DAY;
+use crate::params::Physics;
 use crate::World;
 
 /// The most energy a member of each group of the slots of `f` (its members `bodies`) digests in a day, J: what it burns
@@ -29,4 +30,11 @@ pub(super) fn most(w: &World, (p, gut): (&Parts, &Gut), f: &Fauna, bodies: &[Bod
         let room = (ph.store_most * f.living_of(&mm, g) / mm[STORE] - f.mol[g][STORE]).max(0.0) * gut.fuel(chem) / days / b.n;
         ((b.heat(b.walking * b.busy / DAY, 1.0) + builds(w, b, (cost, adult(&f.genes[g % FS])), child)) * DAY + room) / (1.0 - ph.feeding_heat)
     })
+}
+
+/// How full the store of slot `x` of `f` is, 0 to 1: what its adults' and young's stores hold over the most they store
+/// (`Physics::store_most` of their living mass; parts' molar masses `mm`). A slot with no body is empty.
+pub(super) fn fullness(ph: &Physics, f: &Fauna, mm: &[f64; NF], x: usize) -> f64 {
+    let (held, most) = [x, FS + x].iter().fold((0.0, 0.0), |(held, most), &g| (held + f.mol[g][STORE], most + ph.store_most * f.living_of(mm, g) / mm[STORE]));
+    if most > 0.0 { (held / most).min(1.0) } else { 0.0 }
 }

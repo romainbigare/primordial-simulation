@@ -3,7 +3,7 @@
 //! the step reaches against the spread of its wandering, and by what it can sense of the cell it would stand in. Nothing
 //! is written for one behaviour: a kind sees only the forage it reaches, the takers crowding the cell and its warmth, in
 //! the weights its genes give (`FORAGE`, `CROWD`, `WARM`), keeps to the cell it began the month in by the weight `FAITH`
-//! (its memory of its range), and pays for the walk (`Hops::walked`).
+//! (its memory of its range, held as far as its store is full), and pays for the walk (`Hops::walked`).
 
 use super::lodge::seat;
 use super::take::Fodder;
@@ -52,8 +52,9 @@ struct Taste<'a> {
     /// The living mass of the member's slot per m² of land of the cell it began the month in, kg: the crowd its kind takes
     /// along where it walks
     own: f64,
-    /// The cell the member began the month in, which its `FAITH` favours at every hop
+    /// The cell the member began the month in, which its `FAITH` favours at every hop, and how full its store is (0 to 1)
     start: u32,
+    full: f64,
     /// The worth of each cell looked at (`worth`), by cell: none where the kind could not stand in it
     seen: Vec<(u32, Option<f64>)>,
 }
@@ -63,7 +64,7 @@ impl Taste<'_> {
     /// plus `FORAGE_LEAST`), plus `CROWD` ln (the takers' living mass per m² of land there, and in a cell but the one it began in, plus the crowd
     /// its own slot takes along, `own`), less `FEAR` ln (1 + the living mass per m² of land of the takers there that could
     /// take a member over `DANGER_REF`), plus `WARM` times its
-    /// ground's temperature over `WARM_STEP`, plus `FAITH` if it is the cell the member began the month in. None where it has no land, or the kind would find no room (`lodge::seat`),
+    /// ground's temperature over `WARM_STEP`, plus `FAITH` times how full the member's store is if it is the cell the member began the month in. None where it has no land, or the kind would find no room (`lodge::seat`),
     /// so no weight.
     fn worth(&mut self, c: u32) -> Option<f64> {
         let at = match self.seen.binary_search_by_key(&c, |x| x.0) {
@@ -76,7 +77,7 @@ impl Taste<'_> {
         let s = (land > 0.0 && room).then(|| {
             let forage: f64 = sense.fodder(i).iter().map(|f: &Fodder| f.kg * f.reached(w, self.body, place.snow) * f.seen(self.body) * f.digests(&w.cfg.phys, self.body, sense.per_wall())).sum::<f64>() / land;
             let g = |k: usize| self.genes[k] as f64;
-            g(FORAGE) * (forage + FORAGE_LEAST * sense.fuel_kg()).ln() + g(CROWD) * (sense.crowd(i) + if c == self.start { 0.0 } else { self.own }).ln() - g(FEAR) * (1.0 + sense.danger(i, (self.body.m, self.body.kin)) / DANGER_REF).ln() + g(WARM) * place.t / WARM_STEP + if c == self.start { g(FAITH) } else { 0.0 }
+            g(FORAGE) * (forage + FORAGE_LEAST * sense.fuel_kg()).ln() + g(CROWD) * (sense.crowd(i) + if c == self.start { 0.0 } else { self.own }).ln() - g(FEAR) * (1.0 + sense.danger(i, (self.body.m, self.body.kin)) / DANGER_REF).ln() + g(WARM) * place.t / WARM_STEP + if c == self.start { g(FAITH) * self.full } else { 0.0 }
         });
         self.seen.insert(at, (c, s));
         s
@@ -122,7 +123,7 @@ fn options(taste: &mut Taste, a: u32, spread: &Spread) -> Vec<(u32, f64, f64)> {
     may
 }
 
-/// Where the members of a slot of cell `i`, of genes `genes` and starting kind `root`, of body `body`, walk in a month:
+/// Where the members of a slot of cell `i`, of genes `genes` and starting kind `root`, of body `body` and store fullness `full` (0 to 1), walk in a month:
 /// from cell a, in each hop, to the cell k the share A_k e^s_k and stays the share e^s_a, over the sum of what it may do
 /// (s the worth of a cell, `Taste::worth`; A_k = exp(−d²/(2 σ²)) for the distance d between the centres of the cells and
 /// σ the spread of a hop, `Spread`). The share of members in each cell is iterated `HOPS` times on the cells they reach;
@@ -131,12 +132,12 @@ fn options(taste: &mut Taste, a: u32, spread: &Spread) -> Vec<(u32, f64, f64)> {
 /// Σ_k A_k e^(s_k − s_a) of the members leave their cell in a hop, and `HOPS` hops at most `HOPS` times that (a bound
 /// that saves the chain: with `FAITH` most slots do not walk). None of the first steps tried (`STEP_CUT`) means all
 /// stay, and so does a life with no table of the cells' view.
-pub(super) fn plan(w: &World, i: usize, (genes, root): (&[f32; NG], u32), (body, own): (&Body, f64)) -> Hops {
+pub(super) fn plan(w: &World, i: usize, (genes, root): (&[f32; NG], u32), (body, own, full): (&Body, f64, f64)) -> Hops {
     if !w.life.sense.sees(i) || !walks(w, i, genes) {
         return Hops::default();
     }
     let spread = Spread::of(genes);
-    let mut taste = Taste { w, genes, root, body, own, start: i as u32, seen: Vec::new() };
+    let mut taste = Taste { w, genes, root, body, own, start: i as u32, full, seen: Vec::new() };
     if let Some(here) = taste.worth(i as u32) {
         let leaving: f64 = options(&mut taste, i as u32, &spread).iter().filter(|m| m.1 > 0.0).map(|m| (m.2 - here).exp()).sum();
         if HOPS as f64 * leaving < SHARE_LEAST {

@@ -1455,9 +1455,10 @@ its own mass):
   stays with the weight e^(s_a) and steps to neighbour k with A_k e^(s_k), A_k = exp(−d² / (2 σ²)), d the distance
   between the cells' centres and σ = 10^`ROAM` / √`HOPS` (so the month's spread, 10^`ROAM` m, does not depend on the
   hops; `ROAM` is how far a member can range, not a drift of its home). The worth of a cell is s = `FORAGE` ln (F +
-  `FORAGE_LEAST`) + `CROWD` ln C + `WARM` T / `WARM_STEP` − `FEAR` ln (1 + D / `DANGER_REF`), plus `FAITH` for the cell the member began the
-  month in, at every hop (its memory of its range: a member's wanderings return to it, and it leaves for a cell only that
-  much worthier than its own, Fagan et al. 2013; `FAITH` 0 is a walk with no range): F the forage the slot's body reaches
+  `FORAGE_LEAST`) + `CROWD` ln C + `WARM` T / `WARM_STEP` − `FEAR` ln (1 + D / `DANGER_REF`), plus `FAITH` times how full its store is (what the slots' stores hold over the most they store, 0 to 1,
+  `satiety::fullness`) for the cell the member began the month in, at every hop (its memory of its range: a member's wanderings return to it, and it leaves for a cell only that
+  much worthier than its own, Fagan et al. 2013; `FAITH` 0 is a walk with no range; a fed member keeps its range and an empty one
+  weighs it as any cell, gives it up as the marginal value theorem says when the patch yields less than the land around, Charnov 1976): F the forage the slot's body reaches
   there, in the energy it digests of it, J a m² of land (`take::Fodder::reached`: its band, floor over the snow and jaw, the same
   as in its own cell, and the prey it could take, as far as it sees them through the cover; times what a kg gives it,
   `take::Fodder::digests`, the diet's own `gut::digested_per_kg` with the share of the layer's walls its gut splits,
