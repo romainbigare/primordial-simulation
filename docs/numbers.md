@@ -180,6 +180,8 @@ law of its main burning from there.
 | `crown_density` | 1 m²/m³ | capture area a crown holds per its volume | leaf area densities 0.5 to 2 m²/m³ (from memory) | anchored, from memory |
 | `thin_exp` | 2/3 | the frame thinner than d goes as (d / main stem)^this | the pipe model (Shinozaki et al. 1964) with West, Brown and Enquist (1999) | anchored |
 | `leaf_walls` | 0.45 | share of a leaf's dry mass that is wall (kg a kg); the leaves of a slot hold it of their mass as walls | cell walls are 30 to 60% of a leaf's dry mass, its middle (Poorter et al. 2009; Onoda et al. 2017, from memory) | anchored |
+| `chewed` | 0.2 | share of the cells of a layer that holds walls (leaves) that a taker's chewing breaks open; the rest of their contents is the gut's only as far as it splits the walls | cell contents are almost fully digestible, walls not without fermentation (Van Soest 1994); chewing breaks a minor share of plant cells (Lucas 2004, from memory); the giant panda, a gut with no fermentation to speak of, digests 17 to 20% of bamboo dry matter (Dierenfeld et al. 1982, from memory) against contents of about 55% of a leaf's dry mass (`leaf_walls`): at most 0.35, with walls' hemicellulose partly digested, so 0.2 | anchored, weak, from memory |
+| `split_open` | 0.5 | share of a leaf's walls a fermenting gut splits when all its cells are open; a gut that splits this share of the walls it took frees all the contents | cell solubles are nearly fully digestible (about 98%) where the walls (NDF) are 40 to 60% digested in grazers: the middle (Van Soest 1994, summative equation, from memory) | anchored, from memory |
 
 ### Flames in the remains on the ground (`flame`)
 

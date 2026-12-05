@@ -2,7 +2,8 @@
 //! into fuel up to its capacity (the reaction that makes fuel of the walls alone, taking the key liquid), it burns the
 //! fuel it took and split for its upkeep first, then the body matter it took (the burning of body matter, which gives
 //! back its mineral at once), then its store; the fuel it took beyond its need goes to its store and the body matter
-//! to its growth (`grow`); the walls it did not split pass to the ground.
+//! to its growth (`grow`); the walls it did not split pass to the ground. The fuel and body matter inside the cells of
+//! what it took (`Gut::shut`) are its to digest only as far as chewing broke those cells or its gut split their walls.
 
 use super::{Fauna, BODY, NF, STORE};
 use crate::chem::{Chemistry, Reaction};
@@ -16,16 +17,28 @@ pub(super) struct Gut {
     burn: (usize, f64),
     matter: Option<(usize, f64)>,
     unbuild: Option<(Reaction, f64)>,
+    /// The share of the cells of a layer that holds walls that chewing breaks (`Physics::chewed`)
+    pub(super) chewed: f64,
+    /// The share of its walls a gut splits when all its cells are open (`Physics::split_open`)
+    pub(super) opened: f64,
+}
+
+/// The share of the contents of walled cells a gut frees, when it splits the share `split` of the walls it took and
+/// chewing breaks the share `chewed` of the cells: the cells chewing broke, and of the rest those whose walls were split
+/// as far as a gut splits them when all its cells are open, `opened` of the walls (a cell opens once its wall is breached,
+/// long before the wall is digested; Van Soest 1994).
+pub(super) fn freed(chewed: f64, opened: f64, split: f64) -> f64 {
+    chewed + (1.0 - chewed) * (split / opened.max(1e-9)).min(1.0)
 }
 
 impl Gut {
     /// The gut of life of parts `p` in `chem`.
-    pub(super) fn of(chem: &Chemistry, p: &Parts) -> Gut {
+    pub(super) fn of(chem: &Chemistry, p: &Parts, ph: &crate::Physics) -> Gut {
         let has = |v: &[(u16, u16)], k: usize| v.iter().find(|q| q.0 as usize == k).map(|q| q.1 as f64);
         let split = chem.split().map(|k| (k, has(&chem.reactions[k].outputs, p.sub[FUEL]).unwrap_or(0.0) / has(&chem.reactions[k].inputs, p.sub[WALL]).unwrap_or(1.0)));
         let burn = (p.burn, has(&chem.reactions[p.burn].inputs, p.sub[FUEL]).unwrap_or(1.0));
         let matter = chem.matter_roles().map(|r| (r.1, has(&chem.reactions[r.1].inputs, p.sub[MATTER]).unwrap_or(1.0)));
-        Gut { split, burn, matter, unbuild: chem.unbuild().map(|rx| { let liquid = has(&rx.inputs, p.liquid).unwrap_or(0.0); (rx, liquid) }) }
+        Gut { split, burn, matter, unbuild: chem.unbuild().map(|rx| { let liquid = has(&rx.inputs, p.liquid).unwrap_or(0.0); (rx, liquid) }), chewed: ph.chewed, opened: ph.split_open }
     }
     /// What a mol of fuel frees burnt, J.
     pub(super) fn fuel(&self, chem: &Chemistry) -> f64 {
@@ -49,11 +62,21 @@ impl Gut {
         let units = (took[WALL].min(most * slowed) / per_wall).min(if per_liquid > 0.0 { liquid / per_liquid } else { f64::INFINITY }).max(0.0);
         units * per_wall
     }
-    /// The energy a gut of capacity `most` mol digests of `took` (mol of life's parts), J: the fuel and body matter it took
-    /// and the fuel its splitting of walls makes, as burning them would free it (the key liquid of the splitting is not
-    /// read: the ground holds it but in a drought).
-    pub(super) fn digestible(&self, chem: &Chemistry, p: &Parts, took: &[f64; NP], most: f64) -> f64 {
-        took[FUEL].max(0.0) * self.fuel(chem) + took[MATTER].max(0.0) * self.matter(chem) + self.splits(chem, p, took, (most, f64::INFINITY)) * self.per_wall(chem)
+    /// The fuel and body matter of `walled` (mol of life's parts: what `took` holds of them inside cells with walls) that
+    /// stay shut in their cells, mol: the share of the cells that chewing did not break and whose walls the gut did not split
+    /// (`split` mol of the `took[WALL]` mol of walls it took; `freed`), no more than `took` holds.
+    fn shut(&self, took: &[f64; NP], split: f64, walled: &[f64; NP]) -> [f64; NP] {
+        let open = freed(self.chewed, self.opened, if took[WALL] > 0.0 { (split / took[WALL]).min(1.0) } else { 0.0 });
+        std::array::from_fn(|q| if q == FUEL || q == MATTER { (walled[q] * (1.0 - open)).min(took[q].max(0.0)) } else { 0.0 })
+    }
+    /// The energy a gut of capacity `most` mol digests of `took` (mol of life's parts; `walled` of its fuel and body matter
+    /// inside cells with walls), J: the fuel and body matter it took, but what stays shut in its cells (`shut`), and the
+    /// fuel its splitting of walls makes, as burning them would free it (the key liquid of the splitting is not read: the
+    /// ground holds it but in a drought).
+    pub(super) fn digestible(&self, chem: &Chemistry, p: &Parts, (took, walled): (&[f64; NP], &[f64; NP]), most: f64) -> f64 {
+        let split = self.splits(chem, p, took, (most, f64::INFINITY));
+        let shut = self.shut(took, split, walled);
+        (took[FUEL].max(0.0) - shut[FUEL]) * self.fuel(chem) + (took[MATTER].max(0.0) - shut[MATTER]) * self.matter(chem) + split * self.per_wall(chem)
     }
     /// The fuel a mol of walls split makes, J of it burnt (none without a splitting reaction).
     pub(super) fn per_wall(&self, chem: &Chemistry) -> f64 {
@@ -77,13 +100,20 @@ pub(super) struct Digested {
 /// unit taking the key liquid the cell's ground still holds (`liquid`, mol, lessened by it); it burns for `energy` J the
 /// fuel it took and split, then the body matter it took, then its store, each no more than the gas the cell's share of
 /// its air node offers; the fuel it took and did not burn goes to its store; the walls it did not split and the other
-/// solids it took go to the remains (`Books::dead`). The body matter left is for growth (`grow`).
-pub(super) fn digest(chem: &Chemistry, (p, gut): (&Parts, &Gut), (f, x): (&mut Fauna, usize), (mut took, most, liquid): ([f64; NP], f64, &mut f64), energy: f64, b: &mut Books<0>) -> Digested {
+/// solids it took go to the remains (`Books::dead`), with the fuel and body matter that stayed shut in their cells
+/// (`Gut::shut`: `walled` of what it took was inside cells with walls). The body matter left is for growth (`grow`).
+pub(super) fn digest(chem: &Chemistry, (p, gut): (&Parts, &Gut), (f, x): (&mut Fauna, usize), (mut took, walled, most, liquid): ([f64; NP], &[f64; NP], f64, &mut f64), energy: f64, b: &mut Books<0>) -> Digested {
+    let split = gut.splits(chem, p, &took, (most, *liquid));
+    let shut = gut.shut(&took, split, walled);
+    for q in [FUEL, MATTER] {
+        took[q] -= shut[q];
+        b.dead[p.sub[q]] += shut[q];
+    }
     if let Some((k, _)) = gut.split {
         let rx = &chem.reactions[k];
         let per_liquid = rx.inputs.iter().find(|q| q.0 as usize == p.liquid).map_or(0.0, |q| q.1 as f64);
         let per_wall = rx.inputs.iter().find(|q| q.0 as usize == p.sub[WALL]).map_or(1.0, |q| q.1 as f64);
-        let units = gut.splits(chem, p, &took, (most, *liquid)) / per_wall;
+        let units = split / per_wall;
         b.run(chem, &p.sub, &mut took, rx, units);
         *liquid -= units * per_liquid;
     }
@@ -146,5 +176,28 @@ impl Gut {
         burn(chem, self, (sub, &mut mol), units * work, b);
         *store = mol[STORE];
         units * matter_in
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{freed, Gut};
+    use crate::life::{FUEL, MATTER, NP, WALL};
+
+    /// The same bite of leaves (fuel and body matter inside cells with walls): a gut that splits no walls frees the cells
+    /// chewing broke and no more, a gut that splits half of the walls it took (`opened`) or all of them frees all; the same
+    /// amounts with no walls around them (prey) are all open to both.
+    #[test]
+    fn a_gut_frees_the_contents_of_walled_cells_as_far_as_chewing_and_splitting_open_them() {
+        let gut = Gut { split: None, burn: (0, 1.0), matter: None, unbuild: None, chewed: 0.2, opened: 0.5 };
+        let (mut took, mut walled) = ([0.0; NP], [0.0; NP]);
+        (took[FUEL], took[MATTER], took[WALL]) = (3.0, 2.0, 5.0);
+        (walled[FUEL], walled[MATTER]) = (3.0, 2.0);
+        let (none, all) = (gut.shut(&took, 0.0, &walled), gut.shut(&took, 0.5 * took[WALL], &walled));
+        assert!((none[FUEL] - 0.8 * 3.0).abs() < 1e-12 && (none[MATTER] - 0.8 * 2.0).abs() < 1e-12, "{none:?}");
+        assert!(all[FUEL].abs() < 1e-12 && all[MATTER].abs() < 1e-12, "{all:?}");
+        let prey = gut.shut(&took, 0.0, &[0.0; NP]);
+        assert_eq!(prey, [0.0; NP]);
+        assert!((freed(0.2, 0.5, 0.25) - 0.6).abs() < 1e-12 && freed(0.2, 0.5, 1.0) == 1.0);
     }
 }

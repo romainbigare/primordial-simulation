@@ -26,7 +26,7 @@ use crate::World;
 /// The month of the takers of every cell of chunk `d` that holds any, in the order of its cells.
 pub fn step(w: &World, d: &mut Chunk) {
     let Some(p) = Parts::of(&w.chem) else { return };
-    let gut = Gut::of(&w.chem, &p);
+    let gut = Gut::of(&w.chem, &p, &w.cfg.phys);
     for i in d.cells() {
         if d.at(i).fauna.any() {
             cell(w, d, (&p, &gut), i);
@@ -66,11 +66,11 @@ fn cell(w: &World, d: &mut Chunk, (p, gut): (&Parts, &Gut), i: usize) {
     (0..GROUPS).for_each(|g| plan.way[g] += walks_about[g] * bodies[g].per_m);
     let (taken, searching) = take::scheme(&take::eaters(&bodies, &reach.share, (&plan.work, &most)), &reach.forage(), area, days);
     let walks: [f64; GROUPS] = std::array::from_fn(|g| bodies[g].walking * searching[g] / DAY);
-    let (mut took, mut heat) = take::bite(w, d, i, &layers, &taken);
+    let (mut took, mut walled, mut heat) = take::bite(w, d, (i, p), &layers, &taken);
     // The prey they killed: its members leave, and what is left of their month is that of the members that live.
     let alive = {
         let (f, _, counts) = d.fauna_with(i);
-        kill::kills(w, i, f, (&layers, &taken), (&mut took, &mut heat), &mut counts.takers_died)
+        kill::kills(w, i, f, (&layers, &taken), (&mut took, &mut walled, &mut heat), &mut counts.takers_died)
     };
     for g in 0..GROUPS {
         bodies[g].n *= alive[g];
@@ -81,7 +81,7 @@ fn cell(w: &World, d: &mut Chunk, (p, gut): (&Parts, &Gut), i: usize) {
     // What each digests heats it by `feeding_heat` of the energy it digests (the heat increment of feeding).
     for (g, b) in bodies.iter_mut().enumerate().filter(|(_, b)| b.n > 0.0) {
         let part: [f64; NP] = std::array::from_fn(|q| took[g][p.sub[q]]);
-        b.fed = w.cfg.phys.feeding_heat * gut.digestible(chem, p, &part, b.gut * b.n * dt) / (b.n * dt);
+        b.fed = w.cfg.phys.feeding_heat * gut.digestible(chem, p, (&part, &walled[g]), b.gut * b.n * dt) / (b.n * dt);
     }
     // The vapour they shed leaves the cell's liquid (the open liquid, what ran over it, what they ate and fetched join it
     // there), then the soft solid; the liquid their guts split walls with leaves it too.
@@ -107,7 +107,7 @@ fn cell(w: &World, d: &mut Chunk, (p, gut): (&Parts, &Gut), i: usize) {
         let (mut surplus, mut balance) = (Surplus { gained: [0.0; 2], matter: 0.0 }, 0.0);
         for (c, g) in [x, FS + x].into_iter().enumerate().filter(|&(_, g)| bodies[g].n > 0.0) {
             let burnt = bodies[g].heat(walks[g], plan.work[g]) + plan.way[g] / (bodies[g].n * dt);
-            let (died, kept) = settle(w, (p, gut), (f, g, &bodies[g]), (&took[g], burnt, plan.lack[g]), (&mut liquid, &mut r, &mut b));
+            let (died, kept) = settle(w, (p, gut), (f, g, &bodies[g]), (&took[g], &walled[g], burnt, plan.lack[g]), (&mut liquid, &mut r, &mut b));
             counts.takers_died.iter_mut().zip(died).for_each(|(a, d)| *a += d);
             (surplus.gained[c], surplus.matter, balance) = (kept.gained, surplus.matter + kept.matter, balance + kept.balance);
         }
@@ -180,11 +180,11 @@ fn plan(w: &World, p: &Parts, (i, bodies): (usize, &[Body; GROUPS]), (layers, re
 /// (`gut::digest`, its gut splitting walls with the cell's `liquid`), and loses the members it could not keep, drawn
 /// from `r`: unpaid, worn out, frozen, and `lack` of them for the heat they could not shed even at rest. Returns the
 /// members that died by cause (`life::LACK` to `DROWNED`) and what it kept for growth.
-fn settle(w: &World, (p, gut): (&Parts, &Gut), (f, g, b): (&mut Fauna, usize, &Body), (took, burnt, lack): (&[f64; crate::units::MAX_SUBSTANCES], f64, f64), (liquid, r, books): (&mut f64, &mut Rng, &mut Books<0>)) -> ([f64; crate::life::DEATHS], Digested) {
+fn settle(w: &World, (p, gut): (&Parts, &Gut), (f, g, b): (&mut Fauna, usize, &Body), (took, walled, burnt, lack): (&[f64; crate::units::MAX_SUBSTANCES], &[f64; NP], f64, f64), (liquid, r, books): (&mut f64, &mut Rng, &mut Books<0>)) -> ([f64; crate::life::DEATHS], Digested) {
     let (chem, ph, dt) = (&w.chem, &w.cfg.phys, w.cfg.calendar().month as f64);
     let sub = sub(p);
     let part: [f64; NP] = std::array::from_fn(|q| took[p.sub[q]]);
-    let kept = digest(chem, (p, gut), (f, g), (part, b.gut * b.n * dt, liquid), burnt * b.n * dt, books);
+    let kept = digest(chem, (p, gut), (f, g), (part, walled, b.gut * b.n * dt, liquid), burnt * b.n * dt, books);
     let frozen = ph.frozen((chem.subs[p.liquid].melt, ph.harden), b.tb, b.pace.min(1.0));
     let worn = one_minus_exp(b.wear(ph, f.genes[g % FS][REPAIR], dt));
     let causes = [(kept.unpaid, SPENT), (worn, AGE), (frozen, PHASE), (lack, LACK)];
