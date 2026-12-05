@@ -1453,7 +1453,9 @@ its own mass):
   and adults as adults; with no land or room they die there (`contract::died_at`). Their potential energy is booked
   (`contract::travelled`).
 - **Mutation and the slot rule** (`fauna::lodge`, `life::kin`): a month's newborns are one packet with the slot's genes
-  after one mutation. It joins its kind's slot within `APART` × `alike` in every gene (means by living mass); else founds
+  after one mutation (`fauna::newborn_genes`; a parent of no `STRENGTH` bears young of none: a grip comes with the muscle
+  the starting kinds that take prey carry, else every plant-eater's `STRENGTH` would walk up from its floor at no cost
+  and take the smallest takers). It joins its kind's slot within `APART` × `alike` in every gene (means by living mass); else founds
   one: empty, else the one most in deficit (`Fauna::net` < 0; not its own, nor one whose newborns wait), whose members
   die as remains; else it stays in its parent slot unmutated. Slots alike in every gene merge (`lodge::merge_alike`);
   they never join because all are held (a mean of two kinds is good at neither).

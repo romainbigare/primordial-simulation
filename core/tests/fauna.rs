@@ -1058,3 +1058,16 @@ fn cover_hides_small_prey_from_a_hunter() {
     assert!(open > 0.0 && small < 0.1 * open, "a small kind: {small} kg found in cover, {open} kg on bare ground");
     assert!(large > 2.0 * small && large < open, "a large kind: {large} kg found in cover, a small one {small}, {open} kg on bare ground");
 }
+
+#[test]
+fn a_kind_of_no_strength_keeps_none_over_the_generations() {
+    let size = 0.063;
+    let (mut grazer, mut hunter) = (TAKER_KINDS[1].genes, TAKER_KINDS[6].genes);
+    let mut r = pcore::rng::Rng::new(1, 1, 1, pcore::rng::Purpose::Fauna);
+    for _ in 0..5000 {
+        (grazer, hunter) = (fauna::newborn_genes(&grazer, size, &mut r), fauna::newborn_genes(&hunter, size, &mut r));
+    }
+    assert_eq!(grazer[fauna::STRENGTH], 0.0, "a plant-eater's strength after 5000 generations");
+    assert!(hunter[fauna::STRENGTH] > 0.5, "a hunter's strength after 5000 generations: {}", hunter[fauna::STRENGTH]);
+    assert!((grazer[fauna::MASS] - TAKER_KINDS[1].genes[fauna::MASS]).abs() > 0.0, "the other genes still move");
+}
