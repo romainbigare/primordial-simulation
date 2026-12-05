@@ -54,7 +54,7 @@ pub(super) struct Body {
     /// Walls its gut can split, mol a s; the least key liquid it passes through, mol a s
     pub(super) gut: f64,
     pub(super) least: f64,
-    /// The heaviest prey member it subdues, kg (`STRENGTH` × its mass); the ground it searches for prey a s, m²; its
+    /// The heaviest prey member it subdues, kg (max(`STRENGTH`, 0) × its mass); the ground it searches for prey a s, m²; its
     /// starting kind (it takes no prey of its own); how far it sees prey in the open, m
     pub(super) grip: f64,
     pub(super) hunt: f64,
@@ -68,7 +68,7 @@ pub(super) struct Body {
 ///   work run at the pace of its burning there (the bare rate law, Gillooly et al. 2001): its upkeep over the pace at
 ///   `t_cat`, where Kleiber's numbers stand; its work (walking, chewing) over the pace at `WORK_T`, where the rows of
 ///   work were measured, at most 1 (a cold body runs and bites slower: Bennett 1990).
-/// - Upkeep at rest: Kleiber's law, (`c_basal` + `c_muscle` + `c_strength` × `STRENGTH`) × m^`upkeep_exp` × pace × its
+/// - Upkeep at rest: Kleiber's law, (`c_basal` + `c_muscle` + `c_strength` × max(`STRENGTH`, 0)) × m^`upkeep_exp` × pace × its
 ///   repair factor a day (Kleiber 1932; Elia 1992), and its gut's capacity, `c_capacity` of the fuel it could free (as the
 ///   cover's light capacity).
 /// - Heat: held above its ground it loses g (T_b − t) through its coat, g = `meeh` m^(2/3) / (`r_air` + COAT ×
@@ -82,7 +82,7 @@ pub(super) struct Body {
 ///   `contract::widest`); the band ± `BAND` decades about its `REACH` gene, no higher than `reach_len` lengths; its bite's
 ///   floor `bite_floor` lengths.
 /// - Liquid: `drink_least` × m^`drink_exp` kg a day pass through it besides its cooling (Nagy and Peterson 1988).
-/// - Prey: it subdues a member of up to `STRENGTH` × m kg (`grip`), and searches for it `c_hunt` × m^`hunt_exp` m² a s,
+/// - Prey: it subdues a member of up to max(`STRENGTH`, 0) × m kg (`grip`), and searches for it `c_hunt` × m^`hunt_exp` m² a s,
 ///   at its pace of work (the allometry of a consumer's search rate over ground, Pawar, Dell and Savage 2012), over a
 ///   strip as wide as it sees on both sides while it walks at its speed: it sees prey in the open the distance
 ///   `hunt` / (2 `speed`) away (`sight`), less where the cover hides them (`take::visible`).
@@ -98,7 +98,7 @@ pub(super) fn body(w: &World, p: &Parts, f: &Fauna, (x, mm): (usize, &[f64; NF])
     let pace = rx.relative_rate(tb, ph.t_cat);
     let k = pace * ph.repair(g[REPAIR] as f64);
     let gut = dec(g[ENZYME]) * m * pace;
-    let strength = g[STRENGTH] as f64;
+    let strength = (g[STRENGTH] as f64).max(0.0);
     let rest = (m.powf(ph.upkeep_exp) * (ph.c_basal + ph.c_muscle + ph.c_strength * strength) / DAY + ph.c_capacity * dec(g[ENZYME]) * m * fuel) * k;
     let held = keep > t;
     let work = rx.relative_rate(tb, WORK_T).min(1.0);

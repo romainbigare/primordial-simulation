@@ -1293,7 +1293,7 @@ its own mass):
   else at the ground's temperature. Upkeep, gut and growth run at its burning's pace there over that at `t_cat`
   (Gillooly et al. 2001); work (walking, chewing, clipping) at the pace over that at `WORK_T`, at most 1, the
   temperature its rates were measured at (Bennett 1980, 1990).
-- **Upkeep at rest**: (`c_basal` + `c_muscle` + `c_strength` `STRENGTH`) m^`upkeep_exp` a day × pace × repair factor
+- **Upkeep at rest**: (`c_basal` + `c_muscle` + `c_strength` max(`STRENGTH`, 0)) m^`upkeep_exp` a day × pace × repair factor
   (Kleiber 1932; Elia 1992), plus `c_capacity` of the fuel its gut's capacity (`ENZYME`) could free. Strength is paid by
   every member that holds it, whether or not it kills.
 - **Field activity** (`body::field_activity`): a body that holds its heat above its ground burns, free-living, the field
@@ -1340,7 +1340,7 @@ its own mass):
 - **Prey and the kill** (`take::layers`, `take::visible`, `kill::kills`): where a cell holds a taker of `STRENGTH` over 0,
   each group of its takers is one more layer beside the cover's: its stock the members' body matter and store, its
   energy that of fuel and body matter, its break that of body matter as living tissue (`life::breaking`). A member
-  subdues a prey member of up to `STRENGTH` m kg (Carbone and others 1999), none of its own starting kind, and meets it
+  subdues a prey member of up to max(`STRENGTH`, 0) m kg (a `STRENGTH` at or below 0 is none; its range runs to -1, so its mutation walks unbiased about a plant-eater's start of -0.5 instead of creeping up from a floor at 0; Carbone and others 1999), none of its own starting kind, and meets it
   over c_hunt m^`hunt_exp` m² a s at its pace of work (Pawar, Dell and Savage 2012): a strip 2 d wide at its speed v, so it
   sees d = `Body::hunt` / (2 v) m in the open. The cover hides prey: a line of sight of length x through capture area
   a per m³ stays clear with the chance e^(−a x) (Beer's law, the cover's own light law, `cover::canopy`), a the capture
@@ -1453,9 +1453,7 @@ its own mass):
   and adults as adults; with no land or room they die there (`contract::died_at`). Their potential energy is booked
   (`contract::travelled`).
 - **Mutation and the slot rule** (`fauna::lodge`, `life::kin`): a month's newborns are one packet with the slot's genes
-  after one mutation (`fauna::newborn_genes`; a parent of no `STRENGTH` bears young of none: a grip comes with the muscle
-  the starting kinds that take prey carry, else every plant-eater's `STRENGTH` would walk up from its floor at no cost
-  and take the smallest takers). It joins its kind's slot within `APART` × `alike` in every gene (means by living mass); else founds
+  after one mutation. It joins its kind's slot within `APART` × `alike` in every gene (means by living mass); else founds
   one: empty, else the one most in deficit (`Fauna::net` < 0; not its own, nor one whose newborns wait), whose members
   die as remains; else it stays in its parent slot unmutated. Slots alike in every gene merge (`lodge::merge_alike`);
   they never join because all are held (a mean of two kinds is good at neither).

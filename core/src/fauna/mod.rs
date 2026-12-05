@@ -24,7 +24,6 @@ pub mod way;
 
 pub use body::{field_activity, shell, BAND, WORK_T};
 pub use land::land;
-pub use lodge::newborn_genes;
 pub use month::step;
 pub use place::place;
 pub use sense::{sense, Sense};
@@ -70,7 +69,8 @@ pub const CROWD: usize = 10;
 pub const WARM: usize = 11;
 /// Weight added to the worth of the cell a member began the month in, at every hop (its ln): a member's memory of its range
 pub const FAITH: usize = 12;
-/// Strength: the heaviest prey a member subdues, a multiple of its own mass (0: it kills none), paid in its upkeep
+/// Strength: the heaviest prey a member subdues, a multiple of its own mass, paid in its upkeep; at or below 0 a member
+/// has none (it kills none and pays none), so the walk of its steps is unbiased around 0
 pub const STRENGTH: usize = 13;
 /// Weight of the danger of a cell (the mass there of the takers that could take a member, its ln, taken away) in choosing where to walk (0: it ignores it)
 pub const FEAR: usize = 14;
@@ -93,7 +93,7 @@ pub const RANGE: [(f32, f32, f32); NG] = [
     (0.05, -4.0, 2.0),
     (0.05, -2.0, 2.0),
     (0.05, 0.0, 8.0),
-    (0.05, 0.0, 3.0),
+    (0.05, -1.0, 3.0),
     (0.05, -2.0, 4.0),
 ];
 

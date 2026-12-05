@@ -3,7 +3,7 @@
 //! of its kind it is alike to, or founds one of its own. Slots of takers join only when alike in every gene, never
 //! because the cell's slots are all held: a mean of two unlike kinds would be good at neither.
 
-use super::{distance, grow::whole, Fauna, BODY, FS, NF, NG, RANGE, STRENGTH};
+use super::{distance, grow::whole, Fauna, BODY, FS, NF, NG, RANGE};
 use crate::life::kin::{self, APART};
 use crate::life::{Books, NO_ROOT, WET_TISSUE};
 use crate::rng::Rng;
@@ -80,26 +80,14 @@ pub(super) fn take_slot(f: &mut Fauna, y: usize, (genes, root): (&[f32; NG], u32
     }
 }
 
-/// The genes of a newborn of a parent of genes `parent`, after a generation's mutation of size `size` drawn from `r`
-/// (`life::kin::mutate`, `RANGE`): a parent of no `STRENGTH` bears young of none, as a body of no muscle for a grip has
-/// none to evolve from steps of a gene (else every plant-eater's `STRENGTH` walks up from its floor at a cost of
-/// nothing and its grip takes the smallest takers); the starting kinds that take prey carry theirs.
-pub fn newborn_genes(parent: &[f32; NG], size: f32, r: &mut Rng) -> [f32; NG] {
-    let mut genes = kin::mutate(parent, &RANGE, size, r);
-    if parent[STRENGTH] <= 0.0 {
-        genes[STRENGTH] = 0.0;
-    }
-    genes
-}
-
 /// The packet `p` of the newborns of `f` (its parts the substances `sub` of molar masses `mm`), its genes its parent
-/// slot's after a generation's mutation drawn from `r` (`newborn_genes`, `mut_size`), lodges by `room`;
+/// slot's after a generation's mutation drawn from `r` (`life::kin::mutate`, `RANGE`, `mut_size`), lodges by `room`;
 /// a slot in deficit it takes (not its own, nor one whose newborns still wait in `waiting`) dies as remains (its
 /// members added to `died`); with no room it stays in its parent slot with no new genes. Its young count becomes whole
 /// where it is under `N_WHOLE` (`whole`).
 pub(super) fn lodge(w: &World, (f, p): (&mut Fauna, &Packet), (sub, mm): (&[usize; NF], &[f64; NF]), (r, b, died): (&mut Rng, &mut Books<0>, &mut f64), waiting: &[usize]) {
     let (x, root) = (p.x, f.root[p.x]);
-    let genes = newborn_genes(&f.genes[x], w.cfg.phys.mut_size, r);
+    let genes = kin::mutate(&f.genes[x], &RANGE, w.cfg.phys.mut_size, r);
     let not: Vec<usize> = waiting.iter().copied().chain([x]).collect();
     let (Some((to, founds)), evicted) = room(w.cfg.phys.alike, f, (&genes, root), &not) else { return };
     *died += evicted.n;

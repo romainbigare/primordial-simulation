@@ -894,11 +894,11 @@ fn a_hunt(prey: usize, (strength, prey_kg_m2): (f32, f64)) -> (f64, f64, f64, f6
 
 /// Takers that take prey kill whole members of it (laws.md 3b, the kill): hunters of the 5 kg kind with a strength of 1
 /// in a cell with a 3 kg kind take members of it, the members that die eaten are no more than the prey lost and the
-/// prey's deaths of all causes are no fewer, and the books are kept; the same body with no strength takes none.
+/// prey's deaths of all causes are no fewer, and the books are kept; the same body with a strength below 0, none, takes none.
 #[test]
 fn a_hunter_kills_members_of_its_prey() {
-    let ((before, after, eaten, died), (_, _, none, _)) = (a_hunt(SMALL_PREY_ROW, (1.0, PREY_KG_M2)), a_hunt(SMALL_PREY_ROW, (0.0, PREY_KG_M2)));
-    println!("{before:.0} prey; {after:.0} after a month; {eaten:.0} eaten, {died:.0} died of all causes; with no strength {none:.0} eaten");
+    let ((before, after, eaten, died), (_, _, none, _)) = (a_hunt(SMALL_PREY_ROW, (1.0, PREY_KG_M2)), a_hunt(SMALL_PREY_ROW, (-0.5, PREY_KG_M2)));
+    println!("{before:.0} prey; {after:.0} after a month; {eaten:.0} eaten, {died:.0} died of all causes; with no strength (-0.5) {none:.0} eaten");
     assert!(eaten > 0.0 && none == 0.0, "{eaten} eaten by hunters, {none} eaten by a body of no strength");
     assert!(after <= before - eaten + 1e-6 && after >= before - died - 1e-6, "{before} prey, {after} after, {eaten} eaten, {died} dead of all causes");
 }
@@ -1059,15 +1059,25 @@ fn cover_hides_small_prey_from_a_hunter() {
     assert!(large > 2.0 * small && large < open, "a large kind: {large} kg found in cover, a small one {small}, {open} kg on bare ground");
 }
 
+/// The steps of a gene walk unbiased about the start, so a plant-eater (strength -0.5, none) does not creep up into a
+/// grip: after 5,000 generations of 200 lines of descent few have a strength over 0 and the mean strength read from them (the most of it and 0) is small; a hunter (1.5) stays a
+/// hunter.
 #[test]
-fn a_kind_of_no_strength_keeps_none_over_the_generations() {
+fn a_kind_of_no_strength_does_not_drift_into_a_grip() {
     let size = 0.063;
-    let (mut grazer, mut hunter) = (TAKER_KINDS[1].genes, TAKER_KINDS[6].genes);
     let mut r = pcore::rng::Rng::new(1, 1, 1, pcore::rng::Purpose::Fauna);
-    for _ in 0..5000 {
-        (grazer, hunter) = (fauna::newborn_genes(&grazer, size, &mut r), fauna::newborn_genes(&hunter, size, &mut r));
-    }
-    assert_eq!(grazer[fauna::STRENGTH], 0.0, "a plant-eater's strength after 5000 generations");
-    assert!(hunter[fauna::STRENGTH] > 0.5, "a hunter's strength after 5000 generations: {}", hunter[fauna::STRENGTH]);
-    assert!((grazer[fauna::MASS] - TAKER_KINDS[1].genes[fauna::MASS]).abs() > 0.0, "the other genes still move");
+    let mut descent = |kind: usize| {
+        let mut lines = vec![TAKER_KINDS[kind].genes; 200];
+        for _ in 0..5000 {
+            lines.iter_mut().for_each(|g| *g = pcore::life::kin::mutate(g, &fauna::RANGE, size, &mut r));
+        }
+        lines.iter().map(|g| g[fauna::STRENGTH]).collect::<Vec<f32>>()
+    };
+    let (grazers, hunters) = (descent(3), descent(6));
+    let strong = grazers.iter().filter(|&&s| s > 0.0).count() as f64 / grazers.len() as f64;
+    let mean = grazers.iter().map(|&s| s.max(0.0) as f64).sum::<f64>() / grazers.len() as f64;
+    println!("{:.1}% of the plant-eaters' lines over 0, their mean strength {mean:.4}", 100.0 * strong);
+    assert!(strong < 0.05, "{strong} of the lines of a plant-eater have a strength over 0 after 5000 generations");
+    assert!(mean < 0.01, "the plant-eaters' mean strength after 5000 generations is {mean}");
+    assert!(hunters.iter().all(|&s| s > 0.5), "a hunter's strength after 5000 generations: {hunters:?}");
 }
