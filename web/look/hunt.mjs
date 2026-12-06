@@ -16,7 +16,7 @@ const MIDDLE = 16;
 const MONTHS_MOST = 6, TABLE_MS = 300000;
 /** The views of the film, m a css px, and the view the scenes are looked for in (a wide one, that holds the whole scene). */
 const VIEWS = [0.02, 0.05], FIND_MPP = 0.1;
-/** The shares of the gap a hunter is looked for at its kill: after the prey is taken (at the latest 0.48; lib/herd_marks.wgsl `kill_times`) it
+/** The shares of the gap a hunter is looked for at its kill: after the prey is taken (at the latest 0.48; lib/herd_walks.wgsl `kill_times`) it
  * stays there until the gap ends. */
 const EATING = [0.5, 0.7, 0.9];
 /** The shares of the gap the film runs over. */
