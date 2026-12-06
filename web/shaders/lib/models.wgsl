@@ -36,9 +36,9 @@ const CROWN_DOME_PX = vec2f(4.0, 8.0);
 // kind whose genes drift changes plant by plant; its height picks only the stage of its family's sprites, as a young
 // tree of a family looks. A tree by its crown's form (form.ts `formOf`, as surely as it leads: the rest round): a round
 // crown a broad-leaved tree (island trees, oaks, horse chestnuts), of a tender kind, where it stands tall (over
-// `RAINFOREST_M` m) and not dry, a rainforest's canopy tree on its buttressed foot; a cone, of a kind that sheds as much
-// as it does, a birch (the broad-leaved trees of the cold forests: thin leaves are short-lived and shed), else a
-// spruce, hemlock or fir (young under `CONE_YOUNG_M` m); a column a poplar; tiers a pine
+// `RAINFOREST_M` m) and not dry, a rainforest's canopy tree on its buttressed foot; a cone a spruce, hemlock or fir
+// (young under `CONE_YOUNG_M` m); a column, the seedy pioneer, of a kind that sheds as much as it does, a birch (thin
+// leaves are short-lived and shed), else a poplar; tiers a pine
 // (young under `PINE_YOUNG_M` m); an umbrella an acacia or a baobab of warm dry country (Scholes and Archer 1997; the
 // share `ACACIAS` of them acacias) and, of the driest ground's kinds, the share `QUIVER_MOST` of them a quiver or
 // Joshua tree or a columnar cactus or euphorbia (specialists of the driest deserts, a few of their trees); lobes a
@@ -109,11 +109,8 @@ fn model_set(q: Plant) -> vec2i {
   if (q.wades > 0.0 && q.dry > 1.0 - u && frost_tender) { return palm_set(q.h); }
   // Of its trees the share `sure` stand in its form, each by its own draw, the rest round.
   let f = select(ROUND, i32(q.form + 0.5), q.sure > 1.0 - u);
-  if (f == CONE) {
-    if (q.sheds > 1.0 - shed_draw(q.r)) { return vec2i(BIRCH_FROM, BIRCH_N); }
-    return select(vec2i(CONIFER_FROM, CONIFER_N), vec2i(SPRUCE_YOUNG_FROM, SPRUCE_YOUNG_N), q.h < CONE_YOUNG_M);
-  }
-  if (f == COLUMN) { return vec2i(COLUMN_FROM, COLUMN_N); }
+  if (f == CONE) { return select(vec2i(CONIFER_FROM, CONIFER_N), vec2i(SPRUCE_YOUNG_FROM, SPRUCE_YOUNG_N), q.h < CONE_YOUNG_M); }
+  if (f == COLUMN) { return select(vec2i(COLUMN_FROM, COLUMN_N), vec2i(BIRCH_FROM, BIRCH_N), q.sheds > 1.0 - shed_draw(q.r)); }
   if (f == TIERED) { return select(vec2i(PINE_FROM, PINE_N), vec2i(PINE_YOUNG_FROM, PINE_YOUNG_N), q.h < PINE_YOUNG_M); }
   if (f == UMBRELLA) {
     if (QUIVER_MOST * smoothstep(0.5, 1.0, q.dry) > 1.0 - u) { return select(vec2i(QUIVER_FROM, QUIVER_N), vec2i(SUCCULENT_FROM, SUCCULENT_N), family < SUCCULENTS); }
