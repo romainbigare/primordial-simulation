@@ -1108,25 +1108,44 @@ fn rained(depth: f64) -> (World, usize, f64, Books) {
     (w, k, mass, books)
 }
 
-/// A deluge on dry inland ground floods it with no open liquid near (`Act::Rain`): the books are kept, a flood stands
-/// on its land (`Counters::flood`, a sheet over the cells), the channels below it run at the storm's peak past its
-/// brush and fall back within a week (`flow::flood_channels`), it drowns more of the plants the deeper it is, and the
-/// months' passes run its sheet off.
+/// The piece of its time a course is run by between two frames, s: an hour of a deluge of a day.
+const PIECE_S: f64 = 3600.0;
+
+/// A deluge on dry inland ground floods it with no open liquid near (`Act::Rain`), run as a course in pieces: while it
+/// runs, a stream past its brush carries a channel's swell (`Frame::channel` from `flow::FLOOD_LEAST_M3S` on); once laid
+/// the books are kept, a flood stands on its land (`Counters::flood`, a sheet over the cells), and the channels it
+/// swells (`flow::flood_channels`) are those of its course's last frame (`flow::swollen`), so they do not change at the
+/// laying; it drowns more of the plants the deeper it is, and the months' passes run its sheet off and its channels
+/// fall back.
 #[test]
 fn a_deluge_inland_floods_swells_the_channels_drowns_by_depth_and_drains() {
-    let (mut w, centre, before, books) = rained(0.5);
-    books.assert_kept(&w, 1e-9);
-    w.settle();
+    let mut w = planted();
+    let (centre, before, books) = (floor_of(&w, inland(&w)), plants(&w), Books::now(&w));
+    let mut c = w.begin_course(&Edit { place: centre_of(&w, centre), act: Act::Rain { radius_m: 1500.0, depth_m: 0.5 } }).expect("a course");
+    let s = w.terrain_samples();
+    let far = |k: usize| s.h[k] < s.h[centre] && w.map.length(pcore::space::terrain::SAMPLE_DEPTH) * ((k % s.across) as f64 - (centre % s.across) as f64).hypot((k / s.across) as f64 - (centre / s.across) as f64) > 1500.0;
+    let swells = |f: &pcore::edit::Frame| -> Vec<(usize, f64)> {
+        (0..f.channel.len()).filter(|&at| f.channel[at] as f64 >= pcore::flow::FLOOD_LEAST_M3S).map(|at| ((f.first[1] + at / f.across) * s.across + f.first[0] + at % f.across, f.channel[at] as f64)).collect()
+    };
+    let mut swelled_far = false;
+    while !c.over() {
+        c.advance(&w, c.time() + PIECE_S);
+        swelled_far |= swells(&c.frame(&w)).iter().any(|p| far(p.0));
+    }
+    assert!(swelled_far, "no stream past the brush swells its channel while the deluge runs");
+    let last = swells(&c.frame(&w));
+    drop(s);
+    assert!(w.end_course(c));
     books.assert_kept(&w, 1e-9);
     assert!(w.counts.flood.iter().any(|f| f.1[0] > 0.1), "no flood stands over 10 cm deep");
-    // (Right after the storm the channels below run at its peak, past the brush too; they fall back within days.)
-    let s = w.terrain_samples();
-    let far = |k: u32| s.h[k as usize] < s.h[centre] && w.map.length(pcore::space::terrain::SAMPLE_DEPTH) * ((k as usize % s.across) as f64 - (centre % s.across) as f64).hypot((k as usize / s.across) as f64 - (centre / s.across) as f64) > 1500.0;
-    assert!(pcore::flow::flood_channels(&w).iter().any(|c| far(c.0)), "no channel swells past the brush");
-    drop(s);
-    let mut later = w.clone();
-    later.time += 7 * 86_400;
-    assert!(pcore::flow::flood_channels(&later).len() < pcore::flow::flood_channels(&w).len(), "the swollen channels do not fall back");
+    let laid = pcore::flow::flood_channels(&w);
+    assert_eq!(laid.iter().map(|p| p.0 as usize).collect::<Vec<_>>(), last.iter().map(|p| p.0).collect::<Vec<_>>(), "the laid world swells other channels than the course's last frame");
+    for ((k, now), &(_, q)) in laid.iter().zip(&last) {
+        let ran = pcore::flow::swollen(&w, *k as usize, q);
+        assert!((now.width - ran.width).abs() <= 1e-6 * ran.width && (now.depth - ran.depth).abs() <= 1e-6 * ran.depth, "at the sample {k} the course's last flow swells a channel {} m wide, {} m deep, the laid world {} m, {} m", ran.width, ran.depth, now.width, now.depth);
+    }
+    w.settle();
+    books.assert_kept(&w, 1e-9);
     let (light, _, light_before, _) = rained(0.1);
     let (killed, light_killed) = (1.0 - plants(&w) / before, 1.0 - plants(&light) / light_before);
     assert!(killed > light_killed && killed > 0.0, "a deluge of 0.5 m killed {killed} of the plants, of 0.1 m {light_killed}");
@@ -1137,6 +1156,7 @@ fn a_deluge_inland_floods_swells_the_channels_drowns_by_depth_and_drains() {
         pcore::step(&mut w);
     }
     assert!(depth(&w) < 0.1 * first, "the sheet is {} m deep after three months, {first} m at first", depth(&w));
+    assert!(pcore::flow::flood_channels(&w).len() < laid.len(), "the swollen channels do not fall back");
 }
 
 /// The dead of a flood lie where it ran (`Footprint::Flood`, `inside::patch_ground`): of each cell a deluge drowned
@@ -1257,7 +1277,7 @@ fn a_course_in_pieces_is_the_course_of_one_go() {
     whole.advance(&v, f64::INFINITY);
     for p in 1..=7 {
         c.advance(&v, whole.time() * p as f64 / 7.0);
-        assert!(c.frame().time <= whole.time());
+        assert!(c.frame(&v).time <= whole.time());
     }
     assert!(c.over() && c.time().to_bits() == whole.time().to_bits(), "the pieces end at {} s, one go at {} s", c.time(), whole.time());
     assert!(v.end_course(c));

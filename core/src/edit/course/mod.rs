@@ -96,8 +96,11 @@ pub(super) struct Start {
 /// its ground, m (of the open liquid none), its velocity east and south, m/s, and when the liquid first stood on it, s
 /// (NaN: not yet), and its records so far as the flood's force reads them at the end (`Kept`, `World::press`): the most
 /// of depth squared times speed squared over its banks, m⁴/s², the way it ran then (a unit vector east and south) and
-/// the most of its speed squared, m²/s²; and the samples of the open liquid the course gave liquid to so far, with how
-/// much, m³ (`offshore`).
+/// the most of its speed squared, m²/s²; what its channel carries now, m³/s: the larger of the stream through it
+/// (`Field::through`) and what the water the laying keeps standing on the land drains through it (`drains`), the flow
+/// a shell swells its channel by (`flow::swollen`; at the course's end, at rest, the laid world's `flow::flood_channels`);
+/// and the samples of the open liquid the course gave liquid to so far,
+/// with how much, m³ (`offshore`).
 #[derive(Clone, Debug, Default)]
 pub struct Frame {
     pub first: [usize; 2],
@@ -110,6 +113,7 @@ pub struct Frame {
     pub push: Vec<f32>,
     pub lean: Vec<[f32; 2]>,
     pub rush: Vec<f32>,
+    pub channel: Vec<f32>,
     pub offshore: Vec<(usize, f64)>,
 }
 
@@ -189,27 +193,45 @@ impl Course {
         }
     }
 
-    /// The frame of the course now (`Frame`); an empty one where its set is empty.
-    pub fn frame(&self) -> Frame {
+    /// The frame of the course now on the world `w` it began on (`Frame`); an empty one where its set is empty.
+    pub fn frame(&self, w: &World) -> Frame {
         let f = &self.field;
         let Some([x0, y0, across, down]) = f.bounds() else { return Frame { time: self.t, offshore: self.offshore(), ..Frame::default() } };
         let n = across * down;
+        let drains = self.drains(w);
         let (none, still) = (vec![0.0; n], vec![[0.0; 2]; n]);
-        let mut out = Frame { first: [x0, y0], across, down, time: self.t, depth: none.clone(), velocity: still.clone(), arrive: vec![f32::NAN; n], push: none.clone(), lean: still, rush: none, offshore: self.offshore() };
+        let mut out = Frame { first: [x0, y0], across, down, time: self.t, depth: none.clone(), velocity: still.clone(), arrive: vec![f32::NAN; n], push: none.clone(), lean: still, rush: none.clone(), channel: none, offshore: self.offshore() };
         for c in (0..f.len()).filter(|&c| !f.open[c]) {
             let k = f.k[c] as usize;
             let at = (k / f.grid.across - y0) * across + k % f.grid.across - x0;
             let v = f.velocity(c);
             (out.depth[at], out.velocity[at], out.arrive[at]) = (f.d[c] as f32, [v[0] as f32, v[1] as f32], f.arrive[c]);
-            (out.push[at], out.lean[at], out.rush[at]) = (f.push[c], f.lean[c], f.rush[c]);
+            (out.push[at], out.lean[at], out.rush[at], out.channel[at]) = (f.push[c], f.lean[c], f.rush[c], f.through[c].max(drains[k] as f32));
         }
         out
     }
 
+    /// Whether the laying keeps the sample `k` of the course's terrain, the deepest the liquid stood over it `peak` m, as
+    /// flooded (`World::lay_course`): land out of the liquid that stands (`flow::dry_at`), flooded deeper than
+    /// `FLOODED_LEAST_M`.
+    pub(super) fn keeps(&self, k: usize, peak: f64) -> bool {
+        peak > super::flood::FLOODED_LEAST_M && crate::flow::dry_at(&self.samples, &self.levels, k)
+    }
+
+    /// What the liquid the course would leave standing on the land now drains through each terrain sample, m³/s
+    /// (`flow::sheet_runs`): of each sample the laying keeps (`keeps`), its depth over its area. Once laid, that depth is
+    /// the one `Counters::flood` keeps, and `flow::flood_channels` drains it by the same rule.
+    fn drains(&self, w: &World) -> Vec<f64> {
+        let f = &self.field;
+        let standing = (0..f.len()).filter(|&c| !f.open[c] && self.keeps(f.k[c] as usize, f.peak[c] as f64)).map(|c| (f.k[c] as usize, f.d[c] * f.area(c)));
+        crate::flow::sheet_runs(&self.samples, standing, w.cfg.edit_sheet_days * crate::units::DAY)
+    }
+
     /// Of each sample of its set that is not the open liquid: its place among the terrain's samples, the depth it began
     /// with and holds now, m, its area, m², and its records (`field::Field`): deepest, m, fastest, m/s, time deeper than
-    /// the roots, s, most run out, m³/s, the most of depth squared times speed squared over its banks, m⁴/s², and the
-    /// way it ran then, the most of its speed squared there, m²/s², and its channel's depth, m (none where none runs).
+    /// the roots, s, what ran out of it in the last step, m³/s (`Field::through`), the most of depth squared times speed
+    /// squared over its banks, m⁴/s², and the way it ran then, the most of its speed squared there, m²/s², and its
+    /// channel's depth, m (none where none runs).
     pub(super) fn samples(&self) -> impl Iterator<Item = Kept> + '_ {
         let f = &self.field;
         (0..f.len()).filter(|&c| !f.open[c]).map(move |c| Kept {
@@ -220,7 +242,7 @@ impl Course {
             peak: f.peak[c] as f64,
             fast: f.fast[c] as f64,
             deep_s: f.deep_s[c] as f64,
-            most_q: f.most_q[c] as f64,
+            through: f.through[c] as f64,
             push: f.push[c] as f64,
             lean: f.lean[c].map(f64::from),
             rush: f.rush[c] as f64,
@@ -258,11 +280,6 @@ impl Course {
         &self.samples
     }
 
-    /// The ponds' levels the course began on (`World::pond_levels`).
-    pub(super) fn levels(&self) -> &[f64] {
-        &self.levels
-    }
-
     /// The samples of its set beside sample `k` across its sides and corners, of `field::AROUND`.
     pub(super) fn beside(&self, k: usize) -> impl Iterator<Item = usize> + '_ {
         field::AROUND.iter().filter_map(move |&step| self.field.grid.beside(k, step)).filter(|j| self.field.index.contains_key(&(*j as u32)))
@@ -279,7 +296,7 @@ pub(super) struct Kept {
     pub peak: f64,
     pub fast: f64,
     pub deep_s: f64,
-    pub most_q: f64,
+    pub through: f64,
     pub push: f64,
     pub lean: [f64; 2],
     pub rush: f64,

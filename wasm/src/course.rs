@@ -70,7 +70,7 @@ impl Live {
             // (No course: the world tells the edit as not made, as `World::edit` does.)
             return (self.world.edit(&[e])[0], Area::NONE);
         };
-        let area = spanned(&course.frame(), across);
+        let area = spanned(&course.frame(&self.world), across);
         (self.world.end_course(course), area)
     }
 }
@@ -200,7 +200,10 @@ pub extern "C" fn course_rain() -> u32 {
 /// - u16 ×n, u16 ×n: the way the liquid ran east and south when it pressed each sample most, a unit vector, as half
 ///   floats (`Frame::lean`; 0 where it pressed none);
 /// - u32: the samples of the open liquid the course gave liquid to so far (`Frame::offshore`: where its silt is): how many,
-///   then of each the sample (u32) and the liquid, m³ (f32).
+///   then of each the sample (u32) and the liquid, m³ (f32);
+/// - u32: the samples whose channel the course swells now (`Frame::channel` from `flow::FLOOD_LEAST_M3S` on): how many,
+///   then of each the sample (u32) and its channel's width and depth, m (f32: `flow::swollen`, the rule of wasm `flood`'s
+///   swollen channels: at the course's end, at rest, the same as those once it is laid).
 ///
 /// Nothing (`out_len` 0) where no course is under way.
 #[no_mangle]
@@ -208,13 +211,13 @@ pub extern "C" fn course_advance(until: f64) -> *const u8 {
     let bytes = with(|l| {
         let Some(c) = l.course.as_mut() else { return Vec::new() };
         c.advance(&l.world, until);
-        frame_bytes(&c.frame(), c.over())
+        frame_bytes(&l.world, &c.frame(&l.world), c.over())
     });
     give(bytes)
 }
 
-/// The bytes of the frame `f` of a course that has ended or not (`over`): the layout of `course_advance`.
-fn frame_bytes(f: &Frame, over: bool) -> Vec<u8> {
+/// The bytes of the frame `f` of a course on world `w` that has ended or not (`over`): the layout of `course_advance`.
+fn frame_bytes(w: &pcore::World, f: &Frame, over: bool) -> Vec<u8> {
     let n = f.across * f.down;
     let mut b = Vec::with_capacity(24 + 22 * n);
     [f.first[0], f.first[1], f.across, f.down].iter().for_each(|&v| b.extend((v as u32).to_le_bytes()));
@@ -233,6 +236,15 @@ fn frame_bytes(f: &Frame, over: bool) -> Vec<u8> {
         b.extend((k as u32).to_le_bytes());
         b.extend((m3 as f32).to_le_bytes());
     });
+    let across = w.terrain_samples().across;
+    let swollen: Vec<_> = (0..n).filter(|&at| f.channel[at] as f64 >= pcore::flow::FLOOD_LEAST_M3S).map(|at| {
+        let k = (f.first[1] + at / f.across) * across + f.first[0] + at % f.across;
+        (k as u32, pcore::flow::swollen(w, k, f.channel[at] as f64))
+    }).collect();
+    b.extend((swollen.len() as u32).to_le_bytes());
+    for (k, c) in swollen {
+        b.extend(k.to_le_bytes().into_iter().chain((c.width as f32).to_le_bytes()).chain((c.depth as f32).to_le_bytes()));
+    }
     b
 }
 
@@ -246,7 +258,7 @@ pub extern "C" fn course_end() -> *const u8 {
     let out = with(|l| {
         let Some(c) = l.course.take() else { return json!({"changed": false}) };
         let (across, down) = { let s = l.world.terrain_samples(); (s.across, s.down) };
-        let area = spanned(&c.frame(), across);
+        let area = spanned(&c.frame(&l.world), across);
         l.changing();
         let done = l.world.end_course(c);
         crate::edit::made(l, done);

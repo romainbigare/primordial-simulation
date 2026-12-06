@@ -54,13 +54,4 @@ impl World {
         drop(s);
         Some(Start { edit: e, forcing: Forcing::Rain { storm }, body: None, forced: BTreeMap::new(), landing: None, rain, put: put.into_iter().collect() })
     }
-
-    /// The storm's peaks `peaks` (each a sample and what the storm's runoff runs through it at, m³/s) kept for the page
-    /// (`Counters::storm`): added to what an earlier storm still carries there (`flow::storm_now`), at the time now.
-    pub(super) fn storm(&mut self, peaks: &[(u32, f64)]) {
-        let mut all: BTreeMap<u32, f64> = self.counts.storm.iter().map(|&(k, q)| (k, crate::flow::storm_now(self, q))).collect();
-        peaks.iter().for_each(|&(k, q)| *all.entry(k).or_default() += q);
-        self.counts.storm = all.into_iter().map(|(k, q)| (k, q as f32)).collect();
-        self.counts.storm_at = self.time;
-    }
 }
