@@ -4,7 +4,7 @@
 
 use super::{Fauna, BODY, COAT, ENZYME, FS, KEEP, NF, REACH, REPAIR, STRENGTH};
 use crate::contract;
-use crate::life::{Parts, WET_TISSUE};
+use crate::life::Parts;
 use crate::math::dec;
 use crate::units::DAY;
 use crate::World;
@@ -93,8 +93,8 @@ pub(super) fn body(w: &World, p: &Parts, f: &Fauna, (x, mm): (usize, &[f64; NF])
     if n <= 0.0 || f.mol[x][BODY] <= 0.0 {
         return Body::default();
     }
-    let m = f.mol[x][BODY] * mm[BODY] / (1.0 - WET_TISSUE) / n;
-    let len = (m / ph.rho_body).cbrt();
+    let m = f.member_mass(mm, x);
+    let len = length(ph, m);
     let (keep, rx) = (g[KEEP] as f64, &chem.reactions[p.burn]);
     let tb = keep.max(t);
     let pace = rx.relative_rate(tb, ph.t_cat);
@@ -104,7 +104,7 @@ pub(super) fn body(w: &World, p: &Parts, f: &Fauna, (x, mm): (usize, &[f64; NF])
     let strength = (g[STRENGTH] as f64).max(0.0);
     let rest = (m.powf(ph.upkeep_exp) * (ph.c_basal + ph.c_muscle + ph.c_strength * strength) / DAY * tissue + ph.c_capacity * dec(g[ENZYME]) * m * fuel) * k;
     let held = keep > t;
-    let work = rx.relative_rate(tb, WORK_T).min(1.0);
+    let work = work(rx, tb);
     let field = tissue * field_activity(ph, m, (pace, work));
     let speed = (ph.walk_froude * w.cfg.gravity * len).sqrt() * work;
     let (area, busy) = (ph.meeh * m.powf(2.0 / 3.0), ph.busy * DAY);
@@ -182,6 +182,17 @@ impl Body {
     pub(super) fn wear(&self, ph: &crate::Physics, repair: f32, dt: f64) -> f64 {
         self.rest * dt / (self.m * ph.e_life * self.tissue * dec(repair)).max(1e-300)
     }
+}
+
+/// The length of a member of living mass `m` kg, m: its volume at `rho_body` is a cube of that side.
+fn length(ph: &crate::Physics, m: f64) -> f64 {
+    (m / ph.rho_body).cbrt()
+}
+
+/// The share of its work a body keeps at the temperature `tb` K: the pace of its burning (`rx`) there over that at
+/// `WORK_T`, at most 1 (a cold body runs and bites slower: Bennett 1990).
+fn work(rx: &crate::chem::Reaction, tb: f64) -> f64 {
+    rx.relative_rate(tb, WORK_T).min(1.0)
 }
 
 /// The share of a mammal's tissue burning that the tissue of a body whose `KEEP` gene is `keep` K burns at the same

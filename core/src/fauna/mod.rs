@@ -150,6 +150,10 @@ impl Fauna {
     pub fn members(&self, x: usize) -> f64 {
         self.n[x] + self.n[FS + x]
     }
+    /// The living mass of a member of group `g`, kg (none for a group of no members).
+    pub fn member_mass(&self, mm: &[f64; NF], g: usize) -> f64 {
+        if self.n[g] > 0.0 { self.living_of(mm, g) / self.n[g] } else { 0.0 }
+    }
     /// The heat capacity of slot `x`, its adults and its young, J/K.
     pub fn cap(&self, chem: &Chemistry, sub: &[usize; NF], x: usize) -> f64 {
         [x, FS + x].iter().map(|&g| (0..NF).map(|q| self.mol[g][q] * chem.subs[sub[q]].cp).sum::<f64>()).sum()
@@ -161,6 +165,39 @@ impl Fauna {
     /// Its heat, J.
     pub fn heat(&self) -> f64 {
         self.e.iter().sum()
+    }
+    /// `killed` members (at most all) of group `g` (its parts the substances `sub`) leave it: each takes its share of
+    /// the group's amounts and of its slot's heat, in proportion to the heat capacity it holds. Returns their amounts
+    /// of each part, mol, and their heat, J.
+    pub(crate) fn remove(&mut self, chem: &Chemistry, sub: &[usize; NF], g: usize, killed: f64) -> ([f64; NF], f64) {
+        let (x, k) = (g % FS, killed / self.n[g]);
+        let slot_cap = self.cap(chem, sub, x);
+        let mol: [f64; NF] = std::array::from_fn(|q| self.mol[g][q] * k);
+        let held = (0..NF).map(|q| mol[q] * chem.subs[sub[q]].cp).sum::<f64>();
+        let warmth = if slot_cap > 0.0 { self.e[x] * held / slot_cap } else { 0.0 };
+        self.n[g] -= killed;
+        (0..NF).for_each(|q| self.mol[g][q] -= mol[q]);
+        self.e[x] -= warmth;
+        (mol, warmth)
+    }
+    /// Slot `x` after members left it or died: a group of no members gives its amounts to the slot's other group
+    /// (matter built into newborns none of whom was drawn stays in their mother); a slot of no members is empty, and all
+    /// it held is given, part by part (the part's place, mol), to `gone` (the remains).
+    pub(crate) fn tidy(&mut self, x: usize, mut gone: impl FnMut(usize, f64)) {
+        for (from, to) in [(FS + x, x), (x, FS + x)] {
+            if self.n[from] <= 0.0 && self.n[to] > 0.0 {
+                for q in 0..NF {
+                    (self.mol[to][q], self.mol[from][q]) = (self.mol[to][q] + self.mol[from][q], 0.0);
+                }
+            }
+        }
+        if self.members(x) <= 0.0 {
+            for g in [x, FS + x] {
+                (0..NF).for_each(|q| gone(q, self.mol[g][q]));
+                (self.n[g], self.mol[g]) = (0.0, [0.0; NF]);
+            }
+            self.root[x] = NO_ROOT;
+        }
     }
 }
 
