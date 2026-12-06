@@ -83,3 +83,12 @@ test('a herd whose first home is under liquid takes the next dry try; one with n
   assert.equal(herdsOf(null, takers, 8, 8, SLOTS, cellM, wetNone, untiled).length, herds.length);
   assert.equal(herdsOf(null, takers, 8, 8, SLOTS, cellM, new Uint8Array(64).fill(1), untiled).length, 0);
 });
+
+// The badges cut animal k's icon from the sheet at k times its side (herd-badges.ts `ghost`): the sheet holds one icon for each
+// animal baked, in the baked order, or each animal from a missing one on is drawn as another's.
+test('the icons sheet holds one icon for each animal baked', () => {
+  const baked = JSON.parse(readFileSync(new URL('../textures/animals.json', import.meta.url), 'utf8')).entries.length;
+  const sheet = readFileSync(new URL('../textures/animal-icons.png', import.meta.url));
+  const [width, height] = [sheet.readUInt32BE(16), sheet.readUInt32BE(20)];
+  assert.equal(width, baked * height);
+});
