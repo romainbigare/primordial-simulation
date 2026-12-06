@@ -1,7 +1,7 @@
 //! The takers of every cell (`tape::herds`): the cells that hold takers, each with its edges and its slots' kinds, members,
 //! masses and the genes the page tells kinds by, read from the world.
 
-use pcore::fauna::{TakerFlow, TakerKill, COAT, ENZYME, KEEP, MASS, REACH, STRENGTH};
+use pcore::fauna::{TakerFlow, TakerKill, COAT, ENZYME, KEEP, MASS, REACH, ROAM, STRENGTH};
 use worldgen::life::TAKER_KINDS;
 use worldgen::testkit;
 
@@ -46,7 +46,8 @@ fn the_list_holds_each_cell_with_takers_and_their_slots() {
     let mass = 10f64.powf(genes[MASS] as f64);
     assert!((adult_kg as f64 / mass - 1.0).abs() < 0.1, "an adult of {adult_kg} kg for a gene of {mass} kg");
     assert_eq!(young_kg, 0.0, "no young, no mass to say");
-    assert_eq!([r.f32(), r.f32(), r.f32(), r.f32(), r.f32()], [REACH, KEEP, COAT, ENZYME, STRENGTH].map(|g| genes[g]));
+    assert_eq!([r.f32(), r.f32(), r.f32(), r.f32(), r.f32(), r.f32()], [REACH, KEEP, COAT, ENZYME, STRENGTH, ROAM].map(|g| genes[g]));
+    assert!((r.f32() as f64 / (0.25 * 9.81 * (mass / 1e3).cbrt()).sqrt() - 1.0).abs() < 0.1, "an adult walks at Froude 0.25 of its length");
     assert_eq!((r.u32(), r.u32()), (0, 0), "no lot landed, no kill");
     assert!(r.0.is_empty(), "nothing after the last record");
     assert!(w.life.cell_at(i).fauna.held().eq([slot]), "the slot it names holds them");

@@ -7,7 +7,9 @@
 //! adult and of a young member, kg (0 where it has none), and its genes the viewer draws a kind from: `f32` the middle
 //! of the band of heights it searches (`fauna::REACH`, log10 m), the body temperature it keeps (`fauna::KEEP`, K), the
 //! insulation of its coat (`fauna::COAT`, a share of `Physics::r_coat`), the capacity of its gut to split walls
-//! (`fauna::ENZYME`, log10 mol per kg living per s) and its strength (`fauna::STRENGTH`: over 0, it takes prey).
+//! (`fauna::ENZYME`, log10 mol per kg living per s), its strength (`fauna::STRENGTH`: over 0, it takes prey) and the radius
+//! of its home range (`fauna::ROAM`, log10 m: where the viewer lays its herds' ways);
+//! then `f32` the walking speed of an adult, m/s (`fauna::walk_speed`; where it holds none, of an adult of its `MASS` gene).
 //!
 //! After the cells, the lots that landed in another cell in the last month (`fauna::land`): `u32` their number, then for
 //! each `u32` the cell they left, `u32` the slot they left, `u32` the cell they joined, `u32` the slot they joined and
@@ -18,14 +20,14 @@
 //! 0 to `slots` - 1, or its young, `slots` on; the eaters and the prey of a cell are groups of that cell) and `f32` the members
 //! killed.
 
-use pcore::fauna::{self, COAT, ENZYME, KEEP, REACH, STRENGTH};
+use pcore::fauna::{self, COAT, ENZYME, KEEP, REACH, ROAM, STRENGTH};
 use pcore::life::Parts;
 use pcore::World;
 
 /// Words a cell's record holds before its slots.
 pub const CELL_WORDS: usize = 6;
 /// Words a slot's record holds.
-pub const SLOT_WORDS: usize = 11;
+pub const SLOT_WORDS: usize = 13;
 /// Words a landed lot's record holds.
 pub const FLOW_WORDS: usize = 5;
 /// Words a kill's record holds.
@@ -50,7 +52,8 @@ pub fn herds(w: &World) -> Vec<u8> {
             out.u32(x as u32);
             out.u32(f.root[x]);
             [f.n[x], f.n[fauna::FS + x], each(x), each(fauna::FS + x)].iter().for_each(|&v| out.f32(v));
-            [REACH, KEEP, COAT, ENZYME, STRENGTH].iter().for_each(|&g| out.f32(f.genes[x][g] as f64));
+            [REACH, KEEP, COAT, ENZYME, STRENGTH, ROAM].iter().for_each(|&g| out.f32(f.genes[x][g] as f64));
+            out.f32(fauna::walk_speed(w, if each(x) > 0.0 { each(x) } else { fauna::adult(&f.genes[x]) }));
         }
     }
     out.u32(w.counts.taker_flows.len() as u32);
