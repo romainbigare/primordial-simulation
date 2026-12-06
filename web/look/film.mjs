@@ -26,8 +26,16 @@ const CALM = 3, SLOW_MS = 60000;
 /** How long a picture of the film shows in the animation, s; the pictures of the months show for `MONTH_SHOWN_S`. */
 const MONTH_SHOWN_S = 1.2;
 
-/** The times (s since the stroke began) of a film's pictures: `n` evenly from 0 to `span`. */
-const evenly = (n, span) => Array.from({ length: n }, (_, k) => +(span * k / Math.max(n - 1, 1)).toFixed(3));
+/** The times (s since the stroke began) of a film's pictures: `n` evenly from `from` to `to`. */
+const evenly = (n, to, from = 0) => Array.from({ length: n }, (_, k) => +(from + (to - from) * k / Math.max(n - 1, 1)).toFixed(3));
+/** Views this near or nearer (m a pixel) look at the scene's land the flood reaches (`land`), not at its brush. */
+const NEAR_MPP = 4;
+/** Views this near or nearer film the run-in (`run_in`: from and to, s), where the water moves from frame to frame. */
+const RUN_IN_MPP = 0.5;
+/** Where a view of `scene` at `mpp` m a pixel looks, squares. */
+const viewOf = (scene, mpp) => (mpp <= NEAR_MPP && scene.land) || scene.view || scene.at;
+/** The times of a film of `scene` at `mpp` m a pixel, `n` pictures: over its run-in near, else over its whole span. */
+const timesOf = (scene, mpp, n) => mpp <= RUN_IN_MPP && scene.run_in ? evenly(n, scene.run_in[1], scene.run_in[0]) : evenly(n, scene.span);
 
 /** Wait until the world's worker has answered what the stroke asked and the map is whole (the page's clock held at `ms`),
  * then take its picture. The map redraws at each frame while the waves or the storm
@@ -66,7 +74,8 @@ async function play(s, page, at, scene, mpp, { times, from, months, dir, say }) 
   await letRun(page);
   await P.reopen(page, `${s.url}/${at}`);
   await page.evaluate(watch);
-  await P.look(page, { x: (scene.view ?? scene.at)[0], y: (scene.view ?? scene.at)[1], mpp });
+  const aim = viewOf(scene, mpp);
+  await P.look(page, { x: aim[0], y: aim[1], mpp });
   await P.settle(page);
   await page.evaluate(({ label, radius, setting }) => {
     const e = window.__ew, t = e.godTool(label);
@@ -134,10 +143,10 @@ export async function film(out, { set, name, scenes, flags, s, px, scale, say, a
   for (const scene of scenes) {
     const views = [...(scene.views ?? set.views).map(mpp => [mpp, false]), ...(scene.still ?? set.still).map(mpp => [mpp, true])].filter(([mpp]) => !only || only.includes(mpp));
     for (const [mpp, still] of views) {
-      const key = `${scene.name}_${mpp}`, dir = join(out, key), t0 = Date.now(), times = flags.times ? flags.times.split(',').map(Number) : evenly(frames, scene.span);
+      const key = `${scene.name}_${mpp}`, dir = join(out, key), t0 = Date.now(), times = flags.times ? flags.times.split(',').map(Number) : timesOf(scene, mpp, frames);
       say(`${key}: ${scene.about}`);
       mkdirSync(dir, { recursive: true });
-      const r = await play(s, page, at, scene, mpp, { times: still ? [scene.span, scene.span + 0.5, scene.span + 1] : times, from: still ? scene.span : 0, months: scene.months ?? MONTHS, dir, say });
+      const r = await play(s, page, at, scene, mpp, { times: still ? scene.stills ?? [scene.span, scene.span + 0.5, scene.span + 1] : times, from: still ? (scene.stills ?? [scene.span])[0] : 0, months: scene.months ?? MONTHS, dir, say });
       writeFileSync(join(out, `${key}.png`), await sheet(s.lab, r.items, 6));
       encode(r.frames.map(f => ({ file: f.file, dt: f.dt })), join(out, key));
       result.films[key] = { about: scene.about, tool: scene.tool, at: scene.at, mpp, still, frames: r.frames.map(({ file, ...f }) => ({ ...f, file: file.slice(out.length + 1) })) };

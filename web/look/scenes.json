@@ -294,11 +294,11 @@
     },
     "flood": {
       "world": "seed1",
-      "about": "the god tools of water played on the page's own world and filmed (`flood`): each scene names its tool, the brush (at, radius m), the tool's setting, how long the stroke is held (s) and how long the film runs (span, s)",
+      "about": "the god tools of water played on the page's own world and filmed (`flood`): each scene names its tool, the brush (at, radius m), the tool's setting, how long the stroke is held (s) and how long the film runs (span, s); and, where named, the land the flood reaches that the views of 4 m a pixel and nearer look at (land, squares), the run-in the views of 0.5 m a pixel and nearer film (run_in: from and to, s) and the times of the still views (stills, s)",
       "views": [40.0, 4.0, 0.5],
       "still": [0.1, 0.02],
       "scenes": [
-        { "name": "tsunami_low", "about": "a Huge tsunami at a low forested coast with two river mouths", "tool": "tsunami", "at": [29.0, 12.85], "radius": 1000, "setting": 1, "hold": 3.0, "span": 24.0 },
+        { "name": "tsunami_low", "about": "a Huge tsunami at a low forested coast with two river mouths", "tool": "tsunami", "at": [29.0, 12.85], "radius": 1000, "setting": 1, "hold": 3.0, "span": 24.0, "land": [28.66, 12.59], "run_in": [3.0, 10.0], "stills": [5.0, 5.5, 6.0, 24.0] },
         { "name": "tsunami_steep", "about": "a Huge tsunami at a steep coast of bare hills", "tool": "tsunami", "at": [7.5, 15.2], "radius": 1000, "setting": 1, "hold": 3.0, "span": 24.0 },
         { "name": "rain_valley", "about": "a Violent flood held 4 s over a river valley", "tool": "flood", "at": [26.2, 14.55], "radius": 2000, "setting": 1, "hold": 4.0, "span": 21.0 }
       ]

@@ -84,7 +84,9 @@ page. Its views are 40, 4 and 0.5 m a pixel, and 0.1 and 0.02 m a pixel (`still`
 (`tsunami` or `flood`: the page's Tsunami and Flood), where the brush stands (`at`, squares) and the view's
 middle where it differs (`view`), the brush's `radius` (m), the tool's `setting` (the choice of its menu: the Tsunami's height, the
 Flood's rain), how long the stroke is held (`hold`, s), how long the film runs (`span`, s) and the months stepped after it
-(`months`, 1 and 2 by default). The scenes are a Huge tsunami at a low forested coast with two river mouths (the north-east coast), a Huge
+(`months`, 1 and 2 by default). Where a scene names them, the views of 4 m a pixel and nearer look at the land the flood
+reaches (`land`, squares), the films of 0.5 m a pixel and nearer spread their pictures over the run-in (`run_in`: from and to,
+s), and the still views are taken at `stills` (s). The scenes are a Huge tsunami at a low forested coast with two river mouths (the north-east coast), a Huge
 tsunami at a steep coast of bare hills (the west coast), and a Violent flood held over the river valley of the east.
 
 The scene set `card` stands on the test card (`ew card`, `worldgen/src/testkit/card.rs`): an island of 12 x 10
