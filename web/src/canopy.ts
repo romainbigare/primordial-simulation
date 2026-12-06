@@ -52,16 +52,11 @@ const LAND_AT = 10;
 const PATCHES = 3;
 /** The numbers of the places of a square's patches past the first in the core's table (tape/src/stands.rs `places`):
  * of each, its point, x and y in squares from the map's corner (the centre of the brush of the edit that made it, which
- * may lie outside the cell), its reach in squares, and the level its ground lies under, m, where it is its cell's
- * lowest ground (a flood's; else tape `NOT_LOW_M`, -1e4). */
-const PLACE = 4;
-/** The level of a patch that does not lie on its cell's lowest ground (tape/src/stands.rs `NOT_LOW_M`), m. */
-const NOT_LOW_M = -1e4;
+ * may lie outside the cell), and its reach in squares. */
+const PLACE = 3;
 /** The layers after a square's first patch's field that hold where its other patches lie (cover_field.wgsl
  * `patch_of`): of patch 1 its point from the square's north-west corner, x and y, in squares, and its reach in squares,
- * then patch 2's point's x; then patch 2's y and reach, then patch 1's and patch 2's levels, m (`PLACE`: a patch with
- * a level above -1e4 lies on its cell's ground under it, a flood's; its point and reach are then a circle about it)
- * (16-bit floats hold a place within a square to a 2,000th). */
+ * then patch 2's point's x; then patch 2's y and reach (16-bit floats hold a place within a square to a 2,000th). */
 const PLACES = FIELD.count;
 /** The layers after those that hold where a square's patches lie that hold, of each of its cell's patches (x, y, z:
  * the first, then the others), the dead walls left on it, kg a m² of its land, the height they stood to, m, the years
@@ -146,7 +141,7 @@ function placesOf(s: Sheet, i: number, w: number): void {
   const x = i % w, y = Math.floor(i / w), r = s.rows, f = s.field, a = placeAt(s.places, i, 1), b = placeAt(s.places, i, 2);
   const one = r[a + 2] > 0, two = r[b + 2] > 0, at = 4 * (PLACES * s.n + i), next = 4 * ((PLACES + 1) * s.n + i);
   f[at] = one ? r[a] - x : 0; f[at + 1] = one ? r[a + 1] - y : 0; f[at + 2] = one ? r[a + 2] : 0; f[at + 3] = two ? r[b] - x : 0;
-  f[next] = two ? r[b + 1] - y : 0; f[next + 1] = two ? r[b + 2] : 0; f[next + 2] = one ? r[a + 3] : NOT_LOW_M; f[next + 3] = two ? r[b + 3] : NOT_LOW_M;
+  f[next] = two ? r[b + 1] - y : 0; f[next + 1] = two ? r[b + 2] : 0;
 }
 
 /** What a patch's kinds gather in a square (`patchOf`): each lattice's marks, the sward and its flowers (`Paint`), the

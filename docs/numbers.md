@@ -138,7 +138,7 @@ law of its main burning from there.
 | `tall` | 35 m^(1/3) | height over stem width to the 2/3 (buckling limit) | about 35 for McMahon's trees (McMahon 1973, from memory) | anchored |
 | `stem_form` | 0.5 | a stem's volume over its cylinder's | form factors 0.4 to 0.5 (from memory) | anchored |
 | `stem_solid` | 0.4 | share of a stem that is wall solid | wood of 300 to 900 kg/m³ of walls of 1500 (Gibson and Ashby 1997, from memory) | anchored |
-| `uproot` | 250 N m/kg | turning moment a plant's roots hold per kg of its stem's walls (`stand::bears`) | trees turn out of the ground at about 100 to 150 N m per kg of their green stem (Gardiner, Peltola and Kellomäki 2000; Nicoll and others 2006, from memory); a green stem holds about its dry mass again of liquid | anchored, from memory |
+| `uproot` | 250 N m/kg | turning moment a plant's roots hold per kg of its stem's walls (`stand::bears`) | the slope of the critical turning moment of pulled conifers against their fresh stem mass, about 110 to 200 N m/kg by soil (Nicoll, Gardiner, Rayner and Peace 2006; the slopes themselves not read here); a fresh stem holds about its dry mass again of liquid, so about 220 to 400 N m per kg of dry walls | anchored (source's table not checked) |
 | `root_per_height` | 0.1 m/m | loose ground a plant roots in per m of height | rooting depth grows with size (Schenk and Jackson 2002, from memory) | tuned, first guess |
 | `root_least` | 0.02 m | least loose ground any plant roots in | a low mat's centimetres | tuned, first guess |
 | `rooted_from` | 0.25 | share of the roots' need below which a point holds none of a kind | none: lithic soils under 0.1 m hold herbs and mats only | tuned, first guess |

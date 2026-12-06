@@ -50,6 +50,10 @@ pub const LIQUID_VISCOSITY: f64 = 1.0e-6;
 /// stems, 10³ to 10⁵ (Nepf 1999; Schlichting 1979).
 pub const CYLINDER_DRAG: f64 = 1.0;
 
+/// Von Kármán's constant κ of the logarithmic layer of a turbulent flow over a rough wall (Prandtl 1925; Schlichting
+/// 1979).
+pub const VON_KARMAN: f64 = 0.41;
+
 /// The coldest a ground node may be taken by drawing heat from it, K.
 pub const T_FLOOR: f64 = 3.0;
 
