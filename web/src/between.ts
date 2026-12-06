@@ -38,7 +38,7 @@ const KEY_LEAST_MS = 400;
 const FADE_LEAST_MS = 220;
 /** The real time in seconds the shaders are told is kept modulo this many seconds, so a 32-bit float holds it to under a
  * millisecond. */
-const REAL_WRAP_S = 4096;
+export const REAL_WRAP_S = 4096;
 
 /** The clock at one moment: how far the picture stands between the frame before (0) and the latest (1), the world's
  * time shown, s, the page's real time, s, and the same real time in ms (what the flow's signs and the flames slide by). */
