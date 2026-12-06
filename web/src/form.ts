@@ -15,12 +15,19 @@ export interface Shape { leaf: number; frost: number; moist: number; seed: numbe
  * of dry ground's to a span under it): the drawing picks a dry land's plant for a dry kind (models.wgsl); how wet,
  * 0..1 (its moisture gene from the middle of wet ground's to a span over it): a tree of wet ground stands on a flared
  * foot (models.wgsl `flared_foot`), or, where its kind stands in liquid, is a swamp tree (models.wgsl `model_set`); and how tender to frost the kind is, 0..1 (`TENDER_SPANS`): only a tender kind's
- * soft plants are drawn as palms or ferns (models.wgsl: ferns as wet as the kind is), and a dry kind's tree that wades
- * is a palm (an oasis). A kind is never both dry and wet (their middles part). */
-export interface Form { form: number; sure: number; dry: number; wet: number; tender: number }
+ * soft plants are drawn as ferns, cabbage trees or cycads, its hardy ones' as bamboos (models.wgsl), and a dry kind's tree that wades
+ * is a palm (an oasis); and how much the kind sheds its leaves, 0..1 (`SHED_LEAF`: thin leaves are short-lived): its
+ * cone-crowned trees are birches, not evergreen spruces, as much as it sheds. A kind is never both dry and
+ * wet (their middles part). */
+export interface Form { form: number; sure: number; dry: number; wet: number; tender: number; sheds: number }
 
 /** The index of the palm form (`Form.form`). */
 export const PALM = 6;
+
+/** A woody kind sheds as its capture area per kg rises from the first to the second, log10 m²/kg (thin leaves are
+ * short-lived, and a short-lived leaf is shed in the season that cannot pay for it: Kikuzawa 1991; Wright and others
+ * 2004). */
+export const SHED_LEAF = [0.05, 0.2];
 
 /** The middle and the span of each gene a form reads: thin leaves (capture area per kg, log10 m²/kg); tender (frost
  * gene, K); wet ground (moisture gene over the middle); dry ground (moisture gene under the middle); seedy (seeds'
@@ -74,5 +81,5 @@ export function formOf(k: Shape): Form {
   const x = [1, departure(k.leaf, BY_LEAF), tender, wet, dry, departure(k.seed, BY_SEED)];
   const score = FORM_SCORES.map(w => w.reduce((s, v, i) => s + v * x[i], 0));
   const best = score.indexOf(Math.max(...score)), next = Math.max(...score.filter((_, i) => i !== best));
-  return { form: best, sure: smooth(0, FORM_SURE, score[best] - next), dry: smooth(0, 1, dry), wet: smooth(0, 1, wet), tender: smooth(-TENDER_SPANS, TENDER_SPANS, tender) };
+  return { form: best, sure: smooth(0, FORM_SURE, score[best] - next), dry: smooth(0, 1, dry), wet: smooth(0, 1, wet), tender: smooth(-TENDER_SPANS, TENDER_SPANS, tender), sheds: smooth(SHED_LEAF[0], SHED_LEAF[1], k.leaf) };
 }

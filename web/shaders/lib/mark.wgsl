@@ -330,6 +330,8 @@ fn kind_key(at: vec2f, slot: i32, own: f32) -> f32 {
 
 // A kind's form and how surely it is drawn share one number: form + this x sure (canopy.ts `SURE_PACK`).
 const SURE_PACK = 0.5;
+// A kind's shedding in steps of `SHED_STEPS` (a whole number) plus `TENDER_PACK` x its tenderness to frost (canopy.ts).
+const SHED_STEPS = 8.0; const TENDER_PACK = 0.99;
 // How closed a kind's crown is and the share of its leaves left share one number: the leaves left in steps of
 // 1 / `LEFT_STEPS` + how closed (canopy.ts `LEFT_STEPS`).
 const LEFT_STEPS = 100.0;
@@ -364,14 +366,15 @@ fn plant_of(l: i32, sq: vec2i, t: i32, z: f32, c: vec2f, size: f32, r: vec3f, ti
   // tender to frost it is, for the drawing's choice of plant and its foot.
   let dry = max(form.z, 0.0);
   let wet = max(-form.z, 0.0);
-  let tender = form.w;
+  let tender = fract(form.w) / TENDER_PACK;
+  let sheds = floor(form.w) / SHED_STEPS;
   let side = cover.grid[l].z;
   let reach = cover.reach[l].x * side;
   let width = along(kind(width_plane(l, t), sq), z, held) * grow;
   let tall = min(height, up / STAND);
   let lean = LEAN * r.z * vec2f(cos(2.0 * PI * r.y), sin(2.0 * PI * r.y));
   let rgb = vary(mix(first.rgb, to.rgb, tint), fract(r.yz * 13.0));
-  return Plant(c, min(width, 2.0 * reach), tall, closed, rgb, first.w, own, design, shape.x, shape.y, lean, reach, dry, tender, left, wet, wades, salt);
+  return Plant(c, min(width, 2.0 * reach), tall, closed, rgb, first.w, own, design, shape.x, shape.y, lean, reach, dry, tender, left, wet, wades, salt, sheds);
 }
 
 // What lattice l decides of the mark of its cell k (counted from its base, `cover.base`): its square, kind and place

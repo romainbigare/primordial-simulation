@@ -6,7 +6,7 @@
 // (`seenFar`). Colours are worked in OKLab (Ottosson 2020), whose distances follow the eye's, and handed on as
 // reflectances in linear light.
 import { clamp, smooth } from './earth';
-import { formOf, PALM } from './form';
+import { formOf, PALM, SHED_LEAF } from './form';
 
 export type Rgb = [number, number, number];
 /** The numbers of a kind its look reads (`Kind::row`): its capture area per kg, log10 m²/kg; its walls' share; its
@@ -64,8 +64,6 @@ const LEAF_PHYS: Rgb = [0.05, 0.12, 0.04];
 // brown and thin while dormant; while the ground warms (spring) it greens again from bare. Any kind turns where the
 // cold shuts it down (frozen ground, its frozen share), an evergreen kind only then. A kind shut down by drought goes
 // straw, then brown.
-/** A woody kind sheds as its capture area per kg rises from the first to the second, log10 m²/kg. */
-const SHED_LEAF = [0.05, 0.2];
 /** A shedding kind's turn starts this many K over its frost gene; ground within this many K over the melting point of
  * the frozen cover holds its liquid frozen, so a kind dormant there is dormant from the cold, not from drought. */
 const COLD_NEAR_K = 25, FROZEN_GROUND_K = 1.5;

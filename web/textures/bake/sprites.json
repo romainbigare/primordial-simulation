@@ -359,6 +359,132 @@
     "set": "MANGROVE",
     "leaf": 0.045,
     "height": true
+   },
+   {
+    "model": "flat_top_acacia",
+    "file": "sketchfab/1290bc3b4b104996874a1667765778a1/scene.glb",
+    "turns": [
+     0,
+     180
+    ],
+    "set": "ACACIA",
+    "leaf": 0.045
+   },
+   {
+    "model": "saguaro_cactus_27",
+    "file": "sketchfab/124202937a8c45e091f3af365446a087/scene.glb",
+    "turns": [
+     0,
+     180
+    ],
+    "set": "SUCCULENT",
+    "leaf": 0.045
+   },
+   {
+    "model": "saguaro_cactus_15",
+    "file": "sketchfab/fb499e4ae4c749f58a9f10f60e38cf1a/scene.glb",
+    "turns": [
+     0,
+     180
+    ],
+    "leaf": 0.045
+   },
+   {
+    "model": "bamboo_clump",
+    "file": "sketchfab/b2e6f889630e4ab593376a151836a3e1/scene.glb",
+    "turns": [
+     0,
+     180
+    ],
+    "set": "BAMBOO",
+    "leaf": 0.045
+   },
+   {
+    "model": "bamboo_tree",
+    "file": "sketchfab/d0161434cf6844a8bc6eaeb0c0692ed0/scene.glb",
+    "turns": [
+     0,
+     180
+    ],
+    "leaf": 0.045
+   },
+   {
+    "model": "silver_birch",
+    "file": "sketchfab/5c4f5344afe140fc90375df7a8480bdc/scene.glb",
+    "turns": [
+     0,
+     180
+    ],
+    "set": "BIRCH",
+    "leaf": 0.045,
+    "bare": "foliage"
+   },
+   {
+    "model": "kapok_tree",
+    "file": "sketchfab/9142b8f06e384f1c9554c9b10da79d2a/scene_mr.glb",
+    "turns": [
+     0,
+     180
+    ],
+    "set": "RAINFOREST",
+    "leaf": 0.045
+   },
+   {
+    "model": "chinese_banyan",
+    "file": "sketchfab/2a0dbcdf8f5d48f5ad79987c7a8170ce/scene_mr.glb",
+    "turns": [
+     0,
+     180
+    ],
+    "leaf": 0.045
+   },
+   {
+    "model": "cabbage_tree_18",
+    "file": "sketchfab/3d22d3ed01ad4f589b3bfcbcae294407/scene.glb",
+    "turns": [
+     0,
+     180
+    ],
+    "set": "CORDYLINE",
+    "leaf": 0.045
+   },
+   {
+    "model": "cabbage_tree_47",
+    "file": "sketchfab/2e641d5c51d84a558a6b3a995786fdc2/scene.glb",
+    "turns": [
+     0,
+     180
+    ],
+    "leaf": 0.045
+   },
+   {
+    "model": "spineless_yucca_28",
+    "file": "sketchfab/4c979638fb514601ba1207814d1e54c8/scene.glb",
+    "leaf": 0.045
+   },
+   {
+    "model": "spineless_yucca_18",
+    "file": "sketchfab/f49744bc463a4d14a52a24ae40a5d051/scene.glb",
+    "leaf": 0.045
+   },
+   {
+    "model": "japanese_sago_palm_25",
+    "file": "sketchfab/8d88fe258469404d993f836b4220a3e8/scene.glb",
+    "turns": [
+     0,
+     180
+    ],
+    "set": "CYCAD",
+    "leaf": 0.045
+   },
+   {
+    "model": "japanese_sago_palm_21",
+    "file": "sketchfab/cd2160f544654d5fa73c8b176c3f2d6b/scene.glb",
+    "turns": [
+     0,
+     180
+    ],
+    "leaf": 0.045
    }
   ]
  },
@@ -932,6 +1058,42 @@
     "file": "sketchfab/462ba9c87ce1445191899a6b74f4203c/scene.gltf",
     "rest": true,
     "sink": 0.2
+   },
+   {
+    "model": "rosemary_willow_81",
+    "file": "sketchfab/04165be20ed94ae1b28c5793fe5180de/scene.glb",
+    "turns": [
+     0,
+     180
+    ],
+    "set": "HEATH",
+    "leaf": 0.05
+   },
+   {
+    "model": "beaked_yucca_22",
+    "file": "sketchfab/1a0da8faf2c54e65a1d8eb39151b914e/scene.glb",
+    "set": "STEPPE",
+    "leaf": 0.05
+   },
+   {
+    "model": "beaked_yucca_12",
+    "file": "sketchfab/06576dfa424443108ab4c8b1cf48f8e2/scene.glb",
+    "leaf": 0.05
+   },
+   {
+    "model": "golden_barrel_cactus_16",
+    "file": "sketchfab/027019be54544182a7d4b15fb04e9819/scene.glb",
+    "set": "CACTUS",
+    "leaf": 0.05
+   },
+   {
+    "model": "candelabra_tree_2",
+    "file": "sketchfab/1ff5da588f5e4f1c8ba545d3d50ba034/scene.glb",
+    "turns": [
+     0,
+     180
+    ],
+    "leaf": 0.05
    }
   ]
  }
