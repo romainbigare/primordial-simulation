@@ -6,7 +6,7 @@
 // samples hold the point in part), so the waterline follows every bump, bank and hollow at every zoom; the water's depth
 // there, its current and the time since it came give its look (lib/flood_flow.wgsl `moving_water`). Over the map's own
 // liquid (a sea, a lake, a river) it is the silt the flood carries into it while its course runs, thinning as the flood's
-// samples hold less of the point (after it, the map draws the silt it left: lib/live_map.wgsl `silt_share`). The trees of the slow picture hide it where they stand in front (lib/trees_read.wgsl) and shade it; the crowns of the cover's field that stand higher than the water hide it too. Colours
+// samples hold less of the point (after it, the map draws the silt it left: lib/live_map.wgsl `silt_share`). The trees of the slow picture hide it where they stand in front (lib/trees_read.wgsl) and shade it; the crowns of the cover's field hide it too, as far as they stand out of it. Colours
 // are the screen's shares, 0..1, premultiplied.
 
 // The silt the flood carries over the map's own liquid covers it this much where the flood's samples hold all of the point,
@@ -42,10 +42,11 @@ const SILT_COVER = 0.6; const SILT_HELD = vec2f(0.0, 0.5);
     a = water.cover + (1.0 - water.cover) * wet;
   }
   // The trees in front hide it; the plants' shade darkens it. Where the trees are drawn as the cover's field (their marks
-  // take too few pixels, draw.wgsl `as_crown`), the crowns that stand higher than the water hide it by the share of the
-  // ground they close, as the field draws them over it (cover_field.wgsl `lattice_field`).
+  // take too few pixels, draw.wgsl `as_crown`), their crowns hide it by the share of the ground they close, as the field
+  // draws them over it (cover_field.wgsl `lattice_field`), as far as they stand out of it: under it, as a plant that wades
+  // is seen through the muddy water (style.wgsl `flood_wade`).
   let t = trees_at(v.px);
-  let field_hides = select(0.0, s.canopy.x * (1.0 - as_crown(s.canopy.z, e)), s.canopy.y > water_m);
+  let field_hides = s.canopy.x * (1.0 - as_crown(s.canopy.z, e)) * flood_wade(vec3f(0.0), water_m, s.canopy.y, e).w;
   let seen = (1.0 - trees_hide(t, 0.0)) * (1.0 - min(field_hides, 1.0));
   rgb *= seen * (1.0 - course.look.x * t.shade);
   a *= seen;

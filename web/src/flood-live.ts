@@ -5,8 +5,8 @@
 // waterline comes from the blended numbers, never from blended pixels. Once the course is laid and the map shows it, the
 // water the floods left standing (`Land.standing`, the depth of the course's last frame, falling as the sheet drains) is
 // drawn by the same path, still. The trees of the slow picture hide the flood where they stand in front
-// (lib/trees_read.wgsl); where they are drawn as the cover's field, the crowns that stand higher than the water hide it by
-// the share of the ground they close (flood-state.ts `canopyOf`). Its textures hold floats read texel by texel (no float
+// (lib/trees_read.wgsl); where they are drawn as the cover's field, their crowns hide it by the share of the ground they
+// close, as far as they stand out of it (flood-state.ts `canopyOf`). Its textures hold floats read texel by texel (no float
 // target, no filtering of floats), which every WebGL2 card reads.
 import { Draw, Pass, Texture, Uniforms, seenFrom, type Gpu } from './gpu';
 import { frameOf } from './field-window';
