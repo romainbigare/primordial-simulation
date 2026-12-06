@@ -668,6 +668,6 @@ fn state_at(at: vec2f, g: Tiled, cs: Corners) -> State {
   let c = channel_at(g, discharge_at(g, at));
   let cut = depth_in(g, c);
   var p = state_on(at, g, cs, cut, vec3f(0.0, g.slope), 0.0, flood_over(at, g.h, length(g.slope), FLOOD_PLANT_E));
-  p.depth = max(max(max(p.depth, p.flood), cut), select(0.0, NO_LIQUID_M, g.d < c.bed));
+  p.depth = max(max(p.depth, cut), select(0.0, NO_LIQUID_M, g.d < c.bed));
   return p;
 }

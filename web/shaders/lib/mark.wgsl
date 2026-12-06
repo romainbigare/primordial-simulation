@@ -111,7 +111,9 @@ fn along(v: vec4f, z: f32, held: i32) -> f32 {
 // other's size (`along`).
 const NEAR_SIZES = 3.0;
 
-// What the ground at `at` leaves a plant: the depth of the liquid over its roots, m (land.wgsl `state_at`), how
+// What the ground at `at` leaves a plant: the depth of the liquid over its roots, m (land.wgsl `state_at`: the ponds'
+// and channels', where only the kinds that root through it stand), the depth of a flood's sheet over it, m (the plants
+// stood there before it came: the core drowns them, and they wade in it till then), how
 // saturated it is (land.wgsl `saturated_at`: the law's strips), the snow there (lib/land.wgsl `snow_at`, 1 where it
 // lies), its cells' snow's depth, m, and how lush it is (lush.wgsl `lush_of`, on the tiles' ground and in its gullies
 // as the ground under it draws them at the marks' size of a pixel, relief.wgsl; no relief finer than them); and the
@@ -120,7 +122,12 @@ const NEAR_SIZES = 3.0;
 // what its colour on the screen is multiplied by (style.wgsl `dry_shade`). The plant standing there takes both, so the
 // crowns drawn one by one are shaded as the field under them (cover.wgsl `plant`); a channel's riparian dark is not
 // read here.
-struct Foot { depth: f32, saturated: f32, snow: f32, snow_m: f32, lush: f32, lit: f32, shade: f32 }
+struct Foot { depth: f32, flood: f32, saturated: f32, snow: f32, snow_m: f32, lush: f32, lit: f32, shade: f32 }
+// The depth a plant at foot `f` stands in, m: its liquid's or its flood's, whichever is deeper; none under a film.
+fn wading(f: Foot) -> f32 {
+  let d = max(f.depth, f.flood);
+  return select(0.0, d, d > FILM_M);
+}
 fn foot(at: vec2f) -> Foot {
   let g = ground_at(at, false);
   let st = state_at(at, g, corners(at / land.map.x));
@@ -137,14 +144,14 @@ fn foot(at: vec2f) -> Foot {
   pix_origin = pixel.xy;
   pix_local = pixel.zw;
   let lush = lush_of(g.twi, g.slope, place.n, 0.0, vec2f(fine.spur, fine.fold));
-  let snow = select(snow_at(at, 0.0, st.snow, snow_past(st.snow, st.bares), 0.0, 0.0), st.snow, st.depth > 0.0);
+  let snow = select(snow_at(at, 0.0, st.snow, snow_past(st.snow, st.bares), 0.0, 0.0), st.snow, max(st.depth, st.flood) > 0.0);
   // (The tiles' slope as the map reads it, `Cover.seen`.y, with the relief finer than them.)
   let slope = g.slope + fine.slope;
   let k = EXAGGERATE * cover.seen.y;
   let knob = vec2f(fine.knob.x, fine.knob.y * e);
   let lit = filled(relief_light(snow_lit(sun_on(slope, k, cast_unlit(laid.horizon, knob)), snow)), fill_shade(slope, k));
   let shade = dry_shade(length(slope) * cover.seen.y, laid.horizon, knob, tone_of(sample_place(at, e).n), fine.fold, fine.rill);
-  return Foot(st.depth, saturated_of(g, at), snow, st.snow_m, lush, lit, shade);
+  return Foot(st.depth, st.flood, saturated_of(g, at), snow, st.snow_m, lush, lit, shade);
 }
 
 // Of each of four kinds that stand in liquid as deep as `reach` m (canopy.ts: down to the core's `Cover::line`), 1 where
@@ -440,7 +447,7 @@ fn living_decided(l: i32, k: vec2f, id: vec2i, at: vec2f, cs: Corners, all: f32,
   // First whether any kind may claim the cell, before its ground is read; then, on open ground (`ground_open`), the
   // kind its ground lets claim it. (Both by one call, so the program holds `pick_kind` once.)
   let own = rand3(id, l).y;
-  var f = Foot(0.0, 0.0, 0.0, 0.0, 0.0, 1.0, 1.0);
+  var f = Foot(0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 1.0, 1.0);
   let clumps = clumps_at(at, 0.0);
   var thick = marks_thick(l, at, clumps, 1.0);
   var pick = vec3i(-1);
@@ -456,7 +463,7 @@ fn living_decided(l: i32, k: vec2f, id: vec2i, at: vec2f, cs: Corners, all: f32,
   }
   let n = vec2i(i32(land.map.y), i32(land.map.z));
   let sq = clamp(cs.at[pick.x], vec2i(0), n - 1);
-  let wades = select(0.0, f.depth, f.depth > FILM_M);
+  let wades = wading(f);
   let q = mark_plant(l, k, sq, pick.y, place_of(pick.z), 0.0, wades);
   let shows = above_snow(f.snow * f.snow_m, q.h) * thing;
   if (shows <= 0.0) { return none; }
@@ -467,7 +474,7 @@ fn living_decided(l: i32, k: vec2f, id: vec2i, at: vec2f, cs: Corners, all: f32,
   // mark of the low lattices (below the trees') on the scar is burnt away by its own draw as the field's low plants are
   // (burn.wgsl `burnt_field`), with the chance of the scar's share there, until it grows back (`LOW_REGROW_MONTHS`).
   var burnt = vec3f(0.0);
-  if (f.depth <= 0.0 && fire.map.x > 0.0) {
+  if (max(f.depth, f.flood) <= 0.0 && fire.map.x > 0.0) {
     let fa = fire_at(at);
     let b = burn_at(at, cover.seen.x);
     let s = scar_of(fa, b, at, cover.seen.x);
@@ -557,7 +564,7 @@ fn dead_decided(l: i32, k: vec2f, id: vec2i, at: vec2f, fp: vec3i) -> Mark {
   if (unit(id, 41) >= dead.mean * on_scar) { return none; }
   let f = foot(at);
   // (A tree stands in a flood's sheet as deep as its trunk is tall, or lies where the surge scoured the ground bare: `surge_lie`.)
-  let wades = select(0.0, f.depth, f.depth > FILM_M);
+  let wades = wading(f);
   if (wades > SURGE_STANDS * dead.q.h || !ground_open(at) || (dead.q.kind != KIND_FELLED && bed_shows(loose_at(sample_place(at, 0.0))) > 0.5)) { return none; }
   // (They show as things by the ground they cover, as their specks far away give way to them, burn.wgsl `dead_far`.)
   let shows = above_snow(f.snow * f.snow_m, dead.q.h) * as_crown(dead_seen_w(dead.tall), cover.seen.x);
