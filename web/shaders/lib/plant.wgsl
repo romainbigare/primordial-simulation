@@ -23,6 +23,8 @@ fn tender_draw(r: vec3f) -> f32 { return fract(r.z * 41.3); }
 // A fifth, for whether a kind that sheds as much as its numbers say is drawn as one that sheds (models.wgsl `model_set`).
 fn shed_draw(r: vec3f) -> f32 { return fract(r.y * 53.1 + r.z * 5.7); }
 fn family_draw(r: vec3f) -> f32 { return fract(r.z * 29.9 + r.x * 3.3); }
+// A sixth, for whether a plant of a kind tender to frost is drawn as a succulent (models.wgsl `succulent_share`).
+fn succulent_draw(r: vec3f) -> f32 { return fract(r.x * 17.3 + r.y * 7.1); }
 // Whether a kind's number `v` lies under `edge` for its plant of set draw `u`: the edge moved by its draw up to half of
 // `spread` either way, so as `v` moves through that band the kind's plants cross it one by one, never all at once.
 fn under_edge(v: f32, edge: f32, spread: f32, u: f32) -> bool { return v + spread * (u - 0.5) < edge; }
