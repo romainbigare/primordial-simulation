@@ -24,10 +24,13 @@ const PHASE_CELLS = 2.0; const PHASE_S = vec2f(1.0, 8.0);
 // surface (ripples are steep, swells flat).
 const SIZES_FINE = vec2f(0.06, 0.25); const SIZES_MID = vec2f(1.0, 4.0); const SIZES_COARSE = vec2f(16.0, 64.0);
 const STREAK_LONG = vec2f(1.3, 4.0); const SLOPE_AMP = vec3f(0.07, 0.05, 0.015);
-// The share of light and shade the mid and coarse noises move the water's colour by (slack, in a torrent).
-const FLOW_TONE = vec2f(0.5, 0.7);
+// How far the silt's clouds move the water between its light and its deep brown (share of the way), and how much of the
+// sky's sheen the glossy patches show.
+const SILT_CLOUD = 0.6; const SKY_SHEEN = 0.7;
+// The thinness of a foam thread: the noise's distance from none between which it fades out.
+const LINE_WIDTH = vec2f(0.01, 0.07);
 // The silt's cover of the ground, per m of depth, over shallow water.
-const FLOOD_COVER_K = 3.2;
+const FLOOD_COVER_K = 5.0;
 // The front: how long after the flood came (s of the course) and how far behind it (m) its foam thins to a third, and
 // the least pixels it is wide (a line of foam from far). Foam's colours: newly broken and dirty with age, and the debris.
 const FRONT_S = 4.0; const FRONT_M = 30.0; const FRONT_PX = 2.5;
@@ -110,7 +113,9 @@ fn moving_water(at: vec2f, e: f32, m: Moving) -> Water {
   // The surface's slope: ripples where the current is fast and the water white, long swells where it is slack.
   var slope = SLOPE_AMP.x * fine.g + SLOPE_AMP.y * mid.g + SLOPE_AMP.z * coarse.g;
   slope *= (0.3 + 0.7 * fast) * (1.0 + 1.5 * white);
-  let facing = clamp(dot(normalize(vec3f(-slope, 1.0)), LIGHT) / LIGHT.z, 0.0, 1.7);
+  // (Light and shade follow the broad swells alone: shaded by the ripples' slopes the surface is an embossed grain.)
+  let swell = (0.3 + 0.7 * fast) * (1.0 + 1.5 * white) * SLOPE_AMP.z * coarse.g;
+  let facing = clamp(dot(normalize(vec3f(-swell, 1.0)), LIGHT) / LIGHT.z, 0.0, 1.7);
   // The front: a band of foam as wide as the flood has run in `FRONT_S` and as long as it reaches behind (no thinner than a
   // few pixels), thinning behind it. Where the flow is fast over shallow ground the water is white as well, and foam gathers
   // in lines where the mid noise passes through none (strongest where the flow converges, a scum where it is slack).
@@ -119,9 +124,11 @@ fn moving_water(at: vec2f, e: f32, m: Moving) -> Water {
   // (The lace and the lines are of the sizes that show at the pixel, all of them: from far, the coarse ones alone.)
   let weights = fine.w * fine.w + mid.w * mid.w + coarse.w * coarse.w;
   let shape = select(0.0, inverseSqrt(weights), weights > 0.0) * (fine.w * fine.n + mid.w * mid.n + coarse.w * coarse.n);
-  let lines = (1.0 - ease(0.03, 0.2, abs(shape))) * max(mid.w, coarse.w);
+  // (Threads are few: thin, only where the coarse noise gathers them, never contours over the whole surface.)
+  let gathered = ease(0.05, 0.55, coarse.n);
+  let lines = (1.0 - ease(LINE_WIDTH.x, LINE_WIDTH.y, abs(select(coarse.n, mid.n, mid.w > 0.0)))) * max(mid.w, coarse.w) * gathered;
   let burst = clamp(bore + 0.5 * white, 0.0, 1.0) * (0.75 + 0.6 * ease(-0.5, 0.5, coarse.n));
-  let churn = lines * (0.4 * (1.0 - fast) + 0.5 * fast * (0.3 + 0.7 * white));
+  let churn = lines * (0.7 * (1.0 - fast) + 0.5 * fast * (0.3 + 0.7 * white));
   let foam_in = clamp(burst + churn, 0.0, 1.0);
   // Where the lace shows foam covers where its noise is high, more of it the higher the foam's share; from far a mean.
   let lace = clamp(0.5 + 0.6 * shape, 0.0, 1.0);
@@ -129,18 +136,21 @@ fn moving_water(at: vec2f, e: f32, m: Moving) -> Water {
   let thr = 1.0 - 0.8 * foam_in;
   let foam_here = mix(foam_in * FOAM_MEAN, ease(thr, thr + 0.22, lace), lace_w);
   let shallow = ease(0.0, 0.1, depth);
-  // Rafts of debris along the current: pieces (mid noise peaks) where the coarse noise gathers them, thick near the front;
-  // from far a darker line where they gather.
-  let gathered = ease(0.05, 0.55, coarse.n);
-  let pieces = mix(0.35, ease(0.45, 0.7, mid.n), mid.w);
+  // Rafts of debris along the current: small dark bits (fine noise peaks) and pieces (mid noise peaks) where the coarse noise
+  // gathers them, thick near the front; from far a darker line where they gather.
+  let bits = mix(ease(0.45, 0.7, mid.n), ease(0.5, 0.75, fine.n), fine.w);
+  let pieces = mix(0.35, bits, max(mid.w, fine.w));
   let debris = gathered * pieces * clamp(0.3 * fast + 0.7 * bore, 0.0, 0.8);
-  // The water's colour: brown with silt, darker in deep water, lighter and darker in clouds of silt, lit by the sun on its
-  // slopes and mirroring the sky where it is slack and deep.
+  // The water's colour: the silt's brown (water.wgsl), darker with depth; broad soft clouds of silt (metres and more) make
+  // it lighter and darker; lit by the sun on its slopes; and a cool sky sheen only in the glossy patches where it is slack.
   let sky = 0.8 + 0.2 * (0.5 + 0.5 * noise(at / 700.0, NOISE_K + 150).x);
-  let tone = 0.5 * (coarse.n + mid.n + fine.n);
-  var body = mix(FLOOD_BODY, FLOOD_BODY_DEEP, deep) * sky * (1.0 + mix(FLOW_TONE.x, FLOW_TONE.y, fast) * tone) * (0.7 + 0.3 * facing);
+  let silt = 0.6 * coarse.n + 0.4 * mid.n;
+  let tone = silt + 0.15 * fine.n;
+  let murk = clamp(deep - SILT_CLOUD * silt, 0.0, 1.0);
+  var body = mix(FLOOD_BODY, FLOOD_BODY_DEEP, murk) * sky * (0.7 + 0.3 * facing);
   let glassy = (1.0 - fast) * (0.4 + 0.6 * deep) * (1.0 - white);
-  body += (0.25 + 0.75 * glassy) * surface_seen(slope, MAP_VIEW, 0.04 * (1.0 - glassy)) * shallow;
+  let patch = ease(0.0, 0.6, 0.3 + coarse.n);
+  body += SKY_SHEEN * patch * glassy * surface_seen(slope, MAP_VIEW, 0.04 * (1.0 - glassy)) * shallow;
   body = mix(body, FLOOD_DEBRIS_RGB, debris);
   let lit = (0.6 + 0.4 * facing) * (0.85 + 0.15 * tone);
   let foam_rgb = mix(FOAM_OLD_RGB, FOAM_NEW_RGB, clamp(bore + white, 0.0, 1.0)) * lit * (0.8 + 0.4 * lace);
