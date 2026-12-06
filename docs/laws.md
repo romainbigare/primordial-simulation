@@ -301,7 +301,10 @@ potential energy of where they lie, so the books close.
   of its body, and asks the core for its run-up once (wasm `run_up`), whatever the rings it draws. The page's wave
   runs up by this one rule: at launch it asks the core for the run-up of the surge it will lay (wasm `run_up`: the
   course run to its end on a copy of the world, `Course::ashore`: the height the wave keeps and the highest level over
-  each sample reached and beside it).
+  each sample reached and beside it), and `surge` of the same wave on the world as it stands lays that course, so the
+  wave runs once. A shell may also run a flood's course in pieces on the live world and draw each frame (wasm
+  `course_begin`, `course_advance`: the depth and velocity of each sample of its box and when the liquid came;
+  `course_end` lays it).
 - **Settling** (`World::settle`): what an edit starts that the laws treat as instant in a month runs at once, with no
   time on the clock. Where the ground was shaped: (a) it is worn (`World::wear_edits`, `World::worn`, `space/shaped.rs`)
   as the start's wear would after `edit_wear_years`: the terrain's swells (`terrain::swells`) by how far each sample
