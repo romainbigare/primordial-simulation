@@ -416,9 +416,9 @@ fn marks_thick(l: i32, at: vec2f, c: Clumps, lush: f32) -> f32 {
   let own = min(select(field_at(at, l).a, trees, l == STANDS), 1.0);
   let left = select(1.0 - trees, 1.0, l == STANDS);
   var cl = c;
-  if (l == STANDS) { cl = crowned(c, field_at(at, WIDE_LAYER)[STANDS], trees); } else { cl = low_clumps(at, 0.0); }
+  if (l == STANDS) { cl = crowned(c, field_at(at, WIDE_LAYER)[STANDS], trees); } else { cl = low_clumps(at, 0.0, c, trees); }
   let near = lushed(own, lush) * left;
-  return max(cl.fill, near) * clump_ramp(cl.rank, clump_line(cl, near)) / max(own * left, 1e-6);
+  return max(cl.fill, near) * clump_ramp(cl.rank, clump_line(cl, near)) * cl.open / max(own * left, 1e-6);
 }
 
 // The share of the ground at a mark's foot at `at` that the trees' crowns close in leaf, among clumps `c` where the

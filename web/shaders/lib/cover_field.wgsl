@@ -782,7 +782,6 @@ fn cover_field(at: vec2f, e: f32, b: Beneath) -> CoverAt {
   cell_patch_at(at, e);
   // The clumps the trees stand in, and the low plants in their gaps (clumps.wgsl).
   let tc = clumps_at(at, e);
-  let lc = low_clumps(at, e);
   // The plants' roots hold where the marks' do (mark.wgsl `holds`, on every patch of the loose ground), over a pixel and
   // over the patches too small to show here (`loose_unseen`), so the field far away and the marks near stand on the
   // same ground.
@@ -796,6 +795,7 @@ fn cover_field(at: vec2f, e: f32, b: Beneath) -> CoverAt {
   var trees = vec4f(0.0);
   if (cover_look.sides[STANDS] > 0.0) { trees = field_smooth(at, STANDS); }
   let crowns = lushed(min(trees.a * hold[STANDS], 1.0), b.lush);
+  let lc = low_clumps(at, e, tc, min(field_at(at, STANDS).a, 1.0));
   let crowns_here = clumped(crowned(tc, wide[STANDS], trees.a), crowns, crowns);
   // How closed each lattice's crowns are with the leaves they bear (`LEAFY_LAYER`), and the trees' crowns that shade the
   // point: as far as they are in leaf.

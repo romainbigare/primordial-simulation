@@ -36,8 +36,9 @@ const CLUMP_PX = 0.75; const CLUMP_HIDDEN = 0.35; const CLUMP_STREAM = 230;
 // read on it is eased either way, in its units; how fully the clumps show, 0 (their mean) .. 1; and the slope of the
 // noise's relief across the octaves shown (each octave's slope across its own cell, weighed as the octaves), east and
 // south: the bumps a canopy's top makes, in groups at every scale; the share of a clump's ground its plants cover, and
-// how much its bumps light its colour (`clump_light`); the least ease at its edge, in the rank's units.
-struct Clumps { rank: f32, slope: vec2f, edge: f32, shows: f32, bumps: vec2f, fill: f32, lit: f32, soft: f32 }
+// how much its bumps light its colour (`clump_light`); the least ease at its edge, in the rank's units; the share of
+// its ground that is open to its plants, 1 but where trees' groves stand over the low plants' (`low_clumps`).
+struct Clumps { rank: f32, slope: vec2f, edge: f32, shows: f32, bumps: vec2f, fill: f32, lit: f32, soft: f32, open: f32 }
 
 // The rank at `at`, m from the map's north-west corner, seen at `e` m a pixel, of `octaves` octaves from `size0` m, each
 // weighing `fall` of the last, noise streams from `stream` on.
@@ -67,7 +68,7 @@ fn clump_rank(at: vec2f, e: f32, size0: f32, fall: f32, octaves: i32, stream: i3
     size /= CLUMP_STEP;
     w *= fall;
   }
-  if (shown2 <= 0.0) { return Clumps(0.5, vec2f(0.0), 0.5, 0.0, vec2f(0.0), CANOPY_FILL, CANOPY_BUMP, 0.0); }
+  if (shown2 <= 0.0) { return Clumps(0.5, vec2f(0.0), 0.5, 0.0, vec2f(0.0), CANOPY_FILL, CANOPY_BUMP, 0.0, 1.0); }
   let rank = rank_of(n, shown2);
   // The rank's change with the noise's sum: smoothstep's over the span `rank_of` reads.
   let x = NOISE_GAIN * n / sqrt(shown2);
@@ -75,21 +76,25 @@ fn clump_rank(at: vec2f, e: f32, size0: f32, fall: f32, octaves: i32, stream: i3
   let slope = 6.0 * t * (1.0 - t) / (2.0 * EVEN_ONE) * NOISE_GAIN / sqrt(shown2) * dn;
   let hidden = sqrt(max(1.0 - shown2 / all2, 0.0));
   let edge = max(CLUMP_PX * e * length(slope), CLUMP_HIDDEN * hidden);
-  return Clumps(rank, slope, max(edge, 1e-4), shows_at(size0, e), bumps / sqrt(all2), CANOPY_FILL, CANOPY_BUMP, 0.0);
+  return Clumps(rank, slope, max(edge, 1e-4), shows_at(size0, e), bumps / sqrt(all2), CANOPY_FILL, CANOPY_BUMP, 0.0, 1.0);
 }
 
 // The trees' clumps at `at`, seen at `e` m a pixel.
 fn clumps_at(at: vec2f, e: f32) -> Clumps { return clump_rank(at, e, CLUMP_M, CLUMP_FALL, CLUMP_OCTAVES, CLUMP_STREAM); }
 
-// The low plants' clumps at `at`, seen at `e` m a pixel: their own rank, turned over (`Clumps`) so they stand on its
-// high ranks.
-fn low_clumps(at: vec2f, e: f32) -> Clumps {
+// The low plants' clumps at `at`, seen at `e` m a pixel, where the trees' clumps `tree` hold `trees` of the ground on
+// their mean: their own rank, turned over (`Clumps`) so they stand on its high ranks, and no more than the trees'
+// groves leave them: the ground of the trees' ranks under their line, eased over `LOW_GROVE_EDGE` of the rank, is shut
+// to them where the trees make groves (`GROVE_STAND`).
+const LOW_GROVE_EDGE = 0.2;
+fn low_clumps(at: vec2f, e: f32, tree: Clumps, trees: f32) -> Clumps {
   var c = clump_rank(at, e, LOW_CLUMP_M, LOW_CLUMP_FALL, LOW_CLUMP_OCTAVES, LOW_CLUMP_STREAM);
   c.rank = 1.0 - c.rank;
   c.slope = -c.slope;
   c.fill = LOW_FILL;
   c.lit = LOW_BUMP;
   c.soft = LOW_SOFT;
+  c.open = 1.0 - (1.0 - ease(trees, trees + LOW_GROVE_EDGE, tree.rank)) * ease(0.0, GROVE_STAND, trees);
   return c;
 }
 
@@ -128,7 +133,7 @@ fn clump_ramp(rank: f32, l: vec2f) -> f32 { return clamp(0.5 + (l.x - rank) / (2
 // (`clump_line`).
 fn clumped(c: Clumps, far: f32, near: f32) -> f32 {
   if (c.shows <= 0.0) { return far; }
-  return mix(far, max(c.fill, near) * clump_ramp(c.rank, clump_line(c, near)), c.shows);
+  return mix(far, max(c.fill, near) * clump_ramp(c.rank, clump_line(c, near)) * c.open, c.shows);
 }
 // The share of the ground clumps `c` take where their plants cover `near` of it.
 fn clump_ground(c: Clumps, near: f32) -> f32 { return near / max(c.fill, near); }
