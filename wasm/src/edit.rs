@@ -206,7 +206,8 @@ pub extern "C" fn probe(x: f64, y: f64) -> *const u8 {
 
 /// Where a wave `height` m high as wide as a brush of `radius` m comes ashore for the brush tool `tool` (`SURGE`: from the
 /// sea at the coast nearest the place (x, y) in squares; `RING_SURGE`: from the body of liquid at it, along its shore within `radius`) and how far it runs
-/// up the land (`World::run_up_levels`, the run-up of the surge it lays there, `Act::Surge`): the one rule the page's
+/// up the land (`Course::ashore` of its course run to its end on a copy of the world, `ashore_of`, the surge it lays
+/// there, `Act::Surge`): the one rule the page's
 /// drawn wave follows (handover.md 11.3). Little-endian: whether it comes ashore at all (u32; 0: the sea lies beyond the
 /// reach of the wave, and nothing follows), the terrain's samples a row and a square's side (u32), the count of samples
 /// (u32), the height of the wave (f32, m: the one asked, or the highest the liquid it rises from holds), the place it comes
@@ -218,7 +219,7 @@ pub extern "C" fn probe(x: f64, y: f64) -> *const u8 {
 pub extern "C" fn run_up(x: f64, y: f64, radius: f64, height: f64, tool: u32) -> *const u8 {
     let bytes = with(|l| {
         let w = &l.world;
-        let Some(ashore) = w.run_up_levels(Brush { centre: [x, y], radius_m: radius }, height, source_of(tool)) else { return 0u32.to_le_bytes().to_vec() };
+        let Some(ashore) = ashore_of(w, Edit { place: [x, y], act: Act::Surge { radius_m: radius, depth_m: height, source: source_of(tool) } }) else { return 0u32.to_le_bytes().to_vec() };
         let across = w.terrain_samples().across as u32;
         let per = across / w.map.w as u32;
         let mut b = Vec::with_capacity(36 + 12 * ashore.levels.len());
@@ -230,6 +231,15 @@ pub extern "C" fn run_up(x: f64, y: f64, radius: f64, height: f64, tool: u32) ->
         b
     });
     give(bytes)
+}
+
+/// Where the surge `e` comes ashore on `w` and how far its liquid runs (`Course::ashore`): its course run to its end on a
+/// copy of `w`, as `World::edit` would run it. None where it comes ashore nowhere.
+fn ashore_of(w: &World, e: Edit) -> Option<pcore::edit::Ashore> {
+    let mut v = w.clone();
+    let mut c = v.begin_course(&e)?;
+    c.advance(&v, f64::INFINITY);
+    c.ashore()
 }
 
 /// The way from the place `at` (squares) to the centre of the nearest terrain sample in the open low ground (a pond of
@@ -442,12 +452,13 @@ fn source_of(tool: u32) -> Source {
 
 /// A surge of liquid `depth` m high at the brush `b` that comes ashore from `source` and runs up the land (`Act::Surge`: it drowns
 /// the plants, scours and lays ground, and swells the rivers): a frame shows the water, and the whole preview the ground
-/// it moved, which lies where the surge ran (the box of the samples of its run-up, `World::run_up_levels`, and
+/// it moved, which lies where the surge ran (the box of the samples of its run-up, `ashore_of`, and
 /// `REACH_SAMPLES` past it). It names no cells, as `shape`.
 fn surge(l: &mut Live, b: Brush, depth: f64, source: Source) -> serde_json::Value {
     let (across, down) = { let s = l.world.terrain_samples(); (s.across, s.down) };
-    let ran = l.world.run_up_levels(b, depth, source).map_or(Area::NONE, |a| a.levels.iter().fold(Area::NONE, |box_, &(k, ..)| box_.or(Area::sample(k, across))));
-    let done = make(l, &[Edit { place: b.centre, act: Act::Surge { radius_m: b.radius_m, depth_m: depth, source } }]);
+    let e = Edit { place: b.centre, act: Act::Surge { radius_m: b.radius_m, depth_m: depth, source } };
+    let ran = ashore_of(&l.world, e).map_or(Area::NONE, |a| a.levels.iter().fold(Area::NONE, |box_, &(k, ..)| box_.or(Area::sample(k, across))));
+    let done = make(l, &[e]);
     l.follow();
     moved_ground(l, ran.grown(pcore::edit::REACH_SAMPLES.ceil() as usize, (across, down)));
     json!({"cells": [], "changed": done, "preview": "whole", "frame": done})

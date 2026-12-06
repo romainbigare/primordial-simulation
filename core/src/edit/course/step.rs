@@ -127,7 +127,7 @@ impl Field {
     /// `dt` s, no more than draws the sample it takes from down to the face's floor and `WET_LEAST_M` over it (none where
     /// it stands lower): liquid under a crest does not cross it, whatever the flow's momentum, and a hollow is not drawn
     /// below its pass.
-    fn from_above(&self, q: f64, (a, b): (usize, usize), (la, lb): (f64, f64), (width, dt): (f64, f64)) -> f64 {
+    fn under_crest(&self, q: f64, (a, b): (usize, usize), (la, lb): (f64, f64), (width, dt): (f64, f64)) -> f64 {
         let crest = self.floor(a).max(self.floor(b)) + WET_LEAST_M;
         let (giver, level) = if q > 0.0 { (a, la) } else { (b, lb) };
         if self.open[giver] {
@@ -155,7 +155,7 @@ impl Field {
         let len = self.shape(f).0;
         let centred = THETA * q + 0.5 * (1.0 - THETA) * (before + after);
         let q = (centred - law.g * h * dt * (lb - la) / len) / (1.0 + dt * friction(law.g, law.n, h, self.frontal((f.a, f.b), h, ground)) * q.abs());
-        self.from_above(q, (f.a, f.b), (la, lb), (self.shape(f).1, dt))
+        self.under_crest(q, (f.a, f.b), (la, lb), (self.shape(f).1, dt))
     }
 
     /// The new discharge along the channel of sample `c` to sample `t` over `dt` s: a channel's own depth under the liquid
@@ -168,7 +168,7 @@ impl Field {
         let deep = h + self.cd[c] as f64;
         let q = self.qc[c];
         let q = (q - law.g * deep * dt * (lb - la) / self.reach(c, t)) / (1.0 + dt * friction(law.g, law.n, deep, 0.0) * q.abs());
-        self.from_above(q, (c, t), (la, lb), (self.cw[c] as f64, dt))
+        self.under_crest(q, (c, t), (la, lb), (self.cw[c] as f64, dt))
     }
 
     /// The channel of sample `c` and the sample it leads to, where both are in the set.

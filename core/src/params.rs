@@ -39,13 +39,13 @@ pub struct Config {
     pub edit_bank_m: f64,
     /// Years of the start's wear the ground a stroke of the ground shaped is laid as worn by, years (`World::wear_edits`)
     pub edit_wear_years: f64,
-    /// Height a surge's surface stands over the open liquid where it comes ashore, per m of the wave's height (`edit::runup`)
+    /// Height the open liquid's level rises by where a surge comes ashore, per m of the wave's height (`World::begin_surge`)
     pub edit_runup: f64,
-    /// Share of the depth of the liquid a wave rises from that its height reaches at most, per m of depth (`edit::runup`)
+    /// Share of the depth of the liquid a wave rises from that its height reaches at most, per m of depth (`World::begin_surge`)
     pub edit_breaking: f64,
     /// Radius an impact's blast lays the plants flat and its heat lights the remains to, in crater radii (`edit::impact`, wasm `impact`)
     pub edit_blast_radii: f64,
-    /// Ground a surge scours at its middle, m per m of its depth (`World::surge`)
+    /// Ground a flood scours where it runs fastest, m per m of its depth (`World::scour`)
     pub edit_scour: f64,
     /// Thickest ground one surge lays on the land, at its deposit's peak, and the ground an earlier wave of the stroke laid over which the next lays 1/e as much, m (`World::scour`)
     pub edit_deposit_m: f64,
@@ -55,7 +55,7 @@ pub struct Config {
     pub edit_stand: f64,
     /// Days in which the share 1 − 1/e of a flood's sheet runs off the land over a pass's time (`flow::runoff`)
     pub edit_sheet_days: f64,
-    /// Bed roughness a surge runs over, Manning's n, s/m^(1/3) (`edit::runup`)
+    /// Bed roughness of the bare ground a flood runs over, Manning's n, s/m^(1/3) (`edit::course`)
     pub edit_roughness: f64,
     /// Days of roots standing under a flood's liquid in which the share 1 − 1/e of the plants die (`edit::flood`)
     pub edit_drown_days: f64,
@@ -610,7 +610,7 @@ impl Default for Config {
             edit_drown_m: 0.5,
             edit_stand: 0.6,
             edit_sheet_days: 12.0,
-            edit_roughness: 0.04,
+            edit_roughness: 0.025,
             edit_drown_days: 7.0,
             edit_storm_days: 1.0,
             wake_share: 0.05,

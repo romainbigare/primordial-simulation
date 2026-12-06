@@ -208,10 +208,10 @@ impl Course {
         })
     }
 
-    /// The samples of the open liquid the course gave liquid to.
-    pub(super) fn offshore(&self) -> Vec<usize> {
+    /// The samples of the open liquid the course gave liquid to, and how much, m³.
+    pub(super) fn offshore(&self) -> Vec<(usize, f64)> {
         let f = &self.field;
-        (0..f.len()).filter(|&c| f.open[c] && f.got[c] > 0.0).map(|c| f.k[c] as usize).collect()
+        (0..f.len()).filter(|&c| f.open[c] && f.got[c] > 0.0).map(|c| (f.k[c] as usize, f.got[c])).collect()
     }
 
     /// Of each sample of the open liquid a surge comes ashore over, its place among the terrain's samples, its ground
@@ -225,6 +225,11 @@ impl Course {
     /// The samples the course began on (`World::terrain_samples`).
     pub(super) fn ground(&self) -> &Samples {
         &self.samples
+    }
+
+    /// The ponds' levels the course began on (`World::pond_levels`).
+    pub(super) fn levels(&self) -> &[f64] {
+        &self.levels
     }
 
     /// The samples of its set beside sample `k` across its sides and corners, of `field::AROUND`.

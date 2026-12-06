@@ -155,11 +155,19 @@ impl Field {
         self.start.push(s.start);
         self.share.push(s.share);
         let (way, cw, cd) = s.channel.unwrap_or((NO_WAY, 0.0, 0.0));
-        (self.way.push(way), self.cw.push(cw), self.cd.push(cd), self.to.push(NO));
+        self.way.push(way);
+        self.cw.push(cw);
+        self.cd.push(cd);
+        self.to.push(NO);
         self.stems.push(s.stems);
-        (self.qx.push(0.0), self.qy.push(0.0), self.qc.push(0.0), self.spread.push(false));
-        (self.arrive.push(f32::NAN), self.peak.push(0.0), self.fast.push(0.0), self.deep_s.push(0.0), self.most_q.push(0.0), self.got.push(0.0));
-        self.rain.push(0.0);
+        for v in [&mut self.qx, &mut self.qy, &mut self.qc, &mut self.got, &mut self.rain] {
+            v.push(0.0);
+        }
+        for v in [&mut self.peak, &mut self.fast, &mut self.deep_s, &mut self.most_q] {
+            v.push(0.0);
+        }
+        self.spread.push(false);
+        self.arrive.push(f32::NAN);
         self.join(c);
         c
     }

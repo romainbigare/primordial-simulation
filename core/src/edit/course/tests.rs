@@ -7,17 +7,20 @@ use super::field::{Field, Grid, Ground, Spot};
 use super::step::{Forced, Law, Room, WET_LEAST_M};
 
 /// A ground built by hand: of each sample its ground, its depth of liquid at the start (of the open liquid its level),
-/// whether it is open, and one list of stems for all.
+/// whether it is open, one list of stems for all, and the samples with a channel (`Spot::channel`); the open liquid
+/// takes all of a surge's rise.
 struct Built {
     z: Vec<f64>,
     start: Vec<f64>,
     open: Vec<bool>,
     stems: Stems,
+    channels: Vec<(usize, (u8, f32, f32))>,
 }
 
 impl Ground for Built {
     fn spot(&mut self, k: usize) -> Spot {
-        Spot { open: self.open[k], z: self.z[k], start: self.start[k], share: 0.0, channel: None, stems: 0 }
+        let channel = self.channels.iter().find(|c| c.0 == k).map(|c| c.1);
+        Spot { open: self.open[k], z: self.z[k], start: self.start[k], share: if self.open[k] { 1.0 } else { 0.0 }, channel, stems: 0 }
     }
 
     fn stems(&self, _: u32) -> &Stems {
@@ -37,12 +40,18 @@ fn field(across: usize, down: usize, dx: f64, ground: &mut Built) -> Field {
 
 /// The field run for `until` s under `law`, each step as long as the state allows: the liquid that came in and left.
 fn run(f: &mut Field, ground: &mut Built, law: &Law, until: f64) -> (f64, f64) {
+    run_risen(f, ground, law, (until, 0.0))
+}
+
+/// The field run for `until` s under `law`, the open liquid risen by `rise` m all the while: the liquid that came in
+/// and left.
+fn run_risen(f: &mut Field, ground: &mut Built, law: &Law, (until, rise): (f64, f64)) -> (f64, f64) {
     let (mut t, mut room, mut moved) = (0.0, Room::default(), (0.0, 0.0));
-    let mut dt = f.allows(law.g, 0.0);
-    let none = Forced { rise: 0.0, rise_most: 0.0, rain_s: 0.0 };
+    let mut dt = f.allows(law.g, rise);
+    let forced = Forced { rise, rise_most: rise, rain_s: 0.0 };
     while t < until {
         let step = dt.min(until - t);
-        let done = f.step((step, t), law, &none, ground, &mut room);
+        let done = f.step((step, t), law, &forced, ground, &mut room);
         (t, dt, moved) = (t + step, done.next, (moved.0 + done.came, moved.1 + done.left));
     }
     moved
@@ -75,7 +84,7 @@ fn liquid_at_rest_over_rough_ground_stays_at_rest() {
     let z: Vec<f64> = (0..across * down).map(|k| if k % across >= 18 { level + 0.5 + rough(k, 2.0) } else { rough(k, level) }).collect();
     let open: Vec<bool> = (0..across * down).map(|k| k % across < 3).collect();
     let start: Vec<f64> = (0..across * down).map(|k| if open[k] { level } else { (level - z[k]).max(0.0) }).collect();
-    let mut ground = Built { z, start: start.clone(), open, stems: Stems::of(vec![[0.05, 1.0]]) };
+    let mut ground = Built { z, start: start.clone(), open, stems: Stems::of(vec![[0.05, 1.0]]), channels: Vec::new() };
     let mut f = field(across, down, 50.0, &mut ground);
     let law = Law { g: G, n: 0.035, roots: 0.5 };
     let moved = run(&mut f, &mut ground, &law, 3600.0);
@@ -98,7 +107,7 @@ fn a_step_keeps_the_liquid() {
         (3.0 - 0.4 * x.hypot(y)).max(0.0)
     };
     let start: Vec<f64> = (0..across * down).map(|k| if open[k] { 0.0 } else { mound(k) }).collect();
-    let mut ground = Built { z, start, open, stems: Stems::of(vec![[0.02, 0.5], [0.004, 8.0]]) };
+    let mut ground = Built { z, start, open, stems: Stems::of(vec![[0.02, 0.5], [0.004, 8.0]]), channels: Vec::new() };
     let mut f = field(across, down, 20.0, &mut ground);
     let before = held(&f);
     let law = Law { g: G, n: 0.03, roots: 0.5 };
@@ -136,7 +145,7 @@ fn broken(left: f64, right: f64, x: f64, t: f64) -> f64 {
 fn dam_break(left: f64, right: f64, t: f64) -> f64 {
     let (across, dx) = (800, 1.0);
     let x0 = across as f64 * dx / 2.0;
-    let mut ground = Built { z: vec![0.0; across], start: (0..across).map(|k| if k < across / 2 { left } else { right }).collect(), open: vec![false; across], stems: Stems::of(Vec::new()) };
+    let mut ground = Built { z: vec![0.0; across], start: (0..across).map(|k| if k < across / 2 { left } else { right }).collect(), open: vec![false; across], stems: Stems::of(Vec::new()), channels: Vec::new() };
     let mut f = field(across, 1, dx, &mut ground);
     run(&mut f, &mut ground, &Law { g: G, n: 0.0, roots: 1.0 }, t);
     let d = depths(&f, across);
@@ -175,7 +184,7 @@ fn liquid_runs_downhill_fills_a_hollow_to_its_pass_and_leaves_over_it() {
     let z: Vec<f64> = (0..across * down).map(|k| ground_at(k % across)).collect();
     let open: Vec<bool> = (0..across * down).map(|k| k % across >= across - 3).collect();
     let start: Vec<f64> = (0..across * down).map(|k| if open[k] { ground_at(across - 3) - 0.5 } else if k % across < 6 { 2.0 } else { 0.0 }).collect();
-    let mut ground = Built { z, start, open, stems: Stems::of(Vec::new()) };
+    let mut ground = Built { z, start, open, stems: Stems::of(Vec::new()), channels: Vec::new() };
     let mut f = field(across, down, dx, &mut ground);
     let before = held(&f);
     let (_, left) = run(&mut f, &mut ground, &Law { g: G, n: 0.03, roots: 1.0 }, 6.0 * 3600.0);
@@ -202,7 +211,7 @@ fn a_step_is_the_same_whichever_way_the_ground_is_turned() {
     let fold = |x: usize| x.min(n - 1 - x);
     let z: Vec<f64> = (0..n * n).map(|k| (fold(k % n), fold(k / n))).map(|(a, b)| rough(a.min(b) * n + a.max(b), 0.6)).collect();
     let mound = |k: usize| (2.0 - 0.3 * ((k % n) as f64 - 10.0).hypot((k / n) as f64 - 10.0)).max(0.0);
-    let mut ground = Built { z, start: (0..n * n).map(mound).collect(), open: vec![false; n * n], stems: Stems::of(vec![[0.01, 0.4]]) };
+    let mut ground = Built { z, start: (0..n * n).map(mound).collect(), open: vec![false; n * n], stems: Stems::of(vec![[0.01, 0.4]]), channels: Vec::new() };
     let mut f = field(n, n, 10.0, &mut ground);
     run(&mut f, &mut ground, &Law { g: G, n: 0.03, roots: 1.0 }, 300.0);
     let d = depths(&f, n * n);
@@ -213,4 +222,22 @@ fn a_step_is_the_same_whichever_way_the_ground_is_turned() {
             assert!((at(x, y) - other).abs() <= 1e-12 * scale, "turned {how}, ({x}, {y}) holds {} and {other}", at(x, y));
         }
     }
+}
+
+#[test]
+fn a_surge_runs_farther_up_a_channel_than_over_its_banks() {
+    // (A plain rising east from the open liquid on its west edge, a channel 10 m wide and 3 m deep down its middle row
+    // to the open liquid (its way west, `AROUND`'s fourth); the open liquid risen by 2 m for five minutes, far less than
+    // the front takes to run to where the plain stands at that level.)
+    let (across, down, dx) = (80, 9, 25.0);
+    let z: Vec<f64> = (0..across * down).map(|k| 0.5 + 0.001 * dx * (k % across) as f64).collect();
+    let open: Vec<bool> = (0..across * down).map(|k| k % across < 2).collect();
+    let start = vec![0.0; across * down];
+    let middle = down / 2;
+    let channels = (2..across).map(|x| (middle * across + x, (3u8, 10.0f32, 3.0f32))).collect();
+    let mut ground = Built { z, start, open, stems: Stems::of(vec![[0.02, 1.0]]), channels };
+    let mut f = field(across, down, dx, &mut ground);
+    run_risen(&mut f, &mut ground, &Law { g: G, n: 0.03, roots: 1.0 }, (300.0, 2.0));
+    let reach = |y: usize| (0..f.len()).filter(|&c| !f.open[c] && f.k[c] as usize / across == y && f.peak[c] as f64 > WET_LEAST_M).map(|c| f.k[c] as usize % across).max().unwrap_or(0);
+    assert!(reach(middle) > reach(0) + 2, "the surge ran {} samples up the channel, {} over the plain", reach(middle), reach(0));
 }

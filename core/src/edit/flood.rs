@@ -1,23 +1,32 @@
-//! The flood (handover.md 11.3): what liquid standing over the land does, however it came there (`Arrives`): over the
-//! land from the open liquid (`World::surge`), or fallen from the air (`World::rain`). Each finds the land samples it
-//! stands over and how deep (`Flooded`); then one path (`World::flood`) lets it scour and lay the ground
-//! (`World::scour`), drown the plants under it by its depth and the time it stands (`Flooded::drown_share`,
-//! `World::drown`: the dead trees stand), carry the dead that lie to its edge (`World::wrack`), and stand as a sheet over
-//! the ground (`flow::lay_sheet`) until the month's passes run it down the ways, swelling the channels it runs into
-//! (`flow::flood_channels`).
+//! The flood (handover.md 11.3): what liquid that ran over the land does, however it came there: over the land from
+//! the open liquid (`World::begin_surge`), or fallen from the air (`World::begin_rain`). Its course (`course`) records of
+//! each sample how deep and fast it ran, how long it stood over the plants' roots and how deep it stands at its end; the
+//! land samples it flooded (`Flooded`) take one path (`World::flood`): it scours and lays the ground (`World::scour`),
+//! drowns the plants under it by the time it stood over their roots (`Flooded::drown_share`, `World::drown`: the dead
+//! trees stand), carries the dead that lie to its edge (`World::wrack`), fills the closed hollows it ends in
+//! (`World::pour_pond`), and what stands on the land stays as a sheet over the ground (`flow::lay_sheet`) until the
+//! month's passes run it down the ways, swelling the channels it runs into (`flow::flood_channels`).
 
+use super::course::Course;
 use crate::cover::Footprint;
 use crate::space::network::NONE;
+use crate::space::samples::Samples;
 use crate::World;
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeMap;
 
 /// A share of a cell's ground under this is not made a patch of drowned plants: it would only crowd the cell's patches.
 const DROWN_LEAST: f64 = 0.01;
+/// A land sample a flood stood on no deeper than this, m, was wetted by its thin running sheet, not flooded: the depth
+/// of a sheet flow off a slope in a heavy storm (Emmett 1978: some cm), under the head that drowns, scours or lays.
+pub(super) const FLOODED_LEAST_M: f64 = 0.1;
+/// Halvings of the gap the level of a hollow filling is found by (`fill_level`): far finer than a mm.
+const FILL_HALVINGS: usize = 48;
 
-/// A land sample a flood stands over: its place among the samples, its cell, its centre in squares, the height of its
-/// surface over 0 m (`flow::surface_at`) and of its channel's bed (its surface where none runs), m, the level the
-/// flood's surface stands at over it, m, the depth of the flood over its surface (its head, m), and its rank, 0 where
-/// the flood runs deepest and fastest, 1 at its edge (`World::scour`).
+/// A land sample a flood ran over (deeper than `FLOODED_LEAST_M`): its place among the samples, its cell, its centre in
+/// squares, the height of its channel's bed over 0 m (its ground where none runs), m, the highest level the flood's
+/// surface stood at over it, m, the deepest it stood over the ground (its head, m), how long it stood deeper than the
+/// plants' roots, s, how deep it stands at the course's end, m, and its rank, 0 where the flood ran fastest, 1 where it
+/// stood still (`World::scour`).
 pub(super) struct Flooded {
     pub k: usize,
     pub cell: usize,
@@ -25,111 +34,153 @@ pub(super) struct Flooded {
     pub bed: f64,
     pub level: f64,
     pub head: f64,
+    pub deep_s: f64,
+    pub end: f64,
     pub rank: f64,
 }
 
 impl Flooded {
-    /// The share of the plants over the sample that die: their roots, `Config::edit_drown_m` deep, stand under the
-    /// liquid as long as the sheet stands over their base, its depth there (the head h and the roots' depth z) falling
-    /// as the sheet drains, as exp(−t / τ) (τ `Config::edit_sheet_days`): for τ ln(1 + h / z), the shallow sheet a
-    /// while, the deep one longer. Flooded roots die at the rate 1 / `Config::edit_drown_days` (Kozlowski 1997: a week
-    /// or two of flooded roots kills most trees, a saline flood sooner), so the share 1 − (1 + h / z)^(−τ /
-    /// `edit_drown_days`) dies.
+    /// The share of the plants over the sample that die. Their roots, `Config::edit_drown_m` deep, stood under the
+    /// liquid for the time t₁ its course ran deeper than that; then the sheet it left, h deep at its end, stands over
+    /// their base, falling as it drains as exp(−t / τ) (τ `Config::edit_sheet_days`), for t₂ = τ ln(1 + h / z) more.
+    /// Flooded roots die at the rate 1 / D (D `Config::edit_drown_days`: Kozlowski 1997, a week or two of flooded roots
+    /// kills most trees, a saline flood sooner), so the share 1 − exp(−(t₁ + t₂) / D) dies:
+    /// 1 − exp(−t₁ / D) (1 + h / z)^(−τ / D).
     fn drown_share(&self, cfg: &crate::Config) -> f64 {
-        1.0 - (1.0 + self.head / cfg.edit_drown_m).powf(-cfg.edit_sheet_days / cfg.edit_drown_days)
+        let days = cfg.edit_drown_days * crate::units::DAY;
+        1.0 - (-self.deep_s / days).exp() * (1.0 + self.end / cfg.edit_drown_m).powf(-cfg.edit_sheet_days / cfg.edit_drown_days)
     }
 }
 
-/// Where a flood's liquid comes from (`World::flood`).
-pub(super) enum Arrives {
-    /// Over the land from the open liquid, to the level it stands at (`World::surge`): what an earlier flood's sheet
-    /// still holds on a cell stands under that level already, and this one lays the rest. It rose from the body of
-    /// liquid `u32` (a pond, or the open low ground): that body's own liquid thrown up, so it pours none into it.
-    Ashore(u32),
-    /// From the air (`World::rain`): all its heads are new liquid. Besides them, on each cell of `running` (m³) runoff
-    /// still on its way to the channels stands as the flood's sheet too, and on each of `soaked` (m³) liquid fell that its
-    /// pores take.
-    Fallen { running: Vec<(usize, f64)>, soaked: Vec<(usize, f64)> },
+/// What a course leaves when it ends (`World::flood`): the volume each sample of its set gained over the course (lost
+/// where under none), m³; the liquid an edit puts straight into each cell's ground, m³ (a deluge's: what soaked in, what
+/// fell on the open liquid); and each sample of the open liquid the flood ran into with what it laid there, m³ (none in
+/// the body a surge rose from: what ran back into it is its own liquid); and the body a surge rose from.
+pub(super) struct Left {
+    pub stands: Vec<(usize, f64)>,
+    pub put: Vec<(usize, f64)>,
+    pub offshore: Vec<(usize, f64)>,
+    pub body: Option<u32>,
 }
 
 impl World {
-    /// The one flood path (handover.md 11.3) of the heads `flooded`. The ground under them is scoured and laid
-    /// (`World::scour`, the samples built again over it; the backwash carries what the land does not take to the floor of
-    /// the open liquid `offshore` reached). It drowns the share `Flooded::drown_share` of the plants of the land it covers
-    /// that is land still (`World::drown`; of a cell's land, `contract::land`), the dead trees left standing, and the
-    /// dead that lie are carried to its edge (`World::wrack`). Each cell then takes the volume of the heads over its
-    /// samples (by `arrives`: less what an earlier sheet still holds there, or with the runoff on its way and the liquid
-    /// soaked there besides)
-    /// from the outside node at its ground temperature, liquid (`put_liquid`), and the heads stand as a sheet
-    /// (`flow::lay_sheet`): the pores fill first, the rest stays over the ground until the month's pass runs it off down
-    /// the ways to the streams and the low ground. `World::settle` answers each cell it stands over
-    /// (`Settled::flooded`). For the page each cell keeps the ground laid on it and the mud of its sheet
-    /// (`Counters::load_month`), and each land sample flooded the depth and the dead plants laid (`Counters::flood`).
-    pub(super) fn flood(&mut self, liquid: usize, flooded: &[Flooded], offshore: &[usize], arrives: Arrives) {
+    /// The flood of the course `c` that ended laid on the world (`World::flood`): its land samples flooded deeper than
+    /// `FLOODED_LEAST_M` (`Flooded`, its rank by how fast it ran there against the fastest), and what it leaves
+    /// (`Left`); a deluge's peaks kept for the page (`World::storm`). Whether it was made: a surge that flooded no land
+    /// lays nothing.
+    pub(super) fn lay_course(&mut self, c: Course) -> bool {
+        let Some(liquid) = crate::cover::Parts::of(&self.chem).map(|p| p.liquid) else { return false };
+        let (s, levels) = (c.ground(), c.levels());
+        let kept: Vec<_> = c.samples().filter(|p| p.peak > FLOODED_LEAST_M && crate::flow::dry_at(s, levels, p.k)).collect();
+        let fastest = kept.iter().map(|p| p.fast).fold(0.0f64, f64::max);
+        let flooded: Vec<Flooded> = kept.iter().map(|p| {
+            let place = self.sample_place(p.k, s.across);
+            let rank = if fastest > 0.0 { 1.0 - p.fast / fastest } else { 1.0 };
+            Flooded { k: p.k, cell: self.cell_under(place), place, bed: p.z - p.channel, level: p.z + p.peak, head: p.peak, deep_s: p.deep_s, end: p.end, rank }
+        }).collect();
+        let surge = c.landing.is_some();
+        if surge && !flooded.iter().any(|f| crate::contract::land(self, f.cell) > 0.0) {
+            return false;
+        }
+        if !surge {
+            let peaks: Vec<(u32, f64)> = c.samples().filter(|p| p.z > 0.0 && p.most_q >= crate::flow::FLOOD_LEAST_M3S).map(|p| (p.k as u32, p.most_q)).collect();
+            self.storm(&peaks);
+        }
+        let stands = c.samples().map(|p| (p.k, (p.end - p.start) * p.area)).filter(|v| v.1 != 0.0).collect();
+        // (What ran back into the body a surge rose from is its own liquid: none of it is laid.)
+        let offshore = c.offshore().into_iter().map(|(k, m3)| (k, if c.body == Some(s.pond[k]) { 0.0 } else { m3 })).collect();
+        let left = Left { stands, put: c.put.clone(), offshore, body: c.body };
+        self.flood(liquid, &flooded, left);
+        true
+    }
+
+    /// The one flood path (handover.md 11.3) of the land samples `flooded`, its liquid left as `left`. The ground under
+    /// them is scoured and laid (`World::scour`, the samples built again over it; the backwash carries what the land does
+    /// not take to the floor of the open liquid it ran into). It drowns the share `Flooded::drown_share` of the plants of
+    /// the land it covers that is land still (`World::drown`; of a cell's land, `contract::land`), the dead trees left
+    /// standing, and the dead that lie are carried to its edge (`World::wrack`). What each closed hollow gained is
+    /// poured into its body (`fill_hollows`); what each other sample gained stands on its cell as a sheet (what it lost
+    /// is taken from the sheet an earlier flood left there, no more than that holds), taken from the outside node at its
+    /// ground temperature, liquid (`put_liquid`), with what an edit puts straight into each cell and what ran into the
+    /// open liquid besides the body it rose from; and the sheet stands (`flow::lay_sheet`): the pores fill first, the
+    /// rest stays over the ground until the month's pass runs it off down the ways to the streams and the low ground.
+    /// `World::settle` answers each cell it stands over (`Settled::flooded`). For the page each cell keeps the ground
+    /// laid on it and the mud of its sheet (`Counters::load_month`), and each land sample flooded the depth and the
+    /// dead plants laid (`Counters::flood`).
+    pub(super) fn flood(&mut self, liquid: usize, flooded: &[Flooded], left: Left) {
         let n = self.mesh.cells().n();
         let area = self.mesh.cells().area().to_vec();
-        let laid = if flooded.is_empty() { Vec::new() } else { self.scour(&flooded.iter().collect::<Vec<_>>(), offshore) };
+        let shore: Vec<usize> = left.offshore.iter().map(|o| o.0).collect();
+        let laid = if flooded.is_empty() { Vec::new() } else { self.scour(&flooded.iter().collect::<Vec<_>>(), &shore) };
         crate::month_start(self);
         let (s, ponds) = (self.terrain_samples(), self.pond_levels());
         // (The plants of the land it scoured under the open liquid are not drowned there: that land is not land now.)
         let standing: Vec<&Flooded> = flooded.iter().filter(|f| crate::flow::dry_at(&s, &ponds, f.k)).collect();
-        drop(s);
-        let dead = self.drown_under(&standing);
-        let wrack = self.wrack(flooded, &dead);
-        let from = if let Arrives::Ashore(body) = arrives { Some(body) } else { None };
-        let hollows = self.fill_hollows(liquid, flooded, from);
-        let s = self.terrain_samples();
-        let mut heads: BTreeMap<usize, f64> = BTreeMap::new();
-        flooded.iter().filter(|f| !hollows.contains(&f.k)).for_each(|f| *heads.entry(f.cell).or_default() += f.head * s.area(f.k));
         let mut mud = vec![0.0f32; n];
         for &(k, m) in &laid {
             let i = self.cell_under(self.sample_place(k, s.across));
             mud[i] += (m * s.area(k) / area[i]) as f32;
         }
         drop(s);
+        let dead = self.drown_under(&standing);
+        let wrack = self.wrack(flooded, &dead);
+        let mut sheet = self.fill_hollows(liquid, &left.stands, left.body);
         let sub = &self.chem.subs[liquid];
         let per_m3 = sub.density[1] / sub.molar_mass;
-        let sheet: Vec<(usize, f64)> = match &arrives {
-            // (What of an earlier surge's sheet still stands on a cell is part of this one's level over it: it lays the rest.)
-            Arrives::Ashore(_) => heads.into_iter().map(|(i, m3)| (i, m3 - crate::flow::sheet_m3(self, i))).filter(|c| c.1 > 0.0).collect(),
-            Arrives::Fallen { running, .. } => {
-                running.iter().for_each(|&(i, m3)| *heads.entry(i).or_default() += m3);
-                heads.into_iter().filter(|c| c.1 > 0.0).collect()
-            }
-        };
-        let mut put: BTreeMap<usize, f64> = sheet.iter().copied().collect();
-        if let Arrives::Fallen { soaked, .. } = &arrives {
-            soaked.iter().for_each(|&(i, m3)| *put.entry(i).or_default() += m3);
+        // (What a sample lost drains the sheet an earlier flood left on its cell, no more than that still holds.)
+        for (&i, m3) in sheet.iter_mut().filter(|c| *c.1 < 0.0) {
+            *m3 = -(-*m3).min(crate::flow::sheet_m3(self, i));
         }
-        for (&i, &m3) in put.iter().filter(|p| *p.1 > 0.0) {
+        let s = self.terrain_samples();
+        let mut put: BTreeMap<usize, f64> = sheet.iter().map(|(&i, &m3)| (i, m3)).collect();
+        left.put.iter().for_each(|&(i, m3)| *put.entry(i).or_default() += m3);
+        left.offshore.iter().for_each(|&(k, m3)| *put.entry(self.cell_under(self.sample_place(k, s.across))).or_default() += m3);
+        drop(s);
+        for (&i, &m3) in put.iter().filter(|p| *p.1 != 0.0) {
             self.put_liquid(i, liquid, m3 * per_m3);
         }
+        let sheet: Vec<(usize, f64)> = sheet.into_iter().filter(|c| c.1 != 0.0).collect();
         crate::flow::lay_sheet(self, &sheet);
         crate::month_start(self);
         self.count_flood(flooded, &sheet, (&mud, &wrack));
     }
 
-    /// The liquid a flood leaves in the closed hollows it stands over (ponds with a pass, `Samples::ponds`: a crater, a
-    /// dug basin, a valley behind a ridge) poured into their bodies (`pour_pond`), to the highest level the flood stands
-    /// at over their samples (`Flooded::level`) or their pass, the lower: a hollow keeps what stands in it, and what it
-    /// holds stays until it soaks in or is taken up, not run off as a sheet over the cell's ground. The flooded samples
-    /// of those hollows are returned: their liquid is not laid as a sheet too. The body `from` a wave rose from is no
-    /// hollow of it.
-    fn fill_hollows(&mut self, liquid: usize, flooded: &[Flooded], from: Option<u32>) -> BTreeSet<usize> {
+    /// The volume each sample gained `stands` (m³) laid: what the samples of a closed hollow (a pond with a pass,
+    /// `Samples::ponds`: a crater, a dug basin, a valley behind a ridge) gained poured into its body (`pour_pond`), to
+    /// the level that holds it (`fill_level`) up to its pass: a hollow keeps what stands in it, and what it holds stays
+    /// until it soaks in or is taken up. The body `from` a surge rose from is no hollow of it. Returns of each cell what
+    /// stands on it as a sheet, m³: what its other samples gained, and what a hollow could not hold over its pass, by
+    /// the area of its samples that gained.
+    fn fill_hollows(&mut self, liquid: usize, stands: &[(usize, f64)], from: Option<u32>) -> BTreeMap<usize, f64> {
         let (s, levels) = (self.terrain_samples(), self.pond_levels());
         let closed = |k: usize| s.pond[k] != NONE && Some(s.pond[k]) != from && s.ponds[s.pond[k] as usize].pass != NONE;
-        let mut stands: BTreeMap<u32, f64> = BTreeMap::new();
-        for f in flooded.iter().filter(|f| closed(f.k)) {
-            let at = stands.entry(s.pond[f.k]).or_insert(f64::NEG_INFINITY);
-            *at = at.max(f.level);
+        let cell = |k: usize| self.cell_under(self.sample_place(k, s.across));
+        let mut sheet: BTreeMap<usize, f64> = BTreeMap::new();
+        let mut gains: BTreeMap<u32, (f64, Vec<usize>)> = BTreeMap::new();
+        for &(k, m3) in stands {
+            if closed(k) && m3 > 0.0 {
+                let g = gains.entry(s.pond[k]).or_default();
+                (g.0, g.1) = (g.0 + m3, [g.1.as_slice(), &[k]].concat());
+            } else {
+                *sheet.entry(cell(k)).or_default() += m3;
+            }
         }
-        let hollows: BTreeSet<usize> = flooded.iter().map(|f| f.k).filter(|&k| closed(k)).collect();
-        let pours: Vec<(u32, f64, f64)> = stands.into_iter().map(|(p, level)| (p, levels.get(p as usize).copied().filter(|l| l.is_finite()).unwrap_or(f64::NEG_INFINITY), level.min(s.ponds[p as usize].level))).collect();
+        let mut pours = Vec::new();
+        for (p, (m3, gained)) in gains {
+            let members: Vec<usize> = (0..s.h.len()).filter(|&k| s.pond[k] == p).collect();
+            let from = levels.get(p as usize).copied().filter(|l| l.is_finite()).unwrap_or(f64::NEG_INFINITY);
+            let level = fill_level(&s, &levels, &members, m3, s.ponds[p as usize].level);
+            let held: f64 = members.iter().map(|&k| (level - s.h[k].max(from)).max(0.0) * s.area(k)).sum();
+            let over = m3 - held;
+            let wide: f64 = gained.iter().map(|&k| s.area(k)).sum();
+            gained.iter().for_each(|&k| *sheet.entry(cell(k)).or_default() += over * s.area(k) / wide);
+            pours.push((p, from, level));
+        }
         drop(s);
         for (pond, from, level) in pours {
             self.pour_pond(pond, liquid, (from, level), false);
         }
-        hollows
+        sheet
     }
 
     /// The flood's numbers kept for the page: of each cell the ground laid on it, m (`Counters::load_month`, its second),
@@ -146,7 +197,7 @@ impl World {
         for i in (0..n).filter(|&i| mud[i] > 0.0) {
             c.load_month[i][1] += mud[i];
         }
-        for &(i, _) in sheet {
+        for &(i, _) in sheet.iter().filter(|c| c.1 > 0.0) {
             c.load_month[i][0] = c.load_month[i][0].max(crate::flow::SHEET_LOAD_G);
         }
         let mut kept: BTreeMap<u32, [f32; 2]> = std::mem::take(&mut c.flood).into_iter().collect();
@@ -186,4 +237,18 @@ impl World {
         }
         dead
     }
+}
+
+/// The level at which the closed hollow of the samples `ks` of `s` holds `m3` more than it does now (`levels`) over
+/// their surfaces (`flow::surface_at`), m, no higher than its pass `pass`: found by halving the gap between its lowest
+/// surface and the pass (`FILL_HALVINGS`).
+fn fill_level(s: &Samples, levels: &[f64], ks: &[usize], m3: f64, pass: f64) -> f64 {
+    let holds = |l: f64| ks.iter().map(|&k| (l - crate::flow::surface_at(s, levels, k)).max(0.0) * s.area(k)).sum::<f64>();
+    let mut lo = ks.iter().map(|&k| crate::flow::surface_at(s, levels, k)).fold(pass, f64::min);
+    let mut hi = pass;
+    for _ in 0..FILL_HALVINGS {
+        let mid = 0.5 * (lo + hi);
+        if holds(mid) < m3 { lo = mid } else { hi = mid }
+    }
+    lo
 }

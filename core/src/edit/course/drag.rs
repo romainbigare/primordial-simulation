@@ -2,7 +2,7 @@
 //! `Config::edit_roughness`), and the drag of the plants' stems that stand in it, each a cylinder of the width and
 //! height the cover's own laws give its plants (`cover::stem`, `cover::height`) that the flow presses on with ½ ρ C_d u²
 //! over its frontal area (Petryk and Bosmajian 1975; Nepf 1999), so a stand of trees or a dense sward slows a flood as
-//! the n of wooded and grassed floodplains does (Chow 1959; Arcement and Schneider 1989), more the deeper it stands in
+//! the n of floodplains under trees and grasses does (Chow 1959; Arcement and Schneider 1989), more the deeper it stands in
 //! the stems and the denser they are, and a flow over the tops of low plants only by their height.
 
 use crate::units::CYLINDER_DRAG;
