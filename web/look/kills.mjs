@@ -17,19 +17,20 @@ export async function killsOf(page) {
     const e = window.__ew, c = e.creatures, t = c.table;
     if (!t) return [];
     // Where the herd of rank `rank` of row `r` of square (sx, sy) stands now, in squares.
+    const herdOf = (sx, sy, r, rank) => e.herdMarks.herds.find(h => h.sx === sx && h.sy === sy && h.slot === r && h.rank === rank);
     const at = (sx, sy, r, rank) => {
-      const d = e.herdMarks.herds.find(h => h.sx === sx && h.sy === sy && h.slot === r && h.rank === rank);
+      const d = herdOf(sx, sy, r, rank);
       return d ? e.herdMarks.at(d).map(v => v / m.cell_m) : [sx + 0.5, sy + 0.5];
     };
     const m = c.world.meta, slots = m.herds.slots;
     const row = (sx, sy, r) => (((sy * slots + r) * m.w + sx) * 5) * 4;
     const out = [];
-    for (const [at, rows] of t.kills) for (const [hunterRow, pairs] of rows) for (const p of pairs) {
-      const sx = at % m.w, sy = Math.floor(at / m.w), a = row(sx, sy, p.preyRow), b = row(sx, sy, hunterRow), T = t.table;
+    for (const [square, rows] of t.kills) for (const [hunterRow, pairs] of rows) for (const p of pairs) {
+      const sx = square % m.w, sy = Math.floor(square / m.w), a = row(sx, sy, p.preyRow), b = row(sx, sy, hunterRow), T = t.table;
       out.push({ ...p, sx, sy, cellM: m.cell_m,
         preyAt: at(sx, sy, p.preyRow, Math.floor(p.preyRank / T[a + 4 + 2])), hunterAt: at(sx, sy, hunterRow, Math.floor(p.hunterRank / T[b + 4 + 2])),
-        prey: { size: T[a + 4 + 2], len: T[a + 4], young: T[a + 4 + 1], first: T[a + 8], second: T[a + 9], share: T[a + 10], was: T[a], is: T[a + 1] },
-        hunter: { size: T[b + 4 + 2], len: T[b + 4], first: T[b + 8], second: T[b + 9], share: T[b + 10], was: T[b], is: T[b + 1] } });
+        prey: { size: T[a + 4 + 2], len: T[a + 4], young: T[a + 4 + 1], first: herdOf(sx, sy, p.preyRow, Math.floor(p.preyRank / T[a + 4 + 2]))?.animal ?? T[a + 8], second: T[a + 9], share: T[a + 10], was: T[a], is: T[a + 1] },
+        hunter: { size: T[b + 4 + 2], len: T[b + 4], first: herdOf(sx, sy, hunterRow, Math.floor(p.hunterRank / T[b + 4 + 2]))?.animal ?? T[b + 8], second: T[b + 9], share: T[b + 10], was: T[b], is: T[b + 1] } });
     }
     return out;
   });

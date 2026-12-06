@@ -21,6 +21,8 @@ const SITE_JITTER = 0.15, HERD_SPACING = 2.5;
 /** The radius of a disc of unit area (herd_marks.wgsl's 0.5641896: a herd of n members spaced `HERD_SPACING` covers n
  * such discs). */
 const UNIT_DISC_RADIUS = 0.5641896;
+/** The step of the draw that tells which animal a slot's herds are, from rank to rank (herd_marks.wgsl `HERD_STEP`). */
+const HERD_STEP = 0.6180339887;
 /** Mirrors of herd_marks.wgsl: the tries of a herd's home in its site cell, and the depth of liquid, m, from which an
  * animal hides (a little) and wholly (no herd is there). */
 const HOME_TRIES = 3, HIDDEN_M = [0.02, 0.12];
@@ -53,7 +55,7 @@ export function siteOf(sx: number, sy: number, slot: number, rank: number, slots
 }
 
 /** A herd of the live map: its square (x, y) and slot, its rank, its members now and those the draw holds (of both frames,
- * herd_marks.wgsl `herd_of`), the animal most of them are drawn as (animal-form.ts `pickOf`; -1 none baked), its adults' body
+ * herd_marks.wgsl `herd_of`), the animal it is drawn as, all its members (one of the two animal-form.ts `pickOf` gives its slot; -1 none baked), its adults' body
  * length, m, its home, m from its square's corner (x east, y south), how wide it spreads, m, the seed of its way, and what
  * its way is made of. */
 export interface Herd { sx: number; sy: number; slot: number; rank: number; members: number; drawn: number; animal: number; length: number; home: [number, number]; radius: number; seed: [number, number]; ways: WayNumbers }
@@ -82,13 +84,17 @@ export function herdsOf(before: TakerCell[] | null, after: Takers, w: number, h:
       for (let slot = 0; slot < slots; slot++) {
         const at = ((sy * slots + slot) * w + sx) * SLOT_TEXELS * TEXEL, way = ((sy * slots + slot) * w + sx) * TEXEL;
         const now = Math.floor(table[at + 1]), most = Math.floor(Math.max(table[at], table[at + 1]));
-        const adult = table[at + TEXEL], size = table[at + TEXEL + 2], animal = table[at + 2 * TEXEL], shape = table[at + TEXEL + 3];
+        const adult = table[at + TEXEL], size = table[at + TEXEL + 2], first = table[at + 2 * TEXEL], second = table[at + 2 * TEXEL + 1], share = table[at + 2 * TEXEL + 2];
+        const shapes = [table[at + TEXEL + 3], table[at + 2 * TEXEL + 3]];
         if (most < 1 || size < 1) continue;
         const spread = HERD_SPACING * adult * UNIT_DISC_RADIUS;
         const ways = { range: roams[way], speed: roams[way + 1], dayM: roams[way + 2] };
         const seed = lowbias(sx, sy, 60 + slot) & 0x7fffffff;
         for (let rank = 0; rank * size < most; rank++) {
           const members = Math.max(0, Math.min(size, now - rank * size)), drawn = Math.min(size, most - rank * size);
+          // (`herd_of`: a herd is one animal, the first of its slot's two in the share of its herds the slot's pick gives.)
+          const isFirst = Math.fround(Math.fround(unit(seed, 0, 11)) + Math.fround(HERD_STEP * rank)) % 1 < share;
+          const animal = isFirst ? first : second, shape = isFirst ? shapes[0] : shapes[1];
           const [cx, cy] = siteOf(sx, sy, slot, rank, slots);
           const home = homeOf([seed, rank], sx * SITES_SIDE + cx, sy * SITES_SIDE + cy, sp, liquid, wet[sy * w + sx] === 1);
           if (!home) continue;
