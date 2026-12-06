@@ -1,5 +1,5 @@
 // The slow layer's depth, written beside its colour by the plant cover (cover.wgsl) and read by what lives over it
-// (animals.wgsl, flames.wgsl; web/src/live-pass.ts): at each pixel, of the trees' marks (the lattice of stands, whose
+// (members.wgsl, flames.wgsl; web/src/live-pass.ts): at each pixel, of the trees' marks (the lattice of stands, whose
 // marks the animals stand among: a plant of the lower lattices is always under an animal), the foot of the front-most
 // one, how far south of the pixel it lies (m), how strongly the trees cover the pixel, and how deep the shadows of the
 // plants lie there. A thing of the live layer is hidden by a tree whose foot lies as far south as its own or farther

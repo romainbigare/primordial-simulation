@@ -106,7 +106,7 @@ pub(super) fn body(w: &World, p: &Parts, f: &Fauna, (x, mm): (usize, &[f64; NF])
     let held = keep > t;
     let work = work(rx, tb);
     let field = tissue * field_activity(ph, m, (pace, work));
-    let speed = (ph.walk_froude * w.cfg.gravity * len).sqrt() * work;
+    let speed = walk_speed(w, m) * work;
     let (area, busy) = (ph.meeh * m.powf(2.0 / 3.0), ph.busy * DAY);
     let coat = area / (ph.r_air + g[COAT] as f64 * ph.r_coat);
     let lying = gathered.min(speed * len * busy * remains);
@@ -220,6 +220,13 @@ pub fn tissue(ph: &crate::Physics, keep: f64) -> f64 {
 /// its gut and its repair (genes) come on top of it, not out of it.
 pub fn field_activity(ph: &crate::Physics, m: f64, (pace, work): (f64, f64)) -> f64 {
     ((1.0 - ph.feeding_heat) * ph.c_field * m.powf(ph.field_exp) * work - (ph.c_basal + ph.c_muscle) * m.powf(ph.upkeep_exp) * pace).max(0.0) / DAY
+}
+
+/// The walking speed of a taker of `m` kg living at its full pace of work, m/s: √(`walk_froude` g L), L = (m /
+/// `rho_body`)^(1/3) its length (Alexander and Jayes 1983).
+pub fn walk_speed(w: &World, m: f64) -> f64 {
+    let ph = &w.cfg.phys;
+    (ph.walk_froude * w.cfg.gravity * length(ph, m)).sqrt()
 }
 
 /// The conductance from a body of surface `area` m² and coat conductance `coat` W/K to its ground at rest in a shell of

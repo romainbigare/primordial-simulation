@@ -123,7 +123,7 @@ export class Bodies implements LiveLayer {
       u.vec4(at.x - corner[0], at.y - corner[1], b.len, b.ent).vec4(at.x, at.y, at.angle, BODY_KIND[b.cause]);
       u.vec4(decayOf(b, worldS), (now - b.born) / 1000, b.frozen ?? 0, b.seed);
     }
-    this.drawn = { rect: [within.x0, within.y0, within.x1 - within.x0, within.y1 - within.y0], binds: { ...laws, ...f.depth, 3: this.creatures.uniforms(within, [0, 0], null).buffer, 6: u.buffer, 20: within.detail, 21: 'tile' } };
+    this.drawn = { rect: [within.x0, within.y0, within.x1 - within.x0, within.y1 - within.y0], binds: { ...laws, ...f.depth, 3: this.creatures.uniforms(within, [0, 0], null).buffer, 4: u.buffer, 20: within.detail, 21: 'tile' } };
   }
 
   /** Make the bodies of the slain records whose frame of takers came, once (the GPU is asked where the dead stood). */

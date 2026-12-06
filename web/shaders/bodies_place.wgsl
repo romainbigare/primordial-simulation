@@ -1,4 +1,4 @@
-// uses: draw.wgsl ragged.wgsl water.wgsl style.wgsl land.wgsl between.wgsl rock.wgsl hollows.wgsl gullies.wgsl relief.wgsl snag_sprites.wgsl sprites.wgsl heights.wgsl tex.wgsl plant.wgsl cast.wgsl lay.wgsl live_depth.wgsl trees_read.wgsl swarm.wgsl wander.wgsl animals.wgsl herd_marks.wgsl
+// uses: draw.wgsl ragged.wgsl water.wgsl style.wgsl land.wgsl between.wgsl rock.wgsl hollows.wgsl gullies.wgsl relief.wgsl snag_sprites.wgsl sprites.wgsl heights.wgsl tex.wgsl plant.wgsl cast.wgsl lay.wgsl live_depth.wgsl trees_read.wgsl swarm.wgsl wander.wgsl animals.wgsl herd_ground.wgsl herd_way.wgsl herd_marks.wgsl herd_flock.wgsl herd_poses.wgsl herd_walks.wgsl
 // Where members of the takers' herds stand at this moment (web/src/body-places.ts): the places of the members that an edit or
 // its flames killed, which the page draws as bodies (bodies.wgsl) where they fell. The herds' places are a pure function of
 // seeds and time (lib/herd_marks.wgsl), computed on the GPU, so the draw of the bodies asks the same functions the draw of the
@@ -12,7 +12,7 @@
 // the square and its age (`AGE_OWN`, `AGE_ADULT` or `AGE_YOUNG`).
 const PLACES_MOST = 64;
 struct Places { items: array<vec4i, PLACES_MOST> }
-@group(0) @binding(6) var<uniform> places: Places;
+@group(0) @binding(4) var<uniform> places: Places;
 
 // The texels to a member: its place across (24 bits) and the animal (8 bits); its place down (24 bits) and whether it stands (8
 // bits: 255); its site cell (16 bits each way); its length (16 bits over `LENGTH_MOST_M`).
@@ -40,14 +40,15 @@ fn bytes16(n: u32) -> vec2f { return vec2f(f32((n >> 8u) & 255u), f32(n & 255u))
   let place = HerdPlace(sq, ask.y, ask.z / max(i32(s.sizes.z), 1));
   let h = herd_of(place);
   if (h.count < 1) { return vec4f(0.0); }
-  let c = site_of(place);
-  let home = herd_home(c, h.seed);
-  let m = member_of(h, ask.z - h.first, 1.0, ask.w);
-  if (home.z <= 0.0 || m.ent < 0) { return vec4f(0.0); }
+  let j = ask.z - h.first;
+  let m = member_of(h, j, 1.0, ask.w);
+  if (m.ent < 0) { return vec4f(0.0); }
+  let st = member_stands(place, h, m, j);
   let sp = herds.map.x / herds.map.y;
-  let wander = member_walk(m);
-  let at = home.xy + wander_drift(h.seed, herds.time.y) * SITE_DRIFT * sp + m.own + select(vec2f(0.0), wander.at, m.walker);
-  let held = (at / sp + PLACE_SPAN / 3.0) / PLACE_SPAN;
+  let at = world_of(st.foot);
+  let c = vec2i(floor(at / sp));
+  if (!st.ok || any(c < vec2i(0))) { return vec4f(0.0); }
+  let held = ((at - vec2f(c) * sp) / sp + PLACE_SPAN / 3.0) / PLACE_SPAN;
   if (part == 0) { return vec4f(bytes24(held.x), f32(m.ent) / 255.0); }
   if (part == 1) { return vec4f(bytes24(held.y), 1.0); }
   if (part == 2) { return vec4f(bytes16(u32(c.x)), bytes16(u32(c.y))); }

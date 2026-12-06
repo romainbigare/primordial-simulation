@@ -5,13 +5,15 @@
 // side: those members walk across the edge in place of dying in one cell and being born in the next.
 import { Genes, Pick, lengthOf, pickOf } from './animal-form';
 import { KillPair, TakerKill, assignKills, split } from './kills';
+import { WayNumbers, wayNumbers } from './herd-way';
 
 /** The record sizes of the takers' list, as the core says (`meta`'s `herds`): words a cell, words a slot, words a landed lot,
  * words a kill, slots a cell. */
 export interface Words { cell_words: number; slot_words: number; flow_words: number; kill_words: number; slots: number }
 /** A slot of takers of a cell: its slot, the starting kind it descends from, its adults and young (members), their
- * living mass each, kg, and its kind's genes the animal is told by (animal-form.ts: all but the mass). */
-export interface TakerSlot { slot: number; root: number; adults: number; young: number; adultKg: number; youngKg: number; genes: Omit<Genes, 'kg'> }
+ * living mass each, kg, its kind's genes the animal is told by (animal-form.ts: all but the mass), the spread of its
+ * members' wandering (`ROAM`, log10 m: the radius of its home range) and the walking speed of an adult, m/s. */
+export interface TakerSlot { slot: number; root: number; adults: number; young: number; adultKg: number; youngKg: number; genes: Omit<Genes, 'kg'>; roam: number; walk: number }
 /** The cell `cell` of the map, its edges in squares, and its slots of takers. */
 export interface TakerCell { cell: number; west: number; north: number; east: number; south: number; slots: TakerSlot[] }
 
@@ -34,7 +36,7 @@ export function readTakers(bytes: Uint8Array, words: Words): Takers {
     const n = u(at + 5);
     at += words.cell_words;
     for (let s = 0; s < n; s++, at += words.slot_words) {
-      slots.push({ slot: u(at), root: u(at + 1), adults: f(at + 2), young: f(at + 3), adultKg: f(at + 4), youngKg: f(at + 5), genes: { reach: f(at + 6), keep: f(at + 7), coat: f(at + 8), enzyme: f(at + 9), strength: f(at + 10) } });
+      slots.push({ slot: u(at), root: u(at + 1), adults: f(at + 2), young: f(at + 3), adultKg: f(at + 4), youngKg: f(at + 5), genes: { reach: f(at + 6), keep: f(at + 7), coat: f(at + 8), enzyme: f(at + 9), strength: f(at + 10) }, roam: f(at + 11), walk: f(at + 12) });
     }
     cells.push(cell);
   }
@@ -49,7 +51,7 @@ export function readTakers(bytes: Uint8Array, words: Words): Takers {
   return { cells, flows, kills };
 }
 
-/** The sites on a square's side that a herd's place is one of (lib/herd_marks.wgsl `herd_at`; a power of two). */
+/** The sites on a square's side that a herd's place is one of (lib/herd_marks.wgsl `site_of`; a power of two). */
 export const SITES_SIDE = 64;
 /** The members a herd holds at least, and the sizes it grows through (doubling) as a slot's members outnumber the herds
  * a square's sites hold for it, `SITES_SIDE`² / slots; and the most (lib/herd_marks.wgsl `MEMBERS_MOST`). */
@@ -77,7 +79,7 @@ function lookOf(a: TakerSlot | undefined, b: TakerSlot | undefined): { pick: Pic
 /** The share of an adult's mass a young member weighs, where one of the two groups holds none to say. */
 const YOUNG_MASS_SHARE = 0.1;
 
-/** The sides of a cell, as a cell's edge code names them (lib/herd_marks.wgsl `edge_point`). */
+/** The sides of a cell, as a cell's edge code names them (lib/herd_walks.wgsl `edge_point`). */
 const WEST = 0, NORTH = 1, EAST = 2, SOUTH = 3;
 
 /** The edge of cell `a` that faces cell `b`, as one number: the side (`WEST` to `SOUTH`) and four times the side's place in
@@ -107,13 +109,22 @@ function partners(flows: TakerFlow[], into: boolean): Map<string, { partner: num
   return best;
 }
 
-/** What `slotTable` makes: the table, and for each square (its column plus `w` times its row) and table row the kills whose hunter is the slot's
- * member of each rank, in the order of the ranks (`windowOf` lists them for the draw); and the row each slot of each cell takes, by the
- * cell, the slot and the starting kind (`rowKey`). */
-export interface SlotTable { table: Float32Array; kills: Map<number, Map<number, KillPair[]>>; rows: Map<string, number> }
+/** What `slotTable` makes: the table; the numbers of each slot's ways, `TEXEL` a slot in the order of the table's slots
+ * (`WayNumbers`: its range, its walking speed, its day range and its food); and for each square (its column plus `w` times its
+ * row) and table row the kills whose hunter is the slot's member of each rank, in the order of the ranks (`windowOf` lists
+ * them for the draw); and the row each slot of each cell takes, by the cell, the slot and the starting kind (`rowKey`). */
+export interface SlotTable { table: Float32Array; roams: Float32Array; kills: Map<number, Map<number, KillPair[]>>; rows: Map<string, number> }
 
 /** The key of a slot's row in `SlotTable.rows`: the cell, the slot, and the starting kind the slot descends from. */
 export const rowKey = (cell: number, slot: number, root: number) => `${cell}:${slot}:${root}`;
+
+/** The numbers of the ways of a slot (herd-way.ts `wayNumbers`), of the frame that holds some, on a map of `cellM` m squares,
+ * where a hunter follows the slot of the table's row `prey` (-1: none). */
+function slotWays(a: TakerSlot | undefined, b: TakerSlot | undefined, prey: number, cellM: number): WayNumbers {
+  const s = b && b.adults + b.young > 0 ? b : a ?? b!;
+  const kg = s.adultKg > 0 ? s.adultKg : s.youngKg / YOUNG_MASS_SHARE;
+  return wayNumbers(kg, lengthOf(kg), s.roam, s.genes.reach, s.walk, s.genes.strength > 0, prey, cellM);
+}
 
 /** The table of slots for the squares `w` x `h` of a map that holds `slots` slots a square: `w` x `SLOT_TEXELS` texels wide and
  * `h` x `slots` high of four-number texels, row by row. Of each slot (a slot
@@ -123,9 +134,10 @@ export const rowKey = (cell: number, slot: number, root: number) => `${cell}:${s
  * the proportions of the two; the members that walked in over an edge and out over one (the lots the core landed, `after.flows`,
  * as far as the slot's members grew and shrank by them) with the edges they walked by (`edgeCode`); and the members killed in the
  * square and the members that hunt in it (`assignKills`, `after.kills`, drawn for the month `month`). A cell's members are
- * split over its squares one by one: the first that came are the first born, the first that went the first to die, then those that are killed. */
-export function slotTable(before: TakerCell[] | null, after: Takers, w: number, h: number, slots: number, month: number): SlotTable {
-  const out = new Float32Array(w * SLOT_TEXELS * h * slots * TEXEL);
+ * split over its squares one by one: the first that came are the first born, the first that went the first to die, then those that are killed.
+ * The squares are `cellM` m wide. */
+export function slotTable(before: TakerCell[] | null, after: Takers, w: number, h: number, slots: number, month: number, cellM: number): SlotTable {
+  const out = new Float32Array(w * SLOT_TEXELS * h * slots * TEXEL), roams = new Float32Array(w * h * slots * TEXEL);
   const inBefore = new Map((before ?? []).map(c => [c.cell, c]));
   const inAfter = new Map(after.cells.map(c => [c.cell, c]));
   const herds = SITES_SIDE * SITES_SIDE / slots;
@@ -157,6 +169,9 @@ export function slotTable(before: TakerCell[] | null, after: Takers, w: number, 
       const arrived = q ? came.get(`${i}:${q.slot}`) : undefined, left = p ? went.get(`${i}:${p.slot}`) : undefined;
       return { wasAll, isAll, arrived, left, nIn: Math.min(arrived?.members ?? 0, Math.max(isAll - wasAll, 0)), nOut: Math.min(left?.members ?? 0, Math.max(wasAll - isAll, 0)) };
     });
+    // The prey the cell's hunters follow: its plant-eaters of the most members now.
+    const eaters = placed.filter(({ row, q }) => row >= 0 && q && q.genes.strength <= 0 && members(q) > 0);
+    const prey = eaters.length ? eaters.reduce((most, e) => (members(e.q) > members(most.q) ? e : most)).row : -1;
     const killed = assignKills(i, squares, killsOf.get(i) ?? [], placed.flatMap(({ row, p, q }, k) => (p && q && row >= 0 ? [{ row, slot: q.slot, was: walks[k].wasAll, is: walks[k].isAll, out: walks[k].nOut }] : [])), month, KILLS_PER_CELL, slots);
     for (const pair of killed.pairs) {
       const at = (Math.round(cell.north) + Math.floor(pair.square / across)) * w + west + (pair.square % across);
@@ -166,7 +181,7 @@ export function slotTable(before: TakerCell[] | null, after: Takers, w: number, 
     placed.forEach(({ row, p, q }, k) => {
       if (row < 0) return;
       rows.set(rowKey(i, (q ?? p)!.slot, (q ?? p)!.root), row);
-      const look = lookOf(p, q);
+      const look = lookOf(p, q), ways = slotWays(p, q, prey, cellM);
       const young = (s: TakerSlot | undefined) => (s && s.adults + s.young > 0 ? s.young / (s.adults + s.young) : NaN);
       const yBefore = young(p), yAfter = young(q);
       const { wasAll, isAll, arrived, left, nIn, nOut } = walks[k];
@@ -182,10 +197,11 @@ export function slotTable(before: TakerCell[] | null, after: Takers, w: number, 
         out.set(look.pick ? [look.pick.first, look.pick.second, look.pick.share, shape1] : [-1, -1, 1, shape1], at + 2 * TEXEL);
         out.set([split(wasAll + nIn, squares, j) - was, split(isAll + nOut, squares, j) - is, edgeIn, edgeOut], at + 3 * TEXEL);
         out.set([killed.killed.get(row)?.[j] ?? 0, killed.hunting.get(row)?.[j] ?? 0, 0, killed.killedYoung.get(row)?.[j] ?? 0], at + 4 * TEXEL);
+        roams.set([ways.range, ways.speed, ways.dayM, ways.feed], ((sy * slots + row) * w + sx) * TEXEL);
       }
     });
   }
-  return { table: out, kills: drawn, rows };
+  return { table: out, roams, kills: drawn, rows };
 }
 
 /** The members of a slot in a frame, whole. */
@@ -197,7 +213,10 @@ export const SLOTS = 8;
 /** The squares across and down the window of squares the GPU holds the takers of (lib/herd_marks.wgsl `WINDOW`). */
 export const WINDOW = 5;
 
-/** The kills the draw lists at most (lib/herd_marks.wgsl `KILLS_MOST`): each a scene of two animals, a hunter and its prey. */
+/** The herds in view the draw lists at most (lib/herd_marks.wgsl `HERDS_LISTED`), and their members at most. */
+export const HERDS_LISTED = 1536, MEMBERS_LISTED = 65536;
+
+/** The kills the draw lists at most (lib/herd_walks.wgsl `KILLS_MOST`): each a scene of two animals, a hunter and its prey. */
 export const KILLS_MOST = 256;
 /** The kills one cell shows in a month, at most: its share of the draw's list when each square of the window is a cell of its own. */
 const KILLS_PER_CELL = Math.floor(KILLS_MOST / (WINDOW * WINDOW));
@@ -205,7 +224,7 @@ const KILLS_PER_CELL = Math.floor(KILLS_MOST / (WINDOW * WINDOW));
  * (`square | prey << 5 | hunter << 8`), the ranks of the prey and of the hunter in the square, and 1 where the prey is young. */
 export const KILL_WORDS_DRAWN = 4;
 
-/** The members that walk across an edge a draw lists at most (one instance each, in the quads of lib/walkers.wgsl): those
+/** The members that walk across an edge a draw lists at most (one instance each, in the quads of members.wgsl): those
  * of its squares past them are left to be born and to die where they stand. */
 export const WALKERS_MOST = 4096;
 
@@ -216,7 +235,7 @@ export const WALKER_SQUARE_BITS = 5, WALKER_SLOT_BITS = 3;
 
 /** The part of the table the draw holds: the slots of the squares of the window whose first column and row are `x0`, `y0`, the
  * walkers listed of the `across` x `down` squares in view, and the kills of the window's squares (`KILL_WORDS_DRAWN` words each). */
-export interface Window { slots: Float32Array; walkers: Uint32Array; count: number; kills: Uint32Array; killCount: number }
+export interface Window { slots: Float32Array; roams: Float32Array; walkers: Uint32Array; count: number; kills: Uint32Array; killCount: number }
 
 /** The slots of the squares of the window whose first column and row are `x0`, `y0`, from the table `table` of a map `w` squares across
  * that holds `slots` slots a square (`slotTable`): a square after another row by row, in each its slots, in each its texels
@@ -224,8 +243,9 @@ export interface Window { slots: Float32Array; walkers: Uint32Array; count: numb
  * after square and slot after slot, as many as `WALKERS_MOST` (the rest of a slot's walkers are taken out of its table, where the page
  * draws them as it draws the others that are born and die). */
 export function windowOf(made: SlotTable, w: number, rows: number, slots: number, x0: number, y0: number, across: number, down: number): Window {
-  const { table, kills } = made;
+  const { table, roams, kills } = made;
   const out = new Float32Array(WINDOW * WINDOW * slots * SLOT_TEXELS * TEXEL), row = SLOT_TEXELS * TEXEL;
+  const ways = new Float32Array(WINDOW * WINDOW * slots * TEXEL);
   const walkers = new Uint32Array(WALKERS_MOST), killWords = new Uint32Array(KILLS_MOST * KILL_WORDS_DRAWN);
   let count = 0, killCount = 0;
   for (let j = 0; j < WINDOW; j++) {
@@ -235,6 +255,8 @@ export function windowOf(made: SlotTable, w: number, rows: number, slots: number
       for (let r = 0; r < slots; r++) {
         const at = ((j * WINDOW + i) * slots + r) * row, from = ((sy * slots + r) * w + sx) * row;
         out.set(table.subarray(from, from + row), at);
+        const way = ((sy * slots + r) * w + sx) * TEXEL;
+        ways.set(roams.subarray(way, way + TEXEL), ((j * WINDOW + i) * slots + r) * TEXEL);
         // The kills of this slot's hunters, one for each rank that hunts, follow each other in the list.
         const pairs = kills.get(sy * w + sx)?.get(r) ?? [];
         out[at + 4 * TEXEL + 2] = killCount;
@@ -248,5 +270,5 @@ export function windowOf(made: SlotTable, w: number, rows: number, slots: number
       }
     }
   }
-  return { slots: out, walkers, count, kills: killWords, killCount };
+  return { slots: out, roams: ways, walkers, count, kills: killWords, killCount };
 }

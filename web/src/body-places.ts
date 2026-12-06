@@ -1,5 +1,5 @@
 // Where the members of the takers that an edit killed stood (web/src/bodies.ts): the places of the herds' members are a pure
-// function of seeds and time that the GPU works out (lib/herd_marks.wgsl), so the page asks the GPU for those of the ranks that
+// function of seeds, ways and time that the GPU works out (lib/herd_flock.wgsl `member_stands`), so the page asks the GPU for those of the ranks that
 // vanished from a slot at the frame the edit brought (the same functions the draw of the animals calls, web/shaders/bodies_place.wgsl)
 // and reads the answer back, never a second copy of them.
 import { Draw, Gpu, Uniforms } from './gpu';
@@ -41,18 +41,19 @@ export async function vanishedPlaces(gpu: Gpu, creatures: Creatures, view: HerdV
   const table = creatures.slots(), world = creatures.meta();
   const out: (Place | null)[] = asked.map(() => null);
   if (!table || !world) return out;
-  const sp = world.cell_m / SITES_SIDE, left = asked.map((_, k) => k);
+  const grounds = creatures.groundsOf(), sp = world.cell_m / SITES_SIDE, left = asked.map((_, k) => k);
   while (left.length) {
     // The first member's square starts a window, with all that lie in it, as many as one draw holds.
     const first = asked[left[0]], here = left.filter(k => asked[k].sx - first.sx >= 0 && asked[k].sx - first.sx < WINDOW && asked[k].sy - first.sy >= 0 && asked[k].sy - first.sy < WINDOW).slice(0, PLACES_MOST);
     for (const k of here) left.splice(left.indexOf(k), 1);
     const near = windowOf(table, world.w, world.h, SLOTS, first.sx, first.sy, 0, 0);
     const u = creatures.uniforms(view, [first.sx, first.sy], near.slots);
+    const ways = creatures.wayBinds(view, near, null, grounds, [first.sx, first.sy], [first.sx + WINDOW - 1, first.sy + WINDOW - 1]);
     const items = new Uniforms(PLACES_MOST);
     for (const k of here) { const a = asked[k]; items.ivec4(a.sx - first.sx + WINDOW * (a.sy - first.sy), a.row, a.rank, a.young ? AGE_YOUNG : AGE_ADULT); }
     const width = PLACES_MOST * PLACE_TEXELS, target = gpu.texture('bodies', width, 1, 'rgba8unorm', 1, 1, true);
     const p = gpu.pass(target, [0, 0, 0, 0]);
-    p.draw('bodies_place', { rect: [0, 0, width, 1], binds: { ...binds, 3: u.buffer, 6: items.buffer } }, false);
+    p.draw('bodies_place', { rect: [0, 0, width, 1], binds: { ...binds, 3: u.buffer, ...ways, 4: items.buffer } }, false);
     p.end();
     const bytes = await gpu.read(target);
     gpu.drop(target);

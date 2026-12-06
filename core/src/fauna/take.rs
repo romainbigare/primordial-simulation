@@ -135,7 +135,7 @@ fn prey(w: &World, (i, cell): (usize, &Cell)) -> Vec<Found> {
     let (sub, mm, f) = (sub(&p), mm(&w.chem, &p), &cell.fauna);
     let (crowns, snow) = (contract::leaf_by_crown(w, i, cell), contract::place(w, i).snow);
     let screen = |mass: f64| {
-        let height = (mass / w.cfg.phys.rho_body).cbrt();
+        let height = super::length(&w.cfg.phys, mass);
         contract::leafage(&crowns, (0.0, snow + height), snow) / height
     };
     (0..GROUPS).filter(|&g| f.n[g] > 0.0 && f.mol[g][BODY] > 0.0).map(|g| {

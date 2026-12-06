@@ -23,7 +23,7 @@ pub mod take;
 mod thirst;
 pub mod way;
 
-pub use body::{field_activity, flight, length, shell, tissue, BAND, WORK_T};
+pub use body::{field_activity, flight, length, shell, tissue, walk_speed, BAND, WORK_T};
 pub use harm::{slay, Blow, Dead, TakerSlain};
 pub use land::{land, TakerFlow, TakerKill};
 pub use month::step;

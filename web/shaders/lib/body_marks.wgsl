@@ -13,7 +13,7 @@
 // the seconds since it appeared, the share of its drift to the shore it has made (0..1) and a draw of its own (0..1).
 const BODIES_MOST = 48;
 struct Bodies { head: vec4f, items: array<vec4f, 144> }
-@group(0) @binding(6) var<uniform> bodies: Bodies;
+@group(0) @binding(4) var<uniform> bodies: Bodies;
 
 const BROKEN = 0;
 const FLAME = 1;
@@ -54,6 +54,32 @@ const APPEAR_S = 0.8;
 
 // A body that lies in the liquid carries its shadow dimly. The share of its shadow that stays on the water.
 const AFLOAT_SHADOW = 0.35;
+
+// The bodies drawn at the pixel so far, nearest the north first (the order plants are drawn in, cover.wgsl `lattice`).
+const HITS_MOST = 4;
+var<private> hits: array<AnimalHit, HITS_MOST>;
+var<private> hits_n: i32 = 0;
+
+// Keep `hit` among those of the pixel in the order of their feet (one of the farthest south is left out where all are full).
+fn hit_keep(hit: AnimalHit) {
+  var at = hits_n;
+  while (at > 0 && hits[at - 1].foot_y > hit.foot_y) { at--; }
+  if (at >= HITS_MOST) { return; }
+  var k = min(hits_n, HITS_MOST - 1);
+  while (k > at) { hits[k] = hits[k - 1]; k--; }
+  hits[at] = hit;
+  hits_n = min(hits_n + 1, HITS_MOST);
+}
+
+// The bodies of `hits` laid over the pixel `px` of the target (`p` its place down the draw), premultiplied, from the north in the
+// order their feet lie, each hidden by the trees in front of it.
+fn hits_over(p: vec2f, px: vec2f) -> vec4f {
+  let trees = trees_at(px);
+  var dst = vec4f(0.0);
+  var shade = trees.shade;
+  for (var k = 0; k < hits_n; k++) { hit_lay(&dst, &shade, hits[k], trees, p); }
+  return hits_paint(dst, trees);
+}
 
 // The cell of animal `ent` lying (its last pose) heading `angle` (radians clockwise from north).
 fn dead_cell(ent: i32, angle: f32) -> Cell { return cell_of(ent, animal_dead_k(ent) / ANIMAL_HEADINGS, vec2f(sin(angle), -cos(angle))); }
@@ -128,7 +154,6 @@ fn body_seen(i: i32, p: vec2f, e: f32) {
 // Find the bodies that cover the pixel `p` m from the draw's corner (`e` m a pixel), into `hits`.
 fn bodies_decide(p: vec2f, e: f32) {
   hits_n = 0;
-  hits_laid = 0;
   if (herds.time.w < 0.5) { return; }
   for (var i = 0; i < BODIES_MOST; i++) {
     if (f32(i) >= bodies.head.x) { break; }
