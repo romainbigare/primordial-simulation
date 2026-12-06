@@ -10,12 +10,13 @@ import { clamp, smooth } from './earth';
 /** The genes of a kind its form reads: its capture area per kg, log10 m²/kg; its frost gene, K; its moisture gene; and
  * the share of what it builds that goes to seeds. */
 export interface Shape { leaf: number; frost: number; moist: number; seed: number }
-/** A form (0 round, 1 cone, 2 column, 3 umbrella, 4 tiered, 5 lobed: models.wgsl `model_set`) and how surely it is drawn
+/** A form (0 round, 1 cone, 2 column, 3 umbrella, 4 tiered, 5 lobed, 6 palm: models.wgsl `model_set`) and how surely it is drawn
  * (0: as round .. 1: fully itself); how dry the ground its kind is made for, 0..1 (its moisture gene from the middle
  * of dry ground's to a span under it): the drawing picks a dry land's plant for a dry kind (models.wgsl); how wet,
  * 0..1 (its moisture gene from the middle of wet ground's to a span over it): a tree of wet ground stands on a flared
  * foot (models.wgsl `flared_foot`), or, where its kind stands in liquid, is a swamp tree (models.wgsl `model_set`); and how tender to frost the kind is, 0..1 (`TENDER_SPANS`): only a tender kind's
- * soft plants are drawn as palms or ferns (models.wgsl: ferns as wet as the kind is). A kind is never both dry and wet (their middles part). */
+ * soft plants are drawn as palms or ferns (models.wgsl: ferns as wet as the kind is), and a dry kind's tree that wades
+ * is a palm (an oasis). A kind is never both dry and wet (their middles part). */
 export interface Form { form: number; sure: number; dry: number; wet: number; tender: number }
 
 /** The middle and the span of each gene a form reads: thin leaves (capture area per kg, log10 m²/kg); tender (frost
@@ -44,6 +45,15 @@ const FORM_SCORES: number[][] = [
   [-0.5, -0.5, -3, -1, 2, 0],
   // Lobed: thin leaves of a tender kind on wet ground, fast shoots in loose clumps.
   [-0.8, 1, 1, 1, 0, 0],
+  // Palm: a kind strongly tender to frost, thick-leaved, on ground not wet (a wet tropical shade is broad crowns and, where
+  // soft, ferns). Palms are limited by cold (Kreft and others 2006, Eiserhardt and others 2011), keep thick evergreen
+  // leaves on an unbranched crown, and are a clear minority of the trees of the warm frost-free humid lowlands (an eighth
+  // or so of the Amazon's trees, ter Steege and others 2013), none where it freezes hard. The tender weight (2 against
+  // round's 1) takes a kind over round from a departure of about +1 and fully from +1.5; thick leaves add (thin x -0.3,
+  // so +0.45 at 1.5 spans thick); a kind no more tender than +0.5 stays round or goes to a hardy form whatever its leaves;
+  // wet ground costs a little (the moisture gene of an evolved tree is mostly over the middle, so a heavy cost would
+  // empty the humid lowlands of palms). A dry kind's tree is a palm only at water (models.wgsl `model_set`).
+  [-0.3, -0.3, 2, -0.1, 0, 0],
 ];
 /** A form leading the next by this much of a score or more is drawn fully as itself. */
 const FORM_SURE = 0.5;

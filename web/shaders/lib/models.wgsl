@@ -37,7 +37,8 @@ const CROWN_DOME_PX = vec2f(4.0, 8.0);
 // tree of a family looks. A tree by its crown's form (form.ts `formOf`, as surely as it leads: the rest round): a round
 // crown a broad-leaved tree (island trees, oaks, horse chestnuts); a cone a spruce, hemlock or fir (young under
 // `CONE_YOUNG_M` m); a column a poplar; tiers a pine (young under `PINE_YOUNG_M` m); an umbrella a flat-topped tree or a
-// baobab, or, as dry as its kind is made for, a quiver or Joshua tree; lobes a willow, a black poplar or a fig. A bush by
+// baobab, or, as dry as its kind is made for, a quiver or Joshua tree; lobes a willow, a black poplar or a fig; a palm
+// a palm (a kind strongly tender to frost with thick leaves: form.ts `FORM_SCORES`). A bush by
 // how dry its kind's ground (`BUSH_DRY`, over `BUSH_MIX`): leafy, middling, or a dry land's. A tree whose grown plants'
 // walls are under `SOFT_WOOD` of their dry mass (style.ts `BUSH_WOOD`, `grownWalls`, over `SOFT_MIX`) is a soft one: of
 // a kind as tender to frost as it is (form.ts `Form`, each plant by its own draw, `tender_draw`), a palm or a fern, as
@@ -47,7 +48,10 @@ const CROWN_DOME_PX = vec2f(4.0, 8.0);
 // roots reach), as wet as its kind's ground is made for (each by its own draw), is a swamp tree whatever its crown's
 // form: as tender to frost as its kind
 // is (`tender_draw`), a mangrove on its prop roots, else a bald cypress on its flared feet (trees that stand in water
-// hold themselves in its soft bed by buttresses, knees and prop roots: from memory).
+// hold themselves in its soft bed by buttresses, knees and prop roots: from memory). A woody tree of a kind made for dry
+// ground (as dry as it is, each by its own draw) whose foot stands in liquid is a palm, as tender to frost as its kind
+// is: palms of dry country grow at springs, oases and dry river beds where water reaches the roots (the date palm, the
+// desert fan palm: from memory).
 const SOFT_WOOD = 0.6; const SOFT_MIX = 0.1;
 const CONE_YOUNG_M = 9.0; const PINE_YOUNG_M = 12.0;
 const BUSH_DRY = vec2f(0.33, 0.66); const BUSH_MIX = 0.2;
@@ -64,6 +68,7 @@ fn model_set(q: Plant) -> vec2i {
   if (q.wades > 0.0 && q.wet > 1.0 - u) {
     return select(vec2i(CYPRESS_FROM, CYPRESS_N), vec2i(MANGROVE_FROM, MANGROVE_N), q.tender > 1.0 - tender_draw(q.r));
   }
+  if (q.wades > 0.0 && q.dry > 1.0 - u && q.tender > 1.0 - tender_draw(q.r)) { return vec2i(PALM_FROM, PALM_N); }
   // Of its trees the share `sure` stand in its form, each by its own draw, the rest round.
   let f = select(ROUND, i32(q.form + 0.5), q.sure > 1.0 - u);
   if (f == CONE) { return select(vec2i(CONIFER_FROM, CONIFER_N), vec2i(SPRUCE_YOUNG_FROM, SPRUCE_YOUNG_N), q.h < CONE_YOUNG_M); }
@@ -72,6 +77,7 @@ fn model_set(q: Plant) -> vec2i {
   // Of a broad crown's trees, the share as dry as its kind is made for are quiver trees, each by its own draw.
   if (f == UMBRELLA) { return select(vec2i(UMBRELLA_FROM, UMBRELLA_N), vec2i(QUIVER_FROM, QUIVER_N), q.dry > 1.0 - u); }
   if (f == LOBED) { return vec2i(LOBED_FROM, LOBED_N); }
+  if (f == PALM) { return vec2i(PALM_FROM, PALM_N); }
   return vec2i(ROUND_FROM, ROUND_N);
 }
 
