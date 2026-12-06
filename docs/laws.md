@@ -357,11 +357,11 @@ potential energy of where they lie, so the books close.
      right after the laying are those of the course's last frame, and they fall back to the sheet's drain within
      days. The month's pass forgets a stream once it carries under `FLOOD_LEAST_M3S`.
   For the page: the cells keep the ground laid and the sheet's mud (`Counters::load_month`), and the land samples
-  flooded (not the open liquid nor a pond, nor a shore scoured under the planet's level) the depth the flood stands
-  over their ground as its course ended, falling by the share of the sheet each pass runs off (none once it ran off;
-  only a part of the sheet: the samples flooded no deeper than `FLOODED_LEAST_M` and what a hollow could not hold,
-  spread over its cell's gaining samples, stand in the cells' sheet but not here),
-  the deepest it stood there (its mark), and the dead laid on them (`Counters::flood`), which rot as the dead walls standing fall (`Physics::snag_life`) and are kept till
+  (not the open liquid nor a pond, nor a shore scoured under the planet's level) the depth the flood stands over
+  their ground as its course ended, every sample of its set it left liquid on, the thin ones too, and over a closed
+  hollow what the hollow could not hold, so the record holds the whole sheet the laying lays, sample by sample,
+  falling by the share of the sheet each pass runs off (none once it ran off); of those it flooded the deepest it
+  stood there (its mark), and the dead laid on them (`Counters::flood`), which rot as the dead walls standing fall (`Physics::snag_life`) and are kept till
   they are gone; and the samples of the open liquid its backwash ran into, with the liquid it brought there
   (`Counters::silt`: the silt it carried out, settled by the next pass). The wasm `flood` hands them, with the swollen
   channels. The live page's Tsunami lays one surge a wave

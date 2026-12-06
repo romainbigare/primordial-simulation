@@ -78,9 +78,11 @@ pub struct Counters {
     /// shell's plumes)
     #[serde(skip)]
     pub plumes: Vec<(u32, f32)>,
-    /// The land samples the floods flooded (`World::flood`), by the samples' order, each with: the depth its liquid stands
-    /// over its ground as the course ended, m (what the flood leaves standing, falling by the share of the sheet each
-    /// month's pass runs off, `flow::runoff`; none once the sheet ran off); the deepest the flood stood there, m (its mark:
+    /// The land samples the floods left liquid on or flooded (`World::flood`), by the samples' order, each with: the depth
+    /// its liquid stands over its ground as the course ended, m (what the flood leaves standing, the whole sheet it lays:
+    /// over a closed hollow what the hollow could not hold; falling by the share of the sheet each month's pass runs off,
+    /// `flow::runoff`; none once the sheet ran off); the deepest the flood stood there, m (its mark, of the samples it
+    /// flooded:
     /// the ground it covered and left); and the dead plants it laid there, kg/m² (`World::wrack`; rotting as the dead
     /// walls standing fall, `Physics::snag_life`, kept till they are gone): what a shell draws a flood's standing liquid,
     /// the ground it left wet, and its debris line by

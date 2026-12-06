@@ -56,12 +56,13 @@ impl Flooded {
 }
 
 /// What a course leaves when it ends (`World::flood`): the volume each sample of its set gained over the course (lost
-/// where under none), m³; the liquid an edit puts straight into each cell's ground, m³ (a deluge's: what soaked in, what
+/// where under none), m³; the depth of the liquid over each sample of its set at its end, m; the liquid an edit puts straight into each cell's ground, m³ (a deluge's: what soaked in, what
 /// fell on the open liquid); and each sample of the open liquid the flood ran into with what it laid there, m³ (none in
 /// a body a surge rose from: what ran back into it is its own liquid); the bodies its surges rose from; and what it did
 /// to the takers of each cell it ran over (`World::caught`).
 pub(super) struct Left {
     pub stands: Vec<(usize, f64)>,
+    pub ends: Vec<(usize, f64)>,
     pub put: Vec<(usize, f64)>,
     pub offshore: Vec<(usize, f64)>,
     pub bodies: Vec<u32>,
@@ -96,7 +97,8 @@ impl World {
         reached.iter().for_each(|&(k, m3)| *silt.entry(k as u32).or_default() += m3 as f32);
         self.counts.silt = silt.into_iter().collect();
         let offshore = reached.into_iter().map(|(k, m3)| (k, if c.bodies.contains(&s.pond[k]) { 0.0 } else { m3 })).collect();
-        let left = Left { stands, put: c.put.clone(), offshore, bodies: c.bodies.clone(), caught: self.caught(&c) };
+        let ends = c.samples().map(|p| (p.k, p.end)).collect();
+        let left = Left { stands, ends, put: c.put.clone(), offshore, bodies: c.bodies.clone(), caught: self.caught(&c) };
         self.flood(liquid, &flooded, left);
         true
     }
@@ -152,7 +154,7 @@ impl World {
         let drowned = self.drown_takers(&left.caught, edit, &mut dead);
         let wrack = self.wrack(flooded, &dead);
         drowned.into_iter().for_each(|d| d.count(&mut self.counts, wrack.ends.get(&d.cell).copied()));
-        let mut sheet = self.fill_hollows(liquid, &left.stands, &left.bodies);
+        let (mut sheet, poured) = self.fill_hollows(liquid, &left.stands, &left.bodies);
         let sub = &self.chem.subs[liquid];
         let per_m3 = sub.density[1] / sub.molar_mass;
         // (What a sample lost drains the sheet an earlier flood left on its cell, no more than that still holds.)
@@ -170,7 +172,8 @@ impl World {
         let sheet: Vec<(usize, f64)> = sheet.into_iter().filter(|c| c.1 != 0.0).collect();
         crate::flow::lay_sheet(self, &sheet);
         crate::month_start(self);
-        self.count_flood(flooded, &sheet, (&mud, &wrack.laid));
+        let standing: Vec<(usize, f64)> = left.ends.iter().map(|&(k, end)| (k, poured.get(&k).copied().unwrap_or(end))).collect();
+        self.count_flood(flooded, &standing, &sheet, (&mud, &wrack.laid));
     }
 
     /// The volume each sample gained `stands` (m³) laid: what the samples of a closed hollow (a pond with a pass,
@@ -178,8 +181,9 @@ impl World {
     /// the level that holds it (`fill_level`) up to its pass: a hollow keeps what stands in it, and what it holds stays
     /// until it soaks in or is taken up. The bodies `from` its surges rose from are no hollows of it. Returns of each cell what
     /// stands on it as a sheet, m³: what its other samples gained, and what a hollow could not hold over its pass, by
-    /// the area of its samples that gained.
-    fn fill_hollows(&mut self, liquid: usize, stands: &[(usize, f64)], from: &[u32]) -> BTreeMap<usize, f64> {
+    /// the area of its samples that gained; and of each sample of a hollow that gained, the depth of that sheet over it,
+    /// m (what stands of the hollow's liquid is its body's).
+    fn fill_hollows(&mut self, liquid: usize, stands: &[(usize, f64)], from: &[u32]) -> (BTreeMap<usize, f64>, BTreeMap<usize, f64>) {
         let (s, levels) = (self.terrain_samples(), self.pond_levels());
         let closed = |k: usize| s.pond[k] != NONE && !from.contains(&s.pond[k]) && s.ponds[s.pond[k] as usize].pass != NONE;
         let cell = |k: usize| self.cell_under(self.sample_place(k, s.across));
@@ -193,7 +197,7 @@ impl World {
                 *sheet.entry(cell(k)).or_default() += m3;
             }
         }
-        let mut pours = Vec::new();
+        let (mut pours, mut poured) = (Vec::new(), BTreeMap::new());
         for (p, (m3, gained)) in gains {
             let members: Vec<usize> = (0..s.h.len()).filter(|&k| s.pond[k] == p).collect();
             let from = levels.get(p as usize).copied().filter(|l| l.is_finite()).unwrap_or(f64::NEG_INFINITY);
@@ -202,23 +206,24 @@ impl World {
             let over = m3 - held;
             let wide: f64 = gained.iter().map(|&k| s.area(k)).sum();
             gained.iter().for_each(|&k| *sheet.entry(cell(k)).or_default() += over * s.area(k) / wide);
+            poured.extend(gained.iter().map(|&k| (k, (over / wide).max(0.0))));
             pours.push((p, from, level));
         }
         drop(s);
         for (pond, from, level) in pours {
             self.pour_pond(pond, liquid, (from, level), false);
         }
-        sheet
+        (sheet, poured)
     }
 
     /// The flood's numbers kept for the page: of each cell the ground laid on it, m (`Counters::load_month`, its second),
     /// and of each cell its sheet stands on the mud its liquid carries (`flow::SHEET_LOAD_G`, its first); of each sample
-    /// it flooded (`flooded`) the depth its liquid stood over its ground as the course ended and the deepest it stood
-    /// there, m, and the dead plants it laid there, kg/m² (`wrack`; `Counters::flood`: the latest course's end where it
-    /// ended, the deepest and the sum of all floods since its sheet last ran off), kept of the samples that are land
-    /// still, out of the liquid that stands (`flow::dry_at`: a shore scoured under the planet's level is the open
-    /// liquid's).
-    fn count_flood(&mut self, flooded: &[Flooded], sheet: &[(usize, f64)], (mud, wrack): (&[f32], &BTreeMap<usize, f64>)) {
+    /// of the course's set the depth its liquid stands on it as the course ended (`standing`, m: over a hollow what it
+    /// could not hold), of each sample it flooded (`flooded`) the deepest it stood there, m, and the dead plants it laid there,
+    /// kg/m² (`wrack`; `Counters::flood`: the latest course's end where it ended, the deepest and the sum of all floods
+    /// since its sheet last ran off), kept of the samples that are land still, out of the liquid that stands
+    /// (`flow::dry_at`: a shore scoured under the planet's level is the open liquid's).
+    fn count_flood(&mut self, flooded: &[Flooded], standing: &[(usize, f64)], sheet: &[(usize, f64)], (mud, wrack): (&[f32], &BTreeMap<usize, f64>)) {
         let n = self.mesh.cells().n();
         let (s, ponds) = (self.terrain_samples(), self.pond_levels());
         let c = &mut self.counts;
@@ -230,9 +235,15 @@ impl World {
             c.load_month[i][0] = c.load_month[i][0].max(crate::flow::SHEET_LOAD_G);
         }
         let mut kept: BTreeMap<u32, [f32; 3]> = std::mem::take(&mut c.flood).into_iter().collect();
+        for &(k, end) in standing {
+            match kept.get_mut(&(k as u32)) {
+                Some(at) => at[0] = end as f32,
+                None if end > 0.0 => _ = kept.insert(k as u32, [end as f32, 0.0, 0.0]),
+                None => {}
+            }
+        }
         for f in flooded {
             let at = kept.entry(f.k as u32).or_default();
-            at[0] = f.end as f32;
             at[1] = at[1].max(f.head as f32);
             at[2] += wrack.get(&f.k).copied().unwrap_or(0.0) as f32;
         }

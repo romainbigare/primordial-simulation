@@ -28,8 +28,6 @@ const PLANES = 7;
 /** The number of the table a square's wetness index of saturation goes in (land.wgsl `saturated_at`): the last of its
  * soil's plane, past the core's numbers. */
 const SATURATED_AT = 4 * 2 + 3;
-/** The number of a square's row that is the level over the sea its flood stood at, m (tape/src/table.rs `ROW`; land.wgsl `FLOOD`). */
-const FLOOD_AT = 11;
 /** The ground's slope at the view's depth is read as a square's slope (for its shading and its rock) times its texel's
  * size over a square's to this power, and no less than `SLOPE_LEAST` times it: the slope over a short run is steeper
  * than over a long one, and the map shades and colours slopes as they look from afar. */
@@ -404,7 +402,6 @@ export class Land {
       let a = at(3, i);
       data[a] = ground[0][i] / 255; data[a + 1] = ground[1][i] / 255; data[a + 2] = ground[2][i] / 255; data[a + 3] = sea[i];
       data[at(4, i)] = landIce[i];
-      data[at(4, i) + 1] = rows[1 + row * i + FLOOD_AT];
       a = at(5, i);
       data[a] = shown ? shown[i] / 255 : 0; data[a + 1] = organic[i]; data[a + 2] = landT[i]; data[a + 3] = landZ[i];
       a = at(6, i);
