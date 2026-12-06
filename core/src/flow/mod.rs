@@ -24,7 +24,7 @@ mod basin;
 pub mod build;
 mod channel;
 pub(crate) use air::air_temp;
-pub(crate) use runoff::SHEET_LOAD_G;
+pub use runoff::SHEET_LOAD_G;
 pub use air::{band_depths, column, declination, insolation, on_slope, scale_height, sun_by_latitude, Heat, Planet, DOWN, UP};
 pub use potential::total as potential;
 pub use basin::{dry_at, spills, Pool};

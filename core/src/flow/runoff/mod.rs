@@ -209,7 +209,7 @@ fn carry_load(w: &mut World, s: &mut Scratch, b: &Bodies, (flux, liq, tmin): (&[
 
 /// What the liquid of a flood's sheet carries into the channels, g/m³: thick with the mud it stood on (a muddy flood
 /// carries some tens to hundreds of g/m³; Kirk 1994, from memory).
-pub(crate) const SHEET_LOAD_G: f32 = 250.0;
+pub const SHEET_LOAD_G: f32 = 250.0;
 
 /// A cell's sheet thinner than this on its mean, m, is gone.
 const SHEET_LEAST_M: f64 = 0.01;

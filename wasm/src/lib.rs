@@ -328,7 +328,8 @@ pub extern "C" fn day() -> f64 {
 /// down, their depth), the numbers of the laws the shell applies inside a cell (`Physics`), the discharge per metre a
 /// pixel takes past which a channel shows as a line, m³/s per m (`tape::TYPICAL_RUNOFF` × `tape::SHOW_M`), that line's
 /// law (`tape::LINE_PX`, `LINE_GROW`, `LINE_MOST`), how many times the mean flow the flood that shapes a channel's
-/// bed passes (`tape::FLOOD`) with the power a channel's water widens by at one place (`tape::STATION_EXP`).
+/// bed passes (`tape::FLOOD`) with the power a channel's water widens by at one place (`tape::STATION_EXP`), and what
+/// a flood's liquid carries, g/m³ (`flow::SHEET_LOAD_G`).
 #[no_mangle]
 pub extern "C" fn meta() -> *const u8 {
     let head = with(|l| {
@@ -344,7 +345,7 @@ pub extern "C" fn meta() -> *const u8 {
             "tiles": {"size": tape::TILE, "gutter": tape::GUTTER, "depths": [depths.start(), depths.end()], "step_most": tape::STEP_MOST, "along_wrap": tape::ALONG_WRAP_M, "row": tape::ROW, "kind_row": tape::KIND_ROW, "place_row": tape::PLACE_ROW, "dead_row": tape::DEAD_ROW, "walls": walls},
             "herds": {"cell_words": tape::CELL_WORDS, "slot_words": tape::SLOT_WORDS, "flow_words": tape::FLOW_WORDS, "kill_words": tape::KILL_WORDS, "slots": pcore::fauna::FS},
             "samples": {"across": s.across, "down": s.down, "depth": pcore::space::terrain::SAMPLE_DEPTH},
-            "laws": {"soil_m": ph.soil_m, "wet_depth": ph.wet_depth, "rooted_from": ph.rooted_from, "channel_width": ph.channel_width, "channel_width_exp": ph.channel_width_exp, "channel_depth": ph.channel_depth, "channel_depth_exp": ph.channel_depth_exp, "line": tape::TYPICAL_RUNOFF * tape::SHOW_M, "line_law": [tape::LINE_PX, tape::LINE_GROW, tape::LINE_MOST], "flood": tape::FLOOD, "station": tape::STATION_EXP, "film": pcore::edit::FLOODED_LEAST_M},
+            "laws": {"soil_m": ph.soil_m, "wet_depth": ph.wet_depth, "rooted_from": ph.rooted_from, "channel_width": ph.channel_width, "channel_width_exp": ph.channel_width_exp, "channel_depth": ph.channel_depth, "channel_depth_exp": ph.channel_depth_exp, "line": tape::TYPICAL_RUNOFF * tape::SHOW_M, "line_law": [tape::LINE_PX, tape::LINE_GROW, tape::LINE_MOST], "flood": tape::FLOOD, "station": tape::STATION_EXP, "film": pcore::edit::FLOODED_LEAST_M, "flood_load": pcore::flow::SHEET_LOAD_G},
             "frames": [], "series": {}, "series_units": {}, "events": [], "months": [],
         })
     });
