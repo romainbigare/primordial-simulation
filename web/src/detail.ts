@@ -8,6 +8,7 @@
 // mips average it, the colour is the world's alone.
 import { Gpu, Texture } from './gpu';
 import { timed } from './cost';
+import { trace } from './trace';
 
 /** The strips' files of each group, in its layers' order (web/textures/strips.json, written by the bake tools,
  * bake/split.py and bake/sprites.cjs, and put in the page by build.mjs). */
@@ -57,8 +58,13 @@ let sending: { gpu: Gpu; sent: () => void } | null = null;
 /** The detail drawn from: its texture, whole, and the side of its layers (none: the blank texture). */
 let shown: { t: Texture; side: number } | null = null;
 /** A set of layers being loaded (`load`): its number (a later load ends it), side, worker, texture, its layers (0 till
- * the strips' heads are read), those filled, their levels made and not yet sent, and the frame that sends the next. */
-interface Loading { number: number; side: number; worker: Worker | null; t: Texture | null; layers: number; filled: number; made: { layer: number; levels: Uint8Array[] }[]; frame: number }
+ * the strips' heads are read), those filled, their levels made and not yet sent, and the frame that sends the next;
+ * and for the debug log (trace.ts): when it began, its files' MB, the ms its fetch took and the ms of the page's thread
+ * its layers took to send. */
+interface Loading {
+  number: number; side: number; worker: Worker | null; t: Texture | null; layers: number; filled: number; made: { layer: number; levels: Uint8Array[] }[]; frame: number;
+  began: number; mb: number; fetchMs: number; sendMs: number;
+}
 let loading: Loading | null = null;
 let loads = 0;
 const photoBlank = new WeakMap<Gpu, Texture>();
@@ -104,6 +110,8 @@ async function fetchDetail(l: Loading): Promise<void> {
   const files = stripFiles(l.side), current = () => loading === l;
   const bytes = await Promise.all(files.map(([f]) => fetch(f).then(r => (r.ok ? r.arrayBuffer() : Promise.reject(new Error(`${f}: ${r.status}`))))));
   if (!current()) return;
+  l.fetchMs = performance.now() - l.began;
+  l.mb = bytes.reduce((n, b) => n + b.byteLength, 0) / 2 ** 20;
   const layers = bytes.map((b, k) => { try { return imageHeight(new Uint8Array(b)) / l.side; } catch (e) { throw new Error(`${files[k][0]}: ${e instanceof Error ? e.message : e}`); } });
   l.layers = layers.reduce((n, k) => n + k, 0);
   const source = document.getElementById('detail-src')?.textContent ?? '';
@@ -151,8 +159,9 @@ let failedSide: number | null = null;
 
 /** Load the layers at `side` texels a side; the set drawn from stays till they are whole (`sendSoon`). */
 function loadSide(side: number): void {
+  trace('detail-load', { side, drawn_side: shown?.side ?? 0, ended_side: loading?.side ?? null });
   stopLoading();
-  const l: Loading = { number: ++loads, side, worker: null, t: null, layers: 0, filled: 0, made: [], frame: 0 };
+  const l: Loading = { number: ++loads, side, worker: null, t: null, layers: 0, filled: 0, made: [], frame: 0, began: performance.now(), mb: 0, fetchMs: 0, sendMs: 0 };
   loading = l;
   fetchDetail(l).catch(e => {
     if (loading !== l) return;
@@ -162,6 +171,7 @@ function loadSide(side: number): void {
     failedSide = side;
     if (!detailFailed) reportError(new Error(`detail: ${e instanceof Error ? e.message : e}`));
     detailFailed = String(e instanceof Error ? e.message : e);
+    trace('detail-failed', { side, text: detailFailed, ms: Math.round(performance.now() - l.began) });
   });
 }
 
@@ -222,15 +232,19 @@ function sendSoon(l: Loading): void {
   l.frame = requestAnimationFrame(() => timed('detail', () => {
     l.frame = 0;
     if (loading !== l || held) return;
+    const t0 = performance.now();
     l.t ??= s.gpu.texture('detail', l.side, l.side, DETAIL_FORMAT, l.layers, Math.log2(l.side) + 1);
     for (const { layer, levels } of l.made.splice(0, LAYERS_A_FRAME)) {
       levels.forEach((d, k) => s.gpu.write(l.t!, d, k, layer));
       l.filled++;
     }
+    l.sendMs += performance.now() - t0;
     if (l.filled < l.layers) return sendSoon(l);
     if (shown) s.gpu.drop(shown.t);
     shown = { t: l.t, side: l.side };
     loading = null;
+    const ms = (v: number) => Math.round(v);
+    trace('detail-done', { side: l.side, layers: l.layers, mb: Math.round(l.mb * 10) / 10, total_ms: ms(performance.now() - l.began), fetch_ms: ms(l.fetchMs), page_send_ms: ms(l.sendMs) });
     s.sent();
   }));
 }

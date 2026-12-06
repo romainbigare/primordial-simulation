@@ -2,9 +2,13 @@
 // each uniform block bound to its WGSL binding's number, each GLSL sampler on a texture unit of its own. A texture the
 // renderer draws into is drawn upside down (the draw header's `flip`), so its first row is its top, as the canvas's.
 import { Back, Box, Texture, Format, TexelData, Sampler, Pass, Draw, Warming, programs, drawHeader } from './gpu';
+import { spend } from './cost';
+import { trace } from './trace';
 
 /** A linked program: where each binding of its WGSL lies. */
 interface Linked { prog: WebGLProgram; units: { unit: number; texture: number; sampler: number | null }[] }
+/** A program sent to compile and link (`build`): when, and the ms of the page's thread sending it took. */
+interface Built { prog: WebGLProgram; at: number; pageMs: number }
 /** The extension that compiles and links programs without stopping the page, and asks whether they are done. */
 interface Parallel { COMPLETION_STATUS_KHR: number }
 /** The extension that times what the card does (EXT_disjoint_timer_query_webgl2): a query of the time elapsed, and
@@ -23,8 +27,9 @@ class WebGl2Texture implements Texture {
 
 class WebGl2 implements Back {
   private linked = new Map<string, Linked>();
-  /** Programs sent to compile and link and not yet looked at (`build`, `finish`). */
-  private built = new Map<string, WebGLProgram>();
+  /** Programs sent to compile and link and not yet looked at (`build`, `finish`): each with when it was sent and the ms
+   * of the page's thread its sending took. */
+  private built = new Map<string, Built>();
   private parallel: Parallel | null;
   /** The card's timer (none: the browser has none), and whether a timing is under way (one at a time). */
   private timerExt: Timer | null;
@@ -169,9 +174,9 @@ class WebGl2 implements Back {
 
   ready(name: string): boolean {
     if (this.linked.has(name)) return true;
-    const prog = this.built.get(name);
-    if (!prog || !this.parallel || !this.gl.getProgramParameter(prog, this.parallel.COMPLETION_STATUS_KHR)) return false;
-    this.finish(name, prog);
+    const b = this.built.get(name);
+    if (!b || !this.parallel || !this.gl.getProgramParameter(b.prog, this.parallel.COMPLETION_STATUS_KHR)) return false;
+    this.finish(name, b, 'ahead');
     return true;
   }
 
@@ -253,25 +258,29 @@ class WebGl2 implements Back {
   /** Program `name`, compiled and linked once (waiting for it where it is being made), its uniform blocks bound to their
    * bindings and its samplers to units. */
   private link(name: string): Linked {
-    return this.linked.get(name) ?? this.finish(name, this.built.get(name) ?? this.build(name));
+    return this.linked.get(name) ?? this.finish(name, this.built.get(name) ?? this.build(name), 'draw');
   }
 
   /** Send program `name` to compile and link, without asking how it went (which would wait for it). */
-  private build(name: string): WebGLProgram {
-    const gl = this.gl, p = programs()[name], prog = gl.createProgram();
+  private build(name: string): Built {
+    const gl = this.gl, p = programs()[name], prog = gl.createProgram(), at = performance.now();
     for (const [type, src] of [[gl.VERTEX_SHADER, p.vertex], [gl.FRAGMENT_SHADER, p.fragment]] as const) {
       const s = gl.createShader(type)!;
       gl.shaderSource(s, src); gl.compileShader(s); gl.attachShader(prog, s);
     }
     gl.linkProgram(prog);
-    this.built.set(name, prog);
-    return prog;
+    const b = { prog, at, pageMs: performance.now() - at };
+    spend('programs', b.pageMs);
+    this.built.set(name, b);
+    return b;
   }
 
-  /** Program `name` sent as `prog` (`build`), checked (waiting for it where it is not done) and set up: its uniform
-   * blocks bound to their bindings and its samplers to units. */
-  private finish(name: string, prog: WebGLProgram): Linked {
-    const gl = this.gl, p = programs()[name];
+  /** Program `name` sent as `b` (`build`), checked (waiting for it where it is not done) and set up: its uniform
+   * blocks bound to their bindings and its samplers to units. `how`: a draw needs it now, or it was made ahead
+   * (`warm`). Told to the debug log (trace.ts) with the ms since it was sent and the ms the page's thread spent on it
+   * (where the browser makes it on the page's thread, the page stops that long), summed as `programs` (cost.ts). */
+  private finish(name: string, b: Built, how: 'draw' | 'ahead'): Linked {
+    const gl = this.gl, p = programs()[name], prog = b.prog, t0 = performance.now();
     this.built.delete(name);
     if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) {
       const logs = gl.getAttachedShaders(prog)?.map(s => gl.getShaderInfoLog(s)).join('\n');
@@ -290,18 +299,21 @@ class WebGl2 implements Back {
     }
     const l = { prog, units };
     this.linked.set(name, l);
+    const now = performance.now();
+    spend('programs', now - t0);
+    trace('program', { name, how, made_ms: Math.round(now - b.at), page_ms: Math.round(b.pageMs + now - t0) });
     return l;
   }
 
   /** Make program `name` ahead (`warm`): sent to compile and link, then looked at once the browser says it is done
    * (`KHR_parallel_shader_compile`); where it cannot say, looked at when the page is idle (which waits for it then). */
   private makeAhead(name: string): Promise<void> {
-    const prog = this.build(name);
+    const b = this.build(name);
     return new Promise(done => {
       const look = () => {
-        if (this.gl.isContextLost() || this.built.get(name) !== prog) return done();
+        if (this.gl.isContextLost() || this.built.get(name) !== b) return done();
         if (this.parallel && !this.ready(name)) { setTimeout(look, WARM_POLL_MS); return; }
-        if (!this.parallel) this.finish(name, prog);
+        if (!this.parallel) this.finish(name, b, 'ahead');
         done();
       };
       if (this.parallel) look(); else idle(look);
