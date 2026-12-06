@@ -1,12 +1,12 @@
 //! Seeds lying on the ground (laws.md 3): what lands in a cell lies on its ground as a few lots until the ground lets it
 //! grow. A seed is a small dormant plant, matter with its store of fuel and its kind's genes, so the cover's own laws
 //! hold for it: it wakes as its kind wakes (its activity on that ground at its chemistry's pace), wears at the dormant
-//! floor and freezes below its hardened limit as dormant cover does, and what wakes takes hold in the cover as seeds
+//! floor and freezes below its frost gene at the ground's temperature, and what wakes takes hold in the cover as seeds
 //! always did (`seed::lodge`).
 
 use super::budget::{held, DIED, SEEDS_DIED};
 use super::seed::{lodge, Landed, Seed};
-use super::{built_kg, dec, distance, frozen, Around, APART, Cover, Parts, FROST, MOIST, NG, NO_ROOT, NP, REPAIR, SLOTS};
+use super::{built_kg, dec, distance, Around, APART, Cover, Parts, FROST, MOIST, NG, NO_ROOT, NP, REPAIR, SLOTS};
 
 /// Lots of seeds a cell's ground holds, whatever the kinds its cover may hold.
 const GROUND_LOTS: usize = 12;
@@ -80,8 +80,9 @@ impl Lying {
 
 /// The month over `dt` s of the seeds lying in cover `c` of cell `i` of `area` m², on ground as `a` reads it. Of each
 /// lot the share its wear gives dies (dormant cover's wear: its upkeep at full activity over a kg, at the floor
-/// `Physics::dormant`, over `e_life` × 10^`REPAIR`), and the share frozen below its hardened limit (`cover::frozen` at
-/// activity 0); of the rest the share min(1, its activity on that ground × the pace of its burning at the ground's
+/// `Physics::dormant`, over `e_life` × 10^`REPAIR`), and the share frozen below its frost gene at the ground's mean
+/// temperature (a seed lies in the ground, whose depth evens out the month's cold nights, unlike its plants' shoots,
+/// `cover::frozen`); of the rest the share min(1, its activity on that ground × the pace of its burning at the ground's
 /// temperature over its pace at `t_cat`) wakes, so at `t_cat` all that is active wakes in a month (seeds of temperate
 /// plants sprout in days to weeks once warm and wet; Bewley 1997, from memory), and takes hold in the cover
 /// (`seed::lodge`); on no ground none wakes. Returns what dies, mol of each part (with a slot in deficit the waking seeds push out), for the
@@ -95,7 +96,6 @@ pub(super) fn month(w: &World, c: &mut Cover, p: &Parts, a: &Around, (i, area, d
     let (mm, e) = (p.mm(chem), p.content(chem));
     let burn = &chem.reactions[p.burn];
     let pace = burn.relative_rate(a.t, ph.t_cat);
-    let melt = chem.subs[p.liquid].melt;
     // The share of the cell whose loose ground holds the first roots of what takes hold (`seed::lodge`).
     let rooted = super::stand::rooted_in(w, i, ph.root_least);
     for x in 0..GROUND_LOTS {
@@ -105,7 +105,7 @@ pub(super) fn month(w: &World, c: &mut Cover, p: &Parts, a: &Around, (i, area, d
         let (g, root) = (c.lying.genes[x], c.lying.root[x]);
         let rate: f64 = super::upkeep::upkeep_rates(chem, ph, p, &g, pace).iter().sum();
         let worn = crate::math::one_minus_exp(dt / DAY * rate * ph.dormant / (ph.e_life * dec(g[REPAIR])));
-        let cold = frozen(ph, melt, g[FROST] as f64, (a.t, 0.0));
+        let cold = ph.frozen_below(g[FROST] as f64, a.t);
         let lot = c.lying.mol[x];
         let kg = super::all_kg(&mm, &lot);
         counts.seeds[WORN] += worn * kg;
