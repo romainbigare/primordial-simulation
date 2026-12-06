@@ -92,9 +92,14 @@ fn palm_set(h: f32) -> vec2i { return select(vec2i(PALM_FROM, PALM_N), vec2i(PAL
 // cacti about −7 °C, the saguaro near −9 °C: from memory): of a kind's plants drawn tender (`tender_draw`), the share
 // that are succulents rises from 0 to 1 as its tenderness (form.ts `Form.tender`) rises over `SUCCULENT_TENDER`, a
 // frost gene from about 263 K to 264 K (form.ts `BY_FROST`, `TENDER_SPANS`); the rest of the driest ground's tender
-// bushes are a dry scrub, and its umbrella crowns acacias and baobabs.
+// bushes are a dry scrub, and its umbrella crowns acacias and baobabs. Nor do they stand on wet ground or under a forest's
+// crowns: the share is as much less as the plant's ground is no desert (mark.wgsl `desert_share`).
 const SUCCULENT_TENDER = vec2f(0.97, 1.0);
-fn succulent_share(q: Plant) -> f32 { return smoothstep(SUCCULENT_TENDER.x, SUCCULENT_TENDER.y, q.tender); }
+fn succulent_share(q: Plant) -> f32 {
+  let tender = smoothstep(SUCCULENT_TENDER.x, SUCCULENT_TENDER.y, q.tender);
+  if (tender <= 0.0) { return 0.0; }
+  return tender * desert_share(cover.corner.xy + q.at);
+}
 fn model_set(q: Plant) -> vec2i {
   let u = set_draw(q.r);
   let frost_tender = q.tender > 1.0 - tender_draw(q.r);
