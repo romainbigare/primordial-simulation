@@ -192,7 +192,8 @@ by row; `Ground::rock_rows` sends the rows a build changed.
 | fetch | of each pond, the side of a square as large as its liquid's surface, m |
 | last | the number of kinds a square holds (`stands::kinds`) |
 
-**Discharge and load** (`discharge`): of each terrain sample, what runs through it, m³/s (`Table::discharge`), and what
+**Discharge and load** (`discharge`): of each terrain sample, what runs through it, m³/s (`Table::discharge`; no more than the
+tiles hold its channel's line for, `held_flow`: half its reach, `MOST_RUNOFF`), and what
 it carries, g/m³ (`Table::load`), as two 16-bit floats; sent again when one has changed by `DISCHARGE_SHOWS` (0.1) or
 `LOAD_SHOWS` (0.25). **Plumes** (`plumes`): where load came into a body last month, the sample (u32) and kg/s (f32).
 
