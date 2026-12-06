@@ -33,13 +33,13 @@ export const SURGE_SPEED = 30;
  * is wanted. */
 const AHEAD_S = 0.6;
 /** The frames kept: the two the clock stands between, and the next to come. */
-const KEEP = 3;
+const FRAMES_KEPT = 3;
 /** The live layer lets go of the last frame over this long once the map's own sheet stands, ms. */
 export const HANDOVER_MS = 1200;
 
 /** The frame the worker answered as bytes (wasm/src/course.rs `course_advance`): its box, its time, whether it ended, and
  * the arrays of the samples row by row (arrival f32, then depth, velocity east and south as half floats). */
-export function frameOf(b: Uint8Array): CourseFrame | null {
+export function courseFrameOf(b: Uint8Array): CourseFrame | null {
   if (b.length < 24) return null;
   const v = new DataView(b.buffer, b.byteOffset, b.byteLength), w = v.getUint32(8, true), h = v.getUint32(12, true), n = w * h;
   const data = new Float32Array(4 * n), halves = 24 + 4 * n;
@@ -108,7 +108,7 @@ export class FloodCourse {
     link.advance(until, frame => {
       this.waiting = false;
       if (this.phase !== 'running') return;
-      this.frames = [...this.frames, frame].slice(-KEEP);
+      this.frames = [...this.frames, frame].slice(-FRAMES_KEPT);
     });
   }
 

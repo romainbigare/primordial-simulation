@@ -3,7 +3,7 @@ import { timed } from './cost';
 import type { Probe, StartKind, Brushed, Settled } from './god-types';
 import type { Built, Preview } from './ground';
 import type { RunUp } from './god-wave';
-import { frameOf, type CourseFrame, type CourseLink, type CourseSpec } from './flood-course';
+import { courseFrameOf, type CourseFrame, type CourseLink, type CourseSpec } from './flood-course';
 
 /** What the core reports with each frame: its cells, the months stepped per second of real time, the time a month
  * took to step, ms, the share of the time the worker stepped, and the bytes of its memory. */
@@ -74,7 +74,7 @@ export class Live {
       if (m.kind === 'runup') return this.runUps.shift()?.(runUpOf(m.runup!));
       if (m.kind === 'courseBegan') return this.courses.began.shift()?.(m.began!);
       if (m.kind === 'courseJoined') return this.courses.joined.shift()?.(m.joined!);
-      if (m.kind === 'courseFrame') { const f = frameOf(m.course!); if (f) this.courses.frames.shift()?.(f); else this.courses.frames.shift(); return; }
+      if (m.kind === 'courseFrame') { const f = courseFrameOf(m.course!); if (f) this.courses.frames.shift()?.(f); else this.courses.frames.shift(); return; }
       if (m.kind === 'saved') return on.saved(m.saved!, m.year);
       // The things of the window asked for, of a paused world (worker.ts `things`).
       if (m.kind === 'things') return timed('world frames', () => on.things(m.things));
