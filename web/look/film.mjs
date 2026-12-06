@@ -38,7 +38,7 @@ const viewOf = (scene, mpp) => (mpp <= NEAR_MPP && scene.land) || scene.view || 
 const timesOf = (scene, mpp, n) => mpp <= RUN_IN_MPP && scene.run_in ? evenly(n, scene.run_in[1], scene.run_in[0]) : evenly(n, scene.span);
 
 /** Wait until the world's worker has answered what the stroke asked and the map is whole (the page's clock held at `ms`),
- * then take its picture. The map redraws at each frame while the waves or the storm
+ * then take its picture to `file` (none: the time is only played). The map redraws at each frame while the waves or the storm
  * are on show: it is let draw till then and held still after, so the picture is of the time held. `say` hears what the page waits for when it takes long. */
 async function frame(page, ms, file, say) {
   await page.evaluate(pause, false);
@@ -58,6 +58,7 @@ async function frame(page, ms, file, say) {
     await sleep(done ? 250 : 500);
   }
   await sleep(FRAME_MS);
+  if (!file) return null;
   await page.evaluate(pause, true);
   await holdAt(page, ms);
   return (await P.shot(page, file, { away: true })).png;
@@ -100,7 +101,7 @@ async function play(s, page, at, scene, mpp, { times, from, months, dir, say }) 
   for (const t of times) {
     if (!ended && t > scene.hold) { ended = true; await holdAt(page, origin + 1000 * scene.hold); await endStroke(page, say); }
     if (t >= from) await take(`t=${t.toFixed(2)} s`, origin + 1000 * t, dt);
-    else { await holdAt(page, origin + 1000 * t); await page.evaluate(() => window.__ew.map.invalidate()); await sleep(FRAME_MS); }
+    else await frame(page, origin + 1000 * t, null, say);
   }
   if (!ended) await endStroke(page, say);
   await afterStroke(page);
@@ -146,9 +147,10 @@ export async function film(out, { set, name, scenes, flags, s, px, scale, say, a
       const key = `${scene.name}_${mpp}`, dir = join(out, key), t0 = Date.now(), times = flags.times ? flags.times.split(',').map(Number) : timesOf(scene, mpp, frames);
       say(`${key}: ${scene.about}`);
       mkdirSync(dir, { recursive: true });
-      // (A still view plays the stroke through the film's times before its first still: the waves go out as the clock runs.)
-      const stills = scene.stills ?? [scene.span, scene.span + 0.5, scene.span + 1], from = still ? stills[0] : 0;
-      const r = await play(s, page, at, scene, mpp, { times: still ? [...evenly(frames, scene.span).filter(t => t < from), ...stills] : times, from, months: scene.months ?? MONTHS, dir, say });
+      // (A view whose first picture comes late plays the stroke through the film's times before it: the waves go out
+      // only as the clock runs.)
+      const shown = still ? scene.stills ?? [scene.span, scene.span + 0.5, scene.span + 1] : times, from = shown[0];
+      const r = await play(s, page, at, scene, mpp, { times: [...evenly(frames, scene.span).filter(t => t < from), ...shown], from, months: scene.months ?? MONTHS, dir, say });
       writeFileSync(join(out, `${key}.png`), await sheet(s.lab, r.items, 6));
       encode(r.frames.map(f => ({ file: f.file, dt: f.dt })), join(out, key));
       result.films[key] = { about: scene.about, tool: scene.tool, at: scene.at, mpp, still, frames: r.frames.map(({ file, ...f }) => ({ ...f, file: file.slice(out.length + 1) })) };
