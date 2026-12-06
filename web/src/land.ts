@@ -10,8 +10,10 @@ import { Wet, seaSquares } from './earth';
 import { half, unhalf } from './canopy';
 import { groundDetail } from './detail';
 import { DAY_S, between } from './between';
-import { FLOOD_SAMPLE_BYTES, SWOLLEN_BYTES, floodSamples, floodSilt, standingOf } from './flood-state';
+import { floodSamples, floodSilt, floodSwollen, standingOf } from './flood-state';
+import type { Swollen } from './flood-state';
 import type { CourseFrame } from './flood-course';
+import { Felling } from './flood-felling';
 
 /** The numbers of the laws inside a cell as the core sends them (wasm/src/lib.rs `meta`, `Physics`), the discharge
  * per metre a css pixel takes past which a channel shows as a line, m³/s per m, and that line's law (its css pixels,
@@ -102,6 +104,10 @@ export class Land {
   private floods: Texture | null = null;
   private floodData: Uint16Array | null = null;
   private floodDue = true;
+  /** The trees a flood's course breaks as its front passes (flood-felling.ts), set by the flood's layer. */
+  readonly felling = new Felling();
+  /** The channels the course under way swells (`CourseFrame.swollen`), set by the flood's layer (`swellCourse`). */
+  private courseSwollen: Swollen[] = [];
   /** The frame the table was last set for (`between.frames`), and whether the flows and the flood are to turn their
    * latest into the frame before when they are next made (a frame arrived since). */
   private frameSeen = -1;
@@ -257,17 +263,20 @@ export class Land {
     this.flowsDue = this.floodDue = true;
   }
 
-  /** Into the flows `out`: each swollen channel's discharge, the one whose width the law gives it (so the page draws the
-   * channel the core says). */
+  /** The channels the course under way swells now, `swollen` (none: no course, the map shows the laid world), laid into
+   * the flows when they are next made. */
+  swellCourse(swollen: Swollen[]): void {
+    if (swollen === this.courseSwollen || (!swollen.length && !this.courseSwollen.length)) return;
+    this.courseSwollen = swollen;
+    this.flowsDue = true;
+  }
+
+  /** Into the flows `out`: each swollen channel's discharge, of the floods laid and of the course under way, the one
+   * whose width the law gives it (so the page draws the channel the core says, by one rule while a course runs and once
+   * it is laid: `flow::swollen`). */
   private layChannels(out: Uint16Array): void {
-    const b = this.flood;
-    if (b.byteLength < 4) return;
-    const view = new DataView(b.buffer, b.byteOffset, b.byteLength), n = this.samples.across * this.samples.down, l = this.laws;
-    let at = 4 + FLOOD_SAMPLE_BYTES * view.getUint32(0, true);
-    if (at + 4 > b.byteLength) return;
-    const swollen = view.getUint32(at, true); at += 4;
-    for (let i = 0; i < swollen && at + SWOLLEN_BYTES <= b.byteLength; i++, at += SWOLLEN_BYTES) {
-      const k = view.getUint32(at, true), width = view.getFloat32(at + 4, true);
+    const n = this.samples.across * this.samples.down, l = this.laws;
+    for (const { k, width } of [...floodSwollen(this.flood), ...this.courseSwollen]) {
       if (k >= n || !(width > 0)) continue;
       // (The bed is the channel law at `flood` times the flow: that flow's width is the swollen channel's.)
       const q = (width / l.channel_width) ** (1 / l.channel_width_exp) / l.flood;
@@ -535,12 +544,14 @@ export class Land {
       this.rockBox = null;
       this.written++;
     }
+    const felled = this.felling.binds(gpu);
+    if (felled.sent) this.written++;
     const t = this.tiles.textures(gpu), l = this.laws, tm = this.tiles.meta, moment = between.now();
     const u = new Uniforms(LAND_VEC4S).vec4(m.cell_m, m.w, m.h, m.square_depth).vec4(tm.size, tm.gutter, t.page.depth, tm.step_most)
       .vec4(t.now, TILE_FADE_MS, this.melt, l.line).vec4(l.soil_m, l.wet_depth, l.rooted_from, 0).vec4(l.channel_width, l.channel_width_exp, l.channel_depth, l.channel_depth_exp)
       .vec4(s.across, s.down, s.depth, this.drawn).vec4(tm.along_wrap, l.flood, l.flood ** -l.station, 0).vec4(...l.line_law)
       .vec4(moment.share, moment.worldS / DAY_S, moment.realS, this.rows);
-    return { 8: u.buffer, 9: t.atlas, 10: t.pages, 11: t.tiles, 12: this.tex, 13: t.areas, 24: t.others, 17: this.flows, 18: this.rock, 19: 'smooth', 30: this.floods, 31: this.windOf(gpu), 32: 'smooth' };
+    return { 8: u.buffer, 9: t.atlas, 10: t.pages, 11: t.tiles, 12: this.tex, 13: t.areas, 24: t.others, 17: this.flows, 18: this.rock, 19: 'smooth', 30: this.floods, 31: this.windOf(gpu), 32: 'smooth', ...felled.binds };
   }
 
   /** The wind's texture on `gpu` (a calm 1 x 2 texel one before any came), sent where it is new. */
@@ -560,6 +571,7 @@ export class Land {
   stop(gpu: Gpu | null): void {
     this.tiles.stop(gpu);
     if (gpu) for (const t of [this.tex, this.flows, this.rock, this.floods, this.wind]) if (t) gpu.drop(t);
+    this.felling.stop(gpu);
   }
 }
 

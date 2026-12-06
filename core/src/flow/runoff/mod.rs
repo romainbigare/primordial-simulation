@@ -158,9 +158,9 @@ pub(super) fn surface(w: &mut World, s: &mut Scratch, (liq, tmin): (&[usize], f6
     if dt > 0.0 {
         w.counts.silt = Vec::new();
     }
-    // (A storm's flash flood that fell under a channel's swell is over.)
-    let storm: Vec<(u32, f32)> = std::mem::take(&mut w.counts.storm);
-    w.counts.storm = storm.into_iter().filter(|&(_, peak)| super::storm_now(w, peak) >= super::FLOOD_LEAST_M3S).collect();
+    // (A course's stream that fell under a channel's swell is over.)
+    let streams: Vec<(u32, f32)> = std::mem::take(&mut w.counts.streams);
+    w.counts.streams = streams.into_iter().filter(|&(_, q)| super::streams_now(w, q) >= super::FLOOD_LEAST_M3S).collect();
     book_all(w, s, liq, &[&x, &edge]);
     if !edge.a.is_empty() {
         let heat: f64 = edge.rows.chunks_exact(edge.width).map(|r| r[edge.width - 1]).sum();

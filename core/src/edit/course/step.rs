@@ -323,7 +323,8 @@ impl Field {
                 debug_assert!(d >= -ROUNDING * self.d[c].max(WET_LEAST_M), "sample {} overdrawn to {d} m", self.k[c]);
                 self.clipped += (-d).max(0.0) * area;
                 self.d[c] = d.max(0.0);
-                self.record(c, (dt, t), law, room, done);
+                self.through[c] = room.out[c] as f32;
+                self.record(c, (dt, t), law, done);
             }
             done.next = done.next.min(self.crossing(c, law.g, forced.most[c]));
         }
@@ -331,7 +332,7 @@ impl Field {
     }
 
     /// The records of sample `c` after a step of `dt` s from `t` s (`Field`), and the fastest flow (`Done`).
-    fn record(&mut self, c: usize, (dt, t): (f64, f64), law: &Law, room: &Room, done: &mut Done) {
+    fn record(&mut self, c: usize, (dt, t): (f64, f64), law: &Law, done: &mut Done) {
         let d = self.d[c];
         if d <= WET_LEAST_M {
             return;
@@ -343,7 +344,6 @@ impl Field {
         }
         self.peak[c] = self.peak[c].max(d as f32);
         self.fast[c] = self.fast[c].max(speed as f32);
-        self.most_q[c] = self.most_q[c].max(room.out[c] as f32);
         let bank = self.bank_velocity(c);
         let u2 = bank[0] * bank[0] + bank[1] * bank[1];
         if (d * d * u2) as f32 > self.push[c] {

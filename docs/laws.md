@@ -259,9 +259,7 @@ potential energy of where they lie, so the books close.
   (`flow::pores_lack`), no more than their conductivity when full (`Pores::seep`) over the storm (infiltration excess:
   Horton 1933), laid straight into the cell's ground. The rest falls at its rate through the storm on each sample of
   land and of the ponds, and runs (the course): down the slopes, into the hollows, along the channels and over their
-  banks, downstream of the brush too. Rain on the open low ground joins it at once. The storm's peaks are kept
-  (`Counters::storm`, for the page): through each land sample where the most that ran out of it passed
-  `FLOOD_LEAST_M3S` (1 m³/s), that, added to what an earlier storm still carries there, at the time now. The live
+  banks, downstream of the brush too. Rain on the open low ground joins it at once. The live
   page's Flood paints the rain of a stroke while the brush is held (wasm `RAIN`, a rate in m a second at the centre)
   and lets it fall as one deluge for each place when the stroke ends (`Live::rain`).
 - **The flood path** (`World::flood`, `edit/flood.rs`, `edit/scour.rs`, `edit/wrack.rs`), the same for every flood,
@@ -334,11 +332,16 @@ potential energy of where they lie, so the books close.
      cell a sheet stands over and the depth of the sheet on its mean (`Settled::flooded`).
   7. **The channels swell**: the month's pass sends the sheet down the samples' ways, summed as every pass sums what
      runs (`World::discharge`), so the channels carry it and its load as any run-off, thick with mud (`SHEET_LOAD_G`).
-     While it drains, each channel it runs through carries the sheet at its volume over `edit_sheet_days`, and swells
-     to that channel (`flow::flood_channels`); right after a deluge it carries the larger of that and what the storm
-     still runs through it (`Counters::storm`, `flow::storm_now`: its peak Q₀ receding as Q₀ exp(−t / `edit_storm_days`)),
-     so the rivers burst at once and fall back to the sheet's drain within days. The month's pass forgets a storm once
-     it carries under `FLOOD_LEAST_M3S`.
+     For the page each channel swells (`flow::swollen`: `Physics::channel` of the year's discharge and the flood's
+     flow) by one rule while the course runs and once it is laid: the larger of the stream through the sample (what
+     ran out of it, across its faces and along its channel, `Field::through`) and what the liquid standing on the land
+     drains through it (`flow::sheet_runs`: each sample's standing liquid at its volume over `edit_sheet_days`, summed
+     down the samples' ways). A course's frame carries that flow (`Frame::channel`). The laying keeps each stream that
+     still ran at `FLOOD_LEAST_M3S` (1 m³/s) or more as the course ended (`Counters::streams`; where an earlier one
+     still runs, the larger), receding as Q₀ exp(−t / `edit_storm_days`) (`flow::streams_now`), and the standing
+     liquid as `Counters::flood` keeps it (below); `flow::flood_channels` gives the larger of the two. So the channels
+     right after the laying are those of the course's last frame, and they fall back to the sheet's drain within
+     days. The month's pass forgets a stream once it carries under `FLOOD_LEAST_M3S`.
   8. **It catches the takers** (`World::catch_takers`, `edit/caught.rs`; 3b, "A flood"), first of all, from how
      its liquid rose over each sample while it ran (`course::Rise`: on a ladder of depths, `RUNGS` from `RUNG_FIRST_M`
      each twice the one before, when it first stood deeper than each and the fastest it ran while it did). On each
@@ -346,7 +349,9 @@ potential energy of where they lie, so the books close.
      (`fauna::drown`), counted under `life::DROWNED`.
   For the page: the cells keep the ground laid and the sheet's mud (`Counters::load_month`), and the land samples
   flooded (not the open liquid nor a pond, nor a shore scoured under the planet's level) the depth the flood stands
-  over their ground as its course ended, falling by the share of the sheet each pass runs off (none once it ran off),
+  over their ground as its course ended, falling by the share of the sheet each pass runs off (none once it ran off;
+  only a part of the sheet: the samples flooded no deeper than `FLOODED_LEAST_M` and what a hollow could not hold,
+  spread over its cell's gaining samples, stand in the cells' sheet but not here),
   the deepest it stood there (its mark), and the dead laid on them (`Counters::flood`), which rot as the dead walls standing fall (`Physics::snag_life`) and are kept till
   they are gone; and the samples of the open liquid its backwash ran into, with the liquid it brought there
   (`Counters::silt`: the silt it carried out, settled by the next pass). The wasm `flood` hands them, with the swollen

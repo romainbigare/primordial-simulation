@@ -69,12 +69,12 @@ pub(super) struct Left {
 impl World {
     /// The flood of the course `c` that ended laid on the world (`World::flood`): its land samples flooded deeper than
     /// `FLOODED_LEAST_M` (`Flooded`, its rank by how fast it ran there against the fastest), and what it leaves
-    /// (`Left`); a deluge's peaks kept for the page (`World::storm`); the takers it caught (`World::catch_takers`).
+    /// (`Left`); the streams it left running (`World::keep_streams`); the takers it caught (`World::catch_takers`).
     /// Whether it was made: a surge that flooded no land lays nothing.
     pub(super) fn lay_course(&mut self, c: Course) -> bool {
         let Some(liquid) = crate::cover::Parts::of(&self.chem).map(|p| p.liquid) else { return false };
-        let (s, levels) = (c.ground(), c.levels());
-        let kept: Vec<_> = c.samples().filter(|p| p.peak > FLOODED_LEAST_M && crate::flow::dry_at(s, levels, p.k)).collect();
+        let s = c.ground();
+        let kept: Vec<_> = c.samples().filter(|p| c.keeps(p.k, p.peak)).collect();
         let fastest = kept.iter().map(|p| p.fast).fold(0.0f64, f64::max);
         let flooded: Vec<Flooded> = kept.iter().map(|p| {
             let place = self.sample_place(p.k, s.across);
@@ -85,10 +85,7 @@ impl World {
         if surge && !flooded.iter().any(|f| crate::contract::land(self, f.cell) > 0.0) {
             return false;
         }
-        if !surge {
-            let peaks: Vec<(u32, f64)> = c.samples().filter(|p| p.z > 0.0 && p.most_q >= crate::flow::FLOOD_LEAST_M3S).map(|p| (p.k as u32, p.most_q)).collect();
-            self.storm(&peaks);
-        }
+        self.keep_streams(&c.samples().filter(|p| p.through >= crate::flow::FLOOD_LEAST_M3S).map(|p| (p.k as u32, p.through)).collect::<Vec<_>>());
         let stands = c.samples().map(|p| (p.k, (p.end - p.start) * p.area)).filter(|v| v.1 != 0.0).collect();
         // (What ran back into a body a surge rose from is its own liquid: none of it is laid. Of two surges from two
         // bodies, what one's liquid ran into the other's body is laid in neither: the liquid is the open liquid's.)
@@ -101,6 +98,20 @@ impl World {
         self.catch_takers(&c);
         self.flood(liquid, &flooded, left);
         true
+    }
+
+    /// The streams `ended` a course left running as it ended (each a sample and what ran out of it then, m³/s: its last
+    /// frame's flow, `Frame::channel`) kept for the page (`Counters::streams`), at the time now; where an earlier
+    /// course's stream still runs (`flow::streams_now`), the larger. So the channels a shell draws right after the
+    /// laying are those the course drew last, and they fall back from there.
+    fn keep_streams(&mut self, ended: &[(u32, f64)]) {
+        let mut all: BTreeMap<u32, f64> = self.counts.streams.iter().map(|&(k, q)| (k, crate::flow::streams_now(self, q))).collect();
+        ended.iter().for_each(|&(k, q)| {
+            let at = all.entry(k).or_default();
+            *at = at.max(q);
+        });
+        self.counts.streams = all.into_iter().map(|(k, q)| (k, q as f32)).collect();
+        self.counts.streams_at = self.time;
     }
 
     /// The one flood path (handover.md 11.3) of the land samples `flooded`, its liquid left as `left`. The ground under

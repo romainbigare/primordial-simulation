@@ -38,6 +38,10 @@ export function groupsOf(r: Float32Array): Float32Array[] {
   return out;
 }
 
+/** The most of min(h, H)² u² a flood presses the stems of group `g` of the kind of row `r` with that they bear, m⁴/s²
+ * (the core's `edit::bound`: a flood whose `edit::reach` passes it breaks them; infinite for plants that bend). */
+export const boundOf = (r: Float32Array, g: number) => r[GROUP_AT + g * GROUP_ROW + 4];
+
 /** A crown's width over its stem's: about 20 for broad-leaved trees grown in the open (Hemery, Savill and Pryor 2005:
  * 20 to 25), the reach its branches hold whatever leaves they bear. */
 const CROWN_PER_STEM = 20;
