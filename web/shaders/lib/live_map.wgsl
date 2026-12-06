@@ -153,7 +153,10 @@ fn wrack_colour(at: vec2f, e: f32) -> vec3f {
 
 // The ground just over a sheet's surface, and the ground a flood left, is soaked dark (`SHEET_WET_M` of height,
 // `SHEET_WET_DARK` as dark as that: soaked mud loses the most blue, so it is warm brown, not grey).
-const LAID_MUD = 0.8; const LAID_MARK = vec2f(0.3, 0.8);
+const LAID_MUD = 0.9; const LAID_MARK = vec2f(0.0, 0.1);
+// Wet mud a flood left shines where it is wet (the mark's share from `LAID_SHEEN.x` to `.y`, so it dries as the mark fades): a
+// cool sky sheen (linear light) in glossy patches `SHEEN_PATCH_M` m across, each a few of its own sizes.
+const LAID_SHEEN = vec2f(0.55, 0.95); const SHEEN_RGB = vec3f(0.045, 0.05, 0.055); const SHEEN_PATCH_M = 1.6;
 const SHEET_WET_M = 0.3; const SHEET_WET_DARK = vec3f(0.5, 0.55, 0.68);
 
 fn land_spots(at: vec2f, e: f32) -> Spots {
@@ -235,6 +238,10 @@ fn land_spots(at: vec2f, e: f32) -> Spots {
   let wrack = silt.y;
   // (The ground beside a sheet, and all the ground a flood covered and left, its mark, is soaked dark.)
   if (st.depth <= 0.0) { p.ground *= vec3f(1.0) - SHEET_WET_DARK * max(ease(-max(SHEET_WET_M, FLOOD_HALO_PX * flood_rim), 0.0, sheet), silt.w); }
+  if (st.depth <= 0.0 && silt.w > LAID_SHEEN.x) {
+    let glossy = ease(-0.1, 0.5, noise(at / SHEEN_PATCH_M, NOISE_K + 164).x + 0.5 * noise(at / (0.23 * SHEEN_PATCH_M), NOISE_K + 165).x * shows_at(0.23 * SHEEN_PATCH_M, e));
+    p.ground += SHEEN_RGB * glossy * ease(LAID_SHEEN.x, LAID_SHEEN.y, silt.w);
+  }
   if (wrack > 0.0 && st.depth <= 0.0) { p.ground = mix(p.ground, wrack_colour(at, e), wrack_cover(wrack, at, e)); }
   // In the Earth view a thin soil shows the colour of the bed it is broken from (a residual soil, worldgen::terrain):
   // the cells' soil is a mean over kilometres, the bed's make is the samples'.
