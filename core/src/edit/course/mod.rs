@@ -1,18 +1,20 @@
 //! The course of a flood (handover.md 11.3: the one flood calculation): the liquid a flood brings runs over the
 //! terrain's samples in time by the shallow liquid's equations (`step`), downhill, into the hollows and the ponds,
 //! along the channels and over their banks, and back into the open liquid, until it comes to rest or its time is up
-//! (`Course::advance`). Each primitive owns only how its liquid arrives (`Forcing`): a surge forces the level of the open
-//! liquid where it comes ashore through the wave's passage (`World::begin_surge`), a deluge falls as rain over its storm
-//! (`World::begin_rain`). The liquid already there is part of the state at rest: the open liquid at its level, each pond
-//! at its level, the sheet an earlier flood left; so a flood that reaches a pond raises it and runs on over its pass,
-//! and what reaches the open liquid leaves into it. The course records, sample by sample, when the liquid came, how deep
-//! and fast it ran, how long it stood over the plants' roots and how deep it stands at its end (`field::Field`); the flood
-//! path (`World::flood`) takes these. A shell may advance it in pieces to show it move (`World::begin_course`,
-//! `Course::advance`, `World::end_course`): the steps are set by the state alone, so pieces give the course of one go
-//! bit for bit.
+//! (`Course::advance`). Each primitive owns only how its liquid arrives (`forcing::Forcing`): a surge forces the level
+//! of the open liquid where it comes ashore through the wave's passage (`World::begin_surge`), a deluge falls as rain
+//! over its storm (`World::begin_rain`); a forcing may join a course under way at its time then (`Course::join`), a
+//! wave of a train over the liquid the waves before it still move. The liquid already there is part of the state at
+//! rest: the open liquid at its level, each pond at its level, the sheet an earlier flood left; so a flood that reaches
+//! a pond raises it and runs on over its pass, and what reaches the open liquid leaves into it. The course records,
+//! sample by sample, when the liquid came, how deep and fast it ran, how long it stood over the plants' roots and how
+//! deep it stands at its end (`field::Field`); the flood path (`World::flood`) takes these. A shell may advance it in
+//! pieces to show it move (`World::begin_course`, `Course::advance`, `World::join_course`, `World::end_course`): the
+//! steps are set by the state alone, so pieces give the course of one go bit for bit.
 
 mod drag;
 mod field;
+mod forcing;
 mod read;
 mod step;
 
@@ -20,49 +22,22 @@ use super::Edit;
 use crate::space::samples::Samples;
 use crate::World;
 use field::{Field, Grid};
+pub(super) use forcing::Forcing;
+use forcing::{fill, Joined};
 use read::{Cache, Reader};
 use step::{Forced, Law, Room};
 pub(super) use step::WET_LEAST_M;
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
-/// A step lasts no more than this share of the time the forcing takes (a surge's passage, a storm): its rise and its
+/// A step lasts no more than this share of the time a forcing takes (a surge's passage, a storm): its rise and its
 /// rain are followed in that many steps at least.
 const FORCING_STEPS: f64 = 100.0;
-/// A flow whose fastest liquid runs under this, m/s, is at rest: its course ends once its forcing has passed.
+/// A flow whose fastest liquid runs under this, m/s, is at rest: its course ends once its forcings have passed.
 const REST_M_S: f64 = 0.01;
-/// The longest a course follows the flow after its forcing has passed, s: what stands then is laid, and runs off as the
-/// month's passes run a sheet (`flow::lay_sheet`).
+/// The longest a course follows the flow after its forcings have passed, s: what stands then is laid, and runs off as
+/// the month's passes run a sheet (`flow::lay_sheet`).
 const AFTER_S: f64 = 3600.0;
-
-/// How a flood's liquid arrives (the primitive's own part of the course).
-#[derive(Clone, Debug)]
-pub(super) enum Forcing {
-    /// A surge: the open liquid's level where it comes ashore (`Field::share` of it) rises by `rise` × sin²(π t /
-    /// `period`) m over its period, s, and falls back: the liquid runs in and its backwash runs out.
-    Surge { rise: f64, period: f64 },
-    /// A deluge: the rain falls at its rate on each sample under it (`Field::rain`) over the storm, s.
-    Rain { storm: f64 },
-}
-
-impl Forcing {
-    /// The time the forcing ends, s from the start.
-    fn ends(&self) -> f64 {
-        match *self {
-            Forcing::Surge { period, .. } => period,
-            Forcing::Rain { storm } => storm,
-        }
-    }
-
-    /// What it forces over a step of `dt` s from `t` s (`step::Forced`).
-    fn at(&self, t: f64, dt: f64) -> Forced {
-        match *self {
-            Forcing::Surge { rise, period } if t < period => Forced { rise: rise * (std::f64::consts::PI * t / period).sin().powi(2), rise_most: rise, rain_s: 0.0 },
-            Forcing::Surge { .. } => Forced { rise: 0.0, rise_most: 0.0, rain_s: 0.0 },
-            Forcing::Rain { storm } => Forced { rise: 0.0, rise_most: 0.0, rain_s: (storm - t).clamp(0.0, dt) },
-        }
-    }
-}
 
 /// Where a surge comes ashore (`World::begin_surge`): the height of its wave, m (no higher than its liquid holds), the
 /// place, squares, and the way to the open liquid there (a unit vector east and south; none for a ring).
@@ -73,21 +48,21 @@ pub(super) struct Landing {
     pub seaward: [f64; 2],
 }
 
-/// A flood under way (the module's doc): the edit it makes, how its liquid arrives, the body a surge rose from, the
-/// samples a surge comes ashore over with the share of its rise each takes, where it came ashore; the samples and the
-/// ponds' levels it began on; its working memory (`field::Field`); the liquid an edit lays straight into each cell's
+/// A flood under way (the module's doc): the edits it makes, its forcings (`forcing::Joined`), the bodies its surges
+/// rose from, where its first surge came ashore; the samples and the ponds' levels it began on; its working memory
+/// (`field::Field`) and what forces its next step (`step::Forced`); the liquid an edit lays straight into each cell's
 /// ground, m³ (a deluge's: what soaks in, what falls on the open liquid); its time, s, and its next step, s; whether it
 /// ended; and the liquid that came into it and left it, m³.
 #[derive(Clone, Debug)]
 pub struct Course {
-    pub(super) edit: Edit,
-    forcing: Forcing,
-    pub(super) body: Option<u32>,
-    forced: BTreeMap<u32, f32>,
+    pub(super) edits: Vec<Edit>,
+    joined: Vec<Joined>,
+    pub(super) bodies: Vec<u32>,
     pub(super) landing: Option<Landing>,
     samples: Arc<Samples>,
     levels: Vec<f64>,
     field: Field,
+    forced: Forced,
     room: Room,
     cache: Cache,
     pub(super) put: Vec<(usize, f64)>,
@@ -98,9 +73,9 @@ pub struct Course {
     pub(super) left: f64,
 }
 
-/// What a course begins with (`Course::begin`): the edit, its forcing, the body a surge rose from, the samples a surge
-/// comes ashore over with their share of its rise, where it came ashore, the rain on each sample, m/s, and the liquid
-/// laid straight into each cell, m³.
+/// What a flood brings to a course (`Course::begin`, `Course::join`): the edit, its forcing, the body a surge rose
+/// from, the samples a surge comes ashore over with their share of its rise, where it came ashore, the rain on each
+/// sample, m/s, and the liquid laid straight into each cell, m³.
 pub(super) struct Start {
     pub edit: Edit,
     pub forcing: Forcing,
@@ -127,25 +102,50 @@ pub struct Frame {
 }
 
 impl Course {
-    /// A course of `start` on the world `w` as it stands: the samples a surge comes ashore over and those beside them,
-    /// and the samples the rain falls on, taken into its set.
+    /// A course of `start` on the world `w` as it stands (`join` at its time 0).
     pub(super) fn begin(w: &World, start: Start) -> Course {
         let s = w.terrain_samples();
         let dy = w.map.length(crate::space::terrain::SAMPLE_DEPTH);
         let grid = Grid { across: s.across, down: s.down, dy, dx: s.rows.iter().map(|a| a / dy).collect() };
+        let mut c = Course { edits: Vec::new(), joined: Vec::new(), bodies: Vec::new(), landing: None, levels: w.pond_levels(), samples: s, field: Field::new(grid), forced: Forced::default(), room: Room::default(), cache: Cache::default(), put: Vec::new(), t: 0.0, dt: f64::INFINITY, over: false, came: 0.0, left: 0.0 };
+        c.join(w, start);
+        c
+    }
+
+    /// The flood `start` joins the course at its time now, on the world `w` it began on: the samples a surge comes
+    /// ashore over and those beside them, and the samples the rain falls on, taken into its set, its forcing running
+    /// from now (`forcing::Joined`), the body a surge rose from held at its level with the others, and the next step no
+    /// longer than its rise allows. Whether it joined: not where the course has ended, nor where a surge rises from a
+    /// body whose liquid the course already moves as its own (a pond it has reached).
+    pub(super) fn join(&mut self, w: &World, start: Start) -> bool {
         let Start { edit, forcing, body, forced, landing, rain, put } = start;
-        let mut c = Course { edit, forcing, body, forced, landing, levels: w.pond_levels(), samples: s, field: Field::new(grid), room: Room::default(), cache: Cache::default(), put, t: 0.0, dt: 0.0, over: false, came: 0.0, left: 0.0 };
-        let mut reader = Reader { w, s: &c.samples, levels: &c.levels, body: c.body, forced: &c.forced, cache: &mut c.cache };
-        for &k in c.forced.keys() {
-            let at = c.field.take(k as usize, &mut reader);
-            c.field.spread_from(at, &mut reader);
+        if self.over {
+            return false;
+        }
+        if let Some(b) = body.filter(|b| !self.bodies.contains(b)) {
+            let f = &self.field;
+            if (0..f.len()).any(|c| !f.open[c] && self.samples.pond[f.k[c] as usize] == b) {
+                return false;
+            }
+            self.bodies.push(b);
+            self.bodies.sort_unstable();
+        }
+        let mut reader = Reader { w, s: &self.samples, levels: &self.levels, bodies: &self.bodies, cache: &mut self.cache };
+        let mut at = Vec::with_capacity(forced.len() + rain.len());
+        for (&k, &share) in &forced {
+            let c = self.field.take(k as usize, &mut reader);
+            self.field.spread_from(c, &mut reader);
+            at.push((c as u32, share as f64));
         }
         for &(k, rate) in &rain {
-            let at = c.field.take(k, &mut reader);
-            c.field.rain[at] += rate;
+            at.push((self.field.take(k, &mut reader) as u32, rate));
         }
-        c.dt = c.field.allows(w.cfg.gravity, c.forcing.at(0.0, 0.0).rise_most);
-        c
+        self.joined.push(Joined { from: self.t, forcing, at });
+        (self.landing, self.edits) = (self.landing.or(landing), [self.edits.as_slice(), &[edit]].concat());
+        self.put.extend(put);
+        fill(&self.joined, (self.t, 0.0), self.field.len(), &mut self.forced);
+        self.dt = self.dt.min(self.field.allows(w.cfg.gravity, &self.forced.most));
+        true
     }
 
     /// The time of the course, s from its start.
@@ -153,22 +153,24 @@ impl Course {
         self.t
     }
 
-    /// Whether the course has ended: its forcing passed and its flow at rest (`REST_M_S`), or `AFTER_S` after that.
+    /// Whether the course has ended: its forcings passed and its flow at rest (`REST_M_S`), or `AFTER_S` after that.
     pub fn over(&self) -> bool {
         self.over
     }
 
     /// The course advanced on the world `w` it began on, step by step, until its time is `until` s or more, or it ends
-    /// (`over`). Each step is as long as the state allows (`Field::allows`), no longer than `FORCING_STEPS` of its
-    /// forcing's time: never cut where a piece ends, so pieces give one go's course bit for bit.
+    /// (`over`). Each step is as long as the state allows (`Field::allows`), no longer than `FORCING_STEPS` of the
+    /// shortest of its forcings' times: never cut where a piece ends, so pieces give one go's course bit for bit.
     pub fn advance(&mut self, w: &World, until: f64) {
         let law = Law { g: w.cfg.gravity, n: w.cfg.edit_roughness, roots: w.cfg.edit_drown_m };
-        let (ends, longest) = (self.forcing.ends(), self.forcing.ends() / FORCING_STEPS);
-        let Course { field, room, cache, samples, levels, body, forced, forcing, t, dt, over, came, left, .. } = self;
-        let mut reader = Reader { w, s: samples, levels, body: *body, forced, cache };
+        let ends = self.joined.iter().map(|j| j.from + j.forcing.ends()).fold(0.0, f64::max);
+        let longest = self.joined.iter().map(|j| j.forcing.ends() / FORCING_STEPS).fold(f64::INFINITY, f64::min);
+        let Course { field, forced, room, cache, samples, levels, bodies, joined, t, dt, over, came, left, .. } = self;
+        let mut reader = Reader { w, s: samples, levels, bodies, cache };
         while !*over && *t < until {
             let step = dt.min(longest);
-            let done = field.step((step, *t), &law, &forcing.at(*t, step), &mut reader, room);
+            fill(joined, (*t, step), field.len(), forced);
+            let done = field.step((step, *t), &law, forced, &mut reader, room);
             (*t, *came, *left, *dt) = (*t + step, *came + done.came, *left + done.left, done.next);
             *over = *t >= ends && (done.fastest < REST_M_S || *t >= ends + AFTER_S);
         }
@@ -191,7 +193,8 @@ impl Course {
 
     /// Of each sample of its set that is not the open liquid: its place among the terrain's samples, the depth it began
     /// with and holds now, m, its area, m², and its records (`field::Field`): deepest, m, fastest, m/s, time deeper than
-    /// the roots, s, most run out, m³/s, and its channel's depth, m (none where none runs).
+    /// the roots, s, most run out, m³/s, the most of depth squared times speed squared over its banks, m⁴/s², and the
+    /// way it ran then, the most of its speed squared there, m²/s², and its channel's depth, m (none where none runs).
     pub(super) fn samples(&self) -> impl Iterator<Item = Kept> + '_ {
         let f = &self.field;
         (0..f.len()).filter(|&c| !f.open[c]).map(move |c| Kept {
@@ -203,6 +206,9 @@ impl Course {
             fast: f.fast[c] as f64,
             deep_s: f.deep_s[c] as f64,
             most_q: f.most_q[c] as f64,
+            push: f.push[c] as f64,
+            lean: f.lean[c].map(f64::from),
+            rush: f.rush[c] as f64,
             channel: if f.way[c] == field::NO_WAY { 0.0 } else { f.cd[c] as f64 },
             z: f.z[c],
         })
@@ -214,12 +220,15 @@ impl Course {
         (0..f.len()).filter(|&c| f.open[c] && f.got[c] > 0.0).map(|c| (f.k[c] as usize, f.got[c])).collect()
     }
 
-    /// Of each sample of the open liquid a surge comes ashore over, its place among the terrain's samples, its ground
-    /// and its level at rest, m, and the most its level rose, m.
+    /// Of each sample of the open liquid its surges come ashore over, its place among the terrain's samples, its ground
+    /// and its level at rest, m, and the most its level rose, m (the sum of theirs).
     pub(super) fn shore(&self) -> Vec<(usize, f64, f64, f64)> {
         let f = &self.field;
-        let rise = match self.forcing { Forcing::Surge { rise, .. } => rise, Forcing::Rain { .. } => 0.0 };
-        (0..f.len()).filter(|&c| f.open[c] && f.share[c] > 0.0).map(|c| (f.k[c] as usize, f.z[c], f.start[c], rise * f.share[c] as f64)).collect()
+        let mut most: BTreeMap<u32, f64> = BTreeMap::new();
+        for j in self.joined.iter().filter(|j| j.forcing.rise() > 0.0) {
+            j.at.iter().for_each(|&(c, w)| *most.entry(c).or_default() += w * j.forcing.rise());
+        }
+        most.into_iter().filter(|p| p.1 > 0.0).map(|(c, rise)| (f.k[c as usize] as usize, f.z[c as usize], f.start[c as usize], rise)).collect()
     }
 
     /// The samples the course began on (`World::terrain_samples`).
@@ -249,6 +258,9 @@ pub(super) struct Kept {
     pub fast: f64,
     pub deep_s: f64,
     pub most_q: f64,
+    pub push: f64,
+    pub lean: [f64; 2],
+    pub rush: f64,
     pub channel: f64,
     pub z: f64,
 }

@@ -24,10 +24,6 @@ pub struct PatchGround {
     /// holds its samples' centres and no other's (a sample's diagonal past its farthest where it took all that were
     /// left). The first patch and those not in use: none (a reach of 0).
     pub reach: [([f64; 2], f64); PATCHES],
-    /// Of each patch past the first that took the cell's lowest ground (`Footprint::Low`), the level its ground lies
-    /// under, m: halfway between the highest sample it took and the lowest it left (its point and reach are then of a
-    /// circle about its samples' middle that holds them). Others: none.
-    pub level: [Option<f64>; PATCHES],
 }
 
 impl PatchGround {
@@ -69,15 +65,15 @@ impl World {
 /// The ground of each patch of the cover of cell `i` of `w` (`PatchGround`): each patch past the first in turn takes
 /// as many of the land samples not yet taken (those out of the liquid that stands, `flow::dry_at`: the cover lives on
 /// the land; all samples where none is land) as its share of the cell's land samples (rounded, at least one while any
-/// is left), ties by their order: the lowest where it is an edit's on the cell's lowest ground (`Footprint::Low`), else those nearest its
-/// point by the distance in metres (the centre of its edit's brush, `Footprint::Near`, so a patch an edit made of the
-/// share its brush covered takes the samples it covered; else the centre of its sample, `Patch::at`). What no patch
+/// is left), ties by their order: those nearest its point by the distance in metres (the point of the ground its edit
+/// touched, `Footprint`: so a patch an edit made of the share its brush covered takes the samples it covered, and a
+/// flood's the samples it flooded; else the centre of its sample, `Patch::at`). What no patch
 /// took is the first patch's; a patch left none by those before it holds none.
 pub fn patch_ground(w: &World, i: usize) -> PatchGround {
     let (side, depth) = sides(w, i);
     let (c, l) = (w.life.cover(i), w.map.leaves()[i]);
     let n = side * side;
-    let mut out = PatchGround { bounds: w.map.bounds(i), side, of: vec![0; n], reach: [([0.0; 2], 0.0); PATCHES], level: [None; PATCHES] };
+    let mut out = PatchGround { bounds: w.map.bounds(i), side, of: vec![0; n], reach: [([0.0; 2], 0.0); PATCHES] };
     if c.patch_count() < 2 {
         return out;
     }
@@ -87,7 +83,6 @@ pub fn patch_ground(w: &World, i: usize) -> PatchGround {
     let dx: Vec<f64> = (0..side).map(|r| w.map.place_of(&samples[r * side], w.cfg.lat_south, w.cfg.lat_north).0 / dy).collect();
     let centre = |p: usize| [(p % side) as f64 * dx[p / side] + dx[p / side] / 2.0, (p / side) as f64 * dy + dy / 2.0];
     let (s, ponds) = (w.terrain_samples(), w.pond_levels());
-    let height = |p: usize| s.height_now(&w.relief, s.index(&samples[p]));
     // (The cover lives on the land: its patches share the samples out of the liquid that stands, all where none is.)
     let dry: Vec<bool> = (0..n).map(|p| s.index(&samples[p])).map(|k| crate::flow::dry_at(&s, &ponds, k)).collect();
     let wet_all = !dry.contains(&true);
@@ -97,7 +92,7 @@ pub fn patch_ground(w: &World, i: usize) -> PatchGround {
         let foot = c.patches[k].foot;
         let point = match foot {
             // (In metres east and south of the cell's corner, at the width of a sample of its middle row.)
-            Some(Footprint::Near([x, y])) => {
+            Some(Footprint::Near([x, y]) | Footprint::Flood([x, y])) => {
                 let b = out.bounds;
                 [(x as f64 - b[0]) / (b[2] - b[0]) * side as f64 * dx[side / 2], (y as f64 - b[1]) / (b[3] - b[1]) * side as f64 * dy]
             }
@@ -107,23 +102,12 @@ pub fn patch_ground(w: &World, i: usize) -> PatchGround {
             let q = centre(p);
             (q[0] - at[0]).hypot(q[1] - at[1])
         };
-        let low = foot == Some(Footprint::Low);
-        let mut open: Vec<(f64, usize)> = (0..n).filter(|&p| out.of[p] == 0 && land(p)).map(|p| (if low { height(p) } else { far(p, point) }, p)).collect();
+        let mut open: Vec<(f64, usize)> = (0..n).filter(|&p| out.of[p] == 0 && land(p)).map(|p| (far(p, point), p)).collect();
         open.sort_by(|a, b| a.0.total_cmp(&b.0).then(a.1.cmp(&b.1)));
         let take = ((c.patches[k].share * all as f64).round() as usize).max(1).min(open.len());
         open[..take].iter().for_each(|&(_, p)| out.of[p] = k as u8);
         // (The patches before it took all the land: it holds no sample, no level and no reach.)
         if take == 0 {
-            continue;
-        }
-        if low {
-            // (Its level between its highest and the lowest left; its circle about the middle of its samples.)
-            out.level[k] = Some(match open.get(take) {
-                Some(next) => (open[take - 1].0 + next.0) / 2.0,
-                None => open[take - 1].0,
-            });
-            let mid = open[..take].iter().fold([0.0; 2], |m, &(_, p)| [m[0] + centre(p)[0] / take as f64, m[1] + centre(p)[1] / take as f64]);
-            out.reach[k] = (mid, open[..take].iter().map(|&(_, p)| far(p, mid)).fold(0.0, f64::max) + dy.hypot(dx[0]) / 2.0);
             continue;
         }
         let reach = match (take.checked_sub(1).map(|t| open[t].0), open.get(take)) {

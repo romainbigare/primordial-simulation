@@ -817,6 +817,74 @@ fn a_blast_fells_the_tall_plants_away_from_it() {
     assert!(lie[0].abs() < 1e-6 && (lie[1] + 1.0).abs() < 1e-6, "the trunks point {lie:?}, away from a blast to their south");
 }
 
+/// The plants of cell `i` of `w` taller than `Physics::surface_m`, and the widest of their stems, m.
+fn tall(w: &World, i: usize) -> (f64, f64) {
+    let p = pcore::cover::Parts::of(&w.chem).expect("a cover");
+    let (ph, mm, rho) = (&w.cfg.phys, p.mm(&w.chem), w.chem.subs[p.sub[pcore::cover::WALL]].density[0]);
+    let c = w.life.cover(i);
+    let mut out = (0.0, 0.0f64);
+    for x in c.held() {
+        let s = c.sizes(ph, &mm, x);
+        for g in (0..s.held).filter(|&g| s.height(ph, rho, g) > ph.surface_m) {
+            out = (out.0 + s.count[g], out.1.max(s.stem(ph, rho, g)));
+        }
+    }
+    out
+}
+
+/// A flow `h` m deep running `u` m/s east over all the land of cell `i` of `w` (`Flow`).
+fn flow_over(w: &World, i: usize, (h, u): (f64, f64)) -> pcore::edit::Flow {
+    let [x0, y0, x1, y1] = w.map.bounds(i);
+    pcore::edit::Flow { area: pcore::contract::land(w, i), place: [(x0 + x1) / 2.0, (y0 + y1) / 2.0], push: h * h * u * u, lean: [1.0, 0.0], rush: u * u }
+}
+
+/// The density of the key liquid, kg/m³.
+fn liquid_density(w: &World) -> f64 {
+    let k = pcore::cover::Parts::of(&w.chem).expect("the liquid").liquid;
+    w.chem.subs[k].density[1]
+}
+
+/// A flood's force breaks stems (`World::press`, `cover::bears`): a flow 5 m deep running 5 m/s over a stand of trees
+/// some 8 cm across fells most of them, their trunks lying along the flow, counted as broken (`life::BROKEN`), and the
+/// books are kept; a flow 0.5 m deep running 0.5 m/s breaks none.
+#[test]
+fn a_fast_deep_flow_fells_a_tall_stand_and_a_slow_shallow_one_does_not() {
+    let mut w = small_world();
+    worldgen::life::soil(&mut w, &worldgen::chemistry0().1.soil);
+    let i = inland(&w);
+    worldgen::testkit::cover(&mut w, i, 10.0);
+    let (rho, before) = (liquid_density(&w), tall(&w, i).0);
+    assert!(before > 0.0, "no tall plants");
+    let books = Books::now(&w);
+    assert!(w.press(i, &[flow_over(&w, i, (0.5, 0.5))], rho).is_none() && tall(&w, i).0 == before, "a slow shallow flow broke stems");
+    assert!(w.press(i, &[flow_over(&w, i, (5.0, 5.0))], rho).is_some(), "a fast deep flow broke nothing");
+    books.assert_kept(&w, 1e-9);
+    assert!(tall(&w, i).0 < 0.5 * before, "{} of {before} tall plants stand", tall(&w, i).0);
+    assert!(w.counts.cover_lost[pcore::life::BROKEN as usize] > 0.0, "none counted as broken");
+    let c = w.life.cover(i);
+    assert!(c.patches[..c.patch_count()].iter().any(|p| p.snag.iter().sum::<f64>() > 0.0 && p.lie[0] > 0.5), "no trunks lie east, along the flow");
+}
+
+/// Thick stems stand where thin ones break (`cover::bears`: a stem's breaking moment goes with its width cubed): of a
+/// stand of thin trees and one of thick trees in the same flow, the thin break at a slower flow.
+#[test]
+fn thick_stems_stand_where_thin_ones_break() {
+    let mut w = small_world();
+    worldgen::life::soil(&mut w, &worldgen::chemistry0().1.soil);
+    let i = inland(&w);
+    let rho = liquid_density(&w);
+    // (The slowest flow 3 m deep, by steps of 0.25 m/s, that breaks a stem of a stand of `kg` a m².)
+    let breaks_at = |kg: f64| {
+        let mut v = w.clone();
+        worldgen::testkit::cover(&mut v, i, kg);
+        let width = tall(&v, i).1;
+        let u = (1..200).map(|n| 0.25 * n as f64).find(|&u| v.clone().press(i, &[flow_over(&v, i, (3.0, u))], rho).is_some());
+        (width, u.expect("a flow that breaks it"))
+    };
+    let (thin, thick) = (breaks_at(3.0), breaks_at(30.0));
+    assert!(thin.0 < thick.0 && thin.1 < thick.1, "stems {} m wide break at {} m/s, {} m wide at {} m/s", thin.0, thin.1, thick.0, thick.1);
+}
+
 /// A clearing lies where its brush lay (`Footprint::Near`, `inside::patch_ground`): a brush centred on a cell's west edge
 /// clears the share of the cell it covers, and the new patch's ground is the samples it covered, to within one.
 #[test]
@@ -984,18 +1052,18 @@ fn a_surge_floods_the_land_to_its_level_and_a_second_one_stands_no_higher() {
 }
 
 /// Two floods of a cell, the first drowning nearly all its land: the first's patch of the drowned takes all the land
-/// samples and the second's is left none (`inside::patch_ground`), which holds no sample and no level.
+/// samples and the second's is left none (`inside::patch_ground`), which holds no sample.
 #[test]
 fn a_flood_patch_left_no_land_holds_none() {
     let mut w = small_world();
     worldgen::life::soil(&mut w, &worldgen::chemistry0().1.soil);
     let i = inland(&w);
     worldgen::testkit::cover(&mut w, i, 30.0);
-    let low = Some(pcore::cover::Footprint::Low);
-    assert!(w.drown(i, 0.9999, low).is_some() && w.drown(i, 0.0001, low).is_some());
+    let foot = Some(pcore::cover::Footprint::Flood(centre_of(&w, floor_of(&w, i)).map(|v| v as f32)));
+    assert!(w.drown(i, 0.9999, foot).is_some() && w.drown(i, 0.0001, foot).is_some());
     let (g, c) = (pcore::inside::patch_ground(&w, i), w.life.cover(i));
     let last = c.patch_count() - 1;
-    assert!(c.patches[last].foot == low && g.of.iter().all(|&p| p as usize != last) && g.level[last].is_none(), "the last flood's patch holds ground");
+    assert!(c.patches[last].foot == foot && g.of.iter().all(|&p| p as usize != last), "the last flood's patch holds ground");
 }
 
 /// The lowest terrain sample of cell `i` (its valley floor).
@@ -1087,6 +1155,27 @@ fn a_deluge_inland_floods_swells_the_channels_drowns_by_depth_and_drains() {
     assert!(depth(&w) < 0.1 * first, "the sheet is {} m deep after three months, {first} m at first", depth(&w));
 }
 
+/// The dead of a flood lie where it ran (`Footprint::Flood`, `inside::patch_ground`): of each cell a deluge drowned
+/// plants on, the patch of the drowned holds a larger share of the samples it flooded than of the cell's own land.
+#[test]
+fn a_floods_dead_lie_on_the_ground_it_flooded() {
+    let (w, _, _, _) = rained(0.5);
+    let s = w.terrain_samples();
+    let flooded: std::collections::BTreeSet<usize> = w.counts.flood.iter().filter(|f| f.1[0] > 0.1).map(|f| f.0 as usize).collect();
+    let mut cells = 0;
+    for i in 0..w.mesh.cells().n() {
+        let c = w.life.cover(i);
+        let Some(k) = (1..c.patch_count()).find(|&k| matches!(c.patches[k].foot, Some(pcore::cover::Footprint::Flood(_)))) else { continue };
+        let g = pcore::inside::patch_ground(&w, i);
+        let leaves: Vec<usize> = w.map.leaves()[i].split(pcore::space::terrain::SAMPLE_DEPTH).map(|f| s.index(&f)).collect();
+        let share = |of: &dyn Fn(usize) -> bool| (0..leaves.len()).filter(|&p| of(p) && flooded.contains(&leaves[p])).count() as f64 / (0..leaves.len()).filter(|&p| of(p)).count().max(1) as f64;
+        let (mine, all) = (share(&|p| g.of[p] as usize == k), share(&|_| true));
+        assert!(mine > all, "cell {i}: its patch of the drowned is {mine} flooded, the cell {all}");
+        cells += 1;
+    }
+    assert!(cells > 0, "the deluge drowned no plants");
+}
+
 /// A closed hollow keeps the liquid a flood leaves in it (`World::flood`): a deluge that falls on a crater (an impact
 /// cut in the inland ground, a pond with a pass) stands in the crater's body, not as a sheet that runs off the cell: of
 /// what fell inside its rim the body holds most right after, and as much a month after (it only gains from what runs
@@ -1145,6 +1234,39 @@ fn a_course_in_pieces_is_the_course_of_one_go() {
     assert!(c.over() && c.time().to_bits() == whole.time().to_bits(), "the pieces end at {} s, one go at {} s", c.time(), whole.time());
     assert!(v.end_course(c));
     assert!(bincode::serialize(&v).expect("a world") == bincode::serialize(&one).expect("a world"), "the pieces leave another world");
+}
+
+/// A wave joined to a course under way (`World::join_course`) runs over the liquid the first still moves: two waves of
+/// one course, the second come 20 s after the first, flood more of the land than the first alone, and stand no lower
+/// at its deepest; a course in pieces with that join at that time is the course of one go, bit for bit; and the books
+/// are kept.
+#[test]
+fn two_waves_of_one_course_flood_farther_and_in_pieces_as_in_one_go() {
+    let w = small_world();
+    let e = coast_surge(&w);
+    let flooded = |w: &World| (w.counts.flood.iter().filter(|f| f.1[0] > 0.1).count(), w.counts.flood.iter().map(|f| f.1[0]).fold(0.0f32, f32::max));
+    let mut one = w.clone();
+    assert_eq!(one.edit(&[e]), [true]);
+    let (mut two, books) = (w.clone(), Books::now(&w));
+    let mut c = two.begin_course(&e).expect("a course");
+    c.advance(&two, 20.0);
+    let at = c.time();
+    assert!(two.join_course(&mut c, &e), "the second wave did not join");
+    assert!(two.end_course(c));
+    books.assert_kept(&two, 1e-9);
+    let ((n1, deep1), (n2, deep2)) = (flooded(&one), flooded(&two));
+    assert!(n2 > n1 && deep2 >= deep1, "two waves flood {n2} samples {deep2} m deep at most, one {n1} samples {deep1} m deep");
+    let mut v = w.clone();
+    let mut c = v.begin_course(&e).expect("a course");
+    for p in 1..=4 {
+        c.advance(&v, 5.0 * p as f64);
+    }
+    assert!(c.time().to_bits() == at.to_bits() && v.join_course(&mut c, &e), "the pieces join at {} s, one go at {at} s", c.time());
+    while !c.over() {
+        c.advance(&v, c.time() + 97.0);
+    }
+    assert!(v.end_course(c));
+    assert!(bincode::serialize(&v).expect("a world") == bincode::serialize(&two).expect("a world"), "the pieces leave another world");
 }
 
 /// A dug pond (`Act::Basin`) on high inland ground and a wave of a strike in it (`Source::Ring`) far higher than the

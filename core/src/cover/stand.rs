@@ -41,6 +41,15 @@ pub fn height(ph: &Physics, mass: f64, walls: f64, rho: f64) -> f64 {
     ph.tall * width_eight_thirds(ph, mass * walls, rho).sqrt().sqrt()
 }
 
+/// The moment about its foot a stem `width` m wide of `walls` kg of walls bears before it breaks or its roots turn out
+/// of the ground, N m: the lesser of the moment that breaks it, the stress `rupture` Pa its walls' solid breaks at over
+/// the share `stem_solid` of its section, times the section's modulus π D³ / 32 (Gardiner, Peltola and Kellomäki
+/// 2000; trees a tsunami broke bore a moment that goes with their width cubed, Tanaka and others 2007), and the moment
+/// its roots hold, `uproot` a kg of its walls (Gardiner and others 2000; Nicoll and others 2006).
+pub fn bears(ph: &Physics, rupture: f64, width: f64, walls: f64) -> f64 {
+    (rupture * ph.stem_solid * std::f64::consts::PI * width.powi(3) / 32.0).min(ph.uproot * walls)
+}
+
 /// D^(8/3) of the stem that holds `kg` of walls of density `rho` kg/m³ as tall as the buckling limit lets it stand
 /// (`stem`), m^(8/3).
 fn width_eight_thirds(ph: &Physics, kg: f64, rho: f64) -> f64 {
