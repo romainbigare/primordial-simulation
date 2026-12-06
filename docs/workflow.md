@@ -150,7 +150,10 @@ downloads a zip, `ew-debug-<date>-<time>.zip`:
 The page flags by itself: a frame that took over 0.7 s (`screen-freeze`), no frame for 2.5 s while its thread is free
 (`screen-stuck`), a playing world whose date did not move (`sim-freeze`), an error, a lost GPU. A browser does not tell
 a page its CPU or GPU use: `perf` gives what it can, once a second (frames, the time of the page's thread and of the GPU
-a frame, how busy the world's worker is, memory, the ground's tiles).
+a frame, how busy the world's worker is, memory, the ground's tiles, the ground's detail sent and the GPU's programs
+made). It also says what the page loads and makes as it goes (`web/src/trace.ts`): each set of the ground's detail
+(`detail-load`, `detail-done` with its download and send times) and each GPU program (`program`: made ahead, or while a
+draw waited, and the time of the page's thread it took). A stop on a zoom shows beside them.
 
 To review a log: read the flags and their pictures, find in `log.jsonl` what came before each (taps, view, tool,
-`perf`), open the flag's world in the page at the same view (`view.centre_sq`, `view.m_per_px`), and reproduce it.
+`perf`, `detail-*`, `program`), open the flag's world in the page at the same view (`view.centre_sq`, `view.m_per_px`), and reproduce it.
