@@ -64,6 +64,11 @@ const CREST_RADII = 0.3; const SPRAY_RADII = 0.08; const SHADOW_RADII = 0.9;
 // `DRAWDOWN_RADII` radii, `DRAWDOWN` of full.
 const DRAWDOWN_RGB = vec3f(0.5, 0.42, 0.26); const DRAWDOWN_RADII = 0.5; const DRAWDOWN = 0.75;
 const FADE_RADII = vec2f(1.6, 4.5);
+// From far the wave is a long low swell, not a wall: a trough of `FAR_TROUGH` cover darkens the sea ahead of the front over
+// `FAR_TROUGH_RADII` radii, and the liquid behind the crest is lifted toward `FAR_SWELL_RGB` by `FAR_SWELL` (a pale band of
+// light through thin water over the rise) from `FAR_SWELL_RADII.x` of a radius behind the front to `.y`.
+const FAR_TROUGH = 0.4; const FAR_TROUGH_RADII = 1.1; const FAR_SWELL_RGB = vec3f(0.035, 0.17, 0.23); const FAR_SWELL = 0.55;
+const FAR_SWELL_RADII = vec2f(0.25, 1.9);
 // The wave's height over its width for its light: a wall this many times as high as it is deep, so its face is steep.
 const STEEP = 1.6;
 // The train of swells behind the crest: `TRAIN_SLOPE` the slope of the first, a wave `TRAIN_RADII` radii long, falling
@@ -234,6 +239,8 @@ fn liquid(pl: Place, q: vec2f, way: mat2x2f, e: f32) -> vec4f {
   // From far the wave is a long low swell: a soft band, dark at the crest and fading behind it, not a wall.
   let cover_near = BODY * pl.strength * (1.0 - ease(FADE_RADII.x, FADE_RADII.y, pl.x));
   let cover_far = FAR_BODY * pl.strength * (0.3 + 0.7 * height) * (1.0 - ease(FAR_FADE_RADII.x, FAR_FADE_RADII.y, pl.x));
+  let band = ease(0.0, FAR_SWELL_RADII.x, pl.x) * (1.0 - ease(FAR_SWELL_RADII.x, FAR_SWELL_RADII.y, pl.x));
+  rgb = mix(rgb, FAR_SWELL_RGB, far * FAR_SWELL * band * (1.0 - amount));
   let cover = mix(cover_near, cover_far, far) * ease(0.0, 0.03, pl.x);
   return vec4f(rgb, cover);
 }
@@ -296,11 +303,13 @@ fn one_wave(p: vec2f, at: vec4f, run: vec4f, e: f32) -> vec4f {
   if (pl.x < 0.0) {
     // (Ahead of a wave that has not broken the sea's shallows are drawn down, the bare floor lighter; the wall's shadow lies
     // over it, short from far.)
-    let down = select(DRAWDOWN * ease(-DRAWDOWN_RADII, 0.0, pl.x) * pl.shallow * pl.strength, 0.0, pl.broke >= 0.0);
+    let far = ease(FAR_RADII.x, FAR_RADII.y, e / pl.radius);
+    let down = select(DRAWDOWN * ease(-DRAWDOWN_RADII, 0.0, pl.x) * pl.shallow * pl.strength * (1.0 - far), 0.0, pl.broke >= 0.0);
     let reach = SHADOW_RADII * (1.0 - (1.0 - FAR_SHADOW) * ease(FAR_E.x, FAR_E.y, e));
     let shade = SHADOW * (1.0 + 0.4 * pl.shallow) * pl.strength * ease(-reach, 0.0, pl.x) * select(1.0, pl.drained, pl.broke > 0.0);
     let floor_rgb = DRAWDOWN_RGB * (0.6 + 0.4 * clamp(dot(normalize(vec3f(-0.2 * sea_slope(vec2f(pl.a, pl.b), e, mat2x2f(1.0, 0.0, 0.0, 1.0)), 1.0)), LIGHT) / LIGHT.z, 0.0, 1.5));
-    out = vec4f(0.0, 0.0, 0.0, shade) + (1.0 - shade) * vec4f(floor_rgb * down, down);
+    let trough = far * FAR_TROUGH * pl.strength * ease(-FAR_TROUGH_RADII, -0.1, pl.x) * ease(0.0, 0.5, pl.sea) * (1.0 - ease(-0.1, 0.0, pl.x));
+    out = vec4f(0.0, 0.0, 0.0, max(shade, trough)) + (1.0 - max(shade, trough)) * vec4f(floor_rgb * down, down);
   }
   if (pl.x > 0.0) {
     // Over the sea alone: the water that runs up the land is the flood's.

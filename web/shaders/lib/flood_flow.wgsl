@@ -46,7 +46,7 @@ const FLOOD_COVER_K = 5.0;
 // The front: how long after the flood came (s of the course) and how far behind it (m) its foam thins to a third, and
 // the least pixels it is wide (a line of foam from far). Foam's colours: newly broken and dirty with age, and the debris.
 const FRONT_S = 4.0; const FRONT_M = 30.0; const FRONT_PX = 2.5;
-const FOAM_NEW_RGB = vec3f(0.47, 0.37, 0.26); const FOAM_OLD_RGB = vec3f(0.3, 0.23, 0.15); const FLOOD_DEBRIS_RGB = vec3f(0.035, 0.026, 0.017);
+const FOAM_NEW_RGB = vec3f(0.72, 0.6, 0.44); const FOAM_OLD_RGB = vec3f(0.46, 0.37, 0.26); const FLOOD_DEBRIS_RGB = vec3f(0.035, 0.026, 0.017);
 // How much of the water the front's foam and the white water cover from far (a mean, where the lace is under a pixel).
 const FOAM_MEAN = 0.6;
 // The waterline: the depth, m, over which the foam of the shore fades out, and the ground a flood wets is darkened out to
@@ -54,7 +54,7 @@ const FOAM_MEAN = 0.6;
 const SHORE_FOAM_M = 0.14; const WET_COVER = 0.45;
 // Bubble clusters ride the current: a bubble is a fine noise's peak (from `BUBBLE_AT.x` to `.y`) in the places where the mid
 // noise gathers them, `BUBBLES` of the way to white; and the ripples' slopes light the surface by `RIPPLE_LIGHT` of the swells'.
-const BUBBLE_AT = vec2f(0.45, 0.62); const BUBBLES = 0.55; const RIPPLE_LIGHT = 0.35;
+const BUBBLE_AT = vec2f(0.45, 0.62); const BUBBLES = 0.8; const RIPPLE_LIGHT = 0.35;
 
 // The part of the flow map's phase `k` at carried time `t` with phases `period` s long: s into it, and its weight.
 fn phase_of(k: i32, t: f32, period: f32) -> vec2f {
@@ -140,18 +140,19 @@ fn moving_water(at: vec2f, e: f32, m: Moving) -> Water {
   // in lines where the mid noise passes through none (strongest where the flow converges, a scum where it is slack).
   let behind = speed * m.age;
   let bore = exp(-m.age / max(FRONT_S, FRONT_PX * e / max(speed, 1.0))) * exp(-behind / max(FRONT_M, FRONT_PX * e));
-  // (The lace and the lines are of the sizes that show at the pixel, all of them: from far, the coarse ones alone.)
+  // (The lace and the lines are of the sizes that show at the pixel; from far, where only the coarse sizes show, the foam is a
+  // soft mean: the contours of a coarse noise would be rings over hundreds of metres.)
   let weights = fine.w * fine.w + mid.w * mid.w + coarse.w * coarse.w;
   let shape = select(0.0, inverseSqrt(weights), weights > 0.0) * (fine.w * fine.n + mid.w * mid.n + coarse.w * coarse.n);
   // (Threads are few: thin, only where the coarse noise gathers them, never contours over the whole surface.)
-  let gathered = ease(0.05, 0.55, coarse.n);
-  let lines = (1.0 - ease(LINE_WIDTH.x, LINE_WIDTH.y, abs(select(coarse.n, mid.n, mid.w > 0.0)))) * max(mid.w, coarse.w) * gathered;
+  let gathered = ease(-0.25, 0.45, 0.6 * coarse.n + 0.5 * mid.w * mid.n + 0.1);
+  let lines = (1.0 - ease(LINE_WIDTH.x, LINE_WIDTH.y, abs(mid.n))) * mid.w * gathered;
   let burst = clamp(bore + 0.5 * white, 0.0, 1.0) * (0.75 + 0.6 * ease(-0.5, 0.5, coarse.n));
   let churn = lines * (0.7 * (1.0 - fast) + 0.5 * fast * (0.3 + 0.7 * white));
   let foam_in = clamp(burst + churn, 0.0, 1.0);
   // Where the lace shows foam covers where its noise is high, more of it the higher the foam's share; from far a mean.
   let lace = clamp(0.5 + 0.6 * shape, 0.0, 1.0);
-  let lace_w = max(fine.w, max(mid.w, coarse.w));
+  let lace_w = max(fine.w, mid.w);
   let thr = 1.0 - 0.8 * foam_in;
   let foam_here = mix(foam_in * FOAM_MEAN, ease(thr, thr + 0.22, lace), lace_w);
   let shallow = ease(0.0, 0.1, depth);
