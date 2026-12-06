@@ -1209,7 +1209,7 @@ diffusivity (`units::GAS_DIFFUSIVITY`, Graham's law), C its concentration near t
 M what a m³ of root burns of it a second (`c_basal` at the burning's pace, `rho_body`), less the depth of standing
 liquid. The share of roots above the table or within L below it works (Feddes, Kowalik and Zaradny 1978). Only working
 roots draw liquid, so the light reaction is times that share (a flooded plant's pores close; Kozlowski 1997); activity,
-by which it wears and hardens, is drought's alone.
+by which it wears, is drought's alone.
 
 **Wet strips** (`Cover::strip`, `soak::gains`, `strips_share`, `strips_moved`). Plants on land stand on the saturated
 strips (`inside::wet_ground`; pores full, all available) or the drier rest (`inside::rest`); roots and activity run as
@@ -1248,9 +1248,12 @@ It burns no more than its fuel and the air's share offers; the budget splits wha
 
 **Deaths** (`upkeep::upkeep`), each on what the one before left: drowned (`DROWNED`); unpaid (`SPENT`); 1 − e^(−wear)
 (`AGE`), wear = living and leaf upkeep × max(activity, `dormant`) / (living cover × `e_life` × 10^`REPAIR`) (Rubner
-1908); frozen (`PHASE`, `cover::frozen`): the limit is `FROST` hardened (dormant) and the key liquid's melting point at
-full activity, melt − (melt − `FROST`)(1 − a), and min(1, (limit − T) / `frost_k`) dies (`Physics::frozen`). Hardiness
-is paid every month (`c_firm`), not given by dormancy (Levitt 1980; Sakai and Larcher 1987). Dead plants no taller than
+1908); frozen (`PHASE`, `cover::frozen`): min(1, (`FROST` − T_night) / `frost_k`) dies (`Physics::frozen_below`), T_night
+the month's coldest night (`Physics::coldest_night`): T less `night_depth` − `night_slope` x − `night_curve` x², x = T −
+the key liquid's melting point, held at its deepest (26 K) below x = −26 K and at none where it would pass zero; the
+mean hides the nights and cold spells, which lie 10 to 26 K below it, deeper in a colder month (Prentice and others
+1992). A plant hardens as its season cools as far as its kind allows, so its range ends where the year's coldest night
+passes its gene (Levitt 1980; Sakai and Larcher 1987; Woodward 1987). Hardiness is paid every month (`c_firm`). Dead plants no taller than
 `surface_m` stand as cured leaves (3c), their fuel to the ground. Large plants dead of all but wear add to `Cover::fell`.
 
 **Season and shedding** (`season::pay`, `shed`, `floor`). Through a crown the light falls as e^(−z), z the capture area
@@ -1296,7 +1299,8 @@ above a leaf whatever slot holds it (`Slot::layer`); one more kg at depth z gain
   in the cover's node: a seed joins the most alike lot of its kind within `APART` × `alike` (`life::kin::kin`), else an
   empty lot, else the two nearest lots by niche join.
 - **Lying** (`lying::month`, first in the cover's month): of each lot the share its wear gives dies (upkeep at full
-  activity × `dormant` over `e_life` × 10^`REPAIR`) and the share frozen below its hardened limit. Of the rest min(1, a ×
+  activity × `dormant` over `e_life` × 10^`REPAIR`) and the share frozen below its frost gene at the ground's mean
+  temperature (in the ground the nights are evened out). Of the rest min(1, a ×
   pace × working roots) **wakes**: a = (w / 10^`MOIST`)^`dormancy` (`Physics::activity`; full under the liquid), pace
   over its value at `t_cat`, working roots those of its first roots on its kind's ground (Bewley 1997). Seeds under the
   liquid past their reach wait.
@@ -1802,9 +1806,9 @@ never read a kind.
   stands on (`cover::place`, `cover::footing`).
 - **Life** at `--life-year`: first the soil (nitrogen mineral), then the cover (`worldgen::life::KINDS`: kg per m² and
   genes, on each open land cell by its chance, each kind keyed by its own key). Without `--roster` the herb only
-  (`ONE`); with it the six rows (`ROSTER`): small fast herb, herb, big slow cover with walls (`TREE`), the same of wet
+  (`ONE`); with it the seven rows (`ROSTER`): small fast herb, herb, big slow cover with walls (`TREE`), the same of wet
   ground (`WET_TREE`), woody cover of dry ground holding 23 (`DRY_WOODY`), tall fast cover with a large seed share holding
-  24 (`TALL_FAST`). `--spray` rounds of mutation (`Seeding`); `FIXERS` of the cells carry the fixing gene at `FIX_GENE`
+  24 (`TALL_FAST`), and the cover of wet ground with the tree's frost gene (`HARDY_WET_TREE`). `--spray` rounds of mutation (`Seeding`); `FIXERS` of the cells carry the fixing gene at `FIX_GENE`
   (`--fixers`).
 - **Takers**, only with `--fauna-year` (none by default, none on the page): the seven `worldgen::life::TAKER_KINDS`.
   The five that take no prey (30 g, 3 kg, 60 kg and 400 kg kinds that keep a mammal's heat, and a 2 kg kind that keeps

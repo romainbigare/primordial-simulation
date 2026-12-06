@@ -338,6 +338,8 @@ fn kind_key(at: vec2f, slot: i32, own: f32) -> f32 {
 
 // A kind's form and how surely it is drawn share one number: form + this x sure (canopy.ts `SURE_PACK`).
 const SURE_PACK = 0.5;
+// A kind's shedding in steps of `SHED_STEPS` (a whole number) plus `TENDER_PACK` x its tenderness to frost (canopy.ts).
+const SHED_STEPS = 8.0; const TENDER_PACK = 0.99;
 // How closed a kind's crown is and the share of its leaves left share one number: the leaves left in steps of
 // 1 / `LEFT_STEPS` + how closed (canopy.ts `LEFT_STEPS`).
 const LEFT_STEPS = 100.0;
@@ -346,7 +348,7 @@ const LEFT_STEPS = 100.0;
 // its own random numbers `r` (its hue's and tone's draws, its lean's direction, its lean) and its colour's draw
 // `tint` (`tint_draw`); no taller than `up` m north of its foot lets it stand (the rows looked at, textures.ts
 // `ROWS_MOST`); no wider than its lattice's reach each way.
-fn plant_of(l: i32, sq: vec2i, t: i32, z: f32, c: vec2f, size: f32, r: vec3f, tint: f32, up: f32, wades: f32) -> Plant {
+fn plant_of(l: i32, sq: vec2i, t: i32, z: f32, c: vec2f, size: f32, r: vec3f, tint: f32, up: f32, wades: f32, salt: f32) -> Plant {
   let form = kind(form_plane(t), sq);
   // Its leaves left this season, and how closed its crown is in leaf.
   let left = floor(form.x) / LEFT_STEPS;
@@ -372,14 +374,15 @@ fn plant_of(l: i32, sq: vec2i, t: i32, z: f32, c: vec2f, size: f32, r: vec3f, ti
   // tender to frost it is, for the drawing's choice of plant and its foot.
   let dry = max(form.z, 0.0);
   let wet = max(-form.z, 0.0);
-  let tender = form.w;
+  let tender = fract(form.w) / TENDER_PACK;
+  let sheds = floor(form.w) / SHED_STEPS;
   let side = cover.grid[l].z;
   let reach = cover.reach[l].x * side;
   let width = along(kind(width_plane(l, t), sq), z, held) * grow;
   let tall = min(height, up / STAND);
   let lean = LEAN * r.z * vec2f(cos(2.0 * PI * r.y), sin(2.0 * PI * r.y));
   let rgb = vary(mix(first.rgb, to.rgb, tint), fract(r.yz * 13.0));
-  return Plant(c, min(width, 2.0 * reach), tall, closed, rgb, first.w, own, design, shape.x, shape.y, lean, reach, dry, tender, left, wet, wades);
+  return Plant(c, min(width, 2.0 * reach), tall, closed, rgb, first.w, own, design, shape.x, shape.y, lean, reach, dry, tender, left, wet, wades, salt, sheds);
 }
 
 // What lattice l decides of the mark of its cell k (counted from its base, `cover.base`): its square, kind and place
@@ -672,7 +675,18 @@ fn mark_box(l: i32, q: Plant) -> f32 {
 fn mark_plant(l: i32, k: vec2f, sq: vec2i, t: i32, z: f32, tint: f32, wades: f32) -> Plant {
   let g = cover.grid[l];
   let id = cover.base[l].xy + vec2i(k);
-  return plant_of(l, sq, t, z, mark_foot(l, k), place(id, l).z, rand3(id, l + COVER_LATTICES), tint, (g.w + cover.reach[l].x) * g.z, wades);
+  let salt = select(0.0, sea_share(cover.corner.xy + mark_foot(l, k)), wades > 0.0);
+  return plant_of(l, sq, t, z, mark_foot(l, k), place(id, l).z, rand3(id, l + COVER_LATTICES), tint, (g.w + cover.reach[l].x) * g.z, wades, salt);
+}
+
+// How much of the four squares about `at` (m from the map's corner), blended, are sea (a sea's square: its air's fall
+// is marked negative in the table, web/src/land.ts), 0..1: a tree that wades stands in salt water there, in fresh
+// water elsewhere.
+fn sea_share(at: vec2f) -> f32 {
+  let cs = corners(at / land.map.x);
+  var share = 0.0;
+  for (var k = 0; k < 4; k++) { share += cs.w[k] * select(0.0, 1.0, cell(GROUND, cs.at[k]).z < 0.0); }
+  return share;
 }
 
 // A plant's colour lies between its kind's two (`plant_of`: a leaf turning in its season, `KindLook`) by its own draw
