@@ -38,7 +38,9 @@ const CROWN_DOME_PX = vec2f(4.0, 8.0);
 // crown a broad-leaved tree (island trees, oaks, horse chestnuts); a cone a spruce, hemlock or fir (young under
 // `CONE_YOUNG_M` m); a column a poplar; tiers a pine (young under `PINE_YOUNG_M` m); an umbrella a flat-topped tree or a
 // baobab, or, as dry as its kind is made for, a quiver or Joshua tree; lobes a willow, a black poplar or a fig; a palm
-// a palm (a kind strongly tender to frost with thick leaves: form.ts `FORM_SCORES`). A bush by
+// a palm (a kind strongly tender to frost with thick leaves: form.ts `FORM_SCORES`; young under `PALM_YOUNG_M` m: a
+// palm has no secondary growth, so it builds its full-width crown near the ground for years before its trunk rises,
+// Tomlinson 1990). A bush by
 // how dry its kind's ground (`BUSH_DRY`, over `BUSH_MIX`): leafy, middling, or a dry land's. A tree whose grown plants'
 // walls are under `SOFT_WOOD` of their dry mass (style.ts `BUSH_WOOD`, `grownWalls`, over `SOFT_MIX`) is a soft one: of
 // a kind as tender to frost as it is (form.ts `Form`, each plant by its own draw, `tender_draw`), a palm or a fern, as
@@ -54,7 +56,12 @@ const CROWN_DOME_PX = vec2f(4.0, 8.0);
 // desert fan palm: from memory).
 const SOFT_WOOD = 0.6; const SOFT_MIX = 0.1;
 const CONE_YOUNG_M = 9.0; const PINE_YOUNG_M = 12.0;
+// A palm is drawn as a young one (a wide crown on a short trunk) under this height, m: its crown is as wide as it will
+// be well before its trunk is as tall as it will be, which is of the order of the height of a grown palm's crown.
+const PALM_YOUNG_M = 10.0;
 const BUSH_DRY = vec2f(0.33, 0.66); const BUSH_MIX = 0.2;
+// The palm sprites of a palm h m tall: a grown palm's, or under `PALM_YOUNG_M` a young one's.
+fn palm_set(h: f32) -> vec2i { return select(vec2i(PALM_FROM, PALM_N), vec2i(PALM_YOUNG_FROM, PALM_YOUNG_N), h < PALM_YOUNG_M); }
 fn model_set(q: Plant) -> vec2i {
   let u = set_draw(q.r);
   if (q.design != TREE) {
@@ -63,12 +70,12 @@ fn model_set(q: Plant) -> vec2i {
     return vec2i(SHRUB_FROM, SHRUB_N);
   }
   if (under_edge(q.wood, SOFT_WOOD, SOFT_MIX, u) && q.tender > 1.0 - tender_draw(q.r)) {
-    return select(vec2i(PALM_FROM, PALM_N), vec2i(FERN_FROM, FERN_N), q.wet > 1.0 - u);
+    return select(palm_set(q.h), vec2i(FERN_FROM, FERN_N), q.wet > 1.0 - u);
   }
   if (q.wades > 0.0 && q.wet > 1.0 - u) {
     return select(vec2i(CYPRESS_FROM, CYPRESS_N), vec2i(MANGROVE_FROM, MANGROVE_N), q.tender > 1.0 - tender_draw(q.r));
   }
-  if (q.wades > 0.0 && q.dry > 1.0 - u && q.tender > 1.0 - tender_draw(q.r)) { return vec2i(PALM_FROM, PALM_N); }
+  if (q.wades > 0.0 && q.dry > 1.0 - u && q.tender > 1.0 - tender_draw(q.r)) { return palm_set(q.h); }
   // Of its trees the share `sure` stand in its form, each by its own draw, the rest round.
   let f = select(ROUND, i32(q.form + 0.5), q.sure > 1.0 - u);
   if (f == CONE) { return select(vec2i(CONIFER_FROM, CONIFER_N), vec2i(SPRUCE_YOUNG_FROM, SPRUCE_YOUNG_N), q.h < CONE_YOUNG_M); }
@@ -77,7 +84,7 @@ fn model_set(q: Plant) -> vec2i {
   // Of a broad crown's trees, the share as dry as its kind is made for are quiver trees, each by its own draw.
   if (f == UMBRELLA) { return select(vec2i(UMBRELLA_FROM, UMBRELLA_N), vec2i(QUIVER_FROM, QUIVER_N), q.dry > 1.0 - u); }
   if (f == LOBED) { return vec2i(LOBED_FROM, LOBED_N); }
-  if (f == PALM) { return vec2i(PALM_FROM, PALM_N); }
+  if (f == PALM) { return palm_set(q.h); }
   return vec2i(ROUND_FROM, ROUND_N);
 }
 
@@ -266,7 +273,7 @@ fn model_shadow(q: Plant, fit: ModelFit, p: vec2f, e: f32) -> f32 {
 // `Form.wet`), drawn as a flare at the trunk's foot (`flared_foot`); a palm's or a fern's none (soft stems grow no
 // buttresses), nor a swamp tree's (its sprite stands on its own feet).
 fn wide_feet(q: Plant, s: i32) -> f32 {
-  let own = in_set(s, PALM_FROM, PALM_N) || in_set(s, FERN_FROM, FERN_N) || in_set(s, CYPRESS_FROM, CYPRESS_N) || in_set(s, MANGROVE_FROM, MANGROVE_N);
+  let own = in_set(s, PALM_FROM, PALM_N) || in_set(s, PALM_YOUNG_FROM, PALM_YOUNG_N) || in_set(s, FERN_FROM, FERN_N) || in_set(s, CYPRESS_FROM, CYPRESS_N) || in_set(s, MANGROVE_FROM, MANGROVE_N);
   return select(0.0, q.wet, q.design == TREE && s < TREES && !own);
 }
 

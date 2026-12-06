@@ -306,6 +306,32 @@
     "leaf": 0.045
    },
    {
+    "model": "mediterranean_fan_palm_1",
+    "file": "sketchfab/093ea16cae024efa828b00b472061864/scene.glb",
+    "set": "PALM_YOUNG",
+    "leaf": 0.045
+   },
+   {
+    "model": "canary_island_date_palm_31",
+    "file": "sketchfab/622ffb9dc2904166a1b6f58de6cee854/scene.glb",
+    "leaf": 0.045
+   },
+   {
+    "model": "california_fan_palm_21",
+    "file": "sketchfab/5ced84f2ddce4902b75e379febddba05/scene.glb",
+    "leaf": 0.045
+   },
+   {
+    "model": "canary_island_date_palm_26",
+    "file": "sketchfab/4e7b4ac7b9e04b5fb2370abe683e8223/scene.glb",
+    "leaf": 0.045
+   },
+   {
+    "model": "california_fan_palm_11",
+    "file": "sketchfab/475bdeaeff984bc8a161ea81a1a33fe8/scene.glb",
+    "leaf": 0.045
+   },
+   {
     "model": "male_fern_20",
     "file": "sketchfab/9da5a089892d480fa3d2add186ce4f03/scene.gltf",
     "set": "FERN",

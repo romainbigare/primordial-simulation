@@ -4,7 +4,7 @@
 const HEIGHT_LAYERS = 5;
 // The runs of sprites with heights: the first sprite, how many, and the first of their heights.
 const HEIGHT_RUNS_N = 2;
-const HEIGHT_RUNS: array<vec3i, 2> = array<vec3i, 2>(vec3i(59, 4, 0), vec3i(124, 13, 4));
+const HEIGHT_RUNS: array<vec3i, 2> = array<vec3i, 2>(vec3i(64, 4, 0), vec3i(129, 13, 4));
 // The heights of sprite s (their number among the heights), -1 where it has none.
 fn heights_of(s: i32) -> i32 {
   for (var r = 0; r < HEIGHT_RUNS_N; r++) { let run = HEIGHT_RUNS[r]; if (s >= run.x && s < run.x + run.y) { return run.z + s - run.x; } }
