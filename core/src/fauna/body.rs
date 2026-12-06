@@ -210,11 +210,11 @@ pub fn field_activity(ph: &crate::Physics, m: f64, (pace, work): (f64, f64)) -> 
     ((1.0 - ph.feeding_heat) * ph.c_field * m.powf(ph.field_exp) * work - (ph.c_basal + ph.c_muscle) * m.powf(ph.upkeep_exp) * pace).max(0.0) / DAY
 }
 
-/// The walking speed of a taker of `m` kg living at its full pace of work, m/s: √(`walk_froude` g L), L = (m /
-/// `rho_body`)^(1/3) its length (Alexander and Jayes 1983).
+/// The walking speed of a taker of `m` kg living at its full pace of work, m/s: √(`walk_froude` g L), L its length
+/// (`length`; Alexander and Jayes 1983).
 pub fn walk_speed(w: &World, m: f64) -> f64 {
     let ph = &w.cfg.phys;
-    (ph.walk_froude * w.cfg.gravity * (m / ph.rho_body).cbrt()).sqrt()
+    (ph.walk_froude * w.cfg.gravity * length(ph, m)).sqrt()
 }
 
 /// The conductance from a body of surface `area` m² and coat conductance `coat` W/K to its ground at rest in a shell of
