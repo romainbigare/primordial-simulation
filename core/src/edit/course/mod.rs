@@ -97,10 +97,10 @@ pub(super) struct Start {
 /// (NaN: not yet), and its records so far as the flood's force reads them at the end (`Kept`, `World::press`): the most
 /// of depth squared times speed squared over its banks, m⁴/s², the way it ran then (a unit vector east and south) and
 /// the most of its speed squared, m²/s²; what its channel carries now, m³/s: the larger of the stream through it
-/// (`Field::through`) and what the water the laying keeps standing on the land drains through it (`drains`), the flow
-/// a shell swells its channel by (`flow::swollen`; at the course's end, at rest, the laid world's `flow::flood_channels`);
-/// the samples the laying would keep as flooded now (`keeps`: the flood's mark, `Counters::flood`); and the samples of the open liquid the course gave liquid to so far,
-/// with how much, m³ (`offshore`).
+/// (`Field::through`) and what the liquid the laying keeps standing on the land drains through it (`drains`), the flow
+/// a shell swells its channel by (`flow::swollen`; at the course's end the laid world's `flow::flood_channels`); the
+/// samples the laying would keep as flooded now (`keeps`: the flood's mark, `Counters::flood`); and the samples of the
+/// open liquid the course gave liquid to so far, with how much, m³ (`offshore`).
 #[derive(Clone, Debug, Default)]
 pub struct Frame {
     pub first: [usize; 2],
