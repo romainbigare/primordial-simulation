@@ -441,7 +441,7 @@ fn colour_on(p: Spot, g: Ground) -> Shaded {
       water = mix(standing_painted(BED_SHOWN * bed, seen, sea.g, sea.hidden, p.sea, o, p.load) + sea.sheen * SKY, FOAM_RGB, foam_share);
       if (p.mud > 0.0) { water = mix(water, flood_over_water(water, bed, p), p.mud); }
       // (A pool of a few centimetres on the land, of no lake's fetch, is turbid with the mud it stands on, as a puddle is.)
-      let pool = (1.0 - ease(POOL_DEEP_M.x, POOL_DEEP_M.y, p.depth)) * (1.0 - p.sea);
+      let pool = (1.0 - ease(POOL_DEEP_M.x, POOL_DEEP_M.y, p.depth)) * (1.0 - ease(POOL_FETCH_M.x, POOL_FETCH_M.y, p.fetch)) * (1.0 - p.sea);
       if (pool > 0.0) {
         let deep = lit_by(p.ground * (1.0 - WET_DARK) * MUDDY_WATER, lit);
         water = mix(water, seen_from(bed, p.depth, PUDDLE_RIPPLE * ripples(p.e), PUDDLE_ATTENUATION, deep, MAP_VIEW), pool);
@@ -538,10 +538,9 @@ const PUDDLE_WET_DARK = 0.4; const PUDDLE_ATTENUATION = vec3f(30.0, 26.0, 22.0);
 // `PUDDLE_RIPPLE` of their slope: the wind raises smaller waves over a fetch of metres (their height grows as the root
 // of the fetch: Shore Protection Manual 1984), but none lies flat; with neither, a pool drew as a flat brown blob.
 const PUDDLE_FILM_M = 0.03; const PUDDLE_RIPPLE = 0.5;
-// Standing liquid over the land is as turbid as a puddle where it is shallower than `POOL_DEEP_M.x`, and none from `.y`, m
-// (the wind stirs the mud of shallow water however wide it lies: a sheet a flood leaves over a plain is shallow over
-// hundreds of metres).
-const POOL_DEEP_M = vec2f(0.25, 0.8);
+// Standing liquid over the land is as turbid as a puddle where it is shallower than `POOL_DEEP_M.x`, and none from `.y`, m,
+// and where the lake beside it has a fetch shorter than `POOL_FETCH_M.x`, none from `.y`, m.
+const POOL_DEEP_M = vec2f(0.1, 0.3); const POOL_FETCH_M = vec2f(20.0, 80.0);
 // Turbid liquid that is shallower than `SHEET_FILM_M.x` m is the soaked mud it stands on, and open water from `.y`: a
 // thin sheet over uneven ground is an even dark wet, with its pools only in the hollows, never a mosaic of cells.
 const SHEET_FILM_M = vec2f(0.04, 0.22);
