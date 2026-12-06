@@ -1,4 +1,4 @@
-// How things are laid over a pixel one after another (cover.wgsl, animals.wgsl): the colour so far, premultiplied, and
+// How things are laid over a pixel one after another (cover.wgsl, members.wgsl): the colour so far, premultiplied, and
 // the shadows on it.
 // The ground's light at the foot of the mark being drawn as the screen shows it (mark.wgsl `Foot`.shade, style.wgsl
 // `dry_shade`), and the marks' shades laid on the pixel so far, premultiplied as their cover: the marks' colour on the

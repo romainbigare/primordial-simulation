@@ -114,7 +114,7 @@ fn cell(w: &World, d: &mut Chunk, (p, gut): (&Parts, &Gut), i: usize) {
         let grown = grow(w, (p, gut), (f, x, (&bodies[x], &bodies[FS + x])), &surplus, (&mut r, &mut b, &mut liquid));
         disperse(w, (f, x, i), (grown.matured, &grown.moved), &mut r);
         counts.takers_moved[0] += send(f, x, &hops[x], &grown, &mut r);
-        tidy(f, x, &sub(p), &mut b);
+        f.tidy(x, |q, m| b.dead[sub(p)[q]] += m);
         [x, FS + x].into_iter().for_each(|g| rounded(f, g, &mut counts.rounded[0]));
         if f.root[x] != NO_ROOT {
             f.net[x] += ((balance / f.living(&mm, x).max(1e-300)) as f32 - f.net[x]) / year;
@@ -197,26 +197,6 @@ fn settle(w: &World, (p, gut): (&Parts, &Gut), (f, g, b): (&mut Fauna, usize, &B
         left *= 1.0 - share.clamp(0.0, 1.0);
     }
     (by, kept)
-}
-
-/// The groups of slot `x` of `f` (its parts the substances `sub`) after its month: a group of no members gives its
-/// amounts to the slot's other group (matter built into newborns none of whom was drawn stays in their mother); a slot
-/// of no members is empty, and all it held goes to the remains (`Books::dead`).
-fn tidy(f: &mut Fauna, x: usize, sub: &[usize; NF], b: &mut Books<0>) {
-    for (from, to) in [(FS + x, x), (x, FS + x)] {
-        if f.n[from] <= 0.0 && f.n[to] > 0.0 {
-            for q in 0..NF {
-                (f.mol[to][q], f.mol[from][q]) = (f.mol[to][q] + f.mol[from][q], 0.0);
-            }
-        }
-    }
-    if f.members(x) <= 0.0 {
-        for g in [x, FS + x] {
-            (0..NF).for_each(|q| b.dead[sub[q]] += f.mol[g][q]);
-            (f.n[g], f.mol[g]) = (0.0, [0.0; NF]);
-        }
-        f.root[x] = NO_ROOT;
-    }
 }
 
 /// What rounding left below zero of group `x` of `f` is set to zero and counted in `rounded`, mol.

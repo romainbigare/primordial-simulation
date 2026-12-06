@@ -13,6 +13,8 @@ const DOWN = 35;
 // A sprite's content fills its cell but for `EDGE` of its side (`FOOT` texels below its foot: tex.wgsl `model_texel`),
 // and is rendered at `SUPER` times its cell's side and shrunk, so its edges are smooth.
 const EDGE = 1 / 64, FOOT = 2, SUPER = 2;
+// A dead animal lies rolled this many degrees about its long axis (`lie`).
+const LIE_DEG = 90;
 // A texel is leaf where its green stands this far over its red and blue (share of its sum; models.wgsl `LEAF_GREEN`).
 const LEAF_GREEN = [0.345, 0.39];
 // The light of the sky (a hemisphere, blue above and earth below) and of the sun from the north-west, 38 degrees up
@@ -59,8 +61,9 @@ function matte(m, tint) {
 }
 
 // Model `g` (`load`) set in the pose `p` ({ clip, t }: an animation's name and the share of its length; none: as it
-// comes, its skeleton at rest): its bones moved, so its skinned meshes can be baked where they stand (`meshesOf`).
-function posed(g, p) {
+// comes, its skeleton at rest; then `bones`: [{ bone, deg }], each bone whose name matches `bone` turned `deg` degrees more, see
+// `turned`): its bones moved, so its skinned meshes can be baked where they stand (`meshesOf`). `forward` is the way its nose points.
+function posed(g, p, forward) {
   g.mixer ??= new THREE.AnimationMixer(g.scene);
   g.mixer.stopAllAction();
   g.scene.traverse(o => { if (o.isSkinnedMesh) o.skeleton.pose(); });
@@ -71,7 +74,27 @@ function posed(g, p) {
     g.mixer.setTime(p.t * clip.duration);
   }
   g.scene.updateMatrixWorld(true);
+  for (const b of p?.bones ?? []) turned(g, b, forward);
   g.scene.traverse(o => { if (o.isSkinnedMesh) o.skeleton.update(); });
+}
+
+// The model's bones whose names match `b.bone`, in the order of the skeleton (parents first), each turned `b.deg` degrees about its
+// own joint on the line across the animal, so that what points forward turns down (a neck bent to the ground; a leg swung back
+// is a turn the same way, one swung forward the other).
+function turned(g, b, forward) {
+  const nose = new THREE.Vector3(...{ '+z': [0, 0, 1], '-z': [0, 0, -1], '+x': [1, 0, 0], '-x': [-1, 0, 0] }[forward || '+z']);
+  const across = new THREE.Vector3(0, 1, 0).cross(nose), turn = new THREE.Quaternion().setFromAxisAngle(across, THREE.MathUtils.degToRad(b.deg));
+  const re = new RegExp(b.bone), now = new THREE.Quaternion(), up = new THREE.Quaternion();
+  let n = 0;
+  g.scene.traverse(o => {
+    if (!o.isBone || !re.test(o.name)) return;
+    o.getWorldQuaternion(now);
+    o.parent.getWorldQuaternion(up);
+    o.quaternion.copy(up.invert().multiply(turn.clone().multiply(now)));
+    o.updateMatrixWorld(true);
+    n++;
+  });
+  if (!n) throw new Error(`no bone ${b.bone}`);
 }
 
 // A skinned mesh's geometry `geo` with its vertices where its bones now put them (`posed`), in the mesh's own space.
@@ -82,18 +105,19 @@ function skinned(o, geo) {
   return geo;
 }
 
-// The meshes of model `s.model` (its nodes `s.nodes`, else all), baked in place with their materials: both sides,
+// The meshes of model `s.model` (its nodes `s.nodes`, else all; not those whose material's name matches `s.leave`), baked in place with their materials: both sides,
 // cut-out leaves, matte; with `s.clump`, stood as a clump (`clumped`); with `s.pose` (an animal: `posed`), in that pose,
 // its skinned meshes baked as the bones put them.
 async function meshesOf(s) {
   const g = await load(s);
-  if (s.animal) posed(g, s.pose);
+  if (s.animal) posed(g, s.pose, s.forward);
   g.scene.updateMatrixWorld(true);
   const out = [];
   g.scene.traverse(o => {
     if (!o.isMesh) return;
     let n = o; while (n && g.node(n) === undefined) n = n.parent;
     if (s.nodes && !s.nodes.includes(n && g.node(n))) return;
+    if (s.leave && new RegExp(s.leave).test((Array.isArray(o.material) ? o.material[0] : o.material).name)) return;
     const geo = o.geometry.clone();
     if (o.isSkinnedMesh) skinned(o, geo);
     geo.applyMatrix4(o.matrixWorld);
@@ -102,7 +126,59 @@ async function meshesOf(s) {
     if (mats.length === 1) { out.push(new THREE.Mesh(geo, matte(mats[0], s.tint))); return; }
     for (const grp of geo.groups) out.push(new THREE.Mesh(groupOf(geo, grp), matte(mats[grp.materialIndex], s.tint)));
   });
+  if (s.pose?.inplace && s.middle) inPlace(out, s.middle);
+  if (s.pose?.bend) bent(out, s.pose.bend, s.forward);
+  if (s.animal && s.pose?.dead) lie(out, s.forward || '+z');
   return s.clump ? clumped(out, s.clump) : out;
+}
+
+// An animal's meshes `meshes` laid on its side (the dead pose): the standing body turned `LIE_DEG` degrees about the axis
+// along its nose (`forward`) through the middle of its box, so its back lies to one side, its legs stand out stiff and its
+// neck and head lie on the ground. Set down on the ground afterwards by `render` (its lowest point at the ground).
+function lie(meshes, forward) {
+  const box = new THREE.Box3();
+  meshes.forEach(m => { m.geometry.computeBoundingBox(); box.union(m.geometry.boundingBox); });
+  const c = box.getCenter(new THREE.Vector3());
+  const axis = /x$/.test(forward) ? new THREE.Vector3(1, 0, 0) : new THREE.Vector3(0, 0, 1);
+  const roll = new THREE.Matrix4().makeTranslation(c.x, c.y, c.z)
+    .multiply(new THREE.Matrix4().makeRotationAxis(axis, THREE.MathUtils.degToRad(LIE_DEG)))
+    .multiply(new THREE.Matrix4().makeTranslation(-c.x, -c.y, -c.z));
+  meshes.forEach(m => m.geometry.applyMatrix4(roll));
+}
+
+// Meshes `meshes` of an animal whose model has no skeleton, with the front of its body bent down about the line across it: the part
+// ahead of `bend.at` (the share of its length from the tail) and over `bend.low` (the share of its height; below it the legs and
+// the chest stay) turns `bend.deg` degrees about the point `bend.at` of its length and `bend.top` of its height, wholly from
+// `bend.span` of its length on, the neck bending between (the head is carried down with it).
+function bent(meshes, bend, forward) {
+  const nose = new THREE.Vector3(...{ '+z': [0, 0, 1], '-z': [0, 0, -1], '+x': [1, 0, 0], '-x': [-1, 0, 0] }[forward || '+z']);
+  const across = new THREE.Vector3(0, 1, 0).cross(nose), box = new THREE.Box3();
+  meshes.forEach(m => { m.geometry.computeBoundingBox(); box.union(m.geometry.boundingBox); });
+  const back = Math.min(box.min.dot(nose), box.max.dot(nose)), length = Math.abs(box.max.clone().sub(box.min).dot(nose)), height = box.max.y - box.min.y;
+  const pivot = nose.clone().multiplyScalar(back + bend.at * length).add(new THREE.Vector3(0, box.min.y + bend.top * height, 0));
+  const v = new THREE.Vector3(), r = new THREE.Vector3();
+  for (const m of meshes) {
+    const pos = m.geometry.attributes.position;
+    for (let i = 0; i < pos.count; i++) {
+      v.fromBufferAttribute(pos, i);
+      const ahead = (v.dot(nose) - back) / length, up = (v.y - box.min.y) / height;
+      const w = THREE.MathUtils.smoothstep(ahead, bend.at, bend.at + bend.span) * THREE.MathUtils.smoothstep(up, bend.low, bend.low + bend.ease);
+      if (w <= 0) continue;
+      r.copy(v).sub(pivot).applyAxisAngle(across, THREE.MathUtils.degToRad(bend.deg * w)).add(pivot);
+      pos.setXYZ(i, r.x, r.y, r.z);
+    }
+    pos.needsUpdate = true;
+    m.geometry.computeVertexNormals();
+  }
+}
+
+// Meshes `meshes` of a walking pose moved over the ground to stand about `middle` ({ x, z }), the middle of their own box:
+// a walk clip that carries its animal along (root motion) is baked as a walk on the spot.
+function inPlace(meshes, middle) {
+  const box = new THREE.Box3();
+  meshes.forEach(m => { m.geometry.computeBoundingBox(); box.union(m.geometry.boundingBox); });
+  const move = new THREE.Matrix4().makeTranslation(middle.x - (box.min.x + box.max.x) / 2, 0, middle.z - (box.min.z + box.max.z) / 2);
+  meshes.forEach(m => m.geometry.applyMatrix4(move));
 }
 
 // Meshes `one` (a stem) stood `clump.n` times about one foot: the first as it is, each other turned about the vertical,
@@ -337,28 +413,30 @@ window.strip = (list, side, per) => window.layers(Array.from({ length: Math.ceil
 
 // An animal `s` (animals.cjs: a model with `animal`, `pose`, `forward`): about its standing pose's box, its frame for every
 // pose of `poses` ({ clip, t } or null, the standing pose first): the middle of that box (`middle`), the radius of the
-// circle about it that holds the animal's feet in every pose (`radius`), its greatest height over the ground (`height`),
-// its length nose to rump standing (`length`), all in the model's units, and the share of a frame's height the middle
+// circle about it that holds the animal in every pose (`radius`), its greatest height over the ground in the poses it stands in (`height`),
+// its thickness lying dead (`dead`), its length nose to rump standing (`length`), all in the model's units, and the share of a frame's height the middle
 // of its feet stands over its bottom (`foot`: the sprites' foot).
 window.animalFrame = async (s, poses) => {
-  let middle = null, radius = 0, height = 0, length = 0;
+  let middle = null, radius = 0, height = 0, tall = 0, length = 0, dead = 0;
   const v = new THREE.Vector3();
   for (const [i, pose] of poses.entries()) {
-    const meshes = await meshesOf({ ...s, pose }), box = new THREE.Box3();
+    const meshes = await meshesOf({ ...s, pose, middle }), box = new THREE.Box3();
     meshes.forEach(m => { m.geometry.computeBoundingBox(); box.union(m.geometry.boundingBox); });
     if (i === 0) {
       middle = { x: (box.min.x + box.max.x) / 2, z: (box.min.z + box.max.z) / 2 };
       length = /x$/.test(s.forward || '+z') ? box.max.x - box.min.x : box.max.z - box.min.z;
     }
-    height = Math.max(height, box.max.y - box.min.y);
+    tall = Math.max(tall, box.max.y - box.min.y);
+    if (pose?.dead) dead = box.max.y - box.min.y;
+    else height = Math.max(height, box.max.y - box.min.y);
     for (const m of meshes) {
       const p = m.geometry.attributes.position;
       for (let k = 0; k < p.count; k++) { v.fromBufferAttribute(p, k); radius = Math.max(radius, Math.hypot(v.x - middle.x, v.z - middle.z)); }
     }
   }
-  const down = THREE.MathUtils.degToRad(DOWN), bottom = -radius * Math.sin(down), top = height * Math.cos(down) - bottom;
+  const down = THREE.MathUtils.degToRad(DOWN), bottom = -radius * Math.sin(down), top = tall * Math.cos(down) - bottom;
   const side = 1.03 * Math.max(2 * radius, top - bottom);
-  return { middle, radius, height, length, side, foot: 1 - 0.015 + bottom / side };
+  return { middle, radius, height, length, dead, side, foot: 1 - 0.015 + bottom / side };
 };
 // The cell of animal `s` (with `middle`, `frame`: `animalFrame`; `pose`, `turn`) `size` texels wide, kept; its index.
 window.animalCell = async (s, size) => {

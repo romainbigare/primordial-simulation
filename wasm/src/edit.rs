@@ -387,7 +387,7 @@ fn make_ground(l: &mut Live, edits: &[Edit], centres: &[[f64; 2]], radius: f64) 
 /// the stroke so far start that takes no time runs at once (`World::settle`: the samples built again, the liquid
 /// settled, what was heated burnt), the stroke going on: the page draws the world's own ground and fire as the shower
 /// falls. Returns, as JSON, whether each place was afloat (`afloat`), and of a settling the cells the flames reached and
-/// when, s after their strike (`burnt`), and the squares whose centre lies in one of them (`squares`), with the whole
+/// when, s after their strike (`burnt`), the takers the edits since the last settling killed (`slain`, as `settle`'s), and the squares whose centre lies in one of them (`squares`), with the whole
 /// preview and a frame (as `lake`); else the preview of the part the craters moved, as `shape`'s. It names no cells.
 fn impact(l: &mut Live, stamps: &[([f64; 2], f64)], radius: f64, now: bool) -> serde_json::Value {
     let wet: Vec<bool> = stamps.iter().map(|&(place, _)| afloat(&l.world, place)).collect();
@@ -410,7 +410,7 @@ fn impact(l: &mut Live, stamps: &[([f64; 2], f64)], radius: f64, now: bool) -> s
     let e = l.world.settle();
     l.follow();
     let reached: std::collections::BTreeSet<usize> = e.burnt.iter().map(|b| b.0 as usize).collect();
-    json!({"cells": [], "changed": done, "preview": "whole", "frame": true, "afloat": wet, "burnt": e.burnt, "squares": l.cells.squares_in(|i| reached.contains(&i))})
+    json!({"cells": [], "changed": done, "preview": "whole", "frame": true, "afloat": wet, "burnt": e.burnt, "slain": e.slain, "squares": l.cells.squares_in(|i| reached.contains(&i))})
 }
 
 /// Whether the place `at` (squares) lies under standing liquid deeper than `AFLOAT_M` (the terrain's sample under it,
@@ -518,7 +518,12 @@ pub extern "C" fn settled_relief() -> *const u8 {
 /// End the brush's stroke and run at once, with no time on the world's clock, what its edits start that takes no time
 /// (`World::settle`): the samples built again over the ground it shaped and the liquid settled over them (`ground`
 /// true: the page asks for the new version's relief), and the strikes burnt. Returns, as JSON, whether the ground was
-/// built again, each cell the flames reached and when, s after its strike (`burnt`: [cell, s] pairs), each cell a flood stands over and its depth, m (`flooded`: [cell, m] pairs), the squares whose
+/// built again, each cell the flames reached and when, s after its strike (`burnt`: [cell, s] pairs), each cell a flood stands over and its depth, m (`flooded`: [cell, m] pairs), the takers the edits
+/// and their flames killed since the last settling (`slain`: of each cell and group of takers one record, `{cell, group, root, members, cause, ashore}`:
+/// the group's number among a cell's `GROUPS` (its slot's adults from 0, its young from 8: slot = group mod 8), the starting kind
+/// of its slot, the members that died, a real count, the cause as a word ("broken": an impact or its blast, "flame", "drowned"), and
+/// the place in squares from the map's north-west corner [x, y] where the flood laid the bodies of the drowned, null for the
+/// others, whose bodies lie in their cell), the squares whose
 /// centre lies in one of those cells (`squares`), of its planting why it placed nothing (`unplanted`: "" where it placed
 /// some), of its rain why none fell (`unrained`: "NoLand" where all fell on open liquid; "" where some fell on land, or
 /// it had none), the ground it planted, m² (`planted`), and what its roots held last month (`roots`, a share, or null), whether

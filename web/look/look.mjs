@@ -9,6 +9,7 @@ import { maskShaders } from './mask.mjs';
 import { PASSES, costShaders, counts } from './cost.mjs';
 import { kinds, marks, persist } from './read.mjs';
 import { hunt } from './hunt.mjs';
+import { bodies } from './bodies.mjs';
 import { rolesShaders } from './roles.mjs';
 
 const SCENES = JSON.parse(readFileSync(new URL('./scenes.json', import.meta.url), 'utf8'));
@@ -292,7 +293,7 @@ async function anim(out) {
   }
 }
 
-/** The frames of a kill's film, the share of the month the film runs over (the scene lasts under it: herd_marks.wgsl `kill_times`) and
+/** The frames of a kill's film, the share of the month the film runs over (the scene lasts under it: herd_walks.wgsl `kill_times`) and
  * the months played to find kills at most. */
 /** The frames of a kill's film. */
 const KILL_FRAMES = 25;
@@ -308,8 +309,16 @@ async function kills(out) {
   say(`kills: ${secs(t0)}; ${out}`);
 }
 
-const COMMANDS = { kills, set, compare, shot, sheet: sheetCmd, years, cost, between, times: out => times(out), anim };
-if (!COMMANDS[cmd]) { say('usage: npm run look -- set|compare|shot|sheet|years|cost|between|times|anim|kills ... (web/look/README.md)'); process.exit(2); }
+/** `bodies OUT [--only meteor,fire,flood]`: the dead bodies of the takers that god tools kill, on the hunters world (bodies.mjs). */
+async function bodiesCmd(out) {
+  const t0 = Date.now(), world = SCENES.worlds.hunters, at = worlds('hunters', world, dates(world))[world.at], s = await start();
+  await bodies(s, at, { px, scale, out, say, ...(flags.only ? { names: flags.only.split(',') } : {}) });
+  await s.stop();
+  say(`bodies: ${secs(t0)}; ${out}`);
+}
+
+const COMMANDS = { kills, bodies: bodiesCmd, set, compare, shot, sheet: sheetCmd, years, cost, between, times: out => times(out), anim };
+if (!COMMANDS[cmd]) { say('usage: npm run look -- set|compare|shot|sheet|years|cost|between|times|anim|kills|bodies ... (web/look/README.md)'); process.exit(2); }
 // (npm runs the tool in web/: paths are read from where the command was typed, `INIT_CWD`.)
 const here = process.env.INIT_CWD ?? process.cwd();
 await COMMANDS[cmd](...words.map((w, i) => (cmd === 'sheet' && i === 1 ? w : resolve(here, w))));

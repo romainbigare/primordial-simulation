@@ -4,7 +4,7 @@
 
 use super::{Fauna, BODY, COAT, ENZYME, FS, KEEP, NF, REACH, REPAIR, STRENGTH};
 use crate::contract;
-use crate::life::{Parts, WET_TISSUE};
+use crate::life::Parts;
 use crate::math::dec;
 use crate::units::DAY;
 use crate::World;
@@ -93,8 +93,8 @@ pub(super) fn body(w: &World, p: &Parts, f: &Fauna, (x, mm): (usize, &[f64; NF])
     if n <= 0.0 || f.mol[x][BODY] <= 0.0 {
         return Body::default();
     }
-    let m = f.mol[x][BODY] * mm[BODY] / (1.0 - WET_TISSUE) / n;
-    let len = (m / ph.rho_body).cbrt();
+    let m = f.member_mass(mm, x);
+    let len = length(ph, m);
     let (keep, rx) = (g[KEEP] as f64, &chem.reactions[p.burn]);
     let tb = keep.max(t);
     let pace = rx.relative_rate(tb, ph.t_cat);
@@ -104,9 +104,9 @@ pub(super) fn body(w: &World, p: &Parts, f: &Fauna, (x, mm): (usize, &[f64; NF])
     let strength = (g[STRENGTH] as f64).max(0.0);
     let rest = (m.powf(ph.upkeep_exp) * (ph.c_basal + ph.c_muscle + ph.c_strength * strength) / DAY * tissue + ph.c_capacity * dec(g[ENZYME]) * m * fuel) * k;
     let held = keep > t;
-    let work = rx.relative_rate(tb, WORK_T).min(1.0);
+    let work = work(rx, tb);
     let field = tissue * field_activity(ph, m, (pace, work));
-    let speed = (ph.walk_froude * w.cfg.gravity * len).sqrt() * work;
+    let speed = walk_speed(w, m) * work;
     let (area, busy) = (ph.meeh * m.powf(2.0 / 3.0), ph.busy * DAY);
     let coat = area / (ph.r_air + g[COAT] as f64 * ph.r_coat);
     let lying = gathered.min(speed * len * busy * remains);
@@ -184,6 +184,24 @@ impl Body {
     }
 }
 
+/// The length of a member of living mass `m` kg, m: its volume at `rho_body` is a cube of that side.
+pub fn length(ph: &crate::Physics, m: f64) -> f64 {
+    (m / ph.rho_body).cbrt()
+}
+
+/// The share of its work a body keeps at the temperature `tb` K: the pace of its burning (`rx`) there over that at
+/// `WORK_T`, at most 1 (a cold body runs and bites slower: Bennett 1990).
+fn work(rx: &crate::chem::Reaction, tb: f64) -> f64 {
+    rx.relative_rate(tb, WORK_T).min(1.0)
+}
+
+/// How fast a member of group `g` of `f` (living mass m, its parts' molar masses `mm`) flees, m/s, on ground at `t` K: a
+/// gallop, √(`run_froude` g L) (Alexander and Jayes 1983), at the share of its work its body keeps (`work`).
+pub fn flight(w: &World, p: &Parts, f: &Fauna, (g, mm): (usize, &[f64; NF]), t: f64) -> f64 {
+    let (ph, tb) = (&w.cfg.phys, (f.genes[g % FS][KEEP] as f64).max(t));
+    (ph.run_froude * w.cfg.gravity * length(ph, f.member_mass(mm, g))).sqrt() * work(&w.chem.reactions[p.burn], tb)
+}
+
 /// The share of a mammal's tissue burning that the tissue of a body whose `KEEP` gene is `keep` K burns at the same
 /// temperature: `c_ecto` for a body that keeps no more than `t_cat`, 1 for one that keeps `WORK_T` or more, between them
 /// by the heat it keeps above `t_cat` (a rule of the model: the tissue's leak and its organs follow the heat the body
@@ -202,6 +220,13 @@ pub fn tissue(ph: &crate::Physics, keep: f64) -> f64 {
 /// its gut and its repair (genes) come on top of it, not out of it.
 pub fn field_activity(ph: &crate::Physics, m: f64, (pace, work): (f64, f64)) -> f64 {
     ((1.0 - ph.feeding_heat) * ph.c_field * m.powf(ph.field_exp) * work - (ph.c_basal + ph.c_muscle) * m.powf(ph.upkeep_exp) * pace).max(0.0) / DAY
+}
+
+/// The walking speed of a taker of `m` kg living at its full pace of work, m/s: √(`walk_froude` g L), L = (m /
+/// `rho_body`)^(1/3) its length (Alexander and Jayes 1983).
+pub fn walk_speed(w: &World, m: f64) -> f64 {
+    let ph = &w.cfg.phys;
+    (ph.walk_froude * w.cfg.gravity * length(ph, m)).sqrt()
 }
 
 /// The conductance from a body of surface `area` m² and coat conductance `coat` W/K to its ground at rest in a shell of

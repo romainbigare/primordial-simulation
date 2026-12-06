@@ -175,6 +175,8 @@ export class MapView {
   pick = -1;
   /** Whether the squares under the pointer and picked are shown and a tap picks one (the Look card is open). */
   looking = false;
+  /** Asked where a tap lands (css px of the map): true if something over the map took it, so the tap picks no square. */
+  tapped: ((x: number, y: number) => boolean) | null = null;
   /** The GPU once it is open (null: none yet, or the browser has none). */
   private gpu: HeldGpu | null = null;
   readonly ready: Promise<HeldGpu | null>;
@@ -392,7 +394,9 @@ export class MapView {
       // (A finger that went up before it painted taps: a stroke at its place, unless it was cancelled.)
       if (e.pointerId === touch?.id) { if (e.type === 'pointerup') touchPaints(); else { clearTimeout(touch.timer); touch = null; return; } }
       if (e.pointerId === painter) return stopPainting();
-      if (this.gesture.size === 1 && this.gesture.moved < TAP_PX && e.type === 'pointerup' && this.looking && !this.paint?.on()) { this.pick = this.cellAt(e.offsetX, e.offsetY); this.onPick(this.pick); this.redraw(); }
+      const taps = this.gesture.size === 1 && this.gesture.moved < TAP_PX && e.type === 'pointerup' && !this.paint?.on();
+      if (taps && this.tapped?.(e.offsetX, e.offsetY)) { this.gesture.up(e.pointerId); this.redraw(); return; }
+      if (taps && this.looking) { this.pick = this.cellAt(e.offsetX, e.offsetY); this.onPick(this.pick); this.redraw(); }
       this.gesture.up(e.pointerId);
       this.redraw();
     };

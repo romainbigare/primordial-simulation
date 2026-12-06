@@ -79,7 +79,7 @@ impl Clone for Life {
 /// (`contract::wet_grounds`) and, where takers live, who walk them, the ways to liquid (`contract::ways_to_liquid`) and
 /// what they see of the cells round them (`fauna::sense`; none else); the month of each cell's life, one task per chunk on the pool;
 /// then the flames in what it left on the ground (`flame::month`); the cover's seeds land (`cover::landed`), and what
-/// the takers sent (`fauna::land`). The kills of the month are counted anew (`Counters::taker_kills`).
+/// the takers sent (`fauna::land`). The kills of the month are counted anew (`Counters::taker_kills`, `Counters::taker_slain`).
 pub fn month(w: &mut World) {
     crate::contract::wet_grounds(w);
     if w.life.cells.iter().any(|c| c.fauna.any()) {
@@ -91,6 +91,7 @@ pub fn month(w: &mut World) {
     }
     let load = w.life.cells.iter().filter(|c| c.cover.any() || c.fauna.any()).count();
     w.counts.taker_kills.clear();
+    w.counts.taker_slain.clear();
     run(w, load, |w, d| {
         crate::cover::step(w, d);
         crate::fauna::step(w, d);

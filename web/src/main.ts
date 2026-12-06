@@ -10,6 +10,7 @@ import { GroundTiles, GroundOf } from './ground';
 import { Land } from './land';
 import { CoverSlots, THINGS_PX } from './slots';
 import { Vegetation } from './vegetation';
+import { Bodies } from './bodies';
 import { Creatures } from './creatures';
 import { HerdMarks } from './herd-badges';
 import { AnimalsPanel } from './animals-panel';
@@ -125,13 +126,16 @@ const creatures = new Creatures();
 /** The herds marked over the map by hand (badges, rings, trails). */
 const herdMarks = new HerdMarks();
 const flames = new Flames(fire);
+/** The bodies of the takers that god mode killed. */
+const bodies = new Bodies(creatures, fire);
 map.layer = vegetation;
-map.live.layers = [creatures, flames];
+map.live.layers = [creatures, bodies, flames];
 /** God mode: the tools that edit the live world (live world only), shown while the god button is pressed. */
 const front = new FireFront(fire);
 const god = new God({
   holdBox: $('god-hold'), panel: $('god-panel'), redraw: () => map.redraw(), squareM: () => world?.meta.cell_m ?? 1,
   picked: () => { if (playing) togglePlay(); }, close: () => setGod(false), burnt: (b, strike, lit, hot) => front.burnt(b, strike, lit, hot),
+  slain: (records, stroke) => bodies.slain(records, stroke), struck: (at, craterM) => bodies.struck(at, craterM), undid: stroke => bodies.undo(stroke),
   aim: () => (PHONE.matches && world ? map.sightAt() : null),
   ground: () => [live?.version ?? 0, land?.told ?? 0], burning: () => fire.playing(),
   stroked: (began, at, tool, radiusM) => debug.event(began ? 'stroke-start' : 'stroke-end', { sq: at.map(v => Math.round(v * 100) / 100), tool, radius_m: radiusM }),
@@ -348,7 +352,7 @@ function repaint(): void {
   if (land && live) land.tiles.rebuild(live.takeRelief(), !playing);
   if (layer || !live || !fire.playing()) vegetation.set(!layer && live ? w : null, live?.table ?? null);
   creatures.set(!layer && live ? w : null, live?.takers ?? null);
-  const herdCells = herdMarks.set(!layer && live ? w : null, live?.takers ?? null, wet.wet);
+  const herdCells = herdMarks.set(!layer && live ? w : null, live?.takers ?? null, wet.wet, land?.tiles ?? null);
   if (herdCells) animalsPanel.set(w, herdCells);
   fire.set(land && live ? w : null);
   map.setLook(look);
@@ -465,6 +469,7 @@ const animalsPanel = new AnimalsPanel($('panel-animals'), herdMarks, (x, y, wide
   const across = Math.min(mapBox.clientWidth, bottom) * FIND_SHARE;
   map.lookAt(x / cellM, y / cellM, (cellM * across) / wide, mapBox.clientWidth / 2, bottom / 2);
 }, () => map.redraw());
+map.tapped = (x, y) => { const d = herdMarks.herdUnder(x, y); if (d) animalsPanel.lookAtHerd(d); return d !== null; };
 animalsPanel.centre = () => { const [x, y] = map.sightAt(), m = world?.meta.cell_m ?? 1; return [x * m, y * m]; };
 const speed = new Speed($('speed-btn'), $('panel-speed'), s => { live?.rate(s); between.retime(1000 / s, playing); debug.event('speed', { months_per_s: s }); });
 watchCovered([$('bar'), $('year'), $('god-hold'), $('god-panel'), $('inspect-card'), $('timebar')], edges => map.setCovered(edges));
@@ -513,7 +518,7 @@ async function startLive(from: ArrayBuffer | null): Promise<void> {
   world = null; savesAsked = [];
   const l = live = new Live($('worker-src').textContent ?? '', wasm, {
     ready: () => (from ? openSaved(from) : newWorld()),
-    world: w => { world = w; land = vegetation.land = creatures.land = flames.land = landOf(w); map.setLand(land); thingsKey = ''; slots.set(null); god.reset(); god.forgetUndo(); setup(w); land?.tiles.view(map.view()); showStats(l.stats); debug.newWorld(); },
+    world: w => { world = w; bodies.clear(); land = vegetation.land = creatures.land = flames.land = landOf(w); map.setLand(land); thingsKey = ''; slots.set(null); god.reset(); god.forgetUndo(); setup(w); land?.tiles.view(map.view()); showStats(l.stats); debug.newWorld(); },
     things: data => { if (live === l && world) slots.set(data); },
     frame: (stats, changed, edited) => {
       if (live !== l) return;
@@ -562,6 +567,7 @@ function landOf(w: World): Land | null {
   const ground: GroundOf = saved ? { saved } : { seed: m.seed, size: m.w, band: [m.lat_south, m.lat_north], drawn: m.shape === 'Drawn' };
   const tiles = new GroundTiles($('tiles-src').textContent ?? '', coreWasm.slice(0), ground, { w: m.w, h: m.h, cell_m: m.cell_m, square_depth: m.square_depth }, m.tiles, live?.version ?? 0, shown => {
     if (shown) map.invalidate();
+    herdMarks.retile(() => map.redraw());
     land?.tell(live);
     groundBusy();
     if (live) showStats(live.stats);
