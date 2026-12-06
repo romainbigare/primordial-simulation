@@ -331,6 +331,26 @@ var<private> across_share: vec2f = vec2f(0.0);
 // way), the edge's patches fingering it into the cells' meeting band, so it meets no cell's edge along a line. Where
 // no cell holds a patch (the field has no patch's layers) no noise is read: the square the point lies in, none of its
 // neighbours'. With `cells` the shares of the cells across are found everywhere (as a mark's foot reads them).
+// Any level above this is a flood patch's (tape/src/stands.rs `NOT_LOW_M`, -1e4, none), and how far a point lies inside
+// or outside its level's contour is held to `LOW_REACH_M` m (a flat shore's contour lies kilometres off).
+const NOT_LOW_LEAST_M = -9000.0; const LOW_REACH_M = 400.0; const LOW_SLOPE_LEAST = 0.02;
+// How far under the contour of level `level` a point on ground `g` (height, slope east and south) lies, in squares of
+// `side` m: its height under the level over the ground's slope.
+fn low_inside(level: f32, g: vec3f, side: f32) -> f32 {
+  return clamp((level - g.x) / max(length(g.yz), LOW_SLOPE_LEAST), -LOW_REACH_M, LOW_REACH_M) / side;
+}
+// How far inside a patch a point lies, in squares: `reach` inside its reach and, of a flood's (`low`), `under` its level's
+// contour too (`low_inside`), the lesser.
+fn held(reach: f32, under: f32, low: bool) -> f32 {
+  return select(reach, min(reach, under), low);
+}
+// Whether the cell of square `c` (held on the map) is the sea's (land.wgsl `state_on`: its air's fall marked under
+// none), holds no cover, or holds a flood patch (`NOT_LOW_LEAST_M`).
+fn drowned_or_dry(c: vec2i) -> bool {
+  let at = clamp(c, vec2i(0), vec2i(land.map.yz) - 1);
+  let b = textureLoad(cover_field_tex, at, PLACES_LAYER + 1, 0);
+  return cell(GROUND, at).z < 0.0 || textureLoad(cover_field_tex, at, LAND_LAYER, 0).x <= 0.0 || b.z > NOT_LOW_LEAST_M || b.w > NOT_LOW_LEAST_M;
+}
 struct PatchAt { cell: vec2i, which: i32, share: f32, step: vec2i, across: vec2f, second: f32, near: f32 }
 fn patch_of(at: vec2f, e: f32, cells: bool) -> PatchAt {
   let side = land.map.x;
@@ -360,16 +380,24 @@ fn patch_of(at: vec2f, e: f32, cells: bool) -> PatchAt {
   if (a.z <= 0.0) { return out; }
   let b = textureLoad(cover_field_tex, q, PLACES_LAYER + 1, 0);
   // How far inside each patch's reach the point lies, m, and the second's share of the two where they meet
-  // (`PATCH_MEET_M`); the patch that takes the more of the point is its own (`which`), the other its `second`: each
-  // a circle about its point.
-  var inside = a.z - length(o - a.xy);
+  // (`PATCH_MEET_M`); the patch that takes the more of the point is its own (`which`), the other its `second`.
+  // Each holds the points within its reach of its point; a flood's (its level in `b.z` or `b.w`, tape `NOT_LOW_M` where
+  // none) only those whose ground lies under its level too, as the core lays it (`inside::patch_ground`): how far inside
+  // it a point lies is the lesser of how far inside its reach and how far under its level's contour, along the ground's
+  // slope (`low_inside`), in squares.
+  let low1 = b.z > NOT_LOW_LEAST_M;
+  let low2 = b.w > NOT_LOW_LEAST_M && b.y > 0.0;
+  var ground = vec3f(0.0);
+  if (low1 || low2) { ground = tile_height_at(at); }
+  let under = vec2f(low_inside(b.z, ground, side), low_inside(b.w, ground, side));
+  var inside = held(a.z - length(o - a.xy), under.x, low1);
   var t = 0.0;
   if (b.y > 0.0) {
-    let deep = b.y - length(o - vec2f(a.w, b.x));
+    let deep = held(b.y - length(o - vec2f(a.w, b.x)), under.y, low2);
     // (Where the two are equally deep is found on the ground unwarped: the warp's fine noise folds the line between
     // two patches so tightly that the zone about it would shrink to a few metres.)
     let plain = at / side - vec2f(q);
-    let between = (b.y - length(plain - vec2f(a.w, b.x))) - (a.z - length(plain - a.xy));
+    let between = held(b.y - length(plain - vec2f(a.w, b.x)), under.y, low2) - held(a.z - length(plain - a.xy), under.x, low1);
     t = meet(at, e, between * side, PATCH_MEET_M, PATCH_MEET_SOFT, 0.0, 0.0, PATCH_FINGER_M, PATCH_NOISE + 3);
     out.near = 1.0 - abs(2.0 * t - 1.0);
     if (t > 0.0 && t < 1.0) {
@@ -379,6 +407,12 @@ fn patch_of(at: vec2f, e: f32, cells: bool) -> PatchAt {
     inside = max(inside, deep);
   }
   if (inside * side <= -2.0 * PATCH_EDGE_M) { return out; }
+  // (A point under a flood patch's level is its own cell's along an axis whose cell across holds no land, or a flood
+  // patch of its own: the drowned ground runs on to the shore and across the cells' edge, as the core lays it
+  // (`inside::patch_ground`), and does not thin out to the cell across's living rest.)
+  if ((low1 || low2) && inside > 0.0) {
+    out.across *= vec2f(select(1.0, 0.0, drowned_or_dry(q + vec2i(out.step.x, 0))), select(1.0, 0.0, drowned_or_dry(q + vec2i(0, out.step.y))));
+  }
   out.which = select(1, 2, t > 0.5);
   let own = clamp(1.0 - 2.0 * out.across, vec2f(0.0), vec2f(1.0));
   let both = meet(at, e, inside * side, PATCH_EDGE_M, 1.0, 0.0, 0.0, 2.0 * PATCH_EDGE_M, PATCH_NOISE) * own.x * own.y;

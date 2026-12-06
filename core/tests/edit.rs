@@ -832,10 +832,11 @@ fn tall(w: &World, i: usize) -> (f64, f64) {
     out
 }
 
-/// A flow `h` m deep running `u` m/s east over all the land of cell `i` of `w` (`Flow`).
+/// A flow `h` m deep over the highest ground of cell `i` of `w`, running `u` m/s east over all its land (`Flow`).
 fn flow_over(w: &World, i: usize, (h, u): (f64, f64)) -> pcore::edit::Flow {
     let [x0, y0, x1, y1] = w.map.bounds(i);
-    pcore::edit::Flow { area: pcore::contract::land(w, i), place: [(x0 + x1) / 2.0, (y0 + y1) / 2.0], push: h * h * u * u, lean: [1.0, 0.0], rush: u * u }
+    let top = w.map.leaves()[i].split(pcore::space::terrain::SAMPLE_DEPTH).map(|f| w.terrain_samples().h[w.terrain_samples().index(&f)]).fold(f64::MIN, f64::max);
+    pcore::edit::Flow { area: pcore::contract::land(w, i), place: [(x0 + x1) / 2.0, (y0 + y1) / 2.0], push: h * h * u * u, lean: [1.0, 0.0], rush: u * u, level: top + h }
 }
 
 /// The density of the key liquid, kg/m³.
@@ -1059,7 +1060,7 @@ fn a_flood_patch_left_no_land_holds_none() {
     worldgen::life::soil(&mut w, &worldgen::chemistry0().1.soil);
     let i = inland(&w);
     worldgen::testkit::cover(&mut w, i, 30.0);
-    let foot = Some(pcore::cover::Footprint::Flood(centre_of(&w, floor_of(&w, i)).map(|v| v as f32)));
+    let foot = Some(pcore::cover::Footprint::Flood { at: centre_of(&w, floor_of(&w, i)).map(|v| v as f32), level: 1e4, reach: 1e6 });
     assert!(w.drown(i, 0.9999, foot).is_some() && w.drown(i, 0.0001, foot).is_some());
     let (g, c) = (pcore::inside::patch_ground(&w, i), w.life.cover(i));
     let last = c.patch_count() - 1;
@@ -1145,7 +1146,7 @@ fn a_floods_dead_lie_on_the_ground_it_flooded() {
     let mut cells = 0;
     for i in 0..w.mesh.cells().n() {
         let c = w.life.cover(i);
-        let Some(k) = (1..c.patch_count()).find(|&k| matches!(c.patches[k].foot, Some(pcore::cover::Footprint::Flood(_)))) else { continue };
+        let Some(k) = (1..c.patch_count()).find(|&k| matches!(c.patches[k].foot, Some(pcore::cover::Footprint::Flood { .. }))) else { continue };
         let g = pcore::inside::patch_ground(&w, i);
         let leaves: Vec<usize> = w.map.leaves()[i].split(pcore::space::terrain::SAMPLE_DEPTH).map(|f| s.index(&f)).collect();
         let share = |of: &dyn Fn(usize) -> bool| (0..leaves.len()).filter(|&p| of(p) && flooded.contains(&leaves[p])).count() as f64 / (0..leaves.len()).filter(|&p| of(p)).count().max(1) as f64;
@@ -1154,6 +1155,31 @@ fn a_floods_dead_lie_on_the_ground_it_flooded() {
         cells += 1;
     }
     assert!(cells > 0, "the deluge drowned no plants");
+}
+
+/// The dead of a flood lie on the ground under the level it stood to (`Footprint::Flood`, `inside::patch_ground`): of
+/// each cell a surge killed plants on, the patch of its dead holds only ground under its level, and the cell's ground
+/// over that level, a hill it left dry, stays in the patches that live.
+#[test]
+fn a_floods_dead_lie_under_its_level_and_a_dry_hill_keeps_its_plants() {
+    let mut w = planted();
+    let e = coast_surge(&w);
+    assert_eq!(w.edit(&[e]), [true]);
+    let s = w.terrain_samples();
+    let (mut cells, mut hills) = (0, 0);
+    for i in 0..w.mesh.cells().n() {
+        let c = w.life.cover(i);
+        let g = pcore::inside::patch_ground(&w, i);
+        let ks: Vec<usize> = w.map.leaves()[i].split(pcore::space::terrain::SAMPLE_DEPTH).map(|f| s.index(&f)).collect();
+        for k in (1..c.patch_count()).filter(|&k| matches!(c.patches[k].foot, Some(pcore::cover::Footprint::Flood { .. }))) {
+            let level = g.level[k].expect("a flood's patch holds ground under its level");
+            let over = |p: usize| s.h[ks[p]] >= level;
+            assert!((0..ks.len()).all(|p| g.of[p] as usize != k || !over(p)), "cell {i}: the flood's dead lie on ground over its level {level} m");
+            cells += 1;
+            hills += (0..ks.len()).any(|p| over(p) && g.of[p] == 0) as usize;
+        }
+    }
+    assert!(cells > 0 && hills > 0, "of {cells} cells a flood killed plants on, {hills} hold ground over its level that lives");
 }
 
 /// A closed hollow keeps the liquid a flood leaves in it (`World::flood`): a deluge that falls on a crater (an impact

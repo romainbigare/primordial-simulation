@@ -33,6 +33,19 @@ fn broken(c: &Cover, fall: &Fall, x: usize, breaks: &dyn Fn(f64, f64, f64) -> f6
     })
 }
 
+impl Cover {
+    /// Of each group of each slot whose plants stand taller than `Physics::surface_m` (those a flow breaks, `broken`),
+    /// the width of their main stem and their height, m, and the walls of one, kg; the walls of density `rho` kg/m³.
+    pub fn tall_stems(&self, ph: &Physics, mm: &[f64; NP], rho: f64) -> Vec<[f64; 3]> {
+        let mut out = Vec::new();
+        for x in self.held() {
+            let s = self.sizes(ph, mm, x);
+            out.extend((0..s.held).map(|g| [s.stem(ph, rho, g), s.height(ph, rho, g), s.mass[g] * s.walls[g]]).filter(|v| v[1] > ph.surface_m));
+        }
+        out
+    }
+}
+
 /// The plants of slot `x` of cover `c` whose stems break die (`broken`, `Cover::die_by`): their soft tissue, the fuel
 /// in it by their share of the built cover and the walls of their leaves go to `fall.dead`; of their stems the share
 /// `fall.stand` lies felled on the slot's patch along `fall.way` (`Patch::stand_dead`), the rest goes to `fall.dead`.
@@ -68,15 +81,16 @@ impl World {
     /// a stem of that width and height, m, holding those walls, kg, harder than it bears (`stand::bears`); lower plants
     /// bend under the flow. The ground where the stems of any group broke, the largest of those shares, becomes a new
     /// patch of each patch (`patches::open_event`, as an event's: the patch whole where that is all of it, `hit`; spread
-    /// over it under `EVENT_LEAST`), which takes that share of the plants of each of its slots and lies nearest the
-    /// point `foot` (squares; `Footprint::Near`). On it the plants of each group whose stems broke there die above the
+    /// over it under `EVENT_LEAST`), which takes that share of the plants of each of its slots and lies on the ground
+    /// `foot` (`Footprint`). On it the plants of each group whose stems broke there die above the
     /// ground (`snap`): of their stems the share `Config::edit_stand` lies felled along `way` (a unit vector east and
     /// south, the way the flow ran; `Patch::lie`), as the trees a tsunami broke lie pointing inland or seaward (Tanaka
     /// and others 2007), the rest breaks up as remains with their soft tissue, booked as the cover's deaths (`DIED`) and
     /// counted as `BROKEN`. Returns what lies dead on the cell's ground, mol of each substance (none: nothing broke).
-    pub fn break_stems(&mut self, i: usize, breaks: &dyn Fn(f64, f64, f64) -> f64, foot: [f64; 2], way: [f64; 2]) -> Option<Vec<(usize, f64)>> {
+    pub fn break_stems(&mut self, i: usize, breaks: &dyn Fn(f64, f64, f64) -> f64, foot: Footprint, way: [f64; 2]) -> Option<Vec<(usize, f64)>> {
         let p = Parts::of(&self.chem)?;
-        let point = self.sample_in(i, foot) as u32;
+        let (Footprint::Near(at) | Footprint::Flood { at, .. }) = foot;
+        let point = self.sample_in(i, at.map(f64::from)) as u32;
         let (chem, cfg) = (&self.chem, &self.cfg);
         let mut fall = Fall { ph: &cfg.phys, mm: p.mm(chem), rho: chem.subs[p.sub[WALL]].density[0], stand: cfg.edit_stand, way, dead: [0.0; NP], felled: 0.0 };
         let c = &mut self.life.cells[i].cover;
@@ -94,7 +108,7 @@ impl World {
             let (slots, scale) = match opened {
                 Some((into, slots)) => {
                     if into >= n {
-                        c.patches[into].foot = Some(Footprint::Near(foot.map(|v| v as f32)));
+                        c.patches[into].foot = Some(foot);
                     }
                     joined |= into < n;
                     (slots, 1.0 / s)

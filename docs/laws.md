@@ -277,8 +277,8 @@ potential energy of where they lie, so the books close.
      its stem's walls. So a thin tree breaks where a thick one stands (Tanaka and others 2007: trees under about 0.1 m
      across broke in flows over 4 to 5 m deep, trees over 0.3 m mostly stood). Plants no taller than `surface_m` bend
      under the flow and stand again. Of each size group, the share of the cell's land where its stems broke dies
-     (`Cover::die_by`, `life::BROKEN`) on a new patch about the middle of the flows that broke them, by their force
-     (`Footprint::Near`); their stems lie felled along the way the flow ran at its strongest (`Patch::snag`,
+     (`Cover::die_by`, `life::BROKEN`) on a new patch on the ground the flows that broke a stem stood over
+     (`Footprint::Flood`, as the drowned in 3); their stems lie felled along the way the flow ran at its strongest (`Patch::snag`,
      `Patch::lie`), the rest of them is remains.
   3. **It drowns the plants** (`World::drown`), on the flooded samples that are land still once it scoured (4): the
      roots stood under the liquid for the time t₁ the course ran deeper than `edit_drown_m` over them, and then under
@@ -290,8 +290,9 @@ potential energy of where they lie, so the books close.
      plants taller than `surface_m` the share `edit_stand` stays standing dead on the new patch (`Patch::snag`, as a
      flame's dead walls do), the rest lies as remains, and the seeds lying on that ground are washed away. The standing
      walls stay in the cover, with their heat. The page draws them as bare grey trees (charred only where a burn killed
-     them, `burn_of`). The drowned take the land the flood ran over (`Footprint::Flood`: about the middle of the
-     drowned samples, by the land each drowned); the ground an earlier flood drowned (the share d of the land) lies
+     them, `burn_of`). The drowned take the land the flood ran over (`Footprint::Flood`, `inside::flood_foot`: the
+     cell's ground under the level the flood stood to over the drowned samples, their mean by the land each drowned,
+     within the distance that holds them of their middle; a hill it left dry is not of it); the ground an earlier flood drowned (the share d of the land) lies
      under this one first, so of a drowned share s only (s − d) / (1 − d) of the rest dies.
   4. **It scours and lays ground** (`World::scour`): a flooded sample of rank u is scoured by `edit_scour` × head ×
      (1 − u) m, no deeper than the loose ground of its cell (the flow scours where it runs fastest), and what was taken
@@ -1289,8 +1290,9 @@ place of a patch; for pictures a patch past the first takes its share of the cel
 the land: no liquid stands over them, `flow::dry_at`; `inside::patch_ground`) on the ground the edit that made it
 touched (`Patch::foot`): those nearest the centre of its brush (`Footprint::Near`,
 which may lie outside the cell, so the patch is the part of the cell the brush covered: a clearing, a burial under an
-impact's blanket, a blast, the stems a flood broke), or those nearest the middle of the land a flood drowned
-(`Footprint::Flood`, the same way); else those
+impact's blanket, a blast), or of a flood's dead (`Footprint::Flood`: its middle, level and reach) first those under
+the level it stood to within its reach, the nearest first, then where its share is larger the nearest of the rest, so
+the dead lie on the ground it stood over and a hill it left dry lives; else those
 nearest its sample (`Patch::at`). Where a patch joins another, the larger keeps its ground. **Known limit:** a cell
 under two brushes of one stroke takes the part nearest one of their centres.
 - **Once a year** (`patches::year`): patches age; alike ones fuse, the younger into the older (same starting kinds hold
