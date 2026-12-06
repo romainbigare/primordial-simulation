@@ -40,9 +40,10 @@ const FORM_SCORES: number[][] = [
   [0.2, -0.5, -3, 0, -1, 0],
   // Column: a hardy kind that puts much into seeds races upward as a pioneer, narrow.
   [-0.6, 0, -1, 0, 0, 1],
-  // Umbrella (a flat-topped tree of dry country, a quiver tree): a tender kind of dry ground spreads its crown flat over
-  // its own roots.
-  [-0.6, 0, 1, 0, 2, 0],
+  // Umbrella (a flat-topped tree of dry country, an acacia, a baobab): a tender kind of dry ground spreads its crown flat
+  // over its own roots, in the savannas of warm dry country (Scholes and Archer 1997). The constant is low enough that a
+  // kind a little dry and a little tender is round, high enough that a clearly dry, tender kind is not.
+  [-0.3, 0, 1, 0, 2, 0],
   // Tiered (a pine): thick long-lived leaves of a kind hardy to frost on dry ground, held in open layers over a tall
   // bare stem that pass light down (Horn 1971).
   [-0.5, -0.5, -3, -1, 2, 0],
@@ -55,8 +56,9 @@ const FORM_SCORES: number[][] = [
   // round's 1) takes a kind over round from a departure of about +1 and fully from +1.5; thick leaves add (thin x -0.3,
   // so +0.45 at 1.5 spans thick); a kind no more tender than +0.5 stays round or goes to a hardy form whatever its leaves;
   // wet ground costs a little (the moisture gene of an evolved tree is mostly over the middle, so a heavy cost would
-  // empty the humid lowlands of palms). A dry kind's tree is a palm only at water (models.wgsl `model_set`).
-  [-0.3, -0.3, 2, -0.1, 0, 0],
+  // empty the humid lowlands of palms), dry ground costs more (palms of dry country stand at water, the umbrella is the
+  // tender dry-ground tree). A dry kind's tree is a palm only at water (models.wgsl `model_set`).
+  [-0.3, -0.3, 2, -0.1, -1, 0],
 ];
 /** A form leading the next by this much of a score or more is drawn fully as itself. */
 const FORM_SURE = 0.5;

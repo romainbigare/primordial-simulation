@@ -5,10 +5,11 @@
 // and its walls' share; its own random numbers; its design (style.ts `DESIGN`); its form (form.ts `Form`) and how
 // surely; its lean (a share of its height, east and south); how far from its foot it may reach, m; how dry its kind's
 // ground and how tender to frost it is, 0..1 each (form.ts `Form`); the share of its leaves left this season; how
-// wet its kind's ground, 0..1; and how deep liquid stands over its foot, m (0: on land; mark.wgsl `decide`).
+// wet its kind's ground, 0..1; how deep liquid stands over its foot, m (0: on land; mark.wgsl `decide`); and how much of
+// the squares about its foot are sea, 0..1 (`sea_share`; only read where it wades).
 struct Plant {
   at: vec2f, d: f32, h: f32, closed: f32, rgb: vec3f, wood: f32, r: vec3f, design: f32,
-  form: f32, sure: f32, lean: vec2f, reach: f32, dry: f32, tender: f32, left: f32, wet: f32, wades: f32,
+  form: f32, sure: f32, lean: vec2f, reach: f32, dry: f32, tender: f32, left: f32, wet: f32, wades: f32, salt: f32,
 }
 
 // A plant's own draw among the sets its kind's numbers choose between (models.wgsl `model_set`, mark.wgsl `plant_of`),
