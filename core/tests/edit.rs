@@ -910,7 +910,8 @@ fn a_clearing_lies_where_its_brush_lay() {
 
 /// A surge (`Act::Surge`) lays the key liquid on the land it runs up over from the outside node, as deep as it stood
 /// over each sample (`Counters::flood`), and it stands over the ground (a sheet): the ground holds more of it, no more
-/// than was laid (what ran off past the open edges left), and the books are kept.
+/// than was laid (what ran off past the open edges left), and the books are kept; its backwash runs back into the open
+/// liquid (`Counters::silt`).
 #[test]
 fn a_surge_lays_its_liquid_on_the_land() {
     use pcore::store::Class;
@@ -934,6 +935,8 @@ fn a_surge_lays_its_liquid_on_the_land() {
     books.assert_kept(&w, 1e-9);
     let gained = held(&w) - before;
     assert!(gained > 0.0 && gained <= 1.05 * laid, "the ground gained {gained} m3 of a surge of about {laid} m3");
+    // (Its backwash runs back into the open liquid, carrying silt there for the page.)
+    assert!(w.counts.silt.iter().any(|s| s.1 > 0.0), "the backwash brought nothing to the open liquid");
 }
 
 /// A surge from the open low ground (`Source::Open`) comes ashore at the coast nearest its place, within the reach of its wave: a wave
