@@ -9,7 +9,7 @@
 use super::flood::Flooded;
 use crate::cover::{Parts, WALL};
 use crate::units::CYLINDER_DRAG;
-use crate::World;
+use crate::{Physics, World};
 use std::collections::BTreeMap;
 
 /// A flow over a piece of a cell's land (`World::press`): its area, m², its middle, squares from the map's north-west
@@ -26,18 +26,30 @@ pub struct Flow {
 }
 
 impl Flow {
-    /// The most it pressed a stem `width` m wide and `height` m tall with, N m about its foot, in a liquid of density
-    /// `rho` kg/m³: ¼ ρ C_d D min(h, H)² u², the depth and the speed of one moment (`push`: h² u² at its most), and of a
-    /// stem it ran over no more than H² times the most of u² (`rush`).
-    fn moment(&self, rho: f64, width: f64, height: f64) -> f64 {
-        0.25 * rho * CYLINDER_DRAG * width * self.push.min(height * height * self.rush)
+    /// The most of min(h, H)² u² it pressed a stem `height` m tall with, m⁴/s² (`reach`).
+    fn reach(&self, height: f64) -> f64 {
+        reach(self.push, self.rush, height)
     }
+}
+
+/// The most of min(h, H)² u² a flow pressed a stem `height` m tall with, m⁴/s²: the depth and the speed of one moment
+/// (`push`: h² u² at its most), and of a stem it ran over no more than H² times the most of u² (`rush`). Its moment
+/// about the stem's foot is ¼ ρ C_d D times this.
+pub fn reach(push: f64, rush: f64, height: f64) -> f64 {
+    push.min(height * height * rush)
+}
+
+/// The most of min(h, H)² u² (`reach`) a stem `width` m wide with `walls` kg of walls of solid breaking at `rupture` Pa
+/// bears in a liquid of density `rho` kg/m³, m⁴/s²: what it bears (`cover::bears`) over ¼ ρ C_d D. A flow that presses
+/// it more breaks it (`World::press`).
+pub fn bound(ph: &Physics, rupture: f64, rho: f64, width: f64, walls: f64) -> f64 {
+    crate::cover::bears(ph, rupture, width, walls) / (0.25 * rho * CYLINDER_DRAG * width).max(f64::MIN_POSITIVE)
 }
 
 impl World {
     /// The flows `flows` of a liquid of density `rho` kg/m³ over the land of cell `i` break its stems
     /// (`World::break_stems`): a stem of a width, height and walls breaks over the land of the flows that pressed it
-    /// harder than it bears (`Flow::moment`, `cover::bears`, its walls' solid breaking at its `rupture`); the patch of
+    /// harder than it bears (`reach` over its `bound`, its walls' solid breaking at its `rupture`); the patch of
     /// the broken lies on the ground under the level the flows that broke a stem stood to, about their middle, by the
     /// land of each (`inside::flood_foot`), its felled stems along the way the flows ran at their strongest. Returns
     /// what lies dead on the cell's ground, mol of each substance (none: nothing broke).
@@ -49,7 +61,7 @@ impl World {
             return None;
         }
         let ph = self.cfg.phys;
-        let broke = |f: &Flow, width: f64, height: f64, walls: f64| f.moment(rho, width, height) > crate::cover::bears(&ph, rupture, width, walls);
+        let broke = |f: &Flow, width: f64, height: f64, walls: f64| f.reach(height) > bound(&ph, rupture, rho, width, walls);
         let breaks = |width: f64, height: f64, walls: f64| (flows.iter().filter(|f| broke(f, width, height, walls)).map(|f| f.area).sum::<f64>() / land).min(1.0);
         let stems = self.life.cover(i).tall_stems(&ph, &p.mm(&self.chem), self.chem.subs[p.sub[WALL]].density[0]);
         let killed: Vec<_> = flows.iter().filter(|f| stems.iter().any(|&[d, h, m]| broke(f, d, h, m))).map(|f| (f.area, f.place, f.level)).collect();

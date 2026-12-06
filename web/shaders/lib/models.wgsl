@@ -35,43 +35,93 @@ const CROWN_DOME_PX = vec2f(4.0, 8.0);
 // kind's genes alone, each plant crossing a border between families by its own draw (`set_draw`, `under_edge`), so a
 // kind whose genes drift changes plant by plant; its height picks only the stage of its family's sprites, as a young
 // tree of a family looks. A tree by its crown's form (form.ts `formOf`, as surely as it leads: the rest round): a round
-// crown a broad-leaved tree (island trees, oaks, horse chestnuts); a cone a spruce, hemlock or fir (young under
-// `CONE_YOUNG_M` m); a column a poplar; tiers a pine (young under `PINE_YOUNG_M` m); an umbrella a flat-topped tree or a
-// baobab, or, as dry as its kind is made for, a quiver or Joshua tree; lobes a willow, a black poplar or a fig. A bush by
-// how dry its kind's ground (`BUSH_DRY`, over `BUSH_MIX`): leafy, middling, or a dry land's. A tree whose grown plants'
-// walls are under `SOFT_WOOD` of their dry mass (style.ts `BUSH_WOOD`, `grownWalls`, over `SOFT_MIX`) is a soft one: of
-// a kind as tender to frost as it is (form.ts `Form`, each plant by its own draw, `tender_draw`), a palm or a fern, as
-// such plants live where it does not freeze hard (of them, the share as wet as its kind's ground is made for are ferns,
-// each by its own draw: tree ferns stand on wet shaded ground, palms on drier); else drawn by its crown's form, as a
+// crown a broad-leaved tree (island trees, oaks, horse chestnuts), of a tender kind, where it stands tall (over
+// `RAINFOREST_M` m) and not dry, a rainforest's canopy tree on its buttressed foot; a cone, of a kind that sheds as much
+// as it does, a birch (the broad-leaved trees of the cold forests: thin leaves are short-lived and shed), else a
+// spruce, hemlock or fir (young under `CONE_YOUNG_M` m); a column a poplar; tiers a pine
+// (young under `PINE_YOUNG_M` m); an umbrella an acacia or a baobab of warm dry country (Scholes and Archer 1997; the
+// share `ACACIAS` of them acacias) and, of the driest ground's kinds, the share `QUIVER_MOST` of them a quiver or
+// Joshua tree or a columnar cactus or euphorbia (specialists of the driest deserts, a few of their trees); lobes a
+// willow, a black poplar or a fig; a palm a palm (a kind strongly tender to frost with thick leaves: form.ts
+// `FORM_SCORES`; young under `PALM_YOUNG_M` m: a palm has no secondary growth, so it builds its full-width crown near
+// the ground for years before its trunk rises, Tomlinson 1990). A bush by how dry its kind's ground (`BUSH_DRY`, over
+// `BUSH_MIX`) and how tender to frost it is (each plant by its own draw, `tender_draw`): of ground not dry, a leafy
+// shrub of a tender kind and a hardy shrub willow of a hardy one; of middling dry ground a Mediterranean scrub (tender)
+// or a yucca (hardy: the cold dry shrublands of the steppe and the Great Plains); of the driest ground a succulent
+// (tender: an othonna, a barrel cactus or a euphorbia) or, hardy, a yucca. A tree whose grown plants'
+// walls are under `SOFT_WOOD` of their dry mass (style.ts `BUSH_WOOD`, `grownWalls`, over `SOFT_MIX`) is a soft one, a
+// giant herb: of a kind as tender to frost as it is (form.ts `Form`, each plant by its own draw, `tender_draw`), a tree
+// fern where its kind's ground is not dry and its frost lightly tender (`fern_share`: tree ferns stand in cool, humid,
+// shaded forests with light frost: from memory), else a cabbage tree (the soft-stemmed trees of the mild frost) or, as
+// tender to frost as the kind is, a cycad (soft stems of the warm lowlands); of a hardy kind, a bamboo (palms have
+// lignified stems and come only by their crown's form and at water, below); else drawn by its
+// crown's form, as a
 // woody tree. A woody tree whose foot stands in liquid (`Plant.wades`: the law stands its kind there as deep as its
 // roots reach), as wet as its kind's ground is made for (each by its own draw), is a swamp tree whatever its crown's
-// form: as tender to frost as its kind
-// is (`tender_draw`), a mangrove on its prop roots, else a bald cypress on its flared feet (trees that stand in water
-// hold themselves in its soft bed by buttresses, knees and prop roots: from memory).
+// form: a mangrove on its prop roots where the sea stands about its foot (`Plant.salt`: mangroves are trees of the
+// salt tidal coast, Tomlinson 1986), else a bald cypress on its flared feet (trees that stand in fresh water hold
+// themselves in its soft bed by buttresses and knees: from memory). A woody tree of a kind made for dry
+// ground (as dry as it is, each by its own draw) whose foot stands in liquid is a palm, as tender to frost as its kind
+// is: palms of dry country grow at springs, oases and dry river beds where water reaches the roots (the date palm, the
+// desert fan palm: from memory).
 const SOFT_WOOD = 0.6; const SOFT_MIX = 0.1;
 const CONE_YOUNG_M = 9.0; const PINE_YOUNG_M = 12.0;
+// A palm is drawn as a young one (a wide crown on a short trunk) under this height, m: its crown is as wide as it will
+// be well before its trunk is as tall as it will be, which is of the order of the height of a grown palm's crown.
+const PALM_YOUNG_M = 10.0;
 const BUSH_DRY = vec2f(0.33, 0.66); const BUSH_MIX = 0.2;
+// The share of an umbrella crown's trees of the driest ground's kinds that are quiver, Joshua, cactus or euphorbia trees.
+const QUIVER_MOST = 0.25;
+// The share of the umbrella crowns that are acacias (the rest baobabs and the like), and of the driest ground's trees
+// the share that are columnar cacti and euphorbias (the rest quiver and Joshua trees).
+const ACACIAS = 0.6; const SUCCULENTS = 0.5;
+// How tender to frost a kind's soft plants are for tree ferns: none of them under the first, all from the second to the
+// third, none again over the fourth (a fully tender kind's soft plants are of the warm lowlands, a hardy kind's are not
+// ferns).
+const FERNS = vec4f(0.1, 0.3, 0.5, 0.8);
+// The share of a soft kind's plants that are tree ferns: as wet as its ground is, as lightly tender as `FERNS`.
+fn fern_share(q: Plant) -> f32 { return (1.0 - q.dry) * smoothstep(FERNS.x, FERNS.y, q.tender) * (1.0 - smoothstep(FERNS.z, FERNS.w, q.tender)); }
+// A tender kind's round-crowned trees at least this tall, m, in ground not dry (`RAINFOREST_DRY`) are rainforest canopy
+// trees: the canopy and emergents of a tropical forest stand 25 to 45 m tall (Richards 1996).
+const RAINFOREST_M = 25.0; const RAINFOREST_DRY = 0.5;
+// The palm sprites of a palm h m tall: a grown palm's, or under `PALM_YOUNG_M` a young one's.
+fn palm_set(h: f32) -> vec2i { return select(vec2i(PALM_FROM, PALM_N), vec2i(PALM_YOUNG_FROM, PALM_YOUNG_N), h < PALM_YOUNG_M); }
 fn model_set(q: Plant) -> vec2i {
   let u = set_draw(q.r);
+  let frost_tender = q.tender > 1.0 - tender_draw(q.r);
+  let family = family_draw(q.r);
   if (q.design != TREE) {
-    if (!under_edge(q.dry, BUSH_DRY.y, BUSH_MIX, u)) { return vec2i(OTHONNA_FROM, OTHONNA_N); }
-    if (!under_edge(q.dry, BUSH_DRY.x, BUSH_MIX, u)) { return vec2i(SEARSIA_FROM, SEARSIA_N); }
-    return vec2i(SHRUB_FROM, SHRUB_N);
+    if (!under_edge(q.dry, BUSH_DRY.y, BUSH_MIX, u)) {
+      if (!frost_tender) { return vec2i(STEPPE_FROM, STEPPE_N); }
+      return select(vec2i(OTHONNA_FROM, OTHONNA_N), vec2i(CACTUS_FROM, CACTUS_N), family < 0.5);
+    }
+    if (!under_edge(q.dry, BUSH_DRY.x, BUSH_MIX, u)) { return select(vec2i(STEPPE_FROM, STEPPE_N), vec2i(SEARSIA_FROM, SEARSIA_N), frost_tender); }
+    return select(vec2i(HEATH_FROM, HEATH_N), vec2i(SHRUB_FROM, SHRUB_N), frost_tender);
   }
-  if (under_edge(q.wood, SOFT_WOOD, SOFT_MIX, u) && q.tender > 1.0 - tender_draw(q.r)) {
-    return select(vec2i(PALM_FROM, PALM_N), vec2i(FERN_FROM, FERN_N), q.wet > 1.0 - u);
+  if (under_edge(q.wood, SOFT_WOOD, SOFT_MIX, u)) {
+    if (!frost_tender) { return vec2i(BAMBOO_FROM, BAMBOO_N); }
+    if (fern_share(q) > 1.0 - u) { return vec2i(FERN_FROM, FERN_N); }
+    return select(vec2i(CORDYLINE_FROM, CORDYLINE_N), vec2i(CYCAD_FROM, CYCAD_N), family < q.tender);
   }
   if (q.wades > 0.0 && q.wet > 1.0 - u) {
-    return select(vec2i(CYPRESS_FROM, CYPRESS_N), vec2i(MANGROVE_FROM, MANGROVE_N), q.tender > 1.0 - tender_draw(q.r));
+    return select(vec2i(CYPRESS_FROM, CYPRESS_N), vec2i(MANGROVE_FROM, MANGROVE_N), frost_tender && q.salt > 0.5);
   }
+  if (q.wades > 0.0 && q.dry > 1.0 - u && frost_tender) { return palm_set(q.h); }
   // Of its trees the share `sure` stand in its form, each by its own draw, the rest round.
   let f = select(ROUND, i32(q.form + 0.5), q.sure > 1.0 - u);
-  if (f == CONE) { return select(vec2i(CONIFER_FROM, CONIFER_N), vec2i(SPRUCE_YOUNG_FROM, SPRUCE_YOUNG_N), q.h < CONE_YOUNG_M); }
+  if (f == CONE) {
+    if (q.sheds > 1.0 - shed_draw(q.r)) { return vec2i(BIRCH_FROM, BIRCH_N); }
+    return select(vec2i(CONIFER_FROM, CONIFER_N), vec2i(SPRUCE_YOUNG_FROM, SPRUCE_YOUNG_N), q.h < CONE_YOUNG_M);
+  }
   if (f == COLUMN) { return vec2i(COLUMN_FROM, COLUMN_N); }
   if (f == TIERED) { return select(vec2i(PINE_FROM, PINE_N), vec2i(PINE_YOUNG_FROM, PINE_YOUNG_N), q.h < PINE_YOUNG_M); }
-  // Of a broad crown's trees, the share as dry as its kind is made for are quiver trees, each by its own draw.
-  if (f == UMBRELLA) { return select(vec2i(UMBRELLA_FROM, UMBRELLA_N), vec2i(QUIVER_FROM, QUIVER_N), q.dry > 1.0 - u); }
+  if (f == UMBRELLA) {
+    if (QUIVER_MOST * smoothstep(0.5, 1.0, q.dry) > 1.0 - u) { return select(vec2i(QUIVER_FROM, QUIVER_N), vec2i(SUCCULENT_FROM, SUCCULENT_N), family < SUCCULENTS); }
+    return select(vec2i(UMBRELLA_FROM, UMBRELLA_N), vec2i(ACACIA_FROM, ACACIA_N), family < ACACIAS);
+  }
   if (f == LOBED) { return vec2i(LOBED_FROM, LOBED_N); }
+  if (f == PALM) { return palm_set(q.h); }
+  if (frost_tender && q.h >= RAINFOREST_M && q.dry < RAINFOREST_DRY) { return vec2i(RAINFOREST_FROM, RAINFOREST_N); }
   return vec2i(ROUND_FROM, ROUND_N);
 }
 
@@ -159,6 +209,21 @@ fn bare_texel(s: i32, uv: vec2f, g: f32) -> vec4f {
   return model_texel(bare_of(s), uv, g);
 }
 
+// The mean cover a bare crown's twin has over its box (the oaks', chestnuts' and figs' twins).
+const BARE_COVER = 0.14;
+// A bare twin's texels across its quarter of a layer of models.png.
+const TWIN_SIDE = 256.0;
+// How many texels of its twin a pixel spans, from which the twigs' extra density shows (none under the first, all from the second).
+const TWIG_TEXELS = vec2f(0.5, 2.0);
+// How many times as dense a bare twin's twigs are drawn at `g` of its content a pixel: a twin with fewer twigs than
+// `BARE_COVER` (a birch's, whose model has few of the real crown's fine twigs) is drawn that much denser once a
+// pixel spans several of its texels, as a whole crown of fine twigs is seen from afar as a haze, not as its few branches.
+fn thin_twigs(s: i32, g: f32) -> f32 {
+  let twin = bare_of(s);
+  let thin = clamp(BARE_COVER / max(model_fill(twin), 1e-3), 1.0, 3.0);
+  return mix(1.0, thin, ease(TWIG_TEXELS.x, TWIG_TEXELS.y, g * TWIN_SIDE * model_w(twin)));
+}
+
 // Plant q drawn from its model sprite `fit` (`model_fit`) at p, e m a pixel, where snow covers `snow` of the ground: its colour
 // (linear) and cover; none where it does not reach. Its leafy sprite keeps the share of its leaves left this season in
 // sprays (`SPRAYS` across the sprite) that fall whole, over its bare twin. Its stem's foot (tex.wgsl `foot_rise`)
@@ -172,7 +237,7 @@ fn model_plant(q: Plant, fit: ModelFit, p: vec2f, e: f32, snow: f32) -> vec4f {
   if (any(uv < vec2f(0.0)) || any(uv > vec2f(1.0))) { return vec4f(0.0); }
   let kept = smoothstep(-0.12, 0.12, q.left - (0.5 + 0.5 * noise(uv * SPRAYS + 17.0 * q.r.xz, 150).x));
   var bare = vec4f(0.0);
-  if (kept < 1.0) { bare = bare_texel(s, uv, e / w); }
+  if (kept < 1.0) { bare = bare_texel(s, uv, e / w); if (bare.a > 0.0) { bare.a = min(bare.a * thin_twigs(s, e / w), 1.0); } }
   var t = model_texel(s, uv, e / w);
   let feet = wide_feet(q, s);
   if (feet > 0.0) { t = flared_foot(t, s, uv, e / w, feet); }
@@ -194,7 +259,8 @@ fn model_plant(q: Plant, fit: ModelFit, p: vec2f, e: f32, snow: f32) -> vec4f {
   leaf = mix(leaf, CROWN_SNOW_RGB * lit, CROWN_SNOW * snow * q.closed * q.left * smoothstep(SNOW_LIT.x, SNOW_LIT.y, lit));
   // The leafy sprite's sprays over the bare twin, its part under the liquid at its foot seen through it.
   let under = bare.a * (1.0 - a);
-  let rgb = (mix(t.rgb, leaf, leafy) * a + bare.rgb * under) / (a + under);
+  let own = t.rgb * (OWN_LEAF / max(model_leaf(s), 1e-4));
+  let rgb = (mix(select(t.rgb, own, tinted(s) == 0.0), leaf, leafy * tinted(s)) * a + bare.rgb * under) / (a + under);
   if (q.wades <= 0.0) { return vec4f(rgb, a + under); }
   return vec4f(seen_in_liquid(rgb, q.wades, model_height_m(s, uv, e / w, up, h), e / MAP_VIEW.y), a + under);
 }
@@ -257,11 +323,21 @@ fn model_shadow(q: Plant, fit: ModelFit, p: vec2f, e: f32) -> f32 {
 }
 
 // How wide the feet tree q drawn from sprite s stands on, 0..1: a woody tree's as wet as its kind's ground (form.ts
-// `Form.wet`), drawn as a flare at the trunk's foot (`flared_foot`); a palm's or a fern's none (soft stems grow no
-// buttresses), nor a swamp tree's (its sprite stands on its own feet).
+// `Form.wet`), drawn as a flare at the trunk's foot (`flared_foot`); a palm's, a fern's, a cabbage tree's, a cycad's, a
+// bamboo's or a succulent's none (soft stems grow no buttresses), nor a swamp tree's (its sprite stands on its own feet).
 fn wide_feet(q: Plant, s: i32) -> f32 {
-  let own = in_set(s, PALM_FROM, PALM_N) || in_set(s, FERN_FROM, FERN_N) || in_set(s, CYPRESS_FROM, CYPRESS_N) || in_set(s, MANGROVE_FROM, MANGROVE_N);
+  let own = in_set(s, PALM_FROM, PALM_N) || in_set(s, PALM_YOUNG_FROM, PALM_YOUNG_N) || in_set(s, FERN_FROM, FERN_N) || in_set(s, CORDYLINE_FROM, CORDYLINE_N) || in_set(s, CYCAD_FROM, CYCAD_N) || in_set(s, BAMBOO_FROM, BAMBOO_N) || in_set(s, SUCCULENT_FROM, SUCCULENT_N) || in_set(s, CYPRESS_FROM, CYPRESS_N) || in_set(s, MANGROVE_FROM, MANGROVE_N);
   return select(0.0, q.wet, q.design == TREE && s < TREES && !own);
+}
+
+// How much a sprite's leaves take its kind's colour, 0..1: a cactus's or a euphorbia's skin and a yucca's blades are
+// evergreen and keep their own, whatever season turns the kind's leaves.
+// The lightness (linear) a sprite that keeps its own colour is scaled to: its leaves' mean in the sprite is the same dark
+// value for every kind, and a kind's own leaves are lighter than it (`model_leaf`).
+const OWN_LEAF = 0.11;
+
+fn tinted(s: i32) -> f32 {
+  return select(1.0, 0.0, in_set(s, CACTUS_FROM, CACTUS_N) || in_set(s, SUCCULENT_FROM, SUCCULENT_N) || in_set(s, STEPPE_FROM, STEPPE_N));
 }
 
 // Whether sprite s is of the set of `n` sprites from `first`.

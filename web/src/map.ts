@@ -287,6 +287,7 @@ export class MapView {
   private ticks = new Ticks([
     { fps: () => this.beat.pace.fps(), wants: () => this.waterWanted(), run: () => { this.beatNow(); } },
     { fps: () => this.liveFps(), wants: () => this.liveWanted(), run: () => this.liveFrame() },
+    { fps: () => this.liveFps(), wants: () => !document.hidden && this.live.moving() !== null, run: () => this.live.beat() },
   ]);
   private sharpening: Sharpening | null = null;
   /** The sharp picture shown last, and the textures sharp pictures are drawn into by turns (`spare`). */
@@ -526,6 +527,9 @@ export class MapView {
     clearTimeout(this.sharpTimer);
     this.invalidate();
   }
+
+  /** Something began that moves in view (a flood's course): the one timer looks at what is wanted of it again. */
+  wake(): void { this.betweenSoon(); }
 
   /** Draw what lies over the map anew at the next frame (the GPU's picture stays). */
   redraw(): void { if (!this.raf) this.raf = requestAnimationFrame(() => { this.raf = 0; this.draw(); }); }
@@ -784,10 +788,11 @@ export class MapView {
   }
 
   /** Whether the live layer (animals, flames: live-pass.ts) is drawn again at its own pace: some layer of it moves in view
-   * (`LivePass.moving`) and the page is seen and the map is drawn at the screen's own pixels; or it went without a program
+   * (`LivePass.moving`) and the page is seen and the map is drawn at the screen's own pixels (or the layer moves wherever,
+   * `LivePass.always`); or it went without a program
    * that is not made yet (it is looked at every `MADE_POLL_MS`). */
   private liveWanted(): boolean {
-    return !document.hidden && (this.liveWaiting || (this.pace.share >= 1 && this.live.moving() !== null));
+    return !document.hidden && (this.liveWaiting || ((this.pace.share >= 1 || this.live.always()) && this.live.moving() !== null));
   }
 
   /** How often the live layer is drawn again, times a second (`liveWanted`). */
@@ -1034,12 +1039,14 @@ export class MapView {
    * the view moves (`around`), then go on once the card is free, each into a spare texture of its size (the picture it
    * replaces is shown till it is whole). `tiles` are those of the picture still to draw (null: none drawn yet), `ok`
    * whether all drawn so far had their programs. Nothing where the view moved or a sharp picture is being drawn since
-   * run `run` began. */
+   * run `run` began. A frame of the view that is due goes first: no tile is sent while one is (each tile waits for the
+   * card, and so does the frame; the tiles, woken first, would take the card from it every time, and the view would
+   * show nothing new till the last ring was drawn: minutes on a slow card). */
   private drawAround(run: number, step: number, tiles: number[][] | null, ok: boolean): void {
     const gpu = this.gpu, now = performance.now(), i = AROUND_ORDER[step];
     if (run !== this.aroundRun) return;
     if (!gpu || this.sharpening || now - this.movedAt < AROUND_REST_MS || i === undefined) { this.aroundFor = ''; return; }
-    if (gpu.busy) { gpu.idle().then(() => this.drawAround(run, step, tiles, ok)); return; }
+    if (gpu.busy || this.gpuDue) { gpu.idle().then(() => nextFrame(() => this.drawAround(run, step, tiles, ok))); return; }
     const a = this.around(i);
     if (!a || (!tiles && this.aroundGood(i, a, now))) { this.drawAround(run, step + 1, null, true); return; }
     // (One spare of each size: the rings with the view's detail, the other rings, the whole map.)

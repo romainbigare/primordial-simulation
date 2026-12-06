@@ -9,11 +9,14 @@
 
 mod bed;
 mod burn;
+mod catch;
 mod join;
+mod speed;
 
 pub use bed::{beds, heated, Bed};
 pub use burn::{burn, burnings, reach, Burning, Reach};
 pub use join::{shares, Lit};
+pub use speed::{crown_speed_along, head_speed, surface_speed, wind_at, wind_way};
 
 use crate::cover::Parts;
 use crate::store::{Move, Node};

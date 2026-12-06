@@ -38,7 +38,7 @@ const KEY_LEAST_MS = 400;
 const FADE_LEAST_MS = 220;
 /** The real time in seconds the shaders are told is kept modulo this many seconds, so a 32-bit float holds it to under a
  * millisecond. */
-const REAL_WRAP_S = 4096;
+export const REAL_WRAP_S = 4096;
 
 /** The clock at one moment: how far the picture stands between the frame before (0) and the latest (1), the world's
  * time shown, s, the page's real time, s, and the same real time in ms (what the flow's signs and the flames slide by). */
@@ -162,6 +162,13 @@ export class Between {
     this.playing = playing;
     this.pace = 1 / this.duration(playing ? gapMs : 0);
     this.paced?.();
+  }
+
+  /** A frame of the world at world time `worldS` (s) that comes in over the last in `ms`, whatever the speed: the frame
+   * a flood's course was laid in, whose dead plants come in as a month's do, not at once. */
+  fadeIn(worldS: number, ms: number): void {
+    this.arrive(worldS, 0, true);
+    this.pace = 1 / ms;
   }
 
   /** The world was paused: the blend under way is finished within `BLEND_LEAST_MS`, and the frame the pause brings

@@ -4,7 +4,7 @@
 // layers' order (the page loads them so, detail.ts), and outdir/sprites.wgsl (the table the page reads:
 // web/shaders/lib/sprites.wgsl); with models named, each of their sprites alone to outdir/<model>_<k>.png (and its
 // bare twin to outdir/<model>_<k>_bare.png, its heights to outdir/<model>_<k>_height.png), and their table's rows in
-// order to outdir/rows.json. Whole, and with `--heights` (the sprites with heights alone), it writes the heights:
+// order, and each bare twin's, as `<model>#bare`, to outdir/rows.json. Whole, and with `--heights` (the sprites with heights alone), it writes the heights:
 // outdir/heights.png (more files of whole layers as the strips), named under `heights` in outdir/strips.json (with what
 // that file already names), and outdir/heights.wgsl (web/shaders/lib/heights.wgsl).
 //
@@ -72,7 +72,10 @@ const wgslArray = (name, rows, doc, digits = 3) => `${doc ? doc + '\n' : ''}${wg
   }
   if (only.length) {
     const rows = [];
-    for (const st of Object.values(strips)) for (const d of st.done) rows.push({ model: d.s.model, set: d.set?.name, ...(await p.evaluate(i => window.rowOf(i, 'leafy'), d.i)) });
+    for (const st of Object.values(strips)) for (const d of st.done) {
+      rows.push({ model: d.s.model, set: d.set?.name, ...(await p.evaluate(i => window.rowOf(i, 'leafy'), d.i)) });
+      if (d.s.bare) rows.push({ model: `${d.s.model}#bare`, ...(await p.evaluate(i => window.rowOf(i, 'bare'), d.i)) });
+    }
     fs.writeFileSync(`${OUT}/rows.json`, JSON.stringify(rows, null, 1));
     await b.close(); return;
   }

@@ -5,9 +5,10 @@ import { clamp, smooth } from './earth';
 import { grownWalls, kindLook } from './style';
 
 /** A kind's groups of plants in its row (tape/src/stands.rs `row`): from `GROUP_AT` on, `GROUP_ROW` numbers each, the
- * large plants first, empty ones last: plants a m², height, stem's width and crown's width, m. The kinds' table holds
+ * large plants first, empty ones last: plants a m², height, stem's width and crown's width, m, and the most of
+ * min(h, H)² u² its stems bear in a flood, m⁴/s² (the core's `edit::bound`). The kinds' table holds
  * `GROUPS` of them (one number of a plane each, lib/mark.wgsl `GROUPS`; the core's `cover::GROUPS`). */
-const GROUP_AT = 22, GROUP_ROW = 4;
+const GROUP_AT = 22, GROUP_ROW = 5;
 const GROUPS = 4;
 /** The rows `groupsOf` fills, one a group. */
 const GROUP_ROWS = Array.from({ length: GROUPS }, () => new Float32Array(GROUP_AT));
@@ -36,6 +37,10 @@ export function groupsOf(r: Float32Array): Float32Array[] {
   }
   return out;
 }
+
+/** The most of min(h, H)² u² a flood presses the stems of group `g` of the kind of row `r` with that they bear, m⁴/s²
+ * (the core's `edit::bound`: a flood whose `edit::reach` passes it breaks them; infinite for plants that bend). */
+export const boundOf = (r: Float32Array, g: number) => r[GROUP_AT + g * GROUP_ROW + 4];
 
 /** A crown's width over its stem's: about 20 for broad-leaved trees grown in the open (Hemery, Savill and Pryor 2005:
  * 20 to 25), the reach its branches hold whatever leaves they bear. */

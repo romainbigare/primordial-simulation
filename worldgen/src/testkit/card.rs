@@ -40,7 +40,7 @@ const FOUR: &[(f64, f64)] = &[(0.7, 1.0), (0.2, 0.25), (0.07, 0.04), (0.03, 0.00
 
 /// A sward of herbs under a stand or alone.
 const SWARD: Stand = Stand { row: HERBS, kg: 0.3, tall: None, groups: ONE };
-/// The ground temperature of a square in the cold season, K: below the trees' frost gene, so a kind of thin leaves
+/// The ground temperature of a square in the cold season, K: its coldest night below the trees' frost gene, so a kind of thin leaves
 /// stands bare, and below the liquid's melting point, so the snow laid on it lies.
 pub const COLD_K: f64 = 262.0;
 /// The ground temperature of every other square of the card, K: late summer's.

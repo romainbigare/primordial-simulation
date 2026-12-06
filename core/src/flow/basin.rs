@@ -43,7 +43,7 @@ pub(crate) fn surface_at(s: &crate::space::samples::Samples, levels: &[f64], k: 
 }
 
 /// Is sample `k` of the terrain's samples `s` land, no liquid standing over it (`surface_at`)?
-pub(crate) fn dry_at(s: &crate::space::samples::Samples, levels: &[f64], k: usize) -> bool {
+pub fn dry_at(s: &crate::space::samples::Samples, levels: &[f64], k: usize) -> bool {
     surface_at(s, levels, k) <= s.h[k]
 }
 

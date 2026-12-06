@@ -114,38 +114,24 @@
   },
   {
    "name": "gazelle",
-   "title": "Gazella",
-   "author": "kenchoo",
+   "title": "Pronghorn Animated Cel Shading 3D Model",
+   "author": "WildMesh_3D",
    "licence": "CC BY 4.0",
-   "source": "https://sketchfab.com/3d-models/gazella-b2c70a0821ef4c6ca0c096e33bc97593",
-   "file": "gazelle.glb",
+   "source": "https://sketchfab.com/3d-models/f2f60199a0614a438cd8c0432c1b3b8d",
+   "file": "pronghorn_w.glb",
    "length_m": 1.1,
    "forward": "+z",
    "stand": {
-    "clip": "Animation",
+    "clip": "Stand_Breathing_01",
     "t": 0
    },
    "graze": {
-    "clip": "Animation",
-    "t": 0,
-    "bones": [
-     {
-      "bone": "^Shoulders_",
-      "deg": 5
-     },
-     {
-      "bone": "^Neck_",
-      "deg": 30
-     },
-     {
-      "bone": "^Neck001_",
-      "deg": 25
-     },
-     {
-      "bone": "^Head_",
-      "deg": 15
-     }
-    ]
+    "clip": "Stand_Eating_01",
+    "t": 0.5
+   },
+   "walk": {
+    "clip": "Walk",
+    "frames": 4
    }
   },
   {
@@ -398,22 +384,24 @@
   },
   {
    "name": "grizzly",
-   "title": "Realistic Grizzly Bear - Game Ready Asset",
-   "author": "3Dima",
+   "title": "Realistic Animated Bear 3D Model",
+   "author": "WildMesh_3D",
    "licence": "CC BY 4.0",
-   "source": "https://sketchfab.com/3d-models/realistic-grizzly-bear-game-ready-asset-4657008bf6004ede9ff8e1f66e0df91f",
-   "file": "grizzly.glb",
+   "source": "https://sketchfab.com/3d-models/bffc3c87d2d148ff8533e1cc8a11c9f1",
+   "file": "bear_w.glb",
    "length_m": 2.0,
    "forward": "+z",
+   "stand": {
+    "clip": "Stand_Breathing_01",
+    "t": 0
+   },
    "graze": {
-    "bend": {
-     "at": 0.6,
-     "span": 0.25,
-     "low": 0.45,
-     "ease": 0.15,
-     "top": 0.8,
-     "deg": 40
-    }
+    "clip": "Stand_Eating_01",
+    "t": 0.22
+   },
+   "walk": {
+    "clip": "Walk",
+    "frames": 4
    }
   },
   {

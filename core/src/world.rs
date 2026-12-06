@@ -22,7 +22,7 @@ pub struct Counters {
     /// The flows of the seeds, kg (`cover::SEED_FLOWS`)
     #[serde(skip)]
     pub seeds: [f64; crate::cover::SEED_FLOWS.len()],
-    /// Takers that died, members, by cause (`life::LACK` to `DROWNED`)
+    /// Takers that died, members, by cause (`life::LACK` to `FLAME`)
     #[serde(skip)]
     pub takers_died: [f64; crate::life::DEATHS],
     /// Takers that walked to other cells (`fauna::send`): the members sent, and the living mass of all that walked about
@@ -35,9 +35,10 @@ pub struct Counters {
     /// The members the takers killed in the last month, per cell, prey slot and eater slot, in that order (`fauna::kill`)
     #[serde(skip)]
     pub taker_kills: Vec<crate::fauna::TakerKill>,
-    /// What the last flood did to the takers, per cell and group in that order (`fauna::drown`), until a shell takes it
+    /// The members the edits' harms and the flames killed since the page last asked (`World::settle`) or the month began,
+    /// per cell and group, in the order of the cells (`fauna::slay`): for the page, which draws the bodies; no law reads it
     #[serde(skip)]
-    pub taker_floods: Vec<crate::fauna::TakerFlood>,
+    pub taker_slain: Vec<crate::fauna::TakerSlain>,
     /// What the cover of a cell built in a month, kg of dry matter (cell, kg), until its month ends (`cover::landed`)
     #[serde(skip)]
     pub grown: Vec<(u32, f64)>,
@@ -77,21 +78,30 @@ pub struct Counters {
     /// shell's plumes)
     #[serde(skip)]
     pub plumes: Vec<(u32, f32)>,
-    /// The land samples the floods flooded (`World::flood`), by the samples' order, each with how deep its liquid stands over
-    /// its channel's bed (its ground where no channel runs), m (the deepest it stood, falling by the share of the sheet
-    /// each month's pass runs off, `flow::runoff`; none once the sheet ran off), and the dead plants it laid there, kg/m²
-    /// (`World::wrack`; rotting as the dead walls standing fall, `Physics::snag_life`, kept till they are gone): what a
-    /// shell draws a flood's standing liquid, sample by sample, and its debris line by
+    /// The land samples the floods left liquid on or flooded (`World::flood`), by the samples' order, each with: the depth
+    /// its liquid stands over its ground as the course ended, m (what the flood leaves standing, the whole sheet it lays:
+    /// over a closed hollow what the hollow could not hold; falling by the share of the sheet each month's pass runs off,
+    /// `flow::runoff`; none once the sheet ran off); the deepest the flood stood there, m (its mark, of the samples it
+    /// flooded:
+    /// the ground it covered and left); and the dead plants it laid there, kg/m² (`World::wrack`; rotting as the dead
+    /// walls standing fall, `Physics::snag_life`, kept till they are gone): what a shell draws a flood's standing liquid,
+    /// the ground it left wet, and its debris line by
     #[serde(skip)]
-    pub flood: Vec<(u32, [f32; 2])>,
-    /// The samples a deluge's storm swells (`World::lay_course`), by the samples' order, each with the most its runoff ran
-    /// through it at, m³/s, at the time `storm_at` (s): what a shell draws the flash flood's channels by, receding from
-    /// then (`flow::storm_now`); forgotten once it fell under `flow::FLOOD_LEAST_M3S` (`flow::runoff`)
+    pub flood: Vec<(u32, [f32; 3])>,
+    /// The samples of the open liquid the floods ran into (`World::lay_course`), by the samples' order, each with the
+    /// liquid its backwash brought there, m³ (`Course::offshore`): what a shell draws the silt the flood carried out by;
+    /// forgotten at the next month's pass, the silt settled (`flow::runoff`)
     #[serde(skip)]
-    pub storm: Vec<(u32, f32)>,
-    /// The time of the last deluge's storm, s since the start (`storm`)
+    pub silt: Vec<(u32, f32)>,
+    /// The streams the floods' courses left running (`World::lay_course`), by the samples' order, each with what ran out
+    /// of the sample as its course ended, m³/s (`Field::through`), at the time `streams_at` (s): what a shell draws the
+    /// flash flood's channels by, receding from then (`flow::streams_now`); forgotten once it fell under
+    /// `flow::FLOOD_LEAST_M3S` (`flow::runoff`)
     #[serde(skip)]
-    pub storm_at: u64,
+    pub streams: Vec<(u32, f32)>,
+    /// The time the last flood's course was laid, s since the start (`streams`)
+    #[serde(skip)]
+    pub streams_at: u64,
     /// The liquid that crossed into the map's open low ground at its open edges since the start (`flow::runoff`): m³,
     /// and its heat, J
     pub edge_liquid: [f64; 2],
@@ -106,7 +116,7 @@ impl Counters {
     /// The counts `c` of a chunk are added (`World::take_chunks`), and start again. Every field is named, so a new one
     /// cannot be left out.
     pub(crate) fn add(&mut self, c: &mut Counters) {
-        let Counters { clamped_heat, rounded, cover_lost, cover_budget, seeds, takers_died, takers_moved, taker_flows, taker_kills, taker_floods, grown, grown_year, grown_last, ran, ran_month, flamed, flame_month, burnt_months, burnt_age, burnt_last, flame, flame_air, edges, edge_liquid, load_month, plumes, flood, storm, storm_at, load } = std::mem::take(c);
+        let Counters { clamped_heat, rounded, cover_lost, cover_budget, seeds, takers_died, takers_moved, taker_flows, taker_kills, taker_slain, grown, grown_year, grown_last, ran, ran_month, flamed, flame_month, burnt_months, burnt_age, burnt_last, flame, flame_air, edges, edge_liquid, load_month, plumes, flood, silt, streams, streams_at, load } = std::mem::take(c);
         self.clamped_heat += clamped_heat;
         self.add_rounded(rounded);
         self.cover_lost.iter_mut().zip(cover_lost).for_each(|(a, b)| *a += b);
@@ -115,13 +125,13 @@ impl Counters {
         self.takers_died.iter_mut().zip(takers_died).for_each(|(a, b)| *a += b);
         self.takers_moved.iter_mut().zip(takers_moved).for_each(|(a, b)| *a += b);
         self.taker_kills.extend(taker_kills);
-        self.taker_floods.extend(taker_floods);
+        self.taker_slain.extend(taker_slain);
         self.grown.extend(grown);
         self.ran.extend(ran);
         // (A chunk's counts hold no year: the world's are its own.)
         debug_assert!(grown_year.is_empty() && grown_last.is_empty() && ran_month.is_empty() && flame_month.is_empty() && burnt_months.is_empty() && burnt_age.is_empty() && burnt_last.is_empty(), "a chunk counted a year");
         debug_assert!(taker_flows.is_empty(), "a chunk landed takers");
-        debug_assert!(load_month.is_empty() && plumes.is_empty() && flood.is_empty() && storm.is_empty() && storm_at == 0, "a chunk counted the month's load");
+        debug_assert!(load_month.is_empty() && plumes.is_empty() && flood.is_empty() && silt.is_empty() && streams.is_empty() && streams_at == 0, "a chunk counted the month's load");
         self.flamed.extend(flamed);
         self.flame.iter_mut().zip(flame).for_each(|(a, b)| *a += b);
         if self.flame_air.len() < flame_air.len() {

@@ -21,8 +21,7 @@ export function watch() {
   wrap(e.map, 'redraw', was => { if (!window.__film.paused) was(); });
   const at = () => +(performance.now() / 1000).toFixed(2);
   wrap(live, 'runUp', (was, x, y, radius, height, tool, answer) => was(x, y, radius, height, tool, run => {
-    const over = run ? Array.from(run.over).filter(v => v > 0) : [];
-    window.__film.events.push({ kind: 'run_up', clock_s: at(), tool, asked_m: height, ashore: run !== null, height_m: run?.heightM ?? 0, samples_over: over.length, deepest_over_m: +Math.max(0, ...over).toFixed(2) });
+    window.__film.events.push({ kind: 'run_up', clock_s: at(), tool, asked_m: height, ashore: run !== null, height_m: run?.heightM ?? 0 });
     answer(run);
   }));
   wrap(live, 'brush', (was, tool, stamps, radius, row) => {
@@ -40,17 +39,28 @@ export function watch() {
   }
 }
 
-/** Whether the core has answered all god mode asked and the stroke's overlays are drawn (a program still being made leaves one undrawn). */
+/** One beat of the live layers the page's timer would give while the clock runs (a held clock gives none): the flood's course
+ * asks for the frames the held moment wants, and a live layer that waited for a program is drawn again (the timer that
+ * would draw it times itself by the held clock). */
+export function beat() {
+  const m = window.__ew.map;
+  m.live.beat();
+  if (m.liveWaiting) { m.liveAt = -Infinity; m.liveFrame(); }
+}
+
+/** Whether the core has answered all god mode asked and the stroke's overlays are drawn (a program still being made leaves one
+ * undrawn). A stroke that ended waits for its waves to come ashore and its flood's course to play out before it settles
+ * (god.ts `floods`), which a held clock never lets happen: the course's frames of the time held are its answers then. */
 export function quiet() {
-  const e = window.__ew, god = e.god, live = e.live, st = god.stroke;
-  return live.runUps.length === 0 && live.answers.length === 0 && (st ? !st.waiting : !god.busy()) && window.__film.undrawn.size === 0;
+  const e = window.__ew, god = e.god, live = e.live, st = god.stroke, now = performance.now();
+  return live.runUps.length === 0 && live.answers.length === 0 && (st ? !st.waiting : !god.busy() || god.floods()) && window.__film.undrawn.size === 0 && e.course.ready(now);
 }
 
 /** What the page still waits for (the parts of `quiet` and of the map's `settled`), for a slow picture: the core's answers, the
  * stroke's overlays, and what keeps the map from being whole. */
 export function waiting() {
   const e = window.__ew, god = e.god, live = e.live, m = e.map;
-  return { answers: live.runUps.length + live.answers.length, stroke: god.stroke ? god.stroke.waiting : god.busy(), undrawn: [...window.__film.undrawn], gpuDue: m.gpuDue, timing: m.timing, resting: m.resting, sharpening: !!m.sharpening, liveWaiting: m.liveWaiting, tilesToCome: m.land?.tiles.toCome() };
+  return { answers: live.runUps.length + live.answers.length, stroke: god.stroke ? god.stroke.waiting : god.busy(), course: { phase: e.course.phase, frames: e.course.frames.map(f => f.time), ready: e.course.ready(performance.now()) }, godBusy: !!(god.resting || god.ended.length), undrawn: [...window.__film.undrawn], gpuDue: m.gpuDue, timing: m.timing, resting: m.resting, sharpening: !!m.sharpening, liveWaiting: m.liveWaiting, tilesToCome: m.land?.tiles.toCome(), busy: m.gpu?.busy, making: m.gpu?.making(), waitingCard: m.waitingCard, wentWithout: m.wentWithout, fade: !!m.fade, raf: m.raf, paused: window.__film.paused, now: performance.now(), movedAt: m.movedAt, share: m.pace.share };
 }
 
 /** Whether the core has answered and the map is whole, the frames its overlays ask for at each frame set aside (`Map.settled`). */
@@ -61,19 +71,35 @@ export function whole() {
 }
 
 /** What the page and the core hold now: the flood the core's frame carries (`live.flood`: wasm/src/lib.rs `flood`) as the
- * flooded samples, their deepest and mean depth, m, their area, km², and the channels it swells; what the waves and the storm
- * show (god.ts `wave`, `stormSpec`); and the events since the last call. */
+ * samples it flooded, the deepest it stood, m, the samples its water still stands on, their mean depth, m, and the volume
+ * standing, m³, their area, km², the channels it swells, and the samples of the open liquid its backwash ran into, the
+ * liquid it brought there, m³, and how far the farthest of them lies from the land it flooded, m; what the waves and the storm show (god.ts `wave`,
+ * `stormSpec`); and the events since the last call. */
 export function summary() {
-  const e = window.__ew, god = e.god, b = e.live.flood, v = new DataView(b.buffer, b.byteOffset, b.byteLength);
+  const e = window.__ew, god = e.god, b = e.live.flood, v = new DataView(b.buffer, b.byteOffset, b.byteLength), perSample = 16;
   const s = e.land.samples, per = s.across / e.land.tiles.map.w, side = e.world.meta.cell_m / per;
   const n = b.length >= 4 ? v.getUint32(0, true) : 0;
-  let deepest = 0, sum = 0;
-  for (let i = 0; i < n; i++) { const d = v.getFloat32(4 + 12 * i + 4, true); deepest = Math.max(deepest, d); sum += d; }
-  const swollen = b.length >= 8 + 12 * n ? v.getUint32(4 + 12 * n, true) : 0;
+  let deepest = 0, sum = 0, wet = 0;
+  const land = [];
+  for (let i = 0; i < n; i++) {
+    const at = 4 + perSample * i, stands = v.getFloat32(at + 4, true);
+    land.push(v.getUint32(at, true));
+    deepest = Math.max(deepest, v.getFloat32(at + 8, true));
+    if (stands > 0) { wet++; sum += stands; }
+  }
+  const swollen = b.length >= 8 + perSample * n ? v.getUint32(4 + perSample * n, true) : 0;
+  const siltAt = 8 + perSample * n + 12 * swollen, silt = b.length >= siltAt + 4 ? v.getUint32(siltAt, true) : 0;
+  let out_m3 = 0, farthest = 0;
+  for (let i = 0; i < silt; i++) {
+    const k = v.getUint32(siltAt + 4 + 8 * i, true), x = k % s.across, y = Math.floor(k / s.across);
+    out_m3 += v.getFloat32(siltAt + 8 + 8 * i, true);
+    farthest = Math.max(farthest, Math.min(...land.map(j => Math.hypot(j % s.across - x, Math.floor(j / s.across) - y))));
+  }
   const events = window.__film.events.splice(0), w = god.wave?.waves ?? [], q = god.stormSpec;
   return {
-    flood: { samples: n, deepest_m: +deepest.toFixed(2), mean_m: n ? +(sum / n).toFixed(3) : 0, area_km2: +(n * side * side / 1e6).toFixed(2), swollen_channels: swollen },
-    waves: w.map(x => ({ age_s: +x.age.toFixed(2), height_m: +x.heightM.toFixed(1), inland_m: Math.round(x.inlandM) })),
+    flood: { samples: n, deepest_m: +deepest.toFixed(2), standing: wet, mean_m: wet ? +(sum / wet).toFixed(3) : 0, standing_m3: Math.round(sum * side * side), area_km2: +(n * side * side / 1e6).toFixed(2), swollen_channels: swollen, silt_samples: silt, silt_m3: Math.round(out_m3), silt_farthest_m: silt && land.length ? Math.round(farthest * side) : 0 },
+    waves: w.map(x => ({ age_s: +x.age.toFixed(2), radius_m: Math.round(x.radiusM), start_m: Math.round(x.startM) })),
+    course: { active: e.course.active(), running: e.course.running() },
     storm: q ? { grow: +q.grow.toFixed(2), rain: +q.rain.toFixed(2), decay: +q.decay.toFixed(2) } : null,
     events,
   };

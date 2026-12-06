@@ -184,6 +184,14 @@ export class Burns {
     return last;
   }
 
+  /** When (performance.now, ms) the front of the newest burn kept that lies on square `i` reaches the point (`x`, `y`, m): the front
+   * plays its farthest reach over `ms`, so it reaches a point at the share of that time its own reach is of the farthest (none:
+   * no burn kept lies on the square). */
+  arrival(i: number, x: number, y: number): number | null {
+    const b = [...this.list].reverse().find(burn => burn.squares.has(i));
+    return b ? b.begun + b.ms * Math.min(reachAt(b, x, y) / Math.max(b.end, 1e-6), 1) : null;
+  }
+
   /** The burns as fire.wgsl reads them (`Fire.burns`) at time `now` (performance.now, ms) in the world's month `month`:
    * of each, the way downwind, its head's lead and its breadth; how far its front has reached (m), the months since it
    * burnt, the share of the soft tissue it killed and its flames' length (m); the count of its places, its flare

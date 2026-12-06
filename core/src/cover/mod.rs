@@ -39,7 +39,7 @@ pub use patches::{Footprint, Patch, EVENT_LEAST, PATCHES};
 pub(crate) use patches::{hit, open_event, point, settle, Hit};
 pub use seed::{land, lodge, place, place_grown, set_plants, sown, Landed, Seed};
 pub(crate) use show::lose;
-pub use soak::{aired, breath, fill_now, footing, gains, moist, soak, strips_share, working, Footing, Soak};
+pub use soak::{aired, breath, fill_now, footing, gains, moist, soak, strips_moved, strips_share, working, Footing, Soak};
 pub use stand::{bears, height, loose_bins, plant_ground, stem, BINS};
 
 use crate::life::WET_TISSUE;
@@ -471,14 +471,13 @@ pub fn activity(genes: &[f32; NG], available: f64) -> f64 {
     (available / dec(genes[MOIST])).clamp(0.0, 1.0)
 }
 
-/// The share of a kind of cover of frost gene `frost` K that freezes in a month at `t` K at activity `act`, where its key
-/// liquid melts at `melt` K: its frost gene is the limit it reaches hardened, when dormant; growing tissue loses that
-/// hardiness and freezes at the liquid's melting point (`Physics::frozen`, the depth between the two lost as it wakes).
-/// So hardiness is the kind's own, paid for in every month (`Physics::c_firm`), not given by dormancy (Levitt 1980;
-/// Sakai and Larcher 1987).
-pub fn frozen(ph: &crate::Physics, melt: f64, frost: f64, (t, act): (f64, f64)) -> f64 {
-    let grown = frost.max(melt);
-    ph.frozen((grown, grown - frost), t, act)
+/// The share of a kind of cover of frost gene `frost` K that freezes in a month whose ground stands at `t` K, where its
+/// key liquid melts at `melt` K: its frost gene is the lowest temperature its shoots survive, met on the month's coldest
+/// night (`Physics::coldest_night`). A plant hardens as its season cools, as far as its kind allows (Levitt 1980; Sakai
+/// and Larcher 1987), and its range ends where the year's lowest temperature passes that limit (Woodward 1987). The
+/// hardiness is paid for in every month (`Physics::c_firm`).
+pub fn frozen(ph: &crate::Physics, melt: f64, frost: f64, t: f64) -> f64 {
+    ph.frozen_below(frost, ph.coldest_night(t, melt))
 }
 
 impl crate::World {

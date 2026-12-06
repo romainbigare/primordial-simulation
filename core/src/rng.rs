@@ -37,8 +37,6 @@ pub enum Purpose {
     Burn,
     /// The make of the loose ground a stroke of an edit lays (`World::draw_make`)
     Edit,
-    /// The members of a slot of takers a flood drowns (`fauna::drown`)
-    Flood,
 }
 
 /// The number of values of a 16-bit uniform.

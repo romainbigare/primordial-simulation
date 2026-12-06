@@ -1,6 +1,8 @@
 // What god mode (god.ts) and the live world (live.ts) say to each other, and what a tool of god mode is
 // (god-tools.ts): the core's answers about a place, a brush and a stroke's settling; the worker's side of the tools; a
-// tool, its setting, and the classes and categories that hold the tools; and what the page gives god mode.
+// tool, its setting, and the classes and categories that hold the tools; what the page gives god mode; and where along
+// a stroke's path a tool paints.
+import type { FloodCourse } from './flood-course';
 import type { IconName } from './icons';
 import type { RunUp } from './god-wave';
 
@@ -18,7 +20,7 @@ export interface Brushed {
   cells: { cell: number; share: number; done?: boolean[]; progress?: number; why: string }[]; changed: boolean;
   /** Of an impact: whether each of its places lay under standing liquid; and where the world settled after it, the
    * cells the flames reached and when (as `Settled.burnt`) and the squares in them. */
-  afloat?: boolean[]; burnt?: [number, number][]; squares?: number[];
+  afloat?: boolean[]; burnt?: [number, number][]; slain?: Slain[]; squares?: number[];
 }
 /** The reason god mode gives a tool (`GodTool.reason`) where a paint whose cells hold no reason changed nothing. */
 export const UNCHANGED = 'Unchanged';
@@ -26,13 +28,19 @@ export const UNCHANGED = 'Unchanged';
 export const AT_MOST = 'AtMost';
 /** The reason of a wave whose sea lies beyond the reach of its run-up (`Editor.runUp` answers none). */
 export const TOO_FAR = 'TooFar';
+/** The members of one group of the takers of a cell that edits or their flames killed (core `fauna::TakerSlain`): the
+ * cell, the group (its slot's adults from 0, its young from 8: the slot is the group mod 8), the starting kind of its
+ * slot, how many died (a real count), the cause, and where a flood laid their bodies, in squares from the map's
+ * north-west corner (null: they lie in their cell). */
+export interface Slain { cell: number; group: number; root: number; members: number; cause: 'broken' | 'flame' | 'drowned'; ashore: [number, number] | null }
 /** What a stroke's settling did (wasm/src/edit.rs `settle`): each cell the flames of its strikes reached, and when, s
  * after the strike, and the squares whose centre lies in one of them; of its planting, why it placed nothing ('' where
  * it placed some, or there was none), the ground it planted, m², and the share of what that ground holds for roots its
  * roots held last month (null: no month ran there yet); whether the stroke can be undone (it changed the world); and
- * the open water it filled with ground, m². */
+ * the open water it filled with ground, m²; and the takers its edits and their flames killed since the last settling
+ * (`slain`). */
 export interface Settled {
-  burnt: [number, number][]; squares: number[]; unplanted: string; unrained: string; planted: number; roots: number | null; undo: boolean; filled: number;
+  burnt: [number, number][]; slain: Slain[]; squares: number[]; unplanted: string; unrained: string; planted: number; roots: number | null; undo: boolean; filled: number;
 }
 /** The worker's side of the tools (live.ts `Live`): ask what lies under a place, how far a wave runs up the land there
  * (the core's rule, `RunUp`), paint at one or more places (each its x and y in squares and its amount) in one message,
@@ -128,12 +136,35 @@ export interface GodPage {
   holdBox: HTMLElement; panel: HTMLElement;
   redraw(): void; picked(): void; close(): void; squareM(): number; burnt(squares: number[], strike: [number, number], lit: [number, number][], hot?: number): void;
   aim(): [number, number] | null;
+  /** The core's course of the flood the waves and the storm bring (flood-course.ts). */
+  course: FloodCourse;
   /** The version of the live world's samples, and the version the ground in view is made of (`Land::told`). */
   ground(): [number, number];
   /** Whether a burn of a stroke is about to play on the map or plays now (fire.ts `playing`). */
   burning(): boolean;
   /** Whether the square at `at` (squares) is land (not the sea's). */
   landAt(at: [number, number]): boolean;
+  /** The takers a stroke (its number) killed, by the core's records (`Slain`), and a body of the stroke that struck the ground at `at` (m
+   * from the map's corner) with a crater of radius `craterM`, m: the page draws their bodies (bodies.ts). The stroke was undone. */
+  slain(records: Slain[], stroke: number): void;
+  struck(at: [number, number], craterM: number): void;
+  undid(stroke: number): void;
   /** A stroke began (`began`) or ended at `at` (squares), with its tool and the brush's radius, m (the debug log). */
   stroked(began: boolean, at: [number, number], tool: string, radiusM: number): void;
+}
+
+/** The places of a paint of `amount` along a brush's path through `points` (squares) since its last paint: evenly along
+ * it, as few as keep them no more than `apart` squares apart (one, at the path's end, where it did not move), each with
+ * its share of the amount. */
+export function along(points: [number, number][], apart: number, amount: number): [number, number, number][] {
+  const legs = points.slice(1).map((p, i) => Math.hypot(p[0] - points[i][0], p[1] - points[i][1]));
+  const length = legs.reduce((a, b) => a + b, 0), n = Math.max(1, Math.ceil(length / apart));
+  const out: [number, number, number][] = [];
+  for (let s = 1, leg = 0, walked = 0; s <= n; s++) {
+    const want = (length * s) / n;
+    while (leg < legs.length - 1 && walked + legs[leg] < want) walked += legs[leg++];
+    const f = legs[leg] > 0 ? Math.min((want - walked) / legs[leg], 1) : 1, [a, b] = [points[leg], points[leg + 1]];
+    out.push([a[0] + f * (b[0] - a[0]), a[1] + f * (b[1] - a[1]), amount / n]);
+  }
+  return out;
 }

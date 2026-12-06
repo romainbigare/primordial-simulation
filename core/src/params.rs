@@ -138,8 +138,14 @@ pub struct Physics {
     pub t_cat: f64,
     /// Spread of a cell's microclimate: below a freezing point the frozen share of the cover grows from 0 to 1 over this, K
     pub frost_k: f64,
-    /// Depth to which dormancy lowers the lethal temperature of living tissue (cold hardening), K
+    /// Depth to which dormancy lowers the lethal temperature of a taker's tissue (cold hardening), K
     pub harden: f64,
+    /// Depth of the coldest night below the mean of a month at the key liquid's melting point, K
+    pub night_depth: f64,
+    /// Fall of that depth per K the month's mean stands above the melting point
+    pub night_slope: f64,
+    /// Further fall of that depth per K² the month's mean stands from the melting point, 1/K
+    pub night_curve: f64,
     /// K of the cover's frost tolerance below its key liquid's melting point that add its light capacity's upkeep again
     pub c_firm: f64,
     /// Basal upkeep of living tissue, J per kg per day
@@ -227,12 +233,10 @@ pub struct Physics {
     pub drink_exp: f64,
     /// A taker's walking speed over that of a pendulum of its length, squared (its Froude number)
     pub walk_froude: f64,
-    /// A taker's height at its shoulder, m per kg^`stand_exp` of its living mass, and that power: the depth it stands in
-    pub stand: f64,
-    pub stand_exp: f64,
-    /// A taker's maximal aerobic speed, m/s per kg^`flee_exp` of its living mass, and that power: the speed it holds in flight
-    pub flee: f64,
-    pub flee_exp: f64,
+    /// A taker's fleeing speed squared over g × length (its Froude number at a gallop)
+    pub run_froude: f64,
+    /// A taker's standing height over its length (m / `rho_body`)^(1/3): a flood deeper than it floats it
+    pub stand_lengths: f64,
     /// Work a taker of `move_ref` kg spends walking a m per kg of its living mass, J/(kg m), the reference mass, kg, and
     /// the power of its mass over the reference that the work per kg and m goes as
     pub c_move: f64,
@@ -372,10 +376,24 @@ impl Physics {
         depth / (depth + self.wet_depth)
     }
     /// The share of members that freeze in a month at `t` K when their lethal limit is `limit` K at full activity `act`
-    /// = 1: dormancy hardens them, lowering the limit by `depth` K × (1 - `act`) (the cover's own gene, `cover::frozen`),
-    /// and their microclimates spread over `frost_k` below it (laws.md 3).
+    /// = 1: dormancy hardens them, lowering the limit by `depth` K × (1 - `act`), and their microclimates spread over
+    /// `frost_k` below it (laws.md 3b).
     pub fn frozen(&self, (limit, depth): (f64, f64), t: f64, act: f64) -> f64 {
-        ((limit - depth * (1.0 - act) - t) / self.frost_k).clamp(0.0, 1.0)
+        self.frozen_below(limit - depth * (1.0 - act), t)
+    }
+    /// The share of members of lethal limit `limit` K that freeze at `t` K, their microclimates spread over `frost_k`
+    /// below it.
+    pub fn frozen_below(&self, limit: f64, t: f64) -> f64 {
+        ((limit - t) / self.frost_k).clamp(0.0, 1.0)
+    }
+    /// The coldest night of a month whose mean is `t` K, where the key liquid melts at `melt` K: the mean less a depth
+    /// that grows as the month is colder, `night_depth` − `night_slope` x − `night_curve` x², x = `t` − `melt`, held
+    /// at its deepest below the cold end of the fit and at none where it would pass zero. A month is a mean over days
+    /// and nights and over spells of weather; the coldest of them lies 10 to 26 K below it, deeper in a colder month
+    /// (the year's lowest temperature from its coldest month's mean, BIOME, Prentice and others 1992).
+    pub fn coldest_night(&self, t: f64, melt: f64) -> f64 {
+        let x = (t - melt).max(-self.night_slope / (2.0 * self.night_curve));
+        t - (self.night_depth - self.night_slope * x - self.night_curve * x * x).max(0.0)
     }
     /// The activity of a dry seed that holds the share `x` of the liquid it takes in: x^`dormancy`, 1 at or above it.
     pub fn activity(&self, x: f64) -> f64 {
@@ -395,6 +413,9 @@ impl Default for Physics {
             t_cat: T_SURF,
             frost_k: 3.0,
             harden: 20.0,
+            night_depth: 21.9,
+            night_slope: 0.316,
+            night_curve: 0.006,
             c_firm: 20.0,
             c_basal: 4.22e4,
             c_leaf: 2e3,
@@ -436,10 +457,8 @@ impl Default for Physics {
             drink_least: 0.0928,
             drink_exp: 0.818,
             walk_froude: 0.25,
-            stand: 0.13,
-            stand_exp: 0.4,
-            flee: 3.06,
-            flee_exp: 0.15,
+            run_froude: 2.5,
+            stand_lengths: 2.0,
             c_move: 3.0,
             move_ref: 30.0,
             move_exp: -0.32,
@@ -552,11 +571,11 @@ impl Config {
         require(p.surface_m >= 0.0 && p.cured_life > 0.0 && p.cured_rho > 0.0, || format!("surface_m ({}) must not be below 0, cured_life ({}) and cured_rho ({}) must be above 0", p.surface_m, p.cured_life, p.cured_rho))?;
         // A stem bears the lesser of its breaking and its rooting moment (`cover::bears`): neither may be below 0.
         require(p.uproot >= 0.0 && p.uproot.is_finite(), || format!("uproot ({}) must not be below 0", p.uproot))?;
-        // A taker's height and speeds are powers of its mass: the inverse of its height (`fauna::standing`) divides by them.
-        require(p.stand > 0.0 && p.stand_exp > 0.0 && p.flee > 0.0 && [p.stand, p.stand_exp, p.flee, p.flee_exp].iter().all(|v| v.is_finite()), || format!("stand ({}), stand_exp ({}) and flee ({}) must be above 0, flee_exp ({}) finite", p.stand, p.stand_exp, p.flee, p.flee_exp))?;
         require(p.c_ecto > 0.0 && p.c_ecto <= 1.0, || format!("c_ecto ({}) must be above 0 and at most 1", p.c_ecto))?;
         require(p.c_field >= 0.0 && p.c_field.is_finite() && p.field_exp.is_finite(), || format!("c_field ({}) must not be below 0, c_field and field_exp ({}) finite", p.c_field, p.field_exp))?;
         require(p.c_kill >= 0.0 && p.c_kill.is_finite() && p.kill_exp_taker.is_finite() && p.kill_exp_prey.is_finite(), || format!("c_kill ({}) must not be below 0, c_kill and its powers ({}, {}) finite", p.c_kill, p.kill_exp_taker, p.kill_exp_prey))?;
+        // A flood finds a member's length from the height it stands (`edit::caught`): it divides by `stand_lengths`.
+        require(p.run_froude >= 0.0 && p.stand_lengths > 0.0 && p.stand_lengths.is_finite(), || format!("run_froude ({}) must not be below 0, stand_lengths ({}) must be above 0", p.run_froude, p.stand_lengths))?;
         require((0.0..1.0).contains(&p.feeding_heat), || format!("feeding_heat ({}) must be in [0, 1)", p.feeding_heat))?;
         require(p.split_open > 0.0 && p.split_open <= 1.0, || format!("split_open ({}) must be above 0 and at most 1", p.split_open))?;
         require((0.0..=1.0).contains(&p.chewed), || format!("chewed ({}) must be in [0, 1]", p.chewed))?;
@@ -582,6 +601,8 @@ impl Config {
         require(lit, || format!("drop_forward ({}) must be from 0 to below 1 and drop_dark ({:?}) from 0 to 1", self.drop_forward, self.drop_dark))?;
         // Rain lands over a width the drift sets (`seen::Seen::landing` divides by it).
         require(self.rain_drift_s > 0.0, || format!("rain_drift_s ({}) must be above 0", self.rain_drift_s))?;
+        // The coldest night's depth is a downward parabola in the month's mean (`coldest_night` divides by its curve).
+        require(p.night_depth >= 0.0 && p.night_slope >= 0.0 && p.night_curve > 0.0, || format!("night_depth ({}) and night_slope ({}) must be at least 0 and night_curve ({}) above it", p.night_depth, p.night_slope, p.night_curve))?;
         // Hardening lowers a lethal limit, never raises it.
         require(p.harden >= 0.0 && p.harden.is_finite(), || format!("harden ({}) must be at least 0", p.harden))?;
         // A taker's coat divides by its insulation (`fauna`).

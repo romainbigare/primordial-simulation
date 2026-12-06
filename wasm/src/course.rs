@@ -70,19 +70,9 @@ impl Live {
             // (No course: the world tells the edit as not made, as `World::edit` does.)
             return (self.world.edit(&[e])[0], Area::NONE);
         };
-        let area = spanned(&course.frame(), across);
+        let area = spanned(&course.frame(&self.world), across);
         (self.world.end_course(course), area)
     }
-}
-
-/// What the last flood did to the takers, taken once (`Counters::taker_floods`, `fauna::TakerFlood`): for each group of
-/// takers of each cell it reached, by cell then group, `[cell, group, exposed, away, swam, drowned]`: the cell, the
-/// group (its slot for the adults, `FS` + its slot for the young), and its members on the ground the flood stood deeper
-/// over than they stand in, those of them that got away, those caught that swam, and those that drowned (whole where
-/// few). Empty where the flood reached no takers.
-pub(crate) fn takers_caught(l: &mut Live) -> serde_json::Value {
-    let caught = std::mem::take(&mut l.world.counts.taker_floods);
-    json!(caught.iter().map(|t| json!([t.cell, t.group, t.exposed, t.away, t.swam, t.drowned])).collect::<Vec<_>>())
 }
 
 /// The box of samples a frame spans (`Frame::first`, `across`, `down`), the terrain's samples `across` a row.
@@ -128,19 +118,57 @@ pub extern "C" fn course_begin(x: f64, y: f64, radius: f64, amount: f64, tool: u
 }
 
 /// The flood of the brush tool `tool` (as `course_begin`) at (x, y), squares, of radius `radius` m and amount `amount`,
-/// joined to the course under way at its time now (`World::join_course`): a wave that comes while the waves before it
-/// still run rises over the liquid they move. Its edit is told with the course's when it ends (`course_end`), in the
+/// joined to the course under way at its time `time`, s (`World::join_course`; the course run there first, where it has
+/// not passed it: the page fixes the time by the stroke, so the same stroke floods the same): a wave that comes while
+/// the waves before it still run rises over the liquid they move. Its edit is told with the course's when it ends (`course_end`), in the
 /// same stroke. Returns 1 where it joined, 0 where no course is under way or has ended, there is no such flood (no
 /// liquid to come from, no land to fall on, another tool), or a surge rises from a pond the course already runs over:
 /// the page then begins a course of its own (`course_begin`).
 #[no_mangle]
-pub extern "C" fn course_join(x: f64, y: f64, radius: f64, amount: f64, tool: u32) -> u32 {
+pub extern "C" fn course_join(x: f64, y: f64, radius: f64, amount: f64, tool: u32, time: f64) -> u32 {
     let Some(e) = flood_edit(x, y, radius, amount, tool) else { return 0 };
     with(|l| {
         let Some(mut c) = l.course.take() else { return 0 };
+        c.advance(&l.world, time);
         let joined = l.world.join_course(&mut c, &e);
         l.course = Some(c);
         joined as u32
+    })
+}
+
+/// The rain the stroke under way kept (`edit::keep_raining`, gathered by place: `edit::places`) run as the courses of its
+/// deluges: the first that falls on land begun (`World::begin_course`; a course under way is dropped unlaid), the others
+/// joined to it (`World::join_course`), so the page draws its flood as it runs and `course_end` lays it. The rain a course
+/// took is no longer the stroke's; the rest (where no course begins, or the course cannot join it) stays the stroke's and
+/// falls when it settles. Returns 1 where a course runs, 0 where none of the rain falls on land (its settling says so) or
+/// no stroke under way kept any.
+#[no_mangle]
+pub extern "C" fn course_rain() -> u32 {
+    with(|l| {
+        let side = l.world.map.side;
+        let Some(raining) = l.stroke.as_ref().map(|st| crate::edit::places(&st.raining, side)) else { return 0 };
+        l.changing();
+        let mut course: Option<Course> = None;
+        let mut kept = Vec::new();
+        for (b, depth_m) in raining {
+            let e = Edit { place: b.centre, act: Act::Rain { radius_m: b.radius_m, depth_m } };
+            let taken = match course.as_mut() {
+                Some(c) => l.world.join_course(c, &e),
+                None => {
+                    course = l.world.begin_course(&e);
+                    course.is_some()
+                }
+            };
+            if !taken {
+                kept.push((b, depth_m));
+            }
+        }
+        let began = course.is_some();
+        if began {
+            l.stroke.as_mut().expect("a stroke under way").raining = kept;
+        }
+        l.course = course;
+        began as u32
     })
 }
 
@@ -152,10 +180,22 @@ pub extern "C" fn course_join(x: f64, y: f64, radius: f64, amount: f64, tool: u3
 /// - f32: its time, s from its start;
 /// - u32: whether it has ended (`Course::over`: 1; then `course_end` lays it);
 /// - f32 ×n: when the liquid first stood on each sample, s from the start (NaN: not yet; also over the open liquid);
+/// - f32 ×n, f32 ×n: of each sample the most of its depth squared times its speed squared over its banks so far, m⁴/s²,
+///   and the most of its speed squared, m²/s² (`Frame::push`, `Frame::rush`: a stem breaks where `edit::reach` of them
+///   passes its bound, the tape's kind row);
 /// - u16 ×n: the depth of the liquid over each sample's ground, m, as a half float (`tape::half`): it keeps three
 ///   significant digits from a mm film to a deep flood (1e-3 to 6.5e4 m) with no scale to choose, and the page reads it
 ///   as it reads the relief's halves; 0 over the open liquid (drawn by its own level);
-/// - u16 ×n, u16 ×n: the velocity east and south, m/s, as half floats (signed: a backwash runs seaward).
+/// - u16 ×n, u16 ×n: the velocity east and south, m/s, as half floats (signed: a backwash runs seaward);
+/// - u16 ×n, u16 ×n: the way the liquid ran east and south when it pressed each sample most, a unit vector, as half
+///   floats (`Frame::lean`; 0 where it pressed none);
+/// - u32: the samples of the open liquid the course gave liquid to so far (`Frame::offshore`: where its silt is): how many,
+///   then of each the sample (u32) and the liquid, m³ (f32);
+/// - u32: the samples whose channel the course swells now (`Frame::channel` from `flow::FLOOD_LEAST_M3S` on): how many,
+///   then of each the sample (u32) and its channel's width and depth, m (f32: `flow::swollen`, its width no more than the
+///   page's tiles hold, `swollen_bytes`: the rule of wasm `flood`'s swollen channels, so at the course's end, at rest,
+///   the same as those once it is laid);
+/// - u32: the samples the laying would keep as flooded now (`Frame::marked`: the flood's mark): how many, then each (u32).
 ///
 /// Nothing (`out_len` 0) where no course is under way.
 #[no_mangle]
@@ -163,42 +203,59 @@ pub extern "C" fn course_advance(until: f64) -> *const u8 {
     let bytes = with(|l| {
         let Some(c) = l.course.as_mut() else { return Vec::new() };
         c.advance(&l.world, until);
-        frame_bytes(&c.frame(), c.over())
+        frame_bytes(&l.world, &c.frame(&l.world), c.over())
     });
     give(bytes)
 }
 
-/// The bytes of the frame `f` of a course that has ended or not (`over`): the layout of `course_advance`.
-fn frame_bytes(f: &Frame, over: bool) -> Vec<u8> {
+/// The bytes of the frame `f` of a course on world `w` that has ended or not (`over`): the layout of `course_advance`.
+fn frame_bytes(w: &pcore::World, f: &Frame, over: bool) -> Vec<u8> {
     let n = f.across * f.down;
-    let mut b = Vec::with_capacity(24 + 10 * n);
+    let mut b = Vec::with_capacity(24 + 22 * n);
     [f.first[0], f.first[1], f.across, f.down].iter().for_each(|&v| b.extend((v as u32).to_le_bytes()));
     b.extend((f.time as f32).to_le_bytes());
     b.extend((over as u32).to_le_bytes());
-    f.arrive.iter().for_each(|v| b.extend(v.to_le_bytes()));
+    for v in [&f.arrive, &f.push, &f.rush] {
+        v.iter().for_each(|v| b.extend(v.to_le_bytes()));
+    }
     f.depth.iter().for_each(|&v| b.extend(tape::half(v).to_le_bytes()));
     f.velocity.iter().for_each(|v| b.extend(tape::half(v[0]).to_le_bytes()));
     f.velocity.iter().for_each(|v| b.extend(tape::half(v[1]).to_le_bytes()));
+    f.lean.iter().for_each(|v| b.extend(tape::half(v[0]).to_le_bytes()));
+    f.lean.iter().for_each(|v| b.extend(tape::half(v[1]).to_le_bytes()));
+    b.extend((f.offshore.len() as u32).to_le_bytes());
+    f.offshore.iter().for_each(|&(k, m3)| {
+        b.extend((k as u32).to_le_bytes());
+        b.extend((m3 as f32).to_le_bytes());
+    });
+    let across = w.terrain_samples().across;
+    let swollen: Vec<_> = (0..n).filter(|&at| f.channel[at] as f64 >= pcore::flow::FLOOD_LEAST_M3S).map(|at| {
+        let k = (f.first[1] + at / f.across) * across + f.first[0] + at % f.across;
+        (k as u32, pcore::flow::swollen(w, k, f.channel[at] as f64))
+    }).collect();
+    crate::swollen_bytes(w, &swollen, &mut b);
+    b.extend((f.marked.len() as u32).to_le_bytes());
+    f.marked.iter().for_each(|k| b.extend(k.to_le_bytes()));
     b
 }
 
 /// The course under way run to its end and its flood laid on the live world (`World::end_course`: it drowns, scours and
 /// lays, and stands as a sheet), in the stroke under way. Returns, as JSON, what the brush's `surge` answers: whether it
 /// changed the world (`changed`), no cells, the whole preview (the ground it moved lies in the box its course spanned,
-/// and `REACH_SAMPLES` past it), a frame, and what it did to the takers (`takers`, `takers_caught`); or
+/// and `REACH_SAMPLES` past it), and a frame (the takers it drowned are answered by `settle`, `slain`); or
 /// `{"changed": false}` where no course is under way.
 #[no_mangle]
 pub extern "C" fn course_end() -> *const u8 {
     let out = with(|l| {
         let Some(c) = l.course.take() else { return json!({"changed": false}) };
         let (across, down) = { let s = l.world.terrain_samples(); (s.across, s.down) };
-        let area = spanned(&c.frame(), across);
+        let area = spanned(&c.frame(&l.world), across);
         l.changing();
         let done = l.world.end_course(c);
         crate::edit::made(l, done);
         l.follow();
         crate::edit::moved_ground(l, area.grown(pcore::edit::REACH_SAMPLES.ceil() as usize, (across, down)));
-        json!({"cells": [], "changed": done, "preview": "whole", "frame": done, "takers": takers_caught(l)})
+        json!({"cells": [], "changed": done, "preview": "whole", "frame": done})
     });
     give(out.to_string().into_bytes())
 }

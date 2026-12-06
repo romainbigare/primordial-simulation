@@ -165,6 +165,9 @@ export class Fire {
     this.played(this.burns.playing());
   }
 
+  /** When (performance.now, ms) the front of the fire of a stroke reaches the point (`x`, `y`, m) of square `i` (`Burns.arrival`). */
+  arrival(i: number, x: number, y: number): number | null { return this.burns.arrival(i, x, y); }
+
   /** A burn is about to play: the planes shown stay as they are till it does (`play`), or the world steps (`still`). */
   hold(): void { this.held = true; this.before ??= this.last[3]; }
 

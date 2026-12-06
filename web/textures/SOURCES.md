@@ -126,7 +126,7 @@ the plants' camera and light (`bake/sprite.html`: an orthographic camera looking
 the sun from the north-west) from a 3D model downloaded from Sketchfab (sketchfab.com) under CC0 or CC BY 4.0; the models
 themselves are not kept in the repository. An animal's cells are its poses (standing; the pose its head is down in, for grazing,
 drinking and eating a kill, where the model has an animation of it or its neck can be bent; four frames of its walk where it has
-a walk clip, set on the spot) each in five headings (north, north-east, east, south-east, south; the three to the west are
+a walk clip, set on the spot; and last, the standing pose rolled 90 degrees onto its side, for the dead, `sprite.html` `lie`) each in five headings (north, north-east, east, south-east, south; the three to the west are
 those mirrored); a model with no walk clip stands where it is. A head-down pose is a clip's frame, or the clip's standing frame
 with the neck's bones turned (`bones`: a skeleton's, `sprite.html` `turned`), or, for a model with no skeleton, with the front
 of its body bent down (`bend`: `sprite.html` `bent`). A model whose materials are specular-glossiness (KHR_materials_pbrSpecularGlossiness,
@@ -150,7 +150,7 @@ cell of 96 texels a side in a row, which the page draws on the herds' badges and
 | rabbit | [Hare (animated)](https://sketchfab.com/3d-models/948938cd237d49a9868662213fa05543) (a hare, hopping as the rabbit's walk) | bluekiwi.dog | CC BY 4.0 | 0.45 m |
 | wolf | [Grey Wolf Rebuilt](https://sketchfab.com/3d-models/grey-wolf-rebuilt-c0fd1738fa31413b906e2914f5a332b9) | kenchoo | CC BY 4.0 | 1.4 m |
 | hyena | [Elder Spotted Hyena (Crocuta) - Sculpted, Furry](https://sketchfab.com/3d-models/elder-spotted-hyena-crocuta-sculpted-furry-dc49d898720f4b1297d7ee22452c9452) | Animal Animator | CC BY 4.0 | 1.3 m |
-| gazelle | [Gazella](https://sketchfab.com/3d-models/gazella-b2c70a0821ef4c6ca0c096e33bc97593) | kenchoo | CC BY 4.0 | 1.1 m |
+| gazelle | [Pronghorn Animated Cel Shading 3D Model](https://sketchfab.com/3d-models/f2f60199a0614a438cd8c0432c1b3b8d) (a pronghorn, an antelope, as the gazelle; its materials made metal-rough) | WildMesh_3D | CC BY 4.0 | 1.1 m |
 | roe_deer | [Realistic Animated Doe 3D Model](https://sketchfab.com/3d-models/b6172618aa304473a4cf7b9246c0a218) (its materials made metal-rough; one model for the three deer, each at its own length) | WildMesh_3D | CC BY 4.0 | 1.2 m |
 | fallow_deer | as roe_deer | WildMesh_3D | CC BY 4.0 | 1.5 m |
 | white_tail | as roe_deer | WildMesh_3D | CC BY 4.0 | 1.7 m |
@@ -160,7 +160,7 @@ cell of 96 texels a side in a row, which the page draws on the herds' badges and
 | bison | [Bison buffalo](https://sketchfab.com/3d-models/bison-buffalo-317d538305cc4b3e993489edd9d52277) | iRahulRajput | CC BY 4.0 | 3.0 m |
 | wildebeest | [Wildebeest](https://sketchfab.com/3d-models/wildebeest-f01175538f7b4ffe8e2648d772e94c5c) | hendrikReyneke | CC BY 4.0 | 2.1 m |
 | horse | [Akhal-Teke Stallion — Rigged & Animated 3D Model](https://sketchfab.com/3d-models/akhal-teke-stallion-rigged-animated-3d-model-3d6e93ffd4154c308ee2e35cfde3bc42) | Animal Animator | CC BY 4.0 | 2.4 m |
-| grizzly | [Realistic Grizzly Bear - Game Ready Asset](https://sketchfab.com/3d-models/realistic-grizzly-bear-game-ready-asset-4657008bf6004ede9ff8e1f66e0df91f) | 3Dima | CC BY 4.0 | 2.0 m |
+| grizzly | [Realistic Animated Bear 3D Model](https://sketchfab.com/3d-models/bffc3c87d2d148ff8533e1cc8a11c9f1) (its materials made metal-rough) | WildMesh_3D | CC BY 4.0 | 2.0 m |
 | tiger | [Siberian Tiger - Rigged, Animated, Fur (Amur)](https://sketchfab.com/3d-models/siberian-tiger-rigged-animated-fur-amur-860f119b7a9f485096136789eedee908) | Animal Animator | CC BY 4.0 | 2.5 m |
 | ostrich | [Ostrich](https://sketchfab.com/3d-models/878b929ac77e4af7a5cb068c1a06ee50) | kenchoo | CC BY 4.0 | 1.6 m |
 | giraffe | [Reticulated Giraffe - Rigged & Animated](https://sketchfab.com/3d-models/reticulated-giraffe-rigged-animated-b8a7cf34d2614b8c93e76d5300f9aaaa) | Animal Animator | CC BY 4.0 | 3.2 m |
@@ -197,7 +197,7 @@ side, four to a layer after the models' own sprites), and the mean lightness its
 leaves are scaled to (texels whose green stands out, as the page tells leaves: the models'
 leaves differ several times in lightness as the files have them), and the sets the page draws from; a model with a
 `file` is read from that file under `assets/` (the Sketchfab models, downloaded by hand from the links below into
-`assets/sketchfab/<the model's id>/`: a glTF model's `scene.gltf`, an FBX model's finest level, `source/..._LOD0.fbx`,
+`assets/sketchfab/<the model's id>/`: a glTF model's `scene.gltf` (or `scene.glb`), an FBX model's finest level, `source/..._LOD0.fbx`,
 each with its textures). The models that stand in water (`height`: the bald cypress, the mangrove, the reeds, cattails and
 rushes) are rendered once more in the same frame with each texel's height over the ground as a share of the sprite's
 height for its grey (held to 1), at half a tree's side, four to a 512 x 512 layer of `heights.png`; with them the
@@ -214,8 +214,15 @@ sprites.json out <model>...` writes those models' sprites alone, to compare; `no
 
 | strip | sprites (sets) |
 |---|---|
-| trees.png, trees2.png | round: island_tree_01, island_tree_02 each from three sides, northern_red_oak_5 from two, red_horse_chestnut_16 and _24, dwarf_red_horse_chestnut_17; umbrella: jacaranda_tree from three sides, african_continental_baobab_1, _15 and _5; quiver: quiver_tree_01 and joshua_tree_19 each from two sides; lobed: black_poplar_50, common_fig_tree_11 and _30 each from two sides; column: lombardy_poplar_55 from two sides, black_poplar_25; conifers: norway_spruce_17, _18 and _23, engelmann_spruce_17 and _3, black_spruce_10, mountain_hemlock_21 and _23, fir_tree_01's first two trees; young spruces: fir_sapling_medium's three, black_spruce_16 from two sides; pines: pine_tree_01's three; young pines: pine_sapling_medium's two and pine_sapling_small's three; palms: date_palm_16 and _28, california_fan_palm_22, mexican_fan_palm_3, canary_island_date_palm_21, mediterranean_fan_palm_19; ferns: male_fern_20. The broad-leaved trees, the baobabs and quiver_tree_01 have bare twins (their leaves hidden); cypresses (flared feet): great_bald_cypress from two sides; mangroves (propped feet): red_mangrove from two sides |
+| trees.png, trees2.png | round: island_tree_01, island_tree_02 each from three sides, northern_red_oak_5 from two, red_horse_chestnut_16 and _24, dwarf_red_horse_chestnut_17; umbrella: jacaranda_tree from three sides, african_continental_baobab_1, _15 and _5; quiver: quiver_tree_01 and joshua_tree_19 each from two sides; lobed: black_poplar_50, common_fig_tree_11 and _30 each from two sides; column: lombardy_poplar_55 from two sides, black_poplar_25; conifers: norway_spruce_17, _18 and _23, engelmann_spruce_17 and _3, black_spruce_10, mountain_hemlock_21 and _23, fir_tree_01's first two trees; young spruces: fir_sapling_medium's three, black_spruce_16 from two sides; pines: pine_tree_01's three; young pines: pine_sapling_medium's two and pine_sapling_small's three; palms: date_palm_16 and _28, california_fan_palm_22, mexican_fan_palm_3, canary_island_date_palm_21, mediterranean_fan_palm_19; young palms (a wide crown on a short trunk): mediterranean_fan_palm_1, canary_island_date_palm_31, california_fan_palm_21, canary_island_date_palm_26, california_fan_palm_11; ferns: male_fern_20. The broad-leaved trees, the baobabs and quiver_tree_01 have bare twins (their leaves hidden); cypresses (flared feet): great_bald_cypress from two sides; mangroves (propped feet): red_mangrove from two sides |
 | models.png | shrub_02's four shrubs; rocks: boulder_01 from three sides, namaqualand_boulder_02, _03 and _05 each from two; wood: dead_tree_trunk, dead_tree_trunk_02 from two sides; dead bushes: wild_rooibos_bush's first four; grass tufts: grass_medium_01's meshes 0, 10, 1, 6, 7, 9 and grass_medium_02's 2, 4; bushes: searsia_lucida's 0, 2, 3, 4, 5, othonna_cerarioides's 0, 1, 2, 4, 5 and didelta_spinosa's largest; shore rocks: rock_moss_set_02's meshes 0, 1, 2, 3, 4, 6, rock_moss_set_01's 0 and 2, rock_09, namaqualand_boulder_04 and _06; driftwood: dead_quiver_branch_01 and _02, dry_branches_medium_01's three, pine_fallen_trunk_02 and _01 and mossy_old_log each from two sides; reeds: reed_plants's five stems each stood as a clump of 9, 12, 7, 10 and 8; cattails: cattail's stem stood as clumps of 6 and 11, cattail_clusters from one side; rushes: cattail's two leaf tufts (meshes 11, 14) each stood 4 times, carex_dispalata's two stems each stood 8 times, carex_maximowiczii's stem stood 14 times; pads: water_lily's floating leaf (meshes 33 to 37) from three sides, cut at its stalk; a pad's flower: water_lily's flower (meshes 6 to 23) cut at its stalk; patches of pads: lily_pads's mesh 2 from two sides, cut at its stalks; cobbles: rocks_pack_5's meshes 4, 6, 8, 10, 12, 16, 18, 22, 32, 34, 40, 42, rock_scan_11 and rock_scan_12; then the trees' bare twins |
+
+The trees' strips end with these sets, in order (the tables of `sprites.wgsl` give their places): acacia (flat_top_acacia
+from two sides), succulent (saguaro_cactus_27 and _15 from two sides), bamboo (bamboo_clump and bamboo_tree from two
+sides), birch (silver_birch from two sides, with bare twins), rainforest (kapok_tree and chinese_banyan from two sides),
+cordyline (cabbage_tree_18 and _47 from two sides, spineless_yucca_28 and _18) and cycad (japanese_sago_palm_25 and _21 from two sides). The
+models' strips end with heath (rosemary_willow_81 from two sides), steppe (beaked_yucca_22 and _12), cactus
+(golden_barrel_cactus_16) and candelabra_tree_2 from two sides.
 
 The trees from PlantCatalog's models (author PlantCatalog, https://sketchfab.com/PlantCatalog), each licensed under CC
 BY 4.0 (http://creativecommons.org/licenses/by/4.0/); the sprites are rendered from them (changed: lit, cut at the
@@ -251,6 +258,11 @@ ground, shrunk, their leaves' lightness scaled):
 | `mexican_fan_palm_3` | [Realistic HD Mexican fan palm (3/10)](https://sketchfab.com/3d-models/realistic-hd-mexican-fan-palm-310-5591dc5028ef466db828a962d4780a87) |
 | `canary_island_date_palm_21` | [Realistic HD Canary Island date palm (21/40)](https://sketchfab.com/3d-models/realistic-hd-canary-island-date-palm-2140-7eac1bcdfe984bf8ba3fcd2430854a67) |
 | `mediterranean_fan_palm_19` | [Realistic HD Mediterranean fan palm (19/30)](https://sketchfab.com/3d-models/realistic-hd-mediterranean-fan-palm-1930-db1b8aa7f06b499f9de68460de1eea6b) |
+| `mediterranean_fan_palm_1` | [Realistic HD Mediterranean fan palm (1/30)](https://sketchfab.com/3d-models/realistic-hd-mediterranean-fan-palm-130-093ea16cae024efa828b00b472061864) |
+| `canary_island_date_palm_31` | [Realistic HD Canary Island date palm (31/40)](https://sketchfab.com/3d-models/realistic-hd-canary-island-date-palm-3140-622ffb9dc2904166a1b6f58de6cee854) |
+| `california_fan_palm_21` | [Realistic HD California fan palm (21/25)](https://sketchfab.com/3d-models/realistic-hd-california-fan-palm-2125-5ced84f2ddce4902b75e379febddba05) |
+| `canary_island_date_palm_26` | [Realistic HD Canary Island date palm (26/40)](https://sketchfab.com/3d-models/realistic-hd-canary-island-date-palm-2640-4e7b4ac7b9e04b5fb2370abe683e8223) |
+| `california_fan_palm_11` | [Realistic HD California fan palm (11/25)](https://sketchfab.com/3d-models/realistic-hd-california-fan-palm-1125-475bdeaeff984bc8a161ea81a1a33fe8) |
 | `male_fern_20` | [Realistic HD Male fern (20/50)](https://sketchfab.com/3d-models/realistic-hd-male-fern-2050-9da5a089892d480fa3d2add186ce4f03) |
 
 The water's edge and the swamp trees from these Sketchfab models, each licensed under CC BY 4.0
@@ -276,6 +288,34 @@ shrunk, stood as clumps, their leaves' lightness scaled):
 | `great_bald_cypress` | [Great Bald Cypress](https://sketchfab.com/3d-models/great-bald-cypress-dca97787b1b24fd8a0fb6bb536e383e3) | [BaptisteBerard](https://sketchfab.com/BaptisteBerard) | CC BY 4.0 |
 | `red_mangrove` | [red-mangrove-tree](https://sketchfab.com/3d-models/red-mangrove-tree-e806105d83bc440499495e62bb010f7a) | [ingdearco](https://sketchfab.com/ingdearco), published by [SAVIA_Colombia](https://sketchfab.com/Minambiente_Col) | CC BY 4.0 |
 
+
+The dry, thin-leaved, rainforest and birch plants from these Sketchfab models, each licensed under CC BY 4.0
+(http://creativecommons.org/licenses/by/4.0/); the sprites are rendered from them (changed: lit, cut at the ground,
+shrunk, their leaves' lightness scaled; the birch's bare twin is rendered with its leaves hidden). The kapok and the banyan
+come as glTF with the `KHR_materials_pbrSpecularGlossiness` extension, which three.js does not read: `bake/sg2mr.py IN.glb OUT.glb`
+rewrites their materials as metal-roughness (the diffuse texture becomes the base colour) and saves them as `scene_mr.glb`.
+
+| sprite | model | author | licence |
+|---|---|---|---|
+| `flat_top_acacia` | [Acacia](https://sketchfab.com/3d-models/acacia-1290bc3b4b104996874a1667765778a1) | [Aziz.Sisi.Akafomo](https://sketchfab.com/Aziz.Sisi.Akafomo) | CC BY 4.0 |
+| `saguaro_cactus_27` | [Realistic HD Saguaro cactus (27/30)](https://sketchfab.com/3d-models/realistic-hd-saguaro-cactus-2730-124202937a8c45e091f3af365446a087) | [PlantCatalog](https://sketchfab.com/PlantCatalog) | CC BY 4.0 |
+| `saguaro_cactus_15` | [Realistic HD Saguaro cactus (15/30)](https://sketchfab.com/3d-models/realistic-hd-saguaro-cactus-1530-fb499e4ae4c749f58a9f10f60e38cf1a) | [PlantCatalog](https://sketchfab.com/PlantCatalog) | CC BY 4.0 |
+| `bamboo_clump` | [Bamboo](https://sketchfab.com/3d-models/bamboo-b2e6f889630e4ab593376a151836a3e1) | [arthur](https://sketchfab.com/arthur_mf) | CC BY 4.0 |
+| `bamboo_tree` | [bamboo tree](https://sketchfab.com/3d-models/bamboo-tree-d0161434cf6844a8bc6eaeb0c0692ed0) | [tojamerlin](https://sketchfab.com/tojamerlin) | CC BY 4.0 |
+| `silver_birch` | [Realistic Silver Birch Tree](https://sketchfab.com/3d-models/realistic-silver-birch-tree-5c4f5344afe140fc90375df7a8480bdc) | [Virtualverse](https://sketchfab.com/Virtualverse) | CC BY 4.0 |
+| `kapok_tree` | [Ceiba Pentandra Tree](https://sketchfab.com/3d-models/ceiba-pentandra-tree-9142b8f06e384f1c9554c9b10da79d2a) | [Valery.Li](https://sketchfab.com/Valery.Li) | CC BY 4.0 |
+| `chinese_banyan` | [Chinese Banyan (Ficus Microcarpa)](https://sketchfab.com/3d-models/chinese-banyan-ficus-microcarpa-2a0dbcdf8f5d48f5ad79987c7a8170ce) | [Valery.Li](https://sketchfab.com/Valery.Li) | CC BY 4.0 |
+| `cabbage_tree_18` | [Realistic HD Cabbage tree (18/50)](https://sketchfab.com/3d-models/realistic-hd-cabbage-tree-1850-3d22d3ed01ad4f589b3bfcbcae294407) | [PlantCatalog](https://sketchfab.com/PlantCatalog) | CC BY 4.0 |
+| `cabbage_tree_47` | [Realistic HD Cabbage tree (47/50)](https://sketchfab.com/3d-models/realistic-hd-cabbage-tree-4750-2e641d5c51d84a558a6b3a995786fdc2) | [PlantCatalog](https://sketchfab.com/PlantCatalog) | CC BY 4.0 |
+| `spineless_yucca_28` | [Realistic HD Spineless yucca (28/30)](https://sketchfab.com/3d-models/realistic-hd-spineless-yucca-2830-4c979638fb514601ba1207814d1e54c8) | [PlantCatalog](https://sketchfab.com/PlantCatalog) | CC BY 4.0 |
+| `spineless_yucca_18` | [Realistic HD Spineless yucca (18/30)](https://sketchfab.com/3d-models/realistic-hd-spineless-yucca-1830-f49744bc463a4d14a52a24ae40a5d051) | [PlantCatalog](https://sketchfab.com/PlantCatalog) | CC BY 4.0 |
+| `japanese_sago_palm_25` | [Realistic HD Japanese sago palm (25/40)](https://sketchfab.com/3d-models/realistic-hd-japanese-sago-palm-2540-8d88fe258469404d993f836b4220a3e8) | [PlantCatalog](https://sketchfab.com/PlantCatalog) | CC BY 4.0 |
+| `japanese_sago_palm_21` | [Realistic HD Japanese sago palm (21/40)](https://sketchfab.com/3d-models/realistic-hd-japanese-sago-palm-2140-cd2160f544654d5fa73c8b176c3f2d6b) | [PlantCatalog](https://sketchfab.com/PlantCatalog) | CC BY 4.0 |
+| `rosemary_willow_81` | [Realistic HD Rosemary willow (81/99)](https://sketchfab.com/3d-models/realistic-hd-rosemary-willow-8199-04165be20ed94ae1b28c5793fe5180de) | [PlantCatalog](https://sketchfab.com/PlantCatalog) | CC BY 4.0 |
+| `beaked_yucca_22` | [Realistic HD Beaked yucca (22/30)](https://sketchfab.com/3d-models/realistic-hd-beaked-yucca-2230-1a0da8faf2c54e65a1d8eb39151b914e) | [PlantCatalog](https://sketchfab.com/PlantCatalog) | CC BY 4.0 |
+| `beaked_yucca_12` | [Realistic HD Beaked yucca (12/30)](https://sketchfab.com/3d-models/realistic-hd-beaked-yucca-1230-06576dfa424443108ab4c8b1cf48f8e2) | [PlantCatalog](https://sketchfab.com/PlantCatalog) | CC BY 4.0 |
+| `golden_barrel_cactus_16` | [Realistic HD Golden barrel cactus (16/30)](https://sketchfab.com/3d-models/realistic-hd-golden-barrel-cactus-1630-027019be54544182a7d4b15fb04e9819) | [PlantCatalog](https://sketchfab.com/PlantCatalog) | CC BY 4.0 |
+| `candelabra_tree_2` | [Realistic HD Candelabra tree (2/40)](https://sketchfab.com/3d-models/realistic-hd-candelabra-tree-240-1ff5da588f5e4f1c8ba545d3d50ba034) | [PlantCatalog](https://sketchfab.com/PlantCatalog) | CC BY 4.0 |
 
 ## god/
 

@@ -768,9 +768,9 @@ fn a_surge_lays_the_dead_it_drowned_at_the_limit_of_its_run_up() {
     assert_eq!(w.edit(&[Edit { place: [(x0 + x1) / 2.0, (y0 + y1) / 2.0], act: Act::Surge { radius_m: 0.2 * w.map.side, depth_m: 0.1 * high, source: Source::Open } }]), [true]);
     books.assert_kept(&w, 1e-9);
     let s = w.terrain_samples();
-    let flooded: std::collections::BTreeSet<usize> = w.counts.flood.iter().filter(|f| f.1[0] > 0.0).map(|f| f.0 as usize).collect();
+    let flooded: std::collections::BTreeSet<usize> = w.counts.flood.iter().filter(|f| f.1[1] > 0.0).map(|f| f.0 as usize).collect();
     assert!(flooded.iter().any(|&k| s.h[k] > 0.0) && s.h.iter().enumerate().any(|(k, &h)| h > 0.0 && !flooded.contains(&k)), "it flooded some of the land, not all");
-    let laid: Vec<usize> = w.counts.flood.iter().filter(|f| f.1[1] > 0.0).map(|f| f.0 as usize).collect();
+    let laid: Vec<usize> = w.counts.flood.iter().filter(|f| f.1[2] > 0.0).map(|f| f.0 as usize).collect();
     assert!(!laid.is_empty(), "the dead were laid somewhere");
     let beside = |k: usize| [k.wrapping_sub(1), k + 1, k.wrapping_sub(s.across), k + s.across].into_iter().any(|j| j < s.h.len() && s.h[j] > 0.0 && !flooded.contains(&j));
     assert!(laid.iter().all(|&k| flooded.contains(&k) && beside(k)), "the dead lie at the limit of the run-up");
@@ -910,7 +910,8 @@ fn a_clearing_lies_where_its_brush_lay() {
 
 /// A surge (`Act::Surge`) lays the key liquid on the land it runs up over from the outside node, as deep as it stood
 /// over each sample (`Counters::flood`), and it stands over the ground (a sheet): the ground holds more of it, no more
-/// than was laid (what ran off past the open edges left), and the books are kept.
+/// than was laid (what ran off past the open edges left), and the books are kept; its backwash runs back into the open
+/// liquid (`Counters::silt`).
 #[test]
 fn a_surge_lays_its_liquid_on_the_land() {
     use pcore::store::Class;
@@ -934,6 +935,8 @@ fn a_surge_lays_its_liquid_on_the_land() {
     books.assert_kept(&w, 1e-9);
     let gained = held(&w) - before;
     assert!(gained > 0.0 && gained <= 1.05 * laid, "the ground gained {gained} m3 of a surge of about {laid} m3");
+    // (Its backwash runs back into the open liquid, carrying silt there for the page.)
+    assert!(w.counts.silt.iter().any(|s| s.1 > 0.0), "the backwash brought nothing to the open liquid");
 }
 
 /// A surge from the open low ground (`Source::Open`) comes ashore at the coast nearest its place, within the reach of its wave: a wave
@@ -1030,7 +1033,7 @@ fn a_surge_floods_the_land_to_its_level_and_a_second_one_stands_no_higher() {
         let (s, levels) = (w.terrain_samples(), w.pond_levels());
         let wet = |k: usize| s.pond[k] != pcore::space::network::NONE && levels.get(s.pond[k] as usize).is_some_and(|&l| l.is_finite() && l >= s.h[k]);
         assert!(!w.counts.flood.is_empty(), "it flooded no land");
-        for &(k, [deep, _]) in &w.counts.flood {
+        for &(k, [_, deep, _]) in &w.counts.flood {
             let k = k as usize;
             assert!(s.h[k] > 0.0 && !wet(k), "sample {k} at {} m is flooded under standing liquid", s.h[k]);
             let bed = w.channel(w.cell_under(centre_of(w, k)), w.discharge.get(k).map_or(0.0, |&q| q as f64)).depth;
@@ -1105,25 +1108,44 @@ fn rained(depth: f64) -> (World, usize, f64, Books) {
     (w, k, mass, books)
 }
 
-/// A deluge on dry inland ground floods it with no open liquid near (`Act::Rain`): the books are kept, a flood stands
-/// on its land (`Counters::flood`, a sheet over the cells), the channels below it run at the storm's peak past its
-/// brush and fall back within a week (`flow::flood_channels`), it drowns more of the plants the deeper it is, and the
-/// months' passes run its sheet off.
+/// The piece of its time a course is run by between two frames, s: an hour of a deluge of a day.
+const PIECE_S: f64 = 3600.0;
+
+/// A deluge on dry inland ground floods it with no open liquid near (`Act::Rain`), run as a course in pieces: while it
+/// runs, a stream past its brush carries a channel's swell (`Frame::channel` from `flow::FLOOD_LEAST_M3S` on); once laid
+/// the books are kept, a flood stands on its land (`Counters::flood`, a sheet over the cells), and the channels it
+/// swells (`flow::flood_channels`) are those of its course's last frame (`flow::swollen`), so they do not change at the
+/// laying; it drowns more of the plants the deeper it is, and the months' passes run its sheet off and its channels
+/// fall back.
 #[test]
 fn a_deluge_inland_floods_swells_the_channels_drowns_by_depth_and_drains() {
-    let (mut w, centre, before, books) = rained(0.5);
-    books.assert_kept(&w, 1e-9);
-    w.settle();
+    let mut w = planted();
+    let (centre, before, books) = (floor_of(&w, inland(&w)), plants(&w), Books::now(&w));
+    let mut c = w.begin_course(&Edit { place: centre_of(&w, centre), act: Act::Rain { radius_m: 1500.0, depth_m: 0.5 } }).expect("a course");
+    let s = w.terrain_samples();
+    let far = |k: usize| s.h[k] < s.h[centre] && w.map.length(pcore::space::terrain::SAMPLE_DEPTH) * ((k % s.across) as f64 - (centre % s.across) as f64).hypot((k / s.across) as f64 - (centre / s.across) as f64) > 1500.0;
+    let swells = |f: &pcore::edit::Frame| -> Vec<(usize, f64)> {
+        (0..f.channel.len()).filter(|&at| f.channel[at] as f64 >= pcore::flow::FLOOD_LEAST_M3S).map(|at| ((f.first[1] + at / f.across) * s.across + f.first[0] + at % f.across, f.channel[at] as f64)).collect()
+    };
+    let mut swelled_far = false;
+    while !c.over() {
+        c.advance(&w, c.time() + PIECE_S);
+        swelled_far |= swells(&c.frame(&w)).iter().any(|p| far(p.0));
+    }
+    assert!(swelled_far, "no stream past the brush swells its channel while the deluge runs");
+    let last = swells(&c.frame(&w));
+    drop(s);
+    assert!(w.end_course(c));
     books.assert_kept(&w, 1e-9);
     assert!(w.counts.flood.iter().any(|f| f.1[0] > 0.1), "no flood stands over 10 cm deep");
-    // (Right after the storm the channels below run at its peak, past the brush too; they fall back within days.)
-    let s = w.terrain_samples();
-    let far = |k: u32| s.h[k as usize] < s.h[centre] && w.map.length(pcore::space::terrain::SAMPLE_DEPTH) * ((k as usize % s.across) as f64 - (centre % s.across) as f64).hypot((k as usize / s.across) as f64 - (centre / s.across) as f64) > 1500.0;
-    assert!(pcore::flow::flood_channels(&w).iter().any(|c| far(c.0)), "no channel swells past the brush");
-    drop(s);
-    let mut later = w.clone();
-    later.time += 7 * 86_400;
-    assert!(pcore::flow::flood_channels(&later).len() < pcore::flow::flood_channels(&w).len(), "the swollen channels do not fall back");
+    let laid = pcore::flow::flood_channels(&w);
+    assert_eq!(laid.iter().map(|p| p.0 as usize).collect::<Vec<_>>(), last.iter().map(|p| p.0).collect::<Vec<_>>(), "the laid world swells other channels than the course's last frame");
+    for ((k, now), &(_, q)) in laid.iter().zip(&last) {
+        let ran = pcore::flow::swollen(&w, *k as usize, q);
+        assert!((now.width - ran.width).abs() <= 1e-6 * ran.width && (now.depth - ran.depth).abs() <= 1e-6 * ran.depth, "at the sample {k} the course's last flow swells a channel {} m wide, {} m deep, the laid world {} m, {} m", ran.width, ran.depth, now.width, now.depth);
+    }
+    w.settle();
+    books.assert_kept(&w, 1e-9);
     let (light, _, light_before, _) = rained(0.1);
     let (killed, light_killed) = (1.0 - plants(&w) / before, 1.0 - plants(&light) / light_before);
     assert!(killed > light_killed && killed > 0.0, "a deluge of 0.5 m killed {killed} of the plants, of 0.1 m {light_killed}");
@@ -1134,6 +1156,7 @@ fn a_deluge_inland_floods_swells_the_channels_drowns_by_depth_and_drains() {
         pcore::step(&mut w);
     }
     assert!(depth(&w) < 0.1 * first, "the sheet is {} m deep after three months, {first} m at first", depth(&w));
+    assert!(pcore::flow::flood_channels(&w).len() < laid.len(), "the swollen channels do not fall back");
 }
 
 /// The dead of a flood lie where it ran (`Footprint::Flood`, `inside::patch_ground`): of each cell a deluge drowned
@@ -1142,7 +1165,7 @@ fn a_deluge_inland_floods_swells_the_channels_drowns_by_depth_and_drains() {
 fn a_floods_dead_lie_on_the_ground_it_flooded() {
     let (w, _, _, _) = rained(0.5);
     let s = w.terrain_samples();
-    let flooded: std::collections::BTreeSet<usize> = w.counts.flood.iter().filter(|f| f.1[0] > 0.1).map(|f| f.0 as usize).collect();
+    let flooded: std::collections::BTreeSet<usize> = w.counts.flood.iter().filter(|f| f.1[1] > 0.1).map(|f| f.0 as usize).collect();
     let mut cells = 0;
     for i in 0..w.mesh.cells().n() {
         let c = w.life.cover(i);
@@ -1157,26 +1180,45 @@ fn a_floods_dead_lie_on_the_ground_it_flooded() {
     assert!(cells > 0, "the deluge drowned no plants");
 }
 
-/// The dead of a flood lie on the ground under the level it stood to (`Footprint::Flood`, `inside::patch_ground`): of
-/// each cell a surge killed plants on, the patch of its dead holds only ground under its level, and the cell's ground
-/// over that level, a hill it left dry, stays in the patches that live.
+/// The dead of a flood lie on its lowest ground, where it stood deepest (`Footprint::Flood`, `inside::patch_ground`):
+/// of each cell a surge killed plants on, each patch of its dead holds ground under the height it names
+/// (`PatchGround::level`, no higher than the level the flood stood to), and no sample well within its reach that the
+/// patches after it or the living rest hold lies lower; so the dead run on along the low ground from cell to cell,
+/// across their edges, and the cell's ground over the flood's level, a hill it left dry, stays in the patches that
+/// live. The books are kept.
 #[test]
-fn a_floods_dead_lie_under_its_level_and_a_dry_hill_keeps_its_plants() {
+fn a_floods_dead_lie_on_its_lowest_ground_and_a_dry_hill_keeps_its_plants() {
+    use pcore::cover::Footprint;
     let mut w = planted();
     let e = coast_surge(&w);
+    let books = Books::now(&w);
     assert_eq!(w.edit(&[e]), [true]);
-    let s = w.terrain_samples();
+    books.assert_kept(&w, 1e-9);
+    let (s, ponds) = (w.terrain_samples(), w.pond_levels());
     let (mut cells, mut hills) = (0, 0);
     for i in 0..w.mesh.cells().n() {
         let c = w.life.cover(i);
         let g = pcore::inside::patch_ground(&w, i);
         let ks: Vec<usize> = w.map.leaves()[i].split(pcore::space::terrain::SAMPLE_DEPTH).map(|f| s.index(&f)).collect();
-        for k in (1..c.patch_count()).filter(|&k| matches!(c.patches[k].foot, Some(pcore::cover::Footprint::Flood { .. }))) {
-            let level = g.level[k].expect("a flood's patch holds ground under its level");
-            let over = |p: usize| s.h[ks[p]] >= level;
-            assert!((0..ks.len()).all(|p| g.of[p] as usize != k || !over(p)), "cell {i}: the flood's dead lie on ground over its level {level} m");
+        // (Of a sample, how far its centre lies from a point, m east and south of the cell's north-west corner: within
+        // a sample's diagonal, as the core finds the centres by each row's width.)
+        let (wide, high) = ((g.bounds[2] - g.bounds[0]) * w.map.side / g.side as f64, (g.bounds[3] - g.bounds[1]) * w.map.side / g.side as f64);
+        let from = |p: usize, [x, y]: [f64; 2]| (((p % g.side) as f64 + 0.5) * wide - x).hypot(((p / g.side) as f64 + 0.5) * high - y);
+        for k in 1..c.patch_count() {
+            let Some(Footprint::Flood { at, level: stood, reach }) = c.patches[k].foot else { continue };
+            let under = g.level[k].expect("a flood's patch holds ground under its level");
+            assert!(under <= f64::from(stood), "cell {i}: its dead lie under {under} m, the flood stood to {stood} m");
+            let (point, reach) = ([0, 1].map(|a| (f64::from(at[a]) - g.bounds[a]) * w.map.side), f64::from(reach));
+            for (p, &sample) in ks.iter().enumerate() {
+                let h = s.h[sample];
+                if g.of[p] as usize == k {
+                    assert!(h <= under, "cell {i}: the flood's dead lie on ground at {h} m, over {under} m");
+                } else if (g.of[p] == 0 || g.of[p] as usize > k) && pcore::flow::dry_at(&s, &ponds, sample) && from(p, point) < reach - wide.hypot(high) {
+                    assert!(h >= under, "cell {i}: ground at {h} m, under the flood's dead at {under} m, lives");
+                }
+            }
             cells += 1;
-            hills += (0..ks.len()).any(|p| over(p) && g.of[p] == 0) as usize;
+            hills += (0..ks.len()).any(|p| s.h[ks[p]] >= f64::from(stood) && g.of[p] == 0) as usize;
         }
     }
     assert!(cells > 0 && hills > 0, "of {cells} cells a flood killed plants on, {hills} hold ground over its level that lives");
@@ -1235,7 +1277,7 @@ fn a_course_in_pieces_is_the_course_of_one_go() {
     whole.advance(&v, f64::INFINITY);
     for p in 1..=7 {
         c.advance(&v, whole.time() * p as f64 / 7.0);
-        assert!(c.frame().time <= whole.time());
+        assert!(c.frame(&v).time <= whole.time());
     }
     assert!(c.over() && c.time().to_bits() == whole.time().to_bits(), "the pieces end at {} s, one go at {} s", c.time(), whole.time());
     assert!(v.end_course(c));
@@ -1250,7 +1292,7 @@ fn a_course_in_pieces_is_the_course_of_one_go() {
 fn two_waves_of_one_course_flood_farther_and_in_pieces_as_in_one_go() {
     let w = small_world();
     let e = coast_surge(&w);
-    let flooded = |w: &World| (w.counts.flood.iter().filter(|f| f.1[0] > 0.1).count(), w.counts.flood.iter().map(|f| f.1[0]).fold(0.0f32, f32::max));
+    let flooded = |w: &World| (w.counts.flood.iter().filter(|f| f.1[1] > 0.1).count(), w.counts.flood.iter().map(|f| f.1[1]).fold(0.0f32, f32::max));
     let mut one = w.clone();
     assert_eq!(one.edit(&[e]), [true]);
     let (mut two, books) = (w.clone(), Books::now(&w));
@@ -1298,4 +1340,49 @@ fn a_wave_in_a_high_pond_is_limited_by_its_depth_and_does_not_fill_the_low_land(
     let books = Books::now(&w);
     assert_eq!(w.edit(&[wave]), [true]);
     books.assert_kept(&w, 1e-9);
+}
+
+/// Members of a kind of takers placed in a cell.
+const MEMBERS: f64 = 1000.0;
+/// The fuel a placed member holds, kg.
+const STORE_KG: f64 = 0.1;
+
+/// The members of all the takers of cell `i`.
+fn members(w: &World, i: usize) -> f64 {
+    let f = &w.life.cell_at(i).fauna;
+    f.held().map(|x| f.members(x)).sum()
+}
+
+/// An impact (`Act::Impact`) breaks every taker standing on the land under its blanket, and no others: its cell's slot is
+/// emptied, a cell far from it keeps its members, the dead are counted by cause (`BROKEN`) and told for the page
+/// (`Settled::slain`), and the books are kept. A blast (`Act::Flatten`) breaks the share of the takers it fells the plants
+/// of, and a plain clearing breaks none.
+#[test]
+fn an_impact_breaks_the_takers_under_its_blanket_and_a_blast_those_it_fells() {
+    let mut w = small_world();
+    let i = inland(&w);
+    let [x0, y0, x1, y1] = w.map.bounds(i);
+    let place = [(x0 + x1) / 2.0, (y0 + y1) / 2.0];
+    let far = worldgen::testkit::dry_lands(&w).into_iter().max_by(|&a, &b| {
+        let d = |c: usize| { let [x0, y0, x1, y1] = w.map.bounds(c); ((x0 + x1) / 2.0 - place[0]).hypot((y0 + y1) / 2.0 - place[1]) };
+        d(a).total_cmp(&d(b))
+    }).expect("dry land");
+    for c in [i, far] {
+        worldgen::testkit::takers(&mut w, c, 1, (MEMBERS, STORE_KG));
+    }
+    let books = Books::now(&w);
+    assert_eq!(w.edit(&[Edit { place, act: Act::Impact { radius_m: 0.5 * w.map.side, depth_m: 40.0 }, }]), [true]);
+    books.assert_kept(&w, 1e-9);
+    assert!(members(&w, i) == 0.0 && !w.life.cell_at(i).fauna.any(), "{} members under the blanket", members(&w, i));
+    assert_eq!(members(&w, far), MEMBERS);
+    assert_eq!(w.counts.takers_died[pcore::life::BROKEN as usize], MEMBERS);
+    let slain = w.settle().slain;
+    books.assert_kept(&w, 1e-9);
+    assert!(slain.len() == 1 && slain[0].cell == i as u32 && slain[0].members == MEMBERS && slain[0].ashore.is_none(), "told {slain:?}");
+    worldgen::testkit::takers(&mut w, i, 1, (MEMBERS, STORE_KG));
+    assert_eq!(w.edit(&[Edit { place, act: Act::Clear { share: 0.5, about: place } }]), [true]);
+    assert_eq!(members(&w, i), MEMBERS, "a clearing breaks no taker");
+    assert_eq!(w.edit(&[Edit { place, act: Act::Flatten { share: 0.5, from: [place[0], place[1] + 3.0] } }]), [true]);
+    books.assert_within(&w, 1e-9, 1e-9);
+    assert!((members(&w, i) - 0.5 * MEMBERS).abs() < 1e-9 && w.life.cell_at(i).fauna.any(), "{} members left of {MEMBERS}", members(&w, i));
 }

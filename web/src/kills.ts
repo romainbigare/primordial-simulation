@@ -4,7 +4,7 @@
 // the prey runs a short way, and at the kill it is gone; the hunter stays there until the gap ends. Which members: the prey are the ranks that vanish from the prey slot
 // in the gap, the first after those that walk away over an edge (`herds.ts` `slotTable`), so a prey member never leaves twice
 // and never comes back; the hunters are the first members of the eater slot that stand in the square both before and after.
-// The counts are whole: a kill's members are its floor and one more with the probability of the fraction (a hash of the
+// The counts are whole (`wholeMembers`): a kill's members are its floor and one more with the probability of the fraction (a hash of the
 // cell, the slots and the month), never rounded up (CLAUDE.md 3.2).
 
 /** The members of prey group `preyGroup` of cell `cell` that eater group `eaterGroup` of the same cell killed in the last month
@@ -39,6 +39,13 @@ export function unitOf(...n: number[]): number {
   return (x >>> 0) / 4294967296;
 }
 
+/** The whole members of a record of `members` (a real count): its floor, and one more with the probability of its fraction (a hash
+ * of `key`), never rounded up (CLAUDE.md 3.2). */
+export function wholeMembers(members: number, ...key: number[]): number {
+  const whole = Math.floor(members);
+  return whole + (unitOf(...key) < members - whole ? 1 : 0);
+}
+
 /** The kills `records` of cell `cell` of `squares` squares, among its slots `slots` (of `groups` slots each of adults and young), for
  * the month `month`: at most `most` of them. A record of young prey is taken before one of adults, so the killed of a slot that are young
  * are its first.
@@ -60,8 +67,7 @@ export function assignKills(cell: number, squares: number, records: TakerKill[],
   for (const rec of [...records].sort((a, b) => Number(b.preyGroup >= groups) - Number(a.preyGroup >= groups))) {
     const prey = row(rec.preyGroup % groups), eater = row(rec.eaterGroup % groups), young = rec.preyGroup >= groups;
     if (!prey || !eater) continue;
-    const whole = Math.floor(rec.members);
-    let n = whole + (unitOf(cell, rec.preyGroup, rec.eaterGroup, month, 1) < rec.members - whole ? 1 : 0);
+    let n = wholeMembers(rec.members, cell, rec.preyGroup, rec.eaterGroup, month, 1);
     let j = Math.floor(unitOf(cell, rec.preyGroup, rec.eaterGroup, month, 2) * squares);
     const killed = count(out.killed, prey.row), killedYoung = count(out.killedYoung, prey.row), hunting = count(out.hunting, eater.row);
     while (n > 0 && out.pairs.length < most) {

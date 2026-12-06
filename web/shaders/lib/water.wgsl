@@ -192,8 +192,8 @@ const LOADED_WATER = vec3f(0.13, 0.105, 0.07); const LOAD_HALF = 50.0;
 // The attenuation `k` of water, 1/m, carrying `load` g/m³.
 // The water of a tsunami's flood, one look for the wave that carries it (wave.wgsl) and the water it leaves standing on
 // the land (live_map.wgsl): thick with mud, `FLOOD_RGB` (linear) where it is seen as the wave's turbid body, and as the
-// map's water it carries `FLOOD_LOAD_G` g/m³.
-const FLOOD_RGB = vec3f(0.15, 0.13, 0.085); const FLOOD_LOAD_G = 250.0;
+// map's water it carries the flood's load (`land.reach.w`, g/m³).
+const FLOOD_RGB = vec3f(0.15, 0.13, 0.085);
 // The share of a lake's small waves and sheen that a flood's sheet, thick with silt, keeps.
 const FLOOD_CALM = 0.55;
 // The silt's attenuation, 1/m, red green blue (the finest grains take the blue most: a bed shows through about a third

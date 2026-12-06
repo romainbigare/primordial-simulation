@@ -68,6 +68,8 @@ fn snap(c: &mut Cover, fall: &mut Fall, x: usize, shares: &[f64; GROUPS]) {
         let d = want.min(c.mol[x][q].max(0.0));
         (c.mol[x][q], fall.dead[q]) = (c.mol[x][q] - d, fall.dead[q] + d);
     }
+    // (No more fall than the walls left hold: where all of them die, the sums above may round past them.)
+    let felled = felled.min(c.mol[x][WALL].max(0.0));
     c.mol[x][WALL] -= felled;
     let mut lying = [0.0; NP];
     lying[WALL] = felled;

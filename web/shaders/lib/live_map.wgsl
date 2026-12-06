@@ -16,19 +16,11 @@ const STONED_PX = vec2f(2.0, 4.0);
 // The edge of standing liquid is found from how fast its depth changes across the ground, the ground's slope: no slower
 // than this (rise over run), so on flat ground the edge still lies within a pixel's footprint where the depth crosses.
 const SHORE_RISE_LEAST = 1e-3;
-// A sheet's edge is soft over `FLOOD_EDGE_PX` pixels: the water fades into the wet ground over that many pixels of the
-// ground's rise, not over a fixed depth, so it is a few pixels wide from far and sharp near. The ground beside it is
-// wet and dark over `FLOOD_HALO_PX` pixels at least.
-const FLOOD_EDGE_PX = 3.0; const FLOOD_HALO_PX = 6.0;
+// The ground beside a sheet is wet and dark over `FLOOD_HALO_PX` pixels of the ground's rise at least.
+const FLOOD_HALO_PX = 6.0;
 // How much a sheet's surface rises over the ground across a pixel at its edge, m: the slope (at least `SHORE_RISE_LEAST`)
 // times the pixel's side `e`, m.
 fn flood_rise(slope: f32, e: f32) -> f32 { return max(slope, SHORE_RISE_LEAST) * e; }
-// The share of a pixel at a sheet's edge that is water, 0..1, where the sheet is `sheet` m over the ground and the surface
-// rises `rise` m across the pixel: the sheet shows as water from `FLOOD_FILM_M + FILM_M`, and fades in across `FLOOD_EDGE_PX` pixels.
-fn flood_cover(sheet: f32, rise: f32) -> f32 {
-  let half = 0.5 * FLOOD_EDGE_PX * rise;
-  return ease(FLOOD_FILM_M + FILM_M - half, FLOOD_FILM_M + FILM_M + half, sheet);
-}
 // The relief moves the ground's height fully on ground drawn this steep (rise over run), less on gentler, and none
 // under standing liquid deeper than `RELIEF_UNDER_M` (each of its knobs drew a round shoal in clear water, in rows along
 // the coast; the colour sways the bed's depth instead, water.wgsl `bed_sway`).
@@ -159,8 +151,13 @@ fn wrack_colour(at: vec2f, e: f32) -> vec3f {
   return mix(rgb, WRACK_BARK_RGB * (0.7 + 0.6 * noise(at / 0.3, NOISE_K + 88).x), 0.85 * wood);
 }
 
-// The ground just over a sheet's surface is soaked dark (`SHEET_WET_M` of height, `SHEET_WET_DARK` as dark as that).
-const SHEET_WET_M = 0.3; const SHEET_WET_DARK = 0.5;
+// The ground just over a sheet's surface, and the ground a flood left, is soaked dark (`SHEET_WET_M` of height,
+// `SHEET_WET_DARK` as dark as that: soaked mud loses the most blue, so it is warm brown, not grey).
+const LAID_MUD = 0.9; const LAID_MARK = vec2f(0.0, 0.1);
+// Wet mud a flood left shines where it is wet (the mark's share from `LAID_SHEEN.x` to `.y`, so it dries as the mark fades): a
+// cool sky sheen (linear light) in glossy patches `SHEEN_PATCH_M` m across, each a few of its own sizes.
+const LAID_SHEEN = vec2f(0.55, 0.95); const SHEEN_RGB = vec3f(0.045, 0.05, 0.055); const SHEEN_PATCH_M = 1.6;
+const SHEET_WET_M = 0.3; const SHEET_WET_DARK = vec3f(0.5, 0.55, 0.68);
 
 fn land_spots(at: vec2f, e: f32) -> Spots {
   let look = earth.look;
@@ -200,14 +197,12 @@ fn land_spots(at: vec2f, e: f32) -> Spots {
     q = mix(q, discharge_through(next.s), next.share);
     banks = banks_of(q);
   }
-  // Under a surge's sheet no stream shows: its water is the sheet's (`flood_over`).
-  // (Its level against the ground with all its relief, whatever the slope: the sheet's shore follows every bump.)
+  // A flood's sheet lies over the banks; inside them the channel runs, swollen by the flood (land.ts `layChannels`), and
+  // its water is the channel's: the one drawer of the water in a channel, while a course runs and once it is laid.
+  // (The sheet's level against the ground with all its relief, whatever the slope: its shore follows every bump.)
   let sheet = flood_over(at, tiled.h + fine.h, length(tiled.slope), e);
   let flooded = ease(FILM_M, 4.0 * FILM_M, sheet);
   let flood_rim = flood_rise(length(tiled.slope), e);
-  let flood_soft = flood_cover(sheet, flood_rim);
-  q *= 1.0 - flooded;
-  banks = banks_of(q);
   let mouth = through_band(g, e);
   let ch = channel_of(g, q, banks, mouth);
   let st = state_on(at, g, cs, depth_in(g, ch), vec3f(fine.drift.x, tiled.slope + fine.drift.yz), gully_drift(fine.spur, fine.fold), sheet);
@@ -217,14 +212,15 @@ fn land_spots(at: vec2f, e: f32) -> Spots {
   p.depth = select(st.depth, 0.0, st.depth < FILM_M);
   // What standing liquid carries: its plumes' load (web/src/land.ts), in the Earth view in streaks (`PLUME_STREAK`).
   if (p.depth > 0.0) { p.load = plume_streaks(plume_at(at)); }
-  // A surge's sheet is the land's own flood, not the sea's: thick with the mud it scoured (`FLOOD_LOAD_G`). Where it
-  // runs into other liquid the silt mixes in (`silt_share`): that liquid is the sea's and its own by what the silt
-  // leaves clear, and carries the silt as load.
-  let silt = flood_at(at);
-  p.mud = silt_share(at, silt.z, st.flood, st.depth, e);
+  // A surge's sheet is the land's own flood, not the sea's: thick with the mud it scoured (its load `land.reach.w`), and carries
+  // it as load. (The silt its backwash carried out into the open liquid is the live layer's: moving_flood.wgsl.)
+  let left = flood_at(at);
+  let mark = left.w;
+  // (Liquid that stands where a flood stood is turbid with its mud for weeks: `LAID_MUD` of the way to the sheet's own.)
+  p.mud = max(sheet_mud(st.flood, max(st.depth, st.flood)), LAID_MUD * ease(LAID_MARK.x, LAID_MARK.y, mark));
   p.sea = surface.w * (1.0 - p.mud);
   p.over = st.over * (1.0 - p.mud);
-  p.load = max(p.load, FLOOD_LOAD_G * p.mud);
+  p.load = max(p.load, land.reach.w * p.mud);
   p.wet = st.wet;
   p.filled = st.filled;
   p.t = st.t;
@@ -235,12 +231,17 @@ fn land_spots(at: vec2f, e: f32) -> Spots {
   // out, not taken from the block.)
   // (A pond freezes over as the cells' share says; a surge's sheet does not freeze, its water melts the snow it covers.)
   let snow_x = snow_past(st.snow, st.bares);
-  let ponded = st.depth > 0.0 && !(st.flood > 0.0 && st.flood >= st.depth);
+  let ponded = st.depth > st.flood;
   p.snow = select(snow_at(at, e, st.snow, snow_x, fwidth(snow_past(st.snow, 0.0)), bares_grain(fine.drift.w * e)) * (1.0 - flooded), st.snow, ponded);
   p.ground = surface.xyz;
   // The debris line a flood left (core `flood`): piled wood and wrack, grey, over mud, in heaps along the limit of its run-up.
-  let wrack = silt.y;
-  if (st.depth <= 0.0) { p.ground *= 1.0 - SHEET_WET_DARK * ease(-max(SHEET_WET_M, FLOOD_HALO_PX * flood_rim), 0.0, sheet); }
+  let wrack = left.y;
+  // (The ground beside a sheet, and all the ground a flood covered and left, its mark, is soaked dark.)
+  if (st.depth <= 0.0) { p.ground *= vec3f(1.0) - SHEET_WET_DARK * max(ease(-max(SHEET_WET_M, FLOOD_HALO_PX * flood_rim), 0.0, sheet), mark); }
+  if (st.depth <= 0.0 && mark > LAID_SHEEN.x) {
+    let glossy = ease(-0.1, 0.5, noise(at / SHEEN_PATCH_M, NOISE_K + 164).x + 0.5 * noise(at / (0.23 * SHEEN_PATCH_M), NOISE_K + 165).x * shows_at(0.23 * SHEEN_PATCH_M, e));
+    p.ground += SHEEN_RGB * glossy * ease(LAID_SHEEN.x, LAID_SHEEN.y, mark);
+  }
   if (wrack > 0.0 && st.depth <= 0.0) { p.ground = mix(p.ground, wrack_colour(at, e), wrack_cover(wrack, at, e)); }
   // In the Earth view a thin soil shows the colour of the bed it is broken from (a residual soil, worldgen::terrain):
   // the cells' soil is a mean over kilometres, the bed's make is the samples'.
@@ -329,9 +330,7 @@ fn land_spots(at: vec2f, e: f32) -> Spots {
   // The depth less the film, signed (under the ground drawn: minus its height over the level, as the share of the point
   // that is the ponds' weighs it), over the depth's change across a pixel.
   let signed = st.depth - min(st.over, NO_LIQUID_M) * g.water.y - FILM_M;
-  var pool = select(0.0, tent(signed / (max(length(g.slope) * g.water.y, SHORE_RISE_LEAST) * e)), g.water.y > 0.0);
-  // The edge of a surge's sheet is soft over a few pixels (land.wgsl `flood_cover`), drawn as the ponds' edge is.
-  if (pool <= 0.0 && flood_soft > 0.0 && flood_soft < 1.0) { pool = flood_soft; }
+  let pool = select(0.0, tent(signed / (max(length(g.slope) * g.water.y, SHORE_RISE_LEAST) * e)), g.water.y > 0.0);
   // The marks of fire on dry ground: its burn scars and the plants they took (burn.wgsl).
   p = burnt_spot(p);
   var out = Spots(p, p, 0.0, pool, vec3f(0.0), vec2f(0.0), vec2f(0.0), 0.0, laid.horizon, vec2f(fine.knob.x, fine.knob.y * e), tone_of(place.n), fine.fold, fine.rill, 0.0);
@@ -342,7 +341,7 @@ fn land_spots(at: vec2f, e: f32) -> Spots {
   if (!near) { return out; }
   var r = river_spots(out, g, ch, q, moved, fall, grows_short, line_of(q, e), mouth, other_of(at));
   // A channel's water carries its sample's load, grown along it as its discharge is.
-  r.wet.load = max(mix(load_of(reach), load_of(next.s), next.share), FLOOD_LOAD_G * p.mud);
+  r.wet.load = max(mix(load_of(reach), load_of(next.s), next.share), land.reach.w * p.mud);
   return r;
 }
 

@@ -82,6 +82,7 @@ fn from_plane(t: i32) -> i32 { return kind_plane(1, t); }
 fn to_plane(t: i32) -> i32 { return kind_plane(2, t); }
 fn height_plane(t: i32) -> i32 { return kind_plane(3, t); }
 fn width_plane(l: i32, t: i32) -> i32 { return kind_plane(4 + l, t); }
+fn bound_plane(t: i32) -> i32 { return kind_plane(4 + COVER_LATTICES, t); }
 // A kind's plants come in up to this many groups by size, the large first (kind_row.ts `GROUPS`); a mark's place among
 // them is kept in this many steps a group (`decide`).
 const GROUPS = 4; const PLACE_STEPS = 16;
@@ -111,7 +112,9 @@ fn along(v: vec4f, z: f32, held: i32) -> f32 {
 // other's size (`along`).
 const NEAR_SIZES = 3.0;
 
-// What the ground at `at` leaves a plant: the depth of the liquid over its roots, m (land.wgsl `state_at`), how
+// What the ground at `at` leaves a plant: the depth of the liquid over its roots, m (land.wgsl `state_at`: the ponds'
+// and channels', where only the kinds that root through it stand), the depth of a flood's sheet over it, m (the plants
+// stood there before it came: the core drowns them, and they wade in it till then), how
 // saturated it is (land.wgsl `saturated_at`: the law's strips), the snow there (lib/land.wgsl `snow_at`, 1 where it
 // lies), its cells' snow's depth, m, and how lush it is (lush.wgsl `lush_of`, on the tiles' ground and in its gullies
 // as the ground under it draws them at the marks' size of a pixel, relief.wgsl; no relief finer than them); and the
@@ -120,7 +123,12 @@ const NEAR_SIZES = 3.0;
 // what its colour on the screen is multiplied by (style.wgsl `dry_shade`). The plant standing there takes both, so the
 // crowns drawn one by one are shaded as the field under them (cover.wgsl `plant`); a channel's riparian dark is not
 // read here.
-struct Foot { depth: f32, saturated: f32, snow: f32, snow_m: f32, lush: f32, lit: f32, shade: f32 }
+struct Foot { depth: f32, flood: f32, saturated: f32, snow: f32, snow_m: f32, lush: f32, lit: f32, shade: f32 }
+// The depth a plant at foot `f` stands in, m: its liquid's or its flood's, whichever is deeper; none under a film.
+fn wading(f: Foot) -> f32 {
+  let d = max(f.depth, f.flood);
+  return select(0.0, d, d > FILM_M);
+}
 fn foot(at: vec2f) -> Foot {
   let g = ground_at(at, false);
   let st = state_at(at, g, corners(at / land.map.x));
@@ -137,14 +145,14 @@ fn foot(at: vec2f) -> Foot {
   pix_origin = pixel.xy;
   pix_local = pixel.zw;
   let lush = lush_of(g.twi, g.slope, place.n, 0.0, vec2f(fine.spur, fine.fold));
-  let snow = select(snow_at(at, 0.0, st.snow, snow_past(st.snow, st.bares), 0.0, 0.0), st.snow, st.depth > 0.0);
+  let snow = select(snow_at(at, 0.0, st.snow, snow_past(st.snow, st.bares), 0.0, 0.0), st.snow, max(st.depth, st.flood) > 0.0);
   // (The tiles' slope as the map reads it, `Cover.seen`.y, with the relief finer than them.)
   let slope = g.slope + fine.slope;
   let k = EXAGGERATE * cover.seen.y;
   let knob = vec2f(fine.knob.x, fine.knob.y * e);
   let lit = filled(relief_light(snow_lit(sun_on(slope, k, cast_unlit(laid.horizon, knob)), snow)), fill_shade(slope, k));
   let shade = dry_shade(length(slope) * cover.seen.y, laid.horizon, knob, tone_of(sample_place(at, e).n), fine.fold, fine.rill);
-  return Foot(st.depth, saturated_of(g, at), snow, st.snow_m, lush, lit, shade);
+  return Foot(st.depth, st.flood, saturated_of(g, at), snow, st.snow_m, lush, lit, shade);
 }
 
 // Of each of four kinds that stand in liquid as deep as `reach` m (canopy.ts: down to the core's `Cover::line`), 1 where
@@ -330,6 +338,8 @@ fn kind_key(at: vec2f, slot: i32, own: f32) -> f32 {
 
 // A kind's form and how surely it is drawn share one number: form + this x sure (canopy.ts `SURE_PACK`).
 const SURE_PACK = 0.5;
+// A kind's shedding in steps of `SHED_STEPS` (a whole number) plus `TENDER_PACK` x its tenderness to frost (canopy.ts).
+const SHED_STEPS = 8.0; const TENDER_PACK = 0.99;
 // How closed a kind's crown is and the share of its leaves left share one number: the leaves left in steps of
 // 1 / `LEFT_STEPS` + how closed (canopy.ts `LEFT_STEPS`).
 const LEFT_STEPS = 100.0;
@@ -338,7 +348,7 @@ const LEFT_STEPS = 100.0;
 // its own random numbers `r` (its hue's and tone's draws, its lean's direction, its lean) and its colour's draw
 // `tint` (`tint_draw`); no taller than `up` m north of its foot lets it stand (the rows looked at, textures.ts
 // `ROWS_MOST`); no wider than its lattice's reach each way.
-fn plant_of(l: i32, sq: vec2i, t: i32, z: f32, c: vec2f, size: f32, r: vec3f, tint: f32, up: f32, wades: f32) -> Plant {
+fn plant_of(l: i32, sq: vec2i, t: i32, z: f32, c: vec2f, size: f32, r: vec3f, tint: f32, up: f32, wades: f32, salt: f32) -> Plant {
   let form = kind(form_plane(t), sq);
   // Its leaves left this season, and how closed its crown is in leaf.
   let left = floor(form.x) / LEFT_STEPS;
@@ -364,14 +374,15 @@ fn plant_of(l: i32, sq: vec2i, t: i32, z: f32, c: vec2f, size: f32, r: vec3f, ti
   // tender to frost it is, for the drawing's choice of plant and its foot.
   let dry = max(form.z, 0.0);
   let wet = max(-form.z, 0.0);
-  let tender = form.w;
+  let tender = fract(form.w) / TENDER_PACK;
+  let sheds = floor(form.w) / SHED_STEPS;
   let side = cover.grid[l].z;
   let reach = cover.reach[l].x * side;
   let width = along(kind(width_plane(l, t), sq), z, held) * grow;
   let tall = min(height, up / STAND);
   let lean = LEAN * r.z * vec2f(cos(2.0 * PI * r.y), sin(2.0 * PI * r.y));
   let rgb = vary(mix(first.rgb, to.rgb, tint), fract(r.yz * 13.0));
-  return Plant(c, min(width, 2.0 * reach), tall, closed, rgb, first.w, own, design, shape.x, shape.y, lean, reach, dry, tender, left, wet, wades);
+  return Plant(c, min(width, 2.0 * reach), tall, closed, rgb, first.w, own, design, shape.x, shape.y, lean, reach, dry, tender, left, wet, wades, salt, sheds);
 }
 
 // What lattice l decides of the mark of its cell k (counted from its base, `cover.base`): its square, kind and place
@@ -440,7 +451,7 @@ fn living_decided(l: i32, k: vec2f, id: vec2i, at: vec2f, cs: Corners, all: f32,
   // First whether any kind may claim the cell, before its ground is read; then, on open ground (`ground_open`), the
   // kind its ground lets claim it. (Both by one call, so the program holds `pick_kind` once.)
   let own = rand3(id, l).y;
-  var f = Foot(0.0, 0.0, 0.0, 0.0, 0.0, 1.0, 1.0);
+  var f = Foot(0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 1.0, 1.0);
   let clumps = clumps_at(at, 0.0);
   var thick = marks_thick(l, at, clumps, 1.0);
   var pick = vec3i(-1);
@@ -456,7 +467,7 @@ fn living_decided(l: i32, k: vec2f, id: vec2i, at: vec2f, cs: Corners, all: f32,
   }
   let n = vec2i(i32(land.map.y), i32(land.map.z));
   let sq = clamp(cs.at[pick.x], vec2i(0), n - 1);
-  let wades = select(0.0, f.depth, f.depth > FILM_M);
+  let wades = wading(f);
   let q = mark_plant(l, k, sq, pick.y, place_of(pick.z), 0.0, wades);
   let shows = above_snow(f.snow * f.snow_m, q.h) * thing;
   if (shows <= 0.0) { return none; }
@@ -467,7 +478,7 @@ fn living_decided(l: i32, k: vec2f, id: vec2i, at: vec2f, cs: Corners, all: f32,
   // mark of the low lattices (below the trees') on the scar is burnt away by its own draw as the field's low plants are
   // (burn.wgsl `burnt_field`), with the chance of the scar's share there, until it grows back (`LOW_REGROW_MONTHS`).
   var burnt = vec3f(0.0);
-  if (f.depth <= 0.0 && fire.map.x > 0.0) {
+  if (max(f.depth, f.flood) <= 0.0 && fire.map.x > 0.0) {
     let fa = fire_at(at);
     let b = burn_at(at, cover.seen.x);
     let s = scar_of(fa, b, at, cover.seen.x);
@@ -477,9 +488,57 @@ fn living_decided(l: i32, k: vec2f, id: vec2i, at: vec2f, cs: Corners, all: f32,
     burnt = vec3f(g.x, select(0.0, dead_word(g.z), dead), g.w);
   }
   let code = u32(((sq.y * n.x + sq.x) * kinds_n() + pick.y) * GROUPS * PLACE_STEPS + pick.z) + 1u;
+  // Where a flood's course breaks it (`breaks_here`): a tree falls along the way the water ran, its ground's dead
+  // byte `FELLED_BYTE`, the way it lies in the mark's tint and under (`lie_marked`, as a dead tree's), and how far it
+  // has tipped over and the current carried it in the bytes of its soot and its burning (`course_felled`), seen as
+  // much as the current has not yet carried it off (felled.wgsl `carried`); a lower plant goes under the water, broken.
+  let way = breaks_here(at, sq, pick.y, place_of(pick.z));
+  if (length(way) > 0.0) {
+    if (l != STANDS) { return none; }
+    let lie = lie_marked(way);
+    let whole = course_felled(l, k, q.h, way, vec2f(1.0, 0.0));
+    let most = carried_most(l, whole);
+    let c = carried(at, whole.w, most);
+    let seen = shows * c.seen;
+    if (seen <= 0.0) { return none; }
+    let now = vec2f(c.fall, c.far / max(most, 1e-6));
+    return Living(Mark(code, seen, wades, f.lit, f.shade, ground_shares(f.snow, vec3f(now.x, FELLED_BYTE / 255.0, now.y)), dead_box(l, course_felled(l, k, q.h, way, now)), lie.x, lie.y), true);
+  }
   let under = select(crowns_over(at, clumps, f.lush), 0.0, l == STANDS);
   return Living(Mark(code, shows, wades, f.lit, f.shade, ground_shares(f.snow, burnt), mark_box(l, q), tint_draw(at, rand3(id, l + COVER_LATTICES).x), under), true);
 }
+
+// The way (east, south) a plant of kind `t` of the square at `sq` at place z among its groups (`along`), its foot at
+// `at`, falls where the force of a flood's course there breaks its stem (lib/felled.wgsl `stem_breaks`: its group's
+// height and bound, `bound_plane`, the core's own numbers); none where it stands.
+fn breaks_here(at: vec2f, sq: vec2i, t: i32, z: f32) -> vec2f {
+  if (felling.box.w <= 0.0) { return vec2f(0.0); }
+  let f = force_at(at);
+  if (f.push <= 0.0) { return vec2f(0.0); }
+  let heights = kind(height_plane(t), sq);
+  let held = held_of(heights);
+  if (!stem_breaks(f, along(heights, z, held), along(kind(bound_plane(t), sq), z, held))) { return vec2f(0.0); }
+  return f.way;
+}
+
+// The ground's dead byte of a tree a flood's course felled as it ran (`living_decided`): past every month a burn's dead
+// count (`dead_word`).
+const FELLED_BYTE = 255.0;
+fn course_felled_byte(b: f32) -> bool { return round(b * 255.0) >= FELLED_BYTE; }
+// The trunk of the tree `h` m tall of cell k of lattice l a flood's course felled along `way` (snag.wgsl `felled_of`),
+// `now.x` tipped over (0 standing, 1 lying) and carried `now.y` of the most it may be (`carried_most`) along the way it
+// fell, the way the water ran (felled.wgsl `carried`).
+fn course_felled(l: i32, k: vec2f, h: f32, way: vec2f, now: vec2f) -> Snag {
+  var q = felled_of(cover.base[l].xy + vec2i(k), 0.0, h, f32(margin(l)) * cover.grid[l].z, 0.0, way);
+  q.off = q.fell * (now.y * carried_most(l, q));
+  q.h *= max(now.x, FELL_TIPPED);
+  return q;
+}
+// How far the current may carry the felled trunk q of lattice l, m: its trunk and crown whole within the reach of the
+// lattice's marks.
+fn carried_most(l: i32, q: Snag) -> f32 { return max(f32(margin(l)) * cover.grid[l].z - (1.0 + FELL_CROWN) * q.h - q.w, 0.0); }
+// The least share of its length a falling trunk is drawn at (`course_felled`): a stump of it, not nothing.
+const FELL_TIPPED = 0.05;
 
 // Whether a plant may stand on the ground at `at`: not in a channel's water (rock.wgsl `channel_at`, its water's
 // half width about its middle), whose bed floods take; and where the ground there holds no plant at all, none.
@@ -524,7 +583,7 @@ fn surge_lie(at: vec2f) -> vec2f {
 fn lie_marked(lie: vec2f) -> vec2f { return vec2f(fract(atan2(lie.y, lie.x) / (2.0 * PI) + 1.0), min(length(lie), 1.0)); }
 fn lie_read(m: Seen) -> vec2f { return m.under * vec2f(cos(2.0 * PI * m.tint), sin(2.0 * PI * m.tint)); }
 fn dead_at(l: i32, k: vec2f, fp: vec3i, lie: vec2f) -> Dead {
-  var out = Dead(Snag(-1, 0, 0.0, 0.0, 0.0, 1.0, vec3f(1.0), 0.0, vec2f(0.0), vec2i(0)), 0.0, 0.0);
+  var out = Dead(Snag(-1, 0, 0.0, 0.0, 0.0, 1.0, vec3f(1.0), 0.0, vec2f(0.0), vec2i(0), vec2f(0.0)), 0.0, 0.0);
   if (l != STANDS) { return out; }
   let at = cover.corner.xy + mark_foot(l, k);
   let dead = patch_dead(fp);
@@ -557,7 +616,7 @@ fn dead_decided(l: i32, k: vec2f, id: vec2i, at: vec2f, fp: vec3i) -> Mark {
   if (unit(id, 41) >= dead.mean * on_scar) { return none; }
   let f = foot(at);
   // (A tree stands in a flood's sheet as deep as its trunk is tall, or lies where the surge scoured the ground bare: `surge_lie`.)
-  let wades = select(0.0, f.depth, f.depth > FILM_M);
+  let wades = wading(f);
   if (wades > SURGE_STANDS * dead.q.h || !ground_open(at) || (dead.q.kind != KIND_FELLED && bed_shows(loose_at(sample_place(at, 0.0))) > 0.5)) { return none; }
   // (They show as things by the ground they cover, as their specks far away give way to them, burn.wgsl `dead_far`.)
   let shows = above_snow(f.snow * f.snow_m, dead.q.h) * as_crown(dead_seen_w(dead.tall), cover.seen.x);
@@ -572,8 +631,9 @@ fn dead_box(l: i32, q: Snag) -> f32 {
   let w = q.w;
   if (q.kind == KIND_FELLED) {
     // (Its crown spreads `FELL_CROWN` of its length to each side of its trunk's line; the box holds the trunk's way and the crown.)
+    // (A trunk the current carried lies `off` from its foot: the box holds it there.)
     let pad = FELL_CROWN * q.h + w;
-    let m = pad + q.h * vec4f(max(-q.fell.x, 0.0), max(q.fell.x, 0.0), max(-q.fell.y, 0.0), max(q.fell.y, 0.0));
+    let m = pad + q.h * vec4f(max(-q.fell.x, 0.0), max(q.fell.x, 0.0), max(-q.fell.y, 0.0), max(q.fell.y, 0.0)) + vec4f(max(-q.off.x, 0.0), max(q.off.x, 0.0), max(-q.off.y, 0.0), max(q.off.y, 0.0));
     let far = f32(margin(l));
     let steps = min(ceil(m / g.z * box_steps(l)), vec4f(far) * box_steps(l));
     return steps.x + 64.0 * (steps.y + 64.0 * (steps.z + 64.0 * steps.w));
@@ -615,7 +675,18 @@ fn mark_box(l: i32, q: Plant) -> f32 {
 fn mark_plant(l: i32, k: vec2f, sq: vec2i, t: i32, z: f32, tint: f32, wades: f32) -> Plant {
   let g = cover.grid[l];
   let id = cover.base[l].xy + vec2i(k);
-  return plant_of(l, sq, t, z, mark_foot(l, k), place(id, l).z, rand3(id, l + COVER_LATTICES), tint, (g.w + cover.reach[l].x) * g.z, wades);
+  let salt = select(0.0, sea_share(cover.corner.xy + mark_foot(l, k)), wades > 0.0);
+  return plant_of(l, sq, t, z, mark_foot(l, k), place(id, l).z, rand3(id, l + COVER_LATTICES), tint, (g.w + cover.reach[l].x) * g.z, wades, salt);
+}
+
+// How much of the four squares about `at` (m from the map's corner), blended, are sea (a sea's square: its air's fall
+// is marked negative in the table, web/src/land.ts), 0..1: a tree that wades stands in salt water there, in fresh
+// water elsewhere.
+fn sea_share(at: vec2f) -> f32 {
+  let cs = corners(at / land.map.x);
+  var share = 0.0;
+  for (var k = 0; k < 4; k++) { share += cs.w[k] * select(0.0, 1.0, cell(GROUND, cs.at[k]).z < 0.0); }
+  return share;
 }
 
 // A plant's colour lies between its kind's two (`plant_of`: a leaf turning in its season, `KindLook`) by its own draw

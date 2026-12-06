@@ -5,7 +5,7 @@
 use super::field::Field;
 
 /// The ladder's depths: the first, m, and how many, each twice the one before (`rung`). They span the depths the takers'
-/// bodies stand in, from the young of the smallest to the largest adults (`fauna::stand`).
+/// bodies stand in, from the young of the smallest to the largest adults (`fauna::height`).
 pub(in crate::edit) const RUNG_FIRST_M: f64 = 0.0125;
 pub(in crate::edit) const RUNGS: usize = 10;
 

@@ -62,10 +62,12 @@ pub(super) trait Ground {
 /// in the set (`SIDES`), the unit discharge across its east and south faces and along its
 /// channel, m²/s (positive east, south, downstream), the depth the liquid crossed its east and south faces at, m
 /// (`Field::over`; 0 where none crossed), its channel (way, width and depth, m; the sample it leads to, in
-/// the set or `NO`), its stems, and whether the samples beside it joined.
+/// the set or `NO`), its stems, whether the samples beside it joined, and the stream through it in the last step, m³/s
+/// (`stream`: all that ran out of it, across its faces and along its channel, while the liquid over its banks is a thin
+/// sheet; deeper, its channel's own discharge).
 /// What it recorded of each: when the liquid first stood over its ground (`WET_LEAST_M`), s from the start (NaN: not
-/// yet), the deepest it stood, m, the fastest it ran, m/s, how long it stood deeper than a plant's roots, s, the most
-/// that ran out of it, m³/s, over its banks the most of its depth squared times its speed squared, m⁴/s² (what presses
+/// yet), the deepest it stood, m, the fastest it ran, m/s, how long it stood deeper than a plant's roots, s, over its
+/// banks the most of its depth squared times its speed squared, m⁴/s² (what presses
 /// on a stem it stands over, `edit::force`), the way it ran then (a unit vector east and south), and the most of its
 /// speed squared, m²/s²; of the open liquid the volume the course gave it, m³.
 #[derive(Clone, Debug, Default)]
@@ -89,11 +91,11 @@ pub(in crate::edit) struct Field {
     pub to: Vec<u32>,
     pub stems: Vec<u32>,
     pub spread: Vec<bool>,
+    pub through: Vec<f32>,
     pub arrive: Vec<f32>,
     pub peak: Vec<f32>,
     pub fast: Vec<f32>,
     pub deep_s: Vec<f32>,
-    pub most_q: Vec<f32>,
     pub push: Vec<f32>,
     pub lean: Vec<[f32; 2]>,
     pub rush: Vec<f32>,
@@ -167,7 +169,7 @@ impl Field {
         for v in [&mut self.qx, &mut self.qy, &mut self.hx, &mut self.hy, &mut self.qc, &mut self.got] {
             v.push(0.0);
         }
-        for v in [&mut self.peak, &mut self.fast, &mut self.deep_s, &mut self.most_q, &mut self.push, &mut self.rush] {
+        for v in [&mut self.peak, &mut self.fast, &mut self.deep_s, &mut self.through, &mut self.push, &mut self.rush] {
             v.push(0.0);
         }
         self.lean.push([0.0; 2]);
