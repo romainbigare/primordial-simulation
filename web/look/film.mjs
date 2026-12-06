@@ -89,11 +89,11 @@ async function play(s, page, at, scene, mpp, { times, from, months, dir, say }) 
   };
   const dt = times.length > 1 ? times[1] - times[0] : 1;
   for (const t of times) {
-    if (!ended && t > scene.hold) { ended = true; await holdAt(page, origin + 1000 * scene.hold); await endStroke(page); }
+    if (!ended && t > scene.hold) { ended = true; await holdAt(page, origin + 1000 * scene.hold); await endStroke(page, say); }
     if (t >= from) await take(`t=${t.toFixed(2)} s`, origin + 1000 * t, dt);
     else { await holdAt(page, origin + 1000 * t); await page.evaluate(() => window.__ew.map.invalidate()); await sleep(FRAME_MS); }
   }
-  if (!ended) await endStroke(page);
+  if (!ended) await endStroke(page, say);
   await afterStroke(page);
   for (const [i, m] of months.entries()) {
     await letRun(page);
@@ -106,10 +106,12 @@ async function play(s, page, at, scene, mpp, { times, from, months, dir, say }) 
 
 /** The stroke ends as a finger lifts: the tool lays its last paint and the world settles; wait for the core's answers (the
  * live layers beaten meanwhile, so a flood's course asks for the frames of the time held). */
-async function endStroke(page) {
+async function endStroke(page, say) {
   await page.evaluate(() => window.__ew.god.end());
   const t0 = Date.now();
+  let told = 0;
   while (Date.now() - t0 < ANSWER_MOST_MS && !(await page.evaluate(quiet))) {
+    if (Date.now() - t0 > told + SLOW_MS) { told += SLOW_MS; say(`    the stroke's end waits ${told / 1000} s: ${JSON.stringify(await page.evaluate(waiting))}`); }
     await page.evaluate(beat);
     await sleep(250);
   }
