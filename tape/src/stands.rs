@@ -57,7 +57,7 @@ pub fn plants(ph: &Physics, (kg, leaf, per_m2): (f64, f64, f64), rooted: f64, wa
 }
 
 /// How dense a slot's plants stand on its land's saturated strips and on its drier rest, over their mean on its land,
-/// [strips, rest]: of its plants on its land the share `strip` stand on the strips (`Cover::strip`), which are the share
+/// [strips, rest]: of its plants on its land the share `strip` stand on the strips (`Cover::strip`, moved to that share), which are the share
 /// `saturated` of the land (`WetGround::share`, as the month's start found it). The law knows no other place in a land:
 /// these are its split, and their mean over the land is 1.
 fn dense(strip: f64, saturated: f64) -> [f64; 2] {
@@ -146,7 +146,11 @@ fn row(w: &World, c: &Cover, mm: &[f64; NP], x: usize, g: &Ground) -> [f64; KIND
         out[at..at + GROUP_ROW].copy_from_slice(&[q.per_m2, q.height, q.stem, q.width]);
     }
     let deep = if c.line[x] >= 0.0 { g.level - c.line[x] as f64 } else { 0.0 };
-    let [strips, rest] = dense(c.strip[x] as f64, g.saturated);
+    // (Its plants keep their ground as the share saturated moves under them since its last month, `Cover::wet`: an edit
+    // that wets the land finds it anew, `cover::strips_moved`. The share is held as the cover holds it, so a month that
+    // found the same moves none.)
+    let strip = cover::strips_moved(c.strip[x] as f64, c.wet as f64, g.saturated as f32 as f64);
+    let [strips, rest] = dense(strip, g.saturated);
     out[KIND_ROW - KIND_TAIL..].copy_from_slice(&[deep, ran.wet as f64, strips, rest]);
     out
 }
