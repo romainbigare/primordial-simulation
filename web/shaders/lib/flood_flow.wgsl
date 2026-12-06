@@ -14,9 +14,11 @@
 // The Froude numbers between which water goes from smooth to white, and the speeds (m/s) between which a current is
 // slack and runs in streaks.
 const FROUDE_WHITE = vec2f(0.45, 1.2); const SLACK_SPEED = vec2f(0.15, 2.5);
-// The course runs this many times faster than the surface's pattern is carried: a pattern carried at the course's own pace
-// (30 times real time at its start, more later) would be a different noise at every frame.
-const CARRY_SLOW = 3.0;
+// The surface's pattern is carried in real seconds (the course runs 30 times faster at its start and up to 7200 times: carried
+// in its seconds it would be a different noise at every frame), this many times as fast as the water flows, so a current
+// reads as moving at a glance. Its streaks grow `PACE_LONG` of their length for each doubling of the course's pace (a
+// surge at 30 times looks fast by its long streaks, not by flicker), to at most `LONG_MOST` times as long as across.
+const CARRY_GAIN = 3.0; const PACE_LONG = 0.4; const LONG_MOST = 20.0;
 // A phase of the flow map lasts this many cells of a size at the current's speed, within these least and most s of carried time.
 const PHASE_CELLS = 2.0; const PHASE_S = vec2f(1.0, 8.0);
 // The sizes across the current, m, of the fine, mid and coarse groups' two noises (each next one four times larger), how
@@ -88,8 +90,8 @@ struct Water { rgb: vec3f, cover: f32 }
 
 // What the look of the moving water is drawn from at a pixel (shaders/moving_flood.wgsl): the water's depth there over the
 // map's fine ground, m; its current (east and south, m/s); how long ago the flood came there, s of the course; and the
-// course time shown, s.
-struct Moving { depth: f32, flow: vec2f, age: f32, time: f32 }
+// real seconds since the course began, s, and the course's pace now (course seconds a real second).
+struct Moving { depth: f32, flow: vec2f, age: f32, real: f32, pace: f32 }
 
 // The moving water `m` seen at `e` m a pixel at `at` (m from the map's corner): at most twelve noise lookups, the fewer the
 // farther the view.
@@ -102,8 +104,8 @@ fn moving_water(at: vec2f, e: f32, m: Moving) -> Water {
   let froude = speed / sqrt(GRAVITY * max(depth, 0.05));
   let white = ease(FROUDE_WHITE.x, FROUDE_WHITE.y, froude);
   let deep = ease(FLOOD_DEEP_M.x, FLOOD_DEEP_M.y, depth);
-  let long = mix(STREAK_LONG.x, STREAK_LONG.y, fast);
-  let t = m.time / CARRY_SLOW;
+  let long = min(mix(STREAK_LONG.x, STREAK_LONG.y, fast) * (1.0 + PACE_LONG * log2(max(m.pace, 1.0))), LONG_MOST);
+  let t = m.real * CARRY_GAIN;
   let fine = grouped(level(SIZES_FINE.x, flow, dir, long, t, e, 111), level(SIZES_FINE.y, flow, dir, long, t, e, 113));
   let mid = grouped(level(SIZES_MID.x, flow, dir, long, t, e, 115), level(SIZES_MID.y, flow, dir, long, t, e, 117));
   let coarse = grouped(level(SIZES_COARSE.x, flow, dir, long, t, e, 119), level(SIZES_COARSE.y, flow, dir, long, t, e, 121));

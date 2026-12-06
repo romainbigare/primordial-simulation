@@ -35,7 +35,7 @@ const SILT_COVER = 0.85;
     water_m = max(over, 0.0);
     // (Only where the water stands over the ground is it water: the ground beside it is wet, never a film of foam.)
     var water = Water(vec3f(0.0), 0.0);
-    if (over > 0.0) { water = moving_water(at, e, Moving(over, s.flow, s.age, course.size.z)); }
+    if (over > 0.0) { water = moving_water(at, e, Moving(over, s.flow, s.age, course.clock.x, course.clock.y)); }
     // The ground wetted beside the water's edge is dark.
     let wet = select(WET_COVER * ease(-FLOOD_WET_M, 0.0, over), 0.0, over >= 0.0);
     rgb = water.rgb + (1.0 - water.cover) * FLOOD_WET_RGB * wet;
