@@ -71,7 +71,7 @@ fn walking_quad(i: u32, foot: vec2f, len: f32, cell: vec3f, ground: Tiled, singl
   if (!walking_now(walk, herds.time.x)) { return walking_none(); }
   let c = site_of(place);
   let home = herd_home(c, h.seed);
-  let m = member_of(h, rank - h.first, 1.0, false);
+  let m = member_of(h, rank - h.first, 1.0, AGE_OWN);
   if (home.z <= 0.0 || m.ent < 0) { return walking_none(); }
   let sp = herds.map.x / herds.map.y;
   // Where it stands, m from its site cell's corner: where its herd's drift and its own walk put it, or the nearest point
@@ -106,7 +106,7 @@ fn placed_of(sq: vec2i, slot: i32, rank: i32, young: bool) -> Placed {
   if (h.count < 1 || p.single <= 0.0 || herds.time.w < 0.5) { return p; }
   let c = site_of(place);
   let home = herd_home(c, h.seed);
-  p.m = member_of(h, rank - h.first, 1.0, young);
+  p.m = member_of(h, rank - h.first, 1.0, select(AGE_OWN, AGE_YOUNG, young));
   if (home.z <= 0.0 || p.m.ent < 0) { return p; }
   let sp = herds.map.x / herds.map.y;
   p.wander = member_walk(p.m);

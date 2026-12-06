@@ -484,7 +484,12 @@ and its poses (standing, grazing, the frames of a walk), standing on its foot in
 layer (10.9) over the plants' picture, so a crown south of it hides it and it hides the trunk north of it. The animal
 is chosen by the kind's genes and mass alone (`web/src/animal-form.ts`), as a tree's form is: a kind that takes prey (`STRENGTH` over 0) is drawn as an animal that hunts, any other as one that does not; between two animals a kind
 passes animal by animal. A kill the core counts (`TakerKill`: members of a prey group, adults or young, taken by an eater group of a cell in the month) is shown between the two frames: the prey that vanish from the prey slot are the killed (drawn young where the group killed is the young), a hunter of the eater slot stands near each for the gap, walks to it, the prey runs a short way and is gone, the hunter eats where it fell (`web/src/kills.ts`, `web/shaders/walkers.wgsl`); a count is whole (its floor, and one more with the probability of its fraction), and a kill the slots' counts do not show is not drawn. Its size is its mass's, its gait is real time (the page clock, between.ts `now`); a model with no walk
-clip stands where it is and turns slowly. **Planned:** small axonometric
+clip stands where it is and turns slowly. **Dead bodies.** The takers an edit kills (`slain`) lie where they stood: the bake adds a last pose, the same model
+rolled onto its side, and `web/src/bodies.ts` draws one body for each whole member that died (a count is whole as for kills; at most 24 for each record, 256 kept, 48 drawn in a view),
+each at the place of a member of its slot that vanished from the slot in the frame the edit brought (the GPU works the place out with the herds' own functions, `web/shaders/bodies_place.wgsl`).
+A blast leaves its bodies thrown down past the crater's blanket and none under it; a body that burnt appears when the Fire look's front reaches its square, charred, with soot and glowing embers for a while;
+a body that drowned floats on the Flood look's sheet, its lower part under the muddy water, bobbing, drifts to where the core laid it ashore and is stranded on wet ground. Bodies are part of the live layer (hidden by the trees in front as the animals are) and decay by the
+world's clock: whole for 6 days, flat and dull, gone by 28 (from memory, a large mammal's carcass in the open: Carter et al. 2007; Hewadikaram and Goff 1991). Dead of cells out of sight are not drawn. **Planned:** small axonometric
 sprites for made things, one style and angle, tinted by their materials.
 
 ### 10.5 Zoom

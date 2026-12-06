@@ -108,8 +108,12 @@ function partners(flows: TakerFlow[], into: boolean): Map<string, { partner: num
 }
 
 /** What `slotTable` makes: the table, and for each square (its column plus `w` times its row) and table row the kills whose hunter is the slot's
- * member of each rank, in the order of the ranks (`windowOf` lists them for the draw). */
-export interface SlotTable { table: Float32Array; kills: Map<number, Map<number, KillPair[]>> }
+ * member of each rank, in the order of the ranks (`windowOf` lists them for the draw); and the row each slot of each cell takes, by the
+ * cell, the slot and the starting kind (`rowKey`). */
+export interface SlotTable { table: Float32Array; kills: Map<number, Map<number, KillPair[]>>; rows: Map<string, number> }
+
+/** The key of a slot's row in `SlotTable.rows`: the cell, the slot, and the starting kind the slot descends from. */
+export const rowKey = (cell: number, slot: number, root: number) => `${cell}:${slot}:${root}`;
 
 /** The table of slots for the squares `w` x `h` of a map that holds `slots` slots a square: `w` x `SLOT_TEXELS` texels wide and
  * `h` x `slots` high of four-number texels, row by row. Of each slot (a slot
@@ -132,6 +136,7 @@ export function slotTable(before: TakerCell[] | null, after: Takers, w: number, 
   for (const k of before ? after.kills : []) killsOf.set(k.cell, [...(killsOf.get(k.cell) ?? []), k]);
   const cellOf = (id: number) => inAfter.get(id) ?? inBefore.get(id);
   const drawn: SlotTable['kills'] = new Map();
+  const rows: SlotTable['rows'] = new Map();
   for (const i of new Set([...inBefore.keys(), ...inAfter.keys()])) {
     const a = inBefore.get(i), b = inAfter.get(i), cell = (b ?? a)!;
     // The slots of both frames, one entry each by slot and kind; each in a slot of the table of its own.
@@ -160,6 +165,7 @@ export function slotTable(before: TakerCell[] | null, after: Takers, w: number, 
     }
     placed.forEach(({ row, p, q }, k) => {
       if (row < 0) return;
+      rows.set(rowKey(i, (q ?? p)!.slot, (q ?? p)!.root), row);
       const look = lookOf(p, q);
       const young = (s: TakerSlot | undefined) => (s && s.adults + s.young > 0 ? s.young / (s.adults + s.young) : NaN);
       const yBefore = young(p), yAfter = young(q);
@@ -179,7 +185,7 @@ export function slotTable(before: TakerCell[] | null, after: Takers, w: number, 
       }
     });
   }
-  return { table: out, kills: drawn };
+  return { table: out, kills: drawn, rows };
 }
 
 /** The members of a slot in a frame, whole. */

@@ -9,7 +9,7 @@
 // files' smaller sides (the mips the page loads from afar: sizes.py) and the files go beside the page with the rest of
 // the strips (textures/SOURCES.md).
 //
-// An animal's cells: for each of its poses (standing, grazing where it has the pose, then the frames of its walk) its
+// An animal's cells: for each of its poses (standing, grazing where it has the pose, then the frames of its walk, then lying dead) its
 // headings `HEADINGS` (north, north-east, east, south-east, south: the other three are those mirrored, the animal being
 // as it is on both sides), all in one frame and at one scale (sprite.html `animalFrame`), its foot on one point of the cell.
 //
@@ -74,8 +74,9 @@ const wgslTable = (name, type, values) => `const ${name.toUpperCase()}_TABLE: ar
   for (const e of wanted) {
     if (e.walk && (e.walk.frames > WALK_MOST || e.walk.frames < 2)) throw new Error(`${e.name}: a walk of 2 to ${WALK_MOST} frames`);
     const walk = e.walk ? Array.from({ length: e.walk.frames }, (_, k) => ({ clip: e.walk.clip, t: k / e.walk.frames })) : [];
-    // The poses in the order of the cells: standing, grazing (where it grazes), the frames of its walk.
-    const poses = [e.stand ?? null, ...(e.graze ? [e.graze] : []), ...walk];
+    // The poses in the order of the cells: standing, grazing (where it grazes), the frames of its walk, lying dead (the standing
+    // pose laid on its side, sprite.html `lie`).
+    const poses = [e.stand ?? null, ...(e.graze ? [e.graze] : []), ...walk, { ...(e.stand ?? {}), dead: true }];
     const base = { ...e, animal: true };
     const frame = await p.evaluate(([s, poses]) => window.animalFrame(s, poses), [base, poses]);
     const unit = e.length_m / frame.length, side_m = frame.side * unit;
@@ -98,7 +99,7 @@ const wgslTable = (name, type, values) => `const ${name.toUpperCase()}_TABLE: ar
         }
       }
       cells.push(...mine);
-      baked.push({ ...f.e, layer0, cell0: first, grid: SIDE / px, cells: mine, poses: f.poses.length, side_m: f.side_m, foot: f.frame.foot, high_m: f.frame.height * f.unit, walk: f.walk.length, graze: !!f.e.graze });
+      baked.push({ ...f.e, layer0, cell0: first, grid: SIDE / px, cells: mine, poses: f.poses.length, side_m: f.side_m, foot: f.frame.foot, high_m: f.frame.height * f.unit, dead_m: f.frame.dead * f.unit, walk: f.walk.length, graze: !!f.e.graze });
       console.log('baked', f.e.name, 'cells', mine.length, 'of', px, 'px, side', f.side_m.toFixed(2), 'm, high', (f.frame.height * f.unit).toFixed(2), 'm, model length', f.frame.length.toFixed(2), (Date.now() - t) / 1000, 's');
     }
     layer = null;
@@ -118,7 +119,7 @@ const wgslTable = (name, type, values) => `const ${name.toUpperCase()}_TABLE: ar
   fs.writeFileSync(path.join(OUT, 'animals.wgsl'), [
     '// The animals\' sprites\' table, written by web/textures/bake/animals.cjs from animals.json (web/textures/SOURCES.md):',
     `// ${baked.length} animals, ${cells.length} cells in ${layers.length} layers of animals.png (4, 16 or 64 to a layer by the animal's grid); an animal's cells`,
-    `// by pose (standing, grazing where it grazes, the frames of its walk), each pose's ${HEADINGS.length} headings (north, north-east, east,`,
+    `// by pose (standing, grazing where it grazes, the frames of its walk, lying dead), each pose's ${HEADINGS.length} headings (north, north-east, east,`,
     '// south-east, south) in turn.',
     `const ANIMALS_N = ${baked.length}; const ANIMAL_LAYERS = ${layers.length}; const ANIMAL_HEADINGS = ${HEADINGS.length};`,
     ...(baked.length ? [
@@ -134,9 +135,11 @@ const wgslTable = (name, type, values) => `const ${name.toUpperCase()}_TABLE: ar
       wgslTable('animal_side', 'f32', baked.map(e => f(e.side_m, 4))),
       wgslTable('animal_foot', 'f32', baked.map(e => f(e.foot, 4))),
       wgslTable('animal_high', 'f32', baked.map(e => f(e.high_m, 3))),
+      '// The thickness of each animal lying dead (its height with its back to one side), m.',
+      wgslTable('animal_dead_high', 'f32', baked.map(e => f(e.dead_m, 3))),
     ] : [
       'fn animal_layer0(e: i32) -> i32 { return 0; }', 'fn animal_cell0(e: i32) -> i32 { return 0; }', 'fn animal_grid(e: i32) -> i32 { return 1; }', 'fn animal_walk(e: i32) -> i32 { return 0; }', 'fn animal_graze(e: i32) -> bool { return false; }',
-      'fn animal_len(e: i32) -> f32 { return 1.0; }', 'fn animal_side(e: i32) -> f32 { return 1.0; }', 'fn animal_foot(e: i32) -> f32 { return 1.0; }', 'fn animal_high(e: i32) -> f32 { return 1.0; }',
+      'fn animal_len(e: i32) -> f32 { return 1.0; }', 'fn animal_dead_high(e: i32) -> f32 { return 1.0; }', 'fn animal_side(e: i32) -> f32 { return 1.0; }', 'fn animal_foot(e: i32) -> f32 { return 1.0; }', 'fn animal_high(e: i32) -> f32 { return 1.0; }',
     ]),
   ].join('\n') + '\n');
   // The sheets: the animals' standing cells, and all of each animal's cells.

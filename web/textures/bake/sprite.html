@@ -13,6 +13,8 @@ const DOWN = 35;
 // A sprite's content fills its cell but for `EDGE` of its side (`FOOT` texels below its foot: tex.wgsl `model_texel`),
 // and is rendered at `SUPER` times its cell's side and shrunk, so its edges are smooth.
 const EDGE = 1 / 64, FOOT = 2, SUPER = 2;
+// A dead animal lies rolled this many degrees about its long axis (`lie`).
+const LIE_DEG = 90;
 // A texel is leaf where its green stands this far over its red and blue (share of its sum; models.wgsl `LEAF_GREEN`).
 const LEAF_GREEN = [0.345, 0.39];
 // The light of the sky (a hemisphere, blue above and earth below) and of the sun from the north-west, 38 degrees up
@@ -102,7 +104,22 @@ async function meshesOf(s) {
     if (mats.length === 1) { out.push(new THREE.Mesh(geo, matte(mats[0], s.tint))); return; }
     for (const grp of geo.groups) out.push(new THREE.Mesh(groupOf(geo, grp), matte(mats[grp.materialIndex], s.tint)));
   });
+  if (s.animal && s.pose?.dead) lie(out, s.forward || '+z');
   return s.clump ? clumped(out, s.clump) : out;
+}
+
+// An animal's meshes `meshes` laid on its side (the dead pose): the standing body turned `LIE_DEG` degrees about the axis
+// along its nose (`forward`) through the middle of its box, so its back lies to one side, its legs stand out stiff and its
+// neck and head lie on the ground. Set down on the ground afterwards by `render` (its lowest point at the ground).
+function lie(meshes, forward) {
+  const box = new THREE.Box3();
+  meshes.forEach(m => { m.geometry.computeBoundingBox(); box.union(m.geometry.boundingBox); });
+  const c = box.getCenter(new THREE.Vector3());
+  const axis = /x$/.test(forward) ? new THREE.Vector3(1, 0, 0) : new THREE.Vector3(0, 0, 1);
+  const roll = new THREE.Matrix4().makeTranslation(c.x, c.y, c.z)
+    .multiply(new THREE.Matrix4().makeRotationAxis(axis, THREE.MathUtils.degToRad(LIE_DEG)))
+    .multiply(new THREE.Matrix4().makeTranslation(-c.x, -c.y, -c.z));
+  meshes.forEach(m => m.geometry.applyMatrix4(roll));
 }
 
 // Meshes `one` (a stem) stood `clump.n` times about one foot: the first as it is, each other turned about the vertical,
@@ -341,7 +358,7 @@ window.strip = (list, side, per) => window.layers(Array.from({ length: Math.ceil
 // its length nose to rump standing (`length`), all in the model's units, and the share of a frame's height the middle
 // of its feet stands over its bottom (`foot`: the sprites' foot).
 window.animalFrame = async (s, poses) => {
-  let middle = null, radius = 0, height = 0, length = 0;
+  let middle = null, radius = 0, height = 0, length = 0, dead = 0;
   const v = new THREE.Vector3();
   for (const [i, pose] of poses.entries()) {
     const meshes = await meshesOf({ ...s, pose }), box = new THREE.Box3();
@@ -351,6 +368,7 @@ window.animalFrame = async (s, poses) => {
       length = /x$/.test(s.forward || '+z') ? box.max.x - box.min.x : box.max.z - box.min.z;
     }
     height = Math.max(height, box.max.y - box.min.y);
+    if (pose?.dead) dead = box.max.y - box.min.y;
     for (const m of meshes) {
       const p = m.geometry.attributes.position;
       for (let k = 0; k < p.count; k++) { v.fromBufferAttribute(p, k); radius = Math.max(radius, Math.hypot(v.x - middle.x, v.z - middle.z)); }
@@ -358,7 +376,7 @@ window.animalFrame = async (s, poses) => {
   }
   const down = THREE.MathUtils.degToRad(DOWN), bottom = -radius * Math.sin(down), top = height * Math.cos(down) - bottom;
   const side = 1.03 * Math.max(2 * radius, top - bottom);
-  return { middle, radius, height, length, side, foot: 1 - 0.015 + bottom / side };
+  return { middle, radius, height, length, dead, side, foot: 1 - 0.015 + bottom / side };
 };
 // The cell of animal `s` (with `middle`, `frame`: `animalFrame`; `pose`, `turn`) `size` texels wide, kept; its index.
 window.animalCell = async (s, size) => {

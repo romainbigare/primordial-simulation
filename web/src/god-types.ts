@@ -140,6 +140,11 @@ export interface GodPage {
   burning(): boolean;
   /** Whether the square at `at` (squares) is land (not the sea's). */
   landAt(at: [number, number]): boolean;
+  /** The takers a stroke (its number) killed, by the core's records (`Slain`), and a body of the stroke that struck the ground at `at` (m
+   * from the map's corner) with a crater of radius `craterM`, m: the page draws their bodies (bodies.ts). The stroke was undone. */
+  slain(records: Slain[], stroke: number): void;
+  struck(at: [number, number], craterM: number): void;
+  undid(stroke: number): void;
   /** A stroke began (`began`) or ended at `at` (squares), with its tool and the brush's radius, m (the debug log). */
   stroked(began: boolean, at: [number, number], tool: string, radiusM: number): void;
 }

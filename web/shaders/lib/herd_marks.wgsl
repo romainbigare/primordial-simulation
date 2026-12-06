@@ -105,6 +105,12 @@ const ANIMAL_SOFT = vec2f(0.03, 0.08);
 // The headings baked, around the compass: eight, of which the sprites hold the first five (north, north-east, east,
 // south-east, south), the rest the mirror of them.
 const HEADINGS = 8;
+// An animal partly under liquid (`animal_seen_in`): its lowest edge is looked for with this many reads below a texel; the cover
+// below it (0..1, the share of those reads that are cover) over which the texel goes from hidden (the first) to shown (the
+// second); and how much darker the wet fur just over the cut is.
+const SUNK_TAPS = 4;
+const SUNK_EDGE = vec2f(0.5, 0.95);
+const SUNK_WET = 0.35;
 
 struct HerdPlace { sq: vec2i, slot: i32, rank: i32 }
 // The herd the site cell `c` hosts: of each square the sites are walked by a stride and a start of the square's own, so
@@ -291,7 +297,15 @@ fn animal_texel(ent: i32, k: i32, uv: vec2f, g: f32) -> vec4f {
 // view (water.wgsl `MAP_VIEW`); its shadow is the cell's cover cast on the ground away from the sun as a plant's is
 // (models.wgsl `cast_of`, `cast_uv`), from `ANIMAL_STAND` of the animal's height.
 struct AnimalSeen { rgb: vec3f, a: f32, shade: f32 }
-fn animal_seen(q: vec2f, len: f32, e: f32, ent: i32, cell: Cell) -> AnimalSeen {
+fn animal_seen(q: vec2f, len: f32, e: f32, ent: i32, cell: Cell) -> AnimalSeen { return animal_seen_in(q, len, e, ent, cell, 0.0); }
+
+// The first cell of animal `ent`'s dead pose (the last pose baked, web/textures/bake/animals.cjs): the cells from it on show it lying on its side.
+fn animal_dead_k(ent: i32) -> i32 { return (1 + select(0, 1, animal_graze(ent)) + animal_walk(ent)) * ANIMAL_HEADINGS; }
+
+// The same of an animal whose lowest `sunk` m lie under liquid: its sprite's cover is cut that far up from the lowest edge of its
+// silhouette (the liquid's own colour, already on the screen, shows through), the wet fur above the cut a little darker. A lying
+// animal casts the shadow of its thickness, not of its standing height.
+fn animal_seen_in(q: vec2f, len: f32, e: f32, ent: i32, cell: Cell, sunk: f32) -> AnimalSeen {
   let scale = len / animal_len(ent);
   let side = animal_side(ent) * scale;
   let foot = animal_foot(ent);
@@ -303,9 +317,21 @@ fn animal_seen(q: vec2f, len: f32, e: f32, ent: i32, cell: Cell) -> AnimalSeen {
     let t = animal_texel(ent, cell.k, uv, g);
     seen.rgb = t.rgb;
     seen.a = t.a;
+    if (sunk > 0.0 && t.a > 0.0) {
+      // The silhouette's lowest edge below this texel: how far down (in the sprite's view) its cover goes on.
+      let down = sunk * MAP_VIEW.y / side;
+      var below = 0.0;
+      for (var k = 1; k <= SUNK_TAPS; k++) {
+        let at = vec2f(uv.x, min(uv.y + down * f32(k) / f32(SUNK_TAPS), 1.0));
+        below += animal_texel(ent, cell.k, at, g).a / f32(SUNK_TAPS);
+      }
+      let under = 1.0 - ease(SUNK_EDGE.x, SUNK_EDGE.y, below);
+      seen.a *= 1.0 - under;
+      seen.rgb *= 1.0 - SUNK_WET * ease(0.0, 1.0, 1.0 - below);
+    }
   }
   // Its shadow: the cover of the cell at the height its ground point stands at, laid along the sun's way.
-  let high = animal_high(ent) * scale;
+  let high = select(animal_high(ent), animal_dead_high(ent), cell.k >= animal_dead_k(ent)) * scale;
   let c = cast_of(ANIMAL_STAND * high, side, 0.0, SHADOW_REACH * len);
   let lay = cast_uv(c, q, 0.0);
   if (all(lay >= vec2f(0.0)) && all(lay <= vec2f(1.0))) {
@@ -366,9 +392,12 @@ fn herd_home(c: vec2i, seed: vec2i) -> vec3f {
 
 // Member `j` of herd `h`, drawn `alive` grown (0..1, a birth's size): its draws, the animal it is (`ent`, none: -1) and its
 // length, where it stands in its herd (m from the herd's centre) and whether its animal walks (one with no walk baked
-// stands where it is).
+// stands where it is). `age` is `AGE_OWN` (it is as young as its own draw says), `AGE_ADULT` or `AGE_YOUNG`.
 struct Member { seed: vec2i, ent: i32, len: f32, own: vec2f, walker: bool }
-fn member_of(h: Herd, j: i32, alive: f32, young: bool) -> Member {
+const AGE_OWN = -1;
+const AGE_ADULT = 0;
+const AGE_YOUNG = 1;
+fn member_of(h: Herd, j: i32, alive: f32, age: i32) -> Member {
   let seed_m = vec2i(h.sm, h.first + j);
   // Its animal, of the kind's two (`pickOf`), and how young it is: it grows up as the share of young falls below its own draw.
   let first_of = unit(seed_m, 11) < h.s.pick.z;
@@ -376,7 +405,7 @@ fn member_of(h: Herd, j: i32, alive: f32, young: bool) -> Member {
   var m = Member(seed_m, -1, 0.0, vec2f(0.0), false);
   if (ent < 0 || ent >= ANIMALS_N) { return m; }
   let grown = 1.0 - smoothstep(h.young_share - MATURE_SPAN, h.young_share + MATURE_SPAN, MATURE_SPAN + (1.0 - MATURE_SPAN) * unit(seed_m, 7));
-  let youth = select(grown, 1.0, young);
+  let youth = select(grown, f32(age), age != AGE_OWN);
   let angle = 2.399963 * f32(j) + WANDER_TAU * unit(h.seed, 3);
   m.ent = ent;
   m.len = mix(h.adult, h.young, youth) * select(h.s.shapes.y, h.s.shapes.x, first_of) * mix(BORN_SIZE, 1.0, alive);
@@ -438,7 +467,7 @@ fn herd_seen(place: HerdPlace, c: vec2i, d: vec2i, loc: vec2f, p: vec2f, e: f32)
     var alive = member_alive(h.s.counts.x, h.s.counts.y, rank, herds.time.x, vec2i(h.sm, rank), walk);
     if (prey_killed(h.s, rank)) { alive = select(0.0, 1.0, herds.time.x <= kill_times(vec2i(h.sm, rank)).run); }
     if (alive <= 0.0) { continue; }
-    let m = member_of(h, j, alive, prey_killed(h.s, rank) && prey_young(h.s, rank));
+    let m = member_of(h, j, alive, select(AGE_OWN, AGE_YOUNG, prey_killed(h.s, rank) && prey_young(h.s, rank)));
     if (m.ent < 0) { continue; }
     let wander = member_walk(m);
     let at = centre + m.own + select(vec2f(0.0), wander.at, m.walker);
