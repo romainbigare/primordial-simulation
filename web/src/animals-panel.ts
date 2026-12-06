@@ -7,7 +7,7 @@
 import { World } from './data';
 import { pickOf } from './animal-form';
 import { TakerCell } from './herds';
-import { Herd, herdAt } from './herd-places';
+import { Herd } from './herd-places';
 import { HerdMarks, colourOf, shortCount } from './herd-badges';
 
 /** The lengths of trail the player may pick, months. */
@@ -160,7 +160,7 @@ export class AnimalsPanel {
     }
     if (!this.found.length) { this.show(); this.changed(); return; }
     this.foundAt = (this.foundAt + 1) % this.found.length;
-    const d = this.found[this.foundAt], years = this.marks.years(), [x, y] = herdAt(d, years, w.meta.cell_m);
+    const d = this.found[this.foundAt], [x, y] = this.marks.at(d);
     this.look(x, y, Math.max(2 * d.radius, d.length * HERD_LENGTHS_SHOWN));
     this.show();
     this.changed();

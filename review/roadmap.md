@@ -376,24 +376,29 @@ each number: a member leaves a slot with its exact share of the slot's matter an
 
 `tape::herds` sends each cell's members per slot, and the page splits them evenly over the cell's squares
 (`web/src/herds.ts` `split`). A slot that walks to the next cell crosses the edge between two frames as walkers
-(`web/shaders/walkers.wgsl`): the first members to die in the from-slot walk to the shared edge, and the first members
+(`web/shaders/members.wgsl`): the first members to die in the from-slot walk to the shared edge, and the first members
 born in the to-slot walk in from it, each in its own window of the gap (`lib/herd_marks.wgsl` `walk_of`). A world opened
 from a snapshot has no flows until the page steps a month; its walk shows as death and birth until then.
 - **The flows.** `tape::herds` sends, per slot, the members it sent to each cell in the last month (from, to, kind,
   members): the lots `fauna::land` lands. The page walks that share of the herd across the edge between the frames,
   in place of a death and a birth. Its record grows at the end, so the reader that skips `slot_words` keeps working.
-- **The kills.** The core counts the members each eater group took from each prey group (adults or young) of a cell (`TakerKill`); `tape::herds` sends them after the flows. The page draws a scene for each whole member of them: the hunter (a slot that takes prey is drawn as a hunter) stands near the prey for the whole gap, walks to it, the prey runs a short way and is gone at the kill, the hunter eats where it fell, on the page's one clock, by the walkers' pass. The killed are the ranks that vanish from the prey slot; where the group killed is the young, they are drawn young, as a hunter grips only prey up to its strength times its mass. Not built: hiding in cover and fear; a kill where the prey slot grows in the month; a hunter from outside the square of the prey.
+- **The kills.** The core counts the members each eater group took from each prey group (adults or young) of a cell (`TakerKill`); `tape::herds` sends them after the flows. The page draws a scene for each whole member of them: the hunter (a slot that takes prey is drawn as a hunter) stands near the prey for the whole gap, walks to it, the prey runs a short way and is gone at the kill, the hunter eats where it fell, on the page's one clock, in the members' pass. The killed are the ranks that vanish from the prey slot; where the group killed is the young, they are drawn young, as a hunter grips only prey up to its strength times its mass. Not built: hiding in cover and fear; a kill where the prey slot grows in the month; a hunter from outside the square of the prey.
 - **One clock.** The walk between frames reads the page's one clock between frames (`between.ts`), as births do.
-- **Where in the cell.** Herds stand by what the kind senses inside its cell (forage it reaches, liquid), as the core
-  reads it, not spread evenly over the squares: the place inside a cell is one function the core and the page both
-  read (5.6). Until that function exists, a herd that arrived over an edge may stand near the edge it came by.
+- **Where in the cell.** Each herd goes a way over its home range at real speeds (`web/shaders/lib/herd_way.wgsl`):
+  busy and resting hours, a day's way of its day range, a range that shifts with the seasons. The way is a seeded
+  meander, blind to the ground: it should go to forage it reaches and to liquid, as the core reads them, and rest in
+  cover. The place inside a cell is one function the core and the page both read (5.6). Until that function exists, a
+  herd that arrived over an edge may stand near the edge it came by.
 - **A count that moves fast.** Large kinds now change cell often (by year 120 in seed 1, about 400,000 members walked);
   their herds should drift, never jump, between monthly frames.
-- **Trails.** The Animals panel's trails (`web/src/herd-badges.ts`) show a herd's drift about its home, a few metres; once
-  herds walk between cells on the page, they should show the walk.
-- **The new genes** (`ROAM`, `FORAGE`, `CROWD`, `WARM`, `FAITH`) are not sent; the animal drawn is picked by the
-  genes it is sent today. `ROAM` could set the gait's pace (a wide ranger walks more), with care: the picture must
-  follow the numbers.
+- **Trails.** The Animals panel's trails (`web/src/herd-badges.ts`) show where a herd's way went over the last months;
+  once herds walk between cells on the page, they should show the walk.
+- **The new genes.** `ROAM` and the walking speed are sent and set a herd's range and pace; `FORAGE`, `CROWD`, `WARM`
+  and `FAITH` are not sent.
+- **The young's dispersal.** The young of takers settle by the plants' seed kernel (`fauna::land` `disperse`, `life::lot`:
+  40 m near, 800 m far), the same for a mouse and a bison. Natal dispersal grows with home range (Bowman, Jaeger and
+  Fahrig 2002: about 7 home-range widths). A plain wider kernel drops young into water and cold and sinks some kinds;
+  dispersal should be a walk with habitat choice, as the hop's step selection is, at the dispersal scale.
 - **Hunters.** Two hunting kinds (5 kg and 60 kg, `STRENGTH` above 0) come `PREY_TAKERS_AFTER` years after the
   plant-eaters. `STRENGTH` and `FEAR` are not sent in `tape::herds`, so the page draws a hunter by its other genes, as
   a plant-eater of its size. It should send `STRENGTH` (a hunter is a kind of `STRENGTH` above 0) and pick a hunter's

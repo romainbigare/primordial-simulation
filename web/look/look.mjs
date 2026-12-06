@@ -292,7 +292,7 @@ async function anim(out) {
   }
 }
 
-/** The frames of a kill's film, the share of the month the film runs over (the scene lasts under it: herd_marks.wgsl `kill_times`) and
+/** The frames of a kill's film, the share of the month the film runs over (the scene lasts under it: herd_walks.wgsl `kill_times`) and
  * the months played to find kills at most. */
 /** The frames of a kill's film. */
 const KILL_FRAMES = 25;
