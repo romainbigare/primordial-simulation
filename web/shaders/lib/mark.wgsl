@@ -485,14 +485,21 @@ fn living_decided(l: i32, k: vec2f, id: vec2i, at: vec2f, cs: Corners, all: f32,
     burnt = vec3f(g.x, select(0.0, dead_word(g.z), dead), g.w);
   }
   let code = u32(((sq.y * n.x + sq.x) * kinds_n() + pick.y) * GROUPS * PLACE_STEPS + pick.z) + 1u;
-  // Where a flood's course breaks it (`breaks_here`): a tree lies felled along the way the water ran, its ground's dead
-  // byte `FELLED_BYTE` and the way it lies in the mark's tint and under (`lie_marked`, as a dead tree's); a lower plant
-  // goes under the water, broken.
+  // Where a flood's course breaks it (`breaks_here`): a tree falls along the way the water ran, its ground's dead
+  // byte `FELLED_BYTE`, the way it lies in the mark's tint and under (`lie_marked`, as a dead tree's), and how far it
+  // has tipped over and the current carried it in the bytes of its soot and its burning (`course_felled`), seen as
+  // much as the current has not yet carried it off (felled.wgsl `carried`); a lower plant goes under the water, broken.
   let way = breaks_here(at, sq, pick.y, place_of(pick.z));
   if (length(way) > 0.0) {
     if (l != STANDS) { return none; }
     let lie = lie_marked(way);
-    return Living(Mark(code, shows, wades, f.lit, f.shade, ground_shares(f.snow, vec3f(0.0, FELLED_BYTE / 255.0, 0.0)), dead_box(l, course_felled(l, k, q.h, way)), lie.x, lie.y), true);
+    let whole = course_felled(l, k, q.h, way, vec2f(1.0, 0.0));
+    let most = carried_most(l, whole);
+    let c = carried(at, whole.w, most);
+    let seen = shows * c.seen;
+    if (seen <= 0.0) { return none; }
+    let now = vec2f(c.fall, c.far / max(most, 1e-6));
+    return Living(Mark(code, seen, wades, f.lit, f.shade, ground_shares(f.snow, vec3f(now.x, FELLED_BYTE / 255.0, now.y)), dead_box(l, course_felled(l, k, q.h, way, now)), lie.x, lie.y), true);
   }
   let under = select(crowns_over(at, clumps, f.lush), 0.0, l == STANDS);
   return Living(Mark(code, shows, wades, f.lit, f.shade, ground_shares(f.snow, burnt), mark_box(l, q), tint_draw(at, rand3(id, l + COVER_LATTICES).x), under), true);
@@ -515,10 +522,20 @@ fn breaks_here(at: vec2f, sq: vec2i, t: i32, z: f32) -> vec2f {
 // count (`dead_word`).
 const FELLED_BYTE = 255.0;
 fn course_felled_byte(b: f32) -> bool { return round(b * 255.0) >= FELLED_BYTE; }
-// The trunk of the tree `h` m tall of cell k of lattice l a flood's course felled along `way` (snag.wgsl `felled_of`).
-fn course_felled(l: i32, k: vec2f, h: f32, way: vec2f) -> Snag {
-  return felled_of(cover.base[l].xy + vec2i(k), 0.0, h, f32(margin(l)) * cover.grid[l].z, 0.0, way);
+// The trunk of the tree `h` m tall of cell k of lattice l a flood's course felled along `way` (snag.wgsl `felled_of`),
+// `now.x` tipped over (0 standing, 1 lying) and carried `now.y` of the most it may be (`carried_most`) along the way it
+// fell, the way the water ran (felled.wgsl `carried`).
+fn course_felled(l: i32, k: vec2f, h: f32, way: vec2f, now: vec2f) -> Snag {
+  var q = felled_of(cover.base[l].xy + vec2i(k), 0.0, h, f32(margin(l)) * cover.grid[l].z, 0.0, way);
+  q.off = q.fell * (now.y * carried_most(l, q));
+  q.h *= max(now.x, FELL_TIPPED);
+  return q;
 }
+// How far the current may carry the felled trunk q of lattice l, m: its trunk and crown whole within the reach of the
+// lattice's marks.
+fn carried_most(l: i32, q: Snag) -> f32 { return max(f32(margin(l)) * cover.grid[l].z - (1.0 + FELL_CROWN) * q.h - q.w, 0.0); }
+// The least share of its length a falling trunk is drawn at (`course_felled`): a stump of it, not nothing.
+const FELL_TIPPED = 0.05;
 
 // Whether a plant may stand on the ground at `at`: not in a channel's water (rock.wgsl `channel_at`, its water's
 // half width about its middle), whose bed floods take; and where the ground there holds no plant at all, none.
@@ -563,7 +580,7 @@ fn surge_lie(at: vec2f) -> vec2f {
 fn lie_marked(lie: vec2f) -> vec2f { return vec2f(fract(atan2(lie.y, lie.x) / (2.0 * PI) + 1.0), min(length(lie), 1.0)); }
 fn lie_read(m: Seen) -> vec2f { return m.under * vec2f(cos(2.0 * PI * m.tint), sin(2.0 * PI * m.tint)); }
 fn dead_at(l: i32, k: vec2f, fp: vec3i, lie: vec2f) -> Dead {
-  var out = Dead(Snag(-1, 0, 0.0, 0.0, 0.0, 1.0, vec3f(1.0), 0.0, vec2f(0.0), vec2i(0)), 0.0, 0.0);
+  var out = Dead(Snag(-1, 0, 0.0, 0.0, 0.0, 1.0, vec3f(1.0), 0.0, vec2f(0.0), vec2i(0), vec2f(0.0)), 0.0, 0.0);
   if (l != STANDS) { return out; }
   let at = cover.corner.xy + mark_foot(l, k);
   let dead = patch_dead(fp);
@@ -611,8 +628,9 @@ fn dead_box(l: i32, q: Snag) -> f32 {
   let w = q.w;
   if (q.kind == KIND_FELLED) {
     // (Its crown spreads `FELL_CROWN` of its length to each side of its trunk's line; the box holds the trunk's way and the crown.)
+    // (A trunk the current carried lies `off` from its foot: the box holds it there.)
     let pad = FELL_CROWN * q.h + w;
-    let m = pad + q.h * vec4f(max(-q.fell.x, 0.0), max(q.fell.x, 0.0), max(-q.fell.y, 0.0), max(q.fell.y, 0.0));
+    let m = pad + q.h * vec4f(max(-q.fell.x, 0.0), max(q.fell.x, 0.0), max(-q.fell.y, 0.0), max(q.fell.y, 0.0)) + vec4f(max(-q.off.x, 0.0), max(q.off.x, 0.0), max(-q.off.y, 0.0), max(q.off.y, 0.0));
     let far = f32(margin(l));
     let steps = min(ceil(m / g.z * box_steps(l)), vec4f(far) * box_steps(l));
     return steps.x + 64.0 * (steps.y + 64.0 * (steps.z + 64.0 * steps.w));
