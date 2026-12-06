@@ -32,8 +32,11 @@ const evenly = (n, to, from = 0) => Array.from({ length: n }, (_, k) => +(from +
 const NEAR_MPP = 4;
 /** Views this near or nearer film the run-in (`run_in`: from and to, s), where the water moves from frame to frame. */
 const RUN_IN_MPP = 0.5;
+/** Views this near or nearer look at the open ground the flood covers and leaves (`open`: no canopy over it), where the
+ * water itself shows close up. */
+const OPEN_MPP = 0.1;
 /** Where a view of `scene` at `mpp` m a pixel looks, squares. */
-const viewOf = (scene, mpp) => (mpp <= NEAR_MPP && scene.land) || scene.view || scene.at;
+const viewOf = (scene, mpp) => (mpp <= OPEN_MPP && scene.open) || (mpp <= NEAR_MPP && scene.land) || scene.view || scene.at;
 /** The times of a film of `scene` at `mpp` m a pixel, `n` pictures: over its run-in near, else over its whole span. */
 const timesOf = (scene, mpp, n) => mpp <= RUN_IN_MPP && scene.run_in ? evenly(n, scene.run_in[1], scene.run_in[0]) : evenly(n, scene.span);
 
@@ -69,9 +72,10 @@ const snap = page => page.evaluate(summary);
 
 /** Play one event of `scene` of `set` at `mpp` m a pixel on `page`, which stands on the world `at` (the world opened again),
  * and film it: the stroke held `scene.hold` s, a picture at each of `times` (s since it began; those before `from` are played
- * but not taken) and one after each of `MONTHS`. The pictures go to `dir` as `frame_NN.png`; each one's labels and numbers
+ * but not taken), with a second `pair` s after each where given (`frame_NN_pair.png`: how the surface moves between two
+ * pictures), and one after each of `MONTHS`. The pictures go to `dir` as `frame_NN.png`; each one's labels and numbers
  * are returned, with the sheet's items. */
-async function play(s, page, at, scene, mpp, { times, from, months, dir, say }) {
+async function play(s, page, at, scene, mpp, { times, from, months, pair, dir, say }) {
   await letRun(page);
   await P.reopen(page, `${s.url}/${at}`);
   await page.evaluate(watch);
@@ -90,17 +94,22 @@ async function play(s, page, at, scene, mpp, { times, from, months, dir, say }) 
   await page.evaluate(([x, y]) => { if (!window.__ew.god.start(x, y)) throw new Error('god mode took no stroke'); }, scene.at);
   const out = [], items = [];
   let ended = false;
-  const take = async (label, ms, dt) => {
-    const k = out.length, file = join(dir, `frame_${String(k).padStart(2, '0')}.png`), t0 = Date.now();
+  const take = async (label, ms, dt, paired = false) => {
+    const k = out.length, name = `frame_${String(k).padStart(2, '0')}`, file = join(dir, `${name}.png`), t0 = Date.now();
     const png = await frame(page, ms, file, say);
     const shown = { label, file, dt, ...(await numbers(s.lab, png)), ...(await snap(page)) };
     out.push(shown); items.push({ label: `${scene.name} ${mpp} m/px ${label}`, png });
+    if (paired && pair) {
+      const second = join(dir, `${name}_pair.png`);
+      items.push({ label: `${scene.name} ${mpp} m/px ${label} +${pair} s`, png: await frame(page, ms + 1000 * pair, second, say) });
+      shown.pair = second;
+    }
     say(`  ${label}: ${((Date.now() - t0) / 1000).toFixed(0)} s, blue ${shown.blue} %, flooded ${shown.flood.samples} samples, ${shown.flood.standing_m3} m³ standing`);
   };
   const dt = times.length > 1 ? times[1] - times[0] : 1;
   for (const t of times) {
     if (!ended && t > scene.hold) { ended = true; await holdAt(page, origin + 1000 * scene.hold); await endStroke(page, say); }
-    if (t >= from) await take(`t=${t.toFixed(2)} s`, origin + 1000 * t, dt);
+    if (t >= from) await take(`t=${t.toFixed(2)} s`, origin + 1000 * t, dt, true);
     else await frame(page, origin + 1000 * t, null, say);
   }
   if (!ended) await endStroke(page, say);
@@ -133,11 +142,12 @@ async function afterStroke(page) {
   await sleep(FRAME_MS);
 }
 
-/** `flood OUT [--scenes NAME] [--only A,B] [--views M,M] [--frames 22 | --times S,S,...]`: each scene of the set filmed at each of its views
- * (`film` of the set), then at each of its `still` views (taken once the event is over: the water left standing); the frames
- * of each film, a contact sheet and an animation, and `OUT/flood.json`. */
+/** `flood OUT [--scenes NAME] [--only A,B] [--views M,M] [--frames 22 | --times S,S,...] [--pair S]`: each scene of the set
+ * filmed at each of its views (`film` of the set), then at each of its `still` views (taken once the event is over: the
+ * water left standing), with a second picture `--pair` s after each of the event's; the frames of each film, a contact
+ * sheet and an animation, and `OUT/flood.json`. */
 export async function film(out, { set, name, scenes, flags, s, px, scale, say, at }) {
-  const frames = +(flags.frames ?? 22), only = flags.views?.split(',').map(Number), result = { set: name, world: at, px, films: {} };
+  const frames = +(flags.frames ?? 22), pair = flags.pair ? +flags.pair : 0, only = flags.views?.split(',').map(Number), result = { set: name, world: at, px, films: {} };
   mkdirSync(out, { recursive: true });
   const page = await P.open(s.browser, s.url, 'site', at, { px, scale, init: CLOCK });
   await page.evaluate(watch);
@@ -150,10 +160,11 @@ export async function film(out, { set, name, scenes, flags, s, px, scale, say, a
       // (A view whose first picture comes late plays the stroke through the film's times before it: the waves go out
       // only as the clock runs.)
       const shown = still ? scene.stills ?? [scene.span, scene.span + 0.5, scene.span + 1] : times, from = shown[0];
-      const r = await play(s, page, at, scene, mpp, { times: [...evenly(frames, scene.span).filter(t => t < from), ...shown], from, months: scene.months ?? MONTHS, dir, say });
+      const r = await play(s, page, at, scene, mpp, { times: [...evenly(frames, scene.span).filter(t => t < from), ...shown], from, months: scene.months ?? MONTHS, pair, dir, say });
       writeFileSync(join(out, `${key}.png`), await sheet(s.lab, r.items, 6));
       encode(r.frames.map(f => ({ file: f.file, dt: f.dt })), join(out, key));
-      result.films[key] = { about: scene.about, tool: scene.tool, at: scene.at, mpp, still, frames: r.frames.map(({ file, ...f }) => ({ ...f, file: file.slice(out.length + 1) })) };
+      const local = f => f?.slice(out.length + 1);
+      result.films[key] = { about: scene.about, tool: scene.tool, at: scene.at, mpp, still, frames: r.frames.map(({ file, pair: second, ...f }) => ({ ...f, file: local(file), ...(second ? { pair: local(second) } : {}) })) };
       writeFileSync(join(out, 'flood.json'), JSON.stringify({ ...result, errors: page.errors }, null, 1));
       say(`${key}: ${((Date.now() - t0) / 1000).toFixed(0)} s, ${r.frames.length} pictures`);
     }
