@@ -355,7 +355,7 @@ potential energy of where they lie, so the books close.
   each sample reached and beside it), and `surge` of the same wave on the world as it stands lays that course, so the
   wave runs once. A shell may also run a flood's course in pieces on the live world and draw each frame (wasm
   `course_begin`, `course_advance`: the depth and velocity of each sample of its box and when the liquid came;
-  `course_join` joins another flood to it at its time now; `course_end` lays it).
+  `course_join` joins another flood to it at the course time the page gives, run there first; `course_end` lays it).
 - **Settling** (`World::settle`): what an edit starts that the laws treat as instant in a month runs at once, with no
   time on the clock. Where the ground was shaped: (a) it is worn (`World::wear_edits`, `World::worn`, `space/shaped.rs`)
   as the start's wear would after `edit_wear_years`: the terrain's swells (`terrain::swells`) by how far each sample
