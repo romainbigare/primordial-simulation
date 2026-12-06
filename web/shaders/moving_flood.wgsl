@@ -30,7 +30,9 @@ const SILT_COVER = 0.6; const SILT_HELD = vec2f(0.0, 0.5);
     a = silt;
   } else {
     let over = flood_surface(vec3f(s.level, s.depth, s.reach), at, g.h, length(g.slope), e);
-    let water = moving_water(at, e, Moving(max(over, 0.0), s.flow, s.age, course.size.z));
+    // (Only where the water stands over the ground is it water: the ground beside it is wet, never a film of foam.)
+    var water = Water(vec3f(0.0), 0.0);
+    if (over > 0.0) { water = moving_water(at, e, Moving(over, s.flow, s.age, course.size.z)); }
     // The ground wetted beside the water's edge is dark.
     let wet = select(WET_COVER * ease(-FLOOD_WET_M, 0.0, over), 0.0, over >= 0.0);
     rgb = water.rgb + (1.0 - water.cover) * FLOOD_WET_RGB * wet;
