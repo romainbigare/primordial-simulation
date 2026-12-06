@@ -102,10 +102,10 @@ law of its main burning from there.
 | `t_cat` | 290 K | temperature at which upkeep and costs are anchored | a typical surface temperature (`units::T_SURF`); life's tempo follows the Boltzmann factor (Gillooly et al. 2001) | anchored |
 | `frost_k` | 3 K | spread of a cell's microclimate below a lethal limit | tissue freezes within a few K below its point (from memory) | anchored |
 | `harden` | 20 K | how far dormancy lowers a taker's lethal temperature | woody plants harden by 20 to 35 K (Sakai and Larcher 1987, from memory) | anchored |
-| `night_depth` | 21.9 K | depth of a month's coldest night below its mean, at a mean at the key liquid's melting point | the year's lowest temperature from its coldest month's mean, Tmin = 0.006 Tc² + 1.316 Tc − 21.9 °C (Prentice and others 1992, from memory; it gives no frost where Tc passes about 15 °C, the bound of frost-free vegetation, Box 1981) | anchored, from memory |
-| `night_slope` | 0.316 | fall of that depth per K of the mean above the melting point | the same fit | anchored, from memory |
-| `night_curve` | 0.006 /K | further fall per K² from the melting point | the same fit | anchored, from memory |
-| `c_firm` | 20 K | K of frost tolerance below the key liquid's melting point that add the light capacity's upkeep again | none found | tuned, first guess |
+| `night_depth` | 21.9 K | depth of a month's coldest night below its mean, at a mean at the key liquid's melting point | the year's lowest temperature from its coldest month's mean, Tmin = 0.006 Tc² + 1.316 Tc − 21.9 °C (BIOME, Prentice and others 1992; it gives no frost where Tc passes about 15 °C, the bound of frost-free vegetation, Box 1981) | anchored |
+| `night_slope` | 0.316 | fall of that depth per K of the mean above the melting point | the same fit | anchored |
+| `night_curve` | 0.006 /K | further fall per K² from the melting point | the same fit | anchored |
+| `c_firm` | 20 K | K of frost tolerance below the key liquid's melting point that add the light capacity's upkeep again | none found: Zhen, Dhakal and Ungerer 2011 measured no fitness cost of acclimating in Arabidopsis (its fruit even rose), so it gives no cost per K | tuned, first guess |
 | `c_basal` | 4.22e4 J/(kg day) | basal upkeep of living tissue | Kleiber's resting rate less resting muscle, at `t_cat` (Kleiber 1947; Elia 1992); plants' maintenance breathing agrees (Penning de Vries 1975) | anchored |
 | `c_leaf` | 2e3 J/(m² day) | upkeep of capture area | run: so the starting plants pay their way; a leaf's own breathing is 20 times more | tuned |
 | `e_life` | 1e9 J/kg | energy a kg of tissue turns over before it is worn out, at `REPAIR` 0 | about 1e6 J per g in a life of resting energy (Rubner 1908, as reviewed by Speakman 2005; a taker's wear counts its rest, a plant's its upkeep); a taker's is times its tissue's share (`c_ecto`) | anchored |

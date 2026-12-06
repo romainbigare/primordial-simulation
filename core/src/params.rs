@@ -384,7 +384,7 @@ impl Physics {
     /// that grows as the month is colder, `night_depth` − `night_slope` x − `night_curve` x², x = `t` − `melt`, held
     /// at its deepest below the cold end of the fit and at none where it would pass zero. A month is a mean over days
     /// and nights and over spells of weather; the coldest of them lies 10 to 26 K below it, deeper in a colder month
-    /// (the year's lowest temperature from its coldest month's mean, Prentice and others 1992, from memory).
+    /// (the year's lowest temperature from its coldest month's mean, BIOME, Prentice and others 1992).
     pub fn coldest_night(&self, t: f64, melt: f64) -> f64 {
         let x = (t - melt).max(-self.night_slope / (2.0 * self.night_curve));
         t - (self.night_depth - self.night_slope * x - self.night_curve * x * x).max(0.0)
