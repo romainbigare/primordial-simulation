@@ -16,6 +16,7 @@ mod drag;
 mod field;
 mod forcing;
 mod read;
+mod rise;
 mod step;
 
 use super::Edit;
@@ -25,6 +26,8 @@ use field::{Field, Grid};
 pub(super) use forcing::Forcing;
 use forcing::{fill, Joined};
 use read::{Cache, Reader};
+use rise::Rise;
+pub(super) use rise::{rung, RUNGS};
 use step::{Forced, Law, Room};
 pub(super) use step::WET_LEAST_M;
 use std::collections::BTreeMap;
@@ -50,9 +53,10 @@ pub(super) struct Landing {
 
 /// A flood under way (the module's doc): the edits it makes, its forcings (`forcing::Joined`), the bodies its surges
 /// rose from, where its first surge came ashore; the samples and the ponds' levels it began on; its working memory
-/// (`field::Field`) and what forces its next step (`step::Forced`); the liquid an edit lays straight into each cell's
-/// ground, m³ (a deluge's: what soaks in, what falls on the open liquid); its time, s, and its next step, s; whether it
-/// ended; and the liquid that came into it and left it, m³.
+/// (`field::Field`), how its liquid rose over each sample (`rise::Rise`) and what forces its next step
+/// (`step::Forced`); the liquid an edit lays straight into each cell's ground, m³ (a deluge's: what soaks in, what
+/// falls on the open liquid); its time, s, and its next step, s; whether it ended; and the liquid that came into it and
+/// left it, m³.
 #[derive(Clone, Debug)]
 pub struct Course {
     pub(super) edits: Vec<Edit>,
@@ -62,6 +66,7 @@ pub struct Course {
     samples: Arc<Samples>,
     levels: Vec<f64>,
     field: Field,
+    rise: Rise,
     forced: Forced,
     room: Room,
     cache: Cache,
@@ -107,7 +112,7 @@ impl Course {
         let s = w.terrain_samples();
         let dy = w.map.length(crate::space::terrain::SAMPLE_DEPTH);
         let grid = Grid { across: s.across, down: s.down, dy, dx: s.rows.iter().map(|a| a / dy).collect() };
-        let mut c = Course { edits: Vec::new(), joined: Vec::new(), bodies: Vec::new(), landing: None, levels: w.pond_levels(), samples: s, field: Field::new(grid), forced: Forced::default(), room: Room::default(), cache: Cache::default(), put: Vec::new(), t: 0.0, dt: f64::INFINITY, over: false, came: 0.0, left: 0.0 };
+        let mut c = Course { edits: Vec::new(), joined: Vec::new(), bodies: Vec::new(), landing: None, levels: w.pond_levels(), samples: s, field: Field::new(grid), rise: Rise::default(), forced: Forced::default(), room: Room::default(), cache: Cache::default(), put: Vec::new(), t: 0.0, dt: f64::INFINITY, over: false, came: 0.0, left: 0.0 };
         c.join(w, start);
         c
     }
@@ -165,13 +170,14 @@ impl Course {
         let law = Law { g: w.cfg.gravity, n: w.cfg.edit_roughness, roots: w.cfg.edit_drown_m };
         let ends = self.joined.iter().map(|j| j.from + j.forcing.ends()).fold(0.0, f64::max);
         let longest = self.joined.iter().map(|j| j.forcing.ends() / FORCING_STEPS).fold(f64::INFINITY, f64::min);
-        let Course { field, forced, room, cache, samples, levels, bodies, joined, t, dt, over, came, left, .. } = self;
+        let Course { field, rise, forced, room, cache, samples, levels, bodies, joined, t, dt, over, came, left, .. } = self;
         let mut reader = Reader { w, s: samples, levels, bodies, cache };
         while !*over && *t < until {
             let step = dt.min(longest);
             fill(joined, (*t, step), field.len(), forced);
             let done = field.step((step, *t), &law, forced, &mut reader, room);
             (*t, *came, *left, *dt) = (*t + step, *came + done.came, *left + done.left, done.next);
+            rise.note(field, *t);
             *over = *t >= ends && (done.fastest < REST_M_S || *t >= ends + AFTER_S);
         }
     }
@@ -212,6 +218,14 @@ impl Course {
             channel: if f.way[c] == field::NO_WAY { 0.0 } else { f.cd[c] as f64 },
             z: f.z[c],
         })
+    }
+
+    /// Of each sample of its set that is not the open liquid, for the takers it catches: its place among the terrain's
+    /// samples, its area, m², the depth it began with, m, when the liquid first stood on it, s (NaN: never), and how
+    /// it rose over each depth of the ladder (`rise::Rise`).
+    pub(super) fn risen(&self) -> impl Iterator<Item = Risen> + '_ {
+        let (f, r) = (&self.field, &self.rise);
+        (0..f.len()).filter(|&c| !f.open[c] && c < r.over.len()).map(move |c| Risen { k: f.k[c] as usize, area: f.area(c), start: f.start[c], arrive: f.arrive[c], over: r.over[c], swept: r.swept[c] })
     }
 
     /// The samples of the open liquid the course gave liquid to, and how much, m³.
@@ -263,6 +277,17 @@ pub(super) struct Kept {
     pub rush: f64,
     pub channel: f64,
     pub z: f64,
+}
+
+/// A sample of a course's set as the takers it catches read it (`Course::risen`).
+#[derive(Clone, Copy, Debug)]
+pub(super) struct Risen {
+    pub k: usize,
+    pub area: f64,
+    pub start: f64,
+    pub arrive: f32,
+    pub over: [f32; RUNGS],
+    pub swept: [f32; RUNGS],
 }
 
 #[cfg(test)]

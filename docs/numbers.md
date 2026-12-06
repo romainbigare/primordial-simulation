@@ -158,6 +158,12 @@ law of its main burning from there.
 | `drink_least` | 0.0928 kg/day | least key liquid a 1 kg taker passes in a day besides cooling | 0.326 M^0.818 mL a day, M in g (Nagy and Peterson 1988) | anchored, from memory |
 | `drink_exp` | 0.818 | power of living mass it grows as | the same fit | anchored, from memory |
 | `walk_froude` | 0.25 | walking speed squared over g × length | animals walk near Froude 0.25 (Alexander and Jayes 1983, from memory) | anchored |
+| `stand` | 0.13 m/kg^0.4 | a taker's shoulder height over its living mass to `stand_exp`: the depth it stands in | shoulder heights of mammals: 0.03 m at 20 g, 0.5 m at 30 kg, 1.6 m at 500 kg, 3 m at 4 t, on 0.13 M^0.4 within a fifth (from memory) | anchored, from memory |
+| `stand_exp` | 0.4 | power of living mass the shoulder height grows as | limb length of quadrupedal mammals goes as M^0.40 (Kilbourne and Hoffman 2013) | anchored |
+| `run` | 7.08 m/(s kg^0.26) | a taker's top running speed over its living mass to `run_exp`, before the time to speed up cuts it | 25.5 km/h × M^0.26 for running animals (Hirt and others 2017) | anchored |
+| `run_exp` | 0.26 | power of living mass the top speed would grow as | the same fit (Hirt and others 2017) | anchored |
+| `run_tire` | 22 | the time a 1 kg taker has to reach its top speed over the time it needs | the same fit: speed × (1 − exp(−22 M^−0.6)); top speed peaks near 100 kg at about 17 m/s (Hirt and others 2017; 22 from memory) | anchored, from memory |
+| `run_tire_exp` | −0.6 | power of living mass that ratio goes as | the same fit (Hirt and others 2017) | anchored |
 | `c_move` | 3 J/(kg m) | work to walk a m per kg at `move_ref` | 10.7 m^−0.32 J/(kg m): 3.6 at 30 kg (Taylor et al. 1982, from memory) | anchored |
 | `move_ref` | 30 kg | reference mass of `c_move` | a middle mass of the takers, at which `c_move` is given | anchored |
 | `move_exp` | −0.32 | power of mass over `move_ref` the work goes as | Taylor et al. 1982 (from memory) | anchored |

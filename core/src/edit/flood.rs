@@ -70,8 +70,8 @@ pub(super) struct Left {
 impl World {
     /// The flood of the course `c` that ended laid on the world (`World::flood`): its land samples flooded deeper than
     /// `FLOODED_LEAST_M` (`Flooded`, its rank by how fast it ran there against the fastest), and what it leaves
-    /// (`Left`); a deluge's peaks kept for the page (`World::storm`). Whether it was made: a surge that flooded no land
-    /// lays nothing.
+    /// (`Left`); a deluge's peaks kept for the page (`World::storm`); the takers it caught (`World::catch_takers`).
+    /// Whether it was made: a surge that flooded no land lays nothing.
     pub(super) fn lay_course(&mut self, c: Course) -> bool {
         let Some(liquid) = crate::cover::Parts::of(&self.chem).map(|p| p.liquid) else { return false };
         let (s, levels) = (c.ground(), c.levels());
@@ -95,6 +95,7 @@ impl World {
         // bodies, what one's liquid ran into the other's body is laid in neither: the liquid is the open liquid's.)
         let offshore = c.offshore().into_iter().map(|(k, m3)| (k, if c.bodies.contains(&s.pond[k]) { 0.0 } else { m3 })).collect();
         let left = Left { stands, put: c.put.clone(), offshore, bodies: c.bodies.clone() };
+        self.catch_takers(&c);
         self.flood(liquid, &flooded, left);
         true
     }

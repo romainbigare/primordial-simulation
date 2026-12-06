@@ -8,6 +8,7 @@
 //! contract (`contract`); its books are the life of the cell's (`life::book`).
 
 mod body;
+mod flight;
 mod grow;
 mod gut;
 mod hop;
@@ -22,7 +23,8 @@ pub mod take;
 mod thirst;
 pub mod way;
 
-pub use body::{field_activity, shell, tissue, BAND, WORK_T};
+pub use body::{field_activity, length, shell, tissue, BAND, WORK_T};
+pub use flight::{drown, run, stand, standing, swim, Caught, TakerFlood};
 pub use land::{land, TakerFlow, TakerKill};
 pub use month::step;
 pub use place::place;
