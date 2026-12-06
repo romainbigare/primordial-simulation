@@ -468,9 +468,11 @@ export class God {
   /** The stroke that rests settles once no flood is to come or under way (no wave that has not come ashore, no course
    * not laid) and, of a shower, its bodies have landed. */
   private settleSoon(): void {
-    const floods = (this.waves?.comingAshore() ?? false) || (this.splashes?.comingAshore() ?? false) || this.page.course.running();
-    if (!floods && !(this.resting?.tool.shower && this.shower.inAir())) this.settleNow();
+    if (!this.floods() && !(this.resting?.tool.shower && this.shower.inAir())) this.settleNow();
   }
+
+  /** Whether a flood is to come or under way: a wave that has not come ashore, or a course not laid. */
+  floods(): boolean { return (this.waves?.comingAshore() ?? false) || (this.splashes?.comingAshore() ?? false) || this.page.course.running(); }
 
   /** The core's answer to a paint: the heat it holds, or the reason, where it edited none of its cells (a lake that was
    * not dug draws no water). */
