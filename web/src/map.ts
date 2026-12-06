@@ -1039,12 +1039,14 @@ export class MapView {
    * the view moves (`around`), then go on once the card is free, each into a spare texture of its size (the picture it
    * replaces is shown till it is whole). `tiles` are those of the picture still to draw (null: none drawn yet), `ok`
    * whether all drawn so far had their programs. Nothing where the view moved or a sharp picture is being drawn since
-   * run `run` began. */
+   * run `run` began. A frame of the view that is due goes first: no tile is sent while one is (each tile waits for the
+   * card, and so does the frame; the tiles, woken first, would take the card from it every time, and the view would
+   * show nothing new till the last ring was drawn: minutes on a slow card). */
   private drawAround(run: number, step: number, tiles: number[][] | null, ok: boolean): void {
     const gpu = this.gpu, now = performance.now(), i = AROUND_ORDER[step];
     if (run !== this.aroundRun) return;
     if (!gpu || this.sharpening || now - this.movedAt < AROUND_REST_MS || i === undefined) { this.aroundFor = ''; return; }
-    if (gpu.busy) { gpu.idle().then(() => this.drawAround(run, step, tiles, ok)); return; }
+    if (gpu.busy || this.gpuDue) { gpu.idle().then(() => nextFrame(() => this.drawAround(run, step, tiles, ok))); return; }
     const a = this.around(i);
     if (!a || (!tiles && this.aroundGood(i, a, now))) { this.drawAround(run, step + 1, null, true); return; }
     // (One spare of each size: the rings with the view's detail, the other rings, the whole map.)
