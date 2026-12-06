@@ -222,8 +222,9 @@ impl World {
 
     /// The plants under the flood's heads `flooded` drowned (`World::drown`): of each cell the share s of its land its
     /// heads drown (`Flooded::drown_share`), on the ground under the level the flood stood to over the samples they
-    /// drown about their middle, each by the land it drowns (`inside::flood_foot`: the dead lie where the flood stood). The ground an earlier flood drowned (its
-    /// patches of `Footprint::Flood`, the share d of the land) lies under this one first and is drowned already: of the
+    /// drown about their middle, each by the land it drowns (`inside::flood_foot`: the dead lie where the flood stood). The ground an earlier flood left
+    /// bare (its patches of `Footprint::Flood` that hold no living plant, the share d of the land; not the ground whose
+    /// stems it broke, where the plants that bore its force live on) lies under this one first and is drowned already: of the
     /// rest the share (s − d) / (1 − d) dies, so the drowned ground is the share s, not more. Returns what of them lies
     /// dead on each cell's ground, mol of each substance (`World::drown`).
     fn drown_under(&mut self, flooded: &[&Flooded]) -> Vec<(usize, Vec<(usize, f64)>)> {
@@ -239,7 +240,9 @@ impl World {
         for (i, killed) in drowned {
             let Some(foot) = crate::inside::flood_foot(self, i, &killed) else { continue };
             let (land, m2) = (crate::contract::land(self, i), killed.iter().map(|k| k.0).sum::<f64>());
-            let before: f64 = self.life.cover(i).patches.iter().filter(|p| matches!(p.foot, Some(Footprint::Flood { .. }))).map(|p| p.share).sum();
+            let c = self.life.cover(i);
+            let bare = |k: usize| matches!(c.patches[k].foot, Some(Footprint::Flood { .. })) && c.held_in(k).next().is_none();
+            let before: f64 = (0..c.patch_count()).filter(|&k| bare(k)).map(|k| c.patches[k].share).sum();
             let reach = if land > 0.0 { (m2 / land).min(1.0) } else { 0.0 };
             let share = if before < 1.0 { (reach - before).max(0.0) / (1.0 - before) } else { 0.0 };
             if share >= DROWN_LEAST {

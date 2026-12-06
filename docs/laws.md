@@ -292,8 +292,10 @@ potential energy of where they lie, so the books close.
      walls stay in the cover, with their heat. The page draws them as bare grey trees (charred only where a burn killed
      them, `burn_of`). The drowned take the land the flood ran over (`Footprint::Flood`, `inside::flood_foot`: the
      cell's ground under the level the flood stood to over the drowned samples, their mean by the land each drowned,
-     within the distance that holds them of their middle; a hill it left dry is not of it); the ground an earlier flood drowned (the share d of the land) lies
-     under this one first, so of a drowned share s only (s − d) / (1 − d) of the rest dies.
+     within the distance that holds them of their middle; a hill it left dry is not of it); the ground an earlier flood left
+     bare (its patches that hold no living plant, the share d of the land; not the ground whose stems it broke in 2, where
+     the plants that bore its force live on) lies under this one first, so of a drowned share s only (s − d) / (1 − d) of
+     the rest dies.
   4. **It scours and lays ground** (`World::scour`): a flooded sample of rank u is scoured by `edit_scour` × head ×
      (1 − u) m, no deeper than the loose ground of its cell (the flow scours where it runs fastest), and what was taken
      is laid as loose ground of the same substances (`World::take_ground`, `World::move_ground`) over the flooded
