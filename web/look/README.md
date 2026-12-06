@@ -142,12 +142,17 @@ One film is one event at one view: the saved world opened again, the stroke held
 (evenly from 0 to `span` s since the stroke began; the stroke ends at `hold`), and one picture after each of the months stepped.
 For each of the `still` views the event is played again and only its last pictures are taken (the water left standing, three
 times 0.5 s apart, and the months): the first picture of a very near view only comes after a warm one, so the far views of a
-command come first. Pictures wait until the core answered the stroke and the waves' and storm's programs are made.
+command come first. Pictures wait until the core answered the stroke and the waves' and storm's programs are made. A held
+clock gives the page's timer no beats, so the tool beats the live layers itself (`film-page.mjs` `beat`): the flood's course
+(`flood-course.ts`) asks the core for the frames of the held time, and the picture waits until they came and were drawn. The
+course begins when the first wave comes ashore or the stroke ends, so its clock is the page's clock too, and two films of one
+build show one flood.
 
 `OUT/flood.json`: for each film (`<scene>_<mpp>`) its tool, place, view and its pictures, each with its label (`t=... s` or
 `+N months`), its file, how long it shows in the animation (`dt`), the numbers of `numbers.json` (`blue` is the water's share of the
 picture) and what the page and the core hold then: `flood` (what the core's frame carries, wasm `flood`: the flooded samples, their
-deepest and mean depth m, their area km2, the channels it swells), `waves` (age s, height m and inland reach m of each wave shown),
+deepest and mean depth m, their area km2, the channels it swells), `waves` (age s, radius m and start m of each wave shown), `course` (whether a
+flood's course is under way, and whether it still runs),
 `storm` (its growth, rain and decay, 0..1) and `events` since the last picture: `run_up` (the core's answer: whether the wave comes
 ashore, its height m, the samples it floods, their deepest m), `paint` (what the tool asked of the core), `painted` and `settled`
 (its answers: the cells the flood stands over and the deepest m). Two films of two builds are compared by these numbers and by

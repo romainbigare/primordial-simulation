@@ -298,9 +298,9 @@
       "views": [40.0, 4.0, 0.5],
       "still": [0.1, 0.02],
       "scenes": [
-        { "name": "tsunami_low", "about": "a Huge tsunami at a low forested coast with two river mouths", "tool": "tsunami", "at": [29.0, 12.85], "radius": 1000, "setting": 1, "hold": 3.0, "span": 11.0 },
-        { "name": "tsunami_steep", "about": "a Huge tsunami at a steep coast of bare hills", "tool": "tsunami", "at": [7.5, 15.2], "radius": 1000, "setting": 1, "hold": 3.0, "span": 11.0 },
-        { "name": "rain_valley", "about": "a Violent flood held 4 s over a river valley", "tool": "flood", "at": [26.2, 14.55], "radius": 2000, "setting": 1, "hold": 4.0, "span": 15.0 },
+        { "name": "tsunami_low", "about": "a Huge tsunami at a low forested coast with two river mouths", "tool": "tsunami", "at": [29.0, 12.85], "radius": 1000, "setting": 1, "hold": 3.0, "span": 24.0 },
+        { "name": "tsunami_steep", "about": "a Huge tsunami at a steep coast of bare hills", "tool": "tsunami", "at": [7.5, 15.2], "radius": 1000, "setting": 1, "hold": 3.0, "span": 24.0 },
+        { "name": "rain_valley", "about": "a Violent flood held 4 s over a river valley", "tool": "flood", "at": [26.2, 14.55], "radius": 2000, "setting": 1, "hold": 4.0, "span": 21.0 },
         { "name": "meteor_sea", "about": "one meteor in the sea off the low forested coast", "tool": "meteor", "at": [29.55, 12.7], "view": [29.3, 12.8], "radius": 600, "hold": 0.1, "span": 9.0, "months": [] },
         { "name": "meteor_lake", "about": "one meteor in the big lake near its west shore", "tool": "meteor", "at": [14.3, 14.6], "radius": 600, "hold": 0.1, "span": 9.0, "months": [] }
       ]

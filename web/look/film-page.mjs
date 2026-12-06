@@ -43,10 +43,12 @@ export function watch() {
  * asks for the frames the held moment wants. */
 export const beat = () => window.__ew.map.live.beat();
 
-/** Whether the core has answered all god mode asked and the stroke's overlays are drawn (a program still being made leaves one undrawn). */
+/** Whether the core has answered all god mode asked and the stroke's overlays are drawn (a program still being made leaves one
+ * undrawn). A stroke that ended waits for its flood's course to play out before it settles, which a held clock never lets
+ * happen: the course's frames of the time held are its answers then. */
 export function quiet() {
-  const e = window.__ew, god = e.god, live = e.live, st = god.stroke;
-  return live.runUps.length === 0 && live.answers.length === 0 && (st ? !st.waiting : !god.busy()) && window.__film.undrawn.size === 0 && e.course.ready(performance.now());
+  const e = window.__ew, god = e.god, live = e.live, st = god.stroke, now = performance.now();
+  return live.runUps.length === 0 && live.answers.length === 0 && (st ? !st.waiting : !god.busy() || e.course.running()) && window.__film.undrawn.size === 0 && e.course.ready(now);
 }
 
 /** What the page still waits for (the parts of `quiet` and of the map's `settled`), for a slow picture: the core's answers, the

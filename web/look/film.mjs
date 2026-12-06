@@ -104,11 +104,15 @@ async function play(s, page, at, scene, mpp, { times, from, months, dir, say }) 
   return { frames: out, items };
 }
 
-/** The stroke ends as a finger lifts: the tool lays its last paint and the world settles; wait for the core's answers. */
+/** The stroke ends as a finger lifts: the tool lays its last paint and the world settles; wait for the core's answers (the
+ * live layers beaten meanwhile, so a flood's course asks for the frames of the time held). */
 async function endStroke(page) {
   await page.evaluate(() => window.__ew.god.end());
   const t0 = Date.now();
-  while (Date.now() - t0 < ANSWER_MOST_MS && !(await page.evaluate(quiet))) await sleep(250);
+  while (Date.now() - t0 < ANSWER_MOST_MS && !(await page.evaluate(quiet))) {
+    await page.evaluate(beat);
+    await sleep(250);
+  }
 }
 
 /** God mode is put away, the world's own frame shown: what the film goes on from. */
