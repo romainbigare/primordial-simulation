@@ -75,6 +75,16 @@ impl Live {
     }
 }
 
+/// What the last flood did to the takers, taken once (`Counters::taker_floods`, `fauna::TakerFlood`): for each group of
+/// takers of each cell it reached, by cell then group, `[cell, group, exposed, away, swam, drowned]`: the cell, the
+/// group (its slot for the adults, `FS` + its slot for the young), and its members on the ground the flood stood deeper
+/// over than they stand in, those of them that got away, those caught that swam, and those that drowned (whole where
+/// few). Empty where the flood reached no takers.
+pub(crate) fn takers_caught(l: &mut Live) -> serde_json::Value {
+    let caught = std::mem::take(&mut l.world.counts.taker_floods);
+    json!(caught.iter().map(|t| json!([t.cell, t.group, t.exposed, t.away, t.swam, t.drowned])).collect::<Vec<_>>())
+}
+
 /// The box of samples a frame spans (`Frame::first`, `across`, `down`), the terrain's samples `across` a row.
 fn spanned(f: &Frame, across: usize) -> Area {
     if f.across == 0 {
@@ -211,7 +221,8 @@ fn frame_bytes(f: &Frame, over: bool) -> Vec<u8> {
 /// The course under way run to its end and its flood laid on the live world (`World::end_course`: it drowns, scours and
 /// lays, and stands as a sheet), in the stroke under way. Returns, as JSON, what the brush's `surge` answers: whether it
 /// changed the world (`changed`), no cells, the whole preview (the ground it moved lies in the box its course spanned,
-/// and `REACH_SAMPLES` past it) and a frame; or `{"changed": false}` where no course is under way.
+/// and `REACH_SAMPLES` past it), a frame, and what it did to the takers (`takers`, `takers_caught`); or
+/// `{"changed": false}` where no course is under way.
 #[no_mangle]
 pub extern "C" fn course_end() -> *const u8 {
     let out = with(|l| {
@@ -223,7 +234,7 @@ pub extern "C" fn course_end() -> *const u8 {
         crate::edit::made(l, done);
         l.follow();
         crate::edit::moved_ground(l, area.grown(pcore::edit::REACH_SAMPLES.ceil() as usize, (across, down)));
-        json!({"cells": [], "changed": done, "preview": "whole", "frame": done})
+        json!({"cells": [], "changed": done, "preview": "whole", "frame": done, "takers": takers_caught(l)})
     });
     give(out.to_string().into_bytes())
 }

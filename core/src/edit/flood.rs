@@ -70,8 +70,8 @@ pub(super) struct Left {
 impl World {
     /// The flood of the course `c` that ended laid on the world (`World::flood`): its land samples flooded deeper than
     /// `FLOODED_LEAST_M` (`Flooded`, its rank by how fast it ran there against the fastest), and what it leaves
-    /// (`Left`); a deluge's peaks kept for the page (`World::storm`). Whether it was made: a surge that flooded no land
-    /// lays nothing.
+    /// (`Left`); a deluge's peaks kept for the page (`World::storm`); the takers it caught (`World::catch_takers`).
+    /// Whether it was made: a surge that flooded no land lays nothing.
     pub(super) fn lay_course(&mut self, c: Course) -> bool {
         let Some(liquid) = crate::cover::Parts::of(&self.chem).map(|p| p.liquid) else { return false };
         let (s, levels) = (c.ground(), c.levels());
@@ -95,6 +95,7 @@ impl World {
         // bodies, what one's liquid ran into the other's body is laid in neither: the liquid is the open liquid's.)
         let offshore = c.offshore().into_iter().map(|(k, m3)| (k, if c.bodies.contains(&s.pond[k]) { 0.0 } else { m3 })).collect();
         let left = Left { stands, put: c.put.clone(), offshore, bodies: c.bodies.clone() };
+        self.catch_takers(&c);
         self.flood(liquid, &flooded, left);
         true
     }
@@ -216,30 +217,29 @@ impl World {
     }
 
     /// The plants under the flood's heads `flooded` drowned (`World::drown`): of each cell the share s of its land its
-    /// heads drown (`Flooded::drown_share`), on the ground nearest the middle of the samples they drown, by the land
-    /// each drowns (`Footprint::Flood`: the dead lie where the flood stood). The ground an earlier flood drowned (its
+    /// heads drown (`Flooded::drown_share`), on the ground under the level the flood stood to over the samples they
+    /// drown about their middle, each by the land it drowns (`inside::flood_foot`: the dead lie where the flood stood). The ground an earlier flood drowned (its
     /// patches of `Footprint::Flood`, the share d of the land) lies under this one first and is drowned already: of the
     /// rest the share (s − d) / (1 − d) dies, so the drowned ground is the share s, not more. Returns what of them lies
     /// dead on each cell's ground, mol of each substance (`World::drown`).
     fn drown_under(&mut self, flooded: &[&Flooded]) -> Vec<(usize, Vec<(usize, f64)>)> {
         let s = self.terrain_samples();
-        // (Of each cell, the land its heads drown, m², weighted by the share each sample's head drowns, and the middle
-        // of that land, squares.)
-        let mut drowned: BTreeMap<usize, (f64, [f64; 2])> = BTreeMap::new();
+        // (Of each cell, of each sample its heads drown, the land drowned, m² (its area by the share its head drowns),
+        // its centre, squares, and the level the flood stood to over it, m.)
+        let mut drowned: BTreeMap<usize, Vec<(f64, [f64; 2], f64)>> = BTreeMap::new();
         for f in flooded {
-            let m2 = s.area(f.k) * f.drown_share(&self.cfg);
-            let at = drowned.entry(f.cell).or_insert((0.0, [0.0; 2]));
-            *at = (at.0 + m2, [at.1[0] + m2 * f.place[0], at.1[1] + m2 * f.place[1]]);
+            drowned.entry(f.cell).or_default().push((s.area(f.k) * f.drown_share(&self.cfg), f.place, f.level));
         }
         drop(s);
         let mut dead = Vec::new();
-        for (i, (m2, [x, y])) in drowned.into_iter().filter(|d| d.1 .0 > 0.0) {
-            let land = crate::contract::land(self, i);
-            let before: f64 = self.life.cover(i).patches.iter().filter(|p| matches!(p.foot, Some(Footprint::Flood(_)))).map(|p| p.share).sum();
+        for (i, killed) in drowned {
+            let Some(foot) = crate::inside::flood_foot(self, i, &killed) else { continue };
+            let (land, m2) = (crate::contract::land(self, i), killed.iter().map(|k| k.0).sum::<f64>());
+            let before: f64 = self.life.cover(i).patches.iter().filter(|p| matches!(p.foot, Some(Footprint::Flood { .. }))).map(|p| p.share).sum();
             let reach = if land > 0.0 { (m2 / land).min(1.0) } else { 0.0 };
             let share = if before < 1.0 { (reach - before).max(0.0) / (1.0 - before) } else { 0.0 };
             if share >= DROWN_LEAST {
-                if let Some(lying) = self.drown(i, share, Some(Footprint::Flood([(x / m2) as f32, (y / m2) as f32]))) {
+                if let Some(lying) = self.drown(i, share, Some(foot)) {
                     dead.push((i, lying));
                 }
             }

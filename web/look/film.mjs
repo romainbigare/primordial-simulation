@@ -1,7 +1,7 @@
-// `flood`: the god tools of water (Tsunami, Flood, Meteor shower) played on a saved world by the page's own code and filmed.
+// `flood`: the god tools of water (Tsunami, Flood) played on a saved world by the page's own code and filmed.
 // The tool's hands are the page's: god mode is turned on, the tool picked and a stroke begun and ended by the functions a
 // finger calls (web/src/god.ts `start`, `end`), the page's clock held at each time of the film (clock.mjs), so the wave, the
-// storm and the meteors stand where they stand at that time. Each film is one event at one view: the world opened again,
+// storm stand where they stand at that time. Each film is one event at one view: the world opened again,
 // the stroke played, a picture at each time, then the world stepped one and two months.
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -14,7 +14,7 @@ import { watch, quiet, whole, waiting, pause, summary, beat } from './film-page.
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 
 /** The tools a scene may name, by its key: the tool's name in the page's menu. */
-const TOOLS = { tsunami: 'Tsunami', flood: 'Flood', meteor: 'Meteor shower' };
+const TOOLS = { tsunami: 'Tsunami', flood: 'Flood' };
 /** How many months the world is stepped after the event, for the pictures of the water going away. */
 const MONTHS = [1, 2];
 /** The longest wait for the world's worker to answer a stroke, or for a program of the water to be made (a heavy one takes minutes on a machine with no graphics card), ms. */

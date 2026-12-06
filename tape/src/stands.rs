@@ -151,21 +151,25 @@ fn row(w: &World, c: &Cover, mm: &[f64; NP], x: usize, g: &Ground) -> [f64; KIND
     out
 }
 
-/// The numbers of the place of a patch (`places`): its point, x and y, and its reach.
-const PLACE: usize = 3;
+/// The numbers of the place of a patch (`places`): its point, x and y, its reach, and its level.
+const PLACE: usize = 4;
 /// Numbers of the places of a cell's patches (`places`): `PLACE` for each patch past the first.
 pub const PLACE_ROW: usize = PLACE * (cover::PATCHES - 1);
+/// The level of a patch no flood made (`places`), m: under all ground, so it holds none by its level.
+pub const NOT_LOW_M: f64 = -1e4;
 
 /// Where the patches of the cover of cell `i` of `w` past the first lie (`inside::patch_ground`), in squares from the
 /// map's north-west corner, the ground the edit that made each touched (`Patch::foot`): of each its point, x and y (the
-/// point of the ground its edit touched, which may lie outside the cell; else its sample's) and its reach (all 0 for a
-/// patch not in use). A viewer draws a point of the cell in the first of them whose reach holds it, else in
-/// the first patch: the ground the samples give, its edge drawn smooth between them.
+/// point of the ground its edit touched, which may lie outside the cell; else its sample's), its reach (all 0 for a
+/// patch not in use), and of a flood's the level it stood to, m (`Footprint::Flood`; `NOT_LOW_M` for the others). A
+/// viewer draws a point of the cell in the first of them whose reach holds it and, of a flood's, whose level its ground
+/// lies under, else in the first patch: the ground the samples give, its edge drawn smooth between them.
 pub fn places(w: &World, i: usize) -> [f64; PLACE_ROW] {
     let g = pcore::inside::patch_ground(w, i);
     let mut out = [0.0; PLACE_ROW];
     for (k, &([x, y], reach)) in g.reach.iter().enumerate().skip(1).filter(|(_, p)| p.1 > 0.0) {
-        out[PLACE * (k - 1)..PLACE * k].copy_from_slice(&[g.bounds[0] + x / w.map.side, g.bounds[1] + y / w.map.side, reach / w.map.side]);
+        let level = g.level[k].unwrap_or(NOT_LOW_M);
+        out[PLACE * (k - 1)..PLACE * k].copy_from_slice(&[g.bounds[0] + x / w.map.side, g.bounds[1] + y / w.map.side, reach / w.map.side, level]);
     }
     out
 }

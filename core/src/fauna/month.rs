@@ -188,10 +188,11 @@ fn settle(w: &World, (p, gut): (&Parts, &Gut), (f, g, b): (&mut Fauna, usize, &B
     let frozen = ph.frozen((chem.subs[p.liquid].melt, ph.harden), b.tb, b.pace.min(1.0));
     let worn = one_minus_exp(b.wear(ph, f.genes[g % FS][REPAIR], dt));
     let causes = [(kept.unpaid, SPENT), (worn, AGE), (frozen, PHASE), (lack, LACK)];
-    let dead = die(f, (g, &sub), causes.map(|c| c.0), r, books);
+    // (They combine each on what the one before left, as the cover's causes do.)
+    let all = 1.0 - causes.iter().map(|c| 1.0 - c.0.clamp(0.0, 1.0)).product::<f64>();
+    let dead = die(f, (g, &sub), all, r, books);
     // The dead shared by the causes as they combine, each on what the one before left.
     let (mut left, mut by) = (1.0, [0.0; crate::life::DEATHS]);
-    let all = 1.0 - causes.iter().map(|c| 1.0 - c.0.clamp(0.0, 1.0)).product::<f64>();
     for (share, cause) in causes {
         by[cause as usize] = if all > 0.0 { dead * share.clamp(0.0, 1.0) * left / all } else { 0.0 };
         left *= 1.0 - share.clamp(0.0, 1.0);
@@ -202,7 +203,7 @@ fn settle(w: &World, (p, gut): (&Parts, &Gut), (f, g, b): (&mut Fauna, usize, &B
 /// The groups of slot `x` of `f` (its parts the substances `sub`) after its month: a group of no members gives its
 /// amounts to the slot's other group (matter built into newborns none of whom was drawn stays in their mother); a slot
 /// of no members is empty, and all it held goes to the remains (`Books::dead`).
-fn tidy(f: &mut Fauna, x: usize, sub: &[usize; NF], b: &mut Books<0>) {
+pub(super) fn tidy(f: &mut Fauna, x: usize, sub: &[usize; NF], b: &mut Books<0>) {
     for (from, to) in [(FS + x, x), (x, FS + x)] {
         if f.n[from] <= 0.0 && f.n[to] > 0.0 {
             for q in 0..NF {
@@ -226,14 +227,12 @@ fn rounded(f: &mut Fauna, x: usize, rounded: &mut f64) {
     }
 }
 
-/// The members of group `x` of `f` (its parts the substances `sub`) die by the shares `causes`, each on what the one
-/// before left (as the cover's causes combine); their share of its body matter and store goes to the cell's remains
-/// (`Books::dead`). Below `N_WHOLE` members the count is whole: the dead are a binomial draw from `r`, and a count that
+/// The share `share` of the members of group `x` of `f` (its parts the substances `sub`) die; their share of its body
+/// matter and store goes to the cell's remains (`Books::dead`). Below `N_WHOLE` members the count is whole: the dead are a binomial draw from `r`, and a count that
 /// falls below it becomes whole by a draw that keeps its mean (it is never rounded up as a rule). Returns the dead.
-fn die(f: &mut Fauna, (x, sub): (usize, &[usize; NF]), causes: [f64; 4], r: &mut Rng, b: &mut Books<0>) -> f64 {
+pub(super) fn die(f: &mut Fauna, (x, sub): (usize, &[usize; NF]), share: f64, r: &mut Rng, b: &mut Books<0>) -> f64 {
     let n = f.n[x];
-    let left: f64 = causes.iter().map(|c| 1.0 - c.clamp(0.0, 1.0)).product();
-    let dead = if n < N_WHOLE { r.binomial(n as u32, 1.0 - left) as f64 } else { n * (1.0 - left) };
+    let dead = if n < N_WHOLE { r.binomial(n as u32, share) as f64 } else { n * share };
     let after = whole(n - dead, r);
     let gone = if n > 0.0 { dead / n } else { 0.0 };
     for (a, &k) in f.mol[x].iter_mut().zip(sub) {

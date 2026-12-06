@@ -74,8 +74,8 @@ impl World {
             return None;
         }
         let point = match foot {
-            Some(Footprint::Near(p)) => self.sample_in(i, p.map(f64::from)),
-            _ => self.centre_sample(i),
+            Some(Footprint::Near(p) | Footprint::Flood { at: p, .. }) => self.sample_in(i, p.map(f64::from)),
+            None => self.centre_sample(i),
         } as u32;
         let (mm, rho, e) = (p.mm(&self.chem), self.chem.subs[p.sub[WALL]].density[0], p.content(&self.chem));
         let (walls, tall) = self.life.cells[i].cover.walls_left_standing(self, &p, (s, how.stand));

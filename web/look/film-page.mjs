@@ -34,7 +34,7 @@ export function watch() {
     window.__film.events.push({ kind: 'settled', clock_s: at(), flooded_cells: d.length, deepest_m: +Math.max(0, ...d).toFixed(2), unrained: r.unrained, undo: r.undo });
     was(r);
   });
-  for (const [name, brush] of [['wave', e.brushWave], ['storm', e.brushStorm], ['meteor', e.brushMeteor]]) {
+  for (const [name, brush] of [['wave', e.brushWave], ['storm', e.brushStorm]]) {
     wrap(brush, 'show', (was, ...a) => { const r = was(...a); window.__film.undrawn[r ? 'delete' : 'add'](name); return r; });
   }
 }

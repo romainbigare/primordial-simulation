@@ -94,7 +94,7 @@ pub(super) fn body(w: &World, p: &Parts, f: &Fauna, (x, mm): (usize, &[f64; NF])
         return Body::default();
     }
     let m = f.mol[x][BODY] * mm[BODY] / (1.0 - WET_TISSUE) / n;
-    let len = (m / ph.rho_body).cbrt();
+    let len = length(ph, m);
     let (keep, rx) = (g[KEEP] as f64, &chem.reactions[p.burn]);
     let tb = keep.max(t);
     let pace = rx.relative_rate(tb, ph.t_cat);
@@ -182,6 +182,12 @@ impl Body {
     pub(super) fn wear(&self, ph: &crate::Physics, repair: f32, dt: f64) -> f64 {
         self.rest * dt / (self.m * ph.e_life * self.tissue * dec(repair)).max(1e-300)
     }
+}
+
+/// The length of a taker of living mass `m` kg, m: the side of a cube of its volume at `rho_body` (its walk's pendulum,
+/// its bite's floor and reach, its hull in the liquid).
+pub fn length(ph: &crate::Physics, m: f64) -> f64 {
+    (m / ph.rho_body).cbrt()
 }
 
 /// The share of a mammal's tissue burning that the tissue of a body whose `KEEP` gene is `keep` K burns at the same

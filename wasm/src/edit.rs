@@ -538,7 +538,7 @@ pub extern "C" fn settled_relief() -> *const u8 {
 /// some), of its rain why none fell (`unrained`: "NoLand" where all fell on open liquid; "" where some fell on land, or
 /// it had none), the ground it planted, m² (`planted`), and what its roots held last month (`roots`, a share, or null), whether
 /// the stroke can be undone (`undo`: one of its edits was made), the open liquid it filled, m² (`filled`; all as
-/// `Ended`), and whether the page is to be sent a frame (`frame`: the world changed since the last, `Live::unframed`,
+/// `Ended`), what its floods did to the takers (`takers`: `course::takers_caught`), and whether the page is to be sent a frame (`frame`: the world changed since the last, `Live::unframed`,
 /// or as it settled).
 #[no_mangle]
 pub extern "C" fn settle() -> *const u8 {
@@ -549,6 +549,7 @@ pub extern "C" fn settle() -> *const u8 {
         let mut out = json!(e.done);
         (out["squares"], out["unplanted"], out["unrained"], out["planted"], out["roots"]) = (json!(l.cells.squares_in(|i| reached.contains(&i))), json!(e.unplanted), json!(e.unrained), json!(e.planted), json!(e.roots));
         (out["undo"], out["filled"], out["frame"]) = (json!(e.undo), json!(e.filled), json!(frame));
+        out["takers"] = crate::course::takers_caught(l);
         out
     });
     give(out.to_string().into_bytes())
