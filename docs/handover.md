@@ -477,20 +477,33 @@ farmland and settlements come from the pattern finder, with match badges.
 Each thing is drawn from its own numbers: a tree's form from its kind's genes (`web/src/form.ts`), its height from
 the cover's law, its colour from a measured leaf moved by its genes, with randomness seeded by place. Animals are drawn from the takers' field (`tape::herds` posts each cell's slots: mass, count and the genes `REACH`, `KEEP`,
 `COAT`, `ENZYME`, `STRENGTH`, `ROAM` and its walking speed, with the month's kills). A herd's home is seeded on a lattice of its square, never
-stored. It goes a way over its home range (radius 10^`ROAM`, at most half a square) that is a pure function of its seed and two clocks
-(`web/shaders/lib/herd_way.wgsl`, `web/src/herd-way.ts`): on the world's time the ground it uses shifts with the seasons and over years;
-on the page's real clock it is busy an hour and rests an hour, and each busy hour it walks a share of its day range at its walking
-speed, then grazes on, so a day's way adds to its day range (456 m (M / 1 kg)^0.25, three and a half times that for a hunter: Garland
-1983). Its members follow it, each a body length later on its way than the one before. The members are born
+stored. It goes a way over its home range (radius 10^`ROAM`, at most half a square) that is a pure function of its seed, two clocks
+and the ground of its square (`web/shaders/lib/herd_way.wgsl`, `web/src/herd-way.ts`, the same on the GPU and the CPU): on the world's
+time the ground it uses shifts with the seasons and over years; on the page's real clock it is busy an hour and rests an hour, and each
+busy hour it walks to a stop at its walking speed, then grazes on to where it rests, so a day's way adds to its day range (456 m
+(M / 1 kg)^0.25, three and a half times that for a hunter: Garland 1983). Each stop is the best of a few places about a meander
+through the range by the ground the page draws (`web/src/herd-ground.ts`, `web/shaders/lib/herd_ground.wgsl`: a grid of 125 m cells
+a square, read from the ground's tiles, wet, steep and lush): a grazer keeps to lush flat ground, a browser goes up the lush slopes, a
+herd rests on the flattest; its way goes round ponds. Once a day it walks to the pond's shore nearest the ground it uses and stays
+there through the bout and its rest, lined up along the water and facing it, so its members drink: a shore a herd drinks at is a
+bank steep enough that the members stand in shallow liquid and their heads reach deeper liquid. A hunter chooses its stops about
+where its prey herd stood. The herd is loose (`web/shaders/lib/herd_flock.wgsl`): each member keeps a place for minutes and walks to
+another nearby; as the herd walks it draws in to a column a few abreast, the first in front, each after it the later on its way, a few
+straggling behind; it spreads again once it stops; each heading swings a little about its way. The members are born
 and die at their own moment between two frames. Far away (more than 40 m a pixel, and wherever an animal is under about a pixel long) nothing is drawn; then single
 animals, each a baked sprite of a real animal (`web/textures/bake/animals.cjs`, from CC0 or CC BY 4.0 models,
 `web/textures/SOURCES.md`) seen as the plants are: with the plants' camera and light, in five headings (three mirrored)
-and its poses (standing with its head up, with its head down, the frames of a walk), standing on its foot in its own short shadow, drawn in the live
+and its poses (standing with its head up, with its head down, the frames of a walk, lying dead on its side), standing on its foot in its own short shadow, drawn in the live
 layer (10.9) over the plants' picture, so a crown south of it hides it and it hides the trunk north of it. The animal
 is chosen by the kind's genes and mass alone (`web/src/animal-form.ts`), as a tree's form is: a kind that takes prey (`STRENGTH` over 0) is drawn as an animal that hunts, any other as one that does not; between two animals a kind
-passes animal by animal. A kill the core counts (`TakerKill`: members of a prey group, adults or young, taken by an eater group of a cell in the month) is shown between the two frames: the prey that vanish from the prey slot are the killed (drawn young where the group killed is the young), a hunter of the eater slot stands near each for the gap, walks to it, the prey runs a short way and is gone, the hunter eats where it fell (`web/src/kills.ts`, `web/shaders/members.wgsl`); a count is whole (its floor, and one more with the probability of its fraction), and a kill the slots' counts do not show is not drawn. Its size is its mass's, its gait is real time (the page clock, between.ts `now`); a member on its way shows the frames of its walk as far as it goes; one at rest puts its
+passes herd by herd: each herd is one animal (the two in the share the genes give, spread evenly over a slot's herds), all its members alike, and the badges show that animal. A kill the core counts (`TakerKill`: members of a prey group, adults or young, taken by an eater group of a cell in the month) is shown between the two frames: the prey that vanish from the prey slot are the killed (drawn young where the group killed is the young), a hunter of the eater slot stands near each for the gap, walks to it, the prey runs a short way and is gone, the hunter eats where it fell (`web/src/kills.ts`, `web/shaders/members.wgsl`); a count is whole (its floor, and one more with the probability of its fraction), and a kill the slots' counts do not show is not drawn. Its size is its mass's, its gait is real time (the page clock, between.ts `now`); a member on its way shows the frames of its walk as far as it goes; one at rest puts its
 head down (drinking where liquid lies ahead of it, grazing by turns while its herd grazes) or holds it up, and faces where it goes; a model with no walk
-frames glides in its standing pose while its herd walks, and at a rest faces one way for minutes before it turns slowly to another. **Planned:** small axonometric
+frames glides in its standing pose while its herd walks, and at a rest faces one way for minutes before it turns slowly to another. **Dead bodies.** The takers an edit kills (`slain`) lie where they stood: the bake adds a last pose, the same model
+rolled onto its side, and `web/src/bodies.ts` draws one body for each whole member that died (a count is whole as for kills; at most 24 for each record, 256 kept, 48 drawn in a view),
+each at the place of a member of its slot that vanished from the slot in the frame the edit brought (the GPU works the place out with the herds' own function for where a member stands, `member_stands`, in `web/shaders/bodies_place.wgsl`).
+A blast leaves its bodies thrown down past the crater's blanket and none under it; a body that burnt appears when the Fire look's front reaches its square, charred, with soot and glowing embers for a while;
+a body that drowned floats on the Flood look's sheet, its lower part under the muddy water, bobbing, drifts to where the core laid it ashore and is stranded on wet ground. Bodies are part of the live layer (hidden by the trees in front as the animals are) and decay by the
+world's clock: whole for 6 days, flat and dull, gone by 28 (from memory, a large mammal's carcass in the open: Carter et al. 2007; Hewadikaram and Goff 1991). Dead of cells out of sight are not drawn. **Planned:** small axonometric
 sprites for made things, one style and angle, tinted by their materials.
 
 ### 10.5 Zoom
@@ -648,7 +661,14 @@ give the course of one go bit for bit, and `World::edit` runs one go. **The floo
 the roots and its depth at the end), and lets the liquid stand and drain (infiltration, runoff), swell and spill the
 channels, drown plants by the time their roots stand under it (dead trees stay), scour and lay loose ground, carry
 the dead to its edge, and catch the takers on the ground it floods: they run from its rise, swim, or drown
-(`edit/caught.rs`, `fauna::drown`). A new way for liquid to arrive is a new forcing of the course.
+(`edit/caught.rs`, `fauna::slay`). A new way for liquid to arrive is a new forcing of the course.
+
+**What kills plants kills the takers there, by one helper.** Every primitive that kills plants on a share of a cell also
+kills the takers (animals) standing on that share, through `fauna::slay` (`core/src/fauna/harm.rs`) and no other way:
+`Act::Impact` and the blast of `Act::Flatten` break them (cause `BROKEN`), the flame law (`Act::Heat`, strikes and the
+month's own fires) burns those that cannot outrun the front (`FLAME`), the flood path drowns those it stands deeper
+than (`DROWNED`) and carries their bodies to its edge with the dead plants. `Act::Clear` kills none. A tool never kills
+a taker itself.
 
 No tool kills plants, adds water or burns anything by itself: it asks a primitive. **`Act::Impact`** is the one
 compound edit. It cuts the crater with the ground primitive. On land it adds heat with `Heat`. In water it adds no
@@ -657,7 +677,11 @@ heat and reports `afloat`, so the page launches waves; a wave that comes ashore 
 **wasm: one answer shape.** `brush` answers what the edit did (cells, reasons, `afloat`; of `RAIN`, 6, the rain the
 stroke keeps at the place, `rained`, m, which falls when the stroke ends: the page runs it as the flood's course,
 `course_rain`, and `settle` lays what the stroke still keeps, saying `unrained` "NoLand" where it all fell on open liquid). `settle` answers what the
-laws did (burnt cells and times, flooded cells and depths, the ground moved). The page draws from these answers and
+laws did (burnt cells and times, flooded cells and depths, the ground moved, and `slain`: the takers the edits and
+their flames killed since the last settling, one record `{cell, group, root, members, cause, ashore}` per cell and group:
+`group` is the slot's adults from 0 and its young from 8 (slot = group mod 8), `root` the starting kind, `members` a real
+count, `cause` "broken", "flame" or "drowned", `ashore` the place in squares [x, y] where the flood laid the bodies of the
+drowned, null for the others, whose bodies lie in their cell; the impact's own answer says it too). The page draws from these answers and
 from the world's own state, never from its own guess.
 
 **Page: five shared looks.** Each owns its files. A tool's own module draws only what exists nowhere else.

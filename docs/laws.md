@@ -168,6 +168,12 @@ potential energy of where they lie, so the books close.
   as that same loose ground. The crater is not worn as settling wears shaped ground: made in a moment, it stands
   fresh, its rim sharp and its blanket whole (Melosh 1989, ch. 7); what other edits shaped before it is worn first. The
   page's Meteor shower adds `Act::Heat` about each impact, out to `edit_blast_radii` radii of its crater (wasm `impact`).
+  Every taker standing on the land under the blanket dies, excavated, struck or buried (Melosh 1989, ch. 6 and 7;
+  `fauna::slay`, cause `BROKEN`): of each cell the share of its land (`flow::dry_at` samples by area over
+  `contract::land`) under the blanket, counted before the bowl is cut; a blow over liquid kills none. The blast of the
+  page's meteor (`Act::Flatten`, `World::flatten`) breaks the takers on the share it fells the plants of the same way
+  (at Tunguska the blast that felled the forest killed the animals under it: Florenskiy 1963, Vasilyev 1998; from
+  memory); `Act::Clear` kills none.
 - **The course of a flood** (`edit/course/`, `Course`): the liquid a flood brings runs over the terrain's samples in
   time, by the shallow liquid's equations in their local-inertial form (the advection of momentum left out: Bates,
   Horritt and Fewtrell 2010), in the q-centred scheme of de Almeida, Bates, Freer and Souvignet 2012. The state is the
@@ -295,6 +301,13 @@ potential energy of where they lie, so the books close.
      bare (its patches that hold no living plant, the share d of the land; not the ground whose stems it broke in 2, where
      the plants that bore its force live on) lies under this one first, so of a drowned share s only (s − d) / (1 − d) of
      the rest dies.
+     **The takers drown** (`World::drown_takers`,
+     `edit/caught.rs`; 3b, "A flood"): from how its liquid rose over each sample while it ran (`course::Rise`: on a
+     ladder of depths, `RUNGS` from `RUNG_FIRST_M` each twice the one before, when it first stood deeper than each and
+     the fastest it ran while it did), on each cell that holds takers the members on the ground it stood deeper over
+     than they stand get away, swim or drown (`World::caught`); each group dies by the share of its own height and pace
+     (`fauna::slay`, cause `DROWNED`). Their remains lie on the cell's ground as dead plants do, and are carried with
+     them (5).
   4. **It scours and lays ground** (`World::scour`): a flooded sample of rank u is scoured by `edit_scour` × head ×
      (1 − u) m, no deeper than the loose ground of its cell (the flow scours where it runs fastest), and what was taken
      is laid as loose ground of the same substances (`World::take_ground`, `World::move_ground`) over the flooded
@@ -315,7 +328,8 @@ potential energy of where they lie, so the books close.
      samples beside land it did not flood, each cell's by the limit's area and by exp(−d / ℓ) (d from the cell's
      centre, ℓ the flood's spread about it), so most land on the limit nearest them (Szczuciński 2012). They go
      through the outside node from the ground of the cell they died on to the ground of the cell they are laid on,
-     substance by substance.
+     substance by substance; so do the drowned takers' remains, and the page is told where (`Wrack::ends`, of each cell
+     the limit sample that takes most of its dead; `Counters::taker_slain`).
   6. **The liquid is laid and stands**. Each sample of the course's set gained (end depth less start depth) × its
      area. What the samples of a closed hollow (a pond with a pass: a crater, a dug basin) gained is poured into the
      hollow's body (`World::fill_hollows`, `pour_pond`) to the level that holds it, up to its pass; what it cannot hold
@@ -342,11 +356,6 @@ potential energy of where they lie, so the books close.
      liquid as `Counters::flood` keeps it (below); `flow::flood_channels` gives the larger of the two. So the channels
      right after the laying are those of the course's last frame, and they fall back to the sheet's drain within
      days. The month's pass forgets a stream once it carries under `FLOOD_LEAST_M3S`.
-  8. **It catches the takers** (`World::catch_takers`, `edit/caught.rs`; 3b, "A flood"), first of all, from how
-     its liquid rose over each sample while it ran (`course::Rise`: on a ladder of depths, `RUNGS` from `RUNG_FIRST_M`
-     each twice the one before, when it first stood deeper than each and the fastest it ran while it did). On each
-     cell that holds takers the members on the ground it stood deeper over than they stand in get away, swim or drown
-     (`fauna::drown`), counted under `life::DROWNED`.
   For the page: the cells keep the ground laid and the sheet's mud (`Counters::load_month`), and the land samples
   flooded (not the open liquid nor a pond, nor a shore scoured under the planet's level) the depth the flood stands
   over their ground as its course ended, falling by the share of the sheet each pass runs off (none once it ran off;
@@ -367,7 +376,8 @@ potential energy of where they lie, so the books close.
   liquid its backwash ran into so far;
   `course_join` joins another flood to it at the course time the page gives, run there first; `course_end` lays it).
 - **Settling** (`World::settle`): what an edit starts that the laws treat as instant in a month runs at once, with no
-  time on the clock. Where the ground was shaped: (a) it is worn (`World::wear_edits`, `World::worn`, `space/shaped.rs`)
+  time on the clock. What it returns (`Settled`) holds the takers the edits and their flames killed since the last
+  settling (`Counters::taker_slain`, handover 11.3). Where the ground was shaped: (a) it is worn (`World::wear_edits`, `World::worn`, `space/shaped.rs`)
   as the start's wear would after `edit_wear_years`: the terrain's swells (`terrain::swells`) by how far each sample
   moved, then `WORN_STEPS` steps of the start's law, no sample going under where it stood before the edits; what the
   wear takes leaves the world; a basin's ground and an impact's crater are not worn. (b) The samples are built again (`flow::build::reshape`:
@@ -1569,6 +1579,13 @@ its own mass):
   every chunk, cell by cell, by the slot rule (a slot in deficit they take dies), whole by a keyed draw, young as young
   and adults as adults; with no land or room they die there (`contract::died_at`). Their potential energy is booked
   (`contract::travelled`).
+- **Harm from outside** (`fauna::slay`, `fauna/harm.rs`): the one way members die other than by the month's causes. Of
+  each group a share of its members die, whole members drawn below `N_WHOLE` by a keyed binomial (never rounded up),
+  each with its share of the group's amounts and of its slot's heat (`Fauna::remove`, as a kill's); a slot left empty is
+  emptied (`Fauna::tidy`). The caller books the dead to its ground by its own books: the store's for an edit
+  (`contract::died_at`), the chunk's for the flames (3c). They are counted in `Counters::takers_died` by cause and
+  recorded for the page (`Counters::taker_slain`). Impacts and blasts (`BROKEN`) and floods (`DROWNED`) are in the
+  edits (0); flames (`FLAME`) in 3c.
 - **Mutation and the slot rule** (`fauna::lodge`, `life::kin`): a month's newborns are one packet with the slot's genes
   after one mutation. It joins its kind's slot within `APART` × `alike` in every gene (means by living mass); else founds
   one: empty, else the one most in deficit (`Fauna::net` < 0; not its own, nor one whose newborns wait), whose members
@@ -1577,38 +1594,37 @@ its own mass):
 - **Books**: each slot's heat ends at heat capacity × body temperature; the rest goes to the ground. Its mass lies at
   its cell's head (`flow::stack`); it stands on the cell as nothing (`contract::Stand` is the cover's).
 
-**A flood** (`fauna::flight`, `edit/caught.rs`; 0, the flood path, 8): a flood catches the members of a cell on
-the ground it runs over. The core holds no place of a member inside its cell, so its members stand spread over its land
-by area (`contract::land`): those on the samples dry when the course began.
-- **Its height** (`fauna::stand`): a member stands at its shoulder `stand` m^`stand_exp` m (limb length of mammals goes
-  as M^0.40, Kilbourne and Hoffman 2013); liquid deeper floats its trunk, and it no longer stands. The young are
-  members of their own mass: smaller, so caught by shallower liquid, and slower.
-- **It flees** (`fauna::flee`): it starts to run when the liquid first stands on its sample, at its maximal aerobic
-  speed `flee` m^`flee_exp` (Garland 1983: the fastest it runs on the oxygen it takes in, from Taylor and others 1981
-  and 1982), the speed a body holds over a flight of hundreds of metres, over the samples toward ground the liquid
-  never stands deeper on than it stands in. A sprint is about twice as fast (Garland 1983) but short, and how long it
-  lasts is not known here by a law of mass, so no flight sprints.
-  It is caught where the liquid rises over its height on a sample before it has crossed it. The latest it can leave
-  each sample and still get away is a search back from the safe ground (a shortest path): from sample x over a step
-  of d m to y, L(x) = max over y of min(T(x) − d / 2v, L(y) − d / v), T(x) when the liquid rose over its height on x.
-  Its members got away where the liquid first stood on x no later than L(x). So a deluge, whose liquid rises over the
-  valley floors for hours, lets almost all walk off; a surge's bore, deep within seconds of its arrival, catches all
-  but those near its edge and the fastest.
+**A flood** (`edit/caught.rs`; 0, the flood path, 3): a flood catches the members of a cell on the ground it runs
+over. The core holds no place of a member inside its cell, so its members stand spread over its land by area
+(`contract::land`): those on the samples dry when the course began.
+- **Its height** (`fauna::height`): a member stands `stand_lengths` of its length L = (m / `rho_body`)^(1/3)
+  (`fauna::length`); liquid deeper floats it, and it no longer stands. The young are members of their own mass:
+  smaller, so caught by shallower liquid, and slower.
+- **It flees** (`fauna::flight`, the speed it flees a flame at, 3c): it starts to run when the liquid first stands on
+  its sample, at its gallop √(`run_froude` g L) (Alexander and Jayes 1983) times the share of its work its body keeps
+  at its temperature (`fauna::kept_work`), over the samples toward ground the liquid never stands deeper on than it
+  stands. It is caught where the liquid rises over its height on a sample before it has crossed it. The latest it can
+  leave each sample and still get away is a search back from the safe ground (a shortest path): from sample x over a
+  step of d m to y, L(x) = max over y of min(T(x) − d / 2v, L(y) − d / v), T(x) when the liquid rose over its height
+  on x. Its members got away where the liquid first stood on x no later than L(x). So a deluge, whose liquid rises
+  over the valley floors for hours, lets almost all walk off; a surge's bore, deep within seconds of its arrival,
+  catches all but those near its edge and the fastest.
 - **Caught, it swims or drowns** (`fauna::swim`): a member swimming at the surface makes a wave as long as itself and
-  cannot outrun it: its hull speed √(g L / 2π), L its length (`fauna::length`; Prange and Schmidt-Nielsen 1970; Fish
-  1993). It drowns where the liquid ran faster over its sample, while it stood deeper than its height, than that: it is
-  swept off and cannot make its way out. Elsewhere it swims out and lives: how long a member can swim is not known by
-  a law of its mass, so no endurance limits it.
-- **The shares** (`fauna::Caught`, per cell and rung of the ladder, of the cell's land): exposed, got away, drowned. A
-  group takes them at its member's height, by the ln of the height between the two rungs about it. The share of its
-  members drowned die (`month::die`: whole by a binomial draw below `N_WHOLE`, from a stream of the slot at the world's
-  time, `rng::Purpose::Flood`): their body matter and store go to the cell's remains, their heat (their share of the
-  slot's, by heat capacity) to its ground (`life::book`); a slot left with none is emptied (`month::tidy`). For a shell,
-  `Counters::taker_floods` holds what the last flood did to each group: exposed, got away, swam, drowned.
+  cannot outrun it: its hull speed √(g L / 2π) (Prange and Schmidt-Nielsen 1970; Fish 1993). It drowns where the
+  liquid ran faster over its sample, while it stood deeper than its height, than that: it is swept off and cannot make
+  its way out. Elsewhere it swims out and lives: how long a member can swim is not known by a law of its mass, so no
+  endurance limits it.
+- **The shares** (`Ladder`, per cell, of the cell's land where members drowned): found for each rung of the ladder
+  of depths (the members that stand that deep) and each pace (`PACES`: 1, 1/2, 1/4, 1/8 and none of the gallop). A
+  group takes its share at its member's height and pace, linear in the pace and by the ln of the height between the
+  two about it. The share of its members dies by `fauna::slay` (whole by a binomial draw below `N_WHOLE`), counted
+  under `life::DROWNED` and told for the page with the place their bodies came ashore (`Counters::taker_slain`).
 - **Its limits.** A member has no place inside its cell but its share of the land, and no shelter under the ground: none
   is caught in a burrow. It begins its flight when the liquid first wets its own ground, not when it sees or hears
-  the flood come. It does not sprint, and it does not tire while it runs or floats: so a slow flood drowns almost no
-  member that floats, and a small one runs off a deluge's valley floor as surely as a large one.
+  the flood come. It flees at the speed where a mammal changes from a trot to a gallop: for every size under its maximal
+  aerobic speed (Garland 1983: 11 km/h × M^0.15, from memory), so a body can hold it over a long flight, and slower
+  than a short sprint, which it never runs. It does not tire while it runs or floats: so a slow flood drowns almost no member that floats. A
+  member's height, `stand_lengths` of its length, is one ratio for every size: a small body stands lower than that.
 
 ## 3c. Flames in the remains on the ground
 `core/src/flame/`. Once a month after life's month and before the seeds land (`flame::month`), the remains on a land
@@ -1690,6 +1706,12 @@ reactions' rates (those of rot): surface fires are limited by heating the next f
   do, those of the matter that dies lie with the remains. Of slots taller than `surface_m` the living crown burns in the flame and dies up to the scorch
   height (Bond and Midgley 2001). Where heat lit the crowns or a crown flame burns them (`burn::Burning::whole`), flame
   and scorch reach every crown: every slot dies above the ground on f, its crowns burnt. Seeds lying survive.
+- **Takers** (`flame/catch.rs`, `fauna::flight`, `fauna::slay`, cause `FLAME`): on the share of the cell's land a patch's
+  flame burns (`Burning::share`) the members die that cannot outrun its front: a member gallops at √(`run_froude` g L)
+  (Alexander and Jayes 1983; L = (m / `rho_body`)^(1/3)) times the share of its work its body keeps at its temperature
+  (as its walk, 3b), and dies where that is under the speed of the head of the front through that bed (`flame::head_speed`, the one speed the flames' runs use too, `join::run`: R (1 + φ_w) along the wind's own way, Rothermel 1972, and where the crowns burn with it the faster crown flame, `crown_speed`).
+  Where heat lit the whole bed at once (`Burning::heated`) no front runs and every member on that share dies. The
+  month's own fires catch them the same way.
 - **Minerals** (`burn::break_down`): each mineral the burning gives breaks down by the reaction that takes it alone over
   1 − e^(−k τ), k at `t_burn`: 12 by reaction 11, its nitrogen to the air (Raison 1979); 11 by reaction 9, to lime.
 - Gases to the aside node, the rest to the ground as ash, through `life::book` within `Books::room`; the burning's heat to

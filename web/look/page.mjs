@@ -19,12 +19,12 @@ function playwright() {
 }
 
 /** The hooks the tool gives the page (`window.__ew`), put at the end of the page's script, inside its scope: the map,
- * the cover, the herds' marks (badges, rings, trails), the flood's course, god mode (to turn it on, a tool by its name) and the drawing of its waves and storm, the world, its worker and its ground, play and pause, the speed and the layer, opening a saved world by URL, and the numbers the marks' textures are laid out by (textures.ts `prepare`, read.mjs `marks`).
+ * the cover, the herds' marks (badges, rings, trails), the dead bodies of the takers (web/src/bodies.ts), the flood's course, god mode (to turn it on, a tool by its name) and the drawing of its waves and storm, the world, its worker and its ground, play and pause, the speed and the layer, opening a saved world by URL, and the numbers the marks' textures are laid out by (textures.ts `prepare`, read.mjs `marks`).
  * The loading screen lifts at once (the tool waits for the picture itself, `settle`). The shipped page holds none of
  * this. */
 const HOOKS = `
 boot.end(true);
-window.__ew = { map, vegetation, creatures, herdMarks, fire, god, between, course, setGod, brushWave, brushStorm, godTool: label => godClasses(() => live?.kinds ?? []).flatMap(c => c.categories).flatMap(c => c.tools).find(t => t.label === label),
+window.__ew = { map, vegetation, creatures, herdMarks, fire, god, between, bodies, laid, course, setGod, brushWave, brushStorm, godTool: label => godClasses(() => live?.kinds ?? []).flatMap(c => c.categories).flatMap(c => c.tools).find(t => t.label === label),
   get world() { return world; }, get live() { return live; }, get land() { return land; }, get playing() { return playing; },
   setLayer, togglePlay, setSpeed(s) { live && live.rate(s); },
   open: u => fetch(u).then(r => r.arrayBuffer()).then(openSaved),

@@ -39,7 +39,7 @@
   {
    "name": "gazelle",
    "length_m": 1.1,
-   "walk": 0,
+   "walk": 4,
    "graze": true
   },
   {
@@ -111,7 +111,7 @@
   {
    "name": "grizzly",
    "length_m": 2,
-   "walk": 0,
+   "walk": 4,
    "graze": true
   },
   {

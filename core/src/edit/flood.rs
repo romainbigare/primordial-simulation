@@ -3,7 +3,7 @@
 //! each sample how deep and fast it ran, how long it stood over the plants' roots and how deep it stands at its end; the
 //! land samples it flooded (`Flooded`) take one path (`World::flood`): it scours and lays the ground (`World::scour`),
 //! drowns the plants under it by the time it stood over their roots (`Flooded::drown_share`, `World::drown`: the dead
-//! trees stand), carries the dead that lie to its edge (`World::wrack`), fills the closed hollows it ends in
+//! trees stand) and the takers it caught (`World::drown_takers`), carries the dead that lie to its edge (`World::wrack`), fills the closed hollows it ends in
 //! (`World::pour_pond`), and what stands on the land stays as a sheet over the ground (`flow::lay_sheet`) until the
 //! month's passes run it down the ways, swelling the channels it runs into (`flow::flood_channels`).
 
@@ -58,18 +58,20 @@ impl Flooded {
 /// What a course leaves when it ends (`World::flood`): the volume each sample of its set gained over the course (lost
 /// where under none), m³; the liquid an edit puts straight into each cell's ground, m³ (a deluge's: what soaked in, what
 /// fell on the open liquid); and each sample of the open liquid the flood ran into with what it laid there, m³ (none in
-/// a body a surge rose from: what ran back into it is its own liquid); and the bodies its surges rose from.
+/// a body a surge rose from: what ran back into it is its own liquid); the bodies its surges rose from; and what it did
+/// to the takers of each cell it ran over (`World::caught`).
 pub(super) struct Left {
     pub stands: Vec<(usize, f64)>,
     pub put: Vec<(usize, f64)>,
     pub offshore: Vec<(usize, f64)>,
     pub bodies: Vec<u32>,
+    pub caught: BTreeMap<usize, super::caught::Ladder>,
 }
 
 impl World {
     /// The flood of the course `c` that ended laid on the world (`World::flood`): its land samples flooded deeper than
     /// `FLOODED_LEAST_M` (`Flooded`, its rank by how fast it ran there against the fastest), and what it leaves
-    /// (`Left`); the streams it left running (`World::keep_streams`); the takers it caught (`World::catch_takers`).
+    /// (`Left`, with what it did to the takers, `World::caught`); the streams it left running (`World::keep_streams`).
     /// Whether it was made: a surge that flooded no land lays nothing.
     pub(super) fn lay_course(&mut self, c: Course) -> bool {
         let Some(liquid) = crate::cover::Parts::of(&self.chem).map(|p| p.liquid) else { return false };
@@ -94,8 +96,7 @@ impl World {
         reached.iter().for_each(|&(k, m3)| *silt.entry(k as u32).or_default() += m3 as f32);
         self.counts.silt = silt.into_iter().collect();
         let offshore = reached.into_iter().map(|(k, m3)| (k, if c.bodies.contains(&s.pond[k]) { 0.0 } else { m3 })).collect();
-        let left = Left { stands, put: c.put.clone(), offshore, bodies: c.bodies.clone() };
-        self.catch_takers(&c);
+        let left = Left { stands, put: c.put.clone(), offshore, bodies: c.bodies.clone(), caught: self.caught(&c) };
         self.flood(liquid, &flooded, left);
         true
     }
@@ -118,7 +119,9 @@ impl World {
     /// them is scoured and laid (`World::scour`, the samples built again over it; the backwash carries what the land does
     /// not take to the floor of the open liquid it ran into). It drowns the share `Flooded::drown_share` of the plants of
     /// the land it covers that is land still (`World::drown`; of a cell's land, `contract::land`), the dead trees left
-    /// standing, and the dead that lie are carried to its edge (`World::wrack`). What each closed hollow gained is
+    /// standing, and the takers it caught that could not swim (`World::drown_takers`, by `Left::caught`); the dead that
+    /// lie, plants and takers, are carried to its edge (`World::wrack`), and the takers counted with where they came
+    /// ashore (`Dead::count`, `Wrack::ends`). What each closed hollow gained is
     /// poured into its body (`fill_hollows`); what each other sample gained stands on its cell as a sheet (what it lost
     /// is taken from the sheet an earlier flood left there, no more than that holds), taken from the outside node at its
     /// ground temperature, liquid (`put_liquid`), with what an edit puts straight into each cell and what ran into the
@@ -144,7 +147,11 @@ impl World {
         drop(s);
         let mut dead = self.break_under(&standing, liquid);
         dead.extend(self.drown_under(&standing));
+        // (The flood's own number for the draws of its takers: its first sample and the level its surface stands at there.)
+        let edit = flooded.first().map_or(0, |f| f.level.to_bits() ^ (f.k as u64).rotate_left(32));
+        let drowned = self.drown_takers(&left.caught, edit, &mut dead);
         let wrack = self.wrack(flooded, &dead);
+        drowned.into_iter().for_each(|d| d.count(&mut self.counts, wrack.ends.get(&d.cell).copied()));
         let mut sheet = self.fill_hollows(liquid, &left.stands, &left.bodies);
         let sub = &self.chem.subs[liquid];
         let per_m3 = sub.density[1] / sub.molar_mass;
@@ -163,7 +170,7 @@ impl World {
         let sheet: Vec<(usize, f64)> = sheet.into_iter().filter(|c| c.1 != 0.0).collect();
         crate::flow::lay_sheet(self, &sheet);
         crate::month_start(self);
-        self.count_flood(flooded, &sheet, (&mud, &wrack));
+        self.count_flood(flooded, &sheet, (&mud, &wrack.laid));
     }
 
     /// The volume each sample gained `stands` (m³) laid: what the samples of a closed hollow (a pond with a pass,

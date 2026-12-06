@@ -4,7 +4,7 @@
 
 use super::{Fauna, BODY, COAT, ENZYME, FS, KEEP, NF, REACH, REPAIR, STRENGTH};
 use crate::contract;
-use crate::life::{Parts, WET_TISSUE};
+use crate::life::Parts;
 use crate::math::dec;
 use crate::units::DAY;
 use crate::World;
@@ -93,7 +93,7 @@ pub(super) fn body(w: &World, p: &Parts, f: &Fauna, (x, mm): (usize, &[f64; NF])
     if n <= 0.0 || f.mol[x][BODY] <= 0.0 {
         return Body::default();
     }
-    let m = f.mol[x][BODY] * mm[BODY] / (1.0 - WET_TISSUE) / n;
+    let m = f.member_mass(mm, x);
     let len = length(ph, m);
     let (keep, rx) = (g[KEEP] as f64, &chem.reactions[p.burn]);
     let tb = keep.max(t);
@@ -104,7 +104,7 @@ pub(super) fn body(w: &World, p: &Parts, f: &Fauna, (x, mm): (usize, &[f64; NF])
     let strength = (g[STRENGTH] as f64).max(0.0);
     let rest = (m.powf(ph.upkeep_exp) * (ph.c_basal + ph.c_muscle + ph.c_strength * strength) / DAY * tissue + ph.c_capacity * dec(g[ENZYME]) * m * fuel) * k;
     let held = keep > t;
-    let work = rx.relative_rate(tb, WORK_T).min(1.0);
+    let work = work(rx, tb);
     let field = tissue * field_activity(ph, m, (pace, work));
     let speed = walk_speed(w, m) * work;
     let (area, busy) = (ph.meeh * m.powf(2.0 / 3.0), ph.busy * DAY);
@@ -184,10 +184,44 @@ impl Body {
     }
 }
 
-/// The length of a taker of living mass `m` kg, m: the side of a cube of its volume at `rho_body` (its walk's pendulum,
-/// its bite's floor and reach, its hull in the liquid).
+/// The length of a member of living mass `m` kg, m: its volume at `rho_body` is a cube of that side.
 pub fn length(ph: &crate::Physics, m: f64) -> f64 {
     (m / ph.rho_body).cbrt()
+}
+
+/// The share of its work a body keeps at the temperature `tb` K: the pace of its burning (`rx`) there over that at
+/// `WORK_T`, at most 1 (a cold body runs and bites slower: Bennett 1990).
+fn work(rx: &crate::chem::Reaction, tb: f64) -> f64 {
+    rx.relative_rate(tb, WORK_T).min(1.0)
+}
+
+/// How fast a member of group `g` of `f` (living mass m, its parts' molar masses `mm`) flees, m/s, on ground at `t` K: its
+/// gallop (`gallop`) at the share of its work its body keeps (`kept_work`).
+pub fn flight(w: &World, p: &Parts, f: &Fauna, (g, mm): (usize, &[f64; NF]), t: f64) -> f64 {
+    gallop(&w.cfg.phys, w.cfg.gravity, length(&w.cfg.phys, f.member_mass(mm, g))) * kept_work(w, p, f, g, t)
+}
+
+/// The gallop of a member of length `len` m on gravity `g` m/s², m/s: √(`run_froude` g L) (Alexander and Jayes 1983).
+pub fn gallop(ph: &crate::Physics, g: f64, len: f64) -> f64 {
+    (ph.run_froude * g * len).sqrt()
+}
+
+/// The share of its work a member of group `g` of `f` keeps on ground at `t` K (`work`, at the larger of the heat its
+/// body keeps and `t`).
+pub fn kept_work(w: &World, p: &Parts, f: &Fauna, g: usize, t: f64) -> f64 {
+    work(&w.chem.reactions[p.burn], (f.genes[g % FS][KEEP] as f64).max(t))
+}
+
+/// The height a member of length `len` m stands, m: `stand_lengths` of its length, the depth of liquid that floats it.
+pub fn height(ph: &crate::Physics, len: f64) -> f64 {
+    ph.stand_lengths * len
+}
+
+/// The fastest a member of length `len` m swims at the surface on gravity `g` m/s², m/s: its hull speed √(g L / 2π). A
+/// body swimming at the surface makes a wave as long as itself and cannot outrun it (Prange and Schmidt-Nielsen 1970;
+/// Fish 1993 for mammals swimming at the surface).
+pub fn swim(g: f64, len: f64) -> f64 {
+    (g * len / std::f64::consts::TAU).sqrt()
 }
 
 /// The share of a mammal's tissue burning that the tissue of a body whose `KEEP` gene is `keep` K burns at the same
@@ -210,8 +244,8 @@ pub fn field_activity(ph: &crate::Physics, m: f64, (pace, work): (f64, f64)) -> 
     ((1.0 - ph.feeding_heat) * ph.c_field * m.powf(ph.field_exp) * work - (ph.c_basal + ph.c_muscle) * m.powf(ph.upkeep_exp) * pace).max(0.0) / DAY
 }
 
-/// The walking speed of a taker of `m` kg living at its full pace of work, m/s: √(`walk_froude` g L), L its length
-/// (`length`; Alexander and Jayes 1983).
+/// The walking speed of a taker of `m` kg living at its full pace of work, m/s: √(`walk_froude` g L), L = (m /
+/// `rho_body`)^(1/3) its length (Alexander and Jayes 1983).
 pub fn walk_speed(w: &World, m: f64) -> f64 {
     let ph = &w.cfg.phys;
     (ph.walk_froude * w.cfg.gravity * length(ph, m)).sqrt()

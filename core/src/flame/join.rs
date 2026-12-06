@@ -2,7 +2,7 @@
 //! share into regions, in the order of the cells; strikes drawn from the world's seed light some of their cells, and
 //! each flame runs from cell to cell over its region for as long as a flame front lives.
 
-use super::Bed;
+use super::{wind_at, Bed};
 use crate::rng::{Purpose, Rng};
 use crate::World;
 use std::cmp::Ordering;
@@ -61,10 +61,7 @@ pub fn shares(w: &World, beds: &[Vec<Option<Bed>>], span: f64, heated: &[usize])
     let strikes = ph.strikes * span / w.cfg.calendar().year as f64;
     let mut lit = Lit { share: vec![0.0; n], at: vec![f64::INFINITY; n], crowned: vec![false; n] };
     let mut marks = Marks { best: vec![f64::INFINITY; n], done: vec![false; n] };
-    let surface = |i: usize, way: [f64; 2]| {
-        let wind = wind_at(w, i);
-        lead(&beds[i]).map(|b| super::reach(ph, b).speed * super::downwind(ph, b, wind.map(|v| v * b.waf), way))
-    };
+    let surface = |i: usize, way: [f64; 2]| lead(&beds[i]).map(|b| super::surface_speed(ph, b, wind_at(w, i), way));
     let reach = |from: usize, lit: &mut Lit, marks: &mut Marks| {
         for (i, t) in run(w, from, marks, surface) {
             (lit.share[i], lit.at[i]) = (covered(&beds[i]), lit.at[i].min(t));
@@ -90,28 +87,17 @@ pub fn shares(w: &World, beds: &[Vec<Option<Bed>>], span: f64, heated: &[usize])
         if carries(i) {
             reach(i, &mut lit, &mut marks);
         }
-        crown_run(w, beds, i, (&mut lit, &mut marks), surface);
+        crown_run(w, beds, i, (&mut lit, &mut marks));
     }
     lit
 }
 
-/// The wind near the ground over cell `i`, m/s [east, south] (`World::low_wind`; none before the air's first step).
-fn wind_at(w: &World, i: usize) -> [f64; 2] {
-    w.low_wind.get(w.mesh.up(i, 0, crate::AIR)).map_or([0.0; 2], |v| v.map(|x| x as f64))
-}
-
 /// A crown flame lit in the crowns of cell `from` (by heat added, `Bed::kept`): it runs through the crowns over remains
-/// that carry a flame (their lead bed, `lead`; `super::crown_speed`, by the wind over each cell and the speed of the
-/// flame beneath, `surface`), for `front_life`, and every cell it reaches, its own first, burns all of the ground its
+/// that carry a flame (their lead bed, `lead`; `super::crown_speed_along`), for `front_life`, and every cell it reaches, its own first, burns all of the ground its
 /// remains cover with the crowns over it (`Lit::crowned`). None runs where the cell's own crowns do not carry it.
-fn crown_run(w: &World, beds: &[Vec<Option<Bed>>], from: usize, (lit, marks): (&mut Lit, &mut Marks), surface: impl Fn(usize, [f64; 2]) -> Option<f64> + Copy) {
-    let crown = |i: usize, way: [f64; 2]| {
-        let wind = wind_at(w, i);
-        lead(&beds[i]).and_then(|b| super::crown_speed(b, wind[0] * way[0] + wind[1] * way[1], surface(i, way).unwrap_or(0.0)))
-    };
-    let wind = wind_at(w, from);
-    let speed = wind[0].hypot(wind[1]);
-    let way = if speed > 0.0 { wind.map(|v| v / speed) } else { [1.0, 0.0] };
+fn crown_run(w: &World, beds: &[Vec<Option<Bed>>], from: usize, (lit, marks): (&mut Lit, &mut Marks)) {
+    let crown = |i: usize, way: [f64; 2]| lead(&beds[i]).and_then(|b| super::crown_speed_along(&w.cfg.phys, b, wind_at(w, i), way));
+    let way = super::wind_way(wind_at(w, from));
     if crown(from, way).is_none() {
         return;
     }

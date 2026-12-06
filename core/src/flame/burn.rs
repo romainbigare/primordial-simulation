@@ -1,6 +1,6 @@
 //! The third stage of the flames' month (laws.md 3c): each cell burns its own share on each patch of its cover whose
 //! remains carry a flame, the remains on that patch and what of its cover stands in the flame, and scorches what stands
-//! under the height its plume kills at; the ground it burnt on a patch is a patch (`burnings`); booked through the cell's
+//! under the height its plume kills at, and catches the takers that cannot outrun its front (`catch`); the ground it burnt on a patch is a patch (`burnings`); booked through the cell's
 //! view as the cover's books are (`life::book`), the heat freed to its air.
 
 use super::{Bed, FLAME_EXP, FLAME_K, KILLED, KILLED_WALLS, LIVING, PLANTS, REMAINS, SCORCHED, SMOULDERED, CURED, SCORCH_EXP, SCORCH_K, W_PER_KW};
@@ -133,6 +133,21 @@ pub struct Burning {
     point: u32,
     rest: f64,
     whole: bool,
+    /// Whether heat added at once lit it, its bed all lit at the same time (`flame::heated`): no front runs through it.
+    heated: bool,
+}
+
+impl Burning {
+    /// The share of the cell's land it burns: the share of the patch's ground the remains cover, of the patch's share of
+    /// the cell, over the share of that ground the flame left to it (`rest`).
+    pub(super) fn share(&self) -> f64 {
+        self.bed.cover * self.bed.share * self.rest
+    }
+    /// How fast the head of its flame runs through its bed under `wind`, m/s (`head_speed`: its crowns where they burn
+    /// with it, `whole`); none where heat lit the whole bed at once.
+    pub(super) fn front(&self, ph: &crate::Physics, wind: [f64; 2]) -> Option<f64> {
+        (!self.heated).then(|| super::head_speed(ph, &self.bed, wind, self.whole))
+    }
 }
 
 /// The flames on the patches of cell `i` of `w` (`Burning`): on each patch first the bed heat added lit of `hot` (by
@@ -145,11 +160,11 @@ pub fn burnings(w: &World, i: usize, beds: &[Option<Bed>], hot: &[Option<Bed>], 
         let lit = hot.get(k).copied().flatten().filter(|b| b.cover > 0.0);
         let rest = 1.0 - lit.map_or(0.0, |b| b.over);
         let ran = beds.get(k).copied().flatten().filter(|b| b.carries() && b.cover * rest > 0.0);
-        on.extend(lit.map(|b| (k, b, 1.0, true)).into_iter().chain(ran.map(|b| (k, b, rest, crowned))));
+        on.extend(lit.map(|b| (k, b, 1.0, (true, true))).into_iter().chain(ran.map(|b| (k, b, rest, (crowned, false)))));
     }
-    on.into_iter().map(|(k, bed, rest, whole)| {
+    on.into_iter().map(|(k, bed, rest, (whole, heated))| {
         let hit = hit(bed.cover);
-        Burning { k, bed, hit, point: if hit == Some(Hit::Part) { point(w, i, k, Purpose::Burn) } else { 0 }, rest, whole }
+        Burning { k, bed, hit, point: if hit == Some(Hit::Part) { point(w, i, k, Purpose::Burn) } else { 0 }, rest, whole, heated }
     })
     .collect()
 }
@@ -211,9 +226,13 @@ pub fn burn(w: &World, d: &mut Chunk, p: &Parts, i: usize, burnings: &[Burning])
     let crowns: Vec<(usize, f64, Reach, (f64, f64))> = slots.into_iter().filter(|s| d.at(i).cover.root[s.0] != crate::cover::NO_ROOT).map(|(x, f, r)| (x, f, r, crate::contract::crown(w, i, d.at(i), p, x))).collect();
     let air = crate::contract::air(w, d, i);
     let t = w.thaw_last(i).0;
+    let caught = super::catch::caught(w, d, p, i, (burnings, t));
     let (c, moves, counts) = d.cover_with(i);
     moves.open(w, i, Node::new(Class::Life, i));
     let mut b = Books::new(air, [0.0; BUDGET.len()]);
+    // The takers it caught lie dead on the ground, with their heat (the cover's books carry them with its own).
+    let sub = crate::fauna::sub(p);
+    (0..sub.len()).for_each(|q| b.dead[sub[q]] += caught.mol[q]);
     let mut flows = [0.0; super::FLOWS.len()];
     let cured = c.cured;
     let before = c.content(&e);
@@ -267,13 +286,13 @@ pub fn burn(w: &World, d: &mut Chunk, p: &Parts, i: usize, burnings: &[Burning])
     let ash: f64 = (0..chem.ns()).filter(|&k| k != p.liquid && chem.phase(k, t) != Phase::Gas).map(given).sum();
     // The share of the cell's land burnt, the flames' mean length over it, and the share of the soft tissue standing on
     // it they burnt or killed.
-    let share: f64 = burnings.iter().map(|x| x.bed.cover * x.bed.share * x.rest).sum();
-    let length = burnings.iter().map(|x| x.bed.cover * x.bed.share * x.rest * reach(&w.cfg.phys, &x.bed).flame).sum::<f64>() / share.max(f64::MIN_POSITIVE);
+    let share: f64 = burnings.iter().map(Burning::share).sum();
+    let length = burnings.iter().map(|x| x.share() * reach(&w.cfg.phys, &x.bed).flame).sum::<f64>() / share.max(f64::MIN_POSITIVE);
     let crown = if held > 0.0 { (lost / held).clamp(0.0, 1.0) } else { 0.0 };
     counts.flamed.push((i as u32, super::Flamed { share: share as f32, length: length as f32, ash: ash as f32, air: air as f32, crown: crown as f32 }));
     // The heat the burning frees goes to the air over the cell (its plume); the rest closes with the ground as the
     // cover's books close (`life::book`).
     let freed = std::mem::take(&mut b.heat);
-    c.e = crate::life::book(w, moves, (i, t), (c.e, 0.0), c.cap(chem, p) * t, &b);
+    c.e = crate::life::book(w, moves, (i, t), (c.e + caught.heat, 0.0), c.cap(chem, p) * t, &b);
     moves.give(w, Node::air(w.mesh.up(i, 0, AIR)), 0, 0.0, freed);
 }

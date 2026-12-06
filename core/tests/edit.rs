@@ -1341,3 +1341,48 @@ fn a_wave_in_a_high_pond_is_limited_by_its_depth_and_does_not_fill_the_low_land(
     assert_eq!(w.edit(&[wave]), [true]);
     books.assert_kept(&w, 1e-9);
 }
+
+/// Members of a kind of takers placed in a cell.
+const MEMBERS: f64 = 1000.0;
+/// The fuel a placed member holds, kg.
+const STORE_KG: f64 = 0.1;
+
+/// The members of all the takers of cell `i`.
+fn members(w: &World, i: usize) -> f64 {
+    let f = &w.life.cell_at(i).fauna;
+    f.held().map(|x| f.members(x)).sum()
+}
+
+/// An impact (`Act::Impact`) breaks every taker standing on the land under its blanket, and no others: its cell's slot is
+/// emptied, a cell far from it keeps its members, the dead are counted by cause (`BROKEN`) and told for the page
+/// (`Settled::slain`), and the books are kept. A blast (`Act::Flatten`) breaks the share of the takers it fells the plants
+/// of, and a plain clearing breaks none.
+#[test]
+fn an_impact_breaks_the_takers_under_its_blanket_and_a_blast_those_it_fells() {
+    let mut w = small_world();
+    let i = inland(&w);
+    let [x0, y0, x1, y1] = w.map.bounds(i);
+    let place = [(x0 + x1) / 2.0, (y0 + y1) / 2.0];
+    let far = worldgen::testkit::dry_lands(&w).into_iter().max_by(|&a, &b| {
+        let d = |c: usize| { let [x0, y0, x1, y1] = w.map.bounds(c); ((x0 + x1) / 2.0 - place[0]).hypot((y0 + y1) / 2.0 - place[1]) };
+        d(a).total_cmp(&d(b))
+    }).expect("dry land");
+    for c in [i, far] {
+        worldgen::testkit::takers(&mut w, c, 1, (MEMBERS, STORE_KG));
+    }
+    let books = Books::now(&w);
+    assert_eq!(w.edit(&[Edit { place, act: Act::Impact { radius_m: 0.5 * w.map.side, depth_m: 40.0 }, }]), [true]);
+    books.assert_kept(&w, 1e-9);
+    assert!(members(&w, i) == 0.0 && !w.life.cell_at(i).fauna.any(), "{} members under the blanket", members(&w, i));
+    assert_eq!(members(&w, far), MEMBERS);
+    assert_eq!(w.counts.takers_died[pcore::life::BROKEN as usize], MEMBERS);
+    let slain = w.settle().slain;
+    books.assert_kept(&w, 1e-9);
+    assert!(slain.len() == 1 && slain[0].cell == i as u32 && slain[0].members == MEMBERS && slain[0].ashore.is_none(), "told {slain:?}");
+    worldgen::testkit::takers(&mut w, i, 1, (MEMBERS, STORE_KG));
+    assert_eq!(w.edit(&[Edit { place, act: Act::Clear { share: 0.5, about: place } }]), [true]);
+    assert_eq!(members(&w, i), MEMBERS, "a clearing breaks no taker");
+    assert_eq!(w.edit(&[Edit { place, act: Act::Flatten { share: 0.5, from: [place[0], place[1] + 3.0] } }]), [true]);
+    books.assert_within(&w, 1e-9, 1e-9);
+    assert!((members(&w, i) - 0.5 * MEMBERS).abs() < 1e-9 && w.life.cell_at(i).fauna.any(), "{} members left of {MEMBERS}", members(&w, i));
+}

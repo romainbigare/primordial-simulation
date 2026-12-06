@@ -1,4 +1,4 @@
-// uses: draw.wgsl ragged.wgsl water.wgsl style.wgsl land.wgsl between.wgsl rock.wgsl hollows.wgsl gullies.wgsl relief.wgsl snag_sprites.wgsl sprites.wgsl heights.wgsl tex.wgsl plant.wgsl cast.wgsl lay.wgsl live_depth.wgsl trees_read.wgsl swarm.wgsl wander.wgsl animals.wgsl herd_way.wgsl herd_marks.wgsl herd_poses.wgsl herd_walks.wgsl
+// uses: draw.wgsl ragged.wgsl water.wgsl style.wgsl land.wgsl between.wgsl rock.wgsl hollows.wgsl gullies.wgsl relief.wgsl snag_sprites.wgsl sprites.wgsl heights.wgsl tex.wgsl plant.wgsl cast.wgsl lay.wgsl live_depth.wgsl trees_read.wgsl swarm.wgsl wander.wgsl animals.wgsl herd_ground.wgsl herd_way.wgsl herd_marks.wgsl herd_flock.wgsl herd_poses.wgsl herd_walks.wgsl
 // The animals over the live map (web/src/creatures.ts): the live layer's things drawn over the slow layer's picture at every
 // frame (web/src/live-pass.ts), each in a quad of its own placed by its vertex stage, at the place and in the pose the page's
 // clocks give it (lib/herd_marks.wgsl), and drawn by its sprite, shade and shadow (`animal_seen`, `hit_over`). An animal
@@ -57,8 +57,7 @@ fn walking_quad(i: u32, foot: vec2f, len: f32, cell: vec3f, ground: Tiled, shown
   return v;
 }
 
-// The place `foot` (m down the draw) in the frame of `tile_at`, and the ground there.
-fn world_of(foot: vec2f) -> vec2f { return vec2f(herds.whole.xy) * (herds.map.x / herds.map.y) + herds.corner.xy + foot; }
+// The ground under the place `foot` (m down the draw).
 fn ground_under(foot: vec2f) -> Tiled { return tile_at(world_of(foot)); }
 
 // The animal of cell `cell` at `foot` drawn `len` long, `shown` of it.
@@ -97,7 +96,7 @@ fn member_vs(i: u32, n: u32) -> Walking {
   let killed = prey_killed(h.s, rank);
   if (killed) { alive = select(0.0, 1.0, herds.time.x <= kill_times(vec2i(h.sm, rank)).run); }
   if (alive <= 0.0) { return walking_none(); }
-  let m = member_of(h, j, alive, killed && prey_young(h.s, rank));
+  let m = member_of(h, j, alive, select(AGE_OWN, AGE_YOUNG, killed && prey_young(h.s, rank)));
   if (m.ent < 0) { return walking_none(); }
   let st = member_stands(place, h, m, j);
   if (!st.ok) { return walking_none(); }
@@ -122,7 +121,7 @@ fn member_vs(i: u32, n: u32) -> Walking {
   if (h.count < 1 || single <= 0.0 || herds.time.w < 0.5) { return walking_none(); }
   let walk = walk_of(h.s, rank, vec2i(h.sm, rank));
   if (!walking_now(walk, herds.time.x)) { return walking_none(); }
-  let m = member_of(h, rank - h.first, 1.0, false);
+  let m = member_of(h, rank - h.first, 1.0, AGE_OWN);
   if (m.ent < 0) { return walking_none(); }
   let st = member_stands(place, h, m, rank - h.first);
   if (!st.ok) { return walking_none(); }
@@ -152,7 +151,7 @@ fn placed_of(sq: vec2i, slot: i32, rank: i32, young: bool) -> Placed {
   let h = herd_of(place);
   p.single = on_its_own(h.adult, herds.corner.w);
   if (h.count < 1 || p.single <= 0.0 || herds.time.w < 0.5) { return p; }
-  p.m = member_of(h, rank - h.first, 1.0, young);
+  p.m = member_of(h, rank - h.first, 1.0, select(AGE_OWN, AGE_YOUNG, young));
   if (p.m.ent < 0) { return p; }
   let st = member_stands(place, h, p.m, rank - h.first);
   p.gait = st.gait;

@@ -385,9 +385,10 @@ from a snapshot has no flows until the page steps a month; its walk shows as dea
 - **The kills.** The core counts the members each eater group took from each prey group (adults or young) of a cell (`TakerKill`); `tape::herds` sends them after the flows. The page draws a scene for each whole member of them: the hunter (a slot that takes prey is drawn as a hunter) stands near the prey for the whole gap, walks to it, the prey runs a short way and is gone at the kill, the hunter eats where it fell, on the page's one clock, in the members' pass. The killed are the ranks that vanish from the prey slot; where the group killed is the young, they are drawn young, as a hunter grips only prey up to its strength times its mass. Not built: hiding in cover and fear; a kill where the prey slot grows in the month; a hunter from outside the square of the prey.
 - **One clock.** The walk between frames reads the page's one clock between frames (`between.ts`), as births do.
 - **Where in the cell.** Each herd goes a way over its home range at real speeds (`web/shaders/lib/herd_way.wgsl`):
-  busy and resting hours, a day's way of its day range, a range that shifts with the seasons. The way is a seeded
-  meander, blind to the ground: it should go to forage it reaches and to liquid, as the core reads them, and rest in
-  cover. The place inside a cell is one function the core and the page both read (5.6). Until that function exists, a
+  busy and resting hours, a day's way of its day range, a range that shifts with the seasons, its stops chosen by the
+  ground the page draws (wet, steep, lush, 125 m cells), round ponds, to a pond's shore once a day. Not yet: the
+  forage the core counts per point (the page reads lushness from the wetness index), cover to rest in (it rests on
+  flat ground), rivers (a channel is not liquid to the herds), water in another square. The place inside a cell is one function the core and the page both read (5.6). Until that function exists, a
   herd that arrived over an edge may stand near the edge it came by.
 - **A count that moves fast.** Large kinds now change cell often (by year 120 in seed 1, about 400,000 members walked);
   their herds should drift, never jump, between monthly frames.

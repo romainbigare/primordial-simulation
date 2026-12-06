@@ -79,6 +79,8 @@ interface Stroke {
    * light (-1: no heat asked): the stroke ends as it lights (`GodTool.settlesLit`), so its ring is full then; and when
    * (ms) the ground first lit under it (0: not yet), as its fire bursts (shaders/brushfire.wgsl: the burst). */
   progress: number; lit: number;
+  /** Its number among the strokes of the page (the bodies of what it killed carry it, `GodPage.slain`). */
+  id: number;
 }
 
 export class God {
@@ -100,6 +102,9 @@ export class God {
    * let go that waits `SHAPE_REST_MS` to settle (`GodTool.rests`), and its timer; and what waits for the world to be
    * settled (`whenSettled`). */
   private ended: Stroke[] = [];
+  /** The strokes begun so far, and the number of the stroke the core can undo (none: -1). */
+  private strokes = 0;
+  private undoId = -1;
   private resting: Stroke | null = null;
   private restTimer = 0;
   private waiters: (() => void)[] = [];
@@ -234,6 +239,7 @@ export class God {
       this.shower.clear();
       // (What a course laid is taken back with the stroke: its last frame goes with it.)
       this.page.course.forget();
+      this.page.undid(this.undoId);
       this.editor()?.undo();
       this.show();
     });
@@ -304,7 +310,7 @@ export class God {
     this.page.picked();
     this.at = [x, y]; this.lastWhy = ''; this.note = '';
     const now = performance.now();
-    const st: Stroke = this.stroke = { tool: t, last: [x, y, now], began: now, now: [x, y], path: [], waved: now, sent: on?.sent ?? 0, held: 0, frame: 0, waiting: on?.waiting ?? false, covered: 0, added: 0, progress: -1, lit: 0 };
+    const st: Stroke = this.stroke = { tool: t, last: [x, y, now], began: now, now: [x, y], path: [], waved: now, sent: on?.sent ?? 0, held: 0, frame: 0, waiting: on?.waiting ?? false, covered: 0, added: 0, progress: -1, lit: 0, id: on?.id ?? ++this.strokes };
     if (t.storm) this.storm.begin();
     if (t.shower) { this.frames(st); this.shower.begin(); }
     else if (t.every) { this.launch(st, now); this.frames(st); }
@@ -429,6 +435,8 @@ export class God {
     const st = this.stroke ?? this.resting;
     if (!st) return;
     st.waiting = true; st.sent++;
+    const sq = this.page.squareM();
+    this.page.struck([m.at[0] * sq, m.at[1] * sq], m.craterM);
     this.editor()?.brush(st.tool.code, [[m.at[0], m.at[1], m.depthM]], m.craterM, settle ? 1 : -1);
   }
 
@@ -480,6 +488,7 @@ export class God {
     const st = this.ended[0] ?? this.resting ?? this.stroke;
     if (!st) return;
     st.waiting = false;
+    if (r.slain?.length) this.page.slain(r.slain, st.id);
     // (A shower's landing says whether it struck liquid, and of a settling what burnt; its flood says nothing.)
     if (st.tool.shower) {
       r.afloat?.forEach(w => this.shower.afloat(w));
@@ -516,7 +525,8 @@ export class God {
     if (st.tool.trails) { this.trail = null; this.page.redraw(); }
     if (r.unplanted) this.lastWhy = st.tool.reason(r.unplanted);
     if (r.unrained) this.lastWhy = st.tool.reason(r.unrained);
-    if (r.undo) this.undoable = true;
+    if (r.slain.length) this.page.slain(r.slain, st.id);
+    if (r.undo) { this.undoable = true; this.undoId = st.id; }
     // (What a stroke did is said only while it is the last: not once another tool is on or another stroke began.)
     const last = st.tool === this.tool && !this.stroke && !this.resting && !this.ended.length;
     if (last && r.filled >= FILLED_LEAST_M2) this.note = FILLED;
