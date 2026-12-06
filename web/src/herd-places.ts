@@ -86,7 +86,8 @@ function homeOf(seed: [number, number], ix: number, iy: number, sp: number, liqu
  * `cellM` m, `slots` slots a square, but those with no dry home (`homeOf`), where `wet` marks the squares that are wet (a byte a
  * square) and `liquid` the depth of the liquid at a point. */
 export function herdsOf(before: TakerCell[] | null, after: Takers, w: number, h: number, slots: number, cellM: number, wet: Uint8Array, liquid: LiquidAt): Herd[] {
-  const table = slotTable(before, after, w, h, slots), sp = cellM / SITES_SIDE, out: Herd[] = [];
+  // (A herd's place does not depend on the month's kills: none are given.)
+  const table = slotTable(before, { ...after, kills: [] }, w, h, slots, 0).table, sp = cellM / SITES_SIDE, out: Herd[] = [];
   for (let sy = 0; sy < h; sy++) {
     for (let sx = 0; sx < w; sx++) {
       for (let slot = 0; slot < slots; slot++) {

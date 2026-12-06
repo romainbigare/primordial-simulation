@@ -476,14 +476,14 @@ farmland and settlements come from the pattern finder, with match badges.
 
 Each thing is drawn from its own numbers: a tree's form from its kind's genes (`web/src/form.ts`), its height from
 the cover's law, its colour from a measured leaf moved by its genes, with randomness seeded by place. Animals are drawn from the takers' field (`tape::herds` posts each cell's slots: mass, count and the genes `REACH`, `KEEP`,
-`COAT`, `ENZYME`). A herd's places are seeded on a lattice and move with world time, never stored; its members are born
+`COAT`, `ENZYME`, `STRENGTH`, with the month's kills). A herd's places are seeded on a lattice and move with world time, never stored; its members are born
 and die at their own moment between two frames. Far away (more than 40 m a pixel, and wherever an animal is under about a pixel long) nothing is drawn; then single
 animals, each a baked sprite of a real animal (`web/textures/bake/animals.cjs`, from CC0 or CC BY 4.0 models,
 `web/textures/SOURCES.md`) seen as the plants are: with the plants' camera and light, in five headings (three mirrored)
 and its poses (standing, grazing, the frames of a walk), standing on its foot in its own short shadow, drawn in the live
 layer (10.9) over the plants' picture, so a crown south of it hides it and it hides the trunk north of it. The animal
-is chosen by the kind's genes and mass alone (`web/src/animal-form.ts`), as a tree's form is; between two animals a kind
-passes animal by animal. Its size is its mass's, its gait is real time (the page clock, between.ts `now`); a model with no walk
+is chosen by the kind's genes and mass alone (`web/src/animal-form.ts`), as a tree's form is: a kind that takes prey (`STRENGTH` over 0) is drawn as an animal that hunts, any other as one that does not; between two animals a kind
+passes animal by animal. A kill the core counts (`TakerKill`: members of a prey group, adults or young, taken by an eater group of a cell in the month) is shown between the two frames: the prey that vanish from the prey slot are the killed (drawn young where the group killed is the young), a hunter of the eater slot stands near each for the gap, walks to it, the prey runs a short way and is gone, the hunter eats where it fell (`web/src/kills.ts`, `web/shaders/walkers.wgsl`); a count is whole (its floor, and one more with the probability of its fraction), and a kill the slots' counts do not show is not drawn. Its size is its mass's, its gait is real time (the page clock, between.ts `now`); a model with no walk
 clip stands where it is and turns slowly. **Planned:** small axonometric
 sprites for made things, one style and angle, tinted by their materials.
 

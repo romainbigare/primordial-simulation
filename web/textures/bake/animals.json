@@ -342,6 +342,16 @@
     "clip": "02_Walk",
     "frames": 3
    }
+  },
+  {
+   "name": "red_fox",
+   "title": "Red Fox Standing Pose Realistic",
+   "author": "s8819296",
+   "licence": "CC BY 4.0",
+   "source": "https://sketchfab.com/3d-models/red-fox-standing-pose-realistic-3278bddb17024f3287aa374cc1e9f6f6",
+   "file": "redfox_still.glb",
+   "length_m": 1.0,
+   "forward": "+x"
   }
  ]
 }

@@ -134,7 +134,7 @@ export class HerdMarks {
   private ground: GroundTiles | null = null;
   private liquidSeen = -1;
   private retiling = 0;
-  private after: Takers = { cells: [], flows: [] };
+  private after: Takers = { cells: [], flows: [], kills: [] };
   private before: TakerCell[] | null = null;
   private icons = Object.assign(new Image(), { src: 'animal-icons.png' });
   /** Each animal's shape in one colour, cut from the icons' sheet, by animal and colour. */
@@ -148,8 +148,8 @@ export class HerdMarks {
    * live map shown).
    * Answers the cells' takers when they are new, else null. */
   set(w: World | null, takers: Uint8Array | null, wet: Uint8Array, ground: GroundTiles | null): TakerCell[] | null {
-    if (!w || !takers || !w.meta.herds) { this.world = null; this.source = null; this.herds = []; this.after = { cells: [], flows: [] }; this.ground = null; return null; }
-    if (w !== this.world) { this.world = w; this.source = null; this.after = { cells: [], flows: [] }; }
+    if (!w || !takers || !w.meta.herds) { this.world = null; this.source = null; this.herds = []; this.after = { cells: [], flows: [], kills: [] }; this.ground = null; return null; }
+    if (w !== this.world) { this.world = w; this.source = null; this.after = { cells: [], flows: [], kills: [] }; }
     this.wet = wet;
     this.ground = ground;
     if (takers === this.source) return null;

@@ -23,7 +23,7 @@ mod thirst;
 pub mod way;
 
 pub use body::{field_activity, shell, tissue, BAND, WORK_T};
-pub use land::{land, TakerFlow};
+pub use land::{land, TakerFlow, TakerKill};
 pub use month::step;
 pub use place::place;
 pub use sense::{sense, Sense};
