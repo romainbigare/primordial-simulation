@@ -1553,9 +1553,11 @@ by area (`contract::land`): those on the samples dry when the course began.
 - **Its height** (`fauna::stand`): a member stands at its shoulder `stand` m^`stand_exp` m (limb length of mammals goes
   as M^0.40, Kilbourne and Hoffman 2013); liquid deeper floats its trunk, and it no longer stands. The young are
   members of their own mass: smaller, so caught by shallower liquid, and slower.
-- **It flees** (`fauna::run`): it starts to run when the liquid first stands on its sample, at its top speed `run`
-  m^`run_exp` (1 − exp(−`run_tire` m^`run_tire_exp`)) (Hirt and others 2017: the largest take too long to speed up, so
-  top speed peaks near 100 kg), over the samples toward ground the liquid never stands deeper on than it stands in.
+- **It flees** (`fauna::flee`): it starts to run when the liquid first stands on its sample, at its maximal aerobic
+  speed `flee` m^`flee_exp` (Garland 1983: the fastest it runs on the oxygen it takes in, from Taylor and others 1981
+  and 1982), the speed a body holds over a flight of hundreds of metres, over the samples toward ground the liquid
+  never stands deeper on than it stands in. A sprint is about twice as fast (Garland 1983) but short, and how long it
+  lasts is not known here by a law of mass, so no flight sprints.
   It is caught where the liquid rises over its height on a sample before it has crossed it. The latest it can leave
   each sample and still get away is a search back from the safe ground (a shortest path): from sample x over a step
   of d m to y, L(x) = max over y of min(T(x) − d / 2v, L(y) − d / v), T(x) when the liquid rose over its height on x.
@@ -1573,6 +1575,10 @@ by area (`contract::land`): those on the samples dry when the course began.
   time, `rng::Purpose::Flood`): their body matter and store go to the cell's remains, their heat (their share of the
   slot's, by heat capacity) to its ground (`life::book`); a slot left with none is emptied (`month::tidy`). For a shell,
   `Counters::taker_floods` holds what the last flood did to each group: exposed, got away, swam, drowned.
+- **Its limits.** A member has no place inside its cell but its share of the land, and no shelter under the ground: none
+  is caught in a burrow. It begins its flight when the liquid first wets its own ground, not when it sees or hears
+  the flood come. It does not sprint, and it does not tire while it runs or floats: so a slow flood drowns almost no
+  member that floats, and a small one runs off a deluge's valley floor as surely as a large one.
 
 ## 3c. Flames in the remains on the ground
 `core/src/flame/`. Once a month after life's month and before the seeds land (`flame::month`), the remains on a land

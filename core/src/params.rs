@@ -230,14 +230,9 @@ pub struct Physics {
     /// A taker's height at its shoulder, m per kg^`stand_exp` of its living mass, and that power: the depth it stands in
     pub stand: f64,
     pub stand_exp: f64,
-    /// A taker's top running speed, m/s per kg^`run_exp` of its living mass, and that power, before its time to speed up
-    /// cuts it (`run_tire`)
-    pub run: f64,
-    pub run_exp: f64,
-    /// The time a taker of 1 kg has to reach its top speed over the time it would need, and the power of its living mass,
-    /// kg, that ratio goes as (the hump of the top speeds)
-    pub run_tire: f64,
-    pub run_tire_exp: f64,
+    /// A taker's maximal aerobic speed, m/s per kg^`flee_exp` of its living mass, and that power: the speed it holds in flight
+    pub flee: f64,
+    pub flee_exp: f64,
     /// Work a taker of `move_ref` kg spends walking a m per kg of its living mass, J/(kg m), the reference mass, kg, and
     /// the power of its mass over the reference that the work per kg and m goes as
     pub c_move: f64,
@@ -443,10 +438,8 @@ impl Default for Physics {
             walk_froude: 0.25,
             stand: 0.13,
             stand_exp: 0.4,
-            run: 7.08,
-            run_exp: 0.26,
-            run_tire: 22.0,
-            run_tire_exp: -0.6,
+            flee: 3.06,
+            flee_exp: 0.15,
             c_move: 3.0,
             move_ref: 30.0,
             move_exp: -0.32,
@@ -560,7 +553,7 @@ impl Config {
         // A stem bears the lesser of its breaking and its rooting moment (`cover::bears`): neither may be below 0.
         require(p.uproot >= 0.0 && p.uproot.is_finite(), || format!("uproot ({}) must not be below 0", p.uproot))?;
         // A taker's height and speeds are powers of its mass: the inverse of its height (`fauna::standing`) divides by them.
-        require(p.stand > 0.0 && p.stand_exp > 0.0 && p.run > 0.0 && p.run_tire > 0.0 && [p.stand, p.stand_exp, p.run, p.run_exp, p.run_tire, p.run_tire_exp].iter().all(|v| v.is_finite()), || format!("stand ({}), stand_exp ({}), run ({}) and run_tire ({}) must be above 0, run_exp ({}) and run_tire_exp ({}) finite", p.stand, p.stand_exp, p.run, p.run_tire, p.run_exp, p.run_tire_exp))?;
+        require(p.stand > 0.0 && p.stand_exp > 0.0 && p.flee > 0.0 && [p.stand, p.stand_exp, p.flee, p.flee_exp].iter().all(|v| v.is_finite()), || format!("stand ({}), stand_exp ({}) and flee ({}) must be above 0, flee_exp ({}) finite", p.stand, p.stand_exp, p.flee, p.flee_exp))?;
         require(p.c_ecto > 0.0 && p.c_ecto <= 1.0, || format!("c_ecto ({}) must be above 0 and at most 1", p.c_ecto))?;
         require(p.c_field >= 0.0 && p.c_field.is_finite() && p.field_exp.is_finite(), || format!("c_field ({}) must not be below 0, c_field and field_exp ({}) finite", p.c_field, p.field_exp))?;
         require(p.c_kill >= 0.0 && p.c_kill.is_finite() && p.kill_exp_taker.is_finite() && p.kill_exp_prey.is_finite(), || format!("c_kill ({}) must not be below 0, c_kill and its powers ({}, {}) finite", p.c_kill, p.kill_exp_taker, p.kill_exp_prey))?;

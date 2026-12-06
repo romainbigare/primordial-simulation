@@ -1,5 +1,5 @@
 //! The takers a flood catches (laws.md 3b, "A flood"): a member stands in liquid as deep as its shoulder (`stand`), runs
-//! from a rising flood at its top speed (`run`) and swims no faster than the wave its body makes lets it (`swim`). The
+//! from a rising flood at the speed it can hold (`flee`) and swims no faster than the wave its body makes lets it (`swim`). The
 //! flood's edit finds, from its course, the share of a cell's land where members of a given height were caught by
 //! liquid deeper than they stand in and where it ran faster than they swim (`Caught`); here the members of each group
 //! die by those shares, with their matter and their heat booked to the cell's ground (`drown`).
@@ -22,11 +22,12 @@ pub fn standing(ph: &crate::Physics, depth: f64) -> f64 {
     (depth / ph.stand).powf(1.0 / ph.stand_exp)
 }
 
-/// The top running speed of a taker of living mass `m` kg, m/s: `run` m^`run_exp` (1 − exp(−`run_tire` m^`run_tire_exp`)).
-/// Top speed would grow as a power of mass, but a body has a short time to reach it, its quick energy (Hirt and others
-/// 2017): the largest take too long to speed up and run slower than the middle sizes.
-pub fn run(ph: &crate::Physics, m: f64) -> f64 {
-    ph.run * m.powf(ph.run_exp) * -(-ph.run_tire * m.powf(ph.run_tire_exp)).exp_m1()
+/// The speed a taker of living mass `m` kg holds in flight, m/s: its maximal aerobic speed, `flee` m^`flee_exp`, the
+/// fastest it runs on the gas it breathes in (Garland 1983, from the most a body breathes in and the cost of running of
+/// Taylor and others 1981 and 1982). A sprint is about twice as fast but lasts a short while, and that while is not known here by a
+/// law of mass: a flight over hundreds of metres runs at the speed a body can hold.
+pub fn flee(ph: &crate::Physics, m: f64) -> f64 {
+    ph.flee * m.powf(ph.flee_exp)
 }
 
 /// The fastest a taker of living mass `m` kg swims at the surface on gravity `g` m/s², m/s: its hull speed √(g L / 2π),

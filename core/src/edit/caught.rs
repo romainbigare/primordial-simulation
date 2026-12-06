@@ -3,7 +3,7 @@
 //! the land of each cell where members of that height were caught, got away or drowned (`fauna::Caught`); the takers'
 //! side kills them (`fauna::drown`).
 //!
-//! A member stands on its sample until the liquid first stands on it, then runs at its top speed (`fauna::run`) over
+//! A member stands on its sample until the liquid first stands on it, then runs at the speed it can hold (`fauna::flee`) over
 //! the samples toward ground the liquid never stands deeper on than it stands in. It is caught where the liquid rises over
 //! its height on a sample before it has crossed it. The latest it can leave each sample and still get away, L, follows
 //! from the safe ground back over the samples (a search of the latest leaving, as a shortest path): a safe sample has
@@ -69,7 +69,7 @@ impl World {
     fn caught_at(&self, c: &Course, (risen, cells): (&[Risen], &[usize]), r: usize) -> BTreeMap<usize, Caught> {
         let (ph, depth) = (&self.cfg.phys, rung(r));
         let m = crate::fauna::standing(ph, depth);
-        let latest = latest(c, risen, r, crate::fauna::run(ph, m), self.map.length(SAMPLE_DEPTH));
+        let latest = latest(c, risen, r, crate::fauna::flee(ph, m), self.map.length(SAMPLE_DEPTH));
         let swims = crate::fauna::swim(ph, self.cfg.gravity, m);
         let mut by: BTreeMap<usize, Caught> = BTreeMap::new();
         for (q, s) in risen.iter().enumerate().filter(|(_, s)| !s.over[r].is_nan() && s.start <= WET_LEAST_M) {

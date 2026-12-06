@@ -24,7 +24,7 @@ mod thirst;
 pub mod way;
 
 pub use body::{field_activity, length, shell, tissue, BAND, WORK_T};
-pub use flight::{drown, run, stand, standing, swim, Caught, TakerFlood};
+pub use flight::{drown, flee, stand, standing, swim, Caught, TakerFlood};
 pub use land::{land, TakerFlow, TakerKill};
 pub use month::step;
 pub use place::place;
