@@ -1,7 +1,8 @@
 // What the debug log (debug.ts) watches on its own while it records: the page's pace each second (its frames, the time
-// its thread and the GPU spend, the world's worker, the memory, the ground's tiles), and the moments it flags by
+// its thread and the GPU spend, the world's worker, the memory, the ground's tiles and its detail), and the moments it flags by
 // itself: the screen that stops drawing, the world that stops stepping while it plays, an error, a lost GPU.
 import { spent } from './cost';
+import { detailSent } from './detail';
 import type { DebugPage } from './debug';
 
 /** A sample of the page's pace is taken this often, ms. */
@@ -103,11 +104,12 @@ export class DebugWatch {
     }
     this.watchWorld(now);
     const s = this.page.stats(), gpuN = spent('gpu n'), heap = (performance as Performance & { memory?: { usedJSHeapSize: number } }).memory?.usedJSHeapSize;
-    const tiles = this.page.tiles(), round = (v: number, d = 1) => Math.round(v * 10 ** d) / 10 ** d;
+    const tiles = this.page.tiles(), round = (v: number, d = 1) => Math.round(v * 10 ** d) / 10 ** d, [sent, layers, side] = detailSent();
     this.log('perf', {
       fps: this.frames, slow_frames: this.slow, worst_frame_ms: Math.round(this.worst), timer_late_ms: Math.round(late),
       long_tasks_ms: Math.round(this.longTasks),
       page_draw_ms: round(spent('draw')), page_world_frames_ms: round(spent('world frames')), page_tiles_ms: round(spent('tiles')),
+      page_detail_ms: round(spent('detail')), page_programs_ms: round(spent('programs')), detail_sent: [sent, layers], detail_side: side,
       gpu_ms_per_frame: gpuN > 0 ? round(spent('gpu') / gpuN) : null,
       ...(s ? { world_months_per_s: round(s.pace), world_month_ms: round(s.monthMs), worker_busy_pct: Math.round(100 * s.busy), world_mb: round(s.memory / 2 ** 20) } : {}),
       tiles_worker_ms: round(spent('tile ms')), tiles_kept: tiles?.kept ?? null, tiles_to_come: tiles?.toCome ?? null,

@@ -1,6 +1,7 @@
 // The debug log: a record of a session of play to send for review. The Debug button starts it; it then becomes Stop,
 // with a Flag button beside it. The log holds the world (to make it again), what the player does (taps, keys, the
-// view's moves and zooms, the tools), the page's pace each second, and the moments flagged: by the player (a note and
+// view's moves and zooms, the tools), the page's pace each second, what the page loads and makes as it goes (trace.ts:
+// the ground's detail, the GPU's programs), and the moments flagged: by the player (a note and
 // a picture of the map) and by the page itself (debug-watch.ts: a freeze, an error). Stop ends it at once and hands
 // the browser a zip to keep (debug-report.ts: what is in it).
 import type { Meta } from './data';
@@ -12,6 +13,7 @@ import { shotOf } from './debug-shot';
 import { DebugWatch } from './debug-watch';
 import { debugZip, type Recording } from './debug-report';
 import { saveFile } from './save-file';
+import { traceTo } from './trace';
 
 /** The page's build: the git commit it was built from (build.mjs). */
 declare const PAGE_BUILD: string;
@@ -153,6 +155,7 @@ export class DebugLog {
     this.event('state', this.state());
     this.snapshot('start');
     this.watch.start();
+    traceTo((k, d) => this.event(k, d));
     this.ticker = window.setInterval(() => this.showButtons(), 1000);
     this.showButtons();
   }
@@ -164,7 +167,7 @@ export class DebugLog {
     this.event('state', this.state());
     this.event('end', { ended: new Date().toISOString() });
     this.rec = null;
-    this.watch.stop(); clearInterval(this.ticker); clearTimeout(this.viewTimer);
+    this.watch.stop(); traceTo(null); clearInterval(this.ticker); clearTimeout(this.viewTimer);
     this.noteBox.hidden = true;
     this.showButtons();
     await Promise.race([Promise.allSettled(r.pending), new Promise(done => setTimeout(done, STOP_WAIT_MS))]);
