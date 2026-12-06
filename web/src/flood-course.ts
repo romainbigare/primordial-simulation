@@ -109,7 +109,7 @@ export class FloodCourse {
     link.join(spec, joined => {
       if (joined || id !== this.id) return;
       this.finish();
-      this.begin(pace, performance.now(), (l, answer) => l.begin(spec, answer));
+      this.begin(pace, now, (l, answer) => l.begin(spec, answer));
     });
   }
 
