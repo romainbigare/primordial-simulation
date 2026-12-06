@@ -164,8 +164,8 @@ export class Live {
   /** The core's course of a flood (wasm/src/course.rs), for `FloodCourse`: begin one at the brush's place or from the
    * stroke's rain, join a wave to the one under way, advance it to a course time and lay it on the world. */
   readonly course: CourseLink = {
-    begin: (s, answer) => { this.courses.began.push(answer); this.worker.postMessage({ cmd: 'course', op: 'begin', ...courseAsk(s) }); },
-    join: (s, answer) => { this.courses.began.push(answer); this.worker.postMessage({ cmd: 'course', op: 'join', ...courseAsk(s) }); },
+    begin: (s, answer) => { this.courses.began.push(answer); this.worker.postMessage({ cmd: 'course', op: 'begin', ...courseAsk(s), time: 0 }); },
+    join: (s, time, answer) => { this.courses.began.push(answer); this.worker.postMessage({ cmd: 'course', op: 'join', ...courseAsk(s), time }); },
     rain: answer => { this.courses.began.push(answer); this.worker.postMessage({ cmd: 'courseRain' }); },
     advance: (until, answer) => { this.courses.frames.push(answer); this.worker.postMessage({ cmd: 'courseAdvance', until }); },
     end: answer => { this.courses.ended.push(answer); this.worker.postMessage({ cmd: 'courseEnd' }); },

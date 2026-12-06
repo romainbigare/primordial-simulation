@@ -23,9 +23,10 @@ export interface WaveSpec { waves: Wave[] }
 export type WaveShape =
   | { kind: 'front'; radiusM: number; run: RunUp }
   | { kind: 'ring'; at: [number, number]; reachM: number; radiusM: number; landAt?: (at: [number, number]) => boolean };
-/** Where a wave comes ashore: the place (squares), the breadth of the wave there (m) and its height (m: the core's, no
- * higher than the liquid it rises from holds). */
-export interface Shore { at: [number, number]; radiusM: number; heightM: number }
+/** Where a wave comes ashore: the place (squares), the breadth of the wave there (m), its height (m: the core's, no
+ * higher than the liquid it rises from holds) and when (the page's clock, ms: its launch and its roll-in, not when the
+ * page looked). */
+export interface Shore { at: [number, number]; radiusM: number; heightM: number; ms: number }
 
 /** A front starts this many radii out at sea. */
 const START_RADII = 3;
@@ -57,7 +58,7 @@ const RING_WAYS = 16;
 interface Launched {
   t0: number; at: [number, number]; from: [number, number]; radiusM: number; startM: number; heightM: number; rumbled: boolean;
   asked: boolean; answered: boolean;
-  ashore: { ms: number; shore: Shore; done: boolean }[]; onShore?: (shore: Shore) => void;
+  ashore: { ms: number; shore: Omit<Shore, 'ms'>; done: boolean }[]; onShore?: (shore: Shore) => void;
 }
 
 /**
@@ -106,11 +107,14 @@ export class WaveRun {
   /** Whether a wave has yet to come ashore (its `onShore` is still to be called). */
   comingAshore(): boolean { return this.launched.some(l => l.ashore.some(a => !a.done) || (l.asked && !l.answered)); }
 
+  /** When the next wave to come ashore does (ms; Infinity: none is to come). */
+  nextAshore(): number { return Math.min(...this.launched.flatMap(l => l.ashore.filter(a => !a.done).map(a => a.ms))); }
+
   /** Whether a wave is still under way at `now` (ms). Each wave due ashore by then comes ashore first, however late the
    * page asks (a slow frame never drops one); a wave waits for the core's answer before it is let go. */
   live(now: number): boolean {
     for (const l of this.launched) {
-      for (const a of l.ashore) if (!a.done && now >= a.ms && (l.answered || !l.asked)) { a.done = true; l.onShore?.({ ...a.shore, heightM: l.heightM }); }
+      for (const a of l.ashore) if (!a.done && now >= a.ms && (l.answered || !l.asked)) { a.done = true; l.onShore?.({ ...a.shore, heightM: l.heightM, ms: a.ms }); }
     }
     this.launched = this.launched.filter(l => (now - l.t0) / 1000 < this.travel + AFTER_S || (l.asked && !l.answered));
     return this.launched.length > 0;

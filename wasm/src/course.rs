@@ -128,16 +128,18 @@ pub extern "C" fn course_begin(x: f64, y: f64, radius: f64, amount: f64, tool: u
 }
 
 /// The flood of the brush tool `tool` (as `course_begin`) at (x, y), squares, of radius `radius` m and amount `amount`,
-/// joined to the course under way at its time now (`World::join_course`): a wave that comes while the waves before it
-/// still run rises over the liquid they move. Its edit is told with the course's when it ends (`course_end`), in the
+/// joined to the course under way at its time `time`, s (`World::join_course`; the course run there first, where it has
+/// not passed it: the page fixes the time by the stroke, so the same stroke floods the same): a wave that comes while
+/// the waves before it still run rises over the liquid they move. Its edit is told with the course's when it ends (`course_end`), in the
 /// same stroke. Returns 1 where it joined, 0 where no course is under way or has ended, there is no such flood (no
 /// liquid to come from, no land to fall on, another tool), or a surge rises from a pond the course already runs over:
 /// the page then begins a course of its own (`course_begin`).
 #[no_mangle]
-pub extern "C" fn course_join(x: f64, y: f64, radius: f64, amount: f64, tool: u32) -> u32 {
+pub extern "C" fn course_join(x: f64, y: f64, radius: f64, amount: f64, tool: u32, time: f64) -> u32 {
     let Some(e) = flood_edit(x, y, radius, amount, tool) else { return 0 };
     with(|l| {
         let Some(mut c) = l.course.take() else { return 0 };
+        c.advance(&l.world, time);
         let joined = l.world.join_course(&mut c, &e);
         l.course = Some(c);
         joined as u32

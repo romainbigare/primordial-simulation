@@ -157,6 +157,8 @@ export class God {
     this.menu = new GodMenu(page.holdBox, page.panel, classes, this.holdButton, { pick: t => this.pick(t), undo: () => this.undo(), close: () => page.close(), size: m => this.sized(m) });
     // (A flood's course laid, or none begun: the stroke that waited for it settles. A wave whose water ran nowhere: the tool
     // says so; a storm's settling says where its rain fell.)
+    // (The course runs no further than the next wave to come ashore: one launched, or the next a held stroke launches.)
+    page.course.pending = () => { const st = this.stroke, n = Math.min(this.waves?.nextAshore() ?? Infinity, this.splashes?.nextAshore() ?? Infinity, st?.tool.every ? st.waved + 2 * st.tool.every : Infinity); return Number.isFinite(n) ? n : null; };
     page.course.onDone = changed => {
       const t = this.resting?.tool ?? this.stroke?.tool;
       if (!changed && t && !t.storm) this.lastWhy = t.reason(UNCHANGED);
@@ -305,7 +307,7 @@ export class God {
     const st: Stroke = this.stroke = { tool: t, last: [x, y, now], began: now, now: [x, y], path: [], waved: now, sent: on?.sent ?? 0, held: 0, frame: 0, waiting: on?.waiting ?? false, covered: 0, added: 0, progress: -1, lit: 0 };
     if (t.storm) this.storm.begin();
     if (t.shower) { this.frames(st); this.shower.begin(); }
-    else if (t.every) { this.launch(st); this.frames(st); }
+    else if (t.every) { this.launch(st, now); this.frames(st); }
     else if (t.rate && t.tapS === undefined) st.held = window.setTimeout(() => { if (this.stroke !== st) return; this.frames(st); this.paint(st); }, HOLD_MS);
     else if (t.rate) this.frames(st);
     else { this.paint(st); if (!t.amount) this.frames(st); }
@@ -327,13 +329,14 @@ export class God {
     const aim = this.page.aim();
     if (aim) { this.follow(st, aim); this.at = aim; }
     if (st.tool.shower) return;
-    if (st.tool.every) { if (!st.waiting && performance.now() - st.waved >= st.tool.every) { st.waved = performance.now(); this.launch(st); } }
+    // (A wave each `every` ms of the stroke, at that time whenever the page looks: the same stroke, the same waves.)
+    if (st.tool.every) { while (!st.waiting && performance.now() - st.waved >= st.tool.every) this.launch(st, st.waved += st.tool.every); }
     else if (st.tool.rate) { if (!st.waiting) this.paint(st); } else this.moved(st);
   }
 
   /** A wave of stroke `st`'s tool launched from the sea toward the coast nearest where its brush is now, as the core's
-   * run-up names it (`Editor.runUp`); where the sea lies beyond the wave's reach, none, and the tool says so. */
-  private launch(st: Stroke): void {
+   * run-up names it (`Editor.runUp`), at `now` (ms); where the sea lies beyond the wave's reach, none, and the tool says so. */
+  private launch(st: Stroke, now: number): void {
     const t = st.tool, height = t.amount?.() ?? 0;
     if (!t.every) return;
     this.editor()?.runUp(st.now[0], st.now[1], this.radius, height, t.code, run => {
@@ -344,7 +347,7 @@ export class God {
         // (The surge is painted where the wave comes ashore; the wave runs up as far as the core says it will.)
         // (The flood begins where the wave comes ashore: the course of the surge the run-up was asked of.)
         const at: [number, number] = [...st.now], radiusM = this.radius;
-        this.waves.launch(performance.now(), { kind: 'front', radiusM, run }, height, this.page.squareM(), () => this.flood(st, { at, radiusM, amountM: height, tool: t.code }));
+        this.waves.launch(now, { kind: 'front', radiusM, run }, height, this.page.squareM(), s => this.flood(st, { at, radiusM, amountM: height, tool: t.code }, s.ms));
       }
       this.page.redraw();
     });
@@ -447,7 +450,7 @@ export class God {
     };
     for (let k = 0; k < SPLASH_RINGS; k++) {
       const ring = { kind: 'ring' as const, at: m.at, reachM: reach, radiusM: SPLASH_WAVE_SHARE * reach, landAt: (p: [number, number]) => this.page.landAt(p) };
-      this.splashes.launch(now + k * SPLASH_RING_MS, ring, height, this.page.squareM(), k === 0 && st?.tool.surge !== undefined ? s => this.flood(st, { at: s.at, radiusM: s.radiusM, amountM: s.heightM, tool: st.tool.surge! }) : undefined, runUp);
+      this.splashes.launch(now + k * SPLASH_RING_MS, ring, height, this.page.squareM(), k === 0 && st?.tool.surge !== undefined ? s => this.flood(st, { at: s.at, radiusM: s.radiusM, amountM: s.heightM, tool: st.tool.surge! }, s.ms) : undefined, runUp);
     }
     this.page.redraw();
   }
@@ -455,10 +458,10 @@ export class God {
   /** A wave of stroke `st` came ashore (of a shower, its body's whole shore within the radius of the strike: the surge
    * of its tool, `GodTool.surge`, the core's `Act::Surge` of `Source::Ring`): the core's course of its flood begins (or
    * the wave joins the one under way), over the world as it stands, while the stroke is held or rests; the flood is laid
-   * once it has played out (flood-course.ts `finish`). */
-  private flood(st: Stroke, f: { at: [number, number]; radiusM: number; amountM: number; tool: number }): void {
+   * once it has played out (flood-course.ts `finish`); `ms`: when it came ashore. */
+  private flood(st: Stroke, f: { at: [number, number]; radiusM: number; amountM: number; tool: number }, ms: number): void {
     if (this.stroke !== st && this.resting !== st) return;
-    this.page.course.start(f, SURGE_PACE, performance.now());
+    this.page.course.start(f, SURGE_PACE, ms);
     this.page.redraw();
   }
 
