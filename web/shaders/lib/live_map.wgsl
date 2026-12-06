@@ -156,6 +156,10 @@ fn wrack_colour(at: vec2f, e: f32) -> vec3f {
 const LAID_MUD = 0.9; const LAID_MARK = vec2f(0.0, 0.1);
 // Wet mud a flood left shines where it is wet (the mark's share from `LAID_SHEEN.x` to `.y`, so it dries as the mark fades): a
 // cool sky sheen (linear light) in glossy patches `SHEEN_PATCH_M` m across, each a few of its own sizes.
+// Fresh mud is soaked through, `LAID_WET` of the way, so its film and the puddles in its hollows show (colour.wgsl `puddles`); the
+// ripple marks along the way its water ran off are `MUD_RIPPLE_M` m across the way, `MUD_RIPPLE_LONG` times as long, and
+// vary its light by `MUD_RIPPLE`.
+const LAID_WET = 0.95; const MUD_RIPPLE_M = 0.3; const MUD_RIPPLE_LONG = 3.5; const MUD_RIPPLE = 0.2;
 const LAID_SHEEN = vec2f(0.55, 0.95); const SHEEN_RGB = vec3f(0.045, 0.05, 0.055); const SHEEN_PATCH_M = 1.6;
 const SHEET_WET_M = 0.3; const SHEET_WET_DARK = vec3f(0.5, 0.55, 0.68);
 
@@ -214,14 +218,16 @@ fn land_spots(at: vec2f, e: f32) -> Spots {
   if (p.depth > 0.0) { p.load = plume_streaks(plume_at(at)); }
   // A surge's sheet is the land's own flood, not the sea's: thick with the mud it scoured (`FLOOD_LOAD_G`), and carries
   // it as load. (The silt its backwash carried out into the open liquid is the live layer's: moving_flood.wgsl.)
-  let left = flood_at(at);
+  // (The mark's edge, a smooth curve of the samples' reach, wanders by metres as the flood's waterline does.)
+  var left = flood_at(at);
+  if (left.w > 0.0 && left.w < 1.0) { left = flood_at(at + flood_warp(at, e)); }
   let mark = left.w;
   // (Liquid that stands where a flood stood is turbid with its mud for weeks: `LAID_MUD` of the way to the sheet's own.)
   p.mud = max(sheet_mud(st.flood, max(st.depth, st.flood)), LAID_MUD * ease(LAID_MARK.x, LAID_MARK.y, mark));
   p.sea = surface.w * (1.0 - p.mud);
   p.over = st.over * (1.0 - p.mud);
   p.load = max(p.load, FLOOD_LOAD_G * p.mud);
-  p.wet = st.wet;
+  p.wet = max(st.wet, LAID_WET * ease(LAID_SHEEN.x, LAID_SHEEN.y, mark));
   p.filled = st.filled;
   p.t = st.t;
   // The cells' snow placed where the ground holds it (`snow_at`); on standing liquid, the cells' share.
@@ -241,6 +247,10 @@ fn land_spots(at: vec2f, e: f32) -> Spots {
   if (st.depth <= 0.0 && mark > LAID_SHEEN.x) {
     let glossy = ease(-0.1, 0.5, noise(at / SHEEN_PATCH_M, NOISE_K + 164).x + 0.5 * noise(at / (0.23 * SHEEN_PATCH_M), NOISE_K + 165).x * shows_at(0.23 * SHEEN_PATCH_M, e));
     p.ground += SHEEN_RGB * glossy * ease(LAID_SHEEN.x, LAID_SHEEN.y, mark);
+    if (shows_at(MUD_RIPPLE_M, e) > 0.0) {
+      let marks = drawn_noise(flood_ways(at), vec2f(MUD_RIPPLE_LONG * MUD_RIPPLE_M, MUD_RIPPLE_M), vec2f(0.0), 250);
+      p.ground *= 1.0 + MUD_RIPPLE * shows_at(MUD_RIPPLE_M, e) * ease(LAID_SHEEN.x, LAID_SHEEN.y, mark) * marks;
+    }
   }
   if (wrack > 0.0 && st.depth <= 0.0) { p.ground = mix(p.ground, wrack_colour(at, e), wrack_cover(wrack, at, e)); }
   // In the Earth view a thin soil shows the colour of the bed it is broken from (a residual soil, worldgen::terrain):
