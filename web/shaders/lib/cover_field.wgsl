@@ -211,9 +211,10 @@ const TUSSOCK_M = 0.8; const TUSSOCK_LIT = 0.6; const TUSSOCK_STREAM = 270; cons
 // the tussocks and the bare ground about it), and none past `SPECK_MOST_M`: a sward or a stand never reads as one
 // even wash at the middle zooms.
 const SPECK_LEAST_PX = 3.0; const TUSSOCK_FAR_LIT = 0.25;
-// Far away (`LOW_LAYER`) such specks of a few pixels lay `LOW_SPECKS` of the low plants' share in them, the rest evenly:
-// all in them, plants and bare ground in whole pixels side by side read as a grid of squares, and a stand's edge
-// against them as a staircase.
+// Such specks of a few pixels, from the sward's (`sward`) to the low plants' far away (`LOW_LAYER`), lay `LOW_SPECKS` of
+// the share in them, the rest evenly, and all of it from `TUSSOCK_NEAR_PX.y` pixels across: all in them, plants and bare
+// ground in whole pixels side by side read as dust, or as a grid of squares, and a stand's edge against them as a
+// staircase.
 const LOW_SPECKS = 0.5;
 const TUFT_TONE = 0.15; const SWATH = 0.18; const SWATH_M = 3.0; const SWARD_STANDS_NEAR = 0.5;
 // A sward whose red over its green passes from `STRAW_HUE.x` to `.y` is straw: its grass is drawn dry.
@@ -687,7 +688,7 @@ fn sward(at: vec2f, e: f32, b: Beneath, f: vec4f, canopy: f32, hold: f32, lc: Cl
   let tussocks_far = 1.0 - ease(TUSSOCK_NEAR_PX.x * e, TUSSOCK_NEAR_PX.y * e, tussock_w);
   if (tussock_w < SPECK_MOST_M && tussocks_far > 0.0) {
     let tussocks = specks(at, tussock_w, s, e, TUSSOCK_STREAM);
-    s = mix(s, tussocks.on, tussocks_far);
+    s = mix(s, tussocks.on, mix(LOW_SPECKS, 1.0, ease(SPECK_LEAST_PX, TUSSOCK_NEAR_PX.y, tussock_w / e)) * tussocks_far);
     tone *= mix(1.0, tussocks.tone, tussocks_far * mix(TUSSOCK_LIT, TUSSOCK_FAR_LIT, ease(TUSSOCK_M, 2.0 * TUSSOCK_M, tussock_w)));
   }
   if (tufts > 0.0) {
