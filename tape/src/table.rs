@@ -72,7 +72,8 @@ impl Table {
     /// where its body spills (its liquid stands at its pass: all that comes in runs through), or where it lies no
     /// higher than that way (the liquid runs down into a hollow it does not fill, a crater's or a pit's, and pools at
     /// its foot; it climbs to no pass): a river runs on along a dry floor, and to the shore drawn, which lies up to a
-    /// few samples from the samples' own. Under a body's liquid no channel runs.
+    /// few samples from the samples' own. Under a body's liquid no channel runs. None carries more than its tiles draw it
+    /// carrying (`held_flow`).
     pub fn discharge(&self, w: &World) -> Vec<f32> {
         let per_m3: Vec<f64> = (0..w.mesh.cells().n()).map(|i| w.liquid_in(i, |k| w.g(k, i)).map_or(0.0, |l| l.1)).collect();
         let per = |k: usize| per_m3[self.cell[k] as usize];
@@ -89,6 +90,8 @@ impl Table {
                 out[k] = out[k].max(out[s.main[k] as usize]);
             }
         }
+        let exp = w.cfg.phys.channel_width_exp;
+        out.iter_mut().enumerate().for_each(|(k, q)| *q = q.min(crate::held_flow(s.up[k], exp) as f32));
         out
     }
 

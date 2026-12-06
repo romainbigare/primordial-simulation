@@ -7,9 +7,11 @@
 // there, its current and the time since it came give its look (lib/flood_flow.wgsl `moving_water`). Over the map's own
 // liquid (a sea, a lake, a river) it is the silt the course's backwash has carried into it so far (lib/flood_ways.wgsl
 // `silt_share`), and once the course is laid the silt the floods carried out (`Counters::silt`, the same samples): the
-// one drawer of a flood's silt, which the map does not draw. Inside a channel's water it draws nothing: the
-// map draws that water, its channel swollen by the course (web/src/land.ts `layChannels`), so the water in a channel has
-// one drawer while the course runs and once it is laid; this layer adds the water over the banks. The trees of the slow picture hide it where they
+// one drawer of a flood's silt, which the map does not draw. Where the liquid over the banks is a thin running sheet (no
+// deeper than `land.soil.w`, the core's `FLOODED_LEAST_M`), it draws nothing inside a channel's water: the map draws that
+// water, its channel swollen by the sheet it gathers (web/src/land.ts `layChannels`); deeper, the channel lies under the
+// flood and the flood covers it. So one of the two always draws a channel's water, while the course runs and once it is
+// laid. The trees of the slow picture hide it where they
 // stand in front (lib/trees_read.wgsl) and shade it; the crowns of the cover's field hide it too, as far as they stand out
 // of it. Colours are the screen's shares, 0..1, premultiplied.
 
@@ -28,9 +30,10 @@ const SILT_FAR_RGB = vec3f(0.12, 0.13, 0.065); const SILT_DARK = vec2f(0.35, 1.0
   let s = course_surface(at + flood_warp(at, e));
   if (s.held <= 0.0 && s.silt <= 0.0) { return vec4f(0.0); }
   let g = ground_at(at, true);
-  // How much of the point is the map's channel's water (rock.wgsl `channel_at`), its edge over a pixel.
+  // How much of the point is the map's channel's water (rock.wgsl `channel_at`), its edge over a pixel, where the flood
+  // runs thin enough over the banks to leave the channel seen.
   let ch = channel_at(g, discharge_at(g, at));
-  let in_channel = select(0.0, 1.0 - smoothstep(ch.water - e, ch.water + e, abs(g.sd - ch.middle)), ch.water > 0.0);
+  let in_channel = select(0.0, 1.0 - smoothstep(ch.water - e, ch.water + e, abs(g.sd - ch.middle)), ch.water > 0.0 && s.depth <= land.soil.w);
   if (in_channel >= 1.0) { return vec4f(0.0); }
   var rgb = vec3f(0.0);
   var a = 0.0;

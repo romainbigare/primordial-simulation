@@ -344,7 +344,7 @@ pub extern "C" fn meta() -> *const u8 {
             "tiles": {"size": tape::TILE, "gutter": tape::GUTTER, "depths": [depths.start(), depths.end()], "step_most": tape::STEP_MOST, "along_wrap": tape::ALONG_WRAP_M, "row": tape::ROW, "kind_row": tape::KIND_ROW, "place_row": tape::PLACE_ROW, "dead_row": tape::DEAD_ROW, "walls": walls},
             "herds": {"cell_words": tape::CELL_WORDS, "slot_words": tape::SLOT_WORDS, "flow_words": tape::FLOW_WORDS, "kill_words": tape::KILL_WORDS, "slots": pcore::fauna::FS},
             "samples": {"across": s.across, "down": s.down, "depth": pcore::space::terrain::SAMPLE_DEPTH},
-            "laws": {"soil_m": ph.soil_m, "wet_depth": ph.wet_depth, "rooted_from": ph.rooted_from, "channel_width": ph.channel_width, "channel_width_exp": ph.channel_width_exp, "channel_depth": ph.channel_depth, "channel_depth_exp": ph.channel_depth_exp, "line": tape::TYPICAL_RUNOFF * tape::SHOW_M, "line_law": [tape::LINE_PX, tape::LINE_GROW, tape::LINE_MOST], "flood": tape::FLOOD, "station": tape::STATION_EXP},
+            "laws": {"soil_m": ph.soil_m, "wet_depth": ph.wet_depth, "rooted_from": ph.rooted_from, "channel_width": ph.channel_width, "channel_width_exp": ph.channel_width_exp, "channel_depth": ph.channel_depth, "channel_depth_exp": ph.channel_depth_exp, "line": tape::TYPICAL_RUNOFF * tape::SHOW_M, "line_law": [tape::LINE_PX, tape::LINE_GROW, tape::LINE_MOST], "flood": tape::FLOOD, "station": tape::STATION_EXP, "film": pcore::edit::FLOODED_LEAST_M},
             "frames": [], "series": {}, "series_units": {}, "events": [], "months": [],
         })
     });
@@ -409,12 +409,25 @@ pub extern "C" fn plumes() -> *const u8 {
 /// 2. Each terrain sample whose channel a flood swells (`flow::flood_channels`): the sample (u32), then that channel's
 ///    width and depth (f32, m; `Physics::channel` of the year's discharge and what the liquid the floods left standing
 ///    drains through it, `flow::sheet_runs`: right after a flood what its course's last frame drew, `course_advance`),
-///    wider and deeper than the channel the page
-///    draws from `discharge`. The mud its liquid carries is `discharge`'s load (g/m³).
+///    wider and deeper than the channel the page draws from `discharge`; its width no more than the page's tiles hold
+///    its line for (`swollen_bytes`, `tape::held_flow`). The mud its liquid carries is `discharge`'s load (g/m³).
 /// 3. Each sample of the open liquid a flood's backwash ran into since the last month's pass (`Counters::silt`), by the
 ///    samples' order: the sample (u32), then the liquid it brought there (f32, m³): where the silt it carried out is.
 ///
 /// All are empty where no sheet stands, no storm runs and no silt is out.
+/// Of each channel `swollen` of the terrain's samples of `w` (`flow::swollen`): its sample, then its width and depth as
+/// the page draws them, after their count.
+fn swollen_bytes(w: &World, swollen: &[(u32, pcore::flow::Channel)], b: &mut Vec<u8>) {
+    let s = w.terrain_samples();
+    let ph = &w.cfg.phys;
+    b.extend((swollen.len() as u32).to_le_bytes());
+    for &(k, c) in swollen {
+        // (No wider than the channel the page's tiles hold its line for: `tape::held_flow`.)
+        let width = c.width.min(ph.channel(tape::FLOOD * tape::held_flow(s.up[k as usize], ph.channel_width_exp)).width);
+        b.extend(k.to_le_bytes().into_iter().chain((width as f32).to_le_bytes()).chain((c.depth as f32).to_le_bytes()));
+    }
+}
+
 #[no_mangle]
 pub extern "C" fn flood() -> *const u8 {
     let bytes = with(|l| {
@@ -427,10 +440,7 @@ pub extern "C" fn flood() -> *const u8 {
         for &(k, [end, deepest, wrack]) in reached {
             b.extend(k.to_le_bytes().into_iter().chain(end.to_le_bytes()).chain(deepest.to_le_bytes()).chain(wrack.to_le_bytes()));
         }
-        b.extend((swollen.len() as u32).to_le_bytes());
-        for (k, c) in swollen {
-            b.extend(k.to_le_bytes().into_iter().chain((c.width as f32).to_le_bytes()).chain((c.depth as f32).to_le_bytes()));
-        }
+        swollen_bytes(w, &swollen, &mut b);
         b.extend((silt.len() as u32).to_le_bytes());
         for &(k, m3) in silt {
             b.extend(k.to_le_bytes().into_iter().chain(m3.to_le_bytes()));

@@ -18,7 +18,7 @@ use std::collections::BTreeMap;
 const DROWN_LEAST: f64 = 0.01;
 /// A land sample a flood stood on no deeper than this, m, was wetted by its thin running sheet, not flooded: the depth
 /// of a sheet flow off a slope in a heavy storm (Emmett 1978: some cm), under the head that drowns, scours or lays.
-pub(super) const FLOODED_LEAST_M: f64 = 0.1;
+pub const FLOODED_LEAST_M: f64 = 0.1;
 /// Halvings of the gap the level of a hollow filling is found by (`fill_level`): far finer than a mm.
 const FILL_HALVINGS: usize = 48;
 
@@ -103,7 +103,7 @@ impl World {
         true
     }
 
-    /// The streams `ended` a course left running as it ended (each a sample and what ran out of it then, m³/s: its last
+    /// The streams `ended` a course left running as it ended (each a sample and its stream then, m³/s, `Field::through`: its last
     /// frame's flow, `Frame::channel`) kept for the page (`Counters::streams`), at the time now; where an earlier
     /// course's stream still runs (`flow::streams_now`), the larger. So the channels a shell draws right after the
     /// laying are those the course drew last, and they fall back from there.
