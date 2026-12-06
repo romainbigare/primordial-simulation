@@ -477,11 +477,18 @@ farmland and settlements come from the pattern finder, with match badges.
 Each thing is drawn from its own numbers: a tree's form from its kind's genes (`web/src/form.ts`), its height from
 the cover's law, its colour from a measured leaf moved by its genes, with randomness seeded by place. Animals are drawn from the takers' field (`tape::herds` posts each cell's slots: mass, count and the genes `REACH`, `KEEP`,
 `COAT`, `ENZYME`, `STRENGTH`, `ROAM` and its walking speed, with the month's kills). A herd's home is seeded on a lattice of its square, never
-stored. It goes a way over its home range (radius 10^`ROAM`, at most half a square) that is a pure function of its seed and two clocks
-(`web/shaders/lib/herd_way.wgsl`, `web/src/herd-way.ts`): on the world's time the ground it uses shifts with the seasons and over years;
-on the page's real clock it is busy an hour and rests an hour, and each busy hour it walks a share of its day range at its walking
-speed, then grazes on, so a day's way adds to its day range (456 m (M / 1 kg)^0.25, three and a half times that for a hunter: Garland
-1983). Its members follow it, each a body length later on its way than the one before. The members are born
+stored. It goes a way over its home range (radius 10^`ROAM`, at most half a square) that is a pure function of its seed, two clocks
+and the ground of its square (`web/shaders/lib/herd_way.wgsl`, `web/src/herd-way.ts`, the same on the GPU and the CPU): on the world's
+time the ground it uses shifts with the seasons and over years; on the page's real clock it is busy an hour and rests an hour, and each
+busy hour it walks to a stop at its walking speed, then grazes on to where it rests, so a day's way adds to its day range (456 m
+(M / 1 kg)^0.25, three and a half times that for a hunter: Garland 1983). Each stop is the best of a few places about a meander
+through the range by the ground the page draws (`web/src/herd-ground.ts`, `web/shaders/lib/herd_ground.wgsl`: a grid of 125 m cells
+a square, read from the ground's tiles, wet, steep and lush): a grazer keeps to lush flat ground, a browser goes up the lush slopes, a
+herd rests on the flattest; its way goes round ponds. Once a day it walks to the pond's shore nearest the ground it uses and stays
+there through the bout and its rest, lined up along the water and facing it, so its members drink. A hunter chooses its stops about
+where its prey herd stood. The herd is loose (`web/shaders/lib/herd_flock.wgsl`): each member keeps a place for minutes and walks to
+another nearby; as the herd walks it draws in to a column a few abreast, the first in front, each after it the later on its way, a few
+straggling behind; it spreads again once it stops; each heading swings a little about its way. The members are born
 and die at their own moment between two frames. Far away (more than 40 m a pixel, and wherever an animal is under about a pixel long) nothing is drawn; then single
 animals, each a baked sprite of a real animal (`web/textures/bake/animals.cjs`, from CC0 or CC BY 4.0 models,
 `web/textures/SOURCES.md`) seen as the plants are: with the plants' camera and light, in five headings (three mirrored)

@@ -14,7 +14,7 @@ const wgsl = name => {
 };
 const walkers = readFileSync(new URL('../shaders/members.wgsl', import.meta.url), 'utf8');
 const walkersConst = name => +walkers.match(new RegExp(`^const ${name} = (\\d+);`, 'm'))[1];
-const herds = new Function('ANIMALS', `${['data', 'fields', 'earth', 'between', 'animal-form', 'kills', 'herd-way', 'herds'].map(plain).join('\n')}\nreturn { WINDOW, SLOTS, SLOT_TEXELS, SITES_SIDE, WALKERS_MOST, KILLS_MOST, HERDS_LISTED, assignKills, WALKER_SQUARE_BITS, WALKER_SLOT_BITS, edgeCode, readTakers, slotTable, windowOf };`)(ANIMALS);
+const herds = new Function('ANIMALS', `${['data', 'fields', 'earth', 'between', 'animal-form', 'kills', 'herd-ground', 'herd-way', 'herds'].map(plain).join('\n')}\nreturn { WINDOW, SLOTS, SLOT_TEXELS, SITES_SIDE, WALKERS_MOST, KILLS_MOST, HERDS_LISTED, assignKills, WALKER_SQUARE_BITS, WALKER_SLOT_BITS, edgeCode, readTakers, slotTable, windowOf };`)(ANIMALS);
 
 test('the squares, slots and texels of the table are the shader\'s', () => {
   assert.equal(herds.WINDOW, wgsl('WINDOW'));

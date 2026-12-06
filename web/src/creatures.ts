@@ -18,6 +18,7 @@ import type { Land } from './land';
 import { HERDS_LISTED, KILLS_MOST, KILL_WORDS_DRAWN, MEMBERS_LISTED, SITES_SIDE, SLOTS, SLOT_TEXELS, SlotTable, TakerCell, Takers, WALKERS_MOST, WINDOW, readTakers, slotTable, windowOf } from './herds';
 import { Herd, herdAt, herdsOf } from './herd-places';
 import { clockOf } from './herd-way';
+import { GRID, HerdGrounds, SHORES, herdGroundsOf } from './herd-ground';
 import { baked, lengthOf } from './animal-form';
 
 /** Animals are drawn where a pixel of the screen takes no more than this many metres: farther, none shows (a herd's
@@ -41,9 +42,13 @@ const KILL_VEC4S = 1 + KILLS_MOST * KILL_WORDS_DRAWN / 4;
 /** The herds' uniforms (lib/herd_marks.wgsl `Roams`): the real clock, the herds and members listed, each slot's ways, then the
  * herds' words and their first instances. */
 const ROAM_HEAD_VEC4S = 2, ROAM_SLOT_VEC4S = WINDOW * WINDOW * SLOTS, ROAM_VEC4S = ROAM_HEAD_VEC4S + ROAM_SLOT_VEC4S + HERDS_LISTED / 2;
-/** Mirrors of herd_marks.wgsl: how far behind its herd's way each member goes, and how far an animal's shadow reaches from its
- * foot, in body lengths. */
-const FOLLOW_LENGTHS = 1.0, SHADOW_REACH = 2.4;
+/** The ground herds go their ways over (lib/herd_ground.wgsl `Grounds`): each square's cells, a byte each, then its shore places. */
+const GROUND_CELL_BYTES = WINDOW * WINDOW * GRID * GRID, GROUND_VEC4S = GROUND_CELL_BYTES / 16 + WINDOW * WINDOW * SHORES;
+/** Mirrors of lib/herd_flock.wgsl: the lengths from one member to the next as a herd walks and the most more of them, the
+ * most body lengths a straggler walks farther back, how far a line along a shore stretches a herd's places, and how far an
+ * animal's shadow reaches from its foot, in body lengths. A member stands within its herd's radius of its place, and walks
+ * to new places within as far again (`SHUFFLE_REACH`). */
+const FOLLOW_LENGTHS = 1.3, FOLLOW_VARY = 0.6, STRAGGLE_MOST = 14, SHORE_STRETCH = 1.6, SHADOW_REACH = 2.4;
 const UNIFORM_VEC4S = HEAD_VEC4S + WINDOW * WINDOW * SLOTS * SLOT_TEXELS;
 
 /** The animals over the live map: what it reads (`set`), drawn by the GPU at every frame. */
@@ -124,7 +129,8 @@ export class Creatures implements LiveLayer {
     const near = windowOf(this.table!, m.w, m.h, m.herds!.slots, span[0], span[2], span[1] - span[0] + 1, span[3] - span[2] + 1);
     new Float32Array(u.buffer, 16 * HEAD_VEC4S).set(near.slots);
     const view = [west, north, east, south].map(v => v * m.cell_m) as [number, number, number, number];
-    const list = this.listed(span, view, years, moment.ms, m.cell_m, SINGLE_FROM_PX * mpp / seen);
+    const grounds = herdGroundsOf(this.land!.tiles, m.w, m.cell_m);
+    const list = this.listed(span, view, years, moment.ms, m.cell_m, SINGLE_FROM_PX * mpp / seen, grounds);
     const roams = new ArrayBuffer(16 * ROAM_VEC4S), clock = clockOf(moment.ms);
     new Float32Array(roams).set(clock, 0);
     new Uint32Array(roams).set([list.refs.length, list.members], 4);
@@ -136,25 +142,34 @@ export class Creatures implements LiveLayer {
     const kills = new Uniforms(KILL_VEC4S);
     new Uint32Array(kills.buffer).set([near.count, near.killCount], 0);
     new Uint32Array(kills.buffer, 16).set(near.kills);
+    const ground = new ArrayBuffer(16 * GROUND_VEC4S), cells = new Uint8Array(ground, 0, GROUND_CELL_BYTES), shores = new Float32Array(ground, GROUND_CELL_BYTES);
+    for (let k = 0; k < WINDOW * WINDOW; k++) {
+      const sx = span[0] + (k % WINDOW), sy = span[2] + Math.floor(k / WINDOW);
+      if (sx > span[1] || sy > span[3] || sx >= m.w || sy >= m.h) continue;
+      const g = grounds.of(sx, sy);
+      cells.set(g.cells, k * GRID * GRID);
+      shores.set(g.shores, k * 4 * SHORES);
+    }
     this.shows = true;
     // (Their programs are made in their turn; the frames go on meanwhile, and they draw once they are.)
     const missing = notMade(gpu, ['members']);
     f.waiting.push(...missing);
     if (missing.length) return;
     this.rect = [x0, y0, x1 - x0, y1 - y0];
-    this.binds = { ...laws, ...f.depth, 3: u.buffer, 4: walkers.buffer, 5: kills.buffer, 6: roams, 20: detail, 21: 'tile' };
+    this.binds = { ...laws, ...f.depth, 3: u.buffer, 4: walkers.buffer, 5: kills.buffer, 6: roams, 7: ground, 20: detail, 21: 'tile' };
     this.instances = list.members + near.count + 2 * near.killCount;
   }
 
   /** The herds the draw lists, from the north (their middles at the world's time `years` and the real time `ms`): of the squares
    * `span` (west, east, north, south), those whose animals are drawn (`least` m long at least) and stand within the rectangle
    * `view` (m from the map's corner: west, north, east, south) or reach it, as many as `HERDS_LISTED` and `MEMBERS_LISTED` hold;
-   * each herd's word (its square of the window, slot and rank) and its first instance, and all their members. */
-  private listed(span: number[], view: [number, number, number, number], years: number, ms: number, cellM: number, least: number): { refs: number[]; starts: number[]; members: number } {
+   * each herd's word (its square of the window, slot and rank) and its first instance, and all their members; over the ground
+   * `grounds` holds. */
+  private listed(span: number[], view: [number, number, number, number], years: number, ms: number, cellM: number, least: number, grounds: HerdGrounds): { refs: number[]; starts: number[]; members: number } {
     const near: { d: Herd; y: number }[] = [];
     for (const d of this.herds) {
       if (d.sx < span[0] || d.sx > span[1] || d.sy < span[2] || d.sy > span[3] || d.length < least) continue;
-      const [x, y] = herdAt(d, years, ms, cellM), reach = d.radius + (FOLLOW_LENGTHS * d.drawn + SHADOW_REACH) * d.length;
+      const [x, y] = herdAt(d, years, ms, cellM, grounds), reach = SHORE_STRETCH * 2 * d.radius + (FOLLOW_LENGTHS * (1 + FOLLOW_VARY) * d.drawn + STRAGGLE_MOST + SHADOW_REACH) * d.length;
       if (x + reach < view[0] || x - reach > view[2] || y + reach < view[1] || y - reach > view[3]) continue;
       near.push({ d, y });
     }

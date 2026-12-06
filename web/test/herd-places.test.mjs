@@ -1,14 +1,13 @@
-// Where the page marks herds (web/src/herd-places.ts, web/src/herd-way.ts) is where the GPU draws them
-// (web/shaders/lib/herd_marks.wgsl, lib/herd_way.wgsl), and a herd goes its way as an animal does. Run after `npx tsc -p .`
-// (`npm run build` deletes the compiled modules): `node --test test/herd-places.test.mjs`.
+// Where the page marks herds (web/src/herd-places.ts) is where the GPU draws them (web/shaders/lib/herd_marks.wgsl). Run
+// after `npx tsc -p .` (`npm run build` deletes the compiled modules): `node --test test/herd-places.test.mjs`.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { plain, ANIMALS } from './kit.mjs';
 
-const code = ['data', 'fields', 'earth', 'between', 'animal-form', 'kills', 'herd-way', 'herds', 'herd-places'].map(plain).join('\n');
-const { siteOf, herdsOf, herdAt, lowbias, unit, wayAt, wayNumbers, SITES_SIDE } = new Function('ANIMALS', `${code}\nreturn { siteOf, herdsOf, herdAt, lowbias, unit, wayAt, wayNumbers, SITES_SIDE };`)(ANIMALS);
-const SLOTS = 8, DAY_S = 86400;
+const code = ['data', 'fields', 'earth', 'between', 'animal-form', 'kills', 'herd-ground', 'herd-way', 'herds', 'herd-places'].map(plain).join('\n');
+const { siteOf, herdsOf, herdAt, lowbias, unit, SITES_SIDE } = new Function('ANIMALS', `${code}\nreturn { siteOf, herdsOf, herdAt, lowbias, unit, SITES_SIDE };`)(ANIMALS);
+const SLOTS = 8;
 // Ground with no liquid on it, and no tile at all (the page's `liquidAt` answers null where it holds no tile).
 const dry = () => 0, untiled = () => null;
 
@@ -45,24 +44,10 @@ test('every member stands in some herd, and a herd keeps to its square', () => {
   assert.ok(herdsOf(null, { cells: [cell], flows: [] }, 8, 8, SLOTS, cellM, wet, untiled).every(d => d.sx === 2));
   for (const d of herds) {
     for (const [years, ms] of [[0, 0], [0.3, 5e6], [7.9, 9e8]]) {
-      const [x, y] = herdAt(d, years, ms, cellM);
+      const [x, y] = herdAt(d, years, ms, cellM, null);
       assert.ok(x >= d.sx * cellM && x <= (d.sx + 1) * cellM && y >= d.sy * cellM && y <= (d.sy + 1) * cellM);
     }
   }
-});
-
-test('a herd walks at its walking speed, and its ways over a day add to its day range', () => {
-  const n = wayNumbers(60, 2.89, 0.97, false, 2000), seed = [12345, 3], home = [1000, 1000];
-  let walked = 0, fastest = 0, [last] = [wayAt(seed, home, 2000, n, 10, 3, 0)];
-  const step = 2;
-  for (let s = step; s <= DAY_S; s += step) {
-    const now = wayAt(seed, home, 2000, n, 10, 3, s), d = Math.hypot(now.at[0] - last.at[0], now.at[1] - last.at[1]);
-    walked += d; fastest = Math.max(fastest, d / step); last = now;
-  }
-  // The meander's speed swings about its mean (lib/herd_way.wgsl `WAY_RATE`), so a day's way and the fastest step are near,
-  // not at, the day range and the walking speed.
-  assert.ok(walked > 0.6 * n.dayM && walked < 1.6 * n.dayM, `a day's way of ${walked.toFixed(0)} m for a day range of ${n.dayM.toFixed(0)} m`);
-  assert.ok(fastest > 0.5 * n.speed && fastest < 2 * n.speed, `at most ${fastest.toFixed(2)} m/s for a walk of ${n.speed} m/s`);
 });
 
 // herd_marks.wgsl `herd_home`: a herd's home is the first of `HOME_TRIES` tries in its site cell that is dry (the liquid over

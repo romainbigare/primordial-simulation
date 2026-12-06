@@ -14,6 +14,7 @@ import { World } from './data';
 import { TakerCell, Takers, readTakers } from './herds';
 import { GroundTiles } from './ground';
 import { Herd, herdAt, herdsOf } from './herd-places';
+import { HerdGrounds, herdGroundsOf } from './herd-ground';
 
 /** The side of a cell of the icons' sheet (textures/animal-icons.png, written by textures/bake/icons.py), texels. */
 const ICON_SIDE = 96;
@@ -193,7 +194,10 @@ export class HerdMarks {
   years(): number { return this.world ? between.now().worldS / (this.world.meta.days_per_year * DAY_S) : 0; }
 
   /** Where herd `d`'s middle stands now, m from the map's corner (the page's clocks, as the animals are drawn by). */
-  at(d: Herd): [number, number] { return herdAt(d, this.years(), between.live().ms, this.world!.meta.cell_m); }
+  at(d: Herd): [number, number] { return herdAt(d, this.years(), between.live().ms, this.world!.meta.cell_m, this.grounds()); }
+
+  /** The ground the herds go their ways over (herd-ground.ts; none without tiles: flat dry ground, as the GPU draws it). */
+  private grounds(): HerdGrounds | null { return this.ground && this.world ? herdGroundsOf(this.ground, this.world.meta.w, this.world.meta.cell_m) : null; }
 
   /** Draw the marks on `ctx` (css px) over a map whose corner is at (ox, oy) and whose square takes `s` css px, in a view
    * `W` x `H` css px; true while they move (a pulse), so the map draws again at the next frame. */
@@ -214,7 +218,7 @@ export class HerdMarks {
     if (!this.badges) return false;
     const [level, settling] = this.levelOf(s), lay = this.laidOut(level, cellM);
     const pulse = (performance.now() / 1000 / PULSE_S) % 1;
-    const ringed = lay.ringed.map(d => ({ d, at: toScreen(herdAt(d, years, ms, cellM)) })).filter(({ d, at }) => seen(at[0], at[1], Math.max(d.radius / mpp, RING_FROM_PX) + MARGIN_PX));
+    const ringed = lay.ringed.map(d => ({ d, at: toScreen(herdAt(d, years, ms, cellM, this.grounds())) })).filter(({ d, at }) => seen(at[0], at[1], Math.max(d.radius / mpp, RING_FROM_PX) + MARGIN_PX));
     for (const { d, at } of ringed) this.ring(ctx, d, at, d.radius / mpp, pulse);
     const badges = lay.badges.map(g => ({ ...g, x: ox + g.x * s, y: oy + g.y * s })).filter(g => seen(g.x, g.y, MARGIN_PX)).slice(0, BADGES_MOST);
     [...badges].sort((p, q) => q.members - p.members).slice(0, COUNTED_MOST).forEach(g => { g.counted = true; });
@@ -267,7 +271,7 @@ export class HerdMarks {
     const n = Math.ceil(this.months / 12 / TRAIL_STEP_YEARS);
     ctx.fillStyle = colourOf(d.animal);
     for (let k = n; k >= 1; k--) {
-      const [x, y] = toScreen(herdAt(d, years - k * TRAIL_STEP_YEARS, ms, cellM));
+      const [x, y] = toScreen(herdAt(d, years - k * TRAIL_STEP_YEARS, ms, cellM, this.grounds()));
       ctx.globalAlpha = 0.85 * (1 - k / (n + 1)) * this.fade(d.animal);
       ctx.beginPath(); ctx.arc(x, y, TRAIL_DOT_PX, 0, 2 * Math.PI); ctx.fill();
     }

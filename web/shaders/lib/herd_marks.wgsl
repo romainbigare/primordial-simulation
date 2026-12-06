@@ -7,11 +7,11 @@
 // herds of a fixed size (one rank after another fills a herd, so a population that grows or shrinks leaves the others where
 // they are), each herd with its home at its own site, a place on a lattice of sites `sites` to a square's side (a pure
 // function of the square, the slot and the herd: a lattice walked by a stride, so its homes spread evenly and never share a
-// site). From its home a herd goes its way over its home range (lib/herd_way.wgsl `way_at`): the ground it uses shifts with
-// the world's time, and on the page's real time it walks to new ground, grazes on and rests, at real speeds. Its members
-// follow it, the farther back in the herd the later on its way, each about its own place in the herd, and a member whose
-// animal has a walk baked also walks about that place (`wander_walk`); each faces where it goes and takes steps as far as it
-// goes (`Gait`: what a member does, for the pose drawn). A member is born or dies at its own moment between two frames
+// site). From its home a herd goes its way over its home range and the ground of its square (lib/herd_way.wgsl `way_at`):
+// the ground it uses shifts with the world's time, and on the page's real time it walks to new ground, grazes on, drinks
+// and rests, at real speeds. Its members follow it, each about a place of its own that changes (lib/herd_flock.wgsl
+// `member_stands`); each faces where it goes and takes steps as far as it goes (`Gait`: what a member does, for the pose
+// drawn). A member is born or dies at its own moment between two frames
 // (`member_alive`), as the share of the gap says, and a young member grows to an adult's length as the share of young
 // falls. Points are in metres, from the corner of the site cell the draw's corner lies in, so a place far from the map's
 // corner keeps its fine detail.
@@ -57,7 +57,9 @@ struct Roams {
   // The herds listed (x) and their members (y).
   head: vec4u,
   // Each slot of the window's squares, in the order of `Herds.slots`: the radius of its home range, m, the walking speed of
-  // an adult, m/s, and the day range of a mammal of its mass, m (lib/herd_way.wgsl `way_at`).
+  // an adult, m/s, the day range of a mammal of its mass, m (lib/herd_way.wgsl `Roam`), and what it feeds on: a plant-eater's
+  // share of browse (0..1), or, below 0, a hunter's prey (the table's row of the slot it follows, plus 1, negated; web/src/
+  // herds.ts `slotTable`).
   slots: array<vec4f, WINDOW * WINDOW * SLOTS>,
   // The herds listed, from the north (their middles at this moment), four to a vector: each its square of the window, slot
   // and rank (`square | slot << 5 | rank << 8`), and the first instance of its members.
@@ -66,25 +68,22 @@ struct Roams {
 }
 @group(0) @binding(6) var<uniform> roams: Roams;
 
-// The numbers of the ways of slot `x` of square `sq` (`Roams.slots`): its range's radius, m, its walking speed, m/s, and
-// its day range, m (none outside the window).
-fn roam_of(sq: vec2i, x: i32) -> vec3f {
+// The square of the window that square `sq` is, counted row by row (-1: none).
+fn window_square(sq: vec2i) -> i32 {
   let w = sq - herds.window.xy;
-  if (any(w < vec2i(0)) || any(w >= vec2i(WINDOW))) { return vec3f(0.0); }
-  return roams.slots[(w.y * WINDOW + w.x) * SLOTS + x].xyz;
+  if (any(w < vec2i(0)) || any(w >= vec2i(WINDOW))) { return -1; }
+  return w.y * WINDOW + w.x;
 }
 
-// The lengths between neighbours in a herd, how far a member walks from its place in it, and how far behind its herd's way
-// each member after the first goes, in body lengths (a herd on the move strings out).
+// The numbers of the ways of slot `x` of square `sq` (`Roams.slots`; none outside the window).
+fn roam_of(sq: vec2i, x: i32) -> vec4f {
+  let sw = window_square(sq);
+  if (sw < 0) { return vec4f(0.0); }
+  return roams.slots[sw * SLOTS + x];
+}
+
+// The lengths between neighbours in a herd.
 const HERD_SPACING = 2.5;
-const MEMBER_REACH = 0.8;
-const FOLLOW_LENGTHS = 1.0;
-// The ground a walking animal covers in one cycle of its walk's frames, in body lengths (a walk's stride is about as long
-// as the animal; Alexander 1976).
-const STRIDE = 0.9;
-// The way it faces is where it goes, drawn to the way its herd faces by this speed, body lengths a second: so at a rest it
-// keeps facing along its herd's way, and nothing spins as a slow walk turns.
-const FACING_PULL = 0.05;
 // An animal's home is tried this many times in its site cell, and a herd's with no dry home is not there.
 const HOME_TRIES = 3;
 // A herd's home lies this far from its site cell's middle at most, in site cells.
@@ -294,39 +293,6 @@ fn member_of(h: Herd, j: i32, alive: f32, young: bool) -> Member {
   m.own = h.spread * sqrt(f32(j) + 0.5) * vec2f(cos(angle), sin(angle)) + (vec2f(unit(seed_m, 5), unit(seed_m, 6)) - 0.5) * 0.5 * h.spread;
   m.walker = animal_walk(ent) > 0;
   return m;
-}
-
-// The walk of member `m` about its place, at the page's real time.
-fn member_walk(m: Member) -> WanderWalk { return wander_walk(m.seed, herds.time.z, MEMBER_REACH * m.len, STRIDE * m.len); }
-
-// What a member does and how it goes, the signal the pose drawn follows (`member_cell`): how fast it goes over the ground,
-// m/s, and that over its kind's walking speed (`pace`, 1 at its walk); the strides it has taken (cycles); the unit vector it
-// faces (east, south); and what its herd does, one of them 1: walks to new ground (`travel`), grazes (`graze`) or rests
-// (`rest`). The herd's way seeks no water; a member at a rest drinks where liquid lies ahead of it (`rest_pose`).
-struct Gait { speed: f32, pace: f32, steps: f32, heading: vec2f, travel: f32, graze: f32, rest: f32 }
-
-// Where member `m` (the `j`th) of herd `h` at `place` stands now, m down the draw: with its walk about its place (`foot`) and
-// without it (`base`), and how it goes (`gait`); `ok` where it stands at all (its herd has a dry home).
-struct Stand { ok: bool, foot: vec2f, base: vec2f, gait: Gait }
-fn member_stands(place: HerdPlace, h: Herd, m: Member, j: i32) -> Stand {
-  var st: Stand;
-  let c = site_of(place);
-  let home = herd_home(c, h.seed);
-  st.ok = home.z > 0.0;
-  let sites = i32(herds.map.y);
-  let sp = herds.map.x / herds.map.y;
-  let roam = roam_of(place.sq, place.slot);
-  // It goes its herd's way the later the farther back in the herd it is.
-  let behind = FOLLOW_LENGTHS * h.adult * f32(j) / max(roam.y, 1e-3);
-  let way = way_at(h.seed, vec2f(c - place.sq * sites) * sp + home.xy, herds.map.x, roam.x, roam.y, roam.z, herds.time.y, roams.clock.x, roams.clock.y - behind);
-  let wander = member_walk(m);
-  st.base = vec2f(place.sq * sites - herds.whole.xy) * sp - herds.corner.xy + way.at + m.own;
-  st.foot = st.base + select(vec2f(0.0), wander.at, m.walker);
-  let vel = way.vel + select(vec2f(0.0), wander.heading * wander.speed, m.walker);
-  let speed = length(vel);
-  let steps = way.along / (STRIDE * m.len) + select(0.0, wander.steps, m.walker);
-  st.gait = Gait(speed, speed / max(roam.y, 1e-3), steps, normalize(vel + FACING_PULL * m.len * way.facing), way.travel, way.graze, way.rest);
-  return st;
 }
 
 // The animal `hit` laid over the pixel `px` of the target (`p` its place down the draw), premultiplied, hidden by the trees in
