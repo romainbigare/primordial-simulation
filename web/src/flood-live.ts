@@ -105,10 +105,13 @@ export class FloodLive implements LiveLayer {
     if (this.drawn) p.draw(this.drawn.program, { rect: this.drawn.rect, binds: this.drawn.binds }, true);
   }
 
-  moving(): number | null { return this.course.active() ? 1000 / FLOOD_FPS : null; }
+  /** It moves while a course runs and while the water a course left stands (its surface drifts by the clock it draws at,
+   * `standingView`). */
+  moving(): number | null { return this.course.active() || this.land?.standing ? 1000 / FLOOD_FPS : null; }
 
-  /** A flood is an event the player set going: it moves where the map is drawn at fewer pixels than the screen's too. */
-  always(): boolean { return true; }
+  /** A course is an event the player set going: it moves where the map is drawn at fewer pixels than the screen's too;
+   * the water it left moves only where the map is drawn at the screen's own pixels, as the map's own water does. */
+  always(): boolean { return this.course.active(); }
 
   beat(): void { this.course.tick(performance.now()); }
 
