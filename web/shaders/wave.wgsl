@@ -69,6 +69,14 @@ const FADE_RADII = vec2f(1.6, 4.5);
 // light through thin water over the rise) from `FAR_SWELL_RADII.x` of a radius behind the front to `.y`.
 const FAR_TROUGH = 0.4; const FAR_TROUGH_RADII = 1.1; const FAR_SWELL_RGB = vec3f(0.035, 0.17, 0.23); const FAR_SWELL = 0.55;
 const FAR_SWELL_RADII = vec2f(0.25, 1.9);
+// Seen from far its face (from the crest to `FAR_FACE_RADII` radii behind it) is `FAR_FACE` darker than the sea, and the foam
+// of its crest is `FAR_CREST_OPEN` of full where it runs over deep water (a swell only breaks as it shoals); behind it thin
+// lines of foam trail, `FAR_LINE_CELLS` radii along and across, a line `FAR_LINE_WIDTH` of its noise across.
+const FAR_FACE = 0.75; const FAR_FACE_RADII = vec2f(0.2, 0.9); const FAR_CREST_OPEN = 0.12;
+const FAR_LINE_CELLS = vec2f(2.2, 0.1); const FAR_LINE_WIDTH = 0.3;
+// The front's large scallops (`RAGGED_RADII`) over the open sea are this share of what they are over the shore's shallows: a swell
+// is a smooth band; and its shadow falls on the land alone, not on the sea ahead of it (from `SHADOW_SEA.x` of the pixel's sea to `.y`).
+const SEA_RAGGED = 0.2; const SHADOW_SEA = vec2f(0.3, 0.7);
 // The wave's height over its width for its light: a wall this many times as high as it is deep, so its face is steep.
 const STEEP = 1.6;
 // The train of swells behind the crest: `TRAIN_SLOPE` the slope of the first, a wave `TRAIN_RADII` radii long, falling
@@ -88,7 +96,7 @@ const SHADOW = 0.6; const MIST = 0.22; const BODY = 0.96;
 const FAR_RADII = vec2f(0.004, 0.02);
 // Seen from far the wave's liquid covers `FAR_BODY` at its densest, fading out behind the crest from `FAR_FADE_RADII.x` to `.y` radii,
 // and its foam is `FAR_FOAM` of the share that it covers.
-const FAR_BODY = 0.5; const FAR_FADE_RADII = vec2f(0.2, 2.5); const FAR_FOAM = 0.9;
+const FAR_BODY = 0.8; const FAR_FADE_RADII = vec2f(0.2, 2.5); const FAR_FOAM = 0.9;
 // The finest wisps of the mist are this many m across, and a fifth of that.
 const WISP_M = 8.0;
 // A drop of the spray shows while it is under `DROP_PX.x` pixels across, and none from `.y`.
@@ -174,9 +182,10 @@ fn place(p: vec2f, at: vec4f, run: vec4f, e: f32) -> Place {
   let n1 = noise(vec2f(b / (RAGGED_SIZE * radius), 0.35 * age), NOISE_K).x;
   let n2 = noise(vec2f(b / (0.1 * radius), 0.9 * age), NOISE_K + 1).x;
   let n3 = noise(vec2f(b / (0.025 * radius), 1.7 * age), NOISE_K + 5).x;
-  let swept = front + BOW_RADII * radius * across * across + RAGGED_RADII * radius * n1;
+  let swept = front + BOW_RADII * radius * across * across + RAGGED_RADII * radius * n1 * mix(1.0, SEA_RAGGED, ease(0.5, 1.0, sea));
   let ends = (1.0 - ease(ENDS.x, ENDS.y, abs(across) + 0.2 * n1 + 0.1 * noise(vec2f(a / (0.3 * radius), b / (0.3 * radius)), NOISE_K + 6).x));
-  let x = (a - swept) / radius - RAGGED_RADII * (0.4 * n2 + 0.12 * n3);
+  // (From far the front is a smooth line: its fine rag is under a pixel.)
+  let x = (a - swept) / radius - RAGGED_RADII * (0.4 * n2 + 0.12 * n3) * (1.0 - ease(FAR_RADII.x, FAR_RADII.y, e / radius));
   if (ends <= 0.0 || x < -SHADOW_RADII - 0.1 || x > FADE_RADII.y) { return out; }
   out.a = a; out.b = b; out.x = x; out.x_body = (a - swept) / radius;
   out.came = start - front; out.front = front; out.broke = broke;
@@ -221,7 +230,10 @@ fn liquid(pl: Place, q: vec2f, way: mat2x2f, e: f32) -> vec4f {
   let ahead = 1.0 - ease(0.5 * CREST_RADII, 1.5 * CREST_RADII, pl.x_body + 0.3 * CREST_RADII * noise(q / (0.08 * radius), NOISE_K + 13).x);
   let streaks = mix(0.85, 0.3 + 1.1 * ease(-0.6, 0.7, noise(vec2f(q.x / (STREAK_CELLS.x * radius), q.y / (STREAK_CELLS.y * radius)), NOISE_K + 31).x), shows_at(STREAK_CELLS.y * radius, e));
   let wake = (WAKE_FRONT * exp(-(pl.x / WAKE_RADII) * (pl.x / WAKE_RADII)) * streaks + trail(q, pl.x, radius, e)) * pl.strength;
-  let amount = clamp(max(0.9 * ahead * pl.strength, wake), 0.0, 0.985);
+  // (From far a swell's crest breaks only over the shore's shallows; its lines of foam trail behind it over the deep.)
+  let crest = 0.9 * ahead * pl.strength * mix(1.0, mix(FAR_CREST_OPEN, 1.0, pl.shallow), far);
+  let thin = far_lines(q, pl.x, radius) * pl.strength * far;
+  let amount = clamp(max(crest, max(wake, thin)), 0.0, 0.985);
   // (From far the foam is a mean share of its colour, not photographs of lace: a lattice of dots from a pixel of each.)
   var f = Foam(amount * FAR_FOAM, 1.0, vec2f(0.0));
   if (far < 1.0) {
@@ -239,6 +251,7 @@ fn liquid(pl: Place, q: vec2f, way: mat2x2f, e: f32) -> vec4f {
   // From far the wave is a long low swell: a soft band, dark at the crest and fading behind it, not a wall.
   let cover_near = BODY * pl.strength * (1.0 - ease(FADE_RADII.x, FADE_RADII.y, pl.x));
   let cover_far = FAR_BODY * pl.strength * (0.3 + 0.7 * height) * (1.0 - ease(FAR_FADE_RADII.x, FAR_FADE_RADII.y, pl.x));
+  rgb *= 1.0 - far * FAR_FACE * pl.strength * ease(0.0, FAR_FACE_RADII.x, pl.x) * (1.0 - ease(FAR_FACE_RADII.x, FAR_FACE_RADII.y, pl.x));
   let band = ease(0.0, FAR_SWELL_RADII.x, pl.x) * (1.0 - ease(FAR_SWELL_RADII.x, FAR_SWELL_RADII.y, pl.x));
   rgb = mix(rgb, FAR_SWELL_RGB, far * FAR_SWELL * band * (1.0 - amount));
   let cover = mix(cover_near, cover_far, far) * ease(0.0, 0.03, pl.x);
@@ -257,6 +270,14 @@ fn trail(q: vec2f, x: f32, radius: f32, e: f32) -> f32 {
   let line = (1.0 - ease(thin, thin + 0.21, min(abs(r1), abs(r2) + 0.1))) * shows_at(LINE_CELLS.y * radius * LINE_SHOW, e);
   let some = ease(-0.5, 0.4, noise(vec2f(bent.x / (1.5 * radius), bent.y / (0.4 * radius)), NOISE_K + 34).x);
   return LINE_SHARE * some * line * exp(-x / LINE_RADII);
+}
+
+// The thin lines of foam a swell drags behind it, seen from far: where one of two noises, long along the way, passes through
+// none, broken along each line and gathered in places, fading `LINE_RADII` radii behind the crest.
+fn far_lines(q: vec2f, x: f32, radius: f32) -> f32 {
+  let r = noise(vec2f(q.x / (FAR_LINE_CELLS.x * radius), q.y / (FAR_LINE_CELLS.y * radius)), NOISE_K + 40).x;
+  let gap = ease(-0.3, 0.5, noise(vec2f(q.x / (0.8 * radius), q.y / (0.3 * radius)), NOISE_K + 41).x);
+  return (1.0 - ease(0.0, FAR_LINE_WIDTH, abs(r))) * gap * exp(-x / LINE_RADII) * ease(0.1, 0.35, x);
 }
 
 // The spray thrown ahead of the crest at `pl`, seen at `e` m a pixel, premultiplied: a mist in billows, and drops. `q`
@@ -306,7 +327,7 @@ fn one_wave(p: vec2f, at: vec4f, run: vec4f, e: f32) -> vec4f {
     let far = ease(FAR_RADII.x, FAR_RADII.y, e / pl.radius);
     let down = select(DRAWDOWN * ease(-DRAWDOWN_RADII, 0.0, pl.x) * pl.shallow * pl.strength * (1.0 - far), 0.0, pl.broke >= 0.0);
     let reach = SHADOW_RADII * (1.0 - (1.0 - FAR_SHADOW) * ease(FAR_E.x, FAR_E.y, e));
-    let shade = SHADOW * (1.0 + 0.4 * pl.shallow) * pl.strength * ease(-reach, 0.0, pl.x) * select(1.0, pl.drained, pl.broke > 0.0);
+    let shade = SHADOW * (1.0 + 0.4 * pl.shallow) * pl.strength * ease(-reach, 0.0, pl.x) * select(1.0, pl.drained, pl.broke > 0.0) * (1.0 - ease(SHADOW_SEA.x, SHADOW_SEA.y, pl.sea));
     let floor_rgb = DRAWDOWN_RGB * (0.6 + 0.4 * clamp(dot(normalize(vec3f(-0.2 * sea_slope(vec2f(pl.a, pl.b), e, mat2x2f(1.0, 0.0, 0.0, 1.0)), 1.0)), LIGHT) / LIGHT.z, 0.0, 1.5));
     let trough = far * FAR_TROUGH * pl.strength * ease(-FAR_TROUGH_RADII, -0.1, pl.x) * ease(0.0, 0.5, pl.sea) * (1.0 - ease(-0.1, 0.0, pl.x));
     out = vec4f(0.0, 0.0, 0.0, max(shade, trough)) + (1.0 - max(shade, trough)) * vec4f(floor_rgb * down, down);
