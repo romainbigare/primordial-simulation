@@ -11,10 +11,11 @@ import { half, unhalf } from './canopy';
 import { groundDetail } from './detail';
 import { DAY_S, between } from './between';
 
-/** The numbers of the laws inside a cell as the core sends them (wasm/src/lib.rs `meta`, `Physics`), the discharge
- * per metre a css pixel takes past which a channel shows as a line, m³/s per m, and that line's law (its css pixels,
- * the power it widens by, the most times: tape/src/ground/channels.rs `LINE_PX`). */
-export interface Laws { soil_m: number; wet_depth: number; rooted_from: number; channel_width: number; channel_width_exp: number; channel_depth: number; channel_depth_exp: number; line: number; line_law: [number, number, number]; flood: number; station: number }
+/** The numbers of the laws inside a cell as the core sends them (wasm/src/lib.rs `meta`, `Physics`), the discharge per
+ * metre a css pixel takes past which a channel shows as a line, m³/s per m, and that line's law (its css pixels, the
+ * power it widens by, the most times: tape/src/ground/channels.rs `LINE_PX`), and the volume of a mol of the key
+ * liquid, m³. */
+export interface Laws { soil_m: number; wet_depth: number; rooted_from: number; channel_width: number; channel_width_exp: number; channel_depth: number; channel_depth_exp: number; line: number; line_law: [number, number, number]; flood: number; station: number; liquid_m3: number }
 /** The terrain's samples: across, down, and their depth. */
 export interface SamplesOf { across: number; down: number; depth: number }
 
@@ -380,6 +381,10 @@ export class Land {
     const saturated = decode(w, 0, 'lambda_sat'), wetShare = decode(w, 0, 'wet_share');
     const twiScale = w.meta.layers[w.index.get('lambda_sat')!];
     const saturatedFrom = (i: number) => (wetShare[i] <= 0 ? twiScale.max : wetShare[i] >= 1 ? twiScale.min : saturated[i]);
+    // The year's rain on each square, m (`World::rain`, mol/m²/s, by the liquid's molar volume): where it is drawn as
+    // a desert's ground (mark.wgsl `desert_share`).
+    const rain = w.index.has('rain') ? decode(w, 0, 'rain') : new Float32Array(n);
+    const rainYearM = this.laws.liquid_m3 * w.meta.days_per_year * DAY_S;
     const shown = look.mode === 'layer' && w.index.has(look.layer) ? plane(w, 0, look.layer) : null;
     this.fade = shown && w.meta.layers[w.index.get(look.layer)!].scale !== 'log' ? 1 : OVER_FADE;
     // (Plane `k` of square `i` starts at 4 (k n + i); the data starts at 0 everywhere.)
@@ -391,6 +396,7 @@ export class Land {
       data[a] = ground[0][i] / 255; data[a + 1] = ground[1][i] / 255; data[a + 2] = ground[2][i] / 255; data[a + 3] = sea[i];
       data[at(4, i)] = landIce[i];
       data[at(4, i) + 1] = rows[1 + row * i + FLOOD_AT];
+      data[at(4, i) + 2] = rain[i] * rainYearM;
       a = at(5, i);
       data[a] = shown ? shown[i] / 255 : 0; data[a + 1] = organic[i]; data[a + 2] = landT[i]; data[a + 3] = landZ[i];
       a = at(6, i);

@@ -632,6 +632,19 @@ fn sea_share(at: vec2f) -> f32 {
   return share;
 }
 
+// Succulent lands are dry and open: cacti and succulent shrublands stand where less than about 250 to 500 mm of rain
+// falls a year (Whittaker 1975, the deserts and semi-deserts), and their woody plants close little of the ground. The
+// ground at `at` (m from the map's corner) is so much a desert as its year's rain (the table's `LAND_ICE` plane, m,
+// blended over the four squares about it) falls under `DESERT_RAIN_M`, m, and the share of it the trees' crowns cover
+// (the cover field's `STANDS`, blended alike) under `DESERT_CROWNS`: a plant's own draw against it makes a band, not a line.
+const DESERT_RAIN_M = vec2f(0.25, 0.5);
+const DESERT_CROWNS = vec2f(0.1, 0.3);
+fn desert_share(at: vec2f) -> f32 {
+  let rain = blended(LAND_ICE, corners(at / land.map.x)).z;
+  let crowns = min(field_tap(at / (land.map.x * land.map.yz), STANDS).a, 1.0);
+  return (1.0 - smoothstep(DESERT_RAIN_M.x, DESERT_RAIN_M.y, rain)) * (1.0 - smoothstep(DESERT_CROWNS.x, DESERT_CROWNS.y, crowns));
+}
+
 // A plant's colour lies between its kind's two (`plant_of`: a leaf turning in its season, `KindLook`) by its own draw
 // `own`, `TINT_MIX` of it, mixed with a draw over patches `TINT_M` m across (`even_mix`): the crowns of a stand turn
 // together in patches and groups, as the ground and the shelter they share time their season, not one by one as
