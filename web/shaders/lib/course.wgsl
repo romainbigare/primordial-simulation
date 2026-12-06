@@ -14,8 +14,8 @@ struct Course {
   frame: vec4f,
   // The world's point under the first pixel, m from the origin.
   corner: vec4f,
-  // How the flood is drawn: how strongly the trees' shade darkens it, and the share of it that stands (1 till the map shows
-  // the flood laid, then down to 0).
+  // How the flood is drawn: how strongly the trees' shade darkens it, and whether its course runs (1: its silt shows over
+  // the map's own liquid; 0: the water a course left standing, whose silt the map draws).
   look: vec4f,
 }
 @group(0) @binding(33) var<uniform> course: Course;

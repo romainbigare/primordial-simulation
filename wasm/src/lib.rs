@@ -401,12 +401,11 @@ pub extern "C" fn plumes() -> *const u8 {
 /// The flood the surges and deluges left on the land since their sheet last ran off, for the page to draw it
 /// (`Act::Surge`, `Act::Rain`: one flood path, `edit::flood`; little-endian, two lists, each after its length as a u32):
 /// 1. Each land sample a flood stood over (`Counters::flood`; never one under the open liquid or a pond: those are no
-///    flood), by the samples' order: the sample (u32), then how deep
-///    its liquid stands over the sample's channel bed, or over its ground where no channel runs (f32, m: the deepest it
-///    stood: after a surge, on the low ground by the shore tens of m, a few cm at the limit of its run-up; after a deluge,
-///    its swollen channels' rise over their banks on the valley floors and the hollows it filled; falling as the sheet drains
-///    month by month; the one source of where the flood's water stands, sample by sample), and the dead
-///    plants it carried there and laid, its debris line (f32, kg/m²: none but along the edge of the flood).
+///    flood), by the samples' order: the sample (u32), then how deep its liquid stands over the sample's ground (f32,
+///    m: as its course ended, the water its course left standing in the low ground and the hollows; falling as the sheet
+///    drains month by month; the one source of where the flood's water stands, sample by sample, and the depth of the
+///    course's last frame there), the deepest it stood there (f32, m: its mark, the ground it covered and left wet), and
+///    the dead plants it carried there and laid, its debris line (f32, kg/m²: none but along the edge of the flood).
 /// 2. Each terrain sample whose channel a flood swells (`flow::flood_channels`): the sample (u32), then that channel's
 ///    width and depth (f32, m; `Physics::channel` of the year's discharge and the flood's: right after a deluge its
 ///    storm's peak, falling back to the draining sheet's within days), wider and deeper than the channel the page
@@ -419,10 +418,10 @@ pub extern "C" fn flood() -> *const u8 {
         let w = &l.world;
         let reached = &w.counts.flood;
         let swollen = pcore::flow::flood_channels(w);
-        let mut b = Vec::with_capacity(8 + 12 * (reached.len() + swollen.len()));
+        let mut b = Vec::with_capacity(8 + 16 * reached.len() + 12 * swollen.len());
         b.extend((reached.len() as u32).to_le_bytes());
-        for &(k, [deep, wrack]) in reached {
-            b.extend(k.to_le_bytes().into_iter().chain(deep.to_le_bytes()).chain(wrack.to_le_bytes()));
+        for &(k, [end, deepest, wrack]) in reached {
+            b.extend(k.to_le_bytes().into_iter().chain(end.to_le_bytes()).chain(deepest.to_le_bytes()).chain(wrack.to_le_bytes()));
         }
         b.extend((swollen.len() as u32).to_le_bytes());
         for (k, c) in swollen {

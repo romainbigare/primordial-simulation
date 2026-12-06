@@ -454,8 +454,8 @@ fn rooted(loose: f32, need: f32, spread: f32) -> f32 {
   return ease(middle - half, middle + half, loose);
 }
 
-// The state of the ground at a point: the depth of the liquid standing over it and its height over that liquid's
-// surface, m; how wet it is, 0..1; its temperature, K; the snow and ice on it, 0..1, as its cells' share left unmelted
+// The state of the ground at a point: the depth of a flood's sheet over it (the live layer draws its water), and of the
+// ponds' liquid standing over it and its height over that liquid's surface, m; how wet it is, 0..1; its temperature, K; the snow and ice on it, 0..1, as its cells' share left unmelted
 // there (`snow_at` places it), and the snow's depth, m; how readily it sheds its snow (`snow_bares`; `snow_at` reads
 // it); and the share of its pores the soil's liquid fills there, 0..1.
 struct State { flood: f32, depth: f32, over: f32, wet: f32, t: f32, snow: f32, snow_m: f32, bares: f32, filled: f32 }
@@ -629,7 +629,8 @@ fn state_on(at: vec2f, g: Tiled, cs: Corners, cut: f32, form: vec3f, drift: f32,
     pores += w * s.x;
   }
   var p: State;
-  // The sheet of a surge (`flood_over`, `sheet`), and the ground it wets beyond its edge.
+  // The sheet of a surge (`flood_over`, `sheet`), and the ground it wets beyond its edge. Its water is the live layer's
+  // (web/src/flood-live.ts, the one path of a flood's water over the land): here it soaks the ground under it.
   let over_flood = sheet;
   p.flood = select(0.0, max(over_flood - FLOOD_FILM_M, 0.0), g.h - cut > 0.0);
   if (g.water.x > -NO_LIQUID_M && g.water.y > 0.0) {
@@ -640,13 +641,13 @@ fn state_on(at: vec2f, g: Tiled, cs: Corners, cut: f32, form: vec3f, drift: f32,
   } else {
     p.depth = 0.0;
   }
-  p.depth = max(p.depth, p.flood);
   p.over = over_ponds(g, cut);
   // The ground's surface is as wet as its pores are full (moist soil darkens and a film shines on it only as its pores
   // fill: a soil holding some centimetres of liquid in half-empty pores looks dry), and soaked through under standing
   // liquid, half at `wet_depth` (`Physics::wetness`).
   p.filled = select(0.0, held / pores, pores > 0.0);
-  let under = p.depth / (p.depth + land.soil.y);
+  let soaked_by = max(p.depth, p.flood);
+  let under = soaked_by / (soaked_by + land.soil.y);
   p.wet = 1.0 - (1.0 - p.filled) * (1.0 - under);
   if (g.h - cut > 0.0) { p.wet = max(p.wet, FLOOD_WET * ease(-FLOOD_WET_M, 0.0, over_flood)); }
   // The ground's temperature is its cell's at the cell's mean height, less the air's fall with height above it.
@@ -667,6 +668,6 @@ fn state_at(at: vec2f, g: Tiled, cs: Corners) -> State {
   let c = channel_at(g, discharge_at(g, at));
   let cut = depth_in(g, c);
   var p = state_on(at, g, cs, cut, vec3f(0.0, g.slope), 0.0, flood_over(at, g.h, length(g.slope), FLOOD_PLANT_E));
-  p.depth = max(max(p.depth, cut), select(0.0, NO_LIQUID_M, g.d < c.bed));
+  p.depth = max(max(max(p.depth, p.flood), cut), select(0.0, NO_LIQUID_M, g.d < c.bed));
   return p;
 }

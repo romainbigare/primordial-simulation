@@ -85,7 +85,7 @@ async function play(s, page, at, scene, mpp, { times, from, months, dir, say }) 
     const png = await frame(page, ms, file, say);
     const shown = { label, file, dt, ...(await numbers(s.lab, png)), ...(await snap(page)) };
     out.push(shown); items.push({ label: `${scene.name} ${mpp} m/px ${label}`, png });
-    say(`  ${label}: ${((Date.now() - t0) / 1000).toFixed(0)} s, blue ${shown.blue} %, flooded ${shown.flood.samples} samples`);
+    say(`  ${label}: ${((Date.now() - t0) / 1000).toFixed(0)} s, blue ${shown.blue} %, flooded ${shown.flood.samples} samples, ${shown.flood.standing_m3} m³ standing`);
   };
   const dt = times.length > 1 ? times[1] - times[0] : 1;
   for (const t of times) {

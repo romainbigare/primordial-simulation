@@ -342,9 +342,9 @@ potential energy of where they lie, so the books close.
      cell that holds takers the members on the ground it stood deeper over than they stand in get away, swim or drown
      (`fauna::drown`), counted under `life::DROWNED`.
   For the page: the cells keep the ground laid and the sheet's mud (`Counters::load_month`), and the land samples
-  flooded (not the open liquid nor a pond, nor a shore scoured under the planet's level) the deepest the flood stood
-  over their channel's bed, falling by the share of the sheet each pass runs off (none once it ran off), and the dead
-  laid on them (`Counters::flood`), which rot as the dead walls standing fall (`Physics::snag_life`) and are kept till
+  flooded (not the open liquid nor a pond, nor a shore scoured under the planet's level) the depth the flood stands
+  over their ground as its course ended, falling by the share of the sheet each pass runs off (none once it ran off),
+  the deepest it stood there (its mark), and the dead laid on them (`Counters::flood`), which rot as the dead walls standing fall (`Physics::snag_life`) and are kept till
   they are gone. The wasm `flood` hands both, with the swollen channels. The live page's Tsunami lays one surge a wave
   (wasm `surge`). A body of the Meteor shower that strikes liquid lays one surge of `Source::Ring` for the whole shore
   of its body, and asks the core for its run-up once (wasm `run_up`), whatever the rings it draws. The page's wave

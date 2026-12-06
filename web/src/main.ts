@@ -528,7 +528,7 @@ async function startLive(from: ArrayBuffer | null): Promise<void> {
         if (changed) between.arrive(worldSeconds(world, 0), 1000 / speed.value, !edited && !growing && !document.hidden);
         if (changed) setFrame(0);
         if (changed && growing) growFrame(world);
-        if (edited) { map.showNow(); course.shown(performance.now()); }
+        if (edited) { map.showNow(); course.shown(); }
         front.frame(world);
         groundBusy();
         showStats(stats);

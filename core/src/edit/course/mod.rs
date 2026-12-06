@@ -215,7 +215,6 @@ impl Course {
             push: f.push[c] as f64,
             lean: f.lean[c].map(f64::from),
             rush: f.rush[c] as f64,
-            channel: if f.way[c] == field::NO_WAY { 0.0 } else { f.cd[c] as f64 },
             z: f.z[c],
         })
     }
@@ -275,7 +274,6 @@ pub(super) struct Kept {
     pub push: f64,
     pub lean: [f64; 2],
     pub rush: f64,
-    pub channel: f64,
     pub z: f64,
 }
 

@@ -768,9 +768,9 @@ fn a_surge_lays_the_dead_it_drowned_at_the_limit_of_its_run_up() {
     assert_eq!(w.edit(&[Edit { place: [(x0 + x1) / 2.0, (y0 + y1) / 2.0], act: Act::Surge { radius_m: 0.2 * w.map.side, depth_m: 0.1 * high, source: Source::Open } }]), [true]);
     books.assert_kept(&w, 1e-9);
     let s = w.terrain_samples();
-    let flooded: std::collections::BTreeSet<usize> = w.counts.flood.iter().filter(|f| f.1[0] > 0.0).map(|f| f.0 as usize).collect();
+    let flooded: std::collections::BTreeSet<usize> = w.counts.flood.iter().filter(|f| f.1[1] > 0.0).map(|f| f.0 as usize).collect();
     assert!(flooded.iter().any(|&k| s.h[k] > 0.0) && s.h.iter().enumerate().any(|(k, &h)| h > 0.0 && !flooded.contains(&k)), "it flooded some of the land, not all");
-    let laid: Vec<usize> = w.counts.flood.iter().filter(|f| f.1[1] > 0.0).map(|f| f.0 as usize).collect();
+    let laid: Vec<usize> = w.counts.flood.iter().filter(|f| f.1[2] > 0.0).map(|f| f.0 as usize).collect();
     assert!(!laid.is_empty(), "the dead were laid somewhere");
     let beside = |k: usize| [k.wrapping_sub(1), k + 1, k.wrapping_sub(s.across), k + s.across].into_iter().any(|j| j < s.h.len() && s.h[j] > 0.0 && !flooded.contains(&j));
     assert!(laid.iter().all(|&k| flooded.contains(&k) && beside(k)), "the dead lie at the limit of the run-up");
@@ -1030,7 +1030,7 @@ fn a_surge_floods_the_land_to_its_level_and_a_second_one_stands_no_higher() {
         let (s, levels) = (w.terrain_samples(), w.pond_levels());
         let wet = |k: usize| s.pond[k] != pcore::space::network::NONE && levels.get(s.pond[k] as usize).is_some_and(|&l| l.is_finite() && l >= s.h[k]);
         assert!(!w.counts.flood.is_empty(), "it flooded no land");
-        for &(k, [deep, _]) in &w.counts.flood {
+        for &(k, [_, deep, _]) in &w.counts.flood {
             let k = k as usize;
             assert!(s.h[k] > 0.0 && !wet(k), "sample {k} at {} m is flooded under standing liquid", s.h[k]);
             let bed = w.channel(w.cell_under(centre_of(w, k)), w.discharge.get(k).map_or(0.0, |&q| q as f64)).depth;
@@ -1142,7 +1142,7 @@ fn a_deluge_inland_floods_swells_the_channels_drowns_by_depth_and_drains() {
 fn a_floods_dead_lie_on_the_ground_it_flooded() {
     let (w, _, _, _) = rained(0.5);
     let s = w.terrain_samples();
-    let flooded: std::collections::BTreeSet<usize> = w.counts.flood.iter().filter(|f| f.1[0] > 0.1).map(|f| f.0 as usize).collect();
+    let flooded: std::collections::BTreeSet<usize> = w.counts.flood.iter().filter(|f| f.1[1] > 0.1).map(|f| f.0 as usize).collect();
     let mut cells = 0;
     for i in 0..w.mesh.cells().n() {
         let c = w.life.cover(i);
@@ -1250,7 +1250,7 @@ fn a_course_in_pieces_is_the_course_of_one_go() {
 fn two_waves_of_one_course_flood_farther_and_in_pieces_as_in_one_go() {
     let w = small_world();
     let e = coast_surge(&w);
-    let flooded = |w: &World| (w.counts.flood.iter().filter(|f| f.1[0] > 0.1).count(), w.counts.flood.iter().map(|f| f.1[0]).fold(0.0f32, f32::max));
+    let flooded = |w: &World| (w.counts.flood.iter().filter(|f| f.1[1] > 0.1).count(), w.counts.flood.iter().map(|f| f.1[1]).fold(0.0f32, f32::max));
     let mut one = w.clone();
     assert_eq!(one.edit(&[e]), [true]);
     let (mut two, books) = (w.clone(), Books::now(&w));

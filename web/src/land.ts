@@ -10,6 +10,8 @@ import { Wet, seaSquares } from './earth';
 import { half, unhalf } from './canopy';
 import { groundDetail } from './detail';
 import { DAY_S, between } from './between';
+import { FLOOD_SAMPLE_BYTES, floodSamples, standingOf } from './flood-state';
+import type { CourseFrame } from './flood-course';
 
 /** The numbers of the laws inside a cell as the core sends them (wasm/src/lib.rs `meta`, `Physics`), the discharge
  * per metre a css pixel takes past which a channel shows as a line, m³/s per m, and that line's law (its css pixels,
@@ -95,9 +97,12 @@ export class Land {
   private flows: Texture | null = null;
   private discharge: Uint16Array;
   private plumes: Uint8Array = new Uint8Array(0);
-  /** The flood the surges left (wasm/src/lib.rs `flood`): its samples' depth and wrack, and its swollen channels' width and depth;
-   * the flood's texels as the GPU holds them, the latest and under it the frame before (`floodOf`). */
+  /** The flood the surges left (wasm/src/lib.rs `flood`): its samples' depth standing, deepest and wrack, and its swollen
+   * channels' width and depth; the flood's texels as the GPU holds them, the latest and under it the frame before
+   * (`floodOf`). */
   private flood: Uint8Array = new Uint8Array(0);
+  /** The water the floods left standing, as the live layer draws it (flood-state.ts `standingOf`; null: none). */
+  standing: CourseFrame | null = null;
   private floods: Texture | null = null;
   private floodData: Uint16Array | null = null;
   private floodDue = true;
@@ -252,6 +257,7 @@ export class Land {
   floodIn(bytes: Uint8Array): void {
     if (bytes.length === this.flood.length && bytes.every((b, i) => b === this.flood[i])) return;
     this.flood = bytes;
+    this.standing = standingOf(floodSamples(bytes), this.samples.across);
     this.flowsDue = this.floodDue = true;
   }
 
@@ -261,7 +267,7 @@ export class Land {
     const b = this.flood;
     if (b.byteLength < 4) return;
     const view = new DataView(b.buffer, b.byteOffset, b.byteLength), n = this.samples.across * this.samples.down, l = this.laws;
-    let at = 4 + 12 * view.getUint32(0, true);
+    let at = 4 + FLOOD_SAMPLE_BYTES * view.getUint32(0, true);
     if (at + 4 > b.byteLength) return;
     const swollen = view.getUint32(at, true); at += 4;
     for (let i = 0; i < swollen && at + 12 <= b.byteLength; i++, at += 12) {
@@ -274,17 +280,14 @@ export class Land {
   }
 
   /** The flood's texture, a texel a sample, of the latest frame, then under it the frame before (`turnDue`: the latest as
-   * it was; else the frame before as it stood): the depth its liquid stands over the sample's ground or channel bed, m, the
-   * debris it laid there, kg/m², and the reach of its silt (`siltReach`; lib/rock.wgsl `flood_at`). */
+   * it was; else the frame before as it stood): the depth its liquid stands over the sample's ground, m, the debris it laid
+   * there, kg/m², the reach of its silt (`siltReach`) and its mark (1 where it stood, `FloodSample.deepest`; lib/rock.wgsl
+   * `flood_at`). */
   private floodOf(): Uint16Array {
-    const s = this.samples, n = s.across * s.down, out = new Uint16Array(8 * n), b = this.flood, was = this.floodData;
+    const s = this.samples, n = s.across * s.down, out = new Uint16Array(8 * n), was = this.floodData, flood = floodSamples(this.flood);
     if (was?.length === out.length) out.set(was.subarray(this.turnDue ? 0 : 4 * n, this.turnDue ? 4 * n : 8 * n), 4 * n);
-    if (b.byteLength >= 4) {
-      const view = new DataView(b.buffer, b.byteOffset, b.byteLength), reached = view.getUint32(0, true);
-      for (let i = 0, at = 4; i < reached && at + 12 <= b.byteLength; i++, at += 12) {
-        const k = view.getUint32(at, true);
-        if (k < n) { out[4 * k] = half(view.getFloat32(at + 4, true)); out[4 * k + 1] = half(view.getFloat32(at + 8, true)); }
-      }
+    if (flood.length) {
+      for (const f of flood.filter(f => f.k < n)) { out[4 * f.k] = half(f.stands); out[4 * f.k + 1] = half(f.wrack); out[4 * f.k + 3] = half(f.deepest > 0 ? 1 : 0); }
       const reach = siltReach(out, s.across, s.down);
       for (let k = 0; k < n; k++) out[4 * k + 2] = half(reach[k]);
     }

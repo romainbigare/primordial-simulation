@@ -150,10 +150,10 @@ build show one flood.
 
 `OUT/flood.json`: for each film (`<scene>_<mpp>`) its tool, place, view and its pictures, each with its label (`t=... s` or
 `+N months`), its file, how long it shows in the animation (`dt`), the numbers of `numbers.json` (`blue` is the water's share of the
-picture) and what the page and the core hold then: `flood` (what the core's frame carries, wasm `flood`: the flooded samples, their
-deepest and mean depth m, their area km2, the channels it swells), `waves` (age s, radius m and start m of each wave shown), `course` (whether a
-flood's course is under way, and whether it still runs),
-`storm` (its growth, rain and decay, 0..1) and `events` since the last picture: `run_up` (the core's answer: whether the wave comes
+picture) and what the page and the core hold then: `flood` (what the core's frame carries, wasm `flood`: the flooded samples,
+the deepest the flood stood m, the samples its water still stands on, their mean depth m and the volume standing m³, the
+area flooded km2, the channels it swells), `waves` (age s, radius m and start m of each wave shown), `course` (whether a
+flood's course is under way, and whether it still runs), `storm` (its growth, rain and decay, 0..1) and `events` since the last picture: `run_up` (the core's answer: whether the wave comes
 ashore, its height m, the samples it floods, their deepest m), `paint` (what the tool asked of the core), `painted` and `settled`
 (its answers: the cells the flood stands over and the deepest m). Two films of two builds are compared by these numbers and by
 `compare`'s way of looking at the pictures side by side.

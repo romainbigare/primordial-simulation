@@ -2,14 +2,16 @@
 // picture at every beat from the course's clock by shaders/moving_flood.wgsl. The state between the two frames the clock
 // stands between is worked out here as numbers (flood-state.ts: the depth, the current, the time since the liquid came and
 // the water's level of each sample), and the program sets the level against the map's own ground at every pixel, so the
-// waterline comes from the blended numbers, never from blended pixels. The trees of the slow picture hide the flood where
-// they stand in front (lib/trees_read.wgsl). Its textures hold floats read texel by texel (no float target, no filtering
+// waterline comes from the blended numbers, never from blended pixels. Once the course is laid and the map shows it, the
+// water the floods left standing (`Land.standing`, the depth of the course's last frame, falling as the sheet drains) is
+// drawn by the same path, still. The trees of the slow picture hide the flood where they stand in front
+// (lib/trees_read.wgsl). Its textures hold floats read texel by texel (no float target, no filtering
 // of floats), which every WebGL2 card reads.
 import { Draw, Pass, Texture, Uniforms, seenFrom, type Gpu } from './gpu';
 import { frameOf } from './field-window';
 import type { Land } from './land';
 import type { LiveFrame, LiveLayer } from './live-pass';
-import type { FloodCourse } from './flood-course';
+import type { CourseView, FloodCourse } from './flood-course';
 import { BoxGround, SampleBox, STATE_NUMBERS, drawnBox, groundOf, stateOf } from './flood-state';
 
 /** The beats a second while a flood is on the screen. */
@@ -33,13 +35,15 @@ export class FloodLive implements LiveLayer {
   private age: Texture | null = null;
   private stateData = new Float32Array(0);
   private ageData = new Uint16Array(0);
+  /** What the state's textures hold now (null: to be written). */
+  private written: { view: CourseView; ground: BoxGround } | null = null;
 
   constructor(private course: FloodCourse) {}
 
   prepare(f: LiveFrame): void {
     const { gpu, ox, oy, s, d, w: W, h: H, map } = f, now = performance.now();
     this.drawn = null;
-    const view = this.course.view(now), land = this.land;
+    const land = this.land, moving = this.course.view(now), view = moving ?? this.standingView();
     if (!view || f.layerView || !land) return;
     const laws = land.lawBinds(gpu), mpp = map.cellM / (s * d), program = seenFrom(gpu, 'moving_flood', mpp, f.waiting);
     if (!laws || !program) return;
@@ -48,13 +52,16 @@ export class FloodLive implements LiveLayer {
     const x0 = Math.floor(Math.max(left + px(box[0] * side), 0)), y0 = Math.floor(Math.max(top + px(box[1] * side), 0));
     const x1 = Math.ceil(Math.min(left + px((box[0] + box[2]) * side), W * d)), y1 = Math.ceil(Math.min(top + px((box[1] + box[3]) * side), H * d));
     if (x1 <= x0 || y1 <= y0) return;
-    const [state, age] = this.textures(gpu, box);
-    stateOf(view.from, view.to, view.share, view.time, g, this.stateData, this.ageData);
-    gpu.write(state, this.stateData);
-    gpu.write(age, this.ageData);
+    const [state, age] = this.textures(gpu, box), was = this.written;
+    if (!was || was.ground !== g || was.view.from !== view.from || was.view.to !== view.to || was.view.share !== view.share || was.view.time !== view.time) {
+      stateOf(view.from, view.to, view.share, view.time, g, this.stateData, this.ageData);
+      gpu.write(state, this.stateData);
+      gpu.write(age, this.ageData);
+      this.written = { view, ground: g };
+    }
     const frame = frameOf(left, top, mpp, mpp);
     const u = new Uniforms(COURSE_VEC4S).vec4(box[0] * side, box[1] * side, side).vec4(box[2], box[3], view.time)
-      .vec4(...frame.slice(0, 4)).vec4(frame[4], frame[5]).vec4(SHADE_STRENGTH, view.stands);
+      .vec4(...frame.slice(0, 4)).vec4(frame[4], frame[5]).vec4(SHADE_STRENGTH, moving ? 1 : 0);
     this.drawn = { program, rect: [x0, y0, x1 - x0, y1 - y0], binds: { ...laws, [COURSE_UNIFORM]: u.buffer, [STATE_TEXTURE]: state, [AGE_TEXTURE]: age, ...f.depth } };
   }
 
@@ -68,6 +75,12 @@ export class FloodLive implements LiveLayer {
   always(): boolean { return true; }
 
   beat(): void { this.course.tick(performance.now()); }
+
+  /** The water the floods left standing as the layer draws it, still (null: none stands). */
+  private standingView(): CourseView | null {
+    const f = this.land?.standing;
+    return f ? { from: f, to: f, share: 1, time: f.time } : null;
+  }
 
   /** The ground under box `box` of samples `side` m apart: read again where the box or the tiles changed, or a tile it needs
    * had not come. */
@@ -86,6 +99,7 @@ export class FloodLive implements LiveLayer {
     if (!this.state || !this.age || this.state.w !== w || this.state.h !== h) {
       if (this.state) gpu.drop(this.state);
       if (this.age) gpu.drop(this.age);
+      this.written = null;
       this.state = gpu.texture('flood', w, h, 'rgba32float');
       this.age = gpu.texture('flood', w, h, 'r16float');
       this.stateData = new Float32Array(STATE_NUMBERS * w * h);

@@ -145,15 +145,15 @@ pub(super) fn surface(w: &mut World, s: &mut Scratch, (liq, tmin): (&[usize], f6
     // (A sheet thinner than `SHEET_LEAST_M` on its cell's mean is gone: it stands nowhere to be seen.)
     let kept = sheet_kept(w, dt);
     s.state.sheet.iter_mut().zip(w.mesh.cells().area()).for_each(|(m3, a)| *m3 = if *m3 * kept < SHEET_LEAST_M * a { 0.0 } else { *m3 * kept });
-    // (Where the surges stood, their liquid falls as the sheet drains, the same share; the dead they laid stay, and
-    // rot as the dead walls standing fall, `Physics::snag_life`.)
+    // (Where the surges stood, their liquid falls as the sheet drains, the same share; their mark stays; the dead they
+    // laid stay, and rot as the dead walls standing fall, `Physics::snag_life`.)
     let rots = (-dt / w.cfg.phys.snag_life).exp() as f32;
-    w.counts.flood.iter_mut().for_each(|f| f.1 = [f.1[0] * kept as f32, f.1[1] * rots]);
+    w.counts.flood.iter_mut().for_each(|f| f.1 = [f.1[0] * kept as f32, f.1[1], f.1[2] * rots]);
     if s.state.sheet.iter().all(|&m3| m3 <= 0.0) {
         s.state.sheet = Vec::new();
         w.counts.flood.iter_mut().for_each(|f| f.1[0] = 0.0);
     }
-    w.counts.flood.retain(|f| f.1[0] > 0.0 || f.1[1] >= WRACK_LEAST_KG);
+    w.counts.flood.retain(|f| f.1[0] > 0.0 || f.1[2] >= WRACK_LEAST_KG);
     // (A storm's flash flood that fell under a channel's swell is over.)
     let storm: Vec<(u32, f32)> = std::mem::take(&mut w.counts.storm);
     w.counts.storm = storm.into_iter().filter(|&(_, peak)| super::storm_now(w, peak) >= super::FLOOD_LEAST_M3S).collect();

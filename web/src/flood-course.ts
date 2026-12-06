@@ -6,7 +6,7 @@
 // at the beats of the page's one real-time timer (ticks.ts, through the live layer) for the frames the clock will want soon.
 // The live layer (flood-live.ts) draws the state between the two frames that bracket the clock. Once the course has played
 // out, or the world is to play, settle or be undone, the core lays the flood on the world (`course_end`); the layer keeps
-// the last frame till the map shows the world it laid, then lets it go.
+// the last frame till the map shows the world it laid, whose water left standing it then draws by the same path.
 import { unhalf } from './canopy';
 
 /** How a course's clock runs: course s a real s at its start, and the real s over which that speed doubles (Infinity: it
@@ -34,7 +34,7 @@ export interface CourseSpec { at: [number, number]; radiusM: number; amountM: nu
 /** One frame of a course: the box of terrain samples it spans (its first column and row, its width and height), the course
  * time it stands at (s), whether the course ended there and, of each sample four numbers: the depth of the liquid over its
  * ground (m, 0 over the open liquid), the velocity east and south (m/s) and when the liquid first stood there (s into the
- * course; NaN: not yet). */
+ * course; NaN: not yet; −∞: long ago, as the water a course left stands: flood-state.ts `standingOf`). */
 export interface CourseFrame { first: [number, number]; w: number; h: number; time: number; over: boolean; data: Float32Array }
 
 /** The worker's side of a course (live.ts `Live`). Each answers once, in the order asked. */
@@ -52,8 +52,6 @@ export interface CourseLink {
 const AHEAD_S = 0.6;
 /** The frames kept: those the clock stands between, and the next to come. */
 const FRAMES_KEPT = 3;
-/** The live layer lets go of the last frame over this long once the map shows the flood laid, ms. */
-const HANDOVER_MS = 1200;
 
 /** The frame the worker answered as bytes (wasm/src/course.rs `course_advance`); null: no course. */
 export function courseFrameOf(b: Uint8Array): CourseFrame | null {
@@ -69,9 +67,9 @@ export function courseFrameOf(b: Uint8Array): CourseFrame | null {
   return { first: [v.getUint32(0, true), v.getUint32(4, true)], w, h, time: v.getFloat32(16, true), over: v.getUint32(20, true) !== 0, data };
 }
 
-/** What the layer draws at a moment: the frame before and the latest it stands between, the share between them, the course
- * time shown (s) and how much of it still stands (1 till the map shows the flood laid). */
-export interface CourseView { from: CourseFrame; to: CourseFrame; share: number; time: number; stands: number }
+/** What the layer draws at a moment: the frame before and the latest it stands between, the share between them and the
+ * course time shown (s). */
+export interface CourseView { from: CourseFrame; to: CourseFrame; share: number; time: number }
 
 /** Where a course stands: none; asked to begin; under way; asked to be laid; laid, its last frame shown till the map shows it. */
 type Phase = 'none' | 'beginning' | 'running' | 'laying' | 'laid';
@@ -87,8 +85,6 @@ export class FloodCourse {
   private hiddenAt: number | null = null;
   private frames: CourseFrame[] = [];
   private waiting = false;
-  /** When the map began to show the flood laid (ms; 0: not yet). */
-  private handed = 0;
   /** Told when a course is laid, or the core began none (the stroke that waits for it settles): whether it changed the world. */
   onDone: ((changed: boolean) => void) | null = null;
 
@@ -191,29 +187,28 @@ export class FloodCourse {
       if (id !== this.id) return;
       this.phase = 'laid';
       // (A course that changed nothing brings no frame: its last frame goes at once.)
-      if (!changed) this.handed = performance.now();
+      if (!changed) this.forget();
       this.onDone?.(changed);
     });
   }
 
-  /** The map shows a frame the world's edits brought at `now` (ms): the flood laid, which the last frame lets go to. */
-  shown(now: number): void { if (this.phase === 'laid' && !this.handed) this.handed = now; }
+  /** The map shows a frame the world's edits brought: the flood laid, whose standing water the layer draws from then on
+   * (flood-live.ts), so the last frame goes. */
+  shown(): void { if (this.phase === 'laid') this.forget(); }
 
   /** What the layer draws at `now` (ms), or null. */
   view(now: number): CourseView | null {
     const fs = this.frames;
     if (!fs.length) return null;
-    const gone = this.handed ? (now - this.handed) / HANDOVER_MS : 0;
-    if (gone >= 1) { this.forget(); return null; }
     const last = fs[fs.length - 1], t = this.phase === 'running' ? Math.min(this.clock(now), last.time) : last.time;
     const k = Math.max(fs.findIndex(f => f.time >= t), 0), to = fs[k], from = fs[Math.max(k - 1, 0)];
     const share = to.time > from.time ? Math.min(Math.max((t - from.time) / (to.time - from.time), 0), 1) : 1;
-    return { from, to, share, time: t, stands: 1 - gone };
+    return { from, to, share, time: t };
   }
 
   /** Let the course go at once, laid or not (a new world; an undo, which takes back what it laid). */
   forget(): void {
     this.id++;
-    this.phase = 'none'; this.frames = []; this.waiting = false; this.handed = 0;
+    this.phase = 'none'; this.frames = []; this.waiting = false;
   }
 }

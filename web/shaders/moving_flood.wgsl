@@ -5,8 +5,8 @@
 // rule the standing sheet is drawn by (lib/land.wgsl `flood_surface`: its swash and its mud, its edge faded where the
 // samples hold the point in part), so the waterline follows every bump, bank and hollow at every zoom; the water's depth
 // there, its current and the time since it came give its look (lib/flood_flow.wgsl `moving_water`). Over the map's own
-// liquid (a sea, a lake, a river) it is the silt the flood carries into it, thinning as the flood's samples hold less of
-// the point. The trees of the slow picture hide it where they stand in front (lib/trees_read.wgsl) and shade it. Colours
+// liquid (a sea, a lake, a river) it is the silt the flood carries into it while its course runs, thinning as the flood's
+// samples hold less of the point (after it, the map draws the silt it left: lib/live_map.wgsl `silt_share`). The trees of the slow picture hide it where they stand in front (lib/trees_read.wgsl) and shade it. Colours
 // are the screen's shares, 0..1, premultiplied.
 
 // The silt the flood carries over the map's own liquid covers it this much where the flood's samples hold all of the point,
@@ -25,7 +25,7 @@ const SILT_COVER = 0.6; const SILT_HELD = vec2f(0.0, 0.5);
   var rgb = vec3f(0.0);
   var a = 0.0;
   if (standing(g) > FILM_M) {
-    let silt = SILT_COVER * ease(SILT_HELD.x, SILT_HELD.y, s.held);
+    let silt = SILT_COVER * ease(SILT_HELD.x, SILT_HELD.y, s.held) * course.look.y;
     rgb = mix(FLOOD_BODY, FLOOD_BODY_DEEP, 0.5) * silt;
     a = silt;
   } else {
@@ -38,7 +38,7 @@ const SILT_COVER = 0.6; const SILT_HELD = vec2f(0.0, 0.5);
   }
   // The trees in front hide it; the plants' shade darkens it.
   let t = trees_at(v.px);
-  let seen = (1.0 - trees_hide(t, 0.0)) * course.look.y;
+  let seen = 1.0 - trees_hide(t, 0.0);
   rgb *= seen * (1.0 - course.look.x * t.shade);
   a *= seen;
   if (a <= 0.0) { return vec4f(0.0); }

@@ -77,13 +77,14 @@ pub struct Counters {
     /// shell's plumes)
     #[serde(skip)]
     pub plumes: Vec<(u32, f32)>,
-    /// The land samples the floods flooded (`World::flood`), by the samples' order, each with how deep its liquid stands over
-    /// its channel's bed (its ground where no channel runs), m (the deepest it stood, falling by the share of the sheet
-    /// each month's pass runs off, `flow::runoff`; none once the sheet ran off), and the dead plants it laid there, kg/m²
-    /// (`World::wrack`; rotting as the dead walls standing fall, `Physics::snag_life`, kept till they are gone): what a
-    /// shell draws a flood's standing liquid, sample by sample, and its debris line by
+    /// The land samples the floods flooded (`World::flood`), by the samples' order, each with: the depth its liquid stands
+    /// over its ground as the course ended, m (what the flood leaves standing, falling by the share of the sheet each
+    /// month's pass runs off, `flow::runoff`; none once the sheet ran off); the deepest the flood stood there, m (its mark:
+    /// the ground it covered and left); and the dead plants it laid there, kg/m² (`World::wrack`; rotting as the dead
+    /// walls standing fall, `Physics::snag_life`, kept till they are gone): what a shell draws a flood's standing liquid,
+    /// the ground it left wet, and its debris line by
     #[serde(skip)]
-    pub flood: Vec<(u32, [f32; 2])>,
+    pub flood: Vec<(u32, [f32; 3])>,
     /// The samples a deluge's storm swells (`World::lay_course`), by the samples' order, each with the most its runoff ran
     /// through it at, m³/s, at the time `storm_at` (s): what a shell draws the flash flood's channels by, receding from
     /// then (`flow::storm_now`); forgotten once it fell under `flow::FLOOD_LEAST_M3S` (`flow::runoff`)

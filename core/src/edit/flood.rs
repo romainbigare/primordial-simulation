@@ -23,16 +23,14 @@ pub(super) const FLOODED_LEAST_M: f64 = 0.1;
 const FILL_HALVINGS: usize = 48;
 
 /// A land sample a flood ran over (deeper than `FLOODED_LEAST_M`): its place among the samples, its cell, its centre in
-/// squares, the height of its channel's bed over 0 m (its ground where none runs), m, the highest level the flood's
-/// surface stood at over it, m, the deepest it stood over the ground (its head, m), how long it stood deeper than the
-/// plants' roots, s, how deep it stands at the course's end, m, its rank, 0 where the flood ran fastest, 1 where it
-/// stood still (`World::scour`), and over its banks the most of its depth squared times its speed squared, m⁴/s², the
+/// squares, the highest level the flood's surface stood at over it, m, the deepest it stood over the ground (its head,
+/// m), how long it stood deeper than the plants' roots, s, how deep it stands at the course's end, m, its rank, 0 where
+/// the flood ran fastest, 1 where it stood still (`World::scour`), and over its banks the most of its depth squared times its speed squared, m⁴/s², the
 /// way it ran then (a unit vector east and south) and the most of its speed squared, m²/s² (`World::break_under`).
 pub(super) struct Flooded {
     pub k: usize,
     pub cell: usize,
     pub place: [f64; 2],
-    pub bed: f64,
     pub level: f64,
     pub head: f64,
     pub deep_s: f64,
@@ -80,7 +78,7 @@ impl World {
         let flooded: Vec<Flooded> = kept.iter().map(|p| {
             let place = self.sample_place(p.k, s.across);
             let rank = if fastest > 0.0 { 1.0 - p.fast / fastest } else { 1.0 };
-            Flooded { k: p.k, cell: self.cell_under(place), place, bed: p.z - p.channel, level: p.z + p.peak, head: p.peak, deep_s: p.deep_s, end: p.end, rank, push: p.push, lean: p.lean, rush: p.rush }
+            Flooded { k: p.k, cell: self.cell_under(place), place, level: p.z + p.peak, head: p.peak, deep_s: p.deep_s, end: p.end, rank, push: p.push, lean: p.lean, rush: p.rush }
         }).collect();
         let surge = c.landing.is_some();
         if surge && !flooded.iter().any(|f| crate::contract::land(self, f.cell) > 0.0) {
@@ -192,10 +190,11 @@ impl World {
 
     /// The flood's numbers kept for the page: of each cell the ground laid on it, m (`Counters::load_month`, its second),
     /// and of each cell its sheet stands on the mud its liquid carries (`flow::SHEET_LOAD_G`, its first); of each sample
-    /// it flooded (`flooded`) the depth it stood to over its channel's bed (its surface where none runs), m, and the dead
-    /// plants it laid there, kg/m² (`wrack`; `Counters::flood`, the deepest and the sum of all floods since its sheet
-    /// last ran off), kept of the samples that are land still, out of the liquid that stands (`flow::dry_at`: a
-    /// shore scoured under the planet's level is the open liquid's).
+    /// it flooded (`flooded`) the depth its liquid stood over its ground as the course ended and the deepest it stood
+    /// there, m, and the dead plants it laid there, kg/m² (`wrack`; `Counters::flood`: the latest course's end where it
+    /// ended, the deepest and the sum of all floods since its sheet last ran off), kept of the samples that are land
+    /// still, out of the liquid that stands (`flow::dry_at`: a shore scoured under the planet's level is the open
+    /// liquid's).
     fn count_flood(&mut self, flooded: &[Flooded], sheet: &[(usize, f64)], (mud, wrack): (&[f32], &BTreeMap<usize, f64>)) {
         let n = self.mesh.cells().n();
         let (s, ponds) = (self.terrain_samples(), self.pond_levels());
@@ -207,11 +206,12 @@ impl World {
         for &(i, _) in sheet.iter().filter(|c| c.1 > 0.0) {
             c.load_month[i][0] = c.load_month[i][0].max(crate::flow::SHEET_LOAD_G);
         }
-        let mut kept: BTreeMap<u32, [f32; 2]> = std::mem::take(&mut c.flood).into_iter().collect();
+        let mut kept: BTreeMap<u32, [f32; 3]> = std::mem::take(&mut c.flood).into_iter().collect();
         for f in flooded {
             let at = kept.entry(f.k as u32).or_default();
-            at[0] = at[0].max((f.level - f.bed) as f32);
-            at[1] += wrack.get(&f.k).copied().unwrap_or(0.0) as f32;
+            at[0] = f.end as f32;
+            at[1] = at[1].max(f.head as f32);
+            at[2] += wrack.get(&f.k).copied().unwrap_or(0.0) as f32;
         }
         c.flood = kept.into_iter().filter(|&(k, _)| crate::flow::dry_at(&s, &ponds, k as usize)).collect();
     }

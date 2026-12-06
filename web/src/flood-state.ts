@@ -31,6 +31,39 @@ export const STATE_NUMBERS = 4;
 /** Of a sample of open liquid, the depth the first texture holds (lib/course.wgsl reads any below 0 as open). */
 const OPEN_DEPTH = -1;
 
+/** Bytes a sample of the flood the core left takes (wasm/src/lib.rs `flood`, its first list): the sample (u32), the depth
+ * that stands over its ground, the deepest it stood and its wrack (f32). */
+export const FLOOD_SAMPLE_BYTES = 16;
+
+/** A sample of the flood the core left: its place among the terrain's samples, the depth its liquid stands over its
+ * ground (m: as its course ended, falling as the sheet drains), the deepest it stood there (m: its mark) and the dead
+ * plants laid there (kg/m²). */
+export interface FloodSample { k: number; stands: number; deepest: number; wrack: number }
+
+/** The samples of the flood the core left, `b` (wasm/src/lib.rs `flood`, its first list). */
+export function floodSamples(b: Uint8Array): FloodSample[] {
+  if (b.byteLength < 4) return [];
+  const v = new DataView(b.buffer, b.byteOffset, b.byteLength), out: FloodSample[] = [];
+  for (let i = 0, at = 4, n = v.getUint32(0, true); i < n && at + FLOOD_SAMPLE_BYTES <= b.byteLength; i++, at += FLOOD_SAMPLE_BYTES) {
+    out.push({ k: v.getUint32(at, true), stands: v.getFloat32(at + 4, true), deepest: v.getFloat32(at + 8, true), wrack: v.getFloat32(at + 12, true) });
+  }
+  return out;
+}
+
+/** The water the floods left standing (`flood`) as a still frame over the box of the samples it stands on, on a map
+ * `across` samples wide: of each its depth, no current, and come long ago (arrival −∞), as a course's last frame holds
+ * it, so the live layer draws it by the same path; null where none stands. */
+export function standingOf(flood: FloodSample[], across: number): CourseFrame | null {
+  const wet = flood.filter(f => f.stands > 0);
+  if (!wet.length) return null;
+  const xs = wet.map(f => f.k % across), ys = wet.map(f => Math.floor(f.k / across));
+  const x0 = Math.min(...xs), y0 = Math.min(...ys), w = Math.max(...xs) - x0 + 1, h = Math.max(...ys) - y0 + 1;
+  const data = new Float32Array(4 * w * h);
+  for (let i = 0; i < w * h; i++) data[4 * i + 3] = -Infinity;
+  wet.forEach((f, i) => { data[4 * ((ys[i] - y0) * w + xs[i] - x0)] = f.stands; });
+  return { first: [x0, y0], w, h, time: 0, over: true, data };
+}
+
 /** A box of samples: its first column and row, its width and height. */
 export type SampleBox = [number, number, number, number];
 
