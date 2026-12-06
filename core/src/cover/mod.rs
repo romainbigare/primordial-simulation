@@ -39,7 +39,7 @@ pub use patches::{Footprint, Patch, EVENT_LEAST, PATCHES};
 pub(crate) use patches::{hit, open_event, point, settle, Hit};
 pub use seed::{land, lodge, place, place_grown, set_plants, sown, Landed, Seed};
 pub(crate) use show::lose;
-pub use soak::{aired, breath, fill_now, footing, gains, moist, soak, strips_share, working, Footing, Soak};
+pub use soak::{aired, breath, fill_now, footing, gains, moist, soak, strips_moved, strips_share, working, Footing, Soak};
 pub use stand::{bears, height, loose_bins, plant_ground, stem, BINS};
 
 use crate::life::WET_TISSUE;

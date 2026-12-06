@@ -20,7 +20,7 @@ const READ = /\btexture(?:Sample\w*|Load)\(/g;
 const LAND_OUT = '  return vec4f(clamp(rgb / 255.0, vec3f(0.0), vec3f(1.0)) * draw.alpha, draw.alpha);';
 const FLAMES_OUT = '  return vec4f(lit + (1.0 - shine) * smoke_over.rgb, shine + (1.0 - shine) * smoke_over.a) * draw.alpha;';
 const MARKS_OUT = '  let colour = marks_over(v);';
-const ANIMALS_OUT = '{ return animals_over(v); }';
+const MEMBERS_IN = '@vertex fn vs(@builtin(vertex_index) i: u32, @builtin(instance_index) n: u32) -> Walking {\n';
 
 /** The counted programs: `ground`, the ground's, or `marks`, the marks'. */
 export const PASSES = {
@@ -59,7 +59,7 @@ export function costShaders(pass) {
     ed('cover.wgsl', MARKS_OUT, PASSES[pass].marks);
     // The animals, flames and smoke over the map are not counted: they draw nothing over the counts.
     ed('flames.wgsl', FLAMES_OUT, '  return vec4f(0.0);');
-    ed('animals.wgsl', ANIMALS_OUT, '{ return vec4f(0.0); }');
+    ed('members.wgsl', MEMBERS_IN, `${MEMBERS_IN}  if (i < 4u) { return walking_none(); }\n`);
   });
 }
 

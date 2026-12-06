@@ -31,7 +31,7 @@ interface Core {
   probe(x: number, y: number): number;
   run_up(x: number, y: number, radius: number, height: number, tool: number): number;
   course_begin(x: number, y: number, radius: number, amount: number, tool: number): number;
-  course_join(x: number, y: number, radius: number, amount: number, tool: number): number;
+  course_join(x: number, y: number, radius: number, amount: number, tool: number, time: number): number;
   course_rain(): number;
   course_advance(until: number): number;
   course_end(): number;
@@ -54,7 +54,7 @@ type Command =
   | { cmd: 'things'; at: [number, number, number, number] | null }
   | { cmd: 'probe'; at: [number, number] }
   | { cmd: 'runup'; at: [number, number]; radius: number; height: number; tool: number }
-  | { cmd: 'course'; op: 'begin' | 'join'; at: [number, number]; radius: number; amount: number; tool: number }
+  | { cmd: 'course'; op: 'begin' | 'join'; at: [number, number]; radius: number; amount: number; tool: number; time: number }
   | { cmd: 'courseRain' }
   | { cmd: 'courseAdvance'; until: number }
   | { cmd: 'courseEnd' }
@@ -246,7 +246,7 @@ host.onmessage = async e => {
     }
     else if (m.cmd === 'course' && core) {
       // A flood's course begins, or one more wave joins it (wasm/src/course.rs).
-      const [x, y] = m.at, began = m.op === 'begin' ? core.course_begin(x, y, m.radius, m.amount, m.tool) : core.course_join(x, y, m.radius, m.amount, m.tool);
+      const [x, y] = m.at, began = m.op === 'begin' ? core.course_begin(x, y, m.radius, m.amount, m.tool) : core.course_join(x, y, m.radius, m.amount, m.tool, m.time);
       host.postMessage({ kind: 'course', began: began !== 0 }, []);
     }
     else if (m.cmd === 'courseRain' && core) host.postMessage({ kind: 'course', began: core.course_rain() !== 0 }, []);

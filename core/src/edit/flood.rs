@@ -25,8 +25,9 @@ const FILL_HALVINGS: usize = 48;
 /// A land sample a flood ran over (deeper than `FLOODED_LEAST_M`): its place among the samples, its cell, its centre in
 /// squares, the highest level the flood's surface stood at over it, m, the deepest it stood over the ground (its head,
 /// m), how long it stood deeper than the plants' roots, s, how deep it stands at the course's end, m, its rank, 0 where
-/// the flood ran fastest, 1 where it stood still (`World::scour`), and over its banks the most of its depth squared times its speed squared, m⁴/s², the
-/// way it ran then (a unit vector east and south) and the most of its speed squared, m²/s² (`World::break_under`).
+/// the flood ran fastest, 1 where it stood still (`World::scour`), and over its banks the most of its depth squared
+/// times its speed squared, m⁴/s², the way it ran then (a unit vector east and south) and the most of its speed
+/// squared, m²/s² (`World::break_under`).
 pub(super) struct Flooded {
     pub k: usize,
     pub cell: usize,

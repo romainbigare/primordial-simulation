@@ -185,7 +185,7 @@ by row; `Ground::rock_rows` sends the rows a build changed.
 |---|---|
 | head | melting point of the frozen cover, K |
 | `ROW` (11) a square | of the cell at its centre: mean terrain height, m; ground temperature, K; how fast the air cools with height, K/m; ice, m; level of its standing liquid and its lowest ground, m; depth that stands, m; liquid in the pores and what they hold full, m; the wetness index level its soil's liquid departs about; share of its area that is land |
-| kinds, `KIND_ROW` (42) each, a square | its slots standing on any of its ground, heaviest first, per m² of the ground each stands on (`tape/src/stands.rs` `rows`): 22 numbers of the slot (kind, built cover, its large plants, genes, activity, frozen share, rooting, slot, patch), 4 numbers for each of 4 groups of plants (plants a m², height, stem's width, crown's width), 4 of where it stands (line under the level, share under liquid, density on saturated strips and on the drier rest) |
+| kinds, `KIND_ROW` (42) each, a square | its slots standing on any of its ground, heaviest first, per m² of the ground each stands on (`tape/src/stands.rs` `rows`): 22 numbers of the slot (kind, built cover, its large plants, genes, activity, frozen share, rooting, slot, patch), 4 numbers for each of 4 groups of plants (plants a m², height, stem's width, crown's width), 4 of where it stands (line under the level, share under liquid, density on saturated strips and on the drier rest, its plants kept on their ground as the share saturated moved since its last month, `cover::strips_moved`) |
 | `PLACE_ROW` (8) a square | of each patch past the first, where the edit that made it lay (`Patch::foot`): point (x, y, squares: its brush's centre, or the middle of the ground a flood killed plants on; may lie outside the cell), reach (squares: about the point, the ground it holds), and level (m: of a flood's patch the level it stood to, its ground the cell's ground under that level within the reach; `NOT_LOW_M`, −10⁴ m, for the others) |
 | `DEAD_ROW` (15) a square | of each patch: dead walls, kg/m²; their height, m; years since they died; how they lie, east and south (`Patch::lie`: the mean of a unit vector foot to top along each trunk a blast felled, none for one standing; its length the share lying) |
 | ponds | level of each pond, m (NaN where no body holds it or it holds less than `DRY_M`, 0.1 m, on its mean) |
@@ -203,7 +203,9 @@ each slot's kind, built cover and capture area per m², genes and patch.
 (little-endian): the number of cells, then for each cell its index (u32), its west, north, east and south edges in
 squares (f32) and its number of slots (u32); then for each slot its slot (u32), its starting kind (u32), its adults
 and young (f32), the body mass of an adult and of a young one, kg (f32), and the genes the page tells kinds by:
-`REACH`, `KEEP`, `COAT`, `ENZYME`, `STRENGTH` (f32; a strength over 0 is a taker that takes prey). After the cells come the lots that landed alive in another cell in the last month
+`REACH`, `KEEP`, `COAT`, `ENZYME`, `STRENGTH`, `ROAM` (f32; a strength over 0 is a taker that takes prey; the page lays its
+herds' ways over a home range of radius 10^`ROAM` m), and the walking speed of an adult, m/s (f32, `fauna::walk_speed`;
+where it holds none, of an adult of its `MASS` gene). After the cells come the lots that landed alive in another cell in the last month
 (`fauna::land`, `Counters::taker_flows`; not saved): their number (u32), then for each the cell it left, the slot it left,
 the cell it joined and the slot it joined (u32 each) and its members (f32). A reader that stops after the cells does not
 see them; the page walks that share across the edge between the two frames (web/src/herds.ts). After the lots come the

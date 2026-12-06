@@ -7,7 +7,7 @@
 import { World } from './data';
 import { pickOf } from './animal-form';
 import { TakerCell } from './herds';
-import { Herd, herdAt } from './herd-places';
+import { Herd } from './herd-places';
 import { HerdMarks, colourOf, shortCount } from './herd-badges';
 
 /** The lengths of trail the player may pick, months. */
@@ -154,7 +154,8 @@ export class AnimalsPanel {
     if (!w) return;
     if (m.chosen !== k || !this.found.length) {
       const at = this.centre();
-      this.found = m.herds.filter(d => d.animal === k).sort((a, b) => Math.hypot(a.home[0] - at[0], a.home[1] - at[1]) - Math.hypot(b.home[0] - at[0], b.home[1] - at[1]));
+      const far = (d: Herd) => { const [x, y] = m.at(d); return Math.hypot(x - at[0], y - at[1]); };
+      this.found = m.herds.filter(d => d.animal === k).sort((a, b) => far(a) - far(b));
       this.foundAt = -1;
       m.chosen = k;
     }
@@ -167,9 +168,8 @@ export class AnimalsPanel {
 
   /** Fly the map to herd `d`, where it is now, close enough to see its animals (Find, and a tap on its mark). */
   lookAtHerd(d: Herd): void {
-    const w = this.world;
-    if (!w) return;
-    const [x, y] = herdAt(d, this.marks.years(), w.meta.cell_m);
+    if (!this.world) return;
+    const [x, y] = this.marks.at(d);
     this.look(x, y, Math.max(2 * d.radius, d.length * HERD_LENGTHS_SHOWN));
   }
 

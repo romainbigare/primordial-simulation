@@ -15,7 +15,8 @@
 // edge of the box shows.
 import type { CourseFrame } from './flood-course';
 import type { GroundTiles } from './ground';
-import { half } from './canopy';
+import { half, type CoverField } from './canopy';
+import { canopyAt } from './paint';
 
 /** The box reaches this many samples past the frames' box on each side: two, the reach of a B-spline's taps and one more. */
 const BOX_MARGIN = 2;
@@ -28,6 +29,10 @@ const DRY_SINK_M = 0.5;
 const AGE_MOST_S = 6e4;
 /** Numbers a sample holds in the program's first texture (level, depth, velocity east and south). */
 export const STATE_NUMBERS = 4;
+/** Numbers a sample holds in its second (the time since the liquid came, and the trees' canopy over it: `canopyOf`). */
+export const MORE_NUMBERS = 4;
+/** Numbers of the canopy over a sample (`canopyOf`). */
+const CANOPY_NUMBERS = 3;
 /** Of a sample of open liquid, the depth the first texture holds (lib/course.wgsl reads any below 0 as open). */
 const OPEN_DEPTH = -1;
 
@@ -112,6 +117,18 @@ export function groundOf(tiles: GroundTiles, box: SampleBox, side: number): BoxG
   return out;
 }
 
+/** The trees' canopy over each sample of box `box` (samples `side` m apart) by the cover's field `field` of squares
+ * `squareM` m wide (paint.ts `canopyAt`, `CANOPY_NUMBERS` a sample: the share of the ground the crowns close, their height
+ * and their marks' width, m); none without a field. */
+export function canopyOf(field: CoverField | null, squareM: number, box: SampleBox, side: number): Float32Array {
+  const [x0, y0, w, h] = box, out = new Float32Array(CANOPY_NUMBERS * w * h);
+  if (!field) return out;
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+    out.set(canopyAt(field.data, field.w, field.h, ((x0 + x + 0.5) * side) / squareM, ((y0 + y + 0.5) * side) / squareM), CANOPY_NUMBERS * (y * w + x));
+  }
+  return out;
+}
+
 /** The numbers of sample (x, y) of the box (its first column `x0`, row `y0`) in frame `f`: depth, velocity east and south,
  * arrival (s; NaN: not yet); all 0 and NaN where `f`'s box does not hold it. */
 function sampleOf(f: CourseFrame, x: number, y: number): [number, number, number, number] {
@@ -121,19 +138,20 @@ function sampleOf(f: CourseFrame, x: number, y: number): [number, number, number
   return [f.data[j], f.data[j + 1], f.data[j + 2], f.data[j + 3]];
 }
 
-/** The state `share` of the way from frame `from` to frame `to` at course time `time` (s) over the ground `g`: the program's
- * two textures' data, `state` (`STATE_NUMBERS` a sample: level, depth (`OPEN_DEPTH` over open liquid, 0 dry), velocity east and
- * south) and `age` (half floats: s since the liquid came; 0 where it has not), filled in place. The depth blends as a
- * number; the current of a sample wet in one frame alone is that frame's whole, so a current that comes does not slow to
- * none on the way in. */
-export function stateOf(from: CourseFrame, to: CourseFrame, share: number, time: number, g: BoxGround, state: Float32Array, age: Uint16Array): void {
+/** The state `share` of the way from frame `from` to frame `to` at course time `time` (s) over the ground `g` and under the
+ * trees' canopy `canopy` (`canopyOf`): the program's two textures' data, `state` (`STATE_NUMBERS` a sample: level, depth
+ * (`OPEN_DEPTH` over open liquid, 0 dry), velocity east and south) and `more` (`MORE_NUMBERS` half floats a sample: s since
+ * the liquid came, 0 where it has not, then the canopy), filled in place. The depth blends as a number; the current of a
+ * sample wet in one frame alone is that frame's whole, so a current that comes does not slow to none on the way in. */
+export function stateOf(from: CourseFrame, to: CourseFrame, share: number, time: number, g: BoxGround, canopy: Float32Array, state: Float32Array, more: Uint16Array): void {
   const [x0, y0, w, h] = g.box;
   for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
     const i = y * w + x, a = sampleOf(from, x0 + x, y0 + y), b = sampleOf(to, x0 + x, y0 + y);
     const depth = a[0] + share * (b[0] - a[0]), wetA = a[0] > 0, wetB = b[0] > 0, k = STATE_NUMBERS * i;
     for (let c = 1; c < 3; c++) state[k + c] = wetA && wetB ? a[c] + share * (b[c] - a[c]) : wetB ? b[c] : a[c];
     const came = Number.isNaN(b[3]) ? a[3] : b[3];
-    age[i] = half(Number.isNaN(came) ? 0 : Math.min(Math.max(time - came, 0), AGE_MOST_S));
+    more[MORE_NUMBERS * i] = half(Number.isNaN(came) ? 0 : Math.min(Math.max(time - came, 0), AGE_MOST_S));
+    for (let c = 0; c < CANOPY_NUMBERS; c++) more[MORE_NUMBERS * i + 1 + c] = half(canopy[CANOPY_NUMBERS * i + c]);
     const wet = depth > WET_M, open = !wet && Number.isFinite(g.open[i]);
     state[k + 1] = wet ? depth : open ? OPEN_DEPTH : 0;
     state[k] = wet ? g.h[i] + depth : open ? g.open[i] : NaN;

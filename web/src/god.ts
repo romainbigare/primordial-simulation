@@ -12,12 +12,12 @@
 // the core's answers to them, the question to the core about the place under the cursor (`probe`), and the brush drawn
 // over the map at its true size (god-draw.ts).
 
-import { AT_MOST, TOO_FAR, UNCHANGED, type Brushed, type Editor, type GodClass, type GodPage, type GodTool, type Probe, type Settled } from './god-types';
+import { along, AT_MOST, TOO_FAR, UNCHANGED, type Brushed, type Editor, type GodClass, type GodPage, type GodTool, type Probe, type Settled } from './god-types';
 import { drawBrush, drawFill, drawReason, drawSight, drawSizeTag, drawTrail, drawWide } from './god-draw';
 import { litSites } from './god-fire';
 import type { BrushFireSpec } from './brush-fire';
-import { WaveRun, type RunUp, type Shore, type WaveSpec } from './god-wave';
-import { holdButton, mostWhy, radiusText } from './god-controls';
+import { WaveRun, type RunUp, type WaveSpec } from './god-wave';
+import { holdButton, mostWhy, planted, radiusText } from './god-controls';
 import { GodMenu } from './god-menu';
 import { Shower, type Meteor } from './meteor';
 import { Storm } from './storm';
@@ -50,9 +50,6 @@ const FIRE_LINGERS_MS = 1500;
  * liquid settling a little elsewhere over the new ground. */
 const FILLED_LEAST_M2 = 1e4;
 const FILLED = 'This buried water under land. Undo brings it back.';
-/** A planting whose ground's roots held under this share of what it holds for them last month (`Settled.roots`) says
- * the ground is dry: what is planted there wilts, and most of it dies within months unless rain comes. */
-const DRY_ROOTS = 0.2;
 /** Least time between two questions about the place under the cursor, ms. */
 const PROBE_MS = 80;
 /** A lake's water is drawn in its ring at most this long after the stroke settled, ms, where the world's samples do not
@@ -160,6 +157,8 @@ export class God {
     this.menu = new GodMenu(page.holdBox, page.panel, classes, this.holdButton, { pick: t => this.pick(t), undo: () => this.undo(), close: () => page.close(), size: m => this.sized(m) });
     // (A flood's course laid, or none begun: the stroke that waited for it settles. A wave whose water ran nowhere: the tool
     // says so; a storm's settling says where its rain fell.)
+    // (The course runs no further than the next wave to come ashore: one launched, or the next a held stroke launches.)
+    page.course.pending = () => { const st = this.stroke, n = Math.min(this.waves?.nextAshore() ?? Infinity, this.splashes?.nextAshore() ?? Infinity, st?.tool.every ? st.waved + 2 * st.tool.every : Infinity); return Number.isFinite(n) ? n : null; };
     page.course.onDone = changed => {
       const t = this.resting?.tool ?? this.stroke?.tool;
       if (!changed && t && !t.storm) this.lastWhy = t.reason(UNCHANGED);
@@ -308,7 +307,7 @@ export class God {
     const st: Stroke = this.stroke = { tool: t, last: [x, y, now], began: now, now: [x, y], path: [], waved: now, sent: on?.sent ?? 0, held: 0, frame: 0, waiting: on?.waiting ?? false, covered: 0, added: 0, progress: -1, lit: 0 };
     if (t.storm) this.storm.begin();
     if (t.shower) { this.frames(st); this.shower.begin(); }
-    else if (t.every) { this.launch(st); this.frames(st); }
+    else if (t.every) { this.launch(st, now); this.frames(st); }
     else if (t.rate && t.tapS === undefined) st.held = window.setTimeout(() => { if (this.stroke !== st) return; this.frames(st); this.paint(st); }, HOLD_MS);
     else if (t.rate) this.frames(st);
     else { this.paint(st); if (!t.amount) this.frames(st); }
@@ -330,13 +329,14 @@ export class God {
     const aim = this.page.aim();
     if (aim) { this.follow(st, aim); this.at = aim; }
     if (st.tool.shower) return;
-    if (st.tool.every) { if (!st.waiting && performance.now() - st.waved >= st.tool.every) { st.waved = performance.now(); this.launch(st); } }
+    // (A wave each `every` ms of the stroke, at that time whenever the page looks: the same stroke, the same waves.)
+    if (st.tool.every) { while (!st.waiting && performance.now() - st.waved >= st.tool.every) this.launch(st, st.waved += st.tool.every); }
     else if (st.tool.rate) { if (!st.waiting) this.paint(st); } else this.moved(st);
   }
 
   /** A wave of stroke `st`'s tool launched from the sea toward the coast nearest where its brush is now, as the core's
-   * run-up names it (`Editor.runUp`); where the sea lies beyond the wave's reach, none, and the tool says so. */
-  private launch(st: Stroke): void {
+   * run-up names it (`Editor.runUp`), at `now` (ms); where the sea lies beyond the wave's reach, none, and the tool says so. */
+  private launch(st: Stroke, now: number): void {
     const t = st.tool, height = t.amount?.() ?? 0;
     if (!t.every) return;
     this.editor()?.runUp(st.now[0], st.now[1], this.radius, height, t.code, run => {
@@ -347,7 +347,7 @@ export class God {
         // (The surge is painted where the wave comes ashore; the wave runs up as far as the core says it will.)
         // (The flood begins where the wave comes ashore: the course of the surge the run-up was asked of.)
         const at: [number, number] = [...st.now], radiusM = this.radius;
-        this.waves.launch(performance.now(), { kind: 'front', radiusM, run }, height, this.page.squareM(), () => this.flood(st, { at, radiusM, amountM: height, tool: t.code }));
+        this.waves.launch(now, { kind: 'front', radiusM, run }, height, this.page.squareM(), s => this.flood(st, { at, radiusM, amountM: height, tool: t.code }, s.ms));
       }
       this.page.redraw();
     });
@@ -413,7 +413,7 @@ export class God {
     // (At its limit a stroke says so while held; let go, it says no more.)
     if (t.rate && amount === 0 && asked !== 0) { st.last = [x, y, now]; st.path = []; this.lastWhy = last ? '' : t.reason(AT_MOST); this.page.redraw(); return; }
     st.added += amount;
-    const stamps = t.follows ? this.along(st, amount) : [[x, y, amount] as [number, number, number]];
+    const stamps = t.follows ? along([[st.last[0], st.last[1]], ...st.path, st.now], (PAINT_MOVE * this.radius) / this.page.squareM(), amount) : [[x, y, amount] as [number, number, number]];
     st.last = [x, y, now]; st.path = [];
     if (t.trails) {
       if (this.stroke === st && st.sent === 0) this.trail = { at: [], radius: [], ink: t.ink };
@@ -437,7 +437,7 @@ export class God {
    * (no higher than the core says the liquid holds); the core is asked once for the run-up of the whole shore of the
    * body (`Source::Ring`), and where the first ring comes ashore one surge floods the land about it (`ashore`). */
   private splash(m: Meteor, travelS: number): void {
-    const reach = SPLASH_RADII * m.craterM, now = performance.now(), height = FLOOD_RADII * m.craterM;
+    const reach = SPLASH_RADII * m.craterM, now = performance.now(), height = FLOOD_RADII * m.craterM, st = this.stroke ?? this.resting;
     this.splashes ??= new WaveRun(travelS);
     // (The rings share one answer of the core: it is asked once, by the first.)
     const answers: ((r: RunUp | null) => void)[] = [];
@@ -445,58 +445,34 @@ export class God {
     const runUp = (answer: (r: RunUp | null) => void): void => {
       if (given !== undefined) { answer(given); return; }
       answers.push(answer);
-      const code = (this.stroke ?? this.resting)?.tool.surge;
+      const code = st?.tool.surge;
       if (answers.length === 1 && code !== undefined) this.editor()?.runUp(m.at[0], m.at[1], reach, height, code, r => { given = r; answers.forEach(f => f(r)); });
     };
     for (let k = 0; k < SPLASH_RINGS; k++) {
       const ring = { kind: 'ring' as const, at: m.at, reachM: reach, radiusM: SPLASH_WAVE_SHARE * reach, landAt: (p: [number, number]) => this.page.landAt(p) };
-      this.splashes.launch(now + k * SPLASH_RING_MS, ring, height, this.page.squareM(), k === 0 ? s => this.ashore(s) : undefined, runUp);
+      this.splashes.launch(now + k * SPLASH_RING_MS, ring, height, this.page.squareM(), k === 0 && st?.tool.surge !== undefined ? s => this.flood(st, { at: s.at, radiusM: s.radiusM, amountM: s.heightM, tool: st.tool.surge! }, s.ms) : undefined, runUp);
     }
     this.page.redraw();
   }
 
-  /** The waves of the shower came ashore at `s` (the body's whole shore within `s.radiusM` of the strike): the surge of
-   * the shower's tool (`GodTool.surge`, the core's `Act::Surge` of `Source::Ring`) floods the land there, once. */
-  private ashore(s: Shore): void {
-    const st = this.stroke ?? this.resting, code = st?.tool.surge;
-    if (!st || code === undefined) return;
-    this.flood(st, { at: s.at, radiusM: s.radiusM, amountM: s.heightM, tool: code });
-  }
-
-  /** A wave of stroke `st` came ashore: the core's course of its flood begins (or the wave joins the one under way), over the
-   * world as it stands, while the stroke is held or rests; the flood is laid once it has played out (flood-course.ts `finish`). */
-  private flood(st: Stroke, f: { at: [number, number]; radiusM: number; amountM: number; tool: number }): void {
+  /** A wave of stroke `st` came ashore (of a shower, its body's whole shore within the radius of the strike: the surge
+   * of its tool, `GodTool.surge`, the core's `Act::Surge` of `Source::Ring`): the core's course of its flood begins (or
+   * the wave joins the one under way), over the world as it stands, while the stroke is held or rests; the flood is laid
+   * once it has played out (flood-course.ts `finish`); `ms`: when it came ashore. */
+  private flood(st: Stroke, f: { at: [number, number]; radiusM: number; amountM: number; tool: number }, ms: number): void {
     if (this.stroke !== st && this.resting !== st) return;
-    this.page.course.start(f, SURGE_PACE, performance.now());
+    this.page.course.start(f, SURGE_PACE, ms);
     this.page.redraw();
   }
 
-  /** Whether a flood is to come or under way: a wave that has not come ashore, or a course not laid. */
-  private floods(): boolean {
-    return (this.waves?.comingAshore() ?? false) || (this.splashes?.comingAshore() ?? false) || this.page.course.running();
-  }
-
-  /** The stroke that rests settles once no flood is to come or under way (and, of a shower, its bodies have landed). */
+  /** The stroke that rests settles once no flood is to come or under way (no wave that has not come ashore, no course
+   * not laid) and, of a shower, its bodies have landed. */
   private settleSoon(): void {
     if (!this.floods() && !(this.resting?.tool.shower && this.shower.inAir())) this.settleNow();
   }
 
-  /** The places of a paint of `amount` of stroke `st` along the brush's path since its last paint (`Stroke.path`):
-   * evenly along it, as few as keep them no more than `PAINT_MOVE` of the radius apart (one, where it is now, where it
-   * did not move), each with its share of the amount. */
-  private along(st: Stroke, amount: number): [number, number, number][] {
-    const points: [number, number][] = [[st.last[0], st.last[1]], ...st.path, st.now];
-    const legs = points.slice(1).map((p, i) => Math.hypot(p[0] - points[i][0], p[1] - points[i][1]));
-    const length = legs.reduce((a, b) => a + b, 0), n = Math.max(1, Math.ceil(length / ((PAINT_MOVE * this.radius) / this.page.squareM())));
-    const out: [number, number, number][] = [];
-    for (let s = 1, leg = 0, walked = 0; s <= n; s++) {
-      const want = (length * s) / n;
-      while (leg < legs.length - 1 && walked + legs[leg] < want) walked += legs[leg++];
-      const f = legs[leg] > 0 ? Math.min((want - walked) / legs[leg], 1) : 1, [a, b] = [points[leg], points[leg + 1]];
-      out.push([a[0] + f * (b[0] - a[0]), a[1] + f * (b[1] - a[1]), amount / n]);
-    }
-    return out;
-  }
+  /** Whether a flood is to come or under way: a wave that has not come ashore, or a course not laid. */
+  floods(): boolean { return (this.waves?.comingAshore() ?? false) || (this.splashes?.comingAshore() ?? false) || this.page.course.running(); }
 
   /** The core's answer to a paint: the heat it holds, or the reason, where it edited none of its cells (a lake that was
    * not dug draws no water). */
@@ -625,14 +601,3 @@ export class God {
   }
 
 }
-
-/** What a planting of tool `t` did, in plain words: the kind and the ground it planted (`area`, m²), and where the
- * ground is dry (`roots`, `DRY_ROOTS`), that the plants may die. */
-function planted(t: GodTool, area: number, roots: number | null): string {
-  const set = t.setting?.(), kind = set?.choices[set.on]?.label ?? 'Plants';
-  const dry = roots !== null && roots < DRY_ROOTS ? ' This ground is very dry now: most of these plants will likely die within a few months. Plants last longer on wet ground, near water.' : '';
-  return `${kind}: planted on ${areaText(area)}.${dry}`;
-}
-
-/** An area `m2` (m²) in words: km² from a tenth of one, else hectares. */
-const areaText = (m2: number) => (m2 >= 1e5 ? `${(m2 / 1e6).toPrecision(2)} km²` : `${Math.max(Math.round(m2 / 1e4), 1)} ha`);

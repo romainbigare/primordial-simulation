@@ -1,6 +1,7 @@
 // A flood's course on the page (docs/handover.md 10.6, 10.9, 11.3): a wave that comes ashore, or a storm's rain when its
 // stroke ends, begins the core's course of the flood (wasm/src/course.rs: a shallow-liquid run over the terrain's samples in
-// time); a later wave or rain joins the course under way. One course at a time: where the core cannot join one more to it,
+// time); a later wave or rain joins the course under way, at the course time its coming ashore stands at (fixed by the
+// stroke, not by when a frame ran: the course is not run past the next wave to come, `pending`). One course at a time: where the core cannot join one more to it,
 // the course under way is laid first and a new one begins. The course runs in the world's worker at the pace of its own
 // clock (`courseTime`: course seconds from the real seconds since it began, the time the page was hidden left out), asked
 // at the beats of the page's one real-time timer (ticks.ts, through the live layer) for the frames the clock will want soon.
@@ -40,7 +41,8 @@ export interface CourseFrame { first: [number, number]; w: number; h: number; ti
 /** The worker's side of a course (live.ts `Live`). Each answers once, in the order asked. */
 export interface CourseLink {
   begin(spec: CourseSpec, answer: (began: boolean) => void): void;
-  join(spec: CourseSpec, answer: (joined: boolean) => void): void;
+  /** Join the course under way at its time `time` (s; the worker runs it there first). */
+  join(spec: CourseSpec, time: number, answer: (joined: boolean) => void): void;
   /** Begin (or join) the courses of the rain the stroke under way kept (wasm/src/course.rs `course_rain`): whether one runs. */
   rain(answer: (began: boolean) => void): void;
   advance(until: number, answer: (frame: CourseFrame) => void): void;
@@ -85,6 +87,8 @@ export class FloodCourse {
   private hiddenAt: number | null = null;
   private frames: CourseFrame[] = [];
   private waiting = false;
+  /** When the next wave to come ashore does (the page's clock, ms; null: none is to come): the course is run no further. */
+  pending: () => number | null = () => null;
   /** Told when a course is laid, or the core began none (the stroke that waits for it settles): whether it changed the world. */
   onDone: ((changed: boolean) => void) | null = null;
 
@@ -99,14 +103,15 @@ export class FloodCourse {
   /** Whether a course is asked for, under way or being laid: the stroke waits for it before it settles. */
   running(): boolean { return this.phase === 'beginning' || this.phase === 'running' || this.phase === 'laying'; }
 
-  /** A wave comes ashore at `now` (ms): it joins the course under way, else begins one at `pace`. Where the core cannot
-   * join it, the course under way is laid and this one begins. */
+  /** A wave comes ashore at `now` (ms, the time the stroke set for it): it joins the course under way at the course time
+   * `now` stands at, else begins one at `pace`. Where the core cannot join it, the course under way is laid and this one
+   * begins. */
   start(spec: CourseSpec, pace: Pace, now: number): void {
     const link = this.link();
     if (!link) return;
     if (this.phase !== 'beginning' && this.phase !== 'running') { this.begin(pace, now, (l, answer) => l.begin(spec, answer)); return; }
     const id = this.id;
-    link.join(spec, joined => {
+    link.join(spec, this.clock(now), joined => {
       if (joined || id !== this.id) return;
       this.finish();
       this.begin(pace, now, (l, answer) => l.begin(spec, answer));
@@ -156,7 +161,7 @@ export class FloodCourse {
     if (this.phase !== 'running' || !link || this.waiting) return;
     const last = this.frames[this.frames.length - 1];
     if (last?.over) { if (this.clock(now) >= last.time) this.finish(); return; }
-    const until = courseTime(this.pace, this.real(now) + AHEAD_S);
+    const next = this.pending(), until = Math.min(courseTime(this.pace, this.real(now) + AHEAD_S), next === null ? Infinity : this.clock(next));
     if (last && last.time >= until) return;
     this.waiting = true;
     const id = this.id;

@@ -5,7 +5,7 @@
 // or a new frame shows them at once. A tape's map holds only totals per square and draws the cover in its ground's
 // colours (colour.wgsl).
 import { World } from './data';
-import { kindsOf } from './canopy';
+import { kindsOf, type CoverField } from './canopy';
 import { cooling } from './style';
 import { CoverMarks, Marks } from './textures';
 import { Draw, Gpu, Pass } from './gpu';
@@ -43,6 +43,9 @@ export class Vegetation implements GpuLayer {
     // The kinds a square holds this frame: the table's last number (tape/src/table.rs).
     this.marks.set(kindsOf(m.w, m.h, rows, t.row, 1 + n * t.row, rows[rows.length - 1], t.kind_row, t.walls, falling));
   }
+
+  /** The cover's field of the frame shown (none: no cover is drawn). */
+  field(): CoverField | null { return this.marks.field; }
 
   /** The bindings the live map's ground draws the cover's field with (cover_field.wgsl), a square taking `s` css px and a
    * css px `seen` px of the screen. */
