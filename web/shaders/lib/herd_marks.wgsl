@@ -231,10 +231,16 @@ fn animal_seen(q: vec2f, len: f32, e: f32, ent: i32, cell: Cell) -> AnimalSeen {
   return seen;
 }
 
+// The step of the draw that tells which animal a slot's herds are, from rank to rank (the golden ratio's fraction, which spreads
+// the draws evenly: Weyl 1916).
+const HERD_STEP = 0.6180339887;
+
 // A herd as the draw holds it: its slot, its members' ranks (`first`, `count`; none where `count` is 0), the draws that tell
 // its place and its members, and what its members share: the body length of an adult and of a young one, the spread of
-// the herd about its middle, and the share of its members young at this moment.
-struct Herd { s: Slot, first: i32, count: i32, seed: vec2i, sm: i32, adult: f32, young: f32, spread: f32, young_share: f32 }
+// the herd about its middle, the share of its members young at this moment, and whether it is drawn as the first of its
+// kind's two animals (a herd is one animal: its slot's herds take the first in the share `pick.z` of them, by a draw that
+// steps `HERD_STEP` a rank, so the share holds across them even where they are few).
+struct Herd { s: Slot, first: i32, count: i32, seed: vec2i, sm: i32, adult: f32, young: f32, spread: f32, young_share: f32, is_first: bool }
 fn herd_of(place: HerdPlace) -> Herd {
   var h: Herd;
   h.count = 0;
@@ -251,6 +257,7 @@ fn herd_of(place: HerdPlace) -> Herd {
   h.young = h.s.sizes.y;
   h.spread = HERD_SPACING * h.adult * 0.5641896;
   h.young_share = mix(h.s.counts.z, h.s.counts.w, herds.time.x);
+  h.is_first = fract(unit(vec2i(h.seed.x, 0), 11) + HERD_STEP * f32(place.rank)) < h.s.pick.z;
   return h;
 }
 
@@ -280,16 +287,15 @@ fn herd_home(c: vec2i, seed: vec2i) -> vec3f {
 struct Member { seed: vec2i, ent: i32, len: f32, own: vec2f, walker: bool }
 fn member_of(h: Herd, j: i32, alive: f32, young: bool) -> Member {
   let seed_m = vec2i(h.sm, h.first + j);
-  // Its animal, of the kind's two (`pickOf`), and how young it is: it grows up as the share of young falls below its own draw.
-  let first_of = unit(seed_m, 11) < h.s.pick.z;
-  let ent = i32(select(h.s.pick.y, h.s.pick.x, first_of));
+  // Its animal, its herd's of the kind's two (`pickOf`), and how young it is: it grows up as the share of young falls below its own draw.
+  let ent = i32(select(h.s.pick.y, h.s.pick.x, h.is_first));
   var m = Member(seed_m, -1, 0.0, vec2f(0.0), false);
   if (ent < 0 || ent >= ANIMALS_N) { return m; }
   let grown = 1.0 - smoothstep(h.young_share - MATURE_SPAN, h.young_share + MATURE_SPAN, MATURE_SPAN + (1.0 - MATURE_SPAN) * unit(seed_m, 7));
   let youth = select(grown, 1.0, young);
   let angle = 2.399963 * f32(j) + WANDER_TAU * unit(h.seed, 3);
   m.ent = ent;
-  m.len = mix(h.adult, h.young, youth) * select(h.s.shapes.y, h.s.shapes.x, first_of) * mix(BORN_SIZE, 1.0, alive);
+  m.len = mix(h.adult, h.young, youth) * select(h.s.shapes.y, h.s.shapes.x, h.is_first) * mix(BORN_SIZE, 1.0, alive);
   m.own = h.spread * sqrt(f32(j) + 0.5) * vec2f(cos(angle), sin(angle)) + (vec2f(unit(seed_m, 5), unit(seed_m, 6)) - 0.5) * 0.5 * h.spread;
   m.walker = animal_walk(ent) > 0;
   return m;

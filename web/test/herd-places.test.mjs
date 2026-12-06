@@ -90,3 +90,15 @@ test('the icons sheet holds one icon for each animal baked', () => {
   const [width, height] = [sheet.readUInt32BE(16), sheet.readUInt32BE(20)];
   assert.equal(width, baked * height);
 });
+
+// A herd is one animal: each is drawn as one of its slot's two, and the herds of a slot hold the first in about the share the pick gives.
+test('a herd is drawn as one animal of its slot\'s two, in the share the pick gives across its herds', () => {
+  const { pickOf } = new Function('ANIMALS', `${code}\nreturn { pickOf };`)(ANIMALS);
+  const big = { slot: 0, root: 0, adults: 400000, young: 50000, adultKg: 60, youngKg: 5, genes, roam: 2.89, walk: 0.97 };
+  const pick = pickOf({ kg: 60, ...genes });
+  const herds = herdsOf(null, { cells: [{ cell: 0, west: 0, north: 0, east: 7, south: 7, slots: [big] }], flows: [] }, 8, 8, SLOTS, 2000, new Uint8Array(64), dry);
+  assert.ok(herds.length >= 20);
+  assert.ok(herds.every(d => d.animal === pick.first || d.animal === pick.second));
+  const share = herds.filter(d => d.animal === pick.first).length / herds.length;
+  if (pick.first !== pick.second) assert.ok(Math.abs(share - pick.share) < 0.15, `${share} against ${pick.share}`);
+});
