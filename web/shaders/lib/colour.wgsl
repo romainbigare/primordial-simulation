@@ -425,7 +425,7 @@ fn colour_on(p: Spot, g: Ground) -> Shaded {
       // wind's gusts and the sea's swell past its shore's shelf, drifting with the wind (motion.wgsl `standing_waves`).
       let bed_slope = p.slope / earth.look.x;
       let rel = shore_rim(p.depth, bed_slope, p.e, max(LAKE_RIM_M, SHELF_M * bed_slope));
-      let seen = standing_seen(p.depth * mix(1.0, 1.0 / LAKE_SCALE, p.sea) * bed_sway(p.place_n), rel);
+      let seen = standing_seen(p.depth * mix(1.0, 1.0 / LAKE_SCALE, p.sea) * bed_sway(p.place_n), rel * open_share(p.depth));
       let damped = mix(1.0, FLOOD_CALM, p.mud);
       let waves = max(waves_of(p.sea, p.fetch).x / SEA_WAVE.x, 1e-3);
       let hidden = standing_mss(p.sea, p.fetch) * calm * (1.0 - waves_shown(p.e));

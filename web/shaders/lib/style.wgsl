@@ -274,6 +274,10 @@ fn river_seen(depth: f32, rel: f32, e: f32) -> f32 {
   let extra = mix(min(middle / RIVER_SEEN_FULL_M, 1.0), 1.0, ease(RIVER_TRUE_E.x, RIVER_TRUE_E.y, e));
   return LAKE_SCALE * depth + RIVER_SEEN_M * pow(max(rel, 0.0), RIVER_SEEN_POW) * extra;
 }
+// Liquid shallower than `OPEN_REAL_M` m is not open water whatever its shore's band says (a sheet a metre deep over a plain
+// has no shelf): its deepening to open water grows as the square of its real depth over that, in the band's share `rel`.
+const OPEN_REAL_M = 1.0;
+fn open_share(real_depth: f32) -> f32 { let s = min(real_depth / OPEN_REAL_M, 1.0); return s * s; }
 // The depth standing liquid `depth` m deep (as a lake's) is coloured as, `rel` of the way through its shore's band.
 fn standing_seen(depth: f32, rel: f32) -> f32 { return LAKE_SCALE * depth + STANDING_SEEN_M * pow(max(rel, 0.0), RIVER_SEEN_POW); }
 
