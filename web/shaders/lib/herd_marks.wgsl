@@ -82,12 +82,6 @@ const FOLLOW_LENGTHS = 1.0;
 // The ground a walking animal covers in one cycle of its walk's frames, in body lengths (a walk's stride is about as long
 // as the animal; Alexander 1976).
 const STRIDE = 0.9;
-// The seconds a grazing animal keeps one pose (grazing, or standing with its head up), and the share of the time it grazes.
-const POSE_S = 11.0;
-const GRAZE_SHARE = 0.7;
-// An animal shows its walk's frames from this speed on, body lengths a second (slower, it stands or grazes, stepping as
-// its strides say).
-const WALK_SHOWN = 0.03;
 // The way it faces is where it goes, drawn to the way its herd faces by this speed, body lengths a second: so at a rest it
 // keeps facing along its herd's way, and nothing spins as a slow walk turns.
 const FACING_PULL = 0.05;
@@ -308,7 +302,7 @@ fn member_walk(m: Member) -> WanderWalk { return wander_walk(m.seed, herds.time.
 // What a member does and how it goes, the signal the pose drawn follows (`member_cell`): how fast it goes over the ground,
 // m/s, and that over its kind's walking speed (`pace`, 1 at its walk); the strides it has taken (cycles); the unit vector it
 // faces (east, south); and what its herd does, one of them 1: walks to new ground (`travel`), grazes (`graze`) or rests
-// (`rest`). No member seeks water yet.
+// (`rest`). The herd's way seeks no water; a member at a rest drinks where liquid lies ahead of it (`rest_pose`).
 struct Gait { speed: f32, pace: f32, steps: f32, heading: vec2f, travel: f32, graze: f32, rest: f32 }
 
 // Where member `m` (the `j`th) of herd `h` at `place` stands now, m down the draw: with its walk about its place (`foot`) and
@@ -333,17 +327,6 @@ fn member_stands(place: HerdPlace, h: Herd, m: Member, j: i32) -> Stand {
   let steps = way.along / (STRIDE * m.len) + select(0.0, wander.steps, m.walker);
   st.gait = Gait(speed, speed / max(roam.y, 1e-3), steps, normalize(vel + FACING_PULL * m.len * way.facing), way.travel, way.graze, way.rest);
   return st;
-}
-
-// The cell of member `m` as it goes by `gait`: a walker shows its walk's frames as fast as it goes; else, while its herd
-// grazes, it grazes (where its animal has the pose) or looks up, by turns of its own; else it stands. It faces where it goes.
-fn member_cell(m: Member, gait: Gait) -> Cell {
-  let grazing = gait.graze > 0.5 && animal_graze(m.ent) && fract(herds.time.z / POSE_S + unit(m.seed, 12)) < GRAZE_SHARE;
-  var pose = select(0, 1, grazing);
-  if (m.walker && gait.speed >= WALK_SHOWN * m.len) {
-    pose = select(1, 2, animal_graze(m.ent)) + i32(floor(fract(gait.steps) * f32(animal_walk(m.ent)))) % animal_walk(m.ent);
-  }
-  return cell_of(m.ent, pose, gait.heading);
 }
 
 // The animal `hit` laid over the pixel `px` of the target (`p` its place down the draw), premultiplied, hidden by the trees in

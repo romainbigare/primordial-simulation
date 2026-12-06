@@ -485,11 +485,12 @@ speed, then grazes on, so a day's way adds to its day range (456 m (M / 1 kg)^0.
 and die at their own moment between two frames. Far away (more than 40 m a pixel, and wherever an animal is under about a pixel long) nothing is drawn; then single
 animals, each a baked sprite of a real animal (`web/textures/bake/animals.cjs`, from CC0 or CC BY 4.0 models,
 `web/textures/SOURCES.md`) seen as the plants are: with the plants' camera and light, in five headings (three mirrored)
-and its poses (standing, grazing, the frames of a walk), standing on its foot in its own short shadow, drawn in the live
+and its poses (standing with its head up, with its head down, the frames of a walk), standing on its foot in its own short shadow, drawn in the live
 layer (10.9) over the plants' picture, so a crown south of it hides it and it hides the trunk north of it. The animal
 is chosen by the kind's genes and mass alone (`web/src/animal-form.ts`), as a tree's form is: a kind that takes prey (`STRENGTH` over 0) is drawn as an animal that hunts, any other as one that does not; between two animals a kind
-passes animal by animal. A kill the core counts (`TakerKill`: members of a prey group, adults or young, taken by an eater group of a cell in the month) is shown between the two frames: the prey that vanish from the prey slot are the killed (drawn young where the group killed is the young), a hunter of the eater slot stands near each for the gap, walks to it, the prey runs a short way and is gone, the hunter eats where it fell (`web/src/kills.ts`, `web/shaders/members.wgsl`); a count is whole (its floor, and one more with the probability of its fraction), and a kill the slots' counts do not show is not drawn. Its size is its mass's, its gait is real time (the page clock, between.ts `now`); a model with no walk
-frames glides in its standing pose while its herd walks. **Planned:** small axonometric
+passes animal by animal. A kill the core counts (`TakerKill`: members of a prey group, adults or young, taken by an eater group of a cell in the month) is shown between the two frames: the prey that vanish from the prey slot are the killed (drawn young where the group killed is the young), a hunter of the eater slot stands near each for the gap, walks to it, the prey runs a short way and is gone, the hunter eats where it fell (`web/src/kills.ts`, `web/shaders/members.wgsl`); a count is whole (its floor, and one more with the probability of its fraction), and a kill the slots' counts do not show is not drawn. Its size is its mass's, its gait is real time (the page clock, between.ts `now`); a member on its way shows the frames of its walk as far as it goes; one at rest puts its
+head down (drinking where liquid lies ahead of it, grazing by turns while its herd grazes) or holds it up, and faces where it goes; a model with no walk
+frames glides in its standing pose while its herd walks, and at a rest faces one way for minutes before it turns slowly to another. **Planned:** small axonometric
 sprites for made things, one style and angle, tinted by their materials.
 
 ### 10.5 Zoom
