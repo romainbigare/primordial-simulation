@@ -53,8 +53,8 @@ const PATCHES = 3;
 /** The numbers of the places of a square's patches past the first in the core's table (tape/src/stands.rs `places`):
  * of each, its point, x and y in squares from the map's corner (the centre of the brush of the edit that made it, which
  * may lie outside the cell, or the middle of the ground a flood killed plants on), its reach in squares, and of a flood's
- * patch the level it stood to, m (its ground: the cell's ground under that level within the reach; else tape
- * `NOT_LOW_M`, -1e4). */
+ * patch the height its ground lies under, m (its ground: the cell's ground under that height within the reach, the
+ * first patch's first; else tape `NOT_LOW_M`, -1e4). */
 const PLACE = 4;
 /** The level of a patch no flood made (tape/src/stands.rs `NOT_LOW_M`), m. */
 const NOT_LOW_M = -1e4;

@@ -1,8 +1,8 @@
 //! Where each patch of a cell's cover lies on its ground (laws.md 3, `cover::Patch`): the laws hold a patch as a share
 //! of its cell, and a patch past the first keeps where it lies: the sample where it was made (`Patch::at`), or the
 //! ground the edit that made it touched (`Patch::foot`). Its ground is the share of the cell's land samples nearest that
-//! point, by distance over the ground (of a flood's, those under its level within its reach first), those of the
-//! patches before it taken out first, so no two overlap; the rest of the cell is the first patch. Nothing of it is
+//! point, by distance over the ground (of a flood's, those under its level within its reach first, the lowest first),
+//! those of the patches before it taken out first, so no two overlap; the rest of the cell is the first patch. Nothing of it is
 //! stored: every reader (the tape, a shell's pictures) finds it here.
 
 use crate::cover::{Footprint, PATCHES};
@@ -22,11 +22,12 @@ pub struct PatchGround {
     /// north-west corner) and its reach, m: the distance from its point halfway between its farthest sample and the
     /// nearest it leaves, so a circle of that radius about the point, inside the cell and out of the patches before it,
     /// holds its samples' centres and no other's (a sample's diagonal past its farthest where it took all that were
-    /// left). The first patch and those not in use: none (a reach of 0). Of a flood's patch (`Footprint::Flood`) it
-    /// holds the samples it took under its level: inside that reach, the ground under its level is its own.
+    /// left). The first patch and those not in use: none (a reach of 0). Of a flood's patch (`Footprint::Flood`) that
+    /// took ground under its level, the flood's reach: inside it, the ground under the patch's `level` is its own.
     pub reach: [([f64; 2], f64); PATCHES],
-    /// Of each patch past the first in use that a flood made, the level it stood to (`Footprint::Flood`), m; none for
-    /// the others.
+    /// Of each patch past the first in use that a flood made and that took ground under the level the flood stood to,
+    /// the height its ground lies under, m: halfway between the highest sample it took and the lowest under that level
+    /// it left, or that level where it took all of those; none for the others.
     pub level: [Option<f64>; PATCHES],
 }
 
@@ -119,9 +120,11 @@ impl World {
 /// the land; all samples where none is land) as its share of the cell's land samples (rounded, at least one while any
 /// is left), ties by their order: those nearest its point by the distance in metres (the point of the ground its edit
 /// touched, `Footprint`: so a patch an edit made of the share its brush covered takes the samples it covered; else the
-/// centre of its sample, `Patch::at`). A flood's patch takes first, the nearest first, the samples whose ground lies
-/// under its level within its reach (`Footprint::Flood`), so it takes the ground the flood stood over and not a hill
-/// beside it that stood dry; then, where its share is larger, the nearest of the rest. What no patch took is the first
+/// centre of its sample, `Patch::at`). A flood's patch takes first the samples whose ground lies under its level within
+/// its reach (`Footprint::Flood`), the lowest first (ties: the nearest first): the flood stood deepest over the lowest
+/// ground, longest and with the most force, so its dead lie there and on the low ground of the cells about it alike,
+/// not about the middle of each cell's share, and not on a hill beside it that stood dry; then, where its share is
+/// larger, the nearest of the rest. What no patch took is the first
 /// patch's; a patch left none by those before it holds none.
 pub fn patch_ground(w: &World, i: usize) -> PatchGround {
     let g = Grid::of(w, i);
@@ -150,33 +153,34 @@ pub fn patch_ground(w: &World, i: usize) -> PatchGround {
             let q = g.centre(p);
             (q[0] - point[0]).hypot(q[1] - point[1])
         };
-        // (Of a flood's patch, whether a sample lies out of the ground it stood over: above its level or past its reach.)
+        // (Of a flood's patch, whether a sample lies out of the ground it stood over: above its level or past its reach;
+        // of the ground it stood over, the lowest first.)
         let out_of = |p: usize, d: f64| flood.is_some_and(|(level, reach)| s.h[ks[p]] >= level || d > reach);
-        let mut open: Vec<(bool, f64, usize)> = (0..n).filter(|&p| out.of[p] == 0 && land(p)).map(|p| (far(p), p)).map(|(d, p)| (out_of(p, d), d, p)).collect();
-        open.sort_by(|a, b| a.0.cmp(&b.0).then(a.1.total_cmp(&b.1)).then(a.2.cmp(&b.2)));
+        let rank = |p: usize| {
+            let d = far(p);
+            let out = out_of(p, d);
+            (out, if flood.is_some() && !out { s.h[ks[p]] } else { 0.0 }, d, p)
+        };
+        let mut open: Vec<(bool, f64, f64, usize)> = (0..n).filter(|&p| out.of[p] == 0 && land(p)).map(rank).collect();
+        open.sort_by(|a, b| a.0.cmp(&b.0).then(a.1.total_cmp(&b.1)).then(a.2.total_cmp(&b.2)).then(a.3.cmp(&b.3)));
         let take = ((c.patches[k].share * all as f64).round() as usize).max(1).min(open.len());
-        open[..take].iter().for_each(|&(_, _, p)| out.of[p] = k as u8);
+        open[..take].iter().for_each(|&(_, _, _, p)| out.of[p] = k as u8);
         // (The patches before it took all the land: it holds no sample, no level and no reach.)
         if take == 0 {
             continue;
         }
-        // (A flood's reach holds the samples it took under its level, halfway to the next under it; all of them where it
-        // took them all, its own reach. Where none lies under its level it lies as a brush's patch does, about its point.)
         let under = open.iter().take_while(|o| !o.0).count();
-        let (ranked, last) = match flood {
+        out.reach[k] = match flood {
+            // (A flood's patch holds, within its reach, the ground under the height halfway between the highest sample
+            // it took and the lowest under its level it left; under its level where it took all of those.)
             Some((level, reach)) if under > 0 => {
-                out.level[k] = Some(level);
-                (&open[..under], if take >= under { Some(reach) } else { None })
+                out.level[k] = Some(if take < under { (open[take - 1].1 + open[take].1) / 2.0 } else { level });
+                (point, reach)
             }
-            _ => (&open[..], None),
+            // (Else its reach is halfway from its farthest sample to the nearest it left, a sample's diagonal past its
+            // farthest where it took all that were left.)
+            _ => (point, open.get(take).map_or(open[take - 1].2 + diagonal, |next| (open[take - 1].2 + next.2) / 2.0)),
         };
-        let held = take.min(ranked.len());
-        let reach = match (last, ranked.get(held)) {
-            (Some(r), _) => r,
-            (None, Some(next)) => (ranked[held - 1].1 + next.1) / 2.0,
-            (None, None) => ranked[held - 1].1 + diagonal,
-        };
-        out.reach[k] = (point, reach);
     }
     out
 }

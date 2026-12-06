@@ -1300,8 +1300,9 @@ the land: no liquid stands over them, `flow::dry_at`; `inside::patch_ground`) on
 touched (`Patch::foot`): those nearest the centre of its brush (`Footprint::Near`,
 which may lie outside the cell, so the patch is the part of the cell the brush covered: a clearing, a burial under an
 impact's blanket, a blast), or of a flood's dead (`Footprint::Flood`: its middle, level and reach) first those under
-the level it stood to within its reach, the nearest first, then where its share is larger the nearest of the rest, so
-the dead lie on the ground it stood over and a hill it left dry lives; else those
+the level it stood to within its reach, the lowest first (ties: the nearest first), then where its share is larger
+the nearest of the rest: the flood stood deepest over the lowest ground, longest and with the most force, so the dead
+lie there, on the low ground of the cells about it alike (across a cell's edge), and a hill it left dry lives; else those
 nearest its sample (`Patch::at`). Where a patch joins another, the larger keeps its ground. **Known limit:** a cell
 under two brushes of one stroke takes the part nearest one of their centres.
 - **Once a year** (`patches::year`): patches age; alike ones fuse, the younger into the older (same starting kinds hold

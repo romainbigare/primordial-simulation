@@ -161,9 +161,10 @@ pub const NOT_LOW_M: f64 = -1e4;
 /// Where the patches of the cover of cell `i` of `w` past the first lie (`inside::patch_ground`), in squares from the
 /// map's north-west corner, the ground the edit that made each touched (`Patch::foot`): of each its point, x and y (the
 /// point of the ground its edit touched, which may lie outside the cell; else its sample's), its reach (all 0 for a
-/// patch not in use), and of a flood's the level it stood to, m (`Footprint::Flood`; `NOT_LOW_M` for the others). A
-/// viewer draws a point of the cell in the first of them whose reach holds it and, of a flood's, whose level its ground
-/// lies under, else in the first patch: the ground the samples give, its edge drawn smooth between them.
+/// patch not in use), and of a flood's the height its ground lies under, m (`PatchGround::level`; `NOT_LOW_M` for the
+/// others). A viewer draws a point of the cell in the first of them whose reach holds it and, of a flood's, whose
+/// ground lies under that height, else in the first patch: the ground the samples give, its edge drawn smooth between
+/// them.
 pub fn places(w: &World, i: usize) -> [f64; PLACE_ROW] {
     let g = pcore::inside::patch_ground(w, i);
     let mut out = [0.0; PLACE_ROW];
