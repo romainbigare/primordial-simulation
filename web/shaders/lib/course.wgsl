@@ -18,6 +18,9 @@ struct Course {
   corner: vec4f,
   // How the flood is drawn: how strongly the trees' shade darkens it; y, z and w are not read.
   look: vec4f,
+  // The real seconds since the course began (wrapped at an hour: flood-live.ts `REAL_WRAP_S`), and its pace now (course
+  // seconds a real second; 1 once it no longer runs); z and w are not read.
+  clock: vec4f,
 }
 @group(0) @binding(33) var<uniform> course: Course;
 @group(0) @binding(34) var course_state: texture_2d<f32>;

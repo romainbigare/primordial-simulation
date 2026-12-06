@@ -23,7 +23,9 @@ export const FLOOD_FPS = 15;
 /** How strongly the shade of the trees darkens the water under them, 0..1 (lib/live_depth.wgsl). */
 const SHADE_STRENGTH = 0.5;
 /** The uniforms of lib/course.wgsl (`Course`), four-wide members. */
-const COURSE_VEC4S = 5;
+const COURSE_VEC4S = 6;
+/** The real seconds since a course began wrap at this period, s, so a 32-bit float holds them to a tenth of a ms. */
+const REAL_WRAP_S = 3600;
 /** The bindings of the flood's uniforms, its state, its ages and canopy, and its silt (lib/course.wgsl). */
 const COURSE_UNIFORM = 33, STATE_TEXTURE = 34, MORE_TEXTURE = 35, SILT_TEXTURE = 36;
 
@@ -52,7 +54,7 @@ export class FloodLive implements LiveLayer {
   prepare(f: LiveFrame): void {
     const { gpu, ox, oy, s, d, w: W, h: H, map } = f, now = performance.now();
     this.drawn = null;
-    const land = this.land, view = this.course.view(now) ?? this.standingView();
+    const land = this.land, view = this.course.view(now) ?? this.standingView(now);
     if (!view || f.layerView || !land) return;
     const laws = land.lawBinds(gpu), mpp = map.cellM / (s * d), program = seenFrom(gpu, 'moving_flood', mpp, f.waiting);
     if (!laws || !program) return;
@@ -71,7 +73,7 @@ export class FloodLive implements LiveLayer {
     }
     const frame = frameOf(left, top, mpp, mpp);
     const u = new Uniforms(COURSE_VEC4S).vec4(box[0] * side, box[1] * side, side).vec4(box[2], box[3], view.time)
-      .vec4(...frame.slice(0, 4)).vec4(frame[4], frame[5]).vec4(SHADE_STRENGTH);
+      .vec4(...frame.slice(0, 4)).vec4(frame[4], frame[5]).vec4(SHADE_STRENGTH).vec4(view.realS % REAL_WRAP_S, view.pace);
     this.drawn = { program, rect: [x0, y0, x1 - x0, y1 - y0], binds: { ...laws, [COURSE_UNIFORM]: u.buffer, [STATE_TEXTURE]: state, [MORE_TEXTURE]: more, [SILT_TEXTURE]: silt, ...f.depth } };
   }
 
@@ -86,10 +88,10 @@ export class FloodLive implements LiveLayer {
 
   beat(): void { this.course.tick(performance.now()); }
 
-  /** The water the floods left standing as the layer draws it, still (null: none stands). */
-  private standingView(): CourseView | null {
+  /** The water the floods left standing as the layer draws it at `now` (ms), still (null: none stands). */
+  private standingView(now: number): CourseView | null {
     const f = this.land?.standing;
-    return f ? { from: f, to: f, share: 1, time: f.time } : null;
+    return f ? { from: f, to: f, share: 1, time: f.time, realS: this.course.real(now), pace: 1 } : null;
   }
 
   /** The ground under box `box` of samples `side` m apart: read again where the box or the tiles changed, or a tile it needs
