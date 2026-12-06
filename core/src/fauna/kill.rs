@@ -6,7 +6,7 @@
 
 use super::take::{Found, Source};
 use super::land::TakerKill;
-use super::{sub, Fauna, FS, GROUPS, NF, N_WHOLE};
+use super::{sub, Fauna, GROUPS, NF, N_WHOLE};
 use crate::life::{Parts, NP, TAKEN};
 use crate::rng::{Purpose, Rng};
 use crate::units::MAX_SUBSTANCES;
@@ -35,19 +35,13 @@ pub(super) fn kills(w: &World, i: usize, f: &mut Fauna, (layers, taken): (&[Foun
         if want <= 0.0 || f.n[g] <= 0.0 {
             continue;
         }
-        let (n, x, share) = (f.n[g], g % FS, (want / found.shown.kg).min(1.0));
+        let (n, share) = (f.n[g], (want / found.shown.kg).min(1.0));
         let killed = if n < N_WHOLE { Rng::new(w.seed, w.month(), KILLED | (i * GROUPS + g) as u64, Purpose::Fauna).binomial(n as u32, share) as f64 } else { n * share };
         if killed <= 0.0 {
             continue;
         }
         let k = killed / n;
-        let slot_cap = f.cap(&w.chem, &sub, x);
-        let mol: [f64; NF] = std::array::from_fn(|q| f.mol[g][q] * k);
-        let held = (0..NF).map(|q| mol[q] * w.chem.subs[sub[q]].cp).sum::<f64>();
-        let warmth = if slot_cap > 0.0 { f.e[x] * held / slot_cap } else { 0.0 };
-        f.n[g] -= killed;
-        (0..NF).for_each(|q| f.mol[g][q] -= mol[q]);
-        f.e[x] -= warmth;
+        let (mol, warmth) = f.remove(&w.chem, &sub, g, killed);
         counts.takers_died[TAKEN as usize] += killed;
         alive[g] = 1.0 - k;
         let (gut, gut_heat) = (took[g].map(|m| m * k), heat[g] * k);

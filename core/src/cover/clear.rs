@@ -60,9 +60,15 @@ impl World {
     /// at Tunguska the trunks lie pointing away from the blast: Florenskiy 1963), so of the walls of the plants taller
     /// than `Physics::surface_m` the share `Config::edit_stand` lies dead on the new patch, felled along `way` (a unit
     /// vector, east and south, from the blast; `Patch::lie`), the rest broken up as remains. They stay in the cover as
-    /// the standing dead do, and rot to remains as those fall (`grow::fall`). The seeds lying stay.
+    /// the standing dead do, and rot to remains as those fall (`grow::fall`). The seeds lying stay. The same blast breaks the
+    /// takers on that share, all of them (the blast that felled the forest at Tunguska killed the animals under it:
+    /// Florenskiy 1963, from memory; `slay`, cause `BROKEN`).
     pub fn flatten(&mut self, i: usize, s: f64, foot: Option<Footprint>, way: [f64; 2]) -> bool {
-        self.kill(i, s, foot, Death { stand: self.cfg.edit_stand, washed: false, lie: way }).is_some()
+        let made = self.kill(i, s, foot, Death { stand: self.cfg.edit_stand, washed: false, lie: way }).is_some();
+        if made {
+            self.slay_under(i, (crate::life::BROKEN, way[0].to_bits() ^ way[1].to_bits().rotate_left(29) ^ s.to_bits().rotate_left(13)), s);
+        }
+        made
     }
 
     /// The clearing of `clear` of the share `s` of cell `i`, the walls of its tall plants left dead and the seeds lying

@@ -110,16 +110,20 @@ function partners(flows: TakerFlow[], into: boolean): Map<string, { partner: num
 }
 
 /** What `slotTable` makes: the table; the numbers of each slot's ways, `TEXEL` a slot in the order of the table's slots
- * (`WayNumbers`: its range, its walking speed and its day range, then 0); and for each square (its column plus `w` times its
+ * (`WayNumbers`: its range, its walking speed, its day range and its food); and for each square (its column plus `w` times its
  * row) and table row the kills whose hunter is the slot's member of each rank, in the order of the ranks (`windowOf` lists
- * them for the draw). */
-export interface SlotTable { table: Float32Array; roams: Float32Array; kills: Map<number, Map<number, KillPair[]>> }
+ * them for the draw); and the row each slot of each cell takes, by the cell, the slot and the starting kind (`rowKey`). */
+export interface SlotTable { table: Float32Array; roams: Float32Array; kills: Map<number, Map<number, KillPair[]>>; rows: Map<string, number> }
 
-/** The numbers of the ways of a slot (herd-way.ts `wayNumbers`), of the frame that holds some, on a map of `cellM` m squares. */
-export function slotWays(a: TakerSlot | undefined, b: TakerSlot | undefined, cellM: number): WayNumbers {
+/** The key of a slot's row in `SlotTable.rows`: the cell, the slot, and the starting kind the slot descends from. */
+export const rowKey = (cell: number, slot: number, root: number) => `${cell}:${slot}:${root}`;
+
+/** The numbers of the ways of a slot (herd-way.ts `wayNumbers`), of the frame that holds some, on a map of `cellM` m squares,
+ * where a hunter follows the slot of the table's row `prey` (-1: none). */
+function slotWays(a: TakerSlot | undefined, b: TakerSlot | undefined, prey: number, cellM: number): WayNumbers {
   const s = b && b.adults + b.young > 0 ? b : a ?? b!;
   const kg = s.adultKg > 0 ? s.adultKg : s.youngKg / YOUNG_MASS_SHARE;
-  return wayNumbers(kg, s.roam, s.walk, s.genes.strength > 0, cellM);
+  return wayNumbers(kg, lengthOf(kg), s.roam, s.genes.reach, s.walk, s.genes.strength > 0, prey, cellM);
 }
 
 /** The table of slots for the squares `w` x `h` of a map that holds `slots` slots a square: `w` x `SLOT_TEXELS` texels wide and
@@ -144,6 +148,7 @@ export function slotTable(before: TakerCell[] | null, after: Takers, w: number, 
   for (const k of before ? after.kills : []) killsOf.set(k.cell, [...(killsOf.get(k.cell) ?? []), k]);
   const cellOf = (id: number) => inAfter.get(id) ?? inBefore.get(id);
   const drawn: SlotTable['kills'] = new Map();
+  const rows: SlotTable['rows'] = new Map();
   for (const i of new Set([...inBefore.keys(), ...inAfter.keys()])) {
     const a = inBefore.get(i), b = inAfter.get(i), cell = (b ?? a)!;
     // The slots of both frames, one entry each by slot and kind; each in a slot of the table of its own.
@@ -164,6 +169,9 @@ export function slotTable(before: TakerCell[] | null, after: Takers, w: number, 
       const arrived = q ? came.get(`${i}:${q.slot}`) : undefined, left = p ? went.get(`${i}:${p.slot}`) : undefined;
       return { wasAll, isAll, arrived, left, nIn: Math.min(arrived?.members ?? 0, Math.max(isAll - wasAll, 0)), nOut: Math.min(left?.members ?? 0, Math.max(wasAll - isAll, 0)) };
     });
+    // The prey the cell's hunters follow: its plant-eaters of the most members now.
+    const eaters = placed.filter(({ row, q }) => row >= 0 && q && q.genes.strength <= 0 && members(q) > 0);
+    const prey = eaters.length ? eaters.reduce((most, e) => (members(e.q) > members(most.q) ? e : most)).row : -1;
     const killed = assignKills(i, squares, killsOf.get(i) ?? [], placed.flatMap(({ row, p, q }, k) => (p && q && row >= 0 ? [{ row, slot: q.slot, was: walks[k].wasAll, is: walks[k].isAll, out: walks[k].nOut }] : [])), month, KILLS_PER_CELL, slots);
     for (const pair of killed.pairs) {
       const at = (Math.round(cell.north) + Math.floor(pair.square / across)) * w + west + (pair.square % across);
@@ -172,7 +180,8 @@ export function slotTable(before: TakerCell[] | null, after: Takers, w: number, 
     }
     placed.forEach(({ row, p, q }, k) => {
       if (row < 0) return;
-      const look = lookOf(p, q), ways = slotWays(p, q, cellM);
+      rows.set(rowKey(i, (q ?? p)!.slot, (q ?? p)!.root), row);
+      const look = lookOf(p, q), ways = slotWays(p, q, prey, cellM);
       const young = (s: TakerSlot | undefined) => (s && s.adults + s.young > 0 ? s.young / (s.adults + s.young) : NaN);
       const yBefore = young(p), yAfter = young(q);
       const { wasAll, isAll, arrived, left, nIn, nOut } = walks[k];
@@ -188,11 +197,11 @@ export function slotTable(before: TakerCell[] | null, after: Takers, w: number, 
         out.set(look.pick ? [look.pick.first, look.pick.second, look.pick.share, shape1] : [-1, -1, 1, shape1], at + 2 * TEXEL);
         out.set([split(wasAll + nIn, squares, j) - was, split(isAll + nOut, squares, j) - is, edgeIn, edgeOut], at + 3 * TEXEL);
         out.set([killed.killed.get(row)?.[j] ?? 0, killed.hunting.get(row)?.[j] ?? 0, 0, killed.killedYoung.get(row)?.[j] ?? 0], at + 4 * TEXEL);
-        roams.set([ways.range, ways.speed, ways.dayM, 0], ((sy * slots + row) * w + sx) * TEXEL);
+        roams.set([ways.range, ways.speed, ways.dayM, ways.feed], ((sy * slots + row) * w + sx) * TEXEL);
       }
     });
   }
-  return { table: out, roams, kills: drawn };
+  return { table: out, roams, kills: drawn, rows };
 }
 
 /** The members of a slot in a frame, whole. */

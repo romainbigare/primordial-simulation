@@ -126,7 +126,7 @@ the plants' camera and light (`bake/sprite.html`: an orthographic camera looking
 the sun from the north-west) from a 3D model downloaded from Sketchfab (sketchfab.com) under CC0 or CC BY 4.0; the models
 themselves are not kept in the repository. An animal's cells are its poses (standing; the pose its head is down in, for grazing,
 drinking and eating a kill, where the model has an animation of it or its neck can be bent; four frames of its walk where it has
-a walk clip, set on the spot) each in five headings (north, north-east, east, south-east, south; the three to the west are
+a walk clip, set on the spot; and last, the standing pose rolled 90 degrees onto its side, for the dead, `sprite.html` `lie`) each in five headings (north, north-east, east, south-east, south; the three to the west are
 those mirrored); a model with no walk clip stands where it is. A head-down pose is a clip's frame, or the clip's standing frame
 with the neck's bones turned (`bones`: a skeleton's, `sprite.html` `turned`), or, for a model with no skeleton, with the front
 of its body bent down (`bend`: `sprite.html` `bent`). A model whose materials are specular-glossiness (KHR_materials_pbrSpecularGlossiness,
@@ -150,7 +150,7 @@ cell of 96 texels a side in a row, which the page draws on the herds' badges and
 | rabbit | [Hare (animated)](https://sketchfab.com/3d-models/948938cd237d49a9868662213fa05543) (a hare, hopping as the rabbit's walk) | bluekiwi.dog | CC BY 4.0 | 0.45 m |
 | wolf | [Grey Wolf Rebuilt](https://sketchfab.com/3d-models/grey-wolf-rebuilt-c0fd1738fa31413b906e2914f5a332b9) | kenchoo | CC BY 4.0 | 1.4 m |
 | hyena | [Elder Spotted Hyena (Crocuta) - Sculpted, Furry](https://sketchfab.com/3d-models/elder-spotted-hyena-crocuta-sculpted-furry-dc49d898720f4b1297d7ee22452c9452) | Animal Animator | CC BY 4.0 | 1.3 m |
-| gazelle | [Gazella](https://sketchfab.com/3d-models/gazella-b2c70a0821ef4c6ca0c096e33bc97593) | kenchoo | CC BY 4.0 | 1.1 m |
+| gazelle | [Pronghorn Animated Cel Shading 3D Model](https://sketchfab.com/3d-models/f2f60199a0614a438cd8c0432c1b3b8d) (a pronghorn, an antelope, as the gazelle; its materials made metal-rough) | WildMesh_3D | CC BY 4.0 | 1.1 m |
 | roe_deer | [Realistic Animated Doe 3D Model](https://sketchfab.com/3d-models/b6172618aa304473a4cf7b9246c0a218) (its materials made metal-rough; one model for the three deer, each at its own length) | WildMesh_3D | CC BY 4.0 | 1.2 m |
 | fallow_deer | as roe_deer | WildMesh_3D | CC BY 4.0 | 1.5 m |
 | white_tail | as roe_deer | WildMesh_3D | CC BY 4.0 | 1.7 m |
@@ -160,7 +160,7 @@ cell of 96 texels a side in a row, which the page draws on the herds' badges and
 | bison | [Bison buffalo](https://sketchfab.com/3d-models/bison-buffalo-317d538305cc4b3e993489edd9d52277) | iRahulRajput | CC BY 4.0 | 3.0 m |
 | wildebeest | [Wildebeest](https://sketchfab.com/3d-models/wildebeest-f01175538f7b4ffe8e2648d772e94c5c) | hendrikReyneke | CC BY 4.0 | 2.1 m |
 | horse | [Akhal-Teke Stallion — Rigged & Animated 3D Model](https://sketchfab.com/3d-models/akhal-teke-stallion-rigged-animated-3d-model-3d6e93ffd4154c308ee2e35cfde3bc42) | Animal Animator | CC BY 4.0 | 2.4 m |
-| grizzly | [Realistic Grizzly Bear - Game Ready Asset](https://sketchfab.com/3d-models/realistic-grizzly-bear-game-ready-asset-4657008bf6004ede9ff8e1f66e0df91f) | 3Dima | CC BY 4.0 | 2.0 m |
+| grizzly | [Realistic Animated Bear 3D Model](https://sketchfab.com/3d-models/bffc3c87d2d148ff8533e1cc8a11c9f1) (its materials made metal-rough) | WildMesh_3D | CC BY 4.0 | 2.0 m |
 | tiger | [Siberian Tiger - Rigged, Animated, Fur (Amur)](https://sketchfab.com/3d-models/siberian-tiger-rigged-animated-fur-amur-860f119b7a9f485096136789eedee908) | Animal Animator | CC BY 4.0 | 2.5 m |
 | ostrich | [Ostrich](https://sketchfab.com/3d-models/878b929ac77e4af7a5cb068c1a06ee50) | kenchoo | CC BY 4.0 | 1.6 m |
 | giraffe | [Reticulated Giraffe - Rigged & Animated](https://sketchfab.com/3d-models/reticulated-giraffe-rigged-animated-b8a7cf34d2614b8c93e76d5300f9aaaa) | Animal Animator | CC BY 4.0 | 3.2 m |

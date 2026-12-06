@@ -233,6 +233,10 @@ pub struct Physics {
     /// A taker's maximal aerobic speed, m/s per kg^`flee_exp` of its living mass, and that power: the speed it holds in flight
     pub flee: f64,
     pub flee_exp: f64,
+    /// A taker's fleeing speed squared over g × length (its Froude number at a gallop)
+    pub run_froude: f64,
+    /// A taker's standing height over its length (m / `rho_body`)^(1/3): a flood deeper than it drowns it
+    pub stand_lengths: f64,
     /// Work a taker of `move_ref` kg spends walking a m per kg of its living mass, J/(kg m), the reference mass, kg, and
     /// the power of its mass over the reference that the work per kg and m goes as
     pub c_move: f64,
@@ -440,6 +444,8 @@ impl Default for Physics {
             stand_exp: 0.4,
             flee: 3.06,
             flee_exp: 0.15,
+            run_froude: 2.5,
+            stand_lengths: 2.0,
             c_move: 3.0,
             move_ref: 30.0,
             move_exp: -0.32,
@@ -557,6 +563,7 @@ impl Config {
         require(p.c_ecto > 0.0 && p.c_ecto <= 1.0, || format!("c_ecto ({}) must be above 0 and at most 1", p.c_ecto))?;
         require(p.c_field >= 0.0 && p.c_field.is_finite() && p.field_exp.is_finite(), || format!("c_field ({}) must not be below 0, c_field and field_exp ({}) finite", p.c_field, p.field_exp))?;
         require(p.c_kill >= 0.0 && p.c_kill.is_finite() && p.kill_exp_taker.is_finite() && p.kill_exp_prey.is_finite(), || format!("c_kill ({}) must not be below 0, c_kill and its powers ({}, {}) finite", p.c_kill, p.kill_exp_taker, p.kill_exp_prey))?;
+        require(p.run_froude >= 0.0 && p.stand_lengths >= 0.0, || format!("run_froude ({}) and stand_lengths ({}) must not be below 0", p.run_froude, p.stand_lengths))?;
         require((0.0..1.0).contains(&p.feeding_heat), || format!("feeding_heat ({}) must be in [0, 1)", p.feeding_heat))?;
         require(p.split_open > 0.0 && p.split_open <= 1.0, || format!("split_open ({}) must be above 0 and at most 1", p.split_open))?;
         require((0.0..=1.0).contains(&p.chewed), || format!("chewed ({}) must be in [0, 1]", p.chewed))?;

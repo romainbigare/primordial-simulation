@@ -1299,3 +1299,85 @@ fn a_wave_in_a_high_pond_is_limited_by_its_depth_and_does_not_fill_the_low_land(
     assert_eq!(w.edit(&[wave]), [true]);
     books.assert_kept(&w, 1e-9);
 }
+
+/// Members of the takers of the starting kind of row `row` (`TAKER_KINDS`) placed in cell `i`, of a kind that no member
+/// of another stands as tall as.
+const MEMBERS: f64 = 1000.0;
+/// The fuel a placed member holds, kg.
+const STORE_KG: f64 = 0.1;
+
+/// The members of all the takers of cell `i`.
+fn members(w: &World, i: usize) -> f64 {
+    let f = &w.life.cell_at(i).fauna;
+    f.held().map(|x| f.members(x)).sum()
+}
+
+/// An impact (`Act::Impact`) breaks every taker standing on the land under its blanket, and no others: its cell's slot is
+/// emptied, a cell far from it keeps its members, the dead are counted by cause (`BROKEN`) and told for the page
+/// (`Settled::slain`), and the books are kept. A blast (`Act::Flatten`) breaks the share of the takers it fells the plants
+/// of, and a plain clearing breaks none.
+#[test]
+fn an_impact_breaks_the_takers_under_its_blanket_and_a_blast_those_it_fells() {
+    let mut w = small_world();
+    let i = inland(&w);
+    let [x0, y0, x1, y1] = w.map.bounds(i);
+    let place = [(x0 + x1) / 2.0, (y0 + y1) / 2.0];
+    let far = worldgen::testkit::dry_lands(&w).into_iter().max_by(|&a, &b| {
+        let d = |c: usize| { let [x0, y0, x1, y1] = w.map.bounds(c); ((x0 + x1) / 2.0 - place[0]).hypot((y0 + y1) / 2.0 - place[1]) };
+        d(a).total_cmp(&d(b))
+    }).expect("dry land");
+    for c in [i, far] {
+        worldgen::testkit::takers(&mut w, c, 1, (MEMBERS, STORE_KG));
+    }
+    let books = Books::now(&w);
+    assert_eq!(w.edit(&[Edit { place, act: Act::Impact { radius_m: 0.5 * w.map.side, depth_m: 40.0 }, }]), [true]);
+    books.assert_kept(&w, 1e-9);
+    assert!(members(&w, i) == 0.0 && !w.life.cell_at(i).fauna.any(), "{} members under the blanket", members(&w, i));
+    assert_eq!(members(&w, far), MEMBERS);
+    assert_eq!(w.counts.takers_died[pcore::life::BROKEN as usize], MEMBERS);
+    let slain = w.settle().slain;
+    books.assert_kept(&w, 1e-9);
+    assert!(slain.len() == 1 && slain[0].cell == i as u32 && slain[0].members == MEMBERS && slain[0].ashore.is_none(), "told {slain:?}");
+    worldgen::testkit::takers(&mut w, i, 1, (MEMBERS, STORE_KG));
+    assert_eq!(w.edit(&[Edit { place, act: Act::Clear { share: 0.5, about: place } }]), [true]);
+    assert_eq!(members(&w, i), MEMBERS, "a clearing breaks no taker");
+    assert_eq!(w.edit(&[Edit { place, act: Act::Flatten { share: 0.5, from: [place[0], place[1] + 3.0] } }]), [true]);
+    books.assert_within(&w, 1e-9, 1e-9);
+    assert!((members(&w, i) - 0.5 * MEMBERS).abs() < 1e-9 && w.life.cell_at(i).fauna.any(), "{} members left of {MEMBERS}", members(&w, i));
+}
+
+/// A flood (`World::flood`) drowns the takers it stands deeper than they stand (`stand_lengths` of their length): of
+/// two kinds in one cell, the small one dies on a larger share of the cell than the one that stands over most of the
+/// flood's heads, and a higher wave drowns more of both; their bodies are carried to the flood's edge with the dead
+/// plants, told with the place they lie at, and the books are kept.
+#[test]
+fn a_flood_drowns_the_takers_it_stands_deeper_than() {
+    let wave = |share: f64| {
+        let mut w = small_world();
+        worldgen::life::soil(&mut w, &worldgen::chemistry0().1.soil);
+        let n = w.mesh.cells().n();
+        let coast = (0..n).filter(|&i| w.is_land(i) && w.mesh.cells().around(i).1.iter().any(|&m| !w.is_land(m as usize))).max_by(|&a, &b| {
+            let wet = |i: usize| pcore::flow::land_shares(&w, &[i]).map_or(0.0, |l| 1.0 - l[0]);
+            wet(a).total_cmp(&wet(b))
+        }).expect("a coast");
+        // A small kind, and one of 3000 kg, which stands over a head of 3 m.
+        worldgen::testkit::takers(&mut w, coast, 0, (MEMBERS, STORE_KG));
+        let mut huge = worldgen::life::TAKER_KINDS[3].genes;
+        huge[pcore::fauna::MASS] = 3.5;
+        assert!(pcore::fauna::place(&mut w, coast, (huge, 3), (MEMBERS, STORE_KG)));
+        let [x0, y0, x1, y1] = w.map.bounds(coast);
+        let high = w.terrain_samples().h.iter().fold(0.0f64, |a, &h| a.max(h));
+        let books = Books::now(&w);
+        assert_eq!(w.edit(&[Edit { place: [(x0 + x1) / 2.0, (y0 + y1) / 2.0], act: Act::Surge { radius_m: 0.3 * w.map.side, depth_m: share * high, source: Source::Open } }]), [true]);
+        books.assert_kept(&w, 1e-9);
+        let (f, slain) = (w.life.cell_at(coast).fauna.clone(), w.settle().slain);
+        assert!(slain.iter().all(|s| s.cause == pcore::life::DROWNED && s.cell == coast as u32 && s.ashore.is_some()), "told {slain:?}");
+        let drowned: [f64; 2] = [0, 1].map(|x| MEMBERS - f.members(x));
+        assert!((drowned.iter().sum::<f64>() - w.counts.takers_died[pcore::life::DROWNED as usize]).abs() < 1e-9);
+        books.assert_kept(&w, 1e-9);
+        drowned
+    };
+    let (low, high) = (wave(0.001), wave(0.01));
+    assert!(low[1] > 0.0 && low[0] > low[1], "the small kind drowned {}, the huge one {}", low[0], low[1]);
+    assert!(high[0] > low[0] && high[1] > low[1], "a higher wave drowned {high:?}, a lower {low:?}");
+}

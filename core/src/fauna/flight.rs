@@ -2,14 +2,7 @@
 //! from a rising flood at the speed it can hold (`flee`) and swims no faster than the wave its body makes lets it (`swim`). The
 //! flood's edit finds, from its course, the share of a cell's land where members of a given height were caught by
 //! liquid deeper than they stand in and where it ran faster than they swim (`Caught`); here the members of each group
-//! die by those shares, with their matter and their heat booked to the cell's ground (`drown`).
-
-use super::month::{die, tidy};
-use super::{mm, sub, FS};
-use crate::contract;
-use crate::life::{book, Books, Chunk, Parts, DROWNED};
-use crate::rng::{Purpose, Rng};
-use crate::World;
+//! die by those shares (`slay`).
 
 /// The height at the shoulder of a taker of living mass `m` kg, m: `stand` m^`stand_exp` (shoulder and limb heights of
 /// mammals grow as M^0.4, Kilbourne and Hoffman 2013). Liquid deeper than this floats its trunk: it no longer stands.
@@ -51,7 +44,7 @@ pub struct Caught {
 impl Caught {
     /// What it did to members that stand `depth` m (`stand`) among the heights `ladder` (rising): its shares there by
     /// the ln of the height between the two heights about it, those of the end beyond them.
-    fn at(ladder: &[Caught], depth: f64) -> Caught {
+    pub fn at(ladder: &[Caught], depth: f64) -> Caught {
         let Some(hi) = ladder.iter().position(|c| c.depth >= depth) else { return ladder.last().copied().unwrap_or_default() };
         if hi == 0 {
             return ladder[0];
@@ -73,40 +66,4 @@ pub struct TakerFlood {
     pub away: f64,
     pub swam: f64,
     pub drowned: f64,
-}
-
-/// The takers of cell `i` of chunk `d` caught by a flood that did `ladder` to its land (`Caught`, by rising height): each
-/// group's member, at its group's mean mass, stands as deep as `stand` says; the share of its members the flood drowned
-/// there die (`month::die`: whole by a draw below `N_WHOLE`, from a stream of the slot at the world's time). Their body
-/// matter and store go to the cell's remains and their heat (their share of the slot's, by heat capacity) to its ground
-/// (`life::book`); a slot left with no members is emptied (`month::tidy`). Counted under `life::DROWNED` and per group
-/// in `Counters::taker_floods`.
-pub fn drown(w: &World, d: &mut Chunk, i: usize, ladder: &[Caught]) {
-    let Some(p) = Parts::of(&w.chem) else { return };
-    let (sub, mm, t) = (sub(&p), mm(&w.chem, &p), contract::place(w, i).t);
-    contract::open(w, d, i);
-    let mut b: Books<0> = Books::new(contract::air(w, d, i), []);
-    let (f, moves, counts) = d.fauna_with(i);
-    let e = f.heat();
-    let held: Vec<usize> = f.held().collect();
-    for x in held {
-        let mut r = Rng::new(w.seed, w.time, (i * FS + x) as u64, Purpose::Flood);
-        let cap = f.cap(&w.chem, &sub, x);
-        for g in [x, FS + x] {
-            if f.n[g] <= 0.0 {
-                continue;
-            }
-            let m = f.living_of(&mm, g) / f.n[g];
-            let c = Caught::at(ladder, stand(&w.cfg.phys, m));
-            let n = f.n[g];
-            let drowned = die(f, (g, &sub), c.drowned.clamp(0.0, 1.0), &mut r, &mut b);
-            counts.takers_died[DROWNED as usize] += drowned;
-            let (exposed, away) = (n * c.exposed.min(1.0), n * c.away.min(1.0));
-            counts.taker_floods.push(TakerFlood { cell: i as u32, group: g as u32, exposed, away, swam: (exposed - away - drowned).max(0.0), drowned });
-        }
-        tidy(f, x, &sub, &mut b);
-        let left = f.cap(&w.chem, &sub, x);
-        f.e[x] *= if cap > 0.0 { left / cap } else { 0.0 };
-    }
-    book(w, moves, (i, t), (e, 0.0), f.heat(), &b);
 }

@@ -94,11 +94,14 @@ function shownAt(p: Page, x: number, y: number): number {
 /** A tile kept: its depth, column and row, its layer of the atlas, when it came (ms since the tiles started), the
  * number of the last view that asked for it, and the ground's version (`gen`) and the version of the world's samples
  * it is made of. */
-interface Kept { depth: number; x: number; y: number; layer: number; came: number; asked: number; gen: number; version: number; lie: Lie }
-/** What the page reads of a tile on the CPU (`liquidAt`), a texel each, the tile's gutter included: the ground's height, m
- * (the tile's two height planes added, as land.wgsl `read_tile` adds them), and the pond the texel lies in (the tile's
- * second plane's pond number; -1: none). */
-interface Lie { h: Float32Array; pond: Int32Array }
+export interface Kept { depth: number; x: number; y: number; layer: number; came: number; asked: number; gen: number; version: number; lie: Lie }
+/** What the page reads of a tile on the CPU (`groundAt`), a texel each, the tile's gutter included: the ground's height, m
+ * (the tile's two height planes added, as land.wgsl `read_tile` adds them), its wetness index (the first plane's third
+ * number, `Tiled.twi`), and the pond the texel lies in (the tile's second plane's pond number; -1: none). */
+interface Lie { h: Float32Array; twi: Float32Array; pond: Int32Array }
+/** The ground at a point as the page reads it on the CPU (`groundAt`): its height, m, its wetness index, the depth of the
+ * liquid standing over it, m, and whether it lies in a pond at all (its depth then follows the ponds' levels). */
+export interface GroundPoint { h: number; twi: number; liquid: number; ponded: boolean }
 /** The relief the world built its samples from, and the version of those samples (wasm/src/lib.rs `relief`,
  * `ground_version`). */
 export interface Built { relief: Uint8Array; version: number }
@@ -182,7 +185,7 @@ export class GroundTiles {
    * timer of the next. */
   private waiting: Built | null = null;
   /** The levels of the ponds' liquid of the latest frame, m, one a pond of the samples (NaN: none; `stand`), and how many
-   * times what `liquidAt` answers changed (a tile kept, the levels). */
+   * times what `groundAt` answers changed (a tile kept, the levels). */
   private levels: Float32Array = new Float32Array(0);
   liquidVersion = 0;
   private depthsKept: number[] = [];
@@ -497,17 +500,19 @@ export class GroundTiles {
     else this.next();
   }
 
-  /** The height and pond of each texel of the tile `data` (the first plane's first two numbers, the second plane's second). */
+  /** The height, wetness index and pond of each texel of the tile `data` (the first plane's first three numbers, the second
+   * plane's second). */
   private lieOf(data: Uint16Array): Lie {
-    const n = (this.meta.size + 2 * this.meta.gutter) ** 2, h = new Float32Array(n), pond = new Int32Array(n);
+    const n = (this.meta.size + 2 * this.meta.gutter) ** 2, h = new Float32Array(n), twi = new Float32Array(n), pond = new Int32Array(n);
     for (let t = 0; t < n; t++) {
       h[t] = unhalf(data[PLANE_A * t]) + unhalf(data[PLANE_A * t + 1]);
+      twi[t] = unhalf(data[PLANE_A * t + 2]);
       pond[t] = Math.floor(unhalf(data[PLANE_A * n + PLANE_B * t + 1]) + 0.5) - 1;
     }
-    return { h, pond };
+    return { h, twi, pond };
   }
 
-  /** The depths of the tiles kept, finest first (found again once what `liquidAt` answers changed). */
+  /** The depths of the tiles kept, finest first (found again once what `groundAt` answers changed). */
   private keptDepths(): number[] {
     if (this.depthsAt !== this.liquidVersion) {
       this.depthsKept = [...new Set([...this.kept.values()].map(k => k.depth))].sort((a, b) => b - a);
@@ -517,30 +522,46 @@ export class GroundTiles {
   }
 
   /** The depth of the liquid standing over the point (x, y), m from the map's north-west corner, as the land program
-   * reads it for the animals (lib/land.wgsl `tile_at`, `read_tile`; herd_marks.wgsl `dry_of`): the finest tile kept that
-   * holds the point, its height and its ponds' levels blended between the four texels about the point, the highest level
-   * over the height, times the share of the blend that lies in a pond. Null where no tile holds the point (the GPU draws
-   * it as dry ground then). The levels are the latest frame's: the GPU blends the two frames about the moment drawn. */
-  liquidAt(x: number, y: number): number | null {
-    const { cell_m, square_depth } = this.map, side = this.meta.size + 2 * this.meta.gutter, last = side - 1;
+   * reads it for the animals (lib/land.wgsl `tile_at`, `read_tile`; herd_marks.wgsl `dry_of`), or null where no tile holds
+   * the point (the GPU draws it as dry ground then): `groundAt`'s. */
+  liquidAt(x: number, y: number): number | null { return this.groundAt(x, y)?.liquid ?? null; }
+
+  /** The ground at the point (x, y), m from the map's north-west corner, as the land program reads it (lib/land.wgsl
+   * `tile_at`, `read_tile`): the finest tile kept that holds the point, its height and wetness index blended between the
+   * four texels about the point, and the depth of the liquid over it: the ponds' highest level over the height, times the
+   * share of the blend that lies in a pond. Null where no tile holds the point. The levels are the latest frame's: the GPU
+   * blends the two frames about the moment drawn. */
+  groundAt(x: number, y: number): GroundPoint | null {
+    const { cell_m, square_depth } = this.map, side = this.meta.size + 2 * this.meta.gutter, last = side - 1, k = this.readsOf(x, y);
+    if (!k) return null;
+    const texel = cell_m / 2 ** (k.depth - square_depth), qx = x / texel - (k.x * this.meta.size - this.meta.gutter) - 0.5, qy = y / texel - (k.y * this.meta.size - this.meta.gutter) - 0.5;
+    const ix = Math.floor(qx), iy = Math.floor(qy), fx = qx - ix, fy = qy - iy;
+    const ax = Math.min(Math.max(ix, 0), last), bx = Math.min(Math.max(ix + 1, 0), last), ay = Math.min(Math.max(iy, 0), last), by = Math.min(Math.max(iy + 1, 0), last);
+    const at = [ay * side + ax, ay * side + bx, by * side + ax, by * side + bx], weight = [(1 - fx) * (1 - fy), fx * (1 - fy), (1 - fx) * fy, fx * fy];
+    let height = 0, twi = 0, share = 0, high = -Infinity;
+    for (let c = 0; c < 4; c++) {
+      height += weight[c] * k.lie.h[at[c]];
+      twi += weight[c] * k.lie.twi[at[c]];
+      const pond = k.lie.pond[at[c]], level = pond >= 0 ? this.levels[pond] : NaN;
+      if (pond >= 0) share += weight[c];
+      if (level > high) high = level;
+    }
+    return { h: height, twi, liquid: Math.max(high - height, 0) * share, ponded: share > 0 };
+  }
+
+  /** The tile `groundAt` reads the point (x, y) from: the finest kept that holds it (a new one each time a tile is made
+   * again), none where no tile does. */
+  readsOf(x: number, y: number): Kept | null {
+    const cell_m = this.map.cell_m;
     for (const d of this.keptDepths()) {
-      const squares = this.squaresOf(d), tx = Math.floor(x / (squares * cell_m)), ty = Math.floor(y / (squares * cell_m)), k = this.kept.get(keyOf(d, tx, ty));
-      if (!k) continue;
-      const texel = cell_m / 2 ** (d - square_depth), qx = x / texel - (tx * this.meta.size - this.meta.gutter) - 0.5, qy = y / texel - (ty * this.meta.size - this.meta.gutter) - 0.5;
-      const ix = Math.floor(qx), iy = Math.floor(qy), fx = qx - ix, fy = qy - iy;
-      const ax = Math.min(Math.max(ix, 0), last), bx = Math.min(Math.max(ix + 1, 0), last), ay = Math.min(Math.max(iy, 0), last), by = Math.min(Math.max(iy + 1, 0), last);
-      const at = [ay * side + ax, ay * side + bx, by * side + ax, by * side + bx], weight = [(1 - fx) * (1 - fy), fx * (1 - fy), (1 - fx) * fy, fx * fy];
-      let height = 0, share = 0, high = -Infinity;
-      for (let c = 0; c < 4; c++) {
-        height += weight[c] * k.lie.h[at[c]];
-        const pond = k.lie.pond[at[c]], level = pond >= 0 ? this.levels[pond] : NaN;
-        if (pond >= 0) share += weight[c];
-        if (level > high) high = level;
-      }
-      return Math.max(high - height, 0) * share;
+      const squares = this.squaresOf(d), k = this.kept.get(keyOf(d, Math.floor(x / (squares * cell_m)), Math.floor(y / (squares * cell_m))));
+      if (k) return k;
     }
     return null;
   }
+
+  /** The ponds' levels `groundAt` reads (a new array each time they change, `stand`). */
+  get pondLevels(): Float32Array { return this.levels; }
 
   /** Send the tile `data` that came to the GPU on `layer` at the next draw, with its numbers. */
   private send(layer: number, data: Uint16Array): void {

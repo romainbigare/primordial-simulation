@@ -1,7 +1,7 @@
 //! The takers a flood catches (handover.md 11.3, laws.md 3b "A flood"): from how its liquid rose over each sample
 //! (`Course::risen`), for each height of the ladder (`course::rung`: the members that stand that deep, `fauna::standing`),
-//! the land of each cell where members of that height were caught, got away or drowned (`fauna::Caught`); the takers'
-//! side kills them (`fauna::drown`).
+//! the land of each cell where members of that height were caught, got away or drowned (`fauna::Caught`); the members
+//! drowned there die (`fauna::slay`).
 //!
 //! A member stands on its sample until the liquid first stands on it, then runs at the speed it can hold (`fauna::flee`) over
 //! the samples toward ground the liquid never stands deeper on than it stands in. It is caught where the liquid rises over
@@ -14,7 +14,7 @@
 //! (`fauna::swim`): it is swept off, and cannot make its way to the edge.
 
 use super::course::{rung, Course, Risen, RUNGS, WET_LEAST_M};
-use crate::fauna::Caught;
+use crate::fauna::{Caught, TakerFlood, GROUPS};
 use crate::space::terrain::SAMPLE_DEPTH;
 use crate::World;
 use std::cmp::Ordering;
@@ -41,7 +41,7 @@ impl PartialOrd for Latest {
 
 impl World {
     /// The takers the flood of course `c` caught (the module's doc), on each cell under it that holds takers, their deaths
-    /// booked in the cell (`fauna::drown`). What it did to each group stands for a shell (`Counters::taker_floods`).
+    /// killed by `fauna::slay` (`World::slay_in`). What it did to each group stands for a shell (`Counters::taker_floods`).
     pub(super) fn catch_takers(&mut self, c: &Course) {
         self.counts.taker_floods.clear();
         let risen: Vec<Risen> = c.risen().collect();
@@ -57,8 +57,21 @@ impl World {
                 }
             }
         }
+        let Some(p) = crate::life::Parts::of(&self.chem) else { return };
+        let (mm, ph) = (crate::fauna::mm(&self.chem, &p), self.cfg.phys);
+        let edit = c.time().to_bits();
         for (i, ladder) in ladders {
-            self.in_cell(i, |w, d| crate::fauna::drown(w, d, i, &ladder));
+            let f = &self.life.cell_at(i).fauna;
+            let caught: Vec<(f64, Caught)> = (0..GROUPS).map(|g| (f.n[g], Caught::at(&ladder, crate::fauna::stand(&ph, f.member_mass(&mm, g))))).collect();
+            let dead = self.slay_in(i, (crate::life::DROWNED, edit), |_, g| caught[g].1.drowned);
+            for (g, &(n, c)) in caught.iter().enumerate().filter(|q| q.1.0 > 0.0) {
+                let drowned = dead.as_ref().map_or(0.0, |d| d.members[g]);
+                let (exposed, away) = (n * c.exposed.min(1.0), n * c.away.min(1.0));
+                self.counts.taker_floods.push(TakerFlood { cell: i as u32, group: g as u32, exposed, away, swam: (exposed - away - drowned).max(0.0), drowned });
+            }
+            if let Some(d) = dead {
+                d.count(&mut self.counts, None);
+            }
         }
     }
 
