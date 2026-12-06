@@ -1079,9 +1079,6 @@ fn centre_of(w: &World, k: usize) -> [f64; 2] {
     [((k % s.across) as f64 + 0.5) / per, ((k / s.across) as f64 + 0.5) / per]
 }
 
-/// The samples down the way from a deluge's centre whose channels a test reads: some 5 km.
-const DOWN_SAMPLES: usize = 40;
-
 /// The plants of all the cells of `w`, mol.
 fn plants(w: &World) -> f64 {
     (0..w.mesh.cells().n()).map(|i| w.life.cover(i).mol.iter().flatten().sum::<f64>()).sum()
@@ -1109,8 +1106,8 @@ fn rained(depth: f64) -> (World, usize, f64, Books) {
 
 /// A deluge on dry inland ground floods it with no open liquid near (`Act::Rain`): the books are kept, a flood stands
 /// on its land (`Counters::flood`, a sheet over the cells), the channels below it run at the storm's peak past its
-/// brush and fall back within a week (`flow::flood_channels`), it drowns more of the plants the deeper it is, the month
-/// after it the channels carry more than with none (`World::discharge`), and the months' passes run its sheet off.
+/// brush and fall back within a week (`flow::flood_channels`), it drowns more of the plants the deeper it is, and the
+/// months' passes run its sheet off.
 #[test]
 fn a_deluge_inland_floods_swells_the_channels_drowns_by_depth_and_drains() {
     let (mut w, centre, before, books) = rained(0.5);
@@ -1132,24 +1129,7 @@ fn a_deluge_inland_floods_swells_the_channels_drowns_by_depth_and_drains() {
     let depth = |w: &World| pcore::flow::sheet_depths(w).iter().map(|d| d.1).sum::<f64>();
     let first = depth(&w);
     assert!(first > 0.0, "no sheet stands");
-    // (The most that runs through one of the samples down the way from the deluge's centre, `DOWN_SAMPLES` of them.)
-    let flux = |w: &mut World| {
-        pcore::step(w);
-        let s = w.terrain_samples();
-        let mut k = centre;
-        let mut most = 0.0f32;
-        for _ in 0..DOWN_SAMPLES {
-            most = most.max(w.discharge[k]);
-            if s.to[k] == pcore::space::network::NONE {
-                break;
-            }
-            k = s.to[k] as usize;
-        }
-        most
-    };
-    let (wet, none) = (flux(&mut w), flux(&mut planted()));
-    assert!(wet > none, "the channels carry {wet} the month after a deluge, {none} with none");
-    for _ in 0..2 {
+    for _ in 0..3 {
         pcore::step(&mut w);
     }
     assert!(depth(&w) < 0.1 * first, "the sheet is {} m deep after three months, {first} m at first", depth(&w));

@@ -5,11 +5,13 @@
 //! is slowed by the bed and the plants' stems (`drag::friction`):
 //!   q⁺ = (θ q + (1 − θ)/2 (q₋ + q₊) − g h Δt (η_b − η_a) / L) / (1 + Δt F(h) |q|),
 //! h the depth of the liquid over the face (the higher surface over the higher ground), q₋ and q₊ the faces before and
-//! after it the same way. Liquid shallower than `WET_LEAST_M` over a face does not cross it, so a surface at rest over
-//! any ground stays at rest (the scheme is well balanced) and the front wets and dries the ground with no negative
-//! depth. A channel narrower than a sample (Neal, Schumann and Bates 2012) is a link of its own along the samples' way,
-//! as wide as the channel, as deep as the liquid over its banks and its own depth, and of the bed's friction only; the
-//! face it runs along is that much narrower. No sample gives in a step more than it holds: where its faces would take
+//! after it the same way (θ = 1 on a face the liquid did not cross in the step before: at a wetting front the smoothing
+//! would hand a face metres of the discharge of the deep faces beside it, a flow tens of m/s fast over a few cm).
+//! Liquid shallower than `WET_LEAST_M` over a face does not cross it, so a surface at rest over any ground stays at rest
+//! (the scheme is well balanced) and the front wets and dries the ground with no negative depth. A channel narrower
+//! than a sample (Neal, Schumann and Bates 2012) is a link of its own along the samples' way, as wide as the channel, as
+//! deep as the liquid over its banks and its own depth, and of the bed's friction only; the face it runs along is that
+//! much narrower. No sample gives in a step more than it holds: where its faces would take
 //! more, they all take that share less (laws.md 3.4). Each sample's depth then changes by what crossed its faces over
 //! its area, and the rain falls on it. A step lasts `COURANT` of the time a gravity wave takes to cross the narrowest
 //! sample it wets on its depth (Bates 2010), so the step is set by the state alone.
@@ -70,12 +72,14 @@ struct Face {
     b: usize,
 }
 
-/// The new discharges of a step before and after their limit (`Field::step`), and what each sample gives, m³ and then
-/// m³/s; kept between steps only for their room.
+/// The new discharges of a step before and after their limit (`Field::step`) and the depths they cross their faces at,
+/// and what each sample gives, m³ and then m³/s; kept between steps only for their room.
 #[derive(Clone, Debug, Default)]
 pub(super) struct Room {
     qx: Vec<f64>,
     qy: Vec<f64>,
+    hx: Vec<f64>,
+    hy: Vec<f64>,
     qc: Vec<f64>,
     out: Vec<f64>,
     net: Vec<f64>,
@@ -140,25 +144,32 @@ impl Field {
         q.clamp(-most, most)
     }
 
-    /// The frontal area of the stems of the samples `a` and `b` that stand in liquid `h` deep, a m² of ground: their
-    /// mean, of those not under the open liquid.
-    fn frontal(&self, (a, b): (usize, usize), h: f64, ground: &impl Ground) -> f64 {
-        let of = |c: usize| if self.open[c] { None } else { Some(ground.stems(self.stems[c]).frontal(h)) };
-        let v: Vec<f64> = [of(a), of(b)].into_iter().flatten().collect();
-        v.iter().sum::<f64>() / v.len().max(1) as f64
+    /// The frontal area of the stems of the samples `a` and `b` that stand in liquid `h` deep, a m² of ground, and of
+    /// all their stems a m of height (`Stems::frontal`): their means, of those not under the open liquid.
+    fn frontal(&self, (a, b): (usize, usize), h: f64, ground: &impl Ground) -> (f64, f64) {
+        let (mut frontal, mut tall, mut n) = (0.0, 0.0, 0.0);
+        for c in [a, b].into_iter().filter(|&c| !self.open[c]) {
+            let (f, t) = ground.stems(self.stems[c]).frontal(h);
+            (frontal, tall, n) = (frontal + f, tall + t, n + 1.0);
+        }
+        let n = f64::max(n, 1.0);
+        (frontal / n, tall / n)
     }
 
-    /// The new discharge of face `f` over `dt` s (the module's doc).
-    fn face_flux(&self, f: Face, (dt, law, lift): (f64, &Law, &[f64]), ground: &impl Ground) -> f64 {
+    /// The new discharge of face `f` over `dt` s (the module's doc), and the depth it crosses the face at, m.
+    fn face_flux(&self, f: Face, (dt, law, lift): (f64, &Law, &[f64]), ground: &impl Ground) -> (f64, f64) {
         let (h, la, lb) = self.over(f.a, f.b, lift);
         if h <= 0.0 {
-            return 0.0;
+            return (0.0, 0.0);
         }
         let [q, before, after] = self.around(f);
         let len = self.shape(f).0;
-        let centred = THETA * q + 0.5 * (1.0 - THETA) * (before + after);
+        // (A face the liquid did not cross in the step before has no discharge of its own to smooth: the deep faces
+        // beside it do not lend it theirs.)
+        let wet_before = if f.south { self.hy[f.at] } else { self.hx[f.at] } > 0.0;
+        let centred = if wet_before { THETA * q + 0.5 * (1.0 - THETA) * (before + after) } else { q };
         let q = (centred - law.g * h * dt * (lb - la) / len) / (1.0 + dt * friction(law.g, law.n, h, self.frontal((f.a, f.b), h, ground)) * q.abs());
-        self.under_crest(q, (f.a, f.b), (la, lb), (self.shape(f).1, dt))
+        (self.under_crest(q, (f.a, f.b), (la, lb), (self.shape(f).1, dt)), h)
     }
 
     /// The new discharge along the channel of sample `c` to sample `t` over `dt` s: a channel's own depth under the liquid
@@ -170,7 +181,7 @@ impl Field {
         }
         let deep = h + self.cd[c] as f64;
         let q = self.qc[c];
-        let q = (q - law.g * deep * dt * (lb - la) / self.reach(c, t)) / (1.0 + dt * friction(law.g, law.n, deep, 0.0) * q.abs());
+        let q = (q - law.g * deep * dt * (lb - la) / self.reach(c, t)) / (1.0 + dt * friction(law.g, law.n, deep, (0.0, 0.0)) * q.abs());
         self.under_crest(q, (c, t), (la, lb), (self.cw[c] as f64, dt))
     }
 
@@ -179,46 +190,40 @@ impl Field {
         (self.way[c] != NO_WAY && self.to[c] != NO).then_some(self.to[c] as usize)
     }
 
-    /// The unit discharge over the banks of sample `c` at its centre, m²/s east and south: the mean of what crosses its
-    /// faces each way.
-    fn over_banks(&self, c: usize) -> [f64; 2] {
-        let nb = self.nb[c];
-        let side = |s: usize, q: &[f64]| if nb[s] == NO { 0.0 } else { q[nb[s] as usize] };
-        [0.5 * (side(W, &self.qx) + self.qx[c]), 0.5 * (side(N, &self.qy) + self.qy[c])]
-    }
-
-    /// The velocity of the liquid over the banks of sample `c`, m/s east and south: what crosses its faces over its depth
-    /// (none where it holds under `WET_LEAST_M`), the flow the plants on them stand in.
+    /// The velocity of the liquid over the banks of sample `c`, m/s east and south (none where it holds under
+    /// `WET_LEAST_M`), the flow the plants on them stand in: each way, what crosses its two faces over the depths it
+    /// crosses them at (`Field::hx`, `hy`), the velocity at the faces where the scheme carries it (Bates and others
+    /// 2010). A sample's own depth is not the depth its flow runs at: a bore that climbs onto a thin film from a deep
+    /// neighbour crosses the face metres deep.
     pub fn bank_velocity(&self, c: usize) -> [f64; 2] {
         if self.open[c] || self.d[c] <= WET_LEAST_M {
             return [0.0; 2];
         }
-        self.over_banks(c).map(|q| q / self.d[c])
+        let nb = self.nb[c];
+        let side = |s: usize, v: &[f64]| if nb[s] == NO { 0.0 } else { v[nb[s] as usize] };
+        let at = |q: f64, h: f64| if h > 0.0 { q / h } else { 0.0 };
+        [at(side(W, &self.qx) + self.qx[c], side(W, &self.hx) + self.hx[c]), at(side(N, &self.qy) + self.qy[c], side(N, &self.hy) + self.hy[c])]
     }
 
-    /// The mean velocity of the liquid of sample `c`, m/s east and south: what crosses its faces and runs along its
-    /// channel a m of its width, over its mean depth (its channel's depth by the share of its width the channel takes;
-    /// none where it holds under `WET_LEAST_M`).
+    /// The mean velocity of the liquid of sample `c` across its width, m/s east and south: over its banks their velocity
+    /// (`bank_velocity`), along its channel the channel's discharge over its depth there, each by the share of the width
+    /// it takes (none where it holds under `WET_LEAST_M`).
     pub fn velocity(&self, c: usize) -> [f64; 2] {
-        if self.open[c] || self.d[c] <= WET_LEAST_M {
-            return [0.0; 2];
+        let [ux, uy] = self.bank_velocity(c);
+        if self.way[c] == NO_WAY || self.open[c] || self.d[c] <= WET_LEAST_M {
+            return [ux, uy];
         }
-        let [mut ux, mut uy] = self.over_banks(c);
-        let mut deep = self.d[c];
-        if self.way[c] != NO_WAY {
-            let (dx, dy) = AROUND[self.way[c] as usize];
-            let wide = self.cw[c] as f64 / self.dx(c).min(self.grid.dy);
-            let along = self.qc[c] * wide / (dx as f64).hypot(dy as f64);
-            (ux, uy, deep) = (ux + along * dx as f64, uy + along * dy as f64, deep + self.cd[c] as f64 * wide);
-        }
-        [ux / deep, uy / deep]
+        let (dx, dy) = AROUND[self.way[c] as usize];
+        let wide = (self.cw[c] as f64 / self.dx(c).min(self.grid.dy)).min(1.0);
+        let along = self.qc[c] / (self.d[c] + self.cd[c] as f64) / (dx as f64).hypot(dy as f64);
+        [(1.0 - wide) * ux + wide * along * dx as f64, (1.0 - wide) * uy + wide * along * dy as f64]
     }
 
     /// One step of `dt` s from the time `t` s of the course, forced by `forced` (the module's doc). The samples beside
     /// those whose liquid moved join the set (`Field::spread_from`). Returns what it did (`Done`).
     pub fn step(&mut self, (dt, t): (f64, f64), law: &Law, forced: &Forced, ground: &mut impl Ground, room: &mut Room) -> Done {
         let n = self.len();
-        for v in [&mut room.qx, &mut room.qy, &mut room.qc, &mut room.out, &mut room.net] {
+        for v in [&mut room.qx, &mut room.qy, &mut room.hx, &mut room.hy, &mut room.qc, &mut room.out, &mut room.net] {
             v.clear();
             v.resize(n, 0.0);
         }
@@ -226,8 +231,9 @@ impl Field {
         // (The new discharges, and what each sample would give.)
         for c in (0..n).filter(|&c| !self.open[c]) {
             for f in self.faces(c).into_iter().flatten() {
-                let q = self.face_flux(f, at, ground);
+                let (q, h) = self.face_flux(f, at, ground);
                 *(if f.south { &mut room.qy } else { &mut room.qx }).get_mut(f.at).expect("a face") = q;
+                *(if f.south { &mut room.hy } else { &mut room.hx }).get_mut(f.at).expect("a face") = h;
                 let giver = if q > 0.0 { f.a } else { f.b };
                 room.out[giver] += q.abs() * self.shape(f).1 * dt;
             }
@@ -249,6 +255,7 @@ impl Field {
                 let q = if f.south { room.qy[f.at] } else { room.qx[f.at] };
                 let q = q * limit[if q > 0.0 { f.a } else { f.b }];
                 *(if f.south { &mut self.qy } else { &mut self.qx }).get_mut(f.at).expect("a face") = q;
+                *(if f.south { &mut self.hy } else { &mut self.hx }).get_mut(f.at).expect("a face") = if f.south { room.hy[f.at] } else { room.hx[f.at] };
                 self.carry((f.a, f.b), q * self.shape(f).1, dt, (room, &mut done));
             }
             if let Some(t) = self.link(c) {

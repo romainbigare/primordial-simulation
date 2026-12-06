@@ -174,13 +174,18 @@ potential energy of where they lie, so the books close.
   depth h of the liquid over each sample's ground (64-bit) and the unit discharge q across each face between two
   samples. Across a face of length L between their centres,
   q⁺ = (θ q + (1 − θ)/2 (q₋ + q₊) − g h Δt (η_b − η_a) / L) / (1 + Δt F(h) |q|), θ = 0.7, h the higher surface over
-  the higher ground, q₋ and q₊ the faces before and after it the same way. The friction is semi-implicit:
-  F(h) = g n² / h^(7/3) of the bare ground (Manning, n `edit_roughness`) and C_d a(h) / (2 h²) of the plants' stems
-  (`course::drag`): each size group of each slot of a cell's cover is a stand of cylinders as wide and tall as the
-  cover's own laws give its plants (`Cover::stems`), a(h) their frontal area a m² of ground up to the depth or their
-  height, C_d `CYLINDER_DRAG` (1: Nepf 1999), so a forest or a dense sward slows a flood as the n of wooded and grassed
-  floodplains does (Petryk and Bosmajian 1975; Chow 1959; Arcement and Schneider 1989), and a flow over low plants
-  feels only their height. A channel narrower than a sample (`World::discharge`, `Physics::channel` of it, along the
+  the higher ground, q₋ and q₊ the faces before and after it the same way (θ = 1 on a face the liquid did not cross in
+  the step before: at a wetting front the smoothing would hand a thin face the discharge of the deep faces beside it).
+  The friction is semi-implicit, F(h) = g / (h² C²), C the flow's Chézy number (`course::drag`; Baptist and others
+  2007): C = (n² / h^(1/3) + C_d a(h) / (2 g))^(−½) + (√g / κ) ln(h / k). Its first part is the bare ground's
+  friction (Manning, n `edit_roughness`) and the plants' stems' drag in series: each size group of each slot of a
+  cell's cover is a stand of cylinders as wide and tall as the cover's own laws give its plants (`Cover::stems`), a(h)
+  their frontal area a m² of ground up to the depth or their height, C_d `CYLINDER_DRAG` (1: Nepf 1999), so a forest
+  or a dense sward slows a flood among its stems as the n of wooded and grassed floodplains does (Petryk and Bosmajian
+  1975; Chow 1959; Arcement and Schneider 1989). Its second part is the liquid over the stems' tops, which runs free
+  in a logarithmic layer (κ `VON_KARMAN`, k the mean height of the stems in the liquid, a(h) over their frontal area
+  a m of height; none while all stand out of it: Nepf and Vivoni 2000): a flood metres over a stand runs some times
+  faster than one among its stems. A channel narrower than a sample (`World::discharge`, `Physics::channel` of it, along the
   samples' way) is a link of its own as wide as the channel, its depth the liquid over the banks and the channel's
   own, the bare ground's friction only (sub-grid channels: Neal, Schumann and Bates 2012); the face it runs along is
   that much narrower. Below its banks a channel is full of its own liquid. So a surge runs faster and farther up a
@@ -211,8 +216,12 @@ potential energy of where they lie, so the books close.
     `AFTER_S` (1 hour) after its forcing passed: what stands then is laid (step 6 of the flood path).
   - **Records.** Of each sample: when the liquid first stood on it, the deepest it stood, the fastest it ran, how long
     it stood deeper than `edit_drown_m` (the plants' roots), the most that ran out of it and how deep it stands at the
-    end; and of the flow over its banks (the faces' discharge over the depth there, the channel left out), the most of
-    h² u² at one moment and the way it ran then, and the most of u². A land sample it stood on deeper than
+    end; and of the flow over its banks, the most of h² u² at one moment and the way it ran then, and the most of u².
+    A sample's velocity over its banks is, each way, the discharge across its two faces over the depths the liquid
+    crossed them at (the velocity at the faces, where the scheme carries it: Bates and others 2010), not over the
+    sample's own depth: a bore that climbs from a deep sample onto a thin film crosses the face metres deep. Its mean
+    velocity weights that and its channel's (the channel's discharge over its depth) by the share of its width each
+    takes. A land sample it stood on deeper than
     `FLOODED_LEAST_M` (10 cm: under it the thin sheet that runs off a slope, Emmett 1978) is flooded: its head is the
     deepest it stood, its rank u = 1 − its fastest over the flood's fastest (0 where the flood ran fastest, 1 where it
     stood still).
@@ -221,7 +230,10 @@ potential energy of where they lie, so the books close.
     The form holds where the flow varies gradually and runs well under its wave speed (de Almeida and Bates 2013). A
     bore on a steep coast and a flash flood down a steep valley run near or above it: there the course runs
     them too slow and too deep, and a sudden spill into a hollow can leave it some cm under its pass where the spill's
-    momentum carried liquid over it (a hollow filled slowly ends at its pass).
+    momentum carried liquid over it (a hollow filled slowly ends at its pass). Where a bore climbs ground that rises
+    metres from one sample to the next (a steep coast), the thin liquid at its tip runs tens of m/s for a moment, at
+    Froude numbers of 5 to 20, over most samples it climbs; the deep flow behind it runs as fields measure (4 to 12 m/s,
+    Froude 0.4 to 0.7).
 - **A surge of liquid** (`edit::Act::Surge`, `World::begin_surge`, `edit/surge.rs`): a wave of height H at the brush.
   Only how its liquid arrives is its own; then the course runs and the flood path (below) lays it. A wave is no higher
   than the liquid it rises from can hold: H is held to `edit_breaking` (0.78: a solitary wave breaks at that share of
@@ -291,7 +303,10 @@ potential energy of where they lie, so the books close.
      (a flow carries load as the cube of its speed: Soulsby 1997; Jaffe and Gelfenbaum 2007; Goto and others 2011).
      What the land does not take the backwash carries out as suspended load: it settles on the floor of the open
      liquid the flood ran into, under the planet's level, by its depth there (all on the land where it ran into none).
-     No ground is made or lost. What it laid is loose ground that settled, as a flow's load lays it
+     No ground is made or lost. **Known limit:** the load settles by the flow's shape alone, with no settling by grain
+     size: a surge lays nearly all it scours on the land it scoured over (the land's cap, `edit_deposit_m`, rarely
+     binds), and its backwash carries little out, where a real backwash carries its fine load offshore (Jaffe and
+     Gelfenbaum 2007). What it laid is loose ground that settled, as a flow's load lays it
      (`Relief::lay_built`: in the samples' `loose` and `settled` at once, not shaped), so the soil and the page read it
      as a deposit; what it scoured is shaped. The samples are built again over it (`flow::build::reshape`).
   5. **It lays a debris line** (`World::wrack`): the dead that lie are carried to the limit of the flood, the flooded

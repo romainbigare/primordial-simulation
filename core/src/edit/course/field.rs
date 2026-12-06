@@ -60,7 +60,8 @@ pub(super) trait Ground {
 /// The set (the module's doc), by the order samples joined it. Of each: its sample, whether open (`Spot`), its
 /// ground and its liquid's depth now and at the start, m (of the open liquid its level at rest), its four neighbours
 /// in the set (`SIDES`), the unit discharge across its east and south faces and along its
-/// channel, m²/s (positive east, south, downstream), its channel (way, width and depth, m; the sample it leads to, in
+/// channel, m²/s (positive east, south, downstream), the depth the liquid crossed its east and south faces at, m
+/// (`Field::over`; 0 where none crossed), its channel (way, width and depth, m; the sample it leads to, in
 /// the set or `NO`), its stems, and whether the samples beside it joined.
 /// What it recorded of each: when the liquid first stood over its ground (`WET_LEAST_M`), s from the start (NaN: not
 /// yet), the deepest it stood, m, the fastest it ran, m/s, how long it stood deeper than a plant's roots, s, the most
@@ -79,6 +80,8 @@ pub(in crate::edit) struct Field {
     pub nb: Vec<[u32; 4]>,
     pub qx: Vec<f64>,
     pub qy: Vec<f64>,
+    pub hx: Vec<f64>,
+    pub hy: Vec<f64>,
     pub qc: Vec<f64>,
     pub way: Vec<u8>,
     pub cw: Vec<f32>,
@@ -161,7 +164,7 @@ impl Field {
         self.cd.push(cd);
         self.to.push(NO);
         self.stems.push(s.stems);
-        for v in [&mut self.qx, &mut self.qy, &mut self.qc, &mut self.got] {
+        for v in [&mut self.qx, &mut self.qy, &mut self.hx, &mut self.hy, &mut self.qc, &mut self.got] {
             v.push(0.0);
         }
         for v in [&mut self.peak, &mut self.fast, &mut self.deep_s, &mut self.most_q, &mut self.push, &mut self.rush] {
