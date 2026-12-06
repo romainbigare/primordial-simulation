@@ -164,6 +164,13 @@ export class Between {
     this.paced?.();
   }
 
+  /** A frame of the world at world time `worldS` (s) that comes in over the last in `ms`, whatever the speed: the frame
+   * a flood's course was laid in, whose dead plants come in as a month's do, not at once. */
+  fadeIn(worldS: number, ms: number): void {
+    this.arrive(worldS, 0, true);
+    this.pace = 1 / ms;
+  }
+
   /** The world was paused: the blend under way is finished within `BLEND_LEAST_MS`, and the frame the pause brings
    * blends over as short a time. */
   settle(): void { this.retime(0, false); }

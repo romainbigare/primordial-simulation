@@ -211,6 +211,9 @@ export class FloodCourse {
     });
   }
 
+  /** Whether the course was laid and its last frame is kept till the map shows the world laid (`shown`). */
+  laid(): boolean { return this.phase === 'laid'; }
+
   /** The map shows a frame the world's edits brought: the flood laid, whose standing water the layer draws from then on
    * (flood-live.ts), so the last frame goes. */
   shown(): void { if (this.phase === 'laid') this.forget(); }
