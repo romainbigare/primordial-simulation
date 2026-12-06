@@ -99,7 +99,7 @@ pub(super) struct Start {
 /// the most of its speed squared, m²/s²; what its channel carries now, m³/s: the larger of the stream through it
 /// (`Field::through`) and what the water the laying keeps standing on the land drains through it (`drains`), the flow
 /// a shell swells its channel by (`flow::swollen`; at the course's end, at rest, the laid world's `flow::flood_channels`);
-/// and the samples of the open liquid the course gave liquid to so far,
+/// the samples the laying would keep as flooded now (`keeps`: the flood's mark, `Counters::flood`); and the samples of the open liquid the course gave liquid to so far,
 /// with how much, m³ (`offshore`).
 #[derive(Clone, Debug, Default)]
 pub struct Frame {
@@ -114,6 +114,7 @@ pub struct Frame {
     pub lean: Vec<[f32; 2]>,
     pub rush: Vec<f32>,
     pub channel: Vec<f32>,
+    pub marked: Vec<u32>,
     pub offshore: Vec<(usize, f64)>,
 }
 
@@ -200,13 +201,16 @@ impl Course {
         let n = across * down;
         let drains = self.drains(w);
         let (none, still) = (vec![0.0; n], vec![[0.0; 2]; n]);
-        let mut out = Frame { first: [x0, y0], across, down, time: self.t, depth: none.clone(), velocity: still.clone(), arrive: vec![f32::NAN; n], push: none.clone(), lean: still, rush: none.clone(), channel: none, offshore: self.offshore() };
+        let mut out = Frame { first: [x0, y0], across, down, time: self.t, depth: none.clone(), velocity: still.clone(), arrive: vec![f32::NAN; n], push: none.clone(), lean: still, rush: none.clone(), channel: none, marked: Vec::new(), offshore: self.offshore() };
         for c in (0..f.len()).filter(|&c| !f.open[c]) {
             let k = f.k[c] as usize;
             let at = (k / f.grid.across - y0) * across + k % f.grid.across - x0;
             let v = f.velocity(c);
             (out.depth[at], out.velocity[at], out.arrive[at]) = (f.d[c] as f32, [v[0] as f32, v[1] as f32], f.arrive[c]);
             (out.push[at], out.lean[at], out.rush[at], out.channel[at]) = (f.push[c], f.lean[c], f.rush[c], f.through[c].max(drains[k] as f32));
+            if self.keeps(k, f.peak[c] as f64) {
+                out.marked.push(k as u32);
+            }
         }
         out
     }

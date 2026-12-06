@@ -72,6 +72,16 @@ export function swollenAt(v: DataView, at: number): Swollen[] {
   return out;
 }
 
+/** The bytes the list of swollen channels at byte `at` of `v` takes (`swollenAt`). */
+export const swollenBytes = (v: DataView, at: number): number => (at + 4 > v.byteLength ? 0 : 4 + SWOLLEN_BYTES * v.getUint32(at, true));
+
+/** Of a list of samples at byte `at` of `v` (its count, u32, then each, u32), each. */
+export function samplesAt(v: DataView, at: number): number[] {
+  if (at + 4 > v.byteLength) return [];
+  const n = Math.min(v.getUint32(at, true), Math.floor((v.byteLength - at - 4) / 4));
+  return Array.from({ length: n }, (_, i) => v.getUint32(at + 4 + 4 * i, true));
+}
+
 /** The channels the floods the core laid swell, `b` (wasm/src/lib.rs `flood`, its second list). */
 export function floodSwollen(b: Uint8Array): Swollen[] {
   if (b.byteLength < 4) return [];
@@ -118,7 +128,7 @@ export function standingOf(flood: FloodSample[], across: number): CourseFrame | 
   const data = new Float32Array(4 * w * h);
   for (let i = 0; i < w * h; i++) data[4 * i + 3] = -Infinity;
   wet.forEach((f, i) => { data[4 * ((ys[i] - y0) * w + xs[i] - x0)] = f.stands; });
-  return { first: [x0, y0], w, h, time: 0, over: true, data, force: new Float32Array(4 * w * h), silt: [], swollen: [] };
+  return { first: [x0, y0], w, h, time: 0, over: true, data, force: new Float32Array(4 * w * h), silt: [], swollen: [], marked: [] };
 }
 
 /** A box of samples: its first column and row, its width and height. */

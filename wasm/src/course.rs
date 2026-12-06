@@ -203,7 +203,8 @@ pub extern "C" fn course_rain() -> u32 {
 ///   then of each the sample (u32) and the liquid, m³ (f32);
 /// - u32: the samples whose channel the course swells now (`Frame::channel` from `flow::FLOOD_LEAST_M3S` on): how many,
 ///   then of each the sample (u32) and its channel's width and depth, m (f32: `flow::swollen`, the rule of wasm `flood`'s
-///   swollen channels: at the course's end, at rest, the same as those once it is laid).
+///   swollen channels: at the course's end, at rest, the same as those once it is laid);
+/// - u32: the samples the laying would keep as flooded now (`Frame::marked`: the flood's mark): how many, then each (u32).
 ///
 /// Nothing (`out_len` 0) where no course is under way.
 #[no_mangle]
@@ -245,6 +246,8 @@ fn frame_bytes(w: &pcore::World, f: &Frame, over: bool) -> Vec<u8> {
     for (k, c) in swollen {
         b.extend(k.to_le_bytes().into_iter().chain((c.width as f32).to_le_bytes()).chain((c.depth as f32).to_le_bytes()));
     }
+    b.extend((f.marked.len() as u32).to_le_bytes());
+    f.marked.iter().for_each(|k| b.extend(k.to_le_bytes()));
     b
 }
 

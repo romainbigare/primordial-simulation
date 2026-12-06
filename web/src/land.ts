@@ -106,8 +106,10 @@ export class Land {
   private floodDue = true;
   /** The trees a flood's course breaks as its front passes (flood-felling.ts), set by the flood's layer. */
   readonly felling = new Felling();
-  /** The channels the course under way swells (`CourseFrame.swollen`), set by the flood's layer (`swellCourse`). */
+  /** The channels the course under way swells and the samples it marks as flooded (`CourseFrame.swollen`, `marked`), set
+   * by the flood's layer (`courseOn`). */
   private courseSwollen: Swollen[] = [];
+  private courseMarked: number[] = [];
   /** The frame the table was last set for (`between.frames`), and whether the flows and the flood are to turn their
    * latest into the frame before when they are next made (a frame arrived since). */
   private frameSeen = -1;
@@ -263,12 +265,17 @@ export class Land {
     this.flowsDue = this.floodDue = true;
   }
 
-  /** The channels the course under way swells now, `swollen` (none: no course, the map shows the laid world), laid into
-   * the flows when they are next made. */
-  swellCourse(swollen: Swollen[]): void {
-    if (swollen === this.courseSwollen || (!swollen.length && !this.courseSwollen.length)) return;
-    this.courseSwollen = swollen;
-    this.flowsDue = true;
+  /** What the course under way does to the map's ground now, `f` (null: no course, the map shows the laid world): the
+   * channels it swells, laid into the flows, and the samples it marks as flooded, laid into the flood's texture as the
+   * laid flood's mark (`floodOf`), when they are next made. Whether they changed. */
+  courseOn(f: CourseFrame | null): boolean {
+    const swollen = f?.swollen ?? [], marked = f?.marked ?? [];
+    const swell = swollen !== this.courseSwollen && (swollen.length > 0 || this.courseSwollen.length > 0);
+    const mark = marked !== this.courseMarked && (marked.length > 0 || this.courseMarked.length > 0);
+    [this.courseSwollen, this.courseMarked] = [swollen, marked];
+    if (swell) this.flowsDue = true;
+    if (mark) this.floodDue = true;
+    return swell || mark;
   }
 
   /** Into the flows `out`: each swollen channel's discharge, of the floods laid and of the course under way, the one
@@ -287,12 +294,13 @@ export class Land {
   /** The flood's texture, a texel a sample, of the latest frame, then under it the frame before (`turnDue`: the latest as
    * it was; else the frame before as it stood): the depth its liquid stands over the sample's ground, m, the debris it laid
    * there, kg/m², 1 where its backwash carried silt out into the open liquid (`floodSilt`) and 1 where it stood (its mark,
-   * `FloodSample.deepest`; lib/rock.wgsl `flood_at`). */
+   * `FloodSample.deepest`, and where the course under way has flooded so far, `courseOn`; lib/rock.wgsl `flood_at`). */
   private floodOf(): Uint16Array {
     const s = this.samples, n = s.across * s.down, out = new Uint16Array(8 * n), was = this.floodData, flood = floodSamples(this.flood);
     if (was?.length === out.length) out.set(was.subarray(this.turnDue ? 0 : 4 * n, this.turnDue ? 4 * n : 8 * n), 4 * n);
     for (const f of flood.filter(f => f.k < n)) { out[4 * f.k] = half(f.stands); out[4 * f.k + 1] = half(f.wrack); out[4 * f.k + 3] = half(f.deepest > 0 ? 1 : 0); }
     for (const k of floodSilt(this.flood).filter(k => k < n)) out[4 * k + 2] = half(1);
+    for (const k of this.courseMarked.filter(k => k < n)) out[4 * k + 3] = half(1);
     if (was?.length !== out.length) out.copyWithin(4 * n, 0, 4 * n);
     return out;
   }
