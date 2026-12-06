@@ -32,8 +32,10 @@ export const SHED_LEAF = [0.05, 0.2];
 /** The middle and the span of each gene a form reads: thin leaves (capture area per kg, log10 m²/kg); tender (frost
  * gene, K); wet ground (moisture gene over the middle); dry ground (moisture gene under the middle); seedy (seeds'
  * share). Middles near those of the starting trees (worldgen life kinds), spans their spread after 50 years on the 22
- * islands of seeds 1 and 2. */
-const BY_LEAF = [0.1, 0.1], BY_FROST = [269, 2], BY_WET = [-0.2, 0.15], BY_DRY = [-0.3, 0.2], BY_SEED = [0.05, 0.012];
+ * islands of seeds 1 and 2; the frost gene's middle is that of evolved kinds where the coldest month is mild (280–290 K),
+ * its span such that the kinds of frost-free places (their middle about 266 K) stand 1.5 spans over it and those of
+ * hard-frost places (about 243 K) as far under, measured on 80-year worlds of bands −10..10, 15..35 and 45..65. */
+const BY_LEAF = [0.1, 0.1], BY_FROST = [260, 4], BY_WET = [-0.2, 0.15], BY_DRY = [-0.3, 0.2], BY_SEED = [0.05, 0.012];
 /** A gene counts in a score as far as this many spans from its middle, no farther: one gene far out does not outvote all
  * the others. */
 const SPANS_MOST = 1.5;
