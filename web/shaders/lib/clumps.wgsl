@@ -77,6 +77,17 @@ fn clumps_at(at: vec2f, e: f32) -> Clumps {
 // The clumps of the low plants: the rank turned over (`Clumps`), so they take the gaps the trees leave.
 fn low_rank(c: Clumps) -> Clumps { return Clumps(1.0 - c.rank, -c.slope, c.edge, c.shows, c.bumps, LOW_FILL, LOW_BUMP, LOW_SOFT); }
 
+// The low plants' clumps `c` seen at `e` m a pixel (`low_rank`): the longest clump, a ground in patches `CLUMP_M` m
+// across, is half shown at `LOW_SEEN` pixels wide and melts into the mean of the low plants past it, as a single scale
+// of even patches a few pixels wide repeats like a stamp over a plain (the trees' groves stand out against the sward
+// and keep their own `shows`).
+const LOW_SEEN = 8.0;
+fn low_far(c: Clumps, e: f32) -> Clumps {
+  var out = c;
+  out.shows = min(c.shows, shows_at(CLUMP_M / LOW_SEEN * 2.0, e));
+  return out;
+}
+
 // The trees' clumps `c` where their crowns are `w` m across and cover `trees` of the ground on their mean (their field,
 // unclumped): their edge eased over `CANOPY_EDGE` crowns either way at least, of no less than `CANOPY_EDGE_M` (in the
 // rank's units, by its change across a metre). Trees make groves as far as they make a stand: their crowns close
