@@ -151,23 +151,25 @@ fn row(w: &World, c: &Cover, mm: &[f64; NP], x: usize, g: &Ground) -> [f64; KIND
     out
 }
 
-/// Numbers of the places of a cell's patches (`places`): four for each patch past the first.
-pub const PLACE_ROW: usize = 4 * (cover::PATCHES - 1);
-/// The level a patch's place gives where it does not lie on its cell's lowest ground (`places`), m: under all ground.
+/// The numbers of the place of a patch (`places`): its point, x and y, its reach, and its level.
+const PLACE: usize = 4;
+/// Numbers of the places of a cell's patches (`places`): `PLACE` for each patch past the first.
+pub const PLACE_ROW: usize = PLACE * (cover::PATCHES - 1);
+/// The level of a patch no flood made (`places`), m: under all ground, so it holds none by its level.
 pub const NOT_LOW_M: f64 = -1e4;
 
 /// Where the patches of the cover of cell `i` of `w` past the first lie (`inside::patch_ground`), in squares from the
 /// map's north-west corner, the ground the edit that made each touched (`Patch::foot`): of each its point, x and y (the
-/// centre of its edit's brush, which may lie outside the cell; else its sample's), its reach (all 0 for a patch not in
-/// use), and the level its ground lies under, m, where it is its cell's lowest ground (a flood's, `Footprint::Low`;
-/// else `NOT_LOW_M`; its point and reach are then a circle about its samples). A viewer draws a point of the cell in
-/// the first of them that holds it, by its level where it has one (the point's ground under it), else by its reach;
-/// else in the first patch: the ground the samples give, its edge drawn smooth between them.
+/// point of the ground its edit touched, which may lie outside the cell; else its sample's), its reach (all 0 for a
+/// patch not in use), and of a flood's the level it stood to, m (`Footprint::Flood`; `NOT_LOW_M` for the others). A
+/// viewer draws a point of the cell in the first of them whose reach holds it and, of a flood's, whose level its ground
+/// lies under, else in the first patch: the ground the samples give, its edge drawn smooth between them.
 pub fn places(w: &World, i: usize) -> [f64; PLACE_ROW] {
     let g = pcore::inside::patch_ground(w, i);
     let mut out = [0.0; PLACE_ROW];
     for (k, &([x, y], reach)) in g.reach.iter().enumerate().skip(1).filter(|(_, p)| p.1 > 0.0) {
-        out[4 * (k - 1)..4 * k].copy_from_slice(&[g.bounds[0] + x / w.map.side, g.bounds[1] + y / w.map.side, reach / w.map.side, g.level[k].unwrap_or(NOT_LOW_M)]);
+        let level = g.level[k].unwrap_or(NOT_LOW_M);
+        out[PLACE * (k - 1)..PLACE * k].copy_from_slice(&[g.bounds[0] + x / w.map.side, g.bounds[1] + y / w.map.side, reach / w.map.side, level]);
     }
     out
 }

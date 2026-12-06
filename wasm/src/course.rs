@@ -1,0 +1,193 @@
+//! A flood's course on the live world, step by step (`pcore::edit::Course`, laws.md: the course of a flood): the page
+//! begins a surge's or a deluge's course (`course_begin`), joins more of them to it as they come (`course_join`: a train
+//! of waves, strike after strike), advances it to a time and draws each frame (`course_advance`), and ends it
+//! (`course_end`), which lays the flood as the brush's `surge` lays it. The pieces give the course of one go
+//! bit for bit. And the forecast of a surge (`forecast`): its course run to its end on a copy of the world, which wasm
+//! `run_up` answers from and `surge` of the same wave lays, so the wave runs once.
+
+use crate::shown::Area;
+use crate::{give, with, Live};
+use pcore::edit::{Act, Ashore, Course, Edit, Frame, Source};
+use serde_json::json;
+
+/// What a forecast was made on: the live world's time, its samples' version and the count of edits the shell made on
+/// it. While these stand, the world stands as it was (every change the shell makes moves one of them), so the forecast's
+/// course is the one the live world would run.
+#[derive(Clone, Copy, PartialEq)]
+pub(crate) struct Stamp {
+    time: u64,
+    version: u32,
+    edits: u64,
+}
+
+/// A surge's course run to its end on a copy of the live world (`forecast`), and what it was made on.
+pub(crate) struct Forecast {
+    edit: Edit,
+    stamp: Stamp,
+    course: Course,
+}
+
+impl Live {
+    /// The stamp of the live world now (`Stamp`).
+    fn stamp(&self) -> Stamp {
+        Stamp { time: self.world.time, version: self.world.relief.version, edits: self.edits }
+    }
+
+    /// The world is about to change (an edit, a settle, an undo, a month): the forecast no longer holds, and a course
+    /// under way is dropped unlaid (what its beginning did to the world stays: the passes of a month's start).
+    pub(crate) fn changing(&mut self) {
+        self.edits += 1;
+        (self.forecast, self.course) = (None, None);
+    }
+
+    /// The forecast of the surge `e` (`Forecast`): kept where it was made for `e` on the world as it stands, else made
+    /// again; none where it comes ashore nowhere.
+    pub(crate) fn forecast(&mut self, e: Edit) -> Option<&Course> {
+        let stamp = self.stamp();
+        if !self.forecast.as_ref().is_some_and(|f| f.edit == e && f.stamp == stamp) {
+            let mut copy = self.world.clone();
+            self.forecast = copy.begin_course(&e).map(|mut course| {
+                course.advance(&copy, f64::INFINITY);
+                Forecast { edit: e, stamp, course }
+            });
+        }
+        self.forecast.as_ref().map(|f| &f.course)
+    }
+
+    /// The surge `e` laid on the live world (`World::edit` of it), from its forecast where one was made for it on the
+    /// world as it stands (`forecast`): the live world begins its course as the copy did (the same passes of a month's
+    /// start), and the forecast's course, the one it would run, is laid. Whether it was made, and the box of the samples
+    /// its course spans.
+    pub(crate) fn lay_surge(&mut self, e: Edit) -> (bool, Area) {
+        let across = self.world.terrain_samples().across;
+        let kept = self.forecast.take().filter(|f| f.edit == e && f.stamp == self.stamp());
+        let course = match kept {
+            Some(f) => self.world.begin_course(&e).map(|_| f.course),
+            None => self.world.begin_course(&e),
+        };
+        self.changing();
+        let Some(course) = course else {
+            // (No course: the world tells the edit as not made, as `World::edit` does.)
+            return (self.world.edit(&[e])[0], Area::NONE);
+        };
+        let area = spanned(&course.frame(), across);
+        (self.world.end_course(course), area)
+    }
+}
+
+/// The box of samples a frame spans (`Frame::first`, `across`, `down`), the terrain's samples `across` a row.
+fn spanned(f: &Frame, across: usize) -> Area {
+    if f.across == 0 {
+        return Area::NONE;
+    }
+    let corner = |x: usize, y: usize| Area::sample(y * across + x, across);
+    corner(f.first[0], f.first[1]).or(corner(f.first[0] + f.across - 1, f.first[1] + f.down - 1))
+}
+
+/// Where the surge `e` comes ashore and how far it runs (`Course::ashore` of its forecast, `Live::forecast`).
+pub(crate) fn ashore_of(l: &mut Live, e: Edit) -> Option<Ashore> {
+    l.forecast(e)?.ashore()
+}
+
+/// The flood edit of the brush tool `tool` (`edit::SURGE`, `edit::RING_SURGE`, `edit::RAIN`) at (x, y), squares, of
+/// radius `radius` m and amount `amount` (a surge's height, a deluge's depth at its centre, m); none for another tool.
+fn flood_edit(x: f64, y: f64, radius: f64, amount: f64, tool: u32) -> Option<Edit> {
+    let act = match tool {
+        crate::edit::SURGE => Act::Surge { radius_m: radius, depth_m: amount, source: Source::Open },
+        crate::edit::RING_SURGE => Act::Surge { radius_m: radius, depth_m: amount, source: Source::Ring },
+        crate::edit::RAIN => Act::Rain { radius_m: radius, depth_m: amount },
+        _ => return None,
+    };
+    Some(Edit { place: [x, y], act })
+}
+
+/// Begin the course of the flood of the brush tool `tool` (`SURGE`, `RING_SURGE`: a wave `amount` m high; `RAIN`: a
+/// deluge of `amount` m at its centre over a storm) at (x, y), squares, of radius `radius` m, on the live world, in a
+/// stroke of the brush (begun here where none is under way, for its undo; `World::begin_course`). A course already under
+/// way is dropped unlaid. Returns 1 where it began, 0 where there is no such flood (no liquid to come from, no land to
+/// fall on, another tool).
+#[no_mangle]
+pub extern "C" fn course_begin(x: f64, y: f64, radius: f64, amount: f64, tool: u32) -> u32 {
+    let Some(e) = flood_edit(x, y, radius, amount, tool) else { return 0 };
+    with(|l| {
+        crate::edit::stroke(l);
+        l.changing();
+        l.course = l.world.begin_course(&e);
+        l.course.is_some() as u32
+    })
+}
+
+/// The flood of the brush tool `tool` (as `course_begin`) at (x, y), squares, of radius `radius` m and amount `amount`,
+/// joined to the course under way at its time now (`World::join_course`): a wave that comes while the waves before it
+/// still run rises over the liquid they move. Its edit is told with the course's when it ends (`course_end`), in the
+/// same stroke. Returns 1 where it joined, 0 where no course is under way or has ended, there is no such flood (no
+/// liquid to come from, no land to fall on, another tool), or a surge rises from a pond the course already runs over:
+/// the page then begins a course of its own (`course_begin`).
+#[no_mangle]
+pub extern "C" fn course_join(x: f64, y: f64, radius: f64, amount: f64, tool: u32) -> u32 {
+    let Some(e) = flood_edit(x, y, radius, amount, tool) else { return 0 };
+    with(|l| {
+        let Some(mut c) = l.course.take() else { return 0 };
+        let joined = l.world.join_course(&mut c, &e);
+        l.course = Some(c);
+        joined as u32
+    })
+}
+
+/// The course under way (`course_begin`) advanced on the live world to `until` s from its start, whole steps only (its
+/// steps are set by its state, so the frames of any pieces lie on the course of one go), and its frame then
+/// (`Course::frame`), little-endian, the arrays row by row over its box, west to east:
+/// - u32 ×4: its box's first column and first row among the terrain's samples, its width and its height, samples (n =
+///   width × height; 0 × 0 where it spans none);
+/// - f32: its time, s from its start;
+/// - u32: whether it has ended (`Course::over`: 1; then `course_end` lays it);
+/// - f32 ×n: when the liquid first stood on each sample, s from the start (NaN: not yet; also over the open liquid);
+/// - u16 ×n: the depth of the liquid over each sample's ground, m, as a half float (`tape::half`): it keeps three
+///   significant digits from a mm film to a deep flood (1e-3 to 6.5e4 m) with no scale to choose, and the page reads it
+///   as it reads the relief's halves; 0 over the open liquid (drawn by its own level);
+/// - u16 ×n, u16 ×n: the velocity east and south, m/s, as half floats (signed: a backwash runs seaward).
+///
+/// Nothing (`out_len` 0) where no course is under way.
+#[no_mangle]
+pub extern "C" fn course_advance(until: f64) -> *const u8 {
+    let bytes = with(|l| {
+        let Some(c) = l.course.as_mut() else { return Vec::new() };
+        c.advance(&l.world, until);
+        frame_bytes(&c.frame(), c.over())
+    });
+    give(bytes)
+}
+
+/// The bytes of the frame `f` of a course that has ended or not (`over`): the layout of `course_advance`.
+fn frame_bytes(f: &Frame, over: bool) -> Vec<u8> {
+    let n = f.across * f.down;
+    let mut b = Vec::with_capacity(24 + 10 * n);
+    [f.first[0], f.first[1], f.across, f.down].iter().for_each(|&v| b.extend((v as u32).to_le_bytes()));
+    b.extend((f.time as f32).to_le_bytes());
+    b.extend((over as u32).to_le_bytes());
+    f.arrive.iter().for_each(|v| b.extend(v.to_le_bytes()));
+    f.depth.iter().for_each(|&v| b.extend(tape::half(v).to_le_bytes()));
+    f.velocity.iter().for_each(|v| b.extend(tape::half(v[0]).to_le_bytes()));
+    f.velocity.iter().for_each(|v| b.extend(tape::half(v[1]).to_le_bytes()));
+    b
+}
+
+/// The course under way run to its end and its flood laid on the live world (`World::end_course`: it drowns, scours and
+/// lays, and stands as a sheet), in the stroke under way. Returns, as JSON, what the brush's `surge` answers: whether it
+/// changed the world (`changed`), no cells, the whole preview (the ground it moved lies in the box its course spanned,
+/// and `REACH_SAMPLES` past it) and a frame; or `{"changed": false}` where no course is under way.
+#[no_mangle]
+pub extern "C" fn course_end() -> *const u8 {
+    let out = with(|l| {
+        let Some(c) = l.course.take() else { return json!({"changed": false}) };
+        let (across, down) = { let s = l.world.terrain_samples(); (s.across, s.down) };
+        let area = spanned(&c.frame(), across);
+        l.changing();
+        let done = l.world.end_course(c);
+        crate::edit::made(l, done);
+        l.follow();
+        crate::edit::moved_ground(l, area.grown(pcore::edit::REACH_SAMPLES.ceil() as usize, (across, down)));
+        json!({"cells": [], "changed": done, "preview": "whole", "frame": done})
+    });
+    give(out.to_string().into_bytes())
+}

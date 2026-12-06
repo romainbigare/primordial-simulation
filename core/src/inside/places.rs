@@ -1,9 +1,9 @@
 //! Where each patch of a cell's cover lies on its ground (laws.md 3, `cover::Patch`): the laws hold a patch as a share
 //! of its cell, and a patch past the first keeps where it lies: the sample where it was made (`Patch::at`), or the
-//! ground the edit that made it touched (`Patch::foot`). Its ground is
-//! the share of the cell's land samples nearest that point, by distance over the ground, those of the patches before it
-//! taken out first, so no two overlap; the rest of the cell is the first patch. Nothing of it is stored: every reader
-//! (the tape, a shell's pictures) finds it here.
+//! ground the edit that made it touched (`Patch::foot`). Its ground is the share of the cell's land samples nearest that
+//! point, by distance over the ground (of a flood's, those under its level within its reach first), those of the
+//! patches before it taken out first, so no two overlap; the rest of the cell is the first patch. Nothing of it is
+//! stored: every reader (the tape, a shell's pictures) finds it here.
 
 use crate::cover::{Footprint, PATCHES};
 use crate::space::terrain::SAMPLE_DEPTH;
@@ -22,11 +22,11 @@ pub struct PatchGround {
     /// north-west corner) and its reach, m: the distance from its point halfway between its farthest sample and the
     /// nearest it leaves, so a circle of that radius about the point, inside the cell and out of the patches before it,
     /// holds its samples' centres and no other's (a sample's diagonal past its farthest where it took all that were
-    /// left). The first patch and those not in use: none (a reach of 0).
+    /// left). The first patch and those not in use: none (a reach of 0). Of a flood's patch (`Footprint::Flood`) it
+    /// holds the samples it took under its level: inside that reach, the ground under its level is its own.
     pub reach: [([f64; 2], f64); PATCHES],
-    /// Of each patch past the first that took the cell's lowest ground (`Footprint::Low`), the level its ground lies
-    /// under, m: halfway between the highest sample it took and the lowest it left (its point and reach are then of a
-    /// circle about its samples' middle that holds them). Others: none.
+    /// Of each patch past the first in use that a flood made, the level it stood to (`Footprint::Flood`), m; none for
+    /// the others.
     pub level: [Option<f64>; PATCHES],
 }
 
@@ -44,6 +44,54 @@ fn sides(w: &World, i: usize) -> (usize, u8) {
     let l = w.map.leaves()[i];
     let depth = SAMPLE_DEPTH.max(l.depth);
     (1 << (depth - l.depth), depth)
+}
+
+/// The samples of a cell in metres (`Grid::of`): their side and depth (`sides`), the height of a row and the width of
+/// a sample of each row, m (its row's width from its area).
+struct Grid {
+    bounds: [f64; 4],
+    side: usize,
+    depth: u8,
+    dy: f64,
+    dx: Vec<f64>,
+}
+
+impl Grid {
+    fn of(w: &World, i: usize) -> Grid {
+        let (side, depth) = sides(w, i);
+        let (l, dy) = (w.map.leaves()[i], w.map.length(depth));
+        let samples: Vec<_> = l.split(depth).collect();
+        let dx = (0..side).map(|r| w.map.place_of(&samples[r * side], w.cfg.lat_south, w.cfg.lat_north).0 / dy).collect();
+        Grid { bounds: w.map.bounds(i), side, depth, dy, dx }
+    }
+    /// The centre of sample `p`, m east and south of the cell's north-west corner.
+    fn centre(&self, p: usize) -> [f64; 2] {
+        let dx = self.dx[p / self.side];
+        [(p % self.side) as f64 * dx + dx / 2.0, (p / self.side) as f64 * self.dy + self.dy / 2.0]
+    }
+    /// The place `[x, y]` in squares from the map's north-west corner, m east and south of the cell's north-west corner
+    /// (at the width of a sample of its middle row).
+    fn metres(&self, [x, y]: [f64; 2]) -> [f64; 2] {
+        let (b, n) = (self.bounds, self.side as f64);
+        [(x - b[0]) / (b[2] - b[0]) * n * self.dx[self.side / 2], (y - b[1]) / (b[3] - b[1]) * n * self.dy]
+    }
+}
+
+/// The ground of cell `i` of `w` a flood killed plants on, of the samples `killed` (each its weight, its centre in
+/// squares and the level the flood stood to over it, m; `Footprint::Flood`): their middle and their level by weight,
+/// and the distance from the middle of the farthest, half a sample's diagonal past its centre. None where none weighs.
+pub fn flood_foot(w: &World, i: usize, killed: &[(f64, [f64; 2], f64)]) -> Option<Footprint> {
+    let all: f64 = killed.iter().map(|k| k.0).sum();
+    if all <= 0.0 {
+        return None;
+    }
+    let mean = |v: fn(&[f64; 2], f64) -> f64| killed.iter().map(|k| k.0 * v(&k.1, k.2)).sum::<f64>() / all;
+    let at = [mean(|p, _| p[0]), mean(|p, _| p[1])];
+    let g = Grid::of(w, i);
+    let o = g.metres(at);
+    let far = killed.iter().filter(|k| k.0 > 0.0).map(|k| g.metres(k.1)).map(|p| (p[0] - o[0]).hypot(p[1] - o[1])).fold(0.0, f64::max);
+    let reach = far + 0.5 * g.dy.hypot(g.dx[g.side / 2]);
+    Some(Footprint::Flood { at: at.map(|v| v as f32), level: mean(|_, level| level) as f32, reach: reach as f32 })
 }
 
 /// The sample, row by row in a cell of edges `bounds` (squares) and `side` samples a side, under the place `[x, y]` in
@@ -69,67 +117,64 @@ impl World {
 /// The ground of each patch of the cover of cell `i` of `w` (`PatchGround`): each patch past the first in turn takes
 /// as many of the land samples not yet taken (those out of the liquid that stands, `flow::dry_at`: the cover lives on
 /// the land; all samples where none is land) as its share of the cell's land samples (rounded, at least one while any
-/// is left), ties by their order: the lowest where it is an edit's on the cell's lowest ground (`Footprint::Low`), else those nearest its
-/// point by the distance in metres (the centre of its edit's brush, `Footprint::Near`, so a patch an edit made of the
-/// share its brush covered takes the samples it covered; else the centre of its sample, `Patch::at`). What no patch
-/// took is the first patch's; a patch left none by those before it holds none.
+/// is left), ties by their order: those nearest its point by the distance in metres (the point of the ground its edit
+/// touched, `Footprint`: so a patch an edit made of the share its brush covered takes the samples it covered; else the
+/// centre of its sample, `Patch::at`). A flood's patch takes first, the nearest first, the samples whose ground lies
+/// under its level within its reach (`Footprint::Flood`), so it takes the ground the flood stood over and not a hill
+/// beside it that stood dry; then, where its share is larger, the nearest of the rest. What no patch took is the first
+/// patch's; a patch left none by those before it holds none.
 pub fn patch_ground(w: &World, i: usize) -> PatchGround {
-    let (side, depth) = sides(w, i);
-    let (c, l) = (w.life.cover(i), w.map.leaves()[i]);
+    let g = Grid::of(w, i);
+    let (side, c) = (g.side, w.life.cover(i));
     let n = side * side;
-    let mut out = PatchGround { bounds: w.map.bounds(i), side, of: vec![0; n], reach: [([0.0; 2], 0.0); PATCHES], level: [None; PATCHES] };
+    let mut out = PatchGround { bounds: g.bounds, side, of: vec![0; n], reach: [([0.0; 2], 0.0); PATCHES], level: [None; PATCHES] };
     if c.patch_count() < 2 {
         return out;
     }
-    // Each sample's centre, m east and south of the cell's north-west corner: its row's width from its area.
-    let dy = w.map.length(depth);
-    let samples: Vec<_> = l.split(depth).collect();
-    let dx: Vec<f64> = (0..side).map(|r| w.map.place_of(&samples[r * side], w.cfg.lat_south, w.cfg.lat_north).0 / dy).collect();
-    let centre = |p: usize| [(p % side) as f64 * dx[p / side] + dx[p / side] / 2.0, (p / side) as f64 * dy + dy / 2.0];
+    let samples: Vec<_> = w.map.leaves()[i].split(g.depth).collect();
     let (s, ponds) = (w.terrain_samples(), w.pond_levels());
-    let height = |p: usize| s.height_now(&w.relief, s.index(&samples[p]));
+    let ks: Vec<usize> = samples.iter().map(|f| s.index(f)).collect();
     // (The cover lives on the land: its patches share the samples out of the liquid that stands, all where none is.)
-    let dry: Vec<bool> = (0..n).map(|p| s.index(&samples[p])).map(|k| crate::flow::dry_at(&s, &ponds, k)).collect();
+    let dry: Vec<bool> = ks.iter().map(|&k| crate::flow::dry_at(&s, &ponds, k)).collect();
     let wet_all = !dry.contains(&true);
     let land = |p: usize| dry[p] || wet_all;
     let all = (0..n).filter(|&p| land(p)).count();
+    let diagonal = g.dy.hypot(g.dx[0]);
     for k in 1..c.patch_count() {
-        let foot = c.patches[k].foot;
-        let point = match foot {
-            // (In metres east and south of the cell's corner, at the width of a sample of its middle row.)
-            Some(Footprint::Near([x, y])) => {
-                let b = out.bounds;
-                [(x as f64 - b[0]) / (b[2] - b[0]) * side as f64 * dx[side / 2], (y as f64 - b[1]) / (b[3] - b[1]) * side as f64 * dy]
-            }
-            _ => centre((c.patches[k].at as usize).min(n - 1)),
+        let (point, flood) = match c.patches[k].foot {
+            Some(Footprint::Near(p)) => (g.metres(p.map(f64::from)), None),
+            Some(Footprint::Flood { at, level, reach }) => (g.metres(at.map(f64::from)), Some((level as f64, reach as f64))),
+            None => (g.centre((c.patches[k].at as usize).min(n - 1)), None),
         };
-        let far = |p: usize, at: [f64; 2]| {
-            let q = centre(p);
-            (q[0] - at[0]).hypot(q[1] - at[1])
+        let far = |p: usize| {
+            let q = g.centre(p);
+            (q[0] - point[0]).hypot(q[1] - point[1])
         };
-        let low = foot == Some(Footprint::Low);
-        let mut open: Vec<(f64, usize)> = (0..n).filter(|&p| out.of[p] == 0 && land(p)).map(|p| (if low { height(p) } else { far(p, point) }, p)).collect();
-        open.sort_by(|a, b| a.0.total_cmp(&b.0).then(a.1.cmp(&b.1)));
+        // (Of a flood's patch, whether a sample lies out of the ground it stood over: above its level or past its reach.)
+        let out_of = |p: usize, d: f64| flood.is_some_and(|(level, reach)| s.h[ks[p]] >= level || d > reach);
+        let mut open: Vec<(bool, f64, usize)> = (0..n).filter(|&p| out.of[p] == 0 && land(p)).map(|p| (far(p), p)).map(|(d, p)| (out_of(p, d), d, p)).collect();
+        open.sort_by(|a, b| a.0.cmp(&b.0).then(a.1.total_cmp(&b.1)).then(a.2.cmp(&b.2)));
         let take = ((c.patches[k].share * all as f64).round() as usize).max(1).min(open.len());
-        open[..take].iter().for_each(|&(_, p)| out.of[p] = k as u8);
+        open[..take].iter().for_each(|&(_, _, p)| out.of[p] = k as u8);
         // (The patches before it took all the land: it holds no sample, no level and no reach.)
         if take == 0 {
             continue;
         }
-        if low {
-            // (Its level between its highest and the lowest left; its circle about the middle of its samples.)
-            out.level[k] = Some(match open.get(take) {
-                Some(next) => (open[take - 1].0 + next.0) / 2.0,
-                None => open[take - 1].0,
-            });
-            let mid = open[..take].iter().fold([0.0; 2], |m, &(_, p)| [m[0] + centre(p)[0] / take as f64, m[1] + centre(p)[1] / take as f64]);
-            out.reach[k] = (mid, open[..take].iter().map(|&(_, p)| far(p, mid)).fold(0.0, f64::max) + dy.hypot(dx[0]) / 2.0);
-            continue;
-        }
-        let reach = match (take.checked_sub(1).map(|t| open[t].0), open.get(take)) {
-            (Some(last), Some(next)) => (last + next.0) / 2.0,
-            (Some(last), None) => last + dy.hypot(dx[0]),
-            (None, _) => 0.0,
+        // (A flood's reach holds the samples it took under its level, halfway to the next under it; all of them where it
+        // took them all, its own reach. Where none lies under its level it lies as a brush's patch does, about its point.)
+        let under = open.iter().take_while(|o| !o.0).count();
+        let (ranked, last) = match flood {
+            Some((level, reach)) if under > 0 => {
+                out.level[k] = Some(level);
+                (&open[..under], if take >= under { Some(reach) } else { None })
+            }
+            _ => (&open[..], None),
+        };
+        let held = take.min(ranked.len());
+        let reach = match (last, ranked.get(held)) {
+            (Some(r), _) => r,
+            (None, Some(next)) => (ranked[held - 1].1 + next.1) / 2.0,
+            (None, None) => ranked[held - 1].1 + diagonal,
         };
         out.reach[k] = (point, reach);
     }

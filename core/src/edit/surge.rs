@@ -1,44 +1,174 @@
-//! A surge of liquid made by an edit (handover.md 11.1: a flood, liquid added): the key liquid that a wave brings ashore
-//! under a brush, from the outside node, as far as it runs up over the land (`World::run_up`: the low ground by the
-//! shore floods deep, the channels far up their valleys, the hills not at all). What it does there is the flood path's
-//! (`World::flood`): it scours the shore, lays a sheet of what it took on the land and carries the rest out over the
-//! open liquid (`World::scour`), drowns the plants under it by its depth and the time it stands, carries the dead to
-//! the limit of its run-up (`World::wrack`), and stands as a sheet (`flow::lay_sheet`) until the month's passes run it
-//! down the ways.
+//! A surge of liquid made by an edit (handover.md 11.1: a flood, liquid added): a wave of the open liquid comes ashore
+//! under a brush and its liquid runs over the land in time (`course`): the low ground by the shore floods deep, the
+//! channels far up their valleys, the hills not at all, and its backwash runs back. Only how its liquid arrives is the
+//! surge's own (`World::begin_surge`): where it comes ashore its open liquid's level rises and falls through the wave's
+//! passage. What a flood does follows (`World::flood`).
+//! A wave is no higher than the liquid it rises from can hold: the typical depth of that liquid at the place it comes
+//! ashore times `Config::edit_breaking`, the breaking limit of a wave (McCowan 1894), so a pond some metres deep holds
+//! no wave of tens of metres, and the deep open liquid holds a tall one. Its surface stands `Config::edit_runup` times
+//! its height over the liquid where it comes ashore, its run-up on the shore (Synolakis 1987). It passes in the time a
+//! long wave as long as it is wide takes to run its length over that depth (`World::begin_surge`).
 
-use super::flood::{Arrives, Flooded};
-use super::{Brush, Source};
+use super::brush::Covered;
+use super::course::{Course, Forcing, Landing, Start, WET_LEAST_M};
+use super::{Brush, Edit};
+use crate::space::network::NONE;
 use crate::World;
+use serde::{Deserialize, Serialize};
+use std::collections::BTreeMap;
+
+/// The open liquid a surge comes ashore from (`Act::Surge`).
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+pub enum Source {
+    /// The open low ground (a pond of no pass), at the stretch of coast nearest the place, as far from it as a
+    /// wave of the surge's height can run over level ground (`World::reach_m`): none where the open ground lies farther.
+    Open,
+    /// The waves of a strike in a body of liquid, a pond or the open low ground: they run out from the place over the
+    /// widest body within the surge's radius (the hole the strike cut holds a little of it), and come ashore along all
+    /// its shore within that.
+    Ring,
+}
+
+/// A surge of `Source::Open` comes ashore over the open liquid within this many of its brush's radii of the place it
+/// comes ashore at, its sides lower: as wide as the page's wave front (`WIDTH_RADII` of wave.wgsl).
+const ASHORE_RADII: f64 = 2.6;
+/// A surge stands at its full height across this share of the breadth it comes ashore over, and falls smoothly to
+/// none at its ends (as the page's wave front, `ENDS` of wave.wgsl).
+const FULL_SHARE: f64 = 0.45;
+
+/// The share of its height a surge stands at ashore at `d` of its breadth (`ASHORE_RADII`) from its middle: all of it
+/// within `FULL_SHARE`, none at its ends, a smooth step between.
+fn breadth(d: f64) -> f64 {
+    let t = ((d - FULL_SHARE) / (1.0 - FULL_SHARE)).clamp(0.0, 1.0);
+    1.0 - t * t * (3.0 - 2.0 * t)
+}
+
+/// The body among `ponds` (the body of each sample of liquid) that holds the most samples, the lowest numbered of equals;
+/// none where there are none.
+fn widest(ponds: &[u32]) -> Option<u32> {
+    let mut held: BTreeMap<u32, usize> = BTreeMap::new();
+    ponds.iter().for_each(|&p| *held.entry(p).or_default() += 1);
+    held.into_iter().max_by(|a, b| a.1.cmp(&b.1).then(b.0.cmp(&a.0))).map(|(p, _)| p)
+}
+
+/// The eight neighbours of a sample, as steps across and down.
+const AROUND: [(i64, i64); 8] = [(-1, -1), (0, -1), (1, -1), (-1, 0), (1, 0), (-1, 1), (0, 1), (1, 1)];
+
+/// Where a surge comes ashore and how far it ran up the land (`Course::ashore`): the height of the wave, m (the one
+/// asked, or the highest the liquid it rises from holds), the place (squares), the way to the open liquid it comes from
+/// there (a unit vector, east and south), and of each sample it came over or beside, by the samples' order, its place
+/// among them, the highest level its surface stood at over 0 m, m (beside them the highest of their levels, no higher
+/// than the sample's ground), and how far that stood over the sample's surface, m (none or under: it did not flood it).
+pub struct Ashore {
+    pub height: f64,
+    pub at: [f64; 2],
+    pub seaward: [f64; 2],
+    pub levels: Vec<(usize, f64, f64)>,
+}
 
 impl World {
-    /// The flood primitive that comes ashore (`Act::Surge`, handover.md 11.3): a surge of the key liquid `depth` m high
-    /// at the brush `b` (the wave's height), which runs up over the land (`World::run_up`). Over each land sample it
-    /// reaches it is as deep as its level stands over the sample's surface, its head (`Flooded`), its rank the share
-    /// surface / level (0 on the shore, 1 at the limit of its run-up). What a flood does follows (`World::flood`): the
-    /// ground is scoured and laid, the backwash carrying out to the floor of the open liquid it came from what the land
-    /// does not take; the plants drown; the dead are carried to the limit of the run-up; and each cell takes the volume
-    /// of the heads over its samples, less what an earlier surge's sheet still holds there (that liquid stands under
-    /// this one's level already). Whether any was laid: none where it reaches no land.
-    pub(crate) fn surge(&mut self, b: Brush, depth: f64, source: Source) -> bool {
-        let Some(liquid) = crate::cover::Parts::of(&self.chem).map(|p| p.liquid) else { return false };
-        if depth <= 0.0 {
-            return false;
+    /// The farthest a surge `height` m high runs inland, m: over level ground of the bare ground's roughness at the
+    /// planet's level, where its level D = `Config::edit_runup` × `height` falls by the friction slope n² g D^(−1/3) of
+    /// a bore (Manning's law with the bore's speed √(g D): Hills and Mader 1997) along the way x: D^(1/3) dD = −n² g
+    /// dx, so it runs (3/4) D^(4/3) / (n² g). The reach a coast is looked for within (`coast`).
+    fn reach_m(&self, height: f64) -> f64 {
+        let level = self.cfg.edit_runup * height;
+        0.75 * level.powf(4.0 / 3.0) / (self.cfg.edit_roughness.powi(2) * self.cfg.gravity)
+    }
+
+    /// The flood primitive that comes ashore (`Act::Surge`, handover.md 11.3), the edit `e`: a wave `height` m high at the
+    /// brush `b`, from `source`, as a course (`course::Forcing::Surge`), the samples built again first where edits
+    /// shaped the ground. It comes ashore over the open liquid under the place it comes ashore at and `ASHORE_RADII` of
+    /// the brush's radii to each side, of the one body of it nearest the place (of a ring, the widest within the radius:
+    /// a wave runs over one); the place is the brush's centre, or of the open low ground the coast nearest it within
+    /// `reach_m` (`coast`). Over each sample of that body there beside other ground, its level rises by `edit_runup` ×
+    /// the wave's height (no more than `edit_breaking` of the body's typical depth d there, the median over those
+    /// samples) × `breadth` of its distance from the place in `ASHORE_RADII` (a ring's by all of it), as sin²(π t / T)
+    /// over the wave's passage T = 2 r / √(g d): a long wave as long as the brush is wide (its radius r) runs at √(g d)
+    /// (Lamb 1932; a long wave's length is about twice its source's breadth: Kajiura 1963). None where it has no liquid
+    /// to come from.
+    pub(super) fn begin_surge(&mut self, e: Edit, b: Brush, height: f64, source: Source) -> Option<Start> {
+        crate::cover::Parts::of(&self.chem)?;
+        if height <= 0.0 {
+            return None;
         }
         if self.relief.due || self.relief.version == 0 {
             self.wear_edits();
             crate::flow::build::reshape(self);
         }
-        let Some((reached, body)) = self.run_up(b, depth, source) else { return false };
-        let across = self.terrain_samples().across;
-        let flooded: Vec<Flooded> = reached.iter().filter(|r| r.land && r.level > r.surface).map(|r| {
-            let place = self.sample_place(r.k, across);
-            Flooded { k: r.k, cell: self.cell_under(place), place, bed: r.bed, level: r.level, head: r.level - r.surface, rank: r.surface / r.level }
-        }).collect();
-        if !flooded.iter().any(|f| crate::contract::land(self, f.cell) > 0.0) {
-            return false;
+        let (s, levels) = (self.terrain_samples(), self.pond_levels());
+        let wet = |k: usize| !crate::flow::dry_at(&s, &levels, k);
+        let open = |k: usize| wet(k) && s.pond[k] != NONE && s.ponds[s.pond[k] as usize].pass == NONE;
+        let liquid = |k: usize| if source == Source::Open { open(k) } else { wet(k) };
+        let ashore = match source {
+            Source::Open => self.sample_place(self.coast(b.centre, self.reach_m(height), &open, &wet)?, s.across),
+            Source::Ring => b.centre,
+        };
+        let breadth_m = if source == Source::Ring { b.radius_m } else { ASHORE_RADII * b.radius_m };
+        let near: Vec<Covered> = self.covered(Brush { centre: ashore, radius_m: breadth_m }, s.across).into_iter().filter(|c| c.d <= 1.0 && liquid(c.k)).collect();
+        let body = match source {
+            Source::Open => s.pond[near.iter().min_by(|a, b| a.d.total_cmp(&b.d))?.k],
+            Source::Ring => widest(&near.iter().map(|c| s.pond[c.k]).collect::<Vec<_>>())?,
+        };
+        let over: Vec<&Covered> = near.iter().filter(|c| s.pond[c.k] == body).collect();
+        let mut depths: Vec<f64> = over.iter().map(|c| crate::flow::surface_at(&s, &levels, c.k) - s.h[c.k]).collect();
+        depths.sort_by(f64::total_cmp);
+        let deep = depths.get(depths.len() / 2).copied().unwrap_or(0.0);
+        let height = height.min(self.cfg.edit_breaking * deep);
+        let way = over.iter().fold([0.0; 2], |a, c| [a[0] + c.place[0] - ashore[0], a[1] + c.place[1] - ashore[1]]);
+        let length = way[0].hypot(way[1]);
+        // (A ring runs out to every way: it has none to come from.)
+        let seaward = match (source, length > 0.0) {
+            (Source::Open, true) => [way[0] / length, way[1] / length],
+            (Source::Open, false) => [0.0, -1.0],
+            (Source::Ring, _) => [0.0, 0.0],
+        };
+        let shore = |k: usize| AROUND.iter().filter_map(|&(dx, dy)| beside(k, (dx, dy), (s.across, s.down))).any(|j| !(s.pond[j] == body && liquid(j)));
+        let forced: BTreeMap<u32, f32> = over.iter().filter(|c| shore(c.k)).map(|c| (c.k as u32, if source == Source::Ring { 1.0 } else { breadth(c.d) as f32 })).filter(|p| p.1 > 0.0).collect();
+        if forced.is_empty() || height <= 0.0 {
+            return None;
         }
-        let offshore: Vec<usize> = reached.iter().filter(|r| !r.land).map(|r| r.k).collect();
-        self.flood(liquid, &flooded, &offshore, Arrives::Ashore(body));
-        true
+        let period = 2.0 * b.radius_m / (self.cfg.gravity * deep).sqrt();
+        let forcing = Forcing::Surge { rise: self.cfg.edit_runup * height, period };
+        drop(s);
+        let landing = Some(Landing { height, at: ashore, seaward });
+        Some(Start { edit: e, forcing, body: Some(body), forced, landing, rain: Vec::new(), put: Vec::new() })
+    }
+
+    /// The sample of the coast nearest the place `at` (squares) within `reach` m: one under the open low ground
+    /// (`open`) that has land beside it (not `wet`).
+    fn coast(&self, at: [f64; 2], reach: f64, open: &dyn Fn(usize) -> bool, wet: &dyn Fn(usize) -> bool) -> Option<usize> {
+        let s = self.terrain_samples();
+        let coast = |k: usize| open(k) && AROUND.iter().filter_map(|&step| beside(k, step, (s.across, s.down))).any(|j| !wet(j));
+        self.spanned(Brush { centre: at, radius_m: reach }, s.across).into_iter().filter(|&(k, _)| coast(k)).min_by(|a, b| a.1.total_cmp(&b.1).then(a.0.cmp(&b.0))).map(|(k, _)| k)
+    }
+}
+
+/// The sample beside sample `k` by the step `(dx, dy)` of a map of `across` by `down` samples; none off the map.
+fn beside(k: usize, (dx, dy): (i64, i64), (across, down): (usize, usize)) -> Option<usize> {
+    let (x, y) = ((k % across) as i64 + dx, (k / across) as i64 + dy);
+    (x >= 0 && y >= 0 && x < across as i64 && y < down as i64).then(|| y as usize * across + x as usize)
+}
+
+impl Course {
+    /// Where the surge it runs came ashore and how far it ran up the land (`Ashore`): what a shell draws a surge's
+    /// run-up by. None for a course of no surge.
+    pub fn ashore(&self) -> Option<Ashore> {
+        let at = self.landing?;
+        let s = self.ground();
+        let mut levels: BTreeMap<usize, (f64, f64)> = self.shore().into_iter().map(|(k, _, rest, rise)| (k, (rest + rise, rise))).collect();
+        let kept: Vec<_> = self.samples().collect();
+        for p in kept.iter().filter(|p| p.peak > WET_LEAST_M) {
+            let over = if s.pond[p.k] == NONE { p.peak } else { p.peak - p.start };
+            levels.insert(p.k, (p.z + p.peak, over));
+        }
+        for p in kept.iter().filter(|p| p.peak <= WET_LEAST_M) {
+            let near = self.beside(p.k).filter_map(|j| levels.get(&j).map(|l| l.0)).fold(f64::NEG_INFINITY, f64::max);
+            if near.is_finite() {
+                let level = near.min(p.z);
+                levels.insert(p.k, (level, level - p.z));
+            }
+        }
+        Some(Ashore { height: at.height, at: at.at, seaward: at.seaward, levels: levels.into_iter().map(|(k, (l, o))| (k, l, o)).collect() })
     }
 }

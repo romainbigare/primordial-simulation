@@ -7,20 +7,23 @@
 //! (`World::settle`), the ground they shaped worn first (`World::wear_edits`).
 
 mod brush;
+mod course;
 mod heat;
 mod basin;
 mod impact;
-mod runup;
 mod scour;
 mod shape;
 mod flood;
+mod force;
 mod rain;
 mod surge;
 mod wrack;
 
 pub use brush::{falloff, Brush, Under};
 pub use impact::BLANKET_RADII;
-pub use runup::{Ashore, Source};
+pub use course::{Course, Frame};
+pub use force::Flow;
+pub use surge::{Ashore, Source};
 
 /// The most samples past its brush's radius an edit moves the ground or the loose ground the samples are built with:
 /// the box the slide of what it shaped stays in (`space::slide::SLIDE_PASSES`), the sample beside that whose slope it
@@ -70,13 +73,12 @@ pub enum Act {
     /// the ground it took laid about it as a blanket of loose ground that thins away from its rim (`World::impact`)
     Impact { radius_m: f64, depth_m: f64 },
     /// A surge of the key liquid `depth_m` m high at the centre of a wave `radius_m` m across that comes ashore from
-    /// `source` (the place's coast of the open low ground, or the body of liquid at the place) and runs up the land as far as its
-    /// height carries it; its plants drown, its ground is scoured and laid, and the sheet that stands runs off in the
-    /// month's pass (`World::surge`)
+    /// `source` (the place's coast of the open low ground, or the body of liquid at the place): its liquid runs over the
+    /// land in time and back (`World::begin_surge`, `course`); then the flood path (`World::flood`)
     Surge { radius_m: f64, depth_m: f64, source: Source },
     /// A deluge: `depth_m` m of the key liquid fallen at the centre of a brush of radius `radius_m` m about the place,
-    /// less toward its edge, over a storm (`Config::edit_storm_days`); what the ground does not take runs off down the
-    /// ways, fills the hollows and swells the channels, and floods as a surge does (`World::rain`)
+    /// less toward its edge, over a storm (`Config::edit_storm_days`); what the ground does not take runs over the land
+    /// in time (`World::begin_rain`, `course`); then the flood path (`World::flood`)
     Rain { radius_m: f64, depth_m: f64 },
 }
 
@@ -179,6 +181,61 @@ impl World {
         done
     }
 
+    /// The course of the flood the edit `e` makes (`Act::Surge`, `Act::Rain`), begun on the world as `World::edit` begins
+    /// it: after the passes of a month's start. A shell advances it to show the flood move (`Course::advance`, the
+    /// course of `World::edit` bit for bit), may join more floods to it (`join_course`) and ends it (`end_course`). None
+    /// where its numbers cannot be made (`Edit::valid`), it is no flood, or it brings no liquid.
+    pub fn begin_course(&mut self, e: &Edit) -> Option<Course> {
+        if !e.valid() || !matches!(e.act, Act::Surge { .. } | Act::Rain { .. }) {
+            return None;
+        }
+        crate::month_start(self);
+        self.course_of(e)
+    }
+
+    /// The flood the edit `e` makes joined to the course `c` under way (`begin_course`) at its time now
+    /// (`Course::join`), read from the world as it stands (the course's beginning made its month's start): a wave of a
+    /// train, or another strike, over the liquid the course still moves. Whether it joined: not where its numbers
+    /// cannot be made, it is no flood or brings no liquid, the course has ended, or a surge rises from a pond the course
+    /// already runs over.
+    pub fn join_course(&mut self, c: &mut Course, e: &Edit) -> bool {
+        if !e.valid() {
+            return false;
+        }
+        self.start_of(e).is_some_and(|start| c.join(self, start))
+    }
+
+    /// The course `c` (`begin_course`) run to its end and its flood laid (`World::flood`), and each edit of it told as
+    /// `World::edit` tells it (`EventKind::Edit`). Whether it was made.
+    pub fn end_course(&mut self, c: Course) -> bool {
+        let edits = c.edits.clone();
+        let done = self.finish(c);
+        for e in edits {
+            self.events.push(Event { day: self.day(), kind: EventKind::Edit(e), node: self.node_of(&e) as u32, value: if done { 1.0 } else { 0.0 } });
+        }
+        done
+    }
+
+    /// The course of the flood edit `e` begun (`start_of`); none for other edits.
+    fn course_of(&mut self, e: &Edit) -> Option<Course> {
+        self.start_of(e).map(|start| Course::begin(self, start))
+    }
+
+    /// What the flood edit `e` brings to a course (`World::begin_surge`, `World::begin_rain`); none for other edits.
+    fn start_of(&mut self, e: &Edit) -> Option<course::Start> {
+        match e.act {
+            Act::Surge { radius_m, depth_m, source } => self.begin_surge(*e, Brush { centre: e.place, radius_m }, depth_m, source),
+            Act::Rain { radius_m, depth_m } => self.begin_rain(*e, Brush { centre: e.place, radius_m }, depth_m),
+            _ => None,
+        }
+    }
+
+    /// The course `c` run to its end (`Course::advance`) and its flood laid (`World::lay_course`): whether it was made.
+    fn finish(&mut self, mut c: Course) -> bool {
+        c.advance(self, f64::INFINITY);
+        self.lay_course(c)
+    }
+
     /// The cell under the place of the edit `e`, its node (the first cell where its place is not finite).
     fn node_of(&self, e: &Edit) -> usize {
         if e.place.iter().all(|v| v.is_finite()) { self.cell_under(e.place) } else { 0 }
@@ -233,8 +290,7 @@ impl World {
             }
             Act::Basin { radius_m, depth_m } => self.basin(Brush { centre: e.place, radius_m }, depth_m),
             Act::Impact { radius_m, depth_m } => self.impact(Brush { centre: e.place, radius_m }, depth_m),
-            Act::Surge { radius_m, depth_m, source } => self.surge(Brush { centre: e.place, radius_m }, depth_m, source),
-            Act::Rain { radius_m, depth_m } => self.rain(Brush { centre: e.place, radius_m }, depth_m),
+            Act::Surge { .. } | Act::Rain { .. } => self.course_of(e).is_some_and(|c| self.finish(c)),
             Act::Heat { radius_m, joules_m2 } => self.heat(Brush { centre: e.place, radius_m }, joules_m2),
             // (Made with those beside it: `World::edit`, `World::shape`.)
             Act::Ground { .. } => false,

@@ -46,6 +46,14 @@ pub const T_SURF: f64 = 290.0;
 /// The kinematic viscosity of the key liquid at `T_SURF`, m²/s: what a particle settling through it meets (`soil`).
 pub const LIQUID_VISCOSITY: f64 = 1.0e-6;
 
+/// The drag coefficient of a rigid cylinder across a flow, C_d: about 1 over the Reynolds numbers of a flood among
+/// stems, 10³ to 10⁵ (Nepf 1999; Schlichting 1979).
+pub const CYLINDER_DRAG: f64 = 1.0;
+
+/// Von Kármán's constant κ of the logarithmic layer of a turbulent flow over a rough wall (Prandtl 1925; Schlichting
+/// 1979).
+pub const VON_KARMAN: f64 = 0.41;
+
 /// The coldest a ground node may be taken by drawing heat from it, K.
 pub const T_FLOOR: f64 = 3.0;
 
