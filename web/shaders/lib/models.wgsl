@@ -84,16 +84,11 @@ fn model_set(q: Plant) -> vec2i {
 // The sprite plant q is drawn from, its width and height on the map, m, how many times as dense as the sprite its
 // cover is drawn (more than once where it is narrower than covers its crown's ground: `dense_cover`), and how many
 // plants its mark draws (`k`, `clump_one`) with their feet how far about its own, m (`spread`).
-// A palm's tall slim sprite shows its stem as the baked camera sees it, 35 degrees down (its height the cosine of that
-// of the plant's), while the map shows a plant standing up `STAND` of its height: drawn that much lower than its width
-// gives, so its crown keeps the width its ground holds (a date palm's is about 0.4 of its height) and the stem is not
-// shrunk with it.
-const PALM_SQUASH = 0.61;
 struct ModelFit { s: i32, w: f32, h: f32, dense: f32, k: f32, spread: f32 }
 fn model_fit(q: Plant) -> ModelFit {
   let pick = model_set(q);
   let s = pick.x + min(i32(fract(q.r.y * 7.13) * f32(pick.y)), pick.y - 1);
-  let aspect = model_h(s) / model_w(s) * select(1.0, PALM_SQUASH, in_set(s, PALM_FROM, PALM_N));
+  let aspect = model_h(s) / model_w(s);
   // Covering its crown's ground (`MODEL_WIDER`), no taller than it stands (`STAND` of its height), within its
   // lattice's reach with its lean (the pixel looks no farther for it: cover.wgsl `lattice`).
   let stands = select(BUSH_DEEP * q.d, STAND * q.h, q.design == TREE);

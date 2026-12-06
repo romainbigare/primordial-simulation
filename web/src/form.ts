@@ -50,8 +50,8 @@ const FORM_SCORES: number[][] = [
   [-0.8, 1, 1, 1, 0, 0],
   // Palm: a kind strongly tender to frost, thick-leaved, on ground not wet (a wet tropical shade is broad crowns and, where
   // soft, ferns). Palms are limited by cold (Kreft and others 2006, Eiserhardt and others 2011), keep thick evergreen
-  // leaves on an unbranched crown, and are a clear minority of the trees of the warm frost-free humid lowlands (an eighth
-  // or so of the Amazon's trees, ter Steege and others 2013), none where it freezes hard. The tender weight (2 against
+  // leaves on an unbranched crown, and are a clear minority of the trees of the warm frost-free humid lowlands (several
+  // palms are among the Amazon's commonest trees: ter Steege and others 2013), none where it freezes hard. The tender weight (2 against
   // round's 1) takes a kind over round from a departure of about +1 and fully from +1.5; thick leaves add (thin x -0.3,
   // so +0.45 at 1.5 spans thick); a kind no more tender than +0.5 stays round or goes to a hardy form whatever its leaves;
   // wet ground costs a little (the moisture gene of an evolved tree is mostly over the middle, so a heavy cost would
