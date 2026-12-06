@@ -153,7 +153,7 @@ fn wrack_colour(at: vec2f, e: f32) -> vec3f {
 
 // The ground just over a sheet's surface, and the ground a flood left, is soaked dark (`SHEET_WET_M` of height,
 // `SHEET_WET_DARK` as dark as that: soaked mud loses the most blue, so it is warm brown, not grey).
-const LAID_MUD = 0.8; const LAID_MARK = vec2f(0.3, 0.8);
+const LAID_MUD = 0.9; const LAID_MARK = vec2f(0.0, 0.1);
 const SHEET_WET_M = 0.3; const SHEET_WET_DARK = vec3f(0.5, 0.55, 0.68);
 
 fn land_spots(at: vec2f, e: f32) -> Spots {

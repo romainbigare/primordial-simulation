@@ -18,7 +18,7 @@ const FROUDE_WHITE = vec2f(0.45, 1.2); const SLACK_SPEED = vec2f(0.15, 2.5);
 // in its seconds it would be a different noise at every frame), this many times as fast as the water flows, so a current
 // reads as moving at a glance. Its streaks grow `PACE_LONG` of their length for each doubling of the course's pace (a
 // surge at 30 times looks fast by its long streaks, not by flicker), to at most `LONG_MOST` times as long as across.
-const CARRY_GAIN = 3.0; const PACE_LONG = 0.4; const LONG_MOST = 20.0;
+const CARRY_GAIN = 3.0; const PACE_LONG = 0.4; const LONG_MOST = 7.0;
 // The real seconds the course's clock wraps at (web/src/between.ts `REAL_WRAP_S`): a phase of the flow map lasts a whole
 // number of times into the carried wrap, so the pattern comes round with no jump.
 const CLOCK_WRAP_S = 4096.0;
@@ -32,8 +32,13 @@ const STREAK_LONG = vec2f(2.5, 4.0); const SLOPE_AMP = vec3f(0.07, 0.05, 0.015);
 // How far the silt's clouds move the water between its light and its deep brown (share of the way), and how much of the
 // sky's sheen the glossy patches show.
 const SILT_CLOUD = 0.25; const SKY_SHEEN = 0.7;
-// The slow drift, m/s, that slack water keeps (a breath of wind): its pattern is carried by it, so laid water is never still.
-const SLACK_DRIFT = vec2f(0.03, 0.012);
+// The slow drift that slack water keeps (a breath of wind and the slow turning of the water in its hollows): its speed, m/s,
+// its mean way (radians from east towards south), how far its way turns each way (radians), and the size, m, of the
+// swirls over which it turns; its pattern is carried by it, so laid water is never still and never one sliding sheet.
+const SLACK_DRIFT_MS = 0.03; const SLACK_DRIFT_WAY = 0.38; const SLACK_DRIFT_TURN = 2.6; const SLACK_SWIRL_M = 36.0;
+// A streak's wave across its way: its size across a cell's width, how many lengths of the streak's cell it is along the
+// way, and how much longer or shorter than the mean each noise's streaks are (spread over the sizes).
+const STREAK_WAVE = 1.1; const STREAK_WAVE_CELLS = 2.3; const STREAK_MIX = 0.5;
 // The thinness of a foam thread: the noise's distance from none between which it fades out.
 const LINE_WIDTH = vec2f(0.01, 0.07);
 // The silt's cover of the ground, per m of depth, over shallow water.
@@ -47,6 +52,9 @@ const FOAM_MEAN = 0.6;
 // The waterline: the depth, m, over which the foam of the shore fades out, and the ground a flood wets is darkened out to
 // `FLOOD_WET_M` over the surface (land.wgsl), at most by `WET_COVER`.
 const SHORE_FOAM_M = 0.14; const WET_COVER = 0.45;
+// Bubble clusters ride the current: a bubble is a fine noise's peak (from `BUBBLE_AT.x` to `.y`) in the places where the mid
+// noise gathers them, `BUBBLES` of the way to white; and the ripples' slopes light the surface by `RIPPLE_LIGHT` of the swells'.
+const BUBBLE_AT = vec2f(0.45, 0.62); const BUBBLES = 0.55; const RIPPLE_LIGHT = 0.35;
 
 // The part of the flow map's phase `k` at carried time `t` with phases `period` s long: s into it, and its weight.
 fn phase_of(k: i32, t: f32, period: f32) -> vec2f {
@@ -56,10 +64,12 @@ fn phase_of(k: i32, t: f32, period: f32) -> vec2f {
 
 // Noise of stream k over cells `size.x` m along `dir` and `size.y` across it, its pattern carried `shift` m: -1..1, and its
 // slope over its cells.
-fn carried(dir: vec2f, size: vec2f, shift: vec2f, k: i32) -> vec3f {
+fn carried(at: vec2f, dir: vec2f, size: vec2f, shift: vec2f, k: i32) -> vec3f {
   let across = vec2f(-dir.y, dir.x);
   let m = mat2x2f(vec2f(dir.x / size.x, across.x / size.y), vec2f(dir.y / size.x, across.y / size.y));
-  return noise_l(lat(m, vec2f(0.37, 0.71) - vec2f(dot(shift, dir) / size.x, dot(shift, across) / size.y)), k);
+  // (A streak waves across its way, so it is a ribbon and never a ruled line.)
+  let wave = STREAK_WAVE * sin(dot(at, dir) / (STREAK_WAVE_CELLS * size.x) + 2.1 * f32(k));
+  return noise_l(lat(m, vec2f(0.37, 0.71 + wave) - vec2f(dot(shift, dir) / size.x, dot(shift, across) / size.y)), k);
 }
 
 // What one size of noise gives at a pixel: its value, its slope (east and south, as a slope of the surface) and how much
@@ -68,15 +78,16 @@ struct Level { n: f32, g: vec2f, w: f32 }
 
 // The size `size` m across the current, carried by `flow` (m/s) at carried time `t`, as noise of one spread (the two
 // phases' weights' squares sum to one).
-fn level(size: f32, flow: vec2f, dir: vec2f, long: f32, t: f32, e: f32, k: i32) -> Level {
+fn level(at: vec2f, size: f32, flow: vec2f, dir: vec2f, long_mean: f32, t: f32, e: f32, k: i32) -> Level {
   let w = shows_at(size, e);
   if (w <= 0.0) { return Level(0.0, vec2f(0.0), 0.0); }
+  let long = long_mean * (1.0 + STREAK_MIX * (fract(0.618 * f32(k)) - 0.5));
   let wanted = clamp(PHASE_CELLS * size * long / max(length(flow), 0.05), PHASE_S.x, PHASE_S.y);
   let period = CLOCK_WRAP_S * CARRY_GAIN / max(round(CLOCK_WRAP_S * CARRY_GAIN / wanted), 1.0);
   let a = phase_of(0, t, period);
   let b = phase_of(1, t, period);
   let cells = vec2f(size * long, size);
-  let n = (a.y * carried(dir, cells, flow * a.x, k) + b.y * carried(dir, cells, flow * b.x, k + 17)) / sqrt(a.y * a.y + b.y * b.y);
+  let n = (a.y * carried(at, dir, cells, flow * a.x, k) + b.y * carried(at, dir, cells, flow * b.x, k + 17)) / sqrt(a.y * a.y + b.y * b.y);
   let to_map = vec2f(dot(n.yz, vec2f(dir.x, -dir.y)), dot(n.yz, dir.yx));
   return Level(n.x, to_map, w);
 }
@@ -99,7 +110,7 @@ struct Water { rgb: vec3f, cover: f32 }
 // real seconds since the course began, s, and the course's pace now (course seconds a real second).
 struct Moving { depth: f32, flow: vec2f, age: f32, real: f32, pace: f32 }
 
-// The moving water `m` seen at `e` m a pixel at `at` (m from the map's corner): at most twelve noise lookups, the fewer the
+// The moving water `m` seen at `e` m a pixel at `at` (m from the map's corner): at most thirteen noise lookups, the fewer the
 // farther the view.
 fn moving_water(at: vec2f, e: f32, m: Moving) -> Water {
   let depth = m.depth;
@@ -107,21 +118,22 @@ fn moving_water(at: vec2f, e: f32, m: Moving) -> Water {
   let speed = length(flow);
   let fast = ease(SLACK_SPEED.x, SLACK_SPEED.y, speed);
   // (The pattern is carried by the current and, where it is slack, by a slow drift.)
-  let carry = flow + SLACK_DRIFT * (1.0 - fast);
+  let way = SLACK_DRIFT_WAY + SLACK_DRIFT_TURN * noise(at / SLACK_SWIRL_M, NOISE_K + 160).x;
+  let carry = flow + SLACK_DRIFT_MS * vec2f(cos(way), sin(way)) * (1.0 - fast);
   let dir = normalize(carry);
   let froude = speed / sqrt(GRAVITY * max(depth, 0.05));
   let white = ease(FROUDE_WHITE.x, FROUDE_WHITE.y, froude);
   let deep = ease(FLOOD_DEEP_M.x, FLOOD_DEEP_M.y, depth);
   let long = min(mix(STREAK_LONG.x, STREAK_LONG.y, fast) * (1.0 + PACE_LONG * log2(max(m.pace, 1.0))), LONG_MOST);
   let t = m.real * CARRY_GAIN;
-  let fine = grouped(level(SIZES_FINE.x, carry, dir, long, t, e, 111), level(SIZES_FINE.y, carry, dir, long, t, e, 113));
-  let mid = grouped(level(SIZES_MID.x, carry, dir, long, t, e, 115), level(SIZES_MID.y, carry, dir, long, t, e, 117));
-  let coarse = grouped(level(SIZES_COARSE.x, carry, dir, long, t, e, 119), level(SIZES_COARSE.y, carry, dir, long, t, e, 121));
+  let fine = grouped(level(at, SIZES_FINE.x, carry, dir, long, t, e, 111), level(at, SIZES_FINE.y, carry, dir, long, t, e, 113));
+  let mid = grouped(level(at, SIZES_MID.x, carry, dir, long, t, e, 115), level(at, SIZES_MID.y, carry, dir, long, t, e, 117));
+  let coarse = grouped(level(at, SIZES_COARSE.x, carry, dir, long, t, e, 119), level(at, SIZES_COARSE.y, carry, dir, long, t, e, 121));
   // The surface's slope: ripples where the current is fast and the water white, long swells where it is slack.
   var slope = SLOPE_AMP.x * fine.g + SLOPE_AMP.y * mid.g + SLOPE_AMP.z * coarse.g;
   slope *= (0.3 + 0.7 * fast) * (1.0 + 1.5 * white);
   // (Light and shade follow the broad swells alone: shaded by the ripples' slopes the surface is an embossed grain.)
-  let swell = (0.3 + 0.7 * fast) * (1.0 + 1.5 * white) * SLOPE_AMP.z * coarse.g;
+  let swell = (0.3 + 0.7 * fast) * (1.0 + 1.5 * white) * (SLOPE_AMP.z * coarse.g + RIPPLE_LIGHT * SLOPE_AMP.x * fine.w * fine.g);
   let facing = clamp(dot(normalize(vec3f(-swell, 1.0)), LIGHT) / LIGHT.z, 0.0, 1.7);
   // The front: a band of foam as wide as the flood has run in `FRONT_S` and as long as it reaches behind (no thinner than a
   // few pixels), thinning behind it. Where the flow is fast over shallow ground the water is white as well, and foam gathers
@@ -143,6 +155,7 @@ fn moving_water(at: vec2f, e: f32, m: Moving) -> Water {
   let thr = 1.0 - 0.8 * foam_in;
   let foam_here = mix(foam_in * FOAM_MEAN, ease(thr, thr + 0.22, lace), lace_w);
   let shallow = ease(0.0, 0.1, depth);
+  let bubbles = BUBBLES * ease(BUBBLE_AT.x, BUBBLE_AT.y, fine.n) * ease(0.0, 0.5, mid.n + 0.5 * coarse.n) * fine.w;
   // Rafts of debris along the current: small dark bits (fine noise peaks) and pieces (mid noise peaks) where the coarse noise
   // gathers them, thick near the front; from far a darker line where they gather.
   let bits = mix(ease(0.45, 0.7, mid.n), ease(0.5, 0.75, fine.n), fine.w);
@@ -163,7 +176,7 @@ fn moving_water(at: vec2f, e: f32, m: Moving) -> Water {
   let foam_rgb = mix(FOAM_OLD_RGB, FOAM_NEW_RGB, clamp(bore + white, 0.0, 1.0)) * lit * (0.8 + 0.4 * lace);
   // The waterline: a lace of foam over the last centimetres.
   let edge = (1.0 - ease(0.0, SHORE_FOAM_M, depth)) * mix(0.6, ease(0.25, 0.7, lace), lace_w);
-  let foam = max(foam_here * shallow, edge * 0.8);
+  let foam = max(max(foam_here, bubbles) * shallow, edge * 0.8);
   let cover = 1.0 - exp(-FLOOD_COVER_K * depth);
   let a = foam + (1.0 - foam) * cover;
   return Water(foam * foam_rgb + (1.0 - foam) * cover * body, a);
