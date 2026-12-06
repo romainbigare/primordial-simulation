@@ -1,7 +1,6 @@
 // The picture tool: `npm run look -- <command>` (README.md).
 import { readFileSync, writeFileSync, mkdirSync, existsSync } from 'node:fs';
 import { join, resolve, basename } from 'node:path';
-import { execFileSync } from 'node:child_process';
 import * as P from './page.mjs';
 import { lab, numbers, same, sheet, MIDDLE } from './lab.mjs';
 import { worlds, dates } from './worlds.mjs';
@@ -10,6 +9,8 @@ import { PASSES, costShaders, counts } from './cost.mjs';
 import { kinds, marks, persist } from './read.mjs';
 import { hunt } from './hunt.mjs';
 import { rolesShaders } from './roles.mjs';
+import { encode } from './encode.mjs';
+import { film } from './film.mjs';
 
 const SCENES = JSON.parse(readFileSync(new URL('./scenes.json', import.meta.url), 'utf8'));
 /** The map's side by default, css pixels: small, as a picture is drawn in software here. */
@@ -284,10 +285,8 @@ async function anim(out) {
   const frames = join(out, 'frames');
   await times(frames, made);
   for (const { scene, mpp, files } of made) {
-    const stem = join(out, `${scene}_${mpp}`), list = join(out, `${scene}_${mpp}.txt`);
-    writeFileSync(list, files.map(f => `file '${f}'\nduration ${dt}`).join('\n') + `\nfile '${files[files.length - 1]}'\n`);
-    execFileSync('ffmpeg', ['-y', '-v', 'error', '-f', 'concat', '-safe', '0', '-i', list, '-vf', 'split[a][b];[a]palettegen[p];[b][p]paletteuse', '-loop', '0', `${stem}.gif`]);
-    execFileSync('ffmpeg', ['-y', '-v', 'error', '-f', 'concat', '-safe', '0', '-i', list, '-c:v', 'libwebp', '-lossless', '0', '-q:v', '85', '-loop', '0', `${stem}.webp`]);
+    const stem = join(out, `${scene}_${mpp}`);
+    encode(files.map(file => ({ file, dt })), stem);
     say(`${stem}.gif, .webp (${n} frames, ${dt} s apart)`);
   }
 }
@@ -308,8 +307,16 @@ async function kills(out) {
   say(`kills: ${secs(t0)}; ${out}`);
 }
 
-const COMMANDS = { kills, set, compare, shot, sheet: sheetCmd, years, cost, between, times: out => times(out), anim };
-if (!COMMANDS[cmd]) { say('usage: npm run look -- set|compare|shot|sheet|years|cost|between|times|anim|kills ... (web/look/README.md)'); process.exit(2); }
+/** `flood OUT [--scenes flood] [--only A,B] [--views M,M] [--frames 22]`: the page's god tools of water played on the set's world and filmed (film.mjs). */
+async function flood(out) {
+  flags.scenes ??= 'flood';
+  const { name, set, world, scenes } = setOf(), at = worlds(set.world, world, dates(world))[world.at], s = await start();
+  await film(out, { set, name, scenes, flags, s, px, scale, say, at });
+  await s.stop();
+}
+
+const COMMANDS = { flood, kills, set, compare, shot, sheet: sheetCmd, years, cost, between, times: out => times(out), anim };
+if (!COMMANDS[cmd]) { say('usage: npm run look -- set|compare|shot|sheet|years|cost|between|times|anim|kills|flood ... (web/look/README.md)'); process.exit(2); }
 // (npm runs the tool in web/: paths are read from where the command was typed, `INIT_CWD`.)
 const here = process.env.INIT_CWD ?? process.cwd();
 await COMMANDS[cmd](...words.map((w, i) => (cmd === 'sheet' && i === 1 ? w : resolve(here, w))));
