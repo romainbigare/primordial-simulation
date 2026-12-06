@@ -226,9 +226,10 @@ const TUFTS_THICK = vec2f(0.4, 0.75);
 const SWARD_PATCH_M = 1.5; const SWARD_PATCH_STREAM = 470;
 // The patches' number is made of the patches above and of `SWARD_FINE` of its variance of finer ones, from `SWARD_FINE_M`
 // across (four of the tufts' cells, noise stream `SWARD_FINE_STREAM`), so near the edge of a drift the grass breaks into
-// bits of a few tufts, not into blobs with a clean outline; the threshold is eased over `SWARD_EDGE` times the number's
-// change across a pixel, so those bits have soft edges, not a dithered grain.
-const SWARD_FINE_M = 4.0 * TUFT_CELL_M; const SWARD_FINE = 0.5; const SWARD_FINE_STREAM = 520; const SWARD_EDGE = 2.0;
+// bits of a few tufts, not into blobs with a clean outline. Its cover is the share moved by the number, up to
+// `SWARD_SWING` of it, over a ramp from none to all: the bare ground shows through by degrees, as thin grass lets it,
+// and the grass's own tufts are the only hard detail, not the edge of a mask.
+const SWARD_FINE_M = 4.0 * TUFT_CELL_M; const SWARD_FINE = 0.5; const SWARD_FINE_STREAM = 520; const SWARD_SWING = 0.6;
 // Under the blades drawn near, the sward's tiles show this light (the ground between the blades in their shade).
 const BLADE_GROUND = 0.6;
 // The blades show from `BLADE_SEEN_E.y` m a pixel, fully from `.x` in.
@@ -725,16 +726,14 @@ fn sward(at: vec2f, e: f32, b: Beneath, f: vec4f, canopy: f32, hold: f32, lc: Cl
     seen = mix(s, t.a, thin);
   }
   // Where its tufts do not show as things, a sward that leaves some ground open is no veil over it either: its share
-  // takes the points whose patches, from `SWARD_PATCH_M` across down to the pixel, lie under its level (ragged.wgsl
-  // `share_level`, eased over the pixel), so it is drifts and tussocks of its grass with the bare ground between them,
-  // thinning out at a clump's edge into ever smaller bits with no outline; where the patches no longer show, its share
-  // as it is.
+  // is moved by its patches, from `SWARD_PATCH_M` across down to the pixel (`SWARD_SWING`), so it is drifts and tussocks
+  // of its grass with the bare ground showing between them, thinning out at a clump's edge into ever smaller bits with
+  // no outline; where the patches no longer show, its share as it is.
   let veiled = (1.0 - tufts_seen(grass_tufts(), e)) * shows_at(SWARD_PATCH_M, e);
   if (veiled > 0.0 && seen > 0.0 && seen < 1.0) {
-    let n = meet_noise(at, e, SWARD_PATCH_M, SWARD_PATCH_STREAM);
     let fine = SWARD_FINE * shows_at(SWARD_FINE_M, e);
-    let number = sqrt(1.0 - fine) * n.x + sqrt(fine) * ragged_sum(at, e, SWARD_FINE_M, MEET_OCTAVES, SWARD_FINE_STREAM);
-    seen = mix(seen, smoothstep(-SWARD_EDGE * n.y, SWARD_EDGE * n.y, share_level(seen) - number), veiled);
+    let number = sqrt(1.0 - fine) * ragged_sum(at, e, SWARD_PATCH_M, MEET_OCTAVES, SWARD_PATCH_STREAM) + sqrt(fine) * ragged_sum(at, e, SWARD_FINE_M, MEET_OCTAVES, SWARD_FINE_STREAM);
+    seen = mix(seen, smoothstep(0.0, 1.0, clamp(seen - SWARD_SWING * number, 0.0, 1.0)), veiled);
   }
   // Near, its tall herbs of the wet edge stand in clumps over it as tall tufts: reeds and cattails in the edge's band
   // (`reed_tufts`), rushes on the soaked ground the band does not reach (`rush_tufts`); far, they are its tint alone.
