@@ -660,7 +660,7 @@ give the course of one go bit for bit, and `World::edit` runs one go. **The floo
 the roots and its depth at the end), and lets the liquid stand and drain (infiltration, runoff), swell and spill the
 channels, drown plants by the time their roots stand under it (dead trees stay), scour and lay loose ground, carry
 the dead to its edge, and catch the takers on the ground it floods: they run from its rise, swim, or drown
-(`edit/caught.rs`, `fauna::drown`). A new way for liquid to arrive is a new forcing of the course.
+(`edit/caught.rs`, `fauna::slay`). A new way for liquid to arrive is a new forcing of the course.
 
 **What kills plants kills the takers there, by one helper.** Every primitive that kills plants on a share of a cell also
 kills the takers (animals) standing on that share, through `fauna::slay` (`core/src/fauna/harm.rs`) and no other way:

@@ -195,11 +195,33 @@ fn work(rx: &crate::chem::Reaction, tb: f64) -> f64 {
     rx.relative_rate(tb, WORK_T).min(1.0)
 }
 
-/// How fast a member of group `g` of `f` (living mass m, its parts' molar masses `mm`) flees, m/s, on ground at `t` K: a
-/// gallop, √(`run_froude` g L) (Alexander and Jayes 1983), at the share of its work its body keeps (`work`).
+/// How fast a member of group `g` of `f` (living mass m, its parts' molar masses `mm`) flees, m/s, on ground at `t` K: its
+/// gallop (`gallop`) at the share of its work its body keeps (`kept_work`).
 pub fn flight(w: &World, p: &Parts, f: &Fauna, (g, mm): (usize, &[f64; NF]), t: f64) -> f64 {
-    let (ph, tb) = (&w.cfg.phys, (f.genes[g % FS][KEEP] as f64).max(t));
-    (ph.run_froude * w.cfg.gravity * length(ph, f.member_mass(mm, g))).sqrt() * work(&w.chem.reactions[p.burn], tb)
+    gallop(&w.cfg.phys, w.cfg.gravity, length(&w.cfg.phys, f.member_mass(mm, g))) * kept_work(w, p, f, g, t)
+}
+
+/// The gallop of a member of length `len` m on gravity `g` m/s², m/s: √(`run_froude` g L) (Alexander and Jayes 1983).
+pub fn gallop(ph: &crate::Physics, g: f64, len: f64) -> f64 {
+    (ph.run_froude * g * len).sqrt()
+}
+
+/// The share of its work a member of group `g` of `f` keeps on ground at `t` K (`work`, at the larger of the heat its
+/// body keeps and `t`).
+pub fn kept_work(w: &World, p: &Parts, f: &Fauna, g: usize, t: f64) -> f64 {
+    work(&w.chem.reactions[p.burn], (f.genes[g % FS][KEEP] as f64).max(t))
+}
+
+/// The height a member of length `len` m stands, m: `stand_lengths` of its length, the depth of liquid that floats it.
+pub fn height(ph: &crate::Physics, len: f64) -> f64 {
+    ph.stand_lengths * len
+}
+
+/// The fastest a member of length `len` m swims at the surface on gravity `g` m/s², m/s: its hull speed √(g L / 2π). A
+/// body swimming at the surface makes a wave as long as itself and cannot outrun it (Prange and Schmidt-Nielsen 1970;
+/// Fish 1993 for mammals swimming at the surface).
+pub fn swim(g: f64, len: f64) -> f64 {
+    (g * len / std::f64::consts::TAU).sqrt()
 }
 
 /// The share of a mammal's tissue burning that the tissue of a body whose `KEEP` gene is `keep` K burns at the same

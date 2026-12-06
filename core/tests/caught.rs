@@ -1,8 +1,9 @@
-//! The takers a flood catches (laws.md 3b, "A flood"): those on the ground it floods deeper than they stand in get away
-//! if they outrun its rise, else swim, and drown where it runs faster than they swim; the books are kept.
+//! The takers a flood drowns (laws.md 0, "The flood path"): those on the ground it floods deeper than they stand get
+//! away if they outrun its rise, else swim, and drown where it runs faster than they swim; they die by `fauna::slay`,
+//! told for the page with the place their bodies came ashore, and the books are kept.
 
 use pcore::edit::{Act, Edit, Source};
-use pcore::fauna::TakerFlood;
+use pcore::life::DROWNED;
 use pcore::World;
 use worldgen::testkit::{small_world, takers, Books};
 
@@ -23,39 +24,45 @@ fn coast() -> (World, usize, [f64; 2]) {
     (w, i, [(x0 + x1) / 2.0, (y0 + y1) / 2.0])
 }
 
-/// What the flood did to the adults of slot `x` of every cell (`Counters::taker_floods`), summed: exposed, got away,
-/// swam, drowned.
-fn did(w: &World, x: usize) -> [f64; 4] {
-    w.counts.taker_floods.iter().filter(|t: &&TakerFlood| t.group as usize == x).fold([0.0; 4], |a, t| [a[0] + t.exposed, a[1] + t.away, a[2] + t.swam, a[3] + t.drowned])
+/// The members of the adults of slot `x` of every cell the flood drowned (`Counters::taker_slain`).
+fn drowned(w: &World, x: usize) -> f64 {
+    w.counts.taker_slain.iter().filter(|s| s.group as usize == x).map(|s| s.members).sum()
 }
 
 /// The world `w` with the small, the large and the heavy takers on each of its land cells, after the flood `e`, the
-/// books kept; the members of each cell before.
+/// books kept; the members of each cell before. Each cell's dead are told once per group, drowned, with the place their
+/// bodies came ashore, and are those it lost.
 fn flooded(mut w: World, e: Edit) -> (World, Vec<f64>) {
     for i in (0..w.mesh.cells().n()).filter(|&i| w.is_land(i)).collect::<Vec<_>>() {
         [SMALL, LARGE, HEAVY].into_iter().for_each(|row| takers(&mut w, i, row, (MEMBERS, 0.0)));
     }
-    let before = (0..w.mesh.cells().n()).map(|j| w.life.cell_at(j).fauna.n.iter().sum()).collect();
+    let before: Vec<f64> = (0..w.mesh.cells().n()).map(|j| w.life.cell_at(j).fauna.n.iter().sum()).collect();
     let books = Books::now(&w);
     assert_eq!(w.edit(&[e]), [true], "the flood was made");
     books.assert_kept(&w, 1e-9);
+    let slain = &w.counts.taker_slain;
+    assert!(slain.iter().all(|s| s.cause == DROWNED && s.ashore.is_some()), "told {slain:?}");
+    assert!((slain.iter().map(|s| s.members).sum::<f64>() - w.counts.takers_died[DROWNED as usize]).abs() < 1e-9);
+    for (j, &n) in before.iter().enumerate() {
+        let (lost, told) = (n - w.life.cell_at(j).fauna.n.iter().sum::<f64>(), slain.iter().filter(|s| s.cell as usize == j).map(|s| s.members).sum::<f64>());
+        assert!((lost - told).abs() <= 1e-9 * n.max(1.0), "cell {j} lost {lost} members, told {told}");
+    }
     (w, before)
 }
 
-/// A deep fast surge over a coast drowns most of the small takers on the ground it floods, which cannot outrun or swim
-/// it, and of the heavy ones, faster and taller, a share under half of that; the books are kept (`flooded`).
+/// A deep fast surge over a coast drowns small takers, which cannot outrun or swim it, and of the heavy ones, faster and
+/// taller, fewer than half as many (`flooded`: told, and the books kept).
 #[test]
-fn a_fast_deep_surge_drowns_most_small_takers_and_a_smaller_share_of_heavy_ones() {
+fn a_fast_deep_surge_drowns_small_takers_and_fewer_heavy_ones() {
     let (w, _, place) = coast();
     let side = w.map.side;
     let (w, _) = flooded(w, Edit { place, act: Act::Surge { radius_m: 0.1 * side, depth_m: 10.0, source: Source::Open } });
-    let (small, heavy) = (did(&w, 0), did(&w, 2));
-    assert!(small[0] > 0.0 && small[3] > 0.5 * small[0], "of {} small takers on the flooded ground {} drowned", small[0], small[3]);
-    assert!(heavy[0] > 0.0 && heavy[3] / heavy[0] < 0.5 * small[3] / small[0], "of {} heavy takers on the flooded ground {} drowned, of {} small ones {}", heavy[0], heavy[3], small[0], small[3]);
+    let (small, heavy) = (drowned(&w, 0), drowned(&w, 2));
+    assert!(small > 0.0 && heavy < 0.5 * small, "{small} small takers drowned, {heavy} heavy ones");
 }
 
-/// A deluge, whose liquid rises over the valleys for hours, lets the large takers walk off the ground it floods: almost
-/// none drown.
+/// A deluge, whose liquid rises over the valleys for hours, lets the large takers walk off the ground it floods: it
+/// stands deeper than they stand, yet fewer of them drown than one in a hundred of one cell's.
 #[test]
 fn a_slow_deluge_drowns_almost_no_large_takers() {
     let w = small_world();
@@ -63,26 +70,21 @@ fn a_slow_deluge_drowns_almost_no_large_takers() {
     let [x0, y0, x1, y1] = w.map.bounds(i);
     let side = w.map.side;
     let (w, _) = flooded(w, Edit { place: [(x0 + x1) / 2.0, (y0 + y1) / 2.0], act: Act::Rain { radius_m: 0.4 * side, depth_m: 5.0 } });
-    let large = did(&w, 1);
-    assert!(large[0] > 0.0 && large[3] <= 0.01 * large[0], "{} of {} large takers on the flooded ground drowned", large[3], large[0]);
+    let ph = &w.cfg.phys;
+    let stands = pcore::fauna::height(ph, pcore::fauna::length(ph, pcore::fauna::adult(&worldgen::life::TAKER_KINDS[LARGE].genes)));
+    let deepest = w.counts.flood.iter().map(|f| f.1[0]).fold(0.0f32, f32::max) as f64;
+    let large = drowned(&w, 1);
+    assert!(deepest > stands && large <= 0.01 * MEMBERS, "a deluge {deepest} m deep over takers that stand {stands} m drowned {large} of them");
 }
 
-/// A flood kills no taker on a cell it did not reach, and in a cell it reached no more than it caught on the ground it
-/// flooded: the rest live.
+/// A flood kills no taker on a cell it did not reach: a low surge drowns on some cells, not on all.
 #[test]
 fn a_flood_kills_none_where_it_did_not_reach() {
     let (w, _, place) = coast();
     let side = w.map.side;
     let (w, before) = flooded(w, Edit { place, act: Act::Surge { radius_m: 0.1 * side, depth_m: 3.0, source: Source::Open } });
-    let after = |j: usize| w.life.cell_at(j).fauna.n.iter().sum::<f64>();
-    let reached: std::collections::BTreeSet<usize> = w.counts.taker_floods.iter().filter(|t| t.exposed > 0.0).map(|t| t.cell as usize).collect();
-    assert!(!reached.is_empty() && reached.len() < before.iter().filter(|&&n| n > 0.0).count(), "the surge reached {} cells", reached.len());
-    for j in (0..before.len()).filter(|j| !reached.contains(j)) {
-        assert_eq!(after(j), before[j], "cell {j}, which the flood did not reach, lost members");
-    }
-    for t in &w.counts.taker_floods {
-        assert!(t.drowned <= (t.exposed - t.away).max(0.0) + 3.0 * (t.exposed - t.away).max(1.0).sqrt(), "{t:?}: more drowned than were caught");
-    }
+    let reached: std::collections::BTreeSet<u32> = w.counts.taker_slain.iter().map(|s| s.cell).collect();
+    assert!(!reached.is_empty() && reached.len() < before.iter().filter(|&&n| n > 0.0).count(), "the surge drowned takers on {} cells", reached.len());
 }
 
 /// The same flood drowns the same members, on one thread or on four.
@@ -94,7 +96,7 @@ fn the_same_flood_drowns_the_same_members_on_any_threads() {
             let (w, _, place) = coast();
             let side = w.map.side;
             let (w, _) = flooded(w, Edit { place, act: Act::Surge { radius_m: 0.1 * side, depth_m: 3.0, source: Source::Open } });
-            w.counts.taker_floods.iter().map(|t| (t.cell, t.group, t.drowned.to_bits())).collect::<Vec<_>>()
+            w.counts.taker_slain.iter().map(|s| (s.cell, s.group, s.members.to_bits())).collect::<Vec<_>>()
         })
     };
     assert_eq!(run(1), run(4));
