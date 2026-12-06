@@ -32,11 +32,11 @@ const SILT_COLOUR = vec3f(0.12, 0.085, 0.05);
 // What a blast leaves on a body: the share of the ground's dust, and its colour (linear).
 const DUST_SHARE = 0.18;
 const DUST_COLOUR = vec3f(0.20, 0.17, 0.13);
-// A burnt body's colour (linear, a charred hide), the share of its own colour left (the char is dark but the form shows), the glow of
+// A burnt body's colour (linear, a charred hide), how its brightness follows the hide's own (base, gain: no fur colour is left, the form shows), the glow of
 // its embers (colour, strength at first, and the seconds they dim over: e^-1 at the second) and the ground's soot about it (the
 // shade at its darkest and the lengths of the body it reaches from its middle: full, none).
-const CHAR_COLOUR = vec3f(0.032, 0.029, 0.027);
-const CHAR_KEEP = 0.22;
+const CHAR_COLOUR = vec3f(0.020, 0.018, 0.016);
+const CHAR_FORM = vec2f(0.55, 2.6);
 const EMBER_COLOUR = vec3f(1.0, 0.30, 0.05);
 const EMBER_GAIN = 0.9;
 const EMBER_S = 9.0;
@@ -44,10 +44,10 @@ const SOOT_SHADE = 0.5;
 const SOOT_LENGTHS = vec2f(0.25, 0.9);
 // A decaying body: how flat it goes at most (the share of its height left), the colour its hide dries to (linear) and how much of
 // it shows by the end, and the part of the decay (0..1) over which it fades to nothing.
-const FLAT_LEFT = 0.45;
+const FLAT_LEFT = 0.3;
 const DRIED_COLOUR = vec3f(0.17, 0.13, 0.09);
 const DRIED_SHARE = 0.6;
-const GONE_BY = vec2f(0.55, 1.0);
+const GONE_BY = vec2f(0.5, 0.97);
 
 // A body fades in over this many seconds from the moment it appears (no body pops into the picture).
 const APPEAR_S = 0.8;
@@ -109,7 +109,7 @@ fn body_seen(i: i32, p: vec2f, e: f32) {
   if (kind == BROKEN) { rgb = mix(rgb, DUST_COLOUR * (0.5 + luma), DUST_SHARE); }
   if (kind == FLAME) {
     let ember = exp(-max(c.y, 0.0) / EMBER_S);
-    rgb = mix(rgb, CHAR_COLOUR * (CHAR_KEEP + luma / max(CHAR_KEEP, 1e-3)) * 0.5, 1.0 - CHAR_KEEP);
+    rgb = CHAR_COLOUR * (CHAR_FORM.x + CHAR_FORM.y * luma);
     rgb += EMBER_COLOUR * EMBER_GAIN * ember * ember * smoothstep(0.02, 0.2, luma) * (0.5 + 0.5 * sin(WANDER_TAU * (herds.time.z * 0.7 + luma * 9.0 + c.w * 5.0)));
     let r = length(vec2f(q.x, q.y * 2.0)) / len;
     shade = max(shade, SOOT_SHADE * (1.0 - ease(SOOT_LENGTHS.x, SOOT_LENGTHS.y, r)));

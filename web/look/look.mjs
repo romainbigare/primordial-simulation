@@ -312,7 +312,7 @@ async function kills(out) {
 /** `bodies OUT [--only meteor,fire,flood]`: the dead bodies of the takers that god tools kill, on the hunters world (bodies.mjs). */
 async function bodiesCmd(out) {
   const t0 = Date.now(), world = SCENES.worlds.hunters, at = worlds('hunters', world, dates(world))[world.at], s = await start();
-  await bodies(s, at, { px, scale, out, say, tree: +(flags.tree ?? 0), ...(flags.only ? { names: flags.only.split(',') } : {}) });
+  await bodies(s, at, { px, scale, out, say, ...(flags.only ? { names: flags.only.split(',') } : {}) });
   await s.stop();
   say(`bodies: ${secs(t0)}; ${out}`);
 }
