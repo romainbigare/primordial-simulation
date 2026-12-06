@@ -465,6 +465,7 @@ const animalsPanel = new AnimalsPanel($('panel-animals'), herdMarks, (x, y, wide
   const across = Math.min(mapBox.clientWidth, bottom) * FIND_SHARE;
   map.lookAt(x / cellM, y / cellM, (cellM * across) / wide, mapBox.clientWidth / 2, bottom / 2);
 }, () => map.redraw());
+map.tapped = (x, y) => { const d = herdMarks.herdUnder(x, y); if (d) animalsPanel.lookAtHerd(d); return d !== null; };
 animalsPanel.centre = () => { const [x, y] = map.sightAt(), m = world?.meta.cell_m ?? 1; return [x * m, y * m]; };
 const speed = new Speed($('speed-btn'), $('panel-speed'), s => { live?.rate(s); between.retime(1000 / s, playing); debug.event('speed', { months_per_s: s }); });
 watchCovered([$('bar'), $('year'), $('god-hold'), $('god-panel'), $('inspect-card'), $('timebar')], edges => map.setCovered(edges));
