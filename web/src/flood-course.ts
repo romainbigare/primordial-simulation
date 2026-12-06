@@ -46,7 +46,7 @@ export interface CourseSpec { at: [number, number]; radiusM: number; amountM: nu
  * its force so far, four numbers (`force`: the most of its depth squared times its speed squared, m⁴/s², the most of its
  * speed squared, m²/s², and the way it ran east and south when it pressed most, a unit vector; all 0 in the water a
  * course left); the samples of the open liquid its backwash has run into so far, where its silt is (none in the
- * water a course left: the map draws that silt); and the channels it swells now (`swollen`: of the flow its channel
+ * water a course left: `Land.standing` holds that silt); and the channels it swells now (`swollen`: of the flow its channel
  * carries, `Frame::channel`; none in the water a course left: the map's flood holds those); and the samples the laying
  * would keep as flooded now (`marked`: the flood's mark, `Frame::marked`; none in the water a course left, as `swollen`). */
 export interface CourseFrame { first: [number, number]; w: number; h: number; time: number; over: boolean; data: Float32Array; force: Float32Array; silt: number[]; swollen: Swollen[]; marked: number[] }

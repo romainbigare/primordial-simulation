@@ -38,6 +38,9 @@ fn drawn_noise(ways: vec3f, size: vec2f, warp: vec2f, k: i32) -> f32 {
   return v;
 }
 
+// How much of liquid `depth` m deep is a flood's own sheet, `flood` m deep: all of it where the sheet stands as deep.
+fn sheet_mud(flood: f32, depth: f32) -> f32 { return select(0.0, ease(0.0, 1.0, flood / depth), flood > 0.0); }
+
 // How much of the liquid at a point is a flood's silt-laden water and how much the clear water it runs into: where the
 // flood stands deeper than the clear water (`flood` over `depth`, m) it is all the flood's, and out from there the
 // silt thins as the reach of the flood's samples falls (`reach`, 0..1: flood_at), its front frayed by eddies, tongues drawn
@@ -46,7 +49,7 @@ fn drawn_noise(ways: vec3f, size: vec2f, warp: vec2f, k: i32) -> f32 {
 // silt goes from thin to as thick as the flood's.
 const SILT_EDDY_M = vec4f(600.0, 150.0, 38.0, 12.0); const SILT_EDDY = vec4f(0.16, 0.08, 0.07, 0.05); const SILT_FRONT = vec2f(0.08, 0.34);
 fn silt_share(at: vec2f, reach: f32, flood: f32, depth: f32, e: f32) -> f32 {
-  let sheet = select(0.0, ease(0.0, 1.0, flood / depth), flood > 0.0);
+  let sheet = sheet_mud(flood, depth);
   if (reach <= 0.0) { return sheet; }
   let ways = flood_ways(at);
   var eddies = 0.0;

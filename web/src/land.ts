@@ -99,7 +99,8 @@ export class Land {
    * channels' width and depth; the flood's texels as the GPU holds them, the latest and under it the frame before
    * (`floodOf`). */
   private flood: Uint8Array = new Uint8Array(0);
-  /** The water the floods left standing, as the live layer draws it (flood-state.ts `standingOf`; null: none). */
+  /** The water the floods left standing and the silt they carried out, as the live layer draws them (flood-state.ts
+   * `standingOf`; null: none). */
   standing: CourseFrame | null = null;
   private floods: Texture | null = null;
   private floodData: Uint16Array | null = null;
@@ -261,7 +262,7 @@ export class Land {
   floodIn(bytes: Uint8Array): void {
     if (bytes.length === this.flood.length && bytes.every((b, i) => b === this.flood[i])) return;
     this.flood = bytes;
-    this.standing = standingOf(floodSamples(bytes), this.samples.across);
+    this.standing = standingOf(floodSamples(bytes), floodSilt(bytes), this.samples.across);
     this.flowsDue = this.floodDue = true;
   }
 
@@ -293,13 +294,13 @@ export class Land {
 
   /** The flood's texture, a texel a sample, of the latest frame, then under it the frame before (`turnDue`: the latest as
    * it was; else the frame before as it stood): the depth its liquid stands over the sample's ground, m, the debris it laid
-   * there, kg/m², 1 where its backwash carried silt out into the open liquid (`floodSilt`) and 1 where it stood (its mark,
-   * `FloodSample.deepest`, and where the course under way has flooded so far, `courseOn`; lib/rock.wgsl `flood_at`). */
+   * there, kg/m², the third left 0, and 1 where it stood (its mark, `FloodSample.deepest`, and where the course under way
+   * has flooded so far, `courseOn`; lib/rock.wgsl `flood_at`). The silt it carried out is the live layer's to draw
+   * (`standing`). */
   private floodOf(): Uint16Array {
     const s = this.samples, n = s.across * s.down, out = new Uint16Array(8 * n), was = this.floodData, flood = floodSamples(this.flood);
     if (was?.length === out.length) out.set(was.subarray(this.turnDue ? 0 : 4 * n, this.turnDue ? 4 * n : 8 * n), 4 * n);
     for (const f of flood.filter(f => f.k < n)) { out[4 * f.k] = half(f.stands); out[4 * f.k + 1] = half(f.wrack); out[4 * f.k + 3] = half(f.deepest > 0 ? 1 : 0); }
-    for (const k of floodSilt(this.flood).filter(k => k < n)) out[4 * k + 2] = half(1);
     for (const k of this.courseMarked.filter(k => k < n)) out[4 * k + 3] = half(1);
     if (was?.length !== out.length) out.copyWithin(4 * n, 0, 4 * n);
     return out;

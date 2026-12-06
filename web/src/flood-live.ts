@@ -5,7 +5,8 @@
 // waterline comes from the blended numbers, never from blended pixels. Once the course is laid and the map shows it, the
 // water the floods left standing (`Land.standing`, the depth of the course's last frame, falling as the sheet drains) is
 // drawn by the same path, still. Over the map's own liquid it draws the silt the course's backwash has carried there so
-// far (the frame's `silt`), by the rule the map draws the silt of a flood laid by (lib/flood_ways.wgsl `silt_share`). The
+// far (the frame's `silt`), and once it is laid the silt the floods carried out (`Land.standing`), by one rule
+// (lib/flood_ways.wgsl `silt_share`): the map draws none. The
 // trees of the slow picture hide the flood where they stand in front (lib/trees_read.wgsl); where they are drawn as the
 // cover's field, their crowns hide it by the share of the ground they close, as far as they stand out of it
 // (flood-state.ts `canopyOf`). The trees its water breaks go down as its front passes, in the slow picture and in the

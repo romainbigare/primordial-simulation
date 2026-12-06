@@ -193,7 +193,7 @@ struct Spot {
   // decimal logarithm of the years its loose ground has lain (rock.wgsl `laid_at`); and the load its liquid carries,
   // g/m³ (rock.wgsl `load_of`, `plume_at`).
   grain: vec4f, filled: f32, deposit: vec2f, load: f32,
-  // The share of its liquid that is a flood's silt-laden water, 0..1 (live_map.wgsl `silt_share`): the rest is the clear
+  // The share of its liquid that is a flood's silt-laden water, 0..1 (flood_ways.wgsl `sheet_mud`): the rest is the clear
   // water the flood runs into.
   mud: f32,
   // How low it lies among the hollows of its ground, 0..1, even (relief.wgsl `Relief`), and its change across a pixel

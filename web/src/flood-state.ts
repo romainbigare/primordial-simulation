@@ -117,18 +117,19 @@ export function siltAt(v: DataView, at: number): number[] {
   return out;
 }
 
-/** The water the floods left standing (`flood`) as a still frame over the box of the samples it stands on, on a map
- * `across` samples wide: of each its depth, no current, and come long ago (arrival −∞), as a course's last frame holds
- * it, so the live layer draws it by the same path; null where none stands. */
-export function standingOf(flood: FloodSample[], across: number): CourseFrame | null {
-  const wet = flood.filter(f => f.stands > 0);
-  if (!wet.length) return null;
-  const xs = wet.map(f => f.k % across), ys = wet.map(f => Math.floor(f.k / across));
+/** The water the floods left standing (`flood`) and the silt their backwash carried out into the open liquid (`silt`,
+ * `floodSilt`) as a still frame over the box of the samples they lie on, on a map `across` samples wide: of each its
+ * depth, no current, and come long ago (arrival −∞), with the silt, as a course's last frame holds them, so the live
+ * layer draws them by the same path; null where neither is. */
+export function standingOf(flood: FloodSample[], silt: number[], across: number): CourseFrame | null {
+  const wet = flood.filter(f => f.stands > 0), ks = [...wet.map(f => f.k), ...silt];
+  if (!ks.length) return null;
+  const xs = ks.map(k => k % across), ys = ks.map(k => Math.floor(k / across));
   const x0 = Math.min(...xs), y0 = Math.min(...ys), w = Math.max(...xs) - x0 + 1, h = Math.max(...ys) - y0 + 1;
   const data = new Float32Array(4 * w * h);
   for (let i = 0; i < w * h; i++) data[4 * i + 3] = -Infinity;
   wet.forEach((f, i) => { data[4 * ((ys[i] - y0) * w + xs[i] - x0)] = f.stands; });
-  return { first: [x0, y0], w, h, time: 0, over: true, data, force: new Float32Array(4 * w * h), silt: [], swollen: [], marked: [] };
+  return { first: [x0, y0], w, h, time: 0, over: true, data, force: new Float32Array(4 * w * h), silt, swollen: [], marked: [] };
 }
 
 /** A box of samples: its first column and row, its width and height. */
