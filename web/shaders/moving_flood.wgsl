@@ -6,7 +6,7 @@
 // samples hold the point in part), so the waterline follows every bump, bank and hollow at every zoom; the water's depth
 // there, its current and the time since it came give its look (lib/flood_flow.wgsl `moving_water`). Over the map's own
 // liquid (a sea, a lake, a river) it is the silt the flood carries into it while its course runs, thinning as the flood's
-// samples hold less of the point (after it, the map draws the silt it left: lib/live_map.wgsl `silt_share`). The trees of the slow picture hide it where they stand in front (lib/trees_read.wgsl) and shade it. Colours
+// samples hold less of the point (after it, the map draws the silt it left: lib/live_map.wgsl `silt_share`). The trees of the slow picture hide it where they stand in front (lib/trees_read.wgsl) and shade it; the crowns of the cover's field that stand higher than the water hide it too. Colours
 // are the screen's shares, 0..1, premultiplied.
 
 // The silt the flood carries over the map's own liquid covers it this much where the flood's samples hold all of the point,
@@ -24,12 +24,15 @@ const SILT_COVER = 0.6; const SILT_HELD = vec2f(0.0, 0.5);
   let g = ground_at(at, true);
   var rgb = vec3f(0.0);
   var a = 0.0;
+  // The water's depth over the ground at the point, m (none over the map's own liquid, where no tree stands).
+  var water_m = 0.0;
   if (standing(g) > FILM_M) {
     let silt = SILT_COVER * ease(SILT_HELD.x, SILT_HELD.y, s.held) * course.look.y;
     rgb = mix(FLOOD_BODY, FLOOD_BODY_DEEP, 0.5) * silt;
     a = silt;
   } else {
     let over = flood_surface(vec3f(s.level, s.depth, s.reach), at, g.h, length(g.slope), e);
+    water_m = max(over, 0.0);
     // (Only where the water stands over the ground is it water: the ground beside it is wet, never a film of foam.)
     var water = Water(vec3f(0.0), 0.0);
     if (over > 0.0) { water = moving_water(at, e, Moving(over, s.flow, s.age, course.size.z)); }
@@ -38,9 +41,12 @@ const SILT_COVER = 0.6; const SILT_HELD = vec2f(0.0, 0.5);
     rgb = water.rgb + (1.0 - water.cover) * FLOOD_WET_RGB * wet;
     a = water.cover + (1.0 - water.cover) * wet;
   }
-  // The trees in front hide it; the plants' shade darkens it.
+  // The trees in front hide it; the plants' shade darkens it. Where the trees are drawn as the cover's field (their marks
+  // take too few pixels, draw.wgsl `as_crown`), the crowns that stand higher than the water hide it by the share of the
+  // ground they close, as the field draws them over it (cover_field.wgsl `lattice_field`).
   let t = trees_at(v.px);
-  let seen = 1.0 - trees_hide(t, 0.0);
+  let field_hides = select(0.0, s.canopy.x * (1.0 - as_crown(s.canopy.z, e)), s.canopy.y > water_m);
+  let seen = (1.0 - trees_hide(t, 0.0)) * (1.0 - min(field_hides, 1.0));
   rgb *= seen * (1.0 - course.look.x * t.shade);
   a *= seen;
   if (a <= 0.0) { return vec4f(0.0); }

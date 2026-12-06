@@ -6,7 +6,7 @@
 // Each lattice lies fixed in the world, one mark a cell, so the marks hold while the camera moves, and a pan or a zoom
 // shows them at once.
 import { Draw, Format, Gpu, Pass, Texture, Uniforms, notMade } from './gpu';
-import { Kinds, PLANES_DOWN, half, patchLayer } from './canopy';
+import { CoverField, Kinds, PLANES_DOWN, half, patchLayer } from './canopy';
 import { BOX_STEPS, BOX_STEPS_FELLED, FELL_REACH, LATTICES, REACH, ROWS_MOST, STAND, STANDS } from './lattices';
 import { groundDetail } from './detail';
 import { between } from './between';
@@ -64,6 +64,9 @@ export class CoverMarks {
 
   /** `alpha`: how strongly the cover covers the map. */
   constructor(private alpha: number) {}
+
+  /** The field of the latest frame (none: no cover is drawn). */
+  get field(): CoverField | null { return this.kinds?.field ?? null; }
 
   /** Read the cover from `k`; none: no cover is drawn. */
   set(k: Kinds | null): void {

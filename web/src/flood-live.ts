@@ -5,14 +5,16 @@
 // waterline comes from the blended numbers, never from blended pixels. Once the course is laid and the map shows it, the
 // water the floods left standing (`Land.standing`, the depth of the course's last frame, falling as the sheet drains) is
 // drawn by the same path, still. The trees of the slow picture hide the flood where they stand in front
-// (lib/trees_read.wgsl). Its textures hold floats read texel by texel (no float target, no filtering
-// of floats), which every WebGL2 card reads.
+// (lib/trees_read.wgsl); where they are drawn as the cover's field, the crowns that stand higher than the water hide it by
+// the share of the ground they close (flood-state.ts `canopyOf`). Its textures hold floats read texel by texel (no float
+// target, no filtering of floats), which every WebGL2 card reads.
 import { Draw, Pass, Texture, Uniforms, seenFrom, type Gpu } from './gpu';
 import { frameOf } from './field-window';
 import type { Land } from './land';
 import type { LiveFrame, LiveLayer } from './live-pass';
 import type { CourseView, FloodCourse } from './flood-course';
-import { BoxGround, SampleBox, STATE_NUMBERS, drawnBox, groundOf, stateOf } from './flood-state';
+import type { CoverField } from './canopy';
+import { BoxGround, MORE_NUMBERS, SampleBox, STATE_NUMBERS, canopyOf, drawnBox, groundOf, stateOf } from './flood-state';
 
 /** The beats a second while a flood is on the screen. */
 export const FLOOD_FPS = 15;
@@ -20,8 +22,8 @@ export const FLOOD_FPS = 15;
 const SHADE_STRENGTH = 0.5;
 /** The uniforms of lib/course.wgsl (`Course`), four-wide members. */
 const COURSE_VEC4S = 5;
-/** The bindings of the flood's uniforms, its state and its ages (lib/course.wgsl). */
-const COURSE_UNIFORM = 33, STATE_TEXTURE = 34, AGE_TEXTURE = 35;
+/** The bindings of the flood's uniforms, its state and its ages and canopy (lib/course.wgsl). */
+const COURSE_UNIFORM = 33, STATE_TEXTURE = 34, MORE_TEXTURE = 35;
 
 export class FloodLive implements LiveLayer {
   /** The live map, whose ground the flood stands on (none: nothing is drawn). */
@@ -30,15 +32,18 @@ export class FloodLive implements LiveLayer {
   /** The ground under the box drawn, and the version of the tiles it was read from (`GroundTiles.liquidVersion`). */
   private ground: BoxGround | null = null;
   private groundAt = -1;
+  /** The trees' canopy over the box drawn (flood-state.ts `canopyOf`), and the box and the field it was read from. */
+  private canopy: { box: string; field: CoverField | null; over: Float32Array } | null = null;
   /** The state's textures and their data, of the size of the box. */
   private state: Texture | null = null;
-  private age: Texture | null = null;
+  private more: Texture | null = null;
   private stateData = new Float32Array(0);
-  private ageData = new Uint16Array(0);
+  private moreData = new Uint16Array(0);
   /** What the state's textures hold now (null: to be written). */
-  private written: { view: CourseView; ground: BoxGround } | null = null;
+  private written: { view: CourseView; ground: BoxGround; canopy: Float32Array } | null = null;
 
-  constructor(private course: FloodCourse) {}
+  /** `field`: the cover's field of the frame shown (none: no cover is drawn). */
+  constructor(private course: FloodCourse, private field: () => CoverField | null) {}
 
   prepare(f: LiveFrame): void {
     const { gpu, ox, oy, s, d, w: W, h: H, map } = f, now = performance.now();
@@ -52,17 +57,17 @@ export class FloodLive implements LiveLayer {
     const x0 = Math.floor(Math.max(left + px(box[0] * side), 0)), y0 = Math.floor(Math.max(top + px(box[1] * side), 0));
     const x1 = Math.ceil(Math.min(left + px((box[0] + box[2]) * side), W * d)), y1 = Math.ceil(Math.min(top + px((box[1] + box[3]) * side), H * d));
     if (x1 <= x0 || y1 <= y0) return;
-    const [state, age] = this.textures(gpu, box), was = this.written;
-    if (!was || was.ground !== g || was.view.from !== view.from || was.view.to !== view.to || was.view.share !== view.share || was.view.time !== view.time) {
-      stateOf(view.from, view.to, view.share, view.time, g, this.stateData, this.ageData);
+    const [state, more] = this.textures(gpu, box), was = this.written, canopy = this.canopyFor(map.cellM, box, side);
+    if (!was || was.ground !== g || was.canopy !== canopy || was.view.from !== view.from || was.view.to !== view.to || was.view.share !== view.share || was.view.time !== view.time) {
+      stateOf(view.from, view.to, view.share, view.time, g, canopy, this.stateData, this.moreData);
       gpu.write(state, this.stateData);
-      gpu.write(age, this.ageData);
-      this.written = { view, ground: g };
+      gpu.write(more, this.moreData);
+      this.written = { view, ground: g, canopy };
     }
     const frame = frameOf(left, top, mpp, mpp);
     const u = new Uniforms(COURSE_VEC4S).vec4(box[0] * side, box[1] * side, side).vec4(box[2], box[3], view.time)
       .vec4(...frame.slice(0, 4)).vec4(frame[4], frame[5]).vec4(SHADE_STRENGTH, moving ? 1 : 0);
-    this.drawn = { program, rect: [x0, y0, x1 - x0, y1 - y0], binds: { ...laws, [COURSE_UNIFORM]: u.buffer, [STATE_TEXTURE]: state, [AGE_TEXTURE]: age, ...f.depth } };
+    this.drawn = { program, rect: [x0, y0, x1 - x0, y1 - y0], binds: { ...laws, [COURSE_UNIFORM]: u.buffer, [STATE_TEXTURE]: state, [MORE_TEXTURE]: more, ...f.depth } };
   }
 
   draw(p: Pass): void {
@@ -93,18 +98,26 @@ export class FloodLive implements LiveLayer {
     return this.ground!;
   }
 
+  /** The trees' canopy over box `box` of samples `side` m apart on squares `squareM` m wide: read again where the box or
+   * the field changed. */
+  private canopyFor(squareM: number, box: SampleBox, side: number): Float32Array {
+    const field = this.field(), was = this.canopy;
+    if (!was || was.box !== box.join() || was.field !== field) this.canopy = { box: box.join(), field, over: canopyOf(field, squareM, box, side) };
+    return this.canopy!.over;
+  }
+
   /** The state's textures of box `box`'s size (made anew where it changed). */
   private textures(gpu: Gpu, box: SampleBox): [Texture, Texture] {
     const [, , w, h] = box;
-    if (!this.state || !this.age || this.state.w !== w || this.state.h !== h) {
+    if (!this.state || !this.more || this.state.w !== w || this.state.h !== h) {
       if (this.state) gpu.drop(this.state);
-      if (this.age) gpu.drop(this.age);
+      if (this.more) gpu.drop(this.more);
       this.written = null;
       this.state = gpu.texture('flood', w, h, 'rgba32float');
-      this.age = gpu.texture('flood', w, h, 'r16float');
+      this.more = gpu.texture('flood', w, h, 'rgba16float');
       this.stateData = new Float32Array(STATE_NUMBERS * w * h);
-      this.ageData = new Uint16Array(w * h);
+      this.moreData = new Uint16Array(MORE_NUMBERS * w * h);
     }
-    return [this.state, this.age];
+    return [this.state, this.more];
   }
 }
