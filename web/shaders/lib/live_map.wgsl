@@ -162,6 +162,15 @@ fn wrack_colour(at: vec2f, e: f32) -> vec3f {
 // The ground just over a sheet's surface is soaked dark (`SHEET_WET_M` of height, `SHEET_WET_DARK` as dark as that).
 const SHEET_WET_M = 0.3; const SHEET_WET_DARK = 0.5;
 
+// How waterlogged the ground of spot p is, 0..1, where `saturated` (land.wgsl `saturated_of`) of it has its liquid table
+// at the surface: that, and under standing liquid (as `p.wet`), and wetter the nearer it lies over the liquid's surface.
+// (Soil whose pores are filled over field capacity is moist, not waterlogged: `soaked` is how dark it looks, this is
+// where reeds and ferns stand.)
+fn waterlogged(p: Spot, saturated: f32) -> f32 {
+  let under = p.depth / (p.depth + land.soil.y);
+  return 1.0 - (1.0 - saturated) * (1.0 - under) * (1.0 - exp(-p.over / FRINGE_M));
+}
+
 fn land_spots(at: vec2f, e: f32) -> Spots {
   let look = earth.look;
   let cs = corners(at / land.map.x);
@@ -265,7 +274,7 @@ fn land_spots(at: vec2f, e: f32) -> Spots {
   // The height over the nearest water, standing or running: a channel's banks rise from its edge.
   let fringe = ease(FRINGE_PX.x * e, FRINGE_PX.y * e, 2.0 * ch.water);
   let shore_over = over_water(g, ch, p.over, fringe);
-  let cf = cover_field(at, e, Beneath(max(soaked(p), marsh_of(p)), shore_over, g.slope, p.depth, loose, loose_mean, fwidth(loose), p.snow, st.snow_m, lush));
+  let cf = cover_field(at, e, Beneath(max(waterlogged(p, saturated_of(tiled, at)), marsh_of(p)), shore_over, g.slope, p.depth, loose, loose_mean, fwidth(loose), p.snow, st.snow_m, lush));
   p.cover = cf.cover;
   p.canopy = cf.canopy;
   p.shed = cf.shed;

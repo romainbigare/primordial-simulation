@@ -211,9 +211,10 @@ const TUSSOCK_M = 0.8; const TUSSOCK_LIT = 0.6; const TUSSOCK_STREAM = 270; cons
 // the tussocks and the bare ground about it), and none past `SPECK_MOST_M`: a sward or a stand never reads as one
 // even wash at the middle zooms.
 const SPECK_LEAST_PX = 3.0; const TUSSOCK_FAR_LIT = 0.25;
-// Far away (`LOW_LAYER`) such specks of a few pixels lay `LOW_SPECKS` of the low plants' share in them, the rest evenly:
-// all in them, plants and bare ground in whole pixels side by side read as a grid of squares, and a stand's edge
-// against them as a staircase.
+// Such specks of a few pixels, from the sward's (`sward`) to the low plants' far away (`LOW_LAYER`), lay `LOW_SPECKS` of
+// the share in them, the rest evenly, and all of it from `TUSSOCK_NEAR_PX.y` pixels across: all in them, plants and bare
+// ground in whole pixels side by side read as dust, or as a grid of squares, and a stand's edge against them as a
+// staircase.
 const LOW_SPECKS = 0.5;
 const TUFT_TONE = 0.15; const SWATH = 0.18; const SWATH_M = 3.0; const SWARD_STANDS_NEAR = 0.5;
 // A sward whose red over its green passes from `STRAW_HUE.x` to `.y` is straw: its grass is drawn dry.
@@ -223,6 +224,12 @@ const TUFTS_THICK = vec2f(0.4, 0.75);
 // Where a sward's tufts are too small to show (detail.wgsl `tufts_seen`), its open ground lies between patches from
 // `SWARD_PATCH_M` across down to the pixel (`sward`), noise streams from `SWARD_PATCH_STREAM`.
 const SWARD_PATCH_M = 1.5; const SWARD_PATCH_STREAM = 470;
+// The patches' number is made of the patches above and of `SWARD_FINE` of its variance of finer ones, from `SWARD_FINE_M`
+// across (four of the tufts' cells, noise stream `SWARD_FINE_STREAM`), so near the edge of a drift the grass breaks into
+// bits of a few tufts, not into blobs with a clean outline. Its cover is the share moved by the number, up to
+// `SWARD_SWING` of it, over a ramp from none to all: the bare ground shows through by degrees, as thin grass lets it,
+// and the grass's own tufts are the only hard detail, not the edge of a mask.
+const SWARD_FINE_M = 4.0 * TUFT_CELL_M; const SWARD_FINE = 0.5; const SWARD_FINE_STREAM = 520; const SWARD_SWING = 0.6;
 // Under the blades drawn near, the sward's tiles show this light (the ground between the blades in their shade).
 const BLADE_GROUND = 0.6;
 // The blades show from `BLADE_SEEN_E.y` m a pixel, fully from `.x` in.
@@ -233,10 +240,11 @@ const SWATH_DETAIL_M = 1.33;
 // Reeds: herbs on soaked ground (from `REED_WET`) and on the shore of standing or running water, out to `REED_BAND_M`
 // m from its edge (its height over the water's level over the slope), stand dense (`REED_FILL` of the ground), their colour
 // times `REED_TINT`, their blades standing up in their tile (detail.wgsl `grass_hexes`).
-const REED_WET = 0.85; const REED_BAND_M = 5.0; const REED_FILL = 0.95; const REED_TINT = vec3f(0.75, 0.8, 0.45);
+const REED_WET = 0.85; const REED_BAND_M = 5.0; const REED_FILL = 0.95; const REED_TINT = vec3f(0.85, 0.85, 0.7);
 // Reeds are the herbs' own plants: they stand dense as far as the herbs are there to make them, fully where the herbs
-// cover `REED_HERBS` of the ground; a trace of herbs makes a trace of reeds, not a belt.
-const REED_HERBS = 0.1;
+// cover `REED_HERBS` of the ground, so their fill grows with the herbs as they thicken: a trace of herbs makes a trace of
+// reeds, and where the herbs thin out at a clump's edge the reeds thin with them, not a belt with a cut edge.
+const REED_HERBS = 0.6;
 // A set of tufts drawn one by one (detail.wgsl `sward_tufts`): its first sprite and how many (sprites.wgsl), and a
 // second set (its first and how many) that the share `other` of its tufts are drawn from, each by its own draw; its
 // lattice's cell, m, the share of a tuft's box its blades cover and how many times as tall as wide the box is (measured
@@ -682,7 +690,7 @@ fn sward(at: vec2f, e: f32, b: Beneath, f: vec4f, canopy: f32, hold: f32, lc: Cl
   let tussocks_far = 1.0 - ease(TUSSOCK_NEAR_PX.x * e, TUSSOCK_NEAR_PX.y * e, tussock_w);
   if (tussock_w < SPECK_MOST_M && tussocks_far > 0.0) {
     let tussocks = specks(at, tussock_w, s, e, TUSSOCK_STREAM);
-    s = mix(s, tussocks.on, tussocks_far);
+    s = mix(s, tussocks.on, mix(LOW_SPECKS, 1.0, ease(SPECK_LEAST_PX, TUSSOCK_NEAR_PX.y, tussock_w / e)) * tussocks_far);
     tone *= mix(1.0, tussocks.tone, tussocks_far * mix(TUSSOCK_LIT, TUSSOCK_FAR_LIT, ease(TUSSOCK_M, 2.0 * TUSSOCK_M, tussock_w)));
   }
   if (tufts > 0.0) {
@@ -718,14 +726,14 @@ fn sward(at: vec2f, e: f32, b: Beneath, f: vec4f, canopy: f32, hold: f32, lc: Cl
     seen = mix(s, t.a, thin);
   }
   // Where its tufts do not show as things, a sward that leaves some ground open is no veil over it either: its share
-  // takes the points whose patches, from `SWARD_PATCH_M` across down to the pixel, lie under its level (ragged.wgsl
-  // `share_level`, eased over the pixel), so it is drifts and tussocks of its grass with the bare ground between them,
-  // thinning out at a clump's edge into ever smaller bits with no outline; where the patches no longer show, its share
-  // as it is.
+  // is moved by its patches, from `SWARD_PATCH_M` across down to the pixel (`SWARD_SWING`), so it is drifts and tussocks
+  // of its grass with the bare ground showing between them, thinning out at a clump's edge into ever smaller bits with
+  // no outline; where the patches no longer show, its share as it is.
   let veiled = (1.0 - tufts_seen(grass_tufts(), e)) * shows_at(SWARD_PATCH_M, e);
   if (veiled > 0.0 && seen > 0.0 && seen < 1.0) {
-    let n = meet_noise(at, e, SWARD_PATCH_M, SWARD_PATCH_STREAM);
-    seen = mix(seen, smoothstep(-n.y, n.y, share_level(seen) - n.x), veiled);
+    let fine = SWARD_FINE * shows_at(SWARD_FINE_M, e);
+    let number = sqrt(1.0 - fine) * ragged_sum(at, e, SWARD_PATCH_M, MEET_OCTAVES, SWARD_PATCH_STREAM) + sqrt(fine) * ragged_sum(at, e, SWARD_FINE_M, MEET_OCTAVES, SWARD_FINE_STREAM);
+    seen = mix(seen, smoothstep(0.0, 1.0, clamp(seen - SWARD_SWING * number, 0.0, 1.0)), veiled);
   }
   // Near, its tall herbs of the wet edge stand in clumps over it as tall tufts: reeds and cattails in the edge's band
   // (`reed_tufts`), rushes on the soaked ground the band does not reach (`rush_tufts`); far, they are its tint alone.
@@ -773,7 +781,6 @@ fn cover_field(at: vec2f, e: f32, b: Beneath) -> CoverAt {
   cell_patch_at(at, e);
   // The clumps the trees stand in, and the low plants in their gaps (clumps.wgsl).
   let tc = clumps_at(at, e);
-  let lc = low_rank(tc);
   // The plants' roots hold where the marks' do (mark.wgsl `holds`, on every patch of the loose ground), over a pixel and
   // over the patches too small to show here (`loose_unseen`), so the field far away and the marks near stand on the
   // same ground.
@@ -787,6 +794,7 @@ fn cover_field(at: vec2f, e: f32, b: Beneath) -> CoverAt {
   var trees = vec4f(0.0);
   if (cover_look.sides[STANDS] > 0.0) { trees = field_smooth(at, STANDS); }
   let crowns = lushed(min(trees.a * hold[STANDS], 1.0), b.lush);
+  let lc = low_clumps(at, e, tc, min(field_at(at, STANDS).a, 1.0));
   let crowns_here = clumped(crowned(tc, wide[STANDS], trees.a), crowns, crowns);
   // How closed each lattice's crowns are with the leaves they bear (`LEAFY_LAYER`), and the trees' crowns that shade the
   // point: as far as they are in leaf.

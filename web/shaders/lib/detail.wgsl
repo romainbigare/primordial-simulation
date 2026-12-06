@@ -410,6 +410,9 @@ fn blades(e: f32) -> vec2f {
 // `seen_in_liquid`). Their colour (linear) and cover.
 const TUFT_WIDE = vec2f(1.0, 1.8);
 const TUFT_HUE = 0.3;
+// A texel is lit to at most this many times the tufts' mean lightness (tex.wgsl `TUFT_MEAN`): a sprite's pale dry
+// blades are drawn pale, not as the plants' colour many times over (which would clip to a glowing yellow).
+const TUFT_LIT_MOST = 1.8;
 // A tuft fades in over this much of the cover above its cell's draw, and fades out as its sprite's texels are stretched over
 // the first of these many pixels to the second (a texel wider than the second is no sharper than the blades drawn one by one,
 // `blades`, which show in its place) (`sward_tufts`).
@@ -446,8 +449,9 @@ fn sward_tufts(c: vec3f, veil: vec3f, e: f32, s: f32, t: Tufts, depth: f32) -> v
       // (Its sprite is read only where the pixel lies on it: `model_texel` takes its level of detail by hand.)
       var tex = vec4f(0.0);
       if (inside) { tex = model_texel(k, uv, e / (w * t.cell_m)); }
-      let lit = dot(tex.rgb, LUMA) / TUFT_MEAN;
-      var rgb = mix(c * lit, tex.rgb * dot(c, LUMA) / TUFT_MEAN, TUFT_HUE);
+      let texel = tex.rgb * min(1.0, TUFT_LIT_MOST * TUFT_MEAN / max(dot(tex.rgb, LUMA), 1e-6));
+      let lit = dot(texel, LUMA) / TUFT_MEAN;
+      var rgb = mix(c * lit, texel * dot(c, LUMA) / TUFT_MEAN, TUFT_HUE);
       if (depth > 0.0 && tex.a > 0.0) { rgb = seen_in_liquid(rgb, depth, model_height_m(k, uv, e / (w * t.cell_m), -v.y * t.cell_m, h * t.cell_m), e / MAP_VIEW.y); }
       dst += vec4f(rgb * tex.a, tex.a) * present * (1.0 - dst.a);
       // Its shadow away from the sun, on the ground at its foot or on the surface of the liquid it stands in (where its

@@ -122,15 +122,22 @@ async function compare(a, b) {
   }
 }
 
-/** `shot OUT.png --at X,Y --mpp M [--world FILE]`: one picture, of the set's world or a saved world. */
+/** `shot OUT.png --at X,Y --mpp M [--world FILE]`: one picture, of the set's world or a saved world. With
+ * `--views "X,Y,M;X,Y,M"` in place of `--at` and `--mpp`: one picture a view in the same page, `OUT/<M>.png` (the first
+ * picture of a page is the slow one: list the farthest view first). */
 async function shot(out) {
-  const t0 = Date.now(), { set, world } = setOf(), [x, y] = flags.at.split(',').map(Number);
+  const t0 = Date.now(), { set, world } = setOf();
+  const views = (flags.views ?? `${flags.at},${flags.mpp}`).split(';').map(v => v.split(',').map(Number));
   const s = await start();
-  let at = worlds(set.world, world, dates(world))[world.at];
+  let at;
   if (flags.world) { mkdirSync(join(P.OUT, 'given'), { recursive: true }); writeFileSync(join(P.OUT, 'given', basename(flags.world)), readFileSync(flags.world)); at = `given/${basename(flags.world)}`; }
+  else at = worlds(set.world, world, dates(world))[world.at];
   const page = await P.open(s.browser, s.url, 'site', at, { px, scale });
-  await P.look(page, { x, y, mpp: +flags.mpp });
-  await P.shot(page, resolve(out));
+  if (flags.views) mkdirSync(resolve(out), { recursive: true });
+  for (const [x, y, mpp] of views) {
+    await P.look(page, { x, y, mpp });
+    await P.shot(page, flags.views ? join(resolve(out), `${mpp}.png`) : resolve(out));
+  }
   say(`${resolve(out)}: year ${(await P.year(page)).toFixed(2)}, ${secs(t0)}, ${page.errors.length} page errors`);
   await s.stop();
 }

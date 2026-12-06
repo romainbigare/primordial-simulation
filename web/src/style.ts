@@ -41,6 +41,9 @@ const HUE_MID = 130, HUE_PER_LEAF = -55, HUE_PER_FROST = -4, HUE_PER_MOIST = 25;
 /** The greens' hues stay living greens, from yellow-green to blue-green, degrees: a kind of thick hardy leaves is the
  * bluest green of the palette, not a teal. */
 const HUE_GREENS = [100, 145];
+/** A bush's green is no yellower than this hue, degrees, and no lighter than this lightness: young woody plants stand as
+ * fresh green leaves, not as lime, against the sward. */
+const BUSH_HUE_MIN = 122, BUSH_L_MAX = 0.6;
 /** Lightness at the starting cover's numbers, and its change per decade of capture area and per share of walls. */
 const L_MID = 0.58, L_PER_LEAF = 0.14, L_PER_WOOD = -0.2;
 /** Chroma at the starting cover's numbers, and its share lost per decade of moisture gene below theirs. */
@@ -180,8 +183,10 @@ export function grownWalls(walls: number): number {
 /** The green of kind `k` (OKLab), its lightness drawn in part from its physical leaf `phys` (linear); a herb's as the
  * sward's (`SWARD_L`). */
 function green(k: Leafy, phys: Rgb): Rgb {
-  const hue = Math.min(Math.max(HUE_MID + HUE_PER_LEAF * (k.leaf - LEAF_0) + HUE_PER_FROST * (k.frost - FROST_0) + HUE_PER_MOIST * (k.moist - MOIST_0), HUE_GREENS[0]), HUE_GREENS[1]);
-  const lightness = L_MID + L_PER_LEAF * (k.leaf - LEAF_0) + L_PER_WOOD * (k.wood - WOOD_0) + PHYSICAL_L * (oklab(phys)[0] - LEAF_PHYS_L);
+  const bush = k.design === DESIGN.bush;
+  const hue = Math.min(Math.max(HUE_MID + HUE_PER_LEAF * (k.leaf - LEAF_0) + HUE_PER_FROST * (k.frost - FROST_0) + HUE_PER_MOIST * (k.moist - MOIST_0), bush ? BUSH_HUE_MIN : HUE_GREENS[0]), HUE_GREENS[1]);
+  const lit = L_MID + L_PER_LEAF * (k.leaf - LEAF_0) + L_PER_WOOD * (k.wood - WOOD_0) + PHYSICAL_L * (oklab(phys)[0] - LEAF_PHYS_L);
+  const lightness = bush ? Math.min(lit, BUSH_L_MAX) : lit;
   const chroma = C_MID * clamp(1 - C_DRY * Math.max(MOIST_0 - k.moist, 0));
   const sward = k.design === DESIGN.herb;
   return fromLch([sward ? SWARD_L + SWARD_L_KEEP * (lightness - SWARD_L) : lightness, sward ? SWARD_CHROMA * chroma : chroma, hue]);
