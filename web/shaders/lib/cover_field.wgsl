@@ -387,11 +387,13 @@ fn patch_of(at: vec2f, e: f32, cells: bool) -> PatchAt {
   // Each holds the points within its reach of its point; a flood's (its level in `b.z` or `b.w`, tape `NOT_LOW_M` where
   // none) only those whose ground lies under its level too, as the core lays it (`inside::patch_ground`): how far inside
   // it a point lies is the lesser of how far inside its reach and how far under its level's contour, along the ground's
-  // slope (`low_inside`), in squares.
+  // slope (`low_inside`), in squares. The ground is the samples' (rock.wgsl `coarse_ground`), which the core lays the
+  // patch by, not the fine ground: on a flat plain the level lies a few cm from the samples' heights, and the fine
+  // ground's hollows under it would show the patch's plants in another patch's ground.
   let low1 = b.z > NOT_LOW_LEAST_M;
   let low2 = b.w > NOT_LOW_LEAST_M && b.y > 0.0;
   var ground = vec3f(0.0);
-  if (low1 || low2) { ground = tile_height_at(at); }
+  if (low1 || low2) { ground = coarse_ground(at); }
   let under = vec2f(low_inside(b.z, ground, side), low_inside(b.w, ground, side));
   var inside = held(a.z - length(o - a.xy), under.x, low1);
   var t = 0.0;

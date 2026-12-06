@@ -285,12 +285,15 @@ fn flood_at(at: vec2f) -> vec4f {
 }
 
 // The height of the coarsest tile's ground at `at`, m, blended between its texels (the ground the samples are made of).
-fn coarse_height(at: vec2f) -> f32 {
+fn coarse_height(at: vec2f) -> f32 { return coarse_ground(at).x; }
+// That height, m, and the slope of the blend east and south.
+fn coarse_ground(at: vec2f) -> vec3f {
   let page = coarse_page(at);
-  if (page.x < 0.0) { return blended(GROUND, corners(at / land.map.x)).x; }
+  if (page.x < 0.0) { return vec3f(blended(GROUND, corners(at / land.map.x)).x, 0.0, 0.0); }
   let layer = i32(page.x);
   let t = textureLoad(tile_of, vec2i(layer, 0), 0);
-  let q = at / (land.map.x / exp2(t.x - land.map.w)) - (t.yz * land.tiles.x - land.tiles.y) - 0.5;
+  let texel = land.map.x / exp2(t.x - land.map.w);
+  let q = at / texel - (t.yz * land.tiles.x - land.tiles.y) - 0.5;
   let i = vec2i(floor(q));
   let f = q - floor(q);
   let last = i32(textureDimensions(atlas).x) - 1;
@@ -300,7 +303,10 @@ fn coarse_height(at: vec2f) -> f32 {
   let c10 = textureLoad(atlas, vec2i(b.x, a.y), layer, 0);
   let c01 = textureLoad(atlas, vec2i(a.x, b.y), layer, 0);
   let c11 = textureLoad(atlas, b, layer, 0);
-  return mix(mix(c00.x + c00.y, c10.x + c10.y, f.x), mix(c01.x + c01.y, c11.x + c11.y, f.x), f.y);
+  let h = vec4f(c00.x + c00.y, c10.x + c10.y, c01.x + c01.y, c11.x + c11.y);
+  let top = mix(h.x, h.y, f.x);
+  let bottom = mix(h.z, h.w, f.x);
+  return vec3f(mix(top, bottom, f.y), mix(h.y - h.x, h.w - h.z, f.y) / texel, (bottom - top) / texel);
 }
 
 // The surface a flood's water stood at over `at`, m, the depth it stood there blended from the samples, m, and the share
