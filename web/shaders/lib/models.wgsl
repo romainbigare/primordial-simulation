@@ -209,6 +209,21 @@ fn bare_texel(s: i32, uv: vec2f, g: f32) -> vec4f {
   return model_texel(bare_of(s), uv, g);
 }
 
+// The mean cover a bare crown's twin has over its box (the oaks', chestnuts' and figs' twins).
+const BARE_COVER = 0.14;
+// A bare twin's texels across its quarter of a layer of models.png.
+const TWIN_SIDE = 256.0;
+// How many texels of its twin a pixel spans, from which the twigs' extra density shows (none under the first, all from the second).
+const TWIG_TEXELS = vec2f(0.5, 2.0);
+// How many times as dense a bare twin's twigs are drawn at `g` of its content a pixel: a twin with fewer twigs than
+// `BARE_COVER` (a birch's, whose model has few of the real crown's fine twigs) is drawn that much denser once a
+// pixel spans several of its texels, as a whole crown of fine twigs is seen from afar as a haze, not as its few branches.
+fn thin_twigs(s: i32, g: f32) -> f32 {
+  let twin = bare_of(s);
+  let thin = clamp(BARE_COVER / max(model_fill(twin), 1e-3), 1.0, 3.0);
+  return mix(1.0, thin, ease(TWIG_TEXELS.x, TWIG_TEXELS.y, g * TWIN_SIDE * model_w(twin)));
+}
+
 // Plant q drawn from its model sprite `fit` (`model_fit`) at p, e m a pixel, where snow covers `snow` of the ground: its colour
 // (linear) and cover; none where it does not reach. Its leafy sprite keeps the share of its leaves left this season in
 // sprays (`SPRAYS` across the sprite) that fall whole, over its bare twin. Its stem's foot (tex.wgsl `foot_rise`)
@@ -222,7 +237,7 @@ fn model_plant(q: Plant, fit: ModelFit, p: vec2f, e: f32, snow: f32) -> vec4f {
   if (any(uv < vec2f(0.0)) || any(uv > vec2f(1.0))) { return vec4f(0.0); }
   let kept = smoothstep(-0.12, 0.12, q.left - (0.5 + 0.5 * noise(uv * SPRAYS + 17.0 * q.r.xz, 150).x));
   var bare = vec4f(0.0);
-  if (kept < 1.0) { bare = bare_texel(s, uv, e / w); }
+  if (kept < 1.0) { bare = bare_texel(s, uv, e / w); if (bare.a > 0.0) { bare.a = min(bare.a * thin_twigs(s, e / w), 1.0); } }
   var t = model_texel(s, uv, e / w);
   let feet = wide_feet(q, s);
   if (feet > 0.0) { t = flared_foot(t, s, uv, e / w, feet); }
