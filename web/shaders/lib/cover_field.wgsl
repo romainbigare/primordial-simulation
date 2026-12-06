@@ -227,7 +227,7 @@ const SWARD_PATCH_M = 1.5; const SWARD_PATCH_STREAM = 470;
 // The patches' number is made of the patches above and of `SWARD_FINE` of its variance of finer ones, from `SWARD_FINE_M`
 // across (noise stream `SWARD_FINE_STREAM`), so near the edge of a drift the grass breaks into small bits and single
 // clumps, not into roundish blobs with a clean outline (thin grass is made of small tufts: from memory).
-const SWARD_FINE_M = 0.3; const SWARD_FINE = 0.5; const SWARD_FINE_STREAM = 520;
+const SWARD_FINE_M = 0.15; const SWARD_FINE = 0.7; const SWARD_FINE_STREAM = 520;
 // Under the blades drawn near, the sward's tiles show this light (the ground between the blades in their shade).
 const BLADE_GROUND = 0.6;
 // The blades show from `BLADE_SEEN_E.y` m a pixel, fully from `.x` in.
