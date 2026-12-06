@@ -780,7 +780,7 @@ fn cover_field(at: vec2f, e: f32, b: Beneath) -> CoverAt {
   cell_patch_at(at, e);
   // The clumps the trees stand in, and the low plants in their gaps (clumps.wgsl).
   let tc = clumps_at(at, e);
-  let lc = low_far(low_rank(tc), e);
+  let lc = low_rank(tc);
   // The plants' roots hold where the marks' do (mark.wgsl `holds`, on every patch of the loose ground), over a pixel and
   // over the patches too small to show here (`loose_unseen`), so the field far away and the marks near stand on the
   // same ground.

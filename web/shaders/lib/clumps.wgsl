@@ -18,13 +18,14 @@
 // near (mark.wgsl `marks_thick`) and the field far (cover_field.wgsl) read one rank, so a clump drawn far is the
 // plants drawn near.
 // The rank is made of `CLUMP_OCTAVES` octaves of gradient noise from `CLUMP_M` m down to about a crown, each
-// `CLUMP_STEP` times finer, weighing `CLUMP_FALL` of the last and turned from it by `CLUMP_TURN` radians (so no grid
-// shows), each as far as it shows at the size of a pixel (draw.wgsl `shows_at`), made even again over the octaves
+// `CLUMP_STEP` times finer, weighing `CLUMP_FALL` of the last (so near one that no octave rules and the clumps are
+// patches of many sizes, a few wide and many small, as dry ground's are) and turned from it by `CLUMP_TURN` radians (so
+// no grid shows), each as far as it shows at the size of a pixel (draw.wgsl `shows_at`), made even again over the octaves
 // shown (relief.wgsl `rank_of`): an octave too small to show reads no noise. The share is eased over the rank's
 // change across `CLUMP_PX` pixels, and no less than `CLUMP_HIDDEN` of the swing of the octaves that do not show, so a
 // clump's edge shows no pixel and far away the clumps melt into their mean; they show fully once the longest octave
 // does.
-const CLUMP_M = 90.0; const CLUMP_STEP = 2.9; const CLUMP_FALL = 0.6; const CLUMP_OCTAVES = 4; const CLUMP_TURN = 0.7;
+const CLUMP_M = 400.0; const CLUMP_STEP = 2.9; const CLUMP_FALL = 0.85; const CLUMP_OCTAVES = 6; const CLUMP_TURN = 0.7;
 const CANOPY_FILL = 0.85; const LOW_FILL = 0.75; const CANOPY_BUMP = 0.5; const LOW_BUMP = 0.3; const LOW_SOFT = 0.3;
 const CANOPY_EDGE = 1.5; const CANOPY_EDGE_M = 8.0; const CLUMP_TONE = 0.12;
 const CLUMP_PX = 0.75; const CLUMP_HIDDEN = 0.35; const CLUMP_STREAM = 230;
@@ -76,17 +77,6 @@ fn clumps_at(at: vec2f, e: f32) -> Clumps {
 
 // The clumps of the low plants: the rank turned over (`Clumps`), so they take the gaps the trees leave.
 fn low_rank(c: Clumps) -> Clumps { return Clumps(1.0 - c.rank, -c.slope, c.edge, c.shows, c.bumps, LOW_FILL, LOW_BUMP, LOW_SOFT); }
-
-// The low plants' clumps `c` seen at `e` m a pixel (`low_rank`): the longest clump, a ground in patches `CLUMP_M` m
-// across, is half shown at `LOW_SEEN` pixels wide and melts into the mean of the low plants past it, as a single scale
-// of even patches a few pixels wide repeats like a stamp over a plain (the trees' groves stand out against the sward
-// and keep their own `shows`).
-const LOW_SEEN = 8.0;
-fn low_far(c: Clumps, e: f32) -> Clumps {
-  var out = c;
-  out.shows = min(c.shows, shows_at(CLUMP_M / LOW_SEEN * 2.0, e));
-  return out;
-}
 
 // The trees' clumps `c` where their crowns are `w` m across and cover `trees` of the ground on their mean (their field,
 // unclumped): their edge eased over `CANOPY_EDGE` crowns either way at least, of no less than `CANOPY_EDGE_M` (in the
