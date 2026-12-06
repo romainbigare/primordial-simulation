@@ -86,7 +86,8 @@ export class Creatures implements LiveLayer {
     const m = w.meta;
     // (The month a kill is drawn for: the frame's, `Math.round(year * months)`.)
     this.table = slotTable(this.before, this.after, m.w, m.h, m.herds!.slots, Math.round(m.frames[0].year * YEAR_MONTHS), m.cell_m);
-    this.herds = herdsOf(this.before, this.after, m.w, m.h, m.herds!.slots, m.cell_m, new Uint8Array(m.w * m.h));
+    // (Every herd is listed: the GPU leaves out those with no dry home, by the tiles it draws with, `herd_home`.)
+    this.herds = herdsOf(this.before, this.after, m.w, m.h, m.herds!.slots, m.cell_m, new Uint8Array(m.w * m.h), () => null);
     this.due = false;
   }
 
