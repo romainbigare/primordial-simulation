@@ -146,8 +146,8 @@ fn moving_water(at: vec2f, e: f32, m: Moving) -> Water {
   let murk = clamp(deep - SILT_CLOUD * silt, 0.0, 1.0);
   var body = mix(FLOOD_BODY, FLOOD_BODY_DEEP, murk) * sky * (0.7 + 0.3 * facing);
   let glassy = (1.0 - fast) * (0.4 + 0.6 * deep) * (1.0 - white);
-  let patch = ease(0.0, 0.6, 0.3 + coarse.n);
-  body += SKY_SHEEN * patch * glassy * surface_seen(slope, MAP_VIEW, 0.04 * (1.0 - glassy)) * shallow;
+  let sheen_at = ease(0.0, 0.6, 0.3 + coarse.n);
+  body += SKY_SHEEN * sheen_at * glassy * surface_seen(slope, MAP_VIEW, 0.04 * (1.0 - glassy)) * shallow;
   body = mix(body, FLOOD_DEBRIS_RGB, debris);
   let lit = (0.6 + 0.4 * facing) * (0.85 + 0.15 * tone);
   let foam_rgb = mix(FOAM_OLD_RGB, FOAM_NEW_RGB, clamp(bore + white, 0.0, 1.0)) * lit * (0.8 + 0.4 * lace);

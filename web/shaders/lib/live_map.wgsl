@@ -152,8 +152,8 @@ fn wrack_colour(at: vec2f, e: f32) -> vec3f {
 }
 
 // The ground just over a sheet's surface, and the ground a flood left, is soaked dark (`SHEET_WET_M` of height,
-// `SHEET_WET_DARK` as dark as that).
-const SHEET_WET_M = 0.3; const SHEET_WET_DARK = 0.5;
+// `SHEET_WET_DARK` as dark as that: soaked mud loses the most blue, so it is warm brown, not grey).
+const SHEET_WET_M = 0.3; const SHEET_WET_DARK = vec3f(0.5, 0.55, 0.68);
 
 fn land_spots(at: vec2f, e: f32) -> Spots {
   let look = earth.look;
@@ -233,7 +233,7 @@ fn land_spots(at: vec2f, e: f32) -> Spots {
   // The debris line a flood left (core `flood`): piled wood and wrack, grey, over mud, in heaps along the limit of its run-up.
   let wrack = silt.y;
   // (The ground beside a sheet, and all the ground a flood covered and left, its mark, is soaked dark.)
-  if (st.depth <= 0.0) { p.ground *= 1.0 - SHEET_WET_DARK * max(ease(-max(SHEET_WET_M, FLOOD_HALO_PX * flood_rim), 0.0, sheet), silt.w); }
+  if (st.depth <= 0.0) { p.ground *= vec3f(1.0) - SHEET_WET_DARK * max(ease(-max(SHEET_WET_M, FLOOD_HALO_PX * flood_rim), 0.0, sheet), silt.w); }
   if (wrack > 0.0 && st.depth <= 0.0) { p.ground = mix(p.ground, wrack_colour(at, e), wrack_cover(wrack, at, e)); }
   // In the Earth view a thin soil shows the colour of the bed it is broken from (a residual soil, worldgen::terrain):
   // the cells' soil is a mean over kilometres, the bed's make is the samples'.

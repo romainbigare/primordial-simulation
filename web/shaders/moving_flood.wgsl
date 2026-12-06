@@ -11,7 +11,7 @@
 // of it. Colours are the screen's shares, 0..1, premultiplied.
 
 // The silt over the map's own liquid covers it this much where it is all the flood's.
-const SILT_COVER = 0.6;
+const SILT_COVER = 0.85;
 
 @fragment fn fs(v: Varying) -> @location(0) vec4f {
   pix_origin = course.frame.xy;
