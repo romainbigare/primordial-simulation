@@ -225,9 +225,10 @@ const TUFTS_THICK = vec2f(0.4, 0.75);
 // `SWARD_PATCH_M` across down to the pixel (`sward`), noise streams from `SWARD_PATCH_STREAM`.
 const SWARD_PATCH_M = 1.5; const SWARD_PATCH_STREAM = 470;
 // The patches' number is made of the patches above and of `SWARD_FINE` of its variance of finer ones, from `SWARD_FINE_M`
-// across (noise stream `SWARD_FINE_STREAM`), so near the edge of a drift the grass breaks into small bits and single
-// clumps, not into roundish blobs with a clean outline (thin grass is made of small tufts: from memory).
-const SWARD_FINE_M = 0.15; const SWARD_FINE = 0.7; const SWARD_FINE_STREAM = 520;
+// across (four of the tufts' cells, noise stream `SWARD_FINE_STREAM`), so near the edge of a drift the grass breaks into
+// bits of a few tufts, not into blobs with a clean outline; the threshold is eased over `SWARD_EDGE` times the number's
+// change across a pixel, so those bits have soft edges, not a dithered grain.
+const SWARD_FINE_M = 4.0 * TUFT_CELL_M; const SWARD_FINE = 0.5; const SWARD_FINE_STREAM = 520; const SWARD_EDGE = 2.0;
 // Under the blades drawn near, the sward's tiles show this light (the ground between the blades in their shade).
 const BLADE_GROUND = 0.6;
 // The blades show from `BLADE_SEEN_E.y` m a pixel, fully from `.x` in.
@@ -733,7 +734,7 @@ fn sward(at: vec2f, e: f32, b: Beneath, f: vec4f, canopy: f32, hold: f32, lc: Cl
     let n = meet_noise(at, e, SWARD_PATCH_M, SWARD_PATCH_STREAM);
     let fine = SWARD_FINE * shows_at(SWARD_FINE_M, e);
     let number = sqrt(1.0 - fine) * n.x + sqrt(fine) * ragged_sum(at, e, SWARD_FINE_M, MEET_OCTAVES, SWARD_FINE_STREAM);
-    seen = mix(seen, smoothstep(-n.y, n.y, share_level(seen) - number), veiled);
+    seen = mix(seen, smoothstep(-SWARD_EDGE * n.y, SWARD_EDGE * n.y, share_level(seen) - number), veiled);
   }
   // Near, its tall herbs of the wet edge stand in clumps over it as tall tufts: reeds and cattails in the edge's band
   // (`reed_tufts`), rushes on the soaked ground the band does not reach (`rush_tufts`); far, they are its tint alone.
