@@ -143,9 +143,10 @@ impl Burning {
     pub(super) fn share(&self) -> f64 {
         self.bed.cover * self.bed.share * self.rest
     }
-    /// How fast its flame runs through its bed, m/s (`reach`); none where heat lit the whole bed at once.
-    pub(super) fn front(&self, ph: &crate::Physics) -> Option<f64> {
-        (!self.heated).then(|| reach(ph, &self.bed).speed)
+    /// How fast the head of its flame runs through its bed under `wind`, m/s (`head_speed`: its crowns where they burn
+    /// with it, `whole`); none where heat lit the whole bed at once.
+    pub(super) fn front(&self, ph: &crate::Physics, wind: [f64; 2]) -> Option<f64> {
+        (!self.heated).then(|| super::head_speed(ph, &self.bed, wind, self.whole))
     }
 }
 

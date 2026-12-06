@@ -1598,7 +1598,7 @@ reactions' rates (those of rot): surface fires are limited by heating the next f
 - **Takers** (`flame/catch.rs`, `fauna::flight`, `fauna::slay`, cause `FLAME`): on the share of the cell's land a patch's
   flame burns (`Burning::share`) the members die that cannot outrun its front: a member gallops at √(`run_froude` g L)
   (Alexander and Jayes 1983; L = (m / `rho_body`)^(1/3)) times the share of its work its body keeps at its temperature
-  (as its walk, 3b), and dies where that is under the front's speed R through that bed (`burn::reach`, Rothermel 1972).
+  (as its walk, 3b), and dies where that is under the speed of the head of the front through that bed (`flame::head_speed`, the one speed the flames' runs use too, `join::run`: R (1 + φ_w) along the wind's own way, Rothermel 1972, and where the crowns burn with it the faster crown flame, `crown_speed`).
   Where heat lit the whole bed at once (`Burning::heated`) no front runs and every member on that share dies. The
   month's own fires catch them the same way.
 - **Minerals** (`burn::break_down`): each mineral the burning gives breaks down by the reaction that takes it alone over
