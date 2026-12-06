@@ -101,7 +101,7 @@ fn lattice(dst: ptr<function, vec4f>, shade: ptr<function, f32>, p: vec2f, l: i3
       let s = kd / kinds_n();
       let g = decided_ground(l, k);
       let q = mark_plant(l, k, vec2i(s % n, s / n), kd % kinds_n(), place_of(packed % (GROUPS * PLACE_STEPS)), m.tint, m.depth);
-      if (course_felled_byte(g.z)) { snag_over(dst, shade, course_felled(l, k, q.h, lie_read(m)), p, l, k, e, fade * m.shows, light, m.depth); continue; }
+      if (course_felled_byte(g.z)) { snag_over(dst, shade, course_felled(l, k, q.h, lie_read(m), g.yw), p, l, k, e, fade * m.shows, light, m.depth); continue; }
       if (g.z > 0.0) { snag_over(dst, shade, burnt_tree(l, k, q.h, dead_months(g.z)), p, l, k, e, fade * m.shows, light, 0.0); continue; }
       plant(dst, shade, q, p, e, fade * m.shows, g.x, g.yw, light * (1.0 - SWARD_SHADE * m.under) * select(vec3f(1.0), canopy, l == STANDS));
     }

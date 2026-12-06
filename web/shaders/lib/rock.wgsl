@@ -243,7 +243,7 @@ fn flows_of(s: vec2i) -> vec4f {
   if (between_share() >= 1.0) { return latest; }
   return between_amount(textureLoad(flows, at + vec2i(0, i32(land.samples.y)), 0), latest);
 }
-// What a flood left on sample `s` (clamped to the samples): its depth, m, its debris, kg/m², and the reach of its silt,
+// What a flood left on sample `s` (clamped to the samples): its depth, m, its debris, kg/m², 0 and its mark,
 // between the frame before and the latest: amounts, which blend (a flood that comes deepens from none, one that goes
 // shallows to none).
 fn flood_of(s: vec2i) -> vec4f {
@@ -274,8 +274,7 @@ fn plume_at(at: vec2f) -> f32 {
 }
 
 // What a flood left at `at`, m from the map's north-west corner: the depth its liquid stands over the ground there, m, the
-// debris it laid, kg/m² (tape: wasm/src/lib.rs `flood`, web/src/land.ts `floodOf`), the reach of its silt, 0..1 (the
-// share of the samples about the point its backwash carried silt out to, `floodSilt`), and its mark, 0..1 (the share of the samples
+// debris it laid, kg/m² (tape: wasm/src/lib.rs `flood`, web/src/land.ts `floodOf`), 0, and its mark, 0..1 (the share of the samples
 // about the point it stood over), the samples' through their centres as a B-spline (draw.wgsl `b_spline`), so no
 // sample's square shows and no pond is round by a sample's reach.
 fn flood_at(at: vec2f) -> vec4f {

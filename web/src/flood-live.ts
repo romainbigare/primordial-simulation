@@ -5,7 +5,8 @@
 // waterline comes from the blended numbers, never from blended pixels. Once the course is laid and the map shows it, the
 // water the floods left standing (`Land.standing`, the depth of the course's last frame, falling as the sheet drains) is
 // drawn by the same path, still. Over the map's own liquid it draws the silt the course's backwash has carried there so
-// far (the frame's `silt`), by the rule the map draws the silt of a flood laid by (lib/flood_ways.wgsl `silt_share`). The
+// far (the frame's `silt`), and once it is laid the silt the floods carried out (`Land.standing`), by one rule
+// (lib/flood_ways.wgsl `silt_share`): the map draws none. The
 // trees of the slow picture hide the flood where they stand in front (lib/trees_read.wgsl); where they are drawn as the
 // cover's field, their crowns hide it by the share of the ground they close, as far as they stand out of it
 // (flood-state.ts `canopyOf`). The trees its water breaks go down as its front passes, in the slow picture and in the
@@ -19,7 +20,7 @@ import type { LiveFrame, LiveLayer } from './live-pass';
 import type { CourseFrame, CourseView, FloodCourse } from './flood-course';
 import type { CoverField, Kinds } from './canopy';
 import { BoxGround, CANOPY_NUMBERS, MORE_NUMBERS, SampleBox, STATE_NUMBERS, canopyOf, drawnBox, groundOf, stateOf } from './flood-state';
-import { FELLING_NUMBERS, fellingOf } from './flood-felling';
+import { FELLING_NUMBERS, Felled, fellingOf, fellingSize } from './flood-felling';
 
 /** The beats a second while a flood is on the screen. */
 export const FLOOD_FPS = 15;
@@ -42,7 +43,7 @@ export class FloodLive implements LiveLayer {
   private canopy: { box: string; field: CoverField | null; over: Float32Array } | null = null;
   private standing: { over: Float32Array; felled: Float32Array | null; left: Float32Array } | null = null;
   /** The trees the course breaks (flood-felling.ts `fellingOf`): the frame, its box and the cover they were read from. */
-  private felled: { frame: CourseFrame; box: SampleBox; cover: Kinds | null; data: Float32Array } | null = null;
+  private felled: (Felled & { frame: CourseFrame; cover: Kinds | null }) | null = null;
   /** The state's textures and their data, of the size of the box. */
   private state: Texture | null = null;
   private more: Texture | null = null;
@@ -68,10 +69,10 @@ export class FloodLive implements LiveLayer {
     }
     const f = view.from;
     if (was && was.frame === f && was.cover === cover) return false;
-    const box: SampleBox = [f.first[0], f.first[1], f.w, f.h], data = new Float32Array(FELLING_NUMBERS * f.w * f.h);
-    fellingOf(f, cover, land.tiles.map.cell_m, box, land.sampleM, data);
+    const box: SampleBox = [f.first[0], f.first[1], f.w, f.h], data = new Float32Array(fellingSize(box));
+    fellingOf(f, cover, land.tiles.map.cell_m, box, land.sampleM, was, data);
     this.felled = { frame: f, box, cover, data };
-    land.felling.set(box, land.sampleM, data);
+    land.felling.set(this.felled, land.sampleM, f.time);
     return true;
   }
 

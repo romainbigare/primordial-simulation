@@ -85,6 +85,17 @@ pub const MINERAL_BREAKS: usize = 11;
 /// is mild (about 290 K), so the tests' bodies live through it; real runs place the island by `Config::lat_south`.
 pub const MILD_LAT: [f64; 2] = [31.0, 33.3];
 
+/// A frost gene below the coldest night of the world of `small_world` (its coldest months near 275 K, so its coldest
+/// nights near 254 K, `Physics::coldest_night`), K: a kind of it stands there through the year, frost taking no part.
+pub const MILD_HARDY: f32 = 250.0;
+
+/// The genes of the starting kind of row `row` of `life::KINDS`, hardy to the nights of `small_world` (`MILD_HARDY`).
+pub fn mild_kind(row: usize) -> [f32; pcore::cover::NG] {
+    let mut g = crate::life::KINDS[row].genes;
+    g[pcore::cover::FROST] = g[pcore::cover::FROST].min(MILD_HARDY);
+    g
+}
+
 /// The world most tests stand in: seed 1, 16 x 16 cells at `MILD_LAT`, after one month (so its cells have their
 /// surroundings).
 pub fn small_world() -> World {

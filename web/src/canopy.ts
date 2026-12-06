@@ -15,6 +15,9 @@ import { FIELD, Paint, leavesFalling, putField, swardOf } from './paint';
 const ROOTED_ALL = 0.999;
 /** A kind's form and how surely it is drawn share one number: form + this x sure (mark.wgsl `SURE_PACK`). */
 const SURE_PACK = 0.5;
+/** A kind's tenderness to frost and how much it sheds share one number: the steps of its shedding (a whole number) plus
+ * its tenderness (under one, `TENDER_PACK` x it; mark.wgsl `TENDER_PACK`, `SHED_STEPS`). */
+const SHED_STEPS = 8, TENDER_PACK = 0.99;
 /** How closed a kind's crown is and the share of its leaves left this season share one number: the leaves left in
  * steps of 1 / `LEFT_STEPS` (its whole part) + how closed (its fraction, under 1) (mark.wgsl `LEFT_STEPS`). */
 const LEFT_STEPS = 100;
@@ -30,7 +33,7 @@ const LEFT_STEPS = 100;
  * `Cover::line`), and the patch of its cell's cover it stands in (the core's `Cover::patch`); then of each kind its
  * form (how closed its crown is and the leaves it has left, `LEFT_STEPS`, its crown's form and how surely, form.ts
  * `formOf`, packed as one number, `SURE_PACK`, how dry its ground less how wet (one number: a kind is never both) and how
- * tender to frost it is), the
+ * tender to frost it is with how much it sheds, `SHED_STEPS`), the
  * colours its plants span (style.ts `KindLook`: the first with its grown plants' walls' share, `grownWalls`); of each
  * of its groups its plants' height, m; of each lattice the width its groups' marks are drawn, m
  * (lattices.ts `marksOf`); and of each of its groups the most of min(h, H)² u² a flood presses its stems with that they
@@ -234,7 +237,7 @@ function kindOf(s: Sheet, i: number, k: number, r: Float32Array, g: Gather): voi
   put(group(P.reach), k & 3, wades);
   put(group(P.patch), k & 3, r[K.patch]);
   // Its form and how surely as one number (form + `SURE_PACK` x sure).
-  [packed, shape.form + SURE_PACK * shape.sure, shape.dry - shape.wet, shape.tender].forEach((v, q) => put(P.form + k, q, v));
+  [packed, shape.form + SURE_PACK * shape.sure, shape.dry - shape.wet, Math.round(SHED_STEPS * shape.sheds) + TENDER_PACK * shape.tender].forEach((v, q) => put(P.form + k, q, v));
   [...look.from, grownWalls(r[K.walls])].forEach((v, q) => put(P.from + k, q, v));
   const from = treeFrom(r[K.walls]);
   look.to.forEach((v, q) => put(P.to + k, q, v));

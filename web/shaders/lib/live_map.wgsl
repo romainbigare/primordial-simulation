@@ -212,12 +212,12 @@ fn land_spots(at: vec2f, e: f32) -> Spots {
   p.depth = select(st.depth, 0.0, st.depth < FILM_M);
   // What standing liquid carries: its plumes' load (web/src/land.ts), in the Earth view in streaks (`PLUME_STREAK`).
   if (p.depth > 0.0) { p.load = plume_streaks(plume_at(at)); }
-  // A surge's sheet is the land's own flood, not the sea's: thick with the mud it scoured (`FLOOD_LOAD_G`). Where it
-  // runs into other liquid the silt mixes in (`silt_share`): that liquid is the sea's and its own by what the silt
-  // leaves clear, and carries the silt as load.
-  let silt = flood_at(at);
+  // A surge's sheet is the land's own flood, not the sea's: thick with the mud it scoured (`FLOOD_LOAD_G`), and carries
+  // it as load. (The silt its backwash carried out into the open liquid is the live layer's: moving_flood.wgsl.)
+  let left = flood_at(at);
+  let mark = left.w;
   // (Liquid that stands where a flood stood is turbid with its mud for weeks: `LAID_MUD` of the way to the sheet's own.)
-  p.mud = max(silt_share(at, silt.z, st.flood, max(st.depth, st.flood), e), LAID_MUD * ease(LAID_MARK.x, LAID_MARK.y, silt.w));
+  p.mud = max(sheet_mud(st.flood, max(st.depth, st.flood)), LAID_MUD * ease(LAID_MARK.x, LAID_MARK.y, mark));
   p.sea = surface.w * (1.0 - p.mud);
   p.over = st.over * (1.0 - p.mud);
   p.load = max(p.load, FLOOD_LOAD_G * p.mud);
@@ -235,12 +235,12 @@ fn land_spots(at: vec2f, e: f32) -> Spots {
   p.snow = select(snow_at(at, e, st.snow, snow_x, fwidth(snow_past(st.snow, 0.0)), bares_grain(fine.drift.w * e)) * (1.0 - flooded), st.snow, ponded);
   p.ground = surface.xyz;
   // The debris line a flood left (core `flood`): piled wood and wrack, grey, over mud, in heaps along the limit of its run-up.
-  let wrack = silt.y;
+  let wrack = left.y;
   // (The ground beside a sheet, and all the ground a flood covered and left, its mark, is soaked dark.)
-  if (st.depth <= 0.0) { p.ground *= vec3f(1.0) - SHEET_WET_DARK * max(ease(-max(SHEET_WET_M, FLOOD_HALO_PX * flood_rim), 0.0, sheet), silt.w); }
-  if (st.depth <= 0.0 && silt.w > LAID_SHEEN.x) {
+  if (st.depth <= 0.0) { p.ground *= vec3f(1.0) - SHEET_WET_DARK * max(ease(-max(SHEET_WET_M, FLOOD_HALO_PX * flood_rim), 0.0, sheet), mark); }
+  if (st.depth <= 0.0 && mark > LAID_SHEEN.x) {
     let glossy = ease(-0.1, 0.5, noise(at / SHEEN_PATCH_M, NOISE_K + 164).x + 0.5 * noise(at / (0.23 * SHEEN_PATCH_M), NOISE_K + 165).x * shows_at(0.23 * SHEEN_PATCH_M, e));
-    p.ground += SHEEN_RGB * glossy * ease(LAID_SHEEN.x, LAID_SHEEN.y, silt.w);
+    p.ground += SHEEN_RGB * glossy * ease(LAID_SHEEN.x, LAID_SHEEN.y, mark);
   }
   if (wrack > 0.0 && st.depth <= 0.0) { p.ground = mix(p.ground, wrack_colour(at, e), wrack_cover(wrack, at, e)); }
   // In the Earth view a thin soil shows the colour of the bed it is broken from (a residual soil, worldgen::terrain):

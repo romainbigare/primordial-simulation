@@ -5,8 +5,9 @@
 // rule the standing sheet is drawn by (lib/land.wgsl `flood_surface`: its swash and its mud, its edge faded where the
 // samples hold the point in part), so the waterline follows every bump, bank and hollow at every zoom; the water's depth
 // there, its current and the time since it came give its look (lib/flood_flow.wgsl `moving_water`). Over the map's own
-// liquid (a sea, a lake, a river) it is the silt the course's backwash has carried into it so far, by the rule the map
-// draws the silt of a flood laid by (lib/flood_ways.wgsl `silt_share`). Inside a channel's water it draws nothing: the
+// liquid (a sea, a lake, a river) it is the silt the course's backwash has carried into it so far (lib/flood_ways.wgsl
+// `silt_share`), and once the course is laid the silt the floods carried out (`Counters::silt`, the same samples): the
+// one drawer of a flood's silt, which the map does not draw. Inside a channel's water it draws nothing: the
 // map draws that water, its channel swollen by the course (web/src/land.ts `layChannels`), so the water in a channel has
 // one drawer while the course runs and once it is laid; this layer adds the water over the banks. The trees of the slow picture hide it where they
 // stand in front (lib/trees_read.wgsl) and shade it; the crowns of the cover's field hide it too, as far as they stand out

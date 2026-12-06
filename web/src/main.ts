@@ -46,6 +46,8 @@ const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getEleme
 const GRAIN_LAYERS = ['coarse', 'fine'];
 /** Time the view rests before the worker is asked for the things of the window in view, ms. */
 const ASK_MS = 150;
+/** The time the frame a flood's course was laid in comes in over the last, ms: a few real seconds, as a month's fade. */
+const LAID_FADE_MS = 3000;
 /** The steps of the loading screen (boot.ts): their words and their shares of its bar. */
 const BOOT_STEPS: Record<string, BootStep> = {
   file: { label: 'Download the world', weight: 15 }, core: { label: 'Download the core', weight: 15 },
@@ -525,12 +527,15 @@ async function startLive(from: ArrayBuffer | null): Promise<void> {
     frame: (stats, changed, edited) => {
       if (live !== l) return;
       // A playing world's frame blends in over the last in the time to the next (one month at the speed asked), after the
-      // blend under way is done (between.ts); an edit's frame is shown at once.
+      // blend under way is done (between.ts); an edit's frame is shown at once, but that of a flood's course laid comes in
+      // over `LAID_FADE_MS` as a month's does (the plants its sheet drowned die in; its water, on the live layer, does not
+      // fade).
       const apply = () => {
         if (live !== l || !world) return;
         if (changed && !edited) fire.still();
         debug.worldFrame(changed && !edited);
-        if (changed) between.arrive(worldSeconds(world, 0), 1000 / speed.value, !edited && !growing && !document.hidden);
+        if (changed && edited && course.laid()) between.fadeIn(worldSeconds(world, 0), LAID_FADE_MS);
+        else if (changed) between.arrive(worldSeconds(world, 0), 1000 / speed.value, !edited && !growing && !document.hidden);
         if (changed) setFrame(0);
         if (changed && growing) growFrame(world);
         if (edited) { map.showNow(); course.shown(); }
