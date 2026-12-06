@@ -19,12 +19,12 @@ function playwright() {
 }
 
 /** The hooks the tool gives the page (`window.__ew`), put at the end of the page's script, inside its scope: the map,
- * the cover, the herds' marks (badges, rings, trails), god mode (to turn it on, a tool by its name), the world, its worker and its ground, play and pause, the speed and the layer, opening a saved world by URL, and the numbers the marks' textures are laid out by (textures.ts `prepare`, read.mjs `marks`).
+ * the cover, the herds' marks (badges, rings, trails), god mode (to turn it on, a tool by its name) and the drawing of its waves, storm and meteors, the world, its worker and its ground, play and pause, the speed and the layer, opening a saved world by URL, and the numbers the marks' textures are laid out by (textures.ts `prepare`, read.mjs `marks`).
  * The loading screen lifts at once (the tool waits for the picture itself, `settle`). The shipped page holds none of
  * this. */
 const HOOKS = `
 boot.end(true);
-window.__ew = { map, vegetation, creatures, herdMarks, fire, god, between, setGod, godTool: label => godClasses(() => live?.kinds ?? []).flatMap(c => c.categories).flatMap(c => c.tools).find(t => t.label === label),
+window.__ew = { map, vegetation, creatures, herdMarks, fire, god, between, setGod, brushWave, brushStorm, brushMeteor, godTool: label => godClasses(() => live?.kinds ?? []).flatMap(c => c.categories).flatMap(c => c.tools).find(t => t.label === label),
   get world() { return world; }, get live() { return live; }, get land() { return land; }, get playing() { return playing; },
   setLayer, togglePlay, setSpeed(s) { live && live.rate(s); },
   open: u => fetch(u).then(r => r.arrayBuffer()).then(openSaved),
@@ -87,10 +87,11 @@ export async function launch() {
   return browser;
 }
 /** In `browser`, the page of `site` on the saved world `world` (both paths under `out/look`, served at `base`), its map
- * `px` css pixels a side with the controls that float over it hidden, once it stands on the world. Errors of the page
- * are kept in `page.errors`. */
-export async function open(browser, base, site, world, { px = 400, scale = 1 } = {}) {
+ * `px` css pixels a side with the controls that float over it hidden, once it stands on the world; `init` is a script run
+ * in the page before its own (clock.mjs). Errors of the page are kept in `page.errors`. */
+export async function open(browser, base, site, world, { px = 400, scale = 1, init = null } = {}) {
   const page = await browser.newPage({ viewport: { width: px + 340, height: px + 200 }, deviceScaleFactor: scale });
+  if (init) await page.addInitScript(init);
   page.errors = [];
   page.on('console', m => { if (m.type() === 'error' && !/GPU stall|adapter/i.test(m.text())) page.errors.push(m.text()); });
   page.on('pageerror', e => page.errors.push('pageerror: ' + e.message));
@@ -127,11 +128,12 @@ const SETTLE_MOST_MS = 900000;
 const SHOT_MOST_MS = 180000;
 
 /** Wait until the picture is whole: no tile and no detail to come, no frame due, the sharp picture drawn; the ms
- * waited, or -1. */
-export async function settle(page, most = SETTLE_MOST_MS) {
+ * waited, or -1. With `looping` the map redraws itself at every frame (a god tool's waves or storm are on show, and the
+ * map asks for the next frame as it draws one): then a frame asked for does not make it busy. */
+export async function settle(page, most = SETTLE_MOST_MS, looping = false) {
   const t0 = Date.now(); let calm = 0;
   while (Date.now() - t0 < most) {
-    const busy = await page.evaluate(() => !window.__ew.map.settled());
+    const busy = await page.evaluate(looping => { const m = window.__ew.map, asked = m.raf; if (looping) m.raf = 0; try { return !m.settled(); } finally { m.raf = asked; } }, looping);
     calm = busy ? 0 : calm + 1;
     if (calm >= 4) return Date.now() - t0;
     await sleep(250);
@@ -211,12 +213,14 @@ export async function plumes(page, list) {
   await sleep(400);
 }
 
-/** The picture of the map now, whole (`settle`), as PNG bytes; written to `out` where given. A picture that is not
- * whole in time is never taken: it throws. */
-export async function shot(page, out = null) {
-  const waited = await settle(page);
+/** The picture of the map now, whole (`settle`, `looping`), as PNG bytes; written to `out` where given. A picture that is
+ * not whole in time is never taken: it throws. */
+export async function shot(page, out = null, { looping = false, away = false } = {}) {
+  const waited = await settle(page, SETTLE_MOST_MS, looping);
   if (waited < 0) throw new Error(`the picture was not whole after ${SETTLE_MOST_MS / 1000} s: not taken${out ? ` (${out})` : ''}`);
-  await page.mouse.move(2, 2);
+  // (`away`: the pointer leaves the map, so the brush of god mode, which follows it, is not drawn.)
+  const { width, height } = page.viewportSize();
+  if (away) await page.mouse.move(width - 5, height - 5); else await page.mouse.move(2, 2);
   const png = await (await page.$('#map')).screenshot({ timeout: SHOT_MOST_MS });
   if (out) { mkdirSync(dirname(out), { recursive: true }); writeFileSync(out, png); }
   return { png, waited };
