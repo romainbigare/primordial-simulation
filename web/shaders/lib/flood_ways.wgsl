@@ -47,7 +47,7 @@ fn sheet_mud(flood: f32, depth: f32) -> f32 { return select(0.0, ease(0.0, 1.0, 
 // out along the current's ways and finer swirls, so no line parts brown water from clear. The eddies' sizes, m, and
 // their weights (each size of the swirls shows as far as a pixel at `e` m resolves it), and the reach between which the
 // silt goes from thin to as thick as the flood's.
-const SILT_EDDY_M = vec4f(600.0, 150.0, 38.0, 12.0); const SILT_EDDY = vec4f(0.16, 0.08, 0.07, 0.05); const SILT_FRONT = vec2f(0.08, 0.34);
+const SILT_EDDY_M = vec4f(600.0, 150.0, 38.0, 12.0); const SILT_EDDY = vec4f(0.2, 0.12, 0.12, 0.09); const SILT_FRONT = vec2f(0.14, 0.26);
 fn silt_share(at: vec2f, reach: f32, flood: f32, depth: f32, e: f32) -> f32 {
   let sheet = sheet_mud(flood, depth);
   if (reach <= 0.0) { return sheet; }

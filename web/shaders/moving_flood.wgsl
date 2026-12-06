@@ -17,7 +17,7 @@
 const SILT_COVER = 0.85;
 // The colour of the thin silt far from the mouth (a pale green-brown, linear light) and the share of silt from which it
 // is the flood's own dark brown.
-const SILT_FAR_RGB = vec3f(0.17, 0.15, 0.08); const SILT_DARK = vec2f(0.35, 1.0);
+const SILT_FAR_RGB = vec3f(0.12, 0.13, 0.065); const SILT_DARK = vec2f(0.35, 1.0);
 
 @fragment fn fs(v: Varying) -> @location(0) vec4f {
   pix_origin = course.frame.xy;
@@ -38,7 +38,7 @@ const SILT_FAR_RGB = vec3f(0.17, 0.15, 0.08); const SILT_DARK = vec2f(0.35, 1.0)
   var water_m = 0.0;
   if (standing(g) > FILM_M) {
     let silt = SILT_COVER * silt_share(at, s.silt, 0.0, standing(g), e);
-    rgb = mix(SILT_FAR_RGB, mix(FLOOD_BODY, FLOOD_BODY_DEEP, 0.5), ease(SILT_DARK.x, SILT_DARK.y, silt / SILT_COVER)) * silt;
+    rgb = mix(SILT_FAR_RGB, mix(FLOOD_BODY, FLOOD_BODY_DEEP, 0.9), ease(SILT_DARK.x, SILT_DARK.y, silt / SILT_COVER)) * silt;
     a = silt;
   } else {
     let over = flood_surface(vec3f(s.level, s.depth, s.reach), at, g.h, length(g.slope), e);
