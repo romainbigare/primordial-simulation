@@ -106,9 +106,13 @@ export class WaveRun {
   /** Whether a wave has yet to come ashore (its `onShore` is still to be called). */
   comingAshore(): boolean { return this.launched.some(l => l.ashore.some(a => !a.done) || (l.asked && !l.answered)); }
 
-  /** Whether a wave is still under way at `now` (ms). */
+  /** Whether a wave is still under way at `now` (ms). Each wave due ashore by then comes ashore first, however late the
+   * page asks (a slow frame never drops one); a wave waits for the core's answer before it is let go. */
   live(now: number): boolean {
-    this.launched = this.launched.filter(l => (now - l.t0) / 1000 < this.travel + AFTER_S);
+    for (const l of this.launched) {
+      for (const a of l.ashore) if (!a.done && now >= a.ms && (l.answered || !l.asked)) { a.done = true; l.onShore?.({ ...a.shore, heightM: l.heightM }); }
+    }
+    this.launched = this.launched.filter(l => (now - l.t0) / 1000 < this.travel + AFTER_S || (l.asked && !l.answered));
     return this.launched.length > 0;
   }
 
@@ -118,7 +122,6 @@ export class WaveRun {
     if (!this.live(now)) return null;
     for (const l of this.launched) {
       if (!l.rumbled && (now - l.t0) / 1000 >= this.travel) { l.rumbled = true; navigator.vibrate?.(RUMBLE_MS); }
-      for (const a of l.ashore) if (!a.done && now >= a.ms && (l.answered || !l.asked)) { a.done = true; l.onShore?.({ ...a.shore, heightM: l.heightM }); }
     }
     return {
       waves: this.launched.map(l => ({ at: [l.at[0] * squareM, l.at[1] * squareM], from: l.from, radiusM: l.radiusM, startM: l.startM, age: (now - l.t0) / 1000, travel: this.travel })),
