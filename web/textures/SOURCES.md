@@ -219,7 +219,7 @@ sprites.json out <model>...` writes those models' sprites alone, to compare; `no
 
 The trees' strips end with these sets, in order (the tables of `sprites.wgsl` give their places): acacia (flat_top_acacia
 from two sides), succulent (saguaro_cactus_27 and _15 from two sides), bamboo (bamboo_clump and bamboo_tree from two
-sides), birch (silver_birch from two sides, with bare twins), rainforest (kapok_tree and chinese_banyan from two sides),
+sides), birch (birch_oguzokk from two sides, birch_grove_5, _6 and _1, with bare twins), rainforest (kapok_tree and chinese_banyan from two sides),
 cordyline (cabbage_tree_18 and _47 from two sides, spineless_yucca_28 and _18) and cycad (japanese_sago_palm_25 and _21 from two sides). The
 models' strips end with heath (rosemary_willow_81 from two sides), steppe (beaked_yucca_22 and _12), cactus
 (golden_barrel_cactus_16) and candelabra_tree_2 from two sides.
@@ -302,7 +302,10 @@ rewrites their materials as metal-roughness (the diffuse texture becomes the bas
 | `saguaro_cactus_15` | [Realistic HD Saguaro cactus (15/30)](https://sketchfab.com/3d-models/realistic-hd-saguaro-cactus-1530-fb499e4ae4c749f58a9f10f60e38cf1a) | [PlantCatalog](https://sketchfab.com/PlantCatalog) | CC BY 4.0 |
 | `bamboo_clump` | [Bamboo](https://sketchfab.com/3d-models/bamboo-b2e6f889630e4ab593376a151836a3e1) | [arthur](https://sketchfab.com/arthur_mf) | CC BY 4.0 |
 | `bamboo_tree` | [bamboo tree](https://sketchfab.com/3d-models/bamboo-tree-d0161434cf6844a8bc6eaeb0c0692ed0) | [tojamerlin](https://sketchfab.com/tojamerlin) | CC BY 4.0 |
-| `silver_birch` | [Realistic Silver Birch Tree](https://sketchfab.com/3d-models/realistic-silver-birch-tree-5c4f5344afe140fc90375df7a8480bdc) | [Virtualverse](https://sketchfab.com/Virtualverse) | CC BY 4.0 |
+| `birch_oguzokk` | [birch tree](https://sketchfab.com/3d-models/birch-tree-0a6ec5aac8164dc1969a8253df782fe3) | [Oguzokk](https://sketchfab.com/Oguzokk) | CC BY 4.0 |
+| `birch_grove_5` | [Gt 016 Birch 05](https://sketchfab.com/3d-models/gt-016-birch-05-c80ae9f38332487fb6f96eb87e5d75f8) | [ztrztr3](https://sketchfab.com/ztrztr3) | CC BY 4.0 |
+| `birch_grove_6` | [Gt 016 Birch 06](https://sketchfab.com/3d-models/gt-016-birch-06-004401bcd30e42d2a6c65788d4818ada) | [ztrztr3](https://sketchfab.com/ztrztr3) | CC BY 4.0 |
+| `birch_grove_1` | [Gt 016 Birch 01](https://sketchfab.com/3d-models/gt-016-birch-01-57070f9908c3436fa7af78ee041bd9eb) | [ztrztr3](https://sketchfab.com/ztrztr3) | CC BY 4.0 |
 | `kapok_tree` | [Ceiba Pentandra Tree](https://sketchfab.com/3d-models/ceiba-pentandra-tree-9142b8f06e384f1c9554c9b10da79d2a) | [Valery.Li](https://sketchfab.com/Valery.Li) | CC BY 4.0 |
 | `chinese_banyan` | [Chinese Banyan (Ficus Microcarpa)](https://sketchfab.com/3d-models/chinese-banyan-ficus-microcarpa-2a0dbcdf8f5d48f5ad79987c7a8170ce) | [Valery.Li](https://sketchfab.com/Valery.Li) | CC BY 4.0 |
 | `cabbage_tree_18` | [Realistic HD Cabbage tree (18/50)](https://sketchfab.com/3d-models/realistic-hd-cabbage-tree-1850-3d22d3ed01ad4f589b3bfcbcae294407) | [PlantCatalog](https://sketchfab.com/PlantCatalog) | CC BY 4.0 |

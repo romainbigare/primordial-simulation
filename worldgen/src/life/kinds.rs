@@ -60,6 +60,13 @@ const WET_TREE: [f32; cover::NG] = with(TREE, &[(cover::MOIST, -0.05), (cover::L
 /// Larcher 1987, from memory), so the limit is the tree's, set no lower than the one cold kind the roster has.
 const HARDY_WET_TREE: [f32; cover::NG] = with(WET_TREE, &[(cover::FROST, 243.0)]);
 
+/// The genes of an evergreen big slow cover of mild frost: the tree's (`TREE`) with thicker, long-lived leaves (0.7 m² of
+/// capture area per kg of living cover) and frozen below 261 K: the evergreen broad-leaved trees of warm-temperate
+/// forests, laurels and evergreen oaks, survive −7 to −15 °C (Sakai and Larcher 1987, from memory), between the
+/// temperate trees' −25 to −40 °C and the tender trees' near 0 °C. Evergreen leaves are thick and long-lived (the leaf
+/// economics spectrum, Wright and others 2004).
+const MILD_TREE: [f32; cover::NG] = with(TREE, &[(cover::LEAF, -0.15), (cover::FROST, 261.0)]);
+
 /// The genes of a woody slow cover of dry ground: walls three times its matter, thick leaves (0.5 m² of capture area
 /// per kg of living cover), fully active down to a tenth of what its ground holds for roots (`MOIST` -1: its capacity
 /// per kg the herb's at that need only with a light gene 0.6 higher, so it is slower where the ground is wet), a fifth
@@ -80,7 +87,7 @@ const TALL_FAST: [f32; cover::NG] = with(COVER_GENES, &[(cover::FROST, 271.0), (
 
 /// Starting kinds of cover, in the order the roster places them. A row sets only what the laws read (genes, and where,
 /// when and how much): kinds are initial conditions, never rules.
-pub const KINDS: [Kind; 7] = [
+pub const KINDS: [Kind; 8] = [
     // Small and fast, seeds spread wide, frost-tender as annual weeds (−5 °C); the light-eaters (`COVER_GENES`); big and
     // slow (`TREE`), seeds stay.
     Kind { name: "small fast light-eaters", year: 0, key: 2, genes: with(COVER_GENES, &[(cover::FROST, 268.0), (cover::LIGHT, -4.83), (cover::LEAF, 0.57), (cover::WALLS, -0.3), (cover::SEED, 0.3), (cover::REPAIR, -1.2)]), kg: 0.05, chance: 0.6 },
@@ -93,10 +100,12 @@ pub const KINDS: [Kind; 7] = [
     Kind { name: "tall fast light-eaters", year: 0, key: 12, genes: TALL_FAST, kg: 0.05, chance: 0.6 },
     // The wet ground's tree of cold places (`HARDY_WET_TREE`), placed as the tender one.
     Kind { name: "hardy big light-eaters of wet ground", year: 0, key: 13, genes: HARDY_WET_TREE, kg: 0.3, chance: 0.4 },
+    // The evergreen tree of mild frost (`MILD_TREE`), placed as the tree.
+    Kind { name: "evergreen big light-eaters of mild frost", year: 0, key: 14, genes: MILD_TREE, kg: 0.3, chance: 0.4 },
 ];
 
-/// The roster of `ew run --roster`: the seven rows of `KINDS`, each placed at its `year`.
-pub const ROSTER: [usize; 7] = [0, 1, 2, 3, 4, 5, 6];
+/// The roster of `ew run --roster`: the eight rows of `KINDS`, each placed at its `year`.
+pub const ROSTER: [usize; 8] = [0, 1, 2, 3, 4, 5, 6, 7];
 
 /// The row of the light-eaters in `KINDS`.
 pub const LIGHT_ROW: usize = 1;
