@@ -72,8 +72,8 @@ interface Launched {
  * `launch` sets a wave going at `now` (ms): a straight front from the sea to the coast the core's run-up names, or a ring out
  * from a point, `heightM` m high (no higher than the liquid it rises from holds: the core's `run_up` gives it). `onShore` is
  * called once when it comes ashore (a front: where it breaks; a ring: when it first meets land, where `landAt` says so,
- * else at its end): the caller then begins the flood's course there (flood-course.ts), and the flood look
- * (shaders/flood.wgsl) draws the water that runs up the land as the wave subsides. A ring asks the core once, at
+ * else at its end): the caller then begins the flood's course there (flood-course.ts), and the live layer draws the
+ * water that runs up the land as the wave subsides (flood-live.ts, shaders/moving_flood.wgsl). A ring asks the core once, at
  * launch, for the height its shore holds (`runUp`, `RunUp.heightM`).
  */
 export class WaveRun {
