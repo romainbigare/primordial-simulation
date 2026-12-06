@@ -59,15 +59,23 @@ const MEMBER_REACH = 0.8;
 // The ground a walking animal covers in one cycle of its walk's frames, in body lengths (a walk's stride is about as long
 // as the animal; Alexander 1976).
 const STRIDE = 0.9;
-// The seconds a resting animal keeps one pose (grazing, or standing with its head up), and the share of the time it grazes.
+// The seconds a resting animal keeps one choice of pose (head down, or head up), and the share of its choices that put its
+// head down where its animal grazes.
 const POSE_S = 11.0;
 const GRAZE_SHARE = 0.7;
-// A walker walks (shows its walk's frames) from this pace on (wander.wgsl `WanderWalk.pace`, 0 at a rest to 1 and more).
+// A walker walks (shows its walk's frames) from this pace on (wander.wgsl `WanderWalk.pace`, 0 at a rest to 1 and more), and
+// puts its head down (grazes, drinks) below this pace, in the slow steps of a grazer.
 const WALKS_FROM = 0.35;
-// An animal that does not walk turns about its place by up to this many radians either way, in this many seconds
-// (least and most) for a whole turn, by its own draw.
-const TURN_MOST = 1.6;
-const TURN_S = vec2f(40.0, 90.0);
+const DOWN_BELOW = 0.25;
+// An animal drinks when liquid lies this far ahead of it, in its lengths (its head reaches there), and a drinker drinks in
+// this share of its choices of pose.
+const DRINK_AHEAD = 0.7;
+const DRINK_SHARE = 0.8;
+// An animal that does not walk faces one way for this many seconds (least and most), then turns slowly over `TURN_S` to
+// another way within `TURN_MOST` radians either side of its first, by its own draws.
+const HOLD_S = vec2f(60.0, 180.0);
+const TURN_S = 4.0;
+const TURN_MOST = 0.9;
 // An animal's home is tried this many times in its site cell, and a herd's with no dry home is not there.
 const HOME_TRIES = 3;
 // A herd's site lies this far from its site cell's middle at most, in site cells, and a herd drifts this far from it.
@@ -392,19 +400,40 @@ fn member_walk(m: Member) -> WanderWalk { return wander_walk(m.seed, herds.time.
 struct Gait { pace: f32, steps: f32, heading: vec2f }
 fn gait_of(walk: WanderWalk) -> Gait { return Gait(walk.pace, walk.steps, walk.heading); }
 
-// The cell of member `m` as it goes by `gait`: a walker walks as its pace says and heads where it goes; one that does not
-// walk turns about slowly, as its own draws say, and grazes or stands.
-fn member_cell(m: Member, gait: Gait) -> Cell {
-  let grazing = animal_graze(m.ent) && fract(herds.time.z / POSE_S + unit(m.seed, 12)) < GRAZE_SHARE;
-  var pose = select(0, 1, grazing);
-  var heading = gait.heading;
-  if (m.walker) {
-    if (gait.pace >= WALKS_FROM) { pose = select(1, 2, animal_graze(m.ent)) + i32(floor(fract(gait.steps) * f32(animal_walk(m.ent)))) % animal_walk(m.ent); }
-  } else {
-    let turn = TURN_MOST * sin(WANDER_TAU * (herds.time.z / mix(TURN_S.x, TURN_S.y, unit(m.seed, 13)) + unit(m.seed, 14))) + WANDER_TAU * unit(m.seed, 15);
-    heading = vec2f(sin(turn), -cos(turn));
-  }
-  return cell_of(m.ent, pose, heading);
+// The way a member that does not walk faces at `seconds`: it holds one way, then turns slowly to another not far from the
+// first (`HOLD_S`, `TURN_S`, `TURN_MOST`), so it stands about as an animal does, never swinging to and fro.
+fn calm_heading(seed: vec2i, seconds: f32) -> vec2f {
+  let hold = mix(HOLD_S.x, HOLD_S.y, unit(seed, 13));
+  let clock = seconds / hold + unit(seed, 14);
+  let k = i32(floor(clock));
+  let first = WANDER_TAU * unit(seed, 15);
+  let before = first + TURN_MOST * (2.0 * unit(vec2i(seed.x, seed.y + 977 * (k - 1)), 15) - 1.0);
+  let now = first + TURN_MOST * (2.0 * unit(vec2i(seed.x, seed.y + 977 * k), 15) - 1.0);
+  let turn = mix(before, now, smoothstep(0.0, TURN_S, fract(clock) * hold));
+  return vec2f(sin(turn), -cos(turn));
+}
+
+// The pose of animal `ent` on its walk at `steps` strides: the frame of its walk the strides are at.
+fn walk_pose(ent: i32, steps: f32) -> i32 { return animal_walk0(ent) + i32(floor(fract(steps) * f32(animal_walk(ent)))) % animal_walk(ent); }
+
+// The pose of member `m` that is not on its way, at `at` (m, in the frame of `tile_at`) facing `heading`, moving at `pace`: where
+// liquid lies ahead of it and its animal puts its head down, it drinks; else it grazes (head down) or stands (head up) by its own
+// draws in each `POSE_S`.
+fn rest_pose(m: Member, pace: f32, at: vec2f, heading: vec2f) -> i32 {
+  let down = animal_down(m.ent);
+  if (down < 0 || pace >= DOWN_BELOW) { return 0; }
+  let draw = unit(vec2i(m.seed.x, m.seed.y + 131 * i32(floor(herds.time.z / POSE_S + unit(m.seed, 12)))), 19);
+  let drinks = draw < DRINK_SHARE && dry_of(tile_at(at + heading * DRINK_AHEAD * m.len)) < 0.5;
+  return select(0, down, drinks || (animal_grazes(m.ent) && draw < GRAZE_SHARE));
+}
+
+// The cell of member `m` standing at `at` (m, in the frame of `tile_at`) as it goes by `gait`: a walker on its way shows its walk as
+// its pace says and heads where it goes; any other rests (`rest_pose`), a walker facing where it goes, one that does not walk facing
+// as it holds (`calm_heading`).
+fn member_cell(m: Member, gait: Gait, at: vec2f) -> Cell {
+  if (m.walker && gait.pace >= WALKS_FROM) { return cell_of(m.ent, walk_pose(m.ent, gait.steps), gait.heading); }
+  let heading = select(calm_heading(m.seed, herds.time.z), gait.heading, m.walker);
+  return cell_of(m.ent, rest_pose(m, select(0.0, gait.pace, m.walker), at, heading), heading);
 }
 
 // The animal a member of the herd is, in the pixel's light: it stands in the ground's light there, not in liquid.
@@ -444,9 +473,10 @@ fn herd_seen(place: HerdPlace, c: vec2i, d: vec2i, loc: vec2f, p: vec2f, e: f32)
     let at = centre + m.own + select(vec2f(0.0), wander.at, m.walker);
     let q = loc - at;
     if (dot(q, q) > SHADOW_REACH * SHADOW_REACH * m.len * m.len) { continue; }
-    let seen = animal_seen(q, m.len, e, m.ent, member_cell(m, gait_of(wander)));
+    let on = vec2f(c - d) * sp + at;
+    let seen = animal_seen(q, m.len, e, m.ent, member_cell(m, gait_of(wander), on));
     if (seen.a <= 0.0 && seen.shade <= 0.0) { continue; }
-    hit_keep(member_hit(p.y - q.y, seen, tile_at(vec2f(c - d) * sp + at), alive, single));
+    hit_keep(member_hit(p.y - q.y, seen, tile_at(on), alive, single));
   }
 }
 

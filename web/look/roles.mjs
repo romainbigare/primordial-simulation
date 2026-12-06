@@ -11,8 +11,8 @@ const PATCHES = [
     '  if (n >= kills.head.x) { var scene = kill_scene(i, n - kills.head.x); scene.role = 1.0 + f32((n - kills.head.x) % 2u); return scene; }'],
   ['walkers.wgsl', '  hits[0] = AnimalHit(v.foot.y, seen.rgb,',
     `  hits[0] = AnimalHit(v.foot.y, select(select(seen.rgb, ${PREY}, v.role > 0.5), ${HUNTER}, v.role > 1.5),`],
-  ['lib/herd_marks.wgsl', '    let seen = animal_seen(q, m.len, e, m.ent, member_cell(m, gait_of(wander)));',
-    `    var seen = animal_seen(q, m.len, e, m.ent, member_cell(m, gait_of(wander)));\n    if (prey_killed(h.s, rank)) { seen.rgb = ${PREY}; } else if (hunt >= 0 && hunt < i32(kills.head.y)) { seen.rgb = ${HUNTER}; }`],
+  ['lib/herd_marks.wgsl', '    let seen = animal_seen(q, m.len, e, m.ent, member_cell(m, gait_of(wander), on));',
+    `    var seen = animal_seen(q, m.len, e, m.ent, member_cell(m, gait_of(wander), on));\n    if (prey_killed(h.s, rank)) { seen.rgb = ${PREY}; } else if (hunt >= 0 && hunt < i32(kills.head.y)) { seen.rgb = ${HUNTER}; }`],
 ];
 
 /** The programs of the roles build, as the JSON web/shade writes (for `page.site`). */

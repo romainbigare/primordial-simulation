@@ -87,8 +87,9 @@ fn walking_quad(i: u32, foot: vec2f, len: f32, cell: vec3f, ground: Tiled, singl
   let steps = unit(m.seed, 18) + along.x * length(stands - edge) / (STRIDE * m.len);
   var gait = gait_of(wander);
   if (along.y >= WALKS_FROM) { gait = Gait(along.y, steps, heading); }
-  let cell = member_cell(m, gait);
-  let ground = tile_at(vec2f(c) * sp + where_);
+  let ground_at = vec2f(c) * sp + where_;
+  let cell = member_cell(m, gait, ground_at);
+  let ground = tile_at(ground_at);
   let foot = vec2f(c - herds.whole.xy) * sp - herds.corner.xy + where_;
   return walking_quad(i, foot, m.len, vec3f(f32(m.ent), f32(cell.k), select(0.0, 1.0, cell.mirror)), ground, single);
 }
@@ -120,14 +121,15 @@ fn placed_of(sq: vec2i, slot: i32, rank: i32, young: bool) -> Placed {
 // baked stands, turned the way it goes), else `rest`.
 fn scene_cell(m: Member, pace: f32, steps: f32, heading: vec2f, rest: Cell) -> Cell {
   if (pace < WALKS_FROM) { return rest; }
-  var pose = 0;
-  if (m.walker) { pose = select(1, 2, animal_graze(m.ent)) + i32(floor(fract(steps) * f32(animal_walk(m.ent)))) % animal_walk(m.ent); }
-  return cell_of(m.ent, pose, heading);
+  return cell_of(m.ent, select(0, walk_pose(m.ent, steps), m.walker), heading);
 }
+
+// The place `foot` (m down the draw) in the frame of `tile_at`.
+fn world_of(foot: vec2f) -> vec2f { return vec2f(herds.whole.xy) * (herds.map.x / herds.map.y) + herds.corner.xy + foot; }
 
 // A scene's animal at `foot` (m down the draw), in cell `cell`.
 fn scene_quad(i: u32, foot: vec2f, p: Placed, cell: Cell) -> Walking {
-  let ground = tile_at(vec2f(herds.whole.xy) * (herds.map.x / herds.map.y) + herds.corner.xy + foot);
+  let ground = tile_at(world_of(foot));
   return walking_quad(i, foot, p.m.len, vec3f(f32(p.m.ent), f32(cell.k), select(0.0, 1.0, cell.mirror)), ground, p.single);
 }
 
@@ -135,7 +137,7 @@ fn scene_quad(i: u32, foot: vec2f, p: Placed, cell: Cell) -> Walking {
 // has them until the scene's moments (`kill_times`); then, along the way the prey runs (a direction of its own draw):
 //  - the hunter walks in from `KILL_START_LENGTHS` of its lengths behind the prey (on the side the prey runs from) to `KILL_CLOSE` of its lengths behind it;
 //  - the prey runs `KILL_RUN_LENGTHS` of its lengths away, the hunter at its heels, and is taken (it is drawn no more);
-//  - the hunter stands where the prey fell, eating (the grazing pose where its animal has one, else standing), until the gap ends.
+//  - the hunter stands where the prey fell, eating (the pose its animal puts its head down in, else standing), until the gap ends.
 // The prey stands as the per-pixel draw has it until it runs; the hunter stands `KILL_START_LENGTHS` behind it from the start of the
 // gap. What begins and ends each way is eased as a walker's is (`walk_along`). At the next frame the normal fade takes the hunter to its place.
 const KILL_RUN_LENGTHS = 5.0;
@@ -163,10 +165,10 @@ fn kill_scene(i: u32, n: u32) -> Walking {
     if (u <= t.run || u >= t.taken) { return walking_none(); }
     let along = walk_along((u - t.run) / (t.taken - t.run));
     let steps = unit(prey.m.seed, 18) + along.x * length(flight - prey.live) / (STRIDE * prey.m.len);
-    let cell = scene_cell(prey.m, along.y, steps, away, member_cell(prey.m, gait_of(prey.wander)));
+    let cell = scene_cell(prey.m, along.y, steps, away, member_cell(prey.m, gait_of(prey.wander), world_of(prey.live)));
     return scene_quad(i, mix(prey.live, flight, along.x), prey, cell);
   }
-  let rest = member_cell(hunter.m, gait_of(hunter.wander));
+  let rest = member_cell(hunter.m, gait_of(hunter.wander), world_of(hunter.live));
   var foot: vec2f;
   var pace = 1.0;
   var steps = unit(hunter.m.seed, 18);
@@ -194,7 +196,7 @@ fn kill_scene(i: u32, n: u32) -> Walking {
   } else {
     // It stays where the prey fell, eating.
     foot = flight - away * KILL_CONTACT * lh;
-    cell = cell_of(hunter.m.ent, select(0, 1, animal_graze(hunter.m.ent)), away);
+    cell = cell_of(hunter.m.ent, max(animal_down(hunter.m.ent), 0), away);
   }
   return scene_quad(i, foot, hunter, cell);
 }
