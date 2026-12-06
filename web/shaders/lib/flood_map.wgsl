@@ -43,6 +43,9 @@ const SILT_M = 90.0; const SILT_STEP = 0.29; const SILT_GAIN = 0.8; const SILT_R
 const LINE_SIZE_M = vec2f(170.0, 26.0);
 // The lines fade out between these pixel sizes, m: from farther their thin foam and sticks would be hairs.
 const LINES_E = vec2f(0.3, 2.5);
+// A shallow pool the flood leaves is turbid green-brown water: its depth, m, over which it grows from a film to a pool and
+// fades back into the sheet's own water, its colour (linear light), and how much of its light is the sky's mirror.
+const POOL_M = vec4f(0.01, 0.05, 0.12, 0.3); const POOL_RGB = vec3f(0.07, 0.065, 0.03); const POOL_SKY = 0.5;
 
 
 // The silt's clouds at `at` m, seen at `e` m a pixel: how light the water is from them, -1..1 (the sizes that show, each
@@ -136,6 +139,7 @@ fn flood_over_water(water: vec3f, bed: vec3f, p: Spot) -> vec3f {
   let body = mix(FLOOD_BODY, FLOOD_BODY_DEEP, (1.0 - FLOOD_FAR_LIGHT * far) * ease(FLOOD_DEEP_M.x, FLOOD_DEEP_M.y, p.depth * turbid))
     * mix(vec3f(0.96, 0.99, 1.03), vec3f(1.05, 1.0, 0.92), 0.5 + 0.5 * silt.murk) * (0.75 + 0.35 * sky) * (1.0 - 0.15 * slick)
     * (1.0 + 0.16 * silt.murk + 0.3 * silt.light) * (1.0 - FLOOD_FACES + FLOOD_FACES * facing);
+  let pool = ease(POOL_M.x, POOL_M.y, p.depth) * (1.0 - ease(POOL_M.z, POOL_M.w, p.depth));
   let seen = mix(bed, BEACH_SAND * BED_TONE, 0.12);
   var rgb = seen * sight * (1.0 - FLOOD_FACES + FLOOD_FACES * facing) + body * (1.0 - sight) + mirror * ease(0.0, 0.06, p.depth);
   // Foam and rafts along the lines of the current's convergence, each way's by its share.
@@ -150,6 +154,7 @@ fn flood_over_water(water: vec3f, bed: vec3f, p: Spot) -> vec3f {
   let foam = gathered.x * mix(1.0, lace, shows_at(0.45, p.e)) * lines;
   let sticks = dot(surge_at(p.at, DEBRIS_M, 2, p.e, mat2x2f(1.0, 0.0, 0.0, 1.0)).rgb, vec3f(1.0 / 3.0));
   let raft = gathered.y * (0.35 + 0.65 * ease(0.15, 0.25, sticks)) * lines;
+  rgb = mix(rgb, POOL_RGB * (0.7 + 0.3 * sky) + POOL_SKY * mirror, pool * (1.0 - 0.5 * ease(0.0, 0.5, sticks)));
   rgb = mix(rgb, FLOOD_FOAM_RGB * (0.55 + 0.2 * sky), 0.3 * foam);
   rgb = mix(rgb, FLOOD_WOOD_RGB * (0.5 + 3.0 * sticks), 0.85 * raft);
   // (Over its last centimetres the water is the lake's film over the ground: `water`.)
