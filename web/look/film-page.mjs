@@ -72,22 +72,32 @@ export function whole() {
 
 /** What the page and the core hold now: the flood the core's frame carries (`live.flood`: wasm/src/lib.rs `flood`) as the
  * samples it flooded, the deepest it stood, m, the samples its water still stands on, their mean depth, m, and the volume
- * standing, m³, their area, km², and the channels it swells; what the waves and the storm show (god.ts `wave`,
+ * standing, m³, their area, km², the channels it swells, and the samples of the open liquid its backwash ran into, the
+ * liquid it brought there, m³, and how far the farthest of them lies from the land it flooded, m; what the waves and the storm show (god.ts `wave`,
  * `stormSpec`); and the events since the last call. */
 export function summary() {
   const e = window.__ew, god = e.god, b = e.live.flood, v = new DataView(b.buffer, b.byteOffset, b.byteLength), perSample = 16;
   const s = e.land.samples, per = s.across / e.land.tiles.map.w, side = e.world.meta.cell_m / per;
   const n = b.length >= 4 ? v.getUint32(0, true) : 0;
   let deepest = 0, sum = 0, wet = 0;
+  const land = [];
   for (let i = 0; i < n; i++) {
     const at = 4 + perSample * i, stands = v.getFloat32(at + 4, true);
+    land.push(v.getUint32(at, true));
     deepest = Math.max(deepest, v.getFloat32(at + 8, true));
     if (stands > 0) { wet++; sum += stands; }
   }
   const swollen = b.length >= 8 + perSample * n ? v.getUint32(4 + perSample * n, true) : 0;
+  const siltAt = 8 + perSample * n + 12 * swollen, silt = b.length >= siltAt + 4 ? v.getUint32(siltAt, true) : 0;
+  let out_m3 = 0, farthest = 0;
+  for (let i = 0; i < silt; i++) {
+    const k = v.getUint32(siltAt + 4 + 8 * i, true), x = k % s.across, y = Math.floor(k / s.across);
+    out_m3 += v.getFloat32(siltAt + 8 + 8 * i, true);
+    farthest = Math.max(farthest, Math.min(...land.map(j => Math.hypot(j % s.across - x, Math.floor(j / s.across) - y))));
+  }
   const events = window.__film.events.splice(0), w = god.wave?.waves ?? [], q = god.stormSpec;
   return {
-    flood: { samples: n, deepest_m: +deepest.toFixed(2), standing: wet, mean_m: wet ? +(sum / wet).toFixed(3) : 0, standing_m3: Math.round(sum * side * side), area_km2: +(n * side * side / 1e6).toFixed(2), swollen_channels: swollen },
+    flood: { samples: n, deepest_m: +deepest.toFixed(2), standing: wet, mean_m: wet ? +(sum / wet).toFixed(3) : 0, standing_m3: Math.round(sum * side * side), area_km2: +(n * side * side / 1e6).toFixed(2), swollen_channels: swollen, silt_samples: silt, silt_m3: Math.round(out_m3), silt_farthest_m: silt && land.length ? Math.round(farthest * side) : 0 },
     waves: w.map(x => ({ age_s: +x.age.toFixed(2), radius_m: Math.round(x.radiusM), start_m: Math.round(x.startM) })),
     course: { active: e.course.active(), running: e.course.running() },
     storm: q ? { grow: +q.grow.toFixed(2), rain: +q.rain.toFixed(2), decay: +q.decay.toFixed(2) } : null,

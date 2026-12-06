@@ -91,7 +91,11 @@ impl World {
         let stands = c.samples().map(|p| (p.k, (p.end - p.start) * p.area)).filter(|v| v.1 != 0.0).collect();
         // (What ran back into a body a surge rose from is its own liquid: none of it is laid. Of two surges from two
         // bodies, what one's liquid ran into the other's body is laid in neither: the liquid is the open liquid's.)
-        let offshore = c.offshore().into_iter().map(|(k, m3)| (k, if c.bodies.contains(&s.pond[k]) { 0.0 } else { m3 })).collect();
+        let reached = c.offshore();
+        let mut silt: BTreeMap<u32, f32> = std::mem::take(&mut self.counts.silt).into_iter().collect();
+        reached.iter().for_each(|&(k, m3)| *silt.entry(k as u32).or_default() += m3 as f32);
+        self.counts.silt = silt.into_iter().collect();
+        let offshore = reached.into_iter().map(|(k, m3)| (k, if c.bodies.contains(&s.pond[k]) { 0.0 } else { m3 })).collect();
         let left = Left { stands, put: c.put.clone(), offshore, bodies: c.bodies.clone() };
         self.catch_takers(&c);
         self.flood(liquid, &flooded, left);

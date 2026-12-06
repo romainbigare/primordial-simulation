@@ -10,7 +10,7 @@ import { Wet, seaSquares } from './earth';
 import { half, unhalf } from './canopy';
 import { groundDetail } from './detail';
 import { DAY_S, between } from './between';
-import { FLOOD_SAMPLE_BYTES, floodSamples, standingOf } from './flood-state';
+import { FLOOD_SAMPLE_BYTES, SWOLLEN_BYTES, floodSamples, floodSilt, standingOf } from './flood-state';
 import type { CourseFrame } from './flood-course';
 
 /** The numbers of the laws inside a cell as the core sends them (wasm/src/lib.rs `meta`, `Physics`), the discharge
@@ -52,10 +52,6 @@ const LAND_VEC4S = 9;
  * ice is drawn on the mean. A square is open sea where it is the sea's and its ground lies `OPEN_SEA_M` under its
  * surface on the mean: a coast's squares hold land, whose ice is its snow. */
 const SEA_BLUR = 1.5, SEA_REACH = 4, OPEN_SEA_M = 20;
-/** A flood's silt mixes into the clear water beside it over a few samples: the flood's texture holds, for each sample, the
- * share of a Gaussian of `SILT_BLUR` samples (out to `SILT_REACH`) that lies on flooded samples, the reach of its silt
- * (lib/rock.wgsl `flood_at`, lib/live_map.wgsl `silt_share`). */
-const SILT_BLUR = 4, SILT_REACH = 11;
 /** The surface of water moves with the real time (lib/motion.wgsl, lib/running.wgsl) as far as a pixel can take: a body of
  * standing liquid's gust lanes (water.wgsl `GUST_LANE_M`, 450 m wide) show from 6 pixels wide (`SWAY_PX`), so to `WATER_SHOWS_E`
  * m a pixel; a channel's rolls (running.wgsl `ROLL_LONGEST_M`) to the same on water at least `WATER_PX` pixels wide. */
@@ -270,7 +266,7 @@ export class Land {
     let at = 4 + FLOOD_SAMPLE_BYTES * view.getUint32(0, true);
     if (at + 4 > b.byteLength) return;
     const swollen = view.getUint32(at, true); at += 4;
-    for (let i = 0; i < swollen && at + 12 <= b.byteLength; i++, at += 12) {
+    for (let i = 0; i < swollen && at + SWOLLEN_BYTES <= b.byteLength; i++, at += SWOLLEN_BYTES) {
       const k = view.getUint32(at, true), width = view.getFloat32(at + 4, true);
       if (k >= n || !(width > 0)) continue;
       // (The bed is the channel law at `flood` times the flow: that flow's width is the swollen channel's.)
@@ -281,16 +277,13 @@ export class Land {
 
   /** The flood's texture, a texel a sample, of the latest frame, then under it the frame before (`turnDue`: the latest as
    * it was; else the frame before as it stood): the depth its liquid stands over the sample's ground, m, the debris it laid
-   * there, kg/m², the reach of its silt (`siltReach`) and its mark (1 where it stood, `FloodSample.deepest`; lib/rock.wgsl
-   * `flood_at`). */
+   * there, kg/m², 1 where its backwash carried silt out into the open liquid (`floodSilt`) and 1 where it stood (its mark,
+   * `FloodSample.deepest`; lib/rock.wgsl `flood_at`). */
   private floodOf(): Uint16Array {
     const s = this.samples, n = s.across * s.down, out = new Uint16Array(8 * n), was = this.floodData, flood = floodSamples(this.flood);
     if (was?.length === out.length) out.set(was.subarray(this.turnDue ? 0 : 4 * n, this.turnDue ? 4 * n : 8 * n), 4 * n);
-    if (flood.length) {
-      for (const f of flood.filter(f => f.k < n)) { out[4 * f.k] = half(f.stands); out[4 * f.k + 1] = half(f.wrack); out[4 * f.k + 3] = half(f.deepest > 0 ? 1 : 0); }
-      const reach = siltReach(out, s.across, s.down);
-      for (let k = 0; k < n; k++) out[4 * k + 2] = half(reach[k]);
-    }
+    for (const f of flood.filter(f => f.k < n)) { out[4 * f.k] = half(f.stands); out[4 * f.k + 1] = half(f.wrack); out[4 * f.k + 3] = half(f.deepest > 0 ? 1 : 0); }
+    for (const k of floodSilt(this.flood).filter(k => k < n)) out[4 * k + 2] = half(1);
     if (was?.length !== out.length) out.copyWithin(4 * n, 0, 4 * n);
     return out;
   }
@@ -587,25 +580,6 @@ function forBox(box: Box | null, across: number, f: (k: number) => void): void {
   if (!box) return;
   const [x0, y0, w, h] = box;
   for (let y = y0; y < y0 + h; y++) for (let k = y * across + x0; k < y * across + x0 + w; k++) f(k);
-}
-
-/** The share of a Gaussian of `SILT_BLUR` samples (out to `SILT_REACH`) about each of `w` x `h` samples that lies on samples
- * where the flood stands (the first number of `flood`'s texels, a depth, m). */
-function siltReach(flood: Uint16Array, w: number, h: number): Float32Array {
-  const k = Array.from({ length: 2 * SILT_REACH + 1 }, (_, d) => Math.exp(-0.5 * ((d - SILT_REACH) / SILT_BLUR) ** 2));
-  const norm = k.reduce((a, b) => a + b, 0);
-  const rows = new Float32Array(w * h), out = new Float32Array(w * h);
-  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
-    let sum = 0;
-    for (let d = -SILT_REACH; d <= SILT_REACH; d++) { const xx = x + d; if (xx >= 0 && xx < w && unhalf(flood[4 * (y * w + xx)]) > 0) sum += k[d + SILT_REACH]; }
-    rows[y * w + x] = sum / norm;
-  }
-  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
-    let sum = 0;
-    for (let d = -SILT_REACH; d <= SILT_REACH; d++) { const yy = y + d; if (yy >= 0 && yy < h) sum += k[d + SILT_REACH] * rows[yy * w + x]; }
-    out[y * w + x] = sum / norm;
-  }
-  return out;
 }
 
 /** The open sea squares' ground temperature and ice (the first plane's second and fourth numbers) of the table `data`, `w`

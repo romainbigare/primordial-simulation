@@ -154,7 +154,8 @@ build show one flood.
 `+N months`), its file, how long it shows in the animation (`dt`), the numbers of `numbers.json` (`blue` is the water's share of the
 picture) and what the page and the core hold then: `flood` (what the core's frame carries, wasm `flood`: the flooded samples,
 the deepest the flood stood m, the samples its water still stands on, their mean depth m and the volume standing m³, the
-area flooded km2, the channels it swells), `waves` (age s, radius m and start m of each wave shown), `course` (whether a
+area flooded km2, the channels it swells, the samples of the open liquid its backwash ran into, the liquid it brought
+there m³ and how far the farthest lies from the land flooded, m), `waves` (age s, radius m and start m of each wave shown), `course` (whether a
 flood's course is under way, and whether it still runs), `storm` (its growth, rain and decay, 0..1) and `events` since the last picture: `run_up` (the core's answer: whether the wave comes
 ashore, its height m, the samples it floods, their deepest m), `paint` (what the tool asked of the core), `painted` and `settled`
 (its answers: the cells the flood stands over and the deepest m). Two films of two builds are compared by these numbers and by

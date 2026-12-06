@@ -50,6 +50,28 @@ export function floodSamples(b: Uint8Array): FloodSample[] {
   return out;
 }
 
+/** Bytes a swollen channel takes (wasm/src/lib.rs `flood`, its second list): the sample (u32), its width and depth (f32). */
+export const SWOLLEN_BYTES = 12;
+/** Bytes a sample of the silt carried out takes (wasm/src/lib.rs `flood`, its third list): the sample (u32), the liquid
+ * the backwash brought there (f32, m³). */
+const SILT_BYTES = 8;
+
+/** The samples of the open liquid the floods' backwash ran into, `b` (wasm/src/lib.rs `flood`, its third list): where
+ * the silt they carried out is. */
+export function floodSilt(b: Uint8Array): number[] {
+  if (b.byteLength < 4) return [];
+  const v = new DataView(b.buffer, b.byteOffset, b.byteLength);
+  let at = 4 + FLOOD_SAMPLE_BYTES * v.getUint32(0, true);
+  if (at + 4 > b.byteLength) return [];
+  at += 4 + SWOLLEN_BYTES * v.getUint32(at, true);
+  if (at + 4 > b.byteLength) return [];
+  const out: number[] = [];
+  for (let i = 0, n = v.getUint32(at, true), p = at + 4; i < n && p + SILT_BYTES <= b.byteLength; i++, p += SILT_BYTES) {
+    if (v.getFloat32(p + 4, true) > 0) out.push(v.getUint32(p, true));
+  }
+  return out;
+}
+
 /** The water the floods left standing (`flood`) as a still frame over the box of the samples it stands on, on a map
  * `across` samples wide: of each its depth, no current, and come long ago (arrival −∞), as a course's last frame holds
  * it, so the live layer draws it by the same path; null where none stands. */

@@ -399,7 +399,7 @@ pub extern "C" fn plumes() -> *const u8 {
 }
 
 /// The flood the surges and deluges left on the land since their sheet last ran off, for the page to draw it
-/// (`Act::Surge`, `Act::Rain`: one flood path, `edit::flood`; little-endian, two lists, each after its length as a u32):
+/// (`Act::Surge`, `Act::Rain`: one flood path, `edit::flood`; little-endian, three lists, each after its length as a u32):
 /// 1. Each land sample a flood stood over (`Counters::flood`; never one under the open liquid or a pond: those are no
 ///    flood), by the samples' order: the sample (u32), then how deep its liquid stands over the sample's ground (f32,
 ///    m: as its course ended, the water its course left standing in the low ground and the hollows; falling as the sheet
@@ -410,15 +410,18 @@ pub extern "C" fn plumes() -> *const u8 {
 ///    width and depth (f32, m; `Physics::channel` of the year's discharge and the flood's: right after a deluge its
 ///    storm's peak, falling back to the draining sheet's within days), wider and deeper than the channel the page
 ///    draws from `discharge`. The mud its liquid carries is `discharge`'s load (g/m³).
+/// 3. Each sample of the open liquid a flood's backwash ran into since the last month's pass (`Counters::silt`), by the
+///    samples' order: the sample (u32), then the liquid it brought there (f32, m³): where the silt it carried out is.
 ///
-/// Both are empty where no sheet stands and no storm runs.
+/// All are empty where no sheet stands, no storm runs and no silt is out.
 #[no_mangle]
 pub extern "C" fn flood() -> *const u8 {
     let bytes = with(|l| {
         let w = &l.world;
         let reached = &w.counts.flood;
         let swollen = pcore::flow::flood_channels(w);
-        let mut b = Vec::with_capacity(8 + 16 * reached.len() + 12 * swollen.len());
+        let silt = &w.counts.silt;
+        let mut b = Vec::with_capacity(12 + 16 * reached.len() + 12 * swollen.len() + 8 * silt.len());
         b.extend((reached.len() as u32).to_le_bytes());
         for &(k, [end, deepest, wrack]) in reached {
             b.extend(k.to_le_bytes().into_iter().chain(end.to_le_bytes()).chain(deepest.to_le_bytes()).chain(wrack.to_le_bytes()));
@@ -426,6 +429,10 @@ pub extern "C" fn flood() -> *const u8 {
         b.extend((swollen.len() as u32).to_le_bytes());
         for (k, c) in swollen {
             b.extend(k.to_le_bytes().into_iter().chain((c.width as f32).to_le_bytes()).chain((c.depth as f32).to_le_bytes()));
+        }
+        b.extend((silt.len() as u32).to_le_bytes());
+        for &(k, m3) in silt {
+            b.extend(k.to_le_bytes().into_iter().chain(m3.to_le_bytes()));
         }
         b
     });

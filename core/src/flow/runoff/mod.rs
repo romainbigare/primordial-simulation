@@ -154,6 +154,8 @@ pub(super) fn surface(w: &mut World, s: &mut Scratch, (liq, tmin): (&[usize], f6
         w.counts.flood.iter_mut().for_each(|f| f.1[0] = 0.0);
     }
     w.counts.flood.retain(|f| f.1[0] > 0.0 || f.1[2] >= WRACK_LEAST_KG);
+    // (The silt a flood carried out into the open liquid has settled.)
+    w.counts.silt = Vec::new();
     // (A storm's flash flood that fell under a channel's swell is over.)
     let storm: Vec<(u32, f32)> = std::mem::take(&mut w.counts.storm);
     w.counts.storm = storm.into_iter().filter(|&(_, peak)| super::storm_now(w, peak) >= super::FLOOD_LEAST_M3S).collect();
