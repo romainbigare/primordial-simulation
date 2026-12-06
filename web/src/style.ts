@@ -6,6 +6,7 @@
 // (`seenFar`). Colours are worked in OKLab (Ottosson 2020), whose distances follow the eye's, and handed on as
 // reflectances in linear light.
 import { clamp, smooth } from './earth';
+import { formOf, PALM } from './form';
 
 export type Rgb = [number, number, number];
 /** The numbers of a kind its look reads (`Kind::row`): its capture area per kg, log10 m²/kg; its walls' share; its
@@ -164,11 +165,15 @@ export function standsOf(height: number, walls: number): number {
   return 1 - softShare(grownWalls(walls)) * (1 - smooth(SOFT_STANDS_M[0], SOFT_STANDS_M[1], height));
 }
 
-/** The share of kind `k` that is a soft standing plant (a palm, a tree fern, a giant herb: of the tree design,
- * `softShare` of its grown plants' walls, as its sprites are picked): such plants keep their leaves and their colour all
- * year (the owner's rule). */
+/** The share of kind `k` that stands as an evergreen plant: of the tree design, the soft plants (a palm, a tree fern, a
+ * giant herb: `softShare` of its grown plants' walls, as its sprites are picked) and, of the rest, the woody trees of a
+ * palm crown (form.ts `formOf`, as surely as it leads: models.wgsl `model_set`). Such plants keep their leaves and their
+ * colour all year (the owner's rule). A dry kind's tree at water drawn as a palm (an oasis) takes its kind's look: the look
+ * is of a kind, not of a plant. */
 function softOf(k: Leafy): number {
-  return k.design === DESIGN.tree ? softShare(k.walls) : 0;
+  if (k.design !== DESIGN.tree) return 0;
+  const soft = softShare(k.walls), form = formOf(k);
+  return soft + (1 - soft) * (form.form === PALM ? form.sure : 0);
 }
 
 /** The share of a grown plant's dry mass that is walls, of a kind whose walls gene is `walls` (log10 kg of walls per kg
@@ -204,7 +209,7 @@ function turned(g: Rgb, s: number, reach: number, falling: number): Rgb {
 }
 
 /** How much kind `k` sheds its leaves in the cold or the drought, 0..1: as thin as its leaves are; herbs not (they
- * die back, `kindLook`), nor soft standing plants (`softOf`). */
+ * die back, `kindLook`), nor evergreen standing plants (`softOf`). */
 function shedOf(k: Leafy): number {
   return k.design === DESIGN.herb ? 0 : smooth(SHED_LEAF[0], SHED_LEAF[1], k.leaf) * (1 - softOf(k));
 }
@@ -212,8 +217,8 @@ function shedOf(k: Leafy): number {
 /** The look of kind `k` whose physical leaf reflects `phys` (linear), while the ground cools by `falling` (`cooling`):
  * its stage in the cold's turn (a shedding kind as its ground nears its frost gene; any kind on frozen ground or by its
  * frozen share) and in the drought's (dormant on unfrozen ground). Only a kind of thin leaves turns and sheds (`shedOf`;
- * a herb dies back to straw); one of thick leaves keeps them, darker in the cold and duller in the drought; a soft
- * standing plant keeps its leaves and its colour all year (`softOf`). */
+ * a herb dies back to straw); one of thick leaves keeps them, darker in the cold and duller in the drought; an evergreen
+ * standing plant (soft, or of a palm crown) keeps its leaves and its colour all year (`softOf`). */
 export function kindLook(k: Leafy, phys: Rgb, falling: number): KindLook {
   const g = green(k, phys), frozenGround = smooth(k.melt + FROZEN_GROUND_K, k.melt, k.t);
   const sheds = k.design === DESIGN.herb ? 1 : shedOf(k), seasons = 1 - softOf(k);

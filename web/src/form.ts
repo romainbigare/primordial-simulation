@@ -19,6 +19,9 @@ export interface Shape { leaf: number; frost: number; moist: number; seed: numbe
  * is a palm (an oasis). A kind is never both dry and wet (their middles part). */
 export interface Form { form: number; sure: number; dry: number; wet: number; tender: number }
 
+/** The index of the palm form (`Form.form`). */
+export const PALM = 6;
+
 /** The middle and the span of each gene a form reads: thin leaves (capture area per kg, log10 m²/kg); tender (frost
  * gene, K); wet ground (moisture gene over the middle); dry ground (moisture gene under the middle); seedy (seeds'
  * share). Middles near those of the starting trees (worldgen life kinds), spans their spread after 50 years on the 22
