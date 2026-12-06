@@ -19,6 +19,9 @@ const FROUDE_WHITE = vec2f(0.45, 1.2); const SLACK_SPEED = vec2f(0.15, 2.5);
 // reads as moving at a glance. Its streaks grow `PACE_LONG` of their length for each doubling of the course's pace (a
 // surge at 30 times looks fast by its long streaks, not by flicker), to at most `LONG_MOST` times as long as across.
 const CARRY_GAIN = 3.0; const PACE_LONG = 0.4; const LONG_MOST = 20.0;
+// The real seconds the course's clock wraps at (web/src/between.ts `REAL_WRAP_S`): a phase of the flow map lasts a whole
+// number of times into the carried wrap, so the pattern comes round with no jump.
+const CLOCK_WRAP_S = 4096.0;
 // A phase of the flow map lasts this many cells of a size at the current's speed, within these least and most s of carried time.
 const PHASE_CELLS = 2.0; const PHASE_S = vec2f(1.0, 8.0);
 // The sizes across the current, m, of the fine, mid and coarse groups' two noises (each next one four times larger), how
@@ -66,7 +69,8 @@ struct Level { n: f32, g: vec2f, w: f32 }
 fn level(size: f32, flow: vec2f, dir: vec2f, long: f32, t: f32, e: f32, k: i32) -> Level {
   let w = shows_at(size, e);
   if (w <= 0.0) { return Level(0.0, vec2f(0.0), 0.0); }
-  let period = clamp(PHASE_CELLS * size * long / max(length(flow), 0.05), PHASE_S.x, PHASE_S.y);
+  let wanted = clamp(PHASE_CELLS * size * long / max(length(flow), 0.05), PHASE_S.x, PHASE_S.y);
+  let period = CLOCK_WRAP_S * CARRY_GAIN / max(round(CLOCK_WRAP_S * CARRY_GAIN / wanted), 1.0);
   let a = phase_of(0, t, period);
   let b = phase_of(1, t, period);
   let cells = vec2f(size * long, size);
