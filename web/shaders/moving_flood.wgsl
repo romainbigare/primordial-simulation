@@ -9,9 +9,9 @@
 // samples hold less of the point (after it, the map draws the silt it left: lib/live_map.wgsl `silt_share`). The trees of the slow picture hide it where they stand in front (lib/trees_read.wgsl) and shade it. Colours
 // are the screen's shares, 0..1, premultiplied.
 
-// The silt the flood carries over the map's own liquid covers it this much where the flood's samples hold all of the point,
-// and less as they hold less, down to none at `SILT_HELD.x` of it.
-const SILT_COVER = 0.6; const SILT_HELD = vec2f(0.0, 0.5);
+// The silt the flood carries over the map's own liquid covers it this much where the flood's samples hold all of the point
+// (lib/flood_flow.wgsl `silt_plume`).
+const SILT_COVER = 0.6;
 
 @fragment fn fs(v: Varying) -> @location(0) vec4f {
   pix_origin = course.frame.xy;
@@ -25,9 +25,9 @@ const SILT_COVER = 0.6; const SILT_HELD = vec2f(0.0, 0.5);
   var rgb = vec3f(0.0);
   var a = 0.0;
   if (standing(g) > FILM_M) {
-    let silt = SILT_COVER * ease(SILT_HELD.x, SILT_HELD.y, s.held) * course.look.y;
-    rgb = mix(FLOOD_BODY, FLOOD_BODY_DEEP, 0.5) * silt;
-    a = silt;
+    let plume = silt_plume(at, e, s.flow, s.held, course.size.z, SILT_COVER * course.look.y);
+    rgb = plume.rgb;
+    a = plume.cover;
   } else {
     let over = flood_surface(vec3f(s.level, s.depth, s.reach), at, g.h, length(g.slope), e);
     // (Only where the water stands over the ground is it water: the ground beside it is wet, never a film of foam.)
