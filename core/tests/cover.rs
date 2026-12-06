@@ -21,10 +21,9 @@ const FROST_CELLS: usize = 5;
 const KILLS: f64 = 0.5;
 /// The last years of the frost test's run, over which a cell's winters and its cover are weighed.
 const LAST_YEARS: usize = 10;
-/// The two frost genes of the selection test, K, three steps (15 K) apart: the tender one above the key liquid's melting
-/// point (273 K), so its cover is still active (its ground's liquid liquid) when a winter's ground falls below it and
-/// frost can kill it before dormancy hardens it.
-const FROST_GENES: [f32; 2] = [276.0, 261.0];
+/// The two frost genes of the selection test, K, three steps (15 K) apart: the tender one survives the coldest nights
+/// of the island's warm end and not those of its cold end (`Physics::coldest_night`).
+const FROST_GENES: [f32; 2] = [258.0, 243.0];
 
 /// The row of the big slow kind of cover (a tree), its label.
 const TREE_ROW: usize = 2;
@@ -400,7 +399,7 @@ fn seeds_take_the_slot_in_deficit() {
 /// Frost selects the hardy where it kills the tender (laws.md 3): two variants of the starting cover, of frost genes
 /// `FROST_GENES`, sown on every land cell of an island from the warm latitudes to the cold (`FROST_WORLD_LAT`), compete
 /// for 60 years. In each cell the frost law says each month what share of the tender variant its ground's cold would
-/// kill (`cover::frozen` at the tender gene and the cell's activity, dormancy's hardening included), whatever lives
+/// kill (`cover::frozen` at the tender gene and the month's coldest night), whatever lives
 /// there. Where it kills most of it in some month of the last `LAST_YEARS` years, the hardy variant (the lower gene,
 /// dearer to keep: `c_firm`) holds most of the built cover over those years; where it never kills any of it, the
 /// tender variant does. The scene's premise is asserted: the island holds cells of both.
@@ -422,8 +421,7 @@ fn frost_selects_the_hardy_where_it_kills_the_tender() {
     let mm = parts.mm(&w.chem);
     // The share of the tender variant a month's frost kills in cell `i`, by the frost law alone.
     let kills = |w: &pcore::World, i: usize| {
-        let act = cover::activity(&tender, cover::soak(w, &parts, i, w.g(parts.liquid, i)).1.moist);
-        cover::frozen(&w.cfg.phys, w.chem.subs[parts.liquid].melt, tender[FROST] as f64, (w.t_ground_last(i), act))
+        cover::frozen(&w.cfg.phys, w.chem.subs[parts.liquid].melt, tender[FROST] as f64, w.t_ground_last(i))
     };
     // The share of the built cover of cell `i` whose frost gene lies nearer the hardy variant's (NaN where none stands).
     let middle = (FROST_GENES[0] + FROST_GENES[1]) / 2.0;

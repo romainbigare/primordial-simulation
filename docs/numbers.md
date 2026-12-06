@@ -101,8 +101,11 @@ law of its main burning from there.
 | `soil_m` | 0.03 m | liquid a point's soil holds over the cell's mean per unit of wetness index | TOPMODEL's m, 0.01 to 0.05 m (Beven and Kirkby 1979; Beven 1997, from memory) | anchored |
 | `t_cat` | 290 K | temperature at which upkeep and costs are anchored | a typical surface temperature (`units::T_SURF`); life's tempo follows the Boltzmann factor (Gillooly et al. 2001) | anchored |
 | `frost_k` | 3 K | spread of a cell's microclimate below a lethal limit | tissue freezes within a few K below its point (from memory) | anchored |
-| `harden` | 20 K | how far dormancy lowers the lethal temperature | woody plants harden by 20 to 35 K (Sakai and Larcher 1987, from memory) | anchored |
-| `c_firm` | 20 K | K of frost tolerance below the key liquid's melting point that add the light capacity's upkeep again | none found | tuned, first guess |
+| `harden` | 20 K | how far dormancy lowers a taker's lethal temperature | woody plants harden by 20 to 35 K (Sakai and Larcher 1987, from memory) | anchored |
+| `night_depth` | 21.9 K | depth of a month's coldest night below its mean, at a mean at the key liquid's melting point | the year's lowest temperature from its coldest month's mean, Tmin = 0.006 Tc² + 1.316 Tc − 21.9 °C (BIOME, Prentice and others 1992; it gives no frost where Tc passes about 15 °C, the bound of frost-free vegetation, Box 1981) | anchored |
+| `night_slope` | 0.316 | fall of that depth per K of the mean above the melting point | the same fit | anchored |
+| `night_curve` | 0.006 /K | further fall per K² from the melting point | the same fit | anchored |
+| `c_firm` | 20 K | K of frost tolerance below the key liquid's melting point that add the light capacity's upkeep again | none found: Zhen, Dhakal and Ungerer 2011 measured no fitness cost of acclimating in Arabidopsis (its fruit even rose), so it gives no cost per K | tuned, first guess |
 | `c_basal` | 4.22e4 J/(kg day) | basal upkeep of living tissue | Kleiber's resting rate less resting muscle, at `t_cat` (Kleiber 1947; Elia 1992); plants' maintenance breathing agrees (Penning de Vries 1975) | anchored |
 | `c_leaf` | 2e3 J/(m² day) | upkeep of capture area | run: so the starting plants pay their way; a leaf's own breathing is 20 times more | tuned |
 | `e_life` | 1e9 J/kg | energy a kg of tissue turns over before it is worn out, at `REPAIR` 0 | about 1e6 J per g in a life of resting energy (Rubner 1908, as reviewed by Speakman 2005; a taker's wear counts its rest, a plant's its upkeep); a taker's is times its tissue's share (`c_ecto`) | anchored |
@@ -290,6 +293,7 @@ slow work are left out.
 | `START_SHARE`, `DAMUTH_A`, `DAMUTH_EXP` (`worldgen/src/life/takers.rs`) | 1/3, 4.23, 0.75 | starting takers a cell: a third of log10 D = 4.23 − 0.75 log10 W | Damuth 1981 | anchored |
 | `START_STORE` (`worldgen/src/life/takers.rs`) | 0.1 kg/kg | store a starting taker carries | half the low end of 20 to 40% (from memory) | anchored |
 | `COVER_GENES` and the roster's kinds (`worldgen/src/life/kinds.rs`) | genes | the starting cover's genes | run: the cover covers the land in its first years; the tree from a forest stand (kinds.rs) | tuned |
+| `FROST` of the roster's kinds (`worldgen/src/life/kinds.rs`) | 243 to 272 K | the starting kinds' frost genes | the lowest temperatures real plants of their kinds survive: temperate trees' twigs −25 to −40 °C, the trees of cold wet ground (alders, willows, black spruce) −40 and colder, temperate herbs −10 to −20, evergreen shrubs of dry summers −7 to −15, plants of warm places near 0 (Sakai and Larcher 1987, from memory) | anchored, from memory |
 | `cover::UNIT` | gene units | each cover gene's unit of likeness (a decade for the two dose genes) | none found | tuned, first guess |
 | `cover::RANGE` | gene units | each cover gene's step and range | none found: a step about a twentieth of the range | tuned, first guess |
 | `fauna::RANGE` | gene units | each taker gene's step and range | none found: a hundredth to a twentieth of each range | tuned, first guess |

@@ -65,7 +65,7 @@ fn grown(row: usize, kg: f64, variety: usize) -> (World, usize) {
     w.cfg.variety = variety;
     worldgen::life::soil(&mut w, &worldgen::chemistry0().1.soil);
     let i = dry_lands(&w).into_iter().filter(|&i| w.rain[i] > 0.0).max_by(|&a, &b| w.rain[a].total_cmp(&w.rain[b])).expect("dry land with rain");
-    assert!(pcore::cover::place(&mut w, i, 0, KINDS[row].genes, row as u32, kg));
+    assert!(pcore::cover::place(&mut w, i, 0, testkit::mild_kind(row), row as u32, kg));
     (0..12).for_each(|_| pcore::step(&mut w));
     (w, i)
 }
@@ -131,7 +131,10 @@ fn moist(m: u64) -> f64 {
 fn a_stand_cut_into_slots_keeps_its_seasons_as_the_whole() {
     let (mut w, i) = testkit::start();
     w.cfg.variety = cover::SLOTS;
-    assert!(pcore::cover::place(&mut w, i, 0, KINDS[TREE_ROW].genes, TREE_ROW as u32, 2.0));
+    // The garden never freezes, so its trees are tender: as hardy as the key liquid's melting point, paying for no more.
+    let mut tree = KINDS[TREE_ROW].genes;
+    tree[cover::FROST] = w.chem.subs[cover::Parts::of(&w.chem).expect("cover parts").liquid].melt as f32;
+    assert!(pcore::cover::place(&mut w, i, 0, tree, TREE_ROW as u32, 2.0));
     let p = cover::Parts::of(&w.chem).expect("cover parts");
     let (mm, dt) = (p.mm(&w.chem), w.cfg.calendar().month as f64);
     let mut c = w.life.cover(i).clone();
@@ -186,7 +189,7 @@ fn a_flush_of_seedlings_leaves_the_large_plants_as_they_were() {
     let (w, i) = grown(TREE_ROW, 5.0, cover::SLOTS);
     let (x, tall, plants, sizes) = tallest(&w, i);
     let mut own = w.clone();
-    assert!(pcore::cover::place(&mut own, i, 0, KINDS[TREE_ROW].genes, TREE_ROW as u32, 0.01));
+    assert!(pcore::cover::place(&mut own, i, 0, testkit::mild_kind(TREE_ROW), TREE_ROW as u32, 0.01));
     let (y, now, joined, with) = tallest(&own, i);
     println!("height {tall} m, then {now} m; plants {plants}, then {joined}; groups {sizes:?}, then {with:?}");
     assert!(y == x && joined > 2.0 * plants && with.count[with.large()] == sizes.count[sizes.large()], "the seeds did not join the slot beside its large plants");
@@ -261,7 +264,7 @@ fn per_patch(w: &World, i: usize) -> Vec<f64> {
 #[test]
 fn a_split_that_changes_nothing_changes_nothing() {
     let (mut whole, i) = grown(TREE_ROW, 5.0, 8);
-    assert!(pcore::cover::place(&mut whole, i, 0, KINDS[LIGHT_ROW].genes, LIGHT_ROW as u32, 0.1));
+    assert!(pcore::cover::place(&mut whole, i, 0, testkit::mild_kind(LIGHT_ROW), LIGHT_ROW as u32, 0.1));
     let mut split = whole.clone();
     let n = whole.life.cover(i).patch_count();
     assert!(split.split(i, SPLIT));
@@ -363,11 +366,11 @@ fn a_floods_patch_lies_on_the_lowest_ground() {
     assert!((mine.len() as f64 - 0.3 * g.of.len() as f64).abs() <= 1.0, "{} samples of {}", mine.len(), g.of.len());
 }
 
-/// How far below its ground's temperature of the month before the frost gene of a stand's trees is set for the last
-/// month of a year, K, a die-off: the ground cools by about 3.4 K into that month (seen), so their frost limit stands
-/// about 1.4 K above it, within the spread of their microclimates (`frost_k`, 3 K), and about half of them freeze
-/// (seen: 0.48).
-const DIE_OFF: f64 = 2.0;
+/// How far below the coldest night of its ground's month before the frost gene of a stand's trees is set for the last
+/// month of a year, K, a die-off: the ground cools by about 3.4 K into that month and its coldest night, deeper as it
+/// cools, by about 4.9 K (seen), so their frost limit stands about 1.4 K above that night, within the spread of their
+/// microclimates (`frost_k`, 3 K), and about half of them freeze.
+const DIE_OFF: f64 = 3.5;
 /// How near a gap's share of its cell is to the crown ground of the canopy that died in its year, a share: the masses
 /// of the dead trees move within the month.
 const CROWNS: f64 = 0.02;
@@ -392,7 +395,8 @@ fn a_die_off_opens_a_gap_of_its_crowns() {
     let (c, ph) = (w.life.cover(i), &w.cfg.phys);
     let x = c.held().max_by(|&a, &b| c.height(ph, &mm, rho, a).total_cmp(&c.height(ph, &mm, rho, b))).expect("trees");
     let (was, fell) = (c.sizes(ph, &mm, x), c.fell[x]);
-    let frost = (w.t_ground_last(i) - DIE_OFF) as f32;
+    let melt = w.chem.subs[p.liquid].melt;
+    let frost = (w.cfg.phys.coldest_night(w.t_ground_last(i), melt) - DIE_OFF) as f32;
     w.in_cell(i, |_, d| d.cover(i).genes[x][cover::FROST] = frost);
     pcore::step(&mut w);
     let (c, ph, ground) = (w.life.cover(i), &w.cfg.phys, cover::ground(&w, i));
