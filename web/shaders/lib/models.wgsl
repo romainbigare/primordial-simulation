@@ -116,7 +116,7 @@ fn model_set(q: Plant) -> vec2i {
   if (f == COLUMN) { return vec2i(COLUMN_FROM, COLUMN_N); }
   if (f == TIERED) { return select(vec2i(PINE_FROM, PINE_N), vec2i(PINE_YOUNG_FROM, PINE_YOUNG_N), q.h < PINE_YOUNG_M); }
   if (f == UMBRELLA) {
-    if (QUIVER_MOST * q.dry > 1.0 - u) { return select(vec2i(QUIVER_FROM, QUIVER_N), vec2i(SUCCULENT_FROM, SUCCULENT_N), family < SUCCULENTS); }
+    if (QUIVER_MOST * smoothstep(0.5, 1.0, q.dry) > 1.0 - u) { return select(vec2i(QUIVER_FROM, QUIVER_N), vec2i(SUCCULENT_FROM, SUCCULENT_N), family < SUCCULENTS); }
     return select(vec2i(UMBRELLA_FROM, UMBRELLA_N), vec2i(ACACIA_FROM, ACACIA_N), family < ACACIAS);
   }
   if (f == LOBED) { return vec2i(LOBED_FROM, LOBED_N); }
@@ -244,7 +244,8 @@ fn model_plant(q: Plant, fit: ModelFit, p: vec2f, e: f32, snow: f32) -> vec4f {
   leaf = mix(leaf, CROWN_SNOW_RGB * lit, CROWN_SNOW * snow * q.closed * q.left * smoothstep(SNOW_LIT.x, SNOW_LIT.y, lit));
   // The leafy sprite's sprays over the bare twin, its part under the liquid at its foot seen through it.
   let under = bare.a * (1.0 - a);
-  let rgb = (mix(t.rgb, leaf, leafy * tinted(s)) * a + bare.rgb * under) / (a + under);
+  let own = t.rgb * (OWN_LEAF / max(model_leaf(s), 1e-4));
+  let rgb = (mix(select(t.rgb, own, tinted(s) == 0.0), leaf, leafy * tinted(s)) * a + bare.rgb * under) / (a + under);
   if (q.wades <= 0.0) { return vec4f(rgb, a + under); }
   return vec4f(seen_in_liquid(rgb, q.wades, model_height_m(s, uv, e / w, up, h), e / MAP_VIEW.y), a + under);
 }
@@ -316,6 +317,10 @@ fn wide_feet(q: Plant, s: i32) -> f32 {
 
 // How much a sprite's leaves take its kind's colour, 0..1: a cactus's or a euphorbia's skin and a yucca's blades are
 // evergreen and keep their own, whatever season turns the kind's leaves.
+// The lightness (linear) a sprite that keeps its own colour is scaled to: its leaves' mean in the sprite is the same dark
+// value for every kind, and a kind's own leaves are lighter than it (`model_leaf`).
+const OWN_LEAF = 0.11;
+
 fn tinted(s: i32) -> f32 {
   return select(1.0, 0.0, in_set(s, CACTUS_FROM, CACTUS_N) || in_set(s, SUCCULENT_FROM, SUCCULENT_N) || in_set(s, STEPPE_FROM, STEPPE_N));
 }
