@@ -503,6 +503,35 @@
      180
     ],
     "leaf": 0.045
+   },
+   {
+    "model": "lombardy_poplar_51",
+    "file": "sketchfab/9b84401d0bc741a79f509ef6dfb0a143/scene.glb",
+    "set": "COLUMN_YOUNG",
+    "leaf": 0.045,
+    "bare": "leaf|lf_stk"
+   },
+   {
+    "model": "lombardy_poplar_46",
+    "file": "sketchfab/45ade9904ac746669a2ad5edad6b3bc9/scene.glb",
+    "leaf": 0.045,
+    "bare": "leaf|lf_stk"
+   },
+   {
+    "model": "lombardy_poplar_16",
+    "file": "sketchfab/df487c1ace6f4b8e9808499cca68ac60/scene.glb",
+    "turns": [
+     0,
+     180
+    ],
+    "leaf": 0.045,
+    "bare": "leaf|lf_stk"
+   },
+   {
+    "model": "lombardy_poplar_1",
+    "file": "sketchfab/9a7f3416eacd47c3b731bf171c4ae5db/scene.glb",
+    "leaf": 0.045,
+    "bare": "leaf|lf_stk"
    }
   ]
  },

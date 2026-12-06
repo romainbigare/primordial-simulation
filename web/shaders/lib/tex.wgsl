@@ -135,6 +135,12 @@ fn box_fade(uv: vec2f, g: vec2f) -> f32 {
   return smoothstep(0.0, 1.0, min(min(inside.x, inside.y), inside.z));
 }
 
+// A tree's sprite taller than `THIN_ASPECT` times its width (a poplar, a bamboo) holds its leaves in a sliver of its
+// layer: it is read `THIN_SHARP` of a mip level finer, so its leaves keep their light and dark, and it is drawn each plant
+// at most `THIN_DENSE_MOST` times as dense (models.wgsl `model_fit`): its crown's ground is wider than it, and
+// thickened more its leaves close into a smooth bar.
+const THIN_ASPECT = 3.5; const THIN_SHARP = 0.5; const THIN_DENSE_MOST = 1.5;
+
 // The texel of model sprite s at `uv` in its content (0..1, y down), at `g` of its content a pixel: linear, with cover.
 // Each stands on the bottom middle of its layer or quarter, two texels over its edge.
 fn model_texel(s: i32, uv: vec2f, g: f32) -> vec4f {
@@ -142,7 +148,8 @@ fn model_texel(s: i32, uv: vec2f, g: f32) -> vec4f {
   var t: vec4f;
   if (s < TREES) {
     let at = vec2f(0.5 - 0.5 * size.x, 1.0 - size.y - 2.0 / f32(textureDimensions(detail_tex).x)) + uv * size;
-    t = textureSampleGrad(detail_tex, detail_sampler, at, TREES_FROM + s, vec2f(g * size.x, 0.0), vec2f(0.0, g * size.y));
+    let sharp = select(1.0, THIN_SHARP, size.y > THIN_ASPECT * size.x);
+    t = textureSampleGrad(detail_tex, detail_sampler, at, TREES_FROM + s, vec2f(g * size.x * sharp, 0.0), vec2f(0.0, g * size.y * sharp));
   } else {
     let k = s - TREES;
     let q = vec2f(f32(k % 2), f32((k % 4) / 2));

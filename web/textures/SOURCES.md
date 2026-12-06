@@ -220,7 +220,7 @@ sprites.json out <model>...` writes those models' sprites alone, to compare; `no
 The trees' strips end with these sets, in order (the tables of `sprites.wgsl` give their places): acacia (flat_top_acacia
 from two sides), succulent (saguaro_cactus_27 and _15 from two sides), bamboo (bamboo_clump and bamboo_tree from two
 sides), birch (birch_oguzokk from two sides, birch_grove_5, _6 and _1, with bare twins), rainforest (kapok_tree and chinese_banyan from two sides),
-cordyline (cabbage_tree_18 and _47 from two sides, spineless_yucca_28 and _18) and cycad (japanese_sago_palm_25 and _21 from two sides). The
+cordyline (cabbage_tree_18 and _47 from two sides, spineless_yucca_28 and _18) and cycad (japanese_sago_palm_25 and _21 from two sides) and young column (the young poplars: lombardy_poplar_51 and _46, _16 from two sides, _1, with bare twins). The
 models' strips end with heath (rosemary_willow_81 from two sides), steppe (beaked_yucca_22 and _12), cactus
 (golden_barrel_cactus_16) and candelabra_tree_2 from two sides.
 
@@ -243,6 +243,10 @@ ground, shrunk, their leaves' lightness scaled):
 | `common_fig_tree_30` | [Realistic HD Common fig tree (30/30)](https://sketchfab.com/3d-models/realistic-hd-common-fig-tree-3030-2e6b64be3c6a466eb6b86591d9ef2ebc) |
 | `lombardy_poplar_55` | [Realistic HD Lombardy poplar (55/75)](https://sketchfab.com/3d-models/realistic-hd-lombardy-poplar-5575-1884f92a179a408ca472e6a2f6469497) |
 | `black_poplar_25` | [Realistic HD Black poplar (25/105)](https://sketchfab.com/3d-models/realistic-hd-black-poplar-25105-a927d7f2dd6a41fa855e93dcfd6fdb96) |
+| `lombardy_poplar_51` | [Realistic HD Lombardy poplar (51/75)](https://sketchfab.com/3d-models/realistic-hd-lombardy-poplar-5175-9b84401d0bc741a79f509ef6dfb0a143) |
+| `lombardy_poplar_46` | [Realistic HD Lombardy poplar (46/75)](https://sketchfab.com/3d-models/realistic-hd-lombardy-poplar-4675-45ade9904ac746669a2ad5edad6b3bc9) |
+| `lombardy_poplar_16` | [Realistic HD Lombardy poplar (16/75)](https://sketchfab.com/3d-models/realistic-hd-lombardy-poplar-1675-df487c1ace6f4b8e9808499cca68ac60) |
+| `lombardy_poplar_1` | [Realistic HD Lombardy poplar (1/75)](https://sketchfab.com/3d-models/realistic-hd-lombardy-poplar-175-9a7f3416eacd47c3b731bf171c4ae5db) |
 | `norway_spruce_17` | [Realistic HD Norway spruce (17/43)](https://sketchfab.com/3d-models/realistic-hd-norway-spruce-1743-652321a0e80c4bb3a36dbe6c9542e3cb) |
 | `norway_spruce_18` | [Realistic HD Norway spruce (18/43)](https://sketchfab.com/3d-models/realistic-hd-norway-spruce-1843-9391e9fda97f4efa98e075442291a17b) |
 | `norway_spruce_23` | [Realistic HD Norway spruce (23/43)](https://sketchfab.com/3d-models/realistic-hd-norway-spruce-2343-facebfa5baf84c4aafc1141745570714) |

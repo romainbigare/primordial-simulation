@@ -38,7 +38,7 @@ const CROWN_DOME_PX = vec2f(4.0, 8.0);
 // crown a broad-leaved tree (island trees, oaks, horse chestnuts), of a tender kind, where it stands tall (over
 // `RAINFOREST_M` m) and not dry, a rainforest's canopy tree on its buttressed foot; a cone a spruce, hemlock or fir
 // (young under `CONE_YOUNG_M` m); a column, the seedy pioneer, of a kind that sheds as much as it does, a birch (thin
-// leaves are short-lived and shed), else a poplar; tiers a pine
+// leaves are short-lived and shed), else a poplar (young under `COLUMN_YOUNG_M` m); tiers a pine
 // (young under `PINE_YOUNG_M` m); an umbrella an acacia or a baobab of warm dry country (Scholes and Archer 1997; the
 // share `ACACIAS` of them acacias) and, of the driest ground's kinds, the share `QUIVER_MOST` of them a quiver or
 // Joshua tree or a columnar cactus or euphorbia (specialists of the driest deserts, a few of their trees, of a
@@ -68,6 +68,9 @@ const CROWN_DOME_PX = vec2f(4.0, 8.0);
 // desert fan palm: from memory).
 const SOFT_WOOD = 0.6; const SOFT_MIX = 0.1;
 const CONE_YOUNG_M = 9.0; const PINE_YOUNG_M = 12.0;
+// A poplar is drawn as a young one under this height, m: a sapling's leaves are as large as a grown tree's, a tenth of
+// its height across, not a hair's breadth of it, so they show at the size it is drawn, not as a smooth green bar.
+const COLUMN_YOUNG_M = 14.0;
 // A palm is drawn as a young one (a wide crown on a short trunk) under this height, m: its crown is as wide as it will
 // be well before its trunk is as tall as it will be, which is of the order of the height of a grown palm's crown.
 const PALM_YOUNG_M = 10.0;
@@ -125,7 +128,10 @@ fn model_set(q: Plant) -> vec2i {
   // Of its trees the share `sure` stand in its form, each by its own draw, the rest round.
   let f = select(ROUND, i32(q.form + 0.5), q.sure > 1.0 - u);
   if (f == CONE) { return select(vec2i(CONIFER_FROM, CONIFER_N), vec2i(SPRUCE_YOUNG_FROM, SPRUCE_YOUNG_N), q.h < CONE_YOUNG_M); }
-  if (f == COLUMN) { return select(vec2i(COLUMN_FROM, COLUMN_N), vec2i(BIRCH_FROM, BIRCH_N), q.sheds > 1.0 - shed_draw(q.r)); }
+  if (f == COLUMN) {
+    if (q.sheds > 1.0 - shed_draw(q.r)) { return vec2i(BIRCH_FROM, BIRCH_N); }
+    return select(vec2i(COLUMN_FROM, COLUMN_N), vec2i(COLUMN_YOUNG_FROM, COLUMN_YOUNG_N), q.h < COLUMN_YOUNG_M);
+  }
   if (f == TIERED) { return select(vec2i(PINE_FROM, PINE_N), vec2i(PINE_YOUNG_FROM, PINE_YOUNG_N), q.h < PINE_YOUNG_M); }
   if (f == UMBRELLA) {
     if (QUIVER_MOST * smoothstep(0.5, 1.0, q.dry) * succulent_share(q) > 1.0 - u) { return select(vec2i(QUIVER_FROM, QUIVER_N), vec2i(SUCCULENT_FROM, SUCCULENT_N), family < SUCCULENTS); }
@@ -157,7 +163,9 @@ fn model_fit(q: Plant) -> ModelFit {
   // the field far away counts for it (canopy.ts `Paint`); their sprites stand within its crown, `d` across.
   let sprites = (held / w) * (held / w);
   let k = select(1.0, min(round(sprites), CLUMP_MOST), sprites >= CLUMP_FROM);
-  return ModelFit(s, w, w * aspect, (covers * covers) / (w * w), k, select(0.0, 0.5 * max(min(q.d, held) - w, 0.0), k > 1.0));
+  // Each plant of a tall thin tree's sprite is drawn at most `THIN_DENSE_MOST` times as dense: more closes its leaves into a smooth bar.
+  let dense = min((covers * covers) / (w * w), k * select(1e3, THIN_DENSE_MOST, s < TREES && aspect > THIN_ASPECT));
+  return ModelFit(s, w, w * aspect, dense, k, select(0.0, 0.5 * max(min(q.d, held) - w, 0.0), k > 1.0));
 }
 
 // A mark draws its clump (`model_fit`) where its crown's ground is at least this many sprites' ground; held by less, it
