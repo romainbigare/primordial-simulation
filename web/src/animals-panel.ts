@@ -28,7 +28,7 @@ const NAMES: Record<string, string> = {
   gazelle: 'Gazelles', roe_deer: 'Roe deer', fallow_deer: 'Fallow deer', white_tail: 'White-tailed deer', red_deer: 'Red deer',
   sheep: 'Wild sheep', ibex: 'Ibex', boar: 'Boar', cow: 'Wild cattle', bison: 'Bison', wildebeest: 'Wildebeest', horse: 'Wild horses',
   grizzly: 'Bears', tiger: 'Tigers', goat: 'Wild goats', pig: 'Wild pigs', donkey: 'Wild asses', ostrich: 'Ostriches',
-  giraffe: 'Giraffes', elephant: 'Elephants',
+  red_fox: 'Red foxes', giraffe: 'Giraffes', elephant: 'Elephants',
 };
 declare const ANIMALS: { entries: { name: string }[] };
 
@@ -160,10 +160,17 @@ export class AnimalsPanel {
     }
     if (!this.found.length) { this.show(); this.changed(); return; }
     this.foundAt = (this.foundAt + 1) % this.found.length;
-    const d = this.found[this.foundAt], years = this.marks.years(), [x, y] = herdAt(d, years, w.meta.cell_m);
-    this.look(x, y, Math.max(2 * d.radius, d.length * HERD_LENGTHS_SHOWN));
+    this.lookAtHerd(this.found[this.foundAt]);
     this.show();
     this.changed();
+  }
+
+  /** Fly the map to herd `d`, where it is now, close enough to see its animals (Find, and a tap on its mark). */
+  lookAtHerd(d: Herd): void {
+    const w = this.world;
+    if (!w) return;
+    const [x, y] = herdAt(d, this.marks.years(), w.meta.cell_m);
+    this.look(x, y, Math.max(2 * d.radius, d.length * HERD_LENGTHS_SHOWN));
   }
 
   /** Where the view's middle is now, m from the map's corner (set by the page, `centre`). */
