@@ -190,10 +190,15 @@ pub extern "C" fn course_rain() -> u32 {
 /// - f32: its time, s from its start;
 /// - u32: whether it has ended (`Course::over`: 1; then `course_end` lays it);
 /// - f32 ×n: when the liquid first stood on each sample, s from the start (NaN: not yet; also over the open liquid);
+/// - f32 ×n, f32 ×n: of each sample the most of its depth squared times its speed squared over its banks so far, m⁴/s²,
+///   and the most of its speed squared, m²/s² (`Frame::push`, `Frame::rush`: a stem breaks where `edit::reach` of them
+///   passes its bound, the tape's kind row);
 /// - u16 ×n: the depth of the liquid over each sample's ground, m, as a half float (`tape::half`): it keeps three
 ///   significant digits from a mm film to a deep flood (1e-3 to 6.5e4 m) with no scale to choose, and the page reads it
 ///   as it reads the relief's halves; 0 over the open liquid (drawn by its own level);
 /// - u16 ×n, u16 ×n: the velocity east and south, m/s, as half floats (signed: a backwash runs seaward);
+/// - u16 ×n, u16 ×n: the way the liquid ran east and south when it pressed each sample most, a unit vector, as half
+///   floats (`Frame::lean`; 0 where it pressed none);
 /// - u32: the samples of the open liquid the course gave liquid to so far (`Frame::offshore`: where its silt is): how many,
 ///   then of each the sample (u32) and the liquid, m³ (f32).
 ///
@@ -211,14 +216,18 @@ pub extern "C" fn course_advance(until: f64) -> *const u8 {
 /// The bytes of the frame `f` of a course that has ended or not (`over`): the layout of `course_advance`.
 fn frame_bytes(f: &Frame, over: bool) -> Vec<u8> {
     let n = f.across * f.down;
-    let mut b = Vec::with_capacity(24 + 10 * n);
+    let mut b = Vec::with_capacity(24 + 22 * n);
     [f.first[0], f.first[1], f.across, f.down].iter().for_each(|&v| b.extend((v as u32).to_le_bytes()));
     b.extend((f.time as f32).to_le_bytes());
     b.extend((over as u32).to_le_bytes());
-    f.arrive.iter().for_each(|v| b.extend(v.to_le_bytes()));
+    for v in [&f.arrive, &f.push, &f.rush] {
+        v.iter().for_each(|v| b.extend(v.to_le_bytes()));
+    }
     f.depth.iter().for_each(|&v| b.extend(tape::half(v).to_le_bytes()));
     f.velocity.iter().for_each(|v| b.extend(tape::half(v[0]).to_le_bytes()));
     f.velocity.iter().for_each(|v| b.extend(tape::half(v[1]).to_le_bytes()));
+    f.lean.iter().for_each(|v| b.extend(tape::half(v[0]).to_le_bytes()));
+    f.lean.iter().for_each(|v| b.extend(tape::half(v[1]).to_le_bytes()));
     b.extend((f.offshore.len() as u32).to_le_bytes());
     f.offshore.iter().for_each(|&(k, m3)| {
         b.extend((k as u32).to_le_bytes());
