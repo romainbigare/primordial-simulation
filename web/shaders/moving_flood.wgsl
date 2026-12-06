@@ -6,7 +6,9 @@
 // samples hold the point in part), so the waterline follows every bump, bank and hollow at every zoom; the water's depth
 // there, its current and the time since it came give its look (lib/flood_flow.wgsl `moving_water`). Over the map's own
 // liquid (a sea, a lake, a river) it is the silt the course's backwash has carried into it so far, by the rule the map
-// draws the silt of a flood laid by (lib/flood_ways.wgsl `silt_share`). The trees of the slow picture hide it where they
+// draws the silt of a flood laid by (lib/flood_ways.wgsl `silt_share`). Inside a channel's water it draws nothing: the
+// map draws that water, its channel swollen by the course (web/src/land.ts `layChannels`), so the water in a channel has
+// one drawer while the course runs and once it is laid; this layer adds the water over the banks. The trees of the slow picture hide it where they
 // stand in front (lib/trees_read.wgsl) and shade it; the crowns of the cover's field hide it too, as far as they stand out
 // of it. Colours are the screen's shares, 0..1, premultiplied.
 
@@ -22,6 +24,10 @@ const SILT_COVER = 0.85;
   let s = course_surface(at + flood_warp(at, e));
   if (s.held <= 0.0 && s.silt <= 0.0) { return vec4f(0.0); }
   let g = ground_at(at, true);
+  // How much of the point is the map's channel's water (rock.wgsl `channel_at`), its edge over a pixel.
+  let ch = channel_at(g, discharge_at(g, at));
+  let in_channel = select(0.0, 1.0 - smoothstep(ch.water - e, ch.water + e, abs(g.sd - ch.middle)), ch.water > 0.0);
+  if (in_channel >= 1.0) { return vec4f(0.0); }
   var rgb = vec3f(0.0);
   var a = 0.0;
   // The water's depth over the ground at the point, m (none over the map's own liquid, where no tree stands).
@@ -53,8 +59,8 @@ const SILT_COVER = 0.85;
     field_hides = crowns * (1.0 - as_crown(s.canopy.z, e)) * flood_wade(vec3f(0.0), water_m, s.canopy.y, e).w;
   }
   let seen = (1.0 - trees_hide(t, 0.0)) * (1.0 - min(field_hides, 1.0));
-  rgb *= seen * (1.0 - course.look.x * t.shade);
-  a *= seen;
+  rgb *= seen * (1.0 - course.look.x * t.shade) * (1.0 - in_channel);
+  a *= seen * (1.0 - in_channel);
   if (a <= 0.0) { return vec4f(0.0); }
   return vec4f(srgb(rgb / a) * a, a);
 }

@@ -194,13 +194,12 @@ fn land_spots(at: vec2f, e: f32) -> Spots {
     q = mix(q, discharge_through(next.s), next.share);
     banks = banks_of(q);
   }
-  // Under a surge's sheet no stream shows: its water is the sheet's (`flood_over`).
-  // (Its level against the ground with all its relief, whatever the slope: the sheet's shore follows every bump.)
+  // A flood's sheet lies over the banks; inside them the channel runs, swollen by the flood (land.ts `layChannels`), and
+  // its water is the channel's: the one drawer of the water in a channel, while a course runs and once it is laid.
+  // (The sheet's level against the ground with all its relief, whatever the slope: its shore follows every bump.)
   let sheet = flood_over(at, tiled.h + fine.h, length(tiled.slope), e);
   let flooded = ease(FILM_M, 4.0 * FILM_M, sheet);
   let flood_rim = flood_rise(length(tiled.slope), e);
-  q *= 1.0 - flooded;
-  banks = banks_of(q);
   let mouth = through_band(g, e);
   let ch = channel_of(g, q, banks, mouth);
   let st = state_on(at, g, cs, depth_in(g, ch), vec3f(fine.drift.x, tiled.slope + fine.drift.yz), gully_drift(fine.spur, fine.fold), sheet);
