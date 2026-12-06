@@ -12,6 +12,7 @@
 import { DAY_S, between } from './between';
 import { World } from './data';
 import { SITES_SIDE, TakerCell, Takers, readTakers } from './herds';
+import { GroundTiles } from './ground';
 import { Herd, SITE_DRIFT, herdAt, herdsOf } from './herd-places';
 
 /** The side of a cell of the icons' sheet (textures/animal-icons.png, written by textures/bake/icons.py), texels. */
@@ -31,6 +32,8 @@ const GHOST_PX = 22, GHOST_ALPHA = 0.78;
 const COUNTED_MOST = 3;
 /** A herd's animals are long enough to be seen from this many css px: no mark is drawn for it then. */
 const SEEN_FROM_PX = 8;
+/** Herds are placed again at most this often as tiles of the ground come, ms (a tile at a time is made). */
+const RETILE_MS = 400;
 /** A herd is ringed in place of a badge where its radius takes this many css px. */
 const RING_FROM_PX = 16;
 /** A trail is drawn where a herd's drift reaches this many css px, its points this far apart in years, and its dots this
@@ -125,7 +128,14 @@ export class HerdMarks {
   herds: Herd[] = [];
   world: World | null = null;
   private source: Uint8Array | null = null;
+  /** The wet squares and the ground's tiles the herds were placed by, and the version of the tiles' liquid then
+   * (ground.ts `liquidVersion`), and the timer of the next placing (`retile`; 0: none). */
+  private wet: Uint8Array = new Uint8Array(0);
+  private ground: GroundTiles | null = null;
+  private liquidSeen = -1;
+  private retiling = 0;
   private after: Takers = { cells: [], flows: [] };
+  private before: TakerCell[] | null = null;
   private icons = Object.assign(new Image(), { src: 'animal-icons.png' });
   /** Each animal's shape in one colour, cut from the icons' sheet, by animal and colour. */
   private ghosts = new Map<string, HTMLCanvasElement>();
@@ -133,17 +143,41 @@ export class HerdMarks {
   /** The doubling the zoom has left the layout's for, and since when (ms); null while it is within the layout's. */
   private leaving: { level: number; since: number } | null = null;
 
-  /** The takers `takers` of world `w` (the same buffer while they did not change), its wet squares `wet` then, or none
-   * (no live map shown). Answers the cells' takers when they are new, else null. */
-  set(w: World | null, takers: Uint8Array | null, wet: Uint8Array): TakerCell[] | null {
-    if (!w || !takers || !w.meta.herds) { this.world = null; this.source = null; this.herds = []; this.after = { cells: [], flows: [] }; return null; }
+  /** The takers `takers` of world `w` (the same buffer while they did not change), its wet squares `wet` then, and the
+   * tiles of its ground `ground` (what the herds' homes are judged dry by, herd-places.ts; none: by the wet squares alone), or no world (no
+   * live map shown).
+   * Answers the cells' takers when they are new, else null. */
+  set(w: World | null, takers: Uint8Array | null, wet: Uint8Array, ground: GroundTiles | null): TakerCell[] | null {
+    if (!w || !takers || !w.meta.herds) { this.world = null; this.source = null; this.herds = []; this.after = { cells: [], flows: [] }; this.ground = null; return null; }
     if (w !== this.world) { this.world = w; this.source = null; this.after = { cells: [], flows: [] }; }
+    this.wet = wet;
+    this.ground = ground;
     if (takers === this.source) return null;
-    const before = this.source ? this.after.cells : null, m = w.meta;
-    this.after = readTakers(takers, m.herds!);
+    this.before = this.source ? this.after.cells : null;
+    this.after = readTakers(takers, w.meta.herds);
     this.source = takers;
-    this.herds = herdsOf(before, this.after, m.w, m.h, m.herds!.slots, m.cell_m, wet);
+    this.place();
     return this.after.cells;
+  }
+
+  /** The herds placed anew on the takers now (and the frame before them, as the GPU holds them), the tiles and levels
+   * they are judged dry by as of now. */
+  private place(): void {
+    const m = this.world!.meta, ground = this.ground;
+    this.liquidSeen = ground?.liquidVersion ?? 0;
+    this.herds = herdsOf(this.before, this.after, m.w, m.h, m.herds!.slots, m.cell_m, this.wet, (x, y) => ground?.liquidAt(x, y) ?? null);
+  }
+
+  /** The ground's tiles or the ponds' levels changed since the herds were placed: place them anew, at most once in
+   * `RETILE_MS` ms, then `redraw` the map. */
+  retile(redraw: () => void): void {
+    if (!this.ground || this.ground.liquidVersion === this.liquidSeen || this.retiling) return;
+    this.retiling = window.setTimeout(() => {
+      this.retiling = 0;
+      if (!this.world || !this.ground || this.ground.liquidVersion === this.liquidSeen) return;
+      this.place();
+      redraw();
+    }, RETILE_MS);
   }
 
   /** The world's time now, years (the page's clock, as the animals are drawn by, creatures.ts). */

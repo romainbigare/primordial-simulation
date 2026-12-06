@@ -348,7 +348,7 @@ function repaint(): void {
   if (land && live) land.tiles.rebuild(live.takeRelief(), !playing);
   if (layer || !live || !fire.playing()) vegetation.set(!layer && live ? w : null, live?.table ?? null);
   creatures.set(!layer && live ? w : null, live?.takers ?? null);
-  const herdCells = herdMarks.set(!layer && live ? w : null, live?.takers ?? null, wet.wet);
+  const herdCells = herdMarks.set(!layer && live ? w : null, live?.takers ?? null, wet.wet, land?.tiles ?? null);
   if (herdCells) animalsPanel.set(w, herdCells);
   fire.set(land && live ? w : null);
   map.setLook(look);
@@ -562,6 +562,7 @@ function landOf(w: World): Land | null {
   const ground: GroundOf = saved ? { saved } : { seed: m.seed, size: m.w, band: [m.lat_south, m.lat_north], drawn: m.shape === 'Drawn' };
   const tiles = new GroundTiles($('tiles-src').textContent ?? '', coreWasm.slice(0), ground, { w: m.w, h: m.h, cell_m: m.cell_m, square_depth: m.square_depth }, m.tiles, live?.version ?? 0, shown => {
     if (shown) map.invalidate();
+    herdMarks.retile(() => map.redraw());
     land?.tell(live);
     groundBusy();
     if (live) showStats(live.stats);

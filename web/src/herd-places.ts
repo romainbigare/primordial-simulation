@@ -1,11 +1,16 @@
 // Where the live map's herds stand, on the CPU, for what the page draws about them by hand (herd-badges.ts) and for the
 // Animals panel's Find (animals-panel.ts): the same places the GPU draws the animals at (web/shaders/lib/herd_marks.wgsl
-// `herd_at` and `herd_seen`, lib/wander.wgsl `wander_drift`, lib/draw.wgsl `lowbias`), from the same table of slots
-// (herds.ts `slotTable`). A herd's place on the lattice of sites is the one `herd_at` gives to its square, slot and rank
-// (the walk by a stride turned back); its home lies near its site cell's middle and it drifts about it with the world's
-// time. The GPU draws no herd whose home is under liquid (it tries other homes in its site cell, `HOME_TRIES`); the CPU
-// knows only which squares are wet (earth.ts `wetOf`), so it leaves out the herds of wet squares, and a herd of a dry
-// square under a pond's liquid is still marked here.
+// `herd_at`, `herd_home` and `herd_seen`, lib/wander.wgsl `wander_drift`, lib/draw.wgsl `lowbias`), from the same table of
+// slots (herds.ts `slotTable`). A herd's place on the lattice of sites is the one `herd_at` gives to its square, slot and
+// rank (the walk by a stride turned back); its home lies near its site cell's middle and it drifts about it with the
+// world's time. The GPU takes a herd's first home that is dry (`HOME_TRIES` tries in its site cell, the same draws as
+// `home_try`, dry as `dry_of`: the liquid over the ground of the tile at the point is under `HIDDEN_M`) and draws no herd
+// that has none. The CPU asks the same of the same numbers: `liquid` answers the depth of the liquid at a point from the
+// tiles of the ground the page holds (ground.ts `liquidAt`: the tile's heights and ponds read as land.wgsl `read_tile`
+// reads them, the ponds' levels of the latest frame where the GPU blends two). Where no tile holds a point (the GPU draws
+// no liquid there either, its ground is flat and dry) the home is wet when its whole map square is (earth.ts `wetOf`).
+// The tiles the page holds are those of the view and the coarsest, so a herd far from the view is judged by a coarser tile
+// than the one it will be drawn by once the view comes near.
 import { SITES_SIDE, SLOT_TEXELS, TEXEL, TakerCell, Takers, slotTable } from './herds';
 
 /** Mirrors of herd_marks.wgsl: a herd's site's jitter from its site cell's middle and its drift from it, in site cells; the
@@ -19,6 +24,12 @@ const UNIT_DISC_RADIUS = 0.5641896;
 /** Mirrors of lib/wander.wgsl: the years a drift takes to go once round, least and most. */
 const DRIFT_YEARS = [1.0, 2.5];
 const TAU = 2 * Math.PI;
+/** Mirrors of herd_marks.wgsl: the tries of a herd's home in its site cell, and the depth of liquid, m, from which an
+ * animal hides (a little) and wholly (no herd is there). */
+const HOME_TRIES = 3, HIDDEN_M = [0.02, 0.12];
+/** The depth of the liquid standing at a point, m from the map's north-west corner (x east, y south), or null where the page
+ * holds no tile of the ground there (ground.ts `liquidAt`). */
+export type LiquidAt = (x: number, y: number) => number | null;
 
 /** lib/draw.wgsl `lowbias`: a random word of grid cell (x, y) and stream k. */
 export function lowbias(x: number, y: number, k: number): number {
@@ -36,6 +47,13 @@ function oddInverse(a: number): number {
   return x >>> 0;
 }
 
+/** herd_marks.wgsl `dry_of`: how dry ground is under `depth` m of liquid, 1 dry to 0 hidden (lib/draw.wgsl `ease`, a smooth
+ * step between the two depths). */
+export function dryOf(depth: number): number {
+  const t = Math.min(Math.max((depth - HIDDEN_M[0]) / (HIDDEN_M[1] - HIDDEN_M[0]), 0), 1);
+  return 1 - t * t * (3 - 2 * t);
+}
+
 /** The site cell, x and y inside its square, that `herd_at` gives to rank `rank` of slot `slot` of square (sx, sy), of
  * `slots` slots a square. */
 export function siteOf(sx: number, sy: number, slot: number, rank: number, slots: number): [number, number] {
@@ -51,13 +69,26 @@ export function siteOf(sx: number, sy: number, slot: number, rank: number, slots
  * south), how wide it spreads, m, and the seed of its drift. */
 export interface Herd { sx: number; sy: number; slot: number; rank: number; members: number; animal: number; length: number; home: [number, number]; radius: number; seed: [number, number] }
 
+/** A herd's home, m from the map's corner (herd_marks.wgsl `herd_home`): the first of its tries in its site cell (column `ix`,
+ * row `iy` of the lattice of sites, `sp` m a cell, drawn from `seed`) that is dry ground by `liquid`, else none. `wetSquare`
+ * says whether its map square is wet, for a try where `liquid` knows no tile. */
+function homeOf(seed: [number, number], ix: number, iy: number, sp: number, liquid: LiquidAt, wetSquare: boolean): [number, number] | null {
+  for (let k = 0; k < HOME_TRIES; k++) {
+    // (`home_try`: the first near the cell's middle, the others anywhere in it.)
+    const [u, v] = k === 0 ? [0.5 + (unit(seed[0], seed[1], 1) - 0.5) * 2 * SITE_JITTER, 0.5 + (unit(seed[0], seed[1], 2) - 0.5) * 2 * SITE_JITTER] : [unit(seed[0], seed[1], 20 + k), unit(seed[0], seed[1], 30 + k)];
+    const home: [number, number] = [(ix + u) * sp, (iy + v) * sp], depth = liquid(home[0], home[1]);
+    if (dryOf(depth ?? (wetSquare ? Infinity : 0)) > 0) return home;
+  }
+  return null;
+}
+
 /** The herds of the takers `after` (and `before`, the frame before, as the GPU holds them) of a map of `w` x `h` squares of
- * `cellM` m, `slots` slots a square, but those of the squares `wet` marks (a byte a square). */
-export function herdsOf(before: TakerCell[] | null, after: Takers, w: number, h: number, slots: number, cellM: number, wet: Uint8Array): Herd[] {
+ * `cellM` m, `slots` slots a square, but those with no dry home (`homeOf`), where `wet` marks the squares that are wet (a byte a
+ * square) and `liquid` the depth of the liquid at a point. */
+export function herdsOf(before: TakerCell[] | null, after: Takers, w: number, h: number, slots: number, cellM: number, wet: Uint8Array, liquid: LiquidAt): Herd[] {
   const table = slotTable(before, after, w, h, slots), sp = cellM / SITES_SIDE, out: Herd[] = [];
   for (let sy = 0; sy < h; sy++) {
     for (let sx = 0; sx < w; sx++) {
-      if (wet[sy * w + sx]) continue;
       for (let slot = 0; slot < slots; slot++) {
         const at = ((sy * slots + slot) * w + sx) * SLOT_TEXELS * TEXEL;
         const now = Math.floor(table[at + 1]), most = Math.floor(Math.max(table[at], table[at + 1]));
@@ -69,10 +100,8 @@ export function herdsOf(before: TakerCell[] | null, after: Takers, w: number, h:
           const members = Math.max(0, Math.min(size, now - rank * size));
           if (members <= 0) continue;
           const [cx, cy] = siteOf(sx, sy, slot, rank, slots);
-          const home: [number, number] = [
-            (sx * SITES_SIDE + cx + 0.5 + (unit(drift, rank, 1) - 0.5) * 2 * SITE_JITTER) * sp,
-            (sy * SITES_SIDE + cy + 0.5 + (unit(drift, rank, 2) - 0.5) * 2 * SITE_JITTER) * sp,
-          ];
+          const home = homeOf([drift, rank], sx * SITES_SIDE + cx, sy * SITES_SIDE + cy, sp, liquid, wet[sy * w + sx] === 1);
+          if (!home) continue;
           const radius = Math.min(spread * Math.sqrt(members), HERD_RADIUS_MOST * sp);
           out.push({ sx, sy, slot, rank, members, animal, length: adult * shape, home, radius, seed: [drift, rank] });
         }
