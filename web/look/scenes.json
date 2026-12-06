@@ -292,6 +292,17 @@
         { "name": "river", "about": "a river valley", "at": [26.5, 14.6], "views": [12.0, 3.0, 1.0, 0.3] }
       ]
     },
+    "flood": {
+      "world": "seed1",
+      "about": "the god tools of water played on the page's own world and filmed (`flood`): each scene names its tool, the brush (at, radius m), the tool's setting, how long the stroke is held (s) and how long the film runs (span, s)",
+      "views": [40.0, 4.0, 0.5],
+      "still": [0.1, 0.02],
+      "scenes": [
+        { "name": "tsunami_low", "about": "a Huge tsunami at a low forested coast with two river mouths", "tool": "tsunami", "at": [29.0, 12.85], "radius": 1000, "setting": 1, "hold": 3.0, "span": 11.0 },
+        { "name": "tsunami_steep", "about": "a Huge tsunami at a steep coast of bare hills", "tool": "tsunami", "at": [7.5, 15.2], "radius": 1000, "setting": 1, "hold": 3.0, "span": 11.0 },
+        { "name": "rain_valley", "about": "a Violent flood held 4 s over a river valley", "tool": "flood", "at": [26.2, 14.55], "radius": 2000, "setting": 1, "hold": 4.0, "span": 15.0 }
+      ]
+    },
     "zoom": {
       "world": "seed1",
       "about": "dense forest from far to near on the same ground: the hand-over of the trees from the field to single crowns",

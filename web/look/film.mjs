@@ -1,0 +1,139 @@
+// `flood`: the god tools of water (Tsunami, Flood) played on a saved world by the page's own code and filmed.
+// The tool's hands are the page's: god mode is turned on, the tool picked and a stroke begun and ended by the functions a
+// finger calls (web/src/god.ts `start`, `end`), the page's clock held at each time of the film (clock.mjs), so the wave, the
+// storm stand where they stand at that time. Each film is one event at one view: the world opened again,
+// the stroke played, a picture at each time, then the world stepped one and two months.
+import { mkdirSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import * as P from './page.mjs';
+import { numbers, sheet } from './lab.mjs';
+import { CLOCK, holdAt, letRun, nowOf } from './clock.mjs';
+import { encode } from './encode.mjs';
+import { watch, quiet, whole, waiting, pause, summary } from './film-page.mjs';
+
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+
+/** The tools a scene may name, by its key: the tool's name in the page's menu. */
+const TOOLS = { tsunami: 'Tsunami', flood: 'Flood' };
+/** How many months the world is stepped after the event, for the pictures of the water going away. */
+const MONTHS = [1, 2];
+/** The longest wait for the world's worker to answer a stroke, ms (a surge's flood takes seconds). */
+const ANSWER_MOST_MS = 300000;
+/** After the worker answered, the wait for the frame it posts with its answer, ms. */
+const FRAME_MS = 700;
+/** A picture is taken once the page has stood whole this many looks in a row, and the wait that is told of after this long, ms. */
+const CALM = 3, SLOW_MS = 60000;
+/** How long a picture of the film shows in the animation, s; the pictures of the months show for `MONTH_SHOWN_S`. */
+const MONTH_SHOWN_S = 1.2;
+
+/** The times (s since the stroke began) of a film's pictures: `n` evenly from 0 to `span`. */
+const evenly = (n, span) => Array.from({ length: n }, (_, k) => +(span * k / Math.max(n - 1, 1)).toFixed(3));
+
+/** Wait until the world's worker has answered what the stroke asked and the map is whole (the page's clock held at `ms`),
+ * then take its picture. The map redraws at each frame while the waves or the storm
+ * are on show: it is let draw till then and held still after, so the picture is of the time held. `say` hears what the page waits for when it takes long. */
+async function frame(page, ms, file, say) {
+  await page.evaluate(pause, false);
+  await holdAt(page, ms);
+  await page.evaluate(() => window.__ew.map.invalidate());
+  const t0 = Date.now();
+  let calm = 0, told = 0;
+  while (calm < CALM) {
+    if (Date.now() - t0 > ANSWER_MOST_MS) throw new Error(`the picture at ${ms} ms was not whole after ${ANSWER_MOST_MS / 1000} s`);
+    if (Date.now() - t0 > told + SLOW_MS) { told += SLOW_MS; say(`    waiting ${told / 1000} s: ${JSON.stringify(await page.evaluate(waiting))}`); }
+    const done = await page.evaluate(quiet) && await page.evaluate(whole);
+    calm = done ? calm + 1 : 0;
+    await sleep(done ? 250 : 500);
+  }
+  await sleep(FRAME_MS);
+  await page.evaluate(pause, true);
+  await holdAt(page, ms);
+  return (await P.shot(page, file, { away: true })).png;
+}
+
+/** What the page and the core hold of the event now: see film-page.mjs `summary`. */
+const snap = page => page.evaluate(summary);
+
+/** Play one event of `scene` of `set` at `mpp` m a pixel on `page`, which stands on the world `at` (the world opened again),
+ * and film it: the stroke held `scene.hold` s, a picture at each of `times` (s since it began; those before `from` are played
+ * but not taken) and one after each of `MONTHS`. The pictures go to `dir` as `frame_NN.png`; each one's labels and numbers
+ * are returned, with the sheet's items. */
+async function play(s, page, at, scene, mpp, { times, from, months, dir, say }) {
+  await letRun(page);
+  await P.reopen(page, `${s.url}/${at}`);
+  await page.evaluate(watch);
+  await P.look(page, { x: (scene.view ?? scene.at)[0], y: (scene.view ?? scene.at)[1], mpp });
+  await P.settle(page);
+  await page.evaluate(({ label, radius, setting }) => {
+    const e = window.__ew, t = e.godTool(label);
+    e.setGod(true); e.god.pick(t);
+    if (radius) e.god.radius = radius;
+    if (setting !== undefined) t.setting().pick(setting);
+  }, { label: TOOLS[scene.tool], radius: scene.radius, setting: scene.setting });
+  await P.settle(page, undefined, true);
+  const origin = await nowOf(page);
+  await holdAt(page, origin);
+  await page.evaluate(([x, y]) => { if (!window.__ew.god.start(x, y)) throw new Error('god mode took no stroke'); }, scene.at);
+  const out = [], items = [];
+  let ended = false;
+  const take = async (label, ms, dt) => {
+    const k = out.length, file = join(dir, `frame_${String(k).padStart(2, '0')}.png`), t0 = Date.now();
+    const png = await frame(page, ms, file, say);
+    const shown = { label, file, dt, ...(await numbers(s.lab, png)), ...(await snap(page)) };
+    out.push(shown); items.push({ label: `${scene.name} ${mpp} m/px ${label}`, png });
+    say(`  ${label}: ${((Date.now() - t0) / 1000).toFixed(0)} s, blue ${shown.blue} %, flooded ${shown.flood.samples} samples`);
+  };
+  const dt = times.length > 1 ? times[1] - times[0] : 1;
+  for (const t of times) {
+    if (!ended && t > scene.hold) { ended = true; await holdAt(page, origin + 1000 * scene.hold); await endStroke(page); }
+    if (t >= from) await take(`t=${t.toFixed(2)} s`, origin + 1000 * t, dt);
+    else { await holdAt(page, origin + 1000 * t); await page.evaluate(() => window.__ew.map.invalidate()); await sleep(FRAME_MS); }
+  }
+  if (!ended) await endStroke(page);
+  await afterStroke(page);
+  for (const [i, m] of months.entries()) {
+    await letRun(page);
+    await P.step(page, m - (months[i - 1] ?? 0));
+    await holdAt(page, await nowOf(page));
+    await take(`+${m} month${m > 1 ? 's' : ''}`, await nowOf(page), MONTH_SHOWN_S);
+  }
+  return { frames: out, items };
+}
+
+/** The stroke ends as a finger lifts: the tool lays its last paint and the world settles; wait for the core's answers. */
+async function endStroke(page) {
+  await page.evaluate(() => window.__ew.god.end());
+  const t0 = Date.now();
+  while (Date.now() - t0 < ANSWER_MOST_MS && !(await page.evaluate(quiet))) await sleep(250);
+}
+
+/** God mode is put away, the world's own frame shown: what the film goes on from. */
+async function afterStroke(page) {
+  await page.evaluate(() => window.__ew.setGod(false));
+  await sleep(FRAME_MS);
+}
+
+/** `flood OUT [--scenes NAME] [--only A,B] [--views M,M] [--frames 22 | --times S,S,...]`: each scene of the set filmed at each of its views
+ * (`film` of the set), then at each of its `still` views (taken once the event is over: the water left standing); the frames
+ * of each film, a contact sheet and an animation, and `OUT/flood.json`. */
+export async function film(out, { set, name, scenes, flags, s, px, scale, say, at }) {
+  const frames = +(flags.frames ?? 22), only = flags.views?.split(',').map(Number), result = { set: name, world: at, px, films: {} };
+  mkdirSync(out, { recursive: true });
+  const page = await P.open(s.browser, s.url, 'site', at, { px, scale, init: CLOCK });
+  await page.evaluate(watch);
+  for (const scene of scenes) {
+    const views = [...(scene.views ?? set.views).map(mpp => [mpp, false]), ...(scene.still ?? set.still).map(mpp => [mpp, true])].filter(([mpp]) => !only || only.includes(mpp));
+    for (const [mpp, still] of views) {
+      const key = `${scene.name}_${mpp}`, dir = join(out, key), t0 = Date.now(), times = flags.times ? flags.times.split(',').map(Number) : evenly(frames, scene.span);
+      say(`${key}: ${scene.about}`);
+      mkdirSync(dir, { recursive: true });
+      const r = await play(s, page, at, scene, mpp, { times: still ? [scene.span, scene.span + 0.5, scene.span + 1] : times, from: still ? scene.span : 0, months: scene.months ?? MONTHS, dir, say });
+      writeFileSync(join(out, `${key}.png`), await sheet(s.lab, r.items, 6));
+      encode(r.frames.map(f => ({ file: f.file, dt: f.dt })), join(out, key));
+      result.films[key] = { about: scene.about, tool: scene.tool, at: scene.at, mpp, still, frames: r.frames.map(({ file, ...f }) => ({ ...f, file: file.slice(out.length + 1) })) };
+      writeFileSync(join(out, 'flood.json'), JSON.stringify({ ...result, errors: page.errors }, null, 1));
+      say(`${key}: ${((Date.now() - t0) / 1000).toFixed(0)} s, ${r.frames.length} pictures`);
+    }
+  }
+  say(`flood ${name}: ${page.errors.length} page errors; ${join(out, 'flood.json')}`);
+}
