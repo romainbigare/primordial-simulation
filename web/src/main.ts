@@ -1,4 +1,4 @@
-import { World, decode, YEAR_MONTHS, gunzip, parse, fmt, fmtYear, unitText, fetchBytes } from './data';
+import { World, YEAR_MONTHS, gunzip, parse, fmt, fmtYear, unitText, fetchBytes } from './data';
 import { Speed } from './speed';
 import { CLASSES, GROUND_LAYERS, mapFields, rampFor, rampCss, wetOf } from './earth';
 import { MapView, RING_AS_VIEW_SCALE, View } from './map';
@@ -6,6 +6,8 @@ import type { HeldGpu } from './gpu';
 import { MapLook } from './field-window';
 import { Charts } from './charts';
 import { Live, Stats } from './live';
+import { FloodCourse } from './flood-course';
+import { FloodLive } from './flood-live';
 import { GroundTiles, GroundOf } from './ground';
 import { Land } from './land';
 import { CoverSlots, THINGS_PX } from './slots';
@@ -125,14 +127,17 @@ const creatures = new Creatures();
 /** The herds marked over the map by hand (badges, rings, trails). */
 const herdMarks = new HerdMarks();
 const flames = new Flames(fire);
+/** A flood's course in the core (waves that come ashore, a storm) and the water it draws on the live layer. */
+const course = new FloodCourse(() => live?.course ?? null);
+const floodLive = new FloodLive(course);
 map.layer = vegetation;
-map.live.layers = [creatures, flames];
+map.live.layers = [floodLive, creatures, flames];
 /** God mode: the tools that edit the live world (live world only), shown while the god button is pressed. */
 const front = new FireFront(fire);
 const god = new God({
   holdBox: $('god-hold'), panel: $('god-panel'), redraw: () => map.redraw(), squareM: () => world?.meta.cell_m ?? 1,
   picked: () => { if (playing) togglePlay(); }, close: () => setGod(false), burnt: (b, strike, lit, hot) => front.burnt(b, strike, lit, hot),
-  aim: () => (PHONE.matches && world ? map.sightAt() : null),
+  aim: () => (PHONE.matches && world ? map.sightAt() : null), course,
   ground: () => [live?.version ?? 0, land?.told ?? 0], burning: () => fire.playing(),
   stroked: (began, at, tool, radiusM) => debug.event(began ? 'stroke-start' : 'stroke-end', { sq: at.map(v => Math.round(v * 100) / 100), tool, radius_m: radiusM }),
   landAt: at => { const m = seaMask(); return m !== null && at[0] >= 0 && at[1] >= 0 && at[0] < m.w && at[1] < m.h && !m.sea[Math.floor(at[1]) * m.w + Math.floor(at[0])]; },
@@ -154,7 +159,7 @@ let seaOf: { world: World; mask: SeaMask } | null = null;
 const seaMask = (): SeaMask | null => {
   if (!world) return null;
   if (seaOf?.world !== world) {
-    const wide = wetOf(world, frame).sea, z = decode(world, frame, 'z'), depth = decode(world, frame, 'depth'), W = world.meta.w, H = world.meta.h;
+    const wide = wetOf(world, frame).sea, W = world.meta.w, H = world.meta.h;
     // (The sea is the wide water: a river or an estuary one or two squares across, wet and joined to the sea, is not.)
     const sea = Uint8Array.from(wide, (s, i) => {
       if (!s) return 0;
@@ -165,11 +170,7 @@ const seaMask = (): SeaMask | null => {
       }
       return n >= SEA_NEIGHBOURS ? 1 : 0;
     });
-    // (The sea's level: the mean surface of its squares; the land's rise is its height over it.)
-    let level = 0, n = 0;
-    sea.forEach((s, i) => { if (s) { level += z[i] + depth[i]; n++; } });
-    level = n ? level / n : 0;
-    seaOf = { world, mask: { sea, rise: Float32Array.from(z, (up: number) => up - level), level, w: world.meta.w, h: world.meta.h } };
+    seaOf = { world, mask: { sea, w: world.meta.w, h: world.meta.h } };
   }
   return seaOf.mask;
 };
@@ -260,7 +261,7 @@ async function load(buf: ArrayBuffer): Promise<void> {
   } catch (e) { return fail(String(e instanceof Error ? e.message : e)); }
   boot.at('read', 1);
   live?.stop(); live = null;
-  land = vegetation.land = creatures.land = flames.land = null; map.setLand(null);
+  land = vegetation.land = creatures.land = flames.land = floodLive.land = null; map.setLand(null);
   world = next;
   setMode(false);
   setup(world);
@@ -514,7 +515,7 @@ async function startLive(from: ArrayBuffer | null): Promise<void> {
   world = null; savesAsked = [];
   const l = live = new Live($('worker-src').textContent ?? '', wasm, {
     ready: () => (from ? openSaved(from) : newWorld()),
-    world: w => { world = w; land = vegetation.land = creatures.land = flames.land = landOf(w); map.setLand(land); thingsKey = ''; slots.set(null); god.reset(); god.forgetUndo(); setup(w); land?.tiles.view(map.view()); showStats(l.stats); debug.newWorld(); },
+    world: w => { world = w; land = vegetation.land = creatures.land = flames.land = floodLive.land = landOf(w); course.reset(); map.setLand(land); thingsKey = ''; slots.set(null); god.reset(); god.forgetUndo(); setup(w); land?.tiles.view(map.view()); showStats(l.stats); debug.newWorld(); },
     things: data => { if (live === l && world) slots.set(data); },
     frame: (stats, changed, edited) => {
       if (live !== l) return;
@@ -527,7 +528,7 @@ async function startLive(from: ArrayBuffer | null): Promise<void> {
         if (changed) between.arrive(worldSeconds(world, 0), 1000 / speed.value, !edited && !growing && !document.hidden);
         if (changed) setFrame(0);
         if (changed && growing) growFrame(world);
-        if (edited) map.showNow();
+        if (edited) { map.showNow(); course.laid(performance.now()); }
         front.frame(world);
         groundBusy();
         showStats(stats);

@@ -21,6 +21,7 @@ import { holdButton, mostWhy, radiusText } from './god-controls';
 import { GodMenu } from './god-menu';
 import { Shower, type Meteor } from './meteor';
 import { Storm } from './storm';
+import { SURGE_SPEED } from './flood-course';
 import type { StormSpec } from './brush-storm';
 import type { MeteorSpec } from './brush-meteor';
 
@@ -152,11 +153,13 @@ export class God {
       where: () => this.stroke?.now ?? null, radiusM: () => this.radius, squareM: () => page.squareM(),
       probe: (at, answer) => this.editor()?.probe(at[0], at[1], answer), view: () => this.viewed,
       impact: (m, settle) => this.struck(m, settle), waves: (m, travelS) => this.splash(m, travelS),
-      landed: () => { if (this.resting?.tool.shower) this.settleNow(); },
+      landed: () => { if (this.resting?.tool.shower) this.settleSoon(); },
       redraw: () => page.redraw(),
     });
     this.storm = new Storm({ where: () => this.stroke?.now ?? null, radiusM: () => this.radius, squareM: () => page.squareM(), view: () => this.viewed, redraw: () => page.redraw() });
     this.menu = new GodMenu(page.holdBox, page.panel, classes, this.holdButton, { pick: t => this.pick(t), undo: () => this.undo(), close: () => page.close(), size: m => this.sized(m) });
+    // (A wave whose water ran nowhere: the tool says so.)
+    page.course.onRefused = () => { const t = this.resting?.tool ?? this.stroke?.tool; if (t) this.lastWhy = t.reason(UNCHANGED); this.settleSoon(); this.page.redraw(); };
     this.show();
   }
 
@@ -210,6 +213,8 @@ export class God {
   private settleNow(): void {
     const st = this.resting;
     if (!st) return;
+    // (A flood's course under way is laid first: the core drops one unlaid when the world settles.)
+    this.page.course.finish();
     if (st.tool.shower) this.shower.flush();
     clearTimeout(this.restTimer);
     this.resting = null;
@@ -333,7 +338,9 @@ export class God {
       if (run) {
         this.waves ??= new WaveRun(t.every! / 1000);
         // (The surge is painted where the wave comes ashore; the wave runs up as far as the core says it will.)
-        this.waves.launch(performance.now(), { kind: 'front', radiusM: this.radius, run }, height, this.page.squareM(), () => { if (this.stroke === st && !st.waiting) this.paint(st); });
+        // (The flood begins where the wave comes ashore: the course of the surge the run-up was asked of.)
+        const at: [number, number] = [...st.now], radiusM = this.radius;
+        this.waves.launch(performance.now(), { kind: 'front', radiusM, run }, height, this.page.squareM(), () => this.flood(st, { at, radiusM, amountM: height, tool: t.code }));
       }
       this.page.redraw();
     });
@@ -372,13 +379,13 @@ export class God {
     this.page.stroked(false, st.now, st.tool.label, this.radius);
     if (st.tool.storm) this.storm.release();
     // (A shower's bodies in the air still land: it settles once the last has, `Shower.landed`.)
-    if (st.tool.shower) { this.shower.release(); this.resting = st; if (!this.shower.inAir()) this.settleNow(); return; }
+    if (st.tool.shower) { this.shower.release(); this.resting = st; if (!this.shower.inAir()) this.settleSoon(); return; }
     if (st.tool.rate && st.tool.tapS === undefined && !st.sent) { this.page.redraw(); return; }
-    if (st.tool.rate || st.tool.every) this.paint(st, true);
-    else if (!st.tool.amount && (st.now[0] !== st.last[0] || st.now[1] !== st.last[1])) this.paint(st);
+    if (st.tool.rate) this.paint(st, true);
+    else if (!st.tool.every && !st.tool.amount && (st.now[0] !== st.last[0] || st.now[1] !== st.last[1])) this.paint(st);
     this.resting = st;
     if (st.tool.rests) this.restTimer = window.setTimeout(() => this.settleNow(), SHAPE_REST_MS);
-    else this.settleNow();
+    else this.settleSoon();
   }
 
   /** Paint with stroke `st`'s tool where its brush is now (of a tool that follows the path, along it: `along`): by its
@@ -444,8 +451,24 @@ export class God {
   private ashore(s: Shore): void {
     const st = this.stroke ?? this.resting, code = st?.tool.surge;
     if (!st || code === undefined) return;
-    st.waiting = true; st.sent++;
-    this.editor()?.brush(code, [[s.at[0], s.at[1], s.heightM]], s.radiusM, -1);
+    this.flood(st, { at: s.at, radiusM: s.radiusM, amountM: s.heightM, tool: code });
+  }
+
+  /** A wave of stroke `st` came ashore: the core's course of its flood begins (or the wave joins the one under way), over the
+   * world as it stands, while the stroke is held or rests; the flood is laid once it has played out (`afterFlood`). */
+  private flood(st: Stroke, f: { at: [number, number]; radiusM: number; amountM: number; tool: number }): void {
+    if (this.stroke !== st && this.resting !== st) return;
+    this.page.course.start({ ...f, speed: SURGE_SPEED }, performance.now());
+  }
+
+  /** Whether a flood is to come or under way: a wave that has not come ashore, or a course not laid. */
+  private floods(): boolean {
+    return (this.waves?.comingAshore() ?? false) || (this.splashes?.comingAshore() ?? false) || this.page.course.running();
+  }
+
+  /** The stroke that rests settles once no flood is to come or under way (and, of a shower, its bodies have landed). */
+  private settleSoon(): void {
+    if (!this.floods() && !(this.resting?.tool.shower && this.shower.inAir())) this.settleNow();
   }
 
   /** The places of a paint of `amount` of stroke `st` along the brush's path since its last paint (`Stroke.path`):
@@ -471,6 +494,8 @@ export class God {
     const st = this.ended[0] ?? this.resting ?? this.stroke;
     if (!st) return;
     st.waiting = false;
+    // (The course of a flood laid: the stroke that rested for it settles.)
+    if (this.resting?.tool.every || this.resting?.tool.shower) this.settleSoon();
     // (A shower's landing says whether it struck liquid, and of a settling what burnt; its flood says nothing.)
     if (st.tool.shower) {
       r.afloat?.forEach(w => this.shower.afloat(w));
@@ -533,6 +558,7 @@ export class God {
     const waves = [this.waves, this.splashes].flatMap(w => w?.spec(now, this.page.squareM())?.waves ?? []);
     this.wave = waves.length ? { waves } : null;
     if (this.wave) this.page.redraw();
+    if (this.resting?.tool.every) this.settleSoon();
     this.drawFilling(ctx, ox, oy, s, now);
     const W = ctx.canvas.clientWidth, H = ctx.canvas.clientHeight;
     this.viewed = [-ox / s, -oy / s, (W - ox) / s, (H - oy) / s];

@@ -43,14 +43,14 @@ export function watch() {
 /** Whether the core has answered all god mode asked and the stroke's overlays are drawn (a program still being made leaves one undrawn). */
 export function quiet() {
   const e = window.__ew, god = e.god, live = e.live, st = god.stroke;
-  return live.runUps.length === 0 && live.answers.length === 0 && (st ? !st.waiting : !god.busy()) && window.__film.undrawn.size === 0;
+  return live.runUps.length === 0 && live.answers.length === 0 && (st ? !st.waiting : !god.busy()) && window.__film.undrawn.size === 0 && e.course.ready(performance.now());
 }
 
 /** What the page still waits for (the parts of `quiet` and of the map's `settled`), for a slow picture: the core's answers, the
  * stroke's overlays, and what keeps the map from being whole. */
 export function waiting() {
   const e = window.__ew, god = e.god, live = e.live, m = e.map;
-  return { answers: live.runUps.length + live.answers.length, stroke: god.stroke ? god.stroke.waiting : god.busy(), undrawn: [...window.__film.undrawn], gpuDue: m.gpuDue, timing: m.timing, resting: m.resting, sharpening: !!m.sharpening, liveWaiting: m.liveWaiting, tilesToCome: m.land?.tiles.toCome(), busy: m.gpu?.busy, waitingCard: m.waitingCard, wentWithout: m.wentWithout, fade: !!m.fade, raf: m.raf, paused: window.__film.paused, now: performance.now(), movedAt: m.movedAt, share: m.pace.share };
+  return { answers: live.runUps.length + live.answers.length, stroke: god.stroke ? god.stroke.waiting : god.busy(), course: { active: e.course.active(), ready: e.course.ready(performance.now()) }, undrawn: [...window.__film.undrawn], gpuDue: m.gpuDue, timing: m.timing, resting: m.resting, sharpening: !!m.sharpening, liveWaiting: m.liveWaiting, tilesToCome: m.land?.tiles.toCome(), busy: m.gpu?.busy, waitingCard: m.waitingCard, wentWithout: m.wentWithout, fade: !!m.fade, raf: m.raf, paused: window.__film.paused, now: performance.now(), movedAt: m.movedAt, share: m.pace.share };
 }
 
 /** Whether the core has answered and the map is whole, the frames its overlays ask for at each frame set aside (`Map.settled`). */
@@ -73,7 +73,8 @@ export function summary() {
   const events = window.__film.events.splice(0), w = god.wave?.waves ?? [], q = god.stormSpec;
   return {
     flood: { samples: n, deepest_m: +deepest.toFixed(2), mean_m: n ? +(sum / n).toFixed(3) : 0, area_km2: +(n * side * side / 1e6).toFixed(2), swollen_channels: swollen },
-    waves: w.map(x => ({ age_s: +x.age.toFixed(2), height_m: +x.heightM.toFixed(1), inland_m: Math.round(x.inlandM) })),
+    waves: w.map(x => ({ age_s: +x.age.toFixed(2), height_m: +x.heightM.toFixed(1) })),
+    course: { active: e.course.active(), running: e.course.running() },
     storm: q ? { grow: +q.grow.toFixed(2), rain: +q.rain.toFixed(2), decay: +q.decay.toFixed(2) } : null,
     events,
   };

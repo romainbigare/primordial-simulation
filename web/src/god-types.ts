@@ -1,6 +1,7 @@
 // What god mode (god.ts) and the live world (live.ts) say to each other, and what a tool of god mode is
 // (god-tools.ts): the core's answers about a place, a brush and a stroke's settling; the worker's side of the tools; a
 // tool, its setting, and the classes and categories that hold the tools; and what the page gives god mode.
+import type { FloodCourse } from './flood-course';
 import type { IconName } from './icons';
 import type { RunUp } from './god-wave';
 
@@ -128,6 +129,8 @@ export interface GodPage {
   holdBox: HTMLElement; panel: HTMLElement;
   redraw(): void; picked(): void; close(): void; squareM(): number; burnt(squares: number[], strike: [number, number], lit: [number, number][], hot?: number): void;
   aim(): [number, number] | null;
+  /** The core's course of the flood the waves and the storm bring (flood-course.ts). */
+  course: FloodCourse;
   /** The version of the live world's samples, and the version the ground in view is made of (`Land::told`). */
   ground(): [number, number];
   /** Whether a burn of a stroke is about to play on the map or plays now (fire.ts `playing`). */

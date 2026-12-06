@@ -560,7 +560,11 @@ fn flood_warp(at: vec2f, e: f32) -> vec2f {
 fn flood_over(at: vec2f, h: f32, slope: f32, e: f32) -> f32 {
   // (Far from the flooded samples the warp, a few metres against their 125 m, would change nothing: it is not drawn.)
   if (flood_level(at).z <= 0.0) { return -NO_LIQUID_M; }
-  let f = flood_level(at + flood_warp(at, e));
+  return flood_surface(flood_level(at + flood_warp(at, e)), at, h, slope, e);
+}
+// The same where the water's level `f` there (level, mean depth and reach, as `flood_level` gives them) is known: a moving
+// flood's (lib/course.wgsl) stands against the ground as a sheet does.
+fn flood_surface(f: vec3f, at: vec2f, h: f32, slope: f32, e: f32) -> f32 {
   if (f.z <= 0.0) { return -NO_LIQUID_M; }
   let held = ease(0.0, FLOOD_REACH.x, f.z);
   let reach = ease(FLOOD_REACH.x, FLOOD_REACH.y, f.z + FLOOD_RAGGED * noise(at / FLOOD_RAGGED_M, 17).x);

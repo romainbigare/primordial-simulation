@@ -1,7 +1,5 @@
-// The wave's torrent over the land (wave.wgsl): the flood's water (lib/flood.wgsl `flood_body`) behind a bright, ragged,
-// foaming bore, its froth the third foam's lace of the photographs of the wave's canvas (web/textures/water.png and
-// surge.png: ambientCG Foam001 and Foam003 and Poly Haven wood_chip_path, CC0; SOURCES.md). It defines the hooks the flood's
-// look reads its photographs by (`water_at`, `surge_at`).
+// The wave's foam and small waves at sea (wave.wgsl): the foam is the lace of the photographs of the wave's canvas
+// (web/textures/water.png and surge.png: ambientCG Foam001 and Foam003 and Poly Haven wood_chip_path, CC0; SOURCES.md).
 
 // ---- Its photographs and their foam. ----
 
@@ -21,9 +19,6 @@ const FOAM_LEAST = 0.05; const SWIRL_WEIGHT = 0.7; const FOAM_SOFT = 0.12; const
 const LIGHT_RANGE = vec2f(0.5, 1.35);
 // How steep the relief of a bubble is, as the slope its normal map's xy gives per unit.
 const FOAM_RELIEF = 4.5;
-// The torrent's cover where deep, how much thinner it is toward its edge (`TORRENT_THIN`), the share of its mats and of
-// the wetted ground's cover, and the depth of the bore, radii.
-const TORRENT_COVER = 0.97; const TORRENT_THIN = 0.0; const WET_SHARE = 0.4; const BORE_RADII = 0.07;
 // The foam's cover over thin water: at least this share of it is lace's; the crest's foam hides the liquid under it.
 const FOAM_THIN = 0.5;
 // The water's two layers (web/textures/water.png): a sea of small waves (red and green its slope east and south) and
@@ -112,26 +107,30 @@ fn foam(q: vec2f, amount: f32, radius: f32, e: f32, way: mat2x2f) -> Foam {
   return out;
 }
 
-// The torrent's colour in linear light and its cover, seen at `e` m a pixel, its foam drawn out along its way by `way`.
-fn torrent(pl: Torrent, way: mat2x2f, e: f32) -> vec4f {
-  let radius = pl.radius;
-  let b = flood_body(pl, way, e);
-  var rgb = b.rgb;
-  let bent = pl.q + vec2f(0.0, 0.1 * radius * noise(vec2f(pl.q.x / (0.6 * radius), pl.q.y / (0.25 * radius)), NOISE_K + 40).x);
-  // Froth: a bright ragged bore at the front, then bands of it that stream back.
-  let bore = 1.0 - ease(0.0, BORE_RADII, pl.x + 0.03 * noise(pl.q / (0.02 * radius), NOISE_K + 46).x);
-  let bands = 0.45 * exp(-pl.x / 0.45) * (0.4 + 0.9 * b.streak) + 0.3 * ease(0.1, 0.7, b.flow) * exp(-pl.x / 1.2);
-  let amount = clamp(max(0.92 * bore, bands), 0.0, 0.985);
-  let f = foam(bent, amount, radius, e, way);
-  let nf = normalize(vec3f(-(0.4 * b.big + f.slope), 1.0));
-  let lit = clamp(dot(nf, LIGHT) / LIGHT.z, 0.0, 1.5);
-  let froth = FLOOD_FOAM_RGB * mix(vec3f(0.7, 0.8, 1.0), vec3f(1.0), ease(0.2, 1.1, lit)) * lit_share(lit) * f.light;
-  let opaque = mix(FOAM_THIN, 1.0, ease(0.2, 0.8, amount));
-  rgb = mix(rgb, mix(FLOOD_GAP_RGB, froth, f.cover), max(f.cover * opaque, 0.6 * bore));
-  // Opaque where deep, thinning toward the back where the ground shows through; the wetted ground it leaves is dark.
-  let deep = TORRENT_COVER * (1.0 - TORRENT_THIN * ease(0.5, 1.6, pl.x)) * pl.depth;
-  let wet = WET_SHARE * pl.wet;
-  let cover = max(deep, wet) * ease(0.0, 0.02, pl.x) * (1.0 - ease(FADE_RADII.x, FADE_RADII.y, pl.x));
-  rgb = mix(FLOOD_WET_RGB, rgb, deep / max(max(deep, wet), 1e-3));
-  return vec4f(rgb, cover);
+// The photographs repeat every this many m (as tex.wgsl lays them: the sea's first size); each size of the small waves is
+// turned from the last by `WAVE_TURN_K` radians, so no tile's repeat shows.
+const SEA_M = 8.0; const WAVE_TURN_K = 0.9;
+// From `FAR_E.x` to `.y` m a pixel the sea's relief fades by `FAR_FLAT`.
+const FAR_E = vec2f(2.0, 10.0); const FAR_FLAT = 0.8;
+
+// The turn of `WAVE_TURN_K` radians `k` times, as a matrix (which stands the photograph's slopes in the wave's frame by
+// its transpose).
+fn turned(k: f32) -> mat2x2f {
+  let t = WAVE_TURN_K * k;
+  return mat2x2f(cos(t), sin(t), -sin(t), cos(t));
+}
+
+// The slope of the small waves on the liquid at `q` m, seen at `e` m a pixel: east and south, at sizes up to the
+// kilometre (each larger one gentler).
+fn sea_slope(q: vec2f, e: f32, way: mat2x2f) -> vec2f {
+  var s = vec2f(0.0);
+  for (var k = 0; k < rolled(5); k++) {
+    let side = SEA_M * pow(5.0, f32(k));
+    let shown = shows_at(0.25 * side, e);
+    if (shown > 0.0) {
+      let turn = turned(0.7 * f32(k) + 0.3);
+      s += shown * 0.9 * pow(0.7, f32(k)) * (transpose(turn) * (water_at(q, side, 0, e, turn * way).rg - 0.5));
+    }
+  }
+  return s;
 }

@@ -495,6 +495,9 @@ export class Land {
     return false;
   }
 
+  /** A terrain sample's side, m. */
+  get sampleM(): number { return (this.tiles.map.cell_m * this.tiles.map.w) / this.samples.across; }
+
   /** The bindings of lib/land.wgsl on `gpu` (its uniforms, the tiles and the table), or null before the first table. */
   lawBinds(gpu: Gpu): Draw['binds'] | null {
     if (!this.data) return null;
