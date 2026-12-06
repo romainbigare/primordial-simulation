@@ -20,6 +20,7 @@ import type { CourseFrame, CourseView, FloodCourse } from './flood-course';
 import type { CoverField, Kinds } from './canopy';
 import { BoxGround, CANOPY_NUMBERS, MORE_NUMBERS, SampleBox, STATE_NUMBERS, canopyOf, drawnBox, groundOf, stateOf } from './flood-state';
 import { FELLING_NUMBERS, fellingOf } from './flood-felling';
+import type { Swollen } from './flood-state';
 
 /** The beats a second while a flood is on the screen. */
 export const FLOOD_FPS = 15;
@@ -43,6 +44,8 @@ export class FloodLive implements LiveLayer {
   private standing: { over: Float32Array; felled: Float32Array | null; left: Float32Array } | null = null;
   /** The trees the course breaks (flood-felling.ts `fellingOf`): the frame, its box and the cover they were read from. */
   private felled: { frame: CourseFrame; box: SampleBox; cover: Kinds | null; data: Float32Array } | null = null;
+  /** The channels last set as the course's (`swell`). */
+  private swollen: Swollen[] = [];
   /** The state's textures and their data, of the size of the box. */
   private state: Texture | null = null;
   private more: Texture | null = null;
@@ -73,6 +76,16 @@ export class FloodLive implements LiveLayer {
     this.felled = { frame: f, box, cover, data };
     land.felling.set(box, land.sampleM, data);
     return true;
+  }
+
+  /** The channels the course under way swells at `now` (ms), by the frame before the clock, as `fell` reads it, set
+   * into the live map's flows (land.ts `swellCourse`); none once the map shows the course laid (the laid world's flood
+   * swells them then: the same channels at the laying). Whether they changed: the slow picture is to be drawn anew. */
+  swell(now: number): boolean {
+    const land = this.land, swollen = this.course.view(now)?.from.swollen ?? [], was = this.swollen;
+    this.swollen = swollen;
+    land?.swellCourse(swollen);
+    return swollen !== was && (swollen.length > 0 || was.length > 0);
   }
 
   prepare(f: LiveFrame): void {

@@ -411,8 +411,8 @@ function loop(now: number): void {
       setFrame(frame + n);
     }
   }
-  const burning = fire.step(now), felled = floodLive.fell(now);
-  if (burning || felled) map.invalidate();
+  const burning = fire.step(now), felled = floodLive.fell(now), swelled = floodLive.swell(now);
+  if (burning || felled || swelled) map.invalidate();
   requestAnimationFrame(loop);
 }
 function togglePlay(): void {

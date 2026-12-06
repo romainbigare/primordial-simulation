@@ -10,7 +10,8 @@ import { Wet, seaSquares } from './earth';
 import { half, unhalf } from './canopy';
 import { groundDetail } from './detail';
 import { DAY_S, between } from './between';
-import { FLOOD_SAMPLE_BYTES, SWOLLEN_BYTES, floodSamples, floodSilt, standingOf } from './flood-state';
+import { floodSamples, floodSilt, floodSwollen, standingOf } from './flood-state';
+import type { Swollen } from './flood-state';
 import type { CourseFrame } from './flood-course';
 import { Felling } from './flood-felling';
 
@@ -105,6 +106,8 @@ export class Land {
   private floodDue = true;
   /** The trees a flood's course breaks as its front passes (flood-felling.ts), set by the flood's layer. */
   readonly felling = new Felling();
+  /** The channels the course under way swells (`CourseFrame.swollen`), set by the flood's layer (`swellCourse`). */
+  private courseSwollen: Swollen[] = [];
   /** The frame the table was last set for (`between.frames`), and whether the flows and the flood are to turn their
    * latest into the frame before when they are next made (a frame arrived since). */
   private frameSeen = -1;
@@ -260,17 +263,20 @@ export class Land {
     this.flowsDue = this.floodDue = true;
   }
 
-  /** Into the flows `out`: each swollen channel's discharge, the one whose width the law gives it (so the page draws the
-   * channel the core says). */
+  /** The channels the course under way swells now, `swollen` (none: no course, the map shows the laid world), laid into
+   * the flows when they are next made. */
+  swellCourse(swollen: Swollen[]): void {
+    if (swollen === this.courseSwollen || (!swollen.length && !this.courseSwollen.length)) return;
+    this.courseSwollen = swollen;
+    this.flowsDue = true;
+  }
+
+  /** Into the flows `out`: each swollen channel's discharge, of the floods laid and of the course under way, the one
+   * whose width the law gives it (so the page draws the channel the core says, by one rule while a course runs and once
+   * it is laid: `flow::swollen`). */
   private layChannels(out: Uint16Array): void {
-    const b = this.flood;
-    if (b.byteLength < 4) return;
-    const view = new DataView(b.buffer, b.byteOffset, b.byteLength), n = this.samples.across * this.samples.down, l = this.laws;
-    let at = 4 + FLOOD_SAMPLE_BYTES * view.getUint32(0, true);
-    if (at + 4 > b.byteLength) return;
-    const swollen = view.getUint32(at, true); at += 4;
-    for (let i = 0; i < swollen && at + SWOLLEN_BYTES <= b.byteLength; i++, at += SWOLLEN_BYTES) {
-      const k = view.getUint32(at, true), width = view.getFloat32(at + 4, true);
+    const n = this.samples.across * this.samples.down, l = this.laws;
+    for (const { k, width } of [...floodSwollen(this.flood), ...this.courseSwollen]) {
       if (k >= n || !(width > 0)) continue;
       // (The bed is the channel law at `flood` times the flow: that flow's width is the swollen channel's.)
       const q = (width / l.channel_width) ** (1 / l.channel_width_exp) / l.flood;
