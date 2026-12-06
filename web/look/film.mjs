@@ -146,7 +146,9 @@ export async function film(out, { set, name, scenes, flags, s, px, scale, say, a
       const key = `${scene.name}_${mpp}`, dir = join(out, key), t0 = Date.now(), times = flags.times ? flags.times.split(',').map(Number) : timesOf(scene, mpp, frames);
       say(`${key}: ${scene.about}`);
       mkdirSync(dir, { recursive: true });
-      const r = await play(s, page, at, scene, mpp, { times: still ? scene.stills ?? [scene.span, scene.span + 0.5, scene.span + 1] : times, from: still ? (scene.stills ?? [scene.span])[0] : 0, months: scene.months ?? MONTHS, dir, say });
+      // (A still view plays the stroke through the film's times before its first still: the waves go out as the clock runs.)
+      const stills = scene.stills ?? [scene.span, scene.span + 0.5, scene.span + 1], from = still ? stills[0] : 0;
+      const r = await play(s, page, at, scene, mpp, { times: still ? [...evenly(frames, scene.span).filter(t => t < from), ...stills] : times, from, months: scene.months ?? MONTHS, dir, say });
       writeFileSync(join(out, `${key}.png`), await sheet(s.lab, r.items, 6));
       encode(r.frames.map(f => ({ file: f.file, dt: f.dt })), join(out, key));
       result.films[key] = { about: scene.about, tool: scene.tool, at: scene.at, mpp, still, frames: r.frames.map(({ file, ...f }) => ({ ...f, file: file.slice(out.length + 1) })) };
