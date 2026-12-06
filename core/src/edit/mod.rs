@@ -90,12 +90,14 @@ pub struct Edit {
 
 /// What settling the edits did (`World::settle`): whether the samples were built again over the ground edits shaped
 /// (`ground`), each cell the flames of the strikes of edits reached and when, s after its strike (`burnt`), and each
-/// cell a flood stands over (`Act::Surge`) with the depth of its sheet on the cell's mean, m (`flooded`).
+/// cell a flood stands over (`Act::Surge`) with the depth of its sheet on the cell's mean, m (`flooded`), and the
+/// members the edits and their flames killed since the last settling, per cell and group (`slain`, `fauna::TakerSlain`).
 #[derive(Clone, Debug, Default, PartialEq, Serialize)]
 pub struct Settled {
     pub ground: bool,
     pub burnt: Vec<(u32, f64)>,
     pub flooded: Vec<(u32, f64)>,
+    pub slain: Vec<crate::fauna::TakerSlain>,
 }
 
 impl Act {
@@ -188,7 +190,7 @@ impl World {
     /// (laws.md 0): where edits shaped the ground (`Relief::due`), it is worn (`wear_edits`, where not yet), the samples
     /// are built again over it (`flow::build::reshape`), the passes of a month's start find the state of the ground from
     /// them, and the liquid settles over it (`flow::settle`); then the strikes of edits and the heat they added burn
-    /// (`flame::now`). Returns what it did (`Settled`).
+    /// (`flame::now`). Returns what it did (`Settled`), and the record of the takers killed (`Counters::taker_slain`) starts again.
     pub fn settle(&mut self) -> Settled {
         let ground = self.relief.due;
         if ground {
@@ -200,7 +202,7 @@ impl World {
         let burnt = if self.strikes.is_empty() && self.heated.is_empty() { Vec::new() } else { crate::flame::now(self) };
         // (The stroke ends: its train of waves is over.)
         self.laid.clear();
-        Settled { ground, burnt, flooded: crate::flow::sheet_depths(self) }
+        Settled { ground, burnt, flooded: crate::flow::sheet_depths(self), slain: std::mem::take(&mut self.counts.taker_slain) }
     }
 
     /// The newest patch of cell `i`'s cover, the one of the least age (the last of those).

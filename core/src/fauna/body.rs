@@ -185,7 +185,7 @@ impl Body {
 }
 
 /// The length of a member of living mass `m` kg, m: its volume at `rho_body` is a cube of that side.
-fn length(ph: &crate::Physics, m: f64) -> f64 {
+pub fn length(ph: &crate::Physics, m: f64) -> f64 {
     (m / ph.rho_body).cbrt()
 }
 
@@ -193,6 +193,13 @@ fn length(ph: &crate::Physics, m: f64) -> f64 {
 /// `WORK_T`, at most 1 (a cold body runs and bites slower: Bennett 1990).
 fn work(rx: &crate::chem::Reaction, tb: f64) -> f64 {
     rx.relative_rate(tb, WORK_T).min(1.0)
+}
+
+/// How fast a member of group `g` of `f` (living mass m, its parts' molar masses `mm`) flees, m/s, on ground at `t` K: a
+/// gallop, √(`run_froude` g L) (Alexander and Jayes 1983), at the share of its work its body keeps (`work`).
+pub fn flight(w: &World, p: &Parts, f: &Fauna, (g, mm): (usize, &[f64; NF]), t: f64) -> f64 {
+    let (ph, tb) = (&w.cfg.phys, (f.genes[g % FS][KEEP] as f64).max(t));
+    (ph.run_froude * w.cfg.gravity * length(ph, f.member_mass(mm, g))).sqrt() * work(&w.chem.reactions[p.burn], tb)
 }
 
 /// The share of a mammal's tissue burning that the tissue of a body whose `KEEP` gene is `keep` K burns at the same

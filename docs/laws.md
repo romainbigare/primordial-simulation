@@ -168,6 +168,12 @@ potential energy of where they lie, so the books close.
   as that same loose ground. The crater is not worn as settling wears shaped ground: made in a moment, it stands
   fresh, its rim sharp and its blanket whole (Melosh 1989, ch. 7); what other edits shaped before it is worn first. The
   page's Meteor shower adds `Act::Heat` about each impact, out to `edit_blast_radii` radii of its crater (wasm `impact`).
+  Every taker standing on the land under the blanket dies, excavated, struck or buried (Melosh 1989, ch. 6 and 7;
+  `fauna::slay`, cause `BROKEN`): of each cell the share of its land (`flow::dry_at` samples by area over
+  `contract::land`) under the blanket, counted before the bowl is cut; a blow over liquid kills none. The blast of the
+  page's meteor (`Act::Flatten`, `World::flatten`) breaks the takers on the share it fells the plants of the same way
+  (at Tunguska the blast that felled the forest killed the animals under it: Florenskiy 1963, Vasilyev 1998; from
+  memory); `Act::Clear` kills none.
 - **A surge of liquid** (`edit::Act::Surge`, `World::surge`, `edit/surge.rs`, `edit/runup.rs`): the key liquid a
   wave of height H brings ashore under the brush. Step 1 is the surge's own (how its liquid arrives); steps 2 to 6 are
   **the flood path** (`World::flood`, `edit/flood.rs`, `edit/scour.rs`, `edit/wrack.rs`), the same for every flood
@@ -208,7 +214,11 @@ potential energy of where they lie, so the books close.
      lying on that ground are washed away. The standing walls stay in the cover, with their heat. The page draws them
      as bare grey trees (charred only where a burn killed them, `burn_of`). The drowned take the cell's lowest land
      (`Footprint::Low`); the lowest ground an earlier flood drowned (the share d of the land) lies under this one first,
-     so of a drowned share s only (s − d) / (1 − d) of the rest dies.
+     so of a drowned share s only (s − d) / (1 − d) of the rest dies. **The takers drown** (`World::drown_takers`,
+     `fauna::slay`, cause `DROWNED`): a member dies where a head is at least as deep as it stands, `stand_lengths` of its
+     length (m / `rho_body`)^(1/3) (each group by its own size); of a cell the share that dies is the land of its flooded
+     samples at least that deep over the cell's land, the members standing evenly over it. Their remains lie on the
+     cell's ground as dead plants do, and are carried with them (4).
   3. **It scours and lays ground** (`World::scour`): a surge's flooded sample has the rank u = surface / level (0 on
      the shore, 1 at the limit of the run-up). It is scoured by `edit_scour` × head × (1 − u) m, no deeper than the loose ground of
      its cell, and what was taken is laid as loose ground of the same substances (`World::take_ground`,
@@ -227,7 +237,8 @@ potential energy of where they lie, so the books close.
      samples beside land it did not flood, each cell's by the limit's area and by exp(−d / ℓ) (d from the cell's
      centre, ℓ the flood's spread about it), so most land on the limit nearest them (Szczuciński 2012). They go
      through the outside node from the ground of the cell they died on to the ground of the cell they are laid on,
-     substance by substance.
+     substance by substance; so do the drowned takers' remains, and the page is told where (`Wrack::ends`, of each cell
+     the limit sample that takes most of its dead).
   5. **The liquid is laid and stands**. What stands in a closed hollow (a pond with a pass: a crater, a dug basin) is
      poured into the hollow's body (`World::fill_hollows`, `pour_pond`) to the highest level the flood stands at over its
      samples or its pass, the lower: the hollow keeps it, and it leaves by soaking in and by the air only. The body a
@@ -289,7 +300,8 @@ potential energy of where they lie, so the books close.
   The live page's Flood paints the rain of a stroke while the brush is held (wasm `RAIN`, a rate in m a second at
   the centre) and lets it fall as one deluge for each place when the stroke ends (`Live::rain`).
 - **Settling** (`World::settle`): what an edit starts that the laws treat as instant in a month runs at once, with no
-  time on the clock. Where the ground was shaped: (a) it is worn (`World::wear_edits`, `World::worn`, `space/shaped.rs`)
+  time on the clock. What it returns (`Settled`) holds the takers the edits and their flames killed since the last
+  settling (`Counters::taker_slain`, handover 11.3). Where the ground was shaped: (a) it is worn (`World::wear_edits`, `World::worn`, `space/shaped.rs`)
   as the start's wear would after `edit_wear_years`: the terrain's swells (`terrain::swells`) by how far each sample
   moved, then `WORN_STEPS` steps of the start's law, no sample going under where it stood before the edits; what the
   wear takes leaves the world; a basin's ground and an impact's crater are not worn. (b) The samples are built again (`flow::build::reshape`:
@@ -1488,6 +1500,13 @@ its own mass):
   every chunk, cell by cell, by the slot rule (a slot in deficit they take dies), whole by a keyed draw, young as young
   and adults as adults; with no land or room they die there (`contract::died_at`). Their potential energy is booked
   (`contract::travelled`).
+- **Harm from outside** (`fauna::slay`, `fauna/harm.rs`): the one way members die other than by the month's causes. Of
+  each group a share of its members die, whole members drawn below `N_WHOLE` by a keyed binomial (never rounded up),
+  each with its share of the group's amounts and of its slot's heat (`Fauna::remove`, as a kill's); a slot left empty is
+  emptied (`Fauna::tidy`). The caller books the dead to its ground by its own books: the store's for an edit
+  (`contract::died_at`), the chunk's for the flames (3c). They are counted in `Counters::takers_died` by cause and
+  recorded for the page (`Counters::taker_slain`). Impacts and blasts (`BROKEN`) and floods (`DROWNED`) are in the
+  edits (0); flames (`FLAME`) in 3c.
 - **Mutation and the slot rule** (`fauna::lodge`, `life::kin`): a month's newborns are one packet with the slot's genes
   after one mutation. It joins its kind's slot within `APART` × `alike` in every gene (means by living mass); else founds
   one: empty, else the one most in deficit (`Fauna::net` < 0; not its own, nor one whose newborns wait), whose members
@@ -1576,6 +1595,12 @@ reactions' rates (those of rot): surface fires are limited by heating the next f
   do, those of the matter that dies lie with the remains. Of slots taller than `surface_m` the living crown burns in the flame and dies up to the scorch
   height (Bond and Midgley 2001). Where heat lit the crowns or a crown flame burns them (`burn::Burning::whole`), flame
   and scorch reach every crown: every slot dies above the ground on f, its crowns burnt. Seeds lying survive.
+- **Takers** (`flame/catch.rs`, `fauna::flight`, `fauna::slay`, cause `FLAME`): on the share of the cell's land a patch's
+  flame burns (`Burning::share`) the members die that cannot outrun its front: a member gallops at √(`run_froude` g L)
+  (Alexander and Jayes 1983; L = (m / `rho_body`)^(1/3)) times the share of its work its body keeps at its temperature
+  (as its walk, 3b), and dies where that is under the front's speed R through that bed (`burn::reach`, Rothermel 1972).
+  Where heat lit the whole bed at once (`Burning::heated`) no front runs and every member on that share dies. The
+  month's own fires catch them the same way.
 - **Minerals** (`burn::break_down`): each mineral the burning gives breaks down by the reaction that takes it alone over
   1 − e^(−k τ), k at `t_burn`: 12 by reaction 11, its nitrogen to the air (Raison 1979); 11 by reaction 9, to lime.
 - Gases to the aside node, the rest to the ground as ash, through `life::book` within `Books::room`; the burning's heat to

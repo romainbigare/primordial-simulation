@@ -157,6 +157,8 @@ law of its main burning from there.
 | `drink_least` | 0.0928 kg/day | least key liquid a 1 kg taker passes in a day besides cooling | 0.326 M^0.818 mL a day, M in g (Nagy and Peterson 1988) | anchored, from memory |
 | `drink_exp` | 0.818 | power of living mass it grows as | the same fit | anchored, from memory |
 | `walk_froude` | 0.25 | walking speed squared over g × length | animals walk near Froude 0.25 (Alexander and Jayes 1983, from memory) | anchored |
+| `run_froude` | 2.5 | fleeing speed squared over g × length | mammals change from a trot to a gallop at Froude numbers of 2 to 3 (Alexander and Jayes 1983, from memory), its middle; the walk's 0.25 (`walk_froude`) is half the walk's own limit of 0.5, and a gallop is the fastest gait | anchored, from memory |
+| `stand_lengths` | 2 | standing height over length (m / `rho_body`)^(1/3) | hip or shoulder heights of mammals over their length: a horse of 500 kg 1.5 m over 0.79 m, a dog of 20 kg 0.55 m over 0.27 m, a cat of 4 kg 0.25 m over 0.16 m, an elephant of 5000 kg 3 m over 1.7 m, a mouse of 25 g about 0.03 m over 0.029 m; 1 to 2 (all from memory) | anchored, from memory |
 | `c_move` | 3 J/(kg m) | work to walk a m per kg at `move_ref` | 10.7 m^−0.32 J/(kg m): 3.6 at 30 kg (Taylor et al. 1982, from memory) | anchored |
 | `move_ref` | 30 kg | reference mass of `c_move` | a middle mass of the takers, at which `c_move` is given | anchored |
 | `move_exp` | −0.32 | power of mass over `move_ref` the work goes as | Taylor et al. 1982 (from memory) | anchored |
@@ -515,7 +517,7 @@ The 134 rows of Config, Speed settings and Physics are the 134 saved fields of `
 | mark | fields | rows outside the structs (laws and start; drawing) |
 |---|---|---|
 | physical | 7 | 9; 0 |
-| anchored | 105 | 39; 14 |
+| anchored | 107 | 39; 14 |
 | extrapolated | 0 | 1; 0 |
 | tuned (and tuned, by eye) | 6 | 13; 30 |
 | tuned, first guess | 12 | 19; 3 |

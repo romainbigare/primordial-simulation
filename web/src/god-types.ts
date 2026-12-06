@@ -18,7 +18,7 @@ export interface Brushed {
   cells: { cell: number; share: number; done?: boolean[]; progress?: number; why: string }[]; changed: boolean;
   /** Of an impact: whether each of its places lay under standing liquid; and where the world settled after it, the
    * cells the flames reached and when (as `Settled.burnt`) and the squares in them. */
-  afloat?: boolean[]; burnt?: [number, number][]; squares?: number[];
+  afloat?: boolean[]; burnt?: [number, number][]; slain?: Slain[]; squares?: number[];
 }
 /** The reason god mode gives a tool (`GodTool.reason`) where a paint whose cells hold no reason changed nothing. */
 export const UNCHANGED = 'Unchanged';
@@ -26,13 +26,19 @@ export const UNCHANGED = 'Unchanged';
 export const AT_MOST = 'AtMost';
 /** The reason of a wave whose sea lies beyond the reach of its run-up (`Editor.runUp` answers none). */
 export const TOO_FAR = 'TooFar';
+/** The members of one group of the takers of a cell that edits or their flames killed (core `fauna::TakerSlain`): the
+ * cell, the group (its slot's adults from 0, its young from 8: the slot is the group mod 8), the starting kind of its
+ * slot, how many died (a real count), the cause, and where a flood laid their bodies, in squares from the map's
+ * north-west corner (null: they lie in their cell). */
+export interface Slain { cell: number; group: number; root: number; members: number; cause: 'broken' | 'flame' | 'drowned'; ashore: [number, number] | null }
 /** What a stroke's settling did (wasm/src/edit.rs `settle`): each cell the flames of its strikes reached, and when, s
  * after the strike, and the squares whose centre lies in one of them; of its planting, why it placed nothing ('' where
  * it placed some, or there was none), the ground it planted, m², and the share of what that ground holds for roots its
  * roots held last month (null: no month ran there yet); whether the stroke can be undone (it changed the world); and
- * the open water it filled with ground, m². */
+ * the open water it filled with ground, m²; and the takers its edits and their flames killed since the last settling
+ * (`slain`). */
 export interface Settled {
-  burnt: [number, number][]; squares: number[]; unplanted: string; unrained: string; planted: number; roots: number | null; undo: boolean; filled: number;
+  burnt: [number, number][]; slain: Slain[]; squares: number[]; unplanted: string; unrained: string; planted: number; roots: number | null; undo: boolean; filled: number;
 }
 /** The worker's side of the tools (live.ts `Live`): ask what lies under a place, how far a wave runs up the land there
  * (the core's rule, `RunUp`), paint at one or more places (each its x and y in squares and its amount) in one message,

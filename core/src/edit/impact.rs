@@ -41,17 +41,21 @@ impl World {
     /// then the ground slides
     /// till it stands no steeper than loose ground rests at (`World::slid`), what slid laid as that same loose ground.
     /// The crater is not worn (`World::wear_edits`): it is made in a moment and stands fresh, its rim sharp and its
-    /// blanket whole (Melosh 1989, ch. 7); what other edits shaped before it is worn first. Whether any ground moved.
+    /// blanket whole (Melosh 1989, ch. 7); what other edits shaped before it is worn first. Every taker standing on the
+    /// land under the blanket dies, excavated, struck or buried (Melosh 1989, ch. 6 and 7: `slay`, cause `BROKEN`; a blow
+    /// over liquid kills none). Whether any ground moved.
     pub(crate) fn impact(&mut self, b: Brush, depth: f64) -> bool {
         if depth <= 0.0 {
             return false;
         }
         self.wear_edits();
+        let blanket = Brush { centre: b.centre, radius_m: BLANKET_RADII * b.radius_m };
+        // (The members stand over the land the blow finds: those under the blanket are counted before the crater is cut.)
+        let struck = self.land_under(blanket);
         let across = self.terrain_samples().across;
         let bowl: Vec<(usize, f64)> = self.spanned(b, across).into_iter().map(|(k, d)| (k, -depth * (1.0 - d * d))).collect();
         let cut = self.cells_of(&bowl, across);
         let Some((mix, dug)) = self.take_ground(&cut) else { return false };
-        let blanket = Brush { centre: b.centre, radius_m: BLANKET_RADII * b.radius_m };
         let s = self.terrain_samples();
         let rays = self.rays(b);
         let per = (s.across / self.map.w) as f64;
@@ -74,6 +78,7 @@ impl World {
         let slid = self.slid(&givers, &givers.iter().map(|&k| (k, 0.0)).collect::<Vec<_>>());
         self.move_ground(&self.cells_of(&slid, across), 1.0, &mix);
         self.relief.worn = true;
+        struck.into_iter().for_each(|(i, share)| self.slay_under(i, (crate::life::BROKEN, b.key()), share));
         true
     }
 
@@ -82,8 +87,7 @@ impl World {
     /// δ from the nearest ray's line (g the step from none at `RAYS_FROM` to whole `RAYS_FADE` past it), scaled so its
     /// mean over all bearings is 1; their number and bearings drawn from the world's seed and the place.
     fn rays(&self, b: Brush) -> impl Fn(f64, f64) -> f64 {
-        let place = b.centre[0].to_bits() ^ b.centre[1].to_bits().rotate_left(29);
-        let mut rng = Rng::new(self.seed, place, 0, Purpose::Edit);
+        let mut rng = Rng::new(self.seed, b.key(), 0, Purpose::Edit);
         let lines: Vec<f64> = (0..RAYS_LEAST + rng.below(RAYS_MORE + 1)).map(|_| 2.0 * std::f64::consts::PI * rng.f64()).collect();
         let ray = move |a: f64| {
             let off = |l: &f64| (a - l + std::f64::consts::PI).rem_euclid(2.0 * std::f64::consts::PI) - std::f64::consts::PI;

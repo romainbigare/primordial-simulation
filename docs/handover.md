@@ -635,6 +635,13 @@ samples (each a head and a rank), and lets the liquid stand and drain (infiltrat
 channels, drown plants by depth (dead trees stay), scour and lay loose ground, and carry the dead to its edge. A new
 way for liquid to arrive is a new primitive that finds its heads and calls it.
 
+**What kills plants kills the takers there, by one helper.** Every primitive that kills plants on a share of a cell also
+kills the takers (animals) standing on that share, through `fauna::slay` (`core/src/fauna/harm.rs`) and no other way:
+`Act::Impact` and the blast of `Act::Flatten` break them (cause `BROKEN`), the flame law (`Act::Heat`, strikes and the
+month's own fires) burns those that cannot outrun the front (`FLAME`), the flood path drowns those it stands deeper
+than (`DROWNED`) and carries their bodies to its edge with the dead plants. `Act::Clear` kills none. A tool never kills
+a taker itself.
+
 No tool kills plants, adds water or burns anything by itself: it asks a primitive. **`Act::Impact`** is the one
 compound edit. It cuts the crater with the ground primitive. On land it adds heat with `Heat`. In water it adds no
 heat and reports `afloat`, so the page launches waves; a wave that comes ashore calls `Surge`.
@@ -642,7 +649,11 @@ heat and reports `afloat`, so the page launches waves; a wave that comes ashore 
 **wasm: one answer shape.** `brush` answers what the edit did (cells, reasons, `afloat`; of `RAIN`, 6, the rain the
 stroke keeps at the place, `rained`, m, which falls when the stroke ends: `settle` says `unrained` "NoLand" where it all
 fell on open liquid). `settle` answers what the
-laws did (burnt cells and times, flooded cells and depths, the ground moved). The page draws from these answers and
+laws did (burnt cells and times, flooded cells and depths, the ground moved, and `slain`: the takers the edits and
+their flames killed since the last settling, one record `{cell, group, root, members, cause, ashore}` per cell and group:
+`group` is the slot's adults from 0 and its young from 8 (slot = group mod 8), `root` the starting kind, `members` a real
+count, `cause` "broken", "flame" or "drowned", `ashore` the place in squares [x, y] where the flood laid the bodies of the
+drowned, null for the others, whose bodies lie in their cell; the impact's own answer says it too). The page draws from these answers and
 from the world's own state, never from its own guess.
 
 **Page: five shared looks.** Each owns its files. A tool's own module draws only what exists nowhere else.

@@ -18,6 +18,14 @@ pub struct Brush {
     pub radius_m: f64,
 }
 
+impl Brush {
+    /// A number that tells the brush's place from another's (its centre's bits), for the keys of the draws of what an edit does
+    /// there.
+    pub(super) fn key(&self) -> u64 {
+        self.centre[0].to_bits() ^ self.centre[1].to_bits().rotate_left(29)
+    }
+}
+
 /// A cell under a brush (`World::under`): the cell, the share of it the brush covers, and the place in it nearest the
 /// brush's centre, in squares (the centre of its sample the brush covers nearest that centre).
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -80,6 +88,20 @@ impl World {
     pub(super) fn sample_place(&self, k: usize, across: usize) -> [f64; 2] {
         let per = (1u64 << SAMPLE_DEPTH.saturating_sub(self.map.square_depth())) as f64;
         [((k % across) as f64 + 0.5) / per, ((k / across) as f64 + 0.5) / per]
+    }
+
+    /// The share of each cell's land (`contract::land`) that lies under the brush `b`: the samples it covers that are
+    /// land (`flow::dry_at`, no liquid standing over them) by their area. The cells with no land are left out.
+    pub(super) fn land_under(&self, b: Brush) -> BTreeMap<usize, f64> {
+        let (s, ponds) = (self.terrain_samples(), self.pond_levels());
+        let mut m2: BTreeMap<usize, f64> = BTreeMap::new();
+        for c in self.covered(b, s.across).into_iter().filter(|c| crate::flow::dry_at(&s, &ponds, c.k)) {
+            *m2.entry(c.cell).or_default() += s.area(c.k);
+        }
+        m2.into_iter().filter_map(|(i, area)| {
+            let land = crate::contract::land(self, i);
+            (land > 0.0).then(|| (i, (area / land).min(1.0)))
+        }).collect()
     }
 
     /// The cells under the brushes `brushes` (one, or the places of a stroke), in the order of the cells (`Under`): each

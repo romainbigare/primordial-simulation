@@ -9,6 +9,7 @@
 
 mod bed;
 mod burn;
+mod catch;
 mod join;
 
 pub use bed::{beds, heated, Bed};
