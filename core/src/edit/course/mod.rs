@@ -94,7 +94,7 @@ pub(super) struct Start {
 /// A frame of a course for a shell to draw (`Course::frame`): the box of samples the course spans (its first column
 /// and row, its width and height), its time, s, and of each sample of the box row by row the depth of the liquid over
 /// its ground, m (of the open liquid none), its velocity east and south, m/s, and when the liquid first stood on it, s
-/// (NaN: not yet).
+/// (NaN: not yet); and the samples of the open liquid the course gave liquid to so far, with how much, m³ (`offshore`).
 #[derive(Clone, Debug, Default)]
 pub struct Frame {
     pub first: [usize; 2],
@@ -104,6 +104,7 @@ pub struct Frame {
     pub depth: Vec<f32>,
     pub velocity: Vec<[f32; 2]>,
     pub arrive: Vec<f32>,
+    pub offshore: Vec<(usize, f64)>,
 }
 
 impl Course {
@@ -185,9 +186,9 @@ impl Course {
     /// The frame of the course now (`Frame`); an empty one where its set is empty.
     pub fn frame(&self) -> Frame {
         let f = &self.field;
-        let Some([x0, y0, across, down]) = f.bounds() else { return Frame { time: self.t, ..Frame::default() } };
+        let Some([x0, y0, across, down]) = f.bounds() else { return Frame { time: self.t, offshore: self.offshore(), ..Frame::default() } };
         let n = across * down;
-        let mut out = Frame { first: [x0, y0], across, down, time: self.t, depth: vec![0.0; n], velocity: vec![[0.0; 2]; n], arrive: vec![f32::NAN; n] };
+        let mut out = Frame { first: [x0, y0], across, down, time: self.t, depth: vec![0.0; n], velocity: vec![[0.0; 2]; n], arrive: vec![f32::NAN; n], offshore: self.offshore() };
         for c in (0..f.len()).filter(|&c| !f.open[c]) {
             let k = f.k[c] as usize;
             let at = (k / f.grid.across - y0) * across + k % f.grid.across - x0;
