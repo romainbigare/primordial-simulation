@@ -12,6 +12,7 @@
 // which every WebGL2 card reads.
 import { Draw, Pass, Texture, Uniforms, seenFrom, type Gpu } from './gpu';
 import { frameOf } from './field-window';
+import { REAL_WRAP_S } from './between';
 import type { Land } from './land';
 import type { LiveFrame, LiveLayer } from './live-pass';
 import type { CourseView, FloodCourse } from './flood-course';
@@ -24,8 +25,6 @@ export const FLOOD_FPS = 15;
 const SHADE_STRENGTH = 0.5;
 /** The uniforms of lib/course.wgsl (`Course`), four-wide members. */
 const COURSE_VEC4S = 6;
-/** The real seconds since a course began wrap at this period, s, so a 32-bit float holds them to a tenth of a ms. */
-const REAL_WRAP_S = 3600;
 /** The bindings of the flood's uniforms, its state, its ages and canopy, and its silt (lib/course.wgsl). */
 const COURSE_UNIFORM = 33, STATE_TEXTURE = 34, MORE_TEXTURE = 35, SILT_TEXTURE = 36;
 
