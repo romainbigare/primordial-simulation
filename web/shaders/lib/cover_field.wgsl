@@ -71,8 +71,9 @@ const FIELD_LAYERS = 18; const PLACES_LAYER = 18; const DEAD_LAYER = 20; const P
 // A patch is the ground of its cell nearest its point (the core's `inside::patch_ground`): a disc about the point, cut by
 // its cell's edges. It is drawn on ground warped by up to `PATCH_WARP` of a square's side along the slope of noise
 // `PATCH_LOBES` of a side across, and a share `PATCH_FINE.x` of that along noise `PATCH_FINE.y` times finer, each way
-// no farther than `PATCH_WARP_MOST` of a side (under half: the cell a point is drawn in is one of the four about it):
-// so a patch's edge and its cell's are winding lines, its size its own (the edge of a burn or of a gap follows the
+// no farther than `PATCH_WARP_MOST` of a side (under half: the cell a point is drawn in is one of the four about it),
+// eased into that bound (a tanh), not cut at it, so no stretch of ground moves by one same step (a cut warp would draw
+// a cell's edge there as a straight line, moved by the bound): so a patch's edge and its cell's are winding lines, its size its own (the edge of a burn or of a gap follows the
 // ground and the stands about it, not a circle or a square), and on the mean each patch keeps its share of the ground.
 const PATCH_WARP = 0.16; const PATCH_LOBES = 0.55; const PATCH_FINE = vec2f(0.35, 4.0); const PATCH_WARP_MOST = 0.4;
 // A patch meets the rest of its cell over a margin `PATCH_EDGE_M` either way of its edge, and a cell's ground its
@@ -358,7 +359,8 @@ fn patch_of(at: vec2f, e: f32, cells: bool) -> PatchAt {
   let patches = field_layers() > PATCH_FIELDS;
   if (patches) {
     let lobes = noise(at / (PATCH_LOBES * side), 211).yz + PATCH_FINE.x * noise(PATCH_FINE.y * at / (PATCH_LOBES * side), 212).yz;
-    s += clamp(PATCH_WARP * lobes, vec2f(-PATCH_WARP_MOST), vec2f(PATCH_WARP_MOST));
+    // (tanh of a large number overflows in some shaders: past 10 it is 1 to the last bit of a 32-bit float.)
+    s += PATCH_WARP_MOST * tanh(clamp(PATCH_WARP * lobes / PATCH_WARP_MOST, vec2f(-10.0), vec2f(10.0)));
   }
   let q = vec2i(floor(s));
   var out = PatchAt(q, 0, 0.0, vec2i(0), vec2f(0.0), 0.0, 0.0);
@@ -380,7 +382,8 @@ fn patch_of(at: vec2f, e: f32, cells: bool) -> PatchAt {
   if (a.z <= 0.0) { return out; }
   let b = textureLoad(cover_field_tex, q, PLACES_LAYER + 1, 0);
   // How far inside each patch's reach the point lies, m, and the second's share of the two where they meet
-  // (`PATCH_MEET_M`); the patch that takes the more of the point is its own (`which`), the other its `second`.
+  // (`PATCH_MEET_M`): as the core lays them, the first takes its ground first and the second the ground inside it
+  // that the first leaves; the patch that takes the more of the point is its own (`which`), the other its `second`.
   // Each holds the points within its reach of its point; a flood's (its level in `b.z` or `b.w`, tape `NOT_LOW_M` where
   // none) only those whose ground lies under its level too, as the core lays it (`inside::patch_ground`): how far inside
   // it a point lies is the lesser of how far inside its reach and how far under its level's contour, along the ground's
@@ -394,10 +397,11 @@ fn patch_of(at: vec2f, e: f32, cells: bool) -> PatchAt {
   var t = 0.0;
   if (b.y > 0.0) {
     let deep = held(b.y - length(o - vec2f(a.w, b.x)), under.y, low2);
-    // (Where the two are equally deep is found on the ground unwarped: the warp's fine noise folds the line between
-    // two patches so tightly that the zone about it would shrink to a few metres.)
+    // (How far the point lies inside the second and outside the first, the lesser, is found on the ground unwarped:
+    // the warp's fine noise folds the line between two patches so tightly that the zone about it would shrink to a few
+    // metres.)
     let plain = at / side - vec2f(q);
-    let between = held(b.y - length(plain - vec2f(a.w, b.x)), under.y, low2) - held(a.z - length(plain - a.xy), under.x, low1);
+    let between = min(held(b.y - length(plain - vec2f(a.w, b.x)), under.y, low2), -held(a.z - length(plain - a.xy), under.x, low1));
     t = meet(at, e, between * side, PATCH_MEET_M, PATCH_MEET_SOFT, 0.0, 0.0, PATCH_FINGER_M, PATCH_NOISE + 3);
     out.near = 1.0 - abs(2.0 * t - 1.0);
     if (t > 0.0 && t < 1.0) {
