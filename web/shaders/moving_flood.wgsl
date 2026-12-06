@@ -1,16 +1,17 @@
-// uses: draw.wgsl ragged.wgsl water.wgsl style.wgsl land.wgsl between.wgsl rock.wgsl flood.wgsl live_depth.wgsl trees_read.wgsl course.wgsl course_read.wgsl flood_flow.wgsl
+// uses: draw.wgsl ragged.wgsl water.wgsl style.wgsl land.wgsl between.wgsl rock.wgsl flood.wgsl live_depth.wgsl trees_read.wgsl course.wgsl flood_flow.wgsl
 // The moving flood over the live map (web/src/flood-live.ts), the water of the core's course (lib/course.wgsl): drawn over the
-// slow picture at every beat of the live layer, from the frames of the course the clock stands between. At each pixel the
-// water's level (the wet samples' ground and depth, through their centres as a B-spline) is set against the map's own fine
-// ground (lib/land.wgsl `flood_surface`: the same rule the standing sheet is drawn by), so the waterline follows every bump,
-// bank and hollow at every zoom, and its depth, its current and the time since it came give the look of its water
-// (lib/flood_flow.wgsl). Over the map's own liquid (a sea, a lake, a river: the frame holds no depth there) it is the silt
-// the flood carries into it, thinning with the reach of the wet samples. The trees of the slow picture hide it where they stand
-// in front (lib/trees_read.wgsl) and shade it. Colours are the screen's shares, 0..1, premultiplied.
+// slow picture at every beat of the live layer, from the state of the course at its clock's moment. At each pixel the
+// water's level (the samples' levels through their centres as a B-spline) is set against the map's own ground there by the
+// rule the standing sheet is drawn by (lib/land.wgsl `flood_surface`: its swash and its mud, its edge faded where the
+// samples hold the point in part), so the waterline follows every bump, bank and hollow at every zoom; the water's depth
+// there, its current and the time since it came give its look (lib/flood_flow.wgsl `moving_water`). Over the map's own
+// liquid (a sea, a lake, a river) it is the silt the flood carries into it, thinning as the flood's samples hold less of
+// the point. The trees of the slow picture hide it where they stand in front (lib/trees_read.wgsl) and shade it. Colours
+// are the screen's shares, 0..1, premultiplied.
 
-// The silt the flood carries over the map's own liquid is this much of full where the wet samples hold it all, and lighter
-// the farther it spreads (the reach of the wet samples, `SILT_REACH`).
-const SILT_COVER = 0.6; const SILT_REACH = vec2f(0.0, 0.5);
+// The silt the flood carries over the map's own liquid covers it this much where the flood's samples hold all of the point,
+// and less as they hold less, down to none at `SILT_HELD.x` of it.
+const SILT_COVER = 0.6; const SILT_HELD = vec2f(0.0, 0.5);
 
 @fragment fn fs(v: Varying) -> @location(0) vec4f {
   pix_origin = course.frame.xy;
@@ -18,21 +19,18 @@ const SILT_COVER = 0.6; const SILT_REACH = vec2f(0.0, 0.5);
   bends_e = course.frame.w;
   let at = pix_origin + pix_local;
   let e = course.frame.z;
-  let time = course.size.z;
   let s = course_surface(at + flood_warp(at, e));
-  if (s.reach <= 0.0) { return vec4f(0.0); }
-  let g = ground_at(at, false);
+  if (s.held <= 0.0) { return vec4f(0.0); }
+  let g = ground_at(at, true);
   var rgb = vec3f(0.0);
   var a = 0.0;
   if (standing(g) > FILM_M) {
-    // The map's own liquid takes the silt: darker brown where the flood is thick, none where it thins out.
-    let silt = SILT_COVER * ease(SILT_REACH.x, SILT_REACH.y, s.reach);
-    let n = 0.85 + 0.15 * noise(at / 60.0, NOISE_K + 154).x;
-    rgb = mix(FLOOD_BODY, FLOOD_BODY_DEEP, 0.5) * n * silt;
+    let silt = SILT_COVER * ease(SILT_HELD.x, SILT_HELD.y, s.held);
+    rgb = mix(FLOOD_BODY, FLOOD_BODY_DEEP, 0.5) * silt;
     a = silt;
   } else {
     let over = flood_surface(vec3f(s.level, s.depth, s.reach), at, g.h, length(g.slope), e);
-    let water = moving_water(at, e, max(over, 0.0), s.flow, s.age, time);
+    let water = moving_water(at, e, Moving(max(over, 0.0), s.flow, s.age, course.size.z));
     // The ground wetted beside the water's edge is dark.
     let wet = select(WET_COVER * ease(-FLOOD_WET_M, 0.0, over), 0.0, over >= 0.0);
     rgb = water.rgb + (1.0 - water.cover) * FLOOD_WET_RGB * wet;

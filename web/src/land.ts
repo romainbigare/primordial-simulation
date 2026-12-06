@@ -149,7 +149,7 @@ export class Land {
   private written = 0;
 
   /** `version`: the version of the world's samples `tiles` are made of. */
-  constructor(readonly tiles: GroundTiles, private laws: Laws, private samples: SamplesOf, version: number) {
+  constructor(readonly tiles: GroundTiles, private laws: Laws, readonly samples: SamplesOf, version: number) {
     const n = samples.across * samples.down;
     this.discharge = new Uint16Array(2 * n);
     this.moved = new Float32Array(n);

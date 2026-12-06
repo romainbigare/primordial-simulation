@@ -788,10 +788,11 @@ export class MapView {
   }
 
   /** Whether the live layer (animals, flames: live-pass.ts) is drawn again at its own pace: some layer of it moves in view
-   * (`LivePass.moving`) and the page is seen and the map is drawn at the screen's own pixels; or it went without a program
+   * (`LivePass.moving`) and the page is seen and the map is drawn at the screen's own pixels (or the layer moves wherever,
+   * `LivePass.always`); or it went without a program
    * that is not made yet (it is looked at every `MADE_POLL_MS`). */
   private liveWanted(): boolean {
-    return !document.hidden && (this.liveWaiting || (this.pace.share >= 1 && this.live.moving() !== null));
+    return !document.hidden && (this.liveWaiting || ((this.pace.share >= 1 || this.live.always()) && this.live.moving() !== null));
   }
 
   /** How often the live layer is drawn again, times a second (`liveWanted`). */

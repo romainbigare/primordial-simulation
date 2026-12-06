@@ -517,29 +517,41 @@ export class GroundTiles {
   }
 
   /** The depth of the liquid standing over the point (x, y), m from the map's north-west corner, as the land program
-   * reads it for the animals (lib/land.wgsl `tile_at`, `read_tile`; herd_marks.wgsl `dry_of`): the finest tile kept that
-   * holds the point, its height and its ponds' levels blended between the four texels about the point, the highest level
-   * over the height, times the share of the blend that lies in a pond. Null where no tile holds the point (the GPU draws
-   * it as dry ground then). The levels are the latest frame's: the GPU blends the two frames about the moment drawn. */
+   * reads it for the animals (lib/land.wgsl `tile_at`, `read_tile`; herd_marks.wgsl `dry_of`): of the finest tile kept that
+   * holds the point (`lieAt`). Null where no tile holds the point (the GPU draws it as dry ground then). The levels are the
+   * latest frame's: the GPU blends the two frames about the moment drawn. */
   liquidAt(x: number, y: number): number | null {
-    const { cell_m, square_depth } = this.map, side = this.meta.size + 2 * this.meta.gutter, last = side - 1;
     for (const d of this.keptDepths()) {
-      const squares = this.squaresOf(d), tx = Math.floor(x / (squares * cell_m)), ty = Math.floor(y / (squares * cell_m)), k = this.kept.get(keyOf(d, tx, ty));
-      if (!k) continue;
-      const texel = cell_m / 2 ** (d - square_depth), qx = x / texel - (tx * this.meta.size - this.meta.gutter) - 0.5, qy = y / texel - (ty * this.meta.size - this.meta.gutter) - 0.5;
-      const ix = Math.floor(qx), iy = Math.floor(qy), fx = qx - ix, fy = qy - iy;
-      const ax = Math.min(Math.max(ix, 0), last), bx = Math.min(Math.max(ix + 1, 0), last), ay = Math.min(Math.max(iy, 0), last), by = Math.min(Math.max(iy + 1, 0), last);
-      const at = [ay * side + ax, ay * side + bx, by * side + ax, by * side + bx], weight = [(1 - fx) * (1 - fy), fx * (1 - fy), (1 - fx) * fy, fx * fy];
-      let height = 0, share = 0, high = -Infinity;
-      for (let c = 0; c < 4; c++) {
-        height += weight[c] * k.lie.h[at[c]];
-        const pond = k.lie.pond[at[c]], level = pond >= 0 ? this.levels[pond] : NaN;
-        if (pond >= 0) share += weight[c];
-        if (level > high) high = level;
-      }
-      return Math.max(high - height, 0) * share;
+      const lie = this.lieAt(d, x, y);
+      if (lie) return lie.liquid;
     }
     return null;
+  }
+
+  /** The ground's height at the point (x, y), m from the map's north-west corner, and the depth of the liquid standing
+   * over it, m, of the coarsest tiles (kept always), as the GPU reads the ground a flood's level stands on (lib/rock.wgsl
+   * `coarse_height`); null before that tile came. A change of what it answers moves `liquidVersion`. */
+  coarseAt(x: number, y: number): { h: number; liquid: number } | null { return this.lieAt(this.meta.depths[0], x, y); }
+
+  /** Of the tile kept of depth `d` that holds the point (x, y), m: its height and its ponds' levels blended between the
+   * four texels about the point, and the highest level over the height times the share of the blend that lies in a pond
+   * (the liquid's depth, m); null where none is kept. */
+  private lieAt(d: number, x: number, y: number): { h: number; liquid: number } | null {
+    const { cell_m, square_depth } = this.map, side = this.meta.size + 2 * this.meta.gutter, last = side - 1;
+    const squares = this.squaresOf(d), tx = Math.floor(x / (squares * cell_m)), ty = Math.floor(y / (squares * cell_m)), k = this.kept.get(keyOf(d, tx, ty));
+    if (!k) return null;
+    const texel = cell_m / 2 ** (d - square_depth), qx = x / texel - (tx * this.meta.size - this.meta.gutter) - 0.5, qy = y / texel - (ty * this.meta.size - this.meta.gutter) - 0.5;
+    const ix = Math.floor(qx), iy = Math.floor(qy), fx = qx - ix, fy = qy - iy;
+    const ax = Math.min(Math.max(ix, 0), last), bx = Math.min(Math.max(ix + 1, 0), last), ay = Math.min(Math.max(iy, 0), last), by = Math.min(Math.max(iy + 1, 0), last);
+    const at = [ay * side + ax, ay * side + bx, by * side + ax, by * side + bx], weight = [(1 - fx) * (1 - fy), fx * (1 - fy), (1 - fx) * fy, fx * fy];
+    let h = 0, share = 0, high = -Infinity;
+    for (let c = 0; c < 4; c++) {
+      h += weight[c] * k.lie.h[at[c]];
+      const pond = k.lie.pond[at[c]], level = pond >= 0 ? this.levels[pond] : NaN;
+      if (pond >= 0) share += weight[c];
+      if (level > high) high = level;
+    }
+    return { h, liquid: Math.max(high - h, 0) * share };
   }
 
   /** Send the tile `data` that came to the GPU on `layer` at the next draw, with its numbers. */

@@ -1,0 +1,103 @@
+// The state of a flood's course at the clock's moment, as the moving flood's program reads it (shaders/lib/course.wgsl):
+// the two frames the clock stands between (flood-course.ts) blended as numbers over a box of the terrain's samples, and
+// of each sample the level the water's surface stands at there. The program sets that level, through the samples' centres
+// as a B-spline, against the map's fine ground at each pixel, so the waterline is worked out from the blended numbers.
+//
+// The level of a sample (`dryLevels`):
+//  - wet (the course holds liquid over it): its ground plus the depth;
+//  - open liquid (a sea, a lake, a river the map draws itself; the course's depth there is 0 by its contract): the map's own
+//    surface there, so the flood meets that water with no gap;
+//  - dry: no higher than its own ground less `DRY_SINK_M` (no water stands at its centre), and no higher than the mean level
+//    of the wet and open samples beside it: a dry sample uphill of the water keeps the water's level flat to it (the fine
+//    ground cuts the water's edge, never a slope of the level up the hill), and one downhill of a front pulls the level down
+//    to its ground, so the water ends between the two centres and never runs ahead of the front.
+// The box reaches `BOX_MARGIN` samples past the frames' box: its edge samples are dry and stand far from any wet one, so no
+// edge of the box shows.
+import type { CourseFrame } from './flood-course';
+import type { GroundTiles } from './ground';
+import { half } from './canopy';
+
+/** The box reaches this many samples past the frames' box on each side: two, the reach of a B-spline's taps and one more. */
+const BOX_MARGIN = 2;
+/** A sample holds the course's liquid from this depth on, m: less is a wet film on the ground (draw.wgsl `FILM_M`). */
+const WET_M = 0.05;
+/** A dry sample's level stands this far under its ground, m: the fine ground about its centre (the tiles' spline, a little
+ * off the coarse tile's) never lies under it, so no water shows there. */
+const DRY_SINK_M = 0.5;
+/** The age a sample holds before the liquid came, and its most, s (a half float's range). */
+const AGE_MOST_S = 6e4;
+/** Numbers a sample holds in the program's first texture (level, depth, velocity east and south). */
+export const STATE_NUMBERS = 4;
+/** Of a sample of open liquid, the depth the first texture holds (lib/course.wgsl reads any below 0 as open). */
+const OPEN_DEPTH = -1;
+
+/** A box of samples: its first column and row, its width and height. */
+export type SampleBox = [number, number, number, number];
+
+/** The ground under a box of samples: of each, the coarse tile's height at its centre (lib/rock.wgsl `coarse_height`, the
+ * ground a flood's level stands on) and the surface of the open liquid over it (NaN: none), m. */
+export interface BoxGround { box: SampleBox; h: Float32Array; open: Float32Array; whole: boolean }
+
+/** The box the program draws for frame `to`: grown by `BOX_MARGIN`, held to the `across` × `down` samples. */
+export function drawnBox(to: CourseFrame, across: number, down: number): SampleBox {
+  const x0 = Math.max(to.first[0] - BOX_MARGIN, 0), y0 = Math.max(to.first[1] - BOX_MARGIN, 0);
+  return [x0, y0, Math.min(to.first[0] + to.w + BOX_MARGIN, across) - x0, Math.min(to.first[1] + to.h + BOX_MARGIN, down) - y0];
+}
+
+/** The ground of box `box` of samples `side` m apart from `tiles` (`GroundTiles.coarseAt`); `whole` false where a tile had
+ * not come (it is read again). */
+export function groundOf(tiles: GroundTiles, box: SampleBox, side: number): BoxGround {
+  const [x0, y0, w, h] = box, out: BoxGround = { box, h: new Float32Array(w * h), open: new Float32Array(w * h), whole: true };
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+    const i = y * w + x, lie = tiles.coarseAt((x0 + x + 0.5) * side, (y0 + y + 0.5) * side);
+    if (!lie) out.whole = false;
+    out.h[i] = lie?.h ?? 0;
+    out.open[i] = lie && lie.liquid > WET_M ? lie.h + lie.liquid : NaN;
+  }
+  return out;
+}
+
+/** The numbers of sample (x, y) of the box (its first column `x0`, row `y0`) in frame `f`: depth, velocity east and south,
+ * arrival (s; NaN: not yet); all 0 and NaN where `f`'s box does not hold it. */
+function sampleOf(f: CourseFrame, x: number, y: number): [number, number, number, number] {
+  const fx = x - f.first[0], fy = y - f.first[1];
+  if (fx < 0 || fy < 0 || fx >= f.w || fy >= f.h) return [0, 0, 0, NaN];
+  const j = 4 * (fy * f.w + fx);
+  return [f.data[j], f.data[j + 1], f.data[j + 2], f.data[j + 3]];
+}
+
+/** The state `share` of the way from frame `from` to frame `to` at course time `time` (s) over the ground `g`: the program's
+ * two textures' data, `state` (`STATE_NUMBERS` a sample: level, depth (`OPEN_DEPTH` over open liquid, 0 dry), velocity east and
+ * south) and `age` (half floats: s since the liquid came; 0 where it has not), filled in place. The depth blends as a
+ * number; the current of a sample wet in one frame alone is that frame's whole, so a current that comes does not slow to
+ * none on the way in. */
+export function stateOf(from: CourseFrame, to: CourseFrame, share: number, time: number, g: BoxGround, state: Float32Array, age: Uint16Array): void {
+  const [x0, y0, w, h] = g.box;
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+    const i = y * w + x, a = sampleOf(from, x0 + x, y0 + y), b = sampleOf(to, x0 + x, y0 + y);
+    const depth = a[0] + share * (b[0] - a[0]), wetA = a[0] > 0, wetB = b[0] > 0, k = STATE_NUMBERS * i;
+    for (let c = 1; c < 3; c++) state[k + c] = wetA && wetB ? a[c] + share * (b[c] - a[c]) : wetB ? b[c] : a[c];
+    const came = Number.isFinite(b[3]) ? b[3] : a[3];
+    age[i] = half(Number.isFinite(came) ? Math.min(Math.max(time - came, 0), AGE_MOST_S) : 0);
+    const wet = depth > WET_M, open = !wet && Number.isFinite(g.open[i]);
+    state[k + 1] = wet ? depth : open ? OPEN_DEPTH : 0;
+    state[k] = wet ? g.h[i] + depth : open ? g.open[i] : NaN;
+  }
+  dryLevels(state, g, w, h);
+}
+
+/** The level of each dry sample of `state` (NaN there till now), from its ground and the wet and open samples beside it (the
+ * rule at the head of this file). */
+function dryLevels(state: Float32Array, g: BoxGround, w: number, h: number): void {
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+    const k = STATE_NUMBERS * (y * w + x);
+    if (!Number.isNaN(state[k])) continue;
+    let sum = 0, n = 0;
+    for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
+      const nx = x + dx, ny = y + dy;
+      if (nx < 0 || ny < 0 || nx >= w || ny >= h || state[STATE_NUMBERS * (ny * w + nx) + 1] === 0) continue;
+      sum += state[STATE_NUMBERS * (ny * w + nx)]; n++;
+    }
+    state[k] = Math.min(g.h[y * w + x] - DRY_SINK_M, n ? sum / n : Infinity);
+  }
+}

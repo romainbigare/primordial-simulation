@@ -105,7 +105,8 @@ fn sea_at(p: vec2f) -> f32 {
   return mix(coarse, fine, c.share);
 }
 // Where the page's coarse squares alone hold the shore (the ground window not come yet), a square is the sea's only from
-// `COARSE_SEA.x` to `.y` of its share: a coastal square is land, so the wave over it is the opaque torrent, not thin sea.
+// `COARSE_SEA.x` to `.y` of its share: a coastal square is land, so the wave there is ashore (drawn by the flood's course),
+// not thin sea.
 const COARSE_SEA = vec2f(0.8, 0.98);
 // Liquid standing this deep (from `.x` to `.y` m) over the ground is the sea's: a puddle or a river is not.
 const SEA_DEPTH_M = vec2f(0.5, 3.0);

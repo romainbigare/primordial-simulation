@@ -32,6 +32,7 @@ interface Core {
   run_up(x: number, y: number, radius: number, height: number, tool: number): number;
   course_begin(x: number, y: number, radius: number, amount: number, tool: number): number;
   course_join(x: number, y: number, radius: number, amount: number, tool: number): number;
+  course_rain(): number;
   course_advance(until: number): number;
   course_end(): number;
   kinds(): number;
@@ -54,6 +55,7 @@ type Command =
   | { cmd: 'probe'; at: [number, number] }
   | { cmd: 'runup'; at: [number, number]; radius: number; height: number; tool: number }
   | { cmd: 'course'; op: 'begin' | 'join'; at: [number, number]; radius: number; amount: number; tool: number }
+  | { cmd: 'courseRain' }
   | { cmd: 'courseAdvance'; until: number }
   | { cmd: 'courseEnd' }
   | { cmd: 'brush'; tool: number; stamps: Float64Array; radius: number; row: number }
@@ -243,21 +245,22 @@ host.onmessage = async e => {
       host.postMessage({ kind: 'runup', runup }, [runup.buffer]);
     }
     else if (m.cmd === 'course' && core) {
-      // A flood's course begins, or one more wave or storm joins it (wasm/src/course.rs).
+      // A flood's course begins, or one more wave joins it (wasm/src/course.rs).
       const [x, y] = m.at, began = m.op === 'begin' ? core.course_begin(x, y, m.radius, m.amount, m.tool) : core.course_join(x, y, m.radius, m.amount, m.tool);
-      host.postMessage(m.op === 'begin' ? { kind: 'courseBegan', began: began !== 0 } : { kind: 'courseJoined', joined: began !== 0 }, []);
+      host.postMessage({ kind: 'course', began: began !== 0 }, []);
     }
+    else if (m.cmd === 'courseRain' && core) host.postMessage({ kind: 'course', began: core.course_rain() !== 0 }, []);
     else if (m.cmd === 'courseAdvance' && core) {
       // The course under way advanced to a course time, and its frame (wasm/src/course.rs `course_advance`).
       const frame = bytes(core.course_advance(m.until), core.out_len());
       host.postMessage({ kind: 'courseFrame', course: frame }, [frame.buffer]);
     }
     else if (m.cmd === 'courseEnd' && core) {
-      // The course laid on the world: answered as a brush's stroke is (the page is sent the ground it moved, and a frame).
+      // The course laid on the world (wasm/src/course.rs `course_end`): the page is sent the ground it moved, and a frame.
       const answer = text(core.course_end());
-      const sends = JSON.parse(answer) as { preview: '' | 'paint' | 'whole'; frame: boolean };
+      const sends = JSON.parse(answer) as { preview: '' | 'paint' | 'whole'; frame: boolean; changed: boolean };
       const p = sends.preview ? preview(sends.preview === 'paint') : null;
-      host.postMessage({ kind: 'brushed', text: answer, ...(p ? { preview: p } : {}) }, p ? moved(p) : []);
+      host.postMessage({ kind: 'courseEnded', changed: sends.changed, ...(p ? { preview: p } : {}) }, p ? moved(p) : []);
       if (sends.frame) postFrame('frame', true);
     }
     else if (m.cmd === 'brush' && core) {

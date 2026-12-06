@@ -1,161 +1,219 @@
-// A flood's course on the page (docs/handover.md 10.6, 11.3): a wave that comes ashore, or a storm that breaks, begins the
-// core's course of the flood (wasm/src/course.rs: a shallow-liquid run over the terrain's samples in time). The course runs
-// in the world's worker at the pace of the page's own clock, `speed` s of course for each real second, and each frame it
-// answers (the depth, the velocity and the arrival time of the liquid over a box of samples) comes here. The live layer
-// (flood-live.ts) draws the frames at the clock's moment, between the two that bracket it; nothing of the flood on screen
-// is the page's own guess. Once the course has played out, or the world is to play or undo, the core lays the flood on the
-// world (`course_end`), and the layer lets go of its last frame as the map's own sheet stands.
+// A flood's course on the page (docs/handover.md 10.6, 10.9, 11.3): a wave that comes ashore, or a storm's rain when its
+// stroke ends, begins the core's course of the flood (wasm/src/course.rs: a shallow-liquid run over the terrain's samples in
+// time); a later wave or rain joins the course under way. One course at a time: where the core cannot join one more to it,
+// the course under way is laid first and a new one begins. The course runs in the world's worker at the pace of its own
+// clock (`courseTime`: course seconds from the real seconds since it began, the time the page was hidden left out), asked
+// at the beats of the page's one real-time timer (ticks.ts, through the live layer) for the frames the clock will want soon.
+// The live layer (flood-live.ts) draws the state between the two frames that bracket the clock. Once the course has played
+// out, or the world is to play, settle or be undone, the core lays the flood on the world (`course_end`); the layer keeps
+// the last frame till the map shows the world it laid, then lets it go.
 import { unhalf } from './canopy';
 
-/** What begins a course: the brush's place (squares), radius and amount (m: a wave's height, a deluge's depth), the brush
- * tool of the core (god-tools.ts `GodTool.code`, `surge`) and the course's speed (s of course for each real s). */
-export interface CourseSpec { at: [number, number]; radiusM: number; amountM: number; tool: number; speed: number }
+/** How a course's clock runs: course s a real s at its start, and the real s over which that speed doubles (Infinity: it
+ * never does). */
+export interface Pace { speed: number; doublingS: number }
+
+/** A wave's course (a surge) runs at `SURGE_PACE`: the run-in of a wave (a few minutes of course) takes several seconds on
+ * the screen, and the hour of draining after it, as its speed doubles, about a dozen more. */
+export const SURGE_PACE: Pace = { speed: 30, doublingS: 4 };
+/** A storm's course (a deluge: a day of rain and the hour after) runs at an even `DELUGE_PACE`: about 13 s on the screen. */
+export const DELUGE_PACE: Pace = { speed: 7200, doublingS: Infinity };
+
+/** The course time, s, `real` s after a course began at pace `p`: `speed` × real time, its speed doubling every
+ * `doublingS` (the integral of speed × 2^(t / doublingS)). */
+export function courseTime(p: Pace, real: number): number {
+  if (!Number.isFinite(p.doublingS)) return p.speed * real;
+  const k = p.doublingS / Math.LN2;
+  return p.speed * k * (Math.exp(real / k) - 1);
+}
+
+/** What begins or joins a course: the brush's place (squares), radius and amount (m: a wave's height, a deluge's depth)
+ * and the brush tool of the core (god-tools.ts `GodTool.code`, `surge`). */
+export interface CourseSpec { at: [number, number]; radiusM: number; amountM: number; tool: number }
 
 /** One frame of a course: the box of terrain samples it spans (its first column and row, its width and height), the course
- * time it stands at (s), whether the course ended there and, a sample each of four numbers: the depth of the liquid over
- * its ground (m), the velocity east and south (m/s) and when the liquid first stood there (s into the course, -1: not yet). */
+ * time it stands at (s), whether the course ended there and, of each sample four numbers: the depth of the liquid over its
+ * ground (m, 0 over the open liquid), the velocity east and south (m/s) and when the liquid first stood there (s into the
+ * course; NaN: not yet). */
 export interface CourseFrame { first: [number, number]; w: number; h: number; time: number; over: boolean; data: Float32Array }
 
 /** The worker's side of a course (live.ts `Live`). Each answers once, in the order asked. */
 export interface CourseLink {
   begin(spec: CourseSpec, answer: (began: boolean) => void): void;
   join(spec: CourseSpec, answer: (joined: boolean) => void): void;
+  /** Begin (or join) the courses of the rain the stroke under way kept (wasm/src/course.rs `course_rain`): whether one runs. */
+  rain(answer: (began: boolean) => void): void;
   advance(until: number, answer: (frame: CourseFrame) => void): void;
-  /** Lay the course on the world (answered as a brush's stroke is: `God.brushed`). */
-  end(): void;
+  /** Lay the course on the world: whether that changed the world (the worker then posts the world's frame). */
+  end(answer: (changed: boolean) => void): void;
 }
 
-/** The course of a surge (a wave that came ashore) runs this many s of course for each real second: a wave's run-in (some
- * minutes of course) takes several seconds on the screen, and the backwash after it can be watched. */
-export const SURGE_SPEED = 30;
-
-/** Frames are asked for this many s of real time ahead of the clock, so the frame after the one shown has come by the time it
- * is wanted. */
+/** Frames are asked for this many s of real time ahead of the clock, so the next is there by the time it is wanted. */
 const AHEAD_S = 0.6;
-/** The frames kept: the two the clock stands between, and the next to come. */
+/** The frames kept: those the clock stands between, and the next to come. */
 const FRAMES_KEPT = 3;
-/** The live layer lets go of the last frame over this long once the map's own sheet stands, ms. */
-export const HANDOVER_MS = 1200;
+/** The live layer lets go of the last frame over this long once the map shows the flood laid, ms. */
+const HANDOVER_MS = 1200;
 
-/** The frame the worker answered as bytes (wasm/src/course.rs `course_advance`): its box, its time, whether it ended, and
- * the arrays of the samples row by row (arrival f32, then depth, velocity east and south as half floats). */
+/** The frame the worker answered as bytes (wasm/src/course.rs `course_advance`); null: no course. */
 export function courseFrameOf(b: Uint8Array): CourseFrame | null {
   if (b.length < 24) return null;
   const v = new DataView(b.buffer, b.byteOffset, b.byteLength), w = v.getUint32(8, true), h = v.getUint32(12, true), n = w * h;
   const data = new Float32Array(4 * n), halves = 24 + 4 * n;
   for (let i = 0; i < n; i++) {
-    const arrive = v.getFloat32(24 + 4 * i, true);
     data[4 * i] = unhalf(v.getUint16(halves + 2 * i, true));
     data[4 * i + 1] = unhalf(v.getUint16(halves + 2 * n + 2 * i, true));
     data[4 * i + 2] = unhalf(v.getUint16(halves + 4 * n + 2 * i, true));
-    data[4 * i + 3] = Number.isFinite(arrive) ? arrive : -1;
+    data[4 * i + 3] = v.getFloat32(24 + 4 * i, true);
   }
   return { first: [v.getUint32(0, true), v.getUint32(4, true)], w, h, time: v.getFloat32(16, true), over: v.getUint32(20, true) !== 0, data };
 }
 
 /** What the layer draws at a moment: the frame before and the latest it stands between, the share between them, the course
- * time shown (s) and how much of the last frame still stands (1 while the course runs). */
+ * time shown (s) and how much of it still stands (1 till the map shows the flood laid). */
 export interface CourseView { from: CourseFrame; to: CourseFrame; share: number; time: number; stands: number }
 
-export class FloodCourse {
-  /** `link`: the live world's worker, where there is one; `wake`: told when a course begins, so the page's timer beats for it. */
-  constructor(private link: () => CourseLink | null, private wake: () => void) {}
+/** Where a course stands: none; asked to begin; under way; asked to be laid; laid, its last frame shown till the map shows it. */
+type Phase = 'none' | 'beginning' | 'running' | 'laying' | 'laid';
 
-  private phase: 'none' | 'beginning' | 'running' | 'laying' = 'none';
-  private speed = 1;
-  /** When the course began (the page's clock, ms), the frames it holds, whether one is asked for and not answered. */
+export class FloodCourse {
+  private phase: Phase = 'none';
+  /** The course's number: an answer to an earlier course does nothing. */
+  private id = 0;
+  private pace: Pace = SURGE_PACE;
+  /** When the course began (the page's clock, ms, moved on by the time the page was hidden), and when the page was hidden
+   * (ms; null: it is seen). */
   private t0 = 0;
+  private hiddenAt: number | null = null;
   private frames: CourseFrame[] = [];
   private waiting = false;
-  /** When the map's own sheet began to stand over the last frame (ms; 0: not yet). */
+  /** When the map began to show the flood laid (ms; 0: not yet). */
   private handed = 0;
-  /** Told when the core refused to begin a course (there is no flood there). */
-  onRefused: (() => void) | null = null;
+  /** Told when a course is laid, or the core began none (the stroke that waits for it settles): whether it changed the world. */
+  onDone: ((changed: boolean) => void) | null = null;
 
-  /** Whether a course is on the screen: under way, or its last frame standing till the map's own sheet has taken over. */
-  active(): boolean { return this.phase !== 'none'; }
-
-  /** Whether a course is under way and not laid: the world is not to play or be edited before it is (`finish`). */
-  running(): boolean { return this.phase === 'beginning' || this.phase === 'running'; }
-
-  /** A wave comes ashore, or a storm breaks, at `now` (ms): join the course under way, or begin one (where the core cannot join
-   * it: the flood rises from liquid the course runs over, or the course has ended). */
-  start(spec: CourseSpec, now: number): void {
-    const link = this.link();
-    if (!link) return;
-    if (!this.running()) { this.begin(link, spec, now); return; }
-    link.join(spec, joined => { if (!joined) this.begin(link, spec, performance.now()); });
+  /** `link`: the live world's worker, where there is one; `wake`: told when a course begins, so the page's timer beats. */
+  constructor(private link: () => CourseLink | null, private wake: () => void) {
+    document.addEventListener('visibilitychange', () => this.seen(performance.now()));
   }
 
-  /** A course of its own begins at `now` (ms): the one before it, if any, is let go. */
-  private begin(link: CourseLink, spec: CourseSpec, now: number): void {
-    this.reset();
-    this.phase = 'beginning'; this.t0 = now; this.speed = spec.speed;
-    link.begin(spec, began => {
-      if (this.phase !== 'beginning') return;
+  /** Whether a course is on the screen: under way, or its last frame standing till the map shows it laid. */
+  active(): boolean { return this.phase !== 'none'; }
+
+  /** Whether a course is asked for, under way or being laid: the stroke waits for it before it settles. */
+  running(): boolean { return this.phase === 'beginning' || this.phase === 'running' || this.phase === 'laying'; }
+
+  /** A wave comes ashore at `now` (ms): it joins the course under way, else begins one at `pace`. Where the core cannot
+   * join it, the course under way is laid and this one begins. */
+  start(spec: CourseSpec, pace: Pace, now: number): void {
+    const link = this.link();
+    if (!link) return;
+    if (this.phase !== 'beginning' && this.phase !== 'running') { this.begin(pace, now, (l, answer) => l.begin(spec, answer)); return; }
+    const id = this.id;
+    link.join(spec, joined => {
+      if (joined || id !== this.id) return;
+      this.finish();
+      this.begin(pace, performance.now(), (l, answer) => l.begin(spec, answer));
+    });
+  }
+
+  /** The stroke under way ends with the rain it kept: its courses begin at `pace` (the course under way laid first). */
+  rain(pace: Pace, now: number): void {
+    if (!this.link()) return;
+    this.finish();
+    this.begin(pace, now, (l, answer) => l.rain(answer));
+  }
+
+  /** A course of its own begins at `now` (ms), by `ask`. */
+  private begin(pace: Pace, now: number, ask: (l: CourseLink, answer: (began: boolean) => void) => void): void {
+    const link = this.link();
+    if (!link) return;
+    this.forget();
+    const id = ++this.id;
+    this.phase = 'beginning'; this.t0 = now; this.pace = pace;
+    this.hiddenAt = document.hidden ? now : null;
+    ask(link, began => {
+      if (id !== this.id || this.phase !== 'beginning') return;
       this.phase = began ? 'running' : 'none';
-      if (!began) this.onRefused?.();
+      if (!began) this.onDone?.(false);
     });
     this.wake();
   }
 
-  /** The course time the clock stands at `now` (ms), s. */
-  private clock(now: number): number { return Math.max((now - this.t0) / 1000, 0) * this.speed; }
+  /** The page is hidden or seen again at `now` (ms): the course's clock stands still while it is hidden. */
+  private seen(now: number): void {
+    if (document.hidden) { this.hiddenAt ??= now; return; }
+    if (this.hiddenAt !== null) this.t0 += now - this.hiddenAt;
+    this.hiddenAt = null;
+  }
 
-  /** At each beat of the live layer: ask for the frames the clock will want soon, and lay the flood once the clock has played
-   * the course out. */
+  /** The real time the course has been seen at `now` (ms), s. */
+  private real(now: number): number { return Math.max(((this.hiddenAt ?? now) - this.t0) / 1000, 0); }
+
+  /** The course time the clock stands at `now` (ms), s. */
+  private clock(now: number): number { return courseTime(this.pace, this.real(now)); }
+
+  /** At each beat of the page's timer: ask for the frame the clock will want soon, and lay the flood once the clock has
+   * played the course out. */
   tick(now: number): void {
-    if (this.phase !== 'running') return;
-    const last = this.frames[this.frames.length - 1], link = this.link();
-    if (!link) return;
-    if (last?.over && this.clock(now) >= last.time) { this.finish(); return; }
-    const until = this.clock(now) + AHEAD_S * this.speed;
-    if (this.waiting || last?.over || (last && last.time >= until)) return;
+    const link = this.link();
+    if (this.phase !== 'running' || !link || this.waiting) return;
+    const last = this.frames[this.frames.length - 1];
+    if (last?.over) { if (this.clock(now) >= last.time) this.finish(); return; }
+    const until = courseTime(this.pace, this.real(now) + AHEAD_S);
+    if (last && last.time >= until) return;
     this.waiting = true;
+    const id = this.id;
     link.advance(until, frame => {
+      if (id !== this.id) return;
       this.waiting = false;
-      if (this.phase !== 'running') return;
-      this.frames = [...this.frames, frame].slice(-FRAMES_KEPT);
+      if (this.phase === 'running') this.frames = [...this.frames, frame].slice(-FRAMES_KEPT);
     });
   }
 
-  /** Whether the frames the clock stands between at `now` (ms) have come: a picture of a held clock waits for it. */
+  /** Whether the frames the clock stands between at `now` (ms) have come (a picture of a held clock waits for them). */
   ready(now: number): boolean {
-    if (this.phase === 'beginning') return false;
-    if (this.phase !== 'running') return !this.waiting;
+    if (this.phase === 'beginning' || this.phase === 'laying') return false;
+    if (this.phase !== 'running') return true;
     const last = this.frames[this.frames.length - 1];
     return !this.waiting && last !== undefined && (last.time >= this.clock(now) || last.over);
   }
 
-  /** The course ends now: the core lays the flood on the world (the answer is a brush's, `God.brushed`) and the layer keeps
-   * its last frame till the map's sheet stands (`laid`). A course not begun yet, or not under way, does nothing. */
+  /** Lay the course asked for or under way on the world now: the core runs it to its end and lays its flood (`course_end`;
+   * the worker answers in the order asked, so a course asked for is begun first). The layer keeps its last frame till the
+   * map shows the world laid (`shown`). */
   finish(): void {
-    if (!this.running()) return;
+    const link = this.link();
+    if ((this.phase !== 'beginning' && this.phase !== 'running') || !link) return;
     this.phase = 'laying';
-    this.link()?.end();
+    const id = this.id;
+    link.end(changed => {
+      if (id !== this.id) return;
+      this.phase = 'laid';
+      // (A course that changed nothing brings no frame: its last frame goes at once.)
+      if (!changed) this.handed = performance.now();
+      this.onDone?.(changed);
+    });
   }
 
-  /** The map shows the flood as the world stands it now (the frame of `course_end` is drawn) at `now` (ms): the last frame
-   * lets go over `HANDOVER_MS`. */
-  laid(now: number): void { if (this.phase === 'laying' && !this.handed) this.handed = now; }
+  /** The map shows a frame the world's edits brought at `now` (ms): the flood laid, which the last frame lets go to. */
+  shown(now: number): void { if (this.phase === 'laid' && !this.handed) this.handed = now; }
 
   /** What the layer draws at `now` (ms), or null. */
   view(now: number): CourseView | null {
     const fs = this.frames;
-    if (!this.active() || !fs.length) return null;
-    const t = this.clock(now), last = fs[fs.length - 1];
-    let k = fs.findIndex(f => f.time > t);
-    if (k < 0) k = fs.length;
-    const to = fs[Math.min(k, fs.length - 1)], from = fs[Math.max(Math.min(k, fs.length - 1) - 1, 0)];
+    if (!fs.length) return null;
+    const gone = this.handed ? (now - this.handed) / HANDOVER_MS : 0;
+    if (gone >= 1) { this.forget(); return null; }
+    const last = fs[fs.length - 1], t = this.phase === 'running' ? Math.min(this.clock(now), last.time) : last.time;
+    const k = Math.max(fs.findIndex(f => f.time >= t), 0), to = fs[k], from = fs[Math.max(k - 1, 0)];
     const share = to.time > from.time ? Math.min(Math.max((t - from.time) / (to.time - from.time), 0), 1) : 1;
-    const gone = this.handed ? Math.min((now - this.handed) / HANDOVER_MS, 1) : 0;
-    if (gone >= 1) { this.reset(); return null; }
-    const time = this.phase === 'laying' ? last.time : Math.min(t, last.time);
-    return { from, to, share, time, stands: 1 - gone };
+    return { from, to, share, time: t, stands: 1 - gone };
   }
 
-  /** The world is new or the link is gone: forget the course. */
-  reset(): void {
+  /** Let the course go at once, laid or not (a new world; an undo, which takes back what it laid). */
+  forget(): void {
+    this.id++;
     this.phase = 'none'; this.frames = []; this.waiting = false; this.handed = 0;
   }
 }

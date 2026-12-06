@@ -515,7 +515,7 @@ async function startLive(from: ArrayBuffer | null): Promise<void> {
   world = null; savesAsked = [];
   const l = live = new Live($('worker-src').textContent ?? '', wasm, {
     ready: () => (from ? openSaved(from) : newWorld()),
-    world: w => { world = w; land = vegetation.land = creatures.land = flames.land = floodLive.land = landOf(w); course.reset(); map.setLand(land); thingsKey = ''; slots.set(null); god.reset(); god.forgetUndo(); setup(w); land?.tiles.view(map.view()); showStats(l.stats); debug.newWorld(); },
+    world: w => { world = w; land = vegetation.land = creatures.land = flames.land = floodLive.land = landOf(w); course.forget(); map.setLand(land); thingsKey = ''; slots.set(null); god.reset(); god.forgetUndo(); setup(w); land?.tiles.view(map.view()); showStats(l.stats); debug.newWorld(); },
     things: data => { if (live === l && world) slots.set(data); },
     frame: (stats, changed, edited) => {
       if (live !== l) return;
@@ -528,7 +528,7 @@ async function startLive(from: ArrayBuffer | null): Promise<void> {
         if (changed) between.arrive(worldSeconds(world, 0), 1000 / speed.value, !edited && !growing && !document.hidden);
         if (changed) setFrame(0);
         if (changed && growing) growFrame(world);
-        if (edited) { map.showNow(); course.laid(performance.now()); }
+        if (edited) { map.showNow(); course.shown(performance.now()); }
         front.frame(world);
         groundBusy();
         showStats(stats);

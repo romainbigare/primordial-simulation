@@ -21,7 +21,7 @@ import { holdButton, mostWhy, radiusText } from './god-controls';
 import { GodMenu } from './god-menu';
 import { Shower, type Meteor } from './meteor';
 import { Storm } from './storm';
-import { SURGE_SPEED } from './flood-course';
+import { DELUGE_PACE, SURGE_PACE } from './flood-course';
 import type { StormSpec } from './brush-storm';
 import type { MeteorSpec } from './brush-meteor';
 
@@ -158,8 +158,13 @@ export class God {
     });
     this.storm = new Storm({ where: () => this.stroke?.now ?? null, radiusM: () => this.radius, squareM: () => page.squareM(), view: () => this.viewed, redraw: () => page.redraw() });
     this.menu = new GodMenu(page.holdBox, page.panel, classes, this.holdButton, { pick: t => this.pick(t), undo: () => this.undo(), close: () => page.close(), size: m => this.sized(m) });
-    // (A wave whose water ran nowhere: the tool says so.)
-    page.course.onRefused = () => { const t = this.resting?.tool ?? this.stroke?.tool; if (t) this.lastWhy = t.reason(UNCHANGED); this.settleSoon(); this.page.redraw(); };
+    // (A flood's course laid, or none begun: the stroke that waited for it settles. A wave whose water ran nowhere: the tool
+    // says so; a storm's settling says where its rain fell.)
+    page.course.onDone = changed => {
+      const t = this.resting?.tool ?? this.stroke?.tool;
+      if (!changed && t && !t.storm) this.lastWhy = t.reason(UNCHANGED);
+      this.settleSoon(); this.page.redraw();
+    };
     this.show();
   }
 
@@ -228,6 +233,8 @@ export class God {
       if (!this.undoable) return;
       this.undoable = false; this.note = '';
       this.shower.clear();
+      // (What a course laid is taken back with the stroke: its last frame goes with it.)
+      this.page.course.forget();
       this.editor()?.undo();
       this.show();
     });
@@ -383,6 +390,8 @@ export class God {
     if (st.tool.rate && st.tool.tapS === undefined && !st.sent) { this.page.redraw(); return; }
     if (st.tool.rate) this.paint(st, true);
     else if (!st.tool.every && !st.tool.amount && (st.now[0] !== st.last[0] || st.now[1] !== st.last[1])) this.paint(st);
+    // (A storm's rain runs over the land as the flood's course, from the rain the stroke kept.)
+    if (st.tool.storm) this.page.course.rain(DELUGE_PACE, performance.now());
     this.resting = st;
     if (st.tool.rests) this.restTimer = window.setTimeout(() => this.settleNow(), SHAPE_REST_MS);
     else this.settleSoon();
@@ -455,10 +464,10 @@ export class God {
   }
 
   /** A wave of stroke `st` came ashore: the core's course of its flood begins (or the wave joins the one under way), over the
-   * world as it stands, while the stroke is held or rests; the flood is laid once it has played out (`afterFlood`). */
+   * world as it stands, while the stroke is held or rests; the flood is laid once it has played out (flood-course.ts `finish`). */
   private flood(st: Stroke, f: { at: [number, number]; radiusM: number; amountM: number; tool: number }): void {
     if (this.stroke !== st && this.resting !== st) return;
-    this.page.course.start({ ...f, speed: SURGE_SPEED }, performance.now());
+    this.page.course.start(f, SURGE_PACE, performance.now());
     this.page.redraw();
   }
 
@@ -495,8 +504,6 @@ export class God {
     const st = this.ended[0] ?? this.resting ?? this.stroke;
     if (!st) return;
     st.waiting = false;
-    // (The course of a flood laid: the stroke that rested for it settles.)
-    if (this.resting?.tool.every || this.resting?.tool.shower) this.settleSoon();
     // (A shower's landing says whether it struck liquid, and of a settling what burnt; its flood says nothing.)
     if (st.tool.shower) {
       r.afloat?.forEach(w => this.shower.afloat(w));

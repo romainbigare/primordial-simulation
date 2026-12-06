@@ -17,7 +17,7 @@ use serde_json::json;
 pub(crate) struct Stroke {
     planting: Vec<Brush>,
     row: usize,
-    raining: Vec<(Brush, f64)>,
+    pub(crate) raining: Vec<(Brush, f64)>,
     buried: Vec<Brush>,
     surged: Vec<Brush>,
     make: u8,
@@ -158,7 +158,7 @@ const RAIN_PLACE_RADII: f64 = 0.25;
 /// The paints of rain `raining` (each its brush and depth, m) on a map of squares `side` m wide gathered by place, in
 /// the order each place was first painted: of each, the brush of the first paint there, its centre the mean of its
 /// paints' by their depth, and the sum of their depths (`RAIN_PLACE_RADII`).
-fn places(raining: &[(Brush, f64)], side: f64) -> Vec<(Brush, f64)> {
+pub(crate) fn places(raining: &[(Brush, f64)], side: f64) -> Vec<(Brush, f64)> {
     let mut out: Vec<(Brush, [f64; 2], f64)> = Vec::new();
     for &(b, depth) in raining.iter().filter(|p| p.1 > 0.0) {
         let near = |o: &&mut (Brush, [f64; 2], f64)| (o.0.centre[0] - b.centre[0]).hypot(o.0.centre[1] - b.centre[1]) * side <= RAIN_PLACE_RADII * o.0.radius_m;

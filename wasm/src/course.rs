@@ -134,6 +134,42 @@ pub extern "C" fn course_join(x: f64, y: f64, radius: f64, amount: f64, tool: u3
     })
 }
 
+/// The rain the stroke under way kept (`edit::keep_raining`, gathered by place: `edit::places`) run as the courses of its
+/// deluges: the first that falls on land begun (`World::begin_course`; a course under way is dropped unlaid), the others
+/// joined to it (`World::join_course`), so the page draws its flood as it runs and `course_end` lays it. The rain a course
+/// took is no longer the stroke's; the rest (where no course begins, or the course cannot join it) stays the stroke's and
+/// falls when it settles. Returns 1 where a course runs, 0 where none of the rain falls on land (its settling says so) or
+/// no stroke under way kept any.
+#[no_mangle]
+pub extern "C" fn course_rain() -> u32 {
+    with(|l| {
+        let side = l.world.map.side;
+        let Some(raining) = l.stroke.as_ref().map(|st| crate::edit::places(&st.raining, side)) else { return 0 };
+        l.changing();
+        let mut course: Option<Course> = None;
+        let mut kept = Vec::new();
+        for (b, depth_m) in raining {
+            let e = Edit { place: b.centre, act: Act::Rain { radius_m: b.radius_m, depth_m } };
+            let taken = match course.as_mut() {
+                Some(c) => l.world.join_course(c, &e),
+                None => {
+                    course = l.world.begin_course(&e);
+                    course.is_some()
+                }
+            };
+            if !taken {
+                kept.push((b, depth_m));
+            }
+        }
+        let began = course.is_some();
+        if began {
+            l.stroke.as_mut().expect("a stroke under way").raining = kept;
+        }
+        l.course = course;
+        began as u32
+    })
+}
+
 /// The course under way (`course_begin`) advanced on the live world to `until` s from its start, whole steps only (its
 /// steps are set by its state, so the frames of any pieces lie on the course of one go), and its frame then
 /// (`Course::frame`), little-endian, the arrays row by row over its box, west to east:

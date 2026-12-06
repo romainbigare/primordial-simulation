@@ -51,11 +51,19 @@ fn flow_noise(flow: vec2f, dir: vec2f, size: vec2f, t: f32, k: i32) -> vec3f {
 // What the water at a place looks like: its colour (premultiplied) and cover.
 struct Water { rgb: vec3f, cover: f32 }
 
-// The moving water `depth` m deep over the ground, seen at `e` m a pixel at `at` (m from the map's corner), its current
-// `flow` (east and south, m/s) at course time `time`, which came `age` s ago. Five noise lookups: the streaks of two sizes,
-// each carried by two phases of the flow map, and the sky's far mean; foam, lace, flecks and the waterline's lace read the
-// streaks' numbers, as the light on the water does.
-fn moving_water(at: vec2f, e: f32, depth: f32, flow: vec2f, age: f32, time: f32) -> Water {
+// What the look of the moving water is drawn from at a pixel (shaders/moving_flood.wgsl): the water's depth there over the
+// map's fine ground, m; its current (east and south, m/s); how long ago the flood came there, s of the course; and the
+// course time shown, s.
+struct Moving { depth: f32, flow: vec2f, age: f32, time: f32 }
+
+// The moving water `m` seen at `e` m a pixel at `at` (m from the map's corner). Five noise lookups: the streaks of two
+// sizes, each carried by two phases of the flow map, and the sky's far mean; foam, lace, flecks and the waterline's lace
+// read the streaks' numbers, as the light on the water does.
+fn moving_water(at: vec2f, e: f32, m: Moving) -> Water {
+  let depth = m.depth;
+  let flow = m.flow;
+  let age = m.age;
+  let time = m.time;
   let speed = length(flow);
   let dir = select(vec2f(1.0, 0.0), flow / max(speed, 1e-4), speed > 1e-3);
   let fast = ease(SLACK_SPEED.x, SLACK_SPEED.y, speed);

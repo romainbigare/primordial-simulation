@@ -43,6 +43,9 @@ export interface LiveLayer {
   moving(): number | null;
   /** What it does at each beat of the page's timer while it moves, drawn or not (a flood's course asks for its next frames). */
   beat?(): void;
+  /** Whether it moves even where the map is drawn at fewer pixels than the screen's (an event the player set going, which
+   * must not stand still on a slow card); else it moves only where the map is drawn at the screen's own pixels. */
+  always?(): boolean;
 }
 
 /** The binding of the trees' uniforms (lib/trees_read.wgsl `TreesRead`) and of their texture. */
@@ -61,6 +64,9 @@ export class LivePass {
     const periods = this.layers.map(l => l.moving()).filter((p): p is number => p !== null);
     return periods.length ? Math.min(...periods) : null;
   }
+
+  /** Whether a layer that moves does so wherever the map is drawn (`LiveLayer.always`). */
+  always(): boolean { return this.layers.some(l => l.moving() !== null && l.always?.()); }
 
   /** The layers that move in view do what they do at a beat of the page's timer (`LiveLayer.beat`). */
   beat(): void { for (const l of this.layers) if (l.moving() !== null) l.beat?.(); }

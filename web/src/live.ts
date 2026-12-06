@@ -56,7 +56,7 @@ export class Live {
   /** The answers awaited about how far waves run up, in the order asked. */
   private runUps: ((r: RunUp | null) => void)[] = [];
   /** The answers awaited of a flood's course (worker.ts `course`), by what was asked, in the order asked. */
-  private courses: { began: ((b: boolean) => void)[]; joined: ((b: boolean) => void)[]; frames: ((f: CourseFrame) => void)[] } = { began: [], joined: [], frames: [] };
+  private courses: { began: ((b: boolean) => void)[]; frames: ((f: CourseFrame) => void)[]; ended: ((changed: boolean) => void)[] } = { began: [], frames: [], ended: [] };
   private url: string;
   /** The frames taken that wait for their answer (`shown`), and the listener that answers them when the page is hidden. */
   private unanswered = 0;
@@ -67,14 +67,13 @@ export class Live {
     this.worker = new Worker(this.url);
     this.worker.onerror = e => on.error(e.message || 'The world\'s worker failed.');
     this.worker.onmessage = e => {
-      const m = e.data as { kind: string; meta: string; kinds: string; edited: boolean; frame: Uint8Array; table: Float32Array; discharge: Uint16Array | null; plumes: Uint8Array; flood: Uint8Array; takers: Uint8Array | null; relief: Uint8Array | null; reliefVersion: number; year: number; day: number; text: string; stats: Stats; things: Uint8Array | null; preview?: Preview; saved?: Uint8Array<ArrayBuffer>; runup?: Uint8Array; began?: boolean; joined?: boolean; course?: Uint8Array };
+      const m = e.data as { kind: string; meta: string; kinds: string; edited: boolean; frame: Uint8Array; table: Float32Array; discharge: Uint16Array | null; plumes: Uint8Array; flood: Uint8Array; takers: Uint8Array | null; relief: Uint8Array | null; reliefVersion: number; year: number; day: number; text: string; stats: Stats; things: Uint8Array | null; preview?: Preview; saved?: Uint8Array<ArrayBuffer>; runup?: Uint8Array; began?: boolean; changed?: boolean; course?: Uint8Array };
       if (m.kind === 'ready') return on.ready();
       if (m.kind === 'error') return on.error(m.text);
       if (m.kind === 'probe') return this.answers.shift()?.(JSON.parse(m.text) as Probe);
       if (m.kind === 'runup') return this.runUps.shift()?.(runUpOf(m.runup!));
-      if (m.kind === 'courseBegan') return this.courses.began.shift()?.(m.began!);
-      if (m.kind === 'courseJoined') return this.courses.joined.shift()?.(m.joined!);
-      if (m.kind === 'courseFrame') { const f = courseFrameOf(m.course!); if (f) this.courses.frames.shift()?.(f); else this.courses.frames.shift(); return; }
+      if (m.kind === 'course') return this.courses.began.shift()?.(m.began!);
+      if (m.kind === 'courseFrame') { const f = courseFrameOf(m.course!), answer = this.courses.frames.shift(); if (f) answer?.(f); return; }
       if (m.kind === 'saved') return on.saved(m.saved!, m.year);
       // The things of the window asked for, of a paused world (worker.ts `things`).
       if (m.kind === 'things') return timed('world frames', () => on.things(m.things));
@@ -82,6 +81,7 @@ export class Live {
       // to `groundShown`.)
       if (m.preview) on.preview(m.preview);
       if (m.kind === 'preview') return;
+      if (m.kind === 'courseEnded') return this.courses.ended.shift()?.(m.changed!);
       // A stroke's relief, before the world settles (worker.ts `settle`): the ground is made again meanwhile.
       if (m.kind === 'relief') { this.relief = { relief: m.relief!, version: m.reliefVersion }; this.version = m.reliefVersion; return on.relief(); }
       if (m.kind === 'brushed') return on.brushed(JSON.parse(m.text) as Brushed);
@@ -161,13 +161,14 @@ export class Live {
     this.runUps.push(answer);
     this.worker.postMessage({ cmd: 'runup', at: [x, y], radius: radiusM, height: heightM, tool });
   }
-  /** The core's course of a flood (wasm/src/course.rs), for `FloodCourse`: begin one at the brush's place, join a wave or a
-   * storm to the one under way (none joins where the core cannot), advance it to a course time and lay it on the world. */
+  /** The core's course of a flood (wasm/src/course.rs), for `FloodCourse`: begin one at the brush's place or from the
+   * stroke's rain, join a wave to the one under way, advance it to a course time and lay it on the world. */
   readonly course: CourseLink = {
     begin: (s, answer) => { this.courses.began.push(answer); this.worker.postMessage({ cmd: 'course', op: 'begin', ...courseAsk(s) }); },
-    join: (s, answer) => { this.courses.joined.push(answer); this.worker.postMessage({ cmd: 'course', op: 'join', ...courseAsk(s) }); },
+    join: (s, answer) => { this.courses.began.push(answer); this.worker.postMessage({ cmd: 'course', op: 'join', ...courseAsk(s) }); },
+    rain: answer => { this.courses.began.push(answer); this.worker.postMessage({ cmd: 'courseRain' }); },
     advance: (until, answer) => { this.courses.frames.push(answer); this.worker.postMessage({ cmd: 'courseAdvance', until }); },
-    end: () => this.worker.postMessage({ cmd: 'courseEnd' }),
+    end: answer => { this.courses.ended.push(answer); this.worker.postMessage({ cmd: 'courseEnd' }); },
   };
   /** Paint with brush tool `tool` (god-tools.ts) circles of `radius` m about the places of `stamps` (x and y in squares,
    * and the amount there: m the ground moves at its centre, J/m² of heat, m of a lake's depth), planting the starting
