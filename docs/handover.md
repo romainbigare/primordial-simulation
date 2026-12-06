@@ -485,7 +485,8 @@ busy hour it walks to a stop at its walking speed, then grazes on to where it re
 through the range by the ground the page draws (`web/src/herd-ground.ts`, `web/shaders/lib/herd_ground.wgsl`: a grid of 125 m cells
 a square, read from the ground's tiles, wet, steep and lush): a grazer keeps to lush flat ground, a browser goes up the lush slopes, a
 herd rests on the flattest; its way goes round ponds. Once a day it walks to the pond's shore nearest the ground it uses and stays
-there through the bout and its rest, lined up along the water and facing it, so its members drink. A hunter chooses its stops about
+there through the bout and its rest, lined up along the water and facing it, so its members drink: a shore a herd drinks at is a
+bank steep enough that the members stand in shallow liquid and their heads reach deeper liquid. A hunter chooses its stops about
 where its prey herd stood. The herd is loose (`web/shaders/lib/herd_flock.wgsl`): each member keeps a place for minutes and walks to
 another nearby; as the herd walks it draws in to a column a few abreast, the first in front, each after it the later on its way, a few
 straggling behind; it spreads again once it stops; each heading swings a little about its way. The members are born

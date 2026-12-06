@@ -31,15 +31,17 @@ test('a herd walks at its walking speed, and its ways over a day add to its day 
   assert.ok(fastest > 0.5 * n.speed && fastest < 1.01 * n.speed, `at most ${fastest.toFixed(2)} m/s for a walk of ${n.speed} m/s`);
 });
 
-// A square of ground with a round pond 1 m deep, of radius `POND_M` about (`POND`), on a gentle slope.
+// A square of ground with a round pond 1 m deep, of radius `POND_M` about (`POND`), on a gentle slope; its bank deepens
+// by `bank` m a metre.
 const POND = [700, 1100], POND_M = 260;
-const pondGround = (x, y) => ({ h: 0.01 * x, twi: 7.5, liquid: Math.hypot(x - POND[0], y - POND[1]) < POND_M ? 1 : 0, ponded: true });
+const pondOf = bank => (x, y) => ({ h: 0.01 * x, twi: 7.5, liquid: Math.min(Math.max((POND_M - Math.hypot(x - POND[0], y - POND[1])) * bank, 0), 1), ponded: true });
+const pondGround = pondOf(1);
 
 test('a square\'s ground marks the cells under liquid and finds the waterline of its shores', () => {
   const g = squareGround(pondGround, 0, 0, SIDE), c = SIDE / GRID;
   for (let k = 0; k < GRID * GRID; k++) {
     // (A cell is wet where liquid stands at its middle or a corner.)
-    const i = k % GRID, j = Math.floor(k / GRID), wetAt = (x, y) => Math.hypot(x * c - POND[0], y * c - POND[1]) < POND_M;
+    const i = k % GRID, j = Math.floor(k / GRID), wetAt = (x, y) => Math.hypot(x * c - POND[0], y * c - POND[1]) < POND_M - 0.12;
     const inside = [[0.5, 0.5], [0, 0], [1, 0], [0, 1], [1, 1]].some(([u, v]) => wetAt(i + u, j + v));
     assert.equal(g.cells[k] & 1, inside ? 1 : 0);
     // (A slope of 0.01 is under a step of steepness; a wetness index of the mean is a middling lushness.)
@@ -51,6 +53,8 @@ test('a square\'s ground marks the cells under liquid and finds the waterline of
     // The way to the liquid points into the pond.
     assert.ok((dx * (POND[0] - x) + dy * (POND[1] - y)) / out > 0.9);
   }
+  // A herd drinks only where it stands in shallow liquid and its heads reach deeper: no shore on a bank too wide for that.
+  assert.ok(squareGround(pondOf(0.01), 0, 0, SIDE).shores.every(v => v === 0));
 });
 
 test('a herd goes round liquid, and to the water once a day', () => {

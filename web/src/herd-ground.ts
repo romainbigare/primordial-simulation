@@ -19,8 +19,12 @@ const LUSH_TWI_MID = 7.5, LUSH_TWI = 0.8;
  * animal's drink finds liquid ahead (herd_poses.wgsl: `dry_of` under 0.5, halfway between the two). */
 export const HIDDEN_M = [0.02, 0.12];
 const DRINK_M = 0.07;
-/** The halvings that find the waterline between a dry and a wet point of the grid (the last within a few metres). */
-const SHORE_STEPS = 8;
+/** The halvings that find a waterline between a dry and a wet point of the grid (the last within a few centimetres). */
+const SHORE_STEPS = 12;
+/** The widest bank a herd drinks at, m: from where liquid first hides an animal a little (`HIDDEN_M[0]`) to where its head
+ * finds liquid (`DRINK_M`). A herd stands back of the waterline by most of its head's reach (herd_flock.wgsl `SHORE_BACK`),
+ * so on such a bank an animal over a metre long stands in liquid that hides under a third of it. */
+const BANK_MOST = 3;
 /** How far either way of a waterline its slope of depth is read, m (the way to the liquid there). */
 const NORMAL_M = 6;
 /** The points across a square's side at which the tiles a square's ground was read from are told (`HerdGrounds`). */
@@ -58,9 +62,18 @@ export function squareGround(at: (x: number, y: number) => GroundPoint | null, s
 }
 
 /** The shore places of a square whose grid's points are `points` (read again by `read` between them): of each dry point
- * next to a wet one, the waterline between them (where the liquid reaches `DRINK_M`) and the way to the liquid; the first
- * found, then each the farthest from those taken, `SHORES` at most; each with the way to the liquid. */
+ * next to a wet one, the waterline between them where a drinking head finds liquid (`DRINK_M`), where the bank before it
+ * (from `HIDDEN_M[0]`) is `BANK_MOST` wide at most; the first found, then each the farthest from those taken, `SHORES` at
+ * most; each with the way to the liquid. */
 function shoresOf(read: (x: number, y: number) => GroundPoint | null, points: (GroundPoint | null)[], place: (i: number, j: number) => [number, number]): Float32Array {
+  // Where between a dry point `a` and a wet one `b` the liquid first reaches `depth`.
+  const line = (a: [number, number], b: [number, number], depth: number): [number, number] => {
+    for (let s = 0; s < SHORE_STEPS; s++) {
+      const mid: [number, number] = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
+      if ((read(...mid)?.liquid ?? 0) >= depth) b = mid; else a = mid;
+    }
+    return [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
+  };
   const found: number[][] = [];
   for (let k = 0; k < GRID * GRID; k++) {
     const p = points[k], i = k % GRID, j = Math.floor(k / GRID);
@@ -68,12 +81,8 @@ function shoresOf(read: (x: number, y: number) => GroundPoint | null, points: (G
     for (const [di, dj] of [[1, 0], [0, 1], [-1, 0], [0, -1]]) {
       const q = i + di >= 0 && j + dj >= 0 && i + di < GRID && j + dj < GRID ? points[(j + dj) * GRID + i + di] : null;
       if (!q || q.liquid < HIDDEN_M[1]) continue;
-      let [a, b] = [place(i, j), place(i + di, j + dj)];
-      for (let s = 0; s < SHORE_STEPS; s++) {
-        const mid: [number, number] = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
-        if ((read(...mid)?.liquid ?? 0) >= DRINK_M) b = mid; else a = mid;
-      }
-      found.push([(a[0] + b[0]) / 2, (a[1] + b[1]) / 2, di, dj]);
+      const wet = place(i + di, j + dj), edge = line(place(i, j), wet, HIDDEN_M[0]), drink = line(edge, wet, DRINK_M);
+      if (Math.hypot(drink[0] - edge[0], drink[1] - edge[1]) <= BANK_MOST) found.push([...drink, di, dj]);
     }
   }
   const shores = new Float32Array(4 * SHORES), taken: number[][] = [];

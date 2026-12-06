@@ -22,9 +22,11 @@ const STRAGGLE_LENGTHS = vec2f(4.0, 14.0);
 // The share of its place in the herd a member keeps as its herd walks: the herd draws in to a column a few abreast.
 const COLUMN_KEEP = 0.3;
 // At a shore the herd lines up along the water: a member's place across the way to the liquid is stretched by the first,
-// along it squeezed by the second, and the line stands this many body lengths back from the waterline.
+// along it squeezed by the second and turned to the land side, and the line stands this many body lengths back from the
+// waterline a drinking head finds (most of its reach, lib/herd_poses.wgsl `DRINK_AHEAD`: the front of the line drinks and
+// stands in shallow liquid, web/src/herd-ground.ts `BANK_MOST`).
 const SHORE_LINE = vec2f(1.6, 0.15);
-const SHORE_BACK = 0.35;
+const SHORE_BACK = 0.6;
 // A member keeps a place in its herd for this many busy seconds (least, most: it stays at a rest), then walks to a new
 // one within this share of the herd's spread of its own, at this share of its walking speed.
 const SHUFFLE_S = vec2f(150.0, 420.0);
@@ -84,10 +86,11 @@ fn member_place(h: Herd, m: Member, busy: f32, speed: f32) -> HeldPlace {
   return HeldPlace(mix(a, b, t), (b - a) * 6.0 * x * (1.0 - x) / move_s, (f32(e) + t) * distance(a, b));
 }
 
-// Place `p` of a herd lined up along a shore whose liquid lies along `shore`.
-fn shore_line(p: vec2f, shore: vec2f) -> vec2f {
+// Place `p` of a herd lined up along a shore whose liquid lies along `shore`, all on the land side of the line; and `q`
+// (a rate of `p`) as the same turn moves it.
+fn shore_line(p: vec2f, q: vec2f, shore: vec2f) -> vec2f {
   let across = vec2f(-shore.y, shore.x);
-  return across * dot(p, across) * SHORE_LINE.x + shore * dot(p, shore) * SHORE_LINE.y;
+  return across * dot(q, across) * SHORE_LINE.x - shore * sign(dot(p, shore)) * dot(q, shore) * SHORE_LINE.y;
 }
 
 // Where member `m` (the `j`th) of herd `h` at `place` stands now, m down the draw: with its walk about its place (`foot`) and
@@ -120,8 +123,9 @@ fn member_stands(place: HerdPlace, h: Herd, m: Member, j: i32) -> Stand {
   let p = own.at * keep;
   let v = own.vel * keep - own.at * (1.0 - COLUMN_KEEP) * way.gather_v;
   let back = way.shore * SHORE_BACK * m.len;
-  let placed = mix(p, shore_line(p, way.shore), way.line) - back * way.line;
-  let moving = mix(v, shore_line(v, way.shore), way.line) + (shore_line(p, way.shore) - p - back) * way.line_v;
+  let lined = shore_line(p, p, way.shore);
+  let placed = mix(p, lined, way.line) - back * way.line;
+  let moving = mix(v, shore_line(p, v, way.shore), way.line) + (lined - p - back) * way.line_v;
   // A walker walks about its place while its herd grazes and rests, not as it walks nor at the water.
   let wander = wander_walk(m.seed, herds.time.z, MEMBER_REACH * m.len, STRIDE * m.len);
   let loose = select(0.0, (1.0 - way.gather) * (1.0 - way.line), m.walker);
