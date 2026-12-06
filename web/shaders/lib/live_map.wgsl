@@ -216,7 +216,7 @@ fn land_spots(at: vec2f, e: f32) -> Spots {
   p.depth = select(st.depth, 0.0, st.depth < FILM_M);
   // What standing liquid carries: its plumes' load (web/src/land.ts), in the Earth view in streaks (`PLUME_STREAK`).
   if (p.depth > 0.0) { p.load = plume_streaks(plume_at(at)); }
-  // A surge's sheet is the land's own flood, not the sea's: thick with the mud it scoured (`FLOOD_LOAD_G`), and carries
+  // A surge's sheet is the land's own flood, not the sea's: thick with the mud it scoured (its load `land.reach.w`), and carries
   // it as load. (The silt its backwash carried out into the open liquid is the live layer's: moving_flood.wgsl.)
   // (The mark's edge, a smooth curve of the samples' reach, wanders by metres as the flood's waterline does.)
   var left = flood_at(at);
@@ -226,7 +226,7 @@ fn land_spots(at: vec2f, e: f32) -> Spots {
   p.mud = max(sheet_mud(st.flood, max(st.depth, st.flood)), LAID_MUD * ease(LAID_MARK.x, LAID_MARK.y, mark));
   p.sea = surface.w * (1.0 - p.mud);
   p.over = st.over * (1.0 - p.mud);
-  p.load = max(p.load, FLOOD_LOAD_G * p.mud);
+  p.load = max(p.load, land.reach.w * p.mud);
   p.wet = max(st.wet, LAID_WET * ease(LAID_SHEEN.x, LAID_SHEEN.y, mark));
   p.filled = st.filled;
   p.t = st.t;
@@ -351,7 +351,7 @@ fn land_spots(at: vec2f, e: f32) -> Spots {
   if (!near) { return out; }
   var r = river_spots(out, g, ch, q, moved, fall, grows_short, line_of(q, e), mouth, other_of(at));
   // A channel's water carries its sample's load, grown along it as its discharge is.
-  r.wet.load = max(mix(load_of(reach), load_of(next.s), next.share), FLOOD_LOAD_G * p.mud);
+  r.wet.load = max(mix(load_of(reach), load_of(next.s), next.share), land.reach.w * p.mud);
   return r;
 }
 

@@ -18,7 +18,7 @@ import { Felling } from './flood-felling';
 /** The numbers of the laws inside a cell as the core sends them (wasm/src/lib.rs `meta`, `Physics`), the discharge
  * per metre a css pixel takes past which a channel shows as a line, m³/s per m, and that line's law (its css pixels,
  * the power it widens by, the most times: tape/src/ground/channels.rs `LINE_PX`). */
-export interface Laws { soil_m: number; wet_depth: number; rooted_from: number; channel_width: number; channel_width_exp: number; channel_depth: number; channel_depth_exp: number; line: number; line_law: [number, number, number]; flood: number; station: number; film: number }
+export interface Laws { soil_m: number; wet_depth: number; rooted_from: number; channel_width: number; channel_width_exp: number; channel_depth: number; channel_depth_exp: number; line: number; line_law: [number, number, number]; flood: number; station: number; film: number; flood_load: number }
 /** The terrain's samples: across, down, and their depth. */
 export interface SamplesOf { across: number; down: number; depth: number }
 
@@ -279,14 +279,16 @@ export class Land {
 
   /** Into the flows `out`: each swollen channel's discharge, of the floods laid and of the course under way, the one
    * whose width the law gives it (so the page draws the channel the core says, by one rule while a course runs and once
-   * it is laid: `flow::swollen`). */
+   * it is laid: `flow::swollen`), and its load, the flood's in the share of that discharge the flood adds. */
   private layChannels(out: Uint16Array): void {
     const n = this.samples.across * this.samples.down, l = this.laws;
     for (const { k, width } of [...floodSwollen(this.flood), ...this.courseSwollen]) {
       if (k >= n || !(width > 0)) continue;
       // (The bed is the channel law at `flood` times the flow: that flow's width is the swollen channel's.)
-      const q = (width / l.channel_width) ** (1 / l.channel_width_exp) / l.flood;
-      if (q > unhalf(out[4 * k])) out[4 * k] = half(q);
+      const q = (width / l.channel_width) ** (1 / l.channel_width_exp) / l.flood, was = unhalf(out[4 * k]);
+      if (q <= was) continue;
+      out[4 * k] = half(q);
+      out[4 * k + 1] = half(unhalf(out[4 * k + 1]) + (l.flood_load - unhalf(out[4 * k + 1])) * (q - was) / q);
     }
   }
 
@@ -555,7 +557,7 @@ export class Land {
     const t = this.tiles.textures(gpu), l = this.laws, tm = this.tiles.meta, moment = between.now();
     const u = new Uniforms(LAND_VEC4S).vec4(m.cell_m, m.w, m.h, m.square_depth).vec4(tm.size, tm.gutter, t.page.depth, tm.step_most)
       .vec4(t.now, TILE_FADE_MS, this.melt, l.line).vec4(l.soil_m, l.wet_depth, l.rooted_from, l.film).vec4(l.channel_width, l.channel_width_exp, l.channel_depth, l.channel_depth_exp)
-      .vec4(s.across, s.down, s.depth, this.drawn).vec4(tm.along_wrap, l.flood, l.flood ** -l.station, 0).vec4(...l.line_law)
+      .vec4(s.across, s.down, s.depth, this.drawn).vec4(tm.along_wrap, l.flood, l.flood ** -l.station, l.flood_load).vec4(...l.line_law)
       .vec4(moment.share, moment.worldS / DAY_S, moment.realS, this.rows);
     return { 8: u.buffer, 9: t.atlas, 10: t.pages, 11: t.tiles, 12: this.tex, 13: t.areas, 24: t.others, 17: this.flows, 18: this.rock, 19: 'smooth', 30: this.floods, 31: this.windOf(gpu), 32: 'smooth', ...felled.binds };
   }

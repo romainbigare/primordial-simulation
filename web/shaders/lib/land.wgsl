@@ -25,7 +25,8 @@ struct Land {
   samples: vec4f,
   // The length a texel's place along its channel is kept modulo, m (tape/src/ground/channels.rs `ALONG_WRAP_M`), how
   // many times the mean flow the flood that shapes a channel's bed passes (tape/src/ground/bends.rs `FLOOD`), the share
-  // of its bed's width a channel's water takes at its mean flow (`FLOOD` to the power minus `STATION_EXP`); w is not read.
+  // of its bed's width a channel's water takes at its mean flow (`FLOOD` to the power minus `STATION_EXP`), and what a
+  // flood's liquid carries, g/m³ (core/src/flow/runoff `SHEET_LOAD_G`).
   reach: vec4f,
   // The line a channel is drawn as from afar (tape/src/ground/channels.rs `LINE_PX`): its css pixels where its
   // discharge is the one that shows, the power of its discharge over that it widens by, and the most times.
