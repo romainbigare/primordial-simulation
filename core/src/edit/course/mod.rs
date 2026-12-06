@@ -233,7 +233,7 @@ impl Course {
 
     /// Of each sample of its set that is not the open liquid: its place among the terrain's samples, the depth it began
     /// with and holds now, m, its area, m², and its records (`field::Field`): deepest, m, fastest, m/s, time deeper than
-    /// the roots, s, what ran out of it in the last step, m³/s (`Field::through`), the most of depth squared times speed
+    /// the roots, s, the stream through it in the last step, m³/s (`Field::through`), the most of depth squared times speed
     /// squared over its banks, m⁴/s², and the way it ran then, the most of its speed squared there, m²/s², and its
     /// channel's depth, m (none where none runs).
     pub(super) fn samples(&self) -> impl Iterator<Item = Kept> + '_ {

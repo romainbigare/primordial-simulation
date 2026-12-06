@@ -23,6 +23,7 @@ mod wrack;
 pub use brush::{falloff, Brush, Under};
 pub use impact::BLANKET_RADII;
 pub use course::{Course, Frame};
+pub use flood::FLOODED_LEAST_M;
 pub use force::{bound, reach, Flow};
 pub use surge::{Ashore, Source};
 

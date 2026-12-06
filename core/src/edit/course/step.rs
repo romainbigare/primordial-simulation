@@ -323,12 +323,23 @@ impl Field {
                 debug_assert!(d >= -ROUNDING * self.d[c].max(WET_LEAST_M), "sample {} overdrawn to {d} m", self.k[c]);
                 self.clipped += (-d).max(0.0) * area;
                 self.d[c] = d.max(0.0);
-                self.through[c] = room.out[c] as f32;
+                self.through[c] = self.stream(c, room.out[c]) as f32;
                 self.record(c, (dt, t), law, done);
             }
             done.next = done.next.min(self.crossing(c, law.g, forced.most[c]));
         }
         done.next *= COURANT;
+    }
+
+    /// The stream through sample `c`, m³/s, of `out` m³/s running out of it in all: overland flow gathers into a sample's
+    /// low line only while it runs as a thin sheet over the banks, no deeper than `FLOODED_LEAST_M`; deeper, the
+    /// channel lies under the flood and carries only its own discharge along its way.
+    fn stream(&self, c: usize, out: f64) -> f64 {
+        if self.d[c] <= crate::edit::FLOODED_LEAST_M {
+            out
+        } else {
+            (self.qc[c] * self.cw[c] as f64).abs()
+        }
     }
 
     /// The records of sample `c` after a step of `dt` s from `t` s (`Field`), and the fastest flow (`Done`).

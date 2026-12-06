@@ -62,8 +62,9 @@ pub(super) trait Ground {
 /// in the set (`SIDES`), the unit discharge across its east and south faces and along its
 /// channel, m²/s (positive east, south, downstream), the depth the liquid crossed its east and south faces at, m
 /// (`Field::over`; 0 where none crossed), its channel (way, width and depth, m; the sample it leads to, in
-/// the set or `NO`), its stems, whether the samples beside it joined, and what ran out of it in the last step, m³/s
-/// (across its faces and along its channel: the stream through it).
+/// the set or `NO`), its stems, whether the samples beside it joined, and the stream through it in the last step, m³/s
+/// (`stream`: all that ran out of it, across its faces and along its channel, while the liquid over its banks is a thin
+/// sheet; deeper, its channel's own discharge).
 /// What it recorded of each: when the liquid first stood over its ground (`WET_LEAST_M`), s from the start (NaN: not
 /// yet), the deepest it stood, m, the fastest it ran, m/s, how long it stood deeper than a plant's roots, s, over its
 /// banks the most of its depth squared times its speed squared, m⁴/s² (what presses

@@ -221,7 +221,7 @@ potential energy of where they lie, so the books close.
   - **End.** A course ends once its forcing passed and its fastest liquid runs under `REST_M_S` (1 cm/s), or
     `AFTER_S` (1 hour) after its forcing passed: what stands then is laid (step 6 of the flood path).
   - **Records.** Of each sample: when the liquid first stood on it, the deepest it stood, the fastest it ran, how long
-    it stood deeper than `edit_drown_m` (the plants' roots), the most that ran out of it and how deep it stands at the
+    it stood deeper than `edit_drown_m` (the plants' roots), the stream through it (`Field::through`, item 7) and how deep it stands at the
     end; and of the flow over its banks, the most of h² u² at one moment and the way it ran then, and the most of u².
     A sample's velocity over its banks is, each way, the discharge across its two faces over the depths the liquid
     crossed them at (the velocity at the faces, where the scheme carries it: Bates and others 2010), not over the
@@ -347,8 +347,10 @@ potential energy of where they lie, so the books close.
   7. **The channels swell**: the month's pass sends the sheet down the samples' ways, summed as every pass sums what
      runs (`World::discharge`), so the channels carry it and its load as any run-off, thick with mud (`SHEET_LOAD_G`).
      For the page each channel swells (`flow::swollen`: `Physics::channel` of the year's discharge and the flood's
-     flow) by one rule while the course runs and once it is laid: the larger of the stream through the sample (what
-     ran out of it, across its faces and along its channel, `Field::through`) and what the liquid standing on the land
+     flow) by one rule while the course runs and once it is laid: the larger of the stream through the sample
+     (`Field::through`: overland flow gathers into a sample's low line only while it runs thin, so where the liquid over
+     its banks is no deeper than `FLOODED_LEAST_M` (0.1 m) all that ran out of it, across its faces and along its
+     channel; deeper, the channel lies under the flood and carries only its own discharge) and what the liquid standing on the land
      drains through it (`flow::sheet_runs`: each sample's standing liquid at its volume over `edit_sheet_days`, summed
      down the samples' ways). A course's frame carries that flow (`Frame::channel`). The laying keeps each stream that
      still ran at `FLOOD_LEAST_M3S` (1 m³/s) or more as the course ended (`Counters::streams`; where an earlier one
