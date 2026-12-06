@@ -31,8 +31,8 @@ const AGE_MOST_S = 6e4;
 export const STATE_NUMBERS = 4;
 /** Numbers a sample holds in its second (the time since the liquid came, and the trees' canopy over it: `canopyOf`). */
 export const MORE_NUMBERS = 4;
-/** Numbers of the canopy over a sample (`canopyOf`). */
-const CANOPY_NUMBERS = 3;
+/** Numbers of the canopy over a sample (`canopyOf`): the share of the ground the crowns close first. */
+export const CANOPY_NUMBERS = 3;
 /** Of a sample of open liquid, the depth the first texture holds (lib/course.wgsl reads any below 0 as open). */
 const OPEN_DEPTH = -1;
 
@@ -94,7 +94,7 @@ export function standingOf(flood: FloodSample[], across: number): CourseFrame | 
   const data = new Float32Array(4 * w * h);
   for (let i = 0; i < w * h; i++) data[4 * i + 3] = -Infinity;
   wet.forEach((f, i) => { data[4 * ((ys[i] - y0) * w + xs[i] - x0)] = f.stands; });
-  return { first: [x0, y0], w, h, time: 0, over: true, data, silt: [] };
+  return { first: [x0, y0], w, h, time: 0, over: true, data, force: new Float32Array(4 * w * h), silt: [] };
 }
 
 /** A box of samples: its first column and row, its width and height. */

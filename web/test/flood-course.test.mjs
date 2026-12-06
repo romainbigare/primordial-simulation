@@ -15,7 +15,7 @@ function page() {
 /** A worker that answers what it was asked when told (`answer`), in the order asked; `joins`: whether a join is taken. */
 function worker(joins = true) {
   const asked = [], waiting = [], joinedAt = [];
-  const frame = until => ({ first: [0, 0], w: 1, h: 1, time: until, over: false, data: new Float32Array(4), silt: [] });
+  const frame = until => ({ first: [0, 0], w: 1, h: 1, time: until, over: false, data: new Float32Array(4), force: new Float32Array(4), silt: [] });
   const link = {
     begin: (_, a) => { asked.push('begin'); waiting.push(() => a(true)); },
     join: (_, time, a) => { asked.push('join'); joinedAt.push(time); waiting.push(() => a(joins)); },

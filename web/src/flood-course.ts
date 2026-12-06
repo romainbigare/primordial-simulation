@@ -41,10 +41,12 @@ export interface CourseSpec { at: [number, number]; radiusM: number; amountM: nu
 /** One frame of a course: the box of terrain samples it spans (its first column and row, its width and height), the course
  * time it stands at (s), whether the course ended there and, of each sample four numbers: the depth of the liquid over its
  * ground (m, 0 over the open liquid), the velocity east and south (m/s) and when the liquid first stood there (s into the
- * course; NaN: not yet; −∞: long ago, as the water a course left stands: flood-state.ts `standingOf`); and the samples
- * of the open liquid its backwash has run into so far, where its silt is (none in the water a course left: the map draws
- * that silt). */
-export interface CourseFrame { first: [number, number]; w: number; h: number; time: number; over: boolean; data: Float32Array; silt: number[] }
+ * course; NaN: not yet; −∞: long ago, as the water a course left stands: flood-state.ts `standingOf`); of each sample
+ * its force so far, four numbers (`force`: the most of its depth squared times its speed squared, m⁴/s², the most of its
+ * speed squared, m²/s², and the way it ran east and south when it pressed most, a unit vector; all 0 in the water a
+ * course left); and the samples of the open liquid its backwash has run into so far, where its silt is (none in the
+ * water a course left: the map draws that silt). */
+export interface CourseFrame { first: [number, number]; w: number; h: number; time: number; over: boolean; data: Float32Array; force: Float32Array; silt: number[] }
 
 /** The worker's side of a course (live.ts `Live`). Each answers once, in the order asked. */
 export interface CourseLink {
@@ -67,14 +69,13 @@ const FRAMES_KEPT = 3;
 export function courseFrameOf(b: Uint8Array): CourseFrame | null {
   if (b.length < 24) return null;
   const v = new DataView(b.buffer, b.byteOffset, b.byteLength), w = v.getUint32(8, true), h = v.getUint32(12, true), n = w * h;
-  const data = new Float32Array(4 * n), halves = 24 + 12 * n;
+  const data = new Float32Array(4 * n), force = new Float32Array(4 * n), halves = 24 + 12 * n;
+  const word = (at: number, i: number) => v.getFloat32(at + 4 * i, true), halfAt = (at: number, i: number) => unhalf(v.getUint16(at + 2 * i, true));
   for (let i = 0; i < n; i++) {
-    data[4 * i] = unhalf(v.getUint16(halves + 2 * i, true));
-    data[4 * i + 1] = unhalf(v.getUint16(halves + 2 * n + 2 * i, true));
-    data[4 * i + 2] = unhalf(v.getUint16(halves + 4 * n + 2 * i, true));
-    data[4 * i + 3] = v.getFloat32(24 + 4 * i, true);
+    data.set([halfAt(halves, i), halfAt(halves + 2 * n, i), halfAt(halves + 4 * n, i), word(24, i)], 4 * i);
+    force.set([word(24 + 4 * n, i), word(24 + 8 * n, i), halfAt(halves + 6 * n, i), halfAt(halves + 8 * n, i)], 4 * i);
   }
-  return { first: [v.getUint32(0, true), v.getUint32(4, true)], w, h, time: v.getFloat32(16, true), over: v.getUint32(20, true) !== 0, data, silt: siltAt(v, halves + 10 * n) };
+  return { first: [v.getUint32(0, true), v.getUint32(4, true)], w, h, time: v.getFloat32(16, true), over: v.getUint32(20, true) !== 0, data, force, silt: siltAt(v, halves + 10 * n) };
 }
 
 /** What the layer draws at a moment: the frame before and the latest it stands between, the share between them, the

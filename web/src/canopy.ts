@@ -6,7 +6,7 @@
 import type { Rgb } from './style';
 import { BARE_LEFT, DESIGN, designOf, grownWalls, seenFar, standsOf, treeFrom } from './style';
 import { formOf } from './form';
-import { K, groupsOf, lookOfRow, standingCrowns } from './kind_row';
+import { K, boundOf, groupsOf, lookOfRow, standingCrowns } from './kind_row';
 import { LATTICES, STANDS, marksOf } from './lattices';
 import { FIELD, Paint, leavesFalling, putField, swardOf } from './paint';
 
@@ -32,20 +32,24 @@ const LEFT_STEPS = 100;
  * `formOf`, packed as one number, `SURE_PACK`, how dry its ground less how wet (one number: a kind is never both) and how
  * tender to frost it is), the
  * colours its plants span (style.ts `KindLook`: the first with its grown plants' walls' share, `grownWalls`); of each
- * of its groups its plants' height, m; and of each lattice the width its groups' marks are drawn, m
- * (lattices.ts `marksOf`). A plane holds four numbers: one for each kind of a group of four of a square
+ * of its groups its plants' height, m; of each lattice the width its groups' marks are drawn, m
+ * (lattices.ts `marksOf`); and of each of its groups the most of min(h, H)² u² a flood presses its stems with that they
+ * bear, m⁴/s² (kind_row.ts `boundOf`, at most `BOUND_MOST`). A plane holds four numbers: one for each kind of a group of four of a square
  * (`groups` such planes for each such number), or one of each group of a kind. */
 export function planesOf(kinds: number) {
   const g = Math.ceil(kinds / 4), lat = LATTICES.length, strips = lat * kinds, form = strips + 6 * g;
   return {
     kinds, groups: g, chance: 0, strips, rest: strips + g, roots: strips + 2 * g, label: strips + 3 * g, reach: strips + 4 * g, patch: strips + 5 * g, form, from: form + kinds, to: form + 2 * kinds,
-    height: form + 3 * kinds, width: form + 4 * kinds, count: form + (4 + lat) * kinds,
+    height: form + 3 * kinds, width: form + 4 * kinds, bound: form + (4 + lat) * kinds, count: form + (5 + lat) * kinds,
   };
 }
 export type Planes = ReturnType<typeof planesOf>;
 /** The kinds' table lays its planes this many under each other, then in the next column (lib/mark.wgsl
  * `PLANES_DOWN`), so its texture stays within what every GPU holds at the largest map and variety. */
 export const PLANES_DOWN = 32;
+/** The most a group's bound is sent as (`planesOf`, m⁴/s²): the core's is infinite for plants that bend under a flow
+ * and stand again, and the table's blend between frames (mark.wgsl `kind_blend`) needs a finite number. */
+const BOUND_MOST = 3e38;
 /** The number of a square's row of the core's table that is the share of its cell that is land (tape/src/table.rs `row`). */
 const LAND_AT = 10;
 /** The patches of a cell's cover (the core's `cover::PATCHES`). */
@@ -78,8 +82,13 @@ export const patchLayer = (p: number) => DEAD + DEAD_NUMBERS + (p - 1) * FIELD.c
 export interface CoverField { w: number; h: number; layers: number; data: Float32Array }
 /** The cover of a frame: the kinds' table (`planesOf` its `planes`, a texel a square, row by row, plane under plane,
  * `PLANES_DOWN` planes a column: `cols` columns), its field, of each lattice the tallest plant and the widest mark drawn
- * on it, m (0: no square holds its marks), and the reflectance of the walls the cover builds (its stems). */
-export interface Kinds { w: number; h: number; planes: Planes; cols: number; table: Float32Array; field: CoverField; tallest: number[]; widest: number[]; walls: Rgb; felled: boolean }
+ * on it, m (0: no square holds its marks), the reflectance of the walls the cover builds (its stems), whether trunks lie
+ * felled on some square, and of each square its trees (`Trees`). */
+export interface Kinds { w: number; h: number; planes: Planes; cols: number; table: Float32Array; field: CoverField; tallest: number[]; widest: number[]; walls: Rgb; felled: boolean; trees: Trees[] }
+/** The trees of a square as the marks of the lattice of stands draw them, a group of a kind each: the share of the
+ * ground their crowns cover as their wood holds them, their height, m, and the most of min(h, H)² u² their stems bear in
+ * a flood, m⁴/s² (kind_row.ts `boundOf`; flood-felling.ts reads which a flood breaks). */
+export interface Trees { covers: number[]; height: number[]; bound: number[] }
 
 /** A plant `width` m across darkens this many times the square of its width of ground with its shadow: the marks cast
  * their sprite, which covers as much as its crown, `MODEL_SHADOW_RUN` (2.6) as far south and from 1 (a crown 3 m wide
@@ -98,7 +107,7 @@ function shadowWidths(width: number): number {
  * and the widest mark of each lattice. */
 interface Sheet {
   rows: Float32Array; row: number; at: number; kinds: number; kindRow: number; places: number; dead: number; walls: Rgb; falling: number;
-  P: Planes; n: number; table: Float32Array; texel: (plane: number, i: number) => number; field: Float32Array; tallest: number[]; widest: number[];
+  P: Planes; n: number; table: Float32Array; texel: (plane: number, i: number) => number; field: Float32Array; tallest: number[]; widest: number[]; trees: Trees[];
 }
 
 /** The kinds of the core's table `rows` for a map of `w` x `h` squares (`row` numbers a square, tape/src/table.rs):
@@ -113,7 +122,7 @@ export function kindsOf(w: number, h: number, rows: Float32Array, row: number, a
   const layers = patchLayer(patched ? PATCHES : 1);
   // Plane `plane` of square `i`: in column plane / `PLANES_DOWN`, row plane % `PLANES_DOWN`.
   const texel = (plane: number, i: number) => 4 * ((((plane % PLANES_DOWN) * h + Math.floor(i / w)) * cols + Math.floor(plane / PLANES_DOWN)) * w + (i % w));
-  const s: Sheet = { rows, row, at, kinds, kindRow, places, dead, walls, falling, P, n, table: new Float32Array(4 * cols * down * n), texel, field: new Float32Array(4 * layers * n), tallest: LATTICES.map(() => 0), widest: LATTICES.map(() => 0) };
+  const s: Sheet = { rows, row, at, kinds, kindRow, places, dead, walls, falling, P, n, table: new Float32Array(4 * cols * down * n), texel, field: new Float32Array(4 * layers * n), tallest: LATTICES.map(() => 0), widest: LATTICES.map(() => 0), trees: Array.from({ length: n }, () => ({ covers: [], height: [], bound: [] })) };
   let felled = false;
   for (let i = 0; i < n; i++) {
     // A square whose cell holds no land and no kind (tape/src/stands.rs: a kind may stand on its ponds' ground) holds
@@ -126,7 +135,7 @@ export function kindsOf(w: number, h: number, rows: Float32Array, row: number, a
     for (let c = DEAD_FELL; c < DEAD_NUMBERS; c++) for (let p = 0; p < PATCHES; p++) felled ||= s.field[4 * ((DEAD + c) * s.n + i) + p] !== 0;
     for (let p = 0; p < PATCHES; p++) if (p === 0 || reachOf(rows, places, i, p) > 0) patchOf(s, i, p, p === 0 ? 0 : patchLayer(p));
   }
-  return { w, h, planes: P, cols, table: s.table, field: { w, h, layers, data: s.field }, tallest: s.tallest, widest: s.widest, walls, felled };
+  return { w, h, planes: P, cols, table: s.table, field: { w, h, layers, data: s.field }, tallest: s.tallest, widest: s.widest, walls, felled, trees: s.trees };
 }
 
 /** Where the place of patch `p` (from 1) of square `i`'s cell lies in the core's table, whose places start at
@@ -230,6 +239,7 @@ function kindOf(s: Sheet, i: number, k: number, r: Float32Array, g: Gather): voi
   const from = treeFrom(r[K.walls]);
   look.to.forEach((v, q) => put(P.to + k, q, v));
   ofGroups(P.height, q => groups[q][K.height]);
+  ofGroups(P.bound, q => Math.min(boundOf(r, q), BOUND_MOST));
   LATTICES.forEach((a, l) => {
     const on = marksOf(groups, l, from, mean), chances = on.map(o => o.chance * stands);
     if (!chances.some(x => x > 0)) return;
@@ -245,6 +255,7 @@ function kindOf(s: Sheet, i: number, k: number, r: Float32Array, g: Gather): voi
       const covers = o.covers * stands;
       g.paint[l].add(k, order, c, covers, covers * closed * left, (chances[q] / (a * a)) * o.width * o.width * shadowWidths(o.width) * closed * left, [pl[K.height], mean, stand[2]], o.width);
       g.shed += leavesFalling(covers * pl[K.crown], look.left, s.falling);
+      if (l === STANDS) { const t = s.trees[i]; t.covers.push(covers); t.height.push(pl[K.height]); t.bound.push(boundOf(r, q)); }
     });
   });
 }

@@ -129,7 +129,7 @@ const herdMarks = new HerdMarks();
 const flames = new Flames(fire);
 /** A flood's course in the core (waves that come ashore, a storm) and the water it draws on the live layer. */
 const course = new FloodCourse(() => live?.course ?? null, () => map.wake());
-const floodLive = new FloodLive(course, () => vegetation.field());
+const floodLive = new FloodLive(course, () => vegetation.cover());
 map.layer = vegetation;
 map.live.layers = [floodLive, creatures, flames];
 /** God mode: the tools that edit the live world (live world only), shown while the god button is pressed. */
@@ -411,7 +411,8 @@ function loop(now: number): void {
       setFrame(frame + n);
     }
   }
-  if (fire.step(now)) map.invalidate();
+  const burning = fire.step(now), felled = floodLive.fell(now);
+  if (burning || felled) map.invalidate();
   requestAnimationFrame(loop);
 }
 function togglePlay(): void {

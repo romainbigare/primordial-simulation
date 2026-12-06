@@ -12,6 +12,7 @@ import { groundDetail } from './detail';
 import { DAY_S, between } from './between';
 import { FLOOD_SAMPLE_BYTES, SWOLLEN_BYTES, floodSamples, floodSilt, standingOf } from './flood-state';
 import type { CourseFrame } from './flood-course';
+import { Felling } from './flood-felling';
 
 /** The numbers of the laws inside a cell as the core sends them (wasm/src/lib.rs `meta`, `Physics`), the discharge
  * per metre a css pixel takes past which a channel shows as a line, m³/s per m, and that line's law (its css pixels,
@@ -102,6 +103,8 @@ export class Land {
   private floods: Texture | null = null;
   private floodData: Uint16Array | null = null;
   private floodDue = true;
+  /** The trees a flood's course breaks as its front passes (flood-felling.ts), set by the flood's layer. */
+  readonly felling = new Felling();
   /** The frame the table was last set for (`between.frames`), and whether the flows and the flood are to turn their
    * latest into the frame before when they are next made (a frame arrived since). */
   private frameSeen = -1;
@@ -535,12 +538,14 @@ export class Land {
       this.rockBox = null;
       this.written++;
     }
+    const felled = this.felling.binds(gpu);
+    if (felled.sent) this.written++;
     const t = this.tiles.textures(gpu), l = this.laws, tm = this.tiles.meta, moment = between.now();
     const u = new Uniforms(LAND_VEC4S).vec4(m.cell_m, m.w, m.h, m.square_depth).vec4(tm.size, tm.gutter, t.page.depth, tm.step_most)
       .vec4(t.now, TILE_FADE_MS, this.melt, l.line).vec4(l.soil_m, l.wet_depth, l.rooted_from, 0).vec4(l.channel_width, l.channel_width_exp, l.channel_depth, l.channel_depth_exp)
       .vec4(s.across, s.down, s.depth, this.drawn).vec4(tm.along_wrap, l.flood, l.flood ** -l.station, 0).vec4(...l.line_law)
       .vec4(moment.share, moment.worldS / DAY_S, moment.realS, this.rows);
-    return { 8: u.buffer, 9: t.atlas, 10: t.pages, 11: t.tiles, 12: this.tex, 13: t.areas, 24: t.others, 17: this.flows, 18: this.rock, 19: 'smooth', 30: this.floods, 31: this.windOf(gpu), 32: 'smooth' };
+    return { 8: u.buffer, 9: t.atlas, 10: t.pages, 11: t.tiles, 12: this.tex, 13: t.areas, 24: t.others, 17: this.flows, 18: this.rock, 19: 'smooth', 30: this.floods, 31: this.windOf(gpu), 32: 'smooth', ...felled.binds };
   }
 
   /** The wind's texture on `gpu` (a calm 1 x 2 texel one before any came), sent where it is new. */
@@ -560,6 +565,7 @@ export class Land {
   stop(gpu: Gpu | null): void {
     this.tiles.stop(gpu);
     if (gpu) for (const t of [this.tex, this.flows, this.rock, this.floods, this.wind]) if (t) gpu.drop(t);
+    this.felling.stop(gpu);
   }
 }
 

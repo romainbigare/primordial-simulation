@@ -82,6 +82,7 @@ fn from_plane(t: i32) -> i32 { return kind_plane(1, t); }
 fn to_plane(t: i32) -> i32 { return kind_plane(2, t); }
 fn height_plane(t: i32) -> i32 { return kind_plane(3, t); }
 fn width_plane(l: i32, t: i32) -> i32 { return kind_plane(4 + l, t); }
+fn bound_plane(t: i32) -> i32 { return kind_plane(4 + COVER_LATTICES, t); }
 // A kind's plants come in up to this many groups by size, the large first (kind_row.ts `GROUPS`); a mark's place among
 // them is kept in this many steps a group (`decide`).
 const GROUPS = 4; const PLACE_STEPS = 16;
@@ -484,8 +485,39 @@ fn living_decided(l: i32, k: vec2f, id: vec2i, at: vec2f, cs: Corners, all: f32,
     burnt = vec3f(g.x, select(0.0, dead_word(g.z), dead), g.w);
   }
   let code = u32(((sq.y * n.x + sq.x) * kinds_n() + pick.y) * GROUPS * PLACE_STEPS + pick.z) + 1u;
+  // Where a flood's course breaks it (`breaks_here`): a tree lies felled along the way the water ran, its ground's dead
+  // byte `FELLED_BYTE` and the way it lies in the mark's tint and under (`lie_marked`, as a dead tree's); a lower plant
+  // goes under the water, broken.
+  let way = breaks_here(at, sq, pick.y, place_of(pick.z));
+  if (length(way) > 0.0) {
+    if (l != STANDS) { return none; }
+    let lie = lie_marked(way);
+    return Living(Mark(code, shows, wades, f.lit, f.shade, ground_shares(f.snow, vec3f(0.0, FELLED_BYTE / 255.0, 0.0)), dead_box(l, course_felled(l, k, q.h, way)), lie.x, lie.y), true);
+  }
   let under = select(crowns_over(at, clumps, f.lush), 0.0, l == STANDS);
   return Living(Mark(code, shows, wades, f.lit, f.shade, ground_shares(f.snow, burnt), mark_box(l, q), tint_draw(at, rand3(id, l + COVER_LATTICES).x), under), true);
+}
+
+// The way (east, south) a plant of kind `t` of the square at `sq` at place z among its groups (`along`), its foot at
+// `at`, falls where the force of a flood's course there breaks its stem (lib/felled.wgsl `stem_breaks`: its group's
+// height and bound, `bound_plane`, the core's own numbers); none where it stands.
+fn breaks_here(at: vec2f, sq: vec2i, t: i32, z: f32) -> vec2f {
+  if (felling.box.w <= 0.0) { return vec2f(0.0); }
+  let f = force_at(at);
+  if (f.push <= 0.0) { return vec2f(0.0); }
+  let heights = kind(height_plane(t), sq);
+  let held = held_of(heights);
+  if (!stem_breaks(f, along(heights, z, held), along(kind(bound_plane(t), sq), z, held))) { return vec2f(0.0); }
+  return f.way;
+}
+
+// The ground's dead byte of a tree a flood's course felled as it ran (`living_decided`): past every month a burn's dead
+// count (`dead_word`).
+const FELLED_BYTE = 255.0;
+fn course_felled_byte(b: f32) -> bool { return round(b * 255.0) >= FELLED_BYTE; }
+// The trunk of the tree `h` m tall of cell k of lattice l a flood's course felled along `way` (snag.wgsl `felled_of`).
+fn course_felled(l: i32, k: vec2f, h: f32, way: vec2f) -> Snag {
+  return felled_of(cover.base[l].xy + vec2i(k), 0.0, h, f32(margin(l)) * cover.grid[l].z, 0.0, way);
 }
 
 // Whether a plant may stand on the ground at `at`: not in a channel's water (rock.wgsl `channel_at`, its water's
