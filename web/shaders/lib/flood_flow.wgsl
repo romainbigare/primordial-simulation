@@ -31,7 +31,9 @@ const SIZES_FINE = vec2f(0.06, 0.25); const SIZES_MID = vec2f(1.0, 4.0); const S
 const STREAK_LONG = vec2f(2.5, 4.0); const SLOPE_AMP = vec3f(0.07, 0.05, 0.015);
 // How far the silt's clouds move the water between its light and its deep brown (share of the way), and how much of the
 // sky's sheen the glossy patches show.
-const SILT_CLOUD = 0.25; const SKY_SHEEN = 0.7;
+const SILT_CLOUD = 0.45; const SKY_SHEEN = 0.7;
+// The thin silt's pale cloud lifts the water's brown by this much in each colour, and the debris that rides slack water.
+const SILT_PALE = vec3f(1.35, 1.3, 1.0); const DEBRIS_SLACK = 0.2; const SILT_TONE = 0.3;
 // The slow drift that slack water keeps (a breath of wind and the slow turning of the water in its hollows): its speed, m/s,
 // its mean way (radians from east towards south), how far its way turns each way (radians), and the size, m, of the
 // swirls over which it turns; its pattern is carried by it, so laid water is never still and never one sliding sheet.
@@ -41,6 +43,9 @@ const SLACK_DRIFT_MS = 0.03; const SLACK_DRIFT_WAY = 0.38; const SLACK_DRIFT_TUR
 const STREAK_WAVE = 1.1; const STREAK_WAVE_CELLS = 2.3; const STREAK_MIX = 0.5;
 // The thinness of a foam thread: the noise's distance from none between which it fades out.
 const LINE_WIDTH = vec2f(0.01, 0.07);
+// The raft noise from which threads of foam and debris gather (from none to all), and the fine noise from which a thread
+// is unbroken (thin as it falls, thick as it rises).
+const RAFT_AT = vec2f(0.1, 0.65); const DASH_AT = vec2f(-0.35, 0.35);
 // The silt's cover of the ground, per m of depth, over shallow water.
 const FLOOD_COVER_K = 5.0;
 // The front: how long after the flood came (s of the course) and how far behind it (m) its foam thins to a third, and
@@ -127,7 +132,9 @@ fn moving_water(at: vec2f, e: f32, m: Moving) -> Water {
   let long = min(mix(STREAK_LONG.x, STREAK_LONG.y, fast) * (1.0 + PACE_LONG * log2(max(m.pace, 1.0))), LONG_MOST);
   let t = m.real * CARRY_GAIN;
   let fine = grouped(level(at, SIZES_FINE.x, carry, dir, long, t, e, 111), level(at, SIZES_FINE.y, carry, dir, long, t, e, 113));
-  let mid = grouped(level(at, SIZES_MID.x, carry, dir, long, t, e, 115), level(at, SIZES_MID.y, carry, dir, long, t, e, 117));
+  let mid_a = level(at, SIZES_MID.x, carry, dir, long, t, e, 115);
+  let mid_b = level(at, SIZES_MID.y, carry, dir, long, t, e, 117);
+  let mid = grouped(mid_a, mid_b);
   let coarse = grouped(level(at, SIZES_COARSE.x, carry, dir, long, t, e, 119), level(at, SIZES_COARSE.y, carry, dir, long, t, e, 121));
   // The surface's slope: ripples where the current is fast and the water white, long swells where it is slack.
   var slope = SLOPE_AMP.x * fine.g + SLOPE_AMP.y * mid.g + SLOPE_AMP.z * coarse.g;
@@ -144,9 +151,14 @@ fn moving_water(at: vec2f, e: f32, m: Moving) -> Water {
   // soft mean: the contours of a coarse noise would be rings over hundreds of metres.)
   let weights = fine.w * fine.w + mid.w * mid.w + coarse.w * coarse.w;
   let shape = select(0.0, inverseSqrt(weights), weights > 0.0) * (fine.w * fine.n + mid.w * mid.n + coarse.w * coarse.n);
-  // (Threads are few: thin, only where the coarse noise gathers them, never contours over the whole surface.)
-  let gathered = ease(-0.25, 0.45, 0.6 * coarse.n + 0.5 * mid.w * mid.n + 0.1);
-  let lines = (1.0 - ease(LINE_WIDTH.x, LINE_WIDTH.y, abs(mid.n))) * mid.w * gathered;
+  // (Threads are few: a thread is the line where the small mid noise passes through none, only where the larger noise
+  // gathers rafts (the coarse noise, from near the mid one), cut into dashes and thick or thin along its length by the fine
+  // noise: sparse ridges that end, never the closed contours of a smooth noise over the whole surface.)
+  let raft_n = mix(mid_b.n, coarse.n, ease(0.0, 0.5, coarse.w));
+  let gathered = ease(RAFT_AT.x, RAFT_AT.y, raft_n);
+  let dashes = mix(1.0, ease(DASH_AT.x, DASH_AT.y, fine.n), fine.w);
+  let thread = LINE_WIDTH.x + (LINE_WIDTH.y - LINE_WIDTH.x) * dashes;
+  let lines = (1.0 - ease(0.0, thread, abs(mid_a.n))) * dashes * mid_a.w * gathered;
   let burst = clamp(bore + 0.5 * white, 0.0, 1.0) * (0.75 + 0.6 * ease(-0.5, 0.5, coarse.n));
   let churn = lines * (0.7 * (1.0 - fast) + 0.5 * fast * (0.3 + 0.7 * white));
   let foam_in = clamp(burst + churn, 0.0, 1.0);
@@ -161,14 +173,17 @@ fn moving_water(at: vec2f, e: f32, m: Moving) -> Water {
   // gathers them, thick near the front; from far a darker line where they gather.
   let bits = mix(ease(0.45, 0.7, mid.n), ease(0.5, 0.75, fine.n), fine.w);
   let pieces = mix(0.35, bits, max(mid.w, fine.w));
-  let debris = gathered * pieces * clamp(0.3 * fast + 0.7 * bore, 0.0, 0.8);
+  let debris = gathered * pieces * clamp(DEBRIS_SLACK + 0.3 * fast + 0.7 * bore, 0.0, 0.8);
   // The water's colour: the silt's brown (water.wgsl), darker with depth; broad soft clouds of silt (metres and more) make
   // it lighter and darker; lit by the sun on its slopes; and a cool sky sheen only in the glossy patches where it is slack.
   let sky = 0.8 + 0.2 * (0.5 + 0.5 * noise(at / 700.0, NOISE_K + 150).x);
-  let silt = 0.6 * coarse.n + 0.4 * mid.n;
+  // (The clouds are of the swirls a few metres across, and the broad ones beyond them where those show.)
+  let silt = (coarse.w * coarse.n + mid_b.w * mid_b.n) / max(coarse.w + mid_b.w, 0.05);
   let tone = silt + 0.15 * fine.n;
   let murk = clamp(deep - SILT_CLOUD * silt, 0.0, 1.0);
   var body = mix(FLOOD_BODY, FLOOD_BODY_DEEP, murk) * sky * (0.7 + 0.3 * facing);
+  body *= 1.0 + SILT_TONE * silt;
+  body *= mix(vec3f(1.0), SILT_PALE, ease(0.0, 0.8, silt) * (1.0 - deep) * max(coarse.w, mid_b.w));
   let glassy = (1.0 - fast) * (0.4 + 0.6 * deep) * (1.0 - white);
   let sheen_at = ease(0.0, 0.6, 0.3 + coarse.n);
   body += SKY_SHEEN * sheen_at * glassy * surface_seen(slope, MAP_VIEW, 0.04 * (1.0 - glassy)) * shallow;
