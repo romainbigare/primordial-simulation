@@ -1,7 +1,7 @@
 //! What a course reads of the world as its set grows (`Reader`, a `field::Ground`): each terrain sample's ground as the
 //! samples stand (`Samples::h`, as built over the ground the edits shaped), the liquid at rest over it (a pond's level,
 //! the sheet an earlier flood left on its cell: `flow::sheet_levels`), or the open liquid's level where it lies under the
-//! open low ground or the body a surge rose from; the channel of what runs through it (`World::channel` of
+//! open low ground or a body a surge rose from; the channel of what runs through it (`World::channel` of
 //! `World::discharge`, along its way, `Samples::to`), and the stems of its cell's plants (`Cover::stems`).
 
 use super::drag::Stems;
@@ -9,7 +9,7 @@ use super::field::{Ground, Spot, AROUND};
 use crate::space::network::NONE;
 use crate::space::samples::Samples;
 use crate::World;
-use std::collections::{BTreeMap, HashMap};
+use std::collections::HashMap;
 
 /// What a course read of each cell once (`Cell`), and the stems of the cells, by their number in `stems`.
 #[derive(Clone, Debug, Default)]
@@ -27,15 +27,13 @@ struct Cell {
     stems: u32,
 }
 
-/// The world a course reads (`Ground`): the samples and the ponds' levels it began on, the body a surge rose from
-/// (its liquid is the open liquid's, held at its level), the samples a surge comes ashore over with the share of its
-/// rise each takes, and what it read before.
+/// The world a course reads (`Ground`): the samples and the ponds' levels it began on, the bodies its surges rose from
+/// (their liquid is the open liquid's, held at its level), and what it read before.
 pub(super) struct Reader<'a> {
     pub w: &'a World,
     pub s: &'a Samples,
     pub levels: &'a [f64],
-    pub body: Option<u32>,
-    pub forced: &'a BTreeMap<u32, f32>,
+    pub bodies: &'a [u32],
     pub cache: &'a mut Cache,
 }
 
@@ -57,16 +55,15 @@ impl Reader<'_> {
 }
 
 impl Ground for Reader<'_> {
-    /// Sample `k` (`Spot`): under the open low ground (a pond of no pass) or the body a surge rose from, open, at that
+    /// Sample `k` (`Spot`): under the open low ground (a pond of no pass) or a body a surge rose from, open, at that
     /// liquid's level (`flow::surface_at`); else its ground, with the liquid of its pond over it to the pond's level, or
     /// on ground out of the ponds the sheet that stands on its cell to the sheet's level; its channel where liquid runs
     /// through it out of the ponds, as wide as `Physics::channel` of that discharge (no wider than the sample) and that
     /// deep, along its way.
     fn spot(&mut self, k: usize) -> Spot {
         let (s, p) = (self.s, self.s.pond[k]);
-        if p != NONE && (s.ponds[p as usize].pass == NONE || Some(p) == self.body) {
-            let share = self.forced.get(&(k as u32)).copied().unwrap_or(0.0);
-            return Spot { open: true, z: s.h[k], start: crate::flow::surface_at(s, self.levels, k), share, channel: None, stems: 0 };
+        if p != NONE && (s.ponds[p as usize].pass == NONE || self.bodies.contains(&p)) {
+            return Spot { open: true, z: s.h[k], start: crate::flow::surface_at(s, self.levels, k), channel: None, stems: 0 };
         }
         let cell = self.w.cell_under(self.w.sample_place(k, s.across));
         let read = self.cell(cell);
@@ -76,7 +73,7 @@ impl Ground for Reader<'_> {
         } else {
             read.sheet.map_or(0.0, |l| (l - s.h[k]).max(0.0))
         };
-        Spot { open: false, z: s.h[k], start, share: 0.0, channel: self.channel(k, read), stems: read.stems }
+        Spot { open: false, z: s.h[k], start, channel: self.channel(k, read), stems: read.stems }
     }
 
     fn stems(&self, p: u32) -> &Stems {

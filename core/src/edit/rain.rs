@@ -5,7 +5,7 @@
 //! hollows, along the channels and over their banks, into the ponds and the open liquid. What a flood does follows
 //! (`World::flood`).
 
-use super::course::{Course, Forcing, Start};
+use super::course::{Forcing, Start};
 use super::{falloff, Brush, Edit};
 use crate::space::network::NONE;
 use crate::World;
@@ -19,7 +19,7 @@ impl World {
     /// to their conductivity when full (`Pores::seep`) over the storm, laid straight in its cell's ground; the rest falls
     /// at its rate over the storm and runs. On a pond it falls the same way; on the open low ground it joins its liquid.
     /// None where none falls on land.
-    pub(super) fn begin_rain(&mut self, e: Edit, b: Brush, depth: f64) -> Option<Course> {
+    pub(super) fn begin_rain(&mut self, e: Edit, b: Brush, depth: f64) -> Option<Start> {
         crate::cover::Parts::of(&self.chem)?;
         if depth <= 0.0 {
             return None;
@@ -52,8 +52,7 @@ impl World {
             }
         }
         drop(s);
-        let start = Start { edit: e, forcing: Forcing::Rain { storm }, body: None, forced: BTreeMap::new(), landing: None, rain, put: put.into_iter().collect() };
-        Some(Course::begin(self, start))
+        Some(Start { edit: e, forcing: Forcing::Rain { storm }, body: None, forced: BTreeMap::new(), landing: None, rain, put: put.into_iter().collect() })
     }
 
     /// The storm's peaks `peaks` (each a sample and what the storm's runoff runs through it at, m³/s) kept for the page

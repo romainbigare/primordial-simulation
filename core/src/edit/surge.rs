@@ -87,7 +87,7 @@ impl World {
     /// over the wave's passage T = 2 r / √(g d): a long wave as long as the brush is wide (its radius r) runs at √(g d)
     /// (Lamb 1932; a long wave's length is about twice its source's breadth: Kajiura 1963). None where it has no liquid
     /// to come from.
-    pub(super) fn begin_surge(&mut self, e: Edit, b: Brush, height: f64, source: Source) -> Option<Course> {
+    pub(super) fn begin_surge(&mut self, e: Edit, b: Brush, height: f64, source: Source) -> Option<Start> {
         crate::cover::Parts::of(&self.chem)?;
         if height <= 0.0 {
             return None;
@@ -132,7 +132,7 @@ impl World {
         let forcing = Forcing::Surge { rise: self.cfg.edit_runup * height, period };
         drop(s);
         let landing = Some(Landing { height, at: ashore, seaward });
-        Some(Course::begin(self, Start { edit: e, forcing, body: Some(body), forced, landing, rain: Vec::new(), put: Vec::new() }))
+        Some(Start { edit: e, forcing, body: Some(body), forced, landing, rain: Vec::new(), put: Vec::new() })
     }
 
     /// The sample of the coast nearest the place `at` (squares) within `reach` m: one under the open low ground

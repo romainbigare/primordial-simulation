@@ -197,6 +197,8 @@ pub struct Physics {
     /// A stem's volume over its cylinder's, and the share of a stem that is its walls' solid
     pub stem_form: f64,
     pub stem_solid: f64,
+    /// Turning moment a plant's roots hold in the ground per kg of its stem's walls, N m/kg
+    pub uproot: f64,
     /// Loose ground a plant roots in per m of its height, m per m, and at least, m
     pub root_per_height: f64,
     pub root_least: f64,
@@ -413,6 +415,7 @@ impl Default for Physics {
             tall: 35.0,
             stem_form: 0.5,
             stem_solid: 0.4,
+            uproot: 250.0,
             root_per_height: 0.1,
             root_least: 0.02,
             rooted_from: 0.25,
@@ -537,6 +540,8 @@ impl Config {
         require(p.flux_ahead > 0.0 && p.flux_ahead <= 1.0, || format!("flux_ahead ({}) must be above 0 and at most 1", p.flux_ahead))?;
         require((0.0..1.0).contains(&p.base_share) && p.snag_life > 0.0, || format!("base_share ({}) must be in [0, 1), snag_life ({}) above 0", p.base_share, p.snag_life))?;
         require(p.surface_m >= 0.0 && p.cured_life > 0.0 && p.cured_rho > 0.0, || format!("surface_m ({}) must not be below 0, cured_life ({}) and cured_rho ({}) must be above 0", p.surface_m, p.cured_life, p.cured_rho))?;
+        // A stem bears the lesser of its breaking and its rooting moment (`cover::bears`): neither may be below 0.
+        require(p.uproot >= 0.0 && p.uproot.is_finite(), || format!("uproot ({}) must not be below 0", p.uproot))?;
         require(p.c_ecto > 0.0 && p.c_ecto <= 1.0, || format!("c_ecto ({}) must be above 0 and at most 1", p.c_ecto))?;
         require(p.c_field >= 0.0 && p.c_field.is_finite() && p.field_exp.is_finite(), || format!("c_field ({}) must not be below 0, c_field and field_exp ({}) finite", p.c_field, p.field_exp))?;
         require(p.c_kill >= 0.0 && p.c_kill.is_finite() && p.kill_exp_taker.is_finite() && p.kill_exp_prey.is_finite(), || format!("c_kill ({}) must not be below 0, c_kill and its powers ({}, {}) finite", p.c_kill, p.kill_exp_taker, p.kill_exp_prey))?;

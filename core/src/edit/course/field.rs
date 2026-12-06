@@ -38,16 +38,14 @@ impl Grid {
 }
 
 /// A sample as a course takes it in (`Ground::spot`): whether it lies under the open liquid (a level held from outside
-/// the course: the open low ground, or the body a surge rose from), its ground, m, at the start the depth of the liquid
-/// at rest over it, m (of the open liquid its level), the share of a surge's rise its level takes (none but where the
-/// surge comes ashore), its channel (the way to the sample its liquid runs to, of `AROUND`, and the channel's width and
+/// the course: the open low ground, or a body a surge rose from), its ground, m, at the start the depth of the liquid
+/// at rest over it, m (of the open liquid its level), its channel (the way to the sample its liquid runs to, of `AROUND`, and the channel's width and
 /// depth, m), and the plants' stems that stand in its liquid (`drag::Stems`, by its number in the course's list).
 #[derive(Clone, Copy, Debug)]
 pub(super) struct Spot {
     pub open: bool,
     pub z: f64,
     pub start: f64,
-    pub share: f32,
     pub channel: Option<(u8, f32, f32)>,
     pub stems: u32,
 }
@@ -60,13 +58,15 @@ pub(super) trait Ground {
 }
 
 /// The set (the module's doc), by the order samples joined it. Of each: its sample, whether open (`Spot`), its
-/// ground and its liquid's depth now and at the start, m (of the open liquid its level at rest), the share of the rise
-/// it takes, its four neighbours in the set (`SIDES`), the unit discharge across its east and south faces and along its
+/// ground and its liquid's depth now and at the start, m (of the open liquid its level at rest), its four neighbours
+/// in the set (`SIDES`), the unit discharge across its east and south faces and along its
 /// channel, m²/s (positive east, south, downstream), its channel (way, width and depth, m; the sample it leads to, in
 /// the set or `NO`), its stems, and whether the samples beside it joined.
 /// What it recorded of each: when the liquid first stood over its ground (`WET_LEAST_M`), s from the start (NaN: not
-/// yet), the deepest it stood, m, the fastest it ran, m/s, how long it stood deeper than a plant's roots, s, and the most
-/// that ran out of it, m³/s; of the open liquid the volume the course gave it, m³.
+/// yet), the deepest it stood, m, the fastest it ran, m/s, how long it stood deeper than a plant's roots, s, the most
+/// that ran out of it, m³/s, over its banks the most of its depth squared times its speed squared, m⁴/s² (what presses
+/// on a stem it stands over, `edit::force`), the way it ran then (a unit vector east and south), and the most of its
+/// speed squared, m²/s²; of the open liquid the volume the course gave it, m³.
 #[derive(Clone, Debug, Default)]
 pub(in crate::edit) struct Field {
     pub grid: Grid,
@@ -76,7 +76,6 @@ pub(in crate::edit) struct Field {
     pub z: Vec<f64>,
     pub d: Vec<f64>,
     pub start: Vec<f64>,
-    pub share: Vec<f32>,
     pub nb: Vec<[u32; 4]>,
     pub qx: Vec<f64>,
     pub qy: Vec<f64>,
@@ -92,9 +91,12 @@ pub(in crate::edit) struct Field {
     pub fast: Vec<f32>,
     pub deep_s: Vec<f32>,
     pub most_q: Vec<f32>,
+    pub push: Vec<f32>,
+    pub lean: Vec<[f32; 2]>,
+    pub rush: Vec<f32>,
     pub got: Vec<f64>,
-    /// The rain falling on each sample, m/s
-    pub rain: Vec<f64>,
+    /// The liquid the steps' rounding took below zero depth and that was set to none, m³
+    pub clipped: f64,
 }
 
 /// No channel (`Field::way`).
@@ -127,10 +129,10 @@ impl Field {
         self.dx(c) * self.grid.dy
     }
 
-    /// The level of sample `c` now, m: its ground and the liquid over it; of the open liquid its level at rest and the
-    /// share of the rise `rise` (m) it takes.
-    pub fn level(&self, c: usize, rise: f64) -> f64 {
-        if self.open[c] { self.start[c] + self.share[c] as f64 * rise } else { self.z[c] + self.d[c] }
+    /// The level of sample `c` now, m: its ground and the liquid over it; of the open liquid its level at rest risen by
+    /// `lift` m (`step::Forced::lift`).
+    pub fn level(&self, c: usize, lift: f64) -> f64 {
+        if self.open[c] { self.start[c] + lift } else { self.z[c] + self.d[c] }
     }
 
     /// The floor sample `c` gives a face's depth from, m: its ground; of the open liquid its level at rest (the open
@@ -153,19 +155,19 @@ impl Field {
         self.z.push(s.z);
         self.d.push(if s.open { 0.0 } else { s.start });
         self.start.push(s.start);
-        self.share.push(s.share);
         let (way, cw, cd) = s.channel.unwrap_or((NO_WAY, 0.0, 0.0));
         self.way.push(way);
         self.cw.push(cw);
         self.cd.push(cd);
         self.to.push(NO);
         self.stems.push(s.stems);
-        for v in [&mut self.qx, &mut self.qy, &mut self.qc, &mut self.got, &mut self.rain] {
+        for v in [&mut self.qx, &mut self.qy, &mut self.qc, &mut self.got] {
             v.push(0.0);
         }
-        for v in [&mut self.peak, &mut self.fast, &mut self.deep_s, &mut self.most_q] {
+        for v in [&mut self.peak, &mut self.fast, &mut self.deep_s, &mut self.most_q, &mut self.push, &mut self.rush] {
             v.push(0.0);
         }
+        self.lean.push([0.0; 2]);
         self.spread.push(false);
         self.arrive.push(f32::NAN);
         self.join(c);

@@ -11,8 +11,8 @@
 //! as wide as the channel, as deep as the liquid over its banks and its own depth, and of the bed's friction only; the
 //! face it runs along is that much narrower. No sample gives in a step more than it holds: where its faces would take
 //! more, they all take that share less (laws.md 3.4). Each sample's depth then changes by what crossed its faces over
-//! its area, and the rain falls on it. A step lasts `COURANT` of the time a gravity wave, and the liquid, take to cross
-//! the narrowest sample it wets (Bates 2010), so the step is set by the state alone.
+//! its area, and the rain falls on it. A step lasts `COURANT` of the time a gravity wave takes to cross the narrowest
+//! sample it wets on its depth (Bates 2010), so the step is set by the state alone.
 
 use super::drag::friction;
 use super::field::{Field, Ground, AROUND, E, N, NO, NO_WAY, S, W};
@@ -22,9 +22,11 @@ pub(in crate::edit) const WET_LEAST_M: f64 = 1e-3;
 /// The weight of a face's own discharge in the q-centred scheme, the rest its two neighbours' the same way: 0.7 damps the
 /// scheme's checkerboard of discharges with little loss (de Almeida and others 2012).
 const THETA: f64 = 0.7;
-/// The share of the time a gravity wave and the liquid take to cross a sample that a step lasts: the scheme is stable
+/// The share of the time a gravity wave takes to cross a sample that a step lasts: the scheme is stable
 /// up to about 0.7 (Bates and others 2010; de Almeida and others 2012).
 const COURANT: f64 = 0.7;
+/// A depth's share a step may round below zero, the rounding of its sums: more is an overdraw (`Field::clipped`).
+const ROUNDING: f64 = 1e-9;
 /// The ways of `AROUND` that run east, west, south and north: a channel along one runs along that face.
 const WAY_E: u8 = 4;
 const WAY_W: u8 = 3;
@@ -39,13 +41,14 @@ pub(super) struct Law {
     pub roots: f64,
 }
 
-/// What forces a step: the rise of the open liquid where a surge comes ashore at its start, m (`Field::share` of it),
-/// the most that rise reaches while the surge runs, m (none once it has passed), and the seconds of the step the rain
-/// falls over.
+/// What forces a step, of each sample of the set: the rise of the open liquid over it at the step's start where a surge
+/// comes ashore over it, m, the most that rise reaches while the surges under way run, m (none once they have passed),
+/// and the rain that falls on it over the step, m.
+#[derive(Clone, Debug, Default)]
 pub(super) struct Forced {
-    pub rise: f64,
-    pub rise_most: f64,
-    pub rain_s: f64,
+    pub lift: Vec<f64>,
+    pub most: Vec<f64>,
+    pub rain: Vec<f64>,
 }
 
 /// What a step did: the liquid that came into the set from the open liquid and the rain, m³, and that left it into the
@@ -115,10 +118,10 @@ impl Field {
     }
 
     /// The depth of the liquid over the face between samples `a` and `b`, m: the higher surface over the higher floor
-    /// (`Field::floor`), with the open liquid risen by `rise` m (none where it is thinner than `WET_LEAST_M`); and the
-    /// surfaces of `a` and `b`.
-    fn over(&self, a: usize, b: usize, rise: f64) -> (f64, f64, f64) {
-        let (la, lb) = (self.level(a, rise), self.level(b, rise));
+    /// (`Field::floor`), with the open liquid risen by `lift` m of each (`Forced::lift`; none where it is thinner than
+    /// `WET_LEAST_M`); and the surfaces of `a` and `b`.
+    fn over(&self, a: usize, b: usize, lift: &[f64]) -> (f64, f64, f64) {
+        let (la, lb) = (self.level(a, lift[a]), self.level(b, lift[b]));
         let h = la.max(lb) - self.floor(a).max(self.floor(b));
         (if h > WET_LEAST_M { h } else { 0.0 }, la, lb)
     }
@@ -146,8 +149,8 @@ impl Field {
     }
 
     /// The new discharge of face `f` over `dt` s (the module's doc).
-    fn face_flux(&self, f: Face, (dt, law, rise): (f64, &Law, f64), ground: &impl Ground) -> f64 {
-        let (h, la, lb) = self.over(f.a, f.b, rise);
+    fn face_flux(&self, f: Face, (dt, law, lift): (f64, &Law, &[f64]), ground: &impl Ground) -> f64 {
+        let (h, la, lb) = self.over(f.a, f.b, lift);
         if h <= 0.0 {
             return 0.0;
         }
@@ -160,8 +163,8 @@ impl Field {
 
     /// The new discharge along the channel of sample `c` to sample `t` over `dt` s: a channel's own depth under the liquid
     /// over its banks, the bed's friction only (the module's doc).
-    fn channel_flux(&self, (c, t): (usize, usize), (dt, law, rise): (f64, &Law, f64)) -> f64 {
-        let (h, la, lb) = self.over(c, t, rise);
+    fn channel_flux(&self, (c, t): (usize, usize), (dt, law, lift): (f64, &Law, &[f64])) -> f64 {
+        let (h, la, lb) = self.over(c, t, lift);
         if h <= 0.0 {
             return 0.0;
         }
@@ -176,21 +179,39 @@ impl Field {
         (self.way[c] != NO_WAY && self.to[c] != NO).then_some(self.to[c] as usize)
     }
 
-    /// The velocity of the liquid of sample `c`, m/s east and south: what crosses its faces and its channel, at its
-    /// centre, over its depth (none where it holds under `WET_LEAST_M`).
+    /// The unit discharge over the banks of sample `c` at its centre, m²/s east and south: the mean of what crosses its
+    /// faces each way.
+    fn over_banks(&self, c: usize) -> [f64; 2] {
+        let nb = self.nb[c];
+        let side = |s: usize, q: &[f64]| if nb[s] == NO { 0.0 } else { q[nb[s] as usize] };
+        [0.5 * (side(W, &self.qx) + self.qx[c]), 0.5 * (side(N, &self.qy) + self.qy[c])]
+    }
+
+    /// The velocity of the liquid over the banks of sample `c`, m/s east and south: what crosses its faces over its depth
+    /// (none where it holds under `WET_LEAST_M`), the flow the plants on them stand in.
+    pub fn bank_velocity(&self, c: usize) -> [f64; 2] {
+        if self.open[c] || self.d[c] <= WET_LEAST_M {
+            return [0.0; 2];
+        }
+        self.over_banks(c).map(|q| q / self.d[c])
+    }
+
+    /// The mean velocity of the liquid of sample `c`, m/s east and south: what crosses its faces and runs along its
+    /// channel a m of its width, over its mean depth (its channel's depth by the share of its width the channel takes;
+    /// none where it holds under `WET_LEAST_M`).
     pub fn velocity(&self, c: usize) -> [f64; 2] {
         if self.open[c] || self.d[c] <= WET_LEAST_M {
             return [0.0; 2];
         }
-        let nb = self.nb[c];
-        let side = |s: usize, q: &[f64]| if nb[s] == NO { 0.0 } else { q[nb[s] as usize] };
-        let (mut ux, mut uy) = (0.5 * (side(W, &self.qx) + self.qx[c]), 0.5 * (side(N, &self.qy) + self.qy[c]));
+        let [mut ux, mut uy] = self.over_banks(c);
+        let mut deep = self.d[c];
         if self.way[c] != NO_WAY {
             let (dx, dy) = AROUND[self.way[c] as usize];
-            let along = self.qc[c] * self.cw[c] as f64 / self.dx(c).min(self.grid.dy) / (dx as f64).hypot(dy as f64);
-            (ux, uy) = (ux + along * dx as f64, uy + along * dy as f64);
+            let wide = self.cw[c] as f64 / self.dx(c).min(self.grid.dy);
+            let along = self.qc[c] * wide / (dx as f64).hypot(dy as f64);
+            (ux, uy, deep) = (ux + along * dx as f64, uy + along * dy as f64, deep + self.cd[c] as f64 * wide);
         }
-        [ux / self.d[c], uy / self.d[c]]
+        [ux / deep, uy / deep]
     }
 
     /// One step of `dt` s from the time `t` s of the course, forced by `forced` (the module's doc). The samples beside
@@ -201,7 +222,7 @@ impl Field {
             v.clear();
             v.resize(n, 0.0);
         }
-        let at = (dt, law, forced.rise);
+        let at = (dt, law, forced.lift.as_slice());
         // (The new discharges, and what each sample would give.)
         for c in (0..n).filter(|&c| !self.open[c]) {
             for f in self.faces(c).into_iter().flatten() {
@@ -260,40 +281,44 @@ impl Field {
         }
     }
 
-    /// The time a gravity wave and the liquid take to cross sample `c`, s, its liquid as it stands, of the open liquid
-    /// risen at most by `rise_most` m where a surge comes ashore over it (none where it moves none: infinite).
-    fn crossing(&self, c: usize, g: f64, rise_most: f64) -> f64 {
+    /// The time a gravity wave takes to cross sample `c`, s, on its liquid's depth as it stands (and its channel's), of
+    /// the open liquid on the most `most` m a surge raises it (none where it moves none: infinite): the step's limit of Bates and others 2010 (their eq. 14) and de Almeida and others 2012, set by the
+    /// depth alone. The liquid's own speed is left out as the scheme leaves out its advection: on a thin film it is a
+    /// speed the face's depth never carries.
+    fn crossing(&self, c: usize, g: f64, most: f64) -> f64 {
         let wide = self.dx(c).min(self.grid.dy);
         if self.open[c] {
-            let rise = rise_most * self.share[c] as f64;
-            return if rise > 0.0 { wide / (g * rise).sqrt() } else { f64::INFINITY };
+            return if most > 0.0 { wide / (g * most).sqrt() } else { f64::INFINITY };
         }
         if self.d[c] <= WET_LEAST_M {
             return f64::INFINITY;
         }
-        let v = self.velocity(c);
         let deep = self.d[c] + if self.way[c] == NO_WAY { 0.0 } else { self.cd[c] as f64 };
-        wide / ((g * deep).sqrt() + v[0].hypot(v[1]))
+        wide / (g * deep).sqrt()
     }
 
-    /// The longest step the state allows, s: `COURANT` of the least time a wave and the liquid take to cross a sample
-    /// (`crossing`).
-    pub fn allows(&self, g: f64, rise_most: f64) -> f64 {
-        COURANT * (0..self.len()).map(|c| self.crossing(c, g, rise_most)).fold(f64::INFINITY, f64::min)
+    /// The longest step the state allows, s: `COURANT` of the least time a gravity wave takes to cross a sample
+    /// (`crossing`), the open liquid on the most `most` m a surge raises each.
+    pub fn allows(&self, g: f64, most: &[f64]) -> f64 {
+        COURANT * (0..self.len()).map(|c| self.crossing(c, g, most.get(c).copied().unwrap_or(0.0))).fold(f64::INFINITY, f64::min)
     }
 
     /// The depths after a step of `dt` s from `t` s: what crossed the faces over each sample's area, and the rain
-    /// (`Forced::rain_s`); the records (`Field`); the fastest flow and the next step (`Done`, `allows`).
+    /// (`Forced::rain`); the records (`Field`); the fastest flow and the next step (`Done`, `allows`).
     fn settle_step(&mut self, (dt, t): (f64, f64), law: &Law, forced: &Forced, done: &mut Done, room: &Room) {
         for c in 0..self.len() {
             if !self.open[c] {
                 let area = self.area(c);
-                let rain = self.rain.get(c).map_or(0.0, |r| r * forced.rain_s);
+                let rain = forced.rain[c];
                 done.came += rain * area;
-                self.d[c] = (self.d[c] + room.net[c] / area + rain).max(0.0);
+                let d = self.d[c] + room.net[c] / area + rain;
+                // (The limit on what a sample gives keeps its depth from below zero but for the rounding of the sums.)
+                debug_assert!(d >= -ROUNDING * self.d[c].max(WET_LEAST_M), "sample {} overdrawn to {d} m", self.k[c]);
+                self.clipped += (-d).max(0.0) * area;
+                self.d[c] = d.max(0.0);
                 self.record(c, (dt, t), law, room, done);
             }
-            done.next = done.next.min(self.crossing(c, law.g, forced.rise_most));
+            done.next = done.next.min(self.crossing(c, law.g, forced.most[c]));
         }
         done.next *= COURANT;
     }
@@ -312,6 +337,13 @@ impl Field {
         self.peak[c] = self.peak[c].max(d as f32);
         self.fast[c] = self.fast[c].max(speed as f32);
         self.most_q[c] = self.most_q[c].max(room.out[c] as f32);
+        let bank = self.bank_velocity(c);
+        let u2 = bank[0] * bank[0] + bank[1] * bank[1];
+        if (d * d * u2) as f32 > self.push[c] {
+            let u = u2.sqrt();
+            (self.push[c], self.lean[c]) = ((d * d * u2) as f32, [(bank[0] / u) as f32, (bank[1] / u) as f32]);
+        }
+        self.rush[c] = self.rush[c].max(u2 as f32);
         if d > law.roots {
             self.deep_s[c] += dt as f32;
         }

@@ -212,20 +212,28 @@ impl Cover {
         self.set_groups(big, &mut all[..na + nb]);
     }
     /// The plants of slot `x` no taller than `height` m (its walls of density `rho` kg/m³) die above the ground on the
-    /// share `f` of its ground, as a flame's plume kills them (`flame::burn`). A group of plants no taller than
-    /// `surface_m` keeps its part below the ground, the share `base_share` of its built cover, and its plants: they grow
-    /// again from it and their store, as herbs and shrubs burnt to the ground sprout from their base (Bond and Midgley
-    /// 2001). A group of taller plants loses that share of its plants and of its built cover. Returns what they lost, kg:
-    /// of the plants that sprout and of those that died, their body matter and their stems (the walls of their leaves go
-    /// with the body matter, `Cover::leaf_walls`); how many died; and the
-    /// height of those that died, m (the mean by their walls; 0: none). The caller takes those amounts from the slot.
+    /// share `f` of its ground, as a flame's plume kills them (`flame::burn`; `die_by`).
     pub fn die_under(&mut self, ph: &Physics, (mm, rho): (&[f64; NP], f64), x: usize, (f, height): (f64, f64)) -> ([[f64; 2]; 2], f64, f64) {
+        let s = self.sizes(ph, mm, x);
+        let shares = std::array::from_fn(|k| if k < s.held && s.height(ph, rho, k) <= height { f } else { 0.0 });
+        self.die_by(ph, (mm, rho), x, &shares)
+    }
+    /// The share `shares[k]` of the plants of each group `k` of slot `x` (its walls of density `rho` kg/m³) die above
+    /// the ground. A group of plants no taller than `surface_m` keeps its part below the ground, the share `base_share`
+    /// of its built cover, and its plants: they grow again from it and their store, as herbs and shrubs burnt to the
+    /// ground sprout from their base (Bond and Midgley 2001). A group of taller plants loses that share of its plants and
+    /// of its built cover, and of its large plants the ground their crowns held falls (`Cover::fell`). Returns what they
+    /// lost, kg: of the plants that sprout and of those that died, their body matter and their stems (the walls of their
+    /// leaves go with the body matter, `Cover::leaf_walls`); how many died; and the height of those that died, m (the
+    /// mean by their walls; 0: none). The caller takes those amounts from the slot.
+    pub fn die_by(&mut self, ph: &Physics, (mm, rho): (&[f64; NP], f64), x: usize, shares: &[f64; GROUPS]) -> ([[f64; 2]; 2], f64, f64) {
         let s = self.sizes(ph, mm, x);
         let (mut g, held) = self.groups(mm, x);
         let (mut kg, mut died, mut tall) = ([[0.0; 2]; 2], 0.0, 0.0);
         // (What is not stem is body matter and the walls of its leaves, a kg of matter holding `per_matter` kg of them.)
         let per_matter = if self.mol[x][MATTER] > 0.0 { self.leaf_walls(ph, mm, x) * mm[WALL] / (self.mol[x][MATTER] * mm[MATTER]) } else { 0.0 };
-        for k in (0..held).filter(|&k| s.height(ph, rho, k) <= height) {
+        for k in (0..held).filter(|&k| shares[k] > 0.0) {
+            let f = shares[k];
             let sprouts = s.height(ph, rho, k) <= ph.surface_m;
             if !sprouts && k + 1 == held {
                 self.fell(ph, mm, x, f);

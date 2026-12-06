@@ -7,8 +7,7 @@ use super::field::{Field, Grid, Ground, Spot};
 use super::step::{Forced, Law, Room, WET_LEAST_M};
 
 /// A ground built by hand: of each sample its ground, its depth of liquid at the start (of the open liquid its level),
-/// whether it is open, one list of stems for all, and the samples with a channel (`Spot::channel`); the open liquid
-/// takes all of a surge's rise.
+/// whether it is open, one list of stems for all, and the samples with a channel (`Spot::channel`).
 struct Built {
     z: Vec<f64>,
     start: Vec<f64>,
@@ -20,7 +19,7 @@ struct Built {
 impl Ground for Built {
     fn spot(&mut self, k: usize) -> Spot {
         let channel = self.channels.iter().find(|c| c.0 == k).map(|c| c.1);
-        Spot { open: self.open[k], z: self.z[k], start: self.start[k], share: if self.open[k] { 1.0 } else { 0.0 }, channel, stems: 0 }
+        Spot { open: self.open[k], z: self.z[k], start: self.start[k], channel, stems: 0 }
     }
 
     fn stems(&self, _: u32) -> &Stems {
@@ -43,15 +42,20 @@ fn run(f: &mut Field, ground: &mut Built, law: &Law, until: f64) -> (f64, f64) {
     run_risen(f, ground, law, (until, 0.0))
 }
 
+/// What forces a step of the field `f` (`Forced`): its open liquid risen by `rise` m, and `rain` m on each sample.
+fn forced(f: &Field, rise: f64, rain: &dyn Fn(usize) -> f64) -> Forced {
+    let lift: Vec<f64> = (0..f.len()).map(|c| if f.open[c] { rise } else { 0.0 }).collect();
+    Forced { most: lift.clone(), lift, rain: (0..f.len()).map(rain).collect() }
+}
+
 /// The field run for `until` s under `law`, the open liquid risen by `rise` m all the while: the liquid that came in
 /// and left.
 fn run_risen(f: &mut Field, ground: &mut Built, law: &Law, (until, rise): (f64, f64)) -> (f64, f64) {
     let (mut t, mut room, mut moved) = (0.0, Room::default(), (0.0, 0.0));
-    let mut dt = f.allows(law.g, rise);
-    let forced = Forced { rise, rise_most: rise, rain_s: 0.0 };
+    let mut dt = f.allows(law.g, &forced(f, rise, &|_| 0.0).most);
     while t < until {
         let step = dt.min(until - t);
-        let done = f.step((step, t), law, &forced, ground, &mut room);
+        let done = f.step((step, t), law, &forced(f, rise, &|_| 0.0), ground, &mut room);
         (t, dt, moved) = (t + step, done.next, (moved.0 + done.came, moved.1 + done.left));
     }
     moved
@@ -115,6 +119,7 @@ fn a_step_keeps_the_liquid() {
     assert!(left > 0.0, "some liquid reaches the open liquid");
     let drift = held(&f) + left - came - before;
     assert!(drift.abs() <= 1e-9 * before, "the liquid drifts by {drift} m³ of {before}");
+    assert!(f.clipped <= 1e-12 * before, "the steps cut {} m³ below none", f.clipped);
     assert!(f.d.iter().all(|&d| d >= 0.0));
 }
 
@@ -174,8 +179,8 @@ fn a_dam_breaks_on_a_dry_bed_as_ritter_says() {
 
 #[test]
 fn liquid_runs_downhill_fills_a_hollow_to_its_pass_and_leaves_over_it() {
-    // (A slope west to east: a block of liquid on its top, a hollow 2 m deep below a pass in its middle, the open liquid
-    // at its foot. Three samples across, walls north and south.)
+    // (A slope west to east, a hollow 2 m deep below a pass in its middle, the open liquid at its foot; three samples
+    // across, walls north and south. Rain falls on the top of the slope for an hour, twice what the hollow holds.)
     let (across, down, dx) = (60, 3, 10.0);
     let ground_at = |x: usize| {
         let slope = 20.0 - 0.3 * x as f64;
@@ -183,14 +188,23 @@ fn liquid_runs_downhill_fills_a_hollow_to_its_pass_and_leaves_over_it() {
     };
     let z: Vec<f64> = (0..across * down).map(|k| ground_at(k % across)).collect();
     let open: Vec<bool> = (0..across * down).map(|k| k % across >= across - 3).collect();
-    let start: Vec<f64> = (0..across * down).map(|k| if open[k] { ground_at(across - 3) - 0.5 } else if k % across < 6 { 2.0 } else { 0.0 }).collect();
+    let start: Vec<f64> = (0..across * down).map(|k| if open[k] { ground_at(across - 3) - 0.5 } else { 0.0 }).collect();
     let mut ground = Built { z, start, open, stems: Stems::of(Vec::new()), channels: Vec::new() };
     let mut f = field(across, down, dx, &mut ground);
-    let before = held(&f);
-    let (_, left) = run(&mut f, &mut ground, &Law { g: G, n: 0.03, roots: 1.0 }, 6.0 * 3600.0);
+    let (hollow, storm) = (2.0 * dx * dx * (6 * down) as f64, 3600.0);
+    let rate = 2.0 * hollow / (storm * dx * dx * (12 * down) as f64);
+    let top: Vec<bool> = (0..f.len()).map(|c| f.k[c] as usize % across < 12).collect();
+    let law = Law { g: G, n: 0.03, roots: 1.0 };
+    let (mut t, mut room, mut moved) = (0.0, Room::default(), (0.0, 0.0));
+    let mut dt = (storm / 100.0).min(f.allows(G, &[]));
+    while t < 6.0 * storm {
+        let falls = (storm - t).clamp(0.0, dt);
+        let rained = forced(&f, 0.0, &|c| if top.get(c) == Some(&true) { rate * falls } else { 0.0 });
+        let done = f.step((dt, t), &law, &rained, &mut ground, &mut room);
+        (t, dt, moved) = (t + dt, done.next.min(storm / 100.0), (moved.0 + done.came, moved.1 + done.left));
+    }
     let d = depths(&f, across * down);
-    // (The hollow's pass is the ground east of it: the hollow holds liquid to that level, a few cm under it where the
-    // last of the spill's momentum carried it over, and the slope above it is dry.)
+    // (The hollow's pass is the ground east of it: the hollow holds liquid to that level, and the slope above it drains.)
     let pass = ground_at(34);
     for y in 0..down {
         for x in 28..34 {
@@ -199,9 +213,10 @@ fn liquid_runs_downhill_fills_a_hollow_to_its_pass_and_leaves_over_it() {
         }
         assert!((0..20).all(|x| d[y * across + x] < 0.05), "the slope above drains");
     }
-    let kept: f64 = held(&f);
+    let kept = held(&f);
     let films = WET_LEAST_M * dx * dx * (across * down) as f64;
-    assert!(kept < 0.5 * before + films && (kept + left - before).abs() <= 1e-9 * before, "the rest leaves over the pass");
+    assert!((moved.0 - 2.0 * hollow).abs() <= 1e-9 * hollow, "the rain brings {} m³", moved.0);
+    assert!(kept < hollow + films && (kept + moved.1 - moved.0).abs() <= 1e-9 * hollow, "the rest leaves over the pass");
 }
 
 #[test]
