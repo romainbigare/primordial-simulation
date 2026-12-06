@@ -110,8 +110,8 @@ export function stateOf(from: CourseFrame, to: CourseFrame, share: number, time:
     const i = y * w + x, a = sampleOf(from, x0 + x, y0 + y), b = sampleOf(to, x0 + x, y0 + y);
     const depth = a[0] + share * (b[0] - a[0]), wetA = a[0] > 0, wetB = b[0] > 0, k = STATE_NUMBERS * i;
     for (let c = 1; c < 3; c++) state[k + c] = wetA && wetB ? a[c] + share * (b[c] - a[c]) : wetB ? b[c] : a[c];
-    const came = Number.isFinite(b[3]) ? b[3] : a[3];
-    age[i] = half(Number.isFinite(came) ? Math.min(Math.max(time - came, 0), AGE_MOST_S) : 0);
+    const came = Number.isNaN(b[3]) ? a[3] : b[3];
+    age[i] = half(Number.isNaN(came) ? 0 : Math.min(Math.max(time - came, 0), AGE_MOST_S));
     const wet = depth > WET_M, open = !wet && Number.isFinite(g.open[i]);
     state[k + 1] = wet ? depth : open ? OPEN_DEPTH : 0;
     state[k] = wet ? g.h[i] + depth : open ? g.open[i] : NaN;
