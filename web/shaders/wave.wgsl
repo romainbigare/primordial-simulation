@@ -78,22 +78,33 @@ const FOAM_RGB = vec3f(0.64, 0.66, 0.67); const FOAM_SHADE_RGB = vec3f(0.62, 0.7
 const MIST_RGB = vec3f(0.78, 0.82, 0.84);
 // How much each shows: the shadow's darkness, the mist's cover, the liquid's cover at its densest.
 const SHADOW = 0.6; const MIST = 0.22; const BODY = 0.96;
+// A detail of the wave of `size` radii shows from a few pixels across (`shows_at`, in the wave's own radii); the small waves and
+// the foam's lines fade to their mean from `FAR_RADII.x` of a radius a pixel to none at `.y`.
+const FAR_RADII = vec2f(0.004, 0.02);
+// Seen from far the wave's liquid covers `FAR_BODY` at its densest, fading out behind the crest from `FAR_FADE_RADII.x` to `.y` radii,
+// and its foam is `FAR_FOAM` of the share that it covers.
+const FAR_BODY = 0.5; const FAR_FADE_RADII = vec2f(0.2, 2.5); const FAR_FOAM = 0.9;
 // The finest wisps of the mist are this many m across, and a fifth of that.
 const WISP_M = 8.0;
 // A drop of the spray shows while it is under `DROP_PX.x` pixels across, and none from `.y`.
 const DROP_PX = vec2f(3.0, 6.0);
+// A drop is this many radii across: from far none shows (a speck of a few pixels would be a dot a drop is not).
+const DROP_M = 0.003;
 // The crest's foam covers at least this share of it; the share of foam's light that reaches its gaps.
 const CREST_SOLID = 0.55; const GAP_LIGHT = 0.4;
 // The foam behind the crest: `WAKE_FRONT` of it right behind, falling off over `WAKE_RADII` radii, in streaks
 // (`STREAK_CELLS`: radii along and across the streaks' noise), and long thin lines of
 // `LINE_SHARE` of it reaching back `LINE_RADII` radii.
 const WAKE_FRONT = 0.8; const WAKE_RADII = 0.4; const STREAK_CELLS = vec2f(1.6, 0.05);
+const LINE_PX = 1.5; const LINE_SHOW = 0.2;
 const LINE_SHARE = 0.7; const LINE_RADII = 2.2; const LINE_CELLS = vec2f(2.5, 0.13);
 
 // The share of the sea at the pixel `p` m from the origin (1 in the sea, 0 on the land; the open sea beyond the world's
 // edge is the sea; with no mask, 0): from the ground window's liquid where it holds the pixel, else the page's coarse mask.
-fn sea_at(p: vec2f) -> f32 {
-  let c = fine_at(waves.frame.xy + p, waves.fine);
+fn sea_at(p: vec2f, e: f32) -> f32 {
+  var c = fine_at(waves.frame.xy + p, waves.fine);
+  // (From far the sea is the page's mask alone: the ground window's box would show as a box on the wave.)
+  c.share *= 1.0 - ease(WINDOW_E.x, WINDOW_E.y, e);
   let fine = select(0.0, ease(SEA_DEPTH_M.x, SEA_DEPTH_M.y, fine_ground(c).y), c.share > 0.0);
   if (c.share >= 1.0) { return fine; }
   var coarse = 0.0;
@@ -108,6 +119,8 @@ fn sea_at(p: vec2f) -> f32 {
 // `COARSE_SEA.x` to `.y` of its share: a coastal square is land, so the wave there is ashore (drawn by the flood's course),
 // not thin sea.
 const COARSE_SEA = vec2f(0.8, 0.98);
+// The ground window's liquid is read up to `WINDOW_E.x` m a pixel and not at all from `.y`.
+const WINDOW_E = vec2f(3.0, 10.0);
 // Liquid standing this deep (from `.x` to `.y` m) over the ground is the sea's: a puddle or a river is not.
 const SEA_DEPTH_M = vec2f(0.5, 3.0);
 
@@ -128,7 +141,7 @@ struct Place {
 }
 
 // The place of the pixel at `p` m from the origin in the wave (`ok` false where the wave does not reach it).
-fn place(p: vec2f, at: vec4f, run: vec4f) -> Place {
+fn place(p: vec2f, at: vec4f, run: vec4f, e: f32) -> Place {
   var out: Place;
   out.ok = false;
   let radius = run.x;
@@ -148,7 +161,7 @@ fn place(p: vec2f, at: vec4f, run: vec4f) -> Place {
   let front = select(0.0, start * (1.0 - age / travel), broke < 0.0);
   let power = ease(0.0, RISE_S, age) * select(exp(-broke / (RUN_S + DRAIN_S)), 1.0, broke < 0.0);
   let drained = select(1.0 - ease(0.3 * DRAIN_S, DRAIN_S + RUN_S, broke), 1.0, broke < 0.0);
-  let sea = sea_at(p);
+  let sea = sea_at(p, e);
   if (power * drained <= 0.002) { return out; }
   // Its front: bowed and ragged, moving with the wave (the noise slides along it as the wave comes in).
   let width = radius * (WIDTH_RADII + WIDTH_FAR * max(front, 0.0) / radius);
@@ -191,7 +204,8 @@ fn liquid(pl: Place, q: vec2f, way: mat2x2f, e: f32) -> vec4f {
   let lip = ease(1.0, 0.1, pl.x_body) * pl.strength;
   let big = (STEEP * pl.strength * dh + train_slope(pl)) * pl.toward + 0.1 * heave.yz;
   // The small waves are steeper where the liquid is wild, at the crest.
-  let small = (0.45 + 0.9 * lip) * sea_slope(q, e, mat2x2f(1.0, 0.0, 0.0, 1.0));
+  let far = ease(FAR_RADII.x, FAR_RADII.y, e / radius);
+  let small = (1.0 - far) * (0.45 + 0.9 * lip) * sea_slope(q, e, mat2x2f(1.0, 0.0, 0.0, 1.0));
   let n = normalize(vec3f(-(big + small), 1.0));
   let sun = clamp(dot(n, LIGHT) / LIGHT.z, 0.0, 1.6);
   // The liquid: dark and deep where thick, light through its lip, and the sky and the sun on its small waves; the face
@@ -200,10 +214,15 @@ fn liquid(pl: Place, q: vec2f, way: mat2x2f, e: f32) -> vec4f {
   var rgb = mix(DEEP_WATER, WALL_DEEP, clamp(height, 0.0, 1.0)) * (0.55 + 0.45 * sun) * face + LIP_RGB * lip * (0.35 + 0.65 * ease(0.0, 1.2, sun)) + surface_seen(big + small, vec3f(0.0, 0.0, 1.0), 0.0);
   // Foam: all of the crest, ragged at its back; whitewater thinning behind it in streaks and long lines.
   let ahead = 1.0 - ease(0.5 * CREST_RADII, 1.5 * CREST_RADII, pl.x_body + 0.3 * CREST_RADII * noise(q / (0.08 * radius), NOISE_K + 13).x);
-  let streaks = 0.3 + 1.1 * ease(-0.6, 0.7, noise(vec2f(q.x / (STREAK_CELLS.x * radius), q.y / (STREAK_CELLS.y * radius)), NOISE_K + 31).x);
-  let wake = (WAKE_FRONT * exp(-(pl.x / WAKE_RADII) * (pl.x / WAKE_RADII)) * streaks + trail(q, pl.x, radius)) * pl.strength;
+  let streaks = mix(0.85, 0.3 + 1.1 * ease(-0.6, 0.7, noise(vec2f(q.x / (STREAK_CELLS.x * radius), q.y / (STREAK_CELLS.y * radius)), NOISE_K + 31).x), shows_at(STREAK_CELLS.y * radius, e));
+  let wake = (WAKE_FRONT * exp(-(pl.x / WAKE_RADII) * (pl.x / WAKE_RADII)) * streaks + trail(q, pl.x, radius, e)) * pl.strength;
   let amount = clamp(max(0.9 * ahead * pl.strength, wake), 0.0, 0.985);
-  let f = foam(q, amount, radius, e, way);
+  // (From far the foam is a mean share of its colour, not photographs of lace: a lattice of dots from a pixel of each.)
+  var f = Foam(amount * FAR_FOAM, 1.0, vec2f(0.0));
+  if (far < 1.0) {
+    let near_foam = foam(q, amount, radius, e, way);
+    f = Foam(mix(near_foam.cover, f.cover, far), mix(near_foam.light, 1.0, far), (1.0 - far) * near_foam.slope);
+  }
   // Each bubble's relief takes the light; the gaps between them lie in their own shade.
   let nf = normalize(vec3f(-(0.4 * big + f.slope), 1.0));
   let lit = clamp(dot(nf, LIGHT) / LIGHT.z, 0.0, 1.5);
@@ -212,18 +231,23 @@ fn liquid(pl: Place, q: vec2f, way: mat2x2f, e: f32) -> vec4f {
   // (Thin foam lets the liquid show through; the thick crest hides it.)
   let opaque = mix(FOAM_THIN, 1.0, ease(0.2, 0.8, amount));
   rgb = mix(rgb, mix(gap, foam_rgb, f.cover), max(f.cover * opaque, CREST_SOLID * ahead * pl.strength));
-  let cover = BODY * pl.strength * (1.0 - ease(FADE_RADII.x, FADE_RADII.y, pl.x)) * ease(0.0, 0.03, pl.x);
+  // From far the wave is a long low swell: a soft band, dark at the crest and fading behind it, not a wall.
+  let cover_near = BODY * pl.strength * (1.0 - ease(FADE_RADII.x, FADE_RADII.y, pl.x));
+  let cover_far = FAR_BODY * pl.strength * (0.3 + 0.7 * height) * (1.0 - ease(FAR_FADE_RADII.x, FAR_FADE_RADII.y, pl.x));
+  let cover = mix(cover_near, cover_far, far) * ease(0.0, 0.03, pl.x);
   return vec4f(rgb, cover);
 }
 
 // The foam that trails behind the break at `x` radii, over `q` m: long lines that bend, fork and fade, along the flow.
-fn trail(q: vec2f, x: f32, radius: f32) -> f32 {
+fn trail(q: vec2f, x: f32, radius: f32, e: f32) -> f32 {
   // (The lines are bent by slow noise across the flow, and each is the zero of one of two noises that cross at a shallow
   // angle: where the two meet one line forks into two.)
   let bent = q + vec2f(0.0, TRAIL_BEND * radius * noise(vec2f(q.x / (0.9 * radius), q.y / (0.3 * radius)), NOISE_K + 35).x);
   let r1 = noise(vec2f(bent.x / (LINE_CELLS.x * radius), bent.y / (LINE_CELLS.y * radius)), NOISE_K + 32).x;
   let r2 = noise(vec2f((bent.x + 0.3 * bent.y) / (0.7 * LINE_CELLS.x * radius), bent.y / (1.7 * LINE_CELLS.y * radius)), NOISE_K + 36).x;
-  let line = 1.0 - ease(0.04, 0.25, min(abs(r1), abs(r2) + 0.1));
+  // (A line is no thinner than a pixel and a half: the noise changes by `e` over `LINE_CELLS.y` radii across a pixel.)
+  let thin = max(0.04, LINE_PX * e / (LINE_CELLS.y * radius));
+  let line = (1.0 - ease(thin, thin + 0.21, min(abs(r1), abs(r2) + 0.1))) * shows_at(LINE_CELLS.y * radius * LINE_SHOW, e);
   let some = ease(-0.5, 0.4, noise(vec2f(bent.x / (1.5 * radius), bent.y / (0.4 * radius)), NOISE_K + 34).x);
   return LINE_SHARE * some * line * exp(-x / LINE_RADII);
 }
@@ -250,7 +274,7 @@ fn spray(pl: Place, q: vec2f, e: f32) -> vec4f {
   let w = lowbias(vec2i(cell), NOISE_K + 4);
   let inside = fract(vec2f(q.x / drop + 2.0 * age, q.y / drop)) - vec2f(byte_of(w, 0u), byte_of(w, 1u)) * 0.6 - 0.2;
   // (A drop is a speck of a few pixels: seen nearer, it would be a disc, and it fades out into the mist first.)
-  let speck = select(0.0, 1.0 - ease(0.05, 0.2, length(inside)), byte_of(w, 2u) < 0.08 * reach) * (1.0 - ease(DROP_PX.x * e, DROP_PX.y * e, 0.4 * drop));
+  let speck = select(0.0, 1.0 - ease(0.05, 0.2, length(inside)), byte_of(w, 2u) < 0.08 * reach) * (1.0 - ease(DROP_PX.x * e, DROP_PX.y * e, 0.4 * drop)) * shows_at(DROP_M * radius, e);
   let haze = min(mist + 0.8 * speck * pl.strength, 0.95);
   return vec4f(MIST_RGB * haze, haze);
 }
@@ -258,7 +282,7 @@ fn spray(pl: Place, q: vec2f, e: f32) -> vec4f {
 // One wave over the pixel at `p` m from the origin, seen at `e` m a pixel: its colour in linear light, premultiplied,
 // and its cover.
 fn one_wave(p: vec2f, at: vec4f, run: vec4f, e: f32) -> vec4f {
-  let pl = place(p, at, run);
+  let pl = place(p, at, run, e);
   if (!pl.ok) { return vec4f(0.0); }
   let radius = pl.radius;
   // The liquid's places as it moves with the front (carried back at `FLOW` of the wave's way), stirred; and the way it
