@@ -37,7 +37,9 @@ Kinds:
 - play, speed, layer, powers, stroke-start, stroke-end: what the player did, as the page did it.
 - perf: once a second. fps; slow_frames (gaps over 100 ms); worst_frame_ms; timer_late_ms (how late the
   page's timer ran: the page's thread was busy); long_tasks_ms; page_draw_ms, page_world_frames_ms,
-  page_tiles_ms (ms a second of the page's thread); gpu_ms_per_frame (the GPU's time of a timed frame);
+  page_tiles_ms, page_detail_ms (sending the ground's detail to the GPU), page_programs_ms (making the GPU's
+  programs) (ms a second of the page's thread); detail_sent (the detail's layers sent and all of the set being
+  loaded), detail_side (the side, texels, of the set drawn; 0: none); gpu_ms_per_frame (the GPU's time of a timed frame);
   world_months_per_s, world_month_ms, worker_busy_pct (the world's worker: its CPU); world_mb, js_heap_mb;
   tiles_worker_ms (ms a second the ground's workers spent); tiles_kept, tiles_to_come; drawn_at (the share
   of the screen's pixels the map is drawn at). A browser does not tell a page its CPU or GPU use: these
@@ -48,6 +50,14 @@ Kinds:
 - auto-flag: the page flagged a moment itself. reason: screen-freeze (no frame drawn for gap_ms),
   screen-stuck (no frame for long while the page's thread was free), sim-freeze (the world plays but its
   date did not move), error, console-error, gpu-lost. Some have a picture.
+- detail-load: the page began to load a set of the ground's detail (its photographs and sprites) of side
+  texels a layer, as the view came close or went far; drawn_side: the set drawn meanwhile (0: none);
+  ended_side: a set still loading that this one replaced. detail-done: a set is whole and drawn: layers, mb,
+  total_ms (from detail-load), fetch_ms (the files' download), page_send_ms (the page's thread sending it to
+  the GPU, over some frames). detail-failed: a load failed (text).
+- program: a program of the GPU was made (the browser compiles it). how: draw (a draw needed it at once: the
+  page waited page_ms) or ahead (made in the background); made_ms: from asked to ready; page_ms: the page's
+  thread spent on it (a long one stops the screen).
 - screen-resumed, sim-resumed: a freeze ended. console-warn: the page's warnings. snapshot: a world kept (late_ms: how long it took to come).
 
 A snapshot in worlds/ opens in the page as index.html?world=<its URL>, paused at its date, or with
@@ -67,7 +77,7 @@ export function debugZip(r: Recording): Blob {
   return zipOf(files, r.wall0);
 }
 
-/** The summary: the session, the world, the flags with their notes, the page's own flags, its pace. */
+/** The summary: the session, the world, the flags with their notes, the page's own flags, its pace, what it loaded and made. */
 function summaryOf(r: Recording): string {
   const ev = r.events, of = (k: string) => ev.filter(e => e.k === k);
   const at = (e: Record<string, unknown>) => `${((e.t as number) / 1000).toFixed(1)} s`;
@@ -99,8 +109,14 @@ function summaryOf(r: Recording): string {
     `- fps: median ${mid(nums('fps'))}, least ${nums('fps')[0] ?? null}`,
     `- worst frame ${most(nums('worst_frame_ms'))} ms; slow frames ${nums('slow_frames').reduce((a, b) => a + b, 0)}`,
     `- page draw ms a second: median ${mid(nums('page_draw_ms'))}, most ${most(nums('page_draw_ms'))}`,
+    `- detail sent ms a second most ${most(nums('page_detail_ms'))}; GPU programs ms a second most ${most(nums('page_programs_ms'))}`,
     `- GPU ms a frame: median ${mid(nums('gpu_ms_per_frame'))}, most ${most(nums('gpu_ms_per_frame'))}`,
     `- world worker busy %: median ${mid(nums('worker_busy_pct'))}; months a second median ${mid(nums('world_months_per_s'))}`,
     `- js heap MB most ${most(nums('js_heap_mb'))}; world MB most ${most(nums('world_mb'))}`);
+  const done = of('detail-done'), made = of('program'), slowest = (es: Record<string, unknown>[], key: string) => es.reduce<Record<string, unknown> | null>((m, e) => (m && (m[key] as number) >= (e[key] as number) ? m : e), null);
+  const slowLoad = slowest(done, 'total_ms'), slowProgram = slowest(made, 'page_ms');
+  out.push('', 'Loaded and made as the page went:',
+    `- the ground's detail: ${of('detail-load').length} loads begun, ${done.length} done, ${of('detail-failed').length} failed${slowLoad ? `; the slowest at ${at(slowLoad)}: ${JSON.stringify(slowLoad)}` : ''}`,
+    `- the GPU's programs: ${made.length} made, ${made.filter(e => e.how === 'draw').length} while a draw waited${slowProgram ? `; the most of the page's thread at ${at(slowProgram)}: ${JSON.stringify(slowProgram)}` : ''}`);
   return `${out.join('\n')}\n`;
 }

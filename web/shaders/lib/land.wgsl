@@ -63,13 +63,14 @@ struct Land {
 @group(0) @binding(30) var flood_tex: texture_2d<f32>;
 
 // The table's planes: the terrain's mean height over the cell, m, its ground's temperature, K, how fast its air cools
-// with height, K/m, and its ice, m; its standing liquid's level, its lowest ground and the depth that stands, m, and the
-// liquid in its pores, m; what its pores hold full, m, the level of the wetness index its soil's liquid departs
+// with height, K/m, and its ice, m; its standing liquid's level, its lowest ground and the depth that stands, m, and
+// the liquid in its pores, m; what its pores hold full, m, the level of the wetness index its soil's liquid departs
 // about, the share of its area that is land and the wetness index from which its land is saturated (the core's
-// `inside::wet_ground`); the ground's own colour and its share of the sea; the land's ice, m; the byte of the layer
-// drawn and the share of organic matter of its loose ground, and in the last numbers of the layer's plane the land's
-// ground temperature, K, and its mean height, m; and its cell's shares of coarse and fine grain over those of its samples as
-// drawn (rock.wgsl `grain_at`). (The bed's colour comes with the ground: rock.wgsl `bed_make_at`.)
+// `inside::wet_ground`); the ground's own colour and its share of the sea; the land's ice, m, and in its third number
+// the year's rain on it, m (mark.wgsl `desert_share`); the byte of the layer drawn and the share of organic matter of
+// its loose ground, and in the last numbers of the layer's plane the land's ground temperature, K, and its mean height,
+// m; and its cell's shares of coarse and fine grain over those of its samples as drawn (rock.wgsl `grain_at`). (The
+// bed's colour comes with the ground: rock.wgsl `bed_make_at`.)
 const GROUND = 0; const LIQUID = 1; const SOIL = 2; const SURFACE = 3; const LAND_ICE = 4; const VIEW = 5; const GRAIN_SHIFT = 6;
 const PLANES = 7;
 // Where no liquid stands near a point, its surface is taken this far below the ground, m.

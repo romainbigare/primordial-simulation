@@ -36,19 +36,21 @@ const CROWN_DOME_PX = vec2f(4.0, 8.0);
 // kind whose genes drift changes plant by plant; its height picks only the stage of its family's sprites, as a young
 // tree of a family looks. A tree by its crown's form (form.ts `formOf`, as surely as it leads: the rest round): a round
 // crown a broad-leaved tree (island trees, oaks, horse chestnuts), of a tender kind, where it stands tall (over
-// `RAINFOREST_M` m) and not dry, a rainforest's canopy tree on its buttressed foot; a cone, of a kind that sheds as much
-// as it does, a birch (the broad-leaved trees of the cold forests: thin leaves are short-lived and shed), else a
-// spruce, hemlock or fir (young under `CONE_YOUNG_M` m); a column a poplar; tiers a pine
+// `RAINFOREST_M` m) and not dry, a rainforest's canopy tree on its buttressed foot; a cone a spruce, hemlock or fir
+// (young under `CONE_YOUNG_M` m); a column, the seedy pioneer, of a kind that sheds as much as it does, a birch (thin
+// leaves are short-lived and shed), else a poplar; tiers a pine
 // (young under `PINE_YOUNG_M` m); an umbrella an acacia or a baobab of warm dry country (Scholes and Archer 1997; the
 // share `ACACIAS` of them acacias) and, of the driest ground's kinds, the share `QUIVER_MOST` of them a quiver or
-// Joshua tree or a columnar cactus or euphorbia (specialists of the driest deserts, a few of their trees); lobes a
+// Joshua tree or a columnar cactus or euphorbia (specialists of the driest deserts, a few of their trees, of a
+// fully tender kind: `succulent_share`); lobes a
 // willow, a black poplar or a fig; a palm a palm (a kind strongly tender to frost with thick leaves: form.ts
 // `FORM_SCORES`; young under `PALM_YOUNG_M` m: a palm has no secondary growth, so it builds its full-width crown near
 // the ground for years before its trunk rises, Tomlinson 1990). A bush by how dry its kind's ground (`BUSH_DRY`, over
 // `BUSH_MIX`) and how tender to frost it is (each plant by its own draw, `tender_draw`): of ground not dry, a leafy
 // shrub of a tender kind and a hardy shrub willow of a hardy one; of middling dry ground a Mediterranean scrub (tender)
 // or a yucca (hardy: the cold dry shrublands of the steppe and the Great Plains); of the driest ground a succulent
-// (tender: an othonna, a barrel cactus or a euphorbia) or, hardy, a yucca. A tree whose grown plants'
+// (fully tender, `succulent_share`: an othonna, a barrel cactus or a euphorbia), a dry scrub (tender, not as fully) or,
+// hardy, a yucca. A tree whose grown plants'
 // walls are under `SOFT_WOOD` of their dry mass (style.ts `BUSH_WOOD`, `grownWalls`, over `SOFT_MIX`) is a soft one, a
 // giant herb: of a kind as tender to frost as it is (form.ts `Form`, each plant by its own draw, `tender_draw`), a tree
 // fern where its kind's ground is not dry and its frost lightly tender (`fern_share`: tree ferns stand in cool, humid,
@@ -86,6 +88,18 @@ fn fern_share(q: Plant) -> f32 { return (1.0 - q.dry) * smoothstep(FERNS.x, FERN
 const RAINFOREST_M = 25.0; const RAINFOREST_DRY = 0.5;
 // The palm sprites of a palm h m tall: a grown palm's, or under `PALM_YOUNG_M` a young one's.
 fn palm_set(h: f32) -> vec2i { return select(vec2i(PALM_FROM, PALM_N), vec2i(PALM_YOUNG_FROM, PALM_YOUNG_N), h < PALM_YOUNG_M); }
+// Succulents (cacti, euphorbias, othonnas, quiver trees) are plants of hot deserts, killed by −7 to −10 °C (barrel
+// cacti about −7 °C, the saguaro near −9 °C: from memory): of a kind's plants drawn tender (`tender_draw`), the share
+// that are succulents rises from 0 to 1 as its tenderness (form.ts `Form.tender`) rises over `SUCCULENT_TENDER`, a
+// frost gene from about 263 K to 264 K (form.ts `BY_FROST`, `TENDER_SPANS`); the rest of the driest ground's tender
+// bushes are a dry scrub, and its umbrella crowns acacias and baobabs. Nor do they stand on wet ground or under a forest's
+// crowns: the share is as much less as the plant's ground is no desert (mark.wgsl `desert_share`).
+const SUCCULENT_TENDER = vec2f(0.97, 1.0);
+fn succulent_share(q: Plant) -> f32 {
+  let tender = smoothstep(SUCCULENT_TENDER.x, SUCCULENT_TENDER.y, q.tender);
+  if (tender <= 0.0) { return 0.0; }
+  return tender * desert_share(cover.corner.xy + q.at);
+}
 fn model_set(q: Plant) -> vec2i {
   let u = set_draw(q.r);
   let frost_tender = q.tender > 1.0 - tender_draw(q.r);
@@ -93,6 +107,7 @@ fn model_set(q: Plant) -> vec2i {
   if (q.design != TREE) {
     if (!under_edge(q.dry, BUSH_DRY.y, BUSH_MIX, u)) {
       if (!frost_tender) { return vec2i(STEPPE_FROM, STEPPE_N); }
+      if (succulent_share(q) <= 1.0 - succulent_draw(q.r)) { return vec2i(SEARSIA_FROM, SEARSIA_N); }
       return select(vec2i(OTHONNA_FROM, OTHONNA_N), vec2i(CACTUS_FROM, CACTUS_N), family < 0.5);
     }
     if (!under_edge(q.dry, BUSH_DRY.x, BUSH_MIX, u)) { return select(vec2i(STEPPE_FROM, STEPPE_N), vec2i(SEARSIA_FROM, SEARSIA_N), frost_tender); }
@@ -109,14 +124,11 @@ fn model_set(q: Plant) -> vec2i {
   if (q.wades > 0.0 && q.dry > 1.0 - u && frost_tender) { return palm_set(q.h); }
   // Of its trees the share `sure` stand in its form, each by its own draw, the rest round.
   let f = select(ROUND, i32(q.form + 0.5), q.sure > 1.0 - u);
-  if (f == CONE) {
-    if (q.sheds > 1.0 - shed_draw(q.r)) { return vec2i(BIRCH_FROM, BIRCH_N); }
-    return select(vec2i(CONIFER_FROM, CONIFER_N), vec2i(SPRUCE_YOUNG_FROM, SPRUCE_YOUNG_N), q.h < CONE_YOUNG_M);
-  }
-  if (f == COLUMN) { return vec2i(COLUMN_FROM, COLUMN_N); }
+  if (f == CONE) { return select(vec2i(CONIFER_FROM, CONIFER_N), vec2i(SPRUCE_YOUNG_FROM, SPRUCE_YOUNG_N), q.h < CONE_YOUNG_M); }
+  if (f == COLUMN) { return select(vec2i(COLUMN_FROM, COLUMN_N), vec2i(BIRCH_FROM, BIRCH_N), q.sheds > 1.0 - shed_draw(q.r)); }
   if (f == TIERED) { return select(vec2i(PINE_FROM, PINE_N), vec2i(PINE_YOUNG_FROM, PINE_YOUNG_N), q.h < PINE_YOUNG_M); }
   if (f == UMBRELLA) {
-    if (QUIVER_MOST * smoothstep(0.5, 1.0, q.dry) > 1.0 - u) { return select(vec2i(QUIVER_FROM, QUIVER_N), vec2i(SUCCULENT_FROM, SUCCULENT_N), family < SUCCULENTS); }
+    if (QUIVER_MOST * smoothstep(0.5, 1.0, q.dry) * succulent_share(q) > 1.0 - u) { return select(vec2i(QUIVER_FROM, QUIVER_N), vec2i(SUCCULENT_FROM, SUCCULENT_N), family < SUCCULENTS); }
     return select(vec2i(UMBRELLA_FROM, UMBRELLA_N), vec2i(ACACIA_FROM, ACACIA_N), family < ACACIAS);
   }
   if (f == LOBED) { return vec2i(LOBED_FROM, LOBED_N); }

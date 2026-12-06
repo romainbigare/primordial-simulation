@@ -409,15 +409,33 @@
     "leaf": 0.045
    },
    {
-    "model": "silver_birch",
-    "file": "sketchfab/5c4f5344afe140fc90375df7a8480bdc/scene.glb",
+    "model": "birch_oguzokk",
+    "file": "sketchfab/0a6ec5aac8164dc1969a8253df782fe3/scene.glb",
     "turns": [
      0,
      180
     ],
     "set": "BIRCH",
-    "leaf": 0.045,
-    "bare": "foliage"
+    "leaf": 0.055,
+    "bare": "Material.001"
+   },
+   {
+    "model": "birch_grove_5",
+    "file": "sketchfab/c80ae9f38332487fb6f96eb87e5d75f8/scene.glb",
+    "leaf": 0.055,
+    "bare": "^Cube__0$"
+   },
+   {
+    "model": "birch_grove_6",
+    "file": "sketchfab/004401bcd30e42d2a6c65788d4818ada/scene.glb",
+    "leaf": 0.055,
+    "bare": "^Cube__0$"
+   },
+   {
+    "model": "birch_grove_1",
+    "file": "sketchfab/57070f9908c3436fa7af78ee041bd9eb/scene.glb",
+    "leaf": 0.055,
+    "bare": "^Cube__0$"
    },
    {
     "model": "kapok_tree",
