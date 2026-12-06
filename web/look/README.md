@@ -24,7 +24,7 @@ back to SwiftShader, twice as slow. What it makes goes to `out/look/` (not in gi
 | `times OUT [--scenes NAME] [--only A,B] [--views M,M] [--times 0,0.25,0.5,1] [--redraw yes]` | each scene and view with the view standing still, at each real time (s) of `--times`: the first is drawn by the map, the others by the light pass of the moving water over it (map.ts `beatNow`), or each drawn anew with `--redraw yes`: `OUT/<scene>_<mpp>_t<time>.png`, each view's times side by side in `OUT/<scene>_<mpp>.png` | the first picture 2 to 3 min, then 1 to 10 s each |
 | `anim OUT [--scenes NAME] [--only A,B] [--views M,M] [--frames 10] [--dt 0.1]` | `times` at `--frames` real times `--dt` s apart, as an animation played in real time: `OUT/<scene>_<mpp>.gif` and `.webp` (needs ffmpeg), the frames in `OUT/frames/` | as `times` |
 | `kills OUT [--frames 25]` | the `hunters` world played until a month has kills, in two pages (the page, and one built from `roles.mjs`, in which the hunters are red and the prey magenta); `OUT/hunters_0.02.png` (a hunter and a plant-eater of each kind, a view centred on one animal of each), `OUT/kill_0.02.gif` and `OUT/kill_0.05.gif` (the kill whose scene shows most, the camera still at the kill, `--frames` frames through the month, each over a row of the animals alone: hunter red, prey magenta, the others grey; the pixels of each in each frame are printed), `OUT/hunter_hidden_0.02.png` (a hunter the trees hide in part), and the ms a frame takes at 0.02 m/px with and without the kill on screen | the world 1 to 3 min, the pages' first pictures 3 min, then about 30 s a frame |
-| `flood OUT [--scenes flood] [--only A,B] [--views M,M] [--frames 22]` | the page's own god tools of water played on the set's world (`seed1`) and filmed: for each scene and view the world is opened again, the tool picked and a stroke begun and ended by the functions a finger calls, the page's clock held at `--frames` evenly spaced times of the event, then the world stepped one and two months. `OUT/<scene>_<mpp>/frame_NN.png`, the contact sheet `OUT/<scene>_<mpp>.png`, the animation `.gif` and `.webp` (needs ffmpeg) and `OUT/flood.json` (below) | 3 to 8 min a film, the first 2 to 3 min more |
+| `flood OUT [--scenes flood] [--only A,B] [--views M,M] [--frames 22] [--times 0,1,2]` | the page's own god tools of water played on the set's world (`seed1`) and filmed: for each scene and view the world is opened again, the tool picked and a stroke begun and ended by the functions a finger calls, the page's clock held at `--frames` evenly spaced times of the event, then the world stepped one and two months. `OUT/<scene>_<mpp>/frame_NN.png`, the contact sheet `OUT/<scene>_<mpp>.png`, the animation `.gif` and `.webp` (needs ffmpeg) and `OUT/flood.json` (below) | 3 to 8 min a film, the first 2 to 3 min more |
 | `years OUT [--scenes NAME]` | the set's `years` scenes at its `years_view` in each of 10 years at the same date, from 10 saved worlds a year apart: the pictures, `OUT/years.png`, `OUT/years.json` | not timed with llvmpipe; 30 s to make its 10 worlds |
 
 The map is `--px` css pixels a side (400 by default), taken at `--scale` screen pixels a css pixel (1 by default). The
@@ -79,14 +79,13 @@ and no crisp outline may show in it at any view.
 The scene set `fire` stands on the world `fire` (the run of seed 1 stopped at year 54.67, two months stepped): a fire front
 with trees standing before it, viewed at 2 and 0.3 m a pixel. It shows the flames drawn live behind the trees' depth.
 
-The scene set `flood` stands on `seed1`'s world for the `flood` command: the god tools of water at four places chosen by looking at the
+The scene set `flood` stands on `seed1`'s world for the `flood` command: the god tools of water at three places chosen by looking at the
 page. Its views are 40, 4 and 0.5 m a pixel, and 0.1 and 0.02 m a pixel (`still`) for the water left standing. A scene names its tool
-(`tsunami`, `flood` or `meteor`: the page's Tsunami, Flood and Meteor shower), where the brush stands (`at`, squares) and the view's
+(`tsunami` or `flood`: the page's Tsunami and Flood), where the brush stands (`at`, squares) and the view's
 middle where it differs (`view`), the brush's `radius` (m), the tool's `setting` (the choice of its menu: the Tsunami's height, the
 Flood's rain), how long the stroke is held (`hold`, s), how long the film runs (`span`, s) and the months stepped after it
 (`months`, 1 and 2 by default). The scenes are a Huge tsunami at a low forested coast with two river mouths (the north-east coast), a Huge
-tsunami at a steep coast of bare hills (the west coast), a Violent flood held over the river valley of the east, and one meteor
-in the sea off the north-east coast and one in the big lake.
+tsunami at a steep coast of bare hills (the west coast), and a Violent flood held over the river valley of the east.
 
 The scene set `card` stands on the test card (`ew card`, `worldgen/src/testkit/card.rs`): an island of 12 x 10
 squares whose block of 6 x 4 squares from square 3, 3 is set by hand, each square a kind of stand or ground the map
@@ -134,8 +133,9 @@ The command plays the page's own god tools on a saved world and takes a picture 
 finger does: it turns god mode on, picks the tool by its name, and begins and ends a stroke with the functions the map calls
 (`god.ts` `start`, `end`). Nothing of a tool's law is repeated in the tool. A page drawing in software takes seconds a frame, so
 the page's clock is held (`clock.mjs`): the tool's own `performance.now` stands still at each time of the film, and the waves, the
-storm and the meteors (which time themselves by it) stand where they stand at that time. `Math.random` draws the same numbers each
-run, so two films of one build show one event. `film-page.mjs` holds the functions that run in the page: they watch what god mode
+storm (which time themselves by it) stand where they stand at that time. `Math.random` draws the same numbers each
+run, so two films of one build show one event. With the clock held a fade never ends, so the film draws the ground's tiles and the
+picture that follows another whole, with no crossfade. `--times` takes the times (s) of the pictures in place of `--frames`. `film-page.mjs` holds the functions that run in the page: they watch what god mode
 asks of the core and what it answers, and read what the page holds (`live.flood`, the waves and the storm shown).
 
 One film is one event at one view: the saved world opened again, the stroke held `hold` s, a picture at each of `--frames` times
@@ -176,7 +176,7 @@ texture reads, green at 64 noises, blue at 32 photographs. `compare` shows the c
 ## The hooks
 
 The tool copies the built page (`web/dist`) and puts one object, `window.__ew`, at the end of the page's script
-(`page.mjs` `HOOKS`): the map, the cover, god mode (to turn it on, a tool by its name) and the drawing of its waves, storm and meteors, the world, play and pause, the speed, the view, the layer shown and the page's clock (`between.ts`: the share is held for a picture), opening a saved
+(`page.mjs` `HOOKS`): the map, the cover, god mode (to turn it on, a tool by its name) and the drawing of its waves and storm, the world, play and pause, the speed, the view, the layer shown and the page's clock (`between.ts`: the share is held for a picture), opening a saved
 world by URL, and the numbers the marks' textures are laid out by. The shipped page holds none of it: the hooks cost
 it no code. They name the page's own variables (`main.ts`, `lattices.ts`, `textures.ts`, `canopy.ts`, `kind_row.ts`): when one is renamed, the
 page fails to start in the tool (an error at once), and `HOOKS` is changed with it. `read.mjs` `marks` repeats the

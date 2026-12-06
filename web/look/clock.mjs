@@ -1,7 +1,7 @@
-// The page's clock for a film (film.mjs). The god tools time their waves, storms and meteors by `performance.now()`
-// (web/src/god.ts, storm.ts, meteor.ts), and a page drawing in software takes seconds a frame, so a film cannot play in real
+// The page's clock for a film (film.mjs). The god tools time their waves and storms by `performance.now()`
+// (web/src/god.ts, storm.ts), and a page drawing in software takes seconds a frame, so a film cannot play in real
 // time. The page gets a `performance.now` the tool holds still at a chosen time, and a `Math.random` that draws the same
-// numbers each run (the storm's bolts, the meteors' places), so two films of one build show the same event.
+// numbers each run (the storm's bolts), so two films of one build show the same event.
 
 /** The script put in the page before its own: the held clock (`window.__clock`) and the seeded `Math.random`. The clock runs
  * with the real time (`run`) until it is held at a time (`hold`: ms), and runs on from there when let go. */

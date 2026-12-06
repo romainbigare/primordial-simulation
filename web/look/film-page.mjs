@@ -35,7 +35,7 @@ export function watch() {
     window.__film.events.push({ kind: 'settled', clock_s: at(), flooded_cells: d.length, deepest_m: +Math.max(0, ...d).toFixed(2), unrained: r.unrained, undo: r.undo });
     was(r);
   });
-  for (const [name, brush] of [['wave', e.brushWave], ['storm', e.brushStorm], ['meteor', e.brushMeteor]]) {
+  for (const [name, brush] of [['wave', e.brushWave], ['storm', e.brushStorm]]) {
     wrap(brush, 'show', (was, ...a) => { const r = was(...a); window.__film.undrawn[r ? 'delete' : 'add'](name); return r; });
   }
 }
@@ -50,7 +50,7 @@ export function quiet() {
  * stroke's overlays, and what keeps the map from being whole. */
 export function waiting() {
   const e = window.__ew, god = e.god, live = e.live, m = e.map;
-  return { answers: live.runUps.length + live.answers.length, stroke: god.stroke ? god.stroke.waiting : god.busy(), undrawn: [...window.__film.undrawn], gpuDue: m.gpuDue, timing: m.timing, resting: m.resting, sharpening: !!m.sharpening, liveWaiting: m.liveWaiting, tilesToCome: m.land?.tiles.toCome(), busy: m.gpu?.busy, waitingCard: m.waitingCard, wentWithout: m.wentWithout, fade: !!m.fade, raf: m.raf, paused: window.__film.paused, now: performance.now(), movedAt: m.movedAt, share: m.pace.share };
+  return { answers: live.runUps.length + live.answers.length, stroke: god.stroke ? god.stroke.waiting : god.busy(), undrawn: [...window.__film.undrawn], gpuDue: m.gpuDue, timing: m.timing, resting: m.resting, sharpening: !!m.sharpening, liveWaiting: m.liveWaiting, tilesToCome: m.land?.tiles.toCome() };
 }
 
 /** Whether the core has answered and the map is whole, the frames its overlays ask for at each frame set aside (`Map.settled`). */
