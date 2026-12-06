@@ -57,8 +57,8 @@ export function floodSamples(b: Uint8Array): FloodSample[] {
 
 /** Bytes a swollen channel takes (wasm/src/lib.rs `flood`, its second list): the sample (u32), its width and depth (f32). */
 export const SWOLLEN_BYTES = 12;
-/** Bytes a sample of the silt carried out takes (wasm/src/lib.rs `flood`, its third list): the sample (u32), the liquid
- * the backwash brought there (f32, m³). */
+/** Bytes a sample of the silt carried out takes (wasm/src/lib.rs `flood`, its third list; wasm/src/course.rs
+ * `course_advance`, its last): the sample (u32), the liquid the backwash brought there (f32, m³). */
 const SILT_BYTES = 8;
 
 /** The samples of the open liquid the floods' backwash ran into, `b` (wasm/src/lib.rs `flood`, its third list): where
@@ -69,9 +69,15 @@ export function floodSilt(b: Uint8Array): number[] {
   let at = 4 + FLOOD_SAMPLE_BYTES * v.getUint32(0, true);
   if (at + 4 > b.byteLength) return [];
   at += 4 + SWOLLEN_BYTES * v.getUint32(at, true);
-  if (at + 4 > b.byteLength) return [];
+  return siltAt(v, at);
+}
+
+/** Of a list of the silt carried out at byte `at` of `v` (its count, u32, then `SILT_BYTES` a sample), the samples the
+ * backwash brought liquid to. */
+export function siltAt(v: DataView, at: number): number[] {
+  if (at + 4 > v.byteLength) return [];
   const out: number[] = [];
-  for (let i = 0, n = v.getUint32(at, true), p = at + 4; i < n && p + SILT_BYTES <= b.byteLength; i++, p += SILT_BYTES) {
+  for (let i = 0, n = v.getUint32(at, true), p = at + 4; i < n && p + SILT_BYTES <= v.byteLength; i++, p += SILT_BYTES) {
     if (v.getFloat32(p + 4, true) > 0) out.push(v.getUint32(p, true));
   }
   return out;
@@ -88,7 +94,7 @@ export function standingOf(flood: FloodSample[], across: number): CourseFrame | 
   const data = new Float32Array(4 * w * h);
   for (let i = 0; i < w * h; i++) data[4 * i + 3] = -Infinity;
   wet.forEach((f, i) => { data[4 * ((ys[i] - y0) * w + xs[i] - x0)] = f.stands; });
-  return { first: [x0, y0], w, h, time: 0, over: true, data };
+  return { first: [x0, y0], w, h, time: 0, over: true, data, silt: [] };
 }
 
 /** A box of samples: its first column and row, its width and height. */
@@ -98,10 +104,12 @@ export type SampleBox = [number, number, number, number];
  * ground a flood's level stands on) and the surface of the open liquid over it (NaN: none), m. */
 export interface BoxGround { box: SampleBox; h: Float32Array; open: Float32Array; whole: boolean }
 
-/** The box the program draws for frame `to`: grown by `BOX_MARGIN`, held to the `across` × `down` samples. */
+/** The box the program draws for frame `to`: its box and the samples of its silt, grown by `BOX_MARGIN`, held to the
+ * `across` × `down` samples. */
 export function drawnBox(to: CourseFrame, across: number, down: number): SampleBox {
-  const x0 = Math.max(to.first[0] - BOX_MARGIN, 0), y0 = Math.max(to.first[1] - BOX_MARGIN, 0);
-  return [x0, y0, Math.min(to.first[0] + to.w + BOX_MARGIN, across) - x0, Math.min(to.first[1] + to.h + BOX_MARGIN, down) - y0];
+  const xs = [to.first[0], to.first[0] + to.w - 1, ...to.silt.map(k => k % across)], ys = [to.first[1], to.first[1] + to.h - 1, ...to.silt.map(k => Math.floor(k / across))];
+  const x0 = Math.max(Math.min(...xs) - BOX_MARGIN, 0), y0 = Math.max(Math.min(...ys) - BOX_MARGIN, 0);
+  return [x0, y0, Math.min(Math.max(...xs) + 1 + BOX_MARGIN, across) - x0, Math.min(Math.max(...ys) + 1 + BOX_MARGIN, down) - y0];
 }
 
 /** The ground of box `box` of samples `side` m apart from `tiles` (`GroundTiles.coarseAt`); `whole` false where a tile had
@@ -139,12 +147,18 @@ function sampleOf(f: CourseFrame, x: number, y: number): [number, number, number
 }
 
 /** The state `share` of the way from frame `from` to frame `to` at course time `time` (s) over the ground `g` and under the
- * trees' canopy `canopy` (`canopyOf`): the program's two textures' data, `state` (`STATE_NUMBERS` a sample: level, depth
- * (`OPEN_DEPTH` over open liquid, 0 dry), velocity east and south) and `more` (`MORE_NUMBERS` half floats a sample: s since
- * the liquid came, 0 where it has not, then the canopy), filled in place. The depth blends as a number; the current of a
+ * trees' canopy `canopy` (`canopyOf`), on a map `across` samples wide: the program's three textures' data, `state`
+ * (`STATE_NUMBERS` a sample: level, depth (`OPEN_DEPTH` over open liquid, 0 dry), velocity east and south), `more`
+ * (`MORE_NUMBERS` half floats a sample: s since the liquid came, 0 where it has not, then the canopy) and `silt` (a half
+ * float a sample: 1 where the backwash has run into it by `to`, else 0), filled in place. The depth blends as a number; the current of a
  * sample wet in one frame alone is that frame's whole, so a current that comes does not slow to none on the way in. */
-export function stateOf(from: CourseFrame, to: CourseFrame, share: number, time: number, g: BoxGround, canopy: Float32Array, state: Float32Array, more: Uint16Array): void {
+export function stateOf(from: CourseFrame, to: CourseFrame, share: number, time: number, g: BoxGround, canopy: Float32Array, across: number, state: Float32Array, more: Uint16Array, silt: Uint16Array): void {
   const [x0, y0, w, h] = g.box;
+  silt.fill(0);
+  for (const k of to.silt) {
+    const x = (k % across) - x0, y = Math.floor(k / across) - y0;
+    if (x >= 0 && y >= 0 && x < w && y < h) silt[y * w + x] = half(1);
+  }
   for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
     const i = y * w + x, a = sampleOf(from, x0 + x, y0 + y), b = sampleOf(to, x0 + x, y0 + y);
     const depth = a[0] + share * (b[0] - a[0]), wetA = a[0] > 0, wetB = b[0] > 0, k = STATE_NUMBERS * i;

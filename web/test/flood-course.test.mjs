@@ -8,14 +8,14 @@ import { plain } from './kit.mjs';
 /** The page the course runs in: its clock (ms) and whether it is hidden, set by the test. */
 function page() {
   const doc = { hidden: false, seen: null, addEventListener(_, f) { this.seen = f; } }, clock = { ms: 0, now() { return this.ms; } };
-  const m = new Function('document', 'performance', 'unhalf', `${plain('flood-course')}\nreturn { FloodCourse, SURGE_PACE, courseTime };`)(doc, clock, () => 0);
+  const m = new Function('document', 'performance', 'unhalf', 'siltAt', `${plain('flood-course')}\nreturn { FloodCourse, SURGE_PACE, courseTime };`)(doc, clock, () => 0, () => []);
   return { doc, clock, ...m };
 }
 
 /** A worker that answers what it was asked when told (`answer`), in the order asked; `joins`: whether a join is taken. */
 function worker(joins = true) {
   const asked = [], waiting = [], joinedAt = [];
-  const frame = until => ({ first: [0, 0], w: 1, h: 1, time: until, over: false, data: new Float32Array(4) });
+  const frame = until => ({ first: [0, 0], w: 1, h: 1, time: until, over: false, data: new Float32Array(4), silt: [] });
   const link = {
     begin: (_, a) => { asked.push('begin'); waiting.push(() => a(true)); },
     join: (_, time, a) => { asked.push('join'); joinedAt.push(time); waiting.push(() => a(joins)); },

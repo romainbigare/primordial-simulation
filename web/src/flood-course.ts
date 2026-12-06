@@ -9,6 +9,7 @@
 // out, or the world is to play, settle or be undone, the core lays the flood on the world (`course_end`); the layer keeps
 // the last frame till the map shows the world it laid, whose water left standing it then draws by the same path.
 import { unhalf } from './canopy';
+import { siltAt } from './flood-state';
 
 /** How a course's clock runs: course s a real s at its start, and the real s over which that speed doubles (Infinity: it
  * never does). */
@@ -28,6 +29,11 @@ export function courseTime(p: Pace, real: number): number {
   return p.speed * k * (Math.exp(real / k) - 1);
 }
 
+/** The course seconds a real second at `real` s after a course began at pace `p` (the slope of `courseTime`). */
+export function courseSpeed(p: Pace, real: number): number {
+  return Number.isFinite(p.doublingS) ? p.speed * Math.pow(2, real / p.doublingS) : p.speed;
+}
+
 /** What begins or joins a course: the brush's place (squares), radius and amount (m: a wave's height, a deluge's depth)
  * and the brush tool of the core (god-tools.ts `GodTool.code`, `surge`). */
 export interface CourseSpec { at: [number, number]; radiusM: number; amountM: number; tool: number }
@@ -35,8 +41,10 @@ export interface CourseSpec { at: [number, number]; radiusM: number; amountM: nu
 /** One frame of a course: the box of terrain samples it spans (its first column and row, its width and height), the course
  * time it stands at (s), whether the course ended there and, of each sample four numbers: the depth of the liquid over its
  * ground (m, 0 over the open liquid), the velocity east and south (m/s) and when the liquid first stood there (s into the
- * course; NaN: not yet; −∞: long ago, as the water a course left stands: flood-state.ts `standingOf`). */
-export interface CourseFrame { first: [number, number]; w: number; h: number; time: number; over: boolean; data: Float32Array }
+ * course; NaN: not yet; −∞: long ago, as the water a course left stands: flood-state.ts `standingOf`); and the samples
+ * of the open liquid its backwash has run into so far, where its silt is (none in the water a course left: the map draws
+ * that silt). */
+export interface CourseFrame { first: [number, number]; w: number; h: number; time: number; over: boolean; data: Float32Array; silt: number[] }
 
 /** The worker's side of a course (live.ts `Live`). Each answers once, in the order asked. */
 export interface CourseLink {
@@ -66,12 +74,13 @@ export function courseFrameOf(b: Uint8Array): CourseFrame | null {
     data[4 * i + 2] = unhalf(v.getUint16(halves + 4 * n + 2 * i, true));
     data[4 * i + 3] = v.getFloat32(24 + 4 * i, true);
   }
-  return { first: [v.getUint32(0, true), v.getUint32(4, true)], w, h, time: v.getFloat32(16, true), over: v.getUint32(20, true) !== 0, data };
+  return { first: [v.getUint32(0, true), v.getUint32(4, true)], w, h, time: v.getFloat32(16, true), over: v.getUint32(20, true) !== 0, data, silt: siltAt(v, halves + 6 * n) };
 }
 
-/** What the layer draws at a moment: the frame before and the latest it stands between, the share between them and the
- * course time shown (s). */
-export interface CourseView { from: CourseFrame; to: CourseFrame; share: number; time: number }
+/** What the layer draws at a moment: the frame before and the latest it stands between, the share between them, the
+ * course time shown (s), the real time since the course began (s, the time the page was hidden left out) and its pace
+ * then (course s a real s; 1 once it no longer runs). */
+export interface CourseView { from: CourseFrame; to: CourseFrame; share: number; time: number; realS: number; pace: number }
 
 /** Where a course stands: none; asked to begin; under way; asked to be laid; laid, its last frame shown till the map shows it. */
 type Phase = 'none' | 'beginning' | 'running' | 'laying' | 'laid';
@@ -148,8 +157,8 @@ export class FloodCourse {
     this.hiddenAt = null;
   }
 
-  /** The real time the course has been seen at `now` (ms), s. */
-  private real(now: number): number { return Math.max(((this.hiddenAt ?? now) - this.t0) / 1000, 0); }
+  /** The real time the last course began has been seen at `now` (ms), s (0 before any). */
+  real(now: number): number { return Math.max(((this.hiddenAt ?? now) - this.t0) / 1000, 0); }
 
   /** The course time the clock stands at `now` (ms), s. */
   private clock(now: number): number { return courseTime(this.pace, this.real(now)); }
@@ -208,7 +217,8 @@ export class FloodCourse {
     const last = fs[fs.length - 1], t = this.phase === 'running' ? Math.min(this.clock(now), last.time) : last.time;
     const k = Math.max(fs.findIndex(f => f.time >= t), 0), to = fs[k], from = fs[Math.max(k - 1, 0)];
     const share = to.time > from.time ? Math.min(Math.max((t - from.time) / (to.time - from.time), 0), 1) : 1;
-    return { from, to, share, time: t };
+    const realS = this.real(now), pace = this.phase === 'running' ? courseSpeed(this.pace, realS) : 1;
+    return { from, to, share, time: t, realS, pace };
   }
 
   /** Let the course go at once, laid or not (a new world; an undo, which takes back what it laid). */

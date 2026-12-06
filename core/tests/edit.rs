@@ -1160,26 +1160,45 @@ fn a_floods_dead_lie_on_the_ground_it_flooded() {
     assert!(cells > 0, "the deluge drowned no plants");
 }
 
-/// The dead of a flood lie on the ground under the level it stood to (`Footprint::Flood`, `inside::patch_ground`): of
-/// each cell a surge killed plants on, the patch of its dead holds only ground under its level, and the cell's ground
-/// over that level, a hill it left dry, stays in the patches that live.
+/// The dead of a flood lie on its lowest ground, where it stood deepest (`Footprint::Flood`, `inside::patch_ground`):
+/// of each cell a surge killed plants on, each patch of its dead holds ground under the height it names
+/// (`PatchGround::level`, no higher than the level the flood stood to), and no sample well within its reach that the
+/// patches after it or the living rest hold lies lower; so the dead run on along the low ground from cell to cell,
+/// across their edges, and the cell's ground over the flood's level, a hill it left dry, stays in the patches that
+/// live. The books are kept.
 #[test]
-fn a_floods_dead_lie_under_its_level_and_a_dry_hill_keeps_its_plants() {
+fn a_floods_dead_lie_on_its_lowest_ground_and_a_dry_hill_keeps_its_plants() {
+    use pcore::cover::Footprint;
     let mut w = planted();
     let e = coast_surge(&w);
+    let books = Books::now(&w);
     assert_eq!(w.edit(&[e]), [true]);
-    let s = w.terrain_samples();
+    books.assert_kept(&w, 1e-9);
+    let (s, ponds) = (w.terrain_samples(), w.pond_levels());
     let (mut cells, mut hills) = (0, 0);
     for i in 0..w.mesh.cells().n() {
         let c = w.life.cover(i);
         let g = pcore::inside::patch_ground(&w, i);
         let ks: Vec<usize> = w.map.leaves()[i].split(pcore::space::terrain::SAMPLE_DEPTH).map(|f| s.index(&f)).collect();
-        for k in (1..c.patch_count()).filter(|&k| matches!(c.patches[k].foot, Some(pcore::cover::Footprint::Flood { .. }))) {
-            let level = g.level[k].expect("a flood's patch holds ground under its level");
-            let over = |p: usize| s.h[ks[p]] >= level;
-            assert!((0..ks.len()).all(|p| g.of[p] as usize != k || !over(p)), "cell {i}: the flood's dead lie on ground over its level {level} m");
+        // (Of a sample, how far its centre lies from a point, m east and south of the cell's north-west corner: within
+        // a sample's diagonal, as the core finds the centres by each row's width.)
+        let (wide, high) = ((g.bounds[2] - g.bounds[0]) * w.map.side / g.side as f64, (g.bounds[3] - g.bounds[1]) * w.map.side / g.side as f64);
+        let from = |p: usize, [x, y]: [f64; 2]| (((p % g.side) as f64 + 0.5) * wide - x).hypot(((p / g.side) as f64 + 0.5) * high - y);
+        for k in 1..c.patch_count() {
+            let Some(Footprint::Flood { at, level: stood, reach }) = c.patches[k].foot else { continue };
+            let under = g.level[k].expect("a flood's patch holds ground under its level");
+            assert!(under <= f64::from(stood), "cell {i}: its dead lie under {under} m, the flood stood to {stood} m");
+            let (point, reach) = ([0, 1].map(|a| (f64::from(at[a]) - g.bounds[a]) * w.map.side), f64::from(reach));
+            for (p, &sample) in ks.iter().enumerate() {
+                let h = s.h[sample];
+                if g.of[p] as usize == k {
+                    assert!(h <= under, "cell {i}: the flood's dead lie on ground at {h} m, over {under} m");
+                } else if (g.of[p] == 0 || g.of[p] as usize > k) && pcore::flow::dry_at(&s, &ponds, sample) && from(p, point) < reach - wide.hypot(high) {
+                    assert!(h >= under, "cell {i}: ground at {h} m, under the flood's dead at {under} m, lives");
+                }
+            }
             cells += 1;
-            hills += (0..ks.len()).any(|p| over(p) && g.of[p] == 0) as usize;
+            hills += (0..ks.len()).any(|p| s.h[ks[p]] >= f64::from(stood) && g.of[p] == 0) as usize;
         }
     }
     assert!(cells > 0 && hills > 0, "of {cells} cells a flood killed plants on, {hills} hold ground over its level that lives");

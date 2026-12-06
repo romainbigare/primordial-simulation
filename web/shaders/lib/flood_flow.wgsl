@@ -40,9 +40,6 @@ const FOAM_MEAN = 0.6;
 // The waterline: the depth, m, over which the foam of the shore fades out, and the ground a flood wets is darkened out to
 // `FLOOD_WET_M` over the surface (land.wgsl), at most by `WET_COVER`.
 const SHORE_FOAM_M = 0.14; const WET_COVER = 0.45;
-// How a silt plume over the map's own liquid is torn: its edge is moved by the coarse noise this much (share of the
-// flood's hold), and the mid and coarse noises lighten and darken it by this much.
-const PLUME_RAGGED = 0.5; const PLUME_TONE = 0.25;
 
 // The part of the flow map's phase `k` at carried time `t` with phases `period` s long: s into it, and its weight.
 fn phase_of(k: i32, t: f32, period: f32) -> vec2f {
@@ -160,21 +157,4 @@ fn moving_water(at: vec2f, e: f32, m: Moving) -> Water {
   let cover = 1.0 - exp(-FLOOD_COVER_K * depth);
   let a = foam + (1.0 - foam) * cover;
   return Water(foam * foam_rgb + (1.0 - foam) * cover * body, a);
-}
-
-// The silt a flood carries over the map's own liquid at `at`, seen at `e` m a pixel: a plume whose edge is torn into tongues
-// along the current `flow` (m/s) by the coarse noise and clouded by the mid noise, as dense as the flood holds the point
-// (`held`, 0..1), at most `most` of the way to opaque; its colour (premultiplied) and cover.
-fn silt_plume(at: vec2f, e: f32, flow: vec2f, held: f32, time: f32, most: f32) -> Water {
-  let speed = length(flow);
-  let dir = select(vec2f(1.0, 0.0), flow / max(speed, 1e-4), speed > 1e-3);
-  let fast = ease(SLACK_SPEED.x, SLACK_SPEED.y, speed);
-  let long = mix(STREAK_LONG.x, STREAK_LONG.y, fast);
-  let t = time / CARRY_SLOW;
-  let coarse = grouped(level(SIZES_COARSE.x, flow, dir, long, t, e, 119), level(SIZES_COARSE.y, flow, dir, long, t, e, 121));
-  let mid = grouped(level(SIZES_MID.x, flow, dir, long, t, e, 115), level(SIZES_MID.y, flow, dir, long, t, e, 117));
-  let share = ease(0.0, 0.5, held + PLUME_RAGGED * coarse.n * (1.0 - held));
-  let cover = most * share;
-  let rgb = mix(FLOOD_BODY, FLOOD_BODY_DEEP, 0.5) * (1.0 + PLUME_TONE * (0.5 * coarse.n + 0.5 * mid.n));
-  return Water(rgb * cover, cover);
 }
