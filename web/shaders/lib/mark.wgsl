@@ -407,8 +407,8 @@ fn decide(l: i32, k: vec2f) -> Mark {
 // How many times their mean the plants of lattice l stand at a mark's foot at `at` among clumps `c` where the ground
 // is as lush as `lush` (lush.wgsl `lushed`; the most they may, before the ground is read, where it is the lushest, 1):
 // as the field draws them (cover_field.wgsl `lattice_field`), the share they cover of the ground the trees leave in
-// clumps (clumps.wgsl `clumped`, the trees' edges eased over their crowns, `crowned`, the low plants in the trees'
-// gaps, `low_rank`) over their mean; so on the mean they keep their number, and a clump's edge thins mark by mark. The
+// clumps (clumps.wgsl `clumped`, the trees' edges eased over their crowns, `crowned`, the low plants in their own
+// clumps, `low_clumps`) over their mean; so on the mean they keep their number, and a clump's edge thins mark by mark. The
 // share is of the ground their crowns cover as their wood holds them, not as their leaves close it this season
 // (canopy.ts `FIELD`): the clumps, and the marks in them, keep their places through the year.
 fn marks_thick(l: i32, at: vec2f, c: Clumps, lush: f32) -> f32 {
@@ -416,7 +416,7 @@ fn marks_thick(l: i32, at: vec2f, c: Clumps, lush: f32) -> f32 {
   let own = min(select(field_at(at, l).a, trees, l == STANDS), 1.0);
   let left = select(1.0 - trees, 1.0, l == STANDS);
   var cl = c;
-  if (l == STANDS) { cl = crowned(c, field_at(at, WIDE_LAYER)[STANDS], trees); } else { cl = low_rank(c); }
+  if (l == STANDS) { cl = crowned(c, field_at(at, WIDE_LAYER)[STANDS], trees); } else { cl = low_clumps(at, 0.0); }
   let near = lushed(own, lush) * left;
   return max(cl.fill, near) * clump_ramp(cl.rank, clump_line(cl, near)) / max(own * left, 1e-6);
 }
