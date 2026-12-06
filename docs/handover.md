@@ -638,8 +638,9 @@ pieces and draw each frame (`World::begin_course`, `Course::advance`, `Course::f
 give the course of one go bit for bit, and `World::edit` runs one go. **The flood path** (`World::flood`,
 `edit/flood.rs`) is one too: it takes the land samples the course flooded (each its deepest, its fastest, its time over
 the roots and its depth at the end), and lets the liquid stand and drain (infiltration, runoff), swell and spill the
-channels, drown plants by the time their roots stand under it (dead trees stay), scour and lay loose ground, and carry
-the dead to its edge. A new way for liquid to arrive is a new forcing of the course.
+channels, drown plants by the time their roots stand under it (dead trees stay), scour and lay loose ground, carry
+the dead to its edge, and catch the takers on the ground it floods: they run from its rise, swim, or drown
+(`edit/caught.rs`, `fauna::drown`). A new way for liquid to arrive is a new forcing of the course.
 
 No tool kills plants, adds water or burns anything by itself: it asks a primitive. **`Act::Impact`** is the one
 compound edit. It cuts the crater with the ground primitive. On land it adds heat with `Heat`. In water it adds no
