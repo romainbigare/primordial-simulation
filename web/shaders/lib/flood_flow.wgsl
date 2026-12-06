@@ -28,10 +28,12 @@ const PHASE_CELLS = 2.0; const PHASE_S = vec2f(1.0, 8.0);
 // much longer than across a streak is along a slack current and a fast one, and the slope each group's noise gives the
 // surface (ripples are steep, swells flat).
 const SIZES_FINE = vec2f(0.06, 0.25); const SIZES_MID = vec2f(1.0, 4.0); const SIZES_COARSE = vec2f(16.0, 64.0);
-const STREAK_LONG = vec2f(1.3, 4.0); const SLOPE_AMP = vec3f(0.07, 0.05, 0.015);
+const STREAK_LONG = vec2f(2.5, 4.0); const SLOPE_AMP = vec3f(0.07, 0.05, 0.015);
 // How far the silt's clouds move the water between its light and its deep brown (share of the way), and how much of the
 // sky's sheen the glossy patches show.
-const SILT_CLOUD = 0.6; const SKY_SHEEN = 0.7;
+const SILT_CLOUD = 0.25; const SKY_SHEEN = 0.7;
+// The slow drift, m/s, that slack water keeps (a breath of wind): its pattern is carried by it, so laid water is never still.
+const SLACK_DRIFT = vec2f(0.03, 0.012);
 // The thinness of a foam thread: the noise's distance from none between which it fades out.
 const LINE_WIDTH = vec2f(0.01, 0.07);
 // The silt's cover of the ground, per m of depth, over shallow water.
@@ -103,16 +105,18 @@ fn moving_water(at: vec2f, e: f32, m: Moving) -> Water {
   let depth = m.depth;
   let flow = m.flow;
   let speed = length(flow);
-  let dir = select(vec2f(1.0, 0.0), flow / max(speed, 1e-4), speed > 1e-3);
   let fast = ease(SLACK_SPEED.x, SLACK_SPEED.y, speed);
+  // (The pattern is carried by the current and, where it is slack, by a slow drift.)
+  let carry = flow + SLACK_DRIFT * (1.0 - fast);
+  let dir = normalize(carry);
   let froude = speed / sqrt(GRAVITY * max(depth, 0.05));
   let white = ease(FROUDE_WHITE.x, FROUDE_WHITE.y, froude);
   let deep = ease(FLOOD_DEEP_M.x, FLOOD_DEEP_M.y, depth);
   let long = min(mix(STREAK_LONG.x, STREAK_LONG.y, fast) * (1.0 + PACE_LONG * log2(max(m.pace, 1.0))), LONG_MOST);
   let t = m.real * CARRY_GAIN;
-  let fine = grouped(level(SIZES_FINE.x, flow, dir, long, t, e, 111), level(SIZES_FINE.y, flow, dir, long, t, e, 113));
-  let mid = grouped(level(SIZES_MID.x, flow, dir, long, t, e, 115), level(SIZES_MID.y, flow, dir, long, t, e, 117));
-  let coarse = grouped(level(SIZES_COARSE.x, flow, dir, long, t, e, 119), level(SIZES_COARSE.y, flow, dir, long, t, e, 121));
+  let fine = grouped(level(SIZES_FINE.x, carry, dir, long, t, e, 111), level(SIZES_FINE.y, carry, dir, long, t, e, 113));
+  let mid = grouped(level(SIZES_MID.x, carry, dir, long, t, e, 115), level(SIZES_MID.y, carry, dir, long, t, e, 117));
+  let coarse = grouped(level(SIZES_COARSE.x, carry, dir, long, t, e, 119), level(SIZES_COARSE.y, carry, dir, long, t, e, 121));
   // The surface's slope: ripples where the current is fast and the water white, long swells where it is slack.
   var slope = SLOPE_AMP.x * fine.g + SLOPE_AMP.y * mid.g + SLOPE_AMP.z * coarse.g;
   slope *= (0.3 + 0.7 * fast) * (1.0 + 1.5 * white);
