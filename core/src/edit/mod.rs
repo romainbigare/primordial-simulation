@@ -7,6 +7,7 @@
 //! (`World::settle`), the ground they shaped worn first (`World::wear_edits`).
 
 mod brush;
+mod course;
 mod heat;
 mod basin;
 mod impact;

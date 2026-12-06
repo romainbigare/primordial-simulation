@@ -41,6 +41,20 @@ impl Cover {
     pub fn shown_lying(&self, chem: &Chemistry, ph: &crate::Physics, p: &Parts, of: f64) -> Shown {
         shown_of(chem, ph, p, self.lying.mol.iter().map(|m| (m, [of; NP])))
     }
+    /// The stems its plants stand on a cell's land of `land` m² with: of each size group of each slot that holds cover,
+    /// the frontal area of its stems a m² of the land and a m of their height (the group's plants times their stem's
+    /// width, `Sizes::stem`, over the land), 1/m, and their height, m (`Sizes::height`), their walls at their own
+    /// density: what a flow among them presses on (`edit::course`). None on no land.
+    pub fn stems(&self, chem: &Chemistry, ph: &crate::Physics, p: &Parts, land: f64) -> Vec<[f64; 2]> {
+        if land <= 0.0 {
+            return Vec::new();
+        }
+        let (mm, rho) = (p.mm(chem), chem.subs[p.sub[WALL]].density[0]);
+        self.held().flat_map(|x| {
+            let s = self.sizes(ph, &mm, x);
+            (0..s.held).map(move |g| [s.count[g] * s.stem(ph, rho, g) / land, s.height(ph, rho, g)])
+        }).collect()
+    }
     /// The height the plants of slot `x` stand at, m (`Cover::height`, its walls at their own density).
     pub fn stands_at(&self, chem: &Chemistry, ph: &crate::Physics, p: &Parts, x: usize) -> f64 {
         self.height(ph, &p.mm(chem), chem.subs[p.sub[WALL]].density[0], x)
