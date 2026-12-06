@@ -7,6 +7,7 @@
 //! side; what takes from it or presses on it does so through the contract (`contract`), whose cover side is `show`.
 
 mod around;
+mod broken;
 mod budget;
 mod build;
 mod canopy;
@@ -38,8 +39,8 @@ pub use patches::{Footprint, Patch, EVENT_LEAST, PATCHES};
 pub(crate) use patches::{hit, open_event, point, settle, Hit};
 pub use seed::{land, lodge, place, place_grown, set_plants, sown, Landed, Seed};
 pub(crate) use show::lose;
-pub use soak::{aired, breath, fill_now, footing, gains, moist, soak, strips_share, working, Footing, Soak};
-pub use stand::{height, loose_bins, plant_ground, stem, BINS};
+pub use soak::{aired, breath, fill_now, footing, gains, moist, soak, strips_moved, strips_share, working, Footing, Soak};
+pub use stand::{bears, height, loose_bins, plant_ground, stem, BINS};
 
 use crate::life::WET_TISSUE;
 use crate::chem::Chemistry;

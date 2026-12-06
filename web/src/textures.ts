@@ -31,7 +31,7 @@ const CROWN_LEAST_PX = 2.5;
 /** A draw of the marks: its rectangle of the target, px; the metres a pixel of the target and of the screen (which the
  * detail drawn is chosen by); the world's point at its corner, m; how many times as steep the map reads the tiles'
  * slope (land.ts `slopeRead`); and the live map's bindings (land.ts `lawBinds`) with fire's (fire.ts `planeBinds`). */
-export interface Marks { rect: number[]; mpp: number; seenMpp: number; at: [number, number]; slope: number; land: Draw['binds'] }
+export interface Marks { rect: number[]; mpp: number; seenMpp: number; at: [number, number]; slope: number; land: Draw['binds']; felling: boolean }
 
 /** The cover on the GPU: the kinds' table and the field, sent once a frame of the world. */
 export class CoverMarks {
@@ -64,6 +64,9 @@ export class CoverMarks {
 
   /** `alpha`: how strongly the cover covers the map. */
   constructor(private alpha: number) {}
+
+  /** The cover of the latest frame (none: no cover is drawn). */
+  get cover(): Kinds | null { return this.kinds; }
 
   /** Read the cover from `k`; none: no cover is drawn. */
   set(k: Kinds | null): void {
@@ -138,12 +141,14 @@ export class CoverMarks {
     const size = [m.rect[2] * m.mpp, m.rect[3] * m.mpp];
     // Each lattice's cell at the draw's corner, split into its whole number and its fraction in double precision, so
     // the GPU's single precision only counts the cells across the view.
+    // (Trunks lie felled where the core laid them, and where a flood's course breaks trees as it runs.)
+    const felled = k.felled || m.felling;
     let row = 0;
     const grids = LATTICES.map((a, l) => {
       const g = [m.at[0] / a, m.at[1] / a], frac = g.map(v => v - Math.floor(v));
       const rows = Math.min(Math.max(Math.ceil((STAND * k.tallest[l]) / a) - REACH[l], 0), ROWS_MOST);
       // The cells about the view's: from `MARK_MARGIN` before its first to the rows a plant stands in past its last.
-      const span = (c: number, n: number) => (shown[l] > 0 ? Math.floor(frac[c] + size[c] / a) + 1 + 2 * markMargin(l, k.felled) + MARK_SPARE + n : 0);
+      const span = (c: number, n: number) => (shown[l] > 0 ? Math.floor(frac[c] + size[c] / a) + 1 + 2 * markMargin(l, felled) + MARK_SPARE + n : 0);
       const cells = { cols: span(0, 0), rows: span(1, rows), row };
       row += cells.rows;
       return { a, base: g.map(Math.floor), frac, rows, cells };
@@ -157,7 +162,7 @@ export class CoverMarks {
     }
     const u = new Uniforms(COVER_VEC4S).vec4(...m.at, m.mpp).vec4(m.seenMpp, m.slope).vec4(...k.walls, k.planes.kinds).vec4(...grids.map(g => g.cells.row));
     grids.forEach(g => u.vec4(...g.frac, g.a, g.rows));
-    grids.forEach((_, l) => u.vec4(REACH[l], markMargin(l, k.felled), l === STANDS && k.felled ? BOX_STEPS_FELLED : BOX_STEPS));
+    grids.forEach((_, l) => u.vec4(REACH[l], markMargin(l, felled), l === STANDS && felled ? BOX_STEPS_FELLED : BOX_STEPS));
     grids.forEach(g => u.ivec4(...g.base));
     const binds: Draw['binds'] = { ...m.land, ...this.fieldBinds(gpu, m.seenMpp), 1: u.buffer, 4: this.tableTex!, 20: detail, 21: 'tile' };
     const key = [inputs, this.version, new Uint32Array(u.buffer).join(), shown.join(), m.rect.join()].join('|');

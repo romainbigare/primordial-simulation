@@ -1,4 +1,4 @@
-import { World, decode, YEAR_MONTHS, gunzip, parse, fmt, fmtYear, unitText, fetchBytes } from './data';
+import { World, YEAR_MONTHS, gunzip, parse, fmt, fmtYear, unitText, fetchBytes } from './data';
 import { Speed } from './speed';
 import { CLASSES, GROUND_LAYERS, mapFields, rampFor, rampCss, wetOf } from './earth';
 import { MapView, RING_AS_VIEW_SCALE, View } from './map';
@@ -6,6 +6,8 @@ import type { HeldGpu } from './gpu';
 import { MapLook } from './field-window';
 import { Charts } from './charts';
 import { Live, Stats } from './live';
+import { FloodCourse } from './flood-course';
+import { FloodLive } from './flood-live';
 import { GroundTiles, GroundOf } from './ground';
 import { Land } from './land';
 import { CoverSlots, THINGS_PX } from './slots';
@@ -44,6 +46,8 @@ const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getEleme
 const GRAIN_LAYERS = ['coarse', 'fine'];
 /** Time the view rests before the worker is asked for the things of the window in view, ms. */
 const ASK_MS = 150;
+/** The time the frame a flood's course was laid in comes in over the last, ms: a few real seconds, as a month's fade. */
+const LAID_FADE_MS = 3000;
 /** The steps of the loading screen (boot.ts): their words and their shares of its bar. */
 const BOOT_STEPS: Record<string, BootStep> = {
   file: { label: 'Download the world', weight: 15 }, core: { label: 'Download the core', weight: 15 },
@@ -126,17 +130,20 @@ const creatures = new Creatures();
 /** The herds marked over the map by hand (badges, rings, trails). */
 const herdMarks = new HerdMarks();
 const flames = new Flames(fire);
+/** A flood's course in the core (waves that come ashore, a storm) and the water it draws on the live layer. */
+const course = new FloodCourse(() => live?.course ?? null, () => map.wake());
+const floodLive = new FloodLive(course, () => vegetation.cover());
 /** The bodies of the takers that god mode killed. */
 const bodies = new Bodies(creatures, fire);
 map.layer = vegetation;
-map.live.layers = [creatures, bodies, flames];
+map.live.layers = [floodLive, creatures, bodies, flames];
 /** God mode: the tools that edit the live world (live world only), shown while the god button is pressed. */
 const front = new FireFront(fire);
 const god = new God({
   holdBox: $('god-hold'), panel: $('god-panel'), redraw: () => map.redraw(), squareM: () => world?.meta.cell_m ?? 1,
   picked: () => { if (playing) togglePlay(); }, close: () => setGod(false), burnt: (b, strike, lit, hot) => front.burnt(b, strike, lit, hot),
   slain: (records, stroke) => bodies.slain(records, stroke), struck: (at, craterM) => bodies.struck(at, craterM), undid: stroke => bodies.undo(stroke),
-  aim: () => (PHONE.matches && world ? map.sightAt() : null),
+  aim: () => (PHONE.matches && world ? map.sightAt() : null), course,
   ground: () => [live?.version ?? 0, land?.told ?? 0], burning: () => fire.playing(),
   stroked: (began, at, tool, radiusM) => debug.event(began ? 'stroke-start' : 'stroke-end', { sq: at.map(v => Math.round(v * 100) / 100), tool, radius_m: radiusM }),
   landAt: at => { const m = seaMask(); return m !== null && at[0] >= 0 && at[1] >= 0 && at[0] < m.w && at[1] < m.h && !m.sea[Math.floor(at[1]) * m.w + Math.floor(at[0])]; },
@@ -158,7 +165,7 @@ let seaOf: { world: World; mask: SeaMask } | null = null;
 const seaMask = (): SeaMask | null => {
   if (!world) return null;
   if (seaOf?.world !== world) {
-    const wide = wetOf(world, frame).sea, z = decode(world, frame, 'z'), depth = decode(world, frame, 'depth'), W = world.meta.w, H = world.meta.h;
+    const wide = wetOf(world, frame).sea, W = world.meta.w, H = world.meta.h;
     // (The sea is the wide water: a river or an estuary one or two squares across, wet and joined to the sea, is not.)
     const sea = Uint8Array.from(wide, (s, i) => {
       if (!s) return 0;
@@ -169,11 +176,7 @@ const seaMask = (): SeaMask | null => {
       }
       return n >= SEA_NEIGHBOURS ? 1 : 0;
     });
-    // (The sea's level: the mean surface of its squares; the land's rise is its height over it.)
-    let level = 0, n = 0;
-    sea.forEach((s, i) => { if (s) { level += z[i] + depth[i]; n++; } });
-    level = n ? level / n : 0;
-    seaOf = { world, mask: { sea, rise: Float32Array.from(z, (up: number) => up - level), level, w: world.meta.w, h: world.meta.h } };
+    seaOf = { world, mask: { sea, w: world.meta.w, h: world.meta.h } };
   }
   return seaOf.mask;
 };
@@ -264,7 +267,7 @@ async function load(buf: ArrayBuffer): Promise<void> {
   } catch (e) { return fail(String(e instanceof Error ? e.message : e)); }
   boot.at('read', 1);
   live?.stop(); live = null;
-  land = vegetation.land = creatures.land = flames.land = null; map.setLand(null);
+  land = vegetation.land = creatures.land = flames.land = floodLive.land = null; map.setLand(null);
   world = next;
   setMode(false);
   setup(world);
@@ -414,7 +417,8 @@ function loop(now: number): void {
       setFrame(frame + n);
     }
   }
-  if (fire.step(now)) map.invalidate();
+  const burning = fire.step(now), felled = floodLive.fell(now), marked = floodLive.mark(now);
+  if (burning || felled || marked) map.invalidate();
   requestAnimationFrame(loop);
 }
 function togglePlay(): void {
@@ -518,20 +522,23 @@ async function startLive(from: ArrayBuffer | null): Promise<void> {
   world = null; savesAsked = [];
   const l = live = new Live($('worker-src').textContent ?? '', wasm, {
     ready: () => (from ? openSaved(from) : newWorld()),
-    world: w => { world = w; bodies.clear(); land = vegetation.land = creatures.land = flames.land = landOf(w); map.setLand(land); thingsKey = ''; slots.set(null); god.reset(); god.forgetUndo(); setup(w); land?.tiles.view(map.view()); showStats(l.stats); debug.newWorld(); },
+    world: w => { world = w; bodies.clear(); land = vegetation.land = creatures.land = flames.land = floodLive.land = landOf(w); course.forget(); map.setLand(land); thingsKey = ''; slots.set(null); god.reset(); god.forgetUndo(); setup(w); land?.tiles.view(map.view()); showStats(l.stats); debug.newWorld(); },
     things: data => { if (live === l && world) slots.set(data); },
     frame: (stats, changed, edited) => {
       if (live !== l) return;
       // A playing world's frame blends in over the last in the time to the next (one month at the speed asked), after the
-      // blend under way is done (between.ts); an edit's frame is shown at once.
+      // blend under way is done (between.ts); an edit's frame is shown at once, but that of a flood's course laid comes in
+      // over `LAID_FADE_MS` as a month's does (the plants its sheet drowned die in; its water, on the live layer, does not
+      // fade).
       const apply = () => {
         if (live !== l || !world) return;
         if (changed && !edited) fire.still();
         debug.worldFrame(changed && !edited);
-        if (changed) between.arrive(worldSeconds(world, 0), 1000 / speed.value, !edited && !growing && !document.hidden);
+        if (changed && edited && course.laid()) between.fadeIn(worldSeconds(world, 0), LAID_FADE_MS);
+        else if (changed) between.arrive(worldSeconds(world, 0), 1000 / speed.value, !edited && !growing && !document.hidden);
         if (changed) setFrame(0);
         if (changed && growing) growFrame(world);
-        if (edited) map.showNow();
+        if (edited) { map.showNow(); course.shown(); }
         front.frame(world);
         groundBusy();
         showStats(stats);

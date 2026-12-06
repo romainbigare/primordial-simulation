@@ -1,6 +1,8 @@
 // What god mode (god.ts) and the live world (live.ts) say to each other, and what a tool of god mode is
 // (god-tools.ts): the core's answers about a place, a brush and a stroke's settling; the worker's side of the tools; a
-// tool, its setting, and the classes and categories that hold the tools; and what the page gives god mode.
+// tool, its setting, and the classes and categories that hold the tools; what the page gives god mode; and where along
+// a stroke's path a tool paints.
+import type { FloodCourse } from './flood-course';
 import type { IconName } from './icons';
 import type { RunUp } from './god-wave';
 
@@ -134,6 +136,8 @@ export interface GodPage {
   holdBox: HTMLElement; panel: HTMLElement;
   redraw(): void; picked(): void; close(): void; squareM(): number; burnt(squares: number[], strike: [number, number], lit: [number, number][], hot?: number): void;
   aim(): [number, number] | null;
+  /** The core's course of the flood the waves and the storm bring (flood-course.ts). */
+  course: FloodCourse;
   /** The version of the live world's samples, and the version the ground in view is made of (`Land::told`). */
   ground(): [number, number];
   /** Whether a burn of a stroke is about to play on the map or plays now (fire.ts `playing`). */
@@ -147,4 +151,20 @@ export interface GodPage {
   undid(stroke: number): void;
   /** A stroke began (`began`) or ended at `at` (squares), with its tool and the brush's radius, m (the debug log). */
   stroked(began: boolean, at: [number, number], tool: string, radiusM: number): void;
+}
+
+/** The places of a paint of `amount` along a brush's path through `points` (squares) since its last paint: evenly along
+ * it, as few as keep them no more than `apart` squares apart (one, at the path's end, where it did not move), each with
+ * its share of the amount. */
+export function along(points: [number, number][], apart: number, amount: number): [number, number, number][] {
+  const legs = points.slice(1).map((p, i) => Math.hypot(p[0] - points[i][0], p[1] - points[i][1]));
+  const length = legs.reduce((a, b) => a + b, 0), n = Math.max(1, Math.ceil(length / apart));
+  const out: [number, number, number][] = [];
+  for (let s = 1, leg = 0, walked = 0; s <= n; s++) {
+    const want = (length * s) / n;
+    while (leg < legs.length - 1 && walked + legs[leg] < want) walked += legs[leg++];
+    const f = legs[leg] > 0 ? Math.min((want - walked) / legs[leg], 1) : 1, [a, b] = [points[leg], points[leg + 1]];
+    out.push([a[0] + f * (b[0] - a[0]), a[1] + f * (b[1] - a[1]), amount / n]);
+  }
+  return out;
 }

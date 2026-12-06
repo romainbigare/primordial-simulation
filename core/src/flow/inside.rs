@@ -3,7 +3,7 @@
 
 use super::{basin::movable, curve::with_fill, drain::liquid_heat_at, land::layers, potential::{scratch_of, stated}, range, Scratch};
 use crate::inside::Means;
-use crate::space::{network::NONE, terrain::SAMPLE_DEPTH};
+use crate::space::{network::NONE, samples::Samples};
 use crate::store::Class;
 use crate::World;
 
@@ -132,49 +132,55 @@ pub fn shores(w: &World, cells: &[usize]) -> Option<Vec<(f64, Vec<f64>)>> {
 }
 
 /// A channel a flood's sheet swells under this, m³/s, is left out (`flood_channels`): a rill, not a channel's swell.
-pub(crate) const FLOOD_LEAST_M3S: f64 = 1.0;
+pub const FLOOD_LEAST_M3S: f64 = 1.0;
 
-/// What a deluge's storm (`Counters::storm`, its peak Q₀ through a sample) still carries through it now, m³/s: the
-/// flash flood recedes as Q₀ exp(−t / T), t the time since the storm and T `Config::edit_storm_days`, the time its
-/// runoff passes a sample in. None where no storm was.
-pub fn storm_now(w: &World, peak: f32) -> f64 {
-    let t = w.time.saturating_sub(w.counts.storm_at) as f64;
-    peak as f64 * (-t / (w.cfg.edit_storm_days * crate::units::DAY)).exp()
-}
-
-/// The channels a flood swells, by the samples' order: each the terrain's sample and the channel through it
-/// (`Physics::channel`) of what runs there over the year (`World::discharge`) and of the flood's flow through it. That
-/// is the larger of the sheet that drains through it (`State::sheet`), at its volume over `Config::edit_sheet_days` (a
-/// store that drains as exp(−t / τ) runs out at its volume over τ at first), and what a deluge's storm still carries
-/// there (`storm_now`): right after a storm the channels run at its peak and burst their banks, and they fall back to
-/// the sheet's drain over the following days. Each cell's sheet runs from its samples, by their area, down the samples'
-/// ways to the open low ground. None where the flood carries under `FLOOD_LEAST_M3S` through a sample, or before Flow
-/// built its state.
-pub fn flood_channels(w: &World) -> Vec<(u32, super::Channel)> {
-    let sheet = &w.scratch.state.sheet;
-    if (sheet.is_empty() && w.counts.storm.is_empty()) || !stated(w) {
-        return Vec::new();
-    }
-    let s = w.terrain_samples();
+/// What the liquid a flood leaves standing on the land drains through each terrain sample of `s`, m³/s, of the volumes
+/// `standing` (each a sample and its m³): each at its volume over `drain_s` s (a store that drains as exp(−t / τ) runs
+/// out at its volume over τ at first), summed down the samples' ways to the open low ground. The one rule of a flood's
+/// swollen channels, while its course runs (`Frame::channel`) and once it is laid (`flood_channels`).
+pub fn sheet_runs(s: &Samples, standing: impl Iterator<Item = (usize, f64)>, drain_s: f64) -> Vec<f64> {
     let mut v = vec![0.0; s.h.len()];
-    for (i, l) in w.map.leaves().iter().enumerate().filter(|p| sheet.get(p.0).is_some_and(|&m3| m3 > 0.0)) {
-        let ks: Vec<usize> = if l.depth <= SAMPLE_DEPTH { l.split(SAMPLE_DEPTH).map(|f| s.index(&f)).collect() } else { vec![s.index(l)] };
-        let all: f64 = ks.iter().map(|&k| s.area(k)).sum();
-        ks.iter().for_each(|&k| v[k] += sheet[i] * s.area(k) / all.max(f64::MIN_POSITIVE));
-    }
+    standing.for_each(|(k, m3)| v[k] += m3);
     for &k in s.order.iter().rev() {
         let (k, to) = (k as usize, s.to[k as usize]);
         if to != NONE && s.h[k] > 0.0 {
             v[to as usize] += v[k];
         }
     }
-    let tau = w.cfg.edit_sheet_days * crate::units::DAY;
-    let mut runs: Vec<f64> = v.iter().map(|m3| m3 / tau).collect();
-    w.counts.storm.iter().for_each(|&(k, peak)| runs[k as usize] = runs[k as usize].max(storm_now(w, peak)));
+    v.into_iter().map(|m3| m3 / drain_s).collect()
+}
+
+/// What a stream a flood's course left running through a sample (`Counters::streams`, Q₀ as the course ended) still
+/// carries through it now, m³/s: the flash flood recedes as Q₀ exp(−t / T), t the time since the laying and T
+/// `Config::edit_storm_days`, the time a storm's runoff passes a sample in.
+pub fn streams_now(w: &World, ended: f32) -> f64 {
+    let t = w.time.saturating_sub(w.counts.streams_at) as f64;
+    ended as f64 * (-t / (w.cfg.edit_storm_days * crate::units::DAY)).exp()
+}
+
+/// The channels a flood swells, by the samples' order: each the terrain's sample and its channel (`swollen`) of the
+/// larger of the stream its course left running there (`streams_now`) and what the liquid the floods left standing on
+/// the land drains through it (`sheet_runs` over `Config::edit_sheet_days` of `Counters::flood`: each sample's depth
+/// over its area, falling by the share of the sheet each month's pass runs off). Right after the laying that is what
+/// the course's last frame drew (`Frame::channel`); the streams fall back over the following days. None where it
+/// carries under `FLOOD_LEAST_M3S`.
+pub fn flood_channels(w: &World) -> Vec<(u32, super::Channel)> {
+    if w.counts.flood.is_empty() && w.counts.streams.is_empty() {
+        return Vec::new();
+    }
+    let s = w.terrain_samples();
+    let mut runs = sheet_runs(&s, w.counts.flood.iter().map(|&(k, f)| (k as usize, f[0] as f64 * s.area(k as usize))), w.cfg.edit_sheet_days * crate::units::DAY);
+    drop(s);
+    w.counts.streams.iter().for_each(|&(k, q)| runs[k as usize] = runs[k as usize].max(streams_now(w, q)));
+    (0..runs.len()).filter(|&k| runs[k] >= FLOOD_LEAST_M3S).map(|k| (k as u32, swollen(w, k, runs[k]))).collect()
+}
+
+/// The channel through the terrain's sample `k` of `w` (`Physics::channel`) of what runs there over the year
+/// (`World::discharge`) and `flood` m³/s of a flood's flow besides.
+pub fn swollen(w: &World, k: usize, flood: f64) -> super::Channel {
+    let s = w.terrain_samples();
     let per = s.across as f64 / w.map.w as f64;
-    (0..runs.len()).filter(|&k| runs[k] >= FLOOD_LEAST_M3S).map(|k| {
-        let i = w.cell_under([((k % s.across) as f64 + 0.5) / per, ((k / s.across) as f64 + 0.5) / per]);
-        let per_m3 = w.liquid_in(i, w.stock(crate::store::Node::ground(i))).map_or(f64::INFINITY, |l| l.1);
-        (k as u32, w.cfg.phys.channel(w.discharge.get(k).map_or(0.0, |&q| q as f64) / per_m3 + runs[k]))
-    }).collect()
+    let i = w.cell_under([((k % s.across) as f64 + 0.5) / per, ((k / s.across) as f64 + 0.5) / per]);
+    let per_m3 = w.liquid_in(i, w.stock(crate::store::Node::ground(i))).map_or(f64::INFINITY, |l| l.1);
+    w.cfg.phys.channel(w.discharge.get(k).map_or(0.0, |&q| q as f64) / per_m3 + flood)
 }

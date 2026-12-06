@@ -5,7 +5,7 @@
 
 use pcore::cover::{self, dec, Cover, Parts, FROST, FUEL, GROUPS, LEAF, LIGHT, MOIST, NP, SEED, STORE, WALLS};
 use crate::layers::per_land;
-use pcore::{Physics, World};
+use pcore::{edit, Physics, World};
 
 /// Numbers a kind holds in a square's row (`row`): `KIND_HEAD`, then `GROUP_ROW` for each of its groups of plants, then
 /// `KIND_TAIL`.
@@ -13,7 +13,7 @@ pub const KIND_ROW: usize = KIND_HEAD + GROUPS * GROUP_ROW + KIND_TAIL;
 /// The numbers of a kind's row before its groups.
 const KIND_HEAD: usize = 22;
 /// The numbers of a group of plants in a kind's row.
-const GROUP_ROW: usize = 4;
+const GROUP_ROW: usize = 5;
 /// The numbers of a kind's row after its groups: where it stands under the liquid, and how dense on its land's
 /// saturated strips and on its drier rest (`dense`).
 const KIND_TAIL: usize = 4;
@@ -57,7 +57,7 @@ pub fn plants(ph: &Physics, (kg, leaf, per_m2): (f64, f64, f64), rooted: f64, wa
 }
 
 /// How dense a slot's plants stand on its land's saturated strips and on its drier rest, over their mean on its land,
-/// [strips, rest]: of its plants on its land the share `strip` stand on the strips (`Cover::strip`), which are the share
+/// [strips, rest]: of its plants on its land the share `strip` stand on the strips (`Cover::strip`, moved to that share), which are the share
 /// `saturated` of the land (`WetGround::share`, as the month's start found it). The law knows no other place in a land:
 /// these are its split, and their mean over the land is 1.
 fn dense(strip: f64, saturated: f64) -> [f64; 2] {
@@ -73,13 +73,16 @@ fn dense(strip: f64, saturated: f64) -> [f64; 2] {
 /// What a slot's row reads of its cell `i`: the height of its liquid's level over its lowest ground, m
 /// (`flow::levels`), what its cover's slots ran at in its last month (`Counters::ran_month`; none before its first),
 /// the share of its land saturated (`WetGround::share`; none where the month's start found no wet ground), the density
-/// of its walls, kg/m³, and its area, m².
+/// of its walls, kg/m³, its area, m², the stress its walls' solid breaks at, Pa, and the density of the world's liquid,
+/// kg/m³, that a flood runs in.
 struct Ground<'a> {
     level: f64,
     ran: Option<&'a [cover::Ran; cover::SLOTS]>,
     saturated: f64,
     rho: f64,
     area: f64,
+    rupture: f64,
+    liquid: f64,
 }
 
 /// The numbers a viewer draws slot `x` of cover `c` of world `w` from, `KIND_ROW` of them, on the ground of its cell `g`
@@ -100,7 +103,9 @@ struct Ground<'a> {
 /// one starting kind apart from month to month; and the patch of its cell's cover it stands in (`Cover::patch`), whose
 /// ground a viewer draws it on (`inside::patch_ground`). Then of each of its
 /// groups, the large plants first (empty groups last, all 0): how many a m², and a plant's height, stem's width and
-/// crown's width, m (`plants` of that group). Then where it stands: how deep under its cell's level its line lies, m
+/// crown's width, m (`plants` of that group), and the most of min(h, H)² u² its stems bear in the world's liquid, m⁴/s²
+/// (`edit::bound`: a flood whose `edit::reach` passes it breaks them, `World::press`; infinite for plants no taller than
+/// `Physics::surface_m`, which bend under the flow). Then where it stands: how deep under its cell's level its line lies, m
 /// (`Cover::line`: it stands on the ground above it, on land and under the liquid as deep as that; plants do not move,
 /// so as the level rises by a metre this deepens by a metre, and a viewer draws them on the same ground; 0 before its
 /// line is found), and the share of its ground that lies under the liquid in its last month (`cover::Ran`). Then how
@@ -141,33 +146,46 @@ fn row(w: &World, c: &Cover, mm: &[f64; NP], x: usize, g: &Ground) -> [f64; KIND
         x as f64,
         c.patch[x] as f64,
     ]);
+    // (A flood breaks a stem of a group taller than `surface_m` where its reach passes the group's bound; a lower one
+    // bends under the flow and stands again, `cover::broken`: no flow breaks it.)
+    let bound = |k: usize| match s.height(ph, g.rho, k) > ph.surface_m {
+        true => edit::bound(ph, g.rupture, g.liquid, s.stem(ph, g.rho, k), s.mass[k] * s.walls[k]),
+        false => f64::INFINITY,
+    };
     for (k, at) in (0..s.held).rev().zip((KIND_HEAD..KIND_ROW).step_by(GROUP_ROW)) {
         let q = group(k);
-        out[at..at + GROUP_ROW].copy_from_slice(&[q.per_m2, q.height, q.stem, q.width]);
+        out[at..at + GROUP_ROW].copy_from_slice(&[q.per_m2, q.height, q.stem, q.width, bound(k)]);
     }
     let deep = if c.line[x] >= 0.0 { g.level - c.line[x] as f64 } else { 0.0 };
-    let [strips, rest] = dense(c.strip[x] as f64, g.saturated);
+    // (Its plants keep their ground as the share saturated moves under them since its last month, `Cover::wet`: an edit
+    // that wets the land finds it anew, `cover::strips_moved`. The share is held as the cover holds it, so a month that
+    // found the same moves none.)
+    let strip = cover::strips_moved(c.strip[x] as f64, c.wet as f64, g.saturated as f32 as f64);
+    let [strips, rest] = dense(strip, g.saturated);
     out[KIND_ROW - KIND_TAIL..].copy_from_slice(&[deep, ran.wet as f64, strips, rest]);
     out
 }
 
-/// Numbers of the places of a cell's patches (`places`): four for each patch past the first.
-pub const PLACE_ROW: usize = 4 * (cover::PATCHES - 1);
-/// The level a patch's place gives where it does not lie on its cell's lowest ground (`places`), m: under all ground.
+/// The numbers of the place of a patch (`places`): its point, x and y, its reach, and its level.
+const PLACE: usize = 4;
+/// Numbers of the places of a cell's patches (`places`): `PLACE` for each patch past the first.
+pub const PLACE_ROW: usize = PLACE * (cover::PATCHES - 1);
+/// The level of a patch no flood made (`places`), m: under all ground, so it holds none by its level.
 pub const NOT_LOW_M: f64 = -1e4;
 
 /// Where the patches of the cover of cell `i` of `w` past the first lie (`inside::patch_ground`), in squares from the
 /// map's north-west corner, the ground the edit that made each touched (`Patch::foot`): of each its point, x and y (the
-/// centre of its edit's brush, which may lie outside the cell; else its sample's), its reach (all 0 for a patch not in
-/// use), and the level its ground lies under, m, where it is its cell's lowest ground (a flood's, `Footprint::Low`;
-/// else `NOT_LOW_M`; its point and reach are then a circle about its samples). A viewer draws a point of the cell in
-/// the first of them that holds it, by its level where it has one (the point's ground under it), else by its reach;
-/// else in the first patch: the ground the samples give, its edge drawn smooth between them.
+/// point of the ground its edit touched, which may lie outside the cell; else its sample's), its reach (all 0 for a
+/// patch not in use), and of a flood's the height its ground lies under, m (`PatchGround::level`; `NOT_LOW_M` for the
+/// others). A viewer draws a point of the cell in the first of them whose reach holds it and, of a flood's, whose
+/// ground lies under that height, else in the first patch: the ground the samples give, its edge drawn smooth between
+/// them.
 pub fn places(w: &World, i: usize) -> [f64; PLACE_ROW] {
     let g = pcore::inside::patch_ground(w, i);
     let mut out = [0.0; PLACE_ROW];
     for (k, &([x, y], reach)) in g.reach.iter().enumerate().skip(1).filter(|(_, p)| p.1 > 0.0) {
-        out[4 * (k - 1)..4 * k].copy_from_slice(&[g.bounds[0] + x / w.map.side, g.bounds[1] + y / w.map.side, reach / w.map.side, g.level[k].unwrap_or(NOT_LOW_M)]);
+        let level = g.level[k].unwrap_or(NOT_LOW_M);
+        out[PLACE * (k - 1)..PLACE * k].copy_from_slice(&[g.bounds[0] + x / w.map.side, g.bounds[1] + y / w.map.side, reach / w.map.side, level]);
     }
     out
 }
@@ -213,7 +231,7 @@ pub fn rows(w: &World, i: usize, level: f64, kinds: usize) -> Vec<f64> {
     let Some(p) = Parts::of(&w.chem) else { return out };
     let (mm, c) = (p.mm(&w.chem), w.life.cover(i));
     let saturated = w.life.wet.get(i).copied().flatten().map_or(0.0, |g| g.share);
-    let g = Ground { level, ran: w.counts.ran_month.get(i).map(|r| &r.slots), saturated, rho: w.chem.subs[p.sub[cover::WALL]].density[0], area: w.mesh.cells().area()[i] };
+    let g = Ground { level, ran: w.counts.ran_month.get(i).map(|r| &r.slots), saturated, rho: w.chem.subs[p.sub[cover::WALL]].density[0], area: w.mesh.cells().area()[i], rupture: w.chem.subs[p.sub[cover::WALL]].rupture, liquid: w.chem.subs[p.liquid].density[1] };
     let mut slots: Vec<usize> = standing(c).collect();
     slots.sort_by(|&a, &b| c.built(&mm, b).total_cmp(&c.built(&mm, a)));
     for (k, &x) in slots.iter().enumerate() {
@@ -271,5 +289,29 @@ mod tests {
         let r = rows(&w, i, 0.0, cover::SLOTS);
         let kg = (0..cover::SLOTS).map(|k| &r[k * KIND_ROW..(k + 1) * KIND_ROW]).find(|k| k[KIND_HEAD - 1] == 1.0).expect("a row in the clearing")[1];
         assert!((kg / built - 1.0).abs() < 1e-6, "{kg} kg/m2 drawn of {built} built");
+    }
+
+    /// The bound a group's row carries is the one the flood's force breaks its stems by (`World::press`): a flow over
+    /// all of a cell's land whose reach (`edit::reach`) stands just under the least bound of its rows breaks nothing,
+    /// and one just over it breaks stems.
+    #[test]
+    fn the_rows_bound_breaks_as_the_flood_does() {
+        const NEAR: f64 = 1e-9;
+        let mut w = worldgen::testkit::small_world();
+        let i = worldgen::testkit::mild_land(&w);
+        worldgen::testkit::cover(&mut w, i, 30.0);
+        let r = rows(&w, i, 0.0, w.cfg.variety);
+        let bounds = r.chunks(KIND_ROW).flat_map(|k| k[KIND_HEAD..KIND_ROW - KIND_TAIL].chunks(GROUP_ROW).filter(|g| g[0] > 0.0).map(|g| g[4]));
+        let least = bounds.fold(f64::INFINITY, f64::min);
+        assert!(least.is_finite() && least > 0.0, "no stems a flow breaks: {least}");
+        let [w0, n0, e0, s0] = w.map.bounds(i);
+        let land = pcore::contract::land(&w, i);
+        let rho = w.chem.subs[Parts::of(&w.chem).expect("chemistry 0 has cover").liquid].density[1];
+        let press = |reach: f64| {
+            let flow = edit::Flow { area: land, place: [(w0 + e0) / 2.0, (n0 + s0) / 2.0], push: reach, lean: [1.0, 0.0], rush: f64::MAX, level: 0.0 };
+            w.clone().press(i, &[flow], rho).is_some_and(|dead| dead.iter().any(|&(_, mol)| mol > 0.0))
+        };
+        assert!(!press(least * (1.0 - NEAR)), "a flow just under the least bound broke stems");
+        assert!(press(least * (1.0 + NEAR)), "a flow just over the least bound broke none");
     }
 }

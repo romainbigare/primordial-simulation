@@ -15,6 +15,7 @@ use tape::LAYERS;
 use worldgen::life::{Seeding, FIXERS};
 use worldgen::schedule::Schedule;
 
+mod course;
 mod edit;
 mod ground;
 mod shown;
@@ -48,8 +49,9 @@ const LOAD_SHOWS: f64 = 0.25;
 /// call copies nothing; the world as it was before the last stroke that changed it began, till the world steps on
 /// (`undo`), with the samples that stroke moved (`shown::Area`); of the version of the ground the page shows
 /// (`ground_shown`) and of each built since, oldest first (`since`, `Built`), what edits had shaped, from which
-/// `preview` tells the page what edits moved since: the last is the version the cells' table is of; and the samples the
-/// last paint moved and those beside them (`shown::preview` of a part).
+/// `preview` tells the page what edits moved since: the last is the version the cells' table is of; the samples the
+/// last paint moved and those beside them (`shown::preview` of a part); the count of the changes the shell made to the
+/// world (`Live::changing`), the forecast of a surge (`course::Forecast`) and a flood's course under way (`course`).
 struct Live {
     world: World,
     built: u32,
@@ -65,6 +67,9 @@ struct Live {
     before: Option<(World, shown::Area)>,
     since: Vec<Built>,
     painted: shown::Area,
+    edits: u64,
+    forecast: Option<course::Forecast>,
+    course: Option<pcore::edit::Course>,
 }
 
 /// A version of the world's samples (`Relief::version`): what edits had shaped of each of the terrain's samples when
@@ -94,7 +99,7 @@ impl Live {
     fn new(world: World, (plan, kept): (Schedule, tape::Kept)) -> Live {
         let cells = tape::Table::new(&world);
         let since = vec![Built::of(&world)];
-        Live { built: world.relief.version, world, plan, kept, cells, table: Vec::new(), sent: Vec::new(), stroke: None, strokes: 0, unframed: false, ready: None, before: None, since, painted: shown::Area::NONE }
+        Live { built: world.relief.version, world, plan, kept, cells, table: Vec::new(), sent: Vec::new(), stroke: None, strokes: 0, unframed: false, ready: None, before: None, since, painted: shown::Area::NONE, edits: 0, forecast: None, course: None }
     }
     /// Where the world built its samples anew (a build, a reshape, an undo): the cells' table found again, as the cells'
     /// ground and the shore moved (`tape::Table::update`), and what edits had shaped kept as the new version's.
@@ -271,6 +276,7 @@ pub extern "C" fn step_month() {
             l.settle();
         }
         (l.ready, l.before) = (None, None);
+        l.changing();
         if l.world.month() % l.world.cfg.months_per_year as u64 == 0 {
             l.plan.place(&mut l.world);
         }
@@ -322,8 +328,8 @@ pub extern "C" fn day() -> f64 {
 /// down, their depth), the numbers of the laws the shell applies inside a cell (`Physics`), the discharge per metre a
 /// pixel takes past which a channel shows as a line, m³/s per m (`tape::TYPICAL_RUNOFF` × `tape::SHOW_M`), that line's
 /// law (`tape::LINE_PX`, `LINE_GROW`, `LINE_MOST`), how many times the mean flow the flood that shapes a channel's
-/// bed passes (`tape::FLOOD`) with the power a channel's water widens by at one place (`tape::STATION_EXP`), and the
-/// volume of a mol of the key liquid, m³.
+/// bed passes (`tape::FLOOD`) with the power a channel's water widens by at one place (`tape::STATION_EXP`), what a
+/// flood's liquid carries, g/m³ (`flow::SHEET_LOAD_G`), and the volume of a mol of the key liquid, m³.
 #[no_mangle]
 pub extern "C" fn meta() -> *const u8 {
     let head = with(|l| {
@@ -342,7 +348,7 @@ pub extern "C" fn meta() -> *const u8 {
             "tiles": {"size": tape::TILE, "gutter": tape::GUTTER, "depths": [depths.start(), depths.end()], "step_most": tape::STEP_MOST, "along_wrap": tape::ALONG_WRAP_M, "row": tape::ROW, "kind_row": tape::KIND_ROW, "place_row": tape::PLACE_ROW, "dead_row": tape::DEAD_ROW, "walls": walls},
             "herds": {"cell_words": tape::CELL_WORDS, "slot_words": tape::SLOT_WORDS, "flow_words": tape::FLOW_WORDS, "kill_words": tape::KILL_WORDS, "slots": pcore::fauna::FS},
             "samples": {"across": s.across, "down": s.down, "depth": pcore::space::terrain::SAMPLE_DEPTH},
-            "laws": {"soil_m": ph.soil_m, "wet_depth": ph.wet_depth, "rooted_from": ph.rooted_from, "channel_width": ph.channel_width, "channel_width_exp": ph.channel_width_exp, "channel_depth": ph.channel_depth, "channel_depth_exp": ph.channel_depth_exp, "line": tape::TYPICAL_RUNOFF * tape::SHOW_M, "line_law": [tape::LINE_PX, tape::LINE_GROW, tape::LINE_MOST], "flood": tape::FLOOD, "station": tape::STATION_EXP, "liquid_m3": liquid_m3},
+            "laws": {"soil_m": ph.soil_m, "wet_depth": ph.wet_depth, "rooted_from": ph.rooted_from, "channel_width": ph.channel_width, "channel_width_exp": ph.channel_width_exp, "channel_depth": ph.channel_depth, "channel_depth_exp": ph.channel_depth_exp, "line": tape::TYPICAL_RUNOFF * tape::SHOW_M, "line_law": [tape::LINE_PX, tape::LINE_GROW, tape::LINE_MOST], "flood": tape::FLOOD, "station": tape::STATION_EXP, "film": pcore::edit::FLOODED_LEAST_M, "flood_load": pcore::flow::SHEET_LOAD_G, "liquid_m3": liquid_m3},
             "frames": [], "series": {}, "series_units": {}, "events": [], "months": [],
         })
     });
@@ -397,34 +403,51 @@ pub extern "C" fn plumes() -> *const u8 {
 }
 
 /// The flood the surges and deluges left on the land since their sheet last ran off, for the page to draw it
-/// (`Act::Surge`, `Act::Rain`: one flood path, `edit::flood`; little-endian, two lists, each after its length as a u32):
+/// (`Act::Surge`, `Act::Rain`: one flood path, `edit::flood`; little-endian, three lists, each after its length as a u32):
 /// 1. Each land sample a flood stood over (`Counters::flood`; never one under the open liquid or a pond: those are no
-///    flood), by the samples' order: the sample (u32), then how deep
-///    its liquid stands over the sample's channel bed, or over its ground where no channel runs (f32, m: the deepest it
-///    stood: after a surge, on the low ground by the shore tens of m, a few cm at the limit of its run-up; after a deluge,
-///    its swollen channels' rise over their banks on the valley floors and the hollows it filled; falling as the sheet drains
-///    month by month; the one source of where the flood's water stands, sample by sample), and the dead
-///    plants it carried there and laid, its debris line (f32, kg/m²: none but along the edge of the flood).
+///    flood), by the samples' order: the sample (u32), then how deep its liquid stands over the sample's ground (f32,
+///    m: as its course ended, the water its course left standing in the low ground and the hollows; falling as the sheet
+///    drains month by month; the one source of where the flood's water stands, sample by sample, and the depth of the
+///    course's last frame there), the deepest it stood there (f32, m: its mark, the ground it covered and left wet), and
+///    the dead plants it carried there and laid, its debris line (f32, kg/m²: none but along the edge of the flood).
 /// 2. Each terrain sample whose channel a flood swells (`flow::flood_channels`): the sample (u32), then that channel's
-///    width and depth (f32, m; `Physics::channel` of the year's discharge and the flood's: right after a deluge its
-///    storm's peak, falling back to the draining sheet's within days), wider and deeper than the channel the page
-///    draws from `discharge`. The mud its liquid carries is `discharge`'s load (g/m³).
+///    width and depth (f32, m; `Physics::channel` of the year's discharge and what the liquid the floods left standing
+///    drains through it, `flow::sheet_runs`: right after a flood what its course's last frame drew, `course_advance`),
+///    wider and deeper than the channel the page draws from `discharge`; its width no more than the page's tiles hold
+///    its line for (`swollen_bytes`, `tape::held_flow`). The mud its liquid carries is `discharge`'s load (g/m³).
+/// 3. Each sample of the open liquid a flood's backwash ran into since the last month's pass (`Counters::silt`), by the
+///    samples' order: the sample (u32), then the liquid it brought there (f32, m³): where the silt it carried out is.
 ///
-/// Both are empty where no sheet stands and no storm runs.
+/// All are empty where no sheet stands, no storm runs and no silt is out.
+/// Of each channel `swollen` of the terrain's samples of `w` (`flow::swollen`): its sample, then its width and depth as
+/// the page draws them, after their count.
+fn swollen_bytes(w: &World, swollen: &[(u32, pcore::flow::Channel)], b: &mut Vec<u8>) {
+    let s = w.terrain_samples();
+    let ph = &w.cfg.phys;
+    b.extend((swollen.len() as u32).to_le_bytes());
+    for &(k, c) in swollen {
+        // (No wider than the channel the page's tiles hold its line for: `tape::held_flow`.)
+        let width = c.width.min(ph.channel(tape::FLOOD * tape::held_flow(s.up[k as usize], ph.channel_width_exp)).width);
+        b.extend(k.to_le_bytes().into_iter().chain((width as f32).to_le_bytes()).chain((c.depth as f32).to_le_bytes()));
+    }
+}
+
 #[no_mangle]
 pub extern "C" fn flood() -> *const u8 {
     let bytes = with(|l| {
         let w = &l.world;
         let reached = &w.counts.flood;
         let swollen = pcore::flow::flood_channels(w);
-        let mut b = Vec::with_capacity(8 + 12 * (reached.len() + swollen.len()));
+        let silt = &w.counts.silt;
+        let mut b = Vec::with_capacity(12 + 16 * reached.len() + 12 * swollen.len() + 8 * silt.len());
         b.extend((reached.len() as u32).to_le_bytes());
-        for &(k, [deep, wrack]) in reached {
-            b.extend(k.to_le_bytes().into_iter().chain(deep.to_le_bytes()).chain(wrack.to_le_bytes()));
+        for &(k, [end, deepest, wrack]) in reached {
+            b.extend(k.to_le_bytes().into_iter().chain(end.to_le_bytes()).chain(deepest.to_le_bytes()).chain(wrack.to_le_bytes()));
         }
-        b.extend((swollen.len() as u32).to_le_bytes());
-        for (k, c) in swollen {
-            b.extend(k.to_le_bytes().into_iter().chain((c.width as f32).to_le_bytes()).chain((c.depth as f32).to_le_bytes()));
+        swollen_bytes(w, &swollen, &mut b);
+        b.extend((silt.len() as u32).to_le_bytes());
+        for &(k, m3) in silt {
+            b.extend(k.to_le_bytes().into_iter().chain(m3.to_le_bytes()));
         }
         b
     });

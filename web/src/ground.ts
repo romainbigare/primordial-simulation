@@ -527,13 +527,27 @@ export class GroundTiles {
   liquidAt(x: number, y: number): number | null { return this.groundAt(x, y)?.liquid ?? null; }
 
   /** The ground at the point (x, y), m from the map's north-west corner, as the land program reads it (lib/land.wgsl
-   * `tile_at`, `read_tile`): the finest tile kept that holds the point, its height and wetness index blended between the
-   * four texels about the point, and the depth of the liquid over it: the ponds' highest level over the height, times the
-   * share of the blend that lies in a pond. Null where no tile holds the point. The levels are the latest frame's: the GPU
-   * blends the two frames about the moment drawn. */
+   * `tile_at`, `read_tile`): of the finest tile kept that holds the point (`readsOf`, `groundOf`). Null where no tile
+   * holds the point. The levels are the latest frame's: the GPU blends the two frames about the moment drawn. */
   groundAt(x: number, y: number): GroundPoint | null {
-    const { cell_m, square_depth } = this.map, side = this.meta.size + 2 * this.meta.gutter, last = side - 1, k = this.readsOf(x, y);
-    if (!k) return null;
+    const k = this.readsOf(x, y);
+    return k ? this.groundOf(k, x, y) : null;
+  }
+
+  /** The ground at the point (x, y), m from the map's north-west corner, of the coarsest tiles (kept always), as the GPU
+   * reads the ground a flood's level stands on (lib/rock.wgsl `coarse_height`); null before that tile came. A change of
+   * what it answers moves `liquidVersion`. */
+  coarseAt(x: number, y: number): GroundPoint | null {
+    const d = this.meta.depths[0], squares = this.squaresOf(d), cell_m = this.map.cell_m;
+    const k = this.kept.get(keyOf(d, Math.floor(x / (squares * cell_m)), Math.floor(y / (squares * cell_m))));
+    return k ? this.groundOf(k, x, y) : null;
+  }
+
+  /** Of the tile kept `k` at the point (x, y), m: its height and wetness index blended between the four texels about the
+   * point, and the depth of the liquid over it: the ponds' highest level over the height, times the share of the blend
+   * that lies in a pond. */
+  private groundOf(k: Kept, x: number, y: number): GroundPoint {
+    const { cell_m, square_depth } = this.map, side = this.meta.size + 2 * this.meta.gutter, last = side - 1;
     const texel = cell_m / 2 ** (k.depth - square_depth), qx = x / texel - (k.x * this.meta.size - this.meta.gutter) - 0.5, qy = y / texel - (k.y * this.meta.size - this.meta.gutter) - 0.5;
     const ix = Math.floor(qx), iy = Math.floor(qy), fx = qx - ix, fy = qy - iy;
     const ax = Math.min(Math.max(ix, 0), last), bx = Math.min(Math.max(ix + 1, 0), last), ay = Math.min(Math.max(iy, 0), last), by = Math.min(Math.max(iy + 1, 0), last);

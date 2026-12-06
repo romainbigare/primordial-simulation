@@ -49,8 +49,8 @@ const BARE_TREES: array<i32, 21> = array<i32, 21>(0, 1, 2, 4, 6, 7, 8, 10, 11, 1
 // A dead tree: its kind (-1: none) and sprite (of snags.png, or the tree whose bare twin it is), its height and width,
 // m, its lean, radians, whether it is mirrored (-1) or not (1), its tint, and how charred it is (0..1, a whole tree's).
 // A felled tree (`KIND_FELLED`) lies along `fell`, the unit vector (east, south) from its foot to its top: its length is `h`,
-// its girth `w`.
-struct Snag { kind: i32, s: i32, h: f32, w: f32, lean: f32, mirror: f32, tint: vec3f, char: f32, fell: vec2f, id: vec2i }
+// its girth `w`, and it lies `off` m (east, south) from where it stood (a flood's current carries it, felled.wgsl `carried`).
+struct Snag { kind: i32, s: i32, h: f32, w: f32, lean: f32, mirror: f32, tint: vec3f, char: f32, fell: vec2f, id: vec2i, off: vec2f }
 
 // The dead tree of the cell `id` (fixed in the world), dead for `years`, of plants `tall` m tall, on a
 // lattice whose marks reach `side` m east, west and south of their foot and `north` m north: its kind by how far it
@@ -323,7 +323,7 @@ fn snag_cast(q: Snag, side: f32) -> Cast { return cast_of(q.h, q.w, tan(q.lean) 
 // cover) standing up from the same foot as the map's angled view draws it, turned by its lean about it.
 
 fn snag_seen(q: Snag, d: vec2f, e: f32, side: f32) -> SnagSeen {
-  if (q.kind == KIND_FELLED) { return felled_seen(q, d, e); }
+  if (q.kind == KIND_FELLED) { return felled_seen(q, d - q.off, e); }
   let w = q.w;
   var out = SnagSeen(0.0, vec4f(0.0));
   let c = snag_cast(q, side);

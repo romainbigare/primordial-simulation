@@ -145,6 +145,29 @@ export function putField(field: Float32Array, i: number, layer: (l: number, i: n
   field[layer(FIELD.flowers, i) + 3] = bloom * cover;
 }
 
+/** The share of the ground lattice `l`'s crowns close with their leaves in `field` at square `i` (`layer` the place of a
+ * layer's texel): the ground they cover, as far as their leaves close it (`FIELD.leafy`). */
+export function closedBy(field: Float32Array, i: number, layer: (l: number, i: number) => number, l: number): number {
+  return Math.min(field[layer(l, i) + 3], 1) * field[layer(FIELD.leafy, i) + l];
+}
+
+/** The trees' canopy (the lattice of stands) at point (`x`, `y`), squares, of the field `data` of `w` x `h` squares (its
+ * first patch's layers, a frame's latest), blended between the squares' centres as the GPU blends the field: the share
+ * of the ground their crowns close (`closedBy`), and their mean height and their marks' mean width, m, weighed by it. */
+export function canopyAt(data: Float32Array, w: number, h: number, x: number, y: number): [number, number, number] {
+  const n = w * h, layer = (l: number, i: number) => 4 * (l * n + i);
+  const fx = Math.min(Math.max(x - 0.5, 0), w - 1), fy = Math.min(Math.max(y - 0.5, 0), h - 1);
+  const x0 = Math.floor(fx), y0 = Math.floor(fy), ax = fx - x0, ay = fy - y0;
+  let closed = 0, tall = 0, wide = 0;
+  for (const [dx, dy, wt] of [[0, 0, (1 - ax) * (1 - ay)], [1, 0, ax * (1 - ay)], [0, 1, (1 - ax) * ay], [1, 1, ax * ay]]) {
+    const i = Math.min(y0 + dy, h - 1) * w + Math.min(x0 + dx, w - 1), c = wt * closedBy(data, i, layer, STANDS);
+    closed += c;
+    tall += c * data[layer(FIELD.tall, i) + STANDS];
+    wide += c * data[layer(FIELD.wide, i) + STANDS];
+  }
+  return closed > 0 ? [closed, tall / closed, wide / closed] : [0, 0, 0];
+}
+
 /** Into the far layer of `field` at square `i` (`FIELD.low`, `layer` its place): the sward, covering the share of the
  * ground its leaves close by the cover's light law, the lattices under the trees' over it, each darkening the ground
  * below by its shadows and over it covering the ground its leaves close (`FIELD.leafy`), as cover_field.wgsl lays
@@ -154,7 +177,7 @@ function lowOf(field: Float32Array, i: number, layer: (l: number, i: number) => 
   const dst = [0, 1, 2].map(q => (sward > 0 ? (field[s + q] / sward) * seen : 0));
   let a = seen;
   for (let l = 0; l < STANDS; l++) {
-    const at = layer(l, i), share = Math.min(field[at + 3], 1) * field[layer(FIELD.leafy, i) + l], shade = CROWN_SHADOW * field[layer(FIELD.shade, i) + l];
+    const at = layer(l, i), share = closedBy(field, i, layer, l), shade = CROWN_SHADOW * field[layer(FIELD.shade, i) + l];
     if (share <= 0) continue;
     // Its shadows (black) over what lies below, then its crowns.
     for (let q = 0; q < 3; q++) dst[q] = (field[at + q] / field[at + 3]) * share + dst[q] * (1 - shade) * (1 - share);

@@ -3,7 +3,7 @@
 // map's detail reads too, detail.ts) and the tsunami's foam and debris of web/textures/surge.png. The canvas and its GPU are made when the first wave is asked for; the canvas is
 // hidden, and nothing drawn, while none is under way.
 import { Gpu, HeldGpu, Texture, Uniforms, notMade, openGpu } from './gpu';
-import type { RunUp, WaveSpec } from './god-wave';
+import type { WaveSpec } from './god-wave';
 import type { GroundWindow } from './map';
 import { GROUND_TEXELS, GroundCopy, MOST_DPR, ORIGIN_M } from './brush-fire';
 
@@ -17,10 +17,7 @@ const WATER_STRIP = { stem: 'water', layers: 2 }, SURGE_STRIP = { stem: 'surge',
 /** Till a strip's file is read, its texels are this: no slope, foam at half its lace. */
 const NO_STRIP = 128;
 /** Which squares of the map are the sea's (a byte each, 1 the sea), `w` by `h` squares: the shore's place for the waves. */
-export interface SeaMask { sea: Uint8Array; rise: Float32Array; level: number; w: number; h: number }
-/** The ground's rise over the sea level (below it, a sea bed's: negative) is kept to this many m, as a signed square root
- * (wave.wgsl `ground_at`). */
-const RISE_MAX_M = 256;
+export interface SeaMask { sea: Uint8Array; w: number; h: number }
 /** The mask is drawn at this many texels a square. */
 const SHORE_TEXELS = 8;
 
@@ -56,10 +53,6 @@ export class BrushWave {
   private sea: Texture | null = null;
   private seaFrom: SeaMask | null = null;
   private ground = new GroundCopy();
-  /** The core's run-ups the waves stand at, as one texture over the samples they hold (`reachTexture`), and its place. */
-  private reach: Texture | null = null;
-  private reachFrom: RunUp[] = [];
-  private reachRect: [number, number, number, number] = [0, 0, 0, 0];
   private opened = false;
 
   /** `over`: the canvas the map is drawn under; the waves' canvas stands before it. */
@@ -79,16 +72,14 @@ export class BrushWave {
     cv.style.display = '';
     const mpp = squareM / (s * dpr), cornerX = (-ox / s) * squareM, cornerY = (-oy / s) * squareM;
     const origin = [Math.floor(cornerX / ORIGIN_M) * ORIGIN_M, Math.floor(cornerY / ORIGIN_M) * ORIGIN_M];
-    const sea = this.seaTexture(gpu, mask()), waves = spec.waves.slice(-WAVES_MOST), u = new Uniforms(7 + 2 * WAVES_MOST).vec4(origin[0], origin[1], mpp).vec4(cornerX - origin[0], cornerY - origin[1], waves.length);
+    const sea = this.seaTexture(gpu, mask()), waves = spec.waves.slice(-WAVES_MOST), u = new Uniforms(4 + 2 * WAVES_MOST).vec4(origin[0], origin[1], mpp).vec4(cornerX - origin[0], cornerY - origin[1], waves.length);
     for (let k = 0; k < WAVES_MOST; k++) { const w = waves[k]; u.vec4(...(w ? [w.at[0] - origin[0], w.at[1] - origin[1], ...w.from] : [])); }
     for (let k = 0; k < WAVES_MOST; k++) { const w = waves[k]; u.vec4(...(w ? [w.radiusM, w.startM, w.age, w.travel] : [])); }
     const m = this.seaFrom, fine = groundOf([cornerX, cornerY, W * mpp, H * mpp], GROUND_TEXELS), ground = this.ground.texture(gpu, fine);
-    const reach = this.reachTexture(gpu, [...new Set(waves.flatMap(w => w.reach))], squareM);
-    u.vec4(m ? 1 / (m.w * squareM) : 0, m ? 1 / (m.h * squareM) : 0, m ? 1 : 0, m ? m.level : 0).vec4(...waves.map(w => w.heightM)).vec4(...(fine ? fine.rect : [0, 0, 0, 0]));
-    u.vec4(...waves.map(w => w.inlandM)).vec4(this.reachRect[0] - origin[0], this.reachRect[1] - origin[1], this.reachRect[2], this.reachRect[3]);
+    u.vec4(m ? 1 / (m.w * squareM) : 0, m ? 1 / (m.h * squareM) : 0, m ? 1 : 0).vec4(...(fine ? fine.rect : [0, 0, 0, 0]));
     gpu.begin();
     const pass = gpu.pass(null, [0, 0, 0, 0]);
-    pass.draw('wave', { rect: [0, 0, W, H], binds: { 2: u.buffer, 3: water, 4: 'tile', 5: surge, 6: sea, 7: ground, 8: reach } }, true);
+    pass.draw('wave', { rect: [0, 0, W, H], binds: { 2: u.buffer, 3: water, 4: 'tile', 5: surge, 6: sea, 7: ground } }, true);
     pass.end();
     gpu.submit();
     return true;
@@ -102,47 +93,15 @@ export class BrushWave {
     const data = new Uint8Array(4 * w * h);
     if (mask) {
       // (As the map shades its relief: a quadratic B-spline through the squares, smooth across their edges, so no square
-      // shows in the shore or in how far the water climbs.)
-      const sea = splineUp(Float32Array.from(mask.sea), mask.w, mask.h, SHORE_TEXELS), rise = splineUp(mask.rise, mask.w, mask.h, SHORE_TEXELS);
-      for (let i = 0; i < w * h; i++) {
-        data[4 * i] = Math.round(255 * Math.min(Math.max(sea[i], 0), 1));
-        // (The rise as a signed square root, 0.5 at the sea's level.)
-        const r = Math.sqrt(Math.min(Math.abs(rise[i]) / RISE_MAX_M, 1)) * Math.sign(rise[i]);
-        data[4 * i + 1] = Math.round(255 * (0.5 + 0.5 * r));
-      }
+      // shows in the shore.)
+      const sea = splineUp(Float32Array.from(mask.sea), mask.w, mask.h, SHORE_TEXELS);
+      for (let i = 0; i < w * h; i++) data[4 * i] = Math.round(255 * Math.min(Math.max(sea[i], 0), 1));
     }
     if (this.sea) gpu.drop(this.sea);
     this.sea = gpu.texture('sea', w, h, 'rgba8unorm');
     gpu.write(this.sea, data);
     this.seaFrom = mask;
     return this.sea;
-  }
-
-  /** The texture of the core's run-ups `runs` (wave.wgsl `reach_tex`): over the box of the samples they hold, one
-   * texel a sample, the highest level a surge stands at there over 0 m (red, m) and 1 where one holds it (green); made
-   * again when the run-ups are others. Its place (`reachRect`): the west and north edges of its first texel, m from the
-   * map's corner, a sample's side, m, and 1 (0: none, a 1 x 1 texture). */
-  private reachTexture(gpu: HeldGpu, runs: RunUp[], squareM: number): Texture {
-    if (this.reach && runs.length === this.reachFrom.length && runs.every((r, i) => r === this.reachFrom[i])) return this.reach;
-    let [x0, y0, x1, y1] = [Infinity, Infinity, -Infinity, -Infinity];
-    for (const r of runs) for (const k of r.k) {
-      const x = k % r.across, y = Math.floor(k / r.across);
-      [x0, y0, x1, y1] = [Math.min(x0, x), Math.min(y0, y), Math.max(x1, x), Math.max(y1, y)];
-    }
-    const some = runs.length > 0 && x1 >= x0, w = some ? x1 - x0 + 1 : 1, h = some ? y1 - y0 + 1 : 1;
-    const data = new Float32Array(4 * w * h).fill(0);
-    for (const r of runs) for (let i = 0; i < r.k.length; i++) {
-      const t = (Math.floor(r.k[i] / r.across) - y0) * w + (r.k[i] % r.across) - x0;
-      data[4 * t] = data[4 * t + 1] > 0 ? Math.max(data[4 * t], r.level[i]) : r.level[i];
-      data[4 * t + 1] = 1;
-    }
-    const side = some ? squareM / runs[0].per : 0;
-    this.reachRect = some ? [x0 * side, y0 * side, side, 1] : [0, 0, 0, 0];
-    if (this.reach) gpu.drop(this.reach);
-    this.reach = gpu.texture('reach', w, h, 'rgba32float');
-    gpu.write(this.reach, data);
-    this.reachFrom = runs;
-    return this.reach;
   }
 
   /** No waves: the canvas hides. */

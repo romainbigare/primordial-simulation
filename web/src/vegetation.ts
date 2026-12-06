@@ -5,7 +5,7 @@
 // or a new frame shows them at once. A tape's map holds only totals per square and draws the cover in its ground's
 // colours (colour.wgsl).
 import { World } from './data';
-import { kindsOf } from './canopy';
+import { kindsOf, type Kinds } from './canopy';
 import { cooling } from './style';
 import { CoverMarks, Marks } from './textures';
 import { Draw, Gpu, Pass } from './gpu';
@@ -44,6 +44,9 @@ export class Vegetation implements GpuLayer {
     this.marks.set(kindsOf(m.w, m.h, rows, t.row, 1 + n * t.row, rows[rows.length - 1], t.kind_row, t.walls, falling));
   }
 
+  /** The cover of the frame shown (none: no cover is drawn). */
+  cover(): Kinds | null { return this.marks.cover; }
+
   /** The bindings the live map's ground draws the cover's field with (cover_field.wgsl), a square taking `s` css px and a
    * css px `seen` px of the screen. */
   under(gpu: Gpu, s: number, seen: number): Draw['binds'] {
@@ -67,7 +70,7 @@ export class Vegetation implements GpuLayer {
     const x1 = Math.min(Math.ceil(Math.min(ox + this.mapW * s, W) * d), c[0] + c[2]), y1 = Math.min(Math.ceil(Math.min(oy + this.mapH * s, H) * d), c[1] + c[3]);
     if (x1 <= x0 || y1 <= y0) return;
     const fire = this.fire.planeBinds(gpu, frameOf(ox * d, oy * d, mpp / d, mpp / seen), now);
-    this.drawn = { rect: [x0, y0, x1 - x0, y1 - y0], mpp: mpp / d, seenMpp: mpp / seen, at: [(x0 / d - ox) * mpp, (y0 / d - oy) * mpp], slope: this.land!.slopeRead(), land: { ...laws, ...fire } };
+    this.drawn = { rect: [x0, y0, x1 - x0, y1 - y0], mpp: mpp / d, seenMpp: mpp / seen, at: [(x0 / d - ox) * mpp, (y0 / d - oy) * mpp], slope: this.land!.slopeRead(), land: { ...laws, ...fire }, felling: this.land!.felling.on };
     // (While a tile fades in, the ground the marks stand on changes at each frame: they are decided anew.)
     const land = this.land!, fading = land.tiles.fading(performance.now()) ? performance.now() : 0;
     this.marks.prepare(gpu, this.drawn, waiting, [land.contents(), fading, this.fire.contents(now)].join('|'));

@@ -349,23 +349,6 @@ fn a_patch_holds_its_share_of_the_samples_nearest_its_point() {
     }
 }
 
-/// A flood's dead patch lies on its cell's lowest ground (`Footprint::Low`, `inside::patch_ground`): it holds its share
-/// of the samples, none higher than any it left, and its level lies between them.
-#[test]
-fn a_floods_patch_lies_on_the_lowest_ground() {
-    let (mut w, i) = grown(LIGHT_ROW, 0.1, 8);
-    assert!(w.drown(i, 0.3, Some(cover::Footprint::Low)).is_some());
-    let (g, s) = (pcore::inside::patch_ground(&w, i), w.terrain_samples());
-    let k = w.life.cover(i).patch_count() - 1;
-    let leaves: Vec<_> = w.map.leaves()[i].split(pcore::space::terrain::SAMPLE_DEPTH).collect();
-    let h = |p: usize| s.h[s.index(&leaves[p])];
-    let (mine, left): (Vec<usize>, Vec<usize>) = (0..g.of.len()).partition(|&p| g.of[p] as usize == k);
-    let (top, floor) = (mine.iter().map(|&p| h(p)).fold(f64::NEG_INFINITY, f64::max), left.iter().map(|&p| h(p)).fold(f64::INFINITY, f64::min));
-    let level = g.level[k].expect("a level");
-    assert!(top <= floor && top <= level && level <= floor, "its samples up to {top} m, those it left from {floor} m, its level {level} m");
-    assert!((mine.len() as f64 - 0.3 * g.of.len() as f64).abs() <= 1.0, "{} samples of {}", mine.len(), g.of.len());
-}
-
 /// How far below the coldest night of its ground's month before the frost gene of a stand's trees is set for the last
 /// month of a year, K, a die-off: the ground cools by about 3.4 K into that month and its coldest night, deeper as it
 /// cools, by about 4.9 K (seen), so their frost limit stands about 1.4 K above that night, within the spread of their

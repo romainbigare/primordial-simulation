@@ -1,4 +1,4 @@
-// uses: draw.wgsl water.wgsl flood.wgsl torrent.wgsl ground_window.wgsl
+// uses: draw.wgsl water.wgsl flood.wgsl sea_foam.wgsl ground_window.wgsl
 // Tsunami's waves over the map (web/src/brush-wave.ts, god-wave.ts), drawn on a canvas of their own over it while waves
 // are under way. Each wave is a wall of liquid that rolls in from the open low ground toward the brush, seen from
 // above: a long front, bowed forward in its middle and ragged, that casts a shadow and throws spray ahead of it. Behind
@@ -7,10 +7,11 @@
 // green-lit where the sun shines through the thin lip, and reflects the sky and the sun in its small waves. The crest
 // is breaking white water of real foam: bubbles lit by their own relief, thick and bright where they are packed,
 // translucent over the liquid where they thin, and left behind the break in long streaks that the churning drags out
-// and that fade into the liquid. Past the brush's centre the wave runs up the land, slows, turns to a sheet of turbid
-// liquid whose foam turns tan, flecked with debris, and drains away. The foam, the small waves and the debris are the
-// photographs of web/textures/water.png (ambientCG Foam001, CC0) and surge.png (ambientCG Foam003 and Poly Haven
-// wood_chip_path, CC0; SOURCES.md), the foam's lace laid at several sizes so it shows its texture from far and near.
+// and that fade into the liquid. The look stops where the wave comes ashore: it breaks, and subsides into the sea over
+// `RUN_S` and `DRAIN_S`; the water that runs up the land from there is the flood's, drawn from the core's course on the
+// live layer (shaders/flood.wgsl). The foam and the small waves are the photographs of web/textures/water.png (ambientCG
+// Foam001, CC0) and surge.png (ambientCG Foam003 and Poly Haven wood_chip_path, CC0; SOURCES.md), the foam's lace laid at
+// several sizes so it shows its texture from far and near.
 // Colours are the screen's shares, 0..1, premultiplied.
 
 struct Waves {
@@ -24,17 +25,9 @@ struct Waves {
   at: array<vec4f, 4>,
   run: array<vec4f, 4>,
   // The sea's mask over the world: 1 / the world's width and height, m, and whether there is one (0: none).
-  // (Its fourth number: the sea's level, m.)
   sea: vec4f,
-  // The height of each wave, m (0: not told).
-  high: vec4f,
   // The ground window over the view (web/src/map.ts `groundWindow`): its west, north, width and height, m (width 0: none).
   fine: vec4f,
-  // Of each wave, how far past where it breaks the core's run-up floods along its way, m (god-wave.ts `inland`).
-  inland: vec4f,
-  // The core's run-ups (`reach_tex`): the west and north edges of its first texel, m from the origin, a texel's side, m,
-  // and whether there is one (0: none).
-  reach: vec4f,
 }
 @group(0) @binding(2) var<uniform> waves: Waves;
 // The sea over the world (red: 1 where it is the sea's, a ramp across a shore), laid over the world's square.
@@ -42,11 +35,6 @@ struct Waves {
 // The ground's fine height (red, green), and the depth of the liquid standing on it (blue), over the window `waves.fine`
 // (shaders/shore.wgsl).
 @group(0) @binding(7) var fine_tex: texture_2d<f32>;
-// (Green: the ground's rise over the sea, its square root over `RISE_MAX_M` of the page's mask.)
-// The core's run-ups of the waves (web/src/god-wave.ts `RunUp`, wasm `run_up`): a texel a terrain sample, the level the
-// surge stands at there over 0 m (red, m), and 1 where a run-up holds the sample (green). The one rule of how far the
-// water runs up the land (handover.md 11.3): the wave's water stands at that level, and ends where it meets the ground.
-@group(0) @binding(8) var reach_tex: texture_2d<f32>;
 
 // Along the way the wave runs its foam is drawn `STREAK` times longer than across it at the front, `STREAK_BACK` more
 // far behind it (from `STREAK_FROM` radii to `STREAK_TO`): the churning drags it into streaks.
@@ -59,42 +47,16 @@ const STIR_RADII = 0.015; const STIR_SIZE = 0.12;
 const FLOW = 0.7;
 
 // A wave's front lies its start out when it is launched and comes in at one speed, reaching the brush's centre as it
-// breaks; then it runs up past it as far as the core's run-up floods (`Waves::inland`, and `RAGGED_RADII` more, so its
-// ragged front never stops short of the core's edge), slowing over `RUN_S` s, and drains away over `DRAIN_S` s.
+// breaks; then it stands there and subsides into the sea, over `RUN_S` and `DRAIN_S` s.
 const RUN_S = 0.9; const DRAIN_S = 2.6;
 // The face toward the shore takes this much less of the light, and steepens in the shallows; the foam's lines are bent
 // by `TRAIL_BEND` radii; the shadow ahead of the wave shortens to `FAR_SHADOW` of its length seen from far (`FAR_E`).
 const BACK_SLOPE = 0.2; const STEEPEN = 0.7; const FACE_SHADE = 0.55; const TRAIL_BEND = 0.22; const FAR_SHADOW = 0.3;
-// Over the land the front picks up mud at once: its foam turns tan, and the gaps in it brown, over the first `MUDDY_S` s.
-const MUDDY_S = 0.5;
-// Past where it breaks a wave runs inland as far as the core's run-up floods (`Waves::inland`), and its water stands at
-// the core's level (`reach_tex`): it is opaque where that is more than `DEEP_M` m over the ground, only its thin edge
-// lets the ground show. The water's edge is broken by `EDGE_RAGGED` m (of height) in
-// patches `EDGE_M` m across, the fingers it runs into the hollows, and by `EDGE_FAR_RAGGED` m in patches `EDGE_FAR_M` m across
-// (a meander that shows from far; both even about the core's edge). Its fringe of froth lies `EDGE_FRINGE_M.x` m (of height) ahead
-// of the water to `.y` m behind its edge, as bright and white as `EDGE_BORE_WHITE` of full where the front is still moving
-// (the bore); the ground it wetted ahead is dark over `WET_AHEAD_M` m of height, `WET_AHEAD` of full.
-const EDGE_FAR_M = vec3f(60.0, 240.0, 900.0); const EDGE_FAR_RAGGED = vec3f(0.15, 0.3, 0.6);
-const EDGE_M = vec3f(0.8, 3.5, 14.0); const EDGE_RAGGED = vec3f(0.06, 0.12, 0.25);
-const EDGE_FRINGE_M = vec2f(0.6, 2.5); const EDGE_BORE_WHITE = 0.8; const EDGE_BORE_RGB = vec3f(0.62, 0.6, 0.55);
-const WET_AHEAD_M = 2.5; const WET_AHEAD = 0.55;
-// The fringe's push varies along the edge over `PUSH_M` m; patches of foam `SCATTER_M` m across, `SCATTER` of full, lie
-// behind it from `SCATTER_FROM_M` to `SCATTER_TO_M` m (of height) from its edge.
-const PUSH_M = 60.0; const SCATTER_M = 28.0; const SCATTER = 0.55; const SCATTER_FROM_M = 2.0; const SCATTER_TO_M = 9.0;
-const DEEP_M = 0.5;
-// The ground a torrent wetted stays dark this long after it drained, s.
-const WET_S = 1.0;
-// The mist over the muddy front is this much as light: it is thrown up from mud.
-const MUDDY_MIST = 0.3;
 // A wave rises over its first `RISE_S` s; its front reaches `WIDTH_RADII` radii to each side of its way at the brush,
 // wider far out by `WIDTH_FAR` of its distance, fading out from `ENDS.x` of that to `.y`; its sides trail by
 // `BOW_RADII` radii; its front is ragged by `RAGGED_RADII` radii of noise `RAGGED_SIZE` radii across, and finer.
 const RISE_S = 0.5; const WIDTH_RADII = 2.6; const WIDTH_FAR = 0.35; const ENDS = vec2f(0.45, 1.0); const BOW_RADII = 0.9;
-// Over the land its front's fingers reach `FINGER_RADII` radii.
-// The place the ground is read at is moved by `EDGE_WARP_PX` pixels and `EDGE_WARP_M` m, over noise `EDGE_WARP_CELL_PX` pixels
-// across (and as many m).
-const EDGE_WARP_PX = 5.0; const EDGE_WARP_M = 2.0; const EDGE_WARP_CELL_PX = 12.0;
-const FINGER_RADII = 0.3; const RAGGED_RADII = 0.11; const RAGGED_SIZE = 0.4;
+const RAGGED_RADII = 0.11; const RAGGED_SIZE = 0.4;
 // Across the wave, radii from its front: its crest of breaking foam `CREST_RADII` deep; the spray and its mist
 // `SPRAY_RADII` ahead; its shadow `SHADOW_RADII` ahead; its liquid fades out behind it from `FADE_RADII.x` to `.y`.
 const CREST_RADII = 0.3; const SPRAY_RADII = 0.08; const SHADOW_RADII = 0.9;
@@ -102,6 +64,11 @@ const CREST_RADII = 0.3; const SPRAY_RADII = 0.08; const SHADOW_RADII = 0.9;
 // `DRAWDOWN_RADII` radii, `DRAWDOWN` of full.
 const DRAWDOWN_RGB = vec3f(0.5, 0.42, 0.26); const DRAWDOWN_RADII = 0.5; const DRAWDOWN = 0.75;
 const FADE_RADII = vec2f(1.6, 4.5);
+// From far the wave is a long low swell, not a wall: a trough of `FAR_TROUGH` cover darkens the sea ahead of the front over
+// `FAR_TROUGH_RADII` radii, and the liquid behind the crest is lifted toward `FAR_SWELL_RGB` by `FAR_SWELL` (a pale band of
+// light through thin water over the rise) from `FAR_SWELL_RADII.x` of a radius behind the front to `.y`.
+const FAR_TROUGH = 0.4; const FAR_TROUGH_RADII = 1.1; const FAR_SWELL_RGB = vec3f(0.035, 0.17, 0.23); const FAR_SWELL = 0.55;
+const FAR_SWELL_RADII = vec2f(0.25, 1.9);
 // The wave's height over its width for its light: a wall this many times as high as it is deep, so its face is steep.
 const STEEP = 1.6;
 // The train of swells behind the crest: `TRAIN_SLOPE` the slope of the first, a wave `TRAIN_RADII` radii long, falling
@@ -109,29 +76,40 @@ const STEEP = 1.6;
 // across and its strength swung by `TRAIN_GROUPS` of that noise.
 const TRAIN_SLOPE = 0.3; const TRAIN_RADII = 0.5; const TRAIN_FALL = 1.8; const TRAIN_BEND = 0.35; const TRAIN_BEND_RADII = 0.45;
 const TRAIN_GROUPS = 0.5;
-// Colours, linear: the deep liquid of the thick wall, the light through its thin lip, the turbid sheet on the land, foam
-// in the sun, the tint foam takes in shade (the sky's), tan foam on the sheet, the brown of the gaps in it, and the mist.
+// Colours, linear: the deep liquid of the thick wall, the light through its thin lip, foam in the sun, the tint foam
+// takes in shade (the sky's), and the mist.
 const WALL_DEEP = vec3f(0.003, 0.026, 0.062); const LIP_RGB = vec3f(0.025, 0.2, 0.2);
 const FOAM_RGB = vec3f(0.64, 0.66, 0.67); const FOAM_SHADE_RGB = vec3f(0.62, 0.78, 1.0);
 const MIST_RGB = vec3f(0.78, 0.82, 0.84);
 // How much each shows: the shadow's darkness, the mist's cover, the liquid's cover at its densest.
 const SHADOW = 0.6; const MIST = 0.22; const BODY = 0.96;
+// A detail of the wave of `size` radii shows from a few pixels across (`shows_at`, in the wave's own radii); the small waves and
+// the foam's lines fade to their mean from `FAR_RADII.x` of a radius a pixel to none at `.y`.
+const FAR_RADII = vec2f(0.004, 0.02);
+// Seen from far the wave's liquid covers `FAR_BODY` at its densest, fading out behind the crest from `FAR_FADE_RADII.x` to `.y` radii,
+// and its foam is `FAR_FOAM` of the share that it covers.
+const FAR_BODY = 0.5; const FAR_FADE_RADII = vec2f(0.2, 2.5); const FAR_FOAM = 0.9;
 // The finest wisps of the mist are this many m across, and a fifth of that.
 const WISP_M = 8.0;
 // A drop of the spray shows while it is under `DROP_PX.x` pixels across, and none from `.y`.
 const DROP_PX = vec2f(3.0, 6.0);
+// A drop is this many radii across: from far none shows (a speck of a few pixels would be a dot a drop is not).
+const DROP_M = 0.003;
 // The crest's foam covers at least this share of it; the share of foam's light that reaches its gaps.
 const CREST_SOLID = 0.55; const GAP_LIGHT = 0.4;
 // The foam behind the crest: `WAKE_FRONT` of it right behind, falling off over `WAKE_RADII` radii, in streaks
 // (`STREAK_CELLS`: radii along and across the streaks' noise), and long thin lines of
 // `LINE_SHARE` of it reaching back `LINE_RADII` radii.
 const WAKE_FRONT = 0.8; const WAKE_RADII = 0.4; const STREAK_CELLS = vec2f(1.6, 0.05);
+const LINE_PX = 1.5; const LINE_SHOW = 0.2;
 const LINE_SHARE = 0.7; const LINE_RADII = 2.2; const LINE_CELLS = vec2f(2.5, 0.13);
 
 // The share of the sea at the pixel `p` m from the origin (1 in the sea, 0 on the land; the open sea beyond the world's
 // edge is the sea; with no mask, 0): from the ground window's liquid where it holds the pixel, else the page's coarse mask.
-fn sea_at(p: vec2f) -> f32 {
-  let c = fine_at(waves.frame.xy + p, waves.fine);
+fn sea_at(p: vec2f, e: f32) -> f32 {
+  var c = fine_at(waves.frame.xy + p, waves.fine);
+  // (From far the sea is the page's mask alone: the ground window's box would show as a box on the wave.)
+  c.share *= 1.0 - ease(WINDOW_E.x, WINDOW_E.y, e);
   let fine = select(0.0, ease(SEA_DEPTH_M.x, SEA_DEPTH_M.y, fine_ground(c).y), c.share > 0.0);
   if (c.share >= 1.0) { return fine; }
   var coarse = 0.0;
@@ -143,49 +121,13 @@ fn sea_at(p: vec2f) -> f32 {
   return mix(coarse, fine, c.share);
 }
 // Where the page's coarse squares alone hold the shore (the ground window not come yet), a square is the sea's only from
-// `COARSE_SEA.x` to `.y` of its share: a coastal square is land, so the wave over it is the opaque torrent, not thin sea.
+// `COARSE_SEA.x` to `.y` of its share: a coastal square is land, so the wave there is ashore (drawn by the flood's course),
+// not thin sea.
 const COARSE_SEA = vec2f(0.8, 0.98);
+// The ground window's liquid is read up to `WINDOW_E.x` m a pixel and not at all from `.y`.
+const WINDOW_E = vec2f(3.0, 10.0);
 // Liquid standing this deep (from `.x` to `.y` m) over the ground is the sea's: a puddle or a river is not.
 const SEA_DEPTH_M = vec2f(0.5, 3.0);
-
-// The ground's rise over the sea at the pixel `p` m from the origin, m (0 in the sea): from the ground window where it
-// holds the pixel, else from the page's coarse squares (the green channel: a signed square root over `RISE_MAX_M`).
-const RISE_MAX_M = 256.0;
-fn ground_at(p: vec2f) -> f32 {
-  let c = fine_at(waves.frame.xy + p, waves.fine);
-  let fine = select(0.0, max(fine_ground(c).x - waves.sea.w, 0.0), c.share > 0.0);
-  if (c.share >= 1.0) { return fine; }
-  var coarse = 0.0;
-  if (waves.sea.z >= 0.5) {
-    let uv = (waves.frame.xy + p) * waves.sea.xy;
-    let g = 2.0 * textureSampleLevel(sea_tex, water_sampler, clamp(uv, vec2f(0.0), vec2f(1.0)), 0.0).g - 1.0;
-    coarse = max(RISE_MAX_M * sign(g) * g * g, 0.0);
-  }
-  return mix(coarse, fine, c.share);
-}
-
-// The level the core's run-ups stand at at the point `at` (m from the origin) over the sea's, m (bilinear over the
-// samples they hold); where none holds it, the wave's height `high` over the sea and none over the land (`sea_at`).
-fn reach_level(at: vec2f, high: f32) -> f32 {
-  let none = high * sea_at(at) - 1.0;
-  if (waves.reach.w < 0.5) { return none; }
-  let n = vec2i(textureDimensions(reach_tex));
-  let q = (at - waves.reach.xy) / waves.reach.z - 0.5;
-  let i = vec2i(floor(q));
-  let f = q - floor(q);
-  var sum = 0.0;
-  var held = 0.0;
-  for (var k = 0; k < 4; k++) {
-    let o = vec2i(k & 1, k >> 1);
-    let j = i + o;
-    if (any(j < vec2i(0)) || any(j >= n)) { continue; }
-    let t = textureLoad(reach_tex, j, 0);
-    let w = select(1.0 - f.x, f.x, o.x == 1) * select(1.0 - f.y, f.y, o.y == 1) * t.g;
-    sum += w * (t.r - waves.sea.w);
-    held += w;
-  }
-  return select(none, sum / max(held, 1e-6), held > 0.5);
-}
 
 // Where a pixel stands in a wave, in the wave's own frame.
 struct Place {
@@ -195,20 +137,16 @@ struct Place {
   x: f32, x_body: f32,
   // How far the front has come, m, and since it broke, s (negative before).
   came: f32, broke: f32,
-  // The wave's strength over its length, its share still standing, and how much it turned to a sheet on the land.
-  strength: f32, drained: f32, ends: f32, muddy: f32, wet: f32,
-  // How much of the shore's shallows lies under the pixel (0 on the land and in the deep sea, 1 in the shallows).
-  shallow: f32,
-  // How far the wave's water reaches over the real ground here, 0..1: where the ground has risen past what the wave's
-  // height carries (and its run-up has lost to friction), none.
-  reach: f32,
-  // How far the water's surface stands over the ground here, m (negative: the ground is higher).
-  margin: f32,
+  // The wave's strength over its length, and its share still standing.
+  strength: f32, drained: f32, ends: f32,
+  // How much of the shore's shallows lies under the pixel (0 on the land and in the deep sea, 1 in the shallows), and how
+  // much of it is the sea's (the wave is drawn over the sea alone).
+  shallow: f32, sea: f32,
   radius: f32, age: f32, toward: vec2f, front: f32, ok: bool,
 }
 
 // The place of the pixel at `p` m from the origin in the wave (`ok` false where the wave does not reach it).
-fn place(p: vec2f, at: vec4f, run: vec4f, high: f32, inland: f32) -> Place {
+fn place(p: vec2f, at: vec4f, run: vec4f, e: f32) -> Place {
   var out: Place;
   out.ok = false;
   let radius = run.x;
@@ -225,35 +163,11 @@ fn place(p: vec2f, at: vec4f, run: vec4f, high: f32, inland: f32) -> Place {
   let a = select(dot(rel, toward), start - rho, ring);
   let b = select(dot(rel, vec2f(-toward.y, toward.x)), dot(rel, RING_SIDE), ring);
   let broke = age - travel;
-  // (It runs inland as far as the core's run-up floods.)
-  let front = select(-(inland + RAGGED_RADII * radius) * (1.0 - exp(-broke / RUN_S)), start * (1.0 - age / travel), broke < 0.0);
+  let front = select(0.0, start * (1.0 - age / travel), broke < 0.0);
   let power = ease(0.0, RISE_S, age) * select(exp(-broke / (RUN_S + DRAIN_S)), 1.0, broke < 0.0);
   let drained = select(1.0 - ease(0.3 * DRAIN_S, DRAIN_S + RUN_S, broke), 1.0, broke < 0.0);
-  // (The ground a torrent wetted stays dark a while after it drained.)
-  // (Only the land turns muddy and stays wet: the sea behind the wave stays sea.)
-  let sea = sea_at(p);
-  let wet = select(ease(0.0, MUDDY_S, broke) * (1.0 - ease(DRAIN_S + RUN_S, DRAIN_S + RUN_S + WET_S, broke)), 0.0, broke < 0.0) * (1.0 - sea);
-  if (power * drained <= 0.002 && wet <= 0.002) { return out; }
-  // The water stands at the core's level over the ground (`reach_level`), and stops where the ground is higher.
-  let wp = waves.frame.xy + p;
-  // (Where the ground climbs steeply (a cliff, a hill's foot) the contour that stops the water is a straight stretch whatever its
-  // height does: the place it is read at is moved by noise, a few pixels, so the edge meanders there as water does.)
-  let warp = (EDGE_WARP_PX * waves.frame.z + EDGE_WARP_M) * vec2f(noise(wp / (EDGE_WARP_CELL_PX * waves.frame.z + EDGE_WARP_M), NOISE_K + 80).x, noise(wp / (EDGE_WARP_CELL_PX * waves.frame.z + EDGE_WARP_M) + vec2f(7.3, 2.1), NOISE_K + 80).x);
-  var rough = ground_at(p + warp);
-  // (The edge is broken at every size the eye reaches: fingers of water run into the hollows, the finest a few centimetres.)
-  for (var k = 0; k < rolled(3); k++) {
-    let size = EDGE_M[k];
-    rough += shows_at(0.5 * size, waves.frame.z) * EDGE_RAGGED[k] * noise(wp / size, NOISE_K + 51 + k).x;
-  }
-  // (Seen from far the ground is smooth and its contour a straight stretch; the water's edge meanders over the sizes between.)
-  for (var k = 0; k < rolled(3); k++) {
-    let size = EDGE_FAR_M[k];
-    rough += shows_at(0.5 * size, waves.frame.z) * EDGE_FAR_RAGGED[k] * noise(wp / size, NOISE_K + 55 + k).x;
-  }
-  let margin = reach_level(p + warp, high) - rough;
-  // (Once it broke, the land the core floods holds its water whatever the front's shape: the valleys it runs up beside
-  // the front too, as it comes in over `RUN_S` s.)
-  let held = (1.0 - sea) * ease(0.0, DEEP_M, margin) * select(0.0, ease(0.0, RUN_S, broke), broke >= 0.0);
+  let sea = sea_at(p, e);
+  if (power * drained <= 0.002) { return out; }
   // Its front: bowed and ragged, moving with the wave (the noise slides along it as the wave comes in).
   let width = radius * (WIDTH_RADII + WIDTH_FAR * max(front, 0.0) / radius);
   let across = select(b / width, 0.0, ring);
@@ -261,17 +175,14 @@ fn place(p: vec2f, at: vec4f, run: vec4f, high: f32, inland: f32) -> Place {
   let n2 = noise(vec2f(b / (0.1 * radius), 0.9 * age), NOISE_K + 1).x;
   let n3 = noise(vec2f(b / (0.025 * radius), 1.7 * age), NOISE_K + 5).x;
   let swept = front + BOW_RADII * radius * across * across + RAGGED_RADII * radius * n1;
-  let ends = max(held, 1.0 - ease(ENDS.x, ENDS.y, abs(across) + 0.2 * n1 + 0.1 * noise(vec2f(a / (0.3 * radius), b / (0.3 * radius)), NOISE_K + 6).x));
-  // (Once it runs up the land the front breaks into fingers, long and short, that run ahead where it is easy.)
-  let fingers = FINGER_RADII * select(0.0, ease(0.0, MUDDY_S, broke), broke >= 0.0) * (0.6 * noise(vec2f(b / (0.5 * radius), 0.1 * age), NOISE_K + 70).x + 0.3 * noise(vec2f(b / (0.15 * radius), 0.2 * age), NOISE_K + 71).x + 0.15 * noise(vec2f(b / (0.05 * radius), 0.4 * age), NOISE_K + 72).x);
-  let x = select((a - swept) / radius - RAGGED_RADII * (0.4 * n2 + 0.12 * n3) + fingers, max((a - swept) / radius, 0.5), held > 0.5);
+  let ends = (1.0 - ease(ENDS.x, ENDS.y, abs(across) + 0.2 * n1 + 0.1 * noise(vec2f(a / (0.3 * radius), b / (0.3 * radius)), NOISE_K + 6).x));
+  let x = (a - swept) / radius - RAGGED_RADII * (0.4 * n2 + 0.12 * n3);
   if (ends <= 0.0 || x < -SHADOW_RADII - 0.1 || x > FADE_RADII.y) { return out; }
   out.a = a; out.b = b; out.x = x; out.x_body = (a - swept) / radius;
   out.came = start - front; out.front = front; out.broke = broke;
-  out.strength = power * ends; out.drained = drained; out.ends = ends; out.muddy = ease(0.0, MUDDY_S, broke) * (1.0 - sea); out.wet = wet;
+  out.strength = power * ends; out.drained = drained; out.ends = ends;
   out.shallow = ease(0.3, 0.5, sea) * (1.0 - ease(0.5, 1.0, sea));
-  out.margin = margin;
-  out.reach = ease(0.0, DEEP_M, out.margin);
+  out.sea = sea;
   out.radius = radius; out.age = age; out.toward = toward; out.ok = true;
   return out;
 }
@@ -298,7 +209,8 @@ fn liquid(pl: Place, q: vec2f, way: mat2x2f, e: f32) -> vec4f {
   let lip = ease(1.0, 0.1, pl.x_body) * pl.strength;
   let big = (STEEP * pl.strength * dh + train_slope(pl)) * pl.toward + 0.1 * heave.yz;
   // The small waves are steeper where the liquid is wild, at the crest.
-  let small = (0.45 + 0.9 * lip) * sea_slope(q, e, mat2x2f(1.0, 0.0, 0.0, 1.0));
+  let far = ease(FAR_RADII.x, FAR_RADII.y, e / radius);
+  let small = (1.0 - far) * (0.45 + 0.9 * lip) * sea_slope(q, e, mat2x2f(1.0, 0.0, 0.0, 1.0));
   let n = normalize(vec3f(-(big + small), 1.0));
   let sun = clamp(dot(n, LIGHT) / LIGHT.z, 0.0, 1.6);
   // The liquid: dark and deep where thick, light through its lip, and the sky and the sun on its small waves; the face
@@ -307,10 +219,15 @@ fn liquid(pl: Place, q: vec2f, way: mat2x2f, e: f32) -> vec4f {
   var rgb = mix(DEEP_WATER, WALL_DEEP, clamp(height, 0.0, 1.0)) * (0.55 + 0.45 * sun) * face + LIP_RGB * lip * (0.35 + 0.65 * ease(0.0, 1.2, sun)) + surface_seen(big + small, vec3f(0.0, 0.0, 1.0), 0.0);
   // Foam: all of the crest, ragged at its back; whitewater thinning behind it in streaks and long lines.
   let ahead = 1.0 - ease(0.5 * CREST_RADII, 1.5 * CREST_RADII, pl.x_body + 0.3 * CREST_RADII * noise(q / (0.08 * radius), NOISE_K + 13).x);
-  let streaks = 0.3 + 1.1 * ease(-0.6, 0.7, noise(vec2f(q.x / (STREAK_CELLS.x * radius), q.y / (STREAK_CELLS.y * radius)), NOISE_K + 31).x);
-  let wake = (WAKE_FRONT * exp(-(pl.x / WAKE_RADII) * (pl.x / WAKE_RADII)) * streaks + trail(q, pl.x, radius)) * pl.strength;
+  let streaks = mix(0.85, 0.3 + 1.1 * ease(-0.6, 0.7, noise(vec2f(q.x / (STREAK_CELLS.x * radius), q.y / (STREAK_CELLS.y * radius)), NOISE_K + 31).x), shows_at(STREAK_CELLS.y * radius, e));
+  let wake = (WAKE_FRONT * exp(-(pl.x / WAKE_RADII) * (pl.x / WAKE_RADII)) * streaks + trail(q, pl.x, radius, e)) * pl.strength;
   let amount = clamp(max(0.9 * ahead * pl.strength, wake), 0.0, 0.985);
-  let f = foam(q, amount, radius, e, way);
+  // (From far the foam is a mean share of its colour, not photographs of lace: a lattice of dots from a pixel of each.)
+  var f = Foam(amount * FAR_FOAM, 1.0, vec2f(0.0));
+  if (far < 1.0) {
+    let near_foam = foam(q, amount, radius, e, way);
+    f = Foam(mix(near_foam.cover, f.cover, far), mix(near_foam.light, 1.0, far), (1.0 - far) * near_foam.slope);
+  }
   // Each bubble's relief takes the light; the gaps between them lie in their own shade.
   let nf = normalize(vec3f(-(0.4 * big + f.slope), 1.0));
   let lit = clamp(dot(nf, LIGHT) / LIGHT.z, 0.0, 1.5);
@@ -319,39 +236,27 @@ fn liquid(pl: Place, q: vec2f, way: mat2x2f, e: f32) -> vec4f {
   // (Thin foam lets the liquid show through; the thick crest hides it.)
   let opaque = mix(FOAM_THIN, 1.0, ease(0.2, 0.8, amount));
   rgb = mix(rgb, mix(gap, foam_rgb, f.cover), max(f.cover * opaque, CREST_SOLID * ahead * pl.strength));
-  let cover = BODY * pl.strength * (1.0 - ease(FADE_RADII.x, FADE_RADII.y, pl.x)) * ease(0.0, 0.03, pl.x);
+  // From far the wave is a long low swell: a soft band, dark at the crest and fading behind it, not a wall.
+  let cover_near = BODY * pl.strength * (1.0 - ease(FADE_RADII.x, FADE_RADII.y, pl.x));
+  let cover_far = FAR_BODY * pl.strength * (0.3 + 0.7 * height) * (1.0 - ease(FAR_FADE_RADII.x, FAR_FADE_RADII.y, pl.x));
+  let band = ease(0.0, FAR_SWELL_RADII.x, pl.x) * (1.0 - ease(FAR_SWELL_RADII.x, FAR_SWELL_RADII.y, pl.x));
+  rgb = mix(rgb, FAR_SWELL_RGB, far * FAR_SWELL * band * (1.0 - amount));
+  let cover = mix(cover_near, cover_far, far) * ease(0.0, 0.03, pl.x);
   return vec4f(rgb, cover);
 }
 
 // The foam that trails behind the break at `x` radii, over `q` m: long lines that bend, fork and fade, along the flow.
-fn trail(q: vec2f, x: f32, radius: f32) -> f32 {
+fn trail(q: vec2f, x: f32, radius: f32, e: f32) -> f32 {
   // (The lines are bent by slow noise across the flow, and each is the zero of one of two noises that cross at a shallow
   // angle: where the two meet one line forks into two.)
   let bent = q + vec2f(0.0, TRAIL_BEND * radius * noise(vec2f(q.x / (0.9 * radius), q.y / (0.3 * radius)), NOISE_K + 35).x);
   let r1 = noise(vec2f(bent.x / (LINE_CELLS.x * radius), bent.y / (LINE_CELLS.y * radius)), NOISE_K + 32).x;
   let r2 = noise(vec2f((bent.x + 0.3 * bent.y) / (0.7 * LINE_CELLS.x * radius), bent.y / (1.7 * LINE_CELLS.y * radius)), NOISE_K + 36).x;
-  let line = 1.0 - ease(0.04, 0.25, min(abs(r1), abs(r2) + 0.1));
+  // (A line is no thinner than a pixel and a half: the noise changes by `e` over `LINE_CELLS.y` radii across a pixel.)
+  let thin = max(0.04, LINE_PX * e / (LINE_CELLS.y * radius));
+  let line = (1.0 - ease(thin, thin + 0.21, min(abs(r1), abs(r2) + 0.1))) * shows_at(LINE_CELLS.y * radius * LINE_SHOW, e);
   let some = ease(-0.5, 0.4, noise(vec2f(bent.x / (1.5 * radius), bent.y / (0.4 * radius)), NOISE_K + 34).x);
   return LINE_SHARE * some * line * exp(-x / LINE_RADII);
-}
-
-// The froth along the water's edge at `pl`: a lace of foam and debris a few steps wide, over the ground just ahead of the water
-// and the thin water at its edge, white where the front still moves (the bore); premultiplied.
-fn edge_fringe(pl: Place, wp: vec2f, q: vec2f, way: mat2x2f, e: f32) -> vec4f {
-  // (Where the water pushes hard the fringe is wide, where it is still none: a push that comes and goes along the edge, and
-  // patches of foam scattered behind it.)
-  let moving = ease(0.0, 0.6, pl.broke) * (1.0 - ease(1.5, 3.5, pl.broke));
-  let push = ease(-0.3, 0.6, noise(wp / PUSH_M, NOISE_K + 60).x + 0.5 * moving - 0.25);
-  let ahead = EDGE_FRINGE_M.x * push;
-  let behind = EDGE_FRINGE_M.y * push;
-  let band = ease(-ahead, 0.0, pl.margin) * (1.0 - ease(0.3 * behind, behind, pl.margin)) * ease(0.0, 0.1, push);
-  let scatter = ease(0.35, 0.8, noise(wp / SCATTER_M, NOISE_K + 61).x) * ease(0.0, 0.5, pl.margin) * (1.0 - ease(SCATTER_FROM_M, SCATTER_TO_M, pl.margin));
-  let dense = max(band, SCATTER * scatter);
-  if (dense <= 0.0) { return vec4f(0.0); }
-  let f = foam(q, 0.92 * dense, pl.radius, e, way);
-  let froth = mix(FLOOD_FOAM_RGB, EDGE_BORE_RGB, EDGE_BORE_WHITE * moving) * f.light;
-  let a = f.cover * dense * pl.drained;
-  return vec4f(froth * a, a);
 }
 
 // The spray thrown ahead of the crest at `pl`, seen at `e` m a pixel, premultiplied: a mist in billows, and drops. `q`
@@ -376,15 +281,15 @@ fn spray(pl: Place, q: vec2f, e: f32) -> vec4f {
   let w = lowbias(vec2i(cell), NOISE_K + 4);
   let inside = fract(vec2f(q.x / drop + 2.0 * age, q.y / drop)) - vec2f(byte_of(w, 0u), byte_of(w, 1u)) * 0.6 - 0.2;
   // (A drop is a speck of a few pixels: seen nearer, it would be a disc, and it fades out into the mist first.)
-  let speck = select(0.0, 1.0 - ease(0.05, 0.2, length(inside)), byte_of(w, 2u) < 0.08 * reach) * (1.0 - ease(DROP_PX.x * e, DROP_PX.y * e, 0.4 * drop));
+  let speck = select(0.0, 1.0 - ease(0.05, 0.2, length(inside)), byte_of(w, 2u) < 0.08 * reach) * (1.0 - ease(DROP_PX.x * e, DROP_PX.y * e, 0.4 * drop)) * shows_at(DROP_M * radius, e);
   let haze = min(mist + 0.8 * speck * pl.strength, 0.95);
-  return vec4f(MIST_RGB * mix(1.0, MUDDY_MIST, pl.muddy) * haze, haze);
+  return vec4f(MIST_RGB * haze, haze);
 }
 
 // One wave over the pixel at `p` m from the origin, seen at `e` m a pixel: its colour in linear light, premultiplied,
 // and its cover.
-fn one_wave(p: vec2f, at: vec4f, run: vec4f, high: f32, inland: f32, e: f32) -> vec4f {
-  let pl = place(p, at, run, high, inland);
+fn one_wave(p: vec2f, at: vec4f, run: vec4f, e: f32) -> vec4f {
+  let pl = place(p, at, run, e);
   if (!pl.ok) { return vec4f(0.0); }
   let radius = pl.radius;
   // The liquid's places as it moves with the front (carried back at `FLOW` of the wave's way), stirred; and the way it
@@ -398,27 +303,18 @@ fn one_wave(p: vec2f, at: vec4f, run: vec4f, high: f32, inland: f32, e: f32) -> 
   if (pl.x < 0.0) {
     // (Ahead of a wave that has not broken the sea's shallows are drawn down, the bare floor lighter; the wall's shadow lies
     // over it, short from far.)
-    let down = select(DRAWDOWN * ease(-DRAWDOWN_RADII, 0.0, pl.x) * pl.shallow * pl.strength, 0.0, pl.broke >= 0.0);
+    let far = ease(FAR_RADII.x, FAR_RADII.y, e / pl.radius);
+    let down = select(DRAWDOWN * ease(-DRAWDOWN_RADII, 0.0, pl.x) * pl.shallow * pl.strength * (1.0 - far), 0.0, pl.broke >= 0.0);
     let reach = SHADOW_RADII * (1.0 - (1.0 - FAR_SHADOW) * ease(FAR_E.x, FAR_E.y, e));
     let shade = SHADOW * (1.0 + 0.4 * pl.shallow) * pl.strength * ease(-reach, 0.0, pl.x) * select(1.0, pl.drained, pl.broke > 0.0);
     let floor_rgb = DRAWDOWN_RGB * (0.6 + 0.4 * clamp(dot(normalize(vec3f(-0.2 * sea_slope(vec2f(pl.a, pl.b), e, mat2x2f(1.0, 0.0, 0.0, 1.0)), 1.0)), LIGHT) / LIGHT.z, 0.0, 1.5));
-    out = vec4f(0.0, 0.0, 0.0, shade) + (1.0 - shade) * vec4f(floor_rgb * down, down);
+    let trough = far * FAR_TROUGH * pl.strength * ease(-FAR_TROUGH_RADII, -0.1, pl.x) * ease(0.0, 0.5, pl.sea) * (1.0 - ease(-0.1, 0.0, pl.x));
+    out = vec4f(0.0, 0.0, 0.0, max(shade, trough)) + (1.0 - max(shade, trough)) * vec4f(floor_rgb * down, down);
   }
   if (pl.x > 0.0) {
-    // The sea where the wave has not run up, the torrent where it has (`muddy`).
-    var l = vec4f(0.0);
-    if (pl.muddy < 1.0) { let sea = liquid(pl, q, way, e); l = vec4f(sea.rgb * sea.a, sea.a) * (1.0 - pl.muddy); }
-    if (pl.muddy > 0.0) {
-      var t: Torrent;
-      t.q = q; t.x = pl.x; t.radius = pl.radius; t.toward = pl.toward; t.speed = 1.0;
-      t.depth = pl.drained * pl.ends * ease(0.0, RISE_S, pl.age) * pl.reach; t.wet = pl.wet * pl.reach;
-      let run = torrent(t, way, e);
-      l += vec4f(run.rgb * run.a, run.a) * pl.muddy;
-      let fringe = edge_fringe(pl, waves.frame.xy + p, q, way, e);
-      l = fringe * pl.muddy + (1.0 - fringe.a * pl.muddy) * l;
-      let wet = WET_AHEAD * ease(-WET_AHEAD_M, 0.0, pl.margin) * (1.0 - pl.reach) * pl.muddy * ease(0.0, RISE_S, pl.age);
-      l += (1.0 - l.a) * vec4f(FLOOD_WET_RGB * wet, wet);
-    }
+    // Over the sea alone: the water that runs up the land is the flood's.
+    let sea = liquid(pl, q, way, e);
+    let l = vec4f(sea.rgb * sea.a, sea.a) * ease(0.0, 0.5, pl.sea);
     out = l + (1.0 - l.a) * out;
   }
   if (pl.x < 0.25 * CREST_RADII && pl.broke < RUN_S + 0.5 * DRAIN_S) {
@@ -435,7 +331,7 @@ fn one_wave(p: vec2f, at: vec4f, run: vec4f, high: f32, inland: f32, e: f32) -> 
   var out = vec4f(0.0);
   // The oldest first, the newer over it: a wave coming in rides over the last one's sheet.
   for (var k = 0; k < rolled(i32(waves.corner.z)); k++) {
-    let w = one_wave(pix_local, waves.at[k], waves.run[k], waves.high[k], waves.inland[k], e);
+    let w = one_wave(pix_local, waves.at[k], waves.run[k], e);
     out = w + (1.0 - w.a) * out;
   }
   if (out.a <= 0.0) { return vec4f(0.0); }

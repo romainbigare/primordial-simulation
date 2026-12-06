@@ -18,7 +18,7 @@
 //! `WET_TIMES`) reaches as far as the widest line the shell draws it as on these texels too (`line_reach`). Each
 //! number is a function of the seed, the map and the place alone.
 
-use super::bends::{Bends, Reaches, BEND_MOST};
+use super::bends::{Bends, Reaches, BEND_MOST, FLOOD};
 use super::lines::{Drawn, Join};
 use super::mend::STRIP;
 use super::shore::drowned;
@@ -30,6 +30,18 @@ use pcore::space::samples::Samples;
 /// The most liquid a m² drained passes on, as a depth, m/s: about the wettest month known on Earth (9.3 m of rain at
 /// Cherrapunji, July 1861). No channel is wider than this makes it.
 pub(super) const MOST_RUNOFF: f64 = 3.6e-6;
+/// The share of the reach its tiles hold a channel's line out to that its bed takes at most as a shell draws it
+/// (`held_flow`): the rest is room for its bed's variation along it, a bend's pool and the bank's fade.
+const HELD_SHARE: f64 = 0.5;
+
+/// The most a channel that drains `up` m² is drawn carrying, m³/s, by a channel law whose width goes as the flow to
+/// the power `width_exp`: the flow whose bed (`FLOOD` times it wide, `bends::Reaches::bed_of`) takes `HELD_SHARE` of
+/// the reach its tiles hold its line out to (`MOST_RUNOFF`), so its banks fall on texels that hold its line. A
+/// flood can run more (a surge's water comes from the sea, not from the land drained): what runs past that has left
+/// the channel, and its water over the banks is the flood's.
+pub fn held_flow(up: f64, width_exp: f64) -> f64 {
+    HELD_SHARE.powf(1.0 / width_exp) * MOST_RUNOFF * up / FLOOD
+}
 /// What a m² of land passes on to the rivers in a year on Earth's mean, as a depth, m/s: 0.27 m a year, about 40,000
 /// km³ a year from 1.5e8 km² of land (Dai and Trenberth 2002). The stand-in for a channel's discharge where a number
 /// that never changes needs one (its bed, `bends::BED_RUNOFF`; which channels a tile holds as lines).

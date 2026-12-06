@@ -39,13 +39,13 @@ pub struct Config {
     pub edit_bank_m: f64,
     /// Years of the start's wear the ground a stroke of the ground shaped is laid as worn by, years (`World::wear_edits`)
     pub edit_wear_years: f64,
-    /// Height a surge's surface stands over the open liquid where it comes ashore, per m of the wave's height (`edit::runup`)
+    /// Height the open liquid's level rises by where a surge comes ashore, per m of the wave's height (`World::begin_surge`)
     pub edit_runup: f64,
-    /// Share of the depth of the liquid a wave rises from that its height reaches at most, per m of depth (`edit::runup`)
+    /// Share of the depth of the liquid a wave rises from that its height reaches at most, per m of depth (`World::begin_surge`)
     pub edit_breaking: f64,
     /// Radius an impact's blast lays the plants flat and its heat lights the remains to, in crater radii (`edit::impact`, wasm `impact`)
     pub edit_blast_radii: f64,
-    /// Ground a surge scours at its middle, m per m of its depth (`World::surge`)
+    /// Ground a flood scours where it runs fastest, m per m of its depth (`World::scour`)
     pub edit_scour: f64,
     /// Thickest ground one surge lays on the land, at its deposit's peak, and the ground an earlier wave of the stroke laid over which the next lays 1/e as much, m (`World::scour`)
     pub edit_deposit_m: f64,
@@ -55,7 +55,7 @@ pub struct Config {
     pub edit_stand: f64,
     /// Days in which the share 1 − 1/e of a flood's sheet runs off the land over a pass's time (`flow::runoff`)
     pub edit_sheet_days: f64,
-    /// Bed roughness a surge runs over, Manning's n, s/m^(1/3) (`edit::runup`)
+    /// Bed roughness of the bare ground a flood runs over, Manning's n, s/m^(1/3) (`edit::course`)
     pub edit_roughness: f64,
     /// Days of roots standing under a flood's liquid in which the share 1 − 1/e of the plants die (`edit::flood`)
     pub edit_drown_days: f64,
@@ -203,6 +203,8 @@ pub struct Physics {
     /// A stem's volume over its cylinder's, and the share of a stem that is its walls' solid
     pub stem_form: f64,
     pub stem_solid: f64,
+    /// Turning moment a plant's roots hold in the ground per kg of its stem's walls, N m/kg
+    pub uproot: f64,
     /// Loose ground a plant roots in per m of its height, m per m, and at least, m
     pub root_per_height: f64,
     pub root_least: f64,
@@ -233,7 +235,7 @@ pub struct Physics {
     pub walk_froude: f64,
     /// A taker's fleeing speed squared over g × length (its Froude number at a gallop)
     pub run_froude: f64,
-    /// A taker's standing height over its length (m / `rho_body`)^(1/3): a flood deeper than it drowns it
+    /// A taker's standing height over its length (m / `rho_body`)^(1/3): a flood deeper than it floats it
     pub stand_lengths: f64,
     /// Work a taker of `move_ref` kg spends walking a m per kg of its living mass, J/(kg m), the reference mass, kg, and
     /// the power of its mass over the reference that the work per kg and m goes as
@@ -440,6 +442,7 @@ impl Default for Physics {
             tall: 35.0,
             stem_form: 0.5,
             stem_solid: 0.4,
+            uproot: 250.0,
             root_per_height: 0.1,
             root_least: 0.02,
             rooted_from: 0.25,
@@ -566,10 +569,13 @@ impl Config {
         require(p.flux_ahead > 0.0 && p.flux_ahead <= 1.0, || format!("flux_ahead ({}) must be above 0 and at most 1", p.flux_ahead))?;
         require((0.0..1.0).contains(&p.base_share) && p.snag_life > 0.0, || format!("base_share ({}) must be in [0, 1), snag_life ({}) above 0", p.base_share, p.snag_life))?;
         require(p.surface_m >= 0.0 && p.cured_life > 0.0 && p.cured_rho > 0.0, || format!("surface_m ({}) must not be below 0, cured_life ({}) and cured_rho ({}) must be above 0", p.surface_m, p.cured_life, p.cured_rho))?;
+        // A stem bears the lesser of its breaking and its rooting moment (`cover::bears`): neither may be below 0.
+        require(p.uproot >= 0.0 && p.uproot.is_finite(), || format!("uproot ({}) must not be below 0", p.uproot))?;
         require(p.c_ecto > 0.0 && p.c_ecto <= 1.0, || format!("c_ecto ({}) must be above 0 and at most 1", p.c_ecto))?;
         require(p.c_field >= 0.0 && p.c_field.is_finite() && p.field_exp.is_finite(), || format!("c_field ({}) must not be below 0, c_field and field_exp ({}) finite", p.c_field, p.field_exp))?;
         require(p.c_kill >= 0.0 && p.c_kill.is_finite() && p.kill_exp_taker.is_finite() && p.kill_exp_prey.is_finite(), || format!("c_kill ({}) must not be below 0, c_kill and its powers ({}, {}) finite", p.c_kill, p.kill_exp_taker, p.kill_exp_prey))?;
-        require(p.run_froude >= 0.0 && p.stand_lengths >= 0.0, || format!("run_froude ({}) and stand_lengths ({}) must not be below 0", p.run_froude, p.stand_lengths))?;
+        // A flood finds a member's length from the height it stands (`edit::caught`): it divides by `stand_lengths`.
+        require(p.run_froude >= 0.0 && p.stand_lengths > 0.0 && p.stand_lengths.is_finite(), || format!("run_froude ({}) must not be below 0, stand_lengths ({}) must be above 0", p.run_froude, p.stand_lengths))?;
         require((0.0..1.0).contains(&p.feeding_heat), || format!("feeding_heat ({}) must be in [0, 1)", p.feeding_heat))?;
         require(p.split_open > 0.0 && p.split_open <= 1.0, || format!("split_open ({}) must be above 0 and at most 1", p.split_open))?;
         require((0.0..=1.0).contains(&p.chewed), || format!("chewed ({}) must be in [0, 1]", p.chewed))?;
@@ -642,7 +648,7 @@ impl Default for Config {
             edit_drown_m: 0.5,
             edit_stand: 0.6,
             edit_sheet_days: 12.0,
-            edit_roughness: 0.04,
+            edit_roughness: 0.025,
             edit_drown_days: 7.0,
             edit_storm_days: 1.0,
             wake_share: 0.05,

@@ -17,7 +17,7 @@ use serde_json::json;
 pub(crate) struct Stroke {
     planting: Vec<Brush>,
     row: usize,
-    raining: Vec<(Brush, f64)>,
+    pub(crate) raining: Vec<(Brush, f64)>,
     buried: Vec<Brush>,
     surged: Vec<Brush>,
     make: u8,
@@ -56,6 +56,7 @@ impl Live {
     /// for the next stroke (`ready`: it stands as the world does), so no copy is made here. Returns what it did
     /// (`Ended`).
     pub(crate) fn settle(&mut self) -> Ended {
+        self.changing();
         let mut p = Planted { made: false, why: String::new(), area: 0.0, roots: None };
         let (mut changed, mut unrained) = (false, String::new());
         if let Some(mut st) = self.stroke.take() {
@@ -157,7 +158,7 @@ const RAIN_PLACE_RADII: f64 = 0.25;
 /// The paints of rain `raining` (each its brush and depth, m) on a map of squares `side` m wide gathered by place, in
 /// the order each place was first painted: of each, the brush of the first paint there, its centre the mean of its
 /// paints' by their depth, and the sum of their depths (`RAIN_PLACE_RADII`).
-fn places(raining: &[(Brush, f64)], side: f64) -> Vec<(Brush, f64)> {
+pub(crate) fn places(raining: &[(Brush, f64)], side: f64) -> Vec<(Brush, f64)> {
     let mut out: Vec<(Brush, [f64; 2], f64)> = Vec::new();
     for &(b, depth) in raining.iter().filter(|p| p.1 > 0.0) {
         let near = |o: &&mut (Brush, [f64; 2], f64)| (o.0.centre[0] - b.centre[0]).hypot(o.0.centre[1] - b.centre[1]) * side <= RAIN_PLACE_RADII * o.0.radius_m;
@@ -206,7 +207,8 @@ pub extern "C" fn probe(x: f64, y: f64) -> *const u8 {
 
 /// Where a wave `height` m high as wide as a brush of `radius` m comes ashore for the brush tool `tool` (`SURGE`: from the
 /// sea at the coast nearest the place (x, y) in squares; `RING_SURGE`: from the body of liquid at it, along its shore within `radius`) and how far it runs
-/// up the land (`World::run_up_levels`, the run-up of the surge it lays there, `Act::Surge`): the one rule the page's
+/// up the land (`Course::ashore` of its course run to its end on a copy of the world, `Live::forecast`, the surge
+/// `surge` lays there from that forecast, `Act::Surge`): the one rule the page's
 /// drawn wave follows (handover.md 11.3). Little-endian: whether it comes ashore at all (u32; 0: the sea lies beyond the
 /// reach of the wave, and nothing follows), the terrain's samples a row and a square's side (u32), the count of samples
 /// (u32), the height of the wave (f32, m: the one asked, or the highest the liquid it rises from holds), the place it comes
@@ -217,8 +219,8 @@ pub extern "C" fn probe(x: f64, y: f64) -> *const u8 {
 #[no_mangle]
 pub extern "C" fn run_up(x: f64, y: f64, radius: f64, height: f64, tool: u32) -> *const u8 {
     let bytes = with(|l| {
+        let Some(ashore) = crate::course::ashore_of(l, Edit { place: [x, y], act: Act::Surge { radius_m: radius, depth_m: height, source: source_of(tool) } }) else { return 0u32.to_le_bytes().to_vec() };
         let w = &l.world;
-        let Some(ashore) = w.run_up_levels(Brush { centre: [x, y], radius_m: radius }, height, source_of(tool)) else { return 0u32.to_le_bytes().to_vec() };
         let across = w.terrain_samples().across as u32;
         let per = across / w.map.w as u32;
         let mut b = Vec::with_capacity(36 + 12 * ashore.levels.len());
@@ -260,12 +262,12 @@ const SHAPE: u32 = 0;
 const LAKE: u32 = 1;
 const PLANT: u32 = 2;
 const BURN: u32 = 3;
-const SURGE: u32 = 4;
+pub(crate) const SURGE: u32 = 4;
 const IMPACT: u32 = 5;
-const RAIN: u32 = 6;
+pub(crate) const RAIN: u32 = 6;
 /// A surge that comes ashore along the shore of the body of liquid at its place, within the brush's radius
 /// (`Source::Ring`: the waves of a meteor in a lake or the sea); `SURGE` comes from the sea at the coast nearest its place (`Source::Open`: the Tsunami's).
-const RING_SURGE: u32 = 7;
+pub(crate) const RING_SURGE: u32 = 7;
 
 /// The heat an impact adds at its centre, J/m² (less toward the edge, `Act::Heat`): far more than lights the wettest
 /// remains (the core adds no more than lights them: core/src/edit/heat.rs).
@@ -290,11 +292,7 @@ pub extern "C" fn brush(tool: u32, radius: f64, row: u32) -> *const u8 {
         return give(json!({"refused": format!("The core has no brush tool {tool}, or the paint has no place.")}).to_string().into_bytes());
     }
     let out = with(|l| {
-        if l.stroke.is_none() {
-            let before = l.ready.take().unwrap_or_else(|| l.world.clone());
-            l.strokes += 1;
-            l.stroke = Some(Stroke { planting: Vec::new(), row: 0, raining: Vec::new(), buried: Vec::new(), surged: Vec::new(), make: l.world.draw_make(l.strokes), before, changed: false, moved: Area::NONE });
-        }
+        stroke(l);
         l.painted = Area::NONE;
         if tool == SHAPE {
             return shape(l, &stamps, radius);
@@ -319,17 +317,33 @@ pub extern "C" fn brush(tool: u32, radius: f64, row: u32) -> *const u8 {
     give(out.to_string().into_bytes())
 }
 
+/// A stroke of the brush begun where none is under way (`Stroke`), with the world as it was (`ready`, else a copy) for
+/// its undo.
+pub(crate) fn stroke(l: &mut Live) {
+    if l.stroke.is_none() {
+        let before = l.ready.take().unwrap_or_else(|| l.world.clone());
+        l.strokes += 1;
+        l.stroke = Some(Stroke { planting: Vec::new(), row: 0, raining: Vec::new(), buried: Vec::new(), surged: Vec::new(), make: l.world.draw_make(l.strokes), before, changed: false, moved: Area::NONE });
+    }
+}
+
 /// The edits `edits` in the stroke under way, in one call (`World::edit`): whether one of them was made.
 fn make(l: &mut Live, edits: &[Edit]) -> bool {
+    l.changing();
     let done = l.world.edit(edits).iter().any(|&d| d);
+    made(l, done);
+    done
+}
+
+/// Whether an edit of the stroke under way was made (`done`): the stroke changed the world, and the page is sent a frame.
+pub(crate) fn made(l: &mut Live, done: bool) {
     l.stroke.as_mut().expect("a stroke under way").changed |= done;
     l.unframed |= done;
-    done
 }
 
 /// The box `area` of samples edits of the stroke under way may have moved the ground of kept, in the stroke and in the
 /// newest version (`Built::moved`), for `preview`.
-fn moved_ground(l: &mut Live, area: Area) {
+pub(crate) fn moved_ground(l: &mut Live, area: Area) {
     let st = l.stroke.as_mut().expect("a stroke under way");
     st.moved = st.moved.or(area);
     let last = l.since.last_mut().expect("a version");
@@ -442,12 +456,13 @@ fn source_of(tool: u32) -> Source {
 
 /// A surge of liquid `depth` m high at the brush `b` that comes ashore from `source` and runs up the land (`Act::Surge`: it drowns
 /// the plants, scours and lays ground, and swells the rivers): a frame shows the water, and the whole preview the ground
-/// it moved, which lies where the surge ran (the box of the samples of its run-up, `World::run_up_levels`, and
-/// `REACH_SAMPLES` past it). It names no cells, as `shape`.
+/// it moved, which lies where the surge ran (the box of the samples its course spanned, and `REACH_SAMPLES` past it).
+/// The course laid is the forecast `run_up` made of the same wave on the world as it stands (`Live::lay_surge`), so the
+/// wave runs once. It names no cells, as `shape`.
 fn surge(l: &mut Live, b: Brush, depth: f64, source: Source) -> serde_json::Value {
     let (across, down) = { let s = l.world.terrain_samples(); (s.across, s.down) };
-    let ran = l.world.run_up_levels(b, depth, source).map_or(Area::NONE, |a| a.levels.iter().fold(Area::NONE, |box_, &(k, ..)| box_.or(Area::sample(k, across))));
-    let done = make(l, &[Edit { place: b.centre, act: Act::Surge { radius_m: b.radius_m, depth_m: depth, source } }]);
+    let (done, ran) = l.lay_surge(Edit { place: b.centre, act: Act::Surge { radius_m: b.radius_m, depth_m: depth, source } });
+    made(l, done);
     l.follow();
     moved_ground(l, ran.grown(pcore::edit::REACH_SAMPLES.ceil() as usize, (across, down)));
     json!({"cells": [], "changed": done, "preview": "whole", "frame": done})
@@ -551,6 +566,7 @@ pub extern "C" fn settle() -> *const u8 {
 pub extern "C" fn undo() -> *const u8 {
     let out = with(|l| {
         let Some((mut before, moved)) = l.before.take() else { return json!({"done": false}) };
+        l.changing();
         // (Its samples kept as those of its new version: none are built again.)
         let version = l.world.relief.version + 1;
         before.terrain.rename_built(before.relief.version, version);

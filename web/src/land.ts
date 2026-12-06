@@ -10,12 +10,16 @@ import { Wet, seaSquares } from './earth';
 import { half, unhalf } from './canopy';
 import { groundDetail } from './detail';
 import { DAY_S, between } from './between';
+import { floodSamples, floodSilt, floodSwollen, standingOf } from './flood-state';
+import type { Swollen } from './flood-state';
+import type { CourseFrame } from './flood-course';
+import { Felling } from './flood-felling';
 
 /** The numbers of the laws inside a cell as the core sends them (wasm/src/lib.rs `meta`, `Physics`), the discharge per
  * metre a css pixel takes past which a channel shows as a line, m³/s per m, and that line's law (its css pixels, the
  * power it widens by, the most times: tape/src/ground/channels.rs `LINE_PX`), and the volume of a mol of the key
  * liquid, m³. */
-export interface Laws { soil_m: number; wet_depth: number; rooted_from: number; channel_width: number; channel_width_exp: number; channel_depth: number; channel_depth_exp: number; line: number; line_law: [number, number, number]; flood: number; station: number; liquid_m3: number }
+export interface Laws { soil_m: number; wet_depth: number; rooted_from: number; channel_width: number; channel_width_exp: number; channel_depth: number; channel_depth_exp: number; line: number; line_law: [number, number, number]; flood: number; station: number; film: number; flood_load: number; liquid_m3: number }
 /** The terrain's samples: across, down, and their depth. */
 export interface SamplesOf { across: number; down: number; depth: number }
 
@@ -25,8 +29,6 @@ const PLANES = 7;
 /** The number of the table a square's wetness index of saturation goes in (land.wgsl `saturated_at`): the last of its
  * soil's plane, past the core's numbers. */
 const SATURATED_AT = 4 * 2 + 3;
-/** The number of a square's row that is the level over the sea its flood stood at, m (tape/src/table.rs `ROW`; land.wgsl `FLOOD`). */
-const FLOOD_AT = 11;
 /** The ground's slope at the view's depth is read as a square's slope (for its shading and its rock) times its texel's
  * size over a square's to this power, and no less than `SLOPE_LEAST` times it: the slope over a short run is steeper
  * than over a long one, and the map shades and colours slopes as they look from afar. */
@@ -51,10 +53,6 @@ const LAND_VEC4S = 9;
  * ice is drawn on the mean. A square is open sea where it is the sea's and its ground lies `OPEN_SEA_M` under its
  * surface on the mean: a coast's squares hold land, whose ice is its snow. */
 const SEA_BLUR = 1.5, SEA_REACH = 4, OPEN_SEA_M = 20;
-/** A flood's silt mixes into the clear water beside it over a few samples: the flood's texture holds, for each sample, the
- * share of a Gaussian of `SILT_BLUR` samples (out to `SILT_REACH`) that lies on flooded samples, the reach of its silt
- * (lib/rock.wgsl `flood_at`, lib/live_map.wgsl `silt_share`). */
-const SILT_BLUR = 4, SILT_REACH = 11;
 /** The surface of water moves with the real time (lib/motion.wgsl, lib/running.wgsl) as far as a pixel can take: a body of
  * standing liquid's gust lanes (water.wgsl `GUST_LANE_M`, 450 m wide) show from 6 pixels wide (`SWAY_PX`), so to `WATER_SHOWS_E`
  * m a pixel; a channel's rolls (running.wgsl `ROLL_LONGEST_M`) to the same on water at least `WATER_PX` pixels wide. */
@@ -96,12 +94,22 @@ export class Land {
   private flows: Texture | null = null;
   private discharge: Uint16Array;
   private plumes: Uint8Array = new Uint8Array(0);
-  /** The flood the surges left (wasm/src/lib.rs `flood`): its samples' depth and wrack, and its swollen channels' width and depth;
-   * the flood's texels as the GPU holds them, the latest and under it the frame before (`floodOf`). */
+  /** The flood the surges left (wasm/src/lib.rs `flood`): its samples' depth standing, deepest and wrack, and its swollen
+   * channels' width and depth; the flood's texels as the GPU holds them, the latest and under it the frame before
+   * (`floodOf`). */
   private flood: Uint8Array = new Uint8Array(0);
+  /** The water the floods left standing and the silt they carried out, as the live layer draws them (flood-state.ts
+   * `standingOf`; null: none). */
+  standing: CourseFrame | null = null;
   private floods: Texture | null = null;
   private floodData: Uint16Array | null = null;
   private floodDue = true;
+  /** The trees a flood's course breaks as its front passes (flood-felling.ts), set by the flood's layer. */
+  readonly felling = new Felling();
+  /** The channels the course under way swells and the samples it marks as flooded (`CourseFrame.swollen`, `marked`), set
+   * by the flood's layer (`courseOn`). */
+  private courseSwollen: Swollen[] = [];
+  private courseMarked: number[] = [];
   /** The frame the table was last set for (`between.frames`), and whether the flows and the flood are to turn their
    * latest into the frame before when they are next made (a frame arrived since). */
   private frameSeen = -1;
@@ -150,7 +158,7 @@ export class Land {
   private written = 0;
 
   /** `version`: the version of the world's samples `tiles` are made of. */
-  constructor(readonly tiles: GroundTiles, private laws: Laws, private samples: SamplesOf, version: number) {
+  constructor(readonly tiles: GroundTiles, private laws: Laws, readonly samples: SamplesOf, version: number) {
     const n = samples.across * samples.down;
     this.discharge = new Uint16Array(2 * n);
     this.moved = new Float32Array(n);
@@ -253,42 +261,48 @@ export class Land {
   floodIn(bytes: Uint8Array): void {
     if (bytes.length === this.flood.length && bytes.every((b, i) => b === this.flood[i])) return;
     this.flood = bytes;
+    this.standing = standingOf(floodSamples(bytes), floodSilt(bytes), this.samples.across);
     this.flowsDue = this.floodDue = true;
   }
 
-  /** Into the flows `out`: each swollen channel's discharge, the one whose width the law gives it (so the page draws the
-   * channel the core says). */
+  /** What the course under way does to the map's ground now, `f` (null: no course, the map shows the laid world): the
+   * channels it swells, laid into the flows, and the samples it marks as flooded, laid into the flood's texture as the
+   * laid flood's mark (`floodOf`), when they are next made. Whether they changed. */
+  courseOn(f: CourseFrame | null): boolean {
+    const swollen = f?.swollen ?? [], marked = f?.marked ?? [];
+    const swell = swollen !== this.courseSwollen && (swollen.length > 0 || this.courseSwollen.length > 0);
+    const mark = marked !== this.courseMarked && (marked.length > 0 || this.courseMarked.length > 0);
+    [this.courseSwollen, this.courseMarked] = [swollen, marked];
+    if (swell) this.flowsDue = true;
+    if (mark) this.floodDue = true;
+    return swell || mark;
+  }
+
+  /** Into the flows `out`: each swollen channel's discharge, of the floods laid and of the course under way, the one
+   * whose width the law gives it (so the page draws the channel the core says, by one rule while a course runs and once
+   * it is laid: `flow::swollen`), and its load, the flood's in the share of that discharge the flood adds. */
   private layChannels(out: Uint16Array): void {
-    const b = this.flood;
-    if (b.byteLength < 4) return;
-    const view = new DataView(b.buffer, b.byteOffset, b.byteLength), n = this.samples.across * this.samples.down, l = this.laws;
-    let at = 4 + 12 * view.getUint32(0, true);
-    if (at + 4 > b.byteLength) return;
-    const swollen = view.getUint32(at, true); at += 4;
-    for (let i = 0; i < swollen && at + 12 <= b.byteLength; i++, at += 12) {
-      const k = view.getUint32(at, true), width = view.getFloat32(at + 4, true);
+    const n = this.samples.across * this.samples.down, l = this.laws;
+    for (const { k, width } of [...floodSwollen(this.flood), ...this.courseSwollen]) {
       if (k >= n || !(width > 0)) continue;
       // (The bed is the channel law at `flood` times the flow: that flow's width is the swollen channel's.)
-      const q = (width / l.channel_width) ** (1 / l.channel_width_exp) / l.flood;
-      if (q > unhalf(out[4 * k])) out[4 * k] = half(q);
+      const q = (width / l.channel_width) ** (1 / l.channel_width_exp) / l.flood, was = unhalf(out[4 * k]);
+      if (q <= was) continue;
+      out[4 * k] = half(q);
+      out[4 * k + 1] = half(unhalf(out[4 * k + 1]) + (l.flood_load - unhalf(out[4 * k + 1])) * (q - was) / q);
     }
   }
 
   /** The flood's texture, a texel a sample, of the latest frame, then under it the frame before (`turnDue`: the latest as
-   * it was; else the frame before as it stood): the depth its liquid stands over the sample's ground or channel bed, m, the
-   * debris it laid there, kg/m², and the reach of its silt (`siltReach`; lib/rock.wgsl `flood_at`). */
+   * it was; else the frame before as it stood): the depth its liquid stands over the sample's ground, m, the debris it laid
+   * there, kg/m², the third left 0, and 1 where it stood (its mark, `FloodSample.deepest`, and where the course under way
+   * has flooded so far, `courseOn`; lib/rock.wgsl `flood_at`). The silt it carried out is the live layer's to draw
+   * (`standing`). */
   private floodOf(): Uint16Array {
-    const s = this.samples, n = s.across * s.down, out = new Uint16Array(8 * n), b = this.flood, was = this.floodData;
+    const s = this.samples, n = s.across * s.down, out = new Uint16Array(8 * n), was = this.floodData, flood = floodSamples(this.flood);
     if (was?.length === out.length) out.set(was.subarray(this.turnDue ? 0 : 4 * n, this.turnDue ? 4 * n : 8 * n), 4 * n);
-    if (b.byteLength >= 4) {
-      const view = new DataView(b.buffer, b.byteOffset, b.byteLength), reached = view.getUint32(0, true);
-      for (let i = 0, at = 4; i < reached && at + 12 <= b.byteLength; i++, at += 12) {
-        const k = view.getUint32(at, true);
-        if (k < n) { out[4 * k] = half(view.getFloat32(at + 4, true)); out[4 * k + 1] = half(view.getFloat32(at + 8, true)); }
-      }
-      const reach = siltReach(out, s.across, s.down);
-      for (let k = 0; k < n; k++) out[4 * k + 2] = half(reach[k]);
-    }
+    for (const f of flood.filter(f => f.k < n)) { out[4 * f.k] = half(f.stands); out[4 * f.k + 1] = half(f.wrack); out[4 * f.k + 3] = half(f.deepest > 0 ? 1 : 0); }
+    for (const k of this.courseMarked.filter(k => k < n)) out[4 * k + 3] = half(1);
     if (was?.length !== out.length) out.copyWithin(4 * n, 0, 4 * n);
     return out;
   }
@@ -395,7 +409,6 @@ export class Land {
       let a = at(3, i);
       data[a] = ground[0][i] / 255; data[a + 1] = ground[1][i] / 255; data[a + 2] = ground[2][i] / 255; data[a + 3] = sea[i];
       data[at(4, i)] = landIce[i];
-      data[at(4, i) + 1] = rows[1 + row * i + FLOOD_AT];
       data[at(4, i) + 2] = rain[i] * rainYearM;
       a = at(5, i);
       data[a] = shown ? shown[i] / 255 : 0; data[a + 1] = organic[i]; data[a + 2] = landT[i]; data[a + 3] = landZ[i];
@@ -501,6 +514,9 @@ export class Land {
     return false;
   }
 
+  /** A terrain sample's side, m. */
+  get sampleM(): number { return (this.tiles.map.cell_m * this.tiles.map.w) / this.samples.across; }
+
   /** The bindings of lib/land.wgsl on `gpu` (its uniforms, the tiles and the table), or null before the first table. */
   lawBinds(gpu: Gpu): Draw['binds'] | null {
     if (!this.data) return null;
@@ -542,12 +558,14 @@ export class Land {
       this.rockBox = null;
       this.written++;
     }
+    const felled = this.felling.binds(gpu);
+    if (felled.sent) this.written++;
     const t = this.tiles.textures(gpu), l = this.laws, tm = this.tiles.meta, moment = between.now();
     const u = new Uniforms(LAND_VEC4S).vec4(m.cell_m, m.w, m.h, m.square_depth).vec4(tm.size, tm.gutter, t.page.depth, tm.step_most)
-      .vec4(t.now, TILE_FADE_MS, this.melt, l.line).vec4(l.soil_m, l.wet_depth, l.rooted_from, 0).vec4(l.channel_width, l.channel_width_exp, l.channel_depth, l.channel_depth_exp)
-      .vec4(s.across, s.down, s.depth, this.drawn).vec4(tm.along_wrap, l.flood, l.flood ** -l.station, 0).vec4(...l.line_law)
+      .vec4(t.now, TILE_FADE_MS, this.melt, l.line).vec4(l.soil_m, l.wet_depth, l.rooted_from, l.film).vec4(l.channel_width, l.channel_width_exp, l.channel_depth, l.channel_depth_exp)
+      .vec4(s.across, s.down, s.depth, this.drawn).vec4(tm.along_wrap, l.flood, l.flood ** -l.station, l.flood_load).vec4(...l.line_law)
       .vec4(moment.share, moment.worldS / DAY_S, moment.realS, this.rows);
-    return { 8: u.buffer, 9: t.atlas, 10: t.pages, 11: t.tiles, 12: this.tex, 13: t.areas, 24: t.others, 17: this.flows, 18: this.rock, 19: 'smooth', 30: this.floods, 31: this.windOf(gpu), 32: 'smooth' };
+    return { 8: u.buffer, 9: t.atlas, 10: t.pages, 11: t.tiles, 12: this.tex, 13: t.areas, 24: t.others, 17: this.flows, 18: this.rock, 19: 'smooth', 30: this.floods, 31: this.windOf(gpu), 32: 'smooth', ...felled.binds };
   }
 
   /** The wind's texture on `gpu` (a calm 1 x 2 texel one before any came), sent where it is new. */
@@ -567,6 +585,7 @@ export class Land {
   stop(gpu: Gpu | null): void {
     this.tiles.stop(gpu);
     if (gpu) for (const t of [this.tex, this.flows, this.rock, this.floods, this.wind]) if (t) gpu.drop(t);
+    this.felling.stop(gpu);
   }
 }
 
@@ -587,25 +606,6 @@ function forBox(box: Box | null, across: number, f: (k: number) => void): void {
   if (!box) return;
   const [x0, y0, w, h] = box;
   for (let y = y0; y < y0 + h; y++) for (let k = y * across + x0; k < y * across + x0 + w; k++) f(k);
-}
-
-/** The share of a Gaussian of `SILT_BLUR` samples (out to `SILT_REACH`) about each of `w` x `h` samples that lies on samples
- * where the flood stands (the first number of `flood`'s texels, a depth, m). */
-function siltReach(flood: Uint16Array, w: number, h: number): Float32Array {
-  const k = Array.from({ length: 2 * SILT_REACH + 1 }, (_, d) => Math.exp(-0.5 * ((d - SILT_REACH) / SILT_BLUR) ** 2));
-  const norm = k.reduce((a, b) => a + b, 0);
-  const rows = new Float32Array(w * h), out = new Float32Array(w * h);
-  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
-    let sum = 0;
-    for (let d = -SILT_REACH; d <= SILT_REACH; d++) { const xx = x + d; if (xx >= 0 && xx < w && unhalf(flood[4 * (y * w + xx)]) > 0) sum += k[d + SILT_REACH]; }
-    rows[y * w + x] = sum / norm;
-  }
-  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
-    let sum = 0;
-    for (let d = -SILT_REACH; d <= SILT_REACH; d++) { const yy = y + d; if (yy >= 0 && yy < h) sum += k[d + SILT_REACH] * rows[yy * w + x]; }
-    out[y * w + x] = sum / norm;
-  }
-  return out;
 }
 
 /** The open sea squares' ground temperature and ice (the first plane's second and fourth numbers) of the table `data`, `w`
