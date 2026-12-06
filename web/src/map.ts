@@ -287,6 +287,7 @@ export class MapView {
   private ticks = new Ticks([
     { fps: () => this.beat.pace.fps(), wants: () => this.waterWanted(), run: () => { this.beatNow(); } },
     { fps: () => this.liveFps(), wants: () => this.liveWanted(), run: () => this.liveFrame() },
+    { fps: () => this.liveFps(), wants: () => !document.hidden && this.live.moving() !== null, run: () => this.live.beat() },
   ]);
   private sharpening: Sharpening | null = null;
   /** The sharp picture shown last, and the textures sharp pictures are drawn into by turns (`spare`). */
@@ -526,6 +527,9 @@ export class MapView {
     clearTimeout(this.sharpTimer);
     this.invalidate();
   }
+
+  /** Something began that moves in view (a flood's course): the one timer looks at what is wanted of it again. */
+  wake(): void { this.betweenSoon(); }
 
   /** Draw what lies over the map anew at the next frame (the GPU's picture stays). */
   redraw(): void { if (!this.raf) this.raf = requestAnimationFrame(() => { this.raf = 0; this.draw(); }); }

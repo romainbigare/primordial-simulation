@@ -459,6 +459,7 @@ export class God {
   private flood(st: Stroke, f: { at: [number, number]; radiusM: number; amountM: number; tool: number }): void {
     if (this.stroke !== st && this.resting !== st) return;
     this.page.course.start({ ...f, speed: SURGE_SPEED }, performance.now());
+    this.page.redraw();
   }
 
   /** Whether a flood is to come or under way: a wave that has not come ashore, or a course not laid. */

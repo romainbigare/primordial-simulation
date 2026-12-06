@@ -21,8 +21,7 @@ export function watch() {
   wrap(e.map, 'redraw', was => { if (!window.__film.paused) was(); });
   const at = () => +(performance.now() / 1000).toFixed(2);
   wrap(live, 'runUp', (was, x, y, radius, height, tool, answer) => was(x, y, radius, height, tool, run => {
-    const over = run ? Array.from(run.over).filter(v => v > 0) : [];
-    window.__film.events.push({ kind: 'run_up', clock_s: at(), tool, asked_m: height, ashore: run !== null, height_m: run?.heightM ?? 0, samples_over: over.length, deepest_over_m: +Math.max(0, ...over).toFixed(2) });
+    window.__film.events.push({ kind: 'run_up', clock_s: at(), tool, asked_m: height, ashore: run !== null, height_m: run?.heightM ?? 0 });
     answer(run);
   }));
   wrap(live, 'brush', (was, tool, stamps, radius, row) => {
@@ -39,6 +38,10 @@ export function watch() {
     wrap(brush, 'show', (was, ...a) => { const r = was(...a); window.__film.undrawn[r ? 'delete' : 'add'](name); return r; });
   }
 }
+
+/** One beat of the live layers the page's timer would give while the clock runs (a held clock gives none): the flood's course
+ * asks for the frames the held moment wants. */
+export const beat = () => window.__ew.map.live.beat();
 
 /** Whether the core has answered all god mode asked and the stroke's overlays are drawn (a program still being made leaves one undrawn). */
 export function quiet() {
@@ -73,7 +76,7 @@ export function summary() {
   const events = window.__film.events.splice(0), w = god.wave?.waves ?? [], q = god.stormSpec;
   return {
     flood: { samples: n, deepest_m: +deepest.toFixed(2), mean_m: n ? +(sum / n).toFixed(3) : 0, area_km2: +(n * side * side / 1e6).toFixed(2), swollen_channels: swollen },
-    waves: w.map(x => ({ age_s: +x.age.toFixed(2), height_m: +x.heightM.toFixed(1) })),
+    waves: w.map(x => ({ age_s: +x.age.toFixed(2), radius_m: Math.round(x.radiusM), start_m: Math.round(x.startM) })),
     course: { active: e.course.active(), running: e.course.running() },
     storm: q ? { grow: +q.grow.toFixed(2), rain: +q.rain.toFixed(2), decay: +q.decay.toFixed(2) } : null,
     events,

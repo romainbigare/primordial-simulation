@@ -128,7 +128,7 @@ const creatures = new Creatures();
 const herdMarks = new HerdMarks();
 const flames = new Flames(fire);
 /** A flood's course in the core (waves that come ashore, a storm) and the water it draws on the live layer. */
-const course = new FloodCourse(() => live?.course ?? null);
+const course = new FloodCourse(() => live?.course ?? null, () => map.wake());
 const floodLive = new FloodLive(course);
 map.layer = vegetation;
 map.live.layers = [floodLive, creatures, flames];

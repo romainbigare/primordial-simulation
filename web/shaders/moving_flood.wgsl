@@ -1,4 +1,4 @@
-// uses: draw.wgsl ragged.wgsl water.wgsl style.wgsl land.wgsl between.wgsl rock.wgsl flood.wgsl live_depth.wgsl trees_read.wgsl course.wgsl flood_flow.wgsl
+// uses: draw.wgsl ragged.wgsl water.wgsl style.wgsl land.wgsl between.wgsl rock.wgsl flood.wgsl live_depth.wgsl trees_read.wgsl course.wgsl course_read.wgsl flood_flow.wgsl
 // The moving flood over the live map (web/src/flood-live.ts), the water of the core's course (lib/course.wgsl): drawn over the
 // slow picture at every beat of the live layer, from the frames of the course the clock stands between. At each pixel the
 // water's level (the wet samples' ground and depth, through their centres as a B-spline) is set against the map's own fine

@@ -31,7 +31,7 @@ interface Core {
   probe(x: number, y: number): number;
   run_up(x: number, y: number, radius: number, height: number, tool: number): number;
   course_begin(x: number, y: number, radius: number, amount: number, tool: number): number;
-  course_join?(x: number, y: number, radius: number, amount: number, tool: number): number;
+  course_join(x: number, y: number, radius: number, amount: number, tool: number): number;
   course_advance(until: number): number;
   course_end(): number;
   kinds(): number;
@@ -243,8 +243,8 @@ host.onmessage = async e => {
       host.postMessage({ kind: 'runup', runup }, [runup.buffer]);
     }
     else if (m.cmd === 'course' && core) {
-      // A flood's course begins, or one more wave or storm joins it (wasm/src/course.rs); the core without a join refuses it.
-      const [x, y] = m.at, began = m.op === 'begin' ? core.course_begin(x, y, m.radius, m.amount, m.tool) : (core.course_join?.(x, y, m.radius, m.amount, m.tool) ?? 0);
+      // A flood's course begins, or one more wave or storm joins it (wasm/src/course.rs).
+      const [x, y] = m.at, began = m.op === 'begin' ? core.course_begin(x, y, m.radius, m.amount, m.tool) : core.course_join(x, y, m.radius, m.amount, m.tool);
       host.postMessage(m.op === 'begin' ? { kind: 'courseBegan', began: began !== 0 } : { kind: 'courseJoined', joined: began !== 0 }, []);
     }
     else if (m.cmd === 'courseAdvance' && core) {

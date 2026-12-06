@@ -58,8 +58,8 @@ export function courseFrameOf(b: Uint8Array): CourseFrame | null {
 export interface CourseView { from: CourseFrame; to: CourseFrame; share: number; time: number; stands: number }
 
 export class FloodCourse {
-  /** `link`: the live world's worker, where there is one. */
-  constructor(private link: () => CourseLink | null) {}
+  /** `link`: the live world's worker, where there is one; `wake`: told when a course begins, so the page's timer beats for it. */
+  constructor(private link: () => CourseLink | null, private wake: () => void) {}
 
   private phase: 'none' | 'beginning' | 'running' | 'laying' = 'none';
   private speed = 1;
@@ -78,11 +78,17 @@ export class FloodCourse {
   /** Whether a course is under way and not laid: the world is not to play or be edited before it is (`finish`). */
   running(): boolean { return this.phase === 'beginning' || this.phase === 'running'; }
 
-  /** A wave comes ashore, or a storm breaks, at `now` (ms): begin the course, or join the one under way. */
+  /** A wave comes ashore, or a storm breaks, at `now` (ms): join the course under way, or begin one (where the core cannot join
+   * it: the flood rises from liquid the course runs over, or the course has ended). */
   start(spec: CourseSpec, now: number): void {
     const link = this.link();
     if (!link) return;
-    if (this.running()) { link.join(spec, () => {}); return; }
+    if (!this.running()) { this.begin(link, spec, now); return; }
+    link.join(spec, joined => { if (!joined) this.begin(link, spec, performance.now()); });
+  }
+
+  /** A course of its own begins at `now` (ms): the one before it, if any, is let go. */
+  private begin(link: CourseLink, spec: CourseSpec, now: number): void {
     this.reset();
     this.phase = 'beginning'; this.t0 = now; this.speed = spec.speed;
     link.begin(spec, began => {
@@ -90,6 +96,7 @@ export class FloodCourse {
       this.phase = began ? 'running' : 'none';
       if (!began) this.onRefused?.();
     });
+    this.wake();
   }
 
   /** The course time the clock stands at `now` (ms), s. */

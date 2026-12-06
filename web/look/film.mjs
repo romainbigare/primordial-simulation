@@ -9,7 +9,7 @@ import * as P from './page.mjs';
 import { numbers, sheet } from './lab.mjs';
 import { CLOCK, holdAt, letRun, nowOf } from './clock.mjs';
 import { encode } from './encode.mjs';
-import { watch, quiet, whole, waiting, pause, summary } from './film-page.mjs';
+import { watch, quiet, whole, waiting, pause, summary, beat } from './film-page.mjs';
 
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 
@@ -17,8 +17,8 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
 const TOOLS = { tsunami: 'Tsunami', flood: 'Flood', meteor: 'Meteor shower' };
 /** How many months the world is stepped after the event, for the pictures of the water going away. */
 const MONTHS = [1, 2];
-/** The longest wait for the world's worker to answer a stroke, ms (a surge's flood takes seconds). */
-const ANSWER_MOST_MS = 300000;
+/** The longest wait for the world's worker to answer a stroke, or for a program of the water to be made (a heavy one takes minutes on a machine with no graphics card), ms. */
+const ANSWER_MOST_MS = 1500000;
 /** After the worker answered, the wait for the frame it posts with its answer, ms. */
 const FRAME_MS = 700;
 /** A picture is taken once the page has stood whole this many looks in a row, and the wait that is told of after this long, ms. */
@@ -37,11 +37,15 @@ async function frame(page, ms, file, say) {
   await holdAt(page, ms);
   await page.evaluate(() => window.__ew.map.invalidate());
   const t0 = Date.now();
-  let calm = 0, told = 0;
+  let calm = 0, told = 0, drawn = null;
   while (calm < CALM) {
     if (Date.now() - t0 > ANSWER_MOST_MS) throw new Error(`the picture at ${ms} ms was not whole after ${ANSWER_MOST_MS / 1000} s`);
     if (Date.now() - t0 > told + SLOW_MS) { told += SLOW_MS; say(`    waiting ${told / 1000} s: ${JSON.stringify(await page.evaluate(waiting))}`); }
+    await page.evaluate(beat);
     const done = await page.evaluate(quiet) && await page.evaluate(whole);
+    // (The frames that came are drawn once each, then the page stands still for the picture.)
+    const came = await page.evaluate(() => window.__ew.course.frames.at(-1)?.time ?? null);
+    if (done && came !== drawn) { drawn = came; await page.evaluate(() => window.__ew.map.invalidate()); calm = 0; continue; }
     calm = done ? calm + 1 : 0;
     await sleep(done ? 250 : 500);
   }

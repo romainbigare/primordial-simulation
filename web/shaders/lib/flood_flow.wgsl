@@ -14,9 +14,9 @@
 const FROUDE_WHITE = vec2f(0.45, 1.2); const SLACK_SPEED = vec2f(0.15, 2.5);
 // How long a phase of the flow map lasts, s of the course: the pattern is carried this far before it is let go.
 const FLOW_PERIOD_S = 6.0;
-// The sizes across the current of the streaks, m, each `FLOW_LONG` times as long along it, the least that is drawn being
+// The sizes across the current of the two streaks, m, each `FLOW_LONG` times as long along it, the least that is drawn being
 // no smaller than `FLOW_PX` pixels; and how much of the light and shade they carry (slack, in a torrent).
-const FLOW_SIZES = vec4f(0.35, 1.8, 9.0, 45.0); const FLOW_LONG = 6.0; const FLOW_PX = 1.4; const FLOW_TONE = vec2f(0.1, 0.3);
+const FLOW_SIZES = vec2f(0.4, 4.0); const FLOW_LONG = 6.0; const FLOW_PX = 1.4; const FLOW_TONE = vec2f(0.1, 0.3);
 // The silt's cover of the ground, per m of depth, over shallow water.
 const FLOOD_COVER_K = 3.2;
 // How long after it came (s of the course) the front's foam and debris last, and the foam's and the debris' colours.
@@ -52,7 +52,9 @@ fn flow_noise(flow: vec2f, dir: vec2f, size: vec2f, t: f32, k: i32) -> vec3f {
 struct Water { rgb: vec3f, cover: f32 }
 
 // The moving water `depth` m deep over the ground, seen at `e` m a pixel at `at` (m from the map's corner), its current
-// `flow` (east and south, m/s) at course time `time`, which came `age` s ago.
+// `flow` (east and south, m/s) at course time `time`, which came `age` s ago. Five noise lookups: the streaks of two sizes,
+// each carried by two phases of the flow map, and the sky's far mean; foam, lace, flecks and the waterline's lace read the
+// streaks' numbers, as the light on the water does.
 fn moving_water(at: vec2f, e: f32, depth: f32, flow: vec2f, age: f32, time: f32) -> Water {
   let speed = length(flow);
   let dir = select(vec2f(1.0, 0.0), flow / max(speed, 1e-4), speed > 1e-3);
@@ -61,54 +63,43 @@ fn moving_water(at: vec2f, e: f32, depth: f32, flow: vec2f, age: f32, time: f32)
   let white = ease(FROUDE_WHITE.x, FROUDE_WHITE.y, froude);
   let deep = ease(FLOOD_DEEP_M.x, FLOOD_DEEP_M.y, depth);
   let bore = exp(-age / FRONT_S);
-  // The streaks, boils and light of the current at each size that shows: thin and long where it runs, round where it is slack,
-  // the sizes grown with the depth (a boil is about as wide as the water is deep).
-  var tone = 0.0;
-  var slope = vec2f(0.0);
-  var weights = 0.0;
-  for (var k = 0; k < rolled(4); k++) {
-    let size = max(FLOW_SIZES[k] * (1.0 + 0.5 * depth), FLOW_PX * e);
-    let shown = shows_at(0.5 * size, e);
-    if (shown > 0.0) {
-      let long = mix(1.5, FLOW_LONG, fast);
-      let n = flow_noise(flow, dir, vec2f(size * long, size), time, 111 + 2 * k);
-      tone += shown * n.x;
-      slope += shown * 0.05 * (0.3 + 0.7 * fast) * vec2f(dot(n.yz, vec2f(dir.x, -dir.y)), dot(n.yz, dir.yx)) / sqrt(1.0 + f32(k));
-      weights += shown * shown;
-    }
-  }
-  tone = select(0.0, tone / sqrt(weights), weights > 0.0);
-  slope *= 1.0 + 1.5 * white;
+  // The streaks of two sizes, thin and long where the water runs, round where it is slack, grown with the depth (a boil is
+  // about as wide as the water is deep); the size that shows at the pixel (none below a pixel) carries the light.
+  let long = mix(1.5, FLOW_LONG, fast);
+  let grown = 1.0 + 0.5 * depth;
+  let fine = max(FLOW_SIZES.x * grown, FLOW_PX * e);
+  let wide = max(FLOW_SIZES.y * grown, FLOW_PX * e);
+  let shown = vec2f(shows_at(0.5 * fine, e), shows_at(0.5 * wide, e));
+  let n0 = flow_noise(flow, dir, vec2f(fine * long, fine), time, 111);
+  let n1 = flow_noise(flow, dir, vec2f(wide * long, wide), time, 113);
+  let weights = dot(shown, shown);
+  let norm = select(0.0, inverseSqrt(weights), weights > 0.0);
+  let tone = norm * (shown.x * n0.x + shown.y * n1.x);
+  var slope = norm * 0.05 * (0.3 + 0.7 * fast) * (shown.x * n0.yz + shown.y * n1.yz);
+  slope = (1.0 + 1.5 * white) * vec2f(dot(slope, vec2f(dir.x, -dir.y)), dot(slope, dir.yx));
   let facing = clamp(dot(normalize(vec3f(-slope, 1.0)), LIGHT) / LIGHT.z, 0.0, 1.7);
-  // Foam: lines along the current where its noise passes through none (it gathers where the flow converges), lace where the
-  // water breaks, and a bank of it at the front.
-  let line_size = max(1.2, FLOW_PX * e);
-  let lined = flow_noise(flow, dir, vec2f(line_size * FLOW_LONG, line_size), time, 131).x;
-  let lines = (1.0 - ease(0.03, 0.2, abs(lined))) * shows_at(0.5 * line_size, e);
-  let lace_size = max(0.45, FLOW_PX * e);
-  let lace = ease(0.1, 0.7, 0.5 + 0.5 * flow_noise(flow, dir, vec2f(lace_size * 2.0, lace_size), time, 133).x) * shows_at(0.5 * lace_size, e);
-  let coarse = ease(-0.2, 0.5, flow_noise(flow, dir, vec2f(30.0, 12.0), time, 135).x);
-  // (From far the lace and the lines are a mean: a share of foam over the white water, in patches.)
-  let mean_foam = mix(0.35 * (0.5 + coarse), 1.0, shows_at(0.5 * lace_size, e));
+  // Foam: lines along the current where the fine streaks pass through none (it gathers where the flow converges), lace where
+  // the water breaks, and a bank of it at the front; from far the lace is a mean, a share of foam in patches.
+  let lines = (1.0 - ease(0.03, 0.2, abs(n0.x))) * shown.x;
+  let lace = ease(0.1, 0.7, 0.5 + 0.5 * n1.x);
+  let mean_foam = mix(0.35 * (0.5 + ease(-0.2, 0.5, n1.x)), 1.0, shown.x);
   let foam_here = clamp(white * mix(mean_foam, lace, 0.8) + 0.55 * lines * (0.15 + 0.85 * white) * fast + bore * (0.45 + 0.45 * mix(mean_foam, lace, 0.7)), 0.0, 1.0);
   let shallow = ease(0.0, 0.1, depth);
-  // Debris carried with the water: dark flecks thick near the front.
-  let flecks = ease(0.55, 0.85, 0.5 + 0.5 * flow_noise(flow, dir, vec2f(0.5, 0.2), time, 137).x) * shows_at(0.25, e);
-  let debris = flecks * clamp(0.25 * fast + 0.7 * bore, 0.0, 0.8);
+  // Debris carried with the water: dark flecks where the fine streaks peak, thick near the front.
+  let debris = ease(0.8, 0.95, 0.5 + 0.5 * n0.x) * shown.x * clamp(0.25 * fast + 0.7 * bore, 0.0, 0.8);
   // The water's colour: brown with silt, darker in deep water, lighter where the streaks are, lit by the sun on its slopes and
   // mirroring the sky where it is slack and deep.
   let sky = 0.8 + 0.2 * (0.5 + 0.5 * noise(at / 700.0, NOISE_K + 150).x);
   var body = mix(FLOOD_BODY, FLOOD_BODY_DEEP, deep) * sky * (1.0 + mix(FLOW_TONE.x, FLOW_TONE.y, fast) * tone) * (0.7 + 0.3 * facing);
   let glassy = (1.0 - fast) * (0.4 + 0.6 * deep) * (1.0 - white);
-  let hidden = 0.04 * (1.0 - glassy);
-  body += (0.25 + 0.75 * glassy) * surface_seen(slope, MAP_VIEW, hidden) * shallow;
+  body += (0.25 + 0.75 * glassy) * surface_seen(slope, MAP_VIEW, 0.04 * (1.0 - glassy)) * shallow;
   body = mix(body, FLOOD_DEBRIS_RGB, debris);
   let lit = (0.6 + 0.4 * facing) * (0.85 + 0.15 * tone);
   let foam_rgb = FRONT_FOAM_RGB * lit * (0.8 + 0.4 * lace);
   // The waterline: a lace of foam over the last centimetres.
-  let edge = (1.0 - ease(0.0, SHORE_FOAM_M, depth)) * ease(0.25, 0.7, 0.5 + 0.5 * noise_l(lat_turned(0.6, vec2f(0.37)), NOISE_K + 152).x + 0.3 * noise_l(lat_turned(0.17, vec2f(0.71)), NOISE_K + 153).x);
+  let edge = (1.0 - ease(0.0, SHORE_FOAM_M, depth)) * ease(0.25, 0.7, 0.5 + 0.5 * n0.x);
   let foam = max(foam_here * shallow, edge * 0.8);
   let cover = 1.0 - exp(-FLOOD_COVER_K * depth);
   let a = foam + (1.0 - foam) * cover;
-  return Water((foam * foam_rgb + (1.0 - foam) * cover * body), a);
+  return Water(foam * foam_rgb + (1.0 - foam) * cover * body, a);
 }

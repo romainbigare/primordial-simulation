@@ -41,6 +41,8 @@ export interface LiveLayer {
   draw(p: Pass): void;
   /** The period, ms, at which it moves in real time while it is in view (none: it holds still). */
   moving(): number | null;
+  /** What it does at each beat of the page's timer while it moves, drawn or not (a flood's course asks for its next frames). */
+  beat?(): void;
 }
 
 /** The binding of the trees' uniforms (lib/trees_read.wgsl `TreesRead`) and of their texture. */
@@ -59,6 +61,9 @@ export class LivePass {
     const periods = this.layers.map(l => l.moving()).filter((p): p is number => p !== null);
     return periods.length ? Math.min(...periods) : null;
   }
+
+  /** The layers that move in view do what they do at a beat of the page's timer (`LiveLayer.beat`). */
+  beat(): void { for (const l of this.layers) if (l.moving() !== null) l.beat?.(); }
 
   /** The texture the trees' depth of picture `picture` is drawn into, of its size: one to each picture kept (`keep`), one
    * shared by size for the pictures that are never shown under the live layer (those about the view). */
