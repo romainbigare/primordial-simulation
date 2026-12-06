@@ -67,14 +67,14 @@ const FRAMES_KEPT = 3;
 export function courseFrameOf(b: Uint8Array): CourseFrame | null {
   if (b.length < 24) return null;
   const v = new DataView(b.buffer, b.byteOffset, b.byteLength), w = v.getUint32(8, true), h = v.getUint32(12, true), n = w * h;
-  const data = new Float32Array(4 * n), halves = 24 + 4 * n;
+  const data = new Float32Array(4 * n), halves = 24 + 12 * n;
   for (let i = 0; i < n; i++) {
     data[4 * i] = unhalf(v.getUint16(halves + 2 * i, true));
     data[4 * i + 1] = unhalf(v.getUint16(halves + 2 * n + 2 * i, true));
     data[4 * i + 2] = unhalf(v.getUint16(halves + 4 * n + 2 * i, true));
     data[4 * i + 3] = v.getFloat32(24 + 4 * i, true);
   }
-  return { first: [v.getUint32(0, true), v.getUint32(4, true)], w, h, time: v.getFloat32(16, true), over: v.getUint32(20, true) !== 0, data, silt: siltAt(v, halves + 6 * n) };
+  return { first: [v.getUint32(0, true), v.getUint32(4, true)], w, h, time: v.getFloat32(16, true), over: v.getUint32(20, true) !== 0, data, silt: siltAt(v, halves + 10 * n) };
 }
 
 /** What the layer draws at a moment: the frame before and the latest it stands between, the share between them, the

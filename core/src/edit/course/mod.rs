@@ -94,7 +94,10 @@ pub(super) struct Start {
 /// A frame of a course for a shell to draw (`Course::frame`): the box of samples the course spans (its first column
 /// and row, its width and height), its time, s, and of each sample of the box row by row the depth of the liquid over
 /// its ground, m (of the open liquid none), its velocity east and south, m/s, and when the liquid first stood on it, s
-/// (NaN: not yet); and the samples of the open liquid the course gave liquid to so far, with how much, m³ (`offshore`).
+/// (NaN: not yet), and its records so far as the flood's force reads them at the end (`Kept`, `World::press`): the most
+/// of depth squared times speed squared over its banks, m⁴/s², the way it ran then (a unit vector east and south) and
+/// the most of its speed squared, m²/s²; and the samples of the open liquid the course gave liquid to so far, with how
+/// much, m³ (`offshore`).
 #[derive(Clone, Debug, Default)]
 pub struct Frame {
     pub first: [usize; 2],
@@ -104,6 +107,9 @@ pub struct Frame {
     pub depth: Vec<f32>,
     pub velocity: Vec<[f32; 2]>,
     pub arrive: Vec<f32>,
+    pub push: Vec<f32>,
+    pub lean: Vec<[f32; 2]>,
+    pub rush: Vec<f32>,
     pub offshore: Vec<(usize, f64)>,
 }
 
@@ -188,12 +194,14 @@ impl Course {
         let f = &self.field;
         let Some([x0, y0, across, down]) = f.bounds() else { return Frame { time: self.t, offshore: self.offshore(), ..Frame::default() } };
         let n = across * down;
-        let mut out = Frame { first: [x0, y0], across, down, time: self.t, depth: vec![0.0; n], velocity: vec![[0.0; 2]; n], arrive: vec![f32::NAN; n], offshore: self.offshore() };
+        let (none, still) = (vec![0.0; n], vec![[0.0; 2]; n]);
+        let mut out = Frame { first: [x0, y0], across, down, time: self.t, depth: none.clone(), velocity: still.clone(), arrive: vec![f32::NAN; n], push: none.clone(), lean: still, rush: none, offshore: self.offshore() };
         for c in (0..f.len()).filter(|&c| !f.open[c]) {
             let k = f.k[c] as usize;
             let at = (k / f.grid.across - y0) * across + k % f.grid.across - x0;
             let v = f.velocity(c);
             (out.depth[at], out.velocity[at], out.arrive[at]) = (f.d[c] as f32, [v[0] as f32, v[1] as f32], f.arrive[c]);
+            (out.push[at], out.lean[at], out.rush[at]) = (f.push[c], f.lean[c], f.rush[c]);
         }
         out
     }

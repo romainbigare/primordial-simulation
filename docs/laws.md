@@ -272,7 +272,8 @@ potential energy of where they lie, so the books close.
      h it stands in (Nepf 1999), whose moment about the stem's foot is ¼ ρ C_d D h² u²: of the moment of the sample's
      largest h² u² (one moment, not the deepest with the fastest), and of a stem the flow ran over no more than H²
      times the largest u². A stem breaks or is turned out of the ground where that passes the moment it bears
-     (`cover::bears`): the lesser of its breaking moment, the walls' solid breaking stress times the share of the stem
+     (`cover::bears`; so a stem breaks where min(h², H²) u² of that moment, `edit::reach`, passes what it bears over
+     ¼ ρ C_d D, one bound a size group, `edit::bound`, which the tape carries with each group): the lesser of its breaking moment, the walls' solid breaking stress times the share of the stem
      that is solid times π D³ / 32 (Gardiner, Peltola and Kellomäki 2000), and the moment its roots hold, `uproot` times
      its stem's walls. So a thin tree breaks where a thick one stands (Tanaka and others 2007: trees under about 0.1 m
      across broke in flows over 4 to 5 m deep, trees over 0.3 m mostly stood). Plants no taller than `surface_m` bend
@@ -356,7 +357,9 @@ potential energy of where they lie, so the books close.
   course run to its end on a copy of the world, `Course::ashore`: the height the wave keeps and the highest level over
   each sample reached and beside it), and `surge` of the same wave on the world as it stands lays that course, so the
   wave runs once. A shell may also run a flood's course in pieces on the live world and draw each frame (wasm
-  `course_begin`, `course_advance`: the depth and velocity of each sample of its box and when the liquid came;
+  `course_begin`, `course_advance`: the depth and velocity of each sample of its box and when the liquid came, its
+  records so far that its force reads at the end (the most h² u², the way it ran then and the most u²), and the open
+  liquid its backwash ran into so far;
   `course_join` joins another flood to it at the course time the page gives, run there first; `course_end` lays it).
 - **Settling** (`World::settle`): what an edit starts that the laws treat as instant in a month runs at once, with no
   time on the clock. Where the ground was shaped: (a) it is worn (`World::wear_edits`, `World::worn`, `space/shaped.rs`)
