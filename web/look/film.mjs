@@ -35,8 +35,8 @@ const RUN_IN_MPP = 0.5;
 /** Views this near or nearer look at the open ground the flood covers and leaves (`open`: no canopy over it), where the
  * water itself shows close up. */
 const OPEN_MPP = 0.1;
-/** Where a view of `scene` at `mpp` m a pixel looks, squares. */
-const viewOf = (scene, mpp) => (mpp <= OPEN_MPP && scene.open) || (mpp <= NEAR_MPP && scene.land) || scene.view || scene.at;
+/** Where a view of `scene` at `mpp` m a pixel looks, squares: at the scene's place named `aim` (`--aim`) where given. */
+const viewOf = (scene, mpp, aim) => (aim && scene[aim]) || (mpp <= OPEN_MPP && scene.open) || (mpp <= NEAR_MPP && scene.land) || scene.view || scene.at;
 /** The times of a film of `scene` at `mpp` m a pixel, `n` pictures: over its run-in near, else over its whole span. */
 const timesOf = (scene, mpp, n) => mpp <= RUN_IN_MPP && scene.run_in ? evenly(n, scene.run_in[1], scene.run_in[0]) : evenly(n, scene.span);
 
@@ -75,11 +75,11 @@ const snap = page => page.evaluate(summary);
  * but not taken), with a second `pair` s after each where given (`frame_NN_pair.png`: how the surface moves between two
  * pictures), and one after each of `MONTHS`. The pictures go to `dir` as `frame_NN.png`; each one's labels and numbers
  * are returned, with the sheet's items. */
-async function play(s, page, at, scene, mpp, { times, from, months, pair, dir, say }) {
+async function play(s, page, at, scene, mpp, { times, from, months, pair, aim: named, dir, say }) {
   await letRun(page);
   await P.reopen(page, `${s.url}/${at}`);
   await page.evaluate(watch);
-  const aim = viewOf(scene, mpp);
+  const aim = viewOf(scene, mpp, named);
   await P.look(page, { x: aim[0], y: aim[1], mpp });
   await P.settle(page);
   await page.evaluate(({ label, radius, setting }) => {
@@ -160,7 +160,7 @@ export async function film(out, { set, name, scenes, flags, s, px, scale, say, a
       // (A view whose first picture comes late plays the stroke through the film's times before it: the waves go out
       // only as the clock runs.)
       const shown = still ? scene.stills ?? [scene.span, scene.span + 0.5, scene.span + 1] : times, from = shown[0];
-      const r = await play(s, page, at, scene, mpp, { times: [...evenly(frames, scene.span).filter(t => t < from), ...shown], from, months: scene.months ?? MONTHS, pair, dir, say });
+      const r = await play(s, page, at, scene, mpp, { times: [...evenly(frames, scene.span).filter(t => t < from), ...shown], from, months: scene.months ?? MONTHS, pair, aim: flags.aim, dir, say });
       writeFileSync(join(out, `${key}.png`), await sheet(s.lab, r.items, 6));
       encode(r.frames.map(f => ({ file: f.file, dt: f.dt })), join(out, key));
       const local = f => f?.slice(out.length + 1);
