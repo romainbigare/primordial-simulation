@@ -233,10 +233,11 @@ const SWATH_DETAIL_M = 1.33;
 // Reeds: herbs on soaked ground (from `REED_WET`) and on the shore of standing or running water, out to `REED_BAND_M`
 // m from its edge (its height over the water's level over the slope), stand dense (`REED_FILL` of the ground), their colour
 // times `REED_TINT`, their blades standing up in their tile (detail.wgsl `grass_hexes`).
-const REED_WET = 0.85; const REED_BAND_M = 5.0; const REED_FILL = 0.95; const REED_TINT = vec3f(0.75, 0.8, 0.45);
+const REED_WET = 0.85; const REED_BAND_M = 5.0; const REED_FILL = 0.85; const REED_TINT = vec3f(0.85, 0.85, 0.7);
 // Reeds are the herbs' own plants: they stand dense as far as the herbs are there to make them, fully where the herbs
-// cover `REED_HERBS` of the ground; a trace of herbs makes a trace of reeds, not a belt.
-const REED_HERBS = 0.1;
+// cover `REED_HERBS` of the ground, so their fill grows with the herbs as they thicken: a trace of herbs makes a trace of
+// reeds, and where the herbs thin out at a clump's edge the reeds thin with them, not a belt with a cut edge.
+const REED_HERBS = 0.6;
 // A set of tufts drawn one by one (detail.wgsl `sward_tufts`): its first sprite and how many (sprites.wgsl), and a
 // second set (its first and how many) that the share `other` of its tufts are drawn from, each by its own draw; its
 // lattice's cell, m, the share of a tuft's box its blades cover and how many times as tall as wide the box is (measured
