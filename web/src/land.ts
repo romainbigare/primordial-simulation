@@ -20,6 +20,14 @@ import { Felling } from './flood-felling';
  * power it widens by, the most times: tape/src/ground/channels.rs `LINE_PX`), and the volume of a mol of the key
  * liquid, m³. */
 export interface Laws { soil_m: number; wet_depth: number; rooted_from: number; channel_width: number; channel_width_exp: number; channel_depth: number; channel_depth_exp: number; line: number; line_law: [number, number, number]; flood: number; station: number; film: number; flood_load: number; liquid_m3: number }
+/** How many times its mean depth a channel's water is deepest in its thread (a parabola across: land.wgsl `BED_MIDDLE`). */
+export const THREAD_DEEP = 1.5;
+/** A channel that carries `q` m³/s as the map draws it (rock.wgsl `banks_of`, `channel_of`): the width of its water at that
+ * flow, m (the bed its floods cut, `Laws.flood` times the flow wide, of which the water takes `flood` to the power minus
+ * `station`), and its mean depth, m; the water is `THREAD_DEEP` times as deep in its thread. */
+export function channelAt(l: Laws, q: number): { width: number; depth: number } {
+  return { width: l.channel_width * (l.flood * q) ** l.channel_width_exp * l.flood ** -l.station, depth: l.channel_depth * q ** l.channel_depth_exp };
+}
 /** The least metres a pixel takes that the live map's draws say (draw.wgsl `least_e`), the most first: a draw whose
  * pixels take `e` m says the largest no more than `LEAST_SPARE` of `e` (else none), so its detail is chosen in these
  * steps and the picture of a view does not change with each step of a zoom. */
@@ -174,7 +182,7 @@ export class Land {
   private written = 0;
 
   /** `version`: the version of the world's samples `tiles` are made of. */
-  constructor(readonly tiles: GroundTiles, private laws: Laws, readonly samples: SamplesOf, version: number) {
+  constructor(readonly tiles: GroundTiles, readonly laws: Laws, readonly samples: SamplesOf, version: number) {
     const n = samples.across * samples.down;
     this.discharge = new Uint16Array(2 * n);
     this.moved = new Float32Array(n);
@@ -279,6 +287,8 @@ export class Land {
     this.flood = bytes;
     this.standing = standingOf(floodSamples(bytes), floodSilt(bytes), this.samples.across);
     this.flowsDue = this.floodDue = true;
+    this.flowVersion++;
+    this.reads = null;
   }
 
   /** What the course under way does to the map's ground now, `f` (null: no course, the map shows the laid world): the
@@ -289,7 +299,7 @@ export class Land {
     const swell = swollen !== this.courseSwollen && (swollen.length > 0 || this.courseSwollen.length > 0);
     const mark = marked !== this.courseMarked && (marked.length > 0 || this.courseMarked.length > 0);
     [this.courseSwollen, this.courseMarked] = [swollen, marked];
-    if (swell) this.flowsDue = true;
+    if (swell) { this.flowsDue = true; this.flowVersion++; this.reads = null; }
     if (mark) this.floodDue = true;
     return swell || mark;
   }
@@ -301,12 +311,37 @@ export class Land {
     const n = this.samples.across * this.samples.down, l = this.laws;
     for (const { k, width } of [...floodSwollen(this.flood), ...this.courseSwollen]) {
       if (k >= n || !(width > 0)) continue;
-      // (The bed is the channel law at `flood` times the flow: that flow's width is the swollen channel's.)
-      const q = (width / l.channel_width) ** (1 / l.channel_width_exp) / l.flood, was = unhalf(out[4 * k]);
+      const q = this.swollenFlow(width), was = unhalf(out[4 * k]);
       if (q <= was) continue;
       out[4 * k] = half(q);
       out[4 * k + 1] = half(unhalf(out[4 * k + 1]) + (l.flood_load - unhalf(out[4 * k + 1])) * (q - was) / q);
     }
+  }
+
+  /** The discharge of a channel swollen to the width `width`, m³/s: the bed is the channel law at `flood` times the flow,
+   * and that flow's width is the swollen channel's. */
+  private swollenFlow(width: number): number { return (width / this.laws.channel_width) ** (1 / this.laws.channel_width_exp) / this.laws.flood; }
+
+  /** How many times what runs through the samples or what the floods hold changed (the walk's `version` follows it). */
+  flowVersion = 0;
+  /** What the CPU reads of the flows (`flowAt`, `floodAt`), made of the latest numbers once asked (null: to be made). */
+  private reads: { flow: Map<number, number>; stands: Map<number, number> } | null = null;
+
+  /** What runs through sample `k` of the terrain, m³/s, as the GPU reads it (`flowsOf`): the discharge, or the flow of a
+   * channel a flood swells where that is more. */
+  flowAt(k: number): number { return this.flowReads().flow.get(k) ?? unhalf(this.discharge[2 * k]); }
+
+  /** The depth the liquid of the floods the core left stands over sample `k`'s ground, m (0: none). */
+  floodAt(k: number): number { return this.flowReads().stands.get(k) ?? 0; }
+
+  private flowReads(): { flow: Map<number, number>; stands: Map<number, number> } {
+    if (this.reads) return this.reads;
+    const n = this.samples.across * this.samples.down, flow = new Map<number, number>(), stands = new Map<number, number>();
+    for (const { k, width } of [...floodSwollen(this.flood), ...this.courseSwollen]) {
+      if (k < n && width > 0) flow.set(k, Math.max(flow.get(k) ?? 0, this.swollenFlow(width), unhalf(this.discharge[2 * k])));
+    }
+    for (const f of floodSamples(this.flood)) if (f.k < n && f.stands > 0) stands.set(f.k, f.stands);
+    return (this.reads = { flow, stands });
   }
 
   /** The flood's texture, a texel a sample, of the latest frame, then under it the frame before (`turnDue`: the latest as
@@ -384,7 +419,7 @@ export class Land {
    * lie in rows under the planes, two a texel, each its level and its fetch (land.wgsl `pond_texel`; a level no body
    * holds far below any ground); the tiles draw their shores at these levels (ground.ts `stand`). */
   set(w: World, rows: Float32Array, discharge: Uint16Array | null, wet: Wet, look: MapLook): void {
-    if (discharge) { this.discharge = discharge; this.flowsDue = true; }
+    if (discharge) { this.discharge = discharge; this.flowsDue = true; this.flowVersion++; this.reads = null; }
     const { w: W, h: H } = w.meta, n = W * H, { row, kind_row, place_row, dead_row } = this.tiles.meta, kinds = rows[rows.length - 1];
     const ponds = rows.subarray(1 + (row + kinds * kind_row + place_row + dead_row) * n, rows.length - 1), count = ponds.length / 2;
     const levels = ponds.subarray(0, count), fetches = ponds.subarray(count);
