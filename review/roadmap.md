@@ -409,6 +409,51 @@ from a snapshot has no flows until the page steps a month; its walk shows as dea
 - **Hiding and fear.** Prey are found less in dense low cover and keep away from cells of their hunters (`FEAR`); the
   place inside a cell (5.6) should follow that: small prey stand in the cover, not in the open.
 
+### 5.9 The walk: how animals move on the page (the plan; replaces "Where in the cell" and the edge walkers of 5.8)
+
+The owner's faults to end: kinds that live alone walk in packs; herds slide like rockets; they cross rivers and climb
+anything; no visible rest, grazing or drinking; 16 of 27 animals glide with no walk frames; a 32 g kind drawn as a
+10 cm ostrich. The causes: a herd's middle follows the world's clock (`way_middle`: 12 m/s at 1 month/s, 1500 m/s at
+120); members that change cell cross up to 2 km in a third of a frame gap; rivers are not liquid to herds; every kind
+is drawn in herds of 12 or more; the pick of the library animal caps the weight of mass.
+
+**Principles.**
+1. **Two clocks, one direction.** The world's frames say who exists in each square; only the page's real clock moves a
+   body. The speed of play never changes how fast a body walks. Pause stops the world, not the animals' day.
+2. **A body never goes faster than its gait** (forage, walk, run), and its legs step by the ground it covers.
+3. **The ground is walls and costs**: ponds, rivers and floods deeper than a body stands, or flowing fast enough to sweep
+   it, are walls; a climb costs work (Minetti 2002); a channel narrower than a stride is stepped over.
+4. **One source for each number**: the speeds, standing height, walk work, share of the day out and drinks a day come
+   from the core (`tape::herds`); the page adds only what the core has no word for (a group's size, its bouts' order).
+5. **Group size is one page rule for every kind** (`walk-kinds.ts`): alone for cold-bodied kinds, small browsers and
+   small bodies; grazers in herds growing with mass and open land (Jarman 1974; Brashares, Garland and Arcese 2000);
+   hunters in packs only where they take prey near their own mass or more in open land (Gittleman 1989; Packer, Scheel
+   and Pusey 1990), a kill drawn as the pack's chase with one member's kill, as the core books it.
+
+**Architecture: a timetable played by the GPU.** Each group's day is a pure function of its seed and the real clock: bouts
+of rest, forage, travel, drink, chase and flee, their length from physiological time (Calder 1984), their shares from the
+core's numbers. A bout is cut into motion keys (`walk-types.ts` `MotionKey`): straight legs of constant velocity, written to
+a key texture only when a leg ends; the GPU draws p0 + v (t − t0). Paths are planned on the CPU once a bout, around walls,
+on a fixed-depth ground tile of each square (about 8 m texels: height, channel distance, pond), only for groups whose range
+reaches the view; a group with no path yet keeps foraging where it stands. Nothing of the walk runs in the shaders but
+playing the keys.
+
+**The world's counts and the drawn bodies (the census).** Out of view, counts follow every frame. In view, bodies change
+only at a census, every max(frame gap, `CENSUS_S` ≈ 5 s) and at a pause: births stand up beside a mother, deaths lie down
+and fade, members that left walk calmly to the edge toward their new cell and fade, arrivals walk in from the edge they
+came by; at most `LEDGER_MOST` changes a census, the rest fade together. A member never crosses a 2 km cell on the page (it
+would take 33 min of real time). The kills' chases run in real seconds, not in shares of the frame gap. A picture
+(`web/look`) holds share and real time on a snapshot with no frame before, so it is a pure function of the moment.
+
+**Pictures of animals.** Every library animal is baked standing, head down, walking, running, lying and dead; the library
+gains small animals (a mouse, a vole, a lizard); mass weighs first in the pick (`animal-form.ts` `scoreOf`).
+
+**Work packages**, each in its own worktree, merged into the work branch in this order: A (the thin slice: key texture,
+timetable with straight legs, members.wgsl plays keys; `way_middle` and the edge walkers deleted), then B (the core's
+numbers sent), C (the ground's walls and paths), D (behaviour, groups, census), F (kills in real time, badges read the
+keys); E (the sprites and the library) at any time. Deleted at the end: `herd_way.wgsl`, `herd_flock.wgsl`,
+`herd_ground.wgsl`, `herd_walks.wgsl`, `herd-way.ts`, `herd-ground.ts`, `herd-places.ts` and their tests.
+
 ## 6. Laws kept for the animal field
 
 The anchored laws of the old animal world (its code is at commit `16a774d` of main's history) are now in
