@@ -744,7 +744,7 @@ export class MapView {
    * (between.ts): its two textures, and the places of the copies of the map the draw fills in (`drawMap`). */
   private motionOf(gpu: Gpu, t: Texture): Motion {
     const m = between.now();
-    return { data: this.beat.dataFor(gpu, t), copies: [], at: m.realS, share: m.share };
+    return { data: this.beat.dataFor(gpu, t), copies: [], at: m.realS, share: m.share, wind: this.land?.windNow() ?? null };
   }
 
   /** Whether the water moves in real time: the page is seen, the map shows the earth, moving water shows in view (land.ts

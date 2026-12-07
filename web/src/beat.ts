@@ -10,8 +10,8 @@ import { between } from './between';
 
 /** A picture's moving water: the two textures the map wrote beside it, where and how each copy of the map was drawn
  * (the target rectangle x, y, w, h px, and `frameOf`'s numbers), the real time s and the share between the world's
- * frames the picture was drawn at. */
-export interface Motion { data: Texture[]; copies: { rect: number[]; frame: number[] }[]; at: number; share: number }
+ * frames the picture was drawn at, and the wind it was drawn with (land.ts `windNow`). */
+export interface Motion { data: Texture[]; copies: { rect: number[]; frame: number[] }[]; at: number; share: number; wind: Uint16Array | null }
 
 /** The format of what the beat draws and the map writes beside its pictures (the picture's own). */
 const BEAT_FORMAT = 'rgba8unorm';
@@ -62,7 +62,7 @@ export class Beat {
    * tiles), over the map's squares of `cellM` m: the texture it is drawn into; null where the program is not made yet or
    * the land has no table (`shownOf` then gives what an earlier beat drew). Timed on the card, one beat at a time (`pace`). */
   draw(gpu: HeldGpu, land: Land, t: Texture, m: Motion, cellM: number): Texture | null {
-    const binds = land.stillBinds(gpu);
+    const binds = land.stillBinds(gpu, m.wind);
     if (!binds || !m.copies.length) return null;
     if (notMade(gpu, ['still']).length) return null;
     let anim = this.anims.get(t) ?? null;

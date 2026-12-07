@@ -27,6 +27,9 @@ const LEAST_STEPS_M = [30, 3, 1, 0.5];
 /** The share of the metres a pixel takes that the least is chosen within, so every pixel of the draw takes at least
  * that many (they differ by a pixel's rounding). */
 const LEAST_SPARE = 0.99;
+/** The most winds of frames before that are kept on the GPU (`Land.pastWind`): one to each picture that may be shown with
+ * its moving water (the pictures drawn whole and the sharp ones, each in turn, map.ts `PICTURE_TURNS`). */
+const PAST_WINDS = 6;
 /** The least metres a pixel takes that a draw of the live map whose pixels take `e` m says (`LEAST_STEPS_M`). */
 export function leastOf(e: number): number { return LEAST_STEPS_M.find(m => m <= e * LEAST_SPARE) ?? 0; }
 
@@ -133,6 +136,9 @@ export class Land {
   private wind: Texture | null = null;
   private windData: Uint16Array | null = null;
   private windDue = false;
+  /** The winds of frames before, each in a texture of its own, the latest last: a picture's moving water is lit by the
+   * wind it was drawn with (`stillBinds`). */
+  private pastWinds: { data: Uint16Array; t: Texture }[] = [];
   private liquid: Uint8Array = new Uint8Array(0);
   private flowsDue = true;
   private plumesDue = false;
@@ -500,12 +506,29 @@ export class Land {
     return { ...laws, 1: earthUniforms(look, read, [0, 0, m.w * m.cell_m, m.h * m.cell_m], this.sea, frame), 20: groundDetail(gpu), 21: 'tile' };
   }
 
+  /** The wind the map draws with now (`windOf`'s numbers; null before any came): a picture keeps it beside its moving
+   * water (beat.ts `Motion.wind`). */
+  windNow(): Uint16Array | null { return this.windData; }
+
   /** The bindings the light pass of the moving water reads (shaders/still.wgsl) besides its picture and its two data
-   * textures: the wind and the ground's detail (the pass's own uniform is the beat's, beat.ts). Null before the first
-   * table. */
-  stillBinds(gpu: Gpu): Draw['binds'] | null {
+   * textures: the wind `wind` the picture was drawn with (`windNow`), and the ground's detail (the pass's own uniform is
+   * the beat's, beat.ts). The light the picture was drawn with is taken away, so it is worked out with the wind it was
+   * drawn with, never a later frame's. Null before the first table. */
+  stillBinds(gpu: Gpu, wind: Uint16Array | null): Draw['binds'] | null {
     if (!this.data) return null;
-    return { 20: groundDetail(gpu), 21: 'tile', 31: this.windOf(gpu), 32: 'smooth' };
+    return { 20: groundDetail(gpu), 21: 'tile', 31: wind && wind !== this.windData ? this.pastWind(gpu, wind) : this.windOf(gpu), 32: 'smooth' };
+  }
+
+  /** The texture of the wind of a frame before, `data` (`windNow` as it was), made where none holds it; the oldest let go
+   * past `PAST_WINDS`. */
+  private pastWind(gpu: Gpu, data: Uint16Array): Texture {
+    const found = this.pastWinds.find(p => p.data === data);
+    if (found) return found.t;
+    const w = this.tiles.map.w, t = gpu.texture('land', w, data.length / (2 * w), 'rg16float');
+    gpu.write(t, data);
+    this.pastWinds.push({ data, t });
+    if (this.pastWinds.length > PAST_WINDS) gpu.drop(this.pastWinds.shift()!.t);
+    return t;
   }
 
   /** Whether water that moves lies in the window of squares from (`x`, `y`), `w` x `h` of them, where a pixel takes `e` m:
@@ -594,7 +617,7 @@ export class Land {
 
   stop(gpu: Gpu | null): void {
     this.tiles.stop(gpu);
-    if (gpu) for (const t of [this.tex, this.flows, this.rock, this.floods, this.wind]) if (t) gpu.drop(t);
+    if (gpu) for (const t of [this.tex, this.flows, this.rock, this.floods, this.wind, ...this.pastWinds.map(p => p.t)]) if (t) gpu.drop(t);
     this.felling.stop(gpu);
   }
 }

@@ -546,7 +546,8 @@ pixel that is moving water and a few bytes that say which surface it is. At each
 (`web/src/ticks.ts`; the live layer beats on it too, 10.9) the light pass `still.wgsl` (`web/src/beat.ts`) takes the surface's
 light the picture was drawn at away and puts its light now in its place, over those pixels alone; the map is not drawn
 again. Both read the same function of the same bytes, so a picture drawn at a time and the picture moved to that time
-agree. Every frame that shows pictures on the screen lights each of them so (`map.ts` `lit`): while the world plays and
+agree; so the pass reads the wind each picture was drawn with, never a later frame's (`land.ts` `stillBinds`). Every
+frame that shows pictures on the screen lights each of them so (`map.ts` `lit`): while the world plays and
 its pictures fade in over each other, the water moves on at its own pace, as the live layer does. The beat stops where
 the page is hidden, no moving water is in view, the view moves or the card cannot keep up (`WaterPace`, `pace.ts`).
 
