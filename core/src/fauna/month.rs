@@ -10,7 +10,7 @@ use super::body::{body, Body};
 use super::grow::{grow, whole, Surplus};
 use super::hop::{self, Hops};
 use super::kill;
-use super::land::{disperse, send};
+use super::land::{disperse, send, TakerDay};
 use super::lodge::{lodge, merge_alike, Packet};
 use super::gut::{digest, Digested, Gut};
 use super::satiety;
@@ -66,6 +66,7 @@ fn cell(w: &World, d: &mut Chunk, (p, gut): (&Parts, &Gut), i: usize) {
     (0..GROUPS).for_each(|g| plan.way[g] += walks_about[g] * bodies[g].per_m);
     let (taken, searching) = take::scheme(&take::eaters(&bodies, (&reach.share, &reach.kill), (&plan.work, &most)), &reach.forage(), area, days);
     let walks: [f64; GROUPS] = std::array::from_fn(|g| bodies[g].walking * searching[g] / DAY);
+    days_of(d, i, (&bodies, &plan), &searching);
     let (mut took, mut walled, mut heat) = take::bite(w, d, (i, p), &layers, &taken);
     // The prey they killed: its members leave, and what is left of their month is that of the members that live.
     let alive = {
@@ -142,6 +143,18 @@ fn cell(w: &World, d: &mut Chunk, (p, gut): (&Parts, &Gut), i: usize) {
     f.out.lots.iter_mut().zip(leaving).for_each(|(y, h)| y.heat = h * share);
 }
 
+/// What each slot of cell `i` of chunk `d` does in the month, for the tape (`TakerDay`): of its adults, else of its young,
+/// the speed they search at, the share of the day they are out (their work's share of the time they search, `searching` s a
+/// day), their trips to liquid and where they fetch it.
+fn days_of(d: &mut Chunk, i: usize, (bodies, plan): (&[Body; GROUPS], &Plan), searching: &[f64]) {
+    let (_, _, counts) = d.fauna_with(i);
+    for x in (0..FS).filter(|&x| bodies[x].n > 0.0 || bodies[FS + x].n > 0.0) {
+        let g = if bodies[x].n > 0.0 { x } else { FS + x };
+        let from = if plan.trips[g] > 0.0 { plan.drink[g].0 } else { i };
+        counts.taker_days.push(TakerDay { cell: i as u32, slot: x as u32, forage: bodies[g].walking, out: plan.work[g] * searching[g] / DAY, trips: plan.trips[g], from: from as u32 });
+    }
+}
+
 /// What the slots of cell `i` do for liquid in the month: the share of their work each keeps, the share of its members
 /// that die of thirst, the work of their ways, J (to the liquid, and about the cells, `hop`), and the cell each fetched
 /// liquid from and the mol.
@@ -150,6 +163,7 @@ struct Plan {
     lack: [f64; GROUPS],
     way: [f64; GROUPS],
     drink: [(usize, f64); GROUPS],
+    trips: [f64; GROUPS],
 }
 
 /// The plan of the slots `bodies` of cell `i` for liquid: what they would take of `layers` at full work and the
@@ -165,15 +179,15 @@ fn plan(w: &World, p: &Parts, (i, bodies): (usize, &[Body; GROUPS]), (layers, re
     let walks: [f64; GROUPS] = std::array::from_fn(|x| bodies[x].walking * searching[x] / DAY);
     let thirsts: [Thirst; GROUPS] = std::array::from_fn(|x| Thirst::of(&bodies[x], walks[x], (dt, lv), full[x].iter().zip(&wet).map(|(k, l)| k * l).sum()));
     let mut given = thirst::shares(&thirsts, found.open + found.running + found.soft);
-    let (mut work_of_way, mut drink) = ([0.0; GROUPS], [(i, 0.0); GROUPS]);
+    let (mut work_of_way, mut drink, mut trips) = ([0.0; GROUPS], [(i, 0.0); GROUPS], [0.0; GROUPS]);
     for x in (0..GROUPS).filter(|&x| bodies[x].n > 0.0) {
         let (b, short) = (&bodies[x], (thirsts[x].asks() - given[x] - thirsts[x].eaten).max(0.0));
         let (way, from) = contract::to_liquid(w, i, short);
         let got = way::fetch((b.n, b.m, b.speed, b.per_m), (short, liquid_mm, days), way, w.cfg.phys.dry_most);
-        (given[x], work_of_way[x], drink[x]) = (given[x] + got.mol, got.work, (from, got.mol));
+        (given[x], work_of_way[x], drink[x], trips[x]) = (given[x] + got.mol, got.work, (from, got.mol), got.trips);
     }
     let (work, lack) = thirst::work(bodies, &thirsts, &walks, &given, (dt, lv));
-    Plan { work, lack, way: work_of_way, drink }
+    Plan { work, lack, way: work_of_way, drink, trips }
 }
 
 /// Group `g` of `f`, its members `b`, digests `took` (mol of each substance) for the energy it burns, `burnt` W a member

@@ -46,8 +46,14 @@ fn the_list_holds_each_cell_with_takers_and_their_slots() {
     let mass = 10f64.powf(genes[MASS] as f64);
     assert!((adult_kg as f64 / mass - 1.0).abs() < 0.1, "an adult of {adult_kg} kg for a gene of {mass} kg");
     assert_eq!(young_kg, 0.0, "no young, no mass to say");
-    assert_eq!([r.f32(), r.f32(), r.f32(), r.f32(), r.f32(), r.f32()], [REACH, KEEP, COAT, ENZYME, STRENGTH, ROAM].map(|g| genes[g]));
-    assert!((r.f32() as f64 / (0.25 * 9.81 * (mass / 1e3).cbrt()).sqrt() - 1.0).abs() < 0.1, "an adult walks at Froude 0.25 of its length");
+    assert_eq!([r.f32(), r.f32(), r.f32(), r.f32(), r.f32()], [REACH, KEEP, COAT, ENZYME, STRENGTH].map(|g| genes[g]));
+    assert!((r.f32() as f64 / 10f64.powf(genes[ROAM] as f64) - 1.0).abs() < 1e-6, "its home range in metres");
+    let walk = r.f32() as f64;
+    assert!(walk > 0.0 && walk <= (0.25 * 9.81 * (mass / 1e3).cbrt()).sqrt() * 1.1, "an adult walks at Froude 0.25 of its length, at most");
+    assert_eq!(r.f32(), 0.0, "no month ran: no search speed");
+    let (run, stand, per_m) = (r.f32(), r.f32(), r.f32());
+    assert!(run as f64 > walk && stand > 0.0 && per_m > 0.0, "it gallops faster than it walks, stands up and pays for its steps");
+    assert_eq!((r.f32(), r.f32(), r.u32()), (0.0, 0.0, i as u32), "no month ran: no time out, no trips, its own cell");
     assert_eq!((r.u32(), r.u32()), (0, 0), "no lot landed, no kill");
     assert!(r.0.is_empty(), "nothing after the last record");
     assert!(w.life.cell_at(i).fauna.held().eq([slot]), "the slot it names holds them");
