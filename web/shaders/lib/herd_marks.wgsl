@@ -178,17 +178,6 @@ struct AnimalHit { foot_y: f32, rgb: vec3f, a: f32, shade: f32, lit: vec3f }
 // The light the sun and sky give ground of slope `slope`, as the map's plants take it (style.wgsl `relief_tint`).
 fn light_on(slope: vec2f) -> vec3f { return relief_tint(vec3f(1.0), relief_light(hill_shade(slope, EXAGGERATE * herds.map.z))); }
 
-// The cell of animal `ent` that shows its pose `pose` (0 standing, 1 grazing where it grazes, then the frames of its walk)
-// heading along `h` (east, south), and whether it is mirrored: the sprites hold the headings from the north through the east
-// to the south, the others are those turned the other way about.
-struct Cell { k: i32, mirror: bool }
-fn cell_of(ent: i32, pose: i32, h: vec2f) -> Cell {
-  var s = i32(round(atan2(h.x, -h.y) * f32(HEADINGS) / WANDER_TAU));
-  if (s < 0) { s += HEADINGS; }
-  let mirror = s > HEADINGS / 2;
-  return Cell(pose * ANIMAL_HEADINGS + select(s, HEADINGS - s, mirror), mirror);
-}
-
 // The texel of cell `k` of animal `ent` at `uv` (0..1 across it, y down), at `g` of the cell a pixel: its colour (linear, straight)
 // and cover. A layer holds the animal's cells `grid` by `grid` (its cells follow each other from its first cell, layer after
 // layer): a texel's coarse reads never reach another cell (its cover fades out at half a pixel of the cell's edge).

@@ -44,3 +44,23 @@ fn animal_high(e: i32) -> f32 { return ANIMAL_HIGH_TABLE[e]; }
 const ANIMAL_DEAD_HIGH_TABLE: array<f32, 27> = array<f32, 27>(0.219, 0.129, 0.265, 0.143, 0.388, 0.412, 0.273, 0.265, 0.331, 0.375, 1.259, 0.446, 0.592, 0.458, 0.698, 1.014, 1.056, 0.568, 0.804, 0.626, 0.418, 0.381, 0.356, 0.812, 0.403, 0.765, 1.762);
 fn animal_dead_high(e: i32) -> f32 { return ANIMAL_DEAD_HIGH_TABLE[e]; }
 
+// The poses an animal is drawn in (web/src/walk-types.ts `Pose`).
+const POSE_STAND = 0; const POSE_HEAD_DOWN = 1; const POSE_WALK = 2; const POSE_RUN = 3; const POSE_LIE = 4; const POSE_DEAD = 5;
+
+// A sprite cell of an animal and whether it is mirrored: the sprites hold the headings from the north through the east to the south,
+// the others are those turned the other way about.
+struct Cell { k: i32, mirror: bool }
+
+// The one lookup of the animals' sprites: the cell of animal `ent` in pose `pose` (`POSE_*`), at frame `frame` of the pose's cycle,
+// heading along `h` (east, south). A pose the animal has no cells of is drawn as the nearest it has (run as walk, any as standing).
+fn pose_cell(ent: i32, pose: i32, frame: i32, h: vec2f) -> Cell {
+  var at = 0;
+  let walks = animal_walk(ent) > 0;
+  if (pose == POSE_HEAD_DOWN) { at = max(animal_down(ent), 0); }
+  if ((pose == POSE_WALK || pose == POSE_RUN) && walks) { at = animal_walk0(ent) + frame % animal_walk(ent); }
+  if (pose == POSE_DEAD) { at = animal_walk0(ent) + animal_walk(ent); }
+  var s = i32(round(atan2(h.x, -h.y) * f32(HEADINGS) / WANDER_TAU));
+  if (s < 0) { s += HEADINGS; }
+  let mirror = s > HEADINGS / 2;
+  return Cell(at * ANIMAL_HEADINGS + select(s, HEADINGS - s, mirror), mirror);
+}

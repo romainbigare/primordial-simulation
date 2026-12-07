@@ -60,6 +60,29 @@ function serve() {
   });
 }
 
+// The poses and the one lookup of the sprites' cells, as the shaders read them.
+const POSE_CELL = `
+// The poses an animal is drawn in (web/src/walk-types.ts \`Pose\`).
+const POSE_STAND = 0; const POSE_HEAD_DOWN = 1; const POSE_WALK = 2; const POSE_RUN = 3; const POSE_LIE = 4; const POSE_DEAD = 5;
+
+// A sprite cell of an animal and whether it is mirrored: the sprites hold the headings from the north through the east to the south,
+// the others are those turned the other way about.
+struct Cell { k: i32, mirror: bool }
+
+// The one lookup of the animals' sprites: the cell of animal \`ent\` in pose \`pose\` (\`POSE_*\`), at frame \`frame\` of the pose's cycle,
+// heading along \`h\` (east, south). A pose the animal has no cells of is drawn as the nearest it has (run as walk, any as standing).
+fn pose_cell(ent: i32, pose: i32, frame: i32, h: vec2f) -> Cell {
+  var at = 0;
+  let walks = animal_walk(ent) > 0;
+  if (pose == POSE_HEAD_DOWN) { at = max(animal_down(ent), 0); }
+  if ((pose == POSE_WALK || pose == POSE_RUN) && walks) { at = animal_walk0(ent) + frame % animal_walk(ent); }
+  if (pose == POSE_DEAD) { at = animal_walk0(ent) + animal_walk(ent); }
+  var s = i32(round(atan2(h.x, -h.y) * f32(HEADINGS) / WANDER_TAU));
+  if (s < 0) { s += HEADINGS; }
+  let mirror = s > HEADINGS / 2;
+  return Cell(at * ANIMAL_HEADINGS + select(s, HEADINGS - s, mirror), mirror);
+}
+`;
 // A table as one array of the program's and its reader.
 const wgslTable = (name, type, values) => `const ${name.toUpperCase()}_TABLE: array<${type}, ${values.length}> = array<${type}, ${values.length}>(${values.join(', ')});\nfn ${name}(e: i32) -> ${type} { return ${name.toUpperCase()}_TABLE[e]; }\n`;
 
@@ -149,7 +172,7 @@ const wgslTable = (name, type, values) => `const ${name.toUpperCase()}_TABLE: ar
       'fn animal_layer0(e: i32) -> i32 { return 0; }', 'fn animal_cell0(e: i32) -> i32 { return 0; }', 'fn animal_grid(e: i32) -> i32 { return 1; }', 'fn animal_walk(e: i32) -> i32 { return 0; }', 'fn animal_down(e: i32) -> i32 { return -1; }', 'fn animal_grazes(e: i32) -> bool { return false; }', 'fn animal_walk0(e: i32) -> i32 { return 1; }',
       'fn animal_len(e: i32) -> f32 { return 1.0; }', 'fn animal_dead_high(e: i32) -> f32 { return 1.0; }', 'fn animal_side(e: i32) -> f32 { return 1.0; }', 'fn animal_foot(e: i32) -> f32 { return 1.0; }', 'fn animal_high(e: i32) -> f32 { return 1.0; }',
     ]),
-  ].join('\n') + '\n');
+  ].join('\n') + '\n' + POSE_CELL);
   // The sheets: the animals' standing cells, and all of each animal's cells.
   const sheet = (rows, cols) => p.evaluate(([rows, cols, size, ground]) => {
     const cv = document.createElement('canvas'), n = rows.length;

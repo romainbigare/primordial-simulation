@@ -33,26 +33,25 @@ fn calm_heading(seed: vec2i, seconds: f32) -> vec2f {
   return vec2f(sin(turn), -cos(turn));
 }
 
-// The pose of animal `ent` on its walk at `steps` strides: the frame of its walk the strides are at.
-fn walk_pose(ent: i32, steps: f32) -> i32 { return animal_walk0(ent) + i32(floor(fract(steps) * f32(animal_walk(ent)))) % animal_walk(ent); }
+// The frame of animal `ent`'s walk at `steps` strides.
+fn walk_frame(ent: i32, steps: f32) -> i32 { return i32(floor(fract(steps) * f32(max(animal_walk(ent), 1)))); }
 
-// The pose of member `m` at a rest as it goes by `gait`, at `at` (m, in the frame of `tile_at`) facing `heading`: below
+// The pose (`POSE_STAND` or `POSE_HEAD_DOWN`) of member `m` at a rest as it goes by `gait`, at `at` (m, in the frame of `tile_at`) facing `heading`: below
 // `DOWN_BELOW` where liquid lies ahead of it and its animal puts its head down, it drinks; else, while its herd grazes, it
 // grazes (head down) or looks up by its own draws in each `POSE_S`; else (its herd rests, or it steps on) it holds its head up.
 fn rest_pose(m: Member, gait: Gait, at: vec2f, heading: vec2f) -> i32 {
-  let down = animal_down(m.ent);
-  if (down < 0 || gait.pace >= DOWN_BELOW) { return 0; }
+  if (animal_down(m.ent) < 0 || gait.pace >= DOWN_BELOW) { return POSE_STAND; }
   let draw = unit(vec2i(m.seed.x, m.seed.y + 131 * i32(floor(herds.time.z / POSE_S + unit(m.seed, 12)))), 19);
   let drinks = draw < DRINK_SHARE && dry_of(tile_at(at + heading * DRINK_AHEAD * m.len)) < 0.5;
   let grazes = gait.graze > 0.5 && animal_grazes(m.ent) && draw < GRAZE_SHARE;
-  return select(0, down, drinks || grazes);
+  return select(POSE_STAND, POSE_HEAD_DOWN, drinks || grazes);
 }
 
 // The cell of member `m` standing at `at` (m, in the frame of `tile_at`) as it goes by `gait`: a walker from `WALKS_FROM` on shows
 // its walk's frames as far as it goes, facing where it goes; any other rests (`rest_pose`), facing where it goes, or, with no
 // walk baked and at a rest, facing as it holds (`calm_heading`).
 fn member_cell(m: Member, gait: Gait, at: vec2f) -> Cell {
-  if (m.walker && gait.pace >= WALKS_FROM) { return cell_of(m.ent, walk_pose(m.ent, gait.steps), gait.heading); }
+  if (m.walker && gait.pace >= WALKS_FROM) { return pose_cell(m.ent, POSE_WALK, walk_frame(m.ent, gait.steps), gait.heading); }
   let heading = select(gait.heading, calm_heading(m.seed, herds.time.z), !m.walker && gait.pace < DOWN_BELOW);
-  return cell_of(m.ent, rest_pose(m, gait, at, heading), heading);
+  return pose_cell(m.ent, rest_pose(m, gait, at, heading), 0, heading);
 }
