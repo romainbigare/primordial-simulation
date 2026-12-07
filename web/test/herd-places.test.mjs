@@ -31,8 +31,8 @@ test('each slot and rank of a square has its home at the site the GPU gives it',
 
 const genes = { reach: -0.5, keep: 311, coat: 0.5, enzyme: -6.5, strength: -0.5 };
 const cell = { cell: 0, west: 2, north: 3, east: 4, south: 4, slots: [
-  { slot: 0, root: 0, adults: 900, young: 101, adultKg: 2.5, youngKg: 0.3, genes, roam: 2.24, walk: 0.67 },
-  { slot: 3, root: 1, adults: 40, young: 5, adultKg: 60, youngKg: 5, genes, roam: 2.89, walk: 0.97 },
+  { slot: 0, root: 0, adults: 900, young: 101, adultKg: 2.5, youngKg: 0.3, genes, roamM: 10 ** 2.24, walkMs: 0.67 },
+  { slot: 3, root: 1, adults: 40, young: 5, adultKg: 60, youngKg: 5, genes, roamM: 10 ** 2.89, walkMs: 0.97 },
 ] };
 
 test('every member stands in some herd, and a herd keeps to its square', () => {
@@ -53,7 +53,7 @@ test('every member stands in some herd, and a herd keeps to its square', () => {
 // herd_marks.wgsl `herd_home`: a herd's home is the first of `HOME_TRIES` tries in its site cell that is dry (the liquid over
 // it under 0.12 m); a herd with none is not drawn.
 test('a herd whose first home is under liquid takes the next dry try; one with no dry try is dropped', () => {
-  const cell = { cell: 0, west: 2, north: 3, east: 3, south: 4, slots: [{ slot: 0, root: 0, adults: 300, young: 30, adultKg: 2.5, youngKg: 0.3, genes, roam: 2.24, walk: 0.67 }] };
+  const cell = { cell: 0, west: 2, north: 3, east: 3, south: 4, slots: [{ slot: 0, root: 0, adults: 300, young: 30, adultKg: 2.5, youngKg: 0.3, genes, roamM: 10 ** 2.24, walkMs: 0.67 }] };
   const cellM = 1250, sp = cellM / SITES_SIDE, takers = { cells: [cell], flows: [] }, wetNone = new Uint8Array(64);
   const herds = herdsOf(null, takers, 8, 8, SLOTS, cellM, wetNone, dry);
   assert.ok(herds.length >= 2);
@@ -94,7 +94,7 @@ test('the icons sheet holds one icon for each animal baked', () => {
 // A herd is one animal: each is drawn as one of its slot's two, and the herds of a slot hold the first in about the share the pick gives.
 test('a herd is drawn as one animal of its slot\'s two, in the share the pick gives across its herds', () => {
   const { pickOf } = new Function('ANIMALS', `${code}\nreturn { pickOf };`)(ANIMALS);
-  const big = { slot: 0, root: 0, adults: 400000, young: 50000, adultKg: 60, youngKg: 5, genes, roam: 2.89, walk: 0.97 };
+  const big = { slot: 0, root: 0, adults: 400000, young: 50000, adultKg: 60, youngKg: 5, genes, roamM: 10 ** 2.89, walkMs: 0.97 };
   const pick = pickOf({ kg: 60, ...genes });
   const herds = herdsOf(null, { cells: [{ cell: 0, west: 0, north: 0, east: 7, south: 7, slots: [big] }], flows: [] }, 8, 8, SLOTS, 2000, new Uint8Array(64), dry);
   assert.ok(herds.length >= 20);
