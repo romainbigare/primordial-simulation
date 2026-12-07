@@ -20,6 +20,7 @@ export interface NavWorld {
   flowAt(k: number): number;
   floodAt(k: number): number;
   canopy(x: number, y: number): number;
+  undergrowth(x: number, y: number): number;
   stamp(): number;
 }
 
@@ -52,8 +53,6 @@ const OPENS_PER_MS = 400;
 const BOX_SHARE = 0.5, BOX_LEAST_M = 150;
 /** The most tiles a search's box may take (the walk keeps `NAV_TILES` in ground.ts, a few more than this). */
 const BOX_TILES_MOST = 9;
-/** A straight check steps along the line this share of a texel at a time. */
-const STEP_TEXELS = 0.5;
 
 /** The liquid over a point: its depth, m, its current's speed, m/s, and its width, m (infinite: a pond's or a flood's). */
 interface Liquid { depth: number; speed: number; width: number }
@@ -74,6 +73,9 @@ const POND_STEP_M = 0.25;
 /** A node of a way's search, a texel of the box: its height and the share of its speed the body keeps in the liquid over it
  * (0: a wall). */
 interface Node { h: number; share: number }
+/** A texel of a way's search: its node, and the cover over it: the trees' canopy and the undergrowth, shares of the ground
+ * closed, 0..1 (where trails show most: a body pushes through cover; a worn trail is bare of it). */
+interface Texel extends Node { canopy: number; under: number }
 
 export class WalkNav implements Nav {
   private seen = -1;
@@ -107,6 +109,12 @@ export class WalkNav implements Nav {
   }
 
   canopyAt(x: number, y: number): number { return this.world.canopy(x, y); }
+
+  /** The work of a metre through the texel over a metre on open, level, dry ground, for body `b`, without the climb (which
+   * depends on the way's direction, `climbRatio`): the ONE place a way's cost per texel is made. Today the liquid's wading
+   * only (the share of speed kept); a factor of the texel's cover or its wear (a trail's) is multiplied in here, and no
+   * other code of the search changes. */
+  private texelCost(_b: Body, t: Texel): number { return 1 / t.share; }
 
   /** The depth of the liquid over the point, m: a pond's, a flood's or a river's (0 on dry ground, and where the walk's
    * tile is not made yet). */
@@ -256,12 +264,17 @@ export class WalkNav implements Nav {
 
   // ---- ways -------------------------------------------------------------------------------------------------------
 
-  /** Whether the straight line from `a` to `c` crosses no wall. */
+  /** Whether the straight line from `a` to `c` crosses no wall: every texel it passes through is looked at (a walk over
+   * the texels' grid, Amanatides and Woo 1987), since a wall is a whole texel's. */
   private clear(b: Body, a: V2, c: V2): boolean {
-    const texel = this.world.texelM, len = Math.hypot(c[0] - a[0], c[1] - a[1]), n = Math.max(Math.ceil(len / (STEP_TEXELS * texel)), 1);
-    for (let s = 1; s <= n; s++) {
-      const f = s / n;
-      if (this.wall(b, a[0] + (c[0] - a[0]) * f, a[1] + (c[1] - a[1]) * f)) return false;
+    const e = this.world.texelM, dx = c[0] - a[0], dy = c[1] - a[1];
+    let gx = Math.floor(a[0] / e), gy = Math.floor(a[1] / e);
+    const ex = Math.floor(c[0] / e), ey = Math.floor(c[1] / e), sx = Math.sign(dx), sy = Math.sign(dy);
+    const stepX = dx === 0 ? Infinity : e / Math.abs(dx), stepY = dy === 0 ? Infinity : e / Math.abs(dy);
+    let nextX = dx === 0 ? Infinity : ((sx > 0 ? gx + 1 : gx) * e - a[0]) / dx, nextY = dy === 0 ? Infinity : ((sy > 0 ? gy + 1 : gy) * e - a[1]) / dy;
+    while (gx !== ex || gy !== ey) {
+      if (nextX < nextY) { gx += sx; nextX += stepX; } else { gy += sy; nextY += stepY; }
+      if (this.wall(b, (gx + 0.5) * e, (gy + 0.5) * e)) return false;
     }
     return true;
   }
@@ -278,9 +291,13 @@ export class WalkNav implements Nav {
     for (let cy = Math.floor(y0 / per); cy <= Math.floor(y1 / per); cy++) for (let cx = Math.floor(x0 / per); cx <= Math.floor(x1 / per); cx++) if (!w.tile(cx, cy)) this.missing = true;
     if (this.missing) return null;
     const bw = x1 - x0 + 1, bh = y1 - y0 + 1, size = bw * bh;
-    const nodes: (Node | undefined)[] = new Array(size), cost = new Float64Array(size).fill(Infinity), back = new Int32Array(size).fill(-1), done = new Uint8Array(size);
+    const nodes: (Texel | undefined)[] = new Array(size), cost = new Float64Array(size).fill(Infinity), back = new Int32Array(size).fill(-1), done = new Uint8Array(size);
     const centre = (n: number): V2 => [(x0 + (n % bw) + 0.5) * texel, (y0 + Math.floor(n / bw) + 0.5) * texel];
-    const node = (n: number): Node => nodes[n] ?? (nodes[n] = this.nodeAt(b, ...centre(n)));
+    const node = (n: number): Texel => {
+      let t = nodes[n];
+      if (!t) { const p = centre(n); t = nodes[n] = { ...this.nodeAt(b, p[0], p[1]), canopy: w.canopy(p[0], p[1]), under: w.undergrowth(p[0], p[1]) }; }
+      return t;
+    };
     const at = (p: V2) => (Math.min(Math.max(Math.floor(p[1] / texel), y0), y1) - y0) * bw + Math.min(Math.max(Math.floor(p[0] / texel), x0), x1) - x0;
     const start = at(from), goal = at(to), heap: [number, number][] = [];
     const push = (f: number, n: number) => { heap.push([f, n]); for (let c = heap.length - 1; c > 0;) { const p = (c - 1) >> 1; if (heap[p][0] <= heap[c][0]) break; [heap[p], heap[c]] = [heap[c], heap[p]]; c = p; } };
@@ -304,7 +321,7 @@ export class WalkNav implements Nav {
         const there = node(m);
         if (there.share <= 0 || (dx !== 0 && dy !== 0 && (node(ny * bw + mx).share <= 0 || node(my * bw + nx).share <= 0))) continue;
         const run = Math.hypot(dx, dy) * texel, slope = (there.h - here.h) / run;
-        const c = cost[n] + run * climbRatio(b.kg, b.perMJ, slope) / Math.min(here.share, there.share);
+        const c = cost[n] + run * climbRatio(b.kg, b.perMJ, slope) * 0.5 * (this.texelCost(b, here) + this.texelCost(b, there));
         if (c < cost[m]) { cost[m] = c; back[m] = n; push(c + toGoal(m), m); }
       }
       if (this.missing) return null;
@@ -331,12 +348,13 @@ export class WalkNav implements Nav {
 }
 
 /** The walk over the page's ground (`NavWorld` of `land`: its tiles, flows and floods); `canopy` the trees' canopy over a
- * point (paint.ts `canopyAt`, of the cover's field), the share of the ground their crowns close. */
-export function navOf(land: Land, canopy: (x: number, y: number) => number): WalkNav {
+ * point (paint.ts `canopyAt`, of the cover's field), the share of the ground their crowns close, and `undergrowth` the
+ * share the low plants under them close. */
+export function navOf(land: Land, canopy: (x: number, y: number) => number, undergrowth: (x: number, y: number) => number): WalkNav {
   const t = land.tiles, m = t.map, s = land.samples;
   return new WalkNav({
     squares: [m.w, m.h], cellM: m.cell_m, texelM: m.cell_m / 2 ** NAV_DEPTH_STEPS, across: s.across, sampleM: land.sampleM, stepMost: t.meta.step_most, tileSide: t.meta.size, laws: land.laws,
-    tile: (x, y) => t.navTile(x, y), pondLevels: () => t.pondLevels, flowAt: k => land.flowAt(k), floodAt: k => land.floodAt(k), canopy,
+    tile: (x, y) => t.navTile(x, y), pondLevels: () => t.pondLevels, flowAt: k => land.flowAt(k), floodAt: k => land.floodAt(k), canopy, undergrowth,
     stamp: () => t.navVersion + land.flowVersion,
   });
 }
