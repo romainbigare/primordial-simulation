@@ -15,7 +15,7 @@ import { spend, timed } from './cost';
 import { Camera, Gesture } from './gesture';
 import { FRAME_BUDGET_MS, FrameParts, Pace } from './pace';
 import { Beat, Motion } from './beat';
-import { Ticks } from './ticks';
+import { Ticks, BEAT_EARLY } from './ticks';
 
 const LAT_STEP = 30; // degrees between a globe's lines of latitude
 const css = (name: string) => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
@@ -292,11 +292,10 @@ export class MapView {
   private sharpTimer = 0;
   /** Whether the GPU's picture is to be drawn anew at the next frame. */
   private gpuDue = false;
-  /** The light of the moving water (beat.ts), and the one timer of what moves in real time while the view and the world
-   * stand still (`ticks`, run by `betweenSoon`): the water's beats and the live layer's frames. The picture the last beat
-   * drew, shown in place of the last picture drawn (null: none; the picture is the last drawn). */
+  /** The light of the moving water (beat.ts), drawn over each picture as it is shown (`lit`), and the one timer of what
+   * moves in real time while the view and the world stand still (`ticks`, run by `betweenSoon`): the water's beats and the
+   * live layer's frames. */
   private beat = new Beat();
-  private animated: Pic | null = null;
   /** Whether the live layer went without a program that is not made yet (`drawLive`), and when it was drawn last, ms. */
   private liveWaiting = false;
   private liveAt = -Infinity;
@@ -349,7 +348,7 @@ export class MapView {
     this.resize();
     between.paced = () => this.betweenSoon();
     document.addEventListener('visibilitychange', () => this.betweenSoon());
-    const restored = () => { this.stopPictures(); this.timing = false; this.sharpOf = ''; this.last = this.whole = this.fadeFrom = this.fade = null; this.rings = RINGS.map(() => null); this.animated = null; this.beat.clear(); this.land?.tiles.lost(); this.fire?.stop(null); this.live.lost(); detailLost(); LIVE_PROGRAMS.forEach(name => this.gpu?.warm(name)); this.invalidate(); };
+    const restored = () => { this.stopPictures(); this.timing = false; this.sharpOf = ''; this.last = this.whole = this.fadeFrom = this.fade = null; this.rings = RINGS.map(() => null); this.beat.clear(); this.land?.tiles.lost(); this.fire?.stop(null); this.live.lost(); detailLost(); LIVE_PROGRAMS.forEach(name => this.gpu?.warm(name)); this.invalidate(); };
     this.ready = Promise.resolve(openGpu(c, restored)).then(g => {
       this.gpu = g;
       LIVE_PROGRAMS.forEach(name => g?.warm(name));
@@ -517,8 +516,9 @@ export class MapView {
   /** The last picture of the map drawn, read back from the card (the GPU's canvas itself is cleared once shown); null:
    * none. */
   async picture(): Promise<MapPicture | null> {
-    const p = this.animated ?? this.last, gpu = this.gpu, { s, ox, oy } = this.cam;
-    if (!p || !gpu) return null;
+    const last = this.last, gpu = this.gpu, { s, ox, oy } = this.cam;
+    if (!last || !gpu) return null;
+    const p = { ...last, t: this.beat.shownOf(last.t) ?? last.t };
     const box: MapPicture['box'] = [ox + p.x * s, oy + p.y * s, p.w * s, p.h * s];
     return { w: p.t.w, h: p.t.h, data: await gpu.read(p.t), box };
   }
@@ -747,27 +747,48 @@ export class MapView {
     return { data: this.beat.dataFor(gpu, t), copies: [], at: m.realS, share: m.share };
   }
 
-  /** Whether the water's light beats now: the page is seen, the map is drawn at the screen's pixels and rests, the last
-   * picture drawn holds moving water in view that shows (land.ts `watered`), none is coming in over another, the clock
-   * is not held, and the card keeps up (pace.ts `WaterPace`). */
-  private waterWanted(): boolean {
-    const v = this.view(), now = performance.now(), last = this.last;
-    return !document.hidden && !!this.land && !!last?.motion && last.look === this.lookKey() && this.look.mode === 'earth' && this.pace.share >= 1
-      && now - this.movedAt >= MOVE_REST_MS && !this.fade && !this.sharpening && !this.beat.pace.stopped(now) && !between.isHeld()
-      && this.land.watered(v.x, v.y, v.w, v.h, this.cellM / (v.s * this.drawnDpr()));
+  /** Whether the water moves in real time: the page is seen, the map shows the earth, moving water shows in view (land.ts
+   * `watered`), the clock is not held (a picture of the tool, `between.hold`) and the card keeps up (pace.ts
+   * `WaterPace`). Then each picture shown is lit at the real time now (`lit`), while the world plays as while it stands
+   * still: the water moves as the live layer does, never by the pictures that fade in over each other. */
+  private waterLive(): boolean {
+    const v = this.view(), land = this.land;
+    return !document.hidden && !!land && this.look.mode === 'earth' && !this.beat.pace.stopped(performance.now()) && !between.isHeld()
+      && land.watered(v.x, v.y, v.w, v.h, this.cellM / (v.s * this.drawnDpr()));
   }
 
-  /** Draw the water's light at the real time now over the last picture drawn, and show it in its place. A card still
-   * drawing the last frame leaves the beat out. */
+  /** Whether the water's own beat draws the screen anew (`beatNow`): the water moves (`waterLive`), the last picture drawn
+   * holds moving water, the view rests and no picture comes in over another (each frame of a fade lights its pictures). */
+  private waterWanted(): boolean {
+    const last = this.last;
+    return !!last?.motion && last.look === this.lookKey() && performance.now() - this.movedAt >= MOVE_REST_MS && !this.fade && this.waterLive();
+  }
+
+  /** Draw the water's light at the real time now over the last picture drawn, and show it in its place; whether it was
+   * drawn. A card still drawing the last frame leaves the beat out. */
   beatNow(): boolean {
-    const gpu = this.gpu, last = this.last, land = this.land;
-    if (!gpu || !land || !last?.motion || gpu.busy || this.fade) return false;
-    const t = this.beat.draw(gpu, land, last.t, last.motion, this.cellM);
-    if (!t) return false;
-    this.animated = { ...last, t, motion: null };
-    this.compose(gpu, [this.animated], 1);
+    const gpu = this.gpu, last = this.last;
+    if (!gpu || !this.land || !last?.motion || gpu.busy || this.fade) return false;
+    const before = this.beat.litAt(last.t);
+    this.compose(gpu, [last], 1, null, true);
     gpu.submit();
-    return true;
+    return this.beat.litAt(last.t) !== before;
+  }
+
+  /** Pictures `pics`, each with its moving water lit at the real time now where the water moves (`waterLive`) and the
+   * light it shows is a step old (`WaterPace`), or at once (`now`): each in place of its picture the texture its last
+   * beat was drawn into, where it has one. While the view moves no beat is drawn (its frames stay light on the card). */
+  private lit(gpu: HeldGpu, pics: Pic[], now: boolean): Pic[] {
+    const land = this.land, look = this.lookKey(), at = performance.now();
+    if (!land) return pics;
+    const due = now || (at - this.movedAt >= MOVE_REST_MS && this.waterLive()), step = BEAT_EARLY * 1000 / this.beat.pace.fps();
+    return pics.map(p => {
+      if (!p.motion || p.look !== look) return p;
+      if (due && (now || at - (this.beat.litAt(p.t) ?? -Infinity) >= step)) this.beat.draw(gpu, land, p.t, p.motion, this.cellM);
+      const anim = this.beat.shownOf(p.t);
+      // (A beat's texture has one level: shown smaller, it reads that.)
+      return anim ? { ...p, t: anim, mipped: true } : p;
+    });
   }
 
   /** The keyframe of the world's blend (between.ts) the map shows from now on: the next where it is due, and the picture
@@ -824,7 +845,7 @@ export class MapView {
    * `LIVE_FRESH` of its step, the card is busy (it is drawn at the next), a whole map is due or being drawn (it shows the
    * live layer itself), a picture is coming in or the view moves (each frame of those draws it). */
   private liveFrame(): void {
-    const gpu = this.gpu, last = this.animated ?? this.last;
+    const gpu = this.gpu, last = this.last;
     if (!gpu || !last || last.look !== this.lookKey()) return;
     if (this.gpuDue || this.fade || performance.now() - this.movedAt < MOVE_REST_MS || gpu.busy) return;
     if (performance.now() - this.liveAt < LIVE_FRESH * 1000 / this.liveFps()) return;
@@ -894,7 +915,7 @@ export class MapView {
 
   /** Drop picture texture `t` on `gpu`, and forget it as a picture shown. */
   private dropPicture(gpu: Gpu, t: Texture): void {
-    if (this.last?.t === t) this.last = this.animated = null;
+    if (this.last?.t === t) this.last = null;
     this.beat.forget(gpu, t);
     if (this.fade?.from.some(p => p.t === t)) this.fade = null;
     if (this.fadeFrom?.some(p => p.t === t)) this.fadeFrom = null;
@@ -904,7 +925,7 @@ export class MapView {
 
   /** Texture `t` is about to be drawn into: a fade that reads it ends, the last picture shown whole, and what the
    * next picture was to come in over holds it no more (a fade never shows what is drawn into it meanwhile). */
-  private drawingInto(gpu: Gpu, t: Texture): void {
+  private drawingInto(gpu: HeldGpu, t: Texture): void {
     if (this.fadeFrom?.some(p => p.t === t)) this.fadeFrom = this.fadeFrom.filter(p => p.t !== t);
     if (this.fadeFrom?.length === 0) this.fadeFrom = null;
     if (!this.fade?.from.some(p => p.t === t)) return;
@@ -930,10 +951,9 @@ export class MapView {
    * squares they hold now, over the map's background; the sharp picture being drawn of the view before is stopped. A
    * picture drawn anew as the view moves that is still coming in (`present`) goes on coming in over what it came in
    * over, moved alike, at the next frames. */
-  private showMoved(gpu: Gpu, pics: (Pic | null)[]): void {
+  private showMoved(gpu: HeldGpu, pics: (Pic | null)[]): void {
     this.stopPictures();
     cancelAnimationFrame(this.fadeFrame);
-    this.animated = null;
     const look = this.lookKey(), f = this.fade, a = this.faded();
     this.fadeFrom = pics.filter((p): p is Pic => p?.look === look);
     if (f && a < 1 && this.last?.look === look) {
@@ -950,10 +970,12 @@ export class MapView {
    * camera puts the squares they hold now, over the map's background; the last of them covering what is under it by
    * `alpha`. Each fades out towards its edges that lie inside the screen (picture.wgsl), so a picture never ends on a
    * line. */
-  private compose(gpu: Gpu, pics: Pic[], alpha: number, into: Texture | null = null): void {
+  private compose(gpu: HeldGpu, pics: Pic[], alpha: number, into: Texture | null = null, beatNow = false): void {
+    // (On the screen each picture shows its moving water as it stands now, `lit`.)
+    const shown = into ? pics : this.lit(gpu, pics, beatNow);
     const d = this.drawnDpr(), { s, ox, oy } = this.cam, q = gpu.pass(into, [...openSea(), 1]);
     let top: number[] = [];
-    pics.forEach((p, i) => {
+    shown.forEach((p, i) => {
       // (Shown smaller than it was drawn, the picture reads its mip levels: made the first time.)
       if (!p.mipped && p.t.w > p.w * s * d * (1 + ROUNDED)) { gpu.mipmap(p.t); p.mipped = true; }
       const r = [(ox + p.x * s) * d, (oy + p.y * s) * d, p.w * s * d, p.h * s * d], { rect, src, keep } = this.reach(p, r, d);
@@ -992,8 +1014,7 @@ export class MapView {
   /** Show the last picture drawn: where `from` is given (what the screen showed before it), it comes in over that in
    * the time `nextFade` asks (`FADE_MS` but for a keyframe of the world's blend), a frame at a time; a fade under way goes on from
    * what it came in over. */
-  private present(gpu: Gpu, from: Pic[] | null): void {
-    this.animated = null;
+  private present(gpu: HeldGpu, from: Pic[] | null): void {
     if (from?.length && !this.fade) this.fade = { from, at: performance.now(), ...this.nextFade };
     this.nextFade = { ms: FADE_MS, even: false };
     cancelAnimationFrame(this.fadeFrame);
@@ -1122,7 +1143,7 @@ export class MapView {
 
   /** Of the textures `pool` taken in turns, one that neither the picture shown nor what it comes in over holds, made
    * `w` x `h`: drawing into it cuts no fade short. */
-  private spare(gpu: Gpu, pool: (Texture | null)[], w: number, h: number): Texture {
+  private spare(gpu: HeldGpu, pool: (Texture | null)[], w: number, h: number): Texture {
     const held = (t: Texture | null) => t !== null && (this.last?.t === t || this.fade?.from.some(p => p.t === t) || this.fadeFrom?.some(p => p.t === t));
     const i = Math.max(0, pool.findIndex(t => !held(t)));
     pool[i] = this.sized(gpu, pool[i], w, h);

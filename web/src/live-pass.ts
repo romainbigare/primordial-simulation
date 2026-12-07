@@ -2,9 +2,11 @@
 // its fade (docs/laws.md 11). The map is drawn as two layers.
 //  - The slow layer (ground, plants, snow, soil) is drawn into a picture, and pictures that follow each other fade by
 //    the world's keyframes (between.ts, map.ts `present`).
-//  - The live layer (animals, flames; water to come) is drawn straight on the screen over the picture shown, from the
+//  - The live layer (animals, flames) is drawn straight on the screen over the picture shown, from the
 //    page's own clock (`between.live`): a herd walks, a fire front creeps, a flame flickers, and between two frames of the
 //    world a thing changes by motion alone, never by one picture coming in over another.
+//  - The moving water is part of the slow picture, but its light is drawn again over each picture shown at the page's
+//    own clock (beat.ts, map.ts `lit`), in a fade too: it moves on as the live layer does.
 // The slow layer still hides the live one where it stands in front of it: beside its colour the plant cover writes the
 // trees' depth into a second target of the same size (lib/live_depth.wgsl): where trees stand, how far south of the
 // pixel the front-most one's foot lies, how strongly they cover it, and the shadows laid there. A live thing reads it at

@@ -37,4 +37,4 @@ export class Ticks {
 }
 
 /** An animation beats when at least this share of its step is over (the timer fires a little before the step is). */
-const BEAT_EARLY = 0.9;
+export const BEAT_EARLY = 0.9;
