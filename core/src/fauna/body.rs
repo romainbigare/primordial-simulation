@@ -102,7 +102,7 @@ pub(super) fn body(w: &World, p: &Parts, f: &Fauna, (x, mm): (usize, &[f64; NF])
     let tissue = tissue(ph, keep);
     let gut = dec(g[ENZYME]) * m * pace;
     let strength = (g[STRENGTH] as f64).max(0.0);
-    let rest = (m.powf(ph.upkeep_exp) * (ph.c_basal + ph.c_muscle + ph.c_strength * strength) / DAY * tissue + ph.c_capacity * dec(g[ENZYME]) * m * fuel) * k;
+    let rest = (upkeep(ph, m, strength, tissue) + ph.c_capacity * dec(g[ENZYME]) * m * fuel) * k;
     let held = keep > t;
     let work = work(rx, tb);
     let field = tissue * field_activity(ph, m, (pace, work));
@@ -211,6 +211,9 @@ pub struct Stride {
     pub stand: f64,
     /// The work of a metre of its walk, J (`move_work`)
     pub per_m: f64,
+    /// Its upkeep at rest without its gut, W (`upkeep`, at its pace): the power its body keeps going on, which the most it
+    /// can work at is a multiple of
+    pub rest: f64,
 }
 
 /// The movement of a member of living mass `m` kg of group `g` of `f` on ground at `t` K: its walk and its gallop at the
@@ -218,7 +221,18 @@ pub struct Stride {
 /// the page draws and for the flight from flames.
 pub fn stride(w: &World, p: &Parts, f: &Fauna, (g, m): (usize, f64), t: f64) -> Stride {
     let (ph, len, kept) = (&w.cfg.phys, length(&w.cfg.phys, m), kept_work(w, p, f, g, t));
-    Stride { walk: walk_speed(w, m) * kept, run: gallop(ph, w.cfg.gravity, len) * kept, stand: height(ph, len), per_m: move_work(ph, m) }
+    let (genes, tb) = (&f.genes[g % FS], (f.genes[g % FS][KEEP] as f64).max(t));
+    let k = w.chem.reactions[p.burn].relative_rate(tb, ph.t_cat) * ph.repair(genes[REPAIR] as f64);
+    let rest = upkeep(ph, m, (genes[STRENGTH] as f64).max(0.0), tissue(ph, genes[KEEP] as f64)) * k;
+    Stride { walk: walk_speed(w, m) * kept, run: gallop(ph, w.cfg.gravity, len) * kept, stand: height(ph, len), per_m: move_work(ph, m), rest }
+}
+
+/// A body of living mass `m` kg, whose strength gene reads `strength` (0 or more) and whose tissue burns `tissue` of a
+/// mammal's, at rest without its gut, W at the pace `t_cat` (Kleiber's law): (`c_basal` + `c_muscle` + `c_strength` ×
+/// `strength`) × m^`upkeep_exp` × `tissue`. It is scaled by its pace and its repair; the one reader of it for `body` and
+/// `stride`.
+fn upkeep(ph: &crate::Physics, m: f64, strength: f64, tissue: f64) -> f64 {
+    m.powf(ph.upkeep_exp) * (ph.c_basal + ph.c_muscle + ph.c_strength * strength) / DAY * tissue
 }
 
 /// The work a member of living mass `m` kg burns walking a metre, J: `c_move` × (m / `move_ref`)^`move_exp` J per kg and m

@@ -45,6 +45,9 @@ const STRIDE_SHARE = 0.9;
 /** The share of a climb's work the body turns into height (the muscle's efficiency in climbing, 0.25: Margaria 1976;
  * Minetti and others 2002). */
 const CLIMB_EFFICIENCY = 0.25;
+/** The most power a body can work at over its rest, 10 (maximal aerobic power over basal in mammals, Taylor and others
+ * 1981, from memory: the core holds no scope of its own). */
+const AEROBIC_SCOPE = 10;
 /** The slope (rise over run, read over two texels) past which ground is a cliff and a wall, up or down: 1, 45 degrees. A
  * slope below it is a cost only (`climbRatio`): plant-eaters walk 30 to 40 degrees as a matter of course. One limit for
  * every body (no source read for a limit by size; from memory, goats and ibex go steeper). */
@@ -64,7 +67,7 @@ interface River { width: number; depth: number; speed: number }
 const DRY: Liquid = { depth: 0, speed: 0, width: Infinity };
 
 /** The work a metre of walking takes on ground rising `slope` (rise over run, of the way's direction) over its work on
- * the level, for a body of `kg` whose level metre costs `perMJ` J. */
+ * the level (it chooses the ways; the speed is `climbShare`'s), for a body of `kg` whose level metre costs `perMJ` J. */
 function climbRatio(kg: number, perMJ: number, slope: number): number {
   return 1 + (kg * G * Math.max(slope, 0)) / (CLIMB_EFFICIENCY * perMJ);
 }
@@ -125,9 +128,9 @@ export class WalkNav implements Nav {
 
   wall(b: Body, x: number, y: number): boolean { return this.nodeAt(b, x, y).share <= 0; }
 
-  speedShare(b: Body, x: number, y: number): number {
+  speedShare(b: Body, x: number, y: number, heading?: number): number {
     const n = this.nodeAt(b, x, y);
-    return n.share * this.steepShare(b, x, y);
+    return n.share * this.climbShare(b, x, y, heading);
   }
 
   /** A way of straight legs from `from` to `to` around the walls (`wall`): the straight line where it is clear, else the
@@ -256,14 +259,25 @@ export class WalkNav implements Nav {
     return t ? t.lie.h[t.j * this.world.tileSide + t.i] : 0;
   }
 
-  /** The ground's slope at the point (rise over run, whichever way), from the heights a texel away on each side. */
-  private slopeAt(x: number, y: number): number {
-    const e = this.world.texelM, dx = this.heightAt(x + e, y) - this.heightAt(x - e, y), dy = this.heightAt(x, y + e) - this.heightAt(x, y - e);
-    return Math.hypot(dx, dy) / (2 * e);
+  /** The ground's gradient at the point (rise over run, east and south), from the heights a texel away on each side. */
+  private gradientAt(x: number, y: number): V2 {
+    const e = this.world.texelM;
+    return [(this.heightAt(x + e, y) - this.heightAt(x - e, y)) / (2 * e), (this.heightAt(x, y + e) - this.heightAt(x, y - e)) / (2 * e)];
   }
 
-  /** The share of its speed the body keeps on this slope at the same power: its work a metre over the level's. */
-  private steepShare(b: Body, x: number, y: number): number { return 1 / climbRatio(b.kg, b.perMJ, this.slopeAt(x, y)); }
+  /** The ground's slope at the point (rise over run, whichever way). */
+  private slopeAt(x: number, y: number): number { return Math.hypot(...this.gradientAt(x, y)); }
+
+  /** The share of its walking speed the body keeps going up this slope (along `heading`, radians; none: straight up): it
+   * keeps it while lifting its weight at that speed takes no more power than it can spare, then the speed at which
+   * it does: η × spare / (m g slope). Its spare power is `AEROBIC_SCOPE` times its rest less the power of its walk on the
+   * level (`perMJ` × `walkMs`). Downhill it keeps its speed (down to the cliff, which is a wall). */
+  private climbShare(b: Body, x: number, y: number, heading?: number): number {
+    const g = this.gradientAt(x, y), up = heading === undefined ? Math.hypot(g[0], g[1]) : Math.max(g[0] * Math.cos(heading) + g[1] * Math.sin(heading), 0);
+    if (up <= 0) return 1;
+    const spare = Math.max(AEROBIC_SCOPE * b.restW - b.perMJ * b.walkMs, 0);
+    return Math.min((CLIMB_EFFICIENCY * spare) / (b.kg * G * up * b.walkMs), 1);
+  }
 
   // ---- ways -------------------------------------------------------------------------------------------------------
 

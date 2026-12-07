@@ -14,11 +14,38 @@ window.__navMake = () => { const c = coverOf(() => live?.kinds?.field ?? null, l
 `;
 /** The page's script end (web/build.mjs), where `P.site` puts its own hooks. */
 const SCRIPT_END = '})();\n</script>';
-/** The bodies the walls are drawn for: the core's own three kinds (a `SlotLife`'s `standM` and `perMJ`): 2 kg, 49 kg and 280 kg. A kind's length is its
- * mass's by the library's (web/look/kills.mjs: kg = (length / 0.4)^3), it stands half its length (0.26, 0.73 and 1.31 m), and its walking speed is
- * the core's √(0.25 g L). */
-const KINDS = [[2, 0.26, 14.7], [49, 0.73, 125], [280, 1.31, 410]];
-const BODIES = KINDS.map(([kg, standM, perMJ]) => { const lengthM = 0.4 * Math.cbrt(kg); return { kg, lengthM, standM, perMJ, walkMs: Math.sqrt(0.25 * 9.81 * lengthM) }; });
+/** The bodies the walls are drawn for: the page's own takers of the masses nearest `KINDS_KG` (2, 49 and 280 kg), with the core's `standM`,
+ * `perMJ`, `walkMs` and `restW` of each slot (tape/src/herds.rs), read from the page once a world is open (`bodiesOf`); a kind's length is
+ * its standing height over `stand_lengths` (0.5). */
+const KINDS_KG = [2, 49, 280];
+let BODIES = [];
+async function bodiesOf(page) {
+  BODIES = await page.evaluate(kinds => {
+    const slots = window.__ew.creatures.after.cells.flatMap(c => c.slots).filter(s => s.adults > 0 && s.restW > 0);
+    return kinds.map(kg => {
+      const s = slots.reduce((best, t) => (Math.abs(Math.log(t.adultKg / kg)) < Math.abs(Math.log(best.adultKg / kg)) ? t : best));
+      return { kg: s.adultKg, lengthM: s.standM / 0.5, standM: s.standM, perMJ: s.perMJ, walkMs: s.walkMs, restW: s.restW };
+    });
+  }, KINDS_KG);
+  say(JSON.stringify(BODIES));
+}
+
+/** The speed (m/s) of each body going straight up a slope of each rise over run in `SLOPES`, from a walk over a ramp. */
+const SLOPES = [0, 0.1, 0.2, 0.3, 0.5, 0.8];
+async function speeds(page) {
+  return page.evaluate(({ bodies, slopes }) => {
+    const side = 256, texel = 2000 / side;
+    return slopes.map(rise => {
+      const lie = { x: 0, y: 0, texel, h: new Float32Array(side * side), sd: new Float32Array(side * side).fill(6e4), code: new Uint16Array(side * side), pond: new Int16Array(side * side).fill(-1) };
+      for (let j = 0; j < side; j++) for (let i = 0; i < side; i++) lie.h[j * side + i] = -rise * (i + 0.5) * texel;
+      const nav = new window.__navLib.WalkNav({ squares: [1, 1], cellM: 2000, texelM: texel, across: 16, sampleM: 125, stepMost: 21, tileSide: side, laws: window.__ew.land.laws,
+        tile: () => lie, pondLevels: () => new Float32Array(0), flowAt: () => 0, floodAt: () => 0, canopy: () => 0, undergrowth: () => 0, stamp: () => 0 });
+      // (The ground falls to the east, so heading west is up it.)
+      return { rise, speeds: bodies.map(b => +(b.walkMs * nav.speedShare(b, 1000, 1000, Math.PI)).toFixed(3)) };
+    });
+  }, { bodies: BODIES, slopes: SLOPES });
+}
+
 /** The places of the page's world (squares), and the views (m a css pixel) the walls are drawn at. */
 const PLACES = { river: [26.5, 14.6], pond: [19.5, 13.5], mountain: [19.03, 16.34], flood: [26.2, 14.55] };
 const VIEWS = [5, 1, 0.3];
@@ -147,10 +174,14 @@ export async function nav(out) {
   mkdirSync(out, { recursive: true });
   const { page, close } = await openNav();
   try {
-    const result = { bodies: BODIES }, shares = {};
+    const result = {}, shares = {};
     // Warm a far view first (the first picture makes the page's programs).
     await P.look(page, { x: 16, y: 16, mpp: 85 });
     await P.settle(page);
+    await bodiesOf(page);
+    result.bodies = BODIES;
+    result.speeds = await speeds(page);
+    say(JSON.stringify(result.speeds));
     if (process.env.NAV_MEASURE !== 'no') { result.measure = await measure(page); say(JSON.stringify(result.measure)); if (result.measure.pond.texels) PLACES.pond = result.measure.pond.at; }
     if (process.env.NAV_TIMING !== 'no') { result.timing = await timing(page, 500, 100); say(JSON.stringify(result.timing)); }
     if (process.env.NAV_PICTURES === 'no') { writeFileSync(join(out, 'timing.json'), JSON.stringify(result, null, 1)); return; }
@@ -164,8 +195,8 @@ export async function nav(out) {
         await page.evaluate(() => { const o = document.getElementById('walls'); if (o) o.remove(); });
         await P.shot(page, join(out, `map_${name}_${mpp}.png`), { away: true });
         for (const b of BODIES) {
-          shares[`${name}_${mpp}_${b.kg}`] = await walls(page, mpp, b);
-          await P.shot(page, join(out, `walls_${name}_${mpp}_${b.kg}.png`), { away: true });
+          shares[`${name}_${mpp}_${Math.round(b.kg)}`] = await walls(page, mpp, b);
+          await P.shot(page, join(out, `walls_${name}_${mpp}_${Math.round(b.kg)}.png`), { away: true });
           await page.evaluate(() => document.getElementById('walls').remove());
         }
         say(`${name} ${mpp}`);

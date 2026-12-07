@@ -25,7 +25,7 @@ function world(q, until = SIDE, rise = 0) {
   });
 }
 // A hare's size and a deer's (standing height 0.6 of the length).
-const body = (kg, lengthM) => ({ kg, lengthM, standM: 0.6 * lengthM, perMJ: 3 * kg, walkMs: 1 });
+const body = (kg, lengthM) => ({ kg, lengthM, standM: 0.6 * lengthM, perMJ: 3 * kg, walkMs: 1, restW: 70 * (kg / 60) ** 0.75 });
 const hare = body(3, 0.4), deer = body(60, 1.5);
 
 test('a river deeper than a body stands is a wall to the small and not to the tall', () => {

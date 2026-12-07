@@ -35,30 +35,31 @@ export const KEY_TEXELS = 3;
  * one source each. `walkMs`, `forageMs`, `runMs` are its adult's speeds walking, searching while it eats and galloping, at
  * the work its body keeps at its ground's temperature; `standM` the height it stands (liquid deeper floats it, laws.md 3b
  * "A flood"); `perMJ` the work of its walk, J a m of an adult; `work` the share of its day it is out eating (`Rate::out`);
- * `drinksPerDay` its trips to open liquid a day (`fauna::way`) and `drinkFrom` the cell it fetches that liquid from (its own
+ * `restW` its upkeep at rest without its gut, W (`fauna::stride`: Kleiber's law at its pace); `drinksPerDay` its trips to open
+ * liquid a day (`fauna::way`) and `drinkFrom` the cell it fetches that liquid from (its own
  * where it walks none). `roamM` is the radius of its home range, m. Where the cell ran no month yet `forageMs`, `work` and
  * `drinksPerDay` are 0. */
 export interface SlotLife {
   cell: number; slot: number; root: number; adults: number; young: number; adultKg: number; youngKg: number;
   genes: Omit<Genes, 'kg'>; roamM: number; walkMs: number; forageMs: number; runMs: number; standM: number;
-  perMJ: number; work: number; drinksPerDay: number; drinkFrom: number;
+  perMJ: number; work: number; drinksPerDay: number; restW: number; drinkFrom: number;
 }
 
 /** A body as the ground is asked about it: its living mass, kg, drawn length and standing height, m, the work of a metre of
- * its walk, J, and its walking speed, m/s. */
-export interface Body { kg: number; lengthM: number; standM: number; perMJ: number; walkMs: number }
+ * its walk, J, its walking speed, m/s, and its upkeep at rest, W (the most power it can work at is a multiple of it). */
+export interface Body { kg: number; lengthM: number; standM: number; perMJ: number; walkMs: number; restW: number }
 
 /** The ground the walk goes over (walk-nav.ts), for one frame of the world: `version` changes when its liquid or its
  * ground does (a pond's level, a river's width, a flood, an edit). `wall` is ground the body cannot cross (liquid deeper
- * than it stands, a current that sweeps it, a cliff); `speedShare` the share of its speed it keeps there (wading, a steep
- * climb); `path` a way of straight legs from `from` to `to` around the walls, or null where none is found within
+ * than it stands, a current that sweeps it, a cliff); `speedShare` the share of its speed it keeps there (wading, a climb
+ * that asks more power than it can spare; `heading`, radians, says which way it goes: none, the way up the slope); `path` a way of straight legs from `from` to `to` around the walls, or null where none is found within
  * `budgetMs` of work (then the body stays where it is). */
 export interface Nav {
   version: number;
   depthAt(x: number, y: number): number;
   canopyAt(x: number, y: number): number;
   wall(b: Body, x: number, y: number): boolean;
-  speedShare(b: Body, x: number, y: number): number;
+  speedShare(b: Body, x: number, y: number, heading?: number): number;
   path(b: Body, from: V2, to: V2, budgetMs: number): V2[] | null;
 }
 
