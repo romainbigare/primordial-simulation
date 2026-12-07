@@ -313,7 +313,9 @@ fn coarse_ground(at: vec2f) -> vec3f {
 // of the point the flooded samples hold, 0..1 (none: level `-NO_LIQUID_M`): the mean over the flooded samples about the
 // point (through their centres as a B-spline, draw.wgsl `b_spline`) of each one's ground (the coarsest tile's height at its
 // centre) plus its depth. The water's surface is level where its ground is not: the page sets it against the fine ground,
-// so the shore follows every bump and hollow, not the samples' squares.
+// so the shore follows every bump and hollow, not the samples' squares. A sample holds the flood's water from a film on
+// (`FILM_M`, as the live layer draws it, web/src/flood-state.ts `WET_M`): less is a wet film on its ground, and its level,
+// its centre's height, would stand the water a sample's relief deep over the hollows and the valley floor about it.
 fn flood_level(at: vec2f) -> vec3f {
   let side = land.map.x * land.map.yz / land.samples.xy;
   let c = b_spline(at / side - 0.5);
@@ -322,7 +324,7 @@ fn flood_level(at: vec2f) -> vec3f {
   for (var n = 0; n < B_TAPS; n++) {
     let s = clamp(b_texel(c, n), vec2i(0), last);
     let depth = flood_of(s).x;
-    if (depth > 0.0) {
+    if (depth > FILM_M) {
       let w = b_weight(c, n);
       sum += w * vec3f(coarse_height((vec2f(s) + 0.5) * side) + depth, depth, 1.0);
     }

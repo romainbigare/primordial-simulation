@@ -62,23 +62,24 @@ fn word_bytes(x: u32) -> vec4f {
 }
 
 // A mark as decided (mark.wgsl `decide`): one more than its code, its square, kind and place (0: none), as a whole
-// number; the share of it that shows, the depth of the liquid over its foot, m (0: on land), and the light and the
-// shade its ground takes (mark.wgsl `Foot`), kept in one word (`shows_word`); the shares of the ground at its foot
+// number; the share of it that shows, the depth of the liquid over its foot, m (0: on land), whether that liquid is the
+// ponds' or a channel's the law stands plants in (1; 0: a flood's sheet over land, or none: mark.wgsl `swamped`), and
+// the light and the shade its ground takes (mark.wgsl `Foot`), kept in one word (`shows_word`); the shares of the ground at its foot
 // (`ground_shares`); the box it covers about its foot (`mark_box`), a whole number under 2^24; and its plant's colour
 // draw (mark.wgsl `tint_draw`) and the share of the trees' crowns over its foot (mark.wgsl `crowns_over`), 0..1 each,
 // kept in `LOOK_STEPS` steps in the box's word's top byte, four bits each.
-struct Mark { code: u32, shows: f32, depth: f32, lit: f32, shade: f32, ground: vec4f, box: f32, tint: f32, under: f32 }
-const NO_MARK = Mark(0u, 0.0, 0.0, 1.0, 1.0, vec4f(0.0), 0.0, 0.0, 0.0);
+struct Mark { code: u32, shows: f32, depth: f32, swamp: f32, lit: f32, shade: f32, ground: vec4f, box: f32, tint: f32, under: f32 }
+const NO_MARK = Mark(0u, 0.0, 0.0, 0.0, 1.0, 1.0, vec4f(0.0), 0.0, 0.0, 0.0);
 const LOOK_STEPS = 15.0;
 // A mark's share that shows, its light and its shade are kept in `SHOWS_STEPS` steps, seven bits each, the light and
-// the shade from 0 to `LIGHT_MOST`; the depth of the liquid over its foot in steps of `DEPTH_STEP_M`, eleven bits (to
-// 20 m).
-const SHOWS_STEPS = 127.0; const LIGHT_MOST = 2.5; const DEPTH_STEP_M = 0.01; const DEPTH_STEPS = 2047.0;
-// The word of a mark's share, light, shade and depth (`Mark`).
+// the shade from 0 to `LIGHT_MOST`; the depth of the liquid over its foot in steps of `DEPTH_STEP_M`, ten bits (to
+// 20 m), and whether it is the law's (`Mark.swamp`) in the last bit.
+const SHOWS_STEPS = 127.0; const LIGHT_MOST = 2.5; const DEPTH_STEP_M = 0.02; const DEPTH_STEPS = 1023.0;
+// The word of a mark's share, light, shade, depth and whether its liquid is the law's (`Mark`).
 fn shows_word(m: Mark) -> u32 {
   let q = vec4u(round(vec4f(m.shows, m.lit / LIGHT_MOST, m.shade / LIGHT_MOST, 0.0) * SHOWS_STEPS));
   let d = u32(min(round(m.depth / DEPTH_STEP_M), DEPTH_STEPS));
-  return min(q.x, 127u) | (min(q.y, 127u) << 7u) | (min(q.z, 127u) << 14u) | (d << 21u);
+  return min(q.x, 127u) | (min(q.y, 127u) << 7u) | (min(q.z, 127u) << 14u) | (d << 21u) | (select(0u, 1u, m.swamp > 0.0) << 31u);
 }
 
 // Word `w` of mark `m` (`decide`) as its four bytes (marks.wgsl): the ground's shares a byte each as they are, the
@@ -156,11 +157,11 @@ fn reach_at(l: i32, k: vec2f) -> Reach {
 
 // The mark lattice l decided for its cell k (`decide`), from the marks' textures, where it covers the point `d` m from
 // its foot within a pixel `e` m (its box, `mark_box`), else none (`code` 0): one more than its code, its share, the
-// depth of the liquid over its foot, its light and shade, its colour draw and the crowns over it (`Mark`;
+// depth of the liquid over its foot and whether it is the law's, its light and shade, its colour draw and the crowns over it (`Mark`;
 // `decided_ground`: the rest of what was decided of it).
-struct Seen { code: u32, shows: f32, depth: f32, lit: f32, shade: f32, tint: f32, under: f32 }
+struct Seen { code: u32, shows: f32, depth: f32, swamp: f32, lit: f32, shade: f32, tint: f32, under: f32 }
 fn decided(l: i32, k: vec2f, d: vec2f, e: f32) -> Seen {
-  let none = Seen(0u, 0.0, 0.0, 1.0, 1.0, 0.0, 0.0);
+  let none = Seen(0u, 0.0, 0.0, 0.0, 1.0, 1.0, 0.0, 0.0);
   let t = mark_texel(l, k);
   let code = word_of(textureLoad(marks_kind, t, 0));
   if (code == 0u) { return none; }
@@ -168,7 +169,7 @@ fn decided(l: i32, k: vec2f, d: vec2f, e: f32) -> Seen {
   if (!box_holds(box, d, l, e)) { return none; }
   let w = word_of(textureLoad(marks_shows, t, 0));
   let q = vec3f(vec3u(w, w >> 7u, w >> 14u) & vec3u(127u)) / SHOWS_STEPS;
-  return Seen(code, q.x, f32(w >> 21u) * DEPTH_STEP_M, q.y * LIGHT_MOST, q.z * LIGHT_MOST, f32((box >> 24u) & 15u) / LOOK_STEPS, f32(box >> 28u) / LOOK_STEPS);
+  return Seen(code, q.x, f32((w >> 21u) & 1023u) * DEPTH_STEP_M, f32(w >> 31u), q.y * LIGHT_MOST, q.z * LIGHT_MOST, f32((box >> 24u) & 15u) / LOOK_STEPS, f32(box >> 28u) / LOOK_STEPS);
 }
 
 // The months since a plant a burn killed died, from its word's byte (mark.wgsl `dead_word`).

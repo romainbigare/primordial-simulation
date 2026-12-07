@@ -58,12 +58,12 @@ const CROWN_DOME_PX = vec2f(4.0, 8.0);
 // tender to frost as the kind is, a cycad (soft stems of the warm lowlands); of a hardy kind, a bamboo (palms have
 // lignified stems and come only by their crown's form and at water, below); else drawn by its
 // crown's form, as a
-// woody tree. A woody tree whose foot stands in liquid (`Plant.wades`: the law stands its kind there as deep as its
-// roots reach), as wet as its kind's ground is made for (each by its own draw), is a swamp tree whatever its crown's
+// woody tree. A woody tree whose foot stands in liquid where the law stands its kind in it (`Plant.wades` over its
+// foot, `Plant.swamp`: as deep as its roots reach; a flood's passing sheet over a tree of the land changes no tree), as wet as its kind's ground is made for (each by its own draw), is a swamp tree whatever its crown's
 // form: a mangrove on its prop roots where the sea stands about its foot (`Plant.salt`: mangroves are trees of the
 // salt tidal coast, Tomlinson 1986), else a bald cypress on its flared feet (trees that stand in fresh water hold
 // themselves in its soft bed by buttresses and knees: from memory). A woody tree of a kind made for dry
-// ground (as dry as it is, each by its own draw) whose foot stands in liquid is a palm, as tender to frost as its kind
+// ground (as dry as it is, each by its own draw) whose foot stands in liquid so is a palm, as tender to frost as its kind
 // is: palms of dry country grow at springs, oases and dry river beds where water reaches the roots (the date palm, the
 // desert fan palm: from memory).
 const SOFT_WOOD = 0.6; const SOFT_MIX = 0.1;
@@ -121,10 +121,10 @@ fn model_set(q: Plant) -> vec2i {
     if (fern_share(q) > 1.0 - u) { return vec2i(FERN_FROM, FERN_N); }
     return select(vec2i(CORDYLINE_FROM, CORDYLINE_N), vec2i(CYCAD_FROM, CYCAD_N), family < q.tender);
   }
-  if (q.wades > 0.0 && q.wet > 1.0 - u) {
+  if (q.wades > 0.0 && q.swamp > 0.0 && q.wet > 1.0 - u) {
     return select(vec2i(CYPRESS_FROM, CYPRESS_N), vec2i(MANGROVE_FROM, MANGROVE_N), frost_tender && q.salt > 0.5);
   }
-  if (q.wades > 0.0 && q.dry > 1.0 - u && frost_tender) { return palm_set(q.h); }
+  if (q.wades > 0.0 && q.swamp > 0.0 && q.dry > 1.0 - u && frost_tender) { return palm_set(q.h); }
   // Of its trees the share `sure` stand in its form, each by its own draw, the rest round.
   let f = select(ROUND, i32(q.form + 0.5), q.sure > 1.0 - u);
   if (f == CONE) { return select(vec2i(CONIFER_FROM, CONIFER_N), vec2i(SPRUCE_YOUNG_FROM, SPRUCE_YOUNG_N), q.h < CONE_YOUNG_M); }

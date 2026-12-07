@@ -129,6 +129,9 @@ fn wading(f: Foot) -> f32 {
   let d = max(f.depth, f.flood);
   return select(0.0, d, d > FILM_M);
 }
+// Whether a plant at foot `f` stands in the liquid the law stands plants in (the ponds' or a channel's, past a film):
+// 1, else 0. A flood's sheet over land is not: the plants it covers stood on the land before it came, and drown in it.
+fn swamped(f: Foot) -> f32 { return select(0.0, 1.0, f.depth > FILM_M); }
 fn foot(at: vec2f) -> Foot {
   let g = ground_at(at, false);
   let st = state_at(at, g, corners(at / land.map.x));
@@ -347,8 +350,8 @@ const LEFT_STEPS = 100.0;
 // The plant at place z among the groups (`along`) of kind `t` of the square at `sq` on lattice l with its foot at `c`, its size's draw `size`,
 // its own random numbers `r` (its hue's and tone's draws, its lean's direction, its lean) and its colour's draw
 // `tint` (`tint_draw`); no taller than `up` m north of its foot lets it stand (the rows looked at, textures.ts
-// `ROWS_MOST`); no wider than its lattice's reach each way.
-fn plant_of(l: i32, sq: vec2i, t: i32, z: f32, c: vec2f, size: f32, r: vec3f, tint: f32, up: f32, wades: f32, salt: f32) -> Plant {
+// `ROWS_MOST`); no wider than its lattice's reach each way; liquid `wades` m deep over its foot, the law's where `swamp`.
+fn plant_of(l: i32, sq: vec2i, t: i32, z: f32, c: vec2f, size: f32, r: vec3f, tint: f32, up: f32, wades: f32, swamp: f32, salt: f32) -> Plant {
   let form = kind(form_plane(t), sq);
   // Its leaves left this season, and how closed its crown is in leaf.
   let left = floor(form.x) / LEFT_STEPS;
@@ -382,7 +385,7 @@ fn plant_of(l: i32, sq: vec2i, t: i32, z: f32, c: vec2f, size: f32, r: vec3f, ti
   let tall = min(height, up / STAND);
   let lean = LEAN * r.z * vec2f(cos(2.0 * PI * r.y), sin(2.0 * PI * r.y));
   let rgb = vary(mix(first.rgb, to.rgb, tint), fract(r.yz * 13.0));
-  return Plant(c, min(width, 2.0 * reach), tall, closed, rgb, first.w, own, design, shape.x, shape.y, lean, reach, dry, tender, left, wet, wades, salt, sheds);
+  return Plant(c, min(width, 2.0 * reach), tall, closed, rgb, first.w, own, design, shape.x, shape.y, lean, reach, dry, tender, left, wet, wades, swamp, salt, sheds);
 }
 
 // What lattice l decides of the mark of its cell k (counted from its base, `cover.base`): its square, kind and place
@@ -468,7 +471,8 @@ fn living_decided(l: i32, k: vec2f, id: vec2i, at: vec2f, cs: Corners, all: f32,
   let n = vec2i(i32(land.map.y), i32(land.map.z));
   let sq = clamp(cs.at[pick.x], vec2i(0), n - 1);
   let wades = wading(f);
-  let q = mark_plant(l, k, sq, pick.y, place_of(pick.z), 0.0, wades);
+  let swamp = swamped(f);
+  let q = mark_plant(l, k, sq, pick.y, place_of(pick.z), 0.0, wades, swamp);
   let shows = above_snow(f.snow * f.snow_m, q.h) * thing;
   if (shows <= 0.0) { return none; }
   // On dry ground under a scar or a passing front (fire.wgsl `plant_fire`, as the field reads it): sooted and burning;
@@ -502,10 +506,10 @@ fn living_decided(l: i32, k: vec2f, id: vec2i, at: vec2f, cs: Corners, all: f32,
     let seen = shows * c.seen;
     if (seen <= 0.0) { return none; }
     let now = vec2f(c.fall, c.far / max(most, 1e-6));
-    return Living(Mark(code, seen, wades, f.lit, f.shade, ground_shares(f.snow, vec3f(now.x, FELLED_BYTE / 255.0, now.y)), dead_box(l, course_felled(l, k, q.h, way, now)), lie.x, lie.y), true);
+    return Living(Mark(code, seen, wades, swamp, f.lit, f.shade, ground_shares(f.snow, vec3f(now.x, FELLED_BYTE / 255.0, now.y)), dead_box(l, course_felled(l, k, q.h, way, now)), lie.x, lie.y), true);
   }
   let under = select(crowns_over(at, clumps, f.lush), 0.0, l == STANDS);
-  return Living(Mark(code, shows, wades, f.lit, f.shade, ground_shares(f.snow, burnt), mark_box(l, q), tint_draw(at, rand3(id, l + COVER_LATTICES).x), under), true);
+  return Living(Mark(code, shows, wades, swamp, f.lit, f.shade, ground_shares(f.snow, burnt), mark_box(l, q), tint_draw(at, rand3(id, l + COVER_LATTICES).x), under), true);
 }
 
 // The way (east, south) a plant of kind `t` of the square at `sq` at place z among its groups (`along`), its foot at
@@ -621,7 +625,7 @@ fn dead_decided(l: i32, k: vec2f, id: vec2i, at: vec2f, fp: vec3i) -> Mark {
   // (They show as things by the ground they cover, as their specks far away give way to them, burn.wgsl `dead_far`.)
   let shows = above_snow(f.snow * f.snow_m, dead.q.h) * as_crown(dead_seen_w(dead.tall), cover.seen.x);
   if (shows <= 0.0) { return none; }
-  return Mark(dead_code() + 1u, shows, wades, f.lit, f.shade, ground_shares(f.snow, vec3f(0.0)), dead_box(l, dead.q), lie_marked(lie).x, lie_marked(lie).y);
+  return Mark(dead_code() + 1u, shows, wades, swamped(f), f.lit, f.shade, ground_shares(f.snow, vec3f(0.0)), dead_box(l, dead.q), lie_marked(lie).x, lie_marked(lie).y);
 }
 
 // The box dead tree q of lattice l covers about its foot, as `mark_box`: its sprite with its lean, and its shadow.
@@ -671,12 +675,12 @@ fn mark_box(l: i32, q: Plant) -> f32 {
 
 // The plant at place z among the groups of kind `t` of the square at `sq` in cell k of lattice l (`decide`): at its
 // place in the cell, of its size, its own random numbers and its colour's draw `tint` (`tint_draw`), no taller than the
-// rows looked at let it stand; liquid `wades` m deep over its foot (0: on land).
-fn mark_plant(l: i32, k: vec2f, sq: vec2i, t: i32, z: f32, tint: f32, wades: f32) -> Plant {
+// rows looked at let it stand; liquid `wades` m deep over its foot (0: on land), the law's where `swamp` (`swamped`).
+fn mark_plant(l: i32, k: vec2f, sq: vec2i, t: i32, z: f32, tint: f32, wades: f32, swamp: f32) -> Plant {
   let g = cover.grid[l];
   let id = cover.base[l].xy + vec2i(k);
   let salt = select(0.0, sea_share(cover.corner.xy + mark_foot(l, k)), wades > 0.0);
-  return plant_of(l, sq, t, z, mark_foot(l, k), place(id, l).z, rand3(id, l + COVER_LATTICES), tint, (g.w + cover.reach[l].x) * g.z, wades, salt);
+  return plant_of(l, sq, t, z, mark_foot(l, k), place(id, l).z, rand3(id, l + COVER_LATTICES), tint, (g.w + cover.reach[l].x) * g.z, wades, swamp, salt);
 }
 
 // How much of the four squares about `at` (m from the map's corner), blended, are sea (a sea's square: its air's fall
