@@ -37,6 +37,9 @@ const PIXELS_A_DRAW = 1, REDRAW_HZ = [2, 60];
 export const SINGLE_FROM_PX = 0.6;
 /** The squares about the view whose groups are made ahead, so a pan finds them ready. */
 const GROUP_MARGIN_SQUARES = 1;
+/** A group's middle stays within this many of its range radii of its home (a leg is straight and inside the range, walk-group.ts), so a
+ * group whose home is farther off the view than that is left out without working out where it is. */
+const HOME_ROAM_REACH = 1.5;
 
 /** The four-wide members of the animals' uniforms (lib/herd_marks.wgsl `Herds`). */
 const HEAD_VEC4S = 4;
@@ -65,6 +68,7 @@ export class Creatures implements LiveLayer {
   private before: TakerCell[] | null = null;
   private after: Takers = { cells: [], flows: [], kills: [] };
   private source: Uint8Array | null = null;
+  private wet: Uint8Array = new Uint8Array(0);
   private keys: KeyBook | null = null;
   /** How many frames of takers came: what waits for the next frame (`Bodies`) tells it by this. */
   frames = 0;
@@ -79,8 +83,9 @@ export class Creatures implements LiveLayer {
   shows = false;
 
   /** The takers `takers` (tape/src/herds.rs; the same buffer while they did not change) of world `w` at its frame, or none
-   * (another view than the earth's, or a tape). */
-  set(w: World | null, takers: Uint8Array | null): void {
+   * (another view than the earth's, or a tape), and the map's wet squares `wet` then (a stand-in for the ground of a square whose tiles are not made). */
+  set(w: World | null, takers: Uint8Array | null, wet: Uint8Array): void {
+    this.wet = wet;
     if (!w || !takers || !w.meta.herds) { this.world = null; this.source = null; this.before = null; this.after = { cells: [], flows: [], kills: [] }; return; }
     if (w !== this.world) { this.world = w; this.source = null; this.before = null; this.after = { cells: [], flows: [], kills: [] }; }
     if (takers === this.source) return;
@@ -103,7 +108,10 @@ export class Creatures implements LiveLayer {
   /** The ground the groups walk over: the grid of the live map's tiles (none yet: open ground). */
   private nav(): Nav {
     const m = this.world!.meta;
-    return this.land ? navOf(this.groundsOf(), m.w, m.h, m.cell_m) : OPEN_NAV;
+    if (!this.land) return OPEN_NAV;
+    const nav = navOf(this.groundsOf(), m.w, m.h, m.cell_m);
+    nav.setWet(this.wet);
+    return nav;
   }
 
   /** Where the draw lies on the map for the frame `f`: the part of the view the map takes (device px, `x0`..`x1`, `y0`..`y1`), the
@@ -147,6 +155,8 @@ export class Creatures implements LiveLayer {
       for (let sx = Math.max(span[0] - GROUP_MARGIN_SQUARES, 0); sx <= Math.min(span[1] + GROUP_MARGIN_SQUARES, m.w - 1); sx++) {
         for (const g of table.groupsIn(sx, sy)) {
           if (g.spec.adultM < least) continue;
+          const roam = g.spec.range * HOME_ROAM_REACH + g.reachM;
+          if (g.home[0] + roam < view[0] || g.home[0] - roam > view[2] || g.home[1] + roam < view[1] || g.home[1] - roam > view[3]) continue;
           const [x, y] = g.middleAt(t), reach = g.reachM + SHADOW_REACH * g.spec.adultM;
           if (x + reach < view[0] || x - reach > view[2] || y + reach < view[1] || y - reach > view[3]) continue;
           out.push({ g, y: g.home[1] });

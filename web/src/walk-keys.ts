@@ -5,7 +5,7 @@ import type { Gpu, Texture } from './gpu';
 import { KEY_TEXELS, MotionKey } from './walk-types';
 
 /** The keys of one row of the texture, its rows, and the most keys it holds (members.wgsl `KEYS_ACROSS`). */
-export const KEYS_ACROSS = 64, KEYS_HIGH = 512, KEYS_MOST = KEYS_ACROSS * KEYS_HIGH;
+export const KEYS_ACROSS = 64, KEYS_HIGH = 512, KEYS_HELD_MOST = KEYS_ACROSS * KEYS_HIGH;
 const WIDTH = KEYS_ACROSS * KEY_TEXELS, KEY_FLOATS = 4 * KEY_TEXELS;
 /** The real times of keys are told to the GPU from an epoch, s, that moves on by this much: a 32-bit float then holds a time to
  * a tenth of a millisecond. */
@@ -53,7 +53,7 @@ export class KeyBook {
    * key the time `t`; the changed rows are sent to the card. Answers the rows held. */
   update(bodies: BodyRef[], layout: string, t: number): number {
     const epoch = epochOf(t), fresh = layout !== this.layout, moved = epoch !== this.epoch;
-    if (fresh) this.rows = bodies.slice(0, KEYS_MOST).map(ref => ({ ref, key: null }));
+    if (fresh) this.rows = bodies.slice(0, KEYS_HELD_MOST).map(ref => ({ ref, key: null }));
     this.layout = layout;
     this.epoch = epoch;
     this.fastestMs = 0;

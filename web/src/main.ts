@@ -354,8 +354,8 @@ function repaint(): void {
   if (land && live) land.floodIn(live.flood);
   if (land && live) land.tiles.rebuild(live.takeRelief(), !playing);
   if (layer || !live || !fire.playing()) vegetation.set(!layer && live ? w : null, live?.table ?? null);
-  creatures.set(!layer && live ? w : null, live?.takers ?? null);
-  const herdCells = herdMarks.set(!layer && live ? w : null, live?.takers ?? null, land?.tiles ?? null);
+  creatures.set(!layer && live ? w : null, live?.takers ?? null, wet.wet);
+  const herdCells = herdMarks.set(!layer && live ? w : null, live?.takers ?? null, wet.wet, land?.tiles ?? null);
   if (herdCells) animalsPanel.set(w, herdCells);
   fire.set(land && live ? w : null);
   map.setLook(look);

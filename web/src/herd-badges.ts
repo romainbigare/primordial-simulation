@@ -141,6 +141,8 @@ export class HerdMarks {
   /** The ground's tiles the herds were placed by, and the version of the tiles' liquid then
    * (ground.ts `liquidVersion`), and the timer of the next placing (`retile`; 0: none). */
   private ground: GroundTiles | null = null;
+  /** The map's wet squares, for the ground whose tiles are not made (walk-nav.ts `setWet`). */
+  private wet: Uint8Array = new Uint8Array(0);
   private liquidSeen = -1;
   private retiling = 0;
   private after: Takers = { cells: [], flows: [], kills: [] };
@@ -158,10 +160,11 @@ export class HerdMarks {
    * tiles of its ground `ground` (what the groups walk over, walk-nav.ts; none: open ground), or no world (no
    * live map shown).
    * Answers the cells' takers when they are new, else null. */
-  set(w: World | null, takers: Uint8Array | null, ground: GroundTiles | null): TakerCell[] | null {
+  set(w: World | null, takers: Uint8Array | null, wet: Uint8Array, ground: GroundTiles | null): TakerCell[] | null {
     if (!w || !takers || !w.meta.herds) { this.world = null; this.source = null; this.herds = []; this.after = { cells: [], flows: [], kills: [] }; this.ground = null; return null; }
     if (w !== this.world) { this.world = w; this.source = null; this.after = { cells: [], flows: [], kills: [] }; }
     this.ground = ground;
+    this.wet = wet;
     if (takers === this.source) return null;
     this.before = this.source ? this.after.cells : null;
     this.after = readTakers(takers, w.meta.herds);
@@ -176,7 +179,7 @@ export class HerdMarks {
     const m = this.world!.meta, ground = this.ground;
     this.liquidSeen = ground?.liquidVersion ?? 0;
     const nav = ground ? navOf(herdGroundsOf(ground, m.w, m.cell_m), m.w, m.h, m.cell_m) : OPEN_NAV, nowS = between.live().ms / 1000;
-    if (ground) (nav as ReturnType<typeof navOf>).refresh(nowS * 1000);
+    if (ground) { const grid = nav as ReturnType<typeof navOf>; grid.setWet(this.wet); grid.refresh(nowS * 1000); }
     const table = timetableFor(this.source!, this.before, this.after, m.w, m.herds!.slots, Math.round(m.frames[0].year * YEAR_MONTHS), m.cell_m, nav, nowS);
     this.herds = herdsOf(table, m.w, m.h).filter(d => d.members > 0);
   }

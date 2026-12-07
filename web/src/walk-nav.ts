@@ -1,7 +1,7 @@
 // The ground the animals walk over, as the walk asks it (walk-types.ts `Nav`): the grid of herd-ground.ts (`GRID` cells across
 // a square, a byte each: whether liquid stands in it, how steep it is), over the whole map. A cell with liquid is a wall; a steep
 // cell slows a body. A way round the walls is found on the grid (A*), then pulled straight where the eye sees across.
-import { GRID, HerdGrounds, SquareGround } from './herd-ground';
+import { GRID, GROUND_NONE, HerdGrounds, SquareGround } from './herd-ground';
 import type { Body, Nav, V2 } from './walk-types';
 
 /** How often the squares' grounds are asked again whether the ground changed (a pond's level, a tile made again), ms. */
@@ -24,6 +24,8 @@ export class GridNav implements Nav {
   version = 0;
   private squares = new Map<number, SquareGround>();
   private asked = -Infinity;
+  /** The map's squares that hold standing liquid (a byte each), which stand for the ground of a square whose tiles are not made yet. */
+  private coarse: Uint8Array | null = null;
   private readonly cell: number;
 
   constructor(private grounds: HerdGrounds, private w: number, private h: number, private cellM: number) { this.cell = cellM / GRID; }
@@ -38,6 +40,13 @@ export class GridNav implements Nav {
     }
   }
 
+  /** The wet squares `wet` of the map's frame now: where a square has no tile, a wet square is a wall as a whole. */
+  setWet(wet: Uint8Array): void {
+    if (wet === this.coarse) return;
+    this.coarse = wet;
+    this.version++;
+  }
+
   /** The byte of the cell that holds the point (x, y), m from the map's corner (null: off the map). */
   private byteAt(x: number, y: number): number | null {
     const sx = Math.floor(x / this.cellM), sy = Math.floor(y / this.cellM);
@@ -46,7 +55,8 @@ export class GridNav implements Nav {
     let g = this.squares.get(key);
     if (!g) { g = this.grounds.of(sx, sy); this.squares.set(key, g); }
     const i = Math.min(GRID - 1, Math.floor((x - sx * this.cellM) / this.cell)), j = Math.min(GRID - 1, Math.floor((y - sy * this.cellM) / this.cell));
-    return g.cells[j * GRID + i];
+    const b = g.cells[j * GRID + i];
+    return b === GROUND_NONE && this.coarse?.[key] ? 1 : b;
   }
 
   depthAt(x: number, y: number): number { return (this.byteAt(x, y) ?? 0) & 1 ? WET_DEPTH_M : 0; }
