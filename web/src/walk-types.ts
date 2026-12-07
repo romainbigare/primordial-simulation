@@ -35,11 +35,13 @@ export const KEY_TEXELS = 3;
  * one source each. `walkMs`, `forageMs`, `runMs` are its adult's speeds walking, searching while it eats and galloping, at
  * the work its body keeps at its ground's temperature; `standM` the height it stands (liquid deeper floats it, laws.md 3b
  * "A flood"); `perMJ` the work of its walk, J a m of an adult; `work` the share of its day it is out eating (`Rate::out`);
- * `drinksPerDay` its trips to open liquid a day (`fauna::way`). */
+ * `drinksPerDay` its trips to open liquid a day (`fauna::way`) and `drinkFrom` the cell it fetches that liquid from (its own
+ * where it walks none). `roamM` is the radius of its home range, m. Where the cell ran no month yet `forageMs`, `work` and
+ * `drinksPerDay` are 0. */
 export interface SlotLife {
   cell: number; slot: number; root: number; adults: number; young: number; adultKg: number; youngKg: number;
   genes: Omit<Genes, 'kg'>; roamM: number; walkMs: number; forageMs: number; runMs: number; standM: number;
-  perMJ: number; work: number; drinksPerDay: number;
+  perMJ: number; work: number; drinksPerDay: number; drinkFrom: number;
 }
 
 /** A body as the ground is asked about it: its living mass, kg, drawn length and standing height, m, the work of a metre of

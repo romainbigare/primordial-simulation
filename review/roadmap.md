@@ -445,13 +445,31 @@ came by; at most `LEDGER_MOST` changes a census, the rest fade together. A membe
 would take 33 min of real time). The kills' chases run in real seconds, not in shares of the frame gap. A picture
 (`web/look`) holds share and real time on a snapshot with no frame before, so it is a pure function of the moment.
 
+**Fast play is a time-lapse** (owner's decision). Above `TIMELAPSE_FROM` months a second, the bodies fade out over
+about a second and the view shows where each kind lives and where it moves instead: soft patches of where a kind is (never
+the cells' grid: the drawn marks of the past were refused as "grid-like, far too many animals, and too big") and the
+month's moves as streaks running along the trails below. When play slows under it, or pauses, the bodies fade back in
+at their places of the real clock and carry on. Under it, the census above.
+
+**Trails** (owner's decision): ways that animals (and later people) use often wear into the ground and show, most of all
+in forest. One wear field for every walker, in one place: what passes a texel of ground in a year, in body widths. Where
+it wears faster than the cover grows back (trampling: Cole 1995; Cole and Bayfield 1993), the ground shows a trail: in
+forest a narrow line of bare, packed earth through the undergrowth, litter pushed aside; on open land a line of short,
+worn grass. Its width is that of the bodies that use it. Trails form by the active walker rule (Helbing, Keltsch and Molnár
+1997): a walked line is easier to walk (less cover to push through), so ways draw together into a few trails toward water,
+fords, rest cover, passes and the edges herds cross to other cells. They follow the ground: across slopes, not straight up.
+The page finds where the ways go (the routes of the timetable over the ground of the walk, worn and walked again until they
+settle); how much they wear comes from the traffic the world's numbers give (members, drinks a day, the month's moves). It
+is part of the slow layer: drawn into the ground with the plants, faded between monthly frames, hiding nothing of the live
+layer. Later the core may book what trampling takes from the cover and does to the soil; until then trails change no law.
+
 **Pictures of animals.** Every library animal is baked standing, head down, walking, running, lying and dead; the library
 gains small animals (a mouse, a vole, a lizard); mass weighs first in the pick (`animal-form.ts` `scoreOf`).
 
 **Work packages**, each in its own worktree, merged into the work branch in this order: A (the thin slice: key texture,
 timetable with straight legs, members.wgsl plays keys; `way_middle` and the edge walkers deleted), then B (the core's
 numbers sent), C (the ground's walls and paths), D (behaviour, groups, census), F (kills in real time, badges read the
-keys); E (the sprites and the library) at any time. Deleted at the end: `herd_way.wgsl`, `herd_flock.wgsl`,
+keys), G (the time-lapse), H (the trails: where they go, then how they look); E (the sprites and the library) at any time. Deleted at the end: `herd_way.wgsl`, `herd_flock.wgsl`,
 `herd_ground.wgsl`, `herd_walks.wgsl`, `herd-way.ts`, `herd-ground.ts`, `herd-places.ts` and their tests.
 
 ## 6. Laws kept for the animal field

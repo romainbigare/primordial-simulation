@@ -1,18 +1,15 @@
 // The takers of a world's cells as the page holds them (wasm/src/lib.rs `takers`, tape/src/herds.rs), and the slots of each square
 // the walk is made from: between two frames each slot of takers of each square holds its members before and after, whole (who
 // exists, which the walk's groups, walk-timetable.ts, are told); where a member walks is the walk's own, on the real clock.
-import { Genes, Pick, lengthOf, pickOf } from './animal-form';
+import { Pick, lengthOf, pickOf } from './animal-form';
+import type { SlotLife } from './walk-types';
 import { TakerKill, assignKills, split } from './kills';
 
 /** The record sizes of the takers' list, as the core says (`meta`'s `herds`): words a cell, words a slot, words a landed lot,
  * words a kill, slots a cell. */
 export interface Words { cell_words: number; slot_words: number; flow_words: number; kill_words: number; slots: number }
-/** A slot of takers of a cell: its slot, the starting kind it descends from, its adults and young (members), their
- * living mass each, kg, its kind's genes the animal is told by (animal-form.ts: all but the mass), the spread of its
- * members' wandering (`ROAM`, log10 m: the radius of its home range) and the walking speed of an adult, m/s. */
-export interface TakerSlot { slot: number; root: number; adults: number; young: number; adultKg: number; youngKg: number; genes: Omit<Genes, 'kg'>; roam: number; walk: number }
 /** The cell `cell` of the map, its edges in squares, and its slots of takers. */
-export interface TakerCell { cell: number; west: number; north: number; east: number; south: number; slots: TakerSlot[] }
+export interface TakerCell { cell: number; west: number; north: number; east: number; south: number; slots: SlotLife[] }
 
 /** A lot of members that landed in another cell in the last month: the cell and slot it left, the cell and slot it joined,
  * and its members (tape/src/herds.rs). */
@@ -28,12 +25,17 @@ export function readTakers(bytes: Uint8Array, words: Words): Takers {
   const cells: TakerCell[] = [];
   let at = 1;
   for (let c = u(0); c > 0; c--) {
-    const slots: TakerSlot[] = [];
+    const slots: SlotLife[] = [];
     const cell = { cell: u(at), west: f(at + 1), north: f(at + 2), east: f(at + 3), south: f(at + 4), slots };
     const n = u(at + 5);
     at += words.cell_words;
     for (let s = 0; s < n; s++, at += words.slot_words) {
-      slots.push({ slot: u(at), root: u(at + 1), adults: f(at + 2), young: f(at + 3), adultKg: f(at + 4), youngKg: f(at + 5), genes: { reach: f(at + 6), keep: f(at + 7), coat: f(at + 8), enzyme: f(at + 9), strength: f(at + 10) }, roam: f(at + 11), walk: f(at + 12) });
+      slots.push({
+        cell: cell.cell, slot: u(at), root: u(at + 1), adults: f(at + 2), young: f(at + 3), adultKg: f(at + 4), youngKg: f(at + 5),
+        genes: { reach: f(at + 6), keep: f(at + 7), coat: f(at + 8), enzyme: f(at + 9), strength: f(at + 10) },
+        roamM: f(at + 11), walkMs: f(at + 12), forageMs: f(at + 13), runMs: f(at + 14), standM: f(at + 15), perMJ: f(at + 16),
+        work: f(at + 17), drinksPerDay: f(at + 18), drinkFrom: u(at + 19),
+      });
     }
     cells.push(cell);
   }
@@ -53,7 +55,7 @@ export function readTakers(bytes: Uint8Array, words: Words): Takers {
 export const SITES_SIDE = 64;
 
 /** What a slot's members are drawn as and how long they are: of the frame that holds some. */
-function lookOf(a: TakerSlot | undefined, b: TakerSlot | undefined): { pick: Pick | null; adultKg: number; adult: number; young: number } {
+function lookOf(a: SlotLife | undefined, b: SlotLife | undefined): { pick: Pick | null; adultKg: number; adult: number; young: number } {
   const s = b && b.adults + b.young > 0 ? b : a ?? b!;
   const adult = s.adultKg > 0 ? s.adultKg : s.youngKg / YOUNG_MASS_SHARE;
   const young = s.youngKg > 0 ? s.youngKg : s.adultKg * YOUNG_MASS_SHARE;
@@ -65,7 +67,7 @@ const YOUNG_MASS_SHARE = 0.1;
 /** A slot of takers of one square as the walk reads it: its square and its row in the table (the slot, or another where two
  * kinds of a cell took the same), its members before the gap and after (whole), the share of them young then, the mass of an
  * adult, kg, its length and a young member's, m (each with its animal's proportion), the animals its members are drawn as and the
- * share drawn as the first, the radius of its home range, m (10^`ROAM`, no more than half the square), its walking speed, m/s, and
+ * share drawn as the first, the radius of its home range, m (`roamM`, no more than half the square), its walking speed, m/s, and
  * its kind's body temperature, K. */
 export interface SquareSlot {
   sx: number; sy: number; row: number; was: number; is: number; youngWas: number; youngIs: number; adultKg: number; adultM: number; youngM: number;
@@ -95,7 +97,7 @@ export function slotTable(before: TakerCell[] | null, after: Takers, w: number, 
   for (const i of new Set([...inBefore.keys(), ...inAfter.keys()])) {
     const a = inBefore.get(i), b = inAfter.get(i), cell = (b ?? a)!;
     // The slots of both frames, one entry each by slot and kind; each in a row of its own.
-    const entries = new Map<string, [TakerSlot | undefined, TakerSlot | undefined]>();
+    const entries = new Map<string, [SlotLife | undefined, SlotLife | undefined]>();
     for (const s of a?.slots ?? []) entries.set(`${s.slot}:${s.root}`, [s, undefined]);
     for (const s of b?.slots ?? []) entries.set(`${s.slot}:${s.root}`, [entries.get(`${s.slot}:${s.root}`)?.[0], s]);
     const used = new Set<number>();
@@ -113,14 +115,14 @@ export function slotTable(before: TakerCell[] | null, after: Takers, w: number, 
       out.rows.set(rowKey(i, (q ?? p)!.slot, (q ?? p)!.root), row);
       const look = lookOf(p, q), pick = look.pick;
       if (!pick) continue;
-      const young = (s: TakerSlot | undefined) => (s && s.adults + s.young > 0 ? s.young / (s.adults + s.young) : NaN);
+      const young = (s: SlotLife | undefined) => (s && s.adults + s.young > 0 ? s.young / (s.adults + s.young) : NaN);
       const yBefore = young(p), yAfter = young(q), s = (q ?? p)!, wasAll = members(p), isAll = members(q);
       for (let j = 0; j < squares; j++) {
         const sx = west + (j % across), sy = north + Math.floor(j / across), was = split(wasAll, squares, j), is = split(isAll, squares, j);
         if (Math.max(was, is) < 1) continue;
         const slot: SquareSlot = {
           sx, sy, row, was, is, youngWas: Number.isNaN(yBefore) ? yAfter : yBefore, youngIs: Number.isNaN(yAfter) ? yBefore : yAfter, adultKg: look.adultKg, adultM: look.adult, youngM: look.young,
-          first: pick.first, second: pick.second, share: pick.share, shapes: pick.shapes, range: Math.min(10 ** s.roam, cellM / 2), walkMs: s.walk, keep: s.genes.keep,
+          first: pick.first, second: pick.second, share: pick.share, shapes: pick.shapes, range: Math.min(s.roamM, cellM / 2), walkMs: s.walkMs, keep: s.genes.keep,
         };
         out.slots.push(slot);
         const at = sy * w + sx;
@@ -132,7 +134,7 @@ export function slotTable(before: TakerCell[] | null, after: Takers, w: number, 
 }
 
 /** The members of a slot in a frame, whole. */
-const members = (s: TakerSlot | undefined) => Math.floor((s?.adults ?? 0) + (s?.young ?? 0));
+const members = (s: SlotLife | undefined) => Math.floor((s?.adults ?? 0) + (s?.young ?? 0));
 
 /** The slots a square holds, as the core says (`meta`'s `herds.slots`). */
 export const SLOTS = 8;
