@@ -12,7 +12,7 @@
 // (flood-state.ts `canopyOf`). The trees its water breaks go down as its front passes, in the slow picture and in the
 // field (flood-felling.ts): the crowns that broke hide it no more. Its textures hold floats read texel by texel (no float target, no filtering of floats),
 // which every WebGL2 card reads.
-import { Draw, Pass, Texture, Uniforms, seenFrom, type Gpu } from './gpu';
+import { Draw, Pass, Texture, Uniforms, notMade, type Gpu } from './gpu';
 import { frameOf } from './field-window';
 import { REAL_WRAP_S } from './between';
 import type { Land } from './land';
@@ -34,7 +34,7 @@ const COURSE_UNIFORM = 33, STATE_TEXTURE = 34, MORE_TEXTURE = 35, SILT_TEXTURE =
 export class FloodLive implements LiveLayer {
   /** The live map, whose ground the flood stands on (none: nothing is drawn). */
   land: Land | null = null;
-  private drawn: { program: string; rect: number[]; binds: Draw['binds'] } | null = null;
+  private drawn: { rect: number[]; binds: Draw['binds'] } | null = null;
   /** The ground under the box drawn, and the version of the tiles it was read from (`GroundTiles.liquidVersion`). */
   private ground: BoxGround | null = null;
   private groundAt = -1;
@@ -89,8 +89,9 @@ export class FloodLive implements LiveLayer {
     this.drawn = null;
     const land = this.land, view = this.course.view(now) ?? this.standingView(now);
     if (!view || f.layerView || !land) return;
-    const laws = land.lawBinds(gpu), mpp = map.cellM / (s * d), program = seenFrom(gpu, 'moving_flood', mpp, f.waiting);
-    if (!laws || !program) return;
+    const laws = land.lawBinds(gpu), mpp = map.cellM / (s * d), missing = notMade(gpu, ['moving_flood']);
+    f.waiting.push(...missing);
+    if (!laws || missing.length) return;
     const side = land.sampleM, box = drawnBox(view.to, land.samples.across, land.samples.down), g = this.groundFor(land, box, side);
     const left = Math.round(ox * d), top = oy * d, px = (m: number) => m / mpp;
     const x0 = Math.floor(Math.max(left + px(box[0] * side), 0)), y0 = Math.floor(Math.max(top + px(box[1] * side), 0));
@@ -107,11 +108,11 @@ export class FloodLive implements LiveLayer {
     const frame = frameOf(left, top, mpp, mpp);
     const u = new Uniforms(COURSE_VEC4S).vec4(box[0] * side, box[1] * side, side).vec4(box[2], box[3], view.time)
       .vec4(...frame.slice(0, 4)).vec4(frame[4], frame[5]).vec4(SHADE_STRENGTH).vec4(view.realS % REAL_WRAP_S, view.pace);
-    this.drawn = { program, rect: [x0, y0, x1 - x0, y1 - y0], binds: { ...laws, [COURSE_UNIFORM]: u.buffer, [STATE_TEXTURE]: state, [MORE_TEXTURE]: more, [SILT_TEXTURE]: silt, ...f.depth } };
+    this.drawn = { rect: [x0, y0, x1 - x0, y1 - y0], binds: { ...laws, [COURSE_UNIFORM]: u.buffer, [STATE_TEXTURE]: state, [MORE_TEXTURE]: more, [SILT_TEXTURE]: silt, ...f.depth } };
   }
 
   draw(p: Pass): void {
-    if (this.drawn) p.draw(this.drawn.program, { rect: this.drawn.rect, binds: this.drawn.binds }, true);
+    if (this.drawn) p.draw('moving_flood', { rect: this.drawn.rect, binds: this.drawn.binds }, true);
   }
 
   /** It moves while a course runs and while the water a course left stands (its surface drifts by the clock it draws at,

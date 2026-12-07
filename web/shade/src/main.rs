@@ -2,14 +2,10 @@
 //! (`web/src/gpu.ts`, `gpu-webgl2.ts`): WebGL2 reads the GLSL ES 3.00 that naga (the shader translator of the wgpu
 //! project) writes from it. A program is `web/shaders/<name>.wgsl` with the files of `web/shaders/lib/` its first
 //! line names (`// uses: a.wgsl b.wgsl`) before it, and the entry points `vs` and `fs` (`vs`: that of `lib/quad.wgsl` unless
-//! the program's own text holds one). Every program starts with
-//! `const LEAST_E` (draw.wgsl): the least metres a pixel takes in its draws, 0. A program with a line that names more
-//! of them (`// least metres a pixel: 1 3`) is made once more for each, so the detail that cannot show at those sizes
-//! of a pixel is compiled out of it (draw.wgsl `shows_at`); those differ from it in that constant alone, which the page
-//! sets (`web/src/gpu.ts` `programs`, named `<name>:<metres>`).
+//! the program's own text holds one).
 //!
-//! `ew-shade SHADERS_DIR OUT.json` writes, for each program: its GLSL vertex and fragment shaders; the least
-//! metres a pixel takes for which it is made once more; the targets its fragment stage draws into at once; and where
+//! `ew-shade SHADERS_DIR OUT.json` writes, for each program: its GLSL vertex and fragment shaders; the targets its
+//! fragment stage draws into at once; and where
 //! WebGL2 finds each of its bindings (group, binding): the name of each uniform block, and of each sampler with the
 //! texture and the sampler it pairs (GLSL has no separate samplers).
 
@@ -21,24 +17,20 @@ use std::{env, fs, path::Path, process::ExitCode};
 
 /// The line that names the files of `lib/` a program reads, before its own text.
 const USES: &str = "// uses:";
-/// The line that names the least metres a pixel takes for which a program is made once more, and how it starts.
-const LEAST: &str = "// least metres a pixel:";
-const LEAST_START: &str = "// least";
-
 /// The file of `lib/` that holds the vertex stage of a program that fills the draw's rectangle: put after the files a program
 /// uses, for each whose own text holds no vertex stage (a line that starts with `VERTEX`).
 const QUAD: &str = "quad.wgsl";
 const VERTEX: &str = "@vertex";
 
-/// The program in `dir` named `name` for draws whose pixels take at least `least` metres: its own text with the files
-/// of `lib/` it uses before it, after `LEAST_E`. Its first line must name them (`USES`), and no other line may.
-fn source(dir: &Path, name: &str, least: f32) -> Result<String, String> {
+/// The program in `dir` named `name`: its own text with the files of `lib/` it uses before it. Its first line must name
+/// them (`USES`), and no other line may.
+fn source(dir: &Path, name: &str) -> Result<String, String> {
     let own = fs::read_to_string(dir.join(format!("{name}.wgsl"))).map_err(|e| format!("{name}: {e}"))?;
     let uses = own.lines().next().and_then(|l| l.strip_prefix(USES)).ok_or(format!("{name}: its first line is not \"{USES}\""))?;
     if own.lines().skip(1).any(|l| l.starts_with(USES)) {
         return Err(format!("{name}: \"{USES}\" past its first line"));
     }
-    let mut text = format!("const LEAST_E: f32 = {least:?};\n");
+    let mut text = String::new();
     for lib in uses.split_whitespace() {
         text += &fs::read_to_string(dir.join("lib").join(lib)).map_err(|e| format!("{name}: {lib}: {e}"))?;
         text.push('\n');
@@ -101,26 +93,9 @@ fn targets_of(module: &Module) -> Result<usize, String> {
     })
 }
 
-/// The least metres a pixel takes for which program `name` in `dir` is made once more (its line `LEAST`; none
-/// without one). A line that starts as it does but is not it is refused, so a misspelt one is not read as none.
-fn leasts(dir: &Path, name: &str) -> Result<Vec<f32>, String> {
-    let own = fs::read_to_string(dir.join(format!("{name}.wgsl"))).map_err(|e| format!("{name}: {e}"))?;
-    if let Some(bad) = own.lines().find(|l| l.starts_with(LEAST_START) && !l.starts_with(LEAST)) {
-        return Err(format!("{name}: \"{bad}\" is not \"{LEAST} M...\""));
-    }
-    let line = own.lines().find_map(|l| l.strip_prefix(LEAST)).unwrap_or("");
-    line.split_whitespace().map(|m| m.parse::<f32>().map_err(|e| format!("{name}: {m}: {e}"))).collect()
-}
-
-/// GLSL of a program made for no least size of a pixel, made for `m` metres: its declaration of `LEAST_E`
-/// (`LEAST_E = 0.0;`) given that value, as the page does (web/src/gpu.ts `programs`).
-fn made_for(text: &str, m: &str) -> String {
-    text.replacen("LEAST_E = 0.0;", &format!("LEAST_E = {m};"), 1)
-}
-
-/// Program `name` for pixels of at least `least` metres, checked and translated.
-fn translated(dir: &Path, name: &str, least: f32) -> Result<Value, String> {
-    let wgsl = source(dir, name, least)?;
+/// Program `name` in `dir`, checked and translated.
+fn program(dir: &Path, name: &str) -> Result<Value, String> {
+    let wgsl = source(dir, name)?;
     let module = naga::front::wgsl::parse_str(&wgsl).map_err(|e| e.emit_to_string_with_path(&wgsl, &format!("{name}.wgsl")))?;
     let info = Validator::new(ValidationFlags::all(), Capabilities::empty())
         .validate(&module)
@@ -130,26 +105,6 @@ fn translated(dir: &Path, name: &str, least: f32) -> Result<Value, String> {
     let fragment = glsl_of(&module, &info, ShaderStage::Fragment, "fs", &mut binds).map_err(|e| format!("{name}: {e}"))?;
     let targets = targets_of(&module).map_err(|e| format!("{name}: {e}"))?;
     Ok(json!({ "vertex": vertex, "fragment": fragment, "binds": binds, "targets": targets }))
-}
-
-/// One program, checked and translated, with the least metres a pixel takes for which it is made once more (`least`,
-/// as the declaration of `LEAST_E` writes them): each of those is checked and translated too, and must differ from it
-/// in that declaration alone, so the page makes it from this one (`made_for`) and holds one text of each program.
-fn program(dir: &Path, name: &str) -> Result<Value, String> {
-    let mut base = translated(dir, name, 0.0)?;
-    let mut least = Vec::new();
-    for m in leasts(dir, name)? {
-        let made = translated(dir, name, m)?;
-        let written = format!("{m:?}");
-        for part in ["vertex", "fragment"] {
-            if made[part].as_str() != Some(made_for(base[part].as_str().unwrap_or(""), &written).as_str()) {
-                return Err(format!("{name}: its {part} made for {written} m a pixel differs in more than LEAST_E"));
-            }
-        }
-        least.push(written);
-    }
-    base["least"] = json!(least);
-    Ok(base)
 }
 
 /// The uniform buffer slots a WebGL2 context has on every device (`MAX_UNIFORM_BUFFER_BINDINGS` is at least this by the
@@ -202,8 +157,6 @@ mod tests {
     fn every_program_translates() {
         let all = programs(&Path::new(env!("CARGO_MANIFEST_DIR")).join("../shaders")).unwrap_or_else(|e| panic!("{e}"));
         assert!(all.contains_key("earth") && all.contains_key("cover"));
-        // The live map is made once more for each size of a pixel its line `LEAST` names.
-        assert!(all["land"]["least"].as_array().is_some_and(|l| l.contains(&json!("3.0"))));
         // The marks' program decides each mark's four words into four targets at once.
         assert_eq!(all["marks"]["targets"], json!(4));
         // The live map writes its colour and the two words of water motion at once.

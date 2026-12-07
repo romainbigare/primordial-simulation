@@ -91,7 +91,7 @@ fn ripples_drift(e: f32, t: f32, way: vec2f, depth: f32) -> vec2f {
   let turn = mat2x2f(0.8, 0.6, -0.6, 0.8);
   for (var k = 0; k < RIPPLE_OCTAVES; k++) {
     // An octave fades out by half its wavelength a pixel: none shows in a draw of pixels that large (draw.wgsl
-    // `LEAST_E`).
+    // `least_e`).
     if (least_e() >= 0.5 * wave) { break; }
     let shown = 1.0 - ease(wave / 8.0, wave / 2.0, e);
     if (shown > 0.0) {

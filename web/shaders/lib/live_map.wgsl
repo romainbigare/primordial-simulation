@@ -279,7 +279,7 @@ fn land_spots(at: vec2f, e: f32) -> Spots {
   p.bed = vec3f(0.0);
   // Its channel's stones (`stony`), and the scree's place below the bed that sheds it: where the loose ground deepens
   // down the slope. The largest stone the channel moves and its reach's slope grow evenly along it.
-  // (No bed takes `BED_PX` pixels and no stone shows in a program made for draws from far: neither is read there.)
+  // (No bed takes `BED_PX` pixels and no stone shows in a draw from far (draw.wgsl `least_e`): neither is read there.)
   var moved = 0.0;
   var fall = 0.0;
   var cobble = COBBLE_M;

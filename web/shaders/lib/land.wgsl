@@ -178,7 +178,7 @@ fn read_tile(layer: i32, t: vec4f, at: vec2f, spline: bool) -> Tiled {
   let water = vec3f(high, dot(bilinear, wet), pond4[highest].y);
   // The place along the channel: the nearest texel's, blended with those of the others that hold the same stretch of
   // the line (their places taken the short way round the length they are kept modulo).
-  // (In a program made for draws from afar, where no bed's shape shows, the nearest texel's as it is, and no swing.)
+  // (In a draw from afar (draw.wgsl `least_e`), where no bed's shape shows, the nearest texel's as it is, and no swing.)
   let own = a4[corner].z;
   var along = own;
   let shaped = !unseen(BED_VARY * BED_MOST_M);

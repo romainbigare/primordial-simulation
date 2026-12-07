@@ -4,7 +4,7 @@
 // The trees of the picture hide what stands behind them (lib/trees_read.wgsl). The layer keeps no timer: the map asks
 // `moving` when it sets the live layer's beat (map.ts `ticks`).
 import { between } from './between';
-import { Draw, Pass, seenFrom } from './gpu';
+import { Draw, Pass, notMade } from './gpu';
 import { frameOf } from './field-window';
 import type { Box, Fire } from './fire';
 import type { Land } from './land';
@@ -25,8 +25,8 @@ function boxRect(b: Box, left: number, top: number, side: number): Rect {
 export class Flames implements LiveLayer {
   /** The live map, whose ground the flames stand on (none: no flames drawn). */
   land: Land | null = null;
-  /** The draw `prepare` decided: the program, the rectangle of the target and the bindings (none: nothing is drawn). */
-  private drawn: { program: string; rect: number[]; binds: Draw['binds'] } | null = null;
+  /** The draw `prepare` decided: the rectangle of the target and the bindings (none: nothing is drawn). */
+  private drawn: { rect: number[]; binds: Draw['binds'] } | null = null;
   /** Whether a fire burns in the view (also while its program is not made yet). */
   private burning = false;
 
@@ -41,8 +41,9 @@ export class Flames implements LiveLayer {
     const ground = this.land.lawBinds(gpu);
     if (!ground) return;
     // (The target is the screen: a pixel of it is the screen's.)
-    const mpp = map.cellM / (s * d), program = seenFrom(gpu, 'flames', mpp, f.waiting);
-    if (!program) return;
+    const missing = notMade(gpu, ['flames']), mpp = map.cellM / (s * d);
+    f.waiting.push(...missing);
+    if (missing.length) return;
     const moment = between.live();
     const left = Math.round(ox * d), top = oy * d, side = s * d;
     // The map's part of the target, and of it the part the fires reach.
@@ -50,12 +51,12 @@ export class Flames implements LiveLayer {
     const r = boxRect(box, left, top, side), rect = [Math.max(r[0], x0), Math.max(r[1], y0), Math.min(r[2], x1), Math.min(r[3], y1)];
     const binds = this.fire.binds(gpu, frameOf(left, top, mpp, mpp), moment.ms, moment.share);
     if (rect[2] <= rect[0] || rect[3] <= rect[1] || !binds) return;
-    this.drawn = { program, rect: [rect[0], rect[1], rect[2] - rect[0], rect[3] - rect[1]], binds: { ...ground, ...binds, ...f.depth } };
+    this.drawn = { rect: [rect[0], rect[1], rect[2] - rect[0], rect[3] - rect[1]], binds: { ...ground, ...binds, ...f.depth } };
   }
 
   /** Draw the flames in `p`, as `prepare` decided. */
   draw(p: Pass): void {
-    if (this.drawn) p.draw(this.drawn.program, { rect: this.drawn.rect, binds: this.drawn.binds }, true);
+    if (this.drawn) p.draw('flames', { rect: this.drawn.rect, binds: this.drawn.binds }, true);
   }
 
   /** The period, ms, at which the flames flicker while a fire burns in view. */

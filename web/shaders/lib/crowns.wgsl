@@ -22,8 +22,8 @@ fn dome_tone(d: vec2f) -> f32 { return 1.0 + DOME_LIT * dome_lit(d) - DOME_RIM *
 // across (draw.wgsl), and their light and their own colour from `SPECK_LOOK_PX`.y to `.x` (on a speck of a pixel or two they would
 // read as noise). Of the point: the specks' cover; what their colour is multiplied by (`dome_tone`, 1 between them); and
 // the speck's own draw, even over 0..1 (its kind's, `stand_share`; 0.5 between them), and how far its own colour shows.
-// No speck is wider than `SPECK_MOST_M` (a mark is at most 10 m across: lattices.ts `marksOf`): in a program made for
-// draws whose pixels are wider than a speck (draw.wgsl `LEAST_E`) they are compiled out.
+// No speck is wider than `SPECK_MOST_M` (a mark is at most 10 m across: lattices.ts `marksOf`): in a draw whose
+// pixels are wider than a speck (draw.wgsl `least_e`) they are skipped.
 const SPECK_BASE_M = 1.0; const SPECK_TURN = 0.9; const SPECK_JITTER = 0.4;
 const SPECK_LOOK_PX = vec2f(1.5, 3.0); const SPECK_MOST_M = 10.0;
 struct Specks { on: f32, tone: f32, own: f32, look: f32 }
