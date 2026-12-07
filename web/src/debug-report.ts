@@ -40,6 +40,8 @@ Kinds:
   page_tiles_ms, page_detail_ms (sending the ground's detail to the GPU), page_programs_ms (making the GPU's
   programs) (ms a second of the page's thread); detail_sent (the detail's layers sent and all of the set being
   loaded), detail_side (the side, texels, of the set drawn; 0: none); gpu_ms_per_frame (the GPU's time of a timed frame);
+  gpu_ms_parts (the parts of a timed frame, ms, by a fence after each: the plants' marks decided, the ground drawn,
+  the plants and animals drawn over it);
   world_months_per_s, world_month_ms, worker_busy_pct (the world's worker: its CPU); world_mb, js_heap_mb;
   tiles_worker_ms (ms a second the ground's workers spent); tiles_kept, tiles_to_come; drawn_at (the share
   of the screen's pixels the map is drawn at). A browser does not tell a page its CPU or GPU use: these
@@ -103,7 +105,7 @@ function summaryOf(r: Recording): string {
       out.push(`  - at ${at(a)}: ${JSON.stringify(rest)}`);
     }
   }
-  const perf = of('perf').filter(p => !p.hidden), nums = (key: string) => perf.map(p => p[key]).filter((v): v is number => typeof v === 'number').sort((a, b) => a - b);
+  const perf = of('perf').filter(p => !p.hidden), nums = (key: string, k?: number) => perf.map(p => (k === undefined ? p[key] : (p[key] as unknown[] | undefined)?.[k])).filter((v): v is number => typeof v === 'number').sort((a, b) => a - b);
   const mid = (v: number[]) => (v.length ? v[Math.floor(v.length / 2)] : null), most = (v: number[]) => (v.length ? v[v.length - 1] : null);
   out.push('', `Pace over ${perf.length} s seen:`,
     `- fps: median ${mid(nums('fps'))}, least ${nums('fps')[0] ?? null}`,
@@ -111,6 +113,7 @@ function summaryOf(r: Recording): string {
     `- page draw ms a second: median ${mid(nums('page_draw_ms'))}, most ${most(nums('page_draw_ms'))}`,
     `- detail sent ms a second most ${most(nums('page_detail_ms'))}; GPU programs ms a second most ${most(nums('page_programs_ms'))}`,
     `- GPU ms a frame: median ${mid(nums('gpu_ms_per_frame'))}, most ${most(nums('gpu_ms_per_frame'))}`,
+    `- GPU ms of a frame's parts, median: ${['marks', 'ground', 'plants and animals'].map((name, k) => `${name} ${mid(nums('gpu_ms_parts', k))}`).join(', ')}`,
     `- world worker busy %: median ${mid(nums('worker_busy_pct'))}; months a second median ${mid(nums('world_months_per_s'))}`,
     `- js heap MB most ${most(nums('js_heap_mb'))}; world MB most ${most(nums('world_mb'))}`);
   const done = of('detail-done'), made = of('program'), slowest = (es: Record<string, unknown>[], key: string) => es.reduce<Record<string, unknown> | null>((m, e) => (m && (m[key] as number) >= (e[key] as number) ? m : e), null);

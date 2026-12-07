@@ -2,12 +2,16 @@
 // card takes for the frames timed (map.ts `time`). A frame that follows a new tile or a new program costs far more than
 // the next, and only part of a frame's cost falls with its pixels: so the share is chosen from the median of the last
 // frames, not their mean, and it climbs by trying the next sharper step and keeping it where the frames timed there fit.
+import type { Gpu } from './gpu';
+import { spend } from './cost';
 
 /** The time a frame may take on the GPU, ms, before the map is drawn at fewer pixels. */
 export const FRAME_BUDGET_MS = 16;
 /** The shares of the screen's pixels along each axis the map may be drawn at, largest first: few, so the picture does
- * not pump, and none under a half. */
-const SCALES = [1, 0.75, 0.5];
+ * not pump. The smallest are for a slow card (a phone's, close in): a frame drawn whole there is the first, soft
+ * picture of a view, which is drawn sharp in tiles once the view rests (map.ts `sharpen`), so no single draw holds the
+ * card for long and a gesture never waits behind one. */
+const SCALES = [1, 0.75, 0.5, 0.35, 0.25];
 /** The share is chosen from the median of this many frames timed last at it, and not before `PACE_LEAST` of them. */
 const TIMED_FRAMES = 5, PACE_LEAST = 3;
 /** A sharper share is tried once the frames timed at the present one take no more than this share of `FRAME_BUDGET_MS`
@@ -101,5 +105,29 @@ export class WaterPace {
       this.step--;
       this.timed = [];
     }
+  }
+}
+
+/** The parts of a frame timed (map.ts `drawGpu`), each ended by `mark`: the plants' marks decided, the ground drawn,
+ * the plants and the live layer drawn over it. Each part's time is from when it began to be sent, or the card had done
+ * the one before if that is later, till the card has done it (a fence), added to the debug log's sums (cost.ts,
+ * `gpu part k`, debug-watch.ts `gpu_ms_parts`): a card with no timer of its own (WebKit's) says which part is slow only
+ * this way. It counts the page's own work in sending a part too. */
+export class FrameParts {
+  /** When the part under way began to be sent, and when the card had done the last part (performance.now, ms). */
+  private from = performance.now();
+  private lastDone = 0;
+  private part = 0;
+  constructor(private gpu: Gpu) {}
+  /** End the part under way. */
+  mark(): void {
+    const key = `gpu part ${this.part++}`, from = this.from;
+    this.gpu.submit();
+    this.gpu.done().then(() => {
+      const now = performance.now();
+      spend(key, now - Math.max(from, this.lastDone)); spend(`${key} n`, 1);
+      this.lastDone = now;
+    });
+    this.from = performance.now();
   }
 }
