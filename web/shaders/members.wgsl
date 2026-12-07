@@ -165,7 +165,7 @@ fn placed_of(sq: vec2i, slot: i32, rank: i32, young: bool) -> Placed {
 // no walk baked stands, turned the way it goes), else `rest`.
 fn scene_cell(m: Member, pace: f32, steps: f32, heading: vec2f, rest: Cell) -> Cell {
   if (pace < WALKS_FROM) { return rest; }
-  return pose_cell(m.ent, select(POSE_STAND, POSE_WALK, m.walker), walk_frame(m.ent, steps), heading);
+  return pose_cell(m.ent, select(POSE_STAND, POSE_WALK, m.walker), cycle_frame(m.ent, POSE_WALK, steps), heading);
 }
 
 // A scene's animal at `foot` (m down the draw), in cell `cell`.

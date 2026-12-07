@@ -62,10 +62,10 @@ export const LIBRARY: Anchor[] = [
   { name: 'elephant', kg: 3500, feed_m: 2.0, keep: 311, coat: 0.0, fibre: 0.3, cold: false, hunts: false },
 ];
 
-/** The animals whose sprites are baked and how they stand (web/textures/animals.json), in the order of their cells (the
- * shader's `animal_*`): the library's name, the real length of the sprite's long axis, m, the frames of its walk, and
- * whether it has a grazing pose. */
-declare const ANIMALS: { entries: { name: string; length_m: number; walk: number; graze: boolean }[] };
+/** The animals whose sprites are baked (web/textures/animals.json, in the order of their cells, the shader's `animal_*`): the
+ * library's name, the real length of the sprite's long axis, m, and, for each pose (`Pose` of walk-types.ts, by its name), the
+ * first frame of it and the frames it has (none: the model has no such pose, and the page draws the nearest it has). */
+declare const ANIMALS: { entries: { name: string; length_m: number; poses: Record<string, { first: number; frames: number }> }[] };
 /** How many animals are baked (none: no single animal is drawn). */
 export const baked = () => ANIMALS.entries.length;
 
