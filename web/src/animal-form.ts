@@ -5,7 +5,10 @@
 // kind's animals are drawn as the best, each by its own draw, the rest as the next, so a kind that evolves from one animal
 // to the other passes through both animal by animal and never jumps. Only the animals whose sprites are baked
 // (`ANIMALS`, web/textures/animals.json, written by web/textures/bake/animals.cjs) can be drawn: with none, no single animal is.
-// A kind that takes prey (its `strength` over 0) is told among the animals that hunt, any other among those that do not.
+// The animal's mass comes first: the departure of the kind's mass from an animal's has no cap, so a kind is drawn as an animal
+// near its mass, and its other genes only tell among the animals near it. A kind that keeps no heat of its own (its `keep`
+// under `COLD_BELOW_K`) is drawn among the animals that keep none (the reptiles), never as a mammal or a bird; one that takes
+// prey (its `strength` over 0) among the animals that hunt, any other among those that do not.
 // A drawn animal's size is its own mass's (`lengthOf`), never its library animal's: the library's length only gives the
 // shape's proportion (`shapeOf`).
 import { clamp, smooth } from './earth';
@@ -18,41 +21,45 @@ export interface Genes { kg: number; reach: number; keep: number; coat: number; 
 
 /** An animal of the library: its adult mass, kg; the middle of the heights it feeds at, m; the body temperature it keeps, K;
  * the insulation of its coat, a share of the core's (`Physics::r_coat` at 1); and how much more of the walls its gut
- * splits than a taker of its mass does, log10 (`FIBRE_AT_1KG`; negative: it picks soft food, as a boar or a bear); and whether it
+ * splits than a taker of its mass does, log10 (`FIBRE_AT_1KG`; negative: it picks soft food, as a boar or a bear); whether it
+ * keeps no heat of its own (`cold`: a tortoise, a lizard); and whether it
  * hunts (a wolf, a hyena, a tiger, a fox: a kind whose `strength` is over 0 is drawn as an animal that hunts, any other kind as one that does not;
  * the grizzly is among those that do not, a bear being told by its body, and the core's strength alone says who takes prey). */
-interface Anchor { name: string; kg: number; feed_m: number; keep: number; coat: number; fibre: number; hunts: boolean }
+interface Anchor { name: string; kg: number; feed_m: number; keep: number; coat: number; fibre: number; cold: boolean; hunts: boolean }
 
 /** The library, by mass (docs/numbers.md "The animals"). Masses are adult means of the species named (Jones and others 2009,
  * PanTHERIA); the rest is from field guides (from memory). */
 export const LIBRARY: Anchor[] = [
-  { name: 'tortoise', kg: 2, feed_m: 0.05, keep: 285, coat: 0.0, fibre: 0.3, hunts: false },
-  { name: 'squirrel', kg: 0.4, feed_m: 1.5, keep: 311, coat: 0.4, fibre: -0.6, hunts: false },
-  { name: 'rabbit', kg: 2, feed_m: 0.1, keep: 311, coat: 0.5, fibre: 0.2, hunts: false },
-  { name: 'wolf', kg: 35, feed_m: 0.3, keep: 311, coat: 0.7, fibre: -0.8, hunts: true },
-  { name: 'hyena', kg: 60, feed_m: 0.3, keep: 311, coat: 0.4, fibre: -0.6, hunts: true },
-  { name: 'gazelle', kg: 25, feed_m: 0.4, keep: 311, coat: 0.2, fibre: -0.2, hunts: false },
-  { name: 'roe_deer', kg: 24, feed_m: 0.6, keep: 311, coat: 0.5, fibre: -0.3, hunts: false },
-  { name: 'fallow_deer', kg: 70, feed_m: 0.5, keep: 311, coat: 0.5, fibre: 0.0, hunts: false },
-  { name: 'white_tail', kg: 90, feed_m: 0.7, keep: 311, coat: 0.5, fibre: -0.2, hunts: false },
-  { name: 'red_deer', kg: 180, feed_m: 0.6, keep: 311, coat: 0.6, fibre: 0.1, hunts: false },
-  { name: 'sheep', kg: 60, feed_m: 0.15, keep: 311, coat: 0.9, fibre: 0.4, hunts: false },
-  { name: 'ibex', kg: 80, feed_m: 0.5, keep: 311, coat: 0.8, fibre: 0.2, hunts: false },
-  { name: 'boar', kg: 100, feed_m: 0.1, keep: 311, coat: 0.5, fibre: -0.5, hunts: false },
-  { name: 'cow', kg: 600, feed_m: 0.15, keep: 311, coat: 0.4, fibre: 0.5, hunts: false },
-  { name: 'bison', kg: 700, feed_m: 0.2, keep: 311, coat: 0.9, fibre: 0.4, hunts: false },
-  { name: 'wildebeest', kg: 200, feed_m: 0.25, keep: 311, coat: 0.3, fibre: 0.3, hunts: false },
-  { name: 'horse', kg: 300, feed_m: 0.3, keep: 311, coat: 0.5, fibre: 0.3, hunts: false },
-  { name: 'grizzly', kg: 250, feed_m: 0.3, keep: 310, coat: 0.8, fibre: -0.6, hunts: false },
-  { name: 'tiger', kg: 190, feed_m: 0.3, keep: 311, coat: 0.6, fibre: -0.7, hunts: true },
-  { name: 'goat', kg: 50, feed_m: 0.6, keep: 311, coat: 0.7, fibre: 0.3, hunts: false },
-  { name: 'pig', kg: 120, feed_m: 0.05, keep: 311, coat: 0.3, fibre: -0.4, hunts: false },
-  { name: 'donkey', kg: 200, feed_m: 0.3, keep: 311, coat: 0.4, fibre: 0.4, hunts: false },
-  { name: 'red_fox', kg: 4.8, feed_m: 0.3, keep: 311, coat: 0.6, fibre: -0.8, hunts: true },
-  { name: 'chicken', kg: 2.5, feed_m: 0.05, keep: 314, coat: 0.4, fibre: -0.3, hunts: false },
-  { name: 'ostrich', kg: 110, feed_m: 0.5, keep: 313, coat: 0.1, fibre: 0.0, hunts: false },
-  { name: 'giraffe', kg: 1100, feed_m: 3.5, keep: 311, coat: 0.1, fibre: -0.2, hunts: false },
-  { name: 'elephant', kg: 3500, feed_m: 2.0, keep: 311, coat: 0.0, fibre: 0.3, hunts: false },
+  { name: 'tortoise', kg: 2, feed_m: 0.05, keep: 285, coat: 0.0, fibre: 0.3, cold: true, hunts: false },
+  { name: 'lizard', kg: 0.02, feed_m: 0.02, keep: 285, coat: 0.0, fibre: -0.6, cold: true, hunts: false },
+  { name: 'mouse', kg: 0.03, feed_m: 0.05, keep: 311, coat: 0.5, fibre: -0.3, cold: false, hunts: false },
+  { name: 'squirrel', kg: 0.4, feed_m: 1.5, keep: 311, coat: 0.4, fibre: -0.6, cold: false, hunts: false },
+  { name: 'monitor', kg: 3, feed_m: 0.1, keep: 285, coat: 0.0, fibre: -0.8, cold: true, hunts: true },
+  { name: 'rabbit', kg: 2, feed_m: 0.1, keep: 311, coat: 0.5, fibre: 0.2, cold: false, hunts: false },
+  { name: 'wolf', kg: 35, feed_m: 0.3, keep: 311, coat: 0.7, fibre: -0.8, cold: false, hunts: true },
+  { name: 'hyena', kg: 60, feed_m: 0.3, keep: 311, coat: 0.4, fibre: -0.6, cold: false, hunts: true },
+  { name: 'gazelle', kg: 25, feed_m: 0.4, keep: 311, coat: 0.2, fibre: -0.2, cold: false, hunts: false },
+  { name: 'roe_deer', kg: 24, feed_m: 0.6, keep: 311, coat: 0.5, fibre: -0.3, cold: false, hunts: false },
+  { name: 'fallow_deer', kg: 70, feed_m: 0.5, keep: 311, coat: 0.5, fibre: 0.0, cold: false, hunts: false },
+  { name: 'white_tail', kg: 90, feed_m: 0.7, keep: 311, coat: 0.5, fibre: -0.2, cold: false, hunts: false },
+  { name: 'red_deer', kg: 180, feed_m: 0.6, keep: 311, coat: 0.6, fibre: 0.1, cold: false, hunts: false },
+  { name: 'sheep', kg: 60, feed_m: 0.15, keep: 311, coat: 0.9, fibre: 0.4, cold: false, hunts: false },
+  { name: 'ibex', kg: 80, feed_m: 0.5, keep: 311, coat: 0.8, fibre: 0.2, cold: false, hunts: false },
+  { name: 'boar', kg: 100, feed_m: 0.1, keep: 311, coat: 0.5, fibre: -0.5, cold: false, hunts: false },
+  { name: 'cow', kg: 600, feed_m: 0.15, keep: 311, coat: 0.4, fibre: 0.5, cold: false, hunts: false },
+  { name: 'bison', kg: 700, feed_m: 0.2, keep: 311, coat: 0.9, fibre: 0.4, cold: false, hunts: false },
+  { name: 'wildebeest', kg: 200, feed_m: 0.25, keep: 311, coat: 0.3, fibre: 0.3, cold: false, hunts: false },
+  { name: 'horse', kg: 300, feed_m: 0.3, keep: 311, coat: 0.5, fibre: 0.3, cold: false, hunts: false },
+  { name: 'grizzly', kg: 250, feed_m: 0.3, keep: 310, coat: 0.8, fibre: -0.6, cold: false, hunts: false },
+  { name: 'tiger', kg: 190, feed_m: 0.3, keep: 311, coat: 0.6, fibre: -0.7, cold: false, hunts: true },
+  { name: 'goat', kg: 50, feed_m: 0.6, keep: 311, coat: 0.7, fibre: 0.3, cold: false, hunts: false },
+  { name: 'pig', kg: 120, feed_m: 0.05, keep: 311, coat: 0.3, fibre: -0.4, cold: false, hunts: false },
+  { name: 'donkey', kg: 200, feed_m: 0.3, keep: 311, coat: 0.4, fibre: 0.4, cold: false, hunts: false },
+  { name: 'red_fox', kg: 4.8, feed_m: 0.3, keep: 311, coat: 0.6, fibre: -0.8, cold: false, hunts: true },
+  { name: 'chicken', kg: 2.5, feed_m: 0.05, keep: 314, coat: 0.4, fibre: -0.3, cold: false, hunts: false },
+  { name: 'ostrich', kg: 110, feed_m: 0.5, keep: 313, coat: 0.1, fibre: 0.0, cold: false, hunts: false },
+  { name: 'giraffe', kg: 1100, feed_m: 3.5, keep: 311, coat: 0.1, fibre: -0.2, cold: false, hunts: false },
+  { name: 'elephant', kg: 3500, feed_m: 2.0, keep: 311, coat: 0.0, fibre: 0.3, cold: false, hunts: false },
 ];
 
 /** The animals whose sprites are baked and how they stand (web/textures/animals.json), in the order of their cells (the
@@ -76,11 +83,15 @@ const FIBRE_AT_1KG = -6.67, FIBRE_SLOPE = -0.244;
  * is first, and what the eye tells first. */
 const WEIGHTS = { mass: 3, browse: 1, fibre: 0.7, keep: 2, coat: 1 };
 /** The span of each number (the departure of one span costs one weight): the mass's in decades; the heights' (log10) and
- * the gut's (log10); the temperature's, K; the coat's, a share. */
-const SPANS = { mass: 0.3, browse: 0.4, fibre: 0.5, keep: 15, coat: 0.35 };
-/** A number counts in a score as far as this many spans from its anchor, no farther: one gene far out does not outvote all
- * the others. */
+ * the gut's (log10); the temperature's, K; the coat's, a share. The mass's span is short: an animal a factor of 4 off in
+ * mass costs more than the other genes can ever pay (`GENE_SPANS_MOST`). */
+const SPANS = { mass: 0.2, browse: 0.4, fibre: 0.5, keep: 15, coat: 0.35 };
+/** A gene other than the mass counts in a score as far as this many spans from its anchor, no farther: one gene far out
+ * does not outvote all the others. The mass has no such cap: a kind is drawn as an animal near its mass. */
 const GENE_SPANS_MOST = 4;
+/** A kind that keeps a body temperature under this, K, keeps none of its own (the core's cold-bodied kind starts at 250 K,
+ * a mammal's at 311 K: the middle of the two): it is drawn as an animal that keeps none. */
+const COLD_BELOW_K = 280;
 /** An animal leading the next by this much of a score or more is drawn by all of the kind's animals that are not the
  * next's: by none of them below that, the two share the kind equally at no lead. */
 const ANIMAL_SURE = 5;
@@ -93,8 +104,9 @@ export interface Pick { first: number; second: number; share: number; shapes: [n
 /** The score of an animal of the library for genes `g`: 0 at the animal itself, less the farther the genes lie from it. */
 function scoreOf(a: Anchor, g: Genes): number {
   const off = (x: number, anchor: number, span: number) => Math.min(((x - anchor) / span) ** 2, GENE_SPANS_MOST ** 2);
+  const massOff = ((Math.log10(g.kg) - Math.log10(a.kg)) / SPANS.mass) ** 2;
   const browse = g.reach - Math.log10(lengthOf(g.kg)), fibre = g.enzyme - FIBRE_AT_1KG - FIBRE_SLOPE * Math.log10(g.kg);
-  return -(WEIGHTS.mass * off(Math.log10(g.kg), Math.log10(a.kg), SPANS.mass)
+  return -(WEIGHTS.mass * massOff
     + WEIGHTS.browse * off(browse, Math.log10(a.feed_m / lengthOf(a.kg)), SPANS.browse)
     + WEIGHTS.fibre * off(fibre, a.fibre, SPANS.fibre)
     + WEIGHTS.keep * off(g.keep, a.keep, SPANS.keep)
@@ -108,13 +120,16 @@ function shapeOf(k: number): number {
   return baked.length_m / lengthOf(a.kg);
 }
 
-/** The animals of the baked order that `g` is drawn as, none where nothing is baked. A kind that takes prey (`strength` over 0) is drawn
- * among the baked animals that hunt, any other among those that do not; where no baked animal is of the kind's sort (no hunter baked), among all. */
+/** The animals of the baked order that `g` is drawn as, none where nothing is baked. A kind that keeps no heat of its own is drawn
+ * among the baked animals that keep none, any other among those that keep it; within them, a kind that takes prey (`strength` over 0)
+ * among those that hunt, any other among those that do not. Where no baked animal is of the kind's whole sort, the sort loses its
+ * hunting first, then its warmth (no cold animal baked), so a kind is drawn as some animal. */
 export function pickOf(g: Genes): Pick | null {
   const baked = ANIMALS.entries.map(e => LIBRARY.find(l => l.name === e.name)!);
   if (!baked.length) return null;
-  const sort = baked.map(a => a.hunts === g.strength > 0);
-  const of = sort.some(Boolean) ? sort : baked.map(() => true);
+  const cold = g.keep < COLD_BELOW_K, hunts = g.strength > 0;
+  const sorts = [baked.map(a => a.cold === cold && a.hunts === hunts), baked.map(a => a.cold === cold), baked.map(() => true)];
+  const of = sorts.find(sort => sort.some(Boolean))!;
   const scores = baked.map((a, k) => (of[k] ? scoreOf(a, g) : -Infinity));
   const first = scores.indexOf(Math.max(...scores));
   const rest = scores.map((s, k) => (k === first ? -Infinity : s));
