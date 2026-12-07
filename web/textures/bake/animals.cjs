@@ -1,7 +1,7 @@
 // node animals.cjs animals.json MODELS OUT [name...]: renders the animals that animals.json lists with the camera and
 // light of the plants (sprite.html: the angled view of the map, looking north and down, lit from the north-west) and writes
 // what the page needs of them: OUT/animals.png, animals2.png, ... (strips of 512 x 512 layers, at most `STRIP_LAYERS`
-// layers a file; an animal's cells are `CLASSES` texels wide by how big the animal's frame is, so a layer holds 64, 16 or 4
+// layers a file; an animal's cells are `CLASSES` cells to a side of a layer by how big the animal's frame is, so a layer holds 64, 25, 16 or 9
 // of them: the animals of one class follow each other, each class beginning on a layer of its own), OUT/strips.json (naming them under `animals`; a file that is there keeps its other
 // groups), OUT/animals.wgsl (the table the shader reads: web/shaders/lib/animals.wgsl) and OUT/animals.json (what the
 // page's mapping reads: web/textures/animals.json), OUT/sheet.png (a contact sheet: each animal's standing cells, its
@@ -31,12 +31,12 @@ const fs = require('fs');
 const http = require('http');
 const path = require('path');
 const [listFile, MODELS, OUT, ...only] = process.argv.slice(2);
-// A cell's side, texels; its strip's layer side; the cells a layer (four by four); at most this many layers a file
+// A cell's side, texels; its strip's layer side; at most this many layers a file
 // (split.py `STRIP_LAYERS`); the most frames of a walk or a run.
 const SIDE = 512, STRIP_LAYERS = 4, CYCLE_MOST = 8;
-// The texels an animal's cell is wide by the metres its frame is wide, [least metres, texels]: the texel stays within about
-// 0.03 m of the animal's (a small animal needs fewer texels, a big one more).
-const CLASSES = [[0, 64], [1, 128], [4.5, 256]];
+// The cells to a side of a layer by the metres an animal's frame is wide, [least metres, cells]: a layer holds 64, 25, 16 or 9 cells of
+// 64, 102, 128 or 170 texels, so a texel stays within about 0.04 m of the animal's (a small animal needs fewer texels, a big one more).
+const CLASSES = [[0, 8], [1, 5], [3, 4], [4.5, 3]];
 // The headings baked, degrees about the vertical that turn a nose along +z to them (north is -z, east +x), and the turn
 // that sets each of a model's `forward` along +z.
 const HEADINGS = [180, 135, 90, 45, 0];
@@ -131,13 +131,13 @@ const wgslTable = (name, type, values) => `const ${name.toUpperCase()}_TABLE: ar
     const base = { ...e, animal: true };
     const frame = await p.evaluate(([s, poses]) => window.animalFrame(s, poses), [base, poses]);
     const unit = e.length_m / frame.length, side_m = frame.side * unit;
-    framed.push({ e, sets, poses, base, frame, unit, side_m, px: CLASSES.filter(([m]) => side_m >= m).pop()[1] });
+    framed.push({ e, sets, poses, base, frame, unit, side_m, grid: CLASSES.filter(([m]) => side_m >= m).pop()[1] });
   }
   const layers = [], baked = [], cells = [];
-  for (const px of [...new Set(CLASSES.map(c => c[1]))]) {
-    const per = (SIDE / px) ** 2;
+  for (const grid of [...new Set(CLASSES.map(c => c[1]))]) {
+    const per = grid * grid, px = Math.floor(SIDE / grid);
     let layer = null;
-    for (const f of framed.filter(f => f.px === px)) {
+    for (const f of framed.filter(f => f.grid === grid)) {
       const t = Date.now();
       const open = layer && layer.cells.length < per, first = open ? layer.cells.length : 0, layer0 = layers.length - (open ? 1 : 0);
       const mine = [];
@@ -150,7 +150,7 @@ const wgslTable = (name, type, values) => `const ${name.toUpperCase()}_TABLE: ar
         }
       }
       cells.push(...mine);
-      baked.push({ ...f.e, order: list.indexOf(f.e), layer0, cell0: first, grid: SIDE / px, cells: mine, frames: f.sets.map(x => x.length), side_m: f.side_m, foot: f.frame.foot, high_m: f.frame.height * f.unit, lie_m: f.frame.lie * f.unit, dead_m: f.frame.dead * f.unit, graze: !!f.e.graze });
+      baked.push({ ...f.e, order: list.indexOf(f.e), layer0, cell0: first, grid, cells: mine, frames: f.sets.map(x => x.length), side_m: f.side_m, foot: f.frame.foot, high_m: f.frame.height * f.unit, lie_m: f.frame.lie * f.unit, dead_m: f.frame.dead * f.unit, graze: !!f.e.graze });
       console.log('baked', f.e.name, 'cells', mine.length, 'of', px, 'px, side', f.side_m.toFixed(2), 'm, high', (f.frame.height * f.unit).toFixed(2), 'm, model length', f.frame.length.toFixed(2), (Date.now() - t) / 1000, 's');
     }
     layer = null;

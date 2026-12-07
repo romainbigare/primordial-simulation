@@ -127,7 +127,6 @@ async function meshesOf(s) {
     for (const grp of geo.groups) out.push(new THREE.Mesh(groupOf(geo, grp), matte(mats[grp.materialIndex], s.tint)));
   });
   if (s.pose?.inplace && s.middle) inPlace(out, s.middle);
-  if (s.pose?.yaw && s.middle) yawed(out, s.pose.yaw, s.middle);
   if (s.pose?.bend) bent(out, s.pose.bend, s.forward);
   if (s.pose?.stride) strided(out, s.pose.stride, s.forward);
   if (s.pose?.fold) folded(out, s.pose.fold, s.forward);
@@ -242,13 +241,6 @@ function folded(meshes, fold, forward) {
     m.geometry.computeBoundingBox();
     m.geometry.computeVertexNormals();
   }
-}
-
-// Meshes `meshes` turned `deg` degrees about the vertical through `middle` ({ x, z }): a pose whose clip carries its animal's root round (a
-// lying pose that faces another way than the standing one) set to face the same way.
-function yawed(meshes, deg, middle) {
-  const turn = new THREE.Matrix4().makeTranslation(middle.x, 0, middle.z).multiply(new THREE.Matrix4().makeRotationY(THREE.MathUtils.degToRad(deg))).multiply(new THREE.Matrix4().makeTranslation(-middle.x, 0, -middle.z));
-  meshes.forEach(m => m.geometry.applyMatrix4(turn));
 }
 
 // Meshes `meshes` of a walking pose moved over the ground to stand about `middle` ({ x, z }), the middle of their own box:

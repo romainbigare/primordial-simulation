@@ -124,20 +124,25 @@ shrunk, sharpened, their light scaled). Drawn by `shaders/lib/snag.wgsl` among t
 The single animals the map draws among the plants (`shaders/lib/herd_marks.wgsl`): each rendered by `bake/animals.cjs` with
 the plants' camera and light (`bake/sprite.html`: an orthographic camera looking north and 35 degrees down, lit by the sky and
 the sun from the north-west) from a 3D model downloaded from Sketchfab (sketchfab.com) under CC0 or CC BY 4.0; the models
-themselves are not kept in the repository. An animal's cells are its poses (standing; the pose its head is down in, for grazing,
-drinking and eating a kill, where the model has an animation of it or its neck can be bent; four frames of its walk where it has
-a walk clip, set on the spot; and last, the standing pose rolled 90 degrees onto its side, for the dead, `sprite.html` `lie`) each in five headings (north, north-east, east, south-east, south; the three to the west are
-those mirrored); a model with no walk clip stands where it is. A head-down pose is a clip's frame, or the clip's standing frame
-with the neck's bones turned (`bones`: a skeleton's, `sprite.html` `turned`), or, for a model with no skeleton, with the front
-of its body bent down (`bend`: `sprite.html` `bent`). A model whose materials are specular-glossiness (KHR_materials_pbrSpecularGlossiness,
-which three.js no longer reads) is first made metal-rough with the diffuse map as its colour map; `leave` names the materials
-(a donkey's saddle) a model is baked without. The cells are 64, 128 or
-256 texels wide by the animal's size, so a layer of 512 x 512 holds 64, 16 or 4 of them; the page's detail array holds
-them after the trees' layers. The list `bake/animals.json` names each animal (the library's name, `web/src/animal-form.ts`),
+themselves are not kept in the repository. An animal's cells are its poses, each in five headings (north, north-east,
+east, south-east, south; the three to the west are those mirrored), the frames of a pose before its headings:
+standing; head down (grazing, drinking, eating a kill); walking (`CYCLE_MOST` frames, 4 or more); running (the same);
+lying; and dead (the standing pose rolled onto its side). A pose is made one of three ways. From a clip of the model (`stand`,
+`graze`, `walk`, `run`, `lie`, `dead`: the clip's frames, a cycle's evenly spaced over its length, `inplace` for a clip
+that travels). From the model's standing frame with its skeleton's bones turned (`bones`: `sprite.html` `turned`; `bend`
+bends the front of a model with no skeleton down, `bent`). Or, for a model with no clips, from its mesh alone: `stride`
+swings its legs about their hips in turn (`strided`: two or four legs, a walk or a bound, `deg` of swing, `lift` of foot,
+a `centre` guard where the legs meet the body) and `fold` folds them under it for lying (`folded`). A model whose materials are specular-glossiness
+(KHR_materials_pbrSpecularGlossiness, which three.js no longer reads) is first made metal-rough with the diffuse map as its
+colour map; `leave` names the materials (a donkey's saddle) a model is baked without. A pose a model has none of is the
+pose the page draws instead (`pose_drawn` in `animals.wgsl`: a run is a walk, any other is the standing pose). The cells are
+64, 102, 128 or 170 texels wide by the animal's size (`CLASSES`, the grids of 8, 5, 4 or 3 cells a side), so a layer of 512 x 512
+holds 64, 25, 16 or 9 of them; the page's detail array holds them after the trees' layers (76 layers).
+The list `bake/animals.json` names each animal (the library's name, `web/src/animal-form.ts`),
 its model's file, title, author, licence and source, and its real length.
 `node bake/animals.cjs bake/animals.json MODELS OUT` writes `animals*.png`, `strips.json`, `animals.json` (`textures/`) and
 `animals.wgsl` (`shaders/lib/`) to OUT; `python3 -I bake/sizes.py OUT` makes the smaller sides. An entry of the list is a
-glTF or GLB model (`file`, `forward`, the clips `stand`, `graze`, `walk`) with `name`, `title`, `author`, `licence`, `source`
+glTF or GLB model (`file`, `forward`, the clips and `stride`, `fold`, `bones` and `bend` of its poses) with `name`, `title`, `author`, `licence`, `source`
 and `length_m`, the animal's real length from nose to rump.
 
 `python3 -I bake/icons.py .` cuts `animal-icons.png` from these sprites: each animal standing, seen from the side, one
@@ -166,6 +171,9 @@ cell of 96 texels a side in a row, which the page draws on the herds' badges and
 | giraffe | [Reticulated Giraffe - Rigged & Animated](https://sketchfab.com/3d-models/reticulated-giraffe-rigged-animated-b8a7cf34d2614b8c93e76d5300f9aaaa) | Animal Animator | CC BY 4.0 | 3.2 m |
 | elephant | [African Elephant Bull - Rigged & Animated](https://sketchfab.com/3d-models/african-elephant-bull-rigged-animated-436483857ce84c77bd0f6c76fb3d4d2d) | Animal Animator | CC BY 4.0 | 4.5 m |
 | red_fox | [Red Fox Standing Pose Realistic](https://sketchfab.com/3d-models/red-fox-standing-pose-realistic-3278bddb17024f3287aa374cc1e9f6f6) (a still pose: it stands and turns, as the wolf does) | s8819296 | CC BY 4.0 | 1.0 m (with its tail) |
+| lizard | [Lizard](https://sketchfab.com/3d-models/cf3ea8020d334756836b71359f3e5766) | LostModels2025 | CC BY 4.0 | 0.2 m |
+| monitor | as lizard (a larger lizard, a monitor, at its own length) | LostModels2025 | CC BY 4.0 | 0.9 m |
+| mouse | [Field Mouse](https://sketchfab.com/3d-models/f201c715687141378159e4ba1285c9f7) | meewn | CC BY 4.0 | 0.1 m |
 
 The domestic types, the animals people kept for milk, meat, work and eggs (they are drawn as any other animal of the
 library, by their kind's genes):
