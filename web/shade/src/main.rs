@@ -152,14 +152,29 @@ fn program(dir: &Path, name: &str) -> Result<Value, String> {
     Ok(base)
 }
 
-/// Every program in `dir`, by name.
+/// The uniform buffer slots a WebGL2 context has on every device (`MAX_UNIFORM_BUFFER_BINDINGS` is at least this by the
+/// standard, and Apple's GPUs give no more): the page gives each binding number any program reads a uniform block at a
+/// slot of its own (web/src/gpu-webgl2.ts `uniformSlots`).
+const UNIFORM_SLOTS_MOST: usize = 24;
+
+/// Every program in `dir`, by name; refused where the programs read uniform blocks at more binding numbers than
+/// `UNIFORM_SLOTS_MOST`.
 fn programs(dir: &Path) -> Result<Map<String, Value>, String> {
     let mut names: Vec<String> = fs::read_dir(dir)
         .map_err(|e| format!("{}: {e}", dir.display()))?
         .filter_map(|e| e.ok()?.file_name().to_str()?.strip_suffix(".wgsl").map(String::from))
         .collect();
     names.sort();
-    names.into_iter().map(|name| Ok((name.clone(), program(dir, &name)?))).collect()
+    let all: Map<String, Value> = names.into_iter().map(|name| Ok((name.clone(), program(dir, &name)?))).collect::<Result<_, String>>()?;
+    let uniforms: std::collections::BTreeSet<i64> = all
+        .values()
+        .filter_map(|p| p["binds"].as_object())
+        .flat_map(|b| b.values().filter_map(|v| v["uniform"][1].as_i64()))
+        .collect();
+    if uniforms.len() > UNIFORM_SLOTS_MOST {
+        return Err(format!("the programs read uniform blocks at {} binding numbers, more than the {UNIFORM_SLOTS_MOST} slots every WebGL2 device has", uniforms.len()));
+    }
+    Ok(all)
 }
 
 fn main() -> ExitCode {

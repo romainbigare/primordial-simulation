@@ -1,5 +1,5 @@
 // The map's renderer on WebGL2 (gpu.ts): the programs' GLSL ES 3.00 as naga wrote it from their WGSL (web/shade),
-// each uniform block bound to its WGSL binding's number, each GLSL sampler on a texture unit of its own. A texture the
+// each uniform block bound to a slot of its own (`uniformSlots`), each GLSL sampler on a texture unit of its own. A texture the
 // renderer draws into is drawn upside down (the draw header's `flip`), so its first row is its top, as the canvas's.
 import { Back, Box, Texture, Format, TexelData, Sampler, Pass, Draw, Warming, programs, drawHeader } from './gpu';
 import { spend } from './cost';
@@ -36,8 +36,10 @@ class WebGl2 implements Back {
   private timing = false;
   private warming = new Warming(name => this.makeAhead(name), name => this.linked.has(name));
   private samplers!: Record<Sampler | 'texel', WebGLSampler>;
-  /** A uniform buffer a binding number. */
+  /** A uniform buffer a slot (`uniformSlots`). */
   private buffers: WebGLBuffer[] = [];
+  /** The slot of each WGSL binding number a program reads a uniform block at (`uniformSlots`). */
+  private slots = uniformSlots();
 
   /** The noise's gradients every program that draws noise reads (`NOISE_BINDING`), made with the context. */
   private noise!: WebGl2Texture;
@@ -247,11 +249,12 @@ class WebGl2 implements Back {
     return out;
   }
 
-  /** Bind `data` as the uniform block of binding `n`. */
+  /** Bind `data` as the uniform block of binding `n` (none: no program reads a uniform block there). */
   private uniform(n: number, data: ArrayBufferView | ArrayBuffer): void {
-    const gl = this.gl;
-    this.buffers[n] ??= gl.createBuffer();
-    gl.bindBufferBase(gl.UNIFORM_BUFFER, n, this.buffers[n]);
+    const gl = this.gl, slot = this.slots.get(n);
+    if (slot === undefined) return;
+    this.buffers[slot] ??= gl.createBuffer();
+    gl.bindBufferBase(gl.UNIFORM_BUFFER, slot, this.buffers[slot]);
     gl.bufferData(gl.UNIFORM_BUFFER, data, gl.DYNAMIC_DRAW);
   }
 
@@ -291,7 +294,7 @@ class WebGl2 implements Back {
     for (const [glName, b] of Object.entries(p.binds)) {
       if ('uniform' in b) {
         const k = gl.getUniformBlockIndex(prog, glName);
-        if (k !== gl.INVALID_INDEX) gl.uniformBlockBinding(prog, k, b.uniform[1]);
+        if (k !== gl.INVALID_INDEX) gl.uniformBlockBinding(prog, k, this.slots.get(b.uniform[1])!);
       } else {
         gl.uniform1i(gl.getUniformLocation(prog, glName), units.length);
         units.push({ unit: units.length, texture: b.texture[1], sampler: b.sampler ? b.sampler[1] : null });
@@ -340,6 +343,15 @@ function noiseTable(): Float32Array {
     out.set([g[own], g[own + 1], g[east], g[east + 1]], 4 * (y * NOISE_SIDE + x));
   }
   return out;
+}
+
+/** Of each WGSL binding number any program reads a uniform block at, its slot of the context's uniform buffers: the
+ * numbers in order, from 0. WebGL2 promises only `MAX_UNIFORM_BUFFER_BINDINGS` = 24 slots (Apple's GPUs give no more)
+ * and the WGSL numbers run past that; there are fewer of them than slots (web/shade `UNIFORM_SLOTS_MOST`). */
+function uniformSlots(): Map<number, number> {
+  const numbers = new Set<number>();
+  for (const p of Object.values(programs())) for (const b of Object.values(p.binds)) if ('uniform' in b) numbers.add(b.uniform[1]);
+  return new Map([...numbers].sort((a, b) => a - b).map((n, slot) => [n, slot]));
 }
 
 /** How often a program made ahead is looked at for whether it is done, ms. */
