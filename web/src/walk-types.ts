@@ -6,7 +6,7 @@
 //
 // Units, for every module of the walk: metres from the map's north-west corner (x east, y south); real seconds of the
 // page's clock (`Moment.realS`, between.ts); headings in radians, 0 east, π/2 south. No module of the walk reads `Date`,
-// `performance` or `Math.random`: its only random source is `lowbias` (herd-way.ts, to move to walk-seed.ts), so a
+// `performance` or `Math.random`: its only random source is `lowbias` (walk-seed.ts), so a
 // picture taken at a given moment is the same every time.
 import type { Genes } from './animal-form';
 

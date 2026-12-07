@@ -7,7 +7,6 @@ import { PLACES_MOST, Place, Vanished, vanishedPlaces, vanishedOf } from './body
 import type { Creatures, HerdView } from './creatures';
 import { YEAR_MONTHS } from './data';
 import type { Fire } from './fire';
-import type { Draw, Gpu } from './gpu';
 import type { Slain } from './god-types';
 import { SLOTS, rowKey } from './herds';
 import { unitOf, wholeMembers } from './kills';
@@ -15,9 +14,9 @@ import { unitOf, wholeMembers } from './kills';
 /** A body that struck the ground: where (m from the map's corner) and the radius of its crater, m. */
 export interface Impact { x: number; y: number; r: number }
 
-/** What the bodies are made with: the GPU and the animals' draw, the view and the bindings of the places' draw, the strokes' impacts, the
- * Fire look, the time (performance.now, ms, and the world's, s), and the squares in sight (west, north, east, south). */
-export interface Making { gpu: Gpu; creatures: Creatures; view: HerdView; binds: Draw['binds']; impacts: Impact[]; fire: Fire; now: number; worldS: number; sight: number[] }
+/** What the bodies are made with: the animals' draw and its view, the strokes' impacts, the Fire look, the time (performance.now,
+ * ms, and the world's, s), and the squares in sight (west, north, east, south). */
+export interface Making { creatures: Creatures; view: HerdView; impacts: Impact[]; fire: Fire; now: number; worldS: number; sight: number[] }
 
 /** The most bodies one record makes (a herd's dead on one patch are as many as this at most), so a stroke over a great herd costs
  * what a few score cost; the rest are not drawn. */
@@ -31,7 +30,7 @@ const THROWN_CLEAR_LENGTHS = 0.5, THROWN_PUSH = 0.2;
 
 /** The bodies of the records `jobs` (each with the stroke it belongs to). */
 export async function slainBodies(ctx: Making, jobs: { rec: Slain; stroke: number }[]): Promise<Body[]> {
-  const meta = ctx.creatures.meta(), table = ctx.creatures.slots();
+  const meta = ctx.creatures.meta(), table = ctx.creatures.walk(ctx.now / 1000)?.table;
   if (!meta || !table) return [];
   const month = Math.round(meta.frames[0].year * YEAR_MONTHS);
   // The members each record asks about, among those that vanished: its own draws put them in an order that is not the ranks'.
@@ -49,7 +48,7 @@ export async function slainBodies(ctx: Making, jobs: { rec: Slain; stroke: numbe
     if (need > 0 && take.length) plans.push({ rec, stroke, need, from: asked.length, to: asked.push(...take) });
   }
   if (!asked.length) return [];
-  const places = await vanishedPlaces(ctx.gpu, ctx.creatures, ctx.view, ctx.binds, asked);
+  const places = vanishedPlaces(ctx.creatures, ctx.now / 1000, asked);
   const out: Body[] = [];
   for (const plan of plans) out.push(...made(ctx, meta.cell_m, meta.w, plan, places.slice(plan.from, plan.to).map((p, k) => ({ p, v: asked[plan.from + k] }))));
   return out;

@@ -14,9 +14,11 @@
 //    the blended numbers, never by blending pixels.
 //  - Labels, ids and kinds that cannot blend switch from `from` to `to` at a time of the share that is seeded by the
 //    place (between.wgsl `blend_label`): a change spreads over the gap, it does not flip everywhere at once.
-//  - Things that move (an animal, a person) get their place as a pure function of their seed and the world time shown
-//    (`Moment.worldS`), so a pause, a play and a picture taken at a given share agree. What loops in real time (a
-//    gait, the flow's signs, flames) runs on `Moment.realS`, never on the world's time.
+//  - A body's place is a function of the page's real time (`Moment.realS`) and of its seed alone: an animal walks its
+//    group's timetable (walk-timetable.ts) on the real clock, so a pause, a play and a picture agree, and no animal
+//    moves faster at a faster play. The world's time (`Moment.worldS`) only says who exists: births and deaths show as
+//    a fade in place over a second of real time. What loops in real time (a gait, the flow's signs, flames) runs on
+//    `Moment.realS`, never on the world's time.
 //  - A frame that an edit made, a new or opened world and a tape's frames are shown at once (`arrive`, blend false).
 //
 // The share goes from 0 at the frame before to 1 at the latest at an even pace over the time the world takes to the

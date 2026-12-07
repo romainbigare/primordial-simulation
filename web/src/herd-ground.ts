@@ -1,5 +1,4 @@
-// The ground herds choose their ways over (web/shaders/lib/herd_ground.wgsl, which the GPU reads; herd-way.ts reads the same
-// bytes on the CPU, so both choose the same ways): of each map square a grid of `GRID` x `GRID` cells, a byte each (whether
+// The ground the groups of the walk go over (walk-nav.ts reads it on the CPU; the walk is a timetable, walk-group.ts): of each map square a grid of `GRID` x `GRID` cells, a byte each (whether
 // liquid an animal hides in stands in it, how steep it is, how lush), and up to `SHORES` places on its shores where a herd
 // drinks, made from the tiles of the ground the page holds (ground.ts `groundAt`), each cell read at its middle (and for
 // liquid at its corners too, so a pond's edge that cuts a cell marks it). A square's
@@ -22,7 +21,7 @@ const DRINK_M = 0.07;
 /** The halvings that find a waterline between a dry and a wet point of the grid (the last within a few centimetres). */
 const SHORE_STEPS = 12;
 /** The widest bank a herd drinks at, m: from where liquid first hides an animal a little (`HIDDEN_M[0]`) to where its head
- * finds liquid (`DRINK_M`). A herd stands back of the waterline by most of its head's reach (herd_flock.wgsl `SHORE_BACK`),
+ * finds liquid (`DRINK_M`). A herd stands back of the waterline by most of its head's reach,
  * so on such a bank an animal over a metre long stands in liquid that hides under a third of it. */
 const BANK_MOST = 3;
 /** How far either way of a waterline its slope of depth is read, m (the way to the liquid there). */
