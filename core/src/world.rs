@@ -35,6 +35,9 @@ pub struct Counters {
     /// The members the takers killed in the last month, per cell, prey slot and eater slot, in that order (`fauna::kill`)
     #[serde(skip)]
     pub taker_kills: Vec<crate::fauna::TakerKill>,
+    /// What each slot of takers did in the last month, cell by cell (`fauna::TakerDay`), for the page; no law reads it
+    #[serde(skip)]
+    pub taker_days: Vec<crate::fauna::TakerDay>,
     /// The members the edits' harms and the flames killed since the page last asked (`World::settle`) or the month began,
     /// per cell and group, in the order of the cells (`fauna::slay`): for the page, which draws the bodies; no law reads it
     #[serde(skip)]
@@ -116,7 +119,7 @@ impl Counters {
     /// The counts `c` of a chunk are added (`World::take_chunks`), and start again. Every field is named, so a new one
     /// cannot be left out.
     pub(crate) fn add(&mut self, c: &mut Counters) {
-        let Counters { clamped_heat, rounded, cover_lost, cover_budget, seeds, takers_died, takers_moved, taker_flows, taker_kills, taker_slain, grown, grown_year, grown_last, ran, ran_month, flamed, flame_month, burnt_months, burnt_age, burnt_last, flame, flame_air, edges, edge_liquid, load_month, plumes, flood, silt, streams, streams_at, load } = std::mem::take(c);
+        let Counters { clamped_heat, rounded, cover_lost, cover_budget, seeds, takers_died, takers_moved, taker_flows, taker_kills, taker_days, taker_slain, grown, grown_year, grown_last, ran, ran_month, flamed, flame_month, burnt_months, burnt_age, burnt_last, flame, flame_air, edges, edge_liquid, load_month, plumes, flood, silt, streams, streams_at, load } = std::mem::take(c);
         self.clamped_heat += clamped_heat;
         self.add_rounded(rounded);
         self.cover_lost.iter_mut().zip(cover_lost).for_each(|(a, b)| *a += b);
@@ -125,6 +128,7 @@ impl Counters {
         self.takers_died.iter_mut().zip(takers_died).for_each(|(a, b)| *a += b);
         self.takers_moved.iter_mut().zip(takers_moved).for_each(|(a, b)| *a += b);
         self.taker_kills.extend(taker_kills);
+        self.taker_days.extend(taker_days);
         self.taker_slain.extend(taker_slain);
         self.grown.extend(grown);
         self.ran.extend(ran);

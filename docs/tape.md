@@ -204,9 +204,15 @@ each slot's kind, built cover and capture area per m², genes and patch.
 (little-endian): the number of cells, then for each cell its index (u32), its west, north, east and south edges in
 squares (f32) and its number of slots (u32); then for each slot its slot (u32), its starting kind (u32), its adults
 and young (f32), the body mass of an adult and of a young one, kg (f32), and the genes the page tells kinds by:
-`REACH`, `KEEP`, `COAT`, `ENZYME`, `STRENGTH`, `ROAM` (f32; a strength over 0 is a taker that takes prey; the page lays its
-herds' ways over a home range of radius 10^`ROAM` m), and the walking speed of an adult, m/s (f32, `fauna::walk_speed`;
-where it holds none, of an adult of its `MASS` gene). After the cells come the lots that landed alive in another cell in the last month
+`REACH`, `KEEP`, `COAT`, `ENZYME`, `STRENGTH` (f32; a strength over 0 is a taker that takes prey); then, of an adult (where
+it holds none, of one of its `MASS` gene) on its cell's ground (`World::t_ground_last`), f32: the radius of its home range, m
+(10^`ROAM`; the page lays its herds' ways over it), its walking speed at the work its body keeps there (`fauna::stride`:
+`walk_froude` over `kept_work`), its speed while it searches and eats (`Body::walking`), its galloping speed at that work
+(`run_froude`), the height it stands (`fauna::height`), the work of a metre of its walk, J (`fauna::move_work`), the share of the day it is
+out searching and handling (its work's share of the searching time of the month's scheme) and its trips to open liquid a day
+(`way::fetch`; 0 where it drinks none), then the cell it fetches that liquid from (u32; its own where it walks none). The
+search speed, the share out and the trips are the month's (`fauna::TakerDay`, `Counters::taker_days`; not saved): 0, and
+its own cell, where the cell ran no month since the world was made or loaded. After the cells come the lots that landed alive in another cell in the last month
 (`fauna::land`, `Counters::taker_flows`; not saved): their number (u32), then for each the cell it left, the slot it left,
 the cell it joined and the slot it joined (u32 each) and its members (f32). A reader that stops after the cells does not
 see them; the page walks that share across the edge between the two frames (web/src/herds.ts). After the lots come the

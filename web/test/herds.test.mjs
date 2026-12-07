@@ -46,24 +46,25 @@ test('the walkers\' word and list are the shader\'s', () => {
 });
 
 test('the list reads a slot\'s strength and the kills after the lots', () => {
-  const words = { cell_words: 6, slot_words: 13, flow_words: 5, kill_words: 4, slots: 8 };
-  const out = new DataView(new ArrayBuffer(4 * (1 + 6 + 13 + 1 + 5 + 1 + 4)));
+  const words = { cell_words: 6, slot_words: 20, flow_words: 5, kill_words: 4, slots: 8 };
+  const out = new DataView(new ArrayBuffer(4 * (1 + 6 + 20 + 1 + 5 + 1 + 4)));
   let at = 0;
   const u = v => out.setUint32(4 * at++, v, true), f = v => out.setFloat32(4 * at++, v, true);
   u(1); u(9); [1, 2, 3, 4].forEach(f); u(1);
-  u(3); u(5); [10, 2, 30, 0.5].forEach(f); [0.1, 311, 0.4, -9, 1.5, 3.46, 0.98].forEach(f);
+  u(3); u(5); [10, 2, 30, 0.5].forEach(f); [0.1, 311, 0.4, -9, 1.5, 2900, 0.98, 0.2, 2.1, 1.1, 0.4, 0.3, 0.5].forEach(f); u(7);
   u(1); [9, 3, 8, 3].forEach(u); f(1.5);
   u(1); [9, 3, 2].forEach(u); f(2.25);
   const t = herds.readTakers(new Uint8Array(out.buffer), words);
   assert.equal(t.cells[0].slots[0].genes.strength, 1.5);
-  assert.equal(t.cells[0].slots[0].roam, Math.fround(3.46));
-  assert.equal(t.cells[0].slots[0].walk, Math.fround(0.98));
+  const s = t.cells[0].slots[0];
+  assert.deepEqual([s.cell, s.roamM, s.walkMs, s.forageMs, s.runMs, s.standM, s.perMJ, s.work, s.drinksPerDay, s.drinkFrom],
+    [9, 2900, 0.98, 0.2, 2.1, 1.1, 0.4, 0.3, 0.5, 7].map((v, i) => i === 0 || i === 9 ? v : Math.fround(v)));
   assert.deepEqual(t.flows.length, 1);
   assert.deepEqual(t.kills, [{ cell: 9, preyGroup: 3, eaterGroup: 2, members: 2.25 }]);
 });
 
 /** A cell of takers: one slot of `adults` members of the starting kind `slot`. */
-const cell = (id, [west, north, east, south], slots) => ({ cell: id, west, north, east, south, slots: slots.map(([slot, adults]) => ({ slot, root: slot, adults, young: 0, adultKg: 30, youngKg: 0, genes: { reach: 0, keep: 311, coat: 0.5, enzyme: -7, strength: -0.5 }, roam: 2.9, walk: 1 })) });
+const cell = (id, [west, north, east, south], slots) => ({ cell: id, west, north, east, south, slots: slots.map(([slot, adults]) => ({ slot, root: slot, adults, young: 0, adultKg: 30, youngKg: 0, genes: { reach: 0, keep: 311, coat: 0.5, enzyme: -7, strength: -0.5 }, roamM: 10 ** 2.9, walkMs: 1 })) });
 const W = 4, H = 4, SLOTS = 8;
 /** The texel `t` of the slot `slot` of the square (x, y) of a table. */
 const texel = (table, x, y, slot, t) => [...table.subarray((((y * SLOTS + slot) * W + x) * herds.SLOT_TEXELS + t) * 4, (((y * SLOTS + slot) * W + x) * herds.SLOT_TEXELS + t + 1) * 4)];

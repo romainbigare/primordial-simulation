@@ -135,7 +135,7 @@ pub(super) fn body(w: &World, p: &Parts, f: &Fauna, (x, mm): (usize, &[f64; NF])
         walking: if speed * len > 0.0 { speed * bitten / (speed * len) } else { 0.0 },
         chew: ph.chew * m.powf(ph.upkeep_exp) / DAY * work,
         busy,
-        per_m: ph.c_move * (m / ph.move_ref).powf(ph.move_exp) * m,
+        per_m: move_work(ph, m),
         fed: 0.0,
         widest: contract::widest(w, p, ph.jaw * m.powf(ph.jaw_exp)),
         band,
@@ -198,7 +198,33 @@ fn work(rx: &crate::chem::Reaction, tb: f64) -> f64 {
 /// How fast a member of group `g` of `f` (living mass m, its parts' molar masses `mm`) flees, m/s, on ground at `t` K: its
 /// gallop (`gallop`) at the share of its work its body keeps (`kept_work`).
 pub fn flight(w: &World, p: &Parts, f: &Fauna, (g, mm): (usize, &[f64; NF]), t: f64) -> f64 {
-    gallop(&w.cfg.phys, w.cfg.gravity, length(&w.cfg.phys, f.member_mass(mm, g))) * kept_work(w, p, f, g, t)
+    stride(w, p, f, (g, f.member_mass(mm, g)), t).run
+}
+
+/// How a member of living mass `m` kg of group `g` of `f` moves on ground at `t` K (`stride`).
+#[derive(Clone, Copy, Debug)]
+pub struct Stride {
+    /// Its walk and its gallop at the share of its work its body keeps (`kept_work`), m/s
+    pub walk: f64,
+    pub run: f64,
+    /// The height it stands, m (`height`)
+    pub stand: f64,
+    /// The work of a metre of its walk, J (`move_work`)
+    pub per_m: f64,
+}
+
+/// The movement of a member of living mass `m` kg of group `g` of `f` on ground at `t` K: its walk and its gallop at the
+/// work its body keeps (`kept_work`), the height it stands and the work of its walk; the one reader of them for what
+/// the page draws and for the flight from flames.
+pub fn stride(w: &World, p: &Parts, f: &Fauna, (g, m): (usize, f64), t: f64) -> Stride {
+    let (ph, len, kept) = (&w.cfg.phys, length(&w.cfg.phys, m), kept_work(w, p, f, g, t));
+    Stride { walk: walk_speed(w, m) * kept, run: gallop(ph, w.cfg.gravity, len) * kept, stand: height(ph, len), per_m: move_work(ph, m) }
+}
+
+/// The work a member of living mass `m` kg burns walking a metre, J: `c_move` × (m / `move_ref`)^`move_exp` J per kg and m
+/// (Taylor et al. 1982), of its mass.
+pub fn move_work(ph: &crate::Physics, m: f64) -> f64 {
+    ph.c_move * (m / ph.move_ref).powf(ph.move_exp) * m
 }
 
 /// The gallop of a member of length `len` m on gravity `g` m/s², m/s: √(`run_froude` g L) (Alexander and Jayes 1983).

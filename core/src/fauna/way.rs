@@ -4,11 +4,13 @@
 
 use crate::units::DAY;
 
-/// What a slot fetches by the way: the liquid, mol, and the work of the walks, J, over the month.
+/// What a slot fetches by the way: the liquid, mol, the work of the walks, J, over the month, and the trips a member
+/// walks a day.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct Fetched {
     pub mol: f64,
     pub work: f64,
+    pub trips: f64,
 }
 
 /// A slot of `n` members of `m` kg living, walking at `speed` m/s at `per_m` J a m, short of `short` mol of the key
@@ -22,9 +24,9 @@ pub fn fetch((n, m, speed, per_m): (f64, f64, f64, f64), (short, mm, days): (f64
     let need = short * mm / (n * days);
     let (carry, trip) = (dry_most * m, 2.0 * way);
     if trip <= 0.0 {
-        return Fetched { mol: short, work: 0.0 };
+        return Fetched { mol: short, work: 0.0, trips: 0.0 };
     }
     let most = if speed > 0.0 { DAY * speed / trip } else { 0.0 };
     let trips = (need / carry).min(most);
-    Fetched { mol: trips * carry * n * days / mm, work: trips * trip * per_m * n * days }
+    Fetched { mol: trips * carry * n * days / mm, work: trips * trip * per_m * n * days, trips }
 }
