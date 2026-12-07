@@ -39,8 +39,7 @@ const SHRINK = 4;
 /** The view needs the detail where a pixel of the screen takes less than `DETAIL_LOAD_E` m (farther no layer is read
  * finer than its mean, which the blank texture gives too). */
 const DETAIL_LOAD_E = 25;
-/** The detail is loaded as for pixels this many times finer than the view's, so a zoom in finds it loaded (as gpu.ts
- * `ZOOM_AHEAD` makes the programs ahead). */
+/** The detail is loaded as for pixels this many times finer than the view's, so a zoom in finds it loaded. */
 const DETAIL_AHEAD = 3;
 
 /** The side of the layers a view whose pixel takes `e` m needs (`SPAN_M`), of `SIDES`, at most `SIDE_MOST`. */

@@ -357,8 +357,8 @@ fn foam(depth: f32, slope: f32, e: f32, at: vec2f) -> f32 {
   let shows = ease(FOAM_PX.x, FOAM_PX.y, FOAM_M / rise / max(e, 1e-3));
   if (shows <= 0.0) { return 0.0; }
   var white = FOAM_RIM * (1.0 - ease(0.0, FOAM_M, depth));
-  // (The lines' breaks cannot show in a program made for draws from far, draw.wgsl `LEAST_E`: there the foam is its
-  // rim, and the lines are not compiled.)
+  // (The lines' breaks cannot show in a draw from far, draw.wgsl `least_e`: there the foam is its rim, and the lines
+  // are skipped.)
   if (!unseen(FOAM_BREAK_M)) {
     let lines = ease(FOAM_LINE_PX.x, FOAM_LINE_PX.y, FOAM_LINE_M / rise / max(e, 1e-3));
     // The lines, counted from the edge of the water drawn (`FILM_M`): the nearest one's share at this depth.

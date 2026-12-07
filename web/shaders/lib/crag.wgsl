@@ -159,7 +159,7 @@ fn rock_face(bed: vec3f, z: f32, at: vec2f, steep: f32, e: f32, shade: f32) -> v
   if (slab_shows > 0.0) { slabs = 1.0 + SLAB_TONES * noise_turned(at / SLAB_M + 17.0, 59) - CRACK_DARK * crack(noise_turned(at / SLAB_M, 58), CRACK_W); }
   var face = 1.0;
   // A face is no less steep than `CLIFF_FROM`, so its pixels span at least that much height: its strata are gone where
-  // that is 0.3 of their spacing, and its cracks where they are under a pixel (draw.wgsl `LEAST_E`).
+  // that is 0.3 of their spacing, and its cracks where they are under a pixel (draw.wgsl `least_e`).
   if (cliff > 0.0 && CLIFF_FROM * least_e() < 0.3 * STRATA_M) {
     let h = z + STRATA_WOBBLE * noise_turned(at / STRATA_WAVE_M, 53);
     let whole = ease(BREAKS - 0.1, BREAKS + 0.1, noise_turned(at / BREAK_M, 60));

@@ -78,7 +78,7 @@ fn flow_signs(e: f32, along: f32, x: f32, c: Channel, steep: f32, fall: f32, sto
   let riffle = 1.0 - c.bend;
   let mid = 1.0 - x * x;
   var f = vec3f(mix(POOL_ROUGH, 1.0, max(riffle, steep)) * (1.0 - EDGE_CALM * x * x), 0.0, steep);
-  // (The widest water of the widest bed does not show its steps in a program made for draws from far: rock.wgsl
+  // (The widest water of the widest bed does not show its steps in a draw from far (draw.wgsl `least_e`): rock.wgsl
   // `BED_MOST_M`.)
   if (unseen(BED_MOST_M)) { return f; }
   let shown = shows_at(2.0 * STEP_EDGE_M, e);

@@ -3,17 +3,17 @@
 // texel a square), then what others draw on the GPU (the plant cover, vegetation.ts).
 // The page's map canvas lies over the GPU's own canvas, takes the pointer, and holds in 2D what is drawn by hand: a globe's lines of latitude, the squares under the pointer and
 // picked, and the scale bar.
-import { Draw, Format, Gpu, HeldGpu, Pass, Texture, Uniforms, notMade, openGpu, seenFrom } from './gpu';
+import { Draw, Format, Gpu, HeldGpu, Pass, Texture, Uniforms, notMade, openGpu } from './gpu';
 import { Fields } from './fields';
 import { FieldWindow, MapLook, frameOf, openSea } from './field-window';
-import { Land } from './land';
+import { Land, leastOf } from './land';
 import { between } from './between';
 import type { Fire } from './fire';
 import { LivePass } from './live-pass';
 import { detailComing, detailHeld, detailLost, detailSeen, sendDetail } from './detail';
 import { spend, timed } from './cost';
 import { Camera, Gesture } from './gesture';
-import { FRAME_BUDGET_MS, Pace } from './pace';
+import { FRAME_BUDGET_MS, FrameParts, Pace } from './pace';
 import { Beat, Motion } from './beat';
 import { Ticks } from './ticks';
 
@@ -24,6 +24,11 @@ const css = (name: string) => getComputedStyle(document.documentElement).getProp
 export interface View { x: number; y: number; w: number; h: number; s: number; zoom: number }
 /** The most pixels a metre takes on screen, and the least share of the fit's that a zoom out takes the map to. */
 const MOST_PX_PER_M = 80, LEAST_ZOOM = 0.5;
+/** The programs a view of a live world draws (the backdrop and the picture shown, the live map, the plants' marks over
+ * it, the animals, the moving water's light), made from the page's start in this order, while the world is being made,
+ * so no zoom waits for one (a card may take seconds for each, and on WebKit draws no frame meanwhile). The god tools'
+ * are made when first used. */
+const LIVE_PROGRAMS = ['backdrop', 'picture', 'land', 'marks', 'reach', 'cover', 'members', 'still'];
 /** How long a flight of the camera to a place takes, ms (`lookAt`). */
 const LOOK_MS = 900;
 /** A pointer that goes up having moved less than this, css px, taps the map (picks its square). */
@@ -50,6 +55,10 @@ const REST_MS = 150, SHARPEN_MS = 50, TILE_LEAST = 64;
  * `FADE_MS`, whole before the next: a few pictures a second, no more, which spares the battery); once the view rests
  * the map is drawn anew. */
 const MOVE_REST_MS = 120, MOVE_DRAW_SHARE = 0.5, MOVE_REDRAW_MS = 250;
+/** On a card so slow that a map drawn anew as the view moves takes it long even at `QUICK_SCALE` (a phone's, close in),
+ * those maps come no more often than lets the card spend this share of the time on them (`moveRedrawMs`): the frames
+ * shown moved between them, which a gesture waits on, find it free. */
+const MOVE_CARD_SHARE = 0.25;
 /** The least share of the screen's pixels along each axis a map drawn anew as the view moves is drawn at (`quick`,
  * `moveScale`): a sixteenth of the pixels, a sixteenth of the time; and where no picture shown moved covers the map in
  * view at least as sharp as it (a zoom out past the pictures of the area about the view), the map is drawn anew at
@@ -80,6 +89,11 @@ const AROUND_ORDER = (() => {
   const all = RINGS.map((_, i) => i), own = all.filter(i => RINGS[i] > RING_AS_VIEW_MOST);
   return [own[0], ...all.filter(i => RINGS[i] <= RING_AS_VIEW_MOST), ...own.slice(1), RINGS.length];
 })();
+/** On a slow card, one whose whole frame at the screen's pixels takes more than `AROUND_SLOW_MS` (`Pace.fullMs`, a
+ * phone's close in), only the nearest ring with its own detail and the whole map's picture are drawn about the view
+ * (`AROUND_SLOW_ORDER`): the others cost it seconds after every gesture, which the next gesture would wait behind. */
+const AROUND_SLOW_MS = 100;
+const AROUND_SLOW_ORDER = [AROUND_ORDER[0], RINGS.length];
 /** A picture drawn anew after the view moved, or sharp over the softer picture of its view, comes in over what the
  * screen showed in this long, ms (`present`): it does not jump in. */
 const FADE_MS = 220;
@@ -244,6 +258,8 @@ export class MapView {
   private ringScale = RING_AS_VIEW_SCALE;
   private aroundTimer = 0;
   private aroundRun = 0;
+  /** The pictures about the view the run under way draws, in order (`AROUND_ORDER`, or `AROUND_SLOW_ORDER`). */
+  private aroundOrder = AROUND_ORDER;
   /** Of each picture about the view (`RINGS`, then the whole map), what it was drawn for (`aroundKey`), when, ms, and
    * the world's frame it shows (`frames`); the world's frames drawn so far (`setMap`); how many times the player
    * changed the world (`showNow`, a new set of the ground's detail: every picture about the view is stale); and the
@@ -333,9 +349,10 @@ export class MapView {
     this.resize();
     between.paced = () => this.betweenSoon();
     document.addEventListener('visibilitychange', () => this.betweenSoon());
-    const restored = () => { this.stopPictures(); this.timing = false; this.sharpOf = ''; this.last = this.whole = this.fadeFrom = this.fade = null; this.rings = RINGS.map(() => null); this.animated = null; this.beat.clear(); this.land?.tiles.lost(); this.fire?.stop(null); this.live.lost(); detailLost(); this.invalidate(); };
+    const restored = () => { this.stopPictures(); this.timing = false; this.sharpOf = ''; this.last = this.whole = this.fadeFrom = this.fade = null; this.rings = RINGS.map(() => null); this.animated = null; this.beat.clear(); this.land?.tiles.lost(); this.fire?.stop(null); this.live.lost(); detailLost(); LIVE_PROGRAMS.forEach(name => this.gpu?.warm(name)); this.invalidate(); };
     this.ready = Promise.resolve(openGpu(c, restored)).then(g => {
       this.gpu = g;
+      LIVE_PROGRAMS.forEach(name => g?.warm(name));
       // A new set of the ground's detail: the pictures begun with the set before (whose bindings name it) stop, and
       // the map is drawn anew with the new one.
       if (g) sendDetail(g, () => { this.stopPictures(); this.sharpOf = ''; this.aroundGen++; this.fadeNext(); this.invalidate(); });
@@ -583,11 +600,12 @@ export class MapView {
       && ox + p.x * s <= x0 + 1 && ox + (p.x + p.w) * s >= x1 - 1 && oy + p.y * s <= y0 + 1 && oy + (p.y + p.h) * s >= y1 - 1);
   }
 
-  /** Hold back what is sent to the card (the ground's tiles, the layers of its detail) while the view moves (`held`),
-   * so the moved picture's frames find the card free; once it rests they are sent. */
+  /** Hold back what is sent to the card (the ground's tiles, the layers of its detail, the programs made ahead) while
+   * the view moves (`held`), so the moved picture's frames find the card free; once it rests they are sent. */
   private hold(held: boolean): void {
     if (this.land) this.land.tiles.held = held;
     detailHeld(held);
+    this.gpu?.holdWarming(held);
   }
 
   /** Draw the map: on the GPU if it is due, and what lies over it. */
@@ -620,7 +638,7 @@ export class MapView {
       const fast = this.pace.share >= 1 && this.pace.known && this.pace.fullMs <= MOVE_DRAW_SHARE * FRAME_BUDGET_MS;
       // (One drawn on its cadence goes though the card still draws the frames shown moved, which are cheap: so it comes
       // on a card that is never quite free as the view moves; but never before the last one drawn anew is whole.)
-      const due = this.movedDrawn && (now - this.movedDrawAt >= MOVE_REDRAW_MS || (!this.gpu.busy && !this.coversView(pics, xs)));
+      const due = this.movedDrawn && (now - this.movedDrawAt >= this.moveRedrawMs() || (!this.gpu.busy && !this.coversView(pics, xs)));
       if (!this.gpu.busy && fast) { this.stopPictures(); this.fade = this.fadeFrom = null; this.drawGpu(this.gpu, xs, this.drawnDpr(), 'whole'); }
       else if (due) { this.stopPictures(); this.movedDrawAt = now; this.drawGpu(this.gpu, xs, this.drawnDpr(), 'quick'); }
       else this.showMoved(this.gpu, pics);
@@ -673,8 +691,10 @@ export class MapView {
     // (A frame drawn whole is timed on the card, one at a time: `time`.)
     const timer = quick || this.timing ? null : gpu.timer();
     if (timer) this.timing = true;
+    const parts = timer ? new FrameParts(gpu) : null;
     gpu.begin();
     this.layer?.prepare(gpu, ox, oy, s, k, d, this.cv.clientWidth, this.cv.clientHeight, this.fireTime(), waiting);
+    parts?.mark();
     // While a tile of the ground fades in, the map is drawn again at each frame; none fades where the card cannot
     // draw a frame at the screen's pixels in time (it would draw nothing but fades while tiles come).
     if (this.land) this.land.tiles.fades = r >= 1;
@@ -682,7 +702,9 @@ export class MapView {
     if (fading) this.invalidate();
     const p = this.drawMap(gpu, { into: picture, data: motion?.data, copies: motion?.copies }, xs, k, d, [tw, th], waiting);
     p.end();
+    parts?.mark();
     if (this.layer) this.live.cover(gpu, this.layer, picture);
+    parts?.mark();
     this.last = picOf(picture, this.cam, k, this.lookKey(), motion);
     this.present(gpu, this.fadeFrom);
     this.fadeFrom = null;
@@ -1019,6 +1041,9 @@ export class MapView {
     clearTimeout(this.aroundTimer);
     const run = ++this.aroundRun;
     this.aroundFor = key;
+    // (A ring a slow card does not draw is let go: kept, it would show an older world as the view moves.)
+    this.aroundOrder = this.pace.fullMs > AROUND_SLOW_MS ? AROUND_SLOW_ORDER : AROUND_ORDER;
+    RINGS.forEach((_, i) => { if (!this.aroundOrder.includes(i)) this.rings[i] = null; });
     this.aroundTimer = window.setTimeout(() => this.drawAround(run, 0, null, true), AROUND_REST_MS);
   }
 
@@ -1035,7 +1060,7 @@ export class MapView {
     return pic !== null && pic !== undefined && o?.key === this.aroundKey(a) && (o.frame === this.frames || now - o.at <= AROUND_EVERY_MS);
   }
 
-  /** Draw the next tile (`tilesOf`) of the picture of step `step` of `AROUND_ORDER`, of those shown under the last as
+  /** Draw the next tile (`tilesOf`) of the picture of step `step` of `aroundOrder`, of those shown under the last as
    * the view moves (`around`), then go on once the card is free, each into a spare texture of its size (the picture it
    * replaces is shown till it is whole). `tiles` are those of the picture still to draw (null: none drawn yet), `ok`
    * whether all drawn so far had their programs. Nothing where the view moved or a sharp picture is being drawn since
@@ -1043,7 +1068,7 @@ export class MapView {
    * card, and so does the frame; the tiles, woken first, would take the card from it every time, and the view would
    * show nothing new till the last ring was drawn: minutes on a slow card). */
   private drawAround(run: number, step: number, tiles: number[][] | null, ok: boolean): void {
-    const gpu = this.gpu, now = performance.now(), i = AROUND_ORDER[step];
+    const gpu = this.gpu, now = performance.now(), i = this.aroundOrder[step];
     if (run !== this.aroundRun) return;
     if (!gpu || this.sharpening || now - this.movedAt < AROUND_REST_MS || i === undefined) { this.aroundFor = ''; return; }
     if (gpu.busy || this.gpuDue) { gpu.idle().then(() => nextFrame(() => this.drawAround(run, step, tiles, ok))); return; }
@@ -1154,19 +1179,19 @@ export class MapView {
     });
   }
 
-  /** Draw into `target` (of `size` px, `k` px a css px, on a screen of `d` px a css px) the
-   * background, and the live map or the map's squares (a copy at each of `xs`, css px); the live
-   * map only once a program for it is made (`seenFrom`, else it adds the one it waits for to `waiting`). Where the
-   * target has data textures the live map writes its moving water to them, in a pass of its own (a program that writes
-   * one target is never drawn into several). Returns the pass that goes on drawing into the texture. */
+  /** Draw into `target` (of `size` px, `k` px a css px, on a screen of `d` px a css px) the background, and the live
+   * map or the map's squares (a copy at each of `xs`, css px); the live map only once its program is made (else it adds
+   * it to `waiting`), its detail chosen by the metres a pixel of `d` takes (land.ts `leastOf`). Where the target has
+   * data textures the live map writes its moving water to them, in a pass of its own (a program that writes one target
+   * is never drawn into several). Returns the pass that goes on drawing into the texture. */
   private drawMap(gpu: Gpu, target: Target, xs: number[], k: number, d: number, size: number[], waiting: string[]): Pass {
     const { cam: { s, oy }, w, h, look } = this;
     // Copies meet on whole pixels, so no thin line shows between them.
     const edge = (c: number) => Math.round((xs[0] + c * w * s) * k);
     if (this.land) this.land.drawn = d;
-    // The live map's program made for the screen's pixels (gpu.ts `seenFrom`): its detail is chosen by them.
     const mpp = this.cellM / (s * k), seen = this.cellM / (s * d), under = this.layer?.under(gpu, s, d);
-    const program = this.land ? seenFrom(gpu, 'land', seen, waiting) : null;
+    const missing = this.land ? notMade(gpu, ['land']) : [], made = this.land !== null && !missing.length, least = leastOf(seen);
+    waiting.push(...missing);
     // Each copy is drawn over the part of the target it covers, so what a pixel reads of its place (`frameOf`) never
     // runs over more than the target's pixels.
     const frames = xs.map((_, c) => frameOf(edge(c), oy * k, mpp, seen));
@@ -1175,18 +1200,18 @@ export class MapView {
     const { into, clear, clip: part, data } = target;
     if (data) gpu.pass(data, [0, 0, 0, 0], part).end();
     let p = gpu.pass(into, clear, part);
-    this.drawBackdrop(p, xs, k, size, [edge(0), oy * k, edge(xs.length), (oy + h * s) * k], live ? program !== null : this.mapOf !== null);
+    this.drawBackdrop(p, xs, k, size, [edge(0), oy * k, edge(xs.length), (oy + h * s) * k], live ? made : this.mapOf !== null);
     if (live) {
-      if (program) xs.forEach((_, c) => {
+      if (made) xs.forEach((_, c) => {
         const x0 = Math.max(edge(c), 0), x1 = Math.min(edge(c + 1), size[0]), y0 = Math.max(oy * k, 0), y1 = Math.min((oy + h * s) * k, size[1]);
         if (x1 <= x0 || y1 <= y0) return;
         // With the marks of fire on the ground (none in a layer's view, or where no fire is known).
         const fire = this.fire?.groundBinds(gpu, look, frames[c], this.fireTime());
         const rect = [x0, y0, x1 - x0, y1 - y0], binds = { ...lands[c]!, ...under, ...fire };
-        if (!data) { p.draw(program, { rect, binds }, false); return; }
+        if (!data) { p.draw('land', { rect, least, binds }, false); return; }
         p.end();
         const q = gpu.pass([into, ...data], undefined, part);
-        q.draw(program, { rect, binds }, false);
+        q.draw('land', { rect, least, binds }, false);
         q.end();
         p = gpu.pass(into, undefined, part);
         if (target.copies && !target.copies.some(o => o.rect.join() === rect.join())) target.copies.push({ rect, frame: frames[c] });
@@ -1216,6 +1241,12 @@ export class MapView {
   private moveScale(): number {
     const fits = this.pace.known ? Math.sqrt((MOVE_DRAW_SHARE * FRAME_BUDGET_MS) / Math.max(this.pace.fullMs, 1e-9)) : 0;
     return Math.min(Math.max(fits, QUICK_SCALE), 1);
+  }
+
+  /** How often the map is drawn anew as the view moves (`quick`), ms: every `MOVE_REDRAW_MS`, or less often on a card
+   * that would spend more than `MOVE_CARD_SHARE` of the time on it (`moveScale`, `Pace.fullMs`). */
+  private moveRedrawMs(): number {
+    return Math.max(MOVE_REDRAW_MS, (this.pace.fullMs * this.moveScale() ** 2) / MOVE_CARD_SHARE);
   }
 
   /** Take the time of the frame `timer` timed (`drawGpu`, one at a time), drawn at `r` of the screen's pixels along

@@ -337,7 +337,7 @@ fn river_spots(s: Spots, g: Tiled, ch: Channel, q: f32, stone: f32, fall: f32, g
   // Outside its bed, its banks and its line from afar a channel draws nothing more.
   if (g.d > BED_OUT.x * ch.bed + BED_OUT.y + 2.0 * e && g.d > line + 2.0 * e) { return out; }
   var open = 0.0;
-  // (No bed takes `BED_PX` pixels in a program made for draws from this far: rock.wgsl `BED_MOST_M`.)
+  // (No bed takes `BED_PX` pixels in a draw from this far (draw.wgsl `least_e`): rock.wgsl `BED_MOST_M`.)
   if (BED_PX * least_e() < BED_MOST_M) { open = ease(BED_PX * e, 2.0 * BED_PX * e, ch.law) * (1.0 - ease(ch.law, 2.0 * ch.law, line)); }
   let r = reach_at(e, g, ch, line, open, stone, reach_kind(q, fall, stone, ch.law), other);
   let runs = 1.0 - mouth;
