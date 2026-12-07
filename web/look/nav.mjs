@@ -14,10 +14,11 @@ window.__navMake = () => { const c = coverOf(() => live?.kinds?.field ?? null, l
 `;
 /** The page's script end (web/build.mjs), where `P.site` puts its own hooks. */
 const SCRIPT_END = '})();\n</script>';
-/** The bodies the walls are drawn for: a 3 kg, a 60 kg and a 400 kg kind. A kind's length is its mass's by the library's
- * (web/look/kills.mjs: kg = (length / 0.4)^3), it stands 0.6 of its length, a metre of its walk costs c_move = 3 J/(kg m)
- * (docs/numbers.md), and its walking speed is the core's √(0.25 g L). */
-const BODIES = [3, 60, 400].map(kg => { const lengthM = 0.4 * Math.cbrt(kg); return { kg, lengthM, standM: 0.6 * lengthM, perMJ: 3 * kg, walkMs: Math.sqrt(0.25 * 9.81 * lengthM) }; });
+/** The bodies the walls are drawn for: the core's own three kinds (a `SlotLife`'s `standM` and `perMJ`): 2 kg, 49 kg and 280 kg. A kind's length is its
+ * mass's by the library's (web/look/kills.mjs: kg = (length / 0.4)^3), it stands half its length (0.26, 0.73 and 1.31 m), and its walking speed is
+ * the core's √(0.25 g L). */
+const KINDS = [[2, 0.26, 14.7], [49, 0.73, 125], [280, 1.31, 410]];
+const BODIES = KINDS.map(([kg, standM, perMJ]) => { const lengthM = 0.4 * Math.cbrt(kg); return { kg, lengthM, standM, perMJ, walkMs: Math.sqrt(0.25 * 9.81 * lengthM) }; });
 /** The places of the page's world (squares), and the views (m a css pixel) the walls are drawn at. */
 const PLACES = { river: [26.5, 14.6], pond: [19.5, 13.5], mountain: [19.03, 16.34], flood: [26.2, 14.55] };
 const VIEWS = [5, 1, 0.3];
@@ -36,14 +37,17 @@ async function measure(page) {
     const texelM = m.cell_m / side, across = land.samples.across, sampleM = land.sampleM;
     const own = t => Math.floor((t + 0.5) * (texelM / sampleM));
     const named = new Set(), wet = new Set(), t0 = performance.now();
-    let texels = 0, channel = 0, wetTexels = 0, ms = 0, tilesMade = 0;
+    let texels = 0, channel = 0, wetTexels = 0, ms = 0, tilesMade = 0, pondTexels = 0;
+    const levels = tiles.pondLevels, pond = { texels: 0, at: [0, 0], deepest: 0 };
     for (let y = 0; y < m.h; y++) for (let x = 0; x < m.w; x++) {
       let lie = null;
       for (let i = 0; i < 4000 && !(lie = tiles.navTile(x, y)); i++) await new Promise(r => setTimeout(r, 15));
       if (!lie) throw new Error(`no tile ${x} ${y}`);
       tilesMade++;
+      let here = 0, sx = 0, sy = 0, deepest = 0;
       for (let j = 0; j < side; j++) for (let i = 0; i < side; i++) {
-        const o = j * side + i, code = lie.code[o];
+        const o = j * side + i, code = lie.code[o], p = lie.pond[o], depth = p >= 0 ? levels[p] - lie.h[o] : 0;
+        if (depth > 0) { here++; sx += i; sy += j; deepest = Math.max(deepest, depth); }
         texels++;
         if (!code) continue;
         channel++;
@@ -51,6 +55,9 @@ async function measure(page) {
         named.add(k);
         if (nav.depthAt((x * side + i + 0.5) * texelM, (y * side + j + 0.5) * texelM) > 0) { wetTexels++; wet.add(k); }
       }
+      pondTexels += here;
+      // (The biggest pond that is not the sea: under a half of its square, and shallower than 60 m.)
+      if (here > pond.texels && here < side * side / 2 && deepest < 60) Object.assign(pond, { texels: here, at: [(x * side + sx / here + 0.5) * texelM / m.cell_m, (y * side + sy / here + 0.5) * texelM / m.cell_m], deepest });
     }
     ms = performance.now() - t0;
     const rows = [];
@@ -64,7 +71,7 @@ async function measure(page) {
       const c = channelAt(land.laws, q);
       for (const r of rows) if (c.width >= r.least_width_m) { r.samples++; if (named.has(k)) r.named++; if (wet.has(k)) r.wet++; }
     }
-    return { texelM, sampleM, tilesMade, texels, channelTexels: channel, wetTexels, running, rows, tileMs: ms / tilesMade, bytesATile: 12 * side * side };
+    return { texelM, sampleM, tilesMade, texels, channelTexels: channel, wetTexels, running, pondTexels, pond, rows, tileMs: ms / tilesMade, bytesATile: 12 * side * side };
   }, BODIES);
 }
 
@@ -100,8 +107,12 @@ async function timing(page, apart, budgetMs) {
     for (let i = 0; i < 4000 && !tiles.navTile(Math.floor(cx / cell), Math.floor(cy / cell)); i++) await new Promise(r => setTimeout(r, 15));
     for (const b of bodies) {
       const times = { straight: [], search: [], none: [] };
-      for (let n = 0; n < 60; n++) {
-        const a = n * 2.399963, from = [cx + 0.35 * apart * Math.cos(a), cy + 0.35 * apart * Math.sin(a)], to = [cx - 0.35 * apart * Math.cos(a), cy - 0.35 * apart * Math.sin(a)];
+      for (let n = 0, kept = 0; n < 600 && kept < 60; n++) {
+        // (Pairs `apart` m from each other, about the valley's middle, that neither stands in a wall.)
+        const a = n * 2.399963, r = 0.5 * apart, mid = [cx + 0.4 * apart * Math.cos(3 * a), cy + 0.4 * apart * Math.sin(3 * a)];
+        const from = [mid[0] + r * Math.cos(a), mid[1] + r * Math.sin(a)], to = [mid[0] - r * Math.cos(a), mid[1] - r * Math.sin(a)];
+        if (nav.wall(b, from[0], from[1]) || nav.wall(b, to[0], to[1])) continue;
+        kept++;
         let t0 = performance.now(), way = nav.path(b, from, to, budgetMs);
         // (A tile not made yet: asked for, so ask again.)
         for (let tries = 0; way === null && tries < 40; tries++) { await new Promise(r => setTimeout(r, 25)); t0 = performance.now(); way = nav.path(b, from, to, budgetMs); }
@@ -118,7 +129,7 @@ async function timing(page, apart, budgetMs) {
 /** `nav OUT`: the measurements (nav.json) and the pictures of the walls (`walls_<place>_<mpp>_<kg>.png`, with `map_...` the map alone). */
 export async function nav(out) {
   mkdirSync(out, { recursive: true });
-  const world = SCENES.worlds.seed1, at = worlds('seed1', world, dates(world))[world.at];
+  const world = { ...SCENES.worlds.seed1, run: SCENES.worlds.seed1.run.map(v => (v === '52' ? '10' : v)) }, at = worlds('seed1_takers10', world, dates(world))[world.at];
   const dir = P.site('site-nav'), file = join(dir, 'index.html');
   let html = readFileSync(file, 'utf8');
   const i = html.lastIndexOf(SCRIPT_END);
@@ -131,11 +142,12 @@ export async function nav(out) {
     // Warm a far view first (the first picture makes the page's programs).
     await P.look(page, { x: 16, y: 16, mpp: 85 });
     await P.settle(page);
-    if (process.env.NAV_MEASURE !== 'no') { result.measure = await measure(page); say(JSON.stringify(result.measure)); }
-    result.timing = await timing(page, 500, 100);
-    say(JSON.stringify(result.timing));
+    if (process.env.NAV_MEASURE !== 'no') { result.measure = await measure(page); say(JSON.stringify(result.measure)); if (result.measure.pond.texels) PLACES.pond = result.measure.pond.at; }
+    if (process.env.NAV_TIMING !== 'no') { result.timing = await timing(page, 500, 100); say(JSON.stringify(result.timing)); }
+    if (process.env.NAV_PICTURES === 'no') { writeFileSync(join(out, 'timing.json'), JSON.stringify(result, null, 1)); return; }
     const flood = process.env.NAV_FLOOD !== 'no';
     for (const [name, [x, y]] of Object.entries(PLACES)) {
+      if (process.env.NAV_ONLY && process.env.NAV_ONLY !== name) continue;
       if (name === 'flood') { if (!flood) continue; await P.rain(page, RAIN); await page.evaluate(() => window.__navMake()); }
       for (const mpp of VIEWS) {
         await P.look(page, { x, y, mpp });
