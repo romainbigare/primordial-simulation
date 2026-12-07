@@ -45,9 +45,10 @@ const STRIDE_SHARE = 0.9;
 /** The share of a climb's work the body turns into height (the muscle's efficiency in climbing, 0.25: Margaria 1976;
  * Minetti and others 2002). */
 const CLIMB_EFFICIENCY = 0.25;
-/** The steepest slope (rise over run) a hoof or a pad holds on dry ground: its friction on soil and rock, 0.7 (0.6 to
- * 0.9). Steeper ground is a wall, up or down. */
-const HOLD_SLOPE = 0.7;
+/** The slope (rise over run, read over two texels) past which ground is a cliff and a wall, up or down: 1, 45 degrees. A
+ * slope below it is a cost only (`climbRatio`): plant-eaters walk 30 to 40 degrees as a matter of course. One limit for
+ * every body (no source read for a limit by size; from memory, goats and ibex go steeper). */
+const HOLD_SLOPE = 1;
 /** Of the nodes the way's search may open each ms of the budget it is given: the search stops by its count, so a way
  * does not depend on the clock. Measured on the fast profile page (look/nav.mjs). */
 const OPENS_PER_MS = 400;

@@ -76,7 +76,8 @@ async function measure(page) {
 }
 
 /** The walls of `body` over the map as it stands, drawn on a canvas laid over it: red where the body cannot go for liquid, orange where for the
- * slope, blue where it wades (the liquid takes a share of its speed). Returns whether every tile it reads was made. */
+ * slope, blue where it wades (the liquid takes a share of its speed), pale yellow where a climb takes it under half its speed. Returns the
+ * points counted of each (`n` all, `steep` and `liquid` walls, `wade`, `costly`). */
 async function walls(page, mpp, body) {
   return page.evaluate(async ({ mpp, body }) => {
     const e = window.__ew, m = e.map, cv = document.getElementById('cv'), nav = window.__nav, cell = e.world.meta.cell_m, tiles = e.land.tiles;
@@ -88,14 +89,16 @@ async function walls(page, mpp, body) {
     let o = document.getElementById('walls');
     if (!o) { o = document.createElement('canvas'); o.id = 'walls'; Object.assign(o.style, { position: 'absolute', left: '0', top: '0', pointerEvents: 'none' }); document.getElementById('map').appendChild(o); }
     o.width = w; o.height = h;
-    const g = o.getContext('2d'), soft = { ...body, standM: 1e9, kg: 1e9 }, step = 2;
+    const g = o.getContext('2d'), soft = { ...body, standM: 1e9, kg: 1e9 }, step = 2, count = { n: 0, steep: 0, liquid: 0, wade: 0, costly: 0 };
     for (let py = 0; py < h; py += step) for (let px = 0; px < w; px += step) {
       const [x, y] = at(px + step / 2, py + step / 2);
       const steep = nav.wall(soft, x, y), wall = nav.wall(body, x, y);
-      const colour = steep ? 'rgba(255,140,0,0.55)' : wall ? 'rgba(230,0,0,0.55)' : nav.depthAt(x, y) > 0.02 * body.standM && nav.speedShare(body, x, y) < 0.97 ? 'rgba(0,90,255,0.45)' : null;
+      const wades = nav.depthAt(x, y) > 0.02 * body.standM && nav.speedShare(body, x, y) < 0.97, costly = !wall && !wades && nav.speedShare(body, x, y) < 0.5;
+      const colour = steep ? 'rgba(255,140,0,0.55)' : wall ? 'rgba(230,0,0,0.55)' : wades ? 'rgba(0,90,255,0.45)' : costly ? 'rgba(255,230,0,0.3)' : null;
+      count.n++; count.steep += +steep; count.liquid += +(wall && !steep); count.wade += +(!wall && wades); count.costly += +costly;
       if (colour) { g.fillStyle = colour; g.fillRect(px, py, step, step); }
     }
-    return true;
+    return count;
   }, { mpp, body });
 }
 
@@ -126,19 +129,25 @@ async function timing(page, apart, budgetMs) {
   }, { bodies: BODIES, apart, budgetMs, at: PLACES.river });
 }
 
+/** The page of the nav build on the owner's world (the page's own: seed 1, 32, band 20,65, takers in year 10), with the walk's reader made
+ * (`window.__nav`): `{ page, close }`. */
+export async function openNav() {
+  const world = { ...SCENES.worlds.seed1, run: SCENES.worlds.seed1.run.map(v => (v === '52' ? '10' : v)) }, at = worlds('seed1_takers10', world, dates(world))[world.at];
+  const dir = P.site('site-nav'), file = join(dir, 'index.html');
+  const html = readFileSync(file, 'utf8'), i = html.lastIndexOf(SCRIPT_END);
+  writeFileSync(file, html.slice(0, i) + HOOKS + html.slice(i));
+  const { server, url } = await P.serve(), browser = await P.launch();
+  const page = await P.open(browser, url, 'site-nav', at, { px: 400 });
+  await page.evaluate(() => window.__navMake());
+  return { page, close: async () => { await browser.close(); server.close(); } };
+}
+
 /** `nav OUT`: the measurements (nav.json) and the pictures of the walls (`walls_<place>_<mpp>_<kg>.png`, with `map_...` the map alone). */
 export async function nav(out) {
   mkdirSync(out, { recursive: true });
-  const world = { ...SCENES.worlds.seed1, run: SCENES.worlds.seed1.run.map(v => (v === '52' ? '10' : v)) }, at = worlds('seed1_takers10', world, dates(world))[world.at];
-  const dir = P.site('site-nav'), file = join(dir, 'index.html');
-  let html = readFileSync(file, 'utf8');
-  const i = html.lastIndexOf(SCRIPT_END);
-  writeFileSync(file, html.slice(0, i) + HOOKS + html.slice(i));
-  const { server, url } = await P.serve(), browser = await P.launch();
+  const { page, close } = await openNav();
   try {
-    const page = await P.open(browser, url, 'site-nav', at, { px: 400 });
-    await page.evaluate(() => window.__navMake());
-    const result = { bodies: BODIES };
+    const result = { bodies: BODIES }, shares = {};
     // Warm a far view first (the first picture makes the page's programs).
     await P.look(page, { x: 16, y: 16, mpp: 85 });
     await P.settle(page);
@@ -147,7 +156,7 @@ export async function nav(out) {
     if (process.env.NAV_PICTURES === 'no') { writeFileSync(join(out, 'timing.json'), JSON.stringify(result, null, 1)); return; }
     const flood = process.env.NAV_FLOOD !== 'no';
     for (const [name, [x, y]] of Object.entries(PLACES)) {
-      if (process.env.NAV_ONLY && process.env.NAV_ONLY !== name) continue;
+      if (process.env.NAV_ONLY && !process.env.NAV_ONLY.split(',').includes(name)) continue;
       if (name === 'flood') { if (!flood) continue; await P.rain(page, RAIN); await page.evaluate(() => window.__navMake()); }
       for (const mpp of VIEWS) {
         await P.look(page, { x, y, mpp });
@@ -155,16 +164,17 @@ export async function nav(out) {
         await page.evaluate(() => { const o = document.getElementById('walls'); if (o) o.remove(); });
         await P.shot(page, join(out, `map_${name}_${mpp}.png`), { away: true });
         for (const b of BODIES) {
-          await walls(page, mpp, b);
+          shares[`${name}_${mpp}_${b.kg}`] = await walls(page, mpp, b);
           await P.shot(page, join(out, `walls_${name}_${mpp}_${b.kg}.png`), { away: true });
           await page.evaluate(() => document.getElementById('walls').remove());
         }
         say(`${name} ${mpp}`);
+        writeFileSync(join(out, 'shares.json'), JSON.stringify(shares, null, 1));
       }
     }
     writeFileSync(join(out, 'nav.json'), JSON.stringify(result, null, 1));
     if (page.errors.length) say('page errors:', page.errors.slice(0, 5));
-  } finally { await browser.close(); server.close(); }
+  } finally { await close(); }
 }
 
 if (process.argv[1].endsWith('nav.mjs')) await nav(process.argv[2]);

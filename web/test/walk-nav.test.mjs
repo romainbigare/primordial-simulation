@@ -10,9 +10,10 @@ const { WalkNav } = new Function('NAV_DEPTH_STEPS', 'unhalf', 'half', `${code}\n
 const SIDE = 256, CELL = 2000, TEXEL = CELL / SIDE, SAMPLE = 125, ACROSS = CELL / SAMPLE, STEP_MOST = 21;
 const LAWS = { channel_width: 7.2, channel_width_exp: 0.5, channel_depth: 0.3, channel_depth_exp: 0.4, flood: 5, station: 0.26 };
 /** One square of level ground with a river along x = 1000 m from the top to row `until` of texels, carrying `q` m³/s. */
-function world(q, until = SIDE) {
+function world(q, until = SIDE, rise = 0) {
   const n = SIDE * SIDE, lie = { x: 0, y: 0, texel: TEXEL, h: new Float32Array(n), sd: new Float32Array(n).fill(6e4), code: new Uint16Array(n), pond: new Int16Array(n).fill(-1) };
   const own = t => Math.floor((t + 0.5) * (TEXEL / SAMPLE));
+  for (let j = 0; j < SIDE; j++) for (let i = 0; i < SIDE; i++) lie.h[j * SIDE + i] = rise * (i + 0.5) * TEXEL;
   for (let j = 0; j < until; j++) for (let i = 0; i < SIDE; i++) {
     const o = j * SIDE + i;
     lie.sd[o] = (i + 0.5) * TEXEL - 1000;
@@ -54,4 +55,12 @@ test('a way never crosses a wall, and goes round where a wall ends', () => {
   }
   assert.deepEqual(nav.path(deer, from, to, 50), [from, to]);
   assert.equal(world(5).path(hare, from, to, 200), null, 'no way across a river that runs the square through');
+});
+
+test('a steep slope is a cost, and only a cliff is a wall', () => {
+  const steady = world(0, 0, 0.6), cliff = world(0, 0, 1.4);
+  assert.equal(steady.wall(deer, 1000, 1000), false);
+  assert.ok(steady.speedShare(deer, 1000, 1000) < 0.5, 'a climb of 0.6 takes the deer under half its speed');
+  assert.ok(steady.speedShare(deer, 1000, 1000) > steady.speedShare({ ...deer, kg: 400 }, 1000, 1000), 'and a heavier body more');
+  assert.equal(cliff.wall(deer, 1000, 1000), true);
 });
