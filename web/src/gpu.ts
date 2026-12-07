@@ -8,75 +8,12 @@ import { openWebGl2 } from './gpu-webgl2';
 /** Where WebGL2 finds a binding of a program: a uniform block's binding, or a sampler's texture and sampler bindings
  * (null: the texture is read whole texels at a time, with no sampler). */
 type Bind = { uniform: [number, number] } | { texture: [number, number]; sampler: [number, number] | null };
-/** A program as web/shade writes it: its GLSL stages, the GLSL names of its bindings, the least metres a
- * pixel takes for which it is made once more (as its declaration of `LEAST_E` writes them), and the targets it draws
- * into at once (a pass of as many, `Gpu.pass`). */
-export interface Program { vertex: string; fragment: string; binds: Record<string, Bind>; least: string[]; targets: number }
+/** A program as web/shade writes it: its GLSL stages, the GLSL names of its bindings, and the targets it draws into at
+ * once (a pass of as many, `Gpu.pass`). */
+export interface Program { vertex: string; fragment: string; binds: Record<string, Bind>; targets: number }
+/** The page's programs (web/shaders/<name>.wgsl), by name. */
 declare const SHADERS: Record<string, Program>;
-/** The declaration of `LEAST_E` in a program made for no least size of a pixel (its GLSL; web/shaders/lib/draw.wgsl), and
- * its value. */
-const LEAST_DECLARED = /(LEAST_E = )0\.0;/;
-let all: Record<string, Program> | null = null;
-/** The page's programs (web/shaders/<name>.wgsl), and each one made for draws whose pixels take at least `m` metres,
- * named `<name>:<m>`: the same text with `LEAST_E` set to `m` (web/shade checks that this is what it makes). */
-export function programs(): Record<string, Program> {
-  if (all) return all;
-  const out: Record<string, Program> = { ...SHADERS };
-  for (const [name, p] of Object.entries(SHADERS)) {
-    for (const m of p.least) {
-      const set = (text: string) => text.replace(LEAST_DECLARED, `$1${m};`);
-      out[`${name}:${m}`] = { ...p, vertex: set(p.vertex), fragment: set(p.fragment), least: [] };
-    }
-  }
-  return (all = out);
-}
-
-/** The share of the metres a pixel takes that a program made for draws seen from at least so many metres (web/shade)
- * is chosen within, so that every pixel of the draw takes at least that many (they differ by a pixel's rounding). */
-const LEAST_SPARE = 0.99;
-/** Of program `name`, those that may draw where a pixel of the draw takes `e` metres, the best first: those made for
- * draws whose pixels take at least no more than `e` metres (`programs`), the most first, and `name` itself last. Each
- * draws the same picture there (draw.wgsl `LEAST_E`: what one leaves out cannot show at `e`); the first does least. */
-function madeFor(name: string, e: number): string[] {
-  const fit = sizedOf(name).filter(([, m]) => m <= e * LEAST_SPARE).map(([key]) => key);
-  return [...fit, name];
-}
-/** Of each program, those made for a least size of a pixel (`programs`) with that size, m, the most first: found once
- * (the programs never change). */
-const sized = new Map<string, [string, number][]>();
-function sizedOf(name: string): [string, number][] {
-  let out = sized.get(name);
-  if (!out) {
-    out = Object.keys(programs()).map(key => [key, ...key.split(':')]).filter(([, base, m]) => base === name && m !== undefined)
-      .map(([key, , m]): [string, number] => [key, +m]).sort((x, y) => y[1] - x[1]);
-    sized.set(name, out);
-  }
-  return out;
-}
-
-/** Of program `name`, the one a draw where a pixel takes `e` metres draws with: the best of those that may (`madeFor`)
- * that is made, so a draw never waits for a program while one that draws the same picture is made; the best is made
- * in its turn (`Gpu.warm`). With none made, the best is made before all others and the draw is drawn again once it is
- * (`waiting`), meanwhile by the one made for the nearest size of a pixel (none when none is made), and the page does
- * not stop while it is made. */
-export function seenFrom(gpu: Gpu, name: string, e: number, waiting: string[]): string | null {
-  const may = madeFor(name, e), made = may.find(key => gpu.ready(key));
-  gpu.warm(may[0], made === undefined);
-  // The ones a zoom in and a zoom out need next are made after all others asked, so a zoom finds them made.
-  gpu.warm(madeFor(name, e / ZOOM_AHEAD)[0]);
-  gpu.warm(madeFor(name, e * ZOOM_AHEAD)[0]);
-  if (made !== undefined) return made;
-  waiting.push(may[0]);
-  // Till one is made, the one made for the nearest size of a pixel draws (a little more or less detail for a moment),
-  // so a zoom past a size never takes away what was drawn.
-  const size = (key: string) => Math.abs(Math.log(Math.max(+(key.split(':')[1] ?? 0), EVERY_SIZE_M) / e));
-  return madeFor(name, Infinity).filter(key => gpu.ready(key)).sort((x, y) => size(x) - size(y))[0] ?? null;
-}
-/** The programs made ahead are those for pixels this many times finer and coarser than the view's (`seenFrom`). */
-const ZOOM_AHEAD = 3;
-/** Where programs are sorted by the sizes of a pixel they are made for (`seenFrom`), the one made
- * for every size counts as made for this many metres. */
-const EVERY_SIZE_M = 0.25;
+export function programs(): Record<string, Program> { return SHADERS; }
 
 /** Of `programs`, those not made (`Gpu.ready`), each asked to be made before all others (`Gpu.warm`). */
 export function notMade(gpu: Gpu, programs: string[]): string[] {
@@ -87,7 +24,7 @@ export function notMade(gpu: Gpu, programs: string[]): string[] {
 
 /** The programs made in the background (`Gpu.warm`): one at a time, in the order asked, each by `make` (done when its
  * promise is), none that is made already (`made`), each begun only once the task that asked for it is over (the frame
- * that went without it is sent first). */
+ * that went without it is sent first), and none begun while held (`hold`). */
 export class Warming {
   private queue: string[] = [];
   private making: string | null = null;
@@ -95,6 +32,7 @@ export class Warming {
   private begun = 0;
   private last: [string, number] | null = null;
   private soon = 0;
+  private held = false;
   constructor(private make: (key: string) => Promise<void>, private made: (key: string) => boolean) {}
   /** Make `key` after those asked before it, or before all (`first`). */
   ask(key: string, first = false): void {
@@ -105,6 +43,13 @@ export class Warming {
     if (first) this.queue.unshift(key); else this.queue.push(key);
     this.next();
   }
+  /** Begin no program while `held` (the view moves): on a card that draws no frame while it makes a program (WebKit
+   * makes them in the one queue of its GPU process), a program begun mid-gesture stops the screen for seconds. */
+  hold(held: boolean): void {
+    if (held === this.held) return;
+    this.held = held;
+    if (!held) this.next();
+  }
   /** Forget all asked (a lost context). */
   clear(): void { this.queue = []; }
   /** The program being made (for how long) and how many wait, and the last made (in how long), as text. */
@@ -114,9 +59,10 @@ export class Warming {
     return `${now}, ${this.queue.length} waiting${this.last ? `; the last, ${this.last[0]}, in ${s(this.last[1])}` : ''}`;
   }
   private next(): void {
-    if (this.making !== null || this.soon) return;
+    if (this.making !== null || this.soon || this.held) return;
     this.soon = window.setTimeout(() => {
       this.soon = 0;
+      if (this.held) return;
       let key = this.queue.shift();
       while (key !== undefined && this.made(key)) key = this.queue.shift();
       if (key === undefined) return;
@@ -158,10 +104,10 @@ export type Sampler = 'smooth' | 'mip' | 'tile';
 export interface Texture { readonly w: number; readonly h: number; readonly layers: number; readonly mips: number; readonly format: Format }
 
 /** One draw: its rectangle of the target (x, y, w, h px), what of the source it shows (u0, v0, u1, v1), how strongly
- * it covers what is under it, and its other bindings by number: uniforms (a buffer laid out as the WGSL struct),
- * textures and samplers. A program with a vertex stage of its own (web/shade) draws `instances` quads, each as its
- * vertex stage places it, in place of the rectangle. */
-export interface Draw { rect: number[]; src?: number[]; alpha?: number; instances?: number; binds: Record<number, ArrayBuffer | Texture | Sampler> }
+ * it covers what is under it, the least metres a pixel of it takes (draw.wgsl `least_e`; none: 0), and its other
+ * bindings by number: uniforms (a buffer laid out as the WGSL struct), textures and samplers. A program with a vertex
+ * stage of its own (web/shade) draws `instances` quads, each as its vertex stage places it, in place of the rectangle. */
+export interface Draw { rect: number[]; src?: number[]; alpha?: number; least?: number; instances?: number; binds: Record<number, ArrayBuffer | Texture | Sampler> }
 
 /** Draws into one target, in order. */
 export interface Pass {
@@ -192,6 +138,8 @@ export interface Gpu {
   /** Make program `name` in the background, one program at a time in the order asked (`first`: before all others), so
    * its first draw need not wait for it. */
   warm(name: string, first?: boolean): void;
+  /** Begin making no program in the background while `held` (`Warming.hold`). */
+  holdWarming(held: boolean): void;
   /** Whether program `name` is made (a draw with one that is not waits until it is). */
   ready(name: string): boolean;
   /** Send what was drawn to the GPU. */
@@ -213,9 +161,9 @@ export interface Back extends Gpu {
   about(): string;
 }
 
-/** The draw header every program reads at binding 0 (web/shaders/lib/draw.wgsl `Draw`): the target's size, px, and the sign of its rows, with the draw's alpha, rectangle and source. */
+/** The draw header every program reads at binding 0 (web/shaders/lib/draw.wgsl `Draw`): the target's size, px, and the sign of its rows, with the draw's alpha, rectangle, source and least metres a pixel. */
 export function drawHeader(size: [number, number], flip: number, d: Draw): Float32Array {
-  return new Float32Array([size[0], size[1], flip, d.alpha ?? 1, ...d.rect, ...(d.src ?? [0, 0, 1, 1])]);
+  return new Float32Array([size[0], size[1], flip, d.alpha ?? 1, ...d.rect, ...(d.src ?? [0, 0, 1, 1]), d.least ?? 0, 0, 0, 0]);
 }
 
 /** A uniform buffer laid out as a WGSL struct whose members are all four-wide (vec4f, vec4i and arrays of them), so
@@ -334,6 +282,7 @@ export class HeldGpu implements Gpu {
     };
   }
   warm(name: string, first?: boolean): void { this.back.warm(name, first); }
+  holdWarming(held: boolean): void { this.back.holdWarming(held); }
   ready(name: string): boolean { return this.back.ready(name); }
   done(): Promise<void> { return this.back.done(); }
   timer(): { end(): Promise<number | null> } { return this.back.timer(); }

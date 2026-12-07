@@ -10,6 +10,8 @@ struct Draw {
   rect: vec4f,
   // What the rectangle shows of its source, in the source's uv: from (x, y) at its top-left corner to (z, w).
   src: vec4f,
+  // x: the least metres a pixel takes in the draw (`least_e`; 0 where the draw does not say).
+  least: vec4f,
 }
 @group(0) @binding(0) var<uniform> draw: Draw;
 
@@ -48,12 +50,10 @@ fn ease(a: f32, b: f32, x: f32) -> f32 {
   return t * t * (3.0 - 2.0 * t);
 }
 
-// Every program starts with `const LEAST_E`, the least metres a pixel takes in its draws (web/shade): 0, or for a
-// program made once more for draws seen from farther, the metres it is made for (land.wgsl). Detail that cannot show
-// at that size of a pixel is compiled out of it: the picture is the same, and the GPU runs and holds less code. It is
-// read through `least_e`, so the translation to GLSL keeps it by name and the programs made for each size differ in
-// that line alone (web/shade, web/src/gpu.ts `programs`).
-fn least_e() -> f32 { return LEAST_E; }
+// The least metres a pixel takes in the draw, as the draw header says (0: not said; the live map's draws say it,
+// web/src/land.ts `leastOf`). Detail that cannot show at that size of a pixel is skipped by a branch every pixel of
+// the draw takes alike: the picture is the same, and the GPU runs less code.
+fn least_e() -> f32 { return draw.least.x; }
 
 // Whether detail `size` m across shows at no pixel of the draws of this program (`shows_at` is 0 from 0.75 of its size
 // a pixel on).

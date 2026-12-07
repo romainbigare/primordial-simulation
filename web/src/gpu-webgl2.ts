@@ -30,6 +30,9 @@ class WebGl2 implements Back {
   /** Programs sent to compile and link and not yet looked at (`build`, `finish`): each with when it was sent and the ms
    * of the page's thread its sending took. */
   private built = new Map<string, Built>();
+  /** How many programs were sent to compile and how many set up (`build`, `finish`): a timing during which either
+   * changed, or a program was being made, is not used (`timer`). */
+  private builds = 0;
   private parallel: Parallel | null;
   /** The card's timer (none: the browser has none), and whether a timing is under way (one at a time). */
   private timerExt: Timer | null;
@@ -174,13 +177,11 @@ class WebGl2 implements Back {
 
   warm(name: string, first = false): void { this.warming.ask(name, first); }
 
-  ready(name: string): boolean {
-    if (this.linked.has(name)) return true;
-    const b = this.built.get(name);
-    if (!b || !this.parallel || !this.gl.getProgramParameter(b.prog, this.parallel.COMPLETION_STATUS_KHR)) return false;
-    this.finish(name, b, 'ahead');
-    return true;
-  }
+  holdWarming(held: boolean): void { this.warming.hold(held); }
+
+  /** (Only what is set up: whether one sent is done is asked by `makeAhead` alone, as each such question waits on WebKit
+   * for the program to be made.) */
+  ready(name: string): boolean { return this.linked.has(name); }
 
   submit(): void { this.gl.flush(); }
 
@@ -203,10 +204,14 @@ class WebGl2 implements Back {
     });
   }
 
+  /** (A timing during which a program was sent, set up or being made is null: where the card makes programs in the
+   * queue it draws from, as WebKit does, the time would be the program's, and without the card's timer the time till
+   * `done` holds it.) */
   timer(): { end(): Promise<number | null> } {
-    const gl = this.gl, ext = this.timerExt;
+    const gl = this.gl, ext = this.timerExt, builds = this.builds;
+    const clean = (ms: number | null) => (builds === this.builds && !this.built.size ? ms : null);
     if (!ext || this.timing || gl.isContextLost()) {
-      return { end: () => { const t0 = performance.now(); return this.done().then(() => performance.now() - t0); } };
+      return { end: () => { const t0 = performance.now(); return this.done().then(() => clean(performance.now() - t0)); } };
     }
     const q = gl.createQuery();
     gl.beginQuery(ext.TIME_ELAPSED_EXT, q);
@@ -222,7 +227,7 @@ class WebGl2 implements Back {
             if (!gl.getQueryParameter(q, gl.QUERY_RESULT_AVAILABLE)) { setTimeout(poll, FENCE_POLL_MS); return; }
             const ns = gl.getQueryParameter(q, gl.QUERY_RESULT) as number, disturbed = gl.getParameter(ext.GPU_DISJOINT_EXT) as boolean;
             gl.deleteQuery(q);
-            resolve(disturbed ? null : ns / NS_A_MS);
+            resolve(disturbed ? null : clean(ns / NS_A_MS));
           };
           poll();
         });
@@ -273,6 +278,7 @@ class WebGl2 implements Back {
     }
     gl.linkProgram(prog);
     const b = { prog, at, pageMs: performance.now() - at };
+    this.builds++;
     spend('programs', b.pageMs);
     this.built.set(name, b);
     return b;
@@ -302,21 +308,22 @@ class WebGl2 implements Back {
     }
     const l = { prog, units };
     this.linked.set(name, l);
+    this.builds++;
     const now = performance.now();
     spend('programs', now - t0);
     trace('program', { name, how, made_ms: Math.round(now - b.at), page_ms: Math.round(b.pageMs + now - t0) });
     return l;
   }
 
-  /** Make program `name` ahead (`warm`): sent to compile and link, then looked at once the browser says it is done
-   * (`KHR_parallel_shader_compile`); where it cannot say, looked at when the page is idle (which waits for it then). */
+  /** Make program `name` ahead (`warm`): sent to compile and link, then set up once the browser says it is done
+   * (`KHR_parallel_shader_compile`); where it cannot say, set up when the page is idle (which waits for it then). */
   private makeAhead(name: string): Promise<void> {
-    const b = this.build(name);
+    const b = this.build(name), gl = this.gl, parallel = this.parallel;
     return new Promise(done => {
       const look = () => {
-        if (this.gl.isContextLost() || this.built.get(name) !== b) return done();
-        if (this.parallel && !this.ready(name)) { setTimeout(look, WARM_POLL_MS); return; }
-        if (!this.parallel) this.finish(name, b, 'ahead');
+        if (gl.isContextLost() || this.built.get(name) !== b) return done();
+        if (parallel && !gl.getProgramParameter(b.prog, parallel.COMPLETION_STATUS_KHR)) { setTimeout(look, WARM_POLL_MS); return; }
+        this.finish(name, b, 'ahead');
         done();
       };
       if (this.parallel) look(); else idle(look);
@@ -354,8 +361,9 @@ function uniformSlots(): Map<number, number> {
   return new Map([...numbers].sort((a, b) => a - b).map((n, slot) => [n, slot]));
 }
 
-/** How often a program made ahead is looked at for whether it is done, ms. */
-const WARM_POLL_MS = 16;
+/** How often a program made ahead is asked whether it is done, ms: seldom, as each question is a round trip to the
+ * browser's GPU process that holds the page's thread (on WebKit it waits for all sent before it, the program too). */
+const WARM_POLL_MS = 200;
 /** The longest wait for the page to be idle before a program is made anyway, ms: a page that draws while the world
  * plays may never be idle, and the views that need the program would wait for it for ever. */
 const IDLE_MOST_MS = 1000;

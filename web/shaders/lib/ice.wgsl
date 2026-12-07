@@ -67,7 +67,7 @@ fn ice_cover(share: f32, depth: f32, at: vec2f, e: f32) -> f32 {
     if (past - rest >= ICE_BAND) { return 0.0; }
     if (past + rest <= -ICE_BAND) { return 1.0; }
     // An octave under `ICE_OCTAVE_PX` pixels only frets the edge's last pixels: its noise is not read (and in a draw
-    // of pixels that large, not compiled: draw.wgsl `LEAST_E`).
+    // of pixels that large, skipped: draw.wgsl `least_e`).
     if (size < ICE_OCTAVE_PX * max(e, least_e())) { break; }
     n += weight * shows_at(size, e) * noise_turned(at / size + f32(o) * 3.7, 90 + o);
     rest -= k * weight;
@@ -175,7 +175,7 @@ fn ice_on(water: vec3f, cover: f32, depth: f32, at: vec2f, e: f32) -> vec3f {
   ice = mix(ICE_NEW, ice, ease(0.0, ICE_TIDE_M, depth));
   let near = ease(FLOE_PX.x * e, FLOE_PX.y * e, FLOE_M);
   var on = cover;
-  // Floes show from `FLOE_PX` pixels a floe (in a draw of larger pixels they are not compiled: draw.wgsl `LEAST_E`),
+  // Floes show from `FLOE_PX` pixels a floe (in a draw of larger pixels they are skipped: draw.wgsl `least_e`),
   // and not in the closed pack; each lattice is read only where it shows.
   if (near > 0.0 && cover < PACK_WHOLE.y && FLOE_PX.x * least_e() < FLOE_M) {
     let wide = ease(-0.2, 0.2, noise_turned(at / FLOE_REGION_M, 101));

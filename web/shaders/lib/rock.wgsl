@@ -394,9 +394,8 @@ fn banks_of(q: f32) -> f32 { return 0.5 * land.channel.x * pow(land.reach.y * q,
 // `BED_NEAR` of the bed's half widths the width is the law's: nothing drawn there tells the two apart, and no noise is
 // read.)
 const BED_VARY = 0.22; const BED_VARY_M = vec2f(32.0, 8.0); const BED_NEAR = 4.0;
-// Where a program is made for draws seen from afar (draw.wgsl `LEAST_E`), a bed's half width is taken as no more than
-// this, m (the bed of a river of some 300 m³/s): what of a bed that wide cannot show at the program's pixels is
-// compiled out of it.
+// In a draw seen from afar (draw.wgsl `least_e`), a bed's half width is taken as no more than this, m (the bed of a
+// river of some 300 m³/s): what of a bed that wide cannot show at the draw's pixels is skipped.
 const BED_MOST_M = 60.0;
 // A bend shows from where the line has swung `BEND_OFF.x` of the bed's half width from its line without bends
 // (`Tiled.lean`), and is full from `BEND_OFF.y`: at its apex. There the water is a pool against the outer bank,
