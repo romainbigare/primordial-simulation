@@ -9,6 +9,8 @@
 // stepped over; ground steeper than a hoof holds is a wall, and a climb costs the work of lifting the body.
 import type { Body, Nav, V2 } from './walk-types';
 import { NAV_DEPTH_STEPS, type NavLie } from './ground';
+import { canopyAt, FIELD } from './paint';
+import type { CoverField } from './canopy';
 import { channelAt, THREAD_DEEP, type Laws, type Land } from './land';
 
 /** What the walk reads of the page (`navOf` builds it): the map, the terrain's samples, the channel law, the walk's tiles
@@ -357,4 +359,19 @@ export function navOf(land: Land, canopy: (x: number, y: number) => number, unde
     tile: (x, y) => t.navTile(x, y), pondLevels: () => t.pondLevels, flowAt: k => land.flowAt(k), floodAt: k => land.floodAt(k), canopy, undergrowth,
     stamp: () => t.navVersion + land.flowVersion,
   });
+}
+
+/** The trees' canopy and the undergrowth over a point, as shares of the ground closed (0..1), read from the cover's field
+ * `field()` (null: none) of squares `cellM` m wide: the canopy blended as the GPU blends it (paint.ts `canopyAt`), the
+ * undergrowth the sward's closed share of the square (paint.ts `lowOf`). */
+export function coverOf(field: () => CoverField | null, cellM: number): { canopy: (x: number, y: number) => number; undergrowth: (x: number, y: number) => number } {
+  return {
+    canopy: (x, y) => { const f = field(); return f ? canopyAt(f.data, f.w, f.h, x / cellM, y / cellM)[0] : 0; },
+    undergrowth: (x, y) => {
+      const f = field();
+      if (!f) return 0;
+      const n = f.w * f.h, i = Math.min(Math.floor(y / cellM), f.h - 1) * f.w + Math.min(Math.floor(x / cellM), f.w - 1);
+      return Math.min(f.data[4 * (FIELD.sward * n + i) + 3], 1);
+    },
+  };
 }
