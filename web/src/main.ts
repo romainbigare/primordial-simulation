@@ -125,7 +125,7 @@ let thingsKey = '';
 const fire = new Fire();
 map.fire = fire;
 trailBook.changed = () => map.forgetAround();
-trailBook.more = () => map.redraw();
+trailBook.more = () => map.invalidate();
 // (While a burn of god mode plays the plants stand as they were till its front has passed: they are let go once it
 // played out, `repaint`; the pictures about the view show it as it was.)
 fire.played = begun => { if (!begun) repaint(); map.forgetAround(); };
