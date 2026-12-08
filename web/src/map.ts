@@ -878,7 +878,7 @@ export class MapView {
   settled(): boolean {
     const tiles = this.land?.tiles;
     if (tiles && (tiles.toCome() > 0 || tiles.fading(performance.now()))) return false;
-    return !detailComing() && !this.gpuDue && !this.raf && !this.timing && !this.resting && !this.sharpening && !this.liveWaiting;
+    return !detailComing() && !this.gpuDue && !this.raf && !this.timing && !this.resting && !this.sharpening && !this.liveWaiting && !this.live.unread();
   }
 
   /** Whether a picture was drawn whole with every program it draws with (none still being made). */

@@ -15,7 +15,7 @@ const month = (box, lost) => {
   after.kills = [{ cell: 0, preyGroup: 0, eaterGroup: 1, members: lost }];
   return walk.timetableFor(new Uint8Array(9), before, after, W, 8, 0, CELL_M, walk.OPEN_NAV, 0);
 };
-const groupsOf = (table, box) => { const out = []; for (let sy = box[1]; sy < box[3]; sy++) for (let sx = box[0]; sx < box[2]; sx++) out.push(...table.groupsIn(sx, sy, 0)); return out; };
+const groupsOf = (table, box) => { const out = []; for (let sy = box[1]; sy < box[3]; sy++) for (let sx = box[0]; sx < box[2]; sx++) out.push(...table.groupsIn(sx, sy, true)); return out; };
 /** The hunters and the prey of the first kill of a month whose hunters start `near`[0] to `near`[1] m from its prey: the scene made from them at real time `start`. */
 const distance = (a, b) => Math.hypot(a.p0[0] - b.p0[0], a.p0[1] - b.p0[1]);
 const SPOTS = Array.from({ length: 16 }, (_, i) => i + 1).flatMap(lost => Array.from({ length: 30 }, (_, i) => [i % 6, Math.floor(i / 6), lost]));
@@ -26,10 +26,10 @@ const scene = (start, near = [20, 400]) => {
       const preyG = groups.find(q => q.square === k.sy * W + k.sx && q.slot === 0 && k.preyRank >= q.ranks[0] && k.preyRank < q.ranks[1]);
       const hunterG = groups.find(q => q.square === preyG?.square && q.slot === 1), apart = hunterG && distance(hunterG.baseKeyOf(0, start), preyG.baseKeyOf(k.preyRank, start));
       if (!(apart > near[0] && apart < near[1])) continue;
-      const party = (g, rank, sprintMs) => ({ group: g, rank, sprintMs }), size = hunterG.census.was;
+      const party = (g, rank, sprintMs) => ({ group: g, rank, sprintMs }), size = hunterG.census.shown;
       return { preyG, hunterG, plan: walk.planChase({ nav: walk.OPEN_NAV, from: start, start, hunter: party(hunterG, 0, HUNTER_RUN),
         pack: Array.from({ length: size - 1 }, (_, i) => party(hunterG, i + 1, HUNTER_RUN)), prey: party(preyG, k.preyRank, PREY_RUN),
-        herd: Array.from({ length: preyG.census.is }, (_, i) => i).filter(r => r !== k.preyRank).slice(0, 4).map(r => party(preyG, r, PREY_RUN)) }) };
+        herd: Array.from({ length: preyG.census.shown }, (_, i) => i).filter(r => r !== k.preyRank).slice(0, 4).map(r => party(preyG, r, PREY_RUN)) }) };
     }
   }
   throw new Error('no kill with hunters at that distance from its prey');
@@ -79,7 +79,8 @@ test('a stalk is a minute or two at most: a kill whose hunters are farther is no
 });
 
 test('a scene is a function of the real time alone', () => {
-  assert.deepEqual(scene(1000).plan, scene(1000).plan);
+  const bare = plan => ({ ...plan, tracks: plan.tracks.map(({ group, ...track }) => track) });
+  assert.deepEqual(bare(scene(1000).plan), bare(scene(1000).plan));
 });
 
 test('a kill of a frame is played from a census, and the timetable asks the scene for the keys of its bodies', () => {

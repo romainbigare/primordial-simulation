@@ -8,7 +8,8 @@
 import { Pose } from './walk-types';
 import type { Body, MotionKey, Nav, V2 } from './walk-types';
 import type { WalkGroup } from './walk-group';
-import { STRIDE_LENGTHS, FADE_S } from './walk-group';
+import { STRIDE_LENGTHS } from './walk-group';
+import { FADE_S } from './walk-census';
 import { unit } from './walk-seed';
 import { Leg, Piece, Ramp, Route, STEADY, advance, apart, arcAt, headingAt, legPlace, legsOf, pointAt, routeOf, timeAlong } from './walk-route';
 
@@ -60,7 +61,7 @@ const FLEE_S = 4, WATCH_S = [10, 30];
  * given up when under so many metres long. */
 const FLIGHT_TURNS = [0, 0.5, -0.5, 1, -1, 1.5, -1.5, Math.PI], FLIGHT_SAMPLE_M = 4, FLIGHT_LEAST_M = 1;
 /** A hunter of a pack stands this many lengths from the next about the kill; a pack is at most this many hunters. */
-const PACK_SPACING_LENGTHS = 1.5, PACK_MOST = 8;
+const CHASE_SPACING_LENGTHS = 1.5, PACK_MOST = 8;
 /** The pack arrives this many seconds after the one that kills, one after another. */
 const PACK_LAG_S = 0.5;
 /** A way is searched for in this many ms of work (walk-nav.ts counts its nodes by it, so a way is the same each time). */
@@ -177,7 +178,7 @@ const finish = (b: Builder, tr: Track): Track => ({ ...tr, end: b.t });
 /** The hunter that does not kill goes after the prey with the pack: stalks to a place beside the charge, charges to a place beside the
  * kill so as to arrive `lag` s after the kill, stands head down there until `eatEnd`, and goes back. */
 function chaseWith(inp: ChaseIn, p: Party, i: number, charge: V2, kill: V2, chargeS: number, arriveS: number, eatEnd: number): Track | null {
-  const { nav } = inp, body = p.group.body, k = baseOf(p, inp.start), len = k.lengthM, side = (i % 2 ? 1 : -1) * Math.ceil((i + 1) / 2) * PACK_SPACING_LENGTHS * len;
+  const { nav } = inp, body = p.group.body, k = baseOf(p, inp.start), len = k.lengthM, side = (i % 2 ? 1 : -1) * Math.ceil((i + 1) / 2) * CHASE_SPACING_LENGTHS * len;
   const perp = towards(charge, kill), n: V2 = [-perp[1], perp[0]];
   const from = keyPlace(k, inp.start), to: V2 = [charge[0] + n[0] * side, charge[1] + n[1] * side], feed: V2 = [kill[0] + n[0] * side - perp[0] * len, kill[1] + n[1] * side - perp[1] * len];
   if (nav.wall(body, to[0], to[1]) || nav.wall(body, feed[0], feed[1])) return null;

@@ -42,6 +42,8 @@ export interface LiveLayer {
   draw(p: Pass): void;
   /** The period, ms, at which it moves in real time while it is in view (none: it holds still). */
   moving(): number | null;
+  /** Whether it waits for ground not read yet: what it draws is not whole (a picture is not taken then). */
+  unread?(): boolean;
   /** What it does at each beat of the page's timer while it moves, drawn or not (a flood's course asks for its next frames). */
   beat?(): void;
   /** Whether it moves even where the map is drawn at fewer pixels than the screen's (an event the player set going, which
@@ -68,6 +70,9 @@ export class LivePass {
 
   /** Whether a layer that moves does so wherever the map is drawn (`LiveLayer.always`). */
   always(): boolean { return this.layers.some(l => l.moving() !== null && l.always?.()); }
+
+  /** Whether a layer waits for ground not read yet (`LiveLayer.unread`). */
+  unread(): boolean { return this.layers.some(l => l.unread?.()); }
 
   /** The layers that move in view do what they do at a beat of the page's timer (`LiveLayer.beat`). */
   beat(): void { for (const l of this.layers) if (l.moving() !== null) l.beat?.(); }

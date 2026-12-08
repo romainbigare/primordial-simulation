@@ -2,15 +2,14 @@
 // place the walk asks whether a body is in a chase (`chaseKey`, called by `WalkGroup.keyOf`). The world's frames say a prey member
 // is killed; the page's real clock plays it (walk-chase.ts), so a chase lasts seconds whatever the world's speed. In view a scene
 // starts only at a census (every `CENSUS_S` of real time), at most `SCENES_MOST` run at once, and a kill that is not played
-// happens out of view: its prey fades as any member that dies does (walk-group.ts `lookOf`).
+// happens out of view: its prey fades as any member that dies does (walk-group.ts `visible`).
 import type { MotionKey, Nav } from './walk-types';
 import type { WalkGroup } from './walk-group';
 import type { Timetable } from './walk-timetable';
 import type { BodyRef } from './walk-keys';
+import { CENSUS_S } from './walk-census';
 import { Party, Track, planChase, placeOf, trackKey } from './walk-chase';
 
-/** Bodies change at a census: the period of the census, s of real time. */
-export const CENSUS_S = 5;
 /** The scenes that run at once, at most. */
 const SCENES_MOST = 3;
 /** A scene is dropped this long after it ends, s; a kill tried is remembered this long, s. */
@@ -60,13 +59,13 @@ export class Chases {
     for (const k of table.table.kills) {
       const square = k.sy * table.w + k.sx, prey = groups.find(g => g.square === square && g.slot === k.preyRow && k.preyRank >= g.ranks[0] && k.preyRank < g.ranks[1]);
       if (!prey) continue;
-      const id = `${prey.census.arrivedS}:${square}:${k.preyRow}:${k.preyRank}`;
+      const id = `${square}:${k.preyRow}:${k.preyRank}`;
       if (this.tried.has(id)) continue;
       const runOf = (row: number) => slots.get(square)?.find(s => s.row === row)?.sprintMs ?? 0;
-      const alive = (g: WalkGroup, rank: number) => rank < Math.min(g.census.was, g.census.is) && g.lookOf(rank, start).alpha > 0 && !this.busy(placeOf(g, rank), t);
+      const alive = (g: WalkGroup, rank: number) => g.visible(rank, start) && !this.busy(placeOf(g, rank), t);
       const members = (g: WalkGroup, but: number): Party[] => Array.from({ length: g.ranks[1] - g.ranks[0] }, (_, i) => g.ranks[0] + i).filter(r => r !== but && alive(g, r)).map(rank => ({ group: g, rank, sprintMs: runOf(g.slot) }));
-      const pack = table.groupsIn(k.sx, k.sy, t).filter(g => g.slot === k.hunterRow);
-      this.tried.set(id, prey.census.arrivedS);
+      const pack = table.groupsIn(k.sx, k.sy, true).filter(g => g.slot === k.hunterRow);
+      this.tried.set(id, t);
       const preyParty: Party = { group: prey, rank: k.preyRank, sprintMs: runOf(k.preyRow) };
       if (this.busy(placeOf(prey, k.preyRank), t) || preyParty.sprintMs <= 0) continue;
       const at = prey.baseKeyOf(k.preyRank, start), near = (p: Party) => Math.hypot(p.group.baseKeyOf(p.rank, start).p0[0] - at.p0[0], p.group.baseKeyOf(p.rank, start).p0[1] - at.p0[1]);

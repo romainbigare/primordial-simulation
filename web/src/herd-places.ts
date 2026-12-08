@@ -17,9 +17,9 @@ export function herdsOf(table: Timetable, w: number, h: number): Herd[] {
   for (let sy = 0; sy < h; sy++) {
     for (let sx = 0; sx < w; sx++) {
       for (const g of table.groupsIn(sx, sy)) {
-        const s = g.spec, size = s.size, most = Math.max(g.census.was, g.census.is);
-        const drawn = Math.min(size, most - g.ranks[0]), members = Math.max(0, Math.min(size, g.census.is - g.ranks[0]));
-        out.push({ sx, sy, slot: s.slot, rank: s.index, members, drawn, animal: s.animal, length: s.adultM, home: [g.home[0] - sx * s.side, g.home[1] - sy * s.side], radius: s.spread * Math.sqrt(drawn), ways: { range: s.range }, group: g });
+        const s = g.spec, size = s.size;
+        const drawn = Math.min(size, g.census.most), members = Math.min(size, g.census.shown);
+        out.push({ sx, sy, slot: s.slot, rank: s.index, members, drawn, animal: s.animal, length: s.adultM, home: [g.home[0] - sx * s.side, g.home[1] - sy * s.side], radius: g.reachM, ways: { range: s.range }, group: g });
       }
     }
   }
