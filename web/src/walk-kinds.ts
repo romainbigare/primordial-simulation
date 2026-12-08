@@ -12,8 +12,7 @@ export function groupSize(keepK: number): number {
   return keepK < GROUND_USUAL_K ? 1 : GROUP_SIZE;
 }
 
-/** The animals baked (web/textures/animals.json, animal-form.ts): by the library's order of the baked, the frames of its walk and
- * whether it grazes with its head down. */
-declare const ANIMALS: { entries: { walk: number; graze: boolean }[] };
-export const walkFrames = (animal: number): number => ANIMALS.entries[animal]?.walk ?? 0;
+/** The animals baked (web/textures/animals.json, animal-form.ts): by the library's order of the baked, whether it grazes with its
+ * head down. */
+declare const ANIMALS: { entries: { graze: boolean }[] };
 export const grazesAt = (animal: number): boolean => ANIMALS.entries[animal]?.graze ?? false;

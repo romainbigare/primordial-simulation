@@ -2,7 +2,7 @@
 // (walk-group.ts), and who exists in them now. The takers' frames (herds.ts `slotTable`) say who stands in each square; where each
 // goes is the group's timetable on the page's real clock. Every layer that shows animals (creatures.ts, herd-places.ts) reads the
 // one timetable `timetableFor` makes for a frame, so a mark sits where the animal is drawn.
-import { grazesAt, groupSize, walkFrames } from './walk-kinds';
+import { grazesAt, groupSize } from './walk-kinds';
 import { WalkGroup, GroupSpec } from './walk-group';
 import { lowbias, r2, unit } from './walk-seed';
 import type { Nav, V2 } from './walk-types';
@@ -49,7 +49,7 @@ export class Timetable {
       const first = (unit(sq, 0, 11) + GROUP_STEP * k) % 1 < s.share, animal = first ? s.first : s.second, shape = s.shapes[first ? 0 : 1];
       const adultM = s.adultM * shape, spec: GroupSpec = {
         sx: s.sx, sy: s.sy, side: this.cellM, slot: s.row, index: k, size, ranks: [k * size, (k + 1) * size], seed: [sq, k], range: s.range, animal,
-        walks: walkFrames(animal) > 0, grazes: grazesAt(animal), spread: SPACING_LENGTHS * adultM * UNIT_DISC_RADIUS,
+        grazes: grazesAt(animal), spread: SPACING_LENGTHS * adultM * UNIT_DISC_RADIUS,
         adultKg: s.adultKg, adultM, youngM: s.youngM * shape, walkMs: s.walkMs, perMJ: s.perMJ, restW: s.restW,
       };
       const home = this.homeOf(s, k, shift, spec);

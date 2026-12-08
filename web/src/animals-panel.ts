@@ -28,7 +28,7 @@ const NAMES: Record<string, string> = {
   gazelle: 'Gazelles', roe_deer: 'Roe deer', fallow_deer: 'Fallow deer', white_tail: 'White-tailed deer', red_deer: 'Red deer',
   sheep: 'Wild sheep', ibex: 'Ibex', boar: 'Boar', cow: 'Wild cattle', bison: 'Bison', wildebeest: 'Wildebeest', horse: 'Wild horses',
   grizzly: 'Bears', tiger: 'Tigers', goat: 'Wild goats', pig: 'Wild pigs', donkey: 'Wild asses', ostrich: 'Ostriches',
-  red_fox: 'Red foxes', giraffe: 'Giraffes', elephant: 'Elephants',
+  red_fox: 'Red foxes', giraffe: 'Giraffes', elephant: 'Elephants', mouse: 'Mice', lizard: 'Lizards', monitor: 'Monitor lizards',
 };
 declare const ANIMALS: { entries: { name: string }[] };
 

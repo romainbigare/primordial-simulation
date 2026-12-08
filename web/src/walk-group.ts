@@ -44,11 +44,11 @@ const TAU = 2 * Math.PI;
 
 /** What a group is made of: its square (column `sx`, row `sy`, `side` m wide), its slot, its place among the slot's groups, the
  * members it holds at most and its ranks, its draws; its home range's radius, m, its animal (the library's index), whether that
- * animal has a walk baked and a head-down pose, and how far the members spread about its middle, m; the mass, kg, and length, m,
+ * animal grazes with its head down, and how far the members spread about its middle, m; the mass, kg, and length, m,
  * of an adult and the length of a young member, the walking speed of an adult, m/s, the work of its walk, J a m, and its upkeep at rest, W. */
 export interface GroupSpec {
   sx: number; sy: number; side: number; slot: number; index: number; size: number; ranks: [number, number]; seed: [number, number];
-  range: number; animal: number; walks: boolean; grazes: boolean; spread: number;
+  range: number; animal: number; grazes: boolean; spread: number;
   adultKg: number; adultM: number; youngM: number; walkMs: number; perMJ: number; restW: number;
 }
 
@@ -106,8 +106,8 @@ export class WalkGroup implements Group {
     this.lagS = (spec.size - 1) * FILE_GAP_LENGTHS * spec.adultM / Math.max(spec.walkMs, 1e-6);
   }
 
-  /** Whether the group moves at all: its animal has a walk baked and walks at some speed. */
-  private walks(): boolean { return this.spec.walks && this.spec.walkMs > 0; }
+  /** Whether the group moves at all: its animal walks at some speed. */
+  private walks(): boolean { return this.spec.walkMs > 0; }
 
   private draw(n: number, k: number): number { return unit(this.spec.seed[0] ^ Math.imul(n, CYCLE_STRIDE), this.spec.seed[1], k); }
 
@@ -232,7 +232,7 @@ export class WalkGroup implements Group {
     const era = this.eras[k], p = this.plan(Math.floor((t + this.shift) / this.cycleS), era), local = t - p.start, f = p.forage;
     if (p.way && local < p.travelS) return this.travelPiece(p, delayS, local, o);
     if (local < p.travelS + p.forageS) return this.foragePiece(p, u, local - p.travelS, o);
-    return { p0: add(f.points[f.points.length - 1], o), v: [0, 0], t0: p.start + p.travelS + p.forageS, t1: p.start + this.cycleS, heading: f.headings[f.headings.length - 1], pose: Pose.Stand, phase0: 0 };
+    return { p0: add(f.points[f.points.length - 1], o), v: [0, 0], t0: p.start + p.travelS + p.forageS, t1: p.start + this.cycleS, heading: f.headings[f.headings.length - 1], pose: Pose.Lie, phase0: 0 };
   }
 
   /** The stretch of a member's way that holds `t`, by the plans of era `k`, shifted so a body stands where the era before left it. */

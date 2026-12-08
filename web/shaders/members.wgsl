@@ -90,7 +90,7 @@ fn member_vs(i: u32, n: u32) -> Walking {
   let single = on_its_own(k.len, herds.corner.w);
   if (k.scene || k.alpha <= 0.0 || single <= 0.0 || k.ent < 0 || k.ent >= ANIMALS_N || herds.time.w < 0.5) { return walking_none(); }
   let st = key_stand(k);
-  return animal_quad(i, st.foot, k.ent, k.len, pose_cell(k.ent, k.pose, st.steps, st.heading), k.alpha * single);
+  return animal_quad(i, st.foot, k.ent, k.len, key_cell(k.ent, k.pose, st.steps, st.heading), k.alpha * single);
 }
 
 @vertex fn vs(@builtin(vertex_index) i: u32, @builtin(instance_index) n: u32) -> Walking {
@@ -111,17 +111,16 @@ fn placed_of(row: u32) -> Placed {
   p.ent = k.ent;
   p.len = k.len;
   p.live = st.foot;
-  p.cell = pose_cell(k.ent, k.pose, st.steps, st.heading);
+  p.cell = key_cell(k.ent, k.pose, st.steps, st.heading);
   p.ok = true;
   return p;
 }
 
-// The cell of a body of a scene on its way at `pace` (its walk's frames from `SCENE_WALKS_FROM` on, heading `heading`; one with no
-// walk baked stands, turned the way it goes), else `rest`.
+// The cell of a body of a scene on its way at `pace` (its walk's frames from `SCENE_WALKS_FROM` on, heading `heading`), else `rest`.
 const SCENE_WALKS_FROM = 0.35;
 fn scene_cell(ent: i32, pace: f32, steps: f32, heading: vec2f, rest: Cell) -> Cell {
   if (pace < SCENE_WALKS_FROM) { return rest; }
-  return pose_cell(ent, POSE_WALK, steps, heading);
+  return key_cell(ent, POSE_WALK, steps, heading);
 }
 
 // A scene's animal at `foot` (m down the draw), in cell `cell`.
@@ -190,7 +189,7 @@ fn kill_scene(i: u32, n: u32) -> Walking {
   } else {
     // It stays where the prey fell, eating.
     foot = flight - away * KILL_CONTACT * lh;
-    cell = pose_cell(hunter.ent, POSE_HEAD_DOWN, 0.0, away);
+    cell = pose_cell(hunter.ent, POSE_HEAD_DOWN, 0, away);
   }
   return scene_quad(i, foot, hunter, cell);
 }
