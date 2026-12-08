@@ -21,7 +21,7 @@ const HOME_TRIES = 6, HOME_JUMP = 97;
 const OPEN_POINTS = 4;
 
 /** The key of a group among those of its square: its slot, its place in the slot's groups, the size of the groups and its animal. */
-const keyOf = (row: number, index: number, size: number, animal: number): string => `${row}:${index}:${size}:${animal}`;
+const groupKey = (row: number, index: number, size: number, animal: number): string => `${row}:${index}:${size}:${animal}`;
 
 /** A slot's groups in one square: the members are split in groups of `size`, `count` of them, whose draws are those of `sq`. */
 interface Lot { s: SquareSlot; shift: [number, number]; company: Company; size: number; most: number; count: number; sq: number }
@@ -69,7 +69,7 @@ export class Timetable {
   private make(at: number, sx: number, sy: number, known: boolean): Made {
     const slots = this.table.bySquare.get(sy * this.w + sx) ?? [], lots = slots.map(slot => this.lotOf(slot, slots));
     const before = this.before?.groups.get(at)?.list ?? [];
-    const made: Made = { list: [], known, lots, lot: 0, k: 0, least: Infinity, kept: new Map(before.map(g => [keyOf(g.slot, g.spec.index, g.spec.size, g.spec.animal), g])) };
+    const made: Made = { list: [], known, lots, lot: 0, k: 0, least: Infinity, kept: new Map(before.map(g => [groupKey(g.slot, g.spec.index, g.spec.size, g.spec.animal), g])) };
     if (known) this.rebuilt++; else this.grow(made, 0, Infinity);
     this.groups.set(at, made);
     return made;
@@ -79,7 +79,7 @@ export class Timetable {
    * is smaller than before: the groups made are kept), until `deadline`. */
   private grow(made: Made, least: number, deadline: number): void {
     if (least < made.least) { made.least = least; made.lot = 0; made.k = 0; }
-    const have = new Set(made.list.map(g => keyOf(g.slot, g.spec.index, g.spec.size, g.spec.animal)));
+    const have = new Set(made.list.map(g => groupKey(g.slot, g.spec.index, g.spec.size, g.spec.animal)));
     for (; made.lot < made.lots.length; made.lot++, made.k = 0) {
       const lot = made.lots[made.lot];
       for (; made.k < lot.count; made.k++) {
@@ -115,7 +115,7 @@ export class Timetable {
   private groupAt(lot: Lot, k: number, least: number, kept: Map<string, WalkGroup>, have: Set<string>): WalkGroup | null {
     const { s, shift, company, size, sq } = lot, ranks: [number, number] = [k * size, (k + 1) * size];
     const first = (unit(sq, 0, 11) + GROUP_STEP * k) % 1 < s.share, animal = first ? s.first : s.second, shape = s.shapes[first ? 0 : 1];
-    const key = keyOf(s.row, k, size, animal);
+    const key = groupKey(s.row, k, size, animal);
     if (have.has(key)) return null;
     const adultM = s.adultM * shape, frame = this.frameOf(s, ranks, size), held = kept.get(key);
     if (held) { held.refresh(s); held.census.set(frame, this.arrivedS); return held; }
