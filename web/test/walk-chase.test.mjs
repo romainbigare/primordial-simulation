@@ -26,7 +26,7 @@ const scene = (start, near = [20, 400]) => {
       const preyG = groups.find(q => q.square === k.sy * W + k.sx && q.slot === 0 && k.preyRank >= q.ranks[0] && k.preyRank < q.ranks[1]);
       const hunterG = groups.find(q => q.square === preyG?.square && q.slot === 1), apart = hunterG && distance(hunterG.baseKeyOf(0, start), preyG.baseKeyOf(k.preyRank, start));
       if (!(apart > near[0] && apart < near[1])) continue;
-      const party = (g, rank, runMs) => ({ group: g, rank, runMs }), size = hunterG.census.was;
+      const party = (g, rank, sprintMs) => ({ group: g, rank, sprintMs }), size = hunterG.census.was;
       return { preyG, hunterG, plan: walk.planChase({ nav: walk.OPEN_NAV, from: start, start, hunter: party(hunterG, 0, HUNTER_RUN),
         pack: Array.from({ length: size - 1 }, (_, i) => party(hunterG, i + 1, HUNTER_RUN)), prey: party(preyG, k.preyRank, PREY_RUN),
         herd: Array.from({ length: preyG.census.is }, (_, i) => i).filter(r => r !== k.preyRank).slice(0, 4).map(r => party(preyG, r, PREY_RUN)) }) };

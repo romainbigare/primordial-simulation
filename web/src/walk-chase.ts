@@ -1,9 +1,9 @@
 // A kill as the walk plays it, on the page's real clock (docs/laws.md "The walk's kills", roadmap 5.9): the hunter stalks the prey at
-// its walking speed along the way of most cover the ground allows, charges from a few of its lengths, and runs it down at its
-// gallop while the prey flees at its own; at the catch the prey lies dead, the hunter (and its pack) eats beside it, the rest of the
+// its walking speed along the way of most cover the ground allows, charges from a few of its lengths, and runs it down at its top sprint
+// (`SlotLife.sprintMs`) while the prey flees at its own; at the catch the prey lies dead, the hunter (and its pack) eats beside it, the rest of the
 // prey's group flees a short way and watches, and then every body walks back to where its group's timetable has it. Every number
 // of a body's place is a function of real time alone (a chase lasts seconds at every play speed), and no body goes faster than the
-// gait its slot's core numbers give (`SlotLife.walkMs`, `runMs`). `planChase` makes the legs of every body of one scene; which kills
+// gait its slot's core numbers give (`SlotLife.walkMs`, `sprintMs`). `planChase` makes the legs of every body of one scene; which kills
 // are drawn and when they start is the census's (walk-chases.ts).
 import { Pose } from './walk-types';
 import type { Body, MotionKey, Nav, V2 } from './walk-types';
@@ -12,8 +12,8 @@ import { STRIDE_LENGTHS, FADE_S } from './walk-group';
 import { unit } from './walk-seed';
 import { Leg, Piece, Ramp, Route, STEADY, advance, apart, arcAt, headingAt, legPlace, legsOf, pointAt, routeOf, timeAlong } from './walk-route';
 
-/** A body of a scene: its group, its rank in it, and the gallop of its slot, m/s (`SlotLife.runMs`). */
-export interface Party { group: WalkGroup; rank: number; runMs: number }
+/** A body of a scene: its group, its rank in it, and the top sprint of its slot, m/s (`SlotLife.sprintMs`). */
+export interface Party { group: WalkGroup; rank: number; sprintMs: number }
 
 /** A leg of a track: a straight stretch with how much of the body shows, its gait's phase at its start and the metres of a stride. */
 export interface TrackLeg extends Leg { alpha: number; phase0: number; stride: number }
@@ -185,9 +185,9 @@ function chaseWith(inp: ChaseIn, p: Party, i: number, charge: V2, kill: V2, char
   if (!in1 || !run) return null;
   const { b, tr } = begin(p, inp.start, inp.start), walk = routeOf(in1, body, nav), rush = routeOf(run, body, nav);
   b.go(walk, advance(walk, p.group.spec.walkMs, STEADY, b.t, 0), Pose.Walk);
-  const wait = Math.max(chargeS, arriveS + PACK_LAG_S * (i + 1) - timeAlong(rush, p.runMs)) - b.t;
+  const wait = Math.max(chargeS, arriveS + PACK_LAG_S * (i + 1) - timeAlong(rush, p.sprintMs)) - b.t;
   if (wait > 0) b.hold(wait, Pose.Stand, Math.atan2(kill[1] - to[1], kill[0] - to[0]));
-  b.go(rush, advance(rush, p.runMs, STEADY, b.t, 0), Pose.Run);
+  b.go(rush, advance(rush, p.sprintMs, STEADY, b.t, 0), Pose.Run);
   b.hold(Math.max(eatEnd - b.t, EAT_LEAST_S), Pose.HeadDown, Math.atan2(kill[1] - feed[1], kill[0] - feed[0]));
   homeward(b, p, nav);
   return finish(b, tr);
@@ -207,16 +207,16 @@ export function planChase(inp: ChaseIn): ChasePlan | null {
   const chargeS = start + walkS, charge = pointAt(way, way.length), pc = whereIs(prey, chargeS);
   // The chase runs along one line: from the charge place through the prey's place and on, as far as the ground is open.
   const away = Math.atan2(pc[1] - charge[1], pc[0] - charge[0]), gap = apart(charge, pc);
-  const run = flight(nav, pBody, pc, away, prey.runMs * CHASE_MOST_S), points: V2[] = [charge, pc, ...(run ? [run[1]] : [])];
+  const run = flight(nav, pBody, pc, away, prey.sprintMs * CHASE_MOST_S), points: V2[] = [charge, pc, ...(run ? [run[1]] : [])];
   const hRoute = routeOf(points, hBody, nav), pRoute = routeOf(points, pBody, nav), contact = CONTACT_LENGTHS * kh.lengthM;
-  const preyRuns = (until: number) => advance(pRoute, prey.runMs, PREY_RAMP, chargeS + REACT_S, gap, pRoute.length, until);
-  const hunterRuns = (until: number) => advance(hRoute, hunter.runMs, STEADY, chargeS, 0, hRoute.length, until);
+  const preyRuns = (until: number) => advance(pRoute, prey.sprintMs, PREY_RAMP, chargeS + REACT_S, gap, pRoute.length, until);
+  const hunterRuns = (until: number) => advance(hRoute, hunter.sprintMs, STEADY, chargeS, 0, hRoute.length, until);
   // The catch: the first moment the gap along the way is under the contact, else the chase's end, when the prey falls and the hunter runs on to it.
   const lastS = chargeS + CHASE_MOST_S, ahead = preyRuns(lastS), behind = hunterRuns(lastS);
   let catchS = lastS;
   for (let t = chargeS; t < lastS; t += CATCH_STEP_S) if (arcAt(ahead, t, gap) - arcAt(behind, t, 0) <= contact) { catchS = t; break; }
   const preyPieces = catchS < lastS ? preyRuns(catchS) : ahead, fall = arcAt(preyPieces, catchS, gap);
-  const hunterPieces = catchS < lastS ? hunterRuns(catchS) : [...behind, ...advance(hRoute, hunter.runMs, STEADY, lastS, arcAt(behind, lastS, 0), Math.max(fall - contact, arcAt(behind, lastS, 0)))];
+  const hunterPieces = catchS < lastS ? hunterRuns(catchS) : [...behind, ...advance(hRoute, hunter.sprintMs, STEADY, lastS, arcAt(behind, lastS, 0), Math.max(fall - contact, arcAt(behind, lastS, 0)))];
   const arriveS = hunterPieces.length ? hunterPieces[hunterPieces.length - 1].t1 : chargeS, fallS = Math.max(catchS, chargeS + REACT_S);
   // The meal: the prey's mass (a young one weighs less by its length cubed) shared by those that eat, at the rate of a body's own mass.
   const preyKg = pGroup.spec.adultKg * (baseOf(prey, start).lengthM / pGroup.spec.adultM) ** 3, eaters = Math.min(inp.pack.length, PACK_MOST) + 1;
@@ -241,8 +241,8 @@ export function planChase(inp: ChaseIn): ChasePlan | null {
   inp.pack.slice(0, PACK_MOST).forEach((p, i) => { const t = chaseWith(inp, p, i, charge, killAt, chargeS, arriveS, eatEnd); if (t) tracks.push(t); });
   for (const p of inp.herd) {
     const draw = (k: number) => unit(pGroup.id, p.rank, 700 + k), go = chargeS + REACT_S * (0.5 + draw(0)), here = whereIs(p, go), { b, tr } = begin(p, go, go);
-    const way2 = flight(nav, p.group.body, here, Math.atan2(here[1] - charge[1], here[0] - charge[0]) + (draw(1) - 0.5) * 0.8, FLEE_S * p.runMs);
-    if (way2) { const r = routeOf(way2, p.group.body, nav); b.go(r, advance(r, p.runMs, PREY_RAMP, b.t, 0, r.length, b.t + FLEE_S), Pose.Run); }
+    const way2 = flight(nav, p.group.body, here, Math.atan2(here[1] - charge[1], here[0] - charge[0]) + (draw(1) - 0.5) * 0.8, FLEE_S * p.sprintMs);
+    if (way2) { const r = routeOf(way2, p.group.body, nav); b.go(r, advance(r, p.sprintMs, PREY_RAMP, b.t, 0, r.length, b.t + FLEE_S), Pose.Run); }
     b.hold(WATCH_S[0] + (WATCH_S[1] - WATCH_S[0]) * draw(2), Pose.Stand);
     homeward(b, p, nav);
     tracks.push(finish(b, tr));

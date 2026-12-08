@@ -31,12 +31,12 @@ const PACE_MPP = 0.05;
 const FRAMED = 0.7;
 
 /** The tracks the page's scenes hold, as plain numbers: each body's place name, its slot's kind row, its legs ([t0, t1, x, y, vx, vy,
- * pose]), whether it is a prey (`early`), the square it stands in, and the walking and galloping speeds of its slot. */
+ * pose]), whether it is a prey (`early`), the square it stands in, and the walking speed and top sprint of its slot. */
 const tracksOf = page => page.evaluate(() => {
   const e = window.__ew, c = e.creatures, t = e.between.live().ms / 1000, table = c.walk(t);
   return [...e.chases.tracks.values()].map(tr => {
     const slot = table.table.bySquare.get(tr.group.square)?.find(s => s.row === tr.group.slot);
-    return { place: tr.place, square: tr.group.square, row: tr.group.slot, rank: tr.rank, prey: tr.early, from: tr.from, end: tr.end, walkMs: slot?.walkMs ?? 0, runMs: slot?.runMs ?? 0, lengthM: tr.lengthM, legs: tr.legs.map(l => [l.t0, l.t1, l.p0[0], l.p0[1], l.v[0], l.v[1], l.pose, l.alpha]) };
+    return { place: tr.place, square: tr.group.square, row: tr.group.slot, rank: tr.rank, prey: tr.early, from: tr.from, end: tr.end, walkMs: slot?.walkMs ?? 0, sprintMs: slot?.sprintMs ?? 0, lengthM: tr.lengthM, legs: tr.legs.map(l => [l.t0, l.t1, l.p0[0], l.p0[1], l.v[0], l.v[1], l.pose, l.alpha]) };
   });
 });
 
@@ -137,11 +137,11 @@ async function pace(page, speeds, hunter, chargeS, fallS, say) {
     await page.evaluate(() => { const e = window.__ew; if (e.playing) e.togglePlay(); e.setSpeed(1); });
     const row = {
       speed, ran: +(12 * (last.year - start.year) / ((last.ms - start.ms) / 1000)).toFixed(2), looks: run.looks, wrongRow: run.wrongRow,
-      playedLeast: +run.least.toFixed(3), playedMost: +run.most.toFixed(3), runMs: +hunter.runMs.toFixed(3),
+      playedLeast: +run.least.toFixed(3), playedMost: +run.most.toFixed(3), sprintMs: +hunter.sprintMs.toFixed(3),
       unplanned: run.unplanned, chargeS: +chargeLegsS.toFixed(2),
-      pass: run.looks > 0 && run.unplanned === 0 && run.least >= hunter.runMs * (1 - PACE_TOLERANCE) && run.most <= hunter.runMs * (1 + PACE_TOLERANCE),
+      pass: run.looks > 0 && run.unplanned === 0 && run.least >= hunter.sprintMs * (1 - PACE_TOLERANCE) && run.most <= hunter.sprintMs * (1 + PACE_TOLERANCE),
     };
-    say(`play ${speed} months/s (ran ${row.ran}): the live layer played the hunter at ${row.playedLeast} to ${row.playedMost} m/s in ${row.looks} looks (run ${row.runMs}); ${row.unplanned} of them not a leg of the scene's plan, whose charge lasts ${row.chargeS} s: ${row.pass ? 'pass' : 'FAIL'}`);
+    say(`play ${speed} months/s (ran ${row.ran}): the live layer played the hunter at ${row.playedLeast} to ${row.playedMost} m/s in ${row.looks} looks (sprint ${row.sprintMs}); ${row.unplanned} of them not a leg of the scene's plan, whose charge lasts ${row.chargeS} s: ${row.pass ? 'pass' : 'FAIL'}`);
     out.push(row);
   }
   return out;
@@ -158,10 +158,10 @@ export async function chase(s, at, { px, scale, out, say, views, speeds }) {
   const h = hunters[0], run = h.legs.find(l => l[6] === 3), dead = prey.legs.find(l => l[6] === 5), meal = h.legs.find(l => l[6] === 1);
   const chargeS = run[0], fallS = dead[0], numbers = {
     bodies: tracks.length, hunters: hunters.length, stalkS: +(chargeS - h.from).toFixed(1), chaseS: +(fallS - chargeS).toFixed(2), mealS: +(meal[1] - meal[0]).toFixed(1), backS: +(h.end - meal[1]).toFixed(1),
-    gait: tracks.map(tr => ({ place: tr.place, role: tr.prey ? 'prey' : tr.row === prey.row ? 'flees' : 'hunter', walkMs: +tr.walkMs.toFixed(3), runMs: +tr.runMs.toFixed(3), fastest: +Math.max(0, ...tr.legs.map(l => Math.hypot(l[4], l[5]))).toFixed(3) })),
+    gait: tracks.map(tr => ({ place: tr.place, role: tr.prey ? 'prey' : tr.row === prey.row ? 'flees' : 'hunter', walkMs: +tr.walkMs.toFixed(3), sprintMs: +tr.sprintMs.toFixed(3), fastest: +Math.max(0, ...tr.legs.map(l => Math.hypot(l[4], l[5]))).toFixed(3) })),
   };
   say(`scene: stalk ${numbers.stalkS} s, chase ${numbers.chaseS} s, meal ${numbers.mealS} s, walk back ${numbers.backS} s; ${tracks.length} bodies`);
-  say(numbers.gait.map(g => `${g.place} ${g.role}: fastest ${g.fastest} m/s, run ${g.runMs}, walk ${g.walkMs}`).join('\n'));
+  say(numbers.gait.map(g => `${g.place} ${g.role}: fastest ${g.fastest} m/s, sprint ${g.sprintMs}, walk ${g.walkMs}`).join('\n'));
   const cell = await page.evaluate(() => window.__ew.world.meta.cell_m), list = moments(h, chargeS, fallS), width = await page.evaluate(() => document.getElementById('cv').clientWidth);
   for (const mpp of views) {
     const shots = [];

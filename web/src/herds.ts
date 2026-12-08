@@ -67,11 +67,11 @@ const YOUNG_MASS_SHARE = 0.1;
 /** A slot of takers of one square as the walk reads it: its square and its row in the table (the slot, or another where two
  * kinds of a cell took the same), its members before the gap and after (whole), the share of them young then, the mass of an
  * adult, kg, its length and a young member's, m (each with its animal's proportion), the animals its members are drawn as and the
- * share drawn as the first, the radius of its home range, m (`roamM`, no more than half the square), its walking and galloping speeds, m/s, and
+ * share drawn as the first, the radius of its home range, m (`roamM`, no more than half the square), its walking speed and its top sprint, m/s, and
  * its kind's body temperature, K. */
 export interface SquareSlot {
   sx: number; sy: number; row: number; was: number; is: number; youngWas: number; youngIs: number; adultKg: number; adultM: number; youngM: number;
-  first: number; second: number; share: number; shapes: [number, number]; range: number; walkMs: number; runMs: number; perMJ: number; restW: number; keep: number;
+  first: number; second: number; share: number; shapes: [number, number]; range: number; walkMs: number; sprintMs: number; perMJ: number; restW: number; keep: number;
 }
 
 /** A kill as the walk plays it (walk-chases.ts): the square it is in, the table rows of its prey and its hunter, their ranks in the square. */
@@ -122,7 +122,7 @@ export function slotTable(before: TakerCell[] | null, after: Takers, w: number, 
         if (Math.max(was, is) < 1) continue;
         const slot: SquareSlot = {
           sx, sy, row, was, is, youngWas: Number.isNaN(yBefore) ? yAfter : yBefore, youngIs: Number.isNaN(yAfter) ? yBefore : yAfter, adultKg: look.adultKg, adultM: look.adult, youngM: look.young,
-          first: pick.first, second: pick.second, share: pick.share, shapes: pick.shapes, range: Math.min(s.roamM, cellM / 2), walkMs: s.walkMs, runMs: s.runMs, perMJ: s.perMJ, restW: s.restW, keep: s.genes.keep,
+          first: pick.first, second: pick.second, share: pick.share, shapes: pick.shapes, range: Math.min(s.roamM, cellM / 2), walkMs: s.walkMs, sprintMs: s.sprintMs, perMJ: s.perMJ, restW: s.restW, keep: s.genes.keep,
         };
         out.slots.push(slot);
         const at = sy * w + sx;
