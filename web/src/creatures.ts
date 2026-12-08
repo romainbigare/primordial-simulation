@@ -15,13 +15,12 @@ import { groundDetail } from './detail';
 import type { LiveFrame, LiveLayer } from './live-pass';
 import type { Land } from './land';
 import { KILLS_MOST, SITES_SIDE, TakerCell, Takers, readTakers } from './herds';
-import { HerdGrounds, herdGroundsOf } from './herd-ground';
+import type { CoverField } from './canopy';
 import { baked } from './animal-form';
 import { BodyRef, KeyBook } from './walk-keys';
-import { GridNav, OPEN_NAV, navOf } from './walk-nav';
+import { WalkNav, coverOf, navOf } from './walk-nav';
 import { Timetable, timetableFor } from './walk-timetable';
 import type { WalkGroup } from './walk-group';
-import type { Nav } from './walk-types';
 import { lowbias } from './walk-seed';
 
 /** Animals are drawn where a pixel of the screen takes no more than this many metres: farther, none shows (a herd's
@@ -68,7 +67,9 @@ export class Creatures implements LiveLayer {
   private before: TakerCell[] | null = null;
   private after: Takers = { cells: [], flows: [], kills: [] };
   private source: Uint8Array | null = null;
-  private wet: Uint8Array = new Uint8Array(0);
+  /** The cover's field of the live map (none: no cover read yet), what the groups' ways read the trees' cover by. */
+  field: () => CoverField | null = () => null;
+  private navKept: { land: Land; nav: WalkNav } | null = null;
   private keys: KeyBook | null = null;
   /** How many frames of takers came: what waits for the next frame (`Bodies`) tells it by this. */
   frames = 0;
@@ -83,9 +84,8 @@ export class Creatures implements LiveLayer {
   shows = false;
 
   /** The takers `takers` (tape/src/herds.rs; the same buffer while they did not change) of world `w` at its frame, or none
-   * (another view than the earth's, or a tape), and the map's wet squares `wet` then (a stand-in for the ground of a square whose tiles are not made). */
-  set(w: World | null, takers: Uint8Array | null, wet: Uint8Array): void {
-    this.wet = wet;
+   * (another view than the earth's, or a tape). */
+  set(w: World | null, takers: Uint8Array | null): void {
     if (!w || !takers || !w.meta.herds) { this.world = null; this.source = null; this.before = null; this.after = { cells: [], flows: [], kills: [] }; return; }
     if (w !== this.world) { this.world = w; this.source = null; this.before = null; this.after = { cells: [], flows: [], kills: [] }; }
     if (takers === this.source) return;
@@ -98,20 +98,19 @@ export class Creatures implements LiveLayer {
   /** The timetable of the groups of the takers now, over the ground the page holds, made at the real time `nowS` (none while no
    * takers are held). */
   walk(nowS: number): Timetable | null {
-    const w = this.world;
-    if (!w || !this.source) return null;
-    const m = w.meta, nav = this.nav();
-    if (nav instanceof GridNav) nav.refresh(nowS * 1000);
-    return timetableFor(this.source, this.before, this.after, m.w, m.herds!.slots, Math.round(m.frames[0].year * YEAR_MONTHS), m.cell_m, nav, nowS);
+    const w = this.world, land = this.land;
+    if (!w || !land || !this.source) return null;
+    const m = w.meta;
+    return timetableFor(this.source, this.before, this.after, m.w, m.herds!.slots, Math.round(m.frames[0].year * YEAR_MONTHS), m.cell_m, this.nav(land), nowS);
   }
 
-  /** The ground the groups walk over: the grid of the live map's tiles (none yet: open ground). */
-  private nav(): Nav {
-    const m = this.world!.meta;
-    if (!this.land) return OPEN_NAV;
-    const nav = navOf(this.groundsOf(), m.w, m.h, m.cell_m);
-    nav.setWet(this.wet);
-    return nav;
+  /** The ground the groups walk over (walk-nav.ts), one for each land. */
+  private nav(land: Land): WalkNav {
+    if (this.navKept?.land !== land) {
+      const cover = coverOf(this.field, this.world!.meta.cell_m);
+      this.navKept = { land, nav: navOf(land, cover.canopy, cover.undergrowth) };
+    }
+    return this.navKept.nav;
   }
 
   /** Where the draw lies on the map for the frame `f`: the part of the view the map takes (device px, `x0`..`x1`, `y0`..`y1`), the
@@ -142,9 +141,6 @@ export class Creatures implements LiveLayer {
 
   /** The cell `id` of the latest frame of takers (none: it holds none). */
   cellOf(id: number): TakerCell | undefined { return this.after.cells.find(c => c.cell === id); }
-
-  /** The ground the groups go over, from the tiles the live map holds. */
-  groundsOf(): HerdGrounds { return herdGroundsOf(this.land!.tiles, this.world!.meta.w, this.world!.meta.cell_m); }
 
   /** The groups of the squares `span` (west, east, north, south) and a margin, those whose bodies are drawn (`least` m long at
    * least) and stand within the rectangle `view` (m from the map's corner: west, north, east, south) or reach it at real time `t`,

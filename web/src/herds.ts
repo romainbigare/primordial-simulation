@@ -34,7 +34,7 @@ export function readTakers(bytes: Uint8Array, words: Words): Takers {
         cell: cell.cell, slot: u(at), root: u(at + 1), adults: f(at + 2), young: f(at + 3), adultKg: f(at + 4), youngKg: f(at + 5),
         genes: { reach: f(at + 6), keep: f(at + 7), coat: f(at + 8), enzyme: f(at + 9), strength: f(at + 10) },
         roamM: f(at + 11), walkMs: f(at + 12), forageMs: f(at + 13), runMs: f(at + 14), standM: f(at + 15), perMJ: f(at + 16),
-        work: f(at + 17), drinksPerDay: f(at + 18), drinkFrom: u(at + 19),
+        work: f(at + 17), drinksPerDay: f(at + 18), restW: f(at + 19), drinkFrom: u(at + 20),
       });
     }
     cells.push(cell);
@@ -71,7 +71,7 @@ const YOUNG_MASS_SHARE = 0.1;
  * its kind's body temperature, K. */
 export interface SquareSlot {
   sx: number; sy: number; row: number; was: number; is: number; youngWas: number; youngIs: number; adultKg: number; adultM: number; youngM: number;
-  first: number; second: number; share: number; shapes: [number, number]; range: number; walkMs: number; keep: number;
+  first: number; second: number; share: number; shapes: [number, number]; range: number; walkMs: number; perMJ: number; restW: number; keep: number;
 }
 
 /** A kill as the walk draws it: the square it is in, the table rows of its prey and its hunter, their ranks in the square. */
@@ -122,7 +122,7 @@ export function slotTable(before: TakerCell[] | null, after: Takers, w: number, 
         if (Math.max(was, is) < 1) continue;
         const slot: SquareSlot = {
           sx, sy, row, was, is, youngWas: Number.isNaN(yBefore) ? yAfter : yBefore, youngIs: Number.isNaN(yAfter) ? yBefore : yAfter, adultKg: look.adultKg, adultM: look.adult, youngM: look.young,
-          first: pick.first, second: pick.second, share: pick.share, shapes: pick.shapes, range: Math.min(s.roamM, cellM / 2), walkMs: s.walkMs, keep: s.genes.keep,
+          first: pick.first, second: pick.second, share: pick.share, shapes: pick.shapes, range: Math.min(s.roamM, cellM / 2), walkMs: s.walkMs, perMJ: s.perMJ, restW: s.restW, keep: s.genes.keep,
         };
         out.slots.push(slot);
         const at = sy * w + sx;

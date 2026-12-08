@@ -6,26 +6,26 @@ import { readFileSync } from 'node:fs';
 import { plain, ANIMALS } from './kit.mjs';
 
 const shader = readFileSync(new URL('../shaders/lib/herd_walks.wgsl', import.meta.url), 'utf8');
-const herds = new Function('ANIMALS', `${['data', 'fields', 'earth', 'between', 'animal-form', 'kills', 'herd-ground', 'herds'].map(plain).join('\n')}\nreturn { KILLS_MOST, assignKills, readTakers };`)(ANIMALS);
+const herds = new Function('ANIMALS', `${['data', 'fields', 'earth', 'between', 'animal-form', 'kills', 'herds'].map(plain).join('\n')}\nreturn { KILLS_MOST, assignKills, readTakers };`)(ANIMALS);
 
 test('the kills\' list is the shader\'s', () => {
   assert.equal(herds.KILLS_MOST, +shader.match(/^const KILLS_MOST = (\d+);/m)[1]);
 });
 
 test('the list reads a slot\'s strength and the kills after the lots', () => {
-  const words = { cell_words: 6, slot_words: 20, flow_words: 5, kill_words: 4, slots: 8 };
-  const out = new DataView(new ArrayBuffer(4 * (1 + 6 + 20 + 1 + 5 + 1 + 4)));
+  const words = { cell_words: 6, slot_words: 21, flow_words: 5, kill_words: 4, slots: 8 };
+  const out = new DataView(new ArrayBuffer(4 * (1 + 6 + 21 + 1 + 5 + 1 + 4)));
   let at = 0;
   const u = v => out.setUint32(4 * at++, v, true), f = v => out.setFloat32(4 * at++, v, true);
   u(1); u(9); [1, 2, 3, 4].forEach(f); u(1);
-  u(3); u(5); [10, 2, 30, 0.5].forEach(f); [0.1, 311, 0.4, -9, 1.5, 2900, 0.98, 0.2, 2.1, 1.1, 0.4, 0.3, 0.5].forEach(f); u(7);
+  u(3); u(5); [10, 2, 30, 0.5].forEach(f); [0.1, 311, 0.4, -9, 1.5, 2900, 0.98, 0.2, 2.1, 1.1, 0.4, 0.3, 0.5, 900].forEach(f); u(7);
   u(1); [9, 3, 8, 3].forEach(u); f(1.5);
   u(1); [9, 3, 2].forEach(u); f(2.25);
   const t = herds.readTakers(new Uint8Array(out.buffer), words);
   assert.equal(t.cells[0].slots[0].genes.strength, 1.5);
   const s = t.cells[0].slots[0];
-  assert.deepEqual([s.cell, s.roamM, s.walkMs, s.forageMs, s.runMs, s.standM, s.perMJ, s.work, s.drinksPerDay, s.drinkFrom],
-    [9, 2900, 0.98, 0.2, 2.1, 1.1, 0.4, 0.3, 0.5, 7].map((v, i) => i === 0 || i === 9 ? v : Math.fround(v)));
+  assert.deepEqual([s.cell, s.roamM, s.walkMs, s.forageMs, s.runMs, s.standM, s.perMJ, s.work, s.drinksPerDay, s.restW, s.drinkFrom],
+    [9, 2900, 0.98, 0.2, 2.1, 1.1, 0.4, 0.3, 0.5, 900, 7].map((v, i) => i === 0 || i === 10 ? v : Math.fround(v)));
   assert.deepEqual(t.flows.length, 1);
   assert.deepEqual(t.kills, [{ cell: 9, preyGroup: 3, eaterGroup: 2, members: 2.25 }]);
 });

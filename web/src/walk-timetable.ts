@@ -41,7 +41,7 @@ export class Timetable {
       const adultM = s.adultM * shape, spec: GroupSpec = {
         sx: s.sx, sy: s.sy, side: this.cellM, slot: s.row, index: k, size, ranks: [k * size, (k + 1) * size], seed: [sq, k], range: s.range, animal,
         walks: walkFrames(animal) > 0, grazes: grazesAt(animal), spread: SPACING_LENGTHS * adultM * UNIT_DISC_RADIUS,
-        adultKg: s.adultKg, adultM, youngM: s.youngM * shape, walkMs: s.walkMs,
+        adultKg: s.adultKg, adultM, youngM: s.youngM * shape, walkMs: s.walkMs, perMJ: s.perMJ, restW: s.restW,
       };
       const home = this.homeOf(s, k, shift, spec);
       if (!home) continue;
@@ -55,7 +55,7 @@ export class Timetable {
   /** The home of group `k` of slot `s`: the first dry point of its tries along the square's R2 sequence (the sequence is the
    * square's and slot's: a group's home does not move as the groups before it come and go), or none. */
   private homeOf(s: SquareSlot, k: number, shift: [number, number], spec: GroupSpec): V2 | null {
-    const body = { kg: spec.adultKg, lengthM: spec.adultM, standM: 0, perMJ: 0, walkMs: spec.walkMs };
+    const body = { kg: spec.adultKg, lengthM: spec.adultM, standM: 0, perMJ: spec.perMJ, walkMs: spec.walkMs, restW: spec.restW };
     for (let j = 0; j < HOME_TRIES; j++) {
       const [u, v] = r2(k + 1 + j * HOME_JUMP, shift), p: V2 = [(s.sx + u) * this.cellM, (s.sy + v) * this.cellM];
       if (!this.nav.wall(body, p[0], p[1])) return p;

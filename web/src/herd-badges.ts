@@ -10,13 +10,11 @@
 // seconds of the page's real time, fading with age. A kind chosen in the Animals panel (animals-panel.ts) stands out: its
 // shapes take its colour and pulse, and the others fade.
 import { between } from './between';
-import { World, YEAR_MONTHS } from './data';
+import { World } from './data';
 import { TakerCell, Takers, readTakers } from './herds';
 import { GroundTiles } from './ground';
 import { Herd, herdAt, herdsOf } from './herd-places';
-import { herdGroundsOf } from './herd-ground';
-import { OPEN_NAV, navOf } from './walk-nav';
-import { timetableFor } from './walk-timetable';
+import type { Timetable } from './walk-timetable';
 
 /** The side of a cell of the icons' sheet (textures/animal-icons.png, written by textures/bake/icons.py), texels. */
 const ICON_SIDE = 96;
@@ -141,12 +139,11 @@ export class HerdMarks {
   /** The ground's tiles the herds were placed by, and the version of the tiles' liquid then
    * (ground.ts `liquidVersion`), and the timer of the next placing (`retile`; 0: none). */
   private ground: GroundTiles | null = null;
-  /** The map's wet squares, for the ground whose tiles are not made (walk-nav.ts `setWet`). */
-  private wet: Uint8Array = new Uint8Array(0);
+  /** The timetable of the groups now (creatures.ts `walk`: the one the animals are drawn from, so a badge sits on them), at the real time asked. */
+  walk: (nowS: number) => Timetable | null = () => null;
   private liquidSeen = -1;
   private retiling = 0;
   private after: Takers = { cells: [], flows: [], kills: [] };
-  private before: TakerCell[] | null = null;
   private icons = Object.assign(new Image(), { src: 'animal-icons.png' });
   /** Each animal's shape in one colour, cut from the icons' sheet, by animal and colour. */
   private ghosts = new Map<string, HTMLCanvasElement>();
@@ -160,13 +157,11 @@ export class HerdMarks {
    * tiles of its ground `ground` (what the groups walk over, walk-nav.ts; none: open ground), or no world (no
    * live map shown).
    * Answers the cells' takers when they are new, else null. */
-  set(w: World | null, takers: Uint8Array | null, wet: Uint8Array, ground: GroundTiles | null): TakerCell[] | null {
+  set(w: World | null, takers: Uint8Array | null, ground: GroundTiles | null): TakerCell[] | null {
     if (!w || !takers || !w.meta.herds) { this.world = null; this.source = null; this.herds = []; this.after = { cells: [], flows: [], kills: [] }; this.ground = null; return null; }
     if (w !== this.world) { this.world = w; this.source = null; this.after = { cells: [], flows: [], kills: [] }; }
     this.ground = ground;
-    this.wet = wet;
     if (takers === this.source) return null;
-    this.before = this.source ? this.after.cells : null;
     this.after = readTakers(takers, w.meta.herds);
     this.source = takers;
     this.place();
@@ -178,10 +173,8 @@ export class HerdMarks {
   private place(): void {
     const m = this.world!.meta, ground = this.ground;
     this.liquidSeen = ground?.liquidVersion ?? 0;
-    const nav = ground ? navOf(herdGroundsOf(ground, m.w, m.cell_m), m.w, m.h, m.cell_m) : OPEN_NAV, nowS = between.live().ms / 1000;
-    if (ground) { const grid = nav as ReturnType<typeof navOf>; grid.setWet(this.wet); grid.refresh(nowS * 1000); }
-    const table = timetableFor(this.source!, this.before, this.after, m.w, m.herds!.slots, Math.round(m.frames[0].year * YEAR_MONTHS), m.cell_m, nav, nowS);
-    this.herds = herdsOf(table, m.w, m.h).filter(d => d.members > 0);
+    const table = this.walk(between.live().ms / 1000);
+    this.herds = table ? herdsOf(table, m.w, m.h).filter(d => d.members > 0) : [];
   }
 
   /** The ground's tiles or the ponds' levels changed since the herds were placed: place them anew, at most once in

@@ -24,6 +24,8 @@ const SUB_S = 30, STEP_DUTY = 0.5, LEG_SUBS = 6;
 const TURN_MOST = 1.8, LEG_TRIES = 6, LEG_SAMPLE_M = 10;
 /** A group picks the place it forages at among this many tries about its home. */
 const STOP_TRIES = 6;
+/** The work a search for a way round the ground may take, ms (nav.path counts its nodes by it, so a way is the same each time). */
+const PATH_BUDGET_MS = 5;
 /** A walk to new ground may take no longer than this share of a cycle, and a group ranges no farther than it can walk in this
  * share of one (so a slow animal of a wide range does not spend its day walking). */
 const TRAVEL_MOST_SHARE = 0.4, TRAVEL_REACH_SHARE = 0.1;
@@ -43,11 +45,11 @@ const TAU = 2 * Math.PI;
 /** What a group is made of: its square (column `sx`, row `sy`, `side` m wide), its slot, its place among the slot's groups, the
  * members it holds at most and its ranks, its draws; its home range's radius, m, its animal (the library's index), whether that
  * animal has a walk baked and a head-down pose, and how far the members spread about its middle, m; the mass, kg, and length, m,
- * of an adult and the length of a young member, and the walking speed of an adult, m/s. */
+ * of an adult and the length of a young member, the walking speed of an adult, m/s, the work of its walk, J a m, and its upkeep at rest, W. */
 export interface GroupSpec {
   sx: number; sy: number; side: number; slot: number; index: number; size: number; ranks: [number, number]; seed: [number, number];
   range: number; animal: number; walks: boolean; grazes: boolean; spread: number;
-  adultKg: number; adultM: number; youngM: number; walkMs: number;
+  adultKg: number; adultM: number; youngM: number; walkMs: number; perMJ: number; restW: number;
 }
 
 /** Who stands in a group before a frame of the world and after it (the ranks below `was` and `is`), how many of them are
@@ -91,7 +93,7 @@ export class WalkGroup implements Group {
     this.slot = spec.slot;
     this.ranks = spec.ranks;
     this.home = home;
-    this.body = { kg: spec.adultKg, lengthM: spec.adultM, standM: STAND_LENGTHS * spec.adultM, perMJ: 0, walkMs: spec.walkMs };
+    this.body = { kg: spec.adultKg, lengthM: spec.adultM, standM: STAND_LENGTHS * spec.adultM, perMJ: spec.perMJ, walkMs: spec.walkMs, restW: spec.restW };
     this.cycleS = CYCLE_BOUTS * BOUT_1KG_S * Math.pow(Math.max(spec.adultKg, 1e-6), BOUT_EXP);
     this.shift = this.cycleS * unit(spec.seed[0], spec.seed[1], 96);
     this.reach = this.walks() ? Math.min(spec.range, TRAVEL_REACH_SHARE * this.cycleS * spec.walkMs) : 0;
@@ -121,7 +123,7 @@ export class WalkGroup implements Group {
     if (!this.walks()) return this.home;
     for (let k = 0; k < STOP_TRIES; k++) {
       const a = TAU * this.draw(c, 110 + 2 * k), r = this.reach * Math.sqrt(this.draw(c, 111 + 2 * k)), p = add(this.home, [r * Math.cos(a), r * Math.sin(a)]);
-      if (this.inside(p) && !this.nav.wall(this.body, p[0], p[1]) && this.nav.path(this.body, this.home, p, 0)) return p;
+      if (this.inside(p) && !this.nav.wall(this.body, p[0], p[1]) && this.nav.path(this.body, this.home, p, PATH_BUDGET_MS)) return p;
     }
     return this.home;
   }
@@ -150,13 +152,16 @@ export class WalkGroup implements Group {
     return made;
   }
 
-  /** The way of straight legs from `a` to `b`: round the ground the nav closes, else by the home, else straight. */
+  /** The way of straight legs from `a` to `b` round the ground the nav closes (else by the home); none where no way is found or it
+ * is longer than a travel may take: the group then stays where it is. */
   private wayOf(a: V2, b: V2): Way | null {
     if (dist(a, b) < 1e-3) return null;
-    const direct = this.nav.path(this.body, a, b, 0), out = this.nav.path(this.body, a, this.home, 0), back = this.nav.path(this.body, this.home, b, 0);
-    let points = direct ?? (out && back ? [...out, ...back.slice(1)] : [a, b]), at = [0];
+    const direct = this.nav.path(this.body, a, b, PATH_BUDGET_MS), out = this.nav.path(this.body, a, this.home, PATH_BUDGET_MS), back = this.nav.path(this.body, this.home, b, PATH_BUDGET_MS);
+    const found = direct ?? (out && back ? [...out, ...back.slice(1)] : null);
+    if (!found) return null;
+    let points = found, at = [0];
     points.forEach((p, i) => { if (i > 0) at.push(at[i - 1] + dist(points[i - 1], p)); });
-    if (at[at.length - 1] > TRAVEL_MOST_SHARE * this.cycleS * this.spec.walkMs) { points = [a, b]; at = [0, dist(a, b)]; }
+    if (at[at.length - 1] > TRAVEL_MOST_SHARE * this.cycleS * this.spec.walkMs) return null;
     return { points, at, length: at[at.length - 1] };
   }
 
