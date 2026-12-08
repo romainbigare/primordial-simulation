@@ -17,6 +17,7 @@ mod land;
 mod lodge;
 mod month;
 mod place;
+mod range;
 mod satiety;
 mod sense;
 pub mod take;

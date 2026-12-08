@@ -109,15 +109,16 @@ pub(super) fn disperse(w: &World, (f, x, i): (&mut Fauna, usize, usize), (n, mov
     }
 }
 
-/// The members of slot `x` of `f` that walk to other cells in the month by `hops`: of each group the share `hops` gives
+/// The members of slot `x` of `f` that walk to other cells in the month by `hops` (of its adults, of its young): of each group the share its `hops` give
 /// each cell, but the newborns of the month (`grown`), who stay where they were born. A group under `N_WHOLE` members
 /// is whole: each member draws its cell from `r`, in the order of its group (adults, then young) and of the cells; a
 /// real count sends its share, in lots of at least `LOT_LEAST` members, the rest staying. Each lot carries its share of the
 /// group's amounts and leaves for the outbox. A group that falls under `N_WHOLE` becomes whole (`whole`). Returns the
 /// members sent.
-pub(super) fn send(f: &mut Fauna, x: usize, hops: &Hops, grown: &Grown, r: &mut Rng) -> f64 {
+pub(super) fn send(f: &mut Fauna, x: usize, hops: &[Hops; 2], grown: &Grown, r: &mut Rng) -> f64 {
     let mut sent = 0.0;
     for g in [x, FS + x] {
+        let hops = &hops[g / FS];
         let young = g >= FS;
         let (born, held, stored) = if young { (grown.born, grown.held, grown.stored) } else { (0.0, 0.0, 0.0) };
         let n = f.n[g] - born;

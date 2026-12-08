@@ -274,6 +274,8 @@ pub struct Physics {
     /// The ground a taker of 1 kg living searches for prey a s, m², and the power of its living mass it grows as
     pub c_hunt: f64,
     pub hunt_exp: f64,
+    /// The living mass of the adults of one hunter kind that hold ranges in a cell, kg per kg of the prey in it they can take
+    pub prey_share: f64,
     /// The time a taker of 1 kg takes to chase, subdue and eat a prey member of 1 kg, s, and the powers of the taker's and the prey's living mass it grows as
     pub c_kill: f64,
     pub kill_exp_taker: f64,
@@ -488,6 +490,7 @@ impl Default for Physics {
             c_strength: 1.12e4,
             c_hunt: 1.7,
             hunt_exp: 0.68,
+            prey_share: 9e-3,
             c_kill: 3e4,
             kill_exp_taker: -0.75,
             kill_exp_prey: 0.5,
@@ -585,6 +588,7 @@ impl Config {
         require(p.uproot >= 0.0 && p.uproot.is_finite(), || format!("uproot ({}) must not be below 0", p.uproot))?;
         require(p.c_ecto > 0.0 && p.c_ecto <= 1.0, || format!("c_ecto ({}) must be above 0 and at most 1", p.c_ecto))?;
         require(p.c_field >= 0.0 && p.c_field.is_finite() && p.field_exp.is_finite(), || format!("c_field ({}) must not be below 0, c_field and field_exp ({}) finite", p.c_field, p.field_exp))?;
+        require(p.prey_share > 0.0 && p.prey_share.is_finite(), || format!("prey_share ({}) must be above 0", p.prey_share))?;
         require(p.c_kill >= 0.0 && p.c_kill.is_finite() && p.kill_exp_taker.is_finite() && p.kill_exp_prey.is_finite(), || format!("c_kill ({}) must not be below 0, c_kill and its powers ({}, {}) finite", p.c_kill, p.kill_exp_taker, p.kill_exp_prey))?;
         // A flood finds a member's length from the height it stands (`edit::caught`): it divides by `stand_lengths`.
         require(p.run_froude >= 0.0 && p.stand_lengths > 0.0 && p.stand_lengths.is_finite(), || format!("run_froude ({}) must not be below 0, stand_lengths ({}) must be above 0", p.run_froude, p.stand_lengths))?;

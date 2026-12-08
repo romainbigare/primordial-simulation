@@ -19,6 +19,8 @@ use crate::World;
 pub(super) struct Surplus {
     pub(super) gained: [f64; 2],
     pub(super) matter: f64,
+    /// The share of its adults that hold a range and so bear young (`range`): the floaters bear none
+    pub(super) holding: f64,
 }
 
 /// The share of a kind's adults that bear young: half, a sex ratio of 1 : 1 (Fisher 1930).
@@ -74,7 +76,7 @@ pub(super) fn builds(w: &World, b: &Body, (cost, adult): (f64, f64), child: Opti
 /// what it took and did not burn. First its young grow, each at most at `growing`; of them the share that
 /// crosses its adults' mass in the month joins its adults (von Foerster's flux across a mass: their masses taken as
 /// even in log mass between a newborn's and an adult's, the share min(1, Δln m / ln(M / m0))), with its share of the
-/// young's amounts; then its adults bear newborns of `CHILD` of their mass, each adult at most at the share `bearing`
+/// young's amounts; then its adults that hold a range (`Surplus::holding`) bear newborns of `CHILD` of their mass, each adult at most at the share `bearing`
 /// of its cap.
 /// Below `N_WHOLE` the young that mature are a binomial draw from `r` and the newborns the whole part of what was built
 /// and one more by a draw on the rest, so a draw never makes matter; a count that falls below `N_WHOLE` becomes whole
@@ -139,7 +141,7 @@ pub(super) fn grow(w: &World, (p, gut): (&Parts, &Gut), (f, x, bodies): (&mut Fa
     // The adults bear newborns, each at the share `bearing` of its cap, paying their building and their burning before
     // birth (`unborn`).
     if f.n[old] > 0.0 && m_child > 0.0 {
-        let (u, upto) = ((m_child / m_adult).powf(0.25), cap(w, bodies.0, cost) * bearing(m_child / m_adult) * f.n[old] * dt);
+        let (u, upto) = ((m_child / m_adult).powf(0.25), cap(w, bodies.0, cost) * bearing(m_child / m_adult) * f.n[old] * surplus.holding * dt);
         let kg = build(f, (young, upto, work + (unborn(u) - 1.0) * cost), &mut pot, &mut matter);
         let mut born = kg / m_child;
         if f.n[young] + born < N_WHOLE {

@@ -6,6 +6,7 @@
 //! (its memory of its range, held as far as its store is full), and pays for the walk (`Hops::walked`).
 
 use super::lodge::seat;
+use super::range;
 use super::take::Fodder;
 use super::body::Body;
 use super::{CROWD, FAITH, FEAR, FORAGE, NG, ROAM, WARM};
@@ -42,6 +43,17 @@ pub(super) struct Hops {
     pub(super) walked: f64,
 }
 
+impl Hops {
+    /// The walks of a group of which the share `floating` are floaters (`range`) that walk as `floaters` do, the rest as `self` does.
+    pub(super) fn with_floaters(&self, floaters: &Hops, floating: f64) -> Hops {
+        let mut to: Vec<(u32, f64)> = Vec::new();
+        for (hops, share) in [(self, 1.0 - floating), (floaters, floating)] {
+            hops.to.iter().for_each(|&(c, s)| share_in(&mut to, c, share * s));
+        }
+        Hops { to, walked: (1.0 - floating) * self.walked + floating * floaters.walked }
+    }
+}
+
 /// What a member of a kind of genes `genes` and starting kind `root`, of body `body`, finds worth in the cells it may hop
 /// to, as the table of the takers' view holds them (`Sense`).
 struct Taste<'a> {
@@ -55,6 +67,9 @@ struct Taste<'a> {
     /// The cell the member began the month in, which its `FAITH` favours at every hop, and how full its store is (0 to 1)
     start: u32,
     full: f64,
+    /// Whether the member is a floater, with no range of its own: it has no faith in the cell it began in, and finds no worth in a
+    /// cell where its kind's ranges are all held (`range::vacant`)
+    floater: bool,
     /// The worth of each cell looked at (`worth`), by cell: none where the kind could not stand in it
     seen: Vec<(u32, Option<f64>)>,
 }
@@ -64,7 +79,7 @@ impl Taste<'_> {
     /// plus `FORAGE_LEAST`), plus `CROWD` ln (the takers' living mass per m² of land there, and in a cell but the one it began in, plus the crowd
     /// its own slot takes along, `own`), less `FEAR` ln (1 + the living mass per m² of land of the takers there that could
     /// take a member over `DANGER_REF`), plus `WARM` times its
-    /// ground's temperature over `WARM_STEP`, plus `FAITH` times how full the member's store is if it is the cell the member began the month in. None where it has no land, or the kind would find no room (`lodge::seat`),
+    /// ground's temperature over `WARM_STEP`, plus `FAITH` times how full the member's store is if it is the cell the member began the month in and the member holds a range. None where it has no land, or the kind would find no room (`lodge::seat`; a floater finds none where its kind's ranges are all held, `range::vacant`),
     /// so no weight.
     fn worth(&mut self, c: u32) -> Option<f64> {
         let at = match self.seen.binary_search_by_key(&c, |x| x.0) {
@@ -73,11 +88,11 @@ impl Taste<'_> {
         };
         let (w, i, sense) = (self.w, c as usize, &self.w.life.sense);
         let (land, place) = (contract::land(w, i), contract::place(w, i));
-        let room = seat(w.cfg.phys.alike, sense.slots(i), (self.genes, self.root), &[]).is_some();
+        let room = seat(w.cfg.phys.alike, sense.slots(i), (self.genes, self.root), &[]).is_some() && (!self.floater || range::vacant(sense.occupied(i, self.root)));
         let s = (land > 0.0 && room).then(|| {
             let forage: f64 = sense.fodder(i).iter().map(|f: &Fodder| f.kg * f.reached(w, self.body, place.snow) * f.seen(self.body) * f.digests(&w.cfg.phys, self.body, sense.per_wall())).sum::<f64>() / land;
             let g = |k: usize| self.genes[k] as f64;
-            g(FORAGE) * (forage + FORAGE_LEAST * sense.fuel_kg()).ln() + g(CROWD) * (sense.crowd(i) + if c == self.start { 0.0 } else { self.own }).ln() - g(FEAR) * (1.0 + sense.danger(i, (self.body.m, self.body.kin)) / DANGER_REF).ln() + g(WARM) * place.t / WARM_STEP + if c == self.start { g(FAITH) * self.full } else { 0.0 }
+            g(FORAGE) * (forage + FORAGE_LEAST * sense.fuel_kg()).ln() + g(CROWD) * (sense.crowd(i) + if c == self.start { 0.0 } else { self.own }).ln() - g(FEAR) * (1.0 + sense.danger(i, (self.body.m, self.body.kin)) / DANGER_REF).ln() + g(WARM) * place.t / WARM_STEP + if c == self.start && !self.floater { g(FAITH) * self.full } else { 0.0 }
         });
         self.seen.insert(at, (c, s));
         s
@@ -131,13 +146,15 @@ fn options(taste: &mut Taste, a: u32, spread: &Spread) -> Vec<(u32, f64, f64)> {
 /// members stays in its cell. So does the whole slot when the share that can leave is under it at the first hop: at most
 /// Σ_k A_k e^(s_k − s_a) of the members leave their cell in a hop, and `HOPS` hops at most `HOPS` times that (a bound
 /// that saves the chain: with `FAITH` most slots do not walk). None of the first steps tried (`STEP_CUT`) means all
-/// stay, and so does a life with no table of the cells' view.
-pub(super) fn plan(w: &World, i: usize, (genes, root): (&[f32; NG], u32), (body, own, full): (&Body, f64, f64)) -> Hops {
+/// stay, and so does a life with no table of the cells' view. A floater (`floater`: a hunter with no range,
+/// `range`) has no `FAITH` and no worth in a cell where its kind's ranges are all held, its own cell among them, so it
+/// leaves for a cell with room; with none it stays.
+pub(super) fn plan(w: &World, i: usize, (genes, root): (&[f32; NG], u32), (body, own, full): (&Body, f64, f64), floater: bool) -> Hops {
     if !w.life.sense.sees(i) || !walks(w, i, genes) {
         return Hops::default();
     }
     let spread = Spread::of(genes);
-    let mut taste = Taste { w, genes, root, body, own, start: i as u32, full, seen: Vec::new() };
+    let mut taste = Taste { w, genes, root, body, own, start: i as u32, full, floater, seen: Vec::new() };
     if let Some(here) = taste.worth(i as u32) {
         let leaving: f64 = options(&mut taste, i as u32, &spread).iter().filter(|m| m.1 > 0.0).map(|m| (m.2 - here).exp()).sum();
         if HOPS as f64 * leaving < SHARE_LEAST {
