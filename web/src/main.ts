@@ -133,7 +133,7 @@ const creatures = new Creatures();
 /** The herds marked over the map by hand (badges, rings, trails). */
 const herdMarks = new HerdMarks();
 /** What the map shows over the animals while play is fast: where each kind lives and where it moves (lapse-view.ts). */
-const lapseView = new LapseView(creatures, lapse);
+const lapseView = new LapseView(creatures, lapse, () => herdMarks.trails);
 const flames = new Flames(fire);
 /** A flood's course in the core (waves that come ashore, a storm) and the water it draws on the live layer. */
 const course = new FloodCourse(() => live?.course ?? null, () => map.wake());

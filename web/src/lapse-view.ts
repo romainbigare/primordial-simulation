@@ -1,6 +1,7 @@
 // What the map shows while play is fast (timelapse.ts), over the map's 2D canvas: for each kind a faint soft patch of where it lives (the
 // members of each square spread over the ground by a smooth kernel, lapse-field.ts, so no square's edge shows), kept off the ground
-// the kind cannot stand on (deep liquid, cliffs); and thin streaks along the ways the month's moves took between cells. A kind's colour
+// the kind cannot stand on (deep liquid, cliffs); and, where the trails toggle is on, thin streaks along the ways the month's moves took between cells (none over
+// water: a streak whose way is not found is drawn straight only where every point of the line is dry ground). A kind's colour
 // is the one the Animals panel gives it. Members blend from the frame before to the latest by the clock's share (between.ts), so the
 // patches change smoothly; a streak's brightness blends the same way. Nothing here keeps the cells' own shapes: each draw reads the
 // timetable's slots (walk-timetable.ts) and the takers' flows (herds.ts).
@@ -9,7 +10,7 @@ import { World, plane } from './data';
 import { colourOf } from './herd-badges';
 import type { SlotTable, TakerCell, TakerFlow } from './herds';
 import { pickOfSlot } from './herds';
-import { Grid, KERNEL_SQUARES, Spot, emptyGrid, latticeSum, splat } from './lapse-field';
+import { Grid, KERNEL_SQUARES, Spot, emptyGrid, latticeSum, lineIsDry, splat } from './lapse-field';
 import { NAV_TILES } from './ground';
 import { Lapse } from './timelapse';
 import type { Body, Nav, V2 } from './walk-types';
@@ -24,17 +25,19 @@ const SAMPLE_PX = 10, GRID_MOST = 96;
 /** The samples a kernel's radius holds at least (a field that is wide on the screen keeps its smoothness over its samples). */
 const SAMPLES_A_REACH = 6;
 /** The most opacity one kind's patch has at its densest (where its field is that of its fullest square everywhere). */
-const PATCH_ALPHA = 0.3;
+const PATCH_ALPHA = 0.38;
+/** Where kinds overlap, each one's colour counts by its opacity to this power, so the colour of the strongest shows (a mean of hues is grey). */
+const PATCH_HUE_POWER = 3;
+/** The patch image is made again at most this often, ms, while the view and the census stay (the members blend slowly between frames). */
+const PATCH_REFRESH_MS = 250;
 /** The most opacity all patches together have at a sample: the land reads under any number of kinds. */
-const PATCH_TOTAL_ALPHA = 0.34;
+const PATCH_TOTAL_ALPHA = 0.45;
 /** The kinds drawn at most (the most members first). */
 const KINDS_MOST = 10;
 /** A square whose liquid is this deep (m) is water to every kind (the cell mask; the nav's walls mask where the ground is read). */
 const WET_SQUARE_M = 2;
 /** The cell mask is made again at most this often, ms (the squares' liquid changes slowly). */
 const DRY_REFRESH_MS = 2000;
-/** The mask is its dry share smoothed over the squares: it passes from 0 to 1 between these shares. */
-const DRY_EDGE: [number, number] = [0.3, 0.7];
 /** The ground is asked about for the patches' mask only while the view holds no more squares than the walk's tiles (ground.ts). */
 const NAV_MASK_SQUARES = NAV_TILES;
 /** The ms of one draw the mask spends reading the walk's ground, and how many samples it reads between looks at the clock. */
@@ -44,13 +47,16 @@ const MASK_BUDGET_MS = 3, MASK_CHUNK = 32;
  * the members went; the brightest a streak gets, and the share of that a streak of the fewest members keeps (the rest grows with the members moved over
  * the most any move of the animal took), and how far a streak's ends lie from their cells' middles, in half widths of the cell. */
 const STREAKS_PER_KIND = 4, STREAK_PX = 1.5, STREAK_PIECES = 8, STREAK_ALPHA = 0.8, STREAK_FLOOR = 0.35, STREAK_SPREAD = 0.8;
-/** The most ms the walk's ground may take to find one way (one way is looked for a draw). */
-const STREAK_WAY_MS = 3;
+/** The most ms the walk's ground may take to find one way, which is a fixed number of nodes of its search (400 a ms), and the most draws a
+ * streak's way is looked for while the ground stands; one way is looked for a draw, and a streak waits undrawn until it is found. */
+const STREAK_WAY_MS = 3, STREAK_TRIES = 3;
+/** A straight streak is tested for water at points this many squares apart (and at its ends). */
+const STREAK_TEST_SQUARES = 0.5;
 
 /** A move of members of one kind from one cell to another in the month: the animal, the cells' middles (m from the map's corner), the
  * members moved, the members of the month before, the most members any move of its animal took, its body, and the way it follows (made
- * when it is first drawn). */
-interface Streak { key: string; animal: number; from: V2; to: V2; members: number; before: number; most: number; body: Body; route: Route | null; version: number }
+ * when it is first drawn; none while it is looked for or where none is dry), and how many draws have looked for it. */
+interface Streak { key: string; animal: number; from: V2; to: V2; members: number; before: number; most: number; body: Body; route: Route | null; version: number; tries: number }
 
 /** A kind in view: its animal, the spots of its members near the view, and the most members it has in a square anywhere. */
 interface Kind { animal: number; spots: Spot[]; most: number }
@@ -72,10 +78,15 @@ export class LapseView {
   /** True once a draw has looked for a way over the ground (one a draw). */
   private looked = false;
   private cellMask: { key: unknown[]; grid: Grid } | null = null;
+  /** Each square's liquid is deep (1) or not (0), and when it was read (ms). */
+  private wet: { world: World; at: number; v: Uint8Array } | null = null;
+  /** The patch image as last made: what it was made for, and the kinds it holds. */
+  private built: { key: unknown[]; kinds: Kind[] } | null = null;
   private navMask: { key: unknown[]; v: Uint8Array; done: number } | null = null;
   private lattice = new Map<number, number>();
 
-  constructor(private source: LapseSource, private lapse: Lapse) {}
+  /** `streaksOn` says whether the streaks are drawn (the Animals panel's trails toggle); the patches are drawn either way. */
+  constructor(private source: LapseSource, private lapse: Lapse, private streaksOn: () => boolean) {}
 
   /** Draw the time-lapse on `ctx` (css px) over a map whose corner is at (ox, oy) and whose square takes `s` css px, in a view `W` x `H`
    * css px; true while it is not whole yet (the mask is still being read), so the map draws again. */
@@ -87,13 +98,23 @@ export class LapseView {
     const west = Math.max(-ox * mpp, 0), north = Math.max(-oy * mpp, 0), east = Math.min((W - ox) * mpp, w.meta.w * cellM), south = Math.min((H - oy) * mpp, w.meta.h * cellM);
     if (east <= west || south <= north) return false;
     const step = Math.max(SAMPLE_PX * mpp, reach / SAMPLES_A_REACH, Math.max(east - west, south - north) / GRID_MOST);
-    const gw = Math.ceil((east - west) / step) + 1, gh = Math.ceil((south - north) / step) + 1;
-    const kinds = this.kindsOf(table, blend, [west - reach, north - reach, east + reach, south + reach]);
-    const mask = this.maskOf(w, table, gw, gh, west, north, step, cellM, [west, north, east, south]);
+    // (The grid's corner lies on a multiple of the step, so a pan that stays within a sample leaves the image as it is.)
+    const x0 = Math.floor(west / step) * step, y0 = Math.floor(north / step) * step;
+    const gw = Math.ceil((east - x0) / step) + 1, gh = Math.ceil((south - y0) / step) + 1;
+    const mask = this.maskOf(w, table, gw, gh, x0, y0, step, cellM, [west, north, east, south]);
+    const key = [w, this.source.frames, gw, gh, x0, y0, step, Math.floor(performance.now() / PATCH_REFRESH_MS), mask.read];
+    if (!this.built || this.built.key.some((k, i) => k !== key[i])) {
+      const kinds = this.kindsOf(table, blend, [x0 - reach, y0 - reach, east + reach, south + reach]);
+      this.paint(kinds, gw, gh, x0, y0, step, cellM, mask.grid, mask.nav);
+      this.built = { key, kinds };
+    }
     ctx.save();
     ctx.globalAlpha = share;
-    this.patches(ctx, kinds, gw, gh, west, north, step, cellM, mask.grid, mask.nav, [ox, oy, mpp]);
-    this.streak(ctx, kinds, [ox, oy, s], [west, north, east, south], blend, share);
+    // (The samples sit at the pixels' middles of the small image; it is drawn over the ground it stands for, smoothed.)
+    const px = step / mpp;
+    ctx.imageSmoothingEnabled = true;
+    ctx.drawImage(this.canvas, ox + (x0 / mpp) - px / 2, oy + (y0 / mpp) - px / 2, gw * px, gh * px);
+    if (this.streaksOn()) this.streak(ctx, this.built.kinds, [ox, oy, s], [west, north, east, south], blend, share);
     ctx.restore();
     return mask.waiting;
   }
@@ -121,13 +142,13 @@ export class LapseView {
     return [...by.values()].sort((a, b) => b.members - a.members).slice(0, KINDS_MOST).map(k => ({ animal: k.animal, spots: k.spots, most: Math.max(...k.squares.values()) }));
   }
 
-  /** The mask: the cell mask (dry share of the squares, smoothed) and, where the view holds few squares, the walk's ground read at the
-   * samples (a few each draw); `waiting` is true while some samples are not read. */
-  private maskOf(w: World, table: SlotTable, gw: number, gh: number, x0: number, y0: number, step: number, cellM: number, view: number[]): { grid: Grid; nav: Uint8Array | null; waiting: boolean } {
+  /** The mask: the cell mask (the dry squares under each sample, a sample's blur of them) and, where the view holds few squares, the walk's ground read at the
+   * samples (a few each draw); `waiting` is true while some samples are not read, `read` is how many are. */
+  private maskOf(w: World, table: SlotTable, gw: number, gh: number, x0: number, y0: number, step: number, cellM: number, view: number[]): { grid: Grid; nav: Uint8Array | null; waiting: boolean; read: number } {
     const key = [w, Math.floor(performance.now() / DRY_REFRESH_MS), gw, gh, x0, y0, step];
     if (!this.cellMask || this.cellMask.key.some((k, i) => k !== key[i])) this.cellMask = { key, grid: this.dryGrid(w, gw, gh, x0, y0, step) };
     const nav = this.source.ground(), squares = Math.ceil((view[2] - view[0]) / cellM + 1) * Math.ceil((view[3] - view[1]) / cellM + 1);
-    if (!nav || squares > NAV_MASK_SQUARES) { this.navMask = null; return { grid: this.cellMask.grid, nav: null, waiting: false }; }
+    if (!nav || squares > NAV_MASK_SQUARES) { this.navMask = null; return { grid: this.cellMask.grid, nav: null, waiting: false, read: 0 }; }
     const body = bodyOfTable(table);
     const nkey = [w, nav.version, gw, gh, x0, y0, step, body.kg];
     if (!this.navMask || this.navMask.key.some((k, i) => k !== nkey[i])) this.navMask = { key: nkey, v: new Uint8Array(gw * gh).fill(NAV_UNREAD), done: 0 };
@@ -136,29 +157,46 @@ export class LapseView {
       const i = m.done % gw, j = Math.floor(m.done / gw), x = x0 + i * step, y = y0 + j * step;
       m.v[m.done++] = nav.known(x, y) ? (nav.wall(body, x, y) ? 0 : 1) : NAV_UNREAD;
     }
-    return { grid: this.cellMask.grid, nav: m.v, waiting: m.done < gw * gh };
+    return { grid: this.cellMask.grid, nav: m.v, waiting: m.done < gw * gh, read: m.done };
   }
 
-  /** The dry share of the squares about each sample, 0 to 1, smoothed by the kernel (squares whose liquid is deep count as wet). */
+  /** Each square's liquid is deep (1) or not (0), read again at most every `DRY_REFRESH_MS` ms. */
+  private wetOf(w: World): Uint8Array {
+    const now = performance.now();
+    if (!this.wet || this.wet.world !== w || now - this.wet.at >= DRY_REFRESH_MS) {
+      const depth = plane(w, 0, 'depth'), lut = w.lut[w.index.get('depth')!], v = new Uint8Array(w.meta.w * w.meta.h);
+      for (let i = 0; i < v.length; i++) v[i] = lut[depth[i]] >= WET_SQUARE_M ? 1 : 0;
+      this.wet = { world: w, at: now, v };
+    }
+    return this.wet.v;
+  }
+
+  /** The dry share of each sample: its own square's, blurred over the samples about it (a sample's width: the square's edge stays where the
+   * square's is, softened by the image's smoothing). */
   private dryGrid(w: World, gw: number, gh: number, x0: number, y0: number, step: number): Grid {
-    const m = w.meta, cellM = m.cell_m, reach = KERNEL_SQUARES * cellM, depth = plane(w, 0, 'depth'), lut = w.lut[w.index.get('depth')!];
-    const dry = emptyGrid(gw, gh, x0, y0, step), all = emptyGrid(gw, gh, x0, y0, step), x1 = x0 + (gw - 1) * step, y1 = y0 + (gh - 1) * step;
-    const wet: Spot[] = [], land: Spot[] = [];
-    for (let sy = Math.max(Math.floor((y0 - reach) / cellM), 0); sy <= Math.min(Math.floor((y1 + reach) / cellM), m.h - 1); sy++) {
-      for (let sx = Math.max(Math.floor((x0 - reach) / cellM), 0); sx <= Math.min(Math.floor((x1 + reach) / cellM), m.w - 1); sx++) {
-        (lut[depth[sy * m.w + sx]] >= WET_SQUARE_M ? wet : land).push({ x: (sx + 0.5) * cellM, y: (sy + 0.5) * cellM, n: 1 });
+    const m = w.meta, wet = this.wetOf(w), cellM = m.cell_m, hard = emptyGrid(gw, gh, x0, y0, step), dry = emptyGrid(gw, gh, x0, y0, step);
+    for (let j = 0; j < gh; j++) {
+      for (let i = 0; i < gw; i++) {
+        const sx = Math.min(Math.max(Math.floor((x0 + i * step) / cellM), 0), m.w - 1), sy = Math.min(Math.max(Math.floor((y0 + j * step) / cellM), 0), m.h - 1);
+        hard.v[j * gw + i] = wet[sy * m.w + sx] ? 0 : 1;
       }
     }
-    splat(dry, land, reach);
-    splat(all, [...land, ...wet], reach);
-    for (let i = 0; i < dry.v.length; i++) dry.v[i] = all.v[i] > 0 ? dry.v[i] / all.v[i] : 0;
+    for (let j = 0; j < gh; j++) {
+      for (let i = 0; i < gw; i++) {
+        let sum = 0, n = 0;
+        for (let dj = Math.max(j - 1, 0); dj <= Math.min(j + 1, gh - 1); dj++) for (let di = Math.max(i - 1, 0); di <= Math.min(i + 1, gw - 1); di++) { sum += hard.v[dj * gw + di]; n++; }
+        dry.v[j * gw + i] = sum / n;
+      }
+    }
     return dry;
   }
 
-  /** The patches of `kinds` on the canvas, one soft image of the samples drawn over the view: `view` is the map's corner and square
-   * (css px) and the metres a pixel. */
-  private patches(ctx: CanvasRenderingContext2D, kinds: Kind[], gw: number, gh: number, x0: number, y0: number, step: number, cellM: number, dry: Grid, nav: Uint8Array | null, view: number[]): void {
-    const [ox, oy, mpp] = view, c = this.canvas, g = c.getContext('2d')!;
+  /** The patches of `kinds` as one soft image of the samples on the canvas: each kind's colour is as opaque as its field is dense against
+   * the densest square the kind has (to the half power, so a patch's edge fades without a line), kept off the ground the mask says is
+   * wet or a wall; where kinds overlap, their opacities add as layers (the strongest one's colour shows) and are held to `PATCH_TOTAL_ALPHA`,
+   * so the land reads under any number of them. */
+  private paint(kinds: Kind[], gw: number, gh: number, x0: number, y0: number, step: number, cellM: number, dry: Grid, nav: Uint8Array | null): void {
+    const c = this.canvas, g = c.getContext('2d')!;
     if (c.width !== gw || c.height !== gh) { c.width = gw; c.height = gh; }
     const per = this.latticeOf(cellM);
     const layers = kinds.filter(k => k.spots.length > 0).map(k => {
@@ -168,22 +206,17 @@ export class LapseView {
     });
     const image = g.createImageData(gw, gh);
     for (let i = 0; i < gw * gh; i++) {
-      const dryness = edge(dry.v[i]) * (nav && nav[i] !== NAV_UNREAD ? nav[i] : 1);
-      let alpha = 0, red = 0, green = 0, blue = 0;
+      const dryness = dry.v[i] * (nav && nav[i] !== NAV_UNREAD ? nav[i] : 1);
+      let clear = 1, weight = 0, red = 0, green = 0, blue = 0;
       for (const l of layers) {
-        const a = PATCH_ALPHA * Math.sqrt(Math.min(l.field[i] * l.scale, 1)) * dryness;
-        red = red * (1 - a) + l.rgb[0] * a; green = green * (1 - a) + l.rgb[1] * a; blue = blue * (1 - a) + l.rgb[2] * a;
-        alpha = alpha * (1 - a) + a;
+        const a = PATCH_ALPHA * Math.sqrt(Math.min(l.field[i] * l.scale, 1)) * dryness, h = a ** PATCH_HUE_POWER;
+        clear *= 1 - a; weight += h; red += l.rgb[0] * h; green += l.rgb[1] * h; blue += l.rgb[2] * h;
       }
-      if (alpha <= 0) continue;
-      image.data[4 * i] = red / alpha; image.data[4 * i + 1] = green / alpha; image.data[4 * i + 2] = blue / alpha;
-      image.data[4 * i + 3] = Math.round(255 * Math.min(alpha, PATCH_TOTAL_ALPHA));
+      if (weight <= 0) continue;
+      image.data[4 * i] = red / weight; image.data[4 * i + 1] = green / weight; image.data[4 * i + 2] = blue / weight;
+      image.data[4 * i + 3] = Math.round(255 * Math.min(1 - clear, PATCH_TOTAL_ALPHA));
     }
     g.putImageData(image, 0, 0);
-    // (The samples sit at the pixels' middles of the small image; it is drawn over the ground it stands for, smoothed.)
-    const px = step / mpp;
-    ctx.imageSmoothingEnabled = true;
-    ctx.drawImage(c, ox + (x0 / mpp) - px / 2, oy + (y0 / mpp) - px / 2, gw * px, gh * px);
   }
 
   /** What a field of one member in each square holds at a square's middle (lapse-field.ts `latticeSum`), by the square's side. */
@@ -207,24 +240,24 @@ export class LapseView {
       if (!mean.has(st.animal) || (!inView(st.from) && !inView(st.to)) || (taken.get(st.animal) ?? 0) >= STREAKS_PER_KIND) continue;
       taken.set(st.animal, (taken.get(st.animal) ?? 0) + 1);
       const members = st.before + (st.members - st.before) * blend, a = STREAK_ALPHA * (STREAK_FLOOR + (1 - STREAK_FLOOR) * Math.min(members / st.most, 1));
-      const route = this.wayOf(st, nav);
-      this.line(ctx, route, colourOf(st.animal), a * share, ox, oy, s, cellM);
+      const route = this.wayOf(st, nav, this.wetOf(w));
+      if (route) this.line(ctx, route, colourOf(st.animal), a * share, ox, oy, s, cellM);
     }
   }
 
-  /** The way of streak `st`: over the walk's ground where both its ends are read (looked for once while the ground stands, for one
-   * streak a draw; a way not found is kept as the straight line), else straight. */
-  private wayOf(st: Streak, nav: Nav | null): Route {
+  /** The way of streak `st`: over the walk's ground where both its ends are read (looked for at most `STREAK_TRIES` draws while the ground
+   * stands, one streak a draw), else straight where `lineIsDry`; none while it is looked for, or where none is found or dry. */
+  private wayOf(st: Streak, nav: Nav | null, wet: Uint8Array): Route | null {
     const version = nav?.version ?? -1;
-    if (st.route && st.version === version) return st.route;
-    if (nav && !this.looked && nav.known(st.from[0], st.from[1]) && nav.known(st.to[0], st.to[1])) {
-      this.looked = true;
-      const path = nav.path(st.body, st.from, st.to, STREAK_WAY_MS);
-      st.route = (path ? routeOf(path, st.body, nav) : null) ?? straight(st);
-      st.version = version;
-      return st.route;
-    }
-    return st.route ?? straight(st);
+    if (st.version !== version) { st.route = null; st.tries = 0; st.version = version; }
+    if (st.route || st.tries >= STREAK_TRIES) return st.route;
+    const m = this.source.current()!.meta;
+    if (!nav) { st.tries = STREAK_TRIES; st.route = lineIsDry(st.from, st.to, STREAK_TEST_SQUARES * m.cell_m, wet, m.w, m.h, m.cell_m) ? straight(st) : null; return st.route; }
+    if (this.looked || !nav.known(st.from[0], st.from[1]) || !nav.known(st.to[0], st.to[1])) return null;
+    this.looked = true; st.tries++;
+    const path = nav.path(st.body, st.from, st.to, STREAK_WAY_MS);
+    if (path) st.route = routeOf(path, st.body, nav);
+    return st.route;
   }
 
   /** Draw `route` as pieces that brighten along it to its end, in `colour`, at most `alpha` opaque. */
@@ -257,7 +290,7 @@ export class LapseView {
       const length = lengthOf(kg), body: Body = { kg, lengthM: length, standM: STAND_LENGTHS * length, perMJ: life.perMJ, walkMs: life.walkMs, restW: life.restW };
       for (const [animal, part] of [[pick.first, pick.share], [pick.second, 1 - pick.share]] as const) {
         if (part <= 0) continue;
-        const key = `${animal}:${f.from}:${f.to}`, st = by.get(key) ?? { key, animal, from: place(a, cellM, f.from, f.to, animal, 0), to: place(b, cellM, f.from, f.to, animal, 2), members: 0, before: before.get(key) ?? 0, most: 0, body, route: null, version: -1 };
+        const key = `${animal}:${f.from}:${f.to}`, st = by.get(key) ?? { key, animal, from: place(a, cellM, f.from, f.to, animal, 0), to: place(b, cellM, f.from, f.to, animal, 2), members: 0, before: before.get(key) ?? 0, most: 0, body, route: null, version: -2, tries: 0 };
         st.members += f.members * part;
         by.set(key, st);
       }
@@ -271,12 +304,6 @@ export class LapseView {
 
 /** A sample of the nav mask that was not read (the ground there is not made). */
 const NAV_UNREAD = 2;
-
-/** The ease a dry share passes through from `DRY_EDGE`'s first to its second. */
-function edge(d: number): number {
-  const x = Math.min(Math.max((d - DRY_EDGE[0]) / (DRY_EDGE[1] - DRY_EDGE[0]), 0), 1);
-  return x * x * (3 - 2 * x);
-}
 
 /** Where a streak of `animal` between cells `from` and `to` touches cell `c`, m from the map's corner: near its middle, moved by the
  * draws of the streak's own (stream `k` and the next), by up to `STREAK_SPREAD` of the cell's half width, so streaks between a

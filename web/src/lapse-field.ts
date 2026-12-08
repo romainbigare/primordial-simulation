@@ -49,3 +49,16 @@ export function latticeSum(side: number): number {
   for (let j = -n; j <= n; j++) for (let i = -n; i <= n; i++) sum += kernel(Math.hypot(i * side, j * side), reach);
   return sum;
 }
+
+/** Whether every point of the straight line from `a` to `b` (m from the map's corner), its ends and one every `every` m between, lies on a
+ * square that is not wet: `wet` holds each square's flag (1 wet) in rows of `w` squares of `h` rows, each `side` m. Points off the map count
+ * as the nearest square. */
+export function lineIsDry(a: [number, number], b: [number, number], every: number, wet: Uint8Array, w: number, h: number, side: number): boolean {
+  const n = Math.max(Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]) / every), 1);
+  for (let k = 0; k <= n; k++) {
+    const sx = Math.min(Math.max(Math.floor((a[0] + ((b[0] - a[0]) * k) / n) / side), 0), w - 1);
+    const sy = Math.min(Math.max(Math.floor((a[1] + ((b[1] - a[1]) * k) / n) / side), 0), h - 1);
+    if (wet[sy * w + sx]) return false;
+  }
+  return true;
+}

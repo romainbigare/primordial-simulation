@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { plain } from './kit.mjs';
 
 const { TIMELAPSE_FROM, LAPSE_FADE_S, Lapse, lapseAt, isFast, eased } = new Function(`${plain('timelapse')}\nreturn { TIMELAPSE_FROM, LAPSE_FADE_S, Lapse, lapseAt, isFast, eased };`)();
-const field = new Function(`${plain('lapse-field')}\nreturn { KERNEL_SQUARES, kernel, emptyGrid, splat, latticeSum };`)();
+const field = new Function(`${plain('lapse-field')}\nreturn { KERNEL_SQUARES, kernel, emptyGrid, splat, latticeSum, lineIsDry };`)();
 
 test('play is a time-lapse from the threshold up, and only while it plays', () => {
   assert.equal(isFast(TIMELAPSE_FROM, true), true);
@@ -94,4 +94,18 @@ test('the kernel is 1 at its middle and 0 with no slope at its radius', () => {
   assert.equal(field.kernel(100, 100), 0);
   assert.equal(field.kernel(150, 100), 0);
   assert.ok(field.kernel(99, 100) < 1e-4);
+});
+
+test('a straight streak is drawn only where every point of the line is dry', () => {
+  // A map of 6 x 3 squares of 100 m with a lake in the squares (2, 1) and (3, 1).
+  const wet = new Uint8Array(18); wet[1 * 6 + 2] = wet[1 * 6 + 3] = 1;
+  const dry = (a, b) => field.lineIsDry(a, b, 50, wet, 6, 3, 100);
+  assert.equal(dry([50, 50], [550, 50]), true);
+  assert.equal(dry([50, 150], [550, 150]), false);
+  // A line that only grazes the lake's squares between its test points is still refused by the points a half square apart.
+  assert.equal(dry([50, 50], [350, 250]), false);
+  assert.equal(dry([50, 250], [550, 250]), true);
+  // An end in the water is refused, and a line off the map counts by the nearest square.
+  assert.equal(dry([250, 50], [250, 150]), false);
+  assert.equal(dry([-500, 50], [-400, 50]), true);
 });
