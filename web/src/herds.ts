@@ -73,7 +73,7 @@ const YOUNG_MASS_SHARE = 0.1;
 export interface SquareSlot {
   sx: number; sy: number; row: number; was: number; is: number; youngWas: number; youngIs: number; adultKg: number; adultM: number; youngM: number;
   first: number; second: number; share: number; shapes: [number, number]; range: number; walkMs: number; perMJ: number; restW: number; keep: number;
-  reach: number; strength: number; work: number; drinks: number; warmMs: number; runMs: number; moves: Moves;
+  reach: number; strength: number; work: number; drinks: number; warmMs: number; sprintMs: number; moves: Moves;
 }
 
 /** The members of a slot's square that went to another cell in the gap (`out`, the way they went: a unit vector, x east, y south) and
@@ -114,8 +114,8 @@ export function slotTable(before: TakerCell[] | null, after: Takers, w: number, 
       return { row, p, q };
     });
     const [west, north] = [Math.round(cell.west), Math.round(cell.north)], across = Math.round(cell.east) - west, squares = across * (Math.round(cell.south) - north);
-    const killed = assignKills(i, squares, killsOf.get(i) ?? [], placed.flatMap(({ row, p, q }) => (p && q && row >= 0 ? [{ row, slot: q.slot, was: members(p), is: members(q), out: 0 }] : [])), month, KILLS_PER_CELL, slots);
-    for (const pair of killed.pairs) out.kills.push({ sx: west + (pair.square % across), sy: north + Math.floor(pair.square / across), preyRow: pair.preyRow, hunterRow: pair.hunterRow, preyRank: pair.preyRank, hunterRank: pair.hunterRank });
+    const pairs = assignKills(i, squares, killsOf.get(i) ?? [], placed.flatMap(({ row, p, q }) => (p && q && row >= 0 ? [{ row, slot: q.slot, was: members(p), is: members(q), out: 0 }] : [])), month, KILLS_PER_CELL, slots);
+    for (const pair of pairs) out.kills.push({ sx: west + (pair.square % across), sy: north + Math.floor(pair.square / across), preyRow: pair.preyRow, hunterRow: pair.hunterRow, preyRank: pair.preyRank, hunterRank: pair.hunterRank });
     for (const { row, p, q } of placed) {
       if (row < 0) continue;
       out.rows.set(rowKey(i, (q ?? p)!.slot, (q ?? p)!.root), row);
@@ -130,7 +130,7 @@ export function slotTable(before: TakerCell[] | null, after: Takers, w: number, 
         const slot: SquareSlot = {
           sx, sy, row, was, is, youngWas: Number.isNaN(yBefore) ? yAfter : yBefore, youngIs: Number.isNaN(yAfter) ? yBefore : yAfter, adultKg: look.adultKg, adultM: look.adult, youngM: look.young,
           first: pick.first, second: pick.second, share: pick.share, shapes: pick.shapes, range: Math.min(s.roamM, cellM / 2), walkMs: s.walkMs, perMJ: s.perMJ, restW: s.restW, keep: s.genes.keep,
-          reach: s.genes.reach, strength: s.genes.strength, work: s.work, drinks: s.drinksPerDay, warmMs: s.warmMs, runMs: s.runMs,
+          reach: s.genes.reach, strength: s.genes.strength, work: s.work, drinks: s.drinksPerDay, warmMs: s.warmMs, sprintMs: s.sprintMs,
           moves: { out: split(Math.round(gone.members), squares, j), outWay: gone.way, into: split(Math.round(came.members), squares, j), intoWay: came.way },
         };
         out.slots.push(slot);
@@ -161,8 +161,5 @@ const members = (s: SlotLife | undefined) => Math.floor((s?.adults ?? 0) + (s?.y
 /** The slots a square holds, as the core says (`meta`'s `herds.slots`). */
 export const SLOTS = 8;
 
-/** The kills the draw lists at most (lib/herd_walks.wgsl `KILLS_MOST`): each a scene of two animals, a hunter and its prey. */
-export const KILLS_MOST = 256;
-/** The squares in view the kills' list is shared by, and the kills one cell shows in a month, at most. */
-const KILL_SQUARES = 25;
-const KILLS_PER_CELL = Math.floor(KILLS_MOST / KILL_SQUARES);
+/** The kills of one cell the walk takes up in a month, at most (walk-chases.ts plays a few at a time). */
+const KILLS_PER_CELL = 8;

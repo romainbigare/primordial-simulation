@@ -9,11 +9,12 @@ import { Activity, Body, Bout, Group, MotionKey, Nav, Pose, V2 } from './walk-ty
 import { unit } from './walk-seed';
 import { smooth } from './earth';
 import { Change, Census, FADE_S, ARRIVE_S, BORN_LIE_S, DYING_S, DEAD_S, GHOST_MOST_S, WALK_IN_SHARE, State } from './walk-census';
-import { Bouts, Plan, Way, Track, Kept, GroupSpec, SUB_S, LEG_SUBS } from './walk-bouts';
+import { Bouts, Plan, Way, Creep, Kept, GroupSpec, SUB_S, LEG_SUBS } from './walk-bouts';
 import { KindOf, canMove, vigilShare } from './walk-kinds';
 import { follows } from './walk-layout';
 
 export { GroupSpec } from './walk-bouts';
+import { chaseKey } from './walk-chases';
 
 /** The ground a walking animal covers in one cycle of its walk's frames, in body lengths (a stride is about as long as the animal;
  * Alexander 1976). */
@@ -26,7 +27,7 @@ const LIE_SHARE = 0.7;
 const YOUNG_BAND = 0.05;
 
 /** A straight stretch of a member's way, before it is told its animal, length and how much it shows. */
-interface Piece { p0: V2; v: V2; t0: number; t1: number; heading: number; pose: Pose; phase0: number }
+interface Stretch { p0: V2; v: V2; t0: number; t1: number; heading: number; pose: Pose; phase0: number }
 /** A stretch of the group's life planned over one frame of the ground: from real time `t` on, its plans, and the shift of each member's
  * place from the plan's (its place where the stretch began over what the plan gives it there, so a body never jumps when the ground
  * changes under a plan that meets a wall). */
@@ -77,7 +78,7 @@ export class WalkGroup implements Group {
   /** Where the group's middle is at `t`, m from the map's corner. */
   middleAt(t: number): V2 { return this.placeOf(this.pieceOf(t, -1), t); }
 
-  private placeOf(piece: Piece, t: number): V2 {
+  private placeOf(piece: Stretch, t: number): V2 {
     const s = Math.min(Math.max(t, piece.t0), piece.t1) - piece.t0;
     return [piece.p0[0] + piece.v[0] * s, piece.p0[1] + piece.v[1] * s];
   }
@@ -103,7 +104,7 @@ export class WalkGroup implements Group {
 
   /** The stretch of member `i`'s way (-1: the middle) that holds `t`, before its shift: in the plan's walk to its ground, its stand,
    * or its own stretch. */
-  private rawPiece(plan: Plan, t: number, i: number): Piece {
+  private rawPiece(plan: Plan, t: number, i: number): Stretch {
     const b = this.bouts, local = t - plan.start, delay = b.delayOf(plan, i), o = (l: typeof plan.from.layout) => (i < 0 ? [0, 0] as V2 : l.at(i));
     const oFrom = o(plan.from.layout), oTo = o(plan.main.layout), s = local - delay, w = plan.way;
     if (s < 0) return { p0: add(plan.from.at, oFrom), v: [0, 0], t0: plan.start, t1: plan.start + delay, heading: plan.from.heading, pose: Pose.Stand, phase0: 0 };
@@ -123,7 +124,7 @@ export class WalkGroup implements Group {
   }
 
   /** The stretch of a walk (member at `delay` s behind the first, offsets `oFrom` to `oTo` over the walk) that holds `s` s into it. */
-  private walkPiece(plan: Plan, w: Way, s: number, delay: number, oFrom: V2, oTo: V2): Piece {
+  private walkPiece(plan: Plan, w: Way, s: number, delay: number, oFrom: V2, oTo: V2): Stretch {
     const k = s / plan.walkS, last = w.points.length - 1;
     let j = 0;
     while (j < last - 1 && w.at[j + 1] / w.length <= k) j++;
@@ -135,14 +136,14 @@ export class WalkGroup implements Group {
 
   /** The stretch of a forage (member `i`, offset `o`) that holds `local` s into it: it stands (head down, or head up for the moments
    * it keeps watch), steps on and stands again in each `SUB_S`, so at each one's end it is where the group's creep has come to. */
-  private foragePiece(plan: Plan, f: Track, local: number, i: number, o: V2): Piece {
+  private foragePiece(plan: Plan, f: Creep, local: number, i: number, o: V2): Stretch {
     const sp = this.spec, legs = f.headings.length, end = plan.start + this.bouts.boutS;
     if (local >= legs * f.legS) return { p0: add(f.points[legs], o), v: [0, 0], t0: plan.start + plan.main.trackLocal + legs * f.legS, t1: end, heading: f.heading, pose: sp.grazes ? Pose.HeadDown : Pose.Stand, phase0: 0 };
     const k = Math.floor(local / f.legS), s = Math.min(Math.floor((local - k * f.legS) / SUB_S), LEG_SUBS - 1);
     const a = f.points[k], b = f.points[k + 1], at = (n: number): V2 => [a[0] + (b[0] - a[0]) * n / LEG_SUBS + o[0], a[1] + (b[1] - a[1]) * n / LEG_SUBS + o[1]];
     const base = plan.start + plan.main.trackLocal, sub0 = base + k * f.legS + s * SUB_S, step = sp.stepDuty * SUB_S, pause = (1 - sp.stepDuty) * SUB_S * unit(sp.seed[0], i, 40), heading = f.headings[k];
     const watch = unit(sp.seed[0], k * LEG_SUBS + s, 50 + i) < vigilShare(sp.size), down = sp.grazes ? Pose.HeadDown : Pose.Stand;
-    const still = (n: number, t0: number, t1: number, up: boolean): Piece => ({ p0: at(n), v: [0, 0], t0, t1, heading, pose: up ? Pose.Stand : down, phase0: 0 });
+    const still = (n: number, t0: number, t1: number, up: boolean): Stretch => ({ p0: at(n), v: [0, 0], t0, t1, heading, pose: up ? Pose.Stand : down, phase0: 0 });
     if (dist(a, b) < 1e-6) return still(0, base + k * f.legS, base + (k + 1) * f.legS, false);
     const into = local - k * f.legS - s * SUB_S;
     if (into < pause) return still(s, sub0, sub0 + pause, watch);
@@ -152,7 +153,7 @@ export class WalkGroup implements Group {
   }
 
   /** The stretch of member `i`'s way that holds `t`, by the plans of era `k`, shifted so a body stands where the era before left it. */
-  private pieceIn(k: number, t: number, i: number): Piece {
+  private pieceIn(k: number, t: number, i: number): Stretch {
     const era = this.eras[k], plan = this.bouts.plan(this.bouts.slotAt(t), era), piece = this.rawPiece(plan, t, i);
     if (k === 0) return piece;
     let shift = era.shifts.get(i);
@@ -164,7 +165,7 @@ export class WalkGroup implements Group {
     return { ...piece, p0: add(piece.p0, shift) };
   }
 
-  private pieceOf(t: number, i: number): Piece { return this.pieceIn(this.eras.indexOf(this.eraAt(t)), t, i); }
+  private pieceOf(t: number, i: number): Stretch { return this.pieceIn(this.eras.indexOf(this.eraAt(t)), t, i); }
 
   /** How long member `rank` is, m: a follower is young while the young's share is over its draw, the length moving over a band of it. */
   private lengthOf(rank: number, t: number): number {
@@ -179,17 +180,20 @@ export class WalkGroup implements Group {
   /** Whether the members' looks change by the clock at `t` (a fade or a growth is under way). */
   changing(t: number): boolean { return this.census.fading(t); }
 
+  /** The key of member `rank` at `t`: a scene's (walk-chases.ts) where the body is in one, else its group's timetable's. */
+  keyOf(rank: number, t: number): MotionKey { return chaseKey(this, rank, t) ?? this.baseKeyOf(rank, t); }
+
   /** The stretch of member `rank`'s way at `t` as the census makes it: its place from the group's plan, or the change it is in (a
    * birth, a walk in or off, a death). */
-  keyOf(rank: number, t: number): MotionKey {
+  baseKeyOf(rank: number, t: number): MotionKey {
     const i = rank - this.ranks[0], st = this.census.stateOf(i, t), len = this.lengthOf(rank, t);
     const made = this.changed(st, i, rank, this.pieceOf(t, i));
     return { ...made.piece, stride: STRIDE_LENGTHS * len, animal: this.spec.animal, lengthM: len, alpha: made.alpha };
   }
 
   /** The piece and the share shown of a member in change `st` at `t`, given the plan's piece `base` of it. */
-  private changed(st: State, i: number, rank: number, base: Piece): { piece: Piece; alpha: number } {
-    const fadeIn = smooth(0, 1, st.age / FADE_S), at = st.at, held = (p: V2, pose: Pose, t1: number): Piece => ({ p0: p, v: [0, 0], t0: at, t1, heading: base.heading, pose, phase0: 0 });
+  private changed(st: State, i: number, rank: number, base: Stretch): { piece: Stretch; alpha: number } {
+    const fadeIn = smooth(0, 1, st.age / FADE_S), at = st.at, held = (p: V2, pose: Pose, t1: number): Stretch => ({ p0: p, v: [0, 0], t0: at, t1, heading: base.heading, pose, phase0: 0 });
     switch (st.change) {
       case Change.Whole: return { piece: base, alpha: 1 };
       case Change.Gone: return { piece: base, alpha: 0 };

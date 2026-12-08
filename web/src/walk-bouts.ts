@@ -66,14 +66,14 @@ export const stepsOf = (hunter: boolean): { stepDuty: number; creepShare: number
 export interface Way { points: V2[]; at: number[]; length: number }
 /** The forage of a bout: the points of its legs (one more than the legs), the heading of each leg, how long a leg takes, and the
  * heading it ends facing. The legs are whole: what is left of the bout after them is spent standing where the last ends. */
-export interface Track { points: V2[]; headings: number[]; legS: number; heading: number }
+export interface Creep { points: V2[]; headings: number[]; legS: number; heading: number }
 /** Where members stand at a bout's end, and which way they face. */
 export interface Place { at: V2; layout: Layout; heading: number }
 /** What a bout is apart from the walk to it: its activity, the key of the place it rests at (its block of the day), where the walk ends
  * and how the members stand there, which way they face, the creep (a forage, and a drink after its stand), when the creep begins, s into
  * the bout, and where and how the bout ends. A drink: how long the stand takes, the regroup after it, the layout after. */
 export interface Main {
-  activity: Activity; key: number; enter: V2; layout: Layout; heading: number; track: Track | null; trackLocal: number; exit: Place;
+  activity: Activity; key: number; enter: V2; layout: Layout; heading: number; track: Creep | null; trackLocal: number; exit: Place;
   drink: { heading: number; regroupS: number; after: Layout; inland: V2 } | null;
 }
 /** A bout planned: its number, when it starts, its main, the place the bout before ended at, the walk between them, how long that takes
@@ -194,7 +194,7 @@ export class Bouts {
   }
 
   /** The creep of bout `n` from `start` over `legs` legs of `creepM` m. */
-  private creep(n: number, start: V2, legs: number, creepM: number): Track {
+  private creep(n: number, start: V2, legs: number, creepM: number): Creep {
     const radius = this.layouts.about.radius;
     const points = [start], headings: number[] = [];
     let heading = TAU * this.draw(n, 100);
