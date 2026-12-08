@@ -17,8 +17,8 @@ test('a kind is drawn as the animal of its mass', () => {
 });
 
 test('no kind is drawn as an animal whose body is absurd for its mass', () => {
-  // A kind of 30 g is a small animal, never a tortoise or a deer; one of 3 kg is a small animal, not a horse.
-  assert.ok(['squirrel', 'rabbit'].includes(name(pickOf(kind(0.03, -1.0, 311, 0.4, -6.0)).first)));
+  // A kind of 30 g is a mouse, never an ostrich or a deer; one of 3 kg is a small animal, not a horse.
+  assert.equal(name(pickOf(kind(0.03, -1.0, 311, 0.4, -6.0)).first), 'mouse');
   assert.ok(['squirrel', 'rabbit', 'chicken'].includes(name(pickOf(kind(3, -0.5, 311, 0.5, -6.5)).first)));
   assert.equal(name(pickOf(kind(700, -0.5, 311, 0.5, -6.0)).first) in { cow: 1, bison: 1, horse: 1, grizzly: 1, giraffe: 1 }, true);
   // Whatever its mass, a drawn animal is within a factor of two of its own mass's body length.
@@ -28,8 +28,22 @@ test('no kind is drawn as an animal whose body is absurd for its mass', () => {
   }
 });
 
-test('a kind that keeps no heat of its own is the animal that keeps none', () => {
+test('a kind that keeps no heat of its own is an animal that keeps none, at any mass', () => {
   assert.equal(name(pickOf(kind(2, -1.0, 250, 0.0, -6.0)).first), 'tortoise');
+  const cold = ['tortoise', 'lizard', 'monitor'];
+  for (let kg = 0.005; kg < 100; kg *= 1.2) {
+    const p = pickOf(kind(kg, -1.0, 250, 0.0, -6.0));
+    assert.ok([p.first, p.second].every(a => cold.includes(name(a))), `${kg} kg: ${name(p.first)}, ${name(p.second)}`);
+  }
+  assert.equal(name(pickOf(kind(0.02, -1.5, 250, 0.0, -6.0)).first), 'lizard');
+  assert.equal(name(pickOf(kind(3, -0.5, 250, 0.0, -9.0, 1)).first), 'monitor');
+});
+
+test('a kind is drawn within a factor of two of its own mass wherever an animal is that near', () => {
+  for (const [kg, want] of [[0.03, 'mouse'], [0.4, 'squirrel'], [600, 'cow'], [1100, 'giraffe'], [3500, 'elephant']]) {
+    assert.equal(name(pickOf(kind(kg, kg > 1000 ? 0.4 : -0.5, 311, 0.5, -7.0)).first), want, `${kg} kg`);
+  }
+  assert.equal(name(pickOf(kind(4.8, -0.5, 311, 0.5, -9.0, 1)).first), 'red_fox');
 });
 
 test('a kind passes from one animal to the next animal by animal, never by a jump', () => {
@@ -71,8 +85,8 @@ test('a kind that takes no prey is never drawn as a hunter, and one that takes p
   assert.ok(!HUNTERS.includes(name(pickOf(kind(5, -0.5, 311, 0.4, -9.0, 0)).first)), 'a strength of 0 takes no prey');
 });
 
-test('the picks of the starting plant-eaters are the animals they were drawn as before hunters were told apart', () => {
-  assert.deepEqual(PLANT_EATERS.map(k => name(pickOf(k).first)), ['ostrich', 'chicken', 'fallow_deer', 'grizzly', 'tortoise']);
+test('the picks of the starting plant-eaters are the animals of their masses', () => {
+  assert.deepEqual(PLANT_EATERS.map(k => name(pickOf(k).first)), ['mouse', 'chicken', 'fallow_deer', 'horse', 'tortoise']);
 });
 
 test('where no hunter is baked, a hunter is drawn as the plain pick', () => {

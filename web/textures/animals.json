@@ -3,164 +3,932 @@
   {
    "name": "tortoise",
    "length_m": 0.35,
-   "walk": 0,
-   "graze": false
+   "graze": false,
+   "poses": {
+    "stand": {
+     "first": 0,
+     "frames": 1
+    },
+    "head_down": {
+     "first": 1,
+     "frames": 0
+    },
+    "walk": {
+     "first": 1,
+     "frames": 4
+    },
+    "run": {
+     "first": 5,
+     "frames": 0
+    },
+    "lie": {
+     "first": 5,
+     "frames": 1
+    },
+    "dead": {
+     "first": 6,
+     "frames": 1
+    }
+   }
   },
   {
    "name": "squirrel",
    "length_m": 0.4,
-   "walk": 0,
-   "graze": true
-  },
-  {
-   "name": "chicken",
-   "length_m": 0.4,
-   "walk": 0,
-   "graze": true
+   "graze": true,
+   "poses": {
+    "stand": {
+     "first": 0,
+     "frames": 1
+    },
+    "head_down": {
+     "first": 1,
+     "frames": 1
+    },
+    "walk": {
+     "first": 2,
+     "frames": 4
+    },
+    "run": {
+     "first": 6,
+     "frames": 4
+    },
+    "lie": {
+     "first": 10,
+     "frames": 1
+    },
+    "dead": {
+     "first": 11,
+     "frames": 1
+    }
+   }
   },
   {
    "name": "rabbit",
    "length_m": 0.45,
-   "walk": 4,
-   "graze": true
+   "graze": true,
+   "poses": {
+    "stand": {
+     "first": 0,
+     "frames": 1
+    },
+    "head_down": {
+     "first": 1,
+     "frames": 1
+    },
+    "walk": {
+     "first": 2,
+     "frames": 4
+    },
+    "run": {
+     "first": 6,
+     "frames": 4
+    },
+    "lie": {
+     "first": 10,
+     "frames": 1
+    },
+    "dead": {
+     "first": 11,
+     "frames": 1
+    }
+   }
   },
   {
    "name": "wolf",
    "length_m": 1.4,
-   "walk": 0,
-   "graze": false
+   "graze": false,
+   "poses": {
+    "stand": {
+     "first": 0,
+     "frames": 1
+    },
+    "head_down": {
+     "first": 1,
+     "frames": 1
+    },
+    "walk": {
+     "first": 2,
+     "frames": 4
+    },
+    "run": {
+     "first": 6,
+     "frames": 4
+    },
+    "lie": {
+     "first": 10,
+     "frames": 1
+    },
+    "dead": {
+     "first": 11,
+     "frames": 1
+    }
+   }
   },
   {
    "name": "hyena",
    "length_m": 1.3,
-   "walk": 4,
-   "graze": false
+   "graze": false,
+   "poses": {
+    "stand": {
+     "first": 0,
+     "frames": 1
+    },
+    "head_down": {
+     "first": 1,
+     "frames": 1
+    },
+    "walk": {
+     "first": 2,
+     "frames": 4
+    },
+    "run": {
+     "first": 6,
+     "frames": 4
+    },
+    "lie": {
+     "first": 10,
+     "frames": 1
+    },
+    "dead": {
+     "first": 11,
+     "frames": 1
+    }
+   }
   },
   {
    "name": "gazelle",
    "length_m": 1.1,
-   "walk": 4,
-   "graze": true
+   "graze": true,
+   "poses": {
+    "stand": {
+     "first": 0,
+     "frames": 1
+    },
+    "head_down": {
+     "first": 1,
+     "frames": 1
+    },
+    "walk": {
+     "first": 2,
+     "frames": 4
+    },
+    "run": {
+     "first": 6,
+     "frames": 4
+    },
+    "lie": {
+     "first": 10,
+     "frames": 1
+    },
+    "dead": {
+     "first": 11,
+     "frames": 1
+    }
+   }
   },
   {
    "name": "roe_deer",
    "length_m": 1.2,
-   "walk": 4,
-   "graze": true
+   "graze": true,
+   "poses": {
+    "stand": {
+     "first": 0,
+     "frames": 1
+    },
+    "head_down": {
+     "first": 1,
+     "frames": 1
+    },
+    "walk": {
+     "first": 2,
+     "frames": 4
+    },
+    "run": {
+     "first": 6,
+     "frames": 4
+    },
+    "lie": {
+     "first": 10,
+     "frames": 1
+    },
+    "dead": {
+     "first": 11,
+     "frames": 1
+    }
+   }
   },
   {
    "name": "fallow_deer",
    "length_m": 1.5,
-   "walk": 4,
-   "graze": true
+   "graze": true,
+   "poses": {
+    "stand": {
+     "first": 0,
+     "frames": 1
+    },
+    "head_down": {
+     "first": 1,
+     "frames": 1
+    },
+    "walk": {
+     "first": 2,
+     "frames": 4
+    },
+    "run": {
+     "first": 6,
+     "frames": 4
+    },
+    "lie": {
+     "first": 10,
+     "frames": 1
+    },
+    "dead": {
+     "first": 11,
+     "frames": 1
+    }
+   }
   },
   {
    "name": "white_tail",
    "length_m": 1.7,
-   "walk": 4,
-   "graze": true
+   "graze": true,
+   "poses": {
+    "stand": {
+     "first": 0,
+     "frames": 1
+    },
+    "head_down": {
+     "first": 1,
+     "frames": 1
+    },
+    "walk": {
+     "first": 2,
+     "frames": 4
+    },
+    "run": {
+     "first": 6,
+     "frames": 4
+    },
+    "lie": {
+     "first": 10,
+     "frames": 1
+    },
+    "dead": {
+     "first": 11,
+     "frames": 1
+    }
+   }
   },
   {
    "name": "red_deer",
    "length_m": 2.1,
-   "walk": 4,
-   "graze": true
+   "graze": true,
+   "poses": {
+    "stand": {
+     "first": 0,
+     "frames": 1
+    },
+    "head_down": {
+     "first": 1,
+     "frames": 1
+    },
+    "walk": {
+     "first": 2,
+     "frames": 4
+    },
+    "run": {
+     "first": 6,
+     "frames": 4
+    },
+    "lie": {
+     "first": 10,
+     "frames": 1
+    },
+    "dead": {
+     "first": 11,
+     "frames": 1
+    }
+   }
   },
   {
    "name": "sheep",
    "length_m": 1.2,
-   "walk": 0,
-   "graze": true
+   "graze": true,
+   "poses": {
+    "stand": {
+     "first": 0,
+     "frames": 1
+    },
+    "head_down": {
+     "first": 1,
+     "frames": 1
+    },
+    "walk": {
+     "first": 2,
+     "frames": 4
+    },
+    "run": {
+     "first": 6,
+     "frames": 4
+    },
+    "lie": {
+     "first": 10,
+     "frames": 1
+    },
+    "dead": {
+     "first": 11,
+     "frames": 1
+    }
+   }
   },
   {
    "name": "ibex",
    "length_m": 1.3,
-   "walk": 0,
-   "graze": true
+   "graze": true,
+   "poses": {
+    "stand": {
+     "first": 0,
+     "frames": 1
+    },
+    "head_down": {
+     "first": 1,
+     "frames": 1
+    },
+    "walk": {
+     "first": 2,
+     "frames": 4
+    },
+    "run": {
+     "first": 6,
+     "frames": 4
+    },
+    "lie": {
+     "first": 10,
+     "frames": 1
+    },
+    "dead": {
+     "first": 11,
+     "frames": 1
+    }
+   }
   },
   {
    "name": "boar",
    "length_m": 1.5,
-   "walk": 0,
-   "graze": true
+   "graze": true,
+   "poses": {
+    "stand": {
+     "first": 0,
+     "frames": 1
+    },
+    "head_down": {
+     "first": 1,
+     "frames": 1
+    },
+    "walk": {
+     "first": 2,
+     "frames": 4
+    },
+    "run": {
+     "first": 6,
+     "frames": 4
+    },
+    "lie": {
+     "first": 10,
+     "frames": 1
+    },
+    "dead": {
+     "first": 11,
+     "frames": 1
+    }
+   }
   },
   {
    "name": "cow",
    "length_m": 2.3,
-   "walk": 0,
-   "graze": true
+   "graze": true,
+   "poses": {
+    "stand": {
+     "first": 0,
+     "frames": 1
+    },
+    "head_down": {
+     "first": 1,
+     "frames": 1
+    },
+    "walk": {
+     "first": 2,
+     "frames": 4
+    },
+    "run": {
+     "first": 6,
+     "frames": 4
+    },
+    "lie": {
+     "first": 10,
+     "frames": 1
+    },
+    "dead": {
+     "first": 11,
+     "frames": 1
+    }
+   }
   },
   {
    "name": "bison",
    "length_m": 3,
-   "walk": 0,
-   "graze": true
+   "graze": true,
+   "poses": {
+    "stand": {
+     "first": 0,
+     "frames": 1
+    },
+    "head_down": {
+     "first": 1,
+     "frames": 1
+    },
+    "walk": {
+     "first": 2,
+     "frames": 4
+    },
+    "run": {
+     "first": 6,
+     "frames": 4
+    },
+    "lie": {
+     "first": 10,
+     "frames": 1
+    },
+    "dead": {
+     "first": 11,
+     "frames": 1
+    }
+   }
   },
   {
    "name": "wildebeest",
    "length_m": 2.1,
-   "walk": 0,
-   "graze": true
+   "graze": true,
+   "poses": {
+    "stand": {
+     "first": 0,
+     "frames": 1
+    },
+    "head_down": {
+     "first": 1,
+     "frames": 1
+    },
+    "walk": {
+     "first": 2,
+     "frames": 4
+    },
+    "run": {
+     "first": 6,
+     "frames": 4
+    },
+    "lie": {
+     "first": 10,
+     "frames": 1
+    },
+    "dead": {
+     "first": 11,
+     "frames": 1
+    }
+   }
   },
   {
    "name": "horse",
    "length_m": 2.4,
-   "walk": 4,
-   "graze": true
+   "graze": true,
+   "poses": {
+    "stand": {
+     "first": 0,
+     "frames": 1
+    },
+    "head_down": {
+     "first": 1,
+     "frames": 1
+    },
+    "walk": {
+     "first": 2,
+     "frames": 4
+    },
+    "run": {
+     "first": 6,
+     "frames": 4
+    },
+    "lie": {
+     "first": 10,
+     "frames": 1
+    },
+    "dead": {
+     "first": 11,
+     "frames": 1
+    }
+   }
   },
   {
    "name": "grizzly",
    "length_m": 2,
-   "walk": 4,
-   "graze": true
+   "graze": true,
+   "poses": {
+    "stand": {
+     "first": 0,
+     "frames": 1
+    },
+    "head_down": {
+     "first": 1,
+     "frames": 1
+    },
+    "walk": {
+     "first": 2,
+     "frames": 4
+    },
+    "run": {
+     "first": 6,
+     "frames": 4
+    },
+    "lie": {
+     "first": 10,
+     "frames": 1
+    },
+    "dead": {
+     "first": 11,
+     "frames": 1
+    }
+   }
   },
   {
    "name": "tiger",
    "length_m": 2.5,
-   "walk": 4,
-   "graze": false
+   "graze": false,
+   "poses": {
+    "stand": {
+     "first": 0,
+     "frames": 1
+    },
+    "head_down": {
+     "first": 1,
+     "frames": 1
+    },
+    "walk": {
+     "first": 2,
+     "frames": 4
+    },
+    "run": {
+     "first": 6,
+     "frames": 4
+    },
+    "lie": {
+     "first": 10,
+     "frames": 1
+    },
+    "dead": {
+     "first": 11,
+     "frames": 1
+    }
+   }
   },
   {
    "name": "goat",
    "length_m": 1.1,
-   "walk": 0,
-   "graze": true
+   "graze": true,
+   "poses": {
+    "stand": {
+     "first": 0,
+     "frames": 1
+    },
+    "head_down": {
+     "first": 1,
+     "frames": 1
+    },
+    "walk": {
+     "first": 2,
+     "frames": 4
+    },
+    "run": {
+     "first": 6,
+     "frames": 4
+    },
+    "lie": {
+     "first": 10,
+     "frames": 1
+    },
+    "dead": {
+     "first": 11,
+     "frames": 1
+    }
+   }
   },
   {
    "name": "pig",
    "length_m": 1.5,
-   "walk": 0,
-   "graze": true
+   "graze": true,
+   "poses": {
+    "stand": {
+     "first": 0,
+     "frames": 1
+    },
+    "head_down": {
+     "first": 1,
+     "frames": 1
+    },
+    "walk": {
+     "first": 2,
+     "frames": 4
+    },
+    "run": {
+     "first": 6,
+     "frames": 4
+    },
+    "lie": {
+     "first": 10,
+     "frames": 1
+    },
+    "dead": {
+     "first": 11,
+     "frames": 1
+    }
+   }
   },
   {
    "name": "donkey",
    "length_m": 1.5,
-   "walk": 4,
-   "graze": true
+   "graze": true,
+   "poses": {
+    "stand": {
+     "first": 0,
+     "frames": 1
+    },
+    "head_down": {
+     "first": 1,
+     "frames": 1
+    },
+    "walk": {
+     "first": 2,
+     "frames": 4
+    },
+    "run": {
+     "first": 6,
+     "frames": 4
+    },
+    "lie": {
+     "first": 10,
+     "frames": 1
+    },
+    "dead": {
+     "first": 11,
+     "frames": 1
+    }
+   }
+  },
+  {
+   "name": "chicken",
+   "length_m": 0.4,
+   "graze": true,
+   "poses": {
+    "stand": {
+     "first": 0,
+     "frames": 1
+    },
+    "head_down": {
+     "first": 1,
+     "frames": 1
+    },
+    "walk": {
+     "first": 2,
+     "frames": 4
+    },
+    "run": {
+     "first": 6,
+     "frames": 4
+    },
+    "lie": {
+     "first": 10,
+     "frames": 1
+    },
+    "dead": {
+     "first": 11,
+     "frames": 1
+    }
+   }
   },
   {
    "name": "ostrich",
    "length_m": 1.6,
-   "walk": 0,
-   "graze": false
-  },
-  {
-   "name": "red_fox",
-   "length_m": 1,
-   "walk": 0,
-   "graze": false
+   "graze": false,
+   "poses": {
+    "stand": {
+     "first": 0,
+     "frames": 1
+    },
+    "head_down": {
+     "first": 1,
+     "frames": 0
+    },
+    "walk": {
+     "first": 1,
+     "frames": 4
+    },
+    "run": {
+     "first": 5,
+     "frames": 4
+    },
+    "lie": {
+     "first": 9,
+     "frames": 1
+    },
+    "dead": {
+     "first": 10,
+     "frames": 1
+    }
+   }
   },
   {
    "name": "giraffe",
    "length_m": 3.2,
-   "walk": 3,
-   "graze": true
+   "graze": true,
+   "poses": {
+    "stand": {
+     "first": 0,
+     "frames": 1
+    },
+    "head_down": {
+     "first": 1,
+     "frames": 1
+    },
+    "walk": {
+     "first": 2,
+     "frames": 4
+    },
+    "run": {
+     "first": 6,
+     "frames": 4
+    },
+    "lie": {
+     "first": 10,
+     "frames": 1
+    },
+    "dead": {
+     "first": 11,
+     "frames": 1
+    }
+   }
   },
   {
    "name": "elephant",
    "length_m": 4.5,
-   "walk": 3,
-   "graze": true
+   "graze": true,
+   "poses": {
+    "stand": {
+     "first": 0,
+     "frames": 1
+    },
+    "head_down": {
+     "first": 1,
+     "frames": 1
+    },
+    "walk": {
+     "first": 2,
+     "frames": 4
+    },
+    "run": {
+     "first": 6,
+     "frames": 4
+    },
+    "lie": {
+     "first": 10,
+     "frames": 1
+    },
+    "dead": {
+     "first": 11,
+     "frames": 1
+    }
+   }
+  },
+  {
+   "name": "red_fox",
+   "length_m": 1,
+   "graze": false,
+   "poses": {
+    "stand": {
+     "first": 0,
+     "frames": 1
+    },
+    "head_down": {
+     "first": 1,
+     "frames": 1
+    },
+    "walk": {
+     "first": 2,
+     "frames": 4
+    },
+    "run": {
+     "first": 6,
+     "frames": 4
+    },
+    "lie": {
+     "first": 10,
+     "frames": 1
+    },
+    "dead": {
+     "first": 11,
+     "frames": 1
+    }
+   }
+  },
+  {
+   "name": "lizard",
+   "length_m": 0.2,
+   "graze": true,
+   "poses": {
+    "stand": {
+     "first": 0,
+     "frames": 1
+    },
+    "head_down": {
+     "first": 1,
+     "frames": 1
+    },
+    "walk": {
+     "first": 2,
+     "frames": 4
+    },
+    "run": {
+     "first": 6,
+     "frames": 0
+    },
+    "lie": {
+     "first": 6,
+     "frames": 0
+    },
+    "dead": {
+     "first": 6,
+     "frames": 1
+    }
+   }
+  },
+  {
+   "name": "mouse",
+   "length_m": 0.1,
+   "graze": true,
+   "poses": {
+    "stand": {
+     "first": 0,
+     "frames": 1
+    },
+    "head_down": {
+     "first": 1,
+     "frames": 1
+    },
+    "walk": {
+     "first": 2,
+     "frames": 4
+    },
+    "run": {
+     "first": 6,
+     "frames": 4
+    },
+    "lie": {
+     "first": 10,
+     "frames": 1
+    },
+    "dead": {
+     "first": 11,
+     "frames": 1
+    }
+   }
+  },
+  {
+   "name": "monitor",
+   "length_m": 0.9,
+   "graze": true,
+   "poses": {
+    "stand": {
+     "first": 0,
+     "frames": 1
+    },
+    "head_down": {
+     "first": 1,
+     "frames": 1
+    },
+    "walk": {
+     "first": 2,
+     "frames": 4
+    },
+    "run": {
+     "first": 6,
+     "frames": 0
+    },
+    "lie": {
+     "first": 6,
+     "frames": 0
+    },
+    "dead": {
+     "first": 6,
+     "frames": 1
+    }
+   }
   }
  ]
 }

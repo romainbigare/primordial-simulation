@@ -178,17 +178,6 @@ struct AnimalHit { foot_y: f32, rgb: vec3f, a: f32, shade: f32, lit: vec3f }
 // The light the sun and sky give ground of slope `slope`, as the map's plants take it (style.wgsl `relief_tint`).
 fn light_on(slope: vec2f) -> vec3f { return relief_tint(vec3f(1.0), relief_light(hill_shade(slope, EXAGGERATE * herds.map.z))); }
 
-// The cell of animal `ent` that shows its pose `pose` (0 standing, 1 grazing where it grazes, then the frames of its walk)
-// heading along `h` (east, south), and whether it is mirrored: the sprites hold the headings from the north through the east
-// to the south, the others are those turned the other way about.
-struct Cell { k: i32, mirror: bool }
-fn cell_of(ent: i32, pose: i32, h: vec2f) -> Cell {
-  var s = i32(round(atan2(h.x, -h.y) * f32(HEADINGS) / WANDER_TAU));
-  if (s < 0) { s += HEADINGS; }
-  let mirror = s > HEADINGS / 2;
-  return Cell(pose * ANIMAL_HEADINGS + select(s, HEADINGS - s, mirror), mirror);
-}
-
 // The texel of cell `k` of animal `ent` at `uv` (0..1 across it, y down), at `g` of the cell a pixel: its colour (linear, straight)
 // and cover. A layer holds the animal's cells `grid` by `grid` (its cells follow each other from its first cell, layer after
 // layer): a texel's coarse reads never reach another cell (its cover fades out at half a pixel of the cell's edge).
@@ -211,7 +200,7 @@ struct AnimalSeen { rgb: vec3f, a: f32, shade: f32 }
 fn animal_seen(q: vec2f, len: f32, e: f32, ent: i32, cell: Cell) -> AnimalSeen { return animal_seen_in(q, len, e, ent, cell, 0.0); }
 
 // The first cell of animal `ent`'s dead pose (the last pose baked, web/textures/bake/animals.cjs): the cells from it on show it lying on its side.
-fn animal_dead_k(ent: i32) -> i32 { return (animal_walk0(ent) + animal_walk(ent)) * ANIMAL_HEADINGS; }
+fn animal_dead_k(ent: i32) -> i32 { return pose_first(ent, POSE_DEAD) * ANIMAL_HEADINGS; }
 
 // The same of an animal whose lowest `sunk` m lie under liquid: its sprite's cover is cut that far up from the lowest edge of its
 // silhouette (the liquid's own colour, already on the screen, shows through), the wet fur above the cut a little darker. A lying
@@ -242,7 +231,7 @@ fn animal_seen_in(q: vec2f, len: f32, e: f32, ent: i32, cell: Cell, sunk: f32) -
     }
   }
   // Its shadow: the cover of the cell at the height its ground point stands at, laid along the sun's way.
-  let high = select(animal_high(ent), animal_dead_high(ent), cell.k >= animal_dead_k(ent)) * scale;
+  let high = animal_cell_high(ent, cell.k) * scale;
   let c = cast_of(ANIMAL_STAND * high, side, 0.0, SHADOW_REACH * len);
   let lay = cast_uv(c, q, 0.0);
   if (all(lay >= vec2f(0.0)) && all(lay <= vec2f(1.0))) {
