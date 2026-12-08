@@ -14,15 +14,12 @@ import { World } from './data';
 import { TakerCell, Takers, readTakers } from './herds';
 import { GroundTiles } from './ground';
 import { Herd, herdAt, herdsOfSquare } from './herd-places';
+import { Gathered, Layouter, RING_FROM_PX } from './herd-layout';
 import type { Timetable } from './walk-timetable';
 import { LAPSE_FADE_S, lapse } from './timelapse';
 
 /** The side of a cell of the icons' sheet (textures/animal-icons.png, written by textures/bake/icons.py), texels. */
 const ICON_SIDE = 96;
-/** The side of a square of the map whose herds of one animal are first gathered together, css px at the zoom the marks
- * are laid out for; then gatherings of one animal whose middles lie closer than `MERGE_PX` are gathered into one badge,
- * the largest first; and no two badges of any animals stand closer than `APART_PX`. */
-const GATHER_PX = 48, MERGE_PX = 96, APART_PX = 44;
 /** At most this many badges on the screen: the largest of each animal first, then the next of each, and so on. */
 const BADGES_MOST = 24;
 /** The marks are laid out for a zoom by doublings: again only once the zoom leaves its doubling by more than this share
@@ -32,15 +29,11 @@ const ZOOM_SLACK = 0.25, ZOOM_REST_MS = 600;
 const GHOST_PX = 22, GHOST_ALPHA = 0.78;
 /** The largest this many badges of the screen show their members (and all of the kind chosen). */
 const COUNTED_MOST = 3;
-/** A herd's animals are long enough to be seen from this many css px: no mark is drawn for it then. */
-const SEEN_FROM_PX = 8;
 /** Herds are placed again at most this often as tiles of the ground come, ms (a tile at a time is made). */
 const RETILE_MS = 400;
-/** Herds are placed a square at a time and laid out a herd at a time, this many ms of a frame at most (the rest waits for the next frame),
- * the clock looked at every `LAYOUT_CHUNK` herds; the marks of herds just laid out fade in over `LAPSE_FADE_S` s. */
-const PLACE_BUDGET_MS = 6, LAYOUT_CHUNK = 64;
-/** A herd is ringed in place of a badge where its radius takes this many css px. */
-const RING_FROM_PX = 16;
+/** Herds are placed a square at a time, this many ms of a frame at most (the rest waits for the next frame); the marks of herds just laid
+ * out fade in over `LAPSE_FADE_S` s. */
+const PLACE_BUDGET_MS = 6;
 /** A trail is drawn where a herd's range reaches this many css px, its points this far apart in real seconds, going back this many seconds for each month the player chose, and its dots this
  * wide, css px. */
 const TRAIL_FROM_PX = 6, TRAIL_STEP_S = 5, TRAIL_S_A_MONTH = 100, TRAIL_DOT_PX = 1.6;
@@ -67,67 +60,8 @@ export function shortCount(n: number): string {
   return `${(r / 1e6).toFixed(r < 1e7 ? 1 : 0)}M`;
 }
 
-/** Herds of one animal gathered into one badge: where it stands, map squares from the map's corner (while gathering, the
- * sums of x and y by members), its members, its animal, and whether it shows its members, and its largest herd. */
-interface Gathered { x: number; y: number; members: number; animal: number; lead: Herd; counted?: boolean }
-
 /** Where a mark was drawn last frame, css px (left, top, right, bottom), and the herd a tap on it flies to. */
 interface Hit { box: [number, number, number, number]; herd: Herd }
-
-/** The marks laid out for the zoom of `level` (the log2 of css px a square): the badges, in the order they are shown
- * (`spread`), and the herds ringed; of the herds `herds` and the animal `chosen`. */
-interface Layout { level: number; herds: Herd[]; chosen: number; badges: Gathered[]; ringed: Herd[] }
-
-/** A grid of side `reach` over places (map squares), to find what stands within `reach` of a place. */
-class Near<T extends { x: number; y: number }> {
-  private cells = new Map<string, T[]>();
-  constructor(private reach: number, private at: (t: T) => [number, number]) {}
-  /** The first held thing within `reach` of (x, y) that `fits`. */
-  find(x: number, y: number, fits: (t: T) => boolean): T | undefined {
-    const [cx, cy] = [Math.floor(x / this.reach), Math.floor(y / this.reach)];
-    for (let j = -1; j <= 1; j++) {
-      for (let i = -1; i <= 1; i++) {
-        const t = this.cells.get(`${cx + i},${cy + j}`)?.find(t => { const [tx, ty] = this.at(t); return Math.hypot(tx - x, ty - y) < this.reach && fits(t); });
-        if (t) return t;
-      }
-    }
-    return undefined;
-  }
-  /** Hold `t`, at (x, y). */
-  add(t: T, x: number, y: number): void {
-    const key = `${Math.floor(x / this.reach)},${Math.floor(y / this.reach)}`;
-    const held = this.cells.get(key);
-    if (held) held.push(t); else this.cells.set(key, [t]);
-  }
-}
-
-/** Gatherings `g` (their places as sums by members) gathered again so no two of one animal lie closer than `reach`: each,
- * the largest first, joins a kept one of its animal within reach of where that was first kept, else is kept; the kept
- * ones, largest first, their places as means. */
-function merged(g: Gathered[], reach: number): Gathered[] {
-  const kept: Gathered[] = [], near = new Near<Gathered>(reach, k => [k.x / k.members, k.y / k.members]);
-  for (const a of g.sort((p, q) => q.members - p.members)) {
-    const [x, y] = [a.x / a.members, a.y / a.members];
-    const to = near.find(x, y, k => k.animal === a.animal);
-    if (!to) { kept.push(a); near.add(a, x, y); continue; }
-    to.x += a.x; to.y += a.y; to.members += a.members;
-    if (a.lead.members > to.lead.members) to.lead = a.lead;
-  }
-  return kept.map(k => ({ ...k, x: k.x / k.members, y: k.y / k.members }));
-}
-
-/** Badges `b` (largest first) in the order they are shown, so each animal shows: the largest of each animal, then the
- * second of each, and so on, each step largest first; but none closer than `apart` to one before it. */
-function spread(b: Gathered[], apart: number): Gathered[] {
-  const rank = new Map<number, number>(), ranked = b.map(g => { const r = rank.get(g.animal) ?? 0; rank.set(g.animal, r + 1); return { g, r }; });
-  ranked.sort((p, q) => p.r - q.r || q.g.members - p.g.members);
-  const kept: Gathered[] = [], near = new Near<Gathered>(apart, g => [g.x, g.y]);
-  for (const { g } of ranked) {
-    if (near.find(g.x, g.y, () => true)) continue;
-    kept.push(g); near.add(g, g.x, g.y);
-  }
-  return kept;
-}
 
 /** The marks of the live map's herds, drawn over it (`draw`) from the takers it is given (`set`). */
 export class HerdMarks {
@@ -156,13 +90,11 @@ export class HerdMarks {
    * passed (0 to 1). */
   private shownAt = 0;
   private appear = 0;
-  /** The layout under way: the level, the herds and animal chosen it is for, the next herd to lay out, and what it holds so far. */
-  private laying: { level: number; herds: Herd[]; chosen: number; next: number; gathered: Map<string, Gathered>; ringed: Herd[] } | null = null;
   private after: Takers = { cells: [], flows: [], kills: [] };
   private icons = Object.assign(new Image(), { src: 'animal-icons.png' });
   /** Each animal's shape in one colour, cut from the icons' sheet, by animal and colour. */
   private ghosts = new Map<string, HTMLCanvasElement>();
-  private layout: Layout | null = null;
+  private layouter = new Layouter();
   /** The doubling the zoom has left the layout's for, and since when (ms); null while it is within the layout's. */
   private leaving: { level: number; since: number } | null = null;
   /** The marks drawn in the last frame, the one drawn last on top (`herdUnder`). */
@@ -180,7 +112,7 @@ export class HerdMarks {
     this.after = readTakers(takers, w.meta.herds);
     this.source = takers;
     // (While play is a time-lapse no mark is drawn and the herds are put away: `draw` places them again, a few squares a frame, when it shows marks again.)
-    if (lapse.wants) { this.herds = []; this.placing = null; this.layout = null; this.laying = null; this.shownAt = 0; this.placed = { table: null, rebuilt: 0 }; } else this.place();
+    if (lapse.wants) { this.herds = []; this.placing = null; this.layouter.clear(); this.shownAt = 0; this.placed = { table: null, rebuilt: 0 }; } else this.place();
     return this.after.cells;
   }
 
@@ -245,7 +177,7 @@ export class HerdMarks {
       }
     }
     if (!this.badges) return false;
-    const [level, settling] = this.levelOf(s), lay = this.laidOut(level, cellM);
+    const [level, settling] = this.levelOf(s), lay = this.layouter.next(level, cellM, this.herds, this.chosen, d => this.at(d));
     if (!lay) return true;
     if (!this.shownAt) this.shownAt = performance.now();
     this.appear = Math.min((performance.now() - this.shownAt) / (LAPSE_FADE_S * 1000), 1);
@@ -255,7 +187,7 @@ export class HerdMarks {
     const badges = lay.badges.map(g => ({ ...g, x: ox + g.x * s, y: oy + g.y * s })).filter(g => seen(g.x, g.y, MARGIN_PX)).slice(0, BADGES_MOST);
     [...badges].sort((p, q) => q.members - p.members).slice(0, COUNTED_MOST).forEach(g => { g.counted = true; });
     for (const g of badges.reverse()) this.badge(ctx, g, pulse);
-    return settling || placing || this.laying !== null || this.appear < 1 || (this.chosen >= 0 && (ringed.length > 0 || badges.length > 0));
+    return settling || placing || this.layouter.building || this.appear < 1 || (this.chosen >= 0 && (ringed.length > 0 || badges.length > 0));
   }
 
   /** The herd the mark at (x, y) css px stands for (a gathering: its largest herd), or null where no mark was drawn. */
@@ -267,39 +199,12 @@ export class HerdMarks {
   /** The doubling of the zoom the marks are laid out for, at `s` css px a square, and whether the zoom is resting out of
    * it (so the map draws again until it is laid out anew). */
   private levelOf(s: number): [number, boolean] {
-    const raw = Math.log2(s), now = performance.now(), kept = this.layout?.level;
+    const raw = Math.log2(s), now = performance.now(), kept = this.layouter.layout?.level;
     if (kept === undefined) return [Math.floor(raw), false];
     if (raw >= kept - ZOOM_SLACK && raw < kept + 1 + ZOOM_SLACK) { this.leaving = null; return [kept, false]; }
     const level = Math.floor(raw);
     if (this.leaving?.level !== level) this.leaving = { level, since: now };
     return now - this.leaving.since >= ZOOM_REST_MS ? [level, false] : [kept, true];
-  }
-
-  /** The marks laid out for the zoom of `level`, on a map of `cellM` m squares (kept while the level, the herds and the animal chosen stay):
-   * the herds gathered where they stand as they are laid out, a few at a frame (`LAYOUT_CHUNK`, `PLACE_BUDGET_MS`). While it is made the
-   * layout before is kept (none after a time-lapse, which puts it away). */
-  private laidOut(level: number, cellM: number): Layout | null {
-    const l = this.layout;
-    if (l && l.level === level && l.herds === this.herds && l.chosen === this.chosen) return l;
-    let b = this.laying;
-    if (!b || b.level !== level || b.herds !== this.herds || b.chosen !== this.chosen) b = this.laying = { level, herds: this.herds, chosen: this.chosen, next: 0, gathered: new Map(), ringed: [] };
-    const s = 2 ** level, mpp = cellM / s, until = performance.now() + PLACE_BUDGET_MS;
-    while (b.next < b.herds.length && (b.next % LAYOUT_CHUNK !== 0 || performance.now() < until)) {
-      const d = b.herds[b.next++];
-      // (A herd of the chosen kind keeps its ring however near, so the herd Find flew to stays marked.)
-      if (d.length / mpp >= SEEN_FROM_PX && d.animal !== this.chosen) continue;
-      if (d.radius / mpp >= RING_FROM_PX || d.length / mpp >= SEEN_FROM_PX) { b.ringed.push(d); continue; }
-      const [x, y] = this.at(d).map(v => v / cellM);
-      const key = `${d.animal},${Math.floor((x * s) / GATHER_PX)},${Math.floor((y * s) / GATHER_PX)}`;
-      const g = b.gathered.get(key) ?? { x: 0, y: 0, members: 0, animal: d.animal, lead: d };
-      g.x += x * d.members; g.y += y * d.members; g.members += d.members;
-      if (d.members > g.lead.members) g.lead = d;
-      b.gathered.set(key, g);
-    }
-    if (b.next < b.herds.length) return l;
-    this.layout = { level, herds: this.herds, chosen: this.chosen, badges: spread(merged([...b.gathered.values()], MERGE_PX / s), APART_PX / s), ringed: b.ringed };
-    this.laying = null;
-    return this.layout;
   }
 
   /** The trail of herd `d`: its middle over the last seconds of real time to `ms` (`months` of them, each a `TRAIL_S_A_MONTH`), dots fading with age. */

@@ -62,3 +62,13 @@ export function lineIsDry(a: [number, number], b: [number, number], every: numbe
   }
   return true;
 }
+
+/** How much of its opacity a patch keeps in a view `viewPx` css px across where a square takes `squarePx` css px: all up to `fullPx`, then
+ * easing down by the logarithm of the square's width to none at the view's width (never nearer than twice `fullPx`). A function of the view only. */
+export function patchShare(squarePx: number, viewPx: number, fullPx: number): number {
+  const end = Math.max(viewPx, 2 * fullPx);
+  if (squarePx <= fullPx) return 1;
+  if (squarePx >= end) return 0;
+  const x = Math.log(squarePx / fullPx) / Math.log(end / fullPx);
+  return 1 - x * x * (3 - 2 * x);
+}

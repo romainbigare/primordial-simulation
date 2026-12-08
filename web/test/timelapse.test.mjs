@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { plain } from './kit.mjs';
 
 const { TIMELAPSE_FROM, LAPSE_FADE_S, Lapse, lapseAt, isFast, eased } = new Function(`${plain('timelapse')}\nreturn { TIMELAPSE_FROM, LAPSE_FADE_S, Lapse, lapseAt, isFast, eased };`)();
-const field = new Function(`${plain('lapse-field')}\nreturn { KERNEL_SQUARES, kernel, emptyGrid, splat, latticeSum, lineIsDry };`)();
+const field = new Function(`${plain('lapse-field')}\nreturn { KERNEL_SQUARES, kernel, emptyGrid, splat, latticeSum, lineIsDry, patchShare };`)();
 
 test('play is a time-lapse from the threshold up, and only while it plays', () => {
   assert.equal(isFast(TIMELAPSE_FROM, true), true);
@@ -108,4 +108,15 @@ test('a straight streak is drawn only where every point of the line is dry', () 
   // An end in the water is refused, and a line off the map counts by the nearest square.
   assert.equal(dry([250, 50], [250, 150]), false);
   assert.equal(dry([-500, 50], [-400, 50]), true);
+});
+
+test('patches are whole at a square of 100 px, gone where a square is wider than the view, and ease between', () => {
+  const share = px => field.patchShare(px, 700, 100);
+  assert.equal(share(20), 1);
+  assert.equal(share(100), 1);
+  assert.equal(share(700), 0);
+  assert.equal(share(6667), 0);
+  let last = 1;
+  for (let px = 100; px <= 700; px += 20) { const v = share(px); assert.ok(v <= last + 1e-12); last = v; }
+  assert.ok(share(264) > 0.2 && share(264) < 0.8);
 });

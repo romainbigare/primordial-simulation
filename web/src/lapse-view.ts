@@ -1,6 +1,6 @@
 // What the map shows while play is fast (timelapse.ts), over the map's 2D canvas: for each kind a faint soft patch of where it lives (the
 // members of each square spread over the ground by a smooth kernel, lapse-field.ts, so no square's edge shows), kept off the ground
-// the kind cannot stand on (deep liquid, cliffs); and, where the trails toggle is on, thin streaks along the ways the month's moves took between cells (none over
+// the kind cannot stand on (deep liquid, cliffs; they fade out as the view closes in until a square is wider than it); and, where the trails toggle is on, thin streaks along the ways the month's moves took between cells (none over
 // water: a streak whose way is not found is drawn straight only where every point of the line is dry ground). A kind's colour
 // is the one the Animals panel gives it. Members blend from the frame before to the latest by the clock's share (between.ts), so the
 // patches change smoothly; a streak's brightness blends the same way. Nothing here keeps the cells' own shapes: each draw reads the
@@ -10,7 +10,7 @@ import { World, plane } from './data';
 import { colourOf } from './herd-badges';
 import type { SlotTable, TakerCell, TakerFlow } from './herds';
 import { pickOfSlot } from './herds';
-import { Grid, KERNEL_SQUARES, Spot, emptyGrid, latticeSum, lineIsDry, splat } from './lapse-field';
+import { Grid, KERNEL_SQUARES, Spot, emptyGrid, latticeSum, lineIsDry, patchShare, splat } from './lapse-field';
 import { NAV_TILES } from './ground';
 import { Lapse } from './timelapse';
 import type { Body, Nav, V2 } from './walk-types';
@@ -32,6 +32,9 @@ const PATCH_HUE_POWER = 3;
 const PATCH_REFRESH_MS = 250;
 /** The most opacity all patches together have at a sample: the land reads under any number of kinds. */
 const PATCH_TOTAL_ALPHA = 0.45;
+/** The patches are whole while a square takes this many css px or fewer, and fade out as it grows, to none where a square is wider than the
+ * view (up close one patch would cover the whole view and say nothing). */
+const PATCH_FULL_SQUARE_PX = 100;
 /** The kinds drawn at most (the most members first). */
 const KINDS_MOST = 10;
 /** A square whose liquid is this deep (m) is water to every kind (the cell mask; the nav's walls mask where the ground is read). */
@@ -101,22 +104,26 @@ export class LapseView {
     // (The grid's corner lies on a multiple of the step, so a pan that stays within a sample leaves the image as it is.)
     const x0 = Math.floor(west / step) * step, y0 = Math.floor(north / step) * step;
     const gw = Math.ceil((east - x0) / step) + 1, gh = Math.ceil((south - y0) / step) + 1;
-    const mask = this.maskOf(w, table, gw, gh, x0, y0, step, cellM, [west, north, east, south]);
-    const key = [w, this.source.frames, gw, gh, x0, y0, step, Math.floor(performance.now() / PATCH_REFRESH_MS), mask.read];
+    const fade = patchShare(s, Math.max(W, H), PATCH_FULL_SQUARE_PX);
+    const mask = fade > 0 ? this.maskOf(w, table, gw, gh, x0, y0, step, cellM, [west, north, east, south]) : null;
+    const key = [w, this.source.frames, gw, gh, x0, y0, step, Math.floor(performance.now() / PATCH_REFRESH_MS), mask?.read ?? -1];
     if (!this.built || this.built.key.some((k, i) => k !== key[i])) {
       const kinds = this.kindsOf(table, blend, [x0 - reach, y0 - reach, east + reach, south + reach]);
-      this.paint(kinds, gw, gh, x0, y0, step, cellM, mask.grid, mask.nav);
+      if (mask) this.paint(kinds, gw, gh, x0, y0, step, cellM, mask.grid, mask.nav);
       this.built = { key, kinds };
     }
     ctx.save();
+    if (mask) {
+      ctx.globalAlpha = share * fade;
+      // (The samples sit at the pixels' middles of the small image; it is drawn over the ground it stands for, smoothed.)
+      const px = step / mpp;
+      ctx.imageSmoothingEnabled = true;
+      ctx.drawImage(this.canvas, ox + (x0 / mpp) - px / 2, oy + (y0 / mpp) - px / 2, gw * px, gh * px);
+    }
     ctx.globalAlpha = share;
-    // (The samples sit at the pixels' middles of the small image; it is drawn over the ground it stands for, smoothed.)
-    const px = step / mpp;
-    ctx.imageSmoothingEnabled = true;
-    ctx.drawImage(this.canvas, ox + (x0 / mpp) - px / 2, oy + (y0 / mpp) - px / 2, gw * px, gh * px);
     if (this.streaksOn()) this.streak(ctx, this.built.kinds, [ox, oy, s], [west, north, east, south], blend, share);
     ctx.restore();
-    return mask.waiting;
+    return mask?.waiting ?? false;
   }
 
   /** The kinds in view: for each animal its spots (the members of each slot's squares by the blend between the two frames, split between
