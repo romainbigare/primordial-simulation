@@ -19,6 +19,8 @@ const GROUP_STEP = 0.6180339887;
 const HOME_TRIES = 6, HOME_JUMP = 97;
 /** The points of a square whose canopy tells how open its land is. */
 const OPEN_POINTS = 4;
+/** How many groups of the table before are entered in a square's lookup between two looks at the clock. */
+const KEPT_CHUNK = 256;
 
 /** The key of a group among those of its square: its slot, its place in the slot's groups, the size of the groups and its animal. */
 const groupKey = (row: number, index: number, size: number, animal: number): string => `${row}:${index}:${size}:${animal}`;
@@ -27,7 +29,7 @@ const groupKey = (row: number, index: number, size: number, animal: number): str
 interface Lot { s: SquareSlot; shift: [number, number]; company: Company; size: number; most: number; count: number; sq: number }
 /** The groups of a square: those made, the slots they come from, how far the making has come (group `k` of slot `lot`), at which
  * smallest body (`least`), and the groups of the table before. */
-interface Made { list: WalkGroup[]; known: boolean; lots: Lot[]; lot: number; k: number; least: number; kept: Map<string, WalkGroup>; have: Set<string> }
+interface Made { list: WalkGroup[]; known: boolean; lots: Lot[]; lot: number; k: number; least: number; kept: Map<string, WalkGroup>; have: Set<string>; before: WalkGroup[]; keptTo: number }
 
 /** The groups of a map's slots, made square by square as they are asked for. */
 export class Timetable {
@@ -69,7 +71,7 @@ export class Timetable {
   private make(at: number, sx: number, sy: number, known: boolean): Made {
     const slots = this.table.bySquare.get(sy * this.w + sx) ?? [], lots = slots.map(slot => this.lotOf(slot, slots));
     const before = this.before?.groups.get(at)?.list ?? [];
-    const made: Made = { list: [], known, lots, lot: 0, k: 0, least: Infinity, kept: new Map(before.map(g => [groupKey(g.slot, g.spec.index, g.spec.size, g.spec.animal), g])), have: new Set() };
+    const made: Made = { list: [], known, lots, lot: 0, k: 0, least: Infinity, kept: new Map(), have: new Set(), before, keptTo: 0 };
     if (known) this.rebuilt++; else this.grow(made, 0, Infinity);
     this.groups.set(at, made);
     return made;
@@ -79,6 +81,11 @@ export class Timetable {
    * is smaller than before: the groups made are kept), until `deadline`. */
   private grow(made: Made, least: number, deadline: number): void {
     if (least < made.least) { made.least = least; made.lot = 0; made.k = 0; }
+    for (; made.keptTo < made.before.length; made.keptTo++) {
+      if (made.keptTo % KEPT_CHUNK === 0 && performance.now() > deadline) { this.building = true; return; }
+      const g = made.before[made.keptTo];
+      made.kept.set(groupKey(g.slot, g.spec.index, g.spec.size, g.spec.animal), g);
+    }
     for (; made.lot < made.lots.length; made.lot++, made.k = 0) {
       const lot = made.lots[made.lot];
       for (; made.k < lot.count; made.k++) {
