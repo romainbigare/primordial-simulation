@@ -94,7 +94,8 @@ export async function open(browser, base, site, world, { px = 400, scale = 1, in
   if (init) await page.addInitScript(init);
   page.errors = [];
   page.on('console', m => { if (m.type() === 'error' && !/GPU stall|adapter/i.test(m.text())) page.errors.push(m.text()); });
-  page.on('pageerror', e => page.errors.push('pageerror: ' + e.message));
+  // (the page's own note that a card has not finished a frame in 30 s: llvmpipe making its programs, not an error of the page)
+  page.on('pageerror', e => { if (!/^gpu: the card .* has not finished a frame of the map/.test(e.message)) page.errors.push('pageerror: ' + e.message); });
   await page.goto(`${base}/${site}/index.html?world=${base}/${world}`);
   await page.evaluate(px => { Object.assign(document.getElementById('map').style, { width: `${px}px`, height: `${px}px` }); document.getElementById('ui').hidden = true; }, px);
   await opened(page);

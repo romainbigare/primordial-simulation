@@ -1,10 +1,8 @@
 // The slow layer's depth as a thing of the live layer reads it (lib/live_depth.wgsl): the texture the picture's cover wrote
 // it into, drawn at the picture's own pixels, and where that picture lies on the target the live layer is drawn on (px: x,
-// y, width, height), with how strongly the live layer covers bare ground (the cover's, so a still animal looks as it did
-// among the marks).
+// y, width, height).
 struct TreesRead {
   pic: vec4f,
-  look: vec4f,
 }
 @group(0) @binding(19) var<uniform> trees_read: TreesRead;
 @group(0) @binding(31) var trees_tex: texture_2d<f32>;

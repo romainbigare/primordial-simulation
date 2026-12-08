@@ -78,7 +78,7 @@ fn hits_over(p: vec2f, px: vec2f) -> vec4f {
   var dst = vec4f(0.0);
   var shade = trees.shade;
   for (var k = 0; k < hits_n; k++) { hit_lay(&dst, &shade, hits[k], trees, p); }
-  return hits_paint(dst, trees);
+  return hits_paint(dst);
 }
 
 // The cell of animal `ent` lying (its last pose) heading `angle` (radians clockwise from north).
