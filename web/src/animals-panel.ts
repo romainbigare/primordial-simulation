@@ -5,8 +5,7 @@
 // and Find, which flies the map to its herds one after another, nearest first, close enough to see them. The switches
 // are kept in the browser between visits.
 import { World } from './data';
-import { pickOf } from './animal-form';
-import { TakerCell } from './herds';
+import { TakerCell, pickOfSlot } from './herds';
 import { Herd } from './herd-places';
 import { HerdMarks, colourOf, shortCount } from './herd-badges';
 
@@ -47,7 +46,7 @@ function animalKinds(cells: TakerCell[]): Kind[] {
   for (const c of cells) {
     for (const s of c.slots) {
       const members = s.adults + s.young, kg = s.adultKg > 0 ? s.adultKg : s.youngKg;
-      const pick = members > 0 && kg > 0 ? pickOf({ kg, ...s.genes }) : null;
+      const pick = members > 0 && kg > 0 ? pickOfSlot(kg, s.genes) : null;
       if (!pick) continue;
       for (const [k, share] of [[pick.first, pick.share], [pick.second, 1 - pick.share]] as const) {
         if (share <= 0) continue;

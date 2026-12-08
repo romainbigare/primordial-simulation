@@ -33,7 +33,7 @@ test('the icons sheet holds one icon for each animal baked', () => {
 // A herd is one animal: each is drawn as one of its slot's two, and the herds of a slot hold the first in about the share the pick gives.
 test('a herd is drawn as one animal of its slot\'s two, in the share the pick gives across its herds', () => {
   const takers = takersOf([0, 0, 8, 8], [[0, 400000]]), s = takers.cells[0].slots[0];
-  const pick = walk.pickOf({ kg: 60, ...s.genes });
+  const pick = walk.pickOfSlot(60, s.genes);
   const herds = walk.herdsOf(table(takers), W, W);
   assert.ok(herds.length >= 20);
   assert.ok(herds.every(d => d.animal === pick.first || d.animal === pick.second));
