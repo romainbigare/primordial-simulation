@@ -20,7 +20,7 @@ import { chaseKey } from './walk-chases';
  * Alexander 1976). */
 export const STRIDE_LENGTHS = 0.9;
 /** The height an animal stands, in its lengths: a stand-in until the core's own (`stand_lengths`) is sent. */
-const STAND_LENGTHS = 0.5;
+export const STAND_LENGTHS = 0.5;
 /** The share of the members that lie at rest (the rest stand, chewing the cud). */
 const LIE_SHARE = 0.7;
 /** The share of the members' lengths a change of the young's share moves over (see `youngLook`). */

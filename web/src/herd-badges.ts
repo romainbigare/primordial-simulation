@@ -7,7 +7,7 @@
 // laid out on the map, not on the screen, for a zoom by doublings: they move with the map as it pans and zooms, and are
 // laid out again only when the zoom has left its doubling and rested there a moment, so they do not change at each step
 // of a zoom. And the trails: where a herd's range shows (herd-places.ts `herdAt`), the path its middle took over the last
-// seconds of the page's real time, fading with age. A kind chosen in the Animals panel (animals-panel.ts) stands out: its
+// seconds of the page's real time, fading with age. While play is a time-lapse (timelapse.ts) no mark is drawn. A kind chosen in the Animals panel (animals-panel.ts) stands out: its
 // shapes take its colour and pulse, and the others fade.
 import { between } from './between';
 import { World } from './data';
@@ -15,6 +15,7 @@ import { TakerCell, Takers, readTakers } from './herds';
 import { GroundTiles } from './ground';
 import { Herd, herdAt, herdsOf } from './herd-places';
 import type { Timetable } from './walk-timetable';
+import { lapse } from './timelapse';
 
 /** The side of a cell of the icons' sheet (textures/animal-icons.png, written by textures/bake/icons.py), texels. */
 const ICON_SIDE = 96;
@@ -166,7 +167,8 @@ export class HerdMarks {
     if (takers === this.source) return null;
     this.after = readTakers(takers, w.meta.herds);
     this.source = takers;
-    this.place();
+    // (While play is a time-lapse no mark is drawn and the herds are not placed at each frame: `draw` places them when it shows marks again.)
+    if (!lapse.wants) this.place();
     return this.after.cells;
   }
 
@@ -200,7 +202,7 @@ export class HerdMarks {
   draw(ctx: CanvasRenderingContext2D, ox: number, oy: number, s: number, W: number, H: number): boolean {
     const w = this.world;
     this.hits = [];
-    if (!w || !this.herds.length || (!this.badges && !this.trails)) return false;
+    if (!w || !this.herds.length || (!this.badges && !this.trails) || lapse.wants) return false;
     const cellM = w.meta.cell_m, mpp = cellM / s, ms = between.live().ms, table = this.walk(ms / 1000);
     // (A square whose ground was read since is made again: the marks sit on the groups drawn.)
     if (table && (table !== this.placed.table || table.rebuilt !== this.placed.rebuilt)) this.place();
