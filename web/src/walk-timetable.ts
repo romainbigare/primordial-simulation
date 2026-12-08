@@ -28,10 +28,13 @@ export class Timetable {
   groupsIn(sx: number, sy: number, drawnAt?: number): WalkGroup[] {
     const at = sy * this.w + sx, held = this.groups.get(at);
     if (drawnAt === undefined) return (held ?? this.make(at, sx, sy, false, -Infinity)).list;
-    if (!this.nav.known((sx + 0.5) * this.cellM, (sy + 0.5) * this.cellM)) return [];
+    if (!this.readable(sx, sy)) return [];
     if (held?.known) return held.list;
     return this.make(at, sx, sy, true, drawnAt).list;
   }
+
+  /** Whether the ground of square (sx, sy) is read (asking asks for its tile). */
+  readable(sx: number, sy: number): boolean { return this.nav.known((sx + 0.5) * this.cellM, (sy + 0.5) * this.cellM); }
 
   private make(at: number, sx: number, sy: number, known: boolean, shownS: number): { list: WalkGroup[]; known: boolean } {
     const list = (this.table.bySquare.get(sy * this.w + sx) ?? []).flatMap(slot => this.groupsOf(slot));

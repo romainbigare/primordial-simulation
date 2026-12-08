@@ -31,6 +31,8 @@ const ANIMAL_ALPHA = 1;
 /** The live layer is drawn anew as often as the fastest body needs to move this many pixels a draw, and between these rates, a
  * second: a creeping body is drawn at least a few times a second (its key changes), the card's own rate is the most. */
 const PIXELS_A_DRAW = 1, REDRAW_HZ = [2, 60];
+/** The period, ms, at which the draw is tried again while the ground of a square in sight is not read. */
+const READ_RETRY_MS = 250;
 /** An animal is drawn (and so moves at the gait's pace) where its body is this many pixels long at least (swarm.wgsl
  * `ONE_BY_ONE_PX`); under that it is not drawn. */
 export const SINGLE_FROM_PX = 0.6;
@@ -82,6 +84,8 @@ export class Creatures implements LiveLayer {
   private hz = REDRAW_HZ[0];
   /** Whether some animal in the last view is long enough to be drawn (`SINGLE_FROM_PX`) and the draw holds its squares. */
   shows = false;
+  /** Whether a square in sight has ground not read yet: its animals wait, and the draw is tried again (`READ_RETRY_MS`). */
+  private reading = false;
 
   /** The takers `takers` (tape/src/herds.rs; the same buffer while they did not change) of world `w` at its frame, or none
    * (another view than the earth's, or a tape). */
@@ -149,6 +153,7 @@ export class Creatures implements LiveLayer {
     const m = this.world!.meta, out: { g: WalkGroup; y: number }[] = [];
     for (let sy = Math.max(span[2] - GROUP_MARGIN_SQUARES, 0); sy <= Math.min(span[3] + GROUP_MARGIN_SQUARES, m.h - 1); sy++) {
       for (let sx = Math.max(span[0] - GROUP_MARGIN_SQUARES, 0); sx <= Math.min(span[1] + GROUP_MARGIN_SQUARES, m.w - 1); sx++) {
+        if (!table.readable(sx, sy)) this.reading = true;
         for (const g of table.groupsIn(sx, sy, t)) {
           if (g.spec.adultM < least) continue;
           const roam = g.spec.range * HOME_ROAM_REACH + g.reachM;
@@ -190,6 +195,7 @@ export class Creatures implements LiveLayer {
     const { gpu, ox, oy, s, w: W, h: H } = f;
     this.rect = null;
     this.shows = false;
+    this.reading = false;
     const w = this.world, laws = this.land?.lawBinds(gpu), v = w && laws && this.source ? this.view(f) : null;
     if (!w || !laws || !v) return;
     const m = w.meta;
@@ -225,5 +231,5 @@ export class Creatures implements LiveLayer {
 
   /** The period, ms, at which the animals are drawn anew while some are in view: as often as the fastest needs to move a pixel at a
    * time (map.ts `ticks`). */
-  moving(): number | null { return this.shows ? 1000 / this.hz : null; }
+  moving(): number | null { return this.shows ? 1000 / this.hz : this.reading ? READ_RETRY_MS : null; }
 }
