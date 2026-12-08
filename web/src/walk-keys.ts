@@ -10,24 +10,23 @@ const WIDTH = KEYS_ACROSS * KEY_TEXELS, KEY_FLOATS = 4 * KEY_TEXELS;
 /** The real times of keys are told to the GPU from an epoch, s, that moves on by this much: a 32-bit float then holds a time to
  * a tenth of a millisecond. */
 const EPOCH_S = 1024;
-/** The code of a key's animal, pose and scene flag: `animal * ANIMAL_CODE + scene * SCENE_CODE + pose` (members.wgsl `key_at`). */
-const ANIMAL_CODE = 16, SCENE_CODE = 8;
+/** The code of a key's animal and pose: `animal * ANIMAL_CODE + pose` (members.wgsl `key_at`). */
+const ANIMAL_CODE = 16;
 
 /** The epoch the times of keys at real time `t` are told from, s. */
 export const epochOf = (t: number): number => Math.floor(t / EPOCH_S) * EPOCH_S;
 
-/** Write key `k` into `out` at float `at`, its times from `epoch`; `scene`: the body is drawn by a kill's scene, not by its own
- * instance. The only writer of a key's numbers. */
-export function packKey(out: Float32Array, at: number, k: MotionKey, epoch: number, scene: boolean): void {
+/** Write key `k` into `out` at float `at`, its times from `epoch`. The only writer of a key's numbers. */
+export function packKey(out: Float32Array, at: number, k: MotionKey, epoch: number): void {
   out[at] = k.p0[0]; out[at + 1] = k.p0[1]; out[at + 2] = k.v[0]; out[at + 3] = k.v[1];
   out[at + 4] = k.t0 - epoch; out[at + 5] = k.t1 - epoch; out[at + 6] = k.heading; out[at + 7] = k.phase0;
-  out[at + 8] = k.stride; out[at + 9] = k.lengthM; out[at + 10] = k.alpha; out[at + 11] = k.animal * ANIMAL_CODE + (scene ? SCENE_CODE : 0) + k.pose;
+  out[at + 8] = k.stride; out[at + 9] = k.lengthM; out[at + 10] = k.alpha; out[at + 11] = k.animal * ANIMAL_CODE + k.pose;
 }
 
 /** What a body's keys are asked of: a group (walk-group.ts). */
 export interface Keyed { keyOf(rank: number, t: number): MotionKey; changing(t: number): boolean }
-/** A body: its group, its rank, and whether a kill's scene draws it. */
-export interface BodyRef { group: Keyed; rank: number; scene: boolean }
+/** A body: what asks its key, and its rank. */
+export interface BodyRef { group: Keyed; rank: number }
 
 /** The key texture and the keys it holds: a row a body, its key told again when its stretch is over or its looks change. */
 export class KeyBook {
@@ -59,8 +58,8 @@ export class KeyBook {
     this.fastestMs = 0;
     this.rows.forEach((r, i) => {
       const stale = !r.key || t > r.key.t1 || t < r.key.t0 || r.ref.group.changing(t);
-      if (stale) r.key = r.ref.scene ? { ...r.ref.group.keyOf(r.ref.rank, t), alpha: 1 } : r.ref.group.keyOf(r.ref.rank, t);
-      if (stale || moved || fresh) this.set(i, r.key!, r.ref.scene);
+      if (stale) r.key = r.ref.group.keyOf(r.ref.rank, t);
+      if (stale || moved || fresh) this.set(i, r.key!);
       if (r.key!.alpha > 0) this.fastestMs = Math.max(this.fastestMs, Math.hypot(r.key!.v[0], r.key!.v[1]));
     });
     this.flush();
@@ -68,8 +67,8 @@ export class KeyBook {
   }
 
   /** Tell row `i` its key; it is sent only if its numbers are not those the card holds. */
-  private set(i: number, key: MotionKey, scene: boolean): void {
-    packKey(this.scratch, 0, key, this.epoch, scene);
+  private set(i: number, key: MotionKey): void {
+    packKey(this.scratch, 0, key, this.epoch);
     const at = this.at(i);
     for (let k = 0; k < KEY_FLOATS; k++) {
       if (this.data[at + k] !== this.scratch[k]) { this.data.set(this.scratch, at); this.dirty.push(i); return; }
