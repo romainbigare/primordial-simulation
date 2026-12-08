@@ -155,7 +155,7 @@ export class Creatures implements LiveLayer {
     for (let sy = Math.max(span[2] - GROUP_MARGIN_SQUARES, 0); sy <= Math.min(span[3] + GROUP_MARGIN_SQUARES, m.h - 1); sy++) {
       for (let sx = Math.max(span[0] - GROUP_MARGIN_SQUARES, 0); sx <= Math.min(span[1] + GROUP_MARGIN_SQUARES, m.w - 1); sx++) {
         if (!table.readable(sx, sy)) this.reading = true;
-        for (const g of table.groupsIn(sx, sy, t)) {
+        for (const g of table.groupsIn(sx, sy, true)) {
           if (g.spec.adultM < least) continue;
           const roam = g.spec.range * HOME_ROAM_REACH + g.reachM;
           if (g.home[0] + roam < view[0] || g.home[0] - roam > view[2] || g.home[1] + roam < view[1] || g.home[1] - roam > view[3]) continue;
@@ -230,6 +230,9 @@ export class Creatures implements LiveLayer {
   draw(p: Pass): void {
     if (this.rect && this.instances > 0) p.draw('members', { rect: this.rect, binds: this.binds, instances: this.instances }, true);
   }
+
+  /** Whether a square in sight has ground not read yet (the animals there are not drawn). */
+  unread(): boolean { return this.reading; }
 
   /** The period, ms, at which the animals are drawn anew while some are in view: as often as the fastest needs to move a pixel at a
    * time (map.ts `ticks`). */

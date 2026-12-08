@@ -32,15 +32,15 @@ export class Timetable {
     if (before) before.before = null;
   }
 
-  /** The groups of square (sx, sy), in the order of its slots and their groups. With `drawnAt` (real time, s) the groups are those
-   * to be drawn: none while the ground of the square is not read (its tile is asked for), then they show, fading in from that time;
-   * without it, the groups as far as they can be told (a mark of a herd far off). */
-  groupsIn(sx: number, sy: number, drawnAt?: number): WalkGroup[] {
+  /** The groups of square (sx, sy), in the order of its slots and their groups. With `drawn` the groups are those to be drawn: none
+   * while the ground of the square is not read (its tile is asked for), then all of them at once; without it, the groups as far as
+   * they can be told (a mark of a herd far off). */
+  groupsIn(sx: number, sy: number, drawn = false): WalkGroup[] {
     const at = sy * this.w + sx, held = this.groups.get(at);
-    if (drawnAt === undefined) return (held ?? this.make(at, sx, sy, false, -Infinity)).list;
+    if (!drawn) return (held ?? this.make(at, sx, sy, false)).list;
     if (!this.readable(sx, sy)) return [];
     if (held?.known) return held.list;
-    return this.make(at, sx, sy, true, drawnAt).list;
+    return this.make(at, sx, sy, true).list;
   }
 
   /** How many squares were made again once their ground was read: the groups a mark holds of them are stale (`HerdBadges.place`). */
@@ -49,9 +49,8 @@ export class Timetable {
   /** Whether the ground of square (sx, sy) is read (asking asks for its tile). */
   readable(sx: number, sy: number): boolean { return this.nav.known((sx + 0.5) * this.cellM, (sy + 0.5) * this.cellM); }
 
-  private make(at: number, sx: number, sy: number, known: boolean, shownS: number): { list: WalkGroup[]; known: boolean } {
+  private make(at: number, sx: number, sy: number, known: boolean): { list: WalkGroup[]; known: boolean } {
     const slots = this.table.bySquare.get(sy * this.w + sx) ?? [], list = slots.flatMap(slot => this.groupsOf(slot, slots));
-    for (const g of list) g.shownS = shownS;
     const made = { list, known };
     if (known) this.rebuilt++;
     this.groups.set(at, made);

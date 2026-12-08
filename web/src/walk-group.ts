@@ -45,8 +45,6 @@ export class WalkGroup implements Group {
   readonly body: Body;
   readonly home: V2;
   readonly census: Census;
-  /** When this group's square's ground became known (the group shows from then, fading in). */
-  shownS = -Infinity;
   private readonly bouts: Bouts;
   private eras: Era[] = [{ t: -Infinity, plans: new Map(), mains: new Map(), shifts: new Map() }];
   private seen: number;
@@ -179,14 +177,14 @@ export class WalkGroup implements Group {
   visible(rank: number, t: number): boolean { return this.census.stateOf(rank - this.ranks[0], t).change !== Change.Gone; }
 
   /** Whether the members' looks change by the clock at `t` (a fade or a growth is under way). */
-  changing(t: number): boolean { return this.census.fading(t) || t - this.shownS < FADE_S; }
+  changing(t: number): boolean { return this.census.fading(t); }
 
   /** The stretch of member `rank`'s way at `t` as the census makes it: its place from the group's plan, or the change it is in (a
    * birth, a walk in or off, a death). */
   keyOf(rank: number, t: number): MotionKey {
-    const i = rank - this.ranks[0], st = this.census.stateOf(i, t), len = this.lengthOf(rank, t), shown = smooth(0, 1, (t - this.shownS) / FADE_S);
+    const i = rank - this.ranks[0], st = this.census.stateOf(i, t), len = this.lengthOf(rank, t);
     const made = this.changed(st, i, rank, this.pieceOf(t, i));
-    return { ...made.piece, stride: STRIDE_LENGTHS * len, animal: this.spec.animal, lengthM: len, alpha: shown * made.alpha };
+    return { ...made.piece, stride: STRIDE_LENGTHS * len, animal: this.spec.animal, lengthM: len, alpha: made.alpha };
   }
 
   /** The piece and the share shown of a member in change `st` at `t`, given the plan's piece `base` of it. */
