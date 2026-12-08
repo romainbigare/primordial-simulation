@@ -53,8 +53,8 @@ export interface GroupSpec {
 }
 
 /** Who stands in a group before a frame of the world and after it (the ranks below `was` and `is`), how many of them are
- * young, and when the frame came, s of real time; `fades` where a frame before it was shown. */
-export interface Census { was: number; is: number; youngWas: number; youngIs: number; arrivedS: number; fades: boolean }
+ * young, and when the frame came, s of real time; `fades` where a frame before it was shown, and `shownS` when its square's ground became known (the group shows from then, fading in). */
+export interface Census { was: number; is: number; youngWas: number; youngIs: number; arrivedS: number; fades: boolean; shownS: number }
 
 /** A way of straight legs: its points and the length at each. */
 interface Way { points: V2[]; at: number[]; length: number }
@@ -62,6 +62,10 @@ interface Way { points: V2[]; at: number[]; length: number }
 interface Forage { points: V2[]; headings: number[]; legS: number }
 /** A cycle of a group's day: when it starts, its walk (none: the group stays), the seconds its walk and forage take. */
 interface Plan { c: number; start: number; way: Way | null; walkS: number; travelS: number; forage: Forage; forageS: number }
+/** A stretch of the group's life planned over one frame of the ground: from real time `t` on (the first, from always), its cycles'
+ * plans and foragings, and the shift of each member's place from the plan's (its place where the stretch began over what the plan
+ * gives it there, so a body never jumps when the ground changes under a plan that meets a wall). */
+interface Era { t: number; plans: Map<number, Plan>; foraged: Map<number, Forage>; shifts: Map<number, V2> }
 /** A straight stretch of a member's way, before it is told its animal, length and how much it shows. */
 interface Piece { p0: V2; v: V2; t0: number; t1: number; heading: number; pose: Pose; phase0: number }
 
@@ -76,16 +80,17 @@ export class WalkGroup implements Group {
   readonly ranks: [number, number];
   readonly body: Body;
   readonly home: V2;
-  census: Census = { was: 0, is: 0, youngWas: 0, youngIs: 0, arrivedS: 0, fades: false };
+  census: Census = { was: 0, is: 0, youngWas: 0, youngIs: 0, arrivedS: 0, fades: false, shownS: -Infinity };
   /** The seconds of a cycle, the shift of its start by a draw of the group's own, how far the group ranges, and how long the
    * last member of the file starts after the first. */
   private readonly cycleS: number;
   private readonly shift: number;
   private readonly reach: number;
   private readonly lagS: number;
-  private plans = new Map<number, Plan>();
-  private foraged = new Map<number, Forage>();
-  private seen = -1;
+  private eras: Era[] = [{ t: -Infinity, plans: new Map(), foraged: new Map(), shifts: new Map() }];
+  /** The version of the ground the plans were made over, and the latest real time asked (when a change of the ground is told). */
+  private seen: number;
+  private latest = -Infinity;
 
   constructor(readonly spec: GroupSpec, private nav: Nav, home: V2, mapW: number) {
     this.id = ((spec.sy * mapW + spec.sx) * 8 + spec.slot) * 1024 + spec.index;
@@ -97,6 +102,7 @@ export class WalkGroup implements Group {
     this.cycleS = CYCLE_BOUTS * BOUT_1KG_S * Math.pow(Math.max(spec.adultKg, 1e-6), BOUT_EXP);
     this.shift = this.cycleS * unit(spec.seed[0], spec.seed[1], 96);
     this.reach = this.walks() ? Math.min(spec.range, TRAVEL_REACH_SHARE * this.cycleS * spec.walkMs) : 0;
+    this.seen = nav.version;
     this.lagS = (spec.size - 1) * FILE_GAP_LENGTHS * spec.adultM / Math.max(spec.walkMs, 1e-6);
   }
 
@@ -129,8 +135,8 @@ export class WalkGroup implements Group {
   }
 
   /** The forage of cycle `c`: legs of the creep, each a few strides long, turning a little each time. */
-  private forageOf(c: number): Forage {
-    const held = this.foraged.get(c);
+  private forageOf(c: number, era: Era): Forage {
+    const held = era.foraged.get(c);
     if (held) return held;
     const s = this.spec, legS = LEG_SUBS * SUB_S, bout = BOUT_1KG_S * Math.pow(Math.max(s.adultKg, 1e-6), BOUT_EXP);
     const legs = Math.max(1, Math.round(bout * (FORAGE_SHARE[0] + (FORAGE_SHARE[1] - FORAGE_SHARE[0]) * this.draw(c, 90)) / legS));
@@ -148,7 +154,7 @@ export class WalkGroup implements Group {
       headings.push(heading);
     }
     const made = { points, headings, legS };
-    this.foraged.set(c, made);
+    era.foraged.set(c, made);
     return made;
   }
 
@@ -165,15 +171,14 @@ export class WalkGroup implements Group {
     return { points, at, length: at[at.length - 1] };
   }
 
-  private plan(c: number): Plan {
-    if (this.nav.version !== this.seen) { this.plans.clear(); this.foraged.clear(); this.seen = this.nav.version; }
-    const held = this.plans.get(c);
+  private plan(c: number, era: Era): Plan {
+    const held = era.plans.get(c);
     if (held) return held;
-    if (this.plans.size > 4) { this.plans.clear(); this.foraged.clear(); }
-    const forage = this.forageOf(c), before = this.forageOf(c - 1), way = this.walks() ? this.wayOf(before.points[before.points.length - 1], forage.points[0]) : null;
+    if (era.plans.size > 4) { era.plans.clear(); era.foraged.clear(); }
+    const forage = this.forageOf(c, era), before = this.forageOf(c - 1, era), way = this.walks() ? this.wayOf(before.points[before.points.length - 1], forage.points[0]) : null;
     const walkS = way ? way.length / this.spec.walkMs : 0;
     const made: Plan = { c, start: c * this.cycleS - this.shift, way, walkS, travelS: way ? walkS + this.lagS : 0, forage, forageS: forage.headings.length * forage.legS };
-    this.plans.set(c, made);
+    era.plans.set(c, made);
     return made;
   }
 
@@ -185,7 +190,7 @@ export class WalkGroup implements Group {
   }
 
   boutAt(t: number): Bout {
-    const c = Math.floor((t + this.shift) / this.cycleS), p = this.plan(c), f = p.forage, last = f.points[f.points.length - 1], before = this.forageOf(c - 1);
+    const era = this.eraAt(t), c = Math.floor((t + this.shift) / this.cycleS), p = this.plan(c, era), f = p.forage, last = f.points[f.points.length - 1], before = this.forageOf(c - 1, era);
     const forageAt = p.start + p.travelS, restAt = forageAt + p.forageS;
     const bouts: Bout[] = [
       { n: 3 * c, activity: Activity.Travel, t0: p.start, t1: forageAt, from: before.points[before.points.length - 1], to: f.points[0] },
@@ -221,12 +226,61 @@ export class WalkGroup implements Group {
     return { p0: from, v: [(to[0] - from[0]) / step, (to[1] - from[1]) / step], t0: sub0 + pause, t1: sub0 + pause + step, heading, pose: Pose.Walk, phase0: unit(this.spec.seed[0], k * LEG_SUBS + s, 41) };
   }
 
-  /** The stretch of a member's way that holds `t` (`delayS`, `u` and `o` as above). */
-  private pieceAt(t: number, delayS: number, u: number, o: V2): Piece {
-    const p = this.plan(Math.floor((t + this.shift) / this.cycleS)), local = t - p.start, f = p.forage;
+  /** The stretch of a member's way (member `i`, -1 the middle; `delayS`, `u` and `o` as above) that holds `t`, by the plans of era
+   * `k`, before its shift. */
+  private rawPiece(k: number, t: number, delayS: number, u: number, o: V2): Piece {
+    const era = this.eras[k], p = this.plan(Math.floor((t + this.shift) / this.cycleS), era), local = t - p.start, f = p.forage;
     if (p.way && local < p.travelS) return this.travelPiece(p, delayS, local, o);
     if (local < p.travelS + p.forageS) return this.foragePiece(p, u, local - p.travelS, o);
     return { p0: add(f.points[f.points.length - 1], o), v: [0, 0], t0: p.start + p.travelS + p.forageS, t1: p.start + this.cycleS, heading: f.headings[f.headings.length - 1], pose: Pose.Stand, phase0: 0 };
+  }
+
+  /** The stretch of a member's way that holds `t`, by the plans of era `k`, shifted so a body stands where the era before left it. */
+  private pieceIn(k: number, t: number, i: number, delayS: number, u: number, o: V2): Piece {
+    const piece = this.rawPiece(k, t, delayS, u, o);
+    if (k === 0) return piece;
+    const era = this.eras[k];
+    let shift = era.shifts.get(i);
+    if (!shift) {
+      const was = this.placeOf(this.pieceIn(k - 1, era.t, i, delayS, u, o), era.t), now = this.placeOf(this.rawPiece(k, era.t, delayS, u, o), era.t);
+      shift = [was[0] - now[0], was[1] - now[1]];
+      era.shifts.set(i, shift);
+    }
+    return { ...piece, p0: add(piece.p0, shift) };
+  }
+
+  private placeOf(piece: Piece, t: number): V2 {
+    const s = Math.min(Math.max(t, piece.t0), piece.t1) - piece.t0;
+    return [piece.p0[0] + piece.v[0] * s, piece.p0[1] + piece.v[1] * s];
+  }
+
+  private pieceAt(t: number, i: number, delayS: number, u: number, o: V2): Piece {
+    const era = this.eraAt(t);
+    return this.pieceIn(this.eras.indexOf(era), t, i, delayS, u, o);
+  }
+
+  /** The era that holds real time `t`. A change of the ground, noticed at the latest time asked, keeps every plan under way as it
+   * is (a bout keeps its path until it ends) unless the cycle now under way meets a wall of the new ground: then a new era
+   * begins at that time, planned afresh, its bodies shifted to stand where they stood. Cycles not begun are planned anew. */
+  private eraAt(t: number): Era {
+    this.latest = Math.max(this.latest, t);
+    if (this.nav.version !== this.seen) {
+      this.seen = this.nav.version;
+      const era = this.eras[this.eras.length - 1], c = Math.floor((this.latest + this.shift) / this.cycleS);
+      for (const key of [...era.plans.keys()]) if (key > c) era.plans.delete(key);
+      for (const key of [...era.foraged.keys()]) if (key > c) era.foraged.delete(key);
+      const under = era.plans.get(c);
+      if (under && this.meetsWall(under, this.forageOf(c - 1, era))) this.eras.push({ t: this.latest, plans: new Map(), foraged: new Map(), shifts: new Map() });
+    }
+    let k = this.eras.length - 1;
+    while (k > 0 && this.eras[k].t > t) k--;
+    return this.eras[k];
+  }
+
+  /** Whether the way or the forage of `plan` (that of the cycle after `before`) meets a wall of the ground now. */
+  private meetsWall(plan: Plan, before: Forage): boolean {
+    const legs: V2[][] = [plan.forage.points, plan.way?.points ?? [], [before.points[before.points.length - 1], plan.forage.points[0]]];
+    return legs.some(points => points.some((q, j) => (j > 0 && !this.straight(points[j - 1], q)) || this.nav.wall(this.body, q[0], q[1])));
   }
 
   /** How far from its middle the group's bodies reach, m: the cluster, and a file as long as the group. */
@@ -234,7 +288,7 @@ export class WalkGroup implements Group {
 
   /** Where the group's middle is at `t`, m from the map's corner. */
   middleAt(t: number): V2 {
-    const piece = this.pieceAt(t, this.lagS / 2, 0.5, [0, 0]), s = Math.min(Math.max(t, piece.t0), piece.t1) - piece.t0;
+    const piece = this.pieceAt(t, -1, this.lagS / 2, 0.5, [0, 0]), s = Math.min(Math.max(t, piece.t0), piece.t1) - piece.t0;
     return [piece.p0[0] + piece.v[0] * s, piece.p0[1] + piece.v[1] * s];
   }
 
@@ -243,15 +297,16 @@ export class WalkGroup implements Group {
   lookOf(rank: number, t: number): { alpha: number; lengthM: number } {
     const c = this.census, x = c.fades ? smooth(0, 1, (t - c.arrivedS) / FADE_S) : 1, was = rank < c.was, is = rank < c.is, draw = unit(this.spec.seed[0], rank, 7);
     const long = (young: number) => (draw < young ? this.spec.youngM : this.spec.adultM);
-    return { alpha: was && is ? 1 : is ? x : was ? 1 - x : 0, lengthM: c.fades ? long(c.youngWas) + (long(c.youngIs) - long(c.youngWas)) * x : long(c.youngIs) };
+    const shown = smooth(0, 1, (t - c.shownS) / FADE_S);
+    return { alpha: shown * (was && is ? 1 : is ? x : was ? 1 - x : 0), lengthM: c.fades ? long(c.youngWas) + (long(c.youngIs) - long(c.youngWas)) * x : long(c.youngIs) };
   }
 
   /** Whether the members' looks still change at `t` (a frame came less than `FADE_S` ago). */
-  changing(t: number): boolean { return this.census.fades && t - this.census.arrivedS < FADE_S; }
+  changing(t: number): boolean { return (this.census.fades && t - this.census.arrivedS < FADE_S) || t - this.census.shownS < FADE_S; }
 
   keyOf(rank: number, t: number): MotionKey {
     const i = rank - this.ranks[0], delayS = i * FILE_GAP_LENGTHS * this.spec.adultM / Math.max(this.spec.walkMs, 1e-6);
-    const piece = this.pieceAt(t, delayS, unit(this.spec.seed[0], i, 40), this.offset(i)), look = this.lookOf(rank, t);
+    const piece = this.pieceAt(t, i, delayS, unit(this.spec.seed[0], i, 40), this.offset(i)), look = this.lookOf(rank, t);
     return { ...piece, stride: STRIDE_LENGTHS * look.lengthM, animal: this.spec.animal, lengthM: look.lengthM, alpha: look.alpha };
   }
 }

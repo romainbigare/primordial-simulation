@@ -56,6 +56,8 @@ export interface Body { kg: number; lengthM: number; standM: number; perMJ: numb
  * `budgetMs` of work (then the body stays where it is). */
 export interface Nav {
   version: number;
+  /** Whether the ground at the point is read (its tile is made); asking for it asks for the tile. */
+  known(x: number, y: number): boolean;
   depthAt(x: number, y: number): number;
   canopyAt(x: number, y: number): number;
   wall(b: Body, x: number, y: number): boolean;

@@ -17,18 +17,27 @@ const HOME_TRIES = 6, HOME_JUMP = 97;
 
 /** The groups of a map's slots, made square by square as they are asked for. */
 export class Timetable {
-  private groups = new Map<number, WalkGroup[]>();
+  /** The groups of each square made, and whether the ground there was known when they were (their homes are judged by it). */
+  private groups = new Map<number, { list: WalkGroup[]; known: boolean }>();
 
   constructor(readonly table: SlotTable, private nav: Nav, readonly w: number, readonly cellM: number, private arrivedS: number, private fades: boolean) {}
 
-  /** The groups of square (sx, sy), in the order of its slots and their groups. */
-  groupsIn(sx: number, sy: number): WalkGroup[] {
-    const at = sy * this.w + sx;
-    let made = this.groups.get(at);
-    if (!made) {
-      made = (this.table.bySquare.get(at) ?? []).flatMap(slot => this.groupsOf(slot));
-      this.groups.set(at, made);
-    }
+  /** The groups of square (sx, sy), in the order of its slots and their groups. With `drawnAt` (real time, s) the groups are those
+   * to be drawn: none while the ground of the square is not read (its tile is asked for), then they show, fading in from that time;
+   * without it, the groups as far as they can be told (a mark of a herd far off). */
+  groupsIn(sx: number, sy: number, drawnAt?: number): WalkGroup[] {
+    const at = sy * this.w + sx, held = this.groups.get(at);
+    if (drawnAt === undefined) return (held ?? this.make(at, sx, sy, false, -Infinity)).list;
+    if (!this.nav.known((sx + 0.5) * this.cellM, (sy + 0.5) * this.cellM)) return [];
+    if (held?.known) return held.list;
+    return this.make(at, sx, sy, true, drawnAt).list;
+  }
+
+  private make(at: number, sx: number, sy: number, known: boolean, shownS: number): { list: WalkGroup[]; known: boolean } {
+    const list = (this.table.bySquare.get(sy * this.w + sx) ?? []).flatMap(slot => this.groupsOf(slot));
+    for (const g of list) g.census.shownS = shownS;
+    const made = { list, known };
+    this.groups.set(at, made);
     return made;
   }
 
@@ -46,7 +55,7 @@ export class Timetable {
       const home = this.homeOf(s, k, shift, spec);
       if (!home) continue;
       const g = new WalkGroup(spec, this.nav, home, this.w);
-      g.census = { was: s.was, is: s.is, youngWas: s.youngWas, youngIs: s.youngIs, arrivedS: this.arrivedS, fades: this.fades };
+      g.census = { was: s.was, is: s.is, youngWas: s.youngWas, youngIs: s.youngIs, arrivedS: this.arrivedS, fades: this.fades, shownS: -Infinity };
       out.push(g);
     }
     return out;

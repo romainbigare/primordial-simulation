@@ -149,7 +149,7 @@ export class Creatures implements LiveLayer {
     const m = this.world!.meta, out: { g: WalkGroup; y: number }[] = [];
     for (let sy = Math.max(span[2] - GROUP_MARGIN_SQUARES, 0); sy <= Math.min(span[3] + GROUP_MARGIN_SQUARES, m.h - 1); sy++) {
       for (let sx = Math.max(span[0] - GROUP_MARGIN_SQUARES, 0); sx <= Math.min(span[1] + GROUP_MARGIN_SQUARES, m.w - 1); sx++) {
-        for (const g of table.groupsIn(sx, sy)) {
+        for (const g of table.groupsIn(sx, sy, t)) {
           if (g.spec.adultM < least) continue;
           const roam = g.spec.range * HOME_ROAM_REACH + g.reachM;
           if (g.home[0] + roam < view[0] || g.home[0] - roam > view[2] || g.home[1] + roam < view[1] || g.home[1] - roam > view[3]) continue;

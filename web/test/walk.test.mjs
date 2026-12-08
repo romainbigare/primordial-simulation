@@ -38,6 +38,27 @@ test('the keys of a moment are the same every time, and one key ends where the n
   assert.ok(jump < 0.1, `a jump of ${jump} m`);
 });
 
+test('a new wall in the ground does not make a body jump', () => {
+  const nav = { ...walk.OPEN_NAV, version: 1, wall: () => false };
+  const herds = walk.herdsOf(walk.timetableFor(new Uint8Array(8), null, takersOf([2, 2, 4, 4], [[0, 50], [1, 7]], WALK_MS), W, 8, 0, CELL_M, nav, 0), W, W);
+  const DT = 0.5;
+  let eras = 0;
+  for (const d of herds) {
+    const g = d.group, rank = g.ranks[0], [hx, hy] = [d.sx * CELL_M + d.home[0], d.sy * CELL_M + d.home[1]];
+    let before = null, moved = 0;
+    for (let t = 0; t < 40000; t += 61) {
+      if (t >= 12000 && nav.version === 1) { nav.version = 2; nav.wall = (x, y) => Math.abs(x - hx) < 30 || Math.abs(y - hy) < 30; }
+      for (const at of [t, t + DT]) {
+        const k = g.keyOf(rank, at), p = [k.p0[0] + k.v[0] * (at - k.t0), k.p0[1] + k.v[1] * (at - k.t0)];
+        if (at === t) before = p; else moved = Math.max(moved, Math.hypot(p[0] - before[0], p[1] - before[1]) / DT);
+      }
+    }
+    eras += g.eras.length - 1;
+    assert.ok(moved <= WALK_MS * (1 + 1e-6) + 1e-6, `${moved} m/s`);
+  }
+  assert.ok(eras > 0, 'the wall never met a plan');
+});
+
 test('a group stays inside its home range, at every time', () => {
   for (const d of groupsOf()) {
     for (const [, k] of sample(d.group, d.group.ranks[0], 0, 30000, 211)) {

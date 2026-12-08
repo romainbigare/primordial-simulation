@@ -124,6 +124,8 @@ export class WalkNav implements Nav {
 
   /** The depth of the liquid over the point, m: a pond's, a flood's or a river's (0 on dry ground, and where the walk's
    * tile is not made yet). */
+  known(x: number, y: number): boolean { return this.texelOf(x, y) !== null; }
+
   depthAt(x: number, y: number): number { return this.liquidAt(x, y).depth; }
 
   wall(b: Body, x: number, y: number): boolean { return this.nodeAt(b, x, y).share <= 0; }
