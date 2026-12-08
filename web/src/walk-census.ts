@@ -110,7 +110,3 @@ export class Census {
   /** The members that might be drawn: the ranks below this (those that fade out count). */
   get most(): number { return this.steps.reduce((m, s) => Math.max(m, s.from, s.to), this.shown); }
 }
-
-/** Whether the bodies of the animals are shown at all: the one place that says (the time-lapse of fast play shows where kinds live
- * and move instead, and switches them off here). */
-export function bodiesShown(): boolean { return true; }

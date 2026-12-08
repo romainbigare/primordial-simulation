@@ -11,19 +11,18 @@ import type { WalkGroup } from './walk-group';
  * range, and the group the timetable walks it by. */
 export interface Herd { sx: number; sy: number; slot: number; rank: number; members: number; drawn: number; animal: number; length: number; home: [number, number]; radius: number; ways: { range: number }; group: WalkGroup }
 
+/** The herds of the square (`sx`, `sy`) of the timetable `table`: every group of it that holds takers. */
+export function herdsOfSquare(table: Timetable, sx: number, sy: number): Herd[] {
+  return table.groupsIn(sx, sy).map(g => {
+    const s = g.spec, size = s.size;
+    const drawn = Math.min(size, g.census.most), members = Math.min(size, g.census.shown);
+    return { sx, sy, slot: s.slot, rank: s.index, members, drawn, animal: s.animal, length: s.adultM, home: [g.home[0] - sx * s.side, g.home[1] - sy * s.side], radius: g.reachM, ways: { range: s.range }, group: g };
+  });
+}
+
 /** The herds of the timetable `table` on a map of `w` x `h` squares: every group of every square that holds takers. */
 export function herdsOf(table: Timetable, w: number, h: number): Herd[] {
-  const out: Herd[] = [];
-  for (let sy = 0; sy < h; sy++) {
-    for (let sx = 0; sx < w; sx++) {
-      for (const g of table.groupsIn(sx, sy)) {
-        const s = g.spec, size = s.size;
-        const drawn = Math.min(size, g.census.most), members = Math.min(size, g.census.shown);
-        out.push({ sx, sy, slot: s.slot, rank: s.index, members, drawn, animal: s.animal, length: s.adultM, home: [g.home[0] - sx * s.side, g.home[1] - sy * s.side], radius: g.reachM, ways: { range: s.range }, group: g });
-      }
-    }
-  }
-  return out;
+  return Array.from({ length: w * h }, (_, i) => herdsOfSquare(table, i % w, Math.floor(i / w))).flat();
 }
 
 /** Where herd `d`'s middle stands at the page's real time `ms` (performance's ms), m from the map's corner. */

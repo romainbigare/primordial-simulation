@@ -5,7 +5,8 @@
 // over the slow picture from the page's own clock (between.ts `live`), never faded in over another picture. Where each body stands
 // is a function of the page's real clock alone: the groups' timetable (walk-timetable.ts) says where each goes, in motion keys of
 // constant velocity (walk-keys.ts) that the GPU plays; the world's time only says who exists (a member that is born or dies fades
-// in or out in place, walk-group.ts). The layer keeps no timer: the map asks `moving` when it schedules the live layer (map.ts
+// in or out in place, walk-group.ts). While play is a time-lapse (timelapse.ts) the bodies fade out and none is drawn (lapse-view.ts shows where
+// each kind lives instead); they fade back in at their places of the real clock. The layer keeps no timer: the map asks `moving` when it schedules the live layer (map.ts
 // `ticks`), as often as the fastest body needs to move a pixel at a time. Each body is a quad of its own: the bodies of the groups
 // in view, listed from the north, then the bodies the kills' scenes hold (walk-chases.ts).
 import { Moment, between } from './between';
@@ -14,7 +15,8 @@ import { Draw, Pass, Texture, Uniforms, notMade } from './gpu';
 import { groundDetail } from './detail';
 import type { LiveFrame, LiveLayer } from './live-pass';
 import type { Land } from './land';
-import { SITES_SIDE, TakerCell, Takers, readTakers } from './herds';
+import type { Nav } from './walk-types';
+import { SITES_SIDE, SlotTable, TakerCell, TakerFlow, Takers, readTakers } from './herds';
 import type { CoverField } from './canopy';
 import { baked } from './animal-form';
 import { BodyRef, KeyBook } from './walk-keys';
@@ -25,14 +27,14 @@ import { trailBook } from './trail-book';
 import { chases } from './walk-chases';
 import { placeOf } from './walk-chase';
 import type { WalkGroup } from './walk-group';
-import { bodiesShown } from './walk-census';
+import { lapse } from './timelapse';
 import { NAV_TILES } from './ground';
 
 /** Animals are drawn where a pixel of the screen takes no more than this many metres: farther, none shows (a herd's
  * patch is under a thousandth of the ground). */
 const SHOWN_FAR_M = 40;
-/** How strongly the animals cover the map. */
-const ANIMAL_ALPHA = 1;
+/** The live layer is drawn this many times a second while the bodies fade out or in (timelapse.ts). */
+const FADE_HZ = 30;
 /** The live layer is drawn anew as often as the fastest body needs to move this many pixels a draw, and between these rates, a
  * second: a creeping body is drawn at least a few times a second (its key changes), the card's own rate is the most. */
 const PIXELS_A_DRAW = 1, REDRAW_HZ = [2, 60];
@@ -97,6 +99,8 @@ export class Creatures implements LiveLayer {
   private holding = false;
   /** Whether a square in view has groups still to make (`Timetable.building`). */
   private building = false;
+  /** Whether the bodies are fading out or in (timelapse.ts) at the last draw. */
+  private fading = false;
 
   /** The takers `takers` (tape/src/herds.rs; the same buffer while they did not change) of world `w` at its frame, or none
    * (another view than the earth's, or a tape). */
@@ -146,15 +150,29 @@ export class Creatures implements LiveLayer {
     return { x0, y0, x1, y1, mpp, seen: d, whole, into: at.map((v, i) => v - whole[i] * site), span, moment: between.live(), detail: groundDetail(gpu) };
   }
 
-  /** The animals' uniforms (lib/herd_marks.wgsl `Herds`) for view `v`, the keys played at `keyS` s from their epoch. */
-  uniforms(v: HerdView, keyS = 0): Uniforms {
+  /** The animals' uniforms (lib/herd_marks.wgsl `Herds`) for view `v`, the keys played at `keyS` s from their epoch, the animals
+   * covering the map as much as `alpha`. */
+  uniforms(v: HerdView, keyS = 0, alpha = 1): Uniforms {
     const m = this.world!.meta;
     return new Uniforms(HEAD_VEC4S).vec4(v.into[0], v.into[1], v.mpp / v.seen, v.mpp / v.seen).ivec4(v.whole[0], v.whole[1], m.w, m.h)
-      .vec4(m.cell_m, SITES_SIDE, this.land!.slopeRead(), ANIMAL_ALPHA).vec4(v.moment.share, keyS, v.moment.realS, v.detail.w > 1 ? 1 : 0);
+      .vec4(m.cell_m, SITES_SIDE, this.land!.slopeRead(), alpha).vec4(v.moment.share, keyS, v.moment.realS, v.detail.w > 1 ? 1 : 0);
   }
 
   /** The world's description (none while no takers are held). */
   meta(): World['meta'] | null { return this.world && this.source ? this.world.meta : null; }
+
+  /** The slots of the squares at the latest frame of takers, as the walk reads them (none while no takers are held): what the
+   * time-lapse shows where each kind lives by (lapse-view.ts). */
+  slotsAt(nowS: number): SlotTable | null { return this.walk(nowS)?.table ?? null; }
+
+  /** The cells of the latest frame of takers and the lots that landed in the month before it. */
+  moved(): { cells: TakerCell[]; flows: TakerFlow[] } { return this.after; }
+
+  /** The ground the walk goes over (none while the map holds no land): what the time-lapse's ways and masks are made over. */
+  ground(): Nav | null { return this.land ? this.nav(this.land) : null; }
+
+  /** The world the takers are of (none: no takers held). */
+  current(): World | null { return this.world && this.source ? this.world : null; }
 
   /** The cell `id` of the latest frame of takers (none: it holds none). */
   cellOf(id: number): TakerCell | undefined { return this.after.cells.find(c => c.cell === id); }
@@ -203,6 +221,7 @@ export class Creatures implements LiveLayer {
   prepare(f: LiveFrame): void {
     const { gpu, ox, oy, s, w: W, h: H } = f;
     this.rect = null;
+    this.fading = false;
     this.shows = false;
     this.reading = false;
     this.holding = false;
@@ -214,17 +233,19 @@ export class Creatures implements LiveLayer {
     // Takers stand in view: some cell that holds them meets the squares in sight.
     const [west, north, east, south] = [-ox / s, -oy / s, (W - ox) / s, (H - oy) / s];
     if (baked() <= 0) return;
-    const t = v.moment.ms / 1000, table = this.walk(t);
+    const t = v.moment.ms / 1000, alpha = 1 - lapse.share(t);
+    this.fading = lapse.fading(t);
+    if (alpha <= 0) return;
+    const table = this.walk(t);
     if (!table) return;
     table.startFrame(GROUP_BUILD_MS);
     const least = SINGLE_FROM_PX * v.mpp / v.seen;
-    if (!bodiesShown()) return;
     const groups = this.groupsIn(table, v.span, [west, north, east, south].map(x => x * m.cell_m), least, t);
     this.shows = groups.length > 0 || chases.any();
     for (const g of groups) g.census.settle(t, between.length() / 1000, !between.running());
     this.building = table.building;
     if (!this.shows) return;
-    chases.consider(table, groups, this.nav(this.land!), t);
+    if (!lapse.wants) chases.consider(table, groups, this.nav(this.land!), t);
     const body = this.bodiesOf(groups, t), keys = this.keys ??= new KeyBook(gpu);
     const count = keys.update(body.refs, body.layout, t);
     this.hz = Math.min(REDRAW_HZ[1], Math.max(REDRAW_HZ[0], keys.fastestMs / (v.mpp / v.seen) / PIXELS_A_DRAW));
@@ -233,7 +254,7 @@ export class Creatures implements LiveLayer {
     f.waiting.push(...missing);
     if (missing.length) return;
     this.rect = [v.x0, v.y0, v.x1 - v.x0, v.y1 - v.y0];
-    this.binds = { ...laws, ...f.depth, 3: this.uniforms(v, t - keys.epochS).buffer, 20: v.detail, 21: 'tile', [KEYS_BINDING]: keys.texture };
+    this.binds = { ...laws, ...f.depth, 3: this.uniforms(v, t - keys.epochS, alpha).buffer, 20: v.detail, 21: 'tile', [KEYS_BINDING]: keys.texture };
     this.instances = count;
   }
 
@@ -248,7 +269,8 @@ export class Creatures implements LiveLayer {
   /** The period, ms, at which the animals are drawn anew while some are in view: as often as the fastest needs to move a pixel at a
    * time (map.ts `ticks`). */
   moving(): number | null {
-    const period = this.shows ? 1000 / this.hz : this.reading ? READ_RETRY_MS : null;
+    const still = this.shows ? 1000 / this.hz : this.reading ? READ_RETRY_MS : null;
+    const period = this.fading ? Math.min(still ?? Infinity, 1000 / FADE_HZ) : still;
     return this.building ? Math.min(period ?? BUILD_RETRY_MS, BUILD_RETRY_MS) : period;
   }
 }
