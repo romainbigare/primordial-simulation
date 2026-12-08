@@ -35,6 +35,9 @@ export class Chases {
   /** Whether the body at `place` is held by a scene (not by its group): the scene gives its key from when it starts to when it is dropped. */
   holds(place: string): boolean { return this.tracks.has(place); }
 
+  /** Whether a scene is still under way at real time `t` (the time-lapse waits for it, timelapse.ts). */
+  running(t: number): boolean { return this.scenes.some(s => s.end > t); }
+
   /** Whether some scene holds a body (it is drawn wherever it stands, whether or not a group of the timetable is in view). */
   any(): boolean { return this.tracks.size > 0; }
 
