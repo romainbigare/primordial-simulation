@@ -1,7 +1,7 @@
 // node animals.cjs animals.json MODELS OUT [name...]: renders the animals that animals.json lists with the camera and
 // light of the plants (sprite.html: the angled view of the map, looking north and down, lit from the north-west) and writes
 // what the page needs of them: OUT/animals.png, animals2.png, ... (strips of 512 x 512 layers, at most `STRIP_LAYERS`
-// layers a file; an animal's cells are `CLASSES` cells to a side of a layer by how big the animal's frame is, so a layer holds 64, 25, 16 or 9
+// layers a file; an animal's cells are `CLASSES` cells to a side of a layer by how big the animal's frame is, so a layer holds 121, 64, 25, 16 or 9
 // of them: the animals of one class follow each other, each class beginning on a layer of its own), OUT/strips.json (naming them under `animals`; a file that is there keeps its other
 // groups), OUT/animals.wgsl (the table the shader reads: web/shaders/lib/animals.wgsl) and OUT/animals.json (what the
 // page's mapping reads: web/textures/animals.json), OUT/sheet.png (a contact sheet: each animal's standing cells, its
@@ -35,8 +35,8 @@ const [listFile, MODELS, OUT, ...only] = process.argv.slice(2);
 // (split.py `STRIP_LAYERS`); the most frames of a walk or a run.
 const SIDE = 512, STRIP_LAYERS = 4, CYCLE_MOST = 8;
 // The cells to a side of a layer by the metres an animal's frame is wide, [least metres, cells]: a layer holds 64, 25, 16 or 9 cells of
-// 64, 102, 128 or 170 texels, so a texel stays within about 0.04 m of the animal's (a small animal needs fewer texels, a big one more).
-const CLASSES = [[0, 8], [1, 5], [3, 4], [4.5, 3]];
+// 46, 64, 102, 128 or 170 texels, so a texel stays within about 0.04 m of the animal's (a small animal needs fewer texels, a big one more).
+const CLASSES = [[0, 11], [0.3, 8], [1, 5], [3, 4], [4.5, 3]];
 // The headings baked, degrees about the vertical that turn a nose along +z to them (north is -z, east +x), and the turn
 // that sets each of a model's `forward` along +z.
 const HEADINGS = [180, 135, 90, 45, 0];
@@ -125,8 +125,10 @@ const wgslTable = (name, type, values) => `const ${name.toUpperCase()}_TABLE: ar
     const cycle = c => !c ? [] : Array.from({ length: c.frames }, (_, k) => (c.clip ? { clip: c.clip, t: k / c.frames, inplace: true } : { ...(e.stand ?? {}), stride: { ...c.stride, phase: k / c.frames } }));
     // The poses in the order of the cells (`POSES`): standing, the head-down pose (grazing, or eating where it takes prey), the frames of its walk and of its run, lying at rest,
     // lying dead (the standing pose laid on its side, sprite.html `lie`).
+    // (A pose with no clip of its own, a bend or a fold, is made of the standing pose, so it shares its root's orientation.)
+    const ofStand = p => (p.clip ? p : { ...(e.stand ?? {}), ...p });
     const down = e.graze ?? e.eat;
-    const sets = [[e.stand ?? null], down ? [down] : [], cycle(e.walk), cycle(e.run), e.lie ? [{ ...e.lie, lying: true, ...(e.lie.clip ? { inplace: true } : {}) }] : [], [{ ...(e.stand ?? {}), dead: true }]];
+    const sets = [[e.stand ?? null], down ? [ofStand(down)] : [], cycle(e.walk), cycle(e.run), e.lie ? [{ ...ofStand(e.lie), lying: true, ...(e.lie.clip ? { inplace: true } : {}) }] : [], [{ ...(e.stand ?? {}), dead: true }]];
     const poses = sets.flat();
     const base = { ...e, animal: true };
     const frame = await p.evaluate(([s, poses]) => window.animalFrame(s, poses), [base, poses]);

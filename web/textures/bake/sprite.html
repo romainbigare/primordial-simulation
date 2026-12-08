@@ -61,12 +61,13 @@ function matte(m, tint) {
 }
 
 // Model `g` (`load`) set in the pose `p` ({ clip, t }: an animation's name and the share of its length; none: as it
-// comes, its skeleton at rest; then `bones`: [{ bone, deg }], each bone whose name matches `bone` turned `deg` degrees more, see
+// comes, each bone as the file puts it (not left as an earlier clip set it); then `bones`: [{ bone, deg }], each bone whose name matches `bone` turned `deg` degrees more, see
 // `turned`): its bones moved, so its skinned meshes can be baked where they stand (`meshesOf`). `forward` is the way its nose points.
 function posed(g, p, forward) {
   g.mixer ??= new THREE.AnimationMixer(g.scene);
   g.mixer.stopAllAction();
-  g.scene.traverse(o => { if (o.isSkinnedMesh) o.skeleton.pose(); });
+  if (!g.rest) { g.rest = []; g.scene.traverse(o => { if (o.isBone) g.rest.push({ bone: o, p: o.position.clone(), q: o.quaternion.clone(), s: o.scale.clone() }); }); }
+  for (const r of g.rest) { r.bone.position.copy(r.p); r.bone.quaternion.copy(r.q); r.bone.scale.copy(r.s); }
   if (p?.clip) {
     const clip = g.animations.find(c => c.name === p.clip);
     if (!clip) throw new Error(`no animation ${p.clip} among ${g.animations.map(c => c.name).join(', ')}`);
