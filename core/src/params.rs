@@ -237,6 +237,10 @@ pub struct Physics {
     pub run_froude: f64,
     /// A taker's standing height over its length (m / `rho_body`)^(1/3): a flood deeper than it floats it
     pub stand_lengths: f64,
+    /// A taker's top sprint at 1 kg living, m/s; the power of its living mass it grows as there, and that power's fall a decade of mass
+    pub c_sprint: f64,
+    pub sprint_exp: f64,
+    pub sprint_bend: f64,
     /// Work a taker of `move_ref` kg spends walking a m per kg of its living mass, J/(kg m), the reference mass, kg, and
     /// the power of its mass over the reference that the work per kg and m goes as
     pub c_move: f64,
@@ -459,6 +463,9 @@ impl Default for Physics {
             walk_froude: 0.25,
             run_froude: 2.5,
             stand_lengths: 2.0,
+            c_sprint: 8.356,
+            sprint_exp: 0.25892,
+            sprint_bend: 0.06237,
             c_move: 3.0,
             move_ref: 30.0,
             move_exp: -0.32,

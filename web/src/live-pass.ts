@@ -20,7 +20,6 @@
 // live layer, every layer of it read against the same depth (`LiveFrame.depth`).
 import { Draw, Gpu, Pass, Texture, Uniforms } from './gpu';
 import type { GpuLayer } from './map';
-import { COVER_ALPHA } from './vegetation';
 
 /** The slow picture the live layer is drawn over: where it lies on the target (px: x, y, width, height), and the trees' depth
  * its cover wrote (none where it drew no cover). */
@@ -113,7 +112,7 @@ export class LivePass {
    * has no depth. */
   depthBinds(gpu: Gpu, under: Under): Draw['binds'] {
     if (!this.blank) { this.blank = gpu.texture('trees', 1, 1, 'rgba8unorm'); gpu.write(this.blank, new Uint8Array(4)); }
-    return { [TREES_UNIFORM]: new Uniforms(2).vec4(...under.rect).vec4(COVER_ALPHA).buffer, [TREES_TEXTURE]: under.trees ?? this.blank };
+    return { [TREES_UNIFORM]: new Uniforms(1).vec4(...under.rect).buffer, [TREES_TEXTURE]: under.trees ?? this.blank };
   }
 
   /** Draw the live layers over what the screen shows now (the slow picture `under`, composed just before), in one pass. */

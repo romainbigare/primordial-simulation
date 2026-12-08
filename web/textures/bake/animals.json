@@ -410,18 +410,22 @@
    },
    "walk": {
     "stride": {
-     "deg": 20,
-     "top": 0.5,
-     "lift": 0.03
+     "deg": 18,
+     "top": 0.38,
+     "lift": 0.03,
+     "centre": 0.06,
+     "ease": 0.08
     },
     "frames": 4
    },
    "run": {
     "stride": {
-     "deg": 32,
-     "top": 0.5,
-     "lift": 0.06,
-     "gait": "bound"
+     "deg": 28,
+     "top": 0.38,
+     "lift": 0.05,
+     "gait": "bound",
+     "centre": 0.06,
+     "ease": 0.08
     },
     "frames": 4
    },
@@ -680,8 +684,10 @@
     "frames": 4
    },
    "lie": {
-    "clip": "Lying_Breathing_01",
-    "t": 0
+    "fold": {
+     "top": 0.5,
+     "keep": 0.35
+    }
    }
   },
   {
@@ -1097,7 +1103,7 @@
    "source": "https://sketchfab.com/3d-models/f201c715687141378159e4ba1285c9f7",
    "file": "mouse/scene.gltf",
    "length_m": 0.1,
-   "forward": "+z",
+   "forward": "-z",
    "graze": {
     "bend": {
      "at": 0.6,

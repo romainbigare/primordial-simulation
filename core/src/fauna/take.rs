@@ -216,8 +216,10 @@ fn diet(meet: &[f64], handle: &[f64], energy: &[f64]) -> Vec<bool> {
 }
 
 /// What `eaters` take over `days` days of the `layers` on a cell of `area` m²: kg of each layer per eater, and each
-/// eater's searching time, s a day per member, in the mean over the steps. Per member and day of layer l of its diet
-/// (`diet`; D its stock per m², w the share it reaches, h = breaking / chewing power its handling time a kg): I_l = T a w_l D_l /
+/// eater's searching time and its time out eating, searching and handling (`Rate::out` of its working time), s a day per
+/// member, in the mean over the steps; no law reads the time out eating (it is for the tape, `fauna::TakerDay`). Per
+/// member and day of layer l of its diet (`diet`; D its stock per m², w the share it reaches, h = breaking / chewing
+/// power its handling time a kg): I_l = T a w_l D_l /
 /// (1 + a Σ_k w_k D_k h_k) (Holling's disk law: a thin layer is slow to find, a thick one slow to chew); a layer out
 /// of the diet is met and chewed by no one, so as the layers that pay run low the diet widens within the month. A gut
 /// splits walls at most as fast as its capacity: the walls of a layer count for an eater by the share
@@ -232,10 +234,10 @@ fn diet(meet: &[f64], handle: &[f64], energy: &[f64]) -> Vec<bool> {
 /// of its working time the members are out feeding (`Rate::out` of the eater they are, at the step before; all of it at
 /// the first), a resting member in its shelter being hard to find as the risk of a prey grows with its activity (Lima
 /// and Dill 1990; Werner and Anholt 1993), the hunters and the prey working in the same part of the day.
-pub fn scheme(eaters: &[Eater], layers: &Forage, area: f64, days: f64) -> (Vec<Vec<f64>>, Vec<f64>) {
+pub fn scheme(eaters: &[Eater], layers: &Forage, area: f64, days: f64) -> (Vec<Vec<f64>>, Vec<f64>, Vec<f64>) {
     let (nl, step, stock) = (layers.stock.len(), days / SUBSTEPS as f64, layers.stock);
     let mut s = stock.to_vec();
-    let (mut taken, mut searching) = (vec![vec![0.0; nl]; eaters.len()], vec![0.0; eaters.len()]);
+    let (mut taken, mut searching, mut eating) = (vec![vec![0.0; nl]; eaters.len()], vec![0.0; eaters.len()], vec![0.0; eaters.len()]);
     // What the members of eater `x` do at stocks `at`, its walls counting by the share `d`.
     let rate = |x: &Eater, at: &[f64], d: f64, out: &[f64]| -> Rate {
         let found = |l: usize| layers.prey[l].map_or(x.search, |e| x.hunt * visible(layers.screen[l], x.sight) * out[e]);
@@ -268,6 +270,7 @@ pub fn scheme(eaters: &[Eater], layers: &Forage, area: f64, days: f64) -> (Vec<V
         let r = rates(&middle, &out);
         out = r.iter().map(|x| x.out).collect();
         r.iter().enumerate().for_each(|(e, x)| searching[e] += x.searching / SUBSTEPS as f64);
+        r.iter().zip(eaters).enumerate().for_each(|(e, (x, eater))| eating[e] += x.out * eater.busy / SUBSTEPS as f64);
         for l in 0..nl {
             let all = fall(&r, l);
             if all <= 0.0 || s[l] <= 0.0 {
@@ -284,7 +287,7 @@ pub fn scheme(eaters: &[Eater], layers: &Forage, area: f64, days: f64) -> (Vec<V
             s[l] -= got;
         }
     }
-    (taken, searching)
+    (taken, searching, eating)
 }
 
 /// What the slots of a cell can reach of its layers: the reachable stock of each layer, kg (the widest share any slot
