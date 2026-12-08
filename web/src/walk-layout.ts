@@ -67,3 +67,28 @@ export function bank(size: number, lengthM: number, heading: number, at: V2, wet
 
 /** The farthest two layouts' members stand from each other's places, m (for the time a regroup takes). */
 export const regroupM = (a: Layout, b: Layout): number => a.radius + b.radius;
+
+/** Liquid is open where it is `OPEN_LIQUID_M` m deep or more. The bank is looked for in rings from `SHORE_FIRST_M` m out, each
+ * `SHORE_GROWTH` times as far, `SHORE_ANGLES` points a ring. */
+export const OPEN_LIQUID_M = 0.05;
+const SHORE_FIRST_M = 5, SHORE_GROWTH = 1.4, SHORE_ANGLES = 16;
+/** A bank: the dry point at the water's edge and the heading from it to the liquid, rad. */
+export interface Shore { at: V2; heading: number }
+
+/** The bank a group at `home` drinks at, if open liquid lies within `reach` m: the first point of the nearest ring (the rings start at
+ * angle `turn`) that is open liquid and `allowed`, backed off to dry ground in steps of half a body length of `lengthM` m, and that
+ * `accept` takes; none where there is none. The one rule for where a group drinks: its bouts and the trails to its banks read it. */
+export function shoreFrom(depthAt: (x: number, y: number) => number, home: V2, reach: number, lengthM: number, turn: number, allowed: (p: V2) => boolean, accept: (shore: Shore) => boolean): Shore | null {
+  const step = Math.max(lengthM / 2, 0.25), open = (x: number, y: number) => depthAt(x, y) >= OPEN_LIQUID_M;
+  for (let r = SHORE_FIRST_M; r <= reach; r *= SHORE_GROWTH) {
+    for (let a = 0; a < SHORE_ANGLES; a++) {
+      const heading = turn + (2 * Math.PI * a) / SHORE_ANGLES, dir: V2 = [Math.cos(heading), Math.sin(heading)], wet: V2 = [home[0] + dir[0] * r, home[1] + dir[1] * r];
+      if (!allowed(wet) || !open(wet[0], wet[1])) continue;
+      let back = r;
+      while (back > 0 && open(home[0] + dir[0] * back, home[1] + dir[1] * back)) back -= step;
+      const shore = { at: [home[0] + dir[0] * (back - lengthM / 2), home[1] + dir[1] * (back - lengthM / 2)] as V2, heading };
+      if (back > 0 && accept(shore)) return shore;
+    }
+  }
+  return null;
+}

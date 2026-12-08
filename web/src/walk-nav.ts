@@ -7,47 +7,15 @@
 // own numbers (`Body`): liquid deeper than it stands is a wall (it floats: laws.md 3b "A flood"); shallower is waded at a
 // share of its speed; a current whose push on its legs beats the footing is a wall; a channel narrower than a stride is
 // stepped over; ground steeper than a hoof holds is a wall, and a climb costs the work of lifting the body.
-import type { Body, Nav, V2 } from './walk-types';
-import { NAV_DEPTH_STEPS, type NavLie } from './ground';
-import { canopyAt, FIELD } from './paint';
-import type { CoverField } from './canopy';
-import { channelAt, THREAD_DEEP, type Laws, type Land } from './land';
+import type { Body, Flow, GroundBox, Nav, Spread, V2, Wear } from './walk-types';
+import type { NavWorld } from './walk-nav-world';
+import { liquidShare, climbRatio, DRY, G, CLIMB_EFFICIENCY, AEROBIC_SCOPE, BRUSH_FACTOR, beatenShare, type Liquid, type River, type Node, type Grid, type Texel } from './walk-nav-law';
+import { GridSearch, type SearchOf } from './walk-search';
+import { type NavLie } from './ground';
+import { channelAt, THREAD_DEEP } from './land';
 
-/** What the walk reads of the page (`navOf` builds it): the map, the terrain's samples, the channel law, the walk's tiles
- * of each square, the frame's liquid and the trees' cover; `stamp` moves when a tile came or the flows changed. */
-export interface NavWorld {
-  squares: [number, number]; cellM: number; texelM: number; across: number; sampleM: number; stepMost: number; tileSide: number; laws: Laws;
-  tile(x: number, y: number): NavLie | null;
-  pondLevels(): Float32Array;
-  flowAt(k: number): number;
-  floodAt(k: number): number;
-  canopy(x: number, y: number): number;
-  undergrowth(x: number, y: number): number;
-  stamp(): number;
-}
-
-/** Gravity, m/s². */
-const G = 9.81;
-/** The density of the liquid, kg/m³ (the key liquid, water), and of an animal's body (a little over water's: most float
- * with their lungs full and sink with them empty). */
-const LIQUID_KG_M3 = 1000, BODY_KG_M3 = 1050;
-/** The drag coefficient of a body's legs and trunk in a current, over their cross-section (Hoerner 1965, a cylinder at the
- * Reynolds numbers of a stream, 1.0 to 1.2). */
-const DRAG_CD = 1.1;
-/** The friction of a hoof or a pad on a wet stony bed (0.3 to 0.6: Abt and others 1989 find a person's footing against a
- * current gives way near the same). */
-const BED_FRICTION = 0.5;
-/** The share of its length a body is wide across (its chest and legs against a current), 0.25: a horse's or a cow's
- * girth over its length. */
-const WIDTH_SHARE = 0.25;
-/** A stride's length over the body's length (an animal's walking stride is 0.7 to 1.1 of its length). */
-const STRIDE_SHARE = 0.9;
-/** The share of a climb's work the body turns into height (the muscle's efficiency in climbing, 0.25: Margaria 1976;
- * Minetti and others 2002). */
-const CLIMB_EFFICIENCY = 0.25;
-/** The most power a body can work at over its rest, 10 (maximal aerobic power over basal in mammals, Taylor and others
- * 1981, from memory: the core holds no scope of its own). */
-const AEROBIC_SCOPE = 10;
+/** A search over the walk's texels for the trails' spread reads each node as this many texels a side (a wall if any is). */
+const SPREAD_TEXELS = 2;
 /** The slope (rise over run, read over two texels) past which ground is a cliff and a wall, up or down: 1, 45 degrees. A
  * slope below it is a cost only (`climbRatio`): plant-eaters walk 30 to 40 degrees as a matter of course. One limit for
  * every body (no source read for a limit by size; from memory, goats and ibex go steeper). */
@@ -60,28 +28,9 @@ const BOX_SHARE = 0.5, BOX_LEAST_M = 150;
 /** The most tiles a search's box may take (the walk keeps `NAV_TILES` in ground.ts, a few more than this). */
 const BOX_TILES_MOST = 9;
 
-/** The liquid over a point: its depth, m, its current's speed, m/s, and its width, m (infinite: a pond's or a flood's). */
-interface Liquid { depth: number; speed: number; width: number }
-/** A channel as the frame's flow makes it: its water's width and mean depth, m, and its current's speed, m/s. */
-interface River { width: number; depth: number; speed: number }
-const DRY: Liquid = { depth: 0, speed: 0, width: Infinity };
-
-/** The work a metre of walking takes on ground rising `slope` (rise over run, of the way's direction) over its work on
- * the level (it chooses the ways; the speed is `climbShare`'s), for a body of `kg` whose level metre costs `perMJ` J. */
-function climbRatio(kg: number, perMJ: number, slope: number): number {
-  return 1 + (kg * G * Math.max(slope, 0)) / (CLIMB_EFFICIENCY * perMJ);
-}
-
 /** A pond's level that moved by less than this since the levels last read is not a change of the ground, m (ground.ts
  * `STAND_STEP_M`: the shore is drawn where it was). */
 const POND_STEP_M = 0.25;
-
-/** A node of a way's search, a texel of the box: its height and the share of its speed the body keeps in the liquid over it
- * (0: a wall). */
-interface Node { h: number; share: number }
-/** A texel of a way's search: its node, and the cover over it: the trees' canopy and the undergrowth, shares of the ground
- * closed, 0..1 (where trails show most: a body pushes through cover; a worn trail is bare of it). */
-interface Texel extends Node { canopy: number; under: number }
 
 export class WalkNav implements Nav {
   private seen = -1;
@@ -93,8 +42,12 @@ export class WalkNav implements Nav {
   private last: NavLie | null = null;
   /** Whether a read since `path` began found a tile not made yet (it is asked for). */
   private missing = false;
+  /** The nodes a search read for each body, kept while the ground is the same (`nodesOf`). */
+  private memo = new WeakMap<Body, { bump: number; boxes: Map<string, (Texel | undefined)[]> }>();
 
   constructor(private world: NavWorld) {}
+
+  get squares(): [number, number] { return this.world.squares; }
 
   get version(): number {
     const stamp = this.world.stamp(), levels = this.world.pondLevels();
@@ -116,11 +69,14 @@ export class WalkNav implements Nav {
 
   canopyAt(x: number, y: number): number { return this.world.canopy(x, y); }
 
-  /** The work of a metre through the texel over a metre on open, level, dry ground, for body `b`, without the climb (which
-   * depends on the way's direction, `climbRatio`): the ONE place a way's cost per texel is made. Today the liquid's wading
-   * only (the share of speed kept); a factor of the texel's cover or its wear (a trail's) is multiplied in here, and no
-   * other code of the search changes. */
-  private texelCost(_b: Body, t: Texel): number { return 1 / t.share; }
+  /** The work of a metre through the texel over a metre on open, level, dry, bare ground, for body `b`, without the climb (which
+   * depends on the way's direction, `climbRatio`): the ONE place a way's cost per texel is made. The wading's share of speed
+   * kept; the undergrowth it pushes through (`BRUSH_FACTOR` of the share of the ground it closes), less as the passes over
+   * the texel wear it away (`CLEARED_PASSES`): a walked line is easier to walk, so ways draw together (the active walker rule:
+   * Helbing, Keltsch and Molnar 1997). */
+  private texelCost(_b: Body, t: Texel): number {
+    return (1 + (BRUSH_FACTOR - 1) * t.under * (1 - beatenShare(t.wear))) / t.share;
+  }
 
   /** The depth of the liquid over the point, m: a pond's, a flood's or a river's (0 on dry ground, and where the walk's
    * tile is not made yet). */
@@ -235,23 +191,11 @@ export class WalkNav implements Nav {
 
   // ---- what the liquid does to a body -----------------------------------------------------------------------------
 
-  /** The share of its speed the body keeps in `liquid` (0: a wall). */
-  private share(b: Body, liquid: Liquid): number {
-    if (liquid.depth <= 0 || liquid.width < STRIDE_SHARE * b.lengthM) return 1;
-    if (liquid.depth > b.standM) return 0;
-    const wet = Math.min(liquid.depth / b.standM, 1);
-    // The current's push on its legs against its footing: the drag on the part under the liquid, over the friction of its
-    // weight less the liquid's buoyancy.
-    const drag = 0.5 * LIQUID_KG_M3 * liquid.speed ** 2 * DRAG_CD * liquid.depth * WIDTH_SHARE * b.lengthM;
-    const hold = BED_FRICTION * b.kg * G * (1 - (LIQUID_KG_M3 / BODY_KG_M3) * wet);
-    return drag > hold ? 0 : 1 - wet;
-  }
-
   private nodeAt(b: Body, x: number, y: number): Node {
     const t = this.texelOf(x, y);
     // (Off the map is a wall; ground whose tile is not made yet is level and dry, and `missing` says so.)
     if (!t) return { h: 0, share: this.inMap(x, y) ? 1 : 0 };
-    const share = this.share(b, this.liquidOf(t.lie, t.i, t.j, x, y));
+    const share = liquidShare(b, this.liquidOf(t.lie, t.i, t.j, x, y));
     return { h: t.lie.h[t.j * this.world.tileSide + t.i], share: share > 0 && this.slopeAt(x, y) > HOLD_SLOPE ? 0 : share };
   }
 
@@ -298,54 +242,105 @@ export class WalkNav implements Nav {
     return true;
   }
 
-  /** The cheapest way over the texels of a box about the two points (A*, eight neighbours, no corner cut through a wall),
-   * as legs. */
-  private search(b: Body, from: V2, to: V2, opens: number, dist: number): V2[] | null {
-    const w = this.world, texel = w.texelM, margin = Math.max(BOX_SHARE * dist, BOX_LEAST_M);
-    const clampTexel = (v: number, most: number) => Math.min(Math.max(Math.floor(v / texel), 0), Math.floor(most / texel) - 1);
-    const x0 = clampTexel(Math.min(from[0], to[0]) - margin, w.squares[0] * w.cellM), x1 = clampTexel(Math.max(from[0], to[0]) + margin, w.squares[0] * w.cellM);
-    const y0 = clampTexel(Math.min(from[1], to[1]) - margin, w.squares[1] * w.cellM), y1 = clampTexel(Math.max(from[1], to[1]) + margin, w.squares[1] * w.cellM);
-    const per = w.cellM / texel, tiles = (Math.floor(x1 / per) - Math.floor(x0 / per) + 1) * (Math.floor(y1 / per) - Math.floor(y0 / per) + 1);
-    if (tiles > BOX_TILES_MOST) return null;
-    for (let cy = Math.floor(y0 / per); cy <= Math.floor(y1 / per); cy++) for (let cx = Math.floor(x0 / per); cx <= Math.floor(x1 / per); cx++) if (!w.tile(cx, cy)) this.missing = true;
+  /** The texels of a box about the two points, as the search reads them: whole tiles the walk has made, or null (a tile not made
+   * yet is asked for, `missing`; a box that holds more than `BOX_TILES_MOST` is too wide to search). Its nodes are `k` texels a
+   * side, from texel (`x0`, `y0`), `bw` across and `bh` down. */
+  private gridOf(b: Body, box: GroundBox, k: number, wear: Wear | null): Grid | null {
+    const w = this.world, texel = w.texelM, node = k * texel, per = w.cellM / texel;
+    const lastTexel = (m: number) => Math.floor(m / texel) - 1;
+    const x0 = Math.min(Math.max(Math.floor(box[0] / node), 0), Math.floor(lastTexel(w.squares[0] * w.cellM) / k)), x1 = Math.min(Math.max(Math.floor(box[2] / node), 0), Math.floor(lastTexel(w.squares[0] * w.cellM) / k));
+    const y0 = Math.min(Math.max(Math.floor(box[1] / node), 0), Math.floor(lastTexel(w.squares[1] * w.cellM) / k)), y1 = Math.min(Math.max(Math.floor(box[3] / node), 0), Math.floor(lastTexel(w.squares[1] * w.cellM) / k));
+    const tx0 = Math.floor((x0 * k) / per), tx1 = Math.floor(((x1 + 1) * k - 1) / per), ty0 = Math.floor((y0 * k) / per), ty1 = Math.floor(((y1 + 1) * k - 1) / per);
+    if ((tx1 - tx0 + 1) * (ty1 - ty0 + 1) > BOX_TILES_MOST) return null;
+    for (let cy = ty0; cy <= ty1; cy++) for (let cx = tx0; cx <= tx1; cx++) if (!w.tile(cx, cy)) this.missing = true;
     if (this.missing) return null;
-    const bw = x1 - x0 + 1, bh = y1 - y0 + 1, size = bw * bh;
-    const nodes: (Texel | undefined)[] = new Array(size), cost = new Float64Array(size).fill(Infinity), back = new Int32Array(size).fill(-1), done = new Uint8Array(size);
-    const centre = (n: number): V2 => [(x0 + (n % bw) + 0.5) * texel, (y0 + Math.floor(n / bw) + 0.5) * texel];
-    const node = (n: number): Texel => {
-      let t = nodes[n];
-      if (!t) { const p = centre(n); t = nodes[n] = { ...this.nodeAt(b, p[0], p[1]), canopy: w.canopy(p[0], p[1]), under: w.undergrowth(p[0], p[1]) }; }
+    const bw = x1 - x0 + 1, bh = y1 - y0 + 1, size = bw * bh, base = this.nodesOf(b, `${x0},${y0},${bw},${bh},${k}`, size);
+    const costs = new Float32Array(size).fill(NaN);
+    const centre = (n: number): V2 => [(x0 + (n % bw) + 0.5) * node, (y0 + Math.floor(n / bw) + 0.5) * node];
+    const read = (n: number): Texel => {
+      let t = base[n];
+      if (!t) {
+        const p = centre(n), at = (dx: number, dy: number) => this.nodeAt(b, p[0] + dx * texel, p[1] + dy * texel);
+        let share = 1, h = 0;
+        for (let j = 0; j < k; j++) for (let i = 0; i < k; i++) { const m = at(i + 0.5 - k / 2, j + 0.5 - k / 2); share = Math.min(share, m.share); h += m.h / (k * k); }
+        t = base[n] = { h, share, canopy: w.canopy(p[0], p[1]), under: w.undergrowth(p[0], p[1]), wear: 0 };
+      }
       return t;
     };
-    const at = (p: V2) => (Math.min(Math.max(Math.floor(p[1] / texel), y0), y1) - y0) * bw + Math.min(Math.max(Math.floor(p[0] / texel), x0), x1) - x0;
-    const start = at(from), goal = at(to), heap: [number, number][] = [];
-    const push = (f: number, n: number) => { heap.push([f, n]); for (let c = heap.length - 1; c > 0;) { const p = (c - 1) >> 1; if (heap[p][0] <= heap[c][0]) break; [heap[p], heap[c]] = [heap[c], heap[p]]; c = p; } };
-    const pop = (): number => {
-      const top = heap[0][1], last = heap.pop()!;
-      if (heap.length) { heap[0] = last; for (let c = 0;;) { let m = c; for (const k of [2 * c + 1, 2 * c + 2]) if (k < heap.length && heap[k][0] < heap[m][0]) m = k; if (m === c) break; [heap[m], heap[c]] = [heap[c], heap[m]]; c = m; } }
-      return top;
+    const at = (p: V2) => (Math.min(Math.max(Math.floor(p[1] / node), y0), y1) - y0) * bw + Math.min(Math.max(Math.floor(p[0] / node), x0), x1) - x0;
+    const nodeCost = (n: number): number => {
+      if (Number.isNaN(costs[n])) { const t = read(n), p = centre(n); costs[n] = this.texelCost(b, { ...t, wear: wear ? wear.at(p[0], p[1]) : 0 }); }
+      return costs[n];
     };
-    const target = centre(goal), toGoal = (n: number) => { const p = centre(n); return Math.hypot(p[0] - target[0], p[1] - target[1]); };
-    cost[start] = 0;
-    push(toGoal(start), start);
-    for (let spent = 0; heap.length && spent < opens; spent++) {
-      const n = pop();
-      if (done[n]) continue;
-      done[n] = 1;
-      if (n === goal) return this.legs(b, from, to, back, goal, centre);
-      const nx = n % bw, ny = Math.floor(n / bw), here = node(n);
-      for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
-        const mx = nx + dx, my = ny + dy, m = my * bw + mx;
-        if ((dx === 0 && dy === 0) || mx < 0 || my < 0 || mx >= bw || my >= bh || done[m]) continue;
-        const there = node(m);
-        if (there.share <= 0 || (dx !== 0 && dy !== 0 && (node(ny * bw + mx).share <= 0 || node(my * bw + nx).share <= 0))) continue;
-        const run = Math.hypot(dx, dy) * texel, slope = (there.h - here.h) / run;
-        const c = cost[n] + run * climbRatio(b.kg, b.perMJ, slope) * 0.5 * (this.texelCost(b, here) + this.texelCost(b, there));
-        if (c < cost[m]) { cost[m] = c; back[m] = n; push(c + toGoal(m), m); }
-      }
-      if (this.missing) return null;
-    }
-    return null;
+    return { x0, y0, bw, bh, size, node, centre, read, at, nodeCost };
+  }
+
+  /** The nodes read of `b` over the box `key` (kept for the body while the ground is as it was: its nodes never change with the
+   * wear, which is read apart). */
+  private nodesOf(b: Body, key: string, size: number): (Texel | undefined)[] {
+    let kept = this.memo.get(b);
+    if (!kept || kept.bump !== this.bump) this.memo.set(b, (kept = { bump: this.bump, boxes: new Map() }));
+    let nodes = kept.boxes.get(key);
+    if (!nodes) kept.boxes.set(key, (nodes = new Array(size)));
+    return nodes;
+  }
+
+  /** The edges out of node `n` of grid `g` (eight neighbours, no corner cut through a wall): to each, the work of the way
+   * between the nodes' middles (`climbRatio` and `texelCost`), and the walls left out. */
+  private edgesOf(g: Grid, guide: (n: number) => number): SearchOf {
+    return {
+      size: g.size, guide,
+      expand: (n, relax) => {
+        const nx = n % g.bw, ny = Math.floor(n / g.bw), here = g.read(n);
+        for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
+          const mx = nx + dx, my = ny + dy, m = my * g.bw + mx;
+          if ((dx === 0 && dy === 0) || mx < 0 || my < 0 || mx >= g.bw || my >= g.bh) continue;
+          const there = g.read(m);
+          if (there.share <= 0 || (dx !== 0 && dy !== 0 && (g.read(ny * g.bw + mx).share <= 0 || g.read(my * g.bw + nx).share <= 0))) continue;
+          const run = Math.hypot(dx, dy) * g.node, slope = (there.h - here.h) / run;
+          relax(m, run * climbRatio(slope) * 0.5 * (g.nodeCost(n) + g.nodeCost(m)));
+        }
+      },
+    };
+  }
+
+  /** The cheapest way over the texels of a box about the two points (A*), as legs. */
+  private search(b: Body, from: V2, to: V2, opens: number, dist: number): V2[] | null {
+    const margin = Math.max(BOX_SHARE * dist, BOX_LEAST_M);
+    const g = this.gridOf(b, [Math.min(from[0], to[0]) - margin, Math.min(from[1], to[1]) - margin, Math.max(from[0], to[0]) + margin, Math.max(from[1], to[1]) + margin], 1, null);
+    if (!g) return null;
+    const target = g.centre(g.at(to)), start = g.at(from), goal = g.at(to);
+    const found = new GridSearch(this.edgesOf(g, n => { const p = g.centre(n); return Math.hypot(p[0] - target[0], p[1] - target[1]); }), start);
+    if (found.run(opens, n => n === goal) !== goal || this.missing) return null;
+    return this.legs(b, from, to, found.back, goal, g.centre);
+  }
+
+  /** A search outward from `goal` over the ground of `box` for the trails (walk-trails.ts): the cheapest way from every node to the
+   * goal, with `wear` (passes a year) lowering the cost of the ground it lies on (`texelCost`). Null where the goal is a wall or a
+   * tile of the ground is not made yet (it is asked for). */
+  spread(b: Body, goal: V2, box: GroundBox, wear: Wear | null): Spread | null {
+    void this.version;
+    this.missing = false;
+    if (this.wall(b, goal[0], goal[1]) || this.missing) return null;
+    const g = this.gridOf(b, box, SPREAD_TEXELS, wear);
+    if (!g) return null;
+    const found = new GridSearch(this.edgesOf(g, () => 0), g.at(goal));
+    return {
+      run: opens => found.run(opens, () => false) !== -2,
+      flows: mass => {
+        // The nodes from the farthest in: each passes on what it holds, and what came to it, to the node before it on its way.
+        const held = new Float64Array(g.size), out: Flow[] = [], reached: number[] = [];
+        for (let n = 0; n < g.size; n++) if (found.opened(n)) { const p = g.centre(n); held[n] = mass(p[0], p[1]); reached.push(n); }
+        reached.sort((m, n) => found.cost[n] - found.cost[m] || n - m);
+        for (const n of reached) {
+          const next = found.back[n];
+          if (next < 0 || held[n] <= 0) continue;
+          held[next] += held[n];
+          out.push({ from: g.centre(n), to: g.centre(next), flow: held[n] });
+        }
+        return out;
+      },
+    };
   }
 
   /** The way found, from the goal back through `back`, cut into the fewest straight legs that cross no wall: from a point
@@ -364,31 +359,4 @@ export class WalkNav implements Nav {
     }
     return out;
   }
-}
-
-/** The walk over the page's ground (`NavWorld` of `land`: its tiles, flows and floods); `canopy` the trees' canopy over a
- * point (paint.ts `canopyAt`, of the cover's field), the share of the ground their crowns close, and `undergrowth` the
- * share the low plants under them close. */
-export function navOf(land: Land, canopy: (x: number, y: number) => number, undergrowth: (x: number, y: number) => number): WalkNav {
-  const t = land.tiles, m = t.map, s = land.samples;
-  return new WalkNav({
-    squares: [m.w, m.h], cellM: m.cell_m, texelM: m.cell_m / 2 ** NAV_DEPTH_STEPS, across: s.across, sampleM: land.sampleM, stepMost: t.meta.step_most, tileSide: t.meta.size, laws: land.laws,
-    tile: (x, y) => t.navTile(x, y), pondLevels: () => t.pondLevels, flowAt: k => land.flowAt(k), floodAt: k => land.floodAt(k), canopy, undergrowth,
-    stamp: () => t.navVersion + land.flowVersion,
-  });
-}
-
-/** The trees' canopy and the undergrowth over a point, as shares of the ground closed (0..1), read from the cover's field
- * `field()` (null: none) of squares `cellM` m wide: the canopy blended as the GPU blends it (paint.ts `canopyAt`), the
- * undergrowth the sward's closed share of the square (paint.ts `lowOf`). */
-export function coverOf(field: () => CoverField | null, cellM: number): { canopy: (x: number, y: number) => number; undergrowth: (x: number, y: number) => number } {
-  return {
-    canopy: (x, y) => { const f = field(); return f ? canopyAt(f.data, f.w, f.h, x / cellM, y / cellM)[0] : 0; },
-    undergrowth: (x, y) => {
-      const f = field();
-      if (!f) return 0;
-      const n = f.w * f.h, i = Math.min(Math.floor(y / cellM), f.h - 1) * f.w + Math.min(Math.floor(x / cellM), f.w - 1);
-      return Math.min(f.data[4 * (FIELD.sward * n + i) + 3], 1);
-    },
-  };
 }

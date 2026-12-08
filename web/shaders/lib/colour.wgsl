@@ -204,6 +204,8 @@ struct Spot {
   // The share of it under a burn scar, and how much of the scar is char, ash and scorched soil, 0..1 (burn.wgsl
   // `burnt_spot`; none where no program draws the marks of fire).
   scar: vec4f,
+  // The share of it trodden bare by the animals' trails, 0..1 (trail.wgsl, live_map.wgsl `trodden`).
+  trail: f32,
 }
 // A spot's shaded colour (linear light), its shade's multiplier and its map class.
 struct Shaded { rgb: vec3f, m: f32, kind: u32 }
@@ -233,6 +235,9 @@ fn wets(g: Ground) -> f32 { return mix(g.bare, g.seen, g.peat); }
 // The share of the plants of spot p that the waves strip where their swash soaks the ground `soak` (`swash_of`; all
 // of it under the liquid): as much as its waves are high against the sea's.
 fn waves_strip(p: Spot, soak: f32) -> f32 { return min(soak / SWASH_DRY, 1.0) * waves_of(p.sea, p.fetch).x / SEA_WAVE.x; }
+
+// The ground a trail wears: its soil's own colour packed and darkened by `TRAIL_PACKED` (compaction and a lost litter's colour).
+const TRAIL_PACKED = 0.18;
 
 fn ground_of(p: Spot, snow: f32) -> Ground {
   var g: Ground;
@@ -270,7 +275,7 @@ fn ground_of(p: Spot, snow: f32) -> Ground {
     if (p.rock > 0.0 || lag > 0.0) { stones_seen = rock_detail(p.e); }
     let lagged = 1.0 + LAG_SEEN * lag * (dot(stones_seen, LUMA) - 1.0);
     // A burn scar takes the floor (burn.wgsl `burnt_floor`) and as much of the soil's own tint.
-    let floor = floor_of(g.rgb, p.e, p.canopy, p.wet, g.grain, vec2f(p.basin, p.hollow)) * soil_detail(p) * lagged;
+    let floor = floor_of(g.rgb, p.e, p.canopy * (1.0 - p.trail), p.wet, g.grain, vec2f(p.basin, p.hollow)) * soil_detail(p) * lagged * (1.0 - TRAIL_PACKED * p.trail);
     let burnt = burnt_floor(floor, p);
     // The ash and char lie thin: the ground's own grain shows through them by `SCAR_GRAIN` of its lightness.
     let grain_seen = dot(floor, LUMA) / max(dot(g.rgb, LUMA), 1e-6);

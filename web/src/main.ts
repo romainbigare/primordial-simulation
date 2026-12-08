@@ -1,5 +1,6 @@
 import { World, YEAR_MONTHS, gunzip, parse, fmt, fmtYear, unitText, fetchBytes } from './data';
 import { Speed } from './speed';
+import { trailBook } from './trail-book';
 import { CLASSES, GROUND_LAYERS, mapFields, rampFor, rampCss, wetOf } from './earth';
 import { MapView, RING_AS_VIEW_SCALE, View } from './map';
 import type { HeldGpu } from './gpu';
@@ -123,6 +124,8 @@ let thingsKey = '';
 /** Fire on the live map: its scars, flames and smoke. */
 const fire = new Fire();
 map.fire = fire;
+trailBook.changed = () => map.forgetAround();
+trailBook.more = () => map.invalidate();
 // (While a burn of god mode plays the plants stand as they were till its front has passed: they are let go once it
 // played out, `repaint`; the pictures about the view show it as it was.)
 fire.played = begun => { if (!begun) repaint(); map.forgetAround(); };

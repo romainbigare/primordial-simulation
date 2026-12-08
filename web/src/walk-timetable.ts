@@ -7,6 +7,7 @@ import { Company, grazesAt, groupOf } from './walk-kinds';
 import { WalkGroup } from './walk-group';
 import { GroupSpec, stepDutyOf } from './walk-bouts';
 import { Census, Frame } from './walk-census';
+import { TrailBuild } from './walk-trails';
 import { lowbias, r2, unit } from './walk-seed';
 import type { Nav, V2 } from './walk-types';
 import type { SlotTable, SquareSlot, TakerCell, Takers } from './herds';
@@ -67,6 +68,11 @@ export class Timetable {
 
   /** Whether the ground of square (sx, sy) is read (asking asks for its tile). */
   readable(sx: number, sy: number): boolean { return this.nav.known((sx + 0.5) * this.cellM, (sy + 0.5) * this.cellM); }
+
+  /** A build of the trails of square (sx, sy) from its slots and the homes of its groups (walk-trails.ts). */
+  trailBuild(sx: number, sy: number): TrailBuild {
+    return new TrailBuild(sx, sy, this.cellM, this.nav, this.groupsIn(sx, sy), this.table.bySquare.get(sy * this.w + sx) ?? []);
+  }
 
   private make(at: number, sx: number, sy: number, known: boolean): Made {
     const slots = this.table.bySquare.get(sy * this.w + sx) ?? [], lots = slots.map(slot => this.lotOf(slot, slots));

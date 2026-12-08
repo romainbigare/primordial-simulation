@@ -2,31 +2,7 @@
 // Run after `npx tsc -p .`: `node --test test/walk-nav.test.mjs`.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { plain } from './kit.mjs';
-
-const code = ['land', 'walk-nav'].map(plain).join('\n');
-const { WalkNav } = new Function('NAV_DEPTH_STEPS', 'unhalf', 'half', `${code}\nreturn { WalkNav };`)(8, x => x, x => x);
-
-const SIDE = 256, CELL = 2000, TEXEL = CELL / SIDE, SAMPLE = 125, ACROSS = CELL / SAMPLE, STEP_MOST = 21;
-const LAWS = { channel_width: 7.2, channel_width_exp: 0.5, channel_depth: 0.3, channel_depth_exp: 0.4, flood: 5, station: 0.26 };
-/** One square of level ground with a river along x = 1000 m from the top to row `until` of texels, carrying `q` m³/s. */
-function world(q, until = SIDE, rise = 0) {
-  const n = SIDE * SIDE, lie = { x: 0, y: 0, texel: TEXEL, h: new Float32Array(n), sd: new Float32Array(n).fill(6e4), code: new Uint16Array(n), pond: new Int16Array(n).fill(-1) };
-  const own = t => Math.floor((t + 0.5) * (TEXEL / SAMPLE));
-  for (let j = 0; j < SIDE; j++) for (let i = 0; i < SIDE; i++) lie.h[j * SIDE + i] = rise * (i + 0.5) * TEXEL;
-  for (let j = 0; j < until; j++) for (let i = 0; i < SIDE; i++) {
-    const o = j * SIDE + i;
-    lie.sd[o] = (i + 0.5) * TEXEL - 1000;
-    lie.code[o] = 1 + (8 - own(i) + STEP_MOST) + (2 * STEP_MOST + 1) * STEP_MOST;
-  }
-  return new WalkNav({
-    squares: [1, 1], cellM: CELL, texelM: TEXEL, across: ACROSS, sampleM: SAMPLE, stepMost: STEP_MOST, tileSide: SIDE, laws: LAWS,
-    tile: () => lie, pondLevels: () => new Float32Array(0), flowAt: k => (k % ACROSS === 8 ? q : 0), floodAt: () => 0, canopy: () => 0, undergrowth: () => 0, stamp: () => 0,
-  });
-}
-// A hare's size and a deer's (standing height 0.6 of the length).
-const body = (kg, lengthM) => ({ kg, lengthM, standM: 0.6 * lengthM, perMJ: 3 * kg, walkMs: 1, restW: 70 * (kg / 60) ** 0.75 });
-const hare = body(3, 0.4), deer = body(60, 1.5);
+import { navWorld as world, hare, deer } from './kit.mjs';
 
 test('a river deeper than a body stands is a wall to the small and not to the tall', () => {
   // 5 m³/s: the thread is 0.86 m deep and the water 24 m wide.
