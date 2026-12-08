@@ -137,3 +137,35 @@ test('out of view the count follows every frame at once', () => {
   g1.census.set({ n: 1, young: 0, leaving: 0, leavingWay: [0, 0], arriving: 0, arrivingWay: [0, 0] }, 1000);
   assert.equal(g1.census.shown, 1, 'not looked at for a while: no change shown');
 });
+
+test('a grazer covers the core\'s forage speed on average over a forage, and a hunter patrols at its walk', () => {
+  const meanSpeed = strength => {
+    const tk = takers([[0, 12]]);
+    Object.assign(tk.cells[0].slots[0], { forageMs: 0.04, walkMs: 1 });
+    tk.cells[0].slots[0].genes.strength = strength;
+    for (const d of walk.herdsOf(table(tk), W, W)) {
+      for (let s = 0; s < 6 * DAY; s += 60) {
+        const b = d.group.boutAt(s);
+        if (b.activity !== FORAGE || s < b.t0 + 2000 || s + 1620 > b.t1) continue;
+        const a = d.group.middleAt(s), z = d.group.middleAt(s + 1620);
+        return Math.hypot(z[0] - a[0], z[1] - a[1]) / 1620;
+      }
+    }
+    return null;
+  };
+  const grazer = meanSpeed(-0.5), hunter = meanSpeed(1.5);
+  assert.ok(grazer > 0.04 * 0.5 && grazer < 0.04 * 1.2, `grazer ${grazer}`);
+  assert.ok(hunter > grazer * 3 && hunter <= 1.01, `hunter ${hunter}`);
+});
+
+test('a dense square\'s groups are made over frames, none past the budget, and all in the end', () => {
+  const tk = takers([[0, 6000]]);
+  tk.cells[0].slots[0].genes.keep = 250;
+  const t = table(tk);
+  t.startFrame(1);
+  const first = t.groupsIn(2, 2, true).length;
+  assert.ok(t.building && first < 6000, `made ${first} in the first frame`);
+  let n = first;
+  for (let f = 0; f < 4000 && t.building; f++) { t.startFrame(1); n = t.groupsIn(2, 2, true).length; }
+  assert.equal(n, 6000);
+});

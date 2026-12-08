@@ -36,6 +36,9 @@ const ANIMAL_ALPHA = 1;
 const PIXELS_A_DRAW = 1, REDRAW_HZ = [2, 60];
 /** The period, ms, at which the draw is tried again while the ground of a square in sight is not read. */
 const READ_RETRY_MS = 250;
+/** A frame makes groups (walk-timetable.ts `startFrame`) for no more than this long, ms, and the draw is tried again this soon, ms,
+ * while some are left to make: a dense square's groups come over a few frames and no frame stops for them. */
+const GROUP_BUILD_MS = 12, BUILD_RETRY_MS = 20;
 /** An animal is drawn (and so moves at the gait's pace) where its body is this many pixels long at least (swarm.wgsl
  * `ONE_BY_ONE_PX`); under that it is not drawn. */
 export const SINGLE_FROM_PX = 0.6;
@@ -90,6 +93,8 @@ export class Creatures implements LiveLayer {
   /** Whether a square the view covers has ground not read yet, in a view of few enough squares for the walk's tiles to hold them all
    * (`NAV_TILES`): the picture is not whole while it does. */
   private holding = false;
+  /** Whether a square in view has groups still to make (`Timetable.building`). */
+  private building = false;
 
   /** The takers `takers` (tape/src/herds.rs; the same buffer while they did not change) of world `w` at its frame, or none
    * (another view than the earth's, or a tape). */
@@ -161,7 +166,7 @@ export class Creatures implements LiveLayer {
           this.reading = true;
           if (sx >= span[0] && sx <= span[1] && sy >= span[2] && sy <= span[3] && (span[1] - span[0] + 1) * (span[3] - span[2] + 1) <= NAV_TILES) this.holding = true;
         }
-        for (const g of table.groupsIn(sx, sy, true)) {
+        for (const g of table.groupsIn(sx, sy, true, least)) {
           if (g.spec.adultM < least) continue;
           const roam = g.spec.range * HOME_ROAM_REACH + g.reachM;
           if (g.home[0] + roam < view[0] || g.home[0] - roam > view[2] || g.home[1] + roam < view[1] || g.home[1] - roam > view[3]) continue;
@@ -197,6 +202,7 @@ export class Creatures implements LiveLayer {
     this.shows = false;
     this.reading = false;
     this.holding = false;
+    this.building = false;
     const w = this.world, laws = this.land?.lawBinds(gpu), v = w && laws && this.source ? this.view(f) : null;
     if (!w || !laws || !v) return;
     const m = w.meta;
@@ -206,11 +212,13 @@ export class Creatures implements LiveLayer {
     if (baked() <= 0) return;
     const t = v.moment.ms / 1000, table = this.walk(t);
     if (!table) return;
+    table.startFrame(GROUP_BUILD_MS);
     const least = SINGLE_FROM_PX * v.mpp / v.seen;
     if (!bodiesShown()) return;
     const groups = this.groupsIn(table, v.span, [west, north, east, south].map(x => x * m.cell_m), least, t);
     this.shows = groups.length > 0 || chases.any();
     for (const g of groups) g.census.settle(t, between.length() / 1000, !between.running());
+    this.building = table.building;
     if (!this.shows) return;
     chases.consider(table, groups, this.nav(this.land!), t);
     const body = this.bodiesOf(groups, t), keys = this.keys ??= new KeyBook(gpu);
@@ -231,9 +239,12 @@ export class Creatures implements LiveLayer {
   }
 
   /** Whether a square in sight has ground not read yet (the animals there are not drawn). */
-  unread(): boolean { return this.holding; }
+  unread(): boolean { return this.holding || this.building; }
 
   /** The period, ms, at which the animals are drawn anew while some are in view: as often as the fastest needs to move a pixel at a
    * time (map.ts `ticks`). */
-  moving(): number | null { return this.shows ? 1000 / this.hz : this.reading ? READ_RETRY_MS : null; }
+  moving(): number | null {
+    const period = this.shows ? 1000 / this.hz : this.reading ? READ_RETRY_MS : null;
+    return this.building ? Math.min(period ?? BUILD_RETRY_MS, BUILD_RETRY_MS) : period;
+  }
 }

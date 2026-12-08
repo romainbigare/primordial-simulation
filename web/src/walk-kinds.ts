@@ -52,7 +52,7 @@ export function browseShare(reachLog: number, lengthM: number): number {
 export const enum Company { Alone, Herd, Pack }
 
 /** What the walk needs of a kind to size and time its groups, from a square's slot. */
-export type KindOf = Pick<SquareSlot, 'adultKg' | 'keep' | 'reach' | 'strength' | 'work' | 'drinks' | 'walkMs' | 'warmMs'>;
+export type KindOf = Pick<SquareSlot, 'adultKg' | 'keep' | 'reach' | 'strength' | 'work' | 'drinks' | 'walkMs' | 'forageMs' | 'warmMs'>;
 
 /** Whether the kind is cold-bodied. */
 export const coldBodied = (k: Pick<KindOf, 'keep'>): boolean => k.keep < COLD_BODIED_K;
@@ -79,6 +79,10 @@ export const forageShare = (k: Pick<KindOf, 'work'>): number => (k.work > 0 ? k.
 
 /** The drinks a day of a kind, the core's (a share of a day's drink where it is under 1), at most `DRINKS_MOST`. */
 export const drinksADay = (k: Pick<KindOf, 'drinks'>): number => Math.min(Math.max(k.drinks, 0), DRINKS_MOST);
+
+/** The speed over the ground a forager makes good, m/s, as a mean over the time it is out eating: a grazer's is the core's `forageMs`
+ * (its measured day range over its working time); a kind that takes prey searches at its walk (the strip of its sight, core `take`). */
+export const foragePace = (k: Pick<KindOf, 'strength' | 'walkMs' | 'forageMs'>): number => (k.strength > 0 ? k.walkMs : k.forageMs);
 
 /** The share of its work a body keeps now (its walk over its walk at full work, the core's), 1 where the core sent no full walk. */
 export const keptShare = (k: Pick<KindOf, 'walkMs' | 'warmMs'>): number => (k.warmMs > 0 ? Math.min(k.walkMs / k.warmMs, 1) : 1);

@@ -72,7 +72,7 @@ const YOUNG_MASS_SHARE = 0.1;
  * its walking speed at the full pace of its work and its gallop, m/s. */
 export interface SquareSlot {
   sx: number; sy: number; row: number; was: number; is: number; youngWas: number; youngIs: number; adultKg: number; adultM: number; youngM: number;
-  first: number; second: number; share: number; shapes: [number, number]; range: number; walkMs: number; perMJ: number; restW: number; keep: number;
+  first: number; second: number; share: number; shapes: [number, number]; range: number; walkMs: number; forageMs: number; perMJ: number; restW: number; keep: number;
   reach: number; strength: number; work: number; drinks: number; warmMs: number; sprintMs: number; moves: Moves;
 }
 
@@ -129,7 +129,7 @@ export function slotTable(before: TakerCell[] | null, after: Takers, w: number, 
         if (Math.max(was, is) < 1) continue;
         const slot: SquareSlot = {
           sx, sy, row, was, is, youngWas: Number.isNaN(yBefore) ? yAfter : yBefore, youngIs: Number.isNaN(yAfter) ? yBefore : yAfter, adultKg: look.adultKg, adultM: look.adult, youngM: look.young,
-          first: pick.first, second: pick.second, share: pick.share, shapes: pick.shapes, range: Math.min(s.roamM, cellM / 2), walkMs: s.walkMs, perMJ: s.perMJ, restW: s.restW, keep: s.genes.keep,
+          first: pick.first, second: pick.second, share: pick.share, shapes: pick.shapes, range: Math.min(s.roamM, cellM / 2), walkMs: s.walkMs, forageMs: s.forageMs, perMJ: s.perMJ, restW: s.restW, keep: s.genes.keep,
           reach: s.genes.reach, strength: s.genes.strength, work: s.work, drinks: s.drinksPerDay, warmMs: s.warmMs, sprintMs: s.sprintMs,
           moves: { out: split(Math.round(gone.members), squares, j), outWay: gone.way, into: split(Math.round(came.members), squares, j), intoWay: came.way },
         };

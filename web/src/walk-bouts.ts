@@ -8,7 +8,7 @@
 import { Activity, Body, Nav, V2 } from './walk-types';
 import { DAY_S } from './between';
 import { unit } from './walk-seed';
-import { Company, KindOf, canMove, drinksADay, forageShare } from './walk-kinds';
+import { Company, KindOf, canMove, drinksADay, foragePace, forageShare } from './walk-kinds';
 import { Layout, bank, layoutsOf, regroupM } from './walk-layout';
 
 /** The bout of a mammal of 1 kg, s, and the power of its mass it grows as (Calder 1984: physiological times scale as mass to the
@@ -24,9 +24,8 @@ const TRAVEL_MOST_SHARE = 0.4, TRAVEL_REACH_SHARE = 0.1;
 /** The share of its walking speed a group walks to its ground at (the rest is room for the members' offsets to change on the way), and
  * at which its members change their places where they stand. */
 const TRAVEL_PACE = 0.85, REGROUP_SHARE = 0.4;
-/** A forager creeps over the ground at this share of its walking speed: a stand-in until the core's forage speed is read. A kind that
- * takes prey patrols at `HUNT_CREEP_SHARE` of its walk, walking for `HUNT_STEP_DUTY` of the time; a grazer walks for `GRAZE_STEP_DUTY`. */
-const CREEP_SHARE = 0.15, HUNT_CREEP_SHARE = 0.4, GRAZE_STEP_DUTY = 0.5, HUNT_STEP_DUTY = 1;
+/** The share of the time a forager steps: a grazer stands and steps in turn, a kind that takes prey patrols walking all the time. */
+const GRAZE_STEP_DUTY = 0.5, HUNT_STEP_DUTY = 1;
 /** A forager goes in strides: in each `SUB_S` s it stands for part of it and walks for the share of it its kind steps. A forage leg is
  * `LEG_SUBS` of them (`LEG_S` s) long and goes one way, turning at most `TURN_MOST` rad either way of the last, trying other ways `LEG_TRIES`
  * times when its way is closed, looked at for liquid every `LEG_SAMPLE_M` m. A group picks its ground among `STOP_TRIES` tries. */
@@ -56,11 +55,11 @@ const TAU = 2 * Math.PI;
  * and its upkeep at rest, W. */
 export interface GroupSpec {
   sx: number; sy: number; side: number; slot: number; index: number; company: Company; size: number; ranks: [number, number]; seed: [number, number];
-  range: number; animal: number; grazes: boolean; stepDuty: number; creepShare: number;
+  range: number; animal: number; grazes: boolean; stepDuty: number;
   adultKg: number; adultM: number; youngM: number; walkMs: number; perMJ: number; restW: number;
 }
-/** The duty and the creep of a kind that takes prey and of one that does not. */
-export const stepsOf = (hunter: boolean): { stepDuty: number; creepShare: number } => (hunter ? { stepDuty: HUNT_STEP_DUTY, creepShare: HUNT_CREEP_SHARE } : { stepDuty: GRAZE_STEP_DUTY, creepShare: CREEP_SHARE });
+/** The share of the time a forager of a kind that takes prey (or not) steps. */
+export const stepDutyOf = (hunter: boolean): number => (hunter ? HUNT_STEP_DUTY : GRAZE_STEP_DUTY);
 
 /** A way of straight legs: its points and the length at each. */
 export interface Way { points: V2[]; at: number[]; length: number }
@@ -229,7 +228,7 @@ export class Bouts {
     const held = kept.mains.get(n);
     if (held) return held;
     const sp = this.spec, kind = this.kind(), { activity, shore } = this.activityOf(n), { key } = this.blockOf(n), about = this.layouts.about, restLayout = this.layouts.rest;
-    const travelNom = TRAVEL_MOST_SHARE * this.boutS, speed = sp.walkMs > 0 ? Math.max(kind.walkMs, 0) : 0, creepM = sp.creepShare * speed * LEG_S;
+    const travelNom = TRAVEL_MOST_SHARE * this.boutS, speed = sp.walkMs > 0 ? Math.max(kind.walkMs, 0) : 0, creepM = Math.min(foragePace(kind), sp.stepDuty * speed) * LEG_S;
     let main: Main;
     if (activity === Activity.Rest) {
       const there = !canMove(kind) && stay < STAY_MOST ? this.exitOf(n - 1, kept, stay + 1).at : this.restOf(key);
@@ -238,7 +237,7 @@ export class Bouts {
       const drinkS = activity === Activity.Drink ? Math.min(DRINK_1KG_S * Math.pow(Math.max(sp.adultKg, 1e-6), BOUT_EXP), DRINK_MOST_SHARE * this.boutS) : 0;
       const inland = shore ? this.inlandOf(shore, about.radius) : null, start = inland ?? this.stopOf(n), bankLayout = shore ? this.bankOf(shore) : about;
       const regroupS = shore ? (regroupM(bankLayout, about) + Math.hypot(inland![0] - shore.at[0], inland![1] - shore.at[1])) / (REGROUP_SHARE * Math.max(speed, 1e-3)) : 0;
-      const trackLocal = travelNom + drinkS + regroupS, legs = Math.max(0, Math.floor((this.boutS - trackLocal) / LEG_S)), track = this.creep(n, start, legs, speed > 0 ? creepM : 0);
+      const trackLocal = travelNom + drinkS + regroupS, legs = Math.max(0, Math.floor((this.boutS - trackLocal) / LEG_S)), track = this.creep(n, start, legs, creepM);
       const heading = shore ? shore.heading : track.heading;
       main = {
         activity, key, enter: shore ? shore.at : start, layout: bankLayout, heading, track, trackLocal,
