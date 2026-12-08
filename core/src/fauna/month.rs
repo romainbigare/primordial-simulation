@@ -10,6 +10,7 @@ use super::body::{body, Body};
 use super::grow::{grow, whole, Surplus};
 use super::hop::{self, Hops};
 use super::kill;
+use super::range::held_by;
 use super::land::{disperse, send, TakerDay};
 use super::lodge::{lodge, merge_alike, Packet};
 use super::gut::{digest, Digested, Gut};
@@ -56,13 +57,25 @@ fn cell(w: &World, d: &mut Chunk, (p, gut): (&Parts, &Gut), i: usize) {
     let most = satiety::most(w, (p, gut), &d.at(i).fauna, &bodies);
     let found = contract::liquid(w, d, i);
     let mut plan = plan(w, p, (i, &bodies), (&layers, &reach, &most), &found);
-    let hops: [Hops; FS] = std::array::from_fn(|x| {
+    // The share of each slot's adults that hold a range (`range`); the rest, floaters, bear none and walk away first.
+    let holding: [f64; FS] = std::array::from_fn(|x| {
+        let f = &d.at(i).fauna;
+        if f.root[x] == NO_ROOT { 1.0 } else { held_by(f, x, w.life.sense.occupied(i, f.root[x])) }
+    });
+    // Per slot the walks of its adults and of its young.
+    let hops: [[Hops; 2]; FS] = std::array::from_fn(|x| {
         let f = &d.at(i).fauna;
         let body = if bodies[x].n > 0.0 { &bodies[x] } else { &bodies[FS + x] };
-        if f.root[x] == NO_ROOT || body.n <= 0.0 || area <= 0.0 { Hops::default() } else { hop::plan(w, i, (&f.genes[x], f.root[x]), (body, f.living(&mm, x) / area, satiety::fullness(&w.cfg.phys, f, &mm, x))) }
+        if f.root[x] == NO_ROOT || body.n <= 0.0 || area <= 0.0 {
+            return [Hops::default(), Hops::default()];
+        }
+        let at = ((&f.genes[x], f.root[x]), (body, f.living(&mm, x) / area, satiety::fullness(&w.cfg.phys, f, &mm, x)));
+        let held = hop::plan(w, i, at.0, at.1, false);
+        let adults = if holding[x] < 1.0 { held.with_floaters(&hop::plan(w, i, at.0, at.1, true), 1.0 - holding[x]) } else { held.clone() };
+        [adults, held]
     });
     // Their walks about the cells are paid as the walk to the liquid is: the work of every member over the distance it walks.
-    let mut walks_about: [f64; GROUPS] = std::array::from_fn(|g| bodies[g].n * hops[g % FS].walked);
+    let mut walks_about: [f64; GROUPS] = std::array::from_fn(|g| bodies[g].n * hops[g % FS][g / FS].walked);
     (0..GROUPS).for_each(|g| plan.way[g] += walks_about[g] * bodies[g].per_m);
     let (taken, searching, eating) = take::scheme(&take::eaters(&bodies, (&reach.share, &reach.kill), (&plan.work, &most)), &reach.forage(), area, days);
     let walks: [f64; GROUPS] = std::array::from_fn(|g| bodies[g].walking * searching[g] / DAY);
@@ -105,7 +118,7 @@ fn cell(w: &World, d: &mut Chunk, (p, gut): (&Parts, &Gut), i: usize) {
         // One stream of draws per slot and month, drawn in a fixed order: deaths of its adults, of its young, its
         // maturing, its births, the cells its young disperse to, the cells its members walk to, the mutation of its newborns.
         let mut r = Rng::new(w.seed, w.month(), (i * FS + x) as u64, Purpose::Fauna);
-        let (mut surplus, mut balance) = (Surplus { gained: [0.0; 2], matter: 0.0 }, 0.0);
+        let (mut surplus, mut balance) = (Surplus { gained: [0.0; 2], matter: 0.0, holding: holding[x] }, 0.0);
         for (c, g) in [x, FS + x].into_iter().enumerate().filter(|&(_, g)| bodies[g].n > 0.0) {
             let burnt = bodies[g].heat(walks[g], plan.work[g]) + plan.way[g] / (bodies[g].n * dt);
             let (died, kept) = settle(w, (p, gut), (f, g, &bodies[g]), (&took[g], &walled[g], burnt, plan.lack[g]), (&mut liquid, &mut r, &mut b));

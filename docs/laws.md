@@ -1535,7 +1535,8 @@ its own mass):
     nothing, gestation and suckling together. An unborn grows by dm/dt = a m^(3/4)(1 − u), u = (m / M)^(1/4), its
     mother paying all its burning, 4 E_m ∫₀^u_c u³ / (1 − u) du / u_c⁴ per kg of newborn (`grow::unborn`), u_c =
     `CHILD`^(1/4); she bears at most u_c / (4 (−ln(1 − u_c))) of her cap (`grow::bearing`), and only half of a kind's adults
-    bear (`grow::MOTHERS`, a sex ratio of 1 : 1; Fisher 1930), so an adult's mean is half of that. At a quarter of her
+    bear (`grow::MOTHERS`, a sex ratio of 1 : 1; Fisher 1930), so an adult's mean is half of that. Of a hunter kind only the adults that hold a home
+    range bear (the ranges of hunters below). At a quarter of her
     mass a litter is of about 3 and takes about a year (60 kg), so a mother bears about 0.6 of her mass a year, and a
     kind from few members on rich ground grows within a factor of three of the line of the most a kind increases,
     M^-0.26 a year (Fenchel 1974; Hennemann 1983; the coefficient from memory; `core/tests/fauna.rs`).
@@ -1585,6 +1586,21 @@ its own mass):
   (`Plan::way`, `burnt`), so unpaid work is `SPENT` deaths. The members then leave after growth: of each group, adults
   and young alike (the newborns of the month stay where they were born), a group under `N_WHOLE` members draws a cell for
   each member; a real count sends its share, in lots of at least `LOT_LEAST` members.
+- **Ranges of hunters** (`fauna::range`, `Sense::occupied`). A member that takes prey (`STRENGTH` over 0: the same
+  members `Threat` and `take::hunts` count; one that takes plants as well is a hunter too, for it takes prey) holds a
+  range of ground whose prey pays for it, and others of its starting kind (`Fauna::root`: a slot that mutated is still
+  its kind) are kept out of it, as territorial carnivores keep their own out (Brown 1969). A range is not a fixed area:
+  it is smaller where prey is dense and larger where it is thin (Jetz et al. 2004). The adults of a kind in a cell
+  hold ranges while their living mass is at most `prey_share` of the living mass of the prey they can take there
+  (members no heavier than a hunter subdues, `STRENGTH` times its mass, of another starting kind: the prey `take`
+  finds; Carbone and Gittleman 2002). The room the adults of a kind fill is Σ m / (`prey_share` P) over its slots (m
+  the living mass of a slot's adults, P the prey it takes); where it is over 1 the share 1 / room of each slot's
+  adults hold ranges and the rest are floaters. Young live in their mother's range and take none. A floater bears no
+  young (the births above scale with the share of adults that hold a range), has no `FAITH` and finds no worth in a
+  cell where its kind's ranges are all held, its own cell among them (a cell has room only where the room filled is
+  under 1), so in the hop it leaves first, to a cell with room; with none it stays. Its walk is paid as any walk, and
+  what leaves goes by `land::send`, so the books stay. Nothing kills a floater but the causes of the month. The room
+  is seen as the month started, in the table of `fauna::sense`.
 - **Lots leave** (`land::disperse`, `land::send`, `fauna::land`): a lot is members of one group of one slot going to a
   cell, with their amounts and heat. Young that mature go in lots (one per member under `N_WHOLE`, else 8) drawn by the
   seeds' kernel (`life::lot`); walkers go by the movement above. Lots for another cell wait in the outbox and land after
