@@ -11,9 +11,10 @@
 //! then, of an adult (where it holds none, of one of its `MASS` gene) on its cell's ground: `f32` the radius of its home
 //! range, m (`fauna::ROAM`: where the viewer lays its herds' ways), its walking speed at the work its body keeps there, m/s
 //! (`fauna::stride`), its speed while it searches and eats, m/s, its galloping speed at that work, the height it stands, m,
-//! the work of a metre of its walk, J, the share of the day it is out searching and handling, its trips to open liquid a
-//! day, and `u32` the cell it fetches that liquid from (`fauna::TakerDay`; the search speed, the share out and the trips
-//! are 0, and the cell its own, where the cell ran no month since the world was made or loaded).
+//! the work of a metre of its walk, J, the share of the day it is out eating, searching and handling, its drinks a day,
+//! its upkeep at rest without its gut, W, and `u32` the cell it fetches liquid from (`fauna::TakerDay`; the search speed,
+//! the share out and the drinks are 0, and the cell its own, where the cell ran no month since the world was made or
+//! loaded).
 //!
 //! After the cells, the lots that landed in another cell in the last month (`fauna::land`): `u32` their number, then for
 //! each `u32` the cell they left, `u32` the slot they left, `u32` the cell they joined, `u32` the slot they joined and
@@ -62,7 +63,7 @@ pub fn herds(w: &World) -> Vec<u8> {
             let s = fauna::stride(w, &p, f, (x, if each(x) > 0.0 { each(x) } else { fauna::adult(&f.genes[x]) }), t);
             let day = days.get(&(i as u32, x as u32));
             out.f32(10f64.powf(f.genes[x][ROAM] as f64));
-            [s.walk, day.map_or(0.0, |d| d.forage), s.run, s.stand, s.per_m, day.map_or(0.0, |d| d.out), day.map_or(0.0, |d| d.trips), s.rest].iter().for_each(|&v| out.f32(v));
+            [s.walk, day.map_or(0.0, |d| d.forage), s.run, s.stand, s.per_m, day.map_or(0.0, |d| d.out), day.map_or(0.0, |d| d.drinks), s.rest].iter().for_each(|&v| out.f32(v));
             out.u32(day.map_or(i as u32, |d| d.from));
         }
     }
