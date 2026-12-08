@@ -123,20 +123,16 @@ export class Bodies implements LiveLayer {
       u.vec4(at.x - corner[0], at.y - corner[1], b.len, b.ent).vec4(at.x, at.y, at.angle, BODY_KIND[b.cause]);
       u.vec4(decayOf(b, worldS), (now - b.born) / 1000, b.frozen ?? 0, b.seed);
     }
-    this.drawn = { rect: [within.x0, within.y0, within.x1 - within.x0, within.y1 - within.y0], binds: { ...laws, ...f.depth, 3: this.creatures.uniforms(within, [0, 0], null).buffer, 4: u.buffer, 20: within.detail, 21: 'tile' } };
+    this.drawn = { rect: [within.x0, within.y0, within.x1 - within.x0, within.y1 - within.y0], binds: { ...laws, ...f.depth, 3: this.creatures.uniforms(within).buffer, 4: u.buffer, 20: within.detail, 21: 'tile' } };
   }
 
   /** Make the bodies of the slain records whose frame of takers came, once (the GPU is asked where the dead stood). */
   private making(f: LiveFrame, view: NonNullable<ReturnType<Creatures['view']>>, now: number): void {
     const ready = this.waiting.filter(w => this.creatures.frames > w.frames);
     if (!ready.length || this.placing) return;
-    const missing = notMade(f.gpu, ['bodies_place']), laws = this.creatures.land?.lawBinds(f.gpu);
-    f.waiting.push(...missing);
-    if (missing.length || !laws) return;
     this.waiting = this.waiting.filter(w => !ready.includes(w));
     this.placing = true;
-    const binds: Draw['binds'] = { ...laws, ...f.depth, 20: view.detail, 21: 'tile' };
-    const ctx = { gpu: f.gpu, creatures: this.creatures, view, binds, impacts: this.impacts, fire: this.fire, now, worldS: view.moment.worldS, sight: sightOf(f) };
+    const ctx = { creatures: this.creatures, view, impacts: this.impacts, fire: this.fire, now, worldS: view.moment.worldS, sight: sightOf(f) };
     slainBodies(ctx, ready.map(w => ({ rec: w.rec, stroke: w.stroke })))
       .then(made => { this.list.push(...made); this.list.splice(0, this.list.length - BODIES_KEPT); })
       .catch(e => reportError(e))

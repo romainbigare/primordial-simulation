@@ -3,7 +3,7 @@
 import { readFileSync, writeFileSync, rmSync, copyFileSync, readdirSync, mkdirSync } from 'node:fs';
 import { execSync } from 'node:child_process';
 
-const order = ['data', 'errors', 'between', 'cost', 'trace', 'fields', 'earth', 'style', 'form', 'kind_row', 'lattices', 'paint', 'canopy', 'kinds_before', 'gpu', 'gpu-webgl2', 'detail', 'field-window', 'ground', 'flood-state', 'flood-felling', 'land', 'flood-course', 'burns', 'fire', 'gesture', 'pace', 'ticks', 'beat', 'map', 'charts', 'live', 'textures', 'vegetation', 'animal-form', 'walk-types', 'walk-nav', 'kills', 'herd-ground', 'herd-way', 'herds', 'herd-places', 'creatures', 'live-pass', 'flames', 'flood-live', 'body-types', 'body-places', 'body-slain', 'bodies', 'herd-badges', 'animals-panel', 'slots', 'soil', 'icons', 'sheet-drag', 'panels', 'god-types', 'jolt', 'god-fire', 'brush-fire', 'god-wave', 'brush-wave', 'god-draw', 'brush-meteor', 'meteor', 'brush-storm', 'storm', 'god-controls', 'god-list', 'god-menu', 'god', 'god-tools', 'front', 'timeline', 'choices', 'world-form', 'inspect', 'pictures', 'layer-tiles', 'numbers', 'boot', 'speed', 'save-file', 'debug-zip', 'debug-shot', 'debug-report', 'debug-watch', 'debug', 'main'];
+const order = ['data', 'errors', 'between', 'cost', 'trace', 'fields', 'earth', 'style', 'form', 'kind_row', 'lattices', 'paint', 'canopy', 'kinds_before', 'gpu', 'gpu-webgl2', 'detail', 'field-window', 'ground', 'flood-state', 'flood-felling', 'land', 'flood-course', 'burns', 'fire', 'gesture', 'pace', 'ticks', 'beat', 'map', 'charts', 'live', 'textures', 'vegetation', 'animal-form', 'walk-types', 'walk-nav', 'kills', 'walk-seed', 'walk-kinds', 'herds', 'walk-group', 'walk-timetable', 'walk-keys', 'herd-places', 'creatures', 'live-pass', 'flames', 'flood-live', 'body-types', 'body-places', 'body-slain', 'bodies', 'herd-badges', 'animals-panel', 'slots', 'soil', 'icons', 'sheet-drag', 'panels', 'god-types', 'jolt', 'god-fire', 'brush-fire', 'god-wave', 'brush-wave', 'god-draw', 'brush-meteor', 'meteor', 'brush-storm', 'storm', 'god-controls', 'god-list', 'god-menu', 'god', 'god-tools', 'front', 'timeline', 'choices', 'world-form', 'inspect', 'pictures', 'layer-tiles', 'numbers', 'boot', 'speed', 'save-file', 'debug-zip', 'debug-shot', 'debug-report', 'debug-watch', 'debug', 'main'];
 // A module as plain script: its imports and exports taken out (the modules share one scope).
 const plain = n => readFileSync(`dist/.js/${n}.js`, 'utf8').replace(/^import .*$/gm, '').replace(/^export \{\};$/gm, '').replace(/^export /gm, '');
 // The live world's two workers (the world's and the ground's tiles') and the detail's (its strips' levels) run on
@@ -21,9 +21,31 @@ const commit = (() => {
 // The shaders as `SHADERS` (gpu.ts) and the strips' files as `STRIPS` (detail.ts), ahead of the modules.
 // The modules share one scope, so no two may declare the same name (one would take the other's place unseen).
 const declared = new Map();
-for (const n of order) for (const [, name] of readFileSync(`dist/.js/${n}.js`, 'utf8').matchAll(/^(?:export )?(?:async )?(?:function\*?|const|let|var|class) ([\w$]+)/gm)) {
-  if (declared.has(name)) throw new Error(`${name} is declared in both ${declared.get(name)}.ts and ${n}.ts: the page's modules share one scope`);
-  declared.set(name, n);
+// The names a top-level declaration starting at `from` declares: after `const`, each name before an `=` at depth 0 (`const a = 1, b = [2, 3]`).
+const namesFrom = (src, from) => {
+  const names = [];
+  let depth = 0, quote = '', start = from, i = from;
+  const take = end => { const m = /^\s*([\w$]+)\s*(=|$)/.exec(src.slice(start, end)); if (m) names.push(m[1]); };
+  for (; i < src.length; i++) {
+    const c = src[i];
+    if (quote) { if (c === '\\') i++; else if (c === quote) quote = ''; }
+    else if (c === '"' || c === "'" || c === '`') quote = c;
+    else if (c === '/' && src[i + 1] === '/') i = src.indexOf('\n', i) - 1;
+    else if (c === '/' && src[i + 1] === '*') i = src.indexOf('*/', i) + 1;
+    else if ('([{'.includes(c)) depth++;
+    else if (')]}'.includes(c)) depth--;
+    else if (depth === 0 && (c === ',' || c === ';')) { take(i); start = i + 1; if (c === ';') break; }
+  }
+  return names;
+};
+for (const n of order) {
+  const src = readFileSync(`dist/.js/${n}.js`, 'utf8');
+  const found = [...src.matchAll(/^(?:export )?(?:async )?(?:(?:function\*?|class) ([\w$]+)|(?:const|let|var) )/gm)]
+    .flatMap(m => m[1] ? [m[1]] : namesFrom(src, m.index + m[0].length));
+  for (const name of found) {
+    if (declared.has(name)) throw new Error(`${name} is declared in both ${declared.get(name)}.ts and ${n}.ts: the page's modules share one scope`);
+    declared.set(name, n);
+  }
 }
 const js = [`const PAGE_BUILD = ${JSON.stringify(commit)};`, `const SHADERS = ${readFileSync('dist/.shaders.json', 'utf8')};`, `const STRIPS = ${JSON.stringify(strips)};`, `const ANIMALS = ${JSON.stringify(animals)};`, ...order.map(plain)].join('\n');
 // The page with `before` ahead of the modules' script (which reads what comes before it as it runs).

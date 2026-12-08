@@ -133,6 +133,8 @@ const flames = new Flames(fire);
 /** A flood's course in the core (waves that come ashore, a storm) and the water it draws on the live layer. */
 const course = new FloodCourse(() => live?.course ?? null, () => map.wake());
 const floodLive = new FloodLive(course, () => vegetation.cover());
+creatures.field = () => vegetation.cover()?.field ?? null;
+herdMarks.walk = nowS => creatures.walk(nowS);
 /** The bodies of the takers that god mode killed. */
 const bodies = new Bodies(creatures, fire);
 map.layer = vegetation;
@@ -355,7 +357,7 @@ function repaint(): void {
   if (land && live) land.tiles.rebuild(live.takeRelief(), !playing);
   if (layer || !live || !fire.playing()) vegetation.set(!layer && live ? w : null, live?.table ?? null);
   creatures.set(!layer && live ? w : null, live?.takers ?? null);
-  const herdCells = herdMarks.set(!layer && live ? w : null, live?.takers ?? null, wet.wet, land?.tiles ?? null);
+  const herdCells = herdMarks.set(!layer && live ? w : null, live?.takers ?? null, land?.tiles ?? null);
   if (herdCells) animalsPanel.set(w, herdCells);
   fire.set(land && live ? w : null);
   map.setLook(look);

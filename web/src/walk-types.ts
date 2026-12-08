@@ -6,7 +6,7 @@
 //
 // Units, for every module of the walk: metres from the map's north-west corner (x east, y south); real seconds of the
 // page's clock (`Moment.realS`, between.ts); headings in radians, 0 east, π/2 south. No module of the walk reads `Date`,
-// `performance` or `Math.random`: its only random source is `lowbias` (herd-way.ts, to move to walk-seed.ts), so a
+// `performance` or `Math.random`: its only random source is `lowbias` (walk-seed.ts), so a
 // picture taken at a given moment is the same every time.
 import type { Genes } from './animal-form';
 
@@ -56,6 +56,8 @@ export interface Body { kg: number; lengthM: number; standM: number; perMJ: numb
  * `budgetMs` of work (then the body stays where it is). */
 export interface Nav {
   version: number;
+  /** Whether the ground at the point is read (its tile is made); asking for it asks for the tile. */
+  known(x: number, y: number): boolean;
   depthAt(x: number, y: number): number;
   canopyAt(x: number, y: number): number;
   wall(b: Body, x: number, y: number): boolean;
