@@ -49,7 +49,7 @@ fn the_list_holds_each_cell_with_takers_and_their_slots() {
     assert_eq!([r.f32(), r.f32(), r.f32(), r.f32(), r.f32()], [REACH, KEEP, COAT, ENZYME, STRENGTH].map(|g| genes[g]));
     assert!((r.f32() as f64 / 10f64.powf(genes[ROAM] as f64) - 1.0).abs() < 1e-6, "its home range in metres");
     let walk = r.f32() as f64;
-    assert!(walk > 0.0 && walk <= (0.25 * 9.81 * (mass / 1e3).cbrt()).sqrt() * 1.1, "an adult walks at Froude 0.25 of its length, at most");
+    assert!(walk > 0.0 && walk <= (0.25 * 9.81 * w.cfg.phys.stand_lengths * (mass / 1e3).cbrt()).sqrt() * 1.1, "an adult walks at Froude 0.25 of its hip height, at most");
     assert_eq!(r.f32(), 0.0, "no month ran: no search speed");
     let (run, stand, per_m) = (r.f32(), r.f32(), r.f32());
     assert!(run as f64 > walk && stand > 0.0 && per_m > 0.0, "it gallops faster than it walks, stands up and pays for its steps");
