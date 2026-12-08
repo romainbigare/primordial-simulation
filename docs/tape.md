@@ -209,8 +209,8 @@ it holds none, of one of its `MASS` gene) on its cell's ground (`World::t_ground
 (10^`ROAM`; the page lays its herds' ways over it), its walking speed at the work its body keeps there (`fauna::stride`:
 `walk_froude` over `kept_work`), its speed while it searches and eats (`Body::walking`), its galloping speed at that work
 (`run_froude`), the height it stands (`fauna::height`), the work of a metre of its walk, J (`fauna::move_work`), the share of the day it is
-out searching and handling (its work's share of the searching time of the month's scheme) and its trips to open liquid a day
-(`way::fetch`; 0 where it drinks none), then the cell it fetches that liquid from (u32; its own where it walks none). The
+out searching and handling (its work's share of the searching time of the month's scheme), its trips to open liquid a day
+(`way::fetch`; 0 where it drinks none) and its upkeep at rest without its gut, W (`fauna::stride`, Kleiber's law at its pace), then the cell it fetches that liquid from (u32; its own where it walks none). The
 search speed, the share out and the trips are the month's (`fauna::TakerDay`, `Counters::taker_days`; not saved): 0, and
 its own cell, where the cell ran no month since the world was made or loaded. After the cells come the lots that landed alive in another cell in the last month
 (`fauna::land`, `Counters::taker_flows`; not saved): their number (u32), then for each the cell it left, the slot it left,

@@ -22,7 +22,7 @@ interface Core {
 }
 type Command =
   | { cmd: 'init'; wasm: ArrayBuffer; ground: GroundOf; answer: boolean }
-  | { cmd: 'tile'; depth: number; x: number; y: number; gen: number }
+  | { cmd: 'tile'; nav?: boolean; depth: number; x: number; y: number; gen: number }
   | { cmd: 'built'; relief: ArrayBuffer | null; levels: ArrayBuffer | null; gen: number; answer: boolean };
 
 /** The numbers before the rock's rows (wasm/src/ground.rs `rock_rows`): the band of rows, u32. */
@@ -68,7 +68,7 @@ async function handle(m: Command): Promise<void> {
       if (core.out_len() === 0) throw new Error(`The ground has no tiles of depth ${m.depth}.`);
       const data = new Uint16Array(core.memory.buffer.slice(at, at + core.out_len()));
       // With the time it took, ms, and the bytes of the core's memory, for the page's cost line.
-      host.postMessage({ kind: 'tile', depth: m.depth, x: m.x, y: m.y, data, gen: m.gen, ms: performance.now() - t0, memory: core.memory.buffer.byteLength }, [data.buffer]);
+      host.postMessage({ kind: 'tile', nav: m.nav, depth: m.depth, x: m.x, y: m.y, data, gen: m.gen, ms: performance.now() - t0, memory: core.memory.buffer.byteLength }, [data.buffer]);
     } else if (m.cmd === 'built' && core) {
       // The ground made again on the samples the world built (`ground_built`), where a relief came, then its shore
       // drawn at its ponds' levels (`ground_stood`), where they came: a byte a square, 1 where its tiles changed, or why

@@ -32,7 +32,7 @@ use std::collections::HashMap;
 /// Words a cell's record holds before its slots.
 pub const CELL_WORDS: usize = 6;
 /// Words a slot's record holds.
-pub const SLOT_WORDS: usize = 20;
+pub const SLOT_WORDS: usize = 21;
 /// Words a landed lot's record holds.
 pub const FLOW_WORDS: usize = 5;
 /// Words a kill's record holds.
@@ -62,7 +62,7 @@ pub fn herds(w: &World) -> Vec<u8> {
             let s = fauna::stride(w, &p, f, (x, if each(x) > 0.0 { each(x) } else { fauna::adult(&f.genes[x]) }), t);
             let day = days.get(&(i as u32, x as u32));
             out.f32(10f64.powf(f.genes[x][ROAM] as f64));
-            [s.walk, day.map_or(0.0, |d| d.forage), s.run, s.stand, s.per_m, day.map_or(0.0, |d| d.out), day.map_or(0.0, |d| d.trips)].iter().for_each(|&v| out.f32(v));
+            [s.walk, day.map_or(0.0, |d| d.forage), s.run, s.stand, s.per_m, day.map_or(0.0, |d| d.out), day.map_or(0.0, |d| d.trips), s.rest].iter().for_each(|&v| out.f32(v));
             out.u32(day.map_or(i as u32, |d| d.from));
         }
     }
