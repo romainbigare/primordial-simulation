@@ -11,7 +11,8 @@ import type { SquareSlot } from './herds';
 import type { WalkGroup } from './walk-group';
 import { Lattice } from './walk-lattice';
 import { unit } from './walk-seed';
-import { BLOCKS_A_DAY, OPEN_LIQUID_M, rangeReachM } from './walk-bouts';
+import { BLOCKS_A_DAY, rangeReachM } from './walk-bouts';
+import { OPEN_LIQUID_M } from './walk-layout';
 import { beatenShare, bodyWidthM, passesToBeat } from './walk-nav-law';
 import { drinksADay } from './walk-kinds';
 import { YEAR_MONTHS } from './data';
@@ -164,8 +165,8 @@ export class TrailBuild {
 
   // ---- the ways ----------------------------------------------------------------------------------------------------
 
-  /** The jobs of the busiest slots: for each place a slot's groups go to, their ways to it. A group goes to the nearest bank within
-   * its reach (`drinksADay` a day, there and back), the thickest cover of the rests within its reach (`BLOCKS_A_DAY` blocks a day),
+  /** The jobs of the busiest slots: for each place a slot's groups go to, their ways to it. A group goes to the bank its drinking bouts go to (`WalkGroup.bank`)
+   * (`drinksADay` a day, there and back, where it drinks), the thickest cover of the rests within its reach (`BLOCKS_A_DAY` blocks a day),
    * and its slot's members that left and came by an edge go to its gate (`moves` a month, one way). */
   private jobsOf(gates: Map<string, V2>, rests: Rest[]): Job[] {
     const jobs: Job[] = [];
@@ -190,8 +191,10 @@ export class TrailBuild {
         }
       };
       for (let i = 0; i < own.length; i += every) {
-        const g = own[i], reach = rangeReachM(g.spec, s.warmMs), bank = this.nearestWithin(this.banks, g.home, reach);
-        if (bank && drinksADay(s) > 0) add(bank, g, reach, 2 * drinksADay(s) * DAYS_A_YEAR, 'drink');
+        const g = own[i], reach = rangeReachM(g.spec, s.warmMs), shore = drinksADay(s) > 0 ? g.bank : null;
+        // (The bank the group's drinking bouts go to, taken to the nearest drinking place of the square.)
+        const bank = shore ? this.nearestWithin(this.banks, shore.at, Infinity) : null;
+        if (bank) add(bank, g, reach, 2 * drinksADay(s) * DAYS_A_YEAR, 'drink');
         const rest = this.thickestWithin(rests, g.home, reach);
         if (rest) add(rest, g, reach, BLOCKS_A_DAY * DAYS_A_YEAR, 'rest');
         for (const [count, way] of [[s.moves.out, s.moves.outWay], [s.moves.into, s.moves.intoWay]] as [number, [number, number]][]) {

@@ -18,12 +18,17 @@ const TRAIL_EDGE = 1.0; const TRAIL_EDGE_ROUGH = 0.45; const TRAIL_EDGE_M = 1.6;
 // The wear is patchy along a trail: where the noise (over `TRAIL_PATCH_M` half widths) falls under `TRAIL_PATCH_FROM` the wear thins
 // to `TRAIL_PATCH_LEAST` of itself, as cover grows back between passes.
 const TRAIL_PATCH_M = 22.0; const TRAIL_PATCH_FROM = -0.1; const TRAIL_PATCH_LEAST = 0.55;
+// On a sward the tread has two parts: the core, where the plants are trodden away to bare packed soil (from `TRAIL_CORE.x` to
+// `TRAIL_CORE.y` of the way in from the edge to the middle), and the verge, where they lie lodged, fading out about one body width past
+// the edge (from `TRAIL_VERGE.x` to `TRAIL_VERGE.y` of that way; a negative way is outside the edge).
+const TRAIL_CORE = vec2f(0.15, 0.55); const TRAIL_VERGE = vec2f(-1.0, 0.2);
 
-// How much of the ground at `at` the trails have trodden bare, 0..1, seen at `e` m a pixel: the most of the trails in view, each as
-// its line wanders and its edge breaks.
-fn trail_at(at: vec2f, e: f32) -> f32 {
+// How much of the ground at `at` the trails have trodden, each 0..1, seen at `e` m a pixel: x, the tread as a whole; y, its core;
+// z, its core and the lodged verge about it. The most of the trails in view, each as its line wanders and its edge breaks, and as
+// strong as the share of its cover that its passes trample away.
+fn trail_at(at: vec2f, e: f32) -> vec3f {
   let count = min(i32(fire.trails[0].x), TRAIL_SEGS);
-  var best = 0.0;
+  var best = vec3f(0.0);
   for (var k = 0; k < count; k++) {
     let a = fire.trails[1 + 2 * k];
     let b = fire.trails[2 + 2 * k];
@@ -46,8 +51,10 @@ fn trail_at(at: vec2f, e: f32) -> f32 {
     let rough = TRAIL_EDGE_ROUGH * noise(vec2f(metres, off) / (TRAIL_EDGE_M * wide) + vec2f(0.0, b.z), TRAIL_NOISE + 2).x;
     let inside = TRAIL_EDGE - abs(off) / max(hw, 1e-4) + rough;
     let worn = ease(-TRAIL_EDGE_SOFT, TRAIL_EDGE_SOFT, inside);
+    let core = ease(TRAIL_CORE.x, TRAIL_CORE.y, inside);
+    let verge = ease(TRAIL_VERGE.x, TRAIL_VERGE.y, inside);
     let patchy = mix(TRAIL_PATCH_LEAST, 1.0, ease(TRAIL_PATCH_FROM - 0.4, TRAIL_PATCH_FROM + 0.4, noise(vec2f(metres / (TRAIL_PATCH_M * wide), b.z), TRAIL_NOISE + 3).x));
-    best = max(best, worn * patchy * b.y * shows * thin);
+    best = max(best, vec3f(worn, core, verge) * (patchy * b.y * shows * thin));
   }
   return best;
 }

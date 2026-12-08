@@ -472,7 +472,7 @@ fn living_decided(l: i32, k: vec2f, id: vec2i, at: vec2f, cs: Corners, all: f32,
   let shows = above_snow(f.snow * f.snow_m, q.h) * thing;
   if (shows <= 0.0) { return none; }
   // A plant under `TRAIL_TREE_M` tall on a trail is trodden away by its own draw with the chance the trail's wear there takes (trail.wgsl).
-  if (q.h < TRAIL_TREE_M && max(f.depth, f.flood) <= 0.0 && unit(id, TRAIL_TRODDEN_DRAW) < trail_at(at, cover.seen.x)) { return none; }
+  if (q.h < TRAIL_TREE_M && max(f.depth, f.flood) <= 0.0 && unit(id, TRAIL_TRODDEN_DRAW) < trail_at(at, cover.seen.x).x) { return none; }
   // On dry ground under a scar or a passing front (fire.wgsl `plant_fire`, as the field reads it): sooted and burning;
   // killed by its own draw with the chance the burn killed the soft tissue standing there, once it has stopped burning
   // (below `DEAD_AFTER` of its glow), so a burn's plants stand dead and living among each other as the field's mean

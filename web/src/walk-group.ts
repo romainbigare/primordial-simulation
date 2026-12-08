@@ -11,7 +11,7 @@ import { smooth } from './earth';
 import { Change, Census, FADE_S, ARRIVE_S, BORN_LIE_S, DYING_S, DEAD_S, GHOST_MOST_S, WALK_IN_SHARE, State } from './walk-census';
 import { Bouts, Plan, Way, Creep, Kept, GroupSpec, SUB_S, LEG_SUBS } from './walk-bouts';
 import { KindOf, canMove, vigilShare } from './walk-kinds';
-import { follows } from './walk-layout';
+import { Shore, follows } from './walk-layout';
 
 export { GroupSpec } from './walk-bouts';
 import { chaseKey } from './walk-chases';
@@ -74,6 +74,10 @@ export class WalkGroup implements Group {
 
   /** How far from its middle the group's bodies reach, m: its widest layout, and a file as long as the group. */
   get reachM(): number { return this.bouts.reachM; }
+
+  /** The bank the group drinks at (none: no liquid in reach it can walk to), the same rule its drinking bouts read (walk-bouts.ts `bankAt`). */
+  get bank(): Shore | null { return this.bankKept === undefined ? (this.bankKept = this.bouts.bankAt(0)) : this.bankKept; }
+  private bankKept: Shore | null | undefined;
 
   /** Where the group's middle is at `t`, m from the map's corner. */
   middleAt(t: number): V2 { return this.placeOf(this.pieceOf(t, -1), t); }

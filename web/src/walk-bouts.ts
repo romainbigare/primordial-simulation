@@ -9,7 +9,7 @@ import { Activity, Body, Nav, V2 } from './walk-types';
 import { DAY_S } from './between';
 import { unit } from './walk-seed';
 import { Company, KindOf, canMove, drinksADay, foragePace, forageShare } from './walk-kinds';
-import { Layout, bank, layoutsOf, regroupM } from './walk-layout';
+import { Layout, OPEN_LIQUID_M, Shore, bank, layoutsOf, regroupM, shoreFrom } from './walk-layout';
 
 /** The bout of a mammal of 1 kg, s, and the power of its mass it grows as (Calder 1984: physiological times scale as mass to the
  * quarter; anchored so a 100 kg grazer feeds for about 1.5 h at a stretch). */
@@ -38,11 +38,8 @@ export const REST_TRIES = 6;
 /** The points about a group's middle looked at for liquid or cliff, so its members do not stand in it: a ring of this many at each
  * of these shares of its radius. */
 const CLEAR_POINTS = 8, CLEAR_RINGS = [1, 0.7, 0.4], INLAND_STEPS = [1, 1.5, 2.5, 4];
-/** A drink takes `DRINK_1KG_S` s of a mammal of 1 kg (as its mass to the quarter), no more than `DRINK_MOST_SHARE` of a bout. The bank is
- * looked for in rings from `SHORE_FIRST_M` m out, each `SHORE_GROWTH` times as far, `SHORE_ANGLES` points a ring; liquid is open where
- * it is `OPEN_LIQUID_M` m deep or more. */
-const DRINK_1KG_S = 100, DRINK_MOST_SHARE = 0.15, SHORE_FIRST_M = 5, SHORE_GROWTH = 1.4, SHORE_ANGLES = 16;
-export const OPEN_LIQUID_M = 0.05;
+/** A drink takes `DRINK_1KG_S` s of a mammal of 1 kg (as its mass to the quarter), no more than `DRINK_MOST_SHARE` of a bout. */
+const DRINK_1KG_S = 100, DRINK_MOST_SHARE = 0.15;
 /** The lengths from one member to the next as a pack walks in file. */
 const FILE_GAP_LENGTHS = 1.3;
 /** The work a search for a way round the ground may take, ms (nav.path counts its nodes by it, so a way is the same each time). */
@@ -122,7 +119,7 @@ export class Bouts {
     return [this.home[0] + r * Math.cos(a), this.home[1] + r * Math.sin(a)];
   }
   /** The members of the group along the bank `shore`. */
-  private bankOf(shore: { at: V2; heading: number }): Layout {
+  private bankOf(shore: Shore): Layout {
     return bank(this.spec.size, this.spec.adultM, shore.heading, shore.at, (x, y) => this.nav.depthAt(x, y) >= OPEN_LIQUID_M);
   }
   /** Whether a group whose members stand up to `radius` m from `p` has open ground all about: `p` and points of rings of that circle. */
@@ -156,27 +153,17 @@ export class Bouts {
     return false;
   }
 
-  /** The bank the group drinks at in bout `n`, if open liquid is in reach: the nearest ring's first point of liquid, backed off to dry
-   * ground, and the heading from the bank to the liquid. */
-  private shoreOf(n: number): { at: V2; heading: number } | null {
-    const turn = TAU * this.draw(n, 140), step = Math.max(this.spec.adultM / 2, 0.25);
-    for (let r = SHORE_FIRST_M; r <= this.reach; r *= SHORE_GROWTH) {
-      for (let a = 0; a < SHORE_ANGLES; a++) {
-        const ang = turn + (TAU * a) / SHORE_ANGLES, dir: V2 = [Math.cos(ang), Math.sin(ang)], wet: V2 = [this.home[0] + dir[0] * r, this.home[1] + dir[1] * r];
-        if (!this.inside(wet) || this.nav.depthAt(wet[0], wet[1]) < OPEN_LIQUID_M) continue;
-        let back = r;
-        while (back > 0 && this.nav.depthAt(this.home[0] + dir[0] * back, this.home[1] + dir[1] * back) >= OPEN_LIQUID_M) back -= step;
-        const bank: V2 = [this.home[0] + dir[0] * (back - this.spec.adultM / 2), this.home[1] + dir[1] * (back - this.spec.adultM / 2)];
-        const shore = { at: bank, heading: ang };
-        if (back > 0 && this.open(bank) && this.inlandOf(shore, this.layouts.about.radius)) return shore;
-      }
-    }
-    return null;
+  /** The bank the group drinks at when the rings of its search start at angle `turn` rad (walk-layout.ts `shoreFrom`): one with open
+   * ground inland of it that the group can walk to. */
+  bankAt(turn: number): Shore | null {
+    return shoreFrom((x, y) => this.nav.depthAt(x, y), this.home, this.reach, this.spec.adultM, turn, p => this.inside(p), s => this.open(s.at) && this.inlandOf(s, this.layouts.about.radius) !== null);
   }
+
+  private shoreOf(n: number): Shore | null { return this.bankAt(TAU * this.draw(n, 140)); }
 
   /** The point inland of the bank that a group whose members stand up to `radius` m from it grazes on from: the nearest of a few
    * distances back from the water (`INLAND_STEPS`, in body lengths over `radius`) with open ground all about; none where there is none. */
-  private inlandOf(shore: { at: V2; heading: number }, radius: number): V2 | null {
+  private inlandOf(shore: Shore, radius: number): V2 | null {
     for (const k of INLAND_STEPS) {
       const far = k * (radius + 2 * this.spec.adultM), p: V2 = [shore.at[0] - Math.cos(shore.heading) * far, shore.at[1] - Math.sin(shore.heading) * far];
       if (this.inside(p) && this.clear(p, radius)) return p;
@@ -222,7 +209,7 @@ export class Bouts {
 
   /** What bout `n` is: a drink in the day's moments where there is a bank (and the kind drinks), a forage in the active windows by
    * the chance that makes the kind's feeding its share of the day, else a rest; a cold body that cannot move rests. */
-  private activityOf(n: number): { activity: Activity; shore: { at: V2; heading: number } | null } {
+  private activityOf(n: number): { activity: Activity; shore: Shore | null } {
     const kind = this.kind(), { window } = this.blockOf(n);
     if (!canMove(kind) || window < 0) return { activity: Activity.Rest, shore: null };
     if (this.drinkBout(n, drinksADay(kind))) {

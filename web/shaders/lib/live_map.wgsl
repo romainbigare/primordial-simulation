@@ -160,25 +160,29 @@ const LAID_SHEEN = vec2f(0.55, 0.95); const SHEEN_RGB = vec3f(0.045, 0.05, 0.055
 const SHEET_WET_M = 0.3; const SHEET_WET_DARK = vec3f(0.5, 0.55, 0.68);
 
 // What a trail does to the ground it lies on, by the ground the spot already draws: under crowns (`TRAIL_WOOD`, the canopy from
-// where to where it closes) it is a gap in the cover, bare soil and litter; on a sward (`TRAIL_SWARD`, its cover) the grass is lodged,
-// still there (`TRAIL_LODGED_KEEP` of it) and paler (`TRAIL_LODGED_LIGHT`), the soil packed under it by `TRAIL_LODGED_BARE` of what it is in a gap; on sand it scuffs the ground darker (`TRAIL_SCUFF`); on snow
-// it packs a groove (`TRAIL_GROOVE` of the light lost); on bare rock it is none.
+// where to where it closes) it is a gap in the cover, bare soil and litter; on a sward (`TRAIL_SWARD`, its cover) the plants of its core
+// are trodden away to bare packed soil, and in the verge about it the grass lies lodged, still there (`TRAIL_LODGED_KEEP` of it) and
+// paler (`TRAIL_LODGED_LIGHT`); on sand it scuffs the ground darker (`TRAIL_SCUFF`); on snow it packs a groove (`TRAIL_GROOVE` of the
+// light lost); on bare rock it is none.
 const TRAIL_WOOD = vec2f(0.25, 0.6); const TRAIL_SWARD = vec2f(0.3, 0.7);
-const TRAIL_LODGED_KEEP = 0.6; const TRAIL_LODGED_LIGHT = 0.5; const TRAIL_LODGED_BARE = 0.5; const TRAIL_SCUFF = 0.15; const TRAIL_GROOVE = 0.25;
+const TRAIL_LODGED_KEEP = 0.6; const TRAIL_LODGED_LIGHT = 0.5; const TRAIL_SCUFF = 0.15; const TRAIL_GROOVE = 0.25;
 
 // Spot `p` with the trail on dry ground at it, as the ground it lies on is worn by it (`Spot.trail` is the share left to bare, packed
 // soil and litter, read by colour.wgsl `ground_of`).
 fn trodden(p: Spot) -> Spot {
   var q = p;
   if (p.depth > 0.0) { return q; }
-  let t = trail_at(p.at, p.e) * (1.0 - min(p.rock, 1.0));
-  if (t <= 0.0) { return q; }
+  let w = trail_at(p.at, p.e) * (1.0 - min(p.rock, 1.0));
+  if (w.z <= 0.0) { return q; }
+  let t = w.x;
   let wood = ease(TRAIL_WOOD.x, TRAIL_WOOD.y, min(p.canopy, 1.0));
   let sward = (1.0 - wood) * ease(TRAIL_SWARD.x, TRAIL_SWARD.y, p.cover.a) * (1.0 - p.snow) * (1.0 - min(p.sand, 1.0));
-  q.trail = t * (1.0 - sward * TRAIL_LODGED_BARE);
-  let living = 1.0 - t * (1.0 - TRAIL_LODGED_KEEP * sward);
-  q.cover = vec4f(p.cover.rgb * living * (1.0 + TRAIL_LODGED_LIGHT * t * sward), p.cover.a * living);
-  q.low = p.low * (1.0 - t * (1.0 - sward));
+  let bare = mix(t, w.y, sward);
+  let lodged = w.z * (1.0 - w.y) * sward;
+  q.trail = bare;
+  let living = mix(1.0 - t, (1.0 - w.y) * (1.0 - (1.0 - TRAIL_LODGED_KEEP) * lodged), sward);
+  q.cover = vec4f(p.cover.rgb * living * (1.0 + TRAIL_LODGED_LIGHT * lodged), p.cover.a * living);
+  q.low = p.low * (1.0 - bare);
   q.ground = p.ground * (1.0 - TRAIL_SCUFF * t * min(p.sand, 1.0));
   q.shade = p.shade * (1.0 - TRAIL_GROOVE * t * p.snow);
   return q;
