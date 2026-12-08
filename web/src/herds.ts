@@ -3,6 +3,7 @@
 // exists, which the walk's groups, walk-timetable.ts, are told); where a member walks is the walk's own, on the real clock.
 import { Pick, lengthOf, pickOf } from './animal-form';
 import type { SlotLife } from './walk-types';
+import { herdSize } from './walk-kinds';
 import { TakerKill, assignKills, split } from './kills';
 
 /** The record sizes of the takers' list, as the core says (`meta`'s `herds`): words a cell, words a slot, words a landed lot,
@@ -54,12 +55,15 @@ export function readTakers(bytes: Uint8Array, words: Words): Takers {
  * into it, in double precision, so the GPU's single precision only counts metres inside one; a power of two). */
 export const SITES_SIDE = 64;
 
+/** The animals a slot of adults of `kg` kg and genes `genes` is drawn as (`pickOf`, by the herd its kind keeps: `herdSize`). */
+export const pickOfSlot = (kg: number, genes: SlotLife['genes']): Pick | null => pickOf({ kg, ...genes }, herdSize({ adultKg: kg, ...genes }));
+
 /** What a slot's members are drawn as and how long they are: of the frame that holds some. */
 function lookOf(a: SlotLife | undefined, b: SlotLife | undefined): { pick: Pick | null; adultKg: number; adult: number; young: number } {
   const s = b && b.adults + b.young > 0 ? b : a ?? b!;
   const adult = s.adultKg > 0 ? s.adultKg : s.youngKg / YOUNG_MASS_SHARE;
   const young = s.youngKg > 0 ? s.youngKg : s.adultKg * YOUNG_MASS_SHARE;
-  return { pick: pickOf({ kg: adult, ...s.genes }), adultKg: adult, adult: lengthOf(adult), young: lengthOf(young) };
+  return { pick: pickOfSlot(adult, s.genes), adultKg: adult, adult: lengthOf(adult), young: lengthOf(young) };
 }
 /** The share of an adult's mass a young member weighs, where one of the two groups holds none to say. */
 const YOUNG_MASS_SHARE = 0.1;

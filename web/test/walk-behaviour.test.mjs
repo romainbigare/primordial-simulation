@@ -11,6 +11,13 @@ const kind = (kg, { keep = 311, reach = -0.5, strength = -0.5 } = {}) => ({ adul
 const takers = (slots, cell = [2, 2, 3, 3]) => takersOf(cell, slots, 1.2);
 const table = (t, before = null, now = 0, nav = walk.OPEN_NAV) => walk.timetableFor(new Uint8Array(8), before, t, W, 8, 0, CELL_M, nav, now);
 
+test('a kind\'s own herd is from its genes and mass alone: a large grazer keeps one; a small, cold, hunting or small browsing one none', () => {
+  assert.ok(walk.herdSize(kind(285, { reach: -0.523 })) > 100, 'large grazer');
+  for (const [k, why] of [[kind(3), 'small'], [kind(285, { keep: 250 }), 'cold'], [kind(285, { strength: 1 }), 'hunter'], [kind(10, { reach: 0 }), 'small browser']]) {
+    assert.equal(walk.herdSize(k), 1, why);
+  }
+});
+
 test('a kind goes alone if it is cold-bodied, small, or a browser; a grazer goes in a herd that grows with its mass and open land', () => {
   assert.equal(walk.groupOf(kind(60, { keep: 250 }), 1, 0).company, ALONE, 'cold-bodied');
   assert.equal(walk.groupOf(kind(3), 1, 0).company, ALONE, 'small body');
