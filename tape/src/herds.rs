@@ -12,8 +12,9 @@
 //! range, m (`fauna::ROAM`: where the viewer lays its herds' ways), its walking speed at the work its body keeps there, m/s
 //! (`fauna::stride`), its speed while it searches and eats, m/s, its galloping speed at that work, the height it stands, m,
 //! the work of a metre of its walk, J, the share of the day it is out searching and handling, its trips to open liquid a
-//! day, and `u32` the cell it fetches that liquid from (`fauna::TakerDay`; the search speed, the share out and the trips
-//! are 0, and the cell its own, where the cell ran no month since the world was made or loaded).
+//! day, `u32` the cell it fetches that liquid from (`fauna::TakerDay`; the search speed, the share out and the trips
+//! are 0, and the cell its own, where the cell ran no month since the world was made or loaded) and `f32` its walking
+//! speed at the full pace of its work, m/s (`fauna::walk_speed`: its walk over the share of its work its body keeps).
 //!
 //! After the cells, the lots that landed in another cell in the last month (`fauna::land`): `u32` their number, then for
 //! each `u32` the cell they left, `u32` the slot they left, `u32` the cell they joined, `u32` the slot they joined and
@@ -32,7 +33,7 @@ use std::collections::HashMap;
 /// Words a cell's record holds before its slots.
 pub const CELL_WORDS: usize = 6;
 /// Words a slot's record holds.
-pub const SLOT_WORDS: usize = 21;
+pub const SLOT_WORDS: usize = 22;
 /// Words a landed lot's record holds.
 pub const FLOW_WORDS: usize = 5;
 /// Words a kill's record holds.
@@ -59,11 +60,13 @@ pub fn herds(w: &World) -> Vec<u8> {
             out.u32(f.root[x]);
             [f.n[x], f.n[fauna::FS + x], each(x), each(fauna::FS + x)].iter().for_each(|&v| out.f32(v));
             [REACH, KEEP, COAT, ENZYME, STRENGTH].iter().for_each(|&g| out.f32(f.genes[x][g] as f64));
-            let s = fauna::stride(w, &p, f, (x, if each(x) > 0.0 { each(x) } else { fauna::adult(&f.genes[x]) }), t);
+            let mass = if each(x) > 0.0 { each(x) } else { fauna::adult(&f.genes[x]) };
+            let s = fauna::stride(w, &p, f, (x, mass), t);
             let day = days.get(&(i as u32, x as u32));
             out.f32(10f64.powf(f.genes[x][ROAM] as f64));
             [s.walk, day.map_or(0.0, |d| d.forage), s.run, s.stand, s.per_m, day.map_or(0.0, |d| d.out), day.map_or(0.0, |d| d.trips), s.rest].iter().for_each(|&v| out.f32(v));
             out.u32(day.map_or(i as u32, |d| d.from));
+            out.f32(fauna::walk_speed(w, mass));
         }
     }
     out.u32(w.counts.taker_flows.len() as u32);
