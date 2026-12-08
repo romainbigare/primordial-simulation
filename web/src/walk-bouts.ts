@@ -139,7 +139,8 @@ export class Bouts {
   private drinkBout(n: number, drinks: number): boolean {
     const day = Math.floor((this.startOf(n) + this.dayShift) / DAY_S);
     for (let d = day - 1; d <= day + 1; d++) {
-      for (let k = 0; k < drinks; k++) {
+      const count = Math.floor(drinks) + (unit(d, this.spec.seed[0], 149) < drinks - Math.floor(drinks) ? 1 : 0);
+      for (let k = 0; k < count; k++) {
         const [a, b] = WINDOWS[Math.floor(2 * unit(d, this.spec.seed[0], 150 + k)) % 2], moment = (d + a + (b - a) * unit(d, this.spec.seed[1], 160 + k)) * DAY_S - this.dayShift;
         if (Math.floor((moment + this.slotShift) / this.boutS) === n) return true;
       }
@@ -216,7 +217,7 @@ export class Bouts {
   private activityOf(n: number): { activity: Activity; shore: { at: V2; heading: number } | null } {
     const kind = this.kind(), { window } = this.blockOf(n);
     if (!canMove(kind) || window < 0) return { activity: Activity.Rest, shore: null };
-    if (this.drinkBout(n, drinksADay(kind, true))) {
+    if (this.drinkBout(n, drinksADay(kind))) {
       const shore = this.shoreOf(n);
       if (shore) return { activity: Activity.Drink, shore };
     }

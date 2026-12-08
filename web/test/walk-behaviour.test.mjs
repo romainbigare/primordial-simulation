@@ -7,14 +7,17 @@ import { walkOf, takersOf } from './kit.mjs';
 const walk = walkOf();
 const CELL_M = 2000, W = 8, ALONE = 0, HERD = 1, PACK = 2, REST = 0, FORAGE = 1, DRINK = 3, HEAD_DOWN = 1, LIE = 4, DEAD = 5, DAY = 86400;
 /** A kind as the walk reads a slot: `kg`, the body temperature `keep` K, `REACH` and `STRENGTH` genes. */
-const kind = (kg, { keep = 311, reach = -0.5, strength = -0.5 } = {}) => ({ adultKg: kg, keep, reach, strength, work: 0.08, drinks: 0, walkMs: 1, warmMs: 1 });
+const kind = (kg, { keep = 311, reach = -0.5, strength = -0.5 } = {}) => ({ adultKg: kg, keep, reach, strength, work: 0.08, drinks: 1, walkMs: 1, warmMs: 1 });
 const takers = (slots, cell = [2, 2, 3, 3]) => takersOf(cell, slots, 1.2);
 const table = (t, before = null, now = 0, nav = walk.OPEN_NAV) => walk.timetableFor(new Uint8Array(8), before, t, W, 8, 0, CELL_M, nav, now);
 
 test('a kind goes alone if it is cold-bodied, small, or a browser; a grazer goes in a herd that grows with its mass and open land', () => {
   assert.equal(walk.groupOf(kind(60, { keep: 250 }), 1, 0).company, ALONE, 'cold-bodied');
   assert.equal(walk.groupOf(kind(3), 1, 0).company, ALONE, 'small body');
-  assert.equal(walk.groupOf(kind(60, { reach: 0 }), 1, 0).company, ALONE, 'browser (feeds a body length up)');
+  assert.equal(walk.groupOf(kind(10, { reach: 0 }), 1, 0).company, ALONE, 'small selective browser (feeds a body length up)');
+  const browser = walk.groupOf(kind(60, { reach: 0 }), 1, 0), grazer = walk.groupOf(kind(60, { reach: -1 }), 1, 0);
+  assert.ok(browser.company !== ALONE && browser.size >= 2 && browser.size < grazer.size, `a browser of 60 kg keeps a smaller group: ${browser.size} against ${grazer.size}`);
+  assert.equal(walk.groupOf(kind(5000, { reach: -1 }), 1, 0).size, 300, 'a herd has a ceiling');
   const herd = (kg, open) => walk.groupOf(kind(kg, { reach: -1 }), open, 0).size;
   assert.ok(herd(60, 0.5) >= 2 && herd(60, 0.5) <= 30, `60 kg: ${herd(60, 0.5)}`);
   assert.ok(herd(400, 0.5) > herd(60, 0.5) && herd(400, 0.5) >= 100, `400 kg: ${herd(400, 0.5)}`);
@@ -108,14 +111,16 @@ test('across a census no body jumps, a death lies down and a birth stands up bes
 });
 
 test('a body born stands up beside a member of its group, and walks in from the side it came by', () => {
-  const before = takers([[0, 19]]), after = takers([[0, 19 + 4]]);
-  const g0 = walk.herdsOf(table(before, null, 0), W, W).find(d => d.group.census.shown === 19).group;
+  const size = walk.herdsOf(table(takers([[0, 1000]], [5, 5, 6, 6])), W, W)[0].group.spec.size;
+  assert.ok(size >= 5, `groups big enough to test: ${size}`);
+  const before = takers([[0, size - 1]]), after = takers([[0, size + 3]]);
+  const g0 = walk.herdsOf(table(before, null, 0), W, W).find(d => d.group.census.shown === size - 1).group;
   after.flows = [{ from: 1, fromSlot: 0, to: 0, toSlot: 0, members: 4 }];
   const t1 = table(after, before.cells, 100);
   const g1 = walk.herdsOf(t1, W, W).find(d => d.group === g0)?.group;
   assert.ok(g1, 'the group goes on');
   g1.census.settle(200, 5, true);
-  if (g1.census.shown > 19) {
+  if (g1.census.shown > size - 1) {
     const k = g1.keyOf(g1.ranks[0] + g1.census.shown - 1, 200.5), mate = g1.keyOf(g1.ranks[0] + Math.floor((g1.census.shown - 1) / 4) * 4, 200.5);
     assert.ok(k.alpha > 0 || k.alpha === 0, 'it shows');
     assert.ok(Math.hypot(k.p0[0] - mate.p0[0], k.p0[1] - mate.p0[1]) < 40, 'beside the member it follows');
@@ -123,10 +128,12 @@ test('a body born stands up beside a member of its group, and walks in from the 
 });
 
 test('out of view the count follows every frame at once', () => {
-  const before = takers([[0, 40]]), after = takers([[0, 20]]);
+  const size = walk.herdsOf(table(takers([[0, 1000]], [5, 5, 6, 6])), W, W)[0].group.spec.size;
+  assert.ok(size >= 5, `groups big enough to test: ${size}`);
+  const before = takers([[0, size]]), after = takers([[0, size - 2]]);
   const g0 = walk.herdsOf(table(before, null, 0), W, W)[0].group;
   const g1 = walk.herdsOf(table(after, before.cells, 1), W, W)[0].group;
   assert.equal(g1, g0);
-  g1.census.set({ n: 3, young: 0, leaving: 0, leavingWay: [0, 0], arriving: 0, arrivingWay: [0, 0] }, 1000);
-  assert.equal(g1.census.shown, 3, 'not looked at for a while: no change shown');
+  g1.census.set({ n: 1, young: 0, leaving: 0, leavingWay: [0, 0], arriving: 0, arrivingWay: [0, 0] }, 1000);
+  assert.equal(g1.census.shown, 1, 'not looked at for a while: no change shown');
 });
