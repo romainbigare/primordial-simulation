@@ -76,7 +76,8 @@ const SWAP_MOST_MS = 4000;
  * where the page looks. */
 export const NAV_DEPTH_STEPS = 8;
 /** The walk's tiles kept at most (a tile takes `NAV_TILE_BYTES` of the page's memory: 16 take 12 MB), and asked for at once. */
-const NAV_TILES = 16, NAV_ASKED = 8;
+export const NAV_TILES = 16;
+const NAV_ASKED = 8;
 /** A tile's key: its depth, row and column, as one number. */
 const KEY_ROW = 1 << 12, KEY_DEPTH = KEY_ROW * KEY_ROW;
 const keyOf = (depth: number, x: number, y: number) => depth * KEY_DEPTH + y * KEY_ROW + x;

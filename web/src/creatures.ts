@@ -24,6 +24,7 @@ import { chases } from './walk-chases';
 import { placeOf } from './walk-chase';
 import type { WalkGroup } from './walk-group';
 import { bodiesShown } from './walk-census';
+import { NAV_TILES } from './ground';
 
 /** Animals are drawn where a pixel of the screen takes no more than this many metres: farther, none shows (a herd's
  * patch is under a thousandth of the ground). */
@@ -86,6 +87,9 @@ export class Creatures implements LiveLayer {
   shows = false;
   /** Whether a square in sight has ground not read yet: its animals wait, and the draw is tried again (`READ_RETRY_MS`). */
   private reading = false;
+  /** Whether a square the view covers has ground not read yet, in a view of few enough squares for the walk's tiles to hold them all
+   * (`NAV_TILES`): the picture is not whole while it does. */
+  private holding = false;
 
   /** The takers `takers` (tape/src/herds.rs; the same buffer while they did not change) of world `w` at its frame, or none
    * (another view than the earth's, or a tape). */
@@ -153,7 +157,10 @@ export class Creatures implements LiveLayer {
     const m = this.world!.meta, out: { g: WalkGroup; y: number }[] = [];
     for (let sy = Math.max(span[2] - GROUP_MARGIN_SQUARES, 0); sy <= Math.min(span[3] + GROUP_MARGIN_SQUARES, m.h - 1); sy++) {
       for (let sx = Math.max(span[0] - GROUP_MARGIN_SQUARES, 0); sx <= Math.min(span[1] + GROUP_MARGIN_SQUARES, m.w - 1); sx++) {
-        if (!table.readable(sx, sy)) this.reading = true;
+        if (!table.readable(sx, sy)) {
+          this.reading = true;
+          if (sx >= span[0] && sx <= span[1] && sy >= span[2] && sy <= span[3] && (span[1] - span[0] + 1) * (span[3] - span[2] + 1) <= NAV_TILES) this.holding = true;
+        }
         for (const g of table.groupsIn(sx, sy, true)) {
           if (g.spec.adultM < least) continue;
           const roam = g.spec.range * HOME_ROAM_REACH + g.reachM;
@@ -189,6 +196,7 @@ export class Creatures implements LiveLayer {
     this.rect = null;
     this.shows = false;
     this.reading = false;
+    this.holding = false;
     const w = this.world, laws = this.land?.lawBinds(gpu), v = w && laws && this.source ? this.view(f) : null;
     if (!w || !laws || !v) return;
     const m = w.meta;
@@ -223,7 +231,7 @@ export class Creatures implements LiveLayer {
   }
 
   /** Whether a square in sight has ground not read yet (the animals there are not drawn). */
-  unread(): boolean { return this.reading; }
+  unread(): boolean { return this.holding; }
 
   /** The period, ms, at which the animals are drawn anew while some are in view: as often as the fastest needs to move a pixel at a
    * time (map.ts `ticks`). */
