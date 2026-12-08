@@ -142,6 +142,8 @@ export class HerdMarks {
   /** The timetable of the groups now (creatures.ts `walk`: the one the animals are drawn from, so a badge sits on them), at the real time asked. */
   walk: (nowS: number) => Timetable | null = () => null;
   private liquidSeen = -1;
+  /** The timetable the herds were placed on and how many of its squares had been made again by then (`Timetable.rebuilt`). */
+  private placed: { table: Timetable | null; rebuilt: number } = { table: null, rebuilt: 0 };
   private retiling = 0;
   private after: Takers = { cells: [], flows: [], kills: [] };
   private icons = Object.assign(new Image(), { src: 'animal-icons.png' });
@@ -174,6 +176,7 @@ export class HerdMarks {
     const m = this.world!.meta, ground = this.ground;
     this.liquidSeen = ground?.liquidVersion ?? 0;
     const table = this.walk(between.live().ms / 1000);
+    this.placed = { table, rebuilt: table?.rebuilt ?? 0 };
     this.herds = table ? herdsOf(table, m.w, m.h).filter(d => d.members > 0) : [];
   }
 
@@ -198,7 +201,9 @@ export class HerdMarks {
     const w = this.world;
     this.hits = [];
     if (!w || !this.herds.length || (!this.badges && !this.trails)) return false;
-    const cellM = w.meta.cell_m, mpp = cellM / s, ms = between.live().ms;
+    const cellM = w.meta.cell_m, mpp = cellM / s, ms = between.live().ms, table = this.walk(ms / 1000);
+    // (A square whose ground was read since is made again: the marks sit on the groups drawn.)
+    if (table && (table !== this.placed.table || table.rebuilt !== this.placed.rebuilt)) this.place();
     const toScreen = (p: [number, number]) => [ox + (p[0] / cellM) * s, oy + (p[1] / cellM) * s];
     const seen = (x: number, y: number, reach: number) => x >= -reach && y >= -reach && x <= W + reach && y <= H + reach;
     if (this.trails) {

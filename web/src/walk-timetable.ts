@@ -33,6 +33,9 @@ export class Timetable {
     return this.make(at, sx, sy, true, drawnAt).list;
   }
 
+  /** How many squares were made again once their ground was read: the groups a mark holds of them are stale (`HerdBadges.place`). */
+  rebuilt = 0;
+
   /** Whether the ground of square (sx, sy) is read (asking asks for its tile). */
   readable(sx: number, sy: number): boolean { return this.nav.known((sx + 0.5) * this.cellM, (sy + 0.5) * this.cellM); }
 
@@ -40,6 +43,7 @@ export class Timetable {
     const list = (this.table.bySquare.get(sy * this.w + sx) ?? []).flatMap(slot => this.groupsOf(slot));
     for (const g of list) g.census.shownS = shownS;
     const made = { list, known };
+    if (known) this.rebuilt++;
     this.groups.set(at, made);
     return made;
   }
