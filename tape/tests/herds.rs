@@ -56,6 +56,7 @@ fn the_list_holds_each_cell_with_takers_and_their_slots() {
     assert_eq!((r.f32(), r.f32()), (0.0, 0.0), "no month ran: no time out, no trips");
     assert!(r.f32() > 0.0, "its upkeep at rest");
     assert_eq!(r.u32(), i as u32, "no month ran: its own cell");
+    assert!(r.f32() as f64 >= walk && walk > 0.0, "its walk at the full pace of its work is at least the walk it keeps");
     assert_eq!((r.u32(), r.u32()), (0, 0), "no lot landed, no kill");
     assert!(r.0.is_empty(), "nothing after the last record");
     assert!(w.life.cell_at(i).fauna.held().eq([slot]), "the slot it names holds them");

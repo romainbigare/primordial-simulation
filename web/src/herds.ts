@@ -34,7 +34,7 @@ export function readTakers(bytes: Uint8Array, words: Words): Takers {
         cell: cell.cell, slot: u(at), root: u(at + 1), adults: f(at + 2), young: f(at + 3), adultKg: f(at + 4), youngKg: f(at + 5),
         genes: { reach: f(at + 6), keep: f(at + 7), coat: f(at + 8), enzyme: f(at + 9), strength: f(at + 10) },
         roamM: f(at + 11), walkMs: f(at + 12), forageMs: f(at + 13), runMs: f(at + 14), standM: f(at + 15), perMJ: f(at + 16),
-        work: f(at + 17), drinksPerDay: f(at + 18), restW: f(at + 19), drinkFrom: u(at + 20),
+        work: f(at + 17), drinksPerDay: f(at + 18), restW: f(at + 19), drinkFrom: u(at + 20), warmMs: f(at + 21),
       });
     }
     cells.push(cell);
@@ -68,11 +68,17 @@ const YOUNG_MASS_SHARE = 0.1;
  * kinds of a cell took the same), its members before the gap and after (whole), the share of them young then, the mass of an
  * adult, kg, its length and a young member's, m (each with its animal's proportion), the animals its members are drawn as and the
  * share drawn as the first, the radius of its home range, m (`roamM`, no more than half the square), its walking speed, m/s, and
- * its kind's body temperature, K. */
+ * its kind's body temperature, K; its `REACH` and `STRENGTH` genes, the share of the day it is out eating, its trips to open liquid a day,
+ * its walking speed at the full pace of its work and its gallop, m/s. */
 export interface SquareSlot {
   sx: number; sy: number; row: number; was: number; is: number; youngWas: number; youngIs: number; adultKg: number; adultM: number; youngM: number;
   first: number; second: number; share: number; shapes: [number, number]; range: number; walkMs: number; perMJ: number; restW: number; keep: number;
+  reach: number; strength: number; work: number; drinks: number; warmMs: number; runMs: number; moves: Moves;
 }
+
+/** The members of a slot's square that went to another cell in the gap (`out`, the way they went: a unit vector, x east, y south) and
+ * those that came from another (`into`, the way they came from). */
+export interface Moves { out: number; outWay: [number, number]; into: number; intoWay: [number, number] }
 
 /** A kill as the walk draws it: the square it is in, the table rows of its prey and its hunter, their ranks in the square. */
 export interface KillScene { sx: number; sy: number; preyRow: number; hunterRow: number; preyRank: number; hunterRank: number }
@@ -115,6 +121,7 @@ export function slotTable(before: TakerCell[] | null, after: Takers, w: number, 
       out.rows.set(rowKey(i, (q ?? p)!.slot, (q ?? p)!.root), row);
       const look = lookOf(p, q), pick = look.pick;
       if (!pick) continue;
+      const gone = movedOf(before ? after.flows : [], inAfter, cell, (q ?? p)!.slot, true), came = movedOf(before ? after.flows : [], inAfter, cell, (q ?? p)!.slot, false);
       const young = (s: SlotLife | undefined) => (s && s.adults + s.young > 0 ? s.young / (s.adults + s.young) : NaN);
       const yBefore = young(p), yAfter = young(q), s = (q ?? p)!, wasAll = members(p), isAll = members(q);
       for (let j = 0; j < squares; j++) {
@@ -123,6 +130,8 @@ export function slotTable(before: TakerCell[] | null, after: Takers, w: number, 
         const slot: SquareSlot = {
           sx, sy, row, was, is, youngWas: Number.isNaN(yBefore) ? yAfter : yBefore, youngIs: Number.isNaN(yAfter) ? yBefore : yAfter, adultKg: look.adultKg, adultM: look.adult, youngM: look.young,
           first: pick.first, second: pick.second, share: pick.share, shapes: pick.shapes, range: Math.min(s.roamM, cellM / 2), walkMs: s.walkMs, perMJ: s.perMJ, restW: s.restW, keep: s.genes.keep,
+          reach: s.genes.reach, strength: s.genes.strength, work: s.work, drinks: s.drinksPerDay, warmMs: s.warmMs, runMs: s.runMs,
+          moves: { out: split(Math.round(gone.members), squares, j), outWay: gone.way, into: split(Math.round(came.members), squares, j), intoWay: came.way },
         };
         out.slots.push(slot);
         const at = sy * w + sx;
@@ -131,6 +140,19 @@ export function slotTable(before: TakerCell[] | null, after: Takers, w: number, 
     }
   }
   return out;
+}
+
+/** The members of slot `slot` of cell `cell` that went to other cells (`leaving`) or came from them in the gap, and the way of the
+ * cell most of them went to or came from, from the cell's middle to the other's: a unit vector (none: 0, 0). */
+function movedOf(flows: TakerFlow[], cells: Map<number, TakerCell>, cell: TakerCell, slot: number, leaving: boolean): { members: number; way: [number, number] } {
+  const lots = flows.filter(f => leaving ? f.from === cell.cell && f.fromSlot === slot : f.to === cell.cell && f.toSlot === slot);
+  const other = (f: TakerFlow) => cells.get(leaving ? f.to : f.from), best = new Map<number, number>();
+  for (const f of lots) best.set(leaving ? f.to : f.from, (best.get(leaving ? f.to : f.from) ?? 0) + f.members);
+  const [id] = [...best.entries()].sort((a, b) => b[1] - a[1])[0] ?? [];
+  const far = lots.length && id !== undefined ? other(lots.find(f => (leaving ? f.to : f.from) === id)!) : undefined;
+  const middle = (c: TakerCell): [number, number] => [(c.west + c.east) / 2, (c.north + c.south) / 2];
+  const dx = far ? middle(far)[0] - middle(cell)[0] : 0, dy = far ? middle(far)[1] - middle(cell)[1] : 0, d = Math.hypot(dx, dy);
+  return { members: lots.reduce((a, f) => a + f.members, 0), way: d > 0 ? [dx / d, dy / d] : [0, 0] };
 }
 
 /** The members of a slot in a frame, whole. */

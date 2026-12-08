@@ -21,6 +21,7 @@ import { BodyRef, KeyBook } from './walk-keys';
 import { WalkNav, coverOf, navOf } from './walk-nav';
 import { Timetable, timetableFor } from './walk-timetable';
 import type { WalkGroup } from './walk-group';
+import { bodiesShown } from './walk-census';
 import { lowbias } from './walk-seed';
 
 /** Animals are drawn where a pixel of the screen takes no more than this many metres: farther, none shows (a herd's
@@ -177,15 +178,14 @@ export class Creatures implements LiveLayer {
     const sceneOf = new Set(scenes.flatMap(k => [place(k.sx, k.sy, k.preyRow, k.preyRank), place(k.sx, k.sy, k.hunterRow, k.hunterRank)]));
     const refs: BodyRef[] = [], rows = new Map<string, number>();
     for (const g of groups) {
-      const most = Math.max(g.census.was, g.census.is);
-      for (let rank = g.ranks[0]; rank < Math.min(g.ranks[1], most); rank++) {
+      for (let rank = g.ranks[0]; rank < g.ranks[0] + g.census.most; rank++) {
         const scene = sceneOf.has(place(g.spec.sx, g.spec.sy, g.slot, rank));
-        if (!scene && g.lookOf(rank, t).alpha <= 0) continue;
+        if (!scene && !g.visible(rank, t)) continue;
         rows.set(place(g.spec.sx, g.spec.sy, g.slot, rank), refs.length);
         refs.push({ group: g, rank, scene });
       }
     }
-    const layout = groups.map(g => `${g.id}.${g.census.was}.${g.census.is}.${g.changing(t) ? 1 : 0}`).join(',') + '|' + [...sceneOf].join(',');
+    const layout = groups.map(g => `${g.id}.${g.census.revision}.${g.changing(t) ? 1 : 0}`).join(',') + '|' + [...sceneOf].join(',');
     return { refs, layout, kills: scenes.map(k => [rows.get(place(k.sx, k.sy, k.preyRow, k.preyRank))!, rows.get(place(k.sx, k.sy, k.hunterRow, k.hunterRank))!, lowbias(k.sx, k.sy, 70 + k.preyRank) & 0x7fffffff, 0]) };
   }
 
@@ -206,8 +206,10 @@ export class Creatures implements LiveLayer {
     const t = v.moment.ms / 1000, table = this.walk(t);
     if (!table) return;
     const least = SINGLE_FROM_PX * v.mpp / v.seen;
+    if (!bodiesShown()) return;
     const groups = this.groupsIn(table, v.span, [west, north, east, south].map(x => x * m.cell_m), least, t);
     this.shows = groups.length > 0;
+    for (const g of groups) g.census.settle(t, between.length() / 1000, !between.running());
     if (!this.shows) return;
     const body = this.bodiesOf(table, groups, t), keys = this.keys ??= new KeyBook(gpu);
     const count = keys.update(body.refs, body.layout, t);
