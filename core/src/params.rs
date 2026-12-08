@@ -227,8 +227,8 @@ pub struct Physics {
     /// Insulation of the still air at a taker's surface, and of its coat at a `COAT` gene of 1, m² K/W
     pub r_air: f64,
     pub r_coat: f64,
-    /// The least key liquid a taker of 1 kg living passes through in a day besides its cooling, kg, and the power of its
-    /// living mass that grows as
+    /// The whole key liquid a taker of 1 kg living turns over in a day, vapour included, kg, and the power of its living
+    /// mass that grows as
     pub drink_least: f64,
     pub drink_exp: f64,
     /// A taker's walking speed squared over g × its hip height (its Froude number)

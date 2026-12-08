@@ -1488,8 +1488,9 @@ its own mass):
   = √(A / 4π) to R³ = r³ + 3V / 4π, passing (1/r − 1/R) / (4π `litter_k`) K/W in series with its coat. It loses no less
   than it makes there.
 - **Thirst** (`fauna::thirst`, `contract::liquid`): it drinks open liquid only (standing, run over the cell, and the soft
-  solid at its fusion heat) and has the liquid of what it eats. Its need: cooling vapour plus `drink_least`
-  m^`drink_exp` kg a day (Nagy and Peterson 1988), which goes back to the cell unbooked. Slots share by what they ask. A
+  solid at its fusion heat) and has the liquid of what it eats. Its need: the larger of `drink_least`
+  m^`drink_exp` kg a day, the whole water flux of a free-living mammal with its evaporation in it (Nagy and Peterson 1988;
+  it goes back to the cell unbooked), and the cooling vapour at its work (`Body::vapour`): the two are not added. Slots share by what they ask. A
   slot still short walks to the nearest cell whose open liquid holds its shortfall and back (`fauna::way`,
   `contract::to_liquid`), as often as `dry_most` allows, paying the walk. Still short, its work is cut (`thirst::work`);
   only where at no work it is short do members die, by the unmet share (`LACK`). Vapour leaves the cell's liquid then

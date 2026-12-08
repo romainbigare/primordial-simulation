@@ -1,6 +1,6 @@
 //! What a member of a slot of takers is in a month (laws.md 3b): its size, its body's temperature and pace, its upkeep
 //! at rest, the heat its coat loses, how fast it walks, searches and chews, the band of heights it reaches, its gut's
-//! capacity, and the least liquid it passes through.
+//! capacity, and the liquid it turns over a day.
 
 use super::{Fauna, BODY, COAT, ENZYME, FS, KEEP, NF, REACH, REPAIR, STRENGTH};
 use crate::contract;
@@ -83,7 +83,8 @@ pub(super) struct Body {
 /// - Its chewing power `chew` × m^`upkeep_exp`; its jaw's force `jaw` × m^`jaw_exp` (what frame it can cut,
 ///   `contract::widest`); the band ± `BAND` decades about its `REACH` gene, no higher than `reach_len` lengths; its bite's
 ///   floor `bite_floor` lengths.
-/// - Liquid: `drink_least` × m^`drink_exp` kg a day pass through it besides its cooling (Nagy and Peterson 1988).
+/// - Liquid: `drink_least` × m^`drink_exp` kg a day pass through it, the whole flux of a free-living mammal with its
+///   vapour in it (Nagy and Peterson 1988).
 /// - Prey: it subdues a member of up to max(`STRENGTH`, 0) × m kg (`grip`), and searches for it `c_hunt` × m^`hunt_exp` m² a s,
 ///   at its pace of work (the allometry of a consumer's search rate over ground, Pawar, Dell and Savage 2012), over a
 ///   strip as wide as it sees on both sides while it walks at its speed: it sees prey in the open the distance
