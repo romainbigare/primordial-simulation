@@ -14,6 +14,8 @@ import { Layout, bank, layoutsOf, regroupM } from './walk-layout';
 /** The bout of a mammal of 1 kg, s, and the power of its mass it grows as (Calder 1984: physiological times scale as mass to the
  * quarter; anchored so a 100 kg grazer feeds for about 1.5 h at a stretch). */
 const BOUT_1KG_S = 1700, BOUT_EXP = 0.25;
+/** The blocks of a day (dawn window, midday, dusk window, night): a group rests in one place a block. */
+export const BLOCKS_A_DAY = 4;
 /** The windows of the day (shares of it) in which a group is active: dawn to the morning, and the afternoon to dusk. */
 const WINDOWS = [[0.22, 0.42], [0.58, 0.78]];
 /** The share of the day the windows take. */
@@ -32,14 +34,15 @@ const GRAZE_STEP_DUTY = 0.5, HUNT_STEP_DUTY = 1;
 export const SUB_S = 30, LEG_SUBS = 6, LEG_S = SUB_S * LEG_SUBS;
 const TURN_MOST = 1.8, LEG_TRIES = 6, LEG_SAMPLE_M = 10, STOP_TRIES = 6;
 /** A group rests where the cover is thickest of `REST_TRIES` tries about its home. */
-const REST_TRIES = 6;
+export const REST_TRIES = 6;
 /** The points about a group's middle looked at for liquid or cliff, so its members do not stand in it: a ring of this many at each
  * of these shares of its radius. */
 const CLEAR_POINTS = 8, CLEAR_RINGS = [1, 0.7, 0.4], INLAND_STEPS = [1, 1.5, 2.5, 4];
 /** A drink takes `DRINK_1KG_S` s of a mammal of 1 kg (as its mass to the quarter), no more than `DRINK_MOST_SHARE` of a bout. The bank is
  * looked for in rings from `SHORE_FIRST_M` m out, each `SHORE_GROWTH` times as far, `SHORE_ANGLES` points a ring; liquid is open where
  * it is `OPEN_LIQUID_M` m deep or more. */
-const DRINK_1KG_S = 100, DRINK_MOST_SHARE = 0.15, SHORE_FIRST_M = 5, SHORE_GROWTH = 1.4, SHORE_ANGLES = 16, OPEN_LIQUID_M = 0.05;
+const DRINK_1KG_S = 100, DRINK_MOST_SHARE = 0.15, SHORE_FIRST_M = 5, SHORE_GROWTH = 1.4, SHORE_ANGLES = 16;
+export const OPEN_LIQUID_M = 0.05;
 /** The lengths from one member to the next as a pack walks in file. */
 const FILE_GAP_LENGTHS = 1.3;
 /** The work a search for a way round the ground may take, ms (nav.path counts its nodes by it, so a way is the same each time). */
@@ -81,6 +84,13 @@ export interface Plan { n: number; start: number; activity: Activity; main: Main
 /** What the plans of an era are kept in. */
 export interface Kept { plans: Map<number, Plan>; mains: Map<number, Main> }
 
+/** The length of a bout of a group of adults of `kg` kg, s. */
+export const boutSOf = (kg: number): number => BOUT_1KG_S * Math.pow(Math.max(kg, 1e-6), BOUT_EXP);
+/** How far from its home a group of `spec` ranges for its bouts, m: its home range, and no farther than it walks (at `warmMs`, its
+ * walk at its full work; none known: `spec.walkMs`) in `TRAVEL_REACH_SHARE` of a bout; none where it cannot walk. */
+export const rangeReachM = (spec: Pick<GroupSpec, 'adultKg' | 'range' | 'walkMs'>, warmMs: number): number =>
+  spec.walkMs > 0 ? Math.min(spec.range, TRAVEL_REACH_SHARE * boutSOf(spec.adultKg) * (warmMs > 0 ? warmMs : spec.walkMs)) : 0;
+
 export class Bouts {
   readonly boutS: number;
   private readonly slotShift: number;
@@ -90,11 +100,10 @@ export class Bouts {
   readonly reachM: number;
 
   constructor(private spec: GroupSpec, private nav: Nav, private home: V2, private body: Body, private kind: () => KindOf) {
-    this.boutS = BOUT_1KG_S * Math.pow(Math.max(spec.adultKg, 1e-6), BOUT_EXP);
+    this.boutS = boutSOf(spec.adultKg);
     this.slotShift = this.boutS * unit(spec.seed[0], spec.seed[1], 96);
     this.dayShift = DAY_S * unit(spec.seed[0], spec.seed[1], 97);
-    const warm = kind().warmMs > 0 ? kind().warmMs : spec.walkMs;
-    this.reach = spec.walkMs > 0 ? Math.min(spec.range, TRAVEL_REACH_SHARE * this.boutS * warm) : 0;
+    this.reach = rangeReachM(spec, kind().warmMs);
     this.layouts = layoutsOf(spec.company, spec.size, spec.adultM, spec.seed, unit(spec.seed[0], spec.seed[1], 5));
     this.reachM = Math.max(this.layouts.about.radius, this.layouts.rest.radius, spec.company === Company.Pack ? spec.size * FILE_GAP_LENGTHS * spec.adultM : 0);
   }
@@ -131,7 +140,7 @@ export class Bouts {
   private blockOf(n: number): { block: number; key: number; window: number } {
     const day = (this.startOf(n) + this.boutS / 2 + this.dayShift) / DAY_S, u = day - Math.floor(day);
     const window = WINDOWS.findIndex(([a, b]) => u >= a && u < b), block = window >= 0 ? 2 * window : u >= WINDOWS[0][1] && u < WINDOWS[1][0] ? 1 : 3;
-    return { block, window, key: 4 * Math.floor(day - WINDOWS[0][0]) + block };
+    return { block, window, key: BLOCKS_A_DAY * Math.floor(day - WINDOWS[0][0]) + block };
   }
 
   /** Whether bout `n` is one of the day's drinks: each day's window and the moment in it drawn, the bout that holds the moment. */

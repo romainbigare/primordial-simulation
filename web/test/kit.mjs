@@ -12,3 +12,34 @@ const OPEN_NAV = { version: 0, known: () => true, depthAt: () => 0, canopyAt: ()
 export const walkOf = () => ({ OPEN_NAV, ...new Function('ANIMALS', `${['data', 'fields', 'earth', 'between', 'animal-form', 'kills', 'walk-types', 'walk-seed', 'walk-kinds', 'walk-layout', 'walk-census', 'herds', 'walk-route', 'walk-bouts', 'walk-group', 'walk-chase', 'walk-chases', 'walk-timetable', 'herd-places'].map(plain).join('\n')}\nreturn { timetableFor, herdsOf, herdAt, pickOf, pickOfSlot, herdSize, groupOf, browseShare, drinksADay, forageShare, canMove, keptShare, planChase, chases, chaseKey, STALK_MOST_S };`)(ANIMALS) });
 /** Takers of one cell of squares (west, north, east, south): its slots (slot number, adults) of a 60 kg kind that walks at `walk` m/s. */
 export const takersOf = ([west, north, east, south], slots, walk = 1.2) => ({ cells: [{ cell: 0, west, north, east, south, slots: slots.map(([slot, adults]) => ({ slot, root: slot, adults, young: 0, adultKg: 60, youngKg: 5, genes: { reach: -0.5, keep: 311, coat: 0.5, enzyme: -6.5, strength: -0.5 }, roamM: 10 ** 2.89, walkMs: walk, forageMs: 0.1 * walk, runMs: 4 * walk, standM: 1, perMJ: 3, work: 0.08, drinksPerDay: 1, sprintMs: 8 * walk, restW: 50, drinkFrom: 0, warmMs: walk })) }], flows: [], kills: [] });
+
+/** The walk's ground (web/src/walk-nav.ts), compiled as the page holds it. */
+const NAV = new Function('NAV_DEPTH_STEPS', 'unhalf', 'half', `${['land', 'walk-search', 'walk-nav'].map(plain).join('\n')}\nreturn { WalkNav, beatenShare, passesToBeat };`)(8, x => x, x => x);
+export const { beatenShare, passesToBeat } = NAV;
+const SIDE = 256, CELL = 2000, TEXEL = CELL / SIDE, SAMPLE = 125, ACROSS = CELL / SAMPLE, STEP_MOST = 21;
+const LAWS = { channel_width: 7.2, channel_width_exp: 0.5, channel_depth: 0.3, channel_depth_exp: 0.4, flood: 5, station: 0.26 };
+/** One square of 2 km on the walk's ground: level, or rising `rise` (rise over run) to the east, or of the heights `height(x, y)` m; its undergrowth
+ * `under(x, y)` closes; a river along x = 1000 m from the top to row `until` of texels, carrying `q` m³/s. */
+export function navWorld(q = 0, until = SIDE, rise = 0, { under = () => 0, height = null } = {}) {
+  const n = SIDE * SIDE, lie = { x: 0, y: 0, texel: TEXEL, h: new Float32Array(n), sd: new Float32Array(n).fill(6e4), code: new Uint16Array(n), pond: new Int16Array(n).fill(-1) };
+  const own = t => Math.floor((t + 0.5) * (TEXEL / SAMPLE));
+  for (let j = 0; j < SIDE; j++) for (let i = 0; i < SIDE; i++) lie.h[j * SIDE + i] = height ? height((i + 0.5) * TEXEL, (j + 0.5) * TEXEL) : rise * (i + 0.5) * TEXEL;
+  for (let j = 0; j < until; j++) for (let i = 0; i < SIDE; i++) {
+    const o = j * SIDE + i;
+    lie.sd[o] = (i + 0.5) * TEXEL - 1000;
+    lie.code[o] = 1 + (8 - own(i) + STEP_MOST) + (2 * STEP_MOST + 1) * STEP_MOST;
+  }
+  return new NAV.WalkNav({
+    squares: [1, 1], cellM: CELL, texelM: TEXEL, across: ACROSS, sampleM: SAMPLE, stepMost: STEP_MOST, tileSide: SIDE, laws: LAWS,
+    tile: () => lie, pondLevels: () => new Float32Array(0), flowAt: k => (k % ACROSS === 8 ? q : 0), floodAt: () => 0, canopy: () => 0, undergrowth: under, stamp: () => 0,
+  });
+}
+/** A body as the walk reads it: a hare's size and a deer's (standing height 0.6 of the length). */
+const bodyOf = (kg, lengthM) => ({ kg, lengthM, standM: 0.6 * lengthM, perMJ: 3 * kg, walkMs: 1, restW: 70 * (kg / 60) ** 0.75 });
+export const hare = bodyOf(3, 0.4), deer = bodyOf(60, 1.5);
+/** The trails' modules (web/src/walk-trails.ts) as the page holds them, with the walk's ground. */
+export const trailsOf = () => new Function('ANIMALS', `${['data', 'fields', 'earth', 'between', 'animal-form', 'walk-types', 'walk-seed', 'walk-kinds', 'walk-layout', 'walk-bouts', 'walk-lattice', 'walk-trail-lines', 'land', 'walk-search', 'walk-nav', 'walk-trails'].map(plain).join('\n')}\nreturn { TrailBuild, ROUNDS };`)(ANIMALS);
+/** A slot of takers as the walk reads it (herds.ts `SquareSlot`): `is` members of 60 kg that walk 1 m/s and drink once a day. */
+export const slotOf = (row, is, moves = { out: 0, outWay: [0, 0], into: 0, intoWay: [0, 0] }) => ({ row, is, walkMs: 1, adultKg: 60, warmMs: 1, drinks: 1, work: 0.1, moves });
+/** A group of a slot at `home` as the trails read it (walk-group.ts `WalkGroup`): its slot's row, its home, its body and its spec. */
+export const groupAt = (row, home, body, i = 0) => ({ slot: row, home, body, reachM: 3 * body.lengthM, ranks: [60 * i, 60 * i + 60], spec: { size: 60, seed: [7 + row, i], adultKg: body.kg, range: 900, walkMs: body.walkMs } });

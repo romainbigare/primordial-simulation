@@ -50,6 +50,19 @@ export interface SlotLife {
  * its walk, J, its walking speed, m/s, and its upkeep at rest, W (the most power it can work at is a multiple of it). */
 export interface Body { kg: number; lengthM: number; standM: number; perMJ: number; walkMs: number; restW: number }
 
+/** A rectangle of the map, m: west, north, east, south. */
+export type GroundBox = [number, number, number, number];
+
+/** How worn the ground is: the passes a year over the point (trampling, taken by the cover's loss: walk-nav.ts `CLEARED_PASSES`). */
+export interface Wear { at(x: number, y: number): number }
+
+/** A search outward from a goal (`Nav.spread`): `run` opens at most `opens` nodes and says whether every source has its way (or the
+ * ground ran out); `wayFrom` is the cheapest way from a point it has reached to the goal, as points (null: not reached). */
+export interface Spread {
+  run(opens: number): boolean;
+  wayFrom(p: V2): V2[] | null;
+}
+
 /** The ground the walk goes over (walk-nav.ts), for one frame of the world: `version` changes when its liquid or its
  * ground does (a pond's level, a river's width, a flood, an edit). `wall` is ground the body cannot cross (liquid deeper
  * than it stands, a current that sweeps it, a cliff); `speedShare` the share of its speed it keeps there (wading, a climb
@@ -57,6 +70,8 @@ export interface Body { kg: number; lengthM: number; standM: number; perMJ: numb
  * `budgetMs` of work (then the body stays where it is). */
 export interface Nav {
   version: number;
+  /** The map's squares across and down. */
+  squares: [number, number];
   /** Whether the ground at the point is read (its tile is made); asking for it asks for the tile. */
   known(x: number, y: number): boolean;
   depthAt(x: number, y: number): number;
@@ -64,6 +79,8 @@ export interface Nav {
   wall(b: Body, x: number, y: number): boolean;
   speedShare(b: Body, x: number, y: number, heading?: number): number;
   path(b: Body, from: V2, to: V2, budgetMs: number): V2[] | null;
+  /** The trails' search (walk-trails.ts): the cheapest ways to `goal` over `box` from each of `sources`, the ground worn by `wear`; null where the goal is a wall or the ground is not read. */
+  spread(b: Body, goal: V2, box: GroundBox, wear: Wear | null, sources: V2[]): Spread | null;
 }
 
 /** A bout of a group's timetable: its number (counted from the group's seed, so the same bout at the same time),
