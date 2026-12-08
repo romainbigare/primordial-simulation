@@ -27,6 +27,8 @@ const FRAME_S = 0.25;
 const PACE_BEFORE_S = 3, PACE_AFTER_S = 3, PACE_LOOK_MS = 200, PACE_TOLERANCE = 0.01;
 /** The metres a pixel at the pace's view: the camera stays on the hunter as the live layer plays it. */
 const PACE_MPP = 0.05;
+/** The views at most this many m a px are filmed again with the plants' drawing off. */
+const BARE_MPP = 0.1;
 /** The camera follows the middle of the hunter and the prey while they are within this share of the view's width, else the hunter. */
 const FRAMED = 0.7;
 
@@ -163,18 +165,22 @@ export async function chase(s, at, { px, scale, out, say, views, speeds }) {
   say(`scene: stalk ${numbers.stalkS} s, chase ${numbers.chaseS} s, meal ${numbers.mealS} s, walk back ${numbers.backS} s; ${tracks.length} bodies`);
   say(numbers.gait.map(g => `${g.place} ${g.role}: fastest ${g.fastest} m/s, sprint ${g.sprintMs}, walk ${g.walkMs}`).join('\n'));
   const cell = await page.evaluate(() => window.__ew.world.meta.cell_m), list = moments(h, chargeS, fallS), width = await page.evaluate(() => document.getElementById('cv').clientWidth);
-  for (const mpp of views) {
+  // Each view is filmed as the page draws it, and the closest again with the plants' drawing off (`bare`): the plants hide a small body, and the bare
+  // film shows where the bodies go.
+  const passes = [...views.map(mpp => ({ mpp, name: `${mpp}` })), ...views.filter(mpp => mpp <= BARE_MPP).map(mpp => ({ mpp, name: `${mpp}_bare`, bare: true }))];
+  for (const { mpp, name, bare } of passes) {
+    if (bare) await page.evaluate(() => { window.__ew.vegetation.draw = () => {}; });
     const shots = [];
     for (const [k, m] of list.entries()) {
       const a = placeAt(h, m.t), b = placeAt(prey, m.t), near = Math.hypot(a[0] - b[0], a[1] - b[1]) < FRAMED * width * mpp, c = near ? [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2] : a;
       await P.look(page, { x: c[0] / cell, y: c[1] / cell, mpp, share: 1, real: m.t });
-      const { png } = await P.shot(page, join(out, 'frames', `chase_${mpp}_${String(k).padStart(2, '0')}.png`));
-      shots.push({ label: `${m.label}, ${mpp} m/px`, png, file: join(out, 'frames', `chase_${mpp}_${String(k).padStart(2, '0')}.png`) });
-      say(`${mpp} m/px: ${m.label} (${k + 1}/${list.length})`);
+      const file = join(out, 'frames', `chase_${name}_${String(k).padStart(2, '0')}.png`), { png } = await P.shot(page, file);
+      shots.push({ label: `${m.label}, ${name} m/px`, png, file });
+      say(`${name} m/px: ${m.label} (${k + 1}/${list.length})`);
     }
-    encode(shots.map(f => ({ file: f.file, dt: FRAME_S })), join(out, `chase_${mpp}`));
-    writeFileSync(join(out, `chase_${mpp}.png`), await sheet(s.lab, shots, 6));
-    say(`${join(out, `chase_${mpp}.gif`)}`);
+    encode(shots.map(f => ({ file: f.file, dt: FRAME_S })), join(out, `chase_${name}`));
+    writeFileSync(join(out, `chase_${name}.png`), await sheet(s.lab, shots, 6));
+    say(`${join(out, `chase_${name}.gif`)}`);
   }
   if (speeds.length) numbers.pace = await pace(page, speeds, h, chargeS, fallS, say);
   numbers.errors = page.errors;

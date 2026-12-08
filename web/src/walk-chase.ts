@@ -30,9 +30,9 @@ export interface ChaseIn { nav: Nav; from: number; start: number; hunter: Party;
 /** A body of a scene is named in the key texture's rows by its square, slot and rank. */
 export const placeOf = (g: WalkGroup, rank: number): string => `${g.square}:${g.slot}:${rank}`;
 
-/** The hunter charges when it is this many of its lengths from the prey (a lion stalks to about 30 m of a prey: Elliott, McTaggart Cowan
- * and Holling 1977, from memory; about 12 of its lengths). */
-const CHARGE_LENGTHS = 10;
+/** The hunter charges when it is this many of its lengths from the prey: about 30 m for a body 1 m long (a lion stalks to about 30 m of a
+ * prey: Elliott, McTaggart Cowan and Holling 1977, from memory), so the sprint to the catch lasts seconds, not a blink. */
+const CHARGE_LENGTHS = 30;
 /** A kill is made a scene only if its hunter reaches the charge place within this many seconds of walking (a stalk a person can watch);
  * the other kills happen out of view. */
 export const STALK_MOST_S = 120;
