@@ -76,7 +76,7 @@ pub(super) struct Body {
 /// - Heat: held above its ground it loses g (T_b − t) through its coat, g = `meeh` m^(2/3) / (`r_air` + COAT ×
 ///   `r_coat`) (Meeh 1879; Scholander et al. 1950), at work in the open; at rest through the shell it gathers of what
 ///   lies on the ground (`shell`), `gathered` kg of it lying `remains` kg a m² of its cell.
-/// - The walk: speed √(`walk_froude` g L) (Alexander and Jayes 1983), at `c_move` × (m / `move_ref`)^`move_exp` J per
+/// - The walk: speed √(`walk_froude` g h), h its hip height (`height`) (Alexander and Jayes 1983), at `c_move` × (m / `move_ref`)^`move_exp` J per
 ///   kg and m (Taylor et al. 1982); it searches a strip as wide as its body, `busy` of the day,
 ///   bite by bite: a bite of area (`bite_breadth` m^`bite_exp`)² (Illius and Gordon 1987; Gordon, Illius and Milne 1996)
 ///   takes `bite_time` to clip (Shipley et al. 1994), so the ground it clips is bounded by its bites.
@@ -242,9 +242,10 @@ pub fn move_work(ph: &crate::Physics, m: f64) -> f64 {
     ph.c_move * (m / ph.move_ref).powf(ph.move_exp) * m
 }
 
-/// The gallop of a member of length `len` m on gravity `g` m/s², m/s: √(`run_froude` g L) (Alexander and Jayes 1983).
+/// The gallop of a member of length `len` m on gravity `g` m/s², m/s: √(`run_froude` g h), h its hip height (`height`),
+/// the length of its leg's pendulum (Alexander and Jayes 1983).
 pub fn gallop(ph: &crate::Physics, g: f64, len: f64) -> f64 {
-    (ph.run_froude * g * len).sqrt()
+    (ph.run_froude * g * height(ph, len)).sqrt()
 }
 
 /// The top sprint of a member of living mass `m` kg at its full pace of work, m/s: the measured fit of the fastest run of
@@ -293,11 +294,11 @@ pub fn field_activity(ph: &crate::Physics, m: f64, (pace, work): (f64, f64)) -> 
     ((1.0 - ph.feeding_heat) * ph.c_field * m.powf(ph.field_exp) * work - (ph.c_basal + ph.c_muscle) * m.powf(ph.upkeep_exp) * pace).max(0.0) / DAY
 }
 
-/// The walking speed of a taker of `m` kg living at its full pace of work, m/s: √(`walk_froude` g L), L = (m /
-/// `rho_body`)^(1/3) its length (Alexander and Jayes 1983).
+/// The walking speed of a taker of `m` kg living at its full pace of work, m/s: √(`walk_froude` g h), h its hip height
+/// (`height` of its length (m / `rho_body`)^(1/3)), the length of its leg's pendulum (Alexander and Jayes 1983).
 pub fn walk_speed(w: &World, m: f64) -> f64 {
     let ph = &w.cfg.phys;
-    (ph.walk_froude * w.cfg.gravity * length(ph, m)).sqrt()
+    (ph.walk_froude * w.cfg.gravity * height(ph, length(ph, m))).sqrt()
 }
 
 /// The conductance from a body of surface `area` m² and coat conductance `coat` W/K to its ground at rest in a shell of

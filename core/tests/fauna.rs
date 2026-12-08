@@ -57,7 +57,7 @@ fn burnt_a_day(w: &World, row: usize, m: f64, t: f64) -> f64 {
     let (work, len) = ((rx.arrhenius(tb) / rx.arrhenius(fauna::WORK_T)).min(1.0), (m / ph.rho_body).cbrt());
     let tissue = fauna::tissue(ph, g[KEEP] as f64);
     let field = tissue * fauna::field_activity(ph, m, (pace, work)) * DAY;
-    let speed = (ph.walk_froude * w.cfg.gravity * len).sqrt() * work;
+    let speed = (ph.walk_froude * w.cfg.gravity * fauna::height(ph, len)).sqrt() * work;
     let bite = (ph.bite_breadth * m.powf(ph.bite_exp)).powi(2);
     let walking = 1.0 / (1.0 / (speed * len) + ph.bite_time / work / bite) / len;
     let walk = walking * ph.busy * DAY * ph.c_move * (m / ph.move_ref).powf(ph.move_exp) * m;
@@ -340,7 +340,7 @@ fn the_way_to_the_liquid_costs_the_walk() {
     let ph = &w.cfg.phys;
     let m = fauna::adult(&TAKER_KINDS[3].genes);
     let len = (m / ph.rho_body).cbrt();
-    let (speed, per_m) = ((ph.walk_froude * w.cfg.gravity * len).sqrt(), ph.c_move * (m / ph.move_ref).powf(ph.move_exp) * m);
+    let (speed, per_m) = ((ph.walk_froude * w.cfg.gravity * fauna::height(ph, len)).sqrt(), ph.c_move * (m / ph.move_ref).powf(ph.move_exp) * m);
     let (n, short, mm, days) = (10.0, 3e4, 0.018, 30.0);
     let at = |way: f64| fauna::way::fetch((n, m, speed, per_m), (short, mm, days), way, ph.dry_most);
     let (near, far) = (at(1e3), at(2e3));
@@ -707,7 +707,7 @@ fn a_member_takes_what_it_eats_bite_by_bite() {
     let (area, days, busy, n) = (4e6, 30.0, ph.busy * DAY, 1.0);
     let clipped = |m: f64, d: f64| {
         let len = (m / ph.rho_body).cbrt();
-        let speed = (ph.walk_froude * 9.81 * len).sqrt();
+        let speed = (ph.walk_froude * 9.81 * fauna::height(&ph, len)).sqrt();
         let bite = (ph.bite_breadth * m.powf(ph.bite_exp)).powi(2);
         let search = 1.0 / (1.0 / (speed * len) + ph.bite_time / bite);
         let chew = ph.chew * m.powf(ph.upkeep_exp) / DAY;

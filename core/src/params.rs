@@ -231,9 +231,9 @@ pub struct Physics {
     /// living mass that grows as
     pub drink_least: f64,
     pub drink_exp: f64,
-    /// A taker's walking speed over that of a pendulum of its length, squared (its Froude number)
+    /// A taker's walking speed squared over g × its hip height (its Froude number)
     pub walk_froude: f64,
-    /// A taker's fleeing speed squared over g × length (its Froude number at a gallop)
+    /// A taker's fleeing speed squared over g × its hip height (its Froude number at a gallop)
     pub run_froude: f64,
     /// A taker's standing height over its length (m / `rho_body`)^(1/3): a flood deeper than it floats it
     pub stand_lengths: f64,

@@ -1424,8 +1424,8 @@ its own mass):
 - **A jaw cuts** (`contract::cut`) a stem of width d where `jaw` m^`jaw_exp` N is the frame's stress for a cut
   (`Substance::shear`) over `stem_solid` π d² / 4. A stand holds (d / D)^`thin_exp` of its frame in stems thinner than d
   (Shinozaki and others 1964; West, Brown and Enquist 1999), D its main stem (`Cover::width`).
-- **The take** (`take::scheme`; Holling's disk law, Holling 1959): it walks at v = √(`walk_froude` g L) (Alexander and
-  Jayes 1983), a bite clips A = (`bite_breadth` m^`bite_exp`)² (Illius and Gordon 1987; Gordon, Illius and Milne 1996)
+- **The take** (`take::scheme`; Holling's disk law, Holling 1959): it walks at v = √(`walk_froude` g h), h = `stand_lengths` L its hip
+  height (Alexander and Jayes 1983), a bite clips A = (`bite_breadth` m^`bite_exp`)² (Illius and Gordon 1987; Gordon, Illius and Milne 1996)
   in `bite_time` (Shipley et al. 1994), so it clips a = 1 / (1 / (v L) + `bite_time` / A) m²/s for `busy` of the day
   (T), and chews with P = `chew` m^`upkeep_exp`. A layer of D kg/m², w reached, b J to break a kg (`Shown::breaking`,
   `life::breaking`), gives I = T a w D / (1 + a Σ w D b / P) kg a day, the sum over the layers of its diet.
@@ -1607,7 +1607,7 @@ over. The core holds no place of a member inside its cell, so its members stand 
   (`fauna::length`); liquid deeper floats it, and it no longer stands. The young are members of their own mass:
   smaller, so caught by shallower liquid, and slower.
 - **It flees** (`fauna::flight`, the speed it flees a flame at, 3c): it starts to run when the liquid first stands on
-  its sample, at its gallop √(`run_froude` g L) (Alexander and Jayes 1983) times the share of its work its body keeps
+  its sample, at its gallop √(`run_froude` g h), h = `stand_lengths` L its hip height (Alexander and Jayes 1983), times the share of its work its body keeps
   at its temperature (`fauna::kept_work`), over the samples toward ground the liquid never stands deeper on than it
   stands. It is caught where the liquid rises over its height on a sample before it has crossed it. The latest it can
   leave each sample and still get away is a search back from the safe ground (a shortest path): from sample x over a
@@ -1713,8 +1713,8 @@ reactions' rates (those of rot): surface fires are limited by heating the next f
   height (Bond and Midgley 2001). Where heat lit the crowns or a crown flame burns them (`burn::Burning::whole`), flame
   and scorch reach every crown: every slot dies above the ground on f, its crowns burnt. Seeds lying survive.
 - **Takers** (`flame/catch.rs`, `fauna::flight`, `fauna::slay`, cause `FLAME`): on the share of the cell's land a patch's
-  flame burns (`Burning::share`) the members die that cannot outrun its front: a member gallops at √(`run_froude` g L)
-  (Alexander and Jayes 1983; L = (m / `rho_body`)^(1/3)) times the share of its work its body keeps at its temperature
+  flame burns (`Burning::share`) the members die that cannot outrun its front: a member gallops at √(`run_froude` g h)
+  (Alexander and Jayes 1983; h = `stand_lengths` L its hip height, L = (m / `rho_body`)^(1/3)) times the share of its work its body keeps at its temperature
   (as its walk, 3b), and dies where that is under the speed of the head of the front through that bed (`flame::head_speed`, the one speed the flames' runs use too, `join::run`: R (1 + φ_w) along the wind's own way, Rothermel 1972, and where the crowns burn with it the faster crown flame, `crown_speed`).
   Where heat lit the whole bed at once (`Burning::heated`) no front runs and every member on that share dies. The
   month's own fires catch them the same way.
