@@ -43,7 +43,7 @@ export const KEY_TEXELS = 3;
 export interface SlotLife {
   cell: number; slot: number; root: number; adults: number; young: number; adultKg: number; youngKg: number;
   genes: Omit<Genes, 'kg'>; roamM: number; walkMs: number; forageMs: number; runMs: number; standM: number;
-  perMJ: number; work: number; drinksPerDay: number; restW: number; drinkFrom: number; sprintMs: number;
+  perMJ: number; work: number; drinksPerDay: number; restW: number; drinkFrom: number; sprintMs: number; warmMs: number;
 }
 
 /** A body as the ground is asked about it: its living mass, kg, drawn length and standing height, m, the work of a metre of
