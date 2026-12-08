@@ -34,7 +34,7 @@ export function readTakers(bytes: Uint8Array, words: Words): Takers {
         cell: cell.cell, slot: u(at), root: u(at + 1), adults: f(at + 2), young: f(at + 3), adultKg: f(at + 4), youngKg: f(at + 5),
         genes: { reach: f(at + 6), keep: f(at + 7), coat: f(at + 8), enzyme: f(at + 9), strength: f(at + 10) },
         roamM: f(at + 11), walkMs: f(at + 12), forageMs: f(at + 13), runMs: f(at + 14), standM: f(at + 15), perMJ: f(at + 16),
-        work: f(at + 17), drinksPerDay: f(at + 18), restW: f(at + 19), drinkFrom: u(at + 20),
+        work: f(at + 17), drinksPerDay: f(at + 18), restW: f(at + 19), drinkFrom: u(at + 20), sprintMs: f(at + 21),
       });
     }
     cells.push(cell);

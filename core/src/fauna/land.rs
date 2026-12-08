@@ -71,15 +71,15 @@ pub struct TakerKill {
 
 /// What a slot of takers of cell `cell` did in its last month, for the tape (`Counters::taker_days`; no law reads it): the
 /// speed of its members over the ground while they search and eat, m/s (`Body::walking`), the share of the day they are
-/// out searching and handling, the trips to open liquid a member walks a day (`way::fetch`) and the cell it fetches
-/// liquid from (its own where it walks none).
+/// out eating, searching and handling (`take::scheme`), the drinks a member takes a day of its own cell's liquid and what
+/// it fetches (`way::drinks`) and the cell it fetches liquid from (its own where it fetches none).
 #[derive(Clone, Copy, Debug)]
 pub struct TakerDay {
     pub cell: u32,
     pub slot: u32,
     pub forage: f64,
     pub out: f64,
-    pub trips: f64,
+    pub drinks: f64,
     pub from: u32,
 }
 
