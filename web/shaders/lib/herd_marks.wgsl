@@ -135,11 +135,10 @@ fn hit_lay(dst: ptr<function, vec4f>, shade: ptr<function, f32>, hit: AnimalHit,
   if (hit.a > 0.0) { over(dst, hit.rgb * hit.lit, hit.a * seen); }
 }
 
-// What the animals laid in `dst` show of the pixel with trees `trees`: premultiplied, painted as the map is.
-fn hits_paint(dst: vec4f, trees: Trees) -> vec4f {
+// What the animals laid in `dst` show of the pixel: premultiplied, opaque where they cover it, painted as the map is.
+fn hits_paint(dst: vec4f) -> vec4f {
   if (dst.a <= 0.0) { return vec4f(0.0); }
-  let a = dst.a * mix(trees_read.look.x, 1.0, trees.cover);
-  return vec4f(painted(srgb(dst.rgb / dst.a)), 1.0) * a;
+  return vec4f(painted(srgb(dst.rgb / dst.a)), 1.0) * dst.a;
 }
 
 // The animal `hit` laid over the pixel `px` of the target (`p` its place down the draw), premultiplied, hidden by the trees in
@@ -149,5 +148,5 @@ fn hit_over(hit: AnimalHit, p: vec2f, px: vec2f) -> vec4f {
   var dst = vec4f(0.0);
   var shade = trees.shade;
   hit_lay(&dst, &shade, hit, trees, p);
-  return hits_paint(dst, trees);
+  return hits_paint(dst);
 }
