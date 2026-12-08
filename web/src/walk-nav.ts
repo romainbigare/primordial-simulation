@@ -7,61 +7,13 @@
 // own numbers (`Body`): liquid deeper than it stands is a wall (it floats: laws.md 3b "A flood"); shallower is waded at a
 // share of its speed; a current whose push on its legs beats the footing is a wall; a channel narrower than a stride is
 // stepped over; ground steeper than a hoof holds is a wall, and a climb costs the work of lifting the body.
-import type { Body, GroundBox, Nav, Spread, V2, Wear } from './walk-types';
+import type { Body, Flow, GroundBox, Nav, Spread, V2, Wear } from './walk-types';
+import type { NavWorld } from './walk-nav-world';
+import { liquidShare, climbRatio, DRY, G, CLIMB_EFFICIENCY, AEROBIC_SCOPE, BRUSH_FACTOR, beatenShare, type Liquid, type River, type Node, type Grid, type Texel } from './walk-nav-law';
 import { GridSearch, type SearchOf } from './walk-search';
-import { NAV_DEPTH_STEPS, type NavLie } from './ground';
-import { canopyAt, undergrowthAt } from './paint';
-import type { CoverField } from './canopy';
-import { channelAt, THREAD_DEEP, type Laws, type Land } from './land';
+import { type NavLie } from './ground';
+import { channelAt, THREAD_DEEP } from './land';
 
-/** What the walk reads of the page (`navOf` builds it): the map, the terrain's samples, the channel law, the walk's tiles
- * of each square, the frame's liquid and the trees' cover; `stamp` moves when a tile came or the flows changed. */
-export interface NavWorld {
-  squares: [number, number]; cellM: number; texelM: number; across: number; sampleM: number; stepMost: number; tileSide: number; laws: Laws;
-  tile(x: number, y: number): NavLie | null;
-  pondLevels(): Float32Array;
-  flowAt(k: number): number;
-  floodAt(k: number): number;
-  canopy(x: number, y: number): number;
-  undergrowth(x: number, y: number): number;
-  stamp(): number;
-}
-
-/** Gravity, m/s². */
-const G = 9.81;
-/** The density of the liquid, kg/m³ (the key liquid, water), and of an animal's body (a little over water's: most float
- * with their lungs full and sink with them empty). */
-const LIQUID_KG_M3 = 1000, BODY_KG_M3 = 1050;
-/** The drag coefficient of a body's legs and trunk in a current, over their cross-section (Hoerner 1965, a cylinder at the
- * Reynolds numbers of a stream, 1.0 to 1.2). */
-const DRAG_CD = 1.1;
-/** The friction of a hoof or a pad on a wet stony bed (0.3 to 0.6: Abt and others 1989 find a person's footing against a
- * current gives way near the same). */
-const BED_FRICTION = 0.5;
-/** The share of its length a body is wide across (its chest and legs against a current), 0.25: a horse's or a cow's
- * girth over its length. */
-const WIDTH_SHARE = 0.25;
-/** A stride's length over the body's length (an animal's walking stride is 0.7 to 1.1 of its length). */
-const STRIDE_SHARE = 0.9;
-/** The share of a climb's work the body turns into height (the muscle's efficiency in climbing, 0.25: Margaria 1976;
- * Minetti and others 2002). */
-const CLIMB_EFFICIENCY = 0.25;
-/** The most power a body can work at over its rest, 10 (maximal aerobic power over basal in mammals, Taylor and others
- * 1981, from memory: the core holds no scope of its own). */
-const AEROBIC_SCOPE = 10;
-/** The work of a metre through standing cover over the work of a metre on hard level ground: through heavy brush 1.5 (Soule
- * and Goldman 1972; Pandolf and others 1977: dirt road 1.1, light brush 1.2, heavy brush 1.5, from memory, for a walking person),
- * which a closed undergrowth takes as its share of the ground it closes. */
-const BRUSH_FACTOR = 1.5;
-/** The passes a year at which trampling has taken all but 1/e of a cover (Cole 1995: of an undergrowth, cover is gone at 200 to
- * 500 passes a year, from memory; Cole and Bayfield 1993 give the same order for the plants that bear it least). */
-const CLEARED_PASSES = 200;
-/** The share of an undergrowth that `passes` passes a year take away (it is beaten bare: e^-(passes / `CLEARED_PASSES`) is left). */
-export const beatenShare = (passes: number): number => 1 - Math.exp(-passes / CLEARED_PASSES);
-/** The passes a year that beat away `share` of an undergrowth (`beatenShare`'s inverse). */
-export const passesToBeat = (share: number): number => -CLEARED_PASSES * Math.log(1 - share);
-/** The width of a body's trail, m: the width of its chest and legs, `WIDTH_SHARE` of its length. */
-export const bodyWidthM = (b: Pick<Body, 'lengthM'>): number => WIDTH_SHARE * b.lengthM;
 /** A search over the walk's texels for the trails' spread reads each node as this many texels a side (a wall if any is). */
 const SPREAD_TEXELS = 2;
 /** The slope (rise over run, read over two texels) past which ground is a cliff and a wall, up or down: 1, 45 degrees. A
@@ -76,42 +28,9 @@ const BOX_SHARE = 0.5, BOX_LEAST_M = 150;
 /** The most tiles a search's box may take (the walk keeps `NAV_TILES` in ground.ts, a few more than this). */
 const BOX_TILES_MOST = 9;
 
-/** The liquid over a point: its depth, m, its current's speed, m/s, and its width, m (infinite: a pond's or a flood's). */
-interface Liquid { depth: number; speed: number; width: number }
-/** A channel as the frame's flow makes it: its water's width and mean depth, m, and its current's speed, m/s. */
-interface River { width: number; depth: number; speed: number }
-const DRY: Liquid = { depth: 0, speed: 0, width: Infinity };
-
-/** The energy a walking person spends a metre of path over the gradient `i` (rise over run, signed), J per kg and m (Minetti and
- * others 2002, fitted over gradients of -0.45 to 0.45): the coefficients of 1, i, i², i³, i⁴ and i⁵. It is 2.5 on the level, least
- * a little downhill, and climbs faster than the rise, so a long climb costs less taken across the slope than straight up. */
-const MINETTI = [2.5, 19.6, 51.9, -76.8, -58.7, 280.5];
-/** The gradients the fit holds for; steeper ground costs as the fit's end does for each metre of rise. */
-const MINETTI_MOST = 0.45;
-/** The work of a metre of walking on ground rising `slope` (rise over run, of the way's direction, signed) over its work on the
- * level: it chooses the ways (the speed is `climbShare`'s). Every body has the person's ratio: the fit holds no other. */
-function climbRatio(slope: number): number {
-  const i = Math.min(Math.max(slope, -MINETTI_MOST), MINETTI_MOST), cost = MINETTI.reduceRight((sum, c) => sum * i + c, 0);
-  return (cost * Math.max(Math.abs(slope) / MINETTI_MOST, 1)) / MINETTI[0];
-}
-
 /** A pond's level that moved by less than this since the levels last read is not a change of the ground, m (ground.ts
  * `STAND_STEP_M`: the shore is drawn where it was). */
 const POND_STEP_M = 0.25;
-
-/** A node of a way's search, a texel of the box: its height and the share of its speed the body keeps in the liquid over it
- * (0: a wall). */
-interface Node { h: number; share: number }
-/** The nodes of a search (`gridOf`): its cells, `bw` across and `bh` down, `node` m a side, from node (`x0`, `y0`) of the map's
- * lattice of that side; the middle of a node, its texel read, the node a point lies in, and its cost (`texelCost`) with the
- * wear of the search. */
-interface Grid {
-  x0: number; y0: number; bw: number; bh: number; size: number; node: number;
-  centre(n: number): V2; read(n: number): Texel; at(p: V2): number; nodeCost(n: number): number;
-}
-/** A texel of a way's search: its node, and the cover over it: the trees' canopy and the undergrowth, shares of the ground
- * closed, 0..1 (where trails show most: a body pushes through cover; a worn trail is bare of it). */
-interface Texel extends Node { canopy: number; under: number; wear: number }
 
 export class WalkNav implements Nav {
   private seen = -1;
@@ -272,23 +191,11 @@ export class WalkNav implements Nav {
 
   // ---- what the liquid does to a body -----------------------------------------------------------------------------
 
-  /** The share of its speed the body keeps in `liquid` (0: a wall). */
-  private share(b: Body, liquid: Liquid): number {
-    if (liquid.depth <= 0 || liquid.width < STRIDE_SHARE * b.lengthM) return 1;
-    if (liquid.depth > b.standM) return 0;
-    const wet = Math.min(liquid.depth / b.standM, 1);
-    // The current's push on its legs against its footing: the drag on the part under the liquid, over the friction of its
-    // weight less the liquid's buoyancy.
-    const drag = 0.5 * LIQUID_KG_M3 * liquid.speed ** 2 * DRAG_CD * liquid.depth * WIDTH_SHARE * b.lengthM;
-    const hold = BED_FRICTION * b.kg * G * (1 - (LIQUID_KG_M3 / BODY_KG_M3) * wet);
-    return drag > hold ? 0 : 1 - wet;
-  }
-
   private nodeAt(b: Body, x: number, y: number): Node {
     const t = this.texelOf(x, y);
     // (Off the map is a wall; ground whose tile is not made yet is level and dry, and `missing` says so.)
     if (!t) return { h: 0, share: this.inMap(x, y) ? 1 : 0 };
-    const share = this.share(b, this.liquidOf(t.lie, t.i, t.j, x, y));
+    const share = liquidShare(b, this.liquidOf(t.lie, t.i, t.j, x, y));
     return { h: t.lie.h[t.j * this.world.tileSide + t.i], share: share > 0 && this.slopeAt(x, y) > HOLD_SLOPE ? 0 : share };
   }
 
@@ -408,25 +315,30 @@ export class WalkNav implements Nav {
     return this.legs(b, from, to, found.back, goal, g.centre);
   }
 
-  /** A search outward from `goal` over the ground of `box` for the trails (walk-trails.ts): the cheapest way from every texel it opens
-   * to the goal, with `wear` (passes a year) lowering the cost of the ground it lies on (`texelCost`); it runs until it has opened
-   * the texels of `sources`. Null where the goal is a wall or a tile of the ground is not made yet (it is asked for). */
-  spread(b: Body, goal: V2, box: GroundBox, wear: Wear | null, sources: V2[]): Spread | null {
+  /** A search outward from `goal` over the ground of `box` for the trails (walk-trails.ts): the cheapest way from every node to the
+   * goal, with `wear` (passes a year) lowering the cost of the ground it lies on (`texelCost`). Null where the goal is a wall or a
+   * tile of the ground is not made yet (it is asked for). */
+  spread(b: Body, goal: V2, box: GroundBox, wear: Wear | null): Spread | null {
     void this.version;
     this.missing = false;
     if (this.wall(b, goal[0], goal[1]) || this.missing) return null;
     const g = this.gridOf(b, box, SPREAD_TEXELS, wear);
     if (!g) return null;
-    const found = new GridSearch(this.edgesOf(g, () => 0), g.at(goal)), pending = new Set(sources.map(p => g.at(p)));
+    const found = new GridSearch(this.edgesOf(g, () => 0), g.at(goal));
     return {
-      run: opens => found.run(opens, n => { pending.delete(n); return pending.size === 0; }) !== -2,
-      wayFrom: p => {
-        const c = g.at(p);
-        if (!found.opened(c)) return null;
-        const way: V2[] = [p];
-        for (let n = found.back[c]; n >= 0; n = found.back[n]) way.push(g.centre(n));
-        way.push(goal);
-        return way;
+      run: opens => found.run(opens, () => false) !== -2,
+      flows: mass => {
+        // The nodes from the farthest in: each passes on what it holds, and what came to it, to the node before it on its way.
+        const held = new Float64Array(g.size), out: Flow[] = [], reached: number[] = [];
+        for (let n = 0; n < g.size; n++) if (found.opened(n)) { const p = g.centre(n); held[n] = mass(p[0], p[1]); reached.push(n); }
+        reached.sort((m, n) => found.cost[n] - found.cost[m] || n - m);
+        for (const n of reached) {
+          const next = found.back[n];
+          if (next < 0 || held[n] <= 0) continue;
+          held[next] += held[n];
+          out.push({ from: g.centre(n), to: g.centre(next), flow: held[n] });
+        }
+        return out;
       },
     };
   }
@@ -447,26 +359,4 @@ export class WalkNav implements Nav {
     }
     return out;
   }
-}
-
-/** The walk over the page's ground (`NavWorld` of `land`: its tiles, flows and floods); `canopy` the trees' canopy over a
- * point (paint.ts `canopyAt`, of the cover's field), the share of the ground their crowns close, and `undergrowth` the
- * share the low plants under them close. */
-export function navOf(land: Land, canopy: (x: number, y: number) => number, undergrowth: (x: number, y: number) => number): WalkNav {
-  const t = land.tiles, m = t.map, s = land.samples;
-  return new WalkNav({
-    squares: [m.w, m.h], cellM: m.cell_m, texelM: m.cell_m / 2 ** NAV_DEPTH_STEPS, across: s.across, sampleM: land.sampleM, stepMost: t.meta.step_most, tileSide: t.meta.size, laws: land.laws,
-    tile: (x, y) => t.navTile(x, y), pondLevels: () => t.pondLevels, flowAt: k => land.flowAt(k), floodAt: k => land.floodAt(k), canopy, undergrowth,
-    stamp: () => t.navVersion + land.flowVersion,
-  });
-}
-
-/** The trees' canopy and the undergrowth over a point, as shares of the ground closed (0..1), read from the cover's field
- * `field()` (null: none) of squares `cellM` m wide, each blended between the squares' centres as the GPU blends the field
- * (paint.ts `canopyAt`, `undergrowthAt`). */
-export function coverOf(field: () => CoverField | null, cellM: number): { canopy: (x: number, y: number) => number; undergrowth: (x: number, y: number) => number } {
-  return {
-    canopy: (x, y) => { const f = field(); return f ? canopyAt(f.data, f.w, f.h, x / cellM, y / cellM)[0] : 0; },
-    undergrowth: (x, y) => { const f = field(); return f ? undergrowthAt(f.data, f.w, f.h, x / cellM, y / cellM) : 0; },
-  };
 }

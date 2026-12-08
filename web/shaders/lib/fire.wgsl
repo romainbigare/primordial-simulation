@@ -18,6 +18,8 @@ struct Fire {
   // (1 as it takes, fading to 0) and how deep its flaming band is, m; those places, m, two a member; the heat of what it
   // left glowing, its embers and hot ground (1 fresh, cooling to 0: burns.ts `heat`).
   burns: array<vec4f, 32>,
+  // The trails in view (web/src/trail-book.ts `uniforms`, trail.wgsl): their count, then two a segment, `TRAIL_SEGS` at most.
+  trails: array<vec4f, 129>,
 }
 // The burns the uniforms hold, the members each takes and the most places each grows from (burns.ts `BURNS`,
 // `BURN_VEC4S`, `SEEDS`).

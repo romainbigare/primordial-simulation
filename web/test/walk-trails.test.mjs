@@ -8,7 +8,7 @@ const { TrailBuild, ROUNDS } = trailsOf();
 const SIDE = 2000;
 
 /** The trails of square (0, 0) of `nav` for walkers of `body` at `homes`, run to the end. */
-function build(nav, body, homes, slot = slotOf(0, 180)) {
+function build(nav, body, homes, slot = slotOf(0, 18000)) {
   const b = new TrailBuild(0, 0, SIDE, nav, homes.map((h, i) => groupAt(0, h, body, i)), [slot]);
   for (let guard = 0; guard < 2000 && !b.step(50); guard++);
   assert.ok(b.result, 'the trails were built');
@@ -36,14 +36,14 @@ test('trails are the same each time and the ways stop changing as the rounds go'
   assert.ok(a.followShare > 0.05 && a.followShare <= 1, `a share of the walking follows a trail: ${a.followShare}`);
 });
 
-test('ways draw together: worn ground in cover takes more of the walking than the same ground bare', () => {
+test('ways draw together: in cover the same walking is worn into fewer metres of trail than on bare ground', () => {
   const closed = build(forest(), deer, HOMES), open = build(navWorld(), deer, HOMES);
-  assert.ok(closed.followShare >= open.followShare, `${closed.followShare} against ${open.followShare}`);
+  assert.ok(closed.lengthM <= open.lengthM, `${closed.lengthM} against ${open.lengthM}`);
 });
 
 test('a trail never goes into liquid its walker cannot cross, and goes round where the river ends', () => {
   // A river along x = 1000 m from the north to y = 500 m, a wall to a hare: homes on both banks.
-  const nav = navWorld(5, 64), result = build(nav, hare, [[600, 300], [1400, 300], [700, 1500]], slotOf(0, 180));
+  const nav = navWorld(5, 64), result = build(nav, hare, [[600, 300], [1400, 300], [700, 1500]], slotOf(0, 18000));
   assert.ok(result.trails.length > 0);
   for (const t of result.trails) for (let k = 0; k < t.points.length - 1; k++) {
     for (let s = 0; s <= 20; s++) {

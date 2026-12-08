@@ -15,6 +15,7 @@ import { TakerCell, Takers, readTakers } from './herds';
 import { GroundTiles } from './ground';
 import { Herd, herdAt, herdsOf } from './herd-places';
 import type { Timetable } from './walk-timetable';
+import { trailBook } from './trail-book';
 
 /** The side of a cell of the icons' sheet (textures/animal-icons.png, written by textures/bake/icons.py), texels. */
 const ICON_SIDE = 96;
@@ -207,6 +208,7 @@ export class HerdMarks {
     const toScreen = (p: [number, number]) => [ox + (p[0] / cellM) * s, oy + (p[1] / cellM) * s];
     const seen = (x: number, y: number, reach: number) => x >= -reach && y >= -reach && x <= W + reach && y <= H + reach;
     if (this.trails) {
+      trailBook.draw(ctx, ox, oy, s, cellM, W, H, colourOf);
       for (const d of this.herds) {
         if (d.ways.range / mpp < TRAIL_FROM_PX) continue;
         const [x, y] = toScreen([d.sx * cellM + d.home[0], d.sy * cellM + d.home[1]]);

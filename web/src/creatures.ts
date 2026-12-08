@@ -18,8 +18,10 @@ import { SITES_SIDE, TakerCell, Takers, readTakers } from './herds';
 import type { CoverField } from './canopy';
 import { baked } from './animal-form';
 import { BodyRef, KeyBook } from './walk-keys';
-import { WalkNav, coverOf, navOf } from './walk-nav';
+import { WalkNav } from './walk-nav';
+import { coverOf, navOf } from './walk-nav-world';
 import { Timetable, timetableFor } from './walk-timetable';
+import { trailBook } from './trail-book';
 import { chases } from './walk-chases';
 import { placeOf } from './walk-chase';
 import type { WalkGroup } from './walk-group';
@@ -114,7 +116,9 @@ export class Creatures implements LiveLayer {
     const w = this.world, land = this.land;
     if (!w || !land || !this.source) return null;
     const m = w.meta;
-    return timetableFor(this.source, this.before, this.after, m.w, m.herds!.slots, Math.round(m.frames[0].year * YEAR_MONTHS), m.cell_m, this.nav(land), nowS);
+    const table = timetableFor(this.source, this.before, this.after, m.w, m.herds!.slots, Math.round(m.frames[0].year * YEAR_MONTHS), m.cell_m, this.nav(land), nowS);
+    trailBook.use(table);
+    return table;
   }
 
   /** The ground the groups walk over (walk-nav.ts), one for each land. */

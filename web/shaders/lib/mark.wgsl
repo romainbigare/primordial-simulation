@@ -471,6 +471,8 @@ fn living_decided(l: i32, k: vec2f, id: vec2i, at: vec2f, cs: Corners, all: f32,
   let q = mark_plant(l, k, sq, pick.y, place_of(pick.z), 0.0, wades);
   let shows = above_snow(f.snow * f.snow_m, q.h) * thing;
   if (shows <= 0.0) { return none; }
+  // A plant under `TRAIL_TREE_M` tall on a trail is trodden away by its own draw with the chance the trail's wear there takes (trail.wgsl).
+  if (q.h < TRAIL_TREE_M && max(f.depth, f.flood) <= 0.0 && unit(id, TRAIL_TRODDEN_DRAW) < trail_at(at, cover.seen.x)) { return none; }
   // On dry ground under a scar or a passing front (fire.wgsl `plant_fire`, as the field reads it): sooted and burning;
   // killed by its own draw with the chance the burn killed the soft tissue standing there, once it has stopped burning
   // (below `DEAD_AFTER` of its glow), so a burn's plants stand dead and living among each other as the field's mean
@@ -553,6 +555,9 @@ fn ground_open(at: vec2f) -> bool {
 const KILLED_DRAW = 45; const DEAD_AFTER = 0.3;
 // The noise stream of a low mark's own draw of whether a burn burnt it away (`living_decided`).
 const LOW_BURNT_DRAW = 46;
+// The noise stream of a plant's own draw of whether the animals' trail trod it away (`living_decided`), and the height, m, from
+// which a plant is a tree, which a trail does not take (a tree's trunk stands, and trails go round it).
+const TRAIL_TRODDEN_DRAW = 47; const TRAIL_TREE_M = 1.5;
 // The months since a plant a burn killed died, as its ground's byte (`ground_shares`): 1 more than them, at most the
 // byte's top but one (0: living). `dead_months` reads it back.
 fn dead_word(months: f32) -> f32 { return min(1.0 + round(max(months, 0.0)), 254.0) / 255.0; }

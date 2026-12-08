@@ -2,57 +2,64 @@
 import type { V2 } from './walk-types';
 import type { Lattice } from './walk-lattice';
 
-/** A way over a lattice: the cells it passes in order, the passes a year it takes, its length, m, and the width of its bodies, m. */
-export interface TrailWay { cells: number[]; passes: number; length: number; widthM: number }
+/** A step of the settled ways over a lattice: from cell `a` to cell `c`, `length` m, with `passes` a year of bodies `widthM` m wide. */
+export interface Step { a: number; c: number; passes: number; length: number; widthM: number; kind: WayKind }
+/** What a way is for: a walk to water, to a place of rest, or a month's move to an edge of the square (a forager's own legs wear none). */
+export type WayKind = 'drink' | 'rest' | 'move';
 /** A trail: a line of points, m, the passes a year over it and the width of the bodies that use it, m. */
 export interface Trail { points: V2[]; passes: number; widthM: number }
 
-/** A line is looked at for its cells every this share of a cell. */
-const CELL_STEP = 0.5;
 /** A line is simplified to within this share of a cell of itself. */
 const SIMPLIFY_CELLS = 0.5;
 /** The ring about a drinking place, in cells, whose trails are counted. */
 const RING_CELLS = 3;
 
-/** The route of `way` (points, m) over `lattice`, taking `passes` a year of bodies `widthM` m wide. */
-export function trailWayOf(lattice: Lattice, way: V2[], passes: number, widthM: number): TrailWay {
-  const cells: number[] = [];
-  let length = 0;
-  for (let i = 0; i < way.length; i++) {
-    const a = way[Math.max(i - 1, 0)], b = way[i], len = Math.hypot(b[0] - a[0], b[1] - a[1]), steps = Math.max(Math.ceil(len / (CELL_STEP * lattice.cellM)), 1);
-    length += len;
-    for (let k = i === 0 ? 0 : 1; k <= steps; k++) {
-      const c = lattice.cellOf([a[0] + ((b[0] - a[0]) * k) / steps, a[1] + ((b[1] - a[1]) * k) / steps]);
-      if (cells[cells.length - 1] !== c) cells.push(c);
-    }
+/** What a square's wear is made of and what shows of it. */
+export interface Lines { trails: Trail[]; lengthM: number; followShare: number; atWater: number[]; byKind: Record<WayKind, number> }
+
+/** The trails of `steps` over the wear `wear`: the worn cells (`shows` passes a year or more) that the steps make a net of
+ * ground; a trail is a stretch of it between two meetings or ends, simplified. Also the metres of trail; the share of the walking
+ * (passes times metres) that goes over worn cells; the share of the wear (passes times metres) each kind of walk makes; and for each
+ * of `banks` the trails that reach it (the arms of wear about it on a ring of `RING_CELLS` cells). `traffic` and `widths` are the
+ * last round's passes a cell and passes times width. */
+export function linesOf(steps: Step[], wear: Lattice, traffic: Lattice, widths: Lattice, shows: number, banks: V2[]): Lines {
+  const net = new Map<number, Set<number>>(), byKind: Record<WayKind, number> = { drink: 0, rest: 0, move: 0 };
+  let on = 0, all = 0;
+  for (const r of steps) {
+    const weight = r.passes * r.length;
+    all += weight;
+    byKind[r.kind] += weight;
+    if (wear.data[r.a] < shows || wear.data[r.c] < shows) continue;
+    on += weight;
+    for (const [p, q] of [[r.a, r.c], [r.c, r.a]]) { if (!net.has(p)) net.set(p, new Set()); net.get(p)!.add(q); }
   }
-  return { cells, passes, length, widthM };
+  for (const k of Object.keys(byKind) as WayKind[]) byKind[k] = all > 0 ? byKind[k] / all : 0;
+  const lines = chainsOf(net).map(cells => trailOf(cells, wear, traffic, widths)).filter((t): t is Trail => t !== null).map(t => ({ ...t, points: simplifyLine(t.points, SIMPLIFY_CELLS * wear.cellM) }));
+  return { trails: lines, lengthM: lines.reduce((s, t) => s + t.points.reduce((l, p, i) => (i ? l + Math.hypot(p[0] - t.points[i - 1][0], p[1] - t.points[i - 1][1]) : l), 0), 0), followShare: all > 0 ? on / all : 0, atWater: banks.map(b => armsAt(wear, wear.cellOf(b), shows)), byKind };
 }
 
-/** The trails of `routes` over the wear `wear`: the lines of the cells where it is `shows` passes a year or more (each stretch of
- * ground once, the first route to walk it taking it), simplified; their length, m; the share of the walking (passes times metres)
- * that goes over such cells; and for each of `banks` the trails that reach it (the arms of wear about it on a ring of `RING_CELLS`
- * cells). `traffic` and `widths` are the last round's passes a cell and passes times width. */
-export function linesOf(routes: TrailWay[], wear: Lattice, traffic: Lattice, widths: Lattice, shows: number, banks: V2[]): { trails: Trail[]; lengthM: number; followShare: number; atWater: number[] } {
-  const used = new Set<number>(), trails: Trail[] = [];
-  let on = 0, all = 0;
-  for (const r of routes) {
-    let run: number[] = [];
-    const flush = () => { const t = trailOf(run, wear, traffic, widths); if (t) trails.push(t); run = []; };
-    r.cells.forEach((c, i) => {
-      const shown = wear.data[c] >= shows;
-      if (i > 0) {
-        const a = r.cells[i - 1], from = wear.centre(a), to = wear.centre(c), step = Math.hypot(to[0] - from[0], to[1] - from[1]);
-        all += r.passes * step;
-        if (shown && wear.data[a] >= shows) on += r.passes * step;
-        const key = Math.min(a, c) * wear.data.length + Math.max(a, c);
-        if (shown && wear.data[a] >= shows && !used.has(key)) { used.add(key); if (!run.length) run.push(a); run.push(c); } else flush();
-      }
-    });
-    flush();
+/** The chains of cells of a net (cell to the cells it joins): each runs from a cell that is an end or a meeting (not two joins) to the
+ * next, each join once; what is left is rings, taken from any cell. */
+function chainsOf(net: Map<number, Set<number>>): number[][] {
+  const done = new Set<number>(), chains: number[][] = [], key = (a: number, c: number) => Math.min(a, c) * 1e7 + Math.max(a, c);
+  const follow = (start: number, first: number): number[] => {
+    const chain = [start];
+    let prev = start, at = first;
+    while (!done.has(key(prev, at))) {
+      done.add(key(prev, at));
+      chain.push(at);
+      const next = [...net.get(at)!].filter(n => n !== prev);
+      if (net.get(at)!.size !== 2 || next.length !== 1) break;
+      prev = at; at = next[0];
+    }
+    return chain;
+  };
+  const cells = [...net.keys()].sort((a, b) => a - b);
+  for (const pass of [0, 1]) for (const c of cells) {
+    if (pass === 0 && net.get(c)!.size === 2) continue;
+    for (const n of [...net.get(c)!].sort((a, b) => a - b)) if (!done.has(key(c, n))) chains.push(follow(c, n));
   }
-  const lines = trails.map(t => ({ ...t, points: simplifyLine(t.points, SIMPLIFY_CELLS * wear.cellM) }));
-  return { trails: lines, lengthM: lines.reduce((s, t) => s + t.points.reduce((l, p, i) => (i ? l + Math.hypot(p[0] - t.points[i - 1][0], p[1] - t.points[i - 1][1]) : l), 0), 0), followShare: all > 0 ? on / all : 0, atWater: banks.map(b => armsAt(wear, wear.cellOf(b), shows)) };
+  return chains;
 }
 
 /** The trail of a run of `cells` (none under two): its passes a year the wear's mean over them, its width the traffic's mean. */
