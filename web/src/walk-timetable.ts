@@ -27,7 +27,7 @@ const groupKey = (row: number, index: number, size: number, animal: number): str
 interface Lot { s: SquareSlot; shift: [number, number]; company: Company; size: number; most: number; count: number; sq: number }
 /** The groups of a square: those made, the slots they come from, how far the making has come (group `k` of slot `lot`), at which
  * smallest body (`least`), and the groups of the table before. */
-interface Made { list: WalkGroup[]; known: boolean; lots: Lot[]; lot: number; k: number; least: number; kept: Map<string, WalkGroup> }
+interface Made { list: WalkGroup[]; known: boolean; lots: Lot[]; lot: number; k: number; least: number; kept: Map<string, WalkGroup>; have: Set<string> }
 
 /** The groups of a map's slots, made square by square as they are asked for. */
 export class Timetable {
@@ -69,7 +69,7 @@ export class Timetable {
   private make(at: number, sx: number, sy: number, known: boolean): Made {
     const slots = this.table.bySquare.get(sy * this.w + sx) ?? [], lots = slots.map(slot => this.lotOf(slot, slots));
     const before = this.before?.groups.get(at)?.list ?? [];
-    const made: Made = { list: [], known, lots, lot: 0, k: 0, least: Infinity, kept: new Map(before.map(g => [groupKey(g.slot, g.spec.index, g.spec.size, g.spec.animal), g])) };
+    const made: Made = { list: [], known, lots, lot: 0, k: 0, least: Infinity, kept: new Map(before.map(g => [groupKey(g.slot, g.spec.index, g.spec.size, g.spec.animal), g])), have: new Set() };
     if (known) this.rebuilt++; else this.grow(made, 0, Infinity);
     this.groups.set(at, made);
     return made;
@@ -79,12 +79,11 @@ export class Timetable {
    * is smaller than before: the groups made are kept), until `deadline`. */
   private grow(made: Made, least: number, deadline: number): void {
     if (least < made.least) { made.least = least; made.lot = 0; made.k = 0; }
-    const have = new Set(made.list.map(g => groupKey(g.slot, g.spec.index, g.spec.size, g.spec.animal)));
     for (; made.lot < made.lots.length; made.lot++, made.k = 0) {
       const lot = made.lots[made.lot];
       for (; made.k < lot.count; made.k++) {
         if (performance.now() > deadline) { this.building = true; return; }
-        const g = this.groupAt(lot, made.k, made.least, made.kept, have);
+        const g = this.groupAt(lot, made.k, made.least, made.kept, made.have);
         if (g) made.list.push(g);
       }
     }
@@ -118,14 +117,16 @@ export class Timetable {
     const key = groupKey(s.row, k, size, animal);
     if (have.has(key)) return null;
     const adultM = s.adultM * shape, frame = this.frameOf(s, ranks, size), held = kept.get(key);
-    if (held) { held.refresh(s); held.census.set(frame, this.arrivedS); return held; }
+    if (held) { held.refresh(s); held.census.set(frame, this.arrivedS); have.add(key); return held; }
     if (adultM < least) return null;
     const spec: GroupSpec = {
       sx: s.sx, sy: s.sy, side: this.cellM, slot: s.row, index: k, company, size, ranks, seed: [sq, k], range: s.range, animal, grazes: grazesAt(animal),
       stepDuty: stepDutyOf(s.strength > 0), adultKg: s.adultKg, adultM, youngM: s.youngM * shape, walkMs: s.walkMs, perMJ: s.perMJ, restW: s.restW,
     };
     const home = this.homeOf(s, k, shift, spec);
-    return home ? new WalkGroup(spec, this.nav, home, this.w, new Census(frame), s) : null;
+    if (!home) return null;
+    have.add(key);
+    return new WalkGroup(spec, this.nav, home, this.w, new Census(frame), s);
   }
 
   /** What the world's frame says of the members of slot `s` that a group of `ranks` holds: how many, how young, and of those that
