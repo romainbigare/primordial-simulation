@@ -44,8 +44,8 @@ fn of(w: &World, i: usize) -> &Fauna {
 /// law of upkeep, the walk and the heat, J, its living mass `m` kg: at rest Kleiber's (`c_basal` + `c_muscle`)
 /// m^`upkeep_exp` in its tissue's share (`fauna::tissue`) and its gut's capacity (`c_capacity` of the fuel it could free), at the pace of its burning at its
 /// body's temperature, times its repair factor, and the field activity
-/// (`fauna::field_activity`, in its tissue's share); the walk of its whole working time searching, bite by bite (speed
-/// (`walk_froude` g L)^0.5, slowed by the clipping of its bites, at `c_move` (m / `move_ref`)^`move_exp` J per kg and m); no less than its coat loses to
+/// (`fauna::field_activity`, in its tissue's share, less the walk's power); the walk of its day range over its working
+/// time (`fauna::day_range`, at `c_move` (m / `move_ref`)^`move_exp` J per kg and m); no less than its coat loses to
 /// colder ground.
 fn burnt_a_day(w: &World, row: usize, m: f64, t: f64) -> f64 {
     let (ph, g, chem) = (&w.cfg.phys, &TAKER_KINDS[row].genes, &w.chem);
@@ -54,13 +54,11 @@ fn burnt_a_day(w: &World, row: usize, m: f64, t: f64) -> f64 {
     let tb = (g[KEEP] as f64).max(t);
     let pace = rx.arrhenius(tb) / rx.arrhenius(ph.t_cat);
     let rest = rest_a_day(w, row, m, t);
-    let (work, len) = ((rx.arrhenius(tb) / rx.arrhenius(fauna::WORK_T)).min(1.0), (m / ph.rho_body).cbrt());
+    let work = (rx.arrhenius(tb) / rx.arrhenius(fauna::WORK_T)).min(1.0);
     let tissue = fauna::tissue(ph, g[KEEP] as f64);
-    let field = tissue * fauna::field_activity(ph, m, (pace, work)) * DAY;
-    let speed = (ph.walk_froude * w.cfg.gravity * fauna::height(ph, len)).sqrt() * work;
-    let bite = (ph.bite_breadth * m.powf(ph.bite_exp)).powi(2);
-    let walking = 1.0 / (1.0 / (speed * len) + ph.bite_time / work / bite) / len;
+    let walking = fauna::day_range(ph, m) / (ph.busy * DAY) * work;
     let walk = walking * ph.busy * DAY * ph.c_move * (m / ph.move_ref).powf(ph.move_exp) * m;
+    let field = (tissue * fauna::field_activity(ph, m, (pace, work)) * DAY - walk).max(0.0);
     let coat = ph.meeh * m.powf(2.0 / 3.0) / (ph.r_air + g[fauna::COAT] as f64 * ph.r_coat);
     (rest + field + walk).max(coat * (g[KEEP] as f64 - t).max(0.0) * DAY)
 }

@@ -237,6 +237,9 @@ pub struct Physics {
     pub run_froude: f64,
     /// A taker's standing height over its length (m / `rho_body`)^(1/3): a flood deeper than it floats it
     pub stand_lengths: f64,
+    /// The distance a herbivore of 1 kg living walks in a day, m, and the power of its living mass that grows as
+    pub c_day_range: f64,
+    pub day_range_exp: f64,
     /// A taker's top sprint at 1 kg living, m/s; the power of its living mass it grows as there, and that power's fall a decade of mass
     pub c_sprint: f64,
     pub sprint_exp: f64,
@@ -463,6 +466,8 @@ impl Default for Physics {
             walk_froude: 0.25,
             run_froude: 2.5,
             stand_lengths: 2.0,
+            c_day_range: 456.0,
+            day_range_exp: 0.25,
             c_sprint: 8.356,
             sprint_exp: 0.25892,
             sprint_bend: 0.06237,

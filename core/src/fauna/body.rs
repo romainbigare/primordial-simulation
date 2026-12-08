@@ -39,7 +39,7 @@ pub(super) struct Body {
     /// Its walking speed, m/s; the width of ground it searches a s, m²/s; its chewing power, W; its working time, s a day
     pub(super) speed: f64,
     pub(super) search: f64,
-    /// Its speed over the ground while it searches, m/s: it walks between bites and stands while it clips
+    /// Its speed over the ground while it searches, m/s: its day range over its working time, at its work
     pub(super) walking: f64,
     pub(super) chew: f64,
     pub(super) busy: f64,
@@ -79,7 +79,9 @@ pub(super) struct Body {
 /// - The walk: speed √(`walk_froude` g h), h its hip height (`height`) (Alexander and Jayes 1983), at `c_move` × (m / `move_ref`)^`move_exp` J per
 ///   kg and m (Taylor et al. 1982); it searches a strip as wide as its body, `busy` of the day,
 ///   bite by bite: a bite of area (`bite_breadth` m^`bite_exp`)² (Illius and Gordon 1987; Gordon, Illius and Milne 1996)
-///   takes `bite_time` to clip (Shipley et al. 1994), so the ground it clips is bounded by its bites.
+///   takes `bite_time` to clip (Shipley et al. 1994), so the ground it clips is bounded by its bites. Its speed over
+///   the ground while it searches (`walking`) is its day range (`day_range`) over its working time, at its work: it
+///   walks on between its feeding stations, and the walk's work is part of its field rate (`field`), taken out of it.
 /// - Its chewing power `chew` × m^`upkeep_exp`; its jaw's force `jaw` × m^`jaw_exp` (what frame it can cut,
 ///   `contract::widest`); the band ± `BAND` decades about its `REACH` gene, no higher than `reach_len` lengths; its bite's
 ///   floor `bite_floor` lengths.
@@ -106,9 +108,10 @@ pub(super) fn body(w: &World, p: &Parts, f: &Fauna, (x, mm): (usize, &[f64; NF])
     let rest = (upkeep(ph, m, strength, tissue) + ph.c_capacity * dec(g[ENZYME]) * m * fuel) * k;
     let held = keep > t;
     let work = work(rx, tb);
-    let field = tissue * field_activity(ph, m, (pace, work));
     let speed = walk_speed(w, m) * work;
     let (area, busy) = (ph.meeh * m.powf(2.0 / 3.0), ph.busy * DAY);
+    let walking = day_range(ph, m) / busy * work;
+    let field = (tissue * field_activity(ph, m, (pace, work)) - walking * ph.busy * move_work(ph, m)).max(0.0);
     let coat = area / (ph.r_air + g[COAT] as f64 * ph.r_coat);
     let lying = gathered.min(speed * len * busy * remains);
     let (open, shelled) = if held { (coat * (keep - t), shell(ph, area, coat, lying) * (keep - t)) } else { (0.0, 0.0) };
@@ -133,7 +136,7 @@ pub(super) fn body(w: &World, p: &Parts, f: &Fauna, (x, mm): (usize, &[f64; NF])
         field,
         speed,
         search: bitten,
-        walking: if speed * len > 0.0 { speed * bitten / (speed * len) } else { 0.0 },
+        walking,
         chew: ph.chew * m.powf(ph.upkeep_exp) / DAY * work,
         busy,
         per_m: move_work(ph, m),
@@ -284,12 +287,20 @@ pub fn tissue(ph: &crate::Physics, keep: f64) -> f64 {
     ph.c_ecto + (1.0 - ph.c_ecto) * kept
 }
 
+/// The distance a herbivore of living mass `m` kg walks in a day, m: `c_day_range` m^`day_range_exp` (the measured day
+/// range of herbivorous mammals, Garland 1983; Carbone et al. 2005). A member walks it over its working time while it
+/// searches and eats, at the share of its work its body keeps.
+pub fn day_range(ph: &crate::Physics, m: f64) -> f64 {
+    ph.c_day_range * m.powf(ph.day_range_exp)
+}
+
 /// What a free-living body of living mass `m` kg burns beyond its rest and its digesting, W, at the pace `pace` of its
 /// burning over that at `t_cat` and the work `work` of its body over that at `WORK_T` (`body`): the field metabolic rate
 /// of mammals, `c_field` m^`field_exp` a day at `WORK_T` (Nagy, Girard and Brown 1999), at its body's pace, less the heat
 /// of digesting it (`feeding_heat` of what it digests: the rest and the field activity are what its meal pays for, and
 /// the digesting heats it beside them) and less Kleiber's rest at its pace. It is what a free-living body does that a
-/// resting one does not (locomotion, standing, vigilance, quarrels, the heat to keep warm); none below zero. The cost of
+/// resting one does not (locomotion, standing, vigilance, quarrels, the heat to keep warm); none below zero. The walk
+/// of a searching body is booked inside it (`body` takes its mean power out of it). The cost of
 /// its gut and its repair (genes) come on top of it, not out of it.
 pub fn field_activity(ph: &crate::Physics, m: f64, (pace, work): (f64, f64)) -> f64 {
     ((1.0 - ph.feeding_heat) * ph.c_field * m.powf(ph.field_exp) * work - (ph.c_basal + ph.c_muscle) * m.powf(ph.upkeep_exp) * pace).max(0.0) / DAY

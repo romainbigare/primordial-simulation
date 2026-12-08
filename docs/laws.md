@@ -1405,13 +1405,18 @@ its own mass):
   (the pace at its body's temperature over that at `WORK_T`, at most 1): 2.4 to 2.9 times Kleiber's rest; in its tissue's
   share, so a body that keeps no heat burns the cold-bodied line (free-living reptiles burn about a quarter of a mammal's
   rate at the same temperature, Nagy 2005, from memory). Its rest is not
-  all of it: its locomotion, standing, vigilance, quarrels and keeping warm add the rest. The model walks its bites and
-  its hops by their own law; this term is the line less the heat of digesting (`feeding_heat` of the rate) less Kleiber's
-  rest at its pace, none below zero. It adds to the body's heat balance with its rest, its digesting and its walk
-  (`Body::made`), so the heat its coat loses is met by it first. A gut's capacity and the repair gene come on top of it,
-  so their cost is paid.
-  Known limit: the line already holds the locomotion of free-living bodies, and the walk is booked again on top of it, so a
-  body burns 3 to 11 % over the line.
+  all of it: its locomotion, standing, vigilance, quarrels and keeping warm add the rest. The model walks its hops and its
+  way to liquid by their own law; this term is the line less the heat of digesting (`feeding_heat` of the rate) less
+  Kleiber's rest at its pace, in its tissue's share, less the mean power of the walk of its searching (`walking` ×
+  `busy` × `move_work`: the line holds that locomotion, so it is booked once), none below zero. It adds to the body's heat
+  balance with its rest, its digesting and its walk (`Body::made`), so the heat its coat loses is met by it first. A
+  gut's capacity and the repair gene come on top of it, so their cost is paid. A body that keeps no heat has a line a
+  fraction of a mammal's: its walk is the same work a metre, so the walk takes the whole of its field term and the rest
+  of its walk is a cost on top of the line.
+- **The walk while it searches** (`body::day_range`, `Body::walking`): a member walks `c_day_range` m^`day_range_exp`
+  m a day (the day range of herbivorous mammals, Garland 1983; Carbone et al. 2005) over its working time `busy`, at
+  the share of its work its body keeps. The ground it clips is the bites' (the take, below); a body eats at feeding
+  stations and steps on, so the walk is longer than the strip its bites clip.
 - **Digesting heats** (`gut::Gut::digestible`, `Body::fed`): once the bite is known, digesting it heats the body by the
   share `feeding_heat` of the energy it digests (the fuel and body matter it took that is open (`Gut::shut`) and the fuel its splitting of walls
   makes; Blaxter 1989; ARC 1980). That heat adds to its rest and walk in its heat balance: it is burnt by the order of
