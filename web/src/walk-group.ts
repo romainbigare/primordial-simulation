@@ -8,6 +8,7 @@
 import { Activity, Body, Bout, Group, MotionKey, Nav, Pose, V2 } from './walk-types';
 import { unit } from './walk-seed';
 import { smooth } from './earth';
+import { chaseKey } from './walk-chases';
 
 /** The bout of a mammal of 1 kg, s, and the power of its mass it grows as (Calder 1984: physiological times scale as mass to the
  * quarter; anchored so a 100 kg grazer forages for about 1.5 h). A cycle is this many bouts long: a forage and a rest as long. */
@@ -304,7 +305,11 @@ export class WalkGroup implements Group {
   /** Whether the members' looks still change at `t` (a frame came less than `FADE_S` ago). */
   changing(t: number): boolean { return (this.census.fades && t - this.census.arrivedS < FADE_S) || t - this.census.shownS < FADE_S; }
 
-  keyOf(rank: number, t: number): MotionKey {
+  /** The key of member `rank` at `t`: a scene's (walk-chases.ts) where the body is in one, else its group's timetable's. */
+  keyOf(rank: number, t: number): MotionKey { return chaseKey(this, rank, t) ?? this.baseKeyOf(rank, t); }
+
+  /** The key of member `rank` at `t` by the group's timetable alone. */
+  baseKeyOf(rank: number, t: number): MotionKey {
     const i = rank - this.ranks[0], delayS = i * FILE_GAP_LENGTHS * this.spec.adultM / Math.max(this.spec.walkMs, 1e-6);
     const piece = this.pieceAt(t, i, delayS, unit(this.spec.seed[0], i, 40), this.offset(i)), look = this.lookOf(rank, t);
     return { ...piece, stride: STRIDE_LENGTHS * look.lengthM, animal: this.spec.animal, lengthM: look.lengthM, alpha: look.alpha };

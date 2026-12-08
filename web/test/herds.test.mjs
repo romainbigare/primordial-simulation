@@ -1,16 +1,9 @@
-// The takers' reader (web/src/herds.ts) and the kills' list the shader reads (web/shaders/lib/herd_walks.wgsl): the numbers both write must
-// agree. Run after `npx tsc -p .` (`npm run build` deletes the compiled modules): `node --test test/herds.test.mjs`.
+// The takers' reader (web/src/herds.ts) and the kills' list the walk plays (web/src/kills.ts). Run after `npx tsc -p .` (`npm run build` deletes the compiled modules): `node --test test/herds.test.mjs`.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
 import { plain, ANIMALS } from './kit.mjs';
 
-const shader = readFileSync(new URL('../shaders/lib/herd_walks.wgsl', import.meta.url), 'utf8');
-const herds = new Function('ANIMALS', `${['data', 'fields', 'earth', 'between', 'animal-form', 'kills', 'herds'].map(plain).join('\n')}\nreturn { KILLS_MOST, assignKills, readTakers };`)(ANIMALS);
-
-test('the kills\' list is the shader\'s', () => {
-  assert.equal(herds.KILLS_MOST, +shader.match(/^const KILLS_MOST = (\d+);/m)[1]);
-});
+const herds = new Function('ANIMALS', `${['data', 'fields', 'earth', 'between', 'animal-form', 'kills', 'herds'].map(plain).join('\n')}\nreturn { assignKills, readTakers };`)(ANIMALS);
 
 test('the list reads a slot\'s strength and the kills after the lots', () => {
   const words = { cell_words: 6, slot_words: 21, flow_words: 5, kill_words: 4, slots: 8 };

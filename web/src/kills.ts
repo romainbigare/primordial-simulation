@@ -1,9 +1,8 @@
-// The kills of a month as the page draws them (docs/tape.md "Takers", handover 10.4): the core says how many members of each prey
-// slot of a cell each eater slot of the cell killed (`TakerKill`); the page draws a scene for each whole member of them, in the
-// square where the member stood (lib/herd_walks.wgsl `kill_times`, members.wgsl): a hunter of the eater slot stands near the prey, walks to it,
-// the prey runs a short way, and at the kill it is gone; the hunter stays there until the gap ends. Which members: the prey are the ranks that vanish from the prey slot
-// in the gap, the first after those that walk away over an edge (`herds.ts` `slotTable`), so a prey member never leaves twice
-// and never comes back; the hunters are the first members of the eater slot that stand in the square both before and after.
+// The kills of a month as the walk plays them (docs/tape.md "Takers", handover 10.4): the core says how many members of each prey
+// slot of a cell each eater slot of the cell killed (`TakerKill`); the walk plays a chase for some of the whole members of them (walk-chases.ts),
+// in the square where the member stood. Which members: the prey are the ranks that vanish from the prey slot in the gap, the first after
+// those that walk away over an edge (`herds.ts` `slotTable`), so a prey member never leaves twice and never comes back; the hunters are
+// the first members of the eater slot that stand in the square both before and after.
 // The counts are whole (`wholeMembers`): a kill's members are its floor and one more with the probability of the fraction (a hash of the
 // cell, the slots and the month), never rounded up (CLAUDE.md 3.2).
 

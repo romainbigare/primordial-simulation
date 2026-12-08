@@ -7,21 +7,22 @@
 // constant velocity (walk-keys.ts) that the GPU plays; the world's time only says who exists (a member that is born or dies fades
 // in or out in place, walk-group.ts). The layer keeps no timer: the map asks `moving` when it schedules the live layer (map.ts
 // `ticks`), as often as the fastest body needs to move a pixel at a time. Each body is a quad of its own: the bodies of the groups
-// in view, listed from the north, then the kills' scenes.
+// in view, listed from the north, then the bodies the kills' scenes hold (walk-chases.ts).
 import { Moment, between } from './between';
 import { World, YEAR_MONTHS } from './data';
 import { Draw, Pass, Texture, Uniforms, notMade } from './gpu';
 import { groundDetail } from './detail';
 import type { LiveFrame, LiveLayer } from './live-pass';
 import type { Land } from './land';
-import { KILLS_MOST, SITES_SIDE, TakerCell, Takers, readTakers } from './herds';
+import { SITES_SIDE, TakerCell, Takers, readTakers } from './herds';
 import type { CoverField } from './canopy';
 import { baked } from './animal-form';
 import { BodyRef, KeyBook } from './walk-keys';
 import { WalkNav, coverOf, navOf } from './walk-nav';
 import { Timetable, timetableFor } from './walk-timetable';
+import { chases } from './walk-chases';
+import { placeOf } from './walk-chase';
 import type { WalkGroup } from './walk-group';
-import { lowbias } from './walk-seed';
 
 /** Animals are drawn where a pixel of the screen takes no more than this many metres: farther, none shows (a herd's
  * patch is under a thousandth of the ground). */
@@ -44,8 +45,6 @@ const HOME_ROAM_REACH = 1.5;
 
 /** The four-wide members of the animals' uniforms (lib/herd_marks.wgsl `Herds`). */
 const HEAD_VEC4S = 4;
-/** The kills' uniforms (lib/herd_walks.wgsl `Kills`): the kills' and bodies' numbers, then each kill's words. */
-const KILL_VEC4S = 1 + KILLS_MOST;
 /** The most a body's shadow reaches from its foot, in body lengths (lib/herd_marks.wgsl `SHADOW_REACH`). */
 const SHADOW_REACH = 2.4;
 /** The key texture's binding in members.wgsl. */
@@ -56,8 +55,8 @@ const KEYS_BINDING = 39;
  * (west, east, north, south) and the moment. */
 export interface HerdView { x0: number; y0: number; x1: number; y1: number; mpp: number; seen: number; whole: number[]; into: number[]; span: number[]; moment: Moment; detail: Texture }
 
-/** The bodies of the groups in view: the rows of the key texture, the name of that layout and the kills' words. */
-interface Bodies { refs: BodyRef[]; layout: string; kills: number[][] }
+/** The bodies of the groups in view: the rows of the key texture and the name of that layout. */
+interface Bodies { refs: BodyRef[]; layout: string }
 
 /** The animals over the live map: what it reads (`set`), drawn by the GPU at every frame. */
 export class Creatures implements LiveLayer {
@@ -167,26 +166,20 @@ export class Creatures implements LiveLayer {
     return out.sort((a, b) => a.y - b.y).map(o => o.g);
   }
 
-  /** The bodies of `groups` at real time `t` (those that show, and the kills' two), the name of that layout of rows and the kills'
-   * words (their prey's and hunter's rows, and a draw of their own): a kill is drawn only where both its bodies are in view. */
-  private bodiesOf(table: Timetable, groups: WalkGroup[], t: number): Bodies {
-    const byGroup = new Map<string, WalkGroup>(), sizeOf = new Map<string, number>(), place = (sx: number, sy: number, row: number, rank: number) => `${sx}:${sy}:${row}:${rank}`;
-    for (const g of groups) { byGroup.set(`${g.spec.sx}:${g.spec.sy}:${g.slot}:${g.spec.index}`, g); sizeOf.set(`${g.spec.sx}:${g.spec.sy}:${g.slot}`, g.spec.size); }
-    const inView = (sx: number, sy: number, row: number, rank: number) => byGroup.has(`${sx}:${sy}:${row}:${Math.floor(rank / (sizeOf.get(`${sx}:${sy}:${row}`) ?? Infinity))}`);
-    const scenes = table.table.kills.filter(k => inView(k.sx, k.sy, k.preyRow, k.preyRank) && inView(k.sx, k.sy, k.hunterRow, k.hunterRank));
-    const sceneOf = new Set(scenes.flatMap(k => [place(k.sx, k.sy, k.preyRow, k.preyRank), place(k.sx, k.sy, k.hunterRow, k.hunterRank)]));
-    const refs: BodyRef[] = [], rows = new Map<string, number>();
+  /** The bodies of `groups` at real time `t` (those that show and are in no scene) and those the scenes hold, and the name of that
+   * layout of rows. */
+  private bodiesOf(groups: WalkGroup[], t: number): Bodies {
+    const refs: BodyRef[] = [];
     for (const g of groups) {
       const most = Math.max(g.census.was, g.census.is);
       for (let rank = g.ranks[0]; rank < Math.min(g.ranks[1], most); rank++) {
-        const scene = sceneOf.has(place(g.spec.sx, g.spec.sy, g.slot, rank));
-        if (!scene && g.lookOf(rank, t).alpha <= 0) continue;
-        rows.set(place(g.spec.sx, g.spec.sy, g.slot, rank), refs.length);
-        refs.push({ group: g, rank, scene });
+        if (chases.holds(placeOf(g, rank)) || g.lookOf(rank, t).alpha <= 0) continue;
+        refs.push({ group: g, rank });
       }
     }
-    const layout = groups.map(g => `${g.id}.${g.census.was}.${g.census.is}.${g.changing(t) ? 1 : 0}`).join(',') + '|' + [...sceneOf].join(',');
-    return { refs, layout, kills: scenes.map(k => [rows.get(place(k.sx, k.sy, k.preyRow, k.preyRank))!, rows.get(place(k.sx, k.sy, k.hunterRow, k.hunterRank))!, lowbias(k.sx, k.sy, 70 + k.preyRank) & 0x7fffffff, 0]) };
+    refs.push(...chases.bodies());
+    const layout = groups.map(g => `${g.id}.${g.census.was}.${g.census.is}.${g.changing(t) ? 1 : 0}`).join(',') + '|' + chases.layout();
+    return { refs, layout };
   }
 
   /** Decide the draw of the animals over a map whose corner is at (ox, oy) and whose square takes `s` css px, on a screen of `d`
@@ -209,19 +202,17 @@ export class Creatures implements LiveLayer {
     const groups = this.groupsIn(table, v.span, [west, north, east, south].map(x => x * m.cell_m), least, t);
     this.shows = groups.length > 0;
     if (!this.shows) return;
-    const body = this.bodiesOf(table, groups, t), keys = this.keys ??= new KeyBook(gpu);
+    chases.consider(table, groups, this.nav(this.land!), t);
+    const body = this.bodiesOf(groups, t), keys = this.keys ??= new KeyBook(gpu);
     const count = keys.update(body.refs, body.layout, t);
-    const kills = new Uniforms(KILL_VEC4S);
-    new Uint32Array(kills.buffer).set([body.kills.length, count], 0);
-    body.kills.forEach((k, i) => new Uint32Array(kills.buffer, 16 * (1 + i)).set(k));
     this.hz = Math.min(REDRAW_HZ[1], Math.max(REDRAW_HZ[0], keys.fastestMs / (v.mpp / v.seen) / PIXELS_A_DRAW));
     // (Their programs are made in their turn; the frames go on meanwhile, and they draw once they are.)
     const missing = notMade(gpu, ['members']);
     f.waiting.push(...missing);
     if (missing.length) return;
     this.rect = [v.x0, v.y0, v.x1 - v.x0, v.y1 - v.y0];
-    this.binds = { ...laws, ...f.depth, 3: this.uniforms(v, t - keys.epochS).buffer, 5: kills.buffer, 20: v.detail, 21: 'tile', [KEYS_BINDING]: keys.texture };
-    this.instances = count + 2 * body.kills.length;
+    this.binds = { ...laws, ...f.depth, 3: this.uniforms(v, t - keys.epochS).buffer, 20: v.detail, 21: 'tile', [KEYS_BINDING]: keys.texture };
+    this.instances = count;
   }
 
   /** Draw the animals in `p`, as `prepare` decided, each in a quad of its own. */
