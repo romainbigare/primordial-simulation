@@ -36,6 +36,9 @@ export class Chases {
   /** Whether the body at `place` is held by a scene (not by its group): the scene gives its key from when it starts to when it is dropped. */
   holds(place: string): boolean { return this.tracks.has(place); }
 
+  /** Whether some scene holds a body (it is drawn wherever it stands, whether or not a group of the timetable is in view). */
+  any(): boolean { return this.tracks.size > 0; }
+
   /** The bodies the scenes hold, each with what asks its key: a scene's while it lasts, else its group's timetable's (a body that
    * walks in from out of view, or whose frame's census holds it no more, is no member listed with its group). */
   bodies(): BodyRef[] {

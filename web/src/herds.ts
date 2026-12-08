@@ -108,8 +108,8 @@ export function slotTable(before: TakerCell[] | null, after: Takers, w: number, 
       return { row, p, q };
     });
     const [west, north] = [Math.round(cell.west), Math.round(cell.north)], across = Math.round(cell.east) - west, squares = across * (Math.round(cell.south) - north);
-    const killed = assignKills(i, squares, killsOf.get(i) ?? [], placed.flatMap(({ row, p, q }) => (p && q && row >= 0 ? [{ row, slot: q.slot, was: members(p), is: members(q), out: 0 }] : [])), month, KILLS_PER_CELL, slots);
-    for (const pair of killed.pairs) out.kills.push({ sx: west + (pair.square % across), sy: north + Math.floor(pair.square / across), preyRow: pair.preyRow, hunterRow: pair.hunterRow, preyRank: pair.preyRank, hunterRank: pair.hunterRank });
+    const pairs = assignKills(i, squares, killsOf.get(i) ?? [], placed.flatMap(({ row, p, q }) => (p && q && row >= 0 ? [{ row, slot: q.slot, was: members(p), is: members(q), out: 0 }] : [])), month, KILLS_PER_CELL, slots);
+    for (const pair of pairs) out.kills.push({ sx: west + (pair.square % across), sy: north + Math.floor(pair.square / across), preyRow: pair.preyRow, hunterRow: pair.hunterRow, preyRank: pair.preyRank, hunterRank: pair.hunterRank });
     for (const { row, p, q } of placed) {
       if (row < 0) continue;
       out.rows.set(rowKey(i, (q ?? p)!.slot, (q ?? p)!.root), row);

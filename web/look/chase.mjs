@@ -11,7 +11,10 @@ import { CLOCK } from './clock.mjs';
 
 /** The middle of the hunters world (squares), the view a scene is looked for in (m a css px: it holds the prey's group), the months
  * played at most to find a scene. */
-const MIDDLE = 16, FIND_MPP = 0.5, MONTHS_MOST = 8;
+const MIDDLE = 16, FIND_MPP = 0.5, MONTHS_MOST = 36;
+/** A scene is filmed only where the crowns close at most this share of the ground at the prey and at the hunter's charge: the plants' cover hides a
+ * small body (the live layer is occluded by the slow layer's trees), and a chase must be seen. */
+const OPEN_CANOPY = 0.5;
 /** The real time the page's clock is held at while a scene is looked for, s (not a census's: a group shows from the time it is first drawn). */
 const FIND_S = 100.3;
 /** The seconds the film shows before the charge (a hunter stalking), its steps there, and after the prey's fall, its meal's steps and
@@ -19,19 +22,21 @@ const FIND_S = 100.3;
 const STALK = { before: 60, step: 6 }, CHASE = { before: 2, after: 2, step: 0.4 }, MEAL = { last: 60, step: 12 }, BACK = { last: 45, step: 15 };
 /** The seconds a frame of the film is shown for. */
 const FRAME_S = 0.25;
-/** The play speeds the scene is played at to see that its speeds are the same (months a second), the seconds before the charge the clock is put
- * back to, and the seconds after the prey's fall it is watched to, and the ms between looks. */
-const PACE_SPEEDS = [0.5, 12, 120], PACE_BEFORE_S = 3, PACE_AFTER_S = 3, PACE_LOOK_MS = 200;
+/** The seconds before the charge the clock is put back to when a scene is played to read its pace, the seconds after the prey's fall it is
+ * watched to, the ms between looks, and the share its played speed may differ from the gait's. */
+const PACE_BEFORE_S = 3, PACE_AFTER_S = 3, PACE_LOOK_MS = 200, PACE_TOLERANCE = 0.01;
+/** The metres a pixel at the pace's view: the camera stays on the hunter as the live layer plays it. */
+const PACE_MPP = 0.05;
 /** The camera follows the middle of the hunter and the prey while they are within this share of the view's width, else the hunter. */
 const FRAMED = 0.7;
 
 /** The tracks the page's scenes hold, as plain numbers: each body's place name, its slot's kind row, its legs ([t0, t1, x, y, vx, vy,
- * pose]), whether it is a prey (`early`), and the walking and galloping speeds of its slot. */
+ * pose]), whether it is a prey (`early`), the square it stands in, and the walking and galloping speeds of its slot. */
 const tracksOf = page => page.evaluate(() => {
   const e = window.__ew, c = e.creatures, t = e.between.live().ms / 1000, table = c.walk(t);
   return [...e.chases.tracks.values()].map(tr => {
     const slot = table.table.bySquare.get(tr.group.square)?.find(s => s.row === tr.group.slot);
-    return { place: tr.place, row: tr.group.slot, rank: tr.rank, prey: tr.early, from: tr.from, end: tr.end, walkMs: slot?.walkMs ?? 0, runMs: slot?.runMs ?? 0, lengthM: tr.lengthM, legs: tr.legs.map(l => [l.t0, l.t1, l.p0[0], l.p0[1], l.v[0], l.v[1], l.pose, l.alpha]) };
+    return { place: tr.place, square: tr.group.square, row: tr.group.slot, rank: tr.rank, prey: tr.early, from: tr.from, end: tr.end, walkMs: slot?.walkMs ?? 0, runMs: slot?.runMs ?? 0, lengthM: tr.lengthM, legs: tr.legs.map(l => [l.t0, l.t1, l.p0[0], l.p0[1], l.v[0], l.v[1], l.pose, l.alpha]) };
   });
 });
 
@@ -51,17 +56,21 @@ function moments(h, chargeS, fallS) {
   return out;
 }
 
-/** Play months until the page holds a scene (a kill whose hunter is within the walk's reach of its prey), looking at each kill's prey in a
- * wide view; the tracks of the scene. */
+/** The mean share of the ground the crowns close (the walk's `canopyAt`) at the places `spots` (m). */
+const canopyOf = (page, spots) => page.evaluate(spots => { const e = window.__ew, nav = e.creatures.nav(e.creatures.land); return spots.map(([x, y]) => nav.canopyAt(x, y)); }, spots);
+
+/** Play months until the page holds a scene (a kill whose hunter reaches its charge place within `STALK_MOST_S`) on open ground (`OPEN_CANOPY`),
+ * looking at each kill's prey of the month in a wide view; the tracks of the scene whose prey is the biggest of the month's (the biggest body is the
+ * one a person sees). The scenes of a month without one are forgotten. */
 async function findScene(page, say) {
   for (let m = 0; m < MONTHS_MOST; m++) {
+    await page.evaluate(() => { const c = window.__ew.chases; c.tracks.clear(); c.scenes.length = 0; c.tried.clear(); });
     await P.between(page, 1);
     await P.look(page, { x: MIDDLE, y: MIDDLE, mpp: FIND_MPP, share: 1, real: FIND_S });
     const kills = await page.evaluate(() => {
       const e = window.__ew, table = e.creatures.walk(e.between.live().ms / 1000);
       return table ? table.table.kills.map(k => ({ sx: k.sx, sy: k.sy, row: k.preyRow, rank: k.preyRank })) : [];
     });
-    say(`month ${m + 1}: ${kills.length} kills in the table`);
     for (const k of kills) {
       // (The ground of a square is read when it is looked at; a square's groups stand only then.)
       await P.look(page, { x: k.sx + 0.5, y: k.sy + 0.5, mpp: FIND_MPP, share: 1, real: FIND_S });
@@ -74,36 +83,65 @@ async function findScene(page, say) {
       if (!at) continue;
       await P.look(page, { x: at[0], y: at[1], mpp: FIND_MPP, share: 1, real: FIND_S });
       await P.settle(page);
-      const tracks = await tracksOf(page);
-      if (tracks.some(tr => tr.prey)) return tracks;
     }
+    const tracks = await tracksOf(page), open = [];
+    for (const prey of tracks.filter(tr => tr.prey)) {
+      const scene = tracks.filter(tr => tr.square === prey.square), charge = scene.find(tr => !tr.prey && tr.legs.some(l => l[6] === 3))?.legs.find(l => l[6] === 3);
+      if (!charge) continue;
+      const [atPrey, atHunter] = await canopyOf(page, [[prey.legs[0][2], prey.legs[0][3]], [charge[2], charge[3]]]);
+      say(`month ${m + 1}: a scene of a prey ${prey.lengthM.toFixed(2)} m long, canopy ${atPrey.toFixed(2)} at the prey, ${atHunter.toFixed(2)} at the charge`);
+      if (atPrey <= OPEN_CANOPY && atHunter <= OPEN_CANOPY) open.push({ prey, scene });
+    }
+    if (open.length) return open.reduce((a, b) => (b.prey.lengthM > a.prey.lengthM ? b : a)).scene;
   }
-  throw new Error(`no kill became a scene in ${MONTHS_MOST} months`);
+  throw new Error(`no kill became a scene on open ground in ${MONTHS_MOST} months`);
 }
 
 /** The scene played with the world running at each of `speeds` (months a second): the page's clock is put `PACE_BEFORE_S` before the charge and let
- * run, the world plays, and every `PACE_LOOK_MS` the fastest speed of the scene's bodies at that moment (from the legs the scene holds) and the fastest
- * body the live layer plays (`keys.fastestMs`) are read. Returns, for each speed, the months a second the world really ran at, and the fastest speeds. */
-async function pace(page, speeds, chargeS, fallS, say) {
-  const out = [];
+ * run, the world plays, and the camera stays on the hunter `hunter` at `PACE_MPP` m a pixel, so the live layer draws the scene. Every `PACE_LOOK_MS`
+ * the key the live layer holds for the hunter's own row (the texels the card plays: speed, pose, the stretch it holds) is read. Returns, for each
+ * speed, the months a second the world really ran at, the least and most speed played in the pose Run (m/s), how many looks saw it, how many of
+ * those stretches are no leg of the plan, the seconds the plan's charge lasts, and whether the played speed is the gait's within `PACE_TOLERANCE`. */
+async function pace(page, speeds, hunter, chargeS, fallS, say) {
+  const out = [], cell = await page.evaluate(() => window.__ew.world.meta.cell_m), chargeLegsS = hunter.legs.filter(l => l[6] === 3).reduce((sum, l) => sum + l[1] - l[0], 0);
   for (const speed of speeds) {
     await page.evaluate(({ ms, speed }) => { const e = window.__ew; window.__clock.hold(ms); e.between.hold(null); e.setSpeed(speed); if (!e.playing) e.togglePlay(); window.__clock.run(); }, { ms: 1000 * (chargeS - PACE_BEFORE_S), speed });
     const start = await page.evaluate(() => ({ year: window.__ew.world.meta.frames[0].year, ms: performance.now() }));
-    let scene = 0, live = 0, last = start;
+    const run = { looks: 0, least: Infinity, most: 0, unplanned: 0, wrongRow: 0 };
+    let last = start;
     for (;;) {
-      const r = await page.evaluate(() => {
-        const e = window.__ew, t = performance.now() / 1000, fast = [...e.chases.tracks.values()].map(tr => { const l = tr.legs.find(q => t >= q.t0 && t < q.t1); return l ? Math.hypot(l.v[0], l.v[1]) : 0; });
-        return { t, scene: Math.max(0, ...fast), live: e.creatures.keys?.fastestMs ?? 0, year: e.world.meta.frames[0].year, ms: performance.now() };
-      });
-      scene = Math.max(scene, r.scene);
-      live = Math.max(live, r.live);
+      const r = await page.evaluate(({ place, cell, mpp }) => {
+        const e = window.__ew, t = performance.now() / 1000, tr = e.chases.tracks.get(place), book = e.creatures.keys;
+        if (!tr || !book) return { t, year: e.world.meta.frames[0].year, ms: performance.now() };
+        // The camera stays on the hunter (the scene's bodies are drawn wherever they stand, but the view must hold the scene's squares).
+        const leg = tr.legs.find(l => t >= l.t0 && t < l.t1) ?? tr.legs[tr.legs.length - 1], s = Math.min(Math.max(t, leg.t0), leg.t1) - leg.t0;
+        const x = (leg.p0[0] + leg.v[0] * s) / cell, y = (leg.p0[1] + leg.v[1] * s) / cell, cv = document.getElementById('cv'), m = e.map, sq = cell / mpp;
+        m.cam = { s: sq, ox: cv.clientWidth / 2 - x * sq, oy: cv.clientHeight / 2 - y * sq }; m.fitted = false; m.invalidate();
+        // The scenes' bodies are the last rows of the key book, in the order of the scenes' tracks (creatures.ts `bodiesOf`).
+        const names = [...e.chases.tracks.keys()], row = book.rows.length - names.length + names.indexOf(place), at = book.at(row), d = book.data;
+        const held = book.rows[row]?.key, texels = { vx: d[at + 2], vy: d[at + 3], t0: d[at + 4] + book.epochS, t1: d[at + 5] + book.epochS, pose: d[at + 11] % 16 };
+        // (Whether the stretch the card plays is one of the scene's own legs of the gallop.)
+        texels.planned = tr.legs.some(l => l.pose === 3 && Math.abs(l.t0 - texels.t0) < 0.01 && Math.abs(l.t1 - texels.t1) < 0.01);
+        return { t, year: e.world.meta.frames[0].year, ms: performance.now(), played: held && Math.abs(d[at] - held.p0[0]) < 1e-3 ? texels : { wrong: true } };
+      }, { place: hunter.place, cell, mpp: PACE_MPP });
       last = r;
+      if (r.played?.wrong) run.wrongRow++;
+      else if (r.played?.pose === 3) {
+        const v = Math.hypot(r.played.vx, r.played.vy);
+        run.looks++; run.least = Math.min(run.least, v); run.most = Math.max(run.most, v);
+        if (!r.played.planned) run.unplanned++;
+      }
       if (r.t > fallS + PACE_AFTER_S) break;
       await new Promise(done => setTimeout(done, PACE_LOOK_MS));
     }
     await page.evaluate(() => { const e = window.__ew; if (e.playing) e.togglePlay(); e.setSpeed(1); });
-    const row = { speed, ran: +(12 * (last.year - start.year) / ((last.ms - start.ms) / 1000)).toFixed(2), fastestScene: +scene.toFixed(3), fastestPlayed: +live.toFixed(3) };
-    say(`play ${speed} months/s (ran ${row.ran}): the fastest body of the scene ${row.fastestScene} m/s, the fastest the live layer played ${row.fastestPlayed} m/s`);
+    const row = {
+      speed, ran: +(12 * (last.year - start.year) / ((last.ms - start.ms) / 1000)).toFixed(2), looks: run.looks, wrongRow: run.wrongRow,
+      playedLeast: +run.least.toFixed(3), playedMost: +run.most.toFixed(3), runMs: +hunter.runMs.toFixed(3),
+      unplanned: run.unplanned, chargeS: +chargeLegsS.toFixed(2),
+      pass: run.looks > 0 && run.unplanned === 0 && run.least >= hunter.runMs * (1 - PACE_TOLERANCE) && run.most <= hunter.runMs * (1 + PACE_TOLERANCE),
+    };
+    say(`play ${speed} months/s (ran ${row.ran}): the live layer played the hunter at ${row.playedLeast} to ${row.playedMost} m/s in ${row.looks} looks (run ${row.runMs}); ${row.unplanned} of them not a leg of the scene's plan, whose charge lasts ${row.chargeS} s: ${row.pass ? 'pass' : 'FAIL'}`);
     out.push(row);
   }
   return out;
@@ -138,7 +176,7 @@ export async function chase(s, at, { px, scale, out, say, views, speeds }) {
     writeFileSync(join(out, `chase_${mpp}.png`), await sheet(s.lab, shots, 6));
     say(`${join(out, `chase_${mpp}.gif`)}`);
   }
-  if (speeds.length) numbers.pace = await pace(page, speeds, chargeS, fallS, say);
+  if (speeds.length) numbers.pace = await pace(page, speeds, h, chargeS, fallS, say);
   numbers.errors = page.errors;
   writeFileSync(join(out, 'chase.json'), JSON.stringify(numbers, null, 1));
   return numbers;

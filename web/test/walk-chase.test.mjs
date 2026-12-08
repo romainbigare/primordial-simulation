@@ -8,7 +8,7 @@ import { walkOf, takersOf } from './kit.mjs';
 const walk = walkOf();
 /** The poses (walk-types.ts `Pose`, a const enum the compiled modules inline). */
 const POSE = { Stand: 0, HeadDown: 1, Walk: 2, Run: 3, Lie: 4, Dead: 5 };
-const CELL_M = 2000, W = 8, WALK_MS = 1.2, HUNTER_RUN = 9.6, PREY_RUN = 7;
+const CELL_M = 2000, W = 8, WALK_MS = 4, HUNTER_RUN = 32, PREY_RUN = 24;
 /** A cell of two slots (prey 0, hunters 1) before a month and after it, in which the prey slot lost `lost` members to the hunters. */
 const month = (box, lost) => {
   const before = takersOf(box, [[0, 50], [1, 40]], WALK_MS).cells, after = takersOf(box, [[0, 50 - lost], [1, 40]], WALK_MS);
@@ -16,25 +16,27 @@ const month = (box, lost) => {
   return walk.timetableFor(new Uint8Array(9), before, after, W, 8, 0, CELL_M, walk.OPEN_NAV, 0);
 };
 const groupsOf = (table, box) => { const out = []; for (let sy = box[1]; sy < box[3]; sy++) for (let sx = box[0]; sx < box[2]; sx++) out.push(...table.groupsIn(sx, sy, 0)); return out; };
-/** The hunters and the prey of the first kill of a month whose hunters start 100 to 800 m from its prey: the scene made from them at real time `start`. */
-const scene = start => {
-  for (let x = 0; x < 6; x++) {
-    const box = [x, 0, x + 3, 3], table = month(box, 4), groups = groupsOf(table, box);
+/** The hunters and the prey of the first kill of a month whose hunters start `near`[0] to `near`[1] m from its prey: the scene made from them at real time `start`. */
+const distance = (a, b) => Math.hypot(a.p0[0] - b.p0[0], a.p0[1] - b.p0[1]);
+const SPOTS = Array.from({ length: 16 }, (_, i) => i + 1).flatMap(lost => Array.from({ length: 30 }, (_, i) => [i % 6, Math.floor(i / 6), lost]));
+const scene = (start, near = [20, 400]) => {
+  for (const [x, y, lost] of SPOTS) {
+    const box = [x, y, x + 3, y + 3], table = month(box, lost), groups = groupsOf(table, box);
     for (const k of table.table.kills) {
       const preyG = groups.find(q => q.square === k.sy * W + k.sx && q.slot === 0 && k.preyRank >= q.ranks[0] && k.preyRank < q.ranks[1]);
-      const hunterG = groups.find(q => q.square === preyG?.square && q.slot === 1), apart = hunterG && Math.hypot(hunterG.home[0] - preyG.home[0], hunterG.home[1] - preyG.home[1]);
-      if (!(apart > 100 && apart < 800)) continue;
+      const hunterG = groups.find(q => q.square === preyG?.square && q.slot === 1), apart = hunterG && distance(hunterG.baseKeyOf(0, start), preyG.baseKeyOf(k.preyRank, start));
+      if (!(apart > near[0] && apart < near[1])) continue;
       const party = (g, rank, runMs) => ({ group: g, rank, runMs }), size = hunterG.census.was;
       return { preyG, hunterG, plan: walk.planChase({ nav: walk.OPEN_NAV, from: start, start, hunter: party(hunterG, 0, HUNTER_RUN),
         pack: Array.from({ length: size - 1 }, (_, i) => party(hunterG, i + 1, HUNTER_RUN)), prey: party(preyG, k.preyRank, PREY_RUN),
         herd: Array.from({ length: preyG.census.is }, (_, i) => i).filter(r => r !== k.preyRank).slice(0, 4).map(r => party(preyG, r, PREY_RUN)) }) };
     }
   }
-  throw new Error('no kill with hunters 100 to 800 m from its prey');
+  throw new Error('no kill with hunters at that distance from its prey');
 };
 
 test('no body of a scene goes faster than its gait, whatever the time of play', () => {
-  const { plan, hunterG } = scene(1000);
+  const { plan } = scene(1000);
   assert.ok(plan, 'a scene is made');
   assert.ok(plan.tracks.length >= 3, 'a hunter, a prey and some that flee');
   const speeds = new Map();
@@ -67,6 +69,13 @@ test('a chase lasts seconds, ends with the prey dead and the hunter eating besid
   assert.ok(eating.t1 - eating.t0 >= 20, 'a meal takes a while');
   const last = hunter.legs[hunter.legs.length - 1];
   assert.equal(last.pose, POSE.Walk, 'the hunter walks back to its timetable');
+});
+
+test('a stalk is a minute or two at most: a kill whose hunters are farther is not a scene', () => {
+  const { plan } = scene(1000), hunter = plan.tracks.find(tr => tr.group.slot === 1 && tr.rank === 0);
+  const charge = hunter.legs.find(l => l.pose === POSE.Run);
+  assert.ok(charge.t0 - 1000 <= walk.STALK_MOST_S, `a stalk of ${charge.t0 - 1000} s`);
+  assert.equal(scene(1000, [700, 1500]).plan, null, 'hunters 700 m away are out of reach');
 });
 
 test('a scene is a function of the real time alone', () => {

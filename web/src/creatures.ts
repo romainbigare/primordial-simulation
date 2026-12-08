@@ -200,7 +200,7 @@ export class Creatures implements LiveLayer {
     if (!table) return;
     const least = SINGLE_FROM_PX * v.mpp / v.seen;
     const groups = this.groupsIn(table, v.span, [west, north, east, south].map(x => x * m.cell_m), least, t);
-    this.shows = groups.length > 0;
+    this.shows = groups.length > 0 || chases.any();
     if (!this.shows) return;
     chases.consider(table, groups, this.nav(this.land!), t);
     const body = this.bodiesOf(groups, t), keys = this.keys ??= new KeyBook(gpu);
