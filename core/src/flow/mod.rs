@@ -183,8 +183,10 @@ pub fn refresh(w: &mut World) {
     with(w, false, |w, s| scratch::refresh(w, s));
 }
 
-/// Build the working memory of the law where it is missing (`with`).
-pub(crate) fn ensure(w: &mut World) {
+/// Build the working memory of the law where it is missing (`with`), with the state of the ground nodes found again from
+/// the amounts: a copy of a world has none (`Scratch::clone`), and what reads a cache of it (`World::pond_levels`,
+/// `pores_lack`) comes after this.
+pub fn ensure(w: &mut World) {
     with(w, false, |_, _| {});
 }
 

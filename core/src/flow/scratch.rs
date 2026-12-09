@@ -212,8 +212,10 @@ pub(super) struct Holding {
 }
 
 /// Working memory of the law: its saved state (`State`) and caches, rebuilt at each liquid step and when missing
-/// (`flow::ensure`). Snapshots are taken at a month's start, where a liquid step comes, so a resumed run matches.
-#[derive(Clone, Debug, Default)]
+/// (`flow::ensure`). Snapshots are taken at a month's start, where a liquid step comes, so a resumed run matches. A
+/// copy of it (`Clone`) holds the state alone, as a loaded world does: the caches are most of its memory, and each is
+/// found again from the world (`World::ensure_caches`).
+#[derive(Debug, Default)]
 pub struct Scratch {
     pub(super) state: State,
     /// The parts of Flow under way, whose lifts and falls are booked at their end (`potential::Lifts`); whether the
@@ -295,6 +297,13 @@ pub struct Scratch {
     pub(super) curves: Vec<super::curve::Curve>,
     /// Of each mixed ground node, its parts as its last solve found them (`parts::Mixed`).
     pub(super) mixed: Vec<Option<Box<super::parts::Mixed>>>,
+}
+
+/// A copy has the state and no cache.
+impl Clone for Scratch {
+    fn clone(&self) -> Scratch {
+        Scratch { state: self.state.clone(), ..Default::default() }
+    }
 }
 
 /// Only the state is saved (`Scratch`).

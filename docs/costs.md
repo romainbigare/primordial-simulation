@@ -60,8 +60,31 @@ noise of the machine. What is missing to say where the takers spend: a timer of 
 |---|---|---|---|
 | One world, loaded (MB) | 11 | 36 | 133 |
 | One world with Flow's state built (MB) | 79 | 225 | 828 |
-| A copy of it (`World::clone`, MB) | 29 | 102 | 411 |
+| A copy of it (`World::clone`: the state, no cache of Flow, MB) | 9 | 36 | 130 |
 | Peak of `ew run` (MB) | 190 | 450 | 1500 |
+
+A copy holds no cache of Flow (`Scratch::clone`); `flow::ensure` builds them again where a law reads one (every edit does
+first, as does an undo). It finds the state of the ground nodes again too (as a loaded world's first use does), so a
+copy put back is the world to the rounding of that state (a ground temperature 3e-6 K away after a month), not to the
+last bit; a copy that is only stepped steps bit for bit as the world. What is left of a copy at 128 is the cover and the takers of the cells (89 MB), the
+discharge (17 MB), the store (8 MB) and the relief (4 MB). The copies a world keeps between strokes of the brush: one,
+the world before the last stroke that changed it (`Live::before`), made when the stroke begins.
+
+**Edits** (a paint of the ground, 3 m high, radius 0.4 of a cell, on the world after 2 months; size 32, 64, 128 are
+724, 2701 and 8995 cells; 4 threads on a loaded machine, the second of two strokes, ms):
+
+| Size | `World::edit` | `World::settle` | of it: samples built again | of it: the month's start | the rest |
+|---|---|---|---|---|---|
+| 32 | 0 | 200 | 140 | 11 to 25 | 15 |
+| 64 | 0 | 800 to 1000 | 670 | 70 to 110 | 70 |
+| 128 | 1 | 3500 to 4600 | 2900 | 220 to 290 | 330 |
+
+The first settle of a world takes 1.5 to 2 times as long (it finds the lift of the relief once). The samples are built
+again over the whole grid (`Terrain::built`: 0.26, 1.0 and 4.2 million samples at 32, 64 and 128): the flood that
+finds each sample's way down (`space::drain::flood`) is 60 to 70 % of that and every sample's way and pond can change
+with one sample's height, so it cannot work on the box of the edit and give the same world. What reads the box alone
+is already done so (the cells' curves, `curve::update`; the wetness index, `index_from`). At 128 a settle is longer
+than the 1.5 s a held meteor shower waits between settles; at 32 it is not.
 
 | The page, size 32, band 20,65 (a new world) | Value |
 |---|---|

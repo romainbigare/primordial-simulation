@@ -179,6 +179,7 @@ impl World {
     /// before the first placed it: each cell takes the same stand. Edits of the ground that follow one another (the
     /// places of a paint) are laid together and come to rest together (`World::shape`). Returns whether each was made.
     pub fn edit(&mut self, edits: &[Edit]) -> Vec<bool> {
+        crate::flow::ensure(self);
         if edits.iter().any(|e| e.valid() && e.act.reads_month()) {
             crate::month_start(self);
         }
@@ -204,6 +205,7 @@ impl World {
         if !e.valid() || !matches!(e.act, Act::Surge { .. } | Act::Rain { .. }) {
             return None;
         }
+        crate::flow::ensure(self);
         crate::month_start(self);
         self.course_of(e)
     }
