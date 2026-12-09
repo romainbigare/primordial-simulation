@@ -181,11 +181,11 @@ export async function step(page, months) {
   await sleep(1000);
 }
 
-/** Rain on the world in `page` as the Flood tool does (god-tools.ts `BRUSH_RAIN`): `depth` m of liquid at the middle of a
+/** Rain on the world in `page` as the Flood tool does (god-tools.ts `BRUSH.rain`): `depth` m of liquid at the middle of a
  * brush `radius` m wide at (x, y) in squares, and the stroke ends: the sheet it floods stands on the land at once (the
  * page shows an edit's frame at once). */
 export async function rain(page, [x, y, depth, radius]) {
-  await page.evaluate(([x, y, depth, radius]) => { const l = window.__ew.live; l.brush(6, [[x, y, depth]], radius, -1); l.settle(); }, [x, y, depth, radius]);
+  await page.evaluate(([x, y, depth, radius]) => { const l = window.__ew.live; l.brush(window.__ew.godTool('Flood').code, [[x, y, depth]], radius, -1); l.settle(); }, [x, y, depth, radius]);
   await sleep(8000);
   await page.waitForFunction(() => !window.__ew.between.running(), null, { timeout: 120000, polling: 100 });
 }

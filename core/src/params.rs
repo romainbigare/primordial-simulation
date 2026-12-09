@@ -43,8 +43,16 @@ pub struct Config {
     pub edit_runup: f64,
     /// Share of the depth of the liquid a wave rises from that its height reaches at most, per m of depth (`World::begin_surge`)
     pub edit_breaking: f64,
-    /// Radius an impact's blast lays the plants flat and its heat lights the remains to, in crater radii (`edit::impact`, wasm `impact`)
+    /// Radius an impact's blast lays the plants flat and its heat lights the remains to, in crater radii (`World::meteors`)
     pub edit_blast_radii: f64,
+    /// Heat an impact adds at its centre, less toward the edge of its blast, J/m² (`World::meteors`)
+    pub edit_impact_heat_j_m2: f64,
+    /// Height of the wave a crater raises in standing liquid, m per m of the crater's radius (`World::splash_height`)
+    pub edit_splash_height: f64,
+    /// Depth of standing liquid over which a strike is a splash with no fire, m (`World::afloat`)
+    pub edit_afloat_m: f64,
+    /// Distance, in a brush's radii, within which the paints of a stroke's rain are of one place (`World::rain_places`)
+    pub edit_rain_place_radii: f64,
     /// Ground a flood scours where it runs fastest, m per m of its depth (`World::scour`)
     pub edit_scour: f64,
     /// Thickest ground one surge lays on the land, at its deposit's peak, and the ground an earlier wave of the stroke laid over which the next lays 1/e as much, m (`World::scour`)
@@ -606,7 +614,7 @@ impl Config {
         require(p.h_mix > 0.0 && p.thermocline >= 0.0, || format!("h_mix ({}) must be above 0 and thermocline ({}) not below", p.h_mix, p.thermocline))?;
         require(self.build_years > 0, || format!("build_years ({}) must be above 0", self.build_years))?;
         require(self.edit_top_m >= 0.0 && self.edit_bank_m >= 0.0 && (0.0..f64::INFINITY).contains(&self.edit_wear_years), || format!("edit_top_m ({}), edit_bank_m ({}) and edit_wear_years ({}) must not be below 0, the last finite", self.edit_top_m, self.edit_bank_m, self.edit_wear_years))?;
-        require(self.edit_runup > 0.0 && self.edit_breaking > 0.0 && self.edit_blast_radii > 0.0 && self.edit_scour >= 0.0 && self.edit_deposit_m >= 0.0 && self.edit_drown_m > 0.0 && (0.0..=1.0).contains(&self.edit_stand) && self.edit_sheet_days > 0.0 && self.edit_roughness > 0.0 && self.edit_drown_days > 0.0 && self.edit_storm_days > 0.0, || format!("edit_runup ({}), edit_breaking ({}) and edit_blast_radii ({}) must be above 0, edit_scour ({}) and edit_deposit_m ({}) must not be below 0, edit_drown_m ({}) above 0, edit_stand ({}) in [0, 1], edit_sheet_days ({}), edit_roughness ({}), edit_drown_days ({}) and edit_storm_days ({}) above 0", self.edit_runup, self.edit_breaking, self.edit_blast_radii, self.edit_scour, self.edit_deposit_m, self.edit_drown_m, self.edit_stand, self.edit_sheet_days, self.edit_roughness, self.edit_drown_days, self.edit_storm_days))?;
+        require(self.edit_runup > 0.0 && self.edit_breaking > 0.0 && self.edit_blast_radii > 0.0 && self.edit_impact_heat_j_m2 > 0.0 && self.edit_splash_height > 0.0 && self.edit_afloat_m >= 0.0 && self.edit_rain_place_radii >= 0.0 && self.edit_scour >= 0.0 && self.edit_deposit_m >= 0.0 && self.edit_drown_m > 0.0 && (0.0..=1.0).contains(&self.edit_stand) && self.edit_sheet_days > 0.0 && self.edit_roughness > 0.0 && self.edit_drown_days > 0.0 && self.edit_storm_days > 0.0, || format!("edit_runup ({}), edit_breaking ({}) and edit_blast_radii ({}) edit_impact_heat_j_m2 ({}) and edit_splash_height ({}) must be above 0, edit_afloat_m ({}) and edit_rain_place_radii ({}) not below 0, edit_scour ({}) and edit_deposit_m ({}) must not be below 0, edit_drown_m ({}) above 0, edit_stand ({}) in [0, 1], edit_sheet_days ({}), edit_roughness ({}), edit_drown_days ({}) and edit_storm_days ({}) above 0", self.edit_runup, self.edit_breaking, self.edit_blast_radii, self.edit_impact_heat_j_m2, self.edit_splash_height, self.edit_afloat_m, self.edit_rain_place_radii, self.edit_scour, self.edit_deposit_m, self.edit_drown_m, self.edit_stand, self.edit_sheet_days, self.edit_roughness, self.edit_drown_days, self.edit_storm_days))?;
         require(self.skin_m > 0.0 && p.bed_depth > 0.0, || format!("skin_m ({}) and bed_depth ({}) must be above 0", self.skin_m, p.bed_depth))?;
         // The moistest air of a node saturates before the node does, and not when it holds nothing (`seen::saturated`).
         require(self.moist_min > 0.0 && self.moist_min < 1.0, || format!("moist_min ({}) must be above 0 and below 1", self.moist_min))?;
@@ -659,6 +667,10 @@ impl Default for Config {
             edit_runup: 2.0,
             edit_breaking: 0.78,
             edit_blast_radii: 2.0,
+            edit_impact_heat_j_m2: 1e9,
+            edit_splash_height: 0.12,
+            edit_afloat_m: 2.0,
+            edit_rain_place_radii: 0.25,
             edit_scour: 0.06,
             edit_deposit_m: 1.0,
             edit_drown_m: 0.5,

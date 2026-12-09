@@ -75,8 +75,7 @@ impl World {
             self.move_ground(&self.cells_of(&laid, across), 1.0, &mix);
         }
         let givers: Vec<usize> = bowl.iter().map(|p| p.0).chain(ring.iter().map(|p| p.0)).collect();
-        let slid = self.slid(&givers, &givers.iter().map(|&k| (k, 0.0)).collect::<Vec<_>>());
-        self.move_ground(&self.cells_of(&slid, across), 1.0, &mix);
+        self.slide_as(&givers, &mix, across);
         self.relief.worn = true;
         struck.into_iter().for_each(|(i, share)| self.slay_under(i, (crate::life::BROKEN, b.key()), share));
         true
