@@ -18,7 +18,7 @@ pub use parts::{Parts, BURN_CURB, CURBS, FUEL, MATTER, NP, SOFT, SPLIT_CURB, WAL
 pub use shared::{breaking, living_kg, AGE, BROKEN, DEATHS, DROWNED, FLAME, LACK, PHASE, SPENT, TAKEN, WET_TISSUE};
 
 use crate::cover::Cover;
-use crate::fauna::Fauna;
+use crate::fauna::{Fauna, DELIVER_TIME, SENSE_TIME, STEP_TIME};
 use crate::space::Mesh;
 use crate::World;
 
@@ -84,8 +84,10 @@ impl Clone for Life {
 pub fn month(w: &mut World) {
     crate::contract::wet_grounds(w);
     if w.life.cells.iter().any(|c| c.fauna.any()) {
+        let t = w.now_ns();
         crate::contract::ways_to_liquid(w);
         crate::fauna::sense(w);
+        w.counts.taker_ns[SENSE_TIME] += w.now_ns() - t;
     } else {
         w.life.to_liquid = Default::default();
         w.life.sense = Default::default();
@@ -96,11 +98,15 @@ pub fn month(w: &mut World) {
     w.counts.taker_slain.clear();
     run(w, load, |w, d| {
         crate::cover::step(w, d);
+        let t = w.now_ns();
         crate::fauna::step(w, d);
+        d.counts.taker_ns[STEP_TIME] += w.now_ns() - t;
     });
     crate::flame::month(w);
     crate::cover::landed(w);
+    let t = w.now_ns();
     crate::fauna::deliver(w);
+    w.counts.taker_ns[DELIVER_TIME] += w.now_ns() - t;
 }
 
 impl Cell {

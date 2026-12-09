@@ -20,6 +20,8 @@ pub(super) struct YearTally {
     /// What flames burnt and killed, kg (`Counters::flame`), and the mol of each substance they gave the air
     pub flame: [f64; pcore::flame::FLOWS.len()],
     pub flame_air: Vec<f64>,
+    /// The wall time of the takers' parts of life's month, ns (`Counters::taker_ns`)
+    pub taker_ns: [u64; pcore::fauna::TIMED.len()],
 }
 
 impl Recorder {
