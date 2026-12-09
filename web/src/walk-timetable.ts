@@ -96,7 +96,7 @@ export class Timetable {
       const lot = made.lots[made.lot];
       for (; made.k < lot.count; made.k++) {
         if (performance.now() > deadline) { this.building = true; return; }
-        const g = this.groupAt(lot, made.k, made.least, made.kept, made.have);
+        const g = this.groupAt(lot, made.k, made.least, made, made.have);
         if (g) made.list.push(g);
       }
     }
@@ -122,15 +122,16 @@ export class Timetable {
     return slots.reduce((most, o) => (o !== s && o.is > 0 && o.strength <= 0 && o.adultKg <= s.strength * s.adultKg ? Math.max(most, o.adultKg) : most), 0);
   }
 
-  /** Group `k` of `lot`: the group of the table before where it was, or a new one (none: it is shorter than `least`, is made already,
-   * or has no dry home). */
-  private groupAt(lot: Lot, k: number, least: number, kept: Map<string, WalkGroup>, have: Set<string>): WalkGroup | null {
+  /** Group `k` of `lot`: the group of the table before where it was (on ground read, only where its home is dry on it: one judged
+   * before the ground was read may stand in a pond), or a new one (none: it is shorter than `least`, is made already, or has no
+   * dry home). */
+  private groupAt(lot: Lot, k: number, least: number, made: Made, have: Set<string>): WalkGroup | null {
     const { s, shift, company, size, sq } = lot, ranks: [number, number] = [k * size, (k + 1) * size];
     const first = (unit(sq, 0, 11) + GROUP_STEP * k) % 1 < s.share, animal = first ? s.first : s.second, shape = s.shapes[first ? 0 : 1];
     const key = groupKey(s.row, k, size, animal);
     if (have.has(key)) return null;
-    const adultM = s.adultM * shape, frame = this.frameOf(s, ranks, size), held = kept.get(key);
-    if (held) { held.refresh(s); held.census.set(frame, this.arrivedS); have.add(key); return held; }
+    const adultM = s.adultM * shape, frame = this.frameOf(s, ranks, size), held = made.kept.get(key);
+    if (held && (!made.known || this.dry(held.spec, held.home))) { held.refresh(s); held.census.set(frame, this.arrivedS); have.add(key); return held; }
     if (adultM < least) return null;
     const spec: GroupSpec = {
       sx: s.sx, sy: s.sy, side: this.cellM, slot: s.row, index: k, company, size, ranks, seed: [sq, k], range: s.range, animal, grazes: grazesAt(animal),
@@ -154,12 +155,16 @@ export class Timetable {
   /** The home of group `k` of slot `s`: the first dry point of its tries along the square's R2 sequence (the sequence is the
    * square's and slot's: a group's home does not move as the groups before it come and go), or none. */
   private homeOf(s: SquareSlot, k: number, shift: [number, number], spec: GroupSpec): V2 | null {
-    const body = { kg: spec.adultKg, lengthM: spec.adultM, standM: 0, perMJ: spec.perMJ, walkMs: spec.walkMs, restW: spec.restW };
     for (let j = 0; j < HOME_TRIES; j++) {
       const [u, v] = r2(k + 1 + j * HOME_JUMP, shift), p: V2 = [(s.sx + u) * this.cellM, (s.sy + v) * this.cellM];
-      if (!this.nav.wall(body, p[0], p[1])) return p;
+      if (this.dry(spec, p)) return p;
     }
     return null;
+  }
+
+  /** Whether point `p` may be the home of a group of `spec`: dry ground its adults stand on (no liquid at all over it). */
+  private dry(spec: GroupSpec, p: V2): boolean {
+    return !this.nav.wall({ kg: spec.adultKg, lengthM: spec.adultM, standM: 0, perMJ: spec.perMJ, walkMs: spec.walkMs, restW: spec.restW }, p[0], p[1]);
   }
 }
 
