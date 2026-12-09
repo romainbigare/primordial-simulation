@@ -152,61 +152,119 @@ fn whole_draws(n: f64, hops: &Hops, r: &mut Rng) -> Vec<f64> {
     at
 }
 
-/// After every chunk ran: what each cell's takers sent (`Outbox`) lands, cell by cell in the order of the cells and of
-/// what it sent. A lot that reaches land joins the slot `room` gives it there (a slot in deficit it takes dies as
-/// remains), in its group, with its heat, its count whole under `N_WHOLE` by a keyed draw; a lot that reaches no land, or
-/// finds no room, dies there, its matter and heat to its ground (`contract::died_at`). The potential energy of what moved
-/// is booked (`contract::travelled`). Then the liquid fetched is taken from the far cells (`contract::fetched`). The lots
-/// that landed are counted for the tape (`Counters::taker_flows`), those of this month only.
+/// What a lot did on arriving (`arrive`), for the books the world keeps in the order of the lots (`deliver`).
+enum Event {
+    /// Members that died for want of room: counted (`Counters::takers_died`)
+    Died(f64),
+    /// What died in cell `.0`: its amounts of each part (mol) and its heat, J, go to the ground as remains (`contract::died_at`)
+    Buried(usize, [f64; NF], f64),
+    /// The lot landed alive (`Counters::taker_flows`)
+    Landed(TakerFlow),
+}
+
+/// A lot on its way to its cell, `seq`th of the month's lots in the order of the cells that sent them and of what each sent;
+/// it was the `k`th lot of cell `from`.
+struct Arrival {
+    seq: usize,
+    from: u32,
+    k: u32,
+    lot: Lot,
+}
+
+/// After every chunk ran: what each cell's takers sent (`Outbox`) lands. The lots are numbered in the order of the cells
+/// that sent them and of what each sent; those that go to the cells of one chunk land on that chunk's takers, the chunks
+/// side by side on the pool (`par::each_init`), each lot after the lots before it that go to the chunk. A lot that
+/// reaches land joins the slot `room` gives it there (a slot in deficit it takes dies as remains), in its group, with its
+/// heat, its count whole under `N_WHOLE` by a keyed draw; a lot that reaches no land, or finds no room, dies there, its
+/// matter and heat to its ground (`contract::died_at`). What the world books of them (the counts, the flows, the remains)
+/// is done after, in the order of the lots, so no sum depends on the chunks or the threads. The potential energy of what
+/// moved is booked (`contract::travelled`). Then the liquid fetched is taken from the far cells (`contract::fetched`). The
+/// lots that landed are counted for the tape (`Counters::taker_flows`), those of this month only.
 pub fn deliver(w: &mut World) {
     w.counts.taker_flows.clear();
     let Some(p) = Parts::of(&w.chem) else { return };
     let (sub, mm) = (sub(&p), mm(&w.chem, &p));
     let n = w.life.cells.len();
-    let (mut sent, mut asks) = (vec![[0.0; 2]; n], Vec::new());
+    let (mut sent, mut asks, mut arrivals) = (vec![[0.0; 2]; n], Vec::new(), Vec::new());
     for from in 0..n {
         let out = std::mem::take(&mut w.life.cells[from].fauna.out);
         asks.extend(out.drink.iter().map(|&(j, mol)| (j as usize, from, mol)));
-        for (k, b) in out.lots.into_iter().enumerate() {
-            let to = b.to as usize;
-            let kg: f64 = (0..NF).map(|q| b.mol[q] * mm[q]).sum();
-            (sent[from][0], sent[to][1]) = (sent[from][0] + kg, sent[to][1] + kg);
-            let mut r = Rng::taker(w.seed, w.month(), Stream::Landing, (from as u64) << SENT_BITS | k as u64);
-            let landed = if contract::land(w, to) > 0.0 { arrive(w, to, &b, &mut r) } else { Err(b.n) };
-            match landed {
-                Ok(slot) => w.counts.taker_flows.push(TakerFlow { from: from as u32, from_slot: b.slot, to: b.to, to_slot: slot as u32, members: b.n }),
-                Err(dead) => {
-                    w.counts.takers_died[SPENT as usize] += dead;
-                    contract::died_at(w, to, (0..NF).map(|q| (sub[q], b.mol[q])), b.heat);
-                }
-            }
+        for (k, lot) in out.lots.into_iter().enumerate() {
+            let kg: f64 = (0..NF).map(|q| lot.mol[q] * mm[q]).sum();
+            (sent[from][0], sent[lot.to as usize][1]) = (sent[from][0] + kg, sent[lot.to as usize][1] + kg);
+            arrivals.push(Arrival { seq: arrivals.len(), from: from as u32, k: k as u32, lot });
+        }
+    }
+    let events = land_by_chunk(w, &mm, arrivals);
+    for event in events {
+        match event {
+            Event::Died(dead) => w.counts.takers_died[SPENT as usize] += dead,
+            Event::Buried(to, mol, heat) => contract::died_at(w, to, (0..NF).map(|q| (sub[q], mol[q])), heat),
+            Event::Landed(flow) => w.counts.taker_flows.push(flow),
         }
     }
     contract::travelled(w, sent.into_iter().enumerate().filter(|x| x.1 != [0.0; 2]));
     contract::fetched(w, &asks);
 }
 
+/// The lots `arrivals` land on the takers of the chunks of cells they go to, each chunk on its own task with its cells
+/// taken out of the world (as `life::run` does); what each did, as events, in the order of the lots.
+fn land_by_chunk(w: &mut World, mm: &[f64; NF], arrivals: Vec<Arrival>) -> Vec<Event> {
+    if arrivals.is_empty() {
+        return Vec::new();
+    }
+    let bounds = crate::life::bounds(w);
+    let mut cells = std::mem::take(&mut w.life.cells);
+    let mut tasks: Vec<(usize, &mut [crate::life::Cell], Vec<Arrival>, Vec<(usize, Vec<Event>)>)> = Vec::with_capacity(bounds.len() - 1);
+    let mut rest = &mut cells[..];
+    for k in 0..bounds.len() - 1 {
+        let (mine, after) = rest.split_at_mut(bounds[k + 1] - bounds[k]);
+        tasks.push((bounds[k], mine, Vec::new(), Vec::new()));
+        rest = after;
+    }
+    let load = arrivals.len();
+    for a in arrivals {
+        let chunk = bounds.partition_point(|&first| first <= a.lot.to as usize) - 1;
+        tasks[chunk].2.push(a);
+    }
+    let world = &*w;
+    crate::par::each_init(&mut tasks, load, || (), |_, (first, cells, lots, done)| {
+        for a in std::mem::take(lots) {
+            let to = a.lot.to as usize;
+            let mut r = Rng::taker(world.seed, world.month(), Stream::Landing, (a.from as u64) << SENT_BITS | a.k as u64);
+            let mut events = Vec::new();
+            let landed = if contract::land(world, to) > 0.0 { arrive(world, mm, &mut cells[to - *first].fauna, (to, &a.lot), &mut r, &mut events) } else { Err(a.lot.n) };
+            match landed {
+                Ok(slot) => events.push(Event::Landed(TakerFlow { from: a.from, from_slot: a.lot.slot, to: a.lot.to, to_slot: slot as u32, members: a.lot.n })),
+                Err(dead) => events.extend([Event::Died(dead), Event::Buried(to, a.lot.mol, a.lot.heat)]),
+            }
+            done.push((a.seq, events));
+        }
+    });
+    let mut all: Vec<(usize, Vec<Event>)> = tasks.into_iter().flat_map(|t| t.3).collect();
+    w.life.cells = cells;
+    all.sort_by_key(|x| x.0);
+    all.into_iter().flat_map(|x| x.1).collect()
+}
+
 /// Lot `b` arrives in cell `to` (its takers `f`): it joins its group of the slot `room` gives, a slot in deficit it
-/// takes dying as remains (`contract::died_at`, its heat with it). Returns the slot it joined, or the members that die for
+/// takes dying as remains (`Event::Buried`, its heat with it). Returns the slot it joined, or the members that die for
 /// want of room.
-fn arrive(w: &mut World, to: usize, b: &Lot, r: &mut Rng) -> Result<usize, f64> {
-    let p = Parts::of(&w.chem).ok_or(b.n)?;
-    let (sub, mm) = (sub(&p), mm(&w.chem, &p));
+fn arrive(w: &World, mm: &[f64; NF], f: &mut Fauna, (to, b): (usize, &Lot), r: &mut Rng, events: &mut Vec<Event>) -> Result<usize, f64> {
     let alike = w.cfg.phys.alike;
-    let f = &mut w.life.cells[to].fauna;
     let (Some((y, founds)), evicted) = room(alike, f, (&b.genes, b.root), &[]) else { return Err(b.n) };
     let lost = if evicted.n > 0.0 || evicted.mol != [0.0; NF] { std::mem::take(&mut f.e[y]) } else { 0.0 };
     let g = if b.young { FS + y } else { y };
     f.n[g] = whole(f.n[g] + b.n, r);
     (0..NF).for_each(|q| f.mol[g][q] += b.mol[q]);
     f.e[y] += b.heat;
-    let (kg, living) = (crate::life::living_kg(b.mol[super::BODY], mm[super::BODY]), f.living(&mm, y));
+    let (kg, living) = (crate::life::living_kg(b.mol[super::BODY], mm[super::BODY]), f.living(mm, y));
     take_slot(f, y, (&b.genes, b.root), founds, (kg, living));
     if evicted.n > 0.0 {
-        w.counts.takers_died[SPENT as usize] += evicted.n;
+        events.push(Event::Died(evicted.n));
     }
     if evicted.mol != [0.0; NF] {
-        contract::died_at(w, to, (0..NF).map(|q| (sub[q], evicted.mol[q])), lost);
+        events.push(Event::Buried(to, evicted.mol, lost));
     }
     Ok(y)
 }
