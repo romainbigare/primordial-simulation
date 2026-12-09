@@ -5,13 +5,14 @@
 // its slot is in sight, so its day goes on as the world's counts change (walk-census.ts says how a change of the count shows).
 import { Company, grazesAt, groupOf } from './walk-kinds';
 import { WalkGroup } from './walk-group';
-import { GroupSpec, stepDutyOf } from './walk-bouts';
+import { GroupSpec, stepDutyOf } from './walk-spec';
 import { Census, Frame } from './walk-census';
 import { TrailBuild } from './walk-trails';
 import { lowbias, r2, unit } from './walk-seed';
+import { Budget } from './walk-budget';
 import type { Nav, V2 } from './walk-types';
-import type { SlotTable, SquareSlot, TakerCell, Takers } from './herds';
-import { slotTable } from './herds';
+import type { SlotTable, SquareSlot, TakerCell, Takers } from '../herds';
+import { slotTable } from '../herds';
 
 /** The step of the draw that tells which animal a slot's groups are, from group to group (the golden ratio's fraction, which
  * spreads the draws evenly: Weyl 1916). */
@@ -41,9 +42,12 @@ export class Timetable {
   private deadline = Infinity;
   /** Whether a square asked for still has groups to make. */
   building = false;
+  /** What the groups' plans may take of a frame (`WalkGroup.settle`). */
+  readonly budget: Budget;
 
   /** `before`: the table of the frame before, whose groups of a square this one's are made from (the groups go on). */
-  constructor(readonly table: SlotTable, private nav: Nav, readonly w: number, readonly cellM: number, before: Timetable | null, private arrivedS: number) {
+  constructor(readonly table: SlotTable, private nav: Nav, readonly w: number, readonly cellM: number, before: Timetable | null, private arrivedS: number, planMs: number) {
+    this.budget = new Budget(planMs);
     this.before = before?.nav === nav ? before : null;
     if (before) before.before = null;
   }
@@ -134,16 +138,16 @@ export class Timetable {
     const key = groupKey(s.row, k, size, animal);
     if (have.has(key)) return null;
     const adultM = s.adultM * shape, frame = this.frameOf(s, ranks, size), held = made.kept.get(key);
-    if (held && (!made.known || this.dry(held.spec, held.home))) { held.refresh(s); held.census.set(frame, this.arrivedS); have.add(key); return held; }
+    if (held && (!made.known || this.dry(held.spec, held.home))) { held.refresh(s, this.budget); held.census.set(frame, this.arrivedS); have.add(key); return held; }
     if (adultM < least) return null;
     const spec: GroupSpec = {
       sx: s.sx, sy: s.sy, side: this.cellM, slot: s.row, index: k, company, size, ranks, seed: [sq, k], range: s.range, animal, grazes: grazesAt(animal),
-      stepDuty: stepDutyOf(s.strength > 0), adultKg: s.adultKg, adultM, youngM: s.youngM * shape, walkMs: s.walkMs, perMJ: s.perMJ, restW: s.restW,
+      stepDuty: stepDutyOf(s.strength > 0), adultKg: s.adultKg, adultM, youngM: s.youngM * shape, standM: s.standM, walkMs: s.walkMs, perMJ: s.perMJ, restW: s.restW,
     };
     const home = this.homeOf(s, k, shift, spec);
     if (!home) return null;
     have.add(key);
-    return new WalkGroup(spec, this.nav, home, this.w, new Census(frame), s);
+    return new WalkGroup(spec, this.nav, home, this.w, new Census(frame), s, this.budget);
   }
 
   /** What the world's frame says of the members of slot `s` that a group of `ranks` holds: how many, how young, and of those that
@@ -171,13 +175,18 @@ export class Timetable {
   }
 }
 
-/** The timetable made for the takers `after` read from `source` (and `before`, the frame before; the month `month`), asked for
- * again with the same buffer: the same one (so every layer reads the same groups). It changes when the takers do, or the ground does (`nav.version`),
- * and its groups go on from the table before. */
-let tableKept: { key: unknown[]; made: Timetable } | null = null;
-export function timetableFor(source: Uint8Array, before: TakerCell[] | null, after: Takers, w: number, slots: number, month: number, cellM: number, nav: Nav, nowS: number): Timetable {
-  const key = [source, month, nav, w, cellM];
-  if (tableKept && tableKept.key.every((k, i) => k === key[i])) return tableKept.made;
-  tableKept = { key, made: new Timetable(slotTable(before, after, w, slots, month, cellM), nav, w, cellM, tableKept?.made ?? null, nowS) };
-  return tableKept.made;
+/** The timetables the page asks for, one at a time: the one made for the takers `after` read from `source`, asked for again with the same
+ * buffer, is the same one (so every layer reads the same groups). It changes when the takers do, or the ground does (`nav`), and its groups go on
+ * from the table before. */
+export class Timetables {
+  private kept: { key: unknown[]; made: Timetable } | null = null;
+
+  /** The timetable for `after` (and `before`, the frame before; the month `month`), made at real time `nowS`, its plans each frame taking `planMs`
+   * ms at most (`Timetable.budget`). */
+  of(source: Uint8Array, before: TakerCell[] | null, after: Takers, w: number, slots: number, month: number, cellM: number, nav: Nav, nowS: number, planMs = Infinity): Timetable {
+    const key = [source, month, nav, w, cellM];
+    if (this.kept && this.kept.key.every((k, i) => k === key[i])) return this.kept.made;
+    this.kept = { key, made: new Timetable(slotTable(before, after, w, slots, month, cellM), nav, w, cellM, this.kept?.made ?? null, nowS, planMs) };
+    return this.kept.made;
+  }
 }

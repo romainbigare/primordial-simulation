@@ -8,7 +8,7 @@
 // page's clock (`Moment.realS`, between.ts); headings in radians, 0 east, π/2 south. No module of the walk reads `Date`,
 // `performance` or `Math.random`: its only random source is `lowbias` (walk-seed.ts), so a
 // picture taken at a given moment is the same every time.
-import type { Genes } from './animal-form';
+import type { Genes } from '../animal-form';
 
 /** A point or a vector, m or m/s. */
 export type V2 = [number, number];
@@ -16,8 +16,8 @@ export type V2 = [number, number];
 /** What a body's pose shows: the poses every library animal is baked in (animals.json), in the atlas's order. */
 export const enum Pose { Stand, HeadDown, Walk, Run, Lie, Dead }
 
-/** What a group does in a bout. */
-export const enum Activity { Rest, Forage, Travel, Drink, Chase, Flee }
+/** What a group does in a bout (a walk to the bout's ground comes first in it, walk-bouts.ts `Plan`; a chase is a scene, walk-chases.ts). */
+export const enum Activity { Rest, Forage, Drink }
 
 /** One leg of a body's way: from `p0` at real time `t0` it goes at velocity `v` until `t1`, then stands at
  * p0 + v (t1 − t0). `phase0` is its gait's phase at `t0` (strides, its fraction the frame); the phase grows by the ground
@@ -27,23 +27,18 @@ export interface MotionKey {
   p0: V2; v: V2; t0: number; t1: number; heading: number; pose: Pose;
   phase0: number; stride: number; animal: number; lengthM: number; alpha: number;
 }
-/** The texels (four floats each) a key takes in the key texture (walk-keys.ts `packKey`, the only writer; members.wgsl,
- * the only reader). */
-export const KEY_TEXELS = 3;
-
 /** A slot of takers of a cell as the walk reads it (tape/src/herds.rs, herds.ts `readTakers`): the core's own numbers,
- * one source each. `walkMs`, `forageMs`, `runMs` are its adult's speeds walking, searching while it eats and galloping, at
+ * one source each. `walkMs`, `forageMs` are its adult's speeds walking and searching while it eats, at
  * the work its body keeps at its ground's temperature; `standM` the height it stands (liquid deeper floats it, laws.md 3b
  * "A flood"); `perMJ` the work of its walk, J a m of an adult; `work` the share of its day it is out eating (`Rate::out`);
  * `restW` its upkeep at rest without its gut, W (`fauna::stride`: Kleiber's law at its pace); `drinksPerDay` its drinks a
- * day, of its own cell's liquid and what it fetches (`fauna::way::drinks`), and `drinkFrom` the cell it fetches liquid from
- * (its own where it fetches none). `sprintMs` is its adult's top sprint at that work, m/s (`fauna::stride`: the fit of
+ * day, of its own cell's liquid and what it fetches (`fauna::way::drinks`). `sprintMs` is its adult's top sprint at that work, m/s (`fauna::stride`: the fit of
  * mammals' fastest runs over their mass), for chases, and `warmMs` its walking speed at the full pace of its work (`walkMs` over the share of its work its body keeps). `roamM` is the radius of its home range, m. Where the cell ran no month yet `forageMs`, `work` and
  * `drinksPerDay` are 0. */
 export interface SlotLife {
   cell: number; slot: number; root: number; adults: number; young: number; adultKg: number; youngKg: number;
-  genes: Omit<Genes, 'kg'>; roamM: number; walkMs: number; forageMs: number; runMs: number; standM: number;
-  perMJ: number; work: number; drinksPerDay: number; restW: number; drinkFrom: number; sprintMs: number; warmMs: number;
+  genes: Omit<Genes, 'kg'>; roamM: number; walkMs: number; forageMs: number; standM: number;
+  perMJ: number; work: number; drinksPerDay: number; restW: number; sprintMs: number; warmMs: number;
 }
 
 /** A body as the ground is asked about it: its living mass, kg, drawn length and standing height, m, the work of a metre of
@@ -87,17 +82,4 @@ export interface Nav {
   path(b: Body, from: V2, to: V2, budgetMs: number): V2[] | null;
   /** The trails' search (walk-trails.ts): the cheapest ways to `goal` over `box`, the ground worn by `wear`; null where the goal is a wall or the ground is not read. */
   spread(b: Body, goal: V2, box: GroundBox, wear: Wear | null): Spread | null;
-}
-
-/** A bout of a group's timetable: its number (counted from the group's seed, so the same bout at the same time),
- * activity, real times, and where it starts and ends. */
-export interface Bout { n: number; activity: Activity; t0: number; t1: number; from: V2; to: V2 }
-
-/** A group of members of one slot in one square: a herd, a pack, a mother with her young, or one alone (walk-kinds.ts
- * `groupSize`). Its members are the slot's ranks `ranks[0]` ..< `ranks[1]` (rank r is in group floor(r / size), so a
- * group keeps its members as the count changes). */
-export interface Group {
-  id: number; square: number; slot: number; home: V2; ranks: [number, number]; body: Body;
-  boutAt(t: number): Bout;
-  keyOf(rank: number, t: number): MotionKey;
 }

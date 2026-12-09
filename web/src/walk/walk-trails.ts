@@ -7,15 +7,15 @@
 // its slots and its ground alone (the draws are `lowbias`' and the order is the slots'), built in slices a frame, as the
 // ground's tiles come.
 import type { Body, GroundBox, Nav, V2 } from './walk-types';
-import type { SquareSlot } from './herds';
+import type { SquareSlot } from '../herds';
 import type { WalkGroup } from './walk-group';
 import { Lattice } from './walk-lattice';
 import { unit } from './walk-seed';
-import { BLOCKS_A_DAY, rangeReachM } from './walk-bouts';
+import { BLOCKS_A_DAY, rangeReachM } from './walk-spec';
 import { OPEN_LIQUID_M } from './walk-layout';
 import { beatenShare, bodyWidthM, passesToBeat } from './walk-nav-law';
 import { drinksADay } from './walk-kinds';
-import { YEAR_MONTHS } from './data';
+import { YEAR_MONTHS } from '../data';
 import { Step, Trail, WayKind, Lines, linesOf } from './walk-trail-lines';
 
 export type { Trail } from './walk-trail-lines';
@@ -38,13 +38,27 @@ const PLACE_SPACING_M = 500, SCAN_M = 16, COVER_SCAN_M = 32;
  * nearest ground free of liquid within `GATE_SEARCH_M`, `GATE_STEP_M` at a time; it lies `GATE_INSET_M` inside the square. */
 const GATE_SPAN = [0.2, 0.8], GATE_SEARCH_M = 400, GATE_STEP_M = 16, GATE_INSET_M = 1;
 
+/** A count of members tells a square's trails apart from another's by this many steps to a doubling (a fifth more members is a step): fewer
+ * or more members barely change where the ways go, and a month's births and deaths would build every square's trails again. */
+const MEMBER_STEPS = 4;
+
+/** What a square's trails are a function of: its slots' kinds and bodies, the ways of their walks and the members of each (in
+ * `MEMBER_STEPS` steps to a doubling, and the members that cross to and from other cells), as text: equal where the trails are. */
+export function trailInputs(slots: SquareSlot[]): string {
+  const steps = (n: number): number => (n > 0 ? Math.round(MEMBER_STEPS * Math.log2(n)) : -Infinity);
+  return [...slots].sort((a, b) => a.row - b.row).map(s => [
+    s.row, s.first, s.second, s.share, s.shapes, steps(s.is), s.adultKg, s.adultM, s.youngM, s.standM, s.range, s.walkMs, s.forageMs, s.perMJ, s.restW, s.keep, s.reach, s.strength, s.work, s.drinks,
+    s.warmMs, steps(s.moves.out), s.moves.outWay, steps(s.moves.into), s.moves.intoWay,
+  ].join(',')).join(';');
+}
+
 /** The ways of the groups of one slot (all of one `body`) to one place `sink`: `mass` the passes a year that start in each cell. */
 interface Job { body: Body; sink: V2; kind: WayKind; animal: number; mass: Lattice }
 /** A place of rest: where, and how thick the cover over it is (0..1). */
 interface Rest { at: V2; cover: number }
 
 /** What a square's trails come to. */
-export interface SquareTrails {
+interface SquareTrails {
   trails: Trail[];
   /** The metres of trail, the share of the walking (passes times metres) that goes along a trail, the trails that meet at each
    * drinking place, and by round the share of the walking whose way changed since the round before. */

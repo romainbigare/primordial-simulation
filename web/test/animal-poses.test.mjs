@@ -1,5 +1,5 @@
 // The poses of the baked animals (web/textures/animals.json, written by web/textures/bake/animals.cjs) and the table the shaders read them
-// by (web/shaders/lib/animals.wgsl): both say the same, in the order of `Pose` (web/src/walk-types.ts).
+// by (web/shaders/lib/animals.wgsl): both say the same, in the order of `Pose` (web/src/walk/walk-types.ts).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -8,7 +8,7 @@ import { ANIMALS } from './kit.mjs';
 const read = f => readFileSync(new URL(f, import.meta.url), 'utf8');
 const wgsl = read('../shaders/lib/animals.wgsl');
 const table = name => wgsl.match(new RegExp(`const ${name}_TABLE: array<i32, \\d+> = array<i32, \\d+>\\(([^)]*)\\);`))[1].split(',').map(Number);
-const POSES = read('../src/walk-types.ts').match(/enum Pose \{([^}]*)\}/)[1].split(',').map(s => s.trim()).filter(Boolean);
+const POSES = read('../src/walk/walk-types.ts').match(/enum Pose \{([^}]*)\}/)[1].split(',').map(s => s.trim()).filter(Boolean);
 const snake = s => s.replace(/([a-z])([A-Z])/g, '$1_$2').toLowerCase();
 
 test('the shaders name the poses as walk-types.ts does, in its order', () => {

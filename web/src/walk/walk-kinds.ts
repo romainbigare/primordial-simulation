@@ -1,7 +1,7 @@
 // What a kind's genes and the core's numbers say of how its members go about: how many keep together (a herd, a pack, or one
 // alone), how a group's day divides, and whether a cold body can move. One rule for every kind (docs/numbers.md "The walk").
-import { coldBodied, lengthOf } from './animal-form';
-import type { SquareSlot } from './herds';
+import { coldBodied, lengthOf } from '../animal-form';
+import type { SquareSlot } from '../herds';
 
 /** A body of this mass, kg, or under lives alone: small bodies hide, and their food is spread too thin to share (Jarman 1974 class A). */
 const SMALL_BODY_KG = 5;

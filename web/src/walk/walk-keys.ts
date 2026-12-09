@@ -1,20 +1,20 @@
 // The motion keys of the bodies in view, laid in a float texture the GPU plays (web/shaders/members.wgsl): `KEY_TEXELS` texels a
 // key (walk-types.ts), `KEYS_ACROSS` keys to a row of the texture. `packKey` is the only writer of a key's texels; a key's rows
 // are sent to the card only when its numbers change.
-import type { Gpu, Texture } from './gpu';
-import { KEY_TEXELS, MotionKey } from './walk-types';
+import type { Gpu, Texture } from '../gpu';
+import type { MotionKey } from './walk-types';
+import { ANIMAL_CODE, KEYS_ACROSS, KEY_TEXELS } from '../shader-consts';
 
-/** The keys of one row of the texture, its rows, and the most keys it holds (members.wgsl `KEYS_ACROSS`). */
-export const KEYS_ACROSS = 64, KEYS_HIGH = 512, KEYS_HELD_MOST = KEYS_ACROSS * KEYS_HIGH;
+/** The rows of the key texture (each `KEYS_ACROSS` keys of `KEY_TEXELS` texels: shader-consts.ts; `packKey` is the only writer of a key's
+ * texels, members.wgsl the only reader), and the most keys it holds. */
+const KEYS_HIGH = 512, KEYS_HELD_MOST = KEYS_ACROSS * KEYS_HIGH;
 const WIDTH = KEYS_ACROSS * KEY_TEXELS, KEY_FLOATS = 4 * KEY_TEXELS;
 /** The real times of keys are told to the GPU from an epoch, s, that moves on by this much: a 32-bit float then holds a time to
  * a tenth of a millisecond. */
 const EPOCH_S = 1024;
-/** The code of a key's animal and pose: `animal * ANIMAL_CODE + pose` (members.wgsl `key_at`). */
-const ANIMAL_CODE = 16;
 
 /** The epoch the times of keys at real time `t` are told from, s. */
-export const epochOf = (t: number): number => Math.floor(t / EPOCH_S) * EPOCH_S;
+const epochOf = (t: number): number => Math.floor(t / EPOCH_S) * EPOCH_S;
 
 /** Write key `k` into `out` at float `at`, its times from `epoch`. The only writer of a key's numbers. */
 export function packKey(out: Float32Array, at: number, k: MotionKey, epoch: number): void {
@@ -24,7 +24,7 @@ export function packKey(out: Float32Array, at: number, k: MotionKey, epoch: numb
 }
 
 /** What a body's keys are asked of: a group (walk-group.ts). */
-export interface Keyed { keyOf(rank: number, t: number): MotionKey; changing(t: number): boolean }
+interface Keyed { keyOf(rank: number, t: number): MotionKey; changing(rank: number, t: number): boolean }
 /** A body: what asks its key, and its rank. */
 export interface BodyRef { group: Keyed; rank: number }
 
@@ -57,7 +57,7 @@ export class KeyBook {
     this.epoch = epoch;
     this.fastestMs = 0;
     this.rows.forEach((r, i) => {
-      const stale = !r.key || t > r.key.t1 || t < r.key.t0 || r.ref.group.changing(t);
+      const stale = !r.key || t > r.key.t1 || t < r.key.t0 || r.ref.group.changing(r.ref.rank, t);
       if (stale) r.key = r.ref.group.keyOf(r.ref.rank, t);
       if (stale || moved || fresh) this.set(i, r.key!);
       if (r.key!.alpha > 0) this.fastestMs = Math.max(this.fastestMs, Math.hypot(r.key!.v[0], r.key!.v[1]));

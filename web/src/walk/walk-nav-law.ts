@@ -6,18 +6,18 @@ import type { Body, V2 } from './walk-types';
 export const G = 9.81;
 /** The density of the liquid, kg/m³ (the key liquid, water), and of an animal's body (a little over water's: most float
  * with their lungs full and sink with them empty). */
-export const LIQUID_KG_M3 = 1000, BODY_KG_M3 = 1050;
+const LIQUID_KG_M3 = 1000, BODY_KG_M3 = 1050;
 /** The drag coefficient of a body's legs and trunk in a current, over their cross-section (Hoerner 1965, a cylinder at the
  * Reynolds numbers of a stream, 1.0 to 1.2). */
-export const DRAG_CD = 1.1;
+const DRAG_CD = 1.1;
 /** The friction of a hoof or a pad on a wet stony bed (0.3 to 0.6: Abt and others 1989 find a person's footing against a
  * current gives way near the same). */
-export const BED_FRICTION = 0.5;
+const BED_FRICTION = 0.5;
 /** The share of its length a body is wide across (its chest and legs against a current), 0.25: a horse's or a cow's
  * girth over its length. */
-export const WIDTH_SHARE = 0.25;
+const WIDTH_SHARE = 0.25;
 /** A stride's length over the body's length (an animal's walking stride is 0.7 to 1.1 of its length). */
-export const STRIDE_SHARE = 0.9;
+const STRIDE_SHARE = 0.9;
 /** The share of a climb's work the body turns into height (the muscle's efficiency in climbing, 0.25: Margaria 1976;
  * Minetti and others 2002). */
 export const CLIMB_EFFICIENCY = 0.25;
@@ -47,9 +47,9 @@ export const DRY: Liquid = { depth: 0, speed: 0, width: Infinity };
 /** The energy a walking person spends a metre of path over the gradient `i` (rise over run, signed), J per kg and m (Minetti and
  * others 2002, fitted over gradients of -0.45 to 0.45): the coefficients of 1, i, i², i³, i⁴ and i⁵. It is 2.5 on the level, least
  * a little downhill, and climbs faster than the rise, so a long climb costs less taken across the slope than straight up. */
-export const MINETTI = [2.5, 19.6, 51.9, -76.8, -58.7, 280.5];
+const MINETTI = [2.5, 19.6, 51.9, -76.8, -58.7, 280.5];
 /** The gradients the fit holds for; steeper ground costs as the fit's end does for each metre of rise. */
-export const MINETTI_MOST = 0.45;
+const MINETTI_MOST = 0.45;
 /** The work of a metre of walking on ground rising `slope` (rise over run, of the way's direction, signed) over its work on the
  * level: it chooses the ways (the speed is `climbShare`'s). Every body has the person's ratio: the fit holds no other. */
 export function climbRatio(slope: number): number {
