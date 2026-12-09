@@ -243,11 +243,11 @@ impl Terrain {
         // (The wetness index is found again where it can differ from that of the samples last built, or the seed's.)
         let last = self.kept.1.lock().expect("the built samples").as_ref().filter(|b| b.1.seed == seed).map(|b| b.1.clone());
         let mut found = self.found(seed, (&grid, rows), (h, &open, false), (ground, Some(last.as_deref().unwrap_or(&s0))));
-        for k in (0..r.shaped.len()).filter(|&k| r.shaped[k] != 0.0) {
+        for (k, _) in r.shaped.some() {
             [found.loose[k], found.settled[k]] = edited(&grid, k, (&|j| found.h[j], found.up[k]), (found.loose[k], found.settled[k]), &|j| r.shaped[j]);
         }
         renumber(&mut found.pond, &mut found.ponds, &r.ponds);
-        found.shaped = r.shaped.clone();
+        found.shaped = r.shaped.iter().copied().collect();
         let found = Arc::new(found);
         let mut kept = self.kept.1.lock().expect("the built samples");
         known(&kept).unwrap_or_else(|| {

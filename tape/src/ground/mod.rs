@@ -74,7 +74,7 @@ impl Dry {
 /// on each sample now (`Relief::laid`), which a build does not read.
 fn built_bytes(w: &World, version: u32) -> Vec<u8> {
     let r = &w.relief;
-    let built = Relief { laid: Vec::new(), built: r.built.clone(), shaped: r.shaped.clone(), offset: r.offset.clone(), builds: r.builds, version, ponds: r.ponds.clone(), due: false, worn: false };
+    let built = Relief { laid: Default::default(), built: r.built.clone(), shaped: r.shaped.clone(), offset: r.offset.clone(), builds: r.builds, version, ponds: r.ponds.clone(), due: false, worn: false };
     bincode::serialize(&(&built, w.built_years(), &w.map)).expect("a relief serializes")
 }
 

@@ -89,7 +89,7 @@ fn a_raised_brush_raises_its_disc_and_keeps_the_books() {
     let top = w.cfg.edit_top_m / height;
     assert!(((w.ground_z(i) - z0) * area / v - 1.0).abs() < 1e-9, "the ground rose {} m for {v} m3", w.ground_z(i) - z0);
     assert!(((loose - loose0) / (top * v) - 1.0).abs() < 1e-9 && ((rock - rock0) / ((1.0 - top) * v) - 1.0).abs() < 1e-9, "loose {} and rock {} of {v} m3", loose - loose0, rock - rock0);
-    let centre = (0..w.relief.shaped.len()).max_by(|&a, &b| w.relief.shaped[a].total_cmp(&w.relief.shaped[b])).unwrap();
+    let centre = (0..w.relief.shaped.size()).max_by(|&a, &b| w.relief.shaped[a].total_cmp(&w.relief.shaped[b])).unwrap();
     assert!(w.relief.shaped[centre] > 0.75 * height, "the brush's centre rose {} m", w.relief.shaped[centre]);
     let settled = w.settle();
     books.assert_kept(&w, 1e-9);
@@ -116,7 +116,7 @@ fn a_steep_raised_hill_thins_its_flanks() {
     let before = control.terrain_samples();
     let height = 0.5 * w.map.side;
     assert!(shape(&mut w, i, height));
-    let ks: Vec<usize> = (0..w.relief.shaped.len()).filter(|&k| w.relief.shaped[k] != 0.0).collect();
+    let ks: Vec<usize> = (0..w.relief.shaped.size()).filter(|&k| w.relief.shaped[k] != 0.0).collect();
     w.settle();
     let after = w.terrain_samples();
     let read = w.loose_to_build(&ks, &|j| after.h[j]);
@@ -287,7 +287,7 @@ fn a_basin_holds_its_liquid() {
     assert_eq!(w.edit(&[Edit { place, act: Act::Basin { radius_m: r, depth_m: DEPTH } }]), [true]);
     books.assert_kept(&w, 1e-9);
     let s = w.terrain_samples();
-    let k = (0..w.relief.shaped.len()).filter(|&k| w.relief.shaped[k] != 0.0).min_by(|&a, &b| s.h[a].total_cmp(&s.h[b])).expect("the floor");
+    let k = (0..w.relief.shaped.size()).filter(|&k| w.relief.shaped[k] != 0.0).min_by(|&a, &b| s.h[a].total_cmp(&s.h[b])).expect("the floor");
     let pond = s.pond[k];
     assert!(pond != pcore::space::network::NONE, "the floor is no pond");
     let under = disc_samples(&w, place, r);

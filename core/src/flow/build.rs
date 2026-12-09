@@ -178,7 +178,7 @@ fn lay(w: &mut World, s: &mut Scratch, samples: &Samples) {
         let pond = samples.ponds[samples.pond[k] as usize];
         let pass = if pond.pass == NONE { f64::INFINITY } else { pond.level };
         mouths.push((k, w.relief.since(k) * samples.area(k), (level[k] + flood_depth(samples.up[k], samples.channel)).min(pass)));
-        w.relief.laid[k] = w.relief.built.get(k).copied().unwrap_or(0.0);
+        w.relief.laid.set(k, w.relief.built.get(k).copied().unwrap_or(0.0));
     }
     if mouths.is_empty() {
         return;
