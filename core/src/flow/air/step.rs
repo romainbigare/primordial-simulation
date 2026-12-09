@@ -16,6 +16,7 @@ use super::surf::patches;
 use super::wind::ends;
 use super::radiation::{declination, sun_height, Cloud, Column, Light};
 use crate::{store::Class, units::DAY, World, AIR};
+use std::collections::HashMap;
 
 /// The saturation tables reach this far above the warmest node at a step's start, K: no node warms more in a step.
 const SAT_REACH: f64 = 60.0;
@@ -66,16 +67,19 @@ pub(crate) fn step(w: &mut World, s: &mut Scratch, dt: f64) {
 
 /// What the air of each node does to sunlight over the step (`Light`): its gases that absorb it (`Chemistry::sun_depth`)
 /// or scatter it (`Substance::scatter`), per m² of the node, under the sun's mean height at its latitude
-/// (`sun_height`); and over the share of its sky the cloud of the step before covers, that cloud (`Cloud`).
+/// (`sun_height`, found once for each latitude); and over the share of its sky the cloud of the step before covers, that cloud (`Cloud`).
 fn lights(w: &World, s: &Scratch, decl: &[f64]) -> Vec<Light> {
     let (air, chem) = (w.mesh.level(AIR), &w.chem);
     let na = air.n();
     let lit: Vec<usize> = s.state.gas.iter().copied().filter(|&k| chem.subs[k].sw_abs > 0.0 || chem.subs[k].scatter > 0.0).collect();
+    // A row of nodes shares a latitude, so its sun's height is found once.
+    let mut heights: HashMap<u64, f64> = HashMap::new();
     (0..na)
         .map(|j| {
             let cols: Vec<(usize, f64)> = lit.iter().map(|&k| (k, w.store.amounts(Class::Air)[k * na + j] / air.area()[j])).collect();
             let depths = |slant: f64| cols.iter().fold([0.0; 2], |[a, b], &(k, c)| [a + chem.sun_depth(k, c * slant), b + chem.subs[k].scatter * c * slant]);
-            let (mu, [share, depth]) = (sun_height(w.cfg.sun, air.lat()[j].to_radians(), decl), s.state.cloud[j]);
+            let mu = *heights.entry(air.lat()[j].to_bits()).or_insert_with(|| sun_height(w.cfg.sun, air.lat()[j].to_radians(), decl));
+            let [share, depth] = s.state.cloud[j];
             Light::of(Column::of(depths, mu), (share > 0.0).then(|| (share, Cloud::of(depth, mu, w.cfg.drop_forward, w.cfg.drop_dark))))
         })
         .collect()
