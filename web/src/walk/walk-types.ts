@@ -8,7 +8,7 @@
 // page's clock (`Moment.realS`, between.ts); headings in radians, 0 east, π/2 south. No module of the walk reads `Date`,
 // `performance` or `Math.random`: its only random source is `lowbias` (walk-seed.ts), so a
 // picture taken at a given moment is the same every time.
-import type { Genes } from './animal-form';
+import type { Genes } from '../animal-form';
 
 /** A point or a vector, m or m/s. */
 export type V2 = [number, number];

@@ -61,11 +61,11 @@ function serve() {
   });
 }
 
-// The poses, in the order of the cells (web/src/walk-types.ts `Pose`).
+// The poses, in the order of the cells (web/src/walk/walk-types.ts `Pose`).
 const POSES = ['stand', 'head_down', 'walk', 'run', 'lie', 'dead'];
 // The poses and the one lookup of the sprites' cells, as the shaders read them (`pose_cell`).
 const POSE_CELL = `
-// The poses an animal is drawn in (web/src/walk-types.ts \`Pose\`), the order of its cells.
+// The poses an animal is drawn in (web/src/walk/walk-types.ts \`Pose\`), the order of its cells.
 const POSE_STAND = 0; const POSE_HEAD_DOWN = 1; const POSE_WALK = 2; const POSE_RUN = 3; const POSE_LIE = 4; const POSE_DEAD = 5; const POSES_N = ${POSES.length};
 
 // A sprite cell of an animal and whether it is mirrored: the sprites hold the headings from the north through the east to the south,

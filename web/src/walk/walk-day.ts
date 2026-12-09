@@ -1,7 +1,7 @@
 // The clock of a group's day (walk-spec.ts `GroupSpec`): which bout each stretch of the real clock is, and the blocks and drinks of the day. The
 // day on the page's clock has two active windows, one each side of midday, and rest in cover the rest of the time (grazers' feeding is
 // bimodal: Owen-Smith 1998, from memory). Every number here is a function of the group's seed and the clock alone.
-import { DAY_S } from './between';
+import { DAY_S } from '../between';
 import { unit } from './walk-seed';
 import { BLOCKS_A_DAY, GroupSpec, boutSOf } from './walk-spec';
 

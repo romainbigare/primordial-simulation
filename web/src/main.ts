@@ -18,7 +18,7 @@ import { Creatures } from './creatures';
 import { HerdMarks } from './herd-badges';
 import { LapseView } from './lapse-view';
 import { Lapse } from './timelapse';
-import { Chases } from './walk-chases';
+import { Chases } from './walk/walk-chases';
 import { AnimalsPanel } from './animals-panel';
 import { Flames } from './flames';
 import { Fire } from './fire';

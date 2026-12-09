@@ -13,10 +13,10 @@ import { pickOfSlot } from './herds';
 import { Grid, KERNEL_SQUARES, Spot, emptyGrid, latticeSum, lineIsDry, patchShare, splat } from './lapse-field';
 import { NAV_TILES } from './ground';
 import { Lapse } from './timelapse';
-import type { Body, Nav, V2 } from './walk-types';
-import { Route, apart, pointAt, routeOf } from './walk-route';
+import type { Body, Nav, V2 } from './walk/walk-types';
+import { Route, apart, pointAt, routeOf } from './walk/walk-route';
 import { lengthOf } from './animal-form';
-import { unit } from './walk-seed';
+import { unit } from './walk/walk-seed';
 
 /** The patches' samples lie this many css px apart on the screen (the image is smoothed over them), and the grid has no more than
  * `GRID_MOST` samples a side. */

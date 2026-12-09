@@ -1,4 +1,4 @@
-// The walk's kills (web/src/walk-chase.ts, walk-chases.ts): a scene plays on the page's real clock, no body of it goes faster than its
+// The walk's kills (web/src/walk/walk-chase.ts, walk-chases.ts): a scene plays on the page's real clock, no body of it goes faster than its
 // gait, and the timetable asks the scene for a body's key. Run after `npx tsc -p .` (`npm run build` deletes the compiled modules):
 // `node --test test/walk-chase.test.mjs`.
 import { test } from 'node:test';

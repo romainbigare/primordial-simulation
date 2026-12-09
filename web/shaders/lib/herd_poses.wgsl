@@ -1,4 +1,4 @@
-// The pose a body of the live map is drawn in (members.wgsl), from its key (web/src/walk-types.ts `MotionKey`): the frame of its walk
+// The pose a body of the live map is drawn in (members.wgsl), from its key (web/src/walk/walk-types.ts `MotionKey`): the frame of its walk
 // or run as far as it has gone, or a pose it stands in (head up, head down, lying, dead), facing where it heads. An animal that has
 // not the pose baked is drawn in the nearest it has (`pose_drawn`).
 

@@ -15,7 +15,7 @@ import { TakerCell, Takers, readTakers } from './herds';
 import { GroundPoint, GroundTiles } from './ground';
 import { Herd, herdAt, marksOfSquare } from './herd-places';
 import { Gathered, Layouter, RING_FROM_PX } from './herd-layout';
-import type { Timetable } from './walk-timetable';
+import type { Timetable } from './walk/walk-timetable';
 import type { TrailBook } from './trail-book';
 import { LAPSE_FADE_S, Lapse } from './timelapse';
 

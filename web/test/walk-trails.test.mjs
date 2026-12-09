@@ -1,4 +1,4 @@
-// The trails (web/src/walk-trails.ts): where the animals' often-used ways go, over the walk's ground.
+// The trails (web/src/walk/walk-trails.ts): where the animals' often-used ways go, over the walk's ground.
 // Run after `npx tsc -p .`: `node --test test/walk-trails.test.mjs`.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';

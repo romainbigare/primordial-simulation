@@ -1,20 +1,20 @@
 // uses: draw.wgsl ragged.wgsl water.wgsl style.wgsl land.wgsl between.wgsl rock.wgsl hollows.wgsl gullies.wgsl relief.wgsl snag_sprites.wgsl sprites.wgsl heights.wgsl tex.wgsl plant.wgsl cast.wgsl lay.wgsl live_depth.wgsl trees_read.wgsl swarm.wgsl wander.wgsl animals.wgsl herd_marks.wgsl herd_poses.wgsl
 // The animals over the live map (web/src/creatures.ts): the live layer's things drawn over the slow layer's picture at every
 // frame (web/src/live-pass.ts), each in a quad of its own placed by its vertex stage, at the place and in the pose its motion key
-// gives it at the page's real time (web/src/walk-keys.ts: p = p0 + v (t - t0), held between `t0` and `t1`), and drawn by its sprite,
+// gives it at the page's real time (web/src/walk/walk-keys.ts: p = p0 + v (t - t0), held between `t0` and `t1`), and drawn by its sprite,
 // shade and shadow (`animal_seen`, `hit_over`). An animal stands among the trees as the cover would draw it among its marks: the
 // picture's trees whose foot lies as far south as its own or farther hide it by their cover (lib/trees_read.wgsl), the shadows it
 // casts merge with the deepest the plants cast there, and it covers the ground as the cover does. Colours are the screen's
 // shares, 0..1, premultiplied.
 // The instances are the bodies the key texture holds, a row each: the members of the groups in view, and the prey of the kills'
-// scenes (web/src/walk-chases.ts), whose keys the scene gives them.
+// scenes (web/src/walk/walk-chases.ts), whose keys the scene gives them.
 
 // The keys a row of the key texture holds, and the texels a key takes (web/src/shader-consts.ts: the same numbers).
 const KEYS_ACROSS = 64;
 const KEY_TEXELS = 3;
 @group(0) @binding(39) var keys: texture_2d<f32>;
 
-// A motion key (web/src/walk-types.ts `MotionKey`): the body is at p0 (m from the map's corner) at `t0`, goes at `v` (m/s) until
+// A motion key (web/src/walk/walk-types.ts `MotionKey`): the body is at p0 (m from the map's corner) at `t0`, goes at `v` (m/s) until
 // `t1` and stands there; its heading (radians, 0 east, π/2 south), its gait's phase at `t0` (strides), the metres of a stride, its
 // animal, its length, how much it shows and its pose (`Pose`).
 struct Key { p0: vec2f, v: vec2f, t0: f32, t1: f32, heading: f32, phase0: f32, stride: f32, len: f32, alpha: f32, ent: i32, pose: i32 }

@@ -2,8 +2,8 @@
 // the walk is made from: between two frames each slot of takers of each square holds its members before and after, whole (who
 // exists, which the walk's groups, walk-timetable.ts, are told); where a member walks is the walk's own, on the real clock.
 import { Pick, lengthOf, pickOf } from './animal-form';
-import type { SlotLife } from './walk-types';
-import { herdSize } from './walk-kinds';
+import type { SlotLife } from './walk/walk-types';
+import { herdSize } from './walk/walk-kinds';
 import { TakerKill, assignKills, split } from './kills';
 
 /** The record sizes of the takers' list, as the core says (`meta`'s `herds`): words a cell, words a slot, words a landed lot,

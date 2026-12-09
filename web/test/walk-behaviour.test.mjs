@@ -1,4 +1,4 @@
-// How the animals go about (web/src/walk-kinds.ts, walk-bouts.ts, walk-census.ts): who lives in what company, how a day divides, and how
+// How the animals go about (web/src/walk/walk-kinds.ts, walk-bouts.ts, walk-census.ts): who lives in what company, how a day divides, and how
 // a change of the world's count shows. Run after `npx tsc -p .`: `node --test test/walk-behaviour.test.mjs`.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';

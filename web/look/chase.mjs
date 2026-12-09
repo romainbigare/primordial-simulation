@@ -1,5 +1,5 @@
 // A kill played on the real clock, filmed (look.mjs `chase`): on the hunters world the page plays months until a kill is made a scene
-// (web/src/walk-chases.ts), and the scene is looked at from the hunter's stalk to the meal at two views. The page's clock is held at
+// (web/src/walk/walk-chases.ts), and the scene is looked at from the hunter's stalk to the meal at two views. The page's clock is held at
 // each moment of the film (`between.hold`), so a picture is the same every time and the chase, which lasts seconds, is filmed in
 // steps of a fraction of a second. The film is a list of moments (`moments`), the camera in the middle of the hunter and the prey.
 import { mkdirSync, writeFileSync } from 'node:fs';

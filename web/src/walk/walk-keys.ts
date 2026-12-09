@@ -1,9 +1,9 @@
 // The motion keys of the bodies in view, laid in a float texture the GPU plays (web/shaders/members.wgsl): `KEY_TEXELS` texels a
 // key (walk-types.ts), `KEYS_ACROSS` keys to a row of the texture. `packKey` is the only writer of a key's texels; a key's rows
 // are sent to the card only when its numbers change.
-import type { Gpu, Texture } from './gpu';
+import type { Gpu, Texture } from '../gpu';
 import type { MotionKey } from './walk-types';
-import { ANIMAL_CODE, KEYS_ACROSS, KEY_TEXELS } from './shader-consts';
+import { ANIMAL_CODE, KEYS_ACROSS, KEY_TEXELS } from '../shader-consts';
 
 /** The rows of the key texture (each `KEYS_ACROSS` keys of `KEY_TEXELS` texels: shader-consts.ts; `packKey` is the only writer of a key's
  * texels, members.wgsl the only reader), and the most keys it holds. */

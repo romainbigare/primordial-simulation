@@ -1,9 +1,9 @@
 // What the walk reads of the page and how it is built over the page's ground (walk-nav.ts).
-import type { Land, Laws } from './land';
-import type { NavLie } from './ground';
-import type { CoverField } from './canopy';
-import { NAV_DEPTH_STEPS } from './ground';
-import { canopyAt, undergrowthAt } from './paint';
+import type { Land, Laws } from '../land';
+import type { NavLie } from '../ground';
+import type { CoverField } from '../canopy';
+import { NAV_DEPTH_STEPS } from '../ground';
+import { canopyAt, undergrowthAt } from '../paint';
 import { WalkNav } from './walk-nav';
 
 /** What the walk reads of the page (`navOf` builds it): the map, the terrain's samples, the channel law, the walk's tiles

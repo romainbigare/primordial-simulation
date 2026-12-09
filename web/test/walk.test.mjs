@@ -1,4 +1,4 @@
-// The walk's laws (web/src/walk-group.ts): a body's place is a function of the real clock alone, and it never goes faster than
+// The walk's laws (web/src/walk/walk-group.ts): a body's place is a function of the real clock alone, and it never goes faster than
 // its gait. Run after `npx tsc -p .` (`npm run build` deletes the compiled modules): `node --test test/walk.test.mjs`.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';

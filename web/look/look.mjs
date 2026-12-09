@@ -293,7 +293,7 @@ const CHASE_VIEWS = [0.3, 0.05];
 /** The play speeds a scene's pace is read at, months a second (`--speeds`). */
 const CHASE_SPEEDS = [0.5, 12, 120];
 
-/** `chase OUT [--views 0.3,0.05] [--speeds 0.5,12,120]`: on the hunters world, a kill played as a scene on the real clock (web/src/walk-chases.ts) and filmed from the hunter's stalk to its
+/** `chase OUT [--views 0.3,0.05] [--speeds 0.5,12,120]`: on the hunters world, a kill played as a scene on the real clock (web/src/walk/walk-chases.ts) and filmed from the hunter's stalk to its
  * meal at 0.3 and 0.05 m/px (chase.mjs): `OUT/chase_<mpp>.gif`, `OUT/chase_<mpp>.png`, the frames, and `OUT/chase.json` (how long each part lasts, the
  * fastest body of the scene against its slot's gait). */
 async function chaseCmd(out) {

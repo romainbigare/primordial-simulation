@@ -44,7 +44,7 @@ const ANIMAL_DEAD_HIGH_TABLE: array<f32, 30> = array<f32, 30>(0.219, 0.129, 0.15
 fn animal_dead_high(e: i32) -> f32 { return ANIMAL_DEAD_HIGH_TABLE[e]; }
 
 
-// The poses an animal is drawn in (web/src/walk-types.ts `Pose`), the order of its cells.
+// The poses an animal is drawn in (web/src/walk/walk-types.ts `Pose`), the order of its cells.
 const POSE_STAND = 0; const POSE_HEAD_DOWN = 1; const POSE_WALK = 2; const POSE_RUN = 3; const POSE_LIE = 4; const POSE_DEAD = 5; const POSES_N = 6;
 
 // A sprite cell of an animal and whether it is mirrored: the sprites hold the headings from the north through the east to the south,

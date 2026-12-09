@@ -8,7 +8,7 @@
 // its own legs about the group's: they are straight and of constant velocity, which members.wgsl plays.
 import { Activity, Body, MotionKey, Nav, Pose, V2 } from './walk-types';
 import { unit } from './walk-seed';
-import { smooth } from './earth';
+import { smooth } from '../earth';
 import { Change, Census, FADE_S, ARRIVE_S, BORN_LIE_S, DYING_S, DEAD_S, GHOST_MOST_S, WALK_IN_SHARE, State } from './walk-census';
 import { Bouts, Plan, Way, Kept } from './walk-bouts';
 import { Creep } from './walk-places';

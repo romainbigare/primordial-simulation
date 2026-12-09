@@ -7,7 +7,7 @@
 // its slots and its ground alone (the draws are `lowbias`' and the order is the slots'), built in slices a frame, as the
 // ground's tiles come.
 import type { Body, GroundBox, Nav, V2 } from './walk-types';
-import type { SquareSlot } from './herds';
+import type { SquareSlot } from '../herds';
 import type { WalkGroup } from './walk-group';
 import { Lattice } from './walk-lattice';
 import { unit } from './walk-seed';
@@ -15,7 +15,7 @@ import { BLOCKS_A_DAY, rangeReachM } from './walk-spec';
 import { OPEN_LIQUID_M } from './walk-layout';
 import { beatenShare, bodyWidthM, passesToBeat } from './walk-nav-law';
 import { drinksADay } from './walk-kinds';
-import { YEAR_MONTHS } from './data';
+import { YEAR_MONTHS } from '../data';
 import { Step, Trail, WayKind, Lines, linesOf } from './walk-trail-lines';
 
 export type { Trail } from './walk-trail-lines';

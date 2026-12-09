@@ -3,10 +3,10 @@
 // from (creatures.ts), at the real time asked, so a badge sits on the animals it marks. A herd here is a group: its square, its
 // members now, the animal it is drawn as, its home and how far it spreads. A square whose groups are not made on its ground (out of
 // sight) is marked by its slots: one herd of each of their animals, on dry ground of the square.
-import type { Timetable } from './walk-timetable';
-import type { WalkGroup } from './walk-group';
+import type { Timetable } from './walk/walk-timetable';
+import type { WalkGroup } from './walk/walk-group';
 import type { SquareSlot } from './herds';
-import { r2 } from './walk-seed';
+import { r2 } from './walk/walk-seed';
 import type { GroundPoint } from './ground';
 
 /** How many points of a square a slot's mark tries for dry ground. */

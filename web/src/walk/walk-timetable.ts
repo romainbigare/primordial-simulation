@@ -11,8 +11,8 @@ import { TrailBuild } from './walk-trails';
 import { lowbias, r2, unit } from './walk-seed';
 import { Budget } from './walk-budget';
 import type { Nav, V2 } from './walk-types';
-import type { SlotTable, SquareSlot, TakerCell, Takers } from './herds';
-import { slotTable } from './herds';
+import type { SlotTable, SquareSlot, TakerCell, Takers } from '../herds';
+import { slotTable } from '../herds';
 
 /** The step of the draw that tells which animal a slot's groups are, from group to group (the golden ratio's fraction, which
  * spreads the draws evenly: Weyl 1916). */

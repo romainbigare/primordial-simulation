@@ -11,8 +11,8 @@ import type { Body, Flow, GroundBox, Nav, Spread, V2, Wear } from './walk-types'
 import type { NavWorld } from './walk-nav-world';
 import { liquidShare, climbRatio, DRY, G, CLIMB_EFFICIENCY, AEROBIC_SCOPE, BRUSH_FACTOR, beatenShare, type Liquid, type River, type Node, type Grid, type Texel } from './walk-nav-law';
 import { Arena, GridSearch, type SearchOf } from './walk-search';
-import { type NavLie } from './ground';
-import { channelAt, THREAD_DEEP } from './land';
+import { type NavLie } from '../ground';
+import { channelAt, THREAD_DEEP } from '../land';
 
 /** A search over the walk's texels for the trails' spread reads each node as this many texels a side (a wall if any is). */
 const SPREAD_TEXELS = 2;
