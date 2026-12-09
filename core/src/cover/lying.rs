@@ -6,7 +6,7 @@
 
 use super::budget::{held, DIED, SEEDS_DIED};
 use super::seed::{lodge, Landed, Seed};
-use super::{built_kg, dec, distance, Around, APART, Cover, Parts, FROST, MOIST, NG, NO_ROOT, NP, REPAIR, SLOTS};
+use super::{built_kg, distance, Around, APART, Cover, Parts, FROST, NG, NO_ROOT, NP, SLOTS};
 
 /// Lots of seeds a cell's ground holds, whatever the kinds its cover may hold.
 const GROUND_LOTS: usize = 12;
@@ -103,8 +103,9 @@ pub(super) fn month(w: &World, c: &mut Cover, p: &Parts, a: &Around, (i, area, d
             continue;
         }
         let (g, root) = (c.lying.genes[x], c.lying.root[x]);
-        let rate: f64 = super::upkeep::upkeep_rates(chem, ph, p, &g, pace).iter().sum();
-        let worn = crate::math::one_minus_exp(dt / DAY * rate * ph.dormant / (ph.e_life * dec(g[REPAIR])));
+        let dna = super::dna::Dna::of(ph, &g);
+        let rate: f64 = super::upkeep::upkeep_rates(chem, ph, p, &dna, pace).iter().sum();
+        let worn = crate::math::one_minus_exp(dt / DAY * rate * ph.dormant / (ph.e_life * dna.repair));
         let cold = ph.frozen_below(g[FROST] as f64, a.t);
         let lot = c.lying.mol[x];
         let kg = super::all_kg(&mm, &lot);
@@ -115,7 +116,7 @@ pub(super) fn month(w: &World, c: &mut Cover, p: &Parts, a: &Around, (i, area, d
         // full under the liquid), and as far as its first roots get the oxidising gas, on the ground its kind stands on
         // at the least root need (`footing`); where that is none it waits.
         let foot = super::footing(w, i, &g, ph.root_least, &a.soak, None);
-        let wet = ph.activity(a.soak.moist / dec(g[MOIST])) * (1.0 - foot.wet) + foot.wet;
+        let wet = ph.activity(a.soak.moist / dna.moist) * (1.0 - foot.wet) + foot.wet;
         let wakes = if area * foot.share > 0.0 { (wet * pace * foot.work).min(1.0) * (1.0 - dies) } else { 0.0 };
         let (gone, up): ([f64; NP], [f64; NP]) = (lot.map(|m| m * dies), lot.map(|m| m * wakes));
         budget[SEEDS_DIED] -= held(&e, &gone);

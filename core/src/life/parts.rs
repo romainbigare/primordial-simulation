@@ -33,13 +33,18 @@ pub struct Parts {
 }
 
 impl Parts {
-    /// The parts in `chem`: none unless it has the roles of life, body matter, a solid built of the fuel alone
-    /// (`Chemistry::wall`) and the solids life builds that slow the splitting of the walls and the burning of the fuel
-    /// (`Chemistry::curb`).
+    /// The parts in `chem`, found once (`Chemistry::derived`): none unless it has the roles of life, body matter, a solid
+    /// built of the fuel alone (`Chemistry::wall`) and the solids life builds that slow the splitting of the walls and
+    /// the burning of the fuel (`Chemistry::curb`).
+    #[inline]
     pub fn of(chem: &Chemistry) -> Option<Parts> {
-        let ((light, rich, liquid, burn), matter, wall) = (chem.life_roles()?, chem.matter()?, chem.wall()?);
-        let curbs = (chem.curb(chem.split()?)?, chem.curb(burn)?);
-        Some(Parts { sub: [rich, matter, wall, curbs.0, curbs.1], light, burn, fix: chem.fixing(), liquid })
+        chem.parts()
+    }
+    /// `of` worked out from the roles `roles` of life, its walls `wall` and its fixing reaction `fix`.
+    pub(crate) fn find(chem: &Chemistry, roles: Option<(usize, usize, usize, usize)>, wall: Option<usize>, fix: Option<usize>) -> Option<Parts> {
+        let ((light, rich, liquid, burn), matter, wall) = (roles?, chem.matter()?, wall?);
+        let curbs = (chem.curb(chem.find_split(rich, wall)?)?, chem.curb(burn)?);
+        Some(Parts { sub: [rich, matter, wall, curbs.0, curbs.1], light, burn, fix, liquid })
     }
     /// The molar mass of each part, kg/mol.
     pub fn mm(&self, chem: &Chemistry) -> [f64; NP] {

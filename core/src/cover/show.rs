@@ -17,13 +17,14 @@ impl Cover {
     pub fn stand(&self, chem: &Chemistry, p: &Parts) -> Stand {
         let (mut s, mm) = (Stand::default(), p.mm(chem));
         for x in self.held() {
-            let (leaf, abs) = (self.leaf(&mm, x), self.leaf(&mm, x) * (1.0 - self.reflectance(chem, p, x)));
+            let leaf = self.leaf(&mm, x);
+            let abs = leaf * (1.0 - self.reflectance(chem, p, x));
             (s.mass, s.leaf, s.absorbed, s.kept) = (s.mass + self.kg(&mm, x), s.leaf + leaf, s.absorbed + abs, s.kept + abs * self.keep as f64);
         }
         for k in 0..self.patch_count() {
             let (mut slots, mut n, f) = ([(0.0, 0.0); SLOTS], 0, self.patches[k].share);
-            for x in self.held_in(k).filter(|&x| self.leaf(&mm, x) > 0.0) {
-                (slots[n], n) = ((self.leaf(&mm, x), self.on(x)), n + 1);
+            for (x, leaf) in self.held_in(k).map(|x| (x, self.leaf(&mm, x))).filter(|e| e.1 > 0.0) {
+                (slots[n], n) = ((leaf, self.on(x)), n + 1);
             }
             let (rings, count) = super::canopy::catch_rings(&slots[..n]);
             for &[ring, leaf] in &rings[..count] {
@@ -68,7 +69,7 @@ impl Cover {
             (0..NP).for_each(|q| dead[q] += m[q] * f);
             m.iter_mut().for_each(|a| *a -= *a * f);
         }
-        let heat = ((0..NP).map(|q| dead[q] * chem.subs[p.sub[q]].cp).sum::<f64>() * t).min(self.e);
+        let heat = (chem.heat_cap(&p.sub, &dead) * t).min(self.e);
         self.e -= heat;
         (dead, heat)
     }
@@ -81,7 +82,7 @@ impl Cover {
             (0..NP).for_each(|q| gone[q] += m[q] * f);
             m.iter_mut().for_each(|a| *a -= *a * f);
         }
-        let heat = ((0..NP).map(|q| gone[q] * chem.subs[p.sub[q]].cp).sum::<f64>() * t).min(self.e);
+        let heat = (chem.heat_cap(&p.sub, &gone) * t).min(self.e);
         self.e -= heat;
         (gone, heat)
     }
@@ -126,7 +127,7 @@ fn take_from<'a>(chem: &Chemistry, p: &Parts, g: f64, t: f64, of: impl Iterator<
             (m[q], got[p.sub[q]]) = (m[q] - x, got[p.sub[q]] + x);
         }
     }
-    let heat = (0..NP).map(|q| got[p.sub[q]] * chem.subs[p.sub[q]].cp).sum::<f64>() * t;
+    let heat = chem.heat_cap(&p.sub, &p.sub.map(|k| got[k])) * t;
     (got, heat)
 }
 

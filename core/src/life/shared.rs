@@ -20,12 +20,19 @@ pub const DEATHS: usize = 8;
 /// The liquid share of living tissue: a kg of matter makes 1 / (1 - this) kg of living tissue (`Cover::living`).
 pub const WET_TISSUE: f64 = 0.75;
 
+/// The living mass of `mol` mol of body matter of molar mass `mm` kg/mol, kg: the matter with the liquid of living tissue
+/// (`WET_TISSUE`).
+#[inline]
+pub fn living_kg(mol: f64, mm: f64) -> f64 {
+    mol * mm / (1.0 - WET_TISSUE)
+}
+
 /// The energy to break amounts `a` of living things (mol of each substance), J: each part's volume times its breaking
 /// stress, the body matter as living tissue (soft, with its liquid, `WET_TISSUE`) at `rho_body`, and the solids life
 /// builds (`Chemistry::materials`) at their own density; fuel is held inside the tissue and adds nothing.
 pub fn breaking(chem: &crate::chem::Chemistry, ph: &crate::Physics, a: &[f64; crate::units::MAX_SUBSTANCES]) -> f64 {
     let Some(m) = chem.matter() else { return 0.0 };
     let stress = |v: f64, k: usize| v * chem.subs[k].rupture;
-    let soft = stress((a[m] * chem.subs[m].molar_mass / (1.0 - WET_TISSUE)).max(0.0) / ph.rho_body, m);
+    let soft = stress(living_kg(a[m], chem.subs[m].molar_mass).max(0.0) / ph.rho_body, m);
     chem.materials().map(|k| stress(a[k].max(0.0) * chem.subs[k].molar_mass / chem.subs[k].density[0], k)).fold(soft, |s, x| s + x)
 }

@@ -1,5 +1,5 @@
 //! What the cover of a cell reads of its world in a month (laws.md 3): one view, `Around`, the full world's
-//! (`around`) or a year a nursery keeps; and what its leaves lose of the key liquid for the gas they take in (`thirst`).
+//! (`around`); and what its leaves lose of the key liquid for the gas they take in (`thirst`).
 
 use super::Parts;
 use crate::chem::{Chemistry, Phase};
@@ -7,8 +7,7 @@ use crate::store::{Moves, Node};
 use crate::units::MAX_SUBSTANCES;
 use crate::{World, AIR};
 
-/// What the cover of a cell reads of its world in a month: the full world's (`around`) or a year a nursery keeps
-/// (`worldgen::life::nursery`). Its ground's temperature, K; of the key liquid in its ground, what is liquid, mol, and
+/// What the cover of a cell reads of its world in a month (`around`): its ground's temperature, K; of the key liquid in its ground, what is liquid, mol, and
 /// how its roots meet it (`Soak`: the share of what its ground holds for roots that it holds, and the gas their burning
 /// needs); the cell's light (`World::light`), J/m²; the air's factor for the light reaction
 /// (`Physics::gas_factor`, the least over its gas inputs); the key liquid its leaves lose as vapour per mol of gas they

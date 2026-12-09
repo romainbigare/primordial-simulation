@@ -161,15 +161,15 @@ impl Chemistry {
         s.solubility * p / P_REF * (s.lv / R_GAS * (1.0 / t.max(T_MIN) - 1.0 / T_SOL)).exp()
     }
 
+    /// Heat capacity of the amounts `mol` (mol) of the parts of substances `sub`, J/K: a body's, one amount for each part.
+    #[inline]
+    pub fn heat_cap(&self, sub: &[usize], mol: &[f64]) -> f64 {
+        mol.iter().zip(sub).map(|(m, &k)| m * self.subs[k].cp).sum()
+    }
+
     /// Molar heat capacity of the starting air, J/(mol K) (`DIATOMIC_CP` if none is known).
     pub fn air_cp(&self) -> f64 {
         self.derived().air_cp
-    }
-
-    /// Heat capacity of the amounts `m` (mol of each substance), J/K.
-    #[inline]
-    pub fn heat_cap_of(&self, m: &[f64]) -> f64 {
-        m.iter().zip(&self.subs).map(|(a, s)| a * s.cp).sum()
     }
 
     /// Optical depth to heat radiation in band `b` of a column of `c` mol/m² of substance `k` (`band`), its lines alone
