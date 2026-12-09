@@ -2,7 +2,7 @@ import { World, YEAR_MONTHS, gunzip, parse, fmt, fmtYear, unitText, fetchBytes }
 import { Speed } from './speed';
 import { trailBook } from './trail-book';
 import { CLASSES, GROUND_LAYERS, mapFields, rampFor, rampCss, wetOf } from './earth';
-import { MapView, RING_AS_VIEW_SCALE, View } from './map';
+import { MapView, View } from './map';
 import type { HeldGpu } from './gpu';
 import { MapLook } from './field-window';
 import { Charts } from './charts';
@@ -467,23 +467,6 @@ function togglePlay(): void {
 $('play').innerHTML = iconSvg('play', 'go') + iconSvg('pause', 'pause');
 fillIcons(document);
 $('play').onclick = togglePlay;
-/** A test setting: the share of the screen's pixels along each axis the near ring is drawn at (map.ts `setRingScale`),
- * kept in this browser. */
-const RING_SCALES = [1, 0.5, 0.35, 0.25, 0.125], RING_SCALE_KEY = 'ew.ringScale';
-{
-  const pick = $<HTMLSelectElement>('ringscale');
-  pick.innerHTML = RING_SCALES.map(r => `<option value="${r}">${r} a side: 1/${Math.round(1 / (r * r))} of the pixels</option>`).join('');
-  let kept = NaN;
-  try { kept = Number(localStorage.getItem(RING_SCALE_KEY)); } catch { /* storage blocked: the default */ }
-  const r = RING_SCALES.includes(kept) ? kept : RING_AS_VIEW_SCALE;
-  pick.value = String(r);
-  map.setRingScale(r);
-  pick.onchange = () => {
-    const v = +pick.value;
-    try { localStorage.setItem(RING_SCALE_KEY, String(v)); } catch { /* storage blocked: this visit only */ }
-    map.setRingScale(v);
-  };
-}
 const panels = new Panels($('cv'), p => { if (p === $('panel-map') && world) layerTiles.draw(world, frame, wetOf(world, frame).sea); });
 /** The share of the free map's narrower side a herd Find flies to takes. */
 const FIND_SHARE = 0.4;
