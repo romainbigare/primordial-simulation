@@ -491,7 +491,7 @@ Nothing takes ground heat below `T_FLOOR` (`store::Moves::take_from_ground`; wha
 
 ## 1. Flow: stuff moves from high push to low push
 Files: `core/src/flow/` (ground, liquid, erosion), `core/src/flow/parts/` (a cell's parts), `core/src/flow/runoff/` (the
-runoff and its load), `core/src/flow/air/` (air, radiation, rain, wind).
+runoff and its load), `core/src/flow/air/` (air: sun, heat, surface balance, rain, wind).
 
 ### 1.1 The ground of a cell
 Layers from the bottom: the bed (bonded rock), loose ground, soft cover, standing liquid (`land::layers`,
@@ -779,7 +779,7 @@ the ground (`cover::release`). Then:
 - **Shade**: the cover's kinds share their light by height (3).
 
 ### 1.5 Evaporation, rain and dissolved gases
-`flow/air/cells.rs`, `daily.rs`, `rain.rs`, `seen.rs`, `rise.rs`, `drift.rs`, `soak.rs`, `exchange.rs`.
+`flow/air/cells.rs`, `solve.rs`, `vapour.rs`, `daily.rs`, `ground.rs`, `rain.rs`, `seen.rs`, `rise.rs`, `drift.rs`, `soak.rs`, `exchange.rs`.
 
 **Evaporation** goes by vapour pressure (the ground's saturation pressure against the air's), inside the surface
 balance, taking the heat it held at the node's temperature:
@@ -843,12 +843,13 @@ air node takes it up as one liquid, each cell by its share. **Known limit:** a l
 deep as well as top (1.1), so a deep sea takes up gas in months; a real one takes centuries.
 
 ### 1.6 Wind
-`flow/air/wind.rs`, `daily.rs`, `cell.rs`, `stretch.rs`, `edge.rs`, `planet.rs`, `weather.rs`, `draw.rs`.
+`flow/air/wind.rs`, `implicit.rs`, `geometry.rs`, `daily.rs`, `cell.rs`, `stretch.rs`, `edge.rs`, `planet.rs`, `weather.rs`, `draw.rs`.
 
 **Blocks.** Eddies (`mix`) even out the air within a day over sqrt(`mix` × day) (Taylor 1922; `geometry::BLOCK_DAY`):
 the air nodes lie in blocks of that side (`geometry::blocks`), and each day every gas of a block is shared among its nodes
 by volume, and its heat so each has the block's warmth (its temperature raised to one height by the block's drop with
-height). An island smaller than a block is one block: it has no wind.
+height). An island smaller than a block is one block: it has no wind. The blocks, the links between them and their
+lines depend on the map alone: they are found once and kept in `Scratch` (`air::Geometry`).
 
 **Across the links between blocks** gas moves by three pushes (`wind::pushes`, `wind::push`), each day from the air at
 the step's start:
