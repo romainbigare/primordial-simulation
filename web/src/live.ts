@@ -6,8 +6,9 @@ import type { RunUp } from './god-wave';
 import { courseFrameOf, type CourseFrame, type CourseLink, type CourseSpec } from './flood-course';
 
 /** What the core reports with each frame: its cells, the months stepped per second of real time, the time a month
- * took to step, ms, the share of the time the worker stepped, and the bytes of its memory. */
-export interface Stats { cells: number; pace: number; monthMs: number; busy: number; memory: number }
+ * took to step, ms, the share of the time the worker stepped, the time a frame took to make, ms, the share of the time
+ * the worker made frames, and the bytes of its memory. */
+export interface Stats { cells: number; pace: number; monthMs: number; busy: number; frameMs: number; framing: number; memory: number }
 
 /** The longest time a frame waits for its answer when no animation frame comes, ms: the worker posts its next frame
  * only once the last is answered, so where the page's animation frames stop the date shown still moves each second. */
@@ -45,7 +46,7 @@ export class Live {
   /** The relief the world last built its samples from and its version, come since it was last taken (wasm/src/lib.rs
    * `relief`, `ground_version`). */
   private relief: Built | null = null;
-  stats: Stats = { cells: 0, pace: 0, monthMs: 0, busy: 0, memory: 0 };
+  stats: Stats = { cells: 0, pace: 0, monthMs: 0, busy: 0, frameMs: 0, framing: 0, memory: 0 };
   /** The version of the world's samples, as the last frame said (wasm/src/lib.rs `ground_version`). */
   version = 0;
   /** The starting kinds the world's plan places (wasm/src/edit.rs `kinds`). */
@@ -58,9 +59,11 @@ export class Live {
   /** The answers awaited of a flood's course (worker.ts `course`), by what was asked, in the order asked. */
   private courses: { began: ((b: boolean) => void)[]; frames: ((f: CourseFrame) => void)[]; ended: ((changed: boolean) => void)[] } = { began: [], frames: [], ended: [] };
   private url: string;
-  /** The frames taken that wait for their answer (`shown`), and the listener that answers them when the page is hidden. */
+  /** The frames taken that wait for their answer (`shown`), and the listener that answers them when the page is hidden and
+   * tells the worker to hold the world while it is (worker.ts `hold`: the world steps and posts frames only while the page
+   * is in sight, and plays on as the user asked once it is). */
   private unanswered = 0;
-  private onHide = () => { if (document.hidden) this.answer(); };
+  private onHide = () => { if (document.hidden) this.answer(); this.worker.postMessage({ cmd: 'hold', on: document.hidden }); };
 
   constructor(workerSource: string, wasm: ArrayBuffer, on: { ready: () => void; world: (w: World) => void; frame: (stats: Stats, changed: boolean, edited: boolean) => void; error: (text: string) => void; things: (data: Uint8Array | null) => void; brushed: (r: Brushed) => void; settled: (r: Settled) => void; undone: (done: boolean) => void; preview: (p: Preview) => void; relief: () => void; saved: (gz: Uint8Array<ArrayBuffer>, year: number) => void }) {
     this.url = URL.createObjectURL(new Blob([workerSource], { type: 'text/javascript' }));
@@ -116,6 +119,7 @@ export class Live {
       try { timed('world frames', () => { on.things(m.things); on.frame(m.stats, !same || m.edited, m.edited); }); } finally { this.shown(); }
     };
     this.worker.postMessage({ cmd: 'init', wasm }, [wasm]);
+    if (document.hidden) this.worker.postMessage({ cmd: 'hold', on: true });
     document.addEventListener('visibilitychange', this.onHide);
   }
 

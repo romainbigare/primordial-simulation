@@ -6,7 +6,8 @@
 // relief once the world built its samples anew (`relief`, with its version `reliefVersion`); it makes no pictures. The page answers each frame once it has
 // drawn it ('shown'). While the world plays, the next frame waits for that answer and the world steps on at the pace
 // asked: a page that draws slowly shows fewer frames (each the world's latest state), and never holds the world. A
-// pause stops the world at once, and its frame shows the date it stopped at.
+// pause stops the world at once, and its frame shows the date it stopped at. While the page is out of sight the world is
+// held: it steps and posts nothing, and plays on once the page is seen if it was playing.
 
 interface Core {
   memory: WebAssembly.Memory;
@@ -50,6 +51,7 @@ type Command =
   | { cmd: 'new'; seed: number; size: number; band: [number, number]; drawn: boolean; variety: number; soft: boolean }
   | { cmd: 'open'; saved: ArrayBuffer }
   | { cmd: 'play'; on: boolean }
+  | { cmd: 'hold'; on: boolean }
   | { cmd: 'rate'; rate: number }
   | { cmd: 'things'; at: [number, number, number, number] | null }
   | { cmd: 'probe'; at: [number, number] }
@@ -87,6 +89,8 @@ let compiled: WebAssembly.Module | null = null;
  * every command after is answered with it, till a new or saved world starts a new instance. */
 let stopped = '';
 let playing = false;
+/** Whether the page is out of sight (`hold`): the world steps and posts frames only while it is not, whatever `playing` says. */
+let held = false;
 /** Months of the world per second of real time (Infinity: as many as a tick holds). */
 let rate = 12;
 /** Months owed to a finite rate, fractions included (at an infinite rate a tick steps as many as it holds and owes none). */
@@ -98,6 +102,12 @@ let thingsAt: [number, number, number, number] | null = null;
 /** The months stepped since `since` (ms) and the time stepping them took, ms, and of the last whole second: the pace,
  * months per second, the time a month took, ms, and the share of the time spent stepping. */
 let stepped = 0, since = 0, pace = 0, steppingMs = 0, monthMs = 0, busy = 0;
+/** The frames made since `since` and the time making them took, ms, and of the last whole second: the time a frame took,
+ * ms, and the share of the time spent making frames. */
+let framed = 0, framingMs = 0, frameMs = 0, framing = 0;
+/** The date (year, day) the samples' runoff was last handed to the page for: it runs once a month (`Flow`), so it is
+ * made and sent only when the date moved or an edit changed the world. */
+let runoffOf = '';
 /** The version of the samples (`ground_version`) whose relief the page has: a new one's is sent with the next frame. */
 let sentBuilds = 0;
 /** The takers (wasm/src/lib.rs `takers`) last posted: a frame carries them only when they differ. */
@@ -143,12 +153,14 @@ function text(at: number): string {
 /** Post the world's frame: a new world's with its header and starting kinds; `edited`, a frame of the same date that
  * an edit changed. */
 function postFrame(kind: 'world' | 'frame', edited = false): void {
-  const c = core!;
+  const c = core!, made = performance.now(), date = `${c.year()}:${c.day()}`;
   const head = kind === 'world' ? text(c.meta()) : '';
   const kinds = kind === 'world' ? text(c.kinds()) : '';
   const frame = bytes(c.frame(), c.out_len());
   const table = new Float32Array(bytes(c.table(), c.out_len()).buffer);
-  const flows = c.discharge(), discharge = c.out_len() > 0 ? new Uint16Array(bytes(flows, c.out_len()).buffer) : null;
+  const runoff = kind === 'world' || edited || date !== runoffOf;
+  const flows = runoff ? c.discharge() : 0, discharge = runoff && c.out_len() > 0 ? new Uint16Array(bytes(flows, c.out_len()).buffer) : null;
+  runoffOf = date;
   const plumes = bytes(c.plumes(), c.out_len());
   const flood = bytes(c.flood(), c.out_len());
   // A new world's ground is the seed's, a saved one's as last built: the relief goes to the ground once the world builds
@@ -162,17 +174,20 @@ function postFrame(kind: 'world' | 'frame', edited = false): void {
   if (takersChanged) sentTakers = takers.slice();
   const things = thingsAt ? bytes(c.things(...thingsAt), c.out_len()) : null;
   const now = performance.now();
+  framed++; framingMs += now - made;
   if (now - since >= PACE_MS) {
     pace = (stepped * 1000) / (now - since); monthMs = stepped ? steppingMs / stepped : 0; busy = steppingMs / (now - since);
-    stepped = 0; steppingMs = 0; since = now;
+    frameMs = framed ? framingMs / framed : 0; framing = framingMs / (now - since);
+    stepped = 0; steppingMs = 0; framed = 0; framingMs = 0; since = now;
   }
-  const stats = { cells: c.cells(), pace, monthMs, busy, memory: c.memory.buffer.byteLength };
+  const stats = { cells: c.cells(), pace, monthMs, busy, frameMs, framing, memory: c.memory.buffer.byteLength };
   const moved = [frame.buffer, table.buffer, plumes.buffer, flood.buffer, ...(things ? [things.buffer] : []), ...(takersChanged ? [takers.buffer] : []), ...(discharge ? [discharge.buffer] : []), ...(relief ? [relief.buffer] : [])];
   host.postMessage({ kind, meta: head, kinds, edited, frame, table, discharge, plumes, flood, takers: takersChanged ? takers : null, relief, reliefVersion: sentBuilds, year: c.year(), day: c.day(), stats, things }, moved);
   posted = now; owed = false; unshown++;
 }
 
 function tick(): void {
+  if (held) return;
   const c = core!, t0 = performance.now(), bounded = Number.isFinite(rate);
   // (At most two seconds' months are owed, and never less than one, so a rate under a month in two seconds still steps.)
   due = bounded ? Math.min(due + ((t0 - lastTick) / 1000) * rate, Math.max(rate * 2, 1)) : 0;
@@ -204,10 +219,15 @@ function failed(e: unknown): void {
   host.postMessage({ kind: 'error', text: stopped || (e instanceof Error ? e.message : String(e)) }, []);
 }
 
-function start(on: boolean): void {
+/** Step on from now, if the world plays and the page is in sight: its pace is measured anew. */
+function resume(): void {
   clearTimeout(timer);
+  if (playing && !held) { lastTick = since = performance.now(); stepped = pace = steppingMs = framed = framingMs = unshown = 0; timer = setTimeout(tick, 0); }
+}
+
+function start(on: boolean): void {
   playing = on && core !== null;
-  if (playing) { lastTick = since = performance.now(); stepped = pace = steppingMs = unshown = 0; timer = setTimeout(tick, 0); }
+  resume();
 }
 
 host.onmessage = async e => {
@@ -236,6 +256,11 @@ host.onmessage = async e => {
       if (!playing && core) core.hold();
     }
     else if (m.cmd === 'rate') rate = m.rate;
+    else if (m.cmd === 'hold') {
+      // A page out of sight draws nothing: the world pauses, and plays on as it was asked to once the page is seen.
+      held = m.on;
+      resume();
+    }
     else if (stopped && m.cmd !== 'shown') host.postMessage({ kind: 'error', text: stopped }, []);
     else if (m.cmd === 'shown') unshown = Math.max(0, unshown - m.frames);
     else if (m.cmd === 'probe' && core) host.postMessage({ kind: 'probe', text: text(core.probe(...m.at)) }, []);

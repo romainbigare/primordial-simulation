@@ -381,15 +381,14 @@ pub extern "C" fn table() -> *const u8 {
 pub extern "C" fn discharge() -> *const u8 {
     let halves = with(|l| {
         let q = l.cells.discharge(&l.world);
-        let now: Vec<[f32; 2]> = q.iter().zip(l.cells.load(&l.world, &q)).map(|(&q, c)| [q, c]).collect();
+        let load = l.cells.load(&l.world, &q);
         let off = |a: f32, b: f32, share: f64| (a > 0.0) != (b > 0.0) || (a as f64 - b as f64).abs() > share * b.max(a) as f64;
-        let moved = |(a, b): (&[f32; 2], &[f32; 2])| off(a[0], b[0], DISCHARGE_SHOWS) || off(a[1], b[1], LOAD_SHOWS);
-        if l.sent.len() == now.len() && !l.sent.iter().zip(&now).any(moved) {
+        let moved = |(&q, &c): (&f32, &f32), [sent_q, sent_c]: &[f32; 2]| off(q, *sent_q, DISCHARGE_SHOWS) || off(c, *sent_c, LOAD_SHOWS);
+        if l.sent.len() == q.len() && !q.iter().zip(&load).zip(&l.sent).any(|(now, was)| moved(now, was)) {
             return Vec::new();
         }
-        let halves: Vec<u16> = now.iter().flat_map(|v| v.map(tape::half)).collect();
-        l.sent = now;
-        halves
+        l.sent = q.iter().zip(&load).map(|(&q, &c)| [q, c]).collect();
+        l.sent.iter().flat_map(|v| v.map(tape::half)).collect()
     });
     give(halves)
 }
