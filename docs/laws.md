@@ -285,7 +285,8 @@ tools are made in the core and told as edits: `World::meteors` (a crater, and he
      largest h² u² (one moment, not the deepest with the fastest), and of a stem the flow ran over no more than H²
      times the largest u². A stem breaks or is turned out of the ground where that passes the moment it bears
      (`cover::bears`; so a stem breaks where min(h², H²) u² of that moment, `edit::reach`, passes what it bears over
-     ¼ ρ C_d D, one bound a size group, `edit::bound`, which the tape carries with each group): the lesser of its breaking moment, the walls' solid breaking stress times the share of the stem
+     ¼ ρ C_d D, one bound a size group, `edit::bound`, which the tape carries with each group; the page draws the stems that
+     break by the same rule, `edit::breaks`, which a test checks in its script and its shader): the lesser of its breaking moment, the walls' solid breaking stress times the share of the stem
      that is solid times π D³ / 32 (Gardiner, Peltola and Kellomäki 2000), and the moment its roots hold, `uproot` times
      its stem's walls. So a thin tree breaks where a thick one stands (Tanaka and others 2007: trees under about 0.1 m
      across broke in flows over 4 to 5 m deep, trees over 0.3 m mostly stood). Plants no taller than `surface_m` bend

@@ -687,6 +687,11 @@ the blast (flash, fireball, dust cloud, shock ring, which reads the ground windo
 impact, the Fire look for what burns, `launch` (ring) when afloat, and the Jolt. The Tsunami owns its timing and
 hands the front to `launch`; the Fire tool owns its brush.
 
+What the GPU draws over the map for the tools (the brush's fire, the shower, the storm, the waves) shares one canvas and one
+GPU context (`brush-overlay.ts`; a phone allows few). A tool is one entry of `god-tools.ts`, and its stroke is the `Run` in
+it (`god-types.ts`): `god-run.ts` holds what each kind of `Run` does, so a new tool of a kind that exists is one entry. How
+high a meteor's waves are is the core's (`splash_height`), asked through the worker.
+
 ---
 
 ## 12. Engineering

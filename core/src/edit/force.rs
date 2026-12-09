@@ -25,18 +25,18 @@ pub struct Flow {
     pub level: f64,
 }
 
-impl Flow {
-    /// The most of min(h, H)² u² it pressed a stem `height` m tall with, m⁴/s² (`reach`).
-    fn reach(&self, height: f64) -> f64 {
-        reach(self.push, self.rush, height)
-    }
-}
-
 /// The most of min(h, H)² u² a flow pressed a stem `height` m tall with, m⁴/s²: the depth and the speed of one moment
 /// (`push`: h² u² at its most), and of a stem it ran over no more than H² times the most of u² (`rush`). Its moment
 /// about the stem's foot is ¼ ρ C_d D times this.
 pub fn reach(push: f64, rush: f64, height: f64) -> f64 {
     push.min(height * height * rush)
+}
+
+/// Whether a flow that pressed a stem `height` m tall with `push` and `rush` breaks it, where it bears `bound` m⁴/s²: its
+/// `reach` passes the bound. The page draws the stems that break by this rule too, in its two languages
+/// (web/src/flood-felling.ts `stemBreaks`, web/shaders/lib/felled.wgsl `stem_breaks`); a test says each holds it as written here.
+pub fn breaks(push: f64, rush: f64, height: f64, bound: f64) -> bool {
+    reach(push, rush, height) > bound
 }
 
 /// The most of min(h, H)² u² (`reach`) a stem `width` m wide with `walls` kg of walls of solid breaking at `rupture` Pa
@@ -61,7 +61,7 @@ impl World {
             return None;
         }
         let ph = self.cfg.phys;
-        let broke = |f: &Flow, width: f64, height: f64, walls: f64| f.reach(height) > bound(&ph, rupture, rho, width, walls);
+        let broke = |f: &Flow, width: f64, height: f64, walls: f64| breaks(f.push, f.rush, height, bound(&ph, rupture, rho, width, walls));
         let breaks = |width: f64, height: f64, walls: f64| (flows.iter().filter(|f| broke(f, width, height, walls)).map(|f| f.area).sum::<f64>() / land).min(1.0);
         let stems = self.life.cover(i).tall_stems(&ph, &p.mm(&self.chem), self.chem.subs[p.sub[WALL]].density[0]);
         let killed: Vec<_> = flows.iter().filter(|f| stems.iter().any(|&[d, h, m]| broke(f, d, h, m))).map(|f| (f.area, f.place, f.level)).collect();
@@ -83,5 +83,29 @@ impl World {
         drop(s);
         let rho = self.chem.subs[liquid].density[1];
         cells.into_iter().filter_map(|(i, flows)| self.press(i, &flows, rho).map(|lying| (i, lying))).collect()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A flow breaks a stem only where both its moment of one instant (`push`) and the most its speed gave a stem of that
+    /// height (`rush`) pass what the stem bears.
+    #[test]
+    fn a_stem_breaks_where_both_reaches_pass_its_bound() {
+        assert!(breaks(10.0, 4.0, 2.0, 9.0));
+        assert!(!breaks(10.0, 4.0, 2.0, 11.0), "the push caps the reach at 10");
+        assert!(!breaks(100.0, 1.0, 2.0, 5.0), "the stem's height caps the reach at 2 x 2 x 1 = 4");
+        assert_eq!(reach(10.0, 4.0, 2.0), 10.0);
+    }
+
+    /// The page holds the rule the way `breaks` says it (a copy in each of its two languages, which no number pins).
+    #[test]
+    fn the_page_breaks_stems_by_the_cores_rule() {
+        let script = include_str!("../../../web/src/flood-felling.ts");
+        let shader = include_str!("../../../web/shaders/lib/felled.wgsl");
+        assert!(script.contains("Math.min(push, height * height * rush) > bound"));
+        assert!(shader.contains("min(f.push, height * height * f.rush) > bound"));
     }
 }
