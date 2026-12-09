@@ -154,7 +154,7 @@ impl Solve<'_> {
     /// backward Euler takes it (`end_reflectance`): from the start's, each guess followed to the end it gives, and
     /// halved between two once a guess and its end cross, until they agree, so a cover that melts away darkens the
     /// ground in its step. Returns the light under it (`lit`) and the balance in it, its parts left in `p` and `ev`.
-    fn reflect(&self, (p, ev, carry, out): (&mut Vec<f64>, &mut Vec<[f64; 3]>, &[[f64; 2]], &mut Vec<f64>)) -> ([f64; 4], Balance) {
+    fn reflect(&self, carry: &[[f64; 2]], (p, ev, out): (&mut Vec<f64>, &mut Vec<[f64; 3]>, &mut Vec<f64>)) -> ([f64; 4], Balance) {
         let (cx, g) = (self.cx, self.g);
         let (mut alb, mut lo, mut hi) = (g.alb, f64::NAN, f64::NAN);
         let mut light = lit(cx, g, alb);
@@ -219,7 +219,7 @@ pub(super) fn exchange(cx: &Ctx, g: &Surf, air: &[f64], work: &mut Work) -> [f64
     let (a, cover, top) = (g.canopy, g.catch, g.sun);
     let adt = g.area * dt;
     let solve = Solve { cx, g, gas, rad: &rad, adt };
-    let ([sun, sw, kept, in_air], bal) = solve.reflect((p, ev, carry, out));
+    let ([sun, sw, kept, in_air], bal) = solve.reflect(carry, (p, ev, out));
     hold(cx, g, (air, adt * sw), carry, (p, loss));
     solve.rain(&bal, (ev, carry), soak);
     let per_area = if cover > 0.0 { cover / a } else { 1.0 };
