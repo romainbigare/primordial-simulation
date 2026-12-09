@@ -120,6 +120,34 @@ fn a_copy_of_the_world_steps_as_the_world() {
     assert_eq!(fingerprint(&copy), fingerprint(&w));
 }
 
+/// The copy a shell keeps for an undo (`World::clone`, lean) put back after edits and found again (`flow::ensure`) is
+/// the world it was: its snapshot is the copy's to the last bit before, and after, the books are kept and the ground
+/// holds what it did to within the rounding of the new state of its ground nodes; and the month after steps as the
+/// world's does, to the same books.
+#[test]
+fn an_undone_edit_leaves_the_world_as_it_was() {
+    use pcore::edit::{Act, Edit};
+    use pcore::store::Class;
+    let mut w = two_kinds();
+    run(&mut w, 2);
+    let (was, kept, books) = (fingerprint(&w), w.clone(), worldgen::testkit::Books::now(&w));
+    let ground = |w: &World| w.store.amounts(Class::Ground).to_vec();
+    let moved = |a: &[f64], b: &[f64]| a.iter().zip(b).map(|(x, y)| (x - y).abs() / x.abs().max(y.abs()).max(1e-9)).fold(0.0, f64::max);
+    let before = ground(&w);
+    let [x0, y0, x1, y1] = w.map.bounds(worldgen::testkit::dry_land(&w));
+    let act = Act::Ground { radius_m: 0.4 * w.map.side, height_m: 20.0, stroke_m: 0.0, make: 0 };
+    assert!(w.edit(&[Edit { place: [(x0 + x1) / 2.0, (y0 + y1) / 2.0], act }])[0]);
+    w.settle();
+    assert!(moved(&ground(&w), &before) > 1e-6, "the edit moved no ground");
+    let mut back = kept;
+    assert_eq!(fingerprint(&back), was, "the copy is not the world it copies");
+    pcore::flow::ensure(&mut back);
+    books.assert_kept(&back, 1e-9);
+    assert!(moved(&ground(&back), &before) < 1e-9, "the ground is not as it was");
+    step(&mut back);
+    books.assert_kept(&back, 1e-9);
+}
+
 /// A roster run resumed from a snapshot taken before some of its kinds are due places them as the unbroken run does:
 /// the snapshot carries the schedule, and both runs end with the same world.
 #[test]

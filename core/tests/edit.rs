@@ -577,6 +577,25 @@ fn a_basin_not_made_still_settles_the_stroke_before_it() {
     assert!(state(&w) == state(&alone) && w.relief.version == alone.relief.version, "the stroke's ground not settled");
 }
 
+/// A copy of the world holds no cache of Flow (`Scratch::clone`): an edit and its settling on it, with the month after,
+/// keep the books, and leave the ponds' levels and the ground's temperature where they leave the world's, to within the
+/// rounding of the state of the ground nodes it finds again first (`flow::ensure`): 1e-4 K after the month.
+#[test]
+fn a_copy_of_the_world_edits_and_settles_as_the_world_does() {
+    let mut w = small_world();
+    let i = inland(&w);
+    let (mut copy, books) = (w.clone(), Books::now(&w));
+    for v in [&mut w, &mut copy] {
+        assert!(shape(v, i, 20.0));
+        v.settle();
+        pcore::step(v);
+        books.assert_kept(v, 1e-9);
+    }
+    let (a, b) = (w.pond_levels(), copy.pond_levels());
+    assert!(a.iter().zip(&b).all(|(x, y)| x.is_nan() && y.is_nan() || (x - y).abs() < 1e-6), "the copy's ponds stand elsewhere");
+    assert!((w.t_ground(i) - copy.t_ground(i)).abs() < 1e-4, "{} K and {} K", w.t_ground(i), copy.t_ground(i));
+}
+
 /// The liquid poured into a pond (`flow::pour`, as a basin pours it) comes from the outside node with its potential
 /// energy where it comes to lie, as the ground an edit raises does (`World::cross`): the cell keeps its temperature, to
 /// within the rounding, and the books are kept.
