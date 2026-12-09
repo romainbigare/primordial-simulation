@@ -9,6 +9,7 @@
 mod brush;
 mod caught;
 mod course;
+mod earth;
 mod heat;
 mod basin;
 mod impact;
@@ -18,6 +19,7 @@ mod flood;
 mod force;
 mod rain;
 mod surge;
+mod tool;
 mod wrack;
 
 pub use brush::{falloff, Brush, Under};
@@ -26,6 +28,7 @@ pub use course::{Course, Frame};
 pub use flood::FLOODED_LEAST_M;
 pub use force::{bound, reach, Flow};
 pub use surge::{Ashore, Source};
+pub use tool::Meteors;
 
 /// The most samples past its brush's radius an edit moves the ground or the loose ground the samples are built with:
 /// the box the slide of what it shaped stays in (`space::slide::SLIDE_PASSES`), the sample beside that whose slope it
@@ -67,10 +70,16 @@ pub enum Act {
     /// floor that deep under its rim's lowest dry sample, or under the level of a pond it reaches, and the key liquid
     /// poured in to its pass (`World::basin`)
     Basin { radius_m: f64, depth_m: f64 },
-    /// The ground under a brush of radius `radius_m` m about the place raised by `height_m` m at its centre (lowered
-    /// where under none), less toward its edge; a stroke that has raised `stroke_m` m there before lays the loose ground
+    /// Ground made or unmade (matter from the outside node and back to it, not earth moved: `Act::Move`): the ground
+    /// under a brush of radius `radius_m` m about the place raised by `height_m` m at its centre (lowered where under
+    /// none), less toward its edge; a stroke that has raised `stroke_m` m there before lays the loose ground
     /// of its top (`Config::edit_top_m`) of the terrain's make `make` (`World::shape`)
     Ground { radius_m: f64, height_m: f64, stroke_m: f64, make: u8 },
+    /// Earth moved: a bowl `depth_m` m deep at its centre cut under a brush of radius `radius_m` m about the place, less
+    /// toward its edge, and all the ground it gave laid as a heap under a brush of radius `heap_radius_m` m about the place
+    /// `to` (squares); what the cut takes is what the heap gets, so the outside node gives and takes no ground
+    /// (`World::move_earth`)
+    Move { radius_m: f64, depth_m: f64, to: [f64; 2], heap_radius_m: f64 },
     /// An impact crater under a brush of radius `radius_m` m about the place: a bowl `depth_m` m deep at its centre,
     /// the ground it took laid about it as a blanket of loose ground that thins away from its rim (`World::impact`)
     Impact { radius_m: f64, depth_m: f64 },
@@ -109,7 +118,7 @@ impl Act {
     /// wet ground): the edits of the cover and the strikes do; those that put matter or heat in the ground from outside
     /// read the store alone (a basin builds what it reads itself).
     pub fn reads_month(&self) -> bool {
-        !matches!(self, Act::Ground { .. } | Act::Heat { .. } | Act::Basin { .. } | Act::Impact { .. })
+        !matches!(self, Act::Ground { .. } | Act::Move { .. } | Act::Heat { .. } | Act::Basin { .. } | Act::Impact { .. })
     }
 }
 
@@ -127,6 +136,7 @@ impl Edit {
             Act::Heat { radius_m, joules_m2 } => finite(&[radius_m, joules_m2]) && radius_m >= 0.0,
             Act::Basin { radius_m, depth_m } | Act::Surge { radius_m, depth_m, .. } | Act::Rain { radius_m, depth_m } | Act::Impact { radius_m, depth_m } => finite(&[radius_m, depth_m]) && radius_m >= 0.0,
             Act::Ground { radius_m, height_m, stroke_m, .. } => finite(&[radius_m, height_m, stroke_m]) && radius_m >= 0.0,
+            Act::Move { radius_m, depth_m, to, heap_radius_m } => finite(&[radius_m, depth_m, to[0], to[1], heap_radius_m]) && radius_m >= 0.0 && heap_radius_m >= 0.0,
         };
         finite(&self.place) && act
     }
@@ -153,6 +163,7 @@ impl Edit {
             Act::Surge { radius_m, depth_m, source } => format!("a surge of liquid {depth_m} m high, {radius_m} m across, from {source:?} of a place in cell {i}"),
             Act::Rain { radius_m, depth_m } => format!("{depth_m} m of liquid fallen from the air within {radius_m} m of a place in cell {i}"),
             Act::Heat { radius_m, joules_m2 } => format!("{joules_m2} J per m2 of heat added within {radius_m} m of a place in cell {i}"),
+            Act::Move { radius_m, depth_m, to, .. } => format!("ground within {radius_m} m of a place in cell {i} cut {depth_m} m deep at its middle and heaped about {to:?}"),
             Act::Ground { radius_m, height_m, .. } => format!("the ground within {radius_m} m of a place in cell {i} raised by {height_m} m at its middle"),
         };
         format!("{what}{}", if done { "" } else { ": nothing done" })
@@ -294,6 +305,7 @@ impl World {
             }
             Act::Basin { radius_m, depth_m } => self.basin(Brush { centre: e.place, radius_m }, depth_m),
             Act::Impact { radius_m, depth_m } => self.impact(Brush { centre: e.place, radius_m }, depth_m),
+            Act::Move { radius_m, depth_m, to, heap_radius_m } => self.move_earth(Brush { centre: e.place, radius_m }, depth_m, Brush { centre: to, radius_m: heap_radius_m }),
             Act::Surge { .. } | Act::Rain { .. } => self.course_of(e).is_some_and(|c| self.finish(c)),
             Act::Heat { radius_m, joules_m2 } => self.heat(Brush { centre: e.place, radius_m }, joules_m2),
             // (Made with those beside it: `World::edit`, `World::shape`.)

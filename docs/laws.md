@@ -128,8 +128,16 @@ In debug builds each pass is followed by `check::broken`.
 **Edits and their settling** (`core/src/edit/`). Edits are made between two months (3, **Edits**); `Edit::valid`
 refuses one whose place or numbers are not finite, or whose brush's radius is under none. Each acts through the law it
 belongs to; matter and heat an edit adds or removes come from or go to the outside node (`World::cross`), with the
-potential energy of where they lie, so the books close.
+potential energy of where they lie, so the books close. An edit takes no world time: it is made at a step boundary and
+the clock does not move (what it starts that takes no time runs at once, **Settling**). The compound edits of god mode's
+tools are made in the core and told as edits: `World::meteors` (a crater, and heat about it on land), `World::plant_edits`,
+`World::wreck_edits`, `World::rain_edits`; a shell keeps strokes and undo only.
 
+- **Earth moved** (`edit::Act::Move`, `World::move_earth`, `edit/earth.rs`): a bowl cut under one brush, depth (1 − (d/r)²)²
+  of its depth at the centre, and all the ground it gave laid as loose ground under a second brush as a heap, as high as
+  (1 − (d/r)²)² of its distance, scaled to the volume the cut gave; what the cut takes, substance by substance, is what
+  the heap gets, so the outside node gives and takes no ground (`Act::Ground` makes or unmakes ground from it). It is
+  not worn, as a crater is not, and comes to rest as one does (`World::slide_as`).
 - **Ground under a brush** (`edit::Act::Ground`, `World::shape`, `edit/shape.rs`): raised or lowered by (1 − (d/r)²)²
   of its height at the centre. A raise lays the cell's bed rock and, at a stroke's top, `edit_top_m` of loose ground of
   one terrain make drawn for the stroke (`Make::of`, `World::draw_make`); a lowering takes first the loose ground
@@ -167,7 +175,7 @@ potential energy of where they lie, so the books close.
   the books close and no ground is made or lost. Then the ground slides till it rests (`World::slid`), what slid laid
   as that same loose ground. The crater is not worn as settling wears shaped ground: made in a moment, it stands
   fresh, its rim sharp and its blanket whole (Melosh 1989, ch. 7); what other edits shaped before it is worn first. The
-  page's Meteor shower adds `Act::Heat` about each impact, out to `edit_blast_radii` radii of its crater (wasm `impact`).
+  page's Meteor shower adds `Act::Heat` about each impact, out to `edit_blast_radii` radii of its crater (`World::meteors`, `edit_impact_heat_j_m2` J/m² at its centre; none where it strikes liquid deeper than `edit_afloat_m`).
   Every taker standing on the land under the blanket dies, excavated, struck or buried (Melosh 1989, ch. 6 and 7;
   `fauna::slay`, cause `BROKEN`): of each cell the share of its land (`flow::dry_at` samples by area over
   `contract::land`) under the blanket, counted before the bowl is cut; a blow over liquid kills none. The blast of the
@@ -266,7 +274,7 @@ potential energy of where they lie, so the books close.
   Horton 1933), laid straight into the cell's ground. The rest falls at its rate through the storm on each sample of
   land and of the ponds, and runs (the course): down the slopes, into the hollows, along the channels and over their
   banks, downstream of the brush too. Rain on the open low ground joins it at once. The live
-  page's Flood paints the rain of a stroke while the brush is held (wasm `RAIN`, a rate in m a second at the centre)
+  page's Flood paints the rain of a stroke while the brush is held (wasm `Tool::Rain`, a rate in m a second at the centre)
   and lets it fall as one deluge for each place when the stroke ends (`Live::rain`).
 - **The flood path** (`World::flood`, `edit/flood.rs`, `edit/scour.rs`, `edit/wrack.rs`), the same for every flood,
   of the land samples it flooded (`Flooded`, from the course's records) and the liquid it leaves:
@@ -367,12 +375,11 @@ potential energy of where they lie, so the books close.
   they are gone; and the samples of the open liquid its backwash ran into, with the liquid it brought there
   (`Counters::silt`: the silt it carried out, settled by the next pass). The wasm `flood` hands them, with the swollen
   channels. The live page's Tsunami lays one surge a wave
-  (wasm `surge`). A body of the Meteor shower that strikes liquid lays one surge of `Source::Ring` for the whole shore
+  (wasm `course_end`). A body of the Meteor shower that strikes liquid lays one surge of `Source::Ring` for the whole shore
   of its body, and asks the core for its run-up once (wasm `run_up`), whatever the rings it draws. The page's wave
   runs up by this one rule: at launch it asks the core for the run-up of the surge it will lay (wasm `run_up`: the
   course run to its end on a copy of the world, `Course::ashore`: the height the wave keeps and the highest level over
-  each sample reached and beside it), and `surge` of the same wave on the world as it stands lays that course, so the
-  wave runs once. A shell may also run a flood's course in pieces on the live world and draw each frame (wasm
+  each sample reached and beside it), and the forecast of the same wave stands while the world does (a train of waves of one place asks once). A shell may also run a flood's course in pieces on the live world and draw each frame (wasm
   `course_begin`, `course_advance`: the depth and velocity of each sample of its box and when the liquid came, its
   records so far that its force reads at the end (the most h² u², the way it ran then and the most u²), and the open
   liquid its backwash ran into so far;
