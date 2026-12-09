@@ -23,7 +23,7 @@ use crate::store::Moves;
 use crate::life::{book, Books, Cell, Chunk, Parts, AGE, LACK, MATTER, NO_ROOT, NP, PHASE, SPENT, WET_TISSUE};
 use crate::math::one_minus_exp;
 use crate::rng::{Rng, Stream};
-use crate::units::{DAY, MAX_SUBSTANCES};
+use crate::{mols::Mols, units::DAY};
 use crate::World;
 
 /// The month of the takers of every cell of chunk `d` that holds any, in the order of its cells.
@@ -142,7 +142,7 @@ fn ends_heat(w: &World, p: &Parts, f: &mut Fauna, moves: &mut Moves, (i, t): (us
 /// What each group digests heats it by `feeding_heat` of the energy it digests (the heat increment of feeding): the heat
 /// of the digesting, W a member, is set in each body (`Body::fed`) from what it `took` (mol of each substance) and the
 /// share of it `walled` inside cells with walls.
-fn heat_of_feeding(w: &World, (p, gut): (&Parts, &Gut), bodies: &mut [Body; GROUPS], (took, walled): (&[[f64; MAX_SUBSTANCES]; GROUPS], &[[f64; NP]; GROUPS])) {
+fn heat_of_feeding(w: &World, (p, gut): (&Parts, &Gut), bodies: &mut [Body; GROUPS], (took, walled): (&[Mols; GROUPS], &[[f64; NP]; GROUPS])) {
     let dt = w.cfg.calendar().month as f64;
     for (g, b) in bodies.iter_mut().enumerate().filter(|(_, b)| b.n > 0.0) {
         let part: [f64; NP] = std::array::from_fn(|q| took[g][p.sub[q]]);
@@ -220,7 +220,7 @@ fn liquids(w: &World, p: &Parts, (i, bodies): (usize, &[Body; GROUPS]), (layers,
 /// (`gut::digest`, its gut splitting walls with the cell's `liquid`), and loses the members it could not keep, drawn
 /// from `r`: unpaid, worn out, frozen, and `lack` of them for the heat they could not shed even at rest. Returns the
 /// members that died by cause (`life::LACK` to `DROWNED`) and what it kept for growth.
-fn settle(w: &World, (p, gut): (&Parts, &Gut), (f, g, b): (&mut Fauna, usize, &Body), (took, walled, burnt, lack): (&[f64; crate::units::MAX_SUBSTANCES], &[f64; NP], f64, f64), (liquid, r, books): (&mut f64, &mut Rng, &mut Books<0>)) -> ([f64; crate::life::DEATHS], Digested) {
+fn settle(w: &World, (p, gut): (&Parts, &Gut), (f, g, b): (&mut Fauna, usize, &Body), (took, walled, burnt, lack): (&[f64], &[f64; NP], f64, f64), (liquid, r, books): (&mut f64, &mut Rng, &mut Books<0>)) -> ([f64; crate::life::DEATHS], Digested) {
     let (chem, ph, dt) = (&w.chem, &w.cfg.phys, w.cfg.calendar().month as f64);
     let sub = sub(p);
     let part: [f64; NP] = std::array::from_fn(|q| took[p.sub[q]]);

@@ -11,7 +11,7 @@ use super::solve::{exchange, Work};
 use super::outs::put;
 use super::sun::on_slope;
 use super::lerp;
-use crate::{store::Class, units::MAX_SUBSTANCES, World, AIR};
+use crate::{bits::Bits, mols::Mols, store::Class, World, AIR};
 
 /// The ground an exchange solves (`solve::exchange`): its area, m², its air node, the area of the air it sees (`lerp`),
 /// m², and its mean sunlight at the top of the air, W/m² of its plan (`sun::on_slope`); that air's drop with height, K/m, and mean height, m, and
@@ -43,7 +43,7 @@ pub(super) struct Surf {
     /// The share of its area the liquid standing over its pores covers (`land::wet_share`)
     pub(super) wet: f64,
     pub(super) heat: f64,
-    pub(super) amt: [f64; MAX_SUBSTANCES],
+    pub(super) amt: Mols,
     pub(super) fusion: f64,
     pub(super) canopy: f64,
     pub(super) catch: f64,
@@ -71,7 +71,7 @@ impl Surf {
         let (w, s) = (cx.w, cx.s);
         let n = w.mesh.cells().n();
         let ground = w.store.amounts(Class::Ground);
-        let mut amt = [0.0; MAX_SUBSTANCES];
+        let mut amt = Mols::zero(cx.w.chem.ns());
         cx.act.iter().for_each(|ac| amt[ac.k] = ground[ac.k * n + i]);
         let pk = s.state.pk[i];
         // Its cover: the cover's ground over it, under the liquid standing over it.
@@ -88,7 +88,7 @@ impl Surf {
             pk,
             phi: s.state.phi[i],
             cap: s.cap[i],
-            latent: s.latent[i],
+            latent: s.latent[i].clone(),
             cover: s.cover[i],
             alb: s.alb[i],
             pd: s.pd[i],
@@ -111,7 +111,7 @@ impl Surf {
     /// plan: its own area, heat, phases, soft cover, reflectance and pores, each uniform over it (its liquid over none
     /// of its land, over all of its liquid's top); the cell's air, head and cover of bodies.
     pub(super) fn of_part(cx: &Ctx, i: usize, sun: f64, (q, p): (usize, &Piece)) -> Surf {
-        let mut amt = [0.0; MAX_SUBSTANCES];
+        let mut amt = Mols::zero(cx.w.chem.ns());
         cx.act.iter().for_each(|ac| amt[ac.k] = p.amt[ac.k]);
         let g = Surf::node(cx, i, sun);
         // Its cover: the cover's ground over its land part, then over its liquid's top, under the liquid standing there.
@@ -122,7 +122,7 @@ impl Surf {
             pk: p.pk,
             phi: p.phi,
             cap: p.cap,
-            latent: p.latent,
+            latent: p.latent.clone(),
             cover: p.cover,
             alb: p.alb,
             pd: p.pd,
@@ -154,7 +154,7 @@ impl Surf {
         let seen = |v: &[f64]| s.corners.mean(sees, v);
         // A bound of the plateaus the cells are kept between: their mean by heat capacity, or none where one has none there.
         let bound = |b: usize| if faces.iter().any(|g| g.latent.span[b].is_infinite()) { faces[0].latent.span[b] } else { by_cap(&|g| g.latent.span[b]) };
-        let mut amt = [0.0; MAX_SUBSTANCES];
+        let mut amt = Mols::zero(cx.w.chem.ns());
         cx.act.iter().for_each(|ac| amt[ac.k] = sum_faces(&|g| g.amt[ac.k]));
         Surf {
             area,
@@ -172,7 +172,7 @@ impl Surf {
                 held: sum_faces(&|g| g.latent.held),
                 span: [bound(0), bound(1)],
                 lat: [sum_faces(&|g| g.latent.lat[0]), sum_faces(&|g| g.latent.lat[1])],
-                molten: faces[0].latent.molten,
+                molten: faces[0].latent.molten.clone(),
             },
             cover: faces[0].cover,
             alb: face_by_area(&|g| g.alb),
@@ -203,9 +203,9 @@ pub(super) fn patches(w: &World, s: &Scratch) -> Vec<Vec<u32>> {
 
 /// The cells `member` names under each air node, by their body and their phases (`key`): at least two cells each, in
 /// the order of their cells.
-pub(super) fn groups(w: &World, member: impl Fn(usize) -> bool, key: impl Fn(usize) -> (u32, u64)) -> Vec<Vec<u32>> {
+pub(super) fn groups(w: &World, member: impl Fn(usize) -> bool, key: impl Fn(usize) -> (u32, Bits)) -> Vec<Vec<u32>> {
     let parent = w.mesh.cells().parent();
-    let mut by: std::collections::BTreeMap<(u32, (u32, u64)), Vec<u32>> = std::collections::BTreeMap::new();
+    let mut by: std::collections::BTreeMap<(u32, (u32, Bits)), Vec<u32>> = std::collections::BTreeMap::new();
     (0..w.mesh.cells().n()).filter(|&i| member(i)).for_each(|i| by.entry((parent[i], key(i))).or_default().push(i as u32));
     by.into_values().filter(|p| p.len() > 1).collect()
 }

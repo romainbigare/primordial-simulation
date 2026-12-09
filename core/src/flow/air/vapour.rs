@@ -46,7 +46,7 @@ impl Vapour {
         let held = g.amt[ac.k];
         let up = ac.up && held > 0.0;
         let boil = (up && g.tg >= sp.boil).then(|| held.min(boil_off(&sp, g.cap, g.tg)));
-        let melted = g.latent.molten >> ac.k & 1 == 1;
+        let melted = g.latent.molten.has(ac.k);
         let pores = g.pd * area / sp.v[melted as usize];
         // The air takes a liquid up from the pores by the share of it the ground holds for roots (`Pores::available`):
         // at the open rate from field capacity, none at the wilting point (Manabe 1969); a solid down to none.

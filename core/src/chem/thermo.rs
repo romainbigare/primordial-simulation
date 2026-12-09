@@ -1,5 +1,6 @@
 //! Phases, melting and vapour pressure, solubility and heat capacity of the substances.
 
+use crate::bits::Bits;
 use super::{Chemistry, Phase, Substance};
 use crate::units::{P_REF, R_GAS, T_SOL, T_SURF};
 
@@ -120,14 +121,14 @@ impl Chemistry {
     }
 
     /// The substances others dissolve in (`mixes` is some), a bit per substance.
-    pub(crate) fn solvents(&self) -> u64 {
-        self.derived().solvents
+    pub(crate) fn solvents(&self) -> &Bits {
+        &self.derived().solvents
     }
 
     /// Whether others dissolve in `k` (`mixes` is some): only such a substance melts below its own point (`melt_in`).
     #[inline(always)]
     pub(crate) fn lowers_melt(&self, k: usize) -> bool {
-        self.solvents() >> k & 1 == 1
+        self.solvents().has(k)
     }
 
     /// `mixes` of `k`, from the substances' points.

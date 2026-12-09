@@ -113,6 +113,18 @@ fn the_vapour_absorbs_sunlight_as_its_bands_fill() {
     assert!((0..chem.ns()).filter(|&k| k != LIQUID).all(|k| chem.sun_depth(k, 1e5) == 0.0));
 }
 
+/// A chemistry of more than 64 substances is one the laws run: it validates, and a world of it steps a month with its
+/// elements and energy kept.
+#[test]
+fn a_chemistry_of_more_than_64_substances_runs_with_its_books_closed() {
+    let w = worldgen::testkit::with_more_substances(60);
+    assert!(w.chem.ns() > 64 && w.chem.validate().is_ok());
+    let books = worldgen::testkit::Books::now(&w);
+    let mut w = w;
+    pcore::step(&mut w);
+    books.assert_kept(&w, 1e-9);
+}
+
 /// A chemistry the laws cannot run is refused (`Chemistry::validate`): a reaction of no inputs, a count of 0, an input
 /// named twice, or a starting air of a substance it does not hold.
 #[test]

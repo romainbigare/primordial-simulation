@@ -96,6 +96,26 @@ pub fn mild_kind(row: usize) -> [f32; pcore::cover::NG] {
     g
 }
 
+/// The world of `small_world` in a chemistry of `extra` more substances than chemistry 0, each a copy of its rock
+/// that no reaction names, `MORE_MOL` mol of each lying on the ground of a land cell, after one month.
+pub fn with_more_substances(extra: usize) -> World {
+    let (mut chem, init) = crate::chemistry0();
+    let rock = chem.subs[ROCK].clone();
+    let subs: Vec<_> = chem.subs.iter().cloned().chain(std::iter::repeat_n(rock, extra)).collect();
+    let first = chem.ns();
+    chem = Chemistry::new(chem.n_elements, subs, chem.reactions.clone(), (chem.build.clone(), chem.builds.clone()), &init.air, chem.heat_spans);
+    let cfg = Config { lat_south: MILD_LAT[0], lat_north: MILD_LAT[1], ..Default::default() };
+    let mut w = crate::terrain::build(1, crate::terrain::island(ISLAND_SIDES[0], ISLAND_SIDES[0]), chem, &init, cfg);
+    pcore::step(&mut w);
+    let i = dry_land(&w);
+    (first..w.chem.ns()).for_each(|k| put(&mut w, k, i, MORE_MOL));
+    pcore::step(&mut w);
+    w
+}
+
+/// What `with_more_substances` lays of each added substance, mol.
+const MORE_MOL: f64 = 1.0;
+
 /// The world most tests stand in: seed 1, 16 x 16 cells at `MILD_LAT`, after one month (so its cells have their
 /// surroundings).
 pub fn small_world() -> World {
@@ -173,7 +193,7 @@ const GARDEN_LOOSE_M: f64 = 100.0;
 /// (`Pores::available` backwards), so every root breathes.
 pub fn garden(w: &World, c: &pcore::cover::Cover, (t, moist, sun, tick): (f64, f64, f64, u64)) -> pcore::cover::Around {
     let (wet, pores) = (moist > 0.0, *w.pores(0));
-    let mut ground = [0.0; pcore::units::MAX_SUBSTANCES];
+    let mut ground = pcore::mols::Mols::zero(w.chem.ns());
     w.chem.minerals().iter().for_each(|&(k, _)| ground[k] = GARDEN_MOL);
     let month = w.cfg.calendar().month as f64;
     pcore::cover::Around {
@@ -184,7 +204,7 @@ pub fn garden(w: &World, c: &pcore::cover::Cover, (t, moist, sun, tick): (f64, f
         gas: 1.0,
         thirst: 0.0,
         pores: 0.0,
-        air: [f64::INFINITY; pcore::units::MAX_SUBSTANCES],
+        air: pcore::mols::Mols::from_fn(w.chem.ns(), |_| f64::INFINITY),
         ground,
         tick,
     }

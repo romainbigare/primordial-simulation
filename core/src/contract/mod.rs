@@ -19,7 +19,7 @@
 use crate::cover::{Parts, NP, SLOTS, TAKEN_LYING, TAKERS};
 use crate::life::{Cell, Chunk, BROKEN, TAKEN};
 use crate::store::Node;
-use crate::units::MAX_SUBSTANCES;
+use crate::mols::Mols;
 use crate::World;
 
 mod liquid;
@@ -113,10 +113,10 @@ fn reach<'a>(w: &'a World, i: usize, cell: &'a Cell, p: &'a Parts, layer: Layer,
 /// A layer of a cell's cover as a taker sees it: its mass, kg, what it holds of each substance, mol, the energy to
 /// break all of it, J (`life::breaking`), and of a frame the width of its plants' main stem, m (`Cover::width`; 0 for
 /// any other layer).
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Debug)]
 pub struct Shown {
     pub kg: f64,
-    pub mol: [f64; MAX_SUBSTANCES],
+    pub mol: Mols,
     pub breaking: f64,
     pub width: f64,
 }
@@ -198,10 +198,10 @@ pub fn leafage(crowns: &[(f64, (f64, f64))], band: (f64, f64), floor: f64) -> f6
 }
 
 /// What a taker took in one bite (`take`): its mass, kg, what it holds of each substance, mol, and its heat, J.
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Debug)]
 pub struct Bite {
     pub kg: f64,
-    pub mol: [f64; MAX_SUBSTANCES],
+    pub mol: Mols,
     pub heat: f64,
 }
 
@@ -211,7 +211,7 @@ pub struct Bite {
 /// what it loses counted as taken (`Counters::cover_lost` or `Counters::seeds`, `cover::TAKERS` of its budget); the taker
 /// books its own.
 pub fn take(w: &World, d: &mut Chunk, i: usize, layer: Layer, want: f64) -> Bite {
-    let none = Bite { kg: 0.0, mol: [0.0; MAX_SUBSTANCES], heat: 0.0 };
+    let none = Bite { kg: 0.0, mol: Mols::zero(w.chem.ns()), heat: 0.0 };
     let Some(p) = Parts::of(&w.chem) else { return none };
     // What each slot's parts reach is found once, for what the layer shows and for what is taken.
     let of: Vec<[f64; NP]> = (0..SLOTS).map(reach(w, i, d.at(i), &p, layer, place(w, i).snow)).collect();
@@ -263,9 +263,9 @@ pub fn open(w: &World, d: &mut Chunk, i: usize) {
 /// What the cell's share of its air node offers a taker of cell `i` of chunk `d` as the cell's view holds it now, mol
 /// of each substance that is a gas at the ground's temperature (infinite for the rest: the ground's are limited where
 /// they are read), for its books (`life::Books`).
-pub fn air(w: &World, d: &Chunk, i: usize) -> [f64; MAX_SUBSTANCES] {
+pub fn air(w: &World, d: &Chunk, i: usize) -> Mols {
     let (seen, t, chem) = (d.moves.seen(w, w.mesh.up(i, 0, crate::AIR)), place(w, i).t, &w.chem);
-    std::array::from_fn(|k| if k < chem.ns() && chem.phase(k, t) == crate::chem::Phase::Gas { seen(k) } else { f64::INFINITY })
+    Mols::from_fn(chem.ns(), |k| if chem.phase(k, t) == crate::chem::Phase::Gas { seen(k) } else { f64::INFINITY })
 }
 
 /// Life placed on cell `i` from outside the world (an edit): `amounts` (substance, mol) and `heat` J come from the

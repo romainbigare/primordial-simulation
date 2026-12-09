@@ -10,7 +10,7 @@ use super::gut::{digested_per_kg, split_share, Gut};
 use super::{mm, sub, Fauna, BODY, FS, GROUPS, STRENGTH};
 use crate::contract::{self, Layer, Shown};
 use crate::life::{Cell, Chunk, Parts, FUEL, MATTER, NP, WALL};
-use crate::units::MAX_SUBSTANCES;
+use crate::mols::Mols;
 use crate::World;
 
 mod scheme;
@@ -139,12 +139,13 @@ fn prey(w: &World, (i, cell): (usize, &Cell), crowns: &[(usize, (f64, f64))]) ->
         contract::leafage(&crowns, (0.0, snow + height), snow) / height
     };
     (0..GROUPS).filter(|&g| f.n[g] > 0.0 && f.mol[g][BODY] > 0.0).map(|g| {
-        let mut mol = [0.0; MAX_SUBSTANCES];
+        let mut mol = Mols::zero(w.chem.ns());
         (0..super::NF).for_each(|q| mol[sub[q]] = f.mol[g][q]);
         let kg = (0..super::NF).map(|q| f.mol[g][q] * mm[q]).sum();
         let mass = f.living_of(&mm, g) / f.n[g];
         let source = Source::Prey(Prey { group: g, mass, kin: f.root[g % FS], screen: screen(mass) });
-        Found { source, shown: Shown { kg, mol, breaking: crate::life::breaking(&w.chem, &w.cfg.phys, &mol), width: 0.0 }, span: (0.0, 0.0) }
+        let breaking = crate::life::breaking(&w.chem, &w.cfg.phys, &mol);
+        Found { source, shown: Shown { kg, mol, breaking, width: 0.0 }, span: (0.0, 0.0) }
     }).collect()
 }
 
@@ -202,8 +203,8 @@ pub(super) fn eaters(bodies: &[Body; GROUPS], (share, kill): (&[Vec<f64>], &[Vec
 /// `taken` kg of each layer per slot, shared by the slots' parts of it (prey are taken by `kill`). Returns the mol of each
 /// substance each slot took, the fuel and body matter of it that sat inside cells with walls (mol of life's parts, `FUEL`
 /// and `MATTER`: a layer that holds walls), and the heat that came with it, J.
-pub(super) fn bite(w: &World, d: &mut Chunk, (i, p): (usize, &Parts), layers: &[Found], taken: &[Vec<f64>]) -> ([[f64; MAX_SUBSTANCES]; GROUPS], [[f64; NP]; GROUPS], [f64; GROUPS]) {
-    let (mut mol, mut walled, mut heat) = ([[0.0; MAX_SUBSTANCES]; GROUPS], [[0.0; NP]; GROUPS], [0.0; GROUPS]);
+pub(super) fn bite(w: &World, d: &mut Chunk, (i, p): (usize, &Parts), layers: &[Found], taken: &[Vec<f64>]) -> ([Mols; GROUPS], [[f64; NP]; GROUPS], [f64; GROUPS]) {
+    let (mut mol, mut walled, mut heat) = (std::array::from_fn(|_| Mols::zero(w.chem.ns())), [[0.0; NP]; GROUPS], [0.0; GROUPS]);
     for (l, f) in layers.iter().enumerate() {
         let Source::Cover(layer) = f.source else { continue };
         let want: f64 = taken.iter().map(|t| t[l]).sum();

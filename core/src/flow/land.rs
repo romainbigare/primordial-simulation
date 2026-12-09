@@ -2,7 +2,7 @@
 //! heads, and heat conducted sideways (`conduct`).
 
 use super::{on_land, parts, scratch::{Latent, Scratch, Sp}};
-use crate::{chem::Phase, ground::{heat_above_floor, melting, skin_of, Melting}, solve::sweep::{sweep, Net}, store::{apply, Class, LinkFlux}, units::{MAX_SUBSTANCES, T_FLOOR}, World};
+use crate::{bits::Bits, mols::Mols, chem::Phase, ground::{heat_above_floor, melting, skin_of, Melting}, solve::sweep::{sweep, Net}, store::{apply, Class, LinkFlux}, units::T_FLOOR, World};
 
 /// No substance on a melting plateau (`Scratch::pk`): the largest index a 32-bit `usize` holds, so that a snapshot reads
 /// the same in the page's WebAssembly (wasm32), and kept exactly through the f64 of a node's row (`take_row`).
@@ -17,7 +17,7 @@ pub(super) fn molten(s: &Scratch, k: usize, i: usize) -> f64 {
 /// Is substance `k` at or over its melting point in ground node `i` (`World::melt`, as of the last `ground_state`)?
 #[inline]
 pub(super) fn melted(s: &Scratch, k: usize, i: usize) -> bool {
-    s.latent[i].molten >> k & 1 == 1
+    s.latent[i].molten.has(k)
 }
 
 /// Liquid share of substance `k` in ground node `i` (`Sp::liquid`).
@@ -203,16 +203,16 @@ fn capacities(w: &World, s: &Scratch, cells: impl Iterator<Item = usize> + Clone
 /// fusion enthalpy it holds (`Scratch::note` keeps it as matter moves). Does it stay off its plateaus, its temperature
 /// in the span between the melting points of the last solve (`Latent::span`)?
 fn steady(w: &World, s: &mut Scratch, i: usize, [skin, cap]: [f64; 2]) -> bool {
-    let (e, l) = (w.store.heat(Class::Ground)[i], s.latent[i]);
-    let t = (e - l.held) / cap.max(1.0);
+    let (e, held, span) = (w.store.heat(Class::Ground)[i], s.latent[i].held, s.latent[i].span);
+    let t = (e - held) / cap.max(1.0);
     (s.skin[i], s.cap[i], s.state.tg[i]) = (skin, cap, t);
-    s.state.pk[i] == NONE && t >= l.span[0] && t < l.span[1]
+    s.state.pk[i] == NONE && t >= span[0] && t < span[1]
 }
 
 /// Ground node `i` takes its row of `node_state` (`STATE_ROW`).
 pub(super) fn take_row(s: &mut Scratch, i: usize, r: &[f64]) {
     (s.state.tg[i], s.state.pk[i], s.state.phi[i]) = (r[0], r[1] as usize, r[2]);
-    s.latent[i] = Latent { held: r[3], span: [r[4], r[5]], lat: [r[6], r[7]], molten: r[8].to_bits() };
+    s.latent[i] = Latent { held: r[3], span: [r[4], r[5]], lat: [r[6], r[7]], molten: Bits::import(r[8], &r[STATE_ROW..]) };
     if r[9] != 0.0 {
         (s.z[i], s.head[i], s.cover[i], s.alb[i], s.pd[i]) = (r[10], r[11], [r[12], r[13], r[14]], r[15], r[16]);
         s.shift[i] = 0.0;
@@ -221,8 +221,14 @@ pub(super) fn take_row(s: &mut Scratch, i: usize, r: &[f64]) {
 
 /// The numbers of a node's row in `node_state`: its temperature, K; its plateau's substance (`NONE` as is) and molten
 /// share, and its `Latent` (the bits of what is molten as an f64's bits); whether it has a new surface, then its solid
-/// surface and head, m, its soft cover (`Scratch::cover`), its reflectance and its pore space as a depth, m.
+/// surface and head, m, its soft cover (`Scratch::cover`), its reflectance and its pore space as a depth, m. A
+/// chemistry of more than 64 substances adds the rest of the bits of what is molten (`row_len`).
 pub(super) const STATE_ROW: usize = 17;
+
+/// The length of a node's row of a world: `STATE_ROW` and the words of the molten bits beyond the first.
+pub(super) fn row_len(w: &World) -> usize {
+    STATE_ROW + Bits::extra_words(w.chem.ns())
+}
 
 /// The row of ground node `i` of heat capacity `cap`, J/K (`STATE_ROW`): with `thaw`, where it stands on its plateaus
 /// found anew (`thaw_at`), else as it is; with a new surface where its phases changed, its surface moved (`moved`), or
@@ -231,7 +237,6 @@ pub(super) fn node_state(w: &World, s: &Scratch, i: usize, (cap, thaw, full): (f
     let n = w.mesh.cells().n();
     let amt = |k: usize| w.store.amounts(Class::Ground)[k * n + i];
     let melt = melts(w, s, amt);
-    let l = s.latent[i];
     let (t, pk, phi, l) = if thaw {
         let c = cap.max(1.0);
         let th = thaw_at(s, c, w.store.heat(Class::Ground)[i], amt, &melt);
@@ -240,37 +245,35 @@ pub(super) fn node_state(w: &World, s: &Scratch, i: usize, (cap, thaw, full): (f
         let span = [if th.lo > f64::MIN { (th.lo - th.held) / c } else { f64::NEG_INFINITY }, if th.hi < f64::MAX { (th.hi - th.held) / c } else { f64::INFINITY }];
         (th.t, pk, phi, Latent { held: th.held, span, lat: th.lat, molten: th.bits })
     } else {
-        (s.state.tg[i], NONE, s.state.phi[i], l)
+        (s.state.tg[i], NONE, s.state.phi[i], s.latent[i].clone())
     };
-    row[..10].copy_from_slice(&[t, pk as f64, phi, l.held, l.span[0], l.span[1], l.lat[0], l.lat[1], f64::from_bits(l.molten), 0.0]);
+    row[..10].copy_from_slice(&[t, pk as f64, phi, l.held, l.span[0], l.span[1], l.lat[0], l.lat[1], 0.0, 0.0]);
+    row[8] = l.molten.export(&mut row[STATE_ROW..]);
     if full || s.state.pk[i] != NONE || pk != NONE || l.molten != s.latent[i].molten || moved(w, s, i) {
-        let molten = |k: usize| if k == pk { phi } else { (l.molten >> k & 1) as f64 };
+        let molten = |k: usize| if k == pk { phi } else { l.molten.has(k) as u8 as f64 };
         row[9] = 1.0;
-        row[10..].copy_from_slice(&surface_of(w, s, i, t, molten, &melt));
+        row[10..STATE_ROW].copy_from_slice(&surface_of(w, s, i, t, molten, &melt));
     }
 }
 
 /// The melting point of each substance that varies in a ground node of amounts `amt(k)`, mol, lowered by what is
 /// dissolved (`Chemistry::melt_in`, laws.md 2.4), K, by substance.
-pub(super) fn melts(w: &World, s: &Scratch, amt: impl Fn(usize) -> f64) -> [f64; MAX_SUBSTANCES] {
-    let (mut melt, solvents) = ([0.0; MAX_SUBSTANCES], w.chem.solvents());
+pub(super) fn melts(w: &World, s: &Scratch, amt: impl Fn(usize) -> f64) -> Mols {
+    let (mut melt, solvents) = (Mols::zero(w.chem.ns()), w.chem.solvents());
     for &k in &s.state.vary {
         // Only a substance others dissolve in melts below its own point (`Chemistry::lowers_melt`).
-        melt[k] = if solvents >> k & 1 == 1 { w.chem.melt_in(k, &amt) } else { s.sp[k].melt };
+        melt[k] = if solvents.has(k) { w.chem.melt_in(k, &amt) } else { s.sp[k].melt };
     }
     melt
 }
 
 /// Where a ground node of heat capacity `c`, J/K, energy `e`, J, and amounts `amt(k)`, mol, stands on the melting
 /// plateaus of the substances that vary (`ground::melting`), each at its point `melt[k]`, K (`melts`).
-pub(super) fn thaw_at(s: &Scratch, c: f64, e: f64, amt: impl Fn(usize) -> f64, melt: &[f64; MAX_SUBSTANCES]) -> Melting {
-    // The substances by their melting points here; a substance's number fits a byte (`MAX_SUBSTANCES`).
-    let (mut ord, m) = ([0u8; MAX_SUBSTANCES], s.state.vary.len());
-    for (o, &k) in ord.iter_mut().zip(&s.state.vary) {
-        *o = k as u8;
-    }
-    ord[..m].sort_by(|&a, &b| melt[a as usize].total_cmp(&melt[b as usize]));
-    melting(c, e, ord[..m].iter().map(|&k| (melt[k as usize], k as usize, amt(k as usize) * s.sp[k as usize].lf)))
+pub(super) fn thaw_at(s: &Scratch, c: f64, e: f64, amt: impl Fn(usize) -> f64, melt: &[f64]) -> Melting {
+    // The substances by their melting points here.
+    let mut ord = s.state.vary.clone();
+    ord.sort_by(|&a, &b| melt[a].total_cmp(&melt[b]));
+    melting(c, e, s.sp.len(), ord.iter().map(|&k| (melt[k], k, amt(k) * s.sp[k].lf)))
 }
 
 /// Heat conducts sideways through the ground's active layer over `dt` seconds: an explicit sweep on the cells' links
@@ -315,7 +318,7 @@ pub(super) fn conduct(w: &mut World, s: &mut Scratch, dt: f64) {
 /// reflectance and its pore space as a depth, m. The pores of the loose ground hold the first liquid. A soft cover holds
 /// none: its pores close as it settles, as snow becomes ice (Cuffey and Paterson 2010), so the liquid on it stands and
 /// runs off.
-fn surface_of(w: &World, s: &Scratch, i: usize, t: f64, molten: impl Fn(usize) -> f64, melt: &[f64; MAX_SUBSTANCES]) -> [f64; 7] {
+fn surface_of(w: &World, s: &Scratch, i: usize, t: f64, molten: impl Fn(usize) -> f64, melt: &[f64]) -> [f64; 7] {
     let (n, area) = (w.mesh.cells().n(), w.mesh.cells().area()[i]);
     let amt = |k: usize| w.store.amounts(Class::Ground)[k * n + i];
     let (l, z, [rc, tc]) = layers(w, s, (i, 1.0, 1.0), (t, s.state.dissolved[i]), amt, molten, |k| melt[k]);

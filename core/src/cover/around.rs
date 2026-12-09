@@ -4,7 +4,7 @@
 use super::Parts;
 use crate::chem::{Chemistry, Phase};
 use crate::store::{Moves, Node};
-use crate::units::MAX_SUBSTANCES;
+use crate::mols::Mols;
 use crate::{World, AIR};
 
 /// What the cover of a cell reads of its world in a month (`around`): its ground's temperature, K; of the key liquid in its ground, what is liquid, mol, and
@@ -23,8 +23,8 @@ pub struct Around {
     pub gas: f64,
     pub thirst: f64,
     pub pores: f64,
-    pub air: [f64; MAX_SUBSTANCES],
-    pub ground: [f64; MAX_SUBSTANCES],
+    pub air: Mols,
+    pub ground: Mols,
     pub tick: u64,
 }
 
@@ -64,8 +64,8 @@ pub(crate) fn around(w: &World, moves: &Moves, p: &Parts, i: usize) -> Around {
     });
     let film = near.map_or(0.0, |(gas, _, p_gas)| pores(chem, ph, (p.liquid, gas), t, p_gas));
     let lost = near.map_or(0.0, |(_, p_liquid, _)| thirst(chem, p.liquid, film, t, p_liquid));
-    let air = std::array::from_fn(|kk| if kk < chem.ns() && chem.phase(kk, t) == Phase::Gas { seen(kk) } else { f64::INFINITY });
-    let ground = std::array::from_fn(|x| if x < chem.ns() { moves.amount(w, Node::ground(i), x) } else { 0.0 });
+    let air = Mols::from_fn(chem.ns(), |kk| if chem.phase(kk, t) == Phase::Gas { seen(kk) } else { f64::INFINITY });
+    let ground = Mols::from_fn(chem.ns(), |x| moves.amount(w, Node::ground(i), x));
     Around { t, liquid, soak, light: w.light[i], gas, thirst: lost, pores: film, air, ground, tick: w.month() }
 }
 
