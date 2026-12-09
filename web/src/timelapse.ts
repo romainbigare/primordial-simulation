@@ -68,6 +68,3 @@ export class Lapse {
     }
   }
 }
-
-/** The page's time-lapse. */
-export const lapse = new Lapse();

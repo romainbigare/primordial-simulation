@@ -24,7 +24,7 @@ const scene = (start, near = [20, 400]) => {
     const box = [x, y, x + 3, y + 3], table = month(box, lost), groups = groupsOf(table, box);
     for (const k of table.table.kills) {
       const preyG = groups.find(q => q.square === k.sy * W + k.sx && q.slot === 0 && k.preyRank >= q.ranks[0] && k.preyRank < q.ranks[1]);
-      const hunterG = groups.find(q => q.square === preyG?.square && q.slot === 1), apart = hunterG && distance(hunterG.baseKeyOf(0, start), preyG.baseKeyOf(k.preyRank, start));
+      const hunterG = groups.find(q => q.square === preyG?.square && q.slot === 1), apart = hunterG && distance(hunterG.keyOf(0, start), preyG.keyOf(k.preyRank, start));
       if (!(apart > near[0] && apart < near[1])) continue;
       const party = (g, rank, sprintMs) => ({ group: g, rank, sprintMs }), size = hunterG.census.shown;
       return { preyG, hunterG, plan: walk.planChase({ nav: walk.OPEN_NAV, from: start, start, hunter: party(hunterG, 0, HUNTER_RUN),
@@ -83,15 +83,15 @@ test('a scene is a function of the real time alone', () => {
   assert.deepEqual(bare(scene(1000).plan), bare(scene(1000).plan));
 });
 
-test('a kill of a frame is played from a census, and the timetable asks the scene for the keys of its bodies', () => {
+test('a kill of a frame is played from a census, and the scene gives the keys of its bodies', () => {
   const box = [0, 0, 3, 3], table = month(box, 4), groups = groupsOf(table, box);
   walk.chases.consider(table, groups, walk.OPEN_NAV, 5000.2);
   assert.ok(walk.chases.bodies().length > 0, 'a scene is made');
   const hunter = groups.find(q => q.slot === 1 && walk.chases.holds(`${q.square}:1:0`));
   assert.ok(hunter, 'a hunter is held by the scene');
   // Before the census the body is its timetable's; after it the scene's key stands in its place.
-  assert.deepEqual(hunter.keyOf(0, 5001), hunter.baseKeyOf(0, 5001));
-  const stalking = hunter.keyOf(0, 5006);
+  assert.equal(walk.chases.keyOf(hunter, 0, 5001), null);
+  const stalking = walk.chases.keyOf(hunter, 0, 5006);
   assert.equal(stalking.pose, POSE.Walk, 'the hunter stalks from the census');
   assert.ok(Math.hypot(stalking.v[0], stalking.v[1]) <= WALK_MS * (1 + 1e-9));
   assert.ok(stalking.t0 >= 5005 - 1e-9, 'the scene starts at a census of 5 s');

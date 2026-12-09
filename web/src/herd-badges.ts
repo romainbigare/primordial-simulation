@@ -16,8 +16,8 @@ import { GroundPoint, GroundTiles } from './ground';
 import { Herd, herdAt, marksOfSquare } from './herd-places';
 import { Gathered, Layouter, RING_FROM_PX } from './herd-layout';
 import type { Timetable } from './walk-timetable';
-import { trailBook } from './trail-book';
-import { LAPSE_FADE_S, lapse } from './timelapse';
+import type { TrailBook } from './trail-book';
+import { LAPSE_FADE_S, Lapse } from './timelapse';
 
 /** The side of a cell of the icons' sheet (textures/animal-icons.png, written by textures/bake/icons.py), texels. */
 const ICON_SIDE = 96;
@@ -66,6 +66,8 @@ interface Hit { box: [number, number, number, number]; herd: Herd }
 
 /** The marks of the live map's herds, drawn over it (`draw`) from the takers it is given (`set`). */
 export class HerdMarks {
+  constructor(private trailBook: TrailBook, private lapse: Lapse) {}
+
   /** Whether badges are drawn, and the trails, and over how many months. */
   badges = true;
   trails = false;
@@ -113,7 +115,7 @@ export class HerdMarks {
     this.after = readTakers(takers, w.meta.herds);
     this.source = takers;
     // (While play is a time-lapse no mark is drawn and the herds are put away: `draw` places them again, a few squares a frame, when it shows marks again.)
-    if (lapse.wants) { this.herds = []; this.placing = null; this.layouter.clear(); this.shownAt = 0; this.placed = { table: null, rebuilt: 0 }; } else this.place();
+    if (this.lapse.wants) { this.herds = []; this.placing = null; this.layouter.clear(); this.shownAt = 0; this.placed = { table: null, rebuilt: 0 }; } else this.place();
     return this.after.cells;
   }
 
@@ -146,7 +148,7 @@ export class HerdMarks {
   /** The ground's tiles or the ponds' levels changed since the herds were placed: place them anew, at most once in
    * `RETILE_MS` ms, then `redraw` the map. */
   retile(redraw: () => void): void {
-    if (!this.ground || this.ground.liquidVersion === this.liquidSeen || this.retiling || lapse.wants) return;
+    if (!this.ground || this.ground.liquidVersion === this.liquidSeen || this.retiling || this.lapse.wants) return;
     this.retiling = window.setTimeout(() => {
       this.retiling = 0;
       if (!this.world || !this.ground || this.ground.liquidVersion === this.liquidSeen) return;
@@ -163,7 +165,7 @@ export class HerdMarks {
   draw(ctx: CanvasRenderingContext2D, ox: number, oy: number, s: number, W: number, H: number): boolean {
     const w = this.world;
     this.hits = [];
-    if (!w || (!this.badges && !this.trails) || lapse.wants) return false;
+    if (!w || (!this.badges && !this.trails) || this.lapse.wants) return false;
     const cellM = w.meta.cell_m, mpp = cellM / s, ms = between.live().ms, table = this.walk(ms / 1000);
     // (A square whose ground was read since is made again: the marks sit on the groups drawn.)
     if (table && (table !== this.placed.table || table.rebuilt !== this.placed.rebuilt)) this.place();
@@ -171,7 +173,7 @@ export class HerdMarks {
     if (!this.herds.length) return placing;
     const toScreen = (p: [number, number]) => [ox + (p[0] / cellM) * s, oy + (p[1] / cellM) * s];
     const seen = (x: number, y: number, reach: number) => x >= -reach && y >= -reach && x <= W + reach && y <= H + reach;
-    const lining = this.trails && trailBook.draw(ctx, ox, oy, s, cellM, W, H, colourOf);
+    const lining = this.trails && this.trailBook.draw(ctx, ox, oy, s, cellM, W, H, colourOf);
     if (this.trails) {
       for (const d of this.herds) {
         if (!d.group || d.ways.range / mpp < TRAIL_FROM_PX) continue;

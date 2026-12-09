@@ -30,7 +30,7 @@ const SQUARES_KEPT = 48;
  * (`trailInputs`), the tick of the book they were last in view (`TrailBook.tick`) and the animal that wears them most. */
 interface Held { trails: Trail[]; old: Trail[]; inputs: string; used: number; animal: number }
 
-class TrailBook {
+export class TrailBook {
   private table: Timetable | null = null;
   private held = new Map<number, Held>();
   private build: { k: number; b: TrailBuild; table: Timetable; inputs: string } | null = null;
@@ -190,6 +190,3 @@ class TrailBook {
 /** The half width, m, a trail of bodies `widthM` m wide takes on the ground as it carries `passes` passes a year. */
 const halfWidthM = (widthM: number, passes: number): number =>
   (widthM / 2) * Math.min(1 + TRAIL_WIDTH_PER_DOUBLING * Math.log2(Math.max(passes / TRAIL_SHOWS, 1)), TRAIL_WIDTH_MOST);
-
-/** The one book of the page's trails. */
-export const trailBook = new TrailBook();

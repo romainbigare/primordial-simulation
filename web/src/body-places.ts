@@ -1,5 +1,5 @@
 // Where the members of the takers that an edit killed stood (web/src/bodies.ts): the places of the groups' members are the walk's
-// (walk-group.ts `keyOf`: a function of seeds and the page's real time), so the page asks the group of the slot the member left
+// (walk-group.ts `keyOf`: a function of seeds and the page's real time, or the scene's that holds it, walk-chases.ts), so the page asks the group of the slot the member left
 // at the moment the frame the edit brought arrived, never a second copy of it.
 import type { Creatures } from './creatures';
 import type { SlotTable, TakerCell } from './herds';
@@ -34,7 +34,7 @@ export function vanishedPlaces(creatures: Creatures, t: number, asked: Vanished[
   return asked.map(a => {
     const g = table?.groupsIn(a.sx, a.sy).find(g => g.slot === a.row && a.rank >= g.ranks[0] && a.rank < g.ranks[1]);
     if (!g) return null;
-    const key = g.keyOf(a.rank, t), s = Math.min(Math.max(t, key.t0), key.t1) - key.t0;
+    const key = creatures.chases.keyOf(g, a.rank, t) ?? g.keyOf(a.rank, t), s = Math.min(Math.max(t, key.t0), key.t1) - key.t0;
     return { x: key.p0[0] + key.v[0] * s, y: key.p0[1] + key.v[1] * s, ent: key.animal, len: a.young ? g.spec.youngM : g.spec.adultM };
   });
 }

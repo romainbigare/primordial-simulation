@@ -80,7 +80,7 @@ async function findScene(page, say) {
       const at = await page.evaluate(k => {
         const e = window.__ew, t = e.between.live().ms / 1000, table = e.creatures.walk(t), gs = table.groupsIn(k.sx, k.sy, t);
         const prey = gs.find(g => g.slot === k.row && k.rank >= g.ranks[0] && k.rank < g.ranks[1]);
-        return prey ? prey.baseKeyOf(k.rank, t).p0.map(v => v / table.cellM) : null;
+        return prey ? prey.keyOf(k.rank, t).p0.map(v => v / table.cellM) : null;
       }, k);
       if (!at) continue;
       await P.look(page, { x: at[0], y: at[1], mpp: FIND_MPP, share: 1, real: FIND_S });

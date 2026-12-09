@@ -175,13 +175,18 @@ export class Timetable {
   }
 }
 
-/** The timetable made for the takers `after` read from `source` (and `before`, the frame before; the month `month`), asked for
- * again with the same buffer: the same one (so every layer reads the same groups). It changes when the takers do, or the ground does (`nav.version`),
- * and its groups go on from the table before. */
-let tableKept: { key: unknown[]; made: Timetable } | null = null;
-export function timetableFor(source: Uint8Array, before: TakerCell[] | null, after: Takers, w: number, slots: number, month: number, cellM: number, nav: Nav, nowS: number, planMs = Infinity): Timetable {
-  const key = [source, month, nav, w, cellM];
-  if (tableKept && tableKept.key.every((k, i) => k === key[i])) return tableKept.made;
-  tableKept = { key, made: new Timetable(slotTable(before, after, w, slots, month, cellM), nav, w, cellM, tableKept?.made ?? null, nowS, planMs) };
-  return tableKept.made;
+/** The timetables the page asks for, one at a time: the one made for the takers `after` read from `source`, asked for again with the same
+ * buffer, is the same one (so every layer reads the same groups). It changes when the takers do, or the ground does (`nav`), and its groups go on
+ * from the table before. */
+export class Timetables {
+  private kept: { key: unknown[]; made: Timetable } | null = null;
+
+  /** The timetable for `after` (and `before`, the frame before; the month `month`), made at real time `nowS`, its plans each frame taking `planMs`
+   * ms at most (`Timetable.budget`). */
+  of(source: Uint8Array, before: TakerCell[] | null, after: Takers, w: number, slots: number, month: number, cellM: number, nav: Nav, nowS: number, planMs = Infinity): Timetable {
+    const key = [source, month, nav, w, cellM];
+    if (this.kept && this.kept.key.every((k, i) => k === key[i])) return this.kept.made;
+    this.kept = { key, made: new Timetable(slotTable(before, after, w, slots, month, cellM), nav, w, cellM, this.kept?.made ?? null, nowS, planMs) };
+    return this.kept.made;
+  }
 }

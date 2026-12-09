@@ -22,12 +22,12 @@ import { baked } from './animal-form';
 import { BodyRef, KeyBook } from './walk-keys';
 import { WalkNav } from './walk-nav';
 import { coverOf, navOf } from './walk-nav-world';
-import { Timetable, timetableFor } from './walk-timetable';
-import { trailBook } from './trail-book';
-import { chases } from './walk-chases';
+import { Timetable, Timetables } from './walk-timetable';
+import type { TrailBook } from './trail-book';
+import type { Chases } from './walk-chases';
 import { placeOf } from './walk-chase';
 import type { WalkGroup } from './walk-group';
-import { lapse } from './timelapse';
+import type { Lapse } from './timelapse';
 import { NAV_TILES } from './ground';
 
 /** Animals are drawn where a pixel of the screen takes no more than this many metres: farther, none shows (a herd's
@@ -71,9 +71,13 @@ interface Bodies { refs: BodyRef[]; layout: string }
 
 /** The animals over the live map: what it reads (`set`), drawn by the GPU at every frame. */
 export class Creatures implements LiveLayer {
+  /** The kills' scenes, the trails' book and the time-lapse the animals are drawn by (main.ts makes them: other layers read them too). */
+  constructor(readonly chases: Chases, readonly trails: TrailBook, private lapse: Lapse) {}
+
   /** The live map, whose ground the animals stand on (none: a tape's map, no animal drawn). */
   land: Land | null = null;
   private world: World | null = null;
+  private readonly tables = new Timetables();
   /** The takers of the frame before and of the frame now, as the core sent them: the buffer of the frame now, to tell a
    * new one by. */
   private before: TakerCell[] | null = null;
@@ -123,8 +127,8 @@ export class Creatures implements LiveLayer {
     const w = this.world, land = this.land;
     if (!w || !land || !this.source) return null;
     const m = w.meta;
-    const table = timetableFor(this.source, this.before, this.after, m.w, m.herds!.slots, Math.round(m.frames[0].year * YEAR_MONTHS), m.cell_m, this.nav(land), nowS, PLAN_MS);
-    trailBook.use(table);
+    const table = this.tables.of(this.source, this.before, this.after, m.w, m.herds!.slots, Math.round(m.frames[0].year * YEAR_MONTHS), m.cell_m, this.nav(land), nowS, PLAN_MS);
+    this.trails.use(table);
     return table;
   }
 
@@ -214,12 +218,12 @@ export class Creatures implements LiveLayer {
     const refs: BodyRef[] = [];
     for (const g of groups) {
       for (let rank = g.ranks[0]; rank < g.ranks[0] + g.census.most; rank++) {
-        if (chases.holds(placeOf(g, rank)) || !g.visible(rank, t)) continue;
+        if (this.chases.holds(placeOf(g, rank)) || !g.visible(rank, t)) continue;
         refs.push({ group: g, rank });
       }
     }
-    refs.push(...chases.bodies());
-    const layout = groups.map(g => `${g.id}.${g.census.revision}.${g.changing(t) ? 1 : 0}`).join(',') + '|' + chases.layout();
+    refs.push(...this.chases.bodies());
+    const layout = groups.map(g => `${g.id}.${g.census.revision}.${g.changing(t) ? 1 : 0}`).join(',') + '|' + this.chases.layout();
     return { refs, layout };
   }
 
@@ -241,19 +245,19 @@ export class Creatures implements LiveLayer {
     // Takers stand in view: some cell that holds them meets the squares in sight.
     const [west, north, east, south] = [-ox / s, -oy / s, (W - ox) / s, (H - oy) / s];
     if (baked() <= 0) return;
-    const t = v.moment.ms / 1000, alpha = 1 - lapse.share(t);
-    this.fading = lapse.fading(t);
+    const t = v.moment.ms / 1000, alpha = 1 - this.lapse.share(t);
+    this.fading = this.lapse.fading(t);
     if (alpha <= 0) return;
     const table = this.walk(t);
     if (!table) return;
     table.startFrame(GROUP_BUILD_MS);
     const least = SINGLE_FROM_PX * v.mpp / v.seen;
     const groups = this.groupsIn(table, v.span, [west, north, east, south].map(x => x * m.cell_m), least, t);
-    this.shows = groups.length > 0 || chases.any();
+    this.shows = groups.length > 0 || this.chases.any();
     for (const g of groups) g.census.settle(t, between.length() / 1000, !between.running());
     this.building = table.building || this.planning;
     if (!this.shows) return;
-    if (!lapse.wants) chases.consider(table, groups, this.nav(this.land!), t);
+    if (!this.lapse.wants) this.chases.consider(table, groups, this.nav(this.land!), t);
     const body = this.bodiesOf(groups, t), keys = this.keys ??= new KeyBook(gpu);
     const count = keys.update(body.refs, body.layout, t);
     this.hz = Math.min(REDRAW_HZ[1], Math.max(REDRAW_HZ[0], keys.fastestMs / (v.mpp / v.seen) / PIXELS_A_DRAW));

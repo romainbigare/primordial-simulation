@@ -72,7 +72,7 @@ const HOME_AIMS = 4;
 /** A body fades out over `FADE_S` in this many steps. */
 const FADE_STEPS = 8;
 
-const baseOf = (p: Party, t: number): MotionKey => p.group.baseKeyOf(p.rank, t);
+const baseOf = (p: Party, t: number): MotionKey => p.group.keyOf(p.rank, t);
 /** Where key `k` puts its body at real time `t`. */
 const keyPlace = (k: MotionKey, t: number): V2 => { const s = Math.min(Math.max(t, k.t0), k.t1) - k.t0; return [k.p0[0] + k.v[0] * s, k.p0[1] + k.v[1] * s]; };
 const whereIs = (p: Party, t: number): V2 => keyPlace(baseOf(p, t), t);
@@ -81,7 +81,7 @@ const towards = (a: V2, b: V2): V2 => { const d = Math.max(apart(a, b), 1e-9); r
 /** The key of track `tr` at real time `t`: none outside it. */
 export function trackKey(tr: Track, t: number): MotionKey | null {
   if (t < tr.from || t >= tr.end) return null;
-  if (t < tr.legs[0].t0) return tr.early ? { ...tr.group.baseKeyOf(tr.rank, t), alpha: 1 } : null;
+  if (t < tr.legs[0].t0) return tr.early ? { ...tr.group.keyOf(tr.rank, t), alpha: 1 } : null;
   const l = tr.legs.find(q => t >= q.t0 && t < q.t1);
   return l ? { p0: l.p0, v: l.v, t0: l.t0, t1: l.t1, heading: l.heading, pose: l.pose, phase0: l.phase0, stride: l.stride, animal: tr.animal, lengthM: tr.lengthM, alpha: l.alpha } : null;
 }

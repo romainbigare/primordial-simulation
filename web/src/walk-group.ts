@@ -16,7 +16,6 @@ import { Shore, follows } from './walk-layout';
 import { Budget } from './walk-budget';
 
 export { GroupSpec } from './walk-bouts';
-import { chaseKey } from './walk-chases';
 
 /** The ground a walking animal covers in one cycle of its walk's frames, in body lengths (a stride is about as long as the animal;
  * Alexander 1976). */
@@ -191,12 +190,9 @@ export class WalkGroup {
   /** Whether the members' looks change by the clock at `t` (a fade or a growth is under way). */
   changing(t: number): boolean { return this.census.fading(t); }
 
-  /** The key of member `rank` at `t`: a scene's (walk-chases.ts) where the body is in one, else its group's timetable's. */
-  keyOf(rank: number, t: number): MotionKey { return chaseKey(this, rank, t) ?? this.baseKeyOf(rank, t); }
-
-  /** The stretch of member `rank`'s way at `t` as the census makes it: its place from the group's plan, or the change it is in (a
-   * birth, a walk in or off, a death). */
-  baseKeyOf(rank: number, t: number): MotionKey {
+  /** The key of member `rank` at `t`, as its group's timetable has it (a scene may hold the body instead, walk-chases.ts): its stretch of way as
+   * the census makes it, its place from the group's plan, or the change it is in (a birth, a walk in or off, a death). */
+  keyOf(rank: number, t: number): MotionKey {
     const i = rank - this.ranks[0], st = this.census.stateOf(i, t), len = this.lengthOf(rank, t);
     const made = this.changed(st, i, rank, this.pieceOf(t, i));
     return { ...made.piece, stride: STRIDE_LENGTHS * len, animal: this.spec.animal, lengthM: len, alpha: made.alpha };

@@ -1,5 +1,5 @@
 // Which kills of the world's frames are played as scenes, and when (the census, roadmap 5.9), and the scenes under way: the one
-// place the walk asks whether a body is in a chase (`chaseKey`, called by `WalkGroup.keyOf`). The world's frames say a prey member
+// place the walk asks whether a body is in a chase (`Chases.keyOf`). The world's frames say a prey member
 // is killed; the page's real clock plays it (walk-chase.ts), so a chase lasts seconds whatever the world's speed. In view a scene
 // starts only at a census (every `CENSUS_S` of real time), at most `SCENES_MOST` run at once, and a kill that is not played
 // happens out of view: its prey fades as any member that dies does (walk-group.ts `visible`).
@@ -18,7 +18,8 @@ const DROP_AFTER_S = 5, REMEMBER_S = 900;
 /** A scene under way: its kill's name, the real time it ends, and the bodies it holds (by `placeOf`). */
 interface Live { id: string; end: number; places: string[] }
 
-class Chases {
+/** The kills' scenes the page plays: the one object `Creatures` is given. */
+export class Chases {
   private tracks = new Map<string, Track>();
   private scenes: Live[] = [];
   private tried = new Map<string, number>();
@@ -46,7 +47,7 @@ class Chases {
   bodies(): BodyRef[] {
     return [...this.tracks.values()].map(tr => ({
       rank: tr.rank,
-      group: { keyOf: (_rank: number, t: number) => trackKey(tr, t) ?? tr.group.baseKeyOf(tr.rank, t), changing: () => true },
+      group: { keyOf: (_rank: number, t: number) => trackKey(tr, t) ?? tr.group.keyOf(tr.rank, t), changing: () => true },
     }));
   }
 
@@ -71,7 +72,7 @@ class Chases {
       this.tried.set(id, t);
       const preyParty: Party = { group: prey, rank: k.preyRank, sprintMs: runOf(k.preyRow) };
       if (this.busy(placeOf(prey, k.preyRank), t) || preyParty.sprintMs <= 0) continue;
-      const at = prey.baseKeyOf(k.preyRank, start), near = (p: Party) => Math.hypot(p.group.baseKeyOf(p.rank, start).p0[0] - at.p0[0], p.group.baseKeyOf(p.rank, start).p0[1] - at.p0[1]);
+      const at = prey.keyOf(k.preyRank, start), near = (p: Party) => Math.hypot(p.group.keyOf(p.rank, start).p0[0] - at.p0[0], p.group.keyOf(p.rank, start).p0[1] - at.p0[1]);
       const hunters = pack.flatMap(g => members(g, -1)).sort((a, b) => near(a) - near(b));
       if (!hunters.length || hunters[0].sprintMs <= 0) continue;
       const hunter = hunters[0], friends = members(hunter.group, hunter.rank);
@@ -86,9 +87,3 @@ class Chases {
   /** Whether the body at `place` is in a scene still under way at `t`. */
   private busy(place: string, t: number): boolean { return (this.tracks.get(place)?.end ?? -Infinity) > t; }
 }
-
-/** The page's scenes. */
-export const chases = new Chases();
-
-/** The key a scene gives member `rank` of `group` at real time `t`, or none: it overrides the timetable's (walk-group.ts `keyOf`). */
-export const chaseKey = (group: WalkGroup, rank: number, t: number): MotionKey | null => chases.keyOf(group, rank, t);
