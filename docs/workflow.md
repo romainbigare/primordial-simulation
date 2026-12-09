@@ -102,17 +102,9 @@ stage, memory, bytes of a frame), it changes that row in the same commit; `docs/
 
 ## 7. The owner's live page
 
-The owner tests the page as a private artifact: https://claude.ai/artifact/GKxSQCDfgBAwwL2B8RvEuC. It shows `main`.
-Their page for tests and comments is https://claude.ai/artifact/RN1QQ9J1awdrSS3iJ8cmSY.
-To update it after a push to main:
-
-1. `cd web && npm run build && npm run wasm`.
-2. Copy `dist/ew.wasm` and the pictures beside the page (the detail's files that `web/textures/strips.json` names,
-   `fire.jpg`, `snags.png`, each with its `@256`, `@128`, `@64` copies) to a scratch folder, and the page without its doctype, its
-   `html`, `head` and `body` tags, its `meta charset` and `meta viewport` tags and its `link rel=icon`.
-3. Publish with the Artifact tool to that URL: the page as `file_path`, and in `files` `ew.wasm` (content type
-   `application/wasm`) and each picture under its own name. A republish keeps the files left out. If it is refused
-   because the page was not read in this session, read it first.
+The live page is built and published by GitHub Pages at each push to `main` (`.github/workflows/pages.yml`): the page
+(`npm run build`), the core as WebAssembly (`npm run wasm`) and the detail's pictures beside it. Nothing else is
+published by hand.
 
 `index.html?world=<URL of a snapshot>` opens a saved world paused at its date. The page's own new world is
 `ew run --seed 1 --size 32 --band 20,65 --roster --fauna-year 10 --years 43 --snapshots-at 42.75 --out DIR`.
