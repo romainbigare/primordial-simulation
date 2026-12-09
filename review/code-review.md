@@ -7,8 +7,9 @@ A study file. It lives on the review branch only and is not for `main` (`CLAUDE.
 - Read only. No test, no build and no world was run. **Every cost below comes from reading the code, not from a
   clock.** Sizes for a world of 128 are worked out from the arrays' shapes. The owner's page world is 32 x 32: there
   most of these sizes are 16 times smaller.
-- The code read is the incoming branch `claude/lucid-cannon-qvums7` (commit `bf7b15a5`): `main` plus the animal work
-  (83 commits, +7,884 and -3,281 lines, nearly all in `web/`). File and line numbers are of that commit.
+- The code read is `main` at commit `ccf9fa70`, which holds the animal work (the branch `claude/lucid-cannon-qvums7`,
+  86 commits, nearly all in `web/`). The scans read that branch three commits before it landed; the lead then checked
+  on `main` that every fault of 3.5 still stands. File and line numbers are of `main` at that commit.
 - Eight scans, one per area (the air; water and ground; plants, fire and chemistry; animals in the core; god tools;
   the data sent to the page; the animals' walk on the page; the page's drawing and shaders). The lead then opened the
   code for the main findings. **[checked]** means the lead read the lines. **[scan]** means only the scan read them.
@@ -32,7 +33,7 @@ when something changed: these are the right base for people.
 3. **The page's core runs on one thread, with no SIMD and no `wasm-opt`.** People's thinking will run there.
 4. **The animals' month does the same work several times.** The take is solved twice per cell, for all 16 groups even
    where 2 to 6 hold members. These fixes keep results bit for bit.
-5. **The incoming animal branch has three faults to mend before it merges** (a jump that breaks its own rule, no time
+5. **The animal walk, now on `main`, has three faults to mend** (a jump that breaks its own rule, no time
    limit on path planning, trails built again every frame of the world). Its architecture is good.
 6. **The same list is kept by hand in several places**: the tools' codes in 6 places, the byte layouts between Rust
    and TypeScript, constants in Rust, TypeScript and WGSL. No test joins them. Each new system adds to this.
@@ -46,7 +47,7 @@ when something changed: these are the right base for people.
 | # | What | Why | Same results |
 |---|---|---|---|
 | 1 | Write the cost table first (section 6, step 0) | everything below is ranked by reading; measure before cutting | — |
-| 2 | Mend the branch's three faults (3.5) | they are visible to the owner on the page | — |
+| 2 | Mend the animal walk's three faults on `main` (3.5) | they are visible to the owner on the page | — |
 | 3 | The animals' take: skip empty groups, solve once (3.1 D) | likely the largest part of the takers' month | bit for bit |
 | 4 | Send the page only what changed and what is shown (3.3) | 26 MB built 4 times a second at 128 | page only |
 | 5 | A copy of the world copies no cache; undo keeps only what a stroke touched (3.2, 3.1 B) | hundreds of MB at 128 | bit for bit |
@@ -226,18 +227,22 @@ sharpened in tiles; no waiting read-back; plants' marks are decided once per cel
   (`main.ts:470-483`).
 - **No one frame scheduler** [scan]: about 54 timers and animation-frame loops (8 in `map.ts`; each god tool its own).
 
-### 3.5 The incoming animal branch
+### 3.5 The animals' walk on the page (on `main`)
+
+None of the faults below was mended when the work landed: each was checked again on `main` at `ccf9fa70`.
 
 It follows its plan (roadmap 5.9) well: a group's day is a pure function of its seed and the real clock; the card
 plays straight legs from a key texture; only changed keys are sent; the shader has no loop over keys; the path search
 is limited by a count of nodes, so a way is the same on every machine; the tests state laws.
 
-**To mend before it merges:**
+**To mend first:**
 
 1. **A group with no way jumps** [checked] (`walk-bouts.ts:282`): where no way is found, or the walk would take over
    40% of the bout, the way becomes a point at the new place with no walking time. The body is then at the new place
-   at once. This breaks the branch's own rule 2 ("a body never goes faster than its gait"), and the plan says such a
-   group "keeps foraging where it stands". No test sees it: the tests' ground has no walls.
+   at once. This breaks the walk's own rule 2 ("a body never goes faster than its gait"), and the plan says such a
+   group "keeps foraging where it stands". No test sees it: two tests lay a river with walls
+   (`web/test/walk-behaviour.test.mjs:52`, `:68`), but none checks that a body's place stays joined from one bout to
+   the next where the way is blocked.
 2. **Planning has no time limit per frame** [scan] (`creatures.ts:194-198`): each group near the view plans its bout
    at once, with up to about 20 path searches. Making groups has a limit (12 ms); planning has none. When a square
    comes into view, all its groups plan in one frame. The herd badges do the same for the whole map.
@@ -250,8 +255,8 @@ is limited by a count of nodes, so a way is the same on every machine; the tests
    The comment says "stand-in until the core's own is sent". It is sent.
 5. **Words sent and not read** [scan]: `runMs` and `drinkFrom` (`tape/src/herds.rs`, 23 words a slot).
 6. **A stale line in the roadmap** [scan]: 5.8 says the record "grows at the end, so the reader that skips
-   `slot_words` keeps working". The branch moved words inside the record. Delete the line (and it reads as
-   compatibility code, which rule 2.5 forbids).
+   `slot_words` keeps working" (`review/roadmap.md:384`). The animal work moved words inside the record. Delete the
+   line (and it reads as compatibility code, which rule 2.5 forbids).
 
 **Worth doing soon after:**
 
@@ -272,9 +277,9 @@ is limited by a count of nodes, so a way is the same on every machine; the tests
 - **Wired to animals**: the body, the ground's walls, the keys and the key book are general. The group, the bouts, the
   timetable and the trails are built from animal slots. A person needs a `Walker` (a body and its keys), a list of
   timed places in place of fixed bouts, and a planner for more than 9 tiles.
-- **The core's part of the branch** changes laws (hunters' ranges and floaters, walking by hip height, the day range)
-  beside numbers for the page. They are documented and each number has its row. Check that each law change is its
-  own commit with its effect (rule 6.2) before the merge.
+- **The core's part of the work** changes laws (hunters' ranges and floaters, walking by hip height, the day range,
+  the water need) beside numbers for the page. They are documented, each number has its row, and each law change is
+  its own commit with no page file in it (`8f0f80c6`, `5642af23`, `eebc5cf2`, `06d95a3f`), as rule 6.2 asks.
 
 ### 3.6 Organisation and hygiene
 
@@ -344,7 +349,7 @@ What in the baseline would block or help. Not a design of people.
 0. **Measure.** One table, kept in `docs/`: per stage, µs per cell and month at 32, 64 and 128 (the `ms_*` columns);
    ms to make a frame; MB of one world and of a copy; MB on the card (`look cost`, the debug log's `perf`). Without
    it the order below is a guess from reading.
-1. **The branch's faults** (3.5, 1 to 6), then merge it.
+1. **The animal walk's faults on `main`** (3.5, 1 to 6).
 2. **Bit-for-bit wins in the core**, each checked by the same hash: the take (3.1 D), the contract's view, `Parts`,
    `grow()`, the genes, the ways to liquid, the soil's early exit, the dead `state` pass, the air's small ones.
 3. **The frame's diet** (3.3): layers on demand, changed rows only, discharge once a month, count the frame's time,
