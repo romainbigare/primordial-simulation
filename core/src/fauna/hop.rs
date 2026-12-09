@@ -100,10 +100,11 @@ impl Taste<'_> {
 }
 
 /// The spread of a hop: 2 σ², m², σ = 10^`ROAM` / √`HOPS`.
-struct Spread(f64);
+#[derive(Clone, Copy)]
+pub(super) struct Spread(pub(super) f64);
 
 impl Spread {
-    fn of(genes: &[f32; NG]) -> Spread {
+    pub(super) fn of(genes: &[f32; NG]) -> Spread {
         Spread(2.0 * (10f64.powf(genes[ROAM] as f64) / (HOPS as f64).sqrt()).powi(2))
     }
     /// The log of the weight of a step of `d` m for its length: its Gaussian, under 0.
@@ -111,7 +112,7 @@ impl Spread {
         d * d / self.0
     }
     /// Whether a step of `d` m is tried (`STEP_CUT`).
-    fn tried(&self, d: f64) -> bool {
+    pub(super) fn tried(&self, d: f64) -> bool {
         self.cost(d) <= -STEP_CUT.ln()
     }
 }
