@@ -5,7 +5,7 @@
 // its slot is in sight, so its day goes on as the world's counts change (walk-census.ts says how a change of the count shows).
 import { Company, grazesAt, groupOf } from './walk-kinds';
 import { WalkGroup } from './walk-group';
-import { GroupSpec, stepDutyOf } from './walk-bouts';
+import { GroupSpec, stepDutyOf } from './walk-spec';
 import { Census, Frame } from './walk-census';
 import { TrailBuild } from './walk-trails';
 import { lowbias, r2, unit } from './walk-seed';

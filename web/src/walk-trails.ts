@@ -11,7 +11,7 @@ import type { SquareSlot } from './herds';
 import type { WalkGroup } from './walk-group';
 import { Lattice } from './walk-lattice';
 import { unit } from './walk-seed';
-import { BLOCKS_A_DAY, rangeReachM } from './walk-bouts';
+import { BLOCKS_A_DAY, rangeReachM } from './walk-spec';
 import { OPEN_LIQUID_M } from './walk-layout';
 import { beatenShare, bodyWidthM, passesToBeat } from './walk-nav-law';
 import { drinksADay } from './walk-kinds';

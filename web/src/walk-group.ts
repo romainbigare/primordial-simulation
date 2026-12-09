@@ -10,12 +10,14 @@ import { Activity, Body, MotionKey, Nav, Pose, V2 } from './walk-types';
 import { unit } from './walk-seed';
 import { smooth } from './earth';
 import { Change, Census, FADE_S, ARRIVE_S, BORN_LIE_S, DYING_S, DEAD_S, GHOST_MOST_S, WALK_IN_SHARE, State } from './walk-census';
-import { Bouts, Plan, Way, Creep, Kept, GroupSpec, SUB_S, LEG_SUBS } from './walk-bouts';
+import { Bouts, Plan, Way, Kept } from './walk-bouts';
+import { Creep } from './walk-places';
+import { GroupSpec, SUB_S, LEG_SUBS } from './walk-spec';
 import { KindOf, canMove, vigilShare } from './walk-kinds';
 import { Shore, follows } from './walk-layout';
 import { Budget } from './walk-budget';
 
-export { GroupSpec } from './walk-bouts';
+export { GroupSpec } from './walk-spec';
 
 /** The ground a walking animal covers in one cycle of its walk's frames, in body lengths (a stride is about as long as the animal;
  * Alexander 1976). */
