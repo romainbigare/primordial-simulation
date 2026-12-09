@@ -120,4 +120,6 @@ same numbers each second in its `perf` lines (`world_mb`, `js_heap_mb`, `gpu_ms_
 `web/src/debug-report.ts`). A GPU time a frame needs a real card; software GL has none.
 
 **The cost of a pixel** (a count, the same on every machine): `cd web && npm run look -- cost OUT --scenes close` (see
-`web/look/README.md`, "The cost of a pixel").
+`web/look/README.md`, "The cost of a pixel"). It stops today with "web/look/cost.mjs no longer fits members.wgsl": the
+counted build's text edit of the vertex program `vs` of `members.wgsl` no longer matches, so no pixel count is in the
+table yet.
