@@ -4,7 +4,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { navWorld, hare, deer, beatenShare, trailsOf, slotOf, groupAt } from './kit.mjs';
 
-const { TrailBuild, ROUNDS } = trailsOf();
+const { TrailBuild, ROUNDS, trailInputs } = trailsOf();
 const SIDE = 2000;
 
 /** The trails of square (0, 0) of `nav` for walkers of `body` at `homes`, run to the end. */
@@ -67,4 +67,13 @@ test('a ridge with a pass: ways go through the pass', () => {
     const [a, b] = [t.points[k], t.points[k + 1]];
     if ((a[0] - 1000) * (b[0] - 1000) < 0) assert.ok(a[1] > 1380 && a[1] < 1620, `a trail crosses the ridge at y = ${a[1]}`);
   }
+});
+
+test('a square\'s trails are built again for a change of its kinds or a doubling of its members, not for a month\'s few births and deaths', () => {
+  const key = (...slots) => trailInputs(slots);
+  assert.equal(key(slotOf(0, 1000), slotOf(1, 40)), key(slotOf(1, 40), slotOf(0, 1000)), 'the order of the slots does not matter');
+  assert.equal(key(slotOf(0, 1000)), key(slotOf(0, 1030)), 'a few members more');
+  assert.notEqual(key(slotOf(0, 1000)), key(slotOf(0, 2000)), 'twice the members');
+  assert.notEqual(key(slotOf(0, 1000)), key({ ...slotOf(0, 1000), walkMs: 2 }), 'a faster walk');
+  assert.notEqual(key(slotOf(0, 1000)), key(slotOf(0, 1000), slotOf(1, 10)), 'a slot more');
 });

@@ -38,7 +38,7 @@ export function navWorld(q = 0, until = SIDE, rise = 0, { under = () => 0, heigh
 const bodyOf = (kg, lengthM) => ({ kg, lengthM, standM: 0.6 * lengthM, perMJ: 3 * kg, walkMs: 1, restW: 70 * (kg / 60) ** 0.75 });
 export const hare = bodyOf(3, 0.4), deer = bodyOf(60, 1.5);
 /** The trails' modules (web/src/walk-trails.ts) as the page holds them, with the walk's ground. */
-export const trailsOf = () => new Function('ANIMALS', `${['data', 'fields', 'earth', 'between', 'animal-form', 'walk-types', 'walk-seed', 'walk-budget', 'walk-kinds', 'walk-layout', 'walk-bouts', 'walk-lattice', 'walk-trail-lines', 'land', 'walk-search', 'walk-nav-law', 'walk-nav', 'walk-trails'].map(plain).join('\n')}\nreturn { TrailBuild, ROUNDS };`)(ANIMALS);
+export const trailsOf = () => new Function('ANIMALS', `${['data', 'fields', 'earth', 'between', 'animal-form', 'walk-types', 'walk-seed', 'walk-budget', 'walk-kinds', 'walk-layout', 'walk-bouts', 'walk-lattice', 'walk-trail-lines', 'land', 'walk-search', 'walk-nav-law', 'walk-nav', 'walk-trails'].map(plain).join('\n')}\nreturn { TrailBuild, ROUNDS, trailInputs };`)(ANIMALS);
 /** A slot of takers as the walk reads it (herds.ts `SquareSlot`): `is` members of 60 kg that walk 1 m/s and drink once a day. */
 export const slotOf = (row, is, moves = { out: 0, outWay: [0, 0], into: 0, intoWay: [0, 0] }) => ({ row, is, walkMs: 1, adultKg: 60, warmMs: 1, drinks: 1, work: 0.1, moves });
 /** A group of a slot at `home` as the trails read it (walk-group.ts `WalkGroup`): its slot's row, its home, its body and its spec. */
