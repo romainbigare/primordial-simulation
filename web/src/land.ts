@@ -8,6 +8,7 @@ import { World, plane, decode } from './data';
 import { MapLook, earthUniforms } from './field-window';
 import { Wet, seaSquares } from './earth';
 import { half, unhalf } from './canopy';
+import type { CellTable } from './cell-table';
 import { groundDetail } from './detail';
 import { DAY_S, between } from './between';
 import { floodSamples, floodSilt, floodSwollen, standingOf } from './flood-state';
@@ -418,11 +419,11 @@ export class Land {
    * discharge and load if they came since (`discharge`, else null), its wet squares `wet`, and the layer `look` draws. The ponds
    * lie in rows under the planes, two a texel, each its level and its fetch (land.wgsl `pond_texel`; a level no body
    * holds far below any ground); the tiles draw their shores at these levels (ground.ts `stand`). */
-  set(w: World, rows: Float32Array, discharge: Uint16Array | null, wet: Wet, look: MapLook): void {
+  set(w: World, table: CellTable, discharge: Uint16Array | null, wet: Wet, look: MapLook): void {
     if (discharge) { this.discharge = discharge; this.flowsDue = true; this.flowVersion++; this.reads = null; }
-    const { w: W, h: H } = w.meta, n = W * H, { row, kind_row, place_row, dead_row } = this.tiles.meta, kinds = rows[rows.length - 1];
-    const ponds = rows.subarray(1 + (row + kinds * kind_row + place_row + dead_row) * n, rows.length - 1), count = ponds.length / 2;
-    const levels = ponds.subarray(0, count), fetches = ponds.subarray(count);
+    const { w: W, h: H } = w.meta, n = W * H, { row } = this.tiles.meta, { levels, fetches } = table, count = levels.length;
+    // Number `k` of square `i`'s row: its cell's.
+    const rowAt = (i: number, k: number) => table.rows[table.of[i] * table.len + k];
     this.tiles.stand(levels);
     this.rows = PLANES * H + Math.ceil(count / 2 / W);
     const data = new Float32Array(4 * W * this.rows);
@@ -432,7 +433,7 @@ export class Land {
     const sea = seaSquares(wet, w.meta), ground = fromLand(['ground_r', 'ground_g', 'ground_b'].map(name => plane(w, 0, name)), wet.sea, W, H);
     // The land's mean height, ground temperature and ice of each square (the sea's squares' from the land nearest): the land a
     // coastal square of the open low ground holds is the land's, not its 8 km cell's.
-    const [landZ, landT, landIce] = fromLand([0, 1, 3].map(k => { const v = new Float32Array(n); for (let i = 0; i < n; i++) v[i] = rows[1 + row * i + k]; return v; }), wet.sea, W, H);
+    const [landZ, landT, landIce] = fromLand([0, 1, 3].map(k => { const v = new Float32Array(n); for (let i = 0; i < n; i++) v[i] = rowAt(i, k); return v; }), wet.sea, W, H);
     // The share of organic matter of each square's loose ground, which the Earth view darkens it by (land.wgsl).
     const organic = w.index.has('organic') ? decode(w, 0, 'organic') : new Float32Array(n);
     // The soil's grain the laws read, each cell's (`World::soil`), over its samples' as the rock draws them: what the
@@ -454,9 +455,9 @@ export class Land {
     this.fade = shown && w.meta.layers[w.index.get(look.layer)!].scale !== 'log' ? 1 : OVER_FADE;
     // (Plane `k` of square `i` starts at 4 (k n + i); the data starts at 0 everywhere.)
     const at = (k: number, i: number) => 4 * (k * n + i);
-    this.melt = rows[0];
+    this.melt = table.melt;
     for (let i = 0; i < n; i++) {
-      for (let c = 0; c < row; c++) data[at(c >> 2, i) + (c & 3)] = rows[1 + row * i + c];
+      for (let c = 0; c < row; c++) data[at(c >> 2, i) + (c & 3)] = rowAt(i, c);
       let a = at(3, i);
       data[a] = ground[0][i] / 255; data[a + 1] = ground[1][i] / 255; data[a + 2] = ground[2][i] / 255; data[a + 3] = sea[i];
       data[at(4, i)] = landIce[i];

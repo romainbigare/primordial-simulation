@@ -18,8 +18,7 @@ use super::satiety;
 use super::show;
 use super::thirst::{self, Thirst};
 use super::{mm, sub, take, way, Fauna, FS, GROUPS, KEEP, NF, N_WHOLE, REPAIR};
-use crate::contract;
-use crate::store::Moves;
+use crate::contract::{self, Moves};
 use crate::life::{book, Books, Cell, Chunk, Parts, AGE, LACK, MATTER, NO_ROOT, NP, PHASE, SPENT, WET_TISSUE};
 use crate::math::one_minus_exp;
 use crate::rng::{Rng, Stream};
@@ -38,7 +37,7 @@ pub fn step(w: &World, d: &mut Chunk) {
 }
 
 /// The month of the takers of cell `i` of chunk `d`: what they take at the work their liquid allows (`liquids`) and the
-/// walks they pay for (`hop::route`, with the walks to liquid in `Liquids::way`), one bite of each layer for all, their
+/// walks they pay for (`hop::walks`, with the walks to liquid in `Liquids::way`), one bite of each layer for all, their
 /// vapour, then each slot's groups' digestion and deaths (`settle`), its growth and births (`grow`), the members it
 /// sends away (`send`), and the books.
 fn cell(w: &World, d: &mut Chunk, (p, gut): (&Parts, &Gut), i: usize) {
@@ -161,7 +160,7 @@ fn lodge_newborns(w: &World, (p, mm): (&Parts, &[f64; NF]), f: &mut Fauna, packe
 }
 
 /// The walks of the slots of cell `i` (its life `cell`): the share of each slot's adults that hold a range (`range`; the
-/// rest, floaters, bear none and walk away first), and per slot the walks of its adults and of its young (`hop::route`).
+/// rest, floaters, bear none and walk away first), and per slot the walks of its adults and of its young (`hop::walks`).
 fn hops_of(w: &World, (i, cell): (usize, &Cell), bodies: &[Body; GROUPS], mm: &[f64; NF]) -> ([f64; FS], [[Hops; 2]; FS]) {
     let (f, area) = (&cell.fauna, contract::land(w, i));
     let holding: [f64; FS] = std::array::from_fn(|x| if f.root[x] == NO_ROOT { 1.0 } else { held_by(f, x, w.life.sense.occupied(i, f.root[x])) });
@@ -171,8 +170,8 @@ fn hops_of(w: &World, (i, cell): (usize, &Cell), bodies: &[Body; GROUPS], mm: &[
             return [Hops::default(), Hops::default()];
         }
         let at = ((&f.genes[x], f.root[x]), (body, f.living(mm, x) / area, satiety::fullness(&w.cfg.phys, f, mm, x)));
-        let ranged = hop::route(w, i, at.0, at.1, false);
-        let adults = if holding[x] < 1.0 { ranged.with_floaters(&hop::route(w, i, at.0, at.1, true), 1.0 - holding[x]) } else { ranged.clone() };
+        let ranged = hop::walks(w, i, at.0, at.1, false);
+        let adults = if holding[x] < 1.0 { ranged.with_floaters(&hop::walks(w, i, at.0, at.1, true), 1.0 - holding[x]) } else { ranged.clone() };
         [adults, ranged]
     });
     (holding, hops)

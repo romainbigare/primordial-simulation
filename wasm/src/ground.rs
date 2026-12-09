@@ -1,7 +1,7 @@
 //! The ground's tiles of the live viewer (the second worker's instance, `tape::Ground`), which need no world: the
 //! ground of a new island or of a saved world, made again on the relief the world built, its tiles and its rock.
 
-use crate::{give, handed, island, saved, shape_of, GROUND};
+use crate::{give, handed, island, shape_of, GROUND};
 
 /// The ground a worker draws (`tape::Ground`), and the reflectance of each make of its bed, which its rock is coloured
 /// by (`colours`).
@@ -28,7 +28,7 @@ fn colours() -> Vec<[f64; 3]> {
         .collect()
 }
 
-/// Run `f` on the ground; panics if `ground` or `ground_of_world` has not been called.
+/// Run `f` on the ground; panics if `ground` or `ground_of_parts` has not been called.
 fn with_ground<T>(f: impl FnOnce(&mut Drawn) -> T) -> T {
     GROUND.with(|c| f(c.borrow_mut().as_mut().expect("no ground: call ground first")))
 }
@@ -73,12 +73,13 @@ pub extern "C" fn ground(seed: u32, size: u32, south: f64, north: f64, drawn: u3
     give(keep(tape::Ground::new(seed, map, terrain, (cfg.lat_south, cfg.lat_north), &cfg.phys, cfg.gravity)))
 }
 
-/// Make the ground of the saved world handed in (`input`; `tape::Ground::of`). Returns nothing (`out_len` 0), or why it
-/// is refused (`saved`) or cannot be drawn (`keep`), as text.
+/// Make the ground of the parts handed in (`input`; `tape::Ground::from_parts`, from `ground_parts` of the world's worker):
+/// the ground of a saved world, which this worker makes without reading the world. Returns nothing (`out_len` 0), or why
+/// it is refused or cannot be drawn (`keep`), as text.
 #[no_mangle]
-pub extern "C" fn ground_of_world() -> *const u8 {
-    give(match saved() {
-        Ok((world, _)) => keep(tape::Ground::of(&world)),
+pub extern "C" fn ground_of_parts() -> *const u8 {
+    give(match tape::Ground::from_parts(&handed()) {
+        Ok(ground) => keep(ground),
         Err(e) => e.into_bytes(),
     })
 }

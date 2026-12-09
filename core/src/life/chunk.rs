@@ -68,7 +68,7 @@ fn holds_life(c: &Cell) -> bool {
 
 /// The first cell of each chunk of the world (`Config::chunks` runs of its cells of about equal load, `load_of`, none
 /// empty, at most one per cell), and the count of cells last: the chunk of cell `i` is the last whose first cell is at
-/// most `i`. Where the load of a run is a town's, the run is short.
+/// most `i`. Where the load of a run is a crowded one's, the run is short.
 pub(crate) fn bounds(w: &World) -> Vec<usize> {
     let n = w.life.cells.len();
     let c = (w.cfg.chunks as usize).clamp(1, n.max(1));

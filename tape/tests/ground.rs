@@ -210,3 +210,20 @@ fn a_ground_of_squares_rebuilt_from_a_world_draws_as_the_world() {
     let (made, finest) = (Ground::of(&w), *tape::depths(&w.map).end());
     assert!((0..2).all(|t| ground.tile(finest, t, t) == made.tile(finest, t, t)), "drawn as the world's ground");
 }
+
+/// The ground a tiles' worker makes from a world's parts (`Ground::parts_bytes`, `from_parts`) draws as the ground of
+/// that world (`Ground::of`), after the world has built its samples: its rock and its tiles at a middle depth and the
+/// finest.
+#[test]
+fn a_ground_made_from_parts_draws_as_the_world() {
+    let mut w = worldgen::testkit::squares(1, 16, 16);
+    (0..14).for_each(|_| pcore::step(&mut w));
+    pcore::flow::build::build(&mut w);
+    let (made, parts) = (Ground::of(&w), Ground::from_parts(&Ground::parts_bytes(&w)).expect("the parts are read"));
+    let depths = tape::depths(&w.map);
+    let colours = [[0.5; 3]];
+    assert!(made.rock(&colours) == parts.rock(&colours), "the rock is drawn as the world's");
+    for depth in [(depths.start() + depths.end()) / 2, *depths.end()] {
+        assert!((0..2).all(|t| made.tile(depth, t, t) == parts.tile(depth, t, t)), "the tiles of depth {depth} are drawn as the world's");
+    }
+}

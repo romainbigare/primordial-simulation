@@ -3,11 +3,13 @@ import { timed } from './cost';
 import type { Probe, StartKind, Brushed, Settled } from './god-types';
 import type { Built, Preview } from './ground';
 import type { RunUp } from './god-wave';
+import { CellTable } from './cell-table';
 import { courseFrameOf, type CourseFrame, type CourseLink, type CourseSpec } from './flood-course';
 
 /** What the core reports with each frame: its cells, the months stepped per second of real time, the time a month
- * took to step, ms, the share of the time the worker stepped, and the bytes of its memory. */
-export interface Stats { cells: number; pace: number; monthMs: number; busy: number; memory: number }
+ * took to step, ms, the share of the time the worker stepped, the time a frame took to make, ms, the share of the time
+ * the worker made frames, and the bytes of its memory. */
+export interface Stats { cells: number; pace: number; monthMs: number; busy: number; frameMs: number; framing: number; memory: number }
 
 /** The longest time a frame waits for its answer when no animation frame comes, ms: the worker posts its next frame
  * only once the last is answered, so where the page's animation frames stop the date shown still moves each second. */
@@ -32,7 +34,11 @@ const courseAsk = (s: CourseSpec) => ({ at: s.at, radius: s.radiusM, amount: s.a
 
 export class Live {
   world: World | null = null;
-  table: Float32Array<ArrayBufferLike> = new Float32Array(0);
+  /** The cells' table of the latest frame (wasm/src/lib.rs `table`; null before the first). */
+  cells: CellTable | null = null;
+  /** The parts the ground of a saved world is made of (wasm/src/lib.rs `ground_parts`), for the tiles' workers, taken once
+   * (`takeGround`). */
+  private ground: ArrayBuffer | null = null;
   private discharge: Uint16Array | null = null;
   /** Where load came into a body of liquid in the last month: a sample (u32) and kg/s (f32) each (wasm/src/lib.rs
    * `plumes`). */
@@ -45,7 +51,7 @@ export class Live {
   /** The relief the world last built its samples from and its version, come since it was last taken (wasm/src/lib.rs
    * `relief`, `ground_version`). */
   private relief: Built | null = null;
-  stats: Stats = { cells: 0, pace: 0, monthMs: 0, busy: 0, memory: 0 };
+  stats: Stats = { cells: 0, pace: 0, monthMs: 0, busy: 0, frameMs: 0, framing: 0, memory: 0 };
   /** The version of the world's samples, as the last frame said (wasm/src/lib.rs `ground_version`). */
   version = 0;
   /** The starting kinds the world's plan places (wasm/src/edit.rs `kinds`). */
@@ -58,16 +64,18 @@ export class Live {
   /** The answers awaited of a flood's course (worker.ts `course`), by what was asked, in the order asked. */
   private courses: { began: ((b: boolean) => void)[]; frames: ((f: CourseFrame) => void)[]; ended: ((changed: boolean) => void)[] } = { began: [], frames: [], ended: [] };
   private url: string;
-  /** The frames taken that wait for their answer (`shown`), and the listener that answers them when the page is hidden. */
+  /** The frames taken that wait for their answer (`shown`), and the listener that answers them when the page is hidden and
+   * tells the worker to hold the world while it is (worker.ts `sight`: the world steps and posts frames only while the page
+   * is in sight, and plays on as the user asked once it is). */
   private unanswered = 0;
-  private onHide = () => { if (document.hidden) this.answer(); };
+  private onHide = () => { if (document.hidden) this.answer(); this.worker.postMessage({ cmd: 'sight', on: document.hidden }); };
 
   constructor(workerSource: string, wasm: ArrayBuffer, on: { ready: () => void; world: (w: World) => void; frame: (stats: Stats, changed: boolean, edited: boolean) => void; error: (text: string) => void; things: (data: Uint8Array | null) => void; brushed: (r: Brushed) => void; settled: (r: Settled) => void; undone: (done: boolean) => void; preview: (p: Preview) => void; relief: () => void; saved: (gz: Uint8Array<ArrayBuffer>, year: number) => void }) {
     this.url = URL.createObjectURL(new Blob([workerSource], { type: 'text/javascript' }));
     this.worker = new Worker(this.url);
     this.worker.onerror = e => on.error(e.message || 'The world\'s worker failed.');
     this.worker.onmessage = e => {
-      const m = e.data as { kind: string; meta: string; kinds: string; edited: boolean; frame: Uint8Array; table: Float32Array; discharge: Uint16Array | null; plumes: Uint8Array; flood: Uint8Array; takers: Uint8Array | null; relief: Uint8Array | null; reliefVersion: number; year: number; day: number; text: string; stats: Stats; things: Uint8Array | null; preview?: Preview; saved?: Uint8Array<ArrayBuffer>; runup?: Uint8Array; began?: boolean; changed?: boolean; course?: Uint8Array };
+      const m = e.data as { kind: string; meta: string; kinds: string; edited: boolean; frame: Uint8Array; table: ArrayBuffer; squares: Uint8Array | null; ground: Uint8Array | null; discharge: Uint16Array | null; plumes: Uint8Array; flood: Uint8Array; takers: Uint8Array | null; relief: Uint8Array | null; reliefVersion: number; year: number; day: number; text: string; stats: Stats; things: Uint8Array | null; preview?: Preview; saved?: Uint8Array<ArrayBuffer>; runup?: Uint8Array; began?: boolean; changed?: boolean; course?: Uint8Array };
       if (m.kind === 'ready') return on.ready();
       if (m.kind === 'error') return on.error(m.text);
       if (m.kind === 'probe') return this.answers.shift()?.(JSON.parse(m.text) as Probe);
@@ -97,7 +105,9 @@ export class Live {
         const meta = JSON.parse(m.meta) as Meta;
         meta.frames = [{ day: m.day, year: m.year }];
         this.world = makeWorld(meta, m.frame, 0);
-        this.table = m.table;
+        this.cells = new CellTable(new Uint32Array(m.squares!.buffer, m.squares!.byteOffset, m.squares!.byteLength / 4), meta.tiles!);
+        this.cells.apply(m.table);
+        this.ground = m.ground ? m.ground.buffer as ArrayBuffer : null;
         this.stats = m.stats;
         this.kinds = JSON.parse(m.kinds) as StartKind[];
         // The frame is answered even where the page fails to show it (the error goes to the page's error handler), so
@@ -110,12 +120,13 @@ export class Live {
       // the map is not drawn anew (`changed` false), unless an edit changed it.
       const date = this.world.meta.frames[0], same = date.day === m.day && date.year === m.year;
       this.world.data = m.frame;
-      this.table = m.table;
+      this.cells!.apply(m.table);
       this.world.meta.frames[0] = { day: m.day, year: m.year };
       this.stats = m.stats;
       try { timed('world frames', () => { on.things(m.things); on.frame(m.stats, !same || m.edited, m.edited); }); } finally { this.shown(); }
     };
     this.worker.postMessage({ cmd: 'init', wasm }, [wasm]);
+    if (document.hidden) this.worker.postMessage({ cmd: 'sight', on: true });
     document.addEventListener('visibilitychange', this.onHide);
   }
 
@@ -137,6 +148,8 @@ export class Live {
   private answer(): void {
     if (this.unanswered > 0) { this.worker.postMessage({ cmd: 'shown', frames: this.unanswered }); this.unanswered = 0; }
   }
+  /** The parts of the saved world's ground (null: the world is a new one's), once. */
+  takeGround(): ArrayBuffer | null { const g = this.ground; this.ground = null; return g; }
   /** The samples' discharge and load come since they were last taken, or null. */
   takeDischarge(): Uint16Array | null { const d = this.discharge; this.discharge = null; return d; }
   /** The relief the world built its samples from and its version, come since it was last taken, or null. */
@@ -145,11 +158,13 @@ export class Live {
    * large shape drawn from the seed if `drawn`, else one rise in the middle, its cells holding at most `variety` kinds
    * of cover, its weather soft if `soft` (the core's `soft_weather`), else strong. */
   newWorld(seed: number, size: number, band: [number, number], drawn: boolean, variety: number, soft: boolean): void { this.worker.postMessage({ cmd: 'new', seed, size, band, drawn, variety, soft }); }
-  /** The saved world `saved` (the gzip of a snapshot of `ew run`), which then steps on as a new world does. */
-  open(saved: ArrayBuffer): void { this.worker.postMessage({ cmd: 'open', saved }); }
+  /** The saved world `saved` (the gzip of a snapshot of `ew run`, handed over), which then steps on as a new world does. */
+  open(saved: ArrayBuffer): void { this.worker.postMessage({ cmd: 'open', saved }, [saved]); }
   play(on: boolean): void { this.worker.postMessage({ cmd: 'play', on }); }
   /** Months of the world per second of real time. */
   rate(monthsPerSecond: number): void { this.worker.postMessage({ cmd: 'rate', rate: monthsPerSecond }); }
+  /** Step the world `months` whole months now, with a frame after each (the picture tool plays exactly, web/look/page.mjs `step`). */
+  step(months: number): void { this.worker.postMessage({ cmd: 'step', months }); }
   /** Ask with every frame for the things of a window (x, y, w, h in squares) to draw one by one, or for none. */
   things(at: [number, number, number, number] | null): void { this.worker.postMessage({ cmd: 'things', at }); }
   /** Ask what lies under the place (x, y) in squares (`probe`), the core's answer to `answer`. */

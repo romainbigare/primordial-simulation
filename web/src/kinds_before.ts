@@ -49,12 +49,51 @@ function copyKindTo(src: Kinds, from: number, dst: Kinds, into: Float32Array, to
 }
 
 /** The kinds' tables of the frame before and the latest frame `now` as the GPU takes them (the same layout, kind for
- * kind, see above): `before` as the latest frame's table is laid out, and `latest`, the latest's with the kinds that
- * left kept in its spare places. Where there is no frame before, or it is of a map of another size, both are the latest's. */
-export function laidBefore(before: Kinds | null, now: Kinds): { before: Float32Array; latest: Float32Array } {
-  if (!before || before.w !== now.w || before.h !== now.h) return { before: now.table, latest: now.table };
-  const n = now.w * now.h, out = new Float32Array(now.table.length), latest = now.table.slice();
-  for (let i = 0; i < n; i++) {
+ * kind, see above), and both side by side in the rows of the GPU's texture (lib/mark.wgsl `kind`): each row of the
+ * latest's with the frame before's after it. `before` is the frame before's laid as the latest frame's; `latest`, the
+ * latest's with the kinds that left kept in its spare places. Where there is no frame before, or it is of a map of
+ * another size, both are the latest's. The arrays are kept and laid over again (`lay`), square by square. */
+export class Laid {
+  before = new Float32Array(0);
+  latest = new Float32Array(0);
+  /** Both side by side (`row` numbers a texture row each). */
+  sheet = new Float32Array(0);
+
+  /** Lay `now` against `before` in the squares `squares` (null: all), the others being laid as they were, and set the rows
+   * of `sheet` of the map rows they lie in. Returns the first and last map row set, or null where all are. */
+  lay(before: Kinds | null, now: Kinds, squares: Uint32Array | null): [number, number] | null {
+    const len = now.table.length, row = 4 * now.cols * now.w;
+    if (this.latest.length !== len) {
+      [this.before, this.latest, this.sheet] = [new Float32Array(len), new Float32Array(len), new Float32Array(2 * len)];
+      squares = null;
+    }
+    if (squares && squares.length === 0) return [0, -1];
+    const alone = !before || before.w !== now.w || before.h !== now.h, n = now.w * now.h;
+    if (squares === null && alone) { this.latest.set(now.table); this.before.set(now.table); }
+    else {
+      if (squares === null) this.before.fill(0);
+      for (let j = 0, m = squares ? squares.length : n; j < m; j++) this.square(alone ? null : before, now, squares ? squares[j] : j);
+    }
+    // The map rows set, and each of the texture's rows in them (a plane's row of a map row: `down` of them).
+    const rows = len / row, down = rows / now.h;
+    const [y0, y1] = squares === null ? [0, now.h - 1] : [Math.floor(squares[0] / now.w), Math.floor(squares[squares.length - 1] / now.w)];
+    for (let y = y0; y <= y1; y++) for (let p = 0; p < down; p++) {
+      const r = p * now.h + y;
+      this.sheet.set(this.latest.subarray(r * row, (r + 1) * row), 2 * r * row);
+      this.sheet.set(this.before.subarray(r * row, (r + 1) * row), (2 * r + 1) * row);
+    }
+    return squares === null ? null : [y0, y1];
+  }
+
+  /** Square `i`: its kinds of `now` taken over by the kinds of `before` that stand in their slots, the others coming in
+   * with no chance of marks, and kinds of `before` it no longer holds going out in its spare places. */
+  private square(before: Kinds | null, now: Kinds, i: number): void {
+    const own = (into: Float32Array, zero: boolean) => {
+      for (let p = 0; p < now.planes.count; p++) { const o = kindTexel(now, p, i); if (zero) into.fill(0, o, o + 4); else into.set(now.table.subarray(o, o + 4), o); }
+    };
+    own(this.latest, false);
+    if (!before) { own(this.before, false); return; }
+    own(this.before, true);
     const free: number[] = [], matched = new Set<number>();
     for (let t = 0; t < now.planes.kinds; t++) {
       if (!kindHeld(now, i, t)) { free.push(t); continue; }
@@ -63,25 +102,13 @@ export function laidBefore(before: Kinds | null, now: Kinds): { before: Float32A
       for (let q = 0; q < before.planes.kinds && u < 0; q++) if (kindHeld(before, i, q) && kindSlot(before, i, q) === slot) u = q;
       if (u >= 0) matched.add(u);
       // (A kind that was not there: its own numbers, with no chance of marks.)
-      if (u >= 0) copyKindTo(before, u, now, out, t, i, false); else copyKindTo(now, t, now, out, t, i, true);
+      if (u >= 0) copyKindTo(before, u, now, this.before, t, i, false); else copyKindTo(now, t, now, this.before, t, i, true);
     }
     for (let q = 0; q < before.planes.kinds && free.length; q++) {
       if (!kindHeld(before, i, q) || matched.has(q)) continue;
       const t = free.shift()!;
-      copyKindTo(before, q, now, out, t, i, false);
-      copyKindTo(before, q, now, latest, t, i, true);
+      copyKindTo(before, q, now, this.before, t, i, false);
+      copyKindTo(before, q, now, this.latest, t, i, true);
     }
   }
-  return { before: out, latest };
-}
-
-/** The two tables side by side in the rows the GPU's texture takes: each row of the latest's (`row` numbers) with the
- * frame before's after it (lib/mark.wgsl `kind`). */
-export function sideBySide(latest: Float32Array, before: Float32Array, row: number): Float32Array {
-  const out = new Float32Array(2 * latest.length);
-  for (let r = 0; r * row < latest.length; r++) {
-    out.set(latest.subarray(r * row, (r + 1) * row), 2 * r * row);
-    out.set(before.subarray(r * row, (r + 1) * row), (2 * r + 1) * row);
-  }
-  return out;
 }

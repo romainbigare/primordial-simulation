@@ -16,12 +16,12 @@ import { unhalf } from './canopy';
 /** The tiles of the ground as the core makes them (wasm/src/lib.rs `meta`): texels a side inside the gutter, texels of
  * the gutter along each edge, the depths from the coarsest to the finest, the most steps along each axis by which a
  * texel names its channel's sample, the length its place along its channel is kept modulo, m, numbers of a row of the
- * cells' table (of a square, of a kind, of its patches' places and of their dead walls), and the reflectance of the walls the cover builds. */
+ * cells' table (of a cell, of a kind, of its patches' places and of their dead walls), and the reflectance of the walls the cover builds. */
 export interface TileMeta { size: number; gutter: number; depths: [number, number]; step_most: number; along_wrap: number; row: number; kind_row: number; place_row: number; dead_row: number; walls: [number, number, number] }
 /** Whose ground the tiles are of: a new island's, made from its seed, size, band of latitudes (south, north) and
- * whether its large shape is drawn from the seed (wasm/src/ground.rs `ground`); or a saved world's, the gzip of its
- * snapshot (`ground_of_world`). */
-export type GroundOf = { seed: number; size: number; band: [number, number]; drawn: boolean } | { saved: ArrayBuffer };
+ * whether its large shape is drawn from the seed (wasm/src/ground.rs `ground`); or a saved world's, the parts its ground
+ * is made of (`ground_of_parts`, from the world's worker, `ground_parts`: the relief, terrain, map and laws, not the world). */
+export type GroundOf = { seed: number; size: number; band: [number, number]; drawn: boolean } | { parts: ArrayBuffer };
 /** The map the tiles are of: squares across and down, metres a square and the depth of a square. */
 export interface MapOf { w: number; h: number; cell_m: number; square_depth: number }
 
@@ -56,9 +56,13 @@ const MAKING = 2;
 const TILES_REST_MS = 120;
 /** Cores the page, the world's worker, a tiles' worker and the drawing keep busy. */
 const SPARE_CORES = 4;
+/** Memory, GB, under which a device (where the browser says how much it has) has no room for a second copy of the ground. */
+const TWO_WORKERS_GB = 4;
 /** The tiles' workers: two where the browser has cores to spare beside the world's worker and the page (it says how
- * many it has), else one. Each holds its own copy of the core and of the terrain's samples. */
-const WORKERS = (navigator.hardwareConcurrency ?? 1) > SPARE_CORES ? 2 : 1;
+ * many it has), memory for a second copy of the ground (where it says: `navigator.deviceMemory`, `TWO_WORKERS_GB`) and a
+ * pointer that is not a finger's (a screen touched with a finger is a phone's or a tablet's, as detail.ts reads it),
+ * else one. Each holds its own copy of the core and of the terrain's samples, which the wasm memory keeps at its peak. */
+const WORKERS = (navigator.hardwareConcurrency ?? 1) > SPARE_CORES && ((navigator as Navigator & { deviceMemory?: number }).deviceMemory ?? Infinity) >= TWO_WORKERS_GB && !matchMedia('(pointer: coarse)').matches ? 2 : 1;
 /** While the world plays, the ground's workers make the ground again at most this often, ms: a world at full speed
  * builds its samples every few seconds, each making of the ground takes a worker seconds and every kept tile is made
  * again after it, so a worker would do nothing else, on a core the world's own worker needs; ten years' load moves

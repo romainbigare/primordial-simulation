@@ -49,7 +49,8 @@ size 32, band 20,65, the six starting kinds, the takers in year 52) at 42.75, wi
 what grows where: `set` prints each scene's kinds, so you see what stands there.
 
 Each scene set and world in `scenes.json` says what it shows in its `about`. Two keys change how a world is opened:
-`step` plays it that many months in the page, then pauses it (`page.mjs` `step`: what the core counts only as it steps,
+`step` plays it that many months in the page, exactly (the worker steps whole months at once and posts a frame after
+each, `Live.step`, not by the clock, so two builds play the same months), then pauses it (`page.mjs` `step`: what the core counts only as it steps,
 a month's load and its plumes, and what the takers do in a month, how often they drink and how long they forage, is
 then drawn); a world with no `step` is played one month (a world just opened shows its takers all at rest), the card
 none; `between` and `flood` open their world at its date and play it themselves; `plumes` ([x, y, kg/s], x and y in squares) puts test plumes in place of

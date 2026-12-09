@@ -217,8 +217,18 @@ pub fn takers(w: &mut World, i: usize, row: usize, (members, store): (f64, f64))
     assert!(pcore::fauna::introduce(w, i, (genes, row as u32), (members, store)), "no room for takers in cell {i}");
 }
 
-/// The takers' month of cell `i` alone, its surroundings as they stand (`fauna::step` on a chunk of that cell).
+/// A copy of world `w` that the laws can read: a copy holds no cache of Flow (`Scratch::clone`), and `flow::ensure` finds
+/// them again from the amounts.
+pub fn copy(w: &World) -> World {
+    let mut v = w.clone();
+    pcore::flow::ensure(&mut v);
+    v
+}
+
+/// The takers' month of cell `i` alone, its surroundings as they stand (`fauna::step` on a chunk of that cell), Flow's
+/// working memory found again first where a copy of the world has none (`flow::ensure`).
 pub fn takers_month(w: &mut World, i: usize) {
+    pcore::flow::ensure(w);
     w.in_cell(i, pcore::fauna::step);
 }
 
