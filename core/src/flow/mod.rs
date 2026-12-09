@@ -158,18 +158,20 @@ pub fn creep(w: &mut World, dt: f64) {
     });
 }
 
-/// The pores of some ground nodes change (`change`, `soil::month`, which names them), their lifts and falls booked: the
-/// liquid they hold and let stand rises or falls with them, and its potential energy goes to or from its ground's heat
-/// (`potential::Lifts`); the state of those nodes is found anew from them (`land::cells_state`), or of every node where
-/// it was not built at the world's time now; where no pores changed, nothing is found again.
-pub fn new_pores(w: &mut World, change: impl FnOnce(&mut World) -> Vec<u32>) {
+/// The pores of the ground nodes `cells` change (`soil::month`, which names them; `change` sets them), their lifts and
+/// falls booked: the liquid they hold and let stand rises or falls with them, and its potential energy goes to or from
+/// its ground's heat (`potential::Lifts`, started before `change`); the state of those nodes is found anew from them
+/// (`land::cells_state`), or of every node where it was not built at the world's time now. Where no pores change, Flow
+/// is not opened.
+pub fn new_pores(w: &mut World, cells: &[u32], change: impl FnOnce(&mut World)) {
+    if cells.is_empty() {
+        ensure(w);
+        return;
+    }
     with(w, true, |w, s| {
-        let cells = change(w);
-        if cells.is_empty() {
-            return;
-        }
+        change(w);
         if s.built_at == Some(w.time) {
-            land::cells_state(w, s, &cells, true);
+            land::cells_state(w, s, cells, true);
         } else {
             ground_now(w, s, true);
         }
