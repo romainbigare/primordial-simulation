@@ -12,7 +12,7 @@ struct Pick { k: vec4f }
 const SHADOW_DARK = 0.5;
 // The fireball's heat cools by e^-(t / `BALL_COOL_S`), s; soot fills it over `SOOT_S` s; the fire on the ground lights
 // the cloud from below for e^-(t / `UNDER_LIT_S`), s.
-const BALL_COOL_S = 0.8; const SOOT_S = 1.6; const UNDER_LIT_S = 4.0;
+const CLOUD_JITTER_STREAM = 9175; const BALL_COOL_S = 0.8; const SOOT_S = 1.6; const UNDER_LIT_S = 4.0;
 
 @fragment fn fs(v: Varying) -> @location(0) vec4f {
   pix_origin = shower.frame.xy;
@@ -27,7 +27,7 @@ const BALL_COOL_S = 0.8; const SOOT_S = 1.6; const UNDER_LIT_S = 4.0;
   let b = blast_for(l.rc, l.clock, e, l.seed);
   let shade = blast_shadow(rel, b) * SHADOW_DARK * share;
   // The cloud: a fireball that cools, blackens with soot, and rises into a column under a billowing cap.
-  let jitter = fract(sin(dot(floor(pix_local / e), vec2f(12.9898, 78.233))) * 43758.5453);
+  let jitter = unit(vec2i(floor(pix_local / e)), CLOUD_JITTER_STREAM);
   let hot = exp(-l.clock / BALL_COOL_S);
   let soot = ease(0.15, SOOT_S, l.clock);
   let under = exp(-l.clock / UNDER_LIT_S) * ease(0.5, 1.5, l.clock);

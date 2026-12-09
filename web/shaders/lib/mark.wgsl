@@ -13,15 +13,11 @@ const PLANES_DOWN = 32;
 // of its height.
 const SIZES = 0.3; const LEAN = 0.08;
 
-// pcg3d (Jarzynski and Olano 2020): three random words from three.
-fn pcg3d(w: vec3u) -> vec3u {
-  var v = w * 1664525u + 1013904223u;
-  v.x += v.y * v.z; v.y += v.z * v.x; v.z += v.x * v.y;
-  v ^= v >> vec3u(16u);
-  v.x += v.y * v.z; v.y += v.z * v.x; v.z += v.x * v.y;
-  return v;
+// Three random numbers 0..1 of the cell c and the stream k (`lowbias3`: the stream is the lattice's third axis).
+fn rand3(c: vec2i, k: i32) -> vec3f {
+  let p = vec3i(c, k);
+  return vec3f(f32(lowbias3(p, 0)), f32(lowbias3(p, 1)), f32(lowbias3(p, 2))) * (1.0 / 4294967296.0);
 }
-fn rand3(c: vec2i, k: i32) -> vec3f { return vec3f(pcg3d(vec3u(vec2u(c), u32(k)))) * (1.0 / 4294967296.0); }
 // Plane `k` of the kinds' table at the square at column and row c, the nearest on the map (`PLANES_DOWN` planes a
 // column), between the frame before and the latest (the table holds the latest frame's columns, then the frame before's,
 // each kind laid against its own: web/src/kinds_before.ts): amounts blend (`kind_blend`).
@@ -302,7 +298,7 @@ fn pick_kind(l: i32, at: vec2f, cs: Corners, thick: f32, f: Foot, own: f32, id: 
           claim[g] = w[g] / max(1.0 - max(over - mine, 0.0), FREE_LEAST);
         }
         let slot = i32(slots[c] + 0.5);
-        let draws = vec3f(pcg3d(vec3u(vec2u(id), u32(RACE_STREAM + 4 * slot + s)))) * (1.0 / 4294967296.0);
+        let draws = rand3(id, RACE_STREAM + 4 * slot + s);
         var key = draws.x;
         if (any(chance < vec4f(0.0))) { key = stand_pick(stand_draw(at, STAND_M), own); } else { key = kind_key(at, slot, draws.x); }
         if (key >= dot(claim, vec4f(1.0))) { continue; }
