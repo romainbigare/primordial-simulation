@@ -22,7 +22,7 @@ use crate::contract;
 use crate::store::Moves;
 use crate::life::{book, Books, Cell, Chunk, Parts, AGE, LACK, MATTER, NO_ROOT, NP, PHASE, SPENT, WET_TISSUE};
 use crate::math::one_minus_exp;
-use crate::rng::{Purpose, Rng};
+use crate::rng::{Rng, Stream};
 use crate::units::{DAY, MAX_SUBSTANCES};
 use crate::World;
 
@@ -100,7 +100,7 @@ fn cell(w: &World, d: &mut Chunk, (p, gut): (&Parts, &Gut), i: usize) {
     for x in filled {
         // One stream of draws per slot and month, drawn in a fixed order: deaths of its adults, of its young, its
         // maturing, its births, the cells its young disperse to, the cells its members walk to, the mutation of its newborns.
-        let mut r = Rng::new(w.seed, w.month(), (i * FS + x) as u64, Purpose::Fauna);
+        let mut r = Rng::taker(w.seed, w.month(), Stream::Month, (i * FS + x) as u64);
         let (mut surplus, mut balance) = (Surplus { gained: [0.0; 2], matter: 0.0, holding: holding[x] }, 0.0);
         for (c, g) in [x, FS + x].into_iter().enumerate().filter(|&(_, g)| bodies[g].n > 0.0) {
             let burnt = bodies[g].heat(afoot[g], plan.work[g]) + plan.way[g] / (bodies[g].n * dt);

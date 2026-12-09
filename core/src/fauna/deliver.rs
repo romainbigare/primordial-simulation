@@ -9,7 +9,7 @@ use super::lodge::{room, take_slot};
 use super::{mm, sub, Fauna, FS, NF, NG, N_WHOLE};
 use crate::contract;
 use crate::life::{lot, Parts, SPENT};
-use crate::rng::{Purpose, Rng};
+use crate::rng::{Rng, Stream};
 use crate::World;
 
 /// The lots the maturing young of a slot over `N_WHOLE` leave in, each landing where the kernel draws (`life::lot`); under
@@ -17,8 +17,6 @@ use crate::World;
 const LOTS: usize = 8;
 /// A lot of walkers of a group over `N_WHOLE` is no fewer members than this: a lot of less stays (a rule of the model).
 const LOT_LEAST: f64 = 1.0;
-/// The bit that keeps the keys of the draws of landing apart from those of the slots' months (`Purpose::Fauna`).
-const LANDING: u64 = 1 << 62;
 /// The bits of a landing's key that number what one cell sent.
 const SENT_BITS: u32 = 20;
 
@@ -173,7 +171,7 @@ pub fn deliver(w: &mut World) {
             let to = b.to as usize;
             let kg: f64 = (0..NF).map(|q| b.mol[q] * mm[q]).sum();
             (sent[from][0], sent[to][1]) = (sent[from][0] + kg, sent[to][1] + kg);
-            let mut r = Rng::new(w.seed, w.month(), LANDING | (from as u64) << SENT_BITS | k as u64, Purpose::Fauna);
+            let mut r = Rng::taker(w.seed, w.month(), Stream::Landing, (from as u64) << SENT_BITS | k as u64);
             let landed = if contract::land(w, to) > 0.0 { arrive(w, to, &b, &mut r) } else { Err(b.n) };
             match landed {
                 Ok(slot) => w.counts.taker_flows.push(TakerFlow { from: from as u32, from_slot: b.slot, to: b.to, to_slot: slot as u32, members: b.n }),
