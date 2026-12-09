@@ -1023,6 +1023,7 @@ export class MapView {
       if (a >= 1) this.fade = null;
       this.compose(gpu, f && a < 1 ? [...f.from.filter(p => p.look === look), last] : [last], a);
       if (this.fade) this.fadeFrame = schedule.next(() => { paint(); gpu.submit(); });
+      else this.trimSides(gpu);
     };
     paint();
   }
@@ -1131,11 +1132,26 @@ export class MapView {
     return gpu.texture(label, w, h, MAP_TARGET, 1, Math.floor(Math.log2(Math.max(w, h))) + 1, true);
   }
 
+  /** Whether picture texture `t` is the last shown or what a fade comes in over (so it is read, not drawn into). */
+  private isShown(t: Texture | null): boolean {
+    return t !== null && (this.last?.t === t || !!this.fade?.from.some(p => p.t === t) || !!this.fadeFrom?.some(p => p.t === t));
+  }
+
+  /** Let go of the moving water's textures and the trees' depth of the pictures in turn that nothing shows, comes in over
+   * or draws into: the beat and the live layer read them of the pictures shown alone, so the card holds them for those
+   * (they are made anew when a picture is drawn into again). */
+  private trimSides(gpu: Gpu): void {
+    for (const t of [...this.pictures, ...this.sharps]) {
+      if (!t || this.isShown(t) || this.sharpening?.into === t) continue;
+      this.beat.forget(gpu, t);
+      this.live.forget(gpu, t);
+    }
+  }
+
   /** Of the textures `pool` taken in turns, one that neither the picture shown nor what it comes in over holds, made
    * `w` x `h`: drawing into it cuts no fade short. */
   private spare(gpu: HeldGpu, pool: (Texture | null)[], w: number, h: number): Texture {
-    const held = (t: Texture | null) => t !== null && (this.last?.t === t || this.fade?.from.some(p => p.t === t) || this.fadeFrom?.some(p => p.t === t));
-    const i = Math.max(0, pool.findIndex(t => !held(t)));
+    const i = Math.max(0, pool.findIndex(t => !this.isShown(t)));
     pool[i] = this.sized(gpu, pool[i], w, h);
     this.drawingInto(gpu, pool[i]!);
     return pool[i]!;
