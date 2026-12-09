@@ -1,0 +1,126 @@
+# Costs
+
+What the code costs to run, in one table, so a merge can write its cost (`docs/handover.md` 12.6). Each merge that
+moves a number here changes its row. The numbers below are a first measure of `main` on a machine shared with other
+builds (4 cores, load 11 to 17): each is the lowest of 2 or 3 runs and can be 30 % too high. Measure again on a quiet
+machine before you trust a difference of less than 30 %. The `fast` profile runs about 10 % slower than `release`.
+
+## The table
+
+The core, `ew run --seed 1 --band 20,65 --roster`, binary of the `fast` profile, 4 threads. Unit: µs of one
+cell and month. "Plants" has no takers; "takers" places them at the year shown. Cells are all the cells of the world
+(`N cells` in the last line of `ew`), land cells those with soil.
+
+| Size | Cells | Land | Run | Flow | Change | Cover | Tape | Whole |
+|---|---|---|---|---|---|---|---|---|
+| 32 | 757 | 456 | plants | 64 | 3 | 18 | 0.4 | 84 |
+| 32 | 757 | 456 | takers, year 4 | 88 | 5 | 111 | 0.5 | 204 |
+| 64 | 2896 | 1823 | plants | 148 | 8 | 52 | 0.6 | 208 |
+| 64 | 2896 | 1823 | takers, year 4 | 106 | 6 | 113 | 0.7 | 226 |
+| 128 | 10621 | 7756 | plants | 119 | 6 | 31 | 0.5 | 157 |
+| 128 | 10621 | 7756 | takers, year 3 | 127 | 6 | 103 | 0.7 | 237 |
+
+One thread (`RAYON_NUM_THREADS=1`), the cost of one core:
+
+| Size | Run | Flow | Change | Cover | Whole |
+|---|---|---|---|---|---|
+| 32 | plants | 100 | 6 | 49 | 155 |
+| 32 | takers | 74 | 5 | 143 | 222 |
+| 64 | plants | 111 | 7 | 47 | 165 |
+| 64 | takers | 122 | 7 | 197 | 327 |
+
+Notes on these two tables:
+
+- Flow, Change, Cover and Tape are the columns `ms_flow`, `ms_change`, `ms_cover`, `ms_tape` of `series.csv`, in ms a
+  year. Flow is the surroundings, the soil, the air, the liquid, the creep and the refresh (`schedule.rs` `Stage::Flow`).
+  Change is `change::step`. Cover is `contract::stands` and `life::month`: the cover, the takers, the flames, the seeds.
+  Tape is the recorder, the snapshots and the pictures.
+- The 64 and 128 rows of "plants" are noisy: Flow of 64 is higher with 4 threads than with 1 because the machine was
+  loaded. The 128 rows hold one year only (years after the year of the takers' start plus 1).
+- Takers at 32 and 64 are averaged over the years after the start year plus 1 (7 and 3 years), so the takers are still
+  young and growing.
+
+**The takers.** No column holds them: they run inside `life::month` (`core/src/life/mod.rs`) with the cover's step,
+in one task a chunk, and `Stage::Cover` is marked once after it. The cost of the takers is the difference of Cover
+between a run with and one without them:
+
+| Size | Takers, µs a cell and month | µs a land cell and month |
+|---|---|---|
+| 32 | 93 (4 threads), 94 (1 thread) | 155, 156 |
+| 64 | 61 (4 threads), 149 (1 thread) | 97, 237 |
+| 128 | 72 (4 threads) | 99 |
+
+The target of `review/roadmap.md` 5.4 is under 40 µs a land cell and month. **It is not met**: the takers cost 100 to
+240 µs, 2.5 to 6 times over, and the whole month costs 340 µs a land cell at size 32. The spread of the 64 rows is the
+noise of the machine. What is missing to say where the takers spend: a timer of its own for `fauna::sense` and
+`ways_to_liquid` (before the cover's task), for `fauna::step` (inside the task, so a sum of the tasks' times) and for
+`fauna::land`; and a name for each pass in the mark (`mark(world, stage)` gives only the stage, not `what`).
+
+| Memory | 32 | 64 | 128 |
+|---|---|---|---|
+| One world, loaded (MB) | 11 | 36 | 133 |
+| One world with Flow's state built (MB) | 79 | 225 | 828 |
+| A copy of it (`World::clone`, MB) | 29 | 102 | 411 |
+| Peak of `ew run` (MB) | 190 | 450 | 1500 |
+
+| The page, size 32, band 20,65 (a new world) | Value |
+|---|---|
+| `ew.wasm` (MB; gzip MB) | 3.6; 1.2 |
+| Wasm memory of the world (MB) | 91 to 118 |
+| A month in the worker's wasm (ms) | 240 to 410 (1 thread, loaded machine) |
+| `frame` with its table (ms; bytes) | 22 to 27; 52 KB and 3.2 MB |
+| `discharge` (ms; bytes) | 15 to 20; 1 MB (sent only when changed enough) |
+| `takers`, `plumes`, `flood` (bytes) | 55 KB, 9 KB, 12 bytes |
+| Bytes of one frame posted | 3.3 MB, 4.3 MB with the discharge; at most 4 a second |
+| Page's GPU memory (MB, view far, no detail) | 108 to 111: tiles 72, land 16, water 7, picture 4.5, cover 4 to 8, trees 3 |
+| Page's JS heap (MB) | 58 |
+| At size 64 | world 356 to 368 MB; a month 560 to 750 ms; `frame` 89 ms, 12.6 MB table; `discharge` 56 ms, 4.2 MB |
+
+The page numbers are made with software GL (llvmpipe), which gives no GPU time a frame (`gpu` reads `-`), and with the
+programs still being made, so the time of a month in the page itself was 1.2 to 1.8 s. The GPU memory of the detail
+(photographs) adds up to 50 MB on a phone (`web/src/detail.ts`) once the view comes close.
+
+## GitHub Pages and threads
+
+GitHub Pages sends no custom headers (its documentation offers no setting for them), so a page there cannot send
+`Cross-Origin-Opener-Policy` and `Cross-Origin-Embedder-Policy`, and cannot use `SharedArrayBuffer` or wasm threads
+without a service worker that adds the headers (as `coi-serviceworker` does) or another host. The page needs none
+today: the core in wasm has no threads (`docs/handover.md` 7.4), the world runs in one worker. (`docs/workflow.md` 7
+names the owner's live page as an artifact; its headers are not checked.)
+
+## How to make each number again
+
+Build once: `cargo build --profile fast -p cli`. Run each world 3 times, take the lowest, on a machine with a low load
+(`uptime`). Takers' years: size 32 and 64 `--fauna-year 4 --years 12` and `8`, size 128 `--fauna-year 3 --years 5`.
+
+    ew=target/fast/ew
+    $ew run --seed 1 --size 32 --band 20,65 --roster --fauna-year 4 --years 12 --out /tmp/c32f
+    $ew run --seed 1 --size 32 --band 20,65 --roster --years 12 --out /tmp/c32p
+    RAYON_NUM_THREADS=1 $ew run ...        # the same worlds on one core
+
+Cells and land cells come from the output (`N cells, hash` in the last line, `soil on N land cells`). Then, for a
+`series.csv`, the years after year `y` (the takers' year plus 1), the cost in µs a cell and month:
+
+    awk -F, -v y=5 -v cells=757 'NR==1{for(i=1;i<=NF;i++)h[$i]=i;next} $1>y{n++;f+=$h["ms_flow"];c+=$h["ms_change"];v+=$h["ms_cover"];t+=$h["ms_tape"]} END{printf "flow %.1f change %.1f cover %.1f tape %.1f\n",f/n*1e3/12/cells,c/n*1e3/12/cells,v/n*1e3/12/cells,t/n*1e3/12/cells}' /tmp/c32f/series.csv
+
+The cost of the takers: Cover of the first run minus Cover of the second, times cells over land cells.
+
+**Memory of the core.** The peak of a run is the largest resident size of `ew` (Python: `resource.getrusage(
+resource.RUSAGE_CHILDREN).ru_maxrss` after the run, in kB). One world and a copy: a small program that reads the
+snapshot at the end of a run, with `tape::load_snapshot(path)`, then `pcore::flow::state(&mut w, true)`, then
+`w.clone()`, and reads `VmRSS` of `/proc/self/status` after each. It is not kept in the repository.
+
+**The page's frame.** Build `cd web && npm run wasm && npm run build`. Instantiate `web/dist/ew.wasm` in Node as
+`web/src/worker.ts` does: `new_world(1, size, 20, 65, 1, 8, 0)`, `step_month()` for 156 months, then time `frame()`,
+`table()`, `discharge()`, `plumes()`, `flood()` and `takers()`, each followed by `out_len()` for its bytes. `frame` makes
+the table, so `table` shows no time.
+
+**The page's memory.** Serve `web/dist`, open `index.html?seed=1&size=32&band=20,65` in a browser, press the `cost`
+button of the World panel and read the line (`gpu MB`, `wasm MB`, `world`, `page /s`). The Debug button's log has the
+same numbers each second in its `perf` lines (`world_mb`, `js_heap_mb`, `gpu_ms_per_frame`, `page_world_frames_ms`;
+`web/src/debug-report.ts`). A GPU time a frame needs a real card; software GL has none.
+
+**The cost of a pixel** (a count, the same on every machine): `cd web && npm run look -- cost OUT --scenes close` (see
+`web/look/README.md`, "The cost of a pixel"). It stops today with "web/look/cost.mjs no longer fits members.wgsl": the
+counted build's text edit of the vertex program `vs` of `members.wgsl` no longer matches, so no pixel count is in the
+table yet.

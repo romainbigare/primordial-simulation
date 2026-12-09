@@ -1,12 +1,12 @@
 // The trails in view, for the ground's draw (shaders/lib/trail.wgsl): each square in view has its trails built (walk-trails.ts) from the
 // groups of the timetable now, in slices of a few ms a draw, and handed to the GPU as the segments of those in view (`uniforms`, in
-// the uniforms of `Fire`). A square's trails are built again when the takers' frame changes, and fade from the old to the new over
+// the uniforms of `Fire`). A square's trails are built again when what they are made of changes (walk-trails.ts `trailInputs`: its kinds, and its members to a fifth), not at every frame of the takers, and fade from the old to the new over
 // the way the frames fade (between.ts `share`). The slow layer: the trails are as old as the month the takers are, not the real clock's.
-import { TRAIL_SHOWS, type Trail, type TrailBuild } from './walk-trails';
-import { TRAIL_SEGS } from './fire';
+import { TRAIL_SHOWS, trailInputs, type Trail, type TrailBuild } from './walk/walk-trails';
+import { TRAIL_SEGS } from './shader-consts';
 import { between } from './between';
-import { beatenShare, bodyWidthM } from './walk-nav-law';
-import type { Timetable } from './walk-timetable';
+import { beatenShare, bodyWidthM } from './walk/walk-nav-law';
+import type { Timetable } from './walk/walk-timetable';
 
 /** The vec4s a segment takes in the uniforms (its ends; its half width, cover trodden, stream and metres along). */
 const TRAIL_SEG_VEC4S = 2;
@@ -23,13 +23,21 @@ const TRAIL_SHOWS_PX = 0.1;
 /** The squares about the view whose trails are built: the view grown by this many m. */
 const TRAIL_VIEW_MARGIN_M = 200;
 
-/** One square's trails as the page holds them: the set drawn now, and the set it took the place of. */
-interface Held { trails: Trail[]; old: Trail[]; stamp: number; animal: number }
+/** The squares whose trails the book keeps: the ones most lately in view stay, the rest are built again when they come back. */
+const SQUARES_KEPT = 48;
+
+/** One square's trails as the page holds them: the set drawn now, and the set it took the place of; what they were built from
+ * (`trailInputs`), the tick of the book they were last in view (`TrailBook.tick`) and the animal that wears them most. */
+interface Held { trails: Trail[]; old: Trail[]; inputs: string; used: number; animal: number }
 
 export class TrailBook {
   private table: Timetable | null = null;
   private held = new Map<number, Held>();
-  private build: { k: number; b: TrailBuild; table: Timetable } | null = null;
+  private build: { k: number; b: TrailBuild; table: Timetable; inputs: string } | null = null;
+  /** The count of the book's builds begun and squares seen in view: how lately a square was in view (`Held.used`). */
+  private tick = 0;
+  /** What each table's squares' trails are built from (`inputsOf`). */
+  private inputs = new WeakMap<Timetable, Map<number, string>>();
   /** The ground's view (m from the map's corner: west, north, east, south) and the metres a pixel of it takes, as last drawn. */
   private view: [number, number, number, number] | null = null;
   private seen = Infinity;
@@ -43,7 +51,8 @@ export class TrailBook {
   use(table: Timetable | null): void {
     if (table === this.table) return;
     this.table = table;
-    if (this.build && this.build.table !== table) this.build = null;
+    // (A build under way goes on where the new table has the same slots in its square: its trails would be the same.)
+    if (this.build && table && this.inputsOf(table, this.build.k) !== this.build.inputs) this.build = null;
   }
 
   /** Draw the trails in view on `ctx` (css px) over a map whose square of `cellM` m takes `s` css px with its corner at (`ox`, `oy`): each square's
@@ -119,15 +128,17 @@ export class TrailBook {
   private work(view: [number, number, number, number], seen: number): boolean {
     const table = this.table;
     if (!table) return false;
+    this.tick++;
+    const next = this.nextSquare(table, view, seen);
     if (!this.build) {
-      const next = this.nextSquare(table, view, seen);
       if (next < 0) return false;
-      this.build = { k: next, b: table.trailBuild(next % table.w, Math.floor(next / table.w)), table };
+      this.build = { k: next, b: table.trailBuild(next % table.w, Math.floor(next / table.w)), table, inputs: this.inputsOf(table, next) };
     }
     if (!this.build.b.step(TRAIL_WORK_MS)) { if (!this.build.b.stalled) this.more(); return !this.build.b.stalled; }
-    const { k, b } = this.build, kept = this.held.get(k), held = { trails: b.result!.trails, old: kept ? kept.trails : [], stamp: this.stampOf(table), animal: b.result!.animal };
+    const { k, b, inputs } = this.build, kept = this.held.get(k), held = { trails: b.result!.trails, old: kept ? kept.trails : [], inputs, used: this.tick, animal: b.result!.animal };
     this.held.set(k, held);
     this.build = null;
+    this.forget();
     if (this.view && [held.trails, held.old].some(trails => this.showsIn(trails, this.view!, this.seen))) { this.version++; this.changed(); } else this.more();
     return true;
   }
@@ -139,17 +150,19 @@ export class TrailBook {
     return found.length > 0;
   }
 
-  /** The nearest to the middle of the view of the squares it covers (grown by `TRAIL_VIEW_MARGIN_M`) whose trails are not of `table`, and
-   * could show at `seen` m a pixel (the widest of its bodies' trails at its widest), or -1. */
+  /** The nearest to the middle of the view of the squares it covers (grown by `TRAIL_VIEW_MARGIN_M`) whose trails are not built from `table`'s
+   * slots of the square, and could show at `seen` m a pixel (the widest of its bodies' trails at its widest), or -1. */
   private nextSquare(table: Timetable, view: [number, number, number, number], seen: number): number {
-    const side = table.cellM, stamp = this.stampOf(table), cx = (view[0] + view[2]) / 2, cy = (view[1] + view[3]) / 2;
+    const side = table.cellM, cx = (view[0] + view[2]) / 2, cy = (view[1] + view[3]) / 2;
     let best = -1, near = Infinity;
     const x0 = Math.max(Math.floor((view[0] - TRAIL_VIEW_MARGIN_M) / side), 0), x1 = Math.floor((view[2] + TRAIL_VIEW_MARGIN_M) / side);
     const y0 = Math.max(Math.floor((view[1] - TRAIL_VIEW_MARGIN_M) / side), 0), y1 = Math.floor((view[3] + TRAIL_VIEW_MARGIN_M) / side);
     for (let sy = y0; sy <= y1; sy++) for (let sx = x0; sx <= x1; sx++) {
       const k = sy * table.w + sx;
       const slots = table.table.bySquare.get(k);
-      if (sx >= table.w || !slots || this.held.get(k)?.stamp === stamp) continue;
+      const kept = this.held.get(k);
+      if (kept) kept.used = this.tick;
+      if (sx >= table.w || !slots || kept?.inputs === this.inputsOf(table, k)) continue;
       if (halfWidthM(bodyWidthM({ lengthM: Math.max(...slots.map(q => q.adultM)) }), Infinity) < TRAIL_SHOWS_PX * seen) continue;
       const d = Math.hypot((sx + 0.5) * side - cx, (sy + 0.5) * side - cy);
       if (d < near) { near = d; best = k; }
@@ -157,20 +170,23 @@ export class TrailBook {
     return best;
   }
 
-  /** A number for the timetable the trails are built from (its own, counted when it is made). */
-  private stampOf(table: Timetable): number {
-    let s = this.stamps.get(table);
-    if (s === undefined) this.stamps.set(table, (s = ++this.stampCount));
-    return s;
+  /** What the trails of square `k` of `table` are built from (`trailInputs`), kept for the table. */
+  private inputsOf(table: Timetable, k: number): string {
+    let of = this.inputs.get(table);
+    if (!of) this.inputs.set(table, (of = new Map()));
+    let text = of.get(k);
+    if (text === undefined) of.set(k, (text = trailInputs(table.table.bySquare.get(k) ?? [])));
+    return text;
   }
 
-  private stamps = new WeakMap<Timetable, number>();
-  private stampCount = 0;
+  /** Let go of the squares held beyond `SQUARES_KEPT`, the ones longest out of view first. */
+  private forget(): void {
+    if (this.held.size <= SQUARES_KEPT) return;
+    const order = [...this.held.entries()].sort((a, b) => a[1].used - b[1].used);
+    for (const [k] of order.slice(0, this.held.size - SQUARES_KEPT)) this.held.delete(k);
+  }
 }
 
 /** The half width, m, a trail of bodies `widthM` m wide takes on the ground as it carries `passes` passes a year. */
 const halfWidthM = (widthM: number, passes: number): number =>
   (widthM / 2) * Math.min(1 + TRAIL_WIDTH_PER_DOUBLING * Math.log2(Math.max(passes / TRAIL_SHOWS, 1)), TRAIL_WIDTH_MOST);
-
-/** The one book of the page's trails. */
-export const trailBook = new TrailBook();

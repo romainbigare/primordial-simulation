@@ -6,24 +6,16 @@
 
 use super::super::parts::{LAND, TOP};
 use super::super::Scratch;
-use super::daily::Ground;
+use super::ground::Ground;
 use super::rain::Wet;
-use super::radiation::{on_slope, sun_by_latitude, Air, Surface, DOWN};
+use super::sun::{on_slope, sun_by_latitude};
 use super::step::Active;
-use super::outs::{carried, column, hold, put};
-use super::soak::{cols, Soak, SOAK};
-use super::surf::{end_reflectance, parts_respond, Patch, Surf, Vapour};
-use super::{at_height, lerp};
+use super::outs::put;
+use super::soak::{cols, Soak};
+use super::solve::{exchange, Work};
+use super::surf::{parts_respond, Patch, Surf};
+use super::lerp;
 use crate::{World, AIR};
-
-/// A ground node's surface balance is solved again about the temperature it gives, up to this many times, until that
-/// moves by less than `SURFACE_STILL_K`, K.
-const SURFACE_ROUNDS: usize = 8;
-const SURFACE_STILL_K: f64 = 1e-3;
-/// The reflectance a ground node's balance takes is guessed again up to this many times, until it moves by less than
-/// `REFLECT_STILL` from the one its end state gives.
-const REFLECT_ROUNDS: usize = 8;
-const REFLECT_STILL: f64 = 1e-3;
 
 /// The outputs of a cell's exchange that change with its air: what its air node gains over the step, J (sensible heat,
 /// the heat radiation the air absorbs less what it sends down, and the heat of the gas that goes up less its lift,
@@ -58,7 +50,7 @@ pub(super) struct Ctx<'a> {
     pub(super) dt: f64,
     pub(super) decl: &'a [f64],
     /// What the air of each node does to sunlight (`Light`)
-    pub(super) light: &'a [super::radiation::Light],
+    pub(super) light: &'a [super::sun::Light],
 }
 
 /// Each cell's response to the air it sees: per cell the fixed outputs, then, of a cell alone, each changing output's
@@ -259,160 +251,7 @@ pub(super) fn rise(cx: &Ctx, i: usize) -> f64 {
     if cx.s.basin.is[i] || cx.s.top_alone(i).is_some() { 0.0 } else { cx.w.rise_south[i] }
 }
 
-/// The buffers of one task's exchanges (`exchange`), kept from cell to cell: its active gases as their evaporation reads
-/// them (`Vapour`), what each evaporates (`Vapour::evaporate`), its parts (`put`), what each mol of each gas carries
-/// (`carried`), its changing outputs as a soft cover's end reflectance reads them (`end_reflectance`), the heat it
-/// may lose (`hold`), and its buckets the step's rain wets as it falls (`soak::cols`, per active gas).
-#[derive(Default)]
-pub(super) struct Work {
-    gas: Vec<Vapour>,
-    ev: Vec<[f64; 3]>,
-    pub(super) p: Vec<f64>,
-    pub(super) carry: Vec<[f64; 2]>,
-    out: Vec<f64>,
-    loss: Vec<f64>,
-    pub(super) soak: Vec<f64>,
-}
-
 /// The numbers of a cell's changing outputs in its row: per output its value and its slopes (`put`).
 fn changing(nx: usize) -> usize {
     (UP + nx) * (2 + nx)
 }
-
-/// The exchange of the ground `g` over the step under the air it sees, `air` (its temperature, K, then each active gas,
-/// mol): into `work`, its parts (`put`) and what each mol of each gas carries (`carried`); returned, its fixed outputs.
-/// Sunlight through the air of its node, clear and under its cloud, down and back up over what the surface and its
-/// cover reflect (`Light::shares`), what the cover intercepts less the share its light reaction stores (set aside for it,
-/// laws.md 1.4); the surface balance with what evaporates, by Newton's steps about its end
-/// temperature, under the reflectance its surface has at the step's start; where a soft cover lies, under the
-/// reflectance it ends the step with, as backward Euler takes it (`end_reflectance`): from the start's, each guess
-/// followed to the end it gives, and halved between two once a guess and its end cross, until they agree, so a cover
-/// that melts away darkens the ground in its step. The slopes come from the last balance on the branch it ended on
-/// (`Air::moves`), held to what the cell holds (`hold`).
-pub(super) fn exchange(cx: &Ctx, g: &Surf, air: &[f64], work: &mut Work) -> [f64; FIXED] {
-    let (w, s, dt, act) = (cx.w, cx.s, cx.dt, cx.act);
-    let (na, area) = (w.mesh.level(AIR).n(), g.area);
-    let (adt, tl, top) = (area * dt, at_height(air[0], g.gam, g.head, g.zair), g.sun);
-    // What its cover's law finds its leaves catch over it (`cover::over`, under the liquid standing on it
-    // `cover::dimmed`), and its capture area per m², over which that light is shared.
-    let (a, cover) = (g.canopy, g.catch);
-    let caught = cover * g.absorb;
-    // Under the reflectance `alb` of its ground, with the share its cover and ground reflect and its air's shares of
-    // the light at the top, clear and under its cloud (`Light::shares`): [the sunlight that reaches it, in all its
-    // passes (per unit of capture area the cover intercepts cover / a of it, all of it where it is thin); what it
-    // absorbs; what is set aside for its cover], W/m², and the share of the light at the top its air absorbs.
-    // What it reads of its air, as the air's temperature and vapour: shared between the centres of the nodes it sees
-    // (`lerp`), so nothing it reads steps at a node's border; what it gives and takes is booked with its node.
-    let seen = |f: &dyn Fn(usize) -> f64| s.near[g.cell].iter().zip(&s.wt[g.cell]).filter(|e| *e.1 > 0.0).map(|(&q, &x)| x * f(q as usize)).sum::<f64>();
-    let lit = |alb: f64| {
-        let shares = |q: usize| cx.light[q].shares((1.0 - cover) * alb + cover * (1.0 - g.absorb));
-        let [ground, in_air] = [0, 1].map(|c| seen(&|q| shares(q)[c]));
-        let sun = top * ground;
-        let kept = sun * caught * g.keep;
-        [sun, sun * ((1.0 - cover) * (1.0 - alb) + caught) - kept, kept, in_air]
-    };
-    // The heat radiation its air absorbs of what it sends, at the shares of its temperature at the step's start; what
-    // each node it sees sends down, found once.
-    let (shares, mut glow) = (w.chem.heat_shares(g.tg), [[0.0; 2]; super::SEES]);
-    for ((&q, _), o) in s.near[g.cell].iter().zip(&s.wt[g.cell]).zip(&mut glow).filter(|e| *e.0 .1 > 0.0) {
-        *o = s.heat[q as usize].glow(&w.chem, tl, DOWN);
-    }
-    let of = |c: usize| s.near[g.cell].iter().zip(&s.wt[g.cell]).zip(&glow).filter(|e| *e.0 .1 > 0.0).map(|((_, &x), o)| x * o[c]).sum::<f64>();
-    let rad = Air { tl, f: seen(&|q| s.heat[q].absorbs(&shares)), down: of(0), slope: of(1) };
-    // The share of the air it sees that lies over it (`over_cell`).
-    let over = area / g.seen_area;
-    let Work { gas, ev, p, carry, out, loss, soak } = work;
-    gas.clear();
-    gas.extend(act.iter().enumerate().map(|(y, &ac)| Vapour::of(cx, g, ac, air[1 + y], super::per_mol(over, tl, area, seen(&|q| s.hk[ac.gi * na + q])))));
-    let gas = &*gas;
-    // The balance with what evaporates linearised about `t0`.
-    let balance = |t0: f64, sw: f64| {
-        let (mut gain, mut slope) = (0.0, 0.0);
-        for g in gas.iter().filter(|g| g.up) {
-            let [m, dm_dt, _] = g.evaporate(s, t0, dt);
-            (gain, slope) = (gain - g.lat(m) / adt, slope - g.lat(dm_dt) / adt);
-        }
-        let surface = Surface { sw, air: &rad, t0, gain, slope: slope.min(0.0) };
-        surface.balance(g, dt, w.cfg.sensible)
-    };
-    // Newton's steps, kept between the temperatures the end has been shown to lie between: the net heat a node gets
-    // falls as its end temperature rises, so a step down from `from` says the end lies below it. It may move with the
-    // end temperature where a gas may evaporate (none may at the start and much at the end).
-    let moves = gas.iter().any(|g| g.up);
-    let solve = |sw: f64| {
-        let (mut bal, mut from, (mut lo, mut hi)) = (balance(g.tg, sw), g.tg, (f64::MIN, f64::MAX));
-        for _ in 1..SURFACE_ROUNDS {
-            if !moves || (bal.ts - from).abs() < SURFACE_STILL_K {
-                break;
-            }
-            (lo, hi) = if bal.ts < from { (lo, from) } else { (from, hi) };
-            from = if bal.ts > lo && bal.ts < hi { bal.ts } else { 0.5 * (lo + hi) };
-            bal = balance(from, sw);
-        }
-        bal
-    };
-    let (nx, stride) = (act.len(), 2 + act.len());
-    // The parts (`TO_AIR`) where it absorbs the sunlight `sw`, what evaporates at the end temperature, with their
-    // slopes: the air's temperature moves the air touching the cell and each gas's partial pressure, a gas's amount
-    // its own.
-    let parts = |sw: f64, p: &mut Vec<f64>, ev: &mut Vec<[f64; 3]>| {
-        let bal = solve(sw);
-        ev.clear();
-        ev.extend(gas.iter().map(|g| g.evaporate(s, bal.ts, dt)));
-        p.clear();
-        p.resize((GAS + nx) * stride, 0.0);
-        (p[TO_AIR * stride], p[TO_SPACE * stride]) = (bal.to_air, bal.to_space);
-        ev.iter().enumerate().for_each(|(y, e)| p[(GAS + y) * stride] = e[0]);
-        for v in 0..1 + nx {
-            // How the air's change `v` moves each gas's partial pressure, Pa per K or per mol.
-            let dpa = |y: usize| if v == 0 { gas[y].pa / tl } else if v == 1 + y { gas[y].per } else { 0.0 };
-            let dgain = -gas.iter().zip(ev.iter()).enumerate().map(|(y, (g, e))| g.lat(e[2] * dpa(y))).sum::<f64>() / adt;
-            let [dts, d_air, d_space] = rad.moves(g, dt, w.cfg.sensible, &bal, (if v == 0 { 1.0 } else { 0.0 }, dgain));
-            (p[TO_AIR * stride + 1 + v], p[TO_SPACE * stride + 1 + v]) = (d_air, d_space);
-            ev.iter().enumerate().for_each(|(y, e)| p[(GAS + y) * stride + 1 + v] = e[1] * dts + e[2] * dpa(y));
-        }
-        bal
-    };
-    carry.clear();
-    carry.extend(act.iter().map(|ac| carried(cx, g, ac.k)));
-    let (mut alb, mut lo, mut hi) = (g.alb, f64::NAN, f64::NAN);
-    let mut light = lit(alb);
-    let mut bal = parts(light[1], p, ev);
-    if g.cover[2] > 0.0 {
-        out.resize(Response::width(nx) - FIXED, 0.0);
-        put(p, carry, out);
-    }
-    for _ in 1..if g.cover[2] > 0.0 { REFLECT_ROUNDS } else { 1 } {
-        let end = end_reflectance(cx, g, (adt * light[1], out));
-        if (end - alb).abs() < REFLECT_STILL {
-            break;
-        }
-        (lo, hi) = if end > alb { (alb, hi) } else { (lo, alb) };
-        alb = if lo.is_nan() || hi.is_nan() { end } else { 0.5 * (lo + hi) };
-        light = lit(alb);
-        bal = parts(light[1], p, ev);
-        put(p, carry, out);
-    }
-    let [sun, sw, kept, in_air] = light;
-    hold(cx, g, (air, adt * sw), carry, (p, loss));
-    // Each bucket of its own ground the step's rain wets as it falls (`Vapour::soak`), and per mol the rain adds to what it evaporates its
-    // outputs: its latent heat moves the surface's balance (`Air::moves`) and so what the others evaporate.
-    soak.clear();
-    soak.resize(nx * cols(nx), 0.0);
-    // The liquid's top of a cell of parts is a body's surface, not the cell's own ground.
-    let ground = g.part != Some(super::super::parts::TOP);
-    for (y, block) in soak.chunks_exact_mut(cols(nx)).enumerate().filter(|e| ground && act[e.0].cond) {
-        let Some([share, held, e]) = gas[y].soak(s, bal.ts, dt) else { continue };
-        let [dts, d_air, d_space] = rad.moves(g, dt, w.cfg.sensible, &bal, (0.0, -gas[y].lat(1.0) / adt));
-        block[..SOAK].copy_from_slice(&[g.share, share, held, gas[y].wet(), e]);
-        let part = |r: usize| match r {
-            TO_AIR => d_air,
-            TO_SPACE => d_space,
-            _ => ev[r - GAS][1] * dts + if r - GAS == y { 1.0 } else { 0.0 },
-        };
-        column(part, carry, |o, v| block[SOAK + o] = v);
-    }
-    let per_area = if cover > 0.0 { cover / a } else { 1.0 };
-    [adt * sw, sun * per_area * dt, kept * adt, adt * top * in_air]
-}
-

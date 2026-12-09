@@ -9,6 +9,52 @@ use super::samples::Samples;
 use super::square::Square;
 use super::terrain::SAMPLE_DEPTH;
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
+use std::collections::BTreeMap;
+use std::ops::Index;
+
+/// `len` numbers of which most are none, kept by the places that hold some (a relief's samples that something laid on or
+/// shaped are few): read as a list of `len` numbers (`get`, `Index`, `iter`), in the order of the places.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Layer {
+    len: usize,
+    some: BTreeMap<u32, f64>,
+}
+
+impl Layer {
+    /// How many numbers it holds.
+    pub fn size(&self) -> usize {
+        self.len
+    }
+    /// It holds `n` numbers: the new ones none, those past `n` gone.
+    pub fn resize(&mut self, n: usize) {
+        self.some.retain(|&k, _| (k as usize) < n);
+        self.len = n;
+    }
+    /// Number `k`, none past its length.
+    pub fn get(&self, k: usize) -> Option<&f64> {
+        (k < self.len).then(|| self.some.get(&(k as u32)).unwrap_or(&0.0))
+    }
+    /// Number `k` is `v` (none is kept as no place).
+    pub fn set(&mut self, k: usize, v: f64) {
+        assert!(k < self.len, "number {k} of {}", self.len);
+        if v == 0.0 { self.some.remove(&(k as u32)); } else { self.some.insert(k as u32, v); }
+    }
+    /// Every number, in order.
+    pub fn iter(&self) -> impl Iterator<Item = &f64> {
+        (0..self.len).map(|k| self.some.get(&(k as u32)).unwrap_or(&0.0))
+    }
+    /// The places that hold some, with what they hold, in order.
+    pub fn some(&self) -> impl Iterator<Item = (usize, f64)> + '_ {
+        self.some.iter().map(|(&k, &v)| (k as usize, v))
+    }
+}
+
+impl Index<usize> for Layer {
+    type Output = f64;
+    fn index(&self, k: usize) -> &f64 {
+        self.get(k).expect("a number of the layer")
+    }
+}
 
 /// The relief of the samples (the module's doc): of each sample what the load laid on it, m, now and when the samples
 /// were last built from it (`built`; none at all before the first lay or build), and what edits shaped of it, m
@@ -22,9 +68,9 @@ use serde::{Deserialize, Deserializer, Serialize, Serializer};
 /// shaped since was worn as the edits settle (`worn`, `World::wear_edits`; not saved, as `due`).
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Relief {
-    pub laid: Vec<f64>,
-    pub built: Vec<f64>,
-    pub shaped: Vec<f64>,
+    pub laid: Layer,
+    pub built: Layer,
+    pub shaped: Layer,
     pub offset: Vec<f64>,
     pub builds: u32,
     pub version: u32,
@@ -36,27 +82,27 @@ pub struct Relief {
 impl Relief {
     /// `m` m laid on sample `k` of `n` samples.
     pub fn lay(&mut self, k: usize, m: f64, n: usize) {
-        if self.laid.len() != n {
-            self.laid.resize(n, 0.0);
+        if self.laid.size() != n {
+            self.laid.resize(n);
         }
-        self.laid[k] += m;
+        self.laid.set(k, self.laid[k] + m);
     }
     /// `m` m laid on sample `k` of `n` samples by a flow an edit made (a surge's sheet of what it scoured, `World::scour`):
     /// as the load lays it (`lay`), loose ground that settled, but in the samples at their next build at once (`built`,
     /// as a build takes it; `flow::build::reshape` after the edits), so no build finds it piled at a mouth (`since`).
     pub fn lay_built(&mut self, k: usize, m: f64, n: usize) {
         self.lay(k, m, n);
-        if self.built.len() != n {
-            self.built.resize(n, 0.0);
+        if self.built.size() != n {
+            self.built.resize(n);
         }
-        self.built[k] += m;
+        self.built.set(k, self.built[k] + m);
         self.due = true;
     }
     /// At most `m` m taken from sample `k`'s relief, never under none: what was taken, m.
     pub fn take(&mut self, k: usize, m: f64) -> f64 {
-        let Some(at) = self.laid.get_mut(k) else { return 0.0 };
-        let taken = m.min(*at).max(0.0);
-        *at -= taken;
+        let Some(&at) = self.laid.get(k) else { return 0.0 };
+        let taken = m.min(at).max(0.0);
+        self.laid.set(k, at - taken);
         taken
     }
     /// What lies on sample `k`, m.
@@ -70,10 +116,10 @@ impl Relief {
     /// `m` m shaped of sample `k` of `n` samples by an edit (raised; lowered where under none): the samples are due to
     /// be built again, and what edits shaped since to be worn.
     pub fn shape(&mut self, k: usize, m: f64, n: usize) {
-        if self.shaped.len() != n {
-            self.shaped.resize(n, 0.0);
+        if self.shaped.size() != n {
+            self.shaped.resize(n);
         }
-        self.shaped[k] += m;
+        self.shaped.set(k, self.shaped[k] + m);
         (self.due, self.worn) = (true, false);
     }
     /// What edits shaped of sample `k`, m.
@@ -101,14 +147,15 @@ struct Sparse {
 }
 
 /// The length of `v` and its samples that hold some, in their order.
-fn sparse(v: &[f64]) -> (u32, Vec<(u32, f64)>) {
-    (v.len() as u32, v.iter().enumerate().filter(|p| *p.1 != 0.0).map(|(k, &m)| (k as u32, m)).collect())
+fn sparse(v: &Layer) -> (u32, Vec<(u32, f64)>) {
+    (v.size() as u32, v.some().map(|(k, m)| (k as u32, m)).collect())
 }
 
 /// `n` samples, those of `v` holding what it says and the rest none.
-fn dense((n, v): (u32, Vec<(u32, f64)>)) -> Vec<f64> {
-    let mut d = vec![0.0; n as usize];
-    v.iter().for_each(|&(k, m)| d[k as usize] = m);
+fn dense((n, v): (u32, Vec<(u32, f64)>)) -> Layer {
+    let mut d = Layer::default();
+    d.resize(n as usize);
+    v.iter().for_each(|&(k, m)| d.set(k as usize, m));
     d
 }
 
@@ -149,39 +196,26 @@ pub(super) fn heights(seed: &Samples, r: &Relief, l: &Lift) -> Vec<f64> {
 }
 
 /// How the cells' offsets of the relief `r` (`Relief::offset`) raise the samples of the seed's samples `seed` of `map`
-/// (its rows between latitudes `lat`; `Lift`): each sample by its cell's offset, the offsets spread smoothly between the
+/// (`Lift`): each sample by its cell's offset, the offsets spread smoothly between the
 /// cells (`SMOOTH_SHARE` of a square each way, `SMOOTH_PASSES` passes of a box filter, round a globe's rows), what the
 /// cells' means then lack spread the same way `SMOOTH_ROUNDS` times, and each cell's raised by the constant it still
-/// lacks, so that its samples' mean by area is its ground exactly. A cell finer than a sample shares it: the sample
-/// takes their offsets' mean by area.
-pub(super) fn lift(seed: &Samples, map: &Square, (south, north): (f64, f64), r: &Relief) -> Lift {
+/// lacks, so that its samples' mean by area is its ground exactly.
+pub(super) fn lift(seed: &Samples, map: &Square, r: &Relief) -> Lift {
     let n = seed.h.len();
-    // Of each sample, the offset it takes and the group it is held to the mean of (its cell; or itself, under cells
-    // finer than it).
-    let (mut target, mut weight, mut group) = (vec![0.0; n], vec![0.0; n], vec![u32::MAX; n]);
+    // Of each sample, the offset it takes and the group it is held to the mean of (its cell).
+    let (mut target, mut group) = (vec![0.0; n], vec![0u32; n]);
     for (i, l) in map.leaves().iter().enumerate() {
-        let area = map.place_of(l, south, north).0;
-        if l.depth <= SAMPLE_DEPTH {
-            for f in l.split(SAMPLE_DEPTH) {
-                let k = seed.index(&f);
-                (target[k], weight[k], group[k]) = (r.offset[i], 1.0, i as u32);
-            }
-        } else {
-            let k = seed.index(l);
-            (target[k], weight[k]) = (target[k] + r.offset[i] * area, weight[k] + area);
+        for f in l.split(SAMPLE_DEPTH) {
+            let k = seed.index(&f);
+            (target[k], group[k]) = (r.offset[i], i as u32);
         }
     }
-    let (cells, own) = (map.leaves().len() as u32, |k: usize| map.leaves().len() as u32 + k as u32);
-    for k in 0..n {
-        if group[k] == u32::MAX {
-            (target[k], group[k]) = (target[k] / weight[k].max(f64::MIN_POSITIVE), own(k));
-        }
-    }
+    let cells = map.leaves().len();
     let side = (1usize << (SAMPLE_DEPTH - map.square_depth())) as f64;
     let radius = (SMOOTH_SHARE * side).round() as usize;
     // What each group's mean by area of `f` lacks of its own offset, at each of its samples.
     let lacks = |f: &[f64]| {
-        let mut sums = vec![[0.0; 2]; (cells as usize) + n];
+        let mut sums = vec![[0.0; 2]; cells];
         (0..n).for_each(|k| {
             let g = group[k] as usize;
             sums[g] = [sums[g][0] + seed.area(k), sums[g][1] + seed.area(k) * (target[k] - f[k])];
@@ -251,7 +285,7 @@ fn upto(q: i64, len: usize, whole: f64, prefix: impl Fn(usize) -> f64) -> f64 {
 
 #[cfg(test)]
 mod tests {
-    use super::{blur, Relief};
+    use super::{blur, Layer, Relief};
 
     /// Round a wrapped grid's rows the box filter has no seam: a step at the seam is smoothed as one inside the rows.
     #[test]
@@ -267,7 +301,13 @@ mod tests {
     /// A relief saved and read again is the same, also where a list holds only none.
     #[test]
     fn a_relief_reads_back_the_same() {
-        let r = Relief { laid: vec![0.0; 4], built: vec![0.0, 1.5, 0.0], shaped: vec![-2.0, 0.0], offset: vec![0.25], builds: 2, version: 3, ponds: vec![7, 2], due: false, worn: false };
+        let layer = |v: &[f64]| {
+            let mut l = Layer::default();
+            l.resize(v.len());
+            v.iter().enumerate().for_each(|(k, &m)| l.set(k, m));
+            l
+        };
+        let r = Relief { laid: layer(&[0.0; 4]), built: layer(&[0.0, 1.5, 0.0]), shaped: layer(&[-2.0, 0.0]), offset: vec![0.25], builds: 2, version: 3, ponds: vec![7, 2], due: false, worn: false };
         let back: Relief = serde_json::from_str(&serde_json::to_string(&r).expect("saved")).expect("read");
         assert_eq!(back, r);
     }

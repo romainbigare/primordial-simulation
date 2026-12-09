@@ -1,13 +1,14 @@
 //! A flood's course on the live world, step by step (`pcore::edit::Course`, laws.md: the course of a flood): the page
 //! begins a surge's or a deluge's course (`course_begin`), joins more of them to it as they come (`course_join`: a train
 //! of waves, strike after strike), advances it to a time and draws each frame (`course_advance`), and ends it
-//! (`course_end`), which lays the flood as the brush's `surge` lays it. The pieces give the course of one go
+//! (`course_end`), which lays the flood. The pieces give the course of one go
 //! bit for bit. And the forecast of a surge (`forecast`): its course run to its end on a copy of the world, which wasm
-//! `run_up` answers from and `surge` of the same wave lays, so the wave runs once.
+//! `run_up` answers from.
 
 use crate::shown::Area;
 use crate::{give, with, Live};
-use pcore::edit::{Act, Ashore, Course, Edit, Frame, Source};
+use crate::tool::Tool;
+use pcore::edit::{Act, Ashore, Course, Edit, Frame};
 use serde_json::json;
 
 /// What a forecast was made on: the live world's time, its samples' version and the count of edits the shell made on
@@ -53,26 +54,6 @@ impl Live {
         }
         self.forecast.as_ref().map(|f| &f.course)
     }
-
-    /// The surge `e` laid on the live world (`World::edit` of it), from its forecast where one was made for it on the
-    /// world as it stands (`forecast`): the live world begins its course as the copy did (the same passes of a month's
-    /// start), and the forecast's course, the one it would run, is laid. Whether it was made, and the box of the samples
-    /// its course spans.
-    pub(crate) fn lay_surge(&mut self, e: Edit) -> (bool, Area) {
-        let across = self.world.terrain_samples().across;
-        let kept = self.forecast.take().filter(|f| f.edit == e && f.stamp == self.stamp());
-        let course = match kept {
-            Some(f) => self.world.begin_course(&e).map(|_| f.course),
-            None => self.world.begin_course(&e),
-        };
-        self.changing();
-        let Some(course) = course else {
-            // (No course: the world tells the edit as not made, as `World::edit` does.)
-            return (self.world.edit(&[e])[0], Area::NONE);
-        };
-        let area = spanned(&course.frame(&self.world), across);
-        (self.world.end_course(course), area)
-    }
 }
 
 /// The box of samples a frame spans (`Frame::first`, `across`, `down`), the terrain's samples `across` a row.
@@ -89,29 +70,24 @@ pub(crate) fn ashore_of(l: &mut Live, e: Edit) -> Option<Ashore> {
     l.forecast(e)?.ashore()
 }
 
-/// The flood edit of the brush tool `tool` (`edit::SURGE`, `edit::RING_SURGE`, `edit::RAIN`) at (x, y), squares, of
-/// radius `radius` m and amount `amount` (a surge's height, a deluge's depth at its centre, m); none for another tool.
+/// The flood edit of the tool of code `tool` (`Tool::flood_edit`) at (x, y), squares, of radius `radius` m and amount
+/// `amount` (a surge's height, a deluge's depth at its centre, m); none for a tool that floods nothing.
 fn flood_edit(x: f64, y: f64, radius: f64, amount: f64, tool: u32) -> Option<Edit> {
-    let act = match tool {
-        crate::edit::SURGE => Act::Surge { radius_m: radius, depth_m: amount, source: Source::Open },
-        crate::edit::RING_SURGE => Act::Surge { radius_m: radius, depth_m: amount, source: Source::Ring },
-        crate::edit::RAIN => Act::Rain { radius_m: radius, depth_m: amount },
-        _ => return None,
-    };
-    Some(Edit { place: [x, y], act })
+    Tool::of(tool)?.flood_edit([x, y], radius, amount)
 }
 
 /// Begin the course of the flood of the brush tool `tool` (`SURGE`, `RING_SURGE`: a wave `amount` m high; `RAIN`: a
 /// deluge of `amount` m at its centre over a storm) at (x, y), squares, of radius `radius` m, on the live world, in a
 /// stroke of the brush (begun here where none is under way, for its undo; `World::begin_course`). A course already under
-/// way is dropped unlaid. Returns 1 where it began, 0 where there is no such flood (no liquid to come from, no land to
+/// way is dropped unlaid; the forecast of the same wave stands (`Live::forecast`). Returns 1 where it began, 0 where there is no such flood (no liquid to come from, no land to
 /// fall on, another tool).
 #[no_mangle]
 pub extern "C" fn course_begin(x: f64, y: f64, radius: f64, amount: f64, tool: u32) -> u32 {
     let Some(e) = flood_edit(x, y, radius, amount, tool) else { return 0 };
     with(|l| {
         crate::edit::stroke(l);
-        l.changing();
+        // (A course under way is dropped unlaid. The world stays as it was but for the passes of a month's start, so the forecast of
+        // the same wave, the next of a train, stands.)
         l.course = l.world.begin_course(&e);
         l.course.is_some() as u32
     })
@@ -136,7 +112,7 @@ pub extern "C" fn course_join(x: f64, y: f64, radius: f64, amount: f64, tool: u3
     })
 }
 
-/// The rain the stroke under way kept (`edit::keep_raining`, gathered by place: `edit::places`) run as the courses of its
+/// The rain the stroke under way kept (`edit::keep_raining`, gathered by place: `World::rain_places`) run as the courses of its
 /// deluges: the first that falls on land begun (`World::begin_course`; a course under way is dropped unlaid), the others
 /// joined to it (`World::join_course`), so the page draws its flood as it runs and `course_end` lays it. The rain a course
 /// took is no longer the stroke's; the rest (where no course begins, or the course cannot join it) stays the stroke's and
@@ -145,8 +121,7 @@ pub extern "C" fn course_join(x: f64, y: f64, radius: f64, amount: f64, tool: u3
 #[no_mangle]
 pub extern "C" fn course_rain() -> u32 {
     with(|l| {
-        let side = l.world.map.side;
-        let Some(raining) = l.stroke.as_ref().map(|st| crate::edit::places(&st.raining, side)) else { return 0 };
+        let Some(raining) = l.stroke.as_ref().map(|st| l.world.rain_places(&st.raining)) else { return 0 };
         l.changing();
         let mut course: Option<Course> = None;
         let mut kept = Vec::new();

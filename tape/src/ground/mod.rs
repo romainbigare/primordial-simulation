@@ -73,7 +73,7 @@ impl Dry {
 /// lies on each sample now (`Relief::laid`), which a build does not read.
 fn built_relief(w: &World, version: u32) -> Relief {
     let r = &w.relief;
-    Relief { laid: Vec::new(), built: r.built.clone(), shaped: r.shaped.clone(), offset: r.offset.clone(), builds: r.builds, version, ponds: r.ponds.clone(), due: false, worn: false }
+    Relief { laid: Default::default(), built: r.built.clone(), shaped: r.shaped.clone(), offset: r.offset.clone(), builds: r.builds, version, ponds: r.ponds.clone(), due: false, worn: false }
 }
 
 /// The relief of `built_relief`, with the years since the world's start at its last build and its map, as bytes (bincode;

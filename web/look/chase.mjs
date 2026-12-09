@@ -1,5 +1,5 @@
 // A kill played on the real clock, filmed (look.mjs `chase`): on the hunters world the page plays months until a kill is made a scene
-// (web/src/walk-chases.ts), and the scene is looked at from the hunter's stalk to the meal at two views. The page's clock is held at
+// (web/src/walk/walk-chases.ts), and the scene is looked at from the hunter's stalk to the meal at two views. The page's clock is held at
 // each moment of the film (`between.hold`), so a picture is the same every time and the chase, which lasts seconds, is filmed in
 // steps of a fraction of a second. The film is a list of moments (`moments`), the camera in the middle of the hunter and the prey.
 import { mkdirSync, writeFileSync } from 'node:fs';
@@ -80,7 +80,7 @@ async function findScene(page, say) {
       const at = await page.evaluate(k => {
         const e = window.__ew, t = e.between.live().ms / 1000, table = e.creatures.walk(t), gs = table.groupsIn(k.sx, k.sy, t);
         const prey = gs.find(g => g.slot === k.row && k.rank >= g.ranks[0] && k.rank < g.ranks[1]);
-        return prey ? prey.baseKeyOf(k.rank, t).p0.map(v => v / table.cellM) : null;
+        return prey ? prey.keyOf(k.rank, t).p0.map(v => v / table.cellM) : null;
       }, k);
       if (!at) continue;
       await P.look(page, { x: at[0], y: at[1], mpp: FIND_MPP, share: 1, real: FIND_S });

@@ -171,11 +171,8 @@ what it replaces in the same merge. Items 1 and 2 are in work side by side, by t
    100,000 km²) and a wide delta. Channels that lay down their load in the running world (plains, marsh, fans), the
    tiles splitting a channel over its delta (Edmonds and Slingerland 2007; a delta's size is the load at the mouth over
    the water's depth there, Gilbert 1885). Ice that cuts valleys where snow outlasts the summer.
-7. **Clean-up**, each checked to the last digit: the tree's tools for cells finer than a square (`DEPTH_MOST` 24 in
-   `space/tree.rs`, `Leaf::parent`, `Terrain::below` in `space/below.rs`, a mesh of any number of levels); stale
-   comments of a nursery `main` does not have (`cover/around.rs`, `cover/mod.rs`); `Cover::sent`, called by a test only.
-   The heat capacity of a ground node is summed in two orders (`ground.rs` `heat_cap_of`, `flow/land.rs`
-   `capacities`): joining them moves the last bit, so it is a law commit of its own.
+7. **Clean-up**, each checked to the last digit: a mesh of any number of levels; stale comments of a nursery `main`
+   does not have (`cover/around.rs`, `cover/mod.rs`); `Cover::sent`, called by a test only.
 8. **What the land offers, as numbers and maps**: in the tape, per cell and year, what a grazer can digest of what
    grows, seeds made, fresh liquid, the soil's minerals, the make of bed that crops out; on the page, maps with familiar
    names ("food for grazers, kg per km² and year", "fresh water", "building stone", "good soil"). It says how many
@@ -381,8 +378,8 @@ born in the to-slot walk in from it, each in its own window of the gap (`lib/her
 from a snapshot has no flows until the page steps a month; its walk shows as death and birth until then.
 - **The flows.** `tape::herds` sends, per slot, the members it sent to each cell in the last month (from, to, kind,
   members): the lots `fauna::land` lands. The page walks that share of the herd across the edge between the frames,
-  in place of a death and a birth. Its record grows at the end, so the reader that skips `slot_words` keeps working.
-- **The kills.** The core counts the members each eater group took from each prey group (adults or young) of a cell (`TakerKill`); `tape::herds` sends them after the flows. The page plays a chase for some of the whole members of them, on the real clock (`web/src/walk-chase.ts`, `walk-chases.ts`, 5.9): the hunter stalks the prey, charges, gallops it down, the prey lies dead, the hunter and its pack eat beside it, the rest of the prey's group flees and watches, and every body walks back to its timetable. The killed are the ranks that vanish from the prey slot. Not built: hiding in cover and fear; a kill where the prey slot grows in the month.
+  in place of a death and a birth.
+- **The kills.** The core counts the members each eater group took from each prey group (adults or young) of a cell (`TakerKill`); `tape::herds` sends them after the flows. The page plays a chase for some of the whole members of them, on the real clock (`web/src/walk/walk-chase.ts`, `walk-chases.ts`, 5.9): the hunter stalks the prey, charges, gallops it down, the prey lies dead, the hunter and its pack eat beside it, the rest of the prey's group flees and watches, and every body walks back to its timetable. The killed are the ranks that vanish from the prey slot. Not built: hiding in cover and fear; a kill where the prey slot grows in the month.
 - **One clock.** The walk between frames reads the page's one clock between frames (`between.ts`), as births do.
 - **Where in the cell.** Each herd goes a way over its home range at real speeds (`web/shaders/lib/herd_way.wgsl`):
   busy and resting hours, a day's way of its day range, a range that shifts with the seasons, its stops chosen by the

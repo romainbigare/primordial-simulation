@@ -169,12 +169,14 @@ struct Derived {
     roles: Option<(usize, usize, usize, usize)>,
     fixing: Option<usize>,
     wall: Option<usize>,
+    /// `Chemistry::parts`
+    parts: Option<crate::life::Parts>,
     /// `Chemistry::mixes` of each substance
     mixes: Vec<Option<Vec<(usize, bool, bool)>>>,
     /// The substances others dissolve in (`Chemistry::mixes` is some), a bit per substance
     solvents: u64,
-    /// `Chemistry::heat_shares` by whole K from 0 to `planck::TABLE_K`
-    heat_shares: Vec<[f64; HEAT_BANDS]>,
+    /// `Chemistry::heat_power` of each band: its cubic between each whole K from 0 to `planck::TABLE_K`
+    heat_power: Vec<[planck::Cubic; HEAT_BANDS]>,
 }
 
 impl Chemistry {
@@ -190,35 +192,20 @@ impl Chemistry {
         self.subs.len()
     }
 
-    /// The share of a body's heat radiation at `t` K in each band (`heat_spans`, Planck's law): they sum to 1.
+    /// The share of a body's heat radiation at `t` K (at least 1 K) in each band (`heat_spans`, Planck's law): they sum
+    /// to 1.
     pub fn heat_shares(&self, t: f64) -> [f64; HEAT_BANDS] {
-        std::array::from_fn(|b| self.heat_share(t, b))
+        let (t, last) = (t.max(1.0), HEAT_BANDS - 1);
+        let one = |b: usize| self.heat_power(t, b)[0] / t.powi(4);
+        let shares: [f64; HEAT_BANDS - 1] = std::array::from_fn(one);
+        std::array::from_fn(|b| if b < last { shares[b] } else { 1.0 - shares.iter().sum::<f64>() })
     }
 
-    /// The share of a body's heat radiation at `t` K in band `b`, by its table at whole K, linear between them; the
-    /// last band the rest of the others. A body warmer than the table's top takes its top's.
-    pub fn heat_share(&self, t: f64, b: usize) -> f64 {
-        let table = &self.derived().heat_shares;
-        let at = t.clamp(0.0, planck::TABLE_K as f64);
-        let (k, frac) = ((at as usize).min(planck::TABLE_K - 1), at - (at as usize).min(planck::TABLE_K - 1) as f64);
-        let one = |b: usize| table[k][b] + frac * (table[k + 1][b] - table[k][b]);
-        if b < HEAT_BANDS - 1 { one(b) } else { 1.0 - (0..HEAT_BANDS - 1).map(one).sum::<f64>() }
-    }
-
-    /// `heat_share` with its slope with the temperature, per K: the table's own between the whole K about `t` (none
-    /// past the table's ends, where the share holds).
-    pub fn heat_share_slope(&self, t: f64, b: usize) -> [f64; 2] {
-        let table = &self.derived().heat_shares;
-        let at = t.clamp(0.0, planck::TABLE_K as f64);
-        let (k, frac) = ((at as usize).min(planck::TABLE_K - 1), at - (at as usize).min(planck::TABLE_K - 1) as f64);
-        let within = if at == t { 1.0 } else { 0.0 };
-        let one = |b: usize| [table[k][b] + frac * (table[k + 1][b] - table[k][b]), within * (table[k + 1][b] - table[k][b])];
-        if b < HEAT_BANDS - 1 {
-            one(b)
-        } else {
-            let [s, d] = (0..HEAT_BANDS - 1).map(one).fold([0.0; 2], |[s, d], [x, y]| [s + x, d + y]);
-            [1.0 - s, -d]
-        }
+    /// What a body at `t` K sends in band `b` per σ, K⁴ (its share of its radiation, `heat_shares`, times T⁴), and the
+    /// slope of that with `t`, K³: from the table by whole K (`planck::power`).
+    #[inline]
+    pub fn heat_power(&self, t: f64, b: usize) -> [f64; 2] {
+        planck::power(&self.derived().heat_power, t, b)
     }
 
     /// Does substance `k` absorb heat radiation in any band?
@@ -247,8 +234,9 @@ impl Chemistry {
             let mixes: Vec<_> = (0..self.ns()).map(|k| self.find_mixes(k)).collect();
             let solvents = (0..self.ns()).filter(|&k| mixes[k].is_some()).fold(0, |m, k| m | 1 << k);
             let (roles, fixing) = (self.find_life_roles(), self.find_fixing(&minerals));
-            let (wall, heat_shares) = (self.find_wall(roles), planck::table(&self.heat_spans));
-            Derived { minerals, air_cp, roles, fixing, wall, mixes, solvents, heat_shares }
+            let (wall, heat_power) = (self.find_wall(roles), planck::table(&self.heat_spans));
+            let parts = crate::life::Parts::find(self, roles, wall, fixing);
+            Derived { minerals, air_cp, roles, fixing, wall, parts, mixes, solvents, heat_power }
         })
     }
 

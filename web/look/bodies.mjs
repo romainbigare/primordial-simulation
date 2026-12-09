@@ -58,7 +58,7 @@ async function stroke(page, s) {
   await P.shot(page);
   await page.evaluate(({ s, at }) => { const e = window.__ew, g = e.god, tool = e.godTool(s.tool); if (!tool) throw new Error(`no tool ${s.tool}`); e.setGod(true); g.pick(tool); g.radius = s.radius; g.start(at[0], at[1]); }, { s, at });
   await sleep(s.hold);
-  if (s.rain) { await page.evaluate(({ s, at }) => window.__ew.live.brush(6, [[at[0], at[1], s.rain]], s.radius, -1), { s, at }); await sleep(s.hold); }
+  if (s.rain) { await page.evaluate(({ s, at }) => window.__ew.live.brush(window.__ew.godTool('Flood').code, [[at[0], at[1], s.rain]], s.radius, -1), { s, at }); await sleep(s.hold); }
   await page.evaluate(() => window.__ew.god.end());
   let list = [];
   for (let k = 0; k < 90 && !list.length; k++) { await sleep(1000); list = await held(page); }

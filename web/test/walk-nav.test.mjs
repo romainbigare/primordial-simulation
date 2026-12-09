@@ -1,4 +1,4 @@
-// The ground the animals walk on (web/src/walk-nav.ts): what a river and a pond do to a body of a given size.
+// The ground the animals walk on (web/src/walk/walk-nav.ts): what a river and a pond do to a body of a given size.
 // Run after `npx tsc -p .`: `node --test test/walk-nav.test.mjs`.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';

@@ -191,7 +191,7 @@ pub fn place_grown(w: &mut World, i: usize, k: usize, g: &super::Grown) -> bool 
     let Some(p) = Parts::of(&w.chem) else { return false };
     put(w, (i, k), g.genes, |w, area| {
         let mol: [f64; NP] = std::array::from_fn(|q| g.mol[q] * area);
-        let heat = (0..NP).map(|q| mol[q] * w.chem.subs[p.sub[q]].cp).sum::<f64>() * w.t_ground_last(i);
+        let heat = w.chem.heat_cap(&p.sub, &mol) * w.t_ground_last(i);
         let stand = g.groups.iter().map(|x| Group { n: x.n * area, kg: x.kg * area }).collect();
         (Seed { to: i as u32, mol, genes: g.genes, root: g.root, heat }, Some(stand))
     })
@@ -229,7 +229,7 @@ fn put(w: &mut World, (i, k): (usize, usize), genes: [f32; NG], made: impl FnOnc
         // The slot in deficit it took goes to the ground as remains, with its heat.
         Landed::Out(m) => {
             w.counts.cover_budget[DIED] -= held(&p.content(&w.chem), &m);
-            let q = ((0..NP).map(|q| m[q] * w.chem.subs[p.sub[q]].cp).sum::<f64>() * was).min(c.e);
+            let q = (w.chem.heat_cap(&p.sub, &m) * was).min(c.e);
             c.e -= q;
             crate::contract::died_at(w, i, (0..NP).map(|x| (p.sub[x], m[x])), q);
         }
@@ -267,6 +267,6 @@ pub fn sown(chem: &Chemistry, ph: &crate::Physics, p: &Parts, (i, area, t): (usi
         super::WALL => built * shares[super::MATTER] * walls / mm[q],
         _ => built * shares[q] / mm[q],
     });
-    let heat = (0..NP).map(|q| mol[q] * chem.subs[p.sub[q]].cp).sum::<f64>() * t;
+    let heat = chem.heat_cap(&p.sub, &mol) * t;
     Seed { to: i as u32, mol, genes, root, heat }
 }

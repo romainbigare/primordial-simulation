@@ -26,7 +26,7 @@ pub(super) fn pay(w: &World, c: &mut Cover, (p, e): (&Parts, &[f64; NP]), (s, st
     let months = c.idle as f64 * w.cfg.months_per_year as f64;
     let (mut pays, mut season) = ([false; SLOTS], [false; SLOTS]);
     for &x in order {
-        let keep = keep_per_kg(w, c, p, x, (t, dt));
+        let keep = keep_per_kg(w, c, p, x, (&s[x], dt));
         let net = (1.0 - s[x].roots).max(f64::MIN_POSITIVE);
         season[x] = s[x].gain * net * s[x].layer.exp() > keep;
         if !season[x] {

@@ -100,7 +100,7 @@ impl Weather {
 /// warm side rises (the baroclinic eddy, Holton 2004, 8.4), at the ground's density (the column's mol over its scale
 /// height), as the ground's rise lifts it (`rise::rise`). None where the warmth does not rise with height.
 fn lift(w: &World, s: &Scratch, ends: &[End]) -> Vec<f64> {
-    let felt = felt(w, ends);
+    let felt = felt(w, s, ends);
     (0..ends.len())
         .map(|j| {
             let up = ends[j].rise * s.nt[j] / s.capa[j].max(f64::MIN_POSITIVE);

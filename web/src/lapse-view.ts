@@ -13,11 +13,10 @@ import { pickOfSlot } from './herds';
 import { Grid, KERNEL_SQUARES, Spot, emptyGrid, latticeSum, lineIsDry, patchShare, splat } from './lapse-field';
 import { NAV_TILES } from './ground';
 import { Lapse } from './timelapse';
-import type { Body, Nav, V2 } from './walk-types';
-import { Route, apart, pointAt, routeOf } from './walk-route';
+import type { Body, Nav, V2 } from './walk/walk-types';
+import { Route, apart, pointAt, routeOf } from './walk/walk-route';
 import { lengthOf } from './animal-form';
-import { unit } from './walk-seed';
-import { STAND_LENGTHS } from './walk-group';
+import { unit } from './walk/walk-seed';
 
 /** The patches' samples lie this many css px apart on the screen (the image is smoothed over them), and the grid has no more than
  * `GRID_MOST` samples a side. */
@@ -65,7 +64,7 @@ interface Streak { key: string; animal: number; from: V2; to: V2; members: numbe
 interface Kind { animal: number; spots: Spot[]; most: number }
 
 /** What the draw reads: the timetable's slots, the takers' cells and flows, the ground the ways are made over, and the world. */
-export interface LapseSource {
+interface LapseSource {
   /** How many frames of takers came. */
   frames: number;
   slotsAt(nowS: number): SlotTable | null;
@@ -294,7 +293,7 @@ export class LapseView {
       if (!a || !b || !life || f.from === f.to) continue;
       const kg = life.adultKg > 0 ? life.adultKg : life.youngKg, pick = kg > 0 ? pickOfSlot(kg, life.genes) : null;
       if (!pick) continue;
-      const length = lengthOf(kg), body: Body = { kg, lengthM: length, standM: STAND_LENGTHS * length, perMJ: life.perMJ, walkMs: life.walkMs, restW: life.restW };
+      const length = lengthOf(kg), body: Body = { kg, lengthM: length, standM: life.standM, perMJ: life.perMJ, walkMs: life.walkMs, restW: life.restW };
       for (const [animal, part] of [[pick.first, pick.share], [pick.second, 1 - pick.share]] as const) {
         if (part <= 0) continue;
         const key = `${animal}:${f.from}:${f.to}`, st = by.get(key) ?? { key, animal, from: place(a, cellM, f.from, f.to, animal, 0), to: place(b, cellM, f.from, f.to, animal, 2), members: 0, before: before.get(key) ?? 0, most: 0, body, route: null, version: -2, tries: 0 };
@@ -326,7 +325,7 @@ function straight(st: Streak): Route {
 }
 
 /** The body of a slot of squares as the ground is asked about it. */
-const bodyOf = (s: SlotTable['slots'][number]): Body => ({ kg: s.adultKg, lengthM: s.adultM, standM: STAND_LENGTHS * s.adultM, perMJ: s.perMJ, walkMs: s.walkMs, restW: s.restW });
+const bodyOf = (s: SlotTable['slots'][number]): Body => ({ kg: s.adultKg, lengthM: s.adultM, standM: s.standM, perMJ: s.perMJ, walkMs: s.walkMs, restW: s.restW });
 
 /** The body the mask is made for: that of the slot with the most members. */
 function bodyOfTable(table: SlotTable): Body {

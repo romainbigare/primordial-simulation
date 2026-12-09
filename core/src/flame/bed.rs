@@ -84,8 +84,24 @@ fn parts(c: &crate::cover::Cover) -> Vec<f64> {
 /// meets them this month (`Bed`, `patch_bed`), or why there are none (`Unlit`); the layer they lie in is the cell's
 /// (`layer`), read once.
 pub fn beds(w: &World, p: &Parts, i: usize) -> Vec<Result<Bed, Unlit>> {
+    if !fuel_lies(w, p, i) {
+        return Vec::new();
+    }
     let mut layer = None;
     parts(w.life.cover(i)).into_iter().enumerate().map(|(k, part)| patch_bed(w, p, (i, k, part), &mut layer)).collect()
+}
+
+/// The cured leaves standing on land cell `i` (`Cover::cured`), kg a m² of its land.
+fn cured_load(w: &World, p: &Parts, i: usize) -> f64 {
+    let (mm, land) = (p.mm(&w.chem), crate::contract::land(w, i));
+    let standing_dead = w.life.cover(i).cured.map(|m| m.max(0.0));
+    if land > 0.0 { (standing_dead[MATTER] * mm[MATTER] + standing_dead[WALL] * mm[WALL]) / land } else { 0.0 }
+}
+
+/// Whether anything that burns lies on or stands over land cell `i`: remains on its ground or cured leaves (`fuel`). Where
+/// none does, no patch of it has a bed (`Unlit::Bare`).
+fn fuel_lies(w: &World, p: &Parts, i: usize) -> bool {
+    crate::contract::remains_in(w, i, |k| w.g(k, i)) > 0.0 || cured_load(w, p, i) > 0.0
 }
 
 /// What the remains on a patch and the cured leaves over them are before their liquid is read (`fuel`): the patch's
@@ -109,9 +125,8 @@ fn fuel(w: &World, p: &Parts, (i, k, part): (usize, usize, f64)) -> Result<Fuel,
     let (chem, ph, mm) = (&w.chem, &w.cfg.phys, p.mm(&w.chem));
     let share = w.life.cover(i).patches[k].share;
     let load = crate::contract::remains_in(w, i, |k| w.g(k, i)) * part / share;
-    let land = crate::contract::land(w, i);
     let standing_dead = w.life.cover(i).cured.map(|m| m.max(0.0));
-    let cured = if land > 0.0 { (standing_dead[MATTER] * mm[MATTER] + standing_dead[WALL] * mm[WALL]) / land * part / share } else { 0.0 };
+    let cured = cured_load(w, p, i) * part / share;
     if load + cured <= 0.0 {
         return Err(Unlit::Bare);
     }
@@ -203,7 +218,7 @@ fn crowns_take(w: &World, p: &Parts, (i, k): (usize, usize), t: f64, per_liquid:
     if own <= 0.0 {
         return 0.0;
     }
-    let warm = |x: usize| c.foliage(ph, &mm, x).iter().enumerate().map(|(q, m)| m * chem.subs[p.sub[q]].cp).sum::<f64>() * (ph.t_light - t).max(0.0);
+    let warm = |x: usize| chem.heat_cap(&p.sub, &c.foliage(ph, &mm, x)) * (ph.t_light - t).max(0.0);
     let boil = |x: usize| c.mol[x][MATTER].max(0.0) * mm[MATTER] * WET_TISSUE / (1.0 - WET_TISSUE) * per_liquid;
     c.held_in(k).map(|x| warm(x) + boil(x)).sum::<f64>() / own
 }

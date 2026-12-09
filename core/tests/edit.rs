@@ -89,7 +89,7 @@ fn a_raised_brush_raises_its_disc_and_keeps_the_books() {
     let top = w.cfg.edit_top_m / height;
     assert!(((w.ground_z(i) - z0) * area / v - 1.0).abs() < 1e-9, "the ground rose {} m for {v} m3", w.ground_z(i) - z0);
     assert!(((loose - loose0) / (top * v) - 1.0).abs() < 1e-9 && ((rock - rock0) / ((1.0 - top) * v) - 1.0).abs() < 1e-9, "loose {} and rock {} of {v} m3", loose - loose0, rock - rock0);
-    let centre = (0..w.relief.shaped.len()).max_by(|&a, &b| w.relief.shaped[a].total_cmp(&w.relief.shaped[b])).unwrap();
+    let centre = (0..w.relief.shaped.size()).max_by(|&a, &b| w.relief.shaped[a].total_cmp(&w.relief.shaped[b])).unwrap();
     assert!(w.relief.shaped[centre] > 0.75 * height, "the brush's centre rose {} m", w.relief.shaped[centre]);
     let settled = w.settle();
     books.assert_kept(&w, 1e-9);
@@ -116,7 +116,7 @@ fn a_steep_raised_hill_thins_its_flanks() {
     let before = control.terrain_samples();
     let height = 0.5 * w.map.side;
     assert!(shape(&mut w, i, height));
-    let ks: Vec<usize> = (0..w.relief.shaped.len()).filter(|&k| w.relief.shaped[k] != 0.0).collect();
+    let ks: Vec<usize> = (0..w.relief.shaped.size()).filter(|&k| w.relief.shaped[k] != 0.0).collect();
     w.settle();
     let after = w.terrain_samples();
     let read = w.loose_to_build(&ks, &|j| after.h[j]);
@@ -287,7 +287,7 @@ fn a_basin_holds_its_liquid() {
     assert_eq!(w.edit(&[Edit { place, act: Act::Basin { radius_m: r, depth_m: DEPTH } }]), [true]);
     books.assert_kept(&w, 1e-9);
     let s = w.terrain_samples();
-    let k = (0..w.relief.shaped.len()).filter(|&k| w.relief.shaped[k] != 0.0).min_by(|&a, &b| s.h[a].total_cmp(&s.h[b])).expect("the floor");
+    let k = (0..w.relief.shaped.size()).filter(|&k| w.relief.shaped[k] != 0.0).min_by(|&a, &b| s.h[a].total_cmp(&s.h[b])).expect("the floor");
     let pond = s.pond[k];
     assert!(pond != pcore::space::network::NONE, "the floor is no pond");
     let under = disc_samples(&w, place, r);
@@ -768,9 +768,9 @@ fn a_surge_lays_the_dead_it_drowned_at_the_limit_of_its_run_up() {
     assert_eq!(w.edit(&[Edit { place: [(x0 + x1) / 2.0, (y0 + y1) / 2.0], act: Act::Surge { radius_m: 0.2 * w.map.side, depth_m: 0.1 * high, source: Source::Open } }]), [true]);
     books.assert_kept(&w, 1e-9);
     let s = w.terrain_samples();
-    let flooded: std::collections::BTreeSet<usize> = w.counts.flood.iter().filter(|f| f.1[1] > 0.0).map(|f| f.0 as usize).collect();
+    let flooded: std::collections::BTreeSet<usize> = w.aftermath.flood.iter().filter(|f| f.1[1] > 0.0).map(|f| f.0 as usize).collect();
     assert!(flooded.iter().any(|&k| s.h[k] > 0.0) && s.h.iter().enumerate().any(|(k, &h)| h > 0.0 && !flooded.contains(&k)), "it flooded some of the land, not all");
-    let laid: Vec<usize> = w.counts.flood.iter().filter(|f| f.1[2] > 0.0).map(|f| f.0 as usize).collect();
+    let laid: Vec<usize> = w.aftermath.flood.iter().filter(|f| f.1[2] > 0.0).map(|f| f.0 as usize).collect();
     assert!(!laid.is_empty(), "the dead were laid somewhere");
     let beside = |k: usize| [k.wrapping_sub(1), k + 1, k.wrapping_sub(s.across), k + s.across].into_iter().any(|j| j < s.h.len() && s.h[j] > 0.0 && !flooded.contains(&j));
     assert!(laid.iter().all(|&k| flooded.contains(&k) && beside(k)), "the dead lie at the limit of the run-up");
@@ -909,9 +909,9 @@ fn a_clearing_lies_where_its_brush_lay() {
 }
 
 /// A surge (`Act::Surge`) lays the key liquid on the land it runs up over from the outside node, as deep as it stood
-/// over each sample (`Counters::flood`), and it stands over the ground (a sheet): the ground holds more of it, no more
+/// over each sample (`Aftermath::flood`), and it stands over the ground (a sheet): the ground holds more of it, no more
 /// than was laid (what ran off past the open edges left), and the books are kept; its backwash runs back into the open
-/// liquid (`Counters::silt`).
+/// liquid (`Aftermath::silt`).
 #[test]
 fn a_surge_lays_its_liquid_on_the_land() {
     use pcore::store::Class;
@@ -936,7 +936,7 @@ fn a_surge_lays_its_liquid_on_the_land() {
     let gained = held(&w) - before;
     assert!(gained > 0.0 && gained <= 1.05 * laid, "the ground gained {gained} m3 of a surge of about {laid} m3");
     // (Its backwash runs back into the open liquid, carrying silt there for the page.)
-    assert!(w.counts.silt.iter().any(|s| s.1 > 0.0), "the backwash brought nothing to the open liquid");
+    assert!(w.aftermath.silt.iter().any(|s| s.1 > 0.0), "the backwash brought nothing to the open liquid");
 }
 
 /// A surge from the open low ground (`Source::Open`) comes ashore at the coast nearest its place, within the reach of its wave: a wave
@@ -1014,7 +1014,7 @@ fn a_surge_leaves_a_sheet_that_the_next_month_runs_off() {
     assert!(depth(&w) < 0.1 * first, "the sheet is still {} m deep after seven months", depth(&w));
 }
 
-/// The flood a surge leaves at a coast is the land's (`Counters::flood`): each sample it names is land, out of the open
+/// The flood a surge leaves at a coast is the land's (`Aftermath::flood`): each sample it names is land, out of the open
 /// liquid and the ponds, and no deeper over its channel's bed than the surge's level over the planet's
 /// (`Config::edit_runup` × its height) stands over the bed. It lays no more than `Config::edit_deposit_m` of ground on
 /// the land. A second surge as high at once runs over what the first left: its liquid stands no higher (the waves do
@@ -1032,8 +1032,8 @@ fn a_surge_floods_the_land_to_its_level_and_a_second_one_stands_no_higher() {
     let below = |w: &World| {
         let (s, levels) = (w.terrain_samples(), w.pond_levels());
         let wet = |k: usize| s.pond[k] != pcore::space::network::NONE && levels.get(s.pond[k] as usize).is_some_and(|&l| l.is_finite() && l >= s.h[k]);
-        assert!(!w.counts.flood.is_empty(), "it flooded no land");
-        for &(k, [_, deep, _]) in &w.counts.flood {
+        assert!(!w.aftermath.flood.is_empty(), "it flooded no land");
+        for &(k, [_, deep, _]) in &w.aftermath.flood {
             let k = k as usize;
             assert!(s.h[k] > 0.0 && !wet(k), "sample {k} at {} m is flooded under standing liquid", s.h[k]);
             let bed = w.channel(w.cell_under(centre_of(w, k)), w.discharge.get(k).map_or(0.0, |&q| q as f64)).depth;
@@ -1113,7 +1113,7 @@ const PIECE_S: f64 = 3600.0;
 
 /// A deluge on dry inland ground floods it with no open liquid near (`Act::Rain`), run as a course in pieces: while it
 /// runs, a stream past its brush carries a channel's swell (`Frame::channel` from `flow::FLOOD_LEAST_M3S` on); once laid
-/// the books are kept, a flood stands on its land (`Counters::flood`, a sheet over the cells), and the channels it
+/// the books are kept, a flood stands on its land (`Aftermath::flood`, a sheet over the cells), and the channels it
 /// swells (`flow::flood_channels`) are those of its course's last frame (`flow::swollen`), so they do not change at the
 /// laying; it drowns more of the plants the deeper it is, and the months' passes run its sheet off and its channels
 /// fall back.
@@ -1137,7 +1137,7 @@ fn a_deluge_inland_floods_swells_the_channels_drowns_by_depth_and_drains() {
     drop(s);
     assert!(w.end_course(c));
     books.assert_kept(&w, 1e-9);
-    assert!(w.counts.flood.iter().any(|f| f.1[0] > 0.1), "no flood stands over 10 cm deep");
+    assert!(w.aftermath.flood.iter().any(|f| f.1[0] > 0.1), "no flood stands over 10 cm deep");
     let laid = pcore::flow::flood_channels(&w);
     assert_eq!(laid.iter().map(|p| p.0 as usize).collect::<Vec<_>>(), last.iter().map(|p| p.0).collect::<Vec<_>>(), "the laid world swells other channels than the course's last frame");
     for ((k, now), &(_, q)) in laid.iter().zip(&last) {
@@ -1165,7 +1165,7 @@ fn a_deluge_inland_floods_swells_the_channels_drowns_by_depth_and_drains() {
 fn a_floods_dead_lie_on_the_ground_it_flooded() {
     let (w, _, _, _) = rained(0.5);
     let s = w.terrain_samples();
-    let flooded: std::collections::BTreeSet<usize> = w.counts.flood.iter().filter(|f| f.1[1] > 0.1).map(|f| f.0 as usize).collect();
+    let flooded: std::collections::BTreeSet<usize> = w.aftermath.flood.iter().filter(|f| f.1[1] > 0.1).map(|f| f.0 as usize).collect();
     let mut cells = 0;
     for i in 0..w.mesh.cells().n() {
         let c = w.life.cover(i);
@@ -1292,7 +1292,7 @@ fn a_course_in_pieces_is_the_course_of_one_go() {
 fn two_waves_of_one_course_flood_farther_and_in_pieces_as_in_one_go() {
     let w = small_world();
     let e = coast_surge(&w);
-    let flooded = |w: &World| (w.counts.flood.iter().filter(|f| f.1[1] > 0.1).count(), w.counts.flood.iter().map(|f| f.1[1]).fold(0.0f32, f32::max));
+    let flooded = |w: &World| (w.aftermath.flood.iter().filter(|f| f.1[1] > 0.1).count(), w.aftermath.flood.iter().map(|f| f.1[1]).fold(0.0f32, f32::max));
     let mut one = w.clone();
     assert_eq!(one.edit(&[e]), [true]);
     let (mut two, books) = (w.clone(), Books::now(&w));
@@ -1385,4 +1385,54 @@ fn an_impact_breaks_the_takers_under_its_blanket_and_a_blast_those_it_fells() {
     assert_eq!(w.edit(&[Edit { place, act: Act::Flatten { share: 0.5, from: [place[0], place[1] + 3.0] } }]), [true]);
     books.assert_within(&w, 1e-9, 1e-9);
     assert!((members(&w, i) - 0.5 * MEMBERS).abs() < 1e-9 && w.life.cell_at(i).fauna.any(), "{} members left of {MEMBERS}", members(&w, i));
+}
+
+/// The mol of each element the outside node holds (what edits took from it and gave to it, `check::Totals`).
+fn outside_elements(w: &World) -> Vec<f64> {
+    pcore::check::totals(w).boundary_elems
+}
+
+/// Earth moved (`Act::Move`) gives the heap what the cut took: the outside node holds the same elements after as before
+/// (to the slide's rounding), the books close, and the cut cell lost ground the heap cell gained; raising ground
+/// (`Act::Ground`) draws on the outside node by contrast.
+#[test]
+fn moved_earth_balances_and_raised_ground_does_not() {
+    let mut w = small_world();
+    let i = inland(&w);
+    let [x0, y0, x1, y1] = w.map.bounds(i);
+    let (from, to) = ([x0 + 0.3 * (x1 - x0), (y0 + y1) / 2.0], [x0 + 0.7 * (x1 - x0), (y0 + y1) / 2.0]);
+    let (books, outside) = (Books::now(&w), outside_elements(&w));
+    let r = 0.1 * w.map.side;
+    let moved = Act::Move { radius_m: r, depth_m: 5.0, to, heap_radius_m: r };
+    let mut earth = w.clone();
+    assert_eq!(earth.edit(&[Edit { place: from, act: moved }]), [true]);
+    books.assert_kept(&earth, 1e-9);
+    let after = outside_elements(&earth);
+    let scale = outside.iter().map(|v| v.abs()).fold(0.0, f64::max).max(1.0);
+    let drawn = outside.iter().zip(&after).map(|(a, b)| (a - b).abs()).fold(0.0, f64::max);
+    assert!(shaped(&earth).abs() < 1e-6 * 5.0 * disc(0.1) * w.map.side * w.map.side, "the edits shaped {} m3", shaped(&earth));
+    assert!(earth.relief.shaped.iter().any(|&m| m < -1.0) && earth.relief.shaped.iter().any(|&m| m > 0.0), "a cut and a heap");
+    let ground = Act::Ground { radius_m: r, height_m: 5.0, stroke_m: 0.0, make: 0 };
+    assert_eq!(w.edit(&[Edit { place: from, act: ground }]), [true]);
+    let raised = outside.iter().zip(outside_elements(&w)).map(|(a, b)| (a - b).abs()).fold(0.0, f64::max);
+    assert!(drawn < 1e-6 * raised && raised > 0.0, "moved earth drew {drawn} mol of {scale}, raised ground {raised}");
+}
+
+/// A meteor in standing liquid cuts its crater and heats nothing; on land it heats about its blast; the rain of
+/// paints near one place is one deluge.
+#[test]
+fn a_meteor_heats_land_and_paints_of_rain_gather_by_place() {
+    let w = small_world();
+    let i = inland(&w);
+    let [x0, y0, x1, y1] = w.map.bounds(i);
+    let place = [(x0 + x1) / 2.0, (y0 + y1) / 2.0];
+    let m = w.meteors(&[(place, 20.0)], 0.3 * w.map.side);
+    assert_eq!(m.afloat, [false]);
+    assert!(matches!(m.edits[..], [Edit { act: Act::Impact { .. }, .. }, Edit { act: Act::Heat { .. }, .. }]), "{:?}", m.edits);
+    let b = Brush { centre: place, radius_m: 1000.0 };
+    let near = Brush { centre: [place[0] + 1e-6, place[1]], radius_m: 1000.0 };
+    let far = Brush { centre: [place[0] + 1.0, place[1]], radius_m: 1000.0 };
+    let places = w.rain_places(&[(b, 1.0), (near, 3.0), (far, 2.0)]);
+    assert_eq!(places.len(), 2);
+    assert!((places[0].1 - 4.0).abs() < 1e-12 && places[1].1 == 2.0, "{places:?}");
 }

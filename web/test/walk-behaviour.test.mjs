@@ -1,11 +1,11 @@
-// How the animals go about (web/src/walk-kinds.ts, walk-bouts.ts, walk-census.ts): who lives in what company, how a day divides, and how
+// How the animals go about (web/src/walk/walk-kinds.ts, walk-bouts.ts, walk-census.ts): who lives in what company, how a day divides, and how
 // a change of the world's count shows. Run after `npx tsc -p .`: `node --test test/walk-behaviour.test.mjs`.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { walkOf, takersOf } from './kit.mjs';
 
 const walk = walkOf();
-const CELL_M = 2000, W = 8, ALONE = 0, HERD = 1, PACK = 2, REST = 0, FORAGE = 1, DRINK = 3, HEAD_DOWN = 1, LIE = 4, DEAD = 5, DAY = 86400;
+const CELL_M = 2000, W = 8, ALONE = 0, HERD = 1, PACK = 2, REST = 0, FORAGE = 1, DRINK = 2, HEAD_DOWN = 1, LIE = 4, DEAD = 5, DAY = 86400;
 /** A kind as the walk reads a slot: `kg`, the body temperature `keep` K, `REACH` and `STRENGTH` genes. */
 const kind = (kg, { keep = 311, reach = -0.5, strength = -0.5 } = {}) => ({ adultKg: kg, keep, reach, strength, work: 0.08, drinks: 1, walkMs: 1, warmMs: 1 });
 const takers = (slots, cell = [2, 2, 3, 3]) => takersOf(cell, slots, 1.2);
@@ -55,7 +55,7 @@ test('a day divides by the core\'s share out eating: rest in the main, feeding i
     let n = 0, rest = 0, forage = 0, drink = 0;
     for (const d of walk.herdsOf(table(takers([[0, 60]]), null, 0, nav), W, W)) {
       for (let s = 0; s < 3 * DAY; s += 60) {
-        const b = d.group.boutAt(s).activity, phase = ((s + 0) / DAY) % 1;
+        const b = walk.boutAt(d.group, s).activity, phase = ((s + 0) / DAY) % 1;
         n++; rest += b === REST ? 1 : 0; forage += b === FORAGE ? 1 : 0; drink += b === DRINK ? 1 : 0;
         void phase;
       }
@@ -72,7 +72,7 @@ test('a drinker stands on the bank with its head toward the water, never in it',
   for (const d of walk.herdsOf(table(takers([[0, 60]]), null, 0, river), W, W)) {
     const g = d.group;
     for (let s = 0; s < 3 * DAY; s += 20) {
-      if (g.boutAt(s).activity !== DRINK) continue;
+      if (walk.boutAt(g, s).activity !== DRINK) continue;
       for (let r = g.ranks[0]; r < g.ranks[0] + g.census.shown; r++) {
         const k = g.keyOf(r, s);
         if (k.pose === HEAD_DOWN && k.v[0] === 0) { stood++; assert.ok(!water(k.p0[0]), `member ${r} stands in the water at ${k.p0[0] % CELL_M} m`); }
@@ -152,7 +152,7 @@ test('a grazer covers the core\'s forage speed on average over a forage, and a h
     tk.cells[0].slots[0].genes.strength = strength;
     for (const d of walk.herdsOf(table(tk), W, W)) {
       for (let s = 0; s < 6 * DAY; s += 60) {
-        const b = d.group.boutAt(s);
+        const b = walk.boutAt(d.group, s);
         if (b.activity !== FORAGE || s < b.t0 + 2000 || s + 1620 > b.t1) continue;
         const a = d.group.middleAt(s), z = d.group.middleAt(s + 1620);
         return Math.hypot(z[0] - a[0], z[1] - a[1]) / 1620;
@@ -175,4 +175,53 @@ test('a dense square\'s groups are made over frames, none past the budget, and a
   let n = first;
   for (let f = 0; f < 4000 && t.building; f++) { t.startFrame(1); n = t.groupsIn(2, 2, true).length; }
   assert.equal(n, 6000);
+});
+
+test('a group with no way to its ground stays where it stands: a body never goes faster than its gait across the start of a bout', () => {
+  // Only a short way is found: a bout's ground a long creep from where the bout before ended has no way to it.
+  const blocked = { ...walk.OPEN_NAV, path: (_b, a, b) => (Math.hypot(a[0] - b[0], a[1] - b[1]) <= 60 ? [a, b] : null) };
+  const WALK = 1.2, GAP = 0.5;
+  const at = (g, rank, t) => { const k = g.keyOf(rank, t); return [k.p0[0] + k.v[0] * (Math.min(Math.max(t, k.t0), k.t1) - k.t0), k.p0[1] + k.v[1] * (Math.min(Math.max(t, k.t0), k.t1) - k.t0)]; };
+  let starts = 0;
+  for (const d of walk.herdsOf(table(takers([[0, 12]]), null, 0, blocked), W, W)) {
+    const g = d.group, rank = g.ranks[0];
+    for (let t = 0, n = -1; t < 4 * DAY; t += 600) {
+      const plan = g.planAt(t);
+      if (plan.n === n) continue;
+      n = plan.n;
+      const [a, b] = [at(g, rank, plan.start - GAP / 2), at(g, rank, plan.start + GAP / 2)];
+      starts++;
+      assert.ok(Math.hypot(b[0] - a[0], b[1] - a[1]) / GAP <= WALK * (1 + 1e-6) + 1e-6, `bout ${plan.n} starts ${Math.hypot(b[0] - a[0], b[1] - a[1])} m from where the bout before ended`);
+    }
+  }
+  assert.ok(starts > 10, 'bouts were looked at');
+});
+
+test('a frame plans only as much as its budget allows, and a group planned in a later frame stands where it would have stood in the first', () => {
+  // (Two grounds, so the second table makes its own groups.)
+  const make = planMs => walk.timetableFor(new Uint8Array(8), null, takers([[0, 60]]), W, 8, 0, CELL_M, { ...walk.OPEN_NAV }, 0, planMs);
+  const [late, ready] = [make(0), make(Infinity)], T = [100, 40000, 90000];
+  const [waiting, groups] = [walk.herdsOf(late, W, W).map(d => d.group), walk.herdsOf(ready, W, W).map(d => d.group)];
+  assert.ok(groups.length > 0);
+  for (const g of waiting) for (const t of T) assert.equal(g.settle(t), false, 'no time in the frame: no plan');
+  late.budget.ms = Infinity;
+  waiting.forEach((g, i) => {
+    for (const t of T) {
+      assert.equal(g.settle(t), true, 'a later frame plans it');
+      assert.deepEqual(g.keyOf(g.ranks[0], t), groups[i].keyOf(groups[i].ranks[0], t), 'a plan does not depend on the frame it was made in');
+    }
+  });
+});
+
+test('after a census only the members in a change are told their keys again by the clock', () => {
+  const before = takers([[0, 40]]), after = takers([[0, 36]]);
+  walk.herdsOf(table(before, null, 0), W, W).forEach(d => d.group.census.settle(1000, 5, true));
+  const groups = walk.herdsOf(table(after, before.cells, 1000), W, W).map(d => d.group);
+  groups.forEach(g => g.census.settle(2000, 5, true));
+  const g = groups.find(q => q.census.most > q.census.shown), t = 2002, changing = [];
+  assert.ok(g, 'a group lost members');
+  for (let rank = g.ranks[0]; rank < g.ranks[0] + g.census.most; rank++) if (g.changing(rank, t)) changing.push(rank);
+  assert.ok(g.fading(t), 'the census is under way');
+  assert.ok(changing.length > 0 && changing.length <= g.census.most - g.census.shown, `${changing.length} of ${g.census.most} members are in a change`);
+  assert.ok(changing.every(rank => rank >= g.ranks[0] + g.census.shown), 'those that went');
 });

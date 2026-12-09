@@ -1,4 +1,4 @@
-// The walk's laws (web/src/walk-group.ts): a body's place is a function of the real clock alone, and it never goes faster than
+// The walk's laws (web/src/walk/walk-group.ts): a body's place is a function of the real clock alone, and it never goes faster than
 // its gait. Run after `npx tsc -p .` (`npm run build` deletes the compiled modules): `node --test test/walk.test.mjs`.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -47,7 +47,7 @@ test('a new wall in the ground does not make a body jump', () => {
     const g = d.group, rank = g.ranks[0], [hx, hy] = [d.sx * CELL_M + d.home[0], d.sy * CELL_M + d.home[1]];
     let before = null, moved = 0;
     for (let t = 0; t < 260000; t += 61) {
-      if (t >= 12000 && nav.version === 1 && g.boutAt(t).activity === FORAGE) { nav.version = 2; nav.wall = (_b, x, y) => Math.hypot(x - hx, y - hy) > 20; }
+      if (t >= 12000 && nav.version === 1 && walk.boutAt(g, t).activity === FORAGE) { nav.version = 2; nav.wall = (_b, x, y) => Math.hypot(x - hx, y - hy) > 20; }
       for (const at of [t, t + DT]) {
         const k = g.keyOf(rank, at), p = [k.p0[0] + k.v[0] * (at - k.t0), k.p0[1] + k.v[1] * (at - k.t0)];
         if (at === t) before = p; else moved = Math.max(moved, Math.hypot(p[0] - before[0], p[1] - before[1]) / DT);

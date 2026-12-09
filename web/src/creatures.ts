@@ -15,19 +15,20 @@ import { Draw, Pass, Texture, Uniforms, notMade } from './gpu';
 import { groundDetail } from './detail';
 import type { LiveFrame, LiveLayer } from './live-pass';
 import type { Land } from './land';
-import type { Nav } from './walk-types';
+import type { Nav } from './walk/walk-types';
 import { SITES_SIDE, SlotTable, TakerCell, TakerFlow, Takers, readTakers } from './herds';
 import type { CoverField } from './canopy';
 import { baked } from './animal-form';
-import { BodyRef, KeyBook } from './walk-keys';
-import { WalkNav } from './walk-nav';
-import { coverOf, navOf } from './walk-nav-world';
-import { Timetable, timetableFor } from './walk-timetable';
-import { trailBook } from './trail-book';
-import { chases } from './walk-chases';
-import { placeOf } from './walk-chase';
-import type { WalkGroup } from './walk-group';
-import { lapse } from './timelapse';
+import { BodyRef, KeyBook } from './walk/walk-keys';
+import { KEYS_BINDING, SHADOW_REACH } from './shader-consts';
+import { WalkNav } from './walk/walk-nav';
+import { coverOf, navOf } from './walk/walk-nav-world';
+import { Timetable, Timetables } from './walk/walk-timetable';
+import type { TrailBook } from './trail-book';
+import type { Chases } from './walk/walk-chases';
+import { placeOf } from './walk/walk-chase';
+import type { WalkGroup } from './walk/walk-group';
+import type { Lapse } from './timelapse';
 import { NAV_TILES } from './ground';
 
 /** Animals are drawn where a pixel of the screen takes no more than this many metres: farther, none shows (a herd's
@@ -43,6 +44,8 @@ const READ_RETRY_MS = 250;
 /** A frame makes groups (walk-timetable.ts `startFrame`) for no more than this long, ms, and the draw is tried again this soon, ms,
  * while some are left to make: a dense square's groups come over a few frames and no frame stops for them. */
 const GROUP_BUILD_MS = 12, BUILD_RETRY_MS = 20;
+/** A frame plans groups' bouts (walk-group.ts `settle`) for no more than this long, ms: the groups that have no plan wait for the frames after. */
+const PLAN_MS = 8;
 /** An animal is drawn (and so moves at the gait's pace) where its body is this many pixels long at least (swarm.wgsl
  * `ONE_BY_ONE_PX`); under that it is not drawn. */
 export const SINGLE_FROM_PX = 0.6;
@@ -54,10 +57,6 @@ const HOME_ROAM_REACH = 1.5;
 
 /** The four-wide members of the animals' uniforms (lib/herd_marks.wgsl `Herds`). */
 const HEAD_VEC4S = 4;
-/** The most a body's shadow reaches from its foot, in body lengths (lib/herd_marks.wgsl `SHADOW_REACH`). */
-const SHADOW_REACH = 2.4;
-/** The key texture's binding in members.wgsl. */
-const KEYS_BINDING = 39;
 
 /** Where an animals' draw lies on the map (`Creatures.view`): its rectangle of the target (device px), the metres a pixel of the target
  * takes and the pixels of the screen to a css pixel, the draw's corner as a site cell and the metres into it, the squares in view
@@ -69,9 +68,13 @@ interface Bodies { refs: BodyRef[]; layout: string }
 
 /** The animals over the live map: what it reads (`set`), drawn by the GPU at every frame. */
 export class Creatures implements LiveLayer {
+  /** The kills' scenes, the trails' book and the time-lapse the animals are drawn by (main.ts makes them: other layers read them too). */
+  constructor(readonly chases: Chases, readonly trails: TrailBook, private lapse: Lapse) {}
+
   /** The live map, whose ground the animals stand on (none: a tape's map, no animal drawn). */
   land: Land | null = null;
   private world: World | null = null;
+  private readonly tables = new Timetables();
   /** The takers of the frame before and of the frame now, as the core sent them: the buffer of the frame now, to tell a
    * new one by. */
   private before: TakerCell[] | null = null;
@@ -81,6 +84,8 @@ export class Creatures implements LiveLayer {
   field: () => CoverField | null = () => null;
   private navKept: { land: Land; nav: WalkNav } | null = null;
   private keys: KeyBook | null = null;
+  /** The bodies listed at the last draw, and the name of that layout. */
+  private bodies: Bodies | null = null;
   /** How many frames of takers came: what waits for the next frame (`Bodies`) tells it by this. */
   frames = 0;
   /** What `prepare` decided to draw: its rectangle of the screen (x, y, w, h px), the bindings of its draw (none: no animal
@@ -97,8 +102,9 @@ export class Creatures implements LiveLayer {
   /** Whether a square the view covers has ground not read yet, in a view of few enough squares for the walk's tiles to hold them all
    * (`NAV_TILES`): the picture is not whole while it does. */
   private holding = false;
-  /** Whether a square in view has groups still to make (`Timetable.building`). */
+  /** Whether a square in view has groups still to make (`Timetable.building`), or groups near the view still to plan (`WalkGroup.settle`). */
   private building = false;
+  private planning = false;
   /** Whether the bodies are fading out or in (timelapse.ts) at the last draw. */
   private fading = false;
 
@@ -120,8 +126,8 @@ export class Creatures implements LiveLayer {
     const w = this.world, land = this.land;
     if (!w || !land || !this.source) return null;
     const m = w.meta;
-    const table = timetableFor(this.source, this.before, this.after, m.w, m.herds!.slots, Math.round(m.frames[0].year * YEAR_MONTHS), m.cell_m, this.nav(land), nowS);
-    trailBook.use(table);
+    const table = this.tables.of(this.source, this.before, this.after, m.w, m.herds!.slots, Math.round(m.frames[0].year * YEAR_MONTHS), m.cell_m, this.nav(land), nowS, PLAN_MS);
+    this.trails.use(table);
     return table;
   }
 
@@ -195,6 +201,7 @@ export class Creatures implements LiveLayer {
           if (g.spec.adultM < least) continue;
           const roam = g.spec.range * HOME_ROAM_REACH + g.reachM;
           if (g.home[0] + roam < view[0] || g.home[0] - roam > view[2] || g.home[1] + roam < view[1] || g.home[1] - roam > view[3]) continue;
+          if (!g.settle(t)) { this.planning = true; continue; }
           const [x, y] = g.middleAt(t), reach = g.reachM + SHADOW_REACH * g.spec.adultM;
           if (x + reach < view[0] || x - reach > view[2] || y + reach < view[1] || y - reach > view[3]) continue;
           out.push({ g, y: g.home[1] });
@@ -205,18 +212,19 @@ export class Creatures implements LiveLayer {
   }
 
   /** The bodies of `groups` at real time `t` (those that show and are in no scene) and those the scenes hold, and the name of that
-   * layout of rows. */
+   * layout of rows. The bodies are listed again only when the name changes (the groups, their censuses and the scenes are in it). */
   private bodiesOf(groups: WalkGroup[], t: number): Bodies {
+    const layout = groups.map(g => `${g.id}.${g.census.revision}.${g.fading(t) ? 1 : 0}`).join(',') + '|' + this.chases.layout();
+    if (this.bodies?.layout === layout) return this.bodies;
     const refs: BodyRef[] = [];
     for (const g of groups) {
       for (let rank = g.ranks[0]; rank < g.ranks[0] + g.census.most; rank++) {
-        if (chases.holds(placeOf(g, rank)) || !g.visible(rank, t)) continue;
+        if (this.chases.holds(placeOf(g, rank)) || !g.visible(rank, t)) continue;
         refs.push({ group: g, rank });
       }
     }
-    refs.push(...chases.bodies());
-    const layout = groups.map(g => `${g.id}.${g.census.revision}.${g.changing(t) ? 1 : 0}`).join(',') + '|' + chases.layout();
-    return { refs, layout };
+    refs.push(...this.chases.bodies());
+    return (this.bodies = { refs, layout });
   }
 
   /** Decide the draw of the animals over a map whose corner is at (ox, oy) and whose square takes `s` css px, on a screen of `d`
@@ -229,6 +237,7 @@ export class Creatures implements LiveLayer {
     this.reading = false;
     this.holding = false;
     this.building = false;
+    this.planning = false;
     const w = this.world, laws = this.land?.lawBinds(gpu), v = w && laws && this.source ? this.view(f) : null;
     if (!w || !laws || !v) return;
     const m = w.meta;
@@ -236,19 +245,19 @@ export class Creatures implements LiveLayer {
     // Takers stand in view: some cell that holds them meets the squares in sight.
     const [west, north, east, south] = [-ox / s, -oy / s, (W - ox) / s, (H - oy) / s];
     if (baked() <= 0) return;
-    const t = v.moment.ms / 1000, alpha = 1 - lapse.share(t);
-    this.fading = lapse.fading(t);
+    const t = v.moment.ms / 1000, alpha = 1 - this.lapse.share(t);
+    this.fading = this.lapse.fading(t);
     if (alpha <= 0) return;
     const table = this.walk(t);
     if (!table) return;
     table.startFrame(GROUP_BUILD_MS);
     const least = SINGLE_FROM_PX * v.mpp / v.seen;
     const groups = this.groupsIn(table, v.span, [west, north, east, south].map(x => x * m.cell_m), least, t);
-    this.shows = groups.length > 0 || chases.any();
+    this.shows = groups.length > 0 || this.chases.any();
     for (const g of groups) g.census.settle(t, between.length() / 1000, !between.running());
-    this.building = table.building;
+    this.building = table.building || this.planning;
     if (!this.shows) return;
-    if (!lapse.wants) chases.consider(table, groups, this.nav(this.land!), t);
+    if (!this.lapse.wants) this.chases.consider(table, groups, this.nav(this.land!), t);
     const body = this.bodiesOf(groups, t), keys = this.keys ??= new KeyBook(gpu);
     const count = keys.update(body.refs, body.layout, t);
     this.hz = Math.min(REDRAW_HZ[1], Math.max(REDRAW_HZ[0], keys.fastestMs / (v.mpp / v.seen) / PIXELS_A_DRAW));

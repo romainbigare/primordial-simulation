@@ -13,6 +13,7 @@ ask the owner.
 | What the tape records | `docs/tape.md` |
 | The plan, the priorities, the owner's decisions | `review/roadmap.md` |
 | How we work: build profiles, tests, the gate, pictures, helpers | `docs/workflow.md` |
+| What the code costs: time, memory, bytes, and how to measure each | `docs/costs.md` |
 | The laws | `core/src/<law>/`: `flow`, `change`, `cover` (plants), `fauna` (the takers), `flame`, `soil`; a cell's life in `life/`, what stands inside it in `inside/`, the ground's shape in `space/`, the books in `store/` |
 | How the map is drawn | `tape/src/ground/` (tiles) and `web/` (the page) |
 | How the page is looked at and measured | `web/look/` |

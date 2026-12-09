@@ -3,7 +3,7 @@
 // plants' camera and light: the animal as the map sees it, from the south and above, in the heading it goes, standing, grazing and
 // walking in a cycle of frames), standing on its foot as a plant does, in the shadow it casts as a plant's (models.wgsl `cast_of`).
 // Far away they are not drawn at all: an animal shows from `ONE_BY_ONE_PX` pixels long. Where each stands and how it goes is the
-// walk's (web/src/walk-timetable.ts): keys of constant velocity on the page's real clock, played by members.wgsl. Points are in
+// walk's (web/src/walk/walk-timetable.ts): keys of constant velocity on the page's real clock, played by members.wgsl. Points are in
 // metres, from the corner of the site cell the draw's corner lies in, so a place far from the map's corner keeps its fine detail.
 
 struct Herds {
@@ -16,7 +16,7 @@ struct Herds {
   // tiles' slope, and how strongly the animals cover the map.
   map: vec4f,
   // The share of the gap between two frames that has passed, the real time the keys are played at (s from the keys' epoch,
-  // web/src/walk-keys.ts), the page's real time, s (wrapped), and 1 where the animals' sprites are loaded and some stand in view,
+  // web/src/walk/walk-keys.ts), the page's real time, s (wrapped), and 1 where the animals' sprites are loaded and some stand in view,
   // else 0.
   time: vec4f,
 }
@@ -26,7 +26,7 @@ struct Herds {
 const HIDDEN_M = vec2f(0.02, 0.12);
 // How far an animal's sprite reaches from its foot, in lengths of its body (its cell's half side at most, and its cell's
 // foot over its top), and how far its shadow's tip, at most, from its foot.
-const SHADOW_REACH = 2.4;
+const SHADOW_REACH = 2.4; // (web/src/shader-consts.ts: the same number)
 // The share of an animal's height its shadow is cast from, as a plant's is cast from `STAND` of its height (plant.wgsl).
 const ANIMAL_STAND = STAND;
 // An animal's shadow blurs over this much of its cell at its foot to this much at its tip, at least a pixel (models.wgsl
