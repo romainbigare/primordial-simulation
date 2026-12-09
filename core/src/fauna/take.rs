@@ -185,12 +185,25 @@ pub struct Forage<'a> {
 
 /// What an eater's members do at some stocks of the scheme: the fall a day of each layer's stock (k), its searching
 /// time, s a day per member, the walls its members take a s, mol a member (all at the share of the day it eats, `scheme`),
-/// and the share of its working time its members are out, searching and handling (`out`: that share of the day it eats).
+/// and the share of its working time its members are out (`out`: that share of the day it eats).
+#[derive(Clone, Default)]
 struct Rate {
     fall: Vec<f64>,
     searching: f64,
     walls: f64,
     out: f64,
+}
+
+/// The rooms `rate` works in, one set for the whole scheme: what each layer meets, costs and holds for one eater, the
+/// diet and the order that ranks it, and the take of each layer a member makes.
+#[derive(Default)]
+struct Rooms {
+    meet: Vec<f64>,
+    handle: Vec<f64>,
+    energy: Vec<f64>,
+    each: Vec<f64>,
+    on: Vec<bool>,
+    order: Vec<usize>,
 }
 
 /// The layers an eater takes: the prey model's zero-one rule (MacArthur and Pianka 1966; Charnov 1976; Stephens and
@@ -201,19 +214,26 @@ struct Rate {
 /// (Holling's disk law): a layer that pays less than that costs more of the time than it brings. A layer that holds
 /// nothing to digest is not taken; one that is not met adds nothing to the rate, and is taken as it is found. The
 /// `energy` of a layer is for the eater that ranks it: its walls count as far as its gut splits them (`scheme`).
-fn diet(meet: &[f64], handle: &[f64], energy: &[f64]) -> Vec<bool> {
+fn diet(rooms: &mut Rooms) {
+    let Rooms { meet, handle, energy, on, order, .. } = rooms;
     let profit = |l: usize| energy[l] / handle[l].max(1e-300);
-    let mut order: Vec<usize> = (0..meet.len()).filter(|&l| energy[l] > 0.0).collect();
+    order.clear();
+    order.extend((0..meet.len()).filter(|&l| energy[l] > 0.0));
     order.sort_by(|&a, &b| profit(b).total_cmp(&profit(a)));
-    let (mut gain, mut time, mut taken) = (0.0, 1.0, vec![false; meet.len()]);
-    for l in order {
+    let (mut gain, mut time) = (0.0, 1.0);
+    on.clear();
+    on.resize(meet.len(), false);
+    for &l in order.iter() {
         if profit(l) <= gain / time {
             break;
         }
-        (taken[l], gain, time) = (true, gain + meet[l] * energy[l], time + meet[l] * handle[l]);
+        (on[l], gain, time) = (true, gain + meet[l] * energy[l], time + meet[l] * handle[l]);
     }
-    taken
 }
+
+/// What `scheme` finds: the kg each eater takes of each layer, and each eater's searching time and its time out eating, s a day
+/// per member.
+pub type Solved = (Vec<Vec<f64>>, Vec<f64>, Vec<f64>);
 
 /// What `eaters` take over `days` days of the `layers` on a cell of `area` m²: kg of each layer per eater, and each
 /// eater's searching time and its time out eating, searching and handling (`Rate::out` of its working time), s a day per
@@ -234,41 +254,62 @@ fn diet(meet: &[f64], handle: &[f64], energy: &[f64]) -> Vec<bool> {
 /// of its working time the members are out feeding (`Rate::out` of the eater they are, at the step before; all of it at
 /// the first), a resting member in its shelter being hard to find as the risk of a prey grows with its activity (Lima
 /// and Dill 1990; Werner and Anholt 1993), the hunters and the prey working in the same part of the day.
-pub fn scheme(eaters: &[Eater], layers: &Forage, area: f64, days: f64) -> (Vec<Vec<f64>>, Vec<f64>, Vec<f64>) {
+pub fn scheme(eaters: &[Eater], layers: &Forage, area: f64, days: f64) -> Solved {
     let (nl, step, stock) = (layers.stock.len(), days / SUBSTEPS as f64, layers.stock);
     let mut s = stock.to_vec();
     let (mut taken, mut searching, mut eating) = (vec![vec![0.0; nl]; eaters.len()], vec![0.0; eaters.len()], vec![0.0; eaters.len()]);
-    // What the members of eater `x` do at stocks `at`, its walls counting by the share `d`.
-    let rate = |x: &Eater, at: &[f64], d: f64, out: &[f64]| -> Rate {
+    let mut rooms = Rooms::default();
+    // What the members of eater `x` do at stocks `at`, its walls counting by the share `d`. An eater with no working
+    // time (the body of an empty group) takes and searches nothing, and all its members are out.
+    let mut rate = |x: &Eater, at: &[f64], d: f64, out: &[f64], into: &mut Rate| {
+        into.fall.clear();
+        if x.busy <= 0.0 {
+            into.fall.resize(nl, 0.0);
+            (into.searching, into.walls, into.out) = (0.0, 0.0, 1.0);
+            return;
+        }
         let found = |l: usize| layers.prey[l].map_or(x.search, |e| x.hunt * visible(layers.screen[l], x.sight) * out[e]);
-        let meet: Vec<f64> = (0..nl).map(|l| found(l) * x.reach[l] * at[l] / area).collect();
-        let handle: Vec<f64> = (0..nl).map(|l| layers.breaking[l] / x.chew.max(1e-300) + x.kill[l]).collect();
-        let energy: Vec<f64> = (0..nl).map(|l| digested_per_kg((layers.energy[l], layers.walls[l]), layers.per_wall, (layers.chewed, layers.opened), d)).collect();
-        let on = diet(&meet, &handle, &energy);
+        rooms.meet.clear();
+        rooms.meet.extend((0..nl).map(|l| found(l) * x.reach[l] * at[l] / area));
+        rooms.handle.clear();
+        rooms.handle.extend((0..nl).map(|l| layers.breaking[l] / x.chew.max(1e-300) + x.kill[l]));
+        rooms.energy.clear();
+        rooms.energy.extend((0..nl).map(|l| digested_per_kg((layers.energy[l], layers.walls[l]), layers.per_wall, (layers.chewed, layers.opened), d)));
+        diet(&mut rooms);
+        let Rooms { meet, handle, energy, each, on, .. } = &mut rooms;
         let slow = 1.0 + (0..nl).filter(|&l| on[l]).map(|l| meet[l] * handle[l]).sum::<f64>();
-        let each: Vec<f64> = (0..nl).map(|l| if on[l] { x.busy * found(l) * x.reach[l] / area / slow } else { 0.0 }).collect();
+        each.clear();
+        each.extend((0..nl).map(|l| if on[l] { x.busy * found(l) * x.reach[l] / area / slow } else { 0.0 }));
         let digested: f64 = (0..nl).map(|l| each[l] * at[l] * energy[l]).sum();
         let full = if digested > x.most { x.most / digested } else { 1.0 };
-        let walls = full * (0..nl).map(|l| each[l] * at[l] * layers.walls[l]).sum::<f64>() / DAY;
-        Rate { fall: each.iter().map(|k| x.n * k * full).collect(), searching: full * x.busy / slow, walls, out: full }
+        into.walls = full * (0..nl).map(|l| each[l] * at[l] * layers.walls[l]).sum::<f64>() / DAY;
+        into.fall.extend(each.iter().map(|k| x.n * k * full));
+        (into.searching, into.out) = (full * x.busy / slow, full);
     };
-    let rates = |at: &[f64], out: &[f64]| -> Vec<Rate> {
-        let per = |x: &Eater| {
-            let full = rate(x, at, 1.0, out);
-            if full.walls > x.gut { rate(x, at, x.gut / full.walls, out) } else { full }
-        };
-        eaters.iter().map(per).collect()
+    let mut rates = |at: &[f64], out: &[f64], into: &mut Vec<Rate>| {
+        into.resize_with(eaters.len(), Rate::default);
+        for (x, r) in eaters.iter().zip(into.iter_mut()) {
+            rate(x, at, 1.0, out, r);
+            if r.walls > x.gut {
+                rate(x, at, x.gut / r.walls, out, r);
+            }
+        }
     };
+    let (mut start, mut r) = (Vec::new(), Vec::new());
     let mut out = vec![1.0; eaters.len()];
     if layers.prey.iter().any(Option::is_some) {
-        out = rates(&s, &out).iter().map(|r| r.out).collect();
+        rates(&s, &out, &mut r);
+        out = r.iter().map(|r| r.out).collect();
     }
     let fall = |r: &[Rate], l: usize| r.iter().map(|e| e.fall[l]).sum::<f64>();
+    let mut middle = vec![0.0; nl];
     for _ in 0..SUBSTEPS {
-        let start = rates(&s, &out);
-        let middle: Vec<f64> = (0..nl).map(|l| s[l] * (1.0 - fall(&start, l) * step / 2.0).max(0.0)).collect();
-        let r = rates(&middle, &out);
-        out = r.iter().map(|x| x.out).collect();
+        rates(&s, &out, &mut start);
+        for l in 0..nl {
+            middle[l] = s[l] * (1.0 - fall(&start, l) * step / 2.0).max(0.0);
+        }
+        rates(&middle, &out, &mut r);
+        out.iter_mut().zip(&r).for_each(|(o, x)| *o = x.out);
         r.iter().enumerate().for_each(|(e, x)| searching[e] += x.searching / SUBSTEPS as f64);
         r.iter().zip(eaters).enumerate().for_each(|(e, (x, eater))| eating[e] += x.out * eater.busy / SUBSTEPS as f64);
         for l in 0..nl {
