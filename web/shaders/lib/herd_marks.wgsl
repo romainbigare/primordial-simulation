@@ -16,11 +16,14 @@ struct Herds {
   // tiles' slope, and how strongly the animals cover the map.
   map: vec4f,
   // The share of the gap between two frames that has passed, the real time the keys are played at (s from the keys' epoch,
-  // web/src/walk/walk-keys.ts), the page's real time, s (wrapped), and 1 where the animals' sprites are loaded and some stand in view,
+  // web/src/walk/walk-keys.ts), the page's real time, s (wrapped), and 1 where the animals' sprites are loaded,
   // else 0.
   time: vec4f,
 }
 @group(0) @binding(3) var<uniform> herds: Herds;
+// The animals' sprites (web/src/detail.ts `ANIMALS`, web/src/shader-consts.ts `ANIMALS_BINDING`): an array of their own, whole where animals
+// can show, else one white texel (`herds.time.w` is 0).
+@group(0) @binding(40) var animals_tex: texture_2d_array<f32>;
 
 // An animal hides in liquid this deep, m, from the first and wholly from the second.
 const HIDDEN_M = vec2f(0.02, 0.12);
@@ -65,7 +68,7 @@ fn animal_texel(ent: i32, k: i32, uv: vec2f, g: f32) -> vec4f {
   let c = at % (grid * grid);
   let quarter = vec2f(f32(c % grid), f32(c / grid));
   let step = 1.0 / f32(grid);
-  let t = textureSampleGrad(detail_tex, detail_sampler, (quarter + uv) * step, ANIMALS_FROM + animal_layer0(ent) + at / (grid * grid), vec2f(step * g, 0.0), vec2f(0.0, step * g));
+  let t = textureSampleGrad(animals_tex, detail_sampler, (quarter + uv) * step, animal_layer0(ent) + at / (grid * grid), vec2f(step * g, 0.0), vec2f(0.0, step * g));
   let inside = vec4f(uv, 1.0 - uv) / max(0.5 * g, 1e-6);
   return vec4f(exposed(t.rgb), t.a * smoothstep(0.0, 1.0, min(min(inside.x, inside.y), min(inside.z, inside.w))));
 }
