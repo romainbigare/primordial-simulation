@@ -1,6 +1,6 @@
 import { World, YEAR_MONTHS, gunzip, parse, fmt, fmtYear, unitText, fetchBytes } from './data';
 import { Speed } from './speed';
-import { trailBook } from './trail-book';
+import { TrailBook } from './trail-book';
 import { CLASSES, GROUND_LAYERS, mapFields, rampFor, rampCss, wetOf } from './earth';
 import { MapView, View } from './map';
 import type { HeldGpu } from './gpu';
@@ -17,8 +17,8 @@ import { Bodies } from './bodies';
 import { Creatures } from './creatures';
 import { HerdMarks } from './herd-badges';
 import { LapseView } from './lapse-view';
-import { lapse } from './timelapse';
-import { chases } from './walk-chases';
+import { Lapse } from './timelapse';
+import { Chases } from './walk/walk-chases';
 import { AnimalsPanel } from './animals-panel';
 import { Flames } from './flames';
 import { Fire } from './fire';
@@ -122,7 +122,9 @@ let viewTimer = 0;
 const slots = new CoverSlots();
 let thingsKey = '';
 /** Fire on the live map: its scars, flames and smoke. */
-const fire = new Fire();
+/** The animals' state the layers share: the trails, the kills' scenes and the time-lapse. */
+const trailBook = new TrailBook(), chases = new Chases(), lapse = new Lapse();
+const fire = new Fire(trailBook);
 map.fire = fire;
 trailBook.changed = () => map.forgetAround();
 trailBook.more = () => map.invalidate();
@@ -132,9 +134,9 @@ fire.played = begun => { if (!begun) repaint(); map.forgetAround(); };
 /** The cover of the live map (with no layer shown), its plants scorched on fresh scars. */
 const vegetation = new Vegetation(fire);
 /** The animals over it (the takers of the core's frames). */
-const creatures = new Creatures();
+const creatures = new Creatures(chases, trailBook, lapse);
 /** The herds marked over the map by hand (badges, rings, trails). */
-const herdMarks = new HerdMarks();
+const herdMarks = new HerdMarks(trailBook, lapse);
 /** What the map shows over the animals while play is fast: where each kind lives and where it moves (lapse-view.ts). */
 const lapseView = new LapseView(creatures, lapse, () => herdMarks.trails);
 const flames = new Flames(fire);

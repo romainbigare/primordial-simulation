@@ -11,6 +11,7 @@ import type { Fire } from './fire';
 import type { Slain } from './god-types';
 import type { LiveFrame, LiveLayer } from './live-pass';
 import { SITES_SIDE } from './herds';
+import { SHADOW_REACH } from './shader-consts';
 import { slainBodies } from './body-slain';
 import { Body, BODY_KIND } from './body-types';
 import type { Impact } from './body-slain';
@@ -32,8 +33,6 @@ const BODY_FPS = 10;
 /** A burnt body's embers glow this long after its fire's front reached it, s (about `HOT_COOL_H` of the Fire look, played
  * as its map plays it: burns.ts), and are drawn anew at `BODY_FPS` then. */
 const EMBER_S = 40;
-/** The reach of a body's sprite and shadow, in its lengths (lib/herd_marks.wgsl `SHADOW_REACH`). */
-const REACH_LENGTHS = 2.4;
 /** The squares about the view whose cells' dead are placed (the rest are not in sight and have no ground to stand on yet). */
 const MARGIN_SQUARES = 1;
 
@@ -104,7 +103,7 @@ export class Bodies implements LiveLayer {
     const side = f.s * f.d, per = side / meta.cell_m, [left, top] = [f.ox * f.d, f.oy * f.d];
     const centre = [(view.x0 + view.x1) / 2, (view.y0 + view.y1) / 2];
     const seen = this.list.flatMap(b => {
-      const at = laid(b, now), px = [left + at.x * per, top + at.y * per], reach = REACH_LENGTHS * b.len * per;
+      const at = laid(b, now), px = [left + at.x * per, top + at.y * per], reach = SHADOW_REACH * b.len * per;
       if (b.len * per < SINGLE_FROM_PX || px[0] + reach < view.x0 || px[0] - reach > view.x1 || px[1] + reach < view.y0 || px[1] - reach > view.y1) return [];
       return [{ b, at, px, reach, far: Math.hypot(px[0] - centre[0], px[1] - centre[1]) }];
     });

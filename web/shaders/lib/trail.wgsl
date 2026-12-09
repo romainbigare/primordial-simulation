@@ -4,7 +4,7 @@
 // by noise, its line wandering a little about the way the walk found, and its wear patchy along its length; it is drawn at least a
 // pixel wide each side, as faint as it is thin. Points are in metres from the map's north-west corner.
 
-// The trails in view the uniforms hold (`Fire.trails`, web/src/fire.ts `TRAIL_SEGS`): the first vec4's x is how many; each
+// The trails in view the uniforms hold (`Fire.trails`, web/src/shader-consts.ts `TRAIL_SEGS`): the first vec4's x is how many; each
 // then takes two: a segment's ends (west, north, east, south), and its half width, m, the share of its cover trampled away,
 // its noise stream and the metres along its trail it starts at.
 const TRAIL_SEGS = 64;

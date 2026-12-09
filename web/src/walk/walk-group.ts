@@ -1,26 +1,27 @@
-// A group of animals as the page walks it (walk-types.ts `Group`): a herd, a pack, or one alone. Its day is a row of bouts on the
+// A group of animals as the page walks it: a herd, a pack, or one alone. Its day is a row of bouts on the
 // page's real clock, each `BOUT_1KG_S` s of its mass to the quarter long (Calder 1984: an animal's own times grow as its mass to
 // the quarter; a big grazer feeds for hours at a stretch, a small one for minutes). What a bout is follows from the day and the
 // core's numbers (walk-bouts.ts): feeding in the active hours of the morning and evening, one drink a day, rest in cover the
 // rest of the time. A bout is a walk to its ground, then its own stretch (a forage, a drink, a rest); nothing carries from bout to
-// bout but where the last one ended, which is a function of that bout alone, so any moment can be asked at once. Each member goes by
+// bout but where the last one ended, which is a function of that bout (and, where a group finds no way, of the bouts just before it), so any
+// moment can be asked at once. Each member goes by
 // its own legs about the group's: they are straight and of constant velocity, which members.wgsl plays.
-import { Activity, Body, Bout, Group, MotionKey, Nav, Pose, V2 } from './walk-types';
+import { Activity, Body, MotionKey, Nav, Pose, V2 } from './walk-types';
 import { unit } from './walk-seed';
-import { smooth } from './earth';
+import { smooth } from '../earth';
 import { Change, Census, FADE_S, ARRIVE_S, BORN_LIE_S, DYING_S, DEAD_S, GHOST_MOST_S, WALK_IN_SHARE, State } from './walk-census';
-import { Bouts, Plan, Way, Creep, Kept, GroupSpec, SUB_S, LEG_SUBS } from './walk-bouts';
+import { Bouts, Plan, Way, Kept } from './walk-bouts';
+import { Creep } from './walk-places';
+import { GroupSpec, SUB_S, LEG_SUBS } from './walk-spec';
 import { KindOf, canMove, vigilShare } from './walk-kinds';
 import { Shore, follows } from './walk-layout';
+import { Budget } from './walk-budget';
 
-export { GroupSpec } from './walk-bouts';
-import { chaseKey } from './walk-chases';
+export { GroupSpec } from './walk-spec';
 
 /** The ground a walking animal covers in one cycle of its walk's frames, in body lengths (a stride is about as long as the animal;
  * Alexander 1976). */
 export const STRIDE_LENGTHS = 0.9;
-/** The height an animal stands, in its lengths: a stand-in until the core's own (`stand_lengths`) is sent. */
-export const STAND_LENGTHS = 0.5;
 /** The share of the members that lie at rest (the rest stand, chewing the cud). */
 const LIE_SHARE = 0.7;
 /** The share of the members' lengths a change of the young's share moves over (see `youngLook`). */
@@ -38,7 +39,7 @@ const dist = (a: V2, b: V2) => Math.hypot(a[0] - b[0], a[1] - b[1]);
 const headingOf = (a: V2, b: V2) => Math.atan2(b[1] - a[1], b[0] - a[0]);
 const lerp2 = (a: V2, b: V2, x: number): V2 => [a[0] + (b[0] - a[0]) * x, a[1] + (b[1] - a[1]) * x];
 
-export class WalkGroup implements Group {
+export class WalkGroup {
   readonly id: number;
   readonly square: number;
   readonly slot: number;
@@ -51,25 +52,29 @@ export class WalkGroup implements Group {
   private seen: number;
   private latest = -Infinity;
 
-  constructor(readonly spec: GroupSpec, private nav: Nav, home: V2, mapW: number, census: Census, private kind: KindOf) {
+  constructor(readonly spec: GroupSpec, private nav: Nav, home: V2, mapW: number, census: Census, private kind: KindOf, private budget: Budget) {
     this.id = ((spec.sy * mapW + spec.sx) * 8 + spec.slot) * 65536 + spec.index;
     this.square = spec.sy * mapW + spec.sx;
     this.slot = spec.slot;
     this.ranks = spec.ranks;
     this.home = home;
     this.census = census;
-    this.body = { kg: spec.adultKg, lengthM: spec.adultM, standM: STAND_LENGTHS * spec.adultM, perMJ: spec.perMJ, walkMs: spec.walkMs, restW: spec.restW };
+    this.body = { kg: spec.adultKg, lengthM: spec.adultM, standM: spec.standM, perMJ: spec.perMJ, walkMs: spec.walkMs, restW: spec.restW };
     this.bouts = new Bouts(spec, nav, home, this.body, () => this.kind);
     this.seen = nav.version;
   }
 
-  /** The numbers of the kind now (its warmth changes with the season). */
-  refresh(kind: KindOf): void { this.kind = kind; }
+  /** The numbers of the kind now (its warmth changes with the season), and the budget of the frames of the timetable that holds the group now. */
+  refresh(kind: KindOf, budget: Budget): void { this.kind = kind; this.budget = budget; }
 
-  /** The bout that holds `t`, as the walk's `Bout`: its walk to its ground, then what it is. */
-  boutAt(t: number): Bout {
-    const p = this.planAt(t), walking = t < p.start + p.travelS;
-    return { n: p.n, activity: walking ? Activity.Travel : p.activity, t0: p.start, t1: p.start + (walking ? p.travelS : this.bouts.boutS), from: p.from.at, to: walking ? p.main.enter : p.main.exit.at };
+  /** Plan the bout that holds `t` (if the frame's budget allows) and the one after it, so a bout's plan is there before its start: whether the
+   * bout that holds `t` is planned. A group not planned is not asked for places: it keeps what it has and plans in a later frame. */
+  settle(t: number): boolean {
+    const n = this.bouts.slotAt(t), era = this.eraAt(t);
+    const planned = (k: number): boolean => era.plans.has(k) || (this.budget.open() && (this.budget.charge(() => this.bouts.plan(k, era)), true));
+    const now = planned(n);
+    if (now) planned(n + 1);
+    return now;
   }
 
   /** How far from its middle the group's bodies reach, m: its widest layout, and a file as long as the group. */
@@ -87,7 +92,8 @@ export class WalkGroup implements Group {
     return [piece.p0[0] + piece.v[0] * s, piece.p0[1] + piece.v[1] * s];
   }
 
-  private planAt(t: number): Plan { return this.bouts.plan(this.bouts.slotAt(t), this.eraAt(t)); }
+  /** The plan of the bout that holds `t`. */
+  planAt(t: number): Plan { return this.bouts.plan(this.bouts.slotAt(t), this.eraAt(t)); }
 
   /** The era that holds real time `t`. A change of the ground, noticed at the latest time asked, keeps every plan under way as it is
    * (a bout keeps its path until it ends) unless the bout now under way meets a wall of the new ground: then a new era begins at that
@@ -95,11 +101,13 @@ export class WalkGroup implements Group {
   private eraAt(t: number): Era {
     this.latest = Math.max(this.latest, t);
     if (this.nav.version !== this.seen) {
-      this.seen = this.nav.version;
-      const era = this.eras[this.eras.length - 1], n = this.bouts.slotAt(this.latest);
-      for (const key of [...era.plans.keys()]) if (key > n) era.plans.delete(key);
-      const under = era.plans.get(n);
-      if (under && this.bouts.meetsWall(under)) this.eras.push({ t: this.latest, plans: new Map(), mains: new Map(), shifts: new Map() });
+      const era = this.eras[this.eras.length - 1], n = this.bouts.slotAt(this.latest), under = era.plans.get(n), meets = under !== undefined && this.bouts.meetsWall(under);
+      // (A plan that meets a wall is planned afresh in a frame with time to; till then the body goes on by the plan it has.)
+      if (!meets || this.budget.open()) {
+        this.seen = this.nav.version;
+        for (const key of [...era.plans.keys()]) if (key > n) era.plans.delete(key);
+        if (meets) this.eras.push({ t: this.latest, plans: new Map(), mains: new Map(), shifts: new Map() });
+      }
     }
     let k = this.eras.length - 1;
     while (k > 0 && this.eras[k].t > t) k--;
@@ -181,15 +189,20 @@ export class WalkGroup implements Group {
   /** Whether member `rank` shows at all at `t` (it has not gone). */
   visible(rank: number, t: number): boolean { return this.census.stateOf(rank - this.ranks[0], t).change !== Change.Gone; }
 
-  /** Whether the members' looks change by the clock at `t` (a fade or a growth is under way). */
-  changing(t: number): boolean { return this.census.fading(t); }
+  /** Whether some member's look changes by the clock at `t` (a fade or a growth is under way): the draw's rows are told by this. */
+  fading(t: number): boolean { return this.census.fading(t); }
 
-  /** The key of member `rank` at `t`: a scene's (walk-chases.ts) where the body is in one, else its group's timetable's. */
-  keyOf(rank: number, t: number): MotionKey { return chaseKey(this, rank, t) ?? this.baseKeyOf(rank, t); }
+  /** Whether the look of member `rank` changes by the clock at `t`: it is in a change (a fade, a birth, a walk in or off, a death) or the
+   * members grow. */
+  changing(rank: number, t: number): boolean {
+    if (this.census.growing(t)) return true;
+    const change = this.census.stateOf(rank - this.ranks[0], t).change;
+    return change !== Change.Whole && change !== Change.Gone;
+  }
 
-  /** The stretch of member `rank`'s way at `t` as the census makes it: its place from the group's plan, or the change it is in (a
-   * birth, a walk in or off, a death). */
-  baseKeyOf(rank: number, t: number): MotionKey {
+  /** The key of member `rank` at `t`, as its group's timetable has it (a scene may hold the body instead, walk-chases.ts): its stretch of way as
+   * the census makes it, its place from the group's plan, or the change it is in (a birth, a walk in or off, a death). */
+  keyOf(rank: number, t: number): MotionKey {
     const i = rank - this.ranks[0], st = this.census.stateOf(i, t), len = this.lengthOf(rank, t);
     const made = this.changed(st, i, rank, this.pieceOf(t, i));
     return { ...made.piece, stride: STRIDE_LENGTHS * len, animal: this.spec.animal, lengthM: len, alpha: made.alpha };

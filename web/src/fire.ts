@@ -9,7 +9,8 @@ import { Draw, Gpu, Texture, Uniforms, notMade } from './gpu';
 import { half } from './canopy';
 import type { MapLook } from './field-window';
 import { between } from './between';
-import { trailBook } from './trail-book';
+import type { TrailBook } from './trail-book';
+import { TRAIL_SEGS } from './shader-consts';
 
 /** What fire did on each square, a number a square (the core's layers, `LAYERS`). */
 export interface FirePlanes {
@@ -43,8 +44,6 @@ const FIRE_PLANES = 4;
 const SMOKE_FORMAT = 'rgba8unorm';
 /** The time the flames are drawn at, s, wraps round after this many seconds (a float keeps its steps fine). */
 const TIME_WRAP_S = 600;
-/** The most segments of the trails the ground reads at once (lib/trail.wgsl `TRAIL_SEGS`). */
-export const TRAIL_SEGS = 64;
 /** Of the uniforms of fire.wgsl (`Fire`), four-wide members: four, then the burns', then the trails' (their count, then two a segment: trail-book.ts). */
 const FIRE_VEC4S = 4 + BURNS * BURN_VEC4S + 1 + 2 * TRAIL_SEGS;
 /** A burn's flames are at least this long where the core keeps none, m. */
@@ -54,6 +53,8 @@ const BURN_FLAME_M = 1.5;
 export type Box = [number, number, number, number];
 
 export class Fire {
+  constructor(private trailBook: TrailBook) {}
+
   /** The planes of the latest frame as the GPU takes them, and the frame before's (`dataBefore`: what was `data` when the last
    * frame came; null: none known then, the planes of nothing): the texture holds the latest, then the frame before's, and
    * fire.wgsl blends the two by the share between the frames (between.ts). */
@@ -179,7 +180,7 @@ export class Fire {
 
   /** What the plants' marks read of fire (`planeBinds`) at time `now` (performance.now, ms), as text, but for the time
    * itself (which only the flames read): the planes put and the burns of god mode as they stand. */
-  contents(now: number): string { return [this.written, ...this.burns.uniforms(now, this.last[5], true), trailBook.contents()].join(); }
+  contents(now: number): string { return [this.written, ...this.burns.uniforms(now, this.last[5], true), this.trailBook.contents()].join(); }
 
   /** The world stepped: the burns have burnt out, and the fire shown is the core's own (each burn kept still lies
    * about its strike). */
@@ -255,7 +256,7 @@ export class Fire {
   /** The trails' vec4s (trail-book.ts) into the uniforms `u`, after the burns' (none where the view's size, `px`, is not given). */
   private trails(u: Uniforms, frame: number[], px: [number, number] | undefined): void {
     if (!px) return;
-    const t = trailBook.uniforms(frame, px);
+    const t = this.trailBook.uniforms(frame, px);
     for (let k = 0; k < t.length; k += 4) u.vec4(...t.slice(k, k + 4));
   }
 

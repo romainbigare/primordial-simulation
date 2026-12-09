@@ -51,24 +51,22 @@ fn the_list_holds_each_cell_with_takers_and_their_slots() {
     let walk = r.f32() as f64;
     assert!(walk > 0.0 && walk <= (0.25 * 9.81 * w.cfg.phys.stand_lengths * (mass / 1e3).cbrt()).sqrt() * 1.1, "an adult walks at Froude 0.25 of its hip height, at most");
     assert_eq!(r.f32(), 0.0, "no month ran: no search speed");
-    let (run, stand, per_m) = (r.f32(), r.f32(), r.f32());
-    assert!(run as f64 > walk && stand > 0.0 && per_m > 0.0, "it gallops faster than it walks, stands up and pays for its steps");
+    let (stand, per_m) = (r.f32(), r.f32());
+    assert!(stand > 0.0 && per_m > 0.0, "it stands up and pays for its steps");
     assert_eq!((r.f32(), r.f32()), (0.0, 0.0), "no month ran: no time out, no trips");
     assert!(r.f32() > 0.0, "its upkeep at rest");
-    assert_eq!(r.u32(), i as u32, "no month ran: its own cell");
-    assert!(r.f32() > run, "its top sprint is above its gallop");
+    assert!(r.f32() as f64 > walk, "its top sprint is above its walk");
     assert!(r.f32() as f64 >= walk && walk > 0.0, "its walk at the full pace of its work is at least the walk it keeps");
     assert_eq!((r.u32(), r.u32()), (0, 0), "no lot landed, no kill");
     assert!(r.0.is_empty(), "nothing after the last record");
     assert!(w.life.cell_at(i).fauna.held().eq([slot]), "the slot it names holds them");
 }
 
-/// The word of a slot's record that holds its drinks a day, and the one that holds the cell it fetches liquid from.
-const DRINKS_WORD: usize = 18;
-const FROM_WORD: usize = 20;
+/// The word of a slot's record that holds its drinks a day.
+const DRINKS_WORD: usize = 17;
 
 /// A slot that drinks only its own cell's liquid (a pond a metre deep stands on it) drinks: its drinks a day are over
-/// 0 and the cell it drinks from is its own (`fauna::way::drinks`, docs/tape.md).
+/// 0 (`fauna::way::drinks`, docs/tape.md).
 #[test]
 fn a_slot_that_drinks_its_own_cells_liquid_drinks() {
     let (mut w, i) = testkit::start();
@@ -78,10 +76,8 @@ fn a_slot_that_drinks_its_own_cells_liquid_drinks() {
     let bytes = tape::herds(&w);
     let word = |k: usize| -> [u8; 4] { bytes[4 * k..4 * k + 4].try_into().unwrap() };
     let slot = 1 + tape::CELL_WORDS;
-    let (drinks, from) = (f32::from_le_bytes(word(slot + DRINKS_WORD)), u32::from_le_bytes(word(slot + FROM_WORD)));
-    println!("{drinks} drinks a day, from cell {from} (its own: {i})");
+    let drinks = f32::from_le_bytes(word(slot + DRINKS_WORD));
     assert!(drinks > 0.0 && drinks.is_finite(), "{drinks} drinks a day of its own cell's liquid");
-    assert_eq!(from as usize, i, "it drinks its own cell's liquid");
 }
 
 #[test]

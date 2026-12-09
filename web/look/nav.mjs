@@ -1,4 +1,4 @@
-// The ground the animals walk on (web/src/walk-nav.ts), looked at on the page's own world: what the 8 m tiles keep of the
+// The ground the animals walk on (web/src/walk/walk-nav.ts), looked at on the page's own world: what the 8 m tiles keep of the
 // rivers, the walls of a body of three sizes drawn over the map, and the ms of a way. A debug build of the page only: the
 // hooks are put into a copy of the built page (`site`), never into the page itself. `node look/nav.mjs OUT` in web/.
 import { readFileSync, writeFileSync, mkdirSync } from 'node:fs';

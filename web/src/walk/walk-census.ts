@@ -98,8 +98,11 @@ export class Census {
 
   /** Whether some member's look changes by the clock at `t` (a fade is under way). */
   fading(t: number): boolean {
-    return this.steps.some(s => t >= s.t && t - s.t < OVERLAY_S) || t - this.young[2] < YOUNG_GROWS_S;
+    return this.steps.some(s => t >= s.t && t - s.t < OVERLAY_S) || this.growing(t);
   }
+
+  /** Whether the members' lengths move at `t` (the young's share is changing over `YOUNG_GROWS_S`). */
+  growing(t: number): boolean { return this.young[0] !== this.young[1] && t - this.young[2] < YOUNG_GROWS_S; }
 
   /** The share of its members young as shown at `t`: moving over `YOUNG_GROWS_S` from the share before the last census to the one it found. */
   youngAt(t: number): number {

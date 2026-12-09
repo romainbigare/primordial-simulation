@@ -70,7 +70,7 @@ function trailOf(cells: number[], wear: Lattice, traffic: Lattice, widths: Latti
 }
 
 /** The line `points` simplified to within `tolerance` m of itself (Douglas and Peucker 1973). */
-export function simplifyLine(points: V2[], tolerance: number): V2[] {
+function simplifyLine(points: V2[], tolerance: number): V2[] {
   if (points.length < 3) return points;
   const a = points[0], b = points[points.length - 1], len = Math.hypot(b[0] - a[0], b[1] - a[1]);
   let far = 0, at = 0;

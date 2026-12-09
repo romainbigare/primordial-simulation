@@ -1,4 +1,4 @@
-// The slope the walk reads (web/src/walk-nav.ts `slopeAt`) checked against the heights of the tiles it reads: a histogram of the
+// The slope the walk reads (web/src/walk/walk-nav.ts `slopeAt`) checked against the heights of the tiles it reads: a histogram of the
 // slope of the 8 m texels about the mountain and the river, three texels worked by hand from their neighbours' heights, and where
 // the steep texels of the river's view lie. `node look/nav-slope.mjs`.
 import * as P from './page.mjs';
