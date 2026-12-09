@@ -24,7 +24,7 @@ function playwright() {
  * this. */
 const HOOKS = `
 boot.end(true);
-window.__ew = { map, vegetation, creatures, trailBook, chases, herdMarks, lapse, lapseView, speed, fire, god, between, bodies, laid, course, setGod, brushWave, brushStorm, godTool: label => godClasses(() => live?.kinds ?? []).flatMap(c => c.categories).flatMap(c => c.tools).find(t => t.label === label),
+window.__ew = { map, vegetation, creatures, trailBook, chases, herdMarks, lapse, lapseView, speed, fire, god, between, bodies, laid, course, setGod, brushes, godTool: label => godClasses(() => live?.kinds ?? []).flatMap(c => c.categories).flatMap(c => c.tools).find(t => t.label === label),
   get world() { return world; }, get live() { return live; }, get land() { return land; }, get playing() { return playing; },
   setLayer, togglePlay, setSpeed(s) { live && live.rate(s); },
   open: u => fetch(u).then(r => r.arrayBuffer()).then(openSaved),
@@ -36,7 +36,7 @@ const SCRIPT_END = '})();\n</script>';
 /** Copy the built page into `out/look/<name>` with the hooks, its programs replaced by `shaders` (the JSON of
  * web/shade) where given. Returns the folder. */
 export function site(name, shaders = null) {
-  const dist = join(ROOT, 'web/dist'), dir = join(OUT, name);
+  const dist = process.env.LOOK_DIST ?? join(ROOT, 'web/dist'), dir = join(OUT, name);
   if (!existsSync(join(dist, 'index.html'))) throw new Error('No built page: in web/, run npm run wasm and npm run build.');
   mkdirSync(dir, { recursive: true });
   cpSync(dist, dir, { recursive: true });

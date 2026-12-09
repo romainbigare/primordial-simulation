@@ -33,13 +33,10 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
 /** The square ([x, y], in squares) of the page's world that holds most members of animals longer than `BIG_M` (the slot table of the last frame). */
 function densest(page) {
   return page.evaluate(big => {
-    const c = window.__ew.creatures, t = c.slots(), m = c.meta();
-    const slots = m.herds.slots, T = t.table, best = { n: 0, at: [0, 0] };
-    for (let sy = 0; sy < m.h; sy++) for (let sx = 0; sx < m.w; sx++) {
-      let n = 0;
-      for (let r = 0; r < slots; r++) { const a = ((sy * slots + r) * m.w + sx) * 5 * 4; if (T[a + 4] >= big) n += T[a + 1]; }
-      if (n > best.n) { best.n = n; best.at = [sx + 0.5, sy + 0.5]; }
-    }
+    const c = window.__ew.creatures, t = c.slotsAt(window.__ew.between.live().ms / 1000), m = c.meta();
+    const best = { n: 0, at: [0, 0] }, sum = new Map();
+    for (const s of t.slots) if (s.adultM >= big) sum.set(s.sy * m.w + s.sx, (sum.get(s.sy * m.w + s.sx) ?? 0) + s.is);
+    for (const [k, n] of sum) if (n > best.n) { best.n = n; best.at = [k % m.w + 0.5, Math.floor(k / m.w) + 0.5]; }
     return best;
   }, BIG_M);
 }
