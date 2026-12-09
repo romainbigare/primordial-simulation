@@ -12,7 +12,7 @@ const CREEP_MONTHS: u64 = 12;
 /// The slow-changing ground and the substances present are rechecked once in this many months (`flow::refresh`).
 const REFRESH_MONTHS: u64 = 3;
 
-/// A stage of the month, as `step_marked` reports it.
+/// A stage of the month: the passes that make a column of the tape's time (`Pass::stage`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Stage {
     /// the parts of Flow (`flow`), and the surroundings it gives life (`contract::surroundings`)
@@ -23,18 +23,73 @@ pub enum Stage {
     Cover,
 }
 
-/// A pass of a month: its stage, its name and what it runs.
-type Pass = (Stage, &'static str, fn(&mut World));
+/// A pass of a month, as `step_marked` reports it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Pass {
+    /// what stands on each cell (`contract::stands`)
+    Stands,
+    /// Flow's state built in full and each cell's place from it (`contract::surroundings`)
+    Surroundings,
+    /// each cell's soil (`soil::month`)
+    Soil,
+    /// the terrain's samples, at a year's start (`flow::build`)
+    Build,
+    /// the air, all its steps of the month (`flow::air`)
+    Air,
+    /// the liquid (`flow::liquid`)
+    Liquid,
+    /// heat conducted sideways and creep (`flow::creep`)
+    Creep,
+    /// the slow-changing ground and the substances present (`flow::refresh`)
+    Refresh,
+    /// the month of the cover and the takers (`life::month`)
+    Life,
+    /// `change::step`
+    Change,
+}
+
+impl Pass {
+    /// Every pass, in the order of a month.
+    pub const ALL: [Pass; 10] = [Pass::Stands, Pass::Surroundings, Pass::Soil, Pass::Build, Pass::Air, Pass::Liquid, Pass::Creep, Pass::Refresh, Pass::Life, Pass::Change];
+
+    /// The pass's name, for the tape's columns and the messages of the checks.
+    pub const fn name(self) -> &'static str {
+        match self {
+            Pass::Stands => "stands",
+            Pass::Surroundings => "surroundings",
+            Pass::Soil => "soil",
+            Pass::Build => "build",
+            Pass::Air => "air",
+            Pass::Liquid => "liquid",
+            Pass::Creep => "creep",
+            Pass::Refresh => "refresh",
+            Pass::Life => "life",
+            Pass::Change => "change",
+        }
+    }
+
+    /// The stage the pass belongs to.
+    pub const fn stage(self) -> Stage {
+        match self {
+            Pass::Surroundings | Pass::Soil | Pass::Build | Pass::Air | Pass::Liquid | Pass::Creep | Pass::Refresh => Stage::Flow,
+            Pass::Stands | Pass::Life => Stage::Cover,
+            Pass::Change => Stage::Change,
+        }
+    }
+}
+
+/// A pass and what it runs.
+type Run = (Pass, fn(&mut World));
 
 /// The passes of a month's start, in order: what stands on each cell (`contract::stands`), then the surroundings,
 /// Flow's state built in full and each cell's place from it (`contract::surroundings`), then each cell's soil from what
 /// its ground holds (`soil::month`), Flow's state built anew where its pores changed.
-const START: [Pass; 3] = [(Stage::Cover, "stands", contract::stands), (Stage::Flow, "surroundings", contract::surroundings), (Stage::Flow, "soil", soil::month)];
+const START: [Run; 3] = [(Pass::Stands, contract::stands), (Pass::Surroundings, contract::surroundings), (Pass::Soil, soil::month)];
 
 /// The passes of a month's start alone (`START`), then the wet ground life's month finds (`contract::wet_grounds`):
 /// for a world placed or edited between months, which the laws read as they would at a month's start.
 pub fn month_start(w: &mut World) {
-    START.iter().for_each(|&(_, _, run)| run(w));
+    START.iter().for_each(|&(_, run)| run(w));
     contract::wet_grounds(w);
 }
 
@@ -43,8 +98,8 @@ pub fn step(w: &mut World) {
     step_marked(w, &mut |_, _| {});
 }
 
-/// `step`, calling `mark(world, stage)` after each pass, e.g. to time them.
-pub fn step_marked(w: &mut World, mark: &mut dyn FnMut(&mut World, Stage)) {
+/// `step`, calling `mark(world, pass)` after each pass, e.g. to time them.
+pub fn step_marked(w: &mut World, mark: &mut dyn FnMut(&mut World, Pass)) {
     run_for(w, w.cfg.calendar().month, AIR_STEP_DAYS, mark);
 }
 
@@ -61,13 +116,13 @@ pub fn day_with_month_at_start(w: &mut World) {
     day_with_month_at_start_marked(w, &mut |_, _| {});
 }
 
-/// `day_with_month_at_start`, calling `mark(world, stage)` after each pass.
-pub fn day_with_month_at_start_marked(w: &mut World, mark: &mut dyn FnMut(&mut World, Stage)) {
+/// `day_with_month_at_start`, calling `mark(world, pass)` after each pass.
+pub fn day_with_month_at_start_marked(w: &mut World, mark: &mut dyn FnMut(&mut World, Pass)) {
     run_for(w, w.cfg.calendar().day, AIR_STEP_DAYS, mark);
 }
 
 /// Run `span` seconds from the world's time: the month's passes at each month's start on the way (`month`).
-fn run_for(w: &mut World, span: u64, air_days: u32, mark: &mut dyn FnMut(&mut World, Stage)) {
+fn run_for(w: &mut World, span: u64, air_days: u32, mark: &mut dyn FnMut(&mut World, Pass)) {
     let (len, end) = (w.cfg.calendar().month, w.time + span);
     while w.time < end {
         if w.time.is_multiple_of(len) {
@@ -78,26 +133,26 @@ fn run_for(w: &mut World, span: u64, air_days: u32, mark: &mut dyn FnMut(&mut Wo
 }
 
 /// The passes of one month from its start, each for the whole month unless it says otherwise; after each,
-/// `mark(world, stage)`, and in debug builds a stop at the first that leaves the world broken.
-fn month(w: &mut World, air_days: u32, mark: &mut dyn FnMut(&mut World, Stage)) {
+/// `mark(world, pass)`, and in debug builds a stop at the first that leaves the world broken.
+fn month(w: &mut World, air_days: u32, mark: &mut dyn FnMut(&mut World, Pass)) {
     let cal = w.cfg.calendar();
     let (t0, len, months) = (w.time, cal.month, cal.months(w.time));
-    let mut pass = |w: &mut World, stage: Stage, what: &str, run: &dyn Fn(&mut World)| {
+    let mut pass = |w: &mut World, which: Pass, run: &dyn Fn(&mut World)| {
         run(w);
-        mark(w, stage);
+        mark(w, which);
         if let Some(e) = cfg!(debug_assertions).then(|| check::broken(w)).flatten() {
-            panic!("broken after {what} (day {}): {e}", w.day());
+            panic!("broken after {} (day {}): {e}", which.name(), w.day());
         }
     };
     // The month's start builds Flow's state in full for the cells' surroundings.
-    for (stage, what, run) in START {
-        pass(w, stage, what, &run);
+    for (which, run) in START {
+        pass(w, which, &run);
     }
     // At a year's start, every `build_years`, the terrain's samples are built from what the load laid (`flow::build`),
     // once the month's start has built Flow's state (a loaded world's too), so the lobes' moves book their lifts and falls
     // from it.
     if flow::build::due(w) {
-        pass(w, Stage::Flow, "build", &flow::build::build);
+        pass(w, Pass::Build, &flow::build::build);
     }
     // Flow's parts follow each other with nothing between, from here to its refresh: their lifts and falls are booked
     // once (`flow::chain`).
@@ -107,19 +162,19 @@ fn month(w: &mut World, air_days: u32, mark: &mut dyn FnMut(&mut World, Stage)) 
     let air = air_days as u64 * cal.day;
     for k in 0..len / air {
         w.time = t0 + k * air;
-        pass(w, Stage::Flow, "air", &|w| flow::air(w, air as f64));
+        pass(w, Pass::Air, &|w| flow::air(w, air as f64));
     }
     w.time = t0;
-    pass(w, Stage::Flow, "liquid", &|w| flow::liquid(w, len as f64));
+    pass(w, Pass::Liquid, &|w| flow::liquid(w, len as f64));
     if months.is_multiple_of(CREEP_MONTHS) {
-        pass(w, Stage::Flow, "creep", &|w| flow::creep(w, (CREEP_MONTHS * len) as f64));
+        pass(w, Pass::Creep, &|w| flow::creep(w, (CREEP_MONTHS * len) as f64));
     }
     if months.is_multiple_of(REFRESH_MONTHS) {
-        pass(w, Stage::Flow, "refresh", &flow::refresh);
+        pass(w, Pass::Refresh, &flow::refresh);
     }
     flow::chain(w, false);
     // The month of life (the cover, then the takers) reads Flow's state and the air as its last step left it; then
     // Change.
-    pass(w, Stage::Cover, "life", &life::month);
-    pass(w, Stage::Change, "change", &|w| change::step(w, len as f64));
+    pass(w, Pass::Life, &life::month);
+    pass(w, Pass::Change, &|w| change::step(w, len as f64));
 }

@@ -89,13 +89,20 @@ pub struct Counters {
     /// mouths' lobes found no room for, and what their moves to other cells lacked of the entry cells' loose ground
     /// (`flow::build`)
     pub load: [f64; 7],
+    /// The wall clock the shell hands in, reading ns from a start of its own (none: no timing); the laws never read it
+    #[serde(skip)]
+    pub clock: Option<fn() -> u64>,
+    /// Wall time of the takers' parts of life's month since the shell last read it, ns, by `fauna::TIMED` (the step's is
+    /// the sum of its tasks' times); no law reads it
+    #[serde(skip)]
+    pub taker_ns: [u64; crate::fauna::TIMED.len()],
 }
 
 impl Counters {
     /// The counts `c` of a chunk are added (`World::take_chunks`), and start again. Every field is named, so a new one
     /// cannot be left out.
     pub(crate) fn add(&mut self, c: &mut Counters) {
-        let Counters { clamped_heat, rounded, cover_lost, cover_budget, seeds, takers_died, takers_moved, taker_flows, taker_kills, taker_days, taker_slain, grown, grown_year, grown_last, ran, ran_month, flamed, flame_month, burnt_months, burnt_age, burnt_last, flame, flame_air, edges, edge_liquid, load_month, plumes, load } = std::mem::take(c);
+        let Counters { clamped_heat, rounded, cover_lost, cover_budget, seeds, takers_died, takers_moved, taker_flows, taker_kills, taker_days, taker_slain, grown, grown_year, grown_last, ran, ran_month, flamed, flame_month, burnt_months, burnt_age, burnt_last, flame, flame_air, edges, edge_liquid, load_month, plumes, load, clock: _, taker_ns } = std::mem::take(c);
         self.clamped_heat += clamped_heat;
         self.add_rounded(rounded);
         self.cover_lost.iter_mut().zip(cover_lost).for_each(|(a, b)| *a += b);
@@ -121,6 +128,7 @@ impl Counters {
         self.edges.iter_mut().zip(edges).for_each(|(a, b)| *a += b);
         self.edge_liquid.iter_mut().zip(edge_liquid).for_each(|(a, b)| *a += b);
         self.load.iter_mut().zip(load).for_each(|(a, b)| *a += b);
+        self.taker_ns.iter_mut().zip(taker_ns).for_each(|(a, b)| *a += b);
     }
     /// What a booking set from just below zero to zero is added (`Counters::rounded`): mol, and J.
     pub(crate) fn add_rounded(&mut self, [mol, heat]: [f64; 2]) {
@@ -136,6 +144,7 @@ pub struct Taken {
     pub seeds: [f64; crate::cover::SEED_FLOWS.len()],
     pub flame: [f64; crate::flame::FLOWS.len()],
     pub flame_air: Vec<f64>,
+    pub taker_ns: [u64; crate::fauna::TIMED.len()],
 }
 
 /// The whole state of a world: what `step` advances, and what a snapshot saves.
@@ -248,11 +257,15 @@ impl World {
     pub fn drain_events(&mut self) -> Vec<Event> {
         std::mem::take(&mut self.events)
     }
-    /// Hand the shell the yearly counts (`Counters::cover_lost`, `cover_budget`, `seeds`, `flame`, `flame_air`), and
+    /// Hand the shell the yearly counts (`Counters::cover_lost`, `cover_budget`, `seeds`, `flame`, `flame_air`, `taker_ns`), and
     /// start them again.
     pub fn take_counters(&mut self) -> Taken {
         let c = &mut self.counts;
-        Taken { cover_lost: std::mem::take(&mut c.cover_lost), cover_budget: std::mem::take(&mut c.cover_budget), seeds: std::mem::take(&mut c.seeds), flame: std::mem::take(&mut c.flame), flame_air: std::mem::take(&mut c.flame_air) }
+        Taken { cover_lost: std::mem::take(&mut c.cover_lost), cover_budget: std::mem::take(&mut c.cover_budget), seeds: std::mem::take(&mut c.seeds), flame: std::mem::take(&mut c.flame), flame_air: std::mem::take(&mut c.flame_air), taker_ns: std::mem::take(&mut c.taker_ns) }
+    }
+    /// The shell's clock now, ns (0 where it handed none in), for the counters of time only.
+    pub(crate) fn now_ns(&self) -> u64 {
+        self.counts.clock.map_or(0, |now| now())
     }
     pub fn days_per_year(&self) -> u64 {
         self.cfg.calendar().days(self.cfg.calendar().year)

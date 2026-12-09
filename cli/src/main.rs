@@ -136,11 +136,18 @@ fn record(rec: &mut Recorder, w: &mut World, clock: &Clock) {
     rec.record_month(w, events, taken, &clock.spent);
 }
 
+/// The wall clock the core's timers read (`Counters::clock`): ns since the first reading.
+fn wall_ns() -> u64 {
+    static START: std::sync::OnceLock<Instant> = std::sync::OnceLock::new();
+    START.get_or_init(Instant::now).elapsed().as_nanos() as u64
+}
+
 /// Simulate `--years` years: at each month's start place what `plan` says when it is due; print drift and speed, and write the tape, and pictures and snapshots if
 /// asked for, to `--out`. A resumed run brings what its recorder kept (`kept`).
 fn drive(mut w: World, a: &Args, plan: Schedule, kept: Option<Kept>) {
     // (A setting of the run, not of its world: a snapshot does not keep it.)
     w.cfg.chunks = a.get("--chunks", w.cfg.chunks);
+    w.counts.clock = Some(wall_ns);
     if let Err(e) = w.cfg.validate() {
         eprintln!("ew: {e}");
         std::process::exit(2);
@@ -184,8 +191,8 @@ fn drive(mut w: World, a: &Args, plan: Schedule, kept: Option<Kept>) {
                 plan.place(&mut w).iter().for_each(|l| println!("{l}"));
             }
             let mut t = Instant::now();
-            pcore::step_marked(&mut w, &mut |_, s| {
-                clock.spent[s as usize] += t.elapsed();
+            pcore::step_marked(&mut w, &mut |_, pass| {
+                clock.spent[pass as usize] += t.elapsed();
                 t = Instant::now();
             });
             let t = Instant::now();

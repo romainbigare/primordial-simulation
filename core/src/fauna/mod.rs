@@ -37,6 +37,14 @@ use crate::chem::Chemistry;
 use crate::life::{Parts, FUEL, MATTER, NO_ROOT};
 use serde::{Deserialize, Serialize};
 
+/// The parts of life's month the takers' time is told by (`Counters::taker_ns`): what they see of the cells and the
+/// ways to liquid (`sense`), their month on the chunks' tasks (`step`, the sum of the tasks' times), and the landing of
+/// what they sent (`deliver`).
+pub const TIMED: [&str; 3] = ["sense", "step", "deliver"];
+/// The places of the parts in `TIMED`.
+pub(crate) const SENSE_TIME: usize = 0;
+pub(crate) const STEP_TIME: usize = 1;
+pub(crate) const DELIVER_TIME: usize = 2;
 /// Kinds of takers a cell holds at most.
 pub const FS: usize = 8;
 /// The groups of members of a cell's takers: of each slot its adults (group x), then its young (group `FS` + x).
