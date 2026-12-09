@@ -276,14 +276,10 @@ impl Terrain {
         height_of(rise(seed, map, lift, place, self.level).1)
     }
     /// The terrain's mean height by area over leaf `l` of `map` (its rows between latitudes `south` and `north`), m.
-    /// The ground is sampled at the centres of the leaves of `SAMPLE_DEPTH`, worn (`Terrain::samples`); below them it
-    /// goes on smooth (`space::below`). A leaf of `SAMPLE_DEPTH` or coarser: the mean of its samples; a finer one: its
-    /// height there (`Terrain::below`).
+    /// The ground is sampled at the centres of the leaves of `SAMPLE_DEPTH`, worn (`Terrain::samples`). A cell is of
+    /// `SAMPLE_DEPTH` or coarser: the mean of its samples.
     pub fn inside(&self, seed: u64, map: &Square, l: Leaf, lat: (f64, f64)) -> f64 {
-        if l.depth <= SAMPLE_DEPTH {
-            return self.over(seed, map, l, lat, |s, k| s.h[k]);
-        }
-        self.below(seed, map, l, lat)
+        self.over(seed, map, l, lat, |s, k| s.h[k])
     }
     /// The mean by area of `x(samples, k)` over the samples `k` of leaf `l` of `map` (of `SAMPLE_DEPTH` or coarser;
     /// for `seed`, its rows between latitudes `south` and `north`).

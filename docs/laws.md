@@ -115,7 +115,7 @@ each for the whole month:
    surroundings (`contract::surroundings`: Flow's state built in full and each cell's place from it); each cell's soil
    from its ground (`soil::month`).
 2. At a year's start every `build_years`: the build of the samples (`flow::build`, 1.3).
-3. Flow (`flow::chain` books its parts as one): the state; the air in steps of `AIR_STEP_DAYS` (two a month), each at
+3. Flow (`flow::chain` books its parts as one): the air in steps of `AIR_STEP_DAYS` (two a month), each at
    its own time in the month and each followed by the sink into the bed's store; the liquid; heat sideways and creep
    every 12 months (`CREEP_MONTHS`); the recheck of slow ground every 3 months (`flow::refresh`, `REFRESH_MONTHS`).
 4. The month of life (`life::month`): where the soil's liquid saturates each cell's land (`contract::wet_grounds`);
@@ -361,9 +361,9 @@ tools are made in the core and told as edits: `World::meteors` (a crater, and he
      channel; deeper, the channel lies under the flood and carries only its own discharge) and what the liquid standing on the land
      drains through it (`flow::sheet_runs`: each sample's standing liquid at its volume over `edit_sheet_days`, summed
      down the samples' ways). A course's frame carries that flow (`Frame::channel`). The laying keeps each stream that
-     still ran at `FLOOD_LEAST_M3S` (1 m³/s) or more as the course ended (`Counters::streams`; where an earlier one
+     still ran at `FLOOD_LEAST_M3S` (1 m³/s) or more as the course ended (`Aftermath::streams`; where an earlier one
      still runs, the larger), receding as Q₀ exp(−t / `edit_storm_days`) (`flow::streams_now`), and the standing
-     liquid as `Counters::flood` keeps it (below); `flow::flood_channels` gives the larger of the two. So the channels
+     liquid as `Aftermath::flood` keeps it (below); `flow::flood_channels` gives the larger of the two. So the channels
      right after the laying are those of the course's last frame, and they fall back to the sheet's drain within
      days. The month's pass forgets a stream once it carries under `FLOOD_LEAST_M3S`.
   For the page: the cells keep the ground laid and the sheet's mud (`Counters::load_month`), and the land samples
@@ -371,9 +371,9 @@ tools are made in the core and told as edits: `World::meteors` (a crater, and he
   their ground as its course ended, every sample of its set it left liquid on, the thin ones too, and over a closed
   hollow what the hollow could not hold, so the record holds the whole sheet the laying lays, sample by sample,
   falling by the share of the sheet each pass runs off (none once it ran off); of those it flooded the deepest it
-  stood there (its mark), and the dead laid on them (`Counters::flood`), which rot as the dead walls standing fall (`Physics::snag_life`) and are kept till
+  stood there (its mark), and the dead laid on them (`Aftermath::flood`), which rot as the dead walls standing fall (`Physics::snag_life`) and are kept till
   they are gone; and the samples of the open liquid its backwash ran into, with the liquid it brought there
-  (`Counters::silt`: the silt it carried out, settled by the next pass). The wasm `flood` hands them, with the swollen
+  (`Aftermath::silt`: the silt it carried out, settled by the next pass). The wasm `flood` hands them, with the swollen
   channels. The live page's Tsunami lays one surge a wave
   (wasm `course_end`). A body of the Meteor shower that strikes liquid lays one surge of `Source::Ring` for the whole shore
   of its body, and asks the core for its run-up once (wasm `run_up`), whatever the rings it draws. The page's wave

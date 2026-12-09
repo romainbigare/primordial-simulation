@@ -227,8 +227,6 @@ pub struct Scratch {
     pub(super) known: Option<(u64, super::potential::Potential)>,
     /// Room for the moves of a part of Flow (`potential::Lifts`), kept from part to part.
     pub(super) moved: Vec<super::potential::Moved>,
-    /// The time of the last full build of the state of ground nodes, s.
-    pub(super) full_at: Option<u64>,
     /// The time the state of ground nodes was last brought up to date, s (`flow::ground_now`).
     pub(super) built_at: Option<u64>,
     /// The numbers of each substance.

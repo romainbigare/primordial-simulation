@@ -171,11 +171,8 @@ what it replaces in the same merge. Items 1 and 2 are in work side by side, by t
    100,000 km²) and a wide delta. Channels that lay down their load in the running world (plains, marsh, fans), the
    tiles splitting a channel over its delta (Edmonds and Slingerland 2007; a delta's size is the load at the mouth over
    the water's depth there, Gilbert 1885). Ice that cuts valleys where snow outlasts the summer.
-7. **Clean-up**, each checked to the last digit: the tree's tools for cells finer than a square (`DEPTH_MOST` 24 in
-   `space/tree.rs`, `Leaf::parent`, `Terrain::below` in `space/below.rs`, a mesh of any number of levels); stale
-   comments of a nursery `main` does not have (`cover/around.rs`, `cover/mod.rs`); `Cover::sent`, called by a test only.
-   The heat capacity of a ground node is summed in two orders (`ground.rs` `heat_cap_of`, `flow/land.rs`
-   `capacities`): joining them moves the last bit, so it is a law commit of its own.
+7. **Clean-up**, each checked to the last digit: a mesh of any number of levels; stale comments of a nursery `main`
+   does not have (`cover/around.rs`, `cover/mod.rs`); `Cover::sent`, called by a test only.
 8. **What the land offers, as numbers and maps**: in the tape, per cell and year, what a grazer can digest of what
    grows, seeds made, fresh liquid, the soil's minerals, the make of bed that crops out; on the page, maps with familiar
    names ("food for grazers, kg per km² and year", "fresh water", "building stone", "good soil"). It says how many
