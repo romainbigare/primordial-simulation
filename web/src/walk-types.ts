@@ -78,6 +78,8 @@ export interface Nav {
   squares: [number, number];
   /** Whether the ground at the point is read (its tile is made); asking for it asks for the tile. */
   known(x: number, y: number): boolean;
+  /** What `f` reads of the ground kept now, asking for no tile: a tile not made yet reads as level, dry ground. */
+  onKept<T>(f: () => T): T;
   depthAt(x: number, y: number): number;
   canopyAt(x: number, y: number): number;
   wall(b: Body, x: number, y: number): boolean;

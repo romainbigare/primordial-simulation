@@ -293,9 +293,10 @@ export class Bouts {
     return plan.lagS * (sp.company === Company.Pack ? i / Math.max(sp.size - 1, 1) : unit(sp.seed[0], i, 45));
   }
 
-  /** Whether the plan meets a wall of the ground now: its way, its creep or its place. */
+  /** Whether the plan meets a wall of the ground now: its way, its creep or its place. Only the ground kept is read: a tile not
+   * read says nothing new of the plan, and asking for the tiles a far way crosses would push out those in sight. */
   meetsWall(plan: Plan): boolean {
     const legs: V2[][] = [plan.way.points, plan.main.track?.points ?? [], [plan.main.enter]];
-    return legs.some(points => points.some((q, j) => (j > 0 && !this.straight(points[j - 1], q)) || this.nav.wall(this.body, q[0], q[1])));
+    return this.nav.onKept(() => legs.some(points => points.some((q, j) => (j > 0 && !this.straight(points[j - 1], q)) || this.nav.wall(this.body, q[0], q[1]))));
   }
 }

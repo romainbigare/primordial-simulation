@@ -10,7 +10,8 @@ import { WalkNav } from './walk-nav';
  * of each square, the frame's liquid and the trees' cover; `stamp` moves when a tile came or the flows changed. */
 export interface NavWorld {
   squares: [number, number]; cellM: number; texelM: number; across: number; sampleM: number; stepMost: number; tileSide: number; laws: Laws;
-  tile(x: number, y: number): NavLie | null;
+  /** The walk's tile of square (x, y), or null while it is not made (asked for then, unless `ask` is false). */
+  tile(x: number, y: number, ask?: boolean): NavLie | null;
   pondLevels(): Float32Array;
   flowAt(k: number): number;
   floodAt(k: number): number;
@@ -27,7 +28,7 @@ export function navOf(land: Land, canopy: (x: number, y: number) => number, unde
   const t = land.tiles, m = t.map, s = land.samples;
   return new WalkNav({
     squares: [m.w, m.h], cellM: m.cell_m, texelM: m.cell_m / 2 ** NAV_DEPTH_STEPS, across: s.across, sampleM: land.sampleM, stepMost: t.meta.step_most, tileSide: t.meta.size, laws: land.laws,
-    tile: (x, y) => t.navTile(x, y), pondLevels: () => t.pondLevels, flowAt: k => land.flowAt(k), floodAt: k => land.floodAt(k), canopy, undergrowth,
+    tile: (x, y, ask) => t.navTile(x, y, ask), pondLevels: () => t.pondLevels, flowAt: k => land.flowAt(k), floodAt: k => land.floodAt(k), canopy, undergrowth,
     stamp: () => t.navVersion + land.flowVersion,
   });
 }

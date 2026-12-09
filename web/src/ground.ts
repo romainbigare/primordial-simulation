@@ -551,11 +551,11 @@ export class GroundTiles {
 
   /** The walk's tile of the square at column `x` and row `y` (`NavLie`, of depth `NAV_DEPTH_STEPS` over a square's): kept
    * least lately read go first once `NAV_TILES` are kept. Null while it is not made; it is asked for then (from where
-   * a `navVersion` change tells it came). */
-  navTile(x: number, y: number): NavLie | null {
+   * a `navVersion` change tells it came), unless `ask` is false. */
+  navTile(x: number, y: number, ask = true): NavLie | null {
     const key = y * KEY_ROW + x, n = this.navKept.get(key);
     if (n) { n.used = ++this.navClock; return n.lie; }
-    if (x < 0 || y < 0 || x >= this.map.w || y >= this.map.h || this.navMaking.has(key) || this.navWanted.some(q => q.x === x && q.y === y)) return null;
+    if (!ask || x < 0 || y < 0 || x >= this.map.w || y >= this.map.h || this.navMaking.has(key) || this.navWanted.some(q => q.x === x && q.y === y)) return null;
     this.navWanted.push({ x, y });
     if (this.navWanted.length > NAV_ASKED) this.navWanted.shift();
     this.next();

@@ -42,6 +42,8 @@ export class WalkNav implements Nav {
   private last: NavLie | null = null;
   /** Whether a read since `path` began found a tile not made yet (it is asked for). */
   private missing = false;
+  /** Whether a read of a tile not made yet asks for it (`onKept`). */
+  private asking = true;
   /** The nodes a search read for each body, kept while the ground is the same (`nodesOf`). */
   private memo = new WeakMap<Body, { bump: number; boxes: Map<string, (Texel | undefined)[]> }>();
 
@@ -82,6 +84,12 @@ export class WalkNav implements Nav {
    * tile is not made yet). */
   known(x: number, y: number): boolean { return this.texelOf(x, y) !== null; }
 
+  onKept<T>(f: () => T): T {
+    const was = this.asking;
+    this.asking = false;
+    try { return f(); } finally { this.asking = was; }
+  }
+
   depthAt(x: number, y: number): number { return this.liquidAt(x, y).depth; }
 
   wall(b: Body, x: number, y: number): boolean { return this.nodeAt(b, x, y).share <= 0; }
@@ -114,7 +122,7 @@ export class WalkNav implements Nav {
     if (!this.inMap(x, y)) return null;
     const cx = Math.floor(x / cellM), cy = Math.floor(y / cellM);
     let lie = this.last;
-    if (!lie || lie.x !== cx || lie.y !== cy) lie = this.last = this.world.tile(cx, cy);
+    if (!lie || lie.x !== cx || lie.y !== cy) lie = this.last = this.world.tile(cx, cy, this.asking);
     if (!lie) { this.missing = true; return null; }
     const side = this.world.tileSide;
     return { lie, i: Math.min(Math.floor((x - cx * cellM) / lie.texel), side - 1), j: Math.min(Math.floor((y - cy * cellM) / lie.texel), side - 1) };
