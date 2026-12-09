@@ -183,9 +183,9 @@ pub fn refresh(w: &mut World) {
     with(w, false, |w, s| scratch::refresh(w, s));
 }
 
-/// Build the working memory of the law where it is missing (`with`), with the state of the ground nodes found again from
-/// the amounts: a copy of a world has none (`Scratch::clone`), and what reads a cache of it (`World::pond_levels`,
-/// `pores_lack`) comes after this.
+/// Build the working memory of the law where it is missing (`with`): the tables of the map and the ground that a copy of
+/// a world leaves out (`Scratch::clone`), which what reads them (`World::pond_levels`, `pores_lack`) needs. Where the
+/// state was built (a copy, a world stepped) it solves and books nothing; a loaded world's is found from its amounts.
 pub fn ensure(w: &mut World) {
     with(w, false, |_, _| {});
 }
