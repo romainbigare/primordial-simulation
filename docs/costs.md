@@ -65,6 +65,7 @@ noise of the machine. What is missing to say where the takers spend: a timer of 
 
 | The page, size 32, band 20,65 (a new world) | Value |
 |---|---|
+| `ew.wasm` (MB; gzip MB) | 3.6; 1.2 |
 | Wasm memory of the world (MB) | 91 to 118 |
 | A month in the worker's wasm (ms) | 240 to 410 (1 thread, loaded machine) |
 | `frame` with its table (ms; bytes) | 22 to 27; 52 KB and 3.2 MB |
