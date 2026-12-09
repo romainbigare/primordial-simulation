@@ -171,6 +171,15 @@ struct Arrival {
     lot: Lot,
 }
 
+/// The work of one chunk of cells in `land_by_chunk`: its first cell, its cells, the lots that go to them, and what each
+/// did (by the lot's number).
+struct Landing<'a> {
+    first: usize,
+    cells: &'a mut [crate::life::Cell],
+    lots: Vec<Arrival>,
+    done: Vec<(usize, Vec<Event>)>,
+}
+
 /// After every chunk ran: what each cell's takers sent (`Outbox`) lands. The lots are numbered in the order of the cells
 /// that sent them and of what each sent; those that go to the cells of one chunk land on that chunk's takers, the chunks
 /// side by side on the pool (`par::each_init`), each lot after the lots before it that go to the chunk. A lot that
@@ -215,20 +224,20 @@ fn land_by_chunk(w: &mut World, mm: &[f64; NF], arrivals: Vec<Arrival>) -> Vec<E
     }
     let bounds = crate::life::bounds(w);
     let mut cells = std::mem::take(&mut w.life.cells);
-    let mut tasks: Vec<(usize, &mut [crate::life::Cell], Vec<Arrival>, Vec<(usize, Vec<Event>)>)> = Vec::with_capacity(bounds.len() - 1);
+    let mut tasks: Vec<Landing> = Vec::with_capacity(bounds.len() - 1);
     let mut rest = &mut cells[..];
     for k in 0..bounds.len() - 1 {
         let (mine, after) = rest.split_at_mut(bounds[k + 1] - bounds[k]);
-        tasks.push((bounds[k], mine, Vec::new(), Vec::new()));
+        tasks.push(Landing { first: bounds[k], cells: mine, lots: Vec::new(), done: Vec::new() });
         rest = after;
     }
     let load = arrivals.len();
     for a in arrivals {
         let chunk = bounds.partition_point(|&first| first <= a.lot.to as usize) - 1;
-        tasks[chunk].2.push(a);
+        tasks[chunk].lots.push(a);
     }
     let world = &*w;
-    crate::par::each_init(&mut tasks, load, || (), |_, (first, cells, lots, done)| {
+    crate::par::each_init(&mut tasks, load, || (), |_, Landing { first, cells, lots, done }| {
         for a in std::mem::take(lots) {
             let to = a.lot.to as usize;
             let mut r = Rng::taker(world.seed, world.month(), Stream::Landing, (a.from as u64) << SENT_BITS | a.k as u64);
@@ -241,7 +250,7 @@ fn land_by_chunk(w: &mut World, mm: &[f64; NF], arrivals: Vec<Arrival>) -> Vec<E
             done.push((a.seq, events));
         }
     });
-    let mut all: Vec<(usize, Vec<Event>)> = tasks.into_iter().flat_map(|t| t.3).collect();
+    let mut all: Vec<(usize, Vec<Event>)> = tasks.into_iter().flat_map(|t| t.done).collect();
     w.life.cells = cells;
     all.sort_by_key(|x| x.0);
     all.into_iter().flat_map(|x| x.1).collect()
