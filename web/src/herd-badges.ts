@@ -170,15 +170,15 @@ export class HerdMarks {
     if (!this.herds.length) return placing;
     const toScreen = (p: [number, number]) => [ox + (p[0] / cellM) * s, oy + (p[1] / cellM) * s];
     const seen = (x: number, y: number, reach: number) => x >= -reach && y >= -reach && x <= W + reach && y <= H + reach;
+    const lining = this.trails && trailBook.draw(ctx, ox, oy, s, cellM, W, H, colourOf);
     if (this.trails) {
-      trailBook.draw(ctx, ox, oy, s, cellM, W, H, colourOf);
       for (const d of this.herds) {
         if (d.ways.range / mpp < TRAIL_FROM_PX) continue;
         const [x, y] = toScreen([d.sx * cellM + d.home[0], d.sy * cellM + d.home[1]]);
         if (seen(x, y, d.ways.range / mpp + MARGIN_PX)) this.trail(ctx, d, ms, toScreen);
       }
     }
-    if (!this.badges) return false;
+    if (!this.badges) return lining;
     const [level, settling] = this.levelOf(s), lay = this.layouter.next(level, cellM, this.herds, this.chosen, d => this.at(d));
     if (!lay) return true;
     if (!this.shownAt) this.shownAt = performance.now();
@@ -189,7 +189,7 @@ export class HerdMarks {
     const badges = lay.badges.map(g => ({ ...g, x: ox + g.x * s, y: oy + g.y * s })).filter(g => seen(g.x, g.y, MARGIN_PX)).slice(0, BADGES_MOST);
     [...badges].sort((p, q) => q.members - p.members).slice(0, COUNTED_MOST).forEach(g => { g.counted = true; });
     for (const g of badges.reverse()) this.badge(ctx, g, pulse);
-    return settling || placing || this.layouter.building || this.appear < 1 || (this.chosen >= 0 && (ringed.length > 0 || badges.length > 0));
+    return lining || settling || placing || this.layouter.building || this.appear < 1 || (this.chosen >= 0 && (ringed.length > 0 || badges.length > 0));
   }
 
   /** The herd the mark at (x, y) css px stands for (a gathering: its largest herd), or null where no mark was drawn. */
