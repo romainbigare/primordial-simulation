@@ -163,6 +163,8 @@ export class Live {
   play(on: boolean): void { this.worker.postMessage({ cmd: 'play', on }); }
   /** Months of the world per second of real time. */
   rate(monthsPerSecond: number): void { this.worker.postMessage({ cmd: 'rate', rate: monthsPerSecond }); }
+  /** Step the world `months` whole months now, with a frame after each (the picture tool plays exactly, web/look/page.mjs `step`). */
+  step(months: number): void { this.worker.postMessage({ cmd: 'step', months }); }
   /** Ask with every frame for the things of a window (x, y, w, h in squares) to draw one by one, or for none. */
   things(at: [number, number, number, number] | null): void { this.worker.postMessage({ cmd: 'things', at }); }
   /** Ask what lies under the place (x, y) in squares (`probe`), the core's answer to `answer`. */

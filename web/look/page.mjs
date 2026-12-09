@@ -169,15 +169,13 @@ export async function beatAt(page, real, share = 1) {
   throw new Error(`the light pass of the water drew no picture at ${real} s`);
 }
 
-/** The speed a step plays at, months a second: slow, so the page pauses long before the core posts one month more. */
-const STEP_MONTHS_PER_S = 0.05;
-
-/** Play the world in `page` until `months` months have passed, then pause: what the core counts only as it steps and
- * does not save (a month's load in the channels, its plumes) is then drawn. */
+/** Play the world in `page` exactly `months` months (the worker steps them at once and posts a frame after each, `Live.step`,
+ * not by the clock), and wait until the page shows the last: what the core counts only as it steps and does not save (a
+ * month's load in the channels, its plumes) is then drawn. */
 export async function step(page, months) {
-  const at = await page.evaluate(rate => { const e = window.__ew; e.setSpeed(rate); e.togglePlay(); return e.world.meta.frames[0].day; }, STEP_MONTHS_PER_S);
-  await page.waitForFunction(([at, months]) => window.__ew.world.meta.frames[0].day >= at + 30 * months, [at, months], { timeout: 600000, polling: 100 });
-  await page.evaluate(() => { window.__ew.togglePlay(); window.__ew.setSpeed(1); });
+  const y0 = await year(page);
+  await page.evaluate(m => window.__ew.live.step(m), months);
+  await page.waitForFunction(y => window.__ew.world.meta.frames[0].year >= y, y0 + months / 12 - 1e-6, { timeout: 600000, polling: 100 });
   await sleep(1000);
 }
 

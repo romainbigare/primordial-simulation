@@ -1,23 +1,27 @@
 // The cover of each frame of the live world (canopy.ts `Kinds`), made from the cells' table (cell-table.ts) in buffers that
-// are kept and laid over again, so a frame costs no new arrays: three sets in turn, the frame shown, the frame before (the
-// marks blend between them, textures.ts) and the one the next frame is made in. A square is made again only where its cell
-// changed since its set was last made; the rest of its numbers are those the set holds.
+// are kept and laid over again, so a frame costs no new arrays: two sets, the frame shown and the frame before (the marks
+// blend between them, textures.ts). A frame of a new date is made in the set of the frame before, which is then no longer
+// needed; a frame of the same date (an edit, a pause, a settle) takes the place of the shown one in its own set, and the
+// frame before stays. A square is made again only where its cell changed since its set was last made; the rest of its
+// numbers are those the set holds.
+import { between } from './between';
 import type { CellTable } from './cell-table';
 import type { Rgb } from './style';
 import { Kinds, PATCHES, Sheet, layoutOf, makeSquare, patchLayer, patched } from './canopy';
 import { LATTICES } from './lattices';
 
-/** The sets of buffers: the cover shown, the cover before it, and the one the next is made in. */
-const SETS = 3;
+/** The sets of buffers: the cover shown and the cover before it. */
+const SETS = 2;
 
 /** A set of buffers, and what it was made for: the table and its version, the cooling and the melting point. */
 interface Made { sheet: Sheet; layers: number; table: CellTable; version: number; falling: number; melt: number }
 
 export class CoverMaker {
   private sets: (Made | null)[] = new Array(SETS).fill(null);
-  private next = 0;
   /** The set the last kinds were made in, and those kinds. */
-  private last: { made: Made; kinds: Kinds } | null = null;
+  private last: { made: Made; kinds: Kinds; slot: number } | null = null;
+  /** The frame (`between.frames`) the last kinds were made for: a frame past it is of a new date. */
+  private seen = -1;
 
   /** The kinds of the table `t` of a map `w` x `h` squares, the cover's walls `walls`, the ground cooling by `falling`
    * (style.ts `cooling`): those made before where `t` and the cooling are as they were. */
@@ -26,8 +30,9 @@ export class CoverMaker {
     if (this.last && same(this.last.made) && this.last.made.version === t.version && this.last.kinds.w === w && this.last.kinds.h === h) return this.last.kinds;
     const n = w * h, kinds = t.kinds, { P, cols, down, texel } = layoutOf(w, h, kinds);
     const layers = patchLayer(patched(t, n) ? PATCHES : 1);
-    const slot = this.next, held = this.sets[slot];
-    this.next = (slot + 1) % SETS;
+    const turned = this.seen !== between.frames;
+    this.seen = between.frames;
+    const slot = this.last && !turned ? this.last.slot : ((this.last?.slot ?? -1) + 1) % SETS, held = this.sets[slot];
     const fits = held !== null && held.sheet.w === w && held.sheet.n === n && held.sheet.P.kinds === kinds && held.layers === layers;
     const made: Made = fits ? held : { sheet: sheetOf({ t, kindRow, walls, falling, P, n, w, cols, down, texel, layers }), layers, table: t, version: -1, falling, melt: t.melt };
     // The squares to make again: those of the cells changed since this set was made, all where it is new or was made for
@@ -46,7 +51,7 @@ export class CoverMaker {
       tallest: LATTICES.map((_, l) => widest(s.tall, l)), widest: LATTICES.map((_, l) => widest(s.wide, l)), walls, felled: s.felled.some(f => f !== 0), trees: s.trees, fresh,
     };
     this.sets[slot] = made;
-    this.last = { made, kinds: out };
+    this.last = { made, kinds: out, slot };
     return out;
   }
 }

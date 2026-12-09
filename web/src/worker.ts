@@ -55,6 +55,7 @@ type Command =
   | { cmd: 'play'; on: boolean }
   | { cmd: 'hold'; on: boolean }
   | { cmd: 'rate'; rate: number }
+  | { cmd: 'step'; months: number }
   | { cmd: 'things'; at: [number, number, number, number] | null }
   | { cmd: 'probe'; at: [number, number] }
   | { cmd: 'runup'; at: [number, number]; radius: number; height: number; tool: number }
@@ -264,6 +265,11 @@ host.onmessage = async e => {
       if (!playing && core) core.hold();
     }
     else if (m.cmd === 'rate') rate = m.rate;
+    else if (m.cmd === 'step' && core) {
+      // The picture tool's exact play: whole months with a frame after each, whatever the clock says.
+      for (let i = 0; i < m.months; i++) { core.step_month(); postFrame('frame'); }
+      core.hold();
+    }
     else if (m.cmd === 'hold') {
       // A page out of sight draws nothing: the world pauses, and plays on as it was asked to once the page is seen.
       held = m.on;
