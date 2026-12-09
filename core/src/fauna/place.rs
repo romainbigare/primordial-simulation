@@ -20,7 +20,7 @@ pub fn place(w: &mut World, i: usize, (genes, root): ([f32; NG], u32), (members,
     mol[BODY] = members * super::adult(&genes) * (1.0 - WET_TISSUE) / mm[BODY];
     mol[STORE] = members * store / mm[STORE];
     let tb = (genes[KEEP] as f64).max(contract::place(w, i).t);
-    let heat = (0..NF).map(|q| mol[q] * w.chem.subs[sub[q]].cp).sum::<f64>() * tb;
+    let heat = w.chem.heat_cap(&sub, &mol) * tb;
     let f = &mut w.life.cells[i].fauna;
     (f.n[x], f.mol[x], f.e[x], f.genes[x], f.root[x]) = (members, mol, heat, genes, root);
     // (The takers' side is their own: the store books the outside node's.)

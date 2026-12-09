@@ -97,7 +97,7 @@ pub(super) fn grow(w: &World, (p, gut): (&Parts, &Gut), (f, x, bodies): (&mut Fa
         pot += to_young + over;
     }
     let cost = p.living_cost(chem, ph);
-    let (work, kg_of) = (work_per_kg(ph), mm[BODY] / (1.0 - WET_TISSUE));
+    let (work, kg_of) = (work_per_kg(ph), crate::life::living_kg(1.0, mm[BODY]));
     let young_share = g[YOUNG].clamp(0.0, 1.0) as f64;
     let mut matter = young_share * surplus.matter;
     let per_matter = gut.matter(chem);

@@ -32,7 +32,7 @@ pub use place::place;
 pub use sense::{sense, Sense};
 
 use crate::chem::Chemistry;
-use crate::life::{Parts, FUEL, MATTER, NO_ROOT, WET_TISSUE};
+use crate::life::{Parts, FUEL, MATTER, NO_ROOT};
 use serde::{Deserialize, Serialize};
 
 /// Kinds of takers a cell holds at most.
@@ -143,7 +143,7 @@ impl Fauna {
     }
     /// The living mass of group `g`, kg: its body matter with the liquid of living tissue (`life::WET_TISSUE`).
     pub fn living_of(&self, mm: &[f64; NF], g: usize) -> f64 {
-        self.mol[g][BODY] * mm[BODY] / (1.0 - WET_TISSUE)
+        crate::life::living_kg(self.mol[g][BODY], mm[BODY])
     }
     /// The living mass of slot `x`, its adults and its young, kg.
     pub fn living(&self, mm: &[f64; NF], x: usize) -> f64 {
@@ -159,7 +159,7 @@ impl Fauna {
     }
     /// The heat capacity of slot `x`, its adults and its young, J/K.
     pub fn cap(&self, chem: &Chemistry, sub: &[usize; NF], x: usize) -> f64 {
-        [x, FS + x].iter().map(|&g| (0..NF).map(|q| self.mol[g][q] * chem.subs[sub[q]].cp).sum::<f64>()).sum()
+        [x, FS + x].iter().map(|&g| chem.heat_cap(sub, &self.mol[g])).sum()
     }
     /// Its amounts of each part, group by group (mol).
     pub fn all_mol(&self) -> impl Iterator<Item = &[f64; NF]> + '_ {
@@ -176,7 +176,7 @@ impl Fauna {
         let (x, k) = (g % FS, killed / self.n[g]);
         let slot_cap = self.cap(chem, sub, x);
         let mol: [f64; NF] = std::array::from_fn(|q| self.mol[g][q] * k);
-        let held = (0..NF).map(|q| mol[q] * chem.subs[sub[q]].cp).sum::<f64>();
+        let held = chem.heat_cap(sub, &mol);
         let warmth = if slot_cap > 0.0 { self.e[x] * held / slot_cap } else { 0.0 };
         self.n[g] -= killed;
         (0..NF).for_each(|q| self.mol[g][q] -= mol[q]);

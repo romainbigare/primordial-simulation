@@ -39,7 +39,7 @@ pub(crate) struct Lot {
 impl Lot {
     /// Their heat capacity in `chem` for parts of the substances `sub`, J/K.
     pub(super) fn cap(&self, chem: &crate::chem::Chemistry, sub: &[usize; NF]) -> f64 {
-        (0..NF).map(|q| self.mol[q] * chem.subs[sub[q]].cp).sum()
+        chem.heat_cap(sub, &self.mol)
     }
     /// The temperature its body keeps on ground at `t` K.
     pub(super) fn tb(&self, t: f64) -> f64 {
@@ -216,7 +216,7 @@ fn arrive(w: &mut World, to: usize, b: &Lot, r: &mut Rng) -> Result<usize, f64> 
     f.n[g] = whole(f.n[g] + b.n, r);
     (0..NF).for_each(|q| f.mol[g][q] += b.mol[q]);
     f.e[y] += b.heat;
-    let (kg, living) = (b.mol[super::BODY] * mm[super::BODY] / (1.0 - crate::life::WET_TISSUE), f.living(&mm, y));
+    let (kg, living) = (crate::life::living_kg(b.mol[super::BODY], mm[super::BODY]), f.living(&mm, y));
     take_slot(f, y, (&b.genes, b.root), founds, (kg, living));
     if evicted.n > 0.0 {
         w.counts.takers_died[SPENT as usize] += evicted.n;
