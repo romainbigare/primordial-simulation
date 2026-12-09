@@ -46,7 +46,7 @@ const GROUP_BUILD_MS = 12, BUILD_RETRY_MS = 20;
 /** An animal is drawn (and so moves at the gait's pace) where its body is this many pixels long at least (swarm.wgsl
  * `ONE_BY_ONE_PX`); under that it is not drawn. */
 export const SINGLE_FROM_PX = 0.6;
-/** The squares about the view whose groups are made ahead, so a pan finds them ready. */
+/** The squares about the view whose groups are made ahead, so a pan finds them ready (where their ground is kept with the view's). */
 const GROUP_MARGIN_SQUARES = 1;
 /** A group's middle stays within this many of its range radii of its home (a leg is straight and inside the range, walk-group.ts), so a
  * group whose home is farther off the view than that is left out without working out where it is. */
@@ -182,11 +182,14 @@ export class Creatures implements LiveLayer {
    * from the north. */
   private groupsIn(table: Timetable, span: number[], view: number[], least: number, t: number): WalkGroup[] {
     const m = this.world!.meta, out: { g: WalkGroup; y: number }[] = [];
-    for (let sy = Math.max(span[2] - GROUP_MARGIN_SQUARES, 0); sy <= Math.min(span[3] + GROUP_MARGIN_SQUARES, m.h - 1); sy++) {
-      for (let sx = Math.max(span[0] - GROUP_MARGIN_SQUARES, 0); sx <= Math.min(span[1] + GROUP_MARGIN_SQUARES, m.w - 1); sx++) {
+    // (The margin is made ahead only where its ground is kept with the view's: else its tiles would push out those in sight.)
+    const [across, down] = [span[1] - span[0] + 1, span[3] - span[2] + 1];
+    const margin = (across + 2 * GROUP_MARGIN_SQUARES) * (down + 2 * GROUP_MARGIN_SQUARES) <= NAV_TILES ? GROUP_MARGIN_SQUARES : 0;
+    for (let sy = Math.max(span[2] - margin, 0); sy <= Math.min(span[3] + margin, m.h - 1); sy++) {
+      for (let sx = Math.max(span[0] - margin, 0); sx <= Math.min(span[1] + margin, m.w - 1); sx++) {
         if (!table.readable(sx, sy)) {
           this.reading = true;
-          if (sx >= span[0] && sx <= span[1] && sy >= span[2] && sy <= span[3] && (span[1] - span[0] + 1) * (span[3] - span[2] + 1) <= NAV_TILES) this.holding = true;
+          if (sx >= span[0] && sx <= span[1] && sy >= span[2] && sy <= span[3] && across * down <= NAV_TILES) this.holding = true;
         }
         for (const g of table.groupsIn(sx, sy, true, least)) {
           if (g.spec.adultM < least) continue;
