@@ -80,7 +80,7 @@ the row says more), never the physical ones. The budget for tuned numbers is in 
 | `wake_share` | 0.05 | a sleeping node wakes once an amount has grown by this share of what it held | the share of its inputs a calm node's reactions may use while it sleeps (`change`, `CALM`) | speed |
 | `sleep_days` | 90 days | longest a ground or air node's reactions sleep (0: none sleeps) | a season | speed |
 
-`chunks` (64) is also a speed setting of `Config`: the cells are cut into this many runs for the cover's parallel
+`chunks` (64) is also a speed setting of `Config`: the cells are cut into this many runs of about equal load for the cover's parallel
 passes, and any count gives one world (`core/tests/threads.rs`). It is a setting of the run, not saved
 (`#[serde(skip)]`), so it has no row here.
 
