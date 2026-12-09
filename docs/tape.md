@@ -213,7 +213,7 @@ drinks a day (`way::drinks`: what it drinks of its own cell's liquid and fetches
 drinks none) and its upkeep at rest without its gut, W (`fauna::stride`, Kleiber's law at its pace), then its top sprint at the work its body keeps, m/s (f32;
 `fauna::stride`: the fit of mammals' fastest runs over their mass, `c_sprint`, over `kept_work`), and last its walking speed at the full pace of its work, m/s (f32, `fauna::walk_speed`: the walk over the share of its work its body keeps). The search speed, the share out and the drinks are the month's (`fauna::TakerDay`, `Counters::taker_days`; not saved): 0
 where the cell ran no month since the world was made or loaded. After the cells come the lots that landed alive in another cell in the last month
-(`fauna::land`, `Counters::taker_flows`; not saved): their number (u32), then for each the cell it left, the slot it left,
+(`fauna::deliver`, `Counters::taker_flows`; not saved): their number (u32), then for each the cell it left, the slot it left,
 the cell it joined and the slot it joined (u32 each) and its members (f32). A reader that stops after the cells does not
 see them; the page walks that share across the edge between the two frames (web/src/herds.ts). After the lots come the
 members the takers killed in the last month (`fauna::kill`, `Counters::taker_kills`; not saved): their number (u32), then

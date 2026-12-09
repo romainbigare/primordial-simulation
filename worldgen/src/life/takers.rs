@@ -103,7 +103,7 @@ pub fn place_takers(w: &mut World, after: u64) -> Vec<String> {
                 let id = (kind.key as u64) << KIND_BIT | i as u64;
                 n = n.floor() + (Rng::new(w.seed, w.day(), id, Purpose::Place).f64() < n.fract()) as u8 as f64;
             }
-            if fauna::place(w, i, (kind.genes, row as u32), (n, START_STORE * m)) {
+            if fauna::introduce(w, i, (kind.genes, row as u32), (n, START_STORE * m)) {
                 (cells, members) = (cells + 1, members + n);
             }
         }
