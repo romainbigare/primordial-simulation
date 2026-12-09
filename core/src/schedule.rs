@@ -89,7 +89,7 @@ fn month(w: &mut World, air_days: u32, mark: &mut dyn FnMut(&mut World, Stage)) 
             panic!("broken after {what} (day {}): {e}", w.day());
         }
     };
-    // The month's start builds Flow's state in full for the cells' surroundings; Flow's own pass leaves it then.
+    // The month's start builds Flow's state in full for the cells' surroundings.
     for (stage, what, run) in START {
         pass(w, stage, what, &run);
     }
@@ -102,11 +102,6 @@ fn month(w: &mut World, air_days: u32, mark: &mut dyn FnMut(&mut World, Stage)) 
     // Flow's parts follow each other with nothing between, from here to its refresh: their lifts and falls are booked
     // once (`flow::chain`).
     flow::chain(w, true);
-    pass(w, Stage::Flow, "state", &|w| {
-        if !flow::built_now(w) {
-            flow::state(w, true);
-        }
-    });
     // The air in steps of `air_days`, each at its own time in the month (the sun's season), its state brought up to date
     // first and the sink of the liquid over field capacity into the bed's store after (`flow::air`).
     let air = air_days as u64 * cal.day;

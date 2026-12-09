@@ -115,7 +115,7 @@ each for the whole month:
    surroundings (`contract::surroundings`: Flow's state built in full and each cell's place from it); each cell's soil
    from its ground (`soil::month`).
 2. At a year's start every `build_years`: the build of the samples (`flow::build`, 1.3).
-3. Flow (`flow::chain` books its parts as one): the state; the air in steps of `AIR_STEP_DAYS` (two a month), each at
+3. Flow (`flow::chain` books its parts as one): the air in steps of `AIR_STEP_DAYS` (two a month), each at
    its own time in the month and each followed by the sink into the bed's store; the liquid; heat sideways and creep
    every 12 months (`CREEP_MONTHS`); the recheck of slow ground every 3 months (`flow::refresh`, `REFRESH_MONTHS`).
 4. The month of life (`life::month`): where the soil's liquid saturates each cell's land (`contract::wet_grounds`);

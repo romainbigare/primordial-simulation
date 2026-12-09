@@ -44,10 +44,10 @@ use crate::{store::Class, AIR, World};
 use land::ground_state;
 use scratch::tables;
 
-/// Each part of the law (`state`, `air`, `liquid`, `creep`, `refresh`) is a pass of the month (`schedule`). This
-/// one: the state of ground and air nodes from the world now, which the other laws read (in full at each month's start,
-/// the air's columns too, `air::state`, so a world resumed there goes on as an unbroken one; the survey builds it in
-/// full then, `built_now`).
+/// Each part of the law (`air`, `liquid`, `creep`, `refresh`) is a pass of the month (`schedule`). This one is not: the
+/// month's start builds it (`contract::surroundings`). The state of ground and air nodes from the world now, which the
+/// other laws read (in full at each month's start, the air's columns too, `air::state`, so a world resumed there goes
+/// on as an unbroken one).
 pub fn state(w: &mut World, full: bool) {
     with(w, true, |w, s| {
         ground_now(w, s, full);
@@ -61,20 +61,11 @@ pub fn state(w: &mut World, full: bool) {
 }
 
 /// The state of ground nodes (`ground_state`): only what changed since it was last rebuilt, or every node with `full`
-/// (each month's start, after the month's refresh changed what is present) or when the caches are new. A full build
-/// notes the time it was made (`built_now`).
+/// (each month's start, after the month's refresh changed what is present) or when the caches are new.
 fn ground_now(w: &World, s: &mut Scratch, full: bool) {
     let full = full || s.heat.len() != w.mesh.level(AIR).n();
     ground_state(w, s, (full, true));
     s.built_at = Some(w.time);
-    if full {
-        s.full_at = Some(w.time);
-    }
-}
-
-/// Was the state of ground nodes built in full at the world's time now? Then the `state` process has nothing to add.
-pub(crate) fn built_now(w: &World) -> bool {
-    w.scratch.full_at == Some(w.time)
 }
 
 /// The air's step for `dt` seconds (`air::step`), booked whole, from the state of ground and air nodes (brought up to
