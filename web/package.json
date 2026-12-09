@@ -7,5 +7,8 @@
     "look": "node look/look.mjs",
     "wasm": "cargo build -p ew-wasm --profile wasm --target wasm32-unknown-unknown && mkdir -p dist && cp ../target/wasm32-unknown-unknown/wasm/ew_wasm.wasm dist/ew.wasm",
     "test": "node --test test/*.test.mjs"
+  },
+  "devDependencies": {
+    "esbuild": "^0.28.2"
   }
 }

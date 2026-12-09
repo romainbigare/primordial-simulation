@@ -2,13 +2,18 @@
 // style.css into one self-contained dist/index.html.
 import { readFileSync, writeFileSync, rmSync, copyFileSync, readdirSync, mkdirSync } from 'node:fs';
 import { execSync } from 'node:child_process';
+import { build, transformSync } from 'esbuild';
 
-const order = ['data', 'errors', 'between', 'cost', 'trace', 'fields', 'earth', 'style', 'form', 'kind_row', 'lattices', 'paint', 'canopy', 'kinds_before', 'gpu', 'gpu-webgl2', 'detail', 'field-window', 'ground', 'flood-state', 'flood-felling', 'land', 'flood-course', 'burns', 'fire', 'gesture', 'pace', 'ticks', 'beat', 'map', 'charts', 'live', 'textures', 'vegetation', 'animal-form', 'walk-types', 'walk-search', 'walk-nav-law', 'walk-nav', 'walk-nav-world', 'kills', 'walk-seed', 'walk-kinds', 'walk-layout', 'walk-census', 'herds', 'walk-route', 'walk-bouts', 'walk-group', 'walk-lattice', 'walk-trail-lines', 'walk-trails', 'walk-chase', 'walk-chases', 'walk-timetable', 'trail-book', 'walk-keys', 'herd-places', 'herd-layout', 'timelapse', 'creatures', 'live-pass', 'flames', 'flood-live', 'body-types', 'body-places', 'body-slain', 'bodies', 'herd-badges', 'lapse-field', 'lapse-view', 'animals-panel', 'slots', 'soil', 'icons', 'sheet-drag', 'panels', 'god-types', 'jolt', 'god-fire', 'brush-fire', 'god-wave', 'brush-wave', 'god-draw', 'brush-meteor', 'meteor', 'brush-storm', 'storm', 'god-controls', 'god-list', 'god-menu', 'god', 'god-tools', 'front', 'timeline', 'choices', 'world-form', 'inspect', 'pictures', 'layer-tiles', 'numbers', 'boot', 'speed', 'save-file', 'debug-zip', 'debug-shot', 'debug-report', 'debug-watch', 'debug', 'main'];
-// A module as plain script: its imports and exports taken out (the modules share one scope).
-const plain = n => readFileSync(`dist/.js/${n}.js`, 'utf8').replace(/^import .*$/gm, '').replace(/^export \{\};$/gm, '').replace(/^export /gm, '');
+// The page's modules as one script: esbuild follows the imports from `main` and puts the modules in the order they need,
+// all in one scope (the picture tool's hooks read the modules' names, so the names are kept: whitespace and syntax are
+// minified, identifiers are not, and nothing is dropped as unused: the tool's hooks read some of it).
+const MINIFY = { minifyWhitespace: true, minifySyntax: true, treeShaking: false, legalComments: 'none', target: 'es2022' };
+const bundled = await build({ entryPoints: ['dist/.js/main.js'], bundle: true, format: 'esm', write: false, metafile: true, ...MINIFY });
+const modules = Object.keys(bundled.metafile.inputs).map(f => f.replace(/^dist\/\.js\//, '').replace(/\.js$/, ''));
 // The live world's two workers (the world's and the ground's tiles') and the detail's (its strips' levels) run on
 // their own: the page holds their scripts as text and starts them from Blobs.
-const worker = plain('worker'), tiles = plain('tiles-worker'), detail = plain('detail-worker');
+const script = n => transformSync(readFileSync(`dist/.js/${n}.js`, 'utf8').replace(/^export \{\};$/gm, ''), MINIFY).code;
+const worker = script('worker'), tiles = script('tiles-worker'), detail = script('detail-worker');
 // The strips' files of the ground's detail, by group (textures/strips.json, written by the bake tools).
 const strips = JSON.parse(readFileSync('textures/strips.json', 'utf8'));
 // The animals baked (textures/animals.json, written by the bake tool: animal-form.ts).
@@ -38,7 +43,7 @@ const namesFrom = (src, from) => {
   }
   return names;
 };
-for (const n of order) {
+for (const n of modules) {
   const src = readFileSync(`dist/.js/${n}.js`, 'utf8');
   const found = [...src.matchAll(/^(?:export )?(?:async )?(?:(?:function\*?|class) ([\w$]+)|(?:const|let|var) )/gm)]
     .flatMap(m => m[1] ? [m[1]] : namesFrom(src, m.index + m[0].length));
@@ -47,7 +52,7 @@ for (const n of order) {
     declared.set(name, n);
   }
 }
-const js = [`const PAGE_BUILD = ${JSON.stringify(commit)};`, `const SHADERS = ${readFileSync('dist/.shaders.json', 'utf8')};`, `const STRIPS = ${JSON.stringify(strips)};`, `const ANIMALS = ${JSON.stringify(animals)};`, ...order.map(plain)].join('\n');
+const js = [`const PAGE_BUILD = ${JSON.stringify(commit)};`, `const SHADERS = ${readFileSync('dist/.shaders.json', 'utf8')};`, `const STRIPS = ${JSON.stringify(strips)};`, `const ANIMALS = ${JSON.stringify(animals)};`, bundled.outputFiles[0].text].join('\n');
 // The page with `before` ahead of the modules' script (which reads what comes before it as it runs).
 const page = before => readFileSync('index.html', 'utf8')
   .replace('<!--CSS-->', () => `<style>\n${readFileSync('style.css', 'utf8')}</style>`)

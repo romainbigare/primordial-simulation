@@ -401,8 +401,9 @@ core (pcore) ──step──► World ──► tape: layers, cells' table, sta
 
 ### 8.5 The page and its renderer
 
-- The page is plain TypeScript modules joined by `web/build.mjs` into one `dist/index.html`, with the workers held as
-  text. Textures are copied beside it.
+- The page is TypeScript modules that esbuild (`web/build.mjs`) bundles in the order of their imports, in one scope, into
+  one `dist/index.html` (whitespace and syntax minified, names kept), with the workers held as text. `npm install` in
+  `web/` fetches esbuild once. Textures are copied beside it.
 - The map is drawn on the graphics card with **WebGL2** at the screen's own pixels (`web/src/gpu.ts`,
   `gpu-webgl2.ts`). The shaders are written once in **WGSL** (`web/shaders/`, shared parts in `web/shaders/lib/`);
   at build time `web/shade` checks them and writes GLSL ES 3.00 with naga. Each program is made once; a draw says the

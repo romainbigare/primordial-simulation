@@ -52,7 +52,7 @@ slower. Measured on this machine:
 3. Run only the tests of what you changed: `cargo test --profile fast -p pcore --test flow` (one test file, seconds).
 4. Run a world: `target/fast/ew run --seed 1 --size 32 --band 20,65 --roster --years 20 --out DIR` (about 10 s).
    Without `--fauna-year` no takers (animals) are placed: runs and tests are without animals for now.
-5. For a change of the page or its shaders: `cd web && npm run build`, then pictures (section 6). The mapping from genes to animal and the herds' places have tests, which read the compiled modules: `cd web && npx tsc -p . && node --test test/*.mjs; rm -rf dist/.js` (`npm run build` deletes `dist/.js`, so run `tsc` again before the test).
+5. For a change of the page or its shaders: `cd web && npm install` (once: esbuild) and `npm run build`, then pictures (section 6). The mapping from genes to animal and the herds' places have tests, which read the compiled modules: `cd web && npx tsc -p . && node --test test/*.mjs; rm -rf dist/.js` (`npm run build` deletes `dist/.js`, so run `tsc` again before the test).
 
 The whole fast suite (`cargo test --profile fast --workspace`) takes about 2 min to run. The slow tests are
 `#[ignore]`: `cargo test --profile fast --workspace --no-fail-fast -- --ignored`, only when a law changed.
