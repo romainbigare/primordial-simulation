@@ -20,15 +20,17 @@ mod place;
 mod range;
 mod satiety;
 mod sense;
+mod show;
 pub mod take;
 mod thirst;
 pub mod way;
 
-pub use body::{day_range, field_activity, flight, gallop, height, kept_work, length, move_work, shell, stride, swim, tissue, walk_speed, Stride, BAND, WORK_T};
+pub use body::{day_range, field_activity, flight, gallop, height, kept_work, length, move_work, shell, swim, tissue, walk_speed, BAND, WORK_T};
 pub use harm::{slay, Blow, Dead, TakerSlain};
-pub use land::{land, TakerDay, TakerFlow, TakerKill};
+pub use land::{land, TakerFlow, TakerKill};
 pub use month::step;
 pub use place::place;
+pub use show::{stride, Stride, TakerDay};
 pub use sense::{sense, Sense};
 
 use crate::chem::Chemistry;

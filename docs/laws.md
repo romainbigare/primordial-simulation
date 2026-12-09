@@ -1385,6 +1385,8 @@ matter (10); per slot its heat, its balance (`Fauna::net`), 15 genes (`fauna::MA
 only through the contract (0; `cli/tests/sides.rs`) and book as the life (`life::Books`, `life::book`). They live on
 its land (`contract::land`); where it goes under they find nothing and starve.
 
+**What the page shows of a body comes from one place in the core, `fauna/show.rs` (the stride and top sprint of a member, what each slot did in its month); no law reads it.**
+
 **One month** (`fauna::step`), right after the cover's on the same cell, group by group (a young member is a body of
 its own mass):
 - **Body and pace** (`body::body`): a member stands at its `KEEP` gene where its ground (`contract::place`) is colder,
