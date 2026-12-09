@@ -9,6 +9,7 @@
 import { Gpu, Texture } from './gpu';
 import { timed } from './cost';
 import { trace } from './trace';
+import { schedule } from './schedule';
 
 /** The strips' files of each group, in its layers' order (web/textures/strips.json, written by the bake tools,
  * bake/split.py and bake/sprites.cjs, and put in the page by build.mjs). */
@@ -26,7 +27,7 @@ type StripGroup = typeof STRIP_GROUPS[number];
 const PHOTO_SIDE = 512;
 const SIDES = [64, 128, 256, PHOTO_SIDE];
 /** The largest side loaded: on a screen touched with a finger (a phone's or a tablet's, whose browser gives a page
- * little memory) half the files' (50 MB at most, not 200). The shaders read the side from the texture. */
+ * little memory) half the files' (about 90 MB with the levels of some 260 layers, not 360). The shaders read the side from the texture. */
 const SIDE_MOST = matchMedia('(pointer: coarse)').matches ? PHOTO_SIDE / 2 : PHOTO_SIDE;
 /** The widest a layer lies on the ground, m: the rock's photograph repeats every 50 m (detail.wgsl `detail_m`); every
  * other layer (a photograph, a tile of cover, a plant) is narrower. A view whose pixel takes `e` m reads no layer
@@ -179,7 +180,7 @@ function stopLoading(): void {
   const l = loading;
   if (!l) return;
   l.worker?.terminate();
-  cancelAnimationFrame(l.frame);
+  schedule.cancel(l.frame);
   if (l.t) sending?.gpu.drop(l.t);
   loading = null;
 }
@@ -228,7 +229,7 @@ export function detailHeld(hold: boolean): void {
 function sendSoon(l: Loading): void {
   const s = sending;
   if (!s || l.frame || !l.made.length || held) return;
-  l.frame = requestAnimationFrame(() => timed('detail', () => {
+  l.frame = schedule.next(() => timed('detail', () => {
     l.frame = 0;
     if (loading !== l || held) return;
     const t0 = performance.now();
