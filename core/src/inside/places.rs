@@ -40,7 +40,7 @@ impl PatchGround {
 }
 
 /// The samples along a side of cell `i` of `w` (`PatchGround::side`), and their depth: the terrain's samples.
-fn sides(w: &World, i: usize) -> (usize, u8) {
+pub(super) fn sides(w: &World, i: usize) -> (usize, u8) {
     (1 << (SAMPLE_DEPTH - w.map.leaves()[i].depth), SAMPLE_DEPTH)
 }
 

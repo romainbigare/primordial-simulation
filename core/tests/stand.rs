@@ -392,3 +392,21 @@ fn a_die_off_opens_a_gap_of_its_crowns() {
     assert!(c.patch[x] == 0 && c.held_in(1).all(|q| c.height(ph, &mm, rho, q) < c.height(ph, &mm, rho, x)), "the gap holds the canopy's trees");
     books.assert_kept(&w, 1e-9);
 }
+
+/// What lies at a place inside a cell (`inside::at`) is what the cell's samples and its patches say of it: the terrain's
+/// sample there, its height, the liquid over it, and the patch of the cover on it.
+#[test]
+fn a_place_inside_a_cell_has_its_ground_and_its_patch() {
+    let (mut w, i) = grown(LIGHT_ROW, 0.1, 8);
+    assert!(w.clear(i, 0.1, None));
+    let (g, s, ponds) = (pcore::inside::patch_ground(&w, i), w.terrain_samples(), w.pond_levels());
+    let samples: Vec<_> = w.map.leaves()[i].split(pcore::space::terrain::SAMPLE_DEPTH).map(|f| s.index(&f)).collect();
+    assert_eq!(samples.len(), g.side * g.side);
+    for p in (0..samples.len()).step_by(7) {
+        let here = pcore::inside::at(&w, i, p);
+        assert_eq!((here.sample, here.patch), (samples[p], g.of[p]));
+        assert_eq!(here.ground_m, s.h[samples[p]]);
+        assert_eq!(here.liquid_m > 0.0, !pcore::flow::dry_at(&s, &ponds, samples[p]));
+    }
+    assert!((0..samples.len()).any(|p| g.of[p] > 0), "a patch past the first lies somewhere");
+}
