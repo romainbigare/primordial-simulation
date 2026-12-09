@@ -12,6 +12,7 @@ import { Change, Census, FADE_S, ARRIVE_S, BORN_LIE_S, DYING_S, DEAD_S, GHOST_MO
 import { Bouts, Plan, Way, Creep, Kept, GroupSpec, SUB_S, LEG_SUBS } from './walk-bouts';
 import { KindOf, canMove, vigilShare } from './walk-kinds';
 import { Shore, follows } from './walk-layout';
+import { Budget } from './walk-budget';
 
 export { GroupSpec } from './walk-bouts';
 import { chaseKey } from './walk-chases';
@@ -49,7 +50,7 @@ export class WalkGroup implements Group {
   private seen: number;
   private latest = -Infinity;
 
-  constructor(readonly spec: GroupSpec, private nav: Nav, home: V2, mapW: number, census: Census, private kind: KindOf) {
+  constructor(readonly spec: GroupSpec, private nav: Nav, home: V2, mapW: number, census: Census, private kind: KindOf, private budget: Budget) {
     this.id = ((spec.sy * mapW + spec.sx) * 8 + spec.slot) * 65536 + spec.index;
     this.square = spec.sy * mapW + spec.sx;
     this.slot = spec.slot;
@@ -61,8 +62,18 @@ export class WalkGroup implements Group {
     this.seen = nav.version;
   }
 
-  /** The numbers of the kind now (its warmth changes with the season). */
-  refresh(kind: KindOf): void { this.kind = kind; }
+  /** The numbers of the kind now (its warmth changes with the season), and the budget of the frames of the timetable that holds the group now. */
+  refresh(kind: KindOf, budget: Budget): void { this.kind = kind; this.budget = budget; }
+
+  /** Plan the bout that holds `t` (if the frame's budget allows) and the one after it, so a bout's plan is there before its start: whether the
+   * bout that holds `t` is planned. A group not planned is not asked for places: it keeps what it has and plans in a later frame. */
+  settle(t: number): boolean {
+    const n = this.bouts.slotAt(t), era = this.eraAt(t);
+    const planned = (k: number): boolean => era.plans.has(k) || (this.budget.open() && (this.budget.charge(() => this.bouts.plan(k, era)), true));
+    const now = planned(n);
+    if (now) planned(n + 1);
+    return now;
+  }
 
   /** The bout that holds `t`, as the walk's `Bout`: its walk to its ground, then what it is. */
   boutAt(t: number): Bout {
@@ -94,11 +105,13 @@ export class WalkGroup implements Group {
   private eraAt(t: number): Era {
     this.latest = Math.max(this.latest, t);
     if (this.nav.version !== this.seen) {
-      this.seen = this.nav.version;
-      const era = this.eras[this.eras.length - 1], n = this.bouts.slotAt(this.latest);
-      for (const key of [...era.plans.keys()]) if (key > n) era.plans.delete(key);
-      const under = era.plans.get(n);
-      if (under && this.bouts.meetsWall(under)) this.eras.push({ t: this.latest, plans: new Map(), mains: new Map(), shifts: new Map() });
+      const era = this.eras[this.eras.length - 1], n = this.bouts.slotAt(this.latest), under = era.plans.get(n), meets = under !== undefined && this.bouts.meetsWall(under);
+      // (A plan that meets a wall is planned afresh in a frame with time to; till then the body goes on by the plan it has.)
+      if (!meets || this.budget.open()) {
+        this.seen = this.nav.version;
+        for (const key of [...era.plans.keys()]) if (key > n) era.plans.delete(key);
+        if (meets) this.eras.push({ t: this.latest, plans: new Map(), mains: new Map(), shifts: new Map() });
+      }
     }
     let k = this.eras.length - 1;
     while (k > 0 && this.eras[k].t > t) k--;

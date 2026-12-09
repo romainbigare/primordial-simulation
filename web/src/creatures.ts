@@ -43,6 +43,8 @@ const READ_RETRY_MS = 250;
 /** A frame makes groups (walk-timetable.ts `startFrame`) for no more than this long, ms, and the draw is tried again this soon, ms,
  * while some are left to make: a dense square's groups come over a few frames and no frame stops for them. */
 const GROUP_BUILD_MS = 12, BUILD_RETRY_MS = 20;
+/** A frame plans groups' bouts (walk-group.ts `settle`) for no more than this long, ms: the groups that have no plan wait for the frames after. */
+const PLAN_MS = 8;
 /** An animal is drawn (and so moves at the gait's pace) where its body is this many pixels long at least (swarm.wgsl
  * `ONE_BY_ONE_PX`); under that it is not drawn. */
 export const SINGLE_FROM_PX = 0.6;
@@ -97,8 +99,9 @@ export class Creatures implements LiveLayer {
   /** Whether a square the view covers has ground not read yet, in a view of few enough squares for the walk's tiles to hold them all
    * (`NAV_TILES`): the picture is not whole while it does. */
   private holding = false;
-  /** Whether a square in view has groups still to make (`Timetable.building`). */
+  /** Whether a square in view has groups still to make (`Timetable.building`), or groups near the view still to plan (`WalkGroup.settle`). */
   private building = false;
+  private planning = false;
   /** Whether the bodies are fading out or in (timelapse.ts) at the last draw. */
   private fading = false;
 
@@ -120,7 +123,7 @@ export class Creatures implements LiveLayer {
     const w = this.world, land = this.land;
     if (!w || !land || !this.source) return null;
     const m = w.meta;
-    const table = timetableFor(this.source, this.before, this.after, m.w, m.herds!.slots, Math.round(m.frames[0].year * YEAR_MONTHS), m.cell_m, this.nav(land), nowS);
+    const table = timetableFor(this.source, this.before, this.after, m.w, m.herds!.slots, Math.round(m.frames[0].year * YEAR_MONTHS), m.cell_m, this.nav(land), nowS, PLAN_MS);
     trailBook.use(table);
     return table;
   }
@@ -195,6 +198,7 @@ export class Creatures implements LiveLayer {
           if (g.spec.adultM < least) continue;
           const roam = g.spec.range * HOME_ROAM_REACH + g.reachM;
           if (g.home[0] + roam < view[0] || g.home[0] - roam > view[2] || g.home[1] + roam < view[1] || g.home[1] - roam > view[3]) continue;
+          if (!g.settle(t)) { this.planning = true; continue; }
           const [x, y] = g.middleAt(t), reach = g.reachM + SHADOW_REACH * g.spec.adultM;
           if (x + reach < view[0] || x - reach > view[2] || y + reach < view[1] || y - reach > view[3]) continue;
           out.push({ g, y: g.home[1] });
@@ -229,6 +233,7 @@ export class Creatures implements LiveLayer {
     this.reading = false;
     this.holding = false;
     this.building = false;
+    this.planning = false;
     const w = this.world, laws = this.land?.lawBinds(gpu), v = w && laws && this.source ? this.view(f) : null;
     if (!w || !laws || !v) return;
     const m = w.meta;
@@ -246,7 +251,7 @@ export class Creatures implements LiveLayer {
     const groups = this.groupsIn(table, v.span, [west, north, east, south].map(x => x * m.cell_m), least, t);
     this.shows = groups.length > 0 || chases.any();
     for (const g of groups) g.census.settle(t, between.length() / 1000, !between.running());
-    this.building = table.building;
+    this.building = table.building || this.planning;
     if (!this.shows) return;
     if (!lapse.wants) chases.consider(table, groups, this.nav(this.land!), t);
     const body = this.bodiesOf(groups, t), keys = this.keys ??= new KeyBook(gpu);

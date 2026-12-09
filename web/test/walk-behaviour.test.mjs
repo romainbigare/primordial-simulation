@@ -196,3 +196,19 @@ test('a group with no way to its ground stays where it stands: a body never goes
   }
   assert.ok(starts > 10, 'bouts were looked at');
 });
+
+test('a frame plans only as much as its budget allows, and a group planned in a later frame stands where it would have stood in the first', () => {
+  // (Two grounds, so the second table makes its own groups.)
+  const make = planMs => walk.timetableFor(new Uint8Array(8), null, takers([[0, 60]]), W, 8, 0, CELL_M, { ...walk.OPEN_NAV }, 0, planMs);
+  const [late, ready] = [make(0), make(Infinity)], T = [100, 40000, 90000];
+  const [waiting, groups] = [walk.herdsOf(late, W, W).map(d => d.group), walk.herdsOf(ready, W, W).map(d => d.group)];
+  assert.ok(groups.length > 0);
+  for (const g of waiting) for (const t of T) assert.equal(g.settle(t), false, 'no time in the frame: no plan');
+  late.budget.ms = Infinity;
+  waiting.forEach((g, i) => {
+    for (const t of T) {
+      assert.equal(g.settle(t), true, 'a later frame plans it');
+      assert.deepEqual(g.keyOf(g.ranks[0], t), groups[i].keyOf(groups[i].ranks[0], t), 'a plan does not depend on the frame it was made in');
+    }
+  });
+});

@@ -63,7 +63,8 @@ export function herdsOf(table: Timetable, w: number, h: number): Herd[] {
   return Array.from({ length: w * h }, (_, i) => herdsOfSquare(table, i % w, Math.floor(i / w))).flat();
 }
 
-/** Where herd `d`'s middle stands at the page's real time `ms` (performance's ms), m from the map's corner (squares of `cellM` m). */
+/** Where herd `d`'s middle stands at the page's real time `ms` (performance's ms), m from the map's corner (squares of `cellM` m): at its
+ * home while its group has no plan for the bout yet (`WalkGroup.settle`: a frame plans as many as its budget allows). */
 export function herdAt(d: Herd, ms: number, cellM: number): [number, number] {
-  return d.group ? d.group.middleAt(ms / 1000) : [d.sx * cellM + d.home[0], d.sy * cellM + d.home[1]];
+  return d.group?.settle(ms / 1000) ? d.group.middleAt(ms / 1000) : [d.sx * cellM + d.home[0], d.sy * cellM + d.home[1]];
 }
