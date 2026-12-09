@@ -19,7 +19,7 @@ const DRY_TRIES = 16;
 export interface Herd { sx: number; sy: number; members: number; animal: number; length: number; home: [number, number]; radius: number; ways: { range: number }; group: WalkGroup | null }
 
 /** The herds of the square (`sx`, `sy`) of the timetable `table`: every group of it that holds takers. */
-export function herdsOfSquare(table: Timetable, sx: number, sy: number): Herd[] {
+function herdsOfSquare(table: Timetable, sx: number, sy: number): Herd[] {
   return table.groupsIn(sx, sy).map(g => {
     const s = g.spec;
     return { sx, sy, members: Math.min(s.size, g.census.shown), animal: s.animal, length: s.adultM, home: [g.home[0] - sx * s.side, g.home[1] - sy * s.side], radius: g.reachM, ways: { range: s.range }, group: g };
@@ -56,11 +56,6 @@ function dryHome(sx: number, sy: number, cellM: number, ground: (x: number, y: n
     if (!g || !g.ponded) return [u * cellM, v * cellM];
   }
   return null;
-}
-
-/** The herds of the timetable `table` on a map of `w` x `h` squares: every group of every square that holds takers. */
-export function herdsOf(table: Timetable, w: number, h: number): Herd[] {
-  return Array.from({ length: w * h }, (_, i) => herdsOfSquare(table, i % w, Math.floor(i / w))).flat();
 }
 
 /** Where herd `d`'s middle stands at the page's real time `ms` (performance's ms), m from the map's corner (squares of `cellM` m): at its

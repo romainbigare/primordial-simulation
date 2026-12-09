@@ -34,7 +34,7 @@ const GRAZE_STEP_DUTY = 0.5, HUNT_STEP_DUTY = 1;
 export const SUB_S = 30, LEG_SUBS = 6, LEG_S = SUB_S * LEG_SUBS;
 const TURN_MOST = 1.8, LEG_TRIES = 6, LEG_SAMPLE_M = 10, STOP_TRIES = 6;
 /** A group rests where the cover is thickest of `REST_TRIES` tries about its home. */
-export const REST_TRIES = 6;
+const REST_TRIES = 6;
 /** The points about a group's middle looked at for liquid or cliff, so its members do not stand in it: a ring of this many at each
  * of these shares of its radius. */
 const CLEAR_POINTS = 8, CLEAR_RINGS = [1, 0.7, 0.4], INLAND_STEPS = [1, 1.5, 2.5, 4];
@@ -73,7 +73,7 @@ export interface Place { at: V2; layout: Layout; heading: number }
 /** What a bout is apart from the walk to it: its activity, the key of the place it rests at (its block of the day), where the walk ends
  * and how the members stand there, which way they face, the creep (a forage, and a drink after its stand), when the creep begins, s into
  * the bout, and where and how the bout ends. A drink: how long the stand takes, the regroup after it, the layout after. */
-export interface Main {
+interface Main {
   activity: Activity; key: number; enter: V2; layout: Layout; heading: number; track: Creep | null; trackLocal: number; exit: Place;
   drink: { heading: number; regroupS: number; after: Layout; inland: V2 } | null;
 }
@@ -84,7 +84,7 @@ export interface Plan { n: number; start: number; activity: Activity; main: Main
 export interface Kept { plans: Map<number, Plan>; mains: Map<number, Main> }
 
 /** The length of a bout of a group of adults of `kg` kg, s. */
-export const boutSOf = (kg: number): number => BOUT_1KG_S * Math.pow(Math.max(kg, 1e-6), BOUT_EXP);
+const boutSOf = (kg: number): number => BOUT_1KG_S * Math.pow(Math.max(kg, 1e-6), BOUT_EXP);
 /** How far from its home a group of `spec` ranges for its bouts, m: its home range, and no farther than it walks (at `warmMs`, its
  * walk at its full work; none known: `spec.walkMs`) in `TRAVEL_REACH_SHARE` of a bout; none where it cannot walk. */
 export const rangeReachM = (spec: Pick<GroupSpec, 'adultKg' | 'range' | 'walkMs'>, warmMs: number): number =>

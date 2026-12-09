@@ -8,7 +8,7 @@ import { TakerKill, assignKills, split } from './kills';
 
 /** The record sizes of the takers' list, as the core says (`meta`'s `herds`): words a cell, words a slot, words a landed lot,
  * words a kill, slots a cell. */
-export interface Words { cell_words: number; slot_words: number; flow_words: number; kill_words: number; slots: number }
+interface Words { cell_words: number; slot_words: number; flow_words: number; kill_words: number; slots: number }
 /** The cell `cell` of the map, its edges in squares, and its slots of takers. */
 export interface TakerCell { cell: number; west: number; north: number; east: number; south: number; slots: SlotLife[] }
 
@@ -82,10 +82,10 @@ export interface SquareSlot {
 
 /** The members of a slot's square that went to another cell in the gap (`out`, the way they went: a unit vector, x east, y south) and
  * those that came from another (`into`, the way they came from). */
-export interface Moves { out: number; outWay: [number, number]; into: number; intoWay: [number, number] }
+interface Moves { out: number; outWay: [number, number]; into: number; intoWay: [number, number] }
 
 /** A kill as the walk draws it: the square it is in, the table rows of its prey and its hunter, their ranks in the square. */
-export interface KillScene { sx: number; sy: number; preyRow: number; hunterRow: number; preyRank: number; hunterRank: number }
+interface KillScene { sx: number; sy: number; preyRow: number; hunterRow: number; preyRank: number; hunterRank: number }
 
 /** What `slotTable` makes: the slots of every square that holds takers, by square (`sy` * map width + `sx`); the kills of the
  * month; and the row each slot of each cell takes, by the cell, the slot and the starting kind (`rowKey`). */

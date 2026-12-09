@@ -18,7 +18,7 @@ const DROP_AFTER_S = 5, REMEMBER_S = 900;
 /** A scene under way: its kill's name, the real time it ends, and the bodies it holds (by `placeOf`). */
 interface Live { id: string; end: number; places: string[] }
 
-export class Chases {
+class Chases {
   private tracks = new Map<string, Track>();
   private scenes: Live[] = [];
   private tried = new Map<string, number>();

@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { walkOf, takersOf } from './kit.mjs';
 
 const walk = walkOf();
-const CELL_M = 2000, W = 8, ALONE = 0, HERD = 1, PACK = 2, REST = 0, FORAGE = 1, DRINK = 3, HEAD_DOWN = 1, LIE = 4, DEAD = 5, DAY = 86400;
+const CELL_M = 2000, W = 8, ALONE = 0, HERD = 1, PACK = 2, REST = 0, FORAGE = 1, DRINK = 2, HEAD_DOWN = 1, LIE = 4, DEAD = 5, DAY = 86400;
 /** A kind as the walk reads a slot: `kg`, the body temperature `keep` K, `REACH` and `STRENGTH` genes. */
 const kind = (kg, { keep = 311, reach = -0.5, strength = -0.5 } = {}) => ({ adultKg: kg, keep, reach, strength, work: 0.08, drinks: 1, walkMs: 1, warmMs: 1 });
 const takers = (slots, cell = [2, 2, 3, 3]) => takersOf(cell, slots, 1.2);
@@ -55,7 +55,7 @@ test('a day divides by the core\'s share out eating: rest in the main, feeding i
     let n = 0, rest = 0, forage = 0, drink = 0;
     for (const d of walk.herdsOf(table(takers([[0, 60]]), null, 0, nav), W, W)) {
       for (let s = 0; s < 3 * DAY; s += 60) {
-        const b = d.group.boutAt(s).activity, phase = ((s + 0) / DAY) % 1;
+        const b = walk.boutAt(d.group, s).activity, phase = ((s + 0) / DAY) % 1;
         n++; rest += b === REST ? 1 : 0; forage += b === FORAGE ? 1 : 0; drink += b === DRINK ? 1 : 0;
         void phase;
       }
@@ -72,7 +72,7 @@ test('a drinker stands on the bank with its head toward the water, never in it',
   for (const d of walk.herdsOf(table(takers([[0, 60]]), null, 0, river), W, W)) {
     const g = d.group;
     for (let s = 0; s < 3 * DAY; s += 20) {
-      if (g.boutAt(s).activity !== DRINK) continue;
+      if (walk.boutAt(g, s).activity !== DRINK) continue;
       for (let r = g.ranks[0]; r < g.ranks[0] + g.census.shown; r++) {
         const k = g.keyOf(r, s);
         if (k.pose === HEAD_DOWN && k.v[0] === 0) { stood++; assert.ok(!water(k.p0[0]), `member ${r} stands in the water at ${k.p0[0] % CELL_M} m`); }
@@ -152,7 +152,7 @@ test('a grazer covers the core\'s forage speed on average over a forage, and a h
     tk.cells[0].slots[0].genes.strength = strength;
     for (const d of walk.herdsOf(table(tk), W, W)) {
       for (let s = 0; s < 6 * DAY; s += 60) {
-        const b = d.group.boutAt(s);
+        const b = walk.boutAt(d.group, s);
         if (b.activity !== FORAGE || s < b.t0 + 2000 || s + 1620 > b.t1) continue;
         const a = d.group.middleAt(s), z = d.group.middleAt(s + 1620);
         return Math.hypot(z[0] - a[0], z[1] - a[1]) / 1620;

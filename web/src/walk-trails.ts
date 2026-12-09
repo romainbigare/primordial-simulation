@@ -58,7 +58,7 @@ interface Job { body: Body; sink: V2; kind: WayKind; animal: number; mass: Latti
 interface Rest { at: V2; cover: number }
 
 /** What a square's trails come to. */
-export interface SquareTrails {
+interface SquareTrails {
   trails: Trail[];
   /** The metres of trail, the share of the walking (passes times metres) that goes along a trail, the trails that meet at each
    * drinking place, and by round the share of the walking whose way changed since the round before. */

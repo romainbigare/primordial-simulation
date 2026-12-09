@@ -64,7 +64,7 @@ interface Streak { key: string; animal: number; from: V2; to: V2; members: numbe
 interface Kind { animal: number; spots: Spot[]; most: number }
 
 /** What the draw reads: the timetable's slots, the takers' cells and flows, the ground the ways are made over, and the world. */
-export interface LapseSource {
+interface LapseSource {
   /** How many frames of takers came. */
   frames: number;
   slotsAt(nowS: number): SlotTable | null;

@@ -1,11 +1,12 @@
-// A group of animals as the page walks it (walk-types.ts `Group`): a herd, a pack, or one alone. Its day is a row of bouts on the
+// A group of animals as the page walks it: a herd, a pack, or one alone. Its day is a row of bouts on the
 // page's real clock, each `BOUT_1KG_S` s of its mass to the quarter long (Calder 1984: an animal's own times grow as its mass to
 // the quarter; a big grazer feeds for hours at a stretch, a small one for minutes). What a bout is follows from the day and the
 // core's numbers (walk-bouts.ts): feeding in the active hours of the morning and evening, one drink a day, rest in cover the
 // rest of the time. A bout is a walk to its ground, then its own stretch (a forage, a drink, a rest); nothing carries from bout to
-// bout but where the last one ended, which is a function of that bout alone, so any moment can be asked at once. Each member goes by
+// bout but where the last one ended, which is a function of that bout (and, where a group finds no way, of the bouts just before it), so any
+// moment can be asked at once. Each member goes by
 // its own legs about the group's: they are straight and of constant velocity, which members.wgsl plays.
-import { Activity, Body, Bout, Group, MotionKey, Nav, Pose, V2 } from './walk-types';
+import { Activity, Body, MotionKey, Nav, Pose, V2 } from './walk-types';
 import { unit } from './walk-seed';
 import { smooth } from './earth';
 import { Change, Census, FADE_S, ARRIVE_S, BORN_LIE_S, DYING_S, DEAD_S, GHOST_MOST_S, WALK_IN_SHARE, State } from './walk-census';
@@ -37,7 +38,7 @@ const dist = (a: V2, b: V2) => Math.hypot(a[0] - b[0], a[1] - b[1]);
 const headingOf = (a: V2, b: V2) => Math.atan2(b[1] - a[1], b[0] - a[0]);
 const lerp2 = (a: V2, b: V2, x: number): V2 => [a[0] + (b[0] - a[0]) * x, a[1] + (b[1] - a[1]) * x];
 
-export class WalkGroup implements Group {
+export class WalkGroup {
   readonly id: number;
   readonly square: number;
   readonly slot: number;
@@ -73,12 +74,6 @@ export class WalkGroup implements Group {
     const now = planned(n);
     if (now) planned(n + 1);
     return now;
-  }
-
-  /** The bout that holds `t`, as the walk's `Bout`: its walk to its ground, then what it is. */
-  boutAt(t: number): Bout {
-    const p = this.planAt(t), walking = t < p.start + p.travelS;
-    return { n: p.n, activity: walking ? Activity.Travel : p.activity, t0: p.start, t1: p.start + (walking ? p.travelS : this.bouts.boutS), from: p.from.at, to: walking ? p.main.enter : p.main.exit.at };
   }
 
   /** How far from its middle the group's bodies reach, m: its widest layout, and a file as long as the group. */

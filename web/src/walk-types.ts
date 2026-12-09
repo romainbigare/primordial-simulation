@@ -16,8 +16,8 @@ export type V2 = [number, number];
 /** What a body's pose shows: the poses every library animal is baked in (animals.json), in the atlas's order. */
 export const enum Pose { Stand, HeadDown, Walk, Run, Lie, Dead }
 
-/** What a group does in a bout. */
-export const enum Activity { Rest, Forage, Travel, Drink, Chase, Flee }
+/** What a group does in a bout (a walk to the bout's ground comes first in it, walk-bouts.ts `Plan`; a chase is a scene, walk-chases.ts). */
+export const enum Activity { Rest, Forage, Drink }
 
 /** One leg of a body's way: from `p0` at real time `t0` it goes at velocity `v` until `t1`, then stands at
  * p0 + v (t1 − t0). `phase0` is its gait's phase at `t0` (strides, its fraction the frame); the phase grows by the ground
@@ -86,17 +86,4 @@ export interface Nav {
   path(b: Body, from: V2, to: V2, budgetMs: number): V2[] | null;
   /** The trails' search (walk-trails.ts): the cheapest ways to `goal` over `box`, the ground worn by `wear`; null where the goal is a wall or the ground is not read. */
   spread(b: Body, goal: V2, box: GroundBox, wear: Wear | null): Spread | null;
-}
-
-/** A bout of a group's timetable: its number (counted from the group's seed, so the same bout at the same time),
- * activity, real times, and where it starts and ends. */
-export interface Bout { n: number; activity: Activity; t0: number; t1: number; from: V2; to: V2 }
-
-/** A group of members of one slot in one square: a herd, a pack, a mother with her young, or one alone (walk-kinds.ts
- * `groupSize`). Its members are the slot's ranks `ranks[0]` ..< `ranks[1]` (rank r is in group floor(r / size), so a
- * group keeps its members as the count changes). */
-export interface Group {
-  id: number; square: number; slot: number; home: V2; ranks: [number, number]; body: Body;
-  boutAt(t: number): Bout;
-  keyOf(rank: number, t: number): MotionKey;
 }

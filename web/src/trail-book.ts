@@ -30,7 +30,7 @@ const SQUARES_KEPT = 48;
  * (`trailInputs`), the tick of the book they were last in view (`TrailBook.tick`) and the animal that wears them most. */
 interface Held { trails: Trail[]; old: Trail[]; inputs: string; used: number; animal: number }
 
-export class TrailBook {
+class TrailBook {
   private table: Timetable | null = null;
   private held = new Map<number, Held>();
   private build: { k: number; b: TrailBuild; table: Timetable; inputs: string } | null = null;

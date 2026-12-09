@@ -14,7 +14,7 @@ const EPOCH_S = 1024;
 const ANIMAL_CODE = 16;
 
 /** The epoch the times of keys at real time `t` are told from, s. */
-export const epochOf = (t: number): number => Math.floor(t / EPOCH_S) * EPOCH_S;
+const epochOf = (t: number): number => Math.floor(t / EPOCH_S) * EPOCH_S;
 
 /** Write key `k` into `out` at float `at`, its times from `epoch`. The only writer of a key's numbers. */
 export function packKey(out: Float32Array, at: number, k: MotionKey, epoch: number): void {
@@ -24,7 +24,7 @@ export function packKey(out: Float32Array, at: number, k: MotionKey, epoch: numb
 }
 
 /** What a body's keys are asked of: a group (walk-group.ts). */
-export interface Keyed { keyOf(rank: number, t: number): MotionKey; changing(t: number): boolean }
+interface Keyed { keyOf(rank: number, t: number): MotionKey; changing(t: number): boolean }
 /** A body: what asks its key, and its rank. */
 export interface BodyRef { group: Keyed; rank: number }
 

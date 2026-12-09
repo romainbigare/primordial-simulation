@@ -17,16 +17,16 @@ import { Leg, Piece, Ramp, Route, STEADY, advance, apart, arcAt, headingAt, legP
 export interface Party { group: WalkGroup; rank: number; sprintMs: number }
 
 /** A leg of a track: a straight stretch with how much of the body shows, its gait's phase at its start and the metres of a stride. */
-export interface TrackLeg extends Leg { alpha: number; phase0: number; stride: number }
+interface TrackLeg extends Leg { alpha: number; phase0: number; stride: number }
 /** What a scene makes of one body: its place in the key texture's rows (`placeOf`), its group and rank, its animal and length, the
  * real time its track begins and ends, and its legs (they follow each other); `early`: until its first leg the body is drawn as its
  * group's timetable has it, in full (the prey, that its frame's census would fade out). */
 export interface Track { place: string; group: WalkGroup; rank: number; animal: number; lengthM: number; from: number; end: number; legs: TrackLeg[]; early: boolean }
 /** A scene: its tracks, when the hunter charges, how long the chase lasts to the prey's fall, s, and how long the meal lasts, s. */
-export interface ChasePlan { tracks: Track[]; chargeS: number; chaseS: number; eatS: number }
+interface ChasePlan { tracks: Track[]; chargeS: number; chaseS: number; eatS: number }
 /** What a scene is made of: the ground, the real time it starts and the time its prey is held from (the census's), the hunter,
  * the hunters that chase with it, the prey and the members of its group that flee. */
-export interface ChaseIn { nav: Nav; from: number; start: number; hunter: Party; pack: Party[]; prey: Party; herd: Party[] }
+interface ChaseIn { nav: Nav; from: number; start: number; hunter: Party; pack: Party[]; prey: Party; herd: Party[] }
 
 /** A body of a scene is named in the key texture's rows by its square, slot and rank. */
 export const placeOf = (g: WalkGroup, rank: number): string => `${g.square}:${g.slot}:${rank}`;

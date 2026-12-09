@@ -11,9 +11,9 @@ export interface Layout { radius: number; at(i: number): V2 }
 
 /** The lengths between neighbours as a herd grazes (least, most: a group draws between them), as a herd rests, as a pack goes about
  * and as a pack rests; and the lengths a follower stands from the member it follows. */
-export const HERD_SPACING_LENGTHS = [2, 5], HERD_REST_LENGTHS = 1.5, PACK_SPACING_LENGTHS = 2.5, PACK_REST_LENGTHS = 1.2, FOLLOW_LENGTHS = 1.3;
+const HERD_SPACING_LENGTHS = [2, 5], HERD_REST_LENGTHS = 1.5, PACK_SPACING_LENGTHS = 2.5, PACK_REST_LENGTHS = 1.2, FOLLOW_LENGTHS = 1.3;
 /** Members that follow each other: every this many ranks, one leads and the rest follow it. */
-export const FOLLOW_BY = 4;
+const FOLLOW_BY = 4;
 /** The radius of the disc of unit area, and the golden angle, rad. */
 const UNIT_DISC_RADIUS = 0.5641896, GOLDEN_ANGLE = 2.399963;
 /** The lengths between members standing along the bank, the most lanes a row holds, and the most steps a member takes back from the water. */
@@ -23,7 +23,7 @@ const BANK_SPACING_LENGTHS = 1.4, BANK_LANES_MOST = 40, BANK_BACK_STEPS = 30;
 export const follows = (i: number, size: number): boolean => size > 1 && i % FOLLOW_BY !== 0;
 
 /** The leaders about the middle in a spiral of `spacingM` m between neighbours, the followers about their leader. */
-export function cluster(spacingM: number, lengthM: number, size: number, seed: [number, number]): Layout {
+function cluster(spacingM: number, lengthM: number, size: number, seed: [number, number]): Layout {
   const turn = 2 * Math.PI * unit(seed[0], seed[1], 3), radiusOf = (k: number) => spacingM * UNIT_DISC_RADIUS * Math.sqrt(FOLLOW_BY * k + 0.5);
   const leader = (k: number): V2 => { const a = GOLDEN_ANGLE * k + turn, r = radiusOf(k); return [r * Math.cos(a), r * Math.sin(a)]; };
   return {
