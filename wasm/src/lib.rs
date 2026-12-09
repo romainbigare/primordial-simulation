@@ -404,7 +404,7 @@ pub extern "C" fn plumes() -> *const u8 {
 
 /// The flood the surges and deluges left on the land since their sheet last ran off, for the page to draw it
 /// (`Act::Surge`, `Act::Rain`: one flood path, `edit::flood`; little-endian, three lists, each after its length as a u32):
-/// 1. Each land sample a flood stood over (`Counters::flood`; never one under the open liquid or a pond: those are no
+/// 1. Each land sample a flood stood over (`Aftermath::flood`; never one under the open liquid or a pond: those are no
 ///    flood), by the samples' order: the sample (u32), then how deep its liquid stands over the sample's ground (f32,
 ///    m: as its course ended, the water its course left standing in the low ground and the hollows; falling as the sheet
 ///    drains month by month; the one source of where the flood's water stands, sample by sample, and the depth of the
@@ -415,7 +415,7 @@ pub extern "C" fn plumes() -> *const u8 {
 ///    drains through it, `flow::sheet_runs`: right after a flood what its course's last frame drew, `course_advance`),
 ///    wider and deeper than the channel the page draws from `discharge`; its width no more than the page's tiles hold
 ///    its line for (`swollen_bytes`, `tape::held_flow`). The mud its liquid carries is `discharge`'s load (g/m³).
-/// 3. Each sample of the open liquid a flood's backwash ran into since the last month's pass (`Counters::silt`), by the
+/// 3. Each sample of the open liquid a flood's backwash ran into since the last month's pass (`Aftermath::silt`), by the
 ///    samples' order: the sample (u32), then the liquid it brought there (f32, m³): where the silt it carried out is.
 ///
 /// All are empty where no sheet stands, no storm runs and no silt is out.
@@ -436,9 +436,9 @@ fn swollen_bytes(w: &World, swollen: &[(u32, pcore::flow::Channel)], b: &mut Vec
 pub extern "C" fn flood() -> *const u8 {
     let bytes = with(|l| {
         let w = &l.world;
-        let reached = &w.counts.flood;
+        let reached = &w.aftermath.flood;
         let swollen = pcore::flow::flood_channels(w);
-        let silt = &w.counts.silt;
+        let silt = &w.aftermath.silt;
         let mut b = Vec::with_capacity(12 + 16 * reached.len() + 12 * swollen.len() + 8 * silt.len());
         b.extend((reached.len() as u32).to_le_bytes());
         for &(k, [end, deepest, wrack]) in reached {

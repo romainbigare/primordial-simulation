@@ -353,9 +353,9 @@ potential energy of where they lie, so the books close.
      channel; deeper, the channel lies under the flood and carries only its own discharge) and what the liquid standing on the land
      drains through it (`flow::sheet_runs`: each sample's standing liquid at its volume over `edit_sheet_days`, summed
      down the samples' ways). A course's frame carries that flow (`Frame::channel`). The laying keeps each stream that
-     still ran at `FLOOD_LEAST_M3S` (1 m³/s) or more as the course ended (`Counters::streams`; where an earlier one
+     still ran at `FLOOD_LEAST_M3S` (1 m³/s) or more as the course ended (`Aftermath::streams`; where an earlier one
      still runs, the larger), receding as Q₀ exp(−t / `edit_storm_days`) (`flow::streams_now`), and the standing
-     liquid as `Counters::flood` keeps it (below); `flow::flood_channels` gives the larger of the two. So the channels
+     liquid as `Aftermath::flood` keeps it (below); `flow::flood_channels` gives the larger of the two. So the channels
      right after the laying are those of the course's last frame, and they fall back to the sheet's drain within
      days. The month's pass forgets a stream once it carries under `FLOOD_LEAST_M3S`.
   For the page: the cells keep the ground laid and the sheet's mud (`Counters::load_month`), and the land samples
@@ -363,9 +363,9 @@ potential energy of where they lie, so the books close.
   their ground as its course ended, every sample of its set it left liquid on, the thin ones too, and over a closed
   hollow what the hollow could not hold, so the record holds the whole sheet the laying lays, sample by sample,
   falling by the share of the sheet each pass runs off (none once it ran off); of those it flooded the deepest it
-  stood there (its mark), and the dead laid on them (`Counters::flood`), which rot as the dead walls standing fall (`Physics::snag_life`) and are kept till
+  stood there (its mark), and the dead laid on them (`Aftermath::flood`), which rot as the dead walls standing fall (`Physics::snag_life`) and are kept till
   they are gone; and the samples of the open liquid its backwash ran into, with the liquid it brought there
-  (`Counters::silt`: the silt it carried out, settled by the next pass). The wasm `flood` hands them, with the swollen
+  (`Aftermath::silt`: the silt it carried out, settled by the next pass). The wasm `flood` hands them, with the swollen
   channels. The live page's Tsunami lays one surge a wave
   (wasm `surge`). A body of the Meteor shower that strikes liquid lays one surge of `Source::Ring` for the whole shore
   of its body, and asks the core for its run-up once (wasm `run_up`), whatever the rings it draws. The page's wave
