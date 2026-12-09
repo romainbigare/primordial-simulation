@@ -15,8 +15,10 @@ export const RING_FROM_PX = 16;
 const LAYOUT_BUDGET_MS = 6, LAYOUT_CHUNK = 64;
 
 /** Herds of one animal gathered into one badge: where it stands, map squares from the map's corner (while gathering, the
- * sums of x and y by members), its members, its animal, and whether it shows its members, and its largest herd. */
-export interface Gathered { x: number; y: number; members: number; animal: number; lead: Herd; counted?: boolean }
+ * sums of x and y by members; once laid out, its largest herd's place, which is on the ground the herd stands on where a mean
+ * could fall in a lake between them), its members, its animal, and whether it shows its members, and its largest herd and
+ * that herd's place, map squares. */
+export interface Gathered { x: number; y: number; members: number; animal: number; lead: Herd; leadAt: [number, number]; counted?: boolean }
 
 /** The marks laid out for the zoom of `level` (the log2 of css px a square): the badges, in the order they are shown
  * (`spread`), and the herds ringed; of the herds `herds` and the animal `chosen`. */
@@ -47,7 +49,7 @@ class Near<T extends { x: number; y: number }> {
 
 /** Gatherings `g` (their places as sums by members) gathered again so no two of one animal lie closer than `reach`: each,
  * the largest first, joins a kept one of its animal within reach of where that was first kept, else is kept; the kept
- * ones, largest first, their places as means. */
+ * ones, largest first, each at its largest herd. */
 function merged(g: Gathered[], reach: number): Gathered[] {
   const kept: Gathered[] = [], near = new Near<Gathered>(reach, k => [k.x / k.members, k.y / k.members]);
   for (const a of g.sort((p, q) => q.members - p.members)) {
@@ -55,9 +57,9 @@ function merged(g: Gathered[], reach: number): Gathered[] {
     const to = near.find(x, y, k => k.animal === a.animal);
     if (!to) { kept.push(a); near.add(a, x, y); continue; }
     to.x += a.x; to.y += a.y; to.members += a.members;
-    if (a.lead.members > to.lead.members) to.lead = a.lead;
+    if (a.lead.members > to.lead.members) { to.lead = a.lead; to.leadAt = a.leadAt; }
   }
-  return kept.map(k => ({ ...k, x: k.x / k.members, y: k.y / k.members }));
+  return kept.map(k => ({ ...k, x: k.leadAt[0], y: k.leadAt[1] }));
 }
 
 /** Badges `b` (largest first) in the order they are shown, so each animal shows: the largest of each animal, then the
@@ -102,9 +104,9 @@ export class Layouter {
       if (d.radius / mpp >= RING_FROM_PX || d.length / mpp >= SEEN_FROM_PX) { if (d.group) b.ringed.push(d); continue; }
       const [x, y] = at(d).map(v => v / cellM);
       const key = `${d.animal},${Math.floor((x * s) / GATHER_PX)},${Math.floor((y * s) / GATHER_PX)}`;
-      const g = b.gathered.get(key) ?? { x: 0, y: 0, members: 0, animal: d.animal, lead: d };
+      const g = b.gathered.get(key) ?? { x: 0, y: 0, members: 0, animal: d.animal, lead: d, leadAt: [x, y] };
       g.x += x * d.members; g.y += y * d.members; g.members += d.members;
-      if (d.members > g.lead.members) g.lead = d;
+      if (d.members > g.lead.members) { g.lead = d; g.leadAt = [x, y]; }
       b.gathered.set(key, g);
     }
     if (b.next < b.herds.length) return l;
