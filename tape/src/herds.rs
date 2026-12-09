@@ -10,12 +10,11 @@
 //! (`fauna::ENZYME`, log10 mol per kg living per s) and its strength (`fauna::STRENGTH`: over 0, it takes prey);
 //! then, of an adult (where it holds none, of one of its `MASS` gene) on its cell's ground: `f32` the radius of its home
 //! range, m (`fauna::ROAM`: where the viewer lays its herds' ways), its walking speed at the work its body keeps there, m/s
-//! (`fauna::stride`), its speed while it searches and eats, m/s, its galloping speed at that work, the height it stands, m,
-//! the work of a metre of its walk, J, the share of the day it is out eating, searching and handling, its drinks a day,
-//! its upkeep at rest without its gut, W, `u32` the cell it fetches liquid from (`fauna::TakerDay`; the search speed,
-//! the share out and the drinks are 0, and the cell its own, where the cell ran no month since the world was made or
-//! loaded), `f32` its top sprint at the work its body keeps, m/s (`fauna::stride`), and `f32` its walking speed at the full
-//! pace of its work, m/s (`fauna::walk_speed`: its walk over the share of its work its body keeps).
+//! (`fauna::stride`), its speed while it searches and eats, m/s, the height it stands, m, the work of a metre of its walk,
+//! J, the share of the day it is out eating, searching and handling, its drinks a day, its upkeep at rest without its gut,
+//! W (the search speed, the share out and the drinks are 0 where the cell ran no month since the world was made or
+//! loaded, `fauna::TakerDay`), its top sprint at the work its body keeps, m/s (`fauna::stride`), and its walking speed at
+//! the full pace of its work, m/s (`fauna::walk_speed`: its walk over the share of its work its body keeps).
 //!
 //! After the cells, the lots that landed in another cell in the last month (`fauna::land`): `u32` their number, then for
 //! each `u32` the cell they left, `u32` the slot they left, `u32` the cell they joined, `u32` the slot they joined and
@@ -34,7 +33,7 @@ use std::collections::HashMap;
 /// Words a cell's record holds before its slots.
 pub const CELL_WORDS: usize = 6;
 /// Words a slot's record holds.
-pub const SLOT_WORDS: usize = 23;
+pub const SLOT_WORDS: usize = 21;
 /// Words a landed lot's record holds.
 pub const FLOW_WORDS: usize = 5;
 /// Words a kill's record holds.
@@ -65,8 +64,7 @@ pub fn herds(w: &World) -> Vec<u8> {
             let s = fauna::stride(w, &p, f, (x, mass), t);
             let day = days.get(&(i as u32, x as u32));
             out.f32(10f64.powf(f.genes[x][ROAM] as f64));
-            [s.walk, day.map_or(0.0, |d| d.forage), s.run, s.stand, s.per_m, day.map_or(0.0, |d| d.out), day.map_or(0.0, |d| d.drinks), s.rest].iter().for_each(|&v| out.f32(v));
-            out.u32(day.map_or(i as u32, |d| d.from));
+            [s.walk, day.map_or(0.0, |d| d.forage), s.stand, s.per_m, day.map_or(0.0, |d| d.out), day.map_or(0.0, |d| d.drinks), s.rest].iter().for_each(|&v| out.f32(v));
             out.f32(s.sprint);
             out.f32(fauna::walk_speed(w, mass));
         }

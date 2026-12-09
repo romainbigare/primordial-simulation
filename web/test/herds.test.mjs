@@ -6,19 +6,19 @@ import { plain, ANIMALS } from './kit.mjs';
 const herds = new Function('ANIMALS', `${['data', 'fields', 'earth', 'between', 'animal-form', 'kills', 'herds'].map(plain).join('\n')}\nreturn { assignKills, readTakers };`)(ANIMALS);
 
 test('the list reads a slot\'s strength and the kills after the lots', () => {
-  const words = { cell_words: 6, slot_words: 23, flow_words: 5, kill_words: 4, slots: 8 };
-  const out = new DataView(new ArrayBuffer(4 * (1 + 6 + 23 + 1 + 5 + 1 + 4)));
+  const words = { cell_words: 6, slot_words: 21, flow_words: 5, kill_words: 4, slots: 8 };
+  const out = new DataView(new ArrayBuffer(4 * (1 + 6 + 21 + 1 + 5 + 1 + 4)));
   let at = 0;
   const u = v => out.setUint32(4 * at++, v, true), f = v => out.setFloat32(4 * at++, v, true);
   u(1); u(9); [1, 2, 3, 4].forEach(f); u(1);
-  u(3); u(5); [10, 2, 30, 0.5].forEach(f); [0.1, 311, 0.4, -9, 1.5, 2900, 0.98, 0.2, 2.1, 1.1, 0.4, 0.3, 0.5, 900].forEach(f); u(7); f(15.2); f(1.25);
+  u(3); u(5); [10, 2, 30, 0.5].forEach(f); [0.1, 311, 0.4, -9, 1.5, 2900, 0.98, 0.2, 1.1, 0.4, 0.3, 0.5, 900, 15.2, 1.25].forEach(f);
   u(1); [9, 3, 8, 3].forEach(u); f(1.5);
   u(1); [9, 3, 2].forEach(u); f(2.25);
   const t = herds.readTakers(new Uint8Array(out.buffer), words);
   assert.equal(t.cells[0].slots[0].genes.strength, 1.5);
   const s = t.cells[0].slots[0];
-  assert.deepEqual([s.cell, s.roamM, s.walkMs, s.forageMs, s.runMs, s.standM, s.perMJ, s.work, s.drinksPerDay, s.restW, s.drinkFrom, s.sprintMs, s.warmMs],
-    [9, 2900, 0.98, 0.2, 2.1, 1.1, 0.4, 0.3, 0.5, 900, 7, 15.2, 1.25].map((v, i) => i === 0 || i === 10 ? v : Math.fround(v)));
+  assert.deepEqual([s.cell, s.roamM, s.walkMs, s.forageMs, s.standM, s.perMJ, s.work, s.drinksPerDay, s.restW, s.sprintMs, s.warmMs],
+    [9, 2900, 0.98, 0.2, 1.1, 0.4, 0.3, 0.5, 900, 15.2, 1.25].map((v, i) => i === 0 ? v : Math.fround(v)));
   assert.deepEqual(t.flows.length, 1);
   assert.deepEqual(t.kills, [{ cell: 9, preyGroup: 3, eaterGroup: 2, members: 2.25 }]);
 });
