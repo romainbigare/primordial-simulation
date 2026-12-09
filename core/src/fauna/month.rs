@@ -56,7 +56,7 @@ fn cell(w: &World, d: &mut Chunk, (p, gut): (&Parts, &Gut), i: usize) {
     let reach = take::reachable(w, i, (p, gut), &layers, &bodies);
     let most = satiety::most(w, (p, gut), &d.at(i).fauna, &bodies);
     let found = contract::liquid(w, d, i);
-    let mut plan = plan(w, p, (i, &bodies), (&layers, &reach, &most), &found);
+    let (mut plan, at_full) = plan(w, p, (i, &bodies), (&layers, &reach, &most), &found);
     // The share of each slot's adults that hold a range (`range`); the rest, floaters, bear none and walk away first.
     let holding: [f64; FS] = std::array::from_fn(|x| {
         let f = &d.at(i).fauna;
@@ -77,7 +77,8 @@ fn cell(w: &World, d: &mut Chunk, (p, gut): (&Parts, &Gut), i: usize) {
     // Their walks about the cells are paid as the walk to the liquid is: the work of every member over the distance it walks.
     let mut walks_about: [f64; GROUPS] = std::array::from_fn(|g| bodies[g].n * hops[g % FS][g / FS].walked);
     (0..GROUPS).for_each(|g| plan.way[g] += walks_about[g] * bodies[g].per_m);
-    let (taken, searching, eating) = take::scheme(&take::eaters(&bodies, (&reach.share, &reach.kill), (&plan.work, &most)), &reach.forage(), area, days);
+    // Where no slot's work is cut the take is the one `plan` found at full work (the same bodies, layers and days).
+    let (taken, searching, eating) = if plan.work == [1.0; GROUPS] { at_full } else { take::scheme(&take::eaters(&bodies, (&reach.share, &reach.kill), (&plan.work, &most)), &reach.forage(), area, days) };
     let walks: [f64; GROUPS] = std::array::from_fn(|g| bodies[g].walking * searching[g] / DAY);
     days_of(d, i, (&bodies, &plan), &eating);
     let (mut took, mut walled, mut heat) = take::bite(w, d, (i, p), &layers, &taken);
@@ -184,10 +185,11 @@ struct Plan {
 /// the open liquid `found`, what they fetch by the way to the nearest open liquid of the rest (`way::fetch`), the work
 /// each keeps (`thirst::work`), and their drinks (`way::drinks`): what they drink is their need beyond the liquid of what
 /// they eat, no more than their share and what they fetch, which is all of it where their work is cut.
-fn plan(w: &World, p: &Parts, (i, bodies): (usize, &[Body; GROUPS]), (layers, reach, most): (&[take::Found], &take::Reach, &[f64; GROUPS]), found: &contract::Liquid) -> Plan {
+fn plan(w: &World, p: &Parts, (i, bodies): (usize, &[Body; GROUPS]), (layers, reach, most): (&[take::Found], &take::Reach, &[f64; GROUPS]), found: &contract::Liquid) -> (Plan, take::Solved) {
     let (chem, dt) = (&w.chem, w.cfg.calendar().month as f64);
     let (lv, liquid_mm, days) = (chem.subs[p.liquid].lv, chem.subs[p.liquid].molar_mass, dt / DAY);
-    let (full, searching, _) = take::scheme(&take::eaters(bodies, (&reach.share, &reach.kill), (&[1.0; GROUPS], most)), &reach.forage(), contract::land(w, i), days);
+    let at_full = take::scheme(&take::eaters(bodies, (&reach.share, &reach.kill), (&[1.0; GROUPS], most)), &reach.forage(), contract::land(w, i), days);
+    let (full, searching) = (&at_full.0, &at_full.1);
     let matter = chem.subs[p.sub[MATTER]].molar_mass;
     let wet: Vec<f64> = layers.iter().map(|f| f.shown.mol[p.sub[MATTER]] * matter / f.shown.kg * WET_TISSUE / (1.0 - WET_TISSUE) / liquid_mm).collect();
     let walks: [f64; GROUPS] = std::array::from_fn(|x| bodies[x].walking * searching[x] / DAY);
@@ -203,7 +205,7 @@ fn plan(w: &World, p: &Parts, (i, bodies): (usize, &[Body; GROUPS]), (layers, re
         drinks[x] = way::drinks((b.n, b.m), (drunk, liquid_mm, days), w.cfg.phys.dry_most);
     }
     let (work, lack) = thirst::work(bodies, &thirsts, &walks, &given, (dt, lv));
-    Plan { work, lack, way: work_of_way, drink, drinks }
+    (Plan { work, lack, way: work_of_way, drink, drinks }, at_full)
 }
 
 /// Group `g` of `f`, its members `b`, digests `took` (mol of each substance) for the energy it burns, `burnt` W a member
