@@ -83,7 +83,7 @@ pub fn to_liquid(w: &World, i: usize, need: f64) -> (f64, usize) {
     (field[i].0, field[i].1 as usize)
 }
 
-/// What takers fetched from far cells in their month lands, after every chunk ran (`fauna::land`): each of `asks`
+/// What takers fetched from far cells in their month lands, after every chunk ran (`fauna::deliver`): each of `asks`
 /// (the cell it was taken from, the cell it was carried to, mol of the key liquid), in their order, is taken from its
 /// cell's ground as far as the liquid it holds now allows (the asks on a cell shared by what they ask), and given to the
 /// ground of the cell it was carried to with its heat at the temperature of the ground it left. The liquid leaves the

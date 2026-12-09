@@ -13,10 +13,10 @@ mod gut;
 mod harm;
 mod hop;
 mod kill;
-mod land;
+mod deliver;
 mod lodge;
 mod month;
-mod place;
+mod introduce;
 mod range;
 mod satiety;
 mod sense;
@@ -27,9 +27,9 @@ pub mod way;
 
 pub use body::{day_range, field_activity, flight, gallop, height, kept_work, length, move_work, shell, swim, tissue, walk_speed, BAND, WORK_T};
 pub use harm::{slay, Blow, Dead, TakerSlain};
-pub use land::{land, TakerFlow, TakerKill};
+pub use deliver::{deliver, TakerFlow, TakerKill};
 pub use month::step;
-pub use place::place;
+pub use introduce::introduce;
 pub use show::{stride, Stride, TakerDay};
 pub use sense::{sense, Sense};
 
@@ -122,15 +122,15 @@ pub struct Fauna {
     /// (`gut::Digested`), a running mean over a year's months; below zero it is in deficit and gives way to newborns that
     /// find no room (`lodge`)
     pub net: [f32; FS],
-    /// What its takers sent in their last month, landed after every chunk ran (`land`); not saved
+    /// What its takers sent in their last month, landed after every chunk ran (`deliver`); not saved
     #[serde(skip)]
-    pub(crate) out: land::Outbox,
+    pub(crate) out: deliver::Outbox,
 }
 
 impl Default for Fauna {
     /// No takers.
     fn default() -> Fauna {
-        Fauna { n: [0.0; GROUPS], mol: [[0.0; NF]; GROUPS], e: [0.0; FS], genes: [[0.0; NG]; FS], root: [NO_ROOT; FS], net: [0.0; FS], out: land::Outbox::default() }
+        Fauna { n: [0.0; GROUPS], mol: [[0.0; NF]; GROUPS], e: [0.0; FS], genes: [[0.0; NG]; FS], root: [NO_ROOT; FS], net: [0.0; FS], out: deliver::Outbox::default() }
     }
 }
 
@@ -178,8 +178,8 @@ impl Fauna {
         let (x, k) = (g % FS, killed / self.n[g]);
         let slot_cap = self.cap(chem, sub, x);
         let mol: [f64; NF] = std::array::from_fn(|q| self.mol[g][q] * k);
-        let held = chem.heat_cap(sub, &mol);
-        let warmth = if slot_cap > 0.0 { self.e[x] * held / slot_cap } else { 0.0 };
+        let part_cap = chem.heat_cap(sub, &mol);
+        let warmth = if slot_cap > 0.0 { self.e[x] * part_cap / slot_cap } else { 0.0 };
         self.n[g] -= killed;
         (0..NF).for_each(|q| self.mol[g][q] -= mol[q]);
         self.e[x] -= warmth;

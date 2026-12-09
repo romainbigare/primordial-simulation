@@ -17,7 +17,7 @@
 //! loaded), `f32` its top sprint at the work its body keeps, m/s (`fauna::stride`), and `f32` its walking speed at the full
 //! pace of its work, m/s (`fauna::walk_speed`: its walk over the share of its work its body keeps).
 //!
-//! After the cells, the lots that landed in another cell in the last month (`fauna::land`): `u32` their number, then for
+//! After the cells, the lots that landed in another cell in the last month (`fauna::deliver`): `u32` their number, then for
 //! each `u32` the cell they left, `u32` the slot they left, `u32` the cell they joined, `u32` the slot they joined and
 //! `f32` their members. A reader that stops after the cells does not see them.
 //!

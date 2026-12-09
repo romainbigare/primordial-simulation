@@ -23,10 +23,10 @@ pub(super) struct Body {
     pub(super) n: f64,
     /// Living mass, kg
     pub(super) m: f64,
-    /// Body temperature, K; its burning's pace there over at `t_cat`; whether it is held above its ground
+    /// Body temperature, K; its burning's pace there over at `t_cat`; whether it stands above its ground's temperature (`warm`)
     pub(super) tb: f64,
     pub(super) pace: f64,
-    pub(super) held: bool,
+    pub(super) warm: bool,
     /// The share of a mammal's tissue burning its tissue burns at the same temperature (`tissue`)
     pub(super) tissue: f64,
     /// Its upkeep at rest (Kleiber's and its gut's), W; the heat its coat loses to its ground in the open, W, and at rest
@@ -106,7 +106,7 @@ pub(super) fn body(w: &World, p: &Parts, f: &Fauna, (x, mm): (usize, &[f64; NF])
     let gut = dec(g[ENZYME]) * m * pace;
     let strength = (g[STRENGTH] as f64).max(0.0);
     let rest = (upkeep(ph, m, strength, tissue) + ph.c_capacity * dec(g[ENZYME]) * m * fuel) * k;
-    let held = keep > t;
+    let warm = keep > t;
     let work = work(rx, tb);
     let speed = walk_speed(w, m) * work;
     let (area, busy) = (ph.meeh * m.powf(2.0 / 3.0), ph.busy * DAY);
@@ -114,7 +114,7 @@ pub(super) fn body(w: &World, p: &Parts, f: &Fauna, (x, mm): (usize, &[f64; NF])
     let field = (tissue * field_activity(ph, m, (pace, work)) - walking * ph.busy * move_work(ph, m)).max(0.0);
     let coat = area / (ph.r_air + g[COAT] as f64 * ph.r_coat);
     let lying = gathered.min(speed * len * busy * remains);
-    let (open, shelled) = if held { (coat * (keep - t), shell(ph, area, coat, lying) * (keep - t)) } else { (0.0, 0.0) };
+    let (open, shelled) = if warm { (coat * (keep - t), shell(ph, area, coat, lying) * (keep - t)) } else { (0.0, 0.0) };
     let hunt = ph.c_hunt * m.powf(ph.hunt_exp) * work;
     let (reach, wide) = (dec(g[REACH]), 10f64.powf(BAND));
     let band = (reach / wide, (reach * wide).min(ph.reach_len * len));
@@ -128,7 +128,7 @@ pub(super) fn body(w: &World, p: &Parts, f: &Fauna, (x, mm): (usize, &[f64; NF])
         m,
         tb,
         pace,
-        held,
+        warm,
         tissue,
         rest,
         open,
@@ -170,14 +170,14 @@ impl Body {
     /// W: what it makes (`made`), and no less than its body loses where it keeps its heat (`lost`).
     pub(super) fn heat(&self, walk: f64, work: f64) -> f64 {
         let made = self.made(walk, work);
-        if self.held { made.max(self.lost(made)) } else { made }
+        if self.warm { made.max(self.lost(made)) } else { made }
     }
     /// The key liquid it sheds as vapour a s at that, mol (`heat`): what it makes beyond what its body loses where it
     /// keeps its heat, at the liquid's heat of vaporisation `lv`; none at its ground's temperature, where its heat goes to
     /// its ground.
     pub(super) fn vapour(&self, walk: f64, work: f64, lv: f64) -> f64 {
         let made = self.made(walk, work);
-        if self.held { (made - self.lost(made)).max(0.0) / lv } else { 0.0 }
+        if self.warm { (made - self.lost(made)).max(0.0) / lv } else { 0.0 }
     }
     /// Its wear over `dt` s: the energy its body spends at rest (`rest`: Kleiber's law at its pace, its gut and its
     /// repair) per kg over `e_life` × `tissue` × 10^REPAIR, the rate a lifetime's energy per kg is a law of (Rubner 1908;

@@ -9,7 +9,7 @@ use crate::World;
 /// mass of its `MASS` gene with `store` kg of fuel, at its body's temperature (its `KEEP` gene, or its ground's where
 /// that is warmer): an edit booked from the outside node (`contract::placed`). False where the chemistry has no life,
 /// no slot is empty, or no member is placed.
-pub fn place(w: &mut World, i: usize, (genes, root): ([f32; NG], u32), (members, store): (f64, f64)) -> bool {
+pub fn introduce(w: &mut World, i: usize, (genes, root): ([f32; NG], u32), (members, store): (f64, f64)) -> bool {
     let Some(p) = Parts::of(&w.chem) else { return false };
     let Some(x) = kin::empty(&w.life.cell_at(i).fauna.root) else { return false };
     if members <= 0.0 {

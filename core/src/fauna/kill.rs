@@ -5,7 +5,7 @@
 //! they took; what an eater cannot digest passes to the ground as any layer does (`gut::digest`).
 
 use super::take::{Found, Source};
-use super::land::TakerKill;
+use super::deliver::TakerKill;
 use super::{sub, Fauna, GROUPS, NF, N_WHOLE};
 use crate::life::{Parts, NP, TAKEN};
 use crate::rng::{Purpose, Rng};

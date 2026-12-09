@@ -1,7 +1,7 @@
 //! The members that leave (laws.md 3b): of a slot's young that mature in a month a share leaves for cells the dispersal
 //! kernel of the seeds draws (`life::lot`), the members that walk to other cells (`hop`), and the liquid its members
 //! fetched from a far cell, which is that cell's. All wait in the outbox of their cell (`Outbox`) and land after every
-//! chunk ran (`land`), cell by cell in the order of the cells and of what each sent, as the cover's seeds land.
+//! chunk ran (`deliver`), cell by cell in the order of the cells and of what each sent, as the cover's seeds land.
 
 use super::grow::{whole, Grown};
 use super::hop::Hops;
@@ -47,7 +47,7 @@ impl Lot {
     }
 }
 
-/// A lot that landed alive in a month (`land`): the members that left slot `from_slot` of cell `from` and joined slot
+/// A lot that landed alive in a month (`deliver`): the members that left slot `from_slot` of cell `from` and joined slot
 /// `to_slot` of cell `to`, for the tape (`Counters::taker_flows`).
 #[derive(Clone, Copy, Debug)]
 pub struct TakerFlow {
@@ -69,7 +69,7 @@ pub struct TakerKill {
     pub members: f64,
 }
 
-/// What a cell's takers sent in their last month, landed after every chunk ran (`land`): the lots that left, and per
+/// What a cell's takers sent in their last month, landed after every chunk ran (`deliver`): the lots that left, and per
 /// far cell the key liquid they fetched from it, mol.
 #[derive(Clone, Debug, Default)]
 pub(crate) struct Outbox {
@@ -106,13 +106,13 @@ pub(super) fn send(f: &mut Fauna, x: usize, hops: &[Hops; 2], grown: &Grown, r: 
     for g in [x, FS + x] {
         let hops = &hops[g / FS];
         let young = g >= FS;
-        let (born, held, stored) = if young { (grown.born, grown.held, grown.stored) } else { (0.0, 0.0, 0.0) };
+        let (born, born_body, stored) = if young { (grown.born, grown.born_body, grown.stored) } else { (0.0, 0.0, 0.0) };
         let n = f.n[g] - born;
         if n <= 0.0 || hops.to.is_empty() {
             continue;
         }
         let ready = |q: usize, mol: f64| match q {
-            super::BODY if young => mol - held,
+            super::BODY if young => mol - born_body,
             super::STORE if young => mol - stored,
             _ => mol,
         };
@@ -160,7 +160,7 @@ fn whole_draws(n: f64, hops: &Hops, r: &mut Rng) -> Vec<f64> {
 /// finds no room, dies there, its matter and heat to its ground (`contract::died_at`). The potential energy of what moved
 /// is booked (`contract::travelled`). Then the liquid fetched is taken from the far cells (`contract::fetched`). The lots
 /// that landed are counted for the tape (`Counters::taker_flows`), those of this month only.
-pub fn land(w: &mut World) {
+pub fn deliver(w: &mut World) {
     w.counts.taker_flows.clear();
     let Some(p) = Parts::of(&w.chem) else { return };
     let (sub, mm) = (sub(&p), mm(&w.chem, &p));

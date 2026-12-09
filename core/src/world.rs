@@ -29,7 +29,7 @@ pub struct Counters {
     /// the cells (`fauna::hop`) times the distance, kg m
     #[serde(skip)]
     pub takers_moved: [f64; 2],
-    /// The takers that landed alive in another cell in the last month, lot by lot in the order they landed (`fauna::land`)
+    /// The takers that landed alive in another cell in the last month, lot by lot in the order they landed (`fauna::deliver`)
     #[serde(skip)]
     pub taker_flows: Vec<crate::fauna::TakerFlow>,
     /// The members the takers killed in the last month, per cell, prey slot and eater slot, in that order (`fauna::kill`)

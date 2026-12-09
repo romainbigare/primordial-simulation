@@ -31,7 +31,7 @@ const MOTHERS: f64 = 0.5;
 #[derive(Default)]
 pub(super) struct Grown {
     pub(super) born: f64,
-    pub(super) held: f64,
+    pub(super) born_body: f64,
     pub(super) stored: f64,
     pub(super) matured: f64,
     pub(super) moved: [f64; NF],
@@ -151,7 +151,7 @@ pub(super) fn grow(w: &World, (p, gut): (&Parts, &Gut), (f, x, bodies): (&mut Fa
         // Each newborn carries the store its mother holds per kg of her living mass: the fuel moves from her store to theirs.
         let stored = (f.mol[old][STORE] * kg / f.living_of(&mm, old).max(1e-300)).clamp(0.0, f.mol[old][STORE].max(0.0));
         (f.mol[old][STORE], f.mol[young][STORE]) = (f.mol[old][STORE] - stored, f.mol[young][STORE] + stored);
-        (out.born, out.held, out.stored) = (born, kg / kg_of, stored);
+        (out.born, out.born_body, out.stored) = (born, kg / kg_of, stored);
     }
     for k in [old, young] {
         f.n[k] = whole(f.n[k], r);

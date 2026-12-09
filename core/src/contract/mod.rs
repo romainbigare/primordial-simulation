@@ -20,149 +20,14 @@ use crate::cover::{Parts, NP, SLOTS, TAKEN_LYING, TAKERS};
 use crate::life::{Cell, Chunk, BROKEN, TAKEN};
 use crate::store::Node;
 use crate::units::MAX_SUBSTANCES;
-use crate::math::one_minus_exp;
 use crate::World;
 
 mod liquid;
+mod place;
+mod stand;
+pub use place::{env_of, land, lands, levels, place, surroundings, wet_grounds, Place};
+pub use stand::{stand, stands, Stand};
 pub use liquid::{fetched, liquid, to_liquid, vapour, ways_to_liquid, Liquid, Ways, LEVELS};
-
-/// What stands on a cell: the cover's part, written at the month's start (`stands`); Flow reads it (`stand`).
-#[derive(Clone, Copy, Debug, Default)]
-pub struct Stand {
-    /// Its mass, kg
-    pub mass: f64,
-    /// Its capture area, m²
-    pub leaf: f64,
-    /// Its capture area times the share of the light it absorbs, m², and that times the share set aside for its light
-    /// reaction, m²
-    pub absorbed: f64,
-    pub kept: f64,
-    /// The rings of the ground its slots stand on in each patch (`cover::canopy::catch_rings`): each its share of the
-    /// cell's ground and the capture area of the slots that stand on it over their shares of it, m²; and how many
-    pub rings: [[f64; 2]; SLOTS],
-    pub n_rings: usize,
-}
-
-impl Stand {
-    /// The share of the light reaching the ground of `area` m² it stands on that its leaves catch: of each ring its share times 1 - e^-(that capture area per m² of it), the
-    /// light passing down through all the crowns that stand on it (Beer's law, as the cover's own law shares it among
-    /// them, `cover::canopy::shade`). None where it holds no capture area.
-    pub fn catch(&self, area: f64) -> f64 {
-        self.rings[..self.n_rings].iter().map(|&[ring, leaf]| ring * one_minus_exp(leaf / area)).sum()
-    }
-    /// Its capture area per m² of a cell of `area` m², by which the light its leaves catch (`catch`) is shared out per
-    /// m² of capture area: in the precision of `catch`, which is no more than it, so the light per m² of capture area is
-    /// no more than the light reaching the ground.
-    pub fn canopy(&self, area: f64) -> f64 {
-        self.leaf / area
-    }
-    /// The share of the light reaching its capture area that it absorbs (a share, in single precision).
-    pub fn absorb(&self) -> f64 {
-        if self.leaf > 0.0 { (self.absorbed / self.leaf) as f32 as f64 } else { 0.0 }
-    }
-    /// The share of the light it absorbs that is set aside for its light reaction (a share, in single precision).
-    pub fn keep(&self) -> f64 {
-        if self.absorbed > 0.0 { (self.kept / self.absorbed) as f32 as f64 } else { 0.0 }
-    }
-}
-
-/// What stands on cell `i` as the month's start found it.
-pub fn stand(w: &World, i: usize) -> Stand {
-    w.life.stands.get(i).copied().unwrap_or_default()
-}
-
-/// What stands on each cell (`Cover::stand`), on the pool.
-pub fn stands(w: &mut World) {
-    let n = w.mesh.cells().n();
-    w.life.stands = match Parts::of(&w.chem) {
-        Some(p) => crate::par::map_n(n, crate::par::UNCOUNTED, |i| w.life.cells[i].cover.stand(&w.chem, &p)),
-        None => vec![Stand::default(); n],
-    };
-}
-
-/// Where a taker stands: the ground's temperature, K, the depth of the liquid standing on it, m, its surface's height,
-/// m, and the depth of the soft solid lying on its land, m (at the solid's density), as the month's start left them
-/// (`surroundings`).
-#[derive(Clone, Copy, Debug)]
-pub struct Place {
-    pub t: f64,
-    pub liquid: f64,
-    pub z: f64,
-    pub snow: f64,
-}
-
-/// The place of cell `i` (`Place`).
-pub fn place(w: &World, i: usize) -> Place {
-    let [t, liquid, z, snow] = w.life.env.get(i).copied().unwrap_or([0.0; 4]);
-    Place { t, liquid, z, snow }
-}
-
-/// The ground's temperature, the depth of the liquid standing on it, its surface's height and the depth of the soft
-/// solid lying on it (a cell of parts' land, `flow::parts`) of cell `i`, as Flow's last step left them (once Flow's
-/// working memory is built, `flow::ensure`).
-pub fn env_of(w: &World, i: usize) -> [f64; 4] {
-    let (d, z) = w.scratch.standing_land(i);
-    [w.t_ground_last(i), d, z, w.scratch.soft_land(i)]
-}
-
-/// At a month's start (and when the places were never found): Flow's state rebuilt in full, so a resumed run reads what
-/// an unbroken one does, and the place of each cell from it (`place`).
-pub fn surroundings(w: &mut World) {
-    let n = w.mesh.cells().n();
-    if w.time.is_multiple_of(w.cfg.calendar().month) || w.life.env.len() != n || w.life.land.len() != n {
-        crate::flow::state(w, true);
-        w.life.env = (0..n).map(|i| env_of(w, i)).collect();
-        (w.life.land, w.life.levels) = grounds_now(w);
-    }
-}
-
-/// At the start of life's month, after Flow's: where the soil's liquid saturates the land of each cell and how full its
-/// pores are (`inside::wet_land`), by Flow's state as its month left it, its land's share of its area found by that
-/// state too (`flow::land_shares`), so the cover, the flames, Change's decomposers and the shells read one moment.
-/// None where a cell holds no land or life has no key liquid.
-pub fn wet_grounds(w: &mut World) {
-    crate::inside::sort_samples(w);
-    let (all, area): (Vec<usize>, _) = ((0..w.mesh.cells().n()).collect(), w.mesh.cells().area());
-    let shares = crate::flow::land_shares(w, &all).unwrap_or_else(|| all.iter().map(|&i| land(w, i) / area[i]).collect());
-    let p = Parts::of(&w.chem);
-    w.life.wet = crate::par::map_n(all.len(), crate::par::UNCOUNTED, |i| p.as_ref().filter(|_| shares[i] > 0.0).map(|p| crate::inside::wet_land(w, p, i, shares[i])));
-}
-
-/// The land of every cell, m², and the levels of its parts (`flow::shores`), by which its ground under the liquid is
-/// found by height (`flow::Shore`); before Flow first built its state, the land as `lands_now` gives it and no levels.
-fn grounds_now(w: &World) -> (Vec<f64>, Vec<Vec<f64>>) {
-    let (all, area): (Vec<usize>, _) = ((0..w.mesh.cells().n()).collect(), w.mesh.cells().area());
-    let Some(shores) = crate::flow::shores(w, &all) else { return (lands_now(w), Vec::new()) };
-    let land = all.iter().map(|&i| area[i] * shores[i].0).collect();
-    (land, shores.into_iter().map(|s| s.1).collect())
-}
-
-/// The levels of the parts of cell `i` over its mean surface, m, as the month's start found them (`surroundings`,
-/// `flow::shores`); none where they were not found.
-pub fn levels(w: &World, i: usize) -> &[f64] {
-    w.life.levels.get(i).map_or(&[], |l| &l[..])
-}
-
-/// The land of every cell, m²: its area times the share of it out of the liquid that stands over its pores
-/// (`flow::land_shares`), by Flow's state now; before Flow first built its state, all of a cell whose mean ground
-/// stands above the level and none of the others.
-fn lands_now(w: &World) -> Vec<f64> {
-    let (all, area): (Vec<usize>, _) = ((0..w.mesh.cells().n()).collect(), w.mesh.cells().area());
-    let share = crate::flow::land_shares(w, &all).unwrap_or_else(|| all.iter().map(|&i| w.is_land(i) as u8 as f64).collect());
-    all.iter().map(|&i| area[i] * share[i]).collect()
-}
-
-/// The land of cell `i`, m², as the month's start found it (`surroundings`, `lands_now`): what the land offers life.
-/// The cover lives on it.
-pub fn land(w: &World, i: usize) -> f64 {
-    w.life.land.get(i).copied().unwrap_or(0.0)
-}
-
-/// The land of every cell, m² (`land`): as the month's start found it, or where the places are not found yet (a world
-/// just loaded), by Flow's state now.
-pub fn lands(w: &World) -> Vec<f64> {
-    if w.life.land.len() == w.mesh.cells().n() { w.life.land.clone() } else { lands_now(w) }
-}
 
 /// A layer of a cell's cover that a taker may take from.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -427,7 +292,7 @@ pub fn press(w: &World, d: &mut Chunk, i: usize, energy: f64) {
     d.counts.cover_budget[TAKERS] += d.cover(i).content(&e) - held;
 }
 
-/// Life that moved between cells after the chunks ran (the young of takers that disperse, `fauna::land`): per cell the
+/// Life that moved between cells after the chunks ran (the young of takers that disperse, `fauna::deliver`): per cell the
 /// kg that left its head and the kg that came to it, `sent`; the potential energy it lost or gained is booked
 /// (`store::life_sent`, as for the cover's seeds).
 pub fn travelled(w: &mut World, sent: impl IntoIterator<Item = (usize, [f64; 2])>) {
