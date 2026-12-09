@@ -4,7 +4,8 @@
 //! line names (`// uses: a.wgsl b.wgsl`) before it, and the entry points `vs` and `fs` (`vs`: that of `lib/quad.wgsl` unless
 //! the program's own text holds one).
 //!
-//! `ew-shade SHADERS_DIR OUT.json` writes, for each program: its GLSL vertex and fragment shaders; the targets its
+//! `ew-shade SHADERS_DIR OUT.json` writes, for each program: its GLSL vertex and fragment shaders (each with only what its entry
+//! point reaches); the targets its
 //! fragment stage draws into at once; and where
 //! WebGL2 finds each of its bindings (group, binding): the name of each uniform block, and of each sampler with the
 //! texture and the sampler it pairs (GLSL has no separate samplers).
@@ -93,16 +94,29 @@ fn targets_of(module: &Module) -> Result<usize, String> {
     })
 }
 
+/// The module with only entry point `entry` and what it reaches: every function, constant, type and global the entry
+/// point does not read is dropped (a program joins many files of `lib/`, and each stage reads a part of them), and the
+/// result is validated again.
+fn reachable(module: &Module, entry: &str) -> Result<(Module, naga::valid::ModuleInfo), String> {
+    let mut stage = module.clone();
+    stage.entry_points.retain(|e| e.name == entry);
+    naga::compact::compact(&mut stage, naga::compact::KeepUnused::No);
+    let info = Validator::new(ValidationFlags::all(), Capabilities::empty()).validate(&stage).map_err(|e| format!("{entry}: {e}"))?;
+    Ok((stage, info))
+}
+
 /// Program `name` in `dir`, checked and translated.
 fn program(dir: &Path, name: &str) -> Result<Value, String> {
     let wgsl = source(dir, name)?;
     let module = naga::front::wgsl::parse_str(&wgsl).map_err(|e| e.emit_to_string_with_path(&wgsl, &format!("{name}.wgsl")))?;
-    let info = Validator::new(ValidationFlags::all(), Capabilities::empty())
+    Validator::new(ValidationFlags::all(), Capabilities::empty())
         .validate(&module)
         .map_err(|e| e.emit_to_string_with_path(&wgsl, &format!("{name}.wgsl")))?;
     let mut binds = Map::new();
-    let vertex = glsl_of(&module, &info, ShaderStage::Vertex, "vs", &mut binds).map_err(|e| format!("{name}: {e}"))?;
-    let fragment = glsl_of(&module, &info, ShaderStage::Fragment, "fs", &mut binds).map_err(|e| format!("{name}: {e}"))?;
+    let (vs, vs_info) = reachable(&module, "vs").map_err(|e| format!("{name}: {e}"))?;
+    let vertex = glsl_of(&vs, &vs_info, ShaderStage::Vertex, "vs", &mut binds).map_err(|e| format!("{name}: {e}"))?;
+    let (fs, fs_info) = reachable(&module, "fs").map_err(|e| format!("{name}: {e}"))?;
+    let fragment = glsl_of(&fs, &fs_info, ShaderStage::Fragment, "fs", &mut binds).map_err(|e| format!("{name}: {e}"))?;
     let targets = targets_of(&module).map_err(|e| format!("{name}: {e}"))?;
     Ok(json!({ "vertex": vertex, "fragment": fragment, "binds": binds, "targets": targets }))
 }
@@ -151,6 +165,19 @@ fn main() -> ExitCode {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A stage keeps the functions and constants its entry point reaches and drops the others.
+    #[test]
+    fn a_stage_drops_what_it_does_not_reach() {
+        let wgsl = "const unused = 3.0; const used = 2.0; fn spare() -> f32 { return unused; } fn helper() -> f32 { return used; } \
+            @vertex fn vs() -> @builtin(position) vec4<f32> { return vec4<f32>(helper()); } \
+            @fragment fn fs() -> @location(0) vec4<f32> { return vec4<f32>(1.0); }";
+        let module = naga::front::wgsl::parse_str(wgsl).unwrap_or_else(|e| panic!("{e}"));
+        let (vs, _) = reachable(&module, "vs").unwrap();
+        assert_eq!((vs.functions.len(), vs.entry_points.len()), (1, 1));
+        let (fs, _) = reachable(&module, "fs").unwrap();
+        assert_eq!(fs.functions.len(), 0);
+    }
 
     /// Every shader of the page is valid WGSL and translates to GLSL ES 3.00 for both stages.
     #[test]
