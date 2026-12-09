@@ -34,7 +34,11 @@ cd web && npm run build && npm run wasm
 |---|---|---|
 | `fast` | all daily work: builds, tests, runs, the picture tool's worlds | release without link-time optimisation, 16 parts, incremental |
 | `release` | the gate before main, and timing the core's speed | link-time optimisation, one part: the fastest code, slow to build |
-| `wasm` | the page's WebAssembly (`npm run wasm`) | release without debug info |
+| `wasm` | the page's WebAssembly (`npm run wasm`) | release without debug info, thin link-time optimisation, one part |
+
+The `wasm` build uses no `+simd128`, no fat link-time optimisation and no `wasm-opt`: each gives the same world bit for
+bit, and none makes a month faster (`wasm-opt -O3` makes it slower, about 1.5 times, and takes minutes). The page's
+build on GitHub Pages is the same `npm run wasm`.
 
 `fast` gives the same worlds bit for bit as `release` (same `hash`, same `series.csv`); its code runs about 10 %
 slower. Measured on this machine:
