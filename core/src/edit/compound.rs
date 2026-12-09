@@ -1,4 +1,4 @@
-//! The compound edits of god mode's tools (handover.md 11): what a tool means as edits of the world. A meteor on land is
+//! The compound edits of the shell's brushes (handover.md 11): what a brush means as edits of the world. A meteor on land is
 //! a crater with the ground about it heated, in standing liquid a crater alone; planting clears the ground it plants and
 //! places a stand on it; wrecking lays the plants a blast or a blanket reached; a deluge's paints gather by place. Each
 //! returns the edits (`World::edit`); the shell only keeps strokes and undo.
@@ -23,7 +23,7 @@ fn nearest(brushes: &[Brush], p: [f64; 2]) -> [f64; 2] {
 
 impl World {
     /// Whether the place `at` (squares) lies under standing liquid deeper than `Config::edit_afloat_m` (the terrain's
-    /// sample under it, in a pond whose liquid stands over it: a lake, or the open low ground).
+    /// sample under it, in a pond whose liquid stands over it: a basin, or the open low ground).
     pub fn afloat(&self, at: [f64; 2]) -> bool {
         let s = self.terrain_samples();
         let per = (s.across / self.map.w) as f64;

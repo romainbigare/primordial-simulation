@@ -19,7 +19,7 @@ mod flood;
 mod force;
 mod rain;
 mod surge;
-mod tool;
+mod compound;
 mod wrack;
 
 pub use brush::{falloff, Brush, Under};
@@ -28,7 +28,7 @@ pub use course::{Course, Frame};
 pub use flood::FLOODED_LEAST_M;
 pub use force::{bound, reach, Flow};
 pub use surge::{Ashore, Source};
-pub use tool::Meteors;
+pub use compound::Meteors;
 
 /// The most samples past its brush's radius an edit moves the ground or the loose ground the samples are built with:
 /// the box the slide of what it shaped stays in (`space::slide::SLIDE_PASSES`), the sample beside that whose slope it
@@ -177,8 +177,12 @@ impl World {
     /// edit whose numbers cannot be made (`Edit::valid`) is refused before it touches the world (its node the first
     /// cell where its place is not finite). The grown stand of a kind is found once for all of them, as the world stood
     /// before the first placed it: each cell takes the same stand. Edits of the ground that follow one another (the
-    /// places of a paint) are laid together and come to rest together (`World::shape`). Returns whether each was made.
+    /// places of a paint) are laid together and come to rest together (`World::shape`). Returns whether each was made; with no
+    /// edit it returns at once and opens nothing of Flow.
     pub fn edit(&mut self, edits: &[Edit]) -> Vec<bool> {
+        if edits.is_empty() {
+            return Vec::new();
+        }
         crate::flow::ensure(self);
         if edits.iter().any(|e| e.valid() && e.act.reads_month()) {
             crate::month_start(self);

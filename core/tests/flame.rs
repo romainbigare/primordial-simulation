@@ -109,7 +109,7 @@ fn remains_burn_just_under_their_moisture_of_extinction() {
     let bed = bed_of(&w, i);
     let just = bed.light / bed.heat;
     for (share, burns) in [(1.0 - NEAR, false), (1.0 + NEAR, true)] {
-        let mut v = w.clone();
+        let mut v = testkit::copy(&w);
         v.cfg.phys.flux_ahead = just * share;
         let before = remains(&v, i);
         flame::month(&mut v);
@@ -126,7 +126,7 @@ fn no_flame_below_the_least_load() {
     let (bed, p) = (bed_of(&w, i), Parts::of(&w.chem).unwrap());
     assert!(bed.least > 0.0 && bed.least < bed.load, "{bed:?}");
     for (share, burns) in [(1.0 - NEAR, false), (1.0 + NEAR, true)] {
-        let mut v = w.clone();
+        let mut v = testkit::copy(&w);
         for q in [MATTER, WALL] {
             testkit::set_amount(&mut v, Node::ground(i), p.sub[q], w.g(p.sub[q], i) * bed.least * share / bed.load);
         }
