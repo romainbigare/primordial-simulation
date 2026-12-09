@@ -75,6 +75,9 @@ For a change of the laws, also the slow tests (`-- --ignored`: 9 tests, in `core
 are measured again only for a change of the laws that moves the world on purpose, in a commit of its own, and the
 owner is told.
 
+**Each merge writes down its cost** (`docs/handover.md` 12.6): when it moves a number of `docs/costs.md` (time of a
+stage, memory, bytes of a frame), it changes that row in the same commit; `docs/costs.md` says how to measure each.
+
 **A pure clean-up keeps results bit for bit.** Check it with a pair of runs, before and after: the same `ew run`, equal
 `hash` in the last line, equal `series.csv` but its `ms_*` columns.
 
