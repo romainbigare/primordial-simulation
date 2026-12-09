@@ -12,7 +12,7 @@
 import { between } from './between';
 import { World } from './data';
 import { TakerCell, Takers, readTakers } from './herds';
-import { GroundTiles } from './ground';
+import { GroundPoint, GroundTiles } from './ground';
 import { Herd, herdAt, marksOfSquare } from './herd-places';
 import { Gathered, Layouter, RING_FROM_PX } from './herd-layout';
 import type { Timetable } from './walk-timetable';
@@ -132,9 +132,9 @@ export class HerdMarks {
     const p = this.placing;
     if (!p) return false;
     const m = this.world!.meta, until = performance.now() + PLACE_BUDGET_MS, ground = this.ground;
-    const dry = (x: number, y: number): boolean => (ground?.liquidAt(x, y) ?? 0) <= 0;
+    const at = (x: number, y: number): GroundPoint | null => ground?.groundAt(x, y) ?? null;
     while (p.next < m.w * m.h && performance.now() < until) {
-      for (const d of marksOfSquare(p.table, p.next % m.w, Math.floor(p.next / m.w), dry)) p.out.push(d);
+      for (const d of marksOfSquare(p.table, p.next % m.w, Math.floor(p.next / m.w), at)) p.out.push(d);
       p.next++;
     }
     if (p.next < m.w * m.h) return true;
