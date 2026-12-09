@@ -474,7 +474,7 @@ pub extern "C" fn undo() -> *const u8 {
         before.terrain.rename_built(before.relief.version, version);
         before.relief.version = version;
         l.world = before;
-        // (A copy has no caches: the laws' working memory is built again.)
+        // (A copy holds what Flow built, and not the tables of the map: they are built again.)
         pcore::flow::ensure(&mut l.world);
         l.stroke = None;
         l.follow();
