@@ -149,39 +149,26 @@ pub(super) fn heights(seed: &Samples, r: &Relief, l: &Lift) -> Vec<f64> {
 }
 
 /// How the cells' offsets of the relief `r` (`Relief::offset`) raise the samples of the seed's samples `seed` of `map`
-/// (its rows between latitudes `lat`; `Lift`): each sample by its cell's offset, the offsets spread smoothly between the
+/// (`Lift`): each sample by its cell's offset, the offsets spread smoothly between the
 /// cells (`SMOOTH_SHARE` of a square each way, `SMOOTH_PASSES` passes of a box filter, round a globe's rows), what the
 /// cells' means then lack spread the same way `SMOOTH_ROUNDS` times, and each cell's raised by the constant it still
-/// lacks, so that its samples' mean by area is its ground exactly. A cell finer than a sample shares it: the sample
-/// takes their offsets' mean by area.
-pub(super) fn lift(seed: &Samples, map: &Square, (south, north): (f64, f64), r: &Relief) -> Lift {
+/// lacks, so that its samples' mean by area is its ground exactly.
+pub(super) fn lift(seed: &Samples, map: &Square, r: &Relief) -> Lift {
     let n = seed.h.len();
-    // Of each sample, the offset it takes and the group it is held to the mean of (its cell; or itself, under cells
-    // finer than it).
-    let (mut target, mut weight, mut group) = (vec![0.0; n], vec![0.0; n], vec![u32::MAX; n]);
+    // Of each sample, the offset it takes and the group it is held to the mean of (its cell).
+    let (mut target, mut group) = (vec![0.0; n], vec![0u32; n]);
     for (i, l) in map.leaves().iter().enumerate() {
-        let area = map.place_of(l, south, north).0;
-        if l.depth <= SAMPLE_DEPTH {
-            for f in l.split(SAMPLE_DEPTH) {
-                let k = seed.index(&f);
-                (target[k], weight[k], group[k]) = (r.offset[i], 1.0, i as u32);
-            }
-        } else {
-            let k = seed.index(l);
-            (target[k], weight[k]) = (target[k] + r.offset[i] * area, weight[k] + area);
+        for f in l.split(SAMPLE_DEPTH) {
+            let k = seed.index(&f);
+            (target[k], group[k]) = (r.offset[i], i as u32);
         }
     }
-    let (cells, own) = (map.leaves().len() as u32, |k: usize| map.leaves().len() as u32 + k as u32);
-    for k in 0..n {
-        if group[k] == u32::MAX {
-            (target[k], group[k]) = (target[k] / weight[k].max(f64::MIN_POSITIVE), own(k));
-        }
-    }
+    let cells = map.leaves().len();
     let side = (1usize << (SAMPLE_DEPTH - map.square_depth())) as f64;
     let radius = (SMOOTH_SHARE * side).round() as usize;
     // What each group's mean by area of `f` lacks of its own offset, at each of its samples.
     let lacks = |f: &[f64]| {
-        let mut sums = vec![[0.0; 2]; (cells as usize) + n];
+        let mut sums = vec![[0.0; 2]; cells];
         (0..n).for_each(|k| {
             let g = group[k] as usize;
             sums[g] = [sums[g][0] + seed.area(k), sums[g][1] + seed.area(k) * (target[k] - f[k])];

@@ -110,13 +110,6 @@ impl Terrain {
         let p = patch(s, map, lat, win, depth);
         (0..across * down).map(pixel).map(|(x, y)| p.z[p.near(x, y)]).collect()
     }
-
-    /// The mean height of leaf `l`, finer than `SAMPLE_DEPTH`, m.
-    pub(super) fn below(&self, seed: u64, map: &Square, l: Leaf, lat: (f64, f64)) -> f64 {
-        let (x, y) = ((l.x / l.side()) as i64, (l.y / l.side()) as i64);
-        let p = patch(&self.samples(seed, map, lat), map, lat, [x, y, x, y], l.depth);
-        p.z[p.near(x, y)]
-    }
 }
 
 /// The patch of leaves of `depth` (finer than `SAMPLE_DEPTH`) over the window `win` and its margin, from the samples `s`

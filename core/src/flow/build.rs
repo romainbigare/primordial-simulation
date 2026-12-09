@@ -206,17 +206,11 @@ fn lay(w: &mut World, s: &mut Scratch, samples: &Samples) {
     (w.counts.load[5], w.counts.load[6]) = (w.counts.load[5] + unlaid.max(0.0), w.counts.load[6] + short);
 }
 
-/// Of each sample the cells it lies in, each with its share of the sample's area (one, but under cells finer than it).
+/// Of each sample the cell it lies in, with its share of the sample's area (all of it).
 fn cells_of(w: &World, samples: &Samples) -> Vec<Vec<(u32, f64)>> {
-    let lat = (w.cfg.lat_south, w.cfg.lat_north);
     let mut cells = vec![Vec::new(); samples.h.len()];
     for (i, l) in w.map.leaves().iter().enumerate() {
-        if l.depth <= SAMPLE_DEPTH {
-            l.split(SAMPLE_DEPTH).for_each(|f| cells[samples.index(&f)] = vec![(i as u32, 1.0)]);
-        } else {
-            let k = samples.index(l);
-            cells[k].push((i as u32, w.map.place_of(l, lat.0, lat.1).0 / samples.area(k)));
-        }
+        l.split(SAMPLE_DEPTH).for_each(|f| cells[samples.index(&f)] = vec![(i as u32, 1.0)]);
     }
     cells
 }
@@ -258,18 +252,11 @@ fn move_out(w: &mut World, s: &mut Scratch, out: &[((u32, u32), f64)]) -> f64 {
 }
 
 /// Of each cell, how far its ground (`World::ground_z`) stands over the mean by area of its samples as the seed made
-/// them with what was laid on each by the build and what edits shaped (`Relief::ground`), m; a cell finer than a sample
-/// reads its sample.
+/// them with what was laid on each by the build and what edits shaped (`Relief::ground`), m.
 fn offsets(w: &World) -> Vec<f64> {
     let (seed, lat) = (w.terrain.seed, (w.cfg.lat_south, w.cfg.lat_north));
-    let s0 = w.terrain.samples(seed, &w.map, lat);
     w.map.leaves().iter().enumerate().map(|(i, &l)| {
-        let mean = if l.depth <= SAMPLE_DEPTH {
-            w.terrain.over(seed, &w.map, l, lat, |s, k| s.h[k] + w.relief.ground(k))
-        } else {
-            let k = s0.index(&l);
-            s0.h[k] + w.relief.ground(k)
-        };
+        let mean = w.terrain.over(seed, &w.map, l, lat, |s, k| s.h[k] + w.relief.ground(k));
         w.ground_z(i) - mean
     }).collect()
 }

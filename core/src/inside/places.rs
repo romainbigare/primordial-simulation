@@ -39,12 +39,9 @@ impl PatchGround {
     }
 }
 
-/// The samples along a side of cell `i` of `w` (`PatchGround::side`), and their depth: the terrain's samples, or the
-/// cell itself where it is finer than they are.
+/// The samples along a side of cell `i` of `w` (`PatchGround::side`), and their depth: the terrain's samples.
 fn sides(w: &World, i: usize) -> (usize, u8) {
-    let l = w.map.leaves()[i];
-    let depth = SAMPLE_DEPTH.max(l.depth);
-    (1 << (depth - l.depth), depth)
+    (1 << (SAMPLE_DEPTH - w.map.leaves()[i].depth), SAMPLE_DEPTH)
 }
 
 /// The samples of a cell in metres (`Grid::of`): their side and depth (`sides`), the height of a row and the width of

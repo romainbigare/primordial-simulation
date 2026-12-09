@@ -89,7 +89,7 @@ impl World {
     /// Does cell `i` hold part of a body of standing liquid (`bodies::Bodies`): any sample of a pond?
     pub fn in_body(&self, i: usize) -> bool {
         let s = self.terrain_samples();
-        self.map.leaves()[i].split(crate::space::terrain::SAMPLE_DEPTH.max(self.map.leaves()[i].depth)).any(|f| s.pond[s.index(&f)] != NO_BODY)
+        self.map.leaves()[i].split(crate::space::terrain::SAMPLE_DEPTH).any(|f| s.pond[s.index(&f)] != NO_BODY)
     }
 
     /// Each body of standing liquid as Flow's state holds it (`Pool`); none before Flow first built the state.

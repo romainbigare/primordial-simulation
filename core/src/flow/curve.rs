@@ -284,11 +284,8 @@ pub(super) fn first_held_at(s: &Scratch, i: usize) -> Holding {
 /// The curve of cell `i` of `w` (`Curve`): the terrain's samples inside it, their departures from their mean by area,
 /// grouped by the pond each lies in.
 fn of(w: &World, i: usize) -> Curve {
-    let (s, l, lat) = (w.terrain_samples(), w.map.leaves()[i], (w.cfg.lat_south, w.cfg.lat_north));
-    let depth = SAMPLE_DEPTH.max(l.depth);
-    // (A cell as fine as a sample or finer holds one sample, at its own area.)
-    let area_of = |f: &crate::space::tree::Leaf, k: usize| if f.depth == SAMPLE_DEPTH { s.area(k) } else { w.map.place_of(f, lat.0, lat.1).0 };
-    let ks: Vec<(usize, f64)> = l.split(depth).map(|f| (s.index(&f), f)).map(|(k, f)| (k, area_of(&f, k))).collect();
+    let (s, l) = (w.terrain_samples(), w.map.leaves()[i]);
+    let ks: Vec<(usize, f64)> = l.split(SAMPLE_DEPTH).map(|f| s.index(&f)).map(|k| (k, s.area(k))).collect();
     let (all, area) = (ks.iter().map(|k| k.1).sum::<f64>(), w.mesh.cells().area()[i]);
     let mean = ks.iter().map(|&(k, a)| s.h[k] * a).sum::<f64>() / all;
     let mut ponds: Vec<u32> = ks.iter().map(|k| s.pond[k.0]).filter(|&p| p != NONE).collect();
@@ -305,7 +302,7 @@ fn of(w: &World, i: usize) -> Curve {
     }
     let pond = |q: usize| ponds.get(q).copied().unwrap_or(NONE);
     let parts: Vec<Part> = floors.into_iter().enumerate().map(|(q, f)| Part::new(pond(q), f)).collect();
-    let side = 1usize << (depth - l.depth);
+    let side = 1usize << (SAMPLE_DEPTH - l.depth);
     let at_grid = |p: usize| ((s.h[ks[p].0] - mean) as f32, part_of(ks[p].0));
     let pairs = (0..ks.len()).flat_map(|p| [(p % side + 1 < side).then(|| (p, p + 1)), (p + side < ks.len()).then(|| (p, p + side))]).flatten();
     let sides = Sides::new(pairs.map(|(p, q)| [at_grid(p), at_grid(q)]), parts.len());
@@ -359,7 +356,7 @@ pub(super) fn update(w: &World, s: &mut Scratch, old: &Samples) {
         return build(w, s);
     }
     for (i, l) in w.map.leaves().iter().enumerate() {
-        let moved = l.split(SAMPLE_DEPTH.max(l.depth)).map(|f| new.index(&f)).any(|k| old.h[k].to_bits() != new.h[k].to_bits() || old.pond[k] != new.pond[k]);
+        let moved = l.split(SAMPLE_DEPTH).map(|f| new.index(&f)).any(|k| old.h[k].to_bits() != new.h[k].to_bits() || old.pond[k] != new.pond[k]);
         if moved {
             s.curves[i] = of(w, i);
         }
