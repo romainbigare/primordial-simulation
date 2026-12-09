@@ -68,7 +68,9 @@ async function set(out) {
       const { png, waited } = await P.shot(page, join(out, fileOf(scene, mpp)));
       let mask = null;
       if (maskPage) { await P.look(maskPage, view); mask = (await P.shot(maskPage, join(out, 'mask', fileOf(scene, mpp)))).png; }
-      r.views[mpp] = { ...(await numbers(s.lab, png, { mask })), waited };
+      const memory = await page.evaluate(() => window.__ew.map.gpu.memory());
+      r.views[mpp] = { ...(await numbers(s.lab, png, { mask })), waited, gpu_mb: +(memory.reduce((n, [, b]) => n + b, 0) / 2 ** 20).toFixed(1) };
+      say(`  gpu memory by label, MB: ${memory.map(([label, b]) => `${label} ${(b / 2 ** 20).toFixed(1)}`).join(', ')}`);
       shots.push({ mpp, png, mask });
       items.push({ label: `${scene.name} ${mpp} m/px`, png });
       say(`  ${mpp}: ${secs(t)} ${JSON.stringify(r.views[mpp])}`);
