@@ -19,6 +19,7 @@ mod course;
 mod edit;
 mod ground;
 mod shown;
+mod tool;
 use edit::Stroke;
 
 /// The year life starts: the default of `ew run`.
