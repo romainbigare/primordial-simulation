@@ -14,6 +14,7 @@ use crate::{solve::line::{self, Lines}, solve::sweep::HALF_WAY, space::Level, un
 const SINGULAR: f64 = 1e-9;
 
 /// The links of the air level that share a border (width above 0), with their ends.
+#[derive(Debug)]
 pub(super) struct Links {
     pub(super) id: Vec<usize>,
     pub(super) a: Vec<u32>,

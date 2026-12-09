@@ -266,6 +266,8 @@ pub struct Scratch {
     pub(super) wt: Vec<[f64; air::SEES]>,
     /// Which cells see each air node and which nodes each node's cells see (`air::Corners`).
     pub(super) corners: air::Corners,
+    /// The air's blocks, links and lines, found from the map (`air::Geometry`).
+    pub(super) geometry: air::Geometry,
     /// The area of the air each ground cell sees (`air::lerp`), m²; and how much colder than that air at its mean
     /// height the air touching the cell is, K (`air::touching`, at each air state).
     pub(super) seen: Vec<f64>,

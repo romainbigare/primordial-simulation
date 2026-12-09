@@ -9,6 +9,7 @@ mod corners;
 mod daily;
 mod edge;
 mod exchange;
+mod geometry;
 mod radiation;
 mod rise;
 mod draw;
@@ -28,7 +29,7 @@ mod wind;
 
 pub(super) use corners::Corners;
 pub use planet::Planet;
-pub(super) use daily::blocks;
+pub(super) use geometry::{ensure as ensure_geometry, Geometry};
 pub(super) use exchange::{dissolve, henry, Sat};
 pub use radiation::{band_depths, column, declination, insolation, on_slope, sun_by_latitude, Heat, DOWN, UP};
 pub(super) use radiation::Skies;

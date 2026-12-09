@@ -6,6 +6,7 @@
 
 /// Paths and rings of nodes: the nodes of each in order, then the link between each node and the next (a ring's last
 /// link closes it); each line's first node and first link (`at`, one more at the end).
+#[derive(Debug)]
 pub struct Lines {
     pub nodes: Vec<u32>,
     pub links: Vec<u32>,

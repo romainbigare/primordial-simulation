@@ -1,5 +1,5 @@
 //! The air level day by day over an air step (laws.md 1.4 to 1.6): each node's exchange with the ground under it, its
-//! rain and its heat radiation to space, then what eddies even out within a day (`blocks`) and the wind across the links
+//! rain and its heat radiation to space, then what eddies even out within a day (`geometry`) and the wind across the links
 //! between blocks. Explicit, on plain arrays of the level.
 
 use super::super::Scratch;
@@ -12,14 +12,10 @@ use super::rise::{rise, saturates};
 use super::edge::Edges;
 use super::draw::Draw;
 use super::weather::{Draws, Weather};
-use super::wind::{ends, even, lines, pushes, wind, Implicit, Links};
+use super::geometry::Built;
+use super::wind::{even, pushes, wind, End, Implicit};
 use super::{air_temp, at_height, radiation::UP, step::Active};
 use crate::{math::mean_passed, store::Class, units::{DAY, R_GAS}, World, AIR};
-use std::collections::BTreeMap;
-
-/// The time in which eddies even out a block of air, s: the air's day, so a block's side is the distance a diffusion of
-/// `mix` spreads in it, sqrt(`mix` × this) (Taylor 1922), about 300 km (`blocks`).
-const BLOCK_DAY: f64 = DAY;
 
 /// Instructions of a multiply-add of `Ground::gives_of`, its products unrolled (`par::pays`).
 const GIVE_WORK: usize = 7;
@@ -146,51 +142,26 @@ pub(super) struct Moved {
     pub(super) heat: Vec<f64>,
 }
 
-/// The air nodes in blocks that eddies even out within a day: squares on the map of side
-/// sqrt(`mix` × `BLOCK_DAY`) over the nodes' spacing as the stretched air takes it (`Stretch`), in whole nodes, at least
-/// one. Each block's nodes, its hub first, in the order of their squares. An island smaller than a block is one block.
-pub(in crate::flow) fn blocks(w: &World) -> Vec<Vec<u32>> {
-    let air = w.mesh.level(AIR);
-    let spacing = Stretch::of(w).length((air.area().iter().sum::<f64>() / air.n() as f64).sqrt());
-    let side = ((w.cfg.mix * BLOCK_DAY).sqrt() / spacing).max(1.0) as usize;
-    let mut of: BTreeMap<(usize, usize), Vec<u32>> = BTreeMap::new();
-    for j in 0..air.n() {
-        let (x, y) = w.mesh.tree().block_xy(j);
-        of.entry((y / side, x / side)).or_default().push(j as u32);
-    }
-    of.into_values().collect()
-}
-
 /// The air level over a step of `dt` seconds, in days: each node's exchange with its ground and its rain (`exchange`, by
 /// the law `ground` of its cells), then each block evened out (`even`) and the wind across the links between blocks
-/// (`wind`).
-pub(super) fn run(w: &World, s: &Scratch, (act, ground, low): (&[Active], &Ground, &[[f64; 2]]), dt: f64, draws: &mut Draws) -> Mean {
+/// (`wind`), under the nodes as ends of the links (`ends`) and the overturning cell of the month (`cell`).
+pub(super) fn run(w: &World, s: &Scratch, (act, ground, low): (&[Active], &Ground, &[[f64; 2]]), (ends, cell): (&[End], &Cell), dt: f64, draws: &mut Draws) -> Mean {
     let (air, ng, nx) = (w.mesh.level(AIR), s.state.gas.len(), act.len());
     let na = air.n();
     let days = (dt / DAY).ceil().max(1.0);
     let dd = dt / days;
-    let (links, blocks) = (Links::of(air), blocks(w));
-    let (ends, cell) = (ends(w, s), Cell::of(w));
-    let push = pushes(&w.cfg, Stretch::of(w), &ends, air, (&links, &cell));
-    let mut block = vec![0; na];
-    blocks.iter().enumerate().for_each(|(b, nodes)| nodes.iter().for_each(|&j| block[j as usize] = b));
-    let one = Together::of(s, ground, (&blocks, &block), nx);
-    let border: Vec<usize> = (0..links.a.len()).filter(|&l| block[links.a[l] as usize] != block[links.b[l] as usize]).collect();
-    let (mut a, mut b): (Vec<u32>, Vec<u32>) = border.iter().map(|&l| (links.a[l], links.b[l])).unzip();
-    for nodes in &blocks {
-        a.extend(std::iter::repeat_n(nodes[0], nodes.len() - 1));
-        b.extend_from_slice(&nodes[1..]);
-    }
+    let Built { blocks, block, links, border, a, b, lines, .. } = s.geometry.get();
+    let push = pushes(&w.cfg, Stretch::of(w), ends, air, (links, cell));
+    let one = Together::of(s, ground, (blocks, block), nx);
     let pairs = a.len();
-    let lines = lines(air, (&links, &border), (&a, &b));
-    let moved = Moved { a, b, mol: vec![0.0; ng * pairs], heat: vec![0.0; pairs] };
+    let moved = Moved { a: a.clone(), b: b.clone(), mol: vec![0.0; ng * pairs], heat: vec![0.0; pairs] };
     let v = |len: usize| vec![0.0; len];
-    let edges = Edges::of(w, s, &ends, &cell);
+    let edges = Edges::of(w, s, ends, cell);
     let rise = rise(w, s, low);
     let mut out = Mean { t: v(na), space: v(na), x: v(ng * na), rain: v(nx * na), rain_fusion: v(nx * na), landed: vec![Vec::new(); nx * na], soaked: v(ground.soaks.len()), cloud: v(na), moved, edges };
     let mut x: Vec<f64> = s.state.gas.iter().flat_map(|&k| w.store.amounts(Class::Air)[k * na..(k + 1) * na].iter().copied()).collect();
     let mut e = w.store.heat(Class::Air).to_vec();
-    let imp = Implicit::of(s, (&push, &border, &lines), (&out.moved.a, &out.moved.b), &x, dd);
+    let imp = Implicit::of(s, (&push, border, lines), (&out.moved.a, &out.moved.b), &x, dd);
     let start = x.clone();
     // What each active gas's vapour in each block keeps from day to day (`[y * nb + b]`, `rain::Room`).
     let mut rooms: Vec<Room> = (0..nx * blocks.len()).map(|_| Room::default()).collect();
@@ -198,20 +169,20 @@ pub(super) fn run(w: &World, s: &Scratch, (act, ground, low): (&[Active], &Groun
     let mut soaks = Soaks::new(ground.soaks.clone(), ground.wet(), nx);
     // The weather of the step: each day it lifts the nodes' air, drawing their lower halves' air toward where it lifts
     // and their upper halves' away (`Draw`), and moves where the edges' air comes from (`Weather`).
-    let weather = Weather::of(w, s, &ends, days as usize, draws).map(|wx| (Draw::of(&w.cfg, air, (&links, &border, &block), &ends), wx));
+    let weather = Weather::of(w, s, ends, days as usize, draws).map(|wx| (Draw::of(&w.cfg, air, (links, border, block), ends), wx));
     for d in 0..days as usize {
-        exchange(w, s, (act, ground), (&blocks, &one, &rise), (&mut x, &mut e), (dd, dt), (&mut out, &mut rooms, &mut soaks));
-        even(w, s, &blocks, (&mut x, &mut e), border.len(), &mut out.moved);
+        exchange(w, s, (act, ground), (blocks, &one, &rise), (&mut x, &mut e), (dd, dt), (&mut out, &mut rooms, &mut soaks));
+        even(w, s, blocks, (&mut x, &mut e), border.len(), &mut out.moved);
         let Some((draw, wx)) = &weather else {
-            wind(w, s, (&push, &border, &lines, &imp), (&mut x, &mut e), dd, &mut out.moved);
+            wind(w, s, (&push, border, lines, &imp), (&mut x, &mut e), dd, &mut out.moved);
             out.edges.day(s, (&mut x, &mut e), (dd, w.cfg.gravity));
             continue;
         };
         // The overturning's halves with the day's drawn flow, at the rates per mol of the step's start, as all of it.
-        let today = push.drawn(&ends, &links, &border, &draw.flows(&wx.lift(w, d)), &w.cfg);
-        let imp = Implicit::of(s, (&today, &border, &lines), (&out.moved.a, &out.moved.b), &start, dd);
-        wind(w, s, (&today, &border, &lines, &imp), (&mut x, &mut e), dd, &mut out.moved);
-        out.edges.weather(w, s, (&ends, &cell), |xy| wx.shift(xy, d));
+        let today = push.drawn(ends, links, border, &draw.flows(&wx.lift(w, d)), &w.cfg);
+        let imp = Implicit::of(s, (&today, border, lines), (&out.moved.a, &out.moved.b), &start, dd);
+        wind(w, s, (&today, border, lines, &imp), (&mut x, &mut e), dd, &mut out.moved);
+        out.edges.weather(w, s, (ends, cell), |xy| wx.shift(xy, d));
         out.edges.day(s, (&mut x, &mut e), (dd, w.cfg.gravity));
     }
     out

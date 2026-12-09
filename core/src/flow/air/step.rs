@@ -6,11 +6,14 @@ use super::super::scratch::may_evaporate;
 use super::super::{range, Scratch};
 use super::book::{book, up_from_bodies};
 use super::air_temp;
+use super::cell::Cell;
 use super::cells::{respond, Ctx};
+use super::geometry::ensure;
 use super::rain::{landed, wet};
 use super::rise::low_wind;
 use super::daily::run;
 use super::surf::patches;
+use super::wind::ends;
 use super::radiation::{declination, sun_height, Cloud, Column, Light};
 use crate::{store::Class, units::DAY, World, AIR};
 
@@ -29,6 +32,7 @@ pub(super) struct Active {
 
 /// The air's step of `dt` seconds.
 pub(crate) fn step(w: &mut World, s: &mut Scratch, dt: f64) {
+    ensure(w, s);
     up_from_bodies(w, s);
     // The gases that dissolve (at the liquid step) do not leave the ground.
     let henry = s.henry.clone();
@@ -48,10 +52,11 @@ pub(crate) fn step(w: &mut World, s: &mut Scratch, dt: f64) {
     let cx = Ctx { w, s, act: &act, t0: &t0, x0: &x0, dt, decl: &decl, light: &light };
     let response = respond(&cx, &patches, room);
     // The low wind over each node, which lifts the air over the ground and carries the drifting rain (`rise::low_wind`).
-    let wind = low_wind(w, s);
+    let (ends, cell) = (ends(w, s), Cell::of(w));
+    let wind = low_wind(w, s, (&ends, &cell));
     let ground = response.ground(&cx, wet(w, s, (&act, &wind), &t0, &patches));
     let mut draws = std::mem::take(&mut s.draws);
-    let mean = run(w, s, (&act, &ground, &wind), dt, &mut draws);
+    let mean = run(w, s, (&act, &ground, &wind), (&ends, &cell), dt, &mut draws);
     s.draws = draws;
     let rain = landed(&act, ground.wet(), &mean);
     book(w, s, (&act, &response, &rain, &ground.soaks), &mean, dt);
