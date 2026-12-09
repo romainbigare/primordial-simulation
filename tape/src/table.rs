@@ -1,5 +1,5 @@
-//! The cells' table a shell draws the state of the ground from (laws.md 0, docs/tape.md): a row for each square of the map, the numbers
-//! of the cell that holds its centre that the laws inside a cell read, so a shader blends them between the squares'
+//! The cells' table a shell draws the state of the ground from (laws.md 0, docs/tape.md): a row for each cell, the numbers
+//! that the laws inside a cell read, which a square of the map takes from the cell that holds its centre, so a shader blends them between the squares'
 //! centres and applies the laws at each pixel of the ground's tiles (`ground`). It is made with each frame, from the
 //! frame's own context (`Ctx`), and holds nothing a picture needs to make.
 
@@ -10,11 +10,46 @@ use pcore::space::network::NONE;
 use pcore::space::terrain::SAMPLE_DEPTH;
 use pcore::World;
 
-/// Numbers a square's row holds (`Table::frame`).
+/// Numbers a cell's row holds before its kinds of cover (`Table::frame`).
 pub const ROW: usize = 11;
 /// A body that holds less liquid than this on its mean over its surface, m, is drawn dry: a film over a flat basin,
 /// soaked ground rather than water.
 const DRY_M: f64 = 0.1;
+
+/// One frame's table (`Table::frame`): the melting point of the frozen cover, K; the kinds of cover a cell holds; the
+/// rows of the cells, `Rows::row_len` f32 numbers each, one after the other; and each pond's level, m, and fetch, m.
+#[derive(PartialEq)]
+pub struct Rows {
+    pub melt: f32,
+    pub kinds: usize,
+    pub cells: Vec<f32>,
+    pub ponds: Vec<f32>,
+    pub fetch: Vec<f32>,
+}
+
+impl Rows {
+    /// The numbers a cell's row holds when it holds `kinds` kinds: `ROW`, then `KIND_ROW` for each kind, then `PLACE_ROW`
+    /// and `DEAD_ROW`.
+    pub fn row_len(kinds: usize) -> usize {
+        ROW + kinds * crate::KIND_ROW + crate::PLACE_ROW + crate::DEAD_ROW
+    }
+
+    /// The row of cell `i`.
+    pub fn cell(&self, i: usize) -> &[f32] {
+        let len = Rows::row_len(self.kinds);
+        &self.cells[i * len..(i + 1) * len]
+    }
+
+    /// The cells whose rows past their first `ROW` numbers (the kinds of cover, the places of the patches and their dead
+    /// walls) differ from those of `before`, as bits: every cell where the rows differ in width or in number. The first
+    /// numbers (the ground's state) move with every month, and a shell takes them whole.
+    pub fn changed(&self, before: &Rows) -> Vec<u32> {
+        let len = Rows::row_len(self.kinds);
+        let same = |i: usize| self.cell(i)[ROW..].iter().zip(&before.cell(i)[ROW..]).all(|(a, b)| a.to_bits() == b.to_bits());
+        let whole = self.kinds != before.kinds || self.cells.len() != before.cells.len();
+        (0..self.cells.len() / len).filter(|&i| whole || !same(i)).map(|i| i as u32).collect()
+    }
+}
 
 /// What a shell keeps of a world's cells, found again when the world builds its samples anew (`Relief::version`,
 /// `update`): the cell of each square; of each cell the terrain's mean height over it as built, m; the cell of each of
@@ -112,41 +147,37 @@ impl Table {
         q.iter().zip(&self.cell).enumerate().map(|(k, (&q, &i))| if q > 0.0 && !under[k] { month.get(i as usize).map_or(0.0, |c| c[0]) } else { 0.0 }).collect()
     }
 
-    /// The present state of world `w` as one tape frame, as a tape would keep it (`frame`), and its table: the melting point of the frozen
-    /// cover, K (`cover_melt`), then `ROW` f32 numbers for each square, row by row (`row`), then the kinds of cover of
-    /// each square, row by row (`stands::rows`, `stands::kinds` × `KIND_ROW` f32), then the places of its cell's
-    /// patches, row by row (`stands::places`, `PLACE_ROW` f32), then the dead walls standing on its cell's patches, row
-    /// by row (`stands::dead`, `DEAD_ROW` f32), then the level of each pond of the terrain's
-    /// samples, m (`World::pond_levels`: NaN where no body holds it, or where its body holds less than `DRY_M` of liquid on
-    /// its mean: dry ground; an empty place reads the pond that holds its key), which a shell draws each pond's liquid flat
-    /// at, over the ground that lies under it; then
-    /// the fetch of each pond, m: the side of a square as large as its liquid's surface, the length of open water a
-    /// wind blows over, which a shell sizes its waves by (0 where it holds none); last the kinds a square holds
-    /// (`stands::kinds`).
-    pub fn frame(&self, w: &World) -> (Vec<u8>, Vec<f32>) {
+    /// The present state of world `w` as one tape frame, as a tape would keep it (`frame`), and its table (`Rows`), made
+    /// as f32 at once: the melting point of the frozen cover, K (`cover_melt`), then for each cell its row (`Rows::row_len`:
+    /// `ROW` numbers, `row`; the kinds of cover, `stands::rows`, `stands::kinds` × `KIND_ROW`; the places of its patches,
+    /// `stands::places`, `PLACE_ROW`; the dead walls standing on its patches, `stands::dead`, `DEAD_ROW`), then the level
+    /// of each pond of the terrain's samples, m (`World::pond_levels`: NaN where no body holds it, or where its body holds
+    /// less than `DRY_M` of liquid on its mean: dry ground; an empty place reads the pond that holds its key), which a
+    /// shell draws each pond's liquid flat at, over the ground that lies under it; then the fetch of each pond, m: the
+    /// side of a square as large as its liquid's surface, the length of open water a wind blows over, which a shell sizes
+    /// its waves by (0 where it holds none).
+    pub fn frame(&self, w: &World) -> (Vec<u8>, Rows) {
         let c = Ctx::new(w);
         let mut bytes = Vec::with_capacity(w.map.n() * crate::LAYERS.len());
         frame(&c, &self.square, &mut bytes);
         let n = w.mesh.cells().n();
         let levels = pcore::flow::levels(w, &(0..n).collect::<Vec<usize>>());
-        let rows: Vec<[f64; ROW]> = (0..n).map(|i| self.row(&c, i, c.means.as_ref().map(|m| m[i]), levels.as_ref().map(|l| l[i]))).collect();
         let stands = |i: usize| levels.as_ref().map_or(0.0, |l| l[i][1] - l[i][0]);
-        let count = crate::stands::kinds(w);
-        let s = w.terrain_samples();
-        let mut table = Vec::with_capacity(1 + self.square.len() * (ROW + count * crate::KIND_ROW + crate::PLACE_ROW + crate::DEAD_ROW) + 2 * s.ponds.len() + 1);
-        table.push(cover_melt(w) as f32);
-        table.extend(self.square.iter().flat_map(|&i| rows[i].map(|v| v as f32)));
-        let kinds: Vec<_> = (0..n).map(|i| crate::stands::rows(w, i, stands(i), count)).collect();
-        table.extend(self.square.iter().flat_map(|&i| kinds[i].iter().map(|&v| v as f32)));
-        let places: Vec<_> = (0..n).map(|i| crate::stands::places(w, i)).collect();
-        table.extend(self.square.iter().flat_map(|&i| places[i].map(|v| v as f32)));
-        let dead: Vec<_> = (0..n).map(|i| crate::stands::dead(w, i)).collect();
-        table.extend(self.square.iter().flat_map(|&i| dead[i].map(|v| v as f32)));
+        let kinds = crate::stands::kinds(w);
+        let mut cells = Vec::with_capacity(n * Rows::row_len(kinds));
+        for i in 0..n {
+            cells.extend(self.row(&c, i, c.means.as_ref().map(|m| m[i]), levels.as_ref().map(|l| l[i])).map(|v| v as f32));
+            cells.extend(crate::stands::rows(w, i, stands(i), kinds).into_iter().map(|v| v as f32));
+            cells.extend(crate::stands::places(w, i).map(|v| v as f32));
+            cells.extend(crate::stands::dead(w, i).map(|v| v as f32));
+        }
         let (ponds, fetch) = ponds_drawn(w);
-        table.extend(ponds.iter().map(|&l| l as f32));
-        table.extend(fetch.iter().map(|&f| f as f32));
-        table.push(count as f32);
-        (bytes, table)
+        (bytes, Rows { melt: cover_melt(w) as f32, kinds, cells, ponds: ponds.iter().map(|&l| l as f32).collect(), fetch: fetch.iter().map(|&f| f as f32).collect() })
+    }
+
+    /// The cell of each square of the map, row by row (`pixels`): the squares' rows of the table are their cells'.
+    pub fn squares(&self) -> &[usize] {
+        &self.square
     }
 
     /// The row of cell `i` of the world of context `c`, with what it holds as the shares read it (`flow::means`) and its

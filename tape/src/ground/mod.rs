@@ -69,13 +69,17 @@ impl Dry {
     }
 }
 
-/// Of world `w`'s relief, what the samples are built from (`Terrain::built`), as the samples of version `version`, with
-/// the years since its start at its last build and its map, as bytes (bincode; `Ground::relief_bytes`): not what lies
-/// on each sample now (`Relief::laid`), which a build does not read.
-fn built_bytes(w: &World, version: u32) -> Vec<u8> {
+/// Of world `w`'s relief, what the samples are built from (`Terrain::built`), as the samples of version `version`: not what
+/// lies on each sample now (`Relief::laid`), which a build does not read.
+fn built_relief(w: &World, version: u32) -> Relief {
     let r = &w.relief;
-    let built = Relief { laid: Vec::new(), built: r.built.clone(), shaped: r.shaped.clone(), offset: r.offset.clone(), builds: r.builds, version, ponds: r.ponds.clone(), due: false, worn: false };
-    bincode::serialize(&(&built, w.built_years(), &w.map)).expect("a relief serializes")
+    Relief { laid: Vec::new(), built: r.built.clone(), shaped: r.shaped.clone(), offset: r.offset.clone(), builds: r.builds, version, ponds: r.ponds.clone(), due: false, worn: false }
+}
+
+/// The relief of `built_relief`, with the years since the world's start at its last build and its map, as bytes (bincode;
+/// `Ground::relief_bytes`).
+fn built_bytes(w: &World, version: u32) -> Vec<u8> {
+    bincode::serialize(&(&built_relief(w, version), w.built_years(), &w.map)).expect("a relief serializes")
 }
 
 /// The depths of the tiles of `map`, coarsest first: from the finest at which one tile holds the whole map to the first
@@ -149,6 +153,26 @@ impl Ground {
             g.stand(&stood);
         }
         g
+    }
+
+    /// What the ground of world `w` is made of, as bytes (bincode): its relief as last built, the years since its start
+    /// then, its map, terrain, latitudes, laws and gravity, and the levels its ponds' liquid stands at (`table::drawn_levels`);
+    /// a shell's worker makes the ground of them (`from_parts`) without reading the world.
+    pub fn parts_bytes(w: &World) -> Vec<u8> {
+        let lat = (w.cfg.lat_south, w.cfg.lat_north);
+        bincode::serialize(&(&built_relief(w, w.relief.version), w.built_years(), &w.map, &w.terrain, lat, &w.cfg.phys, w.cfg.gravity, crate::table::drawn_levels(w))).expect("a ground's parts serialize")
+    }
+
+    /// The ground made of the parts `bytes` (`parts_bytes`): as `of` makes the world's, on the samples its relief built.
+    pub fn from_parts(bytes: &[u8]) -> Result<Ground, String> {
+        type Parts = (Relief, f64, Square, Terrain, (f64, f64), Physics, f64, Option<Vec<f64>>);
+        let (relief, years, map, terrain, lat, phys, gravity, levels): Parts = bincode::deserialize(bytes).map_err(|e| format!("a ground's parts: {e}"))?;
+        let samples = terrain.built(terrain.seed, &map, lat, &relief, years);
+        let mut g = Ground::on(terrain.seed, (map, terrain, lat), (&phys, gravity), samples);
+        if let Some(stood) = levels {
+            g.stand(&stood);
+        }
+        Ok(g)
     }
 
     /// The relief a world built its samples from (`World::relief`), the years since its start at its last build and the

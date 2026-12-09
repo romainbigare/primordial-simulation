@@ -179,18 +179,25 @@ by row; `Ground::rock_rows` sends the rows a build changed.
 | 3 | shares of coarse and fine particles; log10 of 1 m/s over its pores' conductivity; liquid for roots, on the `avail` layer's scale |
 | 4 | slope up to the highest ground toward the light; 0; depth of the load laid on it, m; log10 of the years its loose ground has lain |
 
-**Cells' table** (`tape::Table::frame`, f32 little-endian):
+**Cells' table** (`tape::Table::frame`, `tape::Rows`, f32): a row for each cell, built as 32-bit numbers (they hold no
+matter), which a square of the map reads from the cell that holds its centre (`Table::squares`, sent once with a new
+world). `table` (wasm/src/lib.rs) sends it as 32-bit words: the head, then the first `ROW` numbers of every cell's row,
+then the count of the cells whose rest differs from the table the page holds (`Rows::changed`), those cells, and their
+rests, so a frame sends the cover of a cell only where it moved; a new world's is sent whole. The page lays it over its
+own (`web/src/cell-table.ts`).
 
 | Part | What it holds |
 |---|---|
-| head | melting point of the frozen cover, K |
-| `ROW` (11) a square | of the cell at its centre: mean terrain height, m; ground temperature, K; how fast the air cools with height, K/m; ice, m; level of its standing liquid and its lowest ground, m; depth that stands, m; liquid in the pores and what they hold full, m; the wetness index level its soil's liquid departs about; share of its area that is land |
-| kinds, `KIND_ROW` (46) each, a square | its slots standing on any of its ground, heaviest first, per m² of the ground each stands on (`tape/src/stands.rs` `rows`): 22 numbers of the slot (kind, built cover, its large plants, genes, activity, frozen share, rooting, slot, patch), 5 numbers for each of 4 groups of plants (plants a m², height, stem's width, crown's width, and the most of min(h, H)² u² its stems bear in the liquid, m⁴/s²: `edit::bound`, infinite for plants that bend), 4 of where it stands (line under the level, share under liquid, density on saturated strips and on the drier rest, its plants kept on their ground as the share saturated moved since its last month, `cover::strips_moved`) |
-| `PLACE_ROW` (8) a square | of each patch past the first, where the edit that made it lay (`Patch::foot`): point (x, y, squares: its brush's centre, or the middle of the ground a flood killed plants on; may lie outside the cell), reach (squares: about the point, the ground it holds), and level (m: of a flood's patch the height its ground lies under, its ground the cell's ground under that height within the reach, the first patch's first, by the samples' heights as the core lays it (the page sets the level against the coarsest tile, `coarse_ground`, never the fine ground); `NOT_LOW_M`, −10⁴ m, for the others) |
-| `DEAD_ROW` (15) a square | of each patch: dead walls, kg/m²; their height, m; years since they died; how they lie, east and south (`Patch::lie`: the mean of a unit vector foot to top along each trunk a blast felled, none for one standing; its length the share lying) |
-| ponds | level of each pond, m (NaN where no body holds it or it holds less than `DRY_M`, 0.1 m, on its mean) |
-| fetch | of each pond, the side of a square as large as its liquid's surface, m |
-| last | the number of kinds a square holds (`stands::kinds`) |
+| head | melting point of the frozen cover, K; the kinds a cell holds (`stands::kinds`); the cells; the ponds |
+| ponds | level of each pond, m (NaN where no body holds it or it holds less than `DRY_M`, 0.1 m, on its mean); then the fetch of each, the side of a square as large as its liquid's surface, m |
+| `ROW` (11) a cell | mean terrain height, m; ground temperature, K; how fast the air cools with height, K/m; ice, m; level of its standing liquid and its lowest ground, m; depth that stands, m; liquid in the pores and what they hold full, m; the wetness index level its soil's liquid departs about; share of its area that is land |
+| kinds, `KIND_ROW` (46) each, a cell | its slots standing on any of its ground, heaviest first, per m² of the ground each stands on (`tape/src/stands.rs` `rows`): 22 numbers of the slot (kind, built cover, its large plants, genes, activity, frozen share, rooting, slot, patch), 5 numbers for each of 4 groups of plants (plants a m², height, stem's width, crown's width, and the most of min(h, H)² u² its stems bear in the liquid, m⁴/s²: `edit::bound`, infinite for plants that bend), 4 of where it stands (line under the level, share under liquid, density on saturated strips and on the drier rest, its plants kept on their ground as the share saturated moved since its last month, `cover::strips_moved`) |
+| `PLACE_ROW` (8) a cell | of each patch past the first, where the edit that made it lay (`Patch::foot`): point (x, y, squares: its brush's centre, or the middle of the ground a flood killed plants on; may lie outside the cell), reach (squares: about the point, the ground it holds), and level (m: of a flood's patch the height its ground lies under, its ground the cell's ground under that height within the reach, the first patch's first, by the samples' heights as the core lays it (the page sets the level against the coarsest tile, `coarse_ground`, never the fine ground); `NOT_LOW_M`, −10⁴ m, for the others) |
+| `DEAD_ROW` (15) a cell | of each patch: dead walls, kg/m²; their height, m; years since they died; how they lie, east and south (`Patch::lie`: the mean of a unit vector foot to top along each trunk a blast felled, none for one standing; its length the share lying) |
+
+**A saved world's ground** (`Ground::parts_bytes`, `Ground::from_parts`): the tiles' workers make the ground of a saved
+world from its relief as last built, its map, terrain, laws and the levels its ponds stand at, which the world's worker
+hands the page once (`ground_parts`), not from the whole world.
 
 **Discharge and load** (`discharge`): of each terrain sample, what runs through it, m³/s (`Table::discharge`; no more than the
 tiles hold its channel's line for, `held_flow`: half its reach, `MOST_RUNOFF`), and what

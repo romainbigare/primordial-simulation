@@ -19,7 +19,9 @@ interface Core {
   day(): number;
   meta(): number;
   frame(): number;
-  table(): number;
+  squares(): number;
+  table(whole: number): number;
+  ground_parts(): number;
   discharge(): number;
   plumes(): number;
   flood(): number;
@@ -88,6 +90,8 @@ let compiled: WebAssembly.Module | null = null;
 /** Why the core stopped, in plain words, once a call trapped inside it (a panic aborts and leaves its state locked):
  * every command after is answered with it, till a new or saved world starts a new instance. */
 let stopped = '';
+/** Whether the world stands on a saved one (`open`): the tiles' workers are handed the parts its ground is made of. */
+let fromSaved = false;
 let playing = false;
 /** Whether the page is out of sight (`hold`): the world steps and posts frames only while it is not, whatever `playing` says. */
 let held = false;
@@ -157,7 +161,10 @@ function postFrame(kind: 'world' | 'frame', edited = false): void {
   const head = kind === 'world' ? text(c.meta()) : '';
   const kinds = kind === 'world' ? text(c.kinds()) : '';
   const frame = bytes(c.frame(), c.out_len());
-  const table = new Float32Array(bytes(c.table(), c.out_len()).buffer);
+  // (A new world's table is sent whole, with the cell of each square, and the parts of its ground where it is a saved one's.)
+  const squares = kind === 'world' ? bytes(c.squares(), c.out_len()) : null;
+  const table = bytes(c.table(kind === 'world' ? 1 : 0), c.out_len());
+  const ground = kind === 'world' && fromSaved ? bytes(c.ground_parts(), c.out_len()) : null;
   const runoff = kind === 'world' || edited || date !== runoffOf;
   const flows = runoff ? c.discharge() : 0, discharge = runoff && c.out_len() > 0 ? new Uint16Array(bytes(flows, c.out_len()).buffer) : null;
   runoffOf = date;
@@ -181,8 +188,8 @@ function postFrame(kind: 'world' | 'frame', edited = false): void {
     stepped = 0; steppingMs = 0; framed = 0; framingMs = 0; since = now;
   }
   const stats = { cells: c.cells(), pace, monthMs, busy, frameMs, framing, memory: c.memory.buffer.byteLength };
-  const moved = [frame.buffer, table.buffer, plumes.buffer, flood.buffer, ...(things ? [things.buffer] : []), ...(takersChanged ? [takers.buffer] : []), ...(discharge ? [discharge.buffer] : []), ...(relief ? [relief.buffer] : [])];
-  host.postMessage({ kind, meta: head, kinds, edited, frame, table, discharge, plumes, flood, takers: takersChanged ? takers : null, relief, reliefVersion: sentBuilds, year: c.year(), day: c.day(), stats, things }, moved);
+  const moved = [frame.buffer, table.buffer, plumes.buffer, ...(squares ? [squares.buffer] : []), ...(ground ? [ground.buffer] : []), flood.buffer, ...(things ? [things.buffer] : []), ...(takersChanged ? [takers.buffer] : []), ...(discharge ? [discharge.buffer] : []), ...(relief ? [relief.buffer] : [])];
+  host.postMessage({ kind, meta: head, kinds, edited, frame, table: table.buffer, squares, ground, discharge, plumes, flood, takers: takersChanged ? takers : null, relief, reliefVersion: sentBuilds, year: c.year(), day: c.day(), stats, things }, moved);
   posted = now; owed = false; unshown++;
 }
 
@@ -241,6 +248,7 @@ host.onmessage = async e => {
       // A new world, or the saved one handed in (on a new instance of the core where it stopped).
       start(false);
       if (!core) { core = (await WebAssembly.instantiate(compiled, {})).exports as unknown as Core; stopped = ''; }
+      fromSaved = m.cmd === 'open';
       const c = core, refused = m.cmd === 'open' ? handIn(m.saved, () => c.open_world())
         : c.new_world(m.seed, m.size, m.band[0], m.band[1], m.drawn ? 1 : 0, m.variety, m.soft ? 1 : 0) !== 0 ? 'The world was refused.' : '';
       if (refused) throw new Error(refused);
