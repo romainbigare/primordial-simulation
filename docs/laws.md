@@ -502,7 +502,7 @@ which roots read.
 - **Soft cover** is a solid warmer than the share `soft` of its melting point, lying on top: snow and ice. It holds no liquid: its pores close as it
   settles (Cuffey and Paterson 2010). It insulates the node under it (its depth over its conductivity), and its surface
   warms no further than its melting point: past it the top melts, so the node takes all the heat that reaches the
-  surface (`air::radiation`).
+  surface (`air::surface`).
 - **The solid surface** is one height (`World::surface_z`): Flow's, kept as matter moves; before Flow first built its
   state, the same sum from its amounts. Only the potential energy stacks its own from the store (`stack::Column`).
 - **Heat capacity** is the bed's skin (`skin_m` of rock, `ground::skin_cap`) plus the loose amounts
@@ -556,7 +556,7 @@ with its own heat, phases, soft cover and reflectance: a mosaic of tiles (Avissa
 **Melting plateaus** (`ground::melting`): a node holds the fusion enthalpy of what is molten in it, so it stays at a
 melting point (lowered by solutes, 2.4) until that substance has all frozen or melted. A node whose heat melts or
 freezes all of it within a step stays there only for the share of the step that takes, then goes on from that point;
-a soft cover that melts away holds its surface at the melting point only until it is gone (`air::radiation`).
+a soft cover that melts away holds its surface at the melting point only until it is gone (`air::surface`).
 **Known limit:** each surface solve is backward Euler: a step h against a node's time constant τ (heat capacity over
 what its balance changes per K) ends 1/(1 + h/τ) of its distance from balance, where the exact answer is e^(−h/τ); it
 errs most where h/τ is large (dry land, and in the dark, where the air is also taken at the step's start), and it
@@ -731,12 +731,12 @@ the ground (`cover::release`). Then:
    air ends where its days left it. The 15-day step is checked against 1-day steps (`schedule::step_with_air`;
    `the_long_step_keeps_the_climate`, `tape/tests/ranges.rs`).
 
-- **Sun** (`air::radiation`): the daily mean by latitude, season and day length (Berger 1978; `sun_by_latitude`,
+- **Sun** (`air::sun`): the daily mean by latitude, season and day length (Berger 1978; `sun_by_latitude`,
   `declination`), the mean over the step's days. **On a slope** (`on_slope`): by Lambert's cosine law the beam is linear
   in the slope, so a cell takes the sun of its mean slope. Over a day the east-west part cancels and the north-south part
   is the slope of the daily mean with latitude: Q + r ∂Q/∂φ, r the cell's mean rise toward the south (0), the equivalent
   latitude (Lee 1962; Swift 1976). A cell whose day sums below zero takes none. A cell under a body's level lies level.
-- **Through the air** (`radiation::Light`, `radiation::Column`): the air node's gases absorb sunlight
+- **Through the air** (`sun::Light`, `sun::Column`): the air node's gases absorb sunlight
   (`Chemistry::sun_depth`: `sw_abs` per mol/m², past `sw_sat` as the square root of the amount) and scatter it
   (Rayleigh, `scatter`: half up, half down), down along the sun's slant (1 / its mean height, `sun_height`) and back up
   as diffuse light (slant `DIFFUSE`, Elsasser's factor). What the air absorbs warms its node; what reaches the surface
@@ -744,21 +744,21 @@ the ground (`cover::release`). Then:
   cover is at the step's start (`land::reflectance`), over its own ground: the share under standing liquid as a column
   with that liquid, the rest by what its pores hold; a soft cover as it is at the step's end. **Known limit:** a
   substance reflects the same share at every sun height and state (`refl`); no Fresnel, no ageing of snow.
-- **Heat radiation** (`radiation::band_depths`, `radiation::Heat`): surfaces emit σT⁴ in three bands
+- **Heat radiation** (`heat::band_depths`, `heat::Heat`): surfaces emit σT⁴ in three bands
   (`Chemistry::heat_spans`), each its Planck share (`Chemistry::heat_shares`). In each band a gas's lines have the
   optical depth `Chemistry::depth` (`Substance::heat`: in proportion to its column, past saturation as the square root),
   at height hk H / (hk + H) where its amount times the pressure lies, hk the height its amount fills (`Scratch::hk`); its
   continuum (`Substance::continuum`) goes by its amount times its own pressure, at half its height. Each band is a core
   of strong lines `line_spread` times its depth and wings 1 / that; each part absorbs 1 − exp(−x) and emits from 2 grey
-  layers that cool with height (`radiation::column`), so more gas lifts the layer that reaches space into colder air and
+  layers that cool with height (`heat::column`), so more gas lifts the layer that reaches space into colder air and
   the ground warms. The air touching a cell is the air it sees (1.6), colder by the drop with height.
-- **Clouds** (`exchange::cloud`, `radiation::Cloud`): a node's cloud covers the saturated share b of its sky
+- **Clouds** (`exchange::cloud`, `sun::Cloud`): a node's cloud covers the saturated share b of its sky
   (`Seen::clouded`, 1.5) over the step before; what it rained then stays droplets for `cloud_life` (Smith and Barstad
   2004): a liquid path of condensation rate × `cloud_life` / b in droplets of `drop_m`, optical depth 3 path / (2
   `drop_m`) (Stephens 1978). For sunlight, two streams (Eddington; Meador and Weaver 1980; Joseph, Wiscombe and Weinman
   1976) with forward scattering `drop_forward`, absorbing `drop_dark` (Slingo 1989) into the air; its base sends back down
   what is reflected up (`Column::under`). For heat its depth is half that, grey, on the diffuse slant
-  (`radiation::drops_heat`). Clear and clouded skies are each their own column (`radiation::Light`, `radiation::Skies`),
+  (`heat::drops_heat`). Clear and clouded skies are each their own column (`sun::Light`, `heat::Skies`),
   taken by the cloud's share. **Known limit:** droplets are spread like the air's mass, so a deep cloud sends its heat to
   space from the top of the air.
 - **The cover's share** (`contract::Stand::catch`, at the month's start): over each ring of ground its slots stand on
@@ -845,8 +845,8 @@ deep as well as top (1.1), so a deep sea takes up gas in months; a real one take
 ### 1.6 Wind
 `flow/air/wind.rs`, `daily.rs`, `cell.rs`, `stretch.rs`, `edge.rs`, `planet.rs`, `weather.rs`, `draw.rs`.
 
-**Blocks.** Eddies (`mix`) even out the air within a day over sqrt(`mix` × day) (Taylor 1922; `daily::BLOCK_DAY`):
-the air nodes lie in blocks of that side (`daily::blocks`), and each day every gas of a block is shared among its nodes
+**Blocks.** Eddies (`mix`) even out the air within a day over sqrt(`mix` × day) (Taylor 1922; `geometry::BLOCK_DAY`):
+the air nodes lie in blocks of that side (`geometry::blocks`), and each day every gas of a block is shared among its nodes
 by volume, and its heat so each has the block's warmth (its temperature raised to one height by the block's drop with
 height). An island smaller than a block is one block: it has no wind.
 

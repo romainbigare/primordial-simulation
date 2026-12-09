@@ -15,7 +15,7 @@ use crate::{space::Level, Config};
 /// the books or the rain could feel, as the flows are booked whatever they are.
 const RESIDUAL: f64 = 1e-12;
 
-/// The air's blocks (`daily::blocks`) as one Poisson problem (`Draw::flows`): per link between blocks (`border`) its
+/// The air's blocks (`geometry`) as one Poisson problem (`Draw::flows`): per link between blocks (`border`) its
 /// blocks and its conductance, mol/s per unit of the potential's difference (the lower half's cross-section over its
 /// length); per block the sum of its conductances, its group of blocks joined by links (`group`) and its area, m².
 pub(super) struct Draw {

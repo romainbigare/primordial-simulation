@@ -10,7 +10,11 @@ mod daily;
 mod edge;
 mod exchange;
 mod geometry;
-mod radiation;
+mod ground;
+mod implicit;
+mod heat;
+mod sun;
+mod surface;
 mod rise;
 mod draw;
 mod drift;
@@ -19,11 +23,13 @@ mod outs;
 mod rain;
 mod seen;
 mod soak;
+mod solve;
 mod sky;
 mod step;
 mod stretch;
 mod surf;
 mod together;
+mod vapour;
 mod weather;
 mod wind;
 
@@ -31,8 +37,9 @@ pub(super) use corners::Corners;
 pub use planet::Planet;
 pub(super) use geometry::{ensure as ensure_geometry, Geometry};
 pub(super) use exchange::{dissolve, henry, Sat};
-pub use radiation::{band_depths, column, declination, insolation, on_slope, sun_by_latitude, Heat, DOWN, UP};
-pub(super) use radiation::Skies;
+pub use heat::{band_depths, column, Heat, DOWN, UP};
+pub use sun::{declination, insolation, on_slope, sun_by_latitude};
+pub(super) use heat::Skies;
 pub(super) use step::step;
 pub(super) use weather::Draws;
 
@@ -88,7 +95,7 @@ impl World {
 
 /// Pa per mol of a gas over a ground of `area` m² that sees the share `over` of its air, at `tl` K near the ground, where
 /// the gas's amount fills `hk` m near the ground (`Scratch::hk`): the ideal gas in that layer, as the ground's
-/// evaporation reads its partial pressure (`surf::Vapour`).
+/// evaporation reads its partial pressure (`vapour::Vapour`).
 #[inline]
 pub(super) fn per_mol(over: f64, tl: f64, area: f64, hk: f64) -> f64 {
     over * R_GAS * tl / (area * hk)
@@ -102,7 +109,7 @@ impl World {
         self.planet.is_some() && stretch::Stretch::of(self).compressed()
     }
     /// The partial pressure of gas `k` in the air near the ground of cell `i`, Pa, as the ground's evaporation reads it
-    /// (`surf::Vapour`, `per_mol`): the amount the air it sees holds (`lerp`) at that air's temperature at the ground's
+    /// (`vapour::Vapour`, `per_mol`): the amount the air it sees holds (`lerp`) at that air's temperature at the ground's
     /// head (`at_height`). None before the air has stepped, or where `k` is not a gas of the air.
     pub fn near_ground(&self, i: usize, k: usize) -> Option<f64> {
         let (s, na) = (&self.scratch, self.mesh.level(AIR).n());
@@ -236,8 +243,8 @@ fn heights(w: &World, s: &mut Scratch) {
 }
 
 /// What each air node's air does to heat radiation (`Skies`): its gases that absorb it, each with the height its
-/// amount fills (`Scratch::hk`, `radiation::band_depths`); and under the share of its sky the cloud of the step
-/// before covers, that cloud too (`radiation::drops_heat`), spread like the air.
+/// amount fills (`Scratch::hk`, `heat::band_depths`); and under the share of its sky the cloud of the step
+/// before covers, that cloud too (`heat::drops_heat`), spread like the air.
 fn layers(w: &World, s: &mut Scratch) {
     let (air, chem, g, top) = (w.mesh.level(AIR), &w.chem, w.cfg.gravity, w.cfg.air_top_m);
     let na = air.n();
@@ -247,7 +254,7 @@ fn layers(w: &World, s: &mut Scratch) {
             let (big, [share, depth]) = (node_scale_height(s, j, g), s.state.cloud[j]);
             let bands = band_depths(chem, &gases, (s.ta[j], big));
             let sky = |cloud: f64| Heat::of(bands, (cloud, big), (s.gam[j], column_depth(top, s.za[j])), w.cfg.line_spread);
-            Skies::of(sky(0.0), (share > 0.0).then(|| (share, sky(radiation::drops_heat(depth)))))
+            Skies::of(sky(0.0), (share > 0.0).then(|| (share, sky(heat::drops_heat(depth)))))
         })
         .collect();
 }

@@ -1,4 +1,4 @@
-//! What a cell's exchange gives (`cells::exchange`): its changing outputs from its parts (`put`), what each mol of gas
+//! What a cell's exchange gives (`solve::exchange`): its changing outputs from its parts (`put`), what each mol of gas
 //! it gives carries (`carried`), and its parts held to what it holds (`hold`).
 
 use super::cells::{Ctx, GAINS, GAS, LINK, SPACE, TO_AIR, TO_SPACE, UP};

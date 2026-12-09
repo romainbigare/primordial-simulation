@@ -14,7 +14,7 @@ use super::rise::low_wind;
 use super::daily::run;
 use super::surf::patches;
 use super::wind::ends;
-use super::radiation::{declination, sun_height, Cloud, Column, Light};
+use super::sun::{declination, sun_height, Cloud, Column, Light};
 use crate::{store::Class, units::DAY, World, AIR};
 use std::collections::HashMap;
 
