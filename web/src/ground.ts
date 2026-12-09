@@ -104,8 +104,9 @@ function shownAt(p: Page, x: number, y: number): number {
 export interface Kept { depth: number; x: number; y: number; layer: number; came: number; asked: number; gen: number; version: number; lie: Lie }
 /** What the page reads of a tile on the CPU (`groundAt`), a texel each, the tile's gutter included: the ground's height, m
  * (the tile's two height planes added, as land.wgsl `read_tile` adds them), its wetness index (the first plane's third
- * number, `Tiled.twi`), and the pond the texel lies in (the tile's second plane's pond number; -1: none). */
-interface Lie { h: Float32Array; twi: Float32Array; pond: Int32Array }
+ * number, `Tiled.twi`), and the pond the texel lies in (the tile's second plane's pond number; -1: none). The wetness index stays as the half the tile holds it as (`unhalf`
+ * reads it), so a tile's copy takes 8 bytes a texel, not 12. */
+interface Lie { h: Float32Array; twi: Uint16Array; pond: Int16Array }
 /** What the walk reads of a tile of its own depth (`navTile`), a texel each, without the gutter: the ground's height, m, the
  * signed distance to its channel's line, m (`NO_CHANNEL_M` where none reaches), that channel's sample as the tile names it
  * (its step from the texel's own: tape/src/ground/channels.rs `code`; 0: none) and the pond the texel lies in (-1: none);
@@ -540,10 +541,10 @@ export class GroundTiles {
   /** The height, wetness index and pond of each texel of the tile `data` (the first plane's first three numbers, the second
    * plane's second). */
   private lieOf(data: Uint16Array): Lie {
-    const n = (this.meta.size + 2 * this.meta.gutter) ** 2, h = new Float32Array(n), twi = new Float32Array(n), pond = new Int32Array(n);
+    const n = (this.meta.size + 2 * this.meta.gutter) ** 2, h = new Float32Array(n), twi = new Uint16Array(n), pond = new Int16Array(n);
     for (let t = 0; t < n; t++) {
       h[t] = unhalf(data[PLANE_A * t]) + unhalf(data[PLANE_A * t + 1]);
-      twi[t] = unhalf(data[PLANE_A * t + 2]);
+      twi[t] = data[PLANE_A * t + 2];
       pond[t] = Math.floor(unhalf(data[PLANE_A * n + PLANE_B * t + 1]) + 0.5) - 1;
     }
     return { h, twi, pond };
@@ -635,7 +636,7 @@ export class GroundTiles {
     let height = 0, twi = 0, share = 0, high = -Infinity;
     for (let c = 0; c < 4; c++) {
       height += weight[c] * k.lie.h[at[c]];
-      twi += weight[c] * k.lie.twi[at[c]];
+      twi += weight[c] * unhalf(k.lie.twi[at[c]]);
       const pond = k.lie.pond[at[c]], level = pond >= 0 ? this.levels[pond] : NaN;
       if (pond >= 0) share += weight[c];
       if (level > high) high = level;
