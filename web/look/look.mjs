@@ -7,9 +7,8 @@ import { worlds, dates } from './worlds.mjs';
 import { maskShaders } from './mask.mjs';
 import { PASSES, costShaders, counts } from './cost.mjs';
 import { kinds, marks, persist } from './read.mjs';
-import { hunt } from './hunt.mjs';
+import { chase } from './chase.mjs';
 import { bodies } from './bodies.mjs';
-import { rolesShaders } from './roles.mjs';
 import { encode } from './encode.mjs';
 import { film } from './film.mjs';
 
@@ -56,8 +55,7 @@ async function set(out) {
   const t0 = Date.now(), { name, set, world, scenes } = setOf(), crowns = flags.crowns !== 'no';
   const at = worlds(set.world, world, dates(world))[world.at], s = await start(crowns ? { 'site-mask': maskShaders() } : {});
   mkdirSync(out, { recursive: true });
-  const page = await P.open(s.browser, s.url, 'site', at, { px, scale }), maskPage = crowns ? await P.open(s.browsers['site-mask'], s.url, 'site-mask', at, { px, scale }) : null;
-  if (world.step) for (const p of [page, maskPage]) if (p) await P.step(p, world.step);
+  const months = world.step ?? 1, page = await P.open(s.browser, s.url, 'site', at, { px, scale, months }), maskPage = crowns ? await P.open(s.browsers['site-mask'], s.url, 'site-mask', at, { px, scale, months }) : null;
   const result = { set: name, world: at, year: await P.year(page), px, scenes: {} }, items = [];
   for (const scene of scenes) {
     const r = result.scenes[scene.name] = { about: scene.about, at: scene.at, kinds: await kinds(page, scene.at), views: {} };
@@ -130,7 +128,7 @@ async function shot(out) {
   const s = await start();
   let at = worlds(set.world, world, dates(world))[world.at];
   if (flags.world) { mkdirSync(join(P.OUT, 'given'), { recursive: true }); writeFileSync(join(P.OUT, 'given', basename(flags.world)), readFileSync(flags.world)); at = `given/${basename(flags.world)}`; }
-  const page = await P.open(s.browser, s.url, 'site', at, { px, scale });
+  const page = await P.open(s.browser, s.url, 'site', at, { px, scale, months: world.step ?? 1 });
   await P.look(page, { x, y, mpp: +flags.mpp });
   await P.shot(page, resolve(out));
   say(`${resolve(out)}: year ${(await P.year(page)).toFixed(2)}, ${secs(t0)}, ${page.errors.length} page errors`);
@@ -153,10 +151,10 @@ async function years(out) {
   const scenes = set.scenes.filter(sc => set.years.includes(sc.name)), mpp = set.years_view;
   const s = await start();
   mkdirSync(out, { recursive: true });
-  const page = await P.open(s.browser, s.url, 'site', saved[when[0]], { px, scale });
+  const page = await P.open(s.browser, s.url, 'site', saved[when[0]], { px, scale, months: world.step ?? 1 });
   const seen = Object.fromEntries(scenes.map(sc => [sc.name, []])), items = [];
   for (const [i, d] of when.entries()) {
-    if (i > 0) await P.reopen(page, `${s.url}/${saved[d]}`);
+    if (i > 0) await P.reopen(page, `${s.url}/${saved[d]}`, world.step ?? 1);
     for (const sc of scenes) {
       await P.look(page, { x: sc.at[0], y: sc.at[1], mpp });
       const { png } = await P.shot(page, join(out, `${sc.name}_${d}.png`));
@@ -192,8 +190,7 @@ async function cost(out) {
   const s = await start(Object.fromEntries(passes.map(pass => [`site-cost-${pass}`, costShaders(pass)])));
   mkdirSync(join(out, 'raw'), { recursive: true });
   const pages = {};
-  for (const pass of passes) pages[pass] = await P.open(s.browsers[`site-cost-${pass}`], s.url, `site-cost-${pass}`, at, { px, scale });
-  if (world.step) for (const pass of passes) await P.step(pages[pass], world.step);
+  for (const pass of passes) pages[pass] = await P.open(s.browsers[`site-cost-${pass}`], s.url, `site-cost-${pass}`, at, { px, scale, months: world.step ?? 1 });
   const result = { set: name, world: at, px, show: SHOW, scenes: {} }, items = [];
   for (const scene of scenes) {
     const r = result.scenes[scene.name] = { about: scene.about, at: scene.at, views: {} };
@@ -229,7 +226,7 @@ async function between(out) {
   const t0 = Date.now(), { name, set, world, scenes } = setOf(), shares = flags.shares ? flags.shares.split(',').map(Number) : SHARES;
   const at = worlds(set.world, world, dates(world))[world.at], s = await start();
   mkdirSync(out, { recursive: true });
-  const page = await P.open(s.browser, s.url, 'site', at, { px, scale });
+  const page = await P.open(s.browser, s.url, 'site', at, { px, scale, months: 0 });
   if (set.rain) await P.rain(page, set.rain);
   const blend = await P.between(page, +(flags.months ?? 1));
   say(`blend from year ${blend.from.toFixed(4)} to ${blend.to.toFixed(4)}`);
@@ -261,8 +258,7 @@ async function times(out, keep = null) {
   const t0 = Date.now(), { name, set, world, scenes } = setOf(), at = worlds(set.world, world, dates(world))[world.at];
   const list = (flags.times ?? '0,0.25,0.5,1').split(',').map(Number), again = flags.redraw === 'yes', s = await start();
   mkdirSync(out, { recursive: true });
-  const page = await P.open(s.browser, s.url, 'site', at, { px, scale });
-  if (world.step) await P.step(page, world.step);
+  const page = await P.open(s.browser, s.url, 'site', at, { px, scale, months: world.step ?? 1 });
   for (const scene of scenes) for (const mpp of (scene.views ?? set.views).filter(m => !flags.views || flags.views.split(",").includes(String(m)))) {
     const items = [], file = k => join(out, `${scene.name}_${mpp}_t${list[k]}.png`);
     for (let k = 0; k < list.length; k++) {
@@ -292,20 +288,19 @@ async function anim(out) {
   }
 }
 
-/** The frames of a kill's film, the share of the month the film runs over (the scene lasts under it: herd_walks.wgsl `kill_times`) and
- * the months played to find kills at most. */
-/** The frames of a kill's film. */
-const KILL_FRAMES = 25;
+/** The views of a kill's film, m a css px. */
+const CHASE_VIEWS = [0.3, 0.05];
+/** The play speeds a scene's pace is read at, months a second (`--speeds`). */
+const CHASE_SPEEDS = [0.5, 12, 120];
 
-/** `kills OUT [--frames 25]`: on the hunters world, the animals of the kills of one month, in two pages (hunt.mjs): `OUT/hunters_0.02.png` (a hunter
- * and a plant-eater of each kind, each in a view centred on one animal), `OUT/kill_0.02.gif` and `OUT/kill_0.05.gif` (one kill, the camera still,
- * `--frames` frames through the month, each over a row of the animals alone: the hunter red, the prey magenta, the others grey), the pixels of each
- * in each frame, `OUT/hunter_hidden_0.02.png` (a hunter the trees hide in part) and the ms a frame takes with and without the kill on screen. */
-async function kills(out) {
-  const t0 = Date.now(), world = SCENES.worlds.hunters, at = worlds('hunters', world, dates(world))[world.at], s = await start({ 'site-roles': rolesShaders() });
-  await hunt(s, at, { px, scale, n: +(flags.frames ?? KILL_FRAMES), out, say });
+/** `chase OUT [--views 0.3,0.05] [--speeds 0.5,12,120]`: on the hunters world, a kill played as a scene on the real clock (web/src/walk-chases.ts) and filmed from the hunter's stalk to its
+ * meal at 0.3 and 0.05 m/px (chase.mjs): `OUT/chase_<mpp>.gif`, `OUT/chase_<mpp>.png`, the frames, and `OUT/chase.json` (how long each part lasts, the
+ * fastest body of the scene against its slot's gait). */
+async function chaseCmd(out) {
+  const t0 = Date.now(), world = SCENES.worlds.hunters, at = worlds('hunters', world, dates(world))[world.at], s = await start();
+  await chase(s, at, { px, scale, out, say, views: flags.views ? flags.views.split(',').map(Number) : CHASE_VIEWS, speeds: flags.speeds ? flags.speeds.split(',').map(Number) : CHASE_SPEEDS });
   await s.stop();
-  say(`kills: ${secs(t0)}; ${out}`);
+  say(`chase: ${secs(t0)}; ${out}`);
 }
 
 /** `flood OUT [--scenes flood] [--only A,B] [--views M,M] [--frames 22]`: the page's god tools of water played on the set's world and filmed (film.mjs). */
@@ -326,8 +321,8 @@ async function bodiesCmd(out) {
 }
 
 
-const COMMANDS = { flood, kills, bodies: bodiesCmd, set, compare, shot, sheet: sheetCmd, years, cost, between, times: out => times(out), anim };
-if (!COMMANDS[cmd]) { say('usage: npm run look -- set|compare|shot|sheet|years|cost|between|times|anim|kills|bodies|flood ... (web/look/README.md)'); process.exit(2); }
+const COMMANDS = { flood, chase: chaseCmd, bodies: bodiesCmd, set, compare, shot, sheet: sheetCmd, years, cost, between, times: out => times(out), anim };
+if (!COMMANDS[cmd]) { say('usage: npm run look -- set|compare|shot|sheet|years|cost|between|times|anim|chase|bodies|flood ... (web/look/README.md)'); process.exit(2); }
 // (npm runs the tool in web/: paths are read from where the command was typed, `INIT_CWD`.)
 const here = process.env.INIT_CWD ?? process.cwd();
 await COMMANDS[cmd](...words.map((w, i) => (cmd === 'sheet' && i === 1 ? w : resolve(here, w))));

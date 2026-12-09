@@ -878,7 +878,7 @@ export class MapView {
   settled(): boolean {
     const tiles = this.land?.tiles;
     if (tiles && (tiles.toCome() > 0 || tiles.fading(performance.now()))) return false;
-    return !detailComing() && !this.gpuDue && !this.raf && !this.timing && !this.resting && !this.sharpening && !this.liveWaiting;
+    return !detailComing() && !this.gpuDue && !this.raf && !this.timing && !this.resting && !this.sharpening && !this.liveWaiting && !this.live.unread();
   }
 
   /** Whether a picture was drawn whole with every program it draws with (none still being made). */
@@ -1227,7 +1227,7 @@ export class MapView {
         const x0 = Math.max(edge(c), 0), x1 = Math.min(edge(c + 1), size[0]), y0 = Math.max(oy * k, 0), y1 = Math.min((oy + h * s) * k, size[1]);
         if (x1 <= x0 || y1 <= y0) return;
         // With the marks of fire on the ground (none in a layer's view, or where no fire is known).
-        const fire = this.fire?.groundBinds(gpu, look, frames[c], this.fireTime());
+        const fire = this.fire?.groundBinds(gpu, look, frames[c], this.fireTime(), [x1 - x0, y1 - y0]);
         const rect = [x0, y0, x1 - x0, y1 - y0], binds = { ...lands[c]!, ...under, ...fire };
         if (!data) { p.draw('land', { rect, least, binds }, false); return; }
         p.end();

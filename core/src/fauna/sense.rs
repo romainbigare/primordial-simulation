@@ -1,6 +1,6 @@
 //! What the takers of a cell see of the cells round them while they walk about in a month (laws.md 3b): per cell the
-//! takers' living mass per m² of its land, the groups of them that take prey (`Threat`) and its slots as the slot rule
-//! reads them (`lodge::Slots`), and, for the cells
+//! takers' living mass per m² of its land, the groups of them that take prey (`Threat`), the room its hunters'
+//! ranges fill (`range`) and its slots as the slot rule reads them (`lodge::Slots`), and, for the cells
 //! a slot that walks can reach, the cover's layers as far as a mouth's reach finds forage in them (`take::Fodder`), as the
 //! month started. Chunks cannot read each other's
 //! cells, so this table, built once before life's month where takers live (`sense`) and read only while it runs, is how
@@ -8,6 +8,7 @@
 //! (`contract::place`, `contract::land`). It is built again each month and not saved.
 
 use super::hop;
+use super::range;
 use super::lodge::Slots;
 use super::gut::Gut;
 use super::take::{self, Fodder};
@@ -37,6 +38,8 @@ pub struct Sense {
     fodder: Vec<Fodder>,
     /// Per cell: its slots as the slot rule reads them
     slots: Vec<Slots>,
+    /// Per cell: the share of its room for ranges that the adults of each starting kind of hunters fill (`range::occupied`)
+    ranges: Vec<Vec<(u32, f64)>>,
     /// The fuel a walls' splitting makes a mol of walls, J (`Gut::per_wall`), and the energy a kg of fuel burnt frees, J
     per_wall: f64,
     fuel_kg: f64,
@@ -68,6 +71,11 @@ impl Sense {
     pub(super) fn fuel_kg(&self) -> f64 {
         self.fuel_kg
     }
+    /// The share of the room for ranges of cell `i` that the adults of the hunters of starting kind `root` fill (0
+    /// where it has none).
+    pub(super) fn occupied(&self, i: usize, root: u32) -> f64 {
+        self.ranges.get(i).and_then(|r| r.iter().find(|k| k.0 == root)).map_or(0.0, |k| k.1)
+    }
     /// The slots of cell `i` as the slot rule reads them.
     pub(super) fn slots(&self, i: usize) -> &Slots {
         &self.slots[i]
@@ -87,16 +95,18 @@ pub fn sense(w: &mut World) {
         let kg = if land > 0.0 { living(&cell.fauna, &mm) / land } else { 0.0 };
         let threats = if land > 0.0 { threats(&cell.fauna, &mm, land) } else { Vec::new() };
         let fodder = if land > 0.0 && reach[i] { take::layers(w, i, cell, hunting).iter().map(|f| f.fodder(&w.chem, (&p, &gut))).collect() } else { Vec::new() };
-        (kg, threats, fodder, Slots::of(&cell.fauna))
+        let ranges = range::occupied(&w.cfg.phys, &cell.fauna, &mm);
+        (kg, threats, fodder, Slots::of(&cell.fauna), ranges)
     };
-    let all: Vec<(f64, Vec<Threat>, Vec<Fodder>, Slots)> = crate::par::map_n(n, crate::par::UNCOUNTED, seen);
-    let mut table = Sense { crowd: Vec::with_capacity(n), threats: Vec::with_capacity(n), start: Vec::with_capacity(n + 1), per_wall: gut.per_wall(&w.chem), fuel_kg: gut.fuel(&w.chem) / mm[FUEL], ..Default::default() };
-    for (kg, threats, fodder, slots) in all {
+    let all: Vec<_> = crate::par::map_n(n, crate::par::UNCOUNTED, seen);
+    let mut table = Sense { crowd: Vec::with_capacity(n), threats: Vec::with_capacity(n), start: Vec::with_capacity(n + 1), ranges: Vec::with_capacity(n), per_wall: gut.per_wall(&w.chem), fuel_kg: gut.fuel(&w.chem) / mm[FUEL], ..Default::default() };
+    for (kg, threats, fodder, slots, ranges) in all {
         table.start.push(table.fodder.len() as u32);
         table.crowd.push(kg);
         table.threats.push(threats);
         table.fodder.extend(fodder);
         table.slots.push(slots);
+        table.ranges.push(ranges);
     }
     table.start.push(table.fodder.len() as u32);
     w.life.sense = table;

@@ -44,8 +44,8 @@ fn of(w: &World, i: usize) -> &Fauna {
 /// law of upkeep, the walk and the heat, J, its living mass `m` kg: at rest Kleiber's (`c_basal` + `c_muscle`)
 /// m^`upkeep_exp` in its tissue's share (`fauna::tissue`) and its gut's capacity (`c_capacity` of the fuel it could free), at the pace of its burning at its
 /// body's temperature, times its repair factor, and the field activity
-/// (`fauna::field_activity`, in its tissue's share); the walk of its whole working time searching, bite by bite (speed
-/// (`walk_froude` g L)^0.5, slowed by the clipping of its bites, at `c_move` (m / `move_ref`)^`move_exp` J per kg and m); no less than its coat loses to
+/// (`fauna::field_activity`, in its tissue's share, less the walk's power); the walk of its day range over its working
+/// time (`fauna::day_range`, at `c_move` (m / `move_ref`)^`move_exp` J per kg and m); no less than its coat loses to
 /// colder ground.
 fn burnt_a_day(w: &World, row: usize, m: f64, t: f64) -> f64 {
     let (ph, g, chem) = (&w.cfg.phys, &TAKER_KINDS[row].genes, &w.chem);
@@ -54,13 +54,11 @@ fn burnt_a_day(w: &World, row: usize, m: f64, t: f64) -> f64 {
     let tb = (g[KEEP] as f64).max(t);
     let pace = rx.arrhenius(tb) / rx.arrhenius(ph.t_cat);
     let rest = rest_a_day(w, row, m, t);
-    let (work, len) = ((rx.arrhenius(tb) / rx.arrhenius(fauna::WORK_T)).min(1.0), (m / ph.rho_body).cbrt());
+    let work = (rx.arrhenius(tb) / rx.arrhenius(fauna::WORK_T)).min(1.0);
     let tissue = fauna::tissue(ph, g[KEEP] as f64);
-    let field = tissue * fauna::field_activity(ph, m, (pace, work)) * DAY;
-    let speed = (ph.walk_froude * w.cfg.gravity * len).sqrt() * work;
-    let bite = (ph.bite_breadth * m.powf(ph.bite_exp)).powi(2);
-    let walking = 1.0 / (1.0 / (speed * len) + ph.bite_time / work / bite) / len;
+    let walking = fauna::day_range(ph, m) / (ph.busy * DAY) * work;
     let walk = walking * ph.busy * DAY * ph.c_move * (m / ph.move_ref).powf(ph.move_exp) * m;
+    let field = (tissue * fauna::field_activity(ph, m, (pace, work)) * DAY - walk).max(0.0);
     let coat = ph.meeh * m.powf(2.0 / 3.0) / (ph.r_air + g[fauna::COAT] as f64 * ph.r_coat);
     (rest + field + walk).max(coat * (g[KEEP] as f64 - t).max(0.0) * DAY)
 }
@@ -185,7 +183,7 @@ const ENERGY: f64 = 1e6;
 
 /// The scheme's take of `eaters` over `days` days of layers `(stock kg, breaking J a kg)` that each hold `ENERGY` J a kg
 /// and no walls.
-fn scheme(eaters: &[take::Eater], layers: &[(f64, f64)], area: f64, days: f64) -> (Vec<Vec<f64>>, Vec<f64>) {
+fn scheme(eaters: &[take::Eater], layers: &[(f64, f64)], area: f64, days: f64) -> (Vec<Vec<f64>>, Vec<f64>, Vec<f64>) {
     let (stock, breaking): (Vec<f64>, Vec<f64>) = layers.iter().cloned().unzip();
     let (energy, walls) = (vec![ENERGY; layers.len()], vec![0.0; layers.len()]);
     take::scheme(eaters, &take::Forage { prey: &vec![None; stock.len()], screen: &vec![0.0; stock.len()], stock: &stock, breaking: &breaking, energy: &energy, walls: &walls, per_wall: 0.0, chewed: 0.0, opened: 0.5 }, area, days)
@@ -206,7 +204,7 @@ fn eater(n: f64, (search, busy, chew): (f64, f64, f64), layers: usize) -> take::
 fn the_take_in_steps_meets_the_exact_answer() {
     let (area, days, a, busy, chew) = (4e6, 30.0, 0.5, 43_200.0, 30.0);
     let (n, d0, breaking) = (200.0, 0.05, 4e4);
-    let (taken, _) = scheme(&[eater(n, (a, busy, chew), 1)], &[(d0 * area, breaking)], area, days);
+    let (taken, ..) = scheme(&[eater(n, (a, busy, chew), 1)], &[(d0 * area, breaking)], area, days);
     let h = breaking / chew;
     let gap = |d: f64| (d / d0).ln() + a * h * (d - d0) + n / area * busy * a * days;
     let (mut lo, mut hi) = (0.0, d0);
@@ -221,11 +219,29 @@ fn the_take_in_steps_meets_the_exact_answer() {
     let (first_layer, second, w2) = ((0.2 * area, 3e3), (0.01 * area, 3e3), 0.1);
     let mut both = eater(n, (a, busy, chew), 2);
     both.reach[1] = w2;
-    let (taken, _) = scheme(&[both], &[first_layer, second], area, days);
+    let (taken, ..) = scheme(&[both], &[first_layer, second], area, days);
     let slow = 1.0 + a * (first_layer.0 * first_layer.1 + w2 * second.0 * second.1) / area / chew;
     let first = n * busy * a * w2 * second.0 / area / slow * days;
     println!("two layers: the first {:.3e} of {:.3e} kg taken; of the second {:.3e} kg, at the month's first rates {first:.3e} kg", taken[0][0], first_layer.0, taken[0][1]);
     assert!(taken[0][0] > 0.9 * first_layer.0 && taken[0][1] > 2.0 * first, "the eater did not switch: {:?}", taken[0]);
+}
+
+/// An eater's time out eating is its search and its handling (laws.md 3b, `Rate::out`): on a layer its few members
+/// barely thin, its searching time and the handling time of what it takes, h a kg, add up to its time out, all of its
+/// working time where it may digest all it finds, and the share of it that digests its most where that is less.
+#[test]
+fn the_time_out_eating_is_search_and_handling() {
+    let (area, days, a, busy, chew, breaking) = (4e6, 30.0, 0.5, 43_200.0, 30.0, 4e4);
+    let h = breaking / chew;
+    for most in [f64::INFINITY, 1e7] {
+        let mut x = eater(FEW, (a, busy, chew), 1);
+        x.most = most;
+        let (taken, searching, eating) = scheme(&[x], &[(0.05 * area, breaking)], area, days);
+        let handling = taken[0][0] / (FEW * days) * h;
+        println!("most {most:e} J a day: out {:.0} s a day, searching {:.0} s and handling {handling:.0} s", eating[0], searching[0]);
+        assert!((eating[0] - (searching[0] + handling)).abs() <= 1e-4 * eating[0], "out {} s a day is not search {} s and handling {handling} s", eating[0], searching[0]);
+        assert!(if most.is_finite() { eating[0] < 0.9 * busy } else { (eating[0] - busy).abs() <= 1e-9 * busy }, "out {} s a day of {busy} s working", eating[0]);
+    }
 }
 
 /// An eater takes the layers that pay (laws.md 3b, the prey model: MacArthur and Pianka 1966; Charnov 1976): of a rich
@@ -322,7 +338,7 @@ fn the_way_to_the_liquid_costs_the_walk() {
     let ph = &w.cfg.phys;
     let m = fauna::adult(&TAKER_KINDS[3].genes);
     let len = (m / ph.rho_body).cbrt();
-    let (speed, per_m) = ((ph.walk_froude * w.cfg.gravity * len).sqrt(), ph.c_move * (m / ph.move_ref).powf(ph.move_exp) * m);
+    let (speed, per_m) = ((ph.walk_froude * w.cfg.gravity * fauna::height(ph, len)).sqrt(), ph.c_move * (m / ph.move_ref).powf(ph.move_exp) * m);
     let (n, short, mm, days) = (10.0, 3e4, 0.018, 30.0);
     let at = |way: f64| fauna::way::fetch((n, m, speed, per_m), (short, mm, days), way, ph.dry_most);
     let (near, far) = (at(1e3), at(2e3));
@@ -689,11 +705,11 @@ fn a_member_takes_what_it_eats_bite_by_bite() {
     let (area, days, busy, n) = (4e6, 30.0, ph.busy * DAY, 1.0);
     let clipped = |m: f64, d: f64| {
         let len = (m / ph.rho_body).cbrt();
-        let speed = (ph.walk_froude * 9.81 * len).sqrt();
+        let speed = (ph.walk_froude * 9.81 * fauna::height(&ph, len)).sqrt();
         let bite = (ph.bite_breadth * m.powf(ph.bite_exp)).powi(2);
         let search = 1.0 / (1.0 / (speed * len) + ph.bite_time / bite);
         let chew = ph.chew * m.powf(ph.upkeep_exp) / DAY;
-        let (taken, _) = scheme(&[eater(n, (search, busy, chew), 1)], &[(d * area, 3e3)], area, days);
+        let (taken, ..) = scheme(&[eater(n, (search, busy, chew), 1)], &[(d * area, 3e3)], area, days);
         (taken[0][0] / (n * days), busy / ph.bite_time * bite * d)
     };
     let thin = 1e-4;

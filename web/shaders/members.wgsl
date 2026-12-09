@@ -1,28 +1,43 @@
-// uses: draw.wgsl ragged.wgsl water.wgsl style.wgsl land.wgsl between.wgsl rock.wgsl hollows.wgsl gullies.wgsl relief.wgsl snag_sprites.wgsl sprites.wgsl heights.wgsl tex.wgsl plant.wgsl cast.wgsl lay.wgsl live_depth.wgsl trees_read.wgsl swarm.wgsl wander.wgsl animals.wgsl herd_ground.wgsl herd_way.wgsl herd_marks.wgsl herd_flock.wgsl herd_poses.wgsl herd_walks.wgsl
+// uses: draw.wgsl ragged.wgsl water.wgsl style.wgsl land.wgsl between.wgsl rock.wgsl hollows.wgsl gullies.wgsl relief.wgsl snag_sprites.wgsl sprites.wgsl heights.wgsl tex.wgsl plant.wgsl cast.wgsl lay.wgsl live_depth.wgsl trees_read.wgsl swarm.wgsl wander.wgsl animals.wgsl herd_marks.wgsl herd_poses.wgsl
 // The animals over the live map (web/src/creatures.ts): the live layer's things drawn over the slow layer's picture at every
-// frame (web/src/live-pass.ts), each in a quad of its own placed by its vertex stage, at the place and in the pose the page's
-// clocks give it (lib/herd_marks.wgsl), and drawn by its sprite, shade and shadow (`animal_seen`, `hit_over`). An animal
-// stands among the trees as the cover would draw it among its marks: the picture's trees whose foot lies as far south as its
-// own or farther hide it by their cover (lib/trees_read.wgsl), the shadows it casts merge with the deepest the plants cast
-// there, and it covers the ground as the cover does. Colours are the screen's shares, 0..1, premultiplied.
-// The instances, in turn:
-//  - the members of the herds the draw lists (web/src/creatures.ts, `Roams`), herd after herd from the north, each where its
-//    herd's way and its own walk put it (`member_stands`);
-//  - the members that walk over a cell's edge in the gap between two frames of the world (web/src/herds.ts `windowOf`): at the
-//    ends of its walk a walker stands where the members' instances draw it (`member_alive`, `walking_now`: it is drawn by one or
-//    the other, never both), so nothing jumps where one hands it to the other;
-//  - the scenes of the kills (web/src/kills.ts): two instances for each kill, its prey's and its hunter's, each from its place
-//    in the herd (`placed_of`) over the gap's moments (`kill_times`), handed back in the same way: the prey is drawn here from the
-//    moment it runs to the moment it is taken, the hunter for the whole gap (it stands near its prey from the start of the gap,
-//    so nothing jumps inside it).
+// frame (web/src/live-pass.ts), each in a quad of its own placed by its vertex stage, at the place and in the pose its motion key
+// gives it at the page's real time (web/src/walk-keys.ts: p = p0 + v (t - t0), held between `t0` and `t1`), and drawn by its sprite,
+// shade and shadow (`animal_seen`, `hit_over`). An animal stands among the trees as the cover would draw it among its marks: the
+// picture's trees whose foot lies as far south as its own or farther hide it by their cover (lib/trees_read.wgsl), the shadows it
+// casts merge with the deepest the plants cast there, and it covers the ground as the cover does. Colours are the screen's
+// shares, 0..1, premultiplied.
+// The instances are the bodies the key texture holds, a row each: the members of the groups in view, and the prey of the kills'
+// scenes (web/src/walk-chases.ts), whose keys the scene gives them.
 
-// The walkers the list holds at most (web/src/herds.ts `WALKERS_MOST`), a word each, and the bits of a word that tell its
-// square of the window, its slot and whether it came or went (`windowOf`).
-const WALKERS_MOST = 4096;
-const WALKER_SQUARE_BITS = 5;
-const WALKER_SLOT_BITS = 3;
-struct Walkers { words: array<vec4u, 1024> }
-@group(0) @binding(4) var<uniform> walkers: Walkers;
+// The keys a row of the key texture holds, and the texels a key takes (web/src/walk-keys.ts `KEYS_ACROSS`, walk-types.ts `KEY_TEXELS`).
+const KEYS_ACROSS = 64;
+const KEY_TEXELS = 3;
+@group(0) @binding(39) var keys: texture_2d<f32>;
+
+// A motion key (web/src/walk-types.ts `MotionKey`): the body is at p0 (m from the map's corner) at `t0`, goes at `v` (m/s) until
+// `t1` and stands there; its heading (radians, 0 east, π/2 south), its gait's phase at `t0` (strides), the metres of a stride, its
+// animal, its length, how much it shows and its pose (`Pose`).
+struct Key { p0: vec2f, v: vec2f, t0: f32, t1: f32, heading: f32, phase0: f32, stride: f32, len: f32, alpha: f32, ent: i32, pose: i32 }
+// The code of a key's animal and pose (web/src/walk-keys.ts): `animal * 16 + pose`.
+const ANIMAL_CODE = 16;
+fn key_at(row: u32) -> Key {
+  let x = i32(row % u32(KEYS_ACROSS)) * KEY_TEXELS;
+  let y = i32(row / u32(KEYS_ACROSS));
+  let a = textureLoad(keys, vec2i(x, y), 0);
+  let b = textureLoad(keys, vec2i(x + 1, y), 0);
+  let c = textureLoad(keys, vec2i(x + 2, y), 0);
+  let code = i32(c.w + 0.5);
+  return Key(a.xy, a.zw, b.x, b.y, b.z, b.w, c.x, c.y, c.z, code / ANIMAL_CODE, code % ANIMAL_CODE);
+}
+
+// Where a key puts its body now (herds.time.y, s from the keys' epoch): its foot, m down the draw, its heading (unit vector east,
+// south) and the strides it has taken.
+struct Stand { foot: vec2f, heading: vec2f, steps: f32 }
+fn key_stand(k: Key) -> Stand {
+  let s = clamp(herds.time.y, k.t0, k.t1) - k.t0;
+  let at = k.p0 + k.v * s;
+  return Stand(at - vec2f(herds.whole.xy) * (herds.map.x / herds.map.y) - herds.corner.xy, vec2f(cos(k.heading), sin(k.heading)), k.phase0 + length(k.v) * s / max(k.stride, 1e-6));
+}
 
 // What the vertex stage found of an animal, the same over its quad: where its foot is (m down the draw: x, y; its length, z),
 // the animal's cell (the animal, the cell, 1 where mirrored), and the light on it (the ground's, then how much of it shows).
@@ -60,184 +75,21 @@ fn walking_quad(i: u32, foot: vec2f, len: f32, cell: vec3f, ground: Tiled, shown
 // The ground under the place `foot` (m down the draw).
 fn ground_under(foot: vec2f) -> Tiled { return tile_at(world_of(foot)); }
 
-// The animal of cell `cell` at `foot` drawn `len` long, `shown` of it.
-fn animal_quad(i: u32, foot: vec2f, m: Member, cell: Cell, shown: f32) -> Walking {
-  return walking_quad(i, foot, m.len, vec3f(f32(m.ent), f32(cell.k), select(0.0, 1.0, cell.mirror)), ground_under(foot), shown);
+// The animal `ent` at `foot` drawn `len` long, in cell `cell`, `shown` of it.
+fn animal_quad(i: u32, foot: vec2f, ent: i32, len: f32, cell: Cell, shown: f32) -> Walking {
+  return walking_quad(i, foot, len, vec3f(f32(ent), f32(cell.k), select(0.0, 1.0, cell.mirror)), ground_under(foot), shown);
 }
 
-// The herd listed that instance `n` of the members falls in: the last whose first instance is not past it.
-fn herd_listed(n: u32) -> u32 {
-  var lo = 0u;
-  var hi = roams.head.x;
-  while (hi - lo > 1u) {
-    let mid = (lo + hi) / 2u;
-    if (roams.starts[mid / 4u][mid % 4u] <= n) { lo = mid; } else { hi = mid; }
-  }
-  return lo;
-}
-
-// Member instance `n` of the herds listed, where its herd's way and its own walk put it, in the pose its gait gives it.
+// The body of row `n` of the key texture, where its key puts it, in the pose its key gives it.
 fn member_vs(i: u32, n: u32) -> Walking {
-  let k = herd_listed(n);
-  let word = roams.refs[k / 4u][k % 4u];
-  let square = i32(word & 31u);
-  let place = HerdPlace(herds.window.xy + vec2i(square % WINDOW, square / WINDOW), i32((word >> 5u) & 7u), i32(word >> 8u));
-  let h = herd_of(place);
-  let j = i32(n - roams.starts[k / 4u][k % 4u]);
-  let single = on_its_own(h.adult, herds.corner.w);
-  if (j >= h.count || single <= 0.0 || herds.time.w < 0.5) { return walking_none(); }
-  let rank = h.first + j;
-  let walk = walk_of(h.s, rank, vec2i(h.sm, rank));
-  // (A member on its way over an edge, and a hunter in the scene of a kill, are drawn by their own instances.)
-  if (walking_now(walk, herds.time.x)) { return walking_none(); }
-  let hunt = hunter_kill(h.s, rank);
-  if (hunt >= 0 && hunt < i32(kills.head.y)) { return walking_none(); }
-  var alive = member_alive(h.s.counts.x, h.s.counts.y, rank, herds.time.x, vec2i(h.sm, rank), walk);
-  let killed = prey_killed(h.s, rank);
-  if (killed) { alive = select(0.0, 1.0, herds.time.x <= kill_times(vec2i(h.sm, rank)).run); }
-  if (alive <= 0.0) { return walking_none(); }
-  let m = member_of(h, j, alive, select(AGE_OWN, AGE_YOUNG, killed && prey_young(h.s, rank)));
-  if (m.ent < 0) { return walking_none(); }
-  let st = member_stands(place, h, m, j);
-  if (!st.ok) { return walking_none(); }
-  return animal_quad(i, st.foot, m, member_cell(m, st.gait, world_of(st.foot)), alive * single);
+  let k = key_at(n);
+  let single = on_its_own(k.len, herds.corner.w);
+  if (k.alpha <= 0.0 || single <= 0.0 || k.ent < 0 || k.ent >= ANIMALS_N || herds.time.w < 0.5) { return walking_none(); }
+  let st = key_stand(k);
+  return animal_quad(i, st.foot, k.ent, k.len, key_cell(k.ent, k.pose, st.steps, st.heading), k.alpha * single);
 }
 
-@vertex fn vs(@builtin(vertex_index) i: u32, @builtin(instance_index) n: u32) -> Walking {
-  if (n < roams.head.y) { return member_vs(i, n); }
-  let w = n - roams.head.y;
-  if (w >= kills.head.x) { return kill_scene(i, w - kills.head.x); }
-  let word = walkers.words[w / 4u][w % 4u];
-  let square = i32(word & ((1u << u32(WALKER_SQUARE_BITS)) - 1u));
-  let slot = i32((word >> u32(WALKER_SQUARE_BITS)) & ((1u << u32(WALKER_SLOT_BITS)) - 1u));
-  let went = ((word >> u32(WALKER_SQUARE_BITS + WALKER_SLOT_BITS)) & 1u) == 1u;
-  let k = i32(word >> u32(WALKER_SQUARE_BITS + WALKER_SLOT_BITS + 1));
-  let sq = herds.window.xy + vec2i(square % WINDOW, square / WINDOW);
-  let s = slot_of(sq, slot);
-  let rank = i32(floor(select(s.counts.x, s.counts.y, went))) + k;
-  let place = HerdPlace(sq, slot, rank / max(i32(s.sizes.z), 1));
-  let h = herd_of(place);
-  let single = on_its_own(h.adult, herds.corner.w);
-  if (h.count < 1 || single <= 0.0 || herds.time.w < 0.5) { return walking_none(); }
-  let walk = walk_of(h.s, rank, vec2i(h.sm, rank));
-  if (!walking_now(walk, herds.time.x)) { return walking_none(); }
-  let m = member_of(h, rank - h.first, 1.0, AGE_OWN);
-  if (m.ent < 0) { return walking_none(); }
-  let st = member_stands(place, h, m, rank - h.first);
-  if (!st.ok) { return walking_none(); }
-  // Where it stands, as its herd's way and its own walk put it, or the nearest point of the edge it walks by; and on its way
-  // between the two, how far along it is (eased at the ends of its walk).
-  let edge = edge_point(walk.edge, st.foot + herds.corner.xy, herds.whole.xy) - herds.corner.xy;
-  let along = walk_along((herds.time.x - walk.start) / (walk.end - walk.start));
-  let foot = mix(select(edge, st.foot, went), select(st.foot, edge, went), along.x);
-  // The way it heads and its steps: while it speeds up and slows down at the ends it goes as its herd's way goes.
-  var gait = st.gait;
-  if (along.y >= WALKS_FROM) {
-    gait.heading = normalize(select(st.foot - edge, edge - st.foot, went) + vec2f(1e-6));
-    gait.steps = unit(m.seed, 18) + along.x * length(st.foot - edge) / (STRIDE * m.len);
-    gait.pace = along.y;
-  }
-  return animal_quad(i, foot, m, member_cell(m, gait, world_of(foot)), single);
-}
-
-// A member of a herd as a scene finds it: the member, how it goes, where its place in the herd is (`base`) and where it stands
-// now with its walk about it (`live`), both m down the draw, and how much of it shows; `ok` where it stands at all (its herd
-// has a dry home and its animal is baked).
-struct Placed { ok: bool, m: Member, gait: Gait, base: vec2f, live: vec2f, single: f32 }
-fn placed_of(sq: vec2i, slot: i32, rank: i32, young: bool) -> Placed {
-  var p: Placed;
-  p.ok = false;
-  let place = HerdPlace(sq, slot, rank / max(i32(slot_of(sq, slot).sizes.z), 1));
-  let h = herd_of(place);
-  p.single = on_its_own(h.adult, herds.corner.w);
-  if (h.count < 1 || p.single <= 0.0 || herds.time.w < 0.5) { return p; }
-  p.m = member_of(h, rank - h.first, 1.0, select(AGE_OWN, AGE_YOUNG, young));
-  if (p.m.ent < 0) { return p; }
-  let st = member_stands(place, h, p.m, rank - h.first);
-  p.gait = st.gait;
-  p.base = st.base;
-  p.live = st.foot;
-  p.ok = st.ok;
-  return p;
-}
-
-// The cell of a member of a scene on its way at `pace` (its walk's frames from `WALKS_FROM` on, heading `heading`; one with
-// no walk baked stands, turned the way it goes), else `rest`.
-fn scene_cell(m: Member, pace: f32, steps: f32, heading: vec2f, rest: Cell) -> Cell {
-  if (pace < WALKS_FROM) { return rest; }
-  return cell_of(m.ent, select(0, walk_pose(m.ent, steps), m.walker), heading);
-}
-
-// A scene's animal at `foot` (m down the draw), in cell `cell`.
-fn scene_quad(i: u32, foot: vec2f, p: Placed, cell: Cell) -> Walking { return animal_quad(i, foot, p.m, cell, p.single); }
-
-// The scene of the kill whose two animals are instances `2 k` (its prey) and `2 k + 1` (its hunter). Both stand as the per-pixel draw
-// has them until the scene's moments (`kill_times`); then, along the way the prey runs (a direction of its own draw):
-//  - the hunter walks in from `KILL_START_LENGTHS` of its lengths behind the prey (on the side the prey runs from) to `KILL_CLOSE` of its lengths behind it;
-//  - the prey runs `KILL_RUN_LENGTHS` of its lengths away, the hunter at its heels, and is taken (it is drawn no more);
-//  - the hunter stands where the prey fell, eating (the pose its animal puts its head down in, else standing), until the gap ends.
-// The prey stands as the per-pixel draw has it until it runs; the hunter stands `KILL_START_LENGTHS` behind it from the start of the
-// gap. What begins and ends each way is eased as a walker's is (`walk_along`). At the next frame the normal fade takes the hunter to its place.
-const KILL_RUN_LENGTHS = 5.0;
-// How far behind the prey the hunter starts its walk in, in its own lengths.
-const KILL_START_LENGTHS = 6.0;
-const KILL_CLOSE = 3.0;
-const KILL_CONTACT = 0.6;
-fn kill_scene(i: u32, n: u32) -> Walking {
-  let k = i32(n / 2u);
-  if (k >= i32(kills.head.y)) { return walking_none(); }
-  let rec = kills.items[k];
-  let square = i32(rec.x & 31u);
-  let sq = herds.window.xy + vec2i(square % WINDOW, square / WINDOW);
-  let prey = placed_of(sq, i32((rec.x >> 5u) & 7u), i32(rec.y), rec.w == 1u);
-  let hunter = placed_of(sq, i32((rec.x >> 8u) & 7u), i32(rec.z), false);
-  if (!prey.ok || !hunter.ok) { return walking_none(); }
-  let t = kill_times(prey.m.seed);
-  let u = herds.time.x;
-  let angle = WANDER_TAU * unit(prey.m.seed, 56);
-  let away = vec2f(cos(angle), sin(angle));
-  let flight = prey.base + away * KILL_RUN_LENGTHS * prey.m.len;
-  let lh = hunter.m.len;
-  if (n % 2u == 0u) {
-    // The prey runs, from where it stands.
-    if (u <= t.run || u >= t.taken) { return walking_none(); }
-    let along = walk_along((u - t.run) / (t.taken - t.run));
-    let steps = unit(prey.m.seed, 18) + along.x * length(flight - prey.live) / (STRIDE * prey.m.len);
-    let cell = scene_cell(prey.m, along.y, steps, away, member_cell(prey.m, prey.gait, world_of(prey.live)));
-    return scene_quad(i, mix(prey.live, flight, along.x), prey, cell);
-  }
-  let rest = member_cell(hunter.m, hunter.gait, world_of(hunter.live));
-  var foot: vec2f;
-  var pace = 1.0;
-  var steps = unit(hunter.m.seed, 18);
-  var heading = away;
-  var cell = rest;
-  let begin = prey.live - away * KILL_START_LENGTHS * lh;
-  if (u <= t.start) {
-    // It stands where it will start its walk in.
-    foot = begin;
-  } else if (u < t.run) {
-    // It walks in from `KILL_START_LENGTHS` of its lengths behind the prey (the way from its herd's place is not drawn), to the prey's heels.
-    let close = prey.live - away * KILL_CLOSE * lh;
-    let along = walk_along((u - t.start) / (t.run - t.start));
-    foot = mix(begin, close, along.x);
-    heading = normalize(close - begin + vec2f(1e-6));
-    steps += along.x * length(close - begin) / (STRIDE * lh);
-    pace = along.y;
-    cell = scene_cell(hunter.m, pace, steps, heading, rest);
-  } else if (u < t.taken) {
-    // It runs the prey down: at its heels, closer as it tires.
-    let along = walk_along((u - t.run) / (t.taken - t.run));
-    foot = mix(prey.live, flight, along.x) - away * mix(KILL_CLOSE, KILL_CONTACT, along.x) * lh;
-    steps += along.x * KILL_RUN_LENGTHS * prey.m.len / (STRIDE * lh);
-    cell = scene_cell(hunter.m, max(along.y, 0.6), steps, heading, rest);
-  } else {
-    // It stays where the prey fell, eating.
-    foot = flight - away * KILL_CONTACT * lh;
-    cell = cell_of(hunter.m.ent, max(animal_down(hunter.m.ent), 0), away);
-  }
-  return scene_quad(i, foot, hunter, cell);
-}
+@vertex fn vs(@builtin(vertex_index) i: u32, @builtin(instance_index) n: u32) -> Walking { return member_vs(i, n); }
 
 @fragment fn fs(v: Walking) -> @location(0) vec4f {
   let p = (v.px - draw.rect.xy) * herds.corner.z;

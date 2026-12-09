@@ -20,7 +20,6 @@
 // live layer, every layer of it read against the same depth (`LiveFrame.depth`).
 import { Draw, Gpu, Pass, Texture, Uniforms } from './gpu';
 import type { GpuLayer } from './map';
-import { COVER_ALPHA } from './vegetation';
 
 /** The slow picture the live layer is drawn over: where it lies on the target (px: x, y, width, height), and the trees' depth
  * its cover wrote (none where it drew no cover). */
@@ -43,6 +42,8 @@ export interface LiveLayer {
   draw(p: Pass): void;
   /** The period, ms, at which it moves in real time while it is in view (none: it holds still). */
   moving(): number | null;
+  /** Whether it waits for ground not read yet: what it draws is not whole (a picture is not taken then). */
+  unread?(): boolean;
   /** What it does at each beat of the page's timer while it moves, drawn or not (a flood's course asks for its next frames). */
   beat?(): void;
   /** Whether it moves even where the map is drawn at fewer pixels than the screen's (an event the player set going, which
@@ -69,6 +70,9 @@ export class LivePass {
 
   /** Whether a layer that moves does so wherever the map is drawn (`LiveLayer.always`). */
   always(): boolean { return this.layers.some(l => l.moving() !== null && l.always?.()); }
+
+  /** Whether a layer waits for ground not read yet (`LiveLayer.unread`). */
+  unread(): boolean { return this.layers.some(l => l.unread?.()); }
 
   /** The layers that move in view do what they do at a beat of the page's timer (`LiveLayer.beat`). */
   beat(): void { for (const l of this.layers) if (l.moving() !== null) l.beat?.(); }
@@ -108,7 +112,7 @@ export class LivePass {
    * has no depth. */
   depthBinds(gpu: Gpu, under: Under): Draw['binds'] {
     if (!this.blank) { this.blank = gpu.texture('trees', 1, 1, 'rgba8unorm'); gpu.write(this.blank, new Uint8Array(4)); }
-    return { [TREES_UNIFORM]: new Uniforms(2).vec4(...under.rect).vec4(COVER_ALPHA).buffer, [TREES_TEXTURE]: under.trees ?? this.blank };
+    return { [TREES_UNIFORM]: new Uniforms(1).vec4(...under.rect).buffer, [TREES_TEXTURE]: under.trees ?? this.blank };
   }
 
   /** Draw the live layers over what the screen shows now (the slow picture `under`, composed just before), in one pass. */

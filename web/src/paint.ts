@@ -168,6 +168,22 @@ export function canopyAt(data: Float32Array, w: number, h: number, x: number, y:
   return closed > 0 ? [closed, tall / closed, wide / closed] : [0, 0, 0];
 }
 
+/** The undergrowth at point (`x`, `y`), squares, of the field `data` of `w` x `h` squares, blended as `canopyAt`: the share of the
+ * ground the plants under the trees close, the sward and the lattices below the trees' (`closedBy`), each over the others. */
+export function undergrowthAt(data: Float32Array, w: number, h: number, x: number, y: number): number {
+  const n = w * h, layer = (l: number, i: number) => 4 * (l * n + i);
+  const fx = Math.min(Math.max(x - 0.5, 0), w - 1), fy = Math.min(Math.max(y - 0.5, 0), h - 1);
+  const x0 = Math.floor(fx), y0 = Math.floor(fy), ax = fx - x0, ay = fy - y0;
+  let closed = 0;
+  for (const [dx, dy, wt] of [[0, 0, (1 - ax) * (1 - ay)], [1, 0, ax * (1 - ay)], [0, 1, (1 - ax) * ay], [1, 1, ax * ay]]) {
+    const i = Math.min(y0 + dy, h - 1) * w + Math.min(x0 + dx, w - 1);
+    let open = 1 - Math.min(data[layer(FIELD.sward, i) + 3], 1);
+    for (let l = 0; l < STANDS; l++) open *= 1 - closedBy(data, i, layer, l);
+    closed += wt * (1 - open);
+  }
+  return closed;
+}
+
 /** Into the far layer of `field` at square `i` (`FIELD.low`, `layer` its place): the sward, covering the share of the
  * ground its leaves close by the cover's light law, the lattices under the trees' over it, each darkening the ground
  * below by its shadows and over it covering the ground its leaves close (`FIELD.leafy`), as cover_field.wgsl lays

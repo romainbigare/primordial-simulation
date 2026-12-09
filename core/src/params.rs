@@ -227,16 +227,23 @@ pub struct Physics {
     /// Insulation of the still air at a taker's surface, and of its coat at a `COAT` gene of 1, m² K/W
     pub r_air: f64,
     pub r_coat: f64,
-    /// The least key liquid a taker of 1 kg living passes through in a day besides its cooling, kg, and the power of its
-    /// living mass that grows as
+    /// The whole key liquid a taker of 1 kg living turns over in a day, vapour included, kg, and the power of its living
+    /// mass that grows as
     pub drink_least: f64,
     pub drink_exp: f64,
-    /// A taker's walking speed over that of a pendulum of its length, squared (its Froude number)
+    /// A taker's walking speed squared over g × its hip height (its Froude number)
     pub walk_froude: f64,
-    /// A taker's fleeing speed squared over g × length (its Froude number at a gallop)
+    /// A taker's fleeing speed squared over g × its hip height (its Froude number at a gallop)
     pub run_froude: f64,
     /// A taker's standing height over its length (m / `rho_body`)^(1/3): a flood deeper than it floats it
     pub stand_lengths: f64,
+    /// The distance a herbivore of 1 kg living walks in a day, m, and the power of its living mass that grows as
+    pub c_day_range: f64,
+    pub day_range_exp: f64,
+    /// A taker's top sprint at 1 kg living, m/s; the power of its living mass it grows as there, and that power's fall a decade of mass
+    pub c_sprint: f64,
+    pub sprint_exp: f64,
+    pub sprint_bend: f64,
     /// Work a taker of `move_ref` kg spends walking a m per kg of its living mass, J/(kg m), the reference mass, kg, and
     /// the power of its mass over the reference that the work per kg and m goes as
     pub c_move: f64,
@@ -267,6 +274,8 @@ pub struct Physics {
     /// The ground a taker of 1 kg living searches for prey a s, m², and the power of its living mass it grows as
     pub c_hunt: f64,
     pub hunt_exp: f64,
+    /// The living mass of the adults of one hunter kind that hold ranges in a cell, kg per kg of the prey in it they can take
+    pub prey_share: f64,
     /// The time a taker of 1 kg takes to chase, subdue and eat a prey member of 1 kg, s, and the powers of the taker's and the prey's living mass it grows as
     pub c_kill: f64,
     pub kill_exp_taker: f64,
@@ -459,6 +468,11 @@ impl Default for Physics {
             walk_froude: 0.25,
             run_froude: 2.5,
             stand_lengths: 2.0,
+            c_day_range: 456.0,
+            day_range_exp: 0.25,
+            c_sprint: 8.356,
+            sprint_exp: 0.25892,
+            sprint_bend: 0.06237,
             c_move: 3.0,
             move_ref: 30.0,
             move_exp: -0.32,
@@ -476,6 +490,7 @@ impl Default for Physics {
             c_strength: 1.12e4,
             c_hunt: 1.7,
             hunt_exp: 0.68,
+            prey_share: 9e-3,
             c_kill: 3e4,
             kill_exp_taker: -0.75,
             kill_exp_prey: 0.5,
@@ -573,6 +588,7 @@ impl Config {
         require(p.uproot >= 0.0 && p.uproot.is_finite(), || format!("uproot ({}) must not be below 0", p.uproot))?;
         require(p.c_ecto > 0.0 && p.c_ecto <= 1.0, || format!("c_ecto ({}) must be above 0 and at most 1", p.c_ecto))?;
         require(p.c_field >= 0.0 && p.c_field.is_finite() && p.field_exp.is_finite(), || format!("c_field ({}) must not be below 0, c_field and field_exp ({}) finite", p.c_field, p.field_exp))?;
+        require(p.prey_share > 0.0 && p.prey_share.is_finite(), || format!("prey_share ({}) must be above 0", p.prey_share))?;
         require(p.c_kill >= 0.0 && p.c_kill.is_finite() && p.kill_exp_taker.is_finite() && p.kill_exp_prey.is_finite(), || format!("c_kill ({}) must not be below 0, c_kill and its powers ({}, {}) finite", p.c_kill, p.kill_exp_taker, p.kill_exp_prey))?;
         // A flood finds a member's length from the height it stands (`edit::caught`): it divides by `stand_lengths`.
         require(p.run_froude >= 0.0 && p.stand_lengths > 0.0 && p.stand_lengths.is_finite(), || format!("run_froude ({}) must not be below 0, stand_lengths ({}) must be above 0", p.run_froude, p.stand_lengths))?;

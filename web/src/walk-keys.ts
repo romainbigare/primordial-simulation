@@ -1,0 +1,93 @@
+// The motion keys of the bodies in view, laid in a float texture the GPU plays (web/shaders/members.wgsl): `KEY_TEXELS` texels a
+// key (walk-types.ts), `KEYS_ACROSS` keys to a row of the texture. `packKey` is the only writer of a key's texels; a key's rows
+// are sent to the card only when its numbers change.
+import type { Gpu, Texture } from './gpu';
+import { KEY_TEXELS, MotionKey } from './walk-types';
+
+/** The keys of one row of the texture, its rows, and the most keys it holds (members.wgsl `KEYS_ACROSS`). */
+export const KEYS_ACROSS = 64, KEYS_HIGH = 512, KEYS_HELD_MOST = KEYS_ACROSS * KEYS_HIGH;
+const WIDTH = KEYS_ACROSS * KEY_TEXELS, KEY_FLOATS = 4 * KEY_TEXELS;
+/** The real times of keys are told to the GPU from an epoch, s, that moves on by this much: a 32-bit float then holds a time to
+ * a tenth of a millisecond. */
+const EPOCH_S = 1024;
+/** The code of a key's animal and pose: `animal * ANIMAL_CODE + pose` (members.wgsl `key_at`). */
+const ANIMAL_CODE = 16;
+
+/** The epoch the times of keys at real time `t` are told from, s. */
+export const epochOf = (t: number): number => Math.floor(t / EPOCH_S) * EPOCH_S;
+
+/** Write key `k` into `out` at float `at`, its times from `epoch`. The only writer of a key's numbers. */
+export function packKey(out: Float32Array, at: number, k: MotionKey, epoch: number): void {
+  out[at] = k.p0[0]; out[at + 1] = k.p0[1]; out[at + 2] = k.v[0]; out[at + 3] = k.v[1];
+  out[at + 4] = k.t0 - epoch; out[at + 5] = k.t1 - epoch; out[at + 6] = k.heading; out[at + 7] = k.phase0;
+  out[at + 8] = k.stride; out[at + 9] = k.lengthM; out[at + 10] = k.alpha; out[at + 11] = k.animal * ANIMAL_CODE + k.pose;
+}
+
+/** What a body's keys are asked of: a group (walk-group.ts). */
+export interface Keyed { keyOf(rank: number, t: number): MotionKey; changing(t: number): boolean }
+/** A body: what asks its key, and its rank. */
+export interface BodyRef { group: Keyed; rank: number }
+
+/** The key texture and the keys it holds: a row a body, its key told again when its stretch is over or its looks change. */
+export class KeyBook {
+  readonly texture: Texture;
+  private data = new Float32Array(WIDTH * KEYS_HIGH * 4);
+  private scratch = new Float32Array(KEY_FLOATS);
+  private rows: { ref: BodyRef; key: MotionKey | null }[] = [];
+  private dirty: number[] = [];
+  private epoch = NaN;
+  private layout = '';
+  /** The fastest speed of the bodies shown at the last update, m/s. */
+  fastestMs = 0;
+
+  constructor(private gpu: Gpu) {
+    this.texture = gpu.texture('keys', WIDTH, KEYS_HIGH, 'rgba32float');
+    gpu.write(this.texture, this.data);
+  }
+
+  /** The epoch the times in the texture are from, s. */
+  get epochS(): number { return this.epoch; }
+
+  /** Set the bodies of the rows (`bodies`, named by `layout`: a new name is a new layout, every key told again) and tell each
+   * key the time `t`; the changed rows are sent to the card. Answers the rows held. */
+  update(bodies: BodyRef[], layout: string, t: number): number {
+    const epoch = epochOf(t), fresh = layout !== this.layout, moved = epoch !== this.epoch;
+    if (fresh) this.rows = bodies.slice(0, KEYS_HELD_MOST).map(ref => ({ ref, key: null }));
+    this.layout = layout;
+    this.epoch = epoch;
+    this.fastestMs = 0;
+    this.rows.forEach((r, i) => {
+      const stale = !r.key || t > r.key.t1 || t < r.key.t0 || r.ref.group.changing(t);
+      if (stale) r.key = r.ref.group.keyOf(r.ref.rank, t);
+      if (stale || moved || fresh) this.set(i, r.key!);
+      if (r.key!.alpha > 0) this.fastestMs = Math.max(this.fastestMs, Math.hypot(r.key!.v[0], r.key!.v[1]));
+    });
+    this.flush();
+    return this.rows.length;
+  }
+
+  /** Tell row `i` its key; it is sent only if its numbers are not those the card holds. */
+  private set(i: number, key: MotionKey): void {
+    packKey(this.scratch, 0, key, this.epoch);
+    const at = this.at(i);
+    for (let k = 0; k < KEY_FLOATS; k++) {
+      if (this.data[at + k] !== this.scratch[k]) { this.data.set(this.scratch, at); this.dirty.push(i); return; }
+    }
+  }
+
+  /** The float a key's first texel starts at. */
+  private at(i: number): number { return (Math.floor(i / KEYS_ACROSS) * WIDTH + (i % KEYS_ACROSS) * KEY_TEXELS) * 4; }
+
+  /** Send the changed rows to the card, the keys that follow each other in a row of the texture in one box. */
+  private flush(): void {
+    this.dirty.sort((a, b) => a - b);
+    for (let n = 0; n < this.dirty.length;) {
+      const first = this.dirty[n], row = Math.floor(first / KEYS_ACROSS);
+      let last = first;
+      while (n + 1 < this.dirty.length && this.dirty[n + 1] - last <= 1 && Math.floor(this.dirty[n + 1] / KEYS_ACROSS) === row) last = this.dirty[++n];
+      n++;
+      this.gpu.writeBox(this.texture, this.data, [(first % KEYS_ACROSS) * KEY_TEXELS, row, (last - first + 1) * KEY_TEXELS, 1]);
+    }
+    this.dirty = [];
+  }
+}

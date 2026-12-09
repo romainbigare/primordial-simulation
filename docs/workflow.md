@@ -108,7 +108,7 @@ To update it after a push to main:
    because the page was not read in this session, read it first.
 
 `index.html?world=<URL of a snapshot>` opens a saved world paused at its date. The page's own new world is
-`ew run --seed 1 --size 32 --band 20,65 --roster --fauna-year 52 --years 43 --snapshots-at 42.75 --out DIR`.
+`ew run --seed 1 --size 32 --band 20,65 --roster --fauna-year 10 --years 43 --snapshots-at 42.75 --out DIR`.
 
 ## 8. Leading helpers
 

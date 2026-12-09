@@ -61,12 +61,13 @@ function matte(m, tint) {
 }
 
 // Model `g` (`load`) set in the pose `p` ({ clip, t }: an animation's name and the share of its length; none: as it
-// comes, its skeleton at rest; then `bones`: [{ bone, deg }], each bone whose name matches `bone` turned `deg` degrees more, see
+// comes, each bone as the file puts it (not left as an earlier clip set it); then `bones`: [{ bone, deg }], each bone whose name matches `bone` turned `deg` degrees more, see
 // `turned`): its bones moved, so its skinned meshes can be baked where they stand (`meshesOf`). `forward` is the way its nose points.
 function posed(g, p, forward) {
   g.mixer ??= new THREE.AnimationMixer(g.scene);
   g.mixer.stopAllAction();
-  g.scene.traverse(o => { if (o.isSkinnedMesh) o.skeleton.pose(); });
+  if (!g.rest) { g.rest = []; g.scene.traverse(o => { if (o.isBone) g.rest.push({ bone: o, p: o.position.clone(), q: o.quaternion.clone(), s: o.scale.clone() }); }); }
+  for (const r of g.rest) { r.bone.position.copy(r.p); r.bone.quaternion.copy(r.q); r.bone.scale.copy(r.s); }
   if (p?.clip) {
     const clip = g.animations.find(c => c.name === p.clip);
     if (!clip) throw new Error(`no animation ${p.clip} among ${g.animations.map(c => c.name).join(', ')}`);
@@ -128,6 +129,8 @@ async function meshesOf(s) {
   });
   if (s.pose?.inplace && s.middle) inPlace(out, s.middle);
   if (s.pose?.bend) bent(out, s.pose.bend, s.forward);
+  if (s.pose?.stride) strided(out, s.pose.stride, s.forward);
+  if (s.pose?.fold) folded(out, s.pose.fold, s.forward);
   if (s.animal && s.pose?.dead) lie(out, s.forward || '+z');
   return s.clump ? clumped(out, s.clump) : out;
 }
@@ -168,6 +171,75 @@ function bent(meshes, bend, forward) {
       pos.setXYZ(i, r.x, r.y, r.z);
     }
     pos.needsUpdate = true;
+    m.geometry.computeVertexNormals();
+  }
+}
+
+// The frame of a model's meshes `meshes`: its nose's and across directions, its box, the box's length along its nose (`back` the least
+// coordinate along the nose), its height and the middle of its breadth (`side`); for the poses made from a model with no skeleton.
+function frameOf(meshes, forward) {
+  const nose = new THREE.Vector3(...{ '+z': [0, 0, 1], '-z': [0, 0, -1], '+x': [1, 0, 0], '-x': [-1, 0, 0] }[forward || '+z']);
+  const across = new THREE.Vector3(0, 1, 0).cross(nose), box = new THREE.Box3();
+  meshes.forEach(m => { m.geometry.computeBoundingBox(); box.union(m.geometry.boundingBox); });
+  const back = Math.min(box.min.dot(nose), box.max.dot(nose)), length = Math.abs(box.max.clone().sub(box.min).dot(nose));
+  const side = (box.min.dot(across) + box.max.dot(across)) / 2;
+  return { nose, across, box, back, length, height: box.max.y - box.min.y, side };
+}
+
+// Meshes `meshes` of an animal whose model has no skeleton, its legs swung as in a walk (a model's own animation is better where it
+// has one): `st.top` (the share of its height the legs reach up to, 0.5), `st.deg` (the swing of a leg about its hip, degrees), `st.lift`
+// (a foot's lift in the swing, a share of the height), `st.phase` (the share of the cycle, 0..1), `st.legs` (4 or 2), `st.gait` ('walk':
+// the legs in a lateral sequence; 'bound': the fore legs together, the hind legs together after them; two legs: one after the other).
+// A leg is the part of the body under `st.top` of its height on one side of the middle of its length and of its breadth, at least `st.centre`
+// of its length off the middle (a tail is no leg); each swings about a hip over the middle of its foot, and the part just under `st.top` blends into the body.
+function strided(meshes, st, forward) {
+  const f = frameOf(meshes, forward), top = st.top ?? 0.5, ease = st.ease ?? 0.12, legs = st.legs ?? 4, centre = st.centre ?? 0.04, v = new THREE.Vector3(), r = new THREE.Vector3();
+  const key = (ahead, side) => (legs === 2 ? 0 : ahead > 0.5 ? 2 : 0) + (side > 0 ? 1 : 0);
+  const at = () => ({ ahead: (v.dot(f.nose) - f.back) / f.length, up: (v.y - f.box.min.y) / f.height, side: v.dot(f.across) - f.side });
+  const feet = Array.from({ length: 4 }, () => ({ a: 0, s: 0, n: 0 }));
+  for (const m of meshes) {
+    const pos = m.geometry.attributes.position;
+    for (let i = 0; i < pos.count; i++) {
+      v.fromBufferAttribute(pos, i);
+      const c = at();
+      if (c.up > 0.12) continue;
+      const q = feet[key(c.ahead, c.side)];
+      q.a += c.ahead; q.s += c.side; q.n++;
+    }
+  }
+  const offset = k => legs === 2 ? k * 0.5 : st.gait === 'bound' ? (k >= 2 ? 0.4 : 0) : [0, 0.5, 0.25, 0.75][k];
+  for (const m of meshes) {
+    const pos = m.geometry.attributes.position;
+    for (let i = 0; i < pos.count; i++) {
+      v.fromBufferAttribute(pos, i);
+      const c = at(), w = (1 - THREE.MathUtils.smoothstep(c.up, top - ease, top)) * THREE.MathUtils.smoothstep(Math.abs(c.side) / f.length, centre / 2, centre);
+      if (w <= 0) continue;
+      const k = key(c.ahead, c.side), q = feet[k];
+      if (!q.n) continue;
+      const turn = Math.PI * 2 * ((st.phase ?? 0) + offset(k));
+      const hip = new THREE.Vector3().addScaledVector(f.nose, f.back + (q.a / q.n) * f.length).addScaledVector(f.across, f.side + q.s / q.n);
+      hip.y = f.box.min.y + top * f.height;
+      r.copy(v).sub(hip).applyAxisAngle(f.across, (st.deg ?? 20) * Math.PI / 180 * Math.sin(turn) * w).add(hip);
+      r.y += (st.lift ?? 0.03) * f.height * Math.max(0, Math.cos(turn)) * w * (1 - c.up / top);
+      pos.setXYZ(i, r.x, r.y, r.z);
+    }
+    pos.needsUpdate = true;
+    m.geometry.computeVertexNormals();
+  }
+}
+
+// Meshes `meshes` of an animal lying at rest, its legs folded under it: the part under `fold.top` of its height (0.5) is shortened to
+// `fold.keep` of itself (0.3), and the body above it is lowered to meet it, so the animal lies on its belly. (Set on the ground by `render`.)
+function folded(meshes, fold, forward) {
+  const f = frameOf(meshes, forward), top = fold.top ?? 0.5, keep = fold.keep ?? 0.3, edge = f.box.min.y + top * f.height, v = new THREE.Vector3();
+  for (const m of meshes) {
+    const pos = m.geometry.attributes.position;
+    for (let i = 0; i < pos.count; i++) {
+      v.fromBufferAttribute(pos, i);
+      pos.setY(i, v.y <= edge ? f.box.min.y + (v.y - f.box.min.y) * keep : v.y - (1 - keep) * top * f.height);
+    }
+    pos.needsUpdate = true;
+    m.geometry.computeBoundingBox();
     m.geometry.computeVertexNormals();
   }
 }
@@ -417,7 +489,7 @@ window.strip = (list, side, per) => window.layers(Array.from({ length: Math.ceil
 // its thickness lying dead (`dead`), its length nose to rump standing (`length`), all in the model's units, and the share of a frame's height the middle
 // of its feet stands over its bottom (`foot`: the sprites' foot).
 window.animalFrame = async (s, poses) => {
-  let middle = null, radius = 0, height = 0, tall = 0, length = 0, dead = 0;
+  let middle = null, radius = 0, height = 0, tall = 0, length = 0, dead = 0, lying = 0;
   const v = new THREE.Vector3();
   for (const [i, pose] of poses.entries()) {
     const meshes = await meshesOf({ ...s, pose, middle }), box = new THREE.Box3();
@@ -428,6 +500,7 @@ window.animalFrame = async (s, poses) => {
     }
     tall = Math.max(tall, box.max.y - box.min.y);
     if (pose?.dead) dead = box.max.y - box.min.y;
+    else if (pose?.lying) lying = box.max.y - box.min.y;
     else height = Math.max(height, box.max.y - box.min.y);
     for (const m of meshes) {
       const p = m.geometry.attributes.position;
@@ -436,7 +509,7 @@ window.animalFrame = async (s, poses) => {
   }
   const down = THREE.MathUtils.degToRad(DOWN), bottom = -radius * Math.sin(down), top = tall * Math.cos(down) - bottom;
   const side = 1.03 * Math.max(2 * radius, top - bottom);
-  return { middle, radius, height, length, dead, side, foot: 1 - 0.015 + bottom / side };
+  return { middle, radius, height, length, dead, lie: lying, side, foot: 1 - 0.015 + bottom / side };
 };
 // The cell of animal `s` (with `middle`, `frame`: `animalFrame`; `pose`, `turn`) `size` texels wide, kept; its index.
 window.animalCell = async (s, size) => {

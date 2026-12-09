@@ -1,6 +1,6 @@
 //! What a member of a slot of takers is in a month (laws.md 3b): its size, its body's temperature and pace, its upkeep
 //! at rest, the heat its coat loses, how fast it walks, searches and chews, the band of heights it reaches, its gut's
-//! capacity, and the least liquid it passes through.
+//! capacity, and the liquid it turns over a day.
 
 use super::{Fauna, BODY, COAT, ENZYME, FS, KEEP, NF, REACH, REPAIR, STRENGTH};
 use crate::contract;
@@ -39,7 +39,7 @@ pub(super) struct Body {
     /// Its walking speed, m/s; the width of ground it searches a s, m²/s; its chewing power, W; its working time, s a day
     pub(super) speed: f64,
     pub(super) search: f64,
-    /// Its speed over the ground while it searches, m/s: it walks between bites and stands while it clips
+    /// Its speed over the ground while it searches, m/s: its day range over its working time, at its work
     pub(super) walking: f64,
     pub(super) chew: f64,
     pub(super) busy: f64,
@@ -76,14 +76,17 @@ pub(super) struct Body {
 /// - Heat: held above its ground it loses g (T_b − t) through its coat, g = `meeh` m^(2/3) / (`r_air` + COAT ×
 ///   `r_coat`) (Meeh 1879; Scholander et al. 1950), at work in the open; at rest through the shell it gathers of what
 ///   lies on the ground (`shell`), `gathered` kg of it lying `remains` kg a m² of its cell.
-/// - The walk: speed √(`walk_froude` g L) (Alexander and Jayes 1983), at `c_move` × (m / `move_ref`)^`move_exp` J per
+/// - The walk: speed √(`walk_froude` g h), h its hip height (`height`) (Alexander and Jayes 1983), at `c_move` × (m / `move_ref`)^`move_exp` J per
 ///   kg and m (Taylor et al. 1982); it searches a strip as wide as its body, `busy` of the day,
 ///   bite by bite: a bite of area (`bite_breadth` m^`bite_exp`)² (Illius and Gordon 1987; Gordon, Illius and Milne 1996)
-///   takes `bite_time` to clip (Shipley et al. 1994), so the ground it clips is bounded by its bites.
+///   takes `bite_time` to clip (Shipley et al. 1994), so the ground it clips is bounded by its bites. Its speed over
+///   the ground while it searches (`walking`) is its day range (`day_range`) over its working time, at its work: it
+///   walks on between its feeding stations, and the walk's work is part of its field rate (`field`), taken out of it.
 /// - Its chewing power `chew` × m^`upkeep_exp`; its jaw's force `jaw` × m^`jaw_exp` (what frame it can cut,
 ///   `contract::widest`); the band ± `BAND` decades about its `REACH` gene, no higher than `reach_len` lengths; its bite's
 ///   floor `bite_floor` lengths.
-/// - Liquid: `drink_least` × m^`drink_exp` kg a day pass through it besides its cooling (Nagy and Peterson 1988).
+/// - Liquid: `drink_least` × m^`drink_exp` kg a day pass through it, the whole flux of a free-living mammal with its
+///   vapour in it (Nagy and Peterson 1988).
 /// - Prey: it subdues a member of up to max(`STRENGTH`, 0) × m kg (`grip`), and searches for it `c_hunt` × m^`hunt_exp` m² a s,
 ///   at its pace of work (the allometry of a consumer's search rate over ground, Pawar, Dell and Savage 2012), over a
 ///   strip as wide as it sees on both sides while it walks at its speed: it sees prey in the open the distance
@@ -102,12 +105,13 @@ pub(super) fn body(w: &World, p: &Parts, f: &Fauna, (x, mm): (usize, &[f64; NF])
     let tissue = tissue(ph, keep);
     let gut = dec(g[ENZYME]) * m * pace;
     let strength = (g[STRENGTH] as f64).max(0.0);
-    let rest = (m.powf(ph.upkeep_exp) * (ph.c_basal + ph.c_muscle + ph.c_strength * strength) / DAY * tissue + ph.c_capacity * dec(g[ENZYME]) * m * fuel) * k;
+    let rest = (upkeep(ph, m, strength, tissue) + ph.c_capacity * dec(g[ENZYME]) * m * fuel) * k;
     let held = keep > t;
     let work = work(rx, tb);
-    let field = tissue * field_activity(ph, m, (pace, work));
     let speed = walk_speed(w, m) * work;
     let (area, busy) = (ph.meeh * m.powf(2.0 / 3.0), ph.busy * DAY);
+    let walking = day_range(ph, m) / busy * work;
+    let field = (tissue * field_activity(ph, m, (pace, work)) - walking * ph.busy * move_work(ph, m)).max(0.0);
     let coat = area / (ph.r_air + g[COAT] as f64 * ph.r_coat);
     let lying = gathered.min(speed * len * busy * remains);
     let (open, shelled) = if held { (coat * (keep - t), shell(ph, area, coat, lying) * (keep - t)) } else { (0.0, 0.0) };
@@ -132,10 +136,10 @@ pub(super) fn body(w: &World, p: &Parts, f: &Fauna, (x, mm): (usize, &[f64; NF])
         field,
         speed,
         search: bitten,
-        walking: if speed * len > 0.0 { speed * bitten / (speed * len) } else { 0.0 },
+        walking,
         chew: ph.chew * m.powf(ph.upkeep_exp) / DAY * work,
         busy,
-        per_m: ph.c_move * (m / ph.move_ref).powf(ph.move_exp) * m,
+        per_m: move_work(ph, m),
         fed: 0.0,
         widest: contract::widest(w, p, ph.jaw * m.powf(ph.jaw_exp)),
         band,
@@ -198,12 +202,62 @@ fn work(rx: &crate::chem::Reaction, tb: f64) -> f64 {
 /// How fast a member of group `g` of `f` (living mass m, its parts' molar masses `mm`) flees, m/s, on ground at `t` K: its
 /// gallop (`gallop`) at the share of its work its body keeps (`kept_work`).
 pub fn flight(w: &World, p: &Parts, f: &Fauna, (g, mm): (usize, &[f64; NF]), t: f64) -> f64 {
-    gallop(&w.cfg.phys, w.cfg.gravity, length(&w.cfg.phys, f.member_mass(mm, g))) * kept_work(w, p, f, g, t)
+    stride(w, p, f, (g, f.member_mass(mm, g)), t).run
 }
 
-/// The gallop of a member of length `len` m on gravity `g` m/s², m/s: √(`run_froude` g L) (Alexander and Jayes 1983).
+/// How a member of living mass `m` kg of group `g` of `f` moves on ground at `t` K (`stride`).
+#[derive(Clone, Copy, Debug)]
+pub struct Stride {
+    /// Its walk, its gallop and its top sprint at the share of its work its body keeps (`kept_work`), m/s
+    pub walk: f64,
+    pub run: f64,
+    pub sprint: f64,
+    /// The height it stands, m (`height`)
+    pub stand: f64,
+    /// The work of a metre of its walk, J (`move_work`)
+    pub per_m: f64,
+    /// Its upkeep at rest without its gut, W (`upkeep`, at its pace): the power its body keeps going on, which the most it
+    /// can work at is a multiple of
+    pub rest: f64,
+}
+
+/// The movement of a member of living mass `m` kg of group `g` of `f` on ground at `t` K: its walk, its gallop and its
+/// top sprint (`sprint`) at the work its body keeps (`kept_work`), the height it stands and the work of its walk; the one
+/// reader of them for what the page draws and for the flight from flames.
+pub fn stride(w: &World, p: &Parts, f: &Fauna, (g, m): (usize, f64), t: f64) -> Stride {
+    let (ph, len, kept) = (&w.cfg.phys, length(&w.cfg.phys, m), kept_work(w, p, f, g, t));
+    let (genes, tb) = (&f.genes[g % FS], (f.genes[g % FS][KEEP] as f64).max(t));
+    let k = w.chem.reactions[p.burn].relative_rate(tb, ph.t_cat) * ph.repair(genes[REPAIR] as f64);
+    let rest = upkeep(ph, m, (genes[STRENGTH] as f64).max(0.0), tissue(ph, genes[KEEP] as f64)) * k;
+    Stride { walk: walk_speed(w, m) * kept, run: gallop(ph, w.cfg.gravity, len) * kept, sprint: sprint(ph, m) * kept, stand: height(ph, len), per_m: move_work(ph, m), rest }
+}
+
+/// A body of living mass `m` kg, whose strength gene reads `strength` (0 or more) and whose tissue burns `tissue` of a
+/// mammal's, at rest without its gut, W at the pace `t_cat` (Kleiber's law): (`c_basal` + `c_muscle` + `c_strength` ×
+/// `strength`) × m^`upkeep_exp` × `tissue`. It is scaled by its pace and its repair; the one reader of it for `body` and
+/// `stride`.
+fn upkeep(ph: &crate::Physics, m: f64, strength: f64, tissue: f64) -> f64 {
+    m.powf(ph.upkeep_exp) * (ph.c_basal + ph.c_muscle + ph.c_strength * strength) / DAY * tissue
+}
+
+/// The work a member of living mass `m` kg burns walking a metre, J: `c_move` × (m / `move_ref`)^`move_exp` J per kg and m
+/// (Taylor et al. 1982), of its mass.
+pub fn move_work(ph: &crate::Physics, m: f64) -> f64 {
+    ph.c_move * (m / ph.move_ref).powf(ph.move_exp) * m
+}
+
+/// The gallop of a member of length `len` m on gravity `g` m/s², m/s: √(`run_froude` g h), h its hip height (`height`),
+/// the length of its leg's pendulum (Alexander and Jayes 1983).
 pub fn gallop(ph: &crate::Physics, g: f64, len: f64) -> f64 {
-    (ph.run_froude * g * len).sqrt()
+    (ph.run_froude * g * height(ph, len)).sqrt()
+}
+
+/// The top sprint of a member of living mass `m` kg at its full pace of work, m/s: the measured fit of the fastest run of
+/// mammals over their mass, log10 V = log10 `c_sprint` + (`sprint_exp` − `sprint_bend` log10 m) log10 m (Garland 1983),
+/// fastest near 119 kg. No law reads it: a member flees floods and flames at its gallop (`gallop`); the page runs its
+/// chases at it.
+fn sprint(ph: &crate::Physics, m: f64) -> f64 {
+    ph.c_sprint * m.powf(ph.sprint_exp - ph.sprint_bend * m.log10())
 }
 
 /// The share of its work a member of group `g` of `f` keeps on ground at `t` K (`work`, at the larger of the heat its
@@ -233,22 +287,30 @@ pub fn tissue(ph: &crate::Physics, keep: f64) -> f64 {
     ph.c_ecto + (1.0 - ph.c_ecto) * kept
 }
 
+/// The distance a herbivore of living mass `m` kg walks in a day, m: `c_day_range` m^`day_range_exp` (the measured day
+/// range of herbivorous mammals, Garland 1983; Carbone et al. 2005). A member walks it over its working time while it
+/// searches and eats, at the share of its work its body keeps.
+pub fn day_range(ph: &crate::Physics, m: f64) -> f64 {
+    ph.c_day_range * m.powf(ph.day_range_exp)
+}
+
 /// What a free-living body of living mass `m` kg burns beyond its rest and its digesting, W, at the pace `pace` of its
 /// burning over that at `t_cat` and the work `work` of its body over that at `WORK_T` (`body`): the field metabolic rate
 /// of mammals, `c_field` m^`field_exp` a day at `WORK_T` (Nagy, Girard and Brown 1999), at its body's pace, less the heat
 /// of digesting it (`feeding_heat` of what it digests: the rest and the field activity are what its meal pays for, and
 /// the digesting heats it beside them) and less Kleiber's rest at its pace. It is what a free-living body does that a
-/// resting one does not (locomotion, standing, vigilance, quarrels, the heat to keep warm); none below zero. The cost of
+/// resting one does not (locomotion, standing, vigilance, quarrels, the heat to keep warm); none below zero. The walk
+/// of a searching body is booked inside it (`body` takes its mean power out of it). The cost of
 /// its gut and its repair (genes) come on top of it, not out of it.
 pub fn field_activity(ph: &crate::Physics, m: f64, (pace, work): (f64, f64)) -> f64 {
     ((1.0 - ph.feeding_heat) * ph.c_field * m.powf(ph.field_exp) * work - (ph.c_basal + ph.c_muscle) * m.powf(ph.upkeep_exp) * pace).max(0.0) / DAY
 }
 
-/// The walking speed of a taker of `m` kg living at its full pace of work, m/s: √(`walk_froude` g L), L = (m /
-/// `rho_body`)^(1/3) its length (Alexander and Jayes 1983).
+/// The walking speed of a taker of `m` kg living at its full pace of work, m/s: √(`walk_froude` g h), h its hip height
+/// (`height` of its length (m / `rho_body`)^(1/3)), the length of its leg's pendulum (Alexander and Jayes 1983).
 pub fn walk_speed(w: &World, m: f64) -> f64 {
     let ph = &w.cfg.phys;
-    (ph.walk_froude * w.cfg.gravity * length(ph, m)).sqrt()
+    (ph.walk_froude * w.cfg.gravity * height(ph, length(ph, m))).sqrt()
 }
 
 /// The conductance from a body of surface `area` m² and coat conductance `coat` W/K to its ground at rest in a shell of

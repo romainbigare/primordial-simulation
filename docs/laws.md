@@ -1405,13 +1405,18 @@ its own mass):
   (the pace at its body's temperature over that at `WORK_T`, at most 1): 2.4 to 2.9 times Kleiber's rest; in its tissue's
   share, so a body that keeps no heat burns the cold-bodied line (free-living reptiles burn about a quarter of a mammal's
   rate at the same temperature, Nagy 2005, from memory). Its rest is not
-  all of it: its locomotion, standing, vigilance, quarrels and keeping warm add the rest. The model walks its bites and
-  its hops by their own law; this term is the line less the heat of digesting (`feeding_heat` of the rate) less Kleiber's
-  rest at its pace, none below zero. It adds to the body's heat balance with its rest, its digesting and its walk
-  (`Body::made`), so the heat its coat loses is met by it first. A gut's capacity and the repair gene come on top of it,
-  so their cost is paid.
-  Known limit: the line already holds the locomotion of free-living bodies, and the walk is booked again on top of it, so a
-  body burns 3 to 11 % over the line.
+  all of it: its locomotion, standing, vigilance, quarrels and keeping warm add the rest. The model walks its hops and its
+  way to liquid by their own law; this term is the line less the heat of digesting (`feeding_heat` of the rate) less
+  Kleiber's rest at its pace, in its tissue's share, less the mean power of the walk of its searching (`walking` ×
+  `busy` × `move_work`: the line holds that locomotion, so it is booked once), none below zero. It adds to the body's heat
+  balance with its rest, its digesting and its walk (`Body::made`), so the heat its coat loses is met by it first. A
+  gut's capacity and the repair gene come on top of it, so their cost is paid. A body that keeps no heat has a line a
+  fraction of a mammal's: its walk is the same work a metre, so the walk takes the whole of its field term and the rest
+  of its walk is a cost on top of the line.
+- **The walk while it searches** (`body::day_range`, `Body::walking`): a member walks `c_day_range` m^`day_range_exp`
+  m a day (the day range of herbivorous mammals, Garland 1983; Carbone et al. 2005) over its working time `busy`, at
+  the share of its work its body keeps. The ground it clips is the bites' (the take, below); a body eats at feeding
+  stations and steps on, so the walk is longer than the strip its bites clip.
 - **Digesting heats** (`gut::Gut::digestible`, `Body::fed`): once the bite is known, digesting it heats the body by the
   share `feeding_heat` of the energy it digests (the fuel and body matter it took that is open (`Gut::shut`) and the fuel its splitting of walls
   makes; Blaxter 1989; ARC 1980). That heat adds to its rest and walk in its heat balance: it is burnt by the order of
@@ -1424,8 +1429,8 @@ its own mass):
 - **A jaw cuts** (`contract::cut`) a stem of width d where `jaw` m^`jaw_exp` N is the frame's stress for a cut
   (`Substance::shear`) over `stem_solid` π d² / 4. A stand holds (d / D)^`thin_exp` of its frame in stems thinner than d
   (Shinozaki and others 1964; West, Brown and Enquist 1999), D its main stem (`Cover::width`).
-- **The take** (`take::scheme`; Holling's disk law, Holling 1959): it walks at v = √(`walk_froude` g L) (Alexander and
-  Jayes 1983), a bite clips A = (`bite_breadth` m^`bite_exp`)² (Illius and Gordon 1987; Gordon, Illius and Milne 1996)
+- **The take** (`take::scheme`; Holling's disk law, Holling 1959): it walks at v = √(`walk_froude` g h), h = `stand_lengths` L its hip
+  height (Alexander and Jayes 1983), a bite clips A = (`bite_breadth` m^`bite_exp`)² (Illius and Gordon 1987; Gordon, Illius and Milne 1996)
   in `bite_time` (Shipley et al. 1994), so it clips a = 1 / (1 / (v L) + `bite_time` / A) m²/s for `busy` of the day
   (T), and chews with P = `chew` m^`upkeep_exp`. A layer of D kg/m², w reached, b J to break a kg (`Shown::breaking`,
   `life::breaking`), gives I = T a w D / (1 + a Σ w D b / P) kg a day, the sum over the layers of its diet.
@@ -1488,8 +1493,9 @@ its own mass):
   = √(A / 4π) to R³ = r³ + 3V / 4π, passing (1/r − 1/R) / (4π `litter_k`) K/W in series with its coat. It loses no less
   than it makes there.
 - **Thirst** (`fauna::thirst`, `contract::liquid`): it drinks open liquid only (standing, run over the cell, and the soft
-  solid at its fusion heat) and has the liquid of what it eats. Its need: cooling vapour plus `drink_least`
-  m^`drink_exp` kg a day (Nagy and Peterson 1988), which goes back to the cell unbooked. Slots share by what they ask. A
+  solid at its fusion heat) and has the liquid of what it eats. Its need: the larger of `drink_least`
+  m^`drink_exp` kg a day, the whole water flux of a free-living mammal with its evaporation in it (Nagy and Peterson 1988;
+  it goes back to the cell unbooked), and the cooling vapour at its work (`Body::vapour`): the two are not added. Slots share by what they ask. A
   slot still short walks to the nearest cell whose open liquid holds its shortfall and back (`fauna::way`,
   `contract::to_liquid`), as often as `dry_most` allows, paying the walk. Still short, its work is cut (`thirst::work`);
   only where at no work it is short do members die, by the unmet share (`LACK`). Vapour leaves the cell's liquid then
@@ -1529,7 +1535,8 @@ its own mass):
     nothing, gestation and suckling together. An unborn grows by dm/dt = a m^(3/4)(1 − u), u = (m / M)^(1/4), its
     mother paying all its burning, 4 E_m ∫₀^u_c u³ / (1 − u) du / u_c⁴ per kg of newborn (`grow::unborn`), u_c =
     `CHILD`^(1/4); she bears at most u_c / (4 (−ln(1 − u_c))) of her cap (`grow::bearing`), and only half of a kind's adults
-    bear (`grow::MOTHERS`, a sex ratio of 1 : 1; Fisher 1930), so an adult's mean is half of that. At a quarter of her
+    bear (`grow::MOTHERS`, a sex ratio of 1 : 1; Fisher 1930), so an adult's mean is half of that. Of a hunter kind only the adults that hold a home
+    range bear (the ranges of hunters below). At a quarter of her
     mass a litter is of about 3 and takes about a year (60 kg), so a mother bears about 0.6 of her mass a year, and a
     kind from few members on rich ground grows within a factor of three of the line of the most a kind increases,
     M^-0.26 a year (Fenchel 1974; Hennemann 1983; the coefficient from memory; `core/tests/fauna.rs`).
@@ -1579,6 +1586,21 @@ its own mass):
   (`Plan::way`, `burnt`), so unpaid work is `SPENT` deaths. The members then leave after growth: of each group, adults
   and young alike (the newborns of the month stay where they were born), a group under `N_WHOLE` members draws a cell for
   each member; a real count sends its share, in lots of at least `LOT_LEAST` members.
+- **Ranges of hunters** (`fauna::range`, `Sense::occupied`). A member that takes prey (`STRENGTH` over 0: the same
+  members `Threat` and `take::hunts` count; one that takes plants as well is a hunter too, for it takes prey) holds a
+  range of ground whose prey pays for it, and others of its starting kind (`Fauna::root`: a slot that mutated is still
+  its kind) are kept out of it, as territorial carnivores keep their own out (Brown 1969). A range is not a fixed area:
+  it is smaller where prey is dense and larger where it is thin (Jetz et al. 2004). The adults of a kind in a cell
+  hold ranges while their living mass is at most `prey_share` of the living mass of the prey they can take there
+  (members no heavier than a hunter subdues, `STRENGTH` times its mass, of another starting kind: the prey `take`
+  finds; Carbone and Gittleman 2002). The room the adults of a kind fill is Σ m / (`prey_share` P) over its slots (m
+  the living mass of a slot's adults, P the prey it takes); where it is over 1 the share 1 / room of each slot's
+  adults hold ranges and the rest are floaters. Young live in their mother's range and take none. A floater bears no
+  young (the births above scale with the share of adults that hold a range), has no `FAITH` and finds no worth in a
+  cell where its kind's ranges are all held, its own cell among them (a cell has room only where the room filled is
+  under 1), so in the hop it leaves first, to a cell with room; with none it stays. Its walk is paid as any walk, and
+  what leaves goes by `land::send`, so the books stay. Nothing kills a floater but the causes of the month. The room
+  is seen as the month started, in the table of `fauna::sense`.
 - **Lots leave** (`land::disperse`, `land::send`, `fauna::land`): a lot is members of one group of one slot going to a
   cell, with their amounts and heat. Young that mature go in lots (one per member under `N_WHOLE`, else 8) drawn by the
   seeds' kernel (`life::lot`); walkers go by the movement above. Lots for another cell wait in the outbox and land after
@@ -1607,7 +1629,7 @@ over. The core holds no place of a member inside its cell, so its members stand 
   (`fauna::length`); liquid deeper floats it, and it no longer stands. The young are members of their own mass:
   smaller, so caught by shallower liquid, and slower.
 - **It flees** (`fauna::flight`, the speed it flees a flame at, 3c): it starts to run when the liquid first stands on
-  its sample, at its gallop √(`run_froude` g L) (Alexander and Jayes 1983) times the share of its work its body keeps
+  its sample, at its gallop √(`run_froude` g h), h = `stand_lengths` L its hip height (Alexander and Jayes 1983), times the share of its work its body keeps
   at its temperature (`fauna::kept_work`), over the samples toward ground the liquid never stands deeper on than it
   stands. It is caught where the liquid rises over its height on a sample before it has crossed it. The latest it can
   leave each sample and still get away is a search back from the safe ground (a shortest path): from sample x over a
@@ -1713,8 +1735,8 @@ reactions' rates (those of rot): surface fires are limited by heating the next f
   height (Bond and Midgley 2001). Where heat lit the crowns or a crown flame burns them (`burn::Burning::whole`), flame
   and scorch reach every crown: every slot dies above the ground on f, its crowns burnt. Seeds lying survive.
 - **Takers** (`flame/catch.rs`, `fauna::flight`, `fauna::slay`, cause `FLAME`): on the share of the cell's land a patch's
-  flame burns (`Burning::share`) the members die that cannot outrun its front: a member gallops at √(`run_froude` g L)
-  (Alexander and Jayes 1983; L = (m / `rho_body`)^(1/3)) times the share of its work its body keeps at its temperature
+  flame burns (`Burning::share`) the members die that cannot outrun its front: a member gallops at √(`run_froude` g h)
+  (Alexander and Jayes 1983; h = `stand_lengths` L its hip height, L = (m / `rho_body`)^(1/3)) times the share of its work its body keeps at its temperature
   (as its walk, 3b), and dies where that is under the speed of the head of the front through that bed (`flame::head_speed`, the one speed the flames' runs use too, `join::run`: R (1 + φ_w) along the wind's own way, Rothermel 1972, and where the crowns burn with it the faster crown flame, `crown_speed`).
   Where heat lit the whole bed at once (`Burning::heated`) no front runs and every member on that share dies. The
   month's own fires catch them the same way.

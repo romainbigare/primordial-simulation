@@ -78,11 +78,11 @@ fn hits_over(p: vec2f, px: vec2f) -> vec4f {
   var dst = vec4f(0.0);
   var shade = trees.shade;
   for (var k = 0; k < hits_n; k++) { hit_lay(&dst, &shade, hits[k], trees, p); }
-  return hits_paint(dst, trees);
+  return hits_paint(dst);
 }
 
 // The cell of animal `ent` lying (its last pose) heading `angle` (radians clockwise from north).
-fn dead_cell(ent: i32, angle: f32) -> Cell { return cell_of(ent, animal_dead_k(ent) / ANIMAL_HEADINGS, vec2f(sin(angle), -cos(angle))); }
+fn dead_cell(ent: i32, angle: f32) -> Cell { return pose_cell(ent, POSE_DEAD, 0, vec2f(sin(angle), -cos(angle))); }
 
 // The body of animal `ent` as seen at `q` m east and south of its foot, lying `angle`: its colour, cover and shade, the two nearest
 // headings baked blended by how near the angle is to each where `blend` (a body that turns).

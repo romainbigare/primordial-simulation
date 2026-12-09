@@ -19,12 +19,12 @@ function playwright() {
 }
 
 /** The hooks the tool gives the page (`window.__ew`), put at the end of the page's script, inside its scope: the map,
- * the cover, the herds' marks (badges, rings, trails), the dead bodies of the takers (web/src/bodies.ts), the flood's course, god mode (to turn it on, a tool by its name) and the drawing of its waves and storm, the world, its worker and its ground, play and pause, the speed and the layer, opening a saved world by URL, and the numbers the marks' textures are laid out by (textures.ts `prepare`, read.mjs `marks`).
+ * the cover, the trails (trail-book.ts), the kills' scenes (walk-chases.ts), the herds' marks (badges, rings, trails), the time-lapse (`lapse`, `lapseView`: web/src/timelapse.ts, lapse-view.ts), the dead bodies of the takers (web/src/bodies.ts), the flood's course, god mode (to turn it on, a tool by its name) and the drawing of its waves and storm, the world, its worker and its ground, play and pause, the speed (`setSpeed` only tells the core; `speed` is the page's own, which the time-lapse reads: step it to a value of its menu) and the layer, opening a saved world by URL, and the numbers the marks' textures are laid out by (textures.ts `prepare`, read.mjs `marks`).
  * The loading screen lifts at once (the tool waits for the picture itself, `settle`). The shipped page holds none of
  * this. */
 const HOOKS = `
 boot.end(true);
-window.__ew = { map, vegetation, creatures, herdMarks, fire, god, between, bodies, laid, course, setGod, brushWave, brushStorm, godTool: label => godClasses(() => live?.kinds ?? []).flatMap(c => c.categories).flatMap(c => c.tools).find(t => t.label === label),
+window.__ew = { map, vegetation, creatures, trailBook, chases, herdMarks, lapse, lapseView, speed, fire, god, between, bodies, laid, course, setGod, brushWave, brushStorm, godTool: label => godClasses(() => live?.kinds ?? []).flatMap(c => c.categories).flatMap(c => c.tools).find(t => t.label === label),
   get world() { return world; }, get live() { return live; }, get land() { return land; }, get playing() { return playing; },
   setLayer, togglePlay, setSpeed(s) { live && live.rate(s); },
   open: u => fetch(u).then(r => r.arrayBuffer()).then(openSaved),
@@ -87,17 +87,21 @@ export async function launch() {
   return browser;
 }
 /** In `browser`, the page of `site` on the saved world `world` (both paths under `out/look`, served at `base`), its map
- * `px` css pixels a side with the controls that float over it hidden, once it stands on the world; `init` is a script run
- * in the page before its own (clock.mjs). Errors of the page are kept in `page.errors`. */
-export async function open(browser, base, site, world, { px = 400, scale = 1, init = null } = {}) {
+ * `px` css pixels a side with the controls that float over it hidden, once it stands on the world, played `months` months
+ * and paused (`step`; what the takers do in a month, how often they drink and how long they forage, is counted only as
+ * the core steps and is not saved, so a world just opened shows them all at rest); `init` is a script run in the page
+ * before its own (clock.mjs). Errors of the page are kept in `page.errors`. */
+export async function open(browser, base, site, world, { px = 400, scale = 1, init = null, months = 1 } = {}) {
   const page = await browser.newPage({ viewport: { width: px + 340, height: px + 200 }, deviceScaleFactor: scale });
   if (init) await page.addInitScript(init);
   page.errors = [];
   page.on('console', m => { if (m.type() === 'error' && !/GPU stall|adapter/i.test(m.text())) page.errors.push(m.text()); });
-  page.on('pageerror', e => page.errors.push('pageerror: ' + e.message));
+  // (the page's own note that a card has not finished a frame in 30 s: llvmpipe making its programs, not an error of the page)
+  page.on('pageerror', e => { if (!/^gpu: the card .* has not finished a frame of the map/.test(e.message)) page.errors.push('pageerror: ' + e.message); });
   await page.goto(`${base}/${site}/index.html?world=${base}/${world}`);
   await page.evaluate(px => { Object.assign(document.getElementById('map').style, { width: `${px}px`, height: `${px}px` }); document.getElementById('ui').hidden = true; }, px);
   await opened(page);
+  if (months > 0) await step(page, months);
   return page;
 }
 
@@ -113,10 +117,11 @@ export async function opened(page, ms = 300000) {
   if (refused) throw new Error(`The page refused the world: ${refused}`);
 }
 
-/** Open the saved world at `url` in the running page (`__ew.open`) and wait for it. */
-export async function reopen(page, url) {
+/** Open the saved world at `url` in the running page (`__ew.open`), wait for it, and play it `months` months (as `open`). */
+export async function reopen(page, url, months = 1) {
   await page.evaluate(u => { window.__ewWas = window.__ew.world; return window.__ew.open(u); }, url);
   await page.waitForFunction(() => { const e = window.__ew; return e.world && e.world !== window.__ewWas && e.land && e.land.tiles.rock; }, null, { timeout: 300000, polling: 250 });
+  if (months > 0) await step(page, months);
 }
 
 /** The longest wait for a picture to be whole, ms: the first picture of a page makes its programs (about 1.5 min with

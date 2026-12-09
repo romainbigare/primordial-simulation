@@ -71,6 +71,13 @@ const STAND_STEP_M = 0.25;
  * view came, then sent to the GPU together, so the map never shows the old ground and the new side by side in
  * rectangles; but no longer than this, ms, so a slow worker never keeps the old ground drawn for long. */
 const SWAP_MOST_MS = 4000;
+/** The walk's own tiles (`navTile`, walk-nav.ts) are of the depth this many above a square's: texels of a square's side over
+ * 2 to this power (8 m for a 2 km square), the one depth, whatever the view is drawn at, so a body's way never depends on
+ * where the page looks. */
+export const NAV_DEPTH_STEPS = 8;
+/** The walk's tiles kept at most (a tile takes `NAV_TILE_BYTES` of the page's memory: 16 take 12 MB), and asked for at once. */
+export const NAV_TILES = 16;
+const NAV_ASKED = 8;
 /** A tile's key: its depth, row and column, as one number. */
 const KEY_ROW = 1 << 12, KEY_DEPTH = KEY_ROW * KEY_ROW;
 const keyOf = (depth: number, x: number, y: number) => depth * KEY_DEPTH + y * KEY_ROW + x;
@@ -99,6 +106,13 @@ export interface Kept { depth: number; x: number; y: number; layer: number; came
  * (the tile's two height planes added, as land.wgsl `read_tile` adds them), its wetness index (the first plane's third
  * number, `Tiled.twi`), and the pond the texel lies in (the tile's second plane's pond number; -1: none). */
 interface Lie { h: Float32Array; twi: Float32Array; pond: Int32Array }
+/** What the walk reads of a tile of its own depth (`navTile`), a texel each, without the gutter: the ground's height, m, the
+ * signed distance to its channel's line, m (`NO_CHANNEL_M` where none reaches), that channel's sample as the tile names it
+ * (its step from the texel's own: tape/src/ground/channels.rs `code`; 0: none) and the pond the texel lies in (-1: none);
+ * `x` and `y` the tile's column and row, `texel` a texel's side, m. */
+export interface NavLie { x: number; y: number; texel: number; h: Float32Array; sd: Float32Array; code: Uint16Array; pond: Int16Array }
+/** The bytes a `NavLie` takes: height and distance (4 each), channel and pond (2 each), a texel. */
+export const NAV_TEXEL_BYTES = 12;
 /** The ground at a point as the page reads it on the CPU (`groundAt`): its height, m, its wetness index, the depth of the
  * liquid standing over it, m, and whether it lies in a pond at all (its depth then follows the ponds' levels). */
 export interface GroundPoint { h: number; twi: number; liquid: number; ponded: boolean }
@@ -124,6 +138,13 @@ export class GroundTiles {
   private workers: { worker: Worker; ready: boolean; making: number; memory: number }[] = [];
   private url: string;
   private kept = new Map<number, Kept>();
+  /** The walk's tiles kept (`navTile`), each with when it was last read (`navClock`), and the keys asked and not yet come, oldest
+   * first; how many times they changed (a tile came or was dropped), which the walk's `version` follows. */
+  private navKept = new Map<number, { lie: NavLie; used: number }>();
+  private navWanted: { x: number; y: number }[] = [];
+  private navMaking = new Set<number>();
+  private navClock = 0;
+  navVersion = 0;
   /** The tiles the view asks for and has not, in order; those being made. */
   private queue: { depth: number; x: number; y: number }[] = [];
   private making = new Set<number>();
@@ -221,10 +242,13 @@ export class GroundTiles {
       const w = { worker: new Worker(this.url), ready: false, making: 0, memory: 0 };
       w.worker.onerror = e => error(e.message || 'The worker of the ground\'s tiles failed.');
       w.worker.onmessage = e => {
-        const m = e.data as { kind: string; depth: number; x: number; y: number; data: Uint16Array; rock?: Uint16Array; rows: [number, number]; text: string; gen: number; squares: Uint8Array; ms: number; memory: number };
+        const m = e.data as { kind: string; nav?: boolean; depth: number; x: number; y: number; data: Uint16Array; rock?: Uint16Array; rows: [number, number]; text: string; gen: number; squares: Uint8Array; ms: number; memory: number };
         if (m.kind === 'error') return error(m.text);
         if (m.kind === 'ready') { w.ready = true; if (m.rock) { this.rock = m.rock; this.rockVersion++; } this.changed(true); return this.next(); }
-        if (m.kind === 'tile') { w.making--; w.memory = m.memory; spend('tile ms', m.ms); timed('tiles', () => this.took(m.depth, m.x, m.y, m.data, m.gen)); }
+        if (m.kind === 'tile') {
+          w.making--; w.memory = m.memory; spend('tile ms', m.ms);
+          if (m.nav) this.tookNav(m.x, m.y, m.data); else timed('tiles', () => this.took(m.depth, m.x, m.y, m.data, m.gen));
+        }
         if (m.kind === 'rebuilt') this.madeAgain(k === 0 ? m : null, m.gen);
       };
       const copy = k === WORKERS - 1 ? wasm : wasm.slice(0);
@@ -302,6 +326,11 @@ export class GroundTiles {
       k.version = version;
       this.numbers[4 * (MOST_TILES + k.layer)] = +(version === this.previewed);
       this.numbersDue = true;
+    }
+    for (const [key, n] of this.navKept) {
+      if (squares[n.lie.y * this.map.w + n.lie.x] !== 1) continue;
+      this.navKept.delete(key);
+      this.navVersion++;
     }
     this.changed(true);
     if (this.last) this.ask(this.last);
@@ -434,7 +463,15 @@ export class GroundTiles {
       const newMaking = [...this.making].filter(key => !this.kept.has(key)).length;
       const room = this.free.length > newMaking || this.oldest() !== null;
       const k = this.queue.findIndex(q => room || this.kept.has(keyOf(q.depth, q.x, q.y)));
-      if (k < 0) return;
+      if (k < 0) {
+        // (The walk's tiles are made while the view's queue is empty.)
+        const n = this.navWanted.shift();
+        if (!n) return;
+        this.navMaking.add(n.y * KEY_ROW + n.x);
+        w.making++;
+        w.worker.postMessage({ cmd: 'tile', nav: true, depth: this.map.square_depth + NAV_DEPTH_STEPS, x: n.x, y: n.y, gen: this.gen });
+        continue;
+      }
       const [t] = this.queue.splice(k, 1);
       this.making.add(keyOf(t.depth, t.x, t.y));
       w.making++;
@@ -510,6 +547,49 @@ export class GroundTiles {
       pond[t] = Math.floor(unhalf(data[PLANE_A * n + PLANE_B * t + 1]) + 0.5) - 1;
     }
     return { h, twi, pond };
+  }
+
+  /** The walk's tile of the square at column `x` and row `y` (`NavLie`, of depth `NAV_DEPTH_STEPS` over a square's): kept
+   * least lately read go first once `NAV_TILES` are kept. Null while it is not made; it is asked for then (from where
+   * a `navVersion` change tells it came), unless `ask` is false. */
+  navTile(x: number, y: number, ask = true): NavLie | null {
+    const key = y * KEY_ROW + x, n = this.navKept.get(key);
+    if (n) { n.used = ++this.navClock; return n.lie; }
+    if (!ask || x < 0 || y < 0 || x >= this.map.w || y >= this.map.h || this.navMaking.has(key) || this.navWanted.some(q => q.x === x && q.y === y)) return null;
+    this.navWanted.push({ x, y });
+    if (this.navWanted.length > NAV_ASKED) this.navWanted.shift();
+    this.next();
+    return null;
+  }
+
+  /** The walk's tile of square (`x`, `y`) came: its texels inside the gutter, kept, and the tile read least lately dropped
+   * if `NAV_TILES` are kept. */
+  private tookNav(x: number, y: number, data: Uint16Array): void {
+    const key = y * KEY_ROW + x;
+    this.navMaking.delete(key);
+    this.navKept.set(key, { lie: this.navLieOf(x, y, data), used: ++this.navClock });
+    if (this.navKept.size > NAV_TILES) {
+      let old = -1;
+      for (const [k, n] of this.navKept) if (k !== key && (old < 0 || n.used < this.navKept.get(old)!.used)) old = k;
+      this.navKept.delete(old);
+    }
+    this.navVersion++;
+    this.next();
+  }
+
+  /** The texels of the tile `data` (tile column `x`, row `y`) the walk reads, the gutter left out (the first plane's height
+   * and distance to its channel's line, the second plane's channel and pond). */
+  private navLieOf(x: number, y: number, data: Uint16Array): NavLie {
+    const { size, gutter } = this.meta, side = size + 2 * gutter, n = side * side;
+    const lie: NavLie = { x, y, texel: this.map.cell_m / 2 ** NAV_DEPTH_STEPS, h: new Float32Array(size * size), sd: new Float32Array(size * size), code: new Uint16Array(size * size), pond: new Int16Array(size * size) };
+    for (let j = 0; j < size; j++) for (let i = 0; i < size; i++) {
+      const t = (j + gutter) * side + i + gutter, o = j * size + i;
+      lie.h[o] = unhalf(data[PLANE_A * t]) + unhalf(data[PLANE_A * t + 1]);
+      lie.sd[o] = unhalf(data[PLANE_A * t + 3]);
+      lie.code[o] = Math.round(unhalf(data[PLANE_A * n + PLANE_B * t]));
+      lie.pond[o] = Math.floor(unhalf(data[PLANE_A * n + PLANE_B * t + 1]) + 0.5) - 1;
+    }
+    return lie;
   }
 
   /** The depths of the tiles kept, finest first (found again once what `groundAt` answers changed). */

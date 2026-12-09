@@ -14,7 +14,8 @@
     "card": {
       "about": "the test card: an island whose squares are set by hand (worldgen::testkit::card), late summer of year 0",
       "card": true,
-      "at": 0.75
+      "at": 0.75,
+      "step": 0
     },
     "seed1_wet": {
       "about": "the page's own world in its wettest months (42.5), stepped a month in the page: a month's load and plumes are counted as it steps, not saved",

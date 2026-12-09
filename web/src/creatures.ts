@@ -1,63 +1,71 @@
-// The animals of the live map (handover 10.4): the takers of each square as the core's frames bring them (herds.ts), drawn by
-// the GPU over the map at every frame (web/shaders/lib/herd_marks.wgsl, drawn by members.wgsl): far away not at all, then
-// single animals, sprites of real animals (web/textures/bake/animals.cjs) seen as the plants are, that walk and graze in
-// their shadows, behind the crowns south of them and in front of those north (the picture's trees, live-pass.ts). They are
-// a layer of the live layer: drawn over the slow picture from the page's own clock (between.ts `live`), never faded in over
-// another picture. Two clocks drive them and the layer makes neither: the world's time and the share of the gap between the
-// frame before and the frame now that has passed (where a member's birth or death stands, and the part of its range a herd
-// uses), and the page's real time (a herd's day on its way at real speeds, the gait and the small moves). The layer keeps
-// no timer: the map asks `moving` when it schedules the live layer (map.ts `ticks`). Each member is a quad of its own: the
-// members of the herds in view, listed here from the north at each frame (`listed`, herd-places.ts `herdAt`), then the
-// members that cross a cell edge between the two frames (herds.ts `windowOf`), then the kills' scenes.
-import { DAY_S, Moment, between } from './between';
+// The animals of the live map (handover 10.4): the takers of each square as the core's frames bring them (herds.ts), drawn by the GPU
+// over the map at every frame (web/shaders/lib/herd_marks.wgsl, drawn by members.wgsl): far away not at all, then single animals,
+// sprites of real animals (web/textures/bake/animals.cjs) seen as the plants are, that walk and graze in their shadows, behind the
+// crowns south of them and in front of those north (the picture's trees, live-pass.ts). They are a layer of the live layer: drawn
+// over the slow picture from the page's own clock (between.ts `live`), never faded in over another picture. Where each body stands
+// is a function of the page's real clock alone: the groups' timetable (walk-timetable.ts) says where each goes, in motion keys of
+// constant velocity (walk-keys.ts) that the GPU plays; the world's time only says who exists (a member that is born or dies fades
+// in or out in place, walk-group.ts). While play is a time-lapse (timelapse.ts) the bodies fade out and none is drawn (lapse-view.ts shows where
+// each kind lives instead); they fade back in at their places of the real clock. The layer keeps no timer: the map asks `moving` when it schedules the live layer (map.ts
+// `ticks`), as often as the fastest body needs to move a pixel at a time. Each body is a quad of its own: the bodies of the groups
+// in view, listed from the north, then the bodies the kills' scenes hold (walk-chases.ts).
+import { Moment, between } from './between';
 import { World, YEAR_MONTHS } from './data';
 import { Draw, Pass, Texture, Uniforms, notMade } from './gpu';
 import { groundDetail } from './detail';
 import type { LiveFrame, LiveLayer } from './live-pass';
 import type { Land } from './land';
-import { HERDS_LISTED, KILLS_MOST, KILL_WORDS_DRAWN, MEMBERS_LISTED, SITES_SIDE, SLOTS, SLOT_TEXELS, SlotTable, TakerCell, Takers, WALKERS_MOST, WINDOW, Window, readTakers, slotTable, windowOf } from './herds';
-import { Herd, herdAt, herdsOf } from './herd-places';
-import { clockOf } from './herd-way';
-import { GRID, HerdGrounds, SHORES, herdGroundsOf } from './herd-ground';
-import { baked, lengthOf } from './animal-form';
+import type { Nav } from './walk-types';
+import { SITES_SIDE, SlotTable, TakerCell, TakerFlow, Takers, readTakers } from './herds';
+import type { CoverField } from './canopy';
+import { baked } from './animal-form';
+import { BodyRef, KeyBook } from './walk-keys';
+import { WalkNav } from './walk-nav';
+import { coverOf, navOf } from './walk-nav-world';
+import { Timetable, timetableFor } from './walk-timetable';
+import { trailBook } from './trail-book';
+import { chases } from './walk-chases';
+import { placeOf } from './walk-chase';
+import type { WalkGroup } from './walk-group';
+import { lapse } from './timelapse';
+import { NAV_TILES } from './ground';
 
 /** Animals are drawn where a pixel of the screen takes no more than this many metres: farther, none shows (a herd's
  * patch is under a thousandth of the ground). */
 const SHOWN_FAR_M = 40;
-/** How strongly the animals cover the map. */
-const ANIMAL_ALPHA = 1;
-/** How often the live layer must be drawn anew for the animals' gait while some stand on their own in view, times a second:
- * a walk cycle's frames (`ANIMAL_WALK_FRAMES` of the bake) at a few strides a second (`GAIT_HZ` of them each second). */
-export const GAIT_HZ = 10;
+/** The live layer is drawn this many times a second while the bodies fade out or in (timelapse.ts). */
+const FADE_HZ = 30;
+/** The live layer is drawn anew as often as the fastest body needs to move this many pixels a draw, and between these rates, a
+ * second: a creeping body is drawn at least a few times a second (its key changes), the card's own rate is the most. */
+const PIXELS_A_DRAW = 1, REDRAW_HZ = [2, 60];
+/** The period, ms, at which the draw is tried again while the ground of a square in sight is not read. */
+const READ_RETRY_MS = 250;
+/** A frame makes groups (walk-timetable.ts `startFrame`) for no more than this long, ms, and the draw is tried again this soon, ms,
+ * while some are left to make: a dense square's groups come over a few frames and no frame stops for them. */
+const GROUP_BUILD_MS = 12, BUILD_RETRY_MS = 20;
 /** An animal is drawn (and so moves at the gait's pace) where its body is this many pixels long at least (swarm.wgsl
  * `ONE_BY_ONE_PX`); under that it is not drawn. */
 export const SINGLE_FROM_PX = 0.6;
+/** The squares about the view whose groups are made ahead, so a pan finds them ready (where their ground is kept with the view's). */
+const GROUP_MARGIN_SQUARES = 1;
+/** A group's middle stays within this many of its range radii of its home (a leg is straight and inside the range, walk-group.ts), so a
+ * group whose home is farther off the view than that is left out without working out where it is. */
+const HOME_ROAM_REACH = 1.5;
 
-/** The four-wide members of the animals' uniforms before the takers' slots (lib/herd_marks.wgsl `Herds`), and all of them. */
-const HEAD_VEC4S = 5;
-/** The four-wide members of the walkers' list (members.wgsl `Walkers`): four words each, a walker to a word. */
-const WALKER_VEC4S = WALKERS_MOST / 4;
-/** The kills' uniforms (lib/herd_walks.wgsl `Kills`): the walkers' and kills' numbers, then each kill's words. */
-const KILL_VEC4S = 1 + KILLS_MOST * KILL_WORDS_DRAWN / 4;
-/** The herds' uniforms (lib/herd_marks.wgsl `Roams`): the real clock, the herds and members listed, each slot's ways, then the
- * herds' words and their first instances. */
-const ROAM_HEAD_VEC4S = 2, ROAM_SLOT_VEC4S = WINDOW * WINDOW * SLOTS, ROAM_VEC4S = ROAM_HEAD_VEC4S + ROAM_SLOT_VEC4S + HERDS_LISTED / 2;
-/** The ground herds go their ways over (lib/herd_ground.wgsl `Grounds`): each square's cells, a byte each, then its shore places. */
-const GROUND_CELL_BYTES = WINDOW * WINDOW * GRID * GRID, GROUND_VEC4S = GROUND_CELL_BYTES / 16 + WINDOW * WINDOW * SHORES;
-/** Mirrors of lib/herd_flock.wgsl: the lengths from one member to the next as a herd walks and the most more of them, the
- * most body lengths a straggler walks farther back, how far a line along a shore stretches a herd's places, and how far an
- * animal's shadow reaches from its foot, in body lengths. A member stands within its herd's radius of its place, and walks
- * to new places within as far again (`SHUFFLE_REACH`). */
-const FOLLOW_LENGTHS = 1.3, FOLLOW_VARY = 0.6, STRAGGLE_MOST = 14, SHORE_STRETCH = 1.6, SHADOW_REACH = 2.4;
-const UNIFORM_VEC4S = HEAD_VEC4S + WINDOW * WINDOW * SLOTS * SLOT_TEXELS;
-
-/** The herds the draw lists (`Creatures.listed`): each herd's word, its first instance, and the members of all of them. */
-interface Listed { refs: number[]; starts: number[]; members: number }
+/** The four-wide members of the animals' uniforms (lib/herd_marks.wgsl `Herds`). */
+const HEAD_VEC4S = 4;
+/** The most a body's shadow reaches from its foot, in body lengths (lib/herd_marks.wgsl `SHADOW_REACH`). */
+const SHADOW_REACH = 2.4;
+/** The key texture's binding in members.wgsl. */
+const KEYS_BINDING = 39;
 
 /** Where an animals' draw lies on the map (`Creatures.view`): its rectangle of the target (device px), the metres a pixel of the target
- * takes and the pixels of the screen to a css pixel, the draw's corner as a site cell and the metres into it, the squares' window
+ * takes and the pixels of the screen to a css pixel, the draw's corner as a site cell and the metres into it, the squares in view
  * (west, east, north, south) and the moment. */
 export interface HerdView { x0: number; y0: number; x1: number; y1: number; mpp: number; seen: number; whole: number[]; into: number[]; span: number[]; moment: Moment; detail: Texture }
+
+/** The bodies of the groups in view: the rows of the key texture and the name of that layout. */
+interface Bodies { refs: BodyRef[]; layout: string }
 
 /** The animals over the live map: what it reads (`set`), drawn by the GPU at every frame. */
 export class Creatures implements LiveLayer {
@@ -69,19 +77,30 @@ export class Creatures implements LiveLayer {
   private before: TakerCell[] | null = null;
   private after: Takers = { cells: [], flows: [], kills: [] };
   private source: Uint8Array | null = null;
-  private table: SlotTable | null = null;
-  /** The herds of the table (herd-places.ts `herdsOf`), whose middles the draw's list is chosen by. */
-  private herds: Herd[] = [];
-  private due = false;
+  /** The cover's field of the live map (none: no cover read yet), what the groups' ways read the trees' cover by. */
+  field: () => CoverField | null = () => null;
+  private navKept: { land: Land; nav: WalkNav } | null = null;
+  private keys: KeyBook | null = null;
   /** How many frames of takers came: what waits for the next frame (`Bodies`) tells it by this. */
   frames = 0;
   /** What `prepare` decided to draw: its rectangle of the screen (x, y, w, h px), the bindings of its draw (none: no animal
-   * is drawn) and the walkers over an edge it draws one by one (`walkers`, their number `walking`). */
+   * is drawn) and its instances. */
   private rect: number[] | null = null;
   private binds: Draw['binds'] = {};
   private instances = 0;
+  /** The rate the layer is drawn at while some body is in view, a second (`moving`). */
+  private hz = REDRAW_HZ[0];
   /** Whether some animal in the last view is long enough to be drawn (`SINGLE_FROM_PX`) and the draw holds its squares. */
   shows = false;
+  /** Whether a square in sight has ground not read yet: its animals wait, and the draw is tried again (`READ_RETRY_MS`). */
+  private reading = false;
+  /** Whether a square the view covers has ground not read yet, in a view of few enough squares for the walk's tiles to hold them all
+   * (`NAV_TILES`): the picture is not whole while it does. */
+  private holding = false;
+  /** Whether a square in view has groups still to make (`Timetable.building`). */
+  private building = false;
+  /** Whether the bodies are fading out or in (timelapse.ts) at the last draw. */
+  private fading = false;
 
   /** The takers `takers` (tape/src/herds.rs; the same buffer while they did not change) of world `w` at its frame, or none
    * (another view than the earth's, or a tape). */
@@ -93,18 +112,26 @@ export class Creatures implements LiveLayer {
     this.after = readTakers(takers, w.meta.herds);
     this.source = takers;
     this.frames++;
-    this.due = true;
   }
 
-  /** Make the table of slots of the takers, as they are now (`slotTable`). */
-  private upload(w: World): void {
-    if (!this.due && this.table) return;
+  /** The timetable of the groups of the takers now, over the ground the page holds, made at the real time `nowS` (none while no
+   * takers are held). */
+  walk(nowS: number): Timetable | null {
+    const w = this.world, land = this.land;
+    if (!w || !land || !this.source) return null;
     const m = w.meta;
-    // (The month a kill is drawn for: the frame's, `Math.round(year * months)`.)
-    this.table = slotTable(this.before, this.after, m.w, m.h, m.herds!.slots, Math.round(m.frames[0].year * YEAR_MONTHS), m.cell_m);
-    // (Every herd is listed: the GPU leaves out those with no dry home, by the tiles it draws with, `herd_home`.)
-    this.herds = herdsOf(this.before, this.after, m.w, m.h, m.herds!.slots, m.cell_m, new Uint8Array(m.w * m.h), () => null);
-    this.due = false;
+    const table = timetableFor(this.source, this.before, this.after, m.w, m.herds!.slots, Math.round(m.frames[0].year * YEAR_MONTHS), m.cell_m, this.nav(land), nowS);
+    trailBook.use(table);
+    return table;
+  }
+
+  /** The ground the groups walk over (walk-nav.ts), one for each land. */
+  private nav(land: Land): WalkNav {
+    if (this.navKept?.land !== land) {
+      const cover = coverOf(this.field, this.world!.meta.cell_m);
+      this.navKept = { land, nav: navOf(land, cover.canopy, cover.undergrowth) };
+    }
+    return this.navKept.nav;
   }
 
   /** Where the draw lies on the map for the frame `f`: the part of the view the map takes (device px, `x0`..`x1`, `y0`..`y1`), the
@@ -123,117 +150,115 @@ export class Creatures implements LiveLayer {
     return { x0, y0, x1, y1, mpp, seen: d, whole, into: at.map((v, i) => v - whole[i] * site), span, moment: between.live(), detail: groundDetail(gpu) };
   }
 
-  /** The animals' uniforms (lib/herd_marks.wgsl `Herds`) for view `v`, with the slots of the window whose first column and row are `window`. */
-  uniforms(v: HerdView, window: number[], slots: Float32Array | null): Uniforms {
-    const m = this.world!.meta, years = v.moment.worldS / (m.days_per_year * DAY_S);
-    const u = new Uniforms(UNIFORM_VEC4S).vec4(v.into[0], v.into[1], v.mpp / v.seen, v.mpp / v.seen).ivec4(v.whole[0], v.whole[1], m.w, m.h)
-      .vec4(m.cell_m, SITES_SIDE, this.land!.slopeRead(), ANIMAL_ALPHA).vec4(v.moment.share, years, v.moment.realS, v.detail.w > 1 ? 1 : 0).ivec4(window[0], window[1]);
-    if (slots) new Float32Array(u.buffer, 16 * HEAD_VEC4S).set(slots);
-    return u;
+  /** The animals' uniforms (lib/herd_marks.wgsl `Herds`) for view `v`, the keys played at `keyS` s from their epoch, the animals
+   * covering the map as much as `alpha`. */
+  uniforms(v: HerdView, keyS = 0, alpha = 1): Uniforms {
+    const m = this.world!.meta;
+    return new Uniforms(HEAD_VEC4S).vec4(v.into[0], v.into[1], v.mpp / v.seen, v.mpp / v.seen).ivec4(v.whole[0], v.whole[1], m.w, m.h)
+      .vec4(m.cell_m, SITES_SIDE, this.land!.slopeRead(), alpha).vec4(v.moment.share, keyS, v.moment.realS, v.detail.w > 1 ? 1 : 0);
   }
 
   /** The world's description (none while no takers are held). */
   meta(): World['meta'] | null { return this.world && this.source ? this.world.meta : null; }
 
+  /** The slots of the squares at the latest frame of takers, as the walk reads them (none while no takers are held): what the
+   * time-lapse shows where each kind lives by (lapse-view.ts). */
+  slotsAt(nowS: number): SlotTable | null { return this.walk(nowS)?.table ?? null; }
+
+  /** The cells of the latest frame of takers and the lots that landed in the month before it. */
+  moved(): { cells: TakerCell[]; flows: TakerFlow[] } { return this.after; }
+
+  /** The ground the walk goes over (none while the map holds no land): what the time-lapse's ways and masks are made over. */
+  ground(): Nav | null { return this.land ? this.nav(this.land) : null; }
+
+  /** The world the takers are of (none: no takers held). */
+  current(): World | null { return this.world && this.source ? this.world : null; }
+
   /** The cell `id` of the latest frame of takers (none: it holds none). */
   cellOf(id: number): TakerCell | undefined { return this.after.cells.find(c => c.cell === id); }
 
-  /** The slot table of the last two frames of takers (`slotTable`), made if a frame came since; none while no takers are held. */
-  slots(): SlotTable | null {
-    if (!this.world || !this.source) return null;
-    this.upload(this.world);
-    return this.table;
+  /** The groups of the squares `span` (west, east, north, south) and a margin, those whose bodies are drawn (`least` m long at
+   * least) and stand within the rectangle `view` (m from the map's corner: west, north, east, south) or reach it at real time `t`,
+   * from the north. */
+  private groupsIn(table: Timetable, span: number[], view: number[], least: number, t: number): WalkGroup[] {
+    const m = this.world!.meta, out: { g: WalkGroup; y: number }[] = [];
+    // (The margin is made ahead only where its ground is kept with the view's: else its tiles would push out those in sight.)
+    const [across, down] = [span[1] - span[0] + 1, span[3] - span[2] + 1];
+    const margin = (across + 2 * GROUP_MARGIN_SQUARES) * (down + 2 * GROUP_MARGIN_SQUARES) <= NAV_TILES ? GROUP_MARGIN_SQUARES : 0;
+    for (let sy = Math.max(span[2] - margin, 0); sy <= Math.min(span[3] + margin, m.h - 1); sy++) {
+      for (let sx = Math.max(span[0] - margin, 0); sx <= Math.min(span[1] + margin, m.w - 1); sx++) {
+        if (!table.readable(sx, sy)) {
+          this.reading = true;
+          if (sx >= span[0] && sx <= span[1] && sy >= span[2] && sy <= span[3] && across * down <= NAV_TILES) this.holding = true;
+        }
+        for (const g of table.groupsIn(sx, sy, true, least)) {
+          if (g.spec.adultM < least) continue;
+          const roam = g.spec.range * HOME_ROAM_REACH + g.reachM;
+          if (g.home[0] + roam < view[0] || g.home[0] - roam > view[2] || g.home[1] + roam < view[1] || g.home[1] - roam > view[3]) continue;
+          const [x, y] = g.middleAt(t), reach = g.reachM + SHADOW_REACH * g.spec.adultM;
+          if (x + reach < view[0] || x - reach > view[2] || y + reach < view[1] || y - reach > view[3]) continue;
+          out.push({ g, y: g.home[1] });
+        }
+      }
+    }
+    return out.sort((a, b) => a.y - b.y).map(o => o.g);
   }
 
-  /** The herds' uniforms (binding 6, lib/herd_marks.wgsl `Roams`: the real clock, `list` the herds listed (none: none), each slot's
-   * ways of the window `near`) and the ground they go over (binding 7, lib/herd_ground.wgsl `Grounds`) for the draw `v`, whose
-   * window of squares `near` holds, from the squares `at` (column, row) to `last`, over the ground `grounds` holds. */
-  wayBinds(v: HerdView, near: Window, list: Listed | null, grounds: HerdGrounds, at = [v.span[0], v.span[2]], last = [v.span[1], v.span[3]]): { 6: ArrayBuffer; 7: ArrayBuffer } {
-    const m = this.world!.meta;
-    const roams = new ArrayBuffer(16 * ROAM_VEC4S);
-    new Float32Array(roams).set(clockOf(v.moment.ms), 0);
-    new Float32Array(roams, 16 * ROAM_HEAD_VEC4S).set(near.roams);
-    if (list) {
-      new Uint32Array(roams).set([list.refs.length, list.members], 4);
-      new Uint32Array(roams, 16 * (ROAM_HEAD_VEC4S + ROAM_SLOT_VEC4S)).set(list.refs);
-      new Uint32Array(roams, 16 * (ROAM_HEAD_VEC4S + ROAM_SLOT_VEC4S) + 4 * HERDS_LISTED).set(list.starts);
+  /** The bodies of `groups` at real time `t` (those that show and are in no scene) and those the scenes hold, and the name of that
+   * layout of rows. */
+  private bodiesOf(groups: WalkGroup[], t: number): Bodies {
+    const refs: BodyRef[] = [];
+    for (const g of groups) {
+      for (let rank = g.ranks[0]; rank < g.ranks[0] + g.census.most; rank++) {
+        if (chases.holds(placeOf(g, rank)) || !g.visible(rank, t)) continue;
+        refs.push({ group: g, rank });
+      }
     }
-    const ground = new ArrayBuffer(16 * GROUND_VEC4S), cells = new Uint8Array(ground, 0, GROUND_CELL_BYTES), shores = new Float32Array(ground, GROUND_CELL_BYTES);
-    for (let k = 0; k < WINDOW * WINDOW; k++) {
-      const sx = at[0] + (k % WINDOW), sy = at[1] + Math.floor(k / WINDOW);
-      if (sx > last[0] || sy > last[1] || sx < 0 || sy < 0 || sx >= m.w || sy >= m.h) continue;
-      const g = grounds.of(sx, sy);
-      cells.set(g.cells, k * GRID * GRID);
-      shores.set(g.shores, k * 4 * SHORES);
-    }
-    return { 6: roams, 7: ground };
+    refs.push(...chases.bodies());
+    const layout = groups.map(g => `${g.id}.${g.census.revision}.${g.changing(t) ? 1 : 0}`).join(',') + '|' + chases.layout();
+    return { refs, layout };
   }
-
-  /** The ground the herds go over, from the tiles the live map holds. */
-  groundsOf(): HerdGrounds { return herdGroundsOf(this.land!.tiles, this.world!.meta.w, this.world!.meta.cell_m); }
 
   /** Decide the draw of the animals over a map whose corner is at (ox, oy) and whose square takes `s` css px, on a screen of `d`
    * px a css px, in a view `w` x `h` css px (the frame `f`). */
   prepare(f: LiveFrame): void {
     const { gpu, ox, oy, s, w: W, h: H } = f;
     this.rect = null;
+    this.fading = false;
     this.shows = false;
+    this.reading = false;
+    this.holding = false;
+    this.building = false;
     const w = this.world, laws = this.land?.lawBinds(gpu), v = w && laws && this.source ? this.view(f) : null;
     if (!w || !laws || !v) return;
     const m = w.meta;
-    // The squares the draw covers are the window of the squares whose takers it holds (a view of more draws none).
-    if (v.mpp / v.seen > SHOWN_FAR_M || v.span[1] - v.span[0] >= WINDOW || v.span[3] - v.span[2] >= WINDOW) return;
+    if (v.mpp / v.seen > SHOWN_FAR_M) return;
     // Takers stand in view: some cell that holds them meets the squares in sight.
     const [west, north, east, south] = [-ox / s, -oy / s, (W - ox) / s, (H - oy) / s];
-    const longest = Math.max(0, ...this.after.cells.filter(cell => cell.east > west && cell.west < east && cell.south > north && cell.north < south)
-      .flatMap(cell => cell.slots.map(t => lengthOf(t.adultKg > 0 ? t.adultKg : t.youngKg))));
-    if (baked() <= 0 || longest < SINGLE_FROM_PX * v.mpp / v.seen) return;
-    this.upload(w);
-    const u = this.uniforms(v, [v.span[0], v.span[2]], null);
-    const near = windowOf(this.table!, m.w, m.h, m.herds!.slots, v.span[0], v.span[2], v.span[1] - v.span[0] + 1, v.span[3] - v.span[2] + 1);
-    new Float32Array(u.buffer, 16 * HEAD_VEC4S).set(near.slots);
-    const view = [west, north, east, south].map(v => v * m.cell_m) as [number, number, number, number];
-    const grounds = this.groundsOf();
-    const years = v.moment.worldS / (m.days_per_year * DAY_S);
-    const list = this.listed(v.span, view, years, v.moment.ms, m.cell_m, SINGLE_FROM_PX * v.mpp / v.seen, grounds);
-    const walkers = new Uniforms(WALKER_VEC4S);
-    new Uint32Array(walkers.buffer).set(near.walkers);
-    const kills = new Uniforms(KILL_VEC4S);
-    new Uint32Array(kills.buffer).set([near.count, near.killCount], 0);
-    new Uint32Array(kills.buffer, 16).set(near.kills);
-    this.shows = true;
+    if (baked() <= 0) return;
+    const t = v.moment.ms / 1000, alpha = 1 - lapse.share(t);
+    this.fading = lapse.fading(t);
+    if (alpha <= 0) return;
+    const table = this.walk(t);
+    if (!table) return;
+    table.startFrame(GROUP_BUILD_MS);
+    const least = SINGLE_FROM_PX * v.mpp / v.seen;
+    const groups = this.groupsIn(table, v.span, [west, north, east, south].map(x => x * m.cell_m), least, t);
+    this.shows = groups.length > 0 || chases.any();
+    for (const g of groups) g.census.settle(t, between.length() / 1000, !between.running());
+    this.building = table.building;
+    if (!this.shows) return;
+    if (!lapse.wants) chases.consider(table, groups, this.nav(this.land!), t);
+    const body = this.bodiesOf(groups, t), keys = this.keys ??= new KeyBook(gpu);
+    const count = keys.update(body.refs, body.layout, t);
+    this.hz = Math.min(REDRAW_HZ[1], Math.max(REDRAW_HZ[0], keys.fastestMs / (v.mpp / v.seen) / PIXELS_A_DRAW));
     // (Their programs are made in their turn; the frames go on meanwhile, and they draw once they are.)
     const missing = notMade(gpu, ['members']);
     f.waiting.push(...missing);
     if (missing.length) return;
     this.rect = [v.x0, v.y0, v.x1 - v.x0, v.y1 - v.y0];
-    this.binds = { ...laws, ...f.depth, 3: u.buffer, 4: walkers.buffer, 5: kills.buffer, ...this.wayBinds(v, near, list, grounds), 20: v.detail, 21: 'tile' };
-    this.instances = list.members + near.count + 2 * near.killCount;
-  }
-
-  /** The herds the draw lists, from the north (their middles at the world's time `years` and the real time `ms`): of the squares
-   * `span` (west, east, north, south), those whose animals are drawn (`least` m long at least) and stand within the rectangle
-   * `view` (m from the map's corner: west, north, east, south) or reach it, as many as `HERDS_LISTED` and `MEMBERS_LISTED` hold;
-   * each herd's word (its square of the window, slot and rank) and its first instance, and all their members; over the ground
-   * `grounds` holds. */
-  private listed(span: number[], view: [number, number, number, number], years: number, ms: number, cellM: number, least: number, grounds: HerdGrounds): Listed {
-    const near: { d: Herd; y: number }[] = [];
-    for (const d of this.herds) {
-      if (d.sx < span[0] || d.sx > span[1] || d.sy < span[2] || d.sy > span[3] || d.length < least) continue;
-      const [x, y] = herdAt(d, years, ms, cellM, grounds), reach = SHORE_STRETCH * 2 * d.radius + (FOLLOW_LENGTHS * (1 + FOLLOW_VARY) * d.drawn + STRAGGLE_MOST + SHADOW_REACH) * d.length;
-      if (x + reach < view[0] || x - reach > view[2] || y + reach < view[1] || y - reach > view[3]) continue;
-      near.push({ d, y });
-    }
-    near.sort((a, b) => a.y - b.y);
-    const refs: number[] = [], starts: number[] = [];
-    let members = 0;
-    for (const { d } of near) {
-      if (refs.length >= HERDS_LISTED || members + d.drawn > MEMBERS_LISTED) break;
-      refs.push(((d.sy - span[2]) * WINDOW + d.sx - span[0]) | d.slot << 5 | d.rank << 8);
-      starts.push(members);
-      members += d.drawn;
-    }
-    return { refs, starts, members };
+    this.binds = { ...laws, ...f.depth, 3: this.uniforms(v, t - keys.epochS, alpha).buffer, 20: v.detail, 21: 'tile', [KEYS_BINDING]: keys.texture };
+    this.instances = count;
   }
 
   /** Draw the animals in `p`, as `prepare` decided, each in a quad of its own. */
@@ -241,6 +266,14 @@ export class Creatures implements LiveLayer {
     if (this.rect && this.instances > 0) p.draw('members', { rect: this.rect, binds: this.binds, instances: this.instances }, true);
   }
 
-  /** The period, ms, of the animals' gait while some stand on their own in view (the live layer is drawn anew at it, map.ts `ticks`). */
-  moving(): number | null { return this.shows ? 1000 / GAIT_HZ : null; }
+  /** Whether a square in sight has ground not read yet (the animals there are not drawn). */
+  unread(): boolean { return this.holding || this.building; }
+
+  /** The period, ms, at which the animals are drawn anew while some are in view: as often as the fastest needs to move a pixel at a
+   * time (map.ts `ticks`). */
+  moving(): number | null {
+    const still = this.shows ? 1000 / this.hz : this.reading ? READ_RETRY_MS : null;
+    const period = this.fading ? Math.min(still ?? Infinity, 1000 / FADE_HZ) : still;
+    return this.building ? Math.min(period ?? BUILD_RETRY_MS, BUILD_RETRY_MS) : period;
+  }
 }

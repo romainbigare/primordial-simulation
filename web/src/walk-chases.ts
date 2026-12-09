@@ -1,0 +1,94 @@
+// Which kills of the world's frames are played as scenes, and when (the census, roadmap 5.9), and the scenes under way: the one
+// place the walk asks whether a body is in a chase (`chaseKey`, called by `WalkGroup.keyOf`). The world's frames say a prey member
+// is killed; the page's real clock plays it (walk-chase.ts), so a chase lasts seconds whatever the world's speed. In view a scene
+// starts only at a census (every `CENSUS_S` of real time), at most `SCENES_MOST` run at once, and a kill that is not played
+// happens out of view: its prey fades as any member that dies does (walk-group.ts `visible`).
+import type { MotionKey, Nav } from './walk-types';
+import type { WalkGroup } from './walk-group';
+import type { Timetable } from './walk-timetable';
+import type { BodyRef } from './walk-keys';
+import { CENSUS_S } from './walk-census';
+import { Party, Track, planChase, placeOf, trackKey } from './walk-chase';
+
+/** The scenes that run at once, at most. */
+const SCENES_MOST = 3;
+/** A scene is dropped this long after it ends, s; a kill tried is remembered this long, s. */
+const DROP_AFTER_S = 5, REMEMBER_S = 900;
+
+/** A scene under way: its kill's name, the real time it ends, and the bodies it holds (by `placeOf`). */
+interface Live { id: string; end: number; places: string[] }
+
+export class Chases {
+  private tracks = new Map<string, Track>();
+  private scenes: Live[] = [];
+  private tried = new Map<string, number>();
+
+  /** The key a scene gives the body of `group`'s member `rank` at real time `t`, or none where it is in no scene. */
+  keyOf(group: WalkGroup, rank: number, t: number): MotionKey | null {
+    const tr = this.tracks.get(placeOf(group, rank));
+    return tr ? trackKey(tr, t) : null;
+  }
+
+  /** The scenes held (a name of them, to tell a new layout of the bodies by). */
+  layout(): string { return this.scenes.map(s => s.id).join(','); }
+
+  /** Whether the body at `place` is held by a scene (not by its group): the scene gives its key from when it starts to when it is dropped. */
+  holds(place: string): boolean { return this.tracks.has(place); }
+
+  /** Whether a scene is still under way at real time `t` (the time-lapse waits for it, timelapse.ts). */
+  running(t: number): boolean { return this.scenes.some(s => s.end > t); }
+
+  /** Whether some scene holds a body (it is drawn wherever it stands, whether or not a group of the timetable is in view). */
+  any(): boolean { return this.tracks.size > 0; }
+
+  /** The bodies the scenes hold, each with what asks its key: a scene's while it lasts, else its group's timetable's (a body that
+   * walks in from out of view, or whose frame's census holds it no more, is no member listed with its group). */
+  bodies(): BodyRef[] {
+    return [...this.tracks.values()].map(tr => ({
+      rank: tr.rank,
+      group: { keyOf: (_rank: number, t: number) => trackKey(tr, t) ?? tr.group.baseKeyOf(tr.rank, t), changing: () => true },
+    }));
+  }
+
+  /** The scenes of the kills of `table`'s frame whose prey stand in the groups in view `groups` (the hunters come from the square's
+   * groups, in view or not) that start at the next census after real time `t`: at most one is made at a time (it costs the ways it
+   * searches), and at most `SCENES_MOST` run. */
+  consider(table: Timetable, groups: WalkGroup[], nav: Nav, t: number): void {
+    for (const s of this.scenes) if (t > s.end + DROP_AFTER_S) s.places.forEach(p => this.tracks.delete(p));
+    this.scenes = this.scenes.filter(s => t <= s.end + DROP_AFTER_S);
+    for (const [id, at] of this.tried) if (t > at + REMEMBER_S) this.tried.delete(id);
+    if (this.scenes.filter(s => s.end > t).length >= SCENES_MOST) return;
+    const start = Math.ceil(t / CENSUS_S) * CENSUS_S, slots = table.table.bySquare;
+    for (const k of table.table.kills) {
+      const square = k.sy * table.w + k.sx, prey = groups.find(g => g.square === square && g.slot === k.preyRow && k.preyRank >= g.ranks[0] && k.preyRank < g.ranks[1]);
+      if (!prey) continue;
+      const id = `${square}:${k.preyRow}:${k.preyRank}`;
+      if (this.tried.has(id)) continue;
+      const runOf = (row: number) => slots.get(square)?.find(s => s.row === row)?.sprintMs ?? 0;
+      const alive = (g: WalkGroup, rank: number) => g.visible(rank, start) && !this.busy(placeOf(g, rank), t);
+      const members = (g: WalkGroup, but: number): Party[] => Array.from({ length: g.ranks[1] - g.ranks[0] }, (_, i) => g.ranks[0] + i).filter(r => r !== but && alive(g, r)).map(rank => ({ group: g, rank, sprintMs: runOf(g.slot) }));
+      const pack = table.groupsIn(k.sx, k.sy, true).filter(g => g.slot === k.hunterRow);
+      this.tried.set(id, t);
+      const preyParty: Party = { group: prey, rank: k.preyRank, sprintMs: runOf(k.preyRow) };
+      if (this.busy(placeOf(prey, k.preyRank), t) || preyParty.sprintMs <= 0) continue;
+      const at = prey.baseKeyOf(k.preyRank, start), near = (p: Party) => Math.hypot(p.group.baseKeyOf(p.rank, start).p0[0] - at.p0[0], p.group.baseKeyOf(p.rank, start).p0[1] - at.p0[1]);
+      const hunters = pack.flatMap(g => members(g, -1)).sort((a, b) => near(a) - near(b));
+      if (!hunters.length || hunters[0].sprintMs <= 0) continue;
+      const hunter = hunters[0], friends = members(hunter.group, hunter.rank);
+      const plan = planChase({ nav, from: t, start, hunter, pack: friends, prey: preyParty, herd: members(prey, k.preyRank) });
+      if (!plan) continue;
+      for (const tr of plan.tracks) this.tracks.set(tr.place, tr);
+      this.scenes.push({ id, end: Math.max(...plan.tracks.map(tr => tr.end)), places: plan.tracks.map(tr => tr.place) });
+      return;
+    }
+  }
+
+  /** Whether the body at `place` is in a scene still under way at `t`. */
+  private busy(place: string, t: number): boolean { return (this.tracks.get(place)?.end ?? -Infinity) > t; }
+}
+
+/** The page's scenes. */
+export const chases = new Chases();
+
+/** The key a scene gives member `rank` of `group` at real time `t`, or none: it overrides the timetable's (walk-group.ts `keyOf`). */
+export const chaseKey = (group: WalkGroup, rank: number, t: number): MotionKey | null => chases.keyOf(group, rank, t);

@@ -1,5 +1,5 @@
-//! A slot's thirst in a month (laws.md 3b): the key liquid it needs is the vapour that cools it at its work plus the
-//! least it passes through; it has its share of the open liquid its cell offers and the liquid of what it eats. Where
+//! A slot's thirst in a month (laws.md 3b): the key liquid it needs is the larger of the whole flux a free-living body
+//! turns over (which holds its vapour at its mean field work) and the vapour that cools it at its work; it has its share of the open liquid its cell offers and the liquid of what it eats. Where
 //! that is less than its need its work is cut first (searching, handling and building together), down to where the heat
 //! it must shed needs no more liquid than it has: less work makes less heat. Only where at no work at all its need is
 //! still unmet do its members die, by the unmet share (`LACK`).
@@ -14,7 +14,7 @@ const HALVINGS: u32 = 20;
 /// it eats at full work.
 #[derive(Clone, Copy, Default)]
 pub(super) struct Thirst {
-    /// Its least need and its vapour at no work, and what its vapour grows by at full work
+    /// Its whole flux, and its vapour at no work and what its vapour grows by at full work
     least: f64,
     rest: f64,
     work: f64,
@@ -30,14 +30,15 @@ impl Thirst {
         let rest = b.vapour(walk, 0.0, lv) * all;
         Thirst { least: b.least * all, rest, work: b.vapour(walk, 1.0, lv) * all - rest, eaten }
     }
-    /// Its need at the share `work` of its work, mol: its least need and the vapour of the heat its coat does not pass.
+    /// Its need at the share `work` of its work, mol: its whole flux, or the vapour of the heat its coat does not pass
+    /// where that is more (the flux holds the vapour at its mean work, so the two are not added).
     pub(super) fn need(&self, b: &Body, walk: f64, (dt, lv): (f64, f64), work: f64) -> f64 {
-        self.least + b.vapour(walk, work, lv) * b.n * dt
+        self.least.max(b.vapour(walk, work, lv) * b.n * dt)
     }
     /// What it asks of its cell at full work, mol: its whole need (the liquid of what it eats is a share of its work,
     /// which a cut would lose).
     pub(super) fn asks(&self) -> f64 {
-        self.least + self.rest + self.work
+        self.least.max(self.rest + self.work)
     }
 }
 

@@ -1,5 +1,6 @@
 import { World, YEAR_MONTHS, gunzip, parse, fmt, fmtYear, unitText, fetchBytes } from './data';
 import { Speed } from './speed';
+import { trailBook } from './trail-book';
 import { CLASSES, GROUND_LAYERS, mapFields, rampFor, rampCss, wetOf } from './earth';
 import { MapView, RING_AS_VIEW_SCALE, View } from './map';
 import type { HeldGpu } from './gpu';
@@ -15,6 +16,9 @@ import { Vegetation } from './vegetation';
 import { Bodies } from './bodies';
 import { Creatures } from './creatures';
 import { HerdMarks } from './herd-badges';
+import { LapseView } from './lapse-view';
+import { lapse } from './timelapse';
+import { chases } from './walk-chases';
 import { AnimalsPanel } from './animals-panel';
 import { Flames } from './flames';
 import { Fire } from './fire';
@@ -120,6 +124,8 @@ let thingsKey = '';
 /** Fire on the live map: its scars, flames and smoke. */
 const fire = new Fire();
 map.fire = fire;
+trailBook.changed = () => map.forgetAround();
+trailBook.more = () => map.invalidate();
 // (While a burn of god mode plays the plants stand as they were till its front has passed: they are let go once it
 // played out, `repaint`; the pictures about the view show it as it was.)
 fire.played = begun => { if (!begun) repaint(); map.forgetAround(); };
@@ -129,10 +135,14 @@ const vegetation = new Vegetation(fire);
 const creatures = new Creatures();
 /** The herds marked over the map by hand (badges, rings, trails). */
 const herdMarks = new HerdMarks();
+/** What the map shows over the animals while play is fast: where each kind lives and where it moves (lapse-view.ts). */
+const lapseView = new LapseView(creatures, lapse, () => herdMarks.trails);
 const flames = new Flames(fire);
 /** A flood's course in the core (waves that come ashore, a storm) and the water it draws on the live layer. */
 const course = new FloodCourse(() => live?.course ?? null, () => map.wake());
 const floodLive = new FloodLive(course, () => vegetation.cover());
+creatures.field = () => vegetation.cover()?.field ?? null;
+herdMarks.walk = nowS => creatures.walk(nowS);
 /** The bodies of the takers that god mode killed. */
 const bodies = new Bodies(creatures, fire);
 map.layer = vegetation;
@@ -193,6 +203,7 @@ map.overlay = (ctx, ox, oy, s) => {
   if (!brushWave.show(on ? god.wave : null, ox, oy, s, world?.meta.cell_m ?? 1, seaMask, (rect, n) => map.groundWindow(rect, n))) map.redraw();
   if (!brushMeteor.show(on ? god.meteor : null, performance.now(), ox, oy, s, world?.meta.cell_m ?? 1, (rect, n) => map.groundWindow(rect, n))) map.redraw();
   if (!brushStorm.show(on ? god.stormSpec : null, performance.now(), ox, oy, s, world?.meta.cell_m ?? 1, (rect, n) => map.groundWindow(rect, n))) map.redraw();
+  if (lapseView.draw(ctx, ox, oy, s, mapBox.clientWidth, mapBox.clientHeight)) map.redraw();
   if (herdMarks.draw(ctx, ox, oy, s, mapBox.clientWidth, mapBox.clientHeight)) map.redraw();
   showFlash(flash, on ? god.flash() : 0);
   const [dx, dy] = on ? god.shake() : [0, 0];
@@ -355,7 +366,7 @@ function repaint(): void {
   if (land && live) land.tiles.rebuild(live.takeRelief(), !playing);
   if (layer || !live || !fire.playing()) vegetation.set(!layer && live ? w : null, live?.table ?? null);
   creatures.set(!layer && live ? w : null, live?.takers ?? null);
-  const herdCells = herdMarks.set(!layer && live ? w : null, live?.takers ?? null, wet.wet, land?.tiles ?? null);
+  const herdCells = herdMarks.set(!layer && live ? w : null, live?.takers ?? null, land?.tiles ?? null);
   if (herdCells) animalsPanel.set(w, herdCells);
   fire.set(land && live ? w : null);
   map.setLook(look);
@@ -406,6 +417,16 @@ function setGod(on: boolean): void {
 }
 
 // ---- playback
+/** The map is drawn this many times a second while the time-lapse shows (its patches follow the world's frames, its fade the clock). */
+const LAPSE_REDRAW_HZ = 20;
+let lapseDrawn = -Infinity, lapseShown = false;
+/** Tell the time-lapse how play stands at the page's time `now` (ms), and draw the map for it while it shows. */
+function watchLapse(now: number): void {
+  const t = between.live().ms / 1000;
+  lapse.watch(speed.value, live !== null && playing, chases.running(t), t);
+  const shown = lapse.share(t) > 0;
+  if ((shown || lapseShown) && now - lapseDrawn >= 1000 / LAPSE_REDRAW_HZ) { lapseDrawn = now; lapseShown = shown; map.redraw(); }
+}
 let last = 0, acc = 0;
 function loop(now: number): void {
   const dt = Math.min((now - last) / 1000, 0.25); last = now;
@@ -417,6 +438,7 @@ function loop(now: number): void {
       setFrame(frame + n);
     }
   }
+  watchLapse(now);
   const burning = fire.step(now), felled = floodLive.fell(now), marked = floodLive.mark(now);
   if (burning || felled || marked) map.invalidate();
   requestAnimationFrame(loop);
