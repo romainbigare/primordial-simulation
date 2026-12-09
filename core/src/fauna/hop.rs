@@ -100,10 +100,11 @@ impl Taste<'_> {
 }
 
 /// The spread of a hop: 2 σ², m², σ = 10^`ROAM` / √`HOPS`.
-struct Spread(f64);
+#[derive(Clone, Copy)]
+pub(super) struct Spread(pub(super) f64);
 
 impl Spread {
-    fn of(genes: &[f32; NG]) -> Spread {
+    pub(super) fn of(genes: &[f32; NG]) -> Spread {
         Spread(2.0 * (10f64.powf(genes[ROAM] as f64) / (HOPS as f64).sqrt()).powi(2))
     }
     /// The log of the weight of a step of `d` m for its length: its Gaussian, under 0.
@@ -111,14 +112,14 @@ impl Spread {
         d * d / self.0
     }
     /// Whether a step of `d` m is tried (`STEP_CUT`).
-    fn tried(&self, d: f64) -> bool {
+    pub(super) fn tried(&self, d: f64) -> bool {
         self.cost(d) <= -STEP_CUT.ln()
     }
 }
 
 /// Whether the members of a slot of genes `genes` in cell `i` try a step to any of its neighbours (`STEP_CUT`): a slot
 /// that does not stays, at no cost.
-pub(super) fn walks(w: &World, i: usize, genes: &[f32; NG]) -> bool {
+pub(super) fn wanders(w: &World, i: usize, genes: &[f32; NG]) -> bool {
     let (cells, spread) = (w.mesh.cells(), Spread::of(genes));
     cells.around(i).0.iter().any(|&l| spread.tried(cells.dist()[l as usize]))
 }
@@ -149,8 +150,8 @@ fn options(taste: &mut Taste, a: u32, spread: &Spread) -> Vec<(u32, f64, f64)> {
 /// stay, and so does a life with no table of the cells' view. A floater (`floater`: a hunter with no range,
 /// `range`) has no `FAITH` and no worth in a cell where its kind's ranges are all held, its own cell among them, so it
 /// leaves for a cell with room; with none it stays.
-pub(super) fn plan(w: &World, i: usize, (genes, root): (&[f32; NG], u32), (body, own, full): (&Body, f64, f64), floater: bool) -> Hops {
-    if !w.life.sense.sees(i) || !walks(w, i, genes) {
+pub(super) fn route(w: &World, i: usize, (genes, root): (&[f32; NG], u32), (body, own, full): (&Body, f64, f64), floater: bool) -> Hops {
+    if !w.life.sense.sees(i) || !wanders(w, i, genes) {
         return Hops::default();
     }
     let spread = Spread::of(genes);

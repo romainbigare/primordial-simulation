@@ -65,10 +65,10 @@ export class Live {
   private courses: { began: ((b: boolean) => void)[]; frames: ((f: CourseFrame) => void)[]; ended: ((changed: boolean) => void)[] } = { began: [], frames: [], ended: [] };
   private url: string;
   /** The frames taken that wait for their answer (`shown`), and the listener that answers them when the page is hidden and
-   * tells the worker to hold the world while it is (worker.ts `hold`: the world steps and posts frames only while the page
+   * tells the worker to hold the world while it is (worker.ts `sight`: the world steps and posts frames only while the page
    * is in sight, and plays on as the user asked once it is). */
   private unanswered = 0;
-  private onHide = () => { if (document.hidden) this.answer(); this.worker.postMessage({ cmd: 'hold', on: document.hidden }); };
+  private onHide = () => { if (document.hidden) this.answer(); this.worker.postMessage({ cmd: 'sight', on: document.hidden }); };
 
   constructor(workerSource: string, wasm: ArrayBuffer, on: { ready: () => void; world: (w: World) => void; frame: (stats: Stats, changed: boolean, edited: boolean) => void; error: (text: string) => void; things: (data: Uint8Array | null) => void; brushed: (r: Brushed) => void; settled: (r: Settled) => void; undone: (done: boolean) => void; preview: (p: Preview) => void; relief: () => void; saved: (gz: Uint8Array<ArrayBuffer>, year: number) => void }) {
     this.url = URL.createObjectURL(new Blob([workerSource], { type: 'text/javascript' }));
@@ -126,7 +126,7 @@ export class Live {
       try { timed('world frames', () => { on.things(m.things); on.frame(m.stats, !same || m.edited, m.edited); }); } finally { this.shown(); }
     };
     this.worker.postMessage({ cmd: 'init', wasm }, [wasm]);
-    if (document.hidden) this.worker.postMessage({ cmd: 'hold', on: true });
+    if (document.hidden) this.worker.postMessage({ cmd: 'sight', on: true });
     document.addEventListener('visibilitychange', this.onHide);
   }
 

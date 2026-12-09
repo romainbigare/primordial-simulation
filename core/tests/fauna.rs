@@ -627,7 +627,7 @@ fn a_cold_body_takes_in_the_proportion_it_burns() {
         let mut w = w0.clone();
         let mut genes = TAKER_KINDS[COLD_ROW].genes;
         (genes[KEEP], genes[fauna::COAT]) = (keep, coat);
-        assert!(fauna::place(&mut w, i, (genes, COLD_ROW as u32), (FEW, 0.0)));
+        assert!(fauna::introduce(&mut w, i, (genes, COLD_ROW as u32), (FEW, 0.0)));
         let before = cover(&w);
         testkit::takers_month(&mut w, i);
         before - cover(&w)
@@ -654,7 +654,7 @@ fn kinds_keep_apart_by_the_slot_rule() {
     for &i in &cells {
         for (root, g) in [(0, low), (1, high)] {
             let m = fauna::adult(&g);
-            assert!(fauna::place(&mut w, i, (g, root), (N_WHOLE, 0.1 * m)));
+            assert!(fauna::introduce(&mut w, i, (g, root), (N_WHOLE, 0.1 * m)));
         }
     }
     let (within, mut shared) = (pcore::life::kin::APART * w.cfg.phys.alike, 0);
@@ -748,7 +748,7 @@ fn the_soft_part_stands_in_the_crown() {
 fn walkers(w: &mut World, i: usize, (forage, crowd, warm): (f32, f32, f32)) {
     let mut genes = TAKER_KINDS[3].genes;
     (genes[FORAGE], genes[CROWD], genes[WARM], genes[FAITH]) = (forage, crowd, warm, 0.0);
-    assert!(fauna::place(w, i, (genes, 3), (MANY, 0.1 * fauna::adult(&genes))));
+    assert!(fauna::introduce(w, i, (genes, 3), (MANY, 0.1 * fauna::adult(&genes))));
 }
 
 /// A dry land cell beside the mildest one (`testkit::mild_land`).
@@ -800,7 +800,7 @@ fn a_small_range_keeps_a_kind_in_its_cell() {
         let i = testkit::mild_land(&w);
         let mut genes = TAKER_KINDS[0].genes;
         (genes[ROAM], genes[FAITH]) = (roam, 0.0);
-        assert!(fauna::place(&mut w, i, (genes, 0), (MANY, 0.1 * fauna::adult(&genes))));
+        assert!(fauna::introduce(&mut w, i, (genes, 0), (MANY, 0.1 * fauna::adult(&genes))));
         pcore::step(&mut w);
         (0..w.mesh.cells().n()).filter(|&k| of(&w, k).any()).count()
     };
@@ -825,7 +825,7 @@ fn the_walk_is_paid_from_the_store() {
         let books = Books::now(&w);
         let mut genes = TAKER_KINDS[COLD_ROW].genes;
         (genes[ROAM], genes[FAITH]) = (roam, 0.0);
-        assert!(fauna::place(&mut w, i, (genes, COLD_ROW as u32), (MANY, store)));
+        assert!(fauna::introduce(&mut w, i, (genes, COLD_ROW as u32), (MANY, store)));
         pcore::step(&mut w);
         books.assert_kept(&w, 1e-9);
         let kept: f64 = (0..w.mesh.cells().n()).map(|k| of(&w, k).mol.iter().map(|g| g[STORE]).sum::<f64>()).sum();
@@ -850,7 +850,7 @@ fn faith_keeps_members_in_their_range() {
         let mut genes = TAKER_KINDS[3].genes;
         (genes[FORAGE], genes[CROWD], genes[WARM], genes[FAITH]) = (0.0, 0.0, 0.0, faith);
         let full = w.cfg.phys.store_most * fauna::adult(&genes);
-        assert!(fauna::place(&mut w, i, (genes, 3), (MANY, full)));
+        assert!(fauna::introduce(&mut w, i, (genes, 3), (MANY, full)));
         pcore::step(&mut w);
         w.counts.takers_moved[0] / MANY
     };
@@ -869,7 +869,7 @@ fn a_walker_takes_its_crowd_along() {
         let i = testkit::mild_land(&w);
         let mut genes = TAKER_KINDS[3].genes;
         (genes[FORAGE], genes[CROWD], genes[WARM], genes[FAITH]) = (0.0, crowd, 0.0, 0.0);
-        assert!(fauna::place(&mut w, i, (genes, 3), (MANY, 0.1 * fauna::adult(&genes))));
+        assert!(fauna::introduce(&mut w, i, (genes, 3), (MANY, 0.1 * fauna::adult(&genes))));
         pcore::step(&mut w);
         w.counts.takers_moved[0] / MANY
     };
@@ -929,7 +929,7 @@ fn hunt(prey: usize, (strength, prey_kg_m2): (f32, f64)) -> (World, usize) {
     let mut genes = TAKER_KINDS[HUNTER_ROW].genes;
     genes[fauna::STRENGTH] = strength;
     let m = fauna::adult(&genes);
-    assert!(fauna::place(&mut w, i, (genes, HUNTER_ROW as u32), (HUNTERS, 0.1 * m)));
+    assert!(fauna::introduce(&mut w, i, (genes, HUNTER_ROW as u32), (HUNTERS, 0.1 * m)));
     let m_prey = fauna::adult(&TAKER_KINDS[prey].genes);
     let members = prey_kg_m2 * pcore::contract::land(&w, i) / m_prey;
     testkit::takers(&mut w, i, prey, (members, 0.1 * m_prey));
@@ -1020,7 +1020,7 @@ fn a_hunter_walks_toward_prey() {
         testkit::takers(&mut w, j, SMALL_PREY_ROW, (members, 0.1 * m_prey));
         let mut genes = TAKER_KINDS[HUNTER_ROW].genes;
         (genes[FORAGE], genes[CROWD], genes[WARM], genes[FAITH], genes[ROAM], genes[fauna::STRENGTH]) = (4.0, 0.0, 0.0, 0.0, 3.3, strength);
-        assert!(fauna::place(&mut w, i, (genes, HUNTER_ROW as u32), (MANY, 0.1 * fauna::adult(&genes))));
+        assert!(fauna::introduce(&mut w, i, (genes, HUNTER_ROW as u32), (MANY, 0.1 * fauna::adult(&genes))));
         let books = Books::now(&w);
         pcore::step(&mut w);
         books.assert_kept(&w, 1e-9);
@@ -1054,10 +1054,10 @@ fn prey_keep_away_from_predators() {
         let (i, danger, safe) = twin_neighbours(&w);
         let mut genes = TAKER_KINDS[SMALL_PREY_ROW].genes;
         (genes[FORAGE], genes[CROWD], genes[WARM], genes[FAITH], genes[ROAM], genes[fauna::FEAR]) = (0.0, 0.0, 0.0, 0.0, 3.3, fear);
-        assert!(fauna::place(&mut w, i, (genes, SMALL_PREY_ROW as u32), (MANY, 0.1 * fauna::adult(&genes))));
+        assert!(fauna::introduce(&mut w, i, (genes, SMALL_PREY_ROW as u32), (MANY, 0.1 * fauna::adult(&genes))));
         let hunter = TAKER_KINDS[HUNTER_ROW].genes;
         let members = PREY_KG_M2 * pcore::contract::land(&w, danger) / fauna::adult(&hunter);
-        assert!(fauna::place(&mut w, danger, (hunter, HUNTER_ROW as u32), (members, 0.1 * fauna::adult(&hunter))));
+        assert!(fauna::introduce(&mut w, danger, (hunter, HUNTER_ROW as u32), (members, 0.1 * fauna::adult(&hunter))));
         let books = Books::now(&w);
         pcore::step(&mut w);
         books.assert_kept(&w, 1e-9);
@@ -1236,7 +1236,7 @@ fn a_hunter_walks_toward_what_it_can_digest() {
         testkit::takers(&mut w, prey, SMALL_PREY_ROW, (members, 0.1 * m_prey));
         let mut genes = TAKER_KINDS[HUNTER_ROW].genes;
         (genes[FORAGE], genes[CROWD], genes[WARM], genes[FAITH], genes[ROAM], genes[fauna::ENZYME]) = (4.0, 0.0, 0.0, 0.0, 3.3, enzyme);
-        assert!(fauna::place(&mut w, i, (genes, HUNTER_ROW as u32), (MANY, 0.1 * fauna::adult(&genes))));
+        assert!(fauna::introduce(&mut w, i, (genes, HUNTER_ROW as u32), (MANY, 0.1 * fauna::adult(&genes))));
         let books = Books::now(&w);
         pcore::step(&mut w);
         books.assert_kept(&w, 1e-9);
@@ -1260,7 +1260,7 @@ fn an_empty_member_gives_up_its_range() {
         testkit::cover(&mut w, lush, LUSH_KG);
         let mut genes = TAKER_KINDS[SMALL_PREY_ROW].genes;
         (genes[FORAGE], genes[CROWD], genes[WARM], genes[FAITH], genes[ROAM], genes[fauna::FEAR]) = (1.0, 0.0, 0.0, 4.0, 3.3, 0.0);
-        assert!(fauna::place(&mut w, i, (genes, SMALL_PREY_ROW as u32), (MANY, store * fauna::adult(&genes))));
+        assert!(fauna::introduce(&mut w, i, (genes, SMALL_PREY_ROW as u32), (MANY, store * fauna::adult(&genes))));
         let books = Books::now(&w);
         pcore::step(&mut w);
         books.assert_kept(&w, 1e-9);

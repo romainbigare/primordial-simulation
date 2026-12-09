@@ -191,10 +191,10 @@ pub fn garden(w: &World, c: &pcore::cover::Cover, (t, moist, sun, tick): (f64, f
 }
 
 /// `members` takers of the starting kind of row `row` of `life::TAKER_KINDS` placed in cell `i`, each with `store` kg of
-/// fuel (`fauna::place`).
+/// fuel (`fauna::introduce`).
 pub fn takers(w: &mut World, i: usize, row: usize, (members, store): (f64, f64)) {
     let genes = crate::life::TAKER_KINDS[row].genes;
-    assert!(pcore::fauna::place(w, i, (genes, row as u32), (members, store)), "no room for takers in cell {i}");
+    assert!(pcore::fauna::introduce(w, i, (genes, row as u32), (members, store)), "no room for takers in cell {i}");
 }
 
 /// The takers' month of cell `i` alone, its surroundings as they stand (`fauna::step` on a chunk of that cell).

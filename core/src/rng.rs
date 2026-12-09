@@ -45,6 +45,23 @@ const U16_SPAN: f32 = 65536.0;
 /// The mean past which a Poisson draw is taken as its normal (`Rng::poisson`).
 const POISSON_NORMAL: f64 = 50.0;
 
+/// The draws of the takers (`Purpose::Fauna`) are told apart by what they are for: the stream's tag sits in the top bits of
+/// its node key, above the ids of the cells, slots and groups the draws of one kind are keyed by (below 2^60), so two kinds
+/// of draws never meet (the numbers are part of the streams: do not renumber).
+#[derive(Clone, Copy)]
+#[repr(u64)]
+pub enum Stream {
+    /// A slot's month in a cell (`fauna::step`): its deaths, growth, births, dispersal and walks
+    Month = 0,
+    /// The members a harm kills (`fauna::Blow`), keyed by a hash of the harm and the group's place, whose bits spread over
+    /// all of the key: it meets another kind's only by the chance of two 64-bit hashes
+    Harm = 1 << 60,
+    /// The members a group of prey loses to the eaters (`fauna::kill`)
+    Kill = 1 << 61,
+    /// The lots that landed in a cell after the chunks ran (`fauna::deliver`)
+    Landing = 1 << 62,
+}
+
 pub struct Rng(u64);
 
 impl Rng {
@@ -55,6 +72,10 @@ impl Rng {
     /// The stream of a purpose at a day and a node index.
     pub fn new(seed: u64, tick: u64, node: u64, purpose: Purpose) -> Self {
         Rng(mix(Self::key(seed, tick, node, purpose)))
+    }
+    /// The stream of the takers' draws of kind `stream` for the agent `id` (a cell, a slot or a group, below 2^60).
+    pub fn taker(seed: u64, tick: u64, stream: Stream, id: u64) -> Self {
+        Self::new(seed, tick, stream as u64 ^ id, Purpose::Fauna)
     }
     #[inline]
     pub fn u64(&mut self) -> u64 {

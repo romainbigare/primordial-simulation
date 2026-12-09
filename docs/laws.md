@@ -1119,7 +1119,7 @@ light reaction takes it up as fast as rot and burning give it back.
 `core/src/cover/`. A cell's cover is a node of the store (`Class::Life`), kept with its takers in `life::Cell`; the
 chunk of the cell is its one writer and its law books its own side. **Life's month** (`life::month`) runs after Flow's
 air and liquid steps and before Change: per chunk the cover's month (`cover::step`) then the takers' (3b); then the
-flames (3c); then seeds land (`cover::landed`) and young takers land (`fauna::land`). All moves go through the cell's
+flames (3c); then seeds land (`cover::landed`) and young takers land (`fauna::deliver`). All moves go through the cell's
 view (`store::Moves`) and `life::book`, with their heat; at the month's end the cover's heat comes to its ground's
 temperature.
 
@@ -1394,6 +1394,8 @@ matter (10); per slot its heat, its balance (`Fauna::net`), 15 genes (`fauna::MA
 only through the contract (0; `cli/tests/sides.rs`) and book as the life (`life::Books`, `life::book`). They live on
 its land (`contract::land`); where it goes under they find nothing and starve.
 
+**What the page shows of a body comes from one place in the core, `fauna/show.rs` (the stride and top sprint of a member, what each slot did in its month); no law reads it.**
+
 **One month** (`fauna::step`), right after the cover's on the same cell, group by group (a young member is a body of
 its own mass):
 - **Body and pace** (`body::body`): a member stands at its `KEEP` gene where its ground (`contract::place`) is colder,
@@ -1611,7 +1613,7 @@ its own mass):
   under 1), so in the hop it leaves first, to a cell with room; with none it stays. Its walk is paid as any walk, and
   what leaves goes by `land::send`, so the books stay. Nothing kills a floater but the causes of the month. The room
   is seen as the month started, in the table of `fauna::sense`.
-- **Lots leave** (`land::disperse`, `land::send`, `fauna::land`): a lot is members of one group of one slot going to a
+- **Lots leave** (`land::disperse`, `land::send`, `fauna::deliver`): a lot is members of one group of one slot going to a
   cell, with their amounts and heat. Young that mature go in lots (one per member under `N_WHOLE`, else 8) drawn by the
   seeds' kernel (`life::lot`); walkers go by the movement above. Lots for another cell wait in the outbox and land after
   every chunk, cell by cell, by the slot rule (a slot in deficit they take dies), whole by a keyed draw, young as young
@@ -1852,4 +1854,4 @@ never read a kind.
   years after it, on every cell whose takers have mass, at `START_SHARE` of `PREDATOR_LINE` of that mass (about 90 kg of
   carnivore to 10,000 kg of prey, Carbone and Gittleman 2002); whole below `N_WHOLE` by a keyed draw, with `START_STORE`
   of their living mass as fuel, at body temperature, from the outside node
-  (`worldgen::life::place_takers`, `fauna::place`, `contract::placed`).
+  (`worldgen::life::place_takers`, `fauna::introduce`, `contract::placed`).

@@ -47,9 +47,7 @@ const LOAD_SHOWS: f64 = 0.25;
 /// m³/s, and load, g/m³, last sent to the page (`tape::Table::discharge`, `tape::Table::load`; none before the first);
 /// the brush's stroke under way (`Stroke`; none between strokes: a stroke ends at `settle`) and the strokes begun;
 /// whether an edit changed the world since the last frame (`frame`), so a stroke's end sends one only then (`settle`);
-/// a copy of the world as it stands now, kept while it waits for edits (`hold`: after a pause, an undo or a stroke's
-/// settling; and after a stroke that changed nothing), which the next stroke takes as the world before it, so its first
-/// call copies nothing; the world as it was before the last stroke that changed it began, till the world steps on
+/// the world as it was before the last stroke that changed it began, a lean copy (`Scratch::clone`), till the world steps on
 /// (`undo`), with the samples that stroke moved (`shown::Area`); of the version of the ground the page shows
 /// (`ground_shown`) and of each built since, oldest first (`since`, `Built`), what edits had shaped, from which
 /// `preview` tells the page what edits moved since: the last is the version the cells' table is of; the samples the
@@ -67,7 +65,6 @@ struct Live {
     stroke: Option<Stroke>,
     strokes: u64,
     unframed: bool,
-    ready: Option<World>,
     before: Option<(World, shown::Area)>,
     since: Vec<Built>,
     painted: shown::Area,
@@ -103,7 +100,7 @@ impl Live {
     fn new(world: World, (plan, kept): (Schedule, tape::Kept)) -> Live {
         let cells = tape::Table::new(&world);
         let since = vec![Built::of(&world)];
-        Live { built: world.relief.version, world, plan, kept, cells, made: None, held: None, sent: Vec::new(), stroke: None, strokes: 0, unframed: false, ready: None, before: None, since, painted: shown::Area::NONE, edits: 0, forecast: None, course: None }
+        Live { built: world.relief.version, world, plan, kept, cells, made: None, held: None, sent: Vec::new(), stroke: None, strokes: 0, unframed: false, before: None, since, painted: shown::Area::NONE, edits: 0, forecast: None, course: None }
     }
     /// Where the world built its samples anew (a build, a reshape, an undo): the cells' table found again, as the cells'
     /// ground and the shore moved (`tape::Table::update`), and what edits had shaped kept as the new version's.
@@ -294,7 +291,7 @@ pub extern "C" fn step_month() {
         if l.stroke.is_some() {
             l.settle();
         }
-        (l.ready, l.before) = (None, None);
+        l.before = None;
         l.changing();
         if l.world.month() % l.world.cfg.months_per_year as u64 == 0 {
             l.plan.place(&mut l.world);
