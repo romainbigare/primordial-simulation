@@ -1,5 +1,6 @@
 //! The world core: the ground, the air and the cover by their laws. No IO, no wall clock, no Earth words.
 
+pub mod bits;
 pub mod change;
 pub mod check;
 pub mod chem;
@@ -14,6 +15,7 @@ pub mod flow;
 mod ground;
 pub mod inside;
 pub mod life;
+pub mod mols;
 mod math;
 pub mod par;
 mod params;
@@ -27,5 +29,5 @@ pub mod units;
 mod world;
 
 pub use params::{Config, Physics};
-pub use schedule::{day_with_month_at_start, day_with_month_at_start_marked, month_start, step, step_marked, step_with_air, Stage, AIR_STEP_DAYS};
+pub use schedule::{day_with_month_at_start, day_with_month_at_start_marked, month_start, step, step_marked, step_with_air, Pass, Stage, AIR_STEP_DAYS};
 pub use world::{Counters, Taken, World, AIR};

@@ -1,6 +1,6 @@
 //! The reactor of Law 2: the rate law and its helpers, and `Reactor`, which reacts the amounts of one node, body or part.
 
-use crate::{chem::{Chemistry, Phase, Reaction}, math::{add_times, one_minus_exp}, ground::ground_cap, units::P_REF, Config};
+use crate::{bits::Bits, chem::{Chemistry, Phase, Reaction}, math::{add_times, one_minus_exp}, ground::ground_cap, units::P_REF, Config};
 
 /// A reaction whose fraction over the world's year stays below this is frozen and skipped.
 const NEGLIGIBLE: f64 = 1e-12;
@@ -34,7 +34,7 @@ pub struct Reactor {
     /// Per reaction: does it store absorbed light (light-driven and taking energy: it runs only in the cover, which
     /// catches the light, `cover::step`)? And its inputs, a bit per substance.
     lit: Vec<bool>,
-    needs: Vec<u64>,
+    needs: Vec<Bits>,
     /// Per substance: heat capacity, melting and boiling point, molar mass (kg/mol).
     cp: Vec<f64>,
     melt: Vec<f64>,
@@ -48,7 +48,7 @@ pub struct Reactor {
     ph: Vec<Phase>,
     /// Amount of each substance that can react now (for a gas, with the gas around), and a bit for each above 0.
     pub(super) av: Vec<f64>,
-    held: u64,
+    held: Bits,
     /// Effective rate of each reaction in this sub-step, 1/s (0 = idle), and the reactions with all their inputs.
     kap: Vec<f64>,
     on: Vec<usize>,
@@ -186,7 +186,7 @@ impl Reactor {
         let mut rc = Reactor {
             thr: chem.reactions.iter().map(|rx| frozen_below(rx, year)).collect(),
             lit: chem.reactions.iter().zip(&dh).map(|(rx, &d)| rx.light && d > 0.0).collect(),
-            needs: chem.reactions.iter().map(|rx| rx.inputs.iter().fold(0, |m, &(k, _)| m | 1 << k)).collect(),
+            needs: chem.reactions.iter().map(|rx| rx.inputs.iter().fold(Bits::empty(ns), |mut m, &(k, _)| { m.set(k as usize); m })).collect(),
             dh,
             cp: chem.subs.iter().map(|s| s.cp).collect(),
             melt: chem.subs.iter().map(|s| s.melt).collect(),
@@ -196,6 +196,7 @@ impl Reactor {
             ph: vec![Phase::Solid; ns],
             minor: vec![false; nr],
             aired: 1.0,
+            held: Bits::empty(ns),
             held_on: chem.reactions.iter().map(|rx| rx.inputs.iter().any(|p| chem.subs[p.0 as usize].bound)).collect(),
             ..Default::default()
         };
@@ -268,12 +269,14 @@ impl Reactor {
     /// Phase and available amount of each substance at `t`, and the total of each phase (a solid is a phase of its own);
     /// where a reaction may be slowed, the node's matter (`kg`).
     pub(super) fn phases(&mut self, chem: &Chemistry, n: &[f64], gas: Option<&[f64]>, t: f64) -> [f64; 3] {
-        let (mut tot, mut held) = ([0.0; 3], 0);
+        let (mut tot, mut held) = ([0.0; 3], Bits::empty(n.len()));
         for k in 0..n.len() {
             let p = (t >= self.melt[k] || n[k] > 0.0 && t >= chem.melt_in(k, |j| n[j])) as usize + (t >= self.boil[k]) as usize;
             let a = if let (Some(g), 2) = (gas, p) { n[k] + g[k] } else { n[k] };
             (self.ph[k], self.av[k]) = (PHASES[p], a);
-            held |= ((a > 0.0) as u64) << k;
+            if a > 0.0 {
+                held.set(k);
+            }
             tot[p] += a;
         }
         self.held = held;
@@ -333,7 +336,7 @@ impl Reactor {
         for (r, rx) in chem.reactions.iter().enumerate() {
             self.kap[r] = 0.0;
             // One whose inputs are not all here has none of the scarcest.
-            if self.needs[r] & !self.held != 0 {
+            if self.needs[r].lacks_any_of(&self.held) {
                 continue;
             }
             let cr = open_catalyst(rx.open, self.moist);

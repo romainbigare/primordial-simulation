@@ -8,7 +8,7 @@ use super::budget::{self, BUDGET, BUILDING, DIED, EXUDED, ROUNDED, SEEDS, SHED, 
 use super::build::per_input;
 use super::dna::Dna;
 use super::{Cover, Parts, EMPTY_KG, FUEL, GROUPS, NO_ROOT, NP, SLOTS, WALL};
-use crate::units::MAX_SUBSTANCES;
+use crate::mols::Mols;
 use crate::chem::{Chemistry, Phase};
 use crate::store::{Class, Node};
 use crate::{life::Chunk, Counters, World};
@@ -116,7 +116,7 @@ pub fn live(w: &World, c: &mut Cover, p: &Parts, a: &Around, (i, dt): (usize, f6
     let feet = feet(w, c, (&mm, rho, n), i, &a.soak);
     let lying = super::lying::month(w, c, p, a, (i, area, dt), &mut flows, counts);
     if area <= 0.0 {
-        let mut b = Books::new(a.air, flows);
+        let mut b = Books::new(a.air.clone(), flows);
         (0..NP).for_each(|q| b.dead[p.sub[q]] += lying[q]);
         empty(c, (p, &mm, &e, n), &mut b);
         (c.keep, c.film, c.reach) = (0.0, 0.0, 0.0);
@@ -160,7 +160,7 @@ pub fn live(w: &World, c: &mut Cover, p: &Parts, a: &Around, (i, dt): (usize, f6
     super::canopy::shade(c, &layers[..n_layers], |q, f, bottom, layer| (s[q].shade, s[q].bottom, s[q].layer) = (f, bottom, layer));
     let (a_abs, lit): (f64, f64) = (s[..n].iter().map(|x| x.abs).sum(), s[..n].iter().map(|x| x.abs * x.shade).sum());
     let caught = dl * a_abs;
-    let mut b = Books::new(a.air, flows);
+    let mut b = Books::new(a.air.clone(), flows);
     (0..NP).for_each(|q| b.dead[p.sub[q]] += lying[q]);
     let before = c.content(&e);
     // The light per unit of absorbing area at the top of its layers: with no leaves, all that reaches the ground.
@@ -261,10 +261,10 @@ fn grow(w: &World, c: &mut Cover, (p, e): (&Parts, &[f64; NP]), (s, pays, season
     let plans: Vec<_> = order.iter().map(|&x| (season[x] && (pays[x] || super::build::frame_short(w, c, p, x, &s[x]) <= 0.0)).then(|| super::build::per_kg(w, c, p, x, (&s[x], &growth[x]))).flatten()).collect();
     // (A lone slot of a lone patch's share is all of it.)
     let shared = order.len() > 1 || c.patch_count() > 1;
-    let wants: Vec<_> = order.iter().zip(&plans).filter(|_| shared).map(|(&x, k)| k.as_ref().map_or([0.0; MAX_SUBSTANCES], |k| super::build::wants(w, (c, k), p, x, &s[x]))).collect();
+    let wants: Vec<_> = order.iter().zip(&plans).filter(|_| shared).map(|(&x, k)| k.as_ref().map_or(Mols::zero(w.chem.ns()), |k| super::build::wants(w, (c, k), p, x, &s[x]))).collect();
     let ns = w.chem.ns();
     let roots: Vec<f64> = order.iter().map(|&x| s[x].drunk / super::upkeep::uptake(&w.cfg.phys, &c.genes[x])).collect();
-    let mut got = vec![[0.0; MAX_SUBSTANCES]; order.len()];
+    let mut got = vec![Mols::zero(ns); order.len()];
     // Each patch's slots share its share of the ground's minerals, those of them that some slot wants.
     let mut want = Vec::new();
     for patch in (0..c.patch_count()).filter(|_| shared) {
@@ -277,7 +277,7 @@ fn grow(w: &World, c: &mut Cover, (p, e): (&Parts, &[f64; NP]), (s, pays, season
         }
     }
     for (q, (&x, plan)) in order.iter().zip(&plans).enumerate() {
-        let mut ground = if shared { got[q] } else { a.ground };
+        let mut ground = if shared { std::mem::replace(&mut got[q], Mols::zero(0)) } else { a.ground.clone() };
         grow_slot(w, c, (p, e), x, (&s[x], pays[x], season[x], plan.as_ref(), &growth[x]), (i, a.tick, a.t, dt), &mut ground, (b, counts));
     }
 }
@@ -322,7 +322,7 @@ fn shares(held: f64, want: &[f64], roots: &[f64]) -> Vec<f64> {
 /// groups of plants by `growth` (`Cover::grew`); it counts what it built (`Counters::grown`), exudes the fuel past its
 /// reserve it could not use (out of season its fuel is its store), and sets what rounding left below zero to zero.
 #[allow(clippy::too_many_arguments)]
-fn grow_slot(w: &World, c: &mut Cover, (p, e): (&Parts, &[f64; NP]), x: usize, (s, pays, season, plan, growth): (&Slot, bool, bool, Option<&super::build::PerKg>, &[f64; GROUPS]), (i, tick, t, dt): (usize, u64, f64, f64), ground: &mut [f64; MAX_SUBSTANCES], (b, counts): (&mut Books, &mut Counters)) {
+fn grow_slot(w: &World, c: &mut Cover, (p, e): (&Parts, &[f64; NP]), x: usize, (s, pays, season, plan, growth): (&Slot, bool, bool, Option<&super::build::PerKg>, &[f64; GROUPS]), (i, tick, t, dt): (usize, u64, f64, f64), ground: &mut [f64], (b, counts): (&mut Books, &mut Counters)) {
     let mm = p.mm(&w.chem);
     let (held, sent, made, out) = (budget::held(e, &c.mol[x]), b.budget[SEEDS], c.built(&mm, x), c.seeds.len());
     if let Some(k) = plan {

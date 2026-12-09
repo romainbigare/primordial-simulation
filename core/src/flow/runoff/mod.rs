@@ -148,19 +148,19 @@ pub(super) fn surface(w: &mut World, s: &mut Scratch, (liq, tmin): (&[usize], f6
     // (Where the surges stood, their liquid falls as the sheet drains, the same share; their mark stays; the dead they
     // laid stay, and rot as the dead walls standing fall, `Physics::snag_life`.)
     let rots = (-dt / w.cfg.phys.snag_life).exp() as f32;
-    w.counts.flood.iter_mut().for_each(|f| f.1 = [f.1[0] * kept as f32, f.1[1], f.1[2] * rots]);
+    w.aftermath.flood.iter_mut().for_each(|f| f.1 = [f.1[0] * kept as f32, f.1[1], f.1[2] * rots]);
     if s.state.sheet.iter().all(|&m3| m3 <= 0.0) {
         s.state.sheet = Vec::new();
-        w.counts.flood.iter_mut().for_each(|f| f.1[0] = 0.0);
+        w.aftermath.flood.iter_mut().for_each(|f| f.1[0] = 0.0);
     }
-    w.counts.flood.retain(|f| f.1[0] > 0.0 || f.1[2] >= WRACK_LEAST_KG);
+    w.aftermath.flood.retain(|f| f.1[0] > 0.0 || f.1[2] >= WRACK_LEAST_KG);
     // (Over a month the silt a flood carried out into the open liquid has settled; a settle takes no time.)
     if dt > 0.0 {
-        w.counts.silt = Vec::new();
+        w.aftermath.silt = Vec::new();
     }
     // (A course's stream that fell under a channel's swell is over.)
-    let streams: Vec<(u32, f32)> = std::mem::take(&mut w.counts.streams);
-    w.counts.streams = streams.into_iter().filter(|&(_, q)| super::streams_now(w, q) >= super::FLOOD_LEAST_M3S).collect();
+    let streams: Vec<(u32, f32)> = std::mem::take(&mut w.aftermath.streams);
+    w.aftermath.streams = streams.into_iter().filter(|&(_, q)| super::streams_now(w, q) >= super::FLOOD_LEAST_M3S).collect();
     book_all(w, s, liq, &[&x, &edge]);
     if !edge.a.is_empty() {
         let heat: f64 = edge.rows.chunks_exact(edge.width).map(|r| r[edge.width - 1]).sum();
@@ -215,7 +215,7 @@ pub const SHEET_LOAD_G: f32 = 250.0;
 const SHEET_LEAST_M: f64 = 0.01;
 
 /// A surge's debris on a sample lighter than this, kg/m², once its sheet ran off, is gone from the flood's record
-/// (`Counters::flood`): a few twigs a m².
+/// (`Aftermath::flood`): a few twigs a m².
 const WRACK_LEAST_KG: f32 = 0.05;
 
 /// The share of a sheet that stays standing over a pass of `dt` seconds (`Config::edit_sheet_days`): all over no time.

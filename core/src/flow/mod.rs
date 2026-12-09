@@ -31,7 +31,7 @@ pub use basin::{dry_at, spills, Pool};
 pub(crate) use basin::surface_at;
 pub use channel::Channel;
 pub(crate) use level::level_of;
-pub use inside::{flood_channels, land_shares, levels, lowest, means, sheet_depths, sheet_levels, sheet_runs, shores, streams_now, swollen, FLOOD_LEAST_M3S};
+pub use inside::{flood_channels, Aftermath, land_shares, levels, lowest, means, sheet_depths, sheet_levels, sheet_runs, shores, streams_now, swollen, FLOOD_LEAST_M3S};
 pub(crate) use inside::sheet_m3;
 pub use shore::{shore, Feet, Shore};
 
@@ -44,10 +44,10 @@ use crate::{store::Class, AIR, World};
 use land::ground_state;
 use scratch::tables;
 
-/// Each part of the law (`state`, `air`, `liquid`, `creep`, `refresh`) is a pass of the month (`schedule`). This
-/// one: the state of ground and air nodes from the world now, which the other laws read (in full at each month's start,
-/// the air's columns too, `air::state`, so a world resumed there goes on as an unbroken one; the survey builds it in
-/// full then, `built_now`).
+/// Each part of the law (`air`, `liquid`, `creep`, `refresh`) is a pass of the month (`schedule`). This one is not: the
+/// month's start builds it (`contract::surroundings`). The state of ground and air nodes from the world now, which the
+/// other laws read (in full at each month's start, the air's columns too, `air::state`, so a world resumed there goes
+/// on as an unbroken one).
 pub fn state(w: &mut World, full: bool) {
     with(w, true, |w, s| {
         ground_now(w, s, full);
@@ -61,20 +61,11 @@ pub fn state(w: &mut World, full: bool) {
 }
 
 /// The state of ground nodes (`ground_state`): only what changed since it was last rebuilt, or every node with `full`
-/// (each month's start, after the month's refresh changed what is present) or when the caches are new. A full build
-/// notes the time it was made (`built_now`).
+/// (each month's start, after the month's refresh changed what is present) or when the caches are new.
 fn ground_now(w: &World, s: &mut Scratch, full: bool) {
     let full = full || s.heat.len() != w.mesh.level(AIR).n();
     ground_state(w, s, (full, true));
     s.built_at = Some(w.time);
-    if full {
-        s.full_at = Some(w.time);
-    }
-}
-
-/// Was the state of ground nodes built in full at the world's time now? Then the `state` process has nothing to add.
-pub(crate) fn built_now(w: &World) -> bool {
-    w.scratch.full_at == Some(w.time)
 }
 
 /// The air's step for `dt` seconds (`air::step`), booked whole, from the state of ground and air nodes (brought up to
@@ -167,18 +158,20 @@ pub fn creep(w: &mut World, dt: f64) {
     });
 }
 
-/// The pores of some ground nodes change (`change`, `soil::month`, which names them), their lifts and falls booked: the
-/// liquid they hold and let stand rises or falls with them, and its potential energy goes to or from its ground's heat
-/// (`potential::Lifts`); the state of those nodes is found anew from them (`land::cells_state`), or of every node where
-/// it was not built at the world's time now; where no pores changed, nothing is found again.
-pub fn new_pores(w: &mut World, change: impl FnOnce(&mut World) -> Vec<u32>) {
+/// The pores of the ground nodes `cells` change (`soil::month`, which names them; `change` sets them), their lifts and
+/// falls booked: the liquid they hold and let stand rises or falls with them, and its potential energy goes to or from
+/// its ground's heat (`potential::Lifts`, started before `change`); the state of those nodes is found anew from them
+/// (`land::cells_state`), or of every node where it was not built at the world's time now. Where no pores change, Flow
+/// is not opened.
+pub fn new_pores(w: &mut World, cells: &[u32], change: impl FnOnce(&mut World)) {
+    if cells.is_empty() {
+        ensure(w);
+        return;
+    }
     with(w, true, |w, s| {
-        let cells = change(w);
-        if cells.is_empty() {
-            return;
-        }
+        change(w);
         if s.built_at == Some(w.time) {
-            land::cells_state(w, s, &cells, true);
+            land::cells_state(w, s, cells, true);
         } else {
             ground_now(w, s, true);
         }
@@ -190,8 +183,10 @@ pub fn refresh(w: &mut World) {
     with(w, false, |w, s| scratch::refresh(w, s));
 }
 
-/// Build the working memory of the law where it is missing (`with`).
-pub(crate) fn ensure(w: &mut World) {
+/// Build the working memory of the law where it is missing (`with`), with the state of the ground nodes found again from
+/// the amounts: a copy of a world has none (`Scratch::clone`), and what reads a cache of it (`World::pond_levels`,
+/// `pores_lack`) comes after this.
+pub fn ensure(w: &mut World) {
     with(w, false, |_, _| {});
 }
 

@@ -120,6 +120,34 @@ fn a_copy_of_the_world_steps_as_the_world() {
     assert_eq!(fingerprint(&copy), fingerprint(&w));
 }
 
+/// The copy a shell keeps for an undo (`World::clone`, lean) put back after edits and found again (`flow::ensure`) is
+/// the world it was: its snapshot is the copy's to the last bit before, and after, the books are kept and the ground
+/// holds what it did to within the rounding of the new state of its ground nodes; and the month after steps as the
+/// world's does, to the same books.
+#[test]
+fn an_undone_edit_leaves_the_world_as_it_was() {
+    use pcore::edit::{Act, Edit};
+    use pcore::store::Class;
+    let mut w = two_kinds();
+    run(&mut w, 2);
+    let (was, kept, books) = (fingerprint(&w), w.clone(), worldgen::testkit::Books::now(&w));
+    let ground = |w: &World| w.store.amounts(Class::Ground).to_vec();
+    let moved = |a: &[f64], b: &[f64]| a.iter().zip(b).map(|(x, y)| (x - y).abs() / x.abs().max(y.abs()).max(1e-9)).fold(0.0, f64::max);
+    let before = ground(&w);
+    let [x0, y0, x1, y1] = w.map.bounds(worldgen::testkit::dry_land(&w));
+    let act = Act::Ground { radius_m: 0.4 * w.map.side, height_m: 20.0, stroke_m: 0.0, make: 0 };
+    assert!(w.edit(&[Edit { place: [(x0 + x1) / 2.0, (y0 + y1) / 2.0], act }])[0]);
+    w.settle();
+    assert!(moved(&ground(&w), &before) > 1e-6, "the edit moved no ground");
+    let mut back = kept;
+    assert_eq!(fingerprint(&back), was, "the copy is not the world it copies");
+    pcore::flow::ensure(&mut back);
+    books.assert_kept(&back, 1e-9);
+    assert!(moved(&ground(&back), &before) < 1e-9, "the ground is not as it was");
+    step(&mut back);
+    books.assert_kept(&back, 1e-9);
+}
+
 /// A roster run resumed from a snapshot taken before some of its kinds are due places them as the unbroken run does:
 /// the snapshot carries the schedule, and both runs end with the same world.
 #[test]
@@ -443,3 +471,32 @@ fn yearly_series_counts_the_minerals() {
     assert!(col("min0_land", last) > 0.0 && col("min0_dead_land", last) > 0.0 && col("min0_cover", last) > 0.0);
 }
 
+
+/// What a flood left (`World::aftermath`) is saved with the world: a world loaded while its sheet stands and its streams
+/// run draws the same flood (`flow::flood_channels`) and keeps the same sheet, and a month on they are still the same.
+#[test]
+fn a_flood_saved_mid_way_is_drawn_again() {
+    use pcore::edit::{Act, Edit, Source};
+    let mut w = worldgen::testkit::small_world();
+    let coast = (0..w.mesh.cells().n()).find(|&i| w.is_land(i) && w.mesh.cells().around(i).1.iter().any(|&m| !w.is_land(m as usize))).expect("a coast");
+    let [x0, y0, x1, y1] = w.map.bounds(coast);
+    let high = w.terrain_samples().h.iter().fold(0.0f64, |a, &h| a.max(h));
+    let surge = Edit { place: [(x0 + x1) / 2.0, (y0 + y1) / 2.0], act: Act::Surge { radius_m: 0.3 * w.map.side, depth_m: 0.1 * high, source: Source::Open } };
+    assert_eq!(w.edit(&[surge]), [true]);
+    // (The channels' sizes are read from Flow's caches, which a loaded world finds again: they match to a few parts in 10^6.)
+    let drawn = |w: &World| (pcore::flow::flood_channels(w), format!("{:?}", w.aftermath));
+    let alike = |a: &(Vec<(u32, pcore::flow::Channel)>, String), b: &(Vec<(u32, pcore::flow::Channel)>, String)| {
+        a.1 == b.1 && a.0.len() == b.0.len() && a.0.iter().zip(&b.0).all(|(x, y)| x.0 == y.0 && (x.1.width / y.1.width - 1.0).abs() < 1e-4 && (x.1.depth / y.1.depth - 1.0).abs() < 1e-4)
+    };
+    let was = drawn(&w);
+    assert!(!was.0.is_empty() && !w.aftermath.flood.is_empty(), "the surge left a flood");
+    let mut bytes = vec![];
+    tape::snapshot_bytes(&w, &(), &mut bytes).unwrap();
+    let (mut b, ()) = tape::read_snapshot(&bytes[..]).unwrap();
+    let now = drawn(&b);
+    assert_eq!(now.1, was.1, "the flood left, loaded");
+    assert!(alike(&now, &was), "the flood loaded");
+    step(&mut w);
+    step(&mut b);
+    assert!(alike(&drawn(&b), &drawn(&w)), "the flood a month on");
+}

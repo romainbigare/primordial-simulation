@@ -4,7 +4,7 @@
 
 use crate::chem::{Chemistry, Heat, Phase, Reaction};
 use crate::store::{Moves, Node};
-use crate::units::MAX_SUBSTANCES;
+use crate::mols::Mols;
 use crate::{World, AIR};
 
 /// What a life of a cell changes outside itself in a month: per substance the mol it takes in (+) or gives out (-), the
@@ -12,18 +12,18 @@ use crate::{World, AIR};
 /// offers, mol (infinite for what is not a gas: the ground's inputs are limited where they are read); and the `N`
 /// flows of its budget, J.
 pub struct Books<const N: usize> {
-    pub ext: [f64; MAX_SUBSTANCES],
+    pub ext: Mols,
     pub heat: f64,
-    pub dead: [f64; MAX_SUBSTANCES],
-    pub air: [f64; MAX_SUBSTANCES],
+    pub dead: Mols,
+    pub air: Mols,
     pub budget: [f64; N],
 }
 
 impl<const N: usize> Books<N> {
     /// Nothing changed yet, where the cell's share of its air node offers `air` (per substance, mol) and the budget's
     /// flows start at `budget`.
-    pub fn new(air: [f64; MAX_SUBSTANCES], budget: [f64; N]) -> Books<N> {
-        Books { ext: [0.0; MAX_SUBSTANCES], heat: 0.0, dead: [0.0; MAX_SUBSTANCES], air, budget }
+    pub fn new(air: Mols, budget: [f64; N]) -> Books<N> {
+        Books { ext: Mols::zero(air.len()), heat: 0.0, dead: Mols::zero(air.len()), air, budget }
     }
     /// The most units of `rx` the gas the cell's share of its air node still offers allows (what this life took of it
     /// this month counted), for a life made of the substances `sub`.

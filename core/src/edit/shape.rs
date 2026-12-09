@@ -125,6 +125,13 @@ impl World {
         self.move_ground(&cells, 1.0, &self.mix_of(make));
     }
 
+    /// The ground about the samples `givers` (of samples `across` a row) slides till it stands no steeper than loose
+    /// ground rests at (`World::slid`), what slid laid as loose ground of the substances `mix` (`move_ground`).
+    pub(super) fn slide_as(&mut self, givers: &[usize], mix: &[(usize, f64)], across: usize) {
+        let slid = self.slid(givers, &givers.iter().map(|&k| (k, 0.0)).collect::<Vec<_>>());
+        self.move_ground(&self.cells_of(&slid, across), 1.0, mix);
+    }
+
     /// The ground of each cell of `cells` moved by its samples' heights, m (each sample and how far it moves; raised
     /// where above none): the cell takes the volume they move by, a raise the share `loose` of it as loose ground of the
     /// substances `mix` and the rest as its rock (`raise`), a lowering at most what it holds, the loose ground that lies

@@ -2,7 +2,7 @@
 //! conductance between the land and the liquid's top (`conductance`).
 
 use super::{stands, Found, Parts, DEEP, LAND, PARTS, TOP};
-use crate::flow::land::{column, NONE, STATE_ROW};
+use crate::{bits::Bits, flow::land::{column, row_len, NONE, STATE_ROW}};
 use crate::flow::Scratch;
 use crate::World;
 
@@ -39,12 +39,12 @@ const MOLTEN_SHARE: f64 = 0.5;
 /// (others at none or all); found again at every solve. Its surface: its layers summed, its soft cover, its
 /// reflectance by area (the liquid's of its top over its deep); its pores those under the liquid and what the land's
 /// hold, so what stands over them is what stands over the liquid's (what may run off, laws.md 1.2).
-pub(super) fn row(w: &World, s: &Scratch, i: usize, p: &Parts, f: &[Found; PARTS]) -> [f64; STATE_ROW] {
+pub(super) fn row(w: &World, s: &Scratch, i: usize, p: &Parts, f: &[Found; PARTS]) -> Vec<f64> {
     let (area, por) = (w.mesh.cells().area()[i], w.pores(i).porosity);
     let fused = |q: usize| f[q].th.held + f[q].th.on.map_or(0.0, |(k, phi)| phi * p.amt[k][q] * s.sp[k].lf);
     let (c, all) = (f[LAND].cap + f[TOP].cap + f[DEEP].cap, fused(LAND) + fused(TOP) + fused(DEEP));
     let tg = (p.heat[LAND] + p.heat[TOP] + p.heat[DEEP] - all) / c.max(1.0);
-    let (mut on, mut bits): (Option<(usize, f64, f64)>, u64) = (None, 0);
+    let (mut on, mut bits): (Option<(usize, f64, f64)>, Bits) = (None, Bits::empty(w.chem.ns()));
     for &k in &s.state.vary {
         let a = p.amt[k][LAND] + p.amt[k][TOP] + p.amt[k][DEEP];
         let m = if a > 0.0 { (p.amt[k][LAND] * f[LAND].th.molten(k) + p.amt[k][TOP] * f[TOP].th.molten(k) + p.amt[k][DEEP] * f[DEEP].th.molten(k)) / a } else { f[TOP].th.molten(k) };
@@ -53,12 +53,12 @@ pub(super) fn row(w: &World, s: &Scratch, i: usize, p: &Parts, f: &[Found; PARTS
             on = Some((k, m, lat));
         }
         if m >= MOLTEN_SHARE {
-            bits |= 1 << k;
+            bits.set(k);
         }
     }
     let (pk, phi, held) = match on {
         Some((k, m, lat)) => {
-            bits |= 1 << k;
+            bits.set(k);
             (k, m, all - m * lat)
         }
         None => (NONE, 0.0, all),
@@ -74,7 +74,10 @@ pub(super) fn row(w: &World, s: &Scratch, i: usize, p: &Parts, f: &[Found; PARTS
     let tc = if l[0] > 0.0 { (0..PARTS).filter(|&q| f[q].l[0] > 0.0).map(|q| f[q].l[0] * f[q].cover[1]).sum::<f64>() / l[0] } else { f64::INFINITY };
     let wet_l: [f64; 6] = std::array::from_fn(|x| f[TOP].l[x] + f[DEEP].l[x]);
     let alb = share[LAND] * column(w, s, (i, share[LAND]), &f[LAND].l) + share[1] * column(w, s, (i, share[1]), &wet_l);
-    [tg, pk as f64, phi, held, f64::INFINITY, f64::NEG_INFINITY, 0.0, 0.0, f64::from_bits(bits), 1.0, z, z + l[2] / area, rc, tc, l[0] / area, alb, pd]
+    let mut row = vec![0.0; row_len(w)];
+    row[..STATE_ROW].copy_from_slice(&[tg, pk as f64, phi, held, f64::INFINITY, f64::NEG_INFINITY, 0.0, 0.0, 0.0, 1.0, z, z + l[2] / area, rc, tc, l[0] / area, alb, pd]);
+    row[8] = bits.export(&mut row[STATE_ROW..]);
+    row
 }
 
 /// The room the liquid of the parts found as `f` (porosity `por`) fills before it stands, m³: the pores under the

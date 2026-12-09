@@ -139,7 +139,10 @@ Means over the map are weighted by cell area (`measure::area_mean`); counts of c
 | `flame_air_<k>` | kg/yr | of each gas at the surface, what flames gave the air less what they took |
 | `cover_median`, `cover_max` | kg/m² | the cover's mass on a land cell: median and largest |
 | `dead_<k>` | kg/m² | on the ground of the land: dead fuel, body matter, the solids life builds, and what particles hold |
-| `ms_flow`, `ms_change`, `ms_cover`, `ms_tape` | ms/yr | wall time since the last row in Flow, Change, the cover and the tape (the shell measures it; NaN in the first row). `ms_tape` holds the recording, the snapshot's bytes, the tape's copy, any wait for the writer and the pictures; the writer's own work and the yearly check are not in it |
+| `ms_flow`, `ms_change`, `ms_cover`, `ms_tape` | ms/yr | wall time since the last row in Flow, Change, the cover and the tape (the shell measures it; NaN in the first row). Flow, Change and the cover are the sums of their passes below (`schedule::Pass::stage`); the cover holds `stands` and `life`. `ms_tape` holds the recording, the snapshot's bytes, the tape's copy, any wait for the writer and the pictures; the writer's own work and the yearly check are not in it |
+| `ms_surroundings`, `ms_soil`, `ms_build`, `ms_air`, `ms_liquid`, `ms_creep`, `ms_refresh` | ms/yr | wall time of each pass of Flow (`schedule::Pass`; `air` is all its steps of a month); they add up to `ms_flow`. `build`, `creep` and `refresh` run only in some months |
+| `ms_stands`, `ms_life` | ms/yr | wall time of the passes of the cover's stage: what stands on each cell (`contract::stands`), and life's month (`life::month`: the cover, the takers, the flames, the seeds); they add up to `ms_cover` |
+| `ms_taker_sense`, `ms_taker_step`, `ms_taker_deliver` | ms/yr | the takers' parts of `ms_life` (`fauna::TIMED`, read from the core's `Counters::taker_ns`): what they see of the cells with the ways to liquid, their month in the chunks' tasks, and the landing of what they sent. `sense` and `deliver` are wall time. `step` is the CPU time of the tasks summed over the threads, so with several threads it can exceed the wall time it takes. NaN where `ms_flow` is |
 
 ## `series.csv`: by starting kind
 
@@ -213,7 +216,7 @@ drinks a day (`way::drinks`: what it drinks of its own cell's liquid and fetches
 drinks none) and its upkeep at rest without its gut, W (`fauna::stride`, Kleiber's law at its pace), then its top sprint at the work its body keeps, m/s (f32;
 `fauna::stride`: the fit of mammals' fastest runs over their mass, `c_sprint`, over `kept_work`), and last its walking speed at the full pace of its work, m/s (f32, `fauna::walk_speed`: the walk over the share of its work its body keeps). The search speed, the share out and the drinks are the month's (`fauna::TakerDay`, `Counters::taker_days`; not saved): 0
 where the cell ran no month since the world was made or loaded. After the cells come the lots that landed alive in another cell in the last month
-(`fauna::land`, `Counters::taker_flows`; not saved): their number (u32), then for each the cell it left, the slot it left,
+(`fauna::deliver`, `Counters::taker_flows`; not saved): their number (u32), then for each the cell it left, the slot it left,
 the cell it joined and the slot it joined (u32 each) and its members (f32). A reader that stops after the cells does not
 see them; the page walks that share across the edge between the two frames (web/src/herds.ts). After the lots come the
 members the takers killed in the last month (`fauna::kill`, `Counters::taker_kills`; not saved): their number (u32), then

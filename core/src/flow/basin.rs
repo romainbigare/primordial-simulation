@@ -3,8 +3,8 @@
 //! the cells of a body to one level, as the runoff's pass does once a month (`runoff`); and each body mixes its heat
 //! under each air block (`mix`).
 
-use super::{air::blocks, bodies::Body, curve::{self, first_held, holds_all, Part}, level::level_over, land::{cells_state, standing, NONE}, parts::TOP, potential::apply, Scratch};
-use crate::{space::network::NONE as NO_BODY, store::{Class, LinkFlux}, World, AIR};
+use super::{air::ensure_geometry, bodies::Body, curve::{self, first_held, holds_all, Part}, level::level_over, land::{cells_state, standing, NONE}, parts::TOP, potential::apply, Scratch};
+use crate::{bits::Bits, space::network::NONE as NO_BODY, store::{Class, LinkFlux}, World};
 use std::collections::BTreeMap;
 
 /// The bodies now: whether each cell holds part of a body, those cells in order, whether each lies under its body's
@@ -89,7 +89,7 @@ impl World {
     /// Does cell `i` hold part of a body of standing liquid (`bodies::Bodies`): any sample of a pond?
     pub fn in_body(&self, i: usize) -> bool {
         let s = self.terrain_samples();
-        self.map.leaves()[i].split(crate::space::terrain::SAMPLE_DEPTH.max(self.map.leaves()[i].depth)).any(|f| s.pond[s.index(&f)] != NO_BODY)
+        self.map.leaves()[i].split(crate::space::terrain::SAMPLE_DEPTH).any(|f| s.pond[s.index(&f)] != NO_BODY)
     }
 
     /// Each body of standing liquid as Flow's state holds it (`Pool`); none before Flow first built the state.
@@ -234,8 +234,8 @@ pub(super) fn mixes(w: &World, s: &Scratch, i: usize) -> bool {
 
 /// What is molten in the liquid of cell `i` that mixes (`mixes`), one bit per substance: of a cell of parts its
 /// liquid's top's.
-pub(super) fn phases(s: &Scratch, i: usize) -> u64 {
-    s.mixed(i).map_or(s.latent[i].molten, |m| m.piece[TOP].latent.molten)
+pub(super) fn phases(s: &Scratch, i: usize) -> Bits {
+    s.mixed(i).map_or(&s.latent[i].molten, |m| &m.piece[TOP].latent.molten).clone()
 }
 
 /// The cells of the bodies, which the runoff's pass moved, find their state again; then each body mixes its heat under
@@ -253,11 +253,11 @@ pub(super) fn mix(w: &mut World, s: &mut Scratch) {
 /// the fusion enthalpy each holds), as one heat flux from the cell of the most heat capacity to each other, a cell of
 /// parts' its liquid's top's (`parts::Parts`). Returns the cells that mixed.
 fn mix_heat(w: &mut World, s: &mut Scratch) -> Vec<u32> {
-    let mut block = vec![0; w.mesh.level(AIR).n()];
-    blocks(w).iter().enumerate().for_each(|(b, nodes)| nodes.iter().for_each(|&j| block[j as usize] = b));
+    ensure_geometry(w, s);
+    let block = s.geometry.block().to_vec();
     let parent = w.mesh.cells().parent();
     let liquid = |i: usize| s.mixed(i).map(|m| &m.piece[TOP]);
-    let mut by: BTreeMap<(u32, usize, u64), Vec<usize>> = BTreeMap::new();
+    let mut by: BTreeMap<(u32, usize, Bits), Vec<usize>> = BTreeMap::new();
     for &i in s.basin.cells.iter().filter(|&&i| mixes(w, s, i as usize)) {
         let i = i as usize;
         by.entry((s.basin.of[i], block[parent[i] as usize], phases(s, i))).or_default().push(i);

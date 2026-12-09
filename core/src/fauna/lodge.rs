@@ -5,7 +5,7 @@
 
 use super::{distance, grow::whole, Fauna, BODY, FS, NF, NG, RANGE, STORE};
 use crate::life::kin::{self, APART};
-use crate::life::{Books, NO_ROOT, WET_TISSUE};
+use crate::life::{Books, NO_ROOT};
 use crate::rng::Rng;
 use crate::World;
 
@@ -93,7 +93,7 @@ pub(super) fn lodge(w: &World, (f, p): (&mut Fauna, &Packet), (sub, mm): (&[usiz
     let (Some((to, founds)), evicted) = room(w.cfg.phys.alike, f, (&genes, root), &not) else { return };
     *died += evicted.n;
     (0..NF).for_each(|q| b.dead[sub[q]] += evicted.mol[q]);
-    let kg = p.body * mm[BODY] / (1.0 - WET_TISSUE);
+    let kg = crate::life::living_kg(p.body, mm[BODY]);
     if to != x {
         (f.n[FS + x], f.mol[FS + x][BODY]) = (f.n[FS + x] - p.n, f.mol[FS + x][BODY] - p.body);
         (f.n[FS + to], f.mol[FS + to][BODY]) = (f.n[FS + to] + p.n, f.mol[FS + to][BODY] + p.body);

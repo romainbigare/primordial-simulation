@@ -40,7 +40,6 @@ interface Core {
   settle(): number;
   save_world(): number;
   undo(): number;
-  hold(): void;
   ground_shown(version: number): void;
   preview(part: number): number;
   out_len(): number;
@@ -226,14 +225,11 @@ host.onmessage = async e => {
       if (refused) throw new Error(refused);
       due = 0; thingsAt = null; stepped = pace = 0;
       postFrame('world');
-      c.hold();
     } else if (m.cmd === 'play') {
       // A pause shows the state it stopped at.
       const was = playing;
       start(m.on);
       if (was && !playing) postFrame('frame');
-      // A paused world waits for edits: the core keeps a copy for the first stroke's undo now, not on its first call.
-      if (!playing && core) core.hold();
     }
     else if (m.cmd === 'rate') rate = m.rate;
     else if (stopped && m.cmd !== 'shown') host.postMessage({ kind: 'error', text: stopped }, []);
@@ -283,7 +279,7 @@ host.onmessage = async e => {
     else if (m.cmd === 'settle' && core) {
       // The stroke ends: what its edits start that takes no time runs at once (`settle`), and its frame shows it. The
       // relief of the ground's new version is sent first, before the world settles, so the page's ground is made again
-      // meanwhile. Then, once what came meanwhile is done, a copy is kept for the next stroke (`hold`), as at a pause.
+      // meanwhile.
       const c = core, at = c.settled_relief(), n = c.out_len();
       if (n > 0) {
         const relief = bytes(at, n);
@@ -294,15 +290,13 @@ host.onmessage = async e => {
       host.postMessage({ kind: 'settled', text: answer }, []);
       // A stroke's end sends a frame where the world changed since the last (a lake's paint sent its own).
       if ((JSON.parse(answer) as { frame: boolean }).frame) postFrame('frame', true);
-      setTimeout(() => { try { if (core === c) c.hold(); } catch (e) { failed(e); } }, 0);
     }
     else if (m.cmd === 'undo' && core) {
       // The world as before the last stroke (`undo`): its frame, the relief of its ground's new version, and the preview
-      // of what moved since the ground the page shows; then a copy kept for the next stroke (`hold`), as at a pause.
+      // of what moved since the ground the page shows.
       const done = text(core.undo()), p = preview();
       host.postMessage({ kind: 'undone', text: done, preview: p }, moved(p));
       postFrame('frame', true);
-      core.hold();
     }
     else if (m.cmd === 'groundShown' && core) {
       // The page's ground shows the samples of this version now: what edits moved since (`preview`).

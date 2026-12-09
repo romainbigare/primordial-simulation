@@ -9,13 +9,9 @@
 use super::{sub, Fauna, FS, GROUPS, NF, N_WHOLE};
 use crate::chem::Chemistry;
 use crate::life::Parts;
-use crate::rng::{mix, Purpose, Rng};
+use crate::rng::{mix, Rng, Stream};
 use crate::{Counters, World};
 use serde::Serialize;
-
-/// The bit that keeps the keys of the draws of a harm apart from those of the slots' months, of the landings and of the
-/// kills of prey (`Purpose::Fauna`).
-const HARMED: u64 = 1 << 60;
 
 /// What strikes the takers of cell `cell`: its cause (`life::DEATHS`: `BROKEN`, `FLAME`, `DROWNED`) and the number that
 /// keeps one harm's draws apart from another's of the same cause on the same cell in a month (an edit's place; 0 for a
@@ -36,7 +32,7 @@ impl Blow {
     }
     /// The stream of the draws for group `g`.
     fn draws(&self, g: usize) -> Rng {
-        Rng::new(self.seed, self.month, HARMED ^ mix(self.edit ^ (self.cause as u64) << 56) ^ (self.cell * GROUPS + g) as u64, Purpose::Fauna)
+        Rng::taker(self.seed, self.month, Stream::Harm, mix(self.edit ^ (self.cause as u64) << 56) ^ (self.cell * GROUPS + g) as u64)
     }
 }
 

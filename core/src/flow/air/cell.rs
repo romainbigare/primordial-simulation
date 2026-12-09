@@ -4,7 +4,7 @@
 //! gives it (Held and Hou 1980); with the heating's peak off the equator the branch rises poleward of it and the cell
 //! across the equator, the winter one, is the wide one (Lindzen and Hou 1988).
 
-use super::radiation::{declination, insolation};
+use super::sun::{declination, insolation};
 use crate::chem::Phase;
 use crate::units::{SIGMA, SPIN};
 use crate::{Config, World};

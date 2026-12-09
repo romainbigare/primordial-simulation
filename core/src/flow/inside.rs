@@ -6,6 +6,33 @@ use crate::inside::Means;
 use crate::space::{network::NONE, samples::Samples};
 use crate::store::Class;
 use crate::World;
+use serde::{Deserialize, Serialize};
+
+/// What the floods left, kept with the world (saved) as the runoff's pass lets it go: the sheet's drawing and the
+/// streams the page draws by (`flood_channels`), which the runoff's pass and the next flood read and write.
+#[derive(Clone, Debug, Default, Serialize, Deserialize)]
+pub struct Aftermath {
+    /// The land samples the floods left liquid on or flooded (`World::flood`), by the samples' order, each with: the depth
+    /// its liquid stands over its ground as the course ended, m (what the flood leaves standing, the whole sheet it lays:
+    /// over a closed hollow what the hollow could not hold; falling by the share of the sheet each month's pass runs off,
+    /// `flow::runoff`; none once the sheet ran off); the deepest the flood stood there, m (its mark, of the samples it
+    /// flooded:
+    /// the ground it covered and left); and the dead plants it laid there, kg/m² (`World::wrack`; rotting as the dead
+    /// walls standing fall, `Physics::snag_life`, kept till they are gone): what a shell draws a flood's standing liquid,
+    /// the ground it left wet, and its debris line by
+    pub flood: Vec<(u32, [f32; 3])>,
+    /// The samples of the open liquid the floods ran into (`World::lay_course`), by the samples' order, each with the
+    /// liquid its backwash brought there, m³ (`Course::offshore`): what a shell draws the silt the flood carried out by;
+    /// forgotten at the next month's pass, the silt settled (`flow::runoff`)
+    pub silt: Vec<(u32, f32)>,
+    /// The streams the floods' courses left running (`World::lay_course`), by the samples' order, each with what ran out
+    /// of the sample as its course ended, m³/s (`Field::through`), at the time `streams_at` (s): what a shell draws the
+    /// flash flood's channels by, receding from then (`flow::streams_now`); forgotten once it fell under
+    /// `flow::FLOOD_LEAST_M3S` (`flow::runoff`)
+    pub streams: Vec<(u32, f32)>,
+    /// The time the last flood's course was laid, s since the start (`streams`)
+    pub streams_at: u64,
+}
 
 /// The volume of the liquid that may move in each of `cells`, m³, and each one's
 /// solid surface, m, and pore space, m³ (`movable`, `land::layers`), as `means` and `levels` read them.
@@ -150,28 +177,28 @@ pub fn sheet_runs(s: &Samples, standing: impl Iterator<Item = (usize, f64)>, dra
     v.into_iter().map(|m3| m3 / drain_s).collect()
 }
 
-/// What a stream a flood's course left running through a sample (`Counters::streams`, Q₀ as the course ended) still
+/// What a stream a flood's course left running through a sample (`Aftermath::streams`, Q₀ as the course ended) still
 /// carries through it now, m³/s: the flash flood recedes as Q₀ exp(−t / T), t the time since the laying and T
 /// `Config::edit_storm_days`, the time a storm's runoff passes a sample in.
 pub fn streams_now(w: &World, ended: f32) -> f64 {
-    let t = w.time.saturating_sub(w.counts.streams_at) as f64;
+    let t = w.time.saturating_sub(w.aftermath.streams_at) as f64;
     ended as f64 * (-t / (w.cfg.edit_storm_days * crate::units::DAY)).exp()
 }
 
 /// The channels a flood swells, by the samples' order: each the terrain's sample and its channel (`swollen`) of the
 /// larger of the stream its course left running there (`streams_now`) and what the liquid the floods left standing on
-/// the land drains through it (`sheet_runs` over `Config::edit_sheet_days` of `Counters::flood`: each sample's depth
+/// the land drains through it (`sheet_runs` over `Config::edit_sheet_days` of `Aftermath::flood`: each sample's depth
 /// over its area, falling by the share of the sheet each month's pass runs off). Right after the laying that is what
 /// the course's last frame drew (`Frame::channel`); the streams fall back over the following days. None where it
 /// carries under `FLOOD_LEAST_M3S`.
 pub fn flood_channels(w: &World) -> Vec<(u32, super::Channel)> {
-    if w.counts.flood.is_empty() && w.counts.streams.is_empty() {
+    if w.aftermath.flood.is_empty() && w.aftermath.streams.is_empty() {
         return Vec::new();
     }
     let s = w.terrain_samples();
-    let mut runs = sheet_runs(&s, w.counts.flood.iter().map(|&(k, f)| (k as usize, f[0] as f64 * s.area(k as usize))), w.cfg.edit_sheet_days * crate::units::DAY);
+    let mut runs = sheet_runs(&s, w.aftermath.flood.iter().map(|&(k, f)| (k as usize, f[0] as f64 * s.area(k as usize))), w.cfg.edit_sheet_days * crate::units::DAY);
     drop(s);
-    w.counts.streams.iter().for_each(|&(k, q)| runs[k as usize] = runs[k as usize].max(streams_now(w, q)));
+    w.aftermath.streams.iter().for_each(|&(k, q)| runs[k as usize] = runs[k as usize].max(streams_now(w, q)));
     (0..runs.len()).filter(|&k| runs[k] >= FLOOD_LEAST_M3S).map(|k| (k as u32, swollen(w, k, runs[k]))).collect()
 }
 

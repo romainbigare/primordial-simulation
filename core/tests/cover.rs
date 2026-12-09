@@ -190,7 +190,7 @@ fn what_a_taker_takes_its_slot_loses() {
     let mut left = vec![];
     for share in [0.05, 0.25] {
         let mut w = w.clone();
-        let (books, mut taker) = (Books::now(&w), Taker::new(i, Layer::Cover, share));
+        let (books, mut taker) = (Books::now(&w), Taker::new(w.chem.ns(), i, Layer::Cover, share));
         w.take_counters();
         for _ in 0..12 {
             pcore::step(&mut w);
@@ -531,7 +531,7 @@ fn what_a_taker_takes_of_the_seeds_lying_they_lose() {
     let before = shown(&w, i, Layer::Seeds);
     assert!(before.kg > 0.0, "no seeds lie on the ground after a year");
     w.take_counters();
-    let mut taker = Taker::new(i, Layer::Seeds, 0.5);
+    let mut taker = Taker::new(w.chem.ns(), i, Layer::Seeds, 0.5);
     let took = taker.month(&mut w);
     let after = shown(&w, i, Layer::Seeds);
     for (k, &t) in took.iter().enumerate() {
@@ -558,7 +558,7 @@ fn snow_hides_what_lies_under_it() {
     let hidden = shown(&w, i, layer);
     assert!((hidden.kg - 0.5 * open.kg).abs() <= 1e-9 * open.kg, "under snow half its height a slot shows {} of {} kg", hidden.kg, open.kg);
     assert_eq!(shown(&w, i, Layer::Seeds).kg, 0.0, "seeds show under snow");
-    let took: f64 = Taker::new(i, layer, 1.0).month(&mut w).iter().zip(&w.chem.subs).map(|(m, s)| m * s.molar_mass).sum();
+    let took: f64 = Taker::new(w.chem.ns(), i, layer, 1.0).month(&mut w).iter().zip(&w.chem.subs).map(|(m, s)| m * s.molar_mass).sum();
     assert!(took <= 0.5 * open.kg * (1.0 + 1e-9) && took > 0.0, "a taker took {took} kg of the {} kg above the snow", hidden.kg);
 }
 

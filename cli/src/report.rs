@@ -77,6 +77,7 @@ pub fn year(w: &World, y: u64, t0: &Totals, clock: &Clock) -> String {
     let each: Vec<String> = (0..now.elems.len()).map(|j| format!("{:+.1e}", pcore::check::elem_drift(&now, t0, j))).collect();
     let years = (y - clock.since) as f64;
     let ms: Vec<f64> = clock.spent.iter().zip(&clock.printed).map(|(now, before)| (*now - *before).as_secs_f64() * 1000.0 / years).collect();
+    let stage = |s: pcore::Stage| pcore::Pass::ALL.iter().zip(&ms).filter(|(p, _)| p.stage() == s).map(|(_, x)| x).sum::<f64>();
     let cover = pcore::cover::sums(w);
     let (kg, slots, kinds) = (cover.iter().map(|s| s.kg).sum::<f64>(), cover.iter().map(|s| s.slots).sum::<f64>(), cover.iter().filter(|s| s.slots > 0.0).count());
     let takers = pcore::fauna::sums(w);
@@ -89,9 +90,9 @@ pub fn year(w: &World, y: u64, t0: &Totals, clock: &Clock) -> String {
         w.counts.clamped_heat,
         w.counts.rounded[0],
         w.counts.rounded[1],
-        ms[0],
-        ms[1],
-        ms[2],
+        stage(pcore::Stage::Flow),
+        stage(pcore::Stage::Change),
+        stage(pcore::Stage::Cover),
         ms[TAPE]
     )
 }

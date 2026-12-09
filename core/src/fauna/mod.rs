@@ -13,28 +13,38 @@ mod gut;
 mod harm;
 mod hop;
 mod kill;
-mod land;
+mod deliver;
 mod lodge;
 mod month;
-mod place;
+mod introduce;
 mod range;
 mod satiety;
 mod sense;
+mod show;
 pub mod take;
 mod thirst;
 pub mod way;
 
-pub use body::{day_range, field_activity, flight, gallop, height, kept_work, length, move_work, shell, stride, swim, tissue, walk_speed, Stride, BAND, WORK_T};
+pub use body::{day_range, field_activity, flight, gallop, height, kept_work, length, move_work, shell, swim, tissue, walk_speed, BAND, WORK_T};
 pub use harm::{slay, Blow, Dead, TakerSlain};
-pub use land::{land, TakerDay, TakerFlow, TakerKill};
+pub use deliver::{deliver, TakerFlow, TakerKill};
 pub use month::step;
-pub use place::place;
+pub use introduce::introduce;
+pub use show::{stride, Stride, TakerDay};
 pub use sense::{sense, Sense};
 
 use crate::chem::Chemistry;
-use crate::life::{Parts, FUEL, MATTER, NO_ROOT, WET_TISSUE};
+use crate::life::{Parts, FUEL, MATTER, NO_ROOT};
 use serde::{Deserialize, Serialize};
 
+/// The parts of life's month the takers' time is told by (`Counters::taker_ns`): what they see of the cells and the
+/// ways to liquid (`sense`), their month on the chunks' tasks (`step`, the sum of the tasks' times), and the landing of
+/// what they sent (`deliver`).
+pub const TIMED: [&str; 3] = ["sense", "step", "deliver"];
+/// The places of the parts in `TIMED`.
+pub(crate) const SENSE_TIME: usize = 0;
+pub(crate) const STEP_TIME: usize = 1;
+pub(crate) const DELIVER_TIME: usize = 2;
 /// Kinds of takers a cell holds at most.
 pub const FS: usize = 8;
 /// The groups of members of a cell's takers: of each slot its adults (group x), then its young (group `FS` + x).
@@ -120,15 +130,15 @@ pub struct Fauna {
     /// (`gut::Digested`), a running mean over a year's months; below zero it is in deficit and gives way to newborns that
     /// find no room (`lodge`)
     pub net: [f32; FS],
-    /// What its takers sent in their last month, landed after every chunk ran (`land`); not saved
+    /// What its takers sent in their last month, landed after every chunk ran (`deliver`); not saved
     #[serde(skip)]
-    pub(crate) out: land::Outbox,
+    pub(crate) out: deliver::Outbox,
 }
 
 impl Default for Fauna {
     /// No takers.
     fn default() -> Fauna {
-        Fauna { n: [0.0; GROUPS], mol: [[0.0; NF]; GROUPS], e: [0.0; FS], genes: [[0.0; NG]; FS], root: [NO_ROOT; FS], net: [0.0; FS], out: land::Outbox::default() }
+        Fauna { n: [0.0; GROUPS], mol: [[0.0; NF]; GROUPS], e: [0.0; FS], genes: [[0.0; NG]; FS], root: [NO_ROOT; FS], net: [0.0; FS], out: deliver::Outbox::default() }
     }
 }
 
@@ -143,7 +153,7 @@ impl Fauna {
     }
     /// The living mass of group `g`, kg: its body matter with the liquid of living tissue (`life::WET_TISSUE`).
     pub fn living_of(&self, mm: &[f64; NF], g: usize) -> f64 {
-        self.mol[g][BODY] * mm[BODY] / (1.0 - WET_TISSUE)
+        crate::life::living_kg(self.mol[g][BODY], mm[BODY])
     }
     /// The living mass of slot `x`, its adults and its young, kg.
     pub fn living(&self, mm: &[f64; NF], x: usize) -> f64 {
@@ -159,7 +169,7 @@ impl Fauna {
     }
     /// The heat capacity of slot `x`, its adults and its young, J/K.
     pub fn cap(&self, chem: &Chemistry, sub: &[usize; NF], x: usize) -> f64 {
-        [x, FS + x].iter().map(|&g| (0..NF).map(|q| self.mol[g][q] * chem.subs[sub[q]].cp).sum::<f64>()).sum()
+        [x, FS + x].iter().map(|&g| chem.heat_cap(sub, &self.mol[g])).sum()
     }
     /// Its amounts of each part, group by group (mol).
     pub fn all_mol(&self) -> impl Iterator<Item = &[f64; NF]> + '_ {
@@ -176,8 +186,8 @@ impl Fauna {
         let (x, k) = (g % FS, killed / self.n[g]);
         let slot_cap = self.cap(chem, sub, x);
         let mol: [f64; NF] = std::array::from_fn(|q| self.mol[g][q] * k);
-        let held = (0..NF).map(|q| mol[q] * chem.subs[sub[q]].cp).sum::<f64>();
-        let warmth = if slot_cap > 0.0 { self.e[x] * held / slot_cap } else { 0.0 };
+        let part_cap = chem.heat_cap(sub, &mol);
+        let warmth = if slot_cap > 0.0 { self.e[x] * part_cap / slot_cap } else { 0.0 };
         self.n[g] -= killed;
         (0..NF).for_each(|q| self.mol[g][q] -= mol[q]);
         self.e[x] -= warmth;

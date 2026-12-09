@@ -99,7 +99,7 @@ pub(super) struct Start {
 /// the most of its speed squared, m²/s²; what its channel carries now, m³/s: the larger of the stream through it
 /// (`Field::through`) and what the liquid the laying keeps standing on the land drains through it (`drains`), the flow
 /// a shell swells its channel by (`flow::swollen`; at the course's end the laid world's `flow::flood_channels`); the
-/// samples the laying would keep as flooded now (`keeps`: the flood's mark, `Counters::flood`); and the samples of the
+/// samples the laying would keep as flooded now (`keeps`: the flood's mark, `Aftermath::flood`); and the samples of the
 /// open liquid the course gave liquid to so far, with how much, m³ (`offshore`).
 #[derive(Clone, Debug, Default)]
 pub struct Frame {
@@ -224,7 +224,7 @@ impl Course {
 
     /// What the liquid the course would leave standing on the land now drains through each terrain sample, m³/s
     /// (`flow::sheet_runs`): of each sample the laying keeps (`keeps`), its depth over its area. Once laid, that depth is
-    /// the one `Counters::flood` keeps, and `flow::flood_channels` drains it by the same rule.
+    /// the one `Aftermath::flood` keeps, and `flow::flood_channels` drains it by the same rule.
     fn drains(&self, w: &World) -> Vec<f64> {
         let f = &self.field;
         let standing = (0..f.len()).filter(|&c| !f.open[c] && self.keeps(f.k[c] as usize, f.peak[c] as f64)).map(|c| (f.k[c] as usize, f.d[c] * f.area(c)));
