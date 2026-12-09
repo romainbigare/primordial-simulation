@@ -13,7 +13,7 @@ import { between } from './between';
 import { World } from './data';
 import { TakerCell, Takers, readTakers } from './herds';
 import { GroundTiles } from './ground';
-import { Herd, herdAt, herdsOfSquare } from './herd-places';
+import { Herd, herdAt, marksOfSquare } from './herd-places';
 import { Gathered, Layouter, RING_FROM_PX } from './herd-layout';
 import type { Timetable } from './walk-timetable';
 import { trailBook } from './trail-book';
@@ -133,7 +133,7 @@ export class HerdMarks {
     if (!p) return false;
     const m = this.world!.meta, until = performance.now() + PLACE_BUDGET_MS;
     while (p.next < m.w * m.h && performance.now() < until) {
-      for (const d of herdsOfSquare(p.table, p.next % m.w, Math.floor(p.next / m.w))) p.out.push(d);
+      for (const d of marksOfSquare(p.table, p.next % m.w, Math.floor(p.next / m.w))) p.out.push(d);
       p.next++;
     }
     if (p.next < m.w * m.h) return true;
@@ -155,7 +155,7 @@ export class HerdMarks {
   }
 
   /** Where herd `d`'s middle stands now, m from the map's corner (the page's real clock, as the animals are drawn by). */
-  at(d: Herd): [number, number] { return herdAt(d, between.live().ms); }
+  at(d: Herd): [number, number] { return herdAt(d, between.live().ms, this.world?.meta.cell_m ?? 0); }
 
   /** Draw the marks on `ctx` (css px) over a map whose corner is at (ox, oy) and whose square takes `s` css px, in a view
    * `W` x `H` css px; true while they move (a pulse), so the map draws again at the next frame. */
@@ -173,7 +173,7 @@ export class HerdMarks {
     const lining = this.trails && trailBook.draw(ctx, ox, oy, s, cellM, W, H, colourOf);
     if (this.trails) {
       for (const d of this.herds) {
-        if (d.ways.range / mpp < TRAIL_FROM_PX) continue;
+        if (!d.group || d.ways.range / mpp < TRAIL_FROM_PX) continue;
         const [x, y] = toScreen([d.sx * cellM + d.home[0], d.sy * cellM + d.home[1]]);
         if (seen(x, y, d.ways.range / mpp + MARGIN_PX)) this.trail(ctx, d, ms, toScreen);
       }
@@ -184,7 +184,7 @@ export class HerdMarks {
     if (!this.shownAt) this.shownAt = performance.now();
     this.appear = Math.min((performance.now() - this.shownAt) / (LAPSE_FADE_S * 1000), 1);
     const pulse = (performance.now() / 1000 / PULSE_S) % 1;
-    const ringed = lay.ringed.map(d => ({ d, at: toScreen(herdAt(d, ms)) })).filter(({ d, at }) => seen(at[0], at[1], Math.max(d.radius / mpp, RING_FROM_PX) + MARGIN_PX));
+    const ringed = lay.ringed.map(d => ({ d, at: toScreen(herdAt(d, ms, cellM)) })).filter(({ d, at }) => seen(at[0], at[1], Math.max(d.radius / mpp, RING_FROM_PX) + MARGIN_PX));
     for (const { d, at } of ringed) this.ring(ctx, d, at, d.radius / mpp, pulse);
     const badges = lay.badges.map(g => ({ ...g, x: ox + g.x * s, y: oy + g.y * s })).filter(g => seen(g.x, g.y, MARGIN_PX)).slice(0, BADGES_MOST);
     [...badges].sort((p, q) => q.members - p.members).slice(0, COUNTED_MOST).forEach(g => { g.counted = true; });
@@ -214,7 +214,7 @@ export class HerdMarks {
     const n = Math.ceil((this.months * TRAIL_S_A_MONTH) / TRAIL_STEP_S);
     ctx.fillStyle = colourOf(d.animal);
     for (let k = n; k >= 1; k--) {
-      const [x, y] = toScreen(herdAt(d, ms - k * TRAIL_STEP_S * 1000));
+      const [x, y] = toScreen(herdAt(d, ms - k * TRAIL_STEP_S * 1000, this.world!.meta.cell_m));
       ctx.globalAlpha = 0.85 * (1 - k / (n + 1)) * this.fade(d.animal);
       ctx.beginPath(); ctx.arc(x, y, TRAIL_DOT_PX, 0, 2 * Math.PI); ctx.fill();
     }

@@ -98,7 +98,8 @@ export class Layouter {
       const d = b.herds[b.next++];
       // (A herd of the chosen kind keeps its ring however near, so the herd Find flew to stays marked.)
       if (d.length / mpp >= SEEN_FROM_PX && d.animal !== chosen) continue;
-      if (d.radius / mpp >= RING_FROM_PX || d.length / mpp >= SEEN_FROM_PX) { b.ringed.push(d); continue; }
+      // (A slot's herd, of a square whose groups are not made, is ringed once they are: its place is only the square's.)
+      if (d.radius / mpp >= RING_FROM_PX || d.length / mpp >= SEEN_FROM_PX) { if (d.group) b.ringed.push(d); continue; }
       const [x, y] = at(d).map(v => v / cellM);
       const key = `${d.animal},${Math.floor((x * s) / GATHER_PX)},${Math.floor((y * s) / GATHER_PX)}`;
       const g = b.gathered.get(key) ?? { x: 0, y: 0, members: 0, animal: d.animal, lead: d };

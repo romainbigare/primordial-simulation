@@ -63,6 +63,9 @@ export class Timetable {
     return made.list;
   }
 
+  /** Whether the groups of square (sx, sy) are made on its ground read (those of the squares in sight are). */
+  madeOnGround(sx: number, sy: number): boolean { return this.groups.get(sy * this.w + sx)?.known === true; }
+
   /** How many squares were made again once their ground was read: the groups a mark holds of them are stale (`HerdBadges.place`). */
   rebuilt = 0;
 

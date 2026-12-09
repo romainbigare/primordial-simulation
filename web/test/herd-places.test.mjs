@@ -21,6 +21,15 @@ test('every member stands in some herd, and a herd keeps to its square at any re
   }
 });
 
+// A square out of sight is marked by its slots, never by making its groups: its marks still hold every member, at the square.
+test('the marks of a square whose groups are not made hold its members without making them', () => {
+  const t = table(takersOf([2, 3, 4, 4], [[0, 900], [3, 40]]));
+  const marks = [2, 3].flatMap(sx => walk.marksOfSquare(t, sx, 3));
+  assert.equal(marks.reduce((a, d) => a + d.members, 0), 940);
+  assert.ok(marks.every(d => d.group === null && walk.herdAt(d, 0, CELL_M).every((v, i) => v === ([d.sx, d.sy][i] + 0.5) * CELL_M)));
+  assert.ok([2, 3].every(sx => !t.madeOnGround(sx, 3)));
+});
+
 // The badges cut animal k's icon from the sheet at k times its side (herd-badges.ts `ghost`): the sheet holds one icon for each
 // animal baked, in the baked order, or each animal from a missing one on is drawn as another's.
 test('the icons sheet holds one icon for each animal baked', () => {
