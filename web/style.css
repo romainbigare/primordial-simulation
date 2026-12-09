@@ -151,8 +151,6 @@ s { display: inline-block; width: 12px; height: 12px; border-radius: 3px; text-d
 .filebtn { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 12px 4px; border: 0; border-radius: 16px; background: var(--chip); text-align: center; font-size: 12px; line-height: 1.2; cursor: pointer; }
 .filebtn:hover { background: var(--hover); }
 .filebtn .i { width: 26px; height: 26px; color: var(--accent); }
-.test label { display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: var(--muted); }
-.test select { height: 32px; padding: 0 8px; border: 1px solid var(--line); border-radius: 8px; background: var(--solid); color: var(--ink); font-size: 12px; width: 100%; }
 
 /* The Animals panel (animals-panel.ts): two round switches in its head, the trails' length where they are on, and the
    kinds of animal as cards side by side that scroll sideways. */

@@ -81,11 +81,22 @@ fn as_crown(size: f32, e: f32) -> f32 { return ease(CROWN_PX.x * e, CROWN_PX.y *
 // `stone_speck`) from `SPECK_PX.x` pixels across, fully from `.y`; under that it melts into its mean.
 const SPECK_PX = vec2f(1.0, 3.0);
 
-// A random word of the grid cell c and the stream k, fixed in the world (lowbias32, Wellons 2018).
-fn lowbias(c: vec2i, k: i32) -> u32 {
-  var x = (u32(c.x) * 0x9E3779B1u) ^ (u32(c.y) * 0x85EBCA77u) ^ (u32(k) * 0xC2B2AE3Du);
+// The mix of the page's random words (lowbias32, Wellons 2018): every random number of the shaders is this mix of a
+// cell and a stream, so the page has one family of hashes.
+fn lowbias_mix(w: u32) -> u32 {
+  var x = w;
   x ^= x >> 16u; x *= 0x7feb352du; x ^= x >> 15u; x *= 0x846ca68bu; x ^= x >> 16u;
   return x;
+}
+
+// A random word of the grid cell c and the stream k, fixed in the world.
+fn lowbias(c: vec2i, k: i32) -> u32 {
+  return lowbias_mix((u32(c.x) * 0x9E3779B1u) ^ (u32(c.y) * 0x85EBCA77u) ^ (u32(k) * 0xC2B2AE3Du));
+}
+
+// A random word of the point c of a 3D lattice and the stream k, fixed in the world.
+fn lowbias3(c: vec3i, k: i32) -> u32 {
+  return lowbias_mix((u32(c.x) * 0x9E3779B1u) ^ (u32(c.y) * 0x85EBCA77u) ^ (u32(c.z) * 0x27D4EB2Fu) ^ (u32(k) * 0xC2B2AE3Du));
 }
 
 // A random number 0..1 of the grid cell c and the stream k (`lowbias`).

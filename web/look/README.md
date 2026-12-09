@@ -117,6 +117,7 @@ snow follow; a warm square's soil is wetted, as the card has had no rain). The s
 | `specks` | % of pixels darker by more than 40 than the mean of their 8 neighbours: single dark pixels, salt and pepper |
 | `green`, `white`, `blue` | % of pixels a colour tells: green (G over R and B by more than 4), white (all channels over 200: snow), blue (B over R by more than 8 and over G: water) |
 | `crowns` | % of the ground under the trees' crowns: the same view drawn by the mask build (the marks and the far field of the lattice of stands, the trees', magenta: `mask.mjs`), per pixel m = (R+B)/2 - G, the share (m_mask - m) / (243 - m), 0..1 |
+| `gpu_mb` | MB the page's textures take on the card after the picture (`Gpu.memory`; the log line before it gives them by label) |
 | `waited` | ms the picture took to settle (tiles made, frames drawn): not a measure of the page's speed |
 | `<far>_on_<near>` | far against near on the same ground: the farther picture cut to the nearer one's ground, its numbers, and `lightness_change` (% the nearer is lighter) and `crowns_change` (points the nearer has more) |
 

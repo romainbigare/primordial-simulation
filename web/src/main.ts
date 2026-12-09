@@ -2,7 +2,8 @@ import { World, YEAR_MONTHS, gunzip, parse, fmt, fmtYear, unitText, fetchBytes }
 import { Speed } from './speed';
 import { TrailBook } from './trail-book';
 import { CLASSES, GROUND_LAYERS, mapFields, rampFor, rampCss, wetOf } from './earth';
-import { MapView, RING_AS_VIEW_SCALE, View } from './map';
+import { MapView, View } from './map';
+import { schedule } from './schedule';
 import type { HeldGpu } from './gpu';
 import { MapLook } from './field-window';
 import { Charts } from './charts';
@@ -443,7 +444,7 @@ function loop(now: number): void {
   watchLapse(now);
   const burning = fire.step(now), felled = floodLive.fell(now), marked = floodLive.mark(now);
   if (burning || felled || marked) map.invalidate();
-  requestAnimationFrame(loop);
+  schedule.next(loop);
 }
 function togglePlay(): void {
   if (!world) return;
@@ -469,23 +470,6 @@ function togglePlay(): void {
 $('play').innerHTML = iconSvg('play', 'go') + iconSvg('pause', 'pause');
 fillIcons(document);
 $('play').onclick = togglePlay;
-/** A test setting: the share of the screen's pixels along each axis the near ring is drawn at (map.ts `setRingScale`),
- * kept in this browser. */
-const RING_SCALES = [1, 0.5, 0.35, 0.25, 0.125], RING_SCALE_KEY = 'ew.ringScale';
-{
-  const pick = $<HTMLSelectElement>('ringscale');
-  pick.innerHTML = RING_SCALES.map(r => `<option value="${r}">${r} a side: 1/${Math.round(1 / (r * r))} of the pixels</option>`).join('');
-  let kept = NaN;
-  try { kept = Number(localStorage.getItem(RING_SCALE_KEY)); } catch { /* storage blocked: the default */ }
-  const r = RING_SCALES.includes(kept) ? kept : RING_AS_VIEW_SCALE;
-  pick.value = String(r);
-  map.setRingScale(r);
-  pick.onchange = () => {
-    const v = +pick.value;
-    try { localStorage.setItem(RING_SCALE_KEY, String(v)); } catch { /* storage blocked: this visit only */ }
-    map.setRingScale(v);
-  };
-}
 const panels = new Panels($('cv'), p => { if (p === $('panel-map') && world) layerTiles.draw(world, frame, wetOf(world, frame).sea); });
 /** The share of the free map's narrower side a herd Find flies to takes. */
 const FIND_SHARE = 0.4;
@@ -587,8 +571,8 @@ async function startLive(from: ArrayBuffer | null): Promise<void> {
 function viewSoon(v: View): void {
   if (!live || !world) return;
   land?.tiles.view(v);
-  clearTimeout(viewTimer);
-  viewTimer = window.setTimeout(() => thingsOf(v), ASK_MS);
+  schedule.cancel(viewTimer);
+  viewTimer = schedule.after(ASK_MS, () => thingsOf(v));
 }
 /** The live map of world `w`: its ground's tiles, made by a worker of their own from the world's seed and size, or from
  * the saved world it stands on. */
@@ -646,7 +630,7 @@ function openSaved(gz: ArrayBuffer): void {
 }
 listenForm(() => { panels.close(); newWorld(); }, openSaved, load);
 
-requestAnimationFrame(loop);
+schedule.next(loop);
 const embedded = document.getElementById('world-data')?.textContent?.trim();
 // A tape (`?f=URL`), or the live world: on a saved world (`?world=URL`, a snapshot of `ew run`) or a new one.
 const asked = new URLSearchParams(location.search), url = asked.get('f'), savedUrl = asked.get('world');

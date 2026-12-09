@@ -32,6 +32,9 @@ jobs:
           node-version: 22
       - name: TypeScript
         run: npm install -g typescript@6.0.2
+      - name: The page's bundler
+        working-directory: web
+        run: npm install
       - name: The page
         working-directory: web
         run: npm run build
