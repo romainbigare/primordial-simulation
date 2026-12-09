@@ -8,7 +8,7 @@ export type Priority = (typeof Priority)[keyof typeof Priority];
 
 /** The ms of a frame the tasks run in before the rest of its due timers wait for the next frame (a task of the
  * drawing's priority always runs: it is what the frame is for). */
-const FRAME_BUDGET_MS = 8;
+const TASKS_BUDGET_MS = 8;
 /** The frames a due timer waits at most because the budget is spent: past them it runs whatever the budget. */
 const WAIT_FRAMES_MOST = 3;
 
@@ -68,7 +68,7 @@ class Schedule {
     const due = this.tasks.filter(t => (framed && t.frame) || (!t.frame && t.due <= clock)).sort((a, b) => a.priority - b.priority || a.handle - b.handle);
     for (const t of due) {
       if (!this.tasks.includes(t)) continue;
-      if (t.priority !== Priority.draw && performance.now() - start > FRAME_BUDGET_MS && ++t.waited <= WAIT_FRAMES_MOST) continue;
+      if (t.priority !== Priority.draw && performance.now() - start > TASKS_BUDGET_MS && ++t.waited <= WAIT_FRAMES_MOST) continue;
       this.tasks.splice(this.tasks.indexOf(t), 1);
       t.run(now);
     }

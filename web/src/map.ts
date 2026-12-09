@@ -4,6 +4,7 @@
 // The page's map canvas lies over the GPU's own canvas, takes the pointer, and holds in 2D what is drawn by hand: a globe's lines of latitude, the squares under the pointer and
 // picked, and the scale bar.
 import { Draw, Format, Gpu, HeldGpu, Pass, Texture, Uniforms, notMade, openGpu } from './gpu';
+import { schedule } from './schedule';
 import { Fields } from './fields';
 import { FieldWindow, MapLook, frameOf, openSea } from './field-window';
 import { Land, leastOf } from './land';
@@ -366,22 +367,22 @@ export class MapView {
     const touchPaints = () => {
       const t = touch;
       if (!t) return;
-      clearTimeout(t.timer); touch = null;
+      schedule.cancel(t.timer); touch = null;
       if (this.paint?.start(...at({ offsetX: t.x, offsetY: t.y }))) { painter = t.id; painterAt = { x: t.x, y: t.y }; }
       else this.gesture.down(t.id, t.x, t.y);
     };
     cv.addEventListener('pointerdown', e => {
-      cancelAnimationFrame(this.flight);
+      schedule.cancel(this.flight);
       cv.setPointerCapture(e.pointerId);
       if (touch) {
         // A second finger before the first painted: the two move the map.
-        clearTimeout(touch.timer);
+        schedule.cancel(touch.timer);
         this.gesture.down(touch.id, touch.x, touch.y); touch = null;
       } else if (painter >= 0) {
         // A second finger: the stroke ends, and the two move the map.
         this.gesture.down(painter, painterAt.x, painterAt.y); stopPainting();
       } else if (!this.gesture.size && e.button === 0 && e.pointerType === 'touch' && this.paint?.on() && this.paint.direct()) {
-        touch = { id: e.pointerId, x: e.offsetX, y: e.offsetY, moved: 0, timer: window.setTimeout(touchPaints, TOUCH_PAINT_MS) };
+        touch = { id: e.pointerId, x: e.offsetX, y: e.offsetY, moved: 0, timer: schedule.after(TOUCH_PAINT_MS, touchPaints) };
         return;
       } else if (!this.gesture.size && e.button === 0 && this.paint?.start(...at(e))) { painter = e.pointerId; painterAt = { x: e.offsetX, y: e.offsetY }; return; }
       this.gesture.down(e.pointerId, e.offsetX, e.offsetY);
@@ -406,7 +407,7 @@ export class MapView {
     });
     const up = (e: PointerEvent) => {
       // (A finger that went up before it painted taps: a stroke at its place, unless it was cancelled.)
-      if (e.pointerId === touch?.id) { if (e.type === 'pointerup') touchPaints(); else { clearTimeout(touch.timer); touch = null; return; } }
+      if (e.pointerId === touch?.id) { if (e.type === 'pointerup') touchPaints(); else { schedule.cancel(touch.timer); touch = null; return; } }
       if (e.pointerId === painter) return stopPainting();
       const taps = this.gesture.size === 1 && this.gesture.moved < TAP_PX && e.type === 'pointerup' && !this.paint?.on();
       if (taps && this.tapped?.(e.offsetX, e.offsetY)) { this.gesture.up(e.pointerId); this.redraw(); return; }
@@ -491,7 +492,7 @@ export class MapView {
   /** Fly the camera to place (x, y), squares, at `s` css px a square (as `limit` allows), the place coming to rest at
    * css px (px, py) of the map's canvas; the flight eases over `LOOK_MS`, its scale on a log scale. */
   lookAt(x: number, y: number, s: number, px: number, py: number): void {
-    cancelAnimationFrame(this.flight);
+    schedule.cancel(this.flight);
     const from = { ...this.cam }, to = this.limit(s), t0 = performance.now();
     const [fx, fy] = this.placeAt(px, py);
     const step = () => {
@@ -499,9 +500,9 @@ export class MapView {
       const k = from.s * (to / from.s) ** e, cx = fx + (x - fx) * e, cy = fy + (y - fy) * e;
       this.cam = { s: k, ox: px - cx * k, oy: py - cy * k };
       this.fitted = false; this.moved(); this.invalidate();
-      if (t < 1) this.flight = requestAnimationFrame(step);
+      if (t < 1) this.flight = schedule.next(step);
     };
-    this.flight = requestAnimationFrame(step);
+    this.flight = schedule.next(step);
   }
 
   /** The place in the middle of the part of the map the controls leave free, squares. */
@@ -538,7 +539,7 @@ export class MapView {
    * once it rests. */
   showNow(): void {
     this.sharpening = null; this.resting = false; this.sharpOf = ''; this.aroundGen++;
-    clearTimeout(this.sharpTimer);
+    schedule.cancel(this.sharpTimer);
     this.invalidate();
   }
 
@@ -546,7 +547,7 @@ export class MapView {
   wake(): void { this.betweenSoon(); }
 
   /** Draw what lies over the map anew at the next frame (the GPU's picture stays). */
-  redraw(): void { if (!this.raf) this.raf = requestAnimationFrame(() => { this.raf = 0; this.draw(); }); }
+  redraw(): void { if (!this.raf) this.raf = schedule.next(() => { this.raf = 0; this.draw(); }); }
 
   private fitScale = () => {
     const [top, right, bottom, left] = this.covered;
@@ -639,15 +640,15 @@ export class MapView {
       if (!this.gpu.busy && fast) { this.stopPictures(); this.fade = this.fadeFrom = null; this.drawGpu(this.gpu, xs, this.drawnDpr(), 'whole'); }
       else if (due) { this.stopPictures(); this.movedDrawAt = now; this.drawGpu(this.gpu, xs, this.drawnDpr(), 'quick'); }
       else this.showMoved(this.gpu, pics);
-      clearTimeout(this.moveTimer);
-      this.moveTimer = window.setTimeout(() => this.redraw(), this.movedAt + MOVE_REST_MS - now + 1);
+      schedule.cancel(this.moveTimer);
+      this.moveTimer = schedule.after(this.movedAt + MOVE_REST_MS - now + 1, () => this.redraw());
     } else if (this.gpu && this.gpuDue && this.gpu.busy) {
       // A frame is sent only once the card has drawn the last, so frames never pile up in its queue; till then the
       // frame stays due and is drawn as soon as the card is free.
       if (!this.waitingCard) { this.waitingCard = true; this.gpu.idle().then(() => { this.waitingCard = false; this.redraw(); }); }
     } else if (this.gpu && this.gpuDue) {
       this.gpuDue = false;
-      clearTimeout(this.sharpTimer);
+      schedule.cancel(this.sharpTimer);
       this.resting = false;
       this.sharpening = null;
       // A view whose sharp picture is whole (the world stepped, a tile came: the camera did not move) is drawn sharp
@@ -717,7 +718,7 @@ export class MapView {
     if (r < 1 && !fading && !waiting.length) {
       this.resting = true;
       this.restOf = this.viewKey(xs);
-      this.sharpTimer = window.setTimeout(() => { this.resting = false; this.sharpenSoon(xs, d); }, REST_MS);
+      this.sharpTimer = schedule.after(REST_MS, () => { this.resting = false; this.sharpenSoon(xs, d); });
     } else if (r >= 1 && !fading && !waiting.length) this.aroundSoon();
     this.drawWhenMade(gpu, waiting);
     this.betweenSoon();
@@ -726,15 +727,15 @@ export class MapView {
   /** Draw the map anew once the programs `waiting` that the frame just drawn went without are made (looked at every
    * `MADE_POLL_MS`); till then it stays due. So no frame waits for a program to be made: it draws without it. */
   private drawWhenMade(gpu: Gpu, waiting: string[]): void {
-    clearTimeout(this.madeTimer);
+    schedule.cancel(this.madeTimer);
     this.wentWithout = waiting.length > 0;
     if (!waiting.length) return;
     this.gpuDue = true;
     const look = () => {
       if (waiting.every(name => gpu.ready(name))) { this.fadeNext(); this.redraw(); }
-      else this.madeTimer = window.setTimeout(look, MADE_POLL_MS);
+      else this.madeTimer = schedule.after(MADE_POLL_MS, look);
     };
-    this.madeTimer = window.setTimeout(look, MADE_POLL_MS);
+    this.madeTimer = schedule.after(MADE_POLL_MS, look);
   }
 
   /** The moving water of the picture `t` the map is drawn into now, at the real time of the clock the draw is held to
@@ -813,7 +814,7 @@ export class MapView {
    * animations that beat over the picture drawn (`ticks`). The page is seen and, for the layer's moves, the map is drawn
    * at the screen's own pixels. */
   private betweenSoon(): void {
-    clearTimeout(this.keyTimer);
+    schedule.cancel(this.keyTimer);
     if (document.hidden) return;
     const now = performance.now();
     const next = this.keysFor === between.frames ? between.nextKey(this.keyShare) : null;
@@ -821,10 +822,10 @@ export class MapView {
     const drawn = Math.min(next ? next.wait + 1 : Infinity, step === null ? Infinity : step - (now % step) + 1);
     const wait = Math.min(drawn, this.ticks.wait(now));
     if (wait === Infinity) return;
-    this.keyTimer = window.setTimeout(() => {
+    this.keyTimer = schedule.after(wait, () => {
       this.ticks.run(performance.now());
       if (drawn <= wait + 1) this.invalidate(); else this.betweenSoon();
-    }, wait);
+    });
   }
 
   /** Whether the live layer (animals, flames: live-pass.ts) is drawn again at its own pace: some layer of it moves in view
@@ -866,7 +867,7 @@ export class MapView {
       await this.gpu?.idle();
       // (A sharp picture being drawn is waited for whole, however long its card takes: it shows nothing till then.)
       if (!(this.gpuDue || this.resting || this.sharpening) || (!this.sharpening && performance.now() - t0 > SHOWN_MOST_MS)) return;
-      await new Promise(go => setTimeout(go, SHOWN_POLL_MS));
+      await new Promise<void>(go => schedule.after(SHOWN_POLL_MS, () => go()));
     }
   }
 
@@ -936,8 +937,8 @@ export class MapView {
 
   /** Stop the pictures drawn over frames: the sharp picture (and the rest before it) and those about the view. */
   private stopPictures(): void {
-    clearTimeout(this.sharpTimer);
-    clearTimeout(this.aroundTimer);
+    schedule.cancel(this.sharpTimer);
+    schedule.cancel(this.aroundTimer);
     this.aroundRun++;
     this.aroundFor = '';
     this.resting = false;
@@ -950,7 +951,7 @@ export class MapView {
    * over, moved alike, at the next frames. */
   private showMoved(gpu: HeldGpu, pics: (Pic | null)[]): void {
     this.stopPictures();
-    cancelAnimationFrame(this.fadeFrame);
+    schedule.cancel(this.fadeFrame);
     const look = this.lookKey(), f = this.fade, a = this.faded();
     this.fadeFrom = pics.filter((p): p is Pic => p?.look === look);
     if (f && a < 1 && this.last?.look === look) {
@@ -1014,14 +1015,14 @@ export class MapView {
   private present(gpu: HeldGpu, from: Pic[] | null): void {
     if (from?.length && !this.fade) this.fade = { from, at: performance.now(), ...this.nextFade };
     this.nextFade = { ms: FADE_MS, even: false };
-    cancelAnimationFrame(this.fadeFrame);
+    schedule.cancel(this.fadeFrame);
     const paint = () => {
       const look = this.lookKey(), last = this.last;
       if (!last || last.look !== look) return;
       const f = this.fade, a = this.faded();
       if (a >= 1) this.fade = null;
       this.compose(gpu, f && a < 1 ? [...f.from.filter(p => p.look === look), last] : [last], a);
-      if (this.fade) this.fadeFrame = requestAnimationFrame(() => { paint(); gpu.submit(); });
+      if (this.fade) this.fadeFrame = schedule.next(() => { paint(); gpu.submit(); });
     };
     paint();
   }
@@ -1048,13 +1049,13 @@ export class MapView {
   private aroundSoon(): void {
     const { s, ox, oy } = this.cam, key = [s, ox, oy, this.cv.clientWidth, this.cv.clientHeight, this.lookKey(), this.aroundGen].join();
     if (key === this.aroundFor) return;
-    clearTimeout(this.aroundTimer);
+    schedule.cancel(this.aroundTimer);
     const run = ++this.aroundRun;
     this.aroundFor = key;
     // (A ring a slow card does not draw is let go: kept, it would show an older world as the view moves.)
     this.aroundOrder = this.pace.fullMs > AROUND_SLOW_MS ? AROUND_SLOW_ORDER : AROUND_ORDER;
     RINGS.forEach((_, i) => { if (!this.aroundOrder.includes(i)) this.rings[i] = null; });
-    this.aroundTimer = window.setTimeout(() => this.drawAround(run, 0, null, true), AROUND_REST_MS);
+    this.aroundTimer = schedule.after(AROUND_REST_MS, () => this.drawAround(run, 0, null, true));
   }
 
   /** What picture `a` about the view (`around`) is drawn for, as text: its camera and size, the look, and the changes
@@ -1370,8 +1371,8 @@ const FRAME_MOST_MS = 500;
 /** Run `f` at the next animation frame, or after `FRAME_MOST_MS` where none comes (a browser holds them back in a
  * frame it deems out of view or idle, as Safari does in an iframe). */
 function nextFrame(f: () => void): void {
-  const go = () => { clearTimeout(timer); cancelAnimationFrame(frame); f(); };
-  const timer = setTimeout(go, FRAME_MOST_MS), frame = requestAnimationFrame(go);
+  const go = () => { schedule.cancel(timer); schedule.cancel(frame); f(); };
+  const timer = schedule.after(FRAME_MOST_MS, go), frame = schedule.next(go);
 }
 
 /** A rectangle of the target, px: x0, y0, x1, y1. */

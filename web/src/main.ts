@@ -3,6 +3,7 @@ import { Speed } from './speed';
 import { TrailBook } from './trail-book';
 import { CLASSES, GROUND_LAYERS, mapFields, rampFor, rampCss, wetOf } from './earth';
 import { MapView, View } from './map';
+import { schedule } from './schedule';
 import type { HeldGpu } from './gpu';
 import { MapLook } from './field-window';
 import { Charts } from './charts';
@@ -443,7 +444,7 @@ function loop(now: number): void {
   watchLapse(now);
   const burning = fire.step(now), felled = floodLive.fell(now), marked = floodLive.mark(now);
   if (burning || felled || marked) map.invalidate();
-  requestAnimationFrame(loop);
+  schedule.next(loop);
 }
 function togglePlay(): void {
   if (!world) return;
@@ -570,8 +571,8 @@ async function startLive(from: ArrayBuffer | null): Promise<void> {
 function viewSoon(v: View): void {
   if (!live || !world) return;
   land?.tiles.view(v);
-  clearTimeout(viewTimer);
-  viewTimer = window.setTimeout(() => thingsOf(v), ASK_MS);
+  schedule.cancel(viewTimer);
+  viewTimer = schedule.after(ASK_MS, () => thingsOf(v));
 }
 /** The live map of world `w`: its ground's tiles, made by a worker of their own from the world's seed and size, or from
  * the saved world it stands on. */
@@ -629,7 +630,7 @@ function openSaved(gz: ArrayBuffer): void {
 }
 listenForm(() => { panels.close(); newWorld(); }, openSaved, load);
 
-requestAnimationFrame(loop);
+schedule.next(loop);
 const embedded = document.getElementById('world-data')?.textContent?.trim();
 // A tape (`?f=URL`), or the live world: on a saved world (`?world=URL`, a snapshot of `ew run`) or a new one.
 const asked = new URLSearchParams(location.search), url = asked.get('f'), savedUrl = asked.get('world');
