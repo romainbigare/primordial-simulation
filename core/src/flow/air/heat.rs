@@ -94,9 +94,9 @@ impl Heat {
             let (b, k) = (q / PARTS, SIGMA * self.f[q] / (LAYERS * PARTS) as f64);
             for &d in &self.lay[q][side] {
                 let t = (tl + d).max(1.0);
-                let [s, ds] = chem.heat_share_slope(t, b);
-                out[0] += k * s * t.powi(4);
-                out[1] += k * (4.0 * s + t * ds) * t.powi(3);
+                let [power, slope] = chem.heat_power(t, b);
+                out[0] += k * power;
+                out[1] += k * slope;
             }
         }
         out
@@ -109,7 +109,7 @@ impl Heat {
             let (b, k) = (q / PARTS, SIGMA * self.f[q] / (LAYERS * PARTS) as f64);
             for &d in &self.lay[q][side] {
                 let t = (tl + d).max(1.0);
-                out += k * chem.heat_share(t, b) * t.powi(4);
+                out += k * chem.heat_power(t, b)[0];
             }
         }
         out

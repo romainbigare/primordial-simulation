@@ -745,7 +745,8 @@ the ground (`cover::release`). Then:
   with that liquid, the rest by what its pores hold; a soft cover as it is at the step's end. **Known limit:** a
   substance reflects the same share at every sun height and state (`refl`); no Fresnel, no ageing of snow.
 - **Heat radiation** (`heat::band_depths`, `heat::Heat`): surfaces emit σT⁴ in three bands
-  (`Chemistry::heat_spans`), each its Planck share (`Chemistry::heat_shares`). In each band a gas's lines have the
+  (`Chemistry::heat_spans`), each its Planck share (`Chemistry::heat_shares`); a band's power, its share times T⁴, and
+  its slope with T come from one table by whole K, a cubic between (`Chemistry::heat_power`). In each band a gas's lines have the
   optical depth `Chemistry::depth` (`Substance::heat`: in proportion to its column, past saturation as the square root),
   at height hk H / (hk + H) where its amount times the pressure lies, hk the height its amount fills (`Scratch::hk`); its
   continuum (`Substance::continuum`) goes by its amount times its own pressure, at half its height. Each band is a core
