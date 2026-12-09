@@ -123,17 +123,18 @@ pub(super) fn hunts(f: &Fauna) -> bool {
 /// the members' body matter and store, kg, the energy to break it that of the body matter as living tissue
 /// (`life::breaking`), so the handling time of prey is breaking over chewing power, as for any layer.
 pub(super) fn layers(w: &World, i: usize, cell: &Cell, hunting: bool) -> Vec<Found> {
-    let slots = contract::slots(w, i, cell).into_iter().chain([(Layer::Seeds, (0.0, 0.0))]);
+    let crowns = contract::crowns(w, i, cell);
+    let slots = contract::slots_in(&crowns).into_iter().chain([(Layer::Seeds, (0.0, 0.0))]);
     let cover = slots.filter_map(|(layer, span)| Some(Found { source: Source::Cover(layer), shown: contract::shown(w, i, cell, layer)?, span })).filter(|f| f.shown.kg > 0.0);
-    cover.chain(if hunting { prey(w, (i, cell)) } else { Vec::new() }).collect()
+    cover.chain(if hunting { prey(w, (i, cell), &crowns) } else { Vec::new() }).collect()
 }
 
 /// The groups of takers of `cell` (cell `i`) as prey layers (`layers`), each with the cover about its members' height: its
 /// length (m / `rho_body`)^(1/3) over the snow (`contract::leafage`).
-fn prey(w: &World, (i, cell): (usize, &Cell)) -> Vec<Found> {
+fn prey(w: &World, (i, cell): (usize, &Cell), crowns: &[(usize, (f64, f64))]) -> Vec<Found> {
     let Some(p) = Parts::of(&w.chem) else { return Vec::new() };
     let (sub, mm, f) = (sub(&p), mm(&w.chem, &p), &cell.fauna);
-    let (crowns, snow) = (contract::leaf_by_crown(w, i, cell), contract::place(w, i).snow);
+    let (crowns, snow) = (contract::leaf_in(w, (i, cell), crowns), contract::place(w, i).snow);
     let screen = |mass: f64| {
         let height = super::length(&w.cfg.phys, mass);
         contract::leafage(&crowns, (0.0, snow + height), snow) / height

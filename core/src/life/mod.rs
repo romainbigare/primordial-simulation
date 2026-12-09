@@ -50,10 +50,11 @@ pub struct Life {
     /// how full its pores are (`inside::wet_land`; none where it holds no land or life has no key liquid). Not saved:
     /// life's month finds it before any law reads it
     pub wet: Vec<Option<crate::inside::WetGround>>,
-    /// Per cell, from the start of a month of life with takers (`contract::ways_to_liquid`; else empty): the way over
-    /// land to the nearest cell with open liquid of at least each decade over the month, m, and that cell
-    /// (`contract::to_liquid`). Not saved: life's month finds it before any law reads it
-    pub(crate) to_liquid: Vec<[(f64, u32); crate::contract::LEVELS]>,
+    /// From the start of a month of life with takers (`contract::ways_to_liquid`; else empty): the open liquid of each
+    /// cell, from which the way over land to the nearest cell with open liquid of at least a decade over the month is
+    /// found when a taker first asks for it (`contract::to_liquid`). Not saved: life's month finds it before any law
+    /// reads it
+    pub(crate) to_liquid: crate::contract::Ways,
     /// From the start of a month of life with takers (`fauna::sense`; else empty): what the takers of each cell see of the
     /// cells round it (`fauna::Sense`). Not saved: life's month finds it before any law reads it
     pub(crate) sense: crate::fauna::Sense,
@@ -71,7 +72,7 @@ impl Clone for Life {
     /// month finds again before its takers read them, and with no pass running (`Life::air_seen` empty).
     fn clone(&self) -> Life {
         let Life { cells, stands, env, land, levels, wet, to_liquid: _, sense: _, sorted, air_seen: _ } = self;
-        Life { cells: cells.clone(), stands: stands.clone(), env: env.clone(), land: land.clone(), levels: levels.clone(), wet: wet.clone(), to_liquid: Vec::new(), sense: Default::default(), sorted: sorted.clone(), air_seen: Vec::new() }
+        Life { cells: cells.clone(), stands: stands.clone(), env: env.clone(), land: land.clone(), levels: levels.clone(), wet: wet.clone(), to_liquid: Default::default(), sense: Default::default(), sorted: sorted.clone(), air_seen: Vec::new() }
     }
 }
 
@@ -86,7 +87,7 @@ pub fn month(w: &mut World) {
         crate::contract::ways_to_liquid(w);
         crate::fauna::sense(w);
     } else {
-        w.life.to_liquid.clear();
+        w.life.to_liquid = Default::default();
         w.life.sense = Default::default();
     }
     let load = w.life.cells.iter().filter(|c| c.cover.any() || c.fauna.any()).count();

@@ -61,11 +61,26 @@ pub fn vapour(w: &World, d: &mut Chunk, i: usize, [liquid, solid]: [f64; 2]) -> 
 /// one: a need is rounded up to its decade, so a cell found can meet it (a rule of the model: a decade of resolution).
 pub const LEVELS: usize = 13;
 
+/// The ways to open liquid of a month (`ways_to_liquid`): the open liquid of each cell over the month, mol, whether
+/// each holds land, and per decade of need (`LEVELS`) the way of each cell to the nearest cell that holds that much and
+/// that cell, found where the decade is first asked for (`to_liquid`) and kept for the month.
+#[derive(Debug, Default)]
+pub struct Ways {
+    open: Vec<f64>,
+    land: Vec<bool>,
+    fields: [std::sync::OnceLock<Vec<(f64, u32)>>; LEVELS],
+}
+
 /// The way from cell `i` over land to the nearest cell whose open liquid over the month can meet a need of `need` mol
 /// (at least the decade above it), m, and that cell (`ways_to_liquid`; an infinite way where none is reached).
 pub fn to_liquid(w: &World, i: usize, need: f64) -> (f64, usize) {
     let k = (need.max(1.0).log10().ceil() as usize).min(LEVELS - 1);
-    w.life.to_liquid.get(i).map_or((f64::INFINITY, i), |v| (v[k].0, v[k].1 as usize))
+    let ways = &w.life.to_liquid;
+    if i >= ways.open.len() {
+        return (f64::INFINITY, i);
+    }
+    let field = ways.fields[k].get_or_init(|| shortest(w, &ways.land, (0..ways.open.len()).filter(|&c| ways.open[c] >= 10f64.powi(k as i32))));
+    (field[i].0, field[i].1 as usize)
 }
 
 /// What takers fetched from far cells in their month lands, after every chunk ran (`fauna::land`): each of `asks`
@@ -96,23 +111,18 @@ pub fn fetched(w: &mut World, asks: &[(usize, usize, f64)]) {
     crate::store::fall_heat(w, Class::Ground, q);
 }
 
-/// At the start of life's month, after Flow's: for each decade of liquid, the way of each cell to the nearest cell
-/// whose open liquid over the month holds that much (`to_liquid`): what stands on it at the month's start (`place`, at the
-/// liquid's density) and what ran through it in the month (`World::liquid_month`). From those cells the shortest ways
-/// along the links between cells' centres reach every land cell (Dijkstra 1959; ties taken by the cell's index, so the
-/// field is fixed by the data).
+/// At the start of life's month, after Flow's: the open liquid of each cell over the month, what stands on it at the
+/// month's start (`place`, at the liquid's density) and what ran through it in the month (`World::liquid_month`), and
+/// the cells that hold land, from which `to_liquid` finds the way of each cell to the nearest cell whose open liquid
+/// holds a decade of need. From those cells the shortest ways along the links between cells' centres reach every land
+/// cell (Dijkstra 1959; ties taken by the cell's index, so the field is fixed by the data).
 pub fn ways_to_liquid(w: &mut World) {
     let (cells, month) = (w.mesh.cells(), w.cfg.calendar().month as f64);
     let n = cells.n();
     let volume = Parts::of(&w.chem).map_or(f64::INFINITY, |p| w.chem.molar_volume(p.liquid, crate::chem::Phase::Liquid));
     let open: Vec<f64> = (0..n).map(|i| place(w, i).liquid * cells.area()[i] / volume + w.liquid_month.get(i).map_or(0.0, |&f| f as f64 * month)).collect();
     let land: Vec<bool> = (0..n).map(|i| super::land(w, i) > 0.0).collect();
-    let mut field = vec![[(f64::INFINITY, 0); LEVELS]; n];
-    for k in 0..LEVELS {
-        let way = shortest(w, &land, (0..n).filter(|&i| open[i] >= 10f64.powi(k as i32)));
-        field.iter_mut().zip(way).for_each(|(f, d)| f[k] = d);
-    }
-    w.life.to_liquid = field;
+    w.life.to_liquid = Ways { open, land, fields: Default::default() };
 }
 
 /// The shortest way of each cell over the cells that hold `land` to the nearest of `sources`, m (infinite where none is
