@@ -22,6 +22,7 @@ mod patches;
 mod seed;
 mod season;
 mod show;
+mod dna;
 mod soak;
 mod stand;
 mod upkeep;
@@ -39,10 +40,9 @@ pub use patches::{Footprint, Patch, EVENT_LEAST, PATCHES};
 pub(crate) use patches::{hit, open_event, point, settle, Hit};
 pub use seed::{land, lodge, place, place_grown, set_plants, sown, Landed, Seed};
 pub(crate) use show::lose;
-pub use soak::{aired, breath, fill_now, footing, gains, moist, soak, strips_moved, strips_share, working, Footing, Soak};
+pub use soak::{aired, breath, fill_now, footing, gains, moist, soak, soak_bare, strips_moved, strips_share, working, Footing, Soak};
 pub use stand::{bears, height, loose_bins, plant_ground, stem, BINS};
 
-use crate::life::WET_TISSUE;
 use crate::chem::Chemistry;
 use crate::units::MAX_SUBSTANCES;
 use serde::{Deserialize, Serialize};
@@ -208,7 +208,7 @@ pub struct Cover {
     pub cured: [f64; NP],
     /// Seeds made in its last step, landed after every cell had its step (`land`); not saved
     #[serde(skip)]
-    pub(crate) seeds: Vec<Seed>,
+    pub seeds: Vec<Seed>,
     /// Per slot: the patch of its cell it stands in (`patches`)
     pub patch: [u8; SLOTS],
     /// Per slot: the ground the crowns of its large plants that died of an event this year held, m² (`Cover::fell`, `gaps`)
@@ -232,11 +232,6 @@ impl Cover {
         let was = self.wet as f64;
         self.strip.iter_mut().for_each(|s| *s = soak::strips_moved(*s as f64, was, now) as f32);
         self.wet = now as f32;
-    }
-    /// The seeds made in its last month (`live`), taken from it: where the full world lands them (`land`) or a
-    /// nursery does.
-    pub fn sent(&mut self) -> Vec<Seed> {
-        std::mem::take(&mut self.seeds)
     }
     /// Whether it holds any cover or seeds lying.
     pub fn any(&self) -> bool {
@@ -283,7 +278,7 @@ impl Cover {
     /// The living cover of slot `x`, kg: its body matter with the liquid of living tissue (`life::WET_TISSUE`); its walls
     /// are a frame, which neither works nor wears (laws.md 3).
     pub fn living(&self, mm: &[f64; NP], x: usize) -> f64 {
-        self.mol[x][MATTER] * mm[MATTER] / (1.0 - WET_TISSUE)
+        crate::life::living_kg(self.mol[x][MATTER], mm[MATTER])
     }
     /// Its stems and branches: its walls but those in its leaves (`leaf_walls`), kg. The height, the stem and the conducting
     /// walls of its plants are these.
@@ -319,7 +314,7 @@ impl Cover {
     }
     /// Its heat capacity with its seeds lying, J/K.
     pub fn cap(&self, chem: &Chemistry, p: &Parts) -> f64 {
-        self.all_mol().map(|m| (0..NP).map(|q| m[q] * chem.subs[p.sub[q]].cp).sum::<f64>()).sum()
+        self.all_mol().map(|m| chem.heat_cap(&p.sub, m)).sum()
     }
     /// Its temperature, K (0 for none).
     pub fn temp(&self, chem: &Chemistry, p: &Parts) -> f64 {

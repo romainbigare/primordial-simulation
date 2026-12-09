@@ -1,5 +1,5 @@
 //! A chunk (laws.md 0): a run of cells and what the cover's month writes while it runs on them. The cells are cut into
-//! `Config::chunks` runs of neighbouring indices, the same for any number of threads; one task per chunk runs on the
+//! `Config::chunks` runs of neighbouring indices of about the same load (`bounds`), the same for any number of threads; one task per chunk runs on the
 //! pool (`run`), the world read only, and a serial step runs on a chunk of one cell (`World::in_cell`). A chunk writes
 //! its cells' cover, its view of the store (`store::Moves`: each cell sees only itself and its share of its air node)
 //! and its counters. When it ends the world takes them, chunk by chunk, so every sum runs in the order of the cells
@@ -20,12 +20,12 @@ pub struct Chunk<'a> {
 }
 
 impl<'a> Chunk<'a> {
-    /// A chunk of `cells`, the run from cell `first`; its view with room for all of them (`ns` substances), or none
-    /// for a chunk that does not run (`run_on`).
-    fn new(first: usize, cells: &'a mut [Cell], ns: usize, room: bool) -> Chunk<'a> {
+    /// A chunk of `cells`, the run from cell `first`; its view with room for `room` of them (`ns` substances): those
+    /// that hold life, or none for a chunk that does not run (`run_on`).
+    fn new(first: usize, cells: &'a mut [Cell], ns: usize, room: usize) -> Chunk<'a> {
         let mut moves = Moves::default();
-        if room {
-            moves.reserve(cells.len(), ns);
+        if room > 0 {
+            moves.reserve(room, ns);
         }
         Chunk { cells, first, moves, counts: Counters::default() }
     }
@@ -51,12 +51,46 @@ impl<'a> Chunk<'a> {
     }
 }
 
-/// The first cell of each chunk of the world (`Config::chunks` runs of its cells, at most one per cell), and the count
-/// of cells last: the chunk of cell `i` is the last whose first cell is at most `i`.
+/// What a cell costs the cover's month, in the unit of a bare cell: a bare cell is read once, a slot of cover or of
+/// takers is a month of its laws.
+const LOAD_BARE: usize = 1;
+const LOAD_SLOT: usize = 4;
+
+/// What cell `c` costs the month (`LOAD_BARE`, `LOAD_SLOT`).
+fn load_of(c: &Cell) -> usize {
+    LOAD_BARE + LOAD_SLOT * (c.cover.held().count() + c.fauna.held().count())
+}
+
+/// Whether cell `c` holds life that opens its view of the store.
+fn holds_life(c: &Cell) -> bool {
+    c.cover.any() || c.fauna.any()
+}
+
+/// The first cell of each chunk of the world (`Config::chunks` runs of its cells of about equal load, `load_of`, none
+/// empty, at most one per cell), and the count of cells last: the chunk of cell `i` is the last whose first cell is at
+/// most `i`. Where the load of a run is a town's, the run is short.
 fn bounds(w: &World) -> Vec<usize> {
-    let n = w.mesh.cells().n();
+    let n = w.life.cells.len();
     let c = (w.cfg.chunks as usize).clamp(1, n.max(1));
-    (0..=c).map(|k| k * n / c).collect()
+    let load: Vec<usize> = w.life.cells.iter().map(load_of).collect();
+    let total: usize = load.iter().sum();
+    let (mut b, mut sum, mut i) = (vec![0], 0, 0);
+    for k in 1..c {
+        // The first cell whose run reaches the share k / c of the load, leaving a cell for each chunk to come.
+        while i < n - (c - k) && (sum + load[i]) * c < total * k {
+            (sum, i) = (sum + load[i], i + 1);
+        }
+        if i >= n - (c - k) {
+            i = n - (c - k);
+        }
+        let first = i.max(b[k - 1] + 1);
+        while i < first {
+            (sum, i) = (sum + load[i], i + 1);
+        }
+        b.push(first);
+    }
+    b.push(n);
+    b
 }
 
 /// Run `f` on each chunk of the world's cells, on the pool (`par::each_init`; on the calling thread when `load`, the
@@ -76,7 +110,8 @@ pub(crate) fn run_on(w: &mut World, load: usize, busy: impl Fn(std::ops::Range<u
     let mut rest = &mut cells[..];
     for k in 0..b.len() - 1 {
         let (mine, after) = rest.split_at_mut(b[k + 1] - b[k]);
-        items.push(Chunk::new(b[k], mine, ns, busy(b[k]..b[k + 1])));
+        let room = if busy(b[k]..b[k + 1]) { mine.iter().filter(|c| holds_life(c)).count().max(1) } else { 0 };
+        items.push(Chunk::new(b[k], mine, ns, room));
         rest = after;
     }
     // (What the cells see of an air node is worked out once, where they first read it: the store does not change while
@@ -103,7 +138,7 @@ impl World {
     /// node, it is put back, and the world takes what it wrote (`take_chunks`).
     pub fn in_cell<R>(&mut self, i: usize, f: impl FnOnce(&World, &mut Chunk) -> R) -> R {
         let mut one = [std::mem::take(&mut self.life.cells[i])];
-        let mut c = Chunk::new(i, &mut one, self.chem.ns(), true);
+        let mut c = Chunk::new(i, &mut one, self.chem.ns(), 1);
         c.moves.open(self, i, Node::new(Class::Life, i));
         let r = f(self, &mut c);
         let done = vec![(c.moves, c.counts)];

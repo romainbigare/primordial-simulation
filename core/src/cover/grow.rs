@@ -6,7 +6,8 @@
 use super::around::{around, Around};
 use super::budget::{self, BUDGET, BUILDING, DIED, EXUDED, ROUNDED, SEEDS, SHED, STORED};
 use super::build::per_input;
-use super::{dec, Cover, Parts, EMPTY_KG, FUEL, GROUPS, LEAF, LIGHT, MOIST, NO_ROOT, NP, SLOTS, STORE, WALL};
+use super::dna::Dna;
+use super::{Cover, Parts, EMPTY_KG, FUEL, GROUPS, NO_ROOT, NP, SLOTS, WALL};
 use crate::units::MAX_SUBSTANCES;
 use crate::chem::{Chemistry, Phase};
 use crate::store::{Class, Node};
@@ -24,7 +25,7 @@ pub fn step(w: &World, d: &mut Chunk) {
             cell(w, d, &p, i, dt);
         } else {
             let land = super::ground(w, i);
-            let soak = (land > 0.0).then(|| super::soak(w, &p, i, w.g(p.liquid, i)).1);
+            let soak = (land > 0.0).then(|| super::soak_bare(w, &p, i, w.g(p.liquid, i)).1);
             let moist = soak.map_or(1.0, |s| s.moist);
             if let Some(s) = soak {
                 d.counts.ran.push((i as u32, super::CellRan { roots: super::moist(&s, false) as f32, ..Default::default() }));
@@ -51,7 +52,9 @@ fn remember(c: &mut Cover, moist: f64, year: f32) {
 /// lies (`Footing`); what one more kg of it would
 /// store in the month at the bottom of its layer, J (`light`); its conducting walls, kg (`stand::sapwood`), and the key
 /// liquid it drew, mol; and the share of what a leaf of it gains that the fine
-/// roots drawing that leaf's liquid cost (`upkeep::root_share`).
+/// roots drawing that leaf's liquid cost (`upkeep::root_share`); the share of its parts' light its capture area reflects
+/// (`Cover::reflectance`), the pace of the burning of its fuel at its cell's temperature over its pace at `t_cat`
+/// (`Reaction::relative_rate`) and its genes decoded (`Dna`).
 #[derive(Clone, Copy, Default)]
 pub(super) struct Slot {
     pub(super) built: f64,
@@ -71,6 +74,9 @@ pub(super) struct Slot {
     pub(super) sapwood: f64,
     pub(super) drunk: f64,
     pub(super) roots: f64,
+    pub(super) refl: f64,
+    pub(super) pace: f64,
+    pub(super) dna: Dna,
 }
 
 /// What a cell's cover changes outside itself in a month, with the flows of its budget (`budget::BUDGET`).
@@ -122,12 +128,16 @@ pub fn live(w: &World, c: &mut Cover, p: &Parts, a: &Around, (i, dt): (usize, f6
     let mut s = [Slot::default(); SLOTS];
     // Per unit of the light reaction, the key liquid a leaf draws in this air (`drink`).
     let per_unit = drink(chem, p, a).0;
+    let pace = chem.reactions[p.burn].relative_rate(t, ph.t_cat);
     let (mut layers, mut n_layers) = ([(0.0, 0.0, 0.0, 0.0, 0); SLOTS], 0);
     for (q, sq) in s.iter_mut().enumerate().take(n) {
-        let (built, leaf) = (c.built(&mm, q), c.leaf(&mm, q));
+        let built = c.built(&mm, q);
         if c.root[q] == NO_ROOT || built <= EMPTY_KG {
             continue;
         }
+        let (dna, living) = (Dna::of(ph, &c.genes[q]), c.living(&mm, q));
+        let leaf = dna.leaf * living;
+        let refl = c.reflectance(chem, p, q);
         let sizes = c.sizes(ph, &mm, q);
         let h = sizes.height(ph, rho, sizes.large());
         let need = super::stand::need(ph, h);
@@ -136,8 +146,8 @@ pub fn live(w: &World, c: &mut Cover, p: &Parts, a: &Around, (i, dt): (usize, f6
         let foot = feet[q];
         let (act, work) = ((1.0 - foot.wet) * foot.act + foot.wet * super::activity(&c.genes[q], 1.0), foot.work);
         let sapwood = super::stand::sapwood(ph, (leaf, sizes.lift(ph, rho)), c.walls(ph, &mm, q), rho);
-        let roots = super::upkeep::root_share(w, p, (t, dt), per_unit, &c.genes[q]);
-        *sq = Slot { built, living: c.living(&mm, q), leaf, abs: leaf * (1.0 - c.reflectance(chem, p, q)), act, work, wet: foot.wet, airless: foot.airless, rise: foot.rise, sapwood, roots, ..Default::default() };
+        let roots = super::upkeep::root_share(w, p, (pace, dt), per_unit, &c.genes[q]);
+        *sq = Slot { built, living, leaf, abs: leaf * (1.0 - refl), act, work, wet: foot.wet, airless: foot.airless, rise: foot.rise, sapwood, roots, refl, pace, dna, ..Default::default() };
         // The share of its ground (`cover::ground`) its plants hold: where its loose ground is as deep as their roots need (found again
         // only when their need has moved by more than a bin of depth).
         if super::stand::moved(c.need[q], need) {
@@ -248,19 +258,21 @@ fn empty(c: &mut Cover, (p, mm, e, n): (&Parts, &[f64; NP], &[f64; NP], usize), 
 fn grow(w: &World, c: &mut Cover, (p, e): (&Parts, &[f64; NP]), (s, pays, season): (&[Slot; SLOTS], [bool; SLOTS], [bool; SLOTS]), order: &[usize], (i, a, dt): (usize, &Around, f64), (b, counts): (&mut Books, &mut Counters)) {
     let mm = p.mm(&w.chem);
     let growth = c.growth(&w.cfg.phys, (&mm, w.chem.subs[p.sub[WALL]].density[0]), super::ground(w, i), order);
-    let plans: Vec<_> = order.iter().map(|&x| (season[x] && (pays[x] || super::build::frame_short(w, c, p, x) <= 0.0)).then(|| super::build::per_kg(w, c, p, x, (&s[x], &growth[x]))).flatten()).collect();
+    let plans: Vec<_> = order.iter().map(|&x| (season[x] && (pays[x] || super::build::frame_short(w, c, p, x, &s[x]) <= 0.0)).then(|| super::build::per_kg(w, c, p, x, (&s[x], &growth[x]))).flatten()).collect();
     // (A lone slot of a lone patch's share is all of it.)
     let shared = order.len() > 1 || c.patch_count() > 1;
     let wants: Vec<_> = order.iter().zip(&plans).filter(|_| shared).map(|(&x, k)| k.as_ref().map_or([0.0; MAX_SUBSTANCES], |k| super::build::wants(w, (c, k), p, x, &s[x]))).collect();
     let ns = w.chem.ns();
     let roots: Vec<f64> = order.iter().map(|&x| s[x].drunk / super::upkeep::uptake(&w.cfg.phys, &c.genes[x])).collect();
     let mut got = vec![[0.0; MAX_SUBSTANCES]; order.len()];
-    // Each patch's slots share its share of the ground's minerals.
+    // Each patch's slots share its share of the ground's minerals, those of them that some slot wants.
+    let mut want = Vec::new();
     for patch in (0..c.patch_count()).filter(|_| shared) {
         let at: Vec<usize> = (0..order.len()).filter(|&q| c.patch[order[q]] as usize == patch).collect();
         let roots: Vec<f64> = at.iter().map(|&q| roots[q]).collect();
-        for k in 0..ns {
-            let want: Vec<f64> = at.iter().map(|&q| wants[q][k]).collect();
+        for k in (0..ns).filter(|&k| at.iter().map(|&q| wants[q][k]).sum::<f64>() > 0.0) {
+            want.clear();
+            want.extend(at.iter().map(|&q| wants[q][k]));
             shares(a.ground[k] * c.patches[patch].share, &want, &roots).into_iter().zip(&at).for_each(|(g, &q)| got[q][k] = g);
         }
     }
@@ -317,7 +329,7 @@ fn grow_slot(w: &World, c: &mut Cover, (p, e): (&Parts, &[f64; NP]), x: usize, (
         super::build::build(w, (c, k), p, x, (s, pays), (i, tick, t, dt), ground, b);
     }
     if season {
-        super::build::frame(w, c, p, x, b);
+        super::build::frame(w, c, p, x, s, b);
     }
     c.grew(x, (made, c.built(&mm, x)), growth);
     b.budget[BUILDING] += budget::held(e, &c.mol[x]) - held - (b.budget[SEEDS] - sent);
@@ -326,7 +338,7 @@ fn grow_slot(w: &World, c: &mut Cover, (p, e): (&Parts, &[f64; NP]), x: usize, (
     counts.grown.push((i as u32, c.built(&mm, x) - made + seeds));
     // The fuel it holds past its reserve when it has built what it could goes to its ground, as roots exude the
     // fuel a plant cannot use (Jones, Hodge and Kuzyakov 2004), where the open world's rot takes it.
-    let over = if season { (c.mol[x][FUEL] - dec(c.genes[x][STORE]) * c.built(&mm, x) / mm[FUEL]).max(0.0) } else { 0.0 };
+    let over = if season { (c.mol[x][FUEL] - s.dna.store * c.built(&mm, x) / mm[FUEL]).max(0.0) } else { 0.0 };
     (c.mol[x][FUEL], b.dead[p.sub[FUEL]]) = (c.mol[x][FUEL] - over, b.dead[p.sub[FUEL]] + over);
     b.budget[EXUDED] -= over * e[FUEL];
     // What rounding left below zero is set to zero and counted (a larger overdraw is this law's fault).
@@ -366,14 +378,14 @@ fn light(chem: &Chemistry, ph: &crate::Physics, c: &mut Cover, p: &Parts, s: &mu
     let (dh, pace) = (chem.dh(p.light), rx.relative_rate(t, ph.t_cat));
     let mut x = [0.0; SLOTS];
     for q in 0..s.len() {
-        let need = dec(c.genes[q][MOIST]);
-        let cap = dec(c.genes[q][LIGHT]) * need * pace * s[q].act * dt;
+        let need = s[q].dna.moist;
+        let cap = s[q].dna.light * need * pace * s[q].act * dt;
         let lit = |f: f64| per * s[q].abs * f * ph.light_yield / dh;
         // Only its roots that get the oxidising gas draw the liquid its pores lose (`Slot::work`): the rest close.
         x[q] = if s[q].roots < 1.0 { lit(s[q].shade).min(cap * s[q].living).max(0.0) * gas * s[q].work } else { 0.0 };
         // One more kg of living cover: its capture area's absorbing share (`LEAF`, its parts' colours) at the bottom of
         // its layer, so a slot that shed all its leaves still knows what a leaf would gain.
-        let abs_kg = dec(c.genes[q][LEAF]) * (1.0 - c.reflectance(chem, p, q));
+        let abs_kg = s[q].dna.leaf * (1.0 - s[q].refl);
         s[q].gain = if s[q].built > 0.0 { (per * abs_kg * s[q].bottom * ph.light_yield / dh).min(cap).max(0.0) * gas * s[q].work * dh } else { 0.0 };
     }
     // Per unit of the reaction its leaves would lose the key liquid as vapour, `thirst` per mol of gas taken in; each

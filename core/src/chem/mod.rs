@@ -169,6 +169,8 @@ struct Derived {
     roles: Option<(usize, usize, usize, usize)>,
     fixing: Option<usize>,
     wall: Option<usize>,
+    /// `Chemistry::parts`
+    parts: Option<crate::life::Parts>,
     /// `Chemistry::mixes` of each substance
     mixes: Vec<Option<Vec<(usize, bool, bool)>>>,
     /// The substances others dissolve in (`Chemistry::mixes` is some), a bit per substance
@@ -248,7 +250,8 @@ impl Chemistry {
             let solvents = (0..self.ns()).filter(|&k| mixes[k].is_some()).fold(0, |m, k| m | 1 << k);
             let (roles, fixing) = (self.find_life_roles(), self.find_fixing(&minerals));
             let (wall, heat_shares) = (self.find_wall(roles), planck::table(&self.heat_spans));
-            Derived { minerals, air_cp, roles, fixing, wall, mixes, solvents, heat_shares }
+            let parts = crate::life::Parts::find(self, roles, wall, fixing);
+            Derived { minerals, air_cp, roles, fixing, wall, parts, mixes, solvents, heat_shares }
         })
     }
 
