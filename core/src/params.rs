@@ -619,7 +619,7 @@ impl Config {
         // The moistest air of a node saturates before the node does, and not when it holds nothing (`seen::saturated`).
         require(self.moist_min > 0.0 && self.moist_min < 1.0, || format!("moist_min ({}) must be above 0 and below 1", self.moist_min))?;
         // A cloud's depth divides its liquid's path by its droplets' radius (`exchange::cloud`); its droplets scatter
-        // no further forward than straight on and absorb no more than they meet (`radiation::Cloud`).
+        // no further forward than straight on and absorb no more than they meet (`sun::Cloud`).
         require(self.cloud_life >= 0.0 && self.drop_m > 0.0, || format!("cloud_life ({}) must not be below 0 and drop_m ({}) above it", self.cloud_life, self.drop_m))?;
         let lit = (0.0..1.0).contains(&self.drop_forward) && self.drop_dark.iter().all(|x| (0.0..=1.0).contains(x));
         require(lit, || format!("drop_forward ({}) must be from 0 to below 1 and drop_dark ({:?}) from 0 to 1", self.drop_forward, self.drop_dark))?;
