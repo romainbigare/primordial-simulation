@@ -10,7 +10,8 @@ import { Kinds, PLANES_DOWN, half, patchLayer } from './canopy';
 import { BOX_STEPS, BOX_STEPS_FELLED, FELL_REACH, LATTICES, REACH, ROWS_MOST, STAND, STANDS } from './lattices';
 import { groundDetail } from './detail';
 import { between } from './between';
-import { laidBefore, sideBySide } from './kinds_before';
+import { Laid } from './kinds_before';
+import { SquareSet } from './square-set';
 
 /** Of the uniforms of cover.wgsl (`Cover`) and of cover_field.wgsl (`CoverLook`), four-wide members. */
 const COVER_VEC4S = 4 + 3 * LATTICES.length, LOOK_VEC4S = 3;
@@ -43,6 +44,12 @@ export class CoverMarks {
   /** The field as the GPU takes it, 16-bit floats: the latest frame's layers, then the frame before's (kept from frame to
    * frame: the GPU's copy after a lost context). */
   private halves: Uint16Array | null = null;
+  /** The kinds' table laid against the frame before as the GPU takes it (kinds_before.ts), and the squares whose numbers
+   * the GPU does not hold as they are: those of the kinds set since it was sent, and (`period`) those the latest kinds
+   * differ from the frame before in, which the frame before's numbers laid next to them change by when it turns. */
+  private laid = new Laid();
+  private stale = new SquareSet();
+  private period = new SquareSet();
   private due = false;
   /** The frame the cover was last set for (`between.frames`), and whether the latest field is to become the frame before
    * when it is next sent (a frame arrived since). */
@@ -71,7 +78,12 @@ export class CoverMarks {
   /** Read the cover from `k`; none: no cover is drawn. */
   set(k: Kinds | null): void {
     const turned = this.frameSeen !== between.frames;
-    if (turned) this.before = this.kinds;
+    // (The same kinds, none turned since: nothing changed.)
+    if (!turned && k !== null && k === this.kinds) return;
+    if (turned) { this.before = this.kinds; this.stale.add(this.before ? this.period.list() : null); this.period.clear(); }
+    const same = k !== null && this.kinds !== null && k.w === this.kinds.w && k.h === this.kinds.h;
+    this.stale.add(same ? k.fresh : null);
+    this.period.add(same ? k.fresh : null);
     this.kinds = k;
     this.due = true;
     this.version++;
@@ -94,20 +106,26 @@ export class CoverMarks {
       if (this.fieldTex) gpu.drop(this.fieldTex);
       this.tableTex = gpu.texture('cover', tw, th, 'rgba32float');
       this.fieldTex = gpu.texture('cover', w, h, 'rgba16float', 2 * layers);
+      this.stale.add(null);
     }
     if (k) {
-      // The kinds' table of the latest frame, then that of the frame before beside it (mark.wgsl `kind`).
-      const laid = laidBefore(this.before, k);
-      gpu.write(this.tableTex!, sideBySide(laid.latest, laid.before, 4 * k.cols * w));
+      // The kinds' table of the latest frame, then that of the frame before beside it (mark.wgsl `kind`): the rows of the
+      // texture the squares that changed lie in.
+      const squares = this.stale.list(), rows = this.laid.lay(this.before, k, squares), planes = Math.min(k.planes.count, PLANES_DOWN);
+      if (rows === null || 2 * (rows[1] - rows[0] + 1) > h) gpu.write(this.tableTex!, this.laid.sheet);
+      else if (rows[1] >= rows[0]) for (let p = 0; p < planes; p++) gpu.writeBox(this.tableTex!, this.laid.sheet, [0, p * h + rows[0], tw, rows[1] - rows[0] + 1]);
       // The frame before lies after the latest's layers (cover_field.wgsl `field_layers`): the latest as it was where a frame
       // arrived since, else as it stood; the latest itself where there was none.
-      const d = k.field.data, was = this.halves, whole = new Uint16Array(2 * d.length);
-      for (let i = 0; i < d.length; i++) whole[i] = half(d[i]);
-      if (was?.length === whole.length) whole.set(was.subarray(this.turnDue ? 0 : d.length, this.turnDue ? d.length : 2 * d.length), d.length);
-      else whole.copyWithin(d.length, 0, d.length);
+      const d = k.field.data, was = this.halves, fresh = was?.length === 2 * d.length;
+      const whole = fresh ? was : new Uint16Array(2 * d.length);
+      if (fresh && this.turnDue) whole.copyWithin(d.length, 0, d.length);
+      if (!fresh || squares === null) for (let i = 0; i < d.length; i++) whole[i] = half(d[i]);
+      else for (const i of squares) for (let l = 0; l < layers; l++) for (let c = 0; c < 4; c++) whole[4 * (l * w * h + i) + c] = half(d[4 * (l * w * h + i) + c]);
+      if (!fresh) whole.copyWithin(d.length, 0, d.length);
       this.halves = whole;
       gpu.write(this.fieldTex!, whole);
     }
+    this.stale.clear();
     this.turnDue = false;
     this.due = false;
   }

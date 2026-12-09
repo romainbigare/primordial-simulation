@@ -5,7 +5,8 @@
 //! each of the terrain's samples when it changed enough to show, `things` the list of what lies in the cells of a
 //! window (`tape::things`), `takers` the takers of every cell (`tape::herds`). The other makes
 //! the ground's tiles (`ground`, `tile`: `tape::Ground`), which need no world. Either may instead stand on a saved world
-//! the page hands in (`input`): a snapshot of `ew run` (`open_world`, `ground_of_world`).
+//! the page hands in (`input`): a snapshot of `ew run` (`open_world`), whose ground the other makes from the parts the first
+//! gives (`ground_parts`, `ground_of_parts`).
 
 use pcore::space::terrain::Shape;
 use pcore::{Config, World};
@@ -41,7 +42,8 @@ const LOAD_SHOWS: f64 = 0.25;
 
 /// The world; the version of its samples what the shell keeps of its cells is of (`Relief::version`); what is placed
 /// when, and what a recorder keeps of it (`tape::Kept`, saved with it, `save_world`); what the shell keeps of its cells
-/// (`tape::Table`); the table made with the last frame, till `table` hands it to the page; the samples' discharge,
+/// (`tape::Table`); the table made with the last frame, till `table` hands it to the page, and the table the page
+/// holds (`tape::Rows`: `table` sends only the rows that differ); the samples' discharge,
 /// m³/s, and load, g/m³, last sent to the page (`tape::Table::discharge`, `tape::Table::load`; none before the first);
 /// the brush's stroke under way (`Stroke`; none between strokes: a stroke ends at `settle`) and the strokes begun;
 /// whether an edit changed the world since the last frame (`frame`), so a stroke's end sends one only then (`settle`);
@@ -57,7 +59,8 @@ struct Live {
     plan: Schedule,
     kept: tape::Kept,
     cells: tape::Table,
-    table: Vec<f32>,
+    made: Option<tape::Rows>,
+    held: Option<tape::Rows>,
     sent: Vec<[f32; 2]>,
     stroke: Option<Stroke>,
     strokes: u64,
@@ -97,7 +100,7 @@ impl Live {
     fn new(world: World, (plan, kept): (Schedule, tape::Kept)) -> Live {
         let cells = tape::Table::new(&world);
         let since = vec![Built::of(&world)];
-        Live { built: world.relief.version, world, plan, kept, cells, table: Vec::new(), sent: Vec::new(), stroke: None, strokes: 0, unframed: false, before: None, since, painted: shown::Area::NONE, edits: 0, forecast: None, course: None }
+        Live { built: world.relief.version, world, plan, kept, cells, made: None, held: None, sent: Vec::new(), stroke: None, strokes: 0, unframed: false, before: None, since, painted: shown::Area::NONE, edits: 0, forecast: None, course: None }
     }
     /// Where the world built its samples anew (a build, a reshape, an undo): the cells' table found again, as the cells'
     /// ground and the shore moved (`tape::Table::update`), and what edits had shaped kept as the new version's.
@@ -128,12 +131,13 @@ fn with<T>(f: impl FnOnce(&mut Live) -> T) -> T {
     LIVE.with(|c| f(c.borrow_mut().as_mut().expect("no world: call new_world first")))
 }
 
-/// What the shell hands the page: bytes, or numbers of 16 or 32 bits, handed as they lie in memory: little-endian, as
+/// What the shell hands the page: bytes, or numbers of 16 or 32 bits (floats or words), handed as they lie in memory: little-endian, as
 /// the target is (wasm32), so none is copied to be encoded.
 enum Out {
     Bytes(Vec<u8>),
     Halves(Vec<u16>),
     Floats(Vec<f32>),
+    Words(Vec<u32>),
 }
 
 impl Out {
@@ -143,6 +147,7 @@ impl Out {
             Out::Bytes(v) => (v.as_ptr(), v.len()),
             Out::Halves(v) => (v.as_ptr().cast(), 2 * v.len()),
             Out::Floats(v) => (v.as_ptr().cast(), 4 * v.len()),
+            Out::Words(v) => (v.as_ptr().cast(), 4 * v.len()),
         }
     }
 }
@@ -160,6 +165,11 @@ impl From<Vec<u16>> for Out {
 impl From<Vec<f32>> for Out {
     fn from(v: Vec<f32>) -> Out {
         Out::Floats(v)
+    }
+}
+impl From<Vec<u32>> for Out {
+    fn from(v: Vec<u32>) -> Out {
+        Out::Words(v)
     }
 }
 
@@ -212,7 +222,8 @@ pub extern "C" fn new_world(seed: u32, size: u32, south: f64, north: f64, drawn:
     0
 }
 
-/// Room for `len` bytes the page hands in (the gzip of a snapshot, for `open_world` or `ground_of_world`; a relief, for
+/// Room for `len` bytes the page hands in (the gzip of a snapshot, for `open_world`; the parts of a ground, for
+/// `ground_of_parts`; a relief, for
 /// `ground_built`; the places of a paint, for `brush`): their
 /// address in memory, valid until the next call.
 #[no_mangle]
@@ -255,6 +266,13 @@ pub extern "C" fn open_world() -> *const u8 {
         }
         Err(e) => e.into_bytes(),
     })
+}
+
+/// What the ground of the live world is made of (`tape::Ground::parts_bytes`), for the tiles' workers (`ground_of_parts`).
+#[no_mangle]
+pub extern "C" fn ground_parts() -> *const u8 {
+    let bytes = with(|l| tape::Ground::parts_bytes(&l.world));
+    give(bytes)
 }
 
 /// The live world as a snapshot file of `ew run` (`tape::snapshot_gz`: the world, its plan and what a recorder keeps),
@@ -357,18 +375,47 @@ pub extern "C" fn meta() -> *const u8 {
 #[no_mangle]
 pub extern "C" fn frame() -> *const u8 {
     let bytes = with(|l| {
-        let (bytes, table) = l.cells.frame(&l.world);
-        (l.table, l.unframed) = (table, false);
+        let (bytes, rows) = l.cells.frame(&l.world);
+        (l.made, l.unframed) = (Some(rows), false);
         bytes
     });
     give(bytes)
 }
 
-/// The cells' table made with the last frame, f32 little-endian (`tape::Table::frame`), handed over once.
+/// The cell of each square of the map, row by row, u32 little-endian (`tape::Table::squares`): the squares' rows of the
+/// table are their cells' (`table`).
 #[no_mangle]
-pub extern "C" fn table() -> *const u8 {
-    let table = with(|l| std::mem::take(&mut l.table));
-    give(table)
+pub extern "C" fn squares() -> *const u8 {
+    let cells: Vec<u32> = with(|l| l.cells.squares().iter().map(|&i| i as u32).collect());
+    give(cells)
+}
+
+/// The cells' table made with the last frame, handed over once, 32-bit words little-endian: the melting point of the
+/// frozen cover (f32), the kinds a cell holds, the cells, the ponds (u32), each pond's level then its fetch (f32), the
+/// first `tape::ROW` numbers of every cell's row (f32), the count of the cells whose rows past them the page does not
+/// hold as they are (u32), those cells (u32), and their rows past the first numbers (f32), one after the other. The page
+/// holds the table of the frame before (`Live::held`): a cell's cover is sent when it differs from it
+/// (`tape::Rows::changed`), all of them where `whole` is not 0 (a new world) or the page holds none.
+#[no_mangle]
+pub extern "C" fn table(whole: u32) -> *const u8 {
+    let words = with(|l| {
+        let rows = l.made.take().expect("a frame is made first");
+        let n = rows.cells.len() / tape::Rows::row_len(rows.kinds);
+        let changed = match l.held.as_ref().filter(|_| whole == 0) {
+            Some(held) => rows.changed(held),
+            None => (0..n as u32).collect(),
+        };
+        let mut words = Vec::with_capacity(5 + 2 * rows.ponds.len() + n * tape::ROW + changed.len() * (1 + tape::Rows::row_len(rows.kinds)));
+        words.extend([rows.melt.to_bits(), rows.kinds as u32, n as u32, rows.ponds.len() as u32]);
+        words.extend(rows.ponds.iter().chain(&rows.fetch).map(|v| v.to_bits()));
+        words.extend((0..n).flat_map(|i| &rows.cell(i)[..tape::ROW]).map(|v| v.to_bits()));
+        words.push(changed.len() as u32);
+        words.extend(&changed);
+        words.extend(changed.iter().flat_map(|&i| &rows.cell(i as usize)[tape::ROW..]).map(|v| v.to_bits()));
+        l.held = Some(rows);
+        words
+    });
+    give(words)
 }
 
 /// What runs through each of the terrain's samples, m³/s, and what it carries, g/m³, row by row, two 16-bit floats
@@ -379,15 +426,14 @@ pub extern "C" fn table() -> *const u8 {
 pub extern "C" fn discharge() -> *const u8 {
     let halves = with(|l| {
         let q = l.cells.discharge(&l.world);
-        let now: Vec<[f32; 2]> = q.iter().zip(l.cells.load(&l.world, &q)).map(|(&q, c)| [q, c]).collect();
+        let load = l.cells.load(&l.world, &q);
         let off = |a: f32, b: f32, share: f64| (a > 0.0) != (b > 0.0) || (a as f64 - b as f64).abs() > share * b.max(a) as f64;
-        let moved = |(a, b): (&[f32; 2], &[f32; 2])| off(a[0], b[0], DISCHARGE_SHOWS) || off(a[1], b[1], LOAD_SHOWS);
-        if l.sent.len() == now.len() && !l.sent.iter().zip(&now).any(moved) {
+        let moved = |(&q, &c): (&f32, &f32), [sent_q, sent_c]: &[f32; 2]| off(q, *sent_q, DISCHARGE_SHOWS) || off(c, *sent_c, LOAD_SHOWS);
+        if l.sent.len() == q.len() && !q.iter().zip(&load).zip(&l.sent).any(|(now, was)| moved(now, was)) {
             return Vec::new();
         }
-        let halves: Vec<u16> = now.iter().flat_map(|v| v.map(tape::half)).collect();
-        l.sent = now;
-        halves
+        l.sent = q.iter().zip(&load).map(|(&q, &c)| [q, c]).collect();
+        l.sent.iter().flat_map(|v| v.map(tape::half)).collect()
     });
     give(halves)
 }

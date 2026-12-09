@@ -4,6 +4,7 @@
 // its state this month), set out on the marks' three lattices, with their colours and the field the marks too small to
 // draw make. No kind is a class: a plant's size, shape and colour are functions of its numbers.
 import type { Rgb } from './style';
+import type { CellTable } from './cell-table';
 import { BARE_LEFT, DESIGN, designOf, grownWalls, seenFar, standsOf, treeFrom } from './style';
 import { formOf } from './form';
 import { K, boundOf, groupsOf, lookOfRow, standingCrowns } from './kind_row';
@@ -56,7 +57,7 @@ const BOUND_MOST = 3e38;
 /** The number of a square's row of the core's table that is the share of its cell that is land (tape/src/table.rs `row`). */
 const LAND_AT = 10;
 /** The patches of a cell's cover (the core's `cover::PATCHES`). */
-const PATCHES = 3;
+export const PATCHES = 3;
 /** The numbers of the places of a square's patches past the first in the core's table (tape/src/stands.rs `places`):
  * of each, its point, x and y in squares from the map's corner (the centre of the brush of the edit that made it, which
  * may lie outside the cell, or the middle of the ground a flood killed plants on), its reach in squares, and of a flood's
@@ -87,7 +88,7 @@ export interface CoverField { w: number; h: number; layers: number; data: Float3
  * `PLANES_DOWN` planes a column: `cols` columns), its field, of each lattice the tallest plant and the widest mark drawn
  * on it, m (0: no square holds its marks), the reflectance of the walls the cover builds (its stems), whether trunks lie
  * felled on some square, and of each square its trees (`Trees`). */
-export interface Kinds { w: number; h: number; planes: Planes; cols: number; table: Float32Array; field: CoverField; tallest: number[]; widest: number[]; walls: Rgb; felled: boolean; trees: Trees[] }
+export interface Kinds { w: number; h: number; planes: Planes; cols: number; table: Float32Array; field: CoverField; tallest: number[]; widest: number[]; walls: Rgb; felled: boolean; trees: Trees[]; fresh: Uint32Array | null }
 /** The trees of a square as the marks of the lattice of stands draw them, a group of a kind each: the share of the
  * ground their crowns cover as their wood holds them, their height, m, and the most of min(h, H)² u² their stems bear in
  * a flood, m⁴/s² (kind_row.ts `boundOf`; flood-felling.ts reads which a flood breaks). */
@@ -103,63 +104,75 @@ function shadowWidths(width: number): number {
   return 2.6 * (1 + 0.5 * big) * Math.SQRT2 * (Math.PI / 4);
 }
 
-/** Where a frame's kinds come from in the core's table (tape/src/table.rs) and what they are set out into
- * (`kindsOf`): the table `rows`, `row` numbers a square; `kinds` kinds a square of `kindRow` numbers from `at` on, and
- * the places of its patches from `places` on and their dead walls from `dead` on; the reflectance of the walls; the ground cooling by `falling`; the
- * kinds' table and the field being made, of `n` squares (`texel` the place of a plane of a square); the tallest plant
- * and the widest mark of each lattice. */
-interface Sheet {
-  rows: Float32Array; row: number; at: number; kinds: number; kindRow: number; places: number; dead: number; walls: Rgb; falling: number;
-  P: Planes; n: number; table: Float32Array; texel: (plane: number, i: number) => number; field: Float32Array; tallest: number[]; widest: number[]; trees: Trees[];
+/** Where a frame's kinds come from in the core's table (tape/src/table.rs) and what they are set out into: the table
+ * `t`, in which a square reads its cell's row: its numbers (`ROW`), then `kinds` kinds of `kindRow` numbers, then the
+ * places of its patches and their dead walls; the reflectance of the walls; the ground cooling by `falling`; the
+ * kinds' table and the field being made, of `n` squares (`texel` the place of a plane of a square); of each lattice
+ * and square the tallest plant and the widest mark drawn on it, and of each square whether trunks lie felled on it
+ * and its trees. */
+export interface Sheet {
+  t: CellTable; kindRow: number; walls: Rgb; falling: number;
+  P: Planes; n: number; w: number; table: Float32Array; texel: (plane: number, i: number) => number; field: Float32Array; tall: Float64Array; wide: Float64Array; felled: Uint8Array; trees: Trees[];
 }
 
-/** The kinds of the core's table `rows` for a map of `w` x `h` squares (`row` numbers a square, tape/src/table.rs):
- * `kinds` kinds a square of `kindRow` numbers, from `at` on, then the places of each square's patches, then their dead
- * walls; while the
- * ground cools by `falling` (style.ts `cooling`). */
-export function kindsOf(w: number, h: number, rows: Float32Array, row: number, at: number, kinds: number, kindRow: number, walls: Rgb, falling: number): Kinds {
-  const P = planesOf(kinds), cols = Math.ceil(P.count / PLANES_DOWN), down = Math.min(P.count, PLANES_DOWN), n = w * h;
-  const places = at + n * kinds * kindRow, dead = places + n * (PATCHES - 1) * PLACE;
-  let patched = false;
-  for (let i = 0; i < n && !patched; i++) patched = reachOf(rows, places, i, 1) > 0;
-  const layers = patchLayer(patched ? PATCHES : 1);
+/** The place of square `i`'s row in the core's table `t`. */
+const rowOf = (t: CellTable, i: number) => t.of[i] * t.len;
+
+/** The number of the table's rows at `at` of square `i`. */
+const numberAt = (s: Sheet, i: number, at: number) => s.t.rows[rowOf(s.t, i) + at];
+
+/** The planes of the kinds' table of a map `w` x `h` squares of `kinds` kinds (the place of a plane of a square). */
+export function layoutOf(w: number, h: number, kinds: number): { P: Planes; cols: number; down: number; texel: Sheet['texel'] } {
+  const P = planesOf(kinds), cols = Math.ceil(P.count / PLANES_DOWN), down = Math.min(P.count, PLANES_DOWN);
   // Plane `plane` of square `i`: in column plane / `PLANES_DOWN`, row plane % `PLANES_DOWN`.
-  const texel = (plane: number, i: number) => 4 * ((((plane % PLANES_DOWN) * h + Math.floor(i / w)) * cols + Math.floor(plane / PLANES_DOWN)) * w + (i % w));
-  const s: Sheet = { rows, row, at, kinds, kindRow, places, dead, walls, falling, P, n, table: new Float32Array(4 * cols * down * n), texel, field: new Float32Array(4 * layers * n), tallest: LATTICES.map(() => 0), widest: LATTICES.map(() => 0), trees: Array.from({ length: n }, () => ({ covers: [], height: [], bound: [] })) };
-  let felled = false;
-  for (let i = 0; i < n; i++) {
-    // A square whose cell holds no land and no kind (tape/src/stands.rs: a kind may stand on its ponds' ground) holds
-    // 0 in every layer of the field.
-    let holds = rows[1 + row * i + LAND_AT] > 0;
-    for (let k = 0; k < kinds && !holds; k++) holds = holdsKind(s, i, k);
-    if (!holds) continue;
-    placesOf(s, i, w);
-    for (let c = 0; c < DEAD_NUMBERS; c++) for (let p = 0; p < PATCHES; p++) s.field[4 * ((DEAD + c) * s.n + i) + p] = rows[dead + (i * DEAD_NUMBERS + c) * PATCHES + p];
-    for (let c = DEAD_FELL; c < DEAD_NUMBERS; c++) for (let p = 0; p < PATCHES; p++) felled ||= s.field[4 * ((DEAD + c) * s.n + i) + p] !== 0;
-    for (let p = 0; p < PATCHES; p++) if (p === 0 || reachOf(rows, places, i, p) > 0) patchOf(s, i, p, p === 0 ? 0 : patchLayer(p));
-  }
-  return { w, h, planes: P, cols, table: s.table, field: { w, h, layers, data: s.field }, tallest: s.tallest, widest: s.widest, walls, felled, trees: s.trees };
+  return { P, cols, down, texel: (plane, i) => 4 * ((((plane % PLANES_DOWN) * h + Math.floor(i / w)) * cols + Math.floor(plane / PLANES_DOWN)) * w + (i % w)) };
 }
 
-/** Where the place of patch `p` (from 1) of square `i`'s cell lies in the core's table, whose places start at
- * `places`: its point, x and y in squares from the map's corner, then its reach in squares (0: none). */
-const placeAt = (places: number, i: number, p: number) => places + (i * (PATCHES - 1) + p - 1) * PLACE;
-/** The reach of that place (`placeAt`) in the core's table `rows`, squares (0: none). */
-const reachOf = (rows: Float32Array, places: number, i: number, p: number) => rows[placeAt(places, i, p) + 2];
+/** Whether any square of the map holds a second patch (`t`'s places: its reach). */
+export function patched(t: CellTable, n: number): boolean {
+  for (let i = 0; i < n; i++) if (t.rows[rowOf(t, i) + t.placesAt + 2] > 0) return true;
+  return false;
+}
+
+/** Square `i` of `s` made anew from its cell's row: its planes and layers cleared, then its kinds set out (`placesOf`,
+ * `patchOf`); and what it adds to the map's (`tall`, `wide`, `felled`, `trees`). */
+export function makeSquare(s: Sheet, i: number, layers: number): void {
+  const { t, n } = s, count = s.P.count;
+  for (let p = 0; p < count; p++) s.table.fill(0, s.texel(p, i), s.texel(p, i) + 4);
+  for (let l = 0; l < layers; l++) s.field.fill(0, 4 * (l * n + i), 4 * (l * n + i) + 4);
+  LATTICES.forEach((_, l) => { s.tall[l * n + i] = 0; s.wide[l * n + i] = 0; });
+  s.felled[i] = 0;
+  s.trees[i] = { covers: [], height: [], bound: [] };
+  // A square whose cell holds no land and no kind (tape/src/stands.rs: a kind may stand on its ponds' ground) holds
+  // 0 in every layer of the field.
+  let holds = numberAt(s, i, LAND_AT) > 0;
+  for (let k = 0; k < t.kinds && !holds; k++) holds = holdsKind(s, i, k);
+  if (!holds) return;
+  placesOf(s, i);
+  for (let c = 0; c < DEAD_NUMBERS; c++) for (let p = 0; p < PATCHES; p++) s.field[4 * ((DEAD + c) * n + i) + p] = numberAt(s, i, t.deadAt + c * PATCHES + p);
+  for (let c = DEAD_FELL; c < DEAD_NUMBERS; c++) for (let p = 0; p < PATCHES; p++) if (s.field[4 * ((DEAD + c) * n + i) + p] !== 0) s.felled[i] = 1;
+  for (let p = 0; p < PATCHES; p++) if (p === 0 || reachOf(s, i, p) > 0) patchOf(s, i, p, p === 0 ? 0 : patchLayer(p));
+}
+
+/** Where the number `c` of the place of patch `p` (from 1) of square `i`'s cell lies in the core's table: its point, x
+ * and y in squares from the map's corner, then its reach in squares (0: none). */
+const placeAt = (s: Sheet, i: number, p: number, c: number) => numberAt(s, i, s.t.placesAt + (p - 1) * PLACE + c);
+/** The reach of that place (`placeAt`), squares (0: none). */
+const reachOf = (s: Sheet, i: number, p: number) => placeAt(s, i, p, 2);
 
 /** Does kind `k` of square `i` of `s` hold cover? */
 function holdsKind(s: Sheet, i: number, k: number): boolean {
-  const o = s.at + (i * s.kinds + k) * s.kindRow;
-  return s.rows[o + K.root] >= 0 && s.rows[o + K.kg] > 0;
+  const o = s.t.kindsAt + k * s.kindRow;
+  return numberAt(s, i, o + K.root) >= 0 && numberAt(s, i, o + K.kg) > 0;
 }
 
-/** Into the layers `PLACES` of square `i` (of a map `w` squares wide) of `s`: where its cell's patches past the first
- * lie, their points from its north-west corner (0 for a patch not in use). */
-function placesOf(s: Sheet, i: number, w: number): void {
-  const x = i % w, y = Math.floor(i / w), r = s.rows, f = s.field, a = placeAt(s.places, i, 1), b = placeAt(s.places, i, 2);
-  const one = r[a + 2] > 0, two = r[b + 2] > 0, at = 4 * (PLACES * s.n + i), next = 4 * ((PLACES + 1) * s.n + i);
-  f[at] = one ? r[a] - x : 0; f[at + 1] = one ? r[a + 1] - y : 0; f[at + 2] = one ? r[a + 2] : 0; f[at + 3] = two ? r[b] - x : 0;
-  f[next] = two ? r[b + 1] - y : 0; f[next + 1] = two ? r[b + 2] : 0; f[next + 2] = one ? r[a + 3] : NOT_LOW_M; f[next + 3] = two ? r[b + 3] : NOT_LOW_M;
+/** Into the layers `PLACES` of square `i` of `s`: where its cell's patches past the first lie, their points from its
+ * north-west corner (0 for a patch not in use). */
+function placesOf(s: Sheet, i: number): void {
+  const x = i % s.w, y = Math.floor(i / s.w), f = s.field, p = (q: number, c: number) => placeAt(s, i, q, c);
+  const one = p(1, 2) > 0, two = p(2, 2) > 0, at = 4 * (PLACES * s.n + i), next = 4 * ((PLACES + 1) * s.n + i);
+  f[at] = one ? p(1, 0) - x : 0; f[at + 1] = one ? p(1, 1) - y : 0; f[at + 2] = one ? p(1, 2) : 0; f[at + 3] = two ? p(2, 0) - x : 0;
+  f[next] = two ? p(2, 1) - y : 0; f[next + 1] = two ? p(2, 2) : 0; f[next + 2] = one ? p(1, 3) : NOT_LOW_M; f[next + 3] = two ? p(2, 3) : NOT_LOW_M;
 }
 
 /** What a patch's kinds gather in a square (`patchOf`): each lattice's marks, the sward and its flowers (`Paint`), the
@@ -174,12 +187,12 @@ function patchOf(s: Sheet, i: number, p: number, base: number): void {
   const layer = (l: number, at: number) => 4 * ((base + l) * s.n + at);
   s.field[layer(FIELD.land, i)] = 1;
   const g: Gather = { paint: LATTICES.map(() => new Paint()), sward: new Paint(), flowers: new Paint(), shed: 0, covered: 0, wading: 0, reach: 0, herbReach: 0, herbTall: 0, herbs: 0 };
-  for (let k = 0; k < s.kinds; k++) {
-    const o = s.at + (i * s.kinds + k) * s.kindRow;
-    if (holdsKind(s, i, k) && s.rows[o + K.patch] === p) kindOf(s, i, k, s.rows.subarray(o, o + s.kindRow), g);
+  for (let k = 0; k < s.t.kinds; k++) {
+    const o = rowOf(s.t, i) + s.t.kindsAt + k * s.kindRow;
+    if (holdsKind(s, i, k) && s.t.rows[o + K.patch] === p) kindOf(s, i, k, s.t.rows.subarray(o, o + s.kindRow), g);
   }
   const first = g.paint[STANDS].first.k;
-  for (let q = 0; first >= 0 && q < 4; q++) s.table[s.texel(s.P.chance + STANDS * s.kinds + first, i) + q] *= -1;
+  for (let q = 0; first >= 0 && q < 4; q++) s.table[s.texel(s.P.chance + STANDS * s.t.kinds + first, i) + q] *= -1;
   putField(s.field, i, layer, g.paint, g.sward, g.flowers, g.shed);
   [g.covered > 0 ? g.wading / g.covered : 0, g.wading > 0 ? g.reach / g.wading : 0, g.herbs > 0 ? g.herbReach / g.herbs : 0, g.herbs > 0 ? g.herbTall / g.herbs : 0].forEach((v, q) => { s.field[layer(FIELD.wet, i) + q] = v; });
 }
@@ -187,7 +200,7 @@ function patchOf(s: Sheet, i: number, p: number, base: number): void {
 /** Kind `k` of row `r` of square `i`: into `s` its planes of the kinds' table, into `g` what it adds to its patch's
  * field. */
 function kindOf(s: Sheet, i: number, k: number, r: Float32Array, g: Gather): void {
-  const { P, rows, row } = s;
+  const { P } = s, kinds = s.t.kinds;
   const put = (plane: number, c: number, v: number) => { s.table[s.texel(plane, i) + c] = v; };
   // Kind k in planes of one number a kind, the first of which is `plane`: its group's.
   const group = (plane: number) => plane + (k >> 2);
@@ -201,12 +214,12 @@ function kindOf(s: Sheet, i: number, k: number, r: Float32Array, g: Gather): voi
   // where they are held everywhere, `ROOTED_ALL`).
   const mean = Math.max(r[K.rooted], 1e-3), stand = [r[K.height], mean, mean >= ROOTED_ALL ? 0 : r[K.need]];
   // The square's ground temperature (the table's second number of a row) and the frozen cover's melting point.
-  const lookAs = (design: number) => lookOfRow(r, design, s.walls, rows[1 + row * i + 1], rows[0], s.falling);
+  const lookAs = (design: number) => lookOfRow(r, design, s.walls, numberAt(s, i, 1), s.t.melt, s.falling);
   // What of it does not stand as plants is the sward (`standsOf`).
   const stands = standsOf(r[K.height], r[K.walls]);
   // Its place in the order the first kind is chosen by: its starting kind (a label fixed in the world, so neighbouring
   // squares agree), then its slot (`Paint`).
-  const order = r[K.root] * s.kinds + r[K.slot];
+  const order = r[K.root] * kinds + r[K.slot];
   if (stands < 1) {
     swardOf(r, k, order, lookAs(DESIGN.herb), 1 - stands, stand, g.sward, g.flowers);
     const share = r[K.cover] * (1 - stands);
@@ -246,13 +259,13 @@ function kindOf(s: Sheet, i: number, k: number, r: Float32Array, g: Gather): voi
   LATTICES.forEach((a, l) => {
     const on = marksOf(groups, l, from, mean), chances = on.map(o => o.chance * stands);
     if (!chances.some(x => x > 0)) return;
-    ofGroups(P.chance + l * s.kinds, q => chances[q] / mean);
-    ofGroups(P.width + l * s.kinds, q => on[q].width);
+    ofGroups(P.chance + l * kinds, q => chances[q] / mean);
+    ofGroups(P.width + l * kinds, q => on[q].width);
     on.forEach((o, q) => {
       if (chances[q] <= 0) return;
       const pl = groups[q];
-      s.tallest[l] = Math.max(s.tallest[l], pl[K.height]);
-      s.widest[l] = Math.max(s.widest[l], o.width);
+      s.tall[l * s.n + i] = Math.max(s.tall[l * s.n + i], pl[K.height]);
+      s.wide[l * s.n + i] = Math.max(s.wide[l * s.n + i], o.width);
       // The share of the ground its crowns cover as their wood holds them (where its marks stand, all year), and of it
       // as closed and as leafy as its marks draw them (`closed`, `left`).
       const covers = o.covers * stands;

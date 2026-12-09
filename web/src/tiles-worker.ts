@@ -1,6 +1,6 @@
 // The ground's tiles: a second Web Worker with its own instance of the core's WebAssembly (wasm/src/ground.rs `ground`,
 // `tile`, `rock`), which needs no world, so the world steps in its own worker while tiles are made. The ground is that of a
-// new island (`ground`, from its seed), or of a saved world handed in (`ground_of_world`), made again on the samples the
+// new island (`ground`, from its seed), or of the parts of a saved world's ground handed in (`ground_of_parts`), made again on the samples the
 // world builds from the relief the page hands in (`ground_built`), its shore drawn at the levels its ponds' liquid
 // stands at (`ground_stood`). One worker (`answer` at `init`) sends the rock: whole
 // once ready, and after each build the band of rows of it the build may have changed (`rock_rows`). It runs as a separate
@@ -12,7 +12,7 @@ interface Core {
   memory: WebAssembly.Memory;
   ground(seed: number, size: number, south: number, north: number, drawn: number): number;
   input(len: number): number;
-  ground_of_world(): number;
+  ground_of_parts(): number;
   tile(depth: number, x: number, y: number): number;
   rock(): number;
   rock_rows(): number;
@@ -47,13 +47,13 @@ async function handle(m: Command): Promise<void> {
     if (m.cmd === 'init') {
       core = (await WebAssembly.instantiate(m.wasm, {})).instance.exports as unknown as Core;
       const g = m.ground;
-      // The saved world handed in (`input`), or the seed's: the core answers nothing, or why it refused it.
+      // The parts of a saved world's ground handed in (`input`), or the seed's: the core answers nothing, or why it refused it.
       let at: number;
-      if ('saved' in g) {
-        const n = g.saved.byteLength;
+      if ('parts' in g) {
+        const n = g.parts.byteLength;
         const into = core.input(n); // (it may grow the memory: its buffer is read after)
-        new Uint8Array(core.memory.buffer, into, n).set(new Uint8Array(g.saved));
-        at = core.ground_of_world();
+        new Uint8Array(core.memory.buffer, into, n).set(new Uint8Array(g.parts));
+        at = core.ground_of_parts();
       } else at = core.ground(g.seed, g.size, g.band[0], g.band[1], g.drawn ? 1 : 0);
       const refused = new TextDecoder().decode(new Uint8Array(core.memory.buffer, at, core.out_len()));
       if (refused) throw new Error(refused);

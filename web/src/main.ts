@@ -115,9 +115,8 @@ const debug = new DebugLog($<HTMLButtonElement>('dbg-btn'), $<HTMLButtonElement>
 let land: Land | null = null;
 /** The core's WebAssembly, for the worker that makes the ground's tiles of each new world. */
 let coreWasm: ArrayBuffer | null = null;
-/** The saved world the live world stands on (the gzip of a snapshot of `ew run`), kept for the ground's tiles; null for
- * a new world. */
-let saved: ArrayBuffer | null = null;
+/** Whether the live world stands on a saved world (a snapshot of `ew run`), not a new one. */
+let saved = false;
 let viewTimer = 0;
 /** The slots of cover of the window in view, asked for when the map is close (live world only), and the window asked for. */
 const slots = new CoverSlots();
@@ -363,11 +362,11 @@ function repaint(): void {
   // (The map's squares are made only once drawn: the live map draws them for its classes alone.)
   const w = world, f = frame, look = mapLook(), wet = wetOf(w, f);
   map.setMap(() => mapFields(w, f, wet));
-  if (land && live) land.set(w, live.table, live.takeDischarge(), wet, look);
+  if (land && live) land.set(w, live.cells!, live.takeDischarge(), wet, look);
   if (land && live) land.plumesIn(live.plumes);
   if (land && live) land.floodIn(live.flood);
   if (land && live) land.tiles.rebuild(live.takeRelief(), !playing);
-  if (layer || !live || !fire.playing()) vegetation.set(!layer && live ? w : null, live?.table ?? null);
+  if (layer || !live || !fire.playing()) vegetation.set(!layer && live ? w : null, live?.cells ?? null);
   creatures.set(!layer && live ? w : null, live?.takers ?? null);
   const herdCells = herdMarks.set(!layer && live ? w : null, live?.takers ?? null, land?.tiles ?? null);
   if (herdCells) animalsPanel.set(w, herdCells);
@@ -579,7 +578,7 @@ function viewSoon(v: View): void {
 function landOf(w: World): Land | null {
   const m = w.meta;
   if (!coreWasm || !m.tiles || !m.laws || !m.samples || m.square_depth === undefined) return null;
-  const ground: GroundOf = saved ? { saved } : { seed: m.seed, size: m.w, band: [m.lat_south, m.lat_north], drawn: m.shape === 'Drawn' };
+  const parts = live?.takeGround() ?? null, ground: GroundOf = parts ? { parts } : { seed: m.seed, size: m.w, band: [m.lat_south, m.lat_north], drawn: m.shape === 'Drawn' };
   const tiles = new GroundTiles($('tiles-src').textContent ?? '', coreWasm.slice(0), ground, { w: m.w, h: m.h, cell_m: m.cell_m, square_depth: m.square_depth }, m.tiles, live?.version ?? 0, shown => {
     if (shown) map.invalidate();
     herdMarks.retile(() => map.redraw());
@@ -614,7 +613,7 @@ function download(gz: Uint8Array<ArrayBuffer>, year: number): void {
 let banded = false;
 function newWorld(): void {
   const { seed, size, band, drawn, variety, soft } = worldAsked = readForm();
-  playing = false; saved = null;
+  playing = false; saved = false;
   const air = band[0] < band[1] && !banded;
   say(air ? 'Making the world, and once the air of the planet around it (a few seconds)…' : 'Making the world…');
   boot.wait('land', air ? BOOT_MS.air : BOOT_MS.land, air ? 'and the air of the planet' : '');
@@ -623,10 +622,10 @@ function newWorld(): void {
 }
 /** Stand the live world on the saved world `gz` (the gzip of a snapshot of `ew run`). */
 function openSaved(gz: ArrayBuffer): void {
-  playing = false; saved = gz;
+  playing = false; saved = true;
   say('Opening the saved world…');
   boot.wait('open', BOOT_MS.open);
-  live?.open(gz.slice(0));
+  live?.open(gz);
 }
 listenForm(() => { panels.close(); newWorld(); }, openSaved, load);
 
