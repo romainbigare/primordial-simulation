@@ -7,7 +7,7 @@
 use super::stack::{bed_layer, deep_layer, ground_layers, row_of, solid_layer, stack, Life, Same, HEAD, LAYERS, LEAVES, ROW};
 use super::Scratch;
 use crate::store::{self, fall_heat, Class, LinkFlux, Move};
-use crate::{World, AIR};
+use crate::{bits::Bits, World, AIR};
 use std::borrow::Cow;
 
 /// Cells of a task of `potential`: it walks the amounts of each substance over them in turn.
@@ -35,15 +35,15 @@ const HELD: [Class; 4] = [Class::Ground, Class::Bed, Class::Deep, Class::Aside];
 #[derive(Clone, Debug, Default)]
 struct Found {
     life: Vec<f64>,
-    holds: [u64; HELD.len()],
+    holds: [Bits; HELD.len()],
 }
 
 impl Found {
     fn of(w: &World, s: &Scratch) -> Found {
-        let (n, mut holds) = (w.mesh.cells().n(), [0; HELD.len()]);
+        let (n, mut holds) = (w.mesh.cells().n(), std::array::from_fn(|_| Bits::empty(w.chem.ns())));
         for (bits, &class) in holds.iter_mut().zip(&HELD) {
             let v = w.store.amounts(class);
-            *bits = (0..w.chem.ns()).filter(|&k| v[k * n..(k + 1) * n].iter().any(|&a| a != 0.0)).fold(0, |b, k| b | 1 << k);
+            (0..w.chem.ns()).filter(|&k| v[k * n..(k + 1) * n].iter().any(|&a| a != 0.0)).for_each(|k| bits.set(k));
         }
         Found { life: Life::of(w).every(w, &s.sp), holds }
     }
@@ -73,7 +73,7 @@ fn potential(w: &World, s: &Scratch, found: Option<Found>) -> Potential {
     let (n, na, ns) = (cells.n(), air.n(), w.chem.ns());
     let (ground, bed, deep, aside) = (w.store.amounts(Class::Ground), w.store.amounts(Class::Bed), w.store.amounts(Class::Deep), w.store.amounts(Class::Aside));
     let found = found.unwrap_or_else(|| Found::of(w, s));
-    let (life, holds) = (&found.life, found.holds);
+    let (life, holds) = (&found.life, &found.holds);
     let same = Same::of(s);
     let mut rows = vec![0.0; n.div_ceil(CELLS_PER_TASK) * CELLS_PER_TASK * ROW];
     crate::par::rows(&mut rows, CELLS_PER_TASK * ROW, crate::par::UNCOUNTED, || (), |_, task, out| {
@@ -82,7 +82,7 @@ fn potential(w: &World, s: &Scratch, found: Option<Found>) -> Potential {
         // Where each substance lies in its class's amounts over the task's cells (`held`: none where it holds none).
         let at = |k: usize| k * n + cells_of.start..k * n + cells_of.end;
         for k in 0..ns {
-            let (sp, has) = (&s.sp[k], |c: usize| holds[c] >> k & 1 == 1);
+            let (sp, has) = (&s.sp[k], |c: usize| holds[c].has(k));
             if let Some(r) = has(1).then(|| held(&bed[at(k)])).flatten() {
                 sums.iter_mut().zip(r).for_each(|(x, &a)| bed_layer(x, sp, a));
             }
@@ -372,7 +372,7 @@ pub(super) fn apply(w: &mut World, s: &mut Scratch, fluxes: &[LinkFlux], moves: 
 /// The classes of `HELD` that `fluxes` and `moves` book into may hold their substances from now on (`Found::holds`).
 fn holds(l: &mut Lifts, fluxes: &[LinkFlux], moves: &[Move]) {
     let holds = &mut l.start.found.holds;
-    let mut into = |class: Class, k: u16| HELD.iter().zip(holds.iter_mut()).filter(|c| *c.0 == class).for_each(|(_, b)| *b |= 1 << k);
+    let mut into = |class: Class, k: u16| HELD.iter().zip(holds.iter_mut()).filter(|c| *c.0 == class).for_each(|(_, b)| b.set(k as usize));
     for x in fluxes {
         x.class.iter().for_each(|&c| x.ks.iter().for_each(|&k| into(c, k)));
     }

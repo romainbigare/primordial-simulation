@@ -1,7 +1,7 @@
 //! The working memory of Flow (`Scratch`), its tables, and the recheck of what is present (`refresh`).
 
 use super::{air, land::NONE, range};
-use crate::{chem::Chemistry, store::Class, AIR, World};
+use crate::{bits::Bits, chem::Chemistry, store::Class, AIR, World};
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 
 /// Numbers of one substance Flow reads often (from `chem::Substance`).
@@ -84,7 +84,7 @@ impl Sp {
 }
 
 /// The fusion enthalpy a ground node holds off a plateau, and the temperatures between which it holds it.
-#[derive(Clone, Copy, Debug, Default)]
+#[derive(Clone, Debug)]
 pub(super) struct Latent {
     /// Fusion enthalpy held by what is molten, J
     pub(super) held: f64,
@@ -94,7 +94,7 @@ pub(super) struct Latent {
     pub(super) span: [f64; 2],
     pub(super) lat: [f64; 2],
     /// What is at or over its melting point, one bit per substance (`melted`)
-    pub(super) molten: u64,
+    pub(super) molten: Bits,
 }
 
 /// The bonded ground of a ground node as of the last refresh (liquid wears `vol`).
@@ -404,7 +404,7 @@ pub(super) fn refresh(w: &World, s: &mut Scratch) {
 /// Room for the caches of every ground and air node (`ensure` then builds them).
 pub(super) fn room(w: &World, s: &mut Scratch) {
     let (n, na) = (w.mesh.cells().n(), w.mesh.level(AIR).n());
-    s.latent = vec![Latent { held: 0.0, span: [f64::INFINITY, f64::NEG_INFINITY], lat: [0.0; 2], molten: 0 }; n];
+    s.latent = vec![Latent { held: 0.0, span: [f64::INFINITY, f64::NEG_INFINITY], lat: [0.0; 2], molten: Bits::empty(w.chem.ns()) }; n];
     s.shift = vec![0.0; n];
     for v in [&mut s.skin, &mut s.cap, &mut s.z, &mut s.head, &mut s.pd, &mut s.alb] {
         *v = vec![0.0; n];

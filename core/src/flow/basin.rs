@@ -4,7 +4,7 @@
 //! under each air block (`mix`).
 
 use super::{air::ensure_geometry, bodies::Body, curve::{self, first_held, holds_all, Part}, level::level_over, land::{cells_state, standing, NONE}, parts::TOP, potential::apply, Scratch};
-use crate::{space::network::NONE as NO_BODY, store::{Class, LinkFlux}, World};
+use crate::{bits::Bits, space::network::NONE as NO_BODY, store::{Class, LinkFlux}, World};
 use std::collections::BTreeMap;
 
 /// The bodies now: whether each cell holds part of a body, those cells in order, whether each lies under its body's
@@ -234,8 +234,8 @@ pub(super) fn mixes(w: &World, s: &Scratch, i: usize) -> bool {
 
 /// What is molten in the liquid of cell `i` that mixes (`mixes`), one bit per substance: of a cell of parts its
 /// liquid's top's.
-pub(super) fn phases(s: &Scratch, i: usize) -> u64 {
-    s.mixed(i).map_or(s.latent[i].molten, |m| m.piece[TOP].latent.molten)
+pub(super) fn phases(s: &Scratch, i: usize) -> Bits {
+    s.mixed(i).map_or(&s.latent[i].molten, |m| &m.piece[TOP].latent.molten).clone()
 }
 
 /// The cells of the bodies, which the runoff's pass moved, find their state again; then each body mixes its heat under
@@ -257,7 +257,7 @@ fn mix_heat(w: &mut World, s: &mut Scratch) -> Vec<u32> {
     let block = s.geometry.block().to_vec();
     let parent = w.mesh.cells().parent();
     let liquid = |i: usize| s.mixed(i).map(|m| &m.piece[TOP]);
-    let mut by: BTreeMap<(u32, usize, u64), Vec<usize>> = BTreeMap::new();
+    let mut by: BTreeMap<(u32, usize, Bits), Vec<usize>> = BTreeMap::new();
     for &i in s.basin.cells.iter().filter(|&&i| mixes(w, s, i as usize)) {
         let i = i as usize;
         by.entry((s.basin.of[i], block[parent[i] as usize], phases(s, i))).or_default().push(i);

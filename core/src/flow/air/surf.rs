@@ -11,7 +11,7 @@ use super::solve::{exchange, Work};
 use super::outs::put;
 use super::sun::on_slope;
 use super::lerp;
-use crate::{store::Class, units::MAX_SUBSTANCES, World, AIR};
+use crate::{bits::Bits, store::Class, units::MAX_SUBSTANCES, World, AIR};
 
 /// The ground an exchange solves (`solve::exchange`): its area, m², its air node, the area of the air it sees (`lerp`),
 /// m², and its mean sunlight at the top of the air, W/m² of its plan (`sun::on_slope`); that air's drop with height, K/m, and mean height, m, and
@@ -88,7 +88,7 @@ impl Surf {
             pk,
             phi: s.state.phi[i],
             cap: s.cap[i],
-            latent: s.latent[i],
+            latent: s.latent[i].clone(),
             cover: s.cover[i],
             alb: s.alb[i],
             pd: s.pd[i],
@@ -122,7 +122,7 @@ impl Surf {
             pk: p.pk,
             phi: p.phi,
             cap: p.cap,
-            latent: p.latent,
+            latent: p.latent.clone(),
             cover: p.cover,
             alb: p.alb,
             pd: p.pd,
@@ -172,7 +172,7 @@ impl Surf {
                 held: sum_faces(&|g| g.latent.held),
                 span: [bound(0), bound(1)],
                 lat: [sum_faces(&|g| g.latent.lat[0]), sum_faces(&|g| g.latent.lat[1])],
-                molten: faces[0].latent.molten,
+                molten: faces[0].latent.molten.clone(),
             },
             cover: faces[0].cover,
             alb: face_by_area(&|g| g.alb),
@@ -203,9 +203,9 @@ pub(super) fn patches(w: &World, s: &Scratch) -> Vec<Vec<u32>> {
 
 /// The cells `member` names under each air node, by their body and their phases (`key`): at least two cells each, in
 /// the order of their cells.
-pub(super) fn groups(w: &World, member: impl Fn(usize) -> bool, key: impl Fn(usize) -> (u32, u64)) -> Vec<Vec<u32>> {
+pub(super) fn groups(w: &World, member: impl Fn(usize) -> bool, key: impl Fn(usize) -> (u32, Bits)) -> Vec<Vec<u32>> {
     let parent = w.mesh.cells().parent();
-    let mut by: std::collections::BTreeMap<(u32, (u32, u64)), Vec<u32>> = std::collections::BTreeMap::new();
+    let mut by: std::collections::BTreeMap<(u32, (u32, Bits)), Vec<u32>> = std::collections::BTreeMap::new();
     (0..w.mesh.cells().n()).filter(|&i| member(i)).for_each(|i| by.entry((parent[i], key(i))).or_default().push(i as u32));
     by.into_values().filter(|p| p.len() > 1).collect()
 }

@@ -17,10 +17,10 @@ pub(super) use deep::mix;
 pub(super) use moves::{after_air, drain_land, to_liquid, Leaves};
 pub(super) use view::{amounts, liquid_movable, pores_first, under_liquid};
 
-use super::land::{column, dissolved_in, layers, melts, node_state, take_row, thaw_at, NONE, STATE_ROW};
+use super::land::{column, dissolved_in, layers, melts, node_state, take_row, thaw_at, NONE, row_len};
 use node::{conductance, row};
 use super::scratch::{Latent, Scratch};
-use crate::{chem::Heat, ground::{skin_cap, Melting}, store::Class, units::MAX_SUBSTANCES, World};
+use crate::{bits::Bits, chem::Heat, ground::{skin_cap, Melting}, store::Class, units::MAX_SUBSTANCES, World};
 use serde::{Deserialize, Serialize};
 
 /// The land part, the liquid's top layer and its deep, in `Parts` and `Mixed`, and how many parts there are.
@@ -109,7 +109,7 @@ impl Piece {
     }
     /// The share of substance `k` it holds molten, by its plateau and the substances molten in it.
     pub(super) fn molten(&self, k: usize) -> f64 {
-        if self.pk == k { self.phi } else { (self.latent.molten >> k & 1) as f64 }
+        if self.pk == k { self.phi } else { self.latent.molten.has(k) as u8 as f64 }
     }
     /// The heat a mol of substance `k` (`sp`) holds in it, J: its heat capacity times its temperature and the fusion
     /// enthalpy of its molten share.
@@ -126,7 +126,7 @@ pub(super) struct Mixed {
     pub(super) piece: [Piece; PARTS],
     pub(super) link: f64,
     solved: Parts,
-    row: [f64; STATE_ROW],
+    row: Vec<f64>,
 }
 
 impl Mixed {
@@ -159,9 +159,10 @@ pub(super) fn has(s: &Scratch, i: usize) -> bool {
 pub(super) fn solve_nodes(w: &World, s: &mut Scratch, anew: &[(u32, bool)], (full, moving): (bool, bool)) {
 
     let mut rows = std::mem::take(&mut s.spare.state);
-    rows.resize(anew.len() * STATE_ROW, 0.0);
+    let len = row_len(w);
+    rows.resize(anew.len() * len, 0.0);
     let sr = &*s;
-    crate::par::rows(&mut rows, STATE_ROW, crate::par::UNCOUNTED, || (), |_, q, row| {
+    crate::par::rows(&mut rows, len, crate::par::UNCOUNTED, || (), |_, q, row| {
         let (i, thaw) = (anew[q].0 as usize, anew[q].1);
         if !has(sr, i) {
             node_state(w, sr, i, (sr.cap[i], thaw, full), row);
@@ -169,7 +170,7 @@ pub(super) fn solve_nodes(w: &World, s: &mut Scratch, anew: &[(u32, bool)], (ful
     });
     let same = |i: usize, p: &Parts| !full && sr.mixed(i).is_some_and(|m| m.solved == *p) && moves::unmoved(w, i, p);
     // The nodes to solve, each with its parts where they are new (`create`).
-    let mixed: Vec<(usize, Option<Parts>)> = (anew.iter().zip(rows.chunks_exact(STATE_ROW)))
+    let mixed: Vec<(usize, Option<Parts>)> = (anew.iter().zip(rows.chunks_exact(len)))
         .filter_map(|(&(i, _), r)| match &sr.state.parts[i as usize] {
             Some(p) if same(i as usize, p) => None,
             Some(_) => Some((i as usize, None)),
@@ -180,8 +181,8 @@ pub(super) fn solve_nodes(w: &World, s: &mut Scratch, anew: &[(u32, bool)], (ful
     let solved = crate::par::map(&mixed, |(i, made)| made.as_ref().or(sr.state.parts[*i].as_ref()).and_then(|p| solve(w, sr, *i, p, moving)));
     let mut solving = vec![false; s.state.parts.len()];
     mixed.iter().for_each(|m| solving[m.0] = true);
-    for (&(i, _), r) in anew.iter().zip(rows.chunks_exact(STATE_ROW)) {
-        match s.mixed(i as usize).map(|m| m.row) {
+    for (&(i, _), r) in anew.iter().zip(rows.chunks_exact(len)) {
+        match s.mixed(i as usize).map(|m| m.row.clone()) {
             _ if !has(s, i as usize) => take_row(s, i as usize, r),
             Some(row) if !solving[i as usize] => take_row(s, i as usize, &row),
             _ => (),
@@ -201,7 +202,7 @@ pub(super) fn solve_nodes(w: &World, s: &mut Scratch, anew: &[(u32, bool)], (ful
             }
             None => {
                 (s.state.parts[i], s.mixed[i]) = (None, None);
-                let mut row = [0.0; STATE_ROW];
+                let mut row = vec![0.0; len];
                 node_state(w, s, i, (s.cap[i], true, true), &mut row);
                 take_row(s, i, &row);
             }
@@ -225,14 +226,14 @@ impl Found {
     /// Part `q` of `p` in cell `i`, whose bed's skin holds `skin` J/K: its share of that and the heat capacity of its
     /// loose amounts; a part that is not there holds nothing (`none`).
     fn of(w: &World, s: &Scratch, (i, skin): (usize, f64), p: &Parts, q: usize) -> Found {
-        let Some((cap, melt, th)) = thawed(w, s, skin, p, q) else { return Found::none(w.base_z) };
+        let Some((cap, melt, th)) = thawed(w, s, skin, p, q) else { return Found::none(w.base_z, w.chem.ns()) };
         let (share, ground, free, amt) = (p.share(q), p.ground(q), p.free[q], |k: usize| p.amt[k][q]);
         let (l, z, cover) = layers(w, s, (i, share, ground), (th.t, free), amt, |k| th.molten(k), |k| melt[k]);
         Found { cap, th, free, l, z, cover }
     }
     /// A part that is not there, its surface at `z`.
-    fn none(z: f64) -> Found {
-        let th = Melting { t: 0.0, on: None, held: 0.0, lo: f64::MIN, hi: f64::MAX, lat: [0.0; 2], bits: 0 };
+    fn none(z: f64, ns: usize) -> Found {
+        let th = Melting { t: 0.0, on: None, held: 0.0, lo: f64::MIN, hi: f64::MAX, lat: [0.0; 2], bits: Bits::empty(ns) };
         Found { cap: 0.0, th, free: 0.0, l: [0.0; 6], z, cover: [0.0, f64::INFINITY] }
     }
     /// What its pores hold when full, m³ (porosity `por`).
@@ -298,7 +299,7 @@ fn liquid(f: &[Found; PARTS], por: f64) -> f64 {
 /// ground it gains or gives (`moves::strip`), and the deep holds what stands deeper than `h_mix` (`deep::layer`). The
 /// parts, as the air's step reads them, and the node's row (`row`). With `moving`, none where nothing stands, or it
 /// covers the whole cell no deeper than `h_mix`: the cell is one; without it the parts stay as they are.
-pub(super) fn solve(w: &World, s: &Scratch, i: usize, kept: &Parts, moving: bool) -> Option<(Parts, Mixed, [f64; STATE_ROW])> {
+pub(super) fn solve(w: &World, s: &Scratch, i: usize, kept: &Parts, moving: bool) -> Option<(Parts, Mixed, Vec<f64>)> {
     let por = w.pores(i).porosity;
     let mut p = kept.clone();
     moves::reconcile(w, s, i, &mut p);
@@ -325,7 +326,7 @@ pub(super) fn solve(w: &World, s: &Scratch, i: usize, kept: &Parts, moving: bool
     let link = conductance(w, s, i, &p, &f);
     let row = row(w, s, i, &p, &f);
     p.dry = (-f[LAND].over(por)).max(0.0);
-    Some((p.clone(), Mixed { piece, link, solved: p, row }, row))
+    Some((p.clone(), Mixed { piece, link, solved: p, row: row.clone() }, row))
 }
 
 /// The parts of cell `i` made from it as one node, its row `row` (`land::node_state`) with a new surface: where what
@@ -406,7 +407,7 @@ fn piece(w: &World, s: &Scratch, i: usize, (p, q): (&Parts, usize), f: &[Found; 
         tg: th.t,
         pk,
         phi,
-        latent: Latent { held: th.held, span, lat: th.lat, molten: th.bits },
+        latent: Latent { held: th.held, span, lat: th.lat, molten: th.bits.clone() },
         cover: [x.cover[0], x.cover[1], per(x.l[0])],
         alb: column(w, s, (i, share), &std::array::from_fn(|y| x.l[y] + below[y])),
         pd: per(por * x.l[4]),

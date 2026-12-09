@@ -98,7 +98,7 @@ impl Scratch {
     /// loose solid, m³, by the rule of the node's layers (`Sp::volumes`, as `land::layers` reads it). None before Flow first built its state.
     pub fn phases(&self, i: usize, k: usize, a: f64) -> Option<[f64; 3]> {
         let (p, t) = (self.sp.get(k)?, *self.state.tg.get(i)?);
-        let m = if self.state.pk[i] == k { self.state.phi[i] } else { (self.latent.get(i)?.molten >> k & 1) as f64 };
+        let m = if self.state.pk[i] == k { self.state.phi[i] } else { self.latent.get(i)?.molten.has(k) as u8 as f64 };
         Some(p.volumes(t, a, m, self.state.dissolved[i]).unwrap_or([0.0; 3]))
     }
     /// The temperature of the surface of cell `i`, K: of a cell of parts its land's and its liquid's top's mean by

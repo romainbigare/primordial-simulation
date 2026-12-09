@@ -6,7 +6,7 @@ mod roles;
 mod thermo;
 pub use thermo::Heat;
 
-use crate::{params::require, units::{MAX_REACTIONS, MAX_SUBSTANCES}};
+use crate::{bits::Bits, params::require, units::{MAX_REACTIONS, MAX_SUBSTANCES}};
 use serde::{Deserialize, Serialize};
 use std::sync::OnceLock;
 
@@ -174,7 +174,7 @@ struct Derived {
     /// `Chemistry::mixes` of each substance
     mixes: Vec<Option<Vec<(usize, bool, bool)>>>,
     /// The substances others dissolve in (`Chemistry::mixes` is some), a bit per substance
-    solvents: u64,
+    solvents: Bits,
     /// `Chemistry::heat_power` of each band: its cubic between each whole K from 0 to `planck::TABLE_K`
     heat_power: Vec<[planck::Cubic; HEAT_BANDS]>,
 }
@@ -232,7 +232,7 @@ impl Chemistry {
             let air_cp: f64 = self.air.iter().zip(&self.subs).map(|(x, s)| x * s.cp).sum();
             let air_cp = if air_cp > 0.0 { air_cp } else { thermo::DIATOMIC_CP };
             let mixes: Vec<_> = (0..self.ns()).map(|k| self.find_mixes(k)).collect();
-            let solvents = (0..self.ns()).filter(|&k| mixes[k].is_some()).fold(0, |m, k| m | 1 << k);
+            let solvents = (0..self.ns()).filter(|&k| mixes[k].is_some()).fold(Bits::empty(self.ns()), |mut m, k| { m.set(k); m });
             let (roles, fixing) = (self.find_life_roles(), self.find_fixing(&minerals));
             let (wall, heat_power) = (self.find_wall(roles), planck::table(&self.heat_spans));
             let parts = crate::life::Parts::find(self, roles, wall, fixing);

@@ -1,5 +1,6 @@
 //! The world core: the ground, the air and the cover by their laws. No IO, no wall clock, no Earth words.
 
+pub mod bits;
 pub mod change;
 pub mod check;
 pub mod chem;
