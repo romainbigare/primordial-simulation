@@ -212,3 +212,16 @@ test('a frame plans only as much as its budget allows, and a group planned in a 
     }
   });
 });
+
+test('after a census only the members in a change are told their keys again by the clock', () => {
+  const before = takers([[0, 40]]), after = takers([[0, 36]]);
+  walk.herdsOf(table(before, null, 0), W, W).forEach(d => d.group.census.settle(1000, 5, true));
+  const groups = walk.herdsOf(table(after, before.cells, 1000), W, W).map(d => d.group);
+  groups.forEach(g => g.census.settle(2000, 5, true));
+  const g = groups.find(q => q.census.most > q.census.shown), t = 2002, changing = [];
+  assert.ok(g, 'a group lost members');
+  for (let rank = g.ranks[0]; rank < g.ranks[0] + g.census.most; rank++) if (g.changing(rank, t)) changing.push(rank);
+  assert.ok(g.fading(t), 'the census is under way');
+  assert.ok(changing.length > 0 && changing.length <= g.census.most - g.census.shown, `${changing.length} of ${g.census.most} members are in a change`);
+  assert.ok(changing.every(rank => rank >= g.ranks[0] + g.census.shown), 'those that went');
+});

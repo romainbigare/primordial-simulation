@@ -187,8 +187,16 @@ export class WalkGroup {
   /** Whether member `rank` shows at all at `t` (it has not gone). */
   visible(rank: number, t: number): boolean { return this.census.stateOf(rank - this.ranks[0], t).change !== Change.Gone; }
 
-  /** Whether the members' looks change by the clock at `t` (a fade or a growth is under way). */
-  changing(t: number): boolean { return this.census.fading(t); }
+  /** Whether some member's look changes by the clock at `t` (a fade or a growth is under way): the draw's rows are told by this. */
+  fading(t: number): boolean { return this.census.fading(t); }
+
+  /** Whether the look of member `rank` changes by the clock at `t`: it is in a change (a fade, a birth, a walk in or off, a death) or the
+   * members grow. */
+  changing(rank: number, t: number): boolean {
+    if (this.census.growing(t)) return true;
+    const change = this.census.stateOf(rank - this.ranks[0], t).change;
+    return change !== Change.Whole && change !== Change.Gone;
+  }
 
   /** The key of member `rank` at `t`, as its group's timetable has it (a scene may hold the body instead, walk-chases.ts): its stretch of way as
    * the census makes it, its place from the group's plan, or the change it is in (a birth, a walk in or off, a death). */

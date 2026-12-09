@@ -24,7 +24,7 @@ export function packKey(out: Float32Array, at: number, k: MotionKey, epoch: numb
 }
 
 /** What a body's keys are asked of: a group (walk-group.ts). */
-interface Keyed { keyOf(rank: number, t: number): MotionKey; changing(t: number): boolean }
+interface Keyed { keyOf(rank: number, t: number): MotionKey; changing(rank: number, t: number): boolean }
 /** A body: what asks its key, and its rank. */
 export interface BodyRef { group: Keyed; rank: number }
 
@@ -57,7 +57,7 @@ export class KeyBook {
     this.epoch = epoch;
     this.fastestMs = 0;
     this.rows.forEach((r, i) => {
-      const stale = !r.key || t > r.key.t1 || t < r.key.t0 || r.ref.group.changing(t);
+      const stale = !r.key || t > r.key.t1 || t < r.key.t0 || r.ref.group.changing(r.ref.rank, t);
       if (stale) r.key = r.ref.group.keyOf(r.ref.rank, t);
       if (stale || moved || fresh) this.set(i, r.key!);
       if (r.key!.alpha > 0) this.fastestMs = Math.max(this.fastestMs, Math.hypot(r.key!.v[0], r.key!.v[1]));

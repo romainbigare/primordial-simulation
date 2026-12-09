@@ -84,6 +84,8 @@ export class Creatures implements LiveLayer {
   field: () => CoverField | null = () => null;
   private navKept: { land: Land; nav: WalkNav } | null = null;
   private keys: KeyBook | null = null;
+  /** The bodies listed at the last draw, and the name of that layout. */
+  private bodies: Bodies | null = null;
   /** How many frames of takers came: what waits for the next frame (`Bodies`) tells it by this. */
   frames = 0;
   /** What `prepare` decided to draw: its rectangle of the screen (x, y, w, h px), the bindings of its draw (none: no animal
@@ -210,8 +212,10 @@ export class Creatures implements LiveLayer {
   }
 
   /** The bodies of `groups` at real time `t` (those that show and are in no scene) and those the scenes hold, and the name of that
-   * layout of rows. */
+   * layout of rows. The bodies are listed again only when the name changes (the groups, their censuses and the scenes are in it). */
   private bodiesOf(groups: WalkGroup[], t: number): Bodies {
+    const layout = groups.map(g => `${g.id}.${g.census.revision}.${g.fading(t) ? 1 : 0}`).join(',') + '|' + this.chases.layout();
+    if (this.bodies?.layout === layout) return this.bodies;
     const refs: BodyRef[] = [];
     for (const g of groups) {
       for (let rank = g.ranks[0]; rank < g.ranks[0] + g.census.most; rank++) {
@@ -220,8 +224,7 @@ export class Creatures implements LiveLayer {
       }
     }
     refs.push(...this.chases.bodies());
-    const layout = groups.map(g => `${g.id}.${g.census.revision}.${g.changing(t) ? 1 : 0}`).join(',') + '|' + this.chases.layout();
-    return { refs, layout };
+    return (this.bodies = { refs, layout });
   }
 
   /** Decide the draw of the animals over a map whose corner is at (ox, oy) and whose square takes `s` css px, on a screen of `d`
