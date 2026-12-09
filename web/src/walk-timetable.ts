@@ -138,7 +138,7 @@ export class Timetable {
     if (adultM < least) return null;
     const spec: GroupSpec = {
       sx: s.sx, sy: s.sy, side: this.cellM, slot: s.row, index: k, company, size, ranks, seed: [sq, k], range: s.range, animal, grazes: grazesAt(animal),
-      stepDuty: stepDutyOf(s.strength > 0), adultKg: s.adultKg, adultM, youngM: s.youngM * shape, walkMs: s.walkMs, perMJ: s.perMJ, restW: s.restW,
+      stepDuty: stepDutyOf(s.strength > 0), adultKg: s.adultKg, adultM, youngM: s.youngM * shape, standM: s.standM, walkMs: s.walkMs, perMJ: s.perMJ, restW: s.restW,
     };
     const home = this.homeOf(s, k, shift, spec);
     if (!home) return null;

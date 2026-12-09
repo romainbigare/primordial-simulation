@@ -176,3 +176,23 @@ test('a dense square\'s groups are made over frames, none past the budget, and a
   for (let f = 0; f < 4000 && t.building; f++) { t.startFrame(1); n = t.groupsIn(2, 2, true).length; }
   assert.equal(n, 6000);
 });
+
+test('a group with no way to its ground stays where it stands: a body never goes faster than its gait across the start of a bout', () => {
+  // Only a short way is found: a bout's ground a long creep from where the bout before ended has no way to it.
+  const blocked = { ...walk.OPEN_NAV, path: (_b, a, b) => (Math.hypot(a[0] - b[0], a[1] - b[1]) <= 60 ? [a, b] : null) };
+  const WALK = 1.2, GAP = 0.5;
+  const at = (g, rank, t) => { const k = g.keyOf(rank, t); return [k.p0[0] + k.v[0] * (Math.min(Math.max(t, k.t0), k.t1) - k.t0), k.p0[1] + k.v[1] * (Math.min(Math.max(t, k.t0), k.t1) - k.t0)]; };
+  let starts = 0;
+  for (const d of walk.herdsOf(table(takers([[0, 12]]), null, 0, blocked), W, W)) {
+    const g = d.group, rank = g.ranks[0];
+    for (let t = 0, n = -1; t < 4 * DAY; t += 600) {
+      const plan = g.planAt(t);
+      if (plan.n === n) continue;
+      n = plan.n;
+      const [a, b] = [at(g, rank, plan.start - GAP / 2), at(g, rank, plan.start + GAP / 2)];
+      starts++;
+      assert.ok(Math.hypot(b[0] - a[0], b[1] - a[1]) / GAP <= WALK * (1 + 1e-6) + 1e-6, `bout ${plan.n} starts ${Math.hypot(b[0] - a[0], b[1] - a[1])} m from where the bout before ended`);
+    }
+  }
+  assert.ok(starts > 10, 'bouts were looked at');
+});

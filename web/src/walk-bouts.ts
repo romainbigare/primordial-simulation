@@ -46,17 +46,19 @@ const FILE_GAP_LENGTHS = 1.3;
 const PATH_BUDGET_MS = 5;
 /** Plans kept at once, and how many bouts a rest that cannot walk stays where the bout before left it, at most. */
 const PLANS_KEPT = 6, STAY_MOST = 4;
+/** How many bouts back a plan looks to know where its group stands when the bout starts. */
+const STAND_DEPTH = 2;
 const TAU = 2 * Math.PI;
 
 /** What a group is made of: its square (column `sx`, row `sy`, `side` m wide), its slot, its place among the slot's groups, its company
  * and the members it holds at most and their ranks, its draws; its home range's radius, m, its animal (the library's index), whether that
  * animal grazes with its head down, how much of its time its kind steps while it forages, the creep's share of its walk; the mass, kg, and
- * length, m, of an adult and the length of a young member, its walking speed when the group was made, m/s, the work of its walk, J a m,
- * and its upkeep at rest, W. */
+ * length, m, of an adult and the length of a young member, the height an adult stands, m, its walking speed when the group was made,
+ * m/s, the work of its walk, J a m, and its upkeep at rest, W. */
 export interface GroupSpec {
   sx: number; sy: number; side: number; slot: number; index: number; company: Company; size: number; ranks: [number, number]; seed: [number, number];
   range: number; animal: number; grazes: boolean; stepDuty: number;
-  adultKg: number; adultM: number; youngM: number; walkMs: number; perMJ: number; restW: number;
+  adultKg: number; adultM: number; youngM: number; standM: number; walkMs: number; perMJ: number; restW: number;
 }
 /** The share of the time a forager of a kind that takes prey (or not) steps. */
 export const stepDutyOf = (hunter: boolean): number => (hunter ? HUNT_STEP_DUTY : GRAZE_STEP_DUTY);
@@ -223,26 +225,39 @@ export class Bouts {
   private mainOf(n: number, kept: Kept, stay = 0): Main {
     const held = kept.mains.get(n);
     if (held) return held;
-    const sp = this.spec, kind = this.kind(), { activity, shore } = this.activityOf(n), { key } = this.blockOf(n), about = this.layouts.about, restLayout = this.layouts.rest;
-    const travelNom = TRAVEL_MOST_SHARE * this.boutS, speed = sp.walkMs > 0 ? Math.max(kind.walkMs, 0) : 0, creepM = Math.min(foragePace(kind), sp.stepDuty * speed) * LEG_S;
+    const kind = this.kind(), { activity, shore } = this.activityOf(n), { key } = this.blockOf(n);
     let main: Main;
-    if (activity === Activity.Rest) {
-      const there = !canMove(kind) && stay < STAY_MOST ? this.exitOf(n - 1, kept, stay + 1).at : this.restOf(key);
-      main = { activity, key, enter: there, layout: restLayout, heading: this.draw(n, 99) * TAU, track: null, trackLocal: this.boutS, exit: { at: there, layout: restLayout, heading: this.draw(n, 99) * TAU }, drink: null };
-    } else {
-      const drinkS = activity === Activity.Drink ? Math.min(DRINK_1KG_S * Math.pow(Math.max(sp.adultKg, 1e-6), BOUT_EXP), DRINK_MOST_SHARE * this.boutS) : 0;
-      const inland = shore ? this.inlandOf(shore, about.radius) : null, start = inland ?? this.stopOf(n), bankLayout = shore ? this.bankOf(shore) : about;
-      const regroupS = shore ? (regroupM(bankLayout, about) + Math.hypot(inland![0] - shore.at[0], inland![1] - shore.at[1])) / (REGROUP_SHARE * Math.max(speed, 1e-3)) : 0;
-      const trackLocal = travelNom + drinkS + regroupS, legs = Math.max(0, Math.floor((this.boutS - trackLocal) / LEG_S)), track = this.creep(n, start, legs, creepM);
-      const heading = shore ? shore.heading : track.heading;
-      main = {
-        activity, key, enter: shore ? shore.at : start, layout: bankLayout, heading, track, trackLocal,
-        exit: { at: track.points[track.points.length - 1], layout: about, heading: track.heading },
-        drink: shore ? { heading: shore.heading, regroupS, after: about, inland: start } : null,
-      };
-    }
+    if (activity === Activity.Rest) main = this.restMain(n, key, !canMove(kind) && stay < STAY_MOST ? this.exitOf(n - 1, kept, stay + 1).at : this.restOf(key));
+    else main = this.trackMain(n, key, activity, shore, (shore ? this.inlandOf(shore, this.layouts.about.radius) : null) ?? this.stopOf(n));
     kept.mains.set(n, main);
     return main;
+  }
+
+  /** A rest at `there`: the members lie or stand as they did, in the rest layout. */
+  private restMain(n: number, key: number, there: V2): Main {
+    const heading = this.draw(n, 99) * TAU, layout = this.layouts.rest;
+    return { activity: Activity.Rest, key, enter: there, layout, heading, track: null, trackLocal: this.boutS, exit: { at: there, layout, heading }, drink: null };
+  }
+
+  /** A forage from `start` (or, with a `shore`, a drink at the bank first and the walk inland to `start` after it), the creep as long as
+   * the bout leaves after the walk, the drink and the regroup. */
+  private trackMain(n: number, key: number, activity: Activity, shore: Shore | null, start: V2): Main {
+    const sp = this.spec, kind = this.kind(), about = this.layouts.about, speed = sp.walkMs > 0 ? Math.max(kind.walkMs, 0) : 0;
+    const creepM = Math.min(foragePace(kind), sp.stepDuty * speed) * LEG_S, bankLayout = shore ? this.bankOf(shore) : about;
+    const drinkS = activity === Activity.Drink ? Math.min(DRINK_1KG_S * Math.pow(Math.max(sp.adultKg, 1e-6), BOUT_EXP), DRINK_MOST_SHARE * this.boutS) : 0;
+    const regroupS = shore ? (regroupM(bankLayout, about) + Math.hypot(start[0] - shore.at[0], start[1] - shore.at[1])) / (REGROUP_SHARE * Math.max(speed, 1e-3)) : 0;
+    const trackLocal = TRAVEL_MOST_SHARE * this.boutS + drinkS + regroupS, legs = Math.max(0, Math.floor((this.boutS - trackLocal) / LEG_S)), track = this.creep(n, start, legs, creepM);
+    return {
+      activity, key, enter: shore ? shore.at : start, layout: bankLayout, heading: shore ? shore.heading : track.heading, track, trackLocal,
+      exit: { at: track.points[track.points.length - 1], layout: about, heading: track.heading },
+      drink: shore ? { heading: shore.heading, regroupS, after: about, inland: start } : null,
+    };
+  }
+
+  /** What bout `n` is for a group that finds no way to its ground (`main`'s): it spends the bout where it stands, `at`: a rest lies
+   * there, any other bout is a forage from there. */
+  private staying(n: number, at: V2, main: Main): Main {
+    return main.activity === Activity.Rest ? this.restMain(n, main.key, at) : this.trackMain(n, main.key, Activity.Forage, null, at);
   }
 
   /** Where bout `n` ends. */
@@ -269,17 +284,24 @@ export class Bouts {
     return { points, at, length: at[at.length - 1] };
   }
 
-  /** Bout `n`, planned: the walk from where bout `n - 1` ended to where this one's ground is. */
-  plan(n: number, kept: Kept): Plan {
+  /** Bout `n`, planned: the walk from where bout `n - 1` was planned to end to where this one's ground is. Where there is no way to
+   * it, or the walk would take over `TRAVEL_MOST_SHARE` of the bout, the group spends the bout where it stands (a body never goes
+   * faster than its gait, roadmap 5.9). The bout before is planned in its turn, `depth` bouts back at most: beyond them it ended where
+   * its own ground says. */
+  plan(n: number, kept: Kept, depth = 0): Plan {
     const held = kept.plans.get(n);
     if (held) return held;
     for (const key of [...kept.plans.keys()]) if (key < n - PLANS_KEPT) { kept.plans.delete(key); kept.mains.delete(key); }
-    const main = this.mainOf(n, kept), from = this.exitOf(n - 1, kept), sp = this.spec, speed = TRAVEL_PACE * (canMove(this.kind()) ? this.kind().walkMs : 0);
-    let way = sp.walkMs > 0 ? this.wayOf(from.at, main.enter) : null;
-    const lagOf = (len: number) => (speed > 0 && len > 0 ? (sp.company === Company.Pack ? (sp.size - 1) * FILE_GAP_LENGTHS * sp.adultM : sp.company === Company.Herd ? 2 * Math.max(from.layout.radius, main.layout.radius) : 0) / speed : 0);
-    const walkOf = (w: Way) => Math.max(speed > 0 ? w.length / speed : 0, regroupM(from.layout, main.layout) / (REGROUP_SHARE * Math.max(speed, this.kind().walkMs, 1e-3)));
-    let walkS = way ? walkOf(way) : 0, lagS = way ? lagOf(way.length) : 0;
-    if (!way || walkS + lagS > TRAVEL_MOST_SHARE * this.boutS) { way = { points: [main.enter, main.enter], at: [0, 0], length: 0 }; walkS = 0; lagS = 0; }
+    const sp = this.spec, ground = this.mainOf(n, kept), from = depth < STAND_DEPTH ? this.plan(n - 1, kept, depth + 1).main.exit : this.exitOf(n - 1, kept);
+    const speed = TRAVEL_PACE * (canMove(this.kind()) ? this.kind().walkMs : 0);
+    const lagOf = (len: number, to: Main) => (speed > 0 && len > 0 ? (sp.company === Company.Pack ? (sp.size - 1) * FILE_GAP_LENGTHS * sp.adultM : sp.company === Company.Herd ? 2 * Math.max(from.layout.radius, to.layout.radius) : 0) / speed : 0);
+    const walkOf = (w: Way, to: Main) => Math.max(speed > 0 ? w.length / speed : 0, regroupM(from.layout, to.layout) / (REGROUP_SHARE * Math.max(speed, this.kind().walkMs, 1e-3)));
+    let main = ground, way = sp.walkMs > 0 ? this.wayOf(from.at, main.enter) : null;
+    if (!way || walkOf(way, main) + lagOf(way.length, main) > TRAVEL_MOST_SHARE * this.boutS) {
+      main = this.staying(n, from.at, ground);
+      way = { points: [from.at, from.at], at: [0, 0], length: 0 };
+    }
+    const walkS = walkOf(way, main), lagS = lagOf(way.length, main);
     const made: Plan = { n, start: this.startOf(n), activity: main.activity, main, from, way, walkS, lagS, travelS: walkS + lagS };
     kept.plans.set(n, made);
     return made;

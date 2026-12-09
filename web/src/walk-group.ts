@@ -19,8 +19,6 @@ import { chaseKey } from './walk-chases';
 /** The ground a walking animal covers in one cycle of its walk's frames, in body lengths (a stride is about as long as the animal;
  * Alexander 1976). */
 export const STRIDE_LENGTHS = 0.9;
-/** The height an animal stands, in its lengths: a stand-in until the core's own (`stand_lengths`) is sent. */
-export const STAND_LENGTHS = 0.5;
 /** The share of the members that lie at rest (the rest stand, chewing the cud). */
 const LIE_SHARE = 0.7;
 /** The share of the members' lengths a change of the young's share moves over (see `youngLook`). */
@@ -58,7 +56,7 @@ export class WalkGroup implements Group {
     this.ranks = spec.ranks;
     this.home = home;
     this.census = census;
-    this.body = { kg: spec.adultKg, lengthM: spec.adultM, standM: STAND_LENGTHS * spec.adultM, perMJ: spec.perMJ, walkMs: spec.walkMs, restW: spec.restW };
+    this.body = { kg: spec.adultKg, lengthM: spec.adultM, standM: spec.standM, perMJ: spec.perMJ, walkMs: spec.walkMs, restW: spec.restW };
     this.bouts = new Bouts(spec, nav, home, this.body, () => this.kind);
     this.seen = nav.version;
   }
@@ -87,7 +85,8 @@ export class WalkGroup implements Group {
     return [piece.p0[0] + piece.v[0] * s, piece.p0[1] + piece.v[1] * s];
   }
 
-  private planAt(t: number): Plan { return this.bouts.plan(this.bouts.slotAt(t), this.eraAt(t)); }
+  /** The plan of the bout that holds `t`. */
+  planAt(t: number): Plan { return this.bouts.plan(this.bouts.slotAt(t), this.eraAt(t)); }
 
   /** The era that holds real time `t`. A change of the ground, noticed at the latest time asked, keeps every plan under way as it is
    * (a bout keeps its path until it ends) unless the bout now under way meets a wall of the new ground: then a new era begins at that
