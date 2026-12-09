@@ -131,9 +131,10 @@ export class HerdMarks {
   private advance(): boolean {
     const p = this.placing;
     if (!p) return false;
-    const m = this.world!.meta, until = performance.now() + PLACE_BUDGET_MS;
+    const m = this.world!.meta, until = performance.now() + PLACE_BUDGET_MS, ground = this.ground;
+    const dry = (x: number, y: number): boolean => (ground?.liquidAt(x, y) ?? 0) <= 0;
     while (p.next < m.w * m.h && performance.now() < until) {
-      for (const d of marksOfSquare(p.table, p.next % m.w, Math.floor(p.next / m.w))) p.out.push(d);
+      for (const d of marksOfSquare(p.table, p.next % m.w, Math.floor(p.next / m.w), dry)) p.out.push(d);
       p.next++;
     }
     if (p.next < m.w * m.h) return true;

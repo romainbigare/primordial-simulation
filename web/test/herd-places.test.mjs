@@ -21,12 +21,14 @@ test('every member stands in some herd, and a herd keeps to its square at any re
   }
 });
 
-// A square out of sight is marked by its slots, never by making its groups: its marks still hold every member, at the square.
-test('the marks of a square whose groups are not made hold its members without making them', () => {
+// A square out of sight is marked by its slots, never by making its groups: its marks still hold every member, on dry ground of
+// the square.
+test('the marks of a square whose groups are not made hold its members without making them, on dry ground', () => {
   const t = table(takersOf([2, 3, 4, 4], [[0, 900], [3, 40]]));
-  const marks = [2, 3].flatMap(sx => walk.marksOfSquare(t, sx, 3));
+  const dry = (x, y) => x % CELL_M < CELL_M / 4;
+  const marks = [2, 3].flatMap(sx => walk.marksOfSquare(t, sx, 3, dry));
   assert.equal(marks.reduce((a, d) => a + d.members, 0), 940);
-  assert.ok(marks.every(d => d.group === null && walk.herdAt(d, 0, CELL_M).every((v, i) => v === ([d.sx, d.sy][i] + 0.5) * CELL_M)));
+  assert.ok(marks.every(d => d.group === null && dry(...walk.herdAt(d, 0, CELL_M)) && walk.herdAt(d, 0, CELL_M).every((v, i) => Math.floor(v / CELL_M) === [d.sx, d.sy][i])));
   assert.ok([2, 3].every(sx => !t.madeOnGround(sx, 3)));
 });
 
