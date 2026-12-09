@@ -34,7 +34,7 @@ const newSet = (label: string, groups: readonly StripGroup[]): LayerSet => ({ la
  * the first, tex.wgsl; herd_marks.wgsl reads the second at binding `ANIMALS_BINDING`). */
 const DETAIL = newSet('detail', STRIP_GROUPS.filter(g => g !== 'animals'));
 const ANIMALS = newSet('animals', ['animals']);
-const SETS = [DETAIL, ANIMALS];
+const LAYER_SETS = [DETAIL, ANIMALS];
 
 /** The side of each layer of the strips' files, texels (tex.wgsl's `*_TEX` and the rest: the photographs, the ground
  * cover, the fire's sprites and its photograph, the snags, the rendered models, the heights of those that stand in
@@ -229,17 +229,17 @@ let detailFailed: string | null = null;
 export function detailFailure(): string | null { return detailFailed; }
 
 /** Whether detail the view asked for is still to come (map.ts `settled` waits for it). */
-export function detailComing(): boolean { return SETS.some(set => set.loading !== null); }
+export function detailComing(): boolean { return LAYER_SETS.some(set => set.loading !== null); }
 
 /** Send the detail to `gpu` as its layers come, `LAYERS_A_FRAME` a frame; `sent` hears once a set is whole. */
 export function sendDetail(gpu: Gpu, sent: () => void): void {
   sending = { gpu, sent };
-  for (const set of SETS) if (set.loading) sendSoon(set.loading);
+  for (const set of LAYER_SETS) if (set.loading) sendSoon(set.loading);
 }
 
 /** After the GPU lost what it held (its textures are empty again): the sets drawn, or being loaded, are loaded anew. */
 export function detailLost(): void {
-  for (const set of SETS) {
+  for (const set of LAYER_SETS) {
     const side = set.loading?.side ?? set.shown?.side;
     stopLoading(set);
     dropShown(set);
@@ -254,7 +254,7 @@ let held = false;
 export function detailHeld(hold: boolean): void {
   if (hold === held) return;
   held = hold;
-  if (!held) for (const set of SETS) if (set.loading) sendSoon(set.loading);
+  if (!held) for (const set of LAYER_SETS) if (set.loading) sendSoon(set.loading);
 }
 
 /** Send the next layers of load `l` that came, at the next frame, while they are not held; once all are, draw from
