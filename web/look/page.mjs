@@ -87,9 +87,11 @@ export async function launch() {
   return browser;
 }
 /** In `browser`, the page of `site` on the saved world `world` (both paths under `out/look`, served at `base`), its map
- * `px` css pixels a side with the controls that float over it hidden, once it stands on the world; `init` is a script run
- * in the page before its own (clock.mjs). Errors of the page are kept in `page.errors`. */
-export async function open(browser, base, site, world, { px = 400, scale = 1, init = null } = {}) {
+ * `px` css pixels a side with the controls that float over it hidden, once it stands on the world, played `months` months
+ * and paused (`step`; what the takers do in a month, how often they drink and how long they forage, is counted only as
+ * the core steps and is not saved, so a world just opened shows them all at rest); `init` is a script run in the page
+ * before its own (clock.mjs). Errors of the page are kept in `page.errors`. */
+export async function open(browser, base, site, world, { px = 400, scale = 1, init = null, months = 1 } = {}) {
   const page = await browser.newPage({ viewport: { width: px + 340, height: px + 200 }, deviceScaleFactor: scale });
   if (init) await page.addInitScript(init);
   page.errors = [];
@@ -99,6 +101,7 @@ export async function open(browser, base, site, world, { px = 400, scale = 1, in
   await page.goto(`${base}/${site}/index.html?world=${base}/${world}`);
   await page.evaluate(px => { Object.assign(document.getElementById('map').style, { width: `${px}px`, height: `${px}px` }); document.getElementById('ui').hidden = true; }, px);
   await opened(page);
+  if (months > 0) await step(page, months);
   return page;
 }
 
@@ -114,10 +117,11 @@ export async function opened(page, ms = 300000) {
   if (refused) throw new Error(`The page refused the world: ${refused}`);
 }
 
-/** Open the saved world at `url` in the running page (`__ew.open`) and wait for it. */
-export async function reopen(page, url) {
+/** Open the saved world at `url` in the running page (`__ew.open`), wait for it, and play it `months` months (as `open`). */
+export async function reopen(page, url, months = 1) {
   await page.evaluate(u => { window.__ewWas = window.__ew.world; return window.__ew.open(u); }, url);
   await page.waitForFunction(() => { const e = window.__ew; return e.world && e.world !== window.__ewWas && e.land && e.land.tiles.rock; }, null, { timeout: 300000, polling: 250 });
+  if (months > 0) await step(page, months);
 }
 
 /** The longest wait for a picture to be whole, ms: the first picture of a page makes its programs (about 1.5 min with

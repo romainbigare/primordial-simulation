@@ -77,7 +77,7 @@ const snap = page => page.evaluate(summary);
  * are returned, with the sheet's items. */
 async function play(s, page, at, scene, mpp, { times, from, months, pair, aim: named, dir, say }) {
   await letRun(page);
-  await P.reopen(page, `${s.url}/${at}`);
+  await P.reopen(page, `${s.url}/${at}`, 0);
   await page.evaluate(watch);
   const aim = viewOf(scene, mpp, named);
   await P.look(page, { x: aim[0], y: aim[1], mpp });
@@ -149,7 +149,7 @@ async function afterStroke(page) {
 export async function film(out, { set, name, scenes, flags, s, px, scale, say, at }) {
   const frames = +(flags.frames ?? 22), pair = flags.pair ? +flags.pair : 0, only = flags.views?.split(',').map(Number), result = { set: name, world: at, px, films: {} };
   mkdirSync(out, { recursive: true });
-  const page = await P.open(s.browser, s.url, 'site', at, { px, scale, init: CLOCK });
+  const page = await P.open(s.browser, s.url, 'site', at, { px, scale, init: CLOCK, months: 0 });
   await page.evaluate(watch);
   for (const scene of scenes) {
     const views = [...(scene.views ?? set.views).map(mpp => [mpp, false]), ...(scene.still ?? set.still).map(mpp => [mpp, true])].filter(([mpp]) => !only || only.includes(mpp));

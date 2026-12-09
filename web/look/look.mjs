@@ -55,8 +55,7 @@ async function set(out) {
   const t0 = Date.now(), { name, set, world, scenes } = setOf(), crowns = flags.crowns !== 'no';
   const at = worlds(set.world, world, dates(world))[world.at], s = await start(crowns ? { 'site-mask': maskShaders() } : {});
   mkdirSync(out, { recursive: true });
-  const page = await P.open(s.browser, s.url, 'site', at, { px, scale }), maskPage = crowns ? await P.open(s.browsers['site-mask'], s.url, 'site-mask', at, { px, scale }) : null;
-  if (world.step) for (const p of [page, maskPage]) if (p) await P.step(p, world.step);
+  const months = world.step ?? 1, page = await P.open(s.browser, s.url, 'site', at, { px, scale, months }), maskPage = crowns ? await P.open(s.browsers['site-mask'], s.url, 'site-mask', at, { px, scale, months }) : null;
   const result = { set: name, world: at, year: await P.year(page), px, scenes: {} }, items = [];
   for (const scene of scenes) {
     const r = result.scenes[scene.name] = { about: scene.about, at: scene.at, kinds: await kinds(page, scene.at), views: {} };
@@ -129,7 +128,7 @@ async function shot(out) {
   const s = await start();
   let at = worlds(set.world, world, dates(world))[world.at];
   if (flags.world) { mkdirSync(join(P.OUT, 'given'), { recursive: true }); writeFileSync(join(P.OUT, 'given', basename(flags.world)), readFileSync(flags.world)); at = `given/${basename(flags.world)}`; }
-  const page = await P.open(s.browser, s.url, 'site', at, { px, scale });
+  const page = await P.open(s.browser, s.url, 'site', at, { px, scale, months: world.step ?? 1 });
   await P.look(page, { x, y, mpp: +flags.mpp });
   await P.shot(page, resolve(out));
   say(`${resolve(out)}: year ${(await P.year(page)).toFixed(2)}, ${secs(t0)}, ${page.errors.length} page errors`);
@@ -152,10 +151,10 @@ async function years(out) {
   const scenes = set.scenes.filter(sc => set.years.includes(sc.name)), mpp = set.years_view;
   const s = await start();
   mkdirSync(out, { recursive: true });
-  const page = await P.open(s.browser, s.url, 'site', saved[when[0]], { px, scale });
+  const page = await P.open(s.browser, s.url, 'site', saved[when[0]], { px, scale, months: world.step ?? 1 });
   const seen = Object.fromEntries(scenes.map(sc => [sc.name, []])), items = [];
   for (const [i, d] of when.entries()) {
-    if (i > 0) await P.reopen(page, `${s.url}/${saved[d]}`);
+    if (i > 0) await P.reopen(page, `${s.url}/${saved[d]}`, world.step ?? 1);
     for (const sc of scenes) {
       await P.look(page, { x: sc.at[0], y: sc.at[1], mpp });
       const { png } = await P.shot(page, join(out, `${sc.name}_${d}.png`));
@@ -191,8 +190,7 @@ async function cost(out) {
   const s = await start(Object.fromEntries(passes.map(pass => [`site-cost-${pass}`, costShaders(pass)])));
   mkdirSync(join(out, 'raw'), { recursive: true });
   const pages = {};
-  for (const pass of passes) pages[pass] = await P.open(s.browsers[`site-cost-${pass}`], s.url, `site-cost-${pass}`, at, { px, scale });
-  if (world.step) for (const pass of passes) await P.step(pages[pass], world.step);
+  for (const pass of passes) pages[pass] = await P.open(s.browsers[`site-cost-${pass}`], s.url, `site-cost-${pass}`, at, { px, scale, months: world.step ?? 1 });
   const result = { set: name, world: at, px, show: SHOW, scenes: {} }, items = [];
   for (const scene of scenes) {
     const r = result.scenes[scene.name] = { about: scene.about, at: scene.at, views: {} };
@@ -228,7 +226,7 @@ async function between(out) {
   const t0 = Date.now(), { name, set, world, scenes } = setOf(), shares = flags.shares ? flags.shares.split(',').map(Number) : SHARES;
   const at = worlds(set.world, world, dates(world))[world.at], s = await start();
   mkdirSync(out, { recursive: true });
-  const page = await P.open(s.browser, s.url, 'site', at, { px, scale });
+  const page = await P.open(s.browser, s.url, 'site', at, { px, scale, months: 0 });
   if (set.rain) await P.rain(page, set.rain);
   const blend = await P.between(page, +(flags.months ?? 1));
   say(`blend from year ${blend.from.toFixed(4)} to ${blend.to.toFixed(4)}`);
@@ -260,8 +258,7 @@ async function times(out, keep = null) {
   const t0 = Date.now(), { name, set, world, scenes } = setOf(), at = worlds(set.world, world, dates(world))[world.at];
   const list = (flags.times ?? '0,0.25,0.5,1').split(',').map(Number), again = flags.redraw === 'yes', s = await start();
   mkdirSync(out, { recursive: true });
-  const page = await P.open(s.browser, s.url, 'site', at, { px, scale });
-  if (world.step) await P.step(page, world.step);
+  const page = await P.open(s.browser, s.url, 'site', at, { px, scale, months: world.step ?? 1 });
   for (const scene of scenes) for (const mpp of (scene.views ?? set.views).filter(m => !flags.views || flags.views.split(",").includes(String(m)))) {
     const items = [], file = k => join(out, `${scene.name}_${mpp}_t${list[k]}.png`);
     for (let k = 0; k < list.length; k++) {

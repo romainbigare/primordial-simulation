@@ -50,7 +50,9 @@ what grows where: `set` prints each scene's kinds, so you see what stands there.
 
 Each scene set and world in `scenes.json` says what it shows in its `about`. Two keys change how a world is opened:
 `step` plays it that many months in the page, then pauses it (`page.mjs` `step`: what the core counts only as it steps,
-a month's load and its plumes, is then drawn); `plumes` ([x, y, kg/s], x and y in squares) puts test plumes in place of
+a month's load and its plumes, and what the takers do in a month, how often they drink and how long they forage, is
+then drawn); a world with no `step` is played one month (a world just opened shows its takers all at rest), the card
+none; `between` and `flood` open their world at its date and play it themselves; `plumes` ([x, y, kg/s], x and y in squares) puts test plumes in place of
 the world's (`page.mjs` `plumes`).
 
 The scene set `plants` stands on `seed1`'s world where its plant cover is drawn from far to near: green hills
@@ -97,7 +99,7 @@ The scene set `card` stands on the test card (`ew card`, `worldgen/src/testkit/c
 squares whose block of 6 x 4 squares from square 3, 3 is set by hand, each square a kind of stand or ground the map
 draws (a tall closed stand of four size groups, an open stand over a sward, a young dense stand near 4 m, tall soft
 plants, bushes, swards, bare loose ground, trees of wet ground, snow on a sward, a woody stand in the cold season, and
-more), so a picture before and after a change of the page shows the same scene whatever the laws do. It is not stepped:
+more), so a picture before and after a change of the page shows the same scene whatever the laws do. It is not stepped (`step` 0):
 the page opens it paused, in late summer of year 0. Not set by hand: a river (what runs in a channel comes from Flow's
 steps), stony ground with thin loose cover (the ground's tiles come from the terrain's samples, not from the cells), and
 the season (one for the whole world: a square is warm or cold by its ground's temperature, which the page's leaves and
