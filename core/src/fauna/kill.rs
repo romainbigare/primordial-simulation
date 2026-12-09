@@ -5,17 +5,13 @@
 //! they took; what an eater cannot digest passes to the ground as any layer does (`gut::digest`).
 
 use super::take::{Found, Source};
-use super::land::TakerKill;
+use super::deliver::TakerKill;
 use super::{sub, Fauna, GROUPS, NF, N_WHOLE};
 use crate::life::{Parts, NP, TAKEN};
-use crate::rng::{Purpose, Rng};
+use crate::rng::{Rng, Stream};
 use crate::units::MAX_SUBSTANCES;
 use crate::world::Counters;
 use crate::World;
-
-/// The bit that keeps the keys of the kills of a group of prey (its draws, from its own stream) apart from those of the
-/// slots' months and of the landings (`Purpose::Fauna`).
-const KILLED: u64 = 1 << 61;
 
 /// What eaters took of the groups of prey among `layers` of cell `i` (`taken` kg of each layer per eater): the members
 /// killed leave `f` (their amounts, and their share of the slot's heat), and what they held, with what they ate of the
@@ -36,7 +32,7 @@ pub(super) fn kills(w: &World, i: usize, f: &mut Fauna, (layers, taken): (&[Foun
             continue;
         }
         let (n, share) = (f.n[g], (want / found.shown.kg).min(1.0));
-        let killed = if n < N_WHOLE { Rng::new(w.seed, w.month(), KILLED | (i * GROUPS + g) as u64, Purpose::Fauna).binomial(n as u32, share) as f64 } else { n * share };
+        let killed = if n < N_WHOLE { Rng::taker(w.seed, w.month(), Stream::Kill, (i * GROUPS + g) as u64).binomial(n as u32, share) as f64 } else { n * share };
         if killed <= 0.0 {
             continue;
         }
