@@ -1,21 +1,15 @@
 // God mode on the live map (handover 11): the player picks a tool in the menu and edits the world with a round brush
-// (wasm/src/edit.rs `brush`, the core's `World::edit`): a tool paints as the brush moves, paints at each of the page's
-// frames while it is held (the ground, along the brush's path; heat), or makes one thing where the stroke begins (a
-// lake); when the stroke ends it settles (`settle`: the ground built again, what was heated burns), a stroke of the
-// ground once the brush rested after it. With a mouse the brush is where the pointer is; on a phone it stands at a
-// sight in the middle of the map (`GodPage.aim`): a finger moves the map under it, and a stroke
-// lasts while the tool's big button is held, so a finger never hides the brush nor paints by mistake. A burn's stroke
-// ends as soon as the ground lights, and its fire spreads on the map (front.ts). A tool that comes in waves paints once a
-// wave while held, each wave rolling in over the map first (god-wave.ts). The tools themselves stand in classes
-// (god-tools.ts `godClasses`), each with the `Run` that says how its stroke goes (god-run.ts holds what each kind does);
-// this is what they share: the menu (god-menu.ts: the bar of the tool on with its sizes and its setting, done and the undo
-// of the last stroke, and the list of all the tools to pick one), the strokes and the core's answers to them, the
-// question to the core about the place under the cursor (`probe`), and the brush drawn over the map at its true size
-// (god-draw.ts, god-view.ts).
+// (wasm/src/edit.rs `brush`, the core's `World::edit`). Each tool stands in a class (god-tools.ts `godClasses`) with the
+// `Run` that says how its stroke goes (god-run.ts); a stroke settles when it ends (`settle`: the ground built again, what
+// was heated burns). With a mouse the brush is where the pointer is; on a phone it stands at a sight in the middle of the
+// map (`GodPage.aim`) and a stroke lasts while the tool's big button is held. This is what the kinds share: the menu
+// (god-menu.ts), the strokes and the core's answers to them (god-answers.ts), the question about the place under the
+// cursor (`Pointer`), and the brush drawn at its true size (god-draw.ts, god-view.ts).
 
 import { UNCHANGED, amountOf, heldOf, type Brushed, type Editor, type GodClass, type GodPage, type GodTool, type Probe, type Settled } from './god-types';
 import { litSites } from './god-fire';
-import { holdButton, mostWhy, planted } from './god-controls';
+import { holdButton } from './god-controls';
+import { heatOf, paintWhy, settledNote } from './god-answers';
 import { GodMenu } from './god-menu';
 import { Shower, type Meteor } from './meteor';
 import { Storm } from './storm';
@@ -35,10 +29,6 @@ const RADII_M = [150, 300, 600, 1000, 2000, 3000], FIRST_RADIUS = 2;
 const SHAPE_REST_MS = 400;
 /** How long the brush's size shows on the map after one is picked, ms. */
 const SIZE_SHOWN_MS = 1500;
-/** A stroke that filled at least this much open water with ground, m², says so (`Settled.filled`): less is the
- * liquid settling a little elsewhere over the new ground. */
-const FILLED_LEAST_M2 = 1e4;
-const FILLED = 'This buried water under land. Undo brings it back.';
 
 /** The driver of the kind of tool `t`'s stroke. */
 const driverOf = (t: GodTool): Driver => DRIVERS[t.run.kind];
@@ -315,12 +305,7 @@ export class God implements RunHost {
     const own = driverOf(st.tool).brushed;
     if (own) { own(this, st, r); return; }
     const heat = r.cells.filter(c => c.progress !== undefined);
-    if (heat.length) this.heated(st, heat);
-    // (The ground's tools and a lake answer no cells: only whether they changed the world.)
-    else if (r.cells.length) {
-      const done = (c: Brushed['cells'][number]) => c.done!.every(d => d);
-      this.lastWhy = r.cells.some(done) ? '' : st.tool.reason(mostWhy(r.cells.filter(c => !done(c))));
-    } else this.lastWhy = r.changed ? '' : st.tool.reason(UNCHANGED);
+    if (heat.length) this.heated(st, heat); else this.lastWhy = paintWhy(st.tool, r);
     if (amountOf(st.tool) && !r.changed) this.view.lake = null;
     this.page.redraw();
   }
@@ -328,11 +313,11 @@ export class God implements RunHost {
   /** Heat's answer: the progress under the brush, and why none would light there; a tool whose fire runs on its own
    * (`settlesLit`) ends its stroke once a cell under it lights, so the fire spreads at once. */
   private heated(st: Stroke, cells: Brushed['cells']): void {
-    const can = cells.filter(c => !c.why);
-    st.progress = can.reduce((most, c) => Math.max(most, c.progress!), 0);
+    const heat = heatOf(st.tool, cells);
+    st.progress = heat.progress;
     if (st.progress >= 1 && !st.lit) st.lit = performance.now();
-    this.lastWhy = can.length ? '' : st.tool.reason(mostWhy(cells));
-    if (st === this.stroke && heldOf(st.tool)?.settlesLit && can.some(c => c.progress! >= 1)) this.end();
+    this.lastWhy = heat.why;
+    if (st === this.stroke && heldOf(st.tool)?.settlesLit && heat.lights) this.end();
   }
 
   /** The core's answer to the stroke's end: the cells it burnt, to the page, from where the stroke ended. */
@@ -347,8 +332,7 @@ export class God implements RunHost {
     if (r.undo) { this.undoable = true; this.undoId = st.id; }
     // (What a stroke did is said only while it is the last: not once another tool is on or another stroke began.)
     const last = st.tool === this.tool && !this.stroke && !this.resting && !this.ended.length;
-    if (last && r.filled >= FILLED_LEAST_M2) this.note = FILLED;
-    if (last && st.tool.trails && r.planted > 0) this.note = planted(st.tool, r.planted, r.roots);
+    if (last) this.note = settledNote(st, r) || this.note;
     this.show();
     if (!this.busy()) this.waiters.splice(0).forEach(f => f());
     driverOf(st.tool).settled(this, st, r);
