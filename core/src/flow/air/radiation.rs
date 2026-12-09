@@ -97,14 +97,14 @@ impl Column {
         [ground, a1 + a2 * alb * ground, 0.5 * s1 + (t2 + 0.5 * s2) * alb * ground]
     }
 
-    /// `shares` under a cloud that lies over the column, per unit of the sunlight that enters the cloud; what the
-    /// cloud absorbs counts with the air's. What the cloud passes straight goes on as the beam, what it passes
+    /// `shares` under a cloud that lies over the column, per unit of the sunlight that enters the cloud, given the clear
+    /// column's own `beam` = `shares(alb)`; what the cloud absorbs counts with the air's. What the cloud passes straight goes on as the beam, what it passes
     /// scattered as diffuse light; of what the column and the surface send back up, U, the cloud's base reflects the
     /// share r down again as diffuse light and passes the share t to space. So the diffuse light that enters the column
     /// is in all D = (scattered + r straight u_b) / (1 − r u_d), u_b and u_d the shares the column and the surface
     /// send back of a beam and of diffuse light, and U = straight u_b + D u_d; the three still add up to 1.
-    pub(crate) fn under(&self, cloud: &Cloud, alb: f64) -> [f64; 3] {
-        let ([ground_b, air_b, up_b], [ground_d, air_d, up_d]) = (self.through(self.down, alb), self.through(self.up, alb));
+    pub(crate) fn under(&self, cloud: &Cloud, alb: f64, beam: [f64; 3]) -> [f64; 3] {
+        let ([ground_b, air_b, up_b], [ground_d, air_d, up_d]) = (beam, self.through(self.up, alb));
         let ([back, scattered, straight], [back_d, passed_d]) = (cloud.beam, cloud.diffuse);
         let diffuse = (scattered + back_d * straight * up_b) / (1.0 - back_d * up_d);
         let up = straight * up_b + diffuse * up_d;
@@ -191,7 +191,7 @@ impl Light {
         match &self.cloud {
             None => clear,
             Some((share, cloud)) => {
-                let under = self.clear.under(cloud, alb);
+                let under = self.clear.under(cloud, alb, clear);
                 [0, 1, 2].map(|q| (1.0 - share) * clear[q] + share * under[q])
             }
         }

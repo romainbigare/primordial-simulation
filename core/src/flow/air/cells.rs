@@ -305,8 +305,12 @@ pub(super) fn exchange(cx: &Ctx, g: &Surf, air: &[f64], work: &mut Work) -> [f64
     // (`lerp`), so nothing it reads steps at a node's border; what it gives and takes is booked with its node.
     let seen = |f: &dyn Fn(usize) -> f64| s.near[g.cell].iter().zip(&s.wt[g.cell]).filter(|e| *e.1 > 0.0).map(|(&q, &x)| x * f(q as usize)).sum::<f64>();
     let lit = |alb: f64| {
-        let shares = |q: usize| cx.light[q].shares((1.0 - cover) * alb + cover * (1.0 - g.absorb));
-        let [ground, in_air] = [0, 1].map(|c| seen(&|q| shares(q)[c]));
+        // Each node it sees shares its light once for the reflectance, then the cell takes its weights of the shares.
+        let mut shares = [[0.0; 3]; super::SEES];
+        for ((&q, _), o) in s.near[g.cell].iter().zip(&s.wt[g.cell]).zip(&mut shares).filter(|e| *e.0 .1 > 0.0) {
+            *o = cx.light[q as usize].shares((1.0 - cover) * alb + cover * (1.0 - g.absorb));
+        }
+        let [ground, in_air] = [0, 1].map(|c| s.near[g.cell].iter().zip(&s.wt[g.cell]).zip(&shares).filter(|e| *e.0 .1 > 0.0).map(|((_, &x), o)| x * o[c]).sum::<f64>());
         let sun = top * ground;
         let kept = sun * caught * g.keep;
         [sun, sun * ((1.0 - cover) * (1.0 - alb) + caught) - kept, kept, in_air]
