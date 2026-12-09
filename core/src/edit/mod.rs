@@ -19,7 +19,7 @@ mod flood;
 mod force;
 mod rain;
 mod surge;
-mod tool;
+mod compound;
 mod wrack;
 
 pub use brush::{falloff, Brush, Under};
@@ -28,7 +28,7 @@ pub use course::{Course, Frame};
 pub use flood::FLOODED_LEAST_M;
 pub use force::{bound, reach, Flow};
 pub use surge::{Ashore, Source};
-pub use tool::Meteors;
+pub use compound::Meteors;
 
 /// The most samples past its brush's radius an edit moves the ground or the loose ground the samples are built with:
 /// the box the slide of what it shaped stays in (`space::slide::SLIDE_PASSES`), the sample beside that whose slope it

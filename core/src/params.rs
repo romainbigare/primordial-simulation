@@ -49,7 +49,7 @@ pub struct Config {
     pub edit_impact_heat_j_m2: f64,
     /// Height of the wave a crater raises in standing liquid, m per m of the crater's radius (`World::splash_height`)
     pub edit_splash_height: f64,
-    /// Depth of standing liquid over which a strike is a splash with no fire, m (`World::afloat`)
+    /// Depth of standing liquid over which a strike is a splash with no flame, m (`World::afloat`)
     pub edit_afloat_m: f64,
     /// Distance, in a brush's radii, within which the paints of a stroke's rain are of one place (`World::rain_places`)
     pub edit_rain_place_radii: f64,

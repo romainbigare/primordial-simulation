@@ -27,6 +27,7 @@ mod place;
 mod stand;
 pub use place::{env_of, land, lands, levels, place, surroundings, wet_grounds, Place};
 pub use stand::{stand, stands, Stand};
+pub use crate::store::Moves;
 pub use liquid::{fetched, liquid, to_liquid, vapour, ways_to_liquid, Liquid, Ways, LEVELS};
 
 /// A layer of a cell's cover that a taker may take from.
