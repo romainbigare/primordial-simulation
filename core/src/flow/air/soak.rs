@@ -1,5 +1,5 @@
 //! The rain of a step in the ground's buckets (laws.md 1.5): a cell's exchange over the step is solved without the rain
-//! that falls in it (`cells::exchange`); its rain lands day by day as the air's days make it (`land`), and each day's
+//! that falls in it (`solve::exchange`); its rain lands day by day as the air's days make it (`land`), and each day's
 //! rain wets the bucket it falls on (`Soak`): what the bucket then evaporates over what it would have without it is what
 //! the rain adds, its cell's other outputs moving with it by the slopes of its balance.
 
@@ -13,7 +13,7 @@ use super::step::Active;
 /// rain adds to what evaporates of it (`cols`): the share of the cell's rain that falls on the surface that solved it,
 /// the share of that surface the bucket is, what the bucket holds over what its pores keep from the air and holds wet over
 /// that, mol, as the surface's whole area would,
-/// and its open rate, mol/s (`surf::Vapour::soak`). No bucket where the second is 0.
+/// and its open rate, mol/s (`vapour::Vapour::soak`). No bucket where the second is 0.
 pub(super) const SOAK: usize = 5;
 
 /// The numbers per active gas at the end of a cell's row: `SOAK`, then each changing output per mol (`cells::GAINS`).

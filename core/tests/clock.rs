@@ -26,7 +26,7 @@ fn a_month_runs_its_passes_in_their_order() {
     let mut w = small_world();
     let (t0, cal) = (w.time, w.cfg.calendar());
     let mut marks = vec![];
-    pcore::step_marked(&mut w, &mut |_, s| marks.push(s));
+    pcore::step_marked(&mut w, &mut |_, s| marks.push(s.stage()));
     assert_eq!(w.time, t0 + cal.month);
     let air = (w.cfg.days_per_month / pcore::AIR_STEP_DAYS) as usize;
     let flow = marks[1..].iter().take_while(|&&m| m == Stage::Flow).count();

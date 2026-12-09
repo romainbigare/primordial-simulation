@@ -5,7 +5,9 @@
 // or a new frame shows them at once. A tape's map holds only totals per square and draws the cover in its ground's
 // colours (colour.wgsl).
 import { World } from './data';
-import { kindsOf, type Kinds } from './canopy';
+import type { Kinds } from './canopy';
+import { CoverMaker } from './cover-made';
+import type { CellTable } from './cell-table';
 import { cooling } from './style';
 import { CoverMarks, Marks } from './textures';
 import { Draw, Gpu, Pass } from './gpu';
@@ -21,6 +23,7 @@ export const COVER_ALPHA = 0.85;
 /** The cover over the live map: what it reads (`set`), drawn by the GPU at every frame. */
 export class Vegetation implements GpuLayer {
   private marks = new CoverMarks(COVER_ALPHA);
+  private maker = new CoverMaker();
   private cellM = 1;
   private mapW = 0;
   private mapH = 0;
@@ -32,16 +35,15 @@ export class Vegetation implements GpuLayer {
   /** `fire`: what fire left on the live map, which scorches the plants on a fresh scar (fire.wgsl `scorched`). */
   constructor(private fire: Fire) {}
 
-  /** The kinds of world `w` from its table `rows` (tape/src/table.rs), or none (another view than the earth's, or a
+  /** The kinds of world `w` from its table `table` (tape/src/table.rs), or none (another view than the earth's, or a
    * tape). */
-  set(w: World | null, rows: Float32Array | null): void {
+  set(w: World | null, table: CellTable | null): void {
     const t = w?.meta.tiles;
-    if (!w || !rows || !t) { this.marks.set(null); return; }
-    const m = w.meta, n = m.w * m.h;
+    if (!w || !table || !t) { this.marks.set(null); return; }
+    const m = w.meta;
     this.cellM = m.cell_m; this.mapW = m.w; this.mapH = m.h;
     const falling = cooling(w.meta.frames[0].year, (m.lat_north + m.lat_south) / 2);
-    // The kinds a square holds this frame: the table's last number (tape/src/table.rs).
-    this.marks.set(kindsOf(m.w, m.h, rows, t.row, 1 + n * t.row, rows[rows.length - 1], t.kind_row, t.walls, falling));
+    this.marks.set(this.maker.make(m.w, m.h, table, t.kind_row, t.walls, falling));
   }
 
   /** The cover of the frame shown (none: no cover is drawn). */

@@ -2,7 +2,8 @@ import { World, YEAR_MONTHS, gunzip, parse, fmt, fmtYear, unitText, fetchBytes }
 import { Speed } from './speed';
 import { TrailBook } from './trail-book';
 import { CLASSES, GROUND_LAYERS, mapFields, rampFor, rampCss, wetOf } from './earth';
-import { MapView, RING_AS_VIEW_SCALE, View } from './map';
+import { MapView, View } from './map';
+import { schedule } from './schedule';
 import type { HeldGpu } from './gpu';
 import { MapLook } from './field-window';
 import { Charts } from './charts';
@@ -112,9 +113,8 @@ const debug = new DebugLog($<HTMLButtonElement>('dbg-btn'), $<HTMLButtonElement>
 let land: Land | null = null;
 /** The core's WebAssembly, for the worker that makes the ground's tiles of each new world. */
 let coreWasm: ArrayBuffer | null = null;
-/** The saved world the live world stands on (the gzip of a snapshot of `ew run`), kept for the ground's tiles; null for
- * a new world. */
-let saved: ArrayBuffer | null = null;
+/** Whether the live world stands on a saved world (a snapshot of `ew run`), not a new one. */
+let saved = false;
 let viewTimer = 0;
 /** The slots of cover of the window in view, asked for when the map is close (live world only), and the window asked for. */
 const slots = new CoverSlots();
@@ -351,11 +351,11 @@ function repaint(): void {
   // (The map's squares are made only once drawn: the live map draws them for its classes alone.)
   const w = world, f = frame, look = mapLook(), wet = wetOf(w, f);
   map.setMap(() => mapFields(w, f, wet));
-  if (land && live) land.set(w, live.table, live.takeDischarge(), wet, look);
+  if (land && live) land.set(w, live.cells!, live.takeDischarge(), wet, look);
   if (land && live) land.plumesIn(live.plumes);
   if (land && live) land.floodIn(live.flood);
   if (land && live) land.tiles.rebuild(live.takeRelief(), !playing);
-  if (layer || !live || !fire.playing()) vegetation.set(!layer && live ? w : null, live?.table ?? null);
+  if (layer || !live || !fire.playing()) vegetation.set(!layer && live ? w : null, live?.cells ?? null);
   creatures.set(!layer && live ? w : null, live?.takers ?? null);
   const herdCells = herdMarks.set(!layer && live ? w : null, live?.takers ?? null, land?.tiles ?? null);
   if (herdCells) animalsPanel.set(w, herdCells);
@@ -432,7 +432,7 @@ function loop(now: number): void {
   watchLapse(now);
   const burning = fire.step(now), felled = floodLive.fell(now), marked = floodLive.mark(now);
   if (burning || felled || marked) map.invalidate();
-  requestAnimationFrame(loop);
+  schedule.next(loop);
 }
 function togglePlay(): void {
   if (!world) return;
@@ -458,23 +458,6 @@ function togglePlay(): void {
 $('play').innerHTML = iconSvg('play', 'go') + iconSvg('pause', 'pause');
 fillIcons(document);
 $('play').onclick = togglePlay;
-/** A test setting: the share of the screen's pixels along each axis the near ring is drawn at (map.ts `setRingScale`),
- * kept in this browser. */
-const RING_SCALES = [1, 0.5, 0.35, 0.25, 0.125], RING_SCALE_KEY = 'ew.ringScale';
-{
-  const pick = $<HTMLSelectElement>('ringscale');
-  pick.innerHTML = RING_SCALES.map(r => `<option value="${r}">${r} a side: 1/${Math.round(1 / (r * r))} of the pixels</option>`).join('');
-  let kept = NaN;
-  try { kept = Number(localStorage.getItem(RING_SCALE_KEY)); } catch { /* storage blocked: the default */ }
-  const r = RING_SCALES.includes(kept) ? kept : RING_AS_VIEW_SCALE;
-  pick.value = String(r);
-  map.setRingScale(r);
-  pick.onchange = () => {
-    const v = +pick.value;
-    try { localStorage.setItem(RING_SCALE_KEY, String(v)); } catch { /* storage blocked: this visit only */ }
-    map.setRingScale(v);
-  };
-}
 const panels = new Panels($('cv'), p => { if (p === $('panel-map') && world) layerTiles.draw(world, frame, wetOf(world, frame).sea); });
 /** The share of the free map's narrower side a herd Find flies to takes. */
 const FIND_SHARE = 0.4;
@@ -576,15 +559,15 @@ async function startLive(from: ArrayBuffer | null): Promise<void> {
 function viewSoon(v: View): void {
   if (!live || !world) return;
   land?.tiles.view(v);
-  clearTimeout(viewTimer);
-  viewTimer = window.setTimeout(() => thingsOf(v), ASK_MS);
+  schedule.cancel(viewTimer);
+  viewTimer = schedule.after(ASK_MS, () => thingsOf(v));
 }
 /** The live map of world `w`: its ground's tiles, made by a worker of their own from the world's seed and size, or from
  * the saved world it stands on. */
 function landOf(w: World): Land | null {
   const m = w.meta;
   if (!coreWasm || !m.tiles || !m.laws || !m.samples || m.square_depth === undefined) return null;
-  const ground: GroundOf = saved ? { saved } : { seed: m.seed, size: m.w, band: [m.lat_south, m.lat_north], drawn: m.shape === 'Drawn' };
+  const parts = live?.takeGround() ?? null, ground: GroundOf = parts ? { parts } : { seed: m.seed, size: m.w, band: [m.lat_south, m.lat_north], drawn: m.shape === 'Drawn' };
   const tiles = new GroundTiles($('tiles-src').textContent ?? '', coreWasm.slice(0), ground, { w: m.w, h: m.h, cell_m: m.cell_m, square_depth: m.square_depth }, m.tiles, live?.version ?? 0, shown => {
     if (shown) map.invalidate();
     herdMarks.retile(() => map.redraw());
@@ -619,7 +602,7 @@ function download(gz: Uint8Array<ArrayBuffer>, year: number): void {
 let banded = false;
 function newWorld(): void {
   const { seed, size, band, drawn, variety, soft } = worldAsked = readForm();
-  playing = false; saved = null;
+  playing = false; saved = false;
   const air = band[0] < band[1] && !banded;
   say(air ? 'Making the world, and once the air of the planet around it (a few seconds)…' : 'Making the world…');
   boot.wait('land', air ? BOOT_MS.air : BOOT_MS.land, air ? 'and the air of the planet' : '');
@@ -628,14 +611,14 @@ function newWorld(): void {
 }
 /** Stand the live world on the saved world `gz` (the gzip of a snapshot of `ew run`). */
 function openSaved(gz: ArrayBuffer): void {
-  playing = false; saved = gz;
+  playing = false; saved = true;
   say('Opening the saved world…');
   boot.wait('open', BOOT_MS.open);
-  live?.open(gz.slice(0));
+  live?.open(gz);
 }
 listenForm(() => { panels.close(); newWorld(); }, openSaved, load);
 
-requestAnimationFrame(loop);
+schedule.next(loop);
 const embedded = document.getElementById('world-data')?.textContent?.trim();
 // A tape (`?f=URL`), or the live world: on a saved world (`?world=URL`, a snapshot of `ew run`) or a new one.
 const asked = new URLSearchParams(location.search), url = asked.get('f'), savedUrl = asked.get('world');

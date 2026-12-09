@@ -35,6 +35,6 @@ pub(super) fn most(w: &World, (p, gut): (&Parts, &Gut), f: &Fauna, bodies: &[Bod
 /// How full the store of slot `x` of `f` is, 0 to 1: what its adults' and young's stores hold over the most they store
 /// (`Physics::store_most` of their living mass; parts' molar masses `mm`). A slot with no body is empty.
 pub(super) fn fullness(ph: &Physics, f: &Fauna, mm: &[f64; NF], x: usize) -> f64 {
-    let (held, most) = [x, FS + x].iter().fold((0.0, 0.0), |(held, most), &g| (held + f.mol[g][STORE], most + ph.store_most * f.living_of(mm, g) / mm[STORE]));
-    if most > 0.0 { (held / most).min(1.0) } else { 0.0 }
+    let (stored, most) = [x, FS + x].iter().fold((0.0, 0.0), |(stored, most), &g| (stored + f.mol[g][STORE], most + ph.store_most * f.living_of(mm, g) / mm[STORE]));
+    if most > 0.0 { (stored / most).min(1.0) } else { 0.0 }
 }

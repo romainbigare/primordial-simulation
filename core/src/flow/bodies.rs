@@ -65,15 +65,14 @@ impl Bodies {
     /// The bodies of the cells of `w` on its terrain's samples, the cells' parts as `curves` hold them (`Bodies`).
     pub(super) fn of(w: &World, curves: &[Curve]) -> Bodies {
         let s = w.terrain_samples();
-        let (leaves, lat) = (w.map.leaves(), (w.cfg.lat_south, w.cfg.lat_north));
+        let leaves = w.map.leaves();
         let n = leaves.len();
         let (mut cell_of, mut share) = (vec![NONE; s.h.len()], vec![0.0; s.h.len()]);
         for (i, l) in leaves.iter().enumerate() {
             let whole = w.mesh.cells().area()[i];
-            for f in l.split(SAMPLE_DEPTH.max(l.depth)) {
+            for f in l.split(SAMPLE_DEPTH) {
                 let k = s.index(&f);
-                let area = if f.depth == SAMPLE_DEPTH { s.area(k) } else { w.map.place_of(&f, lat.0, lat.1).0 };
-                (cell_of[k], share[k]) = (i as u32, area / whole);
+                (cell_of[k], share[k]) = (i as u32, s.area(k) / whole);
             }
         }
         let mut list: Vec<Body> = s.ponds.iter().enumerate().map(|(p, pond)| {

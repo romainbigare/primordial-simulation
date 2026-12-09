@@ -99,7 +99,15 @@ pub fn of_world(w: &World) -> Vec<Soil> {
 pub fn month(w: &mut World) {
     let Some(parts) = crate::life::Parts::of(&w.chem) else { return };
     let organics: Vec<usize> = parts.sub.iter().copied().chain((0..w.chem.ns()).filter(|&k| w.chem.subs[k].bound)).collect();
-    crate::flow::new_pores(w, |w| organic_pores(w, &organics));
+    let moved = organic_pores(w, &organics);
+    let cells: Vec<u32> = moved.iter().map(|m| m.0).collect();
+    crate::flow::new_pores(w, &cells, |w| {
+        for &(i, share) in &moved {
+            let soil = &mut w.soil[i as usize];
+            soil.texture.organic = share;
+            soil.pores = Pores::of(&soil.texture);
+        }
+    });
 }
 
 /// A cell's organic share and its pores are found again once its organic matter has moved by more than this share of
@@ -110,10 +118,10 @@ const ORGANIC_STEP: f64 = 0.05;
 /// was when they were last found (a speed tolerance: the liquid its ground holds moves by less).
 const TEXTURE_STEP: f64 = 0.02;
 
-/// Each cell's exchange sites anew (`solids`, of the substances `organics`), and its organic share and pores where the
-/// share has moved by more than `ORGANIC_STEP` or its texture its field capacity by more than `TEXTURE_STEP`. Returns
-/// the cells whose pores changed.
-fn organic_pores(w: &mut World, organics: &[usize]) -> Vec<u32> {
+/// Each cell's exchange sites anew (`solids`, of the substances `organics`), and the cells whose organic share has
+/// moved by more than `ORGANIC_STEP` or whose texture has moved its field capacity by more than `TEXTURE_STEP`, each
+/// with its organic share now; their pores are found from it by the caller.
+fn organic_pores(w: &mut World, organics: &[usize]) -> Vec<(u32, f64)> {
     let mut moved = Vec::new();
     for i in 0..w.mesh.cells().n() {
         let [organic, all] = solids(w, organics, i);
@@ -123,9 +131,7 @@ fn organic_pores(w: &mut World, organics: &[usize]) -> Vec<u32> {
         let organic = (share - soil.texture.organic).abs() > ORGANIC_STEP * soil.texture.organic || (share == 0.0) != (soil.texture.organic == 0.0);
         let texture = (Pores::of(&soil.texture).field - soil.pores.field).abs() > TEXTURE_STEP * soil.pores.field;
         if organic || texture {
-            soil.texture.organic = share;
-            soil.pores = Pores::of(&soil.texture);
-            moved.push(i as u32);
+            moved.push((i as u32, share));
         }
     }
     moved

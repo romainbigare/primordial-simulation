@@ -2,7 +2,7 @@
 //! uses no body code, as a later taker would.
 
 use pcore::contract::{self, Layer};
-use pcore::units::MAX_SUBSTANCES;
+use pcore::mols::Mols;
 use pcore::World;
 
 /// Each month (`month`) it bites the share `share` of what `layer` of cell `cell` shows (`contract::take`: all its
@@ -12,18 +12,18 @@ pub struct Taker {
     pub cell: usize,
     pub layer: Layer,
     pub share: f64,
-    pub took: [f64; MAX_SUBSTANCES],
+    pub took: Mols,
     pub heat: f64,
 }
 
 impl Taker {
-    /// A taker of the share `share` of `layer` of cell `cell`, that took nothing yet.
-    pub fn new(cell: usize, layer: Layer, share: f64) -> Taker {
-        Taker { cell, layer, share, took: [0.0; MAX_SUBSTANCES], heat: 0.0 }
+    /// A taker of the share `share` of `layer` of cell `cell` in a chemistry of `ns` substances, that took nothing yet.
+    pub fn new(ns: usize, cell: usize, layer: Layer, share: f64) -> Taker {
+        Taker { cell, layer, share, took: Mols::zero(ns), heat: 0.0 }
     }
     /// Its month: what it takes and passes on, as a serial step on its cell (`World::in_cell`). Returns what it took
     /// this month, mol of each substance.
-    pub fn month(&mut self, w: &mut World) -> [f64; MAX_SUBSTANCES] {
+    pub fn month(&mut self, w: &mut World) -> Mols {
         let (i, layer, share) = (self.cell, self.layer, self.share);
         let bite = w.in_cell(i, |w, d| {
             let shown = contract::shown(w, i, d.at(i), layer)?;
@@ -31,7 +31,7 @@ impl Taker {
             contract::give(w, d, i, bite.mol.iter().copied().enumerate().filter(|e| e.1 > 0.0), bite.heat);
             Some(bite)
         });
-        let Some(bite) = bite else { return [0.0; MAX_SUBSTANCES] };
+        let Some(bite) = bite else { return Mols::zero(self.took.len()) };
         self.took.iter_mut().zip(&bite.mol).for_each(|(a, b)| *a += b);
         self.heat += bite.heat;
         bite.mol

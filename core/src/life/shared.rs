@@ -30,7 +30,7 @@ pub fn living_kg(mol: f64, mm: f64) -> f64 {
 /// The energy to break amounts `a` of living things (mol of each substance), J: each part's volume times its breaking
 /// stress, the body matter as living tissue (soft, with its liquid, `WET_TISSUE`) at `rho_body`, and the solids life
 /// builds (`Chemistry::materials`) at their own density; fuel is held inside the tissue and adds nothing.
-pub fn breaking(chem: &crate::chem::Chemistry, ph: &crate::Physics, a: &[f64; crate::units::MAX_SUBSTANCES]) -> f64 {
+pub fn breaking(chem: &crate::chem::Chemistry, ph: &crate::Physics, a: &[f64]) -> f64 {
     let Some(m) = chem.matter() else { return 0.0 };
     let stress = |v: f64, k: usize| v * chem.subs[k].rupture;
     let soft = stress(living_kg(a[m], chem.subs[m].molar_mass).max(0.0) / ph.rho_body, m);

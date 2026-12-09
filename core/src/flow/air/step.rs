@@ -6,13 +6,17 @@ use super::super::scratch::may_evaporate;
 use super::super::{range, Scratch};
 use super::book::{book, up_from_bodies};
 use super::air_temp;
+use super::cell::Cell;
 use super::cells::{respond, Ctx};
+use super::geometry::ensure;
 use super::rain::{landed, wet};
 use super::rise::low_wind;
 use super::daily::run;
 use super::surf::patches;
-use super::radiation::{declination, sun_height, Cloud, Column, Light};
+use super::wind::ends;
+use super::sun::{declination, sun_height, Cloud, Column, Light};
 use crate::{store::Class, units::DAY, World, AIR};
+use std::collections::HashMap;
 
 /// The saturation tables reach this far above the warmest node at a step's start, K: no node warms more in a step.
 const SAT_REACH: f64 = 60.0;
@@ -29,6 +33,7 @@ pub(super) struct Active {
 
 /// The air's step of `dt` seconds.
 pub(crate) fn step(w: &mut World, s: &mut Scratch, dt: f64) {
+    ensure(w, s);
     up_from_bodies(w, s);
     // The gases that dissolve (at the liquid step) do not leave the ground.
     let henry = s.henry.clone();
@@ -48,10 +53,11 @@ pub(crate) fn step(w: &mut World, s: &mut Scratch, dt: f64) {
     let cx = Ctx { w, s, act: &act, t0: &t0, x0: &x0, dt, decl: &decl, light: &light };
     let response = respond(&cx, &patches, room);
     // The low wind over each node, which lifts the air over the ground and carries the drifting rain (`rise::low_wind`).
-    let wind = low_wind(w, s);
+    let (ends, cell) = (ends(w, s), Cell::of(w));
+    let wind = low_wind(w, s, (&ends, &cell));
     let ground = response.ground(&cx, wet(w, s, (&act, &wind), &t0, &patches));
     let mut draws = std::mem::take(&mut s.draws);
-    let mean = run(w, s, (&act, &ground, &wind), dt, &mut draws);
+    let mean = run(w, s, (&act, &ground, &wind), (&ends, &cell), dt, &mut draws);
     s.draws = draws;
     let rain = landed(&act, ground.wet(), &mean);
     book(w, s, (&act, &response, &rain, &ground.soaks), &mean, dt);
@@ -61,16 +67,19 @@ pub(crate) fn step(w: &mut World, s: &mut Scratch, dt: f64) {
 
 /// What the air of each node does to sunlight over the step (`Light`): its gases that absorb it (`Chemistry::sun_depth`)
 /// or scatter it (`Substance::scatter`), per m² of the node, under the sun's mean height at its latitude
-/// (`sun_height`); and over the share of its sky the cloud of the step before covers, that cloud (`Cloud`).
+/// (`sun_height`, found once for each latitude); and over the share of its sky the cloud of the step before covers, that cloud (`Cloud`).
 fn lights(w: &World, s: &Scratch, decl: &[f64]) -> Vec<Light> {
     let (air, chem) = (w.mesh.level(AIR), &w.chem);
     let na = air.n();
     let lit: Vec<usize> = s.state.gas.iter().copied().filter(|&k| chem.subs[k].sw_abs > 0.0 || chem.subs[k].scatter > 0.0).collect();
+    // A row of nodes shares a latitude, so its sun's height is found once.
+    let mut heights: HashMap<u64, f64> = HashMap::new();
     (0..na)
         .map(|j| {
             let cols: Vec<(usize, f64)> = lit.iter().map(|&k| (k, w.store.amounts(Class::Air)[k * na + j] / air.area()[j])).collect();
             let depths = |slant: f64| cols.iter().fold([0.0; 2], |[a, b], &(k, c)| [a + chem.sun_depth(k, c * slant), b + chem.subs[k].scatter * c * slant]);
-            let (mu, [share, depth]) = (sun_height(w.cfg.sun, air.lat()[j].to_radians(), decl), s.state.cloud[j]);
+            let mu = *heights.entry(air.lat()[j].to_bits()).or_insert_with(|| sun_height(w.cfg.sun, air.lat()[j].to_radians(), decl));
+            let [share, depth] = s.state.cloud[j];
             Light::of(Column::of(depths, mu), (share > 0.0).then(|| (share, Cloud::of(depth, mu, w.cfg.drop_forward, w.cfg.drop_dark))))
         })
         .collect()

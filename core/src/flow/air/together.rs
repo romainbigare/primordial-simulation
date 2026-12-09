@@ -2,7 +2,7 @@
 //! `daily`).
 
 use super::super::Scratch;
-use super::daily::Ground;
+use super::ground::Ground;
 
 /// How each block's air moves as one through a day, as the eddies even it (`exchange`): per node its share of a change
 /// of its block's vapour (`Pool::v`, by volume); per active gas and block (`[y * blocks + b]`) the slope of what the

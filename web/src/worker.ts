@@ -6,7 +6,8 @@
 // relief once the world built its samples anew (`relief`, with its version `reliefVersion`); it makes no pictures. The page answers each frame once it has
 // drawn it ('shown'). While the world plays, the next frame waits for that answer and the world steps on at the pace
 // asked: a page that draws slowly shows fewer frames (each the world's latest state), and never holds the world. A
-// pause stops the world at once, and its frame shows the date it stopped at.
+// pause stops the world at once, and its frame shows the date it stopped at. While the page is out of sight the world is
+// unseen: it steps and posts nothing, and plays on once the page is seen if it was playing.
 
 interface Core {
   memory: WebAssembly.Memory;
@@ -18,7 +19,9 @@ interface Core {
   day(): number;
   meta(): number;
   frame(): number;
-  table(): number;
+  squares(): number;
+  table(whole: number): number;
+  ground_parts(): number;
   discharge(): number;
   plumes(): number;
   flood(): number;
@@ -41,7 +44,6 @@ interface Core {
   settle(): number;
   save_world(): number;
   undo(): number;
-  hold(): void;
   ground_shown(version: number): void;
   preview(part: number): number;
   out_len(): number;
@@ -51,7 +53,9 @@ type Command =
   | { cmd: 'new'; seed: number; size: number; band: [number, number]; drawn: boolean; variety: number; soft: boolean }
   | { cmd: 'open'; saved: ArrayBuffer }
   | { cmd: 'play'; on: boolean }
+  | { cmd: 'sight'; on: boolean }
   | { cmd: 'rate'; rate: number }
+  | { cmd: 'step'; months: number }
   | { cmd: 'things'; at: [number, number, number, number] | null }
   | { cmd: 'probe'; at: [number, number] }
   | { cmd: 'runup'; at: [number, number]; radius: number; height: number; tool: number }
@@ -88,7 +92,11 @@ let compiled: WebAssembly.Module | null = null;
 /** Why the core stopped, in plain words, once a call trapped inside it (a panic aborts and leaves its state locked):
  * every command after is answered with it, till a new or saved world starts a new instance. */
 let stopped = '';
+/** Whether the world stands on a saved one (`open`): the tiles' workers are handed the parts its ground is made of. */
+let fromSaved = false;
 let playing = false;
+/** Whether the page is out of sight (`sight`): the world steps and posts frames only while it is not, whatever `playing` says. */
+let unseen = false;
 /** Months of the world per second of real time (Infinity: as many as a tick holds). */
 let rate = 12;
 /** Months owed to a finite rate, fractions included (at an infinite rate a tick steps as many as it holds and owes none). */
@@ -100,6 +108,12 @@ let thingsAt: [number, number, number, number] | null = null;
 /** The months stepped since `since` (ms) and the time stepping them took, ms, and of the last whole second: the pace,
  * months per second, the time a month took, ms, and the share of the time spent stepping. */
 let stepped = 0, since = 0, pace = 0, steppingMs = 0, monthMs = 0, busy = 0;
+/** The frames made since `since` and the time making them took, ms, and of the last whole second: the time a frame took,
+ * ms, and the share of the time spent making frames. */
+let framed = 0, framingMs = 0, frameMs = 0, framing = 0;
+/** The date (year, day) the samples' runoff was last handed to the page for: it runs once a month (`Flow`), so it is
+ * made and sent only when the date moved or an edit changed the world. */
+let runoffOf = '';
 /** The version of the samples (`ground_version`) whose relief the page has: a new one's is sent with the next frame. */
 let sentBuilds = 0;
 /** The takers (wasm/src/lib.rs `takers`) last posted: a frame carries them only when they differ. */
@@ -145,12 +159,17 @@ function text(at: number): string {
 /** Post the world's frame: a new world's with its header and starting kinds; `edited`, a frame of the same date that
  * an edit changed. */
 function postFrame(kind: 'world' | 'frame', edited = false): void {
-  const c = core!;
+  const c = core!, made = performance.now(), date = `${c.year()}:${c.day()}`;
   const head = kind === 'world' ? text(c.meta()) : '';
   const kinds = kind === 'world' ? text(c.kinds()) : '';
   const frame = bytes(c.frame(), c.out_len());
-  const table = new Float32Array(bytes(c.table(), c.out_len()).buffer);
-  const flows = c.discharge(), discharge = c.out_len() > 0 ? new Uint16Array(bytes(flows, c.out_len()).buffer) : null;
+  // (A new world's table is sent whole, with the cell of each square, and the parts of its ground where it is a saved one's.)
+  const squares = kind === 'world' ? bytes(c.squares(), c.out_len()) : null;
+  const table = bytes(c.table(kind === 'world' ? 1 : 0), c.out_len());
+  const ground = kind === 'world' && fromSaved ? bytes(c.ground_parts(), c.out_len()) : null;
+  const runoff = kind === 'world' || edited || date !== runoffOf;
+  const flows = runoff ? c.discharge() : 0, discharge = runoff && c.out_len() > 0 ? new Uint16Array(bytes(flows, c.out_len()).buffer) : null;
+  runoffOf = date;
   const plumes = bytes(c.plumes(), c.out_len());
   const flood = bytes(c.flood(), c.out_len());
   // A new world's ground is the seed's, a saved one's as last built: the relief goes to the ground once the world builds
@@ -164,17 +183,20 @@ function postFrame(kind: 'world' | 'frame', edited = false): void {
   if (takersChanged) sentTakers = takers.slice();
   const things = thingsAt ? bytes(c.things(...thingsAt), c.out_len()) : null;
   const now = performance.now();
+  framed++; framingMs += now - made;
   if (now - since >= PACE_MS) {
     pace = (stepped * 1000) / (now - since); monthMs = stepped ? steppingMs / stepped : 0; busy = steppingMs / (now - since);
-    stepped = 0; steppingMs = 0; since = now;
+    frameMs = framed ? framingMs / framed : 0; framing = framingMs / (now - since);
+    stepped = 0; steppingMs = 0; framed = 0; framingMs = 0; since = now;
   }
-  const stats = { cells: c.cells(), pace, monthMs, busy, memory: c.memory.buffer.byteLength };
-  const moved = [frame.buffer, table.buffer, plumes.buffer, flood.buffer, ...(things ? [things.buffer] : []), ...(takersChanged ? [takers.buffer] : []), ...(discharge ? [discharge.buffer] : []), ...(relief ? [relief.buffer] : [])];
-  host.postMessage({ kind, meta: head, kinds, edited, frame, table, discharge, plumes, flood, takers: takersChanged ? takers : null, relief, reliefVersion: sentBuilds, year: c.year(), day: c.day(), stats, things }, moved);
+  const stats = { cells: c.cells(), pace, monthMs, busy, frameMs, framing, memory: c.memory.buffer.byteLength };
+  const moved = [frame.buffer, table.buffer, plumes.buffer, ...(squares ? [squares.buffer] : []), ...(ground ? [ground.buffer] : []), flood.buffer, ...(things ? [things.buffer] : []), ...(takersChanged ? [takers.buffer] : []), ...(discharge ? [discharge.buffer] : []), ...(relief ? [relief.buffer] : [])];
+  host.postMessage({ kind, meta: head, kinds, edited, frame, table: table.buffer, squares, ground, discharge, plumes, flood, takers: takersChanged ? takers : null, relief, reliefVersion: sentBuilds, year: c.year(), day: c.day(), stats, things }, moved);
   posted = now; owed = false; unshown++;
 }
 
 function tick(): void {
+  if (unseen) return;
   const c = core!, t0 = performance.now(), bounded = Number.isFinite(rate);
   // (At most two seconds' months are owed, and never less than one, so a rate under a month in two seconds still steps.)
   due = bounded ? Math.min(due + ((t0 - lastTick) / 1000) * rate, Math.max(rate * 2, 1)) : 0;
@@ -206,10 +228,15 @@ function failed(e: unknown): void {
   host.postMessage({ kind: 'error', text: stopped || (e instanceof Error ? e.message : String(e)) }, []);
 }
 
-function start(on: boolean): void {
+/** Step on from now, if the world plays and the page is in sight: its pace is measured anew. */
+function resume(): void {
   clearTimeout(timer);
+  if (playing && !unseen) { lastTick = since = performance.now(); stepped = pace = steppingMs = framed = framingMs = unshown = 0; timer = setTimeout(tick, 0); }
+}
+
+function start(on: boolean): void {
   playing = on && core !== null;
-  if (playing) { lastTick = since = performance.now(); stepped = pace = steppingMs = unshown = 0; timer = setTimeout(tick, 0); }
+  resume();
 }
 
 host.onmessage = async e => {
@@ -223,21 +250,28 @@ host.onmessage = async e => {
       // A new world, or the saved one handed in (on a new instance of the core where it stopped).
       start(false);
       if (!core) { core = (await WebAssembly.instantiate(compiled, {})).exports as unknown as Core; stopped = ''; }
+      fromSaved = m.cmd === 'open';
       const c = core, refused = m.cmd === 'open' ? handIn(m.saved, () => c.open_world())
         : c.new_world(m.seed, m.size, m.band[0], m.band[1], m.drawn ? 1 : 0, m.variety, m.soft ? 1 : 0) !== 0 ? 'The world was refused.' : '';
       if (refused) throw new Error(refused);
       due = 0; thingsAt = null; stepped = pace = 0;
       postFrame('world');
-      c.hold();
     } else if (m.cmd === 'play') {
       // A pause shows the state it stopped at.
       const was = playing;
       start(m.on);
       if (was && !playing) postFrame('frame');
-      // A paused world waits for edits: the core keeps a copy for the first stroke's undo now, not on its first call.
-      if (!playing && core) core.hold();
     }
     else if (m.cmd === 'rate') rate = m.rate;
+    else if (m.cmd === 'step' && core) {
+      // The picture tool's exact play: whole months with a frame after each, whatever the clock says.
+      for (let i = 0; i < m.months; i++) { core.step_month(); postFrame('frame'); }
+    }
+    else if (m.cmd === 'sight') {
+      // A page out of sight draws nothing: the world pauses, and plays on as it was asked to once the page is seen.
+      unseen = m.on;
+      resume();
+    }
     else if (stopped && m.cmd !== 'shown') host.postMessage({ kind: 'error', text: stopped }, []);
     else if (m.cmd === 'shown') unshown = Math.max(0, unshown - m.frames);
     else if (m.cmd === 'probe' && core) host.postMessage({ kind: 'probe', text: text(core.probe(...m.at)) }, []);
@@ -286,7 +320,7 @@ host.onmessage = async e => {
     else if (m.cmd === 'settle' && core) {
       // The stroke ends: what its edits start that takes no time runs at once (`settle`), and its frame shows it. The
       // relief of the ground's new version is sent first, before the world settles, so the page's ground is made again
-      // meanwhile. Then, once what came meanwhile is done, a copy is kept for the next stroke (`hold`), as at a pause.
+      // meanwhile.
       const c = core, at = c.settled_relief(), n = c.out_len();
       if (n > 0) {
         const relief = bytes(at, n);
@@ -297,15 +331,13 @@ host.onmessage = async e => {
       host.postMessage({ kind: 'settled', text: answer }, []);
       // A stroke's end sends a frame where the world changed since the last (a lake's paint sent its own).
       if ((JSON.parse(answer) as { frame: boolean }).frame) postFrame('frame', true);
-      setTimeout(() => { try { if (core === c) c.hold(); } catch (e) { failed(e); } }, 0);
     }
     else if (m.cmd === 'undo' && core) {
       // The world as before the last stroke (`undo`): its frame, the relief of its ground's new version, and the preview
-      // of what moved since the ground the page shows; then a copy kept for the next stroke (`hold`), as at a pause.
+      // of what moved since the ground the page shows.
       const done = text(core.undo()), p = preview();
       host.postMessage({ kind: 'undone', text: done, preview: p }, moved(p));
       postFrame('frame', true);
-      core.hold();
     }
     else if (m.cmd === 'groundShown' && core) {
       // The page's ground shows the samples of this version now: what edits moved since (`preview`).

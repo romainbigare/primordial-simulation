@@ -34,7 +34,11 @@ cd web && npm run build && npm run wasm
 |---|---|---|
 | `fast` | all daily work: builds, tests, runs, the picture tool's worlds | release without link-time optimisation, 16 parts, incremental |
 | `release` | the gate before main, and timing the core's speed | link-time optimisation, one part: the fastest code, slow to build |
-| `wasm` | the page's WebAssembly (`npm run wasm`) | release without debug info |
+| `wasm` | the page's WebAssembly (`npm run wasm`) | release without debug info, thin link-time optimisation, one part |
+
+The `wasm` build uses no `+simd128`, no fat link-time optimisation and no `wasm-opt`: each gives the same world bit for
+bit, and none makes a month faster (`wasm-opt -O3` makes it slower, about 1.5 times, and takes minutes). The page's
+build on GitHub Pages is the same `npm run wasm`.
 
 `fast` gives the same worlds bit for bit as `release` (same `hash`, same `series.csv`); its code runs about 10 %
 slower. Measured on this machine:
@@ -52,7 +56,7 @@ slower. Measured on this machine:
 3. Run only the tests of what you changed: `cargo test --profile fast -p pcore --test flow` (one test file, seconds).
 4. Run a world: `target/fast/ew run --seed 1 --size 32 --band 20,65 --roster --years 20 --out DIR` (about 10 s).
    Without `--fauna-year` no takers (animals) are placed: runs and tests are without animals for now.
-5. For a change of the page or its shaders: `cd web && npm run build`, then pictures (section 6). The mapping from genes to animal and the herds' places have tests, which read the compiled modules: `cd web && npx tsc -p . && node --test test/*.mjs; rm -rf dist/.js` (`npm run build` deletes `dist/.js`, so run `tsc` again before the test).
+5. For a change of the page or its shaders: `cd web && npm install` (once: esbuild) and `npm run build`, then pictures (section 6). The mapping from genes to animal and the herds' places have tests, which read the compiled modules: `cd web && npx tsc -p . && node --test test/*.mjs; rm -rf dist/.js` (`npm run build` deletes `dist/.js`, so run `tsc` again before the test).
 
 The whole fast suite (`cargo test --profile fast --workspace`) takes about 2 min to run. The slow tests are
 `#[ignore]`: `cargo test --profile fast --workspace --no-fail-fast -- --ignored`, only when a law changed.
@@ -98,17 +102,9 @@ stage, memory, bytes of a frame), it changes that row in the same commit; `docs/
 
 ## 7. The owner's live page
 
-The owner tests the page as a private artifact: https://claude.ai/artifact/GKxSQCDfgBAwwL2B8RvEuC. It shows `main`.
-Their page for tests and comments is https://claude.ai/artifact/RN1QQ9J1awdrSS3iJ8cmSY.
-To update it after a push to main:
-
-1. `cd web && npm run build && npm run wasm`.
-2. Copy `dist/ew.wasm` and the pictures beside the page (the detail's files that `web/textures/strips.json` names,
-   `fire.jpg`, `snags.png`, each with its `@256`, `@128`, `@64` copies) to a scratch folder, and the page without its doctype, its
-   `html`, `head` and `body` tags, its `meta charset` and `meta viewport` tags and its `link rel=icon`.
-3. Publish with the Artifact tool to that URL: the page as `file_path`, and in `files` `ew.wasm` (content type
-   `application/wasm`) and each picture under its own name. A republish keeps the files left out. If it is refused
-   because the page was not read in this session, read it first.
+The live page is built and published by GitHub Pages at each push to `main` (`.github/workflows/pages.yml`): the page
+(`npm run build`), the core as WebAssembly (`npm run wasm`) and the detail's pictures beside it. Nothing else is
+published by hand.
 
 `index.html?world=<URL of a snapshot>` opens a saved world paused at its date. The page's own new world is
 `ew run --seed 1 --size 32 --band 20,65 --roster --fauna-year 10 --years 43 --snapshots-at 42.75 --out DIR`.

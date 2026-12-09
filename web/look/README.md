@@ -49,7 +49,8 @@ size 32, band 20,65, the six starting kinds, the takers in year 52) at 42.75, wi
 what grows where: `set` prints each scene's kinds, so you see what stands there.
 
 Each scene set and world in `scenes.json` says what it shows in its `about`. Two keys change how a world is opened:
-`step` plays it that many months in the page, then pauses it (`page.mjs` `step`: what the core counts only as it steps,
+`step` plays it that many months in the page, exactly (the worker steps whole months at once and posts a frame after
+each, `Live.step`, not by the clock, so two builds play the same months), then pauses it (`page.mjs` `step`: what the core counts only as it steps,
 a month's load and its plumes, and what the takers do in a month, how often they drink and how long they forage, is
 then drawn); a world with no `step` is played one month (a world just opened shows its takers all at rest), the card
 none; `between` and `flood` open their world at its date and play it themselves; `plumes` ([x, y, kg/s], x and y in squares) puts test plumes in place of
@@ -117,6 +118,7 @@ snow follow; a warm square's soil is wetted, as the card has had no rain). The s
 | `specks` | % of pixels darker by more than 40 than the mean of their 8 neighbours: single dark pixels, salt and pepper |
 | `green`, `white`, `blue` | % of pixels a colour tells: green (G over R and B by more than 4), white (all channels over 200: snow), blue (B over R by more than 8 and over G: water) |
 | `crowns` | % of the ground under the trees' crowns: the same view drawn by the mask build (the marks and the far field of the lattice of stands, the trees', magenta: `mask.mjs`), per pixel m = (R+B)/2 - G, the share (m_mask - m) / (243 - m), 0..1 |
+| `gpu_mb` | MB the page's textures take on the card after the picture (`Gpu.memory`; the log line before it gives them by label) |
 | `waited` | ms the picture took to settle (tiles made, frames drawn): not a measure of the page's speed |
 | `<far>_on_<near>` | far against near on the same ground: the farther picture cut to the nearer one's ground, its numbers, and `lightness_change` (% the nearer is lighter) and `crowns_change` (points the nearer has more) |
 

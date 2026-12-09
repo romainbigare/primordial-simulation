@@ -23,10 +23,10 @@ pub(super) struct Body {
     pub(super) n: f64,
     /// Living mass, kg
     pub(super) m: f64,
-    /// Body temperature, K; its burning's pace there over at `t_cat`; whether it is held above its ground
+    /// Body temperature, K; its burning's pace there over at `t_cat`; whether it stands above its ground's temperature (`warm`)
     pub(super) tb: f64,
     pub(super) pace: f64,
-    pub(super) held: bool,
+    pub(super) warm: bool,
     /// The share of a mammal's tissue burning its tissue burns at the same temperature (`tissue`)
     pub(super) tissue: f64,
     /// Its upkeep at rest (Kleiber's and its gut's), W; the heat its coat loses to its ground in the open, W, and at rest
@@ -106,7 +106,7 @@ pub(super) fn body(w: &World, p: &Parts, f: &Fauna, (x, mm): (usize, &[f64; NF])
     let gut = dec(g[ENZYME]) * m * pace;
     let strength = (g[STRENGTH] as f64).max(0.0);
     let rest = (upkeep(ph, m, strength, tissue) + ph.c_capacity * dec(g[ENZYME]) * m * fuel) * k;
-    let held = keep > t;
+    let warm = keep > t;
     let work = work(rx, tb);
     let speed = walk_speed(w, m) * work;
     let (area, busy) = (ph.meeh * m.powf(2.0 / 3.0), ph.busy * DAY);
@@ -114,7 +114,7 @@ pub(super) fn body(w: &World, p: &Parts, f: &Fauna, (x, mm): (usize, &[f64; NF])
     let field = (tissue * field_activity(ph, m, (pace, work)) - walking * ph.busy * move_work(ph, m)).max(0.0);
     let coat = area / (ph.r_air + g[COAT] as f64 * ph.r_coat);
     let lying = gathered.min(speed * len * busy * remains);
-    let (open, shelled) = if held { (coat * (keep - t), shell(ph, area, coat, lying) * (keep - t)) } else { (0.0, 0.0) };
+    let (open, shelled) = if warm { (coat * (keep - t), shell(ph, area, coat, lying) * (keep - t)) } else { (0.0, 0.0) };
     let hunt = ph.c_hunt * m.powf(ph.hunt_exp) * work;
     let (reach, wide) = (dec(g[REACH]), 10f64.powf(BAND));
     let band = (reach / wide, (reach * wide).min(ph.reach_len * len));
@@ -128,7 +128,7 @@ pub(super) fn body(w: &World, p: &Parts, f: &Fauna, (x, mm): (usize, &[f64; NF])
         m,
         tb,
         pace,
-        held,
+        warm,
         tissue,
         rest,
         open,
@@ -170,14 +170,14 @@ impl Body {
     /// W: what it makes (`made`), and no less than its body loses where it keeps its heat (`lost`).
     pub(super) fn heat(&self, walk: f64, work: f64) -> f64 {
         let made = self.made(walk, work);
-        if self.held { made.max(self.lost(made)) } else { made }
+        if self.warm { made.max(self.lost(made)) } else { made }
     }
     /// The key liquid it sheds as vapour a s at that, mol (`heat`): what it makes beyond what its body loses where it
     /// keeps its heat, at the liquid's heat of vaporisation `lv`; none at its ground's temperature, where its heat goes to
     /// its ground.
     pub(super) fn vapour(&self, walk: f64, work: f64, lv: f64) -> f64 {
         let made = self.made(walk, work);
-        if self.held { (made - self.lost(made)).max(0.0) / lv } else { 0.0 }
+        if self.warm { (made - self.lost(made)).max(0.0) / lv } else { 0.0 }
     }
     /// Its wear over `dt` s: the energy its body spends at rest (`rest`: Kleiber's law at its pace, its gut and its
     /// repair) per kg over `e_life` × `tissue` × 10^REPAIR, the rate a lifetime's energy per kg is a law of (Rubner 1908;
@@ -202,41 +202,14 @@ fn work(rx: &crate::chem::Reaction, tb: f64) -> f64 {
 /// How fast a member of group `g` of `f` (living mass m, its parts' molar masses `mm`) flees, m/s, on ground at `t` K: its
 /// gallop (`gallop`) at the share of its work its body keeps (`kept_work`).
 pub fn flight(w: &World, p: &Parts, f: &Fauna, (g, mm): (usize, &[f64; NF]), t: f64) -> f64 {
-    stride(w, p, f, (g, f.member_mass(mm, g)), t).run
-}
-
-/// How a member of living mass `m` kg of group `g` of `f` moves on ground at `t` K (`stride`).
-#[derive(Clone, Copy, Debug)]
-pub struct Stride {
-    /// Its walk, its gallop and its top sprint at the share of its work its body keeps (`kept_work`), m/s
-    pub walk: f64,
-    pub run: f64,
-    pub sprint: f64,
-    /// The height it stands, m (`height`)
-    pub stand: f64,
-    /// The work of a metre of its walk, J (`move_work`)
-    pub per_m: f64,
-    /// Its upkeep at rest without its gut, W (`upkeep`, at its pace): the power its body keeps going on, which the most it
-    /// can work at is a multiple of
-    pub rest: f64,
-}
-
-/// The movement of a member of living mass `m` kg of group `g` of `f` on ground at `t` K: its walk, its gallop and its
-/// top sprint (`sprint`) at the work its body keeps (`kept_work`), the height it stands and the work of its walk; the one
-/// reader of them for what the page draws and for the flight from flames.
-pub fn stride(w: &World, p: &Parts, f: &Fauna, (g, m): (usize, f64), t: f64) -> Stride {
-    let (ph, len, kept) = (&w.cfg.phys, length(&w.cfg.phys, m), kept_work(w, p, f, g, t));
-    let (genes, tb) = (&f.genes[g % FS], (f.genes[g % FS][KEEP] as f64).max(t));
-    let k = w.chem.reactions[p.burn].relative_rate(tb, ph.t_cat) * ph.repair(genes[REPAIR] as f64);
-    let rest = upkeep(ph, m, (genes[STRENGTH] as f64).max(0.0), tissue(ph, genes[KEEP] as f64)) * k;
-    Stride { walk: walk_speed(w, m) * kept, run: gallop(ph, w.cfg.gravity, len) * kept, sprint: sprint(ph, m) * kept, stand: height(ph, len), per_m: move_work(ph, m), rest }
+    gallop(&w.cfg.phys, w.cfg.gravity, length(&w.cfg.phys, f.member_mass(mm, g))) * kept_work(w, p, f, g, t)
 }
 
 /// A body of living mass `m` kg, whose strength gene reads `strength` (0 or more) and whose tissue burns `tissue` of a
 /// mammal's, at rest without its gut, W at the pace `t_cat` (Kleiber's law): (`c_basal` + `c_muscle` + `c_strength` ×
 /// `strength`) × m^`upkeep_exp` × `tissue`. It is scaled by its pace and its repair; the one reader of it for `body` and
 /// `stride`.
-fn upkeep(ph: &crate::Physics, m: f64, strength: f64, tissue: f64) -> f64 {
+pub(super) fn upkeep(ph: &crate::Physics, m: f64, strength: f64, tissue: f64) -> f64 {
     m.powf(ph.upkeep_exp) * (ph.c_basal + ph.c_muscle + ph.c_strength * strength) / DAY * tissue
 }
 
@@ -250,14 +223,6 @@ pub fn move_work(ph: &crate::Physics, m: f64) -> f64 {
 /// the length of its leg's pendulum (Alexander and Jayes 1983).
 pub fn gallop(ph: &crate::Physics, g: f64, len: f64) -> f64 {
     (ph.run_froude * g * height(ph, len)).sqrt()
-}
-
-/// The top sprint of a member of living mass `m` kg at its full pace of work, m/s: the measured fit of the fastest run of
-/// mammals over their mass, log10 V = log10 `c_sprint` + (`sprint_exp` − `sprint_bend` log10 m) log10 m (Garland 1983),
-/// fastest near 119 kg. No law reads it: a member flees floods and flames at its gallop (`gallop`); the page runs its
-/// chases at it.
-fn sprint(ph: &crate::Physics, m: f64) -> f64 {
-    ph.c_sprint * m.powf(ph.sprint_exp - ph.sprint_bend * m.log10())
 }
 
 /// The share of its work a member of group `g` of `f` keeps on ground at `t` K (`work`, at the larger of the heat its

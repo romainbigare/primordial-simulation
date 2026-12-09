@@ -115,7 +115,7 @@ each for the whole month:
    surroundings (`contract::surroundings`: Flow's state built in full and each cell's place from it); each cell's soil
    from its ground (`soil::month`).
 2. At a year's start every `build_years`: the build of the samples (`flow::build`, 1.3).
-3. Flow (`flow::chain` books its parts as one): the state; the air in steps of `AIR_STEP_DAYS` (two a month), each at
+3. Flow (`flow::chain` books its parts as one): the air in steps of `AIR_STEP_DAYS` (two a month), each at
    its own time in the month and each followed by the sink into the bed's store; the liquid; heat sideways and creep
    every 12 months (`CREEP_MONTHS`); the recheck of slow ground every 3 months (`flow::refresh`, `REFRESH_MONTHS`).
 4. The month of life (`life::month`): where the soil's liquid saturates each cell's land (`contract::wet_grounds`);
@@ -362,9 +362,9 @@ tools are made in the core and told as edits: `World::meteors` (a crater, and he
      channel; deeper, the channel lies under the flood and carries only its own discharge) and what the liquid standing on the land
      drains through it (`flow::sheet_runs`: each sample's standing liquid at its volume over `edit_sheet_days`, summed
      down the samples' ways). A course's frame carries that flow (`Frame::channel`). The laying keeps each stream that
-     still ran at `FLOOD_LEAST_M3S` (1 m³/s) or more as the course ended (`Counters::streams`; where an earlier one
+     still ran at `FLOOD_LEAST_M3S` (1 m³/s) or more as the course ended (`Aftermath::streams`; where an earlier one
      still runs, the larger), receding as Q₀ exp(−t / `edit_storm_days`) (`flow::streams_now`), and the standing
-     liquid as `Counters::flood` keeps it (below); `flow::flood_channels` gives the larger of the two. So the channels
+     liquid as `Aftermath::flood` keeps it (below); `flow::flood_channels` gives the larger of the two. So the channels
      right after the laying are those of the course's last frame, and they fall back to the sheet's drain within
      days. The month's pass forgets a stream once it carries under `FLOOD_LEAST_M3S`.
   For the page: the cells keep the ground laid and the sheet's mud (`Counters::load_month`), and the land samples
@@ -372,9 +372,9 @@ tools are made in the core and told as edits: `World::meteors` (a crater, and he
   their ground as its course ended, every sample of its set it left liquid on, the thin ones too, and over a closed
   hollow what the hollow could not hold, so the record holds the whole sheet the laying lays, sample by sample,
   falling by the share of the sheet each pass runs off (none once it ran off); of those it flooded the deepest it
-  stood there (its mark), and the dead laid on them (`Counters::flood`), which rot as the dead walls standing fall (`Physics::snag_life`) and are kept till
+  stood there (its mark), and the dead laid on them (`Aftermath::flood`), which rot as the dead walls standing fall (`Physics::snag_life`) and are kept till
   they are gone; and the samples of the open liquid its backwash ran into, with the liquid it brought there
-  (`Counters::silt`: the silt it carried out, settled by the next pass). The wasm `flood` hands them, with the swollen
+  (`Aftermath::silt`: the silt it carried out, settled by the next pass). The wasm `flood` hands them, with the swollen
   channels. The live page's Tsunami lays one surge a wave
   (wasm `course_end`). A body of the Meteor shower that strikes liquid lays one surge of `Source::Ring` for the whole shore
   of its body, and asks the core for its run-up once (wasm `run_up`), whatever the rings it draws. The page's wave
@@ -500,7 +500,7 @@ Nothing takes ground heat below `T_FLOOR` (`store::Moves::take_from_ground`; wha
 
 ## 1. Flow: stuff moves from high push to low push
 Files: `core/src/flow/` (ground, liquid, erosion), `core/src/flow/parts/` (a cell's parts), `core/src/flow/runoff/` (the
-runoff and its load), `core/src/flow/air/` (air, radiation, rain, wind).
+runoff and its load), `core/src/flow/air/` (air: sun, heat, surface balance, rain, wind).
 
 ### 1.1 The ground of a cell
 Layers from the bottom: the bed (bonded rock), loose ground, soft cover, standing liquid (`land::layers`,
@@ -511,7 +511,7 @@ which roots read.
 - **Soft cover** is a solid warmer than the share `soft` of its melting point, lying on top: snow and ice. It holds no liquid: its pores close as it
   settles (Cuffey and Paterson 2010). It insulates the node under it (its depth over its conductivity), and its surface
   warms no further than its melting point: past it the top melts, so the node takes all the heat that reaches the
-  surface (`air::radiation`).
+  surface (`air::surface`).
 - **The solid surface** is one height (`World::surface_z`): Flow's, kept as matter moves; before Flow first built its
   state, the same sum from its amounts. Only the potential energy stacks its own from the store (`stack::Column`).
 - **Heat capacity** is the bed's skin (`skin_m` of rock, `ground::skin_cap`) plus the loose amounts
@@ -565,7 +565,7 @@ with its own heat, phases, soft cover and reflectance: a mosaic of tiles (Avissa
 **Melting plateaus** (`ground::melting`): a node holds the fusion enthalpy of what is molten in it, so it stays at a
 melting point (lowered by solutes, 2.4) until that substance has all frozen or melted. A node whose heat melts or
 freezes all of it within a step stays there only for the share of the step that takes, then goes on from that point;
-a soft cover that melts away holds its surface at the melting point only until it is gone (`air::radiation`).
+a soft cover that melts away holds its surface at the melting point only until it is gone (`air::surface`).
 **Known limit:** each surface solve is backward Euler: a step h against a node's time constant τ (heat capacity over
 what its balance changes per K) ends 1/(1 + h/τ) of its distance from balance, where the exact answer is e^(−h/τ); it
 errs most where h/τ is large (dry land, and in the dark, where the air is also taken at the step's start), and it
@@ -740,12 +740,12 @@ the ground (`cover::release`). Then:
    air ends where its days left it. The 15-day step is checked against 1-day steps (`schedule::step_with_air`;
    `the_long_step_keeps_the_climate`, `tape/tests/ranges.rs`).
 
-- **Sun** (`air::radiation`): the daily mean by latitude, season and day length (Berger 1978; `sun_by_latitude`,
+- **Sun** (`air::sun`): the daily mean by latitude, season and day length (Berger 1978; `sun_by_latitude`,
   `declination`), the mean over the step's days. **On a slope** (`on_slope`): by Lambert's cosine law the beam is linear
   in the slope, so a cell takes the sun of its mean slope. Over a day the east-west part cancels and the north-south part
   is the slope of the daily mean with latitude: Q + r ∂Q/∂φ, r the cell's mean rise toward the south (0), the equivalent
   latitude (Lee 1962; Swift 1976). A cell whose day sums below zero takes none. A cell under a body's level lies level.
-- **Through the air** (`radiation::Light`, `radiation::Column`): the air node's gases absorb sunlight
+- **Through the air** (`sun::Light`, `sun::Column`): the air node's gases absorb sunlight
   (`Chemistry::sun_depth`: `sw_abs` per mol/m², past `sw_sat` as the square root of the amount) and scatter it
   (Rayleigh, `scatter`: half up, half down), down along the sun's slant (1 / its mean height, `sun_height`) and back up
   as diffuse light (slant `DIFFUSE`, Elsasser's factor). What the air absorbs warms its node; what reaches the surface
@@ -753,21 +753,22 @@ the ground (`cover::release`). Then:
   cover is at the step's start (`land::reflectance`), over its own ground: the share under standing liquid as a column
   with that liquid, the rest by what its pores hold; a soft cover as it is at the step's end. **Known limit:** a
   substance reflects the same share at every sun height and state (`refl`); no Fresnel, no ageing of snow.
-- **Heat radiation** (`radiation::band_depths`, `radiation::Heat`): surfaces emit σT⁴ in three bands
-  (`Chemistry::heat_spans`), each its Planck share (`Chemistry::heat_shares`). In each band a gas's lines have the
+- **Heat radiation** (`heat::band_depths`, `heat::Heat`): surfaces emit σT⁴ in three bands
+  (`Chemistry::heat_spans`), each its Planck share (`Chemistry::heat_shares`); a band's power, its share times T⁴, and
+  its slope with T come from one table by whole K, a cubic between (`Chemistry::heat_power`). In each band a gas's lines have the
   optical depth `Chemistry::depth` (`Substance::heat`: in proportion to its column, past saturation as the square root),
   at height hk H / (hk + H) where its amount times the pressure lies, hk the height its amount fills (`Scratch::hk`); its
   continuum (`Substance::continuum`) goes by its amount times its own pressure, at half its height. Each band is a core
   of strong lines `line_spread` times its depth and wings 1 / that; each part absorbs 1 − exp(−x) and emits from 2 grey
-  layers that cool with height (`radiation::column`), so more gas lifts the layer that reaches space into colder air and
+  layers that cool with height (`heat::column`), so more gas lifts the layer that reaches space into colder air and
   the ground warms. The air touching a cell is the air it sees (1.6), colder by the drop with height.
-- **Clouds** (`exchange::cloud`, `radiation::Cloud`): a node's cloud covers the saturated share b of its sky
+- **Clouds** (`exchange::cloud`, `sun::Cloud`): a node's cloud covers the saturated share b of its sky
   (`Seen::clouded`, 1.5) over the step before; what it rained then stays droplets for `cloud_life` (Smith and Barstad
   2004): a liquid path of condensation rate × `cloud_life` / b in droplets of `drop_m`, optical depth 3 path / (2
   `drop_m`) (Stephens 1978). For sunlight, two streams (Eddington; Meador and Weaver 1980; Joseph, Wiscombe and Weinman
   1976) with forward scattering `drop_forward`, absorbing `drop_dark` (Slingo 1989) into the air; its base sends back down
   what is reflected up (`Column::under`). For heat its depth is half that, grey, on the diffuse slant
-  (`radiation::drops_heat`). Clear and clouded skies are each their own column (`radiation::Light`, `radiation::Skies`),
+  (`heat::drops_heat`). Clear and clouded skies are each their own column (`sun::Light`, `heat::Skies`),
   taken by the cloud's share. **Known limit:** droplets are spread like the air's mass, so a deep cloud sends its heat to
   space from the top of the air.
 - **The cover's share** (`contract::Stand::catch`, at the month's start): over each ring of ground its slots stand on
@@ -788,7 +789,7 @@ the ground (`cover::release`). Then:
 - **Shade**: the cover's kinds share their light by height (3).
 
 ### 1.5 Evaporation, rain and dissolved gases
-`flow/air/cells.rs`, `daily.rs`, `rain.rs`, `seen.rs`, `rise.rs`, `drift.rs`, `soak.rs`, `exchange.rs`.
+`flow/air/cells.rs`, `solve.rs`, `vapour.rs`, `daily.rs`, `ground.rs`, `rain.rs`, `seen.rs`, `rise.rs`, `drift.rs`, `soak.rs`, `exchange.rs`.
 
 **Evaporation** goes by vapour pressure (the ground's saturation pressure against the air's), inside the surface
 balance, taking the heat it held at the node's temperature:
@@ -852,12 +853,13 @@ air node takes it up as one liquid, each cell by its share. **Known limit:** a l
 deep as well as top (1.1), so a deep sea takes up gas in months; a real one takes centuries.
 
 ### 1.6 Wind
-`flow/air/wind.rs`, `daily.rs`, `cell.rs`, `stretch.rs`, `edge.rs`, `planet.rs`, `weather.rs`, `draw.rs`.
+`flow/air/wind.rs`, `implicit.rs`, `geometry.rs`, `daily.rs`, `cell.rs`, `stretch.rs`, `edge.rs`, `planet.rs`, `weather.rs`, `draw.rs`.
 
-**Blocks.** Eddies (`mix`) even out the air within a day over sqrt(`mix` × day) (Taylor 1922; `daily::BLOCK_DAY`):
-the air nodes lie in blocks of that side (`daily::blocks`), and each day every gas of a block is shared among its nodes
+**Blocks.** Eddies (`mix`) even out the air within a day over sqrt(`mix` × day) (Taylor 1922; `geometry::BLOCK_DAY`):
+the air nodes lie in blocks of that side (`geometry::blocks`), and each day every gas of a block is shared among its nodes
 by volume, and its heat so each has the block's warmth (its temperature raised to one height by the block's drop with
-height). An island smaller than a block is one block: it has no wind.
+height). An island smaller than a block is one block: it has no wind. The blocks, the links between them and their
+lines depend on the map alone: they are found once and kept in `Scratch` (`air::Geometry`).
 
 **Across the links between blocks** gas moves by three pushes (`wind::pushes`, `wind::push`), each day from the air at
 the step's start:
@@ -1118,7 +1120,7 @@ light reaction takes it up as fast as rot and burning give it back.
 `core/src/cover/`. A cell's cover is a node of the store (`Class::Life`), kept with its takers in `life::Cell`; the
 chunk of the cell is its one writer and its law books its own side. **Life's month** (`life::month`) runs after Flow's
 air and liquid steps and before Change: per chunk the cover's month (`cover::step`) then the takers' (3b); then the
-flames (3c); then seeds land (`cover::landed`) and young takers land (`fauna::land`). All moves go through the cell's
+flames (3c); then seeds land (`cover::landed`) and young takers land (`fauna::deliver`). All moves go through the cell's
 view (`store::Moves`) and `life::book`, with their heat; at the month's end the cover's heat comes to its ground's
 temperature.
 
@@ -1393,6 +1395,8 @@ matter (10); per slot its heat, its balance (`Fauna::net`), 15 genes (`fauna::MA
 only through the contract (0; `cli/tests/sides.rs`) and book as the life (`life::Books`, `life::book`). They live on
 its land (`contract::land`); where it goes under they find nothing and starve.
 
+**What the page shows of a body comes from one place in the core, `fauna/show.rs` (the stride and top sprint of a member, what each slot did in its month); no law reads it.**
+
 **One month** (`fauna::step`), right after the cover's on the same cell, group by group (a young member is a body of
 its own mass):
 - **Body and pace** (`body::body`): a member stands at its `KEEP` gene where its ground (`contract::place`) is colder,
@@ -1610,7 +1614,7 @@ its own mass):
   under 1), so in the hop it leaves first, to a cell with room; with none it stays. Its walk is paid as any walk, and
   what leaves goes by `land::send`, so the books stay. Nothing kills a floater but the causes of the month. The room
   is seen as the month started, in the table of `fauna::sense`.
-- **Lots leave** (`land::disperse`, `land::send`, `fauna::land`): a lot is members of one group of one slot going to a
+- **Lots leave** (`land::disperse`, `land::send`, `fauna::deliver`): a lot is members of one group of one slot going to a
   cell, with their amounts and heat. Young that mature go in lots (one per member under `N_WHOLE`, else 8) drawn by the
   seeds' kernel (`life::lot`); walkers go by the movement above. Lots for another cell wait in the outbox and land after
   every chunk, cell by cell, by the slot rule (a slot in deficit they take dies), whole by a keyed draw, young as young
@@ -1851,4 +1855,4 @@ never read a kind.
   years after it, on every cell whose takers have mass, at `START_SHARE` of `PREDATOR_LINE` of that mass (about 90 kg of
   carnivore to 10,000 kg of prey, Carbone and Gittleman 2002); whole below `N_WHOLE` by a keyed draw, with `START_STORE`
   of their living mass as fuel, at body temperature, from the outside node
-  (`worldgen::life::place_takers`, `fauna::place`, `contract::placed`).
+  (`worldgen::life::place_takers`, `fauna::introduce`, `contract::placed`).

@@ -34,7 +34,7 @@ const STEP_POOL = 0.6; const POOL_CALM = 0.8;
 // `CASCADE_SLOPE.y` (cascades lie above a slope of about 0.1: Montgomery and Buffington 1997).
 const STEP_ROUGH = vec2f(0.15, 0.6); const FOAM_STEEP = 0.9; const CASCADE_SLOPE = vec2f(0.08, 0.15); const CASCADE_FOAM = 0.45;
 // The streams of the world's random numbers of the steps' lines, the steps and the runs without steps.
-const FLOW_WAVE = 76; const FLOW_STEP = 77; const FLOW_RUN = 82;
+const FLOW_WAVE = 76; const FLOW_STEP = 77; const FLOW_RUN = 82; const FLOW_STEP_LINE = 9174;
 
 // The steps of cells `cell` m long (a power of two) at `a` m along the channel (its line's waver added), the share `x`
 // of the way across its water of half width `half` m, seen at `e` m a pixel, on a reach whose steps lie `spacing` m
@@ -50,7 +50,7 @@ fn steps_of(a: f32, x: f32, half: f32, cell: f32, spacing: f32, e: f32) -> vec2f
     if (f32(lowbias(vec2i(j / STEP_RUN_CELLS, n), FLOW_RUN) & 1023u) / 1024.0 < STEP_RUNS) { continue; }
     let w = lowbias(vec2i(j, n), FLOW_STEP);
     if (f32(w & 1023u) / 1024.0 >= held) { continue; }
-    let v = w * 747796405u + 2891336453u;
+    let v = lowbias(vec2i(j, n), FLOW_STEP_LINE);
     // Its line: where in its cell, tilted and bowed across the water.
     let jitter = STEP_JITTER * (f32((w >> 10u) & 127u) / 63.5 - 1.0);
     let tilt = STEP_TILT * (f32((w >> 17u) & 31u) / 15.5 - 1.0);

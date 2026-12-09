@@ -553,13 +553,21 @@ fn land_weights(at: vec2f) {
   land_smooth = spline_field(at, LAND_LAYER).x;
 }
 
-// The field of layer l at `at` through its texels' centres as a B-spline read texel by texel (draw.wgsl `b_spline`).
+// The field of layer l at `at` through its texels' centres as a B-spline (draw.wgsl `b_spline`), read in four bilinear
+// reads in place of nine texels: along each axis the weights of the first two texels are read as one tap at their
+// weighted mean (the GPU blends the two by it, Sigg and Hadwiger 2005), the third alone. The sampler holds the edge
+// texel past the map's edge, as the texels' clamp did.
 fn spline_field(at: vec2f, l: i32) -> vec4f {
   let c = b_spline(at / land.map.x - 0.5);
-  let last = vec2i(textureDimensions(cover_field_tex).xy) - 1;
-  var sum = vec4f(0.0);
-  for (var n = 0; n < B_TAPS; n++) { sum += b_weight(c, n) * field_texel(clamp(b_texel(c, n), vec2i(0), last), l); }
-  return sum;
+  let dims = vec2f(textureDimensions(cover_field_tex).xy);
+  let pair = vec2f(c.wx.x + c.wx.y, c.wy.x + c.wy.y);
+  let centre = vec2f(c.i) + 0.5;
+  let near = (centre - vec2f(1.0) + vec2f(c.wx.y, c.wy.y) / pair) / dims;
+  let far = (centre + vec2f(1.0)) / dims;
+  return pair.x * pair.y * field_tap(near, l)
+    + pair.x * c.wy.z * field_tap(vec2f(near.x, far.y), l)
+    + c.wx.z * pair.y * field_tap(vec2f(far.x, near.y), l)
+    + c.wx.z * c.wy.z * field_tap(far, l);
 }
 
 // The field of lattice l at `at`, m from the map's north-west corner: the colour its marks cover the ground with (a

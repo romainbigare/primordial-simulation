@@ -72,7 +72,7 @@ fn a_slow_deluge_drowns_almost_no_large_takers() {
     let (w, _) = flooded(w, Edit { place: [(x0 + x1) / 2.0, (y0 + y1) / 2.0], act: Act::Rain { radius_m: 0.4 * side, depth_m: 5.0 } });
     let ph = &w.cfg.phys;
     let stands = pcore::fauna::height(ph, pcore::fauna::length(ph, pcore::fauna::adult(&worldgen::life::TAKER_KINDS[LARGE].genes)));
-    let deepest = w.counts.flood.iter().map(|f| f.1[1]).fold(0.0f32, f32::max) as f64;
+    let deepest = w.aftermath.flood.iter().map(|f| f.1[1]).fold(0.0f32, f32::max) as f64;
     let large = drowned(&w, 1);
     assert!(deepest > stands && large <= 0.01 * MEMBERS, "a deluge {deepest} m deep over takers that stand {stands} m drowned {large} of them");
 }

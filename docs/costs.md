@@ -32,17 +32,26 @@ One thread (`RAYON_NUM_THREADS=1`), the cost of one core:
 Notes on these two tables:
 
 - Flow, Change, Cover and Tape are the columns `ms_flow`, `ms_change`, `ms_cover`, `ms_tape` of `series.csv`, in ms a
-  year. Flow is the surroundings, the soil, the air, the liquid, the creep and the refresh (`schedule.rs` `Stage::Flow`).
-  Change is `change::step`. Cover is `contract::stands` and `life::month`: the cover, the takers, the flames, the seeds.
-  Tape is the recorder, the snapshots and the pictures.
+  year. Each is the sum of the columns of its passes (`schedule.rs` `Pass`, `docs/tape.md`). Flow is `ms_surroundings`,
+  `ms_soil`, `ms_build`, `ms_air`, `ms_liquid`, `ms_creep` and `ms_refresh`. Change is `change::step`. Cover is
+  `ms_stands` (`contract::stands`) and `ms_life` (`life::month`: the cover, the takers, the flames, the seeds). Tape is
+  the recorder, the snapshots and the pictures.
 - The 64 and 128 rows of "plants" are noisy: Flow of 64 is higher with 4 threads than with 1 because the machine was
   loaded. The 128 rows hold one year only (years after the year of the takers' start plus 1).
 - Takers at 32 and 64 are averaged over the years after the start year plus 1 (7 and 3 years), so the takers are still
   young and growing.
 
-**The takers.** No column holds them: they run inside `life::month` (`core/src/life/mod.rs`) with the cover's step,
-in one task a chunk, and `Stage::Cover` is marked once after it. The cost of the takers is the difference of Cover
-between a run with and one without them:
+**The takers.** They run inside `life::month` (`core/src/life/mod.rs`) with the cover's step, in one task a chunk, so
+`ms_life` holds them with the cover. The columns `ms_taker_sense` (what they see of the cells, with the ways to liquid),
+`ms_taker_step` (their month inside the chunks' tasks) and `ms_taker_deliver` (the landing of what they sent) tell their
+parts. `ms_taker_sense` and `ms_taker_deliver` are wall time. `ms_taker_step` is the CPU time of the tasks summed over the
+threads, so with 4 threads it can be larger than the wall time of `ms_life`; divide it by the threads in use to compare.
+Example (not a measurement for the tables: a shared machine, 4 threads), size 32, band 20,65, takers from year 4, the
+mean of years 6 to 12, ms a year of 757 cells: `ms_life` 792, of which `ms_taker_sense` 84, `ms_taker_step` 1065 (CPU,
+summed over threads) and `ms_taker_deliver` 6; `ms_air` 372, `ms_liquid` 401, `ms_build` 79, `ms_surroundings` 75,
+`ms_soil` 32, `ms_stands` 4.5, `ms_change` 53, `ms_tape` 4. Flow is 959 and Cover 797.
+
+The cost of the takers by difference of Cover between a run with and one without them:
 
 | Size | Takers, µs a cell and month | µs a land cell and month |
 |---|---|---|
@@ -51,20 +60,41 @@ between a run with and one without them:
 | 128 | 72 (4 threads) | 99 |
 
 The target of `review/roadmap.md` 5.4 is under 40 µs a land cell and month. **It is not met**: the takers cost 100 to
-240 µs, 2.5 to 6 times over, and the whole month costs 340 µs a land cell at size 32. The spread of the 64 rows is the
-noise of the machine. What is missing to say where the takers spend: a timer of its own for `fauna::sense` and
-`ways_to_liquid` (before the cover's task), for `fauna::step` (inside the task, so a sum of the tasks' times) and for
-`fauna::land`; and a name for each pass in the mark (`mark(world, stage)` gives only the stage, not `what`).
+240 µs, 2.5 to 6 times over, and the whole month costs 340 µs a land cell at size 32. The spread of the 64 rows is the noise of the machine.
 
 | Memory | 32 | 64 | 128 |
 |---|---|---|---|
 | One world, loaded (MB) | 11 | 36 | 133 |
 | One world with Flow's state built (MB) | 79 | 225 | 828 |
-| A copy of it (`World::clone`, MB) | 29 | 102 | 411 |
+| A copy of it (`World::clone`: the state, no cache of Flow, MB) | 9 | 36 | 130 |
 | Peak of `ew run` (MB) | 190 | 450 | 1500 |
+
+A copy holds no cache of Flow (`Scratch::clone`); `flow::ensure` builds them again where a law reads one (every edit does
+first, as does an undo). It finds the state of the ground nodes again too (as a loaded world's first use does), so a
+copy put back is the world to the rounding of that state (a ground temperature 3e-6 K away after a month), not to the
+last bit; a copy that is only stepped steps bit for bit as the world. What is left of a copy at 128 is the cover and the takers of the cells (89 MB), the
+discharge (17 MB), the store (8 MB) and the relief (4 MB). The copies a world keeps between strokes of the brush: one,
+the world before the last stroke that changed it (`Live::before`), made when the stroke begins.
+
+**Edits** (a paint of the ground, 3 m high, radius 0.4 of a cell, on the world after 2 months; size 32, 64, 128 are
+724, 2701 and 8995 cells; 4 threads on a loaded machine, the second of two strokes, ms):
+
+| Size | `World::edit` | `World::settle` | of it: samples built again | of it: the month's start | the rest |
+|---|---|---|---|---|---|
+| 32 | 0 | 200 | 140 | 11 to 25 | 15 |
+| 64 | 0 | 800 to 1000 | 670 | 70 to 110 | 70 |
+| 128 | 1 | 3500 to 4600 | 2900 | 220 to 290 | 330 |
+
+The first settle of a world takes 1.5 to 2 times as long (it finds the lift of the relief once). The samples are built
+again over the whole grid (`Terrain::built`: 0.26, 1.0 and 4.2 million samples at 32, 64 and 128): the flood that
+finds each sample's way down (`space::drain::flood`) is 60 to 70 % of that and every sample's way and pond can change
+with one sample's height, so it cannot work on the box of the edit and give the same world. What reads the box alone
+is already done so (the cells' curves, `curve::update`; the wetness index, `index_from`). At 128 a settle is longer
+than the 1.5 s a held meteor shower waits between settles; at 32 it is not.
 
 | The page, size 32, band 20,65 (a new world) | Value |
 |---|---|
+| `ew.wasm` (MB; gzip MB) | 3.6; 1.2 |
 | Wasm memory of the world (MB) | 91 to 118 |
 | A month in the worker's wasm (ms) | 240 to 410 (1 thread, loaded machine) |
 | `frame` with its table (ms; bytes) | 22 to 27; 52 KB and 3.2 MB |

@@ -139,7 +139,10 @@ Means over the map are weighted by cell area (`measure::area_mean`); counts of c
 | `flame_air_<k>` | kg/yr | of each gas at the surface, what flames gave the air less what they took |
 | `cover_median`, `cover_max` | kg/m² | the cover's mass on a land cell: median and largest |
 | `dead_<k>` | kg/m² | on the ground of the land: dead fuel, body matter, the solids life builds, and what particles hold |
-| `ms_flow`, `ms_change`, `ms_cover`, `ms_tape` | ms/yr | wall time since the last row in Flow, Change, the cover and the tape (the shell measures it; NaN in the first row). `ms_tape` holds the recording, the snapshot's bytes, the tape's copy, any wait for the writer and the pictures; the writer's own work and the yearly check are not in it |
+| `ms_flow`, `ms_change`, `ms_cover`, `ms_tape` | ms/yr | wall time since the last row in Flow, Change, the cover and the tape (the shell measures it; NaN in the first row). Flow, Change and the cover are the sums of their passes below (`schedule::Pass::stage`); the cover holds `stands` and `life`. `ms_tape` holds the recording, the snapshot's bytes, the tape's copy, any wait for the writer and the pictures; the writer's own work and the yearly check are not in it |
+| `ms_surroundings`, `ms_soil`, `ms_build`, `ms_air`, `ms_liquid`, `ms_creep`, `ms_refresh` | ms/yr | wall time of each pass of Flow (`schedule::Pass`; `air` is all its steps of a month); they add up to `ms_flow`. `build`, `creep` and `refresh` run only in some months |
+| `ms_stands`, `ms_life` | ms/yr | wall time of the passes of the cover's stage: what stands on each cell (`contract::stands`), and life's month (`life::month`: the cover, the takers, the flames, the seeds); they add up to `ms_cover` |
+| `ms_taker_sense`, `ms_taker_step`, `ms_taker_deliver` | ms/yr | the takers' parts of `ms_life` (`fauna::TIMED`, read from the core's `Counters::taker_ns`): what they see of the cells with the ways to liquid, their month in the chunks' tasks, and the landing of what they sent. `sense` and `deliver` are wall time. `step` is the CPU time of the tasks summed over the threads, so with several threads it can exceed the wall time it takes. NaN where `ms_flow` is |
 
 ## `series.csv`: by starting kind
 
@@ -179,18 +182,25 @@ by row; `Ground::rock_rows` sends the rows a build changed.
 | 3 | shares of coarse and fine particles; log10 of 1 m/s over its pores' conductivity; liquid for roots, on the `avail` layer's scale |
 | 4 | slope up to the highest ground toward the light; 0; depth of the load laid on it, m; log10 of the years its loose ground has lain |
 
-**Cells' table** (`tape::Table::frame`, f32 little-endian):
+**Cells' table** (`tape::Table::frame`, `tape::Rows`, f32): a row for each cell, built as 32-bit numbers (they hold no
+matter), which a square of the map reads from the cell that holds its centre (`Table::squares`, sent once with a new
+world). `table` (wasm/src/lib.rs) sends it as 32-bit words: the head, then the first `ROW` numbers of every cell's row,
+then the count of the cells whose rest differs from the table the page holds (`Rows::changed`), those cells, and their
+rests, so a frame sends the cover of a cell only where it moved; a new world's is sent whole. The page lays it over its
+own (`web/src/cell-table.ts`).
 
 | Part | What it holds |
 |---|---|
-| head | melting point of the frozen cover, K |
-| `ROW` (11) a square | of the cell at its centre: mean terrain height, m; ground temperature, K; how fast the air cools with height, K/m; ice, m; level of its standing liquid and its lowest ground, m; depth that stands, m; liquid in the pores and what they hold full, m; the wetness index level its soil's liquid departs about; share of its area that is land |
-| kinds, `KIND_ROW` (46) each, a square | its slots standing on any of its ground, heaviest first, per m² of the ground each stands on (`tape/src/stands.rs` `rows`): 22 numbers of the slot (kind, built cover, its large plants, genes, activity, frozen share, rooting, slot, patch), 5 numbers for each of 4 groups of plants (plants a m², height, stem's width, crown's width, and the most of min(h, H)² u² its stems bear in the liquid, m⁴/s²: `edit::bound`, infinite for plants that bend), 4 of where it stands (line under the level, share under liquid, density on saturated strips and on the drier rest, its plants kept on their ground as the share saturated moved since its last month, `cover::strips_moved`) |
-| `PLACE_ROW` (8) a square | of each patch past the first, where the edit that made it lay (`Patch::foot`): point (x, y, squares: its brush's centre, or the middle of the ground a flood killed plants on; may lie outside the cell), reach (squares: about the point, the ground it holds), and level (m: of a flood's patch the height its ground lies under, its ground the cell's ground under that height within the reach, the first patch's first, by the samples' heights as the core lays it (the page sets the level against the coarsest tile, `coarse_ground`, never the fine ground); `NOT_LOW_M`, −10⁴ m, for the others) |
-| `DEAD_ROW` (15) a square | of each patch: dead walls, kg/m²; their height, m; years since they died; how they lie, east and south (`Patch::lie`: the mean of a unit vector foot to top along each trunk a blast felled, none for one standing; its length the share lying) |
-| ponds | level of each pond, m (NaN where no body holds it or it holds less than `DRY_M`, 0.1 m, on its mean) |
-| fetch | of each pond, the side of a square as large as its liquid's surface, m |
-| last | the number of kinds a square holds (`stands::kinds`) |
+| head | melting point of the frozen cover, K; the kinds a cell holds (`stands::kinds`); the cells; the ponds |
+| ponds | level of each pond, m (NaN where no body holds it or it holds less than `DRY_M`, 0.1 m, on its mean); then the fetch of each, the side of a square as large as its liquid's surface, m |
+| `ROW` (11) a cell | mean terrain height, m; ground temperature, K; how fast the air cools with height, K/m; ice, m; level of its standing liquid and its lowest ground, m; depth that stands, m; liquid in the pores and what they hold full, m; the wetness index level its soil's liquid departs about; share of its area that is land |
+| kinds, `KIND_ROW` (46) each, a cell | its slots standing on any of its ground, heaviest first, per m² of the ground each stands on (`tape/src/stands.rs` `rows`): 22 numbers of the slot (kind, built cover, its large plants, genes, activity, frozen share, rooting, slot, patch), 5 numbers for each of 4 groups of plants (plants a m², height, stem's width, crown's width, and the most of min(h, H)² u² its stems bear in the liquid, m⁴/s²: `edit::bound`, infinite for plants that bend), 4 of where it stands (line under the level, share under liquid, density on saturated strips and on the drier rest, its plants kept on their ground as the share saturated moved since its last month, `cover::strips_moved`) |
+| `PLACE_ROW` (8) a cell | of each patch past the first, where the edit that made it lay (`Patch::foot`): point (x, y, squares: its brush's centre, or the middle of the ground a flood killed plants on; may lie outside the cell), reach (squares: about the point, the ground it holds), and level (m: of a flood's patch the height its ground lies under, its ground the cell's ground under that height within the reach, the first patch's first, by the samples' heights as the core lays it (the page sets the level against the coarsest tile, `coarse_ground`, never the fine ground); `NOT_LOW_M`, −10⁴ m, for the others) |
+| `DEAD_ROW` (15) a cell | of each patch: dead walls, kg/m²; their height, m; years since they died; how they lie, east and south (`Patch::lie`: the mean of a unit vector foot to top along each trunk a blast felled, none for one standing; its length the share lying) |
+
+**A saved world's ground** (`Ground::parts_bytes`, `Ground::from_parts`): the tiles' workers make the ground of a saved
+world from its relief as last built, its map, terrain, laws and the levels its ponds stand at, which the world's worker
+hands the page once (`ground_parts`), not from the whole world.
 
 **Discharge and load** (`discharge`): of each terrain sample, what runs through it, m³/s (`Table::discharge`; no more than the
 tiles hold its channel's line for, `held_flow`: half its reach, `MOST_RUNOFF`), and what
@@ -213,7 +223,7 @@ drinks a day (`way::drinks`: what it drinks of its own cell's liquid and fetches
 drinks none) and its upkeep at rest without its gut, W (`fauna::stride`, Kleiber's law at its pace), then its top sprint at the work its body keeps, m/s (f32;
 `fauna::stride`: the fit of mammals' fastest runs over their mass, `c_sprint`, over `kept_work`), and last its walking speed at the full pace of its work, m/s (f32, `fauna::walk_speed`: the walk over the share of its work its body keeps). The search speed, the share out and the drinks are the month's (`fauna::TakerDay`, `Counters::taker_days`; not saved): 0
 where the cell ran no month since the world was made or loaded. After the cells come the lots that landed alive in another cell in the last month
-(`fauna::land`, `Counters::taker_flows`; not saved): their number (u32), then for each the cell it left, the slot it left,
+(`fauna::deliver`, `Counters::taker_flows`; not saved): their number (u32), then for each the cell it left, the slot it left,
 the cell it joined and the slot it joined (u32 each) and its members (f32). A reader that stops after the cells does not
 see them; the page walks that share across the edge between the two frames (web/src/herds.ts). After the lots come the
 members the takers killed in the last month (`fauna::kill`, `Counters::taker_kills`; not saved): their number (u32), then

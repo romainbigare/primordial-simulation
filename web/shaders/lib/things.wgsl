@@ -55,7 +55,7 @@ fn stone_sprite(out: vec4f, p: Placed, s: Stony, e: f32, shows: f32, tone: vec3f
   let r = s.small * p.r;
   let v = p.v / r;
   let shade = STONE_SHADOW * (1.0 - smoothstep(0.6, 1.1, length(v + STONE_SHADOW_REACH * LIGHT.xy / length(LIGHT.xy))));
-  let w = p.x * 2654435761u;
+  let w = lowbias_mix(p.x);
   let k = select(ROCK_FROM + i32((w >> 10u) % u32(ROCK_N)), COBBLE_FROM + i32((w >> 10u) % u32(COBBLE_N)), f32(w & 1023u) / 1024.0 < s.worn);
   let wide = 2.0 * r;
   let h = wide * model_h(k) / model_w(k);

@@ -12,7 +12,7 @@ use crate::layers::{frame, Ctx};
 use pcore::par;
 use months::MonthRow;
 use pcore::event::{Event, EventKind};
-use pcore::{Taken, World, AIR};
+use pcore::{Pass, Taken, World, AIR};
 use serde::{Deserialize, Serialize};
 use serde_json::json;
 use std::io;
@@ -26,14 +26,12 @@ use pcore::store::Class;
 /// Causes of death in the order of the core's constants (`life::LACK` .. `life::FLAME`).
 const CAUSES: [&str; pcore::life::DEATHS] = ["lack", "phase", "spent", "taken", "broken", "age", "drowned", "flame"];
 
-/// The time the shell has spent in the run so far, by process: Flow, Change, the cover and the tape itself (`TIMED`). The recorder reads no clock; the shell measures and hands the totals in.
-pub type Spent = [Duration; TIMED.len()];
-
-/// The processes timed, in the order of `Spent`; the yearly columns are `ms_<process>`.
-const TIMED: [&str; 4] = ["flow", "change", "cover", "tape"];
+/// The time the shell has spent in the run so far: in each pass of the month (`Pass::ALL`, in their order) and last in
+/// the tape itself (`TAPE`). The recorder reads no clock; the shell measures and hands the totals in.
+pub type Spent = [Duration; Pass::ALL.len() + 1];
 
 /// The place in `Spent` of the tape's own time.
-pub const TAPE: usize = TIMED.len() - 1;
+pub const TAPE: usize = Pass::ALL.len();
 
 /// One column of the yearly series: its name, unit and a value a year (NaN: none that year).
 #[derive(Clone)]
@@ -182,7 +180,7 @@ impl Recorder {
         );
         let Some(c) = ctx else { return };
         if let Some(t) = taken.filter(|_| yearly) {
-            (self.year.cover_lost, self.year.cover_budget, self.year.seeds, self.year.flame, self.year.flame_air) = (t.cover_lost, t.cover_budget, t.seeds, t.flame, t.flame_air);
+            (self.year.cover_lost, self.year.cover_budget, self.year.seeds, self.year.flame, self.year.flame_air, self.year.taker_ns) = (t.cover_lost, t.cover_budget, t.seeds, t.flame, t.flame_air, t.taker_ns);
         }
         if yearly {
             self.push_series(&c, spent);

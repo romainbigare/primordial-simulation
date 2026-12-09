@@ -16,12 +16,12 @@ import { unhalf } from './canopy';
 /** The tiles of the ground as the core makes them (wasm/src/lib.rs `meta`): texels a side inside the gutter, texels of
  * the gutter along each edge, the depths from the coarsest to the finest, the most steps along each axis by which a
  * texel names its channel's sample, the length its place along its channel is kept modulo, m, numbers of a row of the
- * cells' table (of a square, of a kind, of its patches' places and of their dead walls), and the reflectance of the walls the cover builds. */
+ * cells' table (of a cell, of a kind, of its patches' places and of their dead walls), and the reflectance of the walls the cover builds. */
 export interface TileMeta { size: number; gutter: number; depths: [number, number]; step_most: number; along_wrap: number; row: number; kind_row: number; place_row: number; dead_row: number; walls: [number, number, number] }
 /** Whose ground the tiles are of: a new island's, made from its seed, size, band of latitudes (south, north) and
- * whether its large shape is drawn from the seed (wasm/src/ground.rs `ground`); or a saved world's, the gzip of its
- * snapshot (`ground_of_world`). */
-export type GroundOf = { seed: number; size: number; band: [number, number]; drawn: boolean } | { saved: ArrayBuffer };
+ * whether its large shape is drawn from the seed (wasm/src/ground.rs `ground`); or a saved world's, the parts its ground
+ * is made of (`ground_of_parts`, from the world's worker, `ground_parts`: the relief, terrain, map and laws, not the world). */
+export type GroundOf = { seed: number; size: number; band: [number, number]; drawn: boolean } | { parts: ArrayBuffer };
 /** The map the tiles are of: squares across and down, metres a square and the depth of a square. */
 export interface MapOf { w: number; h: number; cell_m: number; square_depth: number }
 
@@ -56,9 +56,13 @@ const MAKING = 2;
 const TILES_REST_MS = 120;
 /** Cores the page, the world's worker, a tiles' worker and the drawing keep busy. */
 const SPARE_CORES = 4;
+/** Memory, GB, under which a device (where the browser says how much it has) has no room for a second copy of the ground. */
+const TWO_WORKERS_GB = 4;
 /** The tiles' workers: two where the browser has cores to spare beside the world's worker and the page (it says how
- * many it has), else one. Each holds its own copy of the core and of the terrain's samples. */
-const WORKERS = (navigator.hardwareConcurrency ?? 1) > SPARE_CORES ? 2 : 1;
+ * many it has), memory for a second copy of the ground (where it says: `navigator.deviceMemory`, `TWO_WORKERS_GB`) and a
+ * pointer that is not a finger's (a screen touched with a finger is a phone's or a tablet's, as detail.ts reads it),
+ * else one. Each holds its own copy of the core and of the terrain's samples, which the wasm memory keeps at its peak. */
+const WORKERS = (navigator.hardwareConcurrency ?? 1) > SPARE_CORES && ((navigator as Navigator & { deviceMemory?: number }).deviceMemory ?? Infinity) >= TWO_WORKERS_GB && !matchMedia('(pointer: coarse)').matches ? 2 : 1;
 /** While the world plays, the ground's workers make the ground again at most this often, ms: a world at full speed
  * builds its samples every few seconds, each making of the ground takes a worker seconds and every kept tile is made
  * again after it, so a worker would do nothing else, on a core the world's own worker needs; ten years' load moves
@@ -104,8 +108,9 @@ function shownAt(p: Page, x: number, y: number): number {
 export interface Kept { depth: number; x: number; y: number; layer: number; came: number; asked: number; gen: number; version: number; lie: Lie }
 /** What the page reads of a tile on the CPU (`groundAt`), a texel each, the tile's gutter included: the ground's height, m
  * (the tile's two height planes added, as land.wgsl `read_tile` adds them), its wetness index (the first plane's third
- * number, `Tiled.twi`), and the pond the texel lies in (the tile's second plane's pond number; -1: none). */
-interface Lie { h: Float32Array; twi: Float32Array; pond: Int32Array }
+ * number, `Tiled.twi`), and the pond the texel lies in (the tile's second plane's pond number; -1: none). The wetness index stays as the half the tile holds it as (`unhalf`
+ * reads it), so a tile's copy takes 8 bytes a texel, not 12. */
+interface Lie { h: Float32Array; twi: Uint16Array; pond: Int16Array }
 /** What the walk reads of a tile of its own depth (`navTile`), a texel each, without the gutter: the ground's height, m, the
  * signed distance to its channel's line, m (`NO_CHANNEL_M` where none reaches), that channel's sample as the tile names it
  * (its step from the texel's own: tape/src/ground/channels.rs `code`; 0: none) and the pond the texel lies in (-1: none);
@@ -540,10 +545,10 @@ export class GroundTiles {
   /** The height, wetness index and pond of each texel of the tile `data` (the first plane's first three numbers, the second
    * plane's second). */
   private lieOf(data: Uint16Array): Lie {
-    const n = (this.meta.size + 2 * this.meta.gutter) ** 2, h = new Float32Array(n), twi = new Float32Array(n), pond = new Int32Array(n);
+    const n = (this.meta.size + 2 * this.meta.gutter) ** 2, h = new Float32Array(n), twi = new Uint16Array(n), pond = new Int16Array(n);
     for (let t = 0; t < n; t++) {
       h[t] = unhalf(data[PLANE_A * t]) + unhalf(data[PLANE_A * t + 1]);
-      twi[t] = unhalf(data[PLANE_A * t + 2]);
+      twi[t] = data[PLANE_A * t + 2];
       pond[t] = Math.floor(unhalf(data[PLANE_A * n + PLANE_B * t + 1]) + 0.5) - 1;
     }
     return { h, twi, pond };
@@ -635,7 +640,7 @@ export class GroundTiles {
     let height = 0, twi = 0, share = 0, high = -Infinity;
     for (let c = 0; c < 4; c++) {
       height += weight[c] * k.lie.h[at[c]];
-      twi += weight[c] * k.lie.twi[at[c]];
+      twi += weight[c] * unhalf(k.lie.twi[at[c]]);
       const pond = k.lie.pond[at[c]], level = pond >= 0 ? this.levels[pond] : NaN;
       if (pond >= 0) share += weight[c];
       if (level > high) high = level;

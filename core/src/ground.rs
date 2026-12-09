@@ -1,6 +1,6 @@
 //! Heat of ground and air nodes: heat capacities, temperatures, melting plateaus, and the heat above `T_FLOOR`.
 
-use crate::{chem::{self, Chemistry}, params::Config, store::{Class, Node}, units::T_FLOOR, world::World};
+use crate::{bits::Bits, chem::{self, Chemistry}, params::Config, store::{Class, Node}, units::T_FLOOR, world::World};
 
 /// The share of a wanted amount that was really given (exactly 1 when all of it was).
 #[inline]
@@ -52,7 +52,7 @@ pub struct Melting {
     pub hi: f64,
     pub lat: [f64; 2],
     /// What is at or over its melting point, a bit per substance
-    pub bits: u64,
+    pub bits: Bits,
 }
 
 impl Melting {
@@ -60,7 +60,7 @@ impl Melting {
     pub fn molten(&self, k: usize) -> f64 {
         match self.on {
             Some((j, f)) if j == k => f,
-            _ => (self.bits >> k & 1) as f64,
+            _ => self.bits.has(k) as u8 as f64,
         }
     }
 }
@@ -68,15 +68,15 @@ impl Melting {
 /// Temperature of a node of heat capacity `c` and energy `e` whose molten amounts hold their fusion enthalpy:
 /// `melts` gives, in melting order, each substance's point there and its fusion enthalpy, J. It stays at a melting point
 /// until that substance has all frozen or melted (laws.md 1.1).
-pub(crate) fn melting(c: f64, e: f64, melts: impl IntoIterator<Item = (f64, usize, f64)>) -> Melting {
-    let (mut held, mut lo, mut hi, mut bits, mut lats) = (0.0, f64::MIN, f64::MAX, 0u64, [0.0; 2]);
+pub(crate) fn melting(c: f64, e: f64, ns: usize, melts: impl IntoIterator<Item = (f64, usize, f64)>) -> Melting {
+    let (mut held, mut lo, mut hi, mut bits, mut lats) = (0.0, f64::MIN, f64::MAX, Bits::empty(ns), [0.0; 2]);
     for (tm, k, lat) in melts {
         let at = c * tm + held;
         if e < at {
             (hi, lats[1]) = (at, lat);
             break;
         }
-        bits |= 1 << k;
+        bits.set(k);
         if e < at + lat {
             return Melting { t: tm, on: Some((k, (e - at) / lat)), held, lo, hi: f64::MIN, lat: lats, bits };
         }
@@ -111,16 +111,9 @@ impl World {
     /// liquid share.
     pub fn thaw(&self, i: usize) -> (f64, Option<(usize, f64)>) {
         let (c, g) = (self.heat_cap_ground(i).max(1.0), self.stock(Node::ground(i)));
-        // (The substances present by their melting points, in room on the stack: one for each the chemistry may hold.)
-        let mut room = [(0.0, 0); crate::units::MAX_SUBSTANCES];
-        let mut n = 0;
-        for k in (0..self.chem.ns()).filter(|&k| g(k) > 0.0) {
-            room[n] = (self.chem.melt_in(k, &g), k);
-            n += 1;
-        }
-        let ks = &mut room[..n];
+        let mut ks: Vec<(f64, usize)> = (0..self.chem.ns()).filter(|&k| g(k) > 0.0).map(|k| (self.chem.melt_in(k, &g), k)).collect();
         ks.sort_by(|a, b| a.0.total_cmp(&b.0));
-        let th = melting(c, self.store.heat(Class::Ground)[i], ks.iter().map(|&(tm, k)| (tm, k, g(k) * self.chem.subs[k].lf)));
+        let th = melting(c, self.store.heat(Class::Ground)[i], self.chem.ns(), ks.iter().map(|&(tm, k)| (tm, k, g(k) * self.chem.subs[k].lf)));
         (th.t, th.on)
     }
     /// Temperature of the ground of cell `i` as life and the shell read it, K, with its plateau: Flow's solve at its

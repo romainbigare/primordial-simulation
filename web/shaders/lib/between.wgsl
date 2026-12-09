@@ -19,13 +19,8 @@ fn between_amount(prev: vec4f, latest: vec4f) -> vec4f { return mix(prev, latest
 
 // The time of the share, 0..1, at which a place whose seed is `seed` switches from its label of the frame before to its
 // label of the latest (a hash of the seed): places switch at different times, so a change spreads over the gap.
-fn between_switch_at(seed: vec2i) -> f32 {
-  var v = vec3u(vec2u(seed), 0x9e3779b9u) * 1664525u + 1013904223u;
-  v.x += v.y * v.z; v.y += v.z * v.x; v.z += v.x * v.y;
-  v ^= v >> vec3u(16u);
-  v.x += v.y * v.z;
-  return f32(v.x) * (1.0 / 4294967296.0);
-}
+const BETWEEN_SWITCH_STREAM = 9173;
+fn between_switch_at(seed: vec2i) -> f32 { return unit(seed, BETWEEN_SWITCH_STREAM); }
 // A label, an id or a kind (that cannot blend) between the frames: the frame before's until the place's time, then the
 // latest's.
 fn between_label(prev: f32, latest: f32, seed: vec2i) -> f32 { return select(prev, latest, between_share() >= between_switch_at(seed)); }

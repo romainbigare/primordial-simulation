@@ -171,11 +171,7 @@ what it replaces in the same merge. Items 1 and 2 are in work side by side, by t
    100,000 km²) and a wide delta. Channels that lay down their load in the running world (plains, marsh, fans), the
    tiles splitting a channel over its delta (Edmonds and Slingerland 2007; a delta's size is the load at the mouth over
    the water's depth there, Gilbert 1885). Ice that cuts valleys where snow outlasts the summer.
-7. **Clean-up**, each checked to the last digit: the tree's tools for cells finer than a square (`DEPTH_MOST` 24 in
-   `space/tree.rs`, `Leaf::parent`, `Terrain::below` in `space/below.rs`, a mesh of any number of levels); stale
-   comments of a nursery `main` does not have (`cover/around.rs`, `cover/mod.rs`); `Cover::sent`, called by a test only.
-   The heat capacity of a ground node is summed in two orders (`ground.rs` `heat_cap_of`, `flow/land.rs`
-   `capacities`): joining them moves the last bit, so it is a law commit of its own.
+7. **Clean-up**, checked to the last digit: a mesh of any number of levels.
 8. **What the land offers, as numbers and maps**: in the tape, per cell and year, what a grazer can digest of what
    grows, seeds made, fresh liquid, the soil's minerals, the make of bed that crops out; on the page, maps with familiar
    names ("food for grazers, kg per km² and year", "fresh water", "building stone", "good soil"). It says how many
@@ -472,6 +468,24 @@ numbers sent), C (the ground's walls and paths), D (behaviour, groups, census), 
 keys), G (the time-lapse), H (the trails: where they go, then how they look); E (the sprites and the library) at any time. Deleted at the end: `herd_way.wgsl`, `herd_flock.wgsl`,
 `herd_ground.wgsl`, `herd_walks.wgsl`, `herd-way.ts`, `herd-ground.ts`, `herd-places.ts` and their tests.
 
+### 5.10 Ready for people: what the baseline holds
+
+What helps or blocks people, from the code review before people. Not a design of people.
+
+- **Built:** a place inside a cell for the core and the page (`inside::at`); the takers' landing runs side by side, by
+  chunk; chunks are cut by load, not by the count of cells; the compound edits (meteors, rain, plants, wrecks) and an
+  earth move that balances (`Act::Move`) are in the core; any number of substances (`Bits`, `Mols`); random keys by
+  stream (`rng::Stream`).
+- **Open, for the design round:**
+  - The contract's other half: take a named substance from the ground or the bed, put matter into a store, act on the
+    next cell (a list of asks, answered in an order fixed by the data, as drinking does).
+  - Agents that sleep (`clock::Sleep`): a household that does what it did last month costs almost nothing.
+  - A budget for thinking, on the page's one thread: how many microseconds a person may cost a month.
+  - An edit that touches only its box: today a settle after an edit floods the whole world (about 4 s at 128).
+  - Things and lines on the map: one layer of instanced things over the cached picture, for buildings, roads, fields.
+  - A walker on the page that is not an animal (`web/src/walk/`).
+  - Reactions indexed by what they take in.
+
 ## 6. Laws kept for the animal field
 
 The anchored laws of the old animal world (its code is at commit `16a774d` of main's history) are now in
@@ -502,4 +516,5 @@ On the remote (`git ls-remote --heads origin`). Study files never go to `main`.
   Not to merge; their road (each square's slots sent to the page) may be read for F4.
 - `wip/years-centred`, `wip/years-moist-try`: two failed tries at the heat of the weather's drawn flow (the commit
   messages say why). Next idea: the rising column's static energy goes to the sinking area of its group.
+- `study/user-report`: the owner's report on the page as a user, and its pictures.
 - `tools/checks`: check scripts and probes (climate, ground, sorted start, the page's cost).

@@ -2,20 +2,19 @@
 //! part that faces the air), or a body's of standing liquid under one air node as one surface (laws.md 1.4): its cells there that
 //! mix as one (`basin::one_surface`) with the same phases (`patches`), solved once with their summed area, heat, heat
 //! capacity and gases, at their mean temperature, reflectance and air, and the sunlight of their mean latitude; and
-//! each of its active gases as its evaporation reads it (`Vapour`).
+//! each of its active gases as its evaporation reads it (`vapour::Vapour`).
 
-use super::super::land::{boil_off, column, layers, melts, reflectance, thaw_at, wet_share, NONE};
+use super::super::land::{column, layers, melts, reflectance, thaw_at, wet_share, NONE};
 use super::super::{basin::{one_surface, phases}, parts::{amounts, Piece, LAND, TOP}, scratch::Latent, Scratch};
-use super::cells::{exchange, rise, sunlight, Ctx, Response, Work, FIXED, LINK, SPACE, UP};
+use super::cells::{rise, sunlight, Ctx, Response, FIXED, LINK, SPACE, UP};
+use super::solve::{exchange, Work};
 use super::outs::put;
-use super::radiation::on_slope;
-use super::exchange::bucket;
+use super::sun::on_slope;
 use super::lerp;
-use super::step::Active;
-use crate::{store::Class, units::{MAX_SUBSTANCES, R_GAS}, World, AIR};
+use crate::{bits::Bits, mols::Mols, store::Class, World, AIR};
 
-/// The ground an exchange solves (`cells::exchange`): its area, m², its air node, the area of the air it sees (`lerp`),
-/// m², and its mean sunlight at the top of the air, W/m² of its plan (`radiation::on_slope`); that air's drop with height, K/m, and mean height, m, and
+/// The ground an exchange solves (`solve::exchange`): its area, m², its air node, the area of the air it sees (`lerp`),
+/// m², and its mean sunlight at the top of the air, W/m² of its plan (`sun::on_slope`); that air's drop with height, K/m, and mean height, m, and
 /// its head, m (`touching`); its temperature, K, plateau's substance and molten share; heat capacity, J/K; fusion
 /// enthalpy held and the energies it holds it between (`Latent`); soft cover (`Scratch::cover`); reflectance; pore
 /// space as a depth, m; heat, J; what it holds of each active gas, mol (`amt[k]`); the fusion enthalpy of its
@@ -44,7 +43,7 @@ pub(super) struct Surf {
     /// The share of its area the liquid standing over its pores covers (`land::wet_share`)
     pub(super) wet: f64,
     pub(super) heat: f64,
-    pub(super) amt: [f64; MAX_SUBSTANCES],
+    pub(super) amt: Mols,
     pub(super) fusion: f64,
     pub(super) canopy: f64,
     pub(super) catch: f64,
@@ -72,7 +71,7 @@ impl Surf {
         let (w, s) = (cx.w, cx.s);
         let n = w.mesh.cells().n();
         let ground = w.store.amounts(Class::Ground);
-        let mut amt = [0.0; MAX_SUBSTANCES];
+        let mut amt = Mols::zero(cx.w.chem.ns());
         cx.act.iter().for_each(|ac| amt[ac.k] = ground[ac.k * n + i]);
         let pk = s.state.pk[i];
         // Its cover: the cover's ground over it, under the liquid standing over it.
@@ -89,7 +88,7 @@ impl Surf {
             pk,
             phi: s.state.phi[i],
             cap: s.cap[i],
-            latent: s.latent[i],
+            latent: s.latent[i].clone(),
             cover: s.cover[i],
             alb: s.alb[i],
             pd: s.pd[i],
@@ -112,7 +111,7 @@ impl Surf {
     /// plan: its own area, heat, phases, soft cover, reflectance and pores, each uniform over it (its liquid over none
     /// of its land, over all of its liquid's top); the cell's air, head and cover of bodies.
     pub(super) fn of_part(cx: &Ctx, i: usize, sun: f64, (q, p): (usize, &Piece)) -> Surf {
-        let mut amt = [0.0; MAX_SUBSTANCES];
+        let mut amt = Mols::zero(cx.w.chem.ns());
         cx.act.iter().for_each(|ac| amt[ac.k] = p.amt[ac.k]);
         let g = Surf::node(cx, i, sun);
         // Its cover: the cover's ground over its land part, then over its liquid's top, under the liquid standing there.
@@ -123,7 +122,7 @@ impl Surf {
             pk: p.pk,
             phi: p.phi,
             cap: p.cap,
-            latent: p.latent,
+            latent: p.latent.clone(),
             cover: p.cover,
             alb: p.alb,
             pd: p.pd,
@@ -155,7 +154,7 @@ impl Surf {
         let seen = |v: &[f64]| s.corners.mean(sees, v);
         // A bound of the plateaus the cells are kept between: their mean by heat capacity, or none where one has none there.
         let bound = |b: usize| if faces.iter().any(|g| g.latent.span[b].is_infinite()) { faces[0].latent.span[b] } else { by_cap(&|g| g.latent.span[b]) };
-        let mut amt = [0.0; MAX_SUBSTANCES];
+        let mut amt = Mols::zero(cx.w.chem.ns());
         cx.act.iter().for_each(|ac| amt[ac.k] = sum_faces(&|g| g.amt[ac.k]));
         Surf {
             area,
@@ -173,7 +172,7 @@ impl Surf {
                 held: sum_faces(&|g| g.latent.held),
                 span: [bound(0), bound(1)],
                 lat: [sum_faces(&|g| g.latent.lat[0]), sum_faces(&|g| g.latent.lat[1])],
-                molten: faces[0].latent.molten,
+                molten: faces[0].latent.molten.clone(),
             },
             cover: faces[0].cover,
             alb: face_by_area(&|g| g.alb),
@@ -204,9 +203,9 @@ pub(super) fn patches(w: &World, s: &Scratch) -> Vec<Vec<u32>> {
 
 /// The cells `member` names under each air node, by their body and their phases (`key`): at least two cells each, in
 /// the order of their cells.
-pub(super) fn groups(w: &World, member: impl Fn(usize) -> bool, key: impl Fn(usize) -> (u32, u64)) -> Vec<Vec<u32>> {
+pub(super) fn groups(w: &World, member: impl Fn(usize) -> bool, key: impl Fn(usize) -> (u32, Bits)) -> Vec<Vec<u32>> {
     let parent = w.mesh.cells().parent();
-    let mut by: std::collections::BTreeMap<(u32, (u32, u64)), Vec<u32>> = std::collections::BTreeMap::new();
+    let mut by: std::collections::BTreeMap<(u32, (u32, Bits)), Vec<u32>> = std::collections::BTreeMap::new();
     (0..w.mesh.cells().n()).filter(|&i| member(i)).for_each(|i| by.entry((parent[i], key(i))).or_default().push(i as u32));
     by.into_values().filter(|p| p.len() > 1).collect()
 }
@@ -252,112 +251,6 @@ impl Patch {
             share.extend(cx.act.iter().map(|ac| if g.amt[ac.k] > 0.0 { face.amt[ac.k] / g.amt[ac.k] } else { area[i as usize] / all }));
         }
         Patch { cells: cells.to_vec(), air, parts: work.p, carry: work.carry, out, fixed, share, sees }
-    }
-}
-
-/// An active gas of a ground node, as its evaporation reads it (`Vapour::evaporate`): its partial pressure near the
-/// ground, Pa, and that per mol of the gas in the air, Pa/mol; and what does not move with the node's end temperature.
-pub(super) struct Vapour {
-    k: usize,
-    /// It may evaporate, and the node holds some.
-    pub(super) up: bool,
-    pub(super) pa: f64,
-    pub(super) per: f64,
-    /// What the node holds, mol; what its pores keep from the air, mol (of a liquid, the wilting point's:
-    /// `Pores::available`); what it holds wet over that (`exchange::bucket`), mol; what its pores hold full, mol; the
-    /// share of its area the liquid standing over them covers; the air's film, mol K/(Pa s).
-    held: f64,
-    kept: f64,
-    wet: f64,
-    pores: f64,
-    share: f64,
-    film: f64,
-    /// A second film beside the air's (`Surf::second`), in series with the air's, mol K/(Pa s), and what of it lies
-    /// behind that film, mol.
-    second: f64,
-    behind: f64,
-    /// Over its boiling point, what the node's heat boils, mol (`land::boil_off`).
-    boil: Option<f64>,
-    /// Its vaporisation enthalpy, and that plus its fusion enthalpy, J/mol; the fusion enthalpy a mol of it holds in the
-    /// node (`Scratch::fusion`), J/mol.
-    lv: f64,
-    lf_lv: f64,
-    fusion: f64,
-}
-
-impl Vapour {
-    /// The active gas `ac` of the ground `g` with `x` mol of it in the air, at `per` Pa per mol.
-    pub(super) fn of(cx: &Ctx, g: &Surf, ac: Active, x: f64, per: f64) -> Vapour {
-        let (w, sp, area) = (cx.w, cx.s.sp[ac.k], g.area);
-        let held = g.amt[ac.k];
-        let up = ac.up && held > 0.0;
-        let boil = (up && g.tg >= sp.boil).then(|| held.min(boil_off(&sp, g.cap, g.tg)));
-        let melted = g.latent.molten >> ac.k & 1 == 1;
-        let pores = g.pd * area / sp.v[melted as usize];
-        // The air takes a liquid up from the pores by the share of it the ground holds for roots (`Pores::available`):
-        // at the open rate from field capacity, none at the wilting point (Manabe 1969); a solid down to none.
-        let [field, wilt] = g.field_wilt;
-        let kept = if melted { wilt * pores } else { 0.0 };
-        let (film, wet) = (w.cfg.evap / R_GAS * area, field * pores - kept);
-        // The fusion enthalpy a mol of it holds in the ground: none where it is solid or on its plateau.
-        let fusion = if g.pk != ac.k && melted { sp.lf } else { 0.0 };
-        let (second, behind) = match g.second {
-            Some((k, f, reach)) if k == ac.k && f > 0.0 => (f * film / (f + film), reach * held),
-            _ => (0.0, 0.0),
-        };
-        Vapour { k: ac.k, up, pa: x * per, per, held, kept, wet, pores, share: g.wet, film, second, behind, boil, lv: sp.lv, lf_lv: sp.lf + sp.lv, fusion }
-    }
-    /// The heat `m` mol take from the node as they leave it, J: their fusion and vaporisation enthalpies, less the fusion
-    /// enthalpy the node holds for them.
-    pub(super) fn lat(&self, m: f64) -> f64 {
-        m * self.lf_lv - m * self.fusion
-    }
-    /// What evaporates over the step from the node, ending at `t`, mol, and its slopes with `t` and with the partial
-    /// pressure: the saturation deficit through the air's film (`evap`), at the open rate while wet
-    /// (`exchange::bucket`), over its own ground: the share of it the standing liquid covers holds what its pores hold
-    /// and all that stands, the rest what its pores hold, each by its area; and through a second film beside the air's
-    /// (`Surf::second`, in series with the air's), at its open rate while what lies behind it lasts, from what the
-    /// first leaves; over the boiling point, all of it that the node's heat over that point boils.
-    pub(super) fn evaporate(&self, s: &Scratch, t: f64, dt: f64) -> [f64; 3] {
-        if !self.up {
-            return [0.0; 3];
-        }
-        if let Some(m) = self.boil {
-            return [m, 0.0, 0.0];
-        }
-        let ps = s.sat[self.k].at(t);
-        let e = self.film * (ps - self.pa) / t;
-        if e <= 0.0 {
-            return [0.0; 3];
-        }
-        let one = |held: f64| bucket(held - self.kept, 0.0, e, self.wet, dt);
-        let (m, dm_de) = if self.share == 0.0 || self.share == 1.0 {
-            one(self.held)
-        } else {
-            let pore = self.held.min(self.pores);
-            let ((dry, d_dry), (wet, d_wet)) = (one(pore), one(pore + (self.held - pore) / self.share));
-            ((1.0 - self.share) * dry + self.share * wet, (1.0 - self.share) * d_dry + self.share * d_wet)
-        };
-        let (m2, dm2_de2) = bucket(self.behind.min(self.held - m), 0.0, self.second * (ps - self.pa) / t, 0.0, dt);
-        // The open rates' slopes with `t` (Clausius-Clapeyron) and with the partial pressure.
-        let films = dm_de * self.film + dm2_de2 * self.second;
-        [m + m2, films * (ps * self.lv / (R_GAS * t * t) - (ps - self.pa) / t) / t, -films / t]
-    }
-    /// The bucket that rain landing in the step can wet (`soak::Soak`), its surface at `t` over the step: its share of
-    /// the node, what it holds over what its pores keep from the air, mol, as its whole area would, and its open rate, mol/s (the share the standing liquid
-    /// leaves, or all of it). None where nothing evaporates, it boils, or it stays at its open rate through the step
-    /// without rain, so rain adds nothing to what it evaporates.
-    pub(super) fn soak(&self, s: &Scratch, t: f64, dt: f64) -> Option<[f64; 3]> {
-        if !self.up || self.boil.is_some() || self.wet <= 0.0 {
-            return None;
-        }
-        let e = self.film * (s.sat[self.k].at(t) - self.pa) / t;
-        let (share, held) = if self.share == 0.0 || self.share == 1.0 { (1.0, self.held) } else { (1.0 - self.share, self.held.min(self.pores)) };
-        (e > 0.0 && held - self.kept - e * dt < self.wet).then_some([share, held - self.kept, e])
-    }
-    /// What it holds wet over what its pores keep from the air, mol (`exchange::bucket`).
-    pub(super) fn wet(&self) -> f64 {
-        self.wet
     }
 }
 

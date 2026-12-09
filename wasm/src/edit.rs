@@ -53,9 +53,7 @@ struct Planted {
 
 impl Live {
     /// End the stroke under way: its planting made (`plant`), the world's edits settled (`World::settle`); the world
-    /// before it kept for an undo where it changed the world (the copy for the next stroke is made after, `hold`), else
-    /// for the next stroke (`ready`: it stands as the world does), so no copy is made here. Returns what it did
-    /// (`Ended`).
+    /// before it kept for an undo where it changed the world, else dropped. Returns what it did (`Ended`).
     pub(crate) fn settle(&mut self) -> Ended {
         self.changing();
         let mut p = Planted { made: false, why: String::new(), area: 0.0, roots: None };
@@ -75,8 +73,6 @@ impl Live {
             }
             if st.changed {
                 self.before = Some((st.before, st.moved));
-            } else {
-                self.ready = Some(st.before);
             }
             changed = st.changed;
         }
@@ -261,11 +257,11 @@ pub extern "C" fn brush(tool: u32, radius: f64, row: u32) -> *const u8 {
     give(out.to_string().into_bytes())
 }
 
-/// A stroke of the brush begun where none is under way (`Stroke`), with the world as it was (`ready`, else a copy) for
-/// its undo.
+/// A stroke of the brush begun where none is under way (`Stroke`), with a copy of the world as it is for its undo (lean,
+/// `Scratch::clone`).
 pub(crate) fn stroke(l: &mut Live) {
     if l.stroke.is_none() {
-        let before = l.ready.take().unwrap_or_else(|| l.world.clone());
+        let before = l.world.clone();
         l.strokes += 1;
         l.stroke = Some(Stroke { planting: Vec::new(), row: 0, raining: Vec::new(), buried: Vec::new(), blasted: Vec::new(), make: l.world.draw_make(l.strokes), before, changed: false, moved: Area::NONE });
     }
@@ -478,7 +474,9 @@ pub extern "C" fn undo() -> *const u8 {
         before.terrain.rename_built(before.relief.version, version);
         before.relief.version = version;
         l.world = before;
-        (l.stroke, l.ready) = (None, None);
+        // (A copy has no caches: the laws' working memory is built again.)
+        pcore::flow::ensure(&mut l.world);
+        l.stroke = None;
         l.follow();
         // (It moves back what the stroke moved.)
         let last = l.since.last_mut().expect("a version");
@@ -486,16 +484,4 @@ pub extern "C" fn undo() -> *const u8 {
         json!({"done": true})
     });
     give(out.to_string().into_bytes())
-}
-
-/// The world waits for edits (the page paused it, undid a stroke, or a stroke settled): a copy of it is kept for the
-/// next stroke (`Live::ready`), so that stroke's first call need not copy it; none while a stroke is under way. So up to
-/// three worlds stand between strokes: the world, the copy, and the world before the last stroke for its undo.
-#[no_mangle]
-pub extern "C" fn hold() {
-    with(|l| {
-        if l.ready.is_none() && l.stroke.is_none() {
-            l.ready = Some(l.world.clone());
-        }
-    })
 }

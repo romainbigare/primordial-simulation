@@ -57,8 +57,8 @@ pub const VON_KARMAN: f64 = 0.41;
 /// The coldest a ground node may be taken by drawing heat from it, K.
 pub const T_FLOOR: f64 = 3.0;
 
-/// Most substances a chemistry may have: sets of substances are bits of a `u64`.
-pub const MAX_SUBSTANCES: usize = 64;
+/// Most substances a chemistry may have: a reaction and a store move name a substance in 16 bits.
+pub const MAX_SUBSTANCES: usize = u16::MAX as usize;
 
 /// Most reactions a chemistry may have.
 pub const MAX_REACTIONS: usize = 64;

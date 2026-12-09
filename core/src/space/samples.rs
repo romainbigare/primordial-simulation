@@ -99,20 +99,16 @@ impl Samples {
     }
 
     /// The mean rise of the ground toward the south over leaf `l` of `map`, m per m: by area over the samples it covers,
-    /// each its central difference north to south (one-sided at the map's edge); a leaf finer than a sample takes its
-    /// sample's. So a leaf's is its quarters' mean by area at every depth. It is what the sun on a cell reads of the way
-    /// the cell faces (`flow::on_slope`).
+    /// each its central difference north to south (one-sided at the map's edge). It is what the sun on a cell reads of
+    /// the way the cell faces (`flow::on_slope`).
     pub fn rise_south(&self, map: &Square, l: Leaf) -> f64 {
         let dy = map.length(SAMPLE_DEPTH);
         let at = |f: &Leaf| {
             let k = self.index(f);
             central(k / self.across, self.down, |r| self.h[r * self.across + k % self.across], dy)
         };
-        if l.depth <= SAMPLE_DEPTH {
-            let (area, sum) = l.split(SAMPLE_DEPTH).map(|f| (self.area(self.index(&f)), at(&f))).fold((0.0, 0.0), |(a, by), (da, r)| (a + da, by + da * r));
-            return sum / area;
-        }
-        at(&l)
+        let (area, sum) = l.split(SAMPLE_DEPTH).map(|f| (self.area(self.index(&f)), at(&f))).fold((0.0, 0.0), |(a, by), (da, r)| (a + da, by + da * r));
+        sum / area
     }
 
     /// What edits of the relief `r` shaped of sample `k` since these samples were built, m (`Relief::shaped`).
@@ -136,7 +132,7 @@ impl Samples {
         leaf_at(self.across, k)
     }
 
-    /// The index of the sample over leaf `l` of `SAMPLE_DEPTH` or finer.
+    /// The index of the sample over leaf `l` of `SAMPLE_DEPTH`.
     pub fn index(&self, l: &Leaf) -> usize {
         let side = BLOCK >> SAMPLE_DEPTH;
         (l.y / side) as usize * self.across + (l.x / side) as usize
@@ -237,7 +233,7 @@ impl Terrain {
         let (grid, rows, _) = grid_of(map, lat);
         let known_lift = self.kept.2.lock().expect("the lift").as_ref().filter(|l| l.offset == r.offset).cloned();
         let lift = known_lift.unwrap_or_else(|| {
-            let l = Arc::new(super::relief::lift(&s0, map, lat, r));
+            let l = Arc::new(super::relief::lift(&s0, map, r));
             *self.kept.2.lock().expect("the lift") = Some(l.clone());
             l
         });
@@ -247,11 +243,11 @@ impl Terrain {
         // (The wetness index is found again where it can differ from that of the samples last built, or the seed's.)
         let last = self.kept.1.lock().expect("the built samples").as_ref().filter(|b| b.1.seed == seed).map(|b| b.1.clone());
         let mut found = self.found(seed, (&grid, rows), (h, &open, false), (ground, Some(last.as_deref().unwrap_or(&s0))));
-        for k in (0..r.shaped.len()).filter(|&k| r.shaped[k] != 0.0) {
+        for (k, _) in r.shaped.some() {
             [found.loose[k], found.settled[k]] = edited(&grid, k, (&|j| found.h[j], found.up[k]), (found.loose[k], found.settled[k]), &|j| r.shaped[j]);
         }
         renumber(&mut found.pond, &mut found.ponds, &r.ponds);
-        found.shaped = r.shaped.clone();
+        found.shaped = r.shaped.iter().copied().collect();
         let found = Arc::new(found);
         let mut kept = self.kept.1.lock().expect("the built samples");
         known(&kept).unwrap_or_else(|| {

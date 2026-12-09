@@ -2,7 +2,7 @@
 
 use super::{has, Mixed, Parts, Piece, DEEP, LAND, TOP};
 use crate::flow::Scratch;
-use crate::{ground::ground_cap, store::Class, units::MAX_SUBSTANCES, World};
+use crate::{ground::ground_cap, mols::Mols, store::Class, World};
 
 impl World {
     /// The ground of cell `i`, which holds its heat now, held at one temperature `t` K: of a cell of parts (`Parts`) the
@@ -98,7 +98,7 @@ impl Scratch {
     /// loose solid, m³, by the rule of the node's layers (`Sp::volumes`, as `land::layers` reads it). None before Flow first built its state.
     pub fn phases(&self, i: usize, k: usize, a: f64) -> Option<[f64; 3]> {
         let (p, t) = (self.sp.get(k)?, *self.state.tg.get(i)?);
-        let m = if self.state.pk[i] == k { self.state.phi[i] } else { (self.latent.get(i)?.molten >> k & 1) as f64 };
+        let m = if self.state.pk[i] == k { self.state.phi[i] } else { self.latent.get(i)?.molten.has(k) as u8 as f64 };
         Some(p.volumes(t, a, m, self.state.dissolved[i]).unwrap_or([0.0; 3]))
     }
     /// The temperature of the surface of cell `i`, K: of a cell of parts its land's and its liquid's top's mean by
@@ -132,8 +132,8 @@ impl Scratch {
 }
 
 /// The amounts of a part a reader asks for, mol, `[k]`: those of `piece`, else those of ground node `i`.
-pub(in crate::flow) fn amounts(w: &World, i: usize, piece: Option<&Piece>) -> [f64; MAX_SUBSTANCES] {
-    let mut amt = [0.0; MAX_SUBSTANCES];
+pub(in crate::flow) fn amounts(w: &World, i: usize, piece: Option<&Piece>) -> Mols {
+    let mut amt = Mols::zero(w.chem.ns());
     match piece {
         Some(p) => amt.iter_mut().zip(&p.amt).for_each(|(a, &x)| *a = x),
         None => amt.iter_mut().zip(w.store.amounts(Class::Ground)[i..].iter().step_by(w.mesh.cells().n())).for_each(|(a, &x)| *a = x),

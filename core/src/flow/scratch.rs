@@ -1,7 +1,7 @@
 //! The working memory of Flow (`Scratch`), its tables, and the recheck of what is present (`refresh`).
 
 use super::{air, land::NONE, range};
-use crate::{chem::Chemistry, store::Class, AIR, World};
+use crate::{bits::Bits, chem::Chemistry, store::Class, AIR, World};
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 
 /// Numbers of one substance Flow reads often (from `chem::Substance`).
@@ -84,7 +84,7 @@ impl Sp {
 }
 
 /// The fusion enthalpy a ground node holds off a plateau, and the temperatures between which it holds it.
-#[derive(Clone, Copy, Debug, Default)]
+#[derive(Clone, Debug)]
 pub(super) struct Latent {
     /// Fusion enthalpy held by what is molten, J
     pub(super) held: f64,
@@ -94,7 +94,7 @@ pub(super) struct Latent {
     pub(super) span: [f64; 2],
     pub(super) lat: [f64; 2],
     /// What is at or over its melting point, one bit per substance (`melted`)
-    pub(super) molten: u64,
+    pub(super) molten: Bits,
 }
 
 /// The bonded ground of a ground node as of the last refresh (liquid wears `vol`).
@@ -212,8 +212,10 @@ pub(super) struct Holding {
 }
 
 /// Working memory of the law: its saved state (`State`) and caches, rebuilt at each liquid step and when missing
-/// (`flow::ensure`). Snapshots are taken at a month's start, where a liquid step comes, so a resumed run matches.
-#[derive(Clone, Debug, Default)]
+/// (`flow::ensure`). Snapshots are taken at a month's start, where a liquid step comes, so a resumed run matches. A
+/// copy of it (`Clone`) holds the state alone, as a loaded world does: the caches are most of its memory, and each is
+/// found again from the world (`World::ensure_caches`).
+#[derive(Debug, Default)]
 pub struct Scratch {
     pub(super) state: State,
     /// The parts of Flow under way, whose lifts and falls are booked at their end (`potential::Lifts`); whether the
@@ -227,8 +229,6 @@ pub struct Scratch {
     pub(super) known: Option<(u64, super::potential::Potential)>,
     /// Room for the moves of a part of Flow (`potential::Lifts`), kept from part to part.
     pub(super) moved: Vec<super::potential::Moved>,
-    /// The time of the last full build of the state of ground nodes, s.
-    pub(super) full_at: Option<u64>,
     /// The time the state of ground nodes was last brought up to date, s (`flow::ground_now`).
     pub(super) built_at: Option<u64>,
     /// The numbers of each substance.
@@ -266,6 +266,8 @@ pub struct Scratch {
     pub(super) wt: Vec<[f64; air::SEES]>,
     /// Which cells see each air node and which nodes each node's cells see (`air::Corners`).
     pub(super) corners: air::Corners,
+    /// The air's blocks, links and lines, found from the map (`air::Geometry`).
+    pub(super) geometry: air::Geometry,
     /// The area of the air each ground cell sees (`air::lerp`), m²; and how much colder than that air at its mean
     /// height the air touching the cell is, K (`air::touching`, at each air state).
     pub(super) seen: Vec<f64>,
@@ -295,6 +297,13 @@ pub struct Scratch {
     pub(super) curves: Vec<super::curve::Curve>,
     /// Of each mixed ground node, its parts as its last solve found them (`parts::Mixed`).
     pub(super) mixed: Vec<Option<Box<super::parts::Mixed>>>,
+}
+
+/// A copy has the state and no cache.
+impl Clone for Scratch {
+    fn clone(&self) -> Scratch {
+        Scratch { state: self.state.clone(), ..Default::default() }
+    }
 }
 
 /// Only the state is saved (`Scratch`).
@@ -404,7 +413,7 @@ pub(super) fn refresh(w: &World, s: &mut Scratch) {
 /// Room for the caches of every ground and air node (`ensure` then builds them).
 pub(super) fn room(w: &World, s: &mut Scratch) {
     let (n, na) = (w.mesh.cells().n(), w.mesh.level(AIR).n());
-    s.latent = vec![Latent { held: 0.0, span: [f64::INFINITY, f64::NEG_INFINITY], lat: [0.0; 2], molten: 0 }; n];
+    s.latent = vec![Latent { held: 0.0, span: [f64::INFINITY, f64::NEG_INFINITY], lat: [0.0; 2], molten: Bits::empty(w.chem.ns()) }; n];
     s.shift = vec![0.0; n];
     for v in [&mut s.skin, &mut s.cap, &mut s.z, &mut s.head, &mut s.pd, &mut s.alb] {
         *v = vec![0.0; n];

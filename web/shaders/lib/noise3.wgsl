@@ -1,11 +1,7 @@
 // Noise in 3D (clouds: blast.wgsl, storm.wgsl): a word of a lattice point, value noise through it, and octaves of it.
 
-// A word of the point `i` (a lattice point) of stream `k`, -1..1 (Jarzynski and Olano 2020, `lowbias`-like mix).
-fn hash3(i: vec3i, k: i32) -> f32 {
-  var h = bitcast<u32>(i.x) * 0x8da6b343u ^ bitcast<u32>(i.y) * 0xd8163841u ^ bitcast<u32>(i.z) * 0xcb1ab31fu ^ bitcast<u32>(k) * 0x9e3779b9u;
-  h ^= h >> 16u; h *= 0x7feb352du; h ^= h >> 15u; h *= 0x846ca68bu; h ^= h >> 16u;
-  return f32(h) * (2.0 / 4294967296.0) - 1.0;
-}
+// A random number of the point `i` (a lattice point) of stream `k`, -1..1 (`lowbias3`).
+fn hash3(i: vec3i, k: i32) -> f32 { return f32(lowbias3(i, k)) * (2.0 / 4294967296.0) - 1.0; }
 
 // Value noise in 3D at `p` (cells) of stream `k`, -1..1, quintic-eased.
 fn noise3(p: vec3f, k: i32) -> f32 {
