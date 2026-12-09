@@ -20,6 +20,7 @@ import { SITES_SIDE, SlotTable, TakerCell, TakerFlow, Takers, readTakers } from 
 import type { CoverField } from './canopy';
 import { baked } from './animal-form';
 import { BodyRef, KeyBook } from './walk-keys';
+import { KEYS_BINDING, SHADOW_REACH } from './shader-consts';
 import { WalkNav } from './walk-nav';
 import { coverOf, navOf } from './walk-nav-world';
 import { Timetable, Timetables } from './walk-timetable';
@@ -56,10 +57,6 @@ const HOME_ROAM_REACH = 1.5;
 
 /** The four-wide members of the animals' uniforms (lib/herd_marks.wgsl `Herds`). */
 const HEAD_VEC4S = 4;
-/** The most a body's shadow reaches from its foot, in body lengths (lib/herd_marks.wgsl `SHADOW_REACH`). */
-const SHADOW_REACH = 2.4;
-/** The key texture's binding in members.wgsl. */
-const KEYS_BINDING = 39;
 
 /** Where an animals' draw lies on the map (`Creatures.view`): its rectangle of the target (device px), the metres a pixel of the target
  * takes and the pixels of the screen to a css pixel, the draw's corner as a site cell and the metres into it, the squares in view

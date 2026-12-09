@@ -3,7 +3,7 @@
 // the uniforms of `Fire`). A square's trails are built again when what they are made of changes (walk-trails.ts `trailInputs`: its kinds, and its members to a fifth), not at every frame of the takers, and fade from the old to the new over
 // the way the frames fade (between.ts `share`). The slow layer: the trails are as old as the month the takers are, not the real clock's.
 import { TRAIL_SHOWS, trailInputs, type Trail, type TrailBuild } from './walk-trails';
-import { TRAIL_SEGS } from './fire';
+import { TRAIL_SEGS } from './shader-consts';
 import { between } from './between';
 import { beatenShare, bodyWidthM } from './walk-nav-law';
 import type { Timetable } from './walk-timetable';

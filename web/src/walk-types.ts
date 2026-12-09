@@ -27,10 +27,6 @@ export interface MotionKey {
   p0: V2; v: V2; t0: number; t1: number; heading: number; pose: Pose;
   phase0: number; stride: number; animal: number; lengthM: number; alpha: number;
 }
-/** The texels (four floats each) a key takes in the key texture (walk-keys.ts `packKey`, the only writer; members.wgsl,
- * the only reader). */
-export const KEY_TEXELS = 3;
-
 /** A slot of takers of a cell as the walk reads it (tape/src/herds.rs, herds.ts `readTakers`): the core's own numbers,
  * one source each. `walkMs`, `forageMs` are its adult's speeds walking and searching while it eats, at
  * the work its body keeps at its ground's temperature; `standM` the height it stands (liquid deeper floats it, laws.md 3b

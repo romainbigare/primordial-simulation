@@ -26,7 +26,7 @@ struct Herds {
 const HIDDEN_M = vec2f(0.02, 0.12);
 // How far an animal's sprite reaches from its foot, in lengths of its body (its cell's half side at most, and its cell's
 // foot over its top), and how far its shadow's tip, at most, from its foot.
-const SHADOW_REACH = 2.4;
+const SHADOW_REACH = 2.4; // (web/src/shader-consts.ts: the same number)
 // The share of an animal's height its shadow is cast from, as a plant's is cast from `STAND` of its height (plant.wgsl).
 const ANIMAL_STAND = STAND;
 // An animal's shadow blurs over this much of its cell at its foot to this much at its tip, at least a pixel (models.wgsl

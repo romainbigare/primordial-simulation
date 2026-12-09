@@ -2,16 +2,16 @@
 // key (walk-types.ts), `KEYS_ACROSS` keys to a row of the texture. `packKey` is the only writer of a key's texels; a key's rows
 // are sent to the card only when its numbers change.
 import type { Gpu, Texture } from './gpu';
-import { KEY_TEXELS, MotionKey } from './walk-types';
+import type { MotionKey } from './walk-types';
+import { ANIMAL_CODE, KEYS_ACROSS, KEY_TEXELS } from './shader-consts';
 
-/** The keys of one row of the texture, its rows, and the most keys it holds (members.wgsl `KEYS_ACROSS`). */
-export const KEYS_ACROSS = 64, KEYS_HIGH = 512, KEYS_HELD_MOST = KEYS_ACROSS * KEYS_HIGH;
+/** The rows of the key texture (each `KEYS_ACROSS` keys of `KEY_TEXELS` texels: shader-consts.ts; `packKey` is the only writer of a key's
+ * texels, members.wgsl the only reader), and the most keys it holds. */
+const KEYS_HIGH = 512, KEYS_HELD_MOST = KEYS_ACROSS * KEYS_HIGH;
 const WIDTH = KEYS_ACROSS * KEY_TEXELS, KEY_FLOATS = 4 * KEY_TEXELS;
 /** The real times of keys are told to the GPU from an epoch, s, that moves on by this much: a 32-bit float then holds a time to
  * a tenth of a millisecond. */
 const EPOCH_S = 1024;
-/** The code of a key's animal and pose: `animal * ANIMAL_CODE + pose` (members.wgsl `key_at`). */
-const ANIMAL_CODE = 16;
 
 /** The epoch the times of keys at real time `t` are told from, s. */
 const epochOf = (t: number): number => Math.floor(t / EPOCH_S) * EPOCH_S;

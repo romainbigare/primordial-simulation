@@ -10,6 +10,7 @@ import { half } from './canopy';
 import type { MapLook } from './field-window';
 import { between } from './between';
 import type { TrailBook } from './trail-book';
+import { TRAIL_SEGS } from './shader-consts';
 
 /** What fire did on each square, a number a square (the core's layers, `LAYERS`). */
 export interface FirePlanes {
@@ -43,8 +44,6 @@ const FIRE_PLANES = 4;
 const SMOKE_FORMAT = 'rgba8unorm';
 /** The time the flames are drawn at, s, wraps round after this many seconds (a float keeps its steps fine). */
 const TIME_WRAP_S = 600;
-/** The most segments of the trails the ground reads at once (lib/trail.wgsl `TRAIL_SEGS`). */
-export const TRAIL_SEGS = 64;
 /** Of the uniforms of fire.wgsl (`Fire`), four-wide members: four, then the burns', then the trails' (their count, then two a segment: trail-book.ts). */
 const FIRE_VEC4S = 4 + BURNS * BURN_VEC4S + 1 + 2 * TRAIL_SEGS;
 /** A burn's flames are at least this long where the core keeps none, m. */
