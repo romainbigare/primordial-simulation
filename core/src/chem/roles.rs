@@ -2,6 +2,7 @@
 //! of, and the roles the first life is placed with (`life_roles`, `matter_roles`, `fixing`).
 
 use super::{Chemistry, Heat, Phase, Reaction};
+use crate::life::Parts;
 use crate::units::T_SURF;
 
 /// A reaction keeps energy (`keeps`) only where a burning gets more than this share more heat out of the same input:
@@ -74,6 +75,11 @@ impl Chemistry {
         self.derived().roles
     }
 
+    /// The parts of life (`Parts::of`).
+    pub fn parts(&self) -> Option<Parts> {
+        self.derived().parts
+    }
+
     /// `life_roles` worked out (`Chemistry::derived`).
     pub(super) fn find_life_roles(&self) -> Option<(usize, usize, usize, usize)> {
         let at = |k: u16| self.phase(k as usize, T_SURF);
@@ -99,7 +105,11 @@ impl Chemistry {
     /// The reaction that splits life's walls (`wall`) into its energy-rich solid (`life_roles`): the first that takes
     /// the one and makes the other (a gut's, `fauna::gut`).
     pub fn split(&self) -> Option<usize> {
-        let (rich, wall) = (self.life_roles()?.1, self.wall()?);
+        self.find_split(self.life_roles()?.1, self.wall()?)
+    }
+
+    /// `split` worked out from life's energy-rich solid `rich` and its walls `wall` (`Chemistry::derived`).
+    pub(crate) fn find_split(&self, rich: usize, wall: usize) -> Option<usize> {
         let has = |v: &[(u16, u16)], k: usize| v.iter().any(|q| q.0 as usize == k);
         (0..self.reactions.len()).find(|&r| has(&self.reactions[r].inputs, wall) && has(&self.reactions[r].outputs, rich))
     }

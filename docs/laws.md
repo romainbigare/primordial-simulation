@@ -396,7 +396,8 @@ potential energy of where they lie, so the books close.
   plants do not follow it.
 
 **Chunks and the parallel pass** (`life::chunk`, `life::chunk::run`). The cells are cut into `Config::chunks` runs of
-neighbouring indices, the same for any number of threads. Each chunk is one task, the world read only. In each cell in
+neighbouring indices of about equal load (a bare cell is 1, each slot of cover or takers 4 more), the same for any number
+of threads. A chunk reserves room in its view only for the cells that hold life. Each chunk is one task, the world read only. In each cell in
 order the cover's month and then the takers' run on the cell's **view of the store** (`store::Moves`,
 `store/gather.rs`): its ground, bed and aside node as the store held them, with its own moves since, and **its share of
 its air node** (`Mesh::share`, its area over the node's), so the cells under one air node never overdraw it together.

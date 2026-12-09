@@ -125,7 +125,7 @@ impl World {
         if joined {
             settle(c, (fall.ph, &mm), cfg.variety);
         }
-        let heat = ((0..NP).map(|q| fall.dead[q] * chem.subs[p.sub[q]].cp).sum::<f64>() * t).min(c.e);
+        let heat = (chem.heat_cap(&p.sub, &fall.dead) * t).min(c.e);
         c.e -= heat;
         let e = p.content(chem);
         let kg = (0..NP).map(|q| fall.dead[q] * fall.mm[q]).sum::<f64>() + fall.felled * fall.mm[WALL];

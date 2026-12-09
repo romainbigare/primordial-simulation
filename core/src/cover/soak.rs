@@ -31,13 +31,18 @@ pub struct Soak {
 /// it was not, its fill now, `fill_now`), its pores' space read from Flow (`Scratch::land_pores`; one store over the
 /// depth of its loose ground).
 pub fn soak(w: &crate::World, p: &Parts, i: usize, held: f64) -> (f64, Soak) {
-    let t = w.t_ground_last(i);
+    let (liquid, s) = soak_bare(w, p, i, held);
+    (liquid, Soak { breath: breath(w, p, i, w.t_ground_last(i)), ..s })
+}
+
+/// `soak` of a cell with no roots: all of it but the gas their burning needs (`Soak::breath`, 0).
+pub fn soak_bare(w: &crate::World, p: &Parts, i: usize, held: f64) -> (f64, Soak) {
     let [liquid, now, pond] = fill_now(w, p, i, held);
     let (soil, pores) = (*w.pores(i), w.scratch.land_pores(i));
     let filled = crate::inside::land_filled(w, i).unwrap_or(now);
     let loose = if soil.porosity > 0.0 { pores / soil.porosity } else { 0.0 };
     let saturated = crate::inside::saturated_share(w, i);
-    (liquid, Soak { moist: soil.available(filled), filled, saturated, loose, pores: soil, breath: breath(w, p, i, t), pond })
+    (liquid, Soak { moist: soil.available(filled), filled, saturated, loose, pores: soil, breath: 0.0, pond })
 }
 
 /// Of `held` mol of the key liquid in the ground of cell `i` now: what is liquid that its cover reaches, mol; the share

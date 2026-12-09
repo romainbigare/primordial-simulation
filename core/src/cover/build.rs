@@ -3,7 +3,7 @@
 //! upkeep, up to those its plants hold (`frame`).
 
 use super::grow::{Books, Slot};
-use super::{dec, Cover, Parts, BURN_CURB, FIX, FUEL, GROUPS, MATTER, NP, SEED, SPLIT_CURB, STORE, WALL, WALLS};
+use super::{Cover, Parts, BURN_CURB, FIX, FUEL, GROUPS, MATTER, NP, SEED, SPLIT_CURB, WALL};
 use crate::chem::Reaction;
 use crate::rng::{Purpose, Rng};
 use crate::units::MAX_SUBSTANCES;
@@ -33,7 +33,7 @@ pub(super) struct PerKg<'a> {
 
 pub(super) fn per_kg<'a>(w: &'a World, c: &Cover, p: &Parts, x: usize, (s, growth): (&Slot, &[f64; GROUPS])) -> Option<PerKg<'a>> {
     let (chem, ph, mm) = (&w.chem, &w.cfg.phys, p.mm(&w.chem));
-    let stems = if s.living > 0.0 { dec(c.genes[x][WALLS]) * c.walled_new(ph, &mm, x, growth) } else { 0.0 };
+    let stems = if s.living > 0.0 { s.dna.walls * c.walled_new(ph, &mm, x, growth) } else { 0.0 };
     let walls = stems + super::leaf_per_matter(ph);
     let shares = super::built_shares(&c.genes[x], walls);
     let made = |q: usize| chem.build.iter().chain(&chem.builds).find(|r| r.outputs[0].0 as usize == p.sub[q]).map(|rx| (rx, shares[q] / mm[q] / rx.outputs[0].1 as f64));
@@ -48,7 +48,7 @@ pub(super) fn per_kg<'a>(w: &'a World, c: &Cover, p: &Parts, x: usize, (s, growt
 /// The fuel slot `x` of cover `c` (its slot `s` in the month) holds over its reserve (`STORE`), mol: it keeps its
 /// reserve back while it holds leaves; a slot that shed them all builds them anew of its store.
 fn surplus(c: &Cover, mm: &[f64; NP], x: usize, s: &Slot) -> f64 {
-    let reserve = if s.living > 0.0 { dec(c.genes[x][STORE]) * s.built / mm[FUEL] } else { 0.0 };
+    let reserve = if s.living > 0.0 { s.dna.store * s.built / mm[FUEL] } else { 0.0 };
     (c.mol[x][FUEL] - reserve).max(0.0)
 }
 
@@ -86,7 +86,7 @@ pub(super) fn build(w: &World, (c, k): (&mut Cover, &PerKg), p: &Parts, x: usize
     let fixed = p.fix.filter(|_| super::on(&g, FIX)).and_then(|r| {
         let rx = &chem.reactions[r];
         let &(m, out) = rx.outputs.iter().find(|o| need[o.0 as usize] > 0.0)?;
-        let most = (dec(g[FIX]) * s.living * rx.arrhenius(t.max(1.0)) / rx.arrhenius(ph.t_cat) * s.act * dt).min(b.room(&p.sub, rx));
+        let most = (s.dna.fix * s.living * rx.arrhenius(t.max(1.0)) / rx.arrhenius(ph.t_cat) * s.act * dt).min(b.room(&p.sub, rx));
         Some((rx, m as usize, out as f64, per_input(rx, p.sub[FUEL])?, most))
     });
     let others = minerals().filter(|&k| fixed.is_none_or(|f| f.1 != k)).map(by).fold(surplus / fpk, f64::min);
@@ -116,7 +116,7 @@ pub(super) fn build(w: &World, (c, k): (&mut Cover, &PerKg), p: &Parts, x: usize
     // Each seed carries its store of fuel at its `STORE` gene, from the slot's fuel: a slot short of it makes fewer seeds.
     let grew: [f64; NP] = std::array::from_fn(|q| if q == FUEL { 0.0 } else { (c.mol[x][q] - before[q]).max(0.0) });
     let new = super::built_kg(&mm, &grew);
-    let store = dec(g[STORE]) / mm[FUEL];
+    let store = s.dna.store / mm[FUEL];
     let seed = (if pays { g[SEED].clamp(0.0, 1.0) as f64 } else { 1.0 }).min(c.mol[x][FUEL].max(0.0) / (store * new).max(1e-300));
     if seed > 0.0 {
         // Seeds are soft tissue first (an embryo and its store, with what that tissue holds as it grew, and the walls of
@@ -151,9 +151,9 @@ pub(super) fn build(w: &World, (c, k): (&mut Cover, &PerKg), p: &Parts, x: usize
 
 /// The stems and branches slot `x` lacks of those its plants hold (`WALLS` × `stand::walled` of each group's plant by its
 /// share, `Cover::walled_held`, per kg of matter; `Cover::walls`), kg.
-pub(super) fn frame_short(w: &World, c: &Cover, p: &Parts, x: usize) -> f64 {
+pub(super) fn frame_short(w: &World, c: &Cover, p: &Parts, x: usize, s: &Slot) -> f64 {
     let mm = p.mm(&w.chem);
-    let walls = dec(c.genes[x][WALLS]) * c.walled_held(&w.cfg.phys, &mm, x);
+    let walls = s.dna.walls * c.walled_held(&w.cfg.phys, &mm, x);
     (walls * c.mol[x][MATTER] * mm[MATTER] - c.walls(&w.cfg.phys, &mm, x)).max(0.0)
 }
 
@@ -161,15 +161,15 @@ pub(super) fn frame_short(w: &World, c: &Cover, p: &Parts, x: usize) -> f64 {
 /// paying `c_copy` per kg by burning fuel with the gas the cell's share of its air node still offers. Walls are built of
 /// the fuel alone and pay no upkeep, so a plant short of minerals, or whose leaves are all its light pays for, still
 /// grows its frame, and with it its height, from the fuel it makes; it then thins out (`stand::most_plants`).
-pub(super) fn frame(w: &World, c: &mut Cover, p: &Parts, x: usize, b: &mut Books) {
+pub(super) fn frame(w: &World, c: &mut Cover, p: &Parts, x: usize, s: &Slot, b: &mut Books) {
     let (chem, ph) = (&w.chem, &w.cfg.phys);
     let Some(wall) = chem.builds.iter().find(|r| r.outputs[0].0 as usize == p.sub[WALL]) else { return };
-    let (mm, short) = (p.mm(chem), frame_short(w, c, p, x));
+    let (mm, short) = (p.mm(chem), frame_short(w, c, p, x, s));
     let burn = &chem.reactions[p.burn];
     let (fuel_burn, burn_e) = (per_input(burn, p.sub[FUEL]).unwrap_or(1.0), -chem.dh(p.burn));
     let units = 1.0 / mm[WALL] / wall.outputs[0].1 as f64;
     let fpk = per_input(wall, p.sub[FUEL]).unwrap_or(0.0) * units + ph.c_copy / burn_e * fuel_burn;
-    let surplus = (c.mol[x][FUEL] - dec(c.genes[x][STORE]) * c.built(&mm, x) / mm[FUEL]).max(0.0);
+    let surplus = (c.mol[x][FUEL] - s.dna.store * c.built(&mm, x) / mm[FUEL]).max(0.0);
     let kg = short.min(surplus / fpk).min(b.room(&p.sub, burn) * burn_e / ph.c_copy.max(1e-300));
     if kg > 0.0 {
         b.run(chem, &p.sub, &mut c.mol[x], burn, kg * ph.c_copy / burn_e);

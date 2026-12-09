@@ -4,7 +4,8 @@
 use super::budget::{self, DIED, UPKEEP, UPKEEP_PARTS};
 use super::build::per_input;
 use super::grow::{Books, Slot};
-use super::{dec, Cover, Parts, FROST, FUEL, GAS, LIGHT, MOIST, NG, REPAIR, WALL};
+use super::dna::Dna;
+use super::{Cover, Parts, FUEL, GAS, NG, WALL};
 use crate::chem::Chemistry;
 use crate::life::{AGE, DROWNED, PHASE, SPENT};
 use crate::units::{DAY, FERMENT_YIELD};
@@ -16,16 +17,15 @@ use crate::World;
 /// (`SPENT`), the share its wear gives (`AGE`) and the share frozen (`PHASE`, kept in `Slot::frozen`). Returns the kg
 /// lost by cause, and the upkeep, J.
 pub(super) fn upkeep(w: &World, c: &mut Cover, p: &Parts, x: usize, s: &mut Slot, (t, dt): (f64, f64), b: &mut Books) -> ([f64; crate::life::DEATHS], f64) {
-    let (chem, ph, g) = (&w.chem, &w.cfg.phys, c.genes[x]);
-    let (burn, days) = (&chem.reactions[p.burn], dt / DAY);
-    let pace = burn.relative_rate(t, ph.t_cat);
-    let k = ph.repair(g[REPAIR] as f64) * pace;
-    let living = upkeep_rates(chem, ph, p, &g, pace).map(|x| s.living * days * x);
+    let (chem, ph) = (&w.chem, &w.cfg.phys);
+    let (burn, days, pace) = (&chem.reactions[p.burn], dt / DAY, s.pace);
+    let k = s.dna.mend * pace;
+    let living = upkeep_rates(chem, ph, p, &s.dna, pace).map(|x| s.living * days * x);
     let active = living.iter().sum::<f64>() + ph.c_leaf * s.leaf * days * k;
     // Its conducting walls breathe whatever the season gives (`stand::sapwood`), at the burning's pace. Its fine roots,
     // as many as the liquid it drew this month needs (`root_uptake`; the minerals come in that liquid by mass flow,
     // Barber 1995), breathe as living cover and are built anew `root_turnover` times a year (Gill and Jackson 2000).
-    let roots = s.drunk / dt / uptake(ph, &g);
+    let roots = s.drunk / dt / uptake(ph, &c.genes[x]);
     let renew = roots * ph.root_turnover * p.living_cost(chem, ph) / w.cfg.months_per_year as f64;
     // Its living cover keeps its liquid whatever its ground holds (`WET_TISSUE`), so it breathes at its temperature's
     // pace in a dry month too: only its gain follows the liquid it can draw (Flexas and others 2006; Atkin and Macherel
@@ -50,8 +50,8 @@ pub(super) fn upkeep(w: &World, c: &mut Cover, p: &Parts, x: usize, s: &mut Slot
     (0..UPKEEP_PARTS).for_each(|q| b.budget[UPKEEP + q] += if cost > 0.0 { paid * parts[q] / cost } else { 0.0 });
     // Members of a field wear out at the rate of living (Rubner 1908), a dormant one at least at `Physics::dormant` of
     // the active rate; where the month's coldest night falls below its frost gene, its frozen share dies (laws.md 3).
-    let worn = active * s.act.max(ph.dormant) / (s.living * ph.e_life * dec(g[REPAIR])).max(1e-300);
-    s.frozen = super::frozen(ph, chem.subs[p.liquid].melt, g[FROST] as f64, t);
+    let worn = active * s.act.max(ph.dormant) / (s.living * ph.e_life * s.dna.repair).max(1e-300);
+    s.frozen = super::frozen(ph, chem.subs[p.liquid].melt, s.dna.frost, t);
     let frozen = s.frozen;
     let drowned = airless(c, x, s, burnt / held_fuel.max(1e-300) / (FERMENT_YIELD * dear));
     let mut lost = [0.0; crate::life::DEATHS];
@@ -116,24 +116,20 @@ fn airless(c: &mut Cover, x: usize, s: &Slot, burnt: f64) -> f64 {
 /// What one kg of the living cover of slot `x` costs to keep for `dt` at `t` K in a month it draws no liquid, J: its
 /// upkeep (`upkeep_rates`), its capture area's (`c_leaf`) and that of the conducting walls that feed it (`stand::sapwood`
 /// of a kg's capture area, as tall as its plants); its fine roots draw nothing then. Defined with no living cover too.
-pub(super) fn keep_per_kg(w: &World, c: &Cover, p: &Parts, x: usize, (t, dt): (f64, f64)) -> f64 {
-    let (chem, ph, g) = (&w.chem, &w.cfg.phys, c.genes[x]);
+pub(super) fn keep_per_kg(w: &World, c: &Cover, p: &Parts, x: usize, (s, dt): (&Slot, f64)) -> f64 {
+    let (chem, ph, dna, pace) = (&w.chem, &w.cfg.phys, &s.dna, s.pace);
     let (mm, rho, days) = (p.mm(chem), chem.subs[p.sub[super::WALL]].density[0], dt / DAY);
-    let pace = chem.reactions[p.burn].relative_rate(t, ph.t_cat);
-    let leaf = dec(g[super::LEAF]);
-    let sapwood = super::stand::sapwood(ph, (leaf, c.lift(ph, &mm, rho, x)), f64::INFINITY, rho);
-    let living: f64 = upkeep_rates(chem, ph, p, &g, pace).iter().sum();
-    (living + ph.c_leaf * leaf * ph.repair(g[REPAIR] as f64) * pace + ph.c_sapwood * sapwood * pace) * days
+    let sapwood = super::stand::sapwood(ph, (dna.leaf, c.lift(ph, &mm, rho, x)), f64::INFINITY, rho);
+    let living: f64 = upkeep_rates(chem, ph, p, dna, pace).iter().sum();
+    (living + ph.c_leaf * dna.leaf * dna.mend * pace + ph.c_sapwood * sapwood * pace) * days
 }
 
 /// The share of what a leaf of a kind of genes `g` stores at `t` K over `dt` that the fine roots drawing its liquid cost,
 /// where a unit of its light reaction draws `drink` mol of the key liquid: the roots that liquid needs (`uptake`), breathing
 /// `c_basal` a kg a day at the burning's pace and built anew `root_turnover` times a year (`upkeep`), over what the
 /// unit stores. It goes with the air's thirst, not with the leaf: from 1 a leaf's pores lose more than they bring.
-pub(super) fn root_share(w: &World, p: &Parts, (t, dt): (f64, f64), drink: f64, g: &[f32; NG]) -> f64 {
+pub(super) fn root_share(w: &World, p: &Parts, (pace, dt): (f64, f64), drink: f64, g: &[f32; NG]) -> f64 {
     let (chem, ph) = (&w.chem, &w.cfg.phys);
-    let burn = &chem.reactions[p.burn];
-    let pace = burn.relative_rate(t, ph.t_cat);
     let per_kg = ph.c_basal * dt / DAY * pace + ph.root_turnover * p.living_cost(chem, ph) / w.cfg.months_per_year as f64;
     drink / (dt * uptake(ph, g)) * per_kg / chem.dh(p.light)
 }
@@ -147,12 +143,12 @@ pub(super) fn uptake(ph: &crate::Physics, g: &[f32; NG]) -> f64 {
     ph.root_uptake * (1.0 - g[GAS] as f64)
 }
 
-/// The upkeep of a kg of living cover of genes `g` a day at full activity, at `pace` of its burning's pace at `t_cat`,
+/// The upkeep of a kg of living cover of genes `dna` a day at full activity, at `pace` of its burning's pace at `t_cat`,
 /// J: basal (`c_basal`), its capacity (a capacity that could store `cap` W per kg costs the share `c_capacity` of that) and
 /// its firmness (dearer the colder it stands, as a firmer catalyst costs more), each times its repair factor.
-pub(super) fn upkeep_rates(chem: &Chemistry, ph: &crate::Physics, p: &Parts, g: &[f32; NG], pace: f64) -> [f64; 3] {
-    let cap = dec(g[LIGHT]) * dec(g[MOIST]) * chem.dh(p.light) * DAY;
-    let firm = 1.0 + (chem.subs[p.liquid].melt - g[FROST] as f64).max(0.0) / ph.c_firm;
-    let k = ph.repair(g[REPAIR] as f64) * pace;
+pub(super) fn upkeep_rates(chem: &Chemistry, ph: &crate::Physics, p: &Parts, dna: &Dna, pace: f64) -> [f64; 3] {
+    let cap = dna.light * dna.moist * chem.dh(p.light) * DAY;
+    let firm = 1.0 + (chem.subs[p.liquid].melt - dna.frost).max(0.0) / ph.c_firm;
+    let k = dna.mend * pace;
     [ph.c_basal, ph.c_capacity * cap, ph.c_capacity * cap * (firm - 1.0)].map(|x| x * k)
 }

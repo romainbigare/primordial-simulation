@@ -145,7 +145,7 @@ fn a_stand_cut_into_slots_keeps_its_seasons_as_the_whole() {
         let month = |mut c: Cover| {
             let mut counts = w.counts.clone();
             let caught = cover::live(&w, &mut c, &p, &a, (i, dt), &mut counts).1;
-            let sent: f64 = c.sent().iter().map(|s| cover::built_kg(&mm, &s.mol)).sum();
+            let sent: f64 = std::mem::take(&mut c.seeds).iter().map(|s| cover::built_kg(&mm, &s.mol)).sum();
             let s = stand(&w, &c);
             (c, [s[0], s[1], s[2], s[3], sent, caught])
         };
