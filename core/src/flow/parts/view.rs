@@ -2,7 +2,7 @@
 
 use super::{has, Mixed, Parts, Piece, DEEP, LAND, TOP};
 use crate::flow::Scratch;
-use crate::{ground::ground_cap, store::Class, units::MAX_SUBSTANCES, World};
+use crate::{ground::ground_cap, mols::Mols, store::Class, World};
 
 impl World {
     /// The ground of cell `i`, which holds its heat now, held at one temperature `t` K: of a cell of parts (`Parts`) the
@@ -132,8 +132,8 @@ impl Scratch {
 }
 
 /// The amounts of a part a reader asks for, mol, `[k]`: those of `piece`, else those of ground node `i`.
-pub(in crate::flow) fn amounts(w: &World, i: usize, piece: Option<&Piece>) -> [f64; MAX_SUBSTANCES] {
-    let mut amt = [0.0; MAX_SUBSTANCES];
+pub(in crate::flow) fn amounts(w: &World, i: usize, piece: Option<&Piece>) -> Mols {
+    let mut amt = Mols::zero(w.chem.ns());
     match piece {
         Some(p) => amt.iter_mut().zip(&p.amt).for_each(|(a, &x)| *a = x),
         None => amt.iter_mut().zip(w.store.amounts(Class::Ground)[i..].iter().step_by(w.mesh.cells().n())).for_each(|(a, &x)| *a = x),

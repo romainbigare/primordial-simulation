@@ -20,7 +20,7 @@ pub(super) use view::{amounts, liquid_movable, pores_first, under_liquid};
 use super::land::{column, dissolved_in, layers, melts, node_state, take_row, thaw_at, NONE, row_len};
 use node::{conductance, row};
 use super::scratch::{Latent, Scratch};
-use crate::{bits::Bits, chem::Heat, ground::{skin_cap, Melting}, store::Class, units::MAX_SUBSTANCES, World};
+use crate::{bits::Bits, chem::Heat, ground::{skin_cap, Melting}, mols::Mols, store::Class, World};
 use serde::{Deserialize, Serialize};
 
 /// The land part, the liquid's top layer and its deep, in `Parts` and `Mixed`, and how many parts there are.
@@ -249,7 +249,7 @@ impl Found {
 /// Part `q` of `p`, whose cell's bed's skin holds `skin` J/K: its heat capacity (its share of that and that of its loose
 /// amounts), J/K, its melting points (`land::melts`) and where it stands on them (`land::thaw_at`); none for a part
 /// that is not there.
-fn thawed(w: &World, s: &Scratch, skin: f64, p: &Parts, q: usize) -> Option<(f64, [f64; MAX_SUBSTANCES], Melting)> {
+fn thawed(w: &World, s: &Scratch, skin: f64, p: &Parts, q: usize) -> Option<(f64, Mols, Melting)> {
     if p.share(q) <= 0.0 || (q == DEEP && !p.deep()) {
         return None;
     }

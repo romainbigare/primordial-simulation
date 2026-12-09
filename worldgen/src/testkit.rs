@@ -173,7 +173,7 @@ const GARDEN_LOOSE_M: f64 = 100.0;
 /// (`Pores::available` backwards), so every root breathes.
 pub fn garden(w: &World, c: &pcore::cover::Cover, (t, moist, sun, tick): (f64, f64, f64, u64)) -> pcore::cover::Around {
     let (wet, pores) = (moist > 0.0, *w.pores(0));
-    let mut ground = [0.0; pcore::units::MAX_SUBSTANCES];
+    let mut ground = pcore::mols::Mols::zero(w.chem.ns());
     w.chem.minerals().iter().for_each(|&(k, _)| ground[k] = GARDEN_MOL);
     let month = w.cfg.calendar().month as f64;
     pcore::cover::Around {
@@ -184,7 +184,7 @@ pub fn garden(w: &World, c: &pcore::cover::Cover, (t, moist, sun, tick): (f64, f
         gas: 1.0,
         thirst: 0.0,
         pores: 0.0,
-        air: [f64::INFINITY; pcore::units::MAX_SUBSTANCES],
+        air: pcore::mols::Mols::from_fn(w.chem.ns(), |_| f64::INFINITY),
         ground,
         tick,
     }

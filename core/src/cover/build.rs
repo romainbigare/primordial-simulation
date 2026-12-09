@@ -6,7 +6,7 @@ use super::grow::{Books, Slot};
 use super::{Cover, Parts, BURN_CURB, FIX, FUEL, GROUPS, MATTER, NP, SEED, SPLIT_CURB, WALL};
 use crate::chem::Reaction;
 use crate::rng::{Purpose, Rng};
-use crate::units::MAX_SUBSTANCES;
+use crate::mols::Mols;
 use crate::World;
 
 /// The units of `rx` per unit of substance `k` among its inputs (none if it takes none).
@@ -27,7 +27,7 @@ const KEY_STEPS: f32 = 1024.0;
 /// cover.
 pub(super) struct PerKg<'a> {
     units: [(&'a Reaction, f64); NP - 1],
-    need: [f64; MAX_SUBSTANCES],
+    need: Mols,
     fpk: f64,
 }
 
@@ -38,7 +38,7 @@ pub(super) fn per_kg<'a>(w: &'a World, c: &Cover, p: &Parts, x: usize, (s, growt
     let shares = super::built_shares(&c.genes[x], walls);
     let made = |q: usize| chem.build.iter().chain(&chem.builds).find(|r| r.outputs[0].0 as usize == p.sub[q]).map(|rx| (rx, shares[q] / mm[q] / rx.outputs[0].1 as f64));
     let units = [made(MATTER)?, made(WALL)?, made(SPLIT_CURB)?, made(BURN_CURB)?];
-    let mut need = [0.0; MAX_SUBSTANCES];
+    let mut need = Mols::zero(chem.ns());
     units.iter().for_each(|(rx, u)| rx.inputs.iter().for_each(|&(k, n)| need[k as usize] += n as f64 * u));
     let burn = &chem.reactions[p.burn];
     let fpk = need[p.sub[FUEL]] + ph.c_copy / -chem.dh(p.burn) * per_input(burn, p.sub[FUEL]).unwrap_or(1.0);
@@ -55,9 +55,9 @@ fn surplus(c: &Cover, mm: &[f64; NP], x: usize, s: &Slot) -> f64 {
 /// What slot `x` of cover `c` (its slot `s` in the month), building a kg as `k` says (`per_kg`), would take of each
 /// mineral of its ground were the ground to hold all it asks: what its fuel over its reserve builds (`build`), mol of
 /// each substance.
-pub(super) fn wants(w: &World, (c, k): (&Cover, &PerKg), p: &Parts, x: usize, s: &Slot) -> [f64; MAX_SUBSTANCES] {
+pub(super) fn wants(w: &World, (c, k): (&Cover, &PerKg), p: &Parts, x: usize, s: &Slot) -> Mols {
     let kg = surplus(c, &p.mm(&w.chem), x, s) / k.fpk;
-    let mut want = [0.0; MAX_SUBSTANCES];
+    let mut want = Mols::zero(w.chem.ns());
     (0..w.chem.ns()).filter(|&q| q != p.sub[FUEL] && k.need[q] > 0.0).for_each(|q| want[q] = kg * k.need[q]);
     want
 }
@@ -71,7 +71,7 @@ pub(super) fn wants(w: &World, (c, k): (&Cover, &PerKg), p: &Parts, x: usize, s:
 /// point), so a cover stops thickening where its lowest leaves would not pay for themselves (Monsi and Saeki 1953;
 /// Hirose 2005).
 #[allow(clippy::too_many_arguments)]
-pub(super) fn build(w: &World, (c, k): (&mut Cover, &PerKg), p: &Parts, x: usize, (s, pays): (&Slot, bool), (i, tick, t, dt): (usize, u64, f64, f64), ground: &mut [f64; MAX_SUBSTANCES], b: &mut Books) {
+pub(super) fn build(w: &World, (c, k): (&mut Cover, &PerKg), p: &Parts, x: usize, (s, pays): (&Slot, bool), (i, tick, t, dt): (usize, u64, f64, f64), ground: &mut [f64], b: &mut Books) {
     let (chem, ph, g) = (&w.chem, &w.cfg.phys, c.genes[x]);
     let mm = p.mm(chem);
     let (units, need, fpk) = (&k.units, &k.need, k.fpk);

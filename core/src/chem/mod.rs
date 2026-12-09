@@ -250,7 +250,7 @@ impl Chemistry {
         e
     }
 
-    /// Is the chemistry one the laws can run? At most `MAX_SUBSTANCES` substances with element counts, a vapour pressure
+    /// Is the chemistry one the laws can run? At most `MAX_SUBSTANCES` substances (a reaction names one in 16 bits) with element counts, a vapour pressure
     /// curve and densities, and at most `MAX_REACTIONS` reactions; every reaction and conversion names substances that
     /// exist and keeps its elements and mass.
     pub fn validate(&self) -> Result<(), String> {

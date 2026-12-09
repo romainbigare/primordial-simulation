@@ -2,7 +2,7 @@
 //! heads, and heat conducted sideways (`conduct`).
 
 use super::{on_land, parts, scratch::{Latent, Scratch, Sp}};
-use crate::{bits::Bits, chem::Phase, ground::{heat_above_floor, melting, skin_of, Melting}, solve::sweep::{sweep, Net}, store::{apply, Class, LinkFlux}, units::{MAX_SUBSTANCES, T_FLOOR}, World};
+use crate::{bits::Bits, mols::Mols, chem::Phase, ground::{heat_above_floor, melting, skin_of, Melting}, solve::sweep::{sweep, Net}, store::{apply, Class, LinkFlux}, units::T_FLOOR, World};
 
 /// No substance on a melting plateau (`Scratch::pk`): the largest index a 32-bit `usize` holds, so that a snapshot reads
 /// the same in the page's WebAssembly (wasm32), and kept exactly through the f64 of a node's row (`take_row`).
@@ -258,8 +258,8 @@ pub(super) fn node_state(w: &World, s: &Scratch, i: usize, (cap, thaw, full): (f
 
 /// The melting point of each substance that varies in a ground node of amounts `amt(k)`, mol, lowered by what is
 /// dissolved (`Chemistry::melt_in`, laws.md 2.4), K, by substance.
-pub(super) fn melts(w: &World, s: &Scratch, amt: impl Fn(usize) -> f64) -> [f64; MAX_SUBSTANCES] {
-    let (mut melt, solvents) = ([0.0; MAX_SUBSTANCES], w.chem.solvents());
+pub(super) fn melts(w: &World, s: &Scratch, amt: impl Fn(usize) -> f64) -> Mols {
+    let (mut melt, solvents) = (Mols::zero(w.chem.ns()), w.chem.solvents());
     for &k in &s.state.vary {
         // Only a substance others dissolve in melts below its own point (`Chemistry::lowers_melt`).
         melt[k] = if solvents.has(k) { w.chem.melt_in(k, &amt) } else { s.sp[k].melt };
@@ -269,14 +269,11 @@ pub(super) fn melts(w: &World, s: &Scratch, amt: impl Fn(usize) -> f64) -> [f64;
 
 /// Where a ground node of heat capacity `c`, J/K, energy `e`, J, and amounts `amt(k)`, mol, stands on the melting
 /// plateaus of the substances that vary (`ground::melting`), each at its point `melt[k]`, K (`melts`).
-pub(super) fn thaw_at(s: &Scratch, c: f64, e: f64, amt: impl Fn(usize) -> f64, melt: &[f64; MAX_SUBSTANCES]) -> Melting {
-    // The substances by their melting points here; a substance's number fits a byte (`MAX_SUBSTANCES`).
-    let (mut ord, m) = ([0u8; MAX_SUBSTANCES], s.state.vary.len());
-    for (o, &k) in ord.iter_mut().zip(&s.state.vary) {
-        *o = k as u8;
-    }
-    ord[..m].sort_by(|&a, &b| melt[a as usize].total_cmp(&melt[b as usize]));
-    melting(c, e, s.sp.len(), ord[..m].iter().map(|&k| (melt[k as usize], k as usize, amt(k as usize) * s.sp[k as usize].lf)))
+pub(super) fn thaw_at(s: &Scratch, c: f64, e: f64, amt: impl Fn(usize) -> f64, melt: &[f64]) -> Melting {
+    // The substances by their melting points here.
+    let mut ord = s.state.vary.clone();
+    ord.sort_by(|&a, &b| melt[a].total_cmp(&melt[b]));
+    melting(c, e, s.sp.len(), ord.iter().map(|&k| (melt[k], k, amt(k) * s.sp[k].lf)))
 }
 
 /// Heat conducts sideways through the ground's active layer over `dt` seconds: an explicit sweep on the cells' links
@@ -321,7 +318,7 @@ pub(super) fn conduct(w: &mut World, s: &mut Scratch, dt: f64) {
 /// reflectance and its pore space as a depth, m. The pores of the loose ground hold the first liquid. A soft cover holds
 /// none: its pores close as it settles, as snow becomes ice (Cuffey and Paterson 2010), so the liquid on it stands and
 /// runs off.
-fn surface_of(w: &World, s: &Scratch, i: usize, t: f64, molten: impl Fn(usize) -> f64, melt: &[f64; MAX_SUBSTANCES]) -> [f64; 7] {
+fn surface_of(w: &World, s: &Scratch, i: usize, t: f64, molten: impl Fn(usize) -> f64, melt: &[f64]) -> [f64; 7] {
     let (n, area) = (w.mesh.cells().n(), w.mesh.cells().area()[i]);
     let amt = |k: usize| w.store.amounts(Class::Ground)[k * n + i];
     let (l, z, [rc, tc]) = layers(w, s, (i, 1.0, 1.0), (t, s.state.dissolved[i]), amt, molten, |k| melt[k]);

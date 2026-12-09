@@ -6,7 +6,7 @@
 use super::{Cover, Parts, NP, SLOTS, WALL};
 use crate::chem::Chemistry;
 use crate::contract::{Shown, Stand};
-use crate::units::MAX_SUBSTANCES;
+use crate::mols::Mols;
 
 impl Cover {
     /// What it stands on its cell as (`contract::Stand`): over its slots that hold cover its mass, capture area, that
@@ -88,7 +88,7 @@ impl Cover {
     }
     /// The share `g` of the shares `of(x)` of each part of each slot `x` taken whole, each part in its own proportion (a
     /// bite): returns what is taken of each substance, mol, and the heat that goes with it, J (at its temperature).
-    pub(crate) fn take(&mut self, chem: &Chemistry, p: &Parts, g: f64, of: impl Fn(usize) -> [f64; NP]) -> ([f64; MAX_SUBSTANCES], f64) {
+    pub(crate) fn take(&mut self, chem: &Chemistry, p: &Parts, g: f64, of: impl Fn(usize) -> [f64; NP]) -> (Mols, f64) {
         let t = self.temp(chem, p);
         let (got, heat) = take_from(chem, p, g, t, self.mol.iter_mut().enumerate().map(|(x, m)| (m, of(x))));
         let heat = heat.min(self.e);
@@ -97,7 +97,7 @@ impl Cover {
     }
     /// The share `g` of the share `of` of the seeds lying on its ground taken whole, from each lot alike: returns what is
     /// taken, mol of each substance, and its heat, J (`take`).
-    pub(crate) fn take_lying(&mut self, chem: &Chemistry, p: &Parts, g: f64, of: f64) -> ([f64; MAX_SUBSTANCES], f64) {
+    pub(crate) fn take_lying(&mut self, chem: &Chemistry, p: &Parts, g: f64, of: f64) -> (Mols, f64) {
         let t = self.temp(chem, p);
         let (got, heat) = take_from(chem, p, g, t, self.lying.mol.iter_mut().map(|m| (m, [of; NP])));
         let heat = heat.min(self.e);
@@ -109,18 +109,19 @@ impl Cover {
 /// What the shares `of` (amounts, mol of each part, and the share of each part shown) show a taker: their mass and
 /// what they hold of each substance, and the energy to break them (`life::breaking`).
 fn shown_of<'a>(chem: &Chemistry, ph: &crate::Physics, p: &Parts, of: impl Iterator<Item = (&'a [f64; NP], [f64; NP])>) -> Shown {
-    let (mut kg, mut mol, mm) = (0.0, [0.0; MAX_SUBSTANCES], p.mm(chem));
+    let (mut kg, mut mol, mm) = (0.0, Mols::zero(chem.ns()), p.mm(chem));
     for (m, f) in of.filter(|e| e.1.iter().any(|&f| f > 0.0)) {
         kg += (0..NP).map(|q| m[q] * mm[q] * f[q]).sum::<f64>();
         (0..NP).for_each(|q| mol[p.sub[q]] += m[q] * f[q]);
     }
-    Shown { kg, mol, breaking: crate::life::breaking(chem, ph, &mol), width: 0.0 }
+    let breaking = crate::life::breaking(chem, ph, &mol);
+    Shown { kg, mol, breaking, width: 0.0 }
 }
 
 /// The share `g` (at most all) of the shares `of` (amounts, mol of each part, and the share of each part that can be
 /// taken) taken whole at `t` K: what is taken of each substance, mol, and the heat that goes with it, J.
-fn take_from<'a>(chem: &Chemistry, p: &Parts, g: f64, t: f64, of: impl Iterator<Item = (&'a mut [f64; NP], [f64; NP])>) -> ([f64; MAX_SUBSTANCES], f64) {
-    let (g, mut got) = (g.clamp(0.0, 1.0), [0.0; MAX_SUBSTANCES]);
+fn take_from<'a>(chem: &Chemistry, p: &Parts, g: f64, t: f64, of: impl Iterator<Item = (&'a mut [f64; NP], [f64; NP])>) -> (Mols, f64) {
+    let (g, mut got) = (g.clamp(0.0, 1.0), Mols::zero(chem.ns()));
     for (m, f) in of.filter(|e| e.1.iter().any(|&f| f > 0.0)) {
         for q in 0..NP {
             let x = m[q].max(0.0) * f[q] * g;

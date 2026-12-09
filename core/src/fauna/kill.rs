@@ -9,7 +9,7 @@ use super::deliver::TakerKill;
 use super::{sub, Fauna, GROUPS, NF, N_WHOLE};
 use crate::life::{Parts, NP, TAKEN};
 use crate::rng::{Rng, Stream};
-use crate::units::MAX_SUBSTANCES;
+use crate::mols::Mols;
 use crate::world::Counters;
 use crate::World;
 
@@ -19,7 +19,7 @@ use crate::World;
 /// walls, and `heat`, J, of each group), goes to the eaters' `took`, `walled` and `heat`, the eaters' shares of the layer each. The groups are taken in their order (a kill takes what its prey held when
 /// it comes: what it killed later goes to the survivors). The members killed are counted in `counts.takers_died`, and per prey group and eater group in `counts.taker_kills` (for the tape). Returns, per group,
 /// the share of its members that live, by which the rest of its month is scaled (1 for a group that is not prey).
-pub(super) fn kills(w: &World, i: usize, f: &mut Fauna, (layers, taken): (&[Found], &[Vec<f64>]), (took, walled, heat): (&mut [[f64; MAX_SUBSTANCES]; GROUPS], &mut [[f64; NP]; GROUPS], &mut [f64; GROUPS]), counts: &mut Counters) -> [f64; GROUPS] {
+pub(super) fn kills(w: &World, i: usize, f: &mut Fauna, (layers, taken): (&[Found], &[Vec<f64>]), (took, walled, heat): (&mut [Mols; GROUPS], &mut [[f64; NP]; GROUPS], &mut [f64; GROUPS]), counts: &mut Counters) -> [f64; GROUPS] {
     let mut alive = [1.0; GROUPS];
     // The members each eater group took of each prey group (prey group, eater group, members).
     let mut by_group: Vec<TakerKill> = Vec::new();
@@ -40,8 +40,8 @@ pub(super) fn kills(w: &World, i: usize, f: &mut Fauna, (layers, taken): (&[Foun
         let (mol, warmth) = f.remove(&w.chem, &sub, g, killed);
         counts.takers_died[TAKEN as usize] += killed;
         alive[g] = 1.0 - k;
-        let (gut, gut_heat) = (took[g].map(|m| m * k), heat[g] * k);
-        took[g].iter_mut().zip(gut).for_each(|(a, b)| *a -= b);
+        let (gut, gut_heat) = (Mols::from_fn(took[g].len(), |q| took[g][q] * k), heat[g] * k);
+        took[g].iter_mut().zip(&gut).for_each(|(a, b)| *a -= b);
         let behind = walled[g].map(|m| m * k);
         walled[g].iter_mut().zip(behind).for_each(|(a, b)| *a -= b);
         heat[g] -= gut_heat;
@@ -49,7 +49,7 @@ pub(super) fn kills(w: &World, i: usize, f: &mut Fauna, (layers, taken): (&[Foun
             let part = t[l] / want;
             record(&mut by_group, (i as u32, g as u32, e as u32), killed * part);
             (0..NF).for_each(|q| took[e][sub[q]] += part * mol[q]);
-            took[e].iter_mut().zip(gut).for_each(|(a, b)| *a += part * b);
+            took[e].iter_mut().zip(&gut).for_each(|(a, b)| *a += part * b);
             walled[e].iter_mut().zip(behind).for_each(|(a, b)| *a += part * b);
             heat[e] += part * (warmth + gut_heat);
         }

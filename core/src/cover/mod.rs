@@ -44,7 +44,7 @@ pub use soak::{aired, breath, fill_now, footing, gains, moist, soak, soak_bare, 
 pub use stand::{bears, height, loose_bins, plant_ground, stem, BINS};
 
 use crate::chem::Chemistry;
-use crate::units::MAX_SUBSTANCES;
+use crate::mols::Mols;
 use serde::{Deserialize, Serialize};
 
 /// Kinds of cover a cell's arrays hold: the most a world's `Config::variety` may be. A cell of one patch uses its first
@@ -331,9 +331,9 @@ impl Cover {
         }
         r / v
     }
-    /// Its amounts by substance with its seeds lying, mol (`MAX_SUBSTANCES`).
-    pub fn amounts(&self, p: &Parts) -> [f64; MAX_SUBSTANCES] {
-        let mut a = [0.0; MAX_SUBSTANCES];
+    /// Its amounts by substance with its seeds lying, mol.
+    pub fn amounts(&self, ns: usize, p: &Parts) -> Mols {
+        let mut a = Mols::zero(ns);
         for m in self.all_mol() {
             (0..NP).for_each(|q| a[p.sub[q]] += m[q]);
         }
@@ -420,9 +420,9 @@ pub fn slots(w: &crate::World) -> impl Iterator<Item = (u32, &[f32; NG])> {
     w.life.cells.iter().flat_map(|c| c.cover.root.iter().zip(&c.cover.genes)).filter(|x| *x.0 != NO_ROOT).map(|(&r, g)| (r, g))
 }
 
-/// The cover of the whole world with its seeds lying, by substance, mol (`MAX_SUBSTANCES`).
-pub fn totals(w: &crate::World) -> [f64; MAX_SUBSTANCES] {
-    let mut a = [0.0; MAX_SUBSTANCES];
+/// The cover of the whole world with its seeds lying, by substance, mol.
+pub fn totals(w: &crate::World) -> Mols {
+    let mut a = Mols::zero(w.chem.ns());
     let Some(p) = Parts::of(&w.chem) else { return a };
     for c in w.life.cells.iter().map(|x| &x.cover) {
         c.all_mol().for_each(|m| (0..NP).for_each(|q| a[p.sub[q]] += m[q]));

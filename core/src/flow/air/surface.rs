@@ -116,16 +116,16 @@ mod tests {
     use super::super::super::scratch::Latent;
     use super::{Air, Surf, Surface, NONE};
     use crate::bits::Bits;
-    use crate::units::{DAY, MAX_SUBSTANCES, SIGMA};
+    use crate::{mols::Mols, units::{DAY, SIGMA}};
 
     /// A ground node of 1 m² at the melting point `tm` that holds `fusion` J of the plateau's substance, `phi` of it
     /// molten, under a soft cover `cover` ([resistance, melting point, depth]).
     fn node(tm: f64, (fusion, phi): (f64, f64), cover: [f64; 3]) -> Surf {
         let pk = if fusion > 0.0 { 0 } else { NONE };
-        let latent = Latent { held: phi * fusion, span: [f64::MIN, f64::MAX], lat: [0.0; 2], molten: { let mut b = Bits::empty(MAX_SUBSTANCES); b.set(0); b } };
+        let latent = Latent { held: phi * fusion, span: [f64::MIN, f64::MAX], lat: [0.0; 2], molten: { let mut b = Bits::empty(1); b.set(0); b } };
         Surf {
             area: 1.0, j: 0, seen_area: 1.0, sun: 0.0, gam: 0.0, zair: 0.0, head: 0.0, tg: tm, pk, phi, cap: CAP,
-            latent, cover, alb: 0.0, pd: 0.0, field_wilt: [0.0; 2], wet: 0.0, heat: 0.0, amt: [0.0; MAX_SUBSTANCES], fusion, canopy: 0.0, catch: 0.0,
+            latent, cover, alb: 0.0, pd: 0.0, field_wilt: [0.0; 2], wet: 0.0, heat: 0.0, amt: Mols::zero(1), fusion, canopy: 0.0, catch: 0.0,
             absorb: 0.0, keep: 0.0, second: None, cell: 0, part: None, share: 1.0,
         }
     }
