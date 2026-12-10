@@ -208,10 +208,10 @@ fn cut_bank(e: f32, g: Tiled, c: Channel, r: Reach) -> vec2f {
 }
 
 // A channel shows as a line of at least `land.line.x` css pixels once its discharge passes the discharge that shows in the
-// view (`land.time.w` times the metres a css pixel takes: tape/src/ground/channels.rs `SHOW_M`), as a map draws its
+// view (`land.time.w` times the metres a css pixel takes: view/src/ground/channels.rs `SHOW_M`), as a map draws its
 // rivers; wider as its discharge grows past that, as its discharge over that to the power `land.line.y` (more steeply
 // than the channel law widens a channel: a map's choice, so the network's order reads), up to `land.line.z` times
-// (tape/src/ground/channels.rs `LINE_PX`); it fades in from `LINE_FADE` times less, so no channel springs up as the view
+// (view/src/ground/channels.rs `LINE_PX`); it fades in from `LINE_FADE` times less, so no channel springs up as the view
 // zooms. The line is the least width of the channel's own bed on screen, no more: a channel is drawn as wide as it
 // is wherever that is wider (width in pixels = the larger of the two), so its width changes evenly with the zoom and
 // with nothing else, and a bed narrower than its line is plain water, the same water as a bed's.
@@ -228,11 +228,11 @@ const FRINGE_PX = vec2f(0.5, 2.0);
 // (damp soil, as much in each colour: the plants there are the plants' layers'), fading out across the strip, so a
 // river seen from afar runs in a darker ribbon. Each number it reads changes smoothly across and along the channel: the
 // distance to its line, and the law's width of its bed, which within `CHANNEL_NEAR` of its half widths grows evenly
-// along it (live_map.wgsl `next_along`), well inside the ground its texels hold for it (tape/src/ground/channels.rs:
+// along it (live_map.wgsl `next_along`), well inside the ground its texels hold for it (view/src/ground/channels.rs:
 // out to its bed at the wettest month's flow, about three of the law's half widths in a wet month), so its edge shows
 // no texel's step; past a channel drawn as a line from afar it reaches `RIPARIAN_PX` pixels at least, so a stream's
 // line keeps its ribbon (its texels hold it a texel and a half past the widest line it is drawn as,
-// tape/src/ground/channels.rs `LINE_MARGIN`, and a texel takes a pixel or more: no step of it is wider than a pixel). It
+// view/src/ground/channels.rs `LINE_MARGIN`, and a texel takes a pixel or more: no step of it is wider than a pixel). It
 // shows as far as the channel's water or its line does (`FRINGE_PX`), from afar fully where a pixel takes
 // `RIPARIAN_FAR_E`.y m, none from `.x` in. A strip narrower than a pixel is spread over the pixel, as dark on the mean.
 // Nearer, the damp ground is a margin along its water's edge, `DAMP_EDGE_DARK` as dark (on its bars, over their own wet

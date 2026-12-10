@@ -142,6 +142,45 @@ fn wall_ns() -> u64 {
     START.get_or_init(Instant::now).elapsed().as_nanos() as u64
 }
 
+/// The months of `--snapshots-at` (none if not given), which must lie in the run's years `y0` to `y0 + years`.
+fn snapshot_dates(w: &World, a: &Args, (y0, years): (u64, u64)) -> Vec<u64> {
+    let per_year = w.cfg.months_per_year as u64;
+    let inside = |m: &u64| (w.month() + 1..=(y0 + years) * per_year).contains(m);
+    let outside = || format!("--snapshots-at: a date outside this run's years {y0} to {}", y0 + years);
+    a.snapshot_months(per_year).and_then(|at| if at.iter().all(inside) { Ok(at) } else { Err(outside()) }).unwrap_or_else(|e| {
+        eprintln!("ew: {e}");
+        std::process::exit(2);
+    })
+}
+
+/// The yearly check is the release check, with the books' drift (debug builds also check after every law part); a broken
+/// state ends the run after the tape so far is written.
+fn check_year(w: &World, t0: &pcore::check::Totals, y: u64, (writer, rec, out): (&mut Writer, &mut Recorder, &str)) {
+    if let Some(e) = pcore::check::broken(w).or_else(|| pcore::check::drifted(w, t0)) {
+        eprintln!("year {y}: broken state: {e}");
+        writer.wait();
+        rec.finish(out).expect("write tape");
+        std::process::exit(1);
+    }
+}
+
+/// The picture of year `y` every `pictures` years and at the last, and the tape so far every `TAPE_EVERY` years and at
+/// the end, and with it a snapshot at each `snapshots` years and at the end. The writer thread compresses and writes them;
+/// the main thread only makes the snapshot's bytes and copies the tape.
+fn write_year(w: &World, (plan, rec, writer, clock): (&Schedule, &Recorder, &mut Writer, &mut Clock), (y, last): (u64, bool), (pictures, snapshots): (u64, u64), out: &str) {
+    if pictures > 0 && (y % pictures == 0 || last) {
+        let t = Instant::now();
+        render::save(w, &format!("{out}/year{y:04}.png"));
+        clock.spent[TAPE] += t.elapsed();
+    }
+    let snapshot = (last || (snapshots > 0 && y % snapshots == 0)).then(|| format!("{out}/snap_{y:05}.bin.gz"));
+    if snapshot.is_some() || y % TAPE_EVERY == 0 {
+        let t = Instant::now();
+        writer.start(w, &(plan, rec.kept()), snapshot, rec.tape(), out.to_string());
+        clock.spent[TAPE] += t.elapsed();
+    }
+}
+
 /// Simulate `--years` years: at each month's start place what `plan` says when it is due; print drift and speed, and write the tape, and pictures and snapshots if
 /// asked for, to `--out`. A resumed run brings what its recorder kept (`kept`).
 fn drive(mut w: World, a: &Args, plan: Schedule, kept: Option<Kept>) {
@@ -168,12 +207,7 @@ fn drive(mut w: World, a: &Args, plan: Schedule, kept: Option<Kept>) {
     let t0 = pcore::check::totals(&w);
     let y0 = w.cfg.calendar().years(w.time);
     let per_year = w.cfg.months_per_year as u64;
-    let inside = |m: &u64| (w.month() + 1..=(y0 + years) * per_year).contains(m);
-    let outside = || format!("--snapshots-at: a date outside this run's years {y0} to {}", y0 + years);
-    let snapshots_at = a.snapshot_months(per_year).and_then(|at| if at.iter().all(inside) { Ok(at) } else { Err(outside()) }).unwrap_or_else(|e| {
-        eprintln!("ew: {e}");
-        std::process::exit(2);
-    });
+    let snapshots_at = snapshot_dates(&w, a, (y0, years));
     if pictures > 0 {
         render::save(&w, &format!("{out}/year{y0:04}.png"));
     }
@@ -206,13 +240,7 @@ fn drive(mut w: World, a: &Args, plan: Schedule, kept: Option<Kept>) {
             clock.spent[TAPE] += t.elapsed();
         }
         writer.check();
-        // The yearly check is the release check, with the books' drift; debug builds also check after every law part.
-        if let Some(e) = pcore::check::broken(&w).or_else(|| pcore::check::drifted(&w, &t0)) {
-            eprintln!("year {y}: broken state: {e}");
-            writer.wait();
-            rec.finish(&out).expect("write tape");
-            std::process::exit(1);
-        }
+        check_year(&w, &t0, y, (&mut writer, &mut rec, &out));
         let last = y == y0 + years;
         // The settled cost is the simulation of the last years, not the writes of the end.
         if y == report::settled_after(y0, years) {
@@ -228,20 +256,7 @@ fn drive(mut w: World, a: &Args, plan: Schedule, kept: Option<Kept>) {
             }
             clock.print_at(y);
         }
-        if pictures > 0 && (y % pictures == 0 || last) {
-            let t = Instant::now();
-            render::save(&w, &format!("{out}/year{y:04}.png"));
-            clock.spent[TAPE] += t.elapsed();
-        }
-        // The tape so far every `TAPE_EVERY` years and at the end, and with it a snapshot at each `--snapshots-every`
-        // years and at the end. The writer thread compresses and writes them; the main thread only makes the snapshot's
-        // bytes and copies the tape.
-        let snapshot = (last || (snapshots > 0 && y % snapshots == 0)).then(|| format!("{out}/snap_{y:05}.bin.gz"));
-        if snapshot.is_some() || y % TAPE_EVERY == 0 {
-            let t = Instant::now();
-            writer.start(&w, &(&plan, rec.kept()), snapshot, rec.tape(), out.clone());
-            clock.spent[TAPE] += t.elapsed();
-        }
+        write_year(&w, (&plan, &rec, &mut writer, &mut clock), (y, last), (pictures, snapshots), &out);
     }
     let t = Instant::now();
     writer.wait();

@@ -1,4 +1,4 @@
-// The slots of cover of the cells in view, from the list the core hands out when the map is close (tape/src/things.rs):
+// The slots of cover of the cells in view, from the list the core hands out when the map is close (view/src/things.rs):
 // hovering a cell shows each slot's numbers (handover 10.8). The cover itself is drawn as a texture (vegetation.ts).
 
 interface Slot { root: number; kg: number; leaf: number; genes: number[]; full: boolean; patch: number }
@@ -12,7 +12,7 @@ export const THINGS_PX = 64;
 /** The cover's genes as the core names them (pcore::cover::GENES, sent with the list): name and unit of each. */
 type Genes = [string, string][];
 
-/** Reads the list of slots (tape::things): the genes it names, then the cells. */
+/** Reads the list of slots (view::things): the genes it names, then the cells. */
 function readSlots(data: Uint8Array): { genes: Genes; cells: CellSlots[] } {
   const dv = new DataView(data.buffer, data.byteOffset, data.byteLength);
   let at = 0;

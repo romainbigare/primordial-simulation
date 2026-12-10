@@ -7,7 +7,7 @@ fn bends_shown(length: f32) -> f32 {
   return ease(BEND_PX.x * bends_e, BEND_PX.y * bends_e, length);
 }
 
-// The sample texel `n` of the tile of depth `depth` at column and row `tile` names by `code` (tape/src/ground/channels.rs
+// The sample texel `n` of the tile of depth `depth` at column and row `tile` names by `code` (view/src/ground/channels.rs
 // `code`): the sample that holds the texel's centre, stepped along each axis; none (-1) for 0.
 fn sample_of(n: vec2i, depth: f32, tile: vec2f, code: i32) -> vec2i {
   if (code <= 0) { return vec2i(-1); }

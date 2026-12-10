@@ -1,9 +1,9 @@
-// The cells' table of the live world (tape/src/table.rs `Rows`, wasm/src/frames.rs `table`): a row of numbers for each cell
+// The cells' table of the live world (view/src/table.rs `Rows`, wasm/src/frames.rs `table`): a row of numbers for each cell
 // of the world, which a square of the map reads from the cell that holds its centre (`of`). The worker sends the rows
 // that differ from the table the page holds, and the page lays them in place, so the page's table is always the latest
 // frame's whole.
 
-/** The numbers a cell's row is made of (the tiles' meta: tape/src/table.rs `ROW`, tape/src/stands.rs `KIND_ROW`,
+/** The numbers a cell's row is made of (the tiles' meta: view/src/table.rs `ROW`, view/src/stands.rs `KIND_ROW`,
  * `PLACE_ROW`, `DEAD_ROW`). */
 export interface RowShape { row: number; kind_row: number; place_row: number; dead_row: number }
 

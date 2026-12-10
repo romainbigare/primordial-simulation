@@ -1,4 +1,4 @@
-// The rock and the channels of the live map (web/src/land.ts, tape/src/ground/rock.rs): of each of the terrain's
+// The rock and the channels of the live map (web/src/land.ts, view/src/ground/rock.rs): of each of the terrain's
 // samples the depth of its loose ground, the largest stone its channel moves, its reach's slope and its channel's links; how much of the
 // bed shows where the loose ground thins; and a channel at a point: what runs through it and the shape of its bed and
 // of its water (`channel_at`), from the place along its line and its swing from its line without bends that the tiles
@@ -10,7 +10,7 @@
 // passes liquid (`grain_at`) and the liquid it holds for roots as the layer `avail` shows it; and in a fourth, the
 // slope up from it to the highest ground toward the light (`Laid.horizon`), a zero, how deep the load the liquid laid
 // lies on it, m, and the
-// decimal logarithm of the years its loose ground has lain (tape/src/ground/rock.rs).
+// decimal logarithm of the years its loose ground has lain (view/src/ground/rock.rs).
 @group(0) @binding(18) var rock_field: texture_2d<f32>;
 
 // Loose ground hides the bed from this depth on, m, and shows all of it at none: soils thinner than a few decimetres
@@ -115,7 +115,7 @@ fn grain_at(at: vec2f, place: Place, e: f32, organic: f32, shift: vec2f, lush: f
 }
 
 // What the samples' fourth plane holds at a point: its deposit as `Spot.deposit` holds it, and the slope up from it to
-// the highest ground toward the light, rise over run (tape/src/ground/horizon.rs).
+// the highest ground toward the light, rise over run (view/src/ground/horizon.rs).
 struct Laid { deposit: vec2f, horizon: f32 }
 // The deposit at the place `place` (`sample_place`), moved by its noise: how deep the load the liquid laid lies there,
 // m, and the decimal logarithm of the years its loose ground has lain (`LAID_PLANE`: a deposit's edge is eased where it
@@ -197,14 +197,14 @@ fn stone_and_fall(s: vec2i) -> vec2f {
   return textureLoad(rock_field, clamp(s, vec2i(0), vec2i(land.samples.xy) - 1), 0).yz;
 }
 
-// The wavelength of the bends of the channel of sample `s`, m (tape/src/ground/rock.rs: its make's plane; 0 for none,
+// The wavelength of the bends of the channel of sample `s`, m (view/src/ground/rock.rs: its make's plane; 0 for none,
 // `s.x < 0`).
 fn bend_length_of(s: vec2i) -> f32 {
   if (s.x < 0) { return 0.0; }
   return textureLoad(rock_field, clamp(s, vec2i(0), vec2i(land.samples.xy) - 1) + vec2i(0, MAKE_PLANE * i32(land.samples.y)), 0).w;
 }
 
-// A sample's channel's links are one number (tape/src/ground/rock.rs `links`): the step to the sample it runs to (1 to
+// A sample's channel's links are one number (view/src/ground/rock.rs `links`): the step to the sample it runs to (1 to
 // 8, its neighbours row by row without itself; 8 more where it joins that one as a tributary; 0: none), and `LINK_UP`
 // times the step to its main neighbour upstream.
 const LINK_UP = 17;

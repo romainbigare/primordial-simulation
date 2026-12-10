@@ -79,10 +79,10 @@ pub extern "C" fn open_world() -> *const u8 {
     })
 }
 
-/// What the ground of the live world is made of (`tape::Ground::parts_bytes`), for the tiles' workers (`ground_of_parts`).
+/// What the ground of the live world is made of (`view::Ground::parts_bytes`), for the tiles' workers (`ground_of_parts`).
 #[no_mangle]
 pub extern "C" fn ground_parts() -> *const u8 {
-    let bytes = with(|l| tape::Ground::parts_bytes(&l.world));
+    let bytes = with(|l| view::Ground::parts_bytes(&l.world));
     give(bytes)
 }
 
@@ -121,10 +121,10 @@ pub extern "C" fn ground_version() -> u32 {
 }
 
 /// The relief the world last built its samples from, the years since its start then and the world's cells
-/// (`tape::Ground::relief_bytes`), for the ground's worker (`ground_built`).
+/// (`view::Ground::relief_bytes`), for the ground's worker (`ground_built`).
 #[no_mangle]
 pub extern "C" fn relief() -> *const u8 {
-    let bytes = with(|l| tape::Ground::relief_bytes(&l.world));
+    let bytes = with(|l| view::Ground::relief_bytes(&l.world));
     give(bytes)
 }
 

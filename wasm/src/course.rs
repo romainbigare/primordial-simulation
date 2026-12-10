@@ -158,7 +158,7 @@ pub extern "C" fn course_rain() -> u32 {
 /// - f32 ×n, f32 ×n: of each sample the most of its depth squared times its speed squared over its banks so far, m⁴/s²,
 ///   and the most of its speed squared, m²/s² (`Frame::push`, `Frame::rush`: a stem breaks where `edit::reach` of them
 ///   passes its bound, the tape's kind row);
-/// - u16 ×n: the depth of the liquid over each sample's ground, m, as a half float (`tape::half`): it keeps three
+/// - u16 ×n: the depth of the liquid over each sample's ground, m, as a half float (`view::half`): it keeps three
 ///   significant digits from a mm film to a deep flood (1e-3 to 6.5e4 m) with no scale to choose, and the page reads it
 ///   as it reads the relief's halves; 0 over the open liquid (drawn by its own level);
 /// - u16 ×n, u16 ×n: the velocity east and south, m/s, as half floats (signed: a backwash runs seaward);
@@ -193,11 +193,11 @@ fn frame_bytes(w: &pcore::World, f: &Frame, over: bool) -> Vec<u8> {
     for v in [&f.arrive, &f.push, &f.rush] {
         v.iter().for_each(|v| b.extend(v.to_le_bytes()));
     }
-    f.depth.iter().for_each(|&v| b.extend(tape::half(v).to_le_bytes()));
-    f.velocity.iter().for_each(|v| b.extend(tape::half(v[0]).to_le_bytes()));
-    f.velocity.iter().for_each(|v| b.extend(tape::half(v[1]).to_le_bytes()));
-    f.lean.iter().for_each(|v| b.extend(tape::half(v[0]).to_le_bytes()));
-    f.lean.iter().for_each(|v| b.extend(tape::half(v[1]).to_le_bytes()));
+    f.depth.iter().for_each(|&v| b.extend(view::half(v).to_le_bytes()));
+    f.velocity.iter().for_each(|v| b.extend(view::half(v[0]).to_le_bytes()));
+    f.velocity.iter().for_each(|v| b.extend(view::half(v[1]).to_le_bytes()));
+    f.lean.iter().for_each(|v| b.extend(view::half(v[0]).to_le_bytes()));
+    f.lean.iter().for_each(|v| b.extend(view::half(v[1]).to_le_bytes()));
     b.extend((f.offshore.len() as u32).to_le_bytes());
     f.offshore.iter().for_each(|&(k, m3)| {
         b.extend((k as u32).to_le_bytes());

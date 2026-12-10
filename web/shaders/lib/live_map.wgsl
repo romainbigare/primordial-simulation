@@ -1,6 +1,6 @@
 // The tiles' third plane (web/src/ground.ts `PLANE_C`): of each texel that holds a channel, the sample of the nearest
 // line of another channel (named as `areas` names its own, land_tile.wgsl `sample_of`; 0: none) and the distance to it, m
-// (tape/src/ground/channels.rs `others`). Read only where a point holds a channel near its line.
+// (view/src/ground/channels.rs `others`). Read only where a point holds a channel near its line.
 @group(0) @binding(24) var others: texture_2d_array<f32>;
 
 // The other channel near the point at `at` (river.wgsl `joined`): its water's half width at its mean flow

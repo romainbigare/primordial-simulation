@@ -57,7 +57,7 @@ export interface Kept { depth: number; x: number; y: number; layer: number; came
 export interface Lie { h: Float32Array; twi: Uint16Array; pond: Int16Array }
 /** What the walk reads of a tile of its own depth (`navTile`), a texel each, without the gutter: the ground's height, m, the
  * signed distance to its channel's line, m (`NO_CHANNEL_M` where none reaches), that channel's sample as the tile names it
- * (its step from the texel's own: tape/src/ground/channels.rs `code`; 0: none) and the pond the texel lies in (-1: none);
+ * (its step from the texel's own: view/src/ground/channels.rs `code`; 0: none) and the pond the texel lies in (-1: none);
  * `x` and `y` the tile's column and row, `texel` a texel's side, m. */
 export interface NavLie { x: number; y: number; texel: number; h: Float32Array; sd: Float32Array; code: Uint16Array; pond: Int16Array }
 /** The bytes a `NavLie` takes: height and distance (4 each), channel and pond (2 each), a texel. */

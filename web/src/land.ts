@@ -1,5 +1,5 @@
 // The live map as the GPU draws it (web/shaders/land.wgsl): the ground from its tiles (ground.ts), the state from the
-// cells' table the world's worker sends with each frame (tape/src/table.rs), what runs through each of the terrain's
+// cells' table the world's worker sends with each frame (view/src/table.rs), what runs through each of the terrain's
 // samples (sent when it changed enough to show), and the numbers of the laws the core applies inside a cell. The page
 // adds to the table what it decides itself: the ground's own colour and the sea, the land's ice, and the layer drawn.
 import { Box, Draw, Gpu, Texture, Uniforms } from './gpu';
@@ -19,7 +19,7 @@ import { BIND, TABLE_PLANE, TABLE_PLANES, TABLE_ROW, TABLE_SATURATED_AT } from '
 
 /** The numbers of the laws inside a cell as the core sends them (wasm/src/lib.rs `meta`, `Physics`), the discharge per
  * metre a css pixel takes past which a channel shows as a line, m³/s per m, and that line's law (its css pixels, the
- * power it widens by, the most times: tape/src/ground/channels.rs `LINE_PX`), and the volume of a mol of the key
+ * power it widens by, the most times: view/src/ground/channels.rs `LINE_PX`), and the volume of a mol of the key
  * liquid, m³. */
 export interface Laws { soil_m: number; wet_depth: number; rooted_from: number; channel_width: number; channel_width_exp: number; channel_depth: number; channel_depth_exp: number; line: number; line_law: [number, number, number]; flood: number; station: number; film: number; flood_load: number; liquid_m3: number }
 /** How many times its mean depth a channel's water is deepest in its thread (a parabola across: land.wgsl `BED_MIDDLE`). */

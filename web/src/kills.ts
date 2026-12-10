@@ -7,7 +7,7 @@
 // cell, the slots and the month), never rounded up (CLAUDE.md 3.2).
 
 /** The members of prey group `preyGroup` of cell `cell` that eater group `eaterGroup` of the same cell killed in the last month
- * (tape/src/herds.rs): a group is a slot's adults (0 to the slots - 1) or its young (the slots on). */
+ * (view/src/herds.rs): a group is a slot's adults (0 to the slots - 1) or its young (the slots on). */
 export interface TakerKill { cell: number; preyGroup: number; eaterGroup: number; members: number }
 
 /** The share of the members of a slot of `n` whole members that stand in square `j` of the `q` squares of its cell:

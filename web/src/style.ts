@@ -1,7 +1,7 @@
 // The Earth view's style for the plant cover (web/shaders/lib/style.wgsl holds the style of each pixel): the colours a
 // kind of cover is drawn in, pushed apart from one another, in the olive and dark greens leaves show from a plane (not
 // a painted map's bright greens), and turning with the season; and the design its plants are drawn with (the form of
-// a tree's crown is form.ts's). Each is a function of the kind's numbers alone (tape/src/stands.rs), so the same
+// a tree's crown is form.ts's). Each is a function of the kind's numbers alone (view/src/stands.rs), so the same
 // numbers always give the same look and a kind that evolves drifts smoothly from its parent. The marks near (cover.wgsl) and the field far away (cover_field.wgsl) draw the same colours
 // (`seenFar`). Colours are worked in OKLab (Ottosson 2020), whose distances follow the eye's, and handed on as
 // reflectances in linear light.

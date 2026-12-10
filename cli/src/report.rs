@@ -2,7 +2,8 @@
 
 use pcore::check::Totals;
 use pcore::{World, AIR};
-use tape::{Recorder, Spent, RIVER_CATCH, RIVER_FLOOR, TAPE};
+use tape::{Recorder, Spent, TAPE};
+use tape::{RIVER_CATCH, RIVER_FLOOR};
 use worldgen::life::Seeding;
 use pcore::store::Class;
 use std::time::Duration;

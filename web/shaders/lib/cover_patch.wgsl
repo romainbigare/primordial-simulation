@@ -24,7 +24,7 @@ var<private> cell_across: vec2i = vec2i(0);
 var<private> across_share: vec2f = vec2f(0.0);
 
 // Of the point `at`, m from the map's north-west corner, seen at `e` m a pixel: the square of the cell its warped place
-// lies in (`PATCH_WARP`; x -1 off the map), the patch past the first of that cell's cover (tape/src/stands.rs `places`,
+// lies in (`PATCH_WARP`; x -1 off the map), the patch past the first of that cell's cover (view/src/stands.rs `places`,
 // canopy.ts `PLACES`) it takes the most of (0: none) and the share of the point that patch takes, and the cell's other
 // patch's where the two meet (`PATCH_MEET_M`), as they meet the rest of their cell over its margin (`PATCH_EDGE_M`, ragged.wgsl `meet`) and as far as the point is its cell's;
 // the steps to the cells across the nearer of its cell's edges along x and along y, and the share of the point each
@@ -34,7 +34,7 @@ var<private> across_share: vec2f = vec2f(0.0);
 // way), the edge's patches fingering it into the cells' meeting band, so it meets no cell's edge along a line. Where
 // no cell holds a patch (the field has no patch's layers) no noise is read: the square the point lies in, none of its
 // neighbours'. With `cells` the shares of the cells across are found everywhere (as a mark's foot reads them).
-// Any level above this is a flood patch's (tape/src/stands.rs `NOT_LOW_M`, -1e4, none), and how far a point lies inside
+// Any level above this is a flood patch's (view/src/stands.rs `NOT_LOW_M`, -1e4, none), and how far a point lies inside
 // or outside its level's contour is held to `LOW_REACH_M` m (a flat shore's contour lies kilometres off).
 const NOT_LOW_LEAST_M = -9000.0; const LOW_REACH_M = 400.0; const LOW_SLOPE_LEAST = 0.02;
 // How far under the contour of level `level` a point on ground `g` (height, slope east and south) lies, in squares of
@@ -172,7 +172,7 @@ fn foot_patch_at(at: vec2f) -> vec3i {
 }
 
 // Of patch `p` of the cell of square `q` (`foot_patch`): the dead walls flames left standing on it, kg a m² of its
-// land, the height they stood to, m, and the years since they died (tape/src/stands.rs `dead`); none off the map.
+// land, the height they stood to, m, and the years since they died (view/src/stands.rs `dead`); none off the map.
 fn patch_dead(p: vec3i) -> vec3f {
   if (p.x < 0) { return vec3f(0.0); }
   let q = clamp(p.yz, vec2i(0), vec2i(land.map.yz) - 1);

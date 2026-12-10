@@ -3,7 +3,7 @@
 
 use worldgen::testkit::{self, COLD_K, FROM, SQUARES, WARM_K};
 
-/// Of a kind's numbers in a square's row (tape/src/stands.rs `row`): its starting kind, its built cover and its large
+/// Of a kind's numbers in a square's row (view/src/stands.rs `row`): its starting kind, its built cover and its large
 /// plants' height; of a cell's row (`Table::frame`), its ground's temperature and its ice.
 const ROOT: usize = 0;
 const BUILT: usize = 1;
@@ -20,14 +20,14 @@ const TALL_WITHIN: f64 = 0.01;
 fn the_card_holds_what_was_set() {
     let w = testkit::card();
     w.cfg.validate().expect("the card's settings pass");
-    let table = tape::Table::new(&w);
+    let table = view::Table::new(&w);
     let (_, t) = table.frame(&w);
     for (r, row) in SQUARES.iter().enumerate() {
         for (c, sq) in row.iter().enumerate() {
             let s = (FROM.1 + r) * w.map.w + FROM.0 + c;
             let row = t.cell(table.squares()[s]);
-            let (cell, kinds) = (&row[..tape::ROW], &row[tape::ROW..tape::ROW + t.kinds * tape::KIND_ROW]);
-            let held: Vec<&[f32]> = kinds.chunks(tape::KIND_ROW).filter(|k| k[ROOT] >= 0.0 && k[BUILT] > 0.0).collect();
+            let (cell, kinds) = (&row[..view::ROW], &row[view::ROW..view::ROW + t.kinds * view::KIND_ROW]);
+            let held: Vec<&[f32]> = kinds.chunks(view::KIND_ROW).filter(|k| k[ROOT] >= 0.0 && k[BUILT] > 0.0).collect();
             assert_eq!(held.len(), sq.stands.len(), "square {c} {r}: its stands");
             for st in sq.stands {
                 let k = held.iter().find(|k| k[ROOT] as usize == st.row).unwrap_or_else(|| panic!("square {c} {r}: row {}", st.row));

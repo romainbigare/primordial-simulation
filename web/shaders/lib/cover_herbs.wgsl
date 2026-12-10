@@ -1,5 +1,5 @@
 // The herbs' sward: their plants thicker and thinner by up to `SWARD` of their mean over tufts of `SWARD_M`; they cover
-// the share of the ground their leaves close by the cover's light law (canopy.ts `Paint`, tape/src/stands.rs `plants`),
+// the share of the ground their leaves close by the cover's light law (canopy.ts `Paint`, view/src/stands.rs `plants`),
 // so a thin sward lets the ground show through. Its tone varies by up to `TUFT_TONE` over the tufts and by up to `SWATH`
 // over swathes of `SWATH_M`, as far as its images do not show them.
 const SWARD = 0.45; const SWARD_M = 0.35;

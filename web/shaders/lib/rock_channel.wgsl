@@ -25,7 +25,7 @@ fn next_along(s: vec2i, at: vec2f) -> Next {
 // slope (a pond's sample: the body passes the liquid, laws.md 1.2, and its samples' channels carry little) the largest
 // of that and the discharges of the samples down its way, up to `POND_STEPS` of them, so the line from where a lake's
 // drawn water ends to its outlet carries what leaves the lake: the shore drawn lies up to a few samples from the
-// samples' own (tape/src/ground/shore.rs `MOUTH_MOST`).
+// samples' own (view/src/ground/shore.rs `MOUTH_MOST`).
 const POND_STEPS = 4;
 fn discharge_through(s: vec2i) -> f32 {
   var q = discharge_of(s);
@@ -50,11 +50,11 @@ fn discharge_at(g: Tiled, at: vec2f) -> f32 {
 }
 
 // A channel's bed is as wide as the flow that shapes it, its floods: the bankfull discharge, the flood of every year or
-// two, `land.reach.y` times the mean flow (tape/src/ground/bends.rs `FLOOD`). The half width of the bed of a channel
+// two, `land.reach.y` times the mean flow (view/src/ground/bends.rs `FLOOD`). The half width of the bed of a channel
 // that carries `q` m³/s this month, m: the channel law's (flow/channel.rs) at that many times it.
 fn banks_of(q: f32) -> f32 { return 0.5 * land.channel.x * pow(land.reach.y * q, land.channel.y); }
 
-// At one place a channel's water grows wider with its discharge far less than from channel to channel (tape/src/ground/
+// At one place a channel's water grows wider with its discharge far less than from channel to channel (view/src/ground/
 // bends.rs `STATION_EXP`): at its mean flow the water is `land.reach.z` of the bed its floods cut wide.
 // A bed's width varies along it by up to `BED_VARY` either way, over lengths of `BED_VARY_M` (the second half as
 // strong), each a whole share of the length the place along a channel is kept modulo. (Farther from the line than
@@ -108,7 +108,7 @@ struct Channel { bed: f32, water: f32, middle: f32, mean: f32, deep: f32, bend: 
 fn channel_at(g: Tiled, q: f32) -> Channel { return channel_of(g, q, banks_of(q), through_band(g, 0.0)); }
 // The height of ground `g` over the nearest water, standing or running, m: over the standing liquid's level `over`
 // (land_state.wgsl `over_ponds`), or over channel `ch`'s water as its banks rise from its edge, as far as the channel shows
-// (`shown`, 0..1). A texel holds the line of one channel, out to its bed and `CLAIM_TEXELS` past it (tape/src/ground/
+// (`shown`, 0..1). A texel holds the line of one channel, out to its bed and `CLAIM_TEXELS` past it (view/src/ground/
 // channels.rs), and past that it holds another's, so the channel's reach `held` (1 to 0) ends over `BANK_FADE_M` m
 // (a texel at least) past its bed. The height there counts the more the less of the point is the channel's, as
 // `over_ponds` does: the banks' height divided by `held`, not a blend with `over` (up to `NO_LIQUID_M`, which would

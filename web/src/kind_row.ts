@@ -1,4 +1,4 @@
-// A kind's row of the core's table as the page reads it (tape/src/stands.rs `row`): its numbers, its groups of plants by
+// A kind's row of the core's table as the page reads it (view/src/stands.rs `row`): its numbers, its groups of plants by
 // size, its crowns as they stand through the year, and the colour of its leaves.
 import type { KindLook, Rgb } from './style';
 import { clamp, smooth } from './earth';
@@ -7,16 +7,16 @@ import { GROUPS, TABLE_GROUP, TABLE_GROUP_WORDS, TABLE_KIND, TABLE_KIND_WORDS, T
 
 /** The rows `groupsOf` fills, one a group (the kinds' table holds `GROUPS` of them, one number of a plane each, lib/mark.wgsl). */
 const GROUP_ROWS = Array.from({ length: GROUPS }, () => new Float32Array(TABLE_KIND_WORDS));
-/** The numbers of a kind in the core's row (tape/src/stands.rs `row`: `TABLE_KIND`), then of each of its groups of plants `TABLE_GROUP`
+/** The numbers of a kind in the core's row (view/src/stands.rs `row`: `TABLE_KIND`), then of each of its groups of plants `TABLE_GROUP`
  * from `TABLE_KIND_WORDS` on (the large plants first, empty ones last), then `TABLE_TAIL`: how deep under its cell's level its line
  * lies, m (it stands on the ground above it, the core's `Cover::line`), the share of its ground under liquid, and how dense its
- * plants stand on its land's saturated strips and on its drier rest, over their mean on its land (tape/src/stands.rs `dense`). */
+ * plants stand on its land's saturated strips and on its drier rest, over their mean on its land (view/src/stands.rs `dense`). */
 export const K = { ...TABLE_KIND, ...TABLE_TAIL } as const;
 /** The place of number `word` of group `g` of a kind's row. */
 const groupAt = (g: number, word: number) => TABLE_KIND_WORDS + g * TABLE_GROUP_WORDS + word;
 
 /** The groups of plants of the kind of row `r` (`TABLE_GROUP`), the held ones, the large first: each a row of its own of
- * its plants' count, height, stem and crown, and the share of the ground its crowns cover (tape/src/stands.rs `plants`:
+ * its plants' count, height, stem and crown, and the share of the ground its crowns cover (view/src/stands.rs `plants`:
  * the crowns of its plants a m² at their width), the rest its kind's. The rows are scratch the next call fills anew
  * (a frame finds the groups of every kind of every square). */
 export function groupsOf(r: Float32Array): Float32Array[] {
@@ -42,10 +42,10 @@ const CROWN_PER_STEM = 20;
 
 /** The crowns of a kind that stands as plants (row `r`) on the share `rooted` of its square: as wide as its wood holds
  * them through the year, not as its leaves cover the ground this month, so its plants keep their size and place as it
- * sheds and leafs out, bare ones too (no capture area, `tape/src/stands.rs` `plants`): `CROWN_PER_STEM` of its stem's
+ * sheds and leafs out, bare ones too (no capture area, `view/src/stands.rs` `plants`): `CROWN_PER_STEM` of its stem's
  * width, no wider than its plants' share of the ground lets them stand, never narrower than its leaves cover; the share
  * of the ground they cover then, and how closed a crown is with the leaves it bears (the cover's light law over that
- * ground, as `tape/src/stands.rs` `plants`; 0 for a bare one). */
+ * ground, as `view/src/stands.rs` `plants`; 0 for a bare one). */
 export function standingCrowns(r: Float32Array, rooted: number): { width: number; cover: number; closed: number } {
   if (r[K.perM2] <= 0) return { width: r[K.width], cover: r[K.cover], closed: r[K.crown] };
   const room = Math.sqrt(rooted / ((Math.PI / 4) * r[K.perM2]));
