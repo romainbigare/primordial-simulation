@@ -1,0 +1,184 @@
+//! The month of the cover of one cell: its light reaction, upkeep, losses and fall.
+
+use crate::cover::around::Around;
+use crate::cover::budget::{self, BUDGET, DIED, SHED, STORED};
+use crate::cover::dna::Dna;
+use crate::cover::{Cover, Parts, EMPTY_KG, NO_ROOT, NP, SLOTS, WALL};
+use crate::{Counters, World};
+use super::*;
+use crate::cover::Footing;
+
+/// A slot's layer in the canopy: where its crown starts and ends, m, its leaf per m² of the ground its plants hold,
+/// its mass, and its slot (`canopy::shade`).
+type Layer = (f64, f64, f64, f64, usize);
+
+/// The month over `dt` s of the cover `c` of cell `i` (its place on the map, where its seeds go from) that reads `a`:
+/// each slot stands on the ground above its line, its roots working where they get the oxidising gas (`feet`); it
+/// catches light, runs its light reaction, pays its upkeep, builds and sends seeds (into
+/// `Cover::seeds`); alike slots merge, and slots left with no built cover empty into its remains. With no ground it holds
+/// no plants, and its seeds lying wait on the ground under the liquid. Returns what it changed outside itself
+/// (`Books`) and the light it caught, J; what it lost and rounded is counted in `counts`.
+pub fn live(w: &World, c: &mut Cover, p: &Parts, a: &Around, (i, dt): (usize, f64), counts: &mut Counters) -> (Books, f64) {
+    let (chem, ph) = (&w.chem, &w.cfg.phys);
+    let (area, mm, t, rho) = (crate::cover::ground(w, i), p.mm(chem), a.t, chem.subs[p.sub[WALL]].density[0]);
+    // The slots it uses (`Cover::slots`).
+    let n = c.slots(w.cfg.variety);
+    // The light since the last step: its capture areas share it down through their crowns, each on the share of its
+    // ground its roots hold.
+    let dl = (a.light - c.mark).max(0.0);
+    c.mark = a.light;
+    // The seeds lying on its ground first: what wakes takes part in the month as seedlings.
+    let mut flows = [0.0; BUDGET.len()];
+    let e = p.content(chem);
+    let feet = feet(w, c, (&mm, rho, n), i, &a.soak);
+    let lying = crate::cover::lying::month(w, c, p, a, (i, area, dt), &mut flows, counts);
+    if area <= 0.0 {
+        return (bare_month(w, c, (p, a), (&mm, &e, n), (Books::new(a.air.clone(), flows), &lying), counts), 0.0);
+    }
+    crate::cover::stand::thin(c, &mm, (ph, rho, n), area);
+    let (mut s, layers) = read_slots(w, c, (p, a), (i, area, dt), (&mm, rho, n), &feet);
+    crate::cover::canopy::shade(c, &layers, |q, f, bottom, layer| (s[q].shade, s[q].bottom, s[q].layer) = (f, bottom, layer));
+    let (a_abs, lit): (f64, f64) = (s[..n].iter().map(|x| x.abs).sum(), s[..n].iter().map(|x| x.abs * x.shade).sum());
+    let caught = dl * a_abs;
+    let mut b = Books::new(a.air.clone(), flows);
+    (0..NP).for_each(|q| b.dead[p.sub[q]] += lying[q]);
+    let before = c.content(&e);
+    // The light per unit of absorbing area at the top of its layers: with no leaves, all that reaches the ground.
+    let per = if lit > 0.0 { caught / lit } else { dl };
+    let stored = light(chem, ph, c, p, &mut s[..n], (per, w.mesh.cells().area()[i], a, dt), &mut b);
+    b.budget[STORED] += c.content(&e) - before;
+    let all: f64 = stored.iter().sum();
+    c.keep = if caught > 0.0 { (all / caught) as f32 } else { 0.0 };
+    let (mut order, mut n_order) = ([0; SLOTS], 0);
+    for q in (0..n).filter(|&q| s[q].built > 0.0) {
+        (order[n_order], n_order) = (q, n_order + 1);
+    }
+    let order = &mut order[..n_order];
+    order.sort_by(|&a, &b| s[b].shade.total_cmp(&s[a].shade));
+    let order = &*order;
+    let (pays, season) = crate::cover::season::pay(w, c, (p, &e), (&mut s, &stored), order, (t, dt), (&mut b, counts));
+    grow(w, c, (p, &e), (&s, pays, season), order, (i, a, dt), (&mut b, counts));
+    ran(&s, order, (i, crate::cover::moist(&a.soak, false)), counts);
+    close_month(w, c, (p, a), (&mm, &e, rho, n), (area, dt), (&stored, &feet, order), (&mut b, counts));
+    (b, caught)
+}
+
+/// The month of the cover of a cell with no ground: no plants, the remains of its slots counted with the seeds lying
+/// that died (`lying`), `b` the books of its month.
+fn bare_month(w: &World, c: &mut Cover, (p, a): (&Parts, &Around), (mm, e, n): (&[f64; NP], &[f64; NP], usize), (mut b, lying): (Books, &[f64; NP]), counts: &mut Counters) -> Books {
+    (0..NP).for_each(|q| b.dead[p.sub[q]] += lying[q]);
+    empty(c, (p, mm, e, n), &mut b);
+    (c.keep, c.film, c.reach) = (0.0, 0.0, 0.0);
+    remember(c, a.soak.moist, w.cfg.months_per_year as f32);
+    counts.cover_budget.iter_mut().zip(b.budget).for_each(|(a, f)| *a += f);
+    b
+}
+
+/// What each used slot of the cover `c` of cell `i` is this month (`Slot`), and its layers in the canopy: its living
+/// and leaf cover, the light it absorbs, its activity by its drought (on its land by the liquid of the ground its plants
+/// stand on, `Footing::act`; under the liquid full) and its roots' share of the key liquid, over the ground of area `area`, m².
+fn read_slots(w: &World, c: &mut Cover, (p, a): (&Parts, &Around), (i, area, dt): (usize, f64, f64), (mm, rho, n): (&[f64; NP], f64, usize), feet: &[Footing; SLOTS]) -> ([Slot; SLOTS], Vec<Layer>) {
+    let (chem, ph) = (&w.chem, &w.cfg.phys);
+    let mut s = [Slot::default(); SLOTS];
+    // Per unit of the light reaction, the key liquid a leaf draws in this air (`drink`).
+    let per_unit = drink(chem, p, a).0;
+    let pace = chem.reactions[p.burn].relative_rate(a.t, ph.t_cat);
+    let mut layers: Vec<Layer> = Vec::with_capacity(SLOTS);
+    for (q, sq) in s.iter_mut().enumerate().take(n) {
+        let built = c.built(mm, q);
+        if c.root[q] == NO_ROOT || built <= EMPTY_KG {
+            continue;
+        }
+        let (dna, living) = (Dna::of(ph, &c.genes[q]), c.living(mm, q));
+        let leaf = dna.leaf * living;
+        let refl = c.reflectance(chem, p, q);
+        let sizes = c.sizes(ph, mm, q);
+        let h = sizes.height(ph, rho, sizes.large());
+        let need = crate::cover::stand::need(ph, h);
+        let foot = feet[q];
+        let (act, work) = ((1.0 - foot.wet) * foot.act + foot.wet * crate::cover::activity(&c.genes[q], 1.0), foot.work);
+        let sapwood = crate::cover::stand::sapwood(ph, (leaf, sizes.lift(ph, rho)), c.walls(ph, mm, q), rho);
+        let roots = crate::cover::upkeep::root_share(w, p, (pace, dt), per_unit, &c.genes[q]);
+        *sq = Slot { built, living, leaf, abs: leaf * (1.0 - refl), act, work, wet: foot.wet, airless: foot.airless, rise: foot.rise, sapwood, roots, refl, pace, dna, ..Default::default() };
+        // The share of its ground (`cover::ground`) its plants hold: where its loose ground is as deep as their roots need (found again
+        // only when their need has moved by more than a bin of depth).
+        if crate::cover::stand::moved(c.need[q], need) {
+            c.rooted[q] = crate::cover::stand::rooted_in(w, i, need) as f32;
+            c.need[q] = need as f32;
+        }
+        let (base, top) = c.crown(ph, mm, area, q, h);
+        layers.push((base, top, leaf / (area * c.patch_share(q)), c.on(q), q));
+    }
+    (s, layers)
+}
+
+/// The end of the month of the cover `c` of cell `i`: its plants grow where their roots gain (`soak::strips_share`; of
+/// what each slot holds now, what it stored this month went to its strips and its rest by what a plant gains on each;
+/// the rest stands where it stood); thin, merge alike slots, empty slots left with no built cover, and let the cured
+/// and the standing dead fall.
+fn close_month(w: &World, c: &mut Cover, (p, a): (&Parts, &Around), (mm, e, rho, n): (&[f64; NP], &[f64; NP], f64, usize), (area, dt): (f64, f64), (stored, feet, order): (&[f64; SLOTS], &[Footing; SLOTS], &[usize]), (b, counts): (&mut Books, &mut Counters)) {
+    let ph = &w.cfg.phys;
+    for &q in order {
+        let now = budget::held(e, &c.mol[q]);
+        if now > 0.0 {
+            let (grew, on) = (stored[q].clamp(0.0, now), feet[q].strip);
+            c.strip[q] = ((on * (now - grew) + crate::cover::strips_share(on, feet[q].gain) * grew) / now) as f32;
+        }
+    }
+    crate::cover::stand::thin(c, mm, (ph, rho, n), area);
+    crate::cover::stand::merge_alike(c, mm, (ph, n));
+    remember(c, a.soak.moist, w.cfg.months_per_year as f32);
+    empty(c, (p, mm, e, n), b);
+    fall(&mut c.cured, (p, e), (ph.cured_life, dt), (b, SHED));
+    c.patches.iter_mut().for_each(|k| fall(&mut k.snag, (p, e), (ph.snag_life, dt), (b, DIED)));
+    counts.cover_budget.iter_mut().zip(b.budget).for_each(|(a, f)| *a += f);
+}
+
+/// What the cover of cell `i` ran at (`cover::CellRan`), counted for the tape: its slots `order`, `s` in the month, and
+/// the share of what the drier rest of its land holds for roots that it held, `roots`.
+pub(super) fn ran(s: &[Slot; SLOTS], order: &[usize], (i, roots): (usize, f64), counts: &mut Counters) {
+    let mut out = crate::cover::CellRan { roots: roots as f32, ..Default::default() };
+    for &q in order {
+        out.slots[q] = crate::cover::Ran { act: s[q].act as f32, frozen: s[q].frozen as f32, wet: s[q].wet as f32 };
+    }
+    counts.ran.push((i as u32, out));
+}
+
+/// Where each of the `n` slots in use of cover `c` of cell `i` stands this month (`cover::footing` above its line, a
+/// slot in its first month taking the line of all the ground it may hold, at the roots its large plants need), its land
+/// meeting their roots as `soak`: its share of the cell's ground is `Cover::stands`.
+pub(super) fn feet(w: &World, c: &mut Cover, (mm, rho, n): (&[f64; NP], f64, usize), i: usize, soak: &crate::cover::Soak) -> [crate::cover::Footing; SLOTS] {
+    let ph = &w.cfg.phys;
+    let mut out = [crate::cover::Footing::default(); SLOTS];
+    for x in (0..n).filter(|&x| c.root[x] != NO_ROOT) {
+        let need = crate::cover::stand::need(ph, c.height(ph, mm, rho, x));
+        let line = (c.line[x] >= 0.0).then_some(c.line[x] as f64);
+        out[x] = crate::cover::footing(w, i, &c.genes[x], need, soak, line.map(|l| (l, c.strip[x] as f64)));
+        (c.line[x], c.stands[x], c.strip[x]) = (out[x].line as f32, out[x].share as f32, out[x].strip as f32);
+    }
+    out
+}
+
+/// What stands dead in a cover, `standing` (its cured leaves, `Cover::cured`, or a patch's dead walls, `Patch::snag`), falls
+/// to its remains over `dt` s, the share 1 − e^(−dt / `life`) of it, booked as the budget's flow `flow` (its parts `p`
+/// hold `e` J a mol).
+pub(super) fn fall(standing: &mut [f64; NP], (p, e): (&Parts, &[f64; NP]), (life, dt): (f64, f64), (b, flow): (&mut Books, usize)) {
+    let share = 1.0 - (-dt / life).exp();
+    for q in 0..NP {
+        let m = standing[q].max(0.0) * share;
+        (standing[q], b.dead[p.sub[q]]) = (standing[q] - m, b.dead[p.sub[q]] + m);
+        b.budget[flow] -= m * e[q];
+    }
+}
+
+/// The slots of the `n` in use of cover `c` (its parts `p` of masses `mm`, holding `e` J a mol) left with no built cover
+/// empty into its remains (`Books::dead`).
+pub(super) fn empty(c: &mut Cover, (p, mm, e, n): (&Parts, &[f64; NP], &[f64; NP], usize), b: &mut Books) {
+    for x in 0..n {
+        if c.root[x] != NO_ROOT && c.built(mm, x) <= EMPTY_KG {
+            (0..NP).for_each(|q| b.dead[p.sub[q]] += c.mol[x][q]);
+            b.budget[DIED] -= budget::held(e, &c.mol[x]);
+            c.clear(x);
+        }
+    }
+}
