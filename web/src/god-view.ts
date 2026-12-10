@@ -22,6 +22,11 @@ const FILL_MOST_MS = 4000;
  * ground in view shows the samples it built (`GodPage.ground`). */
 export interface Lake { at: [number, number]; radius: number; ink: string; began: number; from: number; settled: number }
 
+/** The brush's radii, m (its sizes), the one it starts at, and how long its size shows on the map after one is picked, ms. */
+export const RADII_M = [150, 300, 600, 1000, 2000, 3000], FIRST_RADIUS = 2, SIZE_SHOWN_MS = 1500;
+/** The radii a tool that takes no brush smaller than `least` m may have. */
+export const radiiFor = (least = 0): number[] => RADII_M.filter(m => m >= least);
+
 /** What the brush is as `GodView.brush` draws it: its tool, place (squares) and radius (m), the sight (`GodPage.aim`;
  * null: the brush is under the pointer), why the tool cannot act there ('': it can), the stroke under way and the one
  * whose heat shows (the last of those), and where the map's corner is (`ox`, `oy`) and how many pixels a square takes. */

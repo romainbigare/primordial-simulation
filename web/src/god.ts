@@ -11,24 +11,20 @@ import { litSites } from './god-fire';
 import { holdButton } from './god-controls';
 import { heatOf, paintWhy, settledNote } from './god-answers';
 import { GodMenu } from './god-menu';
-import { Shower, type Meteor } from './meteor';
-import { Storm } from './storm';
+import type { Shower } from './meteor';
+import type { Storm } from './storm';
+import { Effects } from './god-effects';
 import { Pointer } from './god-pointer';
-import { Floods } from './god-floods';
 import type { Stroke } from './god-paint';
 import { Brushwork } from './god-brushwork';
 import { DRIVERS, type Driver, type RunHost } from './god-run';
-import { GodView } from './god-view';
+import { FIRST_RADIUS, GodView, RADII_M, SIZE_SHOWN_MS, radiiFor } from './god-view';
 import type { BrushSpecs } from './brush-overlay';
 
-/** The brush's radii, m (its sizes), and the one it starts at. */
-const RADII_M = [150, 300, 600, 1000, 2000, 3000], FIRST_RADIUS = 2;
 /** A stroke of a tool that rests (`GodTool.rests`) settles this long after the brush was let go, ms, unless a stroke of
  * it begins before then and goes on with it: a short lift of the brush does not settle the world (a pause of the core
  * of a few hundred ms). */
 const SHAPE_REST_MS = 400;
-/** How long the brush's size shows on the map after one is picked, ms. */
-const SIZE_SHOWN_MS = 1500;
 
 /** The driver of the kind of tool `t`'s stroke. */
 const driverOf = (t: GodTool): Driver => DRIVERS[t.run.kind];
@@ -39,36 +35,28 @@ export class God implements RunHost {
   stroke: Stroke | null = null;
   /** The plain reason the last paint edited none of the cells under it ('': it did, or none was asked). */
   private lastWhy = '';
-  /** The place under the cursor, and what the core says lies there. */
   private pointer: Pointer;
-  /** The strokes ended whose settling the core has not answered yet, oldest first: the core answers in the order it was
-   * asked, so the answers to their paints and their settling come before those of the stroke under way. The stroke
-   * let go that waits `SHAPE_REST_MS` to settle (`GodTool.rests`), and its timer; and what waits for the world to be
-   * settled (`whenSettled`). */
+  /** The strokes ended whose settling the core has not answered yet, oldest first (it answers in the order asked, so its
+   * answers to them come before those of the stroke under way). */
   private ended: Stroke[] = [];
   /** The strokes begun so far, and the number of the stroke the core can undo (none: -1). */
   private strokes = 0;
   private undoId = -1;
+  /** The stroke let go that waits `SHAPE_REST_MS` to settle (`GodTool.rests`), its timer, and what waits for the world to
+   * be settled (`whenSettled`). */
   private resting: Stroke | null = null;
   private restTimer = 0;
   private waiters: (() => void)[] = [];
-  /** What the effects over the map show as the last `draw` found it, for the GPU to draw (brush-overlay.ts). */
-  effects: BrushSpecs = { fire: null, storm: null, meteor: null, wave: null };
   /** What the last stroke did that the player should know ('': nothing): it buried water (`FILLED`). */
   private note = '';
   /** Whether a stroke settled that can be undone (the core keeps one). */
   private undoable = false;
-  /** The button held for a stroke where the brush stands at the sight (`GodPage.aim`), and the menu it stands in. */
+  /** The button held for a stroke where the brush stands at the sight (`GodPage.aim`), the menu it stands in, the paints of
+   * a stroke with the trail of a planting, and the shower, storm and waves (god-effects.ts). */
   private holdButton: HTMLButtonElement;
   private menu: GodMenu;
-  /** The paints of a stroke and the trail of a planting. */
   private work: Brushwork;
-  /** The meteor shower of a tool that rains (`ShowerRun`): its bodies falling and what their landings left. */
-  readonly shower: Shower;
-  /** The storm of a tool that brings one (`HeldRun.storm`). */
-  readonly storm: Storm;
-  /** The waves at sea and the floods they start. */
-  private flooding: Floods;
+  private fx: Effects;
   private view = new GodView();
 
   /** `editor`: the live world's, where there is one; `classes`: the tools, in their classes. */
@@ -77,27 +65,14 @@ export class God implements RunHost {
     this.holdButton = holdButton(() => { const aim = this.page.aim(); return aim !== null && this.start(...aim); }, () => this.end());
     this.work = new Brushwork({ page, editor, radiusM: () => this.radius, stroke: () => this.stroke, said: why => { this.lastWhy = why; } });
     this.pointer = new Pointer({ editor, aiming: () => this.aiming(), drawnAt: () => this.view.drawnAt, toolOn: () => this.tool !== null, redraw: () => page.redraw(), answered: (was, p) => this.answered(was, p) });
-    this.shower = new Shower({
-      where: () => this.stroke?.now ?? null, radiusM: () => this.radius, squareM: () => page.squareM(),
-      probe: (at, answer) => this.editor()?.probe(at[0], at[1], answer), view: () => this.view.viewed,
-      impact: (m, settle) => this.struck(m, settle), waves: (m, travelS) => this.flooding.splash(this.stroke ?? this.resting, m, travelS),
+    this.fx = new Effects({
+      page, editor, radiusM: () => this.radius, said: why => { this.lastWhy = why; }, stroke: () => this.stroke, current: () => this.stroke ?? this.resting,
+      view: () => this.view.viewed,
       landed: () => { if (this.resting && driverOf(this.resting.tool).inAir) this.settleSoon(); },
-      redraw: () => page.redraw(),
-    });
-    this.storm = new Storm({ where: () => this.stroke?.now ?? null, radiusM: () => this.radius, squareM: () => page.squareM(), view: () => this.view.viewed, redraw: () => page.redraw() });
-    this.flooding = new Floods({
-      page, editor, held: st => this.stroke === st, live: st => this.stroke === st || this.resting === st,
-      radiusM: () => this.radius, said: why => { this.lastWhy = why; },
     });
     this.menu = new GodMenu(page.holdBox, page.panel, classes, this.holdButton, { pick: t => this.pick(t), undo: () => this.undo(), close: () => page.close(), size: m => this.sized(m) });
-    // (A flood's course laid, or none begun: the stroke that waited for it settles. A wave whose water ran nowhere: the tool
-    // says so; a storm's settling says where its rain fell.)
-    // (The course runs no further than the next wave to come ashore: one launched, or the next a held stroke launches.)
-    page.course.pending = () => {
-      const st = this.stroke, every = st?.tool.run.kind === 'waves' ? st.tool.run.every : Infinity;
-      const n = Math.min(this.flooding.nextAshore(), st ? st.waved + 2 * every : Infinity);
-      return Number.isFinite(n) ? n : null;
-    };
+    // (A flood's course laid, or none begun: the stroke that waited for it settles; a wave whose water ran nowhere: the tool says so.)
+    page.course.pending = () => this.fx.courseStop(this.stroke);
     page.course.onDone = changed => {
       const t = this.resting?.tool ?? this.stroke?.tool;
       if (!changed && t && !heldOf(t)?.storm) this.lastWhy = t.reason(UNCHANGED);
@@ -115,7 +90,7 @@ export class God implements RunHost {
   /** Put the tool away and forget the place: a new world, or god mode closed. A stroke held ends as a stroke does
    * (`end`) and settles at once, so the core's answers to it come in their turn. */
   reset(): void {
-    this.end(); this.settleNow(); this.shower.clear(); this.storm.clear();
+    this.end(); this.settleNow(); this.fx.clear();
     this.holdButton.classList.remove('held');
     this.pointer.forget(); this.view.lake = null;
     this.pick(null);
@@ -129,13 +104,17 @@ export class God implements RunHost {
   }
 
   /** How strong the flash of the blasts is now, 0..1 (jolt.ts). */
-  flash(): number { const now = performance.now(); return Math.max(this.shower.flash(now), this.storm.flash(now)); }
+  flash(): number { return this.fx.flash(); }
 
   /** How far the map stands shaken now by the waves that broke and the meteors that landed, css px east and south. */
-  shake(): [number, number] {
-    const now = performance.now(), f = this.flooding.shakes(now), [mx, my] = this.shower.shake(now), [tx, ty] = this.storm.shake(now);
-    return [f.waves[0] + mx + f.splashes[0] + tx, f.waves[1] + my + f.splashes[1] + ty];
-  }
+  shake(): [number, number] { return this.fx.shake(); }
+
+  /** What the effects over the map show as the last `draw` found it (god-effects.ts). */
+  get effects(): BrushSpecs { return this.fx.shown; }
+
+  /** The meteor shower and the storm, for the drivers of the strokes (god-run.ts). */
+  get shower(): Shower { return this.fx.shower; }
+  get storm(): Storm { return this.fx.storm; }
 
   /** Whether a tool is on. */
   toolOn(): boolean { return this.tool !== null; }
@@ -170,7 +149,7 @@ export class God implements RunHost {
     this.whenSettled(() => {
       if (!this.undoable) return;
       this.undoable = false; this.note = '';
-      this.shower.clear();
+      this.fx.shower.clear();
       // (What a course laid is taken back with the stroke: its last frame goes with it.)
       this.page.course.forget();
       this.page.undid(this.undoId);
@@ -191,7 +170,7 @@ export class God implements RunHost {
   private pick(t: GodTool | null): void {
     if (t !== this.tool) { this.end(); this.settleNow(); }
     this.tool = t; this.lastWhy = ''; this.note = '';
-    if (t?.least && this.radius < t.least) this.radius = this.radii()[0];
+    if (t?.least && this.radius < t.least) this.radius = radiiFor(t.least)[0];
     if (t) this.page.picked();
     this.show(); this.page.redraw();
   }
@@ -243,7 +222,7 @@ export class God implements RunHost {
   }
 
   /** A wave of stroke `st` launched at `now` (ms): see `Floods.launch`. */
-  launch(st: Stroke, now: number): void { this.flooding.launch(st, now); }
+  launch(st: Stroke, now: number): void { this.fx.floods.launch(st, now); }
 
   /** The brush of stroke `st` is at `at` (squares) now: of a tool that follows the path, where it was is kept. */
   private follow(st: Stroke, at: [number, number]): void {
@@ -274,17 +253,6 @@ export class God implements RunHost {
     else this.settleSoon();
   }
 
-  /** Body `m` of the shower landed: its crater cut and the ground about it heated, in the stroke under way or resting
-   * (wasm/src/edit.rs `impact`), the world settling after it where `settle` (the core's `row` 1). */
-  private struck(m: Meteor, settle: boolean): void {
-    const st = this.stroke ?? this.resting;
-    if (!st) return;
-    st.waiting = true; st.sent++;
-    const sq = this.page.squareM();
-    this.page.struck([m.at[0] * sq, m.at[1] * sq], m.craterM);
-    this.editor()?.brush(st.tool.code, [[m.at[0], m.at[1], m.depthM]], m.craterM, settle ? 1 : -1);
-  }
-
   /** The stroke that rests settles once no flood is to come or under way (no wave that has not come ashore, no course
    * not laid) and, of a tool whose effects outlast its stroke (a shower), they are done. */
   private settleSoon(): void {
@@ -293,7 +261,7 @@ export class God implements RunHost {
   }
 
   /** Whether a flood is to come or under way: a wave that has not come ashore, or a course not laid. */
-  floods(): boolean { return this.flooding.comingAshore() || this.page.course.running(); }
+  floods(): boolean { return this.fx.floods.comingAshore() || this.page.course.running(); }
 
   /** The core's answer to a paint: the heat it holds, or the reason, where it edited none of its cells (a lake that was
    * not dug draws no water). */
@@ -352,30 +320,25 @@ export class God implements RunHost {
    * the sight (a phone). */
   draw(ctx: CanvasRenderingContext2D, ox: number, oy: number, s: number): void {
     const aim = this.page.aim(), now = performance.now();
-    this.effects = { fire: null, storm: null, meteor: null, wave: this.flooding.spec(now) };
-    if (this.effects.wave) this.page.redraw();
+    const W = ctx.canvas.clientWidth, H = ctx.canvas.clientHeight;
+    const shown = this.fx.specs(now, (H / s) * this.page.squareM());
+    if (shown.wave) this.page.redraw();
     if (this.resting && this.resting.tool.run.kind === 'waves') this.settleSoon();
     this.view.filling(ctx, ox, oy, s, now, this.page);
-    const W = ctx.canvas.clientWidth, H = ctx.canvas.clientHeight;
-    this.effects.meteor = this.shower.spec(now, (H / s) * this.page.squareM());
-    this.effects.storm = this.storm.spec(now);
     this.view.viewed = [-ox / s, -oy / s, (W - ox) / s, (H - oy) / s];
     this.view.drawnAt = [ox, oy, s];
     if (this.work.trail) this.view.trail(ctx, ox, oy, s, this.work.trail, this.page.squareM());
     if (this.tool && aim && !this.stroke && (!this.pointer.at || this.pointer.at[0] !== aim[0] || this.pointer.at[1] !== aim[1])) { this.pointer.at = aim; this.pointer.ask(); }
     if (!this.tool || !this.pointer.at) return;
-    this.effects.fire = this.view.brush(ctx, { tool: this.tool, at: this.pointer.at, aim, why: this.lastWhy || this.tool.why(this.pointer.probe), radius: this.radius, stroke: this.stroke, burning: this.stroke ?? this.ended[0] ?? null, now, ox, oy, s }, this.page);
+    shown.fire = this.view.brush(ctx, { tool: this.tool, at: this.pointer.at, aim, why: this.lastWhy || this.tool.why(this.pointer.probe), radius: this.radius, stroke: this.stroke, burning: this.stroke ?? this.ended[0] ?? null, now, ox, oy, s }, this.page);
   }
 
   /** The menu as god mode stands: the tool on, the place under the brush, the brush's sizes, whether a stroke can be
    * undone, and what the last stroke did that the player should know. */
   private show(): void {
     // (A stroke that rests is undone once it settled, `undo`.)
-    this.menu.show({ tool: this.tool, probe: this.pointer.probe, radius: this.radius, radii: this.radii(), all: RADII_M, undoable: this.undoable || this.resting !== null, note: this.note });
+    this.menu.show({ tool: this.tool, probe: this.pointer.probe, radius: this.radius, radii: radiiFor(this.tool?.least), all: RADII_M, undoable: this.undoable || this.resting !== null, note: this.note });
   }
-
-  /** The brush's radii the tool on may take (`GodTool.least`). */
-  private radii(): number[] { return RADII_M.filter(m => m >= (this.tool?.least ?? 0)); }
 
   /** Take the brush's radius `m`; it shows its size on the map for `SIZE_SHOWN_MS`. */
   private sized(m: number): void {
