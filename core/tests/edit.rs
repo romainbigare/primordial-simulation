@@ -577,23 +577,49 @@ fn a_basin_not_made_still_settles_the_stroke_before_it() {
     assert!(state(&w) == state(&alone) && w.relief.version == alone.relief.version, "the stroke's ground not settled");
 }
 
-/// A copy of the world holds no cache of Flow (`Scratch::clone`): an edit and its settling on it, with the month after,
-/// keep the books, and leave the ponds' levels and the ground's temperature where they leave the world's, to within the
-/// rounding of the state of the ground nodes it finds again first (`flow::ensure`): 1e-4 K after the month.
+/// The store of the world, bit by bit, and every number the page reads of Flow (`flow_view`).
+fn kept(w: &World) -> (Vec<u64>, String) {
+    use pcore::store::Class;
+    let classes = [Class::Ground, Class::Air, Class::Deep, Class::Bed, Class::Aside];
+    (classes.iter().flat_map(|&c| w.store.amounts(c).iter().chain(w.store.heat(c))).map(|x| x.to_bits()).collect(), flow_view(w))
+}
+
+/// What Flow shows of the world: each cell's ground temperature and plateau and lowest level, the ponds' levels, the
+/// levels of the parts and the share of land of each cell, and the means of each cell (as Debug text: exact).
+fn flow_view(w: &World) -> String {
+    let all: Vec<usize> = (0..w.mesh.cells().n()).collect();
+    let cells: Vec<_> = all.iter().map(|&i| (w.t_ground_last(i), w.thaw_node_last(i), pcore::flow::lowest(w, i))).collect();
+    format!("{cells:?} {:?} {:?} {:?} {:?}", w.pond_levels(), pcore::flow::shores(w, &all), pcore::flow::means(w, &all), pcore::flow::levels(w, &all))
+}
+
+/// A copy of a stepped world is the world, to the last bit, in its store and in all Flow shows of it (it holds what
+/// Flow built, `Scratch::clone`): `flow::ensure` on it finds only the tables of the map again. An edit and its settling
+/// on the original, and the copy put back as an undo does, leave the store, the books and Flow's view as they were
+/// before the edit.
 #[test]
-fn a_copy_of_the_world_edits_and_settles_as_the_world_does() {
+fn a_copy_of_a_stepped_world_is_the_world_and_undoes_an_edit_exactly() {
     let mut w = small_world();
-    let i = inland(&w);
-    let (mut copy, books) = (w.clone(), Books::now(&w));
-    for v in [&mut w, &mut copy] {
-        assert!(shape(v, i, 20.0));
-        v.settle();
-        pcore::step(v);
-        books.assert_kept(v, 1e-9);
-    }
-    let (a, b) = (w.pond_levels(), copy.pond_levels());
-    assert!(a.iter().zip(&b).all(|(x, y)| x.is_nan() && y.is_nan() || (x - y).abs() < 1e-6), "the copy's ponds stand elsewhere");
-    assert!((w.t_ground(i) - copy.t_ground(i)).abs() < 1e-4, "{} K and {} K", w.t_ground(i), copy.t_ground(i));
+    (0..3).for_each(|_| pcore::step(&mut w));
+    let (i, books, was) = (inland(&w), Books::now(&w), kept(&w));
+    let mut copy = w.clone();
+    pcore::flow::ensure(&mut copy);
+    assert!(kept(&copy) == was && books.drift(&copy) == (0.0, 0.0), "the copy is not the world");
+    // The tables found again are those of the world: found twice, a copy steps as one that found them once.
+    let (mut once, mut twice) = (w.clone(), w.clone());
+    pcore::flow::ensure(&mut once);
+    pcore::flow::ensure(&mut twice);
+    twice.scratch = twice.scratch.clone();
+    pcore::flow::ensure(&mut twice);
+    (0..2).for_each(|_| (pcore::step(&mut once), pcore::step(&mut twice)).1);
+    assert!(kept(&once) == kept(&twice), "tables found twice differ from found once");
+    assert!(shape(&mut w, i, 20.0));
+    w.settle();
+    assert!(kept(&w) != was, "the edit changed nothing");
+    let mut undone = copy;
+    pcore::flow::ensure(&mut undone);
+    assert!(kept(&undone) == was && books.drift(&undone) == (0.0, 0.0), "the undone world is not the world before the edit");
+    pcore::step(&mut undone);
+    books.assert_kept(&undone, 1e-9);
 }
 
 /// The liquid poured into a pond (`flow::pour`, as a basin pours it) comes from the outside node with its potential

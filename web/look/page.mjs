@@ -24,7 +24,7 @@ function playwright() {
  * this. */
 const HOOKS = `
 boot.end(true);
-window.__ew = { map, vegetation, creatures, trailBook, chases, herdMarks, lapse, lapseView, speed, fire, god, between, bodies, laid, course, setGod, brushWave, brushStorm, godTool: label => godClasses(() => live?.kinds ?? []).flatMap(c => c.categories).flatMap(c => c.tools).find(t => t.label === label),
+window.__ew = { map, vegetation, creatures, trailBook, chases, herdMarks, lapse, lapseView, speed, fire, god, between, bodies, laid, course, setGod, brushes, godTool: label => godClasses(() => live?.kinds ?? []).flatMap(c => c.categories).flatMap(c => c.tools).find(t => t.label === label),
   get world() { return world; }, get live() { return live; }, get land() { return land; }, get playing() { return playing; },
   setLayer, togglePlay, setSpeed(s) { live && live.rate(s); },
   open: u => fetch(u).then(r => r.arrayBuffer()).then(openSaved),
@@ -36,7 +36,7 @@ const SCRIPT_END = '})();\n</script>';
 /** Copy the built page into `out/look/<name>` with the hooks, its programs replaced by `shaders` (the JSON of
  * web/shade) where given. Returns the folder. */
 export function site(name, shaders = null) {
-  const dist = join(ROOT, 'web/dist'), dir = join(OUT, name);
+  const dist = process.env.LOOK_DIST ?? join(ROOT, 'web/dist'), dir = join(OUT, name);
   if (!existsSync(join(dist, 'index.html'))) throw new Error('No built page: in web/, run npm run wasm and npm run build.');
   mkdirSync(dir, { recursive: true });
   cpSync(dist, dir, { recursive: true });
@@ -222,10 +222,10 @@ export async function plumes(page, list) {
 
 /** The picture of the map now, whole (`settle`, `looping`), as PNG bytes; written to `out` where given. A picture that is
  * not whole in time is never taken: it throws. */
-export async function shot(page, out = null, { looping = false, away = false } = {}) {
-  const waited = await settle(page, SETTLE_MOST_MS, looping);
+export async function shot(page, out = null, { looping = false, away = false, drawn = false } = {}) {
+  const waited = drawn ? 0 : await settle(page, SETTLE_MOST_MS, looping);
   if (waited < 0) throw new Error(`the picture was not whole after ${SETTLE_MOST_MS / 1000} s: not taken${out ? ` (${out})` : ''}`);
-  // (`away`: the pointer leaves the map, so the brush of god mode, which follows it, is not drawn.)
+  // (`drawn`: the map redraws at every frame and is drawn as it should be: `film.mjs` `drawn`. `away`: the pointer leaves the map, so the brush of god mode, which follows it, is not drawn.)
   const { width, height } = page.viewportSize();
   if (away) await page.mouse.move(width - 5, height - 5); else await page.mouse.move(2, 2);
   const png = await (await page.$('#map')).screenshot({ timeout: SHOT_MOST_MS });

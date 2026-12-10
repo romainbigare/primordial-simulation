@@ -33,6 +33,7 @@ interface Core {
   cells(): number;
   probe(x: number, y: number): number;
   run_up(x: number, y: number, radius: number, height: number, tool: number): number;
+  splash_height(crater: number): number;
   course_begin(x: number, y: number, radius: number, amount: number, tool: number): number;
   course_join(x: number, y: number, radius: number, amount: number, tool: number, time: number): number;
   course_rain(): number;
@@ -58,6 +59,7 @@ type Command =
   | { cmd: 'things'; at: [number, number, number, number] | null }
   | { cmd: 'probe'; at: [number, number] }
   | { cmd: 'runup'; at: [number, number]; radius: number; height: number; tool: number }
+  | { cmd: 'splash'; crater: number }
   | { cmd: 'course'; op: 'begin' | 'join'; at: [number, number]; radius: number; amount: number; tool: number; time: number }
   | { cmd: 'courseRain' }
   | { cmd: 'courseAdvance'; until: number }
@@ -278,6 +280,7 @@ host.onmessage = async e => {
       const runup = bytes(core.run_up(m.at[0], m.at[1], m.radius, m.height, m.tool), core.out_len());
       host.postMessage({ kind: 'runup', runup }, [runup.buffer]);
     }
+    else if (m.cmd === 'splash' && core) host.postMessage({ kind: 'splash', height: core.splash_height(m.crater) }, []);
     else if (m.cmd === 'course' && core) {
       // A flood's course begins, or one more wave joins it (wasm/src/course.rs).
       const [x, y] = m.at, began = m.op === 'begin' ? core.course_begin(x, y, m.radius, m.amount, m.tool) : core.course_join(x, y, m.radius, m.amount, m.tool, m.time);

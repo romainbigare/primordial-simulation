@@ -207,6 +207,16 @@ Each law's known limits are in `docs/laws.md`. These touch the plan.
   (ice, a god's hand) the ground must be worn again there.
 - **The page:** a cell with no cover takes green from the cells about it through the smooth blend.
 
+- **Measured and not done** (from the code review before people; try again only with a new reason):
+  - The runoff over only the samples that carry liquid: under 3 % of a month.
+  - Only the map layer shown sent to the page: the page reads 38 of the 51 layers each frame.
+  - Reactions indexed by what they take in: few reactions, no gain.
+  - The core as WebAssembly with SIMD, fat link-time optimisation or `wasm-opt`: no faster month (`wasm-opt -O3`
+    is about 1.5 times slower).
+  - Fewer steps of the takers' take in a calm month: populations swing threefold from tiny changes, so its effect
+    cannot be judged.
+  - Compressed sprites on the card: no encoder here; the number layers and cut-out edges must stay raw.
+
 ## 5. The next stage of life: takers as a field
 
 ### 5.1 The decisions on F1

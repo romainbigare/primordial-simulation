@@ -11,6 +11,7 @@ import type { MapLook } from './field-window';
 import { between } from './between';
 import type { TrailBook } from './trail-book';
 import { TRAIL_SEGS } from './shader-consts';
+import { TIME_WRAP_S } from './brush-overlay';
 
 /** What fire did on each square, a number a square (the core's layers, `LAYERS`). */
 export interface FirePlanes {
@@ -42,8 +43,6 @@ const SMOKE_PER_SQUARE = 8;
 const FIRE_PLANES = 4;
 /** The format of the smoke's texture: four bytes (lib/smoke.wgsl `smoke_packed`). */
 const SMOKE_FORMAT = 'rgba8unorm';
-/** The time the flames are drawn at, s, wraps round after this many seconds (a float keeps its steps fine). */
-const TIME_WRAP_S = 600;
 /** Of the uniforms of fire.wgsl (`Fire`), four-wide members: four, then the burns', then the trails' (their count, then two a segment: trail-book.ts). */
 const FIRE_VEC4S = 4 + BURNS * BURN_VEC4S + 1 + 2 * TRAIL_SEGS;
 /** A burn's flames are at least this long where the core keeps none, m. */

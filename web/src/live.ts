@@ -61,6 +61,8 @@ export class Live {
   private answers: ((p: Probe) => void)[] = [];
   /** The answers awaited about how far waves run up, in the order asked. */
   private runUps: ((r: RunUp | null) => void)[] = [];
+  /** The answers awaited about how high the wave of a crater is, in the order asked. */
+  private splashes: ((heightM: number) => void)[] = [];
   /** The answers awaited of a flood's course (worker.ts `course`), by what was asked, in the order asked. */
   private courses: { began: ((b: boolean) => void)[]; frames: ((f: CourseFrame) => void)[]; ended: ((changed: boolean) => void)[] } = { began: [], frames: [], ended: [] };
   private url: string;
@@ -75,11 +77,12 @@ export class Live {
     this.worker = new Worker(this.url);
     this.worker.onerror = e => on.error(e.message || 'The world\'s worker failed.');
     this.worker.onmessage = e => {
-      const m = e.data as { kind: string; meta: string; kinds: string; edited: boolean; frame: Uint8Array; table: ArrayBuffer; squares: Uint8Array | null; ground: Uint8Array | null; discharge: Uint16Array | null; plumes: Uint8Array; flood: Uint8Array; takers: Uint8Array | null; relief: Uint8Array | null; reliefVersion: number; year: number; day: number; text: string; stats: Stats; things: Uint8Array | null; preview?: Preview; saved?: Uint8Array<ArrayBuffer>; runup?: Uint8Array; began?: boolean; changed?: boolean; course?: Uint8Array };
+      const m = e.data as { kind: string; meta: string; kinds: string; edited: boolean; frame: Uint8Array; table: ArrayBuffer; squares: Uint8Array | null; ground: Uint8Array | null; discharge: Uint16Array | null; plumes: Uint8Array; flood: Uint8Array; takers: Uint8Array | null; relief: Uint8Array | null; reliefVersion: number; year: number; day: number; text: string; stats: Stats; things: Uint8Array | null; preview?: Preview; saved?: Uint8Array<ArrayBuffer>; height?: number; runup?: Uint8Array; began?: boolean; changed?: boolean; course?: Uint8Array };
       if (m.kind === 'ready') return on.ready();
       if (m.kind === 'error') return on.error(m.text);
       if (m.kind === 'probe') return this.answers.shift()?.(JSON.parse(m.text) as Probe);
       if (m.kind === 'runup') return this.runUps.shift()?.(runUpOf(m.runup!));
+      if (m.kind === 'splash') return this.splashes.shift()?.(m.height!);
       if (m.kind === 'course') return this.courses.began.shift()?.(m.began!);
       if (m.kind === 'courseFrame') { const f = courseFrameOf(m.course!), answer = this.courses.frames.shift(); if (f) answer?.(f); return; }
       if (m.kind === 'saved') return on.saved(m.saved!, m.year);
@@ -175,6 +178,12 @@ export class Live {
   runUp(x: number, y: number, radiusM: number, heightM: number, tool: number, answer: (r: RunUp | null) => void): void {
     this.runUps.push(answer);
     this.worker.postMessage({ cmd: 'runup', at: [x, y], radius: radiusM, height: heightM, tool });
+  }
+  /** Ask how high the wave of a crater `craterM` m in radius is in standing liquid, by the core's rule (wasm/src/edit.rs
+   * `splash_height`), the answer to `answer`. */
+  splashHeight(craterM: number, answer: (heightM: number) => void): void {
+    this.splashes.push(answer);
+    this.worker.postMessage({ cmd: 'splash', crater: craterM });
   }
   /** The core's course of a flood (wasm/src/course.rs), for `FloodCourse`: begin one at the brush's place or from the
    * stroke's rain, join a wave to the one under way, advance it to a course time and lay it on the world. */

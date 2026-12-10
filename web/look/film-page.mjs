@@ -34,9 +34,7 @@ export function watch() {
     window.__film.events.push({ kind: 'settled', clock_s: at(), flooded_cells: d.length, deepest_m: +Math.max(0, ...d).toFixed(2), unrained: r.unrained, undo: r.undo });
     was(r);
   });
-  for (const [name, brush] of [['wave', e.brushWave], ['storm', e.brushStorm]]) {
-    wrap(brush, 'show', (was, ...a) => { const r = was(...a); window.__film.undrawn[r ? 'delete' : 'add'](name); return r; });
-  }
+  wrap(e.brushes, 'show', (was, ...a) => { const r = was(...a); window.__film.undrawn[r ? 'delete' : 'add']('effects'); return r; });
 }
 
 /** One beat of the live layers the page's timer would give while the clock runs (a held clock gives none): the flood's course
@@ -53,7 +51,7 @@ export function beat() {
  * (god.ts `floods`), which a held clock never lets happen: the course's frames of the time held are its answers then. */
 export function quiet() {
   const e = window.__ew, god = e.god, live = e.live, st = god.stroke, now = performance.now();
-  return live.runUps.length === 0 && live.answers.length === 0 && (st ? !st.waiting : !god.busy() || god.floods()) && window.__film.undrawn.size === 0 && e.course.ready(now);
+  return live.runUps.length === 0 && live.splashes.length === 0 && live.answers.length === 0 && (st ? !st.waiting : !god.busy() || god.floods()) && window.__film.undrawn.size === 0 && e.course.ready(now);
 }
 
 /** What the page still waits for (the parts of `quiet` and of the map's `settled`), for a slow picture: the core's answers, the
@@ -73,8 +71,7 @@ export function whole() {
 /** What the page and the core hold now: the flood the core's frame carries (`live.flood`: wasm/src/lib.rs `flood`) as the
  * samples it flooded, the deepest it stood, m, the samples its water still stands on, their mean depth, m, and the volume
  * standing, m³, their area, km², the channels it swells, and the samples of the open liquid its backwash ran into, the
- * liquid it brought there, m³, and how far the farthest of them lies from the land it flooded, m; what the waves and the storm show (god.ts `wave`,
- * `stormSpec`); and the events since the last call. */
+ * liquid it brought there, m³, and how far the farthest of them lies from the land it flooded, m; what the waves and the storm show (god.ts `effects`); and the events since the last call. */
 export function summary() {
   const e = window.__ew, god = e.god, b = e.live.flood, v = new DataView(b.buffer, b.byteOffset, b.byteLength), perSample = 16;
   const s = e.land.samples, per = s.across / e.land.tiles.map.w, side = e.world.meta.cell_m / per;
@@ -95,7 +92,7 @@ export function summary() {
     out_m3 += v.getFloat32(siltAt + 8 + 8 * i, true);
     farthest = Math.max(farthest, Math.min(...land.map(j => Math.hypot(j % s.across - x, Math.floor(j / s.across) - y))));
   }
-  const events = window.__film.events.splice(0), w = god.wave?.waves ?? [], q = god.stormSpec;
+  const events = window.__film.events.splice(0), w = god.effects.wave?.waves ?? [], q = god.effects.storm;
   return {
     flood: { samples: n, deepest_m: +deepest.toFixed(2), standing: wet, mean_m: wet ? +(sum / wet).toFixed(3) : 0, standing_m3: Math.round(sum * side * side), area_km2: +(n * side * side / 1e6).toFixed(2), swollen_channels: swollen, silt_samples: silt, silt_m3: Math.round(out_m3), silt_farthest_m: silt && land.length ? Math.round(farthest * side) : 0 },
     waves: w.map(x => ({ age_s: +x.age.toFixed(2), radius_m: Math.round(x.radiusM), start_m: Math.round(x.startM) })),

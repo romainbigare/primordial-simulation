@@ -213,8 +213,8 @@ pub(super) struct Holding {
 
 /// Working memory of the law: its saved state (`State`) and caches, rebuilt at each liquid step and when missing
 /// (`flow::ensure`). Snapshots are taken at a month's start, where a liquid step comes, so a resumed run matches. A
-/// copy of it (`Clone`) holds the state alone, as a loaded world does: the caches are most of its memory, and each is
-/// found again from the world (`World::ensure_caches`).
+/// copy of it (`Clone`) holds the state and the caches that are as of the last build, not the tables of the map, which
+/// are most of its memory: `flow::ensure` builds those again.
 #[derive(Debug, Default)]
 pub struct Scratch {
     pub(super) state: State,
@@ -299,14 +299,51 @@ pub struct Scratch {
     pub(super) mixed: Vec<Option<Box<super::parts::Mixed>>>,
 }
 
-/// A copy has the state and no cache.
+/// A copy holds all that Flow built from the world and the laws after it left standing (the state, and the caches "as of
+/// the last build": the ground's heat capacities, surfaces, heads and latent heat, the air's sums, temperatures and
+/// profiles, the heads of the last booking), so it is the world as the original is, bit for bit, and `flow::ensure`
+/// on it solves and books nothing. It leaves out what is a function of the mesh, the map, the terrain and the
+/// chemistry alone (the substances' numbers, the air nodes each cell reads, the air's geometry, the curves and bodies
+/// of the ground, the saturation tables) and the room the passes keep: `flow::ensure` builds those again, each the
+/// same as before. Of the parts of Flow under way, none is kept: a copy is taken between them.
 impl Clone for Scratch {
     fn clone(&self) -> Scratch {
-        Scratch { state: self.state.clone(), ..Default::default() }
+        let Scratch { state, lift_at, built_at, skin, cap, latent, z, head, shift, pd, alb, cover, henry, basin, cool, heat, za, vol, nt, capa, mass, gam, zair, ta, cond, hk, split, mixed, .. } = self;
+        Scratch {
+            state: state.clone(),
+            lift_at: lift_at.clone(),
+            built_at: *built_at,
+            skin: skin.clone(),
+            cap: cap.clone(),
+            latent: latent.clone(),
+            z: z.clone(),
+            head: head.clone(),
+            shift: shift.clone(),
+            pd: pd.clone(),
+            alb: alb.clone(),
+            cover: cover.clone(),
+            henry: henry.clone(),
+            basin: basin.clone(),
+            cool: cool.clone(),
+            heat: heat.clone(),
+            za: za.clone(),
+            vol: vol.clone(),
+            nt: nt.clone(),
+            capa: capa.clone(),
+            mass: mass.clone(),
+            gam: gam.clone(),
+            zair: zair.clone(),
+            ta: ta.clone(),
+            cond: cond.clone(),
+            hk: hk.clone(),
+            split: split.clone(),
+            mixed: mixed.clone(),
+            ..Default::default()
+        }
     }
 }
 
-/// Only the state is saved (`Scratch`).
+/// Only the state is saved (`Scratch`): a snapshot is taken at a month's start, where the state is built in full again.
 impl Serialize for Scratch {
     fn serialize<S: Serializer>(&self, to: S) -> Result<S::Ok, S::Error> {
         self.state.serialize(to)

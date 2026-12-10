@@ -43,10 +43,12 @@ export interface Settled {
   burnt: [number, number][]; slain: Slain[]; squares: number[]; unplanted: string; unrained: string; planted: number; roots: number | null; undo: boolean; filled: number;
 }
 /** The worker's side of the tools (live.ts `Live`): ask what lies under a place, how far a wave runs up the land there
- * (the core's rule, `RunUp`), paint at one or more places (each its x and y in squares and its amount) in one message,
- * end a stroke, and undo the last. */
+ * (the core's rule, `RunUp`), how high the wave of a crater of a radius is, paint at one or more places (each its x and y
+ * in squares and its amount) in one message, end a stroke, and undo the last. */
 export interface Editor {
   probe(x: number, y: number, answer: (p: Probe) => void): void;
+  /** The height, m, of the wave a crater of radius `craterM` m raises in standing liquid, by the core's rule (wasm/src/edit.rs `splash_height`). */
+  splashHeight(craterM: number, answer: (heightM: number) => void): void;
   runUp(x: number, y: number, radiusM: number, heightM: number, tool: number, answer: (r: RunUp | null) => void): void; brush(tool: number, stamps: [number, number, number][], radius: number, row: number): void;
   settle(): void; undo(): void;
 }
@@ -58,51 +60,16 @@ export interface GodTool {
   /** What it does, in a few words (its row in the list); how to use it with a mouse, in a short line; and its big
    * button's words on a phone (`GodPage.aim`). */
   about: string; hint: string; verb: string;
-  /** The core's brush tool it paints with (wasm/src/edit.rs `brush`), and the starting kind it places (-1: none). */
+  /** The core's brush tool it paints with (wasm/src/tool.rs `Tool`), and the starting kind it places (-1: none). */
   code: number; row(): number;
-  /** What it adds at the centre of a brush of radius `radius` m each second it is held, in its core tool's unit (m of
-   * ground, up or down where less than 0; J/m² of heat): it paints at each of the page's frames while the pointer is
-   * down, held still or not, once the core answered its last paint (by what the time since then adds). */
-  rate?(radius: number): number;
-  /** A stroke of it adds at least what a hold this long adds, s, so a tap shows; none: a tap does nothing (it begins
-   * to paint once held `HOLD_MS`, god.ts). */
-  tapS?: number;
-  /** The most time one paint of it covers, s (none: all the time since its last paint): what the core does for a
-   * paint grows with the time it covers, so a slow frame or a slow computer slows the tool, never the brush. */
-  mostS?: number;
-  /** Whether a paint of it lays its amount along the brush's path since its last paint (god.ts `along`), so a fast drag
-   * leaves an unbroken trace; else all of it where the brush is. */
-  follows?: boolean;
+  /** How its stroke runs (`Run`; god-run.ts holds what each kind does). */
+  run: Run;
   /** Whether its stroke settles only once the brush rested `SHAPE_REST_MS` after it was let go (god.ts): a stroke of it
    * begun before then goes on as the same stroke of the core (they share one undo), so the world settles once, not at
    * each lift of the brush. */
   rests?: boolean;
-  /** The most one stroke of it adds at the centre of a brush of radius `radius` m, in its core tool's unit (none: no
-   * limit): past it the stroke paints no more, and says so (`reason` of `AT_MOST`). */
-  strokeMost?(radius: number): number;
-  /** The time over which its rate doubles while it is held, s (none: it stays), and the most times it doubles. */
-  doubling?: number; doublings?: number;
-  /** Whether what it starts runs on its own once it took (a fire): its stroke ends as soon as a cell lights; and its
-   * brush is drawn as its rim alone, so the ground under it shows as it burns. */
-  settlesLit?: boolean;
-  /** Whether it rains bodies from the sky under the brush while held (meteor.ts `Shower`), each landing a crater; its
-   * brush is drawn as its rim alone. */
-  shower?: boolean;
-  /** Whether it brings a storm over the brush while held (storm.ts `Storm`: cloud, rain, lightning); the core lays the
-   * deluge with the tool's `rate`. Its brush is drawn as its rim alone. */
-  storm?: boolean;
-  /** Of a tool that rains: the core's brush tool that floods the shores where a body strikes liquid (wasm/src/edit.rs
-   * `RING_SURGE`). */
-  surge?: number;
   /** Whether what it does is made when its stroke ends (a planting): the brush's trail is drawn till then. */
   trails?: boolean;
-  /** The amount it paints once, where the stroke begins (m of a lake's depth): a tool that makes one thing a stroke;
-   * with `every`, the amount of each of its paints. */
-  amount?(): number;
-  /** Of a tool that comes in waves: the time between two of its paints while it is held, ms. Its first paint lands
-   * this long after the stroke begins, as the first wave rolled in from the open low ground; when it is let go, the
-   * wave on its way lands at once (a tap makes one). Its brush is drawn as its rim alone, so the waves show. */
-  every?: number;
   /** The least radius of its brush, m (none: the smallest of the sizes). */
   least?: number;
   /** Why it cannot act at the place the core answered about (null: none yet), or ''. */
@@ -113,6 +80,57 @@ export interface GodTool {
   /** Its own setting besides the brush's size, as it stands now. */
   setting?(): GodSetting;
 }
+
+/** How a stroke of a tool runs: one kind each, and a new tool takes one of them (god-run.ts `DRIVERS`). */
+export type Run = HeldRun | OnceRun | DragRun | WavesRun | ShowerRun;
+/** A tool that paints at each of the page's frames while the pointer is down, held still or not, once the core answered its
+ * last paint (by what the time since then adds): Raise, Lower, Fire, Flood. */
+export interface HeldRun {
+  kind: 'held';
+  /** What it adds at the centre of a brush of radius `radius` m each second it is held, in its core tool's unit (m of
+   * ground, up or down where less than 0; J/m² of heat; m of rain). */
+  rate(radius: number): number;
+  /** A stroke of it adds at least what a hold this long adds, s, so a tap shows; none: a tap does nothing (it begins
+   * to paint once held `HOLD_MS`, god-run.ts). */
+  tapS?: number;
+  /** The most time one paint of it covers, s (none: all the time since its last paint): what the core does for a
+   * paint grows with the time it covers, so a slow frame or a slow computer slows the tool, never the brush. */
+  mostS?: number;
+  /** Whether a paint of it lays its amount along the brush's path since its last paint (`along`), so a fast drag
+   * leaves an unbroken trace; else all of it where the brush is. */
+  follows?: boolean;
+  /** The most one stroke of it adds at the centre of a brush of radius `radius` m, in its core tool's unit (none: no
+   * limit): past it the stroke paints no more, and says so (`reason` of `AT_MOST`). */
+  strokeMost?(radius: number): number;
+  /** The time over which its rate doubles while it is held, s (none: it stays), and the most times it doubles. */
+  doubling?: number; doublings?: number;
+  /** Whether what it starts runs on its own once it took (a fire): its stroke ends as soon as a cell lights; and its
+   * brush is drawn as its rim alone, so the ground under it shows as it burns. */
+  settlesLit?: boolean;
+  /** Whether it brings a storm over the brush while held (storm.ts `Storm`: cloud, rain, lightning); the core lays the
+   * deluge with its `rate`. Its brush is drawn as its rim alone. */
+  storm?: boolean;
+}
+/** A tool that makes one thing where its stroke begins, of `amount()` (m of a lake's depth): Lake. */
+export interface OnceRun { kind: 'once'; amount(): number }
+/** A tool that paints where the brush moves, once the core answered the last paint, and makes its edit when the stroke
+ * ends: Plants. */
+export interface DragRun { kind: 'drag' }
+/** A tool that comes in waves (god-wave.ts): each is painted `every` ms while it is held, `amount()` m high. Its first
+ * lands this long after the stroke begins, as the first wave rolled in from the open low ground; when it is let go, the
+ * wave on its way lands at once (a tap makes one). Its brush is drawn as its rim alone, so the waves show: Tsunami. */
+export interface WavesRun { kind: 'waves'; amount(): number; every: number }
+/** A tool that rains bodies from the sky under the brush while held (meteor.ts `Shower`), each landing a crater; its brush
+ * is drawn as its rim alone. `surge`: the core's brush tool that floods the shores where a body strikes liquid
+ * (wasm/src/tool.rs `RingSurge`): Meteor shower. */
+export interface ShowerRun { kind: 'shower'; surge: number }
+
+/** The held kind of tool `t` (none: another kind). */
+export const heldOf = (t: GodTool): HeldRun | null => (t.run.kind === 'held' ? t.run : null);
+/** The amount tool `t` paints once, or in each wave (none: it paints by its rate or not at all). */
+export const amountOf = (t: GodTool): (() => number) | undefined => (t.run.kind === 'once' || t.run.kind === 'waves' ? t.run.amount : undefined);
+/** Whether the brush of tool `t` is drawn as its rim alone (what the tool does shows under it). */
+export const rimOnly = (t: GodTool): boolean => t.run.kind === 'waves' || t.run.kind === 'shower' || (t.run.kind === 'held' && (t.run.settlesLit === true || t.run.storm === true));
 /** A setting of a tool: its name, its choices, the one on, and what picks one. Its choices are drawn as `look` says:
  * cuts through the ground, each deeper than the one before (`depth`), or each its own picture (`picture`). */
 export interface GodSetting {
