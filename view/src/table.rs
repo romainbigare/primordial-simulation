@@ -5,7 +5,7 @@
 
 use crate::ground::Dry;
 use crate::layout::words;
-use crate::layers::{cover_melt, frame, pixels, Ctx};
+use tape::{cover_melt, frame, pixels, Ctx};
 use pcore::inside::Means;
 use pcore::space::network::NONE;
 use pcore::space::terrain::SAMPLE_DEPTH;
@@ -164,7 +164,7 @@ impl Table {
     /// its waves by (0 where it holds none).
     pub fn frame(&self, w: &World) -> (Vec<u8>, Rows) {
         let c = Ctx::new(w);
-        let mut bytes = Vec::with_capacity(w.map.n() * crate::LAYERS.len());
+        let mut bytes = Vec::with_capacity(w.map.n() * tape::LAYERS.len());
         frame(&c, &self.square, &mut bytes);
         let n = w.mesh.cells().n();
         let levels = pcore::flow::levels(w, &(0..n).collect::<Vec<usize>>());

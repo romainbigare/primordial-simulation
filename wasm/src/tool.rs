@@ -1,5 +1,5 @@
 //! The tools of god mode: the one description of each (its code, its name and how the shell works it), told to the page
-//! as one message (`tools`). The page's table of codes (`BRUSH` of `web/src/layout.ts`) is written from its names (`tape::layout::TOOLS`).
+//! as one message (`tools`). The page's table of codes (`BRUSH` of `web/src/layout.ts`) is written from its names (`view::layout::TOOLS`).
 //! What a tool means as edits lives in the core (`World::meteors`, `World::plant_edits`, `World::rain_edits`); the shell
 //! keeps strokes and undo only. It lives in the shell, not in the core, because a code is the page's word for a tool,
 //! and the core's laws and edits have no tools, only acts (`pcore::edit::Act`).
@@ -43,9 +43,9 @@ impl Tool {
         self as u32
     }
 
-    /// The tool's name, the key of the page's table of codes (`tape::layout::TOOLS`, which `ew-shade` writes as `BRUSH`).
+    /// The tool's name, the key of the page's table of codes (`view::layout::TOOLS`, which `ew-shade` writes as `BRUSH`).
     pub(crate) fn name(self) -> &'static str {
-        tape::layout::TOOLS[self as usize]
+        view::layout::TOOLS[self as usize]
     }
 
     /// Whether the page paints it with the brush (`brush`): all but the waves, which go by their course
@@ -87,13 +87,13 @@ pub extern "C" fn tools() -> *const u8 {
 mod tests {
     use super::*;
 
-    /// The names of the page's table of codes (`tape::layout::TOOLS`) are those of the tools, in the order of their codes.
+    /// The names of the page's table of codes (`view::layout::TOOLS`) are those of the tools, in the order of their codes.
     #[test]
     fn the_pages_names_are_the_tools() {
         let named: Vec<String> = ALL.iter().map(|t| format!("{t:?}").to_lowercase()).collect();
         let written: Vec<String> = ALL.iter().map(|t| t.name().replace('_', "")).collect();
         assert_eq!(named, written);
-        assert_eq!(tape::layout::TOOLS.len(), ALL.len());
+        assert_eq!(view::layout::TOOLS.len(), ALL.len());
     }
 
     /// Every code names one tool.

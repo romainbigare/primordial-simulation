@@ -15,10 +15,10 @@ ask the owner.
 | How we work: build profiles, tests, the gate, pictures, helpers | `docs/workflow.md` |
 | What the code costs: time, memory, bytes, and how to measure each | `docs/costs.md` |
 | The laws | `core/src/<law>/`: `flow`, `change`, `cover` (plants), `fauna` (the takers), `flame`, `soil`; a cell's life in `life/`, what stands inside it in `inside/`, the ground's shape in `space/`, the books in `store/` |
-| How the map is drawn | `tape/src/ground/` (tiles) and `web/` (the page) |
+| What the page draws and reads (the `view` crate: ground tiles, layers, the cells' table, stands, takers, things, layouts) | `view/src/` (tiles in `view/src/ground/`) and `web/` (the page) |
 | How the page is looked at and measured | `web/look/` |
 | The owner's debug logs (Debug button): what is in them, how to read them | `docs/workflow.md` 9, `web/src/debug.ts` |
-| What Rust, TypeScript and WGSL hold alike (the places of the words of the takers' list and of the cells' table, tool codes, binding numbers, shared numbers) | `tape/src/layout.rs` and `web/shade/src/layout.rs` write `web/src/layout.ts` and `web/shaders/lib/layout.wgsl`; read them by name, never copy a place or a number (`docs/workflow.md` 4) |
+| What Rust, TypeScript and WGSL hold alike (the places of the words of the takers' list and of the cells' table, tool codes, binding numbers, shared numbers) | `view/src/layout.rs` and `web/shade/src/layout.rs` write `web/src/layout.ts` and `web/shaders/lib/layout.wgsl`; read them by name, never copy a place or a number (`docs/workflow.md` 4) |
 | Physical constants and units | `core/src/units.rs` |
 | Tuned numbers | `Physics` and `Config` in `core/src/params/` (each with a row in `docs/numbers.md`) |
 | Shared physics helpers | `core/src/ground.rs`, `core/src/chem/`, `core/src/math.rs` |

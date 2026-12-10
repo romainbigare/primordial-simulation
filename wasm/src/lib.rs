@@ -1,10 +1,10 @@
 //! The live viewer's shell: a world that the page makes and steps, and the ground it draws, as plain `extern "C"`
 //! exports (no wasm-bindgen). The page calls these from two Web Workers, each with its own instance, and reads the
 //! results from the instance's memory. One steps the world: `meta` is JSON in the form of a tape's header, `frame` is
-//! the bytes of one tape frame and `table` the cells' table made with it (`tape::Table`), `discharge` what runs through
+//! the bytes of one tape frame and `table` the cells' table made with it (`view::Table`), `discharge` what runs through
 //! each of the terrain's samples when it changed enough to show, `things` the list of what lies in the cells of a
-//! window (`tape::things`), `takers` the takers of every cell (`tape::herds`). The other makes
-//! the ground's tiles (`ground`, `tile`: `tape::Ground`), which need no world. Either may instead stand on a saved world
+//! window (`view::things`), `takers` the takers of every cell (`view::herds`). The other makes
+//! the ground's tiles (`ground`, `tile`: `view::Ground`), which need no world. Either may instead stand on a saved world
 //! the page hands in (`input`): a snapshot of `ew run` (`open_world`), whose ground the other makes from the parts the first
 //! gives (`ground_parts`, `ground_of_parts`).
 
@@ -41,9 +41,9 @@ const LOAD_SHOWS: f64 = 0.25;
 
 /// The world; the version of its samples what the shell keeps of its cells is of (`Relief::version`); what is placed
 /// when, and what a recorder keeps of it (`tape::Kept`, saved with it, `save_world`); what the shell keeps of its cells
-/// (`tape::Table`); the table made with the last frame, till `table` hands it to the page, and the table the page
-/// holds (`tape::Rows`: `table` sends only the rows that differ); the samples' discharge,
-/// m³/s, and load, g/m³, last sent to the page (`tape::Table::discharge`, `tape::Table::load`; none before the first);
+/// (`view::Table`); the table made with the last frame, till `table` hands it to the page, and the table the page
+/// holds (`view::Rows`: `table` sends only the rows that differ); the samples' discharge,
+/// m³/s, and load, g/m³, last sent to the page (`view::Table::discharge`, `view::Table::load`; none before the first);
 /// the brush's stroke under way (`Stroke`; none between strokes: a stroke ends at `settle`) and the strokes begun;
 /// whether an edit changed the world since the last frame (`frame`), so a stroke's end sends one only then (`settle`);
 /// the world as it was before the last stroke that changed it began, a lean copy (`Scratch::clone`), till the world steps on
@@ -57,9 +57,9 @@ struct Live {
     built: u32,
     plan: Schedule,
     kept: tape::Kept,
-    cells: tape::Table,
-    made: Option<tape::Rows>,
-    held: Option<tape::Rows>,
+    cells: view::Table,
+    made: Option<view::Rows>,
+    held: Option<view::Rows>,
     sent: Vec<[f32; 2]>,
     stroke: Option<Stroke>,
     strokes: u64,
@@ -97,12 +97,12 @@ impl Live {
     /// The live world `world`, its plan and what a recorder keeps of it, the cells' table made for it; the page shows
     /// its ground as it is.
     fn new(world: World, (plan, kept): (Schedule, tape::Kept)) -> Live {
-        let cells = tape::Table::new(&world);
+        let cells = view::Table::new(&world);
         let since = vec![Built::of(&world)];
         Live { built: world.relief.version, world, plan, kept, cells, made: None, held: None, sent: Vec::new(), stroke: None, strokes: 0, unframed: false, before: None, since, painted: shown::Area::NONE, edits: 0, forecast: None, course: None }
     }
     /// Where the world built its samples anew (a build, a reshape, an undo): the cells' table found again, as the cells'
-    /// ground and the shore moved (`tape::Table::update`), and what edits had shaped kept as the new version's.
+    /// ground and the shore moved (`view::Table::update`), and what edits had shaped kept as the new version's.
     fn follow(&mut self) {
         if self.world.relief.version != self.built {
             self.cells.update(&self.world);

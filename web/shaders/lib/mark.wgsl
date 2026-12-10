@@ -166,7 +166,7 @@ fn holds(loose: f32, need: vec4f) -> vec4f {
 
 // How dense the four kinds from 4q stand at a point of the square at c that is saturated by `saturated` (land.wgsl
 // `saturated_at`), over their mean on its land: the core's split of each kind's plants between its land's saturated
-// strips and its drier rest (tape/src/stands.rs `dense`, canopy.ts), the strips' where the point is saturated, the
+// strips and its drier rest (view/src/stands.rs `dense`, canopy.ts), the strips' where the point is saturated, the
 // rest's where it is dry, and between the two over the edge of the wet ground. The law knows no other place in a land.
 fn dense_at(saturated: f32, c: vec2i, q: i32) -> vec4f {
   return mix(kind(rest_plane(q), c), kind(strips_plane(q), c), saturated);

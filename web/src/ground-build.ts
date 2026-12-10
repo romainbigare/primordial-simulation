@@ -8,7 +8,7 @@ import type { Built } from './ground-types';
  * the ground too little to see between two. */
 const REBUILD_EVERY_MS = 30000;
 /** A pond's level that moved by less than this since the levels last handed to the workers is not handed again, m:
- * its shore is drawn where it was (tape/src/ground/shore.rs `STAND_STEP_M`). */
+ * its shore is drawn where it was (view/src/ground/shore.rs `STAND_STEP_M`). */
 const STAND_STEP_M = 0.25;
 
 /** A worker making tiles: how many it has been asked for, and the memory it said it holds. */

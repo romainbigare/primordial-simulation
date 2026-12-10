@@ -10,4 +10,5 @@ crate-type = ["cdylib"]
 pcore = { path = "../core" }
 worldgen = { path = "../worldgen" }
 tape = { path = "../tape" }
+view = { path = "../view" }
 serde_json = "1"
