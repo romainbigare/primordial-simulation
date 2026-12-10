@@ -6,7 +6,7 @@
 // (`sideFor`): a set of the next side is loaded as the view comes close, drawn from once whole. The map draws each at its
 // real size as a change around the colour the world gives the ground (the image over its mean), so from afar, where the
 // mips average it, the colour is the world's alone. The animals' sprites, a third of the layers, are an array of their own
-// (`ANIMALS`): they are on the card only while animals can show (`animalsWanted`), and let go once none has for a while.
+// (`ANIMALS`): they are on the card only while animals can show (`animalsWanted`), and let go once no frame has for a while (`animalsTrim`).
 import { Gpu, TOUCH_SCREEN, Texture } from './gpu';
 import { timed } from './cost';
 import { trace } from './trace';
@@ -174,14 +174,20 @@ function seen(set: LayerSet, e: number, needs: boolean): void {
 }
 
 /** The animals can show in a view whose pixels take `e` m of the screen's, now or as it comes `DETAIL_AHEAD` times closer
- * (creatures.ts, bodies.ts): their sprites are loaded at the side the view needs, and let go once none is wanted for
- * `ANIMALS_IDLE_MS`. */
+ * (creatures.ts, bodies.ts): their sprites are loaded at the side the view needs. */
 export function animalsWanted(e: number): void {
   seen(ANIMALS, e, true);
-  schedule.cancel(animalsIdle);
-  animalsIdle = schedule.after(ANIMALS_IDLE_MS, () => { stopLoading(ANIMALS); dropShown(ANIMALS); });
+  animalsNearAt = performance.now();
 }
-let animalsIdle = 0;
+/** When a frame last found animals that can show (`animalsWanted`). */
+let animalsNearAt = -Infinity;
+
+/** At each frame of the live layer, after its layers decided what they draw (live-pass.ts): the animals' sprites are let go
+ * once no frame has found animals for `ANIMALS_IDLE_MS`. Judged by frames, not by a timer: a slow card draws a frame a
+ * minute, and a timer would let the sprites go between two frames that both find animals (and load them again, for ever). */
+export function animalsTrim(): void {
+  if (performance.now() - animalsNearAt > ANIMALS_IDLE_MS) { stopLoading(ANIMALS); dropShown(ANIMALS); }
+}
 
 /** Load the layers of `set` at `side` texels a side; the array drawn from stays till they are whole (`sendSoon`). */
 function loadSide(set: LayerSet, side: number): void {
