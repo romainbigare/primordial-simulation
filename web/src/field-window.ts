@@ -5,9 +5,9 @@ import { Fields, FIELD_TEXTURES } from './fields';
 import { RGB } from './earth';
 import { BIND } from './layout';
 
-/** The stops a layer's ramp holds at most (colour.wgsl `Earth.ramp`). */
+/** The stops a layer's ramp holds at most (colour_spot.wgsl `Earth.ramp`). */
 const RAMP_STOPS = 10;
-/** Of the uniforms of colour.wgsl (`Earth`), four-wide members. */
+/** Of the uniforms of colour_spot.wgsl (`Earth`), four-wide members. */
 const EARTH_VEC4S = 6 + RAMP_STOPS;
 
 /** The open sea's colour, which the page shows beyond the world's edge and the map fades into towards it (css `--sea`),
@@ -20,7 +20,7 @@ export function openSea(): number[] {
   return (seaColour = (c.fillStyle as string).match(/[0-9a-f]{2}/gi)?.map(h => parseInt(h, 16) / 255) ?? [1, 1, 1]);
 }
 
-/** The step, m, that the world's origin of a draw is a whole multiple of (colour.wgsl `Earth.frame`). */
+/** The step, m, that the world's origin of a draw is a whole multiple of (colour_spot.wgsl `Earth.frame`). */
 export const ORIGIN_STEP_M = 1024;
 
 /** Where the pixels of a draw lie in the world, so no position is held in a float over a few kilometres from its origin:
@@ -37,7 +37,7 @@ export function frameOf(left: number, top: number, mpp: number, seen: number): n
  * soil how it is drawn, `GROUND_LAYERS`; 0 not of the soil). */
 export interface MapLook { mode: 'earth' | 'layer'; layer: string; ramp: RGB[]; ground: number }
 
-/** The uniforms of colour.wgsl (`Earth`) for view `look`: how the fields are read (`Fields.look`), where they lie in
+/** The uniforms of colour_spot.wgsl (`Earth`) for view `look`: how the fields are read (`Fields.look`), where they lie in
  * the world (`Fields.place`), the sea's level, m, where a pixel of the target lies in the world (`frameOf`), and the
  * open sea's colour (`openSea`). */
 export function earthUniforms(look: MapLook, read: number[], place: number[], sea = 0, frame: number[] = []): ArrayBuffer {

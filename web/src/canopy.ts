@@ -44,7 +44,7 @@ export type Planes = ReturnType<typeof planesOf>;
 /** The most a group's bound is sent as (`planesOf`, m⁴/s²): the core's is infinite for plants that bend under a flow
  * and stand again, and the table's blend between frames (mark_kinds.wgsl `kind_blend`) needs a finite number. */
 const BOUND_MOST = 3e38;
-/** The first layer of the field of patch `p` (from 1) of a square's cell's cover (cover_field.wgsl `PATCH_FIELDS`). */
+/** The first layer of the field of patch `p` (from 1) of a square's cell's cover (layout.wgsl `PATCH_FIELDS`). */
 export const patchLayer = (p: number) => PATCH_FIELDS + (p - 1) * FIELD_LAYERS;
 
 /** A field of the cover: `w` x `h` texels over the map, a texel a square, of each of `layers` layers (`FIELD`, then the

@@ -20,7 +20,7 @@ import { AT_MOST, TOO_FAR, UNCHANGED, type GodClass, type GodTool, type Probe, t
  * coasts it hits hardest. */
 const WAVE_HEIGHTS: [string, number][] = [['Big', 10], ['Huge', 25], ['Giant', 60]];
 /** The time between two waves while Tsunami is held, ms: each rolls in from the open low ground for this long
- * (god-wave.ts `WAVE_TRAVEL_S`). */
+ * (meteor.ts `WAVE_TRAVEL_S`). */
 const WAVE_MS = 2600;
 /** The least radius of a tsunami, m: a wave narrower than the land it hits is no wave. */
 const WAVE_LEAST_M = 1000;

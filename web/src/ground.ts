@@ -68,7 +68,7 @@ export class GroundTiles {
    * (view/src/ground/rock.rs); none until a worker made the ground. */
   rock: Uint16Array | null = null;
   /** How many times the rock came whole (the land sends it to the GPU when this moves); and what hears of the rows of
-   * samples [from, to) a build laid anew in it since (land.ts `rockLaid`). */
+   * samples [from, to) a build laid anew in it since (land-rock.ts `rockLaid`). */
   rockVersion = 0;
   onRows: (rows: [number, number]) => void = () => {};
   private stale = new Set<number>();

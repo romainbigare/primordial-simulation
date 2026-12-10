@@ -41,7 +41,7 @@ const ROTS = ramps('#3d4a63', '#7b8aa0', '#d8cfae', '#e3a254', '#b4521c');
 
 /** The layers of the soil and of the land's liquid, drawn on dry ground alone (colour.wgsl `in_view_of`), as the ground under standing liquid is
  * no soil a plant roots in and the large cells of the sea would show as squares: 1 as the cells hold it, or found by the
- * live map at each point (land.wgsl `layer_at`): 2 the share of the pores the soil's liquid fills by the laws inside a
+ * live map at each point (live_map.wgsl `layer_at`): 2 the share of the pores the soil's liquid fills by the laws inside a
  * cell, 3 and 4 the coarse and the fine grain's share of the terrain's samples, 5 the liquid the samples' loose ground
  * holds for roots, 6 the share of that the roots read at each point (all of it on the saturated strips, the core's on
  * the drier rest), 7 how saturated the ground is at each point. */

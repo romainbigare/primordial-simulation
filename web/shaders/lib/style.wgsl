@@ -224,7 +224,7 @@ fn rill_tone(rill: f32) -> f32 { return 1.0 + RILL_TONE * (2.0 * rill - 1.0); }
 // opposite the sun: a fill light from the south-west, `FILL.z` up (a unit vector), adds `FILL_SHARE` of the ambient
 // light in the shade (none on lit ground), so a shaded wall still shows its gullies, not a flat dark stain.
 const FILL = vec3f(-0.612, 0.612, 0.5); const FILL_SHARE = 0.5;
-// The light on ground lit `lit` (`relief_light`) whose fill light is `fill` (colour.wgsl `fill_shade`).
+// The light on ground lit `lit` (`relief_light`) whose fill light is `fill` (style.wgsl `fill_shade`).
 fn filled(lit: f32, fill: f32) -> f32 { return lit + ease(1.0, AMBIENT, lit) * AMBIENT * FILL_SHARE * fill; }
 
 // What the colour of ground whose share `bare` is bare, and whose share `seen` shows its soil from above

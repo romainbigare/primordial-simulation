@@ -87,7 +87,7 @@ export class Fire {
    * the planes before it, whose shares burnt this month are not its own. */
   private held = false;
   private before: FirePlanes | null = null;
-  /** Told when a burn begins to play (true) and when one has played out or none could (false) (main.ts: the plants it
+  /** Told when a burn begins to play (true) and when one has played out or none could (false) (page-parts.ts: the plants it
    * held are let go, and the pictures about the view drawn again). */
   played: (begun: boolean) => void = () => {};
 

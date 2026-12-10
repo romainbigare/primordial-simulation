@@ -2,7 +2,7 @@
 // A picture the renderer drew before into a texture (the map drawn at fewer pixels than the screen's while frames are
 // slow, or drawn anew at the screen's own a tile at a time once the view rests, or of the area about a view that
 // moves), drawn onto the screen, its colour premultiplied by how strongly it covers what is under it. Where the map
-// is drawn out to the screen's edges (a phone, map.ts `fillScreen`), the draw reaches past the map, and there it shows
+// is drawn out to the screen's edges (a phone, map-camera.ts `fillScreen`), the draw reaches past the map, and there it shows
 // the open sea's colour, as the map's own edge does (live_map.wgsl `edge_kept`).
 
 @group(0) @binding(1) var picture: texture_2d<f32>;

@@ -12,7 +12,7 @@ const STONE_WATERED = 0.35;
 // The surface of running water (Spots.flow: how broken it is, its white water, how fast it runs): a riffle breaks white
 // only where it is both broken past `RIFFLE_WHITE` and shallow, under `RIFFLE_SHALLOW` of its middle's depth, there over up
 // to `RIFFLE_FOAM` of it (the bed's stones break the surface: white streaks over a riffle, the rest of the water keeps its
-// colour). Its waves and foam move down the flow (motion.wgsl `running_surface`). A channel too narrow for its pools and
+// colour). Its waves and foam move down the flow (running.wgsl `running_surface`). A channel too narrow for its pools and
 // riffles to show is `ROUGH_FAR` broken, the mean of a reach.
 const RIFFLE_FOAM = 0.3; const RIFFLE_WHITE = 0.6; const RIFFLE_SHALLOW = 0.35;
 const ROUGH_FAR = 0.45;

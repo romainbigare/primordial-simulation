@@ -1,5 +1,5 @@
 // The smoke of the fires as worked out once a world frame (smoke.wgsl) into a texture of four bytes a texel, a texel
-// every `1 / SMOKE_PER_SQUARE` of a square (smoke spreads over hundreds of metres at least: fire.wgsl `SOURCE_SPREAD`
+// every `1 / SMOKE_PER_SQUARE` of a square (smoke spreads over hundreds of metres at least: smoke.wgsl `SOURCE_SPREAD`
 // is 0.4 of a square), read between texels here (`smoke_at`). A texel holds the column, g/m², on a log scale from
 // 2^`SMOKE_LOG_LEAST` over `SMOKE_LOG_SPAN` doublings (0: none), and how far it came over the plume's reach, each in
 // two bytes.

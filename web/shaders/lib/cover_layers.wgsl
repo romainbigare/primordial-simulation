@@ -35,7 +35,7 @@ fn field_texel(q: vec2i, l: i32) -> vec4f {
 // Of each lattice: its marks' mean width, m (canopy.ts `FIELD.wide`), and the share of the ground its shadows fall on
 // (`FIELD.shade`), which they darken by `CROWN_SHADOW` (draw.wgsl); in its fourth number the share of
 // the ground under crowns whose leaves fall this month (canopy.ts `leavesFalling`).
-// The sward and the low lattices as one layer (canopy.ts `lowOf`), drawn in their place where a pixel takes
+// The sward and the low lattices as one layer (paint.ts `lowOf`), drawn in their place where a pixel takes
 // `LOW_FAR_E` m and more (where their detail no longer shows: no swathes, blades, tufts or flowers past a metre a
 // pixel), fully from `LOW_FAR_FULL_E`; thicker and thinner over the patches as they are.
 const LOW_FAR_E = 0.75; const LOW_FAR_FULL_E = 1.0;

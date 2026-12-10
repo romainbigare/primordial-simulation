@@ -3,7 +3,7 @@
 // at, so a body's way never depends on where the page looks. Of each texel the walk knows its height, the pond it lies in,
 // and the channel whose line is nearest (its sample and its distance to the line); from the frame's numbers (the ponds'
 // levels, each sample's discharge, the flood's depth) it works out the liquid over the texel: a pond's depth, a flood's, or
-// a river's by the channel law the map draws it by (land.ts `channelAt`). What a body does with it follows from the body's
+// a river's by the channel law the map draws it by (land-laws.ts `channelAt`). What a body does with it follows from the body's
 // own numbers (`Body`): liquid deeper than it stands is a wall (it floats: laws.md 3b "A flood"); shallower is waded at a
 // share of its speed; a current whose push on its legs beats the footing is a wall; a channel narrower than a stride is
 // stepped over; ground steeper than a hoof holds is a wall, and a climb costs the work of lifting the body.

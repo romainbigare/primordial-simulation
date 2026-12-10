@@ -3,7 +3,7 @@
 // bank of a bend and the bar on its inside, the riffle between bends), broken at their edges by numbers fixed in the
 // world, so no bank is a smooth line: ragged by `RAG_SHARE` of the water's half width, at most `RAG_MOST_M`, over noise
 // `RAG_M` long (each octave fading in as it grows past a few pixels; the bed's edge, where the plants end, by the
-// finest too). A steep reach is one whose flow moves stones from `STEEP_STONE` m (rock.wgsl `stone_of`).
+// finest too). A steep reach is one whose flow moves stones from `STEEP_STONE` m (rock.wgsl `stone_and_fall`).
 const RAG_M = vec3f(9.0, 2.6, 0.8); const RAG_SHARE = 0.3; const RAG_MOST_M = 3.0;
 const STEEP_STONE = vec2f(0.12, 0.5);
 // A bar is washed gravel and sand: its tone varies by up to `BAR_MOTTLE` over patches `BAR_PATCH_M` across and finer;
@@ -228,7 +228,7 @@ const FRINGE_PX = vec2f(0.5, 2.0);
 // (damp soil, as much in each colour: the plants there are the plants' layers'), fading out across the strip, so a
 // river seen from afar runs in a darker ribbon. Each number it reads changes smoothly across and along the channel: the
 // distance to its line, and the law's width of its bed, which within `CHANNEL_NEAR` of its half widths grows evenly
-// along it (live_map.wgsl `next_along`), well inside the ground its texels hold for it (view/src/ground/channels.rs:
+// along it (rock_channel.wgsl `next_along`), well inside the ground its texels hold for it (view/src/ground/channels.rs:
 // out to its bed at the wettest month's flow, about three of the law's half widths in a wet month), so its edge shows
 // no texel's step; past a channel drawn as a line from afar it reaches `RIPARIAN_PX` pixels at least, so a stream's
 // line keeps its ribbon (its texels hold it a texel and a half past the widest line it is drawn as,

@@ -4,7 +4,7 @@ import { Gpu, HeldGpu, Pass, Texture, Uniforms, notMade } from './gpu';
 import { schedule } from './schedule';
 import { between } from './between';
 import { frameOf, openSea } from './field-window';
-import { leastOf } from './land';
+import { leastOf } from './land-laws';
 import type { Camera } from './gesture';
 import type { Motion } from './beat';
 import type { MapState } from './map-state';
@@ -49,7 +49,7 @@ export function drawInto(st: MapState, gpu: HeldGpu, t: Texture, cam: Camera, k:
 
 /** Draw into `target` (of `size` px, `k` px a css px, on a screen of `d` px a css px) the background, and the live
  * map or the map's squares (a copy at each of `xs`, css px); the live map only once its program is made (else it adds
- * it to `waiting`), its detail chosen by the metres a pixel of `d` takes (land.ts `leastOf`). Where the target has
+ * it to `waiting`), its detail chosen by the metres a pixel of `d` takes (land-laws.ts `leastOf`). Where the target has
  * data textures the live map writes its moving water to them, in a pass of its own (a program that writes one target
  * is never drawn into several). Returns the pass that goes on drawing into the texture. */
 export function drawMap(st: MapState, gpu: Gpu, target: Target, xs: number[], k: number, d: number, size: number[], waiting: string[]): Pass {

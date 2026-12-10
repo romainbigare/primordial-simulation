@@ -9,7 +9,7 @@
 // `silt_share`), and once the course is laid the silt the floods carried out (`Counters::silt`, the same samples): the
 // one drawer of a flood's silt, which the map does not draw. Where the liquid over the banks is a thin running sheet (no
 // deeper than `land.soil.w`, the core's `FLOODED_LEAST_M`), it draws nothing inside a channel's water: the map draws that
-// water, its channel swollen by the sheet it gathers (web/src/land.ts `layChannels`); deeper, the channel lies under the
+// water, its channel swollen by the sheet it gathers (web/src/land-flows.ts `layChannels`); deeper, the channel lies under the
 // flood and the flood covers it. So one of the two always draws a channel's water, while the course runs and once it is
 // laid. The trees of the slow picture hide it where they
 // stand in front (lib/trees_read.wgsl) and shade it; the crowns of the cover's field hide it too, as far as they stand out

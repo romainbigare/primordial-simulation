@@ -1,5 +1,5 @@
 // uses: draw.wgsl water.wgsl style.wgsl sprites.wgsl snag_sprites.wgsl heights.wgsl tex.wgsl motion.wgsl running.wgsl
-// The light pass of the moving water (web/src/map.ts `Beat`): a picture the map drew, and what the map wrote beside it
+// The light pass of the moving water (web/src/beat.ts `Beat`): a picture the map drew, and what the map wrote beside it
 // of its moving water (motion.wgsl `Motion`, two targets of the same size), drawn again with its water's light at the
 // real time now. The map drew each surface at the real time it was drawn at; this pass takes that surface's light away
 // and puts the surface's light now in its place, over the share of the pixel that is water that moves. Everything else

@@ -51,7 +51,7 @@ fn ease(a: f32, b: f32, x: f32) -> f32 {
 }
 
 // The least metres a pixel takes in the draw, as the draw header says (0: not said; the live map's draws say it,
-// web/src/land.ts `leastOf`). Detail that cannot show at that size of a pixel is skipped by a branch every pixel of
+// web/src/land-laws.ts `leastOf`). Detail that cannot show at that size of a pixel is skipped by a branch every pixel of
 // the draw takes alike: the picture is the same, and the GPU runs less code.
 fn least_e() -> f32 { return draw.least.x; }
 

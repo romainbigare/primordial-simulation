@@ -18,7 +18,7 @@ var<private> motion_final: Motion = Motion(vec4f(0.0), vec4f(0.0));
 fn quant(x: f32) -> f32 { return round(clamp(x, 0.0, 1.0) * 255.0) / 255.0; }
 
 // The wind over the water at the point `at` (m from the map's corner), m/s east and south: land.wgsl reads the world's
-// own wind (web/src/land.ts `windIn`), a program with none a steady wind along `WIND_WAY` (no_motion.wgsl).
+// own wind (web/src/land-wind.ts `set`), a program with none a steady wind along `WIND_WAY` (no_motion.wgsl).
 // The wind of the world's squares, east and south, m/s, in a texture of the latest frame over the frame before, blended
 // by `share` (between.wgsl); `square` is the point in squares from the map's corner.
 @group(0) @binding(31) var wind_tex: texture_2d<f32>;

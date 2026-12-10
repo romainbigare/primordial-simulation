@@ -36,7 +36,7 @@ fn land_spots(at: vec2f, e: f32) -> Spots {
     q = mix(q, discharge_through(next.s), next.share);
     banks = banks_of(q);
   }
-  // A flood's sheet lies over the banks; inside them the channel runs, swollen by the flood (land.ts `layChannels`), and
+  // A flood's sheet lies over the banks; inside them the channel runs, swollen by the flood (land-flows.ts `layChannels`), and
   // its water is the channel's: the one drawer of the water in a channel, while a course runs and once it is laid.
   // (The sheet's level against the ground with all its relief, whatever the slope: its shore follows every bump.)
   let sheet = flood_over(at, tiled.h + fine.h, length(tiled.slope), e);

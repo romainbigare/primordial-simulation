@@ -71,7 +71,7 @@ interface Bodies { refs: BodyRef[]; layout: string }
 
 /** The animals over the live map: what it reads (`set`), drawn by the GPU at every frame. */
 export class Creatures implements LiveLayer {
-  /** The kills' scenes, the trails' book and the time-lapse the animals are drawn by (main.ts makes them: other layers read them too). */
+  /** The kills' scenes, the trails' book and the time-lapse the animals are drawn by (page-parts.ts makes them: other layers read them too). */
   constructor(readonly chases: Chases, readonly trails: TrailBook, private lapse: Lapse) {}
 
   /** The live map, whose ground the animals stand on (none: a tape's map, no animal drawn). */

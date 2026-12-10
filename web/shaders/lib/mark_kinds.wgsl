@@ -8,7 +8,7 @@ const TREE = 0.0; const BUSH = 1.0;
 // The kinds' table lays its planes `PLANES_DOWN` under each other, then in the next column.
 
 @group(0) @binding(4) var kinds: texture_2d<f32>;
-// A plant's size differs from its group's by up to this share (canopy.ts `SIZE_SPREAD`); a tree leans by up to `LEAN`
+// A plant's size differs from its group's by up to this share (lattices.ts `SIZE_SPREAD`); a tree leans by up to `LEAN`
 // of its height.
 const SIZES = 0.3; const LEAN = 0.08;
 

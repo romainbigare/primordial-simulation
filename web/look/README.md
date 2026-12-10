@@ -196,7 +196,7 @@ texture reads, green at 64 noises, blue at 32 photographs. `compare` shows the c
 The tool copies the built page (`web/dist`, or the folder `LOOK_DIST` names, to set two builds side by side) and puts one object, `window.__ew`, at the end of the page's script
 (`page.mjs` `HOOKS`): the map, the cover, god mode (to turn it on, a tool by its name) and the drawing of its effects (`brushes`), the world, play and pause, the speed, the view, the layer shown and the page's clock (`between.ts`: the share is held for a picture), opening a saved
 world by URL, and the numbers the marks' textures are laid out by. The shipped page holds none of it: the hooks cost
-it no code. They name the page's own variables (`main.ts`, `lattices.ts`, `textures.ts`, `canopy.ts`, `kind_row.ts`): when one is renamed, the
+it no code. They name the page's own variables (`page-state.ts`, `page-parts.ts`, `page-play.ts`, `lattices.ts`, `textures.ts`, `canopy.ts`, `kind_row.ts`): when one is renamed, the
 page fails to start in the tool (an error at once), and `HOOKS` is changed with it. `read.mjs` `marks` repeats the
 layout of the marks' textures (`textures.ts` `prepare`) and their code (`lib/mark.wgsl` `decide`): change it with them.
 

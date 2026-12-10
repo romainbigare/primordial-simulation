@@ -1,4 +1,4 @@
-// The signs of the flow on a channel's water (land.wgsl `river_spots`): how broken its surface is, its white water, and
+// The signs of the flow on a channel's water (river_spots.wgsl `river_spots`): how broken its surface is, its white water, and
 // how fast it runs (its surface's waves and foam slide down it, river_water.wgsl `running_surface`). A pool's water
 // lies smooth, `POOL_ROUGH` as broken as a riffle's, and the water calms towards its banks, by `EDGE_CALM` at its edge.
 // The steps' white water is laid along the channel's own line (`Tiled.along`) and across its water, fixed in the world

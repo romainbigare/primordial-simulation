@@ -8,7 +8,7 @@ struct Cover {
   // The draw's corner in the world, m from the map's north-west corner; metres a device pixel; w is not read.
   corner: vec4f,
   // The metres a pixel of the screen takes, which the detail drawn is chosen by (x; the target's pixel may be larger
-  // while the map is drawn at fewer pixels, web/src/map.ts `SCALES`), and how many times as steep the map reads the
+  // while the map is drawn at fewer pixels, web/src/pace.ts `SCALES`), and how many times as steep the map reads the
   // tiles' slope (y; colour.wgsl `Earth.look`.x, web/src/land.ts `slopeRead`).
   seen: vec4f,
   // The reflectance of the walls the cover builds: its stems (wasm `meta`); and the kinds a square holds (the world's
@@ -19,7 +19,7 @@ struct Cover {
   // Of each lattice: its cell at the draw's corner (its fraction; its whole number is `base`), its cell's side, m, and
   // the rows south of a pixel a plant on it may stand in.
   grid: array<vec4f, COVER_LATTICES>,
-  // Of each lattice: the cells a mark reaches from its own (x; canopy.ts `REACH`), and the cells about the view whose marks
+  // Of each lattice: the cells a mark reaches from its own (x; lattices.ts `REACH`), and the cells about the view whose marks
   // are decided and the cells a pixel looks at about its own (y: that, or where trunks lie felled, `FELL_REACH`), and the steps of a cell
   // a box counts its extents in (z).
   reach: array<vec4f, COVER_LATTICES>,
@@ -177,7 +177,7 @@ fn dead_months(b: f32) -> f32 { return round(b * 255.0) - 1.0; }
 fn decided_ground(l: i32, k: vec2f) -> vec4f { return textureLoad(marks_snow, mark_texel(l, k), 0); }
 
 // A box (mark_plant.wgsl `mark_box`) counts its extents in steps of its cell's side over `box_steps` (six bits each, 63 steps
-// at most): 12, and where trunks lie felled on the trees' lattice, so reach `FELL_REACH` cells, coarser (textures.ts `boxSteps`).
+// at most): 12, and where trunks lie felled on the trees' lattice, so reach `FELL_REACH` cells, coarser (lattices.ts `BOX_STEPS_FELLED`).
 fn box_steps(l: i32) -> f32 { return cover.reach[l].z; }
 
 // Whether the box `word` of a mark (`mark_box`) on lattice l holds the point `d` m from its foot, within a pixel `e` m.

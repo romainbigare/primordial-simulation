@@ -1,0 +1,91 @@
+// What the page shows of the world open: the frame and the layer drawn, the map redrawn for them, the numbers, the
+// inspector and the messages.
+import { YEAR_MONTHS, fmt, fmtYear, unitText } from './data';
+import { GROUND_LAYERS, mapFields, rampFor, rampCss, wetOf } from './earth';
+import { MapLook } from './field-window';
+import type { Stats } from './live';
+import { textureLegend } from './soil';
+import { layerLabel } from './inspect';
+import { between } from './between';
+import { worldSeconds } from './world-view';
+import { $, pageState as page } from './page-state';
+import { animalsPanel, boot, charts, creatures, debug, fire, herdMarks, inspector, layerTiles, map, numbers, panels, speed, vegetation } from './page-parts';
+
+/** The layers of the soil's grain, shown with the texture classes' legend (soil.ts). */
+const GRAIN_LAYERS = ['coarse', 'fine'];
+
+/** Show the numbers of the open world and the frame in the World panel (`s`: the live world's, none for a tape). */
+export function showStats(s: Stats | null): void {
+  const m = page.world?.meta;
+  numbers.show(s, m ? { meta: m, year: m.frames[page.frame].year, playing: page.playing, speed: speed.value, land: page.land, drawing: page.drawing, drawnAt: map.drawnAt } : null);
+}
+
+/** The inspector shows the squares under the pointer and picked in the frame shown. */
+export function inspect(): void { inspector.show(page.world, page.frame); }
+
+export const say = (t: string) => { $('msg').textContent = t; $('msg').hidden = !t; };
+/** Say what went wrong, with the loading screen lifted at once so it is read. */
+export const fail = (t: string) => { say(t); boot.end(true); };
+
+export function setFrame(f: number): void {
+  const w = page.world;
+  if (!w) return;
+  page.frame = Math.min(Math.max(f, 0), w.meta.frames.length - 1);
+  const y = w.meta.frames[page.frame].year;
+  $<HTMLInputElement>('tl').value = String(page.frame);
+  $('year').innerHTML = `<b>Year ${fmtYear(Math.floor(y))}</b><small>month ${Math.floor((y - Math.floor(y)) * YEAR_MONTHS) + 1}</small>`;
+  document.body.dataset.year = String(y);
+  if (!page.live) { charts.setYear(y); showStats(null); between.arrive(worldSeconds(w, page.frame), 0, false); }
+  repaint();
+}
+
+/** Draw frame `page.frame` in the view shown; the map's classes come back from the GPU for the inspector. */
+export function repaint(): void {
+  const w = page.world, live = page.live, land = page.land, layer = page.layer;
+  if (!w) return;
+  // (The map's squares are made only once drawn: the live map draws them for its classes alone.)
+  const f = page.frame, look = mapLook(), wet = wetOf(w, f);
+  map.setMap(() => mapFields(w, f, wet));
+  if (land && live) land.set(w, live.cells!, live.takeDischarge(), wet, look);
+  if (land && live) land.plumesIn(live.plumes);
+  if (land && live) land.floodIn(live.flood);
+  if (land && live) land.tiles.rebuild(live.takeRelief(), !page.playing);
+  if (layer || !live || !fire.playing()) vegetation.set(!layer && live ? w : null, live?.cells ?? null);
+  creatures.set(!layer && live ? w : null, live?.takers ?? null);
+  const herdCells = herdMarks.set(!layer && live ? w : null, live?.takers ?? null, land?.tiles ?? null);
+  if (herdCells) animalsPanel.set(w, herdCells);
+  fire.set(land && live ? w : null);
+  map.setLook(look);
+  inspector.painted();
+  inspect();
+  if (panels.isOpen($('panel-map'))) layerTiles.draw(w, f, wet.sea);
+}
+
+/** What the map draws: the Earth view, or a layer over it. */
+function mapLook(): MapLook {
+  const layer = page.layer;
+  return { mode: layer ? 'layer' : 'earth', layer: layer ?? '', ramp: layer ? rampFor(layer) : [], ground: GROUND_LAYERS.get(layer ?? '') ?? 0 };
+}
+
+export function setLayer(n: string | null): void {
+  page.layer = n;
+  const r = $('ramp'); r.hidden = !n;
+  $('texture').hidden = !GRAIN_LAYERS.includes(n ?? '');
+  $('texture').innerHTML = GRAIN_LAYERS.includes(n ?? '') ? textureLegend(null) : '';
+  if (n && page.world) {
+    const w = page.world, l = w.meta.layers[w.index.get(n)!], lut = w.lut[w.index.get(n)!];
+    $('rampname').textContent = layerLabel(n);
+    $('rampbar').style.background = rampCss(rampFor(n));
+    [0, 128, 255].forEach((b, k) => ($('ramp').querySelectorAll('.lbl span')[k].textContent = fmt(lut[b])));
+    $('rampunit').textContent = [unitText(l.unit), l.scale === 'log' ? 'log scale' : ''].filter(t => t).join(', ');
+  }
+  syncUi(); repaint();
+  debug.event('layer', { layer: n });
+}
+
+export function syncUi(): void {
+  layerTiles.mark(page.layer);
+  showStats(page.live?.stats ?? null);
+  $('play').classList.toggle('playing', page.playing);
+  $('play').setAttribute('aria-label', page.playing ? 'Pause' : 'Play');
+}

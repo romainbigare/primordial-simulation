@@ -143,7 +143,7 @@ fn state_on(at: vec2f, g: Tiled, cs: Corners, cut: f32, form: vec3f, drift: f32,
   // snowy cell beside a bare one draws its share falling across the space between their centres, not at once along a
   // line where the blended depth reaches what covers all (tanh saturates within a few centimetres).
   // Over land, the land's mean height, temperature and ice (the table's `LAND_ICE` and `VIEW` planes carry them, the open low ground's
-  // coastal squares taking the land's nearest: web/src/land.ts `fromLand`); over standing liquid, the cells'.
+  // coastal squares taking the land's nearest: web/src/land-grid.ts `fromLand`); over standing liquid, the cells'.
   let dry = g.water.y <= 0.0 || g.h - cut > g.water.x;
   var ground = vec4f(0.0);
   var covered = 0.0;
