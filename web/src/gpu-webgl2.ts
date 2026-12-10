@@ -20,7 +20,7 @@ class WebGl2Texture implements Texture {
   fb: WebGLFramebuffer | null = null;
   /** The framebuffer that draws into this texture and `with` after it, at once (`pass` of several targets). */
   fbWith: WebGLFramebuffer | null = null;
-  with: WebGl2Texture[] = [];
+  with: (WebGl2Texture | null)[] = [];
   constructor(readonly w: number, readonly h: number, readonly layers: number, readonly mips: number, readonly format: Format, readonly target: boolean) {}
   get array(): boolean { return this.layers > 1; }
 }
@@ -99,17 +99,17 @@ class WebGl2 implements Back {
     }
   }
 
-  /** The framebuffer that draws into `all` at once, in their order: kept with the first, made anew when the others
-   * differ. */
-  private framebufferOf(all: WebGl2Texture[]): WebGLFramebuffer | null {
-    const gl = this.gl, [t, ...rest] = all;
+  /** The framebuffer that draws into `all` at once, in their order (a null: that output goes nowhere): kept with the first,
+   * made anew when the others differ. */
+  private framebufferOf(all: (WebGl2Texture | null)[]): WebGLFramebuffer | null {
+    const gl = this.gl, [t, ...rest] = all as [WebGl2Texture, ...(WebGl2Texture | null)[]];
     if (t.fbWith && t.with.length === rest.length && t.with.every((w, k) => w === rest[k])) return t.fbWith;
     gl.deleteFramebuffer(t.fbWith);
     t.fbWith = gl.createFramebuffer();
     t.with = rest;
     gl.bindFramebuffer(gl.FRAMEBUFFER, t.fbWith);
-    all.forEach((a, k) => gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0 + k, gl.TEXTURE_2D, a.tex, 0));
-    gl.drawBuffers(all.map((_, k) => gl.COLOR_ATTACHMENT0 + k));
+    all.forEach((a, k) => { if (a) gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0 + k, gl.TEXTURE_2D, a.tex, 0); });
+    gl.drawBuffers(all.map((a, k) => (a ? gl.COLOR_ATTACHMENT0 + k : gl.NONE)));
     return t.fbWith;
   }
 
@@ -145,10 +145,10 @@ class WebGl2 implements Back {
     this.gl.deleteTexture(g.tex); this.gl.deleteFramebuffer(g.fb); this.gl.deleteFramebuffer(g.fbWith);
   }
 
-  pass(target: Texture | Texture[] | null, clear?: number[], clip?: number[]): Pass {
+  pass(target: Texture | (Texture | null)[] | null, clear?: number[], clip?: number[]): Pass {
     const gl = this.gl, all = (Array.isArray(target) ? target : [target]) as (WebGl2Texture | null)[], t = all[0];
     const size: [number, number] = t ? [t.w, t.h] : [this.canvas.width, this.canvas.height];
-    gl.bindFramebuffer(gl.FRAMEBUFFER, all.length > 1 ? this.framebufferOf(all as WebGl2Texture[]) : t ? t.fb : null);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, all.length > 1 ? this.framebufferOf(all) : t ? t.fb : null);
     gl.viewport(0, 0, size[0], size[1]);
     // A texture's rows are kept top first (`flip`), the canvas's bottom first. (The clip holds for the clear too.)
     if (clip) { gl.enable(gl.SCISSOR_TEST); gl.scissor(clip[0], t ? clip[1] : size[1] - clip[1] - clip[3], clip[2], clip[3]); }

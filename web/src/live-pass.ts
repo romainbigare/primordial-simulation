@@ -20,6 +20,7 @@
 // live layer, every layer of it read against the same depth (`LiveFrame.depth`).
 import { Draw, Gpu, Pass, Texture, Uniforms } from './gpu';
 import type { GpuLayer } from './map';
+import { animalsTrim } from './detail';
 
 /** The slow picture the live layer is drawn over: where it lies on the target (px: x, y, width, height), and the trees' depth
  * its cover wrote (none where it drew no cover). */
@@ -57,9 +58,8 @@ const TREES_UNIFORM = 19, TREES_TEXTURE = 31;
 export class LivePass {
   /** The layers, in the order they are drawn: the first lies under the next. */
   layers: LiveLayer[] = [];
-  /** The trees' depth of each picture kept (`treesOf`), and of those that are not kept, by their size (`treesOf`). */
+  /** The trees' depth of each picture kept (`treesOf`). */
   private depths = new Map<Texture, Texture>();
-  private scratch = new Map<string, Texture>();
   private blank: Texture | null = null;
 
   /** The period, ms, of the soonest of the layers that move in view; none: nothing moves. */
@@ -77,22 +77,22 @@ export class LivePass {
   /** The layers that move in view do what they do at a beat of the page's timer (`LiveLayer.beat`). */
   beat(): void { for (const l of this.layers) if (l.moving() !== null) l.beat?.(); }
 
-  /** The texture the trees' depth of picture `picture` is drawn into, of its size: one to each picture kept (`keep`), one
-   * shared by size for the pictures that are never shown under the live layer (those about the view). */
-  private treesOf(gpu: Gpu, picture: Texture, keep: boolean): Texture {
-    const key = `${picture.w}x${picture.h}`, found = keep ? this.depths.get(picture) : this.scratch.get(key);
+  /** The texture the trees' depth of picture `picture` is drawn into, of its size: one to each picture kept. */
+  private treesOf(gpu: Gpu, picture: Texture): Texture {
+    const found = this.depths.get(picture);
     if (found?.w === picture.w && found.h === picture.h) return found;
     if (found) gpu.drop(found);
     const made = gpu.texture('trees', picture.w, picture.h, 'rgba8unorm', 1, 1, true);
-    if (keep) this.depths.set(picture, made); else this.scratch.set(key, made);
+    this.depths.set(picture, made);
     return made;
   }
 
   /** Draw the plant cover `layer` over `picture` (its ground drawn) inside `clip` (x, y, w, h px) where given, and beside it
-   * the trees' depth: cleared first, then written by the cover's draw in a pass of two targets. */
+   * the trees' depth: cleared first, then written by the cover's draw in a pass of two targets. A picture that is never
+   * shown under the live layer (`keep` false: those about the view) has none: the cover's second output goes nowhere. */
   cover(gpu: Gpu, layer: GpuLayer, picture: Texture, clip?: number[], keep = true): void {
-    const trees = this.treesOf(gpu, picture, keep);
-    gpu.pass(trees, [0, 0, 0, 0], clip).end();
+    const trees = keep ? this.treesOf(gpu, picture) : null;
+    if (trees) gpu.pass(trees, [0, 0, 0, 0], clip).end();
     const p = gpu.pass([picture, trees], undefined, clip);
     layer.draw(p);
     p.end();
@@ -117,14 +117,17 @@ export class LivePass {
 
   /** Draw the live layers over what the screen shows now (the slow picture `under`, composed just before), in one pass. */
   draw(gpu: Gpu, frame: Omit<LiveFrame, 'depth'>, under: Under): void {
-    if (!this.layers.length) return;
+    // (The animals' sprites are judged after the layers prepared, where a frame that finds animals says so; a frame
+    // with no live layer finds none.)
+    if (!this.layers.length) return animalsTrim();
     const f = { ...frame, depth: this.depthBinds(gpu, under) };
     for (const l of this.layers) l.prepare(f);
+    animalsTrim();
     const p = gpu.pass(null);
     for (const l of this.layers) l.draw(p);
     p.end();
   }
 
   /** The textures it holds are gone (a lost context): they are made anew. */
-  lost(): void { this.depths.clear(); this.scratch.clear(); this.blank = null; }
+  lost(): void { this.depths.clear(); this.blank = null; }
 }

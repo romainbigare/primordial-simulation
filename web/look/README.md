@@ -28,6 +28,8 @@ back to SwiftShader, twice as slow. What it makes goes to `out/look/` (not in gi
 | `bodies OUT [--only meteor,fire,forest]` | the `hunters` world with a stroke of the page's own god tools in a page of its own (a meteor shower on land, the Fire tool, a meteor shower over woodland): `OUT/meteor_<mpp>.png`, `OUT/fire_<mpp>.png` at 1, 0.3, 0.1, 0.05 and 0.02 m/px centred on the longest body, `OUT/under_crown_0.05.png` (`forest`: a meteor shower over woodland, the body whose pixels are about half of a bare body's), `OUT/fade.gif` (a body through 27.5 days at 0.02 m/px), `OUT/sheet.png`, `OUT/bodies.json` and the ms a frame at 0.05 m/px with and without the bodies | the world 1 min, then about 10 min a stroke |
 | `years OUT [--scenes NAME]` | the set's `years` scenes at its `years_view` in each of 10 years at the same date, from 10 saved worlds a year apart: the pictures, `OUT/years.png`, `OUT/years.json` | not timed with llvmpipe; 30 s to make its 10 worlds |
 
+With `--phone` (any value) the pages open as on a screen touched with a finger (`(pointer: coarse)`: sprites at half the side, `web/src/detail.ts`); a phone's map is `--px 390 --scale 2`.
+
 The map is `--px` css pixels a side (400 by default), taken at `--scale` screen pixels a css pixel (1 by default). The
 first picture of a page takes 1 to 3 min: the browser makes the programs' machine code, on one thread a browser. Each
 picture after it in the same page takes 1 to 10 s. So take many pictures in one command, not many `shot`s. Each build

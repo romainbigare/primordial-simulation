@@ -11,3 +11,5 @@ export const SHADOW_REACH = 2.4;
 export const TRAIL_SEGS = 64;
 /** The key texture's binding in members.wgsl (`@binding(39) var keys`). */
 export const KEYS_BINDING = 39;
+/** The animals' sprites' binding in the programs that draw animals (shaders/lib/herd_marks.wgsl `@binding(40) var animals_tex`). */
+export const ANIMALS_BINDING = 40;

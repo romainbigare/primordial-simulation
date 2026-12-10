@@ -15,6 +15,10 @@ export interface Program { vertex: string; fragment: string; binds: Record<strin
 declare const SHADERS: Record<string, Program>;
 export function programs(): Record<string, Program> { return SHADERS; }
 
+/** Whether the screen is touched with a finger (a phone's or a tablet's): its browser gives a page little memory, so the page keeps less
+ * on the card there (detail.ts `SIDE_MOST`, world-form.ts `SIZE_MOST`). */
+export const TOUCH_SCREEN = matchMedia('(pointer: coarse)').matches;
+
 /** Of `programs`, those not made (`Gpu.ready`), each asked to be made before all others (`Gpu.warm`). */
 export function notMade(gpu: Gpu, programs: string[]): string[] {
   const missing = programs.filter(name => !gpu.ready(name));
@@ -132,9 +136,10 @@ export interface Gpu {
   /** Let texture `t` go: at once on the back end; on the page's GPU once the next picture begins (`HeldGpu.begin`). */
   drop(t: Texture): void;
   /** Draw into `target` (null: the canvas, sized to its pixels; several textures of one size and format: a program's
-   * targets, `Program.targets`, in the order of its outputs), first filling it with `clear` (r, g, b, a, 0..1) if given,
-   * and only inside `clip` (x, y, w, h px from its top-left corner) if given. */
-  pass(target: Texture | Texture[] | null, clear?: number[], clip?: number[]): Pass;
+   * targets, `Program.targets`, in the order of its outputs; null in place of one: that output is let go, kept nowhere),
+   * first filling it with `clear` (r, g, b, a, 0..1) if given, and only inside `clip` (x, y, w, h px from its top-left
+   * corner) if given. */
+  pass(target: Texture | (Texture | null)[] | null, clear?: number[], clip?: number[]): Pass;
   /** Make program `name` in the background, one program at a time in the order asked (`first`: before all others), so
    * its first draw need not wait for it. */
   warm(name: string, first?: boolean): void;
@@ -268,8 +273,8 @@ export class HeldGpu implements Gpu {
     this.dropped.forEach(t => this.back.drop(t.inner));
     this.dropped = [];
   }
-  pass(target: Texture | Texture[] | null, clear?: number[], clip?: number[]): Pass {
-    const inner = (t: Texture) => (t as HeldTexture).inner;
+  pass(target: Texture | (Texture | null)[] | null, clear?: number[], clip?: number[]): Pass {
+    const inner = (t: Texture | null) => (t as HeldTexture | null)?.inner ?? null;
     const p = this.back.pass(target === null ? null : Array.isArray(target) ? target.map(inner) : inner(target), clear, clip);
     return {
       draw: (name, d, blend) => {

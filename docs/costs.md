@@ -109,7 +109,10 @@ than the 1.5 s a held meteor shower waits between settles; at 32 it is not.
 
 The page numbers are made with software GL (llvmpipe), which gives no GPU time a frame (`gpu` reads `-`), and with the
 programs still being made, so the time of a month in the page itself was 1.2 to 1.8 s. The GPU memory of the detail
-(photographs) adds up to 50 MB on a phone (`web/src/detail.ts`) once the view comes close.
+(photographs and plants) adds up to 63 MB on a phone (`web/src/detail.ts`; 87 MB with the animals) once the view comes close. The animals' sprites
+(74 of the 262 layers: 98 MB of the 349 MB at 512 texels a side) are an array of their own, on the card only while an
+animal stands within one view of the view and for a minute after. The trees' depth is kept for the picture shown and the
+one drawn into only; the pictures about the view write none.
 
 ## GitHub Pages and threads
 
