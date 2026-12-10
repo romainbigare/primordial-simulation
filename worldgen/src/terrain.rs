@@ -217,7 +217,7 @@ pub fn build(seed: u64, map: Square, chem: Chemistry, init: &Init, mut cfg: Conf
 fn ground_and_bed((seed, map, terrain): (u64, &Square, &Terrain), (chem, init, cfg): (&Chemistry, &Init, &Config), mesh: &Mesh, hz: &[f64]) -> (Vec<f64>, Vec<f64>, Vec<f64>) {
     let (n, ns) = (mesh.cells().n(), chem.ns());
     let lat = (cfg.lat_south, cfg.lat_north);
-    let over = |x: &dyn Fn(&Samples, usize) -> f64| map.leaves().iter().map(|&l| terrain.over(seed, &map, l, lat, x)).collect::<Vec<f64>>();
+    let over = |x: &dyn Fn(&Samples, usize) -> f64| map.leaves().iter().map(|&l| terrain.over(seed, map, l, lat, x)).collect::<Vec<f64>>();
     // A cell's ground node is the layer that exchanges with the surface within a year (`skin_m`): of each sample it takes
     // the top `skin_m` of its loose ground at most; what the wear left deeper lies under it, packed with the bed.
     // A cell's bed is the mean of its samples' makes: the share of its area each make holds. Its loose ground is the bed
@@ -256,7 +256,7 @@ fn air_of(map: &Square, (chem, init, cfg): (&Chemistry, &Init, &Config), mesh: &
     }
     // The column over high ground is thinner by exp(-z / H), H the scale height of the air at the node's starting
     // temperature (`flow::scale_height`, as Flow's law takes it).
-    let (atot, column): (f64, f64) = (init.air.iter().map(|p| p.1).sum(), air_column(&chem, init, cfg.gravity));
+    let (atot, column): (f64, f64) = (init.air.iter().map(|p| p.1).sum(), air_column(chem, init, cfg.gravity));
     let m_air: f64 = init.air.iter().map(|&(k, f)| f * chem.subs[k].molar_mass).sum();
     let mut t_air = vec![0.0; na];
     for j in 0..na {
@@ -289,11 +289,11 @@ fn start_liquid(world: &mut World, init: &Init, (hz, loose): (&[f64], &[f64]), t
     // Flow's pass stands it.
     let v_low = world.chem.molar_volume(init.low, Phase::Liquid);
     let low = world.full_bodies(pcore::space::wear::STAND_M);
-    let mut ground = amounts(&world, Class::Ground);
+    let mut ground = amounts(world, Class::Ground);
     for (i, &under) in low.iter().enumerate().filter(|p| *p.1 > 0.0) {
         ground[init.low * n + i] += (world.pores(i).porosity * loose[i] * world.mesh.cells().area()[i] + under) / v_low;
     }
-    world.store = Store::new(n, (ground, amounts(&world, Class::Bed), vec![0.0; n]), (amounts(&world, Class::Air), vec![0.0; na]));
+    world.store = Store::new(n, (ground, amounts(world, Class::Bed), vec![0.0; n]), (amounts(world, Class::Air), vec![0.0; na]));
     // The ground and the air at their starting temperatures. (The world is made: its store is built whole at each stage,
     // never written outside `store::apply` once it runs.)
     let mut e_ground = vec![0.0; n];
@@ -303,7 +303,7 @@ fn start_liquid(world: &mut World, init: &Init, (hz, loose): (&[f64], &[f64]), t
         e_ground[i] = world.energy_ground(i, t);
     }
     let e_air = t_air.iter().enumerate().map(|(j, &t)| world.heat_cap_air(j) * t).collect();
-    world.store = Store::new(n, (amounts(&world, Class::Ground), amounts(&world, Class::Bed), e_ground), (amounts(&world, Class::Air), e_air));
+    world.store = Store::new(n, (amounts(world, Class::Ground), amounts(world, Class::Bed), e_ground), (amounts(world, Class::Air), e_air));
 }
 
 /// The liquid starts at balance with the air (`Reactor::balance`, laws.md 2.5).
@@ -313,7 +313,7 @@ fn balance_liquid(world: &mut World) {
     // The liquid starts at balance with the air (`Reactor::balance`, laws.md 2.5); a cell with no liquid holds none. The
     // node takes the heat of its new amounts at its temperature, once they are in the store.
     let mut rc = Reactor::new(&world.chem, &world.cfg);
-    let (mut ground, mut balanced) = (amounts(&world, Class::Ground), Vec::new());
+    let (mut ground, mut balanced) = (amounts(world, Class::Ground), Vec::new());
     for i in 0..n {
         let (t, j, share) = (world.t_ground(i), world.mesh.up(i, 0, AIR), world.mesh.share(i, AIR));
         let mut amt: Vec<f64> = (0..ns).map(|k| world.g(k, i)).collect();
@@ -326,10 +326,10 @@ fn balance_liquid(world: &mut World) {
         }
     }
     let rebuild = |w: &World, ground: Vec<f64>, e_ground: Vec<f64>| Store::new(n, (ground, amounts(w, Class::Bed), e_ground), (amounts(w, Class::Air), heat(w, Class::Air)));
-    world.store = rebuild(&world, ground, heat(&world, Class::Ground));
-    let mut e_ground = heat(&world, Class::Ground);
+    world.store = rebuild(world, ground, heat(world, Class::Ground));
+    let mut e_ground = heat(world, Class::Ground);
     balanced.iter().for_each(|&(i, t)| e_ground[i] = world.energy_ground(i, t));
-    world.store = rebuild(&world, amounts(&world, Class::Ground), e_ground);
+    world.store = rebuild(world, amounts(world, Class::Ground), e_ground);
 }
 
 /// `build` on `terrain` (its level found on the map's squares, `terrain_of`), each cell at its height (`heights`).
