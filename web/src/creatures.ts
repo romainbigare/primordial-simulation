@@ -113,7 +113,7 @@ export class Creatures implements LiveLayer {
   /** Whether the bodies are fading out or in (timelapse.ts) at the last draw. */
   private fading = false;
 
-  /** The takers `takers` (tape/src/herds.rs; the same buffer while they did not change) of world `w` at its frame, or none
+  /** The takers `takers` (view/src/herds.rs; the same buffer while they did not change) of world `w` at its frame, or none
    * (another view than the earth's, or a tape). */
   set(w: World | null, takers: Uint8Array | null): void {
     if (!w || !takers) { this.world = null; this.source = null; this.before = null; this.after = { cells: [], flows: [], kills: [] }; return; }

@@ -1,0 +1,13 @@
+[package]
+name = "view"
+edition.workspace = true
+version.workspace = true
+
+[dependencies]
+pcore = { path = "../core" }
+tape = { path = "../tape" }
+serde.workspace = true
+bincode = "1.3"
+
+[dev-dependencies]
+worldgen = { path = "../worldgen", features = ["testkit"] }

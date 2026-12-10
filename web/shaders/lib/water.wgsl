@@ -216,7 +216,7 @@ fn seen_from(bed: vec3f, depth: f32, g: vec2f, k: vec3f, deep: vec3f, view: vec3
 
 // Waves at a shore, as their height and their length in deep water, m (L = g T² / 2π): the open sea's, a metre and six
 // seconds (Sverdrup and Munk 1947); a lake's as a fresh wind of `WIND_M_S` raises them over its fetch F, the length of
-// open water it blows over (the pond's, tape/src/table.rs), fetch-limited (Shore Protection Manual 1984): H = 0.0016
+// open water it blows over (the pond's, view/src/table.rs), fetch-limited (Shore Protection Manual 1984): H = 0.0016
 // √(g F / U²) U² / g and T = 0.2857 (g F / U²)^(1/3) U / g, no higher than the sea's.
 const SEA_WAVE = vec2f(1.0, 56.0); const WIND_M_S = 10.0; const GRAVITY = 9.81;
 // The waves of standing liquid `sea` of it the sea's (the rest a lake's of fetch `fetch` m).

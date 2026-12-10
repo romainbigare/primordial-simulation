@@ -1,13 +1,13 @@
 //! The layout file: what the page's TypeScript and its WGSL both hold, written once from Rust.
 //!
 //! `ew-shade layout SHADERS_DIR LAYOUT.ts` writes `SHADERS_DIR/lib/layout.wgsl` and `LAYOUT.ts` (`web/src/layout.ts`):
-//! the places of the words of the records the core hands out (`tape::layout`), the numbers the core and the page hold
+//! the places of the words of the records the core hands out (`view::layout`), the numbers the core and the page hold
 //! alike, the numbers the page's two languages hold alike (`PAGE_NUMBERS`), the planes of the cells' table, and the
 //! binding number of each name a shader binds (read from the shaders' own text: a binding is declared where the shader
 //! reads it, and the page binds by its name). Neither language counts a place or copies a number.
 
 use std::collections::BTreeMap;
-use tape::layout::{numbers, records, Number};
+use view::layout::{numbers, records, Number};
 
 /// Numbers only the page holds, in both its languages: name, the one-line doc, the value.
 const PAGE_NUMBERS: [(&str, &str, Number); 5] = [
@@ -91,7 +91,7 @@ pub fn typescript(bindings: &BTreeMap<String, u32>) -> String {
     let mut out = format!("// {GENERATED}\n");
     for r in records() {
         let words: Vec<String> = r.words.iter().enumerate().map(|(i, w)| format!("{w}: {}", r.at + i)).collect();
-        out += &format!("/** The place of each word of the record `{0}` (tape/src/layout.rs), by name. */\nexport const {0} = {{ {1} }} as const;\n", r.name, words.join(", "));
+        out += &format!("/** The place of each word of the record `{0}` (view/src/layout.rs), by name. */\nexport const {0} = {{ {1} }} as const;\n", r.name, words.join(", "));
         out += &format!("/** The words of the record `{0}`. */\nexport const {0}_WORDS = {1};\n", r.name, r.words.len());
     }
     for (name, doc, n) in all_numbers() {

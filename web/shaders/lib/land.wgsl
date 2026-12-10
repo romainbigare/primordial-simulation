@@ -1,5 +1,5 @@
-// The live map at a point (web/src/land.ts): the ground from its tiles (web/src/ground.ts, tape/src/ground), which never
-// change, and the state from the cells' table (tape/src/table.rs), blended between the squares' centres; then the laws
+// The live map at a point (web/src/land.ts): the ground from its tiles (web/src/ground.ts, view/src/ground), which never
+// change, and the state from the cells' table (view/src/table.rs), blended between the squares' centres; then the laws
 // inside a cell applied at the point, with the numbers the core sends: the ground's temperature along its height, the
 // liquid that stands under its cells' level, the soil's liquid by the wetness index, a channel as wide as its own
 // sample's discharge makes it (the samples' discharge, sent when it changed enough to show).
@@ -9,7 +9,7 @@ struct Land {
   // Metres a square, squares across and down, the depth of a square.
   map: vec4f,
   // Texels along a tile's side inside its gutter, texels of the gutter, the depth the view is drawn at, and the most
-  // steps along each axis by which a texel names its channel's sample (tape/src/ground/channels.rs `code`).
+  // steps along each axis by which a texel names its channel's sample (view/src/ground/channels.rs `code`).
   tiles: vec4f,
   // The time since the tiles started, ms, the time a new tile fades in over, ms, the melting point of the frozen
   // cover, K (0: none), and the discharge per metre a css pixel takes past which a channel shows as a line, m³/s per m.
@@ -23,12 +23,12 @@ struct Land {
   channel: vec4f,
   // The terrain's samples across and down, their depth, and the pixels drawn a css pixel.
   samples: vec4f,
-  // The length a texel's place along its channel is kept modulo, m (tape/src/ground/channels.rs `ALONG_WRAP_M`), how
-  // many times the mean flow the flood that shapes a channel's bed passes (tape/src/ground/bends.rs `FLOOD`), the share
+  // The length a texel's place along its channel is kept modulo, m (view/src/ground/channels.rs `ALONG_WRAP_M`), how
+  // many times the mean flow the flood that shapes a channel's bed passes (view/src/ground/bends.rs `FLOOD`), the share
   // of its bed's width a channel's water takes at its mean flow (`FLOOD` to the power minus `STATION_EXP`), and what a
   // flood's liquid carries, g/m³ (core/src/flow/runoff `SHEET_LOAD_G`).
   reach: vec4f,
-  // The line a channel is drawn as from afar (tape/src/ground/channels.rs `LINE_PX`): its css pixels where its
+  // The line a channel is drawn as from afar (view/src/ground/channels.rs `LINE_PX`): its css pixels where its
   // discharge is the one that shows, the power of its discharge over that it widens by, and the most times.
   line: vec4f,
   // The clock between two frames of the world (web/src/between.ts, between.wgsl): the share, the world's time shown, days,
@@ -54,7 +54,7 @@ struct Land {
 // The cells' table: `PLANES` planes of a texel a square, one under the other, then the ponds' rows (`between_table_rows`
 // in all), and the same of the frame before under them.
 @group(0) @binding(12) var table: texture_2d<f32>;
-// What runs through each of the terrain's samples, m³/s, and what its channel's liquid carries, g/m³ (tape/src/table.rs
+// What runs through each of the terrain's samples, m³/s, and what its channel's liquid carries, g/m³ (view/src/table.rs
 // `discharge` and `load`), how far edits moved its ground since the samples the page's ground is made of, m
 // (wasm/src/shown.rs `preview`), and what the plumes in the bodies of liquid carry there, g/m³ (web/src/land-flows.ts), a
 // texel a sample; the same of the frame before under them (`flows_of`).
@@ -79,7 +79,7 @@ const NO_LIQUID_M = 1000.0;
 const SAME_LINE_TEXELS = 1.5;
 // Half a texel's diagonal, in texels.
 const HALF_DIAGONAL = 0.71;
-// A texel no channel reaches holds a distance to a line past this, m (tape/src/ground/channels.rs `NO_CHANNEL_M`).
+// A texel no channel reaches holds a distance to a line past this, m (view/src/ground/channels.rs `NO_CHANNEL_M`).
 const NO_LINE_M = 3.0e4;
 // Between texels of one stretch of a channel's line the place along it changes by a few texels at most (more on the
 // inside of a bend, where the line's points lie closer than the texels): texels farther apart along it than this many
@@ -95,7 +95,7 @@ const BED_MIDDLE = 1.5;
 // that level over the ground drawn, so a shore runs smooth between the texels where the ground crosses the level; the distance to the channel's line signed by
 // the side the point lies on, m; of the line's nearest point, how far along the channel it lies, m (modulo
 // `land.reach.x`, blended across the texels of its stretch); of the channel's line without its bends (its valley's
-// line with its wander, tape/src/ground/bends.rs) and how
+// line with its wander, view/src/ground/bends.rs) and how
 // far the line has swung from the line without bends in its bend there, m, signed as the side its outer bank lies on
 // (`lean`; none where the texels do not hold both lines); and the side of the texels it is read from, m.
 struct Tiled { h: f32, slope: vec2f, twi: f32, d: f32, d_slope: vec2f, channel: vec2i, ends: f32, water: vec3f, sd: f32, along: f32, lean: f32, texel: f32 }
@@ -103,7 +103,7 @@ struct Tiled { h: f32, slope: vec2f, twi: f32, d: f32, d_slope: vec2f, channel: 
 // A channel's bends are drawn fully where their wavelength takes at least `BEND_PX.y` pixels of the screen, and not at
 // all under `BEND_PX.x`: a line drawn from afar is several pixels wide, and a bend whose turns are tighter than it is
 // wide reads as the teeth of a saw (a bend turns on about a fifth of its length). The tiles hold them whole where
-// their texels show them (tape/src/ground/lines.rs `BEND_HELD`, under these at the depth a view is drawn at), so the
+// their texels show them (view/src/ground/lines.rs `BEND_HELD`, under these at the depth a view is drawn at), so the
 // bends drawn are the same from every depth of the tiles: a zoom that changes the depth moves none.
 const BEND_PX = vec2f(24.0, 72.0);
 // The metres a pixel of the screen takes in the draw, which the bends are drawn by (`bends_shown`): each program that
@@ -115,7 +115,7 @@ fn bends_shown(length: f32) -> f32 {
   return ease(BEND_PX.x * bends_e, BEND_PX.y * bends_e, length);
 }
 
-// The sample texel `n` of the tile of depth `depth` at column and row `tile` names by `code` (tape/src/ground/channels.rs
+// The sample texel `n` of the tile of depth `depth` at column and row `tile` names by `code` (view/src/ground/channels.rs
 // `code`): the sample that holds the texel's centre, stepped along each axis; none (-1) for 0.
 fn sample_of(n: vec2i, depth: f32, tile: vec2f, code: i32) -> vec2i {
   if (code <= 0) { return vec2i(-1); }
@@ -397,7 +397,7 @@ fn with_moved(t: Tiled, layer: i32, at: vec2f) -> Tiled {
 // The liquid in the soil at a point of wetness index `twi` of a cell whose pores hold `pore` m and `pores` m full, its
 // index's level `c` (inside/shares.rs `soil_held`): departed from the mean by `soil_m` per unit of the index over the
 // level, within none and full; even where the pores hold none or are full, or where the cell's liquid lies evenly (the
-// table's level 0, tape/src/table.rs: the laws found no level, `inside::WetGround::soil`).
+// table's level 0, view/src/table.rs: the laws found no level, `inside::WetGround::soil`).
 fn soil_held(pore: f32, pores: f32, c: f32, twi: f32) -> f32 {
   if (pore <= 0.0 || pore >= pores || c == 0.0) { return pore; }
   return clamp(pore + land.soil.x * (twi - c), 0.0, pores);
@@ -445,7 +445,7 @@ fn tent(x: f32) -> f32 {
 // The share of a kind whose roots need `need` m of loose ground that holds where `loose` m lies (the cover's own rule,
 // `cover::stand::rooted`, with its number `land.soil.z`): none from that share of its need down, all from its need up.
 // Bare bed holds no liquid in pores and nothing to anchor a tall plant; the need of each kind is its slot's
-// (`Cover::need`, tape/src/stands.rs). Where the loose depth changes by `spread` m across a pixel and that is more than
+// (`Cover::need`, view/src/stands.rs). Where the loose depth changes by `spread` m across a pixel and that is more than
 // the rule's own span, the edge is spread over it, as the share of water at a shore is (no speckle where the loose
 // ground has fine patches).
 fn rooted(loose: f32, need: f32, spread: f32) -> f32 {

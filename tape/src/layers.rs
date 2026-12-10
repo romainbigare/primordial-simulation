@@ -8,7 +8,7 @@ use pcore::inside::Means;
 use pcore::{World, AIR};
 
 /// Thinnest frozen cover, m, that counts a cell as under ice (the `ice_frac` column).
-pub(crate) const COVER_MIN: f64 = 0.01;
+pub const COVER_MIN: f64 = 0.01;
 /// The remains of the cover lie on the ground's surface as litter, covering all but e^-1 of it at this much, kg/m² (a
 /// forest floor's litter of a few tenths of a kg/m² hides the mineral soil; forests hold 0.5 to 5 kg/m² of it, from
 /// memory).
@@ -27,7 +27,7 @@ fn is_cover(s: &Substance) -> bool {
 
 /// The melting point of the frozen cover, K: that of the substance of the cover (`is_cover`) the ground holds most of
 /// (0 where it holds none).
-pub(crate) fn cover_melt(w: &World) -> f64 {
+pub fn cover_melt(w: &World) -> f64 {
     let held = |k: usize| (0..w.mesh.cells().n()).map(|i| w.g(k, i)).sum::<f64>();
     let covers = (0..w.chem.ns()).filter(|&k| is_cover(&w.chem.subs[k]));
     covers.map(|k| (held(k), w.chem.subs[k].melt)).max_by(|a, b| a.0.total_cmp(&b.0)).map_or(0.0, |(_, melt)| melt)
@@ -154,7 +154,7 @@ pub fn river_flux(w: &World, f: &Fields) -> f64 {
 }
 
 /// Everything a layer, and a row of the series, may read.
-pub(crate) struct Ctx<'a> {
+pub struct Ctx<'a> {
     pub w: &'a World,
     pub f: Fields,
     /// Per air node: temperature K, column of condensable gases mol/m², heat-absorbing column (its lines' optical depth
@@ -193,7 +193,7 @@ pub(crate) struct Ctx<'a> {
 }
 
 impl<'a> Ctx<'a> {
-    pub(crate) fn new(w: &'a World) -> Self {
+    pub fn new(w: &'a World) -> Self {
         let n = w.mesh.cells().n();
         let t_air = (0..w.mesh.level(AIR).n()).map(|j| w.t_air(j)).collect();
         let means = means(w);
@@ -228,7 +228,7 @@ impl<'a> Ctx<'a> {
 
 /// An amount per m² of a cell of which the share `land` is land, as per m² of that land: what lives on land only (the
 /// cover), as a viewer draws it on the land only; none (NaN) where the cell holds no land.
-pub(crate) fn per_land(per_m2: f64, land: f64) -> f64 {
+pub fn per_land(per_m2: f64, land: f64) -> f64 {
     if land > 0.0 { per_m2 / land } else { f64::NAN }
 }
 
@@ -366,7 +366,7 @@ impl Bytes {
 }
 
 /// Where a value stands on the scale of the layer named `name`, 0..1, as its byte over 255 (`quantise`).
-pub(crate) fn shown(name: &str) -> impl Fn(f64) -> f32 {
+pub fn shown(name: &str) -> impl Fn(f64) -> f32 {
     let b = Bytes::of(LAYERS.iter().find(|l| l.name == name).expect("a layer of that name"));
     move |v| f32::from(b.of_value(v)) / 255.0
 }
@@ -386,7 +386,7 @@ pub fn pixels(w: &World) -> Vec<usize> {
 
 /// Append one frame: every layer in table order, a byte for each square of the map, row-major, the cell each shows
 /// in `square` (`pixels`). Each layer is found once a cell shown.
-pub(crate) fn frame(c: &Ctx, square: &[usize], out: &mut Vec<u8>) {
+pub fn frame(c: &Ctx, square: &[usize], out: &mut Vec<u8>) {
     let mut shown = vec![false; c.w.mesh.cells().n()];
     square.iter().for_each(|&i| shown[i] = true);
     for l in LAYERS {

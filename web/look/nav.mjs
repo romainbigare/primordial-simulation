@@ -15,7 +15,7 @@ window.__navMake = () => { const c = coverOf(() => pageState.live?.kinds?.field 
 /** The page's script end (web/build.mjs), where `P.site` puts its own hooks. */
 const SCRIPT_END = '})();\n</script>';
 /** The bodies the walls are drawn for: the page's own takers of the masses nearest `KINDS_KG` (2, 49 and 280 kg), with the core's `standM`,
- * `perMJ`, `walkMs` and `restW` of each slot (tape/src/herds.rs), read from the page once a world is open (`bodiesOf`); a kind's length is
+ * `perMJ`, `walkMs` and `restW` of each slot (view/src/herds.rs), read from the page once a world is open (`bodiesOf`); a kind's length is
  * its standing height over `stand_lengths` (0.5). */
 const KINDS_KG = [2, 49, 280];
 let BODIES = [];

@@ -3,7 +3,7 @@
 
 /** The numbers of the laws inside a cell as the core sends them (wasm/src/frames.rs `meta`, `Physics`), the discharge per
  * metre a css pixel takes past which a channel shows as a line, m³/s per m, and that line's law (its css pixels, the
- * power it widens by, the most times: tape/src/ground/channels.rs `LINE_PX`), and the volume of a mol of the key
+ * power it widens by, the most times: view/src/ground/channels.rs `LINE_PX`), and the volume of a mol of the key
  * liquid, m³. */
 export interface Laws { soil_m: number; wet_depth: number; rooted_from: number; channel_width: number; channel_width_exp: number; channel_depth: number; channel_depth_exp: number; line: number; line_law: [number, number, number]; flood: number; station: number; film: number; flood_load: number; liquid_m3: number }
 /** How many times its mean depth a channel's water is deepest in its thread (a parabola across: land.wgsl `BED_MIDDLE`). */

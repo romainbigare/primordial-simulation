@@ -1,18 +1,18 @@
-//! The ground's tiles of the live viewer (the second worker's instance, `tape::Ground`), which need no world: the
+//! The ground's tiles of the live viewer (the second worker's instance, `view::Ground`), which need no world: the
 //! ground of a new island or of a saved world, made again on the relief the world built, its tiles and its rock.
 
 use crate::world::handed;
 use crate::{give, island, shape_of, GROUND};
 
-/// The ground a worker draws (`tape::Ground`), and the reflectance of each make of its bed, which its rock is coloured
+/// The ground a worker draws (`view::Ground`), and the reflectance of each make of its bed, which its rock is coloured
 /// by (`colours`).
 pub(crate) struct Drawn {
-    ground: tape::Ground,
+    ground: view::Ground,
     colours: Vec<[f64; 3]>,
 }
 
 impl Drawn {
-    fn new(ground: tape::Ground) -> Drawn {
+    fn new(ground: view::Ground) -> Drawn {
         Drawn { ground, colours: colours() }
     }
 }
@@ -35,7 +35,7 @@ fn with_ground<T>(f: impl FnOnce(&mut Drawn) -> T) -> T {
 }
 
 /// The ground made by `ground` made again on the samples the relief handed in (`input`, from `relief`) builds
-/// (`tape::Ground::rebuild_from`): returns a byte for each square of the map, row by row, 1 where its tiles changed;
+/// (`view::Ground::rebuild_from`): returns a byte for each square of the map, row by row, 1 where its tiles changed;
 /// or, past them, why the relief was refused, as text. The rock it changed is read with `rock_rows`.
 #[no_mangle]
 pub extern "C" fn ground_built() -> *const u8 {
@@ -48,8 +48,8 @@ pub extern "C" fn ground_built() -> *const u8 {
 }
 
 /// The ground made by `ground` with its ponds' liquid standing at the levels handed in (`input`: one f64 little-endian
-/// a pond of its samples, NaN where one holds none: the levels of the table, `tape::Table::frame`), its shore drawn at them
-/// (`tape::Ground::stand`): returns a byte for each square of the map, row by row, 1 where its tiles changed.
+/// a pond of its samples, NaN where one holds none: the levels of the table, `view::Table::frame`), its shore drawn at them
+/// (`view::Ground::stand`): returns a byte for each square of the map, row by row, 1 where its tiles changed.
 #[no_mangle]
 pub extern "C" fn ground_stood() -> *const u8 {
     let stood: Vec<f64> = handed().chunks_exact(8).map(|c| f64::from_le_bytes(c.try_into().expect("eight bytes"))).collect();
@@ -57,36 +57,36 @@ pub extern "C" fn ground_stood() -> *const u8 {
     give(squares.iter().map(|&c| c as u8).collect::<Vec<u8>>())
 }
 
-/// Keep the ground `g`; nothing (`out_len` 0), or why its tiles cannot be drawn (`tape::Ground::drawable`), as text.
-fn keep(g: tape::Ground) -> Vec<u8> {
+/// Keep the ground `g`; nothing (`out_len` 0), or why its tiles cannot be drawn (`view::Ground::drawable`), as text.
+fn keep(g: view::Ground) -> Vec<u8> {
     let why = g.drawable().err().unwrap_or_default();
     GROUND.with(|c| *c.borrow_mut() = Some(Drawn::new(g)));
     why.into_bytes()
 }
 
 /// Make the ground of the island `new_world` makes from `seed`, `size`, the latitudes `south` and `north` and `drawn`
-/// (`tape::Ground`): its terrain and its map's squares (`worldgen::terrain::island_ground`; how its cells are cut does
+/// (`view::Ground`): its terrain and its map's squares (`worldgen::terrain::island_ground`; how its cells are cut does
 /// not change the ground), with the default laws. Returns nothing (`out_len` 0), or why it cannot be drawn (`keep`).
 #[no_mangle]
 pub extern "C" fn ground(seed: u32, size: u32, south: f64, north: f64, drawn: u32) -> *const u8 {
     let (seed, cfg) = (seed as u64, island((south, north)));
     let (map, terrain) = worldgen::terrain::island_ground(seed, (size as usize, size as usize), shape_of(drawn), &cfg.phys);
-    give(keep(tape::Ground::new(seed, map, terrain, (cfg.lat_south, cfg.lat_north), &cfg.phys, cfg.gravity)))
+    give(keep(view::Ground::new(seed, map, terrain, (cfg.lat_south, cfg.lat_north), &cfg.phys, cfg.gravity)))
 }
 
-/// Make the ground of the parts handed in (`input`; `tape::Ground::from_parts`, from `ground_parts` of the world's worker):
+/// Make the ground of the parts handed in (`input`; `view::Ground::from_parts`, from `ground_parts` of the world's worker):
 /// the ground of a saved world, which this worker makes without reading the world. Returns nothing (`out_len` 0), or why
 /// it is refused or cannot be drawn (`keep`), as text.
 #[no_mangle]
 pub extern "C" fn ground_of_parts() -> *const u8 {
-    give(match tape::Ground::from_parts(&handed()) {
+    give(match view::Ground::from_parts(&handed()) {
         Ok(ground) => keep(ground),
         Err(e) => e.into_bytes(),
     })
 }
 
 /// The tile of `depth` at column `x` and row `y` of tiles of the ground made by `ground`, 16-bit floats little-endian
-/// (`tape::Ground::tile`); nothing (`out_len` 0) for a depth the ground is not drawn at.
+/// (`view::Ground::tile`); nothing (`out_len` 0) for a depth the ground is not drawn at.
 #[no_mangle]
 pub extern "C" fn tile(depth: u32, x: i32, y: i32) -> *const u8 {
     let texels = with_ground(|d| {
@@ -97,14 +97,14 @@ pub extern "C" fn tile(depth: u32, x: i32, y: i32) -> *const u8 {
 }
 
 /// The rock of each of the terrain's samples of the ground made by `ground`, 16-bit floats little-endian
-/// (`tape::Ground::rock`).
+/// (`view::Ground::rock`).
 #[no_mangle]
 pub extern "C" fn rock() -> *const u8 {
     let texels = with_ground(|d| d.ground.rock(&d.colours));
     give(texels)
 }
 
-/// The rock the last `ground_built` may have changed (`tape::Ground::rock_rows`), 16-bit floats little-endian: first
+/// The rock the last `ground_built` may have changed (`view::Ground::rock_rows`), 16-bit floats little-endian: first
 /// the band of rows of samples it holds, its first row and the row past its last, as two u32 (each two 16-bit words,
 /// the low first); then of each of the rock's four planes those rows (`rock`).
 #[no_mangle]

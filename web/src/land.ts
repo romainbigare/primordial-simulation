@@ -1,5 +1,5 @@
 // The live map as the GPU draws it (web/shaders/land.wgsl): the ground from its tiles (ground.ts), the state from the
-// cells' table the world's worker sends with each frame (tape/src/table.rs), what runs through each of the terrain's
+// cells' table the world's worker sends with each frame (view/src/table.rs), what runs through each of the terrain's
 // samples (sent when it changed enough to show), and the numbers of the laws the core applies inside a cell. The page
 // adds to the table what it decides itself: the ground's own colour and the sea, the land's ice, and the layer drawn.
 // The table is made in land-table.ts, the flows and the flood in land-flows.ts, the rock in land-rock.ts and the wind in

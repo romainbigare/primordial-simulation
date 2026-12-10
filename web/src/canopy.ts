@@ -1,5 +1,5 @@
 // The cover's kinds as the marks draw them (textures.ts, web/shaders/cover.wgsl): of each square the kinds of cover
-// the core sends with each frame (tape/src/stands.rs: a kind a slot of the cell's cover, with its plants as the cover's
+// the core sends with each frame (view/src/stands.rs: a kind a slot of the cell's cover, with its plants as the cover's
 // law holds them, how many, how tall, how deep their roots and the share of the square that holds them, its genes and
 // its state this month), set out on the marks' three lattices, with their colours and the field the marks too small to
 // draw make. No kind is a class: a plant's size, shape and colour are functions of its numbers.
@@ -55,7 +55,7 @@ export const PLANES_DOWN = 32;
 /** The most a group's bound is sent as (`planesOf`, m⁴/s²): the core's is infinite for plants that bend under a flow
  * and stand again, and the table's blend between frames (mark.wgsl `kind_blend`) needs a finite number. */
 const BOUND_MOST = 3e38;
-/** The numbers of the places of a square's patches past the first in the core's table (tape/src/stands.rs `places`):
+/** The numbers of the places of a square's patches past the first in the core's table (view/src/stands.rs `places`):
  * of each, its point, x and y in squares from the map's corner (the centre of the brush of the edit that made it, which
  * may lie outside the cell, or the middle of the ground a flood killed plants on), its reach in squares, and of a flood's
  * patch the height its ground lies under, m (its ground: the cell's ground under that height within the reach, the
@@ -69,7 +69,7 @@ const PLACES = FIELD.count;
 /** The layers after those that hold where a square's patches lie that hold, of each of its cell's patches (x, y, z:
  * the first, then the others), the dead walls left on it, kg a m² of its land, the height they stood to, m, the years
  * since they died, and how they lie, east and south (the mean of a unit vector foot to top along each trunk a blast
- * felled, none for one standing: its length the share lying) (tape/src/stands.rs `dead`, `TABLE_DEAD` of them; mark.wgsl
+ * felled, none for one standing: its length the share lying) (view/src/stands.rs `dead`, `TABLE_DEAD` of them; mark.wgsl
  * `dead_at`). */
 const DEAD = PLACES + 2;
 /** The first layer of the field of patch `p` (from 1) of a square's cell's cover (cover_field.wgsl `PATCH_FIELDS`). */
@@ -98,7 +98,7 @@ function shadowWidths(width: number): number {
   return 2.6 * (1 + 0.5 * big) * Math.SQRT2 * (Math.PI / 4);
 }
 
-/** Where a frame's kinds come from in the core's table (tape/src/table.rs) and what they are set out into: the table
+/** Where a frame's kinds come from in the core's table (view/src/table.rs) and what they are set out into: the table
  * `t`, in which a square reads its cell's row: its numbers (`ROW`), then `kinds` kinds of `kindRow` numbers, then the
  * places of its patches and their dead walls; the reflectance of the walls; the ground cooling by `falling`; the
  * kinds' table and the field being made, of `n` squares (`texel` the place of a plane of a square); of each lattice
@@ -137,7 +137,7 @@ export function makeSquare(s: Sheet, i: number, layers: number): void {
   LATTICES.forEach((_, l) => { s.tall[l * n + i] = 0; s.wide[l * n + i] = 0; });
   s.felled[i] = 0;
   s.trees[i] = { covers: [], height: [], bound: [] };
-  // A square whose cell holds no land and no kind (tape/src/stands.rs: a kind may stand on its ponds' ground) holds
+  // A square whose cell holds no land and no kind (view/src/stands.rs: a kind may stand on its ponds' ground) holds
   // 0 in every layer of the field.
   let holds = numberAt(s, i, TABLE_ROW.land) > 0;
   for (let k = 0; k < t.kinds && !holds; k++) holds = holdsKind(s, i, k);

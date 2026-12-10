@@ -395,7 +395,7 @@ tools are made in the core and told as edits: `World::meteors` (a crater, and he
   down the new ways (`build::reroute`), so a river runs round a raised hill at once. A new pond whose body does not
   stand full to its pass (`flow::spills`: a crater, a pit, a dammed valley) passes nothing on from its pass: it takes
   all that comes into it till the month's passes fill it, and the channel past it runs dry (the page draws a river
-  into such a hollow only as far as it runs down, `tape::Table::discharge`). (c) The month's start runs
+  into such a hollow only as far as it runs down, `view::Table::discharge`). (c) The month's start runs
   (`month_start`). (d) The liquid settles (`flow::settle`: the runoff's pass over no time; nothing drains, seeps, mixes
   or carries load). Then strikes and added heat burn (`flame::now`, 3c). This is honest because a month's step already
   treats these as one event, and every move goes through the store. The samples' loose ground follows
@@ -437,7 +437,7 @@ the takers' month; the cover feels them in its next month.
 
 **Inside a cell** (`inside/`, handover 5.2): a cell holds means (its cover, its soil's liquid, what stands on it). The
 ground inside it is the terrain's worn samples, and what stands lies on them (`flow::curve`, 1.2). The shell draws inside
-the cells by the same general laws at each pixel of the ground's tiles (`tape::Ground`, `tape::Table`, `docs/tape.md`).
+the cells by the same general laws at each pixel of the ground's tiles (`view::Ground`, `view::Table`, `docs/tape.md`).
 
 - **The liquid table** (TOPMODEL; Beven and Kirkby 1979; Beven 1997): the room at a point is the cell's room less
   `soil_m` (λ − c), λ the wetness index ln(a / tan β) (tan β at least `inside::TAN_MIN`), held between none and full, c

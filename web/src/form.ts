@@ -1,5 +1,5 @@
 // The form of a tree's crown in the Earth view (web/shaders/lib/models.wgsl draws each): a rule from its kind's genes
-// alone (tape/src/stands.rs), never its plants' size, which grows with their age (the owner's rule; their size picks only
+// alone (view/src/stands.rs), never its plants' size, which grows with their age (the owner's rule; their size picks only
 // the stage of a form's sprites, models.wgsl `model_set`), the one place the form is chosen, for the marks near (cover.wgsl) and the stands far
 // away alike. Each form scores the numbers that favour it, the departure of each from a middle over a span; the best
 // score wins, as surely as it leads the next (`FORM_SURE`): that share of the kind's trees stand in the form, each by

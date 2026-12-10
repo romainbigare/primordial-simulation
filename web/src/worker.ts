@@ -1,7 +1,7 @@
 // The live world: the core as WebAssembly (wasm/src/lib.rs, world.rs, frames.rs) in a Web Worker, so that the page never freezes. The world
 // is new, or a saved one the page hands in (a snapshot of `ew run`), and steps on the same way. It runs as
 // a separate script, built into the page as text (build.mjs), and started from a Blob. With each frame it posts the
-// cells' table (tape/src/table.rs), from which the page draws the state of the ground, the samples' discharge and load when
+// cells' table (view/src/table.rs), from which the page draws the state of the ground, the samples' discharge and load when
 // they changed enough to show (wasm/src/frames.rs `discharge`), where load came into a body of liquid (`plumes`), and the
 // relief once the world built its samples anew (`relief`, with its version `reliefVersion`); it makes no pictures. The page answers each frame once it has
 // drawn it ('shown'). While the world plays, the next frame waits for that answer and the world steps on at the pace

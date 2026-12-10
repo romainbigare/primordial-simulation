@@ -1,8 +1,8 @@
-//! The ground's tiles (`tape::Ground`): a texel holds the mean height of its four children, and a place holds the same
+//! The ground's tiles (`view::Ground`): a texel holds the mean height of its four children, and a place holds the same
 //! numbers in every tile that holds it.
 
 use pcore::Config;
-use tape::{unhalf, Ground, GUTTER, TILE};
+use view::{unhalf, Ground, GUTTER, TILE};
 
 /// Texels along a side of a tile with its gutter.
 const SIDE: usize = TILE + 2 * GUTTER;
@@ -16,11 +16,11 @@ const SIDE_SQUARES: usize = 24;
 fn ground() -> (Ground, std::ops::RangeInclusive<u8>) {
     let cfg = Config::default();
     let (map, terrain) = worldgen::terrain::island_ground(SEED, (SIDE_SQUARES, SIDE_SQUARES), pcore::space::terrain::Shape::One, &cfg.phys);
-    let depths = tape::depths(&map);
+    let depths = view::depths(&map);
     (Ground::new(SEED, map, terrain, (cfg.lat_south, cfg.lat_north), &cfg.phys, cfg.gravity), depths)
 }
 
-/// The samples about a pond in which its shore is drawn smooth (`tape/src/ground/shore.rs`: the nearest pond within 2,
+/// The samples about a pond in which its shore is drawn smooth (`view/src/ground/shore.rs`: the nearest pond within 2,
 /// and the spline through the samples reaches 2 more).
 const SHORE_SAMPLES: i64 = 4;
 
@@ -37,9 +37,9 @@ fn at(t: &[u16], x: usize, y: usize, k: usize) -> f32 {
 
 /// At a depth coarser than the terrain's samples, each texel's height is the mean of its four children's, so a parent
 /// drawn in a child's place shows the same ground, softer; at one finer, so too where no valley about a channel is
-/// drawn (`tape::VALLEY_FROM`, `tape::VALLEY_M`: within that of a sample that drains as much, and two samples more for
+/// drawn (`view::VALLEY_FROM`, `view::VALLEY_M`: within that of a sample that drains as much, and two samples more for
 /// the line's bends and smoothing, the ground is drawn toward the channel's floor) and no shore (within `SHORE_SAMPLES`
-/// of a pond the shore is drawn smooth, `tape/src/ground/shore.rs`).
+/// of a pond the shore is drawn smooth, `view/src/ground/shore.rs`).
 #[test]
 fn a_texel_is_the_mean_of_its_four_children() {
     let (g, depths) = ground();
@@ -47,7 +47,7 @@ fn a_texel_is_the_mean_of_its_four_children() {
     let (map, terrain) = worldgen::terrain::island_ground(SEED, (SIDE_SQUARES, SIDE_SQUARES), pcore::space::terrain::Shape::One, &cfg.phys);
     let s = terrain.samples(SEED, &map, (cfg.lat_south, cfg.lat_north));
     let metres = map.length(pcore::space::terrain::SAMPLE_DEPTH);
-    let reach = (tape::VALLEY_M / metres).ceil() as i64 + 2;
+    let reach = (view::VALLEY_M / metres).ceil() as i64 + 2;
     let near = |p: [f64; 2], reach: i64, hit: &dyn Fn(usize) -> bool| {
         let (r, c) = (p[1].floor() as i64, p[0].floor() as i64);
         (-reach..=reach).any(|dr| (-reach..=reach).any(|dc| {
@@ -55,7 +55,7 @@ fn a_texel_is_the_mean_of_its_four_children() {
             (0..s.down as i64).contains(&r) && (0..s.across as i64).contains(&c) && hit(r as usize * s.across + c as usize)
         }))
     };
-    let near_valley = |p: [f64; 2]| near(p, reach, &|k| s.up[k] >= tape::VALLEY_FROM);
+    let near_valley = |p: [f64; 2]| near(p, reach, &|k| s.up[k] >= view::VALLEY_FROM);
     let near_shore = |p: [f64; 2]| near(p, SHORE_SAMPLES, &|k| s.pond[k] != pcore::space::network::NONE);
     let (mut checked, mut worst) = (0, 0.0f64);
     // The whole island, and a tile of its middle (the parent's north-west quarter, the child's tile).
@@ -109,7 +109,7 @@ fn named(t: &[u16], x: usize, y: usize) -> (usize, f64) {
     (unhalf(t[SIDE * SIDE * TEXEL + SECOND * ((y + GUTTER) * SIDE + x + GUTTER) + 1]) as usize, at(t, x, y, 0) as f64)
 }
 
-/// A texel is named in a pond by the place alone (`tape/src/ground/shore.rs`), so every tile agrees on where a lake
+/// A texel is named in a pond by the place alone (`view/src/ground/shore.rs`), so every tile agrees on where a lake
 /// is: where a texel finer than the samples named in a pond meets one named in none, that one lies over its level (to
 /// `HEIGHT_M`), so no tile cuts liquid off along its texels; and the finer tile names each place that lies under a
 /// pond's level at the samples' depth in that pond. The island has ponds a tile names exactly.
@@ -159,7 +159,7 @@ fn a_rebuilt_ground_draws_as_one_made_anew() {
     let mut w = worldgen::testkit::squares(1, 16, 16);
     (0..14).for_each(|_| pcore::step(&mut w));
     let mut ground = Ground::of(&w);
-    let depths = tape::depths(&w.map);
+    let depths = view::depths(&w.map);
     let (middle, finest) = ((depths.start() + depths.end()) / 2, *depths.end());
     // The tiles of a depth over a window of `most` a side from the map's north-west corner.
     let tiles = |depth: u8, most: i64| -> Vec<(u8, i64, i64)> {
@@ -207,7 +207,7 @@ fn a_ground_of_squares_rebuilt_from_a_world_draws_as_the_world() {
     pcore::step(&mut w);
     pcore::flow::build::build(&mut w);
     ground.rebuild_from(&Ground::relief_bytes(&w)).expect("the relief is read");
-    let (made, finest) = (Ground::of(&w), *tape::depths(&w.map).end());
+    let (made, finest) = (Ground::of(&w), *view::depths(&w.map).end());
     assert!((0..2).all(|t| ground.tile(finest, t, t) == made.tile(finest, t, t)), "drawn as the world's ground");
 }
 
@@ -220,7 +220,7 @@ fn a_ground_made_from_parts_draws_as_the_world() {
     (0..14).for_each(|_| pcore::step(&mut w));
     pcore::flow::build::build(&mut w);
     let (made, parts) = (Ground::of(&w), Ground::from_parts(&Ground::parts_bytes(&w)).expect("the parts are read"));
-    let depths = tape::depths(&w.map);
+    let depths = view::depths(&w.map);
     let colours = [[0.5; 3]];
     assert!(made.rock(&colours) == parts.rock(&colours), "the rock is drawn as the world's");
     for depth in [(depths.start() + depths.end()) / 2, *depths.end()] {

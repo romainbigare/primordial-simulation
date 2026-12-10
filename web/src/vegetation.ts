@@ -1,6 +1,6 @@
 // Vegetation: the plant cover of the live map at its real size (handover 10.3, 10.4), plant by plant where a plant takes
 // a few pixels and as a field of the same colours in the ground where it takes less. Of each square the core sends its
-// kinds of cover with each frame (tape/src/stands.rs); canopy.ts sets them out on three lattices of marks, and the GPU
+// kinds of cover with each frame (view/src/stands.rs); canopy.ts sets them out on three lattices of marks, and the GPU
 // draws them at every frame (textures.ts, web/shaders/cover.wgsl, web/shaders/lib/cover_field.wgsl), so a pan, a zoom
 // or a new frame shows them at once. A tape's map holds only totals per square and draws the cover in its ground's
 // colours (colour.wgsl).
@@ -35,7 +35,7 @@ export class Vegetation implements GpuLayer {
   /** `fire`: what fire left on the live map, which scorches the plants on a fresh scar (fire.wgsl `scorched`). */
   constructor(private fire: Fire) {}
 
-  /** The kinds of world `w` from its table `table` (tape/src/table.rs), or none (another view than the earth's, or a
+  /** The kinds of world `w` from its table `table` (view/src/table.rs), or none (another view than the earth's, or a
    * tape). */
   set(w: World | null, table: CellTable | null): void {
     const t = w?.meta.tiles;

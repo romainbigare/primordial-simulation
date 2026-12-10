@@ -4,7 +4,7 @@
 //! `cover::stem`: the buckling limit, McMahon 1973), and the crown from its share of the ground. The page only draws what they give.
 
 use pcore::cover::{self, dec, Cover, Parts, FROST, FUEL, GROUPS, LEAF, LIGHT, MOIST, NP, SEED, STORE, WALLS};
-use crate::layers::per_land;
+use tape::per_land;
 use crate::layout::words;
 use pcore::{edit, Physics, World};
 

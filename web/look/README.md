@@ -43,7 +43,7 @@ A world is the flags of an `ew run` and a date (`at`, years with whole months: 4
 `years` how many years in a row; or the test card (`"card": true`, made by `ew card`, at its one date). The tool makes
 it with `cargo run --profile fast -p cli -- run <flags> --snapshots-at <dates>` (about 25 s for 43 years, 35 s for 52) into
 `out/look/worlds/<name>-v<snapshot version>-<hash>/`, and makes it again when the snapshot's format version or the code
-of `core`, `worldgen`, `tape` or `cli` changes (committed or not).
+of `core`, `worldgen`, `tape`, `view` or `cli` changes (committed or not).
 
 A scene set names its world, its views (metres a pixel; a scene may name its own), its cost views
 (`cost`) and its scenes (a place in squares, x to the east, y to the south). `seed1` is the page's own world (seed 1,
