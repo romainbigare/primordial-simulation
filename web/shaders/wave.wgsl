@@ -53,7 +53,8 @@ const RUN_S = 0.9; const DRAIN_S = 2.6;
 // by `TRAIL_BEND` radii; the shadow ahead of the wave shortens to `FAR_SHADOW` of its length seen from far (`FAR_E`).
 const BACK_SLOPE = 0.2; const STEEPEN = 0.7; const FACE_SHADE = 0.55; const TRAIL_BEND = 0.22; const FAR_SHADOW = 0.3;
 // A wave rises over its first `RISE_S` s; its front reaches `WIDTH_RADII` radii to each side of its way at the brush,
-// wider far out by `WIDTH_FAR` of its distance, fading out from `ENDS.x` of that to `.y`; its sides trail by
+// wider far out by `WIDTH_FAR` of its distance, fading out from `ENDS.x` of that to `.y` (the core floods as wide: its `ASHORE_RADII` and `FULL_SHARE`
+// are these two, which a test of core/src/edit/surge.rs checks); its sides trail by
 // `BOW_RADII` radii; its front is ragged by `RAGGED_RADII` radii of noise `RAGGED_SIZE` radii across, and finer.
 const RISE_S = 0.5; const WIDTH_RADII = 2.6; const WIDTH_FAR = 0.35; const ENDS = vec2f(0.45, 1.0); const BOW_RADII = 0.9;
 const RAGGED_RADII = 0.11; const RAGGED_SIZE = 0.4;

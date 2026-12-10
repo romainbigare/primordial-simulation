@@ -14,7 +14,7 @@ import { watch, quiet, whole, waiting, pause, summary, beat } from './film-page.
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 
 /** The tools a scene may name, by its key: the tool's name in the page's menu. */
-const TOOLS = { tsunami: 'Tsunami', flood: 'Flood' };
+const TOOLS = { tsunami: 'Tsunami', flood: 'Flood', meteor: 'Meteor shower', fire: 'Fire' };
 /** How many months the world is stepped after the event, for the pictures of the water going away. */
 const MONTHS = [1, 2];
 /** The longest wait for the world's worker to answer a stroke, or for a program of the water to be made (a heavy one takes minutes on a machine with no graphics card), ms. */
@@ -43,7 +43,8 @@ const timesOf = (scene, mpp, n) => mpp <= RUN_IN_MPP && scene.run_in ? evenly(n,
 /** Wait until the world's worker has answered what the stroke asked and the map is whole (the page's clock held at `ms`),
  * then take its picture to `file` (none: the time is only played). The map redraws at each frame while the waves or the storm
  * are on show: it is let draw till then and held still after, so the picture is of the time held. `say` hears what the page waits for when it takes long. */
-async function frame(page, ms, file, say) {
+async function frame(page, ms, file, say, loop = false) {
+  if (loop) return file ? drawnAt(page, ms, file, say) : null;
   await page.evaluate(pause, false);
   await holdAt(page, ms);
   await page.evaluate(() => window.__ew.map.invalidate());
@@ -65,6 +66,35 @@ async function frame(page, ms, file, say) {
   await page.evaluate(pause, true);
   await holdAt(page, ms);
   return (await P.shot(page, file, { away: true })).png;
+}
+
+/** A scene whose effect redraws the map at every frame (a shower, a fire brush) never lets it rest (`Map.settled`): its picture
+ * is taken once the core answered, no program is being made, and the map drew a frame at the time held after the effect's own
+ * frames ran there (`TICKS_MS` after the clock was held). */
+const TICKS_MS = 2000, FRAME_WAIT_MS = 90000;
+async function drawnAt(page, ms, file, say) {
+  await page.evaluate(pause, false);
+  await holdAt(page, ms);
+  const t0 = Date.now();
+  let told = 0;
+  for (let round = 0; round < 2; round++) {
+    await sleep(TICKS_MS);
+    await page.evaluate(() => { const m = window.__ew.map; m.invalidate(); window.__seen = m.last; });
+    const round0 = Date.now();
+    // (A frame drawn after the clock was held is waited for `FRAME_WAIT_MS` at most: a map that is asked to draw at every frame may not finish one while a slow card is busy, and then stands as the last drawn.)
+    while ((Date.now() - round0 < FRAME_WAIT_MS && !(await page.evaluate(() => { const m = window.__ew.map; return m.last !== window.__seen; }))) || !(await page.evaluate(quiet))) {
+      if (Date.now() - t0 > ANSWER_MOST_MS) throw new Error(`the picture at ${ms} ms was not drawn after ${ANSWER_MOST_MS / 1000} s`);
+      if (Date.now() - t0 > told + SLOW_MS) { told += SLOW_MS; say(`    waiting ${told / 1000} s: ${JSON.stringify(await page.evaluate(waiting))}`); }
+      await page.evaluate(beat);
+      // (A frame the map has due and no timer asks for is asked for.)
+      await page.evaluate(() => { const m = window.__ew.map; if (m.gpuDue && !m.raf) m.redraw(); });
+      await sleep(250);
+    }
+  }
+  await sleep(TICKS_MS);
+  await page.evaluate(pause, true);
+  await holdAt(page, ms);
+  return (await P.shot(page, file, { away: true, looping: true, drawn: true })).png;
 }
 
 /** What the page and the core hold of the event now: see film-page.mjs `summary`. */
@@ -96,21 +126,21 @@ async function play(s, page, at, scene, mpp, { times, from, months, pair, aim: n
   let ended = false;
   const take = async (label, ms, dt, paired = false) => {
     const k = out.length, name = `frame_${String(k).padStart(2, '0')}`, file = join(dir, `${name}.png`), t0 = Date.now();
-    const png = await frame(page, ms, file, say);
+    const png = await frame(page, ms, file, say, scene.loop);
     const shown = { label, file, dt, ...(await numbers(s.lab, png)), ...(await snap(page)) };
     out.push(shown); items.push({ label: `${scene.name} ${mpp} m/px ${label}`, png });
     if (paired && pair) {
       const second = join(dir, `${name}_pair.png`);
-      items.push({ label: `${scene.name} ${mpp} m/px ${label} +${pair} s`, png: await frame(page, ms + 1000 * pair, second, say) });
+      items.push({ label: `${scene.name} ${mpp} m/px ${label} +${pair} s`, png: await frame(page, ms + 1000 * pair, second, say, scene.loop) });
       shown.pair = second;
     }
     say(`  ${label}: ${((Date.now() - t0) / 1000).toFixed(0)} s, blue ${shown.blue} %, flooded ${shown.flood.samples} samples, ${shown.flood.standing_m3} m³ standing`);
   };
   const dt = times.length > 1 ? times[1] - times[0] : 1;
   for (const t of times) {
-    if (!ended && t > scene.hold) { ended = true; await holdAt(page, origin + 1000 * scene.hold); await endStroke(page, say); }
+    if (!ended && t > scene.hold) { ended = true; await holdAt(page, origin + 1000 * scene.hold); await endStroke(page, say, scene.loop ? origin + 1000 * t : null); }
     if (t >= from) await take(`t=${t.toFixed(2)} s`, origin + 1000 * t, dt, true);
-    else await frame(page, origin + 1000 * t, null, say);
+    else await frame(page, origin + 1000 * t, null, say, scene.loop);
   }
   if (!ended) await endStroke(page, say);
   await afterStroke(page);
@@ -125,8 +155,10 @@ async function play(s, page, at, scene, mpp, { times, from, months, pair, aim: n
 
 /** The stroke ends as a finger lifts: the tool lays its last paint and the world settles; wait for the core's answers (the
  * live layers beaten meanwhile, so a flood's course asks for the frames of the time held). */
-async function endStroke(page, say) {
+async function endStroke(page, say, then = null) {
   await page.evaluate(() => window.__ew.god.end());
+  // (Of a scene whose effects land in the time that passes: the clock goes on to `then` once the stroke let go.)
+  if (then !== null) await holdAt(page, then);
   const t0 = Date.now();
   let told = 0;
   while (Date.now() - t0 < ANSWER_MOST_MS && !(await page.evaluate(quiet))) {

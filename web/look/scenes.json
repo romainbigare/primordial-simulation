@@ -310,7 +310,10 @@
       "scenes": [
         { "name": "tsunami_low", "about": "a Huge tsunami at a low forested coast with two river mouths", "tool": "tsunami", "at": [29.0, 12.85], "radius": 1000, "setting": 1, "hold": 3.0, "span": 24.0, "land": [28.66, 12.59], "open": [28.96, 12.79], "run_in": [3.0, 10.0], "stills": [5.0, 5.5, 6.0, 24.0] },
         { "name": "tsunami_steep", "about": "a Huge tsunami at a steep coast of bare hills", "tool": "tsunami", "at": [7.5, 15.2], "radius": 1000, "setting": 1, "hold": 3.0, "span": 24.0 },
-        { "name": "rain_valley", "about": "a Violent flood held 4 s over a river valley", "tool": "flood", "at": [26.2, 14.55], "radius": 2000, "setting": 1, "hold": 4.0, "span": 21.0 }
+        { "name": "rain_valley", "about": "a Violent flood held 4 s over a river valley", "tool": "flood", "at": [26.2, 14.55], "radius": 2000, "setting": 1, "hold": 4.0, "span": 21.0 },
+        { "name": "meteor_land", "about": "a meteor shower over a river valley: bodies in flight, then their craters", "tool": "meteor", "at": [26.2, 14.55], "radius": 300, "hold": 4.0, "span": 8.0, "views": [40.0, 4.0, 0.3], "loop": true, "still": [], "months": [], "land": [26.2, 14.55] },
+        { "name": "meteor_sea", "about": "a meteor shower over the sea off a low coast: the rings of waves", "tool": "meteor", "at": [29.6, 12.85], "radius": 300, "hold": 4.0, "span": 8.0, "views": [40.0, 4.0], "loop": true, "still": [], "months": [], "land": [29.6, 12.85] },
+        { "name": "fire_forest", "about": "the Fire tool held over forest: the brush's flames, then the burn", "tool": "fire", "at": [28.66, 12.59], "radius": 300, "hold": 8.0, "span": 12.0, "views": [40.0, 4.0, 0.3], "loop": true, "still": [], "months": [], "land": [28.66, 12.59] }
       ]
     },
     "zoom": {

@@ -1,11 +1,9 @@
-// Tsunami's waves over the map while they are under way (shaders/wave.wgsl, god-wave.ts): drawn by the GPU on a canvas of
-// its own over the map, with the water's foam and small waves of web/textures/water.png (the file beside the page the
-// map's detail reads too, detail.ts) and the tsunami's foam and debris of web/textures/surge.png. The canvas and its GPU are made when the first wave is asked for; the canvas is
-// hidden, and nothing drawn, while none is under way.
-import { Gpu, HeldGpu, Texture, Uniforms, notMade, openGpu } from './gpu';
+// Tsunami's waves over the map while they are under way (shaders/wave.wgsl, god-wave.ts): drawn by the GPU over the map by
+// the effects' canvas (brush-overlay.ts), with the water's foam and small waves of web/textures/water.png (the file beside
+// the page the map's detail reads too, detail.ts) and the tsunami's foam and debris of web/textures/surge.png.
+import { HeldGpu, Pass, Texture, Uniforms } from './gpu';
 import type { WaveSpec } from './god-wave';
-import type { GroundWindow } from './map';
-import { GROUND_TEXELS, GroundCopy, MOST_DPR, ORIGIN_M } from './brush-fire';
+import type { BrushEffect, BrushFrame } from './brush-overlay';
 
 /** The most waves drawn at once (wave.wgsl `Waves`): the newest are kept. */
 const WAVES_MOST = 4;
@@ -45,44 +43,29 @@ function splineUp(f: Float32Array, w: number, h: number, k: number): Float32Arra
   return out;
 }
 
-export class BrushWave {
-  private canvas: HTMLCanvasElement | null = null;
+export class BrushWave implements BrushEffect<WaveSpec> {
+  programs = ['wave'];
   private gpu: HeldGpu | null = null;
   private water: Texture | null = null;
   private surge: Texture | null = null;
   private sea: Texture | null = null;
   private seaFrom: SeaMask | null = null;
-  private ground = new GroundCopy();
-  private opened = false;
 
-  /** `over`: the canvas the map is drawn under; the waves' canvas stands before it. */
-  constructor(private over: HTMLCanvasElement) {}
+  /** `mask`: the sea's squares of the world open now (null: none). */
+  constructor(private mask: () => SeaMask | null) {}
 
-  /** Draw the waves `spec` (null: none; the canvas hides) on a map whose corner is at (`ox`, `oy`) css px and whose
-   * square takes `s` css px. Returns whether they are drawn (false: the program is still being made, and the caller
-   * asks again). */
-  show(spec: WaveSpec | null, ox: number, oy: number, s: number, squareM: number, mask: () => SeaMask | null, groundOf: (rect: [number, number, number, number], n: number) => GroundWindow | null): boolean {
-    if (!spec) { this.hide(); return true; }
-    if (!this.opened) this.open();
-    const gpu = this.gpu, cv = this.canvas, water = this.water, surge = this.surge;
-    if (!gpu || !cv || !water || !surge) return true;
-    if (notMade(gpu as Gpu, ['wave']).length) return false;
-    const dpr = Math.min(window.devicePixelRatio || 1, MOST_DPR), W = Math.round(this.over.clientWidth * dpr), H = Math.round(this.over.clientHeight * dpr);
-    if (cv.width !== W || cv.height !== H) { cv.width = W; cv.height = H; }
-    cv.style.display = '';
-    const mpp = squareM / (s * dpr), cornerX = (-ox / s) * squareM, cornerY = (-oy / s) * squareM;
-    const origin = [Math.floor(cornerX / ORIGIN_M) * ORIGIN_M, Math.floor(cornerY / ORIGIN_M) * ORIGIN_M];
-    const sea = this.seaTexture(gpu, mask()), waves = spec.waves.slice(-WAVES_MOST), u = new Uniforms(4 + 2 * WAVES_MOST).vec4(origin[0], origin[1], mpp).vec4(cornerX - origin[0], cornerY - origin[1], waves.length);
-    for (let k = 0; k < WAVES_MOST; k++) { const w = waves[k]; u.vec4(...(w ? [w.at[0] - origin[0], w.at[1] - origin[1], ...w.from] : [])); }
+  shows(): boolean { return true; }
+
+  draw(pass: Pass, f: BrushFrame, spec: WaveSpec): void {
+    const gpu = this.gpu, water = this.water, surge = this.surge;
+    if (!gpu || !water || !surge) return;
+    const { origin, corner, mpp, squareM } = f, at = (p: [number, number]) => f.at(p);
+    const sea = this.seaTexture(gpu, this.mask()), waves = spec.waves.slice(-WAVES_MOST), u = new Uniforms(4 + 2 * WAVES_MOST).vec4(origin[0], origin[1], mpp).vec4(corner[0] - origin[0], corner[1] - origin[1], waves.length);
+    for (let k = 0; k < WAVES_MOST; k++) { const w = waves[k]; u.vec4(...(w ? [...at(w.at), ...w.from] : [])); }
     for (let k = 0; k < WAVES_MOST; k++) { const w = waves[k]; u.vec4(...(w ? [w.radiusM, w.startM, w.age, w.travel] : [])); }
-    const m = this.seaFrom, fine = groundOf([cornerX, cornerY, W * mpp, H * mpp], GROUND_TEXELS), ground = this.ground.texture(gpu, fine);
-    u.vec4(m ? 1 / (m.w * squareM) : 0, m ? 1 / (m.h * squareM) : 0, m ? 1 : 0).vec4(...(fine ? fine.rect : [0, 0, 0, 0]));
-    gpu.begin();
-    const pass = gpu.pass(null, [0, 0, 0, 0]);
-    pass.draw('wave', { rect: [0, 0, W, H], binds: { 2: u.buffer, 3: water, 4: 'tile', 5: surge, 6: sea, 7: ground } }, true);
-    pass.end();
-    gpu.submit();
-    return true;
+    const m = this.seaFrom, ground = f.groundWindow();
+    u.vec4(m ? 1 / (m.w * squareM) : 0, m ? 1 / (m.h * squareM) : 0, m ? 1 : 0).vec4(...ground.rect);
+    pass.draw('wave', { rect: [0, 0, f.W, f.H], binds: { 2: u.buffer, 3: water, 4: 'tile', 5: surge, 6: sea, 7: ground.texture } }, true);
   }
 
   /** The texture of the sea's squares `mask` (a 1 x 1 one of no sea where there is none), made again when the mask is
@@ -104,23 +87,15 @@ export class BrushWave {
     return this.sea;
   }
 
-  /** No waves: the canvas hides. */
-  hide(): void { if (this.canvas) this.canvas.style.display = 'none'; }
-
-  /** Make the canvas, open the GPU on it and begin to read the water's file, once. */
-  private open(): void {
-    this.opened = true;
-    const c = document.createElement('canvas');
-    c.className = 'gpu';
-    c.style.display = 'none';
-    this.over.before(c);
-    this.canvas = c;
-    // (After a lost context its textures are filled again from their first levels: their levels are made again.)
-    this.gpu = openGpu(c, () => { for (const t of [this.water, this.surge]) if (t) this.gpu?.mipmap(t); }, true);
-    if (!this.gpu) { c.remove(); this.canvas = null; return; }
+  /** The GPU was opened: begin to read the water's file and the tsunami's. */
+  open(gpu: HeldGpu): void {
+    this.gpu = gpu;
     this.water = this.read(WATER_STRIP);
     this.surge = this.read(SURGE_STRIP);
   }
+
+  /** After a lost context the strips' textures are filled again from their first levels: their levels are made again. */
+  restored(gpu: HeldGpu): void { for (const t of [this.water, this.surge]) if (t) gpu.mipmap(t); }
 
   /** A strip's texture, its texels the file's numbers as they are read (`NO_STRIP` till then), with its levels. */
   private read(strip: { stem: string; layers: number }): Texture | null {
