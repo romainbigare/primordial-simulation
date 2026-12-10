@@ -1,7 +1,7 @@
 // The loading screen: over the whole page (the map, the bar and every panel) till the map first stands whole, with the
 // steps of the loading, how far the one under way is, and a picture: a slab of ground seen at a slant, its tiles
 // dropping into place one by one as the loading goes on. They are bare earth till the world is made, then the world's
-// own ground and water, and its plants as they grow. How far each step is comes from the page (main.ts):
+// own ground and water, and its plants as they grow. How far each step is comes from the page (boot-watch.ts):
 // bytes come, tiles made, the picture drawn; a step that says nothing of its own progress (the core making the world)
 // moves by the time it is expected to take, and never ends before it does.
 import { World, decode } from './data';

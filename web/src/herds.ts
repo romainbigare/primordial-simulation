@@ -1,4 +1,4 @@
-// The takers of a world's cells as the page holds them (wasm/src/lib.rs `takers`, tape/src/herds.rs), and the slots of each square
+// The takers of a world's cells as the page holds them (wasm/src/frames.rs `takers`, tape/src/herds.rs), and the slots of each square
 // the walk is made from: between two frames each slot of takers of each square holds its members before and after, whole (who
 // exists, which the walk's groups, walk-timetable.ts, are told); where a member walks is the walk's own, on the real clock.
 import { Pick, lengthOf, pickOf } from './animal-form';

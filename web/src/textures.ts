@@ -17,7 +17,7 @@ import { BIND } from './layout';
 /** Of the uniforms of cover.wgsl (`Cover`) and of cover_field.wgsl (`CoverLook`), four-wide members. */
 const COVER_VEC4S = 4 + 3 * LATTICES.length, LOOK_VEC4S = 3;
 /** The cells a pixel looks at about its own along each axis (lib/cells.wgsl `MARK_MARGIN`: the farthest a mark reaches,
- * canopy.ts `REACH`), and one more for a pixel at the draw's far edge. */
+ * lattices.ts `REACH`), and one more for a pixel at the draw's far edge. */
 export const MARK_SPARE = 1;
 /** The cells a pixel looks at about its own along each axis on lattice `l` (cells.wgsl `margin`): the farthest a mark reaches, `REACH`, and on the trees' lattice where trunks lie felled `FELL_REACH`. */
 export const markMargin = (l: number, felled: boolean) => (l === STANDS && felled ? FELL_REACH : REACH[l]);

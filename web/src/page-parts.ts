@@ -1,0 +1,146 @@
+// The parts of the page, made once and joined: the map, the layers drawn over it (plants, animals, fire, floods, bodies),
+// god mode and its effects, the debug log, and the panels. What they ask of the page's actions (page-view.ts,
+// page-play.ts, page-live.ts) they ask by name when it happens, so the parts and the actions refer to each other.
+import { Speed } from './speed';
+import { TrailBook } from './trail-book';
+import { wetOf } from './earth';
+import { MapView } from './map';
+import { Charts } from './charts';
+import { FloodCourse } from './flood-course';
+import { FloodLive } from './flood-live';
+import { CoverSlots } from './slots';
+import { Vegetation } from './vegetation';
+import { Bodies } from './bodies';
+import { Creatures } from './creatures';
+import { HerdMarks } from './herd-badges';
+import { LapseView } from './lapse-view';
+import { Lapse } from './timelapse';
+import { Chases } from './walk/walk-chases';
+import { AnimalsPanel } from './animals-panel';
+import { Flames } from './flames';
+import { Fire } from './fire';
+import { God } from './god';
+import { BrushOverlay } from './brush-overlay';
+import type { SeaMask } from './brush-wave';
+import { FireFront } from './front';
+import { nearestFrame } from './timeline';
+import { godClasses } from './god-tools';
+import { PHONE, Panels } from './panels';
+import { Inspector } from './inspect';
+import { LayerTiles } from './layer-tiles';
+import { Numbers } from './numbers';
+import { Boot } from './boot';
+import { BootWatch } from './boot-watch';
+import { SeaMasks } from './sea-mask';
+import { pageOverlay } from './page-overlay';
+import { DebugLog } from './debug';
+import { between } from './between';
+import { $, pageState as page } from './page-state';
+import { godOn, setGod, togglePlay } from './page-play';
+import { fail, inspect, repaint, setFrame, setLayer, showStats } from './page-view';
+import { viewSoon } from './page-live';
+
+/** The share of the free map's narrower side a herd Find flies to takes. */
+const FIND_SHARE = 0.4;
+
+export const map = new MapView($<HTMLCanvasElement>('cv'), () => inspect(), () => inspect(), v => { debug.viewed(v); viewSoon(v); });
+/** The debug log of this session (debug.ts). */
+export const debug = new DebugLog($<HTMLButtonElement>('dbg-btn'), $<HTMLButtonElement>('dbg-flag'), $('dbg-note'), $('map'), {
+  world: () => page.world && { meta: page.world.meta, from: page.live ? (page.saved ? 'saved' : 'new') : 'tape', asked: page.live && !page.saved ? page.worldAsked : null },
+  year: () => page.world?.meta.frames[page.frame].year ?? null,
+  playing: () => page.playing, busy: () => boot.up || page.growing, speed: () => speed.value, layer: () => page.layer,
+  tool: () => (page.live && godOn() ? god.brushNow() : null),
+  view: () => map.view(), placeAt: (x, y) => map.placeAt(x, y),
+  tiles: (x = 0, y = 0) => {
+    const t = page.land?.tiles;
+    if (!t) return null;
+    const [depth, col, row] = t.tileAt(x, y);
+    return { depth, col, row, kept: t.count(), toCome: t.toCome() };
+  },
+  stats: () => page.live?.stats ?? null,
+  gpu: () => page.drawing && { name: page.drawing.about(), drawnAt: map.drawnAt },
+  snapshot: () => {
+    const l = page.live;
+    // (Asked at once, never after a stroke settles: the world as the core holds it now, which the log's flag records.)
+    return l && new Promise(resolve => { page.savesAsked.push((gz, year) => resolve({ gz, year })); l.save(); });
+  },
+  picture: () => map.picture(),
+  redraw: () => map.invalidate(),
+});
+/** The slots of cover of the window in view, asked for when the map is close (live world only). */
+export const slots = new CoverSlots();
+/** The animals' state the layers share: the trails, the kills' scenes and the time-lapse. */
+export const trailBook = new TrailBook(), chases = new Chases(), lapse = new Lapse();
+/** Fire on the live map: its scars, flames and smoke. */
+export const fire = new Fire(trailBook);
+map.fire = fire;
+trailBook.changed = () => map.forgetAround();
+trailBook.more = () => map.invalidate();
+// (While a burn of god mode plays the plants stand as they were till its front has passed: they are let go once it
+// played out, `repaint`; the pictures about the view show it as it was.)
+fire.played = begun => { if (!begun) repaint(); map.forgetAround(); };
+/** The cover of the live map (with no layer shown), its plants scorched on fresh scars. */
+export const vegetation = new Vegetation(fire);
+/** The animals over it (the takers of the core's frames). */
+export const creatures = new Creatures(chases, trailBook, lapse);
+/** The herds marked over the map by hand (badges, rings, trails). */
+export const herdMarks = new HerdMarks(trailBook, lapse);
+/** What the map shows over the animals while play is fast: where each kind lives and where it moves (lapse-view.ts). */
+export const lapseView = new LapseView(creatures, lapse, () => herdMarks.trails);
+export const flames = new Flames(fire);
+/** A flood's course in the core (waves that come ashore, a storm) and the water it draws on the live layer. */
+export const course = new FloodCourse(() => page.live?.course ?? null, () => map.wake());
+export const floodLive = new FloodLive(course, () => vegetation.cover());
+creatures.field = () => vegetation.cover()?.field ?? null;
+herdMarks.walk = nowS => creatures.walk(nowS);
+/** The bodies of the takers that god mode killed. */
+export const bodies = new Bodies(creatures, fire);
+map.layer = vegetation;
+map.live.layers = [floodLive, creatures, bodies, flames];
+/** God mode: the tools that edit the live world (live world only), shown while the god button is pressed. */
+export const front = new FireFront(fire);
+/** The sea's squares of the world open now (the waves' shore). */
+const seaMasks = new SeaMasks();
+const seaMask = (): SeaMask | null => (page.world ? seaMasks.of(page.world, page.frame) : null);
+export const god = new God({
+  holdBox: $('god-hold'), panel: $('god-panel'), redraw: () => map.redraw(), squareM: () => page.world?.meta.cell_m ?? 1,
+  picked: () => { if (page.playing) togglePlay(); }, close: () => setGod(false), burnt: (b, strike, lit, hot) => front.burnt(b, strike, lit, hot),
+  slain: (records, stroke) => bodies.slain(records, stroke), struck: (at, craterM) => bodies.struck(at, craterM), undid: stroke => bodies.undo(stroke),
+  aim: () => (PHONE.matches && page.world ? map.sightAt() : null), course,
+  ground: () => [page.live?.version ?? 0, page.land?.told ?? 0], burning: () => fire.playing(),
+  stroked: (began, at, tool, radiusM) => debug.event(began ? 'stroke-start' : 'stroke-end', { sq: at.map(v => Math.round(v * 100) / 100), tool, radius_m: radiusM }),
+  landAt: at => { const m = seaMask(); return m !== null && at[0] >= 0 && at[1] >= 0 && at[0] < m.w && at[1] < m.h && !m.sea[Math.floor(at[1]) * m.w + Math.floor(at[0])]; },
+}, () => page.live, godClasses(() => page.live?.kinds ?? []));
+god.listen($<HTMLCanvasElement>('cv'));
+/** The effects of the god tools over the map, in one canvas and one GPU made when the first shows: the brush's fire, the
+ * waves (and the map shaken as they break and as meteors land, `God.shake`), the meteor shower and the storm. */
+export const brushes = new BrushOverlay($('cv'), seaMask);
+const mapBox = $('map');
+/** The flash of a blast over the map (the Jolt's, jolt.ts). */
+const flash = mapBox.appendChild(Object.assign(document.createElement('div'), { className: 'flash' }));
+flash.style.display = 'none';
+map.overlay = pageOverlay({ map, slots, god, brushes, lapseView, herdMarks, mapBox, flash, godShown: () => page.live !== null && godOn(), squareM: () => page.world?.meta.cell_m ?? 1 });
+map.paint = { on: () => godOn() && god.toolOn(), direct: () => !god.aiming(), start: (x, y) => page.live !== null && godOn() && !god.aiming() && god.start(x, y), move: (x, y) => god.move(x, y), end: () => god.end() };
+map.onScale = () => { if (page.live) showStats(page.live.stats); };
+map.ready.then(g => { page.drawing = g; if (!g) fail('This browser has no WebGL2, so the map cannot be drawn.'); });
+slots.listen($<HTMLCanvasElement>('cv'), () => inspect());
+export const inspector = new Inspector($('inspect-card'), $('inspect'), $('texture'), map, slots);
+export const numbers = new Numbers($('meta'), $('state'), $('cost'), $('costs'), () => showStats(page.live?.stats ?? null));
+/** The layers' tiles in the Layers panel. */
+export const layerTiles = new LayerTiles($('layers'), n => setLayer(page.layer === n ? null : n));
+export const charts = new Charts($('charts'), year => page.world && setFrame(nearestFrame(page.world.meta, year)));
+/** The loading screen, over the page till the map first stands whole. */
+export const boot = new Boot($('boot'), () => bootWatch.watch({ world: page.world, drawing: page.drawing, land: page.land, growing: page.growing }));
+export const bootWatch = new BootWatch(boot, map);
+export const panels = new Panels($('cv'), p => { if (p === $('panel-map') && page.world) layerTiles.draw(page.world, page.frame, wetOf(page.world, page.frame).sea); });
+/** The Animals panel: Find flies the map to a herd, in the middle of the map's part above the panel on a phone. */
+export const animalsPanel = new AnimalsPanel($('panel-animals'), herdMarks, (x, y, wide) => {
+  if (!page.world) return;
+  const cellM = page.world.meta.cell_m, sheet = $('panel-animals'), r = sheet.getBoundingClientRect();
+  const bottom = PHONE.matches && panels.isOpen(sheet) ? r.top : mapBox.clientHeight;
+  const across = Math.min(mapBox.clientWidth, bottom) * FIND_SHARE;
+  map.lookAt(x / cellM, y / cellM, (cellM * across) / wide, mapBox.clientWidth / 2, bottom / 2);
+}, () => map.redraw());
+map.tapped = (x, y) => { const d = herdMarks.herdUnder(x, y); if (d) animalsPanel.lookAtHerd(d); return d !== null; };
+animalsPanel.centre = () => { const [x, y] = map.sightAt(), m = page.world?.meta.cell_m ?? 1; return [x * m, y * m]; };
+export const speed = new Speed($('speed-btn'), $('panel-speed'), s => { page.live?.rate(s); between.retime(1000 / s, page.playing); debug.event('speed', { months_per_s: s }); });

@@ -38,7 +38,7 @@ const TALL_LAYER = 7; const HELD_LAYER = 8; const NEED_LAYER = 9;
 // (`FIELD.shade`), which they darken by `CROWN_SHADOW` (draw.wgsl); in its fourth number the share of
 // the ground under crowns whose leaves fall this month (canopy.ts `leavesFalling`).
 const WIDE_LAYER = 10; const SHADE_LAYER = 11;
-// The sward and the low lattices as one layer (canopy.ts `lowOf`), drawn in their place where a pixel takes
+// The sward and the low lattices as one layer (paint.ts `lowOf`), drawn in their place where a pixel takes
 // `LOW_FAR_E` m and more (where their detail no longer shows: no swathes, blades, tufts or flowers past a metre a
 // pixel), fully from `LOW_FAR_FULL_E`; thicker and thinner over the patches as they are.
 const LOW_LAYER = 12; const LOW_FAR_E = 0.75; const LOW_FAR_FULL_E = 1.0;
@@ -116,7 +116,7 @@ const LIT_LEAST = 0.05;
 // evergreen ones hold it; the bare ones are thin and dark).
 const CANOPY_SNOW = 0.35;
 
-// What lies under and over the cover at a point (land.wgsl `land_spots`): how soaked its ground is, 0..1; its height
+// What lies under and over the cover at a point (live_map.wgsl `land_spots`): how soaked its ground is, 0..1; its height
 // over the nearest water's level, m, and its slope (rise over run, east and south); the depth of the liquid standing
 // over it, m; the depth of its loose ground with its patches (rock.wgsl `loose_seen`), without them (`loose_at`) and
 // that depth's change across a pixel, m; the share snow covers and the snow's depth, m; and how lush it is (`lush_of`).

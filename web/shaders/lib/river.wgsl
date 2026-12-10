@@ -1,9 +1,9 @@
-// A channel's reach as the live map draws it (land.wgsl `river_spots`): its bed and this month's water in it, as its
+// A channel's reach as the live map draws it (live_map.wgsl `river_spots`): its bed and this month's water in it, as its
 // shape at the point gives them (rock.wgsl `channel_at`: the bed's width along the reach, the pool against the outer
 // bank of a bend and the bar on its inside, the riffle between bends), broken at their edges by numbers fixed in the
 // world, so no bank is a smooth line: ragged by `RAG_SHARE` of the water's half width, at most `RAG_MOST_M`, over noise
 // `RAG_M` long (each octave fading in as it grows past a few pixels; the bed's edge, where the plants end, by the
-// finest too). A steep reach is one whose flow moves stones from `STEEP_STONE` m (rock.wgsl `stone_of`).
+// finest too). A steep reach is one whose flow moves stones from `STEEP_STONE` m (rock.wgsl `stone_and_fall`).
 const RAG_M = vec3f(9.0, 2.6, 0.8); const RAG_SHARE = 0.3; const RAG_MOST_M = 3.0;
 const STEEP_STONE = vec2f(0.12, 0.5);
 // A bar is washed gravel and sand: its tone varies by up to `BAR_MOTTLE` over patches `BAR_PATCH_M` across and finer;

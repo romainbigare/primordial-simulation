@@ -51,7 +51,7 @@ fn ease(a: f32, b: f32, x: f32) -> f32 {
 }
 
 // The least metres a pixel takes in the draw, as the draw header says (0: not said; the live map's draws say it,
-// web/src/land.ts `leastOf`). Detail that cannot show at that size of a pixel is skipped by a branch every pixel of
+// web/src/land-laws.ts `leastOf`). Detail that cannot show at that size of a pixel is skipped by a branch every pixel of
 // the draw takes alike: the picture is the same, and the GPU runs less code.
 fn least_e() -> f32 { return draw.least.x; }
 
@@ -258,7 +258,7 @@ const SNOW_PER_ICE = 3.0;
 fn snow_depth(ice_m: f32, t: f32, melt: f32) -> f32 { return SNOW_PER_ICE * ice_m * unmelted(t, melt); }
 
 // A crown's shadow darkens what lies under it by this share: it lets through the sky's light and what crowns scatter,
-// about half of the sun's (canopy.ts `CROWN_SHADOW`).
+// about half of the sun's (paint.ts `CROWN_SHADOW`).
 const CROWN_SHADOW = 0.42;
 // A thing standing up casts its shadow on the ground away from the sun (south-east, `LIGHT`), this many times its
 // height south and as far east (models.wgsl `cast_of`, snag.wgsl): 3.7 heights along the light, as its rise of 15

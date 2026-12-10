@@ -1,7 +1,7 @@
 // The floating panels of the top bar: a button that names a panel (`data-panel="name"`) opens the panel
 // `#panel-name` under itself (a sheet from the bottom on a phone, style.css); such a button inside a panel shows the
 // panel it names in its place, under the same button of the bar. One is open at a time; it closes on a second click of
-// its button, on its close button, on Escape (main.ts) and when the map is touched, which still works as the map, and on
+// its button, on its close button, on Escape (page-keys.ts) and when the map is touched, which still works as the map, and on
 // a phone when a finger drags it down (sheet-drag.ts). And how far the controls that stay over the map cover its edges,
 // so a fit leaves them room.
 import { dragToClose } from './sheet-drag';
@@ -76,7 +76,7 @@ export class Panels {
   }
 }
 
-/** The edges of the window, in the order of `covered` (main.ts, map.ts `setCovered`). */
+/** The edges of the window, in the order of `covered` (main.ts, map-camera.ts `setCovered`). */
 const EDGES = ['top', 'right', 'bottom', 'left'];
 
 /** Tell `covered` how far the controls `els` cover each edge of the window (css px: top, right, bottom, left), now and

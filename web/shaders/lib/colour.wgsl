@@ -304,7 +304,7 @@ fn ground_of(p: Spot, snow: f32) -> Ground {
     let sunk = SUNK_MOST * ease(0.0, SUNK_LOOSE_M, p.loose);
     // The scree's angular blocks, then the channel's worn stones, from one place in the code, as wet as the swash leaves them
     // (and a channel's, as its ground is soaked). (Dry open ground's
-    // stones are the things on the ground, detail.wgsl `objects`.)
+    // stones are the things on the ground, things.wgsl `objects`.)
     for (var k = 0; k < rolled(2); k++) {
       var s = Stony(scree * (1.0 - plants), SCREE_STONE_M, 1.0, 0.0, sunk, snow, p.snow_m, STONE_RARE, p.swash.x);
       if (k == 1) { s = Stony(p.stony * (1.0 - p.sand), p.stone, p.small, p.worn, BED_SUNK, snow, p.snow_m, 0.0, max(soaked(p), p.swash.x)); }
@@ -312,7 +312,7 @@ fn ground_of(p: Spot, snow: f32) -> Ground {
       g.rgb = mix(g.rgb, st.rgb / max(st.a, 1e-4), st.a);
     }
   }
-  // Mats of lichen and moss, and things lying on the ground (detail.wgsl `objects`), under the low plants.
+  // Mats of lichen and moss, and things lying on the ground (things.wgsl `objects`), under the low plants.
   if (styled()) { g.rgb = objects(dry_filler(g.rgb, p, 1.0 - plants), p, 1.0 - plants); }
   if (plants > 0.0) { g.rgb = mix(g.rgb, p.cover.rgb / p.cover.a, plants); }
   if (plants >= 0.5) { g.kind = PLANTS; }

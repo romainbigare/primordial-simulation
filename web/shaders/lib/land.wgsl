@@ -56,7 +56,7 @@ struct Land {
 @group(0) @binding(12) var table: texture_2d<f32>;
 // What runs through each of the terrain's samples, m³/s, and what its channel's liquid carries, g/m³ (tape/src/table.rs
 // `discharge` and `load`), how far edits moved its ground since the samples the page's ground is made of, m
-// (wasm/src/lib.rs `preview`), and what the plumes in the bodies of liquid carry there, g/m³ (web/src/land.ts), a
+// (wasm/src/shown.rs `preview`), and what the plumes in the bodies of liquid carry there, g/m³ (web/src/land-flows.ts), a
 // texel a sample; the same of the frame before under them (`flows_of`).
 @group(0) @binding(17) var flows: texture_2d<f32>;
 // What a flood left on each of the samples: the depth of its liquid there, m, the debris it laid, kg/m², and the reach of its silt, 0..1 (web/src/land.ts); the same of the frame before under them (`flood_of`).
@@ -600,7 +600,7 @@ fn state_on(at: vec2f, g: Tiled, cs: Corners, cut: f32, form: vec3f, drift: f32,
   // snowy cell beside a bare one draws its share falling across the space between their centres, not at once along a
   // line where the blended depth reaches what covers all (tanh saturates within a few centimetres).
   // Over land, the land's mean height, temperature and ice (the table's `LAND_ICE` and `VIEW` planes carry them, the open low ground's
-  // coastal squares taking the land's nearest: web/src/land.ts `fromLand`); over standing liquid, the cells'.
+  // coastal squares taking the land's nearest: web/src/land-grid.ts `fromLand`); over standing liquid, the cells'.
   let dry = g.water.y <= 0.0 || g.h - cut > g.water.x;
   var ground = vec4f(0.0);
   var covered = 0.0;

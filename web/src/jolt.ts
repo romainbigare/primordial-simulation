@@ -1,6 +1,6 @@
 // The Jolt of god mode (docs/handover.md 11.3): the flash of light over the whole view a blast gives, by its strength,
 // dying away in a moment, as the eye is dazzled (its bloom); the map's shake is `God.shake`. A tool adds its flashes
-// here (a meteor's landing, meteor.ts); the page shows them over the map (main.ts).
+// here (a meteor's landing, meteor.ts); the page shows them over the map (page-overlay.ts).
 
 /** A flash dies away by e^-(t / `FLASH_MS`); after `FLASH_SPENT` of that it is gone. */
 const FLASH_MS = 80, FLASH_SPENT = 6;

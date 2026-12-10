@@ -8,9 +8,9 @@
 // leaves off it: its sprays fall and show its bare twin (sprites.wgsl `bare_of`: the same tree rendered without its
 // leaves) under them.
 
-// A sprite is drawn so its cover (tex.wgsl `model_fill` of its box) is its crown's ground, pi/4 of its width squared, as
-// the field far away counts it (canopy.ts `marksOn`): its leaves have gaps, so it is wider than the crown, at most
-// `MODEL_WIDER` times (canopy.ts `SPRITE_WIDER`).
+// A sprite is drawn so its cover (sprites.wgsl `model_fill` of its box) is its crown's ground, pi/4 of its width squared, as
+// the field far away counts it (lattices.ts `marksOf`): its leaves have gaps, so it is wider than the crown, at most
+// `MODEL_WIDER` times (lattices.ts `SPRITE_WIDER`).
 const MODEL_WIDER = 1.6;
 // A texel is leaf, and takes its kind's colour, where its green stands this far over its red and blue (`LEAF_GREEN`:
 // share of its sum).
@@ -193,7 +193,7 @@ fn clump_one(q: Plant, fit: ModelFit, i: i32) -> ClumpOne {
 // A texel's cover `a` of sprite s drawn `dense` times as dense: the share of `dense` layers of it that a ray meets, so a
 // sprite held narrower than its crown (by its height or its reach, `model_fit`) still covers its crown's ground, as the
 // field far away counts it (lattices.ts `marksOf`), and is not squeezed. A tree's then shows where that passes a half,
-// over `TREE_EDGE` either way (its mips keep the share of its texels that show, detail.ts `keepShown`), so a crown of
+// over `TREE_EDGE` either way (its mips keep the share of its texels that show, detail-worker.ts `keepShown`), so a crown of
 // fine leaves far away keeps its cover and its edge and does not fade into a haze of half-covered texels. A sprite
 // `px` pixels across shows its cover so only from `SHARP_PX`.y pixels, not at all under `.x`: there its mip is a texel or
 // two across, its cover there is its share of the box, and a share pushed past a half fills the whole box (a narrow
@@ -306,7 +306,7 @@ const STEM_REACH = 0.03;
 // ray runs through a crown's whole depth, not down through its top as the map sees it: it meets `SHADOW_LAYERS` times
 // as many leaves, so the blurred crown stays dark inside and its soft edge spreads out.
 // A big crown is a cloud of leafy sprays, wider than the sprite's outline of it, and lit through from a low sun its
-// shadow spreads: it is laid `SHADOW_WIDE` times its sprite's width (canopy.ts `shadowWide`). A small tree's shadow
+// shadow spreads: it is laid `SHADOW_WIDE` times its sprite's width (canopy.ts `shadowWidths`). A small tree's shadow
 // keeps its own shape. Each pair: for a small crown, `SMALL_CROWN_M` wide and narrower, and for a big one,
 // `BIG_CROWN_M` and wider; between them as `crown_big`.
 const SHADOW_BLUR = 0.03;

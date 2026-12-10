@@ -13,7 +13,7 @@
 //    mix(from, to, share). What the picture shows (the snow line, the waterline, a channel's width) is worked out from
 //    the blended numbers, never by blending pixels.
 //  - Labels, ids and kinds that cannot blend switch from `from` to `to` at a time of the share that is seeded by the
-//    place (between.wgsl `blend_label`): a change spreads over the gap, it does not flip everywhere at once.
+//    place (between.wgsl `between_label`): a change spreads over the gap, it does not flip everywhere at once.
 //  - A body's place is a function of the page's real time (`Moment.realS`) and of its seed alone: an animal walks its
 //    group's timetable (walk-timetable.ts) on the real clock, so a pause, a play and a picture agree, and no animal
 //    moves faster at a faster play. The world's time (`Moment.worldS`) only says who exists: births and deaths show as

@@ -53,7 +53,7 @@ const LEAF_0 = 0.4, WOOD_0 = 0.5, MOIST_0 = -0.3, FROST_0 = 258, SEED_0 = 0.1;
  * of its departure from it) and its chroma is this share of a plant's, so the ground does not outshine what stands on it
  * and the plants stand out on it by shape and shadow. */
 const SWARD_L = 0.6, SWARD_L_KEEP = 0.5, SWARD_CHROMA = 0.85;
-/** The physical leaf's lightness (canopy.ts `foliage`) counts this much over that of a green leaf (`LEAF_PHYS`), so a
+/** The physical leaf's lightness (kind_row.ts `foliage`) counts this much over that of a green leaf (`LEAF_PHYS`), so a
  * kind short of fuel still shows paler. */
 const PHYSICAL_L = 0.3;
 const LEAF_PHYS: Rgb = [0.05, 0.12, 0.04];

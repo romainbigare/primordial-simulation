@@ -1,4 +1,4 @@
-// What the page spends, for the cost line (main.ts `showCost`): amounts (ms of the page's thread, frames, tiles, ...)
+// What the page spends, for the cost line (numbers.ts `showCost`): amounts (ms of the page's thread, frames, tiles, ...)
 // summed by name over one whole second, and the last whole second's sums, per second.
 
 /** The time the sums are taken over, ms. */

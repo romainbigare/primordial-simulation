@@ -1,7 +1,7 @@
 // The live layer: what moves in real time over the map, drawn at every frame over the slow layer's picture and never part of
 // its fade (docs/laws.md 11). The map is drawn as two layers.
 //  - The slow layer (ground, plants, snow, soil) is drawn into a picture, and pictures that follow each other fade by
-//    the world's keyframes (between.ts, map.ts `present`).
+//    the world's keyframes (between.ts, map-pictures.ts `present`).
 //  - The live layer (animals, flames) is drawn straight on the screen over the picture shown, from the
 //    page's own clock (`between.live`): a herd walks, a fire front creeps, a flame flickers, and between two frames of the
 //    world a thing changes by motion alone, never by one picture coming in over another.

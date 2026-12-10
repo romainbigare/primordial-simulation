@@ -1,7 +1,7 @@
 // What the live map takes from the core's laws and the terrain's samples: the numbers of the laws inside a cell, the
 // channel's width and depth they give, and the least detail a draw says (land.ts).
 
-/** The numbers of the laws inside a cell as the core sends them (wasm/src/world.rs `meta`, `Physics`), the discharge per
+/** The numbers of the laws inside a cell as the core sends them (wasm/src/frames.rs `meta`, `Physics`), the discharge per
  * metre a css pixel takes past which a channel shows as a line, m³/s per m, and that line's law (its css pixels, the
  * power it widens by, the most times: tape/src/ground/channels.rs `LINE_PX`), and the volume of a mol of the key
  * liquid, m³. */

@@ -133,7 +133,7 @@ export class Live {
     document.addEventListener('visibilitychange', this.onHide);
   }
 
-  /** Once the map shows the frame whole (main.ts sets it to map.ts `MapView.shown`). */
+  /** Once the map shows the frame whole (page-live.ts sets it to map.ts `MapView.shown`). */
   drawn: () => Promise<void> = () => Promise.resolve();
 
   /** Tell the worker the frames taken are drawn, so it may post the next: at the next animation frame, after the map's

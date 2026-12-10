@@ -93,7 +93,7 @@ export class Land {
     core.groundShown(v);
   }
 
-  /** What edits moved the ground since the samples of a version (wasm/src/edit/reads.rs `preview`, `over`): drawn over the
+  /** What edits moved the ground since the samples of a version (wasm/src/shown.rs `preview`, `over`): drawn over the
    * tiles made of those samples alone (land.wgsl `moved_at`), till the tiles of the samples built again come. A whole
    * preview takes the place of what was held; a part (a paint's) is set over it, in its window alone, and only that
    * window is sent to the GPU. */

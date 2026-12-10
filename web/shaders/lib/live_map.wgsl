@@ -226,7 +226,7 @@ fn land_spots(at: vec2f, e: f32) -> Spots {
     q = mix(q, discharge_through(next.s), next.share);
     banks = banks_of(q);
   }
-  // A flood's sheet lies over the banks; inside them the channel runs, swollen by the flood (land.ts `layChannels`), and
+  // A flood's sheet lies over the banks; inside them the channel runs, swollen by the flood (land-flows.ts `layChannels`), and
   // its water is the channel's: the one drawer of the water in a channel, while a course runs and once it is laid.
   // (The sheet's level against the ground with all its relief, whatever the slope: its shore follows every bump.)
   let sheet = flood_over(at, tiled.h + fine.h, length(tiled.slope), e);
@@ -375,7 +375,7 @@ fn land_spots(at: vec2f, e: f32) -> Spots {
   return r;
 }
 
-// The tiles' third plane (web/src/ground.ts `PLANE_C`): of each texel that holds a channel, the sample of the nearest
+// The tiles' third plane (web/src/ground-types.ts `PLANE_C`): of each texel that holds a channel, the sample of the nearest
 // line of another channel (named as `areas` names its own, land.wgsl `sample_of`; 0: none) and the distance to it, m
 // (tape/src/ground/channels.rs `others`). Read only where a point holds a channel near its line.
 @group(0) @binding(24) var others: texture_2d_array<f32>;
