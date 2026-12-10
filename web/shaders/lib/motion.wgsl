@@ -1,21 +1,45 @@
 // The motion of water seen from above. A body of standing liquid and a channel's running water each have a surface
 // that changes with the page's real time (between.wgsl): the map draws it at the time it is drawn at, and writes what
 // the surface needs to move (the share of the pixel that is moving water and a few numbers, as bytes, `Motion`) into
-// two more targets; the light pass of web/src/map.ts (still.wgsl) reads them and moves the surface of the picture drawn,
+// two more targets, over which the plant cover is drawn (it lowers what shows of the water, `motion_told`); the light pass of web/src/map.ts (still.wgsl) reads them and moves the surface of the picture drawn,
 // at every beat, without drawing the map again. Both call the functions here with the same numbers (each quantised to
 // its byte first), so the picture drawn and the picture moved agree at the time it was drawn at.
 
 const TAU = 6.2831853;
 
-// What a pixel tells the light pass: `a` holds the share of the pixel that is moving water, 0..`WEIGHT_MOST` as 0..1,
-// the kind of motion (`MOTION_*`) and two numbers; `b` three more. Nothing: zeros.
+// What a layer's water tells (`motion_out`): `a` holds the share of the pixel that is moving water, 0..`WEIGHT_MOST` as
+// 0..1, the kind of motion (`MOTION_*`) and two numbers; `b` three more. Nothing: zeros.
 const MOTION_STANDING = 0.5; const MOTION_RUNNING = 1.0; const WEIGHT_MOST = 2.0;
 struct Motion { a: vec4f, b: vec4f }
 var<private> motion_out: Motion = Motion(vec4f(0.0), vec4f(0.0));
-// What the pixel as a whole tells (the live map's program writes it to its two targets).
+// What the pixel as a whole tells the light pass, in the form the two targets keep it (`motion_told`).
 var<private> motion_final: Motion = Motion(vec4f(0.0), vec4f(0.0));
 // A number 0..1 as the byte it is kept in.
 fn quant(x: f32) -> f32 { return round(clamp(x, 0.0, 1.0) * 255.0) / 255.0; }
+
+// What a pixel tells the light pass, as the two targets keep it: `a` is (the share of the pixel that is moving water
+// over `WEIGHT_MOST`, `t`, the first two numbers of the surface), `b` is (its other three numbers, the kind of motion
+// over `MOTION_*`). `t` is the share of the water's own light that still shows in the picture: 1 as the map draws it. The
+// plant cover drawn over the picture blends the first target by its own alpha `A` (premultiplied, cover.wgsl), so there
+// `t` becomes `(1 - A) t` and the other channels of `a` scale by `1 - A` with `A` added to the last: `motion_read` takes
+// the cover's share back out. No water in the pixel: zeros.
+fn motion_told(m: Motion, share: f32) -> Motion {
+  if (share <= 0.0) { return Motion(vec4f(0.0), vec4f(0.0)); }
+  return Motion(vec4f(share, 1.0, m.a.z, m.a.w), vec4f(m.b.xyz, m.a.y));
+}
+
+// What the light pass reads of a pixel's two texels: the share of the pixel that is moving water (`w`, 0..`WEIGHT_MOST`),
+// the share of the water's light that shows (`t`), the kind and the five numbers of the surface (`code`, `rest`). Where
+// the cover hides the water (`t` under `COVERED_T`) or none moves, `w` is 0.
+const COVERED_T = 0.04;
+struct Told { w: f32, t: f32, kind: f32, code: vec3f, rest: vec2f }
+fn motion_read(a: vec4f, b: vec4f) -> Told {
+  let t = a.y;
+  if (a.x <= 0.0 || t < COVERED_T) { return Told(0.0, 0.0, 0.0, vec3f(0.0), vec2f(0.0)); }
+  // (Where nothing covers the water `t` is 1 and `a.w` is the number itself.)
+  let second = select(clamp(1.0 - (1.0 - a.w) / t, 0.0, 1.0), a.w, t >= 1.0);
+  return Told(a.x / t * WEIGHT_MOST, t, b.w, vec3f(a.z / t, second, b.x), b.yz);
+}
 
 // The wind over the water at the point `at` (m from the map's corner), m/s east and south: land.wgsl reads the world's
 // own wind (web/src/land-wind.ts `set`), a program with none a steady wind along `WIND_WAY` (no_motion.wgsl).

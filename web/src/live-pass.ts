@@ -88,12 +88,14 @@ export class LivePass {
   }
 
   /** Draw the plant cover `layer` over `picture` (its ground drawn) inside `clip` (x, y, w, h px) where given, and beside it
-   * the trees' depth: cleared first, then written by the cover's draw in a pass of two targets. A picture that is never
-   * shown under the live layer (`keep` false: those about the view) has none: the cover's second output goes nowhere. */
-  cover(gpu: Gpu, layer: GpuLayer, picture: Texture, clip?: number[], keep = true): void {
+   * the trees' depth: cleared first, then written by the cover's draw in a pass of three targets, the third the picture's
+   * first motion texture `motion` (none: it has none), over which the cover blends its alpha so that the light pass sees
+   * how much of the water shows (lib/motion.wgsl). A picture that is never shown under the live layer (`keep` false:
+   * those about the view) has no depth: the cover's second output goes nowhere. */
+  cover(gpu: Gpu, layer: GpuLayer, picture: Texture, motion: Texture | null, clip?: number[], keep = true): void {
     const trees = keep ? this.treesOf(gpu, picture) : null;
     if (trees) gpu.pass(trees, [0, 0, 0, 0], clip).end();
-    const p = gpu.pass([picture, trees], undefined, clip);
+    const p = gpu.pass(motion ? [picture, trees, motion] : [picture, trees], undefined, clip);
     layer.draw(p);
     p.end();
   }

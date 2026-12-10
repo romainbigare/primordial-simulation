@@ -1,7 +1,8 @@
 // The light of the moving water, drawn again at every beat of the page's real time over the pictures the map shows
 // (web/shaders/still.wgsl): the map writes, beside each picture, what its moving water needs (web/shaders/lib/motion.wgsl:
-// two more targets of the picture's size), and a beat takes the surface's light the picture was drawn at away and puts the
-// surface's light now in its place, touching no other pixel. The map itself is not drawn again. Each picture shown is lit
+// two more targets of the picture's size; the plant cover is drawn over the first, so they keep what shows of the water),
+// and a beat takes the surface's light the picture was drawn at away and puts the surface's light now in its place,
+// touching no other pixel. The map itself is not drawn again. Each picture shown is lit
 // into a texture of its own, so a picture that fades in over another moves as the one under it does.
 import { Gpu, HeldGpu, Texture, Uniforms, notMade } from './gpu';
 import { Land } from './land';

@@ -40,7 +40,7 @@ function sharpen(st: MapState, job: Sharpening): void {
   drawingInto(st, gpu, job.into);
   const p = drawMap(st, gpu, { into: job.into, clip: tile, data: job.motion.data, copies: job.motion.copies }, job.xs, job.d, job.d, [W, H], []);
   p.end();
-  if (st.layer) st.live.cover(gpu, st.layer, job.into, tile);
+  if (st.layer) st.live.cover(gpu, st.layer, job.into, job.motion.data[0], tile);
   if (!job.tiles.length) {
     st.sharpening = null; st.sharpOf = job.key;
     st.sharp = job.into;

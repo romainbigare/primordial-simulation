@@ -73,8 +73,7 @@ fn live_map(v: Varying) -> vec4f {
     share_moving = mix(share_moving, motion_out.a.x, share);
     if (motion_out.a.x * share >= most && motion_out.a.x > 0.0) { most = motion_out.a.x * share; moving = motion_out; }
   }
-  moving.a.x = share_moving;
-  motion_final = moving;
+  motion_final = motion_told(moving, share_moving);
   var shown = 0.0;
   if (earth.view.x == 1.0) { shown = layer_at(at, spots.dry); }
   var rgb = in_view_of(c, shown);
