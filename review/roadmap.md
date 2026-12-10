@@ -187,6 +187,15 @@ what it replaces in the same merge. Items 1 and 2 are in work side by side, by t
 
 Each law's known limits are in `docs/laws.md`. These touch the plan.
 
+- **Zoom stalls on the owner's phone:** after a fast zoom out from very close, while the view rests between about 5
+  and 30 m a pixel, each whole picture takes the phone's card 1 to 2 s, and the page waits on it (two stalls of several
+  seconds in the owner's debug log). Farther out than about 34 m a pixel it stops. Cause not found: the next step is to
+  time each drawing program at close, middle and far views on a machine with a graphics card.
+- **Line width:** Rust is formatted at 140 characters (`rustfmt.toml`). Comment lines and long strings past 140 stay
+  (stable rustfmt does not wrap them), and the page's TypeScript and WGSL have no formatter yet. The formatting made
+  some files longer than about 400 lines (`tape/tests/tape.rs`, `tape/tests/ranges.rs`, `core/src/flow/air/rain.rs`,
+  `view/src/ground/mod.rs`, `cli/src/render.rs`, `tape/src/layers.rs`): split them when they are next changed.
+- **Costs:** `docs/costs.md` is to be measured again on a quiet machine; the shared picture machine gave noisy times.
 - **Red or skipped tests:** `the_laws_do_not_depend_on_the_size_of_the_cells` is kept as the owner decided (section
   1). `the_long_step_keeps_the_climate` may fail on the land's runoff (priority 5).
 - **The variety is not neutral:** cover grows with the setting up to about 8 slots, then stops changing. Full cells of
