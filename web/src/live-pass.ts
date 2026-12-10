@@ -117,7 +117,9 @@ export class LivePass {
 
   /** Draw the live layers over what the screen shows now (the slow picture `under`, composed just before), in one pass. */
   draw(gpu: Gpu, frame: Omit<LiveFrame, 'depth'>, under: Under): void {
-    if (!this.layers.length) return;
+    // (The animals' sprites are judged after the layers prepared, where a frame that finds animals says so; a frame
+    // with no live layer finds none.)
+    if (!this.layers.length) return animalsTrim();
     const f = { ...frame, depth: this.depthBinds(gpu, under) };
     for (const l of this.layers) l.prepare(f);
     animalsTrim();
