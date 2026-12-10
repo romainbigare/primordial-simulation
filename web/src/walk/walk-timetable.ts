@@ -32,6 +32,8 @@ interface Lot { s: SquareSlot; shift: [number, number]; company: Company; size: 
 /** The groups of a square: those made, the slots they come from, how far the making has come (group `k` of slot `lot`), at which
  * smallest body (`least`), and the groups of the table before. */
 interface Made { list: WalkGroup[]; known: boolean; lots: Lot[]; lot: number; k: number; least: number; kept: Map<string, WalkGroup>; have: Set<string>; before: WalkGroup[]; keptTo: number }
+/** Whether the making of `made` has come to its end: every group of the table before looked up, every group of its lots made. */
+const whole = (made: Made): boolean => made.keptTo >= made.before.length && made.lot >= made.lots.length;
 
 /** The groups of a map's slots, made square by square as they are asked for. */
 export class Timetable {
@@ -67,10 +69,15 @@ export class Timetable {
     return made.list;
   }
 
-  /** Whether the groups of square (sx, sy) are made on its ground read (those of the squares in sight are). */
-  madeOnGround(sx: number, sy: number): boolean { return this.groups.get(sy * this.w + sx)?.known === true; }
+  /** The least body, m, down to which the groups of square (sx, sy) are all made on its ground read (those of the squares in sight
+   * are, as long as they are drawn: `groupsIn` with `drawn`); Infinity where none are, or their making is under way. */
+  madeDownTo(sx: number, sy: number): number {
+    const made = this.groups.get(sy * this.w + sx);
+    return made?.known && whole(made) ? made.least : Infinity;
+  }
 
-  /** How many squares were made again once their ground was read: the groups a mark holds of them are stale (`HerdBadges.place`). */
+  /** How many times the groups of a square were all made on its ground read, down to a smaller body than before: the herds a mark
+   * holds of it are stale (`HerdBadges.place`). */
   rebuilt = 0;
 
   /** Whether the ground of square (sx, sy) is read (asking asks for its tile). */
@@ -85,7 +92,7 @@ export class Timetable {
     const slots = this.table.bySquare.get(sy * this.w + sx) ?? [], lots = slots.map(slot => this.lotOf(slot, slots));
     const before = this.before?.groups.get(at)?.list ?? [];
     const made: Made = { list: [], known, lots, lot: 0, k: 0, least: Infinity, kept: new Map(), have: new Set(), before, keptTo: 0 };
-    if (known) this.rebuilt++; else this.grow(made, 0, Infinity);
+    if (!known) this.grow(made, 0, Infinity);
     this.groups.set(at, made);
     return made;
   }
@@ -94,6 +101,7 @@ export class Timetable {
    * is smaller than before: the groups made are kept), until `deadline`. */
   private grow(made: Made, least: number, deadline: number): void {
     if (least < made.least) { made.least = least; made.lot = 0; made.k = 0; }
+    const was = whole(made);
     for (; made.keptTo < made.before.length; made.keptTo++) {
       if (made.keptTo % KEPT_CHUNK === 0 && performance.now() > deadline) { this.building = true; return; }
       const g = made.before[made.keptTo];
@@ -107,6 +115,7 @@ export class Timetable {
         if (g) made.list.push(g);
       }
     }
+    if (!was && made.known) this.rebuilt++;
   }
 
   /** The constants of the groups of slot `s` in its square. */

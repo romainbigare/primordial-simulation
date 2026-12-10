@@ -29,7 +29,21 @@ test('the marks of a square whose groups are not made hold its members without m
   const marks = [2, 3].flatMap(sx => walk.marksOfSquare(t, sx, 3, (x, y) => (dry(x, y) ? null : { h: 0, twi: 0, liquid: 1, ponded: true })));
   assert.equal(marks.reduce((a, d) => a + d.members, 0), 940);
   assert.ok(marks.every(d => d.group === null && dry(...walk.herdAt(d, 0, CELL_M)) && walk.herdAt(d, 0, CELL_M).every((v, i) => Math.floor(v / CELL_M) === [d.sx, d.sy][i])));
-  assert.ok([2, 3].every(sx => !t.madeOnGround(sx, 3)));
+  assert.ok([2, 3].every(sx => t.madeDownTo(sx, 3) === Infinity));
+});
+
+// A square in sight has its groups made on its ground only down to the bodies the view draws (creatures.ts): its marks are those
+// groups (with those kept from the table before), and its slots' marks for the members in none of them, of the animals shorter than
+// that, so they still hold every member, whatever the view made.
+test('the marks of a square whose groups are made down to a body length hold its members: groups above it, slots below it', () => {
+  for (const least of [0, 1.2, 100]) {
+    const t = table(takersOf([2, 3, 4, 4], [[0, 900], [3, 40]]));
+    for (const sx of [2, 3]) t.groupsIn(sx, 3, true, least);
+    const marks = [2, 3].flatMap(sx => walk.marksOfSquare(t, sx, 3, () => null));
+    assert.equal(marks.reduce((a, d) => a + d.members, 0), 940, `least ${least}`);
+    assert.ok(marks.every(d => d.group !== null || d.length < least), `least ${least}`);
+    assert.ok([2, 3].every(sx => t.madeDownTo(sx, 3) === least));
+  }
 });
 
 // The badges cut animal k's icon from the sheet at k times its side (herd-badges.ts `ghost`): the sheet holds one icon for each

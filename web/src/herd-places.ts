@@ -1,8 +1,8 @@
 // Where the live map's herds stand, on the CPU, for what the page draws about them by hand (herd-badges.ts) and for the Animals
 // panel's Find (animals-panel.ts): the groups of the walk's timetable (walk-timetable.ts), the same ones the GPU draws the animals
 // from (creatures.ts), at the real time asked, so a badge sits on the animals it marks. A herd here is a group: its square, its
-// members now, the animal it is drawn as, its home and how far it spreads. A square whose groups are not made on its ground (out of
-// sight) is marked by its slots: one herd of each of their animals, on dry ground of the square.
+// members now, the animal it is drawn as, its home and how far it spreads. The members of a square in no group made on its ground (out
+// of sight, or too small to draw) are marked by their slots: one herd of each of their animals, on dry ground of the square.
 import type { Timetable } from './walk/walk-timetable';
 import type { WalkGroup } from './walk/walk-group';
 import type { SquareSlot } from './herds';
@@ -27,23 +27,25 @@ function herdsOfSquare(table: Timetable, sx: number, sy: number): Herd[] {
 }
 
 /** The herds the marks show of square (`sx`, `sy`): its groups where the timetable made them on the ground read (the squares in
- * sight), else its slots' (`slotHerds`), on its dry ground of the ground read (`ground`, x, y m from the map's corner; none: drawn
- * dry). Far off a square is less than a mark across, and the groups of every square, with their ways, would hold the whole map's
- * animals in the page's memory. */
+ * sight; `Timetable.madeDownTo`: as far down as the view draws), and for the members of each slot in no group, its animals shorter
+ * than that (`slotHerds`), on its dry ground of the ground read (`ground`, x, y m from the map's corner; none: drawn dry). Far off a
+ * square is less than a mark across, and the groups of every square, with their ways, would hold the whole map's animals in the
+ * page's memory. So the members of the square are in its marks, whatever the view made of it. */
 export function marksOfSquare(table: Timetable, sx: number, sy: number, ground: (x: number, y: number) => GroundPoint | null): Herd[] {
-  if (table.madeOnGround(sx, sy)) return herdsOfSquare(table, sx, sy);
+  const least = table.madeDownTo(sx, sy), groups = least < Infinity ? herdsOfSquare(table, sx, sy) : [];
   const slots = table.table.bySquare.get(sy * table.w + sx) ?? [];
-  const home = slots.length ? dryHome(sx, sy, table.cellM, ground) : null;
-  return home ? slotHerds(slots, home) : [];
+  const short = slots.flatMap(s => slotHerds(s, s.is - groups.reduce((a, d) => a + (d.group?.spec.slot === s.row ? d.members : 0), 0), least));
+  const home = short.length ? dryHome(sx, sy, table.cellM, ground) : null;
+  return home ? [...groups, ...short.map(d => ({ ...d, home }))] : groups;
 }
 
-/** The herds of a square's `slots` without their groups, at `home` (m from the square's corner): one of each of a slot's two
- * animals, its members split by the pick's share (the first whole members, never more than its share). */
-function slotHerds(slots: SquareSlot[], home: [number, number]): Herd[] {
-  return slots.flatMap(s => {
-    const first = Math.floor(s.is * s.share), parts: [number, number, number][] = [[s.first, first, s.shapes[0]], [s.second, s.is - first, s.shapes[1]]];
-    return parts.filter(([, n]) => n > 0).map(([animal, members, shape]): Herd => ({ sx: s.sx, sy: s.sy, members, animal, length: s.adultM * shape, home, radius: 0, ways: { range: s.range }, group: null }));
-  });
+/** The herds of `left` members of slot `s` in no group, at its square's corner (`marksOfSquare` sets their home): one of each of its
+ * animals shorter than `least` m, the members split by the pick's share where both are (the first whole members, never more than its
+ * share). */
+function slotHerds(s: SquareSlot, left: number, least: number): Herd[] {
+  const parts = ([[s.first, s.shapes[0]], [s.second, s.shapes[1]]] as [number, number][]).filter(([, shape]) => s.adultM * shape < least);
+  const first = parts.length === 2 ? Math.floor(left * s.share) : left, members = [first, left - first];
+  return parts.flatMap(([animal, shape], i): Herd[] => (members[i] > 0 ? [{ sx: s.sx, sy: s.sy, members: members[i], animal, length: s.adultM * shape, home: [0, 0], radius: 0, ways: { range: s.range }, group: null }] : []));
 }
 
 /** Where the marks of square (`sx`, `sy`, of `cellM` m) stand, m from its corner: its middle where no pond reaches the ground

@@ -84,7 +84,8 @@ export class HerdMarks {
   /** The timetable of the groups now (creatures.ts `walk`: the one the animals are drawn from, so a badge sits on them), at the real time asked. */
   walk: (nowS: number) => Timetable | null = () => null;
   private liquidSeen = -1;
-  /** The timetable the herds were placed on and how many of its squares had been made again by then (`Timetable.rebuilt`). */
+  /** The timetable the herds were placed on and how many times its squares' groups had been made on their ground by then
+   * (`Timetable.rebuilt`). */
   private placed: { table: Timetable | null; rebuilt: number } = { table: null, rebuilt: 0 };
   private retiling = 0;
   /** The placing under way: the timetable, the next square (in rows) to place, the herds so far. */
