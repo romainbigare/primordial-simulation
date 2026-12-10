@@ -29,6 +29,8 @@
 // redraw of its own. A frame that comes while the blend is under way waits till it is done (`whenDone`):
 // the picture never jumps. A pause finishes the blend at once (`settle`).
 
+import { REAL_WRAP_S } from './layout';
+
 /** Seconds in a day: the world's time is in seconds. */
 export const DAY_S = 86400;
 /** A blend takes at least this long, ms (a world that steps faster than the page draws shows each frame this long),
@@ -38,9 +40,6 @@ const BLEND_LEAST_MS = 220, BLEND_SHARE = 0.95, BLEND_MOST_MS = 8000;
 const KEY_LEAST_MS = 400;
 /** A keyframe comes in over the last in no less than this, ms. */
 const FADE_LEAST_MS = 220;
-/** The real time in seconds the shaders are told is kept modulo this many seconds, so a 32-bit float holds it to under a
- * millisecond. */
-export const REAL_WRAP_S = 4096;
 
 /** The clock at one moment: how far the picture stands between the frame before (0) and the latest (1), the world's
  * time shown, s, the page's real time, s, and the same real time in ms (what the flow's signs and the flames slide by). */

@@ -2,12 +2,14 @@
 // each stands, and how a kind's groups of plants are set out on them as marks.
 import { clamp } from './earth';
 import { K } from './kind_row';
+import { COVER_LATTICES, STAND } from './layout';
 
 /** The side of a cell of each lattice of marks, m: one mark a cell at most. A mark reaches at most `REACH` cells from its
  * cell, so it is drawn at most twice that many sides across; a kind is drawn on the lattices whose side is nearest its
  * crown's width (on a log scale), so the three hold every bush and tree from 5 cm to 6 m across, wider ones as more
- * marks. Herbs have no marks: they are the ground's sward (cover_field.wgsl `sward`). */
+ * marks. Herbs have no marks: they are the ground's sward (cover_sward.wgsl `sward`). */
 export const LATTICES = [0.1, 0.5, 2.5];
+if (LATTICES.length !== COVER_LATTICES) throw new Error(`the page has ${LATTICES.length} lattices of marks, the layout ${COVER_LATTICES} (web/shade/src/layout.rs)`);
 /** Of each lattice, the cells a mark reaches from its own (cover.wgsl looks that many cells each way about a pixel): the
  * trees' two, so a crown up to four sides across stands among the small ones of its lattice. */
 export const REACH = [1, 1, 2];
@@ -15,19 +17,17 @@ export const REACH = [1, 1, 2];
 export const FELL_REACH = 15;
 /** A mark's box counts its extents in steps of its cell's side over this, six bits each (lib/cells.wgsl `box_steps`): where trunks lie felled the trees' lattice counts only so many that `FELL_REACH` cells fit. */
 export const BOX_STEPS = 12, BOX_STEPS_FELLED = 4;
-/** A plant stands up this share of its height on the map (lib/plant.wgsl `STAND`): the rows south of a pixel
+/** The rows south of a pixel
  * looked at, past those its marks reach, reach its tallest plant, but no more than `ROWS_MOST` (each row costs a pixel
  * a look at marks for each cell across, textures.ts), so lattice l stands a plant up to (`ROWS_MOST` + `REACH`[l]) of
  * its sides over `STAND` tall (`shareOn`). */
-export const STAND = 0.5, ROWS_MOST = 3;
-/** The lattice whose kinds grow in stands of their own, near and far alike (cover_field.wgsl `stand_pick`): the trees'. */
-export const STANDS = 2;
+export const ROWS_MOST = 3;
 /** A mark's sprite is drawn up to this much wider than its crown, so its leaves, which have gaps, cover its
  * crown's ground (models.wgsl `MODEL_WIDER`): a crown is at most its reach over this. */
 const SPRITE_WIDER = 1.6;
 /** A bush's mark is a clump of its plants this many times as wide as one, so its lobes read at a 10 m scale bar. */
 const BUSH_GROW = 2.5;
-/** A plant's size differs from its place on its kind's sizes by up to this share either way (lib/mark.wgsl `SIZES`). */
+/** A plant's size differs from its place on its kind's sizes by up to this share either way (lib/mark_kinds.wgsl `SIZES`). */
 const SIZE_SPREAD = 0.3;
 /** A stand's crowns share its canopy and touch; the marks' places are random, so crowns each as wide as the ground it
  * holds overlap and leave gaps. Marks whose crowns sum to x of the ground cover 1 - e^-x of it: a stand that closes the

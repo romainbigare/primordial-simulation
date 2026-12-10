@@ -1,5 +1,5 @@
 // What the page reads of the ground's tiles on the CPU: the height, wetness index and pond of each texel of a tile, and the
-// ground at a point as the land program reads it (lib/land.wgsl `tile_at`, `read_tile`).
+// ground at a point as the land program reads it (lib/land_cells.wgsl `tile_at`, `read_tile`).
 import { unhalf } from './canopy';
 import { GroundPoint, Kept, Lie, MapOf, PLANE_A, PLANE_B, TileMeta, keyOf, squaresOf } from './ground-types';
 
@@ -44,7 +44,7 @@ export class GroundReader {
   }
 
   /** The depth of the liquid standing over the point (x, y), m from the map's north-west corner, as the land program
-   * reads it for the animals (lib/land.wgsl `tile_at`, `read_tile`; herd_marks.wgsl `dry_of`), or null where no tile holds
+   * reads it for the animals (lib/land_cells.wgsl `tile_at`, `read_tile`; herd_marks.wgsl `dry_of`), or null where no tile holds
    * the point (the GPU draws it as dry ground then): `groundAt`'s. */
   liquidAt(x: number, y: number): number | null { return this.groundAt(x, y)?.liquid ?? null; }
 
@@ -57,7 +57,7 @@ export class GroundReader {
   }
 
   /** The ground at the point (x, y), m from the map's north-west corner, of the coarsest tiles (kept always), as the GPU
-   * reads the ground a flood's level stands on (lib/rock.wgsl `coarse_height`); null before that tile came. A change of
+   * reads the ground a flood's level stands on (lib/rock_flows.wgsl `coarse_height`); null before that tile came. A change of
    * what it answers moves `liquidVersion`. */
   coarseAt(x: number, y: number): GroundPoint | null {
     const d = this.meta.depths[0], squares = squaresOf(this.meta, this.map, d), cell_m = this.map.cell_m;

@@ -18,7 +18,7 @@ export function kinds(page, [x, y]) {
   }, { x, y });
 }
 
-/** A mark's place among its kind's groups is kept in this many steps a group (lib/mark.wgsl `PLACE_STEPS`). */
+/** A mark's place among its kind's groups is kept in this many steps a group (lib/mark_kinds.wgsl `PLACE_STEPS`). */
 const PLACE_STEPS = 16;
 
 /** The marks the page decided for its last draw, read back from the GPU (the first of the marks' textures,

@@ -24,7 +24,7 @@ const SOIL_LOW = 0.06; const SOIL_HOLLOW = 0.1; const SOIL_MOTTLE = 0.07; const 
 // The crust cracks most in the lowest of the basins, where the fines settle as a pond dries (`low.x` under
 // `CRUST_LOW.x`, none over `.y`; `CRUST_HIGH` as much elsewhere).
 const CRUST_LOW = vec2f(0.15, 0.45); const CRUST_HIGH = 0.25;
-// A burn's ash and char lie thin over the ground (colour.wgsl `ground_of`): its grain shows through by this share of
+// A burn's ash and char lie thin over the ground (colour_ground.wgsl `ground_of`): its grain shows through by this share of
 // its lightness.
 const SCAR_GRAIN = 0.8;
 const CRUST_WET = 0.35; const CRUST_M = 1.6; const CRUST_W = 0.035; const CRUST_DARK = 0.45;

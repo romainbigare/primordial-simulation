@@ -8,22 +8,14 @@ import type { CellTable } from './cell-table';
 import { BARE_LEFT, DESIGN, designOf, grownWalls, seenFar, standsOf, treeFrom } from './style';
 import { formOf } from './form';
 import { K, boundOf, groupsOf, lookOfRow, standingCrowns } from './kind_row';
-import { LATTICES, STANDS, marksOf } from './lattices';
-import { FIELD, Paint, leavesFalling, putField, swardOf } from './paint';
-import { NOT_LOW_M, PATCHES, TABLE_DEAD, TABLE_DEAD_WORDS, TABLE_PLACE, TABLE_PLACE_WORDS, TABLE_ROW } from './layout';
+import { LATTICES, marksOf } from './lattices';
+import { Paint, leavesFalling, putField, swardOf } from './paint';
+import { DEAD_LAYER, FIELD, LEFT_STEPS, NOT_LOW_M, PATCHES, PATCH_FIELDS, FIELD_LAYERS, PLACES_LAYER, PLANES_DOWN, SHED_STEPS, STANDS, SURE_PACK, TENDER_PACK, TABLE_DEAD, TABLE_DEAD_WORDS, TABLE_PLACE, TABLE_PLACE_WORDS, TABLE_ROW } from './layout';
 
 /** A kind whose mean rooted share in its square is this near 1 is held at every point of it: its root need is sent as 0
- * (mark.wgsl `holds`, cover_field.wgsl `held_at`), so the marks and the field read no loose ground there. */
+ * (mark_foot.wgsl `holds`, cover_roots.wgsl `held_at`), so the marks and the field read no loose ground there. */
 const ROOTED_ALL = 0.999;
-/** A kind's form and how surely it is drawn share one number: form + this x sure (mark.wgsl `SURE_PACK`). */
-const SURE_PACK = 0.5;
-/** A kind's tenderness to frost and how much it sheds share one number: the steps of its shedding (a whole number) plus
- * its tenderness (under one, `TENDER_PACK` x it; mark.wgsl `TENDER_PACK`, `SHED_STEPS`). */
-const SHED_STEPS = 8, TENDER_PACK = 0.99;
-/** How closed a kind's crown is and the share of its leaves left this season share one number: the leaves left in
- * steps of 1 / `LEFT_STEPS` (its whole part) + how closed (its fraction, under 1) (mark.wgsl `LEFT_STEPS`). */
-const LEFT_STEPS = 100;
-/** The planes of the kinds' table (lib/mark.wgsl `kind`) for squares of `kinds` kinds (the world's variety, the core's
+/** The planes of the kinds' table (lib/mark_kinds.wgsl `kind`) for squares of `kinds` kinds (the world's variety, the core's
  * `Config::variety`): of each lattice and each kind, the chance a cell holds a mark of each of its groups (kind_row.ts `GROUPS`, the
  * large plants first) where its roots hold (over the share of its square that holds it, the core's `Cover::rooted`; on
  * the lattice of stands, `STANDS`, negated for its square's first kind, `Paint`); how dense each kind stands on its
@@ -49,31 +41,26 @@ export function planesOf(kinds: number) {
   };
 }
 export type Planes = ReturnType<typeof planesOf>;
-/** The kinds' table lays its planes this many under each other, then in the next column (lib/mark.wgsl
- * `PLANES_DOWN`), so its texture stays within what every GPU holds at the largest map and variety. */
-export const PLANES_DOWN = 32;
 /** The most a group's bound is sent as (`planesOf`, m⁴/s²): the core's is infinite for plants that bend under a flow
- * and stand again, and the table's blend between frames (mark.wgsl `kind_blend`) needs a finite number. */
+ * and stand again, and the table's blend between frames (mark_kinds.wgsl `kind_blend`) needs a finite number. */
 const BOUND_MOST = 3e38;
 /** The numbers of the places of a square's patches past the first in the core's table (tape/src/stands.rs `places`):
  * of each, its point, x and y in squares from the map's corner (the centre of the brush of the edit that made it, which
  * may lie outside the cell, or the middle of the ground a flood killed plants on), its reach in squares, and of a flood's
  * patch the height its ground lies under, m (its ground: the cell's ground under that height within the reach, the
  * first patch's first; else tape `NOT_LOW_M`, -1e4). */
-/** The layers after a square's first patch's field that hold where its other patches lie (cover_field.wgsl
- * `patch_of`): of patch 1 its point from the square's north-west corner, x and y, in squares, and its reach in squares,
- * then patch 2's point's x; then patch 2's y and reach, then patch 1's and patch 2's levels, m (`TABLE_PLACE`: a patch with
- * a level above -1e4 is a flood's, and holds the ground under its level within its reach of its point) (16-bit floats
- * hold a place within a square to a 2,000th). */
-const PLACES = FIELD.count;
-/** The layers after those that hold where a square's patches lie that hold, of each of its cell's patches (x, y, z:
- * the first, then the others), the dead walls left on it, kg a m² of its land, the height they stood to, m, the years
- * since they died, and how they lie, east and south (the mean of a unit vector foot to top along each trunk a blast
- * felled, none for one standing: its length the share lying) (tape/src/stands.rs `dead`, `TABLE_DEAD` of them; mark.wgsl
- * `dead_at`). */
-const DEAD = PLACES + 2;
+// The layers after a square's first patch's field that hold where its other patches lie (cover_field.wgsl
+// `patch_of`): of patch 1 its point from the square's north-west corner, x and y, in squares, and its reach in squares,
+// then patch 2's point's x; then patch 2's y and reach, then patch 1's and patch 2's levels, m (`TABLE_PLACE`: a patch with
+// a level above -1e4 is a flood's, and holds the ground under its level within its reach of its point) (16-bit floats
+// hold a place within a square to a 2,000th).
+// The layers after those that hold where a square's patches lie that hold, of each of its cell's patches (x, y, z:
+// the first, then the others), the dead walls left on it, kg a m² of its land, the height they stood to, m, the years
+// since they died, and how they lie, east and south (the mean of a unit vector foot to top along each trunk a blast
+// felled, none for one standing: its length the share lying) (tape/src/stands.rs `dead`, `TABLE_DEAD` of them; mark.wgsl
+// `dead_at`).
 /** The first layer of the field of patch `p` (from 1) of a square's cell's cover (cover_field.wgsl `PATCH_FIELDS`). */
-export const patchLayer = (p: number) => DEAD + TABLE_DEAD_WORDS + (p - 1) * FIELD.count;
+export const patchLayer = (p: number) => PATCH_FIELDS + (p - 1) * FIELD_LAYERS;
 
 /** A field of the cover: `w` x `h` texels over the map, a texel a square, of each of `layers` layers (`FIELD`, then the
  * patches') a reflectance times the share of the ground it covers, and that share, RGBA layer by layer. */
@@ -143,8 +130,8 @@ export function makeSquare(s: Sheet, i: number, layers: number): void {
   for (let k = 0; k < t.kinds && !holds; k++) holds = holdsKind(s, i, k);
   if (!holds) return;
   placesOf(s, i);
-  for (let c = 0; c < TABLE_DEAD_WORDS; c++) for (let p = 0; p < PATCHES; p++) s.field[4 * ((DEAD + c) * n + i) + p] = numberAt(s, i, t.deadAt + c * PATCHES + p);
-  for (let c = TABLE_DEAD.lieEast; c < TABLE_DEAD_WORDS; c++) for (let p = 0; p < PATCHES; p++) if (s.field[4 * ((DEAD + c) * n + i) + p] !== 0) s.felled[i] = 1;
+  for (let c = 0; c < TABLE_DEAD_WORDS; c++) for (let p = 0; p < PATCHES; p++) s.field[4 * ((DEAD_LAYER + c) * n + i) + p] = numberAt(s, i, t.deadAt + c * PATCHES + p);
+  for (let c = TABLE_DEAD.lieEast; c < TABLE_DEAD_WORDS; c++) for (let p = 0; p < PATCHES; p++) if (s.field[4 * ((DEAD_LAYER + c) * n + i) + p] !== 0) s.felled[i] = 1;
   for (let p = 0; p < PATCHES; p++) if (p === 0 || reachOf(s, i, p) > 0) patchOf(s, i, p, p === 0 ? 0 : patchLayer(p));
 }
 
@@ -160,12 +147,12 @@ function holdsKind(s: Sheet, i: number, k: number): boolean {
   return numberAt(s, i, o + K.root) >= 0 && numberAt(s, i, o + K.kg) > 0;
 }
 
-/** Into the layers `PLACES` of square `i` of `s`: where its cell's patches past the first lie, their points from its
+/** Into the layers `PLACES_LAYER` of square `i` of `s`: where its cell's patches past the first lie, their points from its
  * north-west corner (0 for a patch not in use). */
 function placesOf(s: Sheet, i: number): void {
   const x = i % s.w, y = Math.floor(i / s.w), f = s.field, p = (q: number, c: number) => placeAt(s, i, q, c);
   const { x: X, y: Y, reach: R, level: L } = TABLE_PLACE;
-  const one = p(1, R) > 0, two = p(2, R) > 0, at = 4 * (PLACES * s.n + i), next = 4 * ((PLACES + 1) * s.n + i);
+  const one = p(1, R) > 0, two = p(2, R) > 0, at = 4 * (PLACES_LAYER * s.n + i), next = 4 * ((PLACES_LAYER + 1) * s.n + i);
   f[at] = one ? p(1, X) - x : 0; f[at + 1] = one ? p(1, Y) - y : 0; f[at + 2] = one ? p(1, R) : 0; f[at + 3] = two ? p(2, X) - x : 0;
   f[next] = two ? p(2, Y) - y : 0; f[next + 1] = two ? p(2, R) : 0; f[next + 2] = one ? p(1, L) : NOT_LOW_M; f[next + 3] = two ? p(2, L) : NOT_LOW_M;
 }

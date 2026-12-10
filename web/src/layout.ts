@@ -65,6 +65,40 @@ export const ANIMAL_CODE = 16;
 export const SHADOW_REACH = 2.4;
 /** The most segments of the trails the ground reads at once (lib/trail.wgsl). */
 export const TRAIL_SEGS = 64;
+/** The lattices of marks of the plant cover (lattices.ts `LATTICES`, checked where it is made). */
+export const COVER_LATTICES = 3;
+/** The lattice of the trees' stands (lattices.ts). */
+export const STANDS = 2;
+/** A plant stands up this share of its height on the map (lib/plant.wgsl). */
+export const STAND = 0.5;
+/** The height of a tree's wood, m, where its walls do not make it softer (lib/plant.wgsl, style.ts). */
+export const TREE_M = 3.0;
+/** The share of the sun a crown's shadow takes from the ground (lib/draw.wgsl, paint.ts). */
+export const CROWN_SHADOW = 0.42;
+/** A kind's form and how surely it is drawn share one number: form + this x sure (lib/mark.wgsl). */
+export const SURE_PACK = 0.5;
+/** A kind's shedding in whole steps, packed with its tenderness (lib/mark.wgsl). */
+export const SHED_STEPS = 8.0;
+/** A kind's tenderness to frost, under one, is packed times this (lib/mark.wgsl). */
+export const TENDER_PACK = 0.99;
+/** A kind's leaves left in steps of 1 over this, packed with how closed its crown is (lib/mark.wgsl). */
+export const LEFT_STEPS = 100.0;
+/** The kinds' table lays its planes this many under each other (lib/mark_kinds.wgsl). */
+export const PLANES_DOWN = 32;
+/** The real seconds the page's clock wraps at (lib/water.wgsl, between.ts). */
+export const REAL_WRAP_S = 4096.0;
+/** The bodies the draw holds at most (lib/body_marks.wgsl, bodies.ts). */
+export const BODIES_IN_VIEW = 48;
+/** The layers of the cover field after the lattices' own, by name (cover_layers.wgsl). */
+export const FIELD = { sward: 3, flowers: 4, swardFirst: 5, standsFirst: 6, tall: 7, held: 8, need: 9, wide: 10, shade: 11, low: 12, land: 13, swardRest: 14, standsRest: 15, wet: 16, leafy: 17 } as const;
+/** The layers of one patch's field of the cover. */
+export const FIELD_LAYERS = 18;
+/** The first of the two layers of where a cell's other patches lie. */
+export const PLACES_LAYER = 18;
+/** The first layer of the dead walls of a cell's patches. */
+export const DEAD_LAYER = 20;
+/** The first layer of the field of a cell's second patch. */
+export const PATCH_FIELDS = 25;
 /** The planes of the cells' table, of four numbers a square (land.wgsl), by name. */
 export const TABLE_PLANE = { ground: 0, liquid: 1, soil: 2, surface: 3, landIce: 4, view: 5, grainShift: 6 } as const;
 /** The planes of the cells' table. */

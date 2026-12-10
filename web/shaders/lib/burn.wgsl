@@ -52,9 +52,9 @@ fn burnt_spot(p: Spot) -> Spot {
   return dead_far(scarred(p, f, seen, fired), f, fired);
 }
 
-// The dead trees standing at spot p as its field is read (cover_field.wgsl `dead_here`: the rest of the cells' and its
+// The dead trees standing at spot p as its field is read (cover_patch.wgsl `dead_here`: the rest of the cells' and its
 // patch's over the share of it the patch takes) seen from afar, in the Earth view, where it lies dry: specks as many as
-// their walls make, those of a burn spread over its cell on the land it burnt (fire.wgsl `dead_on_scar`), as far as the
+// their walls make, those of a burn spread over its cell on the land it burnt (fire_burn.wgsl `dead_on_scar`), as far as the
 // marks do not draw them one by one, and no more than the marks would. The fire's numbers there are `f`, where `fired`
 // (`burnt_spot`). Where no square holds the trees' lattice (side 0), the marks draw no dead tree, nor do the specks.
 fn dead_far(p: Spot, f: FireAt, fired: bool) -> Spot {
@@ -63,7 +63,7 @@ fn dead_far(p: Spot, f: FireAt, fired: bool) -> Spot {
   if (p.depth > 0.0 || !styled() || side <= 0.0) { return q; }
   let dead = dead_here();
   if (dead.x <= 0.0 || dead.y <= 0.0) { return q; }
-  // (Drawn one by one as they take pixels enough, by the test the marks take them by: mark.wgsl `dead_decided`.)
+  // (Drawn one by one as they take pixels enough, by the test the marks take them by: mark_dead.wgsl `dead_decided`.)
   let w = dead_seen_w(dead.y);
   let near = cover_look.shown[STANDS] * as_crown(w, p.e);
   if (near >= 1.0) { return q; }
@@ -106,7 +106,7 @@ fn low_seen(p: Spot) -> f32 { return min(p.low * (1.0 - min(p.canopy, 1.0)) / ma
 const BARE_COVER = 0.3; const DEAD_STAND_MONTHS = 96.0;
 
 // The cover `c` of the field (premultiplied), `low` of it low plants, on a scar of share `scar` with fire `g` on its
-// plants (fire.wgsl `plant_fire`): the low plants on it burnt away, the woody plants it killed dead and bare, the rest
+// plants (fire_burn.wgsl `plant_fire`): the low plants on it burnt away, the woody plants it killed dead and bare, the rest
 // sooted and burning as a front passes.
 fn burnt_field(c: vec4f, low: f32, g: vec4f, scar: f32) -> vec4f {
   let burnt = low * scar * exp(-g.z / LOW_REGROW_MONTHS);
@@ -115,7 +115,7 @@ fn burnt_field(c: vec4f, low: f32, g: vec4f, scar: f32) -> vec4f {
   return vec4f(burnt_plant(c.rgb, c.a, g.x, g.w) * living + DEAD_BARK * c.a * BARE_COVER * dead, c.a * (living + BARE_COVER * dead));
 }
 
-// A scar is not paint. Its share (fire.wgsl `under_share`, eased over a wide zone at its edge) is drawn as burnt and
+// A scar is not paint. Its share (fire_burn.wgsl `under_share`, eased over a wide zone at its edge) is drawn as burnt and
 // spared ground in islands from `SCAR_ISLAND_M` across down (`SCAR_ISLAND_OCTAVES`, noise stream `SCAR_NOISE`), a point
 // burnt where the share passes its islands' number, eased over `SCAR_ISLAND_EDGE` of it; so the edge breaks into
 // spared islands and stray burnt spots, and the share is kept on the mean. The ash gathers in the hollows and washes
@@ -150,7 +150,7 @@ fn scorched_litter(c: vec3f, fresh: f32) -> vec3f {
   return mix(c, LITTER_SCORCHED * dot(c, LUMA) * SCORCH_TINT / dot(SCORCH_TINT, LUMA), fresh);
 }
 
-// The Earth view's floor `c` (colour.wgsl `ground_of`) under the scar at spot p: its scorched soil, its char, its ash
+// The Earth view's floor `c` (colour_ground.wgsl `ground_of`) under the scar at spot p: its scorched soil, its char, its ash
 // (`burnt_spot`), each over the last, in its islands; up close the char in the photograph's colours and its unburnt
 // spots scorched alone, their litter blackened (`scorched_litter`). And the share of the soil's own tint the scar takes: as much as its char, ash or scorch still
 // show (an old scar whose marks have faded leaves the soil its colour, not a grey stain).

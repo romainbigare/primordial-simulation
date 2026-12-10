@@ -14,14 +14,13 @@
 // which every WebGL2 card reads.
 import { Draw, Pass, Texture, Uniforms, notMade, type Gpu } from './gpu';
 import { frameOf } from './field-window';
-import { REAL_WRAP_S } from './between';
 import type { Land } from './land';
 import type { LiveFrame, LiveLayer } from './live-pass';
 import type { CourseFrame, CourseView, FloodCourse } from './flood-course';
 import type { CoverField, Kinds } from './canopy';
 import { BoxGround, CANOPY_NUMBERS, MORE_NUMBERS, SampleBox, STATE_NUMBERS, canopyOf, drawnBox, groundOf, stateOf } from './flood-state';
 import { FELLING_NUMBERS, Felled, fellingOf, fellingSize } from './flood-felling';
-import { BIND } from './layout';
+import { BIND, REAL_WRAP_S } from './layout';
 
 /** The beats a second while a flood is on the screen. */
 export const FLOOD_FPS = 15;

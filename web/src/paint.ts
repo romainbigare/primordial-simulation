@@ -3,29 +3,8 @@
 import type { Rgb } from './style';
 import { KindLook, fromScreen, seenFar, strawSeen, toScreen } from './style';
 import { K } from './kind_row';
-import { LATTICES, STANDS } from './lattices';
+import { CROWN_SHADOW, FIELD, STANDS } from './layout';
 
-/** The layers of the field (`CoverField`): one a lattice (its marks' plants: the ground their crowns cover as their wood
- * holds them through the year, so the clumps they stand in, near and far, keep their places as they shed and leaf
- * out), then the herbs' sward, the herbs' flowers,
- * of the sward and of the lattice of stands the part its first kind makes (`Paint`), of each lattice and the sward
- * (red, green, blue, alpha) its plants' mean height, m, the share of the ground they cover where their roots hold and
- * the mean depth of loose ground their roots need, m (the core's, tape/src/stands.rs; `Paint.putStand`), of each lattice its marks' mean width, m, and the
- * share of the ground its plants leave that their shadows darken (`Paint.put`), with in the shadows' fourth number the
- * share of the ground under crowns whose leaves fall this month (`leavesFalling`), the sward and the lattices under the
- * trees' as one layer, as the field draws them far away (`lowOf`), 1 where the square's cell holds land or a kind
- * stands in it (a square with neither holds 0 in every layer: cover_field.wgsl blends over the squares with cover
- * alone, `on_land`), and of the sward and of the lattice of stands the part the kinds but the first make; and of the
- * plants that stand in liquid (`wet`): the share of the square's cover that is of kinds the core stands on its ground
- * under liquid there (their wet share), the depth they stand in on their mean by cover, m, and its herbs' (the
- * sward's) depth and height on their mean by cover, m; and of each lattice and the sward the share of the ground they
- * cover that their leaves close (`Paint.leafy`: a bare crown is drawn seen through, in its place). A square's field is
- * that of the first patch of its cell's cover; after it two layers of where its cell's other patches lie (canopy.ts `PLACES`), and, in a frame where any cell has
- * patches, the field of each other patch, made of its own kinds alone (canopy.ts `patchLayer`). */
-export const FIELD = { sward: LATTICES.length, flowers: LATTICES.length + 1, swardFirst: LATTICES.length + 2, standsFirst: LATTICES.length + 3, tall: LATTICES.length + 4, held: LATTICES.length + 5, need: LATTICES.length + 6, wide: LATTICES.length + 7, shade: LATTICES.length + 8, low: LATTICES.length + 9, land: LATTICES.length + 10, swardRest: LATTICES.length + 11, standsRest: LATTICES.length + 12, wet: LATTICES.length + 13, leafy: LATTICES.length + 14, count: LATTICES.length + 15 } as const;
-/** A shadow lets through the sky's light and what crowns scatter, about half of the sun's (draw.wgsl
- * `CROWN_SHADOW`). */
-const CROWN_SHADOW = 0.42;
 /** The ground a kg of a herb's walls (its stems and last year's thatch) shades, standing, m² (a cured grassland of 0.1
  * kg/m² of stems closes about two thirds of its ground). */
 const STRAW_AREA = 10;
@@ -101,7 +80,7 @@ export class Paint {
 
   /** Into `out` at each of `at` (the layers `FIELD.tall`, `held`, `need` and `wide`): its plants' mean height; the
    * share of the ground it covers where its roots hold (each kind's cover over the share of the square that holds it,
-   * as the marks count it, mark.wgsl `counts`), which a blend between squares sums as the marks do (cover_field.wgsl
+   * as the marks count it, mark_foot.wgsl `counts`), which a blend between squares sums as the marks do (cover_field.wgsl
    * `held_at`); its roots' mean need; and its marks' mean width. */
   putStand(out: Float32Array, at: number[]): void {
     const n = Math.max(this.covered, 1e-9), cover = 1 - this.bare;

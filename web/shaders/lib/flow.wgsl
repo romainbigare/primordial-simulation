@@ -2,7 +2,7 @@
 // how fast it runs (its surface's waves and foam slide down it, river_water.wgsl `running_surface`). A pool's water
 // lies smooth, `POOL_ROUGH` as broken as a riffle's, and the water calms towards its banks, by `EDGE_CALM` at its edge.
 // The steps' white water is laid along the channel's own line (`Tiled.along`) and across its water, fixed in the world
-// and coming again after the length a place along a channel is kept modulo (rock.wgsl `noise_reach`).
+// and coming again after the length a place along a channel is kept modulo (rock_channel.wgsl `noise_reach`).
 const POOL_ROUGH = 0.25; const EDGE_CALM = 0.5;
 // A reach falls in steps from a slope of `STEP_SLOPE.x`, all of it stepped from `STEP_SLOPE.y` (step-pool reaches lie
 // above a slope of about 0.03, pool-riffle and plane-bed ones below: Montgomery and Buffington 1997). Its steps lie
@@ -71,7 +71,7 @@ fn steps_of(a: f32, x: f32, half: f32, cell: f32, spacing: f32, e: f32) -> vec2f
 }
 
 // The signs of the flow seen at `e` m a pixel, `along` m along the channel's line, the share `x` of the way across
-// its water from its middle to its outer edge (-1 at its inner edge), on the channel `c` (rock.wgsl `channel_at`) of a
+// its water from its middle to its outer edge (-1 at its inner edge), on the channel `c` (rock_channel.wgsl `channel_at`) of a
 // reach of steepness `steep`, 0..1, and slope `fall` (rise over run), whose flow moves stones of `stone` m: how broken
 // its surface is, 0..1, the share of white water, and how fast and shallow the water runs there, 0..1.
 fn flow_signs(e: f32, along: f32, x: f32, c: Channel, steep: f32, fall: f32, stone: f32) -> vec3f {

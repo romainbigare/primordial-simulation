@@ -2,8 +2,8 @@
 // force its water has pressed the stems there with so far (the core's records, its frame's `push` and `rush`), the way it
 // ran when it pressed most, and the share of the trees' crowns over the sample that still stand. A stem breaks where
 // min(push, H² rush) passes the most it bears (the core's `edit::reach` and `edit::bound`, which the kinds' table holds
-// of each group: mark.wgsl `bound_plane`), as the core breaks it when the course is laid (`World::press`). The marks lay
-// a tree that breaks along the way the water ran (mark.wgsl `living_decided`); the field far away loses the crowns that
+// of each group: mark_kinds.wgsl `bound_plane`), as the core breaks it when the course is laid (`World::press`). The marks lay
+// a tree that breaks along the way the water ran (mark_living.wgsl `living_decided`); the field far away loses the crowns that
 // broke (cover_field.wgsl `cover_field`). A felled tree tips over, lies a moment, then, where the water stands deeper
 // than its trunk is thick, floats off with the current and is lost among the debris (`carried`): nothing of it lies
 // there when the course is laid, where the core lays its felled trunks. No course: every tree stands.
