@@ -66,13 +66,15 @@ The target of `review/roadmap.md` 5.4 is under 40 µs a land cell and month. **I
 |---|---|---|---|
 | One world, loaded (MB) | 11 | 36 | 133 |
 | One world with Flow's state built (MB) | 79 | 225 | 828 |
-| A copy of it (`World::clone`: the state, no cache of Flow, MB) | 9 | 36 | 130 |
+| A copy of it (`World::clone`: the state and what Flow built, not its tables of the map, MB) | 14 | 36 | 227 |
 | Peak of `ew run` (MB) | 190 | 450 | 1500 |
 
-A copy holds no cache of Flow (`Scratch::clone`); `flow::ensure` builds them again where a law reads one (every edit does
-first, as does an undo). It finds the state of the ground nodes again too (as a loaded world's first use does), so a
-copy put back is the world to the rounding of that state (a ground temperature 3e-6 K away after a month), not to the
-last bit; a copy that is only stepped steps bit for bit as the world. What is left of a copy at 128 is the cover and the takers of the cells (89 MB), the
+A copy holds what Flow built (the state, and the caches as of its last build, `Scratch::clone`) and leaves out the
+tables of the map and the ground (the air nodes each cell reads, the curves and bodies, the saturation tables), which
+`flow::ensure` builds again where a law reads one (every edit does first, as does an undo). It solves and books nothing,
+so a copy put back is the world to the last bit, and one that is only stepped steps as the world does. The copy's row
+is counted with an allocator that sums the bytes (a world of 128 cells a side after 2 months): the state alone is 195 MB,
+the caches it keeps add 32 MB (28 of them the parts of the cells at the shore, `State`'s `mixed`). What is left of a copy at 128 is the cover and the takers of the cells (89 MB), the
 discharge (17 MB), the store (8 MB) and the relief (4 MB). The copies a world keeps between strokes of the brush: one,
 the world before the last stroke that changed it (`Live::before`), made when the stroke begins.
 
