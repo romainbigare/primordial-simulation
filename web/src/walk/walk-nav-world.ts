@@ -1,5 +1,6 @@
 // What the walk reads of the page and how it is built over the page's ground (walk-nav.ts).
-import type { Land, Laws } from '../land';
+import type { Land } from '../land';
+import type { Laws } from '../land-laws';
 import type { NavLie } from '../ground';
 import type { CoverField } from '../canopy';
 import { NAV_DEPTH_STEPS } from '../ground';

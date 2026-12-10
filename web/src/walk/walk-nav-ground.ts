@@ -3,7 +3,7 @@
 import type { NavLie } from '../ground';
 import type { NavWorld } from './walk-nav-world';
 import { DRY, type Liquid, type River } from './walk-nav-law';
-import { channelAt, THREAD_DEEP } from '../land';
+import { channelAt, THREAD_DEEP } from '../land-laws';
 
 export class NavGround {
   private rivers = new Map<number, River | null>();

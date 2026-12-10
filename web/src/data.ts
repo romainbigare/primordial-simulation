@@ -1,6 +1,6 @@
 // Reader for the EWF2 tape: gzip( "EWF2" | u32 json_len | json | frames of u8 layers ), as tape/src/rec/ewf.rs writes it.
 import type { TileMeta } from './ground';
-import type { Laws, SamplesOf } from './land';
+import type { Laws, SamplesOf } from './land-laws';
 
 export interface Layer { name: string; unit: string; scale: 'lin' | 'log' | 'raw'; min: number; max: number }
 export interface Meta {

@@ -4,7 +4,7 @@ import { Gpu, HeldGpu, Pass, Texture, Uniforms, notMade } from './gpu';
 import { schedule } from './schedule';
 import { between } from './between';
 import { frameOf, openSea } from './field-window';
-import { leastOf } from './land';
+import { leastOf } from './land-laws';
 import type { Camera } from './gesture';
 import type { Motion } from './beat';
 import type { MapState } from './map-state';
