@@ -1,143 +1,21 @@
-//! The terrain's samples (laws.md 0 and 5), the leaves of `SAMPLE_DEPTH` of the map: the noise says how high the ground
-//! would stand (`Terrain::sample`), and the ground is that worn by flowing liquid and creep at the world's start
-//! (`space::wear`), so valleys branch between ridges and the closed basins the cutting left stay. A
-//! flood over the worn heights (`space::drain`) finds where each sample's liquid runs, and the ponds: the samples
-//! under a closed basin's level, each pond with its pass and the level of the pass. Every cell's height is a mean over
-//! these samples (`Terrain::inside`); so is the way it faces the sun (`Samples::rise_south`); and the liquid runs down
-//! them (`space::network`). They are a function of the seed and the map alone, found when first read and kept with the
-//! terrain, not saved.
+//! The samples found for a map: the worn ground, kept with the terrain and built again from the relief.
 
-use super::delta::{exposures, lobes, Liquid, Mouth};
-use super::drain::{draws, flood, open_from, starts};
-use super::fill::heading;
-use super::relief::{Lift, Relief};
-use super::grid::Grid;
-use super::mantle::edited;
-use super::network::{accumulate, NONE};
-use super::ponds::{basins, grade, open_parts, renumber, shallow};
-use super::wear::{noise_grid, wear, Books, STAND_M};
-use crate::math::central;
-use super::square::Square;
-use super::strata::Strata;
-use super::terrain::{Terrain, SAMPLE_DEPTH};
-use super::tree::BLOCK;
-use super::Leaf;
+use crate::space::delta::{exposures, lobes, Liquid, Mouth};
+use crate::space::drain::{draws, flood, open_from, starts};
+use crate::space::fill::heading;
+use crate::space::relief::{Lift, Relief};
+use crate::space::grid::Grid;
+use crate::space::mantle::edited;
+use crate::space::network::{accumulate, NONE};
+use crate::space::ponds::{basins, grade, open_parts, renumber, shallow};
+use crate::space::wear::{noise_grid, wear, Books, STAND_M};
+use crate::space::square::Square;
+use crate::space::strata::Strata;
+use crate::space::terrain::{Terrain, SAMPLE_DEPTH};
+use crate::space::tree::BLOCK;
+use super::{index::index_from, sample_index, Pond, Samples};
+use crate::space::Leaf;
 use std::sync::{Arc, Mutex};
-
-/// The samples of a map for one seed: its width and height in samples, and of each sample row by row its height, m;
-/// the terrain's channels on them (`space::network`): the sample its liquid runs to (`network::NONE` for a sink of the
-/// open low ground), the area that drains through it, m², and its neighbour upstream that the most drains through
-/// (`NONE` where none runs to it), and the samples in the order the flood reached them (each after the one its liquid
-/// runs to), and how far it lies from the sample its liquid runs to, m (none where it runs to none); the
-/// pond each lies in (`NONE` on ground that drains), and the ponds; the make of each sample's bed at its surface
-/// (`space::strata`, as the wear left it); the depth of its loose ground the wear left, m, how much of it settled in
-/// the wear's last stage, m (all of it on the open low ground), and how long it has lain, years (`mantle::age`); and
-/// the volumes the wear moved (`wear::Books`); and how much liquid gathers at each, its topographic wetness index
-/// ln(a / tan β) (`sample_index`); the channel law of the terrain (`Terrain::channel`); and what edits had shaped of
-/// each sample when these were built from the relief, m (`Relief::shaped`; none for the seed's).
-#[derive(Clone, Debug)]
-pub struct Samples {
-    pub seed: u64,
-    pub across: usize,
-    pub down: usize,
-    pub h: Vec<f64>,
-    pub to: Vec<u32>,
-    pub order: Vec<u32>,
-    pub up: Vec<f64>,
-    pub main: Vec<u32>,
-    pub run: Vec<f64>,
-    pub pond: Vec<u32>,
-    pub ponds: Vec<Pond>,
-    pub make: Vec<u8>,
-    pub loose: Vec<f64>,
-    pub settled: Vec<f64>,
-    pub age: Vec<f64>,
-    pub books: Books,
-    pub twi: Vec<f64>,
-    pub channel: [f64; 2],
-    /// The area of a sample of each row, m² (`Square::place_of`, found with the samples): a sample's is its row's.
-    pub rows: Vec<f64>,
-    pub shaped: Vec<f64>,
-}
-
-/// A pond: the samples of one closed basin that lie under its level, where liquid stands at one level before it runs
-/// over the basin's lowest pass. Its pass is the first sample out of it on the way its liquid leaves by, and the level
-/// is that of the pass, m. The open low ground is ponds too, one for each part of it joined through its samples (an
-/// island's one): its liquid leaves by no pass (`network::NONE`) and stands at any level (infinite). A place of the
-/// list no pond holds (`ponds::renumber`) has no pass and no level (NaN).
-#[derive(Clone, Copy, Debug)]
-pub struct Pond {
-    pub pass: u32,
-    pub level: f64,
-}
-
-impl Samples {
-    /// The key of each place of the ponds, numbered after the keys `was` (`ponds::kept_keys`): the first of its pond's
-    /// samples, and for an empty place the key it had.
-    pub fn pond_keys(&self, was: &[u32]) -> Vec<u32> {
-        super::ponds::kept_keys(&self.pond, self.ponds.len(), was)
-    }
-    /// The keys `was` of the places of its ponds (`Relief::ponds`) for a build of the years to number its ponds after:
-    /// the empty places dropped where they are too many (`ponds::compact`).
-    pub fn compact_keys(&self, was: &[u32]) -> Vec<u32> {
-        super::ponds::compact(was, &self.ponds)
-    }
-    /// The samples of the open low ground (the ponds of no pass).
-    pub fn open_samples(&self) -> Vec<usize> {
-        (0..self.pond.len()).filter(|&k| self.pond[k] != NONE && self.ponds[self.pond[k] as usize].pass == NONE).collect()
-    }
-    /// The area of sample `k`, m² (its row's, `rows`).
-    #[inline]
-    pub fn area(&self, k: usize) -> f64 {
-        self.rows[k / self.across]
-    }
-
-    /// The mean by area of `x(samples, k)` over the samples `k` of leaf `l` (of `SAMPLE_DEPTH` or coarser).
-    pub fn over(&self, l: Leaf, x: impl Fn(&Samples, usize) -> f64) -> f64 {
-        let (area, sum) = l.split(SAMPLE_DEPTH).map(|f| self.index(&f)).map(|k| (self.area(k), x(self, k))).fold((0.0, 0.0), |(a, sum), (da, v)| (a + da, sum + da * v));
-        sum / area
-    }
-
-    /// The mean rise of the ground toward the south over leaf `l` of `map`, m per m: by area over the samples it covers,
-    /// each its central difference north to south (one-sided at the map's edge). It is what the sun on a cell reads of
-    /// the way the cell faces (`flow::on_slope`).
-    pub fn rise_south(&self, map: &Square, l: Leaf) -> f64 {
-        let dy = map.length(SAMPLE_DEPTH);
-        let at = |f: &Leaf| {
-            let k = self.index(f);
-            central(k / self.across, self.down, |r| self.h[r * self.across + k % self.across], dy)
-        };
-        let (area, sum) = l.split(SAMPLE_DEPTH).map(|f| (self.area(self.index(&f)), at(&f))).fold((0.0, 0.0), |(a, by), (da, r)| (a + da, by + da * r));
-        sum / area
-    }
-
-    /// What edits of the relief `r` shaped of sample `k` since these samples were built, m (`Relief::shaped`).
-    pub fn shaped_since(&self, r: &Relief, k: usize) -> f64 {
-        r.shaped_at(k) - self.shaped.get(k).copied().unwrap_or(0.0)
-    }
-
-    /// The height of the ground of sample `k` as it stands, m: as built, with what edits of the relief `r` shaped since
-    /// (`shaped_since`).
-    pub fn height_now(&self, r: &Relief, k: usize) -> f64 {
-        self.h[k] + self.shaped_since(r, k)
-    }
-
-    /// The slope of sample `k` to the sample its liquid runs to, rise over run (none where it runs to none or uphill).
-    pub fn slope(&self, k: usize) -> f64 {
-        if self.to[k] == NONE { 0.0 } else { (self.h[k] - self.h[self.to[k] as usize]).max(0.0) / self.run[k] }
-    }
-
-    /// The leaf of sample `k` (`SAMPLE_DEPTH`).
-    pub fn leaf(&self, k: usize) -> Leaf {
-        leaf_at(self.across, k)
-    }
-
-    /// The index of the sample over leaf `l` of `SAMPLE_DEPTH`.
-    pub fn index(&self, l: &Leaf) -> usize {
-        let side = BLOCK >> SAMPLE_DEPTH;
-        (l.y / side) as usize * self.across + (l.x / side) as usize
-    }
-}
 
 /// The samples a terrain found, kept with it (not saved: found again when first read): the seed's, and those last built
 /// from what the running world laid and edits shaped (`Terrain::built`), with the version of the relief they are of;
@@ -145,7 +23,7 @@ impl Samples {
 /// that shape the ground move no offset, `flow::build::reshape`); and the draws of the ways down for a seed and a
 /// number of samples (`drain::draws`, which every build reads).
 #[derive(Debug, Default)]
-pub(super) struct Kept(Mutex<Option<Arc<Samples>>>, Mutex<Option<(u32, Arc<Samples>)>>, Mutex<Option<Arc<Lift>>>, Mutex<Option<(u64, Arc<Vec<f64>>)>>);
+pub(in crate::space) struct Kept(Mutex<Option<Arc<Samples>>>, Mutex<Option<(u32, Arc<Samples>)>>, Mutex<Option<Arc<Lift>>>, Mutex<Option<(u64, Arc<Vec<f64>>)>>);
 
 impl Clone for Kept {
     fn clone(&self) -> Kept {
@@ -159,7 +37,7 @@ impl Clone for Kept {
 /// since the start: the relief is loose ground that settled (`Samples::loose`, `settled`), and the age of a sample's
 /// loose ground the mean by volume of the seed's and the relief's, the relief laid evenly over the years since the
 /// start, so half as old as they are on its mean.
-fn laid_ground(s0: &Samples, r: &Relief, years: f64) -> Ground {
+pub(super) fn laid_ground(s0: &Samples, r: &Relief, years: f64) -> Ground {
     let laid = |k: usize| laid_on(r, k);
     let n = s0.h.len();
     let age = (0..n).map(|k| {
@@ -176,7 +54,7 @@ fn laid_ground(s0: &Samples, r: &Relief, years: f64) -> Ground {
 }
 
 /// What the relief `r` laid on sample `k`, m (`Relief::built`).
-fn laid_on(r: &Relief, k: usize) -> f64 {
+pub(super) fn laid_on(r: &Relief, k: usize) -> f64 {
     r.built.get(k).copied().unwrap_or(0.0)
 }
 
@@ -233,11 +111,11 @@ impl Terrain {
         let (grid, rows, _) = grid_of(map, lat);
         let known_lift = self.kept.2.lock().expect("the lift").as_ref().filter(|l| l.offset == r.offset).cloned();
         let lift = known_lift.unwrap_or_else(|| {
-            let l = Arc::new(super::relief::lift(&s0, map, r));
+            let l = Arc::new(crate::space::relief::lift(&s0, map, r));
             *self.kept.2.lock().expect("the lift") = Some(l.clone());
             l
         });
-        let h = super::relief::heights(&s0, r, &lift);
+        let h = crate::space::relief::heights(&s0, r, &lift);
         let open = open_from(&grid, &h, STAND_M, &s0.open_samples());
         let ground = laid_ground(&s0, r, years);
         // (The wetness index is found again where it can differ from that of the samples last built, or the seed's.)
@@ -306,7 +184,7 @@ impl Terrain {
     }
 
     /// The draws of the ways down of `n` samples for `seed` (`drain::draws`), found once and kept.
-    pub(super) fn draws(&self, seed: u64, n: usize) -> Arc<Vec<f64>> {
+    pub(in crate::space) fn draws(&self, seed: u64, n: usize) -> Arc<Vec<f64>> {
         let mut kept = self.kept.3.lock().expect("the draws");
         match kept.as_ref().filter(|d| d.0 == seed && d.1.len() == n) {
             Some(d) => d.1.clone(),
@@ -350,7 +228,7 @@ impl Terrain {
 
 /// The ground of the samples that the flood over them does not find: of each its bed's make, its loose ground, what of
 /// it settled and how long it has lain (`Samples`), and the volumes the wear moved.
-struct Ground {
+pub(super) struct Ground {
     make: Vec<u8>,
     loose: Vec<f64>,
     settled: Vec<f64>,
@@ -360,7 +238,7 @@ struct Ground {
 
 /// The grid of the samples of `map` (its rows between latitudes `south` and `north`): each row's samples as wide as
 /// they lie there; the area of a sample of each row, m² (`Square::place_of`); and the leaf of each sample.
-pub(super) fn grid_of(map: &Square, (south, north): (f64, f64)) -> (Grid, Vec<f64>, impl Fn(usize) -> Leaf) {
+pub(in crate::space) fn grid_of(map: &Square, (south, north): (f64, f64)) -> (Grid, Vec<f64>, impl Fn(usize) -> Leaf) {
     let per = 1usize << (SAMPLE_DEPTH - map.square_depth());
     let (across, down) = (map.w * per, map.h * per);
     let leaf = move |k: usize| leaf_at(across, k);
@@ -371,41 +249,9 @@ pub(super) fn grid_of(map: &Square, (south, north): (f64, f64)) -> (Grid, Vec<f6
 }
 
 /// The leaf of sample `k` of samples `across` a row.
-fn leaf_at(across: usize, k: usize) -> Leaf {
+pub(super) fn leaf_at(across: usize, k: usize) -> Leaf {
     let side = BLOCK >> SAMPLE_DEPTH;
     Leaf { x: (k % across) as u64 * side, y: (k / across) as u64 * side, depth: SAMPLE_DEPTH }
-}
-
-/// How much liquid gathers at each of the samples `across` x `down`, `dy` m a side, of heights `h`, m, through which
-/// `up` m² drain (`network::accumulate`): the topographic wetness index ln(a / tan β) (Beven and Kirkby 1979,
-/// `inside::Grid::wetness_at`), a sample's width its side and its slope that of the samples' ground (`Grid::slope_at`).
-/// A function of the place alone: the law (`inside::wet_ground`), the page's tiles and the tape read this one.
-pub fn sample_index(across: usize, down: usize, dy: f64, up: &[f64], h: &[f64]) -> Vec<f64> {
-    let grid = index_grid(across, down, dy);
-    (0..h.len()).map(|k| index_at(&grid, dy, (up, h), k)).collect()
-}
-
-/// The grid the wetness index is read on (`sample_index`): samples `dy` m a side.
-fn index_grid(across: usize, down: usize, dy: f64) -> crate::inside::Grid {
-    crate::inside::Grid::new(across, down, dy, vec![dy; down])
-}
-
-/// The wetness index of sample `k` of `grid`, its samples `dy` m a side (`sample_index`).
-fn index_at(grid: &crate::inside::Grid, dy: f64, (up, h): (&[f64], &[f64]), k: usize) -> f64 {
-    crate::inside::Grid::wetness_at(up[k], dy * dy, grid.slope_at(h, k))
-}
-
-/// The wetness index of samples `across` x `down` as `sample_index` finds it, found again only where it can differ from
-/// that of the samples `was` of the same grid: where what drains through a sample moved, or the height of the sample or
-/// of one beside it across a side (`Grid::slope_at`), to the last bit; elsewhere it is `was`'s.
-fn index_from(was: &Samples, (across, down, dy): (usize, usize, f64), (up, h): (&[f64], &[f64])) -> Vec<f64> {
-    let grid = index_grid(across, down, dy);
-    let moved: Vec<bool> = h.iter().zip(&was.h).map(|(a, b)| a.to_bits() != b.to_bits()).collect();
-    let near = |k: usize| {
-        let (r, c) = (k / across, k % across);
-        moved[k] || (c > 0 && moved[k - 1]) || (c + 1 < across && moved[k + 1]) || (r > 0 && moved[k - across]) || (r + 1 < down && moved[k + across])
-    };
-    (0..h.len()).map(|k| if near(k) || up[k].to_bits() != was.up[k].to_bits() { index_at(&grid, dy, (up, h), k) } else { was.twi[k] }).collect()
 }
 
 impl crate::World {
