@@ -110,7 +110,7 @@ export async function open(browser, base, site, world, { px = 400, scale = 1, in
 }
 
 /** Wait until the page stands on a world and its ground is made; throws the page's message where the core refused the
- * world (a snapshot of another format, say) and the page says why (wasm/src/lib.rs `saved`, web/src/worker.ts). */
+ * world (a snapshot of another format, say) and the page says why (wasm/src/world.rs `saved`, web/src/worker.ts). */
 export async function opened(page, ms = 300000) {
   const done = await page.waitForFunction(() => {
     const e = window.__ew, msg = document.getElementById('msg');

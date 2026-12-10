@@ -6,13 +6,13 @@ import type { FloodCourse } from './flood-course';
 import type { IconName } from './icons';
 import type { RunUp } from './god-wave';
 
-/** What the core says of the cell under a place (wasm/src/edit.rs `probe`): the cell, its edges in squares (west,
+/** What the core says of the cell under a place (wasm/src/edit/reads.rs `probe`): the cell, its edges in squares (west,
  * north, east, south), its land (m²), its patches, whether heat added there lights it ("yes", or the core's reason),
  * and the way to the nearest open low ground, squares east and south (null: none). */
 export interface Probe { cell: number; bounds: [number, number, number, number]; land: number; patches: number; fire: string; low: [number, number] | null }
-/** A starting kind the world's plan places (wasm/src/edit.rs `kinds`): its row and the core's name. */
+/** A starting kind the world's plan places (wasm/src/edit/reads.rs `kinds`): its row and the core's name. */
 export interface StartKind { row: number; name: string }
-/** What a brush did (wasm/src/edit.rs `brush`), as god mode reads it: of a planting, each cell newly under it, the share
+/** What a brush did (wasm/src/edit/reads.rs `brush`), as god mode reads it: of a planting, each cell newly under it, the share
  * of it under the brush, whether each of its edits was made and the core's reason where not; of heat, each cell under
  * it, its share, how much of the heat that lights its remains it holds (`progress`, 0 to 1) and why none would light.
  * (A brush of the ground, or a lake, answers no cells.) And whether it changed the world. */
@@ -33,7 +33,7 @@ export const TOO_FAR = 'TooFar';
  * slot, how many died (a real count), the cause, and where a flood laid their bodies, in squares from the map's
  * north-west corner (null: they lie in their cell). */
 export interface Slain { cell: number; group: number; root: number; members: number; cause: 'broken' | 'flame' | 'drowned'; ashore: [number, number] | null }
-/** What a stroke's settling did (wasm/src/edit.rs `settle`): each cell the flames of its strikes reached, and when, s
+/** What a stroke's settling did (wasm/src/edit/settle.rs `settle`): each cell the flames of its strikes reached, and when, s
  * after the strike, and the squares whose centre lies in one of them; of its planting, why it placed nothing ('' where
  * it placed some, or there was none), the ground it planted, m², and the share of what that ground holds for roots its
  * roots held last month (null: no month ran there yet); whether the stroke can be undone (it changed the world); and
@@ -47,7 +47,7 @@ export interface Settled {
  * in squares and its amount) in one message, end a stroke, and undo the last. */
 export interface Editor {
   probe(x: number, y: number, answer: (p: Probe) => void): void;
-  /** The height, m, of the wave a crater of radius `craterM` m raises in standing liquid, by the core's rule (wasm/src/edit.rs `splash_height`). */
+  /** The height, m, of the wave a crater of radius `craterM` m raises in standing liquid, by the core's rule (wasm/src/edit/reads.rs `splash_height`). */
   splashHeight(craterM: number, answer: (heightM: number) => void): void;
   runUp(x: number, y: number, radiusM: number, heightM: number, tool: number, answer: (r: RunUp | null) => void): void; brush(tool: number, stamps: [number, number, number][], radius: number, row: number): void;
   settle(): void; undo(): void;

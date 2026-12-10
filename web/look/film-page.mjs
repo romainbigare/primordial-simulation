@@ -4,7 +4,7 @@
 export const pause = paused => { window.__film.paused = paused; };
 
 /** Watch what god mode asks of the core and what the core answers (`window.__film.events`), once for the page's live world:
- * the run-up of a wave (wasm/src/edit.rs `run_up`), each paint, its answer, and the stroke's settling (`flooded`: the cells
+ * the run-up of a wave (wasm/src/edit/reads.rs `run_up`), each paint, its answer, and the stroke's settling (`flooded`: the cells
  * a flood stands over and their depth, m). */
 export function watch() {
   const e = window.__ew, god = e.god, live = e.live, events = [];
@@ -68,7 +68,7 @@ export function whole() {
   try { return m.settled(); } finally { m.st.raf = asked; }
 }
 
-/** What the page and the core hold now: the flood the core's frame carries (`live.flood`: wasm/src/lib.rs `flood`) as the
+/** What the page and the core hold now: the flood the core's frame carries (`live.flood`: wasm/src/frames.rs `flood`) as the
  * samples it flooded, the deepest it stood, m, the samples its water still stands on, their mean depth, m, and the volume
  * standing, m³, their area, km², the channels it swells, and the samples of the open liquid its backwash ran into, the
  * liquid it brought there, m³, and how far the farthest of them lies from the land it flooded, m; what the waves and the storm show (god.ts `effects`); and the events since the last call. */

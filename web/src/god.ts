@@ -1,5 +1,5 @@
 // God mode on the live map (handover 11): the player picks a tool in the menu and edits the world with a round brush
-// (wasm/src/edit.rs `brush`, the core's `World::edit`). Each tool stands in a class (god-tools.ts `godClasses`) with the
+// (wasm/src/edit/reads.rs `brush`, the core's `World::edit`). Each tool stands in a class (god-tools.ts `godClasses`) with the
 // `Run` that says how its stroke goes (god-run.ts); a stroke settles when it ends (`settle`: the ground built again, what
 // was heated burns). With a mouse the brush is where the pointer is; on a phone it stands at a sight in the middle of the
 // map (`GodPage.aim`) and a stroke lasts while the tool's big button is held. This is what the kinds share: the menu

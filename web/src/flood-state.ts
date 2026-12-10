@@ -36,7 +36,7 @@ export const CANOPY_NUMBERS = 3;
 /** Of a sample of open liquid, the depth the first texture holds (lib/course.wgsl reads any below 0 as open). */
 const OPEN_DEPTH = -1;
 
-/** Bytes a sample of the flood the core left takes (wasm/src/lib.rs `flood`, its first list): the sample (u32), the depth
+/** Bytes a sample of the flood the core left takes (wasm/src/frames.rs `flood`, its first list): the sample (u32), the depth
  * that stands over its ground, the deepest it stood and its wrack (f32). */
 const FLOOD_SAMPLE_BYTES = 16;
 
@@ -45,7 +45,7 @@ const FLOOD_SAMPLE_BYTES = 16;
  * plants laid there (kg/m²). */
 export interface FloodSample { k: number; stands: number; deepest: number; wrack: number }
 
-/** The samples of the flood the core left, `b` (wasm/src/lib.rs `flood`, its first list). */
+/** The samples of the flood the core left, `b` (wasm/src/frames.rs `flood`, its first list). */
 export function floodSamples(b: Uint8Array): FloodSample[] {
   if (b.byteLength < 4) return [];
   const v = new DataView(b.buffer, b.byteOffset, b.byteLength), out: FloodSample[] = [];
@@ -55,7 +55,7 @@ export function floodSamples(b: Uint8Array): FloodSample[] {
   return out;
 }
 
-/** Bytes a swollen channel takes (wasm/src/lib.rs `flood`, its second list; wasm/src/course.rs `course_advance`, its
+/** Bytes a swollen channel takes (wasm/src/frames.rs `flood`, its second list; wasm/src/course.rs `course_advance`, its
  * last): the sample (u32), its width and depth (f32). */
 const SWOLLEN_BYTES = 12;
 
@@ -82,17 +82,17 @@ export function samplesAt(v: DataView, at: number): number[] {
   return Array.from({ length: n }, (_, i) => v.getUint32(at + 4 + 4 * i, true));
 }
 
-/** The channels the floods the core laid swell, `b` (wasm/src/lib.rs `flood`, its second list). */
+/** The channels the floods the core laid swell, `b` (wasm/src/frames.rs `flood`, its second list). */
 export function floodSwollen(b: Uint8Array): Swollen[] {
   if (b.byteLength < 4) return [];
   const v = new DataView(b.buffer, b.byteOffset, b.byteLength);
   return swollenAt(v, 4 + FLOOD_SAMPLE_BYTES * v.getUint32(0, true));
 }
-/** Bytes a sample of the silt carried out takes (wasm/src/lib.rs `flood`, its third list; wasm/src/course.rs
+/** Bytes a sample of the silt carried out takes (wasm/src/frames.rs `flood`, its third list; wasm/src/course.rs
  * `course_advance`, its last): the sample (u32), the liquid the backwash brought there (f32, m³). */
 const SILT_BYTES = 8;
 
-/** The samples of the open liquid the floods' backwash ran into, `b` (wasm/src/lib.rs `flood`, its third list): where
+/** The samples of the open liquid the floods' backwash ran into, `b` (wasm/src/frames.rs `flood`, its third list): where
  * the silt they carried out is. */
 export function floodSilt(b: Uint8Array): number[] {
   if (b.byteLength < 4) return [];

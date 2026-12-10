@@ -1,6 +1,6 @@
 // The tools of god mode (god-types.ts `GodTool`) and the classes and categories that hold them, as the page shows them
 // (god-list.ts); the tools to come stand among them as rows that cannot be picked. Each tool paints with the round brush
-// (wasm/src/edit.rs `brush`): Raise and Lower land move the ground under it while held, the faster the larger the
+// (wasm/src/edit/reads.rs `brush`): Raise and Lower land move the ground under it while held, the faster the larger the
 // brush, along the brush's path, the map showing the new ground at each of the page's frames, and the world builds its
 // samples and settles its liquid over the new ground once the brush rested after the stroke (`settle`); Lake digs
 // a basin under it at once, its floor a chosen depth under the lowest point of the brush's rim (or under the level of a
@@ -98,7 +98,7 @@ const UNLIT: Record<string, string> = {
   Wet: 'The ground is too wet. Much of it is soaked.',
   Damp: 'The dead leaves and stems are too damp to burn.',
 };
-/** Why a cell was not planted, in plain words, by the core's reason (wasm/src/edit.rs `brush`). */
+/** Why a cell was not planted, in plain words, by the core's reason (wasm/src/edit/reads.rs `brush`). */
 const UNPLANTED: Record<string, string> = { NoLand: OPEN_WATER, NoRoom: 'The plants found no room to grow.' };
 
 const plainKind = (k: StartKind): [string, string] => PLAIN_KINDS[k.name] ?? [k.name, ''];

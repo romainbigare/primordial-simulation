@@ -4,7 +4,7 @@
 // runs up the land from there is the flood's, played from the core's course (flood-course.ts). The map shakes as each one
 // breaks.
 
-/** Where a wave comes ashore, by the core's rule (wasm/src/edit.rs `run_up`): the place (`at`, squares), the unit vector from
+/** Where a wave comes ashore, by the core's rule (wasm/src/edit/reads.rs `run_up`): the place (`at`, squares), the unit vector from
  * there toward the open liquid (`seaward`, east and south) and the height the core gives the wave (`heightM`, m: no higher
  * than the liquid it rises from holds). How far it runs up the land is the flood's (flood-course.ts). */
 export interface RunUp { heightM: number; at: [number, number]; seaward: [number, number] }

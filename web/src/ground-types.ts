@@ -1,7 +1,7 @@
 // The ground's tiles as shapes: what a tile is, what the page reads of one, the page that names them for the GPU, the
 // numbers they share, and where a tile lies (its squares, its key).
 
-/** The tiles of the ground as the core makes them (wasm/src/lib.rs `meta`): texels a side inside the gutter, texels of
+/** The tiles of the ground as the core makes them (wasm/src/frames.rs `meta`): texels a side inside the gutter, texels of
  * the gutter along each edge, the depths from the coarsest to the finest, the most steps along each axis by which a
  * texel names its channel's sample, the length its place along its channel is kept modulo, m, numbers of a row of the
  * cells' table (of a cell, of a kind, of its patches' places and of their dead walls), and the reflectance of the walls the cover builds. */
@@ -65,7 +65,7 @@ export const NAV_TEXEL_BYTES = 12;
 /** The ground at a point as the page reads it on the CPU (`groundAt`): its height, m, its wetness index, the depth of the
  * liquid standing over it, m, and whether it lies in a pond at all (its depth then follows the ponds' levels). */
 export interface GroundPoint { h: number; twi: number; liquid: number; ponded: boolean }
-/** The relief the world built its samples from, and the version of those samples (wasm/src/lib.rs `relief`,
+/** The relief the world built its samples from, and the version of those samples (wasm/src/world.rs `relief`,
  * `ground_version`). */
 export interface Built { relief: Uint8Array; version: number }
 /** What edits moved the ground since the samples of a version (wasm/src/shown.rs `preview`): the window of the
