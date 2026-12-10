@@ -4,6 +4,7 @@ mod ground;
 mod gzfile;
 mod herds;
 mod layers;
+pub mod layout;
 mod measure;
 mod rec;
 mod snapshot;

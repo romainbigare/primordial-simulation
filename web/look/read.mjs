@@ -1,17 +1,13 @@
 // What the tool reads back from the page: the kinds of cover of a square, from the cells' table (tape/src/table.rs,
 // tape/src/stands.rs `row`).
 
-/** Of a kind's row (`KIND_ROW` numbers), where its starting kind, built cover, height, crown's share of the ground and
- * walls gene stand (tape/src/stands.rs `row`). */
-const K = { root: 0, kg: 1, height: 4, cover: 6, walls: 19 };
-
 /** The kinds of cover of the square that holds point `at` (x, y in squares) of the world the page stands on: for each,
  * its starting kind, height, m, the share of the ground its crowns cover and the share of walls in what it builds (of
  * its walls gene, log10 kg of walls per kg of matter), as a line of text; and the land's share of the square. */
 export function kinds(page, [x, y]) {
-  return page.evaluate(({ x, y, K }) => {
-    const e = window.__ew, m = e.world.meta, t = m.tiles, c = e.live.cells, rows = c.rows, i = Math.floor(y) * m.w + Math.floor(x);
-    const base = c.of[i] * c.len, land = rows[base + 10], kinds = c.kinds, out = [];
+  return page.evaluate(({ x, y }) => {
+    const e = window.__ew, { K, TABLE_ROW } = e.layout, m = e.world.meta, t = m.tiles, c = e.live.cells, rows = c.rows, i = Math.floor(y) * m.w + Math.floor(x);
+    const base = c.of[i] * c.len, land = rows[base + TABLE_ROW.land], kinds = c.kinds, out = [];
     for (let k = 0; k < kinds; k++) {
       const o = base + c.kindsAt + k * t.kind_row;
       if (rows[o + K.root] < 0 || rows[o + K.kg] <= 0) continue;
@@ -19,7 +15,7 @@ export function kinds(page, [x, y]) {
       out.push(`kind ${rows[o + K.root]} ${rows[o + K.height].toFixed(1)} m, crowns ${(100 * rows[o + K.cover]).toFixed(0)} %, walls ${(100 * walls).toFixed(0)} %`);
     }
     return `land ${(100 * land).toFixed(0)} %: ${out.join(', ') || 'no cover'}`;
-  }, { x, y, K });
+  }, { x, y });
 }
 
 /** A mark's place among its kind's groups is kept in this many steps a group (lib/mark.wgsl `PLACE_STEPS`). */

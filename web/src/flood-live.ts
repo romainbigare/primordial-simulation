@@ -21,6 +21,7 @@ import type { CourseFrame, CourseView, FloodCourse } from './flood-course';
 import type { CoverField, Kinds } from './canopy';
 import { BoxGround, CANOPY_NUMBERS, MORE_NUMBERS, SampleBox, STATE_NUMBERS, canopyOf, drawnBox, groundOf, stateOf } from './flood-state';
 import { FELLING_NUMBERS, Felled, fellingOf, fellingSize } from './flood-felling';
+import { BIND } from './layout';
 
 /** The beats a second while a flood is on the screen. */
 export const FLOOD_FPS = 15;
@@ -29,7 +30,6 @@ const SHADE_STRENGTH = 0.5;
 /** The uniforms of lib/course.wgsl (`Course`), four-wide members. */
 const COURSE_VEC4S = 6;
 /** The bindings of the flood's uniforms, its state, its ages and canopy, and its silt (lib/course.wgsl). */
-const COURSE_UNIFORM = 33, STATE_TEXTURE = 34, MORE_TEXTURE = 35, SILT_TEXTURE = 36;
 
 export class FloodLive implements LiveLayer {
   /** The live map, whose ground the flood stands on (none: nothing is drawn). */
@@ -108,7 +108,7 @@ export class FloodLive implements LiveLayer {
     const frame = frameOf(left, top, mpp, mpp);
     const u = new Uniforms(COURSE_VEC4S).vec4(box[0] * side, box[1] * side, side).vec4(box[2], box[3], view.time)
       .vec4(...frame.slice(0, 4)).vec4(frame[4], frame[5]).vec4(SHADE_STRENGTH).vec4(view.realS % REAL_WRAP_S, view.pace);
-    this.drawn = { rect: [x0, y0, x1 - x0, y1 - y0], binds: { ...laws, [COURSE_UNIFORM]: u.buffer, [STATE_TEXTURE]: state, [MORE_TEXTURE]: more, [SILT_TEXTURE]: silt, ...f.depth } };
+    this.drawn = { rect: [x0, y0, x1 - x0, y1 - y0], binds: { ...laws, [BIND.course]: u.buffer, [BIND.courseState]: state, [BIND.courseMore]: more, [BIND.courseSilt]: silt, ...f.depth } };
   }
 
   draw(p: Pass): void {

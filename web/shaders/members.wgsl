@@ -9,17 +9,14 @@
 // The instances are the bodies the key texture holds, a row each: the members of the groups in view, and the prey of the kills'
 // scenes (web/src/walk/walk-chases.ts), whose keys the scene gives them.
 
-// The keys a row of the key texture holds, and the texels a key takes (web/src/shader-consts.ts: the same numbers).
-const KEYS_ACROSS = 64;
-const KEY_TEXELS = 3;
+// The keys a row of the key texture holds (`KEYS_ACROSS`), and the texels a key takes (`KEY_TEXELS`): lib/layout.wgsl.
 @group(0) @binding(39) var keys: texture_2d<f32>;
 
 // A motion key (web/src/walk/walk-types.ts `MotionKey`): the body is at p0 (m from the map's corner) at `t0`, goes at `v` (m/s) until
 // `t1` and stands there; its heading (radians, 0 east, π/2 south), its gait's phase at `t0` (strides), the metres of a stride, its
 // animal, its length, how much it shows and its pose (`Pose`).
 struct Key { p0: vec2f, v: vec2f, t0: f32, t1: f32, heading: f32, phase0: f32, stride: f32, len: f32, alpha: f32, ent: i32, pose: i32 }
-// The code of a key's animal and pose (web/src/shader-consts.ts `ANIMAL_CODE`, walk-keys.ts `packKey`): `animal * 16 + pose`.
-const ANIMAL_CODE = 16;
+// The code of a key's animal and pose (`ANIMAL_CODE`, walk-keys.ts `packKey`): `animal * ANIMAL_CODE + pose`.
 fn key_at(row: u32) -> Key {
   let x = i32(row % u32(KEYS_ACROSS)) * KEY_TEXELS;
   let y = i32(row / u32(KEYS_ACROSS));

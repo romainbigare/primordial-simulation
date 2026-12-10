@@ -19,7 +19,7 @@ function playwright() {
 }
 
 /** The hooks the tool gives the page (`window.__ew`), put at the end of the page's script, inside its scope: the map,
- * the cover, the trails (trail-book.ts), the kills' scenes (walk-chases.ts), the herds' marks (badges, rings, trails), the time-lapse (`lapse`, `lapseView`: web/src/timelapse.ts, lapse-view.ts), the dead bodies of the takers (web/src/bodies.ts), the flood's course, god mode (to turn it on, a tool by its name) and the drawing of its waves and storm, the world, its worker and its ground, play and pause, the speed (`setSpeed` only tells the core; `speed` is the page's own, which the time-lapse reads: step it to a value of its menu) and the layer, opening a saved world by URL, and the numbers the marks' textures are laid out by (textures.ts `prepare`, read.mjs `marks`).
+ * the cover, the trails (trail-book.ts), the kills' scenes (walk-chases.ts), the herds' marks (badges, rings, trails), the time-lapse (`lapse`, `lapseView`: web/src/timelapse.ts, lapse-view.ts), the dead bodies of the takers (web/src/bodies.ts), the flood's course, god mode (to turn it on, a tool by its name) and the drawing of its waves and storm, the world, its worker and its ground, play and pause, the speed (`setSpeed` only tells the core; `speed` is the page's own, which the time-lapse reads: step it to a value of its menu) and the layer, opening a saved world by URL, the numbers the marks' textures are laid out by (textures.ts `prepare`, read.mjs `marks`) and the places of a cell's row (`layout`: read.mjs `kinds`).
  * The loading screen lifts at once (the tool waits for the picture itself, `settle`). The shipped page holds none of
  * this. */
 const HOOKS = `
@@ -28,7 +28,8 @@ window.__ew = { map, vegetation, creatures, trailBook, chases, herdMarks, lapse,
   get world() { return world; }, get live() { return live; }, get land() { return land; }, get playing() { return playing; },
   setLayer, togglePlay, setSpeed(s) { live && live.rate(s); },
   open: u => fetch(u).then(r => r.arrayBuffer()).then(openSaved),
-  lattices: { LATTICES, REACH, STAND, ROWS_MOST, markMargin, MARK_SPARE, PLANES_DOWN, GROUPS } };
+  lattices: { LATTICES, REACH, STAND, ROWS_MOST, markMargin, MARK_SPARE, PLANES_DOWN, GROUPS },
+  layout: { K, TABLE_ROW } };
 `;
 /** Where the hooks go: the end of the page's script (web/build.mjs). */
 const SCRIPT_END = '})();\n</script>';

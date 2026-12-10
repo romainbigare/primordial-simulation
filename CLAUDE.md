@@ -18,6 +18,7 @@ ask the owner.
 | How the map is drawn | `tape/src/ground/` (tiles) and `web/` (the page) |
 | How the page is looked at and measured | `web/look/` |
 | The owner's debug logs (Debug button): what is in them, how to read them | `docs/workflow.md` 9, `web/src/debug.ts` |
+| What Rust, TypeScript and WGSL hold alike (the places of the words of the takers' list and of the cells' table, tool codes, binding numbers, shared numbers) | `tape/src/layout.rs` and `web/shade/src/layout.rs` write `web/src/layout.ts` and `web/shaders/lib/layout.wgsl`; read them by name, never copy a place or a number (`docs/workflow.md` 4) |
 | Physical constants and units | `core/src/units.rs` |
 | Tuned numbers | `Physics` and `Config` in `core/src/params/` (each with a row in `docs/numbers.md`) |
 | Shared physics helpers | `core/src/ground.rs`, `core/src/chem/`, `core/src/math.rs` |

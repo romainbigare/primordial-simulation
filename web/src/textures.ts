@@ -12,6 +12,7 @@ import { groundDetail } from './detail';
 import { between } from './between';
 import { Laid } from './kinds_before';
 import { SquareSet } from './square-set';
+import { BIND } from './layout';
 
 /** Of the uniforms of cover.wgsl (`Cover`) and of cover_field.wgsl (`CoverLook`), four-wide members. */
 const COVER_VEC4S = 4 + 3 * LATTICES.length, LOOK_VEC4S = 3;
@@ -22,7 +23,7 @@ export const MARK_SPARE = 1;
 export const markMargin = (l: number, felled: boolean) => (l === STANDS && felled ? FELL_REACH : REACH[l]);
 /** The words a mark is kept in, a texture each (lib/cells.wgsl `MARK_WORDS`), and their bindings; and the binding of the
  * cells whose marks reach each cell (lib/cells.wgsl `marks_reach`). */
-const MARK_BINDINGS = [5, 6, 7, 22], REACH_BINDING = 23;
+const MARK_BINDINGS = [BIND.marksKind, BIND.marksShows, BIND.marksSnow, BIND.marksBox];
 /** The format of the textures the marks are decided into (a byte a channel: lib/cells.wgsl `mark_word`). */
 const MARKS_FORMAT: Format = 'rgba8unorm';
 /** A mark narrower than this many pixels of the screen is not drawn (lib/draw.wgsl `CROWN_PX`): a lattice none of whose
@@ -135,7 +136,7 @@ export class CoverMarks {
     this.upload(gpu);
     // A lattice no square holds is sent with side 0: the field does not read it.
     const u = new Uniforms(LOOK_VEC4S).vec4(...LATTICES.map((a, l) => ((this.kinds?.widest[l] ?? 0) > 0 ? a : 0)), 0).vec4(...this.shown(mpp)).vec4(this.alpha);
-    return { 14: u.buffer, 15: this.fieldTex!, 16: 'mip' };
+    return { [BIND.coverLook]: u.buffer, [BIND.coverFieldTex]: this.fieldTex!, [BIND.coverFieldSampler]: 'mip' };
   }
 
   /** Decide each mark of draw `m` on `gpu` once, before the map's pass: a texel a cell in view of each lattice that
@@ -182,7 +183,7 @@ export class CoverMarks {
     grids.forEach(g => u.vec4(...g.frac, g.a, g.rows));
     grids.forEach((_, l) => u.vec4(REACH[l], markMargin(l, felled), l === STANDS && felled ? BOX_STEPS_FELLED : BOX_STEPS));
     grids.forEach(g => u.ivec4(...g.base));
-    const binds: Draw['binds'] = { ...m.land, ...this.fieldBinds(gpu, m.seenMpp), 1: u.buffer, 4: this.tableTex!, 20: detail, 21: 'tile' };
+    const binds: Draw['binds'] = { ...m.land, ...this.fieldBinds(gpu, m.seenMpp), [BIND.cover]: u.buffer, [BIND.kinds]: this.tableTex!, [BIND.detailTex]: detail, [BIND.detailSampler]: 'tile' };
     const key = [inputs, this.version, new Uint32Array(u.buffer).join(), shown.join(), m.rect.join()].join('|');
     if (this.kept?.key === key && this.kept.detail === detail && this.marksTex[0] === was) { this.decided = { ...binds, ...this.kept.decided }; return; }
     // The marks' four words at once, a texture each, then from them the cells whose marks reach each cell
@@ -194,8 +195,8 @@ export class CoverMarks {
     cellsOf(gpu.pass(this.marksTex), 'marks', binds);
     const decided = { ...binds, ...Object.fromEntries(MARK_BINDINGS.map((b, word) => [b, this.marksTex[word]])) };
     cellsOf(gpu.pass(this.reachTex!), 'reach', decided);
-    this.decided = { ...decided, [REACH_BINDING]: this.reachTex! };
-    this.kept = { key, detail, decided: { ...Object.fromEntries(MARK_BINDINGS.map((b, word) => [b, this.marksTex[word]])), [REACH_BINDING]: this.reachTex! } };
+    this.decided = { ...decided, [BIND.marksReach]: this.reachTex! };
+    this.kept = { key, detail, decided: { ...Object.fromEntries(MARK_BINDINGS.map((b, word) => [b, this.marksTex[word]])), [BIND.marksReach]: this.reachTex! } };
   }
 
   /** Draw marks `m` in pass `p`, which has two targets: the picture and its depth (live-pass.ts), as decided before the pass

@@ -9,6 +9,7 @@ import type { CourseFrame } from './flood-course';
 import type { Kinds, Trees } from './canopy';
 import type { SampleBox } from './flood-state';
 import { Draw, Gpu, Texture, Uniforms } from './gpu';
+import { BIND } from './layout';
 
 /** Numbers a sample holds in the texture's first plane (lib/felled.wgsl `felling_tex`): push, rush, the way the water ran
  * (radians from east towards south) and the share of the trees' crowns over it that stand. Its second plane holds as
@@ -77,7 +78,6 @@ export function fellingOf(f: CourseFrame, cover: Kinds | null, squareM: number, 
 /** The uniforms of lib/felled.wgsl (`Felling`), four-wide members. */
 const FELLING_VEC4S = 2;
 /** The bindings of lib/felled.wgsl: its uniforms and its texture. */
-const FELLING_UNIFORM = 37, FELLING_TEXTURE = 38;
 /** What a sample of no course holds: no force, every tree standing, none broken, no water. */
 const NO_FELLING = [0, 0, 0, 1, NOT_BROKEN, 0, 0, 0];
 
@@ -101,7 +101,7 @@ export class Felling {
     this.tex ??= gpu.texture('land', w, FELLING_PLANES * h, 'rgba32float');
     if (this.due) { gpu.write(this.tex, f ? f.data : Float32Array.from(NO_FELLING)); this.due = false; }
     const u = new Uniforms(FELLING_VEC4S).vec4(f ? f.box[0] * f.side : 0, f ? f.box[1] * f.side : 0, f?.side ?? 1, f ? 1 : 0).vec4(w, h, f?.time ?? 0);
-    return { binds: { [FELLING_UNIFORM]: u.buffer, [FELLING_TEXTURE]: this.tex }, sent };
+    return { binds: { [BIND.felling]: u.buffer, [BIND.fellingTex]: this.tex }, sent };
   }
 
   stop(gpu: Gpu | null): void { if (gpu && this.tex) gpu.drop(this.tex); this.tex = null; this.due = true; }

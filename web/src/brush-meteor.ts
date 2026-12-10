@@ -3,6 +3,7 @@
 // fire.ts; its waves in liquid the Tsunami's, brush-wave.ts; its crater the ground's).
 import { Pass, Texture, Uniforms } from './gpu';
 import { TIME_WRAP_S, type BrushEffect, type BrushFrame } from './brush-overlay';
+import { BIND } from './layout';
 
 /** What the shower shows (meteor.ts `Shower.spec`), places in m from the map's corner: each body falling (where its
  * head is drawn, its radius, m, the share of its fall done; where the top of its trail is drawn, its whole fall, s,
@@ -40,12 +41,12 @@ export class BrushMeteor implements BrushEffect<MeteorSpec> {
     }
     const low = gpu.pass(this.clouds, [0, 0, 0, 0]);
     const cloudShower = this.shower(f, spec, (mpp * W) / cw);
-    spec.landed.slice(-SHOWER_MOST).forEach((_, k) => low.draw('cloud', { rect: [0, 0, cw, ch], binds: { 2: cloudShower, 3: new Uniforms(1).vec4(k).buffer } }, true));
+    spec.landed.slice(-SHOWER_MOST).forEach((_, k) => low.draw('cloud', { rect: [0, 0, cw, ch], binds: { [BIND.shower]: cloudShower, [BIND.pick]: new Uniforms(1).vec4(k).buffer } }, true));
     low.end();
   }
 
   draw(pass: Pass, f: BrushFrame, spec: MeteorSpec): void {
-    pass.draw('meteor', { rect: [0, 0, f.W, f.H], binds: { 2: this.shower(f, spec, f.mpp), 7: f.groundWindow().texture, 8: this.clouds!, 9: 'smooth' } }, true);
+    pass.draw('meteor', { rect: [0, 0, f.W, f.H], binds: { [BIND.shower]: this.shower(f, spec, f.mpp), [BIND.fineTex]: f.groundWindow().texture, [BIND.cloudTex]: this.clouds!, [BIND.cloudSampler]: 'smooth' } }, true);
   }
 
   /** The shower as the program reads it, its pixels `m` metres across. */

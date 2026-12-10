@@ -15,6 +15,7 @@ import { floodSamples, floodSilt, floodSwollen, standingOf } from './flood-state
 import type { Swollen } from './flood-state';
 import type { CourseFrame } from './flood-course';
 import { Felling } from './flood-felling';
+import { BIND, TABLE_PLANE, TABLE_PLANES, TABLE_ROW, TABLE_SATURATED_AT } from './layout';
 
 /** The numbers of the laws inside a cell as the core sends them (wasm/src/lib.rs `meta`, `Physics`), the discharge per
  * metre a css pixel takes past which a channel shows as a line, m³/s per m, and that line's law (its css pixels, the
@@ -45,12 +46,6 @@ export function leastOf(e: number): number { return LEAST_STEPS_M.find(m => m <=
 /** The terrain's samples: across, down, and their depth. */
 export interface SamplesOf { across: number; down: number; depth: number }
 
-/** Planes of four numbers a square of the table (land.wgsl `GROUND` to `GRAIN_SHIFT`): the core's row (`TileMeta.row`
- * numbers) with the wetness index of saturation (`SATURATED_AT`), then the page's four. */
-const PLANES = 7;
-/** The number of the table a square's wetness index of saturation goes in (land.wgsl `saturated_at`): the last of its
- * soil's plane, past the core's numbers. */
-const SATURATED_AT = 4 * 2 + 3;
 /** The ground's slope at the view's depth is read as a square's slope (for its shading and its rock) times its texel's
  * size over a square's to this power, and no less than `SLOPE_LEAST` times it: the slope over a short run is steeper
  * than over a long one, and the map shades and colours slopes as they look from afar. */
@@ -93,7 +88,7 @@ export class Land {
   /** The screen's pixels a css pixel, which the detail drawn is chosen by (map.ts `drawMap`): a picture drawn at fewer
    * pixels and stretched is the same picture, and what is sized in css pixels does not change. */
   drawn = devicePixelRatio;
-  /** The table's two frames, the latest and under it the frame before (land.wgsl `between_table_rows`): each `PLANES`
+  /** The table's two frames, the latest and under it the frame before (land.wgsl `between_table_rows`): each `TABLE_PLANES`
    * planes of `rows` rows (one frame's `rows`). */
   private data: Float32Array | null = null;
   private tex: Texture | null = null;
@@ -425,15 +420,15 @@ export class Land {
     // Number `k` of square `i`'s row: its cell's.
     const rowAt = (i: number, k: number) => table.rows[table.of[i] * table.len + k];
     this.tiles.stand(levels);
-    this.rows = PLANES * H + Math.ceil(count / 2 / W);
+    this.rows = TABLE_PLANES * H + Math.ceil(count / 2 / W);
     const data = new Float32Array(4 * W * this.rows);
-    for (let p = 0, at = 4 * PLANES * n; p < count; p++, at += 2) { data[at] = Number.isNaN(levels[p]) ? -NO_POND_M : levels[p]; data[at + 1] = fetches[p]; }
+    for (let p = 0, at = 4 * TABLE_PLANES * n; p < count; p++, at += 2) { data[at] = Number.isNaN(levels[p]) ? -NO_POND_M : levels[p]; data[at + 1] = fetches[p]; }
     this.sea = levels.reduce((low, l) => (l < low ? l : low), Infinity);
     if (!Number.isFinite(this.sea)) this.sea = -NO_POND_M;
     const sea = seaSquares(wet, w.meta), ground = fromLand(['ground_r', 'ground_g', 'ground_b'].map(name => plane(w, 0, name)), wet.sea, W, H);
     // The land's mean height, ground temperature and ice of each square (the sea's squares' from the land nearest): the land a
     // coastal square of the open low ground holds is the land's, not its 8 km cell's.
-    const [landZ, landT, landIce] = fromLand([0, 1, 3].map(k => { const v = new Float32Array(n); for (let i = 0; i < n; i++) v[i] = rowAt(i, k); return v; }), wet.sea, W, H);
+    const [landZ, landT, landIce] = fromLand([TABLE_ROW.z, TABLE_ROW.t, TABLE_ROW.ice].map(k => { const v = new Float32Array(n); for (let i = 0; i < n; i++) v[i] = rowAt(i, k); return v; }), wet.sea, W, H);
     // The share of organic matter of each square's loose ground, which the Earth view darkens it by (land.wgsl).
     const organic = w.index.has('organic') ? decode(w, 0, 'organic') : new Float32Array(n);
     // The soil's grain the laws read, each cell's (`World::soil`), over its samples' as the rock draws them: what the
@@ -458,15 +453,15 @@ export class Land {
     this.melt = table.melt;
     for (let i = 0; i < n; i++) {
       for (let c = 0; c < row; c++) data[at(c >> 2, i) + (c & 3)] = rowAt(i, c);
-      let a = at(3, i);
+      let a = at(TABLE_PLANE.surface, i);
       data[a] = ground[0][i] / 255; data[a + 1] = ground[1][i] / 255; data[a + 2] = ground[2][i] / 255; data[a + 3] = sea[i];
-      data[at(4, i)] = landIce[i];
-      data[at(4, i) + 2] = rain[i] * rainYearM;
-      a = at(5, i);
+      data[at(TABLE_PLANE.landIce, i)] = landIce[i];
+      data[at(TABLE_PLANE.landIce, i) + 2] = rain[i] * rainYearM;
+      a = at(TABLE_PLANE.view, i);
       data[a] = shown ? shown[i] / 255 : 0; data[a + 1] = organic[i]; data[a + 2] = landT[i]; data[a + 3] = landZ[i];
-      a = at(6, i);
+      a = at(TABLE_PLANE.grainShift, i);
       data[a] = coarse[i] - samplesGrain.coarse[i]; data[a + 1] = fine[i] - samplesGrain.fine[i];
-      data[at(SATURATED_AT >> 2, i) + (SATURATED_AT & 3)] = saturatedFrom(i);
+      data[at(TABLE_SATURATED_AT >> 2, i) + (TABLE_SATURATED_AT & 3)] = saturatedFrom(i);
     }
     const open = new Uint8Array(n);
     for (let i = 0; i < n; i++) open[i] = sea[i] > 0 && data[4 * i] < this.sea - OPEN_SEA_M ? 1 : 0;
@@ -539,7 +534,7 @@ export class Land {
     if (!laws) return null;
     const m = this.tiles.map;
     const read = [this.slopeRead(), this.melt, BEACH_M, this.fade];
-    return { ...laws, 1: earthUniforms(look, read, [0, 0, m.w * m.cell_m, m.h * m.cell_m], this.sea, frame), 20: groundDetail(gpu), 21: 'tile' };
+    return { ...laws, [BIND.earth]: earthUniforms(look, read, [0, 0, m.w * m.cell_m, m.h * m.cell_m], this.sea, frame), [BIND.detailTex]: groundDetail(gpu), [BIND.detailSampler]: 'tile' };
   }
 
   /** The wind the map draws with now (`windOf`'s numbers; null before any came): a picture keeps it beside its moving
@@ -552,7 +547,7 @@ export class Land {
    * drawn with, never a later frame's. Null before the first table. */
   stillBinds(gpu: Gpu, wind: Uint16Array | null): Draw['binds'] | null {
     if (!this.data) return null;
-    return { 20: groundDetail(gpu), 21: 'tile', 31: wind && wind !== this.windData ? this.pastWind(gpu, wind) : this.windOf(gpu), 32: 'smooth' };
+    return { [BIND.detailTex]: groundDetail(gpu), [BIND.detailSampler]: 'tile', [BIND.windTex]: wind && wind !== this.windData ? this.pastWind(gpu, wind) : this.windOf(gpu), [BIND.windSampler]: 'smooth' };
   }
 
   /** The texture of the wind of a frame before, `data` (`windNow` as it was), made where none holds it; the oldest let go
@@ -634,7 +629,7 @@ export class Land {
       .vec4(t.now, TILE_FADE_MS, this.melt, l.line).vec4(l.soil_m, l.wet_depth, l.rooted_from, l.film).vec4(l.channel_width, l.channel_width_exp, l.channel_depth, l.channel_depth_exp)
       .vec4(s.across, s.down, s.depth, this.drawn).vec4(tm.along_wrap, l.flood, l.flood ** -l.station, l.flood_load).vec4(...l.line_law)
       .vec4(moment.share, moment.worldS / DAY_S, moment.realS, this.rows);
-    return { 8: u.buffer, 9: t.atlas, 10: t.pages, 11: t.tiles, 12: this.tex, 13: t.areas, 24: t.others, 17: this.flows, 18: this.rock, 19: 'smooth', 30: this.floods, 31: this.windOf(gpu), 32: 'smooth', ...felled.binds };
+    return { [BIND.land]: u.buffer, [BIND.atlas]: t.atlas, [BIND.pages]: t.pages, [BIND.tileOf]: t.tiles, [BIND.table]: this.tex, [BIND.areas]: t.areas, [BIND.others]: t.others, [BIND.flows]: this.flows, [BIND.rockField]: this.rock, [BIND.floodTex]: this.floods, [BIND.windTex]: this.windOf(gpu), [BIND.windSampler]: 'smooth', ...felled.binds };
   }
 
   /** The wind's texture on `gpu` (a calm 1 x 2 texel one before any came), sent where it is new. */

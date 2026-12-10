@@ -3,7 +3,7 @@
 // are sent to the card only when its numbers change.
 import type { Gpu, Texture } from '../gpu';
 import type { MotionKey } from './walk-types';
-import { ANIMAL_CODE, KEYS_ACROSS, KEY_TEXELS } from '../shader-consts';
+import { ANIMAL_CODE, KEYS_ACROSS, KEY_TEXELS } from '../layout';
 
 /** The rows of the key texture (each `KEYS_ACROSS` keys of `KEY_TEXELS` texels: shader-consts.ts; `packKey` is the only writer of a key's
  * texels, members.wgsl the only reader), and the most keys it holds. */

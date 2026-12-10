@@ -17,6 +17,7 @@ import { Camera, Gesture } from './gesture';
 import { FRAME_BUDGET_MS, FrameParts, Pace } from './pace';
 import { Beat, Motion } from './beat';
 import { Ticks, BEAT_EARLY } from './ticks';
+import { BIND } from './layout';
 
 const LAT_STEP = 30; // degrees between a globe's lines of latitude
 const css = (name: string) => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
@@ -977,7 +978,7 @@ export class MapView {
       // (Shown smaller than it was drawn, the picture reads its mip levels: made the first time.)
       if (!p.mipped && p.t.w > p.w * s * d * (1 + ROUNDED)) { gpu.mipmap(p.t); p.mipped = true; }
       const r = [(ox + p.x * s) * d, (oy + p.y * s) * d, p.w * s * d, p.h * s * d], { rect, src, keep } = this.reach(p, r, d);
-      q.draw('picture', { rect, src, alpha: i === pics.length - 1 ? alpha : 1, binds: { 1: p.t, 2: 'smooth', 3: keep.buffer } }, true);
+      q.draw('picture', { rect, src, alpha: i === pics.length - 1 ? alpha : 1, binds: { [BIND.picture]: p.t, [BIND.pictureSampler]: 'smooth', [BIND.keep]: keep.buffer } }, true);
       top = r;
     });
     q.end();
@@ -1255,7 +1256,7 @@ export class MapView {
     const [W, H] = size, x0 = Math.min(Math.max(map[0], 0), W), x1 = Math.min(Math.max(map[2], x0), W);
     const y0 = Math.min(Math.max(map[1], 0), H), y1 = Math.min(Math.max(map[3], y0), H);
     const rects = covered ? [[0, 0, W, y0], [0, y1, W, H - y1], [0, y0, x0, y1 - y0], [x1, y0, W - x1, y1 - y0]] : [[0, 0, W, H]];
-    for (const rect of rects) if (rect[2] > 0 && rect[3] > 0) p.draw('backdrop', { rect, binds: { 1: backdrop.buffer } }, false);
+    for (const rect of rects) if (rect[2] > 0 && rect[3] > 0) p.draw('backdrop', { rect, binds: { [BIND.backdrop]: backdrop.buffer } }, false);
   }
 
   /** The time the fire's marks on the ground stand at, ms (the clock's, between.ts). */
@@ -1322,7 +1323,7 @@ export class MapView {
       this.windowTex = gpu.texture('shore', ask.n, ask.n, 'rgba8unorm', 1, 1, true);
     }
     const p = gpu.pass(this.windowTex);
-    p.draw('shore', { rect: [0, 0, ask.n, ask.n], binds: { ...ground, 2: new Uniforms(1).vec4(...ask.rect).buffer } }, false);
+    p.draw('shore', { rect: [0, 0, ask.n, ask.n], binds: { ...ground, [BIND.window]: new Uniforms(1).vec4(...ask.rect).buffer } }, false);
     p.end();
     this.windowBusy = true;
     const tiles = this.land?.contents() ?? '', at = performance.now();

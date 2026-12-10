@@ -4,6 +4,7 @@
 import { Back, Box, Texture, Format, TexelData, Sampler, Pass, Draw, Warming, programs, drawHeader } from './gpu';
 import { spend } from './cost';
 import { trace } from './trace';
+import { BIND } from './layout';
 
 /** A linked program: where each binding of its WGSL lies. */
 interface Linked { prog: WebGLProgram; units: { unit: number; texture: number; sampler: number | null }[] }
@@ -44,7 +45,7 @@ class WebGl2 implements Back {
   /** The slot of each WGSL binding number a program reads a uniform block at (`uniformSlots`). */
   private slots = uniformSlots();
 
-  /** The noise's gradients every program that draws noise reads (`NOISE_BINDING`), made with the context. */
+  /** The noise's gradients every program that draws noise reads (`BIND.noiseGradients`), made with the context. */
   private noise!: WebGl2Texture;
   /** Of each format: its internal format, the format of its data and the type of its data's numbers. */
   private formats: Record<Format, [number, number, number]>;
@@ -164,7 +165,7 @@ class WebGl2 implements Back {
         for (const u of l.units) {
           gl.activeTexture(gl.TEXTURE0 + u.unit);
           // (The noise's gradients are the renderer's own: no draw gives them.)
-          const tex = (u.texture === NOISE_BINDING ? this.noise : d.binds[u.texture]) as WebGl2Texture;
+          const tex = (u.texture === BIND.noiseGradients ? this.noise : d.binds[u.texture]) as WebGl2Texture;
           gl.bindTexture(tex.array ? gl.TEXTURE_2D_ARRAY : gl.TEXTURE_2D, tex.tex);
           gl.bindSampler(u.unit, this.samplers[u.sampler === null ? 'texel' : d.binds[u.sampler] as Sampler]);
         }
@@ -333,7 +334,7 @@ class WebGl2 implements Back {
 
 /** The binding of the noise's gradients (draw.wgsl `noise_gradients`) and the lattice points a side of its table
  * (draw.wgsl `NOISE_SIDE`). */
-const NOISE_BINDING = 29, NOISE_SIDE = 256;
+const NOISE_SIDE = 256;
 /** The noise's gradients (draw.wgsl `gradient_pair`): of each lattice point of the table, row by row, the two 16-bit
  * halves of its random word of stream 0 (draw.wgsl `lowbias`, lowbias32, Wellons 2018), each -1..1, then those of the
  * point east of it (the table wraps), four floats a texel. */

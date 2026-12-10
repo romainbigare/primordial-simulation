@@ -3,6 +3,7 @@
 import { Gpu, Texture, Sampler, Uniforms } from './gpu';
 import { Fields, FIELD_TEXTURES } from './fields';
 import { RGB } from './earth';
+import { BIND } from './layout';
 
 /** The stops a layer's ramp holds at most (colour.wgsl `Earth.ramp`). */
 const RAMP_STOPS = 10;
@@ -73,7 +74,7 @@ export class FieldWindow {
       gpu.write(this.view, data);
       this.viewKey = key;
     }
-    return { ...this.textures, 1: earthUniforms(look, f.look, f.place), 5: this.view!, 6: 'smooth' };
+    return { ...this.textures, [BIND.earth]: earthUniforms(look, f.look, f.place), [BIND.viewField]: this.view!, [BIND.smoothSampler]: 'smooth' };
   }
 
   drop(gpu: Gpu | null): void {

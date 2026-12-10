@@ -20,7 +20,7 @@ import { SITES_SIDE, SlotTable, TakerCell, TakerFlow, Takers, readTakers } from 
 import type { CoverField } from './canopy';
 import { baked } from './animal-form';
 import { BodyRef, KeyBook } from './walk/walk-keys';
-import { ANIMALS_BINDING, KEYS_BINDING, SHADOW_REACH } from './shader-consts';
+import { BIND, HERD_SLOTS, SHADOW_REACH } from './layout';
 import { WalkNav } from './walk/walk-nav';
 import { coverOf, navOf } from './walk/walk-nav-world';
 import { Timetable, Timetables } from './walk/walk-timetable';
@@ -116,11 +116,11 @@ export class Creatures implements LiveLayer {
   /** The takers `takers` (tape/src/herds.rs; the same buffer while they did not change) of world `w` at its frame, or none
    * (another view than the earth's, or a tape). */
   set(w: World | null, takers: Uint8Array | null): void {
-    if (!w || !takers || !w.meta.herds) { this.world = null; this.source = null; this.before = null; this.after = { cells: [], flows: [], kills: [] }; return; }
+    if (!w || !takers) { this.world = null; this.source = null; this.before = null; this.after = { cells: [], flows: [], kills: [] }; return; }
     if (w !== this.world) { this.world = w; this.source = null; this.before = null; this.after = { cells: [], flows: [], kills: [] }; }
     if (takers === this.source) return;
     this.before = this.source ? this.after.cells : null;
-    this.after = readTakers(takers, w.meta.herds);
+    this.after = readTakers(takers);
     this.source = takers;
     this.frames++;
   }
@@ -131,7 +131,7 @@ export class Creatures implements LiveLayer {
     const w = this.world, land = this.land;
     if (!w || !land || !this.source) return null;
     const m = w.meta;
-    const table = this.tables.of(this.source, this.before, this.after, m.w, m.herds!.slots, Math.round(m.frames[0].year * YEAR_MONTHS), m.cell_m, this.nav(land), nowS, PLAN_MS);
+    const table = this.tables.of(this.source, this.before, this.after, m.w, HERD_SLOTS, Math.round(m.frames[0].year * YEAR_MONTHS), m.cell_m, this.nav(land), nowS, PLAN_MS);
     this.trails.use(table);
     return table;
   }
@@ -275,7 +275,7 @@ export class Creatures implements LiveLayer {
     f.waiting.push(...missing);
     if (missing.length) return;
     this.rect = [v.x0, v.y0, v.x1 - v.x0, v.y1 - v.y0];
-    this.binds = { ...laws, ...f.depth, 3: this.uniforms(v, t - keys.epochS, alpha).buffer, 20: v.detail, 21: 'tile', [ANIMALS_BINDING]: v.animals, [KEYS_BINDING]: keys.texture };
+    this.binds = { ...laws, ...f.depth, [BIND.herds]: this.uniforms(v, t - keys.epochS, alpha).buffer, [BIND.detailTex]: v.detail, [BIND.detailSampler]: 'tile', [BIND.animalsTex]: v.animals, [BIND.keys]: keys.texture };
     this.instances = count;
   }
 
