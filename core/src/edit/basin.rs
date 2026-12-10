@@ -152,6 +152,13 @@ impl World {
         drop(s);
         self.move_ground(&cells, 0.0, &[]);
         crate::flow::build::reshape(self);
+        self.fill_basin(centre, liquid);
+        true
+    }
+
+    /// The dug basin filled with the liquid `liquid`: the pond under its centre sample `centre` poured to its level, then
+    /// the month's passes run over the settled basin.
+    fn fill_basin(&mut self, centre: usize, liquid: usize) {
         // What fills it: the pond under its centre, to its level (its pass, the lowest the liquid leaves by); none
         // where its floor opened to the open low ground, whose liquid stands there already.
         let s = self.terrain_samples();
@@ -172,7 +179,6 @@ impl World {
             from = self.pond_levels()[pond as usize];
         }
         crate::month_start(self);
-        true
     }
 
     /// The key liquid `liquid` poured into each cell's part of pond `pond`, in one pour (`flow::pour`): over each of its

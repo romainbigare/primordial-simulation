@@ -137,38 +137,16 @@ impl Pool {
             v.clear();
             v.resize(nodes.len(), 0.0);
         });
-        let steps = |q: usize| wet.steps(y, nodes[q] as usize);
-        let sums = |q: usize, k: usize| if k == 0 { [0.0; 2] } else { [steps(q)[k - 1][1], steps(q)[k - 1][2]] };
-        // Each raining node's entries below its ratio now, a ratio it stands at counted below where the vapour rises,
-        // found from where its last day ended (`Room::ended`); and the rain then, (a x + b) / tau mol/s.
-        let below = |up: bool, k: &mut Vec<usize>| {
-            k.clear();
-            k.extend(raining.iter().map(|&q| {
-                let (r, st) = ((self.v[q] * x0 + self.off[q]) / self.full[q], steps(q));
-                let under = |c: &[f64; 3]| if up { c[0] <= r } else { c[0] < r };
-                let mut p = ended[q].min(st.len());
-                while p < st.len() && under(&st[p]) {
-                    p += 1;
-                }
-                while p > 0 && !under(&st[p - 1]) {
-                    p -= 1;
-                }
-                p
-            }));
-        };
-        let terms = |q: usize, k: usize| {
-            let [s1, s2] = sums(q, k);
-            [self.v[q] * s1, self.off[q] * s1 - self.full[q] * s2]
-        };
-        let rate = |x: f64, [a, b]: [f64; 2]| (self.c + self.s * x) / dt - (a * x + b) / tau;
-        let mut ab = [0.0; 2];
-        below(true, k);
-        raining.iter().zip(k.iter()).for_each(|(&q, &k)| terms(q, k).iter().zip(&mut ab).for_each(|(t, s)| *s += t));
+        let cx = DayCx { pool: self, wet, y, nodes, dt, tau };
+        let rate = |x: f64, ab: [f64; 2]| cx.rate(x, ab);
+        let terms = |q: usize, k: usize| cx.terms(q, k);
+        let steps = |q: usize| cx.steps(q);
+        cx.below(true, x0, (raining, ended), k);
+        let mut ab = cx.sum_terms(raining, k);
         let up = rate(x0, ab) > 0.0;
         if !up {
-            below(false, k);
-            ab = [0.0; 2];
-            raining.iter().zip(k.iter()).for_each(|(&q, &k)| terms(q, k).iter().zip(&mut ab).for_each(|(t, s)| *s += t));
+            cx.below(false, x0, (raining, ended), k);
+            ab = cx.sum_terms(raining, k);
         }
         // The next ratio each node reaches, as the block's vapour there.
         let (sign, len) = (if up { -1.0 } else { 1.0 }, |q: usize| steps(q).len());
@@ -183,16 +161,7 @@ impl Pool {
         let (mut x, mut time, mut sum) = (x0, 0.0, 0.0);
         since.clear();
         since.resize(raining.len(), [0.0; 2]);
-        let mut flush = |n: usize, k: usize, (time, sum): (f64, f64), since: &mut [f64; 2]| {
-            let (q, span, held) = (raining[n], time - since[0], sum - since[1]);
-            if span > 0.0 {
-                let [s1, s2] = sums(q, k);
-                let m = (((self.v[q] * held + self.off[q] * span) * s1 - self.full[q] * s2 * span) / tau).max(0.0);
-                rain[q] += m;
-                ratio[q] += m * (self.v[q] * held / span + self.off[q]) / self.full[q];
-            }
-            *since = [time, sum];
-        };
+        let mut flush = |n: usize, k: usize, now: (f64, f64), since: &mut [f64; 2]| cx.flush(raining[n], k, now, since, (&mut *rain, &mut *ratio));
         while time < dd {
             let (f, left) = (rate(x, ab), dd - time);
             if (up && f <= 0.0) || (!up && f >= 0.0) {
@@ -230,6 +199,77 @@ impl Pool {
         (0..raining.len()).for_each(|n| flush(n, k[n], (time, sum), &mut since[n]));
         raining.iter().zip(k.iter()).for_each(|(&q, &k)| ended[q] = k);
         sum / dd
+    }
+}
+
+/// What one day of a block's vapour (`Pool::day`) reads: the pool, the rain steps of its nodes, the raining gas and the step.
+struct DayCx<'a> {
+    pool: &'a Pool,
+    wet: &'a Wet,
+    y: usize,
+    nodes: &'a [u32],
+    dt: f64,
+    tau: f64,
+}
+
+impl DayCx<'_> {
+    /// The ratios at which block node `q` starts or stops raining, with the rain's slope and offset there (`Wet::steps`).
+    fn steps(&self, q: usize) -> &[[f64; 3]] {
+        self.wet.steps(self.y, self.nodes[q] as usize)
+    }
+
+    /// The slope and offset sums of the first `k` entries of node `q`'s steps.
+    fn sums(&self, q: usize, k: usize) -> [f64; 2] {
+        if k == 0 { [0.0; 2] } else { [self.steps(q)[k - 1][1], self.steps(q)[k - 1][2]] }
+    }
+
+    /// Node `q`'s rain over `tau` below its `k` entries, as `a x + b`, in the block's vapour `x`.
+    fn terms(&self, q: usize, k: usize) -> [f64; 2] {
+        let [s1, s2] = self.sums(q, k);
+        [self.pool.v[q] * s1, self.pool.off[q] * s1 - self.pool.full[q] * s2]
+    }
+
+    /// The rate of the block's vapour, mol/s, at `x` mol, its nodes raining by `ab`.
+    fn rate(&self, x: f64, [a, b]: [f64; 2]) -> f64 {
+        (self.pool.c + self.pool.s * x) / self.dt - (a * x + b) / self.tau
+    }
+
+    /// The sum of the terms of the raining nodes at their entries `k`, in node order.
+    fn sum_terms(&self, raining: &[usize], k: &[usize]) -> [f64; 2] {
+        let mut ab = [0.0; 2];
+        raining.iter().zip(k.iter()).for_each(|(&q, &k)| self.terms(q, k).iter().zip(&mut ab).for_each(|(t, s)| *s += t));
+        ab
+    }
+
+    /// Each raining node's entries below its ratio now, a ratio it stands at counted below where the vapour rises (`up`),
+    /// found from where its last day ended (`Room::ended`).
+    fn below(&self, up: bool, x0: f64, (raining, ended): (&[usize], &[usize]), k: &mut Vec<usize>) {
+        let pool = self.pool;
+        k.clear();
+        k.extend(raining.iter().map(|&q| {
+            let (r, st) = ((pool.v[q] * x0 + pool.off[q]) / pool.full[q], self.steps(q));
+            let under = |c: &[f64; 3]| if up { c[0] <= r } else { c[0] < r };
+            let mut p = ended[q].min(st.len());
+            while p < st.len() && under(&st[p]) {
+                p += 1;
+            }
+            while p > 0 && !under(&st[p - 1]) {
+                p -= 1;
+            }
+            p
+        }));
+    }
+
+    /// Books node `q`'s rain and its ratio since its last change (`since`) up to `now` (time, vapour integral), mol.
+    fn flush(&self, q: usize, k: usize, (time, sum): (f64, f64), since: &mut [f64; 2], (rain, ratio): (&mut [f64], &mut [f64])) {
+        let (pool, span, held) = (self.pool, time - since[0], sum - since[1]);
+        if span > 0.0 {
+            let [s1, s2] = self.sums(q, k);
+            let m = (((pool.v[q] * held + pool.off[q] * span) * s1 - pool.full[q] * s2 * span) / self.tau).max(0.0);
+            rain[q] += m;
+            ratio[q] += m * (pool.v[q] * held / span + pool.off[q]) / pool.full[q];
+        }
+        *since = [time, sum];
     }
 }
 
