@@ -208,7 +208,7 @@ fn frame_bytes(w: &pcore::World, f: &Frame, over: bool) -> Vec<u8> {
         let k = (f.first[1] + at / f.across) * across + f.first[0] + at % f.across;
         (k as u32, pcore::flow::swollen(w, k, f.channel[at] as f64))
     }).collect();
-    crate::swollen_bytes(w, &swollen, &mut b);
+    crate::frames::swollen_bytes(w, &swollen, &mut b);
     b.extend((f.marked.len() as u32).to_le_bytes());
     f.marked.iter().for_each(|k| b.extend(k.to_le_bytes()));
     b

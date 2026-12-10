@@ -1,0 +1,70 @@
+//! The settling and the undo of a stroke.
+
+use crate::{give, with};
+use serde_json::json;
+
+/// The relief the world's samples will be built from when its stroke settles (`tape::Ground::settled_relief_bytes`),
+/// the ground its edits shaped worn first, as settling does (`World::wear_edits`), for the page's ground to be made
+/// again while the world settles; nothing (`out_len` 0) where none can be told before.
+#[no_mangle]
+pub extern "C" fn settled_relief() -> *const u8 {
+    let bytes = with(|l| {
+        l.world.wear_edits();
+        tape::Ground::settled_relief_bytes(&l.world).unwrap_or_default()
+    });
+    give(bytes)
+}
+
+/// End the brush's stroke and run at once, with no time on the world's clock, what its edits start that takes no time
+/// (`World::settle`): the samples built again over the ground it shaped and the liquid settled over them (`ground`
+/// true: the page asks for the new version's relief), and the strikes burnt. Returns, as JSON, whether the ground was
+/// built again, each cell the flames reached and when, s after its strike (`burnt`: [cell, s] pairs), each cell a flood stands over and its depth, m (`flooded`: [cell, m] pairs), the takers the edits
+/// and their flames killed since the last settling (`slain`: of each cell and group of takers one record, `{cell, group, root, members, cause, ashore}`:
+/// the group's number among a cell's `GROUPS` (its slot's adults from 0, its young from 8: slot = group mod 8), the starting kind
+/// of its slot, the members that died, a real count, the cause as a word ("broken": an impact or its blast, "flame", "drowned"), and
+/// the place in squares from the map's north-west corner [x, y] where the flood laid the bodies of the drowned, null for the
+/// others, whose bodies lie in their cell), the squares whose
+/// centre lies in one of those cells (`squares`), of its planting why it placed nothing (`unplanted`: "" where it placed
+/// some), of its rain why none fell (`unrained`: "NoLand" where all fell on open liquid; "" where some fell on land, or
+/// it had none), the ground it planted, m² (`planted`), and what its roots held last month (`roots`, a share, or null), whether
+/// the stroke can be undone (`undo`: one of its edits was made), the open liquid it filled, m² (`filled`; all as
+/// `Ended`), and whether the page is to be sent a frame (`frame`: the world changed since the last, `Live::unframed`,
+/// or as it settled).
+#[no_mangle]
+pub extern "C" fn settle() -> *const u8 {
+    let out = with(|l| {
+        let e = l.settle();
+        let reached: std::collections::BTreeSet<usize> = e.done.burnt.iter().map(|b| b.0 as usize).collect();
+        let frame = l.unframed || e.done.ground || !e.done.burnt.is_empty() || !e.done.flooded.is_empty();
+        let mut out = json!(e.done);
+        (out["squares"], out["unplanted"], out["unrained"], out["planted"], out["roots"]) = (json!(l.cells.squares_in(|i| reached.contains(&i))), json!(e.unplanted), json!(e.unrained), json!(e.planted), json!(e.roots));
+        (out["undo"], out["filled"], out["frame"]) = (json!(e.undo), json!(e.filled), json!(frame));
+        out
+    });
+    give(out.to_string().into_bytes())
+}
+
+/// Put the world back as it was before the last stroke of the brush that changed it began, once (one level). Its
+/// samples take a new version (`Relief::version`, above every one before, so no version names two grounds), and the
+/// page asks for its relief as after a build. Returns, as JSON, whether there was a stroke to undo.
+#[no_mangle]
+pub extern "C" fn undo() -> *const u8 {
+    let out = with(|l| {
+        let Some((mut before, moved)) = l.before.take() else { return json!({"done": false}) };
+        l.changing();
+        // (Its samples kept as those of its new version: none are built again.)
+        let version = l.world.relief.version + 1;
+        before.terrain.rename_built(before.relief.version, version);
+        before.relief.version = version;
+        l.world = before;
+        // (A copy holds what Flow built, and not the tables of the map: they are built again.)
+        pcore::flow::ensure(&mut l.world);
+        l.stroke = None;
+        l.follow();
+        // (It moves back what the stroke moved.)
+        let last = l.since.last_mut().expect("a version");
+        last.moved = last.moved.or(moved);
+        json!({"done": true})
+    });
+    give(out.to_string().into_bytes())
+}

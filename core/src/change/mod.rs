@@ -6,11 +6,12 @@
 mod balance;
 mod booking;
 mod kernel;
+mod rate;
 mod rows;
 
 pub use balance::reversible;
 pub use kernel::Reactor;
-pub(crate) use kernel::open_catalyst;
+pub(crate) use rate::open_catalyst;
 
 use crate::{store::Class, AIR, World};
 use rows::Rows;

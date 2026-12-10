@@ -1,7 +1,8 @@
 //! The ground's tiles of the live viewer (the second worker's instance, `tape::Ground`), which need no world: the
 //! ground of a new island or of a saved world, made again on the relief the world built, its tiles and its rock.
 
-use crate::{give, handed, island, shape_of, GROUND};
+use crate::world::handed;
+use crate::{give, island, shape_of, GROUND};
 
 /// The ground a worker draws (`tape::Ground`), and the reflectance of each make of its bed, which its rock is coloured
 /// by (`colours`).

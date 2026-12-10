@@ -1,6 +1,6 @@
 //! Pairs of reactions that undo each other, and the amounts at which they balance in a node.
 
-use super::kernel::{scarce, Reactor};
+use super::{kernel::Reactor, rate::scarce};
 use crate::chem::{Chemistry, Phase};
 
 /// `Reactor::balance`: halvings of the interval that holds the balance, and the most mol it looks for.
