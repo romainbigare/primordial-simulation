@@ -1,4 +1,4 @@
-// The cells' table of the live world (tape/src/table.rs `Rows`, wasm/src/lib.rs `table`): a row of numbers for each cell
+// The cells' table of the live world (tape/src/table.rs `Rows`, wasm/src/frames.rs `table`): a row of numbers for each cell
 // of the world, which a square of the map reads from the cell that holds its centre (`of`). The worker sends the rows
 // that differ from the table the page holds, and the page lays them in place, so the page's table is always the latest
 // frame's whole.
@@ -31,7 +31,7 @@ export class CellTable {
   private start: Uint32Array;
   private squareList: Uint32Array;
 
-  /** `of`: the cell of each square of the map, row by row (wasm/src/lib.rs `squares`). */
+  /** `of`: the cell of each square of the map, row by row (wasm/src/frames.rs `squares`). */
   constructor(readonly of: Uint32Array, private shape: RowShape) {
     const cells = of.reduce((m, c) => Math.max(m, c + 1), 0);
     this.start = new Uint32Array(cells + 1);
@@ -56,7 +56,7 @@ export class CellTable {
   get placesAt(): number { return this.shape.row + this.kinds * this.shape.kind_row; }
   get deadAt(): number { return this.placesAt + this.shape.place_row; }
 
-  /** Lay the table `words` the worker sent (wasm/src/lib.rs `table`) over the one held: the first numbers of every row, and
+  /** Lay the table `words` the worker sent (wasm/src/frames.rs `table`) over the one held: the first numbers of every row, and
    * the rest of the rows that differ (all of them for a table of another shape). The cells whose rows changed are kept
    * (`changed`). */
   apply(words: ArrayBuffer): void {

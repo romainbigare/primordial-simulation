@@ -1,0 +1,99 @@
+// What is read back from the card: the last picture, the map's classes, and the ground window the waves read.
+import { Gpu, Uniforms, notMade } from './gpu';
+import type { FieldWindow } from './field-window';
+import type { MapState } from './map-state';
+import type { GroundWindow, MapPicture } from './map-types';
+import { BIND } from './layout';
+
+/** The window's heights blurred over `WINDOW_BLUR` texels either way (a box, along each axis): the tiles it is read from are
+ * of different depths, and a step between two is no shore. The bytes of `data` (`GroundWindow`), made anew. */
+function smoothHeights(data: Uint8Array, n: number): Uint8Array {
+  const out = data.slice(), h = new Float32Array(n * n);
+  for (let i = 0; i < n * n; i++) h[i] = data[4 * i] * 256 + data[4 * i + 1];
+  for (const along of [true, false]) {
+    const was = h.slice();
+    for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) {
+      let sum = 0;
+      for (let d = -WINDOW_BLUR; d <= WINDOW_BLUR; d++) sum += was[(along ? y : Math.min(Math.max(y + d, 0), n - 1)) * n + (along ? Math.min(Math.max(x + d, 0), n - 1) : x)];
+      h[y * n + x] = sum / (2 * WINDOW_BLUR + 1);
+    }
+  }
+  for (let i = 0; i < n * n; i++) { const v = Math.round(h[i]); out[4 * i] = v >> 8; out[4 * i + 1] = v & 255; }
+  return out;
+}
+const WINDOW_BLUR = 3;
+
+/** A window is asked for `WINDOW_MARGIN` times as wide as the view, and asked for again where it is more than
+ * `WINDOW_COARSEST` times as wide as the view. */
+const WINDOW_MARGIN = 1.3, WINDOW_COARSEST = 3;
+/** A window is read again where the ground's tiles changed since it was drawn (`Land.contents`), no oftener than this, ms. */
+const WINDOW_REFRESH_MS = 1500;
+
+/** The last picture of the map drawn, read back from the card (the GPU's canvas itself is cleared once shown); null:
+ * none. */
+export async function lastPicture(st: MapState): Promise<MapPicture | null> {
+  const last = st.last, gpu = st.gpu, { s, ox, oy } = st.cam;
+  if (!last || !gpu) return null;
+  const p = { ...last, t: st.beat.shownOf(last.t) ?? last.t };
+  const box: MapPicture['box'] = [ox + p.x * s, oy + p.y * s, p.w * s, p.h * s];
+  return { w: p.t.w, h: p.t.h, data: await gpu.read(p.t), box };
+}
+
+/**
+ * THE GROUND LOOK'S ACCESSOR for what draws over the map on a GPU of its own (the waves, wave.wgsl; a card's textures are
+ * not shared between contexts): the ground's fine height and standing liquid over `rect` (m from the map's north-west
+ * corner: its west, north, width and height), as the map itself reads them (shaders/lib/land.wgsl `ground_at`: the
+ * tiles the page shows, at the depth drawn), `n` x `n` texels. Returns the last window read (null before the first), which
+ * may be of another rect; asks for a new one, drawn with the next frame and read back, where that does not hold `rect`
+ * or is much coarser. Call it every frame from the overlay.
+ */
+export function groundWindow(st: MapState, rect: [number, number, number, number], n: number): GroundWindow | null {
+  const got = st.windowGot;
+  const covers = got !== null && got.n === n && rect[0] >= got.rect[0] && rect[1] >= got.rect[1] && rect[0] + rect[2] <= got.rect[0] + got.rect[2]
+    && rect[1] + rect[3] <= got.rect[1] + got.rect[3] && got.rect[2] <= WINDOW_COARSEST * rect[2]
+    && (got.ground === st.land?.contents() || performance.now() - got.at < WINDOW_REFRESH_MS);
+  if (!covers && !st.windowBusy && !st.windowAsk) {
+    const grow = (WINDOW_MARGIN - 1) / 2;
+    st.windowAsk = { rect: [rect[0] - grow * rect[2], rect[1] - grow * rect[3], WINDOW_MARGIN * rect[2], WINDOW_MARGIN * rect[3]], n };
+  }
+  return got;
+}
+
+  /** Have the ground window's program made (it is large: a card may take seconds to make it), so the first window comes the
+   * moment one is asked for. Called as soon as a tool that draws waves is on. */
+export function warmGroundWindow(st: MapState): void { if (st.gpu) notMade(st.gpu, ['shore']); }
+
+/** Draw the ground window asked for (`groundWindow`) and read it back, once the card can (the program is made, the ground's
+ * tiles and laws are on it). */
+export function readWindow(st: MapState, gpu: Gpu): void {
+  const ask = st.windowAsk!, ground = st.land?.lawBinds(gpu);
+  if (!ground || notMade(gpu, ['shore']).length) return;
+  st.windowAsk = null;
+  if (st.windowTex?.w !== ask.n) {
+    if (st.windowTex) gpu.drop(st.windowTex);
+    st.windowTex = gpu.texture('shore', ask.n, ask.n, 'rgba8unorm', 1, 1, true);
+  }
+  const p = gpu.pass(st.windowTex);
+  p.draw('shore', { rect: [0, 0, ask.n, ask.n], binds: { ...ground, [BIND.window]: new Uniforms(1).vec4(...ask.rect).buffer } }, false);
+  p.end();
+  st.windowBusy = true;
+  const tiles = st.land?.contents() ?? '', at = performance.now();
+  gpu.read(st.windowTex).then(data => { st.windowGot = { rect: ask.rect, n: ask.n, data: smoothHeights(data, ask.n), ground: tiles, at }; st.windowBusy = false; });
+}
+
+/** Draw the classes of the map's squares, a pixel a square, and hand them to those that asked. */
+export function readClasses(st: MapState, gpu: Gpu, map: FieldWindow): void {
+  const asked = st.asked;
+  st.asked = [];
+  if (st.classes?.w !== st.w || st.classes.h !== st.h) {
+    if (st.classes) gpu.drop(st.classes);
+    st.classes = gpu.texture('classes', st.w, st.h, 'rgba8unorm', 1, 1, true);
+  }
+  const p = gpu.pass(st.classes);
+  p.draw('class', { rect: [0, 0, st.w, st.h], binds: map.binds(gpu, st.look) }, false);
+  p.end();
+  gpu.read(st.classes).then(rgba => {
+    const cls = Uint8Array.from({ length: st.w * st.h }, (_, i) => rgba[4 * i]);
+    asked.forEach(a => a(cls));
+  });
+}

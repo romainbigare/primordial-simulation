@@ -2,6 +2,7 @@
 // trail of a planting till the core settled it, and the page's frames a held stroke ticks at.
 import { along, AT_MOST, heldOf, type Editor, type GodPage } from './god-types';
 import { paintOf, type Stroke } from './god-paint';
+import { schedule } from './schedule';
 
 /** Of a tool that paints where the brush moves, the least time between two paints of a stroke, ms, and the least move
  * of the brush's centre between them, a share of its radius: cells are edited once a stroke, so a paint where the
@@ -56,7 +57,7 @@ export class Brushwork {
 
   /** Tick stroke `st` with `tick` at each of the page's frames while it is held. */
   frames(st: Stroke, tick: (st: Stroke) => void): void {
-    const next = () => { if (this.host.stroke() !== st) return; tick(st); st.frame = requestAnimationFrame(next); };
-    st.frame = requestAnimationFrame(next);
+    const next = () => { if (this.host.stroke() !== st) return; tick(st); st.frame = schedule.next(next); };
+    st.frame = schedule.next(next);
   }
 }

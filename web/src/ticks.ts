@@ -1,4 +1,4 @@
-// The animations of the map that beat in real time while the world and the view stand still: the water's light (map.ts
+// The animations of the map that beat in real time while the world and the view stand still: the water's light (map-compose.ts
 // `beatNow`) and the flames' frames. Each says how often it beats and when it is wanted; the map's one timer
 // (`betweenSoon`, with the keyframes of the world's blend and the layer's moves) asks when the soonest is due and runs
 // the ones whose step is over. Nothing beats where nothing is wanted.

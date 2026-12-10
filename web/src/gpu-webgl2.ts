@@ -1,17 +1,11 @@
 // The map's renderer on WebGL2 (gpu.ts): the programs' GLSL ES 3.00 as naga wrote it from their WGSL (web/shade),
 // each uniform block bound to a slot of its own (`uniformSlots`), each GLSL sampler on a texture unit of its own. A texture the
 // renderer draws into is drawn upside down (the draw header's `flip`), so its first row is its top, as the canvas's.
-import { Back, Box, Texture, Format, TexelData, Sampler, Pass, Draw, Warming, programs, drawHeader } from './gpu';
-import { spend } from './cost';
-import { trace } from './trace';
+import { Back, Box, Texture, Format, TexelData, Sampler, Pass, Draw, drawHeader } from './gpu';
+import { ProgramLinker } from './gpu-webgl2-programs';
+import { NOISE_SIDE, noiseTable } from './gpu-noise';
 import { BIND } from './layout';
 
-/** A linked program: where each binding of its WGSL lies. */
-interface Linked { prog: WebGLProgram; units: { unit: number; texture: number; sampler: number | null }[] }
-/** A program sent to compile and link (`build`): when, and the ms of the page's thread sending it took. */
-interface Built { prog: WebGLProgram; at: number; pageMs: number }
-/** The extension that compiles and links programs without stopping the page, and asks whether they are done. */
-interface Parallel { COMPLETION_STATUS_KHR: number }
 /** The extension that times what the card does (EXT_disjoint_timer_query_webgl2): a query of the time elapsed, and
  * whether a timing was disturbed (the card's clock jumped: its results mean nothing). */
 interface Timer { TIME_ELAPSED_EXT: number; GPU_DISJOINT_EXT: number }
@@ -27,23 +21,13 @@ class WebGl2Texture implements Texture {
 }
 
 class WebGl2 implements Back {
-  private linked = new Map<string, Linked>();
-  /** Programs sent to compile and link and not yet looked at (`build`, `finish`): each with when it was sent and the ms
-   * of the page's thread its sending took. */
-  private built = new Map<string, Built>();
-  /** How many programs were sent to compile and how many set up (`build`, `finish`): a timing during which either
-   * changed, or a program was being made, is not used (`timer`). */
-  private builds = 0;
-  private parallel: Parallel | null;
+  private programs: ProgramLinker;
   /** The card's timer (none: the browser has none), and whether a timing is under way (one at a time). */
   private timerExt: Timer | null;
   private timing = false;
-  private warming = new Warming(name => this.makeAhead(name), name => this.linked.has(name));
   private samplers!: Record<Sampler | 'texel', WebGLSampler>;
   /** A uniform buffer a slot (`uniformSlots`). */
   private buffers: WebGLBuffer[] = [];
-  /** The slot of each WGSL binding number a program reads a uniform block at (`uniformSlots`). */
-  private slots = uniformSlots();
 
   /** The noise's gradients every program that draws noise reads (`BIND.noiseGradients`), made with the context. */
   private noise!: WebGl2Texture;
@@ -51,7 +35,7 @@ class WebGl2 implements Back {
   private formats: Record<Format, [number, number, number]>;
 
   constructor(private gl: WebGL2RenderingContext, private canvas: HTMLCanvasElement, restored: () => void) {
-    this.parallel = gl.getExtension('KHR_parallel_shader_compile') as Parallel | null;
+    this.programs = new ProgramLinker(gl);
     this.timerExt = gl.getExtension('EXT_disjoint_timer_query_webgl2') as Timer | null;
     this.formats = { rgba8unorm: [gl.RGBA8, gl.RGBA, gl.UNSIGNED_BYTE], 'rgba8unorm-srgb': [gl.SRGB8_ALPHA8, gl.RGBA, gl.UNSIGNED_BYTE], rgba32float: [gl.RGBA32F, gl.RGBA, gl.FLOAT], rgba16float: [gl.RGBA16F, gl.RGBA, gl.HALF_FLOAT], rg16float: [gl.RG16F, gl.RG, gl.HALF_FLOAT], r16float: [gl.R16F, gl.RED, gl.HALF_FLOAT] };
     this.setUp();
@@ -59,7 +43,7 @@ class WebGl2 implements Back {
     // the card, which the browser drops the context for) is seen.
     canvas.addEventListener('webglcontextlost', e => { e.preventDefault(); reportError(new Error('gpu: the WebGL2 context was lost; the map is drawn again once the browser gives it back')); });
     canvas.addEventListener('webglcontextrestored', () => {
-      this.linked.clear(); this.built.clear(); this.warming.clear(); this.buffers = [];
+      this.programs.clear(); this.buffers = [];
       this.setUp();
       restored();
     });
@@ -158,7 +142,7 @@ class WebGl2 implements Back {
     return {
       draw: (name: string, d: Draw, blend: boolean) => {
         if (gl.isContextLost()) return;
-        const l = this.link(name);
+        const l = this.programs.link(name);
         gl.useProgram(l.prog);
         this.uniform(0, drawHeader(size, t ? -1 : 1, d));
         for (const [n, v] of Object.entries(d.binds)) if (v instanceof ArrayBuffer) this.uniform(+n, v);
@@ -176,17 +160,15 @@ class WebGl2 implements Back {
     };
   }
 
-  warm(name: string, first = false): void { this.warming.ask(name, first); }
+  warm(name: string, first = false): void { this.programs.warm(name, first); }
 
-  holdWarming(held: boolean): void { this.warming.hold(held); }
+  holdWarming(held: boolean): void { this.programs.holdWarming(held); }
 
-  /** (Only what is set up: whether one sent is done is asked by `makeAhead` alone, as each such question waits on WebKit
-   * for the program to be made.) */
-  ready(name: string): boolean { return this.linked.has(name); }
+  ready(name: string): boolean { return this.programs.ready(name); }
 
   submit(): void { this.gl.flush(); }
 
-  making(): string { return this.warming.pending(); }
+  making(): string { return this.programs.pending(); }
 
   about(): string {
     const gl = this.gl, info = gl.getExtension('WEBGL_debug_renderer_info');
@@ -209,8 +191,8 @@ class WebGl2 implements Back {
    * queue it draws from, as WebKit does, the time would be the program's, and without the card's timer the time till
    * `done` holds it.) */
   timer(): { end(): Promise<number | null> } {
-    const gl = this.gl, ext = this.timerExt, builds = this.builds;
-    const clean = (ms: number | null) => (builds === this.builds && !this.built.size ? ms : null);
+    const gl = this.gl, ext = this.timerExt, builds = this.programs.count;
+    const clean = (ms: number | null) => (builds === this.programs.count && !this.programs.making ? ms : null);
     if (!ext || this.timing || gl.isContextLost()) {
       return { end: () => { const t0 = performance.now(); return this.done().then(() => clean(performance.now() - t0)); } };
     }
@@ -257,119 +239,13 @@ class WebGl2 implements Back {
 
   /** Bind `data` as the uniform block of binding `n` (none: no program reads a uniform block there). */
   private uniform(n: number, data: ArrayBufferView | ArrayBuffer): void {
-    const gl = this.gl, slot = this.slots.get(n);
+    const gl = this.gl, slot = this.programs.slot(n);
     if (slot === undefined) return;
     this.buffers[slot] ??= gl.createBuffer();
     gl.bindBufferBase(gl.UNIFORM_BUFFER, slot, this.buffers[slot]);
     gl.bufferData(gl.UNIFORM_BUFFER, data, gl.DYNAMIC_DRAW);
   }
-
-  /** Program `name`, compiled and linked once (waiting for it where it is being made), its uniform blocks bound to their
-   * bindings and its samplers to units. */
-  private link(name: string): Linked {
-    return this.linked.get(name) ?? this.finish(name, this.built.get(name) ?? this.build(name), 'draw');
-  }
-
-  /** Send program `name` to compile and link, without asking how it went (which would wait for it). */
-  private build(name: string): Built {
-    const gl = this.gl, p = programs()[name], prog = gl.createProgram(), at = performance.now();
-    for (const [type, src] of [[gl.VERTEX_SHADER, p.vertex], [gl.FRAGMENT_SHADER, p.fragment]] as const) {
-      const s = gl.createShader(type)!;
-      gl.shaderSource(s, src); gl.compileShader(s); gl.attachShader(prog, s);
-    }
-    gl.linkProgram(prog);
-    const b = { prog, at, pageMs: performance.now() - at };
-    this.builds++;
-    spend('programs', b.pageMs);
-    this.built.set(name, b);
-    return b;
-  }
-
-  /** Program `name` sent as `b` (`build`), checked (waiting for it where it is not done) and set up: its uniform
-   * blocks bound to their bindings and its samplers to units. `how`: a draw needs it now, or it was made ahead
-   * (`warm`). Told to the debug log (trace.ts) with the ms since it was sent and the ms the page's thread spent on it
-   * (where the browser makes it on the page's thread, the page stops that long), summed as `programs` (cost.ts). */
-  private finish(name: string, b: Built, how: 'draw' | 'ahead'): Linked {
-    const gl = this.gl, p = programs()[name], prog = b.prog, t0 = performance.now();
-    this.built.delete(name);
-    if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) {
-      const logs = gl.getAttachedShaders(prog)?.map(s => gl.getShaderInfoLog(s)).join('\n');
-      throw new Error(`gpu: ${name}: ${gl.getProgramInfoLog(prog)}\n${logs}`);
-    }
-    gl.useProgram(prog);
-    const units: Linked['units'] = [];
-    for (const [glName, b] of Object.entries(p.binds)) {
-      if ('uniform' in b) {
-        const k = gl.getUniformBlockIndex(prog, glName);
-        if (k !== gl.INVALID_INDEX) gl.uniformBlockBinding(prog, k, this.slots.get(b.uniform[1])!);
-      } else {
-        gl.uniform1i(gl.getUniformLocation(prog, glName), units.length);
-        units.push({ unit: units.length, texture: b.texture[1], sampler: b.sampler ? b.sampler[1] : null });
-      }
-    }
-    const l = { prog, units };
-    this.linked.set(name, l);
-    this.builds++;
-    const now = performance.now();
-    spend('programs', now - t0);
-    trace('program', { name, how, made_ms: Math.round(now - b.at), page_ms: Math.round(b.pageMs + now - t0) });
-    return l;
-  }
-
-  /** Make program `name` ahead (`warm`): sent to compile and link, then set up once the browser says it is done
-   * (`KHR_parallel_shader_compile`); where it cannot say, set up when the page is idle (which waits for it then). */
-  private makeAhead(name: string): Promise<void> {
-    const b = this.build(name), gl = this.gl, parallel = this.parallel;
-    return new Promise(done => {
-      const look = () => {
-        if (gl.isContextLost() || this.built.get(name) !== b) return done();
-        if (parallel && !gl.getProgramParameter(b.prog, parallel.COMPLETION_STATUS_KHR)) { setTimeout(look, WARM_POLL_MS); return; }
-        this.finish(name, b, 'ahead');
-        done();
-      };
-      if (this.parallel) look(); else idle(look);
-    });
-  }
 }
-
-/** The binding of the noise's gradients (draw.wgsl `noise_gradients`) and the lattice points a side of its table
- * (draw.wgsl `NOISE_SIDE`). */
-const NOISE_SIDE = 256;
-/** The noise's gradients (draw.wgsl `gradient_pair`): of each lattice point of the table, row by row, the two 16-bit
- * halves of its random word of stream 0 (draw.wgsl `lowbias`, lowbias32, Wellons 2018), each -1..1, then those of the
- * point east of it (the table wraps), four floats a texel. */
-function noiseTable(): Float32Array {
-  const g = new Float32Array(2 * NOISE_SIDE * NOISE_SIDE);
-  for (let y = 0; y < NOISE_SIDE; y++) for (let x = 0; x < NOISE_SIDE; x++) {
-    let h = (Math.imul(x, 0x9e3779b1) ^ Math.imul(y, 0x85ebca77)) >>> 0;
-    h ^= h >>> 16; h = Math.imul(h, 0x7feb352d) >>> 0; h ^= h >>> 15; h = Math.imul(h, 0x846ca68b) >>> 0; h ^= h >>> 16;
-    g.set([((h & 0xffff) * 2) / 65535 - 1, ((h >>> 16) * 2) / 65535 - 1], 2 * (y * NOISE_SIDE + x));
-  }
-  const out = new Float32Array(4 * NOISE_SIDE * NOISE_SIDE);
-  for (let y = 0; y < NOISE_SIDE; y++) for (let x = 0; x < NOISE_SIDE; x++) {
-    const east = 2 * (y * NOISE_SIDE + (x + 1) % NOISE_SIDE), own = 2 * (y * NOISE_SIDE + x);
-    out.set([g[own], g[own + 1], g[east], g[east + 1]], 4 * (y * NOISE_SIDE + x));
-  }
-  return out;
-}
-
-/** Of each WGSL binding number any program reads a uniform block at, its slot of the context's uniform buffers: the
- * numbers in order, from 0. WebGL2 promises only `MAX_UNIFORM_BUFFER_BINDINGS` = 24 slots (Apple's GPUs give no more)
- * and the WGSL numbers run past that; there are fewer of them than slots (web/shade `UNIFORM_SLOTS_MOST`). */
-function uniformSlots(): Map<number, number> {
-  const numbers = new Set<number>();
-  for (const p of Object.values(programs())) for (const b of Object.values(p.binds)) if ('uniform' in b) numbers.add(b.uniform[1]);
-  return new Map([...numbers].sort((a, b) => a - b).map((n, slot) => [n, slot]));
-}
-
-/** How often a program made ahead is asked whether it is done, ms: seldom, as each question is a round trip to the
- * browser's GPU process that holds the page's thread (on WebKit it waits for all sent before it, the program too). */
-const WARM_POLL_MS = 200;
-/** The longest wait for the page to be idle before a program is made anyway, ms: a page that draws while the world
- * plays may never be idle, and the views that need the program would wait for it for ever. */
-const IDLE_MOST_MS = 1000;
-/** Run `f` when the page is idle, or after `IDLE_MOST_MS` (at once where the browser cannot say). */
-const idle = (f: () => void) => ('requestIdleCallback' in window ? requestIdleCallback(() => f(), { timeout: IDLE_MOST_MS }) : setTimeout(f, 0));
 
 /** How often a wait for the GPU looks whether it has finished, ms. */
 const FENCE_POLL_MS = 4;

@@ -1,0 +1,96 @@
+// The camera: what part of the map the screen shows, where a pointer lands on it, and the moves that set it (fit, zoom, a
+// flight to a place).
+import { schedule } from './schedule';
+import { MOVE_REST_MS } from './map-policy';
+import type { MapState } from './map-state';
+import type { View } from './map-types';
+
+/** The most pixels a metre takes on screen, and the least share of the fit's that a zoom out takes the map to. */
+const MOST_PX_PER_M = 80, LEAST_ZOOM = 0.5;
+
+/** How long a flight of the camera to a place takes, ms (`lookAt`). */
+const LOOK_MS = 900;
+
+/** The part of the map in view. */
+export function viewOf(st: MapState): View {
+  const { cam, w, h } = st, x0 = Math.max(0, -cam.ox / cam.s), y0 = Math.max(0, -cam.oy / cam.s);
+  const x1 = Math.min(w, (st.cv.clientWidth - cam.ox) / cam.s), y1 = Math.min(h, (st.cv.clientHeight - cam.oy) / cam.s);
+  return { x: x0, y: y0, w: Math.max(0, x1 - x0), h: Math.max(0, y1 - y0), s: cam.s, zoom: cam.s / st.fitScale() };
+}
+
+export function fit(st: MapState): void {
+  const [top, right, bottom, left] = st.covered, freeW = st.cv.clientWidth - left - right, freeH = st.cv.clientHeight - top - bottom;
+  const [x0, y0, x1, y1] = st.fillScreen && st.focus ? st.focus : [0, 0, st.w, st.h];
+  const k = st.fillScreen ? Math.min(freeW / (x1 - x0), freeH / (y1 - y0)) || 1 : st.fitScale();
+  st.cam = { s: k, ox: left + freeW / 2 - ((x0 + x1) / 2) * k, oy: top + freeH / 2 - ((y0 + y1) / 2) * k };
+  st.fitted = true; st.invalidate();
+}
+
+/** Draw the map out to the screen's edges and fit it to `focus` (squares: x0, y0, x1, y1; null: the whole map), or
+ * not (`fill` false: the map on the page, fitted whole). */
+export function setFill(st: MapState, fill: boolean, focus: [number, number, number, number] | null): void {
+  st.fillScreen = fill; st.focus = focus;
+  if (st.fitted && st.w) fit(st); else st.invalidate();
+}
+
+/** The controls over the map now cover its edges `covered` (css px: top, right, bottom, left); a fitted map fits
+ * anew. */
+export function setCovered(st: MapState, covered: [number, number, number, number]): void {
+  if (covered.every((v, k) => v === st.covered[k])) return;
+  st.covered = covered;
+  if (st.fitted && st.w) fit(st); else st.redraw();
+}
+
+/** Fly the camera to place (x, y), squares, at `s` css px a square (as `limit` allows), the place coming to rest at
+ * css px (px, py) of the map's canvas; the flight eases over `LOOK_MS`, its scale on a log scale. */
+export function lookAt(st: MapState, x: number, y: number, s: number, px: number, py: number): void {
+  schedule.cancel(st.flight);
+  const from = { ...st.cam }, to = limit(st, s), t0 = performance.now();
+  const [fx, fy] = placeUnder(st, px, py);
+  const step = () => {
+    const t = Math.min(1, (performance.now() - t0) / LOOK_MS), e = t * t * (3 - 2 * t);
+    const k = from.s * (to / from.s) ** e, cx = fx + (x - fx) * e, cy = fy + (y - fy) * e;
+    st.cam = { s: k, ox: px - cx * k, oy: py - cy * k };
+    st.fitted = false; viewMoved(st); st.invalidate();
+    if (t < 1) st.flight = schedule.next(step);
+  };
+  st.flight = schedule.next(step);
+}
+
+/** The place in the middle of the part of the map the controls leave free, squares. */
+export function sightAt(st: MapState): [number, number] {
+  const [top, right, bottom, left] = st.covered;
+  return placeUnder(st, (left + st.cv.clientWidth - right) / 2, (top + st.cv.clientHeight - bottom) / 2);
+}
+
+/** The place under css px (x, y) of the map's canvas, squares. */
+export function placeUnder(st: MapState, x: number, y: number): [number, number] { return [(x - st.cam.ox) / st.cam.s, (y - st.cam.oy) / st.cam.s]; }
+
+export function resize(st: MapState): void {
+  for (const [c, d] of [[st.gpuCv, st.drawnDpr()], [st.cv, st.dpr()]] as const) if (c) { c.width = Math.round(st.cv.clientWidth * d); c.height = Math.round(st.cv.clientHeight * d); }
+  if (st.fitted && st.w) fit(st);
+}
+
+export function cellAt(st: MapState, px: number, py: number): number {
+  let x = Math.floor((px - st.cam.ox) / st.cam.s);
+  const y = Math.floor((py - st.cam.oy) / st.cam.s);
+  if (st.globe && !st.fitted) x = ((x % st.w) + st.w) % st.w; // the map repeats east and west
+  return x >= 0 && y >= 0 && x < st.w && y < st.h ? y * st.w + x : -1;
+}
+
+/** The view moved now. */
+export function viewMoved(st: MapState): void {
+  const now = performance.now();
+  if (now - st.movedAt >= MOVE_REST_MS) st.movedDrawAt = now;
+  st.movedAt = now;
+  st.painterMoved();
+}
+
+  /** The scale a camera may take nearest `s`, css px a square: from `LEAST_ZOOM` of the fit to `MOST_PX_PER_M`. */
+export function limit(st: MapState, s: number): number { return Math.min(Math.max(s, st.fitScale() * LEAST_ZOOM), MOST_PX_PER_M * st.cellM); }
+
+export function zoomAt(st: MapState, px: number, py: number, k: number): void {
+  const c = st.cam, s = limit(st, c.s * k);
+  c.ox = px - ((px - c.ox) / c.s) * s; c.oy = py - ((py - c.oy) / c.s) * s; c.s = s;
+  st.fitted = false; viewMoved(st); st.invalidate();
+}

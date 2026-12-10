@@ -46,7 +46,7 @@ export class Effects {
   }
 
   /** Body `m` of the shower landed: its crater cut and the ground about it heated, in the stroke under way or resting
-   * (wasm/src/edit.rs `impact`), the world settling after it where `settle` (the core's `row` 1). */
+   * (wasm/src/edit/make.rs `impact`), the world settling after it where `settle` (the core's `row` 1). */
   private struck(host: EffectHost, m: Meteor, settle: boolean): void {
     const st = host.current();
     if (!st) return;

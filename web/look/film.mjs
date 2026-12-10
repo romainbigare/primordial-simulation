@@ -79,15 +79,15 @@ async function drawnAt(page, ms, file, say) {
   let told = 0;
   for (let round = 0; round < 2; round++) {
     await sleep(TICKS_MS);
-    await page.evaluate(() => { const m = window.__ew.map; m.invalidate(); window.__seen = m.last; });
+    await page.evaluate(() => { const m = window.__ew.map; m.invalidate(); window.__seen = m.st.last; });
     const round0 = Date.now();
     // (A frame drawn after the clock was held is waited for `FRAME_WAIT_MS` at most: a map that is asked to draw at every frame may not finish one while a slow card is busy, and then stands as the last drawn.)
-    while ((Date.now() - round0 < FRAME_WAIT_MS && !(await page.evaluate(() => { const m = window.__ew.map; return m.last !== window.__seen; }))) || !(await page.evaluate(quiet))) {
+    while ((Date.now() - round0 < FRAME_WAIT_MS && !(await page.evaluate(() => { const m = window.__ew.map; return m.st.last !== window.__seen; }))) || !(await page.evaluate(quiet))) {
       if (Date.now() - t0 > ANSWER_MOST_MS) throw new Error(`the picture at ${ms} ms was not drawn after ${ANSWER_MOST_MS / 1000} s`);
       if (Date.now() - t0 > told + SLOW_MS) { told += SLOW_MS; say(`    waiting ${told / 1000} s: ${JSON.stringify(await page.evaluate(waiting))}`); }
       await page.evaluate(beat);
       // (A frame the map has due and no timer asks for is asked for.)
-      await page.evaluate(() => { const m = window.__ew.map; if (m.gpuDue && !m.raf) m.redraw(); });
+      await page.evaluate(() => { const m = window.__ew.map; if (m.st.gpuDue && !m.st.raf) m.redraw(); });
       await sleep(250);
     }
   }

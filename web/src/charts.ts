@@ -2,6 +2,7 @@
 // filtered by a search. A missing value (null: a NaN the tape wrote, a mean of nothing) is a gap in the line and prints
 // as a dash, never as 0.
 import { fmt, missing, unitText } from './data';
+import { schedule } from './schedule';
 
 interface Card { name: string; xs: number[]; ys: (number | null)[]; el: HTMLElement; cv: HTMLCanvasElement; cur: HTMLElement; val: HTMLElement; unit: string }
 interface Section { title: string; el: HTMLDetailsElement; cards: Card[]; open: boolean }
@@ -102,7 +103,7 @@ export class Charts {
   }
 
   /** Draw once after a burst of section toggles. */
-  private later(): void { if (!this.raf) this.raf = requestAnimationFrame(() => { this.raf = 0; this.draw(); }); }
+  private later(): void { if (!this.raf) this.raf = schedule.next(() => { this.raf = 0; this.draw(); }); }
 
   draw(): void {
     const css = getComputedStyle(document.documentElement), line = css.getPropertyValue('--accent'), d = window.devicePixelRatio || 1;

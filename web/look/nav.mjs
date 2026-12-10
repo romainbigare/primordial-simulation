@@ -108,7 +108,7 @@ async function measure(page) {
 async function walls(page, mpp, body) {
   return page.evaluate(async ({ mpp, body }) => {
     const e = window.__ew, m = e.map, cv = document.getElementById('cv'), nav = window.__nav, cell = e.world.meta.cell_m, tiles = e.land.tiles;
-    const w = cv.clientWidth, h = cv.clientHeight, sq = x => Math.floor(x / cell), at = (px, py) => [((px - m.cam.ox) / m.cam.s) * cell, ((py - m.cam.oy) / m.cam.s) * cell];
+    const w = cv.clientWidth, h = cv.clientHeight, sq = x => Math.floor(x / cell), at = (px, py) => [((px - m.st.cam.ox) / m.st.cam.s) * cell, ((py - m.st.cam.oy) / m.st.cam.s) * cell];
     const [x0, y0] = at(0, 0), [x1, y1] = at(w, h);
     for (let cy = sq(y0); cy <= sq(y1); cy++) for (let cx = sq(x0); cx <= sq(x1); cx++) {
       for (let i = 0; i < 4000 && !tiles.navTile(cx, cy); i++) await new Promise(r => setTimeout(r, 15));

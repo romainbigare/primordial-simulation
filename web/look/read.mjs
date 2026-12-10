@@ -39,7 +39,7 @@ export function marks(page) {
       row += cells.rows;
       return { base: g.map(Math.floor), cells, margin: L.markMargin(l, k.felled) };
     });
-    const t = cm.marksTex[0], words = await e.map.gpu.read(t), P = k.planes, n = k.w;
+    const t = cm.marksTex[0], words = await e.map.st.gpu.read(t), P = k.planes, n = k.w;
     const texel = (plane, i) => 4 * ((((plane % L.PLANES_DOWN) * k.h + Math.floor(i / n)) * k.cols + Math.floor(plane / L.PLANES_DOWN)) * n + (i % n));
     const out = [];
     grids.forEach((g, l) => {

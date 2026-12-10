@@ -9,10 +9,9 @@
 // stepped over; ground steeper than a hoof holds is a wall, and a climb costs the work of lifting the body.
 import type { Body, Flow, GroundBox, Nav, Spread, V2, Wear } from './walk-types';
 import type { NavWorld } from './walk-nav-world';
-import { liquidShare, climbRatio, DRY, G, CLIMB_EFFICIENCY, AEROBIC_SCOPE, BRUSH_FACTOR, beatenShare, type Liquid, type River, type Node, type Grid, type Texel } from './walk-nav-law';
+import { liquidShare, climbRatio, G, CLIMB_EFFICIENCY, AEROBIC_SCOPE, BRUSH_FACTOR, beatenShare, type Node, type Grid, type Texel } from './walk-nav-law';
+import { NavGround } from './walk-nav-ground';
 import { Arena, GridSearch, type SearchOf } from './walk-search';
-import { type NavLie } from '../ground';
-import { channelAt, THREAD_DEEP } from '../land';
 
 /** A search over the walk's texels for the trails' spread reads each node as this many texels a side (a wall if any is). */
 const SPREAD_TEXELS = 2;
@@ -39,20 +38,13 @@ export class WalkNav implements Nav {
   private seen = -1;
   private bump = 0;
   private levels: Float32Array | null = null;
-  private rivers = new Map<number, River | null>();
-  private means = new WeakMap<NavLie, Float32Array>();
-  /** The tile last read, so a run of reads in one tile looks nothing up. */
-  private last: NavLie | null = null;
-  /** Whether a read since `path` began found a tile not made yet (it is asked for). */
-  private missing = false;
-  /** Whether a read of a tile not made yet asks for it (`onKept`). */
-  private asking = true;
+  private ground: NavGround;
   /** The nodes a search read, by the numbers of the body the ground asks of (`groundKind`) and the box, kept while the ground is the same (`nodesOf`). */
   private memo = new Map<string, { bump: number; boxes: Map<string, (Texel | undefined)[]> }>();
   /** The arrays the ways' searches take their cells' numbers in (a way is found before `path` returns, so one set serves them all). */
   private arena = new Arena();
 
-  constructor(private world: NavWorld) {}
+  constructor(private world: NavWorld) { this.ground = new NavGround(world); }
 
   get squares(): [number, number] { return this.world.squares; }
 
@@ -61,8 +53,7 @@ export class WalkNav implements Nav {
     if (stamp !== this.seen || (levels !== this.levels && this.levelsMoved(levels))) {
       this.seen = stamp;
       this.bump++;
-      this.rivers.clear();
-      this.last = null;
+      this.ground.clear();
     }
     this.levels = levels;
     return this.bump;
@@ -87,15 +78,11 @@ export class WalkNav implements Nav {
 
   /** The depth of the liquid over the point, m: a pond's, a flood's or a river's (0 on dry ground, and where the walk's
    * tile is not made yet). */
-  known(x: number, y: number): boolean { return this.texelOf(x, y) !== null; }
+  known(x: number, y: number): boolean { return this.ground.texelOf(x, y) !== null; }
 
-  onKept<T>(f: () => T): T {
-    const was = this.asking;
-    this.asking = false;
-    try { return f(); } finally { this.asking = was; }
-  }
+  onKept<T>(f: () => T): T { return this.ground.onKept(f); }
 
-  depthAt(x: number, y: number): number { return this.liquidAt(x, y).depth; }
+  depthAt(x: number, y: number): number { return this.ground.liquidAt(x, y).depth; }
 
   wall(b: Body, x: number, y: number): boolean { return this.nodeAt(b, x, y).share <= 0; }
 
@@ -111,110 +98,27 @@ export class WalkNav implements Nav {
    * for: the walk asks again). */
   path(b: Body, from: V2, to: V2, budgetMs: number): V2[] | null {
     void this.version; // (the frame's numbers it reads are the latest's)
-    this.missing = false;
+    this.ground.missing = false;
     const dist = Math.hypot(to[0] - from[0], to[1] - from[1]);
-    if (this.wall(b, to[0], to[1]) || this.missing) return null;
-    if (this.clear(b, from, to)) return this.missing ? null : [from, to];
-    if (this.missing) return null;
+    if (this.wall(b, to[0], to[1]) || this.ground.missing) return null;
+    if (this.clear(b, from, to)) return this.ground.missing ? null : [from, to];
+    if (this.ground.missing) return null;
     return this.search(b, from, to, Math.floor(budgetMs * OPENS_PER_MS), dist);
-  }
-
-  // ---- the liquid -------------------------------------------------------------------------------------------------
-
-  /** The walk's tile that holds the point (a point outside the map holds none), and the texel in it. */
-  private texelOf(x: number, y: number): { lie: NavLie; i: number; j: number } | null {
-    const { cellM } = this.world;
-    if (!this.inMap(x, y)) return null;
-    const cx = Math.floor(x / cellM), cy = Math.floor(y / cellM);
-    let lie = this.last;
-    if (!lie || lie.x !== cx || lie.y !== cy) lie = this.last = this.world.tile(cx, cy, this.asking);
-    if (!lie) { this.missing = true; return null; }
-    const side = this.world.tileSide;
-    return { lie, i: Math.min(Math.floor((x - cx * cellM) / lie.texel), side - 1), j: Math.min(Math.floor((y - cy * cellM) / lie.texel), side - 1) };
-  }
-
-  private inMap(x: number, y: number): boolean {
-    const { cellM, squares: [w, h] } = this.world;
-    return x >= 0 && y >= 0 && x < w * cellM && y < h * cellM;
-  }
-
-  /** The liquid over the point (`DRY` where there is none). */
-  private liquidAt(x: number, y: number): Liquid {
-    const t = this.texelOf(x, y);
-    return t ? this.liquidOf(t.lie, t.i, t.j, x, y) : DRY;
-  }
-
-  /** The liquid over the texel (`i`, `j`) of `lie`: the deepest of its pond's, the flood's over its sample and its river's. */
-  private liquidOf(lie: NavLie, i: number, j: number, x: number, y: number): Liquid {
-    const w = this.world, o = j * w.tileSide + i, h = lie.h[o];
-    const pond = lie.pond[o], level = pond >= 0 ? w.pondLevels()[pond] : NaN;
-    if (level > h) return { depth: level - h, speed: 0, width: Infinity };
-    const at = this.sampleOf(x, y), stands = w.floodAt(at), river = this.riverAt(lie, o, i, j);
-    const flood = stands > 0 && h <= this.meanOf(lie, at) + stands ? stands : 0;
-    if (river && river.depth >= flood) return { depth: river.depth, speed: river.speed, width: river.width };
-    return flood > 0 ? { depth: flood, speed: 0, width: Infinity } : DRY;
-  }
-
-  /** The terrain's sample that holds the point (x, y). */
-  private sampleOf(x: number, y: number): number {
-    const { sampleM, across } = this.world;
-    return Math.floor(y / sampleM) * across + Math.floor(x / sampleM);
-  }
-
-  /** The mean height of the texels of terrain sample `k` (of the tile `lie`: its sample lies in one square), m: the ground a
-   * flood's depth is stood over. */
-  private meanOf(lie: NavLie, k: number): number {
-    const w = this.world, per = w.cellM / w.sampleM;
-    let means = this.means.get(lie);
-    if (!means) {
-      const texels = w.sampleM / lie.texel, side = w.tileSide;
-      means = new Float32Array(per * per);
-      for (let sy = 0; sy < per; sy++) for (let sx = 0; sx < per; sx++) {
-        let sum = 0, n = 0;
-        for (let j = Math.floor(sy * texels); j < Math.floor((sy + 1) * texels); j++) for (let i = Math.floor(sx * texels); i < Math.floor((sx + 1) * texels); i++) { sum += lie.h[j * side + i]; n++; }
-        means[sy * per + sx] = n ? sum / n : 0;
-      }
-      this.means.set(lie, means);
-    }
-    const sx = (k % w.across) - lie.x * per, sy = Math.floor(k / w.across) - lie.y * per;
-    return means[sy * per + sx];
-  }
-
-  /** The river whose line is nearest the texel and whose water reaches it, with its depth over the texel (a parabola across
-   * the water, `THREAD_DEEP` times the mean depth in its thread) and its current: null where no channel's water does. The
-   * texel's footprint counts: the water is taken as far from the line as the texel's centre less half a texel, so a channel
-   * narrower than a texel still shows in the one it runs through. */
-  private riverAt(lie: NavLie, o: number, i: number, j: number): River | null {
-    const w = this.world, code = lie.code[o];
-    if (code === 0) return null;
-    const most = w.stepMost, wide = 2 * most + 1, side = w.tileSide, per = lie.texel / w.sampleM;
-    const own = (t: number) => Math.floor((t + 0.5) * per);
-    const k = own(lie.x * side + i) + ((code - 1) % wide) - most + (own(lie.y * side + j) + Math.floor((code - 1) / wide) - most) * w.across;
-    let r = this.rivers.get(k);
-    if (r === undefined) {
-      const q = w.flowAt(k), c = channelAt(w.laws, q);
-      r = q > 0 ? { width: c.width, depth: c.depth, speed: q / (c.width * c.depth) } : null;
-      this.rivers.set(k, r);
-    }
-    if (!r) return null;
-    const half = r.width / 2, away = Math.max(Math.abs(lie.sd[o]) - Math.max(lie.texel / 2 - half, 0), 0);
-    if (away >= half) return null;
-    return { width: r.width, depth: THREAD_DEEP * r.depth * (1 - (away / half) ** 2), speed: r.speed };
   }
 
   // ---- what the liquid does to a body -----------------------------------------------------------------------------
 
   private nodeAt(b: Body, x: number, y: number): Node {
-    const t = this.texelOf(x, y);
+    const t = this.ground.texelOf(x, y);
     // (Off the map is a wall; ground whose tile is not made yet is level and dry, and `missing` says so.)
-    if (!t) return { h: 0, share: this.inMap(x, y) ? 1 : 0 };
-    const share = liquidShare(b, this.liquidOf(t.lie, t.i, t.j, x, y));
+    if (!t) return { h: 0, share: this.ground.inMap(x, y) ? 1 : 0 };
+    const share = liquidShare(b, this.ground.liquidOf(t.lie, t.i, t.j, x, y));
     return { h: t.lie.h[t.j * this.world.tileSide + t.i], share: share > 0 && this.slopeAt(x, y) > HOLD_SLOPE ? 0 : share };
   }
 
   /** The height of the ground at the point, m (0 where no tile is made). */
   private heightAt(x: number, y: number): number {
-    const t = this.texelOf(x, y);
+    const t = this.ground.texelOf(x, y);
     return t ? t.lie.h[t.j * this.world.tileSide + t.i] : 0;
   }
 
@@ -265,8 +169,8 @@ export class WalkNav implements Nav {
     const y0 = Math.min(Math.max(Math.floor(box[1] / node), 0), Math.floor(lastTexel(w.squares[1] * w.cellM) / k)), y1 = Math.min(Math.max(Math.floor(box[3] / node), 0), Math.floor(lastTexel(w.squares[1] * w.cellM) / k));
     const tx0 = Math.floor((x0 * k) / per), tx1 = Math.floor(((x1 + 1) * k - 1) / per), ty0 = Math.floor((y0 * k) / per), ty1 = Math.floor(((y1 + 1) * k - 1) / per);
     if ((tx1 - tx0 + 1) * (ty1 - ty0 + 1) > BOX_TILES_MOST) return null;
-    for (let cy = ty0; cy <= ty1; cy++) for (let cx = tx0; cx <= tx1; cx++) if (!w.tile(cx, cy)) this.missing = true;
-    if (this.missing) return null;
+    for (let cy = ty0; cy <= ty1; cy++) for (let cx = tx0; cx <= tx1; cx++) if (!w.tile(cx, cy)) this.ground.missing = true;
+    if (this.ground.missing) return null;
     const bw = x1 - x0 + 1, bh = y1 - y0 + 1, size = bw * bh, base = this.nodesOf(b, `${x0},${y0},${bw},${bh},${k}`, size);
     arena.begin(size);
     const { weight, weighed, gen } = arena;
@@ -332,7 +236,7 @@ export class WalkNav implements Nav {
     if (!g) return null;
     const target = g.centre(g.at(to)), start = g.at(from), goal = g.at(to);
     const found = new GridSearch(this.edgesOf(g, n => { const p = g.centre(n); return Math.hypot(p[0] - target[0], p[1] - target[1]); }), start, this.arena);
-    if (found.run(opens, n => n === goal) !== goal || this.missing) return null;
+    if (found.run(opens, n => n === goal) !== goal || this.ground.missing) return null;
     return this.legs(b, from, to, found, goal, g.centre);
   }
 
@@ -341,8 +245,8 @@ export class WalkNav implements Nav {
    * tile of the ground is not made yet (it is asked for). */
   spread(b: Body, goal: V2, box: GroundBox, wear: Wear | null): Spread | null {
     void this.version;
-    this.missing = false;
-    if (this.wall(b, goal[0], goal[1]) || this.missing) return null;
+    this.ground.missing = false;
+    if (this.wall(b, goal[0], goal[1]) || this.ground.missing) return null;
     const arena = new Arena(), g = this.gridOf(b, box, SPREAD_TEXELS, wear, arena);
     if (!g) return null;
     const found = new GridSearch(this.edgesOf(g, () => 0), g.at(goal), arena);

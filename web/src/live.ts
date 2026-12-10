@@ -20,7 +20,7 @@ const ANSWER_MS = 1000;
  * (held until the map takes them, `takeDischarge`), and where load came into a body of liquid in the last month
  * (`plumes`), and the relief once the world built its samples anew (`takeRelief`). Each frame is answered once the page has drawn it (`shown`): while the
  * world plays, the worker posts the next only then. */
-/** The core's answer to `runUp` (wasm/src/edit.rs `run_up`): where the wave comes ashore, the way to the open liquid and the
+/** The core's answer to `runUp` (wasm/src/edit/reads.rs `run_up`): where the wave comes ashore, the way to the open liquid and the
  * height it holds, from the head of its bytes alone. */
 function runUpOf(b: Uint8Array): RunUp | null {
   const v = new DataView(b.buffer, b.byteOffset, b.byteLength);
@@ -34,27 +34,27 @@ const courseAsk = (s: CourseSpec) => ({ at: s.at, radius: s.radiusM, amount: s.a
 
 export class Live {
   world: World | null = null;
-  /** The cells' table of the latest frame (wasm/src/lib.rs `table`; null before the first). */
+  /** The cells' table of the latest frame (wasm/src/frames.rs `table`; null before the first). */
   cells: CellTable | null = null;
-  /** The parts the ground of a saved world is made of (wasm/src/lib.rs `ground_parts`), for the tiles' workers, taken once
+  /** The parts the ground of a saved world is made of (wasm/src/world.rs `ground_parts`), for the tiles' workers, taken once
    * (`takeGround`). */
   private ground: ArrayBuffer | null = null;
   private discharge: Uint16Array | null = null;
-  /** Where load came into a body of liquid in the last month: a sample (u32) and kg/s (f32) each (wasm/src/lib.rs
+  /** Where load came into a body of liquid in the last month: a sample (u32) and kg/s (f32) each (wasm/src/frames.rs
    * `plumes`). */
   plumes: Uint8Array = new Uint8Array(0);
-  /** The flood the surges left on the land, as wasm/src/lib.rs `flood` answers it. */
+  /** The flood the surges left on the land, as wasm/src/frames.rs `flood` answers it. */
   flood: Uint8Array = new Uint8Array(0);
-  /** The takers of every cell as of the last frame (wasm/src/lib.rs `takers`, tape/src/herds.rs): a new buffer each time
+  /** The takers of every cell as of the last frame (wasm/src/frames.rs `takers`, tape/src/herds.rs): a new buffer each time
    * they changed, so the page tells a new one by identity. */
   takers: Uint8Array = new Uint8Array(0);
-  /** The relief the world last built its samples from and its version, come since it was last taken (wasm/src/lib.rs
+  /** The relief the world last built its samples from and its version, come since it was last taken (wasm/src/world.rs
    * `relief`, `ground_version`). */
   private relief: Built | null = null;
   stats: Stats = { cells: 0, pace: 0, monthMs: 0, busy: 0, frameMs: 0, framing: 0, memory: 0 };
-  /** The version of the world's samples, as the last frame said (wasm/src/lib.rs `ground_version`). */
+  /** The version of the world's samples, as the last frame said (wasm/src/world.rs `ground_version`). */
   version = 0;
-  /** The starting kinds the world's plan places (wasm/src/edit.rs `kinds`). */
+  /** The starting kinds the world's plan places (wasm/src/edit/reads.rs `kinds`). */
   kinds: StartKind[] = [];
   private worker: Worker;
   /** The answers awaited about places, in the order asked (the worker answers in turn). */
@@ -179,7 +179,7 @@ export class Live {
     this.runUps.push(answer);
     this.worker.postMessage({ cmd: 'runup', at: [x, y], radius: radiusM, height: heightM, tool });
   }
-  /** Ask how high the wave of a crater `craterM` m in radius is in standing liquid, by the core's rule (wasm/src/edit.rs
+  /** Ask how high the wave of a crater `craterM` m in radius is in standing liquid, by the core's rule (wasm/src/edit/reads.rs
    * `splash_height`), the answer to `answer`. */
   splashHeight(craterM: number, answer: (heightM: number) => void): void {
     this.splashes.push(answer);

@@ -1,0 +1,66 @@
+// How the map is drawn as the view moves and as the world's frames blend, from what the card took (pace.ts): how soon, at
+// what share of the screen's pixels, and how many keyframes. The functions only read.
+import { FRAME_BUDGET_MS } from './pace';
+import { between } from './between';
+import type { MapState } from './map-state';
+import type { Pic } from './map-types';
+
+/** While the view moves (a pan, a pinch, a wheel: the last within `MOVE_REST_MS`), the last picture drawn is shown
+ * moved and scaled as the camera did, at each frame (`showMoved`), and nothing heavy is begun on the card: no ground's
+ * tile nor layer of its detail sent. On a card that draws a frame at the screen's pixels in `MOVE_DRAW_SHARE` of
+ * `FRAME_BUDGET_MS` or less the map is drawn anew at each frame as it moves; on a slower one it is drawn anew
+ * (`quick`) every `MOVE_REDRAW_MS` as it moves, at the share of the screen's pixels the card draws in that share of
+ * the budget (`moveScale`), so its detail follows the zoom, each new picture coming in over the one shown moved (in
+ * `FADE_MS`, whole before the next: a few pictures a second, no more, which spares the battery); once the view rests
+ * the map is drawn anew. */
+export const MOVE_REST_MS = 120, MOVE_DRAW_SHARE = 0.5;
+const MOVE_REDRAW_MS = 250;
+
+/** On a card so slow that a map drawn anew as the view moves takes it long even at `QUICK_SCALE` (a phone's, close in),
+ * those maps come no more often than lets the card spend this share of the time on them (`moveRedrawMs`): the frames
+ * shown moved between them, which a gesture waits on, find it free. */
+const MOVE_CARD_SHARE = 0.25;
+
+/** The least share of the screen's pixels along each axis a map drawn anew as the view moves is drawn at (`quick`,
+ * `moveScale`): a sixteenth of the pixels, a sixteenth of the time; and where no picture shown moved covers the map in
+ * view at least as sharp as it (a zoom out past the pictures of the area about the view), the map is drawn anew at
+ * once. */
+const QUICK_SCALE = 0.25;
+
+/** While the world's frames blend (between.ts) the map is drawn by the numbers at up to `KEYS_MOST` keyframes of the
+ * blend, as many as take the card no more than `KEY_BUDGET` of the blend's time (`keyCount`); the keyframes come in
+ * over one another by an even fade of the picture (`nextFade`), whose length is the time to the next. */
+const KEYS_MOST = 6, KEY_BUDGET = 0.25;
+
+/** Whether one of pictures `pics` of this look covers the map in view (its copies at `xs`, css px) at least as sharp
+ * as a frame drawn at `QUICK_SCALE`. */
+export function coversView(st: MapState, pics: (Pic | null)[], xs: number[]): boolean {
+  const { s, ox, oy } = st.cam, look = st.lookKey(), least = st.drawnDpr() * QUICK_SCALE;
+  const x0 = Math.max(0, xs[0]), x1 = Math.min(st.cv.clientWidth, xs[0] + xs.length * st.w * s);
+  const y0 = Math.max(0, oy), y1 = Math.min(st.cv.clientHeight, oy + st.h * s);
+  return pics.some(p => p !== null && p.look === look && p.t.w / (p.w * s) >= least
+    && ox + p.x * s <= x0 + 1 && ox + (p.x + p.w) * s >= x1 - 1 && oy + p.y * s <= y0 + 1 && oy + (p.y + p.h) * s >= y1 - 1);
+}
+
+/** How many keyframes a blend has: as many as the card draws whole in `KEY_BUDGET` of the time it takes (at most
+ * `KEYS_MOST`); one (the latest frame, come in over the frame before by an even fade) where the map is drawn at fewer
+ * pixels than the screen's, or no draw has been timed yet. */
+export function keyCount(st: MapState): number {
+  if (st.pace.share < 1 || !st.pace.known) return 1;
+  return Math.min(KEYS_MOST, Math.max(1, Math.floor((KEY_BUDGET * between.length()) / Math.max(st.pace.fullMs, 1))));
+}
+
+/** The share of the screen's pixels along each axis the map is drawn anew at as the view moves (`quick`): the most
+ * at which the last frames timed would take the card `MOVE_DRAW_SHARE` of `FRAME_BUDGET_MS`, so a frame that follows
+ * the view never waits long for it; no more than the screen's pixels, no less than `QUICK_SCALE` (also where none
+ * was timed). */
+export function moveScale(st: MapState): number {
+  const fits = st.pace.known ? Math.sqrt((MOVE_DRAW_SHARE * FRAME_BUDGET_MS) / Math.max(st.pace.fullMs, 1e-9)) : 0;
+  return Math.min(Math.max(fits, QUICK_SCALE), 1);
+}
+
+/** How often the map is drawn anew as the view moves (`quick`), ms: every `MOVE_REDRAW_MS`, or less often on a card
+ * that would spend more than `MOVE_CARD_SHARE` of the time on it (`moveScale`, `Pace.fullMs`). */
+export function moveRedrawMs(st: MapState): number {
+  return Math.max(MOVE_REDRAW_MS, (st.pace.fullMs * moveScale(st) ** 2) / MOVE_CARD_SHARE);
+}

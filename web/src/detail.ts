@@ -253,7 +253,7 @@ export function detailLost(): void {
   }
 }
 
-/** Whether the layers that came wait to be sent to the GPU (the map holds them while the view moves, map.ts `hold`). */
+/** Whether the layers that came wait to be sent to the GPU (the map holds them while the view moves, map-frame.ts `hold`). */
 let held = false;
 
 /** Hold the layers that come (`held`), or send them again. */

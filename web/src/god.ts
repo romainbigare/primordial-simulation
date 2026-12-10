@@ -1,5 +1,5 @@
 // God mode on the live map (handover 11): the player picks a tool in the menu and edits the world with a round brush
-// (wasm/src/edit.rs `brush`, the core's `World::edit`). Each tool stands in a class (god-tools.ts `godClasses`) with the
+// (wasm/src/edit/reads.rs `brush`, the core's `World::edit`). Each tool stands in a class (god-tools.ts `godClasses`) with the
 // `Run` that says how its stroke goes (god-run.ts); a stroke settles when it ends (`settle`: the ground built again, what
 // was heated burns). With a mouse the brush is where the pointer is; on a phone it stands at a sight in the middle of the
 // map (`GodPage.aim`) and a stroke lasts while the tool's big button is held. This is what the kinds share: the menu
@@ -17,6 +17,7 @@ import { Effects } from './god-effects';
 import { Pointer } from './god-pointer';
 import type { Stroke } from './god-paint';
 import { Brushwork } from './god-brushwork';
+import { schedule } from './schedule';
 import { DRIVERS, type Driver, type RunHost } from './god-run';
 import { FIRST_RADIUS, GodView, RADII_M, SIZE_SHOWN_MS, radiiFor } from './god-view';
 import type { BrushSpecs } from './brush-overlay';
@@ -244,7 +245,7 @@ export class God implements RunHost {
   end(): void {
     const st = this.stroke;
     if (!st) return;
-    clearTimeout(st.held); cancelAnimationFrame(st.frame);
+    clearTimeout(st.held); schedule.cancel(st.frame);
     this.stroke = null;
     this.page.stroked(false, st.now, st.tool.label, this.radius);
     if (!driverOf(st.tool).end(this, st)) return;
@@ -344,6 +345,6 @@ export class God implements RunHost {
   private sized(m: number): void {
     this.radius = m; this.view.sizeShownTill = performance.now() + SIZE_SHOWN_MS;
     this.show(); this.page.redraw();
-    window.setTimeout(() => this.page.redraw(), SIZE_SHOWN_MS);
+    schedule.after(SIZE_SHOWN_MS, () => this.page.redraw());
   }
 }

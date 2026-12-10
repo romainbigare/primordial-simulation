@@ -1,0 +1,84 @@
+// What moves in real time while the view stands still: the one timer of the world's blend keyframes, the layer's steps and
+// the animations that beat over the picture (the water's light, the live layer), and the wait for programs not made yet.
+import { schedule } from './schedule';
+import { between } from './between';
+import type { Gpu } from './gpu';
+import { MOVE_REST_MS, keyCount } from './map-policy';
+import type { MapState } from './map-state';
+import { viewOf } from './map-camera';
+
+/** How often a frame drawn without a program not made yet looks whether it is made, ms (`drawWhenMade`). */
+const MADE_POLL_MS = 50;
+
+/** Draw the map anew once the programs `waiting` that the frame just drawn went without are made (looked at every
+ * `MADE_POLL_MS`); till then it stays due. So no frame waits for a program to be made: it draws without it. */
+export function drawWhenMade(st: MapState, gpu: Gpu, waiting: string[]): void {
+  schedule.cancel(st.madeTimer);
+  st.wentWithout = waiting.length > 0;
+  if (!waiting.length) return;
+  st.gpuDue = true;
+  const look = () => {
+    if (waiting.every(name => gpu.ready(name))) { st.fadeNext(); st.redraw(); }
+    else st.madeTimer = schedule.after(MADE_POLL_MS, look);
+  };
+  st.madeTimer = schedule.after(MADE_POLL_MS, look);
+}
+
+/** Whether the water moves in real time: the page is seen, the map shows the earth, moving water shows in view (land.ts
+ * `watered`), the clock is not held (a picture of the tool, `between.hold`) and the card keeps up (pace.ts
+ * `WaterPace`). Then each picture shown is lit at the real time now (`lit`), while the world plays as while it stands
+ * still: the water moves as the live layer does, never by the pictures that fade in over each other. */
+export function waterLive(st: MapState): boolean {
+  const v = viewOf(st), land = st.land;
+  return !document.hidden && !!land && st.look.mode === 'earth' && !st.beat.pace.stopped(performance.now()) && !between.isHeld()
+    && land.watered(v.x, v.y, v.w, v.h, st.cellM / (v.s * st.drawnDpr()));
+}
+
+/** Whether the water's own beat draws the screen anew (`beatNow`): the water moves (`waterLive`), the last picture drawn
+ * holds moving water, the view rests and no picture comes in over another (each frame of a fade lights its pictures). */
+export function waterWanted(st: MapState): boolean {
+  const last = st.last;
+  return !!last?.motion && last.look === st.lookKey() && performance.now() - st.movedAt >= MOVE_REST_MS && !st.fade && waterLive(st);
+}
+
+/** The keyframe of the world's blend (between.ts) the map shows from now on: the next where it is due, and the picture
+ * that follows comes in over the last by an even fade till the clock reaches its share (`nextFade`). A new frame of the
+ * world starts the blend at share 0 (what the screen shows) or, where it is shown at once, at 1. The number of keyframes
+ * a blend has (`keyCount`) is set here from what a whole draw costs. */
+export function keyframe(st: MapState): void {
+  if (st.keysFor !== between.frames) { st.keysFor = between.frames; st.keyShare = between.running() ? 0 : 1; }
+  between.setKeys(keyCount(st));
+  const next = between.nextKey(st.keyShare);
+  if (next && next.wait <= 0) { st.keyShare = next.share; st.nextFade = { ms: next.ms, even: true }; st.fadeNext(); }
+  between.show(st.keyShare >= 1 && !between.running() ? null : st.keyShare);
+}
+
+/** Draw the next keyframe of the world's blend when its time comes (between.ts `nextKey`), or the layer's next step
+ * where it moves in real time (`GpuLayer.moving`: a gait), whichever is sooner: the one timer of every timed layer, and of the
+ * animations that beat over the picture drawn (`ticks`). The page is seen and, for the layer's moves, the map is drawn
+ * at the screen's own pixels. */
+export function betweenSoon(st: MapState): void {
+  schedule.cancel(st.keyTimer);
+  if (document.hidden) return;
+  const now = performance.now();
+  const next = st.keysFor === between.frames ? between.nextKey(st.keyShare) : null;
+  const step = st.pace.share < 1 ? null : st.layer?.moving?.() ?? null;
+  const drawn = Math.min(next ? next.wait + 1 : Infinity, step === null ? Infinity : step - (now % step) + 1);
+  const wait = Math.min(drawn, st.ticks.wait(now));
+  if (wait === Infinity) return;
+  st.keyTimer = schedule.after(wait, () => {
+    st.ticks.run(performance.now());
+    if (drawn <= wait + 1) st.invalidate(); else betweenSoon(st);
+  });
+}
+
+/** Whether the live layer (animals, flames: live-pass.ts) is drawn again at its own pace: some layer of it moves in view
+ * (`LivePass.moving`) and the page is seen and the map is drawn at the screen's own pixels (or the layer moves wherever,
+ * `LivePass.always`); or it went without a program
+ * that is not made yet (it is looked at every `MADE_POLL_MS`). */
+export function liveWanted(st: MapState): boolean {
+  return !document.hidden && (st.liveWaiting || ((st.pace.share >= 1 || st.live.always()) && st.live.moving() !== null));
+}
+
+/** How often the live layer is drawn again, times a second (`liveWanted`). */
+export function liveFps(st: MapState): number { return 1000 / (st.liveWaiting ? MADE_POLL_MS : st.live.moving() ?? MADE_POLL_MS); }

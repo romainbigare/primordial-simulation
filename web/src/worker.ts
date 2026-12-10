@@ -1,8 +1,8 @@
-// The live world: the core as WebAssembly (wasm/src/lib.rs) in a Web Worker, so that the page never freezes. The world
+// The live world: the core as WebAssembly (wasm/src/lib.rs, world.rs, frames.rs) in a Web Worker, so that the page never freezes. The world
 // is new, or a saved one the page hands in (a snapshot of `ew run`), and steps on the same way. It runs as
 // a separate script, built into the page as text (build.mjs), and started from a Blob. With each frame it posts the
 // cells' table (tape/src/table.rs), from which the page draws the state of the ground, the samples' discharge and load when
-// they changed enough to show (wasm/src/lib.rs `discharge`), where load came into a body of liquid (`plumes`), and the
+// they changed enough to show (wasm/src/frames.rs `discharge`), where load came into a body of liquid (`plumes`), and the
 // relief once the world built its samples anew (`relief`, with its version `reliefVersion`); it makes no pictures. The page answers each frame once it has
 // drawn it ('shown'). While the world plays, the next frame waits for that answer and the world steps on at the pace
 // asked: a page that draws slowly shows fewer frames (each the world's latest state), and never holds the world. A
@@ -116,7 +116,7 @@ let framed = 0, framingMs = 0, frameMs = 0, framing = 0;
 let runoffOf = '';
 /** The version of the samples (`ground_version`) whose relief the page has: a new one's is sent with the next frame. */
 let sentBuilds = 0;
-/** The takers (wasm/src/lib.rs `takers`) last posted: a frame carries them only when they differ. */
+/** The takers (wasm/src/frames.rs `takers`) last posted: a frame carries them only when they differ. */
 let sentTakers: Uint8Array | null = null;
 /** When the last frame was posted (ms), whether months were stepped since, and how many frames posted the page has not
  * yet drawn. */
@@ -276,7 +276,7 @@ host.onmessage = async e => {
     else if (m.cmd === 'shown') unshown = Math.max(0, unshown - m.frames);
     else if (m.cmd === 'probe' && core) host.postMessage({ kind: 'probe', text: text(core.probe(...m.at)) }, []);
     else if (m.cmd === 'runup' && core) {
-      // How far a wave runs up the land, by the core's rule (wasm/src/edit.rs `run_up`).
+      // How far a wave runs up the land, by the core's rule (wasm/src/edit/reads.rs `run_up`).
       const runup = bytes(core.run_up(m.at[0], m.at[1], m.radius, m.height, m.tool), core.out_len());
       host.postMessage({ kind: 'runup', runup }, [runup.buffer]);
     }
@@ -301,7 +301,7 @@ host.onmessage = async e => {
       if (sends.frame) postFrame('frame', true);
     }
     else if (m.cmd === 'brush' && core) {
-      // The brush between two months at the places of a paint (wasm/src/edit.rs `brush`): its answer says whether the
+      // The brush between two months at the places of a paint (wasm/src/edit/reads.rs `brush`): its answer says whether the
       // page is sent the preview of the ground it moved (of the part the paint may have moved, or whole; drawn till the
       // page's ground shows it) and a frame (with the relief of the ground's new version, where it built the samples
       // again).
@@ -313,7 +313,7 @@ host.onmessage = async e => {
       if (sends.frame) postFrame('frame', true);
     }
     else if (m.cmd === 'save' && core) {
-      // The world as a snapshot file (wasm/src/lib.rs `save_world`).
+      // The world as a snapshot file (wasm/src/world.rs `save_world`).
       const saved = bytes(core.save_world(), core.out_len());
       host.postMessage({ kind: 'saved', saved, year: core.year() }, [saved.buffer]);
     }

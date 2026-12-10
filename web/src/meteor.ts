@@ -1,7 +1,7 @@
 // The Meteor shower of god mode (god-tools.ts): while the brush is held, bodies fall from the sky at random places
 // under it, one every few tenths of a second, each seen falling for about a second. Where one strikes land the core
 // cuts its crater and heats the ground about it; where it strikes standing liquid it cuts its crater in the floor and
-// raises rings of waves (wasm/src/edit.rs `impact`: `Act::Impact`, `Act::Heat`; the waves are the Tsunami's, god-wave.ts
+// raises rings of waves (wasm/src/edit/make.rs `impact`: `Act::Impact`, `Act::Heat`; the waves are the Tsunami's, god-wave.ts
 // `WaveRun.launch`, which call the core's surge, `Act::Surge`, where they come ashore). Every
 // `SETTLE_EVERY_MS` a landing asks the world to settle at once, the stroke going on, so the map shows the world's own
 // craters, scorched ground and fire as the shower falls (front.ts). Let go, no more fall; those in the air still land and
@@ -10,6 +10,7 @@
 import type { MeteorSpec } from './brush-meteor';
 import type { Probe } from './god-types';
 import { Flashes } from './jolt';
+import { schedule } from './schedule';
 
 /** A body of the shower: where it lands (squares), its crater's radius and depth (m), when it began to fall and how
  * long it falls (ms), the way it comes from on the screen (a unit, x east, y south), its own number (its draws), when
@@ -155,7 +156,7 @@ export class Shower {
   clear(): void {
     this.held = false; this.falling = []; this.hits = []; this.asked = [];
     this.flashes.clear();
-    cancelAnimationFrame(this.frame); this.frame = 0;
+    schedule.cancel(this.frame); this.frame = 0;
     this.hooks.redraw();
   }
 
@@ -193,7 +194,7 @@ export class Shower {
 
   /** Run the shower's frames while a body falls or what landed shows. */
   private run(): void {
-    if (!this.frame) this.frame = requestAnimationFrame(() => this.tick());
+    if (!this.frame) this.frame = schedule.next(() => this.tick());
   }
 
   /** A frame: bodies begin to fall while held, those due land, waves that reached the shores are done with, and the map

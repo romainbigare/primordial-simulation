@@ -7,6 +7,7 @@
 import { World, decode } from './data';
 import { mapFields } from './earth';
 import { toScreen } from './style';
+import { schedule } from './schedule';
 
 /** A step of the loading: its words and its weight, its share of the whole bar. */
 export interface BootStep { label: string; weight: number }
@@ -94,7 +95,7 @@ export class Boot {
     this.top = this.slabCanvas();
     this.paintEarth();
     this.layTiles();
-    requestAnimationFrame(t => this.draw(t));
+    schedule.next(t => this.draw(t));
   }
 
   /** The steps of this loading, by key, in their order. */
@@ -198,7 +199,7 @@ export class Boot {
       this.root.style.opacity = String(Math.max(0, 1 - a));
       if (a >= 1) { this.root.hidden = true; this.up = false; this.lift(); return; }
     }
-    requestAnimationFrame(t => this.draw(t));
+    schedule.next(t => this.draw(t));
   }
 
   /** The percentage, the step's words and a dash for each step, filled as far as it is done. */
