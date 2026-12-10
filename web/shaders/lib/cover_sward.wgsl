@@ -77,14 +77,13 @@ fn flowers_at(e: f32, bloom: f32, petal: vec3f) -> vec4f {
   return vec4f(c, cover * cluster);
 }
 
-// The herbs' sward at `at`, seen at `e` m a pixel, over `b`, its field there `f` (`field_smooth`), premultiplied: their
-// colour in stands of their kinds, the share they cover (as lush as the ground is, lush.wgsl `lushed`, as far as they
-// hold there, `hold`, in clumps `lc` in the gaps of the trees' crowns, which close `closed` of the ground on their mean,
-// clumps.wgsl `clumped`) in their drifts (`drift`, lush.wgsl `herb_drift`) with its tufts, swathes and blades where
-// each shows, in the shade of `canopy` of the trees' crowns, reeds on soaked ground and at the water's edge, ferns on
-// wet shaded ground, and flowers over it.
-fn sward(at: vec2f, e: f32, b: Beneath, f: vec4f, canopy: f32, hold: f32, lc: Clumps, closed: f32, drift: vec3f) -> vec4f {
-  if (f.a <= 0.0 || hold <= 0.0) { return vec4f(0.0); }
+// What the sward is while it is drawn: its colour `c`, the share it covers `s` and the share `seen` it is drawn with, its
+// colour before the grass's detail and the share of its ground that is reeds.
+struct Sward { c: vec3f, s: f32, seen: f32, plain: vec3f, reeds: f32 }
+
+// The sward's colour and share in its stands, tussocks, tufts and swathes, with reeds on its soaked ground, its grass's
+// detail and, very near, its blades (`sward`).
+fn sward_body(at: vec2f, e: f32, b: Beneath, f: vec4f, canopy: f32, hold: f32, lc: Clumps, closed: f32, drift: vec3f) -> Sward {
   // Near, its images give its detail (detail_grass.wgsl `grass_detail`): the drawn tufts' and swathes' tone fades out as they
   // show, and its kinds' stands keep `SWARD_STANDS_NEAR` of their difference from the mean, so the layers do not pile
   // into smudges.
@@ -129,6 +128,15 @@ fn sward(at: vec2f, e: f32, b: Beneath, f: vec4f, canopy: f32, hold: f32, lc: Cl
     let b = blades(e);
     c = mix(c, mix(c * BLADE_GROUND, plain * b.x, b.y), near_blades);
   }
+  return Sward(c, s, s, plain, reeds);
+}
+
+// The share of the sward that is drawn: its tufts standing on bare ground where they show as things, or its drifts with
+// the bare ground between them (`sward`).
+fn sward_seen(at: vec2f, e: f32, b: Beneath, k: Sward) -> Sward {
+  var c = k.c;
+  let s = k.s;
+  let plain = k.plain;
   // Where its tufts show as things, a thin sward is its tufts standing on bare ground (detail_grass.wgsl `sward_tufts`), not a
   // veil: fully where it covers up to `TUFTS_THICK.x` of the ground, its tile of grass from `.y` on. In liquid it is
   // always its tufts, the liquid between them: herbs standing in water are no lawn over it.
@@ -149,6 +157,14 @@ fn sward(at: vec2f, e: f32, b: Beneath, f: vec4f, canopy: f32, hold: f32, lc: Cl
     let n = meet_noise(at, e, SWARD_PATCH_M, SWARD_PATCH_STREAM);
     seen = mix(seen, smoothstep(-n.y, n.y, share_level(seen) - n.x), veiled);
   }
+  return Sward(c, s, seen, plain, k.reeds);
+}
+
+// The sward's tall herbs of the wet edge, stood in clumps over it as tall tufts (`sward`).
+fn sward_wet_edge(e: f32, b: Beneath, k: Sward) -> vec3f {
+  var c = k.c;
+  let plain = k.plain;
+  let reeds = k.reeds;
   // Near, its tall herbs of the wet edge stand in clumps over it as tall tufts: reeds and cattails in the edge's band
   // (`reed_tufts`), rushes on the soaked ground the band does not reach (`rush_tufts`); far, they are its tint alone.
   if (reeds > 0.0) {
@@ -164,6 +180,15 @@ fn sward(at: vec2f, e: f32, b: Beneath, f: vec4f, canopy: f32, hold: f32, lc: Cl
       c = mix(c, r.rgb, r.a);
     }
   }
+  return c;
+}
+
+// The sward's ferns and flowers over it (`sward`).
+fn sward_ferns_flowers(at: vec2f, e: f32, b: Beneath, f: vec4f, canopy: f32, k: Sward) -> vec3f {
+  var c = k.c;
+  let plain = k.plain;
+  let reeds = k.reeds;
+  let s = k.s;
   // Near, on wet shaded ground its herbs stand as ferns over it (`ferns_of`).
   let ferns = ferns_of(b, canopy, reeds);
   if (ferns > 0.0) {
@@ -179,5 +204,20 @@ fn sward(at: vec2f, e: f32, b: Beneath, f: vec4f, canopy: f32, hold: f32, lc: Cl
       c = mix(c, dots.rgb, dots.a * near);
     }
   }
-  return vec4f(c * seen, seen);
+  return c;
+}
+
+// The herbs' sward at `at`, seen at `e` m a pixel, over `b`, its field there `f` (`field_smooth`), premultiplied: their
+// colour in stands of their kinds, the share they cover (as lush as the ground is, lush.wgsl `lushed`, as far as they
+// hold there, `hold`, in clumps `lc` in the gaps of the trees' crowns, which close `closed` of the ground on their mean,
+// clumps.wgsl `clumped`) in their drifts (`drift`, lush.wgsl `herb_drift`) with its tufts, swathes and blades where
+// each shows, in the shade of `canopy` of the trees' crowns, reeds on soaked ground and at the water's edge, ferns on
+// wet shaded ground, and flowers over it.
+fn sward(at: vec2f, e: f32, b: Beneath, f: vec4f, canopy: f32, hold: f32, lc: Clumps, closed: f32, drift: vec3f) -> vec4f {
+  if (f.a <= 0.0 || hold <= 0.0) { return vec4f(0.0); }
+  var k = sward_body(at, e, b, f, canopy, hold, lc, closed, drift);
+  k = sward_seen(at, e, b, k);
+  k.c = sward_wet_edge(e, b, k);
+  k.c = sward_ferns_flowers(at, e, b, f, canopy, k);
+  return vec4f(k.c * k.seen, k.seen);
 }
