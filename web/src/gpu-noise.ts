@@ -1,8 +1,7 @@
 // The noise's gradients every program that draws noise reads: a table of random lattice gradients, made on the page.
 
-/** The binding of the noise's gradients (draw.wgsl `noise_gradients`) and the lattice points a side of its table
- * (draw.wgsl `NOISE_SIDE`). */
-export const NOISE_BINDING = 29, NOISE_SIDE = 256;
+/** The lattice points a side of the noise's table (draw.wgsl `NOISE_SIDE`); its binding is `BIND.noiseGradients`. */
+export const NOISE_SIDE = 256;
 /** The noise's gradients (draw.wgsl `gradient_pair`): of each lattice point of the table, row by row, the two 16-bit
  * halves of its random word of stream 0 (draw.wgsl `lowbias`, lowbias32, Wellons 2018), each -1..1, then those of the
  * point east of it (the table wraps), four floats a texel. */

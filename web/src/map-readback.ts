@@ -3,6 +3,7 @@ import { Gpu, Uniforms, notMade } from './gpu';
 import type { FieldWindow } from './field-window';
 import type { MapState } from './map-state';
 import type { GroundWindow, MapPicture } from './map-types';
+import { BIND } from './layout';
 
 /** The window's heights blurred over `WINDOW_BLUR` texels either way (a box, along each axis): the tiles it is read from are
  * of different depths, and a step between two is no shore. The bytes of `data` (`GroundWindow`), made anew. */
@@ -73,7 +74,7 @@ export function readWindow(st: MapState, gpu: Gpu): void {
     st.windowTex = gpu.texture('shore', ask.n, ask.n, 'rgba8unorm', 1, 1, true);
   }
   const p = gpu.pass(st.windowTex);
-  p.draw('shore', { rect: [0, 0, ask.n, ask.n], binds: { ...ground, 2: new Uniforms(1).vec4(...ask.rect).buffer } }, false);
+  p.draw('shore', { rect: [0, 0, ask.n, ask.n], binds: { ...ground, [BIND.window]: new Uniforms(1).vec4(...ask.rect).buffer } }, false);
   p.end();
   st.windowBusy = true;
   const tiles = st.land?.contents() ?? '', at = performance.now();

@@ -4,14 +4,20 @@
 //! frame's own context (`Ctx`), and holds nothing a picture needs to make.
 
 use crate::ground::Dry;
+use crate::layout::words;
 use crate::layers::{cover_melt, frame, pixels, Ctx};
 use pcore::inside::Means;
 use pcore::space::network::NONE;
 use pcore::space::terrain::SAMPLE_DEPTH;
 use pcore::World;
 
+words! {
+    /// The numbers of a cell's row before its kinds of cover, by the names the page reads them under (`TABLE_ROW`, `Table::row`).
+    RowWord { z, t, cools, ice, top, low, stands, pore, pores, soil, land }
+}
+
 /// Numbers a cell's row holds before its kinds of cover (`Table::frame`).
-pub const ROW: usize = 11;
+pub const ROW: usize = RowWord::NAMES.len();
 /// A body that holds less liquid than this on its mean over its surface, m, is drawn dry: a film over a flat basin,
 /// soaked ground rather than water.
 const DRY_M: f64 = 0.1;
@@ -195,7 +201,22 @@ impl Table {
         let [low, top] = level.unwrap_or([z, z + depth]);
         let soil = c.saturated[i].map_or(0.0, |g| g.soil);
         let cools = w.air_drop(i).unwrap_or(0.0);
-        [self.z[i], c.f.t[i], cools, c.f.ice[i], top, low, m.stands, m.pore, m.pores, soil, c.land[i]]
+        let mut row = [0.0; ROW];
+        let numbers: [(RowWord, f64); ROW] = [
+            (RowWord::z, self.z[i]),
+            (RowWord::t, c.f.t[i]),
+            (RowWord::cools, cools),
+            (RowWord::ice, c.f.ice[i]),
+            (RowWord::top, top),
+            (RowWord::low, low),
+            (RowWord::stands, m.stands),
+            (RowWord::pore, m.pore),
+            (RowWord::pores, m.pores),
+            (RowWord::soil, soil),
+            (RowWord::land, c.land[i]),
+        ];
+        numbers.into_iter().for_each(|(word, v)| row[usize::from(word)] = v);
+        row
     }
 }
 

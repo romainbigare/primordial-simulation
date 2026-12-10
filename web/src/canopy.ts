@@ -10,6 +10,7 @@ import { formOf } from './form';
 import { K, boundOf, groupsOf, lookOfRow, standingCrowns } from './kind_row';
 import { LATTICES, STANDS, marksOf } from './lattices';
 import { FIELD, Paint, leavesFalling, putField, swardOf } from './paint';
+import { NOT_LOW_M, PATCHES, TABLE_DEAD, TABLE_DEAD_WORDS, TABLE_PLACE, TABLE_PLACE_WORDS, TABLE_ROW } from './layout';
 
 /** A kind whose mean rooted share in its square is this near 1 is held at every point of it: its root need is sent as 0
  * (mark.wgsl `holds`, cover_field.wgsl `held_at`), so the marks and the field read no loose ground there. */
@@ -54,32 +55,25 @@ export const PLANES_DOWN = 32;
 /** The most a group's bound is sent as (`planesOf`, m⁴/s²): the core's is infinite for plants that bend under a flow
  * and stand again, and the table's blend between frames (mark.wgsl `kind_blend`) needs a finite number. */
 const BOUND_MOST = 3e38;
-/** The number of a square's row of the core's table that is the share of its cell that is land (tape/src/table.rs `row`). */
-const LAND_AT = 10;
-/** The patches of a cell's cover (the core's `cover::PATCHES`). */
-export const PATCHES = 3;
 /** The numbers of the places of a square's patches past the first in the core's table (tape/src/stands.rs `places`):
  * of each, its point, x and y in squares from the map's corner (the centre of the brush of the edit that made it, which
  * may lie outside the cell, or the middle of the ground a flood killed plants on), its reach in squares, and of a flood's
  * patch the height its ground lies under, m (its ground: the cell's ground under that height within the reach, the
  * first patch's first; else tape `NOT_LOW_M`, -1e4). */
-const PLACE = 4;
-/** The level of a patch no flood made (tape/src/stands.rs `NOT_LOW_M`), m. */
-const NOT_LOW_M = -1e4;
 /** The layers after a square's first patch's field that hold where its other patches lie (cover_field.wgsl
  * `patch_of`): of patch 1 its point from the square's north-west corner, x and y, in squares, and its reach in squares,
- * then patch 2's point's x; then patch 2's y and reach, then patch 1's and patch 2's levels, m (`PLACE`: a patch with
+ * then patch 2's point's x; then patch 2's y and reach, then patch 1's and patch 2's levels, m (`TABLE_PLACE`: a patch with
  * a level above -1e4 is a flood's, and holds the ground under its level within its reach of its point) (16-bit floats
  * hold a place within a square to a 2,000th). */
 const PLACES = FIELD.count;
 /** The layers after those that hold where a square's patches lie that hold, of each of its cell's patches (x, y, z:
  * the first, then the others), the dead walls left on it, kg a m² of its land, the height they stood to, m, the years
  * since they died, and how they lie, east and south (the mean of a unit vector foot to top along each trunk a blast
- * felled, none for one standing: its length the share lying) (tape/src/stands.rs `dead`, `DEAD_NUMBERS` of them; mark.wgsl
+ * felled, none for one standing: its length the share lying) (tape/src/stands.rs `dead`, `TABLE_DEAD` of them; mark.wgsl
  * `dead_at`). */
-const DEAD = PLACES + 2, DEAD_NUMBERS = 5, DEAD_FELL = 3;
+const DEAD = PLACES + 2;
 /** The first layer of the field of patch `p` (from 1) of a square's cell's cover (cover_field.wgsl `PATCH_FIELDS`). */
-export const patchLayer = (p: number) => DEAD + DEAD_NUMBERS + (p - 1) * FIELD.count;
+export const patchLayer = (p: number) => DEAD + TABLE_DEAD_WORDS + (p - 1) * FIELD.count;
 
 /** A field of the cover: `w` x `h` texels over the map, a texel a square, of each of `layers` layers (`FIELD`, then the
  * patches') a reflectance times the share of the ground it covers, and that share, RGBA layer by layer. */
@@ -130,7 +124,7 @@ export function layoutOf(w: number, h: number, kinds: number): { P: Planes; cols
 
 /** Whether any square of the map holds a second patch (`t`'s places: its reach). */
 export function patched(t: CellTable, n: number): boolean {
-  for (let i = 0; i < n; i++) if (t.rows[rowOf(t, i) + t.placesAt + 2] > 0) return true;
+  for (let i = 0; i < n; i++) if (t.rows[rowOf(t, i) + t.placesAt + TABLE_PLACE.reach] > 0) return true;
   return false;
 }
 
@@ -145,20 +139,20 @@ export function makeSquare(s: Sheet, i: number, layers: number): void {
   s.trees[i] = { covers: [], height: [], bound: [] };
   // A square whose cell holds no land and no kind (tape/src/stands.rs: a kind may stand on its ponds' ground) holds
   // 0 in every layer of the field.
-  let holds = numberAt(s, i, LAND_AT) > 0;
+  let holds = numberAt(s, i, TABLE_ROW.land) > 0;
   for (let k = 0; k < t.kinds && !holds; k++) holds = holdsKind(s, i, k);
   if (!holds) return;
   placesOf(s, i);
-  for (let c = 0; c < DEAD_NUMBERS; c++) for (let p = 0; p < PATCHES; p++) s.field[4 * ((DEAD + c) * n + i) + p] = numberAt(s, i, t.deadAt + c * PATCHES + p);
-  for (let c = DEAD_FELL; c < DEAD_NUMBERS; c++) for (let p = 0; p < PATCHES; p++) if (s.field[4 * ((DEAD + c) * n + i) + p] !== 0) s.felled[i] = 1;
+  for (let c = 0; c < TABLE_DEAD_WORDS; c++) for (let p = 0; p < PATCHES; p++) s.field[4 * ((DEAD + c) * n + i) + p] = numberAt(s, i, t.deadAt + c * PATCHES + p);
+  for (let c = TABLE_DEAD.lieEast; c < TABLE_DEAD_WORDS; c++) for (let p = 0; p < PATCHES; p++) if (s.field[4 * ((DEAD + c) * n + i) + p] !== 0) s.felled[i] = 1;
   for (let p = 0; p < PATCHES; p++) if (p === 0 || reachOf(s, i, p) > 0) patchOf(s, i, p, p === 0 ? 0 : patchLayer(p));
 }
 
 /** Where the number `c` of the place of patch `p` (from 1) of square `i`'s cell lies in the core's table: its point, x
  * and y in squares from the map's corner, then its reach in squares (0: none). */
-const placeAt = (s: Sheet, i: number, p: number, c: number) => numberAt(s, i, s.t.placesAt + (p - 1) * PLACE + c);
+const placeAt = (s: Sheet, i: number, p: number, c: number) => numberAt(s, i, s.t.placesAt + (p - 1) * TABLE_PLACE_WORDS + c);
 /** The reach of that place (`placeAt`), squares (0: none). */
-const reachOf = (s: Sheet, i: number, p: number) => placeAt(s, i, p, 2);
+const reachOf = (s: Sheet, i: number, p: number) => placeAt(s, i, p, TABLE_PLACE.reach);
 
 /** Does kind `k` of square `i` of `s` hold cover? */
 function holdsKind(s: Sheet, i: number, k: number): boolean {
@@ -170,9 +164,10 @@ function holdsKind(s: Sheet, i: number, k: number): boolean {
  * north-west corner (0 for a patch not in use). */
 function placesOf(s: Sheet, i: number): void {
   const x = i % s.w, y = Math.floor(i / s.w), f = s.field, p = (q: number, c: number) => placeAt(s, i, q, c);
-  const one = p(1, 2) > 0, two = p(2, 2) > 0, at = 4 * (PLACES * s.n + i), next = 4 * ((PLACES + 1) * s.n + i);
-  f[at] = one ? p(1, 0) - x : 0; f[at + 1] = one ? p(1, 1) - y : 0; f[at + 2] = one ? p(1, 2) : 0; f[at + 3] = two ? p(2, 0) - x : 0;
-  f[next] = two ? p(2, 1) - y : 0; f[next + 1] = two ? p(2, 2) : 0; f[next + 2] = one ? p(1, 3) : NOT_LOW_M; f[next + 3] = two ? p(2, 3) : NOT_LOW_M;
+  const { x: X, y: Y, reach: R, level: L } = TABLE_PLACE;
+  const one = p(1, R) > 0, two = p(2, R) > 0, at = 4 * (PLACES * s.n + i), next = 4 * ((PLACES + 1) * s.n + i);
+  f[at] = one ? p(1, X) - x : 0; f[at + 1] = one ? p(1, Y) - y : 0; f[at + 2] = one ? p(1, R) : 0; f[at + 3] = two ? p(2, X) - x : 0;
+  f[next] = two ? p(2, Y) - y : 0; f[next + 1] = two ? p(2, R) : 0; f[next + 2] = one ? p(1, L) : NOT_LOW_M; f[next + 3] = two ? p(2, L) : NOT_LOW_M;
 }
 
 /** What a patch's kinds gather in a square (`patchOf`): each lattice's marks, the sward and its flowers (`Paint`), the

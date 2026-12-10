@@ -4,6 +4,7 @@
 import { HeldGpu, Pass, Texture, Uniforms } from './gpu';
 import type { WaveSpec } from './god-wave';
 import type { BrushEffect, BrushFrame } from './brush-overlay';
+import { BIND } from './layout';
 
 /** The most waves drawn at once (wave.wgsl `Waves`): the newest are kept. */
 const WAVES_MOST = 4;
@@ -65,7 +66,7 @@ export class BrushWave implements BrushEffect<WaveSpec> {
     for (let k = 0; k < WAVES_MOST; k++) { const w = waves[k]; u.vec4(...(w ? [w.radiusM, w.startM, w.age, w.travel] : [])); }
     const m = this.seaFrom, ground = f.groundWindow();
     u.vec4(m ? 1 / (m.w * squareM) : 0, m ? 1 / (m.h * squareM) : 0, m ? 1 : 0).vec4(...ground.rect);
-    pass.draw('wave', { rect: [0, 0, f.W, f.H], binds: { 2: u.buffer, 3: water, 4: 'tile', 5: surge, 6: sea, 7: ground.texture } }, true);
+    pass.draw('wave', { rect: [0, 0, f.W, f.H], binds: { [BIND.waves]: u.buffer, [BIND.waterTex]: water, [BIND.waterSampler]: 'tile', [BIND.surgeTex]: surge, [BIND.seaTex]: sea, [BIND.fineTex]: ground.texture } }, true);
   }
 
   /** The texture of the sea's squares `mask` (a 1 x 1 one of no sea where there is none), made again when the mask is

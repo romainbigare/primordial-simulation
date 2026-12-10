@@ -10,7 +10,7 @@ import { half } from './canopy';
 import type { MapLook } from './field-window';
 import { between } from './between';
 import type { TrailBook } from './trail-book';
-import { TRAIL_SEGS } from './shader-consts';
+import { BIND, TRAIL_SEGS } from './layout';
 import { TIME_WRAP_S } from './brush-overlay';
 
 /** What fire did on each square, a number a square (the core's layers, `LAYERS`). */
@@ -230,7 +230,7 @@ export class Fire {
     for (let k = 0; k < burns.length; k += 4) u.vec4(...burns.slice(k, k + 4));
     this.trails(u, frame, px);
     if (!this.noSmoke) { this.noSmoke = gpu.texture('fire', 1, 1, SMOKE_FORMAT); gpu.write(this.noSmoke, new Uint8Array(4)); }
-    return { 25: this.tex, 26: 'smooth', 27: u.buffer, 28: this.smoke && !this.smokeDue ? this.smoke : this.noSmoke };
+    return { [BIND.fireTex]: this.tex, [BIND.fireSampler]: 'smooth', [BIND.fire]: u.buffer, [BIND.smokeTex]: this.smoke && !this.smokeDue ? this.smoke : this.noSmoke };
   }
 
   /** The bindings fire.wgsl reads on `gpu` in the ground's draws (land.wgsl, lib/burn.wgsl), as `binds`; where no fire
@@ -243,13 +243,13 @@ export class Fire {
    * draw that reads only `fire_at`, the plants' marks, gives none it reads), as `groundBinds`; null: none of fire. */
   planeBinds(gpu: Gpu, frame: number[] | null, now: number, px?: [number, number]): Draw['binds'] {
     const b = frame ? this.binds(gpu, frame, now, undefined, px) : null;
-    if (b) return { 25: b[25], 26: b[26], 27: b[27] };
+    if (b) return { [BIND.fireTex]: b[BIND.fireTex], [BIND.fireSampler]: b[BIND.fireSampler], [BIND.fire]: b[BIND.fire] };
     const u = new Uniforms(FIRE_VEC4S).vec4(0, 1, 1).vec4(0, 0, 0, 0).vec4(0, 0, 0, 0).vec4(0, 0, 1);
     if (frame) {
       for (let k = 0; k < BURNS * BURN_VEC4S; k++) u.vec4();
       this.trails(u, frame, px);
     }
-    return { 25: this.none(gpu), 26: 'smooth', 27: u.buffer };
+    return { [BIND.fireTex]: this.none(gpu), [BIND.fireSampler]: 'smooth', [BIND.fire]: u.buffer };
   }
 
   /** The trails' vec4s (trail-book.ts) into the uniforms `u`, after the burns' (none where the view's size, `px`, is not given). */

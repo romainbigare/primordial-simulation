@@ -7,6 +7,7 @@ import { MOVE_REST_MS } from './map-policy';
 import { betweenSoon, liveFps, waterLive } from './map-clock';
 import type { MapState } from './map-state';
 import type { Pic } from './map-types';
+import { BIND } from './layout';
 
 /** The share by which a picture shown at the size it was drawn may seem smaller by rounding alone (`compose`). */
 const ROUNDED = 1e-6;
@@ -67,7 +68,7 @@ export function compose(st: MapState, gpu: HeldGpu, pics: Pic[], alpha: number, 
     // (Shown smaller than it was drawn, the picture reads its mip levels: made the first time.)
     if (!p.mipped && p.t.w > p.w * s * d * (1 + ROUNDED)) { gpu.mipmap(p.t); p.mipped = true; }
     const r = [(ox + p.x * s) * d, (oy + p.y * s) * d, p.w * s * d, p.h * s * d], { rect, src, keep } = reach(st, p, r, d);
-    q.draw('picture', { rect, src, alpha: i === pics.length - 1 ? alpha : 1, binds: { 1: p.t, 2: 'smooth', 3: keep.buffer } }, true);
+    q.draw('picture', { rect, src, alpha: i === pics.length - 1 ? alpha : 1, binds: { [BIND.picture]: p.t, [BIND.pictureSampler]: 'smooth', [BIND.keep]: keep.buffer } }, true);
     top = r;
   });
   q.end();

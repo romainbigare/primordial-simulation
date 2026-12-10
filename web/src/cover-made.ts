@@ -7,7 +7,8 @@
 import { between } from './between';
 import type { CellTable } from './cell-table';
 import type { Rgb } from './style';
-import { Kinds, PATCHES, Sheet, layoutOf, makeSquare, patchLayer, patched } from './canopy';
+import { Kinds, Sheet, layoutOf, makeSquare, patchLayer, patched } from './canopy';
+import { PATCHES } from './layout';
 import { LATTICES } from './lattices';
 
 /** The sets of buffers: the cover shown and the cover before it. */

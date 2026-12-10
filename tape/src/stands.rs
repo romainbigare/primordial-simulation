@@ -5,18 +5,34 @@
 
 use pcore::cover::{self, dec, Cover, Parts, FROST, FUEL, GROUPS, LEAF, LIGHT, MOIST, NP, SEED, STORE, WALLS};
 use crate::layers::per_land;
+use crate::layout::words;
 use pcore::{edit, Physics, World};
+
+words! {
+    /// The numbers of a kind's row before its groups, by the names the page reads them under (`TABLE_KIND`, `row`).
+    KindWord { root, kg, stem, perM2, height, width, cover, crown, wood, leaf, pigment, moist, frost, fuel, act, frozen, seed, rooted, need, walls, slot, patch }
+}
+words! {
+    /// The numbers of a group of plants in a kind's row (`TABLE_GROUP`).
+    GroupWord { perM2, height, stem, width, bound }
+}
+words! {
+    /// The numbers of a kind's row after its groups: where it stands under the liquid, and how dense on its land's
+    /// saturated strips and on its drier rest (`dense`) (`TABLE_TAIL`).
+    TailWord { deep, wet, strips, rest }
+}
 
 /// Numbers a kind holds in a square's row (`row`): `KIND_HEAD`, then `GROUP_ROW` for each of its groups of plants, then
 /// `KIND_TAIL`.
 pub const KIND_ROW: usize = KIND_HEAD + GROUPS * GROUP_ROW + KIND_TAIL;
 /// The numbers of a kind's row before its groups.
-const KIND_HEAD: usize = 22;
+const KIND_HEAD: usize = KindWord::NAMES.len();
 /// The numbers of a group of plants in a kind's row.
-const GROUP_ROW: usize = 5;
-/// The numbers of a kind's row after its groups: where it stands under the liquid, and how dense on its land's
-/// saturated strips and on its drier rest (`dense`).
-const KIND_TAIL: usize = 4;
+const GROUP_ROW: usize = GroupWord::NAMES.len();
+/// The numbers of a kind's row after its groups.
+const KIND_TAIL: usize = TailWord::NAMES.len();
+/// Where a kind's row after its groups starts.
+pub const KIND_TAIL_AT: usize = KIND_ROW - KIND_TAIL;
 
 /// The plants of a stand: how many a m², each one's mass, kg, height, stem's width and crown's width, m, the share of
 /// the ground the crowns cover, and how closed one crown is (the light it stops, as the cover's light law: 1 - e^-leaf
@@ -122,30 +138,31 @@ fn row(w: &World, c: &Cover, mm: &[f64; NP], x: usize, g: &Ground) -> [f64; KIND
     let reserve = dec(genes[STORE]) * built;
     let gene = |k: usize| genes[k] as f64;
     let mut out = [0.0; KIND_ROW];
-    out[..KIND_HEAD].copy_from_slice(&[
-        c.root[x] as f64,
-        per_ground(built),
-        p.stem,
-        p.per_m2,
-        p.height,
-        p.width,
-        p.cover,
-        p.crown,
-        c.walls(ph, mm, x) / built.max(1e-300),
-        gene(LEAF),
-        gene(LIGHT) + gene(MOIST) - gene(LEAF),
-        gene(MOIST),
-        gene(FROST),
-        c.mol[x][FUEL] * mm[FUEL] / reserve.max(1e-300),
-        ran.act as f64,
-        ran.frozen as f64,
-        gene(SEED),
-        rooted,
-        need as f64,
-        gene(WALLS),
-        x as f64,
-        c.patch[x] as f64,
-    ]);
+    let head: [(KindWord, f64); KIND_HEAD] = [
+        (KindWord::root, c.root[x] as f64),
+        (KindWord::kg, per_ground(built)),
+        (KindWord::stem, p.stem),
+        (KindWord::perM2, p.per_m2),
+        (KindWord::height, p.height),
+        (KindWord::width, p.width),
+        (KindWord::cover, p.cover),
+        (KindWord::crown, p.crown),
+        (KindWord::wood, c.walls(ph, mm, x) / built.max(1e-300)),
+        (KindWord::leaf, gene(LEAF)),
+        (KindWord::pigment, gene(LIGHT) + gene(MOIST) - gene(LEAF)),
+        (KindWord::moist, gene(MOIST)),
+        (KindWord::frost, gene(FROST)),
+        (KindWord::fuel, c.mol[x][FUEL] * mm[FUEL] / reserve.max(1e-300)),
+        (KindWord::act, ran.act as f64),
+        (KindWord::frozen, ran.frozen as f64),
+        (KindWord::seed, gene(SEED)),
+        (KindWord::rooted, rooted),
+        (KindWord::need, need as f64),
+        (KindWord::walls, gene(WALLS)),
+        (KindWord::slot, x as f64),
+        (KindWord::patch, c.patch[x] as f64),
+    ];
+    head.into_iter().for_each(|(word, v)| out[usize::from(word)] = v);
     // (A flood breaks a stem of a group taller than `surface_m` where its reach passes the group's bound; a lower one
     // bends under the flow and stands again, `cover::broken`: no flow breaks it.)
     let bound = |k: usize| match s.height(ph, g.rho, k) > ph.surface_m {
@@ -154,7 +171,8 @@ fn row(w: &World, c: &Cover, mm: &[f64; NP], x: usize, g: &Ground) -> [f64; KIND
     };
     for (k, at) in (0..s.held).rev().zip((KIND_HEAD..KIND_ROW).step_by(GROUP_ROW)) {
         let q = group(k);
-        out[at..at + GROUP_ROW].copy_from_slice(&[q.per_m2, q.height, q.stem, q.width, bound(k)]);
+        let group: [(GroupWord, f64); GROUP_ROW] = [(GroupWord::perM2, q.per_m2), (GroupWord::height, q.height), (GroupWord::stem, q.stem), (GroupWord::width, q.width), (GroupWord::bound, bound(k))];
+        group.into_iter().for_each(|(word, v)| out[at + usize::from(word)] = v);
     }
     let deep = if c.line[x] >= 0.0 { g.level - c.line[x] as f64 } else { 0.0 };
     // (Its plants keep their ground as the share saturated moves under them since its last month, `Cover::wet`: an edit
@@ -162,12 +180,17 @@ fn row(w: &World, c: &Cover, mm: &[f64; NP], x: usize, g: &Ground) -> [f64; KIND
     // found the same moves none.)
     let strip = cover::strips_moved(c.strip[x] as f64, c.wet as f64, g.saturated as f32 as f64);
     let [strips, rest] = dense(strip, g.saturated);
-    out[KIND_ROW - KIND_TAIL..].copy_from_slice(&[deep, ran.wet as f64, strips, rest]);
+    let tail: [(TailWord, f64); KIND_TAIL] = [(TailWord::deep, deep), (TailWord::wet, ran.wet as f64), (TailWord::strips, strips), (TailWord::rest, rest)];
+    tail.into_iter().for_each(|(word, v)| out[KIND_TAIL_AT + usize::from(word)] = v);
     out
 }
 
-/// The numbers of the place of a patch (`places`): its point, x and y, its reach, and its level.
-const PLACE: usize = 4;
+words! {
+    /// The numbers of the place of a patch (`places`): its point, x and y, its reach, and its level (`TABLE_PLACE`).
+    PlaceWord { x, y, reach, level }
+}
+/// The numbers of the place of a patch.
+const PLACE: usize = PlaceWord::NAMES.len();
 /// Numbers of the places of a cell's patches (`places`): `PLACE` for each patch past the first.
 pub const PLACE_ROW: usize = PLACE * (cover::PATCHES - 1);
 /// The level of a patch no flood made (`places`), m: under all ground, so it holds none by its level.
@@ -185,13 +208,20 @@ pub fn places(w: &World, i: usize) -> [f64; PLACE_ROW] {
     let mut out = [0.0; PLACE_ROW];
     for (k, &([x, y], reach)) in g.reach.iter().enumerate().skip(1).filter(|(_, p)| p.1 > 0.0) {
         let level = g.level[k].unwrap_or(NOT_LOW_M);
-        out[PLACE * (k - 1)..PLACE * k].copy_from_slice(&[g.bounds[0] + x / w.map.side, g.bounds[1] + y / w.map.side, reach / w.map.side, level]);
+        let place: [(PlaceWord, f64); PLACE] = [(PlaceWord::x, g.bounds[0] + x / w.map.side), (PlaceWord::y, g.bounds[1] + y / w.map.side), (PlaceWord::reach, reach / w.map.side), (PlaceWord::level, level)];
+        place.into_iter().for_each(|(word, v)| out[PLACE * (k - 1) + usize::from(word)] = v);
     }
     out
 }
 
-/// Numbers of the dead walls on a cell's patches (`dead`): five for each patch.
-pub const DEAD_ROW: usize = 5 * cover::PATCHES;
+words! {
+    /// The blocks of the numbers of the dead walls on a cell's patches (`dead`), a number for each patch in each, by the names
+    /// the page reads them under (`TABLE_DEAD`).
+    DeadWord { walls, height, years, lieEast, lieSouth }
+}
+
+/// Numbers of the dead walls on a cell's patches (`dead`): `DeadWord` for each patch.
+pub const DEAD_ROW: usize = DeadWord::NAMES.len() * cover::PATCHES;
 
 /// Of each patch of the cover of cell `i` of `w`, the dead walls flames, floods and blasts left on it, kg a m² of its
 /// own land; then of each the height they stood to, m (`flame::snag_of_patches`); then of each the years since they
@@ -201,12 +231,12 @@ pub const DEAD_ROW: usize = 5 * cover::PATCHES;
 /// as tall as they stood, broken down by the years, that share of them lying along that way.
 pub fn dead(w: &World, i: usize) -> [f64; DEAD_ROW] {
     let (d, c, n) = (pcore::flame::snag_of_patches(w, i), w.life.cover(i), cover::PATCHES);
-    std::array::from_fn(|k| match k / n {
-        0 => d[k].0,
-        1 => d[k - n].1,
-        2 => c.patches[k - 2 * n].snag_age as f64,
-        3 => c.patches[k - 3 * n].lie[0] as f64,
-        _ => c.patches[k - 4 * n].lie[1] as f64,
+    std::array::from_fn(|k| match DeadWord::ALL[k / n] {
+        DeadWord::walls => d[k % n].0,
+        DeadWord::height => d[k % n].1,
+        DeadWord::years => c.patches[k % n].snag_age as f64,
+        DeadWord::lieEast => c.patches[k % n].lie[0] as f64,
+        DeadWord::lieSouth => c.patches[k % n].lie[1] as f64,
     })
 }
 

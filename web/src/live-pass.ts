@@ -21,6 +21,7 @@
 import { Draw, Gpu, Pass, Texture, Uniforms } from './gpu';
 import type { GpuLayer } from './map';
 import { animalsTrim } from './detail';
+import { BIND } from './layout';
 
 /** The slow picture the live layer is drawn over: where it lies on the target (px: x, y, width, height), and the trees' depth
  * its cover wrote (none where it drew no cover). */
@@ -53,7 +54,6 @@ export interface LiveLayer {
 }
 
 /** The binding of the trees' uniforms (lib/trees_read.wgsl `TreesRead`) and of their texture. */
-const TREES_UNIFORM = 19, TREES_TEXTURE = 31;
 
 export class LivePass {
   /** The layers, in the order they are drawn: the first lies under the next. */
@@ -112,7 +112,7 @@ export class LivePass {
    * has no depth. */
   depthBinds(gpu: Gpu, under: Under): Draw['binds'] {
     if (!this.blank) { this.blank = gpu.texture('trees', 1, 1, 'rgba8unorm'); gpu.write(this.blank, new Uint8Array(4)); }
-    return { [TREES_UNIFORM]: new Uniforms(1).vec4(...under.rect).buffer, [TREES_TEXTURE]: under.trees ?? this.blank };
+    return { [BIND.treesRead]: new Uniforms(1).vec4(...under.rect).buffer, [BIND.treesTex]: under.trees ?? this.blank };
   }
 
   /** Draw the live layers over what the screen shows now (the slow picture `under`, composed just before), in one pass. */

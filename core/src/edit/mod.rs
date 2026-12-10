@@ -27,7 +27,7 @@ pub use impact::BLANKET_RADII;
 pub use course::{Course, Frame};
 pub use flood::FLOODED_LEAST_M;
 pub use force::{bound, reach, Flow};
-pub use surge::{Ashore, Source};
+pub use surge::{Ashore, Source, ASHORE_RADII, FULL_SHARE};
 pub use compound::Meteors;
 
 /// The most samples past its brush's radius an edit moves the ground or the loose ground the samples are built with:

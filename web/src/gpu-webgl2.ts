@@ -3,7 +3,8 @@
 // renderer draws into is drawn upside down (the draw header's `flip`), so its first row is its top, as the canvas's.
 import { Back, Box, Texture, Format, TexelData, Sampler, Pass, Draw, drawHeader } from './gpu';
 import { ProgramLinker } from './gpu-webgl2-programs';
-import { NOISE_BINDING, NOISE_SIDE, noiseTable } from './gpu-noise';
+import { NOISE_SIDE, noiseTable } from './gpu-noise';
+import { BIND } from './layout';
 
 /** The extension that times what the card does (EXT_disjoint_timer_query_webgl2): a query of the time elapsed, and
  * whether a timing was disturbed (the card's clock jumped: its results mean nothing). */
@@ -28,7 +29,7 @@ class WebGl2 implements Back {
   /** A uniform buffer a slot (`uniformSlots`). */
   private buffers: WebGLBuffer[] = [];
 
-  /** The noise's gradients every program that draws noise reads (`NOISE_BINDING`), made with the context. */
+  /** The noise's gradients every program that draws noise reads (`BIND.noiseGradients`), made with the context. */
   private noise!: WebGl2Texture;
   /** Of each format: its internal format, the format of its data and the type of its data's numbers. */
   private formats: Record<Format, [number, number, number]>;
@@ -148,7 +149,7 @@ class WebGl2 implements Back {
         for (const u of l.units) {
           gl.activeTexture(gl.TEXTURE0 + u.unit);
           // (The noise's gradients are the renderer's own: no draw gives them.)
-          const tex = (u.texture === NOISE_BINDING ? this.noise : d.binds[u.texture]) as WebGl2Texture;
+          const tex = (u.texture === BIND.noiseGradients ? this.noise : d.binds[u.texture]) as WebGl2Texture;
           gl.bindTexture(tex.array ? gl.TEXTURE_2D_ARRAY : gl.TEXTURE_2D, tex.tex);
           gl.bindSampler(u.unit, this.samplers[u.sampler === null ? 'texel' : d.binds[u.sampler] as Sampler]);
         }

@@ -9,6 +9,7 @@ import type { Camera } from './gesture';
 import type { Motion } from './beat';
 import type { MapState } from './map-state';
 import type { Rect, Target } from './map-types';
+import { BIND } from './layout';
 
 /** Each tile of a picture drawn in parts takes the GPU about `SHARPEN_MS` and is no less than `TILE_LEAST` px a side. */
 const SHARPEN_MS = 50, TILE_LEAST = 64;
@@ -95,7 +96,7 @@ function drawBackdrop(st: MapState, p: Pass, xs: number[], k: number, size: numb
   const [W, H] = size, x0 = Math.min(Math.max(map[0], 0), W), x1 = Math.min(Math.max(map[2], x0), W);
   const y0 = Math.min(Math.max(map[1], 0), H), y1 = Math.min(Math.max(map[3], y0), H);
   const rects = covered ? [[0, 0, W, y0], [0, y1, W, H - y1], [0, y0, x0, y1 - y0], [x1, y0, W - x1, y1 - y0]] : [[0, 0, W, H]];
-  for (const rect of rects) if (rect[2] > 0 && rect[3] > 0) p.draw('backdrop', { rect, binds: { 1: backdrop.buffer } }, false);
+  for (const rect of rects) if (rect[2] > 0 && rect[3] > 0) p.draw('backdrop', { rect, binds: { [BIND.backdrop]: backdrop.buffer } }, false);
 }
 
 /** The time the fire's marks on the ground stand at, ms (the clock's, between.ts). */

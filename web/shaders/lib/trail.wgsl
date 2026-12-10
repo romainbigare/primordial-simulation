@@ -6,8 +6,7 @@
 
 // The trails in view the uniforms hold (`Fire.trails`, web/src/shader-consts.ts `TRAIL_SEGS`): the first vec4's x is how many; each
 // then takes two: a segment's ends (west, north, east, south), and its half width, m, the share of its cover trampled away,
-// its noise stream and the metres along its trail it starts at.
-const TRAIL_SEGS = 64;
+// its noise stream and the metres along its trail it starts at. `TRAIL_SEGS` of them are read at once.
 // The line of a trail wanders `TRAIL_WANDER` of its half width either way, over `TRAIL_WANDER_M` half widths of its length (noise
 // stream `TRAIL_NOISE`); its half width varies by `TRAIL_WIDTH_VARY` of itself over `TRAIL_WIDTH_M` half widths.
 const TRAIL_WANDER = 1.6; const TRAIL_WANDER_M = 14.0; const TRAIL_WIDTH_VARY = 0.3; const TRAIL_WIDTH_M = 9.0; const TRAIL_NOISE = 301;

@@ -157,6 +157,7 @@ version = "0.1.0"
 dependencies = [
  "naga",
  "serde_json",
+ "tape",
 ]
 
 [[package]]

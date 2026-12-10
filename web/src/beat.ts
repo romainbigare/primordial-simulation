@@ -7,6 +7,7 @@ import { Gpu, HeldGpu, Texture, Uniforms, notMade } from './gpu';
 import { Land } from './land';
 import { WaterPace } from './pace';
 import { between } from './between';
+import { BIND } from './layout';
 
 /** A picture's moving water: the two textures the map wrote beside it, where and how each copy of the map was drawn
  * (the target rectangle x, y, w, h px, and `frameOf`'s numbers), the real time s and the share between the world's
@@ -79,7 +80,7 @@ export class Beat {
     // (The first copy is drawn over the whole target, so the picture's edges outside the map come with it.)
     [{ ...m.copies[0], rect: [0, 0, t.w, t.h] }, ...m.copies.slice(1)].forEach(c => {
       const still = new Uniforms(3).vec4(...c.frame.slice(0, 4)).vec4(c.frame[4], c.frame[5], cellM, m.share).vec4(now, m.at);
-      p.draw('still', { rect: c.rect, binds: { ...binds, 1: t, 2: m.data[0], 3: m.data[1], 4: still.buffer } }, false);
+      p.draw('still', { rect: c.rect, binds: { ...binds, [BIND.picture]: t, [BIND.motionA]: m.data[0], [BIND.motionB]: m.data[1], [BIND.still]: still.buffer } }, false);
     });
     p.end();
     if (timer) timer.end().then(ms => { this.timing = false; if (ms !== null) this.pace.time(ms, performance.now()); });

@@ -3,18 +3,27 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { plain, ANIMALS } from './kit.mjs';
 
-const herds = new Function('ANIMALS', `${['data', 'fields', 'earth', 'between', 'animal-form', 'kills', 'herds'].map(plain).join('\n')}\nreturn { assignKills, readTakers };`)(ANIMALS);
+const herds = new Function('ANIMALS', `${['layout', 'data', 'fields', 'earth', 'between', 'animal-form', 'kills', 'herds'].map(plain).join('\n')}\nreturn { assignKills, readTakers, HERD_CELL, HERD_SLOT, HERD_FLOW, HERD_KILL, HERD_CELL_WORDS, HERD_SLOT_WORDS, HERD_FLOW_WORDS, HERD_KILL_WORDS };`)(ANIMALS);
 
 test('the list reads a slot\'s strength and the kills after the lots', () => {
-  const words = { cell_words: 6, slot_words: 21, flow_words: 5, kill_words: 4, slots: 8 };
-  const out = new DataView(new ArrayBuffer(4 * (1 + 6 + 21 + 1 + 5 + 1 + 4)));
+  // Each record's words are set by the names the core writes them under (the generated layout), so a swap of two words in the
+  // layout would still be read as the page names them; the list's own order (counts between the records) is this test's.
+  const { HERD_CELL: C, HERD_SLOT: S, HERD_FLOW: F, HERD_KILL: K } = herds;
+  const out = new DataView(new ArrayBuffer(4 * (1 + herds.HERD_CELL_WORDS + herds.HERD_SLOT_WORDS + 1 + herds.HERD_FLOW_WORDS + 1 + herds.HERD_KILL_WORDS)));
   let at = 0;
-  const u = v => out.setUint32(4 * at++, v, true), f = v => out.setFloat32(4 * at++, v, true);
-  u(1); u(9); [1, 2, 3, 4].forEach(f); u(1);
-  u(3); u(5); [10, 2, 30, 0.5].forEach(f); [0.1, 311, 0.4, -9, 1.5, 2900, 0.98, 0.2, 1.1, 0.4, 0.3, 0.5, 900, 15.2, 1.25].forEach(f);
-  u(1); [9, 3, 8, 3].forEach(u); f(1.5);
-  u(1); [9, 3, 2].forEach(u); f(2.25);
-  const t = herds.readTakers(new Uint8Array(out.buffer), words);
+  /** A record of `size` words at the list's place `at`, its words by place: [place, value, 'u' or 'f']. */
+  const record = (size, words) => { for (const [place, v, kind] of words) (kind === 'u' ? out.setUint32 : out.setFloat32).call(out, 4 * (at + place), v, true); at += size; };
+  const count = n => out.setUint32(4 * at++, n, true);
+  count(1);
+  record(herds.HERD_CELL_WORDS, [[C.cell, 9, 'u'], [C.west, 1, 'f'], [C.north, 2, 'f'], [C.east, 3, 'f'], [C.south, 4, 'f'], [C.slots, 1, 'u']]);
+  record(herds.HERD_SLOT_WORDS, [[S.slot, 3, 'u'], [S.root, 5, 'u'], [S.adults, 10, 'f'], [S.young, 2, 'f'], [S.adultKg, 30, 'f'], [S.youngKg, 0.5, 'f'],
+    [S.reach, 0.1, 'f'], [S.keep, 311, 'f'], [S.coat, 0.4, 'f'], [S.enzyme, -9, 'f'], [S.strength, 1.5, 'f'], [S.roamM, 2900, 'f'], [S.walkMs, 0.98, 'f'],
+    [S.forageMs, 0.2, 'f'], [S.standM, 1.1, 'f'], [S.perMJ, 0.4, 'f'], [S.work, 0.3, 'f'], [S.drinksPerDay, 0.5, 'f'], [S.restW, 900, 'f'], [S.sprintMs, 15.2, 'f'], [S.warmMs, 1.25, 'f']]);
+  count(1);
+  record(herds.HERD_FLOW_WORDS, [[F.from, 9, 'u'], [F.fromSlot, 3, 'u'], [F.to, 8, 'u'], [F.toSlot, 3, 'u'], [F.members, 1.5, 'f']]);
+  count(1);
+  record(herds.HERD_KILL_WORDS, [[K.cell, 9, 'u'], [K.preyGroup, 3, 'u'], [K.eaterGroup, 2, 'u'], [K.members, 2.25, 'f']]);
+  const t = herds.readTakers(new Uint8Array(out.buffer));
   assert.equal(t.cells[0].slots[0].genes.strength, 1.5);
   const s = t.cells[0].slots[0];
   assert.deepEqual([s.cell, s.roamM, s.walkMs, s.forageMs, s.standM, s.perMJ, s.work, s.drinksPerDay, s.restW, s.sprintMs, s.warmMs],

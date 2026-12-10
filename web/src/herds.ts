@@ -5,10 +5,8 @@ import { Pick, lengthOf, pickOf } from './animal-form';
 import type { SlotLife } from './walk/walk-types';
 import { herdSize } from './walk/walk-kinds';
 import { TakerKill, assignKills, split } from './kills';
+import { HERD_CELL, HERD_CELL_WORDS, HERD_FLOW, HERD_FLOW_WORDS, HERD_KILL, HERD_KILL_WORDS, HERD_SLOT, HERD_SLOT_WORDS } from './layout';
 
-/** The record sizes of the takers' list, as the core says (`meta`'s `herds`): words a cell, words a slot, words a landed lot,
- * words a kill, slots a cell. */
-interface Words { cell_words: number; slot_words: number; flow_words: number; kill_words: number; slots: number }
 /** The cell `cell` of the map, its edges in squares, and its slots of takers. */
 export interface TakerCell { cell: number; west: number; north: number; east: number; south: number; slots: SlotLife[] }
 
@@ -18,35 +16,36 @@ export interface TakerFlow { from: number; fromSlot: number; to: number; toSlot:
 /** The takers of every cell that holds any, the lots that landed in the month before them, and the kills of that month. */
 export interface Takers { cells: TakerCell[]; flows: TakerFlow[]; kills: TakerKill[] }
 
-/** Read the takers' list `bytes` (tape/src/herds.rs). */
-export function readTakers(bytes: Uint8Array, words: Words): Takers {
+/** Read the takers' list `bytes` (tape/src/herds.rs; the words' places are the generated layout's). */
+export function readTakers(bytes: Uint8Array): Takers {
   if (bytes.length < 4) return { cells: [], flows: [], kills: [] };
   const v = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
   const u = (i: number) => v.getUint32(4 * i, true), f = (i: number) => v.getFloat32(4 * i, true);
+  const [C, S, F, K] = [HERD_CELL, HERD_SLOT, HERD_FLOW, HERD_KILL];
   const cells: TakerCell[] = [];
   let at = 1;
   for (let c = u(0); c > 0; c--) {
     const slots: SlotLife[] = [];
-    const cell = { cell: u(at), west: f(at + 1), north: f(at + 2), east: f(at + 3), south: f(at + 4), slots };
-    const n = u(at + 5);
-    at += words.cell_words;
-    for (let s = 0; s < n; s++, at += words.slot_words) {
+    const cell = { cell: u(at + C.cell), west: f(at + C.west), north: f(at + C.north), east: f(at + C.east), south: f(at + C.south), slots };
+    const n = u(at + C.slots);
+    at += HERD_CELL_WORDS;
+    for (let s = 0; s < n; s++, at += HERD_SLOT_WORDS) {
       slots.push({
-        cell: cell.cell, slot: u(at), root: u(at + 1), adults: f(at + 2), young: f(at + 3), adultKg: f(at + 4), youngKg: f(at + 5),
-        genes: { reach: f(at + 6), keep: f(at + 7), coat: f(at + 8), enzyme: f(at + 9), strength: f(at + 10) },
-        roamM: f(at + 11), walkMs: f(at + 12), forageMs: f(at + 13), standM: f(at + 14), perMJ: f(at + 15),
-        work: f(at + 16), drinksPerDay: f(at + 17), restW: f(at + 18), sprintMs: f(at + 19), warmMs: f(at + 20),
+        cell: cell.cell, slot: u(at + S.slot), root: u(at + S.root), adults: f(at + S.adults), young: f(at + S.young), adultKg: f(at + S.adultKg), youngKg: f(at + S.youngKg),
+        genes: { reach: f(at + S.reach), keep: f(at + S.keep), coat: f(at + S.coat), enzyme: f(at + S.enzyme), strength: f(at + S.strength) },
+        roamM: f(at + S.roamM), walkMs: f(at + S.walkMs), forageMs: f(at + S.forageMs), standM: f(at + S.standM), perMJ: f(at + S.perMJ),
+        work: f(at + S.work), drinksPerDay: f(at + S.drinksPerDay), restW: f(at + S.restW), sprintMs: f(at + S.sprintMs), warmMs: f(at + S.warmMs),
       });
     }
     cells.push(cell);
   }
   const flows: TakerFlow[] = [];
-  for (let n = at < bytes.length / 4 ? u(at++) : 0; n > 0; n--, at += words.flow_words) {
-    flows.push({ from: u(at), fromSlot: u(at + 1), to: u(at + 2), toSlot: u(at + 3), members: f(at + 4) });
+  for (let n = at < bytes.length / 4 ? u(at++) : 0; n > 0; n--, at += HERD_FLOW_WORDS) {
+    flows.push({ from: u(at + F.from), fromSlot: u(at + F.fromSlot), to: u(at + F.to), toSlot: u(at + F.toSlot), members: f(at + F.members) });
   }
   const kills: TakerKill[] = [];
-  for (let n = at < bytes.length / 4 ? u(at++) : 0; n > 0; n--, at += words.kill_words) {
-    kills.push({ cell: u(at), preyGroup: u(at + 1), eaterGroup: u(at + 2), members: f(at + 3) });
+  for (let n = at < bytes.length / 4 ? u(at++) : 0; n > 0; n--, at += HERD_KILL_WORDS) {
+    kills.push({ cell: u(at + K.cell), preyGroup: u(at + K.preyGroup), eaterGroup: u(at + K.eaterGroup), members: f(at + K.members) });
   }
   return { cells, flows, kills };
 }
@@ -161,9 +160,6 @@ function movedOf(flows: TakerFlow[], cells: Map<number, TakerCell>, cell: TakerC
 
 /** The members of a slot in a frame, whole. */
 const members = (s: SlotLife | undefined) => Math.floor((s?.adults ?? 0) + (s?.young ?? 0));
-
-/** The slots a square holds, as the core says (`meta`'s `herds.slots`). */
-export const SLOTS = 8;
 
 /** The kills of one cell the walk takes up in a month, at most (walk-chases.ts plays a few at a time). */
 const KILLS_PER_CELL = 8;
