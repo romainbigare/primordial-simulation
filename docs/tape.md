@@ -184,7 +184,7 @@ by row; `Ground::rock_rows` sends the rows a build changed.
 
 **Cells' table** (`tape::Table::frame`, `tape::Rows`, f32): a row for each cell, built as 32-bit numbers (they hold no
 matter), which a square of the map reads from the cell that holds its centre (`Table::squares`, sent once with a new
-world). `table` (wasm/src/lib.rs) sends it as 32-bit words: the head, then the first `ROW` numbers of every cell's row,
+world). `table` (wasm/src/frames.rs) sends it as 32-bit words: the head, then the first `ROW` numbers of every cell's row,
 then the count of the cells whose rest differs from the table the page holds (`Rows::changed`), those cells, and their
 rests, so a frame sends the cover of a cell only where it moved; a new world's is sent whole. The page lays it over its
 own (`web/src/cell-table.ts`).

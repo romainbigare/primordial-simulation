@@ -1,0 +1,132 @@
+//! The genes of a kind of cover: their order, steps, ranges and off levels, and how far apart two kinds are.
+
+use crate::math::dec;
+
+// The genes of a kind of cover (laws.md 3).
+/// Capacity of the light reaction, log10 mol per kg of living cover per s at `t_cat` (at a moisture need of 1)
+pub const LIGHT: usize = 0;
+/// Capture area, log10 m² per kg of living cover
+pub const LEAF: usize = 1;
+/// Walls, log10 kg of the solid built of fuel alone per kg of body matter
+pub const WALLS: usize = 2;
+/// Fuel kept, log10 kg per kg of built cover
+pub const STORE: usize = 3;
+/// The ground temperature below which its frozen share dies, K
+pub const FROST: usize = 4;
+/// The share of what its ground holds for roots at which it is fully active, log10 (`cover::activity`)
+pub const MOIST: usize = 5;
+/// Share of what it builds that goes to seeds
+pub const SEED: usize = 6;
+/// Repair, log10: its wear life is 10^REPAIR times the rate of living's (laws.md 3)
+pub const REPAIR: usize = 7;
+/// Capacity of the fixing reaction, log10 mol per kg of living cover per s at `t_cat`; off at or below its level in `OFF`
+pub const FIX: usize = 8;
+/// The share of its roots' volume that is gas space (`cover::working`)
+pub const GAS: usize = 9;
+/// Share of its soft tissue (`life::SOFT`) it builds as the solid that slows the splitting of walls (`life::SPLIT_CURB`),
+/// log10; none at or below its level in `OFF`
+pub const SPLIT_CURBS: usize = 10;
+/// Share of its soft tissue it builds as the solid that slows the burning of fuel (`life::BURN_CURB`), log10; none at or
+/// below its level in `OFF`
+pub const BURN_CURBS: usize = 11;
+pub const NG: usize = 12;
+/// Each gene's name and unit, in the order of their indices: what the tape and a viewer call it.
+pub const GENES: [(&str, &str); NG] = [
+    ("light", "log10 mol/kg/s"),
+    ("leaf", "log10 m²/kg"),
+    ("walls", "log10 kg/kg"),
+    ("store", "log10 kg/kg"),
+    ("frost", "K"),
+    ("moist", "log10"),
+    ("seed", "share"),
+    ("repair", "log10"),
+    ("fix", "log10 mol/kg/s"),
+    ("gas", "share"),
+    ("split_curbs", "log10 share"),
+    ("burn_curbs", "log10 share"),
+];
+/// The genes that switch what they make off at or below a level, each with that level: the fixing reaction (`FIX`) and
+/// the two solids that slow a reaction (`SPLIT_CURBS`, `BURN_CURBS`). Below it differences do nothing (`distance`).
+pub const OFF: [(usize, f32); 3] = [(FIX, -10.0), (SPLIT_CURBS, -6.0), (BURN_CURBS, -6.0)];
+
+/// Gene `g`'s off level (`OFF`; none for a gene that is always on).
+fn off(g: usize) -> f32 {
+    OFF.iter().find(|o| o.0 == g).map_or(f32::NEG_INFINITY, |o| o.1)
+}
+
+/// Whether gene `g` of genes `v` is on: above its off level (`OFF`).
+pub fn on(v: &[f32; NG], g: usize) -> bool {
+    v[g] > off(g)
+}
+
+/// Gene `g` of genes `v` as the laws tell it apart: an off gene at its off level, as all off genes are alike.
+fn level(v: &[f32; NG], g: usize) -> f32 {
+    v[g].max(off(g))
+}
+
+/// Mutation step (times `Physics::mut_size`) and range of each gene.
+pub const RANGE: [(f32, f32, f32); NG] = [(0.3, -8.0, -2.0), (0.3, -2.0, 2.0), (0.2, -2.0, 2.0), (0.2, -3.0, 0.0), (5.0, 200.0, 300.0), (0.1, -2.0, 0.0), (0.05, 0.0, 1.0), (0.2, -3.0, 3.0), (0.3, -12.0, -6.0), (0.05, 0.02, 0.6), (0.3, -8.0, -0.5), (0.3, -8.0, -0.5)];
+/// Each gene's unit of likeness (`distance`): by how much it differs where its effect differs. A gene's mutation step,
+/// but a decade for the shares of the solids that slow a reaction, whose dose acts by its ratio to the inhibition
+/// constant (`Reaction::inhibited`).
+pub const UNIT: [f32; NG] = {
+    let mut u = [0.0; NG];
+    let mut g = 0;
+    while g < NG {
+        u[g] = RANGE[g].0;
+        g += 1;
+    }
+    (u[SPLIT_CURBS], u[BURN_CURBS]) = (1.0, 1.0);
+    u
+};
+/// Whether each gene says how a kind lives in its niche: all but the shares of the solids that slow a reaction, which
+/// say what its soft tissue holds, not how it lives (`niche_distance`, `mix`).
+pub const NICHE: [bool; NG] = {
+    let mut n = [true; NG];
+    (n[SPLIT_CURBS], n[BURN_CURBS]) = (false, false);
+    n
+};
+
+/// The activity of a kind of cover of genes `genes` on ground that holds the share `available` of what it holds for roots
+/// (`Pores::available`): full from the share its moisture gene sets (`MOIST`), falling in a straight line to none at the wilting
+/// point. A plant transpires freely until its roots have drawn about half the liquid available to them (FAO-56's
+/// depletion fraction p of 0.3 to 0.7, 0.5 for most kinds), a `MOIST` of log10(1 − p), and below that its transpiration
+/// falls with what is left, its stress coefficient Ks (Allen and others 1998, from memory). A dry seed's activity
+/// falls far more steeply (`Physics::activity`, `lying`).
+pub fn activity(genes: &[f32; NG], available: f64) -> f64 {
+    (available / dec(genes[MOIST])).clamp(0.0, 1.0)
+}
+
+/// The share of a kind of cover of frost gene `frost` K that freezes in a month whose ground stands at `t` K, where its
+/// key liquid melts at `melt` K: its frost gene is the lowest temperature its shoots survive, met on the month's coldest
+/// night (`Physics::coldest_night`). A plant hardens as its season cools, as far as its kind allows (Levitt 1980; Sakai
+/// and Larcher 1987), and its range ends where the year's lowest temperature passes that limit (Woodward 1987). The
+/// hardiness is paid for in every month (`Physics::c_firm`).
+pub fn frozen(ph: &crate::Physics, melt: f64, frost: f64, t: f64) -> f64 {
+    ph.frozen_below(frost, ph.coldest_night(t, melt))
+}
+
+/// How far apart two gene vectors are, in units of likeness: the largest gap of a gene over its unit (`UNIT`). An off
+/// gene counts as its off level (`OFF`), where differences do nothing. Whether a kind's seeds join a stand of it.
+pub fn distance(a: &[f32; NG], b: &[f32; NG]) -> f32 {
+    gap(a, b, |_| true)
+}
+
+/// How far apart two gene vectors are in their niche genes alone (`NICHE`), as `distance`: whether two slots of any
+/// kinds hold the same niche (`seed::room`, `Lying`).
+pub fn niche_distance(a: &[f32; NG], b: &[f32; NG]) -> f32 {
+    gap(a, b, |g| NICHE[g])
+}
+
+/// The largest gap of the genes `of` keeps over their units (`UNIT`), off genes at their off level.
+fn gap(a: &[f32; NG], b: &[f32; NG], of: impl Fn(usize) -> bool) -> f32 {
+    (0..NG).filter(|&g| of(g)).map(|g| (level(a, g) - level(b, g)).abs() / UNIT[g]).fold(0.0, f32::max)
+}
+
+/// The genes `into` of the heavier of two that join take the share `f` (the lighter's of their mass) of the lighter's
+/// genes `from`, each gene the mean by mass; but where the two are of other starting kinds (`same` false) the genes
+/// outside the niche (`NICHE`) stay the heavier's, so a kind keeps what its tissue holds.
+pub fn mix(into: &mut [f32; NG], from: &[f32; NG], f: f32, same: bool) {
+    (0..NG).filter(|&g| same || NICHE[g]).for_each(|g| into[g] += f * (from[g] - into[g]));
+}
+

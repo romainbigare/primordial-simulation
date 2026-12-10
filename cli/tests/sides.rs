@@ -4,7 +4,7 @@
 //!
 //! Files that may name both sides: `schedule.rs` (it lists the passes of both sides in their order), `lib.rs` (it
 //! declares every module), `world.rs` (the world holds the bodies' registry and their counters), `survey.rs` and
-//! `life/` (the passes of a cell's life and its registry, which the cover's chunks share), `params.rs` (the numbers of
+//! `life/` (the passes of a cell's life and its registry, which the cover's chunks share), `params/` (the numbers of
 //! both).
 //!
 //! The other way round, the takers (`fauna/`) reach the land only through the contract: they name no module of the

@@ -75,7 +75,7 @@ cd web && npm run build && npm run wasm
 cd web && npx tsc -p . && node --test test/*.mjs; rm -rf dist/.js   # the build deletes dist/.js: compile again
 ```
 
-For a change of the laws, also the slow tests (`-- --ignored`: 9 tests, in `core/tests/flow.rs`, `core/tests/cover.rs`,
+For a change of the laws, also the slow tests (`-- --ignored`: 9 tests, in `core/tests/flow/`, `core/tests/cover/`,
 `tape/tests/ranges.rs` and `tape/tests/scale.rs`). The key numbers' references (`tape/tests/ranges.rs`)
 are measured again only for a change of the laws that moves the world on purpose, in a commit of its own, and the
 owner is told.

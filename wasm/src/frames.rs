@@ -1,0 +1,191 @@
+//! What the page reads each frame: the tape's header and frame, the cells' table, the flows and the things on the map.
+
+use crate::{give, with, DISCHARGE_SHOWS, LOAD_SHOWS, OUT};
+use pcore::World;
+use serde_json::json;
+use tape::LAYERS;
+
+
+/// The header of a tape for this world, as JSON (no frames, series or events yet), with what a shell draws the ground
+/// by: the tiles (`tape::Ground`: texels a side, the gutter, the depths from the coarsest to the finest, the most steps
+/// by which a texel names its channel's sample, and the length its place along its channel is kept modulo; the numbers
+/// of a row of the table, `tape::Table`, of a kind of cover of a square, of the places of its cell's patches and of the
+/// dead walls standing on them;
+/// the reflectance of the walls the cover builds), the terrain's samples (across,
+/// down, their depth), the numbers of the laws the shell applies inside a cell (`Physics`), the discharge per metre a
+/// pixel takes past which a channel shows as a line, m³/s per m (`tape::TYPICAL_RUNOFF` × `tape::SHOW_M`), that line's
+/// law (`tape::LINE_PX`, `LINE_GROW`, `LINE_MOST`), how many times the mean flow the flood that shapes a channel's
+/// bed passes (`tape::FLOOD`) with the power a channel's water widens by at one place (`tape::STATION_EXP`), what a
+/// flood's liquid carries, g/m³ (`flow::SHEET_LOAD_G`), and the volume of a mol of the key liquid, m³.
+#[no_mangle]
+pub extern "C" fn meta() -> *const u8 {
+    let head = with(|l| {
+        let (w, g, ph) = (&l.world, &l.world.map, &l.world.cfg.phys);
+        let layers: Vec<_> = LAYERS.iter().map(|l| json!({"name": l.name, "unit": l.unit, "scale": l.scale, "min": l.min, "max": l.max})).collect();
+        let depths = tape::depths(g);
+        let s = w.terrain_samples();
+        // The reflectance of the walls the cover builds, by which a shell colours its stems.
+        let parts = pcore::cover::Parts::of(&w.chem);
+        let walls = parts.as_ref().map_or([0.0; 3], |p| w.chem.subs[p.sub[pcore::cover::WALL]].refl[0]);
+        // The volume of a mol of the key liquid, m³, by which a shell reads the rain (mol/m²/s) as a depth a year.
+        let liquid_m3 = parts.map_or(0.0, |p| w.chem.molar_volume(p.liquid, pcore::chem::Phase::Liquid));
+        json!({
+            "w": g.w, "h": g.h, "cell_m": g.side, "square_depth": g.square_depth(), "globe": g.wrap, "lat_north": w.cfg.lat_north, "lat_south": w.cfg.lat_south,
+            "seed": w.seed, "shape": w.terrain.shape, "days_per_year": w.days_per_year(), "layers": layers,
+            "tiles": {"size": tape::TILE, "gutter": tape::GUTTER, "depths": [depths.start(), depths.end()], "step_most": tape::STEP_MOST, "along_wrap": tape::ALONG_WRAP_M, "row": tape::ROW, "kind_row": tape::KIND_ROW, "place_row": tape::PLACE_ROW, "dead_row": tape::DEAD_ROW, "walls": walls},
+            "samples": {"across": s.across, "down": s.down, "depth": pcore::space::terrain::SAMPLE_DEPTH},
+            "laws": {"soil_m": ph.soil_m, "wet_depth": ph.wet_depth, "rooted_from": ph.rooted_from, "channel_width": ph.channel_width, "channel_width_exp": ph.channel_width_exp, "channel_depth": ph.channel_depth, "channel_depth_exp": ph.channel_depth_exp, "line": tape::TYPICAL_RUNOFF * tape::SHOW_M, "line_law": [tape::LINE_PX, tape::LINE_GROW, tape::LINE_MOST], "flood": tape::FLOOD, "station": tape::STATION_EXP, "film": pcore::edit::FLOODED_LEAST_M, "flood_load": pcore::flow::SHEET_LOAD_G, "liquid_m3": liquid_m3},
+            "frames": [], "series": {}, "series_units": {}, "events": [], "months": [],
+        })
+    });
+    give(head.to_string().into_bytes())
+}
+
+/// The present state as one tape frame, and the cells' table made with it (`tape::Table::frame`, read with `table`).
+#[no_mangle]
+pub extern "C" fn frame() -> *const u8 {
+    let bytes = with(|l| {
+        let (bytes, rows) = l.cells.frame(&l.world);
+        (l.made, l.unframed) = (Some(rows), false);
+        bytes
+    });
+    give(bytes)
+}
+
+/// The cell of each square of the map, row by row, u32 little-endian (`tape::Table::squares`): the squares' rows of the
+/// table are their cells' (`table`).
+#[no_mangle]
+pub extern "C" fn squares() -> *const u8 {
+    let cells: Vec<u32> = with(|l| l.cells.squares().iter().map(|&i| i as u32).collect());
+    give(cells)
+}
+
+/// The cells' table made with the last frame, handed over once, 32-bit words little-endian: the melting point of the
+/// frozen cover (f32), the kinds a cell holds, the cells, the ponds (u32), each pond's level then its fetch (f32), the
+/// first `tape::ROW` numbers of every cell's row (f32), the count of the cells whose rows past them the page does not
+/// hold as they are (u32), those cells (u32), and their rows past the first numbers (f32), one after the other. The page
+/// holds the table of the frame before (`Live::held`): a cell's cover is sent when it differs from it
+/// (`tape::Rows::changed`), all of them where `whole` is not 0 (a new world) or the page holds none.
+#[no_mangle]
+pub extern "C" fn table(whole: u32) -> *const u8 {
+    let words = with(|l| {
+        let rows = l.made.take().expect("a frame is made first");
+        let n = rows.cells.len() / tape::Rows::row_len(rows.kinds);
+        let changed = match l.held.as_ref().filter(|_| whole == 0) {
+            Some(held) => rows.changed(held),
+            None => (0..n as u32).collect(),
+        };
+        let mut words = Vec::with_capacity(5 + 2 * rows.ponds.len() + n * tape::ROW + changed.len() * (1 + tape::Rows::row_len(rows.kinds)));
+        words.extend([rows.melt.to_bits(), rows.kinds as u32, n as u32, rows.ponds.len() as u32]);
+        words.extend(rows.ponds.iter().chain(&rows.fetch).map(|v| v.to_bits()));
+        words.extend((0..n).flat_map(|i| &rows.cell(i)[..tape::ROW]).map(|v| v.to_bits()));
+        words.push(changed.len() as u32);
+        words.extend(&changed);
+        words.extend(changed.iter().flat_map(|&i| &rows.cell(i as usize)[tape::ROW..]).map(|v| v.to_bits()));
+        l.held = Some(rows);
+        words
+    });
+    give(words)
+}
+
+/// What runs through each of the terrain's samples, m³/s, and what it carries, g/m³, row by row, two 16-bit floats
+/// little-endian a sample (`tape::Table::discharge`, `tape::Table::load`): when the page has none yet, or one has
+/// changed by more than `DISCHARGE_SHOWS` or `LOAD_SHOWS` since it was last sent (a sample that ran dry or began to run
+/// or to carry counts); else nothing (`out_len` 0).
+#[no_mangle]
+pub extern "C" fn discharge() -> *const u8 {
+    let halves = with(|l| {
+        let q = l.cells.discharge(&l.world);
+        let load = l.cells.load(&l.world, &q);
+        let off = |a: f32, b: f32, share: f64| (a > 0.0) != (b > 0.0) || (a as f64 - b as f64).abs() > share * b.max(a) as f64;
+        let moved = |(&q, &c): (&f32, &f32), [sent_q, sent_c]: &[f32; 2]| off(q, *sent_q, DISCHARGE_SHOWS) || off(c, *sent_c, LOAD_SHOWS);
+        if l.sent.len() == q.len() && !q.iter().zip(&load).zip(&l.sent).any(|(now, was)| moved(now, was)) {
+            return Vec::new();
+        }
+        l.sent = q.iter().zip(&load).map(|(&q, &c)| [q, c]).collect();
+        l.sent.iter().flat_map(|v| v.map(tape::half)).collect()
+    });
+    give(halves)
+}
+
+/// Where load came into a body of standing liquid in the last month (`Counters::plumes`): each the terrain's sample
+/// (u32) and how much, kg/s (f32), little-endian.
+#[no_mangle]
+pub extern "C" fn plumes() -> *const u8 {
+    let bytes: Vec<u8> = with(|l| l.world.counts.plumes.iter().flat_map(|&(k, kg)| k.to_le_bytes().into_iter().chain(kg.to_le_bytes())).collect());
+    give(bytes)
+}
+
+/// The flood the surges and deluges left on the land since their sheet last ran off, for the page to draw it
+/// (`Act::Surge`, `Act::Rain`: one flood path, `edit::flood`; little-endian, three lists, each after its length as a u32):
+/// 1. Each land sample a flood stood over (`Aftermath::flood`; never one under the open liquid or a pond: those are no
+///    flood), by the samples' order: the sample (u32), then how deep its liquid stands over the sample's ground (f32,
+///    m: as its course ended, the water its course left standing in the low ground and the hollows; falling as the sheet
+///    drains month by month; the one source of where the flood's water stands, sample by sample, and the depth of the
+///    course's last frame there), the deepest it stood there (f32, m: its mark, the ground it covered and left wet), and
+///    the dead plants it carried there and laid, its debris line (f32, kg/m²: none but along the edge of the flood).
+/// 2. Each terrain sample whose channel a flood swells (`flow::flood_channels`): the sample (u32), then that channel's
+///    width and depth (f32, m; `Physics::channel` of the year's discharge and what the liquid the floods left standing
+///    drains through it, `flow::sheet_runs`: right after a flood what its course's last frame drew, `course_advance`),
+///    wider and deeper than the channel the page draws from `discharge`; its width no more than the page's tiles hold
+///    its line for (`swollen_bytes`, `tape::held_flow`). The mud its liquid carries is `discharge`'s load (g/m³).
+/// 3. Each sample of the open liquid a flood's backwash ran into since the last month's pass (`Aftermath::silt`), by the
+///    samples' order: the sample (u32), then the liquid it brought there (f32, m³): where the silt it carried out is.
+///
+/// All are empty where no sheet stands, no storm runs and no silt is out.
+/// Of each channel `swollen` of the terrain's samples of `w` (`flow::swollen`): its sample, then its width and depth as
+/// the page draws them, after their count.
+pub(crate) fn swollen_bytes(w: &World, swollen: &[(u32, pcore::flow::Channel)], b: &mut Vec<u8>) {
+    let s = w.terrain_samples();
+    let ph = &w.cfg.phys;
+    b.extend((swollen.len() as u32).to_le_bytes());
+    for &(k, c) in swollen {
+        // (No wider than the channel the page's tiles hold its line for: `tape::held_flow`.)
+        let width = c.width.min(ph.channel(tape::FLOOD * tape::held_flow(s.up[k as usize], ph.channel_width_exp)).width);
+        b.extend(k.to_le_bytes().into_iter().chain((width as f32).to_le_bytes()).chain((c.depth as f32).to_le_bytes()));
+    }
+}
+
+#[no_mangle]
+pub extern "C" fn flood() -> *const u8 {
+    let bytes = with(|l| {
+        let w = &l.world;
+        let reached = &w.aftermath.flood;
+        let swollen = pcore::flow::flood_channels(w);
+        let silt = &w.aftermath.silt;
+        let mut b = Vec::with_capacity(12 + 16 * reached.len() + 12 * swollen.len() + 8 * silt.len());
+        b.extend((reached.len() as u32).to_le_bytes());
+        for &(k, [end, deepest, wrack]) in reached {
+            b.extend(k.to_le_bytes().into_iter().chain(end.to_le_bytes()).chain(deepest.to_le_bytes()).chain(wrack.to_le_bytes()));
+        }
+        swollen_bytes(w, &swollen, &mut b);
+        b.extend((silt.len() as u32).to_le_bytes());
+        for &(k, m3) in silt {
+            b.extend(k.to_le_bytes().into_iter().chain(m3.to_le_bytes()));
+        }
+        b
+    });
+    give(bytes)
+}
+
+/// What lies in each cell of the window from column `x` and row `y`, `w` x `h` squares: its slots of cover
+/// (`tape::things`), for the page to show.
+#[no_mangle]
+pub extern "C" fn things(x: f64, y: f64, w: f64, h: f64) -> *const u8 {
+    let bytes = with(|l| tape::things(&l.world, [x, y, w, h]));
+    give(bytes)
+}
+
+/// The takers of every cell, for the page to draw as herds (`tape::herds`).
+#[no_mangle]
+pub extern "C" fn takers() -> *const u8 {
+    let bytes = with(|l| tape::herds(&l.world));
+    give(bytes)
+}
+
+/// The length in bytes of what the last call that returns bytes returned (`meta`, `frame`, `table`, `tile`, `rock`,
+/// `rock_rows`, `preview` and the others).
+#[no_mangle]
+pub extern "C" fn out_len() -> usize {
+    OUT.with(|o| o.borrow().place().1)
+}
