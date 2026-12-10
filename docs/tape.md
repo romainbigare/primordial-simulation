@@ -1,7 +1,7 @@
 # What a run records (the tape)
 
 The code that writes it is `tape/src/rec/` (the yearly columns in `tape/src/rec/cols/`), the map layers in
-`view/src/layers.rs`, the shell's writes in `cli/src/main.rs` and `cli/src/writer.rs`. Names use numbers, never Earth
+`tape/src/layers.rs`, the shell's writes in `cli/src/main.rs` and `cli/src/writer.rs`. Names use numbers, never Earth
 names: `<j>` is an element, `<k>` a substance, `<q>` a mineral (`Chemistry::minerals`, the inputs of growth that no
 reaction burns; in chemistry 0, 0 is substance 12 and 1 is substance 11), `<K>` a starting kind of cover (its label,
 `Cover::root`). A mean of nothing is `NaN` (`null` in the viewer's file, drawn as a gap).

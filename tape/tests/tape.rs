@@ -202,24 +202,24 @@ fn frames_file_round_trip() {
     assert_eq!((meta["w"].as_u64(), frames, meta["globe"].as_bool()), (Some(SIDE as u64), 2, Some(false)));
     assert_eq!(raw.len() - 8 - n, cells * layers * frames);
     // Layer "z" of frame 0 is the first layer: check one square, which shows the cell that holds it.
-    let z = &view::LAYERS[0];
+    let z = &tape::LAYERS[0];
     assert_eq!(z.name, meta["layers"][0]["name"].as_str().unwrap());
     let mut w0 = world();
     pcore::flow::state(&mut w0, true);
-    let first = view::quantise(z, w0.scratch.surface(view::pixels(&w0)[100]).expect("Flow's state")[0]);
+    let first = tape::quantise(z, w0.scratch.surface(tape::pixels(&w0)[100]).expect("Flow's state")[0]);
     assert_eq!(raw[8 + n + 100], first);
     assert!(meta["events"].as_array().unwrap().iter().any(|e| e["text"].as_str().unwrap().contains("first appears")));
 }
 
-/// A window of the map is a raster of the cell that holds each pixel's centre (`view::raster`): over the whole map at
-/// one pixel a square it is the squares of the frames (`view::pixels`).
+/// A window of the map is a raster of the cell that holds each pixel's centre (`tape::raster`): over the whole map at
+/// one pixel a square it is the squares of the frames (`tape::pixels`).
 #[test]
 fn a_window_of_the_whole_map_shows_the_frames_squares() {
     let mut w = world();
     run(&mut w, 1);
     w.drain_events();
     let (across, down) = (w.map.w, w.map.h);
-    assert_eq!(view::raster(&w, [0.0, 0.0, across as f64, down as f64], across, down), view::pixels(&w), "the whole map is the frames' squares");
+    assert_eq!(tape::raster(&w, [0.0, 0.0, across as f64, down as f64], across, down), tape::pixels(&w), "the whole map is the frames' squares");
 }
 
 /// The viewer file says whether the world is a globe and the latitudes of its edges, and the world's means of a globe are
@@ -241,7 +241,7 @@ fn a_globe_file_names_its_shape_and_its_means_are_by_area() {
     let meta: serde_json::Value = serde_json::from_slice(&raw[8..8 + n]).unwrap();
     assert_eq!((meta["globe"].as_bool(), meta["w"].as_u64(), meta["h"].as_u64()), (Some(true), Some(2 * rows), Some(rows)));
     assert_eq!((meta["lat_north"].as_f64(), meta["lat_south"].as_f64()), (Some(90.0), Some(-90.0)));
-    let (t, area) = (view::fields(&w).t, w.mesh.cells().area());
+    let (t, area) = (tape::fields(&w).t, w.mesh.cells().area());
     let by_area = t.iter().zip(area).map(|(t, a)| t * a).sum::<f64>() / area.iter().sum::<f64>();
     assert!((rec.last("t_ground") - by_area).abs() < 1e-9, "{} against {by_area}", rec.last("t_ground"));
 }
@@ -382,7 +382,7 @@ fn resume_into_the_same_folder_continues_the_tape() {
     assert_eq!(months, (0..=4 * mpy).map(|i| (i / mpy, i % mpy)).collect::<Vec<_>>());
     let days: Vec<u64> = meta["frames"].as_array().unwrap().iter().map(|f| f["day"].as_u64().unwrap()).collect();
     assert_eq!(days, (0..5).map(|y| y * dpy).collect::<Vec<_>>());
-    assert_eq!(bytes, 5 * SIDE * SIDE * view::LAYERS.len());
+    assert_eq!(bytes, 5 * SIDE * SIDE * tape::LAYERS.len());
     assert_eq!((meta["events"].clone(), meta["series_units"].clone()), (whole.0["events"].clone(), whole.0["series_units"].clone()));
 }
 

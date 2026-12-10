@@ -8,7 +8,7 @@ mod ewf;
 mod months;
 mod tally;
 
-use view::{frame, Ctx};
+use crate::layers::{frame, Ctx};
 use pcore::par;
 use months::MonthRow;
 use pcore::event::{Event, EventKind};
@@ -75,7 +75,7 @@ impl Kept {
 #[derive(Clone)]
 pub struct TapeFiles {
     shape: Shape,
-    /// The day of each frame kept, and their bytes (`view::frame`)
+    /// The day of each frame kept, and their bytes (`layers::frame`)
     frames: Vec<u64>,
     bytes: Vec<u8>,
     series: Vec<Column>,
@@ -187,7 +187,7 @@ impl Recorder {
         }
         if framed {
             self.files.frames.push(w.day());
-            frame(&c, &view::pixels(w), &mut self.files.bytes);
+            frame(&c, &crate::layers::pixels(w), &mut self.files.bytes);
         }
     }
 

@@ -513,7 +513,6 @@ dependencies = [
  "pcore",
  "serde",
  "serde_json",
- "view",
  "worldgen",
 ]
 
@@ -597,6 +596,7 @@ dependencies = [
  "bincode",
  "pcore",
  "serde",
+ "tape",
  "worldgen",
 ]
 

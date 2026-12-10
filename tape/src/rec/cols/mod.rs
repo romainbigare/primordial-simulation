@@ -6,7 +6,7 @@ mod time;
 mod world;
 
 use super::{Column, Recorder, Spent};
-use view::Ctx;
+use crate::layers::Ctx;
 use pcore::par;
 
 /// The unit of the mineral columns counted in mol: 10^9 mol.

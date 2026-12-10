@@ -27,7 +27,7 @@ fn is_cover(s: &Substance) -> bool {
 
 /// The melting point of the frozen cover, K: that of the substance of the cover (`is_cover`) the ground holds most of
 /// (0 where it holds none).
-pub(crate) fn cover_melt(w: &World) -> f64 {
+pub fn cover_melt(w: &World) -> f64 {
     let held = |k: usize| (0..w.mesh.cells().n()).map(|i| w.g(k, i)).sum::<f64>();
     let covers = (0..w.chem.ns()).filter(|&k| is_cover(&w.chem.subs[k]));
     covers.map(|k| (held(k), w.chem.subs[k].melt)).max_by(|a, b| a.0.total_cmp(&b.0)).map_or(0.0, |(_, melt)| melt)
@@ -228,7 +228,7 @@ impl<'a> Ctx<'a> {
 
 /// An amount per m² of a cell of which the share `land` is land, as per m² of that land: what lives on land only (the
 /// cover), as a viewer draws it on the land only; none (NaN) where the cell holds no land.
-pub(crate) fn per_land(per_m2: f64, land: f64) -> f64 {
+pub fn per_land(per_m2: f64, land: f64) -> f64 {
     if land > 0.0 { per_m2 / land } else { f64::NAN }
 }
 
@@ -366,7 +366,7 @@ impl Bytes {
 }
 
 /// Where a value stands on the scale of the layer named `name`, 0..1, as its byte over 255 (`quantise`).
-pub(crate) fn shown(name: &str) -> impl Fn(f64) -> f32 {
+pub fn shown(name: &str) -> impl Fn(f64) -> f32 {
     let b = Bytes::of(LAYERS.iter().find(|l| l.name == name).expect("a layer of that name"));
     move |v| f32::from(b.of_value(v)) / 255.0
 }

@@ -5,7 +5,6 @@ version.workspace = true
 
 [dependencies]
 pcore = { path = "../core" }
-view = { path = "../view" }
 serde.workspace = true
 serde_json = { version = "1", features = ["float_roundtrip"] }
 bincode = "1.3"

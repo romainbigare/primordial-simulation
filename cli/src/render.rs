@@ -3,7 +3,7 @@
 
 use pcore::cover::{Cover, PATCHES};
 use pcore::World;
-use view::{fields, is_river, pixels, raster, Fields, STANDING_M};
+use tape::{fields, is_river, pixels, raster, Fields, STANDING_M};
 
 type Rgb = [u8; 3];
 
@@ -89,7 +89,7 @@ impl Patched {
 impl<'a> Look<'a> {
     fn new(w: &'a World) -> Self {
         let cells: Vec<usize> = (0..w.mesh.cells().n()).collect();
-        let means = view::means(w);
+        let means = tape::means(w);
         let wet = means.as_ref().map_or(vec![0.0; cells.len()], |m| m.iter().map(|m| m.pore / m.pores.max(1e-9)).collect());
         let liquid = pcore::life::Parts::of(&w.chem).map_or(0, |p| p.liquid);
         let liquid_m3 = w.chem.molar_volume(liquid, pcore::chem::Phase::Liquid);

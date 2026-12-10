@@ -3,7 +3,7 @@
 //! to the largest seen so far.
 
 use super::{ratio, Row};
-use view::Ctx;
+use crate::layers::Ctx;
 use crate::rec::Recorder;
 use pcore::cover;
 

@@ -344,8 +344,9 @@ core/        crate pcore: the laws, the world state, keyed random numbers. No IO
 worldgen/    the starting world: terrain, chemistry 0 (chem0.toml) and its loader, first life (life/), the run's plan
              (schedule.rs), the planet's strip for an island's air (planet.rs, planet.bin); the test kit
              (worldgen::testkit, behind the `testkit` feature)
-tape/        what a run records: the recorder (rec/), snapshots, measures, the fingerprint of a world
-view/        what the page draws and reads: map layers (one frame), the cells' table, the stands of cover, the
+tape/        what a run records: the recorder (rec/), snapshots, measures, the map layers (one frame, the series'
+             inputs), the fingerprint of a world
+view/        what the page draws and reads (it reads `tape`'s layers): the cells' table, the stands of cover, the
              takers' list, the things in a window, the ground in tiles (ground/), the generated layouts (layout.rs)
 cli/         `ew`, the headless shell: run, resume, view, cells, card, planet, chem, numbers (flags in args.rs);
              PNG pictures; the writer thread
@@ -383,7 +384,7 @@ review/      the roadmap: priorities and the owner's decisions
 ### 8.4 How data flows
 
 ```
-core (pcore) ──step──► World ──► view: layers, cells' table, stands, things, ground tiles; tape: snapshots, series
+core (pcore) ──step──► World ──► tape: layers, snapshots, series; view: cells' table, stands, things, ground tiles
                                    │                                   │
                        cli `ew` writes files               wasm (ew-wasm) hands bytes to the page
                                    │                                   │
@@ -466,7 +467,7 @@ understands what they see without reading, and what is drawn is **what is really
 
 The **Earth view** is the map in one hand-painted style over the physical colours (`web/shaders/lib/style.wgsl`,
 `web/src/style.ts`); every look still means what the model holds. **Layers** show one number of the model at a time
-as a colour ramp (`view/src/layers.rs`).
+as a colour ramp (`tape/src/layers.rs`).
 
 ### 10.3 The base map
 

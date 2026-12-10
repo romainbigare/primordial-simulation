@@ -17,7 +17,7 @@ impl Drawn {
     }
 }
 
-/// The reflectance of each make of the bed, its substances' by volume (as `view::layers::bed_colour` reads a cell's).
+/// The reflectance of each make of the bed, its substances' by volume (as `tape::layers::bed_colour` reads a cell's).
 fn colours() -> Vec<[f64; 3]> {
     let (chem, init) = worldgen::chemistry::chemistry0();
     init.makes
