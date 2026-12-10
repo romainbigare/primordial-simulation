@@ -44,21 +44,6 @@ export type Planes = ReturnType<typeof planesOf>;
 /** The most a group's bound is sent as (`planesOf`, m⁴/s²): the core's is infinite for plants that bend under a flow
  * and stand again, and the table's blend between frames (mark_kinds.wgsl `kind_blend`) needs a finite number. */
 const BOUND_MOST = 3e38;
-/** The numbers of the places of a square's patches past the first in the core's table (view/src/stands.rs `places`):
- * of each, its point, x and y in squares from the map's corner (the centre of the brush of the edit that made it, which
- * may lie outside the cell, or the middle of the ground a flood killed plants on), its reach in squares, and of a flood's
- * patch the height its ground lies under, m (its ground: the cell's ground under that height within the reach, the
- * first patch's first; else tape `NOT_LOW_M`, -1e4). */
-// The layers after a square's first patch's field that hold where its other patches lie (cover_field.wgsl
-// `patch_of`): of patch 1 its point from the square's north-west corner, x and y, in squares, and its reach in squares,
-// then patch 2's point's x; then patch 2's y and reach, then patch 1's and patch 2's levels, m (`TABLE_PLACE`: a patch with
-// a level above -1e4 is a flood's, and holds the ground under its level within its reach of its point) (16-bit floats
-// hold a place within a square to a 2,000th).
-// The layers after those that hold where a square's patches lie that hold, of each of its cell's patches (x, y, z:
-// the first, then the others), the dead walls left on it, kg a m² of its land, the height they stood to, m, the years
-// since they died, and how they lie, east and south (the mean of a unit vector foot to top along each trunk a blast
-// felled, none for one standing: its length the share lying) (view/src/stands.rs `dead`, `TABLE_DEAD` of them; mark_dead.wgsl
-// `dead_at`).
 /** The first layer of the field of patch `p` (from 1) of a square's cell's cover (cover_field.wgsl `PATCH_FIELDS`). */
 export const patchLayer = (p: number) => PATCH_FIELDS + (p - 1) * FIELD_LAYERS;
 
@@ -130,6 +115,9 @@ export function makeSquare(s: Sheet, i: number, layers: number): void {
   for (let k = 0; k < t.kinds && !holds; k++) holds = holdsKind(s, i, k);
   if (!holds) return;
   placesOf(s, i);
+  // From `DEAD_LAYER`, of each of the cell's patches (x, y, z), the dead walls left on it (view/src/stands.rs `dead`,
+  // mark_dead.wgsl `dead_at`): kg a m² of its land, the height they stood to, m, the years since they died, and how they
+  // lie, east and south (the mean of a unit vector foot to top along each trunk a blast felled: its length the share lying).
   for (let c = 0; c < TABLE_DEAD_WORDS; c++) for (let p = 0; p < PATCHES; p++) s.field[4 * ((DEAD_LAYER + c) * n + i) + p] = numberAt(s, i, t.deadAt + c * PATCHES + p);
   for (let c = TABLE_DEAD.lieEast; c < TABLE_DEAD_WORDS; c++) for (let p = 0; p < PATCHES; p++) if (s.field[4 * ((DEAD_LAYER + c) * n + i) + p] !== 0) s.felled[i] = 1;
   for (let p = 0; p < PATCHES; p++) if (p === 0 || reachOf(s, i, p) > 0) patchOf(s, i, p, p === 0 ? 0 : patchLayer(p));
@@ -147,8 +135,11 @@ function holdsKind(s: Sheet, i: number, k: number): boolean {
   return numberAt(s, i, o + K.root) >= 0 && numberAt(s, i, o + K.kg) > 0;
 }
 
-/** Into the layers `PLACES_LAYER` of square `i` of `s`: where its cell's patches past the first lie, their points from its
- * north-west corner (0 for a patch not in use). */
+/** Into the two layers from `PLACES_LAYER` of square `i` of `s`: where its cell's patches past the first lie (the core's
+ * table, view/src/stands.rs `places`; cover_patch.wgsl `patch_of`): patch 1's point from the square's north-west corner,
+ * x and y, in squares, its reach in squares, and patch 2's x; then patch 2's y and reach, then the levels of patches 1
+ * and 2, m (a patch with a level above tape `NOT_LOW_M`, -1e4, is a flood's: it holds the cell's ground under its level
+ * within its reach of its point). 0 for a patch not in use. 16-bit floats hold a place within a square to a 2,000th. */
 function placesOf(s: Sheet, i: number): void {
   const x = i % s.w, y = Math.floor(i / s.w), f = s.field, p = (q: number, c: number) => placeAt(s, i, q, c);
   const { x: X, y: Y, reach: R, level: L } = TABLE_PLACE;
