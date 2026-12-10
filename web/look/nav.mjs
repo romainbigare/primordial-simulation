@@ -10,7 +10,7 @@ const SCENES = JSON.parse(readFileSync(new URL('./scenes.json', import.meta.url)
 /** The hooks added to the page's copy: the walk's reader of the ground, made once a world is open. */
 const HOOKS = `
 window.__navLib = { channelAt, WalkNav };
-window.__navMake = () => { const c = coverOf(() => live?.kinds?.field ?? null, land.tiles.map.cell_m); return (window.__nav = navOf(land, c.canopy, c.undergrowth)); };
+window.__navMake = () => { const c = coverOf(() => pageState.live?.kinds?.field ?? null, pageState.land.tiles.map.cell_m); return (window.__nav = navOf(pageState.land, c.canopy, c.undergrowth)); };
 `;
 /** The page's script end (web/build.mjs), where `P.site` puts its own hooks. */
 const SCRIPT_END = '})();\n</script>';
