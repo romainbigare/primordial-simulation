@@ -8,7 +8,8 @@ import type { Creatures, HerdView } from './creatures';
 import { YEAR_MONTHS } from './data';
 import type { Fire } from './fire';
 import type { Slain } from './god-types';
-import { SLOTS, rowKey } from './herds';
+import { rowKey } from './herds';
+import { HERD_SLOTS } from './layout';
 import { unitOf, wholeMembers } from './kills';
 
 /** A body that struck the ground: where (m from the map's corner) and the radius of its crater, m. */
@@ -36,11 +37,11 @@ export async function slainBodies(ctx: Making, jobs: { rec: Slain; stroke: numbe
   // The members each record asks about, among those that vanished: its own draws put them in an order that is not the ranks'.
   const asked: Vanished[] = [], plans: { rec: Slain; stroke: number; need: number; from: number; to: number }[] = [], reserved = new Set<string>();
   for (const { rec, stroke } of jobs) {
-    const cell = ctx.creatures.cellOf(rec.cell), row = table.rows.get(rowKey(rec.cell, rec.group % SLOTS, rec.root));
+    const cell = ctx.creatures.cellOf(rec.cell), row = table.rows.get(rowKey(rec.cell, rec.group % HERD_SLOTS, rec.root));
     if (!cell || row === undefined || cell.east < ctx.sight[0] || cell.west > ctx.sight[2] || cell.south < ctx.sight[1] || cell.north > ctx.sight[3]) continue;
     const need = Math.min(wholeMembers(rec.members, rec.cell, rec.group, BODY_KIND[rec.cause], month), BODIES_PER_RECORD);
     const key = (v: Vanished) => `${v.row}:${v.sx}:${v.sy}:${v.rank}`;
-    const all = vanishedOf(table, meta.w, cell, row, rec.group >= SLOTS).filter(v => !reserved.has(key(v)));
+    const all = vanishedOf(table, meta.w, cell, row, rec.group >= HERD_SLOTS).filter(v => !reserved.has(key(v)));
     all.sort((a, b) => unitOf(rec.cell, rec.group, a.sx, a.sy, a.rank) - unitOf(rec.cell, rec.group, b.sx, b.sy, b.rank));
     // (A broken body is chosen by how near it lay to the blow, so all are asked; the others by their own draws, and a few more than needed, as a herd with no dry home has no place.)
     const take = all.slice(0, rec.cause === 'broken' ? PLACES_MOST : Math.min(2 * need + 2, PLACES_MOST));

@@ -3,35 +3,29 @@
 import type { KindLook, Rgb } from './style';
 import { clamp, smooth } from './earth';
 import { grownWalls, kindLook } from './style';
+import { GROUPS, TABLE_GROUP, TABLE_GROUP_WORDS, TABLE_KIND, TABLE_KIND_WORDS, TABLE_TAIL } from './layout';
 
-/** A kind's groups of plants in its row (tape/src/stands.rs `row`): from `GROUP_AT` on, `GROUP_ROW` numbers each, the
- * large plants first, empty ones last: plants a m², height, stem's width and crown's width, m, and the most of
- * min(h, H)² u² its stems bear in a flood, m⁴/s² (the core's `edit::bound`). The kinds' table holds
- * `GROUPS` of them (one number of a plane each, lib/mark.wgsl `GROUPS`; the core's `cover::GROUPS`). */
-const GROUP_AT = 22, GROUP_ROW = 5;
-const GROUPS = 4;
-/** The rows `groupsOf` fills, one a group. */
-const GROUP_ROWS = Array.from({ length: GROUPS }, () => new Float32Array(GROUP_AT));
-/** Where the row's tail starts, after its groups. */
-const TAIL_AT = GROUP_AT + GROUPS * GROUP_ROW;
-/** The numbers of a kind in the core's row (tape/src/stands.rs `row`), and the four of its tail after its groups: how
- * deep under its cell's level its line lies, m (it stands on the ground above it, the core's `Cover::line`), the
- * share of its ground under liquid, and how dense its plants stand on its land's saturated strips and on its drier
- * rest, over their mean on its land (tape/src/stands.rs `dense`). */
-export const K = { root: 0, kg: 1, stem: 2, perM2: 3, height: 4, width: 5, cover: 6, crown: 7, wood: 8, leaf: 9, pigment: 10, moist: 11, frost: 12, fuel: 13, act: 14, frozen: 15, seed: 16, rooted: 17, need: 18, walls: 19, slot: 20, patch: 21, deep: TAIL_AT, wet: TAIL_AT + 1, strips: TAIL_AT + 2, rest: TAIL_AT + 3 } as const;
+/** The rows `groupsOf` fills, one a group (the kinds' table holds `GROUPS` of them, one number of a plane each, lib/mark.wgsl). */
+const GROUP_ROWS = Array.from({ length: GROUPS }, () => new Float32Array(TABLE_KIND_WORDS));
+/** The numbers of a kind in the core's row (tape/src/stands.rs `row`: `TABLE_KIND`), then of each of its groups of plants `TABLE_GROUP`
+ * from `TABLE_KIND_WORDS` on (the large plants first, empty ones last), then `TABLE_TAIL`: how deep under its cell's level its line
+ * lies, m (it stands on the ground above it, the core's `Cover::line`), the share of its ground under liquid, and how dense its
+ * plants stand on its land's saturated strips and on its drier rest, over their mean on its land (tape/src/stands.rs `dense`). */
+export const K = { ...TABLE_KIND, ...TABLE_TAIL } as const;
+/** The place of number `word` of group `g` of a kind's row. */
+const groupAt = (g: number, word: number) => TABLE_KIND_WORDS + g * TABLE_GROUP_WORDS + word;
 
-/** The groups of plants of the kind of row `r` (`GROUP_AT`), the held ones, the large first: each a row of its own of
+/** The groups of plants of the kind of row `r` (`TABLE_GROUP`), the held ones, the large first: each a row of its own of
  * its plants' count, height, stem and crown, and the share of the ground its crowns cover (tape/src/stands.rs `plants`:
  * the crowns of its plants a m² at their width), the rest its kind's. The rows are scratch the next call fills anew
  * (a frame finds the groups of every kind of every square). */
 export function groupsOf(r: Float32Array): Float32Array[] {
   const out: Float32Array[] = [];
-  for (let g = 0; g < GROUPS && GROUP_AT + (g + 1) * GROUP_ROW <= r.length; g++) {
-    const at = GROUP_AT + g * GROUP_ROW;
-    if (!(r[at] > 0)) break;
+  for (let g = 0; g < GROUPS && groupAt(g + 1, 0) <= r.length; g++) {
+    if (!(r[groupAt(g, TABLE_GROUP.perM2)] > 0)) break;
     const q = GROUP_ROWS[g];
-    q.set(r.subarray(0, GROUP_AT));
-    q[K.perM2] = r[at]; q[K.height] = r[at + 1]; q[K.stem] = r[at + 2]; q[K.width] = r[at + 3];
+    q.set(r.subarray(0, TABLE_KIND_WORDS));
+    q[K.perM2] = r[groupAt(g, TABLE_GROUP.perM2)]; q[K.height] = r[groupAt(g, TABLE_GROUP.height)]; q[K.stem] = r[groupAt(g, TABLE_GROUP.stem)]; q[K.width] = r[groupAt(g, TABLE_GROUP.width)];
     q[K.cover] = (Math.PI / 4) * q[K.perM2] * q[K.width] * q[K.width];
     out.push(q);
   }
@@ -40,7 +34,7 @@ export function groupsOf(r: Float32Array): Float32Array[] {
 
 /** The most of min(h, H)² u² a flood presses the stems of group `g` of the kind of row `r` with that they bear, m⁴/s²
  * (the core's `edit::bound`: a flood whose `edit::reach` passes it breaks them; infinite for plants that bend). */
-export const boundOf = (r: Float32Array, g: number) => r[GROUP_AT + g * GROUP_ROW + 4];
+export const boundOf = (r: Float32Array, g: number) => r[groupAt(g, TABLE_GROUP.bound)];
 
 /** A crown's width over its stem's: about 20 for broad-leaved trees grown in the open (Hemery, Savill and Pryor 2005:
  * 20 to 25), the reach its branches hold whatever leaves they bear. */

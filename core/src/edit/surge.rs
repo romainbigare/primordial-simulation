@@ -30,12 +30,12 @@ pub enum Source {
 }
 
 /// A surge of `Source::Open` comes ashore over the open liquid within this many of its brush's radii of the place it
-/// comes ashore at, its sides lower: as wide as the page's wave front (`WIDTH_RADII` of web/shaders/wave.wgsl, which a test
-/// checks).
-const ASHORE_RADII: f64 = 2.6;
+/// comes ashore at, its sides lower: as wide as the page's wave front (web/shaders/wave.wgsl reads this number from
+/// `ew-shade`'s layout file).
+pub const ASHORE_RADII: f64 = 2.6;
 /// A surge stands at its full height across this share of the breadth it comes ashore over, and falls smoothly to
-/// none at its ends (as the page's wave front, `ENDS` of web/shaders/wave.wgsl, which a test checks).
-const FULL_SHARE: f64 = 0.45;
+/// none at its ends (as the page's wave front, which reads this number too).
+pub const FULL_SHARE: f64 = 0.45;
 
 /// The share of its height a surge stands at ashore at `d` of its breadth (`ASHORE_RADII`) from its middle: all of it
 /// within `FULL_SHARE`, none at its ends, a smooth step between.
@@ -171,27 +171,5 @@ impl Course {
             }
         }
         Some(Ashore { height: at.height, at: at.at, seaward: at.seaward, levels: levels.into_iter().map(|(k, (l, o))| (k, l, o)).collect() })
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    /// The numbers after `const name =` in the page's wave shader, up to the next `;` (inside the brackets of a vector).
-    fn numbers_of(shader: &str, name: &str) -> Vec<f64> {
-        let at = shader.find(&format!("const {name} = ")).expect("the shader's constant") + format!("const {name} = ").len();
-        let text = &shader[at..at + shader[at..].find(';').expect("its end")];
-        let text = text.split_once('(').map_or(text, |(_, inside)| inside);
-        text.split(|c: char| !(c.is_ascii_digit() || c == '.')).filter_map(|n| n.parse().ok()).collect()
-    }
-
-    /// The page draws a wave's front as wide as the core's surge comes ashore, standing at its full height across the same
-    /// share of it (web/shaders/wave.wgsl holds a copy of each number).
-    #[test]
-    fn the_page_draws_the_surge_as_wide_as_the_core_makes_it() {
-        let shader = include_str!("../../../web/shaders/wave.wgsl");
-        assert_eq!(numbers_of(shader, "WIDTH_RADII"), [ASHORE_RADII]);
-        assert_eq!(numbers_of(shader, "ENDS"), [FULL_SHARE, 1.0]);
     }
 }

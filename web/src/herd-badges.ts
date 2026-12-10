@@ -108,11 +108,11 @@ export class HerdMarks {
    * live map shown).
    * Answers the cells' takers when they are new, else null. */
   set(w: World | null, takers: Uint8Array | null, ground: GroundTiles | null): TakerCell[] | null {
-    if (!w || !takers || !w.meta.herds) { this.world = null; this.source = null; this.herds = []; this.placing = null; this.after = { cells: [], flows: [], kills: [] }; this.ground = null; return null; }
+    if (!w || !takers) { this.world = null; this.source = null; this.herds = []; this.placing = null; this.after = { cells: [], flows: [], kills: [] }; this.ground = null; return null; }
     if (w !== this.world) { this.world = w; this.source = null; this.after = { cells: [], flows: [], kills: [] }; }
     this.ground = ground;
     if (takers === this.source) return null;
-    this.after = readTakers(takers, w.meta.herds);
+    this.after = readTakers(takers);
     this.source = takers;
     // (While play is a time-lapse no mark is drawn and the herds are put away: `draw` places them again, a few squares a frame, when it shows marks again.)
     if (this.lapse.wants) { this.herds = []; this.placing = null; this.layouter.clear(); this.shownAt = 0; this.placed = { table: null, rebuilt: 0 }; } else this.place();

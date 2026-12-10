@@ -62,7 +62,7 @@ struct Land {
 // What a flood left on each of the samples: the depth of its liquid there, m, the debris it laid, kg/m², and the reach of its silt, 0..1 (web/src/land.ts); the same of the frame before under them (`flood_of`).
 @group(0) @binding(30) var flood_tex: texture_2d<f32>;
 
-// The table's planes: the terrain's mean height over the cell, m, its ground's temperature, K, how fast its air cools
+// The table's planes (`GROUND` to `GRAIN_SHIFT`, `PLANES`: lib/layout.wgsl): the terrain's mean height over the cell, m, its ground's temperature, K, how fast its air cools
 // with height, K/m, and its ice, m; its standing liquid's level, its lowest ground and the depth that stands, m, and
 // the liquid in its pores, m; what its pores hold full, m, the level of the wetness index its soil's liquid departs
 // about, the share of its area that is land and the wetness index from which its land is saturated (the core's
@@ -71,8 +71,6 @@ struct Land {
 // its loose ground, and in the last numbers of the layer's plane the land's ground temperature, K, and its mean height,
 // m; and its cell's shares of coarse and fine grain over those of its samples as drawn (rock.wgsl `grain_at`). (The
 // bed's colour comes with the ground: rock.wgsl `bed_make_at`.)
-const GROUND = 0; const LIQUID = 1; const SOIL = 2; const SURFACE = 3; const LAND_ICE = 4; const VIEW = 5; const GRAIN_SHIFT = 6;
-const PLANES = 7;
 // Where no liquid stands near a point, its surface is taken this far below the ground, m.
 const NO_LIQUID_M = 1000.0;
 // Between texels of one channel its signed distance changes by at most the distance between them (√2 texels across a

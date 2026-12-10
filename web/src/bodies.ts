@@ -12,7 +12,7 @@ import type { Fire } from './fire';
 import type { Slain } from './god-types';
 import type { LiveFrame, LiveLayer } from './live-pass';
 import { SITES_SIDE } from './herds';
-import { ANIMALS_BINDING, SHADOW_REACH } from './shader-consts';
+import { BIND, SHADOW_REACH } from './layout';
 import { slainBodies } from './body-slain';
 import { Body, BODY_KIND } from './body-types';
 import type { Impact } from './body-slain';
@@ -127,7 +127,7 @@ export class Bodies implements LiveLayer {
       u.vec4(at.x - corner[0], at.y - corner[1], b.len, b.ent).vec4(at.x, at.y, at.angle, BODY_KIND[b.cause]);
       u.vec4(decayOf(b, worldS), (now - b.born) / 1000, b.frozen ?? 0, b.seed);
     }
-    this.drawn = { rect: [within.x0, within.y0, within.x1 - within.x0, within.y1 - within.y0], binds: { ...laws, ...f.depth, 3: this.creatures.uniforms(within).buffer, 4: u.buffer, 20: within.detail, 21: 'tile', [ANIMALS_BINDING]: within.animals } };
+    this.drawn = { rect: [within.x0, within.y0, within.x1 - within.x0, within.y1 - within.y0], binds: { ...laws, ...f.depth, [BIND.herds]: this.creatures.uniforms(within).buffer, [BIND.bodies]: u.buffer, [BIND.detailTex]: within.detail, [BIND.detailSampler]: 'tile', [BIND.animalsTex]: within.animals } };
   }
 
   /** Make the bodies of the slain records whose frame of takers came, once (the GPU is asked where the dead stood). */

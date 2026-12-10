@@ -4,7 +4,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { plain, BAKED, ANIMALS } from './kit.mjs';
 
-const code = ['data', 'fields', 'earth', 'animal-form', 'walk/walk-kinds'].map(plain).join('\n');
+const code = ['layout', 'data', 'fields', 'earth', 'animal-form', 'walk/walk-kinds'].map(plain).join('\n');
 const { pickOf, herdSize } = new Function('ANIMALS', `${code}\nreturn { pickOf, herdSize };`)(ANIMALS);
 /** The animals a kind is drawn as, by the herd its genes keep (walk-kinds.ts `herdSize`). */
 const pick = k => pickOf(k, herdSize({ adultKg: k.kg, ...k }));

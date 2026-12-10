@@ -4,16 +4,21 @@
 //! line names (`// uses: a.wgsl b.wgsl`) before it, and the entry points `vs` and `fs` (`vs`: that of `lib/quad.wgsl` unless
 //! the program's own text holds one).
 //!
+//! `ew-shade layout SHADERS_DIR LAYOUT.ts` writes the numbers both languages hold (`layout`).
+//!
 //! `ew-shade SHADERS_DIR OUT.json` writes, for each program: its GLSL vertex and fragment shaders (each with only what its entry
 //! point reaches); the targets its
 //! fragment stage draws into at once; and where
 //! WebGL2 finds each of its bindings (group, binding): the name of each uniform block, and of each sampler with the
 //! texture and the sampler it pairs (GLSL has no separate samplers).
 
+mod layout;
+
 use naga::back::glsl;
 use naga::valid::{Capabilities, ValidationFlags, Validator};
 use naga::{Handle, Module, ShaderStage};
 use serde_json::{json, Map, Value};
+use std::collections::BTreeMap;
 use std::{env, fs, path::Path, process::ExitCode};
 
 /// The line that names the files of `lib/` a program reads, before its own text.
@@ -22,6 +27,8 @@ const USES: &str = "// uses:";
 /// uses, for each whose own text holds no vertex stage (a line that starts with `VERTEX`).
 const QUAD: &str = "quad.wgsl";
 const VERTEX: &str = "@vertex";
+/// The file of `lib/` that holds the numbers the page's two languages share (`layout`): put before the files a program uses.
+const LAYOUT: &str = "layout.wgsl";
 
 /// The program in `dir` named `name`: its own text with the files of `lib/` it uses before it. Its first line must name
 /// them (`USES`), and no other line may.
@@ -32,7 +39,7 @@ fn source(dir: &Path, name: &str) -> Result<String, String> {
         return Err(format!("{name}: \"{USES}\" past its first line"));
     }
     let mut text = String::new();
-    for lib in uses.split_whitespace() {
+    for lib in std::iter::once(LAYOUT).chain(uses.split_whitespace()) {
         text += &fs::read_to_string(dir.join("lib").join(lib)).map_err(|e| format!("{name}: {lib}: {e}"))?;
         text.push('\n');
     }
@@ -121,6 +128,33 @@ fn program(dir: &Path, name: &str) -> Result<Value, String> {
     Ok(json!({ "vertex": vertex, "fragment": fragment, "binds": binds, "targets": targets }))
 }
 
+/// The names of the programs in `dir`, in order: its files `<name>.wgsl`.
+fn program_names(dir: &Path) -> Result<Vec<String>, String> {
+    let mut names: Vec<String> = fs::read_dir(dir)
+        .map_err(|e| format!("{}: {e}", dir.display()))?
+        .filter_map(|e| e.ok()?.file_name().to_str()?.strip_suffix(".wgsl").map(String::from))
+        .collect();
+    names.sort();
+    Ok(names)
+}
+
+/// The names of the global variables of every program in `dir` that have a binding, each with its binding number
+/// (the page binds by this number alone: group 0). The same name must hold the same number in every program.
+fn bindings(dir: &Path) -> Result<BTreeMap<String, u32>, String> {
+    let mut found: BTreeMap<String, u32> = BTreeMap::new();
+    for name in program_names(dir)? {
+        let wgsl = source(dir, &name)?;
+        let module = naga::front::wgsl::parse_str(&wgsl).map_err(|e| e.emit_to_string_with_path(&wgsl, &format!("{name}.wgsl")))?;
+        for (_, global) in module.global_variables.iter() {
+            let (Some(var), Some(b)) = (global.name.as_ref(), global.binding.as_ref()) else { continue };
+            if *found.entry(var.clone()).or_insert(b.binding) != b.binding {
+                return Err(format!("{name}: `{var}` is bound at {} here and at {} in another program", b.binding, found[var]));
+            }
+        }
+    }
+    Ok(found)
+}
+
 /// The uniform buffer slots a WebGL2 context has on every device (`MAX_UNIFORM_BUFFER_BINDINGS` is at least this by the
 /// standard, and Apple's GPUs give no more): the page gives each binding number any program reads a uniform block at a
 /// slot of its own (web/src/gpu-webgl2.ts `uniformSlots`).
@@ -129,12 +163,7 @@ const UNIFORM_SLOTS_MOST: usize = 24;
 /// Every program in `dir`, by name; refused where the programs read uniform blocks at more binding numbers than
 /// `UNIFORM_SLOTS_MOST`.
 fn programs(dir: &Path) -> Result<Map<String, Value>, String> {
-    let mut names: Vec<String> = fs::read_dir(dir)
-        .map_err(|e| format!("{}: {e}", dir.display()))?
-        .filter_map(|e| e.ok()?.file_name().to_str()?.strip_suffix(".wgsl").map(String::from))
-        .collect();
-    names.sort();
-    let all: Map<String, Value> = names.into_iter().map(|name| Ok((name.clone(), program(dir, &name)?))).collect::<Result<_, String>>()?;
+    let all: Map<String, Value> = program_names(dir)?.into_iter().map(|name| Ok((name.clone(), program(dir, &name)?))).collect::<Result<_, String>>()?;
     let uniforms: std::collections::BTreeSet<i64> = all
         .values()
         .filter_map(|p| p["binds"].as_object())
@@ -146,13 +175,23 @@ fn programs(dir: &Path) -> Result<Map<String, Value>, String> {
     Ok(all)
 }
 
+/// Writes the layout file of the shaders (`dir`/lib/layout.wgsl, first, as the programs read it) and the page's (`ts`).
+fn write_layout(dir: &Path, ts: &Path) -> Result<(), String> {
+    let wgsl = dir.join("lib").join(LAYOUT);
+    fs::write(&wgsl, layout::wgsl()).map_err(|e| format!("{}: {e}", wgsl.display()))?;
+    fs::write(ts, layout::typescript(&bindings(dir)?)).map_err(|e| format!("{}: {e}", ts.display()))
+}
+
 fn main() -> ExitCode {
     let args: Vec<String> = env::args().collect();
-    let [_, dir, out] = &args[..] else {
-        eprintln!("usage: ew-shade SHADERS_DIR OUT.json");
-        return ExitCode::FAILURE;
+    let written = match &args[1..] {
+        [dir, out] => programs(Path::new(dir)).and_then(|all| fs::write(out, Value::Object(all).to_string()).map_err(|e| format!("{out}: {e}"))),
+        [cmd, dir, ts] if cmd == "layout" => write_layout(Path::new(dir), Path::new(ts)),
+        _ => {
+            eprintln!("usage: ew-shade SHADERS_DIR OUT.json\n       ew-shade layout SHADERS_DIR LAYOUT.ts");
+            return ExitCode::FAILURE;
+        }
     };
-    let written = programs(Path::new(dir)).and_then(|all| fs::write(out, Value::Object(all).to_string()).map_err(|e| format!("{out}: {e}")));
     match written {
         Ok(()) => ExitCode::SUCCESS,
         Err(e) => {

@@ -79,9 +79,9 @@ fn to_plane(t: i32) -> i32 { return kind_plane(2, t); }
 fn height_plane(t: i32) -> i32 { return kind_plane(3, t); }
 fn width_plane(l: i32, t: i32) -> i32 { return kind_plane(4 + l, t); }
 fn bound_plane(t: i32) -> i32 { return kind_plane(4 + COVER_LATTICES, t); }
-// A kind's plants come in up to this many groups by size, the large first (kind_row.ts `GROUPS`); a mark's place among
+// A kind's plants come in up to this many groups by size, the large first (`GROUPS`, lib/layout.wgsl); a mark's place among
 // them is kept in this many steps a group (`decide`).
-const GROUPS = 4; const PLACE_STEPS = 16;
+const PLACE_STEPS = 16;
 
 // The place among a kind's groups (`along`) at the middle of step `step` of `PLACE_STEPS` a group.
 fn place_of(step: i32) -> f32 { return (f32(step) + 0.5) / f32(PLACE_STEPS); }

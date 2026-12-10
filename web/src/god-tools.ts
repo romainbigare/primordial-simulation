@@ -12,19 +12,9 @@
 // and heating the ground about it, which burns when the stroke ends. What the world cannot do is said in plain words,
 // from the core's own reasons. A new tool is one more entry of `godClasses`, with the `Run` of its stroke (god-types.ts).
 import type { IconName } from './icons';
+import { BRUSH } from './layout';
 import { AT_MOST, TOO_FAR, UNCHANGED, type GodClass, type GodTool, type Probe, type SoonTool, type StartKind } from './god-types';
 
-/** The codes of the core's tools (wasm/src/tool.rs `Tool`, which a test checks this table against; one entry a line). */
-export const BRUSH = {
-  shape: 0,
-  lake: 1,
-  plant: 2,
-  burn: 3,
-  surge: 4,
-  impact: 5,
-  rain: 6,
-  ring_surge: 7,
-};
 /** The heights of a tsunami's waves: the depth of the liquid each lays at the brush's centre, m (less toward its edge,
  * a third of it over its disc), with their names; the second the first on. A real tsunami runs up 10 to 40 m on the
  * coasts it hits hardest. */

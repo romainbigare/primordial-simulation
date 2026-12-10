@@ -1,6 +1,7 @@
 // The fields of the map's squares that the GPU draws a tape's map from (web/shaders/lib/earth.wgsl): the page makes them
 // from a frame (earth.ts `mapFields`). A field is a texture of four channels; a new one is a line of `FIELD_TEXTURES`,
 // its channels filled by `mapFields`, and its binding read in the shader.
+import { BIND } from './layout';
 
 /** The fields of a window, `w` x `h` texels row by row from its top-left corner, and how they are read. */
 export interface Fields {
@@ -30,10 +31,10 @@ export interface Fields {
 
 /** The textures of the fields, by their binding in earth.wgsl. */
 export const FIELD_TEXTURES = [
-  { binding: 2, field: 'height', format: 'rgba32float' },
-  { binding: 3, field: 'matter', format: 'rgba32float' },
-  { binding: 7, field: 'inside', format: 'rgba32float' },
-  { binding: 8, field: 'ground', format: 'rgba8unorm' },
+  { binding: BIND.heightField, field: 'height', format: 'rgba32float' },
+  { binding: BIND.matterField, field: 'matter', format: 'rgba32float' },
+  { binding: BIND.insideField, field: 'inside', format: 'rgba32float' },
+  { binding: BIND.groundField, field: 'ground', format: 'rgba8unorm' },
 ] as const;
 
 /** Set texel `i` of a field of four channels to (a, b, c, d). */

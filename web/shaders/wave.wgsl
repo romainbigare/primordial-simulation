@@ -52,11 +52,10 @@ const RUN_S = 0.9; const DRAIN_S = 2.6;
 // The face toward the shore takes this much less of the light, and steepens in the shallows; the foam's lines are bent
 // by `TRAIL_BEND` radii; the shadow ahead of the wave shortens to `FAR_SHADOW` of its length seen from far (`FAR_E`).
 const BACK_SLOPE = 0.2; const STEEPEN = 0.7; const FACE_SHADE = 0.55; const TRAIL_BEND = 0.22; const FAR_SHADOW = 0.3;
-// A wave rises over its first `RISE_S` s; its front reaches `WIDTH_RADII` radii to each side of its way at the brush,
-// wider far out by `WIDTH_FAR` of its distance, fading out from `ENDS.x` of that to `.y` (the core floods as wide: its `ASHORE_RADII` and `FULL_SHARE`
-// are these two, which a test of core/src/edit/surge.rs checks); its sides trail by
+// A wave rises over its first `RISE_S` s; its front reaches `ASHORE_RADII` radii to each side of its way at the brush,
+// wider far out by `WIDTH_FAR` of its distance, fading out from `FULL_SHARE` of that to all of it (the core floods as wide: the same `ASHORE_RADII` and `FULL_SHARE`, lib/layout.wgsl); its sides trail by
 // `BOW_RADII` radii; its front is ragged by `RAGGED_RADII` radii of noise `RAGGED_SIZE` radii across, and finer.
-const RISE_S = 0.5; const WIDTH_RADII = 2.6; const WIDTH_FAR = 0.35; const ENDS = vec2f(0.45, 1.0); const BOW_RADII = 0.9;
+const RISE_S = 0.5; const WIDTH_FAR = 0.35; const BOW_RADII = 0.9;
 const RAGGED_RADII = 0.11; const RAGGED_SIZE = 0.4;
 // Across the wave, radii from its front: its crest of breaking foam `CREST_RADII` deep; the spray and its mist
 // `SPRAY_RADII` ahead; its shadow `SHADOW_RADII` ahead; its liquid fades out behind it from `FADE_RADII.x` to `.y`.
@@ -170,13 +169,13 @@ fn place(p: vec2f, at: vec4f, run: vec4f, e: f32) -> Place {
   let sea = sea_at(p, e);
   if (power * drained <= 0.002) { return out; }
   // Its front: bowed and ragged, moving with the wave (the noise slides along it as the wave comes in).
-  let width = radius * (WIDTH_RADII + WIDTH_FAR * max(front, 0.0) / radius);
+  let width = radius * (ASHORE_RADII + WIDTH_FAR * max(front, 0.0) / radius);
   let across = select(b / width, 0.0, ring);
   let n1 = noise(vec2f(b / (RAGGED_SIZE * radius), 0.35 * age), NOISE_K).x;
   let n2 = noise(vec2f(b / (0.1 * radius), 0.9 * age), NOISE_K + 1).x;
   let n3 = noise(vec2f(b / (0.025 * radius), 1.7 * age), NOISE_K + 5).x;
   let swept = front + BOW_RADII * radius * across * across + RAGGED_RADII * radius * n1;
-  let ends = (1.0 - ease(ENDS.x, ENDS.y, abs(across) + 0.2 * n1 + 0.1 * noise(vec2f(a / (0.3 * radius), b / (0.3 * radius)), NOISE_K + 6).x));
+  let ends = (1.0 - ease(FULL_SHARE, 1.0, abs(across) + 0.2 * n1 + 0.1 * noise(vec2f(a / (0.3 * radius), b / (0.3 * radius)), NOISE_K + 6).x));
   let x = (a - swept) / radius - RAGGED_RADII * (0.4 * n2 + 0.12 * n3);
   if (ends <= 0.0 || x < -SHADOW_RADII - 0.1 || x > FADE_RADII.y) { return out; }
   out.a = a; out.b = b; out.x = x; out.x_body = (a - swept) / radius;
