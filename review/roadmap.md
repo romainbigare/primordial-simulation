@@ -206,6 +206,14 @@ Each law's known limits are in `docs/laws.md`. These touch the plan.
 - **Water:** liquid poured over a one-sample pond stands over that part only, as a pillar. Where a level truly moves
   (ice, a god's hand) the ground must be worn again there.
 - **The page:** a cell with no cover takes green from the cells about it through the smooth blend.
+- **The picture tool under load:** some views can wait past their 900 s limit ("not whole") when the machine is busy,
+  then pass on a second run: phone far 12 m/px, phone herd_a 40 m/px, forest 0.02 m/px in July, herd_a 20 m/px. A
+  meteor film can wait for ever on the stroke's end (`godBusy` stays true). What `map.settled()` waits on then is not
+  measured.
+- **Copies the layout file does not yet write:** the wasm binary lists (sizes in `flood-state.ts`), the stem break
+  rule (a text test), the tiles' `row` and `kind_row` words in the wasm meta.
+- **Long functions kept:** `Physics::default` (a list of numbers), the takers' `cell` and `grow` and the cli's `drive`
+  (each about 84 lines).
 
 - **Measured and not done** (from the code review before people; try again only with a new reason):
   - The runoff over only the samples that carry liquid: under 3 % of a month.
