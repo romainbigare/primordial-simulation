@@ -6,7 +6,7 @@ Config, Speed settings or Physics, or a row there names no field.
 
 ## How to read this table
 
-- **value:** the default in `core/src/params.rs` (or the code that holds the constant), with its unit.
+- **value:** the default in `core/src/params/` (or the code that holds the constant), with its unit.
 - **anchor:** the real size it stands on, with its source (author year). "From memory" means the source was not read.
   "Run:" names what a tuned number was set against.
 - **mark:**
@@ -277,7 +277,7 @@ slow work are left out.
 | `flame::RESIDENCE_PER_M` | 8 min an inch | how long a fine particle flames per m of width | Anderson 1969 (from memory) | anchored |
 | `flame::FLAME_K`, `FLAME_EXP` | 0.0775, 0.46 | flame length of intensity I kW/m | Byram 1959 (from memory) | anchored |
 | `flame::WIND_C`, `WIND_C_EXP`, `WIND_C_POW`, `WIND_B`, `WIND_B_POW`, `WIND_E`, `WIND_E_EXP`, `PACK_OP`, `PACK_OP_POW` | 7.47, −0.133, 0.55, 0.02526, 0.54, 0.715, −3.59e-4, 3.348, −0.8189 | wind factor of a flame's spread, φ_w = C U^B (β / β_op)^−E | Rothermel 1972 (from memory) | anchored |
-| `OPEN_K`, `SHELTER_K`, `WAF_A`, `WAF_B`, `WAF_C`, `CROWN_FILL` (`core/src/flame/bed.rs`) | 1.83, 0.555, 20, 0.36, 0.13, 3 | share of the 20 ft wind at mid-flame, open and under a canopy | Albini and Baughman 1979, as Andrews 2012 gives them (from memory) | anchored |
+| `OPEN_K`, `SHELTER_K`, `WAF_A`, `WAF_B`, `WAF_C`, `CROWN_FILL` (`core/src/flame/bed/`) | 1.83, 0.555, 20, 0.36, 0.13, 3 | share of the 20 ft wind at mid-flame, open and under a canopy | Albini and Baughman 1979, as Andrews 2012 gives them (from memory) | anchored |
 | `flame::SCORCH_K`, `SCORCH_EXP` | 0.1483, 2/3 | height the plume kills leaves to | Van Wagner 1973 | anchored |
 | `flame::CROWN_A`, `CROWN_U`, `CROWN_CBD`, `CROWN_M` | 11.02, 0.90, 0.19, −0.17 | speed of an active crown flame, m/min, by the wind at 10 m (km/h), the canopy's bulk density (kg/m³) and the dead fuel's moisture (%) | Cruz, Alexander and Wakimoto 2005 (from memory) | anchored |
 | `flame::CROWN_FLOW` | 0.05 kg/m²/s | least flow of crown fuel through an active crown flame's front; short of it the flame is passive, at e^(−flow ratio) of the speed | Van Wagner 1977; Cruz, Alexander and Wakimoto 2005 (from memory) | anchored |
@@ -285,7 +285,7 @@ slow work are left out.
 | `Seeding::default` (`worldgen/src/life/seeding.rs`) | 20 rounds | mutation sprayed on a start | run: one generation's step is too small to select from | tuned |
 | `FIXERS` (`worldgen/src/life/seeding.rs`) | 0.1 | share of starting light-eaters that fix | legumes are 7% of flowering plants, not all fix (Judd et al. 2002) | anchored |
 | `FIX_GENE` (`worldgen/src/life/seeding.rs`) | −8.3 log10 mol/(kg s) | fixing capacity of those founders | about 10 g N/m² a year, as real fixing stands (Cleveland et al. 1999) | anchored |
-| `fauna::take::SUBSTEPS` | 6 | steps of the month the take is found in | a rule of the model: within 1% of the exact take (`core/tests/fauna.rs`) | anchored |
+| `fauna::take::SUBSTEPS` | 6 | steps of the month the take is found in | a rule of the model: within 1% of the exact take (`core/tests/fauna/`) | anchored |
 | `WORK_T` (`core/src/fauna/body.rs`) | 310 K | body temperature of the measurements of work | the rows of work are mammals' | anchored |
 | `BAND` (`core/src/fauna/body.rs`) | 0.5 decades | band of heights a taker searches each side of its `REACH` gene | a browser's reach from knees to over its head (from memory) | anchored |
 | `contract::GROUND_M` | 0.01 m | height what lies on the ground stands to a mouth | about a seed's size | anchored |
@@ -374,9 +374,9 @@ Drawing only: no law reads them. Each name is a `const` in the files named; the 
 
 | names | where | what they set | anchor | mark |
 |---|---|---|---|---|
-| `TYPICAL_RUNOFF` (8.5e-9 m/s), `WET_TIMES` (10) | `tape/src/ground/channels.rs` | stand-in discharge per m² drained, and its wettest multiple | Earth's mean, 0.27 m a year (Dai and Trenberth 2002) | anchored |
-| `MOST_RUNOFF` (3.6e-6 m/s) | `tape/src/ground/channels.rs` | how far a tile holds a channel from its line | the wettest month known, 9.3 m of rain (Cherrapunji, July 1861) | anchored |
-| `SHOW_M`, `LINE_PX`, `LINE_GROW`, `LINE_MOST`, `CSS_TEXELS_MOST`, `LINE_MARGIN`, `ALONG_WRAP_M`; `LINE_FADE`, `FRINGE_PX` | `channels.rs`; `lib/river.wgsl` | which channels show as lines, and how wide | none: a map line of 1 to 2.5 css pixels | tuned, by eye |
+| `TYPICAL_RUNOFF` (8.5e-9 m/s), `WET_TIMES` (10) | `tape/src/ground/channels/` | stand-in discharge per m² drained, and its wettest multiple | Earth's mean, 0.27 m a year (Dai and Trenberth 2002) | anchored |
+| `MOST_RUNOFF` (3.6e-6 m/s) | `tape/src/ground/channels/` | how far a tile holds a channel from its line | the wettest month known, 9.3 m of rain (Cherrapunji, July 1861) | anchored |
+| `SHOW_M`, `LINE_PX`, `LINE_GROW`, `LINE_MOST`, `CSS_TEXELS_MOST`, `LINE_MARGIN`, `ALONG_WRAP_M`; `LINE_FADE`, `FRINGE_PX` | `channels/`; `lib/river.wgsl` | which channels show as lines, and how wide | none: a map line of 1 to 2.5 css pixels | tuned, by eye |
 | `FLOOD` (5), `STATION_EXP` (0.26); `BED_PX` | `tape/src/ground/bends.rs`; `lib/river.wgsl` | a bed is the channel law at 5 × the flow; this month's water within it | bankfull flood 2 to 10 × mean flow; at-a-station exponent 0.26 (Leopold and Maddock 1953) | anchored |
 | `BEND_WIDTHS`, `BELT_WIDTHS`, `HARD_SHARE`, `WANDER_SAMPLES`, `WANDER_HARD`, `BENDS_BELOW`, `STRAIGHT_ABOVE`, `WALL_DEPTHS`, `TURN_SHARE`, `BEND_MOST`, `BENDS_FROM_M`, `REACH_SAMPLES`, `JOIN_SWAY`; `WANDER_EVERY`, `WANDER_OCTAVES`, `WANDER_FINE`, `WANDER_FINE_SHARE`, `TURN_WIDTHS`, `WANDER_GAIN`; `WANDER_FROM`, `WANDER_TEXELS`, `BEND_HELD`, `STEP_TEXELS`, `CALM_STEPS`; `BEND_PX` | `bends.rs`; `wander.rs`; `lines.rs`; `lib/land.wgsl` | a drawn channel's wander and bends | meander wavelength about 11 widths (Leopold and Wolman 1960); belts 4 to 20 widths (Williams 1986); pool-riffle below 0.015, step-pool above 0.03 (Montgomery and Buffington 1997) | anchored |
 | `STEPS`, `HEADING_MOST`, `RADIUS_WIDTHS`, `REACH_SHARE`, `REACH_SKEW`, `FAR_LEAST`, `SWELL_BENDS`, `SWELL_LEAST`, `ARC_WIDTHS`, `ARC_VARY`, `ADVANCE_WIDTHS`, `HARD_RADIUS`, `HARD_HEADING`, `HARD_ARC`, `HARD_ADVANCE`, `HARD_VARY`, `STRAIGHT_WIDTHS`, `ARC_HALVINGS` | `tape/src/ground/belt.rs` | the walk of bends from apex to apex | bends turn on 2 to 3 widths (Hickin and Nanson 1975); curvature falls evenly (Langbein and Leopold 1966) | tuned, by eye |

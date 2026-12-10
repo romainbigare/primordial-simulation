@@ -288,7 +288,7 @@ its own next month. Details in `docs/laws.md` 3b.
 ### 5.4 The gate of F1
 
 Years 100 to 500 after the takers' start, the roster world, size 32, seeds 1 to 3, against a plants-only twin. Not
-built yet as a slow test; the fast tests are in `core/tests/fauna.rs`.
+built yet as a slow test; the fast tests are in `core/tests/fauna/`.
 
 | Check | Real range | Passes when |
 |---|---|---|
