@@ -320,7 +320,7 @@ export class HeldGpu implements Gpu {
     });
   }
 
-  /** Whether frames sent are still being drawn by the card: the map sends no new one meanwhile (map.ts `draw`), so
+  /** Whether frames sent are still being drawn by the card: the map sends no new one meanwhile (map-frame.ts `draw`), so
    * frames never pile up in the card's queue, where they hold memory and hold back the programs it makes. */
   get busy(): boolean { return this.doneAll < this.sentAll; }
 

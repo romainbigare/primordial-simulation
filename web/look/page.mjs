@@ -24,7 +24,7 @@ function playwright() {
  * this. */
 const HOOKS = `
 boot.end(true);
-window.__ew = { map, vegetation, creatures, trailBook, chases, herdMarks, lapse, lapseView, speed, fire, god, between, bodies, laid, course, setGod, brushes, godTool: label => godClasses(() => live?.kinds ?? []).flatMap(c => c.categories).flatMap(c => c.tools).find(t => t.label === label),
+window.__ew = { map, beatNow, liveFrame, vegetation, creatures, trailBook, chases, herdMarks, lapse, lapseView, speed, fire, god, between, bodies, laid, course, setGod, brushes, godTool: label => godClasses(() => live?.kinds ?? []).flatMap(c => c.categories).flatMap(c => c.tools).find(t => t.label === label),
   get world() { return world; }, get live() { return live; }, get land() { return land; }, get playing() { return playing; },
   setLayer, togglePlay, setSpeed(s) { live && live.rate(s); },
   open: u => fetch(u).then(r => r.arrayBuffer()).then(openSaved),
@@ -142,7 +142,7 @@ const SHOT_MOST_MS = 180000;
 export async function settle(page, most = SETTLE_MOST_MS, looping = false) {
   const t0 = Date.now(); let calm = 0;
   while (Date.now() - t0 < most) {
-    const busy = await page.evaluate(looping => { const m = window.__ew.map, asked = m.raf; if (looping) m.raf = 0; try { return !m.settled(); } finally { m.raf = asked; } }, looping);
+    const busy = await page.evaluate(looping => { const m = window.__ew.map, asked = m.st.raf; if (looping) m.st.raf = 0; try { return !m.settled(); } finally { m.st.raf = asked; } }, looping);
     calm = busy ? 0 : calm + 1;
     if (calm >= 4) return Date.now() - t0;
     await sleep(250);
@@ -152,21 +152,21 @@ export async function settle(page, most = SETTLE_MOST_MS, looping = false) {
 
 /** Put world point (x, y in squares) at the middle of the map, a css pixel `mpp` metres. The page's clock is held at
  * `share` (1: the latest frame) between the last two frames and at `real` s of real time (between.ts `hold`): the
- * water moves with the real time (lib/motion.wgsl), and a held clock never beats (map.ts `waterWanted`), so a picture
+ * water moves with the real time (lib/motion.wgsl), and a held clock never beats (map-clock.ts `waterWanted`), so a picture
  * never waits on the water and two pictures of one build show the same water. */
 export async function look(page, { x, y, mpp, share = 1, real = 0 }) {
   await page.evaluate(({ x, y, mpp, share, real }) => { const e = window.__ew, m = e.map, cv = document.getElementById('cv'), s = e.world.meta.cell_m / mpp;
     e.between.hold(share, 1000 * real);
-    m.cam = { s, ox: cv.clientWidth / 2 - x * s, oy: cv.clientHeight / 2 - y * s }; m.fitted = false; m.invalidate(); }, { x, y, mpp, share, real });
+    m.st.cam = { s, ox: cv.clientWidth / 2 - x * s, oy: cv.clientHeight / 2 - y * s }; m.st.fitted = false; m.invalidate(); }, { x, y, mpp, share, real });
   await sleep(400);
 }
 
-/** The picture of the page's view moved to `real` s of real time by the light pass of the moving water (map.ts
+/** The picture of the page's view moved to `real` s of real time by the light pass of the moving water (map-compose.ts
  * `beatNow`) over the picture drawn (at the time `look` set): the page's clock is held at `share` and `real`. Throws
  * where the picture holds no moving water or the beat could not draw. */
 export async function beatAt(page, real, share = 1) {
   for (let k = 0; k < 240; k++) {
-    const done = await page.evaluate(({ real, share }) => { const e = window.__ew; e.between.hold(share, 1000 * real); return e.map.beatNow(); }, { real, share });
+    const done = await page.evaluate(({ real, share }) => { const e = window.__ew; e.between.hold(share, 1000 * real); return e.beatNow(e.map.st); }, { real, share });
     if (done) { await sleep(300); return; }
     await sleep(250);
   }

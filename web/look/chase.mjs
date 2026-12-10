@@ -118,7 +118,7 @@ async function pace(page, speeds, hunter, chargeS, fallS, say) {
         // The camera stays on the hunter (the scene's bodies are drawn wherever they stand, but the view must hold the scene's squares).
         const leg = tr.legs.find(l => t >= l.t0 && t < l.t1) ?? tr.legs[tr.legs.length - 1], s = Math.min(Math.max(t, leg.t0), leg.t1) - leg.t0;
         const x = (leg.p0[0] + leg.v[0] * s) / cell, y = (leg.p0[1] + leg.v[1] * s) / cell, cv = document.getElementById('cv'), m = e.map, sq = cell / mpp;
-        m.cam = { s: sq, ox: cv.clientWidth / 2 - x * sq, oy: cv.clientHeight / 2 - y * sq }; m.fitted = false; m.invalidate();
+        m.st.cam = { s: sq, ox: cv.clientWidth / 2 - x * sq, oy: cv.clientHeight / 2 - y * sq }; m.st.fitted = false; m.invalidate();
         // The scenes' bodies are the last rows of the key book, in the order of the scenes' tracks (creatures.ts `bodiesOf`).
         const names = [...e.chases.tracks.keys()], row = book.rows.length - names.length + names.indexOf(place), at = book.at(row), d = book.data;
         const held = book.rows[row]?.key, texels = { vx: d[at + 2], vy: d[at + 3], t0: d[at + 4] + book.epochS, t1: d[at + 5] + book.epochS, pose: d[at + 11] % 16 };

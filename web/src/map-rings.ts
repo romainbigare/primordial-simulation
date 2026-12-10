@@ -1,0 +1,119 @@
+// The pictures of the area about the view at rest, shown under the last picture as the view moves, so it moves over less
+// detail, never over nothing, and the whole map's picture.
+import { schedule } from './schedule';
+import type { Camera } from './gesture';
+import { drawInto, nextFrame, tilesOf } from './map-drawing';
+import { drawingInto, sized } from './map-pictures';
+import { picOf } from './map-types';
+import type { MapState } from './map-state';
+
+/** The pictures of the area about a view at rest (`MapView.rings`) are these many times its width, each at the screen's
+ * pixels (but those drawn with the view's detail, `RING_AS_VIEW_SCALE`): so a view that moves out meets one at most
+ * three times softer than the last, and the whole map's picture only once it is far (none is drawn that is no sharper
+ * than it). They are drawn once the view has rested `AROUND_REST_MS`, in the order `AROUND_ORDER`, a tile each time
+ * the card is free; the whole map's picture is `WHOLE_PX` px across (22 MB with its mip levels at most), drawn in
+ * tiles too after them. Each is drawn again only where the camera or the look moved, the player changed the world, or
+ * the world's frames moved on and it is older than `AROUND_EVERY_MS` (`aroundGood`): the flow's signs and the flames
+ * that move in it alone never make it stale. */
+export const RINGS = [2, 6, 18, 54];
+const AROUND_REST_MS = 100, WHOLE_PX = 2048, AROUND_EVERY_MS = 20000;
+/** The rings no wider than this many times the view are drawn with the detail of the view's own pixels (`around`):
+ * the plants a pan shows in them are those the view shows, only softer, so none comes and goes as the screen passes
+ * from one picture to the next. A wider ring takes its detail by its own pixels: at the view's, it would decide the
+ * square of its width as many marks. */
+const RING_AS_VIEW_MOST = 2;
+/** Those rings are drawn at this share of the screen's pixels along each axis (`drawAround`): a
+ * quarter of the pixels, so one costs about what a ring with its own detail does; shown under the last picture as a
+ * pan moves it, softer only. */
+const RING_AS_VIEW_SCALE = 0.5;
+/** The order the pictures about the view are drawn in (`drawAround`), as indices of `RINGS` (its length: the whole
+ * map's picture): the nearest ring with its own detail first, which is cheap and covers a short pan soon after the
+ * view rests; then the rings with the view's detail, which cost more; then the wider rings and the whole map. */
+const AROUND_ORDER = (() => {
+  const all = RINGS.map((_, i) => i), own = all.filter(i => RINGS[i] > RING_AS_VIEW_MOST);
+  return [own[0], ...all.filter(i => RINGS[i] <= RING_AS_VIEW_MOST), ...own.slice(1), RINGS.length];
+})();
+/** On a slow card, one whose whole frame at the screen's pixels takes more than `AROUND_SLOW_MS` (`Pace.fullMs`, a
+ * phone's close in), only the nearest ring with its own detail and the whole map's picture are drawn about the view
+ * (`AROUND_SLOW_ORDER`): the others cost it seconds after every gesture, which the next gesture would wait behind. */
+const AROUND_SLOW_MS = 100;
+const AROUND_SLOW_ORDER = [AROUND_ORDER[0], RINGS.length];
+
+/** Once the view has rested `AROUND_REST_MS`, draw the pictures shown under the last as the view moves, a tile each
+ * time the card is free (`drawAround`), those not still good. A move puts them off; a new frame of the same view
+ * leaves the run under way to go on. */
+export function aroundSoon(st: MapState): void {
+  const { s, ox, oy } = st.cam, key = [s, ox, oy, st.cv.clientWidth, st.cv.clientHeight, st.lookKey(), st.aroundGen].join();
+  if (key === st.aroundFor) return;
+  schedule.cancel(st.aroundTimer);
+  const run = ++st.aroundRun;
+  st.aroundFor = key;
+  // (A ring a slow card does not draw is let go: kept, it would show an older world as the view moves.)
+  st.aroundOrder = st.pace.fullMs > AROUND_SLOW_MS ? AROUND_SLOW_ORDER : AROUND_ORDER;
+  RINGS.forEach((_, i) => { if (!st.aroundOrder.includes(i)) st.rings[i] = null; });
+  st.aroundTimer = schedule.after(AROUND_REST_MS, () => drawAround(st, run, 0, null, true));
+}
+
+/** What picture `a` about the view (`around`) is drawn for, as text: its camera and size, the look, and the changes
+ * of the world that make every one stale (`aroundGen`). */
+function aroundKey(st: MapState, a: { cam: Camera; k: number; seen: number; w: number; h: number }): string {
+  return [a.cam.s, a.cam.ox, a.cam.oy, a.k, a.seen, a.w, a.h, st.lookKey(), st.aroundGen].join();
+}
+
+/** Whether picture `i` about the view (`RINGS`, then the whole map), drawn as `a` would draw it, is still good at
+ * `now`: drawn for the same (`aroundKey`), and of the world's frame shown or younger than `AROUND_EVERY_MS`. */
+function aroundGood(st: MapState, i: number, a: { cam: Camera; k: number; seen: number; w: number; h: number }, now: number): boolean {
+  const o = st.aroundOf[i], pic = i < RINGS.length ? st.rings[i] : st.whole;
+  return pic !== null && pic !== undefined && o?.key === aroundKey(st, a) && (o.frame === st.frames || now - o.at <= AROUND_EVERY_MS);
+}
+
+/** Draw the next tile (`tilesOf`) of the picture of step `step` of `aroundOrder`, of those shown under the last as
+ * the view moves (`around`), then go on once the card is free, each into a spare texture of its size (the picture it
+ * replaces is shown till it is whole). `tiles` are those of the picture still to draw (null: none drawn yet), `ok`
+ * whether all drawn so far had their programs. Nothing where the view moved or a sharp picture is being drawn since
+ * run `run` began. A frame of the view that is due goes first: no tile is sent while one is (each tile waits for the
+ * card, and so does the frame; the tiles, woken first, would take the card from it every time, and the view would
+ * show nothing new till the last ring was drawn: minutes on a slow card). */
+function drawAround(st: MapState, run: number, step: number, tiles: number[][] | null, ok: boolean): void {
+  const gpu = st.gpu, now = performance.now(), i = st.aroundOrder[step];
+  if (run !== st.aroundRun) return;
+  if (!gpu || st.sharpening || now - st.movedAt < AROUND_REST_MS || i === undefined) { st.aroundFor = ''; return; }
+  if (gpu.busy || st.gpuDue) { gpu.idle().then(() => nextFrame(() => drawAround(st, run, step, tiles, ok))); return; }
+  const a = around(st, i);
+  if (!a || (!tiles && aroundGood(st, i, a, now))) { drawAround(st, run, step + 1, null, true); return; }
+  // (One spare of each size: the rings with the view's detail, the other rings, the whole map.)
+  const spare = i === RINGS.length ? 2 : RINGS[i] <= RING_AS_VIEW_MOST ? 0 : 1;
+  if (!tiles) { st.spares[spare] = sized(st, gpu, st.spares[spare], a.w, a.h, 'around'); tiles = tilesOf(st, a.w, a.h); }
+  const t = st.spares[spare]!;
+  drawingInto(st, gpu, t);
+  ok = drawInto(st, gpu, t, a.cam, a.k, a.seen, tiles.shift()) && ok;
+  if (!tiles.length && ok) {
+    const pic = picOf(t, a.cam, a.k, st.lookKey());
+    if (i < RINGS.length) st.rings[i] = pic; else st.whole = pic;
+    st.aroundOf[i] = { key: aroundKey(st, a), at: now, frame: st.frames };
+    [st.aroundTex[i], st.spares[spare]] = [t, st.aroundTex[i] ?? null];
+  }
+  gpu.submit();
+  const more = tiles.length > 0;
+  gpu.idle().then(() => nextFrame(() => drawAround(st, run, more ? step : step + 1, more ? tiles : null, more ? ok : true)));
+}
+
+/** Picture `i` of those shown under the last as the view moves: its camera, its pixels a css pixel, the pixels of the
+ * screen a css pixel its detail is chosen by, and its size, px; null where none is drawn. The area about the view
+ * `RINGS[i]` times its width at the screen's pixels (none where the whole map's picture is as sharp: its ring is let
+ * go), with the view's own detail at `RING_AS_VIEW_SCALE` of the screen's pixels up to `RING_AS_VIEW_MOST`, then the whole
+ * map. */
+function around(st: MapState, i: number): { cam: Camera; k: number; seen: number; w: number; h: number } | null {
+  const wide = Math.max(st.w, st.h), d = st.drawnDpr();
+  if (i < RINGS.length) {
+    // About the view's middle, `n` times as many squares across.
+    const n = RINGS[i], { s, ox, oy } = st.cam, cw = st.cv.clientWidth / 2, ch = st.cv.clientHeight / 2;
+    const asView = n <= RING_AS_VIEW_MOST, r = asView ? RING_AS_VIEW_SCALE : 1;
+    if ((s / n) * d * r <= WHOLE_PX / wide) { st.rings[i] = null; return null; }
+    // (A css pixel of the ring takes n of the view's: at n times the screen's pixels, the ring's metres a pixel of
+    // detail are the view's.)
+    const seen = asView ? n * d : d, w = Math.round(st.gpuCv!.width * r), h = Math.round(st.gpuCv!.height * r);
+    return { cam: { s: s / n, ox: cw - (cw - ox) / n, oy: ch - (ch - oy) / n }, k: (d * w) / st.gpuCv!.width, seen, w, h };
+  }
+  return { cam: { s: WHOLE_PX / wide, ox: 0, oy: 0 }, k: 1, seen: 1, w: Math.round((WHOLE_PX * st.w) / wide), h: Math.round((WHOLE_PX * st.h) / wide) };
+}

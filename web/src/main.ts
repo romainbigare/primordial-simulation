@@ -26,7 +26,6 @@ import { Fire } from './fire';
 import { God } from './god';
 import { BrushOverlay } from './brush-overlay';
 import type { SeaMask } from './brush-wave';
-import { showFlash } from './jolt';
 import { FireFront } from './front';
 import { nearestFrame, setTimeline } from './timeline';
 import { godClasses } from './god-tools';
@@ -39,10 +38,15 @@ import { worldPicture } from './pictures';
 import { Numbers } from './numbers';
 import { fillForm, readForm, listenForm, type WorldAsked } from './world-form';
 import { showErrors } from './errors';
-import { Boot, BootStep } from './boot';
+import { Boot } from './boot';
+import { BOOT_MS, BootWatch, GROW_RATE, GROW_YEARS, bootBytes, bootPlan } from './boot-watch';
+import { SeaMasks } from './sea-mask';
+import { pageOverlay } from './page-overlay';
+import { landBox, worldSeconds } from './world-view';
+import { listenKeys } from './page-keys';
 import { DebugLog } from './debug';
 import { saveFile } from './save-file';
-import { DAY_S, between } from './between';
+import { between } from './between';
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 /** The layers of the soil's grain, shown with the texture classes' legend (soil.ts). */
@@ -51,31 +55,6 @@ const GRAIN_LAYERS = ['coarse', 'fine'];
 const ASK_MS = 150;
 /** The time the frame a flood's course was laid in comes in over the last, ms: a few real seconds, as a month's fade. */
 const LAID_FADE_MS = 3000;
-/** The steps of the loading screen (boot.ts): their words and their shares of its bar. */
-const BOOT_STEPS: Record<string, BootStep> = {
-  file: { label: 'Download the world', weight: 15 }, core: { label: 'Download the core', weight: 15 },
-  start: { label: 'Start the simulation', weight: 5 }, land: { label: 'Shape the land', weight: 20 },
-  open: { label: 'Open the saved world', weight: 15 }, read: { label: 'Read the world', weight: 10 },
-  ground: { label: 'Build the ground', weight: 20 }, grow: { label: 'Grow the plants and the land', weight: 25 },
-  picture: { label: 'Draw the first picture', weight: 10 },
-};
-/** The time the steps that say nothing of their progress are expected to take, ms: the core downloaded where its
- * length is not known, the core started, a world made (and the first time, the air of the planet around it), a saved
- * world opened, the ground's workers ready, and the map's picture drawn whole. */
-const BOOT_MS = { core: 3000, start: 1500, land: 2000, air: 5000, open: 3000, rock: 8000, picture: 2000 };
-/** Of the step that builds the ground, the share its workers take to be ready (the rest: the tiles in view). */
-const ROCK_SHARE = 0.3;
-/** The loading screen lifts once the picture stays whole this long, ms; or this long after the map began to draw it,
- * whatever is left (a card too slow to draw it whole at the screen's pixels never keeps the page hidden). */
-const SETTLED_MS = 400, PICTURE_MOST_MS = 20000;
-/** A new world runs behind the loading screen for this many years, so its plants and its land have grown (a wood needs
- * a decade or two to close), and then pauses at the first frame from that date. */
-const GROW_YEARS = 20;
-/** Its speed meanwhile: as fast as the core steps, months/s. */
-const GROW_RATE = Infinity;
-/** The plants on the loading screen's slab are drawn again at most this often, ms. */
-const BOOT_PLANTS_MS = 500;
-
 let world: World | null = null;
 let live: Live | null = null;
 let frame = 0, playing = false, layer: string | null = null;
@@ -159,28 +138,9 @@ const god = new God({
   landAt: at => { const m = seaMask(); return m !== null && at[0] >= 0 && at[1] >= 0 && at[0] < m.w && at[1] < m.h && !m.sea[Math.floor(at[1]) * m.w + Math.floor(at[0])]; },
 }, () => live, godClasses(() => live?.kinds ?? []));
 god.listen($<HTMLCanvasElement>('cv'));
-/** The sea's squares of the world open now, made when a wave first asks and kept for that world (the waves' shore). */
-/** A square of the sea has at least this many squares of the sea or the map's edge in the nine about it. */
-const SEA_NEIGHBOURS = 6;
-let seaOf: { world: World; mask: SeaMask } | null = null;
-const seaMask = (): SeaMask | null => {
-  if (!world) return null;
-  if (seaOf?.world !== world) {
-    const wide = wetOf(world, frame).sea, W = world.meta.w, H = world.meta.h;
-    // (The sea is the wide water: a river or an estuary one or two squares across, wet and joined to the sea, is not.)
-    const sea = Uint8Array.from(wide, (s, i) => {
-      if (!s) return 0;
-      let n = 0;
-      for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
-        const x = (i % W) + dx, y = ((i / W) | 0) + dy;
-        if (x < 0 || y < 0 || x >= W || y >= H || wide[y * W + x]) n++;
-      }
-      return n >= SEA_NEIGHBOURS ? 1 : 0;
-    });
-    seaOf = { world, mask: { sea, w: world.meta.w, h: world.meta.h } };
-  }
-  return seaOf.mask;
-};
+/** The sea's squares of the world open now (the waves' shore). */
+const seaMasks = new SeaMasks();
+const seaMask = (): SeaMask | null => (world ? seaMasks.of(world, frame) : null);
 /** The effects of the god tools over the map, in one canvas and one GPU made when the first shows: the brush's fire, the
  * waves (and the map shaken as they break and as meteors land, `God.shake`), the meteor shower and the storm. */
 const brushes = new BrushOverlay($('cv'), seaMask);
@@ -188,20 +148,7 @@ const mapBox = $('map');
 /** The flash of a blast over the map (the Jolt's, jolt.ts). */
 const flash = mapBox.appendChild(Object.assign(document.createElement('div'), { className: 'flash' }));
 flash.style.display = 'none';
-map.overlay = (ctx, ox, oy, s) => {
-  slots.seen(ox, oy, s);
-  const on = live !== null && godOn();
-  if (on) map.warmGroundWindow();
-  if (on) god.draw(ctx, ox, oy, s);
-  if (!brushes.show({ ox, oy, s, squareM: world?.meta.cell_m ?? 1, now: performance.now(), groundOf: (rect, n) => map.groundWindow(rect, n) }, on ? god.effects : null)) map.redraw();
-  if (lapseView.draw(ctx, ox, oy, s, mapBox.clientWidth, mapBox.clientHeight)) map.redraw();
-  if (herdMarks.draw(ctx, ox, oy, s, mapBox.clientWidth, mapBox.clientHeight)) map.redraw();
-  showFlash(flash, on ? god.flash() : 0);
-  const [dx, dy] = on ? god.shake() : [0, 0];
-  // (Grown by as much as it moves, so its edges stay covered.)
-  const grow = 1 + (2 * Math.max(Math.abs(dx), Math.abs(dy))) / Math.max(Math.min(mapBox.clientWidth, mapBox.clientHeight), 1);
-  mapBox.style.transform = dx || dy ? `translate(${dx.toFixed(1)}px, ${dy.toFixed(1)}px) scale(${grow.toFixed(4)})` : '';
-};
+map.overlay = pageOverlay({ map, slots, god, brushes, lapseView, herdMarks, mapBox, flash, godShown: () => live !== null && godOn(), squareM: () => world?.meta.cell_m ?? 1 });
 map.paint = { on: () => godOn() && god.toolOn(), direct: () => !god.aiming(), start: (x, y) => live !== null && godOn() && !god.aiming() && god.start(x, y), move: (x, y) => god.move(x, y), end: () => god.end() };
 /** The GPU that draws the map (null: none yet, or the page cannot draw it). */
 let drawing: HeldGpu | null = null;
@@ -219,46 +166,15 @@ function showStats(s: Stats | null): void {
   numbers.show(s, m ? { meta: m, year: m.frames[frame].year, playing, speed: speed.value, land, drawing, drawnAt: map.drawnAt } : null);
 }
 const charts = new Charts($('charts'), year => world && setFrame(nearestFrame(world.meta, year)));
-/** The loading screen, over the page till the map first stands whole, and when the map began to draw the picture and
- * since when it is whole, ms (NaN: not yet). */
-const boot = new Boot($('boot'), watchBoot);
-let pictureFrom = NaN, settledFrom = NaN;
-/** Whether the new world runs behind the loading screen for its first years, and when the slab last drew its plants,
- * ms. */
-let growing = false, grownAt = -Infinity;
-/** Plan the loading screen's steps. */
-const bootPlan = (...keys: string[]) => boot.plan(keys.map(k => [k, BOOT_STEPS[k]]));
-/** Tell step `key` of the loading screen the bytes of a download come. */
-const bootBytes = (key: string) => (bytes: number, all: number) => {
-  const mb = (b: number) => (b / 1e6).toFixed(1);
-  if (all > 0) boot.at(key, bytes / all, `${mb(bytes)} of ${mb(all)} MB`);
-  else boot.wait(key, BOOT_MS.core, `${mb(bytes)} MB`);
-};
+/** The loading screen, over the page till the map first stands whole. */
+const boot = new Boot($('boot'), () => bootWatch.watch({ world, drawing, land, growing }));
+const bootWatch = new BootWatch(boot, map);
+/** Whether the new world runs behind the loading screen for its first years. */
+let growing = false;
 /** A frame of the new world growing behind the loading screen: it pauses once it has grown `GROW_YEARS` (its ground may
  * still be being made). */
 function growFrame(w: World): void {
   if (w.meta.frames[0].year >= GROW_YEARS) { growing = false; togglePlay(); }
-}
-/** The loading screen's steps once the world came, read at each of its frames: the ground's tiles in view made; a new
- * world's first `GROW_YEARS` grown (then it pauses, and its ground is made again of that date); then the picture drawn with
- * all its programs, of the ground of that date, whole for `SETTLED_MS`. */
-function watchBoot(): void {
-  if (!world || !drawing) return;
-  const now = performance.now(), tiles = land?.tiles;
-  const year = world.meta.frames[0].year;
-  if (now - grownAt > BOOT_PLANTS_MS) { grownAt = now; boot.plantsGrow(world); }
-  if (tiles && !tiles.rock) return boot.wait('ground', BOOT_MS.rock, '', ROCK_SHARE);
-  if (tiles && tiles.toCome() > 0) {
-    const n = tiles.inViewCount(), made = n - tiles.toCome();
-    return boot.at('ground', ROCK_SHARE + ((1 - ROCK_SHARE) * made) / n, `${made} of ${n} tiles`);
-  }
-  if (boot.has('grow')) boot.at('grow', growing ? year / GROW_YEARS : 1, `year ${Math.floor(year)}`);
-  if (growing) return;
-  if (Number.isNaN(pictureFrom)) pictureFrom = now;
-  if (now - pictureFrom > PICTURE_MOST_MS) return boot.end();
-  if (!map.programsMade() || tiles?.shownVersion() === null || !map.settled()) { settledFrom = NaN; return boot.wait('picture', BOOT_MS.picture); }
-  if (Number.isNaN(settledFrom)) settledFrom = now;
-  if (now - settledFrom >= SETTLED_MS) boot.end();
 }
 
 // ---- loading
@@ -317,23 +233,7 @@ function setup(w: World): void {
   setFrame(0); setLayer(null); syncUi();
 }
 
-/** The squares that hold land in the first frame of world `w` (x0, y0, x1, y1), what a fit frames on a phone; null:
- * none. */
-function landBox(w: World): [number, number, number, number] | null {
-  const { sea } = wetOf(w, 0), W = w.meta.w;
-  let x0 = W, y0 = w.meta.h, x1 = 0, y1 = 0;
-  sea.forEach((s, i) => {
-    if (s) return;
-    const x = i % W, y = (i / W) | 0;
-    x0 = Math.min(x0, x); y0 = Math.min(y0, y); x1 = Math.max(x1, x + 1); y1 = Math.max(y1, y + 1);
-  });
-  return x1 > x0 ? [x0, y0, x1, y1] : null;
-}
-
 // ---- state changes
-/** The world time of frame `f` of world `w`, s (between.ts). */
-const worldSeconds = (w: World, f: number) => w.meta.frames[f].year * w.meta.days_per_year * DAY_S;
-
 function setFrame(f: number): void {
   if (!world) return;
   frame = Math.min(Math.max(f, 0), world.meta.frames.length - 1);
@@ -490,16 +390,9 @@ $('save').onclick = () => god.whenSettled(() => { if (live) { savesAsked.push(do
 $('fit').onclick = () => map.fit();
 $<HTMLInputElement>('chartfind').oninput = e => charts.filter((e.target as HTMLInputElement).value);
 $<HTMLInputElement>('tl').oninput = e => setFrame(+(e.target as HTMLInputElement).value);
-addEventListener('keydown', e => {
-  if (boot.up) return; // (the page under the loading screen is not yet to be used)
-  const tag = (e.target as HTMLElement).tagName;
-  if ((e.target as HTMLInputElement).type === 'search' || tag === 'TEXTAREA') return; // typing in a search (charts, layers) or a note
-  if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z' && tag !== 'INPUT') { e.preventDefault(); god.undo(); }
-  else if (e.key === ' ' && tag !== 'BUTTON' && tag !== 'INPUT') { e.preventDefault(); togglePlay(); }
-  else if (e.key === 'ArrowLeft' && tag !== 'INPUT') setFrame(frame - (e.shiftKey ? 10 : 1));
-  else if (e.key === 'ArrowRight' && tag !== 'INPUT') setFrame(frame + (e.shiftKey ? 10 : 1));
-  else if (e.key === 'Escape' && !panels.close() && !god.putAway()) { setLayer(null); map.pick = -1; inspect(); map.invalidate(); }
-  else if (e.key === 'f') map.fit();
+listenKeys({
+  booting: () => boot.up, undo: () => god.undo(), togglePlay, step: n => setFrame(frame + n), fit: () => map.fit(),
+  escape: () => { if (!panels.close() && !god.putAway()) { setLayer(null); map.pick = -1; inspect(); map.invalidate(); } },
 });
 $('classes').innerHTML = CLASSES.map(([n, c]) => `<li><s style="background:${c}"></s>${n}</li>`).join('');
 
@@ -510,7 +403,7 @@ $('classes').innerHTML = CLASSES.map(([n, c]) => `<li><s style="background:${c}"
 async function startLive(from: ArrayBuffer | null): Promise<void> {
   // (Asked of the server each time, never from the browser's cache: a page of one build on the core of another reads
   // layers the core does not make, and draws nothing.)
-  const wasm = await fetchBytes('ew.wasm', { cache: 'no-cache' }, bootBytes('core'));
+  const wasm = await fetchBytes('ew.wasm', { cache: 'no-cache' }, bootBytes(boot, 'core'));
   coreWasm = wasm.slice(0);
   const q = new URLSearchParams(location.search);
   fillForm(q);
@@ -623,12 +516,12 @@ const embedded = document.getElementById('world-data')?.textContent?.trim();
 // A tape (`?f=URL`), or the live world: on a saved world (`?world=URL`, a snapshot of `ew run`) or a new one.
 const asked = new URLSearchParams(location.search), url = asked.get('f'), savedUrl = asked.get('world');
 const waiting = () => fail('Drop a .ewf.gz file here, or use “Open file”.');
-if (embedded) { bootPlan('read', 'picture'); load(Uint8Array.from(atob(embedded), c => c.charCodeAt(0)).buffer); }
-else if (url) { bootPlan('file', 'read', 'picture'); fetchBytes(url, undefined, bootBytes('file')).then(load, waiting); }
+if (embedded) { bootPlan(boot, 'read', 'picture'); load(Uint8Array.from(atob(embedded), c => c.charCodeAt(0)).buffer); }
+else if (url) { bootPlan(boot, 'file', 'read', 'picture'); fetchBytes(url, undefined, bootBytes(boot, 'file')).then(load, waiting); }
 else if (savedUrl) {
-  bootPlan('file', 'core', 'start', 'open', 'ground', 'picture');
-  fetchBytes(savedUrl, undefined, bootBytes('file')).then(startLive).catch(e => fail(String(e instanceof Error ? e.message : e)));
+  bootPlan(boot, 'file', 'core', 'start', 'open', 'ground', 'picture');
+  fetchBytes(savedUrl, undefined, bootBytes(boot, 'file')).then(startLive).catch(e => fail(String(e instanceof Error ? e.message : e)));
 } else {
-  bootPlan('core', 'start', 'land', 'ground', 'grow', 'picture');
+  bootPlan(boot, 'core', 'start', 'land', 'ground', 'grow', 'picture');
   startLive(null).catch(e => fail(`${String(e instanceof Error ? e.message : e)}. Drop a .ewf.gz file here, or use “Open file”.`));
 }

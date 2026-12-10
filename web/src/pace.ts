@@ -1,5 +1,5 @@
 // How sharp the map is drawn: the share of the screen's pixels along each axis it is drawn at, chosen from the time the
-// card takes for the frames timed (map.ts `time`). A frame that follows a new tile or a new program costs far more than
+// card takes for the frames timed (map-frame.ts `time`). A frame that follows a new tile or a new program costs far more than
 // the next, and only part of a frame's cost falls with its pixels: so the share is chosen from the median of the last
 // frames, not their mean, and it climbs by trying the next sharper step and keeping it where the frames timed there fit.
 import type { Gpu } from './gpu';
@@ -9,7 +9,7 @@ import { spend } from './cost';
 export const FRAME_BUDGET_MS = 16;
 /** The shares of the screen's pixels along each axis the map may be drawn at, largest first: few, so the picture does
  * not pump. The smallest are for a slow card (a phone's, close in): a frame drawn whole there is the first, soft
- * picture of a view, which is drawn sharp in tiles once the view rests (map.ts `sharpen`), so no single draw holds the
+ * picture of a view, which is drawn sharp in tiles once the view rests (map-sharpen.ts `sharpen`), so no single draw holds the
  * card for long and a gesture never waits behind one. */
 const SCALES = [1, 0.75, 0.5, 0.35, 0.25];
 /** The share is chosen from the median of this many frames timed last at it, and not before `PACE_LEAST` of them. */
@@ -56,7 +56,7 @@ export class Pace {
     return true;
   }
 
-  /** Take the time `ms` a whole picture at the screen's pixels took (map.ts `sharpen`). */
+  /** Take the time `ms` a whole picture at the screen's pixels took (map-sharpen.ts `sharpen`). */
   take(ms: number): void {
     this.full.push(ms);
     if (this.full.length > TIMED_FRAMES) this.full.shift();
@@ -108,7 +108,7 @@ export class WaterPace {
   }
 }
 
-/** The parts of a frame timed (map.ts `drawGpu`), each ended by `mark`: the plants' marks decided, the ground drawn,
+/** The parts of a frame timed (map-frame.ts `drawGpu`), each ended by `mark`: the plants' marks decided, the ground drawn,
  * the plants and the live layer drawn over it. Each part's time is from when it began to be sent, or the card had done
  * the one before if that is later, till the card has done it (a fence), added to the debug log's sums (cost.ts,
  * `gpu part k`, debug-watch.ts `gpu_ms_parts`): a card with no timer of its own (WebKit's) says which part is slow only
