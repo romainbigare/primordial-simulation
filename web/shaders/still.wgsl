@@ -1,8 +1,10 @@
 // uses: draw.wgsl water.wgsl style.wgsl sprites.wgsl snag_sprites.wgsl heights.wgsl tex.wgsl motion.wgsl running.wgsl
 // The light pass of the moving water (web/src/beat.ts `Beat`): a picture the map drew, and what the map wrote beside it
-// of its moving water (motion.wgsl `Motion`, two targets of the same size), drawn again with its water's light at the
+// of its moving water (motion.wgsl, two targets of the same size; the plant cover is drawn over the first as over the
+// picture, so what it keeps of the water's light shows there, `motion_read`), drawn again with its water's light at the
 // real time now. The map drew each surface at the real time it was drawn at; this pass takes that surface's light away
-// and puts the surface's light now in its place, over the share of the pixel that is water that moves. Everything else
+// and puts the surface's light now in its place, over the share of the pixel that is water that moves, and by the
+// share of the water's light that shows (a plant's shadow darkens it, a crown hides it). Everything else
 // in the pixel (the bed, the plants, the foam, the shade) stays as it was drawn. It touches no other pixel: a pixel
 // with no moving water is copied.
 
@@ -23,28 +25,29 @@ struct Still {
 
 // The light of the surface the map wrote as its numbers.
 struct Lit { now: vec3f, drawn: vec3f }
-fn surface_lit(a: vec4f, b: vec4f, at: vec2f, e: f32) -> Lit {
-  let code = vec3f(a.z, a.w, b.x);
-  if (a.y > 0.5 * (MOTION_STANDING + MOTION_RUNNING)) {
-    let down = running_down(code);
-    let flow = running_flow(code);
+fn surface_lit(m: Told, at: vec2f, e: f32) -> Lit {
+  if (m.kind > 0.5 * (MOTION_STANDING + MOTION_RUNNING)) {
+    let down = running_down(m.code);
+    let flow = running_flow(m.code);
     return Lit(running_light(running_surface(e, down, flow, 0.0, still.time.x)), running_light(running_surface(e, down, flow, 0.0, still.time.y)));
   }
-  let m = standing_of(code, vec2f(b.y, b.z));
+  let s = standing_of(m.code, m.rest);
   let wind = wind_in(at / still.corner.z, still.corner.w);
-  return Lit(standing_light(standing_waves(m, wind, at, e, still.time.x)), standing_light(standing_waves(m, wind, at, e, still.time.y)));
+  return Lit(standing_light(standing_waves(s, wind, at, e, still.time.x)), standing_light(standing_waves(s, wind, at, e, still.time.y)));
 }
 
 @fragment fn fs(v: Varying) -> @location(0) vec4f {
   let texel = vec2i(v.px);
   let rgb = textureLoad(picture, texel, 0).rgb;
-  let a = textureLoad(motion_a, texel, 0);
-  let w = a.x * WEIGHT_MOST;
-  if (w <= 0.0) { return vec4f(rgb, 1.0); }
+  let m = motion_read(textureLoad(motion_a, texel, 0), textureLoad(motion_b, texel, 0));
+  if (m.w <= 0.0) { return vec4f(rgb, 1.0); }
   pix_origin = still.frame.xy;
   pix_local = still.corner.xy + v.px * still.frame.z;
-  let lit = surface_lit(a, textureLoad(motion_b, texel, 0), pix_origin + pix_local, still.frame.w);
-  let light = unsrgb(unpainted(rgb));
-  let moved = painted(srgb(max(light + w * (lit.now - lit.drawn), vec3f(0.0))));
-  return vec4f(clamp(rgb + moved - painted(srgb(light)), vec3f(0.0), vec3f(1.0)), 1.0);
+  let lit = surface_lit(m, pix_origin + pix_local, still.frame.w);
+  // The water's own colour is what the picture shows over `m.t` of it (a plant's shadow darkens it, a crown hides it).
+  let water = min(rgb / m.t, vec3f(1.0));
+  let light = unsrgb(unpainted(water));
+  let moved = painted(srgb(max(light + m.w * (lit.now - lit.drawn), vec3f(0.0))));
+  // Only the part of the change that shows moves the picture.
+  return vec4f(clamp(rgb + m.t * (moved - painted(srgb(light))), vec3f(0.0), vec3f(1.0)), 1.0);
 }

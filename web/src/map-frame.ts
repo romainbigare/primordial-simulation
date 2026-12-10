@@ -124,7 +124,7 @@ function drawGpu(st: MapState, gpu: HeldGpu, xs: number[], d: number, moving: 'q
   const p = drawMap(st, gpu, { into: picture, data: motion?.data, copies: motion?.copies }, xs, k, d, [tw, th], waiting);
   p.end();
   parts?.mark();
-  if (st.layer) st.live.cover(gpu, st.layer, picture);
+  if (st.layer) st.live.cover(gpu, st.layer, picture, motion?.data[0] ?? null);
   parts?.mark();
   st.last = picOf(picture, st.cam, k, st.lookKey(), motion);
   present(st, gpu, st.fadeFrom);

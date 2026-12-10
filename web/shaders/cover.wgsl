@@ -144,10 +144,12 @@ fn plant(dst: ptr<function, vec4f>, shade: ptr<function, f32>, q: Plant, p: vec2
 }
 
 // The marks' colour, and beside it the trees' depth (lib/live_depth.wgsl): how far south of the pixel the front-most tree's
-// foot lies, and the shadows and the trees' cover laid on it.
-struct CoverOut { @location(0) colour: vec4f, @location(1) depth: vec4f }
+// foot lies, and the shadows and the trees' cover laid on it. A third target holds the picture's first motion texture
+// (lib/motion.wgsl): the cover's alpha `A` as its alpha, blended as the colour is, so what the light pass reads of the
+// water there (`motion_read`) is scaled by what shows of it, `1 - A`. (A target the draw has none for takes nothing.)
+struct CoverOut { @location(0) colour: vec4f, @location(1) depth: vec4f, @location(2) motion: vec4f }
 @fragment fn fs(v: Varying) -> CoverOut {
   let colour = marks_over(v);
   let at = (v.px - draw.rect.xy) * cover.corner.z;
-  return CoverOut(colour, depth_packed(front_foot - at.y, deepest, front_cover));
+  return CoverOut(colour, depth_packed(front_foot - at.y, deepest, front_cover), vec4f(0.0, 0.0, 0.0, colour.a));
 }

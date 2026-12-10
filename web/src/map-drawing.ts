@@ -41,7 +41,7 @@ export function drawInto(st: MapState, gpu: HeldGpu, t: Texture, cam: Camera, k:
   st.layer?.prepare(gpu, cam.ox, cam.oy, cam.s, k, seen, t.w / k, t.h / k, fireTime(), waiting, clip);
   const p = drawMap(st, gpu, { into: t, clear: [...openSea(), 1], clip }, [cam.ox], k, seen, [t.w, t.h], waiting);
   p.end();
-  if (st.layer) st.live.cover(gpu, st.layer, t, clip, false);
+  if (st.layer) st.live.cover(gpu, st.layer, t, null, clip, false);
   st.cam = was;
   if (st.land && drawn !== undefined) st.land.drawn = drawn;
   return !waiting.length;
