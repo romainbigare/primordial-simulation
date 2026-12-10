@@ -1,14 +1,8 @@
-// The cover's field at `at` seen at `e` m a pixel over `b`, premultiplied, and the trees' crowns' share: the herbs'
-// sward, then each lattice (`lattice_field`), the lower under the taller, as the ground is lush (lush.wgsl
-// `lushed`), in clumps (clumps.wgsl), as far as it holds there (`held_at`); far away, where the sward's and the low
-// lattices' detail no longer shows, those three as their one layer (canopy.ts `FIELD.low`).
-fn cover_field(at: vec2f, e: f32, b: Beneath) -> CoverAt {
-  land_weights(at);
-  // Under liquid where no square about the point holds cover, none stands: every layer reads none (`on_land`; the
-  // squares of the cells about it hold none in any layer, its patch's too, as the patch's cell is one of the four
-  // about it), and under liquid no burn reads its patch (burn.wgsl). Neither the patch nor a layer is read.
-  if (b.depth > 0.0 && land_plain <= LAND_LEAST && land_smooth <= LAND_LEAST) { return CoverAt(vec4f(0.0), 0.0, 0.0, vec4f(0.0), 0.0, 0.0); }
-  cell_patch_at(at, e);
+// What holds the cover at a point, read once: the clumps the trees stand in and the low plants in their gaps, the marks'
+// mean widths, how far each layer's plants hold there, the trees' field and the light they leave the low plants.
+struct CoverHolds { tc: Clumps, lc: Clumps, wide: vec4f, hold: vec4f, trees: vec4f, leafy: vec4f, shading: f32, closed: f32, wet: vec4f, low_hold: f32 }
+
+fn cover_holds(at: vec2f, e: f32, b: Beneath) -> CoverHolds {
   // The clumps the trees stand in, and the low plants in their gaps (clumps.wgsl).
   let tc = clumps_at(at, e);
   let lc = low_rank(tc);
@@ -45,9 +39,13 @@ fn cover_field(at: vec2f, e: f32, b: Beneath) -> CoverAt {
   // the layer it makes (their plain blends): far away a bush stands where its roots hold, as near.
   let parts = vec3f(field_at(at, 0).a, field_at(at, 1).a, field_at(at, SWARD_LAYER).a);
   let low_hold = dot(parts, vec3f(hold.x, hold.y, hold.w)) / max(parts.x + parts.y + parts.z, 1e-6);
-  // Under the trees: the sward and the low lattices one by one near, as one layer far (`LOW_FAR_E`).
-  let far = ease(LOW_FAR_E, LOW_FAR_FULL_E, e);
-  let drift = herb_drift(at, e, b.slope) * herb_mottle(at, e);
+  return CoverHolds(tc, lc, wide, hold, trees, leafy, shading, closed, wet, low_hold);
+}
+
+// The cover of the sward and the low lattices one by one, with the sward's field where it was read.
+struct NearCover { dst: vec4f, swarded: vec4f, sward_read: bool }
+
+fn near_cover(at: vec2f, e: f32, b: Beneath, h: CoverHolds, drift: vec3f, far: f32) -> NearCover {
   var dst = vec4f(0.0);
   // The sward's field, read once where the near or the far picture asks for it.
   var swarded = vec4f(0.0);
@@ -55,45 +53,71 @@ fn cover_field(at: vec2f, e: f32, b: Beneath) -> CoverAt {
   if (least_e() < LOW_FAR_FULL_E && far < 1.0) {
     swarded = field_smooth(at, SWARD_LAYER);
     sward_read = true;
-    dst = sward(at, e, b, swarded, shading, hold.w, lc, closed, drift);
+    dst = sward(at, e, b, swarded, h.shading, h.hold.w, h.lc, h.closed, drift);
     // A lattice no square holds adds nothing: its field is not read.
     for (var l = 0; l < rolled(STANDS); l++) {
-      if (cover_look.sides[l] > 0.0) { dst = lattice_field(at, e, l, field_smooth(at, l), wide, b, hold[l], leafy[l], dst, lc, closed, shading); }
+      if (cover_look.sides[l] > 0.0) { dst = lattice_field(at, e, l, field_smooth(at, l), h.wide, b, h.hold[l], h.leafy[l], dst, h.lc, h.closed, h.shading); }
     }
   }
-  if (far > 0.0) {
-    // As they stand at the point (`hold`, `lushed`), in the gaps of the trees' clumps.
-    // In the shade of the trees' crowns as the sward is near (`SWARD_SHADE`), so the far and the near tone agree.
-    let low = field_smooth(at, LOW_LAYER);
-    let mean = lushed(min(low.a * low_hold, 1.0), b.lush);
-    var seen = low * (clumped(lc, mean, mean * (1.0 - closed)) / max(low.a, 1e-6));
-    // Reeds on soaked ground and at the water's edge stand dense and in their own tint, as near (`sward`), as far as the
-    // herbs stand there.
-    let place = reed_place(b);
-    var reeds = 0.0;
-    if (place > 0.0) {
-      if (!sward_read) { swarded = field_smooth(at, SWARD_LAYER); }
-      reeds = reeds_of(place, lushed(min(swarded.a * hold.w, 1.0), b.lush));
-    }
-    var filled = mix(seen.a, max(seen.a, REED_FILL), reeds);
-    // Their colour: the low plants' own, and on the ground the reeds fill past them the reeds' own, the sward's tinted
-    // (as near, `sward`), so a reed where the clumps leave no low plant at the point has a colour (none is black).
-    var colour = seen.rgb / max(seen.a, 1e-6) * mix(vec3f(1.0), REED_TINT, reeds);
-    if (filled > seen.a) { colour = mix(colour, swarded.rgb / max(swarded.a, 1e-6) * REED_TINT, (filled - seen.a) / filled); }
-    // Its tussocks and bushes as specks (`SPECK_LEAST_PX`), bare specks between them where it is thin.
-    var tone = 1.0;
-    let speck_w = SPECK_LEAST_PX * e;
-    if (speck_w < SPECK_MOST_M && SPECK_PX.x * least_e() < SPECK_MOST_M) {
-      let low_specks = specks(at, speck_w, filled, e, TUSSOCK_STREAM);
-      filled = mix(filled, low_specks.on, LOW_SPECKS);
-      tone = mix(1.0, low_specks.tone, TUSSOCK_FAR_LIT);
-    }
-    seen = vec4f(colour * lush_hue(b.lush) * drift * clump_light(lc, mean * (1.0 - closed)) * tone * filled, filled);
-    dst = mix(dst, vec4f(seen.rgb * (1.0 - SWARD_SHADE * shading), seen.a), far);
+  return NearCover(dst, swarded, sward_read);
+}
+
+// The low plants far away as one layer, premultiplied, in the shade of the trees' crowns as the sward is near.
+fn far_cover(at: vec2f, e: f32, b: Beneath, h: CoverHolds, drift: vec3f, near: NearCover) -> vec4f {
+  var swarded = near.swarded;
+  let lc = h.lc;
+  let closed = h.closed;
+  // As they stand at the point (`hold`, `lushed`), in the gaps of the trees' clumps.
+  // In the shade of the trees' crowns as the sward is near (`SWARD_SHADE`), so the far and the near tone agree.
+  let low = field_smooth(at, LOW_LAYER);
+  let mean = lushed(min(low.a * h.low_hold, 1.0), b.lush);
+  var seen = low * (clumped(lc, mean, mean * (1.0 - closed)) / max(low.a, 1e-6));
+  // Reeds on soaked ground and at the water's edge stand dense and in their own tint, as near (`sward`), as far as the
+  // herbs stand there.
+  let place = reed_place(b);
+  var reeds = 0.0;
+  if (place > 0.0) {
+    if (!near.sward_read) { swarded = field_smooth(at, SWARD_LAYER); }
+    reeds = reeds_of(place, lushed(min(swarded.a * h.hold.w, 1.0), b.lush));
   }
-  dst = lattice_field(at, e, STANDS, trees, wide, b, hold[STANDS], leafy[STANDS], dst, tc, 0.0, 0.0);
+  var filled = mix(seen.a, max(seen.a, REED_FILL), reeds);
+  // Their colour: the low plants' own, and on the ground the reeds fill past them the reeds' own, the sward's tinted
+  // (as near, `sward`), so a reed where the clumps leave no low plant at the point has a colour (none is black).
+  var colour = seen.rgb / max(seen.a, 1e-6) * mix(vec3f(1.0), REED_TINT, reeds);
+  if (filled > seen.a) { colour = mix(colour, swarded.rgb / max(swarded.a, 1e-6) * REED_TINT, (filled - seen.a) / filled); }
+  // Its tussocks and bushes as specks (`SPECK_LEAST_PX`), bare specks between them where it is thin.
+  var tone = 1.0;
+  let speck_w = SPECK_LEAST_PX * e;
+  if (speck_w < SPECK_MOST_M && SPECK_PX.x * least_e() < SPECK_MOST_M) {
+    let low_specks = specks(at, speck_w, filled, e, TUSSOCK_STREAM);
+    filled = mix(filled, low_specks.on, LOW_SPECKS);
+    tone = mix(1.0, low_specks.tone, TUSSOCK_FAR_LIT);
+  }
+  seen = vec4f(colour * lush_hue(b.lush) * drift * clump_light(lc, mean * (1.0 - closed)) * tone * filled, filled);
+  return vec4f(seen.rgb * (1.0 - SWARD_SHADE * h.shading), seen.a);
+}
+
+// The cover's field at `at` seen at `e` m a pixel over `b`, premultiplied, and the trees' crowns' share: the herbs'
+// sward, then each lattice (`lattice_field`), the lower under the taller, as the ground is lush (lush.wgsl
+// `lushed`), in clumps (clumps.wgsl), as far as it holds there (`held_at`); far away, where the sward's and the low
+// lattices' detail no longer shows, those three as their one layer (canopy.ts `FIELD.low`).
+fn cover_field(at: vec2f, e: f32, b: Beneath) -> CoverAt {
+  land_weights(at);
+  // Under liquid where no square about the point holds cover, none stands: every layer reads none (`on_land`; the
+  // squares of the cells about it hold none in any layer, its patch's too, as the patch's cell is one of the four
+  // about it), and under liquid no burn reads its patch (burn.wgsl). Neither the patch nor a layer is read.
+  if (b.depth > 0.0 && land_plain <= LAND_LEAST && land_smooth <= LAND_LEAST) { return CoverAt(vec4f(0.0), 0.0, 0.0, vec4f(0.0), 0.0, 0.0); }
+  cell_patch_at(at, e);
+  let h = cover_holds(at, e, b);
+  // Under the trees: the sward and the low lattices one by one near, as one layer far (`LOW_FAR_E`).
+  let far = ease(LOW_FAR_E, LOW_FAR_FULL_E, e);
+  let drift = herb_drift(at, e, b.slope) * herb_mottle(at, e);
+  let near = near_cover(at, e, b, h, drift, far);
+  var dst = near.dst;
+  if (far > 0.0) { dst = mix(dst, far_cover(at, e, b, h, drift, near), far); }
+  dst = lattice_field(at, e, STANDS, h.trees, h.wide, b, h.hold[STANDS], h.leafy[STANDS], dst, h.tc, 0.0, 0.0);
   // The crowns that stand over the point in leaf shade its floor (crag.wgsl `floor_of`).
-  return CoverAt(dst, shading, field_at(at, SHADE_LAYER).w, wet, min(field_at(at, SWARD_LAYER).a, 1.0), lushed(min(field_at(at, LOW_LAYER).a * low_hold, 1.0), b.lush));
+  return CoverAt(dst, h.shading, field_at(at, SHADE_LAYER).w, h.wet, min(field_at(at, SWARD_LAYER).a, 1.0), lushed(min(field_at(at, LOW_LAYER).a * h.low_hold, 1.0), b.lush));
 }
 
 // Lattice l's field `f` at `at`, seen at `e` m a pixel over `b`, its marks' mean widths there `wide` (`WIDE_LAYER`),

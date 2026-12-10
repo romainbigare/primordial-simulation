@@ -18,6 +18,39 @@ fn sample_of(n: vec2i, depth: f32, tile: vec2f, code: i32) -> vec2i {
   return own + vec2i((code - 1) % side, (code - 1) / side) - most;
 }
 
+// The ponds the four texels `a4` (the areas' row of each) lie in: their highest level, the share of the point's weight
+// `bilinear` on them, and the highest's fetch.
+fn ponds_of_texels(a4: array<vec4f, 4>, bilinear: vec4f) -> vec3f {
+  let ponds = vec4i(i32(a4[0].y + 0.5), i32(a4[1].y + 0.5), i32(a4[2].y + 0.5), i32(a4[3].y + 0.5)) - 1;
+  var pond4 = array<vec2f, 4>();
+  if (all(ponds == vec4i(ponds.x))) { let one = pond_of(ponds.x); pond4 = array<vec2f, 4>(one, one, one, one); }
+  else { pond4 = array<vec2f, 4>(pond_of(ponds.x), pond_of(ponds.y), pond_of(ponds.z), pond_of(ponds.w)); }
+  let levels = vec4f(pond4[0].x, pond4[1].x, pond4[2].x, pond4[3].x);
+  let wet = select(vec4f(0.0), vec4f(1.0), ponds >= vec4i(0));
+  let high = max(max(levels.x, levels.y), max(levels.z, levels.w));
+  var highest = 0;
+  for (var n = 1; n < 4; n++) { if (levels[n] > levels[0] && levels[n] >= high) { highest = n; } }
+  return vec3f(high, dot(bilinear, wet), pond4[highest].y);
+}
+
+// The place along the channel: the nearest texel's (`corner`), blended with those of the others that hold the same
+// stretch of the line (their places taken the short way round the length they are kept modulo).
+// (In a draw from afar (draw.wgsl `least_e`), where no bed's shape shows, `shaped` is false: the nearest texel's as it
+// is, and no swing.)
+fn along_of_texels(a4: array<vec4f, 4>, corner: i32, bilinear: vec4f, texel: f32, shaped: bool) -> f32 {
+  let own = a4[corner].z;
+  var along = own;
+  if (shaped) {
+    var line = vec2f(0.0);
+    for (var n = 0; n < 4; n++) {
+      let step = a4[n].z - own - land.reach.x * round((a4[n].z - own) / land.reach.x);
+      if (abs(step) <= SAME_STRETCH_TEXELS * texel) { line += bilinear[n] * vec2f(step, 1.0); }
+    }
+    along = own + line.x / line.y;
+  }
+  return along;
+}
+
 // The ground of layer `layer` at `at`, m from the map's north-west corner, blended between the texels' centres (its
 // slope that blend's); with `spline`, its height and slope through them as a Catmull-Rom spline (so light on a slope
 // drawn over many pixels a texel shows no creases). `t` is the layer's row of `tile_of`.
@@ -53,33 +86,10 @@ fn read_tile(layer: i32, t: vec4f, at: vec2f, spline: bool) -> Tiled {
   let corner = select(0, 1, f.x > 0.5) + select(0, 2, f.y > 0.5);
   let channel = sample_of(at4[corner], t.x, t.yz, i32(a4[corner].x + 0.5));
   let ends = max(abs(raw[corner]) - HALF_DIAGONAL * texel, 0.0);
-  // The ponds the four texels lie in: their highest level, the share of the point's weight on them, and the highest's
-  // fetch.
-  let ponds = vec4i(i32(a4[0].y + 0.5), i32(a4[1].y + 0.5), i32(a4[2].y + 0.5), i32(a4[3].y + 0.5)) - 1;
-  var pond4 = array<vec2f, 4>();
-  if (all(ponds == vec4i(ponds.x))) { let one = pond_of(ponds.x); pond4 = array<vec2f, 4>(one, one, one, one); }
-  else { pond4 = array<vec2f, 4>(pond_of(ponds.x), pond_of(ponds.y), pond_of(ponds.z), pond_of(ponds.w)); }
-  let levels = vec4f(pond4[0].x, pond4[1].x, pond4[2].x, pond4[3].x);
   let bilinear = vec4f((1.0 - f.x) * (1.0 - f.y), f.x * (1.0 - f.y), (1.0 - f.x) * f.y, f.x * f.y);
-  let wet = select(vec4f(0.0), vec4f(1.0), ponds >= vec4i(0));
-  let high = max(max(levels.x, levels.y), max(levels.z, levels.w));
-  var highest = 0;
-  for (var n = 1; n < 4; n++) { if (levels[n] > levels[0] && levels[n] >= high) { highest = n; } }
-  let water = vec3f(high, dot(bilinear, wet), pond4[highest].y);
-  // The place along the channel: the nearest texel's, blended with those of the others that hold the same stretch of
-  // the line (their places taken the short way round the length they are kept modulo).
-  // (In a draw from afar (draw.wgsl `least_e`), where no bed's shape shows, the nearest texel's as it is, and no swing.)
-  let own = a4[corner].z;
-  var along = own;
+  let water = ponds_of_texels(a4, bilinear);
   let shaped = !unseen(BED_VARY * BED_MOST_M);
-  if (shaped) {
-    var line = vec2f(0.0);
-    for (var n = 0; n < 4; n++) {
-      let step = a4[n].z - own - land.reach.x * round((a4[n].z - own) / land.reach.x);
-      if (abs(step) <= SAME_STRETCH_TEXELS * texel) { line += bilinear[n] * vec2f(step, 1.0); }
-    }
-    along = own + line.x / line.y;
-  }
+  let along = along_of_texels(a4, corner, bilinear, texel, shaped);
   // The line without its bends, blended as the line's own; the line stands off it by the difference of the two
   // signed distances (exact where they run side by side): its swing in its bend.
   var cd = vec4f(a4[0].w, a4[1].w, a4[2].w, a4[3].w);
