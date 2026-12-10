@@ -6,22 +6,22 @@
 //! at any point of the map is one function of the world's seed (`terrain`).
 
 pub mod below;
+pub(crate) mod delta;
 mod drain;
+mod fill;
 mod grid;
-pub mod network;
+mod hollows;
 mod mantle;
+pub mod network;
 mod ponds;
 pub mod relief;
 mod rises;
-pub mod square;
 pub mod samples;
 pub(crate) mod shaped;
 mod shelf;
 pub(crate) mod slide;
-pub(crate) mod delta;
-mod fill;
-mod hollows;
 mod slopes;
+pub mod square;
 mod stand;
 mod strata;
 pub mod terrain;

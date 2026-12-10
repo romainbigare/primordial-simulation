@@ -32,7 +32,12 @@ fn the_card_holds_what_was_set() {
             for st in sq.stands {
                 let k = held.iter().find(|k| k[ROOT] as usize == st.row).unwrap_or_else(|| panic!("square {c} {r}: row {}", st.row));
                 if let Some(tall) = st.tall {
-                    assert!((k[HEIGHT] as f64 / tall - 1.0).abs() < TALL_WITHIN, "square {c} {r}: row {} {} m, set {tall} m", st.row, k[HEIGHT]);
+                    assert!(
+                        (k[HEIGHT] as f64 / tall - 1.0).abs() < TALL_WITHIN,
+                        "square {c} {r}: row {} {} m, set {tall} m",
+                        st.row,
+                        k[HEIGHT]
+                    );
                 }
             }
             let t = if sq.cold { COLD_K } else { WARM_K };

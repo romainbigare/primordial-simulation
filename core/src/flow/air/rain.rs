@@ -3,11 +3,14 @@
 
 use super::super::Scratch;
 use super::daily::Mean;
-use super::seen::{parts, Seen};
 use super::drift::drift;
+use super::seen::{parts, Seen};
 use super::step::Active;
 use super::{at_height, over_cell, touching};
-use crate::{math::{mean_decay, mean_passed}, World, AIR};
+use crate::{
+    math::{mean_decay, mean_passed},
+    World, AIR,
+};
 use std::cmp::Ordering;
 use std::collections::BinaryHeap;
 
@@ -161,7 +164,8 @@ impl Pool {
         let (mut x, mut time, mut sum) = (x0, 0.0, 0.0);
         since.clear();
         since.resize(raining.len(), [0.0; 2]);
-        let mut flush = |n: usize, k: usize, now: (f64, f64), since: &mut [f64; 2]| cx.flush(raining[n], k, now, since, (&mut *rain, &mut *ratio));
+        let mut flush =
+            |n: usize, k: usize, now: (f64, f64), since: &mut [f64; 2]| cx.flush(raining[n], k, now, since, (&mut *rain, &mut *ratio));
         while time < dd {
             let (f, left) = (rate(x, ab), dd - time);
             if (up && f <= 0.0) || (!up && f >= 0.0) {
@@ -177,7 +181,13 @@ impl Pool {
             let to = ahead.peek().map_or(if up { f64::INFINITY } else { 0.0 }, |b| sign * b.0);
             let to = if up { to } else { to.max(0.0) };
             let (gap, z) = ((to - x) / f, beta * (to - x) / f);
-            let reach = if !to.is_finite() || z >= 1.0 { f64::INFINITY } else if z == 0.0 { gap } else { -(-z).ln_1p() / z * gap };
+            let reach = if !to.is_finite() || z >= 1.0 {
+                f64::INFINITY
+            } else if z == 0.0 {
+                gap
+            } else {
+                -(-z).ln_1p() / z * gap
+            };
             let piece = reach.min(left);
             (time, sum) = (time + piece, sum + (x + f * piece * mean_passed(beta * piece)) * piece);
             if piece < reach {
@@ -220,7 +230,11 @@ impl DayCx<'_> {
 
     /// The slope and offset sums of the first `k` entries of node `q`'s steps.
     fn sums(&self, q: usize, k: usize) -> [f64; 2] {
-        if k == 0 { [0.0; 2] } else { [self.steps(q)[k - 1][1], self.steps(q)[k - 1][2]] }
+        if k == 0 {
+            [0.0; 2]
+        } else {
+            [self.steps(q)[k - 1][1], self.steps(q)[k - 1][2]]
+        }
     }
 
     /// Node `q`'s rain over `tau` below its `k` entries, as `a x + b`, in the block's vapour `x`.
@@ -295,12 +309,18 @@ pub(super) fn wet(w: &World, s: &Scratch, (act, wind): (&[Active], &[[f64; 2]]),
     let places: Vec<Place> = patches.iter().map(|c| Place::of(w, s, c)).collect();
     let areas: Vec<f64> = patches.iter().map(|c| c.iter().map(|&i| cells.area()[i as usize]).sum()).collect();
     let mut sat = vec![0.0; (n + places.len()) * nx];
-    crate::par::rows(&mut sat[..n * nx], nx, crate::par::UNCOUNTED, || (), |_, i, row| {
-        if place_of[i] as usize == i {
-            let (tl, seen) = (touching(s, t0, i), s.seen[i]);
-            act.iter().zip(row).for_each(|(ac, r)| *r = s.sat[ac.k].at(tl) / tl * seen);
-        }
-    });
+    crate::par::rows(
+        &mut sat[..n * nx],
+        nx,
+        crate::par::UNCOUNTED,
+        || (),
+        |_, i, row| {
+            if place_of[i] as usize == i {
+                let (tl, seen) = (touching(s, t0, i), s.seen[i]);
+                act.iter().zip(row).for_each(|(ac, r)| *r = s.sat[ac.k].at(tl) / tl * seen);
+            }
+        },
+    );
     // (Where no gas is active the rows are empty and there are none.)
     for (p, row) in places.iter().zip(sat[n * nx..].chunks_exact_mut(nx.max(1))) {
         let (tl, seen) = (p.touching(s, t0), p.cells.iter().zip(&p.area).map(|(&i, a)| s.seen[i as usize] * a).sum::<f64>());
@@ -330,7 +350,8 @@ pub(super) fn wet(w: &World, s: &Scratch, (act, wind): (&[Active], &[[f64; 2]]),
     let nodes = crate::par::map_n(na, crate::par::UNCOUNTED, |q| {
         let ((place, share), (beyond, drift)) = (&own[q], &drift[q]);
         let (sat, node, places) = (&sat, &node, place);
-        let ratio = (0..nx).flat_map(|y| places.iter().map(move |&p| sat[p as usize * nx + y] / air.area()[q] / node[q * nx + y])).collect();
+        let ratio =
+            (0..nx).flat_map(|y| places.iter().map(move |&p| sat[p as usize * nx + y] / air.area()[q] / node[q * nx + y])).collect();
         // What condenses over a place lands there by the share its own width keeps of the drift, as long as the node's
         // low wind carries it in `rain_drift_s` (`drift`); with no wind all of it.
         let size = |p: u32| (p as usize).checked_sub(n).map_or_else(|| cells.area()[p as usize], |b| areas[b]);
@@ -388,7 +409,14 @@ mod tests {
     #[test]
     fn a_block_follows_its_ground_and_its_rain_through_the_day() {
         let one = (&[true][..], &[1.0][..]);
-        let wet = Wet { nodes: vec![Seen::new(vec![0, 1], vec![0.3, 0.7], vec![1.1, 0.9], one, (vec![1.0; 2], vec![0.3, 0.7])), Seen::new(vec![2], vec![1.0], vec![0.95], one, (vec![1.0], vec![1.0]))], patches: vec![], place_of: vec![0, 1, 2] };
+        let wet = Wet {
+            nodes: vec![
+                Seen::new(vec![0, 1], vec![0.3, 0.7], vec![1.1, 0.9], one, (vec![1.0; 2], vec![0.3, 0.7])),
+                Seen::new(vec![2], vec![1.0], vec![0.95], one, (vec![1.0], vec![1.0])),
+            ],
+            patches: vec![],
+            place_of: vec![0, 1, 2],
+        };
         let pool = Pool { c: 3.0, s: -0.1, v: vec![0.6, 0.4], off: vec![0.0, 0.0], full: vec![1.0, 0.8] };
         let (dd, dt, tau, x0) = (1e5, 1e5, 2e4, 1.0);
         let mut room = Room::default();
@@ -399,7 +427,8 @@ mod tests {
         let (h, mut x, mut sum, mut fell) = (dd / STEPS as f64, x0, 0.0, [0.0; 2]);
         // What node `q` rains a second: each cell's share of what the node holds over its ratio.
         let over = |q: usize, x: f64| {
-            let (u, cells): (f64, &[(f64, f64)]) = (pool.v[q] * x / pool.full[q], if q == 0 { &[(1.1, 0.3), (0.9, 0.7)] } else { &[(0.95, 1.0)] });
+            let (u, cells): (f64, &[(f64, f64)]) =
+                (pool.v[q] * x / pool.full[q], if q == 0 { &[(1.1, 0.3), (0.9, 0.7)] } else { &[(0.95, 1.0)] });
             cells.iter().map(|&(r, a)| a * (u - r).max(0.0)).sum::<f64>() * pool.full[q] / tau
         };
         for _ in 0..STEPS {

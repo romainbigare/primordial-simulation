@@ -48,7 +48,10 @@ const TEMPS: [f64; 3] = [278.0, 288.0, 298.0];
 pub fn run() {
     let (c, init) = worldgen::chemistry0();
     let (sym, name, rnames) = (names("elements"), names("substances"), names("reactions"));
-    println!("{:>3}  {:<22} {:<14} {:>7} {:>6} {:>6} {:>5} {:>5} {:>9}", "#", "name", "formula", "g/mol", "melt", "boil", "hard", "str", "hf kJ");
+    println!(
+        "{:>3}  {:<22} {:<14} {:>7} {:>6} {:>6} {:>5} {:>5} {:>9}",
+        "#", "name", "formula", "g/mol", "melt", "boil", "hard", "str", "hf kJ"
+    );
     for (k, s) in c.subs.iter().enumerate() {
         println!(
             "{k:>3}  {:<22} {:<14} {:>7.1} {:>6.0} {:>6.0} {:>5.2} {:>5.2} {:>9.1}",
@@ -62,7 +65,9 @@ pub fn run() {
             s.hf / 1000.0
         );
     }
-    let side = |v: &[(u16, u16)]| v.iter().map(|&(k, n)| format!("{}{k}", if n > 1 { format!("{n}*") } else { String::new() })).collect::<Vec<_>>().join(" + ");
+    let side = |v: &[(u16, u16)]| {
+        v.iter().map(|&(k, n)| format!("{}{k}", if n > 1 { format!("{n}*") } else { String::new() })).collect::<Vec<_>>().join(" + ")
+    };
     println!("\n{:>3}  {:<26} {:<24} {:>10} {:>9}", "#", "name", "reaction", "dH kJ", "T@1e-6/s");
     for (r, rx) in c.reactions.iter().enumerate() {
         let t = if rx.light { "light".to_string() } else { format!("{:.0} K", ignition(rx)) };

@@ -90,7 +90,9 @@ fn heading(arc: f64, curve: [f64; 2], x: f64) -> f64 {
 /// How far a half bend `arc` m long with curvatures `curve` carries the line across the valley and down it, m.
 fn carried(arc: f64, curve: [f64; 2]) -> [f64; 2] {
     let ds = arc / STEPS as f64;
-    (0..STEPS).map(|i| heading(arc, curve, (i as f64 + 0.5) / STEPS as f64)).fold([0.0; 2], |c, th| [c[0] + ds * th.sin(), c[1] + ds * th.cos()])
+    (0..STEPS)
+        .map(|i| heading(arc, curve, (i as f64 + 0.5) / STEPS as f64))
+        .fold([0.0; 2], |c, th| [c[0] + ds * th.sin(), c[1] + ds * th.cos()])
 }
 
 impl Walk {
@@ -123,9 +125,16 @@ impl Walk {
         let swell = SWELL_LEAST + (1.0 - SWELL_LEAST) * (1.0 - unswollen * unswollen);
         let reach = room.belt * swell * (REACH_SHARE[0] + (REACH_SHARE[1] - REACH_SHARE[0]) * reach_draw.powf(REACH_SKEW));
         // The first bend goes to either side; after it they alternate.
-        let side = if self.half > 0 { -self.swing } else if side_draw < 0.5 { -1.0 } else { 1.0 };
+        let side = if self.half > 0 {
+            -self.swing
+        } else if side_draw < 0.5 {
+            -1.0
+        } else {
+            1.0
+        };
         let between = |a: [f64; 2], x: f64| a[0] + (a[1] - a[0]) * x;
-        let radius = room.width * (between(RADIUS_WIDTHS, radius_draw * radius_draw) * (1.0 - room.hard) + between(HARD_RADIUS, radius_draw) * room.hard);
+        let radius = room.width
+            * (between(RADIUS_WIDTHS, radius_draw * radius_draw) * (1.0 - room.hard) + between(HARD_RADIUS, radius_draw) * room.hard);
         // A bend that reaches little turns gently: a reach that runs nearly straight has no tight wiggles.
         let next = if reach > 0.0 { swell.sqrt() / radius } else { 0.0 };
         self.curve = [self.curve[1], next];
@@ -158,7 +167,11 @@ impl Walk {
             for _ in 0..ARC_HALVINGS {
                 let mid = 0.5 * (lo + hi);
                 let [over, down] = carried(mid, self.curve);
-                if over < far.abs() && down > advance { lo = mid } else { hi = mid }
+                if over < far.abs() && down > advance {
+                    lo = mid
+                } else {
+                    hi = mid
+                }
             }
             self.arc = 0.5 * (lo + hi);
             self.gain = far.abs() / carried(self.arc, self.curve)[0].max(1e-9);

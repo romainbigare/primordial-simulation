@@ -8,15 +8,15 @@
 //! contract (`contract`); its books are the life of the cell's (`life::book`).
 
 mod body;
+mod deliver;
 mod grow;
 mod gut;
 mod harm;
 mod hop;
+mod introduce;
 mod kill;
-mod deliver;
 mod lodge;
 mod month;
-mod introduce;
 mod range;
 mod satiety;
 mod sense;
@@ -25,13 +25,15 @@ pub mod take;
 mod thirst;
 pub mod way;
 
-pub use body::{day_range, field_activity, flight, gallop, height, kept_work, length, move_work, shell, swim, tissue, walk_speed, BAND, WORK_T};
-pub use harm::{slay, Blow, Dead, TakerSlain};
+pub use body::{
+    day_range, field_activity, flight, gallop, height, kept_work, length, move_work, shell, swim, tissue, walk_speed, BAND, WORK_T,
+};
 pub use deliver::{deliver, TakerFlow, TakerKill};
-pub use month::step;
+pub use harm::{slay, Blow, Dead, TakerSlain};
 pub use introduce::introduce;
-pub use show::{stride, Stride, TakerDay};
+pub use month::step;
 pub use sense::{sense, Sense};
+pub use show::{stride, Stride, TakerDay};
 
 use crate::chem::Chemistry;
 use crate::life::{Parts, FUEL, MATTER, NO_ROOT};
@@ -138,7 +140,15 @@ pub struct Fauna {
 impl Default for Fauna {
     /// No takers.
     fn default() -> Fauna {
-        Fauna { n: [0.0; GROUPS], mol: [[0.0; NF]; GROUPS], e: [0.0; FS], genes: [[0.0; NG]; FS], root: [NO_ROOT; FS], net: [0.0; FS], out: deliver::Outbox::default() }
+        Fauna {
+            n: [0.0; GROUPS],
+            mol: [[0.0; NF]; GROUPS],
+            e: [0.0; FS],
+            genes: [[0.0; NG]; FS],
+            root: [NO_ROOT; FS],
+            net: [0.0; FS],
+            out: deliver::Outbox::default(),
+        }
     }
 }
 
@@ -165,7 +175,11 @@ impl Fauna {
     }
     /// The living mass of a member of group `g`, kg (none for a group of no members).
     pub fn member_mass(&self, mm: &[f64; NF], g: usize) -> f64 {
-        if self.n[g] > 0.0 { self.living_of(mm, g) / self.n[g] } else { 0.0 }
+        if self.n[g] > 0.0 {
+            self.living_of(mm, g) / self.n[g]
+        } else {
+            0.0
+        }
     }
     /// The heat capacity of slot `x`, its adults and its young, J/K.
     pub fn cap(&self, chem: &Chemistry, sub: &[usize; NF], x: usize) -> f64 {

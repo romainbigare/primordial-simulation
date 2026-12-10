@@ -83,7 +83,9 @@ pub fn factor(lines: &Lines, a: &[u32], (ca, cb): (&[f64], &[f64]), dt: f64) -> 
             let (own, other) = if a[l] == lines.nodes[n0 + i] { (ca[l], cb[l]) } else { (cb[l], ca[l]) };
             (mid[n0 + i], mid[n0 + j]) = (mid[n0 + i] + dt * own, mid[n0 + j] + dt * other);
             // The entry of row p at the column of q next to it: after it, before it, or a ring's corner.
-            let mut off = |p: usize, q: usize, v: f64| *if q == p + 1 || (p == m - 1 && q == 0 && m > 2) { &mut up[n0 + p] } else { &mut lo[n0 + p] } -= v;
+            let mut off = |p: usize, q: usize, v: f64| {
+                *if q == p + 1 || (p == m - 1 && q == 0 && m > 2) { &mut up[n0 + p] } else { &mut lo[n0 + p] } -= v
+            };
             off(i, j, dt * other);
             off(j, i, dt * own);
         }

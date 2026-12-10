@@ -1,11 +1,11 @@
 //! The balance a reaction settles to.
 
+use crate::support::{at_balance, cfg, column, MOL_PER_M3};
 use pcore::change::Reactor;
 use pcore::store::Class;
 use pcore::units::{DAY, P_REF};
-use worldgen::testkit::{AIR_COLUMN, DISSOLVED, FRAME, LIQUID, OPEN_CAP, OX, ROCK};
 use pcore::AIR;
-use crate::support::{MOL_PER_M3, at_balance, cfg, column};
+use worldgen::testkit::{AIR_COLUMN, DISSOLVED, FRAME, LIQUID, OPEN_CAP, OX, ROCK};
 
 /// The store goes with the liquid, not with the gas over it: a cell with no liquid holds none; a deeper column holds
 /// more (to the power 2/3, the liquid's share counting twice), a little less per m³; the mineral left in a dry cell
@@ -125,5 +125,9 @@ fn the_pores_of_the_land_hold_the_dissolved_mineral_where_rock_and_liquid_meet()
     ratio.sort_by(|a, b| a.total_cmp(b));
     println!("{wet} land cells with liquid in the pores, {dry} dry; the mineral over its balance at the 10th, 50th, 90th percent: {:.2} {:.2} {:.2}", ratio[ratio.len() / 10], ratio[ratio.len() / 2], ratio[ratio.len() * 9 / 10]);
     assert!(wet > 20, "only {wet} wet land cells");
-    assert!(ratio[ratio.len() / 2] > 0.5 && ratio[ratio.len() / 2] < 2.0, "the cells' mineral is far from its balance: {}", ratio[ratio.len() / 2]);
+    assert!(
+        ratio[ratio.len() / 2] > 0.5 && ratio[ratio.len() / 2] < 2.0,
+        "the cells' mineral is far from its balance: {}",
+        ratio[ratio.len() / 2]
+    );
 }

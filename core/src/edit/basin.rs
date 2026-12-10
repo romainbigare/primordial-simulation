@@ -84,7 +84,11 @@ impl World {
         let wide = Brush { centre: b.centre, radius_m: b.radius_m + reach.max(RIM_SAMPLES * self.map.length(SAMPLE_DEPTH)) };
         let all = self.covered(wide, s.across);
         let inside = |c: &Covered| c.d * wide.radius_m <= b.radius_m;
-        let Some((centre, mid)) = all.iter().filter(|c| inside(c)).min_by(|a, z| a.d.total_cmp(&z.d)).map(|c| (c.k, c.d * wide.radius_m / b.radius_m)) else { return false };
+        let Some((centre, mid)) =
+            all.iter().filter(|c| inside(c)).min_by(|a, z| a.d.total_cmp(&z.d)).map(|c| (c.k, c.d * wide.radius_m / b.radius_m))
+        else {
+            return false;
+        };
         if open(&s, centre) {
             return false;
         }
@@ -93,8 +97,18 @@ impl World {
         // ground's at any level); NaN where none stands.
         let wet = |k: usize| {
             let p = s.pond[k];
-            let l = if p == NONE { f64::NAN } else if s.ponds[p as usize].pass == NONE { f64::INFINITY } else { levels[p as usize] };
-            if l > s.h[k] { l } else { f64::NAN }
+            let l = if p == NONE {
+                f64::NAN
+            } else if s.ponds[p as usize].pass == NONE {
+                f64::INFINITY
+            } else {
+                levels[p as usize]
+            };
+            if l > s.h[k] {
+                l
+            } else {
+                f64::NAN
+            }
         };
         // Its rim: the samples beside one it covers (across a side or a corner), every way out of it. The ponds it
         // opens: those whose liquid stands on its rim (or under it); a pond whose liquid stands on no sample of its rim
@@ -102,24 +116,49 @@ impl World {
         let cut: BTreeSet<usize> = all.iter().filter(|c| inside(c)).map(|c| c.k).collect();
         let around = |k: usize| {
             let (x, y, across, down) = ((k % s.across) as i64, (k / s.across) as i64, s.across as i64, s.down as i64);
-            (-1..=1).flat_map(move |dy| (-1..=1).map(move |dx| (x + dx, y + dy))).filter(move |&(i, j)| (i, j) != (x, y) && i >= 0 && i < across && j >= 0 && j < down).map(move |(i, j)| (j * across + i) as usize)
+            (-1..=1)
+                .flat_map(move |dy| (-1..=1).map(move |dx| (x + dx, y + dy)))
+                .filter(move |&(i, j)| (i, j) != (x, y) && i >= 0 && i < across && j >= 0 && j < down)
+                .map(move |(i, j)| (j * across + i) as usize)
         };
         let on_rim = |k: usize| !cut.contains(&k) && around(k).any(|j| cut.contains(&j));
-        let reached = all.iter().filter(|c| cut.contains(&c.k) || on_rim(c.k)).map(|c| wet(c.k)).filter(|l| l.is_finite()).fold(f64::INFINITY, f64::min);
+        let reached = all
+            .iter()
+            .filter(|c| cut.contains(&c.k) || on_rim(c.k))
+            .map(|c| wet(c.k))
+            .filter(|l| l.is_finite())
+            .fold(f64::INFINITY, f64::min);
         // The outlet: of the dry samples of the rim across a side from one it covers (the liquid runs across sides,
         // `space::drain`), the one whose way out is lowest, the higher of its own height and the lowest sample beside
         // it outside the rim.
-        let way = |k: usize| around(k).filter(|&j| !cut.contains(&j) && !on_rim(j)).map(|j| s.h[j]).fold(f64::INFINITY, f64::min).max(s.h[k]);
+        let way =
+            |k: usize| around(k).filter(|&j| !cut.contains(&j) && !on_rim(j)).map(|j| s.h[j]).fold(f64::INFINITY, f64::min).max(s.h[k]);
         let across_side = |k: usize| around(k).any(|j| cut.contains(&j) && (j % s.across == k % s.across || j / s.across == k / s.across));
-        let outlet = all.iter().filter(|c| on_rim(c.k) && across_side(c.k) && wet(c.k).is_nan()).map(|c| (c.k, way(c.k))).min_by(|a, z| a.1.total_cmp(&z.1));
-        let level = if reached.is_finite() { reached } else if let Some((_, l)) = outlet { l } else { return false };
+        let outlet = all
+            .iter()
+            .filter(|c| on_rim(c.k) && across_side(c.k) && wet(c.k).is_nan())
+            .map(|c| (c.k, way(c.k)))
+            .min_by(|a, z| a.1.total_cmp(&z.1));
+        let level = if reached.is_finite() {
+            reached
+        } else if let Some((_, l)) = outlet {
+            l
+        } else {
+            return false;
+        };
         let outlet = outlet.map(|o| o.0);
         let bank = level + self.cfg.edit_bank_m;
         // The least a bank lowers a sample to: the level, or the level of a pond whose sample it is or lies beside,
         // where higher (of the open low ground, its liquid's): so the banks open no pond.
         let stands_at = |j: usize| {
             let p = s.pond[j];
-            if p == NONE { f64::NEG_INFINITY } else if s.ponds[p as usize].pass == NONE { levels[p as usize] } else { s.ponds[p as usize].level }
+            if p == NONE {
+                f64::NEG_INFINITY
+            } else if s.ponds[p as usize].pass == NONE {
+                levels[p as usize]
+            } else {
+                s.ponds[p as usize].level
+            }
         };
         let least = |k: usize| std::iter::once(k).chain(around(k)).map(stands_at).fold(level, f64::max);
         // Its shore: the samples about it it does not cover and on which no liquid stands. A sample lies as far inside
@@ -129,9 +168,12 @@ impl World {
         // over each other leave one floor with no ridge between.
         let step = self.map.length(SAMPLE_DEPTH);
         let shore: Vec<usize> = all.iter().filter(|c| !inside(c) && wet(c.k).is_nan()).map(|c| c.k).collect();
-        let apart = |k: usize, j: usize| ((k % s.across) as f64 - (j % s.across) as f64).hypot((k / s.across) as f64 - (j / s.across) as f64) * step;
+        let apart = |k: usize, j: usize| {
+            ((k % s.across) as f64 - (j % s.across) as f64).hypot((k / s.across) as f64 - (j / s.across) as f64) * step
+        };
         let from_shore = |k: usize, at: f64| shore.iter().map(|&j| apart(k, j)).fold(wide.radius_m - at, f64::min) / b.radius_m;
-        let joined: BTreeSet<u32> = all.iter().filter(|c| (cut.contains(&c.k) || on_rim(c.k)) && wet(c.k).is_finite()).map(|c| s.pond[c.k]).collect();
+        let joined: BTreeSet<u32> =
+            all.iter().filter(|c| (cut.contains(&c.k) || on_rim(c.k)) && wet(c.k).is_finite()).map(|c| s.pond[c.k]).collect();
         let mut cells: BTreeMap<usize, Vec<(usize, f64)>> = BTreeMap::new();
         for c in &all {
             let (h, at) = (s.h[c.k], c.d * wide.radius_m);

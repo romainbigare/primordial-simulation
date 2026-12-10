@@ -1,7 +1,14 @@
 //! The reactor of Law 2: `Reactor`, which reacts the amounts of one node, body or part.
 
 use super::rate::{frozen_below, gone, open_catalyst, rate, scarce, terms};
-use crate::{bits::Bits, chem::{Chemistry, Phase, Reaction}, math::add_times, ground::ground_cap, units::P_REF, Config};
+use crate::{
+    bits::Bits,
+    chem::{Chemistry, Phase, Reaction},
+    ground::ground_cap,
+    math::add_times,
+    units::P_REF,
+    Config,
+};
 
 /// Largest temperature change in one sub-step, K.
 const MAX_DT_K: f64 = 30.0;
@@ -97,7 +104,16 @@ impl Reactor {
         let mut rc = Reactor {
             thr: chem.reactions.iter().map(|rx| frozen_below(rx, year)).collect(),
             lit: chem.reactions.iter().zip(&dh).map(|(rx, &d)| rx.light && d > 0.0).collect(),
-            needs: chem.reactions.iter().map(|rx| rx.inputs.iter().fold(Bits::empty(ns), |mut m, &(k, _)| { m.set(k as usize); m })).collect(),
+            needs: chem
+                .reactions
+                .iter()
+                .map(|rx| {
+                    rx.inputs.iter().fold(Bits::empty(ns), |mut m, &(k, _)| {
+                        m.set(k as usize);
+                        m
+                    })
+                })
+                .collect(),
             dh,
             cp: chem.subs.iter().map(|s| s.cp).collect(),
             melt: chem.subs.iter().map(|s| s.melt).collect(),
@@ -112,7 +128,9 @@ impl Reactor {
             ..Default::default()
         };
         // The scratch of each reaction and of each substance, empty; the lists of reactions fill as they run.
-        [&mut rc.kap, &mut rc.lim, &mut rc.far, &mut rc.pw, &mut rc.kap0, &mut rc.lim0, &mut rc.done].into_iter().for_each(|v| *v = vec![0.0; nr]);
+        [&mut rc.kap, &mut rc.lim, &mut rc.far, &mut rc.pw, &mut rc.kap0, &mut rc.lim0, &mut rc.done]
+            .into_iter()
+            .for_each(|v| *v = vec![0.0; nr]);
         [&mut rc.av, &mut rc.dpool].into_iter().for_each(|v| *v = vec![0.0; ns]);
         (rc.flux, rc.sums) = (vec![[0.0; 2]; ns], vec![[0.0; 2]; ns]);
         rc
@@ -174,7 +192,14 @@ impl Reactor {
 
     /// `rate` of `rx` at `t` with the amounts and phases of the last `phases`.
     pub(super) fn rate(&self, rx: &Reaction, lim: f64, tot: &[f64; 3], t: f64) -> f64 {
-        rate(rx, lim, (t, self.moist), |k| self.av[k], |k| if self.ph[k] != Phase::Solid { tot[self.ph[k] as usize] } else { self.av[k] }, |k| self.av[k] / self.kg.max(1e-300))
+        rate(
+            rx,
+            lim,
+            (t, self.moist),
+            |k| self.av[k],
+            |k| if self.ph[k] != Phase::Solid { tot[self.ph[k] as usize] } else { self.av[k] },
+            |k| self.av[k] / self.kg.max(1e-300),
+        )
     }
 
     /// Phase and available amount of each substance at `t`, and the total of each phase (a solid is a phase of its own);
@@ -200,15 +225,7 @@ impl Reactor {
     /// React the amounts `n` of one node for `dt` seconds, at its open world's catalysts (`open_catalyst`). `gas`: the
     /// gas around the node (gases are drawn from it first, gas products go to it); `energy`: its heat, J, at heat
     /// capacity `heat_cap` plus its amounts'. Elements are exact; heat plus Σ n·hf is kept.
-    pub fn react(
-        &mut self,
-        chem: &Chemistry,
-        n: &mut [f64],
-        gas: Option<&mut [f64]>,
-        energy: &mut f64,
-        heat_cap: f64,
-        dt: f64,
-    ) {
+    pub fn react(&mut self, chem: &Chemistry, n: &mut [f64], gas: Option<&mut [f64]>, energy: &mut f64, heat_cap: f64, dt: f64) {
         let pool: &mut [f64] = gas.unwrap_or(&mut []);
         let mut left = dt;
         self.on0.clear();
@@ -275,10 +292,12 @@ impl Reactor {
     fn sub_step(&mut self, left: f64, c: f64, iter: usize) -> f64 {
         // Sets `far`, the share of its scarcest input each running reaction uses in `sub` seconds, and returns their heat
         // over that time, J.
-        let mut reach = |sub: f64| self.on.iter().filter(|&&r| self.kap[r] > 0.0).fold(0.0, |heat, &r| {
-            self.far[r] = gone(self.kap[r] * sub, self.pw[r]);
-            heat + self.dh[r].abs() * self.lim[r] * self.far[r]
-        });
+        let mut reach = |sub: f64| {
+            self.on.iter().filter(|&&r| self.kap[r] > 0.0).fold(0.0, |heat, &r| {
+                self.far[r] = gone(self.kap[r] * sub, self.pw[r]);
+                heat + self.dh[r].abs() * self.lim[r] * self.far[r]
+            })
+        };
         let mut sub = left;
         loop {
             let heat = reach(sub);

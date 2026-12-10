@@ -1,7 +1,14 @@
 //! The world's state: the store's nodes (ground, air, bed, deep stores, what life sets aside, the nodes beyond its
 //! boundary that book what crossed it), the cover, and the counters the shell reads.
 
-use crate::{chem::Chemistry, event::Event, flow, params::Config, space::{square::Square, Mesh}, store::{Class, Node, Store}};
+use crate::{
+    chem::Chemistry,
+    event::Event,
+    flow,
+    params::Config,
+    space::{square::Square, Mesh},
+    store::{Class, Node, Store},
+};
 use serde::{Deserialize, Serialize};
 
 /// Counts and slow averages for the shell; the laws never read them. The fields not saved count since the shell last read them.
@@ -102,7 +109,38 @@ impl Counters {
     /// The counts `c` of a chunk are added (`World::take_chunks`), and start again. Every field is named, so a new one
     /// cannot be left out.
     pub(crate) fn add(&mut self, c: &mut Counters) {
-        let Counters { clamped_heat, rounded, cover_lost, cover_budget, seeds, takers_died, takers_moved, taker_flows, taker_kills, taker_days, taker_slain, grown, grown_year, grown_last, ran, ran_month, flamed, flame_month, burnt_months, burnt_age, burnt_last, flame, flame_air, edges, edge_liquid, load_month, plumes, load, clock: _, taker_ns } = std::mem::take(c);
+        let Counters {
+            clamped_heat,
+            rounded,
+            cover_lost,
+            cover_budget,
+            seeds,
+            takers_died,
+            takers_moved,
+            taker_flows,
+            taker_kills,
+            taker_days,
+            taker_slain,
+            grown,
+            grown_year,
+            grown_last,
+            ran,
+            ran_month,
+            flamed,
+            flame_month,
+            burnt_months,
+            burnt_age,
+            burnt_last,
+            flame,
+            flame_air,
+            edges,
+            edge_liquid,
+            load_month,
+            plumes,
+            load,
+            clock: _,
+            taker_ns,
+        } = std::mem::take(c);
         self.clamped_heat += clamped_heat;
         self.add_rounded(rounded);
         self.cover_lost.iter_mut().zip(cover_lost).for_each(|(a, b)| *a += b);
@@ -116,7 +154,16 @@ impl Counters {
         self.grown.extend(grown);
         self.ran.extend(ran);
         // (A chunk's counts hold no year: the world's are its own.)
-        debug_assert!(grown_year.is_empty() && grown_last.is_empty() && ran_month.is_empty() && flame_month.is_empty() && burnt_months.is_empty() && burnt_age.is_empty() && burnt_last.is_empty(), "a chunk counted a year");
+        debug_assert!(
+            grown_year.is_empty()
+                && grown_last.is_empty()
+                && ran_month.is_empty()
+                && flame_month.is_empty()
+                && burnt_months.is_empty()
+                && burnt_age.is_empty()
+                && burnt_last.is_empty(),
+            "a chunk counted a year"
+        );
         debug_assert!(taker_flows.is_empty(), "a chunk landed takers");
         debug_assert!(load_month.is_empty() && plumes.is_empty(), "a chunk counted the month's load");
         self.flamed.extend(flamed);
@@ -261,7 +308,14 @@ impl World {
     /// start them again.
     pub fn take_counters(&mut self) -> Taken {
         let c = &mut self.counts;
-        Taken { cover_lost: std::mem::take(&mut c.cover_lost), cover_budget: std::mem::take(&mut c.cover_budget), seeds: std::mem::take(&mut c.seeds), flame: std::mem::take(&mut c.flame), flame_air: std::mem::take(&mut c.flame_air), taker_ns: std::mem::take(&mut c.taker_ns) }
+        Taken {
+            cover_lost: std::mem::take(&mut c.cover_lost),
+            cover_budget: std::mem::take(&mut c.cover_budget),
+            seeds: std::mem::take(&mut c.seeds),
+            flame: std::mem::take(&mut c.flame),
+            flame_air: std::mem::take(&mut c.flame_air),
+            taker_ns: std::mem::take(&mut c.taker_ns),
+        }
     }
     /// The shell's clock now, ns (0 where it handed none in), for the counters of time only.
     pub(crate) fn now_ns(&self) -> u64 {

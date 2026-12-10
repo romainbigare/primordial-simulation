@@ -1,10 +1,10 @@
 //! Liquid drained inside a cell and the solutes it carries.
 
+use crate::support::{top, DT, LIQUID_STEP};
 use pcore::chem::Phase;
 use pcore::store::{Boundary, Class, Node};
 use pcore::World;
 use worldgen::testkit::{hold_ground, loose_volume as loose, put, set_amount, set_heat, Books, LIQUID, MINERAL};
-use crate::support::{DT, LIQUID_STEP, top};
 
 /// What the pores of the loose ground of cell `i` hold of the liquid, mol: the porosity times the volume of its loose
 /// solids.
@@ -70,8 +70,13 @@ fn a_dissolved_solid_moves_with_the_liquid_that_runs_off_and_stays_with_the_pore
             pcore::flow::liquid(&mut w, DT);
         }
         books.assert_kept(&w, 1e-9);
-        let downstream: f64 = (0..n).filter(|&i| i != top).map(|i| w.store.amounts(Class::Ground)[MINERAL * n + i]).sum::<f64>() + w.store.amounts(Class::Deep).get(MINERAL * n..(MINERAL + 1) * n).map_or(0.0, |v| v.iter().sum::<f64>());
-        assert!((downstream + w.store.amounts(Class::Ground)[MINERAL * n + top] - 1e6).abs() < 1e-6 * 1e6, "the mineral was lost: {} mol", downstream + w.store.amounts(Class::Ground)[MINERAL * n + top]);
+        let downstream: f64 = (0..n).filter(|&i| i != top).map(|i| w.store.amounts(Class::Ground)[MINERAL * n + i]).sum::<f64>()
+            + w.store.amounts(Class::Deep).get(MINERAL * n..(MINERAL + 1) * n).map_or(0.0, |v| v.iter().sum::<f64>());
+        assert!(
+            (downstream + w.store.amounts(Class::Ground)[MINERAL * n + top] - 1e6).abs() < 1e-6 * 1e6,
+            "the mineral was lost: {} mol",
+            downstream + w.store.amounts(Class::Ground)[MINERAL * n + top]
+        );
         (1.0 - w.store.amounts(Class::Ground)[MINERAL * n + top] / 1e6, 1.0 - w.store.amounts(Class::Ground)[LIQUID * n + top] / liquid0)
     };
     // Half the pores' worth, under their field capacity: the ground holds all of it against gravity, and the mineral.

@@ -36,11 +36,19 @@ impl Stand {
     }
     /// The share of the light reaching its capture area that it absorbs (a share, in single precision).
     pub fn absorb(&self) -> f64 {
-        if self.leaf > 0.0 { (self.absorbed / self.leaf) as f32 as f64 } else { 0.0 }
+        if self.leaf > 0.0 {
+            (self.absorbed / self.leaf) as f32 as f64
+        } else {
+            0.0
+        }
     }
     /// The share of the light it absorbs that is set aside for its light reaction (a share, in single precision).
     pub fn keep(&self) -> f64 {
-        if self.absorbed > 0.0 { (self.kept / self.absorbed) as f32 as f64 } else { 0.0 }
+        if self.absorbed > 0.0 {
+            (self.kept / self.absorbed) as f32 as f64
+        } else {
+            0.0
+        }
     }
 }
 

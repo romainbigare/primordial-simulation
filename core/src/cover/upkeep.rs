@@ -3,8 +3,8 @@
 
 use super::budget::{self, DIED, UPKEEP, UPKEEP_PARTS};
 use super::build::per_input;
-use super::grow::{Books, Slot};
 use super::dna::Dna;
+use super::grow::{Books, Slot};
 use super::{Cover, Parts, FUEL, GAS, NG, WALL};
 use crate::chem::Chemistry;
 use crate::life::{AGE, DROWNED, PHASE, SPENT};
@@ -16,7 +16,15 @@ use crate::World;
 /// ground under the liquid past its roots' reach whose store is spent (`airless`, `DROWNED`), the share unpaid
 /// (`SPENT`), the share its wear gives (`AGE`) and the share frozen (`PHASE`, kept in `Slot::frozen`). Returns the kg
 /// lost by cause, and the upkeep, J.
-pub(super) fn upkeep(w: &World, c: &mut Cover, p: &Parts, x: usize, s: &mut Slot, (t, dt): (f64, f64), b: &mut Books) -> ([f64; crate::life::DEATHS], f64) {
+pub(super) fn upkeep(
+    w: &World,
+    c: &mut Cover,
+    p: &Parts,
+    x: usize,
+    s: &mut Slot,
+    (t, dt): (f64, f64),
+    b: &mut Books,
+) -> ([f64; crate::life::DEATHS], f64) {
     let (chem, ph) = (&w.chem, &w.cfg.phys);
     let (burn, days, pace) = (&chem.reactions[p.burn], dt / DAY, s.pace);
     let k = s.dna.mend * pace;
@@ -30,7 +38,15 @@ pub(super) fn upkeep(w: &World, c: &mut Cover, p: &Parts, x: usize, s: &mut Slot
     // Its living cover keeps its liquid whatever its ground holds (`WET_TISSUE`), so it breathes at its temperature's
     // pace in a dry month too: only its gain follows the liquid it can draw (Flexas and others 2006; Atkin and Macherel
     // 2009). A dry seed's upkeep falls with its liquid (`Physics::activity`, `lying`); a leaf's does not.
-    let parts: [f64; UPKEEP_PARTS] = [living[0], living[1], living[2], ph.c_leaf * s.leaf * days * k, ph.c_sapwood * s.sapwood * days * pace, ph.c_basal * roots * days * pace, renew];
+    let parts: [f64; UPKEEP_PARTS] = [
+        living[0],
+        living[1],
+        living[2],
+        ph.c_leaf * s.leaf * days * k,
+        ph.c_sapwood * s.sapwood * days * pace,
+        ph.c_basal * roots * days * pace,
+        renew,
+    ];
     let cost: f64 = parts.iter().sum();
     // Its plants under the liquid past their roots' reach (`Slot::airless`) get no oxidising gas: their tissue frees
     // only `FERMENT_YIELD` of its fuel's energy for its upkeep, so it burns that many times more fuel for it (what it

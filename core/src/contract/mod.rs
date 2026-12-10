@@ -18,17 +18,17 @@
 
 use crate::cover::{Parts, NP, SLOTS, TAKEN_LYING, TAKERS};
 use crate::life::{Cell, Chunk, BROKEN, TAKEN};
-use crate::store::Node;
 use crate::mols::Mols;
+use crate::store::Node;
 use crate::World;
 
 mod liquid;
 mod place;
 mod stand;
-pub use place::{env_of, land, lands, levels, place, surroundings, wet_grounds, Place};
-pub use stand::{stand, stands, Stand};
 pub use crate::store::Moves;
 pub use liquid::{fetched, liquid, to_liquid, vapour, ways_to_liquid, Liquid, Ways, LEVELS};
+pub use place::{env_of, land, lands, levels, place, surroundings, wet_grounds, Place};
+pub use stand::{stand, stands, Stand};
 
 /// A layer of a cell's cover that a taker may take from.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -106,7 +106,11 @@ fn reach<'a>(w: &'a World, i: usize, cell: &'a Cell, p: &'a Parts, layer: Layer,
         Layer::Seeds => [above(snow, (0.0, 0.0)); NP],
         _ => {
             let parts = layer.parts(x, || cell.cover.leaf_share(&w.cfg.phys, &p.mm(&w.chem), x));
-            if parts == [0.0; NP] { parts } else { parts.map(|f| f * above(snow, crown(w, i, cell, p, x))) }
+            if parts == [0.0; NP] {
+                parts
+            } else {
+                parts.map(|f| f * above(snow, crown(w, i, cell, p, x)))
+            }
         }
     }
 }
@@ -153,7 +157,11 @@ pub fn widest(w: &World, p: &Parts, force: f64) -> f64 {
 /// (West, Brown and Enquist 1999) holds the share (d / width)^`thin_exp` of its frame in stems thinner than d, at most
 /// all.
 pub fn cut(w: &World, width: f64, widest: f64) -> f64 {
-    if width <= widest { 1.0 } else { (widest / width).powf(w.cfg.phys.thin_exp) }
+    if width <= widest {
+        1.0
+    } else {
+        (widest / width).powf(w.cfg.phys.thin_exp)
+    }
 }
 
 /// The crown of each slot of the cover of `cell` (cell `i`) that holds plants, by slot, from its base to its top, m
@@ -172,7 +180,8 @@ pub fn slots(w: &World, i: usize, cell: &Cell) -> Vec<(Layer, (f64, f64))> {
 
 /// The slots of the cover that hold plants as `slots` gives them, of their `crowns`.
 pub fn slots_in(crowns: &[(usize, (f64, f64))]) -> Vec<(Layer, (f64, f64))> {
-    let mut v: Vec<(Layer, (f64, f64))> = crowns.iter().flat_map(|&(x, crown)| [(Layer::Soft(x), crown), (Layer::Frame(x), crown)]).collect();
+    let mut v: Vec<(Layer, (f64, f64))> =
+        crowns.iter().flat_map(|&(x, crown)| [(Layer::Soft(x), crown), (Layer::Frame(x), crown)]).collect();
     v.sort_by(|a, b| a.1 .1.total_cmp(&b.1 .1));
     v
 }
@@ -304,7 +313,8 @@ pub fn travelled(w: &mut World, sent: impl IntoIterator<Item = (usize, [f64; 2])
 /// node of the cell's life to its ground, as remains.
 pub fn died_at(w: &mut World, i: usize, amounts: impl IntoIterator<Item = (usize, f64)>, heat: f64) {
     let (from, to) = (Node::new(crate::store::Class::Life, i), Node::ground(i));
-    let mut moves: Vec<crate::store::Move> = amounts.into_iter().map(|(k, mol)| crate::store::Move { from, to, k: k as u16, mol, heat: 0.0 }).collect();
+    let mut moves: Vec<crate::store::Move> =
+        amounts.into_iter().map(|(k, mol)| crate::store::Move { from, to, k: k as u16, mol, heat: 0.0 }).collect();
     moves.push(crate::store::Move { from, to, k: 0, mol: 0.0, heat });
     crate::store::apply(w, &[], &moves);
 }

@@ -15,7 +15,11 @@ pub(super) const STRIP: usize = 2;
 /// the piece and the share of it the point lies along; none for a line of less than two points.
 fn nearest(at: [f64; 2], pts: impl Iterator<Item = [f64; 2]>) -> Option<(f64, f64, usize, f64)> {
     let pts: Vec<[f64; 2]> = pts.collect();
-    pts.windows(2).enumerate().map(|(n, w)| (to_segment(at, w[0], w[1]), n)).map(|((side, d2, t), n)| (d2, side, n, t)).min_by(|a, b| a.0.total_cmp(&b.0))
+    pts.windows(2)
+        .enumerate()
+        .map(|(n, w)| (to_segment(at, w[0], w[1]), n))
+        .map(|((side, d2, t), n)| (d2, side, n, t))
+        .min_by(|a, b| a.0.total_cmp(&b.0))
 }
 
 impl Channels<'_> {
@@ -31,7 +35,16 @@ impl Channels<'_> {
             // The first texel of another channel within `STRIP` of this one along `step` (none past the window's row,
             // or past a texel that holds no channel).
             let beside = |step: isize| {
-                (1..=STRIP as isize).map(|n| i as isize + n * step).take_while(|&j| j >= 0 && (j as usize) < sample.len() && (step.unsigned_abs() > 1 || j as usize / wide == i / wide) && sample[j as usize] != NONE).map(|j| j as usize).find(|&j| head(sample[j]) != head(sample[i]))
+                (1..=STRIP as isize)
+                    .map(|n| i as isize + n * step)
+                    .take_while(|&j| {
+                        j >= 0
+                            && (j as usize) < sample.len()
+                            && (step.unsigned_abs() > 1 || j as usize / wide == i / wide)
+                            && sample[j as usize] != NONE
+                    })
+                    .map(|j| j as usize)
+                    .find(|&j| head(sample[j]) != head(sample[i]))
             };
             for step in [1, wide as isize] {
                 let (Some(a), Some(b)) = (beside(-step), beside(step)) else { continue };
@@ -43,10 +56,15 @@ impl Channels<'_> {
                 let at = win.texel(texel[0], texel[1]).0;
                 let named = |q: u32| names(s, texel, win.k, q).then_some(q);
                 let to = |q: u32| nearest(at, line_of(q).drawn.line.iter().map(|v| v.p)).map(|(d2, side, n, t)| (d2, side, n, t, q));
-                let Some((d2, side, n, t, q)) = [named(qa).and_then(to), named(qb).and_then(to)].into_iter().flatten().min_by(|x, y| x.0.total_cmp(&y.0)) else { continue };
+                let Some((d2, side, n, t, q)) =
+                    [named(qa).and_then(to), named(qb).and_then(to)].into_iter().flatten().min_by(|x, y| x.0.total_cmp(&y.0))
+                else {
+                    continue;
+                };
                 let line = &line_of(q).drawn;
                 let calm = nearest(at, line.calm.iter().copied()).map_or(NO_CHANNEL_M, |(d2, side, ..)| side * d2.sqrt() * self.r.metres);
-                (f.sample[i], f.dist[i], f.along[i], f.calm[i]) = (q, side * d2.sqrt() * self.r.metres, line.line[n].s + (line.line[n + 1].s - line.line[n].s) * t, calm);
+                (f.sample[i], f.dist[i], f.along[i], f.calm[i]) =
+                    (q, side * d2.sqrt() * self.r.metres, line.line[n].s + (line.line[n + 1].s - line.line[n].s) * t, calm);
                 break;
             }
         }

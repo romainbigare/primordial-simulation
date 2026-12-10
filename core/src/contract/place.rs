@@ -49,7 +49,9 @@ pub fn wet_grounds(w: &mut World) {
     let (all, area): (Vec<usize>, _) = ((0..w.mesh.cells().n()).collect(), w.mesh.cells().area());
     let shares = crate::flow::land_shares(w, &all).unwrap_or_else(|| all.iter().map(|&i| land(w, i) / area[i]).collect());
     let p = Parts::of(&w.chem);
-    w.life.wet = crate::par::map_n(all.len(), crate::par::UNCOUNTED, |i| p.as_ref().filter(|_| shares[i] > 0.0).map(|p| crate::inside::wet_land(w, p, i, shares[i])));
+    w.life.wet = crate::par::map_n(all.len(), crate::par::UNCOUNTED, |i| {
+        p.as_ref().filter(|_| shares[i] > 0.0).map(|p| crate::inside::wet_land(w, p, i, shares[i]))
+    });
 }
 
 /// The land of every cell, m², and the levels of its parts (`flow::shores`), by which its ground under the liquid is
@@ -85,5 +87,9 @@ pub fn land(w: &World, i: usize) -> f64 {
 /// The land of every cell, m² (`land`): as the month's start found it, or where the places are not found yet (a world
 /// just loaded), by Flow's state now.
 pub fn lands(w: &World) -> Vec<f64> {
-    if w.life.land.len() == w.mesh.cells().n() { w.life.land.clone() } else { lands_now(w) }
+    if w.life.land.len() == w.mesh.cells().n() {
+        w.life.land.clone()
+    } else {
+        lands_now(w)
+    }
 }

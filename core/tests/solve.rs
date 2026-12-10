@@ -52,7 +52,17 @@ fn a_line_step_is_backward_euler_and_keeps_the_books() {
         solve(&ls, &factor(&ls, &a, (&ca, &cb), dt), &a, k, &x, &mut y);
         let flow = |l: usize| ca[l] * y[a[l] as usize] - cb[l] * y[b[l] as usize] + k.map_or(0.0, |k| k[l]);
         for (j, (&x, &y)) in x.iter().zip(&y).enumerate() {
-            let net: f64 = (0..7).map(|l| if b[l] as usize == j { flow(l) } else if a[l] as usize == j { -flow(l) } else { 0.0 }).sum();
+            let net: f64 = (0..7)
+                .map(|l| {
+                    if b[l] as usize == j {
+                        flow(l)
+                    } else if a[l] as usize == j {
+                        -flow(l)
+                    } else {
+                        0.0
+                    }
+                })
+                .sum();
             assert!((y - x - dt * net).abs() < 1e-9 * (1.0 + x.abs()), "node {j}: {y} from {x}");
         }
         assert!((y.iter().sum::<f64>() - x.iter().sum::<f64>()).abs() < 1e-9, "the books");

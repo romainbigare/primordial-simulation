@@ -94,9 +94,12 @@ impl Live {
         let made = done.iter().any(|&d| d);
         self.unframed |= made;
         let w = &self.world;
-        let planted: Vec<(f64, f32)> = under.iter().zip(done.chunks(2)).filter(|(_, d)| d.iter().all(|&ok| ok)).map(|(u, _)| {
-            (u.share * w.mesh.cells().area()[u.cell], w.counts.ran_month.get(u.cell).map_or(f32::NAN, |r| r.roots))
-        }).collect();
+        let planted: Vec<(f64, f32)> = under
+            .iter()
+            .zip(done.chunks(2))
+            .filter(|(_, d)| d.iter().all(|&ok| ok))
+            .map(|(u, _)| (u.share * w.mesh.cells().area()[u.cell], w.counts.ran_month.get(u.cell).map_or(f32::NAN, |r| r.roots)))
+            .collect();
         let area: f64 = planted.iter().map(|p| p.0).sum();
         let read: Vec<&(f64, f32)> = planted.iter().filter(|p| p.1.is_finite()).collect();
         let read_area: f64 = read.iter().map(|p| p.0).sum();
@@ -134,10 +137,12 @@ impl Live {
 /// buried, and it is not counted.
 pub(super) fn filled(before: &World, after: &World) -> f64 {
     let s = after.terrain_samples();
-    let raised = |l: Leaf| l.split(SAMPLE_DEPTH.max(l.depth)).any(|f| {
-        let k = s.index(&f);
-        after.relief.shaped_at(k) > before.relief.shaped_at(k)
-    });
+    let raised = |l: Leaf| {
+        l.split(SAMPLE_DEPTH.max(l.depth)).any(|f| {
+            let k = s.index(&f);
+            after.relief.shaped_at(k) > before.relief.shaped_at(k)
+        })
+    };
     let gained = pcore::contract::lands(after).into_iter().zip(pcore::contract::lands(before)).map(|(now, was)| (now - was).max(0.0));
     after.map.leaves().iter().zip(gained).filter(|&(&l, _)| raised(l)).map(|(_, m2)| m2).sum()
 }

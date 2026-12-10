@@ -82,7 +82,14 @@ pub const SQUARES: [[Square; CARD.0]; CARD.1] = [
         // A woody stand in the cold season, without leaves (a kind of thin leaves, which sheds them).
         Square { stands: &[Stand { row: WET_TREES, kg: 12.0, tall: Some(16.0), groups: ONE }], cold: true, snow: false },
         // Tall trees over bushes.
-        Square { stands: &[Stand { row: TREES, kg: 10.0, tall: Some(22.0), groups: ONE }, Stand { row: DRY_WOODY, kg: 1.0, tall: Some(1.2), groups: ONE }], cold: false, snow: false },
+        Square {
+            stands: &[
+                Stand { row: TREES, kg: 10.0, tall: Some(22.0), groups: ONE },
+                Stand { row: DRY_WOODY, kg: 1.0, tall: Some(1.2), groups: ONE },
+            ],
+            cold: false,
+            snow: false,
+        },
         // A thin sward.
         Square { stands: &[Stand { row: HERBS, kg: 0.05, tall: None, groups: ONE }], cold: false, snow: false },
     ],

@@ -219,7 +219,11 @@ fn a_window_of_the_whole_map_shows_the_frames_squares() {
     run(&mut w, 1);
     w.drain_events();
     let (across, down) = (w.map.w, w.map.h);
-    assert_eq!(tape::raster(&w, [0.0, 0.0, across as f64, down as f64], across, down), tape::pixels(&w), "the whole map is the frames' squares");
+    assert_eq!(
+        tape::raster(&w, [0.0, 0.0, across as f64, down as f64], across, down),
+        tape::pixels(&w),
+        "the whole map is the frames' squares"
+    );
 }
 
 /// The viewer file says whether the world is a globe and the latitudes of its edges, and the world's means of a globe are
@@ -310,7 +314,9 @@ fn yearly_series_has_the_measures_per_starting_kind() {
     let kinds: Vec<usize> = (0..16).filter(|k| head.contains(&format!("root_{k}_slots").as_str())).collect();
     assert!(!kinds.is_empty());
     for k in &kinds {
-        assert!(["slots", "cover_kg", "cover_area", "cover_light", "cover_frost"].iter().all(|c| head.contains(&format!("root_{k}_{c}").as_str())));
+        assert!(["slots", "cover_kg", "cover_area", "cover_light", "cover_frost"]
+            .iter()
+            .all(|c| head.contains(&format!("root_{k}_{c}").as_str())));
     }
     let last = rows.last().unwrap();
     let sum: f64 = kinds.iter().map(|k| col(&format!("root_{k}_cover_kg"), last)).sum();
@@ -376,7 +382,8 @@ fn resume_into_the_same_folder_continues_the_tape() {
     let years: Vec<&str> = series[1..].iter().map(|r| r.split(',').next().unwrap()).collect();
     assert_eq!(years, ["0", "1", "2", "3", "4"]);
     for (row, (resumed, unbroken)) in series.iter().zip(&whole.2).enumerate() {
-        let diff: Vec<&str> = series[0].split(',').zip(resumed.split(',').zip(unbroken.split(','))).filter(|(_, (a, b))| a != b).map(|(h, _)| h).collect();
+        let diff: Vec<&str> =
+            series[0].split(',').zip(resumed.split(',').zip(unbroken.split(','))).filter(|(_, (a, b))| a != b).map(|(h, _)| h).collect();
         assert_eq!(resumed, unbroken, "series row {row}: {diff:?}");
     }
     assert_eq!(months, (0..=4 * mpy).map(|i| (i / mpy, i % mpy)).collect::<Vec<_>>());
@@ -435,7 +442,8 @@ fn csv_files_grown_year_by_year_are_those_written_at_once() {
             rec.finish(dir).unwrap();
         }
     }
-    let (a, b) = (std::fs::read_to_string(by_year.join("series.csv")).unwrap(), std::fs::read_to_string(at_once.join("series.csv")).unwrap());
+    let (a, b) =
+        (std::fs::read_to_string(by_year.join("series.csv")).unwrap(), std::fs::read_to_string(at_once.join("series.csv")).unwrap());
     assert!(a == b, "series.csv differs");
     assert!(a.lines().next().unwrap().contains(&label), "the late kind has columns");
 }
@@ -471,22 +479,31 @@ fn yearly_series_counts_the_minerals() {
     assert!(col("min0_land", last) > 0.0 && col("min0_dead_land", last) > 0.0 && col("min0_cover", last) > 0.0);
 }
 
-
 /// What a flood left (`World::aftermath`) is saved with the world: a world loaded while its sheet stands and its streams
 /// run draws the same flood (`flow::flood_channels`) and keeps the same sheet, and a month on they are still the same.
 #[test]
 fn a_flood_saved_mid_way_is_drawn_again() {
     use pcore::edit::{Act, Edit, Source};
     let mut w = worldgen::testkit::small_world();
-    let coast = (0..w.mesh.cells().n()).find(|&i| w.is_land(i) && w.mesh.cells().around(i).1.iter().any(|&m| !w.is_land(m as usize))).expect("a coast");
+    let coast = (0..w.mesh.cells().n())
+        .find(|&i| w.is_land(i) && w.mesh.cells().around(i).1.iter().any(|&m| !w.is_land(m as usize)))
+        .expect("a coast");
     let [x0, y0, x1, y1] = w.map.bounds(coast);
     let high = w.terrain_samples().h.iter().fold(0.0f64, |a, &h| a.max(h));
-    let surge = Edit { place: [(x0 + x1) / 2.0, (y0 + y1) / 2.0], act: Act::Surge { radius_m: 0.3 * w.map.side, depth_m: 0.1 * high, source: Source::Open } };
+    let surge = Edit {
+        place: [(x0 + x1) / 2.0, (y0 + y1) / 2.0],
+        act: Act::Surge { radius_m: 0.3 * w.map.side, depth_m: 0.1 * high, source: Source::Open },
+    };
     assert_eq!(w.edit(&[surge]), [true]);
     // (The channels' sizes are read from Flow's caches, which a loaded world finds again: they match to a few parts in 10^6.)
     let drawn = |w: &World| (pcore::flow::flood_channels(w), format!("{:?}", w.aftermath));
     let alike = |a: &(Vec<(u32, pcore::flow::Channel)>, String), b: &(Vec<(u32, pcore::flow::Channel)>, String)| {
-        a.1 == b.1 && a.0.len() == b.0.len() && a.0.iter().zip(&b.0).all(|(x, y)| x.0 == y.0 && (x.1.width / y.1.width - 1.0).abs() < 1e-4 && (x.1.depth / y.1.depth - 1.0).abs() < 1e-4)
+        a.1 == b.1
+            && a.0.len() == b.0.len()
+            && a.0
+                .iter()
+                .zip(&b.0)
+                .all(|(x, y)| x.0 == y.0 && (x.1.width / y.1.width - 1.0).abs() < 1e-4 && (x.1.depth / y.1.depth - 1.0).abs() < 1e-4)
     };
     let was = drawn(&w);
     assert!(!was.0.is_empty() && !w.aftermath.flood.is_empty(), "the surge left a flood");

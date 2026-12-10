@@ -1,6 +1,5 @@
 //! The numbers of one substance Flow reads often.
 
-
 /// Numbers of one substance Flow reads often (from `chem::Substance`).
 #[derive(Clone, Copy, Debug, Default)]
 pub(in crate::flow) struct Sp {
@@ -76,6 +75,10 @@ impl Sp {
     #[inline]
     pub(in crate::flow) fn volume(&self, t: f64, molten: f64, free: f64) -> f64 {
         let l = self.liquid(t, molten, free);
-        if t >= self.boil { 0.0 } else { (1.0 - molten) * self.v[0] + l * self.v[1] }
+        if t >= self.boil {
+            0.0
+        } else {
+            (1.0 - molten) * self.v[0] + l * self.v[1]
+        }
     }
 }

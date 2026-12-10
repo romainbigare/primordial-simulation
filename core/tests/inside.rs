@@ -25,7 +25,10 @@ fn the_table_keeps_its_mean_over_a_cell() {
     assert!(room.iter().all(|&r| (0.0..=most).contains(&r)), "within none and the most");
     assert!(room.windows(2).all(|p| p[1] <= p[0]), "less room where more gathers");
     let held: Vec<f64> = twi.iter().map(|&t| soil_held(&ph, MEANS, t, c)).collect();
-    assert!(held.windows(2).all(|p| p[1] >= p[0]) && held.iter().all(|&h| (0.0..=MEANS.pores).contains(&h)), "the soil holds more where more gathers");
+    assert!(
+        held.windows(2).all(|p| p[1] >= p[0]) && held.iter().all(|&h| (0.0..=MEANS.pores).contains(&h)),
+        "the soil holds more where more gathers"
+    );
 }
 
 /// A valley floor saturates before its ridge: where the most liquid gathers on the terrain's samples (the sample that
@@ -48,7 +51,10 @@ fn a_valley_floor_saturates_before_its_ridge() {
     for store in [0.5, 0.8, 0.95, 1.0].map(|x| x * bed) {
         let g = saturated(&ph, (&twi, &area), Means { pore: 0.08, pores: 0.2, stands: 0.0, store, field: 0.4 });
         let wet = twi.iter().filter(|&&t| t >= g.level).count();
-        assert!((wet as f64 / twi.len() as f64 - g.share).abs() < 1e-12 && twi.iter().rev().take(wet).all(|&t| t >= g.level), "the highest index saturates first");
+        assert!(
+            (wet as f64 / twi.len() as f64 - g.share).abs() < 1e-12 && twi.iter().rev().take(wet).all(|&t| t >= g.level),
+            "the highest index saturates first"
+        );
         assert!(g.share >= last, "a fuller store saturates no less");
         last = g.share;
     }

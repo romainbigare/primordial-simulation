@@ -11,10 +11,10 @@
 
 use super::bends::Reaches;
 use super::half;
-use tape::shown;
 use pcore::soil::{Pores, Texture};
 use pcore::space::network::NONE;
 use pcore::space::samples::Samples;
+use tape::shown;
 
 /// The largest stone a channel moves, m, per m of √(area drained, m²) × its slope: a stream draining 1 km² down a slope
 /// of 0.5 moves stones of half a metre, a river of 100 km² on a slope of 0.01 stones of 0.1 m (mountain torrents move
@@ -49,7 +49,11 @@ fn links(s: &Samples, k: usize) -> u32 {
 /// How long the loose ground of a sample on which `settled` m of load was laid has lain, `age` years: at least a year,
 /// and `UNLAID_YEARS` where none was laid.
 fn laid_years(settled: f64, age: f64) -> f64 {
-    if settled > 0.0 { age.max(1.0) } else { UNLAID_YEARS }
+    if settled > 0.0 {
+        age.max(1.0)
+    } else {
+        UNLAID_YEARS
+    }
 }
 
 /// Of each sample of the reaches `r`, row by row, four 16-bit floats: the depth of its loose ground, m, the largest stone

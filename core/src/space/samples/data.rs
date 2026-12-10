@@ -1,13 +1,13 @@
 //! The terrain's samples and its ponds.
 
-use crate::space::relief::Relief;
-use crate::space::network::NONE;
-use crate::space::wear::Books;
+use super::build::leaf_at;
 use crate::math::central;
+use crate::space::network::NONE;
+use crate::space::relief::Relief;
 use crate::space::square::Square;
 use crate::space::terrain::SAMPLE_DEPTH;
 use crate::space::tree::BLOCK;
-use super::build::leaf_at;
+use crate::space::wear::Books;
 use crate::space::Leaf;
 
 /// The samples of a map for one seed: its width and height in samples, and of each sample row by row its height, m;
@@ -80,7 +80,11 @@ impl Samples {
 
     /// The mean by area of `x(samples, k)` over the samples `k` of leaf `l` (of `SAMPLE_DEPTH` or coarser).
     pub fn over(&self, l: Leaf, x: impl Fn(&Samples, usize) -> f64) -> f64 {
-        let (area, sum) = l.split(SAMPLE_DEPTH).map(|f| self.index(&f)).map(|k| (self.area(k), x(self, k))).fold((0.0, 0.0), |(a, sum), (da, v)| (a + da, sum + da * v));
+        let (area, sum) = l
+            .split(SAMPLE_DEPTH)
+            .map(|f| self.index(&f))
+            .map(|k| (self.area(k), x(self, k)))
+            .fold((0.0, 0.0), |(a, sum), (da, v)| (a + da, sum + da * v));
         sum / area
     }
 
@@ -93,7 +97,8 @@ impl Samples {
             let k = self.index(f);
             central(k / self.across, self.down, |r| self.h[r * self.across + k % self.across], dy)
         };
-        let (area, sum) = l.split(SAMPLE_DEPTH).map(|f| (self.area(self.index(&f)), at(&f))).fold((0.0, 0.0), |(a, by), (da, r)| (a + da, by + da * r));
+        let (area, sum) =
+            l.split(SAMPLE_DEPTH).map(|f| (self.area(self.index(&f)), at(&f))).fold((0.0, 0.0), |(a, by), (da, r)| (a + da, by + da * r));
         sum / area
     }
 
@@ -110,7 +115,11 @@ impl Samples {
 
     /// The slope of sample `k` to the sample its liquid runs to, rise over run (none where it runs to none or uphill).
     pub fn slope(&self, k: usize) -> f64 {
-        if self.to[k] == NONE { 0.0 } else { (self.h[k] - self.h[self.to[k] as usize]).max(0.0) / self.run[k] }
+        if self.to[k] == NONE {
+            0.0
+        } else {
+            (self.h[k] - self.h[self.to[k] as usize]).max(0.0) / self.run[k]
+        }
     }
 
     /// The leaf of sample `k` (`SAMPLE_DEPTH`).

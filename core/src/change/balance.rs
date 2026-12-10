@@ -42,7 +42,10 @@ impl Reactor {
                 continue;
             }
             let (made, took) = (chem.reactions[f].outputs[0].1 as f64, m as f64 * chem.reactions[f].outputs[0].1 as f64);
-            let used: Vec<(usize, f64, f64)> = (chem.reactions[f].inputs.iter()).filter(|p| chem.phase(p.0 as usize, t) != Phase::Gas).map(|&(k, c)| (k as usize, n[k as usize], c as f64 / made)).collect();
+            let used: Vec<(usize, f64, f64)> = (chem.reactions[f].inputs.iter())
+                .filter(|p| chem.phase(p.0 as usize, t) != Phase::Gas)
+                .map(|&(k, c)| (k as usize, n[k as usize], c as f64 / made))
+                .collect();
             // The rate of change of `u`, mol/s, with `x` of it in the node: positive below the balance.
             let net = |rc: &mut Self, n: &mut [f64], x: f64| {
                 n[u] = x;
@@ -51,7 +54,11 @@ impl Reactor {
                 let eps = |rc: &Self, r: usize| {
                     let rx = &chem.reactions[r];
                     let lim = scarce(&rx.inputs, |k| rc.av[k]).0;
-                    if lim > 0.0 { lim * rc.rate(rx, lim, &tot, t) } else { 0.0 }
+                    if lim > 0.0 {
+                        lim * rc.rate(rx, lim, &tot, t)
+                    } else {
+                        0.0
+                    }
                 };
                 made * eps(rc, f) - took * eps(rc, b)
             };
@@ -67,7 +74,11 @@ impl Reactor {
             }
             for _ in 0..BISECT {
                 let mid = 0.5 * (lo + hi);
-                if net(self, n, mid) > 0.0 { lo = mid } else { hi = mid }
+                if net(self, n, mid) > 0.0 {
+                    lo = mid
+                } else {
+                    hi = mid
+                }
             }
             let x = 0.5 * (lo + hi);
             net(self, n, x);

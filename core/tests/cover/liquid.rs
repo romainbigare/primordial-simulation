@@ -1,8 +1,8 @@
 //! Cover under the liquid and in dry or frozen seasons.
 
+use crate::support::{start, TREE, TREE_ROW};
 use pcore::cover::{self};
 use worldgen::testkit::{self};
-use crate::support::{TREE, TREE_ROW, start};
 
 /// A stand of the tree kind (2 kg per m²) on ground that held nothing for roots half of the last year
 /// (`Cover::idle`) lives through two years of six good months and six months without gain (`cover::live` with a
@@ -34,7 +34,10 @@ fn a_stand_drops_its_leaves_for_a_long_dry_season_but_not_for_a_frozen_one() {
     };
     let (dry, cold) = (seasons(false), seasons(true));
     for (m, (d, f)) in dry.iter().zip(&cold).enumerate() {
-        println!("month {m:2}: dry year living, walls, fuel kg/m² {:.3} {:.3} {:.3}; frozen year {:.3} {:.3} {:.3}", d.0, d.1, d.2, f.0, f.1, f.2);
+        println!(
+            "month {m:2}: dry year living, walls, fuel kg/m² {:.3} {:.3} {:.3}; frozen year {:.3} {:.3} {:.3}",
+            d.0, d.1, d.2, f.0, f.1, f.2
+        );
     }
     // Its dry season: no leaves, its walls and its store kept; the wet months after: leaves again.
     let (wet, bare) = (dry[5], dry[6..12].iter().map(|d| d.0).fold(0.0, f64::max));

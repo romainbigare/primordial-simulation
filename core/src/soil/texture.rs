@@ -10,8 +10,8 @@
 //!   and the fine only where it is still (Hjulström 1935).
 
 use super::Texture;
-use crate::space::network::NONE;
 use crate::space::delta::flood_depth;
+use crate::space::network::NONE;
 use crate::space::samples::Samples;
 use crate::space::terrain::Make;
 use crate::units::LIQUID_VISCOSITY;
@@ -69,7 +69,11 @@ pub fn texture_at(s: &Samples, makes: &[Make], g: f64, k: usize) -> Texture {
 /// The shear velocity of the flood at sample `k` of samples `s` at gravity `g`, m/s, where it runs `depth` m deep down
 /// the sample's slope, u* = √(g H S); none under standing liquid (in a pond, or the open low ground).
 pub(crate) fn flood_shear(s: &Samples, k: usize, g: f64, depth: f64) -> f64 {
-    if s.pond[k] != NONE { 0.0 } else { (g * depth * s.slope(k)).sqrt() }
+    if s.pond[k] != NONE {
+        0.0
+    } else {
+        (g * depth * s.slope(k)).sqrt()
+    }
 }
 
 /// What of a load passes a reach `run` m long under a flow of shear velocity `u` m/s that carries `q` m³/s a m of its
@@ -128,7 +132,11 @@ fn settles(u: f64, buoyant: f64, g: f64) -> f64 {
     let (mut lo, mut hi) = (CLASSES[FINE][0].ln(), top.ln());
     for _ in 0..HALVINGS {
         let mid = 0.5 * (lo + hi);
-        if sinking(mid.exp(), buoyant, g) < u { lo = mid } else { hi = mid }
+        if sinking(mid.exp(), buoyant, g) < u {
+            lo = mid
+        } else {
+            hi = mid
+        }
     }
     hi.exp()
 }

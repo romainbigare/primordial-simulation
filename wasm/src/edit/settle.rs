@@ -37,7 +37,8 @@ pub extern "C" fn settle() -> *const u8 {
         let reached: std::collections::BTreeSet<usize> = e.done.burnt.iter().map(|b| b.0 as usize).collect();
         let frame = l.unframed || e.done.ground || !e.done.burnt.is_empty() || !e.done.flooded.is_empty();
         let mut out = json!(e.done);
-        (out["squares"], out["unplanted"], out["unrained"], out["planted"], out["roots"]) = (json!(l.cells.squares_in(|i| reached.contains(&i))), json!(e.unplanted), json!(e.unrained), json!(e.planted), json!(e.roots));
+        (out["squares"], out["unplanted"], out["unrained"], out["planted"], out["roots"]) =
+            (json!(l.cells.squares_in(|i| reached.contains(&i))), json!(e.unplanted), json!(e.unrained), json!(e.planted), json!(e.roots));
         (out["undo"], out["filled"], out["frame"]) = (json!(e.undo), json!(e.filled), json!(frame));
         out
     });

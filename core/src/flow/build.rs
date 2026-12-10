@@ -82,7 +82,8 @@ fn reroute(w: &mut World, (old, new): (&Samples, &Samples), (from, full): (&[u32
     }
     q.iter_mut().for_each(|v| *v = v.max(0.0));
     // The ponds that keep their pass, of `new` and of `old` (the open low ground has none).
-    let kept: Vec<bool> = new.ponds.iter().zip(from).map(|(p, &o)| p.pass != NONE && o != NONE && old.ponds[o as usize].pass == p.pass).collect();
+    let kept: Vec<bool> =
+        new.ponds.iter().zip(from).map(|(p, &o)| p.pass != NONE && o != NONE && old.ponds[o as usize].pass == p.pass).collect();
     let mut kept_old = vec![false; old.ponds.len()];
     from.iter().zip(&kept).filter(|p| *p.1).for_each(|(&o, _)| kept_old[o as usize] = true);
     let mut came = vec![0.0; old.ponds.len()];
@@ -151,11 +152,16 @@ fn spilling(w: &World, s: &Scratch) -> Vec<bool> {
 /// cell's at its ground found from its amounts (`World::ground_z`), no higher than its pass; so a loaded world finds
 /// the same, as it reads no cache of the run.
 fn body_levels(w: &World, s: &Scratch) -> Vec<f64> {
-    s.bodies.list.iter().map(|body| {
-        let parts: Vec<(&super::curve::Part, f64)> = body.cells.iter().zip(&body.part).map(|(&i, &q)| (&s.curves[i as usize].parts[q], w.ground_z(i as usize))).collect();
-        let held: f64 = body.cells.iter().zip(&body.part).map(|(&i, &q)| s.state.held[i as usize].m3[q]).sum();
-        super::level::level_over(&parts, held).min(body.level)
-    }).collect()
+    s.bodies
+        .list
+        .iter()
+        .map(|body| {
+            let parts: Vec<(&super::curve::Part, f64)> =
+                body.cells.iter().zip(&body.part).map(|(&i, &q)| (&s.curves[i as usize].parts[q], w.ground_z(i as usize))).collect();
+            let held: f64 = body.cells.iter().zip(&body.part).map(|(&i, &q)| s.state.held[i as usize].m3[q]).sum();
+            super::level::level_over(&parts, held).min(body.level)
+        })
+        .collect()
 }
 
 /// The load piled at the mouths since the last build (what was laid on the samples of the bodies since, `Relief::since`)
@@ -255,10 +261,15 @@ fn move_out(w: &mut World, s: &mut Scratch, out: &[((u32, u32), f64)]) -> f64 {
 /// them with what was laid on each by the build and what edits shaped (`Relief::ground`), m.
 fn offsets(w: &World) -> Vec<f64> {
     let (seed, lat) = (w.terrain.seed, (w.cfg.lat_south, w.cfg.lat_north));
-    w.map.leaves().iter().enumerate().map(|(i, &l)| {
-        let mean = w.terrain.over(seed, &w.map, l, lat, |s, k| s.h[k] + w.relief.ground(k));
-        w.ground_z(i) - mean
-    }).collect()
+    w.map
+        .leaves()
+        .iter()
+        .enumerate()
+        .map(|(i, &l)| {
+            let mean = w.terrain.over(seed, &w.map, l, lat, |s, k| s.h[k] + w.relief.ground(k));
+            w.ground_z(i) - mean
+        })
+        .collect()
 }
 
 /// What each cell's parts of the bodies hold after a build: a part of a new pond takes what the cell's part of the old
@@ -267,14 +278,18 @@ fn offsets(w: &World) -> Vec<f64> {
 /// before no part takes takes `curve::first_held_at`. `from` the pond each pond came from (`came_from`); `was` the ponds
 /// of each cell's parts before, `held` what they held.
 fn held_by_pond(s: &Scratch, from: &[u32], (was, held): (&[Vec<u32>], Vec<Holding>)) -> Vec<Holding> {
-    s.curves.iter().enumerate().map(|(i, c)| {
-        let matched: Option<Vec<f64>> = was.get(i).zip(held.get(i)).and_then(|(before, h)| {
-            let at = |q: u32| before.iter().position(|&p| from[q as usize] == p);
-            let places: Vec<Option<usize>> = c.ponds().iter().map(|p| at(p.pond)).collect();
-            (0..before.len()).all(|q| places.contains(&Some(q))).then(|| places.iter().map(|q| q.map_or(0.0, |q| h.m3[q])).collect())
-        });
-        matched.map_or_else(|| curve::first_held_at(s, i), |m3| curve::held_by(c, m3))
-    }).collect()
+    s.curves
+        .iter()
+        .enumerate()
+        .map(|(i, c)| {
+            let matched: Option<Vec<f64>> = was.get(i).zip(held.get(i)).and_then(|(before, h)| {
+                let at = |q: u32| before.iter().position(|&p| from[q as usize] == p);
+                let places: Vec<Option<usize>> = c.ponds().iter().map(|p| at(p.pond)).collect();
+                (0..before.len()).all(|q| places.contains(&Some(q))).then(|| places.iter().map(|q| q.map_or(0.0, |q| h.m3[q])).collect())
+            });
+            matched.map_or_else(|| curve::first_held_at(s, i), |m3| curve::held_by(c, m3))
+        })
+        .collect()
 }
 
 /// Of each pond of the samples `new`, the pond of the samples `old` that held most of its samples, where that pond is

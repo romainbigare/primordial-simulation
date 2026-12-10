@@ -137,13 +137,21 @@ impl Field {
     /// The level of sample `c` now, m: its ground and the liquid over it; of the open liquid its level at rest risen by
     /// `lift` m (`step::Forced::lift`).
     pub fn level(&self, c: usize, lift: f64) -> f64 {
-        if self.open[c] { self.start[c] + lift } else { self.z[c] + self.d[c] }
+        if self.open[c] {
+            self.start[c] + lift
+        } else {
+            self.z[c] + self.d[c]
+        }
     }
 
     /// The floor sample `c` gives a face's depth from, m: its ground; of the open liquid its level at rest (the open
     /// liquid at rest floods no ground under its level beside it: the samples' shore is where they meet).
     pub fn floor(&self, c: usize) -> f64 {
-        if self.open[c] { self.start[c] } else { self.z[c] }
+        if self.open[c] {
+            self.start[c]
+        } else {
+            self.z[c]
+        }
     }
 
     /// Sample `k` in the set, taken in from `ground` where it is not yet (its neighbours and channels joined to those

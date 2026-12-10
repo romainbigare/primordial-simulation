@@ -11,8 +11,8 @@ mod texture;
 pub(crate) use exchange::dissolved;
 pub use organic::{holdings, Holdings};
 pub use pores::Pores;
-pub use texture::{samples, texture_at, textures};
 pub(crate) use texture::{flood_shear, passes, threshold_slope, CLASSES};
+pub use texture::{samples, texture_at, textures};
 
 use crate::chem::Phase;
 use crate::space::samples::Samples;
@@ -58,7 +58,9 @@ impl Texture {
         SHELTERED * (self.fine + self.middle()).clamp(0.0, 1.0)
     }
     pub fn erodibility(&self) -> f64 {
-        let k = |t: &Texture| (t.middle().max(0.0) * (1.0 - t.fine)).powf(ERODIBLE_EXP) * (ORGANIC_SPAN - (100.0 * t.organic).min(ORGANIC_MOST));
+        let k = |t: &Texture| {
+            (t.middle().max(0.0) * (1.0 - t.fine)).powf(ERODIBLE_EXP) * (ORGANIC_SPAN - (100.0 * t.organic).min(ORGANIC_MOST))
+        };
         k(self) / k(&LOAM)
     }
 }
@@ -82,7 +84,11 @@ pub fn of_world(w: &World) -> Vec<Soil> {
         let over = |x: &dyn Fn(&Samples, usize) -> f64| w.terrain.over(w.terrain.seed, &w.map, w.map.leaves()[i], lat, x);
         let held = over(&|s, k| s.loose[k].min(skin));
         let mean = |share: fn(&Texture) -> f64| {
-            if held > 0.0 { over(&|s, k| share(&tex[k]) * s.loose[k].min(skin)) / held } else { over(&|_, k| share(&tex[k])) }
+            if held > 0.0 {
+                over(&|s, k| share(&tex[k]) * s.loose[k].min(skin)) / held
+            } else {
+                over(&|_, k| share(&tex[k]))
+            }
         };
         let texture = Texture { coarse: mean(|t| t.coarse), fine: mean(|t| t.fine), organic: mean(|t| t.organic) };
         Soil { texture, pores: Pores::of(&texture), holds: 0.0 }
@@ -128,7 +134,8 @@ fn organic_pores(w: &mut World, organics: &[usize]) -> Vec<(u32, f64)> {
         let share = if all > 0.0 { organic / all } else { 0.0 };
         let soil = &mut w.soil[i];
         soil.holds = exchange::holds(all - organic, soil.texture.fine, organic);
-        let organic = (share - soil.texture.organic).abs() > ORGANIC_STEP * soil.texture.organic || (share == 0.0) != (soil.texture.organic == 0.0);
+        let organic =
+            (share - soil.texture.organic).abs() > ORGANIC_STEP * soil.texture.organic || (share == 0.0) != (soil.texture.organic == 0.0);
         let texture = (Pores::of(&soil.texture).field - soil.pores.field).abs() > TEXTURE_STEP * soil.pores.field;
         if organic || texture {
             moved.push((i as u32, share));

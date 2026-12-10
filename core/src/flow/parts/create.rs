@@ -1,9 +1,9 @@
 //! The parts of a node made from the row it holds, and the dissolved matter of a part.
 
+use super::*;
 use crate::flow::land::{column, layers, melts, thaw_at, NONE};
 use crate::flow::scratch::{Latent, Scratch};
 use crate::{store::Class, World};
-use super::*;
 
 /// The parts of cell `i` made from it as one node, its row `row` (`land::node_state`) with a new surface: where what
 /// stands over its pores (or, where its pores are not full, what its parts of the bodies held at the last pass,
@@ -23,7 +23,12 @@ pub(in crate::flow) fn create(w: &World, s: &Scratch, i: usize, row: &[f64]) -> 
     let th = thaw_at(s, cap.max(1.0), e, amt, &melt);
     if wet >= 1.0 {
         let amts = (0..w.chem.ns()).map(|k| [0.0, amt(k), 0.0]).collect();
-        return Some(with_free(w, s, i, Parts { wet: 1.0, heat: [0.0, e, 0.0], amt: amts, t: [th.t; PARTS], on: [th.on; PARTS], dry: 0.0, free: [0.0; PARTS] }));
+        return Some(with_free(
+            w,
+            s,
+            i,
+            Parts { wet: 1.0, heat: [0.0, e, 0.0], amt: amts, t: [th.t; PARTS], on: [th.on; PARTS], dry: 0.0, free: [0.0; PARTS] },
+        ));
     }
     let (l, ..) = layers(w, s, (i, 1.0, 1.0), (th.t, s.state.dissolved[i]), amt, |k| th.molten(k), |k| melt[k]);
     // The liquid's volume: what stands over the pores and its area's share of what they hold; where the pores are not
@@ -44,7 +49,12 @@ pub(in crate::flow) fn create(w: &World, s: &Scratch, i: usize, row: &[f64]) -> 
     let c = s.part_cap(s.skin[i] * wet, |k| amts[k][TOP]);
     let fused: f64 = s.state.vary.iter().map(|&k| amts[k][TOP] * s.sp[k].lf * th.molten(k)).sum();
     let heat = c * th.t + fused;
-    Some(with_free(w, s, i, Parts { wet, heat: [e - heat, heat, 0.0], amt: amts, t: [th.t; PARTS], on: [th.on; PARTS], dry: 0.0, free: [0.0; PARTS] }))
+    Some(with_free(
+        w,
+        s,
+        i,
+        Parts { wet, heat: [e - heat, heat, 0.0], amt: amts, t: [th.t; PARTS], on: [th.on; PARTS], dry: 0.0, free: [0.0; PARTS] },
+    ))
 }
 
 /// The cells of parts among `cells` find the share of the minerals of growth each part keeps dissolved again
@@ -71,7 +81,10 @@ pub(super) fn piece(w: &World, s: &Scratch, i: usize, (p, q): (&Parts, usize), f
     let (th, c, area) = (&x.th, x.cap.max(1.0), w.mesh.cells().area()[i] * share);
     let (pk, phi) = th.on.unwrap_or((NONE, 0.0));
     // The span off the plateaus, as temperatures (as `land::node_state` finds it).
-    let span = [if th.lo > f64::MIN { (th.lo - th.held) / c } else { f64::NEG_INFINITY }, if th.hi < f64::MAX { (th.hi - th.held) / c } else { f64::INFINITY }];
+    let span = [
+        if th.lo > f64::MIN { (th.lo - th.held) / c } else { f64::NEG_INFINITY },
+        if th.hi < f64::MAX { (th.hi - th.held) / c } else { f64::INFINITY },
+    ];
     let below = if q == TOP { f[DEEP].l } else { [0.0; 6] };
     let per = |v: f64| if area > 0.0 { v / area } else { 0.0 };
     Piece {

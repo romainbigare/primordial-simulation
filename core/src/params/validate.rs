@@ -25,10 +25,16 @@ impl Config {
         require(self.dissolve > 0.0, || format!("dissolve ({}) must be above 0", self.dissolve))?;
         // The light-limited rate is over its value at `gas_ref` (`Physics::gas_factor`); wetness and frost are shares over
         // their scales (`Physics::wetness`, `Physics::frozen`).
-        require(p.gas_floor >= 0.0 && p.gas_ref > p.gas_floor, || format!("gas_ref ({}) must be above gas_floor ({}), and that not below 0", p.gas_ref, p.gas_floor))?;
-        require(p.wet_depth > 0.0 && p.frost_k > 0.0, || format!("wet_depth ({}) and frost_k ({}) must be above 0", p.wet_depth, p.frost_k))?;
+        require(p.gas_floor >= 0.0 && p.gas_ref > p.gas_floor, || {
+            format!("gas_ref ({}) must be above gas_floor ({}), and that not below 0", p.gas_ref, p.gas_floor)
+        })?;
+        require(p.wet_depth > 0.0 && p.frost_k > 0.0, || {
+            format!("wet_depth ({}) and frost_k ({}) must be above 0", p.wet_depth, p.frost_k)
+        })?;
         let (south, north) = (self.lat_south, self.lat_north);
-        require(-90.0 <= south && south < north && north <= 90.0, || format!("lat_south ({south}) must lie below lat_north ({north}), both from -90 to 90"))?;
+        require(-90.0 <= south && south < north && north <= 90.0, || {
+            format!("lat_south ({south}) must lie below lat_north ({north}), both from -90 to 90")
+        })?;
         // A cell's cover holds its kinds in arrays of `cover::SLOTS`.
         let (v, most) = (self.variety, crate::cover::SLOTS);
         require((1..=most).contains(&v), || format!("variety ({v}) must be from 1 to {most}"))?;
@@ -37,7 +43,9 @@ impl Config {
         let wake = self.wake_share;
         require(wake > 0.0 && wake.is_finite(), || format!("wake_share ({wake}) must be above 0"))?;
         // A band's core holds at least its mean depth (`flow::air::Heat`).
-        require(self.line_spread >= 1.0 && self.line_spread.is_finite(), || format!("line_spread ({}) must be at least 1", self.line_spread))?;
+        require(self.line_spread >= 1.0 && self.line_spread.is_finite(), || {
+            format!("line_spread ({}) must be at least 1", self.line_spread)
+        })?;
         Ok(())
     }
 
@@ -49,23 +57,43 @@ impl Config {
         require(p.dormancy > 1.0, || format!("dormancy ({}) must be above 1", p.dormancy))?;
         // A flame sends ahead a share of its heat, lights above any ground's temperature, from particles of some width.
         require(p.flux_ahead > 0.0 && p.flux_ahead <= 1.0, || format!("flux_ahead ({}) must be above 0 and at most 1", p.flux_ahead))?;
-        require((0.0..1.0).contains(&p.base_share) && p.snag_life > 0.0, || format!("base_share ({}) must be in [0, 1), snag_life ({}) above 0", p.base_share, p.snag_life))?;
-        require(p.surface_m >= 0.0 && p.cured_life > 0.0 && p.cured_rho > 0.0, || format!("surface_m ({}) must not be below 0, cured_life ({}) and cured_rho ({}) must be above 0", p.surface_m, p.cured_life, p.cured_rho))?;
+        require((0.0..1.0).contains(&p.base_share) && p.snag_life > 0.0, || {
+            format!("base_share ({}) must be in [0, 1), snag_life ({}) above 0", p.base_share, p.snag_life)
+        })?;
+        require(p.surface_m >= 0.0 && p.cured_life > 0.0 && p.cured_rho > 0.0, || {
+            format!(
+                "surface_m ({}) must not be below 0, cured_life ({}) and cured_rho ({}) must be above 0",
+                p.surface_m, p.cured_life, p.cured_rho
+            )
+        })?;
         // A stem bears the lesser of its breaking and its rooting moment (`cover::bears`): neither may be below 0.
         require(p.uproot >= 0.0 && p.uproot.is_finite(), || format!("uproot ({}) must not be below 0", p.uproot))?;
         require(p.c_ecto > 0.0 && p.c_ecto <= 1.0, || format!("c_ecto ({}) must be above 0 and at most 1", p.c_ecto))?;
-        require(p.c_field >= 0.0 && p.c_field.is_finite() && p.field_exp.is_finite(), || format!("c_field ({}) must not be below 0, c_field and field_exp ({}) finite", p.c_field, p.field_exp))?;
+        require(p.c_field >= 0.0 && p.c_field.is_finite() && p.field_exp.is_finite(), || {
+            format!("c_field ({}) must not be below 0, c_field and field_exp ({}) finite", p.c_field, p.field_exp)
+        })?;
         require(p.prey_share > 0.0 && p.prey_share.is_finite(), || format!("prey_share ({}) must be above 0", p.prey_share))?;
-        require(p.c_kill >= 0.0 && p.c_kill.is_finite() && p.kill_exp_taker.is_finite() && p.kill_exp_prey.is_finite(), || format!("c_kill ({}) must not be below 0, c_kill and its powers ({}, {}) finite", p.c_kill, p.kill_exp_taker, p.kill_exp_prey))?;
+        require(p.c_kill >= 0.0 && p.c_kill.is_finite() && p.kill_exp_taker.is_finite() && p.kill_exp_prey.is_finite(), || {
+            format!("c_kill ({}) must not be below 0, c_kill and its powers ({}, {}) finite", p.c_kill, p.kill_exp_taker, p.kill_exp_prey)
+        })?;
         // A flood finds a member's length from the height it stands (`edit::caught`): it divides by `stand_lengths`.
-        require(p.run_froude >= 0.0 && p.stand_lengths > 0.0 && p.stand_lengths.is_finite(), || format!("run_froude ({}) must not be below 0, stand_lengths ({}) must be above 0", p.run_froude, p.stand_lengths))?;
+        require(p.run_froude >= 0.0 && p.stand_lengths > 0.0 && p.stand_lengths.is_finite(), || {
+            format!("run_froude ({}) must not be below 0, stand_lengths ({}) must be above 0", p.run_froude, p.stand_lengths)
+        })?;
         require((0.0..1.0).contains(&p.feeding_heat), || format!("feeding_heat ({}) must be in [0, 1)", p.feeding_heat))?;
         require(p.split_open > 0.0 && p.split_open <= 1.0, || format!("split_open ({}) must be above 0 and at most 1", p.split_open))?;
         require((0.0..=1.0).contains(&p.chewed), || format!("chewed ({}) must be in [0, 1]", p.chewed))?;
         require((0.0..1.0).contains(&p.leaf_walls), || format!("leaf_walls ({}) must be in [0, 1)", p.leaf_walls))?;
-        require(p.duff_hold >= 0.0 && p.smoulder_moist >= 0.0, || format!("duff_hold ({}) and smoulder_moist ({}) must not be below 0", p.duff_hold, p.smoulder_moist))?;
+        require(p.duff_hold >= 0.0 && p.smoulder_moist >= 0.0, || {
+            format!("duff_hold ({}) and smoulder_moist ({}) must not be below 0", p.duff_hold, p.smoulder_moist)
+        })?;
         require(p.t_burn > p.t_light, || format!("t_burn ({}) must be above t_light ({})", p.t_burn, p.t_light))?;
-        require(p.t_light > 0.0 && p.strikes >= 0.0 && p.fine_d > 0.0 && p.front_life >= 0.0, || format!("t_light ({}) and fine_d ({}) must be above 0, strikes ({}) and front_life ({}) not below", p.t_light, p.fine_d, p.strikes, p.front_life))?;
+        require(p.t_light > 0.0 && p.strikes >= 0.0 && p.fine_d > 0.0 && p.front_life >= 0.0, || {
+            format!(
+                "t_light ({}) and fine_d ({}) must be above 0, strikes ({}) and front_life ({}) not below",
+                p.t_light, p.fine_d, p.strikes, p.front_life
+            )
+        })?;
         Ok(())
     }
 
@@ -74,13 +102,46 @@ impl Config {
         let p = &self.phys;
         // The weather's field divides by its time, its size and the damping of the top layer, and its unit is its speed
         // times its time (`flow::air::weather`).
-        require(p.eddy_time > 0.0 && p.eddy_size > 0.0 && p.top_damp > 0.0 && p.eddy_speed > 0.0, || format!("eddy_time ({}), eddy_size ({}), top_damp ({}) and eddy_speed ({}) must be above 0", p.eddy_time, p.eddy_size, p.top_damp, p.eddy_speed))?;
+        require(p.eddy_time > 0.0 && p.eddy_size > 0.0 && p.top_damp > 0.0 && p.eddy_speed > 0.0, || {
+            format!(
+                "eddy_time ({}), eddy_size ({}), top_damp ({}) and eddy_speed ({}) must be above 0",
+                p.eddy_time, p.eddy_size, p.top_damp, p.eddy_speed
+            )
+        })?;
         // The bed and the skin of its top are layers of matter: a thickness of zero would give a node no heat capacity.
-        require(p.h_mix > 0.0 && p.thermocline >= 0.0, || format!("h_mix ({}) must be above 0 and thermocline ({}) not below", p.h_mix, p.thermocline))?;
+        require(p.h_mix > 0.0 && p.thermocline >= 0.0, || {
+            format!("h_mix ({}) must be above 0 and thermocline ({}) not below", p.h_mix, p.thermocline)
+        })?;
         require(self.build_years > 0, || format!("build_years ({}) must be above 0", self.build_years))?;
-        require(self.edit_top_m >= 0.0 && self.edit_bank_m >= 0.0 && (0.0..f64::INFINITY).contains(&self.edit_wear_years), || format!("edit_top_m ({}), edit_bank_m ({}) and edit_wear_years ({}) must not be below 0, the last finite", self.edit_top_m, self.edit_bank_m, self.edit_wear_years))?;
-        require(self.edit_runup > 0.0 && self.edit_breaking > 0.0 && self.edit_blast_radii > 0.0 && self.edit_impact_heat_j_m2 > 0.0 && self.edit_splash_height > 0.0 && self.edit_afloat_m >= 0.0 && self.edit_rain_place_radii >= 0.0 && self.edit_scour >= 0.0 && self.edit_deposit_m >= 0.0 && self.edit_drown_m > 0.0 && (0.0..=1.0).contains(&self.edit_stand) && self.edit_sheet_days > 0.0 && self.edit_roughness > 0.0 && self.edit_drown_days > 0.0 && self.edit_storm_days > 0.0, || format!("edit_runup ({}), edit_breaking ({}) and edit_blast_radii ({}) edit_impact_heat_j_m2 ({}) and edit_splash_height ({}) must be above 0, edit_afloat_m ({}) and edit_rain_place_radii ({}) not below 0, edit_scour ({}) and edit_deposit_m ({}) must not be below 0, edit_drown_m ({}) above 0, edit_stand ({}) in [0, 1], edit_sheet_days ({}), edit_roughness ({}), edit_drown_days ({}) and edit_storm_days ({}) above 0", self.edit_runup, self.edit_breaking, self.edit_blast_radii, self.edit_impact_heat_j_m2, self.edit_splash_height, self.edit_afloat_m, self.edit_rain_place_radii, self.edit_scour, self.edit_deposit_m, self.edit_drown_m, self.edit_stand, self.edit_sheet_days, self.edit_roughness, self.edit_drown_days, self.edit_storm_days))?;
-        require(self.skin_m > 0.0 && p.bed_depth > 0.0, || format!("skin_m ({}) and bed_depth ({}) must be above 0", self.skin_m, p.bed_depth))?;
+        require(self.edit_top_m >= 0.0 && self.edit_bank_m >= 0.0 && (0.0..f64::INFINITY).contains(&self.edit_wear_years), || {
+            format!(
+                "edit_top_m ({}), edit_bank_m ({}) and edit_wear_years ({}) must not be below 0, the last finite",
+                self.edit_top_m, self.edit_bank_m, self.edit_wear_years
+            )
+        })?;
+        require(
+            self.edit_runup > 0.0
+                && self.edit_breaking > 0.0
+                && self.edit_blast_radii > 0.0
+                && self.edit_impact_heat_j_m2 > 0.0
+                && self.edit_splash_height > 0.0
+                && self.edit_afloat_m >= 0.0
+                && self.edit_rain_place_radii >= 0.0
+                && self.edit_scour >= 0.0
+                && self.edit_deposit_m >= 0.0
+                && self.edit_drown_m > 0.0
+                && (0.0..=1.0).contains(&self.edit_stand)
+                && self.edit_sheet_days > 0.0
+                && self.edit_roughness > 0.0
+                && self.edit_drown_days > 0.0
+                && self.edit_storm_days > 0.0,
+            || {
+                format!("edit_runup ({}), edit_breaking ({}) and edit_blast_radii ({}) edit_impact_heat_j_m2 ({}) and edit_splash_height ({}) must be above 0, edit_afloat_m ({}) and edit_rain_place_radii ({}) not below 0, edit_scour ({}) and edit_deposit_m ({}) must not be below 0, edit_drown_m ({}) above 0, edit_stand ({}) in [0, 1], edit_sheet_days ({}), edit_roughness ({}), edit_drown_days ({}) and edit_storm_days ({}) above 0", self.edit_runup, self.edit_breaking, self.edit_blast_radii, self.edit_impact_heat_j_m2, self.edit_splash_height, self.edit_afloat_m, self.edit_rain_place_radii, self.edit_scour, self.edit_deposit_m, self.edit_drown_m, self.edit_stand, self.edit_sheet_days, self.edit_roughness, self.edit_drown_days, self.edit_storm_days)
+            },
+        )?;
+        require(self.skin_m > 0.0 && p.bed_depth > 0.0, || {
+            format!("skin_m ({}) and bed_depth ({}) must be above 0", self.skin_m, p.bed_depth)
+        })?;
         Ok(())
     }
 
@@ -91,13 +152,22 @@ impl Config {
         require(self.moist_min > 0.0 && self.moist_min < 1.0, || format!("moist_min ({}) must be above 0 and below 1", self.moist_min))?;
         // A cloud's depth divides its liquid's path by its droplets' radius (`exchange::cloud`); its droplets scatter
         // no further forward than straight on and absorb no more than they meet (`sun::Cloud`).
-        require(self.cloud_life >= 0.0 && self.drop_m > 0.0, || format!("cloud_life ({}) must not be below 0 and drop_m ({}) above it", self.cloud_life, self.drop_m))?;
+        require(self.cloud_life >= 0.0 && self.drop_m > 0.0, || {
+            format!("cloud_life ({}) must not be below 0 and drop_m ({}) above it", self.cloud_life, self.drop_m)
+        })?;
         let lit = (0.0..1.0).contains(&self.drop_forward) && self.drop_dark.iter().all(|x| (0.0..=1.0).contains(x));
-        require(lit, || format!("drop_forward ({}) must be from 0 to below 1 and drop_dark ({:?}) from 0 to 1", self.drop_forward, self.drop_dark))?;
+        require(lit, || {
+            format!("drop_forward ({}) must be from 0 to below 1 and drop_dark ({:?}) from 0 to 1", self.drop_forward, self.drop_dark)
+        })?;
         // Rain lands over a width the drift sets (`seen::Seen::landing` divides by it).
         require(self.rain_drift_s > 0.0, || format!("rain_drift_s ({}) must be above 0", self.rain_drift_s))?;
         // The coldest night's depth is a downward parabola in the month's mean (`coldest_night` divides by its curve).
-        require(p.night_depth >= 0.0 && p.night_slope >= 0.0 && p.night_curve > 0.0, || format!("night_depth ({}) and night_slope ({}) must be at least 0 and night_curve ({}) above it", p.night_depth, p.night_slope, p.night_curve))?;
+        require(p.night_depth >= 0.0 && p.night_slope >= 0.0 && p.night_curve > 0.0, || {
+            format!(
+                "night_depth ({}) and night_slope ({}) must be at least 0 and night_curve ({}) above it",
+                p.night_depth, p.night_slope, p.night_curve
+            )
+        })?;
         // Hardening lowers a lethal limit, never raises it.
         require(p.harden >= 0.0 && p.harden.is_finite(), || format!("harden ({}) must be at least 0", p.harden))?;
         // A taker's coat divides by its insulation (`fauna`).
@@ -105,9 +175,16 @@ impl Config {
         // The soil's shares inside a cell (`inside`) divide by it.
         require(p.soil_m > 0.0, || format!("soil_m ({}) must be above 0", p.soil_m))?;
         // A channel's speed is its discharge over its width times its depth (`Physics::channel`).
-        require(p.channel_width > 0.0 && p.channel_depth > 0.0, || format!("channel_width ({}) and channel_depth ({}) must be above 0", p.channel_width, p.channel_depth))?;
+        require(p.channel_width > 0.0 && p.channel_depth > 0.0, || {
+            format!("channel_width ({}) and channel_depth ({}) must be above 0", p.channel_width, p.channel_depth)
+        })?;
         // The dispersal kernel's scales are lengths and its far share a share (`life::lot`).
-        require(p.kernel_near > 0.0 && p.kernel_far > 0.0 && (0.0..=1.0).contains(&p.kernel_far_share), || format!("kernel_near ({}) and kernel_far ({}) must be above 0, kernel_far_share ({}) from 0 to 1", p.kernel_near, p.kernel_far, p.kernel_far_share))?;
+        require(p.kernel_near > 0.0 && p.kernel_far > 0.0 && (0.0..=1.0).contains(&p.kernel_far_share), || {
+            format!(
+                "kernel_near ({}) and kernel_far ({}) must be above 0, kernel_far_share ({}) from 0 to 1",
+                p.kernel_near, p.kernel_far, p.kernel_far_share
+            )
+        })?;
         let light = p.light_yield;
         require(light > 0.0 && light <= 1.0, || format!("light_yield ({light}) must be above 0 and at most 1"))
     }

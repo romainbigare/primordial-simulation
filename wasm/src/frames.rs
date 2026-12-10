@@ -5,7 +5,6 @@ use pcore::World;
 use serde_json::json;
 use tape::LAYERS;
 
-
 /// The header of a tape for this world, as JSON (no frames, series or events yet), with what a shell draws the ground
 /// by: the tiles (`view::Ground`: texels a side, the gutter, the depths from the coarsest to the finest, the most steps
 /// by which a texel names its channel's sample, and the length its place along its channel is kept modulo; the numbers
@@ -21,7 +20,8 @@ use tape::LAYERS;
 pub extern "C" fn meta() -> *const u8 {
     let head = with(|l| {
         let (w, g, ph) = (&l.world, &l.world.map, &l.world.cfg.phys);
-        let layers: Vec<_> = LAYERS.iter().map(|l| json!({"name": l.name, "unit": l.unit, "scale": l.scale, "min": l.min, "max": l.max})).collect();
+        let layers: Vec<_> =
+            LAYERS.iter().map(|l| json!({"name": l.name, "unit": l.unit, "scale": l.scale, "min": l.min, "max": l.max})).collect();
         let depths = view::depths(g);
         let s = w.terrain_samples();
         // The reflectance of the walls the cover builds, by which a shell colours its stems.
@@ -75,7 +75,8 @@ pub extern "C" fn table(whole: u32) -> *const u8 {
             Some(held) => rows.changed(held),
             None => (0..n as u32).collect(),
         };
-        let mut words = Vec::with_capacity(5 + 2 * rows.ponds.len() + n * view::ROW + changed.len() * (1 + view::Rows::row_len(rows.kinds)));
+        let mut words =
+            Vec::with_capacity(5 + 2 * rows.ponds.len() + n * view::ROW + changed.len() * (1 + view::Rows::row_len(rows.kinds)));
         words.extend([rows.melt.to_bits(), rows.kinds as u32, n as u32, rows.ponds.len() as u32]);
         words.extend(rows.ponds.iter().chain(&rows.fetch).map(|v| v.to_bits()));
         words.extend((0..n).flat_map(|i| &rows.cell(i)[..view::ROW]).map(|v| v.to_bits()));
@@ -112,7 +113,8 @@ pub extern "C" fn discharge() -> *const u8 {
 /// (u32) and how much, kg/s (f32), little-endian.
 #[no_mangle]
 pub extern "C" fn plumes() -> *const u8 {
-    let bytes: Vec<u8> = with(|l| l.world.counts.plumes.iter().flat_map(|&(k, kg)| k.to_le_bytes().into_iter().chain(kg.to_le_bytes())).collect());
+    let bytes: Vec<u8> =
+        with(|l| l.world.counts.plumes.iter().flat_map(|&(k, kg)| k.to_le_bytes().into_iter().chain(kg.to_le_bytes())).collect());
     give(bytes)
 }
 

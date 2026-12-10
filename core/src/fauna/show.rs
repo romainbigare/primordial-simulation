@@ -31,7 +31,14 @@ pub fn stride(w: &World, p: &Parts, f: &Fauna, (g, m): (usize, f64), t: f64) -> 
     let (genes, tb) = (&f.genes[g % FS], (f.genes[g % FS][KEEP] as f64).max(t));
     let k = w.chem.reactions[p.burn].relative_rate(tb, ph.t_cat) * ph.repair(genes[REPAIR] as f64);
     let rest = upkeep(ph, m, (genes[STRENGTH] as f64).max(0.0), tissue(ph, genes[KEEP] as f64)) * k;
-    Stride { walk: walk_speed(w, m) * kept, run: gallop(ph, w.cfg.gravity, len) * kept, sprint: sprint(ph, m) * kept, stand: height(ph, len), per_m: move_work(ph, m), rest }
+    Stride {
+        walk: walk_speed(w, m) * kept,
+        run: gallop(ph, w.cfg.gravity, len) * kept,
+        sprint: sprint(ph, m) * kept,
+        stand: height(ph, len),
+        per_m: move_work(ph, m),
+        rest,
+    }
 }
 
 /// The top sprint of a member of living mass `m` kg at its full pace of work, m/s: the measured fit of the fastest run of
@@ -60,13 +67,28 @@ pub struct TakerDay {
 /// the speed they search at, the share of the day they are out eating (their work's share of their time out eating,
 /// searching and handling, `eating` s a day), their drinks a day (`way::drinks`, of the mol each `drunk`) and the cell they
 /// fetch liquid from (`drink`: the cell and the mol; the plan's `work` is each group's share of its work kept).
-pub(super) fn days(w: &World, p: &Parts, d: &mut Chunk, i: usize, bodies: &[Body; GROUPS], (work, drink, drunk): (&[f64; GROUPS], &[(usize, f64); GROUPS], &[f64; GROUPS]), eating: &[f64]) {
+pub(super) fn days(
+    w: &World,
+    p: &Parts,
+    d: &mut Chunk,
+    i: usize,
+    bodies: &[Body; GROUPS],
+    (work, drink, drunk): (&[f64; GROUPS], &[(usize, f64); GROUPS], &[f64; GROUPS]),
+    eating: &[f64],
+) {
     let (liquid_mm, days) = (w.chem.subs[p.liquid].molar_mass, w.cfg.calendar().month as f64 / DAY);
     let (_, _, counts) = d.fauna_with(i);
     for x in (0..FS).filter(|&x| bodies[x].n > 0.0 || bodies[FS + x].n > 0.0) {
         let g = if bodies[x].n > 0.0 { x } else { FS + x };
         let from = if drink[g].1 > 0.0 { drink[g].0 } else { i };
         let drinks = way::drinks((bodies[g].n, bodies[g].m), (drunk[g], liquid_mm, days), w.cfg.phys.dry_most);
-        counts.taker_days.push(TakerDay { cell: i as u32, slot: x as u32, forage: bodies[g].walking, out: work[g] * eating[g] / DAY, drinks, from: from as u32 });
+        counts.taker_days.push(TakerDay {
+            cell: i as u32,
+            slot: x as u32,
+            forage: bodies[g].walking,
+            out: work[g] * eating[g] / DAY,
+            drinks,
+            from: from as u32,
+        });
     }
 }

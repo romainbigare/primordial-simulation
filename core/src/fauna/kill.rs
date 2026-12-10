@@ -4,12 +4,12 @@
 //! what it ate in the month. All of it goes to the eaters, shared as the scheme shared the layer, with its heat, as what
 //! they took; what an eater cannot digest passes to the ground as any layer does (`gut::digest`).
 
-use super::take::{Found, Source};
 use super::deliver::TakerKill;
+use super::take::{Found, Source};
 use super::{sub, Fauna, GROUPS, NF, N_WHOLE};
 use crate::life::{Parts, NP, TAKEN};
-use crate::rng::{Rng, Stream};
 use crate::mols::Mols;
+use crate::rng::{Rng, Stream};
 use crate::world::Counters;
 use crate::World;
 
@@ -19,7 +19,14 @@ use crate::World;
 /// walls, and `heat`, J, of each group), goes to the eaters' `took`, `walled` and `heat`, the eaters' shares of the layer each. The groups are taken in their order (a kill takes what its prey held when
 /// it comes: what it killed later goes to the survivors). The members killed are counted in `counts.takers_died`, and per prey group and eater group in `counts.taker_kills` (for the tape). Returns, per group,
 /// the share of its members that live, by which the rest of its month is scaled (1 for a group that is not prey).
-pub(super) fn kills(w: &World, i: usize, f: &mut Fauna, (layers, taken): (&[Found], &[Vec<f64>]), (took, walled, heat): (&mut [Mols; GROUPS], &mut [[f64; NP]; GROUPS], &mut [f64; GROUPS]), counts: &mut Counters) -> [f64; GROUPS] {
+pub(super) fn kills(
+    w: &World,
+    i: usize,
+    f: &mut Fauna,
+    (layers, taken): (&[Found], &[Vec<f64>]),
+    (took, walled, heat): (&mut [Mols; GROUPS], &mut [[f64; NP]; GROUPS], &mut [f64; GROUPS]),
+    counts: &mut Counters,
+) -> [f64; GROUPS] {
     let mut alive = [1.0; GROUPS];
     // The members each eater group took of each prey group (prey group, eater group, members).
     let mut by_group: Vec<TakerKill> = Vec::new();
@@ -32,7 +39,11 @@ pub(super) fn kills(w: &World, i: usize, f: &mut Fauna, (layers, taken): (&[Foun
             continue;
         }
         let (n, share) = (f.n[g], (want / found.shown.kg).min(1.0));
-        let killed = if n < N_WHOLE { Rng::taker(w.seed, w.month(), Stream::Kill, (i * GROUPS + g) as u64).binomial(n as u32, share) as f64 } else { n * share };
+        let killed = if n < N_WHOLE {
+            Rng::taker(w.seed, w.month(), Stream::Kill, (i * GROUPS + g) as u64).binomial(n as u32, share) as f64
+        } else {
+            n * share
+        };
         if killed <= 0.0 {
             continue;
         }

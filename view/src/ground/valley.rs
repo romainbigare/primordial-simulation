@@ -41,14 +41,24 @@ fn weight(x: f64) -> f64 {
 /// closed pond its level, where that lies higher).
 fn floor(s: &Samples, k: usize, t: f64) -> f64 {
     let own = s.h[k];
-    let height = |j: usize| if s.pond[j] == NONE { s.h[j] } else { Some(s.ponds[s.pond[j] as usize].level).filter(|l| l.is_finite()).unwrap_or(s.h[j]).max(s.h[j]) };
+    let height = |j: usize| {
+        if s.pond[j] == NONE {
+            s.h[j]
+        } else {
+            Some(s.ponds[s.pond[j] as usize].level).filter(|l| l.is_finite()).unwrap_or(s.h[j]).max(s.h[j])
+        }
+    };
     let start = if s.main[k] == NONE { own } else { (own + height(s.main[k] as usize)) / 2.0 };
     let end = match s.to[k] {
         NONE => own,
         j if s.main[j as usize] == k as u32 => (own + height(j as usize)) / 2.0,
         j => height(j as usize),
     };
-    if t < 0.5 { start + (own - start) * 2.0 * t } else { own + (end - own) * (2.0 * t - 1.0) }
+    if t < 0.5 {
+        start + (own - start) * 2.0 * t
+    } else {
+        own + (end - own) * (2.0 * t - 1.0)
+    }
 }
 
 /// Add to `f` over `win` the valley of the line `pts` of sample `q` of `s`, which reaches `reach` samples: each of

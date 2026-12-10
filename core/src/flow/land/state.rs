@@ -1,8 +1,18 @@
 //! The state of the ground nodes: heat capacity, temperature on the melting plateaus, and the row each node writes.
 
-use crate::flow::{parts, scratch::{Latent, Scratch}};
-use crate::{bits::Bits, mols::Mols, chem::Phase, ground::{melting, skin_of, Melting}, store::Class, World};
 use super::*;
+use crate::flow::{
+    parts,
+    scratch::{Latent, Scratch},
+};
+use crate::{
+    bits::Bits,
+    chem::Phase,
+    ground::{melting, skin_of, Melting},
+    mols::Mols,
+    store::Class,
+    World,
+};
 
 /// Heat capacity, temperature, surface, head and reflectance of every ground node: each takes its heat capacities from
 /// the amounts now (`capacities`; other laws move matter between liquid steps, and a stale capacity would read a node
@@ -79,10 +89,13 @@ pub(super) fn capacities(w: &World, s: &Scratch, cells: impl Iterator<Item = usi
         let (cp, a) = (s.sp[k].cp, &w.store.amounts(Class::Ground)[k * n..(k + 1) * n]);
         cells.clone().zip(&mut loose).for_each(|(i, c)| *c += a[i] * cp);
     }
-    cells.zip(bed.iter().zip(loose)).map(|(i, (x, c))| {
-        let skin = skin_of(&w.cfg, area[i], x[0], x[1]);
-        [skin, skin + c]
-    }).collect()
+    cells
+        .zip(bed.iter().zip(loose))
+        .map(|(i, (x, c))| {
+            let skin = skin_of(&w.cfg, area[i], x[0], x[1]);
+            [skin, skin + c]
+        })
+        .collect()
 }
 
 /// Ground node `i` takes its heat capacities `[skin, own]` (`capacities`) and its temperature by its energy and the
@@ -128,7 +141,10 @@ pub(in crate::flow) fn node_state(w: &World, s: &Scratch, i: usize, (cap, thaw, 
         let th = thaw_at(s, c, w.store.heat(Class::Ground)[i], amt, &melt);
         let (pk, phi) = th.on.unwrap_or((NONE, s.state.phi[i]));
         // The span off the plateaus, as temperatures: `melting` gives the energies at the points below and above.
-        let span = [if th.lo > f64::MIN { (th.lo - th.held) / c } else { f64::NEG_INFINITY }, if th.hi < f64::MAX { (th.hi - th.held) / c } else { f64::INFINITY }];
+        let span = [
+            if th.lo > f64::MIN { (th.lo - th.held) / c } else { f64::NEG_INFINITY },
+            if th.hi < f64::MAX { (th.hi - th.held) / c } else { f64::INFINITY },
+        ];
         (th.t, pk, phi, Latent { held: th.held, span, lat: th.lat, molten: th.bits })
     } else {
         (s.state.tg[i], NONE, s.state.phi[i], s.latent[i].clone())

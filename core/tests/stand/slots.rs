@@ -1,10 +1,10 @@
 //! Stands cut into slots and groups and their seasons.
 
+use crate::support::{grown, stand, TREE_ROW};
 use pcore::cover::{self, Cover, NO_ROOT, WALL};
 use pcore::World;
 use worldgen::life::{KINDS, LIGHT_ROW};
 use worldgen::testkit::{self};
-use crate::support::{TREE_ROW, grown, stand};
 
 /// How near a cut cell stands to the uncut one at the end of the month it is cut in, a share: the genes' 32-bit
 /// rounding (6e-8) moves the stand by about 1e-8 in a year (seen); a law that acts on a slot moves it by 1e-4 and more.
@@ -34,7 +34,8 @@ fn cut(w: &World, c: &mut Cover, k: usize) {
     (c.mol[x], c.plants[x]) = (c.mol[x].map(|m| m / k as f64), c.plants[x].map(|n| n / k as f64));
     for _ in 1..k {
         let e = (0..cover::SLOTS).find(|&y| c.root[y] == NO_ROOT).expect("room");
-        (c.mol[e], c.plants[e], c.share[e], c.genes[e], c.root[e], c.full[e], c.net[e], c.rooted[e], c.need[e]) = (c.mol[x], c.plants[x], c.share[x], c.genes[x], c.root[x], c.full[x], c.net[x], c.rooted[x], c.need[x]);
+        (c.mol[e], c.plants[e], c.share[e], c.genes[e], c.root[e], c.full[e], c.net[e], c.rooted[e], c.need[e]) =
+            (c.mol[x], c.plants[x], c.share[x], c.genes[x], c.root[x], c.full[x], c.net[x], c.rooted[x], c.need[x]);
         (c.line[e], c.stands[e], c.airless[e], c.drained[e], c.strip[e]) = (c.line[x], c.stands[x], c.airless[x], c.drained[x], c.strip[x]);
     }
 }
@@ -56,7 +57,8 @@ fn cut_stands_as_whole(row: usize, kg: f64) {
     let mm = cover::Parts::of(&w.chem).expect("cover parts").mm(&w.chem);
     let month = |mut w: World| {
         pcore::step(&mut w);
-        let all: f64 = (0..w.mesh.cells().n()).map(|j| w.life.cover(j)).map(|c| c.held().map(|x| c.kg(&mm, x)).sum::<f64>() + c.lying.kg(&mm)).sum();
+        let all: f64 =
+            (0..w.mesh.cells().n()).map(|j| w.life.cover(j)).map(|c| c.held().map(|x| c.kg(&mm, x)).sum::<f64>() + c.lying.kg(&mm)).sum();
         let s = stand(&w, w.life.cover(i));
         (w, [s[0], s[1], s[2], s[3], all])
     };
@@ -168,7 +170,10 @@ fn a_flush_of_seedlings_leaves_the_large_plants_as_they_were() {
     assert!(pcore::cover::place(&mut own, i, 0, testkit::mild_kind(TREE_ROW), TREE_ROW as u32, 0.01));
     let (y, now, joined, with) = tallest(&own, i);
     println!("height {tall} m, then {now} m; plants {plants}, then {joined}; groups {sizes:?}, then {with:?}");
-    assert!(y == x && joined > 2.0 * plants && with.count[with.large()] == sizes.count[sizes.large()], "the seeds did not join the slot beside its large plants");
+    assert!(
+        y == x && joined > 2.0 * plants && with.count[with.large()] == sizes.count[sizes.large()],
+        "the seeds did not join the slot beside its large plants"
+    );
     assert!((now / tall - 1.0).abs() < SEEDS_WALLS, "the large plants stood {tall} m, then {now} m");
     let mut other = w.clone();
     let mut herb = KINDS[LIGHT_ROW].genes;
@@ -178,7 +183,10 @@ fn a_flush_of_seedlings_leaves_the_large_plants_as_they_were() {
     for (what, flushed) in [("its own", own), ("another kind's", other)] {
         let after = large_after_a_month(flushed, i);
         println!("with {what} seedlings: large plants {after:?}, alone {alone:?}");
-        assert!((after.0 / alone.0 - 1.0).abs() < FLUSH && (after.1 / alone.1 - 1.0).abs() < FLUSH, "{what} seedlings moved the large plants: {after:?}, alone {alone:?}");
+        assert!(
+            (after.0 / alone.0 - 1.0).abs() < FLUSH && (after.1 / alone.1 - 1.0).abs() < FLUSH,
+            "{what} seedlings moved the large plants: {after:?}, alone {alone:?}"
+        );
     }
 }
 
@@ -213,7 +221,10 @@ fn a_slot_keeps_its_groups_whole() {
                 shed.mol[x][cover::MATTER] *= SHED;
                 for (c, what) in [(c, "as it is"), (&shed, "shed")] {
                     let ((held, most), walls) = (group_walls(c, &mm, &w.cfg.phys, x), c.walls(&w.cfg.phys, &mm, x));
-                    assert!((held - walls).abs() <= 1e-9 * walls && most <= 1.0, "{what}: its groups hold {held} kg of its {walls} kg of walls, one {most} of its plant");
+                    assert!(
+                        (held - walls).abs() <= 1e-9 * walls && most <= 1.0,
+                        "{what}: its groups hold {held} kg of its {walls} kg of walls, one {most} of its plant"
+                    );
                 }
             }
         }
@@ -310,13 +321,20 @@ fn a_patch_holds_its_share_of_the_samples_nearest_its_point() {
     for k in 0..c.patch_count() {
         let mine: Vec<usize> = (0..n).filter(|&p| g.of[p] as usize == k).collect();
         let off = mine.len() as f64 - c.patches[k].share * n as f64;
-        assert!(off.abs() <= (if k == 0 { c.patch_count() - 1 } else { 1 }) as f64, "patch {k}: {} samples for a share {}", mine.len(), c.patches[k].share);
+        assert!(
+            off.abs() <= (if k == 0 { c.patch_count() - 1 } else { 1 }) as f64,
+            "patch {k}: {} samples for a share {}",
+            mine.len(),
+            c.patches[k].share
+        );
         if k == 0 {
             continue;
         }
         // (Its point in samples from the cell's corner, as `at` gives a sample's: its brush's centre, else its sample.)
         let point = match c.patches[k].foot {
-            Some(cover::Footprint::Near([x, y])) => [(x as f64 - w0) / (e0 - w0) * g.side as f64 - 0.5, (y as f64 - n0) / (s0 - n0) * g.side as f64 - 0.5],
+            Some(cover::Footprint::Near([x, y])) => {
+                [(x as f64 - w0) / (e0 - w0) * g.side as f64 - 0.5, (y as f64 - n0) / (s0 - n0) * g.side as f64 - 0.5]
+            }
             _ => at(c.patches[k].at as usize),
         };
         let far = |p: usize| (at(p)[0] - point[0]).hypot(at(p)[1] - point[1]);

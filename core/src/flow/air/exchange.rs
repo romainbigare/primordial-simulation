@@ -1,12 +1,21 @@
 //! The exchange of ground nodes with the air: evaporation, condensation (rain and cloud), and gases dissolving in the
 //! ground's liquid; and how what dissolves is booked (`Crossing`).
 
-use super::super::{land::{boil_off, wet}, range, Scratch};
 use super::super::basin::{mixes, phases};
+use super::super::potential::apply;
+use super::super::{
+    land::{boil_off, wet},
+    range, Scratch,
+};
 use super::surf::groups;
 use super::touching;
-use super::super::potential::apply;
-use crate::{chem::{Chemistry, Heat}, math::one_minus_exp, store::{Class, LinkFlux}, units::R_GAS, AIR, World};
+use crate::{
+    chem::{Chemistry, Heat},
+    math::one_minus_exp,
+    store::{Class, LinkFlux},
+    units::R_GAS,
+    World, AIR,
+};
 
 /// Entries of the table of a saturation pressure (`Sat`) per K.
 const SAT_PER_K: f64 = 20.0;
@@ -84,7 +93,11 @@ pub(super) fn bucket(a: f64, r: f64, e: f64, wet: f64, dt: f64) -> (f64, f64) {
 /// in droplets of radius `r` m. A droplet much wider than the light's wave takes twice the light that falls on its
 /// cross-section out of a beam, so the depth is 3 path / (2 r) (Stephens 1978).
 pub(super) fn cloud(b: f64, rate: f64, (life, r): (f64, f64)) -> [f64; 2] {
-    if b > 0.0 && rate > 0.0 { [b, 3.0 * rate * life / b / (2.0 * r)] } else { [0.0; 2] }
+    if b > 0.0 && rate > 0.0 {
+        [b, 3.0 * rate * life / b / (2.0 * r)]
+    } else {
+        [0.0; 2]
+    }
 }
 
 /// The gases of the air that cannot condense on the ground, colder than `tmin` K at its coldest, and dissolve in its
@@ -123,16 +136,33 @@ pub(in crate::flow) fn dissolve(w: &mut World, s: &mut Scratch, dt: f64) {
     let mut alone = vec![true; n];
     patches.iter().flatten().for_each(|&i| alone[i as usize] = false);
     let (area, ground) = (wr.mesh.cells().area(), wr.store.amounts(Class::Ground));
-    let liquid = |i: usize| solv.iter().fold((0.0, 0.0), |(l, v), &k| (l + ground[k * n + i] * wet(sr, k, i), v + ground[k * n + i] * wet(sr, k, i) * sr.sp[k].v[1]));
-    crate::par::rows(&mut want, nh, crate::par::UNCOUNTED, || (), |_, i, row| {
-        if alone[i] {
-            let pool = Liquid { area: area[i], t: liquid_t(sr, i), tl: touching(sr, &sr.ta, i), j: wr.mesh.cells().parent()[i] as usize, cap: sr.cap[i], lv: liquid(i) };
-            take_up(wr, sr, &pool, |k| ground[k * n + i], (henry, dt), row);
-        }
-    });
+    let liquid = |i: usize| {
+        solv.iter()
+            .fold((0.0, 0.0), |(l, v), &k| (l + ground[k * n + i] * wet(sr, k, i), v + ground[k * n + i] * wet(sr, k, i) * sr.sp[k].v[1]))
+    };
+    crate::par::rows(
+        &mut want,
+        nh,
+        crate::par::UNCOUNTED,
+        || (),
+        |_, i, row| {
+            if alone[i] {
+                let pool = Liquid {
+                    area: area[i],
+                    t: liquid_t(sr, i),
+                    tl: touching(sr, &sr.ta, i),
+                    j: wr.mesh.cells().parent()[i] as usize,
+                    cap: sr.cap[i],
+                    lv: liquid(i),
+                };
+                take_up(wr, sr, &pool, |k| ground[k * n + i], (henry, dt), row);
+            }
+        },
+    );
     let shared = crate::par::map(patches, |cells| {
         let each: Vec<(f64, f64)> = cells.iter().map(|&i| liquid(i as usize)).collect();
-        let (sum, by_area) = (|f: &dyn Fn(usize, usize) -> f64| cells.iter().enumerate().map(|(c, &i)| f(c, i as usize)).sum::<f64>(), area_of(cells, area));
+        let (sum, by_area) =
+            (|f: &dyn Fn(usize, usize) -> f64| cells.iter().enumerate().map(|(c, &i)| f(c, i as usize)).sum::<f64>(), area_of(cells, area));
         let cap = sum(&|_, i| sr.cap[i]);
         let pool = Liquid {
             area: by_area,
@@ -149,7 +179,11 @@ pub(in crate::flow) fn dissolve(w: &mut World, s: &mut Scratch, dt: f64) {
         let mut rows = vec![0.0; cells.len() * nh];
         for (c, &i) in cells.iter().enumerate() {
             for (x, &(_, k)) in henry.iter().enumerate() {
-                let share = if row[x] >= 0.0 { each[c].0 / pool.lv.0.max(f64::MIN_POSITIVE) } else { ground[k * n + i as usize] / held(k).max(f64::MIN_POSITIVE) };
+                let share = if row[x] >= 0.0 {
+                    each[c].0 / pool.lv.0.max(f64::MIN_POSITIVE)
+                } else {
+                    ground[k * n + i as usize] / held(k).max(f64::MIN_POSITIVE)
+                };
                 rows[c * nh + x] = row[x] * share;
             }
         }
@@ -233,7 +267,16 @@ mod tests {
         // Ground that stays wet, dries to `wet`, dries further, wets again under rain, and has no bucket; with the
         // derivative by central differences.
         let dt = 1e5;
-        for (a, r, e, wet) in [(10.0, 0.0, 1e-5, 1.0), (2.0, 0.0, 1e-4, 1.0), (0.5, 0.0, 1e-5, 1.0), (0.5, 0.3, 1e-5, 1.0), (0.5, 3.0, 1e-5, 1.0), (2.0, 0.5, 1e-4, 0.0), (0.0, 3.0, 1e-5, 0.0), (-0.1, 3.0, 1e-5, 1.0)] {
+        for (a, r, e, wet) in [
+            (10.0, 0.0, 1e-5, 1.0),
+            (2.0, 0.0, 1e-4, 1.0),
+            (0.5, 0.0, 1e-5, 1.0),
+            (0.5, 0.3, 1e-5, 1.0),
+            (0.5, 3.0, 1e-5, 1.0),
+            (2.0, 0.5, 1e-4, 0.0),
+            (0.0, 3.0, 1e-5, 0.0),
+            (-0.1, 3.0, 1e-5, 1.0),
+        ] {
             let (m, slope) = bucket(a, r, e, wet, dt);
             let h = e * 1e-6;
             let fd = (bucket(a, r, e + h, wet, dt).0 - bucket(a, r, e - h, wet, dt).0) / (2.0 * h);

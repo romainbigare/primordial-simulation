@@ -129,7 +129,11 @@ impl Cover {
     /// The slots of its arrays it uses in a world of `variety` kinds a cell (`Config::variety`): of one patch the first
     /// `variety`, of more patches all, each patch at most `variety` (`seed::lodge`).
     pub fn slots(&self, variety: usize) -> usize {
-        if self.patch_count() > 1 { SLOTS } else { variety }
+        if self.patch_count() > 1 {
+            SLOTS
+        } else {
+            variety
+        }
     }
     /// Its slots that hold cover in patch `k`.
     pub fn held_in(&self, k: usize) -> impl Iterator<Item = usize> + '_ {
@@ -292,7 +296,12 @@ pub(super) fn clear_whole(c: &mut Cover, point: u32) {
 /// slots `x` giving it the share `by[x][g]` of the plants of each of its groups `g` as a slot of its own there
 /// (`Cover::part`; none where it gives no plants). Returns the patch it is; none (nothing done) where the arrays hold
 /// fewer empty slots than it has slots that give, or the new one would join `k`.
-pub(super) fn carve(c: &mut Cover, at: (&Physics, &[f64; NP], f64), (k, s, point): (usize, f64, u32), by: &[[f64; GROUPS]; SLOTS]) -> Option<usize> {
+pub(super) fn carve(
+    c: &mut Cover,
+    at: (&Physics, &[f64; NP], f64),
+    (k, s, point): (usize, f64, u32),
+    by: &[[f64; GROUPS]; SLOTS],
+) -> Option<usize> {
     let giving: Vec<usize> = c.held_in(k).filter(|&x| by[x][..c.held_groups(x)].iter().any(|&f| f > 0.0)).collect();
     if c.root.iter().filter(|&&r| r == NO_ROOT).count() < giving.len() {
         return None;
@@ -311,7 +320,12 @@ pub(super) fn carve(c: &mut Cover, at: (&Physics, &[f64; NP], f64), (k, s, point
 /// is made first: while the arrays hold fewer empty slots than the patch holds slots, its two nearest join
 /// (`seed::room`), and `by` reads the cover after that. Returns the patch it is and the slots it took, which the
 /// event's law acts on before they settle (`settle`); none where `carve` makes none.
-pub(crate) fn open_event(c: &mut Cover, at: (&Physics, &[f64; NP], f64), (k, s, point): (usize, f64, u32), by: impl Fn(&Cover) -> [[f64; GROUPS]; SLOTS]) -> Option<(usize, Vec<usize>)> {
+pub(crate) fn open_event(
+    c: &mut Cover,
+    at: (&Physics, &[f64; NP], f64),
+    (k, s, point): (usize, f64, u32),
+    by: impl Fn(&Cover) -> [[f64; GROUPS]; SLOTS],
+) -> Option<(usize, Vec<usize>)> {
     let empty = |c: &Cover| c.root.iter().filter(|&&r| r == NO_ROOT).count();
     while empty(c) < c.held_in(k).count() && super::seed::room(c, at.1, SLOTS, k).is_some() {}
     let free: Vec<usize> = (0..SLOTS).filter(|&x| c.root[x] == NO_ROOT).collect();

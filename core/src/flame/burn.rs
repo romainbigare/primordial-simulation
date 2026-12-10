@@ -3,9 +3,14 @@
 //! under the height its plume kills at, and catches the takers that cannot outrun its front (`catch`); the ground it burnt on a patch is a patch (`burnings`); booked through the cell's
 //! view as the cover's books are (`life::book`), the heat freed to its air.
 
-use super::{Bed, FLAME_EXP, FLAME_K, KILLED, KILLED_WALLS, LIVING, PLANTS, REMAINS, SCORCHED, SMOULDERED, CURED, SCORCH_EXP, SCORCH_K, W_PER_KW};
+use super::{
+    Bed, CURED, FLAME_EXP, FLAME_K, KILLED, KILLED_WALLS, LIVING, PLANTS, REMAINS, SCORCHED, SCORCH_EXP, SCORCH_K, SMOULDERED, W_PER_KW,
+};
 use crate::chem::{Chemistry, Phase};
-use crate::cover::{hit, open_event, per_input, point, settle, soft_in, Books, Cover, Hit, Parts, BUDGET, BURNT, FUEL, GROUPS, MATTER, NP, ROUNDED, SLOTS, SOFT, WALL};
+use crate::cover::{
+    hit, open_event, per_input, point, settle, soft_in, Books, Cover, Hit, Parts, BUDGET, BURNT, FUEL, GROUPS, MATTER, NP, ROUNDED, SLOTS,
+    SOFT, WALL,
+};
 use crate::life::{Chunk, FLAME};
 use crate::rng::Purpose;
 use crate::store::{Class, Node};
@@ -49,7 +54,13 @@ fn burn_up(chem: &Chemistry, b: &mut Books, (sub, m): (&[usize], &mut [f64]), k:
 /// the body matter, burning with what burns and lying with what dies. Of a slot
 /// taller than `surface_m` the soft tissue of its crown that lives and stands in the flame burns, and what stands
 /// between the flame and the scorch height dies to the ground. What burns and dies is counted in `flows`.
-fn crown_burns(w: &World, p: &Parts, (c, x, (base, top)): (&mut Cover, usize, (f64, f64)), (f, r): (f64, &Reach), (b, flows): (&mut Books, &mut [f64; super::FLOWS.len()])) {
+fn crown_burns(
+    w: &World,
+    p: &Parts,
+    (c, x, (base, top)): (&mut Cover, usize, (f64, f64)),
+    (f, r): (f64, &Reach),
+    (b, flows): (&mut Books, &mut [f64; super::FLOWS.len()]),
+) {
     let (chem, ph, mm) = (&w.chem, &w.cfg.phys, p.mm(&w.chem));
     let rho = chem.subs[p.sub[WALL]].density[0];
     let [lit, under] = [r.flame, r.scorch].map(|h| f * crate::contract::reached((0.0, h), 0.0, (base, top)));
@@ -162,18 +173,23 @@ pub fn burnings(w: &World, i: usize, beds: &[Option<Bed>], hot: &[Option<Bed>], 
         let ran = beds.get(k).copied().flatten().filter(|b| b.carries() && b.cover * rest > 0.0);
         on.extend(lit.map(|b| (k, b, 1.0, (true, true))).into_iter().chain(ran.map(|b| (k, b, rest, (crowned, false)))));
     }
-    on.into_iter().map(|(k, bed, rest, (whole, heated))| {
-        let hit = hit(bed.cover);
-        Burning { k, bed, hit, point: if hit == Some(Hit::Part) { point(w, i, k, Purpose::Burn) } else { 0 }, rest, whole, heated }
-    })
-    .collect()
+    on.into_iter()
+        .map(|(k, bed, rest, (whole, heated))| {
+            let hit = hit(bed.cover);
+            Burning { k, bed, hit, point: if hit == Some(Hit::Part) { point(w, i, k, Purpose::Burn) } else { 0 }, rest, whole, heated }
+        })
+        .collect()
 }
 
 /// The reach of the flame of a burning (`reach`), or, where it burns the crowns whole (`Burning::whole`), a flame and a
 /// scorch height over every crown.
 fn reach_of(ph: &crate::Physics, on: &Burning) -> Reach {
     let r = reach(ph, &on.bed);
-    if on.whole { Reach { flame: f64::INFINITY, scorch: f64::INFINITY, ..r } } else { r }
+    if on.whole {
+        Reach { flame: f64::INFINITY, scorch: f64::INFINITY, ..r }
+    } else {
+        r
+    }
 }
 
 /// The slots of the cover of cell `i` of chunk `d` each flame of `burnings` burns, in their order, with the share of each
@@ -192,7 +208,11 @@ fn burnt_slots(w: &World, d: &mut Chunk, p: &Parts, i: usize, burnings: &[Burnin
         let own: Vec<usize> = c.held_in(on.k).collect();
         let (f, r) = (on.bed.cover, reach_of(&w.cfg.phys, on));
         let carve = (f * c.patches[on.k].share, on.point);
-        let opened = if on.hit == Some(Hit::Part) { open_event(c, (&w.cfg.phys, &mm, rho), (on.k, carve.0, carve.1), |_| [[f; GROUPS]; SLOTS]) } else { None };
+        let opened = if on.hit == Some(Hit::Part) {
+            open_event(c, (&w.cfg.phys, &mm, rho), (on.k, carve.0, carve.1), |_| [[f; GROUPS]; SLOTS])
+        } else {
+            None
+        };
         match opened {
             Some((into, new)) => {
                 joined |= into < n;
@@ -223,7 +243,11 @@ fn burnt_slots(w: &World, d: &mut Chunk, p: &Parts, i: usize, burnings: &[Burnin
 pub fn burn(w: &World, d: &mut Chunk, p: &Parts, i: usize, burnings: &[Burning]) {
     let (chem, mm, e) = (&w.chem, p.mm(&w.chem), p.content(&w.chem));
     let (slots, events, joined) = burnt_slots(w, d, p, i, burnings);
-    let crowns: Vec<(usize, f64, Reach, (f64, f64))> = slots.into_iter().filter(|s| d.at(i).cover.root[s.0] != crate::cover::NO_ROOT).map(|(x, f, r)| (x, f, r, crate::contract::crown(w, i, d.at(i), p, x))).collect();
+    let crowns: Vec<(usize, f64, Reach, (f64, f64))> = slots
+        .into_iter()
+        .filter(|s| d.at(i).cover.root[s.0] != crate::cover::NO_ROOT)
+        .map(|(x, f, r)| (x, f, r, crate::contract::crown(w, i, d.at(i), p, x)))
+        .collect();
     let air = crate::contract::air(w, d, i);
     let t = w.thaw_last(i).0;
     let caught = super::catch::caught(w, d, p, i, (burnings, t));
@@ -289,7 +313,10 @@ pub fn burn(w: &World, d: &mut Chunk, p: &Parts, i: usize, burnings: &[Burning])
     let share: f64 = burnings.iter().map(Burning::share).sum();
     let length = burnings.iter().map(|x| x.share() * reach(&w.cfg.phys, &x.bed).flame).sum::<f64>() / share.max(f64::MIN_POSITIVE);
     let crown = if held > 0.0 { (lost / held).clamp(0.0, 1.0) } else { 0.0 };
-    counts.flamed.push((i as u32, super::Flamed { share: share as f32, length: length as f32, ash: ash as f32, air: air as f32, crown: crown as f32 }));
+    counts.flamed.push((
+        i as u32,
+        super::Flamed { share: share as f32, length: length as f32, ash: ash as f32, air: air as f32, crown: crown as f32 },
+    ));
     // The heat the burning frees goes to the air over the cell (its plume); the rest closes with the ground as the
     // cover's books close (`life::book`).
     let freed = std::mem::take(&mut b.heat);

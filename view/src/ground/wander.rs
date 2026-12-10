@@ -35,7 +35,10 @@ const WANDER_LATTICE: u64 = 3;
 /// Gradient noise at `x` along the channel whose bends began at `head`, octave `octave`: about -1 to 1, 0 at each
 /// corner of its lattice, smooth with its slope.
 fn noise(seed: u64, head: u32, octave: u64, x: f64) -> f64 {
-    let slope = |i: f64| 2.0 * Rng::new(seed, head as u64, ((WANDER_LATTICE + octave) << 40) | (i as i64 as u64 & 0xff_ffff_ffff), Purpose::Terrain).f64() - 1.0;
+    let slope = |i: f64| {
+        2.0 * Rng::new(seed, head as u64, ((WANDER_LATTICE + octave) << 40) | (i as i64 as u64 & 0xff_ffff_ffff), Purpose::Terrain).f64()
+            - 1.0
+    };
     let (i, f) = (x.floor(), x - x.floor());
     let fade = f * f * f * (f * (f * 6.0 - 15.0) + 10.0);
     2.0 * (slope(i) * f * (1.0 - fade) + slope(i + 1.0) * (f - 1.0) * fade)

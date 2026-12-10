@@ -2,9 +2,12 @@
 //! conductance between the land and the liquid's top (`conductance`).
 
 use super::{stands, Found, Parts, DEEP, LAND, PARTS, TOP};
-use crate::{bits::Bits, flow::land::{column, row_len, NONE, STATE_ROW}};
 use crate::flow::Scratch;
 use crate::World;
+use crate::{
+    bits::Bits,
+    flow::land::{column, row_len, NONE, STATE_ROW},
+};
 
 /// The heat conductance between the land of cell `i` and its liquid's top, W/K: through each part's active layer
 /// across the edge of the ground under the liquid (`Curve::shore`), each from its middle, half its area over that edge
@@ -25,7 +28,11 @@ pub(super) fn conductance(w: &World, s: &Scratch, i: usize, p: &Parts, f: &[Foun
         2.0 * kt * shore * shore / (share * area)
     };
     let (a, b) = (half(LAND), half(TOP));
-    if a > 0.0 && b > 0.0 { a * b / (a + b) } else { 0.0 }
+    if a > 0.0 && b > 0.0 {
+        a * b / (a + b)
+    } else {
+        0.0
+    }
 }
 
 /// A substance of a node of parts that is not its plateau's counts as molten in it (its bit, `Latent::molten`) where
@@ -47,7 +54,11 @@ pub(super) fn row(w: &World, s: &Scratch, i: usize, p: &Parts, f: &[Found; PARTS
     let (mut on, mut bits): (Option<(usize, f64, f64)>, Bits) = (None, Bits::empty(w.chem.ns()));
     for &k in &s.state.vary {
         let a = p.amt[k][LAND] + p.amt[k][TOP] + p.amt[k][DEEP];
-        let m = if a > 0.0 { (p.amt[k][LAND] * f[LAND].th.molten(k) + p.amt[k][TOP] * f[TOP].th.molten(k) + p.amt[k][DEEP] * f[DEEP].th.molten(k)) / a } else { f[TOP].th.molten(k) };
+        let m = if a > 0.0 {
+            (p.amt[k][LAND] * f[LAND].th.molten(k) + p.amt[k][TOP] * f[TOP].th.molten(k) + p.amt[k][DEEP] * f[DEEP].th.molten(k)) / a
+        } else {
+            f[TOP].th.molten(k)
+        };
         let lat = a * s.sp[k].lf;
         if m > 0.0 && m < 1.0 && lat > 0.0 && on.is_none_or(|o| lat > o.2) {
             on = Some((k, m, lat));
@@ -71,11 +82,33 @@ pub(super) fn row(w: &World, s: &Scratch, i: usize, p: &Parts, f: &[Found; PARTS
     let pd = room(f, por) / area;
     // The soft cover's resistance by area, its melting point by volume.
     let rc = share[LAND] * f[LAND].cover[0] + share[1] * f[TOP].cover[0];
-    let tc = if l[0] > 0.0 { (0..PARTS).filter(|&q| f[q].l[0] > 0.0).map(|q| f[q].l[0] * f[q].cover[1]).sum::<f64>() / l[0] } else { f64::INFINITY };
+    let tc = if l[0] > 0.0 {
+        (0..PARTS).filter(|&q| f[q].l[0] > 0.0).map(|q| f[q].l[0] * f[q].cover[1]).sum::<f64>() / l[0]
+    } else {
+        f64::INFINITY
+    };
     let wet_l: [f64; 6] = std::array::from_fn(|x| f[TOP].l[x] + f[DEEP].l[x]);
     let alb = share[LAND] * column(w, s, (i, share[LAND]), &f[LAND].l) + share[1] * column(w, s, (i, share[1]), &wet_l);
     let mut row = vec![0.0; row_len(w)];
-    row[..STATE_ROW].copy_from_slice(&[tg, pk as f64, phi, held, f64::INFINITY, f64::NEG_INFINITY, 0.0, 0.0, 0.0, 1.0, z, z + l[2] / area, rc, tc, l[0] / area, alb, pd]);
+    row[..STATE_ROW].copy_from_slice(&[
+        tg,
+        pk as f64,
+        phi,
+        held,
+        f64::INFINITY,
+        f64::NEG_INFINITY,
+        0.0,
+        0.0,
+        0.0,
+        1.0,
+        z,
+        z + l[2] / area,
+        rc,
+        tc,
+        l[0] / area,
+        alb,
+        pd,
+    ]);
     row[8] = bits.export(&mut row[STATE_ROW..]);
     row
 }

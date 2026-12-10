@@ -40,14 +40,18 @@ impl World {
         let rank = |f: &&Flooded| f.rank;
         let area = self.mesh.cells().area();
         let mut loose: BTreeMap<usize, f64> = BTreeMap::new();
-        let cut: Vec<(usize, f64)> = flooded.iter().filter_map(|f| {
-            let room = *loose.entry(f.cell).or_insert_with(|| self.loose_m3(f.cell) / area[f.cell]);
-            let m = (self.cfg.edit_scour * f.head * (1.0 - rank(f))).min(room);
-            (m > 0.0).then_some((f.k, -m))
-        }).collect();
+        let cut: Vec<(usize, f64)> = flooded
+            .iter()
+            .filter_map(|f| {
+                let room = *loose.entry(f.cell).or_insert_with(|| self.loose_m3(f.cell) / area[f.cell]);
+                let m = (self.cfg.edit_scour * f.head * (1.0 - rank(f))).min(room);
+                (m > 0.0).then_some((f.k, -m))
+            })
+            .collect();
         // (What an earlier wave of the train laid on a sample this one reworks: it lays the less the more lies there, by
         // exp(−laid / `edit_deposit_m`).)
-        let reworked = |k: usize| (-self.laid.get(&(k as u32)).copied().unwrap_or(0.0) / self.cfg.edit_deposit_m.max(f64::MIN_POSITIVE)).exp();
+        let reworked =
+            |k: usize| (-self.laid.get(&(k as u32)).copied().unwrap_or(0.0) / self.cfg.edit_deposit_m.max(f64::MIN_POSITIVE)).exp();
         let weights: Vec<(usize, f64)> = flooded.iter().map(|f| (f.k, deposit_shape(rank(f)) * reworked(f.k))).collect();
         let whole: f64 = weights.iter().map(|&(k, w)| w * s.area(k)).sum();
         let floor: Vec<(usize, f64)> = offshore.iter().map(|&k| (k, -s.h[k])).filter(|p| p.1 > 0.0).collect();
@@ -59,7 +63,8 @@ impl World {
             let most = if deep > 0.0 { self.cfg.edit_deposit_m * whole } else { dug };
             let on_land = if whole > 0.0 { dug.min(most) } else { 0.0 };
             laid = weights.iter().map(|&(k, w)| (k, w * on_land / whole.max(f64::MIN_POSITIVE))).filter(|p| p.1 > 0.0).collect();
-            let out: Vec<(usize, f64)> = floor.iter().map(|&(k, d)| (k, d * (dug - on_land) / deep.max(f64::MIN_POSITIVE))).filter(|p| p.1 > 0.0).collect();
+            let out: Vec<(usize, f64)> =
+                floor.iter().map(|&(k, d)| (k, d * (dug - on_land) / deep.max(f64::MIN_POSITIVE))).filter(|p| p.1 > 0.0).collect();
             self.move_ground_as(&self.cells_of(&laid, across), (1.0, &mix), Relief::lay_built);
             laid.iter().for_each(|&(k, m)| *self.laid.entry(k as u32).or_default() += m);
             self.move_ground_as(&self.cells_of(&out, across), (1.0, &mix), Relief::lay_built);

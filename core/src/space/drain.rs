@@ -91,7 +91,8 @@ pub(super) fn open_from(g: &Grid, z: &[f64], stand: f64, from: &[usize]) -> Vec<
         return open;
     }
     let lowest = |ks: &mut dyn Iterator<Item = usize>| ks.min_by(|&a, &b| z[a].total_cmp(&z[b]).then(a.cmp(&b)));
-    let start = lowest(&mut from.iter().copied().filter(|&k| !g.wrap && z[k] < stand)).or_else(|| lowest(&mut (0..z.len()))).expect("a sample");
+    let start =
+        lowest(&mut from.iter().copied().filter(|&k| !g.wrap && z[k] < stand)).or_else(|| lowest(&mut (0..z.len()))).expect("a sample");
     let mut todo = vec![start];
     open[start] = true;
     while let Some(k) = todo.pop() {

@@ -7,14 +7,14 @@
 use super::super::parts::{LAND, TOP};
 use super::super::Scratch;
 use super::ground::Ground;
-use super::rain::Wet;
-use super::sun::{on_slope, sun_by_latitude};
-use super::step::Active;
+use super::lerp;
 use super::outs::put;
+use super::rain::Wet;
 use super::soak::{cols, Soak};
 use super::solve::{exchange, Work};
+use super::step::Active;
+use super::sun::{on_slope, sun_by_latitude};
 use super::surf::{parts_respond, Patch, Surf};
-use super::lerp;
 use crate::{World, AIR};
 
 /// The outputs of a cell's exchange that change with its air: what its air node gains over the step, J (sensible heat,
@@ -144,11 +144,17 @@ impl Response {
             }
         };
         let mut out = vec![0.0; self.alone.len() * (UP + nx)];
-        crate::par::rows(&mut out, UP + nx, crate::par::UNCOUNTED, || (), |_, i, row| {
-            if self.alone[i] {
-                at(i, &self.rows[i * width + FIXED..(i + 1) * width], row);
-            }
-        });
+        crate::par::rows(
+            &mut out,
+            UP + nx,
+            crate::par::UNCOUNTED,
+            || (),
+            |_, i, row| {
+                if self.alone[i] {
+                    at(i, &self.rows[i * width + FIXED..(i + 1) * width], row);
+                }
+            },
+        );
         let mut wet = vec![0.0; self.wet.len() * (UP + nx)];
         for ((i, rows), row) in self.wet.iter().zip(wet.chunks_exact_mut(UP + nx)) {
             at(*i as usize, &rows[FIXED..], row);
@@ -158,7 +164,9 @@ impl Response {
         for p in &self.patches {
             let mean = |v: &[f64]| s.corners.mean(&p.sees, v);
             let (dt, dx): (f64, Vec<f64>) = (mean(t) - p.air[0], (0..nx).map(|y| mean(x[y]) - p.air[1 + y]).collect());
-            let part = |r: usize| p.parts[r * stride] + p.parts[r * stride + 1] * dt + (0..nx).map(|y| p.parts[r * stride + 2 + y] * dx[y]).sum::<f64>();
+            let part = |r: usize| {
+                p.parts[r * stride] + p.parts[r * stride + 1] * dt + (0..nx).map(|y| p.parts[r * stride + 2 + y] * dx[y]).sum::<f64>()
+            };
             let at: Vec<f64> = (0..GAS + nx).map(part).collect();
             // Each cell's parts, its shares of the patch's (`Patch::share`), as its outputs (`put`).
             for (&i, share) in p.cells.iter().zip(p.share.chunks_exact(1 + nx)) {
@@ -197,20 +205,26 @@ pub(super) fn respond(cx: &Ctx, patches: &[Vec<u32>], room: Vec<f64>) -> Respons
     let mut rows = room;
     rows.resize(n * width, 0.0);
     // Each task keeps the last latitude and its mean sunlight over the step: neighbouring cells often share a latitude.
-    crate::par::rows(&mut rows, width, crate::par::UNCOUNTED, || (f64::NAN, [0.0; 2], Work::default()), |(lat, q, work), i, row| {
-        if !alone[i] || cx.s.two_faces(i) {
-            return;
-        }
-        let at = cx.w.mesh.cells().lat()[i];
-        if at != *lat {
-            (*lat, *q) = (at, sunlight(cx.w, cx.decl, at));
-        }
-        let ground = Surf::of_cell(cx, i, on_slope(*q, rise(cx, i)));
-        let fixed = exchange(cx, &ground, &seen[i * (1 + nx)..(i + 1) * (1 + nx)], work);
-        put(&work.p, &work.carry, &mut row[FIXED..]);
-        row[FIXED + changing(nx)..].copy_from_slice(&work.soak);
-        row[..FIXED].copy_from_slice(&fixed);
-    });
+    crate::par::rows(
+        &mut rows,
+        width,
+        crate::par::UNCOUNTED,
+        || (f64::NAN, [0.0; 2], Work::default()),
+        |(lat, q, work), i, row| {
+            if !alone[i] || cx.s.two_faces(i) {
+                return;
+            }
+            let at = cx.w.mesh.cells().lat()[i];
+            if at != *lat {
+                (*lat, *q) = (at, sunlight(cx.w, cx.decl, at));
+            }
+            let ground = Surf::of_cell(cx, i, on_slope(*q, rise(cx, i)));
+            let fixed = exchange(cx, &ground, &seen[i * (1 + nx)..(i + 1) * (1 + nx)], work);
+            put(&work.p, &work.carry, &mut row[FIXED..]);
+            row[FIXED + changing(nx)..].copy_from_slice(&work.soak);
+            row[..FIXED].copy_from_slice(&fixed);
+        },
+    );
     let mixed: Vec<usize> = (0..n).filter(|&i| alone[i] && cx.s.two_faces(i)).collect();
     let both = crate::par::map(&mixed, |&i| parts_respond(cx, i, &seen[i * (1 + nx)..(i + 1) * (1 + nx)]));
     let mut wet = Vec::with_capacity(mixed.len());
@@ -232,7 +246,12 @@ pub(super) fn respond(cx: &Ctx, patches: &[Vec<u32>], room: Vec<f64>) -> Respons
     for p in &patches {
         for (&i, share) in p.cells.iter().zip(p.share.chunks_exact(1 + nx)) {
             let heat = share[0];
-            rows[i as usize * width..i as usize * width + FIXED].copy_from_slice(&[p.fixed[SUN] * heat, p.fixed[LIGHT], p.fixed[KEPT] * heat, p.fixed[AIR_SUN] * heat]);
+            rows[i as usize * width..i as usize * width + FIXED].copy_from_slice(&[
+                p.fixed[SUN] * heat,
+                p.fixed[LIGHT],
+                p.fixed[KEPT] * heat,
+                p.fixed[AIR_SUN] * heat,
+            ]);
         }
     }
     Response { nx, rows, seen, patches, alone, wet }
@@ -248,7 +267,11 @@ pub(super) fn sunlight(w: &World, decl: &[f64], lat: f64) -> [f64; 2] {
 /// The rise toward the south of the surface of cell `i`, m per m (`World::rise_south`): none where it lies under the
 /// body's liquid or all under its own, which stand level (`basin`, `Scratch::top_alone`).
 pub(super) fn rise(cx: &Ctx, i: usize) -> f64 {
-    if cx.s.basin.is[i] || cx.s.top_alone(i).is_some() { 0.0 } else { cx.w.rise_south[i] }
+    if cx.s.basin.is[i] || cx.s.top_alone(i).is_some() {
+        0.0
+    } else {
+        cx.w.rise_south[i]
+    }
 }
 
 /// The numbers of a cell's changing outputs in its row: per output its value and its slopes (`put`).

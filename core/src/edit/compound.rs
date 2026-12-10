@@ -18,7 +18,11 @@ pub struct Meteors {
 /// The centre of the brush of `brushes` nearest the place `p` (squares; `p` itself where there is none): the point a
 /// patch an edit makes under them grows from (`Footprint::Near`).
 fn nearest(brushes: &[Brush], p: [f64; 2]) -> [f64; 2] {
-    brushes.iter().map(|b| b.centre).min_by(|a, z| (a[0] - p[0]).hypot(a[1] - p[1]).total_cmp(&(z[0] - p[0]).hypot(z[1] - p[1]))).unwrap_or(p)
+    brushes
+        .iter()
+        .map(|b| b.centre)
+        .min_by(|a, z| (a[0] - p[0]).hypot(a[1] - p[1]).total_cmp(&(z[0] - p[0]).hypot(z[1] - p[1])))
+        .unwrap_or(p)
 }
 
 impl World {
@@ -43,10 +47,18 @@ impl World {
         let blast = self.cfg.edit_blast_radii * radius_m;
         let heat = Act::Heat { radius_m: blast, joules_m2: self.cfg.edit_impact_heat_j_m2 };
         let afloat: Vec<bool> = strikes.iter().map(|&(place, _)| self.afloat(place)).collect();
-        let edits = strikes.iter().zip(&afloat).flat_map(|(&(place, depth_m), &wet)| {
-            let crater = Edit { place, act: Act::Impact { radius_m, depth_m } };
-            if wet { vec![crater] } else { vec![crater, Edit { place, act: heat }] }
-        }).collect();
+        let edits = strikes
+            .iter()
+            .zip(&afloat)
+            .flat_map(|(&(place, depth_m), &wet)| {
+                let crater = Edit { place, act: Act::Impact { radius_m, depth_m } };
+                if wet {
+                    vec![crater]
+                } else {
+                    vec![crater, Edit { place, act: heat }]
+                }
+            })
+            .collect();
         let around = |radius_m: f64| strikes.iter().map(|&(centre, _)| Brush { centre, radius_m }).collect();
         Meteors { edits, afloat, buried: around(BLANKET_RADII * radius_m), blasted: around(blast) }
     }
@@ -62,7 +74,10 @@ impl World {
     /// `Act::Plant`). The cells, and two edits for each, in their order.
     pub fn plant_edits(&self, planting: &[Brush], stand: Act) -> (Vec<Under>, Vec<Edit>) {
         let under = self.under(planting);
-        let edits = under.iter().flat_map(|u| [Act::Clear { share: u.share, about: nearest(planting, u.place) }, stand].map(|act| Edit { place: u.place, act })).collect();
+        let edits = under
+            .iter()
+            .flat_map(|u| [Act::Clear { share: u.share, about: nearest(planting, u.place) }, stand].map(|act| Edit { place: u.place, act }))
+            .collect();
         (under, edits)
     }
 
@@ -72,19 +87,26 @@ impl World {
     /// ground, its tall ones' trunks lie pointing away from that centre, the rest as remains).
     pub fn wreck_edits(&self, buried: &[Brush], blasted: &[Brush]) -> Vec<Edit> {
         let under = self.under(buried);
-        self.under(blasted).iter().filter(|u| crate::contract::land(self, u.cell) > 0.0).flat_map(|u| {
-            let b = under.iter().find(|c| c.cell == u.cell);
-            let share = b.map_or(0.0, |c| c.share);
-            let mut cell = Vec::new();
-            if let Some(c) = b {
-                cell.push(Edit { place: c.place, act: Act::Clear { share, about: nearest(buried, c.place) } });
-            }
-            // (The share past the blankets, of what the clearing left of the cell.)
-            if u.share > share {
-                cell.push(Edit { place: u.place, act: Act::Flatten { share: (u.share - share) / (1.0 - share), from: nearest(blasted, u.place) } });
-            }
-            cell
-        }).collect()
+        self.under(blasted)
+            .iter()
+            .filter(|u| crate::contract::land(self, u.cell) > 0.0)
+            .flat_map(|u| {
+                let b = under.iter().find(|c| c.cell == u.cell);
+                let share = b.map_or(0.0, |c| c.share);
+                let mut cell = Vec::new();
+                if let Some(c) = b {
+                    cell.push(Edit { place: c.place, act: Act::Clear { share, about: nearest(buried, c.place) } });
+                }
+                // (The share past the blankets, of what the clearing left of the cell.)
+                if u.share > share {
+                    cell.push(Edit {
+                        place: u.place,
+                        act: Act::Flatten { share: (u.share - share) / (1.0 - share), from: nearest(blasted, u.place) },
+                    });
+                }
+                cell
+            })
+            .collect()
     }
 
     /// The paints of rain `raining` (each its brush and depth, m) gathered by place, in the order each place was first
@@ -95,7 +117,9 @@ impl World {
         let side = self.map.side;
         let mut out: Vec<(Brush, [f64; 2], f64)> = Vec::new();
         for &(b, depth) in raining.iter().filter(|p| p.1 > 0.0) {
-            let near = |o: &&mut (Brush, [f64; 2], f64)| (o.0.centre[0] - b.centre[0]).hypot(o.0.centre[1] - b.centre[1]) * side <= self.cfg.edit_rain_place_radii * o.0.radius_m;
+            let near = |o: &&mut (Brush, [f64; 2], f64)| {
+                (o.0.centre[0] - b.centre[0]).hypot(o.0.centre[1] - b.centre[1]) * side <= self.cfg.edit_rain_place_radii * o.0.radius_m
+            };
             match out.iter_mut().find(near) {
                 Some(o) => (o.1, o.2) = ([o.1[0] + depth * b.centre[0], o.1[1] + depth * b.centre[1]], o.2 + depth),
                 None => out.push((b, [depth * b.centre[0], depth * b.centre[1]], depth)),
@@ -106,12 +130,21 @@ impl World {
 
     /// The deluges of the paints of rain `raining` (`rain_places`) as edits (`Act::Rain`).
     pub fn rain_edits(&self, raining: &[(Brush, f64)]) -> Vec<Edit> {
-        self.rain_places(raining).into_iter().map(|(b, depth_m)| Edit { place: b.centre, act: Act::Rain { radius_m: b.radius_m, depth_m } }).collect()
+        self.rain_places(raining)
+            .into_iter()
+            .map(|(b, depth_m)| Edit { place: b.centre, act: Act::Rain { radius_m: b.radius_m, depth_m } })
+            .collect()
     }
 
     /// The rain the paints `raining` have kept at the place of the brush `b`, m at its centre (`rain_places`); none kept: 0.
     pub fn rained_at(&self, raining: &[(Brush, f64)], b: Brush) -> f64 {
         let side = self.map.side;
-        self.rain_places(raining).iter().filter(|p| (p.0.centre[0] - b.centre[0]).hypot(p.0.centre[1] - b.centre[1]) * side <= self.cfg.edit_rain_place_radii * p.0.radius_m).map(|p| p.1).fold(0.0, f64::max)
+        self.rain_places(raining)
+            .iter()
+            .filter(|p| {
+                (p.0.centre[0] - b.centre[0]).hypot(p.0.centre[1] - b.centre[1]) * side <= self.cfg.edit_rain_place_radii * p.0.radius_m
+            })
+            .map(|p| p.1)
+            .fold(0.0, f64::max)
     }
 }

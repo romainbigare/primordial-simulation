@@ -1,10 +1,10 @@
 //! Prey eaters and what they use.
 
+use crate::support::{a_hunt, eater, of, twin_neighbours, ENERGY, FED_KG, HUNTER_ROW, LUSH_KG, MANY, PREY_KG_M2, SMALL_PREY_ROW};
 use pcore::fauna::{self, take, CROWD, FAITH, FORAGE, ROAM, WARM};
 use pcore::World;
 use worldgen::life::TAKER_KINDS;
 use worldgen::testkit::{self, Books};
-use crate::support::{ENERGY, FED_KG, HUNTER_ROW, LUSH_KG, MANY, PREY_KG_M2, SMALL_PREY_ROW, a_hunt, eater, of, twin_neighbours};
 
 /// Living mass of prey a m² that holds more than the energy a hunter digests of lush cover (`LUSH_KG`) when its gut splits no walls (a
 /// fifth of the cover's contents, `Physics::chewed`) and less than what a gut that splits them digests of it.
@@ -18,7 +18,14 @@ fn hunters_with_prey_to_spare_kill_what_they_use() {
     let killed = |prey_kg_m2: f64| a_hunt(SMALL_PREY_ROW, (1.0, prey_kg_m2));
     let (some, more) = (killed(PREY_KG_M2), killed(10.0 * PREY_KG_M2));
     println!("prey {:.0}: {:.0} eaten; prey {:.0}: {:.0} eaten", some.0, some.2, more.0, more.2);
-    assert!(some.2 > 0.0 && (more.2 - some.2).abs() <= 0.02 * some.2, "{} eaten of {:.0} prey, {} of {:.0}", some.2, some.0, more.2, more.0);
+    assert!(
+        some.2 > 0.0 && (more.2 - some.2).abs() <= 0.02 * some.2,
+        "{} eaten of {:.0} prey, {} of {:.0}",
+        some.2,
+        some.0,
+        more.2,
+        more.0
+    );
 }
 
 /// A plant-eater takes no more than it can use (laws.md 3b, satiety): a slot of the 3 kg kind with its store full, on
@@ -44,7 +51,13 @@ fn a_plant_eater_with_cover_to_spare_takes_what_it_uses() {
     };
     let (four, eight) = (taken(4.0), taken(8.0));
     println!("chewing 4 times as fast it took {:.4e} kg/m2 of {:.3}; 8 times as fast {:.4e} kg/m2", four.1, four.0, eight.1);
-    assert!(four.1 > 0.0 && four.1 < 0.5 * four.0 && (eight.1 - four.1).abs() <= 0.02 * four.1, "took {} of {} kg/m2, then {} kg/m2", four.1, four.0, eight.1);
+    assert!(
+        four.1 > 0.0 && four.1 < 0.5 * four.0 && (eight.1 - four.1).abs() <= 0.02 * four.1,
+        "took {} of {} kg/m2, then {} kg/m2",
+        four.1,
+        four.0,
+        eight.1
+    );
 }
 
 /// Cover hides prey (laws.md 3b, concealment): on the cover of a cell of ground wet through its growing season (a sward
@@ -64,8 +77,19 @@ fn cover_hides_small_prey_from_a_hunter() {
     };
     let (area, days, stock) = (4e6, 30.0, 1e4);
     let found = |screen: f64| {
-        let layers = take::Forage { prey: &[Some(1)], screen: &[screen], stock: &[stock], breaking: &[3e3], energy: &[ENERGY], walls: &[0.0], per_wall: 0.0, chewed: 0.0, opened: 0.5 };
-        let (hunter, prey) = (take::Eater { hunt: 5.0, sight: 4.0, ..eater(1.0, (0.0, 43_200.0, 30.0), 1) }, eater(1.0, (0.0, 43_200.0, 30.0), 1));
+        let layers = take::Forage {
+            prey: &[Some(1)],
+            screen: &[screen],
+            stock: &[stock],
+            breaking: &[3e3],
+            energy: &[ENERGY],
+            walls: &[0.0],
+            per_wall: 0.0,
+            chewed: 0.0,
+            opened: 0.5,
+        };
+        let (hunter, prey) =
+            (take::Eater { hunt: 5.0, sight: 4.0, ..eater(1.0, (0.0, 43_200.0, 30.0), 1) }, eater(1.0, (0.0, 43_200.0, 30.0), 1));
         take::scheme(&[hunter, prey], &layers, area, days).0[0][0]
     };
     let (open, small, large) = (found(0.0), found(screen(3.0)), found(screen(1e4)));
@@ -83,14 +107,27 @@ fn cover_hides_small_prey_from_a_hunter() {
 fn prey_are_found_only_while_they_are_out() {
     let (area, days) = (4e6, 30.0);
     let (stock, breaking, energy) = ([1e3, 1e4], [3e3, 3e3], [ENERGY, ENERGY]);
-    let layers = take::Forage { prey: &[None, Some(1)], screen: &[0.0, 0.0], stock: &stock, breaking: &breaking, energy: &energy, walls: &[0.0, 0.0], per_wall: 0.0, chewed: 0.0, opened: 0.5 };
+    let layers = take::Forage {
+        prey: &[None, Some(1)],
+        screen: &[0.0, 0.0],
+        stock: &stock,
+        breaking: &breaking,
+        energy: &energy,
+        walls: &[0.0, 0.0],
+        per_wall: 0.0,
+        chewed: 0.0,
+        opened: 0.5,
+    };
     let feeding = |most: f64| take::Eater { reach: vec![1.0, 0.0], most, ..eater(1.0, (1e-4, 43_200.0, 30.0), 2) };
     let hunter = || take::Eater { hunt: 0.2, sight: 4.0, reach: vec![0.0, 1.0], ..eater(1.0, (0.0, 43_200.0, 30.0), 2) };
     let all_day = take::scheme(&[hunter(), feeding(f64::INFINITY)], &layers, area, days).0;
     let a_day = all_day[1][0] * ENERGY / days;
     let quarter = take::scheme(&[hunter(), feeding(a_day / 4.0)], &layers, area, days).0;
     let (open, shy) = (all_day[0][1], quarter[0][1]);
-    println!("members found {open:.3} kg out all the time, {shy:.3} kg out a quarter of it (the eater digests {:.3e} of {a_day:.3e} J a day)", quarter[1][0] * ENERGY / days);
+    println!(
+        "members found {open:.3} kg out all the time, {shy:.3} kg out a quarter of it (the eater digests {:.3e} of {a_day:.3e} J a day)",
+        quarter[1][0] * ENERGY / days
+    );
     assert!(open > 0.0 && open < 0.1 * stock[1], "the hunter found {open} of {} kg", stock[1]);
     assert!((shy / open - 0.25).abs() < 0.02, "found {shy} kg of prey out a quarter of the time, {open} kg of prey out all of it");
 }
@@ -128,13 +165,27 @@ fn a_kill_takes_a_time() {
     let (area, days, stock, busy) = (4e6, 30.0, 1e6, 43_200.0);
     let kills = |m_hunter: f64, m_prey: f64| {
         let kill = take::kill_time(&ph, m_hunter, m_prey) / m_prey;
-        let layers = take::Forage { prey: &[Some(1)], screen: &[0.0], stock: &[stock], breaking: &[1.0], energy: &[ENERGY], walls: &[0.0], per_wall: 0.0, chewed: 0.0, opened: 0.5 };
+        let layers = take::Forage {
+            prey: &[Some(1)],
+            screen: &[0.0],
+            stock: &[stock],
+            breaking: &[1.0],
+            energy: &[ENERGY],
+            walls: &[0.0],
+            per_wall: 0.0,
+            chewed: 0.0,
+            opened: 0.5,
+        };
         let hunter = take::Eater { hunt: 1e6, sight: 1e3, kill: vec![kill], ..eater(1.0, (0.0, busy, 1e9), 1) };
         take::scheme(&[hunter, eater(1.0, (0.0, busy, 30.0), 1)], &layers, area, days).0[0][0] / m_prey
     };
     let limit = |m_hunter: f64, m_prey: f64| busy * days / take::kill_time(&ph, m_hunter, m_prey);
     let (large, small) = (kills(60.0, 60.0), kills(60.0, 0.03));
-    println!("a 60 kg hunter kills {large:.0} members of 60 kg, {small:.0} of 30 g in a month (at most {:.0} and {:.0})", limit(60.0, 60.0), limit(60.0, 0.03));
+    println!(
+        "a 60 kg hunter kills {large:.0} members of 60 kg, {small:.0} of 30 g in a month (at most {:.0} and {:.0})",
+        limit(60.0, 60.0),
+        limit(60.0, 0.03)
+    );
     for (h, p, k) in [(60.0, 60.0, large), (60.0, 0.03, small), (5.0, 3.0, kills(5.0, 3.0))] {
         assert!(k <= limit(h, p) * 1.0001 && k > 0.9 * limit(h, p), "{k} kills of {p} kg by {h} kg; the most is {}", limit(h, p));
     }
@@ -161,7 +212,8 @@ fn a_hunter_walks_toward_what_it_can_digest() {
         let books = Books::now(&w);
         pcore::step(&mut w);
         books.assert_kept(&w, 1e-9);
-        let hunters = |k: usize| of(&w, k).held().filter(|&x| of(&w, k).root[x] == HUNTER_ROW as u32).map(|x| of(&w, k).members(x)).sum::<f64>();
+        let hunters =
+            |k: usize| of(&w, k).held().filter(|&x| of(&w, k).root[x] == HUNTER_ROW as u32).map(|x| of(&w, k).members(x)).sum::<f64>();
         (hunters(prey), hunters(lush))
     };
     let ((no_gut_prey, no_gut_lush), (gut_prey, gut_lush)) = (shares(-9.0), shares(-4.0));
@@ -185,7 +237,8 @@ fn an_empty_member_gives_up_its_range() {
         let books = Books::now(&w);
         pcore::step(&mut w);
         books.assert_kept(&w, 1e-9);
-        let members = |k: usize| of(&w, k).held().filter(|&x| of(&w, k).root[x] == SMALL_PREY_ROW as u32).map(|x| of(&w, k).members(x)).sum::<f64>();
+        let members =
+            |k: usize| of(&w, k).held().filter(|&x| of(&w, k).root[x] == SMALL_PREY_ROW as u32).map(|x| of(&w, k).members(x)).sum::<f64>();
         let all: f64 = (0..w.mesh.cells().n()).map(members).sum();
         members(i) / all
     };

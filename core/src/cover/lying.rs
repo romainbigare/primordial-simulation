@@ -6,7 +6,7 @@
 
 use super::budget::{held, DIED, SEEDS_DIED};
 use super::seed::{lodge, Landed, Seed};
-use super::{built_kg, distance, Around, APART, Cover, Parts, FROST, NG, NO_ROOT, NP, SLOTS};
+use super::{built_kg, distance, Around, Cover, Parts, APART, FROST, NG, NO_ROOT, NP, SLOTS};
 
 /// Lots of seeds a cell's ground holds, whatever the kinds its cover may hold.
 const GROUND_LOTS: usize = 12;
@@ -87,7 +87,15 @@ impl Lying {
 /// plants sprout in days to weeks once warm and wet; Bewley 1997, from memory), and takes hold in the cover
 /// (`seed::lodge`); on no ground none wakes. Returns what dies, mol of each part (with a slot in deficit the waking seeds push out), for the
 /// cell's remains; its budget's flows and the seeds' flows are counted in `budget` and `counts`.
-pub(super) fn month(w: &World, c: &mut Cover, p: &Parts, a: &Around, (i, area, dt): (usize, f64, f64), budget: &mut [f64], counts: &mut Counters) -> [f64; NP] {
+pub(super) fn month(
+    w: &World,
+    c: &mut Cover,
+    p: &Parts,
+    a: &Around,
+    (i, area, dt): (usize, f64, f64),
+    budget: &mut [f64],
+    counts: &mut Counters,
+) -> [f64; NP] {
     let mut dead = [0.0; NP];
     if c.lying.held().next().is_none() {
         return dead;
@@ -131,7 +139,15 @@ pub(super) fn month(w: &World, c: &mut Cover, p: &Parts, a: &Around, (i, area, d
             let f = c.patches[k].share;
             let part: [f64; NP] = std::array::from_fn(|q| if k == last { left[q] } else { (up[q] * f).min(left[q]) });
             (0..NP).for_each(|q| left[q] -= part[q]);
-            match lodge(c, &mm, (&Seed { to: i as u32, mol: part, genes: g, root, heat: 0.0 }, None), &w.cfg, (area, foot.share, foot.strip, rooted), &mut recruits, k) {
+            match lodge(
+                c,
+                &mm,
+                (&Seed { to: i as u32, mol: part, genes: g, root, heat: 0.0 }, None),
+                &w.cfg,
+                (area, foot.share, foot.strip, rooted),
+                &mut recruits,
+                k,
+            ) {
                 Landed::In => {}
                 Landed::Out(m) => {
                     budget[DIED] -= held(&e, &m);

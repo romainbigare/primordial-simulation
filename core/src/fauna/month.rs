@@ -7,13 +7,13 @@
 //! of the cell's life (`life::book`), with its heat.
 
 use super::body::{body, Body};
+use super::deliver::{disperse, send};
 use super::grow::{grow, whole, Surplus};
+use super::gut::{digest, Digested, Gut};
 use super::hop::{self, Hops};
 use super::kill;
-use super::range::held_by;
-use super::deliver::{disperse, send};
 use super::lodge::{lodge, merge_alike, Packet};
-use super::gut::{digest, Digested, Gut};
+use super::range::held_by;
 use super::satiety;
 use super::show;
 use super::thirst::{self, Thirst};
@@ -22,8 +22,8 @@ use crate::contract::{self, Moves};
 use crate::life::{book, Books, Cell, Chunk, Parts, AGE, LACK, MATTER, NO_ROOT, NP, PHASE, SPENT, WET_TISSUE};
 use crate::math::one_minus_exp;
 use crate::rng::{Rng, Stream};
-use crate::{mols::Mols, units::DAY};
 use crate::World;
+use crate::{mols::Mols, units::DAY};
 
 /// The month of the takers of every cell of chunk `d` that holds any, in the order of its cells.
 pub fn step(w: &World, d: &mut Chunk) {
@@ -63,7 +63,11 @@ fn cell(w: &World, d: &mut Chunk, (p, gut): (&Parts, &Gut), i: usize) {
     let mut hopped: [f64; GROUPS] = std::array::from_fn(|g| bodies[g].n * hops[g % FS][g / FS].walked);
     (0..GROUPS).for_each(|g| plan.way[g] += hopped[g] * bodies[g].per_m);
     // Where no slot's work is cut the take is the one `liquids` found at full work (the same bodies, layers and days).
-    let (taken, searching, eating) = if plan.work == [1.0; GROUPS] { at_full } else { take::scheme(&take::eaters(&bodies, (&reach.share, &reach.kill), (&plan.work, &most)), &reach.forage(), area, days) };
+    let (taken, searching, eating) = if plan.work == [1.0; GROUPS] {
+        at_full
+    } else {
+        take::scheme(&take::eaters(&bodies, (&reach.share, &reach.kill), (&plan.work, &most)), &reach.forage(), area, days)
+    };
     let afoot: [f64; GROUPS] = std::array::from_fn(|g| bodies[g].walking * searching[g] / DAY);
     show::days(w, p, d, i, &bodies, (&plan.work, &plan.drink, &plan.drunk), &eating);
     let (mut took, mut walled, mut heat) = take::bite(w, d, (i, p), &layers, &taken);
@@ -103,7 +107,8 @@ fn cell(w: &World, d: &mut Chunk, (p, gut): (&Parts, &Gut), i: usize) {
         let (mut surplus, mut balance) = (Surplus { gained: [0.0; 2], matter: 0.0, holding: holding[x] }, 0.0);
         for (c, g) in [x, FS + x].into_iter().enumerate().filter(|&(_, g)| bodies[g].n > 0.0) {
             let burnt = bodies[g].heat(afoot[g], plan.work[g]) + plan.way[g] / (bodies[g].n * dt);
-            let (died, kept) = settle(w, (p, gut), (f, g, &bodies[g]), (&took[g], &walled[g], burnt, plan.lack[g]), (&mut liquid, &mut r, &mut b));
+            let (died, kept) =
+                settle(w, (p, gut), (f, g, &bodies[g]), (&took[g], &walled[g], burnt, plan.lack[g]), (&mut liquid, &mut r, &mut b));
             counts.takers_died.iter_mut().zip(died).for_each(|(a, d)| *a += d);
             (surplus.gained[c], surplus.matter, balance) = (kept.gained, surplus.matter + kept.matter, balance + kept.balance);
         }
@@ -121,7 +126,9 @@ fn cell(w: &World, d: &mut Chunk, (p, gut): (&Parts, &Gut), i: usize) {
     }
     lodge_newborns(w, (p, &mm), f, packets, (&mut b, &mut counts.takers_died[SPENT as usize]));
     // The liquid fetched from far cells is theirs (`deliver`).
-    f.out.drink.extend((0..GROUPS).filter(|&g| plan.drink[g].0 != i && plan.drink[g].1 > 0.0).map(|g| (plan.drink[g].0 as u32, plan.drink[g].1)));
+    f.out
+        .drink
+        .extend((0..GROUPS).filter(|&g| plan.drink[g].0 != i && plan.drink[g].1 > 0.0).map(|g| (plan.drink[g].0 as u32, plan.drink[g].1)));
     ends_heat(w, p, f, moves, (i, t), (e, &b));
 }
 
@@ -141,7 +148,12 @@ fn ends_heat(w: &World, p: &Parts, f: &mut Fauna, moves: &mut Moves, (i, t): (us
 /// What each group digests heats it by `feeding_heat` of the energy it digests (the heat increment of feeding): the heat
 /// of the digesting, W a member, is set in each body (`Body::fed`) from what it `took` (mol of each substance) and the
 /// share of it `walled` inside cells with walls.
-fn heat_of_feeding(w: &World, (p, gut): (&Parts, &Gut), bodies: &mut [Body; GROUPS], (took, walled): (&[Mols; GROUPS], &[[f64; NP]; GROUPS])) {
+fn heat_of_feeding(
+    w: &World,
+    (p, gut): (&Parts, &Gut),
+    bodies: &mut [Body; GROUPS],
+    (took, walled): (&[Mols; GROUPS], &[[f64; NP]; GROUPS]),
+) {
     let dt = w.cfg.calendar().month as f64;
     for (g, b) in bodies.iter_mut().enumerate().filter(|(_, b)| b.n > 0.0) {
         let part: [f64; NP] = std::array::from_fn(|q| took[g][p.sub[q]]);
@@ -151,7 +163,13 @@ fn heat_of_feeding(w: &World, (p, gut): (&Parts, &Gut), bodies: &mut [Body; GROU
 
 /// The newborns lodge in the order of their slots (`packets`: each with the stream of draws of its slot), then slots alike
 /// in every gene join.
-fn lodge_newborns(w: &World, (p, mm): (&Parts, &[f64; NF]), f: &mut Fauna, packets: Vec<(Packet, Rng)>, (b, died): (&mut Books<0>, &mut f64)) {
+fn lodge_newborns(
+    w: &World,
+    (p, mm): (&Parts, &[f64; NF]),
+    f: &mut Fauna,
+    packets: Vec<(Packet, Rng)>,
+    (b, died): (&mut Books<0>, &mut f64),
+) {
     let waiting: Vec<usize> = packets.iter().map(|q| q.0.x).collect();
     for (k, (packet, mut r)) in packets.into_iter().enumerate() {
         lodge(w, (f, &packet), (&sub(p), mm), (&mut r, b, died), &waiting[k + 1..]);
@@ -163,7 +181,8 @@ fn lodge_newborns(w: &World, (p, mm): (&Parts, &[f64; NF]), f: &mut Fauna, packe
 /// rest, floaters, bear none and walk away first), and per slot the walks of its adults and of its young (`hop::walks`).
 fn hops_of(w: &World, (i, cell): (usize, &Cell), bodies: &[Body; GROUPS], mm: &[f64; NF]) -> ([f64; FS], [[Hops; 2]; FS]) {
     let (f, area) = (&cell.fauna, contract::land(w, i));
-    let holding: [f64; FS] = std::array::from_fn(|x| if f.root[x] == NO_ROOT { 1.0 } else { held_by(f, x, w.life.sense.occupied(i, f.root[x])) });
+    let holding: [f64; FS] =
+        std::array::from_fn(|x| if f.root[x] == NO_ROOT { 1.0 } else { held_by(f, x, w.life.sense.occupied(i, f.root[x])) });
     let hops = std::array::from_fn(|x| {
         let body = if bodies[x].n > 0.0 { &bodies[x] } else { &bodies[FS + x] };
         if f.root[x] == NO_ROOT || body.n <= 0.0 || area <= 0.0 {
@@ -171,7 +190,8 @@ fn hops_of(w: &World, (i, cell): (usize, &Cell), bodies: &[Body; GROUPS], mm: &[
         }
         let at = ((&f.genes[x], f.root[x]), (body, f.living(mm, x) / area, satiety::fullness(&w.cfg.phys, f, mm, x)));
         let ranged = hop::walks(w, i, at.0, at.1, false);
-        let adults = if holding[x] < 1.0 { ranged.with_floaters(&hop::walks(w, i, at.0, at.1, true), 1.0 - holding[x]) } else { ranged.clone() };
+        let adults =
+            if holding[x] < 1.0 { ranged.with_floaters(&hop::walks(w, i, at.0, at.1, true), 1.0 - holding[x]) } else { ranged.clone() };
         [adults, ranged]
     });
     (holding, hops)
@@ -193,15 +213,28 @@ struct Liquids {
 /// the open liquid `found`, what they fetch by the way to the nearest open liquid of the rest (`way::fetch`), the work
 /// each keeps (`thirst::work`), and what they drink: their need beyond the liquid of what
 /// they eat, no more than their share and what they fetch, which is all of it where their work is cut.
-fn liquids(w: &World, p: &Parts, (i, bodies): (usize, &[Body; GROUPS]), (layers, reach, most): (&[take::Found], &take::Reach, &[f64; GROUPS]), found: &contract::Liquid) -> (Liquids, take::Solved) {
+fn liquids(
+    w: &World,
+    p: &Parts,
+    (i, bodies): (usize, &[Body; GROUPS]),
+    (layers, reach, most): (&[take::Found], &take::Reach, &[f64; GROUPS]),
+    found: &contract::Liquid,
+) -> (Liquids, take::Solved) {
     let (chem, dt) = (&w.chem, w.cfg.calendar().month as f64);
     let (lv, liquid_mm, days) = (chem.subs[p.liquid].lv, chem.subs[p.liquid].molar_mass, dt / DAY);
-    let at_full = take::scheme(&take::eaters(bodies, (&reach.share, &reach.kill), (&[1.0; GROUPS], most)), &reach.forage(), contract::land(w, i), days);
+    let at_full = take::scheme(
+        &take::eaters(bodies, (&reach.share, &reach.kill), (&[1.0; GROUPS], most)),
+        &reach.forage(),
+        contract::land(w, i),
+        days,
+    );
     let (full, searching) = (&at_full.0, &at_full.1);
     let matter = chem.subs[p.sub[MATTER]].molar_mass;
-    let wet: Vec<f64> = layers.iter().map(|f| f.shown.mol[p.sub[MATTER]] * matter / f.shown.kg * WET_TISSUE / (1.0 - WET_TISSUE) / liquid_mm).collect();
+    let wet: Vec<f64> =
+        layers.iter().map(|f| f.shown.mol[p.sub[MATTER]] * matter / f.shown.kg * WET_TISSUE / (1.0 - WET_TISSUE) / liquid_mm).collect();
     let afoot: [f64; GROUPS] = std::array::from_fn(|x| bodies[x].walking * searching[x] / DAY);
-    let thirsts: [Thirst; GROUPS] = std::array::from_fn(|x| Thirst::of(&bodies[x], afoot[x], (dt, lv), full[x].iter().zip(&wet).map(|(k, l)| k * l).sum()));
+    let thirsts: [Thirst; GROUPS] =
+        std::array::from_fn(|x| Thirst::of(&bodies[x], afoot[x], (dt, lv), full[x].iter().zip(&wet).map(|(k, l)| k * l).sum()));
     let mut given = thirst::shares(&thirsts, found.open + found.running + found.soft);
     let (mut work_of_way, mut drink, mut drunk) = ([0.0; GROUPS], [(i, 0.0); GROUPS], [0.0; GROUPS]);
     for x in (0..GROUPS).filter(|&x| bodies[x].n > 0.0) {
@@ -219,7 +252,13 @@ fn liquids(w: &World, p: &Parts, (i, bodies): (usize, &[Body; GROUPS]), (layers,
 /// (`gut::digest`, its gut splitting walls with the cell's `liquid`), and loses the members it could not keep, drawn
 /// from `r`: unpaid, worn out, frozen, and `lack` of them for the heat they could not shed even at rest. Returns the
 /// members that died by cause (`life::LACK` to `DROWNED`) and what it kept for growth.
-fn settle(w: &World, (p, gut): (&Parts, &Gut), (f, g, b): (&mut Fauna, usize, &Body), (took, walled, burnt, lack): (&[f64], &[f64; NP], f64, f64), (liquid, r, books): (&mut f64, &mut Rng, &mut Books<0>)) -> ([f64; crate::life::DEATHS], Digested) {
+fn settle(
+    w: &World,
+    (p, gut): (&Parts, &Gut),
+    (f, g, b): (&mut Fauna, usize, &Body),
+    (took, walled, burnt, lack): (&[f64], &[f64; NP], f64, f64),
+    (liquid, r, books): (&mut f64, &mut Rng, &mut Books<0>),
+) -> ([f64; crate::life::DEATHS], Digested) {
     let (chem, ph, dt) = (&w.chem, &w.cfg.phys, w.cfg.calendar().month as f64);
     let sub = sub(p);
     let part: [f64; NP] = std::array::from_fn(|q| took[p.sub[q]]);

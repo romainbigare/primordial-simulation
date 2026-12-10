@@ -130,7 +130,13 @@ fn broken(left: f64, right: f64, x: f64, t: f64) -> f64 {
     let (cl, xi) = ((G * left).sqrt(), x / t);
     let fan = |xi: f64| (2.0 * cl - xi).powi(2) / (9.0 * G);
     if right <= 0.0 {
-        return if xi < -cl { left } else if xi < 2.0 * cl { fan(xi) } else { 0.0 };
+        return if xi < -cl {
+            left
+        } else if xi < 2.0 * cl {
+            fan(xi)
+        } else {
+            0.0
+        };
     }
     // (The depth between the fan and the bore: the fan's velocity there meets the bore's, by halving.)
     let bore = |hm: f64| (0.5 * G * hm * (hm + right) / right).sqrt();
@@ -138,11 +144,23 @@ fn broken(left: f64, right: f64, x: f64, t: f64) -> f64 {
     let (mut lo, mut hi) = (right, left);
     for _ in 0..80 {
         let mid = 0.5 * (lo + hi);
-        if gap(mid) > 0.0 { lo = mid } else { hi = mid }
+        if gap(mid) > 0.0 {
+            lo = mid
+        } else {
+            hi = mid
+        }
     }
     let hm = 0.5 * (lo + hi);
     let um = 2.0 * (cl - (G * hm).sqrt());
-    if xi < -cl { left } else if xi < um - (G * hm).sqrt() { fan(xi) } else if xi < bore(hm) { hm } else { right }
+    if xi < -cl {
+        left
+    } else if xi < um - (G * hm).sqrt() {
+        fan(xi)
+    } else if xi < bore(hm) {
+        hm
+    } else {
+        right
+    }
 }
 
 /// The mean of the departure of a dam's break on a level frictionless bed 1 m wide from `broken`, over the mean depth
@@ -150,7 +168,13 @@ fn broken(left: f64, right: f64, x: f64, t: f64) -> f64 {
 fn dam_break(left: f64, right: f64, t: f64) -> f64 {
     let (across, dx) = (800, 1.0);
     let x0 = across as f64 * dx / 2.0;
-    let mut ground = Built { z: vec![0.0; across], start: (0..across).map(|k| if k < across / 2 { left } else { right }).collect(), open: vec![false; across], stems: Stems::of(Vec::new()), channels: Vec::new() };
+    let mut ground = Built {
+        z: vec![0.0; across],
+        start: (0..across).map(|k| if k < across / 2 { left } else { right }).collect(),
+        open: vec![false; across],
+        stems: Stems::of(Vec::new()),
+        channels: Vec::new(),
+    };
     let mut f = field(across, 1, dx, &mut ground);
     run(&mut f, &mut ground, &Law { g: G, n: 0.0, roots: 1.0 }, t);
     let d = depths(&f, across);
@@ -184,7 +208,11 @@ fn liquid_runs_downhill_fills_a_hollow_to_its_pass_and_leaves_over_it() {
     let (across, down, dx) = (60, 3, 10.0);
     let ground_at = |x: usize| {
         let slope = 20.0 - 0.3 * x as f64;
-        if (28..34).contains(&x) { slope - 2.0 } else { slope }
+        if (28..34).contains(&x) {
+            slope - 2.0
+        } else {
+            slope
+        }
     };
     let z: Vec<f64> = (0..across * down).map(|k| ground_at(k % across)).collect();
     let open: Vec<bool> = (0..across * down).map(|k| k % across >= across - 3).collect();
@@ -226,7 +254,13 @@ fn a_step_is_the_same_whichever_way_the_ground_is_turned() {
     let fold = |x: usize| x.min(n - 1 - x);
     let z: Vec<f64> = (0..n * n).map(|k| (fold(k % n), fold(k / n))).map(|(a, b)| rough(a.min(b) * n + a.max(b), 0.6)).collect();
     let mound = |k: usize| (2.0 - 0.3 * ((k % n) as f64 - 10.0).hypot((k / n) as f64 - 10.0)).max(0.0);
-    let mut ground = Built { z, start: (0..n * n).map(mound).collect(), open: vec![false; n * n], stems: Stems::of(vec![[0.01, 0.4]]), channels: Vec::new() };
+    let mut ground = Built {
+        z,
+        start: (0..n * n).map(mound).collect(),
+        open: vec![false; n * n],
+        stems: Stems::of(vec![[0.01, 0.4]]),
+        channels: Vec::new(),
+    };
     let mut f = field(n, n, 10.0, &mut ground);
     run(&mut f, &mut ground, &Law { g: G, n: 0.03, roots: 1.0 }, 300.0);
     let d = depths(&f, n * n);
@@ -253,6 +287,12 @@ fn a_surge_runs_farther_up_a_channel_than_over_its_banks() {
     let mut ground = Built { z, start, open, stems: Stems::of(vec![[0.02, 1.0]]), channels };
     let mut f = field(across, down, dx, &mut ground);
     run_risen(&mut f, &mut ground, &Law { g: G, n: 0.03, roots: 1.0 }, (300.0, 2.0));
-    let reach = |y: usize| (0..f.len()).filter(|&c| !f.open[c] && f.k[c] as usize / across == y && f.peak[c] as f64 > WET_LEAST_M).map(|c| f.k[c] as usize % across).max().unwrap_or(0);
+    let reach = |y: usize| {
+        (0..f.len())
+            .filter(|&c| !f.open[c] && f.k[c] as usize / across == y && f.peak[c] as f64 > WET_LEAST_M)
+            .map(|c| f.k[c] as usize % across)
+            .max()
+            .unwrap_or(0)
+    };
     assert!(reach(middle) > reach(0) + 2, "the surge ran {} samples up the channel, {} over the plain", reach(middle), reach(0));
 }

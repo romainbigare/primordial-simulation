@@ -1,7 +1,10 @@
 //! The working memory of Flow: its state and its caches.
 
 use super::{FlowView, Latent, Sp, State};
-use crate::{chem::Chemistry, flow::{air, land::NONE}};
+use crate::{
+    chem::Chemistry,
+    flow::{air, land::NONE},
+};
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 
 /// Working memory of the law: its saved state (`State`) and caches, rebuilt at each liquid step and when missing
@@ -101,7 +104,37 @@ pub struct Scratch {
 /// same as before. Of the parts of Flow under way, none is kept: a copy is taken between them.
 impl Clone for Scratch {
     fn clone(&self) -> Scratch {
-        let Scratch { state, lift_at, built_at, skin, cap, latent, z, head, shift, pd, alb, cover, henry, basin, cool, heat, za, vol, nt, capa, mass, gam, zair, ta, cond, hk, split, mixed, .. } = self;
+        let Scratch {
+            state,
+            lift_at,
+            built_at,
+            skin,
+            cap,
+            latent,
+            z,
+            head,
+            shift,
+            pd,
+            alb,
+            cover,
+            henry,
+            basin,
+            cool,
+            heat,
+            za,
+            vol,
+            nt,
+            capa,
+            mass,
+            gam,
+            zair,
+            ta,
+            cond,
+            hk,
+            split,
+            mixed,
+            ..
+        } = self;
         Scratch {
             state: state.clone(),
             lift_at: lift_at.clone(),
@@ -158,7 +191,17 @@ impl Scratch {
     }
     /// For Law 2, from the last flow step (`flow::ensure` builds it where Flow has not run).
     pub(crate) fn view(&self) -> FlowView<'_> {
-        FlowView { tg: &self.state.tg, skin: &self.skin, head: &self.head, lift_at: [&self.lift_at[0], &self.lift_at[1]], ta: &self.ta, latent: &self.latent, pk: &self.state.pk, z: &self.z, pd: &self.pd }
+        FlowView {
+            tg: &self.state.tg,
+            skin: &self.skin,
+            head: &self.head,
+            lift_at: [&self.lift_at[0], &self.lift_at[1]],
+            ta: &self.ta,
+            latent: &self.latent,
+            pk: &self.state.pk,
+            z: &self.z,
+            pd: &self.pd,
+        }
     }
     /// Heat capacity of a ground node or of a part of one with its share `skin` of its bed's skin and the loose amounts
     /// `amt`, mol, J/K (`ground::ground_cap` over `loose`).
@@ -167,7 +210,12 @@ impl Scratch {
     }
     /// Loose substances that may be liquid between `tmin` and `tmax`, K, or (with `dissolved`) gases dissolved in it.
     pub(in crate::flow) fn liquids(&self, chem: &Chemistry, (tmin, tmax): (f64, f64), dissolved: bool) -> Vec<usize> {
-        self.state.loose.iter().copied().filter(|&k| self.sp[k].melt <= tmax && (self.sp[k].boil > tmin || dissolved && chem.subs[k].solubility > 0.0)).collect()
+        self.state
+            .loose
+            .iter()
+            .copied()
+            .filter(|&k| self.sp[k].melt <= tmax && (self.sp[k].boil > tmin || dissolved && chem.subs[k].solubility > 0.0))
+            .collect()
     }
     /// The solids of the loose ground: loose substances solid in some node (melting above the coldest, `tmin`, K) that
     /// are none of the liquids `liq` (`liquids`): a liquid's frozen solid, snow or ice, is no ground.

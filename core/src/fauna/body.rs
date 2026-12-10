@@ -91,7 +91,14 @@ pub(super) struct Body {
 ///   at its pace of work (the allometry of a consumer's search rate over ground, Pawar, Dell and Savage 2012), over a
 ///   strip as wide as it sees on both sides while it walks at its speed: it sees prey in the open the distance
 ///   `hunt` / (2 `speed`) away (`sight`), less where the cover hides them (`take::visible`).
-pub(super) fn body(w: &World, p: &Parts, f: &Fauna, (x, mm): (usize, &[f64; NF]), t: f64, (fuel, remains, gathered): (f64, f64, f64)) -> Body {
+pub(super) fn body(
+    w: &World,
+    p: &Parts,
+    f: &Fauna,
+    (x, mm): (usize, &[f64; NF]),
+    t: f64,
+    (fuel, remains, gathered): (f64, f64, f64),
+) -> Body {
     let (chem, ph, g, n) = (&w.chem, &w.cfg.phys, &f.genes[x % FS], f.n[x]);
     if n <= 0.0 || f.mol[x][BODY] <= 0.0 {
         return Body::default();
@@ -170,14 +177,22 @@ impl Body {
     /// W: what it makes (`made`), and no less than its body loses where it keeps its heat (`lost`).
     pub(super) fn heat(&self, walk: f64, work: f64) -> f64 {
         let made = self.made(walk, work);
-        if self.warm { made.max(self.lost(made)) } else { made }
+        if self.warm {
+            made.max(self.lost(made))
+        } else {
+            made
+        }
     }
     /// The key liquid it sheds as vapour a s at that, mol (`heat`): what it makes beyond what its body loses where it
     /// keeps its heat, at the liquid's heat of vaporisation `lv`; none at its ground's temperature, where its heat goes to
     /// its ground.
     pub(super) fn vapour(&self, walk: f64, work: f64, lv: f64) -> f64 {
         let made = self.made(walk, work);
-        if self.warm { (made - self.lost(made)).max(0.0) / lv } else { 0.0 }
+        if self.warm {
+            (made - self.lost(made)).max(0.0) / lv
+        } else {
+            0.0
+        }
     }
     /// Its wear over `dt` s: the energy its body spends at rest (`rest`: Kleiber's law at its pace, its gut and its
     /// repair) per kg over `e_life` × `tissue` × 10^REPAIR, the rate a lifetime's energy per kg is a law of (Rubner 1908;
@@ -268,7 +283,9 @@ pub fn day_range(ph: &crate::Physics, m: f64) -> f64 {
 /// of a searching body is booked inside it (`body` takes its mean power out of it). The cost of
 /// its gut and its repair (genes) come on top of it, not out of it.
 pub fn field_activity(ph: &crate::Physics, m: f64, (pace, work): (f64, f64)) -> f64 {
-    ((1.0 - ph.feeding_heat) * ph.c_field * m.powf(ph.field_exp) * work - (ph.c_basal + ph.c_muscle) * m.powf(ph.upkeep_exp) * pace).max(0.0) / DAY
+    ((1.0 - ph.feeding_heat) * ph.c_field * m.powf(ph.field_exp) * work - (ph.c_basal + ph.c_muscle) * m.powf(ph.upkeep_exp) * pace)
+        .max(0.0)
+        / DAY
 }
 
 /// The walking speed of a taker of `m` kg living at its full pace of work, m/s: √(`walk_froude` g h), h its hip height

@@ -29,7 +29,11 @@ struct Near {
 
 impl Near {
     fn of(g: &Grid) -> Near {
-        Near { sides: (0..g.n()).map(|i| g.sides(i).map(|p| p.0)).collect(), rows: g.dx.iter().map(|&dx| [dx, g.dy, dx * g.dy]).collect(), across: g.across }
+        Near {
+            sides: (0..g.n()).map(|i| g.sides(i).map(|p| p.0)).collect(),
+            rows: g.dx.iter().map(|&dx| [dx, g.dy, dx * g.dy]).collect(),
+            across: g.across,
+        }
     }
     /// The width and the length of sample `i`, m (the lengths to its neighbours east or west and north or south).
     fn lengths(&self, i: usize) -> [f64; 2] {
@@ -47,7 +51,11 @@ impl Near {
         let ([e, w, n, s], [dx, dy]) = (self.sides[i], self.lengths(i));
         let lower = |a: usize, b: usize, len: f64| {
             let j = if h[a] <= h[b] { a } else { b };
-            if h[j] < h[i] { (j, (h[i] - h[j]) / len) } else { (i, 0.0) }
+            if h[j] < h[i] {
+                (j, (h[i] - h[j]) / len)
+            } else {
+                (i, 0.0)
+            }
         };
         [lower(e, w, dx), lower(n, s, dy)]
     }
@@ -96,7 +104,11 @@ impl Sliding<'_> {
     /// an edit only raised gives no more than came on it).
     fn can(&self, i: usize) -> f64 {
         let dug = |j: usize| self.h[j] < self.base[j] - DUG_M;
-        if self.fresh && (dug(i) || self.at.sides[i].iter().any(|&j| dug(j))) { f64::INFINITY } else { self.has[i] }
+        if self.fresh && (dug(i) || self.at.sides[i].iter().any(|&j| dug(j))) {
+            f64::INFINITY
+        } else {
+            self.has[i]
+        }
     }
 
     /// `v` m³ moved from sample `i` to its lower neighbour `j`, kept by their areas: `j` may give it on, later in the same

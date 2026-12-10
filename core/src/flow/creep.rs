@@ -1,7 +1,16 @@
 //! The yearly part of Flow: creep of loose solids.
 
-use super::{bare_share, land::{lift, molten, rise, shares_now}, on_land, potential::apply, range, Scratch};
-use crate::{store::{Batch, Class}, World};
+use super::{
+    bare_share,
+    land::{lift, molten, rise, shares_now},
+    on_land,
+    potential::apply,
+    range, Scratch,
+};
+use crate::{
+    store::{Batch, Class},
+    World,
+};
 
 /// Yearly: loose solids creep to lower neighbours, link by link, each from what the links before it left, booked in one
 /// call, out of land cells (`on_land`) down their slopes. Over each link they creep from the higher node
@@ -17,7 +26,10 @@ pub(super) fn creep(w: &mut World, s: &mut Scratch, dt: f64) {
     let mut amt: Vec<f64> = sol.iter().flat_map(|&k| w.store.amounts(Class::Ground)[k * n..(k + 1) * n].iter().copied()).collect();
     let (from, mut mob): (Vec<bool>, _) = ((0..n).map(|i| on_land(s, i)).collect(), vec![0.0; n]);
     for (q, &k) in sol.iter().enumerate() {
-        mob.iter_mut().enumerate().filter(|p| from[p.0]).for_each(|(i, m)| *m += amt[q * n + i] * (1.0 - molten(s, k, i)) * s.sp[k].v[0] * soft[q]);
+        mob.iter_mut()
+            .enumerate()
+            .filter(|p| from[p.0])
+            .for_each(|(i, m)| *m += amt[q * n + i] * (1.0 - molten(s, k, i)) * s.sp[k].v[0] * soft[q]);
     }
     let ks: Vec<u16> = sol.iter().map(|&k| k as u16).collect();
     let mut moved = Batch::new([Class::Ground; 2], &ks);

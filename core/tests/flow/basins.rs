@@ -1,10 +1,10 @@
 //! Low basins and the liquid they take up.
 
+use crate::support::{store_m3, DT, LIQUID_STEP};
 use pcore::chem::Phase;
 use pcore::store::{Class, Node};
 use pcore::{World, AIR};
 use worldgen::testkit::{flow_step, hold_ground, set_amount, set_heat, Books, LIQUID};
-use crate::support::{DT, LIQUID_STEP, store_m3};
 
 /// The height the liquid of cell `i` stands at, m: the level the liquid over what its pores hold reaches over its own
 /// ground (its lowest ground where none stands).
@@ -36,7 +36,11 @@ fn basin_under(w: &World, top: impl Fn(&World, usize) -> f64) -> (Vec<usize>, us
 /// as one with its body).
 fn wholly_under(w: &World, cells: &[usize]) -> Vec<usize> {
     let (s, leaves) = (w.terrain_samples(), w.map.leaves());
-    cells.iter().copied().filter(|&i| leaves[i].split(pcore::space::terrain::SAMPLE_DEPTH).all(|f| s.h[s.index(&f)] < liquid_top(w, i))).collect()
+    cells
+        .iter()
+        .copied()
+        .filter(|&i| leaves[i].split(pcore::space::terrain::SAMPLE_DEPTH).all(|f| s.h[s.index(&f)] < liquid_top(w, i)))
+        .collect()
 }
 
 /// The low basin of each air block mixes its heat in a month (laws.md 1.2): an island's low basin (one block) with
@@ -72,7 +76,13 @@ fn the_low_basin_under_one_air_node_takes_up_gas_as_one_liquid() {
     let mut w = worldgen::testkit::small_world();
     w.cfg.dissolve = 1.0;
     let (n, c) = (w.mesh.cells().n(), &w.chem);
-    let k = init.air.iter().map(|p| p.0).filter(|&k| c.subs[k].boil < 250.0).max_by(|&a, &b| c.subs[a].solubility.total_cmp(&c.subs[b].solubility)).unwrap();
+    let k = init
+        .air
+        .iter()
+        .map(|p| p.0)
+        .filter(|&k| c.subs[k].boil < 250.0)
+        .max_by(|&a, &b| c.subs[a].solubility.total_cmp(&c.subs[b].solubility))
+        .unwrap();
     let basin = basin_under(&w, liquid_top).0;
     let cells = wholly_under(&w, &basin);
     let j = (0..w.mesh.level(AIR).n()).max_by_key(|&j| cells.iter().filter(|&&i| w.mesh.up(i, 0, AIR) == j).count()).unwrap();
@@ -111,7 +121,8 @@ fn nothing_sinks_or_seeps_under_the_low_basin() {
     let cells = wholly_under(&w, &basin_under(&w, |w, i| liquid_top(w, i) - 1.0).0);
     assert!(!cells.is_empty(), "no cell all under the basin");
     let land: Vec<usize> = (0..w.mesh.cells().n()).filter(|&i| w.is_land(i)).collect();
-    let (under, on_land) = (cells.iter().map(|&i| store_m3(&w, i)).collect::<Vec<f64>>(), land.iter().map(|&i| store_m3(&w, i)).collect::<Vec<f64>>());
+    let (under, on_land) =
+        (cells.iter().map(|&i| store_m3(&w, i)).collect::<Vec<f64>>(), land.iter().map(|&i| store_m3(&w, i)).collect::<Vec<f64>>());
     for _ in 0..12 {
         worldgen::testkit::flow_step(&mut w, LIQUID_STEP);
     }

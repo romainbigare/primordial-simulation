@@ -50,7 +50,18 @@ pub enum Pass {
 
 impl Pass {
     /// Every pass, in the order of a month.
-    pub const ALL: [Pass; 10] = [Pass::Stands, Pass::Surroundings, Pass::Soil, Pass::Build, Pass::Air, Pass::Liquid, Pass::Creep, Pass::Refresh, Pass::Life, Pass::Change];
+    pub const ALL: [Pass; 10] = [
+        Pass::Stands,
+        Pass::Surroundings,
+        Pass::Soil,
+        Pass::Build,
+        Pass::Air,
+        Pass::Liquid,
+        Pass::Creep,
+        Pass::Refresh,
+        Pass::Life,
+        Pass::Change,
+    ];
 
     /// The pass's name, for the tape's columns and the messages of the checks.
     pub const fn name(self) -> &'static str {

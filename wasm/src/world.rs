@@ -5,7 +5,6 @@ use pcore::Config;
 use worldgen::life::{Seeding, FIXERS};
 use worldgen::schedule::Schedule;
 
-
 /// Make an island of `size` x `size` cells and the large shape of `drawn` (`shape_of`) from `seed` between the latitudes
 /// `south` and `north` (`island`), its cells holding at most `variety` kinds of cover (`Config::variety`), standing in
 /// the planet's air where they are given (`worldgen::planet::stand`, the table the build holds), its weather soft where `soft`
@@ -27,7 +26,10 @@ pub extern "C" fn new_world(seed: u32, size: u32, south: f64, north: f64, drawn:
     // Its ground gets Flow's state from its heat first, as `ew run` gives a new world's, so the same seed makes the
     // same world in the page as on the command line.
     pcore::flow::state(&mut world, true);
-    let plan = Schedule { takers: Some(TAKERS_YEAR), ..Schedule::new(Some(LIFE_YEAR), &worldgen::life::ROSTER, Seeding { rounds: SPRAY_ROUNDS, fixers: FIXERS }) };
+    let plan = Schedule {
+        takers: Some(TAKERS_YEAR),
+        ..Schedule::new(Some(LIFE_YEAR), &worldgen::life::ROSTER, Seeding { rounds: SPRAY_ROUNDS, fixers: FIXERS })
+    };
     let kept = tape::Kept::new(&world);
     LIVE.with(|c| *c.borrow_mut() = Some(Live::new(world, (plan, kept))));
     0

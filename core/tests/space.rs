@@ -1,10 +1,10 @@
 //! Space: the mesh of a map has its cells (areas, links, the air as a coarser level), cells of many squares among
 //! them; and the terrain's channels on its samples.
 
-use pcore::{World, AIR};
 use pcore::space::square::Square;
 use pcore::space::tree::BLOCK;
 use pcore::space::{Leaf, Level, Mesh};
+use pcore::{World, AIR};
 use std::collections::BTreeSet;
 
 const SIDE: f64 = 2000.0;
@@ -33,7 +33,9 @@ fn corners(sq: &Square, mesh: &Mesh) {
     };
     for l in 0..lv.a().len() {
         let (p, q) = (&leaves[lv.a()[l] as usize], &leaves[lv.b()[l] as usize]);
-        let touch = |p: &Leaf, q: &Leaf| [(true, true), (true, false)].iter().any(|&(e, s)| corner(p, (q.x, if s { q.y } else { q.y + q.side() }), e, s));
+        let touch = |p: &Leaf, q: &Leaf| {
+            [(true, true), (true, false)].iter().any(|&(e, s)| corner(p, (q.x, if s { q.y } else { q.y + q.side() }), e, s))
+        };
         assert!(lv.width()[l] > 0.0 || touch(p, q) || touch(q, p), "a link of no width joins cells that meet at a point");
     }
     for c in leaves {
@@ -43,7 +45,9 @@ fn corners(sq: &Square, mesh: &Mesh) {
         }
         let at = |dx: u64, dy: u64| mesh.tree().cell_at([(x + across - dx) % across, y - dy]);
         let [nw, ne, sw, se] = [at(1, 1), at(0, 1), at(1, 0), at(0, 0)];
-        let meet = corner(&leaves[ne], (x, y), false, true) && corner(&leaves[sw], (x, y), true, false) && corner(&leaves[se], (x, y), false, false);
+        let meet = corner(&leaves[ne], (x, y), false, true)
+            && corner(&leaves[sw], (x, y), true, false)
+            && corner(&leaves[se], (x, y), false, false);
         for (i, j) in [(nw, se), (ne, sw)].into_iter().filter(|_| meet) {
             let near = leaves[i].depth.abs_diff(leaves[j].depth) <= 1;
             assert!(lv.link(i, j).is_some() || !near || links(i) == 8 || links(j) == 8, "the cells across a corner where four meet link");
@@ -90,7 +94,16 @@ fn the_square_mesh_has_the_maps_cells_and_links() {
         let (aw, ah) = (sq.w.div_ceil(SCALE) as i64, sq.h.div_ceil(SCALE) as i64);
         assert_eq!(air.a().len() as i64, 4 * aw * ah - 3 * aw - 3 * ah + 2);
         let border: f64 = air.width().iter().sum();
-        let fine: f64 = lv.a().iter().zip(lv.b()).zip(lv.width()).filter(|((&a, &b), _)| sq.xy(a as usize).0 / SCALE != sq.xy(b as usize).0 / SCALE || sq.xy(a as usize).1 / SCALE != sq.xy(b as usize).1 / SCALE).map(|(_, &wd)| wd).sum();
+        let fine: f64 = lv
+            .a()
+            .iter()
+            .zip(lv.b())
+            .zip(lv.width())
+            .filter(|((&a, &b), _)| {
+                sq.xy(a as usize).0 / SCALE != sq.xy(b as usize).0 / SCALE || sq.xy(a as usize).1 / SCALE != sq.xy(b as usize).1 / SCALE
+            })
+            .map(|(_, &wd)| wd)
+            .sum();
         assert_eq!(border, fine, "a block's border is the borders of its squares");
     }
 }
@@ -153,11 +166,16 @@ fn a_globe_covers_its_sphere_and_wraps_east_to_west() {
     assert!(lv.area()[sq.idx(0, 0)] < lv.area()[sq.idx(0, rows / 2)] / 4.0, "a cell at a pole is narrow");
     // The first and the last cell of a row, on the cells' level and on the air's.
     let air = |x: usize| mesh.up(sq.idx(x, SCALE), 0, 1);
-    for (lv, (east, west), width) in [(lv, (sq.idx(0, 3), sq.idx(sq.w - 1, 3)), sq.side), (mesh.level(1), (air(0), air(sq.w - 1)), SCALE as f64 * sq.side)] {
+    for (lv, (east, west), width) in
+        [(lv, (sq.idx(0, 3), sq.idx(sq.w - 1, 3)), sq.side), (mesh.level(1), (air(0), air(sq.w - 1)), SCALE as f64 * sq.side)]
+    {
         let l = lv.link(east, west).expect("a link across the wrap");
         assert!((lv.width()[l] / width - 1.0).abs() < 1e-12, "it crosses a whole border");
         let way = lv.offset(west, east);
-        assert!(way[0] > 0.0 && way[1].abs() < 1e-6 && (way[0] / lv.dist()[l] - 1.0).abs() < 1e-9, "the next cell east lies a link away: {way:?}");
+        assert!(
+            way[0] > 0.0 && way[1].abs() < 1e-6 && (way[0] / lv.dist()[l] - 1.0).abs() < 1e-9,
+            "the next cell east lies a link away: {way:?}"
+        );
     }
 }
 
@@ -199,7 +217,10 @@ fn cells_of_many_sizes_cover_their_squares_and_keep_the_borders() {
         let near = |a: f64, b: f64| (a / b - 1.0).abs() < 1e-12;
         assert!((0..lv.n()).all(|i| near(area[i], lv.area()[i])), "the cells cover their squares");
         let (air, plain_air) = (mesh.level(AIR), plain.level(AIR));
-        assert!(air.n() == plain_air.n() && (0..air.n()).all(|j| near(air.area()[j], plain_air.area()[j])), "the air level is that of the squares");
+        assert!(
+            air.n() == plain_air.n() && (0..air.n()).all(|j| near(air.area()[j], plain_air.area()[j])),
+            "the air level is that of the squares"
+        );
         assert!(air.width().iter().zip(plain_air.width()).all(|(&a, &b)| a == b || near(a, b)), "with the borders of the squares");
         let mut border = vec![0.0; lv.a().len()];
         for p in 0..plain.cells().a().len() {
@@ -241,7 +262,11 @@ fn a_tree_of_three_depths_keeps_the_borders_and_the_area_of_its_block() {
     assert_eq!(mesh.level(AIR).area(), [block * block]);
     assert!((0..lv.n()).all(|i| mesh.tree().cell_at(cells[i].corner()) == i && lv.around(i).0.len() <= 8));
     // The length of a cell's sides inside the map, m.
-    let inside = |l: &Leaf| [l.x > 0, l.y > 0, l.x + l.side() < BLOCK, l.y + l.side() < BLOCK].iter().filter(|&&s| s).count() as f64 * l.side() as f64 / BLOCK as f64 * block;
+    let inside = |l: &Leaf| {
+        [l.x > 0, l.y > 0, l.x + l.side() < BLOCK, l.y + l.side() < BLOCK].iter().filter(|&&s| s).count() as f64 * l.side() as f64
+            / BLOCK as f64
+            * block
+    };
     let mut borders = vec![0.0; lv.n()];
     for l in 0..lv.a().len() {
         let (a, b) = (lv.a()[l] as usize, lv.b()[l] as usize);
@@ -295,7 +320,10 @@ fn the_wear_keeps_what_it_moves() {
     let b = s.books;
     println!("taken {:.4e} m3, in the basins {:.4e}, on the shelf {:.4e}, by the high stand {:.4e}, not laid {:.4e}, beyond {:.4e}; held back {:.4e}", b.taken, b.settled, b.shelf, b.high, b.unlaid, b.beyond, b.held);
     assert!(b.taken > 0.0 && b.settled > 0.0 && b.shelf > 0.0, "{b:?}");
-    assert!(((b.settled + b.shelf + b.high + b.unlaid + b.beyond) / b.taken - 1.0).abs() < 1e-9 && b.beyond.abs() < 1e-9 * b.taken, "{b:?}");
+    assert!(
+        ((b.settled + b.shelf + b.high + b.unlaid + b.beyond) / b.taken - 1.0).abs() < 1e-9 && b.beyond.abs() < 1e-9 * b.taken,
+        "{b:?}"
+    );
     assert!(s.loose.iter().all(|&d| d >= 0.0), "loose ground under none");
     assert!(s.age.iter().chain(&s.h).all(|x| x.is_finite()), "a height or an age not finite");
 }
@@ -347,10 +375,16 @@ fn the_terrains_channels_run_down() {
         }
         None
     };
-    assert!((0..s.h.len()).filter(|&k| s.h[k] >= 0.0).all(|k| end(k).is_some_and(|e| s.h[e] < 0.0)), "every sample of land drains to the low ground");
+    assert!(
+        (0..s.h.len()).filter(|&k| s.h[k] >= 0.0).all(|k| end(k).is_some_and(|e| s.h[e] < 0.0)),
+        "every sample of land drains to the low ground"
+    );
     for (k, &p) in s.pond.iter().enumerate().filter(|q| *q.1 != NONE && s.ponds[*q.1 as usize].pass != NONE) {
         let pond = s.ponds[p as usize];
-        assert!(s.h[k] < pond.level && s.pond[pond.pass as usize] == NONE && s.h[pond.pass as usize] == pond.level, "sample {k} under its pond's pass");
+        assert!(
+            s.h[k] < pond.level && s.pond[pond.pass as usize] == NONE && s.h[pond.pass as usize] == pond.level,
+            "sample {k} under its pond's pass"
+        );
     }
     println!("{} ponds over {} samples", s.ponds.len(), s.pond.iter().filter(|&&p| p != NONE).count());
 }

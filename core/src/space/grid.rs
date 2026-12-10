@@ -152,7 +152,12 @@ impl Grid {
         let (r, c) = ((k / self.across) as i64, (k % self.across) as i64);
         let or_own = |j: Option<usize>| j.unwrap_or(k);
         let dx = self.dx[r as usize];
-        [(or_own(self.at(r, c + 1)), dx), (or_own(self.at(r, c - 1)), dx), (or_own(self.at(r - 1, c)), self.dy), (or_own(self.at(r + 1, c)), self.dy)]
+        [
+            (or_own(self.at(r, c + 1)), dx),
+            (or_own(self.at(r, c - 1)), dx),
+            (or_own(self.at(r - 1, c)), self.dy),
+            (or_own(self.at(r + 1, c)), self.dy),
+        ]
     }
 
     /// The mean of `x` over the square of samples of side 2r + 1 about each sample, r the samples in `half` m (by its

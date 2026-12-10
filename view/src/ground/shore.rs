@@ -120,7 +120,11 @@ fn pond_near(s: &Samples, k: usize, levels: &[f64]) -> u32 {
         .filter(|&(dc, dr)| s.pond[at(c + dc, r + dr)] != NONE && levels[s.pond[at(c + dc, r + dr)] as usize] > f64::NEG_INFINITY)
         .min_by_key(|&(dc, dr)| dc * dc + dr * dr);
     let q = near.map_or(NONE, |(dc, dr)| s.pond[at(c + dc, r + dr)]);
-    if q != NONE && s.pond[k] == NONE && s.h[k] < levels[q as usize] { NONE } else { q }
+    if q != NONE && s.pond[k] == NONE && s.h[k] < levels[q as usize] {
+        NONE
+    } else {
+        q
+    }
 }
 
 /// The pond beside a point (`Shore::beside`; `NONE`: none) and its level, m (NaN: none), the share of the point's
@@ -153,7 +157,16 @@ impl Shore {
         let n = s.h.len();
         let levels = levels_of(s, &[]);
         let pond: Vec<u32> = (0..n).map(|k| pond_near(s, k, &levels)).collect();
-        let mut shore = Shore { across: s.across, down: s.down, pond, levels, stood: Vec::new(), offset: vec![0.0; n], depth: vec![0.0; n], far: vec![false; n] };
+        let mut shore = Shore {
+            across: s.across,
+            down: s.down,
+            pond,
+            levels,
+            stood: Vec::new(),
+            offset: vec![0.0; n],
+            depth: vec![0.0; n],
+            far: vec![false; n],
+        };
         let all: Vec<usize> = (0..n).collect();
         shore.smooth(s, &all, &all);
         shore.far = (0..n).map(|k| shore.far_at(k)).collect();
@@ -166,9 +179,16 @@ impl Shore {
     /// samples whose offset or depth may differ.
     pub(super) fn update(&mut self, old: &Samples, new: &Samples) -> Vec<bool> {
         let (was, now) = (std::mem::take(&mut self.levels), levels_of(new, &self.stood));
-        let level_moved = |q: u32| q != NONE && (q as usize >= was.len() || q as usize >= now.len() || was[q as usize].to_bits() != now[q as usize].to_bits());
+        let level_moved = |q: u32| {
+            q != NONE && (q as usize >= was.len() || q as usize >= now.len() || was[q as usize].to_bits() != now[q as usize].to_bits())
+        };
         let read: Vec<bool> = (0..new.h.len())
-            .map(|k| old.h[k].to_bits() != new.h[k].to_bits() || old.pond[k] != new.pond[k] || level_moved(new.pond[k]) || level_moved(old.pond[k]))
+            .map(|k| {
+                old.h[k].to_bits() != new.h[k].to_bits()
+                    || old.pond[k] != new.pond[k]
+                    || level_moved(new.pond[k])
+                    || level_moved(old.pond[k])
+            })
             .collect();
         self.levels = now;
         self.refresh(new, &read)
@@ -182,7 +202,8 @@ impl Shore {
         // (A sample's held height reads its own pond and height alone; the smoothing reads those of its rows and columns.)
         let rows = super::rebuild::near(new, &near_pond, SMOOTH_REACH);
         let both = super::rebuild::near(new, &rows, SMOOTH_REACH);
-        let (across, wide): (Vec<usize>, Vec<usize>) = ((0..new.h.len()).filter(|&k| both[k]).collect(), (0..new.h.len()).filter(|&k| rows[k]).collect());
+        let (across, wide): (Vec<usize>, Vec<usize>) =
+            ((0..new.h.len()).filter(|&k| both[k]).collect(), (0..new.h.len()).filter(|&k| rows[k]).collect());
         self.smooth(new, &across, &wide);
         let far = super::rebuild::near(new, &rows, FAR_SAMPLES);
         (0..new.h.len()).filter(|&k| far[k]).for_each(|k| self.far[k] = self.far_at(k));
@@ -224,7 +245,8 @@ impl Shore {
     fn far_at(&self, k: usize) -> bool {
         let (c, r) = ((k % self.across) as i64, (k / self.across) as i64);
         let at = |c: i64, r: i64| r.clamp(0, self.down as i64 - 1) as usize * self.across + c.clamp(0, self.across as i64 - 1) as usize;
-        let all = |f: &dyn Fn(usize) -> bool| (-FAR_SAMPLES..=FAR_SAMPLES).all(|dr| (-FAR_SAMPLES..=FAR_SAMPLES).all(|dc| f(at(c + dc, r + dr))));
+        let all =
+            |f: &dyn Fn(usize) -> bool| (-FAR_SAMPLES..=FAR_SAMPLES).all(|dr| (-FAR_SAMPLES..=FAR_SAMPLES).all(|dc| f(at(c + dc, r + dr))));
         all(&|j| self.offset[j] >= SHORE_M) || all(&|j| self.offset[j] <= -SHORE_M && self.depth[j] <= -WATER_M)
     }
 
@@ -235,7 +257,10 @@ impl Shore {
     fn about(&self, p: [f64; 2]) -> [(usize, f64); 4] {
         let (u, w) = (p[0] - 0.5, p[1] - 0.5);
         let (fx, fy) = (ease(0.0, 1.0, u - u.floor()), ease(0.0, 1.0, w - w.floor()));
-        let at = |dc: i64, dr: i64| (w.floor() as i64 + dr).clamp(0, self.down as i64 - 1) as usize * self.across + (u.floor() as i64 + dc).clamp(0, self.across as i64 - 1) as usize;
+        let at = |dc: i64, dr: i64| {
+            (w.floor() as i64 + dr).clamp(0, self.down as i64 - 1) as usize * self.across
+                + (u.floor() as i64 + dc).clamp(0, self.across as i64 - 1) as usize
+        };
         [(at(0, 0), (1.0 - fx) * (1.0 - fy)), (at(1, 0), fx * (1.0 - fy)), (at(0, 1), (1.0 - fx) * fy), (at(1, 1), fx * fy)]
     }
 
@@ -245,9 +270,12 @@ impl Shore {
     /// point's weight on the samples about it that have one (`Beside::share`).
     pub(super) fn beside(&self, p: [f64; 2]) -> Beside {
         let own = (p[1] as usize).min(self.down - 1) * self.across + (p[0] as usize).min(self.across - 1);
-        let heaviest = |about: &[(usize, f64)]| about.iter().filter(|(k, _)| self.pond[*k] != NONE).max_by(|a, b| a.1.total_cmp(&b.1)).map(|(k, _)| self.pond[*k]);
+        let heaviest = |about: &[(usize, f64)]| {
+            about.iter().filter(|(k, _)| self.pond[*k] != NONE).max_by(|a, b| a.1.total_cmp(&b.1)).map(|(k, _)| self.pond[*k])
+        };
         let about = self.about(p);
-        let pond = if self.pond[own] != NONE { self.pond[own] } else { heaviest(&about).or_else(|| heaviest(&self.spline(p))).unwrap_or(NONE) };
+        let pond =
+            if self.pond[own] != NONE { self.pond[own] } else { heaviest(&about).or_else(|| heaviest(&self.spline(p))).unwrap_or(NONE) };
         let level = if pond == NONE { f64::NAN } else { self.levels[pond as usize] };
         Beside { pond, level, share: share_of(&about, |k| self.pond[k] != NONE), about }
     }
@@ -275,7 +303,8 @@ impl Shore {
         let (wx, wy) = (bspline(u - u.floor()), bspline(w - w.floor()));
         std::array::from_fn(|n| {
             let (i, j) = (n % 4, n / 4);
-            let k = (r + j as i64 - 1).clamp(0, self.down as i64 - 1) as usize * self.across + (c + i as i64 - 1).clamp(0, self.across as i64 - 1) as usize;
+            let k = (r + j as i64 - 1).clamp(0, self.down as i64 - 1) as usize * self.across
+                + (c + i as i64 - 1).clamp(0, self.across as i64 - 1) as usize;
             (k, wy[j] * wx[i])
         })
     }
@@ -305,7 +334,10 @@ impl Shore {
             if self.at(p).0 <= -MOUTH_UNDER_M {
                 return p;
             }
-            let slope = [self.at([p[0] + MOUTH_STEP, p[1]]).0 - self.at([p[0] - MOUTH_STEP, p[1]]).0, self.at([p[0], p[1] + MOUTH_STEP]).0 - self.at([p[0], p[1] - MOUTH_STEP]).0];
+            let slope = [
+                self.at([p[0] + MOUTH_STEP, p[1]]).0 - self.at([p[0] - MOUTH_STEP, p[1]]).0,
+                self.at([p[0], p[1] + MOUTH_STEP]).0 - self.at([p[0], p[1] - MOUTH_STEP]).0,
+            ];
             let steep = slope[0].hypot(slope[1]);
             if steep < 1e-9 {
                 break;
@@ -333,7 +365,10 @@ impl Shore {
         let (level, share) = (by.level, by.share);
         let (mut d, depth) = self.at(p);
         if mouth[0] > 0.0 {
-            let slope = [self.at([p[0] + MOUTH_STEP, p[1]]).0 - self.at([p[0] - MOUTH_STEP, p[1]]).0, self.at([p[0], p[1] + MOUTH_STEP]).0 - self.at([p[0], p[1] - MOUTH_STEP]).0];
+            let slope = [
+                self.at([p[0] + MOUTH_STEP, p[1]]).0 - self.at([p[0] - MOUTH_STEP, p[1]]).0,
+                self.at([p[0], p[1] + MOUTH_STEP]).0 - self.at([p[0], p[1] - MOUTH_STEP]).0,
+            ];
             let from_shore = d.abs() * 2.0 * MOUTH_STEP / slope[0].hypot(slope[1]).max(1e-9);
             d -= mouth[0] * (1.0 - ease(0.0, mouth[1], from_shore));
         }

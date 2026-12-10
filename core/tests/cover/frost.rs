@@ -62,6 +62,10 @@ fn lots_land_by_the_kernel() {
     for (leaf, &share) in whole.iter().filter(|(_, s)| **s * DRAWS as f64 > ENOUGH) {
         let want = kernel_share(&coarse, i, coarse.map.cell(*leaf).expect("a cell"));
         let se = (want * (1.0 - want) / DRAWS as f64).sqrt();
-        assert!((share - want).abs() <= SIGMAS * se, "{leaf:?}: {share} lands, the kernel says {want}, {SIGMAS} standard errors are {}", SIGMAS * se);
+        assert!(
+            (share - want).abs() <= SIGMAS * se,
+            "{leaf:?}: {share} lands, the kernel says {want}, {SIGMAS} standard errors are {}",
+            SIGMAS * se
+        );
     }
 }

@@ -28,10 +28,10 @@ use forcing::{fill, Joined};
 use read::{Cache, Reader};
 use rise::Rise;
 pub(super) use rise::{rung, RUNGS};
-use step::{Forced, Law, Room};
-pub(super) use step::WET_LEAST_M;
 use std::collections::BTreeMap;
 use std::sync::Arc;
+pub(super) use step::WET_LEAST_M;
+use step::{Forced, Law, Room};
 
 /// A step lasts no more than this share of the time a forcing takes (a surge's passage, a storm): its rise and its
 /// rain are followed in that many steps at least.
@@ -124,7 +124,25 @@ impl Course {
         let s = w.terrain_samples();
         let dy = w.map.length(crate::space::terrain::SAMPLE_DEPTH);
         let grid = Grid { across: s.across, down: s.down, dy, dx: s.rows.iter().map(|a| a / dy).collect() };
-        let mut c = Course { edits: Vec::new(), joined: Vec::new(), bodies: Vec::new(), landing: None, levels: w.pond_levels(), samples: s, field: Field::new(grid), rise: Rise::default(), forced: Forced::default(), room: Room::default(), cache: Cache::default(), put: Vec::new(), t: 0.0, dt: f64::INFINITY, over: false, came: 0.0, left: 0.0 };
+        let mut c = Course {
+            edits: Vec::new(),
+            joined: Vec::new(),
+            bodies: Vec::new(),
+            landing: None,
+            levels: w.pond_levels(),
+            samples: s,
+            field: Field::new(grid),
+            rise: Rise::default(),
+            forced: Forced::default(),
+            room: Room::default(),
+            cache: Cache::default(),
+            put: Vec::new(),
+            t: 0.0,
+            dt: f64::INFINITY,
+            over: false,
+            came: 0.0,
+            left: 0.0,
+        };
         c.join(w, start);
         c
     }
@@ -201,13 +219,28 @@ impl Course {
         let n = across * down;
         let drains = self.drains(w);
         let (none, still) = (vec![0.0; n], vec![[0.0; 2]; n]);
-        let mut out = Frame { first: [x0, y0], across, down, time: self.t, depth: none.clone(), velocity: still.clone(), arrive: vec![f32::NAN; n], push: none.clone(), lean: still, rush: none.clone(), channel: none, marked: Vec::new(), offshore: self.offshore() };
+        let mut out = Frame {
+            first: [x0, y0],
+            across,
+            down,
+            time: self.t,
+            depth: none.clone(),
+            velocity: still.clone(),
+            arrive: vec![f32::NAN; n],
+            push: none.clone(),
+            lean: still,
+            rush: none.clone(),
+            channel: none,
+            marked: Vec::new(),
+            offshore: self.offshore(),
+        };
         for c in (0..f.len()).filter(|&c| !f.open[c]) {
             let k = f.k[c] as usize;
             let at = (k / f.grid.across - y0) * across + k % f.grid.across - x0;
             let v = f.velocity(c);
             (out.depth[at], out.velocity[at], out.arrive[at]) = (f.d[c] as f32, [v[0] as f32, v[1] as f32], f.arrive[c]);
-            (out.push[at], out.lean[at], out.rush[at], out.channel[at]) = (f.push[c], f.lean[c], f.rush[c], f.through[c].max(drains[k] as f32));
+            (out.push[at], out.lean[at], out.rush[at], out.channel[at]) =
+                (f.push[c], f.lean[c], f.rush[c], f.through[c].max(drains[k] as f32));
             if self.keeps(k, f.peak[c] as f64) {
                 out.marked.push(k as u32);
             }
@@ -227,7 +260,9 @@ impl Course {
     /// the one `Aftermath::flood` keeps, and `flow::flood_channels` drains it by the same rule.
     fn drains(&self, w: &World) -> Vec<f64> {
         let f = &self.field;
-        let standing = (0..f.len()).filter(|&c| !f.open[c] && self.keeps(f.k[c] as usize, f.peak[c] as f64)).map(|c| (f.k[c] as usize, f.d[c] * f.area(c)));
+        let standing = (0..f.len())
+            .filter(|&c| !f.open[c] && self.keeps(f.k[c] as usize, f.peak[c] as f64))
+            .map(|c| (f.k[c] as usize, f.d[c] * f.area(c)));
         crate::flow::sheet_runs(&self.samples, standing, w.cfg.edit_sheet_days * crate::units::DAY)
     }
 
@@ -259,7 +294,14 @@ impl Course {
     /// it rose over each depth of the ladder (`rise::Rise`).
     pub(super) fn risen(&self) -> impl Iterator<Item = Risen> + '_ {
         let (f, r) = (&self.field, &self.rise);
-        (0..f.len()).filter(|&c| !f.open[c] && c < r.over.len()).map(move |c| Risen { k: f.k[c] as usize, area: f.area(c), start: f.start[c], arrive: f.arrive[c], over: r.over[c], swept: r.swept[c] })
+        (0..f.len()).filter(|&c| !f.open[c] && c < r.over.len()).map(move |c| Risen {
+            k: f.k[c] as usize,
+            area: f.area(c),
+            start: f.start[c],
+            arrive: f.arrive[c],
+            over: r.over[c],
+            swept: r.swept[c],
+        })
     }
 
     /// The samples of the open liquid the course gave liquid to, and how much, m³.
@@ -276,7 +318,10 @@ impl Course {
         for j in self.joined.iter().filter(|j| j.forcing.rise() > 0.0) {
             j.at.iter().for_each(|&(c, w)| *most.entry(c).or_default() += w * j.forcing.rise());
         }
-        most.into_iter().filter(|p| p.1 > 0.0).map(|(c, rise)| (f.k[c as usize] as usize, f.z[c as usize], f.start[c as usize], rise)).collect()
+        most.into_iter()
+            .filter(|p| p.1 > 0.0)
+            .map(|(c, rise)| (f.k[c as usize] as usize, f.z[c as usize], f.start[c as usize], rise))
+            .collect()
     }
 
     /// The samples the course began on (`World::terrain_samples`).
@@ -286,7 +331,10 @@ impl Course {
 
     /// The samples of its set beside sample `k` across its sides and corners, of `field::AROUND`.
     pub(super) fn beside(&self, k: usize) -> impl Iterator<Item = usize> + '_ {
-        field::AROUND.iter().filter_map(move |&step| self.field.grid.beside(k, step)).filter(|j| self.field.index.contains_key(&(*j as u32)))
+        field::AROUND
+            .iter()
+            .filter_map(move |&step| self.field.grid.beside(k, step))
+            .filter(|j| self.field.index.contains_key(&(*j as u32)))
     }
 }
 

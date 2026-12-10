@@ -1,6 +1,10 @@
 //! Conservation and sanity checks.
 
-use crate::{chem::Heat, store::{BOUNDARIES, Boundary, Class}, AIR, World};
+use crate::{
+    chem::Heat,
+    store::{Boundary, Class, BOUNDARIES},
+    World, AIR,
+};
 
 #[derive(Clone, Debug)]
 pub struct Totals {
@@ -41,7 +45,13 @@ pub fn totals(w: &World) -> Totals {
     let (chem, ns) = (&w.chem, w.chem.ns());
     // mol of each substance, and the energy held as latent heat in the air and the aside nodes
     let (mut subs, mut held, mut thermal) = (vec![Sum::default(); ns], Sum::default(), Sum::default());
-    for (class, len) in [(Class::Ground, w.mesh.cells().n()), (Class::Bed, w.mesh.cells().n()), (Class::Air, w.mesh.level(AIR).n()), (Class::Deep, w.mesh.cells().n()), (Class::Aside, w.mesh.cells().n())] {
+    for (class, len) in [
+        (Class::Ground, w.mesh.cells().n()),
+        (Class::Bed, w.mesh.cells().n()),
+        (Class::Air, w.mesh.level(AIR).n()),
+        (Class::Deep, w.mesh.cells().n()),
+        (Class::Aside, w.mesh.cells().n()),
+    ] {
         let (store, latent) = (w.store.amounts(class), matches!(class, Class::Air | Class::Aside));
         for (k, sum) in subs.iter_mut().enumerate() {
             let mut s = Sum::default();
@@ -119,16 +129,30 @@ fn first_bad<T: Copy + Into<f64>>(name: &str, v: &[T], ok: impl Fn(f64) -> bool)
 /// The first state value that is NaN or infinite, or below 0 where it cannot be: None for a sound world.
 pub fn broken(w: &World) -> Option<String> {
     let at_least_0 = |x: f64| x.is_finite() && x >= 0.0;
-    let amounts = [("ground", w.store.amounts(Class::Ground)), ("bed", w.store.amounts(Class::Bed)), ("air", w.store.amounts(Class::Air)), ("deep", w.store.amounts(Class::Deep)), ("aside", w.store.amounts(Class::Aside))];
+    let amounts = [
+        ("ground", w.store.amounts(Class::Ground)),
+        ("bed", w.store.amounts(Class::Bed)),
+        ("air", w.store.amounts(Class::Air)),
+        ("deep", w.store.amounts(Class::Deep)),
+        ("aside", w.store.amounts(Class::Aside)),
+    ];
     // A heat may reach 0 J, where `store::apply` stops what takes from it, not below.
-    let energies = [("e_ground", w.store.heat(Class::Ground)), ("e_air", w.store.heat(Class::Air)), ("e_deep", w.store.heat(Class::Deep)), ("e_aside", w.store.heat(Class::Aside)), ("light", &w.light)];
+    let energies = [
+        ("e_ground", w.store.heat(Class::Ground)),
+        ("e_air", w.store.heat(Class::Air)),
+        ("e_deep", w.store.heat(Class::Deep)),
+        ("e_aside", w.store.heat(Class::Aside)),
+        ("light", &w.light),
+    ];
     let f32s = [("rain", &w.rain), ("liquid_flux", &w.liquid_flux)];
     let found = amounts.into_iter().chain(energies).find_map(|(name, v)| first_bad(name, v, at_least_0));
     let found = found.or_else(|| f32s.into_iter().find_map(|(name, v)| first_bad(name, v, at_least_0)));
     let cover = w.life.cells.iter().enumerate().find_map(|(i, x)| {
         let c = &x.cover;
         let mol = first_bad("mol", c.mol.as_flattened(), at_least_0).or_else(|| first_bad("lying", c.lying.mol.as_flattened(), at_least_0));
-        mol.or_else(|| first_bad("e", &[c.e], at_least_0)).or_else(|| first_bad("keep", &[c.keep], at_least_0)).map(|x| format!("the cover of cell {i}: {x}"))
+        mol.or_else(|| first_bad("e", &[c.e], at_least_0))
+            .or_else(|| first_bad("keep", &[c.keep], at_least_0))
+            .map(|x| format!("the cover of cell {i}: {x}"))
     });
     let takers = w.life.cells.iter().enumerate().find_map(|(i, x)| {
         let f = &x.fauna;

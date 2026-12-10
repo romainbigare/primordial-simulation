@@ -1,12 +1,12 @@
 //! What burns in the remains and what it leaves.
 
+use crate::support::{bed_of, liquid_to, remains, start, HEAT_OVER};
 use pcore::cover::{Parts, FUEL, MATTER, WALL};
 use pcore::flame::{self};
 use pcore::store::{Class, Node};
 use pcore::World;
 use worldgen::life::{KINDS, LIGHT_ROW};
 use worldgen::testkit::{self, Books};
-use crate::support::{HEAT_OVER, bed_of, liquid_to, remains, start};
 
 /// The share either side of the flux at which the remains' moisture is their moisture of extinction.
 const NEAR: f64 = 1e-3;
@@ -33,7 +33,10 @@ fn dry_remains_burn_through_and_wet_ones_only_at_their_top() {
     // The gas the frame's burning gives.
     let burner = &dry.chem.reactions[dry.chem.burner(p.sub[WALL]).unwrap()];
     let gas = burner.outputs.iter().map(|o| o.0 as usize).find(|&k| dry.chem.phase(k, dry.t_ground(i)) == pcore::chem::Phase::Gas).unwrap();
-    let air = |w: &World| (0..w.mesh.level(pcore::AIR).n()).map(|j| w.a(gas, j)).sum::<f64>() + w.store.amounts(Class::Aside).iter().skip(gas * w.mesh.cells().n()).take(w.mesh.cells().n()).sum::<f64>();
+    let air = |w: &World| {
+        (0..w.mesh.level(pcore::AIR).n()).map(|j| w.a(gas, j)).sum::<f64>()
+            + w.store.amounts(Class::Aside).iter().skip(gas * w.mesh.cells().n()).take(w.mesh.cells().n()).sum::<f64>()
+    };
     let mm = p.mm(&dry.chem);
     let load: f64 = remains(&dry, i).iter().zip([MATTER, WALL]).map(|(m, q)| m * mm[q]).sum();
     let mut smouldered = vec![];
@@ -42,7 +45,12 @@ fn dry_remains_burn_through_and_wet_ones_only_at_their_top() {
         assert!(bed.carries(), "{bed:?}");
         flame::month(w);
         let burnt = (w.counts.flame[flame::REMAINS] + w.counts.flame[flame::SMOULDERED]) / load;
-        assert!((burnt - bed.cover * bed.smoulder).abs() < 1e-9, "burnt {burnt} of the remains, their cover {} and dry share {}", bed.cover, bed.smoulder);
+        assert!(
+            (burnt - bed.cover * bed.smoulder).abs() < 1e-9,
+            "burnt {burnt} of the remains, their cover {} and dry share {}",
+            bed.cover,
+            bed.smoulder
+        );
         assert!(air(w) > gas0, "the gas to the air");
         books.assert_kept(w, 1e-9);
         smouldered.push(bed.smoulder);
@@ -64,7 +72,14 @@ fn remains_burn_just_under_their_moisture_of_extinction() {
         v.cfg.phys.flux_ahead = just * share;
         let before = remains(&v, i);
         flame::month(&mut v);
-        assert_eq!(remains(&v, i) != before, burns, "flux {} of {just}: moisture {} against {}", just * share, bed.moist, bed_of(&v, i).extinct);
+        assert_eq!(
+            remains(&v, i) != before,
+            burns,
+            "flux {} of {just}: moisture {} against {}",
+            just * share,
+            bed.moist,
+            bed_of(&v, i).extinct
+        );
     }
 }
 
@@ -145,8 +160,16 @@ fn heat_burns_the_crowns_a_flame_of_the_remains_leaves() {
     assert_eq!(w.edit(&[Edit { place: brush.centre, act: Act::Heat { radius_m: brush.radius_m, joules_m2 } }]), [true]);
     w.settle();
     let kept = w.life.cover(i).count(tall);
-    assert!(kept <= 1.0 - lit + 1e-9 && soft(&w) <= soft0 * (1.0 - lit) + 1e-9, "the tree kept {kept} of its plant and {} of {soft0} kg of soft tissue, the brush over {over}", soft(&w));
-    assert!(stems(&w) <= stems0 * (1.0 - lit) + 1e-9, "the tree kept {} of {stems0} kg of stems, its leaves' walls left among them", stems(&w));
+    assert!(
+        kept <= 1.0 - lit + 1e-9 && soft(&w) <= soft0 * (1.0 - lit) + 1e-9,
+        "the tree kept {kept} of its plant and {} of {soft0} kg of soft tissue, the brush over {over}",
+        soft(&w)
+    );
+    assert!(
+        stems(&w) <= stems0 * (1.0 - lit) + 1e-9,
+        "the tree kept {} of {stems0} kg of stems, its leaves' walls left among them",
+        stems(&w)
+    );
     assert!(flame::snag(&w, i) > snag0 && w.counts.flame[flame::LIVING] > 0.0, "no walls left standing, or nothing living burnt");
     books.assert_kept(&w, 1e-9);
 }
@@ -172,7 +195,11 @@ fn a_low_plant_burnt_to_its_base_keeps_its_plants_and_store() {
     flame::month(&mut w);
     assert_eq!((plants(&w, low), w.life.cover(i).mol[low][FUEL]), (low0, fuel0), "the low slot lost plants or store");
     let base = w.cfg.phys.base_share;
-    assert!(built(&w) < built0 && built(&w) >= built0 * (1.0 - share * (1.0 - base)) - 1e-12, "built {} of {built0}, burnt {share}", built(&w));
+    assert!(
+        built(&w) < built0 && built(&w) >= built0 * (1.0 - share * (1.0 - base)) - 1e-12,
+        "built {} of {built0}, burnt {share}",
+        built(&w)
+    );
     assert_eq!(plants(&w, tall), tall0, "the tall slot lost plants");
 }
 

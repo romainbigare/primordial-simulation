@@ -1,7 +1,10 @@
 //! The moves of the pass and what each cell holds as it goes.
 
 use crate::flow::{basin::gain, liquid::book, parts::Leaves, Scratch};
-use crate::{store::{Class, LinkFlux}, World};
+use crate::{
+    store::{Class, LinkFlux},
+    World,
+};
 
 /// The moves of the pass, each from a node of the class `class[0]` to one of `class[1]` (a cell to another, or the
 /// boundary for outside to a cell): what crosses, a row of `kinds` (mol) then the heat (J).
@@ -40,10 +43,15 @@ impl Crossings {
 pub(super) fn book_all(w: &mut World, s: &mut Scratch, kinds: &[usize], moves: &[&Crossings]) {
     let ks: Vec<u16> = kinds.iter().map(|&k| k as u16).collect();
     let cols: Vec<Vec<f64>> = moves.iter().map(|x| x.columns()).collect();
-    let fluxes: Vec<LinkFlux> = moves.iter().zip(&cols).filter(|(x, _)| !x.a.is_empty()).map(|(x, col)| {
-        let at = (x.width - 1) * x.a.len();
-        LinkFlux { class: x.class, a: &x.a, b: &x.b, ks: &ks, mol: &col[..at], heat: &col[at..] }
-    }).collect();
+    let fluxes: Vec<LinkFlux> = moves
+        .iter()
+        .zip(&cols)
+        .filter(|(x, _)| !x.a.is_empty())
+        .map(|(x, col)| {
+            let at = (x.width - 1) * x.a.len();
+            LinkFlux { class: x.class, a: &x.a, b: &x.b, ks: &ks, mol: &col[..at], heat: &col[at..] }
+        })
+        .collect();
     book(w, s, &fluxes, Leaves::Liquid);
 }
 

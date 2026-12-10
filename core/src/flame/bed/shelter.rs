@@ -1,11 +1,11 @@
 //! The shelter of a bed from the wind, and the layer a patch holds.
 
-use crate::flame::{Unlit, SORB_T};
+use super::*;
 use crate::chem::Phase;
 use crate::cover::{dec, Parts, LEAF, WALL};
+use crate::flame::{Unlit, SORB_T};
 use crate::life::WET_TISSUE;
 use crate::World;
-use super::*;
 
 /// Albini and Baughman's (1979) share of the wind at 20 feet that blows at mid-flame (Andrews 2012): over a bed `depth`
 /// ft deep in the open `OPEN_K` / ln((`WAF_A` + `WAF_B` H) / (`WAF_C` H)), H its depth; under a canopy H ft tall whose
@@ -33,7 +33,9 @@ pub(super) fn sheltered(w: &World, p: &Parts, (i, k): (usize, usize), depth: f64
     let bed = (depth / M_PER_FT).max(f64::MIN_POSITIVE);
     let open = (OPEN_K / log(bed)).min(1.0);
     let tall = c.held_in(k).map(|x| (x, c.height(ph, &mm, rho, x))).filter(|&(_, h)| h > ph.surface_m);
-    let (leaf, top) = tall.fold((0.0, None), |(l, t): (f64, Option<(usize, f64)>), (x, h)| (l + c.leaf(&mm, x), if t.is_none_or(|t| h > t.1) { Some((x, h)) } else { t }));
+    let (leaf, top) = tall.fold((0.0, None), |(l, t): (f64, Option<(usize, f64)>), (x, h)| {
+        (l + c.leaf(&mm, x), if t.is_none_or(|t| h > t.1) { Some((x, h)) } else { t })
+    });
     let Some((x, h)) = top else { return open };
     let cover = 1.0 - (-leaf / own).exp();
     let (base, h) = c.crown(ph, &mm, ground, x, h);
@@ -52,7 +54,11 @@ pub(super) fn leaf_per_kg(w: &World, p: &Parts, i: usize, k: usize) -> f64 {
         let b = c.built(&mm, x);
         (s + b * dec(c.genes[x][LEAF]) / (1.0 - WET_TISSUE), a + b)
     });
-    if all > 0.0 { sum / all } else { 0.0 }
+    if all > 0.0 {
+        sum / all
+    } else {
+        0.0
+    }
 }
 
 /// The layer of the remains on cell `i` at `t` K (`Layer`). The air at its top is the air near the ground

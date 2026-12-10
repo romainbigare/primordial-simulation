@@ -14,7 +14,8 @@ impl Recorder {
         // genes' means by built cover.
         let sums = cover::sums(w);
         let seen = self.files.series.iter().filter(|c| c.name.starts_with("root_") && c.name.ends_with("_slots")).count();
-        let land_area: f64 = (0..w.mesh.cells().n()).filter(|&i| w.is_land(i)).map(|i| w.mesh.cells().area()[i]).sum::<f64>().max(f64::MIN_POSITIVE);
+        let land_area: f64 =
+            (0..w.mesh.cells().n()).filter(|&i| w.is_land(i)).map(|i| w.mesh.cells().area()[i]).sum::<f64>().max(f64::MIN_POSITIVE);
         for k in 0..sums.len().max(seen) {
             let s = sums.get(k).cloned().unwrap_or_default();
             let n = |x: &str| format!("root_{k}_{x}");

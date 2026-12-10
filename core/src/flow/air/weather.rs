@@ -104,7 +104,11 @@ fn lift(w: &World, s: &Scratch, ends: &[End]) -> Vec<f64> {
     (0..ends.len())
         .map(|j| {
             let up = ends[j].rise * s.nt[j] / s.capa[j].max(f64::MIN_POSITIVE);
-            if up > 0.0 { s.nt[j] / super::node_scale_height(s, j, w.cfg.gravity) * felt[j][1] / up } else { 0.0 }
+            if up > 0.0 {
+                s.nt[j] / super::node_scale_height(s, j, w.cfg.gravity) * felt[j][1] / up
+            } else {
+                0.0
+            }
         })
         .collect()
 }
@@ -225,7 +229,9 @@ impl Parts {
 /// For each of the last `days` of `draws`, the sum of it and those before it over `window`, each by its weight, over
 /// the window's spread.
 fn summed(draws: &[f64], window: &Window, days: usize) -> Vec<f64> {
-    (draws.len() - days..draws.len()).map(|t| window.weights.iter().enumerate().map(|(age, v)| v * draws[t - age]).sum::<f64>() / window.norm).collect()
+    (draws.len() - days..draws.len())
+        .map(|t| window.weights.iter().enumerate().map(|(age, v)| v * draws[t - age]).sum::<f64>() / window.norm)
+        .collect()
 }
 
 #[cfg(test)]
@@ -246,7 +252,9 @@ mod tests {
         assert!(drawn(&parts, [2, -1], 100, 30)[15..] == drawn(&parts, [2, -1], 115, 15)[..], "a day reads only its own draws");
         // Steps one after the other, a jump of days past all that is held, a step back, and another lattice.
         let mut kept = Draws::default();
-        for (first, origin) in [(100, [2, -1]), (115, [2, -1]), (130, [2, -1]), (160, [2, -1]), (2000, [2, -1]), (1000, [2, -1]), (1015, [1, 0])] {
+        for (first, origin) in
+            [(100, [2, -1]), (115, [2, -1]), (130, [2, -1]), (160, [2, -1]), (2000, [2, -1]), (1000, [2, -1]), (1015, [1, 0])]
+        {
             kept.keep(7, (origin, [2, 1]), parts.window(first, 15));
             for (x, p) in [origin, [origin[0] + 1, origin[1]]].into_iter().enumerate() {
                 assert!(parts.series(&kept.at[x], 15) == drawn(&parts, p, first, 15), "the kept draws are those drawn anew, day {first}");

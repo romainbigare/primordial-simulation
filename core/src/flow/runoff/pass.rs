@@ -7,11 +7,18 @@ use super::*;
 /// and what left each land cell for the cells that are not land under the surface in the step (`drain::OffLand`), to which
 /// it adds what leaves them in the pass. Over no time (a settle, `liquid::settle`: `dt` none, no `off`) what runs through
 /// the samples is not followed: it carries no load and moves no yearly mean.
-pub(in crate::flow) fn surface(w: &mut World, s: &mut Scratch, (liq, tmin): (&[usize], f64), (slope, runs, off): (&[f64], &[f64], Option<OffLand>), dt: f64) {
+pub(in crate::flow) fn surface(
+    w: &mut World,
+    s: &mut Scratch,
+    (liq, tmin): (&[usize], f64),
+    (slope, runs, off): (&[f64], &[f64], Option<OffLand>),
+    dt: f64,
+) {
     let (q, vol, pores) = movable_now(w, s, liq, tmin);
     let b = std::mem::take(&mut s.bodies);
     let mut x = Crossings { a: Vec::new(), b: Vec::new(), rows: Vec::new(), width: liq.len() + 1, class: [Class::Ground; 2] };
-    let mut edge = Crossings { a: Vec::new(), b: Vec::new(), rows: Vec::new(), width: liq.len() + 1, class: [Class::Boundary, Class::Ground] };
+    let mut edge =
+        Crossings { a: Vec::new(), b: Vec::new(), rows: Vec::new(), width: liq.len() + 1, class: [Class::Boundary, Class::Ground] };
     // (The room for what runs through each sample is kept from month to month, `spare::Spare`; a settle uses none.)
     let mut into = std::mem::take(&mut s.spare.samples);
     into.clear();
@@ -23,7 +30,8 @@ pub(in crate::flow) fn surface(w: &mut World, s: &mut Scratch, (liq, tmin): (&[u
     send(w, s, &b, &mut h, &mut x, (liq, slope, runs, &mm), (&pores, dt));
     let (levels, came) = stand(s, &b, &mut h, (&mut x, &mut edge), (liq, &mm, w.edges_open()));
     s.basin.level = levels;
-    s.state.held = std::mem::take(&mut h.part).into_iter().zip(&s.state.held).map(|(m3, was)| Holding { ponds: was.ponds.clone(), m3 }).collect();
+    s.state.held =
+        std::mem::take(&mut h.part).into_iter().zip(&s.state.held).map(|(m3, was)| Holding { ponds: was.ponds.clone(), m3 }).collect();
     if dt > 0.0 {
         discharge(w, &b, &mut h.into);
     }
@@ -51,7 +59,8 @@ pub(in crate::flow) fn surface(w: &mut World, s: &mut Scratch, (liq, tmin): (&[u
 fn movable_now(w: &World, s: &Scratch, liq: &[usize], tmin: f64) -> (Vec<f64>, Vec<f64>, Vec<f64>) {
     let n = w.mesh.cells().n();
     let all: Vec<u32> = (0..n as u32).collect();
-    let (mut q, mut vol) = movable(w, s, liq, &all, tmin, (|k, i| crate::flow::land::wet(s, k, i), |i, mol| liquid_heat(w, s, liq, i, mol)));
+    let (mut q, mut vol) =
+        movable(w, s, liq, &all, tmin, (|k, i| crate::flow::land::wet(s, k, i), |i, mol| liquid_heat(w, s, liq, i, mol)));
     let mut pores: Vec<f64> = (0..n).map(|i| s.pd[i] * w.mesh.cells().area()[i]).collect();
     for i in 0..n {
         if let Some([v, p]) = liquid_movable(s, (liq, tmin), i, &mut q[i * (liq.len() + 1)..(i + 1) * (liq.len() + 1)]) {
@@ -68,7 +77,11 @@ fn movable_now(w: &World, s: &Scratch, liq: &[usize], tmin: f64) -> (Vec<f64>, V
 /// the open liquid has settled (a settle takes no time), and a course's stream that fell under a channel's swell is over.
 fn age_sheets(w: &mut World, s: &mut Scratch, dt: f64) {
     let kept = sheet_kept(w, dt);
-    s.state.sheet.iter_mut().zip(w.mesh.cells().area()).for_each(|(m3, a)| *m3 = if *m3 * kept < SHEET_LEAST_M * a { 0.0 } else { *m3 * kept });
+    s.state
+        .sheet
+        .iter_mut()
+        .zip(w.mesh.cells().area())
+        .for_each(|(m3, a)| *m3 = if *m3 * kept < SHEET_LEAST_M * a { 0.0 } else { *m3 * kept });
     let rots = (-dt / w.cfg.phys.snag_life).exp() as f32;
     w.aftermath.flood.iter_mut().for_each(|f| f.1 = [f.1[0] * kept as f32, f.1[1], f.1[2] * rots]);
     if s.state.sheet.iter().all(|&m3| m3 <= 0.0) {
@@ -85,7 +98,15 @@ fn age_sheets(w: &mut World, s: &mut Scratch, dt: f64) {
 
 /// What the liquid that ran through the samples carries (`carry_load`), the mud of the sheets over `sheeted` cells, and
 /// the yearly means of what ran: what moved and left the land cells goes into `off` (`drain::OffLand`).
-fn follow_load(w: &mut World, s: &mut Scratch, b: &Bodies, (x, edge): (&Crossings, &Crossings), (flux, liq, tmin): (&[[f64; 2]], &[usize], f64), (mut off, sheeted): (OffLand, &[usize]), dt: f64) {
+fn follow_load(
+    w: &mut World,
+    s: &mut Scratch,
+    b: &Bodies,
+    (x, edge): (&Crossings, &Crossings),
+    (flux, liq, tmin): (&[[f64; 2]], &[usize], f64),
+    (mut off, sheeted): (OffLand, &[usize]),
+    dt: f64,
+) {
     carry_load(w, s, b, (flux, liq, tmin), dt);
     let month = &mut w.counts.load_month;
     for &i in sheeted {
@@ -116,7 +137,11 @@ pub(super) fn carry_load(w: &mut World, s: &mut Scratch, b: &Bodies, (flux, liq,
     load::mix(w, s, &carried.settled, &sol);
     let n = w.terrain_samples().h.len();
     for &(k, m) in &carried.relief {
-        if m > 0.0 { w.relief.lay(k as usize, m, n) } else { w.relief.take(k as usize, -m); }
+        if m > 0.0 {
+            w.relief.lay(k as usize, m, n)
+        } else {
+            w.relief.take(k as usize, -m);
+        }
     }
     apply(w, s, &[], &carried.broke);
 }

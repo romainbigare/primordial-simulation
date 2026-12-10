@@ -8,8 +8,8 @@
 //! liquid may use all 8 ways. No cell has more than 8 links: a
 //! corner links its two cells unless one of them has 8 already (the cells in order). On a globe the cells of a row narrow toward the poles, and no link crosses a pole.
 
-use super::tree::{self, Leaf, Tree, BLOCK, EXTENT_MOST};
 use super::terrain::Place;
+use super::tree::{self, Leaf, Tree, BLOCK, EXTENT_MOST};
 use super::{Level, LinkSpec, Mesh, COMPASS};
 use serde::{Deserialize, Serialize};
 use std::f64::consts::{SQRT_2, TAU};
@@ -140,7 +140,8 @@ impl Square {
         assert!(!self.wrap || (self.w >= 3 && self.w.is_multiple_of(self.scale)), "a globe's row has 3 cells or more, in whole blocks");
         let (tree, squares) = (self.tree(), Square::new(self.w, self.h, self.side, self.wrap, self.scale));
         let block = |l: &Leaf| tree.block(l.x, l.y) as u32;
-        let (mut blocks, links) = squares.level(&squares.tree(), south, north).coarser(&squares.leaves.iter().map(block).collect::<Vec<u32>>());
+        let (mut blocks, links) =
+            squares.level(&squares.tree(), south, north).coarser(&squares.leaves.iter().map(block).collect::<Vec<u32>>());
         blocks.join(links);
         let tree = self.tree();
         let parent = self.leaves.iter().map(|l| tree.block(l.x, l.y) as u32).collect();
@@ -148,7 +149,10 @@ impl Square {
         // The wind runs along the lines of the blocks east and west, and north and south (`flow::air::wind::lines`).
         let air = mesh.level(1);
         let along = |i: usize, d: usize| air.way(i, d).is_none_or(|e| air.width()[air.adj_link()[e] as usize] == 0.0);
-        assert!((0..air.n()).all(|i| [1, 3, 5, 7].iter().all(|&d| along(i, d))), "a block shares a border only east, south, west and north");
+        assert!(
+            (0..air.n()).all(|i| [1, 3, 5, 7].iter().all(|&d| along(i, d))),
+            "a block shares a border only east, south, west and north"
+        );
         mesh
     }
     /// The area of leaf `t`, m², and its centre (`Place`), its rows between latitudes `south` (row `h`) and `north` (row
@@ -160,7 +164,11 @@ impl Square {
         // On a globe: the sphere's radius, m, and the latitude of the north edge of row `y`, radians.
         let (radius, edge) = (self.side / row.to_radians(), |y: u64| (north - row * sq(y)).to_radians());
         let k = sq(t.side());
-        let area = if self.wrap { radius * radius * TAU / self.w as f64 * k * (edge(t.y).sin() - edge(t.y + t.side()).sin()) } else { (k * self.side) * (k * self.side) };
+        let area = if self.wrap {
+            radius * radius * TAU / self.w as f64 * k * (edge(t.y).sin() - edge(t.y + t.side()).sin())
+        } else {
+            (k * self.side) * (k * self.side)
+        };
         let centre = [mid(t.x, t.side()) * self.side, mid(t.y, t.side()) * self.side];
         let lon = mid(t.x, t.side()) * if self.wrap { 360.0 / self.w as f64 } else { row };
         (area, Place { centre, lat: north + (south - north) * mid(t.y, t.side()) / self.h as f64, lon })
@@ -186,18 +194,28 @@ impl Square {
             let q = [q[0]?, q[1]?, q[2]?, q[3]?];
             let corner = |c: usize, east: bool, south: bool| {
                 let l = &leaves[c];
-                ((if east { l.x } else { l.x + l.side() }) % wide, if south { l.y } else { l.y + l.side() }) == (px.rem_euclid(wide as i64) as u64, py)
+                ((if east { l.x } else { l.x + l.side() }) % wide, if south { l.y } else { l.y + l.side() })
+                    == (px.rem_euclid(wide as i64) as u64, py)
             };
             (corner(q[0], false, false) && corner(q[1], true, false) && corner(q[2], false, true) && corner(q[3], true, true)).then_some(q)
         };
         // How far apart the centres of two cells across a corner on row `py` are, their sides summing to `k`.
         let apart = |k: u64, py: u64| {
             let d = sq(k) / 2.0;
-            if self.wrap { (d * self.side).hypot(across(edge(py)) * d) } else { (d * self.side) * SQRT_2 }
+            if self.wrap {
+                (d * self.side).hypot(across(edge(py)) * d)
+            } else {
+                (d * self.side) * SQRT_2
+            }
         };
         let placed: Vec<(f64, Place)> = leaves.iter().map(|t| self.place_of(t, south, north)).collect();
         let place = (placed.iter().map(|p| p.1.lat).collect(), placed.iter().map(|p| p.1.lon).collect());
-        let mut cells = Level::of_cells(placed.iter().map(|p| p.0).collect(), placed.iter().map(|p| p.1.centre).collect(), place, if self.wrap { radius } else { 0.0 });
+        let mut cells = Level::of_cells(
+            placed.iter().map(|p| p.0).collect(),
+            placed.iter().map(|p| p.1.centre).collect(),
+            place,
+            if self.wrap { radius } else { 0.0 },
+        );
         // Each cell's links across its sides, then with those across its corners as they come.
         let mut links_of: Vec<usize> = leaves.iter().map(|t| tree::SIDES.iter().map(|&way| tree.beside(t, way).count()).sum()).collect();
         let mut links: Vec<LinkSpec> = Vec::new();
@@ -222,7 +240,9 @@ impl Square {
             // south-west of it, where four cells meet, the two differ by one depth at most and neither has `COMPASS`
             // links yet.
             for (px, other) in [(x as i64 + k as i64, 3), (x as i64, 2)] {
-                let j = round(px, y + k).map(|q| q[other]).filter(|&j| t.depth.abs_diff(leaves[j].depth) <= 1 && links_of[i] < COMPASS && links_of[j] < COMPASS);
+                let j = round(px, y + k)
+                    .map(|q| q[other])
+                    .filter(|&j| t.depth.abs_diff(leaves[j].depth) <= 1 && links_of[i] < COMPASS && links_of[j] < COMPASS);
                 if let Some(j) = j {
                     (links_of[i], links_of[j]) = (links_of[i] + 1, links_of[j] + 1);
                     push(j, apart(k + leaves[j].side(), y + k), 0.0);

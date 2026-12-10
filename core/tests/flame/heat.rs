@@ -1,9 +1,9 @@
 //! Heat that lights remains and burns takers.
 
+use crate::support::{bed_of, liquid_to, start, HEAT_OVER, REMAINS_KG};
 use pcore::cover::{Parts, MATTER, WALL};
 use pcore::flame::{self};
 use worldgen::testkit::{self, dry_lands, small_world, Books};
-use crate::support::{HEAT_OVER, REMAINS_KG, bed_of, liquid_to, start};
 
 /// Remains on a cell with no cover to give their leaf area cover none of its ground (`flame::beds`): a strike does not
 /// light them, and no heat does (`flame::needed`), so an edit adds none there.

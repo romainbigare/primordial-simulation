@@ -1,7 +1,6 @@
 //! Counter-based random numbers keyed by (seed, tick, node, purpose).
 //! The same key always gives the same stream, so parts of the world can run in any order.
 
-
 /// A bijection of 64 bits that spreads every input bit over the output (the finaliser of SplitMix64, Steele et al.
 /// 2014).
 #[inline]

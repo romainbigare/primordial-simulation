@@ -148,7 +148,8 @@ impl Sides {
     /// How many sides have one of their two samples under its part's level `x[p]` and the other not.
     fn across(&self, x: &[f64]) -> usize {
         let under = |v: &[f32], x: f64| v.partition_point(|&d| (d as f64) < x);
-        let one: usize = x.iter().enumerate().map(|(p, &x)| under(&self.low[p], x) - under(&self.high[p], x) + under(&self.lone[p], x)).sum();
+        let one: usize =
+            x.iter().enumerate().map(|(p, &x)| under(&self.low[p], x) - under(&self.high[p], x) + under(&self.lone[p], x)).sum();
         let at = |(d, p): (f32, u8)| (d as f64) < x[p as usize];
         one + self.two.iter().filter(|s| at(s[0]) != at(s[1])).count()
     }
@@ -161,7 +162,11 @@ impl Curve {
     }
     /// The parts of the bodies of standing liquid (a pond's samples in the cell), none where it holds none.
     pub(super) fn ponds(&self) -> &[Part] {
-        if self.parts[0].pond == NONE { &[] } else { &self.parts }
+        if self.parts[0].pond == NONE {
+            &[]
+        } else {
+            &self.parts
+        }
     }
 }
 
@@ -304,7 +309,8 @@ fn of(w: &World, i: usize) -> Curve {
     let parts: Vec<Part> = floors.into_iter().enumerate().map(|(q, f)| Part::new(pond(q), f)).collect();
     let side = 1usize << (SAMPLE_DEPTH - l.depth);
     let at_grid = |p: usize| ((s.h[ks[p].0] - mean) as f32, part_of(ks[p].0));
-    let pairs = (0..ks.len()).flat_map(|p| [(p % side + 1 < side).then(|| (p, p + 1)), (p + side < ks.len()).then(|| (p, p + side))]).flatten();
+    let pairs =
+        (0..ks.len()).flat_map(|p| [(p % side + 1 < side).then(|| (p, p + 1)), (p + side < ks.len()).then(|| (p, p + side))]).flatten();
     let sides = Sides::new(pairs.map(|(p, q)| [at_grid(p), at_grid(q)]), parts.len());
     let low = ks.iter().map(|&(k, _)| s.h[k] - mean).fold(f64::INFINITY, f64::min);
     Curve { parts, area, apart, low, sides, side: (area / ks.len() as f64).sqrt() }
@@ -356,10 +362,10 @@ pub(super) fn update(w: &World, s: &mut Scratch, old: &Samples) {
         return build(w, s);
     }
     for (i, l) in w.map.leaves().iter().enumerate() {
-        let moved = l.split(SAMPLE_DEPTH).map(|f| new.index(&f)).any(|k| old.h[k].to_bits() != new.h[k].to_bits() || old.pond[k] != new.pond[k]);
+        let moved =
+            l.split(SAMPLE_DEPTH).map(|f| new.index(&f)).any(|k| old.h[k].to_bits() != new.h[k].to_bits() || old.pond[k] != new.pond[k]);
         if moved {
             s.curves[i] = of(w, i);
         }
     }
 }
-

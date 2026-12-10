@@ -61,13 +61,22 @@ impl<'a> Liquid<'a> {
     /// in its body `body`.
     pub(super) fn new(g: &Grid, (open, exposed): (&'a [bool], &'a [f64]), (level, body): (&'a [f64], &'a [u32])) -> Liquid<'a> {
         let edge = g.edge_distance(open);
-        let seaward = (0..g.n()).map(|k| {
-            let [(e, _), (w, _), (north, _), (s, _)] = g.sides(k);
-            let (across, down) = (offset(g, w, e), offset(g, north, s));
-            let v = [(edge[e] - edge[w]) / across[0].abs().max(f64::MIN_POSITIVE), (edge[s] - edge[north]) / down[1].abs().max(f64::MIN_POSITIVE)];
-            let len = v[0].hypot(v[1]);
-            if open[k] && len.is_finite() && len > 0.0 { [v[0] / len, v[1] / len] } else { [0.0; 2] }
-        }).collect();
+        let seaward = (0..g.n())
+            .map(|k| {
+                let [(e, _), (w, _), (north, _), (s, _)] = g.sides(k);
+                let (across, down) = (offset(g, w, e), offset(g, north, s));
+                let v = [
+                    (edge[e] - edge[w]) / across[0].abs().max(f64::MIN_POSITIVE),
+                    (edge[s] - edge[north]) / down[1].abs().max(f64::MIN_POSITIVE),
+                ];
+                let len = v[0].hypot(v[1]);
+                if open[k] && len.is_finite() && len > 0.0 {
+                    [v[0] / len, v[1] / len]
+                } else {
+                    [0.0; 2]
+                }
+            })
+            .collect();
         Liquid { open, exposed, seaward, level, body }
     }
 }
@@ -88,7 +97,13 @@ pub(super) struct Laid {
 /// left; the hollows they leave, in the liquid and in the valleys behind them (`behind`: ground that drains to a mouth
 /// and lies under the highest top), are filled from the lobe that shut each (`hollows::hollows`), at most what that
 /// lobe holds (`charge`); each lobe holds its own load, laid on the heights and the loose ground `loose`, m (`Laid`).
-pub(super) fn lobes(g: &Grid, (h, loose): (&mut [f64], &mut [f64]), (liquid, behind): (&Liquid, &[bool]), mouths: &[Mouth], years: f64) -> Laid {
+pub(super) fn lobes(
+    g: &Grid,
+    (h, loose): (&mut [f64], &mut [f64]),
+    (liquid, behind): (&Liquid, &[bool]),
+    mouths: &[Mouth],
+    years: f64,
+) -> Laid {
     let n = g.n();
     let mut built = h.to_vec();
     let (mut seen, mut near) = (Seen::new(n), Seen::new(n));
@@ -127,17 +142,28 @@ pub(super) fn lobes(g: &Grid, (h, loose): (&mut [f64], &mut [f64]), (liquid, beh
 fn charge(g: &Grid, built: &mut [f64], lobes: &mut [Lobe], lifts: &[Lift]) -> Vec<Lift> {
     let mut want = vec![0.0; lobes.len()];
     lifts.iter().for_each(|&(k, by, m)| want[m as usize] += by * g.area(k));
-    let share: Vec<f64> = lobes.iter().zip(&want).map(|(lobe, &w)| {
-        let holds: f64 = lobe.top.iter().chain(&lobe.front).map(|f| f.1).sum();
-        if w > 0.0 { (holds / w).min(1.0) } else { 1.0 }
-    }).collect();
+    let share: Vec<f64> = lobes
+        .iter()
+        .zip(&want)
+        .map(|(lobe, &w)| {
+            let holds: f64 = lobe.top.iter().chain(&lobe.front).map(|f| f.1).sum();
+            if w > 0.0 {
+                (holds / w).min(1.0)
+            } else {
+                1.0
+            }
+        })
+        .collect();
     for (m, lobe) in lobes.iter_mut().enumerate() {
         unfill(g, built, lobe, want[m] * share[m]);
     }
-    lifts.iter().map(|&(k, by, m)| {
-        built[k] -= by * (1.0 - share[m as usize]);
-        (k, by * share[m as usize], m)
-    }).collect()
+    lifts
+        .iter()
+        .map(|&(k, by, m)| {
+            built[k] -= by * (1.0 - share[m as usize]);
+            (k, by * share[m as usize], m)
+        })
+        .collect()
 }
 
 /// What `volume` m³ a lobe gives back from the heights `built`: its front thinned evenly, and what that cannot give from
@@ -171,10 +197,14 @@ type Part = (usize, f64, f64);
 /// filled), its front none.
 fn laid_by(lobe: &Lobe, (load, years): (f64, f64)) -> Vec<Part> {
     let mut laid = 0.0;
-    let mut parts: Vec<(usize, f64, f64)> = lobe.top.iter().map(|&(k, put)| {
-        laid += put;
-        (k, put, years * (1.0 - laid / load).max(0.0))
-    }).collect();
+    let mut parts: Vec<(usize, f64, f64)> = lobe
+        .top
+        .iter()
+        .map(|&(k, put)| {
+            laid += put;
+            (k, put, years * (1.0 - laid / load).max(0.0))
+        })
+        .collect();
     parts.extend(lobe.front.iter().map(|&(k, put)| (k, put, 0.0)));
     parts.retain(|p| p.1 > 0.0);
     parts

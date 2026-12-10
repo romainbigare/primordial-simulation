@@ -7,10 +7,10 @@
 //! a slot sees its neighbours. The ground's temperature, its snow and its land are read where they already are
 //! (`contract::place`, `contract::land`). It is built again each month and not saved.
 
-use super::hop;
-use super::range;
-use super::lodge::Slots;
 use super::gut::Gut;
+use super::hop;
+use super::lodge::Slots;
+use super::range;
 use super::take::{self, Fodder};
 use super::{mm, Fauna, FUEL};
 use crate::contract;
@@ -94,12 +94,24 @@ pub fn sense(w: &mut World) {
         let (cell, land) = (&w.life.cells[i], contract::land(w, i));
         let kg = if land > 0.0 { living(&cell.fauna, &mm) / land } else { 0.0 };
         let threats = if land > 0.0 { threats(&cell.fauna, &mm, land) } else { Vec::new() };
-        let fodder = if land > 0.0 && reach[i] { take::layers(w, i, cell, hunting).iter().map(|f| f.fodder(&w.chem, (&p, &gut))).collect() } else { Vec::new() };
+        let fodder = if land > 0.0 && reach[i] {
+            take::layers(w, i, cell, hunting).iter().map(|f| f.fodder(&w.chem, (&p, &gut))).collect()
+        } else {
+            Vec::new()
+        };
         let ranges = range::occupied(&w.cfg.phys, &cell.fauna, &mm);
         (kg, threats, fodder, Slots::of(&cell.fauna), ranges)
     };
     let all: Vec<_> = crate::par::map_n(n, crate::par::UNCOUNTED, seen);
-    let mut table = Sense { crowd: Vec::with_capacity(n), threats: Vec::with_capacity(n), start: Vec::with_capacity(n + 1), ranges: Vec::with_capacity(n), per_wall: gut.per_wall(&w.chem), fuel_kg: gut.fuel(&w.chem) / mm[FUEL], ..Default::default() };
+    let mut table = Sense {
+        crowd: Vec::with_capacity(n),
+        threats: Vec::with_capacity(n),
+        start: Vec::with_capacity(n + 1),
+        ranges: Vec::with_capacity(n),
+        per_wall: gut.per_wall(&w.chem),
+        fuel_kg: gut.fuel(&w.chem) / mm[FUEL],
+        ..Default::default()
+    };
     for (kg, threats, fodder, slots, ranges) in all {
         table.start.push(table.fodder.len() as u32);
         table.crowd.push(kg);
@@ -145,5 +157,12 @@ fn living(f: &Fauna, mm: &[f64; super::NF]) -> f64 {
 /// The groups of `f` that take prey, as threats on a cell of `land` m² (parts' molar masses `mm`).
 fn threats(f: &Fauna, mm: &[f64; super::NF], land: f64) -> Vec<Threat> {
     let groups = f.held().filter(|&x| f.genes[x][super::STRENGTH] > 0.0).flat_map(|x| [x, super::FS + x]);
-    groups.filter(|&g| f.n[g] > 0.0).map(|g| Threat { grip: f.genes[g % super::FS][super::STRENGTH] as f64 * f.living_of(mm, g) / f.n[g], kin: f.root[g % super::FS], kg: f.living_of(mm, g) / land }).collect()
+    groups
+        .filter(|&g| f.n[g] > 0.0)
+        .map(|g| Threat {
+            grip: f.genes[g % super::FS][super::STRENGTH] as f64 * f.living_of(mm, g) / f.n[g],
+            kin: f.root[g % super::FS],
+            kg: f.living_of(mm, g) / land,
+        })
+        .collect()
 }

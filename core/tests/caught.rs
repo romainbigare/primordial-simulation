@@ -44,7 +44,10 @@ fn flooded(mut w: World, e: Edit) -> (World, Vec<f64>) {
     assert!(slain.iter().all(|s| s.cause == DROWNED && s.ashore.is_some()), "told {slain:?}");
     assert!((slain.iter().map(|s| s.members).sum::<f64>() - w.counts.takers_died[DROWNED as usize]).abs() < 1e-9);
     for (j, &n) in before.iter().enumerate() {
-        let (lost, told) = (n - w.life.cell_at(j).fauna.n.iter().sum::<f64>(), slain.iter().filter(|s| s.cell as usize == j).map(|s| s.members).sum::<f64>());
+        let (lost, told) = (
+            n - w.life.cell_at(j).fauna.n.iter().sum::<f64>(),
+            slain.iter().filter(|s| s.cell as usize == j).map(|s| s.members).sum::<f64>(),
+        );
         assert!((lost - told).abs() <= 1e-9 * n.max(1.0), "cell {j} lost {lost} members, told {told}");
     }
     (w, before)
@@ -74,7 +77,10 @@ fn a_slow_deluge_drowns_almost_no_large_takers() {
     let stands = pcore::fauna::height(ph, pcore::fauna::length(ph, pcore::fauna::adult(&worldgen::life::TAKER_KINDS[LARGE].genes)));
     let deepest = w.aftermath.flood.iter().map(|f| f.1[1]).fold(0.0f32, f32::max) as f64;
     let large = drowned(&w, 1);
-    assert!(deepest > stands && large <= 0.01 * MEMBERS, "a deluge {deepest} m deep over takers that stand {stands} m drowned {large} of them");
+    assert!(
+        deepest > stands && large <= 0.01 * MEMBERS,
+        "a deluge {deepest} m deep over takers that stand {stands} m drowned {large} of them"
+    );
 }
 
 /// A flood kills no taker on a cell it did not reach: a low surge drowns on some cells, not on all.
@@ -84,7 +90,11 @@ fn a_flood_kills_none_where_it_did_not_reach() {
     let side = w.map.side;
     let (w, before) = flooded(w, Edit { place, act: Act::Surge { radius_m: 0.1 * side, depth_m: 3.0, source: Source::Open } });
     let reached: std::collections::BTreeSet<u32> = w.counts.taker_slain.iter().map(|s| s.cell).collect();
-    assert!(!reached.is_empty() && reached.len() < before.iter().filter(|&&n| n > 0.0).count(), "the surge drowned takers on {} cells", reached.len());
+    assert!(
+        !reached.is_empty() && reached.len() < before.iter().filter(|&&n| n > 0.0).count(),
+        "the surge drowned takers on {} cells",
+        reached.len()
+    );
 }
 
 /// The same flood drowns the same members, on one thread or on four.

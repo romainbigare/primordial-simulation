@@ -5,10 +5,10 @@
 //! the weights its genes give (`FORAGE`, `CROWD`, `WARM`), keeps to the cell it began the month in by the weight `FAITH`
 //! (its memory of its range, held as far as its store is full), and pays for the walk (`Hops::walked`).
 
+use super::body::Body;
 use super::lodge::seat;
 use super::range;
 use super::take::Fodder;
-use super::body::Body;
 use super::{CROWD, FAITH, FEAR, FORAGE, NG, ROAM, WARM};
 use crate::contract;
 use crate::World;
@@ -88,11 +88,23 @@ impl Taste<'_> {
         };
         let (w, i, sense) = (self.w, c as usize, &self.w.life.sense);
         let (land, place) = (contract::land(w, i), contract::place(w, i));
-        let room = seat(w.cfg.phys.alike, sense.slots(i), (self.genes, self.root), &[]).is_some() && (!self.floater || range::vacant(sense.occupied(i, self.root)));
+        let room = seat(w.cfg.phys.alike, sense.slots(i), (self.genes, self.root), &[]).is_some()
+            && (!self.floater || range::vacant(sense.occupied(i, self.root)));
         let s = (land > 0.0 && room).then(|| {
-            let forage: f64 = sense.fodder(i).iter().map(|f: &Fodder| f.kg * f.reached(w, self.body, place.snow) * f.seen(self.body) * f.digests(&w.cfg.phys, self.body, sense.per_wall())).sum::<f64>() / land;
+            let forage: f64 = sense
+                .fodder(i)
+                .iter()
+                .map(|f: &Fodder| {
+                    f.kg * f.reached(w, self.body, place.snow) * f.seen(self.body) * f.digests(&w.cfg.phys, self.body, sense.per_wall())
+                })
+                .sum::<f64>()
+                / land;
             let g = |k: usize| self.genes[k] as f64;
-            g(FORAGE) * (forage + FORAGE_LEAST * sense.fuel_kg()).ln() + g(CROWD) * (sense.crowd(i) + if c == self.start { 0.0 } else { self.own }).ln() - g(FEAR) * (1.0 + sense.danger(i, (self.body.m, self.body.kin)) / DANGER_REF).ln() + g(WARM) * place.t / WARM_STEP + if c == self.start && !self.floater { g(FAITH) * self.full } else { 0.0 }
+            g(FORAGE) * (forage + FORAGE_LEAST * sense.fuel_kg()).ln()
+                + g(CROWD) * (sense.crowd(i) + if c == self.start { 0.0 } else { self.own }).ln()
+                - g(FEAR) * (1.0 + sense.danger(i, (self.body.m, self.body.kin)) / DANGER_REF).ln()
+                + g(WARM) * place.t / WARM_STEP
+                + if c == self.start && !self.floater { g(FAITH) * self.full } else { 0.0 }
         });
         self.seen.insert(at, (c, s));
         s

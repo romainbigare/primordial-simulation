@@ -1,5 +1,6 @@
 //! What the page reads of a place and of a tool: the probe, the run-up of a wave and the brush.
 
+use super::*;
 use crate::shown::Area;
 use crate::tool::Tool;
 use crate::world::handed;
@@ -7,7 +8,6 @@ use crate::{give, with};
 use pcore::edit::Brush;
 use pcore::World;
 use serde_json::json;
-use super::*;
 
 /// What the page's edits read of the cell under the place `x`, `y` (squares from the map's north-west corner), as JSON:
 /// the cell, its edges in squares [west, north, east, south], its land, m², the patches of its cover, whether heat
@@ -37,14 +37,18 @@ pub extern "C" fn probe(x: f64, y: f64) -> *const u8 {
 #[no_mangle]
 pub extern "C" fn run_up(x: f64, y: f64, radius: f64, height: f64, tool: u32) -> *const u8 {
     let bytes = with(|l| {
-        let Some(e) = Tool::of(tool).filter(|t| t.source().is_some()).and_then(|t| t.flood_edit([x, y], radius, height)) else { return 0u32.to_le_bytes().to_vec() };
+        let Some(e) = Tool::of(tool).filter(|t| t.source().is_some()).and_then(|t| t.flood_edit([x, y], radius, height)) else {
+            return 0u32.to_le_bytes().to_vec();
+        };
         let Some(ashore) = crate::course::ashore_of(l, e) else { return 0u32.to_le_bytes().to_vec() };
         let w = &l.world;
         let across = w.terrain_samples().across as u32;
         let per = across / w.map.w as u32;
         let mut b = Vec::with_capacity(36 + 12 * ashore.levels.len());
         [1, across, per, ashore.levels.len() as u32].iter().for_each(|v| b.extend(v.to_le_bytes()));
-        [ashore.height, ashore.at[0], ashore.at[1], ashore.seaward[0], ashore.seaward[1]].iter().for_each(|&v| b.extend((v as f32).to_le_bytes()));
+        [ashore.height, ashore.at[0], ashore.at[1], ashore.seaward[0], ashore.seaward[1]]
+            .iter()
+            .for_each(|&v| b.extend((v as f32).to_le_bytes()));
         for &(k, level, over) in &ashore.levels {
             b.extend((k as u32).to_le_bytes().into_iter().chain((level as f32).to_le_bytes()).chain((over as f32).to_le_bytes()));
         }

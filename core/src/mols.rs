@@ -32,14 +32,22 @@ impl Deref for Mols {
     type Target = [f64];
     #[inline]
     fn deref(&self) -> &[f64] {
-        if self.len > INLINE { &self.spill } else { &self.inline[..self.len] }
+        if self.len > INLINE {
+            &self.spill
+        } else {
+            &self.inline[..self.len]
+        }
     }
 }
 
 impl DerefMut for Mols {
     #[inline]
     fn deref_mut(&mut self) -> &mut [f64] {
-        if self.len > INLINE { &mut self.spill } else { &mut self.inline[..self.len] }
+        if self.len > INLINE {
+            &mut self.spill
+        } else {
+            &mut self.inline[..self.len]
+        }
     }
 }
 

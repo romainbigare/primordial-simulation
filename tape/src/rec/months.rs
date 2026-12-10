@@ -1,8 +1,8 @@
 //! The month: a row of the viewer's file each month (its year and month, which a resumed run checks its tape by), and
 //! what the year counts at month ends: the land's mean ground temperature.
 
-use crate::measure::area_mean;
 use super::Recorder;
+use crate::measure::area_mean;
 use pcore::{par, World};
 use serde::{Deserialize, Serialize};
 

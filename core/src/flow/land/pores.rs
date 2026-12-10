@@ -33,5 +33,9 @@ pub(in crate::flow) fn bottom(s: &Scratch, i: usize, por: f64) -> f64 {
 /// fill; else the head that stands.
 #[inline]
 pub(in crate::flow) fn table(s: &Scratch, i: usize, por: f64) -> f64 {
-    if filled(s, i, por) { s.head[i] - s.pd[i] } else { bottom(s, i, por) + (s.head[i] - s.z[i]) / por }
+    if filled(s, i, por) {
+        s.head[i] - s.pd[i]
+    } else {
+        bottom(s, i, por) + (s.head[i] - s.z[i]) / por
+    }
 }

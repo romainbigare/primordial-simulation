@@ -106,7 +106,11 @@ impl World {
             Source::Ring => b.centre,
         };
         let breadth_m = if source == Source::Ring { b.radius_m } else { ASHORE_RADII * b.radius_m };
-        let near: Vec<Covered> = self.covered(Brush { centre: ashore, radius_m: breadth_m }, s.across).into_iter().filter(|c| c.d <= 1.0 && liquid(c.k)).collect();
+        let near: Vec<Covered> = self
+            .covered(Brush { centre: ashore, radius_m: breadth_m }, s.across)
+            .into_iter()
+            .filter(|c| c.d <= 1.0 && liquid(c.k))
+            .collect();
         let body = match source {
             Source::Open => s.pond[near.iter().min_by(|a, b| a.d.total_cmp(&b.d))?.k],
             Source::Ring => widest(&near.iter().map(|c| s.pond[c.k]).collect::<Vec<_>>())?,
@@ -124,8 +128,15 @@ impl World {
             (Source::Open, false) => [0.0, -1.0],
             (Source::Ring, _) => [0.0, 0.0],
         };
-        let shore = |k: usize| AROUND.iter().filter_map(|&(dx, dy)| beside(k, (dx, dy), (s.across, s.down))).any(|j| !(s.pond[j] == body && liquid(j)));
-        let forced: BTreeMap<u32, f32> = over.iter().filter(|c| shore(c.k)).map(|c| (c.k as u32, if source == Source::Ring { 1.0 } else { breadth(c.d) as f32 })).filter(|p| p.1 > 0.0).collect();
+        let shore = |k: usize| {
+            AROUND.iter().filter_map(|&(dx, dy)| beside(k, (dx, dy), (s.across, s.down))).any(|j| !(s.pond[j] == body && liquid(j)))
+        };
+        let forced: BTreeMap<u32, f32> = over
+            .iter()
+            .filter(|c| shore(c.k))
+            .map(|c| (c.k as u32, if source == Source::Ring { 1.0 } else { breadth(c.d) as f32 }))
+            .filter(|p| p.1 > 0.0)
+            .collect();
         if forced.is_empty() || height <= 0.0 {
             return None;
         }
@@ -141,7 +152,11 @@ impl World {
     fn coast(&self, at: [f64; 2], reach: f64, open: &dyn Fn(usize) -> bool, wet: &dyn Fn(usize) -> bool) -> Option<usize> {
         let s = self.terrain_samples();
         let coast = |k: usize| open(k) && AROUND.iter().filter_map(|&step| beside(k, step, (s.across, s.down))).any(|j| !wet(j));
-        self.spanned(Brush { centre: at, radius_m: reach }, s.across).into_iter().filter(|&(k, _)| coast(k)).min_by(|a, b| a.1.total_cmp(&b.1).then(a.0.cmp(&b.0))).map(|(k, _)| k)
+        self.spanned(Brush { centre: at, radius_m: reach }, s.across)
+            .into_iter()
+            .filter(|&(k, _)| coast(k))
+            .min_by(|a, b| a.1.total_cmp(&b.1).then(a.0.cmp(&b.0)))
+            .map(|(k, _)| k)
     }
 }
 
@@ -170,6 +185,11 @@ impl Course {
                 levels.insert(p.k, (level, level - p.z));
             }
         }
-        Some(Ashore { height: at.height, at: at.at, seaward: at.seaward, levels: levels.into_iter().map(|(k, (l, o))| (k, l, o)).collect() })
+        Some(Ashore {
+            height: at.height,
+            at: at.at,
+            seaward: at.seaward,
+            levels: levels.into_iter().map(|(k, (l, o))| (k, l, o)).collect(),
+        })
     }
 }

@@ -1,12 +1,12 @@
 //! The heat and the needs of a body and how kinds keep apart.
 
+use crate::support::{eater, neighbour, of, scheme, walkers, COLD_ROW, FED_KG, FEW, LUSH_KG, MANY};
 use pcore::fauna::{self, KEEP, N_WHOLE};
 use pcore::life::Parts;
 use pcore::units::DAY;
 use pcore::World;
 use worldgen::life::TAKER_KINDS;
 use worldgen::testkit::{self, Books};
-use crate::support::{COLD_ROW, FED_KG, FEW, LUSH_KG, MANY, eater, neighbour, of, scheme, walkers};
 
 /// A free-living body burns the field metabolic rate of mammals in the share its tissue burns (laws.md 3b; Nagy, Girard
 /// and Brown 1999; Nagy 2005): for each starting kind, its rest at its pace and its field activity together are the line
@@ -27,11 +27,21 @@ fn a_free_living_body_burns_the_field_rate_in_its_tissues_share() {
         let tb = keep.max(ph.t_cat);
         let (pace, work) = (rx.arrhenius(tb) / rx.arrhenius(ph.t_cat), (rx.arrhenius(tb) / rx.arrhenius(fauna::WORK_T)).min(1.0));
         let tissue = fauna::tissue(ph, keep);
-        let (rest, field) = (tissue * (ph.c_basal + ph.c_muscle) * m.powf(ph.upkeep_exp) * pace / DAY, tissue * fauna::field_activity(ph, m, (pace, work)));
+        let (rest, field) =
+            (tissue * (ph.c_basal + ph.c_muscle) * m.powf(ph.upkeep_exp) * pace / DAY, tissue * fauna::field_activity(ph, m, (pace, work)));
         let line = tissue * (1.0 - ph.feeding_heat) * ph.c_field * m.powf(ph.field_exp) * work / DAY;
-        println!("{}: rest {rest:.3e} W, field activity {field:.3e} W, the line {line:.3e} W: {:.2} times its rest with its digesting", kind.name, (rest + field) / (1.0 - ph.feeding_heat) / rest);
+        println!(
+            "{}: rest {rest:.3e} W, field activity {field:.3e} W, the line {line:.3e} W: {:.2} times its rest with its digesting",
+            kind.name,
+            (rest + field) / (1.0 - ph.feeding_heat) / rest
+        );
         assert!(field > 0.0, "{}: a free-living body burns more than its rest", kind.name);
-        assert!((rest + field - line).abs() <= 1e-9 * line, "{}: rest and field activity make {} W, the line {line} W", kind.name, rest + field);
+        assert!(
+            (rest + field - line).abs() <= 1e-9 * line,
+            "{}: rest and field activity make {} W, the line {line} W",
+            kind.name,
+            rest + field
+        );
         assert_eq!(fauna::field_activity(ph, m, (pace, 0.0)), 0.0, "{}: no field activity where its rest passes the line", kind.name);
     }
 }
@@ -62,8 +72,15 @@ fn a_cold_body_takes_in_the_proportion_it_burns() {
     let p = Parts::of(&w0.chem).expect("life's parts");
     let rx = &w0.chem.reactions[p.burn];
     let law = rx.arrhenius(t) / rx.arrhenius(fauna::WORK_T);
-    println!("at {t:.1} K a cold body took {cold:.4e} kg/m2, a warm one {warm:.4e}: {:.4} of it; its upkeep is {law:.4} of the warm one's", cold / warm);
-    assert!(warm > 0.0 && (cold / warm - law).abs() <= 1e-6 * law, "a cold body took {} of a warm one's take, its upkeep is {law} of the warm one's", cold / warm);
+    println!(
+        "at {t:.1} K a cold body took {cold:.4e} kg/m2, a warm one {warm:.4e}: {:.4} of it; its upkeep is {law:.4} of the warm one's",
+        cold / warm
+    );
+    assert!(
+        warm > 0.0 && (cold / warm - law).abs() <= 1e-6 * law,
+        "a cold body took {} of a warm one's take, its upkeep is {law} of the warm one's",
+        cold / warm
+    );
 }
 
 /// Kinds keep apart by the slot rule (`life::kin`): two kinds of takers far apart in the heights they search and the
@@ -142,7 +159,10 @@ fn a_member_takes_what_it_eats_bite_by_bite() {
     for m in [3.0, 400.0] {
         let ((once, most), (twice, _)) = (clipped(m, thin), clipped(m, 2.0 * thin));
         println!("{m} kg on {thin} kg/m2: {once:.4e} kg a day, its bites clip at most {most:.4e}; on twice the cover {twice:.4e}");
-        assert!(once <= most && (twice / once - 2.0).abs() <= 0.01, "{m} kg: {once} kg a day against at most {most}, {twice} on twice the cover");
+        assert!(
+            once <= most && (twice / once - 2.0).abs() <= 0.01,
+            "{m} kg: {once} kg a day against at most {most}, {twice} on twice the cover"
+        );
     }
     let (small, large) = (clipped(3.0, thin).0, clipped(400.0, thin).0);
     assert!(large > small, "a body of 400 kg clips {large} kg a day, one of 3 kg {small}");
@@ -199,5 +219,8 @@ fn takers_walk_toward_forage_and_the_books_are_kept() {
     let ((lush, stay, sent), (spread_lush, spread_stay, spread_sent)) = (after((4.0, 0.0, 0.0)), after((0.0, 0.0, 0.0)));
     println!("weighing forage: {lush:.2} of the mass in the lush cell, {stay:.2} in its cell, {sent:.0} members sent; weighing nothing: {spread_lush:.2}, {spread_stay:.2}, {spread_sent:.0}");
     assert!(lush > 0.8, "a kind that weighs forage left {lush} of its mass in the lush cell");
-    assert!(spread_lush < 0.35 && spread_stay < 0.5 && spread_sent > 0.0, "a kind that weighs nothing: {spread_lush} in the lush cell, {spread_stay} in its cell, {spread_sent} sent");
+    assert!(
+        spread_lush < 0.35 && spread_stay < 0.5 && spread_sent > 0.0,
+        "a kind that weighs nothing: {spread_lush} in the lush cell, {spread_stay} in its cell, {spread_sent} sent"
+    );
 }

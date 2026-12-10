@@ -1,12 +1,12 @@
 //! What a taker reaches and takes and the time eating costs.
 
+use crate::support::{eater, scheme, start, ENERGY};
 use pcore::fauna::{self, take};
 use pcore::life::Parts;
 use pcore::units::DAY;
 use pcore::World;
 use worldgen::life::TAKER_KINDS;
 use worldgen::testkit::{self, Books};
-use crate::support::{ENERGY, eater, scheme, start};
 
 /// An eater takes the layers that pay (laws.md 3b, the prey model: MacArthur and Pianka 1966; Charnov 1976): of a rich
 /// soft layer and a hard frame whose kg holds as much to digest but takes far longer to break, it takes none of the frame
@@ -36,14 +36,27 @@ fn a_gut_that_cannot_split_walls_does_not_take_a_layer_for_them() {
     let (stock, breaking) = ([0.2 * area, 0.2 * area], [3e3, 3e3]);
     // The soft layer holds `ENERGY` J a kg; the other holds 5 mol of walls a kg, each freeing 4e5 J: twice as much.
     let (energy, walls, per_wall) = ([ENERGY, 0.0], [0.0, 5.0], 4e5);
-    let layers = take::Forage { prey: &[None; 2], screen: &[0.0; 2], stock: &stock, breaking: &breaking, energy: &energy, walls: &walls, per_wall, chewed: 0.0, opened: 0.5 };
+    let layers = take::Forage {
+        prey: &[None; 2],
+        screen: &[0.0; 2],
+        stock: &stock,
+        breaking: &breaking,
+        energy: &energy,
+        walls: &walls,
+        per_wall,
+        chewed: 0.0,
+        opened: 0.5,
+    };
     let eat = |gut: f64| {
         let mut x = eater(n, (a, busy, chew), 2);
         x.gut = gut;
         take::scheme(&[x], &layers, area, days).0[0].clone()
     };
     let (small, large) = (eat(1e-4), eat(1.0));
-    println!("a small gut takes {:.3e} kg of soft, {:.3e} kg of walls; a large one {:.3e} and {:.3e}", small[0], small[1], large[0], large[1]);
+    println!(
+        "a small gut takes {:.3e} kg of soft, {:.3e} kg of walls; a large one {:.3e} and {:.3e}",
+        small[0], small[1], large[0], large[1]
+    );
     assert!(small[0] > 0.0 && small[1] == 0.0, "a gut that splits little took the layer of walls: {small:?}");
     assert!(large[1] > 0.0, "a gut that splits all it takes left the layer of walls: {large:?}");
 }
@@ -67,7 +80,10 @@ fn a_taker_takes_no_more_than_it_reaches() {
         let len = (m / ph.rho_body).cbrt();
         let reach = 10f64.powf(g[fauna::REACH] as f64);
         let band = (reach / 10f64.powf(fauna::BAND), (reach * 10f64.powf(fauna::BAND)).min(ph.reach_len * len));
-        pcore::contract::slots(&w, i, w.life.cell_at(i)).iter().map(|&(l, h)| (l, shown(&w, i, l), pcore::contract::reached(band, ph.bite_floor * len, h))).collect()
+        pcore::contract::slots(&w, i, w.life.cell_at(i))
+            .iter()
+            .map(|&(l, h)| (l, shown(&w, i, l), pcore::contract::reached(band, ph.bite_floor * len, h)))
+            .collect()
     };
     // The first kind of taker that reaches a layer of the cell, as many of it as weigh `TAKER_SLOT_KG`.
     let row = (0..TAKER_KINDS.len()).find(|&r| layers(r).iter().any(|b| b.2 > 0.0)).expect("a kind of taker that reaches the cover");
@@ -102,13 +118,17 @@ fn the_way_to_the_liquid_costs_the_walk() {
     let ph = &w.cfg.phys;
     let m = fauna::adult(&TAKER_KINDS[3].genes);
     let len = (m / ph.rho_body).cbrt();
-    let (speed, per_m) = ((ph.walk_froude * w.cfg.gravity * fauna::height(ph, len)).sqrt(), ph.c_move * (m / ph.move_ref).powf(ph.move_exp) * m);
+    let (speed, per_m) =
+        ((ph.walk_froude * w.cfg.gravity * fauna::height(ph, len)).sqrt(), ph.c_move * (m / ph.move_ref).powf(ph.move_exp) * m);
     let (n, short, mm, days) = (10.0, 3e4, 0.018, 30.0);
     let at = |way: f64| fauna::way::fetch((n, m, speed, per_m), (short, mm, days), way, ph.dry_most);
     let (near, far) = (at(1e3), at(2e3));
     let trips = short * mm / (n * days) / (ph.dry_most * m);
     println!("{trips:.2} trips a day; 1 km: {near:?}; 2 km: {far:?}");
-    assert!((near.mol - short).abs() <= 1e-9 * short && (far.work - 2.0 * near.work).abs() <= 1e-9 * far.work, "the walks' work does not go as the way: {near:?}, {far:?}");
+    assert!(
+        (near.mol - short).abs() <= 1e-9 * short && (far.work - 2.0 * near.work).abs() <= 1e-9 * far.work,
+        "the walks' work does not go as the way: {near:?}, {far:?}"
+    );
     assert!((near.work - trips * 2e3 * per_m * n * days).abs() <= 1e-9 * near.work, "the walks' work is not the law of walking's");
     let reach = pcore::units::DAY * speed / (2.0 * trips);
     let beyond = at(2.0 * reach);
@@ -122,7 +142,10 @@ fn the_way_to_the_liquid_costs_the_walk() {
     let cells = w.mesh.cells();
     let field = |need: f64| (0..cells.n()).map(|i| pcore::contract::to_liquid(&w, i, need).0).collect::<Vec<f64>>();
     let mixed = |v: &[f64]| v.contains(&0.0) && v.iter().any(|&d| d > 0.0 && d.is_finite());
-    let need = (0..pcore::contract::LEVELS as i32).map(|k| 10f64.powi(k)).find(|&x| mixed(&field(x))).expect("a field of ways with some cells at the liquid and some off it");
+    let need = (0..pcore::contract::LEVELS as i32)
+        .map(|k| 10f64.powi(k))
+        .find(|&x| mixed(&field(x)))
+        .expect("a field of ways with some cells at the liquid and some off it");
     let way = field(need);
     println!("ways to {need:e} mol a month: {:?}", way.iter().map(|d| d.round()).collect::<Vec<_>>());
     for i in (0..cells.n()).filter(|&i| w.is_land(i) && way[i] > 0.0) {
@@ -146,8 +169,17 @@ fn a_small_body_rests_in_what_lies_on_the_ground() {
         let coat = area / (ph.r_air + g[fauna::COAT] as f64 * ph.r_coat);
         let floor = four_pi * ph.litter_k * (area / four_pi).sqrt();
         let losses: Vec<f64> = [0.0, 0.01, 0.1, 1.0, 1e6].iter().map(|&kg| fauna::shell(&ph, area, coat, kg) * dt).collect();
-        println!("{m:.2} kg: open {:.3} W; in 0, 10 g, 100 g, 1 kg, 1000 t of remains {losses:.3?} W; a shell without end {:.3} W", coat * dt, floor * dt);
-        assert!((losses[0] - coat * dt).abs() <= 1e-12 * coat * dt, "with nothing lying a body loses {} W, in the open {} W", losses[0], coat * dt);
+        println!(
+            "{m:.2} kg: open {:.3} W; in 0, 10 g, 100 g, 1 kg, 1000 t of remains {losses:.3?} W; a shell without end {:.3} W",
+            coat * dt,
+            floor * dt
+        );
+        assert!(
+            (losses[0] - coat * dt).abs() <= 1e-12 * coat * dt,
+            "with nothing lying a body loses {} W, in the open {} W",
+            losses[0],
+            coat * dt
+        );
         assert!(losses.windows(2).all(|p| p[1] < p[0]), "the loss does not fall as the shell grows: {losses:?}");
         let end = 1.0 / (1.0 / coat + 1.0 / floor) * dt;
         assert!((losses[4] - end).abs() <= 0.01 * end, "a deep shell loses {} W, a shell without end {end} W", losses[4]);
@@ -180,8 +212,15 @@ fn a_mouth_cuts_what_its_jaw_can_rupture() {
         let d = (4.0 * force / (std::f64::consts::PI * shear * ph.stem_solid)).sqrt();
         let widest = pcore::contract::widest(&w, &p, force);
         let share = pcore::contract::cut(&w, 0.2, widest);
-        println!("{m:.2} kg: a jaw of {force:.0} N cuts stems up to {:.2} mm, {:.1}% of a frame whose main stem is 0.2 m wide", d * 1e3, share * 100.0);
-        assert!((widest - d).abs() <= 1e-12 * d && (share - (d / 0.2).powf(ph.thin_exp)).abs() <= 1e-12 && share > last, "{m} kg: a share {share} of the frame");
+        println!(
+            "{m:.2} kg: a jaw of {force:.0} N cuts stems up to {:.2} mm, {:.1}% of a frame whose main stem is 0.2 m wide",
+            d * 1e3,
+            share * 100.0
+        );
+        assert!(
+            (widest - d).abs() <= 1e-12 * d && (share - (d / 0.2).powf(ph.thin_exp)).abs() <= 1e-12 && share > last,
+            "{m} kg: a share {share} of the frame"
+        );
         assert_eq!(pcore::contract::cut(&w, 0.5 * d, widest), 1.0, "a frame thinner than d was not taken whole");
         last = share;
     }

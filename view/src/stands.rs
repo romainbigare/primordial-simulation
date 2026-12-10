@@ -3,10 +3,10 @@
 //! share of the cell that holds them; a plant's height and its stem come from the cover's own law (`cover::height`,
 //! `cover::stem`: the buckling limit, McMahon 1973), and the crown from its share of the ground. The page only draws what they give.
 
-use pcore::cover::{self, dec, Cover, Parts, FROST, FUEL, GROUPS, LEAF, LIGHT, MOIST, NP, SEED, STORE, WALLS};
-use tape::per_land;
 use crate::layout::words;
+use pcore::cover::{self, dec, Cover, Parts, FROST, FUEL, GROUPS, LEAF, LIGHT, MOIST, NP, SEED, STORE, WALLS};
 use pcore::{edit, Physics, World};
+use tape::per_land;
 
 words! {
     /// The numbers of a kind's row before its groups, by the names the page reads them under (`TABLE_KIND`, `row`).
@@ -133,7 +133,15 @@ fn row(w: &World, c: &Cover, mm: &[f64; NP], x: usize, g: &Ground) -> [f64; KIND
     let per_ground = |v: f64| per_land(v / g.area, c.patch_share(x) * c.stands[x] as f64);
     let ran = g.ran.filter(|_| c.need[x] > 0.0).map_or(cover::Ran { act: 1.0, ..Default::default() }, |r| r[x]);
     let s = c.sizes(ph, mm, x);
-    let group = |k: usize| plants(ph, (per_ground(s.mass[k] * s.count[k]), per_ground(c.leaf(mm, x) * s.leaf[k]), per_ground(s.count[k])), rooted, s.walls[k], g.rho);
+    let group = |k: usize| {
+        plants(
+            ph,
+            (per_ground(s.mass[k] * s.count[k]), per_ground(c.leaf(mm, x) * s.leaf[k]), per_ground(s.count[k])),
+            rooted,
+            s.walls[k],
+            g.rho,
+        )
+    };
     let p = group(s.large());
     let reserve = dec(genes[STORE]) * built;
     let gene = |k: usize| genes[k] as f64;
@@ -171,7 +179,13 @@ fn row(w: &World, c: &Cover, mm: &[f64; NP], x: usize, g: &Ground) -> [f64; KIND
     };
     for (k, at) in (0..s.held).rev().zip((KIND_HEAD..KIND_ROW).step_by(GROUP_ROW)) {
         let q = group(k);
-        let group: [(GroupWord, f64); GROUP_ROW] = [(GroupWord::perM2, q.per_m2), (GroupWord::height, q.height), (GroupWord::stem, q.stem), (GroupWord::width, q.width), (GroupWord::bound, bound(k))];
+        let group: [(GroupWord, f64); GROUP_ROW] = [
+            (GroupWord::perM2, q.per_m2),
+            (GroupWord::height, q.height),
+            (GroupWord::stem, q.stem),
+            (GroupWord::width, q.width),
+            (GroupWord::bound, bound(k)),
+        ];
         group.into_iter().for_each(|(word, v)| out[at + usize::from(word)] = v);
     }
     let deep = if c.line[x] >= 0.0 { g.level - c.line[x] as f64 } else { 0.0 };
@@ -180,7 +194,8 @@ fn row(w: &World, c: &Cover, mm: &[f64; NP], x: usize, g: &Ground) -> [f64; KIND
     // found the same moves none.)
     let strip = cover::strips_moved(c.strip[x] as f64, c.wet as f64, g.saturated as f32 as f64);
     let [strips, rest] = dense(strip, g.saturated);
-    let tail: [(TailWord, f64); KIND_TAIL] = [(TailWord::deep, deep), (TailWord::wet, ran.wet as f64), (TailWord::strips, strips), (TailWord::rest, rest)];
+    let tail: [(TailWord, f64); KIND_TAIL] =
+        [(TailWord::deep, deep), (TailWord::wet, ran.wet as f64), (TailWord::strips, strips), (TailWord::rest, rest)];
     tail.into_iter().for_each(|(word, v)| out[KIND_TAIL_AT + usize::from(word)] = v);
     out
 }
@@ -208,7 +223,12 @@ pub fn places(w: &World, i: usize) -> [f64; PLACE_ROW] {
     let mut out = [0.0; PLACE_ROW];
     for (k, &([x, y], reach)) in g.reach.iter().enumerate().skip(1).filter(|(_, p)| p.1 > 0.0) {
         let level = g.level[k].unwrap_or(NOT_LOW_M);
-        let place: [(PlaceWord, f64); PLACE] = [(PlaceWord::x, g.bounds[0] + x / w.map.side), (PlaceWord::y, g.bounds[1] + y / w.map.side), (PlaceWord::reach, reach / w.map.side), (PlaceWord::level, level)];
+        let place: [(PlaceWord, f64); PLACE] = [
+            (PlaceWord::x, g.bounds[0] + x / w.map.side),
+            (PlaceWord::y, g.bounds[1] + y / w.map.side),
+            (PlaceWord::reach, reach / w.map.side),
+            (PlaceWord::level, level),
+        ];
         place.into_iter().for_each(|(word, v)| out[PLACE * (k - 1) + usize::from(word)] = v);
     }
     out
@@ -261,7 +281,15 @@ pub fn rows(w: &World, i: usize, level: f64, kinds: usize) -> Vec<f64> {
     let Some(p) = Parts::of(&w.chem) else { return out };
     let (mm, c) = (p.mm(&w.chem), w.life.cover(i));
     let saturated = w.life.wet.get(i).copied().flatten().map_or(0.0, |g| g.share);
-    let g = Ground { level, ran: w.counts.ran_month.get(i).map(|r| &r.slots), saturated, rho: w.chem.subs[p.sub[cover::WALL]].density[0], area: w.mesh.cells().area()[i], rupture: w.chem.subs[p.sub[cover::WALL]].rupture, liquid: w.chem.subs[p.liquid].density[1] };
+    let g = Ground {
+        level,
+        ran: w.counts.ran_month.get(i).map(|r| &r.slots),
+        saturated,
+        rho: w.chem.subs[p.sub[cover::WALL]].density[0],
+        area: w.mesh.cells().area()[i],
+        rupture: w.chem.subs[p.sub[cover::WALL]].rupture,
+        liquid: w.chem.subs[p.liquid].density[1],
+    };
     let mut slots: Vec<usize> = standing(c).collect();
     slots.sort_by(|&a, &b| c.built(&mm, b).total_cmp(&c.built(&mm, a)));
     for (k, &x) in slots.iter().enumerate() {
@@ -299,7 +327,10 @@ mod tests {
         assert!(kind(0)[KIND_HEAD - 2] != kind(1)[KIND_HEAD - 2], "each row names its own slot");
         let stand = |leaf: f64| plants(&w.cfg.phys, (2.0, leaf, 0.05), 0.8, 0.9, 500.0);
         let (bare, leafy) = (stand(0.0), stand(1e-12));
-        assert!(bare.per_m2 == leafy.per_m2 && bare.mass == leafy.mass && bare.height == leafy.height && bare.stem == leafy.stem, "{bare:?} against {leafy:?}");
+        assert!(
+            bare.per_m2 == leafy.per_m2 && bare.mass == leafy.mass && bare.height == leafy.height && bare.stem == leafy.stem,
+            "{bare:?} against {leafy:?}"
+        );
         assert!(bare.height > 0.0 && bare.width == 0.0 && bare.cover == 0.0 && bare.crown == 0.0 && leafy.width < 1e-5, "bare: {bare:?}");
     }
 
@@ -317,7 +348,10 @@ mod tests {
         assert!(pcore::cover::place(&mut w, i, 1, genes, row as u32, PLACED), "the cover in the clearing");
         let built = PLACED / (1.0 + dec(genes[STORE]));
         let r = rows(&w, i, 0.0, cover::SLOTS);
-        let kg = (0..cover::SLOTS).map(|k| &r[k * KIND_ROW..(k + 1) * KIND_ROW]).find(|k| k[KIND_HEAD - 1] == 1.0).expect("a row in the clearing")[1];
+        let kg = (0..cover::SLOTS)
+            .map(|k| &r[k * KIND_ROW..(k + 1) * KIND_ROW])
+            .find(|k| k[KIND_HEAD - 1] == 1.0)
+            .expect("a row in the clearing")[1];
         assert!((kg / built - 1.0).abs() < 1e-6, "{kg} kg/m2 drawn of {built} built");
     }
 
@@ -331,14 +365,22 @@ mod tests {
         let i = worldgen::testkit::mild_land(&w);
         worldgen::testkit::cover(&mut w, i, 30.0);
         let r = rows(&w, i, 0.0, w.cfg.variety);
-        let bounds = r.chunks(KIND_ROW).flat_map(|k| k[KIND_HEAD..KIND_ROW - KIND_TAIL].chunks(GROUP_ROW).filter(|g| g[0] > 0.0).map(|g| g[4]));
+        let bounds =
+            r.chunks(KIND_ROW).flat_map(|k| k[KIND_HEAD..KIND_ROW - KIND_TAIL].chunks(GROUP_ROW).filter(|g| g[0] > 0.0).map(|g| g[4]));
         let least = bounds.fold(f64::INFINITY, f64::min);
         assert!(least.is_finite() && least > 0.0, "no stems a flow breaks: {least}");
         let [w0, n0, e0, s0] = w.map.bounds(i);
         let land = pcore::contract::land(&w, i);
         let rho = w.chem.subs[Parts::of(&w.chem).expect("chemistry 0 has cover").liquid].density[1];
         let press = |reach: f64| {
-            let flow = edit::Flow { area: land, place: [(w0 + e0) / 2.0, (n0 + s0) / 2.0], push: reach, lean: [1.0, 0.0], rush: f64::MAX, level: 0.0 };
+            let flow = edit::Flow {
+                area: land,
+                place: [(w0 + e0) / 2.0, (n0 + s0) / 2.0],
+                push: reach,
+                lean: [1.0, 0.0],
+                rush: f64::MAX,
+                level: 0.0,
+            };
             w.clone().press(i, &[flow], rho).is_some_and(|dead| dead.iter().any(|&(_, mol)| mol > 0.0))
         };
         assert!(!press(least * (1.0 - NEAR)), "a flow just under the least bound broke stems");

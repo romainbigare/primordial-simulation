@@ -24,7 +24,13 @@ pub(crate) fn top(w: &World) -> usize {
 pub(crate) fn pair(w: &World) -> Option<(usize, usize)> {
     let (n, gw) = (w.mesh.cells().n(), w.map.w);
     let high = |i: usize| pcore::flow::lowest(w, i) > 0.0;
-    let warm_land = |i: usize| w.surface_z(i) > 50.0 && w.t_ground(i) > 280.0 && high(i) && !w.in_body(i) && w.mesh.cells().around(i).1.iter().all(|&j| high(j as usize));
+    let warm_land = |i: usize| {
+        w.surface_z(i) > 50.0
+            && w.t_ground(i) > 280.0
+            && high(i)
+            && !w.in_body(i)
+            && w.mesh.cells().around(i).1.iter().all(|&j| high(j as usize))
+    };
     let (a, b) = (0..n).filter(|i| i % gw + 1 < gw).map(|i| (i, i + 1)).find(|&(a, b)| warm_land(a) && warm_land(b))?;
     Some(if w.surface_z(a) >= w.surface_z(b) { (a, b) } else { (b, a) })
 }

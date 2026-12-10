@@ -77,7 +77,12 @@ pub(crate) fn sort_samples(w: &mut World) {
 /// The terrain samples `ks` of cell `i` as the table reads them now, each of equal area, `count` of them: of each, the
 /// part its channel's flowing liquid covers (`channel_share`) at an infinite wetness index, its room none, and the rest
 /// at its own index (`Samples::twi`). Returns the indices and the shares of the area, summing to 1.
-fn parts_now(w: &World, s: &crate::space::samples::Samples, i: usize, (ks, count): (impl Iterator<Item = usize>, usize)) -> (Vec<f64>, Vec<f64>) {
+fn parts_now(
+    w: &World,
+    s: &crate::space::samples::Samples,
+    i: usize,
+    (ks, count): (impl Iterator<Item = usize>, usize),
+) -> (Vec<f64>, Vec<f64>) {
     let each = 1.0 / count.max(1) as f64;
     let (mut twi, mut area) = (Vec::with_capacity(2 * count), Vec::with_capacity(2 * count));
     let per_m3 = carried(w, i);
@@ -114,7 +119,11 @@ pub fn saturated(ph: &crate::Physics, (twi, area): (&[f64], &[f64]), m: Means) -
 /// The share of the pores of the drier rest of a land that its liquid fills, its share `share` saturated and its pores
 /// the share `filled` full on the mean: its saturated share's pores are full, so the rest hold what they do not.
 pub fn rest(share: f64, filled: f64) -> f64 {
-    if share < 1.0 { ((filled - share) / (1.0 - share)).clamp(0.0, 1.0) } else { 1.0 }
+    if share < 1.0 {
+        ((filled - share) / (1.0 - share)).clamp(0.0, 1.0)
+    } else {
+        1.0
+    }
 }
 
 /// The share of a land whose pores hold no gas, its share `share` saturated (`wet_ground`) and its pores `soil` the
@@ -129,7 +138,11 @@ pub fn airless(soil: &crate::soil::Pores, share: f64, filled: f64) -> f64 {
 /// standing liquid (`standing` over 0, its depth or its film's time: the liquid's film brings their gas), else the share
 /// whose pores hold gas (1 − `airless`, its pores the share `filled` full, its saturated share `saturated_share`).
 pub fn aired(w: &World, i: usize, standing: f64, filled: f64) -> f64 {
-    if standing > 0.0 { 1.0 } else { 1.0 - airless(w.pores(i), saturated_share(w, i), filled) }
+    if standing > 0.0 {
+        1.0
+    } else {
+        1.0 - airless(w.pores(i), saturated_share(w, i), filled)
+    }
 }
 
 /// The share of the land of cell `i` saturated at the start of life's month (`contract::wet_grounds`, `wet_land`); none

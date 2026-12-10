@@ -1,9 +1,9 @@
 //! A copy of a world: it steps as the original does, and an edit is undone exactly.
 
+use crate::support::{ground_volumes, shape};
 use pcore::edit::{Act, Edit};
 use pcore::World;
 use worldgen::testkit::{inland, small_world, Books};
-use crate::support::{ground_volumes, shape};
 
 /// The liquid poured into a pond (`flow::pour`, as a basin pours it) comes from the outside node with its potential
 /// energy where it comes to lie, as the ground an edit raises does (`World::cross`): the cell keeps its temperature, to
@@ -24,7 +24,11 @@ fn a_poured_pond_leaves_its_cells_temperature() {
     let m3 = POURED_M * w.mesh.cells().area()[i];
     let mol = m3 * w.chem.subs[k].density[1] / w.chem.subs[k].molar_mass;
     let (books, t0) = (Books::now(&w), w.t_ground(i));
-    assert_eq!(pcore::flow::pour(&mut w, pond, k, &[(i, m3)], |w, i, _| worldgen::testkit::put(w, k, i, mol)), [true], "the cell holds no part of its pond");
+    assert_eq!(
+        pcore::flow::pour(&mut w, pond, k, &[(i, m3)], |w, i, _| worldgen::testkit::put(w, k, i, mol)),
+        [true],
+        "the cell holds no part of its pond"
+    );
     books.assert_kept(&w, 1e-9);
     let t = w.t_ground(i);
     assert!((t - t0).abs() < POURED_KELVIN, "the cell went from {t0} K to {t} K");
@@ -48,7 +52,13 @@ fn a_copied_world_steps_as_its_original() {
     let mut copy = w.clone();
     pcore::step(&mut w);
     pcore::step(&mut copy);
-    let bits = |w: &World| [Class::Ground, Class::Air].iter().flat_map(|&c| w.store.amounts(c).iter().chain(w.store.heat(c))).map(|x| x.to_bits()).collect::<Vec<u64>>();
+    let bits = |w: &World| {
+        [Class::Ground, Class::Air]
+            .iter()
+            .flat_map(|&c| w.store.amounts(c).iter().chain(w.store.heat(c)))
+            .map(|x| x.to_bits())
+            .collect::<Vec<u64>>()
+    };
     assert!(bits(&w) == bits(&copy), "the copy stepped apart");
 }
 
@@ -63,10 +73,12 @@ const PORES_SHARE: f64 = 1e-3;
 /// solids that hold the ground up that went (`ground_volumes`), times φ / (1 − φ) of its porosity φ. The liquid those
 /// pores held stays in the cell's ground (a cut takes solids alone), so ground cut under a pond frees it into the pond.
 fn pore_room_taken(was: &World, w: &World) -> f64 {
-    (0..w.mesh.cells().n()).map(|i| {
-        let phi = was.pores(i).porosity;
-        (ground_volumes(was, i)[0] - ground_volumes(w, i)[0]).max(0.0) * phi / (1.0 - phi).max(f64::MIN_POSITIVE)
-    }).sum()
+    (0..w.mesh.cells().n())
+        .map(|i| {
+            let phi = was.pores(i).porosity;
+            (ground_volumes(was, i)[0] - ground_volumes(w, i)[0]).max(0.0) * phi / (1.0 - phi).max(f64::MIN_POSITIVE)
+        })
+        .sum()
 }
 
 /// Two ponds at different levels joined by an edit between them keep all their liquid and stand as one: lowering the
@@ -109,7 +121,10 @@ fn an_edit_between_two_ponds_joins_them_and_keeps_their_liquid() {
     let joined = pond_at(&lowered, lower);
     assert!(joined != pcore::space::network::NONE && pond_at(&lowered, mid) == joined, "lowered: the ground between in the lower pond");
     let (after, freed) = (standing(&lowered), pore_room_taken(&w, &lowered));
-    assert!(after > (1.0 - PORES_SHARE) * before && after < (1.0 + PORES_SHARE) * before + freed, "lowered: {after} m³ stand of {before}, {freed} m³ of pores taken");
+    assert!(
+        after > (1.0 - PORES_SHARE) * before && after < (1.0 + PORES_SHARE) * before + freed,
+        "lowered: {after} m³ stand of {before}, {freed} m³ of pores taken"
+    );
 
     let mut dug = w.clone();
     assert_eq!(dug.edit(&[Edit { place: mid, act }]), [true]);

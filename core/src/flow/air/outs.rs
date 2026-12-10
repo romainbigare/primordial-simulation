@@ -20,14 +20,22 @@ pub(super) fn hold(cx: &Ctx, g: &Surf, (seen, sun): (&[f64], f64), carry: &[[f64
     // The share of a row's slopes that keeps its value within `most` however far the air moves.
     let keep = |r: &[f64], most: f64| {
         let far = r[1].abs() * AIR_SWING_K + (0..nx).map(|v| (r[2 + v] * seen[1 + v]).abs()).sum::<f64>();
-        if r[0] + far > most && far > 0.0 { ((most - r[0]) / far).clamp(0.0, 1.0) } else { 1.0 }
+        if r[0] + far > most && far > 0.0 {
+            ((most - r[0]) / far).clamp(0.0, 1.0)
+        } else {
+            1.0
+        }
     };
     for (y, ac) in cx.act.iter().enumerate() {
         let r = &mut p[(GAS + y) * stride..(GAS + y + 1) * stride];
         let k = keep(r, g.amt[ac.k]);
         r[1..].iter_mut().for_each(|d| *d *= k);
     }
-    let lost = |p: &[f64], v: usize| p[TO_AIR * stride + v] + p[TO_SPACE * stride + v] + carry.iter().enumerate().map(|(y, c)| p[(GAS + y) * stride + v] * c[0]).sum::<f64>();
+    let lost = |p: &[f64], v: usize| {
+        p[TO_AIR * stride + v]
+            + p[TO_SPACE * stride + v]
+            + carry.iter().enumerate().map(|(y, c)| p[(GAS + y) * stride + v] * c[0]).sum::<f64>()
+    };
     let (mut most, now) = (g.heat + sun, lost(p, 0));
     if now > most {
         most = (most - g.cap * T_FLOOR).max(0.0);

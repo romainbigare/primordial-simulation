@@ -6,8 +6,8 @@
 //! `run_up` answers from.
 
 use crate::shown::Area;
-use crate::{give, with, Live};
 use crate::tool::Tool;
+use crate::{give, with, Live};
 use pcore::edit::{Act, Ashore, Course, Edit, Frame};
 use serde_json::json;
 
@@ -204,10 +204,13 @@ fn frame_bytes(w: &pcore::World, f: &Frame, over: bool) -> Vec<u8> {
         b.extend((m3 as f32).to_le_bytes());
     });
     let across = w.terrain_samples().across;
-    let swollen: Vec<_> = (0..n).filter(|&at| f.channel[at] as f64 >= pcore::flow::FLOOD_LEAST_M3S).map(|at| {
-        let k = (f.first[1] + at / f.across) * across + f.first[0] + at % f.across;
-        (k as u32, pcore::flow::swollen(w, k, f.channel[at] as f64))
-    }).collect();
+    let swollen: Vec<_> = (0..n)
+        .filter(|&at| f.channel[at] as f64 >= pcore::flow::FLOOD_LEAST_M3S)
+        .map(|at| {
+            let k = (f.first[1] + at / f.across) * across + f.first[0] + at % f.across;
+            (k as u32, pcore::flow::swollen(w, k, f.channel[at] as f64))
+        })
+        .collect();
     crate::frames::swollen_bytes(w, &swollen, &mut b);
     b.extend((f.marked.len() as u32).to_le_bytes());
     f.marked.iter().for_each(|k| b.extend(k.to_le_bytes()));
@@ -223,7 +226,10 @@ fn frame_bytes(w: &pcore::World, f: &Frame, over: bool) -> Vec<u8> {
 pub extern "C" fn course_end() -> *const u8 {
     let out = with(|l| {
         let Some(c) = l.course.take() else { return json!({"changed": false}) };
-        let (across, down) = { let s = l.world.terrain_samples(); (s.across, s.down) };
+        let (across, down) = {
+            let s = l.world.terrain_samples();
+            (s.across, s.down)
+        };
         let area = spanned(&c.frame(&l.world), across);
         l.changing();
         let done = l.world.end_course(c);

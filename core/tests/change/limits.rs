@@ -1,10 +1,10 @@
 //! What slows a reaction and what closes the books.
 
+use crate::support::{air_over_m2, at_balance, cfg, column, MOL_PER_M3};
 use pcore::change::Reactor;
 use pcore::chem::Chemistry;
 use pcore::units::{DAY, R_GAS, T_SURF};
-use worldgen::testkit::{DISSOLVING, SETTLING, node_totals, AIR_COLUMN, DISSOLVED, LIQUID, OPEN_CAP, ROCK};
-use crate::support::{MOL_PER_M3, air_over_m2, at_balance, cfg, column};
+use worldgen::testkit::{node_totals, AIR_COLUMN, DISSOLVED, DISSOLVING, LIQUID, OPEN_CAP, ROCK, SETTLING};
 
 /// 1 m² of wet land (0.4 m of liquid in its pores) under the air at 400 ppm, with `rock` mol of the rock; the
 /// reactions run for `dt` at 288 K. Returns the dissolved mineral made per second, and whether the books closed and

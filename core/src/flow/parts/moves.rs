@@ -142,7 +142,12 @@ pub(super) fn strip(s: &Scratch, i: usize, p: &mut Parts, (f, por): (&Found, f64
         let pore = if f.l[2] > 0.0 { f.pores(por).min(f.l[2]) / f.l[2] } else { 0.0 };
         // Of each substance it gives, the share of what the bottom holds and the heat of a mol.
         let solids = s.state.fixed.iter().map(|&k| (k, y, s.sp[k].carried(t, 0.0)));
-        let liquids = s.state.vary.iter().filter(|&&k| t < s.sp[k].boil).map(|&k| (k, s.sp[k].liquid(t, f.th.molten(k), f.free) * pore * y, s.sp[k].carried(t, 1.0)));
+        let liquids = s
+            .state
+            .vary
+            .iter()
+            .filter(|&&k| t < s.sp[k].boil)
+            .map(|&k| (k, s.sp[k].liquid(t, f.th.molten(k), f.free) * pore * y, s.sp[k].carried(t, 1.0)));
         let mut h = -d * s.skin[i] * t;
         for (k, x, per) in solids.chain(liquids) {
             let m = p.amt[k][b] * x;
@@ -184,13 +189,22 @@ pub(in crate::flow) enum Leaves {
 /// gave at their own temperature and phases (`Piece::heat_of`), and the top takes the rest of the node's change of heat,
 /// as it takes what came in. Of each of `ks` what each cell holds now less `before` (`[q * cells.len() + c]`), mol, and
 /// of its heat now less `heat`, J.
-pub(in crate::flow) fn to_liquid(w: &World, s: &mut Scratch, cells: &[u32], (ks, before): (&[usize], &[f64]), heat: &[f64], leaves: Leaves) {
+pub(in crate::flow) fn to_liquid(
+    w: &World,
+    s: &mut Scratch,
+    cells: &[u32],
+    (ks, before): (&[usize], &[f64]),
+    heat: &[f64],
+    leaves: Leaves,
+) {
     let (n, len) = (w.mesh.cells().n(), cells.len());
     for (c, &i) in cells.iter().enumerate() {
         // Each part's liquid of each substance, mol, as its last solve found it.
-        let liquid = s.mixed(i as usize).map(|m| m.piece.each_ref().map(|q| ks.iter().map(|&k| q.liquid(k, &s.sp[k])).collect::<Vec<f64>>()));
+        let liquid =
+            s.mixed(i as usize).map(|m| m.piece.each_ref().map(|q| ks.iter().map(|&k| q.liquid(k, &s.sp[k])).collect::<Vec<f64>>()));
         // The heat a mol of each of `ks` holds in the land and in the deep, J.
-        let per_mol = s.mixed(i as usize).map(|m| [LAND, DEEP].map(|x| ks.iter().map(|&k| m.piece[x].heat_of(k, &s.sp[k])).collect::<Vec<f64>>()));
+        let per_mol =
+            s.mixed(i as usize).map(|m| [LAND, DEEP].map(|x| ks.iter().map(|&k| m.piece[x].heat_of(k, &s.sp[k])).collect::<Vec<f64>>()));
         let Some(Some(p)) = s.state.parts.get_mut(i as usize) else { continue };
         // The heat of what the land and the deep gave, J.
         let (mut land, mut deep) = (0.0, 0.0);

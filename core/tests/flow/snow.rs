@@ -43,7 +43,8 @@ fn a_coast_cells_land_swings_more_than_the_cell() {
     }
     let two: Vec<usize> = (0..n).filter(|&i| year.iter().all(|m| m[i][0] != m[i][1])).collect();
     assert!(two.len() >= 3, "cells of two parts all year: {two:?}");
-    let swing = |i: usize, p: usize| year.iter().map(|m| m[i][p]).fold(f64::MIN, f64::max) - year.iter().map(|m| m[i][p]).fold(f64::MAX, f64::min);
+    let swing =
+        |i: usize, p: usize| year.iter().map(|m| m[i][p]).fold(f64::MIN, f64::max) - year.iter().map(|m| m[i][p]).fold(f64::MAX, f64::min);
     let mean = |p: usize| two.iter().map(|&i| swing(i, p)).sum::<f64>() / two.len() as f64;
     let (land, node) = (mean(0), mean(1));
     assert!(land > node, "the land swings {land:.2} K, the node {node:.2} K, over {} cells", two.len());
@@ -85,7 +86,10 @@ fn the_shore_of_a_cell_holds_its_ground_by_height() {
             assert!((f.land / a - land[i]).abs() < 1e-9, "cell {i}: land {} of the shore, {} of the cell", f.land / a, land[i]);
             let half = s.above(s.line_of(0.5 * a));
             // (No line leaves less ground than its highest floor and its samples in no part.)
-            assert!(half <= (0.5 * a).max(s.above(s.line_of(0.0))) && s.above(s.line_of(half)) == half, "cell {i}: {half} m2 above the line of half of {a}");
+            assert!(
+                half <= (0.5 * a).max(s.above(s.line_of(0.0))) && s.above(s.line_of(half)) == half,
+                "cell {i}: {half} m2 above the line of half of {a}"
+            );
             wet += (f.wet > 0.0) as usize;
         }
     }

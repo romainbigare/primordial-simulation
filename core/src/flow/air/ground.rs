@@ -66,30 +66,42 @@ impl Ground {
     /// `gives` for `N` outputs per node (`1 + nx`): each node's slopes with each node it sees, and that node's air, are
     /// arrays of a size fixed at compile time, so the sums unroll (a third of the instructions of `gives_any`).
     fn gives_of<const N: usize>(&self, d: &[f64], got: &mut [f64]) {
-        crate::par::rows(got, N, self.shareable(N, GIVE_WORK), || (), |_, j, row| {
-            row.copy_from_slice(&self.base[j * N..j * N + N]);
-            let (near, slope) = (&self.near[self.at[j]..self.at[j + 1]], &self.slope[self.at[j] * N * N..self.at[j + 1] * N * N]);
-            for (&q, by) in near.iter().zip(slope.chunks_exact(N * N)) {
-                let dq: &[f64; N] = d[q as usize * N..q as usize * N + N].try_into().expect("N numbers");
-                for (g, s) in row.iter_mut().zip(by.chunks_exact(N)) {
-                    let s: &[f64; N] = s.try_into().expect("N numbers");
-                    *g += s[0] * dq[0] + (1..N).map(|v| s[v] * dq[v]).sum::<f64>();
+        crate::par::rows(
+            got,
+            N,
+            self.shareable(N, GIVE_WORK),
+            || (),
+            |_, j, row| {
+                row.copy_from_slice(&self.base[j * N..j * N + N]);
+                let (near, slope) = (&self.near[self.at[j]..self.at[j + 1]], &self.slope[self.at[j] * N * N..self.at[j + 1] * N * N]);
+                for (&q, by) in near.iter().zip(slope.chunks_exact(N * N)) {
+                    let dq: &[f64; N] = d[q as usize * N..q as usize * N + N].try_into().expect("N numbers");
+                    for (g, s) in row.iter_mut().zip(by.chunks_exact(N)) {
+                        let s: &[f64; N] = s.try_into().expect("N numbers");
+                        *g += s[0] * dq[0] + (1..N).map(|v| s[v] * dq[v]).sum::<f64>();
+                    }
                 }
-            }
-        });
+            },
+        );
     }
     /// `gives` for `n` outputs per node, any count, the sums in the same order.
     fn gives_any(&self, n: usize, d: &[f64], got: &mut [f64]) {
-        crate::par::rows(got, n, self.shareable(n, GIVE_ANY_WORK), || (), |_, j, row| {
-            row.copy_from_slice(&self.base[j * n..j * n + n]);
-            for e in self.at[j]..self.at[j + 1] {
-                let (q, r) = (self.near[e] as usize * n, e * n * n);
-                for (g, o) in row.iter_mut().zip(0..n) {
-                    let r = r + o * n;
-                    *g += self.slope[r] * d[q] + (1..n).map(|v| self.slope[r + v] * d[q + v]).sum::<f64>();
+        crate::par::rows(
+            got,
+            n,
+            self.shareable(n, GIVE_ANY_WORK),
+            || (),
+            |_, j, row| {
+                row.copy_from_slice(&self.base[j * n..j * n + n]);
+                for e in self.at[j]..self.at[j + 1] {
+                    let (q, r) = (self.near[e] as usize * n, e * n * n);
+                    for (g, o) in row.iter_mut().zip(0..n) {
+                        let r = r + o * n;
+                        *g += self.slope[r] * d[q] + (1..n).map(|v| self.slope[r + v] * d[q + v]).sum::<f64>();
+                    }
                 }
-            }
-        });
+            },
+        );
     }
 }
 

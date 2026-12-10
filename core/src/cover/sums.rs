@@ -71,7 +71,11 @@ pub fn per_m2(w: &crate::World, of: impl Fn(&Cover, &[f64; NP], usize) -> f64) -
 /// stands on the share of it above its line (`footing`); its leaves layer over that, its plants find their room on it,
 /// its seeds lodge on it.
 pub fn ground(w: &crate::World, i: usize) -> f64 {
-    if crate::contract::levels(w, i).is_empty() { crate::contract::land(w, i) } else { w.mesh.cells().area()[i] }
+    if crate::contract::levels(w, i).is_empty() {
+        crate::contract::land(w, i)
+    } else {
+        w.mesh.cells().area()[i]
+    }
 }
 
 impl crate::World {

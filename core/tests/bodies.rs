@@ -51,7 +51,13 @@ fn the_cells_of_a_body_end_a_month_at_one_level() {
     let mut seen = 0;
     for pool in w.pools().iter().filter(|l| l.cells.len() > 1 && l.volume > 0.0) {
         for (c, (a, b)) in pool.stands.iter().zip(&pool.under).enumerate().filter(|p| w.t_ground(pool.cells[p.0] as usize) > warm) {
-            assert!((a - b).abs() <= LEVEL * pool.volume, "body of pond {}, cell {}: {a} m³ over its pores, {b} m³ under its level, of {} m³", pool.pond, pool.cells[c], pool.volume);
+            assert!(
+                (a - b).abs() <= LEVEL * pool.volume,
+                "body of pond {}, cell {}: {a} m³ over its pores, {b} m³ under its level, of {} m³",
+                pool.pond,
+                pool.cells[c],
+                pool.volume
+            );
             seen += 1;
         }
     }
@@ -62,13 +68,16 @@ fn the_cells_of_a_body_end_a_month_at_one_level() {
 /// The ponds the samples' ways from the ground of cell `i` of `w` reach (`Samples::to`), each once.
 fn reached(w: &World, i: usize) -> Vec<usize> {
     let s = w.terrain_samples();
-    let mut ponds: Vec<usize> = w.map.leaves()[i].split(SAMPLE_DEPTH).filter_map(|f| {
-        let mut k = s.index(&f);
-        while s.pond[k] == NONE && s.to[k] != NONE {
-            k = s.to[k] as usize;
-        }
-        (s.pond[k] != NONE).then_some(s.pond[k] as usize)
-    }).collect();
+    let mut ponds: Vec<usize> = w.map.leaves()[i]
+        .split(SAMPLE_DEPTH)
+        .filter_map(|f| {
+            let mut k = s.index(&f);
+            while s.pond[k] == NONE && s.to[k] != NONE {
+                k = s.to[k] as usize;
+            }
+            (s.pond[k] != NONE).then_some(s.pond[k] as usize)
+        })
+        .collect();
     ponds.sort_unstable();
     ponds.dedup();
     ponds
@@ -86,7 +95,8 @@ fn what_leaves_a_body_over_its_pass_arrives_in_the_body_below() {
     let w0 = world();
     let pools = w0.pools();
     let apart = |l: &pcore::flow::Pool, n: usize| pools[n].cells.iter().all(|c| !l.cells.contains(c));
-    let (x, pool) = pools.iter().enumerate().find(|(_, l)| l.next.is_some_and(|n| apart(l, n))).expect("a body with a pass to a body in other cells");
+    let (x, pool) =
+        pools.iter().enumerate().find(|(_, l)| l.next.is_some_and(|n| apart(l, n))).expect("a body with a pass to a body in other cells");
     let pass = w0.terrain_samples().ponds[pool.pond].level;
     let i = pool.cells[0] as usize;
     // The bodies down the way of each body the cell's ground drains to, and of this body, apart from this body.
@@ -98,7 +108,8 @@ fn what_leaves_a_body_over_its_pass_arrives_in_the_body_below() {
             downs.extend(pools[j].next);
         }
     }
-    let mut down: Vec<u32> = (0..pools.len()).filter(|&j| seen[j]).flat_map(|j| pools[j].cells.iter().copied()).filter(|c| !pool.cells.contains(c)).collect();
+    let mut down: Vec<u32> =
+        (0..pools.len()).filter(|&j| seen[j]).flat_map(|j| pools[j].cells.iter().copied()).filter(|c| !pool.cells.contains(c)).collect();
     down.sort_unstable();
     down.dedup();
     let mut w = w0.clone();

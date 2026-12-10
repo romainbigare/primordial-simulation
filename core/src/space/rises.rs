@@ -118,7 +118,10 @@ impl Rise {
     /// its middle, or from its ring, in reaches) to its power, plus its tilt toward its lowered side, less its lift.
     fn fall(&self, p: [f64; 2]) -> f64 {
         let off = [p[0] - self.at[0], p[1] - self.at[1]];
-        let q = [(off[0] * self.along[0] + off[1] * self.along[1]) / self.reach[0], (off[0] * -self.along[1] + off[1] * self.along[0]) / self.reach[1]];
+        let q = [
+            (off[0] * self.along[0] + off[1] * self.along[1]) / self.reach[0],
+            (off[0] * -self.along[1] + off[1] * self.along[0]) / self.reach[1],
+        ];
         let r = (q[0] * q[0] + q[1] * q[1]).sqrt();
         let mut fall = (r - self.ring).abs().powf(self.power);
         if self.tilt > 0.0 && r > 0.0 {
@@ -170,8 +173,19 @@ impl Lift {
         let side_way = [heading.sin(), -heading.cos()];
         let middle = [map.w, map.h].map(|n| (n as f64 / 2.0 - 0.5) * per_square);
         let wide = (RANGE_WIDE[0] + (RANGE_WIDE[1] - RANGE_WIDE[0]) * draw(2)) * by;
-        let range = Range { at: [middle[0] + off * side_way[0], middle[1] + off * side_way[1]], across: side_way, wide, long: f64::INFINITY };
-        let rise = Rise { at: [0.5, 0.5], along: [1.0, 0.0], reach: [ONE_REACH; 2], ring: 0.0, tilt: 0.0, low_side: [1.0, 0.0], lift: 0.0, power: FALL_POWER, range };
+        let range =
+            Range { at: [middle[0] + off * side_way[0], middle[1] + off * side_way[1]], across: side_way, wide, long: f64::INFINITY };
+        let rise = Rise {
+            at: [0.5, 0.5],
+            along: [1.0, 0.0],
+            reach: [ONE_REACH; 2],
+            ring: 0.0,
+            tilt: 0.0,
+            low_side: [1.0, 0.0],
+            lift: 0.0,
+            power: FALL_POWER,
+            range,
+        };
         Lift { rises: vec![rise] }
     }
 
@@ -212,14 +226,25 @@ impl Lift {
             let band = if ring > 0.0 { (reach_of(MEAN_TOP, lift, power) / (4.0 * ring)).sqrt() } else { 1.0 };
             let none = Range { at: [0.0; 2], across: [0.0; 2], wide: 0.0, long: 0.0 };
             let low_side = [side.cos(), side.sin()];
-            let mut rise = Rise { at: [0.5, 0.5], along, reach: [reach * long * band, reach / long * band], ring, tilt, low_side, lift, power, range: none };
+            let mut rise = Rise {
+                at: [0.5, 0.5],
+                along,
+                reach: [reach * long * band, reach / long * band],
+                ring,
+                tilt,
+                low_side,
+                lift,
+                power,
+                range: none,
+            };
             place(&mut rise, map, &rises, &mut draw);
             // The range along the rise's length, as far off its axis and as wide as the one rise's for its reach.
             let (off, wide) = ((2.0 * draw() - 1.0) * RANGE_OFF, between(RANGE_WIDE, draw()));
             let (side_way, at) = ([-along[1], along[0]], noise_of(map, rise.at, per_square));
             let by = (rise.reach[0] * rise.reach[1]).sqrt() / band / ONE_REACH * (across / ACROSS);
             let long = rise.reach[0] * rise.extent(TOP) * across;
-            rise.range = Range { at: [at[0] + off * by * side_way[0], at[1] + off * by * side_way[1]], across: side_way, wide: wide * by, long };
+            rise.range =
+                Range { at: [at[0] + off * by * side_way[0], at[1] + off * by * side_way[1]], across: side_way, wide: wide * by, long };
             rises.push(rise);
         }
         Lift { rises }
@@ -229,8 +254,16 @@ impl Lift {
     /// rise that raises it most, and where a second raises it nearly as much (between two rises) lower by `DIVIDE`
     /// falling off by e every `DIVIDE_WIDE` that the second falls more: the crust sags between two raised blocks.
     pub(super) fn fall(&self, p: [f64; 2]) -> f64 {
-        let (first, second) = self.rises.iter().map(|r| r.fall(p)).fold((f64::INFINITY, f64::INFINITY), |(a, b), f| if f < a { (f, a) } else { (a, b.min(f)) });
-        if second.is_finite() { first + DIVIDE * (-(second - first) / DIVIDE_WIDE).exp() } else { first }
+        let (first, second) =
+            self.rises
+                .iter()
+                .map(|r| r.fall(p))
+                .fold((f64::INFINITY, f64::INFINITY), |(a, b), f| if f < a { (f, a) } else { (a, b.min(f)) });
+        if second.is_finite() {
+            first + DIVIDE * (-(second - first) / DIVIDE_WIDE).exp()
+        } else {
+            first
+        }
     }
 
     /// How fast the land rises at the warped point `warp` of the noise, against the mean (`RISES`): fastest on a

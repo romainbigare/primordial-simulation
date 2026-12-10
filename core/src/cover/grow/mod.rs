@@ -3,15 +3,14 @@
 //! ground (fixing what it lacks if it can), and sends seeds out. Everything it takes and gives is booked through the
 //! chunk's moves, with its heat; its own side it books itself.
 
-mod step;
-mod live;
 mod building;
 mod light;
+mod live;
+mod step;
 
-pub use step::{step, Books};
-pub(in crate::cover) use step::Slot;
-use step::remember;
-pub use live::live;
 use building::grow;
 use light::{drink, light};
-
+pub use live::live;
+use step::remember;
+pub(in crate::cover) use step::Slot;
+pub use step::{step, Books};

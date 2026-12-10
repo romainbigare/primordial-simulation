@@ -1,9 +1,9 @@
 //! The ground the tests flatten, step and measure.
 
+use super::*;
 use pcore::chem::Phase;
 use pcore::store::{Class, Node};
 use pcore::World;
-use super::*;
 
 /// Cell `i` flat inside: its ground level at its mean (`World::level_inside`).
 pub fn flatten(w: &mut World, i: usize) {

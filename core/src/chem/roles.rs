@@ -44,8 +44,10 @@ impl Chemistry {
     /// Does reaction `r` get less heat out of a solid or liquid it takes than burning it does? Then it keeps the rest in
     /// what it makes: no burning, run at its catalyst's pace (laws.md 2.1).
     pub fn keeps(&self, r: usize) -> bool {
-        let per = |q: usize, k: u16| self.reactions[q].inputs.iter().find(|p| p.0 == k).map_or(f64::NEG_INFINITY, |p| -self.dh(q) / p.1 as f64);
-        (self.reactions[r].inputs.iter().filter(|p| !self.gas_at_surface(p.0 as usize))).any(|p| (0..self.reactions.len()).any(|q| self.burning(q) && per(q, p.0) > (1.0 + KEEPS_MARGIN) * per(r, p.0)))
+        let per =
+            |q: usize, k: u16| self.reactions[q].inputs.iter().find(|p| p.0 == k).map_or(f64::NEG_INFINITY, |p| -self.dh(q) / p.1 as f64);
+        (self.reactions[r].inputs.iter().filter(|p| !self.gas_at_surface(p.0 as usize)))
+            .any(|p| (0..self.reactions.len()).any(|q| self.burning(q) && per(q, p.0) > (1.0 + KEEPS_MARGIN) * per(r, p.0)))
     }
 
     /// The solids life builds besides its matter (the first output of each of `builds`).
@@ -141,7 +143,9 @@ impl Chemistry {
         let (gas, has) = (|k: u16| self.gas_at_surface(k as usize), |k: u16, e: usize| self.subs[k as usize].elems[e] > 0);
         (0..self.reactions.len()).find(|&r| {
             let i = &self.reactions[r].inputs;
-            let from_air = |m: u16| (0..self.n_elements).any(|e| has(m, e) && i.iter().all(|p| !has(p.0, e) || gas(p.0)) && i.iter().any(|p| has(p.0, e)));
+            let from_air = |m: u16| {
+                (0..self.n_elements).any(|e| has(m, e) && i.iter().all(|p| !has(p.0, e) || gas(p.0)) && i.iter().any(|p| has(p.0, e)))
+            };
             self.reactions[r].outputs.iter().any(|p| minerals.iter().any(|m| m.0 == p.0 as usize) && from_air(p.0))
         })
     }

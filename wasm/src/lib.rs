@@ -99,7 +99,25 @@ impl Live {
     fn new(world: World, (plan, kept): (Schedule, tape::Kept)) -> Live {
         let cells = view::Table::new(&world);
         let since = vec![Built::of(&world)];
-        Live { built: world.relief.version, world, plan, kept, cells, made: None, held: None, sent: Vec::new(), stroke: None, strokes: 0, unframed: false, before: None, since, painted: shown::Area::NONE, edits: 0, forecast: None, course: None }
+        Live {
+            built: world.relief.version,
+            world,
+            plan,
+            kept,
+            cells,
+            made: None,
+            held: None,
+            sent: Vec::new(),
+            stroke: None,
+            strokes: 0,
+            unframed: false,
+            before: None,
+            since,
+            painted: shown::Area::NONE,
+            edits: 0,
+            forecast: None,
+            course: None,
+        }
     }
     /// Where the world built its samples anew (a build, a reshape, an undo): the cells' table found again, as the cells'
     /// ground and the shore moved (`view::Table::update`), and what edits had shaped kept as the new version's.
@@ -185,11 +203,19 @@ fn give(out: impl Into<Out>) -> *const u8 {
 /// (`worldgen::terrain::banded`); the default's where `south` is not below `north` (the page asks for no
 /// band).
 fn island((south, north): (f64, f64)) -> Config {
-    if south < north { worldgen::terrain::banded((south, north)) } else { Config::default() }
+    if south < north {
+        worldgen::terrain::banded((south, north))
+    } else {
+        Config::default()
+    }
 }
 
 /// The large shape of an island (`pcore::space::terrain::Shape`): drawn from the seed where `drawn` is not 0, else one
 /// rise in the middle.
 fn shape_of(drawn: u32) -> Shape {
-    if drawn != 0 { Shape::Drawn } else { Shape::One }
+    if drawn != 0 {
+        Shape::Drawn
+    } else {
+        Shape::One
+    }
 }

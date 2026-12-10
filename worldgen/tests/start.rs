@@ -1,8 +1,8 @@
 //! The starting state worldgen makes: coarse cells only under the low liquid, the dissolved mineral in the low ground's
 //! liquid, and the soil given when life starts.
 
-use pcore::AIR;
 use pcore::store::Class;
+use pcore::AIR;
 use worldgen::testkit::{in_all, DISSOLVED, LIQUID};
 
 /// An island's coarse cells (more than one square) all lie below 0 m, in its low basin's liquid, on islands of five
@@ -84,7 +84,9 @@ fn the_starting_air_thins_with_height_by_its_own_scale_height() {
     }
     let mut high = 0;
     for j in 0..na {
-        let (mol, kg) = (0..w.chem.ns()).fold((0.0, 0.0), |(m, kg), k| (m + w.store.amounts(Class::Air)[k * na + j], kg + w.store.amounts(Class::Air)[k * na + j] * w.chem.subs[k].molar_mass));
+        let (mol, kg) = (0..w.chem.ns()).fold((0.0, 0.0), |(m, kg), k| {
+            (m + w.store.amounts(Class::Air)[k * na + j], kg + w.store.amounts(Class::Air)[k * na + j] * w.chem.subs[k].molar_mass)
+        });
         let (zj, h) = (z[j] / air_area[j], pcore::flow::scale_height(w.t_air(j), mol, kg, g));
         let ratio = mol / (column * air_area[j]);
         assert!((ratio / (-zj / h).exp() - 1.0).abs() < 1e-6, "node {j}: {ratio} of the column at height 0, at {zj} m, scale height {h} m");

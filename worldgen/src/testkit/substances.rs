@@ -1,6 +1,5 @@
 //! The substances of chemistry 0 by number, and the reactions the tests name.
 
-
 /// Substances of chemistry 0: the common liquid.
 pub const LIQUID: usize = 0;
 /// The gas the fixing reaction (10) takes from the air.

@@ -1,12 +1,12 @@
 //! Slots of cover what takers and seeds do to them and how stands thin.
 
+use crate::support::{genes, shown, start, TREE, TREE_ROW};
 use pcore::contract::{self, Layer};
 use pcore::cover::{self, FROST};
 use pcore::life::{Parts, BROKEN, FUEL, MATTER, WALL};
 use pcore::store::Class;
 use pcore::World;
 use worldgen::testkit::{self, dry_lands, Books};
-use crate::support::{TREE, TREE_ROW, genes, shown, start};
 
 /// Latitudes of the south and north edges of the frost test's island, degrees: it reaches from the warm latitudes to
 /// the cold, so its air brings every latitude the heat of the lower ones, as a real place gets.
@@ -36,7 +36,8 @@ fn a_leaf_holds_its_share_of_walls() {
     let books = Books::now(&w);
     let walls = |w: &pcore::World| {
         let (soft, frame) = (shown(w, i, Layer::Soft(0)), shown(w, i, Layer::Frame(0)));
-        let (matter, leaf) = (soft.mol[p.sub[MATTER]] * w.chem.subs[p.sub[MATTER]].molar_mass, soft.mol[p.sub[WALL]] * w.chem.subs[p.sub[WALL]].molar_mass);
+        let (matter, leaf) =
+            (soft.mol[p.sub[MATTER]] * w.chem.subs[p.sub[MATTER]].molar_mass, soft.mol[p.sub[WALL]] * w.chem.subs[p.sub[WALL]].molar_mass);
         assert!(frame.mol[p.sub[MATTER]] == 0.0 && frame.mol[p.sub[FUEL]] == 0.0, "the frame holds only walls");
         (leaf / (matter + leaf), frame.kg)
     };
@@ -69,10 +70,17 @@ fn what_is_pressed_loose_the_ground_gains() {
     let after = shown(&w, i, Layer::Cover);
     for (k, &g) in before.iter().enumerate() {
         let (lost, gained) = (all.mol[k] - after.mol[k], ground(&w, k) - g);
-        assert!((lost - gained).abs() <= 1e-9 * all.mol[k].max(g), "substance {k}: the cover lost {lost:e} mol, its ground gained {gained:e}");
+        assert!(
+            (lost - gained).abs() <= 1e-9 * all.mol[k].max(g),
+            "substance {k}: the cover lost {lost:e} mol, its ground gained {gained:e}"
+        );
     }
     let broken = w.take_counters().cover_lost[BROKEN as usize];
-    assert!((after.kg - 0.75 * all.kg).abs() <= 1e-9 * all.kg && (broken - 0.25 * all.kg).abs() <= 1e-9 * all.kg, "a quarter of the work broke {broken} of {} kg", all.kg);
+    assert!(
+        (after.kg - 0.75 * all.kg).abs() <= 1e-9 * all.kg && (broken - 0.25 * all.kg).abs() <= 1e-9 * all.kg,
+        "a quarter of the work broke {broken} of {} kg",
+        all.kg
+    );
     w.in_cell(i, |w, d| contract::press(w, d, i, 2.0 * breaking));
     assert!(shown(&w, i, Layer::Cover).kg <= 1e-9 * all.kg, "work enough to break all of it left some");
     books.assert_kept(&w, 1e-9);
@@ -192,11 +200,18 @@ fn seeds_take_the_slot_in_deficit() {
     for k in 0..cfg.variety {
         let mut v = g;
         v[FROST] -= 3.0 * step * k as f32;
-        assert!(matches!(cover::lodge(&mut c, &mm, (&seeds(v, k as u32, 0.5), None), &cfg, (1.0, 1.0, 0.0, 1.0), &mut [0.0; cover::SLOTS], 0), cover::Landed::In));
+        assert!(matches!(
+            cover::lodge(&mut c, &mm, (&seeds(v, k as u32, 0.5), None), &cfg, (1.0, 1.0, 0.0, 1.0), &mut [0.0; cover::SLOTS], 0),
+            cover::Landed::In
+        ));
     }
     (c.net[1], c.net[2]) = (-1.0, -3.0);
     let (held, worst) = (c.clone(), c.mol[2]);
-    let cover::Landed::Out(died) = cover::lodge(&mut c, &mm, (&seeds(g, 9, 0.01), None), &cfg, (1.0, 1.0, 0.0, 1.0), &mut [0.0; cover::SLOTS], 0) else { panic!("the seeds took no slot in deficit") };
+    let cover::Landed::Out(died) =
+        cover::lodge(&mut c, &mm, (&seeds(g, 9, 0.01), None), &cfg, (1.0, 1.0, 0.0, 1.0), &mut [0.0; cover::SLOTS], 0)
+    else {
+        panic!("the seeds took no slot in deficit")
+    };
     assert_eq!(died, worst, "the worst in deficit gave way");
     assert_eq!(c.root[2], 9, "the new kind holds the slot");
     for x in [0, 1, 3] {
@@ -228,9 +243,8 @@ fn frost_selects_the_hardy_where_it_kills_the_tender() {
     let parts = cover::Parts::of(&w.chem).expect("cover parts");
     let mm = parts.mm(&w.chem);
     // The share of the tender variant a month's frost kills in cell `i`, by the frost law alone.
-    let kills = |w: &pcore::World, i: usize| {
-        cover::frozen(&w.cfg.phys, w.chem.subs[parts.liquid].melt, tender[FROST] as f64, w.t_ground_last(i))
-    };
+    let kills =
+        |w: &pcore::World, i: usize| cover::frozen(&w.cfg.phys, w.chem.subs[parts.liquid].melt, tender[FROST] as f64, w.t_ground_last(i));
     // The share of the built cover of cell `i` whose frost gene lies nearer the hardy variant's (NaN where none stands).
     let middle = (FROST_GENES[0] + FROST_GENES[1]) / 2.0;
     let hardy_share = |w: &pcore::World, i: usize| {
@@ -257,7 +271,12 @@ fn frost_selects_the_hardy_where_it_kills_the_tender() {
     let sparing: Vec<usize> = land.iter().copied().filter(|&i| killed_ever[i] == 0.0 && share[i].is_finite()).collect();
     let (where_killed, where_spared) = (mean(&killing), mean(&sparing));
     println!("the hardy variant holds {where_killed:.2} of the cover in the {} cells whose winters kill the tender, {where_spared:.2} in the {} that spare it", killing.len(), sparing.len());
-    assert!(killing.len() >= FROST_CELLS && sparing.len() >= FROST_CELLS, "cells whose winters kill the tender: {}, that spare it: {}", killing.len(), sparing.len());
+    assert!(
+        killing.len() >= FROST_CELLS && sparing.len() >= FROST_CELLS,
+        "cells whose winters kill the tender: {}, that spare it: {}",
+        killing.len(),
+        sparing.len()
+    );
     assert!(where_killed > 0.5, "where frost kills the tender, the hardy holds {where_killed} of the cover");
     assert!(where_spared < 0.5, "where frost spares the tender, the hardy holds {where_spared} of the cover");
 }

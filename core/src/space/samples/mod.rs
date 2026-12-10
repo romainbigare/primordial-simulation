@@ -11,6 +11,6 @@ mod build;
 mod data;
 mod index;
 
+pub(in crate::space) use build::{grid_of, Kept};
 pub use data::{Pond, Samples};
 pub use index::sample_index;
-pub(in crate::space) use build::{grid_of, Kept};

@@ -3,11 +3,16 @@
 //! the wind across the links between blocks (`wind`).
 
 use super::super::Scratch;
+use super::cell::Cell;
 use super::daily::Moved;
 use super::edge::{beyond_offset, columns};
-use super::cell::Cell;
 use super::stretch::Stretch;
-use crate::{solve::line::{self, Lines}, space::Level, units::R_GAS, Config, World, AIR};
+use crate::{
+    solve::line::{self, Lines},
+    space::Level,
+    units::R_GAS,
+    Config, World, AIR,
+};
 
 /// A fit of a gradient whose neighbours nearly line up (the determinant below this share of the product of its
 /// diagonal) is made along each axis alone.
@@ -187,7 +192,8 @@ pub(super) fn gradient(air: &Level, v: &[f64], beyond: &[Vec<([f64; 2], f64)>]) 
         .map(|j| {
             let (mut m, mut r) = ([0.0; 3], [0.0; 2]);
             let links = air.around(j).0.iter().zip(air.around(j).1).filter(|e| air.width()[*e.0 as usize] > 0.0);
-            let points = links.map(|(_, &k)| (air.offset(j, k as usize), v[k as usize])).chain(beyond.get(j).into_iter().flatten().copied());
+            let points =
+                links.map(|(_, &k)| (air.offset(j, k as usize), v[k as usize])).chain(beyond.get(j).into_iter().flatten().copied());
             for (d, value) in points {
                 let dv = value - v[j];
                 m = [m[0] + d[0] * d[0], m[1] + d[0] * d[1], m[2] + d[1] * d[1]];
@@ -253,15 +259,16 @@ pub(super) fn lift((a, b): (usize, usize), kg: f64, (s, g): (&Scratch, f64), e: 
 /// `Moved` holds their ends `a`, `b`): those east and west, then those north and south, as every link of the air that
 /// shares a border runs (`Square::mesh`).
 pub(super) fn lines(air: &Level, (links, border): (&Links, &[usize]), (a, b): (&[u32], &[u32])) -> [Lines; 2] {
-    let east = |p: &usize| [0, 4].iter().any(|&d| air.way(a[*p] as usize, d).is_some_and(|e| air.adj_link()[e] as usize == links.id[border[*p]]));
+    let east =
+        |p: &usize| [0, 4].iter().any(|&d| air.way(a[*p] as usize, d).is_some_and(|e| air.adj_link()[e] as usize == links.id[border[*p]]));
     let (zonal, meridional): (Vec<usize>, Vec<usize>) = (0..border.len()).partition(east);
     [zonal, meridional].map(|chosen| line::lines(a, b, &chosen, air.n()))
 }
 
 #[cfg(test)]
 mod tests {
-    use super::super::stretch::Stretch;
     use super::super::cell::Cell;
+    use super::super::stretch::Stretch;
     use super::{aloft, push, End};
     use crate::Config;
 
@@ -296,4 +303,3 @@ mod tests {
         assert!(over > 0.0 && contrast > 0.0, "down the gradient: {over} mol/s, {contrast} W from the warmer end");
     }
 }
-

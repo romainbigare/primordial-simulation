@@ -33,8 +33,6 @@ struct Death {
     lie: [f64; 2],
 }
 
-
-
 impl World {
     /// An edit: the share `s` (above 0, at most 1) of cell `i` becomes a new patch of its cover (`open`; the whole cell:
     /// its patches one, `clear_whole`), on the ground of the cell `foot` says (`Patch::foot`; its sample the cell's

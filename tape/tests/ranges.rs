@@ -154,7 +154,10 @@ fn rock(w: &World, land: &[usize]) -> f64 {
     let n = w.mesh.cells().n();
     let organic = |k: usize| Some(k) == w.chem.matter() || w.chem.materials().any(|m| m == k) || w.chem.subs[k].bound;
     let mineral: Vec<usize> = (0..w.chem.ns()).filter(|&k| w.chem.subs[k].melt > 1000.0 && !organic(k)).collect();
-    let of = |c: Class, i: usize| mineral.iter().map(|&k| w.store.amounts(c)[k * n + i] * w.chem.molar_volume(k, Phase::Solid)).sum::<f64>() / w.mesh.cells().area()[i];
+    let of = |c: Class, i: usize| {
+        mineral.iter().map(|&k| w.store.amounts(c)[k * n + i] * w.chem.molar_volume(k, Phase::Solid)).sum::<f64>()
+            / w.mesh.cells().area()[i]
+    };
     land.iter().map(|&i| of(Class::Ground, i) + of(Class::Bed, i)).sum::<f64>() / land.len() as f64
 }
 
@@ -166,18 +169,25 @@ fn key_numbers(seed: u64) -> ([f64; KEYS.len()], [f64; 4]) {
     let climate = ["t_land", "t_land_summer", "t_land_winter", "rain_land", gas.as_str(), "rivers"];
     let (mut mean, mut land, mut rock_from, mut load_from) = ([0.0; 6], vec![], 0.0, [0.0; 2]);
     let span = (YEARS - FROM + 1) as f64;
-    let (w, rec) = run(seed, SIDE, YEARS, &ONE, |_| {}, |y, w, rec| {
-        if y == FROM - 1 {
-            land = (0..w.mesh.cells().n()).filter(|&i| w.is_land(i)).collect();
-            rock_from = rock(w, &land);
-        }
-        if y == LOAD_FROM - 1 {
-            load_from = [rec.last("load_sea"), rec.last("load_picked")];
-        }
-        if y >= FROM {
-            mean.iter_mut().zip(climate).for_each(|(m, c)| *m += rec.last(c) / span);
-        }
-    });
+    let (w, rec) = run(
+        seed,
+        SIDE,
+        YEARS,
+        &ONE,
+        |_| {},
+        |y, w, rec| {
+            if y == FROM - 1 {
+                land = (0..w.mesh.cells().n()).filter(|&i| w.is_land(i)).collect();
+                rock_from = rock(w, &land);
+            }
+            if y == LOAD_FROM - 1 {
+                load_from = [rec.last("load_sea"), rec.last("load_picked")];
+            }
+            if y >= FROM {
+                mean.iter_mut().zip(climate).for_each(|(m, c)| *m += rec.last(c) / span);
+            }
+        },
+    );
     let worn = (rock_from - rock(&w, &land)) / span * MM;
     let [t, summer, winter, rain, air, rivers] = mean;
     let cover = rec.last("root_1_cover_kg").log10();
@@ -254,7 +264,13 @@ fn yearly(seed: u64, columns: &[&str], set: impl Fn(&mut Config)) -> Vec<Vec<f64
 /// numbers that still grow in these years (plant members, kg and births) it is 66 to 84% of the value, so the test is
 /// loose on those three and tight on the others. A column in `accepted` is held to the bound given there, a known bias
 /// the owner accepts, instead of to its noise.
-fn off_by_noise<S: Copy>(columns: &[&str], runs: &[Vec<Vec<f64>>], settings: &[S], accepted: &[(&str, f64)], name: impl Fn(S) -> String) -> Vec<String> {
+fn off_by_noise<S: Copy>(
+    columns: &[&str],
+    runs: &[Vec<Vec<f64>>],
+    settings: &[S],
+    accepted: &[(&str, f64)],
+    name: impl Fn(S) -> String,
+) -> Vec<String> {
     let mut out = vec![];
     for (q, column) in columns.iter().enumerate() {
         let values = |run: &[Vec<f64>]| run.iter().map(|y| y[q]).collect::<Vec<f64>>();
@@ -265,7 +281,13 @@ fn off_by_noise<S: Copy>(columns: &[&str], runs: &[Vec<Vec<f64>>], settings: &[S
         for (run, &set) in runs.iter().zip(settings).skip(1) {
             let off = mean(&values(run)) - mean(&first);
             let ok = off.abs() <= limit;
-            println!("{column}, {}: {:.6e}, against {:.6e}, off by {off:.3e}, noise {noise:.3e}, limit {limit:.3e}{}", name(set), mean(&values(run)), mean(&first), if ok { "" } else { ": OUT" });
+            println!(
+                "{column}, {}: {:.6e}, against {:.6e}, off by {off:.3e}, noise {noise:.3e}, limit {limit:.3e}{}",
+                name(set),
+                mean(&values(run)),
+                mean(&first),
+                if ok { "" } else { ": OUT" }
+            );
             if !ok {
                 out.push(format!("{column}, {}", name(set)));
             }
@@ -289,10 +311,15 @@ fn the_sleep_of_change_keeps_the_chemistry() {
     let (set, share) = (Config::default().sleep_days, Config::default().wake_share);
     let settings = [(0, share), (set, share), (2 * set, share), (set / 2, share), (set, 2.0 * share), (set, share / 2.0)];
     let runs: Vec<Vec<Vec<f64>>> = std::thread::scope(|s| {
-        let runs: Vec<_> = settings.iter().map(|&(days, wake)| s.spawn(move || yearly(SEEDS[0], &CHEMISTRY, |c| (c.sleep_days, c.wake_share) = (days, wake)))).collect();
+        let runs: Vec<_> = settings
+            .iter()
+            .map(|&(days, wake)| s.spawn(move || yearly(SEEDS[0], &CHEMISTRY, |c| (c.sleep_days, c.wake_share) = (days, wake))))
+            .collect();
         runs.into_iter().map(|r| r.join().expect("a run")).collect()
     });
-    let out = off_by_noise(&CHEMISTRY, &runs, &settings, &[("air_3", GAS_SLEEP_BIAS)], |(days, wake)| format!("sleep {days} days, wake at {wake}"));
+    let out = off_by_noise(&CHEMISTRY, &runs, &settings, &[("air_3", GAS_SLEEP_BIAS)], |(days, wake)| {
+        format!("sleep {days} days, wake at {wake}")
+    });
     assert!(out.is_empty(), "the sleep changed: {out:?}");
 }
 
@@ -314,11 +341,18 @@ const SHORT_AIR_DAYS: [u32; 1] = [1];
 fn climate(seed: u64, days: u32) -> Vec<[f64; CLIMATE.len()]> {
     let mut years = vec![];
     let w = worldgen::testkit::one_rise(seed, STEP_SIDE, STEP_SIDE);
-    run_stepped(w, STEP_YEARS, &ONE, |_| {}, |w| pcore::step_with_air(w, days), |y, _, rec| {
-        if y >= STEP_FROM {
-            years.push(CLIMATE.map(|c| rec.last(c)));
-        }
-    });
+    run_stepped(
+        w,
+        STEP_YEARS,
+        &ONE,
+        |_| {},
+        |w| pcore::step_with_air(w, days),
+        |y, _, rec| {
+            if y >= STEP_FROM {
+                years.push(CLIMATE.map(|c| rec.last(c)));
+            }
+        },
+    );
     years
 }
 
@@ -338,15 +372,28 @@ fn the_long_step_keeps_the_climate() {
     let mut out = vec![];
     for (q, name) in CLIMATE.iter().enumerate() {
         let mean = |run: &[[f64; CLIMATE.len()]]| run.iter().map(|y| y[q]).sum::<f64>() / run.len() as f64;
-        let spread = |run: &[[f64; CLIMATE.len()]]| run.iter().map(|y| y[q]).fold(f64::MIN, f64::max) - run.iter().map(|y| y[q]).fold(f64::MAX, f64::min);
+        let spread = |run: &[[f64; CLIMATE.len()]]| {
+            run.iter().map(|y| y[q]).fold(f64::MIN, f64::max) - run.iter().map(|y| y[q]).fold(f64::MAX, f64::min)
+        };
         for (h, &short) in SHORT_AIR_DAYS.iter().enumerate() {
             let off = runs.iter().map(|seed| mean(&seed[0]) - mean(&seed[1 + h])).sum::<f64>() / STEP_SEEDS.len() as f64;
-            let limit = if name.starts_with("t_") { STEP_K } else { runs.iter().map(|seed| spread(&seed[1 + h])).sum::<f64>() / STEP_SEEDS.len() as f64 };
+            let limit = if name.starts_with("t_") {
+                STEP_K
+            } else {
+                runs.iter().map(|seed| spread(&seed[1 + h])).sum::<f64>() / STEP_SEEDS.len() as f64
+            };
             let ok = off.abs() <= limit;
             // As a share of the short step's mean too, for the numbers that are not temperatures.
             let short_mean = runs.iter().map(|seed| mean(&seed[1 + h])).sum::<f64>() / STEP_SEEDS.len() as f64;
-            let share = if name.starts_with("t_") { String::new() } else { format!(" ({:+.2}% against {:.2}%)", 100.0 * off / short_mean, 100.0 * limit / short_mean) };
-            println!("{name}: the default step off by {off:.3e} from {short}-day steps, limit {limit:.3e}{share}{}", if ok { "" } else { ": OUT" });
+            let share = if name.starts_with("t_") {
+                String::new()
+            } else {
+                format!(" ({:+.2}% against {:.2}%)", 100.0 * off / short_mean, 100.0 * limit / short_mean)
+            };
+            println!(
+                "{name}: the default step off by {off:.3e} from {short}-day steps, limit {limit:.3e}{share}{}",
+                if ok { "" } else { ": OUT" }
+            );
             if !ok {
                 out.push(format!("{name} at {short} days"));
             }

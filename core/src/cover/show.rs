@@ -19,7 +19,8 @@ impl Cover {
         for x in self.held() {
             let leaf = self.leaf(&mm, x);
             let abs = leaf * (1.0 - self.reflectance(chem, p, x));
-            (s.mass, s.leaf, s.absorbed, s.kept) = (s.mass + self.kg(&mm, x), s.leaf + leaf, s.absorbed + abs, s.kept + abs * self.keep as f64);
+            (s.mass, s.leaf, s.absorbed, s.kept) =
+                (s.mass + self.kg(&mm, x), s.leaf + leaf, s.absorbed + abs, s.kept + abs * self.keep as f64);
         }
         for k in 0..self.patch_count() {
             let (mut slots, mut n, f) = ([(0.0, 0.0); SLOTS], 0, self.patches[k].share);
@@ -51,10 +52,12 @@ impl Cover {
             return Vec::new();
         }
         let (mm, rho) = (p.mm(chem), chem.subs[p.sub[WALL]].density[0]);
-        self.held().flat_map(|x| {
-            let s = self.sizes(ph, &mm, x);
-            (0..s.held).map(move |g| [s.count[g] * s.stem(ph, rho, g) / land, s.height(ph, rho, g)])
-        }).collect()
+        self.held()
+            .flat_map(|x| {
+                let s = self.sizes(ph, &mm, x);
+                (0..s.held).map(move |g| [s.count[g] * s.stem(ph, rho, g) / land, s.height(ph, rho, g)])
+            })
+            .collect()
     }
     /// The height the plants of slot `x` stand at, m (`Cover::height`, its walls at their own density).
     pub fn stands_at(&self, chem: &Chemistry, ph: &crate::Physics, p: &Parts, x: usize) -> f64 {

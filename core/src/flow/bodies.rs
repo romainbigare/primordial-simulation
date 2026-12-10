@@ -75,9 +75,20 @@ impl Bodies {
                 (cell_of[k], share[k]) = (i as u32, s.area(k) / whole);
             }
         }
-        let mut list: Vec<Body> = s.ponds.iter().enumerate().map(|(p, pond)| {
-            Body { pond: p as u32, cells: Vec::new(), part: Vec::new(), pass: pond.pass, level: pond.level, next: NOWHERE, edge: Vec::new() }
-        }).collect();
+        let mut list: Vec<Body> = s
+            .ponds
+            .iter()
+            .enumerate()
+            .map(|(p, pond)| Body {
+                pond: p as u32,
+                cells: Vec::new(),
+                part: Vec::new(),
+                pass: pond.pass,
+                level: pond.level,
+                next: NOWHERE,
+                edge: Vec::new(),
+            })
+            .collect();
         let mut of = vec![NONE; n];
         for (i, c) in curves.iter().enumerate() {
             for (q, part) in c.ponds().iter().enumerate() {

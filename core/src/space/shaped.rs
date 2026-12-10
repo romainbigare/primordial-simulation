@@ -86,7 +86,9 @@ impl World {
             let base = (0..win.n()).map(|i| was[i] - r.shaped_at(win.global(i, g.across))).collect();
             [was, base]
         };
-        let moved = |win: &Window, h: &[f64], was: &[f64]| (0..win.n()).filter(|&i| h[i] != was[i]).map(|i| (win.global(i, g.across), h[i] - was[i])).collect();
+        let moved = |win: &Window, h: &[f64], was: &[f64]| {
+            (0..win.n()).filter(|&i| h[i] != was[i]).map(|i| (win.global(i, g.across), h[i] - was[i])).collect()
+        };
         let all = Window::about(&g, givers, SLIDE_PASSES);
         let near = Window::about(&g, &spreads.iter().map(|p| p.0).collect::<Vec<_>>(), SPREAD_MARGIN).within(&all);
         let (local, [was, base]) = (near.grid(&g), stands(&near));
@@ -129,7 +131,15 @@ impl World {
         let local = win.grid(&g);
         let moved: Vec<f64> = (0..win.n()).map(|i| s.shaped_since(r, at(i))).collect();
         let was: Vec<f64> = (0..win.n()).map(|i| s.height_now(r, at(i))).collect();
-        let swells: Vec<f64> = (0..win.n()).map(|i| if moved[i] != 0.0 { super::terrain::swells(t.seed, &self.map, self.map.place_of(&leaf(at(i)), lat.0, lat.1).1) } else { 0.0 }).collect();
+        let swells: Vec<f64> = (0..win.n())
+            .map(|i| {
+                if moved[i] != 0.0 {
+                    super::terrain::swells(t.seed, &self.map, self.map.place_of(&leaf(at(i)), lat.0, lat.1).1)
+                } else {
+                    0.0
+                }
+            })
+            .collect();
         // (About their mean over what the edits moved, by how far: the roughness neither raises nor lowers the whole.)
         let weight: f64 = moved.iter().map(|m| m.abs()).sum();
         let mean = moved.iter().zip(&swells).map(|(m, w)| m.abs() * w).sum::<f64>() / weight;

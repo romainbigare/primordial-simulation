@@ -12,7 +12,11 @@ pub fn wind_at(w: &World, i: usize) -> [f64; 2] {
 /// The unit way (east, south) the wind `wind` blows; east where it is calm.
 pub fn wind_way(wind: [f64; 2]) -> [f64; 2] {
     let speed = wind[0].hypot(wind[1]);
-    if speed > 0.0 { wind.map(|v| v / speed) } else { [1.0, 0.0] }
+    if speed > 0.0 {
+        wind.map(|v| v / speed)
+    } else {
+        [1.0, 0.0]
+    }
 }
 
 /// How fast a flame on the ground runs through `bed` along the unit way `way`, m/s, under the wind `wind` (m/s, east
@@ -32,5 +36,9 @@ pub fn crown_speed_along(ph: &crate::Physics, bed: &Bed, wind: [f64; 2], way: [f
 pub fn head_speed(ph: &crate::Physics, bed: &Bed, wind: [f64; 2], crowned: bool) -> f64 {
     let way = wind_way(wind);
     let ground = surface_speed(ph, bed, wind, way);
-    if crowned { crown_speed_along(ph, bed, wind, way).unwrap_or(ground).max(ground) } else { ground }
+    if crowned {
+        crown_speed_along(ph, bed, wind, way).unwrap_or(ground).max(ground)
+    } else {
+        ground
+    }
 }

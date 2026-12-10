@@ -1,10 +1,12 @@
 //! Hunters their kills and the records of them.
 
+use crate::support::{
+    a_hunt, eater, hunt, neighbour, of, scheme, twin_neighbours, ENERGY, HUNTER_ROW, LUSH_KG, MANY, PREY_KG_M2, SMALL_PREY_ROW,
+};
 use pcore::fauna::{self, take, CROWD, FAITH, FORAGE, FS, ROAM, WARM};
 use pcore::life::Parts;
 use worldgen::life::TAKER_KINDS;
 use worldgen::testkit::{self, Books};
-use crate::support::{ENERGY, HUNTER_ROW, LUSH_KG, MANY, PREY_KG_M2, SMALL_PREY_ROW, a_hunt, eater, hunt, neighbour, of, scheme, twin_neighbours};
 
 const LARGE_PREY_ROW: usize = 3;
 
@@ -23,8 +25,14 @@ fn the_kills_of_the_tape_are_the_members_that_died_eaten() {
     let sum: f64 = kills.iter().map(|k| k.members).sum();
     println!("{eaten:.3} eaten, {sum:.3} in {} records", kills.len());
     assert!(eaten > 0.0 && (sum - eaten).abs() <= 1e-9 * eaten, "{sum} in the records, {eaten} died eaten");
-    assert!(kills.iter().all(|k| k.cell == i as u32 && k.prey_group == 1 && k.eater_group == 0), "the records name the cell and the groups");
-    assert!(kills.windows(2).all(|p| (p[0].cell, p[0].prey_group, p[0].eater_group) < (p[1].cell, p[1].prey_group, p[1].eater_group)), "one record for each cell, prey group and eater group, in order");
+    assert!(
+        kills.iter().all(|k| k.cell == i as u32 && k.prey_group == 1 && k.eater_group == 0),
+        "the records name the cell and the groups"
+    );
+    assert!(
+        kills.windows(2).all(|p| (p[0].cell, p[0].prey_group, p[0].eater_group) < (p[1].cell, p[1].prey_group, p[1].eater_group)),
+        "one record for each cell, prey group and eater group, in order"
+    );
 }
 
 /// A record of the tape names prey the eater grips (laws.md 3b): over a few months of hunters of 5 kg with a strength of 1 (5 kg)
@@ -37,10 +45,18 @@ fn a_record_names_prey_the_eater_grips() {
     for month in 0..RECORD_MONTHS {
         let (before, mm) = (of(&w, i).clone(), fauna::mm(&w.chem, &p));
         testkit::takers_month(&mut w, i);
-        let (kg, grip) = (|g: usize| before.living_of(&mm, g) / before.n[g], |e: usize| before.genes[e % FS][fauna::STRENGTH] as f64 * before.living_of(&mm, e) / before.n[e]);
+        let (kg, grip) = (
+            |g: usize| before.living_of(&mm, g) / before.n[g],
+            |e: usize| before.genes[e % FS][fauna::STRENGTH] as f64 * before.living_of(&mm, e) / before.n[e],
+        );
         for k in &w.counts.taker_kills {
             let (g, e) = (k.prey_group as usize, k.eater_group as usize);
-            assert!(kg(g) <= grip(e) * (1.0 + 1e-9), "month {month}: prey group {g} of {:.3} kg a member, eater group {e} grips {:.3} kg", kg(g), grip(e));
+            assert!(
+                kg(g) <= grip(e) * (1.0 + 1e-9),
+                "month {month}: prey group {g} of {:.3} kg a member, eater group {e} grips {:.3} kg",
+                kg(g),
+                grip(e)
+            );
             seen += 1;
         }
         w.counts.taker_kills.clear();
@@ -57,10 +73,14 @@ const RECORD_MONTHS: usize = 6;
 /// prey's deaths of all causes are no fewer, and the books are kept; the same body with a strength below 0, none, takes none.
 #[test]
 fn a_hunter_kills_members_of_its_prey() {
-    let ((before, after, eaten, died), (_, _, none, _)) = (a_hunt(SMALL_PREY_ROW, (1.0, PREY_KG_M2)), a_hunt(SMALL_PREY_ROW, (-0.5, PREY_KG_M2)));
+    let ((before, after, eaten, died), (_, _, none, _)) =
+        (a_hunt(SMALL_PREY_ROW, (1.0, PREY_KG_M2)), a_hunt(SMALL_PREY_ROW, (-0.5, PREY_KG_M2)));
     println!("{before:.0} prey; {after:.0} after a month; {eaten:.0} eaten, {died:.0} died of all causes; with no strength (-0.5) {none:.0} eaten");
     assert!(eaten > 0.0 && none == 0.0, "{eaten} eaten by hunters, {none} eaten by a body of no strength");
-    assert!(after <= before - eaten + 1e-6 && after >= before - died - 1e-6, "{before} prey, {after} after, {eaten} eaten, {died} dead of all causes");
+    assert!(
+        after <= before - eaten + 1e-6 && after >= before - died - 1e-6,
+        "{before} prey, {after} after, {eaten} eaten, {died} dead of all causes"
+    );
 }
 
 /// A hunter takes no prey heavier than its strength over its mass (laws.md 3b): of a body of 5 kg, a strength of 1 takes
@@ -69,7 +89,8 @@ fn a_hunter_kills_members_of_its_prey() {
 #[test]
 fn a_hunter_takes_no_prey_beyond_its_strength() {
     let eaten = |prey: usize, strength: f32| a_hunt(prey, (strength, PREY_KG_M2)).2;
-    let (light, heavy, weak, enough) = (eaten(SMALL_PREY_ROW, 1.0), eaten(LARGE_PREY_ROW, 1.0), eaten(SMALL_PREY_ROW, 0.5), eaten(SMALL_PREY_ROW, 0.7));
+    let (light, heavy, weak, enough) =
+        (eaten(SMALL_PREY_ROW, 1.0), eaten(LARGE_PREY_ROW, 1.0), eaten(SMALL_PREY_ROW, 0.5), eaten(SMALL_PREY_ROW, 0.7));
     println!("eaten: {light:.0} of a 3 kg kind, {heavy:.0} of a 400 kg kind (strength 1), {weak:.0} at 0.5, {enough:.0} at 0.7");
     assert!(light > 0.0 && heavy == 0.0 && weak == 0.0 && enough > 0.0, "{light} {heavy} {weak} {enough}");
 }
@@ -91,7 +112,8 @@ fn a_hunter_walks_toward_prey() {
         let books = Books::now(&w);
         pcore::step(&mut w);
         books.assert_kept(&w, 1e-9);
-        let hunters = |k: usize| of(&w, k).held().filter(|&x| of(&w, k).root[x] == HUNTER_ROW as u32).map(|x| of(&w, k).members(x)).sum::<f64>();
+        let hunters =
+            |k: usize| of(&w, k).held().filter(|&x| of(&w, k).root[x] == HUNTER_ROW as u32).map(|x| of(&w, k).members(x)).sum::<f64>();
         let all: f64 = (0..w.mesh.cells().n()).map(hunters).sum();
         hunters(j) / all
     };
@@ -118,7 +140,8 @@ fn prey_keep_away_from_predators() {
         let books = Books::now(&w);
         pcore::step(&mut w);
         books.assert_kept(&w, 1e-9);
-        let prey = |k: usize| of(&w, k).held().filter(|&x| of(&w, k).root[x] == SMALL_PREY_ROW as u32).map(|x| of(&w, k).members(x)).sum::<f64>();
+        let prey =
+            |k: usize| of(&w, k).held().filter(|&x| of(&w, k).root[x] == SMALL_PREY_ROW as u32).map(|x| of(&w, k).members(x)).sum::<f64>();
         (prey(danger), prey(safe))
     };
     let ((feared, free), (care_danger, care_safe)) = (shares(2.0), shares(0.0));
@@ -143,5 +166,8 @@ fn an_eater_takes_no_more_than_it_can_use() {
     let beside_greedy = scheme(&[eater(n, (a, busy, chew), 1), eater(n, (a, busy, chew), 1)], &[scarce], area, days).0[1][0];
     let beside_full = scheme(&[full(), eater(n, (a, busy, chew), 1)], &[scarce], area, days).0[1][0];
     println!("the second eater takes {beside_greedy:.4e} kg beside a greedy one, {beside_full:.4e} kg beside one that is full");
-    assert!(beside_full > 1.2 * beside_greedy, "the other eater took {beside_full} kg beside a full eater, {beside_greedy} kg beside a greedy one");
+    assert!(
+        beside_full > 1.2 * beside_greedy,
+        "the other eater took {beside_full} kg beside a full eater, {beside_greedy} kg beside a greedy one"
+    );
 }

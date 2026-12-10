@@ -7,9 +7,9 @@
 //! height, and a shell draws that ground.
 
 pub use super::rises::{Lift, Shape};
-pub use super::strata::{Lies, Make};
 use super::samples::Samples;
 use super::square::Square;
+pub use super::strata::{Lies, Make};
 use super::{Leaf, Level};
 use crate::rng::{Purpose, Rng};
 use serde::{Deserialize, Serialize};
@@ -210,7 +210,11 @@ pub(super) fn swells(seed: u64, map: &Square, place: Place) -> f64 {
 
 /// Units of the noise a square of `map`: on an island `ACROSS` over `ANCHOR_M`; on a globe `ACROSS` round its equator.
 pub(super) fn per_square(map: &Square) -> f64 {
-    if map.wrap { ACROSS / map.w.max(map.h) as f64 } else { map.side * ACROSS / ANCHOR_M }
+    if map.wrap {
+        ACROSS / map.w.max(map.h) as f64
+    } else {
+        map.side * ACROSS / ANCHOR_M
+    }
 }
 
 /// Units of the noise across the longer side of `map`.

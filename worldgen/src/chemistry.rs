@@ -128,43 +128,65 @@ pub(crate) fn molar_mass(elems: &[u16], grams: &[f64]) -> f64 {
 pub fn parse(text: &str) -> Result<(Chemistry, Init), String> {
     let f: File = toml::from_str(text).map_err(|e| e.to_string())?;
     let pair = |v: &[[u16; 2]]| v.iter().map(|p| (p[0], p[1])).collect();
-    let subs = f
-        .s
-        .into_iter()
-        .map(|s| Substance {
-            molar_mass: molar_mass(&s.e, &f.element_masses),
-            elems: s.e,
-            cp: s.cp,
-            melt: s.melt,
-            boil: s.boil,
-            density: s.rho,
-            dense: s.dense.unwrap_or(s.melt),
-            dense_drop: s.dense_drop * 1000.0,
-            hardness: s.hard,
-            strength: s.str,
-            refl: s.refl,
-            heat: s.heat,
-            continuum: s.cont,
-            sw_abs: s.sw,
-            sw_sat: s.swsat,
-            scatter: s.ray,
-            solubility: s.sol,
-            conductivity: s.cond,
-            hf: s.hf * 1000.0,
-            lv: s.lv.map_or(TROUTON * s.boil, |l| l * 1000.0),
-            lf: s.lf.map_or(RICHARDS * s.melt, |l| l * 1000.0),
-            rupture: s.rupture * 1e6,
-            shear: s.shear * 1e6,
-            bound: s.bound,
-        })
-        .collect();
-    let mut reactions: Vec<Reaction> = f.r.into_iter().map(|r| Reaction { inputs: pair(&r.i), outputs: pair(&r.o), k: r.k, ea: r.ea, light: r.light, open: r.open.unwrap_or(1.0), ord: r.ord, inhibit: Vec::new() }).collect();
+    let subs =
+        f.s.into_iter()
+            .map(|s| Substance {
+                molar_mass: molar_mass(&s.e, &f.element_masses),
+                elems: s.e,
+                cp: s.cp,
+                melt: s.melt,
+                boil: s.boil,
+                density: s.rho,
+                dense: s.dense.unwrap_or(s.melt),
+                dense_drop: s.dense_drop * 1000.0,
+                hardness: s.hard,
+                strength: s.str,
+                refl: s.refl,
+                heat: s.heat,
+                continuum: s.cont,
+                sw_abs: s.sw,
+                sw_sat: s.swsat,
+                scatter: s.ray,
+                solubility: s.sol,
+                conductivity: s.cond,
+                hf: s.hf * 1000.0,
+                lv: s.lv.map_or(TROUTON * s.boil, |l| l * 1000.0),
+                lf: s.lf.map_or(RICHARDS * s.melt, |l| l * 1000.0),
+                rupture: s.rupture * 1e6,
+                shear: s.shear * 1e6,
+                bound: s.bound,
+            })
+            .collect();
+    let mut reactions: Vec<Reaction> =
+        f.r.into_iter()
+            .map(|r| Reaction {
+                inputs: pair(&r.i),
+                outputs: pair(&r.o),
+                k: r.k,
+                ea: r.ea,
+                light: r.light,
+                open: r.open.unwrap_or(1.0),
+                ord: r.ord,
+                inhibit: Vec::new(),
+            })
+            .collect();
     for i in &f.inhibit {
         let n = reactions.len();
-        reactions.get_mut(i.r).ok_or_else(|| format!("substance {} slows reaction {}, but there are {n} reactions", i.s, i.r))?.inhibit.push((i.s, i.ki));
+        reactions
+            .get_mut(i.r)
+            .ok_or_else(|| format!("substance {} slows reaction {}, but there are {n} reactions", i.s, i.r))?
+            .inhibit
+            .push((i.s, i.ki));
     }
     let conversion = |b: &B| Reaction::conversion(pair(&b.i), pair(&b.o));
-    let chem = Chemistry::new(f.element_masses.len(), subs, reactions, (Some(conversion(&f.build)), f.builds.iter().map(conversion).collect()), &f.init.air, f.heat_bands);
+    let chem = Chemistry::new(
+        f.element_masses.len(),
+        subs,
+        reactions,
+        (Some(conversion(&f.build)), f.builds.iter().map(conversion).collect()),
+        &f.init.air,
+        f.heat_bands,
+    );
     chem.validate()?;
     check_makes(&f.init)?;
     Ok((chem, f.init))

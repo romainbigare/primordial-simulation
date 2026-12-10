@@ -48,7 +48,11 @@ pub(super) fn hollows(g: &Grid, (built, before): (&mut [f64], &[f64]), shut_by: 
         }
     }
     for k in (0..n).filter(|&k| !done[k]) {
-        let rim = g.around(k).filter(|&(j, _)| !laid[j] && shut_by[j] != NONE).map(|(j, _)| (built[j], shut_by[j])).min_by(|a, b| a.0.total_cmp(&b.0));
+        let rim = g
+            .around(k)
+            .filter(|&(j, _)| !laid[j] && shut_by[j] != NONE)
+            .map(|(j, _)| (built[j], shut_by[j]))
+            .min_by(|a, b| a.0.total_cmp(&b.0));
         if let Some((at, by)) = rim {
             lift((k, at.max(liquid.level[k]), by), built, &mut lifts);
         }

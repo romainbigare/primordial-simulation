@@ -7,40 +7,40 @@ mod cell;
 mod cells;
 mod corners;
 mod daily;
+mod draw;
+mod drift;
 mod edge;
 mod exchange;
 mod geometry;
 mod ground;
-mod implicit;
 mod heat;
-mod sun;
-mod surface;
-mod rise;
-mod draw;
-mod drift;
-mod planet;
+mod implicit;
 mod outs;
+mod planet;
 mod rain;
+mod rise;
 mod seen;
+mod sky;
 mod soak;
 mod solve;
-mod sky;
 mod step;
 mod stretch;
+mod sun;
 mod surf;
+mod surface;
 mod together;
 mod vapour;
 mod weather;
 mod wind;
 
 pub(super) use corners::Corners;
-pub use planet::Planet;
-pub(super) use geometry::{ensure as ensure_geometry, Geometry};
 pub(super) use exchange::{dissolve, henry, Sat};
-pub use heat::{band_depths, column, Heat, DOWN, UP};
-pub use sun::{declination, insolation, on_slope, sun_by_latitude};
+pub(super) use geometry::{ensure as ensure_geometry, Geometry};
 pub(super) use heat::Skies;
+pub use heat::{band_depths, column, Heat, DOWN, UP};
+pub use planet::Planet;
 pub(super) use step::step;
+pub use sun::{declination, insolation, on_slope, sun_by_latitude};
 pub(super) use weather::Draws;
 
 use super::Scratch;
@@ -250,7 +250,14 @@ fn layers(w: &World, s: &mut Scratch) {
     let na = air.n();
     s.heat = (0..na)
         .map(|j| {
-            let gases: Vec<(usize, f64, f64)> = s.state.gas.iter().enumerate().filter(|e| chem.absorbs_heat(*e.1)).map(|(gi, &k)| (k, w.store.amounts(Class::Air)[k * na + j] / air.area()[j], s.hk[gi * na + j].max(COLUMN_MIN))).collect();
+            let gases: Vec<(usize, f64, f64)> = s
+                .state
+                .gas
+                .iter()
+                .enumerate()
+                .filter(|e| chem.absorbs_heat(*e.1))
+                .map(|(gi, &k)| (k, w.store.amounts(Class::Air)[k * na + j] / air.area()[j], s.hk[gi * na + j].max(COLUMN_MIN)))
+                .collect();
             let (big, [share, depth]) = (node_scale_height(s, j, g), s.state.cloud[j]);
             let bands = band_depths(chem, &gases, (s.ta[j], big));
             let sky = |cloud: f64| Heat::of(bands, (cloud, big), (s.gam[j], column_depth(top, s.za[j])), w.cfg.line_spread);

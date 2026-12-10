@@ -1,7 +1,14 @@
 //! The ground of a cell as the shares inside it read it (laws.md 0, `inside`): the liquid in its pores and what stands
 //! over them, by Flow's state of the ground (`means`, `levels`).
 
-use super::{basin::movable, curve::with_fill, drain::liquid_heat_at, land::layers, potential::{scratch_of, stated}, range, Scratch};
+use super::{
+    basin::movable,
+    curve::with_fill,
+    drain::liquid_heat_at,
+    land::layers,
+    potential::{scratch_of, stated},
+    range, Scratch,
+};
 use crate::inside::Means;
 use crate::space::{network::NONE, samples::Samples};
 use crate::store::Class;
@@ -72,7 +79,13 @@ pub fn means(w: &World, cells: &[usize]) -> Option<Vec<Means>> {
     let x = wet(w, &s, cells);
     let one = |c: usize| {
         let (a, pore) = (area[cells[c]], x.vol[c].min(x.pores[c]));
-        Means { pore: pore / a, pores: x.pores[c] / a, stands: (x.vol[c] - pore) / a, store: super::store_depth(w, cells[c]), field: w.pores(cells[c]).field }
+        Means {
+            pore: pore / a,
+            pores: x.pores[c] / a,
+            stands: (x.vol[c] - pore) / a,
+            store: super::store_depth(w, cells[c]),
+            field: w.pores(cells[c]).field,
+        }
     };
     Some((0..cells.len()).map(one).collect())
 }
@@ -196,7 +209,11 @@ pub fn flood_channels(w: &World) -> Vec<(u32, super::Channel)> {
         return Vec::new();
     }
     let s = w.terrain_samples();
-    let mut runs = sheet_runs(&s, w.aftermath.flood.iter().map(|&(k, f)| (k as usize, f[0] as f64 * s.area(k as usize))), w.cfg.edit_sheet_days * crate::units::DAY);
+    let mut runs = sheet_runs(
+        &s,
+        w.aftermath.flood.iter().map(|&(k, f)| (k as usize, f[0] as f64 * s.area(k as usize))),
+        w.cfg.edit_sheet_days * crate::units::DAY,
+    );
     drop(s);
     w.aftermath.streams.iter().for_each(|&(k, q)| runs[k as usize] = runs[k as usize].max(streams_now(w, q)));
     (0..runs.len()).filter(|&k| runs[k] >= FLOOD_LEAST_M3S).map(|k| (k as u32, swollen(w, k, runs[k]))).collect()

@@ -1,7 +1,7 @@
 //! The sun at every latitude and on a slope.
 
+use crate::support::{frozen, DT};
 use worldgen::testkit::{flow_step, hold_ground, LIQUID};
-use crate::support::{DT, frozen};
 
 /// The sun on a slope is Lambert's cosine law summed over the day: on ground of slope (∂z/∂x, ∂z/∂y), x east and y
 /// south, the beam per m² of plan is S (s · N), N = (−∂z/∂x, −∂z/∂y, 1), summed over the hours the sun is up (its own
@@ -21,12 +21,19 @@ fn the_sun_on_a_slope_is_lamberts_law_over_the_day() {
                     let h = -PI + 2.0 * PI * (k as f64 + 0.5) / HOURS as f64;
                     let up = lat.sin() * decl.sin() + lat.cos() * decl.cos() * h.cos();
                     let (to_east, to_north) = (-decl.cos() * h.sin(), lat.cos() * decl.sin() - lat.sin() * decl.cos() * h.cos());
-                    if up > 0.0 { s0 * (up - east * to_east + south * to_north) } else { 0.0 }
+                    if up > 0.0 {
+                        s0 * (up - east * to_east + south * to_north)
+                    } else {
+                        0.0
+                    }
                 })
                 .sum::<f64>()
                 / HOURS as f64;
             let law = on_slope(sun_by_latitude(s0, lat, decl), south);
-            assert!((law - day.max(0.0)).abs() < 1e-4 * s0, "latitude {lat}, season {season}, slope ({east}, {south}): {law} W/m2 by the law, {day} summed");
+            assert!(
+                (law - day.max(0.0)).abs() < 1e-4 * s0,
+                "latitude {lat}, season {season}, slope ({east}, {south}): {law} W/m2 by the law, {day} summed"
+            );
         }
     }
 }
@@ -57,7 +64,10 @@ fn the_sun_on_a_square_is_the_sum_over_its_cells() {
                 let bound = cells.iter().map(|c| c.0 * below(c.1)).sum::<f64>() + area * below(whole);
                 turned += (bound > 0.0) as usize;
                 let off = (parts - area * on_slope(sun, whole)).abs();
-                assert!(off <= bound + 1e-12 * area * w.cfg.sun, "square {square:?}, latitude {phi}, season {season}: {off:e} W off, {bound:e} W turned away");
+                assert!(
+                    off <= bound + 1e-12 * area * w.cfg.sun,
+                    "square {square:?}, latitude {phi}, season {season}: {off:e} W off, {bound:e} W turned away"
+                );
             }
         }
     }
@@ -95,7 +105,10 @@ fn a_slope_facing_the_sun_loses_its_snow_first() {
         let mut w = w.clone();
         (0..TO_SPRING).for_each(|_| pcore::step(&mut w));
         let (gw, lat) = (w.map.w, |i: usize| w.mesh.cells().lat()[i]);
-        let dry: Vec<usize> = worldgen::testkit::dry_lands(&w).into_iter().filter(|&i| (SNOW_LAT[0]..SNOW_LAT[1]).contains(&lat(i)) && !w.in_body(i)).collect();
+        let dry: Vec<usize> = worldgen::testkit::dry_lands(&w)
+            .into_iter()
+            .filter(|&i| (SNOW_LAT[0]..SNOW_LAT[1]).contains(&lat(i)) && !w.in_body(i))
+            .collect();
         let parent = w.mesh.cells().parent();
         let pairs = dry.iter().copied().filter(|&i| i % gw + 1 < gw && dry.contains(&(i + 1)) && parent[i] == parent[i + 1]);
         pairs.min_by(|&x, &y| w.surface_z(x).total_cmp(&w.surface_z(y)))
@@ -128,6 +141,11 @@ fn a_slope_facing_the_sun_loses_its_snow_first() {
             }
         }
         let [Some(first), Some(last)] = gone else { panic!("the snow of both melts in spring: {gone:?}") };
-        assert!(first < last && warmth[0] > warmth[1], "facing the sun: gone at step {first}, {} K; facing away: step {last}, {} K", warmth[0], warmth[1]);
+        assert!(
+            first < last && warmth[0] > warmth[1],
+            "facing the sun: gone at step {first}, {} K; facing away: step {last}, {} K",
+            warmth[0],
+            warmth[1]
+        );
     }
 }

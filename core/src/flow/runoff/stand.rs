@@ -37,7 +37,8 @@ pub(super) fn body_level(parts: &[Ground], vol: f64, pass: f64) -> (f64, Vec<f64
             let (below, above) = (soak(lo), soak(hi));
             let stands: f64 = over.iter().map(|&(p, z)| p.volume(lo - z)).sum();
             let (left, step) = (vol - stands - below.iter().sum::<f64>(), above.iter().zip(&below).map(|(a, b)| a - b).sum::<f64>());
-            let taken = below.iter().zip(&above).map(|(b, a)| b + if step > 0.0 { (a - b) * (left / step).clamp(0.0, 1.0) } else { 0.0 }).collect();
+            let taken =
+                below.iter().zip(&above).map(|(b, a)| b + if step > 0.0 { (a - b) * (left / step).clamp(0.0, 1.0) } else { 0.0 }).collect();
             (lo, taken, false)
         }
     }
@@ -58,7 +59,13 @@ pub(super) fn soaks(g: &Ground, under: f64) -> f64 {
 /// under its body's level. Where the map's edges are open (`open`), the part of the open low ground at the edge stands
 /// at the planet's level: what it lacks comes in (`come_in`) and what stands over it leaves for the boundary for
 /// outside, as over a pass (`edge`). Returns each body's level, m, and the volume that came in at the edges, m³.
-pub(super) fn stand(s: &Scratch, b: &Bodies, h: &mut Held, (x, edge): (&mut Crossings, &mut Crossings), (liq, mm, open): (&[usize], &[f64], bool)) -> (Vec<f64>, f64) {
+pub(super) fn stand(
+    s: &Scratch,
+    b: &Bodies,
+    h: &mut Held,
+    (x, edge): (&mut Crossings, &mut Crossings),
+    (liq, mm, open): (&[usize], &[f64], bool),
+) -> (Vec<f64>, f64) {
     let width = h.width;
     let (mut levels, mut came) = (Vec::with_capacity(b.list.len()), 0.0);
     for body in &b.list {
@@ -94,7 +101,12 @@ pub(super) fn stand(s: &Scratch, b: &Bodies, h: &mut Held, (x, edge): (&mut Cros
             (0..width).for_each(|r| h.q[i * width + r] += change[c * width + r]);
             (h.vol[i], h.part[i][body.part[c]]) = (want[c], own[c]);
             if c != hub {
-                x.push(cells[hub], i as u32, change[c * width..(c + 1) * width - 1].iter().copied().enumerate(), change[(c + 1) * width - 1]);
+                x.push(
+                    cells[hub],
+                    i as u32,
+                    change[c * width..(c + 1) * width - 1].iter().copied().enumerate(),
+                    change[(c + 1) * width - 1],
+                );
             }
         }
         if held_open && over && left.iter().any(|&m| m > 0.0) {
@@ -111,7 +123,10 @@ pub(super) fn stand(s: &Scratch, b: &Bodies, h: &mut Held, (x, edge): (&mut Cros
             if body.next.part != NONE {
                 h.part[to][body.next.part as usize] += gone;
             }
-            h.runs(body.pass as usize, [left[..width - 1].iter().sum::<f64>(), left[..width - 1].iter().zip(mm).map(|(m, k)| m * k).sum::<f64>()]);
+            h.runs(
+                body.pass as usize,
+                [left[..width - 1].iter().sum::<f64>(), left[..width - 1].iter().zip(mm).map(|(m, k)| m * k).sum::<f64>()],
+            );
         }
     }
     (levels, came)

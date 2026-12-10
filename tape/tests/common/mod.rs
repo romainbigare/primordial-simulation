@@ -21,19 +21,39 @@ pub fn record(rec: &mut Recorder, w: &mut World) {
 /// makes, recorded as `ew run` records it; `each_year(year, world, recorder)` after each year. Checks the books at the
 /// end.
 #[allow(dead_code)]
-pub fn run(seed: u64, side: usize, years: u64, rows: &[usize], set: impl Fn(&mut Config), each_year: impl FnMut(u64, &World, &Recorder)) -> (World, Recorder) {
+pub fn run(
+    seed: u64,
+    side: usize,
+    years: u64,
+    rows: &[usize],
+    set: impl Fn(&mut Config),
+    each_year: impl FnMut(u64, &World, &Recorder),
+) -> (World, Recorder) {
     run_on(worldgen::testkit::one_rise(seed, side, side), years, rows, set, each_year)
 }
 
 /// As `run`, on the new world `w`.
 #[allow(dead_code)]
-pub fn run_on(w: World, years: u64, rows: &[usize], set: impl Fn(&mut Config), each_year: impl FnMut(u64, &World, &Recorder)) -> (World, Recorder) {
+pub fn run_on(
+    w: World,
+    years: u64,
+    rows: &[usize],
+    set: impl Fn(&mut Config),
+    each_year: impl FnMut(u64, &World, &Recorder),
+) -> (World, Recorder) {
     run_stepped(w, years, rows, set, pcore::step, each_year)
 }
 
 /// As `run_on`, each month advanced by `step` (`pcore::step`, or a control run of it).
 #[allow(dead_code)]
-pub fn run_stepped(mut w: World, years: u64, rows: &[usize], set: impl Fn(&mut Config), step: impl Fn(&mut World), each_year: impl FnMut(u64, &World, &Recorder)) -> (World, Recorder) {
+pub fn run_stepped(
+    mut w: World,
+    years: u64,
+    rows: &[usize],
+    set: impl Fn(&mut Config),
+    step: impl Fn(&mut World),
+    each_year: impl FnMut(u64, &World, &Recorder),
+) -> (World, Recorder) {
     set(&mut w.cfg);
     w.cfg.validate().expect("a world `Config::validate` accepts");
     // `ew run` scales the air's heat-absorbing gases by `--absorber` (1), which sets each air node's heat again.
@@ -48,7 +68,14 @@ pub fn run_stepped(mut w: World, years: u64, rows: &[usize], set: impl Fn(&mut C
 /// month advanced by `step`, as the run goes on: `each_year(year, world, recorder)` after each year, counted from the
 /// run's start. Checks the books from now to the end.
 #[allow(dead_code)]
-pub fn go_on(mut w: World, rec: &mut Recorder, years: u64, rows: &[usize], step: impl Fn(&mut World), mut each_year: impl FnMut(u64, &World, &Recorder)) -> World {
+pub fn go_on(
+    mut w: World,
+    rec: &mut Recorder,
+    years: u64,
+    rows: &[usize],
+    step: impl Fn(&mut World),
+    mut each_year: impl FnMut(u64, &World, &Recorder),
+) -> World {
     let plan = Schedule::new(Some(LIFE_YEAR), rows, Seeding::default());
     let (books, done) = (Books::now(&w), w.cfg.calendar().years(w.time));
     for y in done + 1..=done + years {

@@ -1,9 +1,9 @@
 //! Basins dug in the ground: what they hold, the ponds they reach and the hills that dam them.
 
+use crate::support::{kept, shape};
 use pcore::edit::{Act, Edit};
 use pcore::World;
 use worldgen::testkit::{inland, small_world, Books};
-use crate::support::{kept, shape};
 
 /// A basin that reaches a pond grows it (`World::basin`): its level is the pond's, so the pond's liquid still covers
 /// all its samples, at its own level, and the basin's own centre lies in it, with the brushes overlapping by most of
@@ -37,7 +37,11 @@ fn a_basin_that_reaches_a_pond_grows_it() {
         assert!(grown != NONE, "{apart} radii apart: no pond at the second brush");
         let first = t.pond[members[0]];
         let kept = members.iter().all(|&k| t.pond[k] == first) && (v.pond_levels()[first as usize] - level).abs() < 1e-6;
-        assert!(kept && (apart > 2.0 || first == grown), "{apart} radii apart: the first pond not whole at its level in the grown pond: {} from {level}", v.pond_levels()[first as usize]);
+        assert!(
+            kept && (apart > 2.0 || first == grown),
+            "{apart} radii apart: the first pond not whole at its level in the grown pond: {} from {level}",
+            v.pond_levels()[first as usize]
+        );
     }
 }
 
@@ -60,7 +64,13 @@ fn the_ground_by_height_found_again_is_the_ground_found_anew() {
     pcore::contract::surroundings(&mut anew);
     let cells: Vec<usize> = (0..w.mesh.cells().n()).collect();
     let bits = |v: &[f64]| v.iter().map(|x| x.to_bits()).collect::<Vec<u64>>();
-    let shores = |w: &World| pcore::flow::shores(w, &cells).expect("Flow's state").into_iter().flat_map(|(land, parts)| std::iter::once(land).chain(parts)).collect::<Vec<f64>>();
+    let shores = |w: &World| {
+        pcore::flow::shores(w, &cells)
+            .expect("Flow's state")
+            .into_iter()
+            .flat_map(|(land, parts)| std::iter::once(land).chain(parts))
+            .collect::<Vec<f64>>()
+    };
     let levels = |w: &World| pcore::flow::levels(w, &cells).expect("Flow's state").into_iter().flatten().collect::<Vec<f64>>();
     assert!(bits(&shores(&w)) == bits(&shores(&anew)) && bits(&levels(&w)) == bits(&levels(&anew)), "the cells' ground by height");
 }
@@ -125,7 +135,8 @@ fn a_hill_that_dams_a_channel_holds_back_what_runs_into_its_pond() {
     let w = small_world();
     let s = w.terrain_samples();
     let before = to_low(&w, &s);
-    let mut channels: Vec<usize> = (0..s.h.len()).filter(|&k| s.pond[k] == NONE && s.to[k] != NONE && s.h[k] > 0.0 && s.up[k] > 1e7).collect();
+    let mut channels: Vec<usize> =
+        (0..s.h.len()).filter(|&k| s.pond[k] == NONE && s.to[k] != NONE && s.h[k] > 0.0 && s.up[k] > 1e7).collect();
     channels.sort_by(|&a, &b| s.up[b].total_cmp(&s.up[a]));
     let passes: Vec<u32> = s.ponds.iter().map(|p| p.pass).collect();
     let dammed = channels.iter().take(DAM_TRIES).find_map(|&k| {
@@ -135,7 +146,10 @@ fn a_hill_that_dams_a_channel_holds_back_what_runs_into_its_pond() {
         (!new.is_empty()).then(|| (to_low(&v, &t), new.iter().map(|&p| into_pond(&v, &t, p as u32)).sum::<f64>()))
     });
     let (after, held) = dammed.expect("a hill that dams a channel");
-    assert!(before > 0.0 && held > 0.0 && ((after + held - before) / before).abs() < TO_LOW_SHARE, "ran to the low ground {before} mol/s, now {after}, the new pond holds back {held}");
+    assert!(
+        before > 0.0 && held > 0.0 && ((after + held - before) / before).abs() < TO_LOW_SHARE,
+        "ran to the low ground {before} mol/s, now {after}, the new pond holds back {held}"
+    );
 }
 
 /// A hill raised on a pond's pass moves its pass higher: its old pass no longer lets it over, and the pond, its liquid
@@ -151,17 +165,27 @@ fn a_hill_on_a_pass_holds_back_what_runs_into_its_pond() {
     let before = to_low(&w, &s);
     // The closed ponds, by their keys and passes, those that most comes into first.
     let came = |p: usize| (0..s.h.len()).filter(|&k| s.pond[k] == p as u32).map(|k| w.discharge[k] as f64).sum::<f64>();
-    let mut closed: Vec<(usize, u32, f64)> = s.ponds.iter().enumerate().filter(|p| p.1.pass != NONE).filter_map(|(p, pond)| (0..s.h.len()).find(|&k| s.pond[k] == p as u32).map(|k| (k, pond.pass, came(p)))).collect();
+    let mut closed: Vec<(usize, u32, f64)> = s
+        .ponds
+        .iter()
+        .enumerate()
+        .filter(|p| p.1.pass != NONE)
+        .filter_map(|(p, pond)| (0..s.h.len()).find(|&k| s.pond[k] == p as u32).map(|k| (k, pond.pass, came(p))))
+        .collect();
     closed.sort_by(|a, b| b.2.total_cmp(&a.2));
     let passes: Vec<u32> = s.ponds.iter().map(|p| p.pass).collect();
     let moved = closed.iter().find_map(|&(key, pass, _)| {
         let v = hill_at(&w, pass as usize, PASS_HILL_SHARE * w.map.side);
         let t = v.terrain_samples();
         let p = t.pond[key];
-        (p != NONE && t.ponds[p as usize].pass != NONE && !passes.contains(&t.ponds[p as usize].pass) && t.pond[pass as usize] == NONE).then(|| (to_low(&v, &t), into_pond(&v, &t, p)))
+        (p != NONE && t.ponds[p as usize].pass != NONE && !passes.contains(&t.ponds[p as usize].pass) && t.pond[pass as usize] == NONE)
+            .then(|| (to_low(&v, &t), into_pond(&v, &t, p)))
     });
     let (after, held) = moved.expect("a hill that moves a pass");
-    assert!(before > 0.0 && held > 0.0 && ((after + held - before) / before).abs() < TO_LOW_SHARE, "ran to the low ground {before} mol/s, now {after}, the pond holds back {held}");
+    assert!(
+        before > 0.0 && held > 0.0 && ((after + held - before) / before).abs() < TO_LOW_SHARE,
+        "ran to the low ground {before} mol/s, now {after}, the pond holds back {held}"
+    );
 }
 
 /// The radius of the hill raised on a pass, a share of a square's side.
@@ -188,10 +212,12 @@ fn a_basin_renumbers_no_pond_it_did_not_reach() {
     let after = w.terrain_samples();
     let members = |s: &pcore::space::samples::Samples, p: u32| (0..s.h.len()).filter(|&k| s.pond[k] == p).collect::<Vec<usize>>();
     // Each pond of before whose samples are those of a pond after: the same pond, at the same number.
-    let same: Vec<u32> = (0..before.ponds.len() as u32).filter(|&p| {
-        let m = members(&before, p);
-        m.first().is_some_and(|&k| after.pond[k] != NONE && members(&after, after.pond[k]) == m)
-    }).collect();
+    let same: Vec<u32> = (0..before.ponds.len() as u32)
+        .filter(|&p| {
+            let m = members(&before, p);
+            m.first().is_some_and(|&k| after.pond[k] != NONE && members(&after, after.pond[k]) == m)
+        })
+        .collect();
     assert!(!same.is_empty(), "ponds away from the basin");
     for p in same {
         let k = members(&before, p)[0];
@@ -246,7 +272,12 @@ fn an_edit_of_numbers_not_finite_is_refused() {
     let i = inland(&w);
     let [x0, y0, x1, y1] = w.map.bounds(i);
     let place = [(x0 + x1) / 2.0, (y0 + y1) / 2.0];
-    let state = |w: &World| (w.store.amounts(Class::Ground).iter().chain(w.store.heat(Class::Ground)).map(|x| x.to_bits()).collect::<Vec<u64>>(), w.relief.clone());
+    let state = |w: &World| {
+        (
+            w.store.amounts(Class::Ground).iter().chain(w.store.heat(Class::Ground)).map(|x| x.to_bits()).collect::<Vec<u64>>(),
+            w.relief.clone(),
+        )
+    };
     let before = state(&w);
     let acts = [
         Act::Ground { radius_m: 0.4 * w.map.side, height_m: f64::NAN, stroke_m: 0.0, make: 0 },
@@ -276,7 +307,8 @@ fn a_basin_not_made_still_settles_the_stroke_before_it() {
     assert_eq!(w.edit(&[Edit { place: [(x0 + x1) / 2.0, (y0 + y1) / 2.0], act }]), [false]);
     w.settle();
     alone.settle();
-    let state = |w: &World| w.store.amounts(Class::Ground).iter().chain(w.store.heat(Class::Ground)).map(|x| x.to_bits()).collect::<Vec<u64>>();
+    let state =
+        |w: &World| w.store.amounts(Class::Ground).iter().chain(w.store.heat(Class::Ground)).map(|x| x.to_bits()).collect::<Vec<u64>>();
     assert!(state(&w) == state(&alone) && w.relief.version == alone.relief.version, "the stroke's ground not settled");
 }
 

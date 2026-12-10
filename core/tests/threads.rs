@@ -26,7 +26,10 @@ fn roster(threads: usize, chunks: u32) -> String {
             pcore::step(&mut w);
         }
         assert!(pcore::cover::sums(&w).iter().any(|s| s.slots > 0.0), "nothing lives");
-        assert!((0..w.mesh.cells().n()).any(|i| w.life.cell_at(i).fauna.n[pcore::fauna::FS..].iter().any(|&n| n > 0.0)), "no takers were born");
+        assert!(
+            (0..w.mesh.cells().n()).any(|i| w.life.cell_at(i).fauna.n[pcore::fauna::FS..].iter().any(|&n| n > 0.0)),
+            "no takers were born"
+        );
         serde_json::to_string(&w).expect("a world serialises")
     })
 }

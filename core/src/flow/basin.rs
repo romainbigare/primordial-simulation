@@ -3,8 +3,22 @@
 //! the cells of a body to one level, as the runoff's pass does once a month (`runoff`); and each body mixes its heat
 //! under each air block (`mix`).
 
-use super::{air::ensure_geometry, bodies::Body, curve::{self, first_held, holds_all, Part}, level::level_over, land::{cells_state, standing, NONE}, parts::TOP, potential::apply, Scratch};
-use crate::{bits::Bits, space::network::NONE as NO_BODY, store::{Class, LinkFlux}, World};
+use super::{
+    air::ensure_geometry,
+    bodies::Body,
+    curve::{self, first_held, holds_all, Part},
+    land::{cells_state, standing, NONE},
+    level::level_over,
+    parts::TOP,
+    potential::apply,
+    Scratch,
+};
+use crate::{
+    bits::Bits,
+    space::network::NONE as NO_BODY,
+    store::{Class, LinkFlux},
+    World,
+};
 use std::collections::BTreeMap;
 
 /// The bodies now: whether each cell holds part of a body, those cells in order, whether each lies under its body's
@@ -100,11 +114,22 @@ impl World {
         }
         let pool = |(b, &level): (&Body, &f64)| {
             let parts = b.cells.iter().zip(&b.part).map(|(&i, &q)| (i as usize, &s.curves[i as usize].parts[q]));
-            let stands: Vec<f64> = b.cells.iter().zip(&b.part).map(|(&i, &q)| s.fill(i as usize).shares(standing(s, i as usize))[q]).collect();
+            let stands: Vec<f64> =
+                b.cells.iter().zip(&b.part).map(|(&i, &q)| s.fill(i as usize).shares(standing(s, i as usize))[q]).collect();
             let under = parts.clone().map(|(i, p)| p.volume(level - s.z[i])).collect();
             let area = parts.zip(&stands).map(|((_, p), &v)| p.under(p.level(v))).sum();
             let next = (b.next.body != NO_BODY).then_some(b.next.body as usize);
-            Pool { pond: b.pond as usize, cells: b.cells.clone(), volume: stands.iter().sum(), stands, under, next, level, low: b.pass == NO_BODY, area }
+            Pool {
+                pond: b.pond as usize,
+                cells: b.cells.clone(),
+                volume: stands.iter().sum(),
+                stands,
+                under,
+                next,
+                level,
+                low: b.pass == NO_BODY,
+                area,
+            }
         };
         s.bodies.list.iter().zip(&s.basin.level).map(pool).collect()
     }
@@ -140,7 +165,14 @@ fn body_level(s: &Scratch, b: &Body) -> f64 {
 /// the coldest node, `tmin` (a gas dissolved in the liquid, which takes no room), else its liquid share `wet(k, i)`
 /// (`Sp::liquid`: of a mineral what stays dissolved), mol, then their heat as they leave,
 /// `heat(i, mol)`, J; and their volume, m³.
-pub(super) fn movable(w: &World, s: &Scratch, liq: &[usize], cells: &[u32], tmin: f64, (wet, heat): (impl Fn(usize, usize) -> f64, impl Fn(usize, &[f64]) -> f64)) -> (Vec<f64>, Vec<f64>) {
+pub(super) fn movable(
+    w: &World,
+    s: &Scratch,
+    liq: &[usize],
+    cells: &[u32],
+    tmin: f64,
+    (wet, heat): (impl Fn(usize, usize) -> f64, impl Fn(usize, &[f64]) -> f64),
+) -> (Vec<f64>, Vec<f64>) {
     let (n, nl, m) = (w.mesh.cells().n(), liq.len(), cells.len());
     let width = nl + 1;
     let (mut held, mut vol) = (vec![0.0; m * width], vec![0.0; m]);
@@ -174,7 +206,13 @@ pub(super) fn gain(s: &Scratch, k: usize, i: usize) -> f64 {
 /// cell is what it gains by it, `gains(c, row)`, m³ (`gain`). Returns the moves from the cell that wants the most to each
 /// other one (each other's change, a row of `held`, `[c * width + q]`, + to it) with that cell, and what is left over
 /// (a row).
-pub(super) fn share_out(cells: &[u32], (held, vol): (&[f64], &[f64]), want: &[f64], (width, over): (usize, bool), gains: impl Fn(usize, &[f64]) -> f64) -> (usize, Vec<f64>, Vec<f64>) {
+pub(super) fn share_out(
+    cells: &[u32],
+    (held, vol): (&[f64], &[f64]),
+    want: &[f64],
+    (width, over): (usize, bool),
+    gains: impl Fn(usize, &[f64]) -> f64,
+) -> (usize, Vec<f64>, Vec<f64>) {
     let m = cells.len();
     // What the cells over the level give, mixed (as a row of `held`), its volume, and the volume the cells under it lack, m³.
     let (mut spare, mut given, mut lack) = (vec![0.0; width], 0.0, 0.0);
@@ -194,7 +232,9 @@ pub(super) fn share_out(cells: &[u32], (held, vol): (&[f64], &[f64]), want: &[f6
     }
     // Shared by what each lacks: all that was given where the cells want what they hold, else as much as each lacks by
     // what the mix gives it (no more than all of it).
-    let takes: Vec<f64> = (0..m).map(|c| if want[c] > vol[c] { (want[c] - vol[c]) / if over { gains(c, &spare[..width - 1]) } else { lack } } else { 0.0 }).collect();
+    let takes: Vec<f64> = (0..m)
+        .map(|c| if want[c] > vol[c] { (want[c] - vol[c]) / if over { gains(c, &spare[..width - 1]) } else { lack } } else { 0.0 })
+        .collect();
     let all: f64 = takes.iter().sum();
     let whole = if over { all.max(1.0) } else { 1.0 };
     let mut left = spare.clone();
@@ -229,7 +269,9 @@ pub(super) fn one_surface(w: &World, s: &Scratch, i: usize) -> bool {
 /// the air as one surface with it (`one_surface`); of a cell of parts, its liquid's top, off its plateaus, with no soft
 /// cover and no cover of bodies.
 pub(super) fn mixes(w: &World, s: &Scratch, i: usize) -> bool {
-    s.mixed(i).map(|m| &m.piece[TOP]).map_or(one_surface(w, s, i), |p| s.basin.body[i] && p.pk == NONE && p.cover[2] <= 0.0 && crate::contract::stand(w, i).catch(w.mesh.cells().area()[i]) <= 0.0)
+    s.mixed(i).map(|m| &m.piece[TOP]).map_or(one_surface(w, s, i), |p| {
+        s.basin.body[i] && p.pk == NONE && p.cover[2] <= 0.0 && crate::contract::stand(w, i).catch(w.mesh.cells().area()[i]) <= 0.0
+    })
 }
 
 /// What is molten in the liquid of cell `i` that mixes (`mixes`), one bit per substance: of a cell of parts its

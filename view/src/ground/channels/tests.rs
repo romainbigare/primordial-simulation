@@ -77,7 +77,17 @@ fn a_channels_line_runs_on_from_sample_to_sample() {
         assert!(gap < 1e-6, "sample {k}: a gap of {gap} m to the next");
         assert!((a.s - b.s).abs() < 1e-3, "sample {k}: its line ends {} m along, the next starts {} m along", a.s, b.s);
         let frame = r.frame(k).expect("a channel");
-        let off = own.iter().map(|v| (0..=64).map(|i| { let q = frame.at(frame.len() * i as f64 / 64.0, 0.0); (v.p[0] - q[0]).hypot(v.p[1] - q[1]) }).fold(f64::INFINITY, f64::min)).fold(0.0, f64::max);
+        let off = own
+            .iter()
+            .map(|v| {
+                (0..=64)
+                    .map(|i| {
+                        let q = frame.at(frame.len() * i as f64 / 64.0, 0.0);
+                        (v.p[0] - q[0]).hypot(v.p[1] - q[1])
+                    })
+                    .fold(f64::INFINITY, f64::min)
+            })
+            .fold(0.0, f64::max);
         assert!(off <= BEND_MOST + 0.05, "sample {k}: its line lies {off} samples from its curve");
         bent += (off > 0.01) as usize;
         joints += 1;
@@ -133,7 +143,10 @@ fn a_ground_made_again_is_the_ground_made_anew() {
     let mut w = worldgen::testkit::small_world();
     let s = w.terrain_samples();
     // A place on a channel: the sample the most drains through that lies in no pond and has land round it.
-    let k = (0..s.h.len()).filter(|&k| s.pond[k] == NONE && s.to[k] != NONE && s.h[k] > 0.0).max_by(|&a, &b| s.up[a].total_cmp(&s.up[b])).unwrap();
+    let k = (0..s.h.len())
+        .filter(|&k| s.pond[k] == NONE && s.to[k] != NONE && s.h[k] > 0.0)
+        .max_by(|&a, &b| s.up[a].total_cmp(&s.up[b]))
+        .unwrap();
     let per = (s.across / w.map.w) as f64;
     let place = [((k % s.across) as f64 + 0.5) / per, ((k / s.across) as f64 + 0.5) / per];
     drop(s);
@@ -151,7 +164,10 @@ fn a_ground_made_again_is_the_ground_made_anew() {
     let (mut again, mut table) = (super::super::Ground::of(&w), crate::Table::new(&w));
     assert!(stroke(&mut w, -10.0), "the second stroke's relief is told before it settles");
     table.update(&w);
-    assert!(table.frame(&w).1 == crate::Table::new(&w).frame(&w).1 && table.discharge(&w) == crate::Table::new(&w).discharge(&w), "the cells' table found again");
+    assert!(
+        table.frame(&w).1 == crate::Table::new(&w).frame(&w).1 && table.discharge(&w) == crate::Table::new(&w).discharge(&w),
+        "the cells' table found again"
+    );
     again.rebuild_from(&super::super::Ground::relief_bytes(&w)).expect("the relief");
     // (A shell hands the levels of the world's ponds after each build, as the table holds them.)
     again.stand(&crate::table::drawn_levels(&w).expect("the world's liquid"));
@@ -174,9 +190,19 @@ fn a_ground_made_again_is_the_ground_made_anew() {
 fn a_dry_pond_draws_no_shore() {
     let w = worldgen::testkit::small_world();
     let s = w.terrain_samples();
-    let make = || super::super::Ground::on(w.terrain.seed, (w.map.clone(), w.terrain.clone(), (w.cfg.lat_south, w.cfg.lat_north)), (&w.cfg.phys, w.cfg.gravity), s.clone());
+    let make = || {
+        super::super::Ground::on(
+            w.terrain.seed,
+            (w.map.clone(), w.terrain.clone(), (w.cfg.lat_south, w.cfg.lat_north)),
+            (&w.cfg.phys, w.cfg.gravity),
+            s.clone(),
+        )
+    };
     let (full, mut g) = (make(), make());
-    let q = (0..s.ponds.len()).filter(|&q| s.ponds[q].pass != NONE).max_by_key(|&q| s.pond.iter().filter(|&&p| p as usize == q).count()).expect("a closed pond");
+    let q = (0..s.ponds.len())
+        .filter(|&q| s.ponds[q].pass != NONE)
+        .max_by_key(|&q| s.pond.iter().filter(|&&p| p as usize == q).count())
+        .expect("a closed pond");
     let passes: Vec<f64> = s.ponds.iter().map(|p| p.level).collect();
     let mut dry = passes.clone();
     dry[q] = f64::NAN;
@@ -186,7 +212,10 @@ fn a_dry_pond_draws_no_shore() {
     let tiles: Vec<(i64, i64)> = (0..4).flat_map(|y| (0..4).map(move |x| (x, y))).collect();
     for &(tx, ty) in &tiles {
         let t = g.tile(depth, tx, ty);
-        assert!((0..side * side).all(|i| super::super::unhalf(t[4 * side * side + 4 * i + 1]) as usize != q + 1), "tile {tx}, {ty} names the dry pond");
+        assert!(
+            (0..side * side).all(|i| super::super::unhalf(t[4 * side * side + 4 * i + 1]) as usize != q + 1),
+            "tile {tx}, {ty} names the dry pond"
+        );
     }
     assert!(g.stand(&passes).contains(&true), "a pond full again changes its tiles");
     for &(tx, ty) in &tiles {

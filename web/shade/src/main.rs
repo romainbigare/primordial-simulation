@@ -66,7 +66,13 @@ const TEXTURE_UNITS_MOST: usize = 16;
 
 /// The GLSL ES 3.00 of entry point `entry` (stage `stage`) and where WebGL2 finds its bindings; refused where it reads
 /// more textures than `TEXTURE_UNITS_MOST`.
-fn glsl_of(module: &Module, info: &naga::valid::ModuleInfo, stage: ShaderStage, entry: &str, binds: &mut Map<String, Value>) -> Result<String, String> {
+fn glsl_of(
+    module: &Module,
+    info: &naga::valid::ModuleInfo,
+    stage: ShaderStage,
+    entry: &str,
+    binds: &mut Map<String, Value>,
+) -> Result<String, String> {
     let options = glsl::Options {
         version: glsl::Version::Embedded { version: 300, is_webgl: true },
         writer_flags: glsl::WriterFlags::empty(),
@@ -75,17 +81,24 @@ fn glsl_of(module: &Module, info: &naga::valid::ModuleInfo, stage: ShaderStage, 
     };
     let pipeline = glsl::PipelineOptions { shader_stage: stage, entry_point: entry.into(), multiview: None };
     let mut out = String::new();
-    let mut writer = glsl::Writer::new(&mut out, module, info, &options, &pipeline, Default::default()).map_err(|e| format!("{entry}: {e}"))?;
+    let mut writer =
+        glsl::Writer::new(&mut out, module, info, &options, &pipeline, Default::default()).map_err(|e| format!("{entry}: {e}"))?;
     let reflection = writer.write().map_err(|e| format!("{entry}: {e}"))?;
     if reflection.texture_mapping.len() > TEXTURE_UNITS_MOST {
-        return Err(format!("{entry}: reads {} textures, more than the {TEXTURE_UNITS_MOST} units every WebGL2 device has", reflection.texture_mapping.len()));
+        return Err(format!(
+            "{entry}: reads {} textures, more than the {TEXTURE_UNITS_MOST} units every WebGL2 device has",
+            reflection.texture_mapping.len()
+        ));
     }
     for (h, name) in &reflection.uniforms {
         binds.insert(name.clone(), json!({ "uniform": binding(module, *h).map_err(|e| format!("{entry}: {e}"))? }));
     }
     for (name, m) in &reflection.texture_mapping {
         let sampler = m.sampler.map_or(Ok(Value::Null), |s| binding(module, s)).map_err(|e| format!("{entry}: {e}"))?;
-        binds.insert(name.clone(), json!({ "texture": binding(module, m.texture).map_err(|e| format!("{entry}: {e}"))?, "sampler": sampler }));
+        binds.insert(
+            name.clone(),
+            json!({ "texture": binding(module, m.texture).map_err(|e| format!("{entry}: {e}"))?, "sampler": sampler }),
+        );
     }
     Ok(out)
 }
@@ -96,7 +109,9 @@ fn targets_of(module: &Module) -> Result<usize, String> {
     let fs = module.entry_points.iter().find(|e| e.name == "fs").ok_or("no entry point fs")?;
     let result = fs.function.result.as_ref().ok_or("fs returns nothing")?;
     Ok(match &module.types[result.ty].inner {
-        naga::TypeInner::Struct { members, .. } => members.iter().filter(|m| matches!(m.binding, Some(naga::Binding::Location { .. }))).count(),
+        naga::TypeInner::Struct { members, .. } => {
+            members.iter().filter(|m| matches!(m.binding, Some(naga::Binding::Location { .. }))).count()
+        }
         _ => 1,
     })
 }
@@ -163,14 +178,15 @@ const UNIFORM_SLOTS_MOST: usize = 24;
 /// Every program in `dir`, by name; refused where the programs read uniform blocks at more binding numbers than
 /// `UNIFORM_SLOTS_MOST`.
 fn programs(dir: &Path) -> Result<Map<String, Value>, String> {
-    let all: Map<String, Value> = program_names(dir)?.into_iter().map(|name| Ok((name.clone(), program(dir, &name)?))).collect::<Result<_, String>>()?;
-    let uniforms: std::collections::BTreeSet<i64> = all
-        .values()
-        .filter_map(|p| p["binds"].as_object())
-        .flat_map(|b| b.values().filter_map(|v| v["uniform"][1].as_i64()))
-        .collect();
+    let all: Map<String, Value> =
+        program_names(dir)?.into_iter().map(|name| Ok((name.clone(), program(dir, &name)?))).collect::<Result<_, String>>()?;
+    let uniforms: std::collections::BTreeSet<i64> =
+        all.values().filter_map(|p| p["binds"].as_object()).flat_map(|b| b.values().filter_map(|v| v["uniform"][1].as_i64())).collect();
     if uniforms.len() > UNIFORM_SLOTS_MOST {
-        return Err(format!("the programs read uniform blocks at {} binding numbers, more than the {UNIFORM_SLOTS_MOST} slots every WebGL2 device has", uniforms.len()));
+        return Err(format!(
+            "the programs read uniform blocks at {} binding numbers, more than the {UNIFORM_SLOTS_MOST} slots every WebGL2 device has",
+            uniforms.len()
+        ));
     }
     Ok(all)
 }
@@ -185,7 +201,9 @@ fn write_layout(dir: &Path, ts: &Path) -> Result<(), String> {
 fn main() -> ExitCode {
     let args: Vec<String> = env::args().collect();
     let written = match &args[1..] {
-        [dir, out] => programs(Path::new(dir)).and_then(|all| fs::write(out, Value::Object(all).to_string()).map_err(|e| format!("{out}: {e}"))),
+        [dir, out] => {
+            programs(Path::new(dir)).and_then(|all| fs::write(out, Value::Object(all).to_string()).map_err(|e| format!("{out}: {e}")))
+        }
         [cmd, dir, ts] if cmd == "layout" => write_layout(Path::new(dir), Path::new(ts)),
         _ => {
             eprintln!("usage: ew-shade SHADERS_DIR OUT.json\n       ew-shade layout SHADERS_DIR LAYOUT.ts");

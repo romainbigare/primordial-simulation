@@ -5,8 +5,8 @@
 use super::grow::{Books, Slot};
 use super::{Cover, Parts, BURN_CURB, FIX, FUEL, GROUPS, MATTER, NP, SEED, SPLIT_CURB, WALL};
 use crate::chem::Reaction;
-use crate::rng::{Purpose, Rng};
 use crate::mols::Mols;
+use crate::rng::{Purpose, Rng};
 use crate::World;
 
 /// The units of `rx` per unit of substance `k` among its inputs (none if it takes none).
@@ -36,7 +36,13 @@ pub(super) fn per_kg<'a>(w: &'a World, c: &Cover, p: &Parts, x: usize, (s, growt
     let stems = if s.living > 0.0 { s.dna.walls * c.walled_new(ph, &mm, x, growth) } else { 0.0 };
     let walls = stems + super::leaf_per_matter(ph);
     let shares = super::built_shares(&c.genes[x], walls);
-    let made = |q: usize| chem.build.iter().chain(&chem.builds).find(|r| r.outputs[0].0 as usize == p.sub[q]).map(|rx| (rx, shares[q] / mm[q] / rx.outputs[0].1 as f64));
+    let made = |q: usize| {
+        chem.build
+            .iter()
+            .chain(&chem.builds)
+            .find(|r| r.outputs[0].0 as usize == p.sub[q])
+            .map(|rx| (rx, shares[q] / mm[q] / rx.outputs[0].1 as f64))
+    };
     let units = [made(MATTER)?, made(WALL)?, made(SPLIT_CURB)?, made(BURN_CURB)?];
     let mut need = Mols::zero(chem.ns());
     units.iter().for_each(|(rx, u)| rx.inputs.iter().for_each(|&(k, n)| need[k as usize] += n as f64 * u));
@@ -71,7 +77,16 @@ pub(super) fn wants(w: &World, (c, k): (&Cover, &PerKg), p: &Parts, x: usize, s:
 /// point), so a cover stops thickening where its lowest leaves would not pay for themselves (Monsi and Saeki 1953;
 /// Hirose 2005).
 #[allow(clippy::too_many_arguments)]
-pub(super) fn build(w: &World, (c, k): (&mut Cover, &PerKg), p: &Parts, x: usize, (s, pays): (&Slot, bool), (i, tick, t, dt): (usize, u64, f64, f64), ground: &mut [f64], b: &mut Books) {
+pub(super) fn build(
+    w: &World,
+    (c, k): (&mut Cover, &PerKg),
+    p: &Parts,
+    x: usize,
+    (s, pays): (&Slot, bool),
+    (i, tick, t, dt): (usize, u64, f64, f64),
+    ground: &mut [f64],
+    b: &mut Books,
+) {
     let (chem, ph, g) = (&w.chem, &w.cfg.phys, c.genes[x]);
     let mm = p.mm(chem);
     let (units, need, fpk) = (&k.units, &k.need, k.fpk);
@@ -132,7 +147,8 @@ pub(super) fn build(w: &World, (c, k): (&mut Cover, &PerKg), p: &Parts, x: usize
         // The draws are keyed by the cell and what the slot is, its genes to `KEY_STEPS` of each gene's step, not by its
         // place among the cell's slots: a kind's seeds land and vary alike however its stand is cut into slots, and
         // genes the rounding of sums tells apart draw alike.
-        let node = (0..super::NG).fold(i as u64, |h, q| crate::rng::mix(h ^ ((g[q] / super::RANGE[q].0) * KEY_STEPS).round() as i64 as u64));
+        let node =
+            (0..super::NG).fold(i as u64, |h, q| crate::rng::mix(h ^ ((g[q] / super::RANGE[q].0) * KEY_STEPS).round() as i64 as u64));
         let mut r = Rng::new(w.seed, tick, node, Purpose::Cover);
         let mut lands: Vec<(usize, f64)> = Vec::new();
         for _ in 0..super::seed::LOTS {
@@ -147,7 +163,6 @@ pub(super) fn build(w: &World, (c, k): (&mut Cover, &PerKg), p: &Parts, x: usize
         super::seed::send(c, x, (mol, heat), genes, (i, lands));
     }
 }
-
 
 /// The stems and branches slot `x` lacks of those its plants hold (`WALLS` × `stand::walled` of each group's plant by its
 /// share, `Cover::walled_held`, per kg of matter; `Cover::walls`), kg.
@@ -176,4 +191,3 @@ pub(super) fn frame(w: &World, c: &mut Cover, p: &Parts, x: usize, s: &Slot, b: 
         b.run(chem, &p.sub, &mut c.mol[x], wall, kg * units);
     }
 }
-

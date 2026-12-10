@@ -53,10 +53,22 @@ impl Gut {
     /// The gut of life of parts `p` in `chem`.
     pub(super) fn of(chem: &Chemistry, p: &Parts, ph: &crate::Physics) -> Gut {
         let has = |v: &[(u16, u16)], k: usize| v.iter().find(|q| q.0 as usize == k).map(|q| q.1 as f64);
-        let split = chem.split().map(|k| (k, has(&chem.reactions[k].outputs, p.sub[FUEL]).unwrap_or(0.0) / has(&chem.reactions[k].inputs, p.sub[WALL]).unwrap_or(1.0)));
+        let split = chem.split().map(|k| {
+            (k, has(&chem.reactions[k].outputs, p.sub[FUEL]).unwrap_or(0.0) / has(&chem.reactions[k].inputs, p.sub[WALL]).unwrap_or(1.0))
+        });
         let burn = (p.burn, has(&chem.reactions[p.burn].inputs, p.sub[FUEL]).unwrap_or(1.0));
         let matter = chem.matter_roles().map(|r| (r.1, has(&chem.reactions[r.1].inputs, p.sub[MATTER]).unwrap_or(1.0)));
-        Gut { split, burn, matter, unbuild: chem.unbuild().map(|rx| { let liquid = has(&rx.inputs, p.liquid).unwrap_or(0.0); (rx, liquid) }), chewed: ph.chewed, opened: ph.split_open }
+        Gut {
+            split,
+            burn,
+            matter,
+            unbuild: chem.unbuild().map(|rx| {
+                let liquid = has(&rx.inputs, p.liquid).unwrap_or(0.0);
+                (rx, liquid)
+            }),
+            chewed: ph.chewed,
+            opened: ph.split_open,
+        }
     }
     /// What a mol of fuel frees burnt, J.
     pub(super) fn fuel(&self, chem: &Chemistry) -> f64 {
@@ -77,7 +89,8 @@ impl Gut {
         let mm = p.mm(chem);
         let kg: f64 = (0..NP).map(|q| took[q].max(0.0) * mm[q]).sum();
         let slowed = rx.inhibited(|k| p.sub.iter().position(|&s| s == k).map_or(0.0, |q| took[q].max(0.0) / kg.max(1e-300)));
-        let units = (took[WALL].min(most * slowed) / per_wall).min(if per_liquid > 0.0 { liquid / per_liquid } else { f64::INFINITY }).max(0.0);
+        let units =
+            (took[WALL].min(most * slowed) / per_wall).min(if per_liquid > 0.0 { liquid / per_liquid } else { f64::INFINITY }).max(0.0);
         units * per_wall
     }
     /// The fuel and body matter of `walled` (mol of life's parts: what `took` holds of them inside cells with walls) that
@@ -94,7 +107,9 @@ impl Gut {
     pub(super) fn digestible(&self, chem: &Chemistry, p: &Parts, (took, walled): (&[f64; NP], &[f64; NP]), most: f64) -> f64 {
         let split = self.splits(chem, p, took, (most, f64::INFINITY));
         let shut = self.shut(took, split, walled);
-        (took[FUEL].max(0.0) - shut[FUEL]) * self.fuel(chem) + (took[MATTER].max(0.0) - shut[MATTER]) * self.matter(chem) + split * self.per_wall(chem)
+        (took[FUEL].max(0.0) - shut[FUEL]) * self.fuel(chem)
+            + (took[MATTER].max(0.0) - shut[MATTER]) * self.matter(chem)
+            + split * self.per_wall(chem)
     }
     /// The fuel a mol of walls split makes, J of it burnt (none without a splitting reaction).
     pub(super) fn per_wall(&self, chem: &Chemistry) -> f64 {
@@ -120,7 +135,14 @@ pub(super) struct Digested {
 /// its air node offers; the fuel it took and did not burn goes to its store; the walls it did not split and the other
 /// solids it took go to the remains (`Books::dead`), with the fuel and body matter that stayed shut in their cells
 /// (`Gut::shut`: `walled` of what it took was inside cells with walls). The body matter left is for growth (`grow`).
-pub(super) fn digest(chem: &Chemistry, (p, gut): (&Parts, &Gut), (f, x): (&mut Fauna, usize), (mut took, walled, most, liquid): ([f64; NP], &[f64; NP], f64, &mut f64), energy: f64, b: &mut Books<0>) -> Digested {
+pub(super) fn digest(
+    chem: &Chemistry,
+    (p, gut): (&Parts, &Gut),
+    (f, x): (&mut Fauna, usize),
+    (mut took, walled, most, liquid): ([f64; NP], &[f64; NP], f64, &mut f64),
+    energy: f64,
+    b: &mut Books<0>,
+) -> Digested {
     let split = gut.splits(chem, p, &took, (most, *liquid));
     let shut = gut.shut(&took, split, walled);
     for q in [FUEL, MATTER] {
@@ -168,7 +190,11 @@ pub(super) fn burn(chem: &Chemistry, gut: &Gut, (sub, mol): (&[usize; NF], &mut 
     let units = energy.max(0.0) / -chem.dh(gut.burn.0);
     let burnt = (units * per).min(mol[STORE].max(0.0)).min(b.room(sub, rx) * per);
     b.run(chem, sub, mol, rx, burnt / per);
-    if units > 0.0 { energy * (1.0 - burnt / (units * per)) } else { 0.0 }
+    if units > 0.0 {
+        energy * (1.0 - burnt / (units * per))
+    } else {
+        0.0
+    }
 }
 
 impl Gut {
@@ -177,7 +203,14 @@ impl Gut {
     /// out (`liquid` mol the ground holds, lessened by it) and gives its fuel, the minerals going to the ground; it costs
     /// the work of building, `c_copy` J a kg of the matter, paid by burning the fuel it made (`burn`, no more than the gas
     /// the cell's share of its air node offers). It takes no more matter than the room holds. Returns the matter taken, mol.
-    pub(super) fn store_matter(&self, chem: &Chemistry, c_copy: f64, (sub, store): (&[usize; NF], &mut f64), (room, matter, liquid): (f64, f64, &mut f64), b: &mut Books<0>) -> f64 {
+    pub(super) fn store_matter(
+        &self,
+        chem: &Chemistry,
+        c_copy: f64,
+        (sub, store): (&[usize; NF], &mut f64),
+        (room, matter, liquid): (f64, f64, &mut f64),
+        b: &mut Books<0>,
+    ) -> f64 {
         let Some((rx, per_liquid)) = self.unbuild.as_ref() else { return 0.0 };
         let per = |v: &[(u16, u16)], k: usize| v.iter().find(|q| q.0 as usize == k).map_or(0.0, |q| q.1 as f64);
         let (matter_in, fuel_out) = (per(&rx.inputs, sub[BODY]), per(&rx.outputs, sub[STORE]));

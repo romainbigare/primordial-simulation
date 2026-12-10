@@ -1,12 +1,12 @@
 //! A month of the cells of a chunk: each cell meets its light, soil and season.
 
+use super::*;
 use crate::cover::around::around;
 use crate::cover::budget::BUDGET;
 use crate::cover::dna::Dna;
 use crate::cover::{Cover, Parts};
 use crate::store::{Class, Node};
 use crate::{life::Chunk, World};
-use super::*;
 
 /// The month of the cover of every cell of chunk `d`, in the order of its cells; its seeds wait in `Cover::seeds` until
 /// all chunks ran (`land`).

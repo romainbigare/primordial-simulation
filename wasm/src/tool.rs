@@ -30,7 +30,8 @@ pub(crate) enum Tool {
 }
 
 /// Every tool, by code.
-pub(crate) const ALL: [Tool; 8] = [Tool::Shape, Tool::Lake, Tool::Plant, Tool::Burn, Tool::Surge, Tool::Impact, Tool::Rain, Tool::RingSurge];
+pub(crate) const ALL: [Tool; 8] =
+    [Tool::Shape, Tool::Lake, Tool::Plant, Tool::Burn, Tool::Surge, Tool::Impact, Tool::Rain, Tool::RingSurge];
 
 impl Tool {
     /// The tool of the code `code`; none where there is none.
@@ -79,7 +80,10 @@ impl Tool {
 /// it makes a flood (`Tool::flood_edit`).
 #[no_mangle]
 pub extern "C" fn tools() -> *const u8 {
-    let list: Vec<_> = ALL.iter().map(|t| json!({"code": t.code(), "name": t.name(), "paints": t.paints(), "floods": t.flood_edit([0.0; 2], 1.0, 1.0).is_some()})).collect();
+    let list: Vec<_> = ALL
+        .iter()
+        .map(|t| json!({"code": t.code(), "name": t.name(), "paints": t.paints(), "floods": t.flood_edit([0.0; 2], 1.0, 1.0).is_some()}))
+        .collect();
     give(serde_json::Value::Array(list).to_string().into_bytes())
 }
 

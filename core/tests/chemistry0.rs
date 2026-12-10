@@ -26,13 +26,20 @@ fn the_chemistry_balances_and_fixing_costs_what_fixers_respire() {
     // Growth: 118 of the energy-rich solid, 3 of the fixed mineral and 1 of the dissolved one make 1 of matter and 26 of the liquid, with no
     // gain or loss of heat in a body (its liquids hold their fusion enthalpy); nothing goes to the air.
     let build = chem.build.as_ref().expect("growth");
-    assert_eq!((build.inputs.as_slice(), build.outputs.as_slice()), (&[(RICH as u16, 118), (MINERAL as u16, 3), (DISSOLVED as u16, 1)][..], &[(MATTER as u16, 1), (LIQUID as u16, 26)][..]));
+    assert_eq!(
+        (build.inputs.as_slice(), build.outputs.as_slice()),
+        (&[(RICH as u16, 118), (MINERAL as u16, 3), (DISSOLVED as u16, 1)][..], &[(MATTER as u16, 1), (LIQUID as u16, 26)][..])
+    );
     let fused = |v: &[(u16, u16)]| v.iter().map(|&(k, n)| n as f64 * chem.fused_heat(k as usize, T_SURF, |_| 0.0)).sum::<f64>();
     let growth = chem.dh_of(build) + fused(&build.outputs) - fused(&build.inputs);
     assert!(growth.abs() < 1.0, "growth takes {growth} J");
     assert!(build.outputs.iter().all(|p| p.0 == m as u16 || chem.phase(p.0 as usize, 290.0) == Phase::Liquid));
     // Rotting: 55,165.0 kJ a mol (16.0 MJ a kg), from and to the states found at the surface (`Chemistry::dh_at`).
-    let burn = (0..chem.reactions.len()).find(|&r| chem.reactions[r].inputs.iter().any(|p| p.0 as usize == m) && chem.reactions[r].outputs.iter().any(|p| p.0 as usize == MINERAL)).expect("rotting");
+    let burn = (0..chem.reactions.len())
+        .find(|&r| {
+            chem.reactions[r].inputs.iter().any(|p| p.0 as usize == m) && chem.reactions[r].outputs.iter().any(|p| p.0 as usize == MINERAL)
+        })
+        .expect("rotting");
     let heat = -chem.dh_at(burn, T_SURF);
     assert!((heat / 55165.0e3 - 1.0).abs() < 1e-6, "body matter burns for {heat} J a mol");
     let per_kg = heat / chem.subs[m].molar_mass / 1e6;
@@ -45,7 +52,8 @@ fn the_chemistry_balances_and_fixing_costs_what_fixers_respire() {
     assert!(chem.reactions[burn].inputs.iter().all(|p| p.0 as usize == m || chem.phase(p.0 as usize, 290.0) == Phase::Gas));
     // The dissolved mineral lives in the liquid and never boils; only the reaction that undoes its making takes it.
     assert!(chem.phase(DISSOLVED, 290.0) == Phase::Liquid && chem.subs[DISSOLVED].boil > 2000.0);
-    let takes: Vec<usize> = (0..chem.reactions.len()).filter(|&r| chem.reactions[r].inputs.iter().any(|p| p.0 as usize == DISSOLVED)).collect();
+    let takes: Vec<usize> =
+        (0..chem.reactions.len()).filter(|&r| chem.reactions[r].inputs.iter().any(|p| p.0 as usize == DISSOLVED)).collect();
     assert!(takes.len() == 1 && chem.dh(takes[0]) > 0.0 && chem.reactions[takes[0]].outputs.iter().any(|p| p.0 as usize == ROCK));
     // The fixing reaction: the fixed gas, the energy-rich solid and the burning gas make the mineral, the
     // heat-absorbing gas and the liquid, nothing else, so all the solid's element it burns goes back to the air as the
@@ -63,15 +71,28 @@ fn the_chemistry_balances_and_fixing_costs_what_fixers_respire() {
     let gas = rx.inputs.iter().find(|p| p.0 as usize == FIX_GAS).expect("the fixed gas").1 as f64;
     let (unit, n, dh_fix) = (-chem.dh_at(burn1, T_SURF) / units(burn1), units(fix) / gas, chem.dh_at(fix, T_SURF) / gas);
     let ratio = n * 12.0 / 28.0;
-    println!("fixing burns {n} units of the solid a mol of the gas ({ratio:.1} g a g), {:.1} kJ; it keeps {:.0} kJ of their {:.1} kJ each", dh_fix / 1e3, (dh_fix + n * unit) / 1e3, unit / 1e3);
+    println!(
+        "fixing burns {n} units of the solid a mol of the gas ({ratio:.1} g a g), {:.1} kJ; it keeps {:.0} kJ of their {:.1} kJ each",
+        dh_fix / 1e3,
+        (dh_fix + n * unit) / 1e3,
+        unit / 1e3
+    );
     assert!((4.7..=6.6).contains(&ratio), "{ratio} g of the solid's element a g of the fixed gas's");
     assert!(chem.dh(fix) < 0.0 && chem.keeps(fix) && !chem.keeps(burn1) && !chem.keeps(burn));
     // The fixed mineral lives dissolved in the liquid and never boils; nothing burns it in a gas, and hot it breaks down
     // into the fixed gas (releasing heat).
-    assert!(chem.phase(MINERAL, 290.0) == Phase::Liquid && chem.subs[MINERAL].boil > 2000.0, "a mineral that lives in the liquid and never boils");
-    let uses: Vec<usize> = (0..chem.reactions.len()).filter(|&r| chem.reactions[r].inputs.iter().any(|p| p.0 as usize == MINERAL)).collect();
+    assert!(
+        chem.phase(MINERAL, 290.0) == Phase::Liquid && chem.subs[MINERAL].boil > 2000.0,
+        "a mineral that lives in the liquid and never boils"
+    );
+    let uses: Vec<usize> =
+        (0..chem.reactions.len()).filter(|&r| chem.reactions[r].inputs.iter().any(|p| p.0 as usize == MINERAL)).collect();
     assert_eq!(uses.len(), 1);
-    assert!(chem.dh(uses[0]) < 0.0 && chem.reactions[uses[0]].outputs.iter().any(|p| p.0 as usize == FIX_GAS) && !chem.reactions[uses[0]].inputs.iter().any(|p| chem.phase(p.0 as usize, 290.0) == Phase::Gas));
+    assert!(
+        chem.dh(uses[0]) < 0.0
+            && chem.reactions[uses[0]].outputs.iter().any(|p| p.0 as usize == FIX_GAS)
+            && !chem.reactions[uses[0]].inputs.iter().any(|p| chem.phase(p.0 as usize, 290.0) == Phase::Gas)
+    );
     assert!(chem.reactions[uses[0]].ea > 15000.0);
 }
 
@@ -136,7 +157,14 @@ fn a_chemistry_the_laws_cannot_run_is_refused() {
         f(&mut c.reactions[0]);
         c
     };
-    let air_beyond = Chemistry::new(chem.n_elements, chem.subs.clone(), chem.reactions.clone(), (chem.build.clone(), chem.builds.clone()), &[(chem.ns(), 0.1)], chem.heat_spans);
+    let air_beyond = Chemistry::new(
+        chem.n_elements,
+        chem.subs.clone(),
+        chem.reactions.clone(),
+        (chem.build.clone(), chem.builds.clone()),
+        &[(chem.ns(), 0.1)],
+        chem.heat_spans,
+    );
     let refused = [with(&|r| r.inputs.clear()), with(&|r| r.outputs[0].1 = 0), with(&|r| r.inputs.push(r.inputs[0])), air_beyond];
     for (n, c) in refused.iter().enumerate() {
         assert!(c.validate().is_err(), "chemistry {n} passed");

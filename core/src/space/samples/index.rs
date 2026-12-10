@@ -29,7 +29,13 @@ pub(super) fn index_from(was: &Samples, (across, down, dy): (usize, usize, f64),
     let moved: Vec<bool> = h.iter().zip(&was.h).map(|(a, b)| a.to_bits() != b.to_bits()).collect();
     let near = |k: usize| {
         let (r, c) = (k / across, k % across);
-        moved[k] || (c > 0 && moved[k - 1]) || (c + 1 < across && moved[k + 1]) || (r > 0 && moved[k - across]) || (r + 1 < down && moved[k + across])
+        moved[k]
+            || (c > 0 && moved[k - 1])
+            || (c + 1 < across && moved[k + 1])
+            || (r > 0 && moved[k - across])
+            || (r + 1 < down && moved[k + across])
     };
-    (0..h.len()).map(|k| if near(k) || up[k].to_bits() != was.up[k].to_bits() { index_at(&grid, dy, (up, h), k) } else { was.twi[k] }).collect()
+    (0..h.len())
+        .map(|k| if near(k) || up[k].to_bits() != was.up[k].to_bits() { index_at(&grid, dy, (up, h), k) } else { was.twi[k] })
+        .collect()
 }

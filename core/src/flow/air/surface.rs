@@ -69,7 +69,11 @@ impl Surface<'_> {
         let surface = |tn: f64, r: f64, cap: f64| {
             let by_r = (num - den * tn) / (1.0 + r * den).powi(2);
             let at = if r * den > f64::EPSILON { [(tn / r + num) / (1.0 / r + den), 1.0 / (1.0 / r + den), by_r] } else { [tn, 0.0, by_r] };
-            if at[0] > cap { [cap, 0.0, 0.0] } else { at }
+            if at[0] > cap {
+                [cap, 0.0, 0.0]
+            } else {
+                at
+            }
         };
         let flux = |ts: f64| (t3 * (4.0 * ts - 3.0 * t), sensible * (ts - tl));
         // The heat the node gets over the step with the surface at `ts`, J.
@@ -87,7 +91,13 @@ impl Surface<'_> {
         let plateau = |tm: f64, (melt, freeze): (f64, f64)| {
             let at = surface(tm, rc, tc);
             let q = net(at[0]) - c * (tm - t);
-            let through = if q > melt { melt } else if q < -freeze { -freeze } else { return (at[0], at[1]) };
+            let through = if q > melt {
+                melt
+            } else if q < -freeze {
+                -freeze
+            } else {
+                return (at[0], at[1]);
+            };
             let part = ((c * (tm - t) + through) / net(at[0])).min(1.0);
             let dpart = if part < 1.0 { -part / net(at[0]) * adt * (1.0 - den * at[1]) } else { 0.0 };
             let (r, cap) = if q > melt && at[0] >= tc { (0.0, f64::INFINITY) } else { (rc, tc) };
@@ -96,7 +106,11 @@ impl Surface<'_> {
             (part * at[0] + (1.0 - part) * rest[0], part * at[1] + (1.0 - part) * d_rest + (at[0] - rest[0]) * dpart)
         };
         let (l, phi) = (g.latent.clone(), g.phi);
-        let (mut ts, mut give) = if g.pk != NONE { plateau(t, ((1.0 - phi) * fusion, phi * fusion)) } else { (surface(t, free, tc)[0], surface(t, free, tc)[1]) };
+        let (mut ts, mut give) = if g.pk != NONE {
+            plateau(t, ((1.0 - phi) * fusion, phi * fusion))
+        } else {
+            (surface(t, free, tc)[0], surface(t, free, tc)[1])
+        };
         // Off a plateau, the node's end temperature past the melting point below or above it.
         let end = t + net(ts) / c;
         if g.pk == NONE {
@@ -116,17 +130,54 @@ mod tests {
     use super::super::super::scratch::Latent;
     use super::{Air, Surf, Surface, NONE};
     use crate::bits::Bits;
-    use crate::{mols::Mols, units::{DAY, SIGMA}};
+    use crate::{
+        mols::Mols,
+        units::{DAY, SIGMA},
+    };
 
     /// A ground node of 1 m² at the melting point `tm` that holds `fusion` J of the plateau's substance, `phi` of it
     /// molten, under a soft cover `cover` ([resistance, melting point, depth]).
     fn node(tm: f64, (fusion, phi): (f64, f64), cover: [f64; 3]) -> Surf {
         let pk = if fusion > 0.0 { 0 } else { NONE };
-        let latent = Latent { held: phi * fusion, span: [f64::MIN, f64::MAX], lat: [0.0; 2], molten: { let mut b = Bits::empty(1); b.set(0); b } };
+        let latent = Latent {
+            held: phi * fusion,
+            span: [f64::MIN, f64::MAX],
+            lat: [0.0; 2],
+            molten: {
+                let mut b = Bits::empty(1);
+                b.set(0);
+                b
+            },
+        };
         Surf {
-            area: 1.0, j: 0, seen_area: 1.0, sun: 0.0, gam: 0.0, zair: 0.0, head: 0.0, tg: tm, pk, phi, cap: CAP,
-            latent, cover, alb: 0.0, pd: 0.0, field_wilt: [0.0; 2], wet: 0.0, heat: 0.0, amt: Mols::zero(1), fusion, canopy: 0.0, catch: 0.0,
-            absorb: 0.0, keep: 0.0, second: None, cell: 0, part: None, share: 1.0,
+            area: 1.0,
+            j: 0,
+            seen_area: 1.0,
+            sun: 0.0,
+            gam: 0.0,
+            zair: 0.0,
+            head: 0.0,
+            tg: tm,
+            pk,
+            phi,
+            cap: CAP,
+            latent,
+            cover,
+            alb: 0.0,
+            pd: 0.0,
+            field_wilt: [0.0; 2],
+            wet: 0.0,
+            heat: 0.0,
+            amt: Mols::zero(1),
+            fusion,
+            canopy: 0.0,
+            catch: 0.0,
+            absorb: 0.0,
+            keep: 0.0,
+            second: None,
+            cell: 0,
+            part: None,
+            share: 1.0,
         }
     }
 
@@ -160,7 +211,10 @@ mod tests {
             let (ts, q_all) = heat(&node(TM, (fusion, phi), cover), dt);
             let want_ts = share * held + (1.0 - share) * after;
             assert!((ts - want_ts).abs() < 1e-9 * TM, "sun {sun}: the surface {ts} K, the plateau then the rest {want_ts} K");
-            assert!((q_all - (q.signum() * used + q_rest)).abs() < 1e-9 * q.abs(), "sun {sun}: {q_all} J, the plateau's {used} J and the rest's {q_rest} J");
+            assert!(
+                (q_all - (q.signum() * used + q_rest)).abs() < 1e-9 * q.abs(),
+                "sun {sun}: {q_all} J, the plateau's {used} J and the rest's {q_rest} J"
+            );
         }
     }
 }

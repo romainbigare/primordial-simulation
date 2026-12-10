@@ -48,7 +48,11 @@ pub fn sun_height(s0: f64, lat: f64, decl: &[f64]) -> f64 {
         let h0 = (-lat.tan() * d.tan()).clamp(-1.0, 1.0).acos();
         (q, up) = (q + day, up + s0 * h0 / PI);
     }
-    if q > 0.0 { (q / up).clamp(f64::MIN_POSITIVE, 1.0) } else { 1.0 }
+    if q > 0.0 {
+        (q / up).clamp(f64::MIN_POSITIVE, 1.0)
+    } else {
+        1.0
+    }
 }
 
 /// The slant of light that leaves a surface diffuse, on its way through the air: the mean of 1 / cos over a hemisphere
@@ -73,7 +77,11 @@ impl Column {
         let pass = |slant: f64| {
             let [absorbs, scatters] = depths(slant);
             let (all, gone) = (absorbs + scatters, one_minus_exp(absorbs + scatters));
-            if all > 0.0 { [gone * absorbs / all, gone * scatters / all, 1.0 - gone] } else { [0.0, 0.0, 1.0] }
+            if all > 0.0 {
+                [gone * absorbs / all, gone * scatters / all, 1.0 - gone]
+            } else {
+                [0.0, 0.0, 1.0]
+            }
         };
         Column { down: pass(1.0 / mu), up: pass(DIFFUSE) }
     }
@@ -235,7 +243,10 @@ mod tests {
                 let c = Cloud::of(tau, mu, g, dark);
                 let (passed, absorbed) = (c.beam[1] + c.beam[2], 1.0 - c.beam.iter().sum::<f64>());
                 assert!(c.beam[0] > was.beam[0] && passed < was.beam[1] + was.beam[2], "depth {tau}, sun {mu}: {c:?} after {was:?}");
-                assert!(c.beam.iter().chain(&c.diffuse).all(|&x| (0.0..=1.0).contains(&x)) && absorbed > 0.0 && absorbed < 0.2, "depth {tau}, sun {mu}: {c:?}");
+                assert!(
+                    c.beam.iter().chain(&c.diffuse).all(|&x| (0.0..=1.0).contains(&x)) && absorbed > 0.0 && absorbed < 0.2,
+                    "depth {tau}, sun {mu}: {c:?}"
+                );
                 was = c;
             }
         }

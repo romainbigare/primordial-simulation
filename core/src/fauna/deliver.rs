@@ -89,7 +89,16 @@ pub(super) fn disperse(w: &World, (f, x, i): (&mut Fauna, usize, usize), (n, mov
         let mol: [f64; NF] = std::array::from_fn(|q| moved[q] * share);
         f.n[x] -= n * share;
         (0..NF).for_each(|q| f.mol[x][q] -= mol[q]);
-        f.out.lots.push(Lot { to: j as u32, slot: x as u32, root: f.root[x], genes: f.genes[x], young: false, n: n * share, mol, heat: 0.0 });
+        f.out.lots.push(Lot {
+            to: j as u32,
+            slot: x as u32,
+            root: f.root[x],
+            genes: f.genes[x],
+            young: false,
+            n: n * share,
+            mol,
+            heat: 0.0,
+        });
     }
 }
 
@@ -237,19 +246,34 @@ fn land_by_chunk(w: &mut World, mm: &[f64; NF], arrivals: Vec<Arrival>) -> Vec<E
         tasks[chunk].lots.push(a);
     }
     let world = &*w;
-    crate::par::each_init(&mut tasks, load, || (), |_, Landing { first, cells, lots, done }| {
-        for a in std::mem::take(lots) {
-            let to = a.lot.to as usize;
-            let mut r = Rng::taker(world.seed, world.month(), Stream::Landing, (a.from as u64) << SENT_BITS | a.k as u64);
-            let mut events = Vec::new();
-            let landed = if contract::land(world, to) > 0.0 { arrive(world, mm, &mut cells[to - *first].fauna, (to, &a.lot), &mut r, &mut events) } else { Err(a.lot.n) };
-            match landed {
-                Ok(slot) => events.push(Event::Landed(TakerFlow { from: a.from, from_slot: a.lot.slot, to: a.lot.to, to_slot: slot as u32, members: a.lot.n })),
-                Err(dead) => events.extend([Event::Died(dead), Event::Buried(to, a.lot.mol, a.lot.heat)]),
+    crate::par::each_init(
+        &mut tasks,
+        load,
+        || (),
+        |_, Landing { first, cells, lots, done }| {
+            for a in std::mem::take(lots) {
+                let to = a.lot.to as usize;
+                let mut r = Rng::taker(world.seed, world.month(), Stream::Landing, (a.from as u64) << SENT_BITS | a.k as u64);
+                let mut events = Vec::new();
+                let landed = if contract::land(world, to) > 0.0 {
+                    arrive(world, mm, &mut cells[to - *first].fauna, (to, &a.lot), &mut r, &mut events)
+                } else {
+                    Err(a.lot.n)
+                };
+                match landed {
+                    Ok(slot) => events.push(Event::Landed(TakerFlow {
+                        from: a.from,
+                        from_slot: a.lot.slot,
+                        to: a.lot.to,
+                        to_slot: slot as u32,
+                        members: a.lot.n,
+                    })),
+                    Err(dead) => events.extend([Event::Died(dead), Event::Buried(to, a.lot.mol, a.lot.heat)]),
+                }
+                done.push((a.seq, events));
             }
-            done.push((a.seq, events));
-        }
-    });
+        },
+    );
     let mut all: Vec<(usize, Vec<Event>)> = tasks.into_iter().flat_map(|t| t.done).collect();
     w.life.cells = cells;
     all.sort_by_key(|x| x.0);

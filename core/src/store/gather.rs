@@ -28,25 +28,27 @@ impl Row {
     }
     /// The first amount of the nodes of `class` (a ground, bed, aside or air node).
     fn amounts(self, class: Class) -> usize {
-        self.0 * match class {
-            Class::Ground => 0,
-            Class::Bed => 1,
-            Class::Aside => 2,
-            Class::Air => 3,
-            _ => unreachable!("a view holds no node of {class:?}"),
-        }
+        self.0
+            * match class {
+                Class::Ground => 0,
+                Class::Bed => 1,
+                Class::Aside => 2,
+                Class::Air => 3,
+                _ => unreachable!("a view holds no node of {class:?}"),
+            }
     }
     fn seen(self) -> usize {
         4 * self.0
     }
     /// The heat of the node of `class` (a ground, bodies' or air node; the bed holds none).
     fn heat(self, class: Class) -> usize {
-        5 * self.0 + match class {
-            Class::Ground => 0,
-            Class::Aside => 1,
-            Class::Air => 2,
-            _ => unreachable!("a view holds no heat of {class:?}"),
-        }
+        5 * self.0
+            + match class {
+                Class::Ground => 0,
+                Class::Aside => 1,
+                Class::Air => 2,
+                _ => unreachable!("a view holds no heat of {class:?}"),
+            }
     }
 }
 
@@ -128,7 +130,11 @@ impl Moves {
     fn alter(&mut self, at: usize, d: f64, node: Option<std::ops::Range<usize>>) {
         if cfg!(debug_assertions) && d < 0.0 && self.view[at][0] + d < 0.0 {
             let held: f64 = node.map_or(f64::INFINITY, |r| self.view[r].iter().map(|x| x[0].abs()).sum());
-            assert!(self.view[at][0] + d >= -ROUNDING * (held + d.abs()), "a take of {d} from a view that holds {:?} (at {at})", self.view[at]);
+            assert!(
+                self.view[at][0] + d >= -ROUNDING * (held + d.abs()),
+                "a take of {d} from a view that holds {:?} (at {at})",
+                self.view[at]
+            );
         }
         let x = &mut self.view[at];
         *x = [x[0] + d, x[1] + d];
@@ -255,7 +261,8 @@ impl Moves {
     /// heat given to the node, whole. Returns the mol and the heat that moved.
     pub(crate) fn take_from_ground(&mut self, w: &World, i: usize, (k, d, cp): (usize, f64, f64), want: f64, cap: f64) -> (f64, f64) {
         // A share x of both leaves it e - x want - (cap - x d cp) T_FLOOR above the floor.
-        let took = if want > 0.0 { want * share(heat_above_floor(self.heat(w, Node::ground(i)), cap), want - d * cp * T_FLOOR) } else { want };
+        let took =
+            if want > 0.0 { want * share(heat_above_floor(self.heat(w, Node::ground(i)), cap), want - d * cp * T_FLOOR) } else { want };
         let at = self.row_of(w, Node::ground(i)).expect("a ground node");
         self.far[at / Row(self.ns).len()][1] += want - took;
         self.changed = true;

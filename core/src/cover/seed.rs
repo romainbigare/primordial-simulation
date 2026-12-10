@@ -4,9 +4,9 @@
 //! decide.
 
 use super::budget::{held, DIED, PLACED, SEEDS};
-use super::lying::LANDED;
 use super::groups::Group;
-use super::{built_kg, dec, distance, Cover, APART, Parts, FUEL, NG, NO_ROOT, NP, STORE, WALLS};
+use super::lying::LANDED;
+use super::{built_kg, dec, distance, Cover, Parts, APART, FUEL, NG, NO_ROOT, NP, STORE, WALLS};
 use crate::chem::Chemistry;
 use crate::life::kin;
 use crate::store::{Class, Node};
@@ -93,7 +93,15 @@ pub enum Landed {
 /// two to join, and the seeds do not take hold (`Landed::Refused`). So a cell of more slots is never closed to seeds
 /// and a holder that pays its way is never pushed out: what lives after is the light's to decide, as seedlings live on
 /// the light that reaches the bottom of the layers above them and what does not pay dies (the gap models, Shugart 1984).
-pub fn lodge(c: &mut Cover, mm: &[f64; NP], (s, stand): (&Seed, Option<&[Group]>), cfg: &crate::Config, (area, share, strip, rooted): (f64, f64, f64, f64), recruits: &mut [f64; super::SLOTS], k: usize) -> Landed {
+pub fn lodge(
+    c: &mut Cover,
+    mm: &[f64; NP],
+    (s, stand): (&Seed, Option<&[Group]>),
+    cfg: &crate::Config,
+    (area, share, strip, rooted): (f64, f64, f64, f64),
+    recruits: &mut [f64; super::SLOTS],
+    k: usize,
+) -> Landed {
     let (ph, n) = (&cfg.phys, c.slots(cfg.variety));
     let kg = built_kg(mm, &s.mol);
     let plants = stand.map_or_else(|| super::stand::founded(ph, kg, area * c.patches[k].share * share), |g| g.iter().map(|g| g.n).sum());
@@ -126,7 +134,9 @@ pub fn lodge(c: &mut Cover, mm: &[f64; NP], (s, stand): (&Seed, Option<&[Group]>
         return Landed::In;
     }
     let mine = |x: usize| c.root[x] != NO_ROOT && c.patch[x] as usize == k;
-    let poorest = (0..n).filter(|&x| mine(x) && c.net[x] < 0.0).min_by(|&a, &b| c.net[a].total_cmp(&c.net[b]).then(c.built(mm, a).total_cmp(&c.built(mm, b))));
+    let poorest = (0..n)
+        .filter(|&x| mine(x) && c.net[x] < 0.0)
+        .min_by(|&a, &b| c.net[a].total_cmp(&c.net[b]).then(c.built(mm, a).total_cmp(&c.built(mm, b))));
     let empty = kin::empty(&c.root[..n]).filter(|_| (0..n).filter(|&x| mine(x)).count() < cfg.variety);
     let (x, out) = match (empty, poorest) {
         (Some(x), _) => (x, None),
@@ -152,7 +162,14 @@ pub fn lodge(c: &mut Cover, mm: &[f64; NP], (s, stand): (&Seed, Option<&[Group]>
 /// built cover took hold in them as `recruits` plants (`lodge`), on `aired` m² of its ground their kind stands on: each
 /// falls as its seedlings take its ground below it where their roots get the oxidising gas (`Footing::free`,
 /// `soak::lowered`), as dense on its patch's ground as their count over the patch's share is on the cell's.
-pub(super) fn lines(w: &World, c: &Cover, i: usize, soak: &super::Soak, (recruits, kg): (&[f64; super::SLOTS], f64), aired: f64) -> [f32; super::SLOTS] {
+pub(super) fn lines(
+    w: &World,
+    c: &Cover,
+    i: usize,
+    soak: &super::Soak,
+    (recruits, kg): (&[f64; super::SLOTS], f64),
+    aired: f64,
+) -> [f32; super::SLOTS] {
     let n: f64 = recruits.iter().sum();
     let lower = |x: usize| {
         let free = super::footing(w, i, &c.genes[x], w.cfg.phys.root_least, soak, Some((c.line[x] as f64, c.strip[x] as f64))).free;
@@ -168,8 +185,11 @@ pub(super) fn lines(w: &World, c: &Cover, i: usize, soak: &super::Soak, (recruit
 /// two).
 pub(super) fn room(c: &mut Cover, mm: &[f64; NP], n: usize, k: usize) -> Option<usize> {
     let held = |x: usize| c.root[x] != NO_ROOT;
-    let pair = kin::nearest(&c.genes[..n], super::niche_distance, |a, z| held(a) && held(z) && c.patch[a] == c.patch[z] && c.patch[a] as usize == k);
-    let (a, z) = pair.or_else(|| kin::nearest(&c.genes[..n], super::niche_distance, |a, z| held(a) && held(z) && c.patch[a] == c.patch[z]))?;
+    let pair = kin::nearest(&c.genes[..n], super::niche_distance, |a, z| {
+        held(a) && held(z) && c.patch[a] == c.patch[z] && c.patch[a] as usize == k
+    });
+    let (a, z) =
+        pair.or_else(|| kin::nearest(&c.genes[..n], super::niche_distance, |a, z| held(a) && held(z) && c.patch[a] == c.patch[z]))?;
     let (big, small) = if c.built(mm, z) > c.built(mm, a) { (z, a) } else { (a, z) };
     super::stand::join(c, mm, big, small);
     Some(small)
@@ -256,7 +276,15 @@ pub fn set_plants(w: &mut World, i: usize, root: u32, groups: &[(f64, f64)]) -> 
 /// built cover at the share of stems a plant of its mass builds (the plants it founds, `super::stand::founded` and
 /// `super::stand::walled`) and the walls of its leaves (`super::leaf_per_matter`), its fuel at its `STORE` gene, with
 /// its heat.
-pub fn sown(chem: &Chemistry, ph: &crate::Physics, p: &Parts, (i, area, t): (usize, f64, f64), genes: [f32; NG], root: u32, kg: f64) -> Seed {
+pub fn sown(
+    chem: &Chemistry,
+    ph: &crate::Physics,
+    p: &Parts,
+    (i, area, t): (usize, f64, f64),
+    genes: [f32; NG],
+    root: u32,
+    kg: f64,
+) -> Seed {
     let mm = p.mm(chem);
     let built = kg * area / (1.0 + dec(genes[STORE]));
     let walls = dec(genes[WALLS]) * super::stand::walled(ph, built / super::stand::founded(ph, built, area)) + super::leaf_per_matter(ph);

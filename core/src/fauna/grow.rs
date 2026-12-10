@@ -7,7 +7,7 @@
 
 use super::body::Body;
 use super::gut::{burn, Gut};
-use super::{adult, sub, Fauna, BODY, CHILD, FS, N_WHOLE, NF, STORE, YOUNG};
+use super::{adult, sub, Fauna, BODY, CHILD, FS, NF, N_WHOLE, STORE, YOUNG};
 use crate::life::{Books, Parts, MATTER, NP, WET_TISSUE};
 use crate::math::dec;
 use crate::rng::Rng;
@@ -43,7 +43,11 @@ pub(super) struct Grown {
 /// B0 m^(3/4) / E_m, E_m the energy content of tissue, 7e6 J a kg; Gillooly et al. 2002 for the temperature).
 fn cap(w: &World, b: &Body, cost: f64) -> f64 {
     let ph = &w.cfg.phys;
-    if b.n <= 0.0 { 0.0 } else { (ph.c_basal + ph.c_muscle) * b.m.powf(ph.upkeep_exp) * b.pace / DAY / cost }
+    if b.n <= 0.0 {
+        0.0
+    } else {
+        (ph.c_basal + ph.c_muscle) * b.m.powf(ph.upkeep_exp) * b.pace / DAY / cost
+    }
 }
 
 /// The energy of the work of building a kg of living mass, J (`Physics::c_copy` a kg of body matter built).
@@ -83,7 +87,13 @@ pub(super) fn builds(w: &World, b: &Body, (cost, adult): (f64, f64), child: Opti
 /// (`whole`). What is left of the pot goes back to the stores up to their most; the body matter left fills what room
 /// they have by the reverse of growth (`Gut::store_matter`, the key liquid `liquid` mol the ground holds lessened by
 /// it); the rest of both goes to the remains. Returns what grew (`Grown`).
-pub(super) fn grow(w: &World, (p, gut): (&Parts, &Gut), (f, x, bodies): (&mut Fauna, usize, (&Body, &Body)), surplus: &Surplus, (r, b, liquid): (&mut Rng, &mut Books<0>, &mut f64)) -> Grown {
+pub(super) fn grow(
+    w: &World,
+    (p, gut): (&Parts, &Gut),
+    (f, x, bodies): (&mut Fauna, usize, (&Body, &Body)),
+    surplus: &Surplus,
+    (r, b, liquid): (&mut Rng, &mut Books<0>, &mut f64),
+) -> Grown {
     let (chem, ph, dt) = (&w.chem, &w.cfg.phys, w.cfg.calendar().month as f64);
     let (sub, mm, g) = (sub(p), super::mm(chem, p), f.genes[x]);
     let (old, young) = (x, FS + x);
@@ -107,7 +117,13 @@ pub(super) fn grow(w: &World, (p, gut): (&Parts, &Gut), (f, x, bodies): (&mut Fa
     let mut build = |f: &mut Fauna, (k, upto, per_kg): (usize, f64, f64), pot: &mut f64, matter: &mut f64| -> f64 {
         let (by_fuel, by_matter) = (*pot * gut.fuel(chem), *matter * kg_of);
         // The most the fuel and the matter allow: a kg takes 1 / `kg_of` mol of matter, and, beyond what the fuel pays, `per_kg` J of its burning.
-        let most = if per_matter <= 0.0 { by_matter.min(by_fuel / per_kg) } else if by_matter < by_fuel / per_kg { by_matter } else { (*matter + by_fuel / per_matter) / (1.0 / kg_of + per_kg / per_matter) };
+        let most = if per_matter <= 0.0 {
+            by_matter.min(by_fuel / per_kg)
+        } else if by_matter < by_fuel / per_kg {
+            by_matter
+        } else {
+            (*matter + by_fuel / per_matter) / (1.0 / kg_of + per_kg / per_matter)
+        };
         let kg = upto.min(most).max(0.0);
         let mut fuel = [*pot, 0.0];
         let short = burn(chem, gut, (&sub, &mut fuel), kg * per_kg, b);
@@ -141,7 +157,8 @@ pub(super) fn grow(w: &World, (p, gut): (&Parts, &Gut), (f, x, bodies): (&mut Fa
     // The adults bear newborns, each at the share `bearing` of its cap, paying their building and their burning before
     // birth (`unborn`).
     if f.n[old] > 0.0 && m_child > 0.0 {
-        let (u, upto) = ((m_child / m_adult).powf(0.25), cap(w, bodies.0, cost) * bearing(m_child / m_adult) * f.n[old] * surplus.holding * dt);
+        let (u, upto) =
+            ((m_child / m_adult).powf(0.25), cap(w, bodies.0, cost) * bearing(m_child / m_adult) * f.n[old] * surplus.holding * dt);
         let kg = build(f, (young, upto, work + (unborn(u) - 1.0) * cost), &mut pot, &mut matter);
         let mut born = kg / m_child;
         if f.n[young] + born < N_WHOLE {
@@ -200,5 +217,9 @@ fn unborn(u: f64) -> f64 {
 /// A count `n` below `N_WHOLE` that is not whole becomes whole by a draw from `r` that keeps its mean: its whole part,
 /// and one more with the chance of the rest (never rounded up as a rule).
 pub(super) fn whole(n: f64, r: &mut Rng) -> f64 {
-    if n < N_WHOLE && n.fract() != 0.0 { n.floor() + (r.f64() < n.fract()) as u8 as f64 } else { n }
+    if n < N_WHOLE && n.fract() != 0.0 {
+        n.floor() + (r.f64() < n.fract()) as u8 as f64
+    } else {
+        n
+    }
 }

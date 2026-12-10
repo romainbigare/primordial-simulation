@@ -30,7 +30,9 @@ pub(super) fn rebound(g: &Grid, h: &mut [f64], was: &[f64], (up, open): (&[f64],
     let coarse = g.coarser(by);
     let spread = coarse.spread(&g.mean_over(&taken, by), BENDS_M / 2.0);
     // Blended between the coarse samples' centres (bilinear), nearest at the map's edge.
-    let at = |r: i64, c: i64| spread[r.clamp(0, coarse.down as i64 - 1) as usize * coarse.across + c.clamp(0, coarse.across as i64 - 1) as usize];
+    let at = |r: i64, c: i64| {
+        spread[r.clamp(0, coarse.down as i64 - 1) as usize * coarse.across + c.clamp(0, coarse.across as i64 - 1) as usize]
+    };
     let blend = |k: usize| {
         let (y, x) = (((k / g.across) as f64 + 0.5) / by as f64 - 0.5, ((k % g.across) as f64 + 0.5) / by as f64 - 0.5);
         let (r, c, fy, fx) = (y.floor() as i64, x.floor() as i64, y - y.floor(), x - x.floor());

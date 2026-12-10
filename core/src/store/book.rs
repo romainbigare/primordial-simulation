@@ -69,7 +69,13 @@ impl Booker<'_> {
 /// amounts of `PER_TASK` substances of a class are one task; else all of a class's amounts, on the calling thread. Then what
 /// rounding left below zero in each is set to zero (`zero_rounding`). Returns what was set to zero, each task's in
 /// task order: of the amounts, mol, and of the heat, J (`Counters::rounded`).
-pub(crate) fn book_by_array(store: &mut Store, ns: usize, classes: &[Class], work: usize, f: impl Fn(&mut Booker) + Sync + Send) -> [f64; 2] {
+pub(crate) fn book_by_array(
+    store: &mut Store,
+    ns: usize,
+    classes: &[Class],
+    work: usize,
+    f: impl Fn(&mut Booker) + Sync + Send,
+) -> [f64; 2] {
     let Store { amounts, heat, .. } = store;
     // In debug builds, what each node of each class held of all substances before the booking (`zero_low`).
     let nodes: Vec<Vec<f64>> = amounts
@@ -78,7 +84,11 @@ pub(crate) fn book_by_array(store: &mut Store, ns: usize, classes: &[Class], wor
         .map(|(c, a)| {
             let len = a.len() / ns;
             let held = |i: usize| (0..ns).map(|k| a[k * len + i].abs()).sum::<f64>();
-            if cfg!(debug_assertions) && classes.contains(&Class::ALL[c]) { (0..len).map(held).collect() } else { Vec::new() }
+            if cfg!(debug_assertions) && classes.contains(&Class::ALL[c]) {
+                (0..len).map(held).collect()
+            } else {
+                Vec::new()
+            }
         })
         .collect();
     // Substances per task.
@@ -101,13 +111,18 @@ pub(crate) fn book_by_array(store: &mut Store, ns: usize, classes: &[Class], wor
             tasks.push(task(None, h.len(), 0, h));
         }
     }
-    crate::par::each_init(&mut tasks, work, || (), |_, b| {
-        if cfg!(debug_assertions) {
-            b.changed = vec![[0.0; 2]; b.v.len()];
-        }
-        f(b);
-        b.zero_low();
-    });
+    crate::par::each_init(
+        &mut tasks,
+        work,
+        || (),
+        |_, b| {
+            if cfg!(debug_assertions) {
+                b.changed = vec![[0.0; 2]; b.v.len()];
+            }
+            f(b);
+            b.zero_low();
+        },
+    );
     tasks.iter().fold([0.0; 2], |mut r, b| {
         r[b.ks.is_none() as usize] += b.rounded;
         r

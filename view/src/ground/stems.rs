@@ -110,5 +110,9 @@ fn point(s: &Samples, k: usize, raw: &[[f64; 2]]) -> [f64; 2] {
 /// The point of sample `k` of `s` its line runs through, its point `raw` found: a line's end (liquid runs into it and
 /// none out) where the shore `shore` puts its liquid.
 fn ended(s: &Samples, shore: &Shore, k: usize, raw: &[[f64; 2]]) -> [f64; 2] {
-    if s.to[k] == NONE && s.main[k] != NONE { shore.mouth(raw[k]) } else { raw[k] }
+    if s.to[k] == NONE && s.main[k] != NONE {
+        shore.mouth(raw[k])
+    } else {
+        raw[k]
+    }
 }

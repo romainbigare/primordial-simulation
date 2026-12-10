@@ -1,10 +1,10 @@
 //! Upkeep and the books of takers and their counts.
 
+use crate::support::{burnt_a_day, eater, of, per_kg, rest_a_day, scheme, start, COLD_ROW, FEW, MANY};
 use pcore::fauna::{self, BODY, FS, KEEP, N_WHOLE, REPAIR, STORE};
 use pcore::life::{NO_ROOT, WET_TISSUE};
 use worldgen::life::TAKER_KINDS;
 use worldgen::testkit::{self, Books};
-use crate::support::{COLD_ROW, FEW, MANY, burnt_a_day, eater, of, per_kg, rest_a_day, scheme, start};
 
 /// The share of a month's upkeep its store holds (within the most a taker stores, `store_most`).
 const STORE_MONTHS: f64 = 0.6;
@@ -24,7 +24,12 @@ fn a_slot_that_takes_nothing_starves_as_its_upkeep_says() {
     let books = Books::now(&w);
     let store = STORE_MONTHS * month / per_kg(&w);
     testkit::takers(&mut w, i, COLD_ROW, (MANY, store));
-    let wear = 1.0 - (-rest_a_day(&w, COLD_ROW, m, t) * days / (m * w.cfg.phys.e_life * fauna::tissue(&w.cfg.phys, TAKER_KINDS[COLD_ROW].genes[KEEP] as f64) * pcore::cover::dec(TAKER_KINDS[COLD_ROW].genes[REPAIR]))).exp();
+    let wear = 1.0
+        - (-rest_a_day(&w, COLD_ROW, m, t) * days
+            / (m * w.cfg.phys.e_life
+                * fauna::tissue(&w.cfg.phys, TAKER_KINDS[COLD_ROW].genes[KEEP] as f64)
+                * pcore::cover::dec(TAKER_KINDS[COLD_ROW].genes[REPAIR])))
+        .exp();
     let mut n = MANY;
     let store_most = w.cfg.phys.store_most * m;
     assert!(store <= store_most, "a store of {store} kg is over the most a member stores, {store_most} kg");
@@ -97,7 +102,10 @@ fn counts_are_never_rounded_up() {
         was = f.n;
     }
     let left: f64 = of(&w, i).n.iter().sum();
-    println!("members left after 50 months: {left}; living kg {:.3e}", (0..FS).map(|x| of(&w, i).mol[x][BODY]).sum::<f64>() * w.chem.subs[10].molar_mass / (1.0 - WET_TISSUE));
+    println!(
+        "members left after 50 months: {left}; living kg {:.3e}",
+        (0..FS).map(|x| of(&w, i).mol[x][BODY]).sum::<f64>() * w.chem.subs[10].molar_mass / (1.0 - WET_TISSUE)
+    );
     books.assert_kept(&w, 1e-9);
 }
 
@@ -116,11 +124,19 @@ fn the_take_in_steps_meets_the_exact_answer() {
     let (mut lo, mut hi) = (0.0, d0);
     for _ in 0..200 {
         let mid = 0.5 * (lo + hi);
-        if gap(mid) > 0.0 { hi = mid } else { lo = mid }
+        if gap(mid) > 0.0 {
+            hi = mid
+        } else {
+            lo = mid
+        }
     }
     let exact = (d0 - lo) * area;
     println!("one layer: the steps take {:.4e} kg, the exact answer {exact:.4e} kg (left {:.1}%)", taken[0][0], 100.0 * lo / d0);
-    assert!((taken[0][0] - exact).abs() <= 0.01 * exact && lo < 0.8 * d0, "the steps took {} kg, the exact answer is {exact} kg", taken[0][0]);
+    assert!(
+        (taken[0][0] - exact).abs() <= 0.01 * exact && lo < 0.8 * d0,
+        "the steps took {} kg, the exact answer is {exact} kg",
+        taken[0][0]
+    );
     // A layer that fills its handling time (a D h = 10) and runs out in about ten days, and one it reaches a tenth of.
     let (first_layer, second, w2) = ((0.2 * area, 3e3), (0.01 * area, 3e3), 0.1);
     let mut both = eater(n, (a, busy, chew), 2);
@@ -128,7 +144,10 @@ fn the_take_in_steps_meets_the_exact_answer() {
     let (taken, ..) = scheme(&[both], &[first_layer, second], area, days);
     let slow = 1.0 + a * (first_layer.0 * first_layer.1 + w2 * second.0 * second.1) / area / chew;
     let first = n * busy * a * w2 * second.0 / area / slow * days;
-    println!("two layers: the first {:.3e} of {:.3e} kg taken; of the second {:.3e} kg, at the month's first rates {first:.3e} kg", taken[0][0], first_layer.0, taken[0][1]);
+    println!(
+        "two layers: the first {:.3e} of {:.3e} kg taken; of the second {:.3e} kg, at the month's first rates {first:.3e} kg",
+        taken[0][0], first_layer.0, taken[0][1]
+    );
     assert!(taken[0][0] > 0.9 * first_layer.0 && taken[0][1] > 2.0 * first, "the eater did not switch: {:?}", taken[0]);
 }
 
@@ -145,7 +164,16 @@ fn the_time_out_eating_is_search_and_handling() {
         let (taken, searching, eating) = scheme(&[x], &[(0.05 * area, breaking)], area, days);
         let handling = taken[0][0] / (FEW * days) * h;
         println!("most {most:e} J a day: out {:.0} s a day, searching {:.0} s and handling {handling:.0} s", eating[0], searching[0]);
-        assert!((eating[0] - (searching[0] + handling)).abs() <= 1e-4 * eating[0], "out {} s a day is not search {} s and handling {handling} s", eating[0], searching[0]);
-        assert!(if most.is_finite() { eating[0] < 0.9 * busy } else { (eating[0] - busy).abs() <= 1e-9 * busy }, "out {} s a day of {busy} s working", eating[0]);
+        assert!(
+            (eating[0] - (searching[0] + handling)).abs() <= 1e-4 * eating[0],
+            "out {} s a day is not search {} s and handling {handling} s",
+            eating[0],
+            searching[0]
+        );
+        assert!(
+            if most.is_finite() { eating[0] < 0.9 * busy } else { (eating[0] - busy).abs() <= 1e-9 * busy },
+            "out {} s a day of {busy} s working",
+            eating[0]
+        );
     }
 }

@@ -6,7 +6,11 @@ mod roles;
 mod thermo;
 pub use thermo::Heat;
 
-use crate::{bits::Bits, params::require, units::{MAX_REACTIONS, MAX_SUBSTANCES}};
+use crate::{
+    bits::Bits,
+    params::require,
+    units::{MAX_REACTIONS, MAX_SUBSTANCES},
+};
 use serde::{Deserialize, Serialize};
 use std::sync::OnceLock;
 
@@ -181,7 +185,14 @@ struct Derived {
 
 impl Chemistry {
     /// A chemistry whose starting air has the mole fractions `air` (substance, fraction); the other substances none.
-    pub fn new(n_elements: usize, subs: Vec<Substance>, reactions: Vec<Reaction>, (build, builds): (Option<Reaction>, Vec<Reaction>), air: &[(usize, f64)], heat_spans: [[f64; 2]; HEAT_BANDS - 1]) -> Self {
+    pub fn new(
+        n_elements: usize,
+        subs: Vec<Substance>,
+        reactions: Vec<Reaction>,
+        (build, builds): (Option<Reaction>, Vec<Reaction>),
+        air: &[(usize, f64)],
+        heat_spans: [[f64; 2]; HEAT_BANDS - 1],
+    ) -> Self {
         // (A substance beyond the others makes the shares longer than them, which `validate` refuses.)
         let mut shares = vec![0.0; air.iter().map(|a| a.0 + 1).fold(subs.len(), usize::max)];
         air.iter().for_each(|&(k, x)| shares[k] = x);
@@ -228,18 +239,26 @@ impl Chemistry {
     fn derive(&self) -> &Derived {
         self.derived.get_or_init(|| {
             // The inputs of growth no reaction burns, per mol of matter; the starting air's heat capacity per mol.
-            let minerals = self.build.as_ref().map_or(Vec::new(), |bl| bl.inputs.iter().filter(|p| self.burner(p.0 as usize).is_none()).map(|p| (p.0 as usize, p.1 as f64 / bl.outputs[0].1 as f64)).collect());
+            let minerals = self.build.as_ref().map_or(Vec::new(), |bl| {
+                bl.inputs
+                    .iter()
+                    .filter(|p| self.burner(p.0 as usize).is_none())
+                    .map(|p| (p.0 as usize, p.1 as f64 / bl.outputs[0].1 as f64))
+                    .collect()
+            });
             let air_cp: f64 = self.air.iter().zip(&self.subs).map(|(x, s)| x * s.cp).sum();
             let air_cp = if air_cp > 0.0 { air_cp } else { thermo::DIATOMIC_CP };
             let mixes: Vec<_> = (0..self.ns()).map(|k| self.find_mixes(k)).collect();
-            let solvents = (0..self.ns()).filter(|&k| mixes[k].is_some()).fold(Bits::empty(self.ns()), |mut m, k| { m.set(k); m });
+            let solvents = (0..self.ns()).filter(|&k| mixes[k].is_some()).fold(Bits::empty(self.ns()), |mut m, k| {
+                m.set(k);
+                m
+            });
             let (roles, fixing) = (self.find_life_roles(), self.find_fixing(&minerals));
             let (wall, heat_power) = (self.find_wall(roles), planck::table(&self.heat_spans));
             let parts = crate::life::Parts::find(self, roles, wall, fixing);
             Derived { minerals, air_cp, roles, fixing, wall, parts, mixes, solvents, heat_power }
         })
     }
-
 
     /// Element counts of a reaction side.
     fn side_elems(&self, v: &[(u16, u16)]) -> Vec<u32> {
@@ -262,19 +281,24 @@ impl Chemistry {
             require(s.elems.len() == self.n_elements, || format!("substance {k}: wrong element count"))?;
             require(s.lv > 0.0, || format!("substance {k}: vaporisation enthalpy must be above 0"))?;
             require(s.density.iter().all(|&d| d > 0.0), || format!("substance {k}: densities must be above 0"))?;
-            require(s.dense > 0.0 && s.dense_drop >= 0.0, || format!("substance {k}: the temperature of its densest liquid must be above 0, its lowering not below"))?;
+            require(s.dense > 0.0 && s.dense_drop >= 0.0, || {
+                format!("substance {k}: the temperature of its densest liquid must be above 0, its lowering not below")
+            })?;
             let light = s.heat.iter().flatten().chain(&[s.continuum, s.sw_abs, s.sw_sat, s.scatter]).all(|&x| x >= 0.0 && x.is_finite());
             require(light, || format!("substance {k}: its absorption and scattering of light must be finite and not below 0"))?;
         }
         let air = self.air.iter().all(|&x| x >= 0.0 && x.is_finite());
         require(self.air.len() == ns && air, || format!("the starting air must name substances of the {ns}, each a share not below 0"))?;
         let spans = self.heat_spans;
-        let apart = spans.iter().all(|b| b[0] > 0.0 && b[1] > b[0] && b[1].is_finite()) && spans.iter().enumerate().all(|(i, a)| spans[i + 1..].iter().all(|b| a[1] <= b[0] || b[1] <= a[0]));
+        let apart = spans.iter().all(|b| b[0] > 0.0 && b[1] > b[0] && b[1].is_finite())
+            && spans.iter().enumerate().all(|(i, a)| spans[i + 1..].iter().all(|b| a[1] <= b[0] || b[1] <= a[0]));
         require(apart, || format!("the bands of heat radiation {spans:?} must be spans of wavelength above 0 that do not overlap"))?;
         // A taker's jaw cuts life's frame by its stress for a cut (`contract::cut`).
         if let Some(p) = crate::life::Parts::of(self) {
             let wall = p.sub[crate::life::WALL];
-            require(self.subs[wall].shear > 0.0, || format!("substance {wall}, life's frame: its stress for a cut (shear) must be above 0"))?;
+            require(self.subs[wall].shear > 0.0, || {
+                format!("substance {wall}, life's frame: its stress for a cut (shear) must be above 0")
+            })?;
         }
         // Each reaction, then each conversion: each needs inputs, each named once and each count above 0 (the rates and
         // the balance of a pair divide by them, `change::reversible`); a conversion needs a product, a reaction no more
@@ -282,7 +306,9 @@ impl Chemistry {
         let mass = |v: &[(u16, u16)]| v.iter().map(|&(k, n)| n as f64 * self.subs[k as usize].molar_mass).sum::<f64>();
         let reactions = self.reactions.iter().enumerate().map(|(r, rx)| (format!("reaction {r}"), rx, false));
         let builds = self.build.iter().map(|b| (String::from("build"), b, true));
-        for (name, rx, conversion) in reactions.chain(builds).chain(self.builds.iter().enumerate().map(|(q, b)| (format!("builds {q}"), b, true))) {
+        for (name, rx, conversion) in
+            reactions.chain(builds).chain(self.builds.iter().enumerate().map(|(q, b)| (format!("builds {q}"), b, true)))
+        {
             let whole = !rx.inputs.is_empty() && !(conversion && rx.outputs.is_empty());
             require(whole, || format!("{name} needs inputs{}", if conversion { " and a product" } else { "" }))?;
             let counted = rx.inputs.iter().chain(&rx.outputs).all(|p| p.1 > 0);
@@ -294,7 +320,9 @@ impl Chemistry {
             require(rx.ord.len() <= rx.inputs.len(), || format!("{name}: more orders than inputs"))?;
             require(rx.open > 0.0, || format!("{name}: its speed in the open world must be above 0"))?;
             let slows = rx.inhibit.iter().all(|&(k, ki)| (k as usize) < ns && ki > 0.0 && ki.is_finite());
-            require(slows && (!conversion || rx.inhibit.is_empty()), || format!("{name}: what slows it must be a substance of the {ns} with an inhibition constant above 0 (a conversion: none)"))?;
+            require(slows && (!conversion || rx.inhibit.is_empty()), || {
+                format!("{name}: what slows it must be a substance of the {ns} with an inhibition constant above 0 (a conversion: none)")
+            })?;
             let balanced = self.side_elems(&rx.inputs) == self.side_elems(&rx.outputs);
             require(balanced, || format!("{name} does not balance"))?;
             let (m_in, m_out) = (mass(&rx.inputs), mass(&rx.outputs));

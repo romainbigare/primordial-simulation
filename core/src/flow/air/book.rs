@@ -2,14 +2,14 @@
 //! each cell's exchange with its air node at the step's mean air, the rain, the sunlight and the heat to space, the wind
 //! and the evening of blocks, the lifts and falls, and the light of the cover (`book`).
 
-use super::super::{follow, year_weight, Scratch};
 use super::super::parts::{after_air, LAND, TOP};
 use super::super::potential::apply;
+use super::super::{follow, year_weight, Scratch};
 use super::cells::{Response, AIR_SUN, KEPT, LIGHT, LINK, SPACE, SUN, UP};
 use super::daily::Mean;
+use super::exchange::cloud;
 use super::rain::Landed;
 use super::soak::Soak;
-use super::exchange::cloud;
 use super::step::Active;
 use super::{sums, touching};
 use crate::store::{held_more, Batch, Boundary, Class, LinkFlux};
@@ -20,7 +20,8 @@ use crate::{World, AIR};
 pub(super) fn up_from_bodies(w: &mut World, s: &mut Scratch) {
     let n = w.mesh.cells().n();
     let held = w.store.amounts(Class::Aside);
-    let ks: Vec<u16> = s.state.gas.iter().copied().filter(|&k| held[k * n..(k + 1) * n].iter().any(|&m| m != 0.0)).map(|k| k as u16).collect();
+    let ks: Vec<u16> =
+        s.state.gas.iter().copied().filter(|&k| held[k * n..(k + 1) * n].iter().any(|&m| m != 0.0)).map(|k| k as u16).collect();
     if ks.is_empty() {
         return;
     }
@@ -39,7 +40,13 @@ pub(super) fn up_from_bodies(w: &mut World, s: &mut Scratch) {
 /// falls (`potential`). Then what each part of a cell of parts gained (`parts_moved`), the light on the cover, the clouds of
 /// what rained (`exchange::cloud`, which the next step's sunlight and heat radiation pass), and the tape's rain and
 /// evaporation.
-pub(super) fn book(w: &mut World, s: &mut Scratch, (act, response, rain, soaks): (&[Active], &Response, &[Landed], &[Soak]), mean: &Mean, dt: f64) {
+pub(super) fn book(
+    w: &mut World,
+    s: &mut Scratch,
+    (act, response, rain, soaks): (&[Active], &Response, &[Landed], &[Soak]),
+    mean: &Mean,
+    dt: f64,
+) {
     let (n, na, nx, area) = (w.mesh.cells().n(), w.mesh.level(AIR).n(), act.len(), w.mesh.cells().area().to_vec());
     // Each cell's outputs at the mean air it saw.
     let sr = &*s;
@@ -49,7 +56,8 @@ pub(super) fn book(w: &mut World, s: &mut Scratch, (act, response, rain, soaks):
     let (cells, parent): (Vec<u32>, Vec<u32>) = ((0..n as u32).collect(), w.mesh.cells().parent().to_vec());
     let (ks, gases): (Vec<u16>, Vec<u16>) = (act.iter().map(|a| a.k as u16).collect(), s.state.gas.iter().map(|&k| k as u16).collect());
     let mol = crate::par::map_n(nx * n, crate::par::UNCOUNTED, |x| at(x % n, UP + x / n));
-    let (link, to_space) = (crate::par::map_n(n, crate::par::UNCOUNTED, |i| at(i, LINK)), crate::par::map_n(n, crate::par::UNCOUNTED, |i| at(i, SPACE)));
+    let (link, to_space) =
+        (crate::par::map_n(n, crate::par::UNCOUNTED, |i| at(i, LINK)), crate::par::map_n(n, crate::par::UNCOUNTED, |i| at(i, SPACE)));
     // The rain, at the air touching each cell, with the fusion enthalpy each mol of its node's rain keeps.
     let mut rained = Batch::new([Class::Ground, Class::Air], &ks);
     let (mut fell, mut warmed) = (vec![0.0; nx * n], vec![0.0; n]);
@@ -63,7 +71,11 @@ pub(super) fn book(w: &mut World, s: &mut Scratch, (act, response, rain, soaks):
         }
     }
     let (sun, space) = (Boundary::Sun as usize, Boundary::Space as usize);
-    let (mut lit, mut kept, mut cooled) = (Batch::new([Class::Boundary, Class::Ground], &[]), Batch::new([Class::Boundary, Class::Aside], &[]), Batch::new([Class::Ground, Class::Boundary], &[]));
+    let (mut lit, mut kept, mut cooled) = (
+        Batch::new([Class::Boundary, Class::Ground], &[]),
+        Batch::new([Class::Boundary, Class::Aside], &[]),
+        Batch::new([Class::Ground, Class::Boundary], &[]),
+    );
     for (i, &out) in to_space.iter().enumerate() {
         lit.link((sun, i), response.fixed(i, SUN));
         cooled.link((i, space), out);
@@ -125,7 +137,11 @@ fn edges(w: &mut World, e: &super::edge::Edges, gases: &[u16]) -> Option<(Vec<u3
     }
     let mut heat = e.heat.clone();
     for (l, h) in heat.iter_mut().enumerate() {
-        *h += gases.iter().enumerate().map(|(q, &k)| e.mol[q * links + l] * held_more(&w.chem, Class::Boundary, Class::Air, k as usize)).sum::<f64>();
+        *h += gases
+            .iter()
+            .enumerate()
+            .map(|(q, &k)| e.mol[q * links + l] * held_more(&w.chem, Class::Boundary, Class::Air, k as usize))
+            .sum::<f64>();
         w.counts.edges[e.side[l]] += *h;
     }
     Some((vec![Boundary::Outside as u32; links], heat))
@@ -135,7 +151,13 @@ fn edges(w: &mut World, e: &super::edge::Edges, gases: &[u16]) -> Option<(Vec<u3
 /// cell with land, of its liquid's top what its own outputs say (`Response::wet`, at the step's mean air), of its land
 /// the cell's less those, the rain on the cell (`fell`, per active gas and cell, mol) and its heat (`warmed`, J) on
 /// each by its area; of one whose top alone faces the air, all of the cell's.
-fn parts_moved(s: &mut Scratch, (act, response): (&[Active], &Response), (out, wet): (&[f64], &[f64]), (fell, warmed): (&[f64], &[f64]), dt: f64) {
+fn parts_moved(
+    s: &mut Scratch,
+    (act, response): (&[Active], &Response),
+    (out, wet): (&[f64], &[f64]),
+    (fell, warmed): (&[f64], &[f64]),
+    dt: f64,
+) {
     let (n, outs) = (warmed.len(), UP + act.len());
     let heat = |o: &[f64]| o[LINK] + o[SPACE];
     for (c, (i, _)) in response.wet.iter().enumerate() {
@@ -145,7 +167,11 @@ fn parts_moved(s: &mut Scratch, (act, response): (&[Active], &Response), (out, w
         let (all, liquid) = (&out[i * outs..(i + 1) * outs], &wet[c * outs..(c + 1) * outs]);
         let sun = [response.fixed(i, SUN) - response.wet_fixed(c, SUN), response.wet_fixed(c, SUN)];
         let heat = [sun[LAND] - (heat(all) - heat(liquid)) + by[LAND] * warmed[i], sun[1] - heat(liquid) + by[1] * warmed[i]];
-        let moved: Vec<(usize, [f64; 2])> = act.iter().enumerate().map(|(y, ac)| (ac.k, [by[LAND] * fell[y * n + i] - (all[UP + y] - liquid[UP + y]), by[1] * fell[y * n + i] - liquid[UP + y]])).collect();
+        let moved: Vec<(usize, [f64; 2])> = act
+            .iter()
+            .enumerate()
+            .map(|(y, ac)| (ac.k, [by[LAND] * fell[y * n + i] - (all[UP + y] - liquid[UP + y]), by[1] * fell[y * n + i] - liquid[UP + y]]))
+            .collect();
         after_air(s, i, (heat, &moved), dt);
     }
     let alone: Vec<usize> = (0..n).filter(|&i| s.top_alone(i).is_some()).collect();

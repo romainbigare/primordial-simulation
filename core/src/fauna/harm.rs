@@ -57,7 +57,14 @@ impl Dead {
     /// (`Counters::taker_slain`), their bodies coming ashore at `ashore` (squares) where a flood carried them.
     pub fn count(&self, counts: &mut Counters, ashore: Option<[f32; 2]>) {
         counts.takers_died[self.cause as usize] += self.all();
-        let slain = (0..GROUPS).filter(|&g| self.members[g] > 0.0).map(|g| TakerSlain { cell: self.cell as u32, group: g as u32, root: self.root[g], members: self.members[g], cause: self.cause, ashore });
+        let slain = (0..GROUPS).filter(|&g| self.members[g] > 0.0).map(|g| TakerSlain {
+            cell: self.cell as u32,
+            group: g as u32,
+            root: self.root[g],
+            members: self.members[g],
+            cause: self.cause,
+            ashore,
+        });
         counts.taker_slain.extend(slain);
     }
 }
@@ -92,7 +99,14 @@ fn cause_name<S: serde::Serializer>(cause: &u8, out: S) -> Result<S::Ok, S::Erro
 /// is emptied, its leavings with the dead (`Fauna::tidy`). Returns what died; the caller books it.
 pub fn slay(chem: &Chemistry, p: &Parts, f: &mut Fauna, blow: &Blow, share: impl Fn(&Fauna, usize) -> f64) -> Dead {
     let sub = sub(p);
-    let mut dead = Dead { cell: blow.cell, cause: blow.cause, members: [0.0; GROUPS], root: std::array::from_fn(|g| f.root[g % FS]), mol: [0.0; NF], heat: 0.0 };
+    let mut dead = Dead {
+        cell: blow.cell,
+        cause: blow.cause,
+        members: [0.0; GROUPS],
+        root: std::array::from_fn(|g| f.root[g % FS]),
+        mol: [0.0; NF],
+        heat: 0.0,
+    };
     for g in 0..GROUPS {
         let n = f.n[g];
         let share = if n > 0.0 { share(f, g).clamp(0.0, 1.0) } else { 0.0 };

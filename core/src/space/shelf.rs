@@ -121,7 +121,12 @@ fn width(g: &Grid, (load, volume): (&[f64], f64), held: &dyn Fn(f64) -> f64) -> 
 /// wide, by the weight `over` of each sample, laid on the samples `open` alone), thinned or thickened to hold `target`
 /// m³, never over the `room` each sample has, m: where the rounding would raise a sample over it, the rest thickens the
 /// others, a round at a time. Laid on the heights `h` and the loose ground `loose`, m; returns the volume laid, m³.
-pub(super) fn round(g: &Grid, (h, loose): (&mut [f64], &mut [f64]), (open, over): (&[bool], &[f64]), (thick, room, target): (&[f64], &[f64], f64)) -> f64 {
+pub(super) fn round(
+    g: &Grid,
+    (h, loose): (&mut [f64], &mut [f64]),
+    (open, over): (&[bool], &[f64]),
+    (thick, room, target): (&[f64], &[f64], f64),
+) -> f64 {
     let (spread, share) = (g.spread(thick, ROUNDED_M), g.spread(over, ROUNDED_M));
     let rounded: Vec<f64> = (0..g.n()).map(|k| if open[k] { spread[k] / share[k] } else { 0.0 }).collect();
     let held = |scale: f64| (0..g.n()).map(|k| (rounded[k] * scale).min(room[k]) * g.area(k)).sum::<f64>();
@@ -133,12 +138,15 @@ pub(super) fn round(g: &Grid, (h, loose): (&mut [f64], &mut [f64]), (open, over)
         }
         scale *= target / now;
     }
-    (0..g.n()).filter(|&k| rounded[k] > 0.0).map(|k| {
-        let t = (rounded[k] * scale).min(room[k]);
-        h[k] += t;
-        loose[k] += t;
-        t * g.area(k)
-    }).sum()
+    (0..g.n())
+        .filter(|&k| rounded[k] > 0.0)
+        .map(|k| {
+            let t = (rounded[k] * scale).min(room[k]);
+            h[k] += t;
+            loose[k] += t;
+            t * g.area(k)
+        })
+        .sum()
 }
 
 /// The thickness of the shelf on each sample of the open low ground `open` it reaches, m, where each sample of the

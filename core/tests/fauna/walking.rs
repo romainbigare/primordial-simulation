@@ -1,11 +1,11 @@
 //! Takers that walk toward forage and keep to their range.
 
+use crate::support::{burnt_a_day, of, per_kg, start, COLD_ROW, FED_KG, MANY};
 use pcore::fauna::{self, CROWD, FAITH, FORAGE, ROAM, STORE, WARM};
 use pcore::life::Parts;
 use pcore::World;
 use worldgen::life::TAKER_KINDS;
 use worldgen::testkit::{self, Books};
-use crate::support::{COLD_ROW, FED_KG, MANY, burnt_a_day, of, per_kg, start};
 
 /// The months of upkeep a store holds for the test of the walk's pay: the month's upkeep and the work of a walk with room.
 const WALK_STORE_MONTHS: f64 = 1.1;
@@ -49,13 +49,20 @@ fn the_walk_is_paid_from_the_store() {
         pcore::step(&mut w);
         books.assert_kept(&w, 1e-9);
         let kept: f64 = (0..w.mesh.cells().n()).map(|k| of(&w, k).mol.iter().map(|g| g[STORE]).sum::<f64>()).sum();
-        (kept * w.chem.subs[Parts::of(&w.chem).expect("life's parts").sub[pcore::life::FUEL]].molar_mass, w.counts.takers_moved, w.counts.takers_died[pcore::life::SPENT as usize])
+        (
+            kept * w.chem.subs[Parts::of(&w.chem).expect("life's parts").sub[pcore::life::FUEL]].molar_mass,
+            w.counts.takers_moved,
+            w.counts.takers_died[pcore::life::SPENT as usize],
+        )
     };
     let ((still, none, unpaid_still), (walked, moved, unpaid_walked)) = (month(0.0), month(TAKER_KINDS[3].genes[ROAM]));
     let work = moved[1] * ph.c_move * (m / ph.move_ref).powf(ph.move_exp);
     let law = work / per_kg(&w0);
     println!("still: {still:.4e} kg of store; walked {:.3e} kg m, {work:.3e} J: {walked:.4e} kg of store, {:.4e} kg less, the law says {law:.4e}", moved[1], still - walked);
-    assert!(none == [0.0; 2] && unpaid_still == 0.0 && unpaid_walked == 0.0 && moved[1] > 0.0, "{none:?} {moved:?} {unpaid_still} {unpaid_walked}");
+    assert!(
+        none == [0.0; 2] && unpaid_still == 0.0 && unpaid_walked == 0.0 && moved[1] > 0.0,
+        "{none:?} {moved:?} {unpaid_still} {unpaid_walked}"
+    );
     assert!((still - walked - law).abs() <= 0.02 * law, "the store fell by {} kg more for the walk, the law says {law}", still - walked);
 }
 
@@ -75,7 +82,10 @@ fn faith_keeps_members_in_their_range() {
         w.counts.takers_moved[0] / MANY
     };
     let (free, kept) = (sent(0.0), sent(TAKER_KINDS[3].genes[FAITH]));
-    println!("share of the members sent to other cells in a month: {free:.3} at faith 0, {kept:.3} at faith {}", TAKER_KINDS[3].genes[FAITH]);
+    println!(
+        "share of the members sent to other cells in a month: {free:.3} at faith 0, {kept:.3} at faith {}",
+        TAKER_KINDS[3].genes[FAITH]
+    );
     assert!(free > 0.5 && kept < 0.1 * free, "{free} sent at faith 0, {kept} at the kind's faith");
 }
 

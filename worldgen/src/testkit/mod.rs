@@ -2,22 +2,27 @@
 //! among them), the books, the substances of chemistry 0 by number, a plain taker on the contract (`taker`), and the
 //! test card of the page's look (`card`, which `ew card` writes).
 
+mod books;
 mod card;
-mod taker;
-mod worlds;
-mod substances;
-mod mild;
 mod cells;
 mod ground;
-mod books;
+mod mild;
+mod substances;
+mod taker;
+mod worlds;
 
+pub use books::{node_totals, open_air, Books, AIR_COLUMN, OPEN_CAP};
 pub use card::{card, Square, Stand, COLD_K, FROM, SQUARES, WARM_K};
+pub use cells::{
+    copy, cover, empty_cell, garden, ground_of, hold_ground, in_all, loam, put, put_kg_m2, set_amount, set_heat, set_loam, set_pores,
+    takers, takers_month,
+};
+pub use ground::{creep, flat_round, flatten, flow_step, loose_volume};
+pub use mild::{dry_land, dry_lands, inland, living, mild_kind, mild_land, small_world, start, with_more_substances, MILD_HARDY, MILD_LAT};
+pub use substances::{
+    ABSORBER, BURN, BURNING_GAS, CHAR, DISSOLVED, DISSOLVING, FIX_GAS, FRAME, FREE_6, LIQUID, MATTER, MINERAL, MINERAL_BREAKS, OX, OXIDE_6,
+    RICH, ROCK, ROCK_ELEMENT, SETTLING,
+};
 pub use taker::Taker;
-pub use worlds::{squares, one_rise, island_with, island_in_with};
 use worlds::ISLAND_SIDES;
-pub use substances::{LIQUID, FIX_GAS, OX, ABSORBER, BURNING_GAS, RICH, ROCK, MATTER, DISSOLVED, MINERAL, FRAME, FREE_6, OXIDE_6, CHAR, BURN, DISSOLVING, SETTLING, ROCK_ELEMENT, MINERAL_BREAKS};
-pub use mild::{MILD_LAT, MILD_HARDY, mild_kind, with_more_substances, small_world, living, dry_lands, dry_land, mild_land, inland, start};
-pub use cells::{cover, garden, takers, copy, takers_month, put, put_kg_m2, in_all, ground_of, hold_ground, set_heat, empty_cell, set_amount, set_pores, loam, set_loam};
-pub use ground::{flatten, flat_round, flow_step, creep, loose_volume};
-pub use books::{Books, node_totals, AIR_COLUMN, OPEN_CAP, open_air};
-
+pub use worlds::{island_in_with, island_with, one_rise, squares};

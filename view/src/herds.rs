@@ -72,7 +72,9 @@ pub fn herds(w: &World) -> Vec<u8> {
         let mut cell = Record::<CELL_WORDS>::new();
         cell.u32(CellWord::cell, i as u32);
         let [west, north, east, south] = w.map.bounds(i);
-        [(CellWord::west, west), (CellWord::north, north), (CellWord::east, east), (CellWord::south, south)].into_iter().for_each(|(word, v)| cell.f32(word, v));
+        [(CellWord::west, west), (CellWord::north, north), (CellWord::east, east), (CellWord::south, south)]
+            .into_iter()
+            .for_each(|(word, v)| cell.f32(word, v));
         cell.u32(CellWord::slots, slots.len() as u32);
         out.record(&cell);
         for x in slots {
@@ -100,7 +102,13 @@ pub fn herds(w: &World) -> Vec<u8> {
                 (SlotWord::warmMs, fauna::walk_speed(w, mass)),
             ];
             numbers.into_iter().for_each(|(word, v)| slot.f32(word, v));
-            let genes = [(SlotWord::reach, REACH), (SlotWord::keep, KEEP), (SlotWord::coat, COAT), (SlotWord::enzyme, ENZYME), (SlotWord::strength, STRENGTH)];
+            let genes = [
+                (SlotWord::reach, REACH),
+                (SlotWord::keep, KEEP),
+                (SlotWord::coat, COAT),
+                (SlotWord::enzyme, ENZYME),
+                (SlotWord::strength, STRENGTH),
+            ];
             genes.into_iter().for_each(|(word, g)| slot.f32(word, f.genes[x][g] as f64));
             out.record(&slot);
         }
@@ -108,14 +116,18 @@ pub fn herds(w: &World) -> Vec<u8> {
     out.u32(w.counts.taker_flows.len() as u32);
     for t in &w.counts.taker_flows {
         let mut lot = Record::<FLOW_WORDS>::new();
-        [(FlowWord::from, t.from), (FlowWord::fromSlot, t.from_slot), (FlowWord::to, t.to), (FlowWord::toSlot, t.to_slot)].into_iter().for_each(|(word, v)| lot.u32(word, v));
+        [(FlowWord::from, t.from), (FlowWord::fromSlot, t.from_slot), (FlowWord::to, t.to), (FlowWord::toSlot, t.to_slot)]
+            .into_iter()
+            .for_each(|(word, v)| lot.u32(word, v));
         lot.f32(FlowWord::members, t.members);
         out.record(&lot);
     }
     out.u32(w.counts.taker_kills.len() as u32);
     for k in &w.counts.taker_kills {
         let mut kill = Record::<KILL_WORDS>::new();
-        [(KillWord::cell, k.cell), (KillWord::preyGroup, k.prey_group), (KillWord::eaterGroup, k.eater_group)].into_iter().for_each(|(word, v)| kill.u32(word, v));
+        [(KillWord::cell, k.cell), (KillWord::preyGroup, k.prey_group), (KillWord::eaterGroup, k.eater_group)]
+            .into_iter()
+            .for_each(|(word, v)| kill.u32(word, v));
         kill.f32(KillWord::members, k.members);
         out.record(&kill);
     }

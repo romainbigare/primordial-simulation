@@ -102,7 +102,12 @@ pub(crate) fn run(w: &mut World, load: usize, f: impl Fn(&World, &mut Chunk) + S
 
 /// `run` on the chunks whose cells `busy` holds work for (it reads each chunk's run of cells); the others write
 /// nothing, and the world takes them as empty, in their place.
-pub(crate) fn run_on(w: &mut World, load: usize, busy: impl Fn(std::ops::Range<usize>) -> bool + Sync + Send, f: impl Fn(&World, &mut Chunk) + Sync + Send) {
+pub(crate) fn run_on(
+    w: &mut World,
+    load: usize,
+    busy: impl Fn(std::ops::Range<usize>) -> bool + Sync + Send,
+    f: impl Fn(&World, &mut Chunk) + Sync + Send,
+) {
     let b = bounds(w);
     let ns = w.chem.ns();
     let mut cells = std::mem::take(&mut w.life.cells);
@@ -118,11 +123,16 @@ pub(crate) fn run_on(w: &mut World, load: usize, busy: impl Fn(std::ops::Range<u
     // the pass runs, `store::gather`.)
     w.life.air_seen = (0..w.mesh.level(crate::AIR).n()).map(|_| std::sync::OnceLock::new()).collect();
     let world = &*w;
-    crate::par::each_init(&mut items, load, || (), |_, c| {
-        if busy(c.cells()) {
-            f(world, c);
-        }
-    });
+    crate::par::each_init(
+        &mut items,
+        load,
+        || (),
+        |_, c| {
+            if busy(c.cells()) {
+                f(world, c);
+            }
+        },
+    );
     let done: Vec<(Moves, Counters)> = items.into_iter().map(|c| (c.moves, c.counts)).collect();
     w.life.air_seen.clear();
     w.life.cells = cells;

@@ -1,11 +1,11 @@
 //! Heat and gas spread through the air and the ground.
 
+use crate::support::{pair, pour, DT};
 use pcore::chem::Phase;
 use pcore::store::{Class, Node};
 use pcore::units::DAY;
 use pcore::{World, AIR};
 use worldgen::testkit::{hold_ground, loose_volume as loose, set_amount, Books, LIQUID};
-use crate::support::{DT, pair, pour};
 
 /// Heat spreads sideways through flat, even ground as diffusion does: on the bed of one land cell everywhere with no
 /// loose ground, a hot spot keeps its excess heat while its variance grows by 2 D t along each axis, D = k / (rho c) of
@@ -43,7 +43,12 @@ fn a_hot_spot_spreads_through_the_ground_at_its_diffusivity() {
             *v += q * (c * g.side).powi(2);
         }
     }
-    println!("diffusivity {d:.2e} m2/s over {:.0} years: variance {:.6} and {:.6} of 2 D t", t / DAY / 365.0, var[0] / sum / (2.0 * d * t), var[1] / sum / (2.0 * d * t));
+    println!(
+        "diffusivity {d:.2e} m2/s over {:.0} years: variance {:.6} and {:.6} of 2 D t",
+        t / DAY / 365.0,
+        var[0] / sum / (2.0 * d * t),
+        var[1] / sum / (2.0 * d * t)
+    );
     assert!((sum / hot - 1.0).abs() < 1e-9, "excess heat {sum} of {hot}");
     assert!(var.iter().all(|v| (v / sum / (2.0 * d * t) - 1.0).abs() < 1e-4), "variance {var:?} of {}", 2.0 * d * t * sum);
     books.assert_within(&w, 1e-9, 1e-9);
@@ -124,8 +129,16 @@ fn gas_dissolves_and_comes_out_when_warmed() {
     let mut w = worldgen::testkit::squares(3, 16, 16);
     w.cfg.dissolve = 1.0;
     let (n, na, c) = (w.mesh.cells().n(), w.mesh.level(AIR).n(), &w.chem);
-    let k = init.air.iter().map(|p| p.0).filter(|&k| c.subs[k].boil < 250.0).max_by(|&a, &b| c.subs[a].solubility.total_cmp(&c.subs[b].solubility)).unwrap();
-    let i = (0..n).max_by(|&a, &b| w.store.amounts(Class::Ground)[LIQUID * n + a].total_cmp(&w.store.amounts(Class::Ground)[LIQUID * n + b])).unwrap();
+    let k = init
+        .air
+        .iter()
+        .map(|p| p.0)
+        .filter(|&k| c.subs[k].boil < 250.0)
+        .max_by(|&a, &b| c.subs[a].solubility.total_cmp(&c.subs[b].solubility))
+        .unwrap();
+    let i = (0..n)
+        .max_by(|&a, &b| w.store.amounts(Class::Ground)[LIQUID * n + a].total_cmp(&w.store.amounts(Class::Ground)[LIQUID * n + b]))
+        .unwrap();
     let books = Books::now(&w);
     (0..4).for_each(|_| worldgen::testkit::flow_step(&mut w, DT));
     // Dissolved per mol of liquid, against Henry's share under the gas's share of the reference pressure.

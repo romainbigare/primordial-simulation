@@ -75,9 +75,14 @@ impl Channels<'_> {
         let frame = r.frame(k)?;
         let (len, start) = (frame.len(), self.bends.start(k));
         // How far a sway of length `own` (its neighbour `j`'s by `of`) is drawn where the two pieces meet.
-        let joint = |own: f64, j: u32, of: &dyn Fn(usize) -> f64| ease(BEND_HELD[0], BEND_HELD[1], if j == NONE { own } else { own.min(of(j as usize)) } / texel);
+        let joint = |own: f64, j: u32, of: &dyn Fn(usize) -> f64| {
+            ease(BEND_HELD[0], BEND_HELD[1], if j == NONE { own } else { own.min(of(j as usize)) } / texel)
+        };
         let runs_on = s.to[k] != NONE && s.main[s.to[k] as usize] == k as u32;
-        let bends = [joint(r.wavelength(k), s.main[k], &|j| r.wavelength(j)), if runs_on { joint(r.wavelength(k), s.to[k], &|j| r.wavelength(j)) } else { 0.0 }];
+        let bends = [
+            joint(r.wavelength(k), s.main[k], &|j| r.wavelength(j)),
+            if runs_on { joint(r.wavelength(k), s.to[k], &|j| r.wavelength(j)) } else { 0.0 },
+        ];
         let wanders = ease(WANDER_FROM, WANDER_TEXELS, r.wander_length() / texel);
         let between = |ends: [f64; 2], u: f64| ends[0] + (ends[1] - ends[0]) * (u / len).clamp(0.0, 1.0);
         let lean = |u: f64| wanders * self.bends.leans(r, k, &frame, u.clamp(0.0, len));
@@ -87,7 +92,11 @@ impl Channels<'_> {
             // No bends to draw: its wander alone, the line's own length spread evenly along it (the bends' too, where
             // they are too small to draw).
             let (from, to) = (start.along(), r.walk(k, &frame, start, &mut |_| {}).along());
-            let line = calm.iter().enumerate().map(|(i, &p)| Vertex { p, t: frame.share(i as f64 * len / n as f64), s: from + (to - from) * i as f64 / n as f64 }).collect();
+            let line = calm
+                .iter()
+                .enumerate()
+                .map(|(i, &p)| Vertex { p, t: frame.share(i as f64 * len / n as f64), s: from + (to - from) * i as f64 / n as f64 })
+                .collect();
             return Some(Drawn { line, calm });
         }
         let mut marks = Vec::new();
@@ -120,8 +129,15 @@ impl Channels<'_> {
             return Some((own, None));
         }
         let join = self.piece(j as usize, texel).map(|next| {
-            let i = (0..next.line.len()).min_by(|&a, &b| (next.line[a].t - 0.5).abs().total_cmp(&(next.line[b].t - 0.5).abs())).expect("a piece has points");
-            let (a, c, at, from) = (next.line[i.saturating_sub(1)].p, next.line[(i + 1).min(next.line.len() - 1)].p, next.line[i].p, own.line[own.line.len() - 1]);
+            let i = (0..next.line.len())
+                .min_by(|&a, &b| (next.line[a].t - 0.5).abs().total_cmp(&(next.line[b].t - 0.5).abs()))
+                .expect("a piece has points");
+            let (a, c, at, from) = (
+                next.line[i.saturating_sub(1)].p,
+                next.line[(i + 1).min(next.line.len() - 1)].p,
+                next.line[i].p,
+                own.line[own.line.len() - 1],
+            );
             let len = (c[0] - a[0]).hypot(c[1] - a[1]).max(f64::MIN_POSITIVE);
             let last = (at[0] - from.p[0]).hypot(at[1] - from.p[1]);
             // The way on to the join sways by the tributary's wander (`bends::Bends::joins`), as far as the tile draws
@@ -133,7 +149,9 @@ impl Channels<'_> {
             let curve = r.frame(k).map_or(0.0, |f| f.len());
             for x in (1..=n).map(|i| i as f64 / n as f64) {
                 let off = wanders * self.bends.joins(r, k, curve, x * run, run) / r.metres;
-                let on = |from: [f64; 2], to: [f64; 2]| [from[0] + (to[0] - from[0]) * x + across[0] * off, from[1] + (to[1] - from[1]) * x + across[1] * off];
+                let on = |from: [f64; 2], to: [f64; 2]| {
+                    [from[0] + (to[0] - from[0]) * x + across[0] * off, from[1] + (to[1] - from[1]) * x + across[1] * off]
+                };
                 own.line.push(Vertex { p: on(from.p, at), t: 1.0, s: from.s + x * run });
                 own.calm.push(on(calm_from, calm_at));
             }

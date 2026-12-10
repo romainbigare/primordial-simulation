@@ -14,12 +14,12 @@
 
 use super::drain::{draws, flood, open_low, starts, Flood};
 use super::grid::Grid;
-use super::network::NONE;
 use super::mantle::{age, mantle};
+use super::network::NONE;
 use super::ponds::settle;
 use super::shelf::lay;
-use super::stand::high_stand;
 use super::slopes::{creep, rebound};
+use super::stand::high_stand;
 use super::strata::Strata;
 use crate::math::spread_down;
 use crate::rng::{Purpose, Rng};
@@ -57,7 +57,10 @@ const OOZE_M: f64 = 1.0;
 fn scale(g: &Grid) -> usize {
     let first = STAGES[0].0;
     let mut scale = 1;
-    while g.n() / (first * scale).pow(2) > MOST_SAMPLES && g.across.is_multiple_of(2 * first * scale) && g.down.is_multiple_of(2 * first * scale) {
+    while g.n() / (first * scale).pow(2) > MOST_SAMPLES
+        && g.across.is_multiple_of(2 * first * scale)
+        && g.down.is_multiple_of(2 * first * scale)
+    {
         scale *= 2;
     }
     scale
@@ -143,7 +146,13 @@ struct Marks {
 /// reaches the open low ground lies there at the end as a shelf under the low stand's shore (`shelf::lay`) over
 /// `OOZE_M` of loose ground, and the last stage's marks give the land's loose ground (`space::mantle`); the open low
 /// ground it returns is what lies under 0 m joined to it.
-pub(super) fn wear(seed: u64, g: &Grid, (by, rise): (usize, &[f64]), (fold, [body, rim], strata): (&[f64], [&[f64]; 2], &Strata), channel: [f64; 2]) -> Worn {
+pub(super) fn wear(
+    seed: u64,
+    g: &Grid,
+    (by, rise): (usize, &[f64]),
+    (fold, [body, rim], strata): (&[f64], [&[f64]; 2], &Strata),
+    channel: [f64; 2],
+) -> Worn {
     let rough = |k: usize| ROUGH_M * (Rng::new(seed, 0, k as u64, Purpose::Terrain).f64() - 0.5);
     let noise = g.coarser(by);
     let on = |x: &[f64], to: usize| if to >= by { noise.mean_over(x, to / by) } else { g.carried((by, x), to) };
@@ -160,7 +169,13 @@ pub(super) fn wear(seed: u64, g: &Grid, (by, rise): (usize, &[f64]), (fold, [bod
         let top = last.as_ref().map_or_else(|| h.clone(), |(from, _, top, _)| g.carried((*from, top), to));
         let mut bed = Bed { top, fold: on(fold, to), body: on(body, to), rim: g.mean_over(rim, to), strata };
         offshore = last.as_ref().map_or(vec![0.0; stage.n()], |(from, _, _, _)| g.carried((*from, &offshore), to));
-        let marks = run(&stage, &mut h, (&rate(&rise_s, &open_s), &open_s, &draws(seed, to, stage.n())), (&mut bed, WEAR_YEARS * share, steps), &mut books);
+        let marks = run(
+            &stage,
+            &mut h,
+            (&rate(&rise_s, &open_s), &open_s, &draws(seed, to, stage.n())),
+            (&mut bed, WEAR_YEARS * share, steps),
+            &mut books,
+        );
         offshore.iter_mut().zip(&marks.offshore).for_each(|(s, m)| *s += m);
         last = Some((to, h, bed.top, marks));
     }
@@ -183,13 +198,22 @@ pub(super) fn wear(seed: u64, g: &Grid, (by, rise): (usize, &[f64]), (fold, [bod
     let settled: Vec<f64> = (0..g.n()).map(|k| if low[k] { loose[k] } else { (settled_g[k] + high[k]).clamp(0.0, loose[k]) }).collect();
     // (The top of what the high stand laid is as old as the high stand left it.)
     // The age of the loose ground is the mean of its layers' by their depths: what the high stand laid on what lay.
-    let age: Vec<f64> = (0..g.n()).map(|k| {
-        let under = (loose[k] - high[k]).max(0.0);
-        let old = age(under, ((settled[k] - high[k]).clamp(0.0, under), last_years), lowers[k]);
-        if high[k] > 0.0 { (high[k] * high_age[k] + under * old) / loose[k] } else { old }
-    }).collect();
+    let age: Vec<f64> = (0..g.n())
+        .map(|k| {
+            let under = (loose[k] - high[k]).max(0.0);
+            let old = age(under, ((settled[k] - high[k]).clamp(0.0, under), last_years), lowers[k]);
+            if high[k] > 0.0 {
+                (high[k] * high_age[k] + under * old) / loose[k]
+            } else {
+                old
+            }
+        })
+        .collect();
     // The liquid rises to its stand: what lies under it and joins the open low ground is of it.
-    assert!(h.iter().chain(&age).chain(&loose).all(|x| x.is_finite()), "the start law leaves a height, a depth or an age that is not finite");
+    assert!(
+        h.iter().chain(&age).chain(&loose).all(|x| x.is_finite()),
+        "the start law leaves a height, a depth or an age that is not finite"
+    );
     let open = open_low(g, &h, STAND_M);
     Worn { h, open, loose, settled, age, make, books }
 }
@@ -197,7 +221,17 @@ pub(super) fn wear(seed: u64, g: &Grid, (by, rise): (usize, &[f64]), (fold, [bod
 /// Heights `h` with the open low ground `open` at the noise's heights `rise` and land (where the noise lies at the low
 /// stand or higher) no lower than the low stand.
 fn held(h: &[f64], rise: &[f64], open: &[bool]) -> Vec<f64> {
-    (0..h.len()).map(|k| if open[k] { rise[k] } else if rise[k] >= LOW_STAND_M { h[k].max(LOW_STAND_M) } else { h[k] }).collect()
+    (0..h.len())
+        .map(|k| {
+            if open[k] {
+                rise[k]
+            } else if rise[k] >= LOW_STAND_M {
+                h[k].max(LOW_STAND_M)
+            } else {
+                h[k]
+            }
+        })
+        .collect()
 }
 
 /// The rate each sample rises at, m a year: from the low stand to its noise's height in `WEAR_YEARS` on land, none on
@@ -212,7 +246,13 @@ fn rate(rise: &[f64], open: &[bool]) -> Vec<f64> {
 /// with the land and its rebound. It books what is taken and what settles in `books`, and returns the
 /// stage's marks (`Marks`): the load to the open low ground and what settled over all its steps, the lowering of its
 /// last.
-fn run(g: &Grid, h: &mut [f64], (up, open, draw): (&[f64], &[bool], &[f64]), (bed, years, steps): (&mut Bed, f64, usize), books: &mut Books) -> Marks {
+fn run(
+    g: &Grid,
+    h: &mut [f64],
+    (up, open, draw): (&[f64], &[bool], &[f64]),
+    (bed, years, steps): (&mut Bed, f64, usize),
+    books: &mut Books,
+) -> Marks {
     let dt = years / steps as f64;
     let mut marks = Marks { offshore: vec![0.0; g.n()], settled: vec![0.0; g.n()], lowers: vec![0.0; g.n()], drained: Vec::new() };
     let volume = |x: &dyn Fn(usize) -> f64| (0..g.n()).filter(|&i| !open[i]).map(|i| x(i) * g.area(i)).sum::<f64>();

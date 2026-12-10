@@ -79,7 +79,8 @@ pub fn to_liquid(w: &World, i: usize, need: f64) -> (f64, usize) {
     if i >= ways.open.len() {
         return (f64::INFINITY, i);
     }
-    let field = ways.fields[k].get_or_init(|| shortest(w, &ways.land, (0..ways.open.len()).filter(|&c| ways.open[c] >= 10f64.powi(k as i32))));
+    let field =
+        ways.fields[k].get_or_init(|| shortest(w, &ways.land, (0..ways.open.len()).filter(|&c| ways.open[c] >= 10f64.powi(k as i32))));
     (field[i].0, field[i].1 as usize)
 }
 
@@ -107,7 +108,10 @@ pub fn fetched(w: &mut World, asks: &[(usize, usize, f64)]) {
         *gained.entry(to).or_insert(0.0) += got;
     }
     apply(w, &[], &moves);
-    let q: Vec<(usize, f64)> = gained.into_iter().map(|(i, mol)| (i, crate::flow::gain(w, i, |c, j| if c == Class::Ground && j == k { -mol } else { 0.0 }, 0.0))).collect();
+    let q: Vec<(usize, f64)> = gained
+        .into_iter()
+        .map(|(i, mol)| (i, crate::flow::gain(w, i, |c, j| if c == Class::Ground && j == k { -mol } else { 0.0 }, 0.0)))
+        .collect();
     crate::store::fall_heat(w, Class::Ground, q);
 }
 
@@ -120,7 +124,8 @@ pub fn ways_to_liquid(w: &mut World) {
     let (cells, month) = (w.mesh.cells(), w.cfg.calendar().month as f64);
     let n = cells.n();
     let volume = Parts::of(&w.chem).map_or(f64::INFINITY, |p| w.chem.molar_volume(p.liquid, crate::chem::Phase::Liquid));
-    let open: Vec<f64> = (0..n).map(|i| place(w, i).liquid * cells.area()[i] / volume + w.liquid_month.get(i).map_or(0.0, |&f| f as f64 * month)).collect();
+    let open: Vec<f64> =
+        (0..n).map(|i| place(w, i).liquid * cells.area()[i] / volume + w.liquid_month.get(i).map_or(0.0, |&f| f as f64 * month)).collect();
     let land: Vec<bool> = (0..n).map(|i| super::land(w, i) > 0.0).collect();
     w.life.to_liquid = Ways { open, land, fields: Default::default() };
 }
@@ -168,4 +173,3 @@ impl Ord for Far {
         self.0.total_cmp(&other.0)
     }
 }
-

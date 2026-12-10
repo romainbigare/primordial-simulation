@@ -46,7 +46,8 @@ struct Under {
 /// there; else that floor lies under it too), with a halving of the span between `lo` and a level over it at each turn:
 /// the line through the floors under `lo` meets `vol` over the level, as what they take only grows faster above.
 pub(super) fn level_with(parts: &[(&Part, f64)], vol: f64, extra: impl Fn(usize, f64) -> f64) -> Level {
-    let (low, high) = parts.iter().map(|&(p, z)| p.span(z)).fold((f64::INFINITY, f64::NEG_INFINITY), |(l, h), s| (l.min(s[0]), h.max(s[1])));
+    let (low, high) =
+        parts.iter().map(|&(p, z)| p.span(z)).fold((f64::INFINITY, f64::NEG_INFINITY), |(l, h), s| (l.min(s[0]), h.max(s[1])));
     // What the floors under `x` sum to, `from` the counts of floors under a level at or under `x` (none: count all).
     let under = |x: f64, from: Option<&Under>| {
         debug_assert!(from.is_none_or(|f| f.at <= x), "a level read under the one its counts start from");
@@ -69,7 +70,11 @@ pub(super) fn level_with(parts: &[(&Part, f64)], vol: f64, extra: impl Fn(usize,
     loop {
         // The lowest level at which a floor not under `lo` comes under (`entry`): the line through the floors under `lo`
         // holds up to there.
-        let next = parts.iter().zip(&at_lo.count).filter_map(|(&(p, z), &k)| p.floors().get(k).map(|f| entry(z, f.0))).fold(f64::INFINITY, f64::min);
+        let next = parts
+            .iter()
+            .zip(&at_lo.count)
+            .filter_map(|(&(p, z), &k)| p.floors().get(k).map(|f| entry(z, f.0)))
+            .fold(f64::INFINITY, f64::min);
         if at_lo.area > 0.0 {
             let x = (vol - at_lo.extra + at_lo.moment) / at_lo.area;
             if x < next {

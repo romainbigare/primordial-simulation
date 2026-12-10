@@ -1,11 +1,11 @@
 //! What a slot builds from its fuel and the minerals of the ground.
 
+use super::*;
 use crate::cover::around::Around;
 use crate::cover::budget::{self, BUILDING, EXUDED, ROUNDED, SEEDS};
 use crate::cover::{Cover, Parts, FUEL, GROUPS, NP, SLOTS, WALL};
 use crate::mols::Mols;
 use crate::{Counters, World};
-use super::*;
 
 /// The slots of cover `c` in `order` (cell `i`, that reads `a`) grow over `dt` (`grow_slot`), each as its slot `s` in
 /// the month says, whether it pays (`pays`) and whether it is in season (`season`), its parts `p` holding `e` J a mol.
@@ -15,13 +15,33 @@ use super::*;
 /// one more kg would not pay a slot builds living cover no more, but walls alone while its plants lack them; out of
 /// season it builds nothing: its fuel is its store, kept for the leaves it builds anew. What a slot builds goes to its
 /// groups of plants by `Cover::growth`.
-pub(super) fn grow(w: &World, c: &mut Cover, (p, e): (&Parts, &[f64; NP]), (s, pays, season): (&[Slot; SLOTS], [bool; SLOTS], [bool; SLOTS]), order: &[usize], (i, a, dt): (usize, &Around, f64), (b, counts): (&mut Books, &mut Counters)) {
+pub(super) fn grow(
+    w: &World,
+    c: &mut Cover,
+    (p, e): (&Parts, &[f64; NP]),
+    (s, pays, season): (&[Slot; SLOTS], [bool; SLOTS], [bool; SLOTS]),
+    order: &[usize],
+    (i, a, dt): (usize, &Around, f64),
+    (b, counts): (&mut Books, &mut Counters),
+) {
     let mm = p.mm(&w.chem);
     let growth = c.growth(&w.cfg.phys, (&mm, w.chem.subs[p.sub[WALL]].density[0]), crate::cover::ground(w, i), order);
-    let plans: Vec<_> = order.iter().map(|&x| (season[x] && (pays[x] || crate::cover::build::frame_short(w, c, p, x, &s[x]) <= 0.0)).then(|| crate::cover::build::per_kg(w, c, p, x, (&s[x], &growth[x]))).flatten()).collect();
+    let plans: Vec<_> = order
+        .iter()
+        .map(|&x| {
+            (season[x] && (pays[x] || crate::cover::build::frame_short(w, c, p, x, &s[x]) <= 0.0))
+                .then(|| crate::cover::build::per_kg(w, c, p, x, (&s[x], &growth[x])))
+                .flatten()
+        })
+        .collect();
     // (A lone slot of a lone patch's share is all of it.)
     let shared = order.len() > 1 || c.patch_count() > 1;
-    let wants: Vec<_> = order.iter().zip(&plans).filter(|_| shared).map(|(&x, k)| k.as_ref().map_or(Mols::zero(w.chem.ns()), |k| crate::cover::build::wants(w, (c, k), p, x, &s[x]))).collect();
+    let wants: Vec<_> = order
+        .iter()
+        .zip(&plans)
+        .filter(|_| shared)
+        .map(|(&x, k)| k.as_ref().map_or(Mols::zero(w.chem.ns()), |k| crate::cover::build::wants(w, (c, k), p, x, &s[x])))
+        .collect();
     let ns = w.chem.ns();
     let roots: Vec<f64> = order.iter().map(|&x| s[x].drunk / crate::cover::upkeep::uptake(&w.cfg.phys, &c.genes[x])).collect();
     let mut got = vec![Mols::zero(ns); order.len()];
@@ -82,7 +102,16 @@ pub(super) fn shares(held: f64, want: &[f64], roots: &[f64]) -> Vec<f64> {
 /// groups of plants by `growth` (`Cover::grew`); it counts what it built (`Counters::grown`), exudes the fuel past its
 /// reserve it could not use (out of season its fuel is its store), and sets what rounding left below zero to zero.
 #[allow(clippy::too_many_arguments)]
-pub(super) fn grow_slot(w: &World, c: &mut Cover, (p, e): (&Parts, &[f64; NP]), x: usize, (s, pays, season, plan, growth): (&Slot, bool, bool, Option<&crate::cover::build::PerKg>, &[f64; GROUPS]), (i, tick, t, dt): (usize, u64, f64, f64), ground: &mut [f64], (b, counts): (&mut Books, &mut Counters)) {
+pub(super) fn grow_slot(
+    w: &World,
+    c: &mut Cover,
+    (p, e): (&Parts, &[f64; NP]),
+    x: usize,
+    (s, pays, season, plan, growth): (&Slot, bool, bool, Option<&crate::cover::build::PerKg>, &[f64; GROUPS]),
+    (i, tick, t, dt): (usize, u64, f64, f64),
+    ground: &mut [f64],
+    (b, counts): (&mut Books, &mut Counters),
+) {
     let mm = p.mm(&w.chem);
     let (held, sent, made, out) = (budget::held(e, &c.mol[x]), b.budget[SEEDS], c.built(&mm, x), c.seeds.len());
     if let Some(k) = plan {

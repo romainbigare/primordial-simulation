@@ -1,16 +1,19 @@
 //! The lines a run prints: what it is, the liquid's start, one line every `--every` years, the rivers and the speed.
 
 use pcore::check::Totals;
+use pcore::store::Class;
 use pcore::{World, AIR};
+use std::time::Duration;
 use tape::{Recorder, Spent, TAPE};
 use tape::{RIVER_CATCH, RIVER_FLOOR};
 use worldgen::life::Seeding;
-use pcore::store::Class;
-use std::time::Duration;
 
 /// Which run this is: its seed and size, and how its cover is placed.
 pub fn config(w: &World, how: &Seeding) -> String {
-    format!("config: seed {}, {}x{}, start: the cover with {} rounds of mutation, {} of it fixers", w.seed, w.map.w, w.map.h, how.rounds, how.fixers)
+    format!(
+        "config: seed {}, {}x{}, start: the cover with {} rounds of mutation, {} of it fixers",
+        w.seed, w.map.w, w.map.h, how.rounds, how.fixers
+    )
 }
 
 /// The heat that came in at each open edge of the map since the start (`Counters::edges`), W per m of the edge it stands
@@ -77,13 +80,22 @@ pub fn year(w: &World, y: u64, t0: &Totals, clock: &Clock) -> String {
     let ((de, dq), now) = (pcore::check::drift(w, t0), pcore::check::totals(w));
     let each: Vec<String> = (0..now.elems.len()).map(|j| format!("{:+.1e}", pcore::check::elem_drift(&now, t0, j))).collect();
     let years = (y - clock.since) as f64;
-    let ms: Vec<f64> = clock.spent.iter().zip(&clock.printed).map(|(now, before)| (*now - *before).as_secs_f64() * 1000.0 / years).collect();
+    let ms: Vec<f64> =
+        clock.spent.iter().zip(&clock.printed).map(|(now, before)| (*now - *before).as_secs_f64() * 1000.0 / years).collect();
     let stage = |s: pcore::Stage| pcore::Pass::ALL.iter().zip(&ms).filter(|(p, _)| p.stage() == s).map(|(_, x)| x).sum::<f64>();
     let cover = pcore::cover::sums(w);
-    let (kg, slots, kinds) = (cover.iter().map(|s| s.kg).sum::<f64>(), cover.iter().map(|s| s.slots).sum::<f64>(), cover.iter().filter(|s| s.slots > 0.0).count());
+    let (kg, slots, kinds) = (
+        cover.iter().map(|s| s.kg).sum::<f64>(),
+        cover.iter().map(|s| s.slots).sum::<f64>(),
+        cover.iter().filter(|s| s.slots > 0.0).count(),
+    );
     let takers = pcore::fauna::sums(w);
     let (died, moved) = (&w.counts.takers_died, &w.counts.takers_moved);
-    let takers = if takers.is_empty() { String::new() } else { format!(", takers {} (since the start: died unpaid {:.0}, worn {:.0}, frozen {:.0}, short of liquid {:.0}, eaten {:.0}, broken {:.0}, drowned {:.0}, burnt {:.0}; walked to other cells {:.0} members, {:.2e} kg m)", takers.iter().map(|[n, kg]| format!("{n:.0}/{kg:.2e} kg")).collect::<Vec<_>>().join(" "), died[pcore::life::SPENT as usize], died[pcore::life::AGE as usize], died[pcore::life::PHASE as usize], died[pcore::life::LACK as usize], died[pcore::life::TAKEN as usize], died[pcore::life::BROKEN as usize], died[pcore::life::DROWNED as usize], died[pcore::life::FLAME as usize], moved[0], moved[1]) };
+    let takers = if takers.is_empty() {
+        String::new()
+    } else {
+        format!(", takers {} (since the start: died unpaid {:.0}, worn {:.0}, frozen {:.0}, short of liquid {:.0}, eaten {:.0}, broken {:.0}, drowned {:.0}, burnt {:.0}; walked to other cells {:.0} members, {:.2e} kg m)", takers.iter().map(|[n, kg]| format!("{n:.0}/{kg:.2e} kg")).collect::<Vec<_>>().join(" "), died[pcore::life::SPENT as usize], died[pcore::life::AGE as usize], died[pcore::life::PHASE as usize], died[pcore::life::LACK as usize], died[pcore::life::TAKEN as usize], died[pcore::life::BROKEN as usize], died[pcore::life::DROWNED as usize], died[pcore::life::FLAME as usize], moved[0], moved[1])
+    };
     format!(
         "year {y}: element drift {de:.2e} ({}), energy drift {dq:.2e}, potential energy gained {:.3e} J, heat not given {:.2e} J, rounded to zero {:.1e} mol {:.1e} J, cover {kg:.3e} kg in {slots} slots of {kinds} starting kinds{takers}; ms/yr flow {:.0}, change {:.0}, cover {:.0}, tape {:.0}",
         each.join(" "),

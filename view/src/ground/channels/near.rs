@@ -1,11 +1,11 @@
 //! The channels near a window, and the field each lays on its texels.
 
+use super::*;
 use crate::ground::bends::{Bends, Reaches};
 use crate::ground::mend::STRIP;
 use crate::ground::shore::drowned;
 use crate::ground::valley::{carve, VALLEY_M};
 use pcore::space::network::NONE;
-use super::*;
 
 impl<'a> Channels<'a> {
     /// The channels `r`, their pieces starting as `bends` holds, the lines of `strips` carrying their wetness index,
@@ -77,7 +77,15 @@ impl<'a> Channels<'a> {
     /// Lay the piece from `a` to `b` of the line `l` into the texels of `win` within its reach that it lies nearer
     /// than `best` holds (over its scale), that `takes` it and that lie out of the bed of the channel it joins: `put`
     /// gets the texel, its distance signed by the side, m, and the share of the piece its nearest point lies along.
-    fn lay(&self, win: &Window, l: &Near, ab: [[f64; 2]; 2], best: &mut [f64], takes: &dyn Fn(usize) -> bool, put: &mut dyn FnMut(usize, f64, f64)) {
+    fn lay(
+        &self,
+        win: &Window,
+        l: &Near,
+        ab: [[f64; 2]; 2],
+        best: &mut [f64],
+        takes: &dyn Fn(usize) -> bool,
+        put: &mut dyn FnMut(usize, f64, f64),
+    ) {
         about(win, l, ab, &mut |i, at, side, d2, t| {
             let near = (d2.sqrt() - l.claims).max(0.0) / l.scale + NEAREST_TIE * d2.sqrt();
             if near < best[i] && takes(i) && !l.join.is_some_and(|j| j.holds(at)) {
@@ -97,12 +105,28 @@ impl<'a> Channels<'a> {
         self.mend(&mut f, &all, &near);
         let (other, other_dist) = self.others(&f, &all, &near);
         let heads = |q: usize| self.r.s.main[q] == NONE || !self.strips[self.r.s.main[q] as usize];
-        let bank = crate::ground::wetness::bank_lines(&all, near.iter().filter(|l| banks_read(all.k) && self.strips[l.q]).map(|l| (l.q, heads(l.q), l.drawn.line.iter().map(|v| v.p).collect())));
+        let bank = crate::ground::wetness::bank_lines(
+            &all,
+            near.iter()
+                .filter(|l| banks_read(all.k) && self.strips[l.q])
+                .map(|l| (l.q, heads(l.q), l.drawn.line.iter().map(|v| v.p).collect())),
+        );
         fn cut<T: Copy>(v: &[T], high: usize, m: usize, wide: usize) -> Vec<T> {
             (0..high).flat_map(|y| v[(y + m) * wide + m..(y + m + 1) * wide - m].iter().copied()).collect()
         }
         let c = |v: &[f64]| cut(v, win.high, m, wide);
-        Field { dist: c(&f.dist), sample: cut(&f.sample, win.high, m, wide), along: c(&f.along), calm: c(&f.calm), valley: c(&f.valley), weight: c(&f.weight), mouth: cut(&f.mouth, win.high, m, wide), bank: cut(&bank, win.high, m, wide), other: cut(&other, win.high, m, wide), other_dist: c(&other_dist) }
+        Field {
+            dist: c(&f.dist),
+            sample: cut(&f.sample, win.high, m, wide),
+            along: c(&f.along),
+            calm: c(&f.calm),
+            valley: c(&f.valley),
+            weight: c(&f.weight),
+            mouth: cut(&f.mouth, win.high, m, wide),
+            bank: cut(&bank, win.high, m, wide),
+            other: cut(&other, win.high, m, wide),
+            other_dist: c(&other_dist),
+        }
     }
 
     /// Of each texel of `win` that holds a channel in `f`, the nearest line of `near` of another channel within
@@ -119,7 +143,12 @@ impl<'a> Channels<'a> {
                     let d = d2.sqrt() * self.r.metres;
                     let held = f.sample[i];
                     let texel = [win.x0 + (i % win.wide) as i64, win.y0 + (i / win.wide) as i64];
-                    if held != NONE && d2 <= most * most && d < dist[i] && head(held) != head(l.q as u32) && names(self.r.s, texel, win.k, l.q as u32) {
+                    if held != NONE
+                        && d2 <= most * most
+                        && d < dist[i]
+                        && head(held) != head(l.q as u32)
+                        && names(self.r.s, texel, win.k, l.q as u32)
+                    {
                         (other[i], dist[i]) = (l.q as u32, d);
                     }
                 });
@@ -133,12 +162,25 @@ impl<'a> Channels<'a> {
     /// into the texels that hold its own channel's line (the line from the same head, `Bends::head`) or none.
     fn laid(&self, win: &Window, near: &[Near], reach_valley: f64) -> Field {
         let n = win.wide * win.high;
-        let mut f = Field { dist: vec![NO_CHANNEL_M; n], sample: vec![NONE; n], along: vec![0.0; n], calm: vec![NO_CHANNEL_M; n], valley: vec![0.0; n], weight: vec![0.0; n], mouth: vec![[0.0; 2]; n], bank: Vec::new(), other: Vec::new(), other_dist: Vec::new() };
+        let mut f = Field {
+            dist: vec![NO_CHANNEL_M; n],
+            sample: vec![NONE; n],
+            along: vec![0.0; n],
+            calm: vec![NO_CHANNEL_M; n],
+            valley: vec![0.0; n],
+            weight: vec![0.0; n],
+            mouth: vec![[0.0; 2]; n],
+            bank: Vec::new(),
+            other: Vec::new(),
+            other_dist: Vec::new(),
+        };
         // Of each texel, how near the line it holds lies, over the line's scale.
         let mut best = vec![f64::INFINITY; n];
         for l in near.iter().filter(|l| l.shown) {
             for w in l.drawn.line.windows(2) {
-                self.lay(win, l, [w[0].p, w[1].p], &mut best, &|_| true, &mut |i, d, t| (f.dist[i], f.sample[i], f.along[i]) = (d, l.q as u32, w[0].s + (w[1].s - w[0].s) * t));
+                self.lay(win, l, [w[0].p, w[1].p], &mut best, &|_| true, &mut |i, d, t| {
+                    (f.dist[i], f.sample[i], f.along[i]) = (d, l.q as u32, w[0].s + (w[1].s - w[0].s) * t)
+                });
                 let (width, depth) = self.r.bed_of(l.q);
                 about(win, l, [w[0].p, w[1].p], &mut |i, _, _, d2, _| {
                     let mouth = drowned(width, depth, d2.sqrt() * self.r.metres);

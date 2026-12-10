@@ -40,6 +40,7 @@ impl World {
     /// The channel in cell `i` that carries `flux` mol/s (its own: `World::liquid_flux`), as a volume at the mol per m³
     /// of the liquid its ground holds (`liquid_in`); none where it holds none.
     pub fn channel(&self, i: usize, flux: f64) -> Channel {
-        self.liquid_in(i, self.stock(crate::store::Node::ground(i))).map_or_else(Channel::default, |(_, per_m3)| self.cfg.phys.channel(flux / per_m3))
+        self.liquid_in(i, self.stock(crate::store::Node::ground(i)))
+            .map_or_else(Channel::default, |(_, per_m3)| self.cfg.phys.channel(flux / per_m3))
     }
 }

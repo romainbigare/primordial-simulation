@@ -46,7 +46,8 @@ impl Reader<'_> {
         let w = self.w;
         let per_m3 = w.liquid_in(i, w.stock(crate::store::Node::ground(i))).map(|l| l.1);
         let sheet = (crate::flow::sheet_m3(w, i) > 0.0).then(|| crate::flow::sheet_levels(w, &[i])[0]).filter(|l| *l != 0.0);
-        let stems = crate::cover::Parts::of(&w.chem).map_or_else(Vec::new, |p| w.life.cover(i).stems(&w.chem, &w.cfg.phys, &p, crate::contract::land(w, i)));
+        let stems = crate::cover::Parts::of(&w.chem)
+            .map_or_else(Vec::new, |p| w.life.cover(i).stems(&w.chem, &w.cfg.phys, &p, crate::contract::land(w, i)));
         self.cache.stems.push(Stems::of(stems));
         let c = Cell { per_m3, sheet, stems: (self.cache.stems.len() - 1) as u32 };
         self.cache.cells.insert(i, c);
@@ -69,7 +70,11 @@ impl Ground for Reader<'_> {
         let read = self.cell(cell);
         let pond = if p == NONE { f64::NAN } else { self.levels.get(p as usize).copied().unwrap_or(f64::NAN) };
         let start = if p != NONE {
-            if pond > s.h[k] { pond - s.h[k] } else { 0.0 }
+            if pond > s.h[k] {
+                pond - s.h[k]
+            } else {
+                0.0
+            }
         } else {
             read.sheet.map_or(0.0, |l| (l - s.h[k]).max(0.0))
         };

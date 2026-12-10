@@ -35,7 +35,13 @@ pub fn shareable(work: impl IntoIterator<Item = usize>) -> usize {
 /// the pool where the other threads could take `work` instructions of it (`pays`), else in order on the calling thread.
 /// The rows are cut into tasks only as far as other threads are idle (work stealing): a row may cost a few
 /// multiplications or a balance solved by iteration, and a fixed size of task suited only one of them.
-pub fn rows<S>(out: &mut [f64], width: usize, work: usize, init: impl Fn() -> S + Sync + Send, f: impl Fn(&mut S, usize, &mut [f64]) + Sync + Send) {
+pub fn rows<S>(
+    out: &mut [f64],
+    width: usize,
+    work: usize,
+    init: impl Fn() -> S + Sync + Send,
+    f: impl Fn(&mut S, usize, &mut [f64]) + Sync + Send,
+) {
     if width == 0 || out.is_empty() {
         return;
     }
@@ -77,7 +83,11 @@ pub fn each_init<T: Send, S>(items: &mut [T], work: usize, init: impl Fn() -> S 
 /// `f` on what each block of `work` is given (its index, its count of work, and what it is given), with a scratch made
 /// by `init` once per thread (`each_init`), the most work first so the last to end is a small one (longest processing
 /// time first, Graham 1969; ties by index): the blocks of Change's reactors under one air node (`change/rows.rs`).
-pub fn longest_first<T: Send, S>(mut work: Vec<(usize, usize, T)>, init: impl Fn() -> S + Sync + Send, f: impl Fn(&mut S, &mut T) + Sync + Send) {
+pub fn longest_first<T: Send, S>(
+    mut work: Vec<(usize, usize, T)>,
+    init: impl Fn() -> S + Sync + Send,
+    f: impl Fn(&mut S, &mut T) + Sync + Send,
+) {
     work.sort_by_key(|x| (std::cmp::Reverse(x.1), x.0));
     let total = work.iter().map(|x| x.1).sum();
     each_init(&mut work, total, init, |s, x| f(s, &mut x.2));
@@ -113,7 +123,12 @@ pub fn map_n<R: Send>(n: usize, work: usize, f: impl Fn(usize) -> R + Sync + Sen
 }
 
 /// `map_n` with a scratch `state` made by `init` once per task of the pool, not per item (`each_init`).
-pub fn map_n_init<R: Send, S>(n: usize, work: usize, init: impl Fn() -> S + Sync + Send, f: impl Fn(&mut S, usize) -> R + Sync + Send) -> Vec<R> {
+pub fn map_n_init<R: Send, S>(
+    n: usize,
+    work: usize,
+    init: impl Fn() -> S + Sync + Send,
+    f: impl Fn(&mut S, usize) -> R + Sync + Send,
+) -> Vec<R> {
     #[cfg(feature = "threads")]
     if pays(work) {
         use rayon::prelude::*;

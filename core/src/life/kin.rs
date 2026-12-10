@@ -26,7 +26,13 @@ pub fn kin<G>(genes: &[G], root: &[u32], (g, r): (&G, u32), within: f32, distanc
 
 /// Of the entries of genes `genes` and starting kinds `root`, all of starting kind `r` within `within` of genes `g` by
 /// `distance`.
-pub fn kins<'a, G>(genes: &'a [G], root: &'a [u32], (g, r): (&'a G, u32), within: f32, distance: impl Fn(&G, &G) -> f32 + 'a) -> impl Iterator<Item = usize> + 'a {
+pub fn kins<'a, G>(
+    genes: &'a [G],
+    root: &'a [u32],
+    (g, r): (&'a G, u32),
+    within: f32,
+    distance: impl Fn(&G, &G) -> f32 + 'a,
+) -> impl Iterator<Item = usize> + 'a {
     (0..root.len()).filter(move |&x| root[x] == r && distance(&genes[x], g) <= within)
 }
 

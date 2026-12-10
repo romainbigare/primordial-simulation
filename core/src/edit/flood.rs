@@ -79,16 +79,33 @@ impl World {
         let s = c.ground();
         let kept: Vec<_> = c.samples().filter(|p| c.keeps(p.k, p.peak)).collect();
         let fastest = kept.iter().map(|p| p.fast).fold(0.0f64, f64::max);
-        let flooded: Vec<Flooded> = kept.iter().map(|p| {
-            let place = self.sample_place(p.k, s.across);
-            let rank = if fastest > 0.0 { 1.0 - p.fast / fastest } else { 1.0 };
-            Flooded { k: p.k, cell: self.cell_under(place), place, level: p.z + p.peak, head: p.peak, deep_s: p.deep_s, end: p.end, rank, push: p.push, lean: p.lean, rush: p.rush }
-        }).collect();
+        let flooded: Vec<Flooded> = kept
+            .iter()
+            .map(|p| {
+                let place = self.sample_place(p.k, s.across);
+                let rank = if fastest > 0.0 { 1.0 - p.fast / fastest } else { 1.0 };
+                Flooded {
+                    k: p.k,
+                    cell: self.cell_under(place),
+                    place,
+                    level: p.z + p.peak,
+                    head: p.peak,
+                    deep_s: p.deep_s,
+                    end: p.end,
+                    rank,
+                    push: p.push,
+                    lean: p.lean,
+                    rush: p.rush,
+                }
+            })
+            .collect();
         let surge = c.landing.is_some();
         if surge && !flooded.iter().any(|f| crate::contract::land(self, f.cell) > 0.0) {
             return false;
         }
-        self.keep_streams(&c.samples().filter(|p| p.through >= crate::flow::FLOOD_LEAST_M3S).map(|p| (p.k as u32, p.through)).collect::<Vec<_>>());
+        self.keep_streams(
+            &c.samples().filter(|p| p.through >= crate::flow::FLOOD_LEAST_M3S).map(|p| (p.k as u32, p.through)).collect::<Vec<_>>(),
+        );
         let stands = c.samples().map(|p| (p.k, (p.end - p.start) * p.area)).filter(|v| v.1 != 0.0).collect();
         // (What ran back into a body a surge rose from is its own liquid: none of it is laid. Of two surges from two
         // bodies, what one's liquid ran into the other's body is laid in neither: the liquid is the open liquid's.)
@@ -223,7 +240,13 @@ impl World {
     /// kg/m² (`wrack`; `Aftermath::flood`: the latest course's end where it ended, the deepest and the sum of all floods
     /// since its sheet last ran off), kept of the samples that are land still, out of the liquid that stands
     /// (`flow::dry_at`: a shore scoured under the planet's level is the open liquid's).
-    fn count_flood(&mut self, flooded: &[Flooded], standing: &[(usize, f64)], sheet: &[(usize, f64)], (mud, wrack): (&[f32], &BTreeMap<usize, f64>)) {
+    fn count_flood(
+        &mut self,
+        flooded: &[Flooded],
+        standing: &[(usize, f64)],
+        sheet: &[(usize, f64)],
+        (mud, wrack): (&[f32], &BTreeMap<usize, f64>),
+    ) {
         let n = self.mesh.cells().n();
         let (s, ponds) = (self.terrain_samples(), self.pond_levels());
         let (c, after) = (&mut self.counts, &mut self.aftermath);
@@ -294,7 +317,11 @@ fn fill_level(s: &Samples, levels: &[f64], ks: &[usize], m3: f64, pass: f64) -> 
     let mut hi = pass;
     for _ in 0..FILL_HALVINGS {
         let mid = 0.5 * (lo + hi);
-        if holds(mid) < m3 { lo = mid } else { hi = mid }
+        if holds(mid) < m3 {
+            lo = mid
+        } else {
+            hi = mid
+        }
     }
     lo
 }

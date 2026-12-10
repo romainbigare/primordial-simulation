@@ -21,5 +21,9 @@ pub(super) fn holds(mineral: f64, fine: f64, organic: f64) -> f64 {
 /// The share of a mineral in loose ground whose sites hold the minerals of `holds` m³ of liquid (`Soil::holds`) that
 /// stays dissolved in `liquid` m³ of it: the rest sits on the sites.
 pub fn dissolved(holds: f64, liquid: f64) -> f64 {
-    if liquid > 0.0 { liquid / (liquid + holds) } else { 0.0 }
+    if liquid > 0.0 {
+        liquid / (liquid + holds)
+    } else {
+        0.0
+    }
 }

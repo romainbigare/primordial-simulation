@@ -48,7 +48,9 @@ impl Planet {
             area[r] += a;
             lat[r] += a * air.lat()[j];
             sum[r].iter_mut().zip(one).for_each(|(x, v)| *x += a * v);
-            (0..ns).for_each(|k| share[r][k] += a * w.store.amounts(crate::store::Class::Air)[k * air.n() + j] / s.nt[j].max(f64::MIN_POSITIVE));
+            (0..ns).for_each(|k| {
+                share[r][k] += a * w.store.amounts(crate::store::Class::Air)[k * air.n() + j] / s.nt[j].max(f64::MIN_POSITIVE)
+            });
         }
         for r in 0..rows {
             lat[r] /= area[r];
@@ -63,7 +65,13 @@ impl Planet {
     /// row holds, as the air across the pole is the same row's. Across the equator it is the other half's air in its own
     /// season.
     pub(super) fn at(&self, lat: f64, season: f64) -> Beyond {
-        let (lat, turn) = if lat > 90.0 { (180.0 - lat, -1.0) } else if lat < -90.0 { (-180.0 - lat, -1.0) } else { (lat, 1.0) };
+        let (lat, turn) = if lat > 90.0 {
+            (180.0 - lat, -1.0)
+        } else if lat < -90.0 {
+            (-180.0 - lat, -1.0)
+        } else {
+            (lat, 1.0)
+        };
         let (rows, ns) = (self.lat.len(), self.share.len() / (self.lat.len() * self.months).max(1));
         // The rows run north to south: the row at or north of `lat`, and how far toward the next.
         let r = self.lat.iter().rposition(|&l| l >= lat).unwrap_or(0).min(rows.saturating_sub(2));
@@ -71,10 +79,21 @@ impl Planet {
         // Month m is the table's at the end of month m: the one at or before `season`, and how far toward the next.
         let at = (season * self.months as f64 - 1.0).rem_euclid(self.months as f64);
         let (m, g) = (at.floor() as usize % self.months, at.fract());
-        let weights = [(r, m, (1.0 - f) * (1.0 - g)), (r, (m + 1) % self.months, (1.0 - f) * g), (r + 1, m, f * (1.0 - g)), (r + 1, (m + 1) % self.months, f * g)];
+        let weights = [
+            (r, m, (1.0 - f) * (1.0 - g)),
+            (r, (m + 1) % self.months, (1.0 - f) * g),
+            (r + 1, m, f * (1.0 - g)),
+            (r + 1, (m + 1) % self.months, f * g),
+        ];
         let of = |v: &[f64]| weights.iter().map(|&(r, m, x)| x * v[r * self.months + m]).sum::<f64>();
         // The warmth's gradient toward the south at those months, between the two rows.
-        let south = turn * weights.iter().map(|&(r0, m, x)| x * (self.warmth[(r0 + 1).min(rows - 1) * self.months + m] - self.warmth[r0.min(rows - 2) * self.months + m])).sum::<f64>()
+        let south = turn
+            * weights
+                .iter()
+                .map(|&(r0, m, x)| {
+                    x * (self.warmth[(r0 + 1).min(rows - 1) * self.months + m] - self.warmth[r0.min(rows - 2) * self.months + m])
+                })
+                .sum::<f64>()
             / self.row_m;
         let share = (0..ns).map(|k| weights.iter().map(|&(r, m, x)| x * self.share[(r * self.months + m) * ns + k]).sum()).collect();
         Beyond { t: of(&self.t), warmth: of(&self.warmth), south, mol: of(&self.mol), share }

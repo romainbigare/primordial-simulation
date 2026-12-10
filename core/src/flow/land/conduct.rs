@@ -1,8 +1,13 @@
 //! Heat conducted sideways between ground nodes, and the layers of a node.
 
-use crate::flow::{on_land, scratch::Scratch};
-use crate::{ground::heat_above_floor, solve::sweep::{sweep, Net}, store::{apply, Class, LinkFlux}, World};
 use super::*;
+use crate::flow::{on_land, scratch::Scratch};
+use crate::{
+    ground::heat_above_floor,
+    solve::sweep::{sweep, Net},
+    store::{apply, Class, LinkFlux},
+    World,
+};
 
 /// Heat conducts sideways through the ground's active layer over `dt` seconds: an explicit sweep on the cells' links
 /// (`sweep::sweep`; rock passes a 2 km cell's heat to its neighbours in about 70,000 years, so a year is far below the
@@ -58,7 +63,15 @@ pub(super) fn surface_of(w: &World, s: &Scratch, i: usize, t: f64, molten: impl 
 /// is molten (of it liquid its share by `Sp::liquid`): the volume and volume × reflectance of each of [soft solid,
 /// liquid, loose solid] top down, m³; its solid surface, m; and of its soft cover the heat resistance, m² K/W, and the melting point, K: its solids' melting points
 /// `melt(k)` (lowered by what is dissolved, `Chemistry::melt_in`), a mean by volume; infinite with no cover.
-pub(in crate::flow) fn layers(w: &World, s: &Scratch, (i, part, ground): (usize, f64, f64), (t, free): (f64, f64), amt: impl Fn(usize) -> f64, molten: impl Fn(usize) -> f64, melt: impl Fn(usize) -> f64) -> ([f64; 6], f64, [f64; 2]) {
+pub(in crate::flow) fn layers(
+    w: &World,
+    s: &Scratch,
+    (i, part, ground): (usize, f64, f64),
+    (t, free): (f64, f64),
+    amt: impl Fn(usize) -> f64,
+    molten: impl Fn(usize) -> f64,
+    melt: impl Fn(usize) -> f64,
+) -> ([f64; 6], f64, [f64; 2]) {
     let (area, fix) = (w.mesh.cells().area()[i] * part, s.state.fix[i].map(|v| v * ground));
     let mut l = [0.0, 0.0, 0.0, 0.0, fix[0], fix[1]];
     let (mut z, mut cover) = (w.base_z + (s.state.bed[i].vol * ground + fix[0]) / area, [0.0; 2]);

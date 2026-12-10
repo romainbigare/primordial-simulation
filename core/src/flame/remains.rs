@@ -1,8 +1,8 @@
 //! What the remains lying on a cell hold, and when they last burnt.
 
+use super::*;
 use crate::cover::Parts;
 use crate::World;
-use super::*;
 
 /// The cured leaves standing on cell `i` (`Cover::cured`), kg a m² of its land (none where it holds no land).
 pub fn cured(w: &World, i: usize) -> f64 {

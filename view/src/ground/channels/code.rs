@@ -1,8 +1,8 @@
 //! The code of a texel by the channel it names, and the steps between texels.
 
+use super::*;
 use pcore::space::network::NONE;
 use pcore::space::samples::Samples;
-use super::*;
 
 /// The step from the sample that holds the centre of the texel at column `x` and row `y` of texels `k` samples a side
 /// to sample `q` of `s`, as one whole number: 1 + (dx + `STEP_MOST`) + (2 `STEP_MOST` + 1)(dy + `STEP_MOST`); 0 for

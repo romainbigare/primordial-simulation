@@ -143,7 +143,12 @@ impl World {
 
     /// The ground of each cell of `cells` moved as `move_ground` moves it, what its samples moved by written on the
     /// relief by `mark` (`Relief::shape`: shaped by an edit; `Relief::lay_built`: laid as a flow's load).
-    pub(super) fn move_ground_as(&mut self, cells: &BTreeMap<usize, Vec<(usize, f64)>>, (loose, mix): (f64, &[(usize, f64)]), mark: fn(&mut Relief, usize, f64, usize)) -> bool {
+    pub(super) fn move_ground_as(
+        &mut self,
+        cells: &BTreeMap<usize, Vec<(usize, f64)>>,
+        (loose, mix): (f64, &[(usize, f64)]),
+        mark: fn(&mut Relief, usize, f64, usize),
+    ) -> bool {
         let s = self.terrain_samples();
         let mut moved = false;
         for (&i, samples) in cells {
@@ -162,12 +167,22 @@ impl World {
     /// The ground of the cells `cut` lowered (`move_ground`, taking the loose ground first): what it took, m³ of each
     /// substance as solid (the mix a lay of it is made of), and its sum; none where no ground moved.
     pub(super) fn take_ground(&mut self, cut: &BTreeMap<usize, Vec<(usize, f64)>>) -> Option<(Vec<(usize, f64)>, f64)> {
-        let held = |w: &World| -> Vec<f64> { (0..w.chem.ns()).map(|k| cut.keys().map(|&i| w.stock(Node::ground(i))(k) + w.stock(Node::new(Class::Bed, i))(k)).sum()).collect() };
+        let held = |w: &World| -> Vec<f64> {
+            (0..w.chem.ns())
+                .map(|k| cut.keys().map(|&i| w.stock(Node::ground(i))(k) + w.stock(Node::new(Class::Bed, i))(k)).sum())
+                .collect()
+        };
         let was = held(self);
         if !self.move_ground(cut, 0.0, &[]) {
             return None;
         }
-        let mix: Vec<(usize, f64)> = was.iter().zip(held(self)).enumerate().map(|(k, (a, b))| (k, (a - b) * self.chem.molar_volume(k, crate::chem::Phase::Solid))).filter(|&(_, v)| v > 0.0).collect();
+        let mix: Vec<(usize, f64)> = was
+            .iter()
+            .zip(held(self))
+            .enumerate()
+            .map(|(k, (a, b))| (k, (a - b) * self.chem.molar_volume(k, crate::chem::Phase::Solid)))
+            .filter(|&(_, v)| v > 0.0)
+            .collect();
         let dug = mix.iter().map(|p| p.1).sum();
         Some((mix, dug))
     }
@@ -199,7 +214,9 @@ impl World {
         let (loose, rock) = (self.loose_m3(i), self.rock_m3(i));
         let from_loose = v.min(loose).min(on_cut(loose / self.mesh.cells().area()[i].max(f64::MIN_POSITIVE)));
         let from_rock = (v - from_loose).min(rock);
-        let take = |share: f64, at: &dyn Fn(usize) -> f64| (0..ns).map(|k| if self.holds_up(k) && share > 0.0 { -at(k) * share } else { 0.0 }).collect::<Vec<f64>>();
+        let take = |share: f64, at: &dyn Fn(usize) -> f64| {
+            (0..ns).map(|k| if self.holds_up(k) && share > 0.0 { -at(k) * share } else { 0.0 }).collect::<Vec<f64>>()
+        };
         let g = take(if loose > 0.0 { from_loose / loose } else { 0.0 }, &|k| self.g(k, i));
         let bed = take(if rock > 0.0 { from_rock / rock } else { 0.0 }, &|k| self.b(k, i));
         self.put(i, &g, &bed);

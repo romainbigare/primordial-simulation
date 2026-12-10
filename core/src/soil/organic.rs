@@ -22,20 +22,25 @@ pub struct Holdings {
 pub fn holdings(w: &World, means: &[Means]) -> Vec<Holdings> {
     let n = w.mesh.cells().n();
     let parts = crate::life::Parts::of(&w.chem);
-    let frame = parts.and_then(|p| w.chem.reactions.iter().find(|rx| rx.open > 1.0 && rx.inputs.iter().any(|q| q.0 as usize == p.sub[crate::life::WALL])));
+    let frame = parts.and_then(|p| {
+        w.chem.reactions.iter().find(|rx| rx.open > 1.0 && rx.inputs.iter().any(|q| q.0 as usize == p.sub[crate::life::WALL]))
+    });
     let year = w.cfg.calendar().year as f64;
-    (0..n).map(|i| {
-        let area = w.mesh.cells().area()[i];
-        let kg = |k: usize| w.g(k, i) * w.chem.subs[k].molar_mass / area;
-        let litter = parts.map_or(0.0, |p| p.sub.iter().map(|&k| kg(k)).sum());
-        let slow = (0..w.chem.ns()).filter(|&k| w.chem.subs[k].bound).map(kg).sum();
-        let mineral: f64 = w.chem.minerals().iter().map(|m| kg(m.0)).sum();
-        let m = means[i];
-        let depth = m.pore + m.stands;
-        let dissolved = crate::flow::dissolved(w, i);
-        let aired = crate::inside::aired(w, i, m.stands, crate::inside::land_filled(w, i).unwrap_or(m.pore / m.pores.max(1e-9)));
-        let moist = w.cfg.phys.wetness(depth);
-        let rot = frame.map_or(0.0, |rx| crate::change::open_catalyst(rx.open, moist) * rx.arrhenius(w.t_ground_last(i)) * aired * year);
-        Holdings { litter, slow, minerals: [mineral * dissolved, mineral * (1.0 - dissolved)], rot }
-    }).collect()
+    (0..n)
+        .map(|i| {
+            let area = w.mesh.cells().area()[i];
+            let kg = |k: usize| w.g(k, i) * w.chem.subs[k].molar_mass / area;
+            let litter = parts.map_or(0.0, |p| p.sub.iter().map(|&k| kg(k)).sum());
+            let slow = (0..w.chem.ns()).filter(|&k| w.chem.subs[k].bound).map(kg).sum();
+            let mineral: f64 = w.chem.minerals().iter().map(|m| kg(m.0)).sum();
+            let m = means[i];
+            let depth = m.pore + m.stands;
+            let dissolved = crate::flow::dissolved(w, i);
+            let aired = crate::inside::aired(w, i, m.stands, crate::inside::land_filled(w, i).unwrap_or(m.pore / m.pores.max(1e-9)));
+            let moist = w.cfg.phys.wetness(depth);
+            let rot =
+                frame.map_or(0.0, |rx| crate::change::open_catalyst(rx.open, moist) * rx.arrhenius(w.t_ground_last(i)) * aired * year);
+            Holdings { litter, slow, minerals: [mineral * dissolved, mineral * (1.0 - dissolved)], rot }
+        })
+        .collect()
 }

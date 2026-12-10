@@ -10,7 +10,11 @@ pub(in crate::flow) const NONE: usize = u32::MAX as usize;
 /// Molten share of substance `k` in ground node `i` (liquid, or gas above boiling).
 #[inline]
 pub(in crate::flow) fn molten(s: &Scratch, k: usize, i: usize) -> f64 {
-    if s.state.pk[i] == k { s.state.phi[i] } else { melted(s, k, i) as u8 as f64 }
+    if s.state.pk[i] == k {
+        s.state.phi[i]
+    } else {
+        melted(s, k, i) as u8 as f64
+    }
 }
 
 /// Is substance `k` at or over its melting point in ground node `i` (`World::melt`, as of the last `ground_state`)?
@@ -72,7 +76,11 @@ impl Scratch {
     /// Fusion enthalpy `m` mol of `k` hold in ground node `i`, J: none where `k` is solid or on its plateau.
     #[inline]
     pub(in crate::flow) fn fusion(&self, k: usize, i: usize, m: f64) -> f64 {
-        if self.state.pk[i] != k && melted(self, k, i) { m * self.sp[k].lf } else { 0.0 }
+        if self.state.pk[i] != k && melted(self, k, i) {
+            m * self.sp[k].lf
+        } else {
+            0.0
+        }
     }
 }
 

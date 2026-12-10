@@ -213,7 +213,13 @@ impl Cover {
     }
     /// The plants of slot `x` no taller than `height` m (its walls of density `rho` kg/m³) die above the ground on the
     /// share `f` of its ground, as a flame's plume kills them (`flame::burn`; `die_by`).
-    pub fn die_under(&mut self, ph: &Physics, (mm, rho): (&[f64; NP], f64), x: usize, (f, height): (f64, f64)) -> ([[f64; 2]; 2], f64, f64) {
+    pub fn die_under(
+        &mut self,
+        ph: &Physics,
+        (mm, rho): (&[f64; NP], f64),
+        x: usize,
+        (f, height): (f64, f64),
+    ) -> ([[f64; 2]; 2], f64, f64) {
         let s = self.sizes(ph, mm, x);
         let shares = std::array::from_fn(|k| if k < s.held && s.height(ph, rho, k) <= height { f } else { 0.0 });
         self.die_by(ph, (mm, rho), x, &shares)
@@ -231,7 +237,8 @@ impl Cover {
         let (mut g, held) = self.groups(mm, x);
         let (mut kg, mut died, mut tall) = ([[0.0; 2]; 2], 0.0, 0.0);
         // (What is not stem is body matter and the walls of its leaves, a kg of matter holding `per_matter` kg of them.)
-        let per_matter = if self.mol[x][MATTER] > 0.0 { self.leaf_walls(ph, mm, x) * mm[WALL] / (self.mol[x][MATTER] * mm[MATTER]) } else { 0.0 };
+        let per_matter =
+            if self.mol[x][MATTER] > 0.0 { self.leaf_walls(ph, mm, x) * mm[WALL] / (self.mol[x][MATTER] * mm[MATTER]) } else { 0.0 };
         for k in (0..held).filter(|&k| shares[k] > 0.0) {
             let f = shares[k];
             let sprouts = s.height(ph, rho, k) <= ph.surface_m;
@@ -308,8 +315,19 @@ fn share_walls(kg: &[f64], by: &[f64; GROUPS], walls: f64) -> [f64; GROUPS] {
             (full[g], left, filled) = (true, left - kg[g], true);
         }
         if !filled {
-            debug_assert!(full[..kg.len()].contains(&false) || left <= WALLS_LEFT * walls, "{left} kg of walls left over full groups {kg:?}");
-            return std::array::from_fn(|g| if g >= kg.len() { 0.0 } else if full[g] { 1.0 } else { left * by[g] / walled.max(1e-300) });
+            debug_assert!(
+                full[..kg.len()].contains(&false) || left <= WALLS_LEFT * walls,
+                "{left} kg of walls left over full groups {kg:?}"
+            );
+            return std::array::from_fn(|g| {
+                if g >= kg.len() {
+                    0.0
+                } else if full[g] {
+                    1.0
+                } else {
+                    left * by[g] / walled.max(1e-300)
+                }
+            });
         }
     }
 }

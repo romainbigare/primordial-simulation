@@ -3,21 +3,26 @@
 //! between blocks. Explicit, on plain arrays of the level.
 
 use super::super::Scratch;
-use super::rain::{Pool, Room};
-use super::soak::{land, Soaks};
-use super::stretch::Stretch;
-use super::together::Together;
 use super::cell::Cell;
-use super::rise::{rise, saturates};
-use super::edge::Edges;
 use super::draw::Draw;
-use super::weather::{Draws, Weather};
+use super::edge::Edges;
 use super::geometry::Built;
 use super::ground::{given, Ground};
 use super::implicit::{wind, Implicit};
+use super::rain::{Pool, Room};
+use super::rise::{rise, saturates};
+use super::soak::{land, Soaks};
+use super::stretch::Stretch;
+use super::together::Together;
+use super::weather::{Draws, Weather};
 use super::wind::{even, pushes, End};
 use super::{air_temp, at_height, heat::UP, step::Active};
-use crate::{math::mean_passed, store::Class, units::{DAY, R_GAS}, World, AIR};
+use crate::{
+    math::mean_passed,
+    store::Class,
+    units::{DAY, R_GAS},
+    World, AIR,
+};
 
 /// Instructions of a node's heat radiation to space (`Skies::glow`, `par::pays`).
 const GLOW_WORK: usize = 480;
@@ -28,7 +33,6 @@ const DAY_NODE_WORK: usize = 100;
 const DAY_RAIN_WORK: usize = 500;
 /// Instructions of the vapour's day per ratio it crosses (`rain::Break`, kept in a heap), as its last day crossed.
 const DAY_EVENT_WORK: usize = 300;
-
 
 /// What the air level does over a step: per node its mean temperature, K, and the heat it sends to space, J; per gas
 /// of the air and node (`[gi * na + j]`) its mean amount, mol; per active gas and node what rains, mol, the fusion
@@ -61,7 +65,14 @@ pub(super) struct Moved {
 /// The air level over a step of `dt` seconds, in days: each node's exchange with its ground and its rain (`exchange`, by
 /// the law `ground` of its cells), then each block evened out (`even`) and the wind across the links between blocks
 /// (`wind`), under the nodes as ends of the links (`ends`) and the overturning cell of the month (`cell`).
-pub(super) fn run(w: &World, s: &Scratch, (act, ground, low): (&[Active], &Ground, &[[f64; 2]]), (ends, cell): (&[End], &Cell), dt: f64, draws: &mut Draws) -> Mean {
+pub(super) fn run(
+    w: &World,
+    s: &Scratch,
+    (act, ground, low): (&[Active], &Ground, &[[f64; 2]]),
+    (ends, cell): (&[End], &Cell),
+    dt: f64,
+    draws: &mut Draws,
+) -> Mean {
     let (air, ng, nx) = (w.mesh.level(AIR), s.state.gas.len(), act.len());
     let na = air.n();
     let days = (dt / DAY).ceil().max(1.0);
@@ -74,7 +85,18 @@ pub(super) fn run(w: &World, s: &Scratch, (act, ground, low): (&[Active], &Groun
     let v = |len: usize| vec![0.0; len];
     let edges = Edges::of(w, s, ends, cell);
     let rise = rise(w, s, low);
-    let mut out = Mean { t: v(na), space: v(na), x: v(ng * na), rain: v(nx * na), rain_fusion: v(nx * na), landed: vec![Vec::new(); nx * na], soaked: v(ground.soaks.len()), cloud: v(na), moved, edges };
+    let mut out = Mean {
+        t: v(na),
+        space: v(na),
+        x: v(ng * na),
+        rain: v(nx * na),
+        rain_fusion: v(nx * na),
+        landed: vec![Vec::new(); nx * na],
+        soaked: v(ground.soaks.len()),
+        cloud: v(na),
+        moved,
+        edges,
+    };
     let mut x: Vec<f64> = s.state.gas.iter().flat_map(|&k| w.store.amounts(Class::Air)[k * na..(k + 1) * na].iter().copied()).collect();
     let mut e = w.store.heat(Class::Air).to_vec();
     let imp = Implicit::of(s, (&push, border, lines), (&out.moved.a, &out.moved.b), &x, dd);
@@ -118,7 +140,15 @@ pub(super) fn temps(s: &Scratch, x: &[f64], e: &[f64]) -> Vec<f64> {
 /// (`cells::Response::booked`), gives the air just what its days did. Rain frees its vaporisation enthalpy (and its fusion
 /// enthalpy where the air at the node's mean ground is below the gas's melting point: snow); the node's layers send
 /// heat to space (`Heat::glow`).
-fn exchange(w: &World, s: &Scratch, (act, ground): (&[Active], &Ground), (blocks, one, rise): (&[Vec<u32>], &Together, &[f64]), (x, e): (&mut [f64], &mut [f64]), (dd, dt): (f64, f64), (out, rooms, soaks): (&mut Mean, &mut [Room], &mut Soaks)) {
+fn exchange(
+    w: &World,
+    s: &Scratch,
+    (act, ground): (&[Active], &Ground),
+    (blocks, one, rise): (&[Vec<u32>], &Together, &[f64]),
+    (x, e): (&mut [f64], &mut [f64]),
+    (dd, dt): (f64, f64),
+    (out, rooms, soaks): (&mut Mean, &mut [Room], &mut Soaks),
+) {
     let (air, na, nx, share) = (w.mesh.level(AIR), e.len(), act.len(), dd / dt);
     // What the ground gives at the day's start (`given`); at the day's warmth (`Together::warmed`) as the vapour reads
     // it; at the day's mean vapour too (`Together::shared`), as the day books it: the ground's law is linear in the air.
@@ -134,7 +164,11 @@ fn exchange(w: &World, s: &Scratch, (act, ground): (&[Active], &Ground), (blocks
     for (j, c) in out.cloud.iter_mut().enumerate() {
         let of = |(y, ac): (usize, &Active)| {
             let full = saturating(w, s, ac, j, ts[j]);
-            if full > 0.0 { ground.wet().nodes[j].clouded(y, mean[ac.gi * na + j] / full, w.cfg.moist_min) } else { 0.0 }
+            if full > 0.0 {
+                ground.wet().nodes[j].clouded(y, mean[ac.gi * na + j] / full, w.cfg.moist_min)
+            } else {
+                0.0
+            }
         };
         *c += act.iter().enumerate().filter(|p| p.1.cond).map(of).fold(0.0, f64::max) * share;
     }
@@ -169,7 +203,14 @@ fn exchange(w: &World, s: &Scratch, (act, ground): (&[Active], &Ground), (blocks
 /// what its ground gives it there (`got`, `[j * (1 + nx) + o]`), and its block's warming, K: its block's heat follows
 /// what its ground gives it (`Ground::gives`) and what its layers send to space (`Heat::glow`, with its slope), each
 /// linear in the block's temperature through the day (`Together::heat`), all its nodes warming alike.
-fn warmth(w: &World, s: &Scratch, blocks: &[Vec<u32>], one: &Together, (x, start, got): (&[f64], &[f64], &[f64]), (dd, dt): (f64, f64)) -> (Vec<f64>, Vec<f64>) {
+fn warmth(
+    w: &World,
+    s: &Scratch,
+    blocks: &[Vec<u32>],
+    one: &Together,
+    (x, start, got): (&[f64], &[f64], &[f64]),
+    (dd, dt): (f64, f64),
+) -> (Vec<f64>, Vec<f64>) {
     let (air, na) = (w.mesh.level(AIR), start.len());
     let outs = got.len() / na.max(1);
     let (mut t, mut warms) = (start.to_vec(), Vec::with_capacity(blocks.len()));
@@ -207,7 +248,15 @@ fn saturating(w: &World, s: &Scratch, ac: &Active, j: usize, ts: f64) -> f64 {
 /// vapour exactly through the day (`Pool`), from what its ground gives at the day's warmth (`got`, `[j * (1 + nx) +
 /// o]`). With per active gas and node (`[y * na + j]`) what it rains over the day, mol, and that times the ratio it rains
 /// at; and per active gas and block (`[y * nb + b]`) the change of its vapour from the day's start to its mean, mol.
-fn vapour(w: &World, s: &Scratch, (act, ground): (&[Active], &Ground), (blocks, one, rise): (&[Vec<u32>], &Together, &[f64]), (x, got, ts): (&[f64], &[f64], &[f64]), (dd, dt): (f64, f64), rooms: &mut [Room]) -> [Vec<f64>; 4] {
+fn vapour(
+    w: &World,
+    s: &Scratch,
+    (act, ground): (&[Active], &Ground),
+    (blocks, one, rise): (&[Vec<u32>], &Together, &[f64]),
+    (x, got, ts): (&[f64], &[f64], &[f64]),
+    (dd, dt): (f64, f64),
+    rooms: &mut [Room],
+) -> [Vec<f64>; 4] {
     let (na, nx, nb) = (ts.len(), act.len(), blocks.len());
     // Per active gas and block (`[y * nb + b]`), each on the pool: the block's vapour at the day's start and its mean
     // over the day, mol, and per node of the block what it rains and that times its ratio (`Pool::day`).
@@ -223,7 +272,13 @@ fn vapour(w: &World, s: &Scratch, (act, ground): (&[Active], &Ground), (blocks, 
         // What saturates each node as the ground lifts its air or lets it sink (`rise::saturates`), its lower half from
         // its air now.
         let lower = |j: usize| (0..s.state.gas.len()).map(|q| (1.0 - s.split[q * na + j]) * x[q * na + j]).sum::<f64>();
-        let full = |j: usize| if ac.cond { saturates(saturating(w, s, ac, j, ts[j]), rise[j], lower(j), s.split[ac.gi * na + j], w.cfg.rain_time) } else { 0.0 };
+        let full = |j: usize| {
+            if ac.cond {
+                saturates(saturating(w, s, ac, j, ts[j]), rise[j], lower(j), s.split[ac.gi * na + j], w.cfg.rain_time)
+            } else {
+                0.0
+            }
+        };
         let held = |j: u32| x[ac.gi * na + j as usize];
         let all: f64 = nodes.iter().map(|&j| held(j)).sum();
         let gives: f64 = nodes.iter().map(|&j| got[j as usize * (1 + nx) + 1 + y]).sum();

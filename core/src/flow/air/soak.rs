@@ -46,7 +46,19 @@ impl Soak {
     /// The bucket of active gas `y` of cell `cell` under air node `node` from its numbers in its row (`cols`), if any.
     pub(super) fn of(cell: usize, node: u32, y: usize, block: &[f64]) -> Option<Soak> {
         let [rain, share, held, wet, e] = block[..SOAK].try_into().expect("SOAK numbers");
-        (share > 0.0).then(|| Soak { cell: cell as u32, node, y, rain, share, held, wet, most: held.max(wet), e, at: Held::default(), per: block[SOAK..].to_vec() })
+        (share > 0.0).then(|| Soak {
+            cell: cell as u32,
+            node,
+            y,
+            rain,
+            share,
+            held,
+            wet,
+            most: held.max(wet),
+            e,
+            at: Held::default(),
+            per: block[SOAK..].to_vec(),
+        })
     }
     /// A day of `dd` seconds on which `r` mol of its gas land on its cell: what the rain adds to what evaporates, mol
     /// (each bucket followed exactly through the day, `exchange::bucket`; until rain first falls the two are one, found
@@ -122,7 +134,13 @@ impl Soaks {
 /// per node and gas the air it meets, K (`rain_air`). The rain on each cell wets its buckets (`Soak::day`): what each
 /// adds over `dd` seconds goes into its air node's gas `x` (`[gi * na + j]`) and heat `e` by its cell's outputs, and
 /// into `out.soaked`. Each node's rain and each bucket's day on the pool.
-pub(super) fn land(wet: &Wet, act: &[Active], (rain, ratio, touched): (&[f64], &[f64], &[f64]), (soaks, dd): (&mut Soaks, f64), (x, e, out): (&mut [f64], &mut [f64], &mut Mean)) -> Vec<Option<f64>> {
+pub(super) fn land(
+    wet: &Wet,
+    act: &[Active],
+    (rain, ratio, touched): (&[f64], &[f64], &[f64]),
+    (soaks, dd): (&mut Soaks, f64),
+    (x, e, out): (&mut [f64], &mut [f64], &mut Mean),
+) -> Vec<Option<f64>> {
     let na = wet.nodes.len();
     let work = crate::par::shareable((0..rain.len()).filter(|&i| rain[i] > 0.0).map(|i| wet.nodes[i % na].cell.len() * MET_WORK));
     let fell = crate::par::map_n(rain.len(), work, |i| {
@@ -145,7 +163,14 @@ pub(super) fn land(wet: &Wet, act: &[Active], (rain, ratio, touched): (&[f64], &
     // Each bucket's day from the rain on its cell, in the order of the nodes that see it, on the pool; then what each
     // adds goes into its air node, in the order of the buckets.
     let (shares, at, seen, list) = (&soaks.shares, &soaks.at, &soaks.seen, &soaks.list);
-    let rained = |k: usize, y: usize| seen[at[k]..at[k + 1]].iter().map(|&(j, e)| (y * na + j as usize, e as usize)).filter(|&(i, e)| e < shares[i].len()).map(|(i, e)| rain[i] * shares[i][e]).sum::<f64>();
+    let rained = |k: usize, y: usize| {
+        seen[at[k]..at[k + 1]]
+            .iter()
+            .map(|&(j, e)| (y * na + j as usize, e as usize))
+            .filter(|&(i, e)| e < shares[i].len())
+            .map(|(i, e)| rain[i] * shares[i][e])
+            .sum::<f64>()
+    };
     let days = crate::par::map_n(list.len(), list.len().saturating_sub(1) * SOAK_WORK, |k| {
         let mut held = list[k].at;
         (list[k].day(rained(k, list[k].y), dd, &mut held), held)

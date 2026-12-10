@@ -18,19 +18,18 @@
 //! `WET_TIMES`) reaches as far as the widest line the shell draws it as on these texels too (`line_reach`). Each
 //! number is a function of the seed, the map and the place alone.
 
-mod law;
+mod code;
 mod field;
 mod geometry;
+mod law;
 mod near;
-mod code;
 #[cfg(test)]
 mod tests;
 
-pub use law::{held_flow, TYPICAL_RUNOFF, SHOW_M, LINE_PX, LINE_GROW, LINE_MOST, STEP_MOST, ALONG_WRAP_M, Law};
-pub(in crate::ground) use law::{MOST_RUNOFF, NO_CHANNEL_M};
-use law::{WET_TIMES, TEXEL_PX_MOST, LEAST_TEXELS, CSS_TEXELS_MOST, LINE_MARGIN, CLAIM_TEXELS, OTHER_CLAIMS, NEAREST_TIE, NEXT_OFF, SPAN};
-pub(in crate::ground) use field::{Window, Field, Channels, Near};
-pub(in crate::ground) use geometry::{most_drained, base, to_segment};
-use geometry::banks_read;
 pub(in crate::ground) use code::{code, names};
-
+pub(in crate::ground) use field::{Channels, Field, Near, Window};
+use geometry::banks_read;
+pub(in crate::ground) use geometry::{base, most_drained, to_segment};
+pub use law::{held_flow, Law, ALONG_WRAP_M, LINE_GROW, LINE_MOST, LINE_PX, SHOW_M, STEP_MOST, TYPICAL_RUNOFF};
+use law::{CLAIM_TEXELS, CSS_TEXELS_MOST, LEAST_TEXELS, LINE_MARGIN, NEAREST_TIE, NEXT_OFF, OTHER_CLAIMS, SPAN, TEXEL_PX_MOST, WET_TIMES};
+pub(in crate::ground) use law::{MOST_RUNOFF, NO_CHANNEL_M};

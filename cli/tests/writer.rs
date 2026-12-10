@@ -35,7 +35,8 @@ fn a_run_resumed_into_its_folder_leaves_the_files_of_the_unbroken_run() {
     let snap = "snap_00012.bin.gz";
     assert!(std::fs::read(whole.join(snap)).unwrap() == std::fs::read(broken.join(snap)).unwrap(), "the snapshot differs");
     assert_eq!(series_without_clocks(&whole), series_without_clocks(&broken));
-    let parts = std::fs::read_dir(&broken).unwrap().filter(|e| e.as_ref().unwrap().file_name().to_string_lossy().ends_with(".part")).count();
+    let parts =
+        std::fs::read_dir(&broken).unwrap().filter(|e| e.as_ref().unwrap().file_name().to_string_lossy().ends_with(".part")).count();
     assert_eq!(parts, 0, "files left half written");
 }
 
@@ -48,6 +49,7 @@ fn a_snapshot_inside_a_year_holds_its_month_and_is_not_resumed() {
     let snap = dir.join("snap_00000_06.bin.gz");
     let (w, _): (pcore::World, (worldgen::schedule::Schedule, tape::Kept)) = tape::load_snapshot(&snap).expect("the snapshot at 0.5");
     assert_eq!(w.month(), 6);
-    let resumed = Command::new(env!("CARGO_BIN_EXE_ew")).arg("resume").arg("--from").arg(&snap).arg("--out").arg(&dir).output().expect("start ew");
+    let resumed =
+        Command::new(env!("CARGO_BIN_EXE_ew")).arg("resume").arg("--from").arg(&snap).arg("--out").arg(&dir).output().expect("start ew");
     assert!(!resumed.status.success(), "resumed from inside a year");
 }

@@ -71,36 +71,43 @@ struct Heights {
 fn potential(w: &World, s: &Scratch, found: Option<Found>) -> Potential {
     let (cells, air) = (w.mesh.cells(), w.mesh.level(AIR));
     let (n, na, ns) = (cells.n(), air.n(), w.chem.ns());
-    let (ground, bed, deep, aside) = (w.store.amounts(Class::Ground), w.store.amounts(Class::Bed), w.store.amounts(Class::Deep), w.store.amounts(Class::Aside));
+    let (ground, bed, deep, aside) =
+        (w.store.amounts(Class::Ground), w.store.amounts(Class::Bed), w.store.amounts(Class::Deep), w.store.amounts(Class::Aside));
     let found = found.unwrap_or_else(|| Found::of(w, s));
     let (life, holds) = (&found.life, &found.holds);
     let same = Same::of(s);
     let mut rows = vec![0.0; n.div_ceil(CELLS_PER_TASK) * CELLS_PER_TASK * ROW];
-    crate::par::rows(&mut rows, CELLS_PER_TASK * ROW, crate::par::UNCOUNTED, || (), |_, task, out| {
-        let cells_of = task * CELLS_PER_TASK..((task + 1) * CELLS_PER_TASK).min(n);
-        let mut sums = vec![[0.0; LAYERS]; cells_of.len()];
-        // Where each substance lies in its class's amounts over the task's cells (`held`: none where it holds none).
-        let at = |k: usize| k * n + cells_of.start..k * n + cells_of.end;
-        for k in 0..ns {
-            let (sp, has) = (&s.sp[k], |c: usize| holds[c].has(k));
-            if let Some(r) = has(1).then(|| held(&bed[at(k)])).flatten() {
-                sums.iter_mut().zip(r).for_each(|(x, &a)| bed_layer(x, sp, a));
+    crate::par::rows(
+        &mut rows,
+        CELLS_PER_TASK * ROW,
+        crate::par::UNCOUNTED,
+        || (),
+        |_, task, out| {
+            let cells_of = task * CELLS_PER_TASK..((task + 1) * CELLS_PER_TASK).min(n);
+            let mut sums = vec![[0.0; LAYERS]; cells_of.len()];
+            // Where each substance lies in its class's amounts over the task's cells (`held`: none where it holds none).
+            let at = |k: usize| k * n + cells_of.start..k * n + cells_of.end;
+            for k in 0..ns {
+                let (sp, has) = (&s.sp[k], |c: usize| holds[c].has(k));
+                if let Some(r) = has(1).then(|| held(&bed[at(k)])).flatten() {
+                    sums.iter_mut().zip(r).for_each(|(x, &a)| bed_layer(x, sp, a));
+                }
+                if let Some(r) = has(0).then(|| held(&ground[at(k)])).flatten() {
+                    sums.iter_mut().zip(r).zip(cells_of.clone()).for_each(|((x, &a), i)| ground_of(x, s, same[k], (k, i), a));
+                }
+                if let Some(r) = has(2).then(|| held(&deep[at(k)])).flatten() {
+                    sums.iter_mut().zip(r).zip(cells_of.clone()).for_each(|((x, &a), i)| deep_of(x, s, same[k], (k, i), a));
+                }
+                if let Some(r) = has(3).then(|| held(&aside[at(k)])).flatten() {
+                    sums.iter_mut().zip(r).for_each(|(x, &a)| x[HEAD] += a * sp.mm);
+                }
             }
-            if let Some(r) = has(0).then(|| held(&ground[at(k)])).flatten() {
-                sums.iter_mut().zip(r).zip(cells_of.clone()).for_each(|((x, &a), i)| ground_of(x, s, same[k], (k, i), a));
+            for ((x, i), row) in sums.iter_mut().zip(cells_of.clone()).zip(out.chunks_exact_mut(ROW)) {
+                x[HEAD] += life[i];
+                row.copy_from_slice(&stack(w, s, x, i));
             }
-            if let Some(r) = has(2).then(|| held(&deep[at(k)])).flatten() {
-                sums.iter_mut().zip(r).zip(cells_of.clone()).for_each(|((x, &a), i)| deep_of(x, s, same[k], (k, i), a));
-            }
-            if let Some(r) = has(3).then(|| held(&aside[at(k)])).flatten() {
-                sums.iter_mut().zip(r).for_each(|(x, &a)| x[HEAD] += a * sp.mm);
-            }
-        }
-        for ((x, i), row) in sums.iter_mut().zip(cells_of.clone()).zip(out.chunks_exact_mut(ROW)) {
-            x[HEAD] += life[i];
-            row.copy_from_slice(&stack(w, s, x, i));
-        }
-    });
+        },
+    );
     rows.truncate(n * ROW);
     let at = |c: usize| rows.iter().skip(c).step_by(ROW).copied().collect::<Vec<f64>>();
     let (head, amounts, g) = (at(2), w.store.amounts(Class::Air), w.cfg.gravity);
@@ -170,7 +177,8 @@ pub(super) fn heads(w: &World, s: &Scratch) -> [Vec<f64>; 2] {
 /// The mean head of the cells of air node `j`, m, where its matter lies (`potential`), by the phases of `s`.
 fn mean_head(w: &World, s: &Scratch, same: &[Same], j: usize) -> f64 {
     let (level, area) = (w.mesh.level(AIR), w.mesh.cells().area());
-    level.children(j).iter().map(|&i| i as usize).fold(0.0, |z, i| z + row_of(w, s, same, i, (|_, _| 0.0, 0.0))[2] * area[i]) / level.area()[j]
+    level.children(j).iter().map(|&i| i as usize).fold(0.0, |z, i| z + row_of(w, s, same, i, (|_, _| 0.0, 0.0))[2] * area[i])
+        / level.area()[j]
 }
 
 /// The mean head of the cells of air node `j`, m, by Flow's state of the ground (`potential`): the height of matter that
@@ -352,7 +360,11 @@ pub(super) fn apply(w: &mut World, s: &mut Scratch, fluxes: &[LinkFlux], moves: 
                 let mm = s.sp[k as usize].mm;
                 for ((ab, ba), &m) in ab.iter_mut().zip(ba.iter_mut()).zip(&x.mol[q * links..(q + 1) * links]) {
                     let kg = m * mm;
-                    if kg > 0.0 { *ab += kg } else { *ba += kg }
+                    if kg > 0.0 {
+                        *ab += kg
+                    } else {
+                        *ba += kg
+                    }
                 }
             }
             let (ca, cb) = (slot(x.class[0], 0).0, slot(x.class[1], 0).0);

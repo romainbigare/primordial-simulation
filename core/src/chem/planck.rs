@@ -23,10 +23,14 @@ pub(super) type Cubic = [f64; 4];
 /// wavelength, 1 below all.
 fn below(um: f64, t: f64) -> f64 {
     let x = C2 / (um * 1e-6 * t.max(f64::MIN_POSITIVE));
-    let share: f64 = (1..=TERMS).map(|n| {
-        let n = n as f64;
-        (-n * x).exp() / n * (x * x * x + 3.0 * x * x / n + 6.0 * x / (n * n) + 6.0 / (n * n * n))
-    }).sum::<f64>() * 15.0 / PI.powi(4);
+    let share: f64 = (1..=TERMS)
+        .map(|n| {
+            let n = n as f64;
+            (-n * x).exp() / n * (x * x * x + 3.0 * x * x / n + 6.0 * x / (n * n) + 6.0 / (n * n * n))
+        })
+        .sum::<f64>()
+        * 15.0
+        / PI.powi(4);
     share.clamp(0.0, 1.0)
 }
 

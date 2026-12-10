@@ -98,7 +98,9 @@ impl Recorder {
         let bad = |e: &str| io::Error::new(io::ErrorKind::InvalidData, format!("{}: {e}", dir.display()));
         let (g, frame_bytes) = read_viewer_file(&dir.join(FILE))?;
         let s = self.files.shape;
-        if [g["w"].as_u64(), g["h"].as_u64(), g["seed"].as_u64(), g["days_per_year"].as_u64()] != [s.w as u64, s.h as u64, s.seed, s.days_per_year].map(Some) {
+        if [g["w"].as_u64(), g["h"].as_u64(), g["seed"].as_u64(), g["days_per_year"].as_u64()]
+            != [s.w as u64, s.h as u64, s.seed, s.days_per_year].map(Some)
+        {
             return Err(bad("the tape is of another world"));
         }
         let list = |k: &str| g[k].as_array().ok_or_else(|| bad(&format!("no {k}")));
@@ -112,7 +114,8 @@ impl Recorder {
         }
         self.files.frames = frames.iter().map(day).take_while(|&d| d <= w.day()).collect();
         self.files.bytes = frame_bytes[..frame * self.files.frames.len()].to_vec();
-        self.files.log = events.iter().take_while(|e| day(e) <= w.day()).map(|e| (day(e), e["text"].as_str().unwrap_or("").to_string())).collect();
+        self.files.log =
+            events.iter().take_while(|e| day(e) <= w.day()).map(|e| (day(e), e["text"].as_str().unwrap_or("").to_string())).collect();
         // Series: the rows of years up to this one (a null is a written NaN). A column with no value yet is left out, as
         // the unbroken run had it then; it comes back with its first value (`Recorder::append`).
         let (series, units) = (object("series")?, object("series_units")?);

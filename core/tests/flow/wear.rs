@@ -1,10 +1,10 @@
 //! The wear of the ground and what a pit spills.
 
+use crate::support::{liquid_m3, pour, LIQUID_STEP};
 use pcore::chem::Phase;
 use pcore::store::Class;
 use pcore::World;
 use worldgen::testkit::{hold_ground, put, Books};
-use crate::support::{LIQUID_STEP, liquid_m3, pour};
 
 /// A bed of the starting rock breaks at the measured yield of running liquid: the sediment it carries to the low ground,
 /// about 15 to 20 Gt a year, is 7e9 m³, and the potential energy of the runoff, 4e13 m³ a year falling 840 m, is

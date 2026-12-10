@@ -48,7 +48,11 @@ pub(super) fn hill(s: &Samples, strips: &[bool]) -> Vec<f64> {
                     .map(|j| s.twi[j])
             };
             let n = near().count();
-            if n == 0 { s.twi[k] } else { near().sum::<f64>() / n as f64 }
+            if n == 0 {
+                s.twi[k]
+            } else {
+                near().sum::<f64>() / n as f64
+            }
         })
         .collect()
 }
@@ -97,7 +101,12 @@ pub(super) fn field(s: &Samples, hill: &[f64], depth: u8, [x0, y0]: [i64; 2], [w
     let per = (1i64 << (depth - SAMPLE_DEPTH)) as f64;
     // The sample before a texel's centre along an axis, and the weights of the four samples from the one before it.
     let weights = |t0: i64, n: usize| -> Vec<(i64, [f64; 4])> {
-        (0..n as i64).map(|t| { let u = ((t0 + t) as f64 + 0.5) / per - 0.5; (u.floor() as i64, catmull_rom(u - u.floor())) }).collect()
+        (0..n as i64)
+            .map(|t| {
+                let u = ((t0 + t) as f64 + 0.5) / per - 0.5;
+                (u.floor() as i64, catmull_rom(u - u.floor()))
+            })
+            .collect()
     };
     let (cols, rows) = (weights(x0, wide), weights(y0, high));
     let mut out = Vec::with_capacity(wide * high);
@@ -106,7 +115,11 @@ pub(super) fn field(s: &Samples, hill: &[f64], depth: u8, [x0, y0]: [i64; 2], [w
             let row = |r: i64| (0..4).map(|i| wu[i] * at(hill, c + i as i64 - 1, r)).sum::<f64>();
             let slope: f64 = (0..4).map(|j| wv[j] * row(r + j as i64 - 1)).sum();
             let (t, q) = banks[out.len()];
-            let line = if q == NONE { f64::NEG_INFINITY } else { s.twi[q as usize] - (s.twi[q as usize] - hill[q as usize]) * t * t * (3.0 - 2.0 * t) };
+            let line = if q == NONE {
+                f64::NEG_INFINITY
+            } else {
+                s.twi[q as usize] - (s.twi[q as usize] - hill[q as usize]) * t * t * (3.0 - 2.0 * t)
+            };
             out.push(slope.max(line));
         }
     }

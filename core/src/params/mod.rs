@@ -11,5 +11,9 @@ pub use physics::Physics;
 
 /// Ok if `ok`, else the error `why` writes: one check of a world's inputs.
 pub(crate) fn require(ok: bool, why: impl FnOnce() -> String) -> Result<(), String> {
-    if ok { Ok(()) } else { Err(why()) }
+    if ok {
+        Ok(())
+    } else {
+        Err(why())
+    }
 }

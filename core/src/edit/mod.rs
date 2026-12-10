@@ -6,37 +6,37 @@
 //! at (`World::rest`); what the edits start that takes no time runs at once, with no time on the world's clock
 //! (`World::settle`), the ground they shaped worn first (`World::wear_edits`).
 
+mod basin;
 mod brush;
 mod caught;
+mod compound;
 mod course;
 mod earth;
-mod heat;
-mod basin;
-mod impact;
-mod scour;
-mod shape;
 mod flood;
 mod force;
+mod heat;
+mod impact;
 mod rain;
+mod scour;
+mod shape;
 mod surge;
-mod compound;
 mod wrack;
 
 pub use brush::{falloff, Brush, Under};
-pub use impact::BLANKET_RADII;
+pub use compound::Meteors;
 pub use course::{Course, Frame};
 pub use flood::FLOODED_LEAST_M;
 pub use force::{bound, reach, Flow};
+pub use impact::BLANKET_RADII;
 pub use surge::{Ashore, Source, ASHORE_RADII, FULL_SHARE};
-pub use compound::Meteors;
 
 /// The most samples past its brush's radius an edit moves the ground or the loose ground the samples are built with:
 /// the box the slide of what it shaped stays in (`space::slide::SLIDE_PASSES`), the sample beside that whose slope it
 /// moves, and the sample a brush's span rounds out to (a basin's rim, 1.5 samples, lies within).
 pub const REACH_SAMPLES: f64 = (crate::space::slide::SLIDE_PASSES + 2) as f64;
 
-use crate::event::{Event, EventKind};
 use crate::cover::Footprint;
+use crate::event::{Event, EventKind};
 use crate::World;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
@@ -134,9 +134,14 @@ impl Edit {
             Act::Plant { genes, kg, .. } | Act::Grown { genes, kg, .. } => finite(&[kg]) && genes.iter().all(|g| g.is_finite()),
             Act::Strike => true,
             Act::Heat { radius_m, joules_m2 } => finite(&[radius_m, joules_m2]) && radius_m >= 0.0,
-            Act::Basin { radius_m, depth_m } | Act::Surge { radius_m, depth_m, .. } | Act::Rain { radius_m, depth_m } | Act::Impact { radius_m, depth_m } => finite(&[radius_m, depth_m]) && radius_m >= 0.0,
+            Act::Basin { radius_m, depth_m }
+            | Act::Surge { radius_m, depth_m, .. }
+            | Act::Rain { radius_m, depth_m }
+            | Act::Impact { radius_m, depth_m } => finite(&[radius_m, depth_m]) && radius_m >= 0.0,
             Act::Ground { radius_m, height_m, stroke_m, .. } => finite(&[radius_m, height_m, stroke_m]) && radius_m >= 0.0,
-            Act::Move { radius_m, depth_m, to, heap_radius_m } => finite(&[radius_m, depth_m, to[0], to[1], heap_radius_m]) && radius_m >= 0.0 && heap_radius_m >= 0.0,
+            Act::Move { radius_m, depth_m, to, heap_radius_m } => {
+                finite(&[radius_m, depth_m, to[0], to[1], heap_radius_m]) && radius_m >= 0.0 && heap_radius_m >= 0.0
+            }
         };
         finite(&self.place) && act
     }
@@ -144,7 +149,9 @@ impl Edit {
     /// The ground it lays, where it is an edit of the ground whose numbers can be made (`Act::Ground`, `valid`).
     fn ground(&self) -> Option<shape::Laid> {
         match self.act {
-            Act::Ground { radius_m, height_m, stroke_m, make } if self.valid() => Some(shape::Laid { b: Brush { centre: self.place, radius_m }, height: height_m, stroke: stroke_m, make: make as usize }),
+            Act::Ground { radius_m, height_m, stroke_m, make } if self.valid() => {
+                Some(shape::Laid { b: Brush { centre: self.place, radius_m }, height: height_m, stroke: stroke_m, make: make as usize })
+            }
             _ => None,
         }
     }
@@ -160,11 +167,19 @@ impl Edit {
             Act::Strike => format!("a strike lights cell {i} in the coming month"),
             Act::Basin { radius_m, depth_m } => format!("a basin of liquid {depth_m} m deep within {radius_m} m of a place in cell {i}"),
             Act::Impact { radius_m, depth_m } => format!("an impact crater {depth_m} m deep within {radius_m} m of a place in cell {i}"),
-            Act::Surge { radius_m, depth_m, source } => format!("a surge of liquid {depth_m} m high, {radius_m} m across, from {source:?} of a place in cell {i}"),
-            Act::Rain { radius_m, depth_m } => format!("{depth_m} m of liquid fallen from the air within {radius_m} m of a place in cell {i}"),
+            Act::Surge { radius_m, depth_m, source } => {
+                format!("a surge of liquid {depth_m} m high, {radius_m} m across, from {source:?} of a place in cell {i}")
+            }
+            Act::Rain { radius_m, depth_m } => {
+                format!("{depth_m} m of liquid fallen from the air within {radius_m} m of a place in cell {i}")
+            }
             Act::Heat { radius_m, joules_m2 } => format!("{joules_m2} J per m2 of heat added within {radius_m} m of a place in cell {i}"),
-            Act::Move { radius_m, depth_m, to, .. } => format!("ground within {radius_m} m of a place in cell {i} cut {depth_m} m deep at its middle and heaped about {to:?}"),
-            Act::Ground { radius_m, height_m, .. } => format!("the ground within {radius_m} m of a place in cell {i} raised by {height_m} m at its middle"),
+            Act::Move { radius_m, depth_m, to, .. } => {
+                format!("ground within {radius_m} m of a place in cell {i} cut {depth_m} m deep at its middle and heaped about {to:?}")
+            }
+            Act::Ground { radius_m, height_m, .. } => {
+                format!("the ground within {radius_m} m of a place in cell {i} raised by {height_m} m at its middle")
+            }
         };
         format!("{what}{}", if done { "" } else { ": nothing done" })
     }
@@ -192,9 +207,18 @@ impl World {
         while done.len() < edits.len() {
             let left = &edits[done.len()..];
             let laid: Vec<shape::Laid> = left.iter().map_while(Edit::ground).collect();
-            let made = if laid.is_empty() { vec![left[0].valid() && self.make(self.node_of(&left[0]), &left[0], &mut grown)] } else { self.shape(&laid) };
+            let made = if laid.is_empty() {
+                vec![left[0].valid() && self.make(self.node_of(&left[0]), &left[0], &mut grown)]
+            } else {
+                self.shape(&laid)
+            };
             for (e, &d) in left.iter().zip(&made) {
-                self.events.push(Event { day: self.day(), kind: EventKind::Edit(*e), node: self.node_of(e) as u32, value: if d { 1.0 } else { 0.0 } });
+                self.events.push(Event {
+                    day: self.day(),
+                    kind: EventKind::Edit(*e),
+                    node: self.node_of(e) as u32,
+                    value: if d { 1.0 } else { 0.0 },
+                });
             }
             done.extend(made);
         }
@@ -232,7 +256,12 @@ impl World {
         let edits = c.edits.clone();
         let done = self.finish(c);
         for e in edits {
-            self.events.push(Event { day: self.day(), kind: EventKind::Edit(e), node: self.node_of(&e) as u32, value: if done { 1.0 } else { 0.0 } });
+            self.events.push(Event {
+                day: self.day(),
+                kind: EventKind::Edit(e),
+                node: self.node_of(&e) as u32,
+                value: if done { 1.0 } else { 0.0 },
+            });
         }
         done
     }
@@ -259,7 +288,11 @@ impl World {
 
     /// The cell under the place of the edit `e`, its node (the first cell where its place is not finite).
     fn node_of(&self, e: &Edit) -> usize {
-        if e.place.iter().all(|v| v.is_finite()) { self.cell_under(e.place) } else { 0 }
+        if e.place.iter().all(|v| v.is_finite()) {
+            self.cell_under(e.place)
+        } else {
+            0
+        }
     }
 
     /// Run at once what the edits since the month began start that takes no time, with no time on the world's clock
@@ -311,7 +344,9 @@ impl World {
             }
             Act::Basin { radius_m, depth_m } => self.basin(Brush { centre: e.place, radius_m }, depth_m),
             Act::Impact { radius_m, depth_m } => self.impact(Brush { centre: e.place, radius_m }, depth_m),
-            Act::Move { radius_m, depth_m, to, heap_radius_m } => self.move_earth(Brush { centre: e.place, radius_m }, depth_m, Brush { centre: to, radius_m: heap_radius_m }),
+            Act::Move { radius_m, depth_m, to, heap_radius_m } => {
+                self.move_earth(Brush { centre: e.place, radius_m }, depth_m, Brush { centre: to, radius_m: heap_radius_m })
+            }
             Act::Surge { .. } | Act::Rain { .. } => self.course_of(e).is_some_and(|c| self.finish(c)),
             Act::Heat { radius_m, joules_m2 } => self.heat(Brush { centre: e.place, radius_m }, joules_m2),
             // (Made with those beside it: `World::edit`, `World::shape`.)

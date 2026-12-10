@@ -31,7 +31,8 @@ impl World {
             let (x, y) = (k % across, k / across);
             (x > 0 && dry(k - 1)) || (x + 1 < across && dry(k + 1)) || (y > 0 && dry(k - across)) || (y + 1 < down && dry(k + across))
         };
-        let limit: Vec<(usize, usize, [f64; 2], f64)> = flooded.iter().filter(|f| beside(f.k)).map(|f| (f.k, f.cell, f.place, s.area(f.k))).collect();
+        let limit: Vec<(usize, usize, [f64; 2], f64)> =
+            flooded.iter().filter(|f| beside(f.k)).map(|f| (f.k, f.cell, f.place, s.area(f.k))).collect();
         drop(s);
         let mut laid = BTreeMap::new();
         let mut ends = BTreeMap::new();
@@ -42,7 +43,9 @@ impl World {
             let [x0, y0, x1, y1] = self.map.bounds(i);
             [(x0 + x1) / 2.0, (y0 + y1) / 2.0]
         };
-        let mean = |p: [f64; 2]| flooded.iter().map(|f| (f.place[0] - p[0]).powi(2) + (f.place[1] - p[1]).powi(2)).sum::<f64>() / flooded.len() as f64;
+        let mean = |p: [f64; 2]| {
+            flooded.iter().map(|f| (f.place[0] - p[0]).powi(2) + (f.place[1] - p[1]).powi(2)).sum::<f64>() / flooded.len() as f64
+        };
         let ns = self.chem.ns();
         let mut moves: BTreeMap<(usize, usize), Vec<f64>> = BTreeMap::new();
         for (i, lying) in dead {
@@ -51,7 +54,7 @@ impl World {
             let weights: Vec<f64> = limit.iter().map(|l| l.3 * (-((l.2[0] - at[0]).hypot(l.2[1] - at[1])) / reach).exp()).collect();
             let all: f64 = weights.iter().sum();
             if let Some(nearest) = limit.iter().zip(&weights).max_by(|a, b| a.1.total_cmp(b.1)) {
-                ends.insert(*i, nearest.0.2.map(|v| v as f32));
+                ends.insert(*i, nearest.0 .2.map(|v| v as f32));
             }
             for (l, w) in limit.iter().zip(&weights) {
                 let share = w / all;
@@ -65,7 +68,9 @@ impl World {
         }
         // (No cell gives more of a substance than its ground holds: what it laid dead lies there still.)
         let mut gives: BTreeMap<usize, Vec<f64>> = BTreeMap::new();
-        moves.iter().for_each(|(&(from, _), row)| gives.entry(from).or_insert_with(|| vec![0.0; ns]).iter_mut().zip(row).for_each(|(g, m)| *g += m));
+        moves.iter().for_each(|(&(from, _), row)| {
+            gives.entry(from).or_insert_with(|| vec![0.0; ns]).iter_mut().zip(row).for_each(|(g, m)| *g += m)
+        });
         for ((from, _), row) in moves.iter_mut() {
             let all = &gives[from];
             row.iter_mut().enumerate().filter(|p| all[p.0] > 0.0).for_each(|(k, m)| *m *= (self.g(k, *from) / all[k]).min(1.0));

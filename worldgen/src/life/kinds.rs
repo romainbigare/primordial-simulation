@@ -45,7 +45,10 @@ const COVER_GENES: [f32; cover::NG] = [-5.0, 0.4, 0.0, -1.0, 258.0, -0.3, 0.1, -
 /// fuel, 5% of what it builds to seeds, the repair gene 0: its wear life is then about 40 years at `t_cat`, as forest
 /// stands turn over in 50 to 100 years (tree deaths of 1 to 2% a year), and frozen below 243 K (the twigs of temperate
 /// broad-leaved trees survive −25 to −40 °C; Sakai and Larcher 1987, from memory).
-const TREE: [f32; cover::NG] = with(COVER_GENES, &[(cover::LEAF, 0.0), (cover::WALLS, 1.0), (cover::STORE, -0.7), (cover::SEED, 0.05), (cover::REPAIR, 0.0), (cover::FROST, 243.0)]);
+const TREE: [f32; cover::NG] = with(
+    COVER_GENES,
+    &[(cover::LEAF, 0.0), (cover::WALLS, 1.0), (cover::STORE, -0.7), (cover::SEED, 0.05), (cover::REPAIR, 0.0), (cover::FROST, 243.0)],
+);
 
 /// The genes of a big slow cover of wet ground: the tree's, but fully active only while its ground holds nine tenths of
 /// what it holds for roots (`MOIST` -0.05: a light capacity per kg near twice the tree's where the ground is that wet,
@@ -75,7 +78,20 @@ const MILD_TREE: [f32; cover::NG] = with(TREE, &[(cover::LEAF, -0.15), (cover::F
 /// slows the splitting of walls (`SPLIT_CURBS`). Plants of dry ground have thick, long-lived leaves and slow growth (the
 /// leaf economics spectrum, Wright and others 2004), and the evergreen shrubs of dry ground hold 10 to 20% of their dry
 /// leaf mass as such solids (docs/numbers.md, "substances 23 and 24").
-const DRY_WOODY: [f32; cover::NG] = with(COVER_GENES, &[(cover::LIGHT, -4.4), (cover::LEAF, -0.3), (cover::WALLS, 0.5), (cover::STORE, -0.7), (cover::FROST, 263.0), (cover::MOIST, -1.0), (cover::SEED, 0.08), (cover::REPAIR, -0.5), (cover::SPLIT_CURBS, -0.824)]);
+const DRY_WOODY: [f32; cover::NG] = with(
+    COVER_GENES,
+    &[
+        (cover::LIGHT, -4.4),
+        (cover::LEAF, -0.3),
+        (cover::WALLS, 0.5),
+        (cover::STORE, -0.7),
+        (cover::FROST, 263.0),
+        (cover::MOIST, -1.0),
+        (cover::SEED, 0.08),
+        (cover::REPAIR, -0.5),
+        (cover::SPLIT_CURBS, -0.824),
+    ],
+);
 
 /// The genes of a tall fast cover: walls 2.5 times its matter in thin stems, thin leaves (3.2 m² of capture area per kg
 /// of living cover), a light capacity a quarter above the herb's, fully active down to a third of what its ground holds
@@ -83,14 +99,42 @@ const DRY_WOODY: [f32; cover::NG] = with(COVER_GENES, &[(cover::LIGHT, -4.4), (c
 /// trees of warm forests' gaps, hurt by the first frost; Sakai and Larcher 1987, from memory), and 3% of its soft tissue as the solid
 /// that slows the burning of fuel (`BURN_CURBS`): plants that make such a solid hold about 1 to 5% of their
 /// dry leaf mass so (from memory).
-const TALL_FAST: [f32; cover::NG] = with(COVER_GENES, &[(cover::FROST, 271.0), (cover::LIGHT, -4.9), (cover::LEAF, 0.5), (cover::WALLS, 0.4), (cover::MOIST, -0.5), (cover::SEED, 0.25), (cover::BURN_CURBS, -1.523)]);
+const TALL_FAST: [f32; cover::NG] = with(
+    COVER_GENES,
+    &[
+        (cover::FROST, 271.0),
+        (cover::LIGHT, -4.9),
+        (cover::LEAF, 0.5),
+        (cover::WALLS, 0.4),
+        (cover::MOIST, -0.5),
+        (cover::SEED, 0.25),
+        (cover::BURN_CURBS, -1.523),
+    ],
+);
 
 /// Starting kinds of cover, in the order the roster places them. A row sets only what the laws read (genes, and where,
 /// when and how much): kinds are initial conditions, never rules.
 pub const KINDS: [Kind; 8] = [
     // Small and fast, seeds spread wide, frost-tender as annual weeds (−5 °C); the light-eaters (`COVER_GENES`); big and
     // slow (`TREE`), seeds stay.
-    Kind { name: "small fast light-eaters", year: 0, key: 2, genes: with(COVER_GENES, &[(cover::FROST, 268.0), (cover::LIGHT, -4.83), (cover::LEAF, 0.57), (cover::WALLS, -0.3), (cover::SEED, 0.3), (cover::REPAIR, -1.2)]), kg: 0.05, chance: 0.6 },
+    Kind {
+        name: "small fast light-eaters",
+        year: 0,
+        key: 2,
+        genes: with(
+            COVER_GENES,
+            &[
+                (cover::FROST, 268.0),
+                (cover::LIGHT, -4.83),
+                (cover::LEAF, 0.57),
+                (cover::WALLS, -0.3),
+                (cover::SEED, 0.3),
+                (cover::REPAIR, -1.2),
+            ],
+        ),
+        kg: 0.05,
+        chance: 0.6,
+    },
     Kind { name: "light-eaters", year: 0, key: 0, genes: COVER_GENES, kg: 0.1, chance: 1.0 },
     Kind { name: "big slow light-eaters", year: 0, key: 3, genes: TREE, kg: 0.3, chance: 0.4 },
     // At the ends of what the laws weigh against each other: big and slow on wet ground (`WET_TREE`), woody and slow on

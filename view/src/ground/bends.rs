@@ -285,7 +285,8 @@ impl Bends {
     pub(super) fn new(r: &Reaches) -> Bends {
         let s = r.s;
         let n = s.h.len();
-        let mut b = Bends { straight: vec![0.0; n], bent: HashMap::new(), lean: vec![0.0; n], head: (0..n as u32).collect(), down: vec![0.0; n] };
+        let mut b =
+            Bends { straight: vec![0.0; n], bent: HashMap::new(), lean: vec![0.0; n], head: (0..n as u32).collect(), down: vec![0.0; n] };
         for &k in s.order.iter().rev() {
             b.reach(r, k as usize);
         }

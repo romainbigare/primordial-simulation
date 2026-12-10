@@ -7,8 +7,8 @@
 //! (`space::delta`).
 
 use super::delta::{exposures, lobes, top, Liquid, Mouth};
-use super::fill::heading;
 use super::drain::{draws, flood, open_low, starts, Flood};
+use super::fill::heading;
 use super::grid::Grid;
 use super::network::NONE;
 use super::slopes::ROCK_KG_M3;
@@ -74,7 +74,13 @@ fn catchments(g: &Grid, h: &[f64], f: &Flood, open: &[bool]) -> Catchments {
 /// having lowered each sample at `lowers`, m a year: lowers each catchment by its load where it lowered fastest, builds
 /// the lobes at the mouths (adding them to the loose ground `loose`, m), and books both in `books`. Returns what it
 /// laid on each sample, m, and how long ago its top was laid, years.
-pub(super) fn high_stand(seed: u64, g: &Grid, (h, loose): (&mut [f64], &mut [f64]), (lowers, channel): (&[f64], [f64; 2]), books: &mut Books) -> (Vec<f64>, Vec<f64>) {
+pub(super) fn high_stand(
+    seed: u64,
+    g: &Grid,
+    (h, loose): (&mut [f64], &mut [f64]),
+    (lowers, channel): (&[f64], [f64; 2]),
+    books: &mut Books,
+) -> (Vec<f64>, Vec<f64>) {
     let n = g.n();
     let open = open_low(g, h, STAND_M);
     // Ground with no land has no catchment and no mouth: it lays nothing and takes nothing.
@@ -99,10 +105,14 @@ pub(super) fn high_stand(seed: u64, g: &Grid, (h, loose): (&mut [f64], &mut [f64
     books.yields = given.iter().sum::<f64>() / HIGH_STAND_YEARS;
     let highest = ends.iter().map(|&k| mouth_top(k)).fold(STAND_M, f64::max);
     let behind: Vec<bool> = (0..n).map(|k| c.free[k] && h[k] < highest).collect();
-    let mut mouths: Vec<Mouth> = ends.iter().filter(|&&k| given[k] > 0.0).map(|&k| {
-        let entry = f.to[k] as usize;
-        Mouth { entry, load: given[k], top: mouth_top(k), heading: heading(g, |j| c.up[j], (k, entry)) }
-    }).collect();
+    let mut mouths: Vec<Mouth> = ends
+        .iter()
+        .filter(|&&k| given[k] > 0.0)
+        .map(|&k| {
+            let entry = f.to[k] as usize;
+            Mouth { entry, load: given[k], top: mouth_top(k), heading: heading(g, |j| c.up[j], (k, entry)) }
+        })
+        .collect();
     mouths.sort_by(|a, b| b.load.total_cmp(&a.load).then(a.entry.cmp(&b.entry)));
     let taken: f64 = given.iter().sum();
     let level = vec![STAND_M; n];
@@ -132,7 +142,12 @@ fn mouths_of(f: &Flood, c: &Catchments, open: &[bool]) -> Vec<u32> {
 /// lowered), each sample no lower than the sample its liquid runs to (the liquid's level where it runs into it) or its
 /// mouth's top (`mouth_top(k)` at mouth `k`): lowers the heights `h`, m, and returns what each mouth's catchment gave,
 /// m³, which is the load it brings.
-fn take(g: &Grid, h: &mut [f64], (f, c, mouth): (&Flood, &Catchments, &[u32]), (lowers, load, mouth_top): (&[f64], &[f64], &dyn Fn(usize) -> f64)) -> Vec<f64> {
+fn take(
+    g: &Grid,
+    h: &mut [f64],
+    (f, c, mouth): (&Flood, &Catchments, &[u32]),
+    (lowers, load, mouth_top): (&[f64], &[f64], &dyn Fn(usize) -> f64),
+) -> Vec<f64> {
     let n = g.n();
     let rate = |k: usize| lowers[k].max(0.0) * g.area(k);
     let mut lowered = vec![0.0; n];

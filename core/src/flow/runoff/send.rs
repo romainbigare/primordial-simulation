@@ -8,7 +8,13 @@ use super::*;
 /// `drain::land_drains`, and under a body its pores lie full); and what stands over its pores over what its parts of the bodies held at the last
 /// pass (`State::held`; they keep the rest, each by what it held, in `Held::part`); the share of the liquids `liq` that
 /// takes as much from what stands (`gains`).
-pub(super) fn runs_off(w: &World, s: &Scratch, h: &mut Held, (liq, slope, runs): (&[usize], &[f64], &[f64]), (room, dt): (&[f64], f64)) -> Vec<f64> {
+pub(super) fn runs_off(
+    w: &World,
+    s: &Scratch,
+    h: &mut Held,
+    (liq, slope, runs): (&[usize], &[f64], &[f64]),
+    (room, dt): (&[f64], f64),
+) -> Vec<f64> {
     let (area, ph) = (w.mesh.cells().area(), w.cfg.phys);
     let mut off = vec![0.0; area.len()];
     for i in (0..area.len()).filter(|&i| h.vol[i] > 0.0) {
@@ -32,14 +38,24 @@ pub(super) fn runs_off(w: &World, s: &Scratch, h: &mut Held, (liq, slope, runs):
 /// cell's area, to the cells and the bodies' parts the ways reach, with that share of its heat (`Bodies::ways`; what
 /// reaches its own ground stays, its own part's where it reaches one). All leave as the pass starts; what stands in a
 /// cell moves by what the liquids `liq` that come or go give or take of it (`gains`).
-pub(super) fn send(w: &World, s: &Scratch, b: &Bodies, h: &mut Held, x: &mut Crossings, (liq, slope, runs, mm): (&[usize], &[f64], &[f64], &[f64]), (room, dt): (&[f64], f64)) {
+pub(super) fn send(
+    w: &World,
+    s: &Scratch,
+    b: &Bodies,
+    h: &mut Held,
+    x: &mut Crossings,
+    (liq, slope, runs, mm): (&[usize], &[f64], &[f64], &[f64]),
+    (room, dt): (&[f64], f64),
+) {
     let (n, width) = (w.mesh.cells().n(), h.width);
     let off = runs_off(w, s, h, (liq, slope, runs), (room, dt));
     // What each cell sends, mol and kg, as the pass starts, into the ways of its samples in no pond.
-    let sent: Vec<[f64; 2]> = (0..n).map(|i| {
-        let row = &h.q[i * width..(i + 1) * width - 1];
-        [off[i] * row.iter().sum::<f64>(), off[i] * row.iter().zip(mm).map(|(m, k)| m * k).sum::<f64>()]
-    }).collect();
+    let sent: Vec<[f64; 2]> = (0..n)
+        .map(|i| {
+            let row = &h.q[i * width..(i + 1) * width - 1];
+            [off[i] * row.iter().sum::<f64>(), off[i] * row.iter().zip(mm).map(|(m, k)| m * k).sum::<f64>()]
+        })
+        .collect();
     for &k in &b.land {
         let (k, i) = (k as usize, b.cell_of[k as usize] as usize);
         if off[i] > 0.0 {
@@ -48,11 +64,14 @@ pub(super) fn send(w: &World, s: &Scratch, b: &Bodies, h: &mut Held, x: &mut Cro
     }
     // What each cell sends, its row and what it takes from what stands there, as the pass starts: what it then gets does
     // not leave with it.
-    let leaving: Vec<(usize, Vec<f64>, f64)> = (0..n).filter(|&i| off[i] > 0.0).map(|i| {
-        let row: Vec<f64> = h.q[i * width..(i + 1) * width].iter().map(|m| m * off[i]).collect();
-        let v = gains(s, liq, i, &row[..width - 1]);
-        (i, row, v)
-    }).collect();
+    let leaving: Vec<(usize, Vec<f64>, f64)> = (0..n)
+        .filter(|&i| off[i] > 0.0)
+        .map(|i| {
+            let row: Vec<f64> = h.q[i * width..(i + 1) * width].iter().map(|m| m * off[i]).collect();
+            let v = gains(s, liq, i, &row[..width - 1]);
+            (i, row, v)
+        })
+        .collect();
     for (i, row, v) in leaving {
         for &(r, part) in &b.ways[i] {
             let to = r.cell as usize;
@@ -64,7 +83,9 @@ pub(super) fn send(w: &World, s: &Scratch, b: &Bodies, h: &mut Held, x: &mut Cro
                 continue;
             }
             x.push(i as u32, to as u32, row[..width - 1].iter().map(|m| m * part).enumerate(), row[width - 1] * part);
-            (0..width).for_each(|r| (h.q[i * width + r], h.q[to * width + r]) = (h.q[i * width + r] - row[r] * part, h.q[to * width + r] + row[r] * part));
+            (0..width).for_each(|r| {
+                (h.q[i * width + r], h.q[to * width + r]) = (h.q[i * width + r] - row[r] * part, h.q[to * width + r] + row[r] * part)
+            });
             (h.vol[i], h.vol[to]) = (h.vol[i] - v * part, h.vol[to] + comes);
         }
     }

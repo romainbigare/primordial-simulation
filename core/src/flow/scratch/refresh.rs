@@ -1,8 +1,8 @@
 //! The recheck of what is present, and the tables Flow builds from the chemistry.
 
 use super::{state::Bed, Latent, Scratch, Sp};
-use crate::{bits::Bits, chem::Chemistry, store::Class, AIR, World};
 use crate::flow::{air, range};
+use crate::{bits::Bits, chem::Chemistry, store::Class, World, AIR};
 
 /// What may melt or evaporate until the next refresh is judged at the warmest ground node plus this, K.
 const T_MARGIN: f64 = 20.0;
@@ -117,8 +117,17 @@ pub(in crate::flow) fn tables(w: &World, s: &mut Scratch) {
                 }
             };
             let ((xs, tx), (ys, ty)) = (axis(0), axis(1));
-            let at = |ew: Option<usize>, ns: Option<usize>| node(match (ew, ns) { (Some(0), Some(6)) => Some(7), (Some(a), Some(b)) => Some((a + b) / 2), (a, b) => a.or(b) }) as u32;
-            ([at(xs[0], ys[0]), at(xs[1], ys[0]), at(xs[0], ys[1]), at(xs[1], ys[1])], [(1.0 - tx) * (1.0 - ty), tx * (1.0 - ty), (1.0 - tx) * ty, tx * ty])
+            let at = |ew: Option<usize>, ns: Option<usize>| {
+                node(match (ew, ns) {
+                    (Some(0), Some(6)) => Some(7),
+                    (Some(a), Some(b)) => Some((a + b) / 2),
+                    (a, b) => a.or(b),
+                }) as u32
+            };
+            (
+                [at(xs[0], ys[0]), at(xs[1], ys[0]), at(xs[0], ys[1]), at(xs[1], ys[1])],
+                [(1.0 - tx) * (1.0 - ty), tx * (1.0 - ty), (1.0 - tx) * ty, tx * ty],
+            )
         })
         .collect();
     (s.near, s.wt) = (0..mesh.cells().n()).map(|i| ([mesh.up(i, 0, AIR) as u32; air::SEES], [0.0; air::SEES])).unzip();

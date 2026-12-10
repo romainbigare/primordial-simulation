@@ -1,8 +1,8 @@
 //! The scheme of the take (laws.md 3b): what a cell's eaters take of its layers over a month, by Holling's disk law in
 //! steps, each layer shared by the rates of the eaters and never overdrawn.
 
-use crate::fauna::gut::digested_per_kg;
 use super::visible;
+use crate::fauna::gut::digested_per_kg;
 use crate::units::DAY;
 
 /// The steps of the month the take is found in: each short enough for the slots to switch to the next layer within days
@@ -135,7 +135,9 @@ pub fn scheme(eaters: &[Eater], layers: &Forage, area: f64, days: f64) -> Solved
         rooms.handle.clear();
         rooms.handle.extend((0..nl).map(|l| layers.breaking[l] / x.chew.max(1e-300) + x.kill[l]));
         rooms.energy.clear();
-        rooms.energy.extend((0..nl).map(|l| digested_per_kg((layers.energy[l], layers.walls[l]), layers.per_wall, (layers.chewed, layers.opened), d)));
+        rooms.energy.extend(
+            (0..nl).map(|l| digested_per_kg((layers.energy[l], layers.walls[l]), layers.per_wall, (layers.chewed, layers.opened), d)),
+        );
         diet(&mut rooms);
         let Rooms { meet, handle, energy, each, on, .. } = &mut rooms;
         let slow = 1.0 + (0..nl).filter(|&l| on[l]).map(|l| meet[l] * handle[l]).sum::<f64>();

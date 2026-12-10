@@ -8,21 +8,20 @@
 //! from them the node's state that every other law reads (`row`). What other laws move is shared between the parts
 //! (`moves::reconcile`); what Flow moves of one part it books there.
 
+mod create;
 mod deep;
+mod kinds;
 mod moves;
 mod node;
-mod view;
-mod kinds;
 mod solve;
-mod create;
+mod view;
 
-pub(super) use deep::mix;
-pub(super) use moves::{after_air, drain_land, to_liquid, Leaves};
-pub(super) use view::{amounts, liquid_movable, pores_first, under_liquid};
-pub(crate) use kinds::Parts;
-pub(in crate::flow) use kinds::{LAND, TOP, DEEP, PARTS, Piece, Mixed, has};
-pub(in crate::flow) use solve::{solve_nodes, dissolved};
-use solve::{Found, stands};
-pub(in crate::flow) use create::{create, find_dissolved};
 use create::piece;
-
+pub(in crate::flow) use create::{create, find_dissolved};
+pub(super) use deep::mix;
+pub(crate) use kinds::Parts;
+pub(in crate::flow) use kinds::{has, Mixed, Piece, DEEP, LAND, PARTS, TOP};
+pub(super) use moves::{after_air, drain_land, to_liquid, Leaves};
+pub(in crate::flow) use solve::{dissolved, solve_nodes};
+use solve::{stands, Found};
+pub(super) use view::{amounts, liquid_movable, pores_first, under_liquid};

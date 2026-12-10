@@ -61,11 +61,17 @@ impl World {
         let per = (s.across / self.map.w) as f64;
         let way = |k: usize| (((k / across) as f64 + 0.5) / per - b.centre[1]).atan2(((k % across) as f64 + 0.5) / per - b.centre[0]);
         let rim_m = RIM_M * b.radius_m.powf(RIM_POWER);
-        let ring: Vec<(usize, f64, f64)> = self.spanned(blanket, across).into_iter().filter(|&(_, d)| d * BLANKET_RADII >= 1.0).map(|(k, d)| {
-            let x = d * BLANKET_RADII;
-            (k, rim_m * x.powi(BLANKET_POWER) * super::falloff(d) * rays(way(k), x), super::falloff(d))
-        }).collect();
-        let (thrown, heaved): (f64, f64) = ring.iter().fold((0.0, 0.0), |(t, h), &(k, ejecta, up)| (t + ejecta * s.area(k), h + up * s.area(k)));
+        let ring: Vec<(usize, f64, f64)> = self
+            .spanned(blanket, across)
+            .into_iter()
+            .filter(|&(_, d)| d * BLANKET_RADII >= 1.0)
+            .map(|(k, d)| {
+                let x = d * BLANKET_RADII;
+                (k, rim_m * x.powi(BLANKET_POWER) * super::falloff(d) * rays(way(k), x), super::falloff(d))
+            })
+            .collect();
+        let (thrown, heaved): (f64, f64) =
+            ring.iter().fold((0.0, 0.0), |(t, h), &(k, ejecta, up)| (t + ejecta * s.area(k), h + up * s.area(k)));
         drop(s);
         // (The ejecta are no more than the cut gave; the rest is heaved up about the rim.)
         let kept = if thrown > 0.0 { (dug / thrown).min(1.0) } else { 0.0 };

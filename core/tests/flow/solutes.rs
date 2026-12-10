@@ -1,11 +1,11 @@
 //! Dissolved solids and minerals in the liquid.
 
+use crate::support::DT;
 use pcore::chem::Phase;
 use pcore::store::{Class, Node};
 use pcore::units::DAY;
 use pcore::{World, AIR};
 use worldgen::testkit::{ground_of, hold_ground, set_amount, DISSOLVED, LIQUID};
-use crate::support::{DT};
 
 /// How far below its lowest neighbour the pit of the evaporation test is dug, m.
 const PIT_M: f64 = 10.0;
@@ -15,9 +15,16 @@ const PIT_M: f64 = 10.0;
 /// either (lower than all its neighbours, so nothing runs off it, and no pore liquid flows into it).
 #[test]
 fn a_dissolved_mineral_stays_when_its_liquid_evaporates() {
-    let near = |w: &World, i: usize| Some(w.mesh.cells().around(i).1).filter(|c| c.len() == 8).map(|c| c.iter().map(|&j| w.surface_z(j as usize)).collect::<Vec<f64>>());
-    let dry = |w: &World, i: usize| w.store.amounts(Class::Ground)[LIQUID * w.mesh.cells().n() + i] == 0.0 && w.surface_z(i) > 20.0 && !w.in_body(i);
-    let among = |w: &World| (0..w.mesh.cells().n()).find(|&i| dry(w, i) && near(w, i).is_some() && w.mesh.cells().around(i).1.iter().all(|&j| dry(w, j as usize)));
+    let near = |w: &World, i: usize| {
+        Some(w.mesh.cells().around(i).1).filter(|c| c.len() == 8).map(|c| c.iter().map(|&j| w.surface_z(j as usize)).collect::<Vec<f64>>())
+    };
+    let dry = |w: &World, i: usize| {
+        w.store.amounts(Class::Ground)[LIQUID * w.mesh.cells().n() + i] == 0.0 && w.surface_z(i) > 20.0 && !w.in_body(i)
+    };
+    let among = |w: &World| {
+        (0..w.mesh.cells().n())
+            .find(|&i| dry(w, i) && near(w, i).is_some() && w.mesh.cells().around(i).1.iter().all(|&j| dry(w, j as usize)))
+    };
     let (mut w, i) = worldgen::testkit::island_with(3, among);
     let (n, na, ns) = (w.mesh.cells().n(), w.mesh.level(AIR).n(), w.chem.ns());
     let (area, lowest) = (w.mesh.cells().area()[i], near(&w, i).unwrap().into_iter().fold(f64::INFINITY, f64::min));
@@ -40,7 +47,11 @@ fn a_dissolved_mineral_stays_when_its_liquid_evaporates() {
     for _ in 0..4 {
         worldgen::testkit::flow_step(&mut w, DT);
     }
-    assert!(w.store.amounts(Class::Ground)[LIQUID * n + i] < 0.99 * liquid0, "the liquid did not evaporate: {} of {liquid0}", w.store.amounts(Class::Ground)[LIQUID * n + i]);
+    assert!(
+        w.store.amounts(Class::Ground)[LIQUID * n + i] < 0.99 * liquid0,
+        "the liquid did not evaporate: {} of {liquid0}",
+        w.store.amounts(Class::Ground)[LIQUID * n + i]
+    );
     assert_eq!(w.store.amounts(Class::Ground)[DISSOLVED * n + i], mineral0);
     assert_eq!(w.store.amounts(Class::Air)[DISSOLVED * na..(DISSOLVED + 1) * na].iter().sum::<f64>(), 0.0);
 }

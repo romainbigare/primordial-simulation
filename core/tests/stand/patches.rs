@@ -1,9 +1,9 @@
 //! Patches gaps and the places inside a cell.
 
+use crate::support::{grown, TREE_ROW};
 use pcore::cover::{self, WALL};
 use worldgen::life::LIGHT_ROW;
 use worldgen::testkit::{self};
-use crate::support::{TREE_ROW, grown};
 
 /// How far below the coldest night of its ground's month before the frost gene of a stand's trees is set for the last
 /// month of a year, K, a die-off: the ground cools by about 3.4 K into that month and its coldest night, deeper as it
@@ -46,7 +46,10 @@ fn a_die_off_opens_a_gap_of_its_crowns() {
     println!("{} of the trees died in the month; gaps {:?} for their crowns' {crowns}", dead / was.count[l], c.patches);
     assert!(c.patch_count() == 2 && crowns >= cover::EVENT_LEAST, "no gap for a die-off of {crowns} of the cell");
     assert!((c.patches[1].share / crowns - 1.0).abs() < CROWNS, "a gap of {} for crowns of {crowns}", c.patches[1].share);
-    assert!(c.patch[x] == 0 && c.held_in(1).all(|q| c.height(ph, &mm, rho, q) < c.height(ph, &mm, rho, x)), "the gap holds the canopy's trees");
+    assert!(
+        c.patch[x] == 0 && c.held_in(1).all(|q| c.height(ph, &mm, rho, q) < c.height(ph, &mm, rho, x)),
+        "the gap holds the canopy's trees"
+    );
     books.assert_kept(&w, 1e-9);
 }
 

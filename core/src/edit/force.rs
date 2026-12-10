@@ -62,9 +62,12 @@ impl World {
         }
         let ph = self.cfg.phys;
         let broke = |f: &Flow, width: f64, height: f64, walls: f64| breaks(f.push, f.rush, height, bound(&ph, rupture, rho, width, walls));
-        let breaks = |width: f64, height: f64, walls: f64| (flows.iter().filter(|f| broke(f, width, height, walls)).map(|f| f.area).sum::<f64>() / land).min(1.0);
+        let breaks = |width: f64, height: f64, walls: f64| {
+            (flows.iter().filter(|f| broke(f, width, height, walls)).map(|f| f.area).sum::<f64>() / land).min(1.0)
+        };
         let stems = self.life.cover(i).tall_stems(&ph, &p.mm(&self.chem), self.chem.subs[p.sub[WALL]].density[0]);
-        let killed: Vec<_> = flows.iter().filter(|f| stems.iter().any(|&[d, h, m]| broke(f, d, h, m))).map(|f| (f.area, f.place, f.level)).collect();
+        let killed: Vec<_> =
+            flows.iter().filter(|f| stems.iter().any(|&[d, h, m]| broke(f, d, h, m))).map(|f| (f.area, f.place, f.level)).collect();
         let foot = crate::inside::flood_foot(self, i, &killed)?;
         let sum = |v: &dyn Fn(&Flow) -> f64| flows.iter().map(|f| f.area * f.push * v(f)).sum::<f64>();
         let way = [sum(&|f| f.lean[0]), sum(&|f| f.lean[1])];
@@ -78,7 +81,14 @@ impl World {
         let s = self.terrain_samples();
         let mut cells: BTreeMap<usize, Vec<Flow>> = BTreeMap::new();
         for f in flooded.iter().filter(|f| f.push > 0.0) {
-            cells.entry(f.cell).or_default().push(Flow { area: s.area(f.k), place: f.place, push: f.push, lean: f.lean, rush: f.rush, level: f.level });
+            cells.entry(f.cell).or_default().push(Flow {
+                area: s.area(f.k),
+                place: f.place,
+                push: f.push,
+                lean: f.lean,
+                rush: f.rush,
+                level: f.level,
+            });
         }
         drop(s);
         let rho = self.chem.subs[liquid].density[1];

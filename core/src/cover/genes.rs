@@ -65,7 +65,20 @@ fn level(v: &[f32; NG], g: usize) -> f32 {
 }
 
 /// Mutation step (times `Physics::mut_size`) and range of each gene.
-pub const RANGE: [(f32, f32, f32); NG] = [(0.3, -8.0, -2.0), (0.3, -2.0, 2.0), (0.2, -2.0, 2.0), (0.2, -3.0, 0.0), (5.0, 200.0, 300.0), (0.1, -2.0, 0.0), (0.05, 0.0, 1.0), (0.2, -3.0, 3.0), (0.3, -12.0, -6.0), (0.05, 0.02, 0.6), (0.3, -8.0, -0.5), (0.3, -8.0, -0.5)];
+pub const RANGE: [(f32, f32, f32); NG] = [
+    (0.3, -8.0, -2.0),
+    (0.3, -2.0, 2.0),
+    (0.2, -2.0, 2.0),
+    (0.2, -3.0, 0.0),
+    (5.0, 200.0, 300.0),
+    (0.1, -2.0, 0.0),
+    (0.05, 0.0, 1.0),
+    (0.2, -3.0, 3.0),
+    (0.3, -12.0, -6.0),
+    (0.05, 0.02, 0.6),
+    (0.3, -8.0, -0.5),
+    (0.3, -8.0, -0.5),
+];
 /// Each gene's unit of likeness (`distance`): by how much it differs where its effect differs. A gene's mutation step,
 /// but a decade for the shares of the solids that slow a reaction, whose dose acts by its ratio to the inhibition
 /// constant (`Reaction::inhibited`).
@@ -129,4 +142,3 @@ fn gap(a: &[f32; NG], b: &[f32; NG], of: impl Fn(usize) -> bool) -> f32 {
 pub fn mix(into: &mut [f32; NG], from: &[f32; NG], f: f32, same: bool) {
     (0..NG).filter(|&g| same || NICHE[g]).for_each(|g| into[g] += f * (from[g] - into[g]));
 }
-

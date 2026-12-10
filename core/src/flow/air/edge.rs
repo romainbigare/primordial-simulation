@@ -6,9 +6,9 @@
 //! Open only where the world holds the planet's air (`World::planet`).
 
 use super::super::Scratch;
+use super::cell::Cell;
 use super::planet::Beyond;
 use super::stretch::Stretch;
-use super::cell::Cell;
 use super::wind::{push, End};
 use crate::{World, AIR};
 
@@ -39,7 +39,16 @@ impl Edges {
     /// The links of the air nodes `ends` (`wind::ends`) of `w` to the planet's air beyond its open edges, at the time of
     /// the step's start; none where `w` holds no planet's air.
     pub(super) fn of(w: &World, s: &Scratch, ends: &[End], cell: &Cell) -> Edges {
-        let mut x = Edges { node: Vec::new(), side: Vec::new(), lat: Vec::new(), push: Vec::new(), share: Vec::new(), heat_of: Vec::new(), mol: Vec::new(), heat: Vec::new() };
+        let mut x = Edges {
+            node: Vec::new(),
+            side: Vec::new(),
+            lat: Vec::new(),
+            push: Vec::new(),
+            share: Vec::new(),
+            heat_of: Vec::new(),
+            mol: Vec::new(),
+            heat: Vec::new(),
+        };
         for (j, side, lat, beyond) in columns(w) {
             let (push, share, heat_of) = link(w, s, (&ends[j], j, side, lat), &beyond, cell);
             x.node.push(j as u32);
@@ -109,7 +118,13 @@ impl Edges {
 
 /// The link of edge node `j` (its end `node`) on side `side` to its column `beyond` at latitude `lat` (`Edges`): its
 /// pushes (`wind::push`, with the stretch), the share of each gas of the air of the column and its heat per mol, J.
-fn link(w: &World, s: &Scratch, (node, j, side, lat): (&End, usize, usize, f64), beyond: &Beyond, cell: &Cell) -> ([f64; 4], Vec<f64>, f64) {
+fn link(
+    w: &World,
+    s: &Scratch,
+    (node, j, side, lat): (&End, usize, usize, f64),
+    beyond: &Beyond,
+    cell: &Cell,
+) -> ([f64; 4], Vec<f64>, f64) {
     let (spacing, st) = (w.mesh.level(AIR).area()[j].sqrt(), Stretch::of(w));
     let share: Vec<f64> = s.state.gas.iter().map(|&k| beyond.share[k]).collect();
     let all = share.iter().sum::<f64>().max(f64::MIN_POSITIVE);
@@ -154,5 +169,14 @@ pub(super) fn beyond_offset(side: usize, spacing: f64) -> [f64; 2] {
 /// the planet's: no evening across the edge).
 fn beyond_end(w: &World, (node, lat, beyond, cp): (&End, f64, &Beyond, f64), st: Stretch) -> End {
     let aloft = cp * (beyond.warmth - beyond.t);
-    End { rho: beyond.mol / w.cfg.air_top_m, aloft, za: 0.0, lat, grad: [0.0, st.per_map_m(beyond.south)], rise: node.rise, sound: node.sound, c: node.c }
+    End {
+        rho: beyond.mol / w.cfg.air_top_m,
+        aloft,
+        za: 0.0,
+        lat,
+        grad: [0.0, st.per_map_m(beyond.south)],
+        rise: node.rise,
+        sound: node.sound,
+        c: node.c,
+    }
 }

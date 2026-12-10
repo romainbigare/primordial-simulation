@@ -1,10 +1,10 @@
 //! What the cover drinks and the light it catches.
 
+use super::*;
+use crate::chem::{Chemistry, Phase};
 use crate::cover::around::Around;
 use crate::cover::build::per_input;
 use crate::cover::{Cover, Parts, SLOTS};
-use crate::chem::{Chemistry, Phase};
-use super::*;
 
 /// Per unit of the light reaction a leaf at the ground's temperature of `a` takes in: the key liquid it draws, mol (what
 /// the reaction takes and what its pores lose for its gas, `Around::thirst` per mol of gas taken in), what of that its
@@ -25,7 +25,15 @@ pub(super) fn drink(chem: &Chemistry, p: &Parts, a: &Around) -> (f64, f64, f64) 
 /// fine roots would cost all a leaf gains (`Slot::roots`) loses more through its pores than they bring, and keeps them
 /// shut: it stores nothing (Cowan and Farquhar 1977, from memory). Returns the energy each slot stored, J.
 #[allow(clippy::too_many_arguments)]
-pub(super) fn light(chem: &Chemistry, ph: &crate::Physics, c: &mut Cover, p: &Parts, s: &mut [Slot], (per, cell, a, dt): (f64, f64, &Around, f64), b: &mut Books) -> [f64; SLOTS] {
+pub(super) fn light(
+    chem: &Chemistry,
+    ph: &crate::Physics,
+    c: &mut Cover,
+    p: &Parts,
+    s: &mut [Slot],
+    (per, cell, a, dt): (f64, f64, &Around, f64),
+    b: &mut Books,
+) -> [f64; SLOTS] {
     (c.film, c.reach) = (0.0, 0.0);
     // The key liquid its roots reach: its land's, and where a slot stands under the liquid, the rest of the cell's.
     let pond = if s.iter().any(|x| x.wet > 0.0) { a.soak.pond } else { 0.0 };
@@ -42,7 +50,11 @@ pub(super) fn light(chem: &Chemistry, ph: &crate::Physics, c: &mut Cover, p: &Pa
         // One more kg of living cover: its capture area's absorbing share (`LEAF`, its parts' colours) at the bottom of
         // its layer, so a slot that shed all its leaves still knows what a leaf would gain.
         let abs_kg = s[q].dna.leaf * (1.0 - s[q].refl);
-        s[q].gain = if s[q].built > 0.0 { (per * abs_kg * s[q].bottom * ph.light_yield / dh).min(cap).max(0.0) * gas * s[q].work * dh } else { 0.0 };
+        s[q].gain = if s[q].built > 0.0 {
+            (per * abs_kg * s[q].bottom * ph.light_yield / dh).min(cap).max(0.0) * gas * s[q].work * dh
+        } else {
+            0.0
+        };
     }
     // Per unit of the reaction its leaves would lose the key liquid as vapour, `thirst` per mol of gas taken in; each
     // slot draws it from the pores its roots reach (`Cover::rooted`), and opens its pores no wider than that pays for.
@@ -61,7 +73,12 @@ pub(super) fn light(chem: &Chemistry, ph: &crate::Physics, c: &mut Cover, p: &Pa
         _ => a.ground[kk],
     };
     let take = |kk: usize, n: f64| n + if kk == p.liquid { lost } else { 0.0 };
-    let f = rx.inputs.iter().filter(|q| !p.sub.contains(&(q.0 as usize))).map(|&(kk, n)| offer(kk as usize) / (take(kk as usize, n as f64) * all)).fold(1.0, f64::min);
+    let f = rx
+        .inputs
+        .iter()
+        .filter(|q| !p.sub.contains(&(q.0 as usize)))
+        .map(|&(kk, n)| offer(kk as usize) / (take(kk as usize, n as f64) * all))
+        .fold(1.0, f64::min);
     for ((m, sq), xq) in c.mol.iter_mut().zip(s.iter_mut()).zip(x) {
         b.run(chem, &p.sub, m, rx, xq * f);
         sq.drunk = xq * f * drink;

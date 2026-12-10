@@ -42,13 +42,48 @@ pub struct TakerKind {
 /// of 0, where `e_life` stands (nothing measured gives a kind more or less repair); the kind that keeps no heat burns
 /// the tissue share `c_ecto` of a mammal's (`fauna::tissue`) and so lives by wear as long as a mammal's body at its pace.
 pub const TAKER_KINDS: [TakerKind; 7] = [
-    TakerKind { name: "small low takers", key: 101, after: 0, genes: [-1.5, -0.6, 0.8, -6.25, -1.52, 310.0, 0.2, -0.5, 1.25, 1.0, -1.0, 0.0, 4.0, -0.5, 1.0] },
-    TakerKind { name: "small takers", key: 102, after: 0, genes: [0.477, -0.6, 0.6, -6.86, -0.824, 311.0, 0.4, 0.0, 2.24, 1.0, -1.0, 0.0, 4.0, -0.5, 1.0] },
-    TakerKind { name: "high takers", key: 103, after: 0, genes: [1.778, -0.6, 0.4, -7.21, 0.0, 311.0, 0.4, 0.0, 2.89, 1.0, -1.0, 0.0, 4.0, -0.5, 1.0] },
-    TakerKind { name: "large low takers", key: 104, after: 0, genes: [2.602, -0.6, 0.3, -7.43, -0.523, 311.0, 0.8, 0.0, 3.3, 1.0, -1.0, 0.0, 4.0, -0.5, 1.0] },
-    TakerKind { name: "cold low takers", key: 105, after: 0, genes: [0.301, -0.6, 0.3, -7.03, -1.0, 250.0, 0.0, 0.0, 2.15, 1.0, -1.0, 0.0, 4.0, -0.5, 1.0] },
-    TakerKind { name: "small prey takers", key: 106, after: PREY_TAKERS_AFTER, genes: [0.699, -0.6, 0.5, -9.0, -0.5, 311.0, 0.4, 0.0, 2.92, 1.0, 0.0, 0.0, 4.0, 1.0, 0.0] },
-    TakerKind { name: "large prey takers", key: 107, after: PREY_TAKERS_AFTER, genes: [1.778, -0.6, 0.4, -9.0, -0.5, 311.0, 0.4, 0.0, 3.46, 1.0, 0.0, 0.0, 4.0, 1.5, 0.0] },
+    TakerKind {
+        name: "small low takers",
+        key: 101,
+        after: 0,
+        genes: [-1.5, -0.6, 0.8, -6.25, -1.52, 310.0, 0.2, -0.5, 1.25, 1.0, -1.0, 0.0, 4.0, -0.5, 1.0],
+    },
+    TakerKind {
+        name: "small takers",
+        key: 102,
+        after: 0,
+        genes: [0.477, -0.6, 0.6, -6.86, -0.824, 311.0, 0.4, 0.0, 2.24, 1.0, -1.0, 0.0, 4.0, -0.5, 1.0],
+    },
+    TakerKind {
+        name: "high takers",
+        key: 103,
+        after: 0,
+        genes: [1.778, -0.6, 0.4, -7.21, 0.0, 311.0, 0.4, 0.0, 2.89, 1.0, -1.0, 0.0, 4.0, -0.5, 1.0],
+    },
+    TakerKind {
+        name: "large low takers",
+        key: 104,
+        after: 0,
+        genes: [2.602, -0.6, 0.3, -7.43, -0.523, 311.0, 0.8, 0.0, 3.3, 1.0, -1.0, 0.0, 4.0, -0.5, 1.0],
+    },
+    TakerKind {
+        name: "cold low takers",
+        key: 105,
+        after: 0,
+        genes: [0.301, -0.6, 0.3, -7.03, -1.0, 250.0, 0.0, 0.0, 2.15, 1.0, -1.0, 0.0, 4.0, -0.5, 1.0],
+    },
+    TakerKind {
+        name: "small prey takers",
+        key: 106,
+        after: PREY_TAKERS_AFTER,
+        genes: [0.699, -0.6, 0.5, -9.0, -0.5, 311.0, 0.4, 0.0, 2.92, 1.0, 0.0, 0.0, 4.0, 1.0, 0.0],
+    },
+    TakerKind {
+        name: "large prey takers",
+        key: 107,
+        after: PREY_TAKERS_AFTER,
+        genes: [1.778, -0.6, 0.4, -9.0, -0.5, 311.0, 0.4, 0.0, 3.46, 1.0, 0.0, 0.0, 4.0, 1.5, 0.0],
+    },
 ];
 
 /// The years after the takers' year the kinds that take prey are placed (a rule of the model): the plant-eaters have
@@ -108,7 +143,11 @@ pub fn place_takers(w: &mut World, after: u64) -> Vec<String> {
             }
         }
         let g = &kind.genes;
-        let line = if hunter { format!("at {START_SHARE:.2} of the predators' line of {PREDATOR_LINE} of their prey's mass, strength {}", g[STRENGTH]) } else { format!("at {START_SHARE:.2} of Damuth's line") };
+        let line = if hunter {
+            format!("at {START_SHARE:.2} of the predators' line of {PREDATOR_LINE} of their prey's mass, strength {}", g[STRENGTH])
+        } else {
+            format!("at {START_SHARE:.2} of Damuth's line")
+        };
         said.push(format!(
             "year {:.1}: placed the takers {} on {cells} cells ({members:.0} members of 10^{} kg, {line}, a store of {START_STORE} of their mass; newborn 10^{} of it, {:.0}% of a surplus to young, gut 10^{} mol per kg per s, reach 10^{} m, keeps {} K, coat {}, repair {}; wanders 10^{} m a month, weights forage {}, crowd {}, warmth {}, faith {})",
             w.year(), kind.name, g[MASS], g[CHILD], 100.0 * g[YOUNG], g[ENZYME], g[REACH], g[KEEP], g[COAT], g[REPAIR], g[ROAM], g[FORAGE], g[CROWD], g[WARM], g[FAITH]

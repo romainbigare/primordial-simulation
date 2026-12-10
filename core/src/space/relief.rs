@@ -37,7 +37,11 @@ impl Layer {
     /// Number `k` is `v` (none is kept as no place).
     pub fn set(&mut self, k: usize, v: f64) {
         assert!(k < self.len, "number {k} of {}", self.len);
-        if v == 0.0 { self.some.remove(&(k as u32)); } else { self.some.insert(k as u32, v); }
+        if v == 0.0 {
+            self.some.remove(&(k as u32));
+        } else {
+            self.some.insert(k as u32, v);
+        }
     }
     /// Every number, in order.
     pub fn iter(&self) -> impl Iterator<Item = &f64> {
@@ -161,14 +165,33 @@ fn dense((n, v): (u32, Vec<(u32, f64)>)) -> Layer {
 
 impl Serialize for Relief {
     fn serialize<S: Serializer>(&self, to: S) -> Result<S::Ok, S::Error> {
-        Sparse { laid: sparse(&self.laid), built: sparse(&self.built), shaped: sparse(&self.shaped), offset: self.offset.clone(), builds: self.builds, version: self.version, ponds: self.ponds.clone() }.serialize(to)
+        Sparse {
+            laid: sparse(&self.laid),
+            built: sparse(&self.built),
+            shaped: sparse(&self.shaped),
+            offset: self.offset.clone(),
+            builds: self.builds,
+            version: self.version,
+            ponds: self.ponds.clone(),
+        }
+        .serialize(to)
     }
 }
 
 impl<'de> Deserialize<'de> for Relief {
     fn deserialize<D: Deserializer<'de>>(from: D) -> Result<Relief, D::Error> {
         let s = Sparse::deserialize(from)?;
-        Ok(Relief { laid: dense(s.laid), built: dense(s.built), shaped: dense(s.shaped), offset: s.offset, builds: s.builds, version: s.version, ponds: s.ponds, due: false, worn: false })
+        Ok(Relief {
+            laid: dense(s.laid),
+            built: dense(s.built),
+            shaped: dense(s.shaped),
+            offset: s.offset,
+            builds: s.builds,
+            version: s.version,
+            ponds: s.ponds,
+            due: false,
+            worn: false,
+        })
     }
 }
 
@@ -271,7 +294,13 @@ fn blur(v: &[f64], (across, down, wrap): (usize, usize, bool), radius: usize) ->
 /// to `hi` (not `hi`), shorter at the line's ends, past them round it.
 fn span(q: usize, (len, round): (usize, bool), radius: usize) -> (i64, i64) {
     let (q, r, len) = (q as i64, radius as i64, len as i64);
-    if round && 2 * r < len { (q - r, q + r + 1) } else if round { (0, len) } else { ((q - r).max(0), (q + r + 1).min(len)) }
+    if round && 2 * r < len {
+        (q - r, q + r + 1)
+    } else if round {
+        (0, len)
+    } else {
+        ((q - r).max(0), (q + r + 1).min(len))
+    }
 }
 
 /// The sum of a line of `len` samples over its first `q` (past its ends, round it: `whole` for each time round), its
@@ -307,7 +336,17 @@ mod tests {
             v.iter().enumerate().for_each(|(k, &m)| l.set(k, m));
             l
         };
-        let r = Relief { laid: layer(&[0.0; 4]), built: layer(&[0.0, 1.5, 0.0]), shaped: layer(&[-2.0, 0.0]), offset: vec![0.25], builds: 2, version: 3, ponds: vec![7, 2], due: false, worn: false };
+        let r = Relief {
+            laid: layer(&[0.0; 4]),
+            built: layer(&[0.0, 1.5, 0.0]),
+            shaped: layer(&[-2.0, 0.0]),
+            offset: vec![0.25],
+            builds: 2,
+            version: 3,
+            ponds: vec![7, 2],
+            due: false,
+            worn: false,
+        };
         let back: Relief = serde_json::from_str(&serde_json::to_string(&r).expect("saved")).expect("read");
         assert_eq!(back, r);
     }

@@ -79,7 +79,10 @@ impl Tree {
         let mut covered = 0u128;
         for (i, l) in leaves.iter().enumerate() {
             let s = l.side();
-            assert!(l.depth <= DEPTH_MOST && l.x.is_multiple_of(s) && l.y.is_multiple_of(s) && l.x + s <= across && l.y + s <= down, "leaf {i} lies inside the map, aligned to its size");
+            assert!(
+                l.depth <= DEPTH_MOST && l.x.is_multiple_of(s) && l.y.is_multiple_of(s) && l.x + s <= across && l.y + s <= down,
+                "leaf {i} lies inside the map, aligned to its size"
+            );
             // The entry that holds the leaf: an air block's (`None`), or a quarter of an inner node.
             let mut slot: (Option<usize>, usize) = (None, t.block(l.x, l.y));
             for d in 0..l.depth {
@@ -171,7 +174,8 @@ pub(crate) fn balance(mut leaves: Vec<Leaf>, across: u64, down: u64, wrap: bool)
     loop {
         leaves.sort_unstable();
         let tree = Tree::new(&leaves, across, down, wrap);
-        let coarse: Vec<bool> = leaves.iter().map(|l| SIDES.iter().any(|&way| tree.beside(l, way).any(|c| leaves[c].depth > l.depth + 1))).collect();
+        let coarse: Vec<bool> =
+            leaves.iter().map(|l| SIDES.iter().any(|&way| tree.beside(l, way).any(|c| leaves[c].depth > l.depth + 1))).collect();
         if !coarse.contains(&true) {
             return leaves;
         }

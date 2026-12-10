@@ -52,7 +52,11 @@ pub fn soil_held(ph: &Physics, m: Means, t: f64, c: f64) -> f64 {
     if t == f64::INFINITY {
         return m.pores;
     }
-    if deficit_at(ph, m, t, c) <= 0.0 { m.pores } else { (m.pore + ph.soil_m * (t - c)).clamp(0.0, m.pores) }
+    if deficit_at(ph, m, t, c) <= 0.0 {
+        m.pores
+    } else {
+        (m.pore + ph.soil_m * (t - c)).clamp(0.0, m.pores)
+    }
 }
 
 /// The level of the wetness index about which the table of a cell of means `m` departs at points of index `twi` and

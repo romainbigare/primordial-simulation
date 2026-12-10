@@ -1,11 +1,11 @@
 //! Liquid in the pores of the ground and what runs off.
 
+use crate::support::{liquid_m3, pair, pour, store_m3, LIQUID_STEP};
 use pcore::chem::Phase;
 use pcore::store::{Class, Node};
 use pcore::units::DAY;
 use pcore::World;
 use worldgen::testkit::{loose_volume as loose, set_amount, set_heat, Books, LIQUID};
-use crate::support::{LIQUID_STEP, liquid_m3, pair, pour, store_m3};
 
 /// On flat ground liquid soaks in up to the pores and stays (a sheet runs off where the ground has none), and only what
 /// is over them runs off (on uneven ground its hollows fill first, and run off sooner). Every cell has a loam's pores.
@@ -34,7 +34,10 @@ fn liquid_soaks_into_the_pores_and_only_the_rest_runs_off() {
     // Twice the pores' volume: the rest ran off, and the pores keep their field capacity (`Pores::field`) as the rest
     // sinks.
     let ((_, full), field) = (run(0.4, 2.0), base.pores(i).field);
-    assert!(full < 1.05 && full > field - 0.05, "the ground holds {full} of its pore volume after the excess ran off, field capacity {field}");
+    assert!(
+        full < 1.05 && full > field - 0.05,
+        "the ground holds {full} of its pore volume after the excess ran off, field capacity {field}"
+    );
 }
 
 /// Months from a world's start to its summer.
@@ -55,7 +58,12 @@ fn liquid_sinks_into_the_bed_and_runs_off_once_a_month() {
     let (pores, full) = (soil.porosity * loose(&w, i), p.bed_porosity * p.bed_depth * w.mesh.cells().area()[i]);
     pour(&mut w, i, 4.0 * pores);
     let (v0, d0) = (liquid_m3(&w, i), store_m3(&w, i));
-    assert!(v0 - soil.field * pores > full - d0, "more over field capacity ({}) than the store's room ({})", v0 - soil.field * pores, full - d0);
+    assert!(
+        v0 - soil.field * pores > full - d0,
+        "more over field capacity ({}) than the store's room ({})",
+        v0 - soil.field * pores,
+        full - d0
+    );
     (1..w.cfg.days_per_month).for_each(|_| pcore::day_with_month_at_start(&mut w));
     assert_eq!((liquid_m3(&w, i), store_m3(&w, i)), (v0, d0), "nothing moves inside the month");
     pcore::day_with_month_at_start(&mut w);
@@ -182,7 +190,8 @@ fn liquid_over_field_capacity_drains_into_the_bed_and_flows_down() {
     let (mut w, (hi, lo)) = worldgen::testkit::island_with(3, pair);
     worldgen::testkit::set_loam(&mut w);
     let (n, area, p, field) = (w.mesh.cells().n(), w.mesh.cells().area()[0], w.cfg.phys, w.pores(hi).field);
-    let (pores, full, mv) = (w.pores(hi).porosity * loose(&w, hi), p.bed_porosity * p.bed_depth * area, w.chem.molar_volume(LIQUID, Phase::Liquid));
+    let (pores, full, mv) =
+        (w.pores(hi).porosity * loose(&w, hi), p.bed_porosity * p.bed_depth * area, w.chem.molar_volume(LIQUID, Phase::Liquid));
     // No rain: what sinks is only the liquid poured.
     (w.cfg.evap, w.cfg.rain_time) = (0.0, f64::INFINITY);
     pour(&mut w, hi, 0.9 * pores);
@@ -190,7 +199,11 @@ fn liquid_over_field_capacity_drains_into_the_bed_and_flows_down() {
     worldgen::testkit::flow_step(&mut w, LIQUID_STEP);
     let deep = |w: &World, i: usize| w.store.amounts(Class::Deep)[LIQUID * n + i] * mv;
     // Down: what is over the field capacity, 0.26 of the pores (0.9 - 0.64), less what Darcy's flow took sideways.
-    assert!(deep(&w, hi) > 0.1 * pores && deep(&w, hi) <= ((0.9 - field) * pores).min(full) * 1.000001, "{} m³ sank of {pores} m³ of pores", deep(&w, hi));
+    assert!(
+        deep(&w, hi) > 0.1 * pores && deep(&w, hi) <= ((0.9 - field) * pores).min(full) * 1.000001,
+        "{} m³ sank of {pores} m³ of pores",
+        deep(&w, hi)
+    );
     assert!(liquid_m3(&w, hi) >= 0.95 * field * pores, "the loose ground kept {} of {pores} m³", liquid_m3(&w, hi));
     books.assert_kept(&w, 1e-9);
     // Across: the high cell's store, full and warm, drains to its neighbours; the low one's never holds more than it can.

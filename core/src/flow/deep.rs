@@ -4,7 +4,11 @@
 use super::drain::{carried, store_table, Carried};
 use super::liquid::reached;
 use super::Scratch;
-use crate::{solve::sweep::{sweep, Net}, store::Class, World};
+use crate::{
+    solve::sweep::{sweep, Net},
+    store::Class,
+    World,
+};
 
 /// The links of a net: the borders they cross (`Level` links) and their two cells.
 type Links<'a> = (&'a [usize], &'a [u32], &'a [u32]);

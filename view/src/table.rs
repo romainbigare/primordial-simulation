@@ -5,11 +5,11 @@
 
 use crate::ground::Dry;
 use crate::layout::words;
-use tape::{cover_melt, frame, pixels, Ctx};
 use pcore::inside::Means;
 use pcore::space::network::NONE;
 use pcore::space::terrain::SAMPLE_DEPTH;
 use pcore::World;
+use tape::{cover_melt, frame, pixels, Ctx};
 
 words! {
     /// The numbers of a cell's row before its kinds of cover, by the names the page reads them under (`TABLE_ROW`, `Table::row`).
@@ -118,7 +118,8 @@ impl Table {
     pub fn discharge(&self, w: &World) -> Vec<f32> {
         let per_m3: Vec<f64> = (0..w.mesh.cells().n()).map(|i| w.liquid_in(i, |k| w.g(k, i)).map_or(0.0, |l| l.1)).collect();
         let per = |k: usize| per_m3[self.cell[k] as usize];
-        let mut out: Vec<f32> = w.discharge.iter().enumerate().map(|(k, &q)| if per(k) > 0.0 { (q as f64 / per(k)) as f32 } else { 0.0 }).collect();
+        let mut out: Vec<f32> =
+            w.discharge.iter().enumerate().map(|(k, &q)| if per(k) > 0.0 { (q as f64 / per(k)) as f32 } else { 0.0 }).collect();
         let under = self.under_liquid(w);
         let (s, levels) = (w.terrain_samples(), w.pond_levels());
         let spills = |p: usize| pcore::flow::spills(levels[p], s.ponds[p].level);
@@ -150,7 +151,11 @@ impl Table {
     /// `Counters::plumes`). A shell colours a channel's water by it.
     pub fn load(&self, w: &World, q: &[f32]) -> Vec<f32> {
         let (month, under) = (&w.counts.load_month, self.under_liquid(w));
-        q.iter().zip(&self.cell).enumerate().map(|(k, (&q, &i))| if q > 0.0 && !under[k] { month.get(i as usize).map_or(0.0, |c| c[0]) } else { 0.0 }).collect()
+        q.iter()
+            .zip(&self.cell)
+            .enumerate()
+            .map(|(k, (&q, &i))| if q > 0.0 && !under[k] { month.get(i as usize).map_or(0.0, |c| c[0]) } else { 0.0 })
+            .collect()
     }
 
     /// The present state of world `w` as one tape frame, as a tape would keep it (`frame`), and its table (`Rows`), made
@@ -178,7 +183,16 @@ impl Table {
             cells.extend(crate::stands::dead(w, i).map(|v| v as f32));
         }
         let (ponds, fetch) = ponds_drawn(w);
-        (bytes, Rows { melt: cover_melt(w) as f32, kinds, cells, ponds: ponds.iter().map(|&l| l as f32).collect(), fetch: fetch.iter().map(|&f| f as f32).collect() })
+        (
+            bytes,
+            Rows {
+                melt: cover_melt(w) as f32,
+                kinds,
+                cells,
+                ponds: ponds.iter().map(|&l| l as f32).collect(),
+                fetch: fetch.iter().map(|&f| f as f32).collect(),
+            },
+        )
     }
 
     /// The cell of each square of the map, row by row (`pixels`): the squares' rows of the table are their cells'.

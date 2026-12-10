@@ -11,14 +11,14 @@ mod gather;
 pub mod moves;
 pub mod nodes;
 
+pub(crate) use apply::ROUNDING;
 pub use apply::{apply, fall_heat};
 pub(crate) use apply::{life_moved, life_sent};
-pub(crate) use apply::ROUNDING;
 pub use batch::Batch;
 pub(crate) use book::{book_by_array, Booker};
 pub use gather::Moves;
-pub use moves::{held, held_more, LinkFlux, Move};
 pub(crate) use moves::heat_received;
+pub use moves::{held, held_more, LinkFlux, Move};
 pub use nodes::{Boundary, Class, Node, BOUNDARIES};
 
 use crate::World;

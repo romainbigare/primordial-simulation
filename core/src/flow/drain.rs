@@ -6,8 +6,19 @@
 //! drained: in a cell of parts all of this runs in its land alone, and what leaves it leaves its land
 //! (`liquid::soil_share`, `parts::Leaves`).
 
-use super::{land::{bottom, filled, t_now, table, wet}, liquid::{book, mobile, reached, soil_share, Mobile}, parts::Leaves, range, Scratch};
-use crate::{chem::Heat, math::one_minus_exp, solve::sweep::{sweep, Net}, store::{Class, LinkFlux}, World};
+use super::{
+    land::{bottom, filled, t_now, table, wet},
+    liquid::{book, mobile, reached, soil_share, Mobile},
+    parts::Leaves,
+    range, Scratch,
+};
+use crate::{
+    chem::Heat,
+    math::one_minus_exp,
+    solve::sweep::{sweep, Net},
+    store::{Class, LinkFlux},
+    World,
+};
 
 /// Liquid over field capacity sinks into the store, at most its conductivity a second (`Pores::seep`, Darcy's law
 /// under its own weight) and no more than its room, with its heat, from the ground the laws under the surface reach
@@ -31,14 +42,23 @@ pub(super) fn sink(w: &mut World, s: &mut Scratch, dt: f64) {
     let down: Vec<u32> = sinks.iter().map(|c| c.0).collect();
     let sunk = carry(&sinks, &liq, |q, i| mob.mol[q * n + i], |i, _, mol| liquid_heat_at(s, &liq, mob.t[i], mol));
     let liq16: Vec<u16> = liq.iter().map(|&k| k as u16).collect();
-    book(w, s, &[LinkFlux { class: [Class::Ground, Class::Deep], a: &down, b: &down, ks: &liq16, mol: &sunk.0, heat: &sunk.1 }], Leaves::Land);
+    book(
+        w,
+        s,
+        &[LinkFlux { class: [Class::Ground, Class::Deep], a: &down, b: &down, ks: &liq16, mol: &sunk.0, heat: &sunk.1 }],
+        Leaves::Land,
+    );
 }
 
 /// What pores drain to the channels inside a cell over `dt` seconds down `slope`, rise over run, m³ (Darcy's law over
 /// a hillslope of `hill`): of the `free` m³ they hold over field capacity, at most the share 1 - exp(-conductivity ×
 /// slope × time / (porosity × `hill`)) of the `held` m³ they hold (`soil::Pores`).
 pub(super) fn to_channels(ph: &crate::Physics, soil: &crate::soil::Pores, slope: f64, dt: f64, (free, held): (f64, f64)) -> f64 {
-    if free > 0.0 && slope > 0.0 { free.min(held * one_minus_exp(soil.seep * slope * dt / (soil.porosity * ph.hill))) } else { 0.0 }
+    if free > 0.0 && slope > 0.0 {
+        free.min(held * one_minus_exp(soil.seep * slope * dt / (soil.porosity * ph.hill)))
+    } else {
+        0.0
+    }
 }
 
 /// The pores of the land of each cell of parts drain to its liquid (`to_channels`, its land's liquid, pores and area,
@@ -113,10 +133,13 @@ pub(super) fn liquid_heat_at(s: &Scratch, liq: &[usize], t: f64, mol: &[f64]) ->
 pub(super) fn under(w: &mut World, s: &mut Scratch, liq: &[usize], tmin: f64, dt: f64, off: &mut OffLand) {
     let (n, p, cells) = (w.mesh.cells().n(), w.cfg.phys, w.mesh.cells());
     let (mob, held) = (mobile(w, s, liq, tmin), stores(w, s, tmin));
-    let border: Vec<usize> = (0..cells.a().len()).filter(|&l| cells.width()[l] > 0.0 && reached(s, cells.a()[l] as usize, cells.b()[l] as usize) > 0.0).collect();
+    let border: Vec<usize> = (0..cells.a().len())
+        .filter(|&l| cells.width()[l] > 0.0 && reached(s, cells.a()[l] as usize, cells.b()[l] as usize) > 0.0)
+        .collect();
     let (a, b): (Vec<u32>, Vec<u32>) = border.iter().map(|&l| (cells.a()[l], cells.b()[l])).unzip();
     // What the volumes carry: the share of the sender's mobile liquid, at its temperature, or of its store.
-    let deep: Vec<usize> = (0..w.chem.ns()).filter(|&k| w.store.amounts(Class::Deep)[k * n..(k + 1) * n].iter().any(|&m| m > 0.0)).collect();
+    let deep: Vec<usize> =
+        (0..w.chem.ns()).filter(|&k| w.store.amounts(Class::Deep)[k * n..(k + 1) * n].iter().any(|&m| m > 0.0)).collect();
     let in_stores = super::deep::flow(w, s, (&border, &a, &b), (&deep, &held), dt);
     let pores = pore_flow(w, s, (&border, &a, &b), (liq, &mob), dt);
     let (liq16, deep16): (Vec<u16>, Vec<u16>) = (liq.iter().map(|&k| k as u16).collect(), deep.iter().map(|&k| k as u16).collect());
@@ -198,7 +221,12 @@ pub(super) fn carried(
 
 /// What leaves each sender of `from` (its node and the share that leaves, negative from `b` to `a`): of each substance
 /// of `ks` the share times its amount, mol per link with the share's sign, and its heat, J per link.
-fn carry(from: &[(u32, f64)], ks: &[usize], amount: impl Fn(usize, usize) -> f64, heat: impl Fn(usize, f64, &[f64]) -> f64) -> (Vec<f64>, Vec<f64>) {
+fn carry(
+    from: &[(u32, f64)],
+    ks: &[usize],
+    amount: impl Fn(usize, usize) -> f64,
+    heat: impl Fn(usize, f64, &[f64]) -> f64,
+) -> (Vec<f64>, Vec<f64>) {
     let (links, mut m) = (from.len(), vec![0.0; ks.len()]);
     let (mut mol, mut e) = (vec![0.0; ks.len() * links], vec![0.0; links]);
     for (l, &(i, f)) in from.iter().enumerate() {

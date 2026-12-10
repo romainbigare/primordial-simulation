@@ -1,6 +1,5 @@
 //! The numbers the stages of the flames share: what a flame carries, the sorption of the remains and the time a flame stays.
 
-
 /// Remains that cover more than this share of a cell's ground join across it: the site-percolation threshold of the
 /// square lattice, 0.592746 (Newman and Ziff 2000; Stauffer and Aharony 1994), a constant of mathematics.
 pub const CARRY_SHARE: f64 = 0.592_746;

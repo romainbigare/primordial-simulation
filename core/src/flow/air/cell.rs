@@ -69,7 +69,8 @@ fn rossby(cfg: &Config) -> Option<f64> {
 
 /// The yearly mean sunlight at latitude `lat`, radians, W/m².
 fn yearly(cfg: &Config, lat: f64) -> f64 {
-    (0..YEAR_POINTS).map(|k| insolation(cfg.sun, lat, declination(cfg.tilt, (k as f64 + 0.5) / YEAR_POINTS as f64))).sum::<f64>() / YEAR_POINTS as f64
+    (0..YEAR_POINTS).map(|k| insolation(cfg.sun, lat, declination(cfg.tilt, (k as f64 + 0.5) / YEAR_POINTS as f64))).sum::<f64>()
+        / YEAR_POINTS as f64
 }
 
 /// The latitude where the month's heating peaks, radians, within the year's cell: the sun by latitude as the low liquid
@@ -87,10 +88,14 @@ fn peak(w: &World, r: f64) -> f64 {
     let points: Vec<(f64, f64)> = (0..LAG_POINTS)
         .map(|n| {
             let at = (n as f64 + 0.5) / LAG_POINTS as f64;
-            let weight = 1.0 + 2.0 * (1..=HARMONICS).map(|k| {
-                let (b, th) = (TAU * k as f64 * tau, TAU * k as f64 * (now - at));
-                (th.cos() + b * th.sin()) / (1.0 + b * b)
-            }).sum::<f64>();
+            let weight = 1.0
+                + 2.0
+                    * (1..=HARMONICS)
+                        .map(|k| {
+                            let (b, th) = (TAU * k as f64 * tau, TAU * k as f64 * (now - at));
+                            (th.cos() + b * th.sin()) / (1.0 + b * b)
+                        })
+                        .sum::<f64>();
             (declination(cfg.tilt, at), weight / LAG_POINTS as f64)
         })
         .collect();
@@ -147,7 +152,11 @@ fn half(y1: f64, (y0, r): (f64, f64), north: bool) -> Option<(f64, f64)> {
             let (mut lo, mut hi) = (d, d + step);
             for _ in 0..SEARCH {
                 let m = (lo + hi) / 2.0;
-                if (f(m) > 0.0) == (v > 0.0) { lo = m } else { hi = m }
+                if (f(m) > 0.0) == (v > 0.0) {
+                    lo = m
+                } else {
+                    hi = m
+                }
             }
             let y = y1 + s * (lo + hi) / 2.0;
             return Some((y, area(y, (y1, y0, r)).1));
@@ -233,8 +242,14 @@ mod tests {
         let r = 3.0 * 22.2f64.to_radians().powi(2) / 5.0;
         let (rise, north, south) = cells(6f64.to_radians(), r);
         let [rise, north, south] = [rise, north, south].map(f64::to_degrees);
-        assert!(rise > 15.0 && rise < 25.0 && north > rise && south < -30.0 && north - rise < rise - south, "rises at {rise}°, from {south}° to {north}°");
+        assert!(
+            rise > 15.0 && rise < 25.0 && north > rise && south < -30.0 && north - rise < rise - south,
+            "rises at {rise}°, from {south}° to {north}°"
+        );
         let (a, n, s) = cells(-6f64.to_radians(), r);
-        assert!((a.to_degrees() + rise).abs() < 1e-6 && (n.to_degrees() + south).abs() < 1e-6 && (s.to_degrees() + north).abs() < 1e-6, "not mirrored");
+        assert!(
+            (a.to_degrees() + rise).abs() < 1e-6 && (n.to_degrees() + south).abs() < 1e-6 && (s.to_degrees() + north).abs() < 1e-6,
+            "not mirrored"
+        );
     }
 }

@@ -29,7 +29,11 @@ fn broken(c: &Cover, fall: &Fall, x: usize, breaks: &dyn Fn(f64, f64, f64) -> f6
     let s = c.sizes(ph, &fall.mm, x);
     std::array::from_fn(|g| {
         let h = if g < s.held { s.height(ph, rho, g) } else { 0.0 };
-        if h > ph.surface_m { (scale * breaks(s.stem(ph, rho, g), h, s.mass[g] * s.walls[g])).min(1.0) } else { 0.0 }
+        if h > ph.surface_m {
+            (scale * breaks(s.stem(ph, rho, g), h, s.mass[g] * s.walls[g])).min(1.0)
+        } else {
+            0.0
+        }
     })
 }
 
@@ -40,7 +44,9 @@ impl Cover {
         let mut out = Vec::new();
         for x in self.held() {
             let s = self.sizes(ph, mm, x);
-            out.extend((0..s.held).map(|g| [s.stem(ph, rho, g), s.height(ph, rho, g), s.mass[g] * s.walls[g]]).filter(|v| v[1] > ph.surface_m));
+            out.extend(
+                (0..s.held).map(|g| [s.stem(ph, rho, g), s.height(ph, rho, g), s.mass[g] * s.walls[g]]).filter(|v| v[1] > ph.surface_m),
+            );
         }
         out
     }
@@ -89,12 +95,26 @@ impl World {
     /// south, the way the flow ran; `Patch::lie`), as the trees a tsunami broke lie pointing inland or seaward (Tanaka
     /// and others 2007), the rest breaks up as remains with their soft tissue, booked as the cover's deaths (`DIED`) and
     /// counted as `BROKEN`. Returns what lies dead on the cell's ground, mol of each substance (none: nothing broke).
-    pub fn break_stems(&mut self, i: usize, breaks: &dyn Fn(f64, f64, f64) -> f64, foot: Footprint, way: [f64; 2]) -> Option<Vec<(usize, f64)>> {
+    pub fn break_stems(
+        &mut self,
+        i: usize,
+        breaks: &dyn Fn(f64, f64, f64) -> f64,
+        foot: Footprint,
+        way: [f64; 2],
+    ) -> Option<Vec<(usize, f64)>> {
         let p = Parts::of(&self.chem)?;
         let (Footprint::Near(at) | Footprint::Flood { at, .. }) = foot;
         let point = self.sample_in(i, at.map(f64::from)) as u32;
         let (chem, cfg) = (&self.chem, &self.cfg);
-        let mut fall = Fall { ph: &cfg.phys, mm: p.mm(chem), rho: chem.subs[p.sub[WALL]].density[0], stand: cfg.edit_stand, way, dead: [0.0; NP], felled: 0.0 };
+        let mut fall = Fall {
+            ph: &cfg.phys,
+            mm: p.mm(chem),
+            rho: chem.subs[p.sub[WALL]].density[0],
+            stand: cfg.edit_stand,
+            way,
+            dead: [0.0; NP],
+            felled: 0.0,
+        };
         let c = &mut self.life.cells[i].cover;
         let s = c.held().flat_map(|x| broken(c, &fall, x, breaks, 1.0)).fold(0.0, f64::max);
         if s <= 0.0 {
@@ -105,7 +125,11 @@ impl World {
         let (at, mut joined) = ((fall.ph, &mm, fall.rho), false);
         for k in 0..c.patch_count() {
             let n = c.patch_count();
-            let opened = if hit(s) == Some(Hit::Part) { open_event(c, at, (k, s * c.patches[k].share, point), |_| [[s; GROUPS]; SLOTS]) } else { None };
+            let opened = if hit(s) == Some(Hit::Part) {
+                open_event(c, at, (k, s * c.patches[k].share, point), |_| [[s; GROUPS]; SLOTS])
+            } else {
+                None
+            };
             // (On a new patch the share 1 / s of what broke over the patch breaks; on the patch whole, or spread, that.)
             let (slots, scale) = match opened {
                 Some((into, slots)) => {

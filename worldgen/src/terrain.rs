@@ -6,8 +6,8 @@ use pcore::change::Reactor;
 use pcore::chem::{Chemistry, Heat, Phase};
 use pcore::flow::scale_height;
 use pcore::life::Life;
-use pcore::space::square::Square;
 use pcore::space::samples::Samples;
+use pcore::space::square::Square;
 use pcore::space::terrain::{self, Lies, Lift, Make, Place, Shape, Terrain};
 use pcore::space::{Level, Mesh};
 use pcore::store::{Boundary, Class, Node, Store};
@@ -53,7 +53,8 @@ fn terrain_of(seed: u64, map: &Square, cells: &Level, makes: Vec<Make>, ph: &pco
 /// The volume fractions of a bed that holds the share `shares[m]` of each make `m` of the chemistry's (`Init::makes`),
 /// each by its own fractions.
 fn bed_of(init: &Init, shares: &[f64]) -> Vec<(usize, f64)> {
-    let whole = |fr: &[(usize, f64)], by: f64| fr.iter().map(move |&(k, f)| (k, by * f / fr.iter().map(|p| p.1).sum::<f64>())).collect::<Vec<_>>();
+    let whole =
+        |fr: &[(usize, f64)], by: f64| fr.iter().map(move |&(k, f)| (k, by * f / fr.iter().map(|p| p.1).sum::<f64>())).collect::<Vec<_>>();
     init.makes.iter().zip(shares).flat_map(|(fr, &by)| whole(fr, by)).collect()
 }
 
@@ -65,7 +66,9 @@ fn bed_of(init: &Init, shares: &[f64]) -> Vec<(usize, f64)> {
 /// (`weathers`); its particles' density over that of the liquid of the low ground, less one; and where it lies
 /// (`Init::seams`, `Init::rim`; the others in the stack).
 pub fn makes_of(chem: &Chemistry, init: &Init) -> Vec<Make> {
-    let mean = |fr: &[(usize, f64)], x: &dyn Fn(usize) -> f64| fr.iter().map(|&(k, f)| f * x(k)).sum::<f64>() / fr.iter().map(|p| p.1).sum::<f64>();
+    let mean = |fr: &[(usize, f64)], x: &dyn Fn(usize) -> f64| {
+        fr.iter().map(|&(k, f)| f * x(k)).sum::<f64>() / fr.iter().map(|p| p.1).sum::<f64>()
+    };
     let weak = |fr: &[(usize, f64)]| fr.iter().map(|&(k, f)| f / chem.subs[k].strength).sum::<f64>() / fr.iter().map(|p| p.1).sum::<f64>();
     let liquid = chem.subs[init.low].density[1];
     let lies = |m: usize| match init.seams.iter().find(|s| s.0 == m) {
@@ -119,7 +122,8 @@ fn t_start(lat: f64, z: f64) -> f64 {
 pub fn scale_absorbers(w: &mut World, factor: f64) {
     for j in 0..w.mesh.level(AIR).n() {
         let t = w.t_air(j);
-        let more: Vec<(usize, f64)> = (0..w.chem.ns()).filter(|&k| w.chem.absorbs_heat(k)).map(|k| (k, w.a(k, j) * (factor - 1.0))).collect();
+        let more: Vec<(usize, f64)> =
+            (0..w.chem.ns()).filter(|&k| w.chem.absorbs_heat(k)).map(|k| (k, w.a(k, j) * (factor - 1.0))).collect();
         let heat = more.iter().map(|&(k, m)| m * w.chem.subs[k].carried_gas(t)).sum();
         w.cross((Boundary::Outside, Node::air(j)), more, heat);
     }
@@ -177,7 +181,8 @@ pub fn island_ground(seed: u64, (w, h): (usize, usize), shape: Shape, ph: &pcore
 fn coarse_low(seed: u64, map: Square, terrain: &Terrain, cfg: &Config) -> Square {
     let z = heights(seed, &map, terrain, (cfg.lat_south, cfg.lat_north));
     let ring = -LAND_RING..=LAND_RING;
-    let open: Vec<bool> = (0..map.n()).map(|s| ring.clone().all(|dy| ring.clone().all(|dx| map.step(s, (dx, dy)).is_none_or(|t| z[t] < 0.0)))).collect();
+    let open: Vec<bool> =
+        (0..map.n()).map(|s| ring.clone().all(|dy| ring.clone().all(|dx| map.step(s, (dx, dy)).is_none_or(|t| z[t] < 0.0)))).collect();
     let w = map.w;
     coarsen(map, |bx, by| block(w, bx * AIR_SCALE, by * AIR_SCALE, AIR_SCALE).any(|s| !open[s]))
 }
@@ -199,7 +204,12 @@ pub(crate) fn coarsen(map: Square, fine: impl Fn(usize, usize) -> bool) -> Squar
 /// (column, row, columns, rows), in squares (`coarsen`): terrain, chemistry 0, ground, liquid and air.
 pub fn new_globe(seed: u64, rows: usize, fine: [usize; 4]) -> World {
     let ([x, y, bw, bh], map) = (fine, globe(rows));
-    assert!(x + bw <= map.w / AIR_SCALE && y + bh <= map.h / AIR_SCALE, "the fine rectangle lies inside the globe's {} x {} air blocks", map.w / AIR_SCALE, map.h / AIR_SCALE);
+    assert!(
+        x + bw <= map.w / AIR_SCALE && y + bh <= map.h / AIR_SCALE,
+        "the fine rectangle lies inside the globe's {} x {} air blocks",
+        map.w / AIR_SCALE,
+        map.h / AIR_SCALE
+    );
     new_map(seed, coarsen(map, |bx, by| (x..x + bw).contains(&bx) && (y..y + bh).contains(&by)))
 }
 
@@ -214,7 +224,12 @@ pub fn build(seed: u64, map: Square, chem: Chemistry, init: &Init, mut cfg: Conf
 
 /// Each cell's loose ground and its bed, mol of each make: the ground node holds the top `skin_m` of the loose ground, the bed
 /// holds what lies under it (the loose ground's depth `loose`, m, returned too).
-fn ground_and_bed((seed, map, terrain): (u64, &Square, &Terrain), (chem, init, cfg): (&Chemistry, &Init, &Config), mesh: &Mesh, hz: &[f64]) -> (Vec<f64>, Vec<f64>, Vec<f64>) {
+fn ground_and_bed(
+    (seed, map, terrain): (u64, &Square, &Terrain),
+    (chem, init, cfg): (&Chemistry, &Init, &Config),
+    mesh: &Mesh,
+    hz: &[f64],
+) -> (Vec<f64>, Vec<f64>, Vec<f64>) {
     let (n, ns) = (mesh.cells().n(), chem.ns());
     let lat = (cfg.lat_south, cfg.lat_north);
     let over = |x: &dyn Fn(&Samples, usize) -> f64| map.leaves().iter().map(|&l| terrain.over(seed, map, l, lat, x)).collect::<Vec<f64>>();
@@ -299,7 +314,8 @@ fn start_liquid(world: &mut World, init: &Init, (hz, loose): (&[f64], &[f64]), t
     let mut e_ground = vec![0.0; n];
     for (i, &z) in hz.iter().enumerate().take(n) {
         // Ground that holds the starting liquid starts with it molten.
-        let t = t_start(world.mesh.cells().lat()[i], z).max(if low[i] > 0.0 { world.chem.subs[init.low].melt + MOLTEN_MARGIN } else { 0.0 });
+        let t =
+            t_start(world.mesh.cells().lat()[i], z).max(if low[i] > 0.0 { world.chem.subs[init.low].melt + MOLTEN_MARGIN } else { 0.0 });
         e_ground[i] = world.energy_ground(i, t);
     }
     let e_air = t_air.iter().enumerate().map(|(j, &t)| world.heat_cap_air(j) * t).collect();
@@ -325,7 +341,9 @@ fn balance_liquid(world: &mut World) {
             balanced.push((i, t));
         }
     }
-    let rebuild = |w: &World, ground: Vec<f64>, e_ground: Vec<f64>| Store::new(n, (ground, amounts(w, Class::Bed), e_ground), (amounts(w, Class::Air), heat(w, Class::Air)));
+    let rebuild = |w: &World, ground: Vec<f64>, e_ground: Vec<f64>| {
+        Store::new(n, (ground, amounts(w, Class::Bed), e_ground), (amounts(w, Class::Air), heat(w, Class::Air)))
+    };
     world.store = rebuild(world, ground, heat(world, Class::Ground));
     let mut e_ground = heat(world, Class::Ground);
     balanced.iter().for_each(|&(i, t)| e_ground[i] = world.energy_ground(i, t));

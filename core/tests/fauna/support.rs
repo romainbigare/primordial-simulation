@@ -71,8 +71,14 @@ pub(crate) fn rest_a_day(w: &World, row: usize, m: f64, t: f64) -> f64 {
     let rx = &chem.reactions[p.burn];
     let pace = rx.arrhenius((g[KEEP] as f64).max(t)) / rx.arrhenius(ph.t_cat);
     let makes = |v: &[(u16, u16)], k: usize| v.iter().any(|q| q.0 as usize == p.sub[k]);
-    let split = chem.reactions.iter().find(|r| makes(&r.inputs, pcore::life::WALL) && makes(&r.outputs, pcore::life::FUEL)).expect("walls split into fuel");
-    let fuel_a_wall = split.outputs.iter().find(|q| q.0 as usize == p.sub[pcore::life::FUEL]).map_or(0.0, |q| q.1 as f64) * per_kg(w) * chem.subs[p.sub[pcore::life::FUEL]].molar_mass;
+    let split = chem
+        .reactions
+        .iter()
+        .find(|r| makes(&r.inputs, pcore::life::WALL) && makes(&r.outputs, pcore::life::FUEL))
+        .expect("walls split into fuel");
+    let fuel_a_wall = split.outputs.iter().find(|q| q.0 as usize == p.sub[pcore::life::FUEL]).map_or(0.0, |q| q.1 as f64)
+        * per_kg(w)
+        * chem.subs[p.sub[pcore::life::FUEL]].molar_mass;
     let gut = ph.c_capacity * 10f64.powf(g[fauna::ENZYME] as f64) * m * fuel_a_wall * DAY;
     ((ph.c_basal + ph.c_muscle) * m.powf(ph.upkeep_exp) * fauna::tissue(ph, g[KEEP] as f64) + gut) * pace * ph.repair(g[REPAIR] as f64)
 }
@@ -93,13 +99,39 @@ pub(crate) const ENERGY: f64 = 1e6;
 pub(crate) fn scheme(eaters: &[take::Eater], layers: &[(f64, f64)], area: f64, days: f64) -> (Vec<Vec<f64>>, Vec<f64>, Vec<f64>) {
     let (stock, breaking): (Vec<f64>, Vec<f64>) = layers.iter().cloned().unzip();
     let (energy, walls) = (vec![ENERGY; layers.len()], vec![0.0; layers.len()]);
-    take::scheme(eaters, &take::Forage { prey: &vec![None; stock.len()], screen: &vec![0.0; stock.len()], stock: &stock, breaking: &breaking, energy: &energy, walls: &walls, per_wall: 0.0, chewed: 0.0, opened: 0.5 }, area, days)
+    take::scheme(
+        eaters,
+        &take::Forage {
+            prey: &vec![None; stock.len()],
+            screen: &vec![0.0; stock.len()],
+            stock: &stock,
+            breaking: &breaking,
+            energy: &energy,
+            walls: &walls,
+            per_wall: 0.0,
+            chewed: 0.0,
+            opened: 0.5,
+        },
+        area,
+        days,
+    )
 }
 
 /// Members `n` of one eater of the scheme, searching `search` m²/s for `busy` s a day, chewing at `chew` W, reaching
 /// all of `layers` layers.
 pub(crate) fn eater(n: f64, (search, busy, chew): (f64, f64, f64), layers: usize) -> take::Eater {
-    take::Eater { n, search, hunt: 0.0, sight: 0.0, busy, chew, gut: 0.0, most: f64::INFINITY, reach: vec![1.0; layers], kill: vec![0.0; layers] }
+    take::Eater {
+        n,
+        search,
+        hunt: 0.0,
+        sight: 0.0,
+        busy,
+        chew,
+        gut: 0.0,
+        most: f64::INFINITY,
+        reach: vec![1.0; layers],
+        kill: vec![0.0; layers],
+    }
 }
 
 /// A big kind of takers (`TAKER_KINDS[3]`, 400 kg) of the weights given, `MANY` members in cell `i` with a store, in the
@@ -160,7 +192,12 @@ pub(crate) fn twin_neighbours(w: &World) -> (usize, usize, usize) {
     let (dry, i) = (testkit::dry_lands(w), testkit::mild_land(w));
     let cells = w.mesh.cells();
     let (links, around) = cells.around(i);
-    let near: Vec<(usize, f64)> = links.iter().zip(around).map(|(&l, &j)| (j as usize, cells.dist()[l as usize])).filter(|(j, _)| dry.contains(j)).collect();
-    let pair = near.iter().enumerate().find_map(|(a, p)| near[a + 1..].iter().find(|q| (q.1 - p.1).abs() < 1e-9 * p.1).map(|q| (p.0, q.0))).expect("two dry cells the same way off the mildest");
+    let near: Vec<(usize, f64)> =
+        links.iter().zip(around).map(|(&l, &j)| (j as usize, cells.dist()[l as usize])).filter(|(j, _)| dry.contains(j)).collect();
+    let pair = near
+        .iter()
+        .enumerate()
+        .find_map(|(a, p)| near[a + 1..].iter().find(|q| (q.1 - p.1).abs() < 1e-9 * p.1).map(|q| (p.0, q.0)))
+        .expect("two dry cells the same way off the mildest");
     (i, pair.0, pair.1)
 }

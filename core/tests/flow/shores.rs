@@ -94,10 +94,15 @@ fn what_runs_off_takes_no_more_of_a_liquid_than_a_cell_holds() {
     pcore::step(&mut w);
     let low = w.pools().into_iter().filter(|l| l.low).max_by(|a, b| a.area.total_cmp(&b.area)).expect("open low ground");
     // Its cells at the map's edge, where what it lacks comes in: every other one holds the second liquid.
-    let edge: Vec<usize> = low.cells.iter().map(|&i| i as usize).filter(|&i| {
-        let [west, north, east, south] = w.map.bounds(i);
-        west <= 0.0 || north <= 0.0 || east >= w.map.w as f64 || south >= w.map.h as f64
-    }).collect();
+    let edge: Vec<usize> = low
+        .cells
+        .iter()
+        .map(|&i| i as usize)
+        .filter(|&i| {
+            let [west, north, east, south] = w.map.bounds(i);
+            west <= 0.0 || north <= 0.0 || east >= w.map.w as f64 || south >= w.map.h as f64
+        })
+        .collect();
     for &i in edge.iter().step_by(2) {
         put(&mut w, SECOND_LIQUID, i, SECOND_MOL);
     }
@@ -136,7 +141,9 @@ fn the_sun_is_right_at_every_latitude() {
     const SEASONS: usize = 720;
     const BANDS: usize = 4000;
     let (s0, tilt) = (1361.0, 23.4);
-    let yearly = |lat: f64| (0..SEASONS).map(|k| insolation(s0, lat, declination(tilt, (k as f64 + 0.5) / SEASONS as f64))).sum::<f64>() / SEASONS as f64;
+    let yearly = |lat: f64| {
+        (0..SEASONS).map(|k| insolation(s0, lat, declination(tilt, (k as f64 + 0.5) / SEASONS as f64))).sum::<f64>() / SEASONS as f64
+    };
     let k = tilt.to_radians().sin();
     // E(k) = π/2 (1 - Σ ((2n-1)!! / (2n)!!)² k^2n / (2n - 1)).
     let (mut e, mut term) = (1.0, 1.0);

@@ -9,19 +9,19 @@ mod months;
 mod tally;
 
 use crate::layers::{frame, Ctx};
-use pcore::par;
+pub use csv::Written;
+pub use ewf::read_viewer_file;
 use months::MonthRow;
 use pcore::event::{Event, EventKind};
+use pcore::par;
+use pcore::store::Class;
 use pcore::{Pass, Taken, World, AIR};
 use serde::{Deserialize, Serialize};
 use serde_json::json;
 use std::io;
 use std::path::Path;
 use std::time::Duration;
-pub use csv::Written;
-pub use ewf::read_viewer_file;
 use tally::YearTally;
-use pcore::store::Class;
 
 /// Causes of death in the order of the core's constants (`life::LACK` .. `life::FLAME`).
 const CAUSES: [&str; pcore::life::DEATHS] = ["lack", "phase", "spent", "taken", "broken", "age", "drowned", "flame"];
@@ -113,12 +113,29 @@ impl Recorder {
     /// Frames are kept every `every` years, and every month in the first `monthly` years.
     pub fn new(w: &World, every: u64, monthly: u64) -> Self {
         let g = &w.map;
-        let shape = Shape { w: g.w, h: g.h, cell_m: g.side, globe: g.wrap, lat_north: w.cfg.lat_north, lat_south: w.cfg.lat_south, seed: w.seed, days_per_year: w.days_per_year() };
+        let shape = Shape {
+            w: g.w,
+            h: g.h,
+            cell_m: g.side,
+            globe: g.wrap,
+            lat_north: w.cfg.lat_north,
+            lat_south: w.cfg.lat_south,
+            seed: w.seed,
+            days_per_year: w.days_per_year(),
+        };
         Recorder {
             every,
             monthly,
             seen: Kept::new(w).seen,
-            files: TapeFiles { shape, frames: vec![], bytes: vec![], series: vec![], log: vec![], months: vec![], physics: physics_json(w) },
+            files: TapeFiles {
+                shape,
+                frames: vec![],
+                bytes: vec![],
+                series: vec![],
+                log: vec![],
+                months: vec![],
+                physics: physics_json(w),
+            },
             year: YearTally::default(),
             spent: Spent::default(),
         }
@@ -143,9 +160,10 @@ impl Recorder {
             if self.seen[k] {
                 continue;
             }
-            let hit = [(&w.store.amounts(Class::Ground), n, 0), (&w.store.amounts(Class::Bed), n, 0), (&w.store.amounts(Class::Air), na, n)]
-                .iter()
-                .find_map(|&(v, len, off)| v[k * len..(k + 1) * len].iter().position(|&x| x > 0.0).map(|p| (off + p, v[k * len + p])));
+            let hit =
+                [(&w.store.amounts(Class::Ground), n, 0), (&w.store.amounts(Class::Bed), n, 0), (&w.store.amounts(Class::Air), na, n)]
+                    .iter()
+                    .find_map(|&(v, len, off)| v[k * len..(k + 1) * len].iter().position(|&x| x > 0.0).map(|p| (off + p, v[k * len + p])));
             if let Some((node, value)) = hit {
                 self.seen[k] = true;
                 self.count(&Event { day: w.day(), kind: EventKind::FirstSubstance(k as u16), node: node as u32, value });
@@ -180,7 +198,8 @@ impl Recorder {
         );
         let Some(c) = ctx else { return };
         if let Some(t) = taken.filter(|_| yearly) {
-            (self.year.cover_lost, self.year.cover_budget, self.year.seeds, self.year.flame, self.year.flame_air, self.year.taker_ns) = (t.cover_lost, t.cover_budget, t.seeds, t.flame, t.flame_air, t.taker_ns);
+            (self.year.cover_lost, self.year.cover_budget, self.year.seeds, self.year.flame, self.year.flame_air, self.year.taker_ns) =
+                (t.cover_lost, t.cover_budget, t.seeds, t.flame, t.flame_air, t.taker_ns);
         }
         if yearly {
             self.push_series(&c, spent);

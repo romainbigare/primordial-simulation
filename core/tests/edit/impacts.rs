@@ -1,9 +1,9 @@
 //! What an impact does to the takers, the books of moved earth, and the heat and rain of a meteor.
 
+use crate::support::{disc, shaped};
 use pcore::edit::{Act, Brush, Edit};
 use pcore::World;
 use worldgen::testkit::{inland, small_world, Books};
-use crate::support::{disc, shaped};
 
 /// The mol of each element the outside node holds (what edits took from it and gave to it, `check::Totals`).
 fn outside_elements(w: &World) -> Vec<f64> {

@@ -1,7 +1,7 @@
 //! Phases, melting and vapour pressure, solubility and heat capacity of the substances.
 
-use crate::bits::Bits;
 use super::{Chemistry, Phase, Substance};
+use crate::bits::Bits;
 use crate::units::{P_REF, R_GAS, T_SOL, T_SURF};
 
 /// Molar heat capacity of an ideal gas of two atoms, J/(mol K): the air's when none is known.
@@ -63,12 +63,22 @@ impl Chemistry {
     /// Phase of `k` at `t` by its own melting and boiling points.
     pub fn phase(&self, k: usize, t: f64) -> Phase {
         let s = &self.subs[k];
-        if t < s.melt { Phase::Solid } else if t < s.boil { Phase::Liquid } else { Phase::Gas }
+        if t < s.melt {
+            Phase::Solid
+        } else if t < s.boil {
+            Phase::Liquid
+        } else {
+            Phase::Gas
+        }
     }
 
     /// m³/mol of a condensed phase (gas has no fixed volume here).
     pub fn molar_volume(&self, k: usize, p: Phase) -> f64 {
-        if p == Phase::Gas { 0.0 } else { self.subs[k].molar_mass / self.subs[k].density[p as usize] }
+        if p == Phase::Gas {
+            0.0
+        } else {
+            self.subs[k].molar_mass / self.subs[k].density[p as usize]
+        }
     }
 
     /// Equilibrium vapour pressure (Pa) from the boiling point (Clausius-Clapeyron).
@@ -76,7 +86,6 @@ impl Chemistry {
         let (tb, l) = (self.subs[k].boil, self.subs[k].lv);
         P_REF * (l / R_GAS * (1.0 / tb - 1.0 / t.max(T_MIN))).exp()
     }
-
 
     /// Melting point of `k` as the share `x` of its liquid's moles, K: an ideal solution freezes lower (Schroeder-van
     /// Laar): 1 / T = 1 / Tm - R ln x / Lf; for the common liquid that is the measured 1.86 K per mol in a kg.
@@ -99,7 +108,11 @@ impl Chemistry {
             other += if dissolved { y } else { 0.0 };
             most = if liquid { most.max(y) } else { most };
         }
-        if most > x || x <= 0.0 { self.subs[k].melt } else { self.t_melt(k, x / (x + other).max(LEAST_MOL)) }
+        if most > x || x <= 0.0 {
+            self.subs[k].melt
+        } else {
+            self.t_melt(k, x / (x + other).max(LEAST_MOL))
+        }
     }
 
     /// The temperature at which the liquid `k` among the amounts `a(j)` of one node or body is densest, K: its own
@@ -109,7 +122,8 @@ impl Chemistry {
     pub fn dense_in(&self, k: usize, a: impl Fn(usize) -> f64) -> f64 {
         let s = &self.subs[k];
         let solvent = a(k).max(0.0) * s.molar_mass;
-        let dissolved: f64 = self.mixes(k).map_or(0.0, |js| js.iter().filter(|j| j.1).map(|&(j, ..)| a(j).max(0.0) * self.subs[j].molar_mass).sum());
+        let dissolved: f64 =
+            self.mixes(k).map_or(0.0, |js| js.iter().filter(|j| j.1).map(|&(j, ..)| a(j).max(0.0) * self.subs[j].molar_mass).sum());
         let t = if solvent > 0.0 { s.dense - s.dense_drop * dissolved / solvent } else { s.dense };
         t.max(self.melt_in(k, &a))
     }
@@ -138,7 +152,6 @@ impl Chemistry {
         liquid(s).then(|| self.subs.iter().enumerate().filter(|e| e.0 != k).map(mix).filter(|m| m.1 || m.2).collect())
     }
 
-
     /// Phase of `k` at `t` among the amounts `a(j)` of one node or body, at its melting point there (`melt_in`).
     #[inline(always)]
     pub(crate) fn phase_in(&self, k: usize, t: f64, a: impl Fn(usize) -> f64) -> Phase {
@@ -151,7 +164,11 @@ impl Chemistry {
     /// Fusion enthalpy a mole of `k` holds in the heat of a node or body at `t`, J/mol: none while solid there.
     #[inline]
     pub fn fused_heat(&self, k: usize, t: f64, a: impl Fn(usize) -> f64) -> f64 {
-        if self.phase_in(k, t, a) != Phase::Solid { self.subs[k].lf } else { 0.0 }
+        if self.phase_in(k, t, a) != Phase::Solid {
+            self.subs[k].lf
+        } else {
+            0.0
+        }
     }
 
     /// Mole fraction of gas `k` a liquid at `t` holds under its partial pressure `p`, Pa (Henry's law), falling with

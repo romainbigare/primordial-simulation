@@ -2,9 +2,9 @@
 //! zero and counts it. A law never asks a node for more than it holds (laws.md 0, "No overdraw"), so the store only
 //! adds, checks and counts.
 
-use super::{heat_received, held_more};
 use super::moves::{LinkFlux, Move};
 use super::nodes::{Class, Node, BOUNDARIES};
+use super::{heat_received, held_more};
 use crate::chem::Chemistry;
 use crate::{World, AIR};
 
@@ -87,7 +87,9 @@ fn each_change<'x>(cx: &Ctx, (fluxes, lifted): (&'x [LinkFlux], &'x [Vec<f64>]),
     // A move of heat alone changes no amount, and one of amounts alone no heat.
     for m in moves {
         let k = m.k as usize;
-        for (x, mol, heat) in [(m.from, -m.mol, -m.heat), (m.to, m.mol, heat_received(m.heat, m.mol, held_more(chem, m.from.class, m.to.class, k)))] {
+        for (x, mol, heat) in
+            [(m.from, -m.mol, -m.heat), (m.to, m.mol, heat_received(m.heat, m.mol, held_more(chem, m.from.class, m.to.class, k)))]
+        {
             if let Some((c, i)) = booked(cx, x) {
                 if mol != 0.0 {
                     one(2 * c, k * len[c] + i, mol);

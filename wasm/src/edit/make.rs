@@ -1,10 +1,10 @@
 //! The edits of a stroke made on the world: ground, impacts, lakes, flames, planting and rain.
 
+use super::*;
 use crate::shown::Area;
 use crate::Live;
 use pcore::edit::{Act, Brush, Edit};
 use serde_json::json;
-use super::*;
 
 /// A stroke of the brush begun where none is under way (`Stroke`), with a copy of the world as it is for its undo (lean,
 /// `Scratch::clone`).
@@ -12,7 +12,17 @@ pub(crate) fn stroke(l: &mut Live) {
     if l.stroke.is_none() {
         let before = l.world.clone();
         l.strokes += 1;
-        l.stroke = Some(Stroke { planting: Vec::new(), row: 0, raining: Vec::new(), buried: Vec::new(), blasted: Vec::new(), make: l.world.draw_make(l.strokes), before, changed: false, moved: Area::NONE });
+        l.stroke = Some(Stroke {
+            planting: Vec::new(),
+            row: 0,
+            raining: Vec::new(),
+            buried: Vec::new(),
+            blasted: Vec::new(),
+            make: l.world.draw_make(l.strokes),
+            before,
+            changed: false,
+            moved: Area::NONE,
+        });
     }
 }
 
@@ -44,7 +54,9 @@ pub(crate) fn moved_ground(l: &mut Live, area: Area) {
 pub(super) fn reach(l: &Live, centres: &[[f64; 2]], radius: f64) -> Area {
     let s = l.world.terrain_samples();
     let per = (s.across / l.world.map.w) as f64;
-    centres.iter().fold(Area::NONE, |a, &centre| a.or(Area::of(Brush { centre, radius_m: radius }, (s.across, s.down, per), l.world.map.side)))
+    centres
+        .iter()
+        .fold(Area::NONE, |a, &centre| a.or(Area::of(Brush { centre, radius_m: radius }, (s.across, s.down, per), l.world.map.side)))
 }
 
 /// The ground under a brush of radius `radius` m at each place of `stamps` raised by its height at its centre, m, less
@@ -61,7 +73,13 @@ pub(super) fn shape(l: &mut Live, stamps: &[([f64; 2], f64)], radius: f64) -> se
         let k = at(y, down) * across + at(x, across);
         l.world.relief.shaped_at(k) - st.before.relief.shaped_at(k)
     };
-    let edits: Vec<Edit> = stamps.iter().map(|&(place, height_m)| Edit { place, act: Act::Ground { radius_m: radius, height_m, stroke_m: raised(place).max(0.0), make: st.make } }).collect();
+    let edits: Vec<Edit> = stamps
+        .iter()
+        .map(|&(place, height_m)| Edit {
+            place,
+            act: Act::Ground { radius_m: radius, height_m, stroke_m: raised(place).max(0.0), make: st.make },
+        })
+        .collect();
     drop(s);
     let done = make_ground(l, &edits, &stamps.iter().map(|p| p.0).collect::<Vec<_>>(), radius);
     json!({"cells": [], "changed": done, "preview": "paint", "frame": false})
@@ -72,11 +90,18 @@ pub(super) fn shape(l: &mut Live, stamps: &[([f64; 2], f64)], radius: f64) -> se
 /// (`Live::painted`: the samples they moved and one about them, whose slope moved) until the stroke settles. Whether
 /// one was made.
 pub(super) fn make_ground(l: &mut Live, edits: &[Edit], centres: &[[f64; 2]], radius: f64) -> bool {
-    let (across, down) = { let s = l.world.terrain_samples(); (s.across, s.down) };
+    let (across, down) = {
+        let s = l.world.terrain_samples();
+        (s.across, s.down)
+    };
     let may = reach(l, centres, radius);
     let was: Vec<f64> = may.samples(across).map(|k| l.world.relief.shaped_at(k)).collect();
     let done = make(l, edits);
-    let moved = may.samples(across).zip(was).filter(|&(k, m)| l.world.relief.shaped_at(k) != m).fold(Area::NONE, |a, (k, _)| a.or(Area::sample(k, across)));
+    let moved = may
+        .samples(across)
+        .zip(was)
+        .filter(|&(k, m)| l.world.relief.shaped_at(k) != m)
+        .fold(Area::NONE, |a, (k, _)| a.or(Area::sample(k, across)));
     l.painted = moved.grown(1, (across, down));
     moved_ground(l, may);
     done
@@ -128,14 +153,18 @@ pub(super) fn lake(l: &mut Live, b: Brush, depth: f64) -> serde_json::Value {
 pub(super) fn burn(l: &mut Live, b: Brush, joules_m2: f64) -> serde_json::Value {
     let done = make(l, &[Edit { place: b.centre, act: Act::Heat { radius_m: b.radius_m, joules_m2 } }]);
     let w = &l.world;
-    let cells: Vec<_> = w.under(&[b]).iter().map(|u| {
-        let [e, over] = w.heated.iter().find(|h| h.0 == u.cell as u32).map_or([0.0, u.share], |h| h.1);
-        let (progress, why) = match pcore::flame::needed(w, u.cell, over) {
-            Ok(need) => ((e / need.max(f64::MIN_POSITIVE)).min(1.0), String::new()),
-            Err(why) => (0.0, format!("{why:?}")),
-        };
-        json!({"cell": u.cell, "share": u.share, "progress": progress, "why": why})
-    }).collect();
+    let cells: Vec<_> = w
+        .under(&[b])
+        .iter()
+        .map(|u| {
+            let [e, over] = w.heated.iter().find(|h| h.0 == u.cell as u32).map_or([0.0, u.share], |h| h.1);
+            let (progress, why) = match pcore::flame::needed(w, u.cell, over) {
+                Ok(need) => ((e / need.max(f64::MIN_POSITIVE)).min(1.0), String::new()),
+                Err(why) => (0.0, format!("{why:?}")),
+            };
+            json!({"cell": u.cell, "share": u.share, "progress": progress, "why": why})
+        })
+        .collect();
     json!({"cells": cells, "changed": done, "preview": "", "frame": false})
 }
 
@@ -146,10 +175,14 @@ pub(super) fn keep_planting(l: &mut Live, b: Brush, row: u32) -> serde_json::Val
     st.planting.push(b);
     st.row = (row as usize).min(worldgen::life::KINDS.len() - 1);
     let w = &l.world;
-    let cells: Vec<_> = w.under(&[b]).iter().map(|u| {
-        let land = pcore::contract::land(w, u.cell) > 0.0;
-        json!({"cell": u.cell, "share": u.share, "done": [land], "why": if land { "" } else { "NoLand" }})
-    }).collect();
+    let cells: Vec<_> = w
+        .under(&[b])
+        .iter()
+        .map(|u| {
+            let land = pcore::contract::land(w, u.cell) > 0.0;
+            json!({"cell": u.cell, "share": u.share, "done": [land], "why": if land { "" } else { "NoLand" }})
+        })
+        .collect();
     json!({"cells": cells, "changed": false, "preview": "", "frame": false})
 }
 
@@ -162,9 +195,13 @@ pub(super) fn keep_raining(l: &mut Live, b: Brush, depth: f64) -> serde_json::Va
     st.raining.push((b, depth));
     let w = &l.world;
     let rained = w.rained_at(&st.raining, b);
-    let cells: Vec<_> = w.under(&[b]).iter().map(|u| {
-        let land = pcore::contract::land(w, u.cell) > 0.0;
-        json!({"cell": u.cell, "share": u.share, "done": [land], "why": if land { "" } else { "NoLand" }})
-    }).collect();
+    let cells: Vec<_> = w
+        .under(&[b])
+        .iter()
+        .map(|u| {
+            let land = pcore::contract::land(w, u.cell) > 0.0;
+            json!({"cell": u.cell, "share": u.share, "done": [land], "why": if land { "" } else { "NoLand" }})
+        })
+        .collect();
     json!({"cells": cells, "changed": false, "preview": "", "frame": false, "rained": rained})
 }

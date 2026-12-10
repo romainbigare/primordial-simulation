@@ -11,19 +11,20 @@ mod bed;
 mod burn;
 mod catch;
 mod join;
-mod speed;
-mod shared;
-mod spread;
 mod month;
 mod remains;
+mod shared;
+mod speed;
+mod spread;
 
 pub use bed::{beds, heated, Bed};
 pub use burn::{burn, burnings, reach, Burning, Reach};
 pub use join::{shares, Lit};
+pub use month::{
+    lights, month, needed, now, Flamed, Unlit, AGE_MOST, CURED, FLOWS, KILLED, KILLED_WALLS, LIVING, PLANTS, REMAINS, SCORCHED, SMOULDERED,
+};
+pub use remains::{burnt_year, cured, last_burn, since, snag, snag_of_patches};
+pub use shared::{residence, CARRY_SHARE, RESIDENCE_PER_M, SORB_HIGHEST, SORB_T};
 pub use speed::{crown_speed_along, head_speed, surface_speed, wind_at, wind_way};
-pub use shared::{CARRY_SHARE, SORB_T, SORB_HIGHEST, RESIDENCE_PER_M, residence};
-pub use spread::{downwind, crown_speed, FLAME_K, FLAME_EXP, SCORCH_K, SCORCH_EXP, W_PER_KW};
 use spread::BED_WORK;
-pub use month::{FLOWS, REMAINS, SMOULDERED, LIVING, SCORCHED, KILLED, KILLED_WALLS, PLANTS, CURED, Flamed, AGE_MOST, Unlit, lights, month, now, needed};
-pub use remains::{cured, snag, snag_of_patches, burnt_year, since, last_burn};
-
+pub use spread::{crown_speed, downwind, FLAME_EXP, FLAME_K, SCORCH_EXP, SCORCH_K, W_PER_KW};

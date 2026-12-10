@@ -76,7 +76,8 @@ impl World {
     pub(super) fn caught(&self, c: &Course) -> BTreeMap<usize, Ladder> {
         let risen: Vec<Risen> = c.risen().collect();
         let cells: Vec<usize> = risen.iter().map(|r| self.cell_under(self.sample_place(r.k, c.ground().across))).collect();
-        let mut ladders: BTreeMap<usize, Ladder> = cells.iter().filter(|&&i| self.life.cell_at(i).fauna.any()).map(|&i| (i, Ladder([[0.0; PACES.len()]; RUNGS]))).collect();
+        let mut ladders: BTreeMap<usize, Ladder> =
+            cells.iter().filter(|&&i| self.life.cell_at(i).fauna.any()).map(|&i| (i, Ladder([[0.0; PACES.len()]; RUNGS]))).collect();
         if ladders.is_empty() {
             return ladders;
         }
@@ -110,7 +111,9 @@ impl World {
                 at[1] += s.area;
             }
         }
-        by.into_iter().map(|(i, [stood, drowned])| (i, drowned / crate::contract::land(self, i).max(stood).max(f64::MIN_POSITIVE))).collect()
+        by.into_iter()
+            .map(|(i, [stood, drowned])| (i, drowned / crate::contract::land(self, i).max(stood).max(f64::MIN_POSITIVE)))
+            .collect()
     }
 
     /// The takers the flood drowned by `caught` (`World::caught`): of each group of each cell the share of its land
@@ -118,13 +121,19 @@ impl World {
     /// drowned dies (`fauna::slay`, cause `DROWNED`; `edit`: `Blow::edit`), the members standing evenly over the land.
     /// Their remains lie on the ground of their cell as dead plants do, and join `dead` for the flood to carry. Returns
     /// what died, not yet counted (`Dead::count`).
-    pub(super) fn drown_takers(&mut self, caught: &BTreeMap<usize, Ladder>, edit: u64, dead: &mut Vec<(usize, Vec<(usize, f64)>)>) -> Vec<Dead> {
+    pub(super) fn drown_takers(
+        &mut self,
+        caught: &BTreeMap<usize, Ladder>,
+        edit: u64,
+        dead: &mut Vec<(usize, Vec<(usize, f64)>)>,
+    ) -> Vec<Dead> {
         let Some(p) = crate::cover::Parts::of(&self.chem) else { return Vec::new() };
         let (mm, sub) = (crate::fauna::mm(&self.chem, &p), crate::fauna::sub(&p));
         let mut died = Vec::new();
         for (&i, ladder) in caught {
             let (f, ph, t) = (&self.life.cell_at(i).fauna, &self.cfg.phys, crate::contract::place(self, i).t);
-            let shares: [f64; GROUPS] = std::array::from_fn(|q| ladder.drowned(height(ph, length(ph, f.member_mass(&mm, q))), kept_work(self, &p, f, q, t)));
+            let shares: [f64; GROUPS] =
+                std::array::from_fn(|q| ladder.drowned(height(ph, length(ph, f.member_mass(&mm, q))), kept_work(self, &p, f, q, t)));
             let Some(d) = self.slay_in(i, (crate::life::DROWNED, edit), |_, q| shares[q]) else { continue };
             let lying: Vec<(usize, f64)> = (0..NF).map(|q| (sub[q], d.mol[q])).filter(|m| m.1 > 0.0).collect();
             match dead.iter_mut().find(|c| c.0 == i) {

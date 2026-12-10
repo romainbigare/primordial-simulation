@@ -41,7 +41,12 @@ impl Parts {
         chem.parts()
     }
     /// `of` worked out from the roles `roles` of life, its walls `wall` and its fixing reaction `fix`.
-    pub(crate) fn find(chem: &Chemistry, roles: Option<(usize, usize, usize, usize)>, wall: Option<usize>, fix: Option<usize>) -> Option<Parts> {
+    pub(crate) fn find(
+        chem: &Chemistry,
+        roles: Option<(usize, usize, usize, usize)>,
+        wall: Option<usize>,
+        fix: Option<usize>,
+    ) -> Option<Parts> {
         let ((light, rich, liquid, burn), matter, wall) = (roles?, chem.matter()?, wall?);
         let curbs = (chem.curb(chem.find_split(rich, wall)?)?, chem.curb(burn)?);
         Some(Parts { sub: [rich, matter, wall, curbs.0, curbs.1], light, burn, fix, liquid })

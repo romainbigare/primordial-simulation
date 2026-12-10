@@ -1,10 +1,10 @@
 //! Heat and phase on the melting plateaus of the ground.
 
+use crate::support::{pair, top, DT, LIQUID_STEP};
 use pcore::chem::Phase;
 use pcore::store::{Class, Node};
 use pcore::{World, AIR};
 use worldgen::testkit::{set_amount, set_heat, Books, LIQUID};
-use crate::support::{DT, LIQUID_STEP, pair, top};
 
 /// A hot node held at a melting point far above the air's with little fusion enthalpy left: radiating for a whole step
 /// at that temperature would take more heat than it holds. It leaves the plateau and cools by its heat capacity, toward the
@@ -63,7 +63,11 @@ fn a_pool_with_a_solute_freezes_lower() {
     pcore::flow::state(&mut w, false);
     for i in [pure, mixed] {
         let held = w.t_ground_last(i);
-        assert!((held - w.melt(k, i)).abs() < MELT_HELD && w.thaw_last(i).1.is_some_and(|(q, _)| q == k), "{held} K, melting at {} K", w.melt(k, i));
+        assert!(
+            (held - w.melt(k, i)).abs() < MELT_HELD && w.thaw_last(i).1.is_some_and(|(q, _)| q == k),
+            "{held} K, melting at {} K",
+            w.melt(k, i)
+        );
     }
     assert!(w.t_ground_last(mixed) < w.t_ground_last(pure), "the pool with a solute is held lower");
     books.assert_within(&w, 1e-9, 1e-9);
@@ -177,14 +181,23 @@ fn meltwater_runs_off_and_the_snow_keeps_the_share_its_heat_holds() {
     // The depth of the cell's loose ground of the substances still solid where the liquid boils (no gas, no frozen
     // liquid), m.
     let n = w.mesh.cells().n();
-    let loose = |w: &World| (0..w.chem.ns()).filter(|&k| w.chem.subs[k].melt > w.chem.subs[LIQUID].boil).map(|k| w.store.amounts(Class::Ground)[k * n + i] * w.chem.molar_volume(k, Phase::Solid)).sum::<f64>() / w.mesh.cells().area()[i];
+    let loose = |w: &World| {
+        (0..w.chem.ns())
+            .filter(|&k| w.chem.subs[k].melt > w.chem.subs[LIQUID].boil)
+            .map(|k| w.store.amounts(Class::Ground)[k * n + i] * w.chem.molar_volume(k, Phase::Solid))
+            .sum::<f64>()
+            / w.mesh.cells().area()[i]
+    };
     let before = loose(&w);
     pcore::flow::liquid(&mut w, LIQUID_STEP);
     books.assert_within(&w, 1e-9, 1e-9);
     let ((read, held), stands) = (molten(&w), pcore::flow::means(&w, &[i]).unwrap()[0].stands);
     // What it picked up: what it lost, and what settled on it from above (`Counters::load_month`).
     let picked_pores = w.pores(i).porosity * (before - loose(&w) + f64::from(w.counts.load_month[i][1])).max(0.0);
-    assert!((read - held).abs() < share && stands < 1e-9 + picked_pores, "molten share {read} read, {held} held (within {share}); {stands} m stands, the pores picked up {picked_pores} m");
+    assert!(
+        (read - held).abs() < share && stands < 1e-9 + picked_pores,
+        "molten share {read} read, {held} held (within {share}); {stands} m stands, the pores picked up {picked_pores} m"
+    );
 }
 
 /// A warmer air node gives its heat to its neighbours.

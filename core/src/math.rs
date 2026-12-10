@@ -11,7 +11,11 @@ pub(crate) fn one_minus_exp(x: f64) -> f64 {
 /// exact.
 #[inline]
 pub(crate) fn rounding_lost(a: f64, b: f64, s: f64) -> f64 {
-    if a.abs() >= b.abs() { (a - s) + b } else { (b - s) + a }
+    if a.abs() >= b.abs() {
+        (a - s) + b
+    } else {
+        (b - s) + a
+    }
 }
 
 /// The slope at point `i` of a line of `n` points `len` apart whose values are `f(0..n)`: central differences,
@@ -19,14 +23,22 @@ pub(crate) fn rounding_lost(a: f64, b: f64, s: f64) -> f64 {
 #[inline]
 pub(crate) fn central(i: usize, n: usize, f: impl Fn(usize) -> f64, len: f64) -> f64 {
     let (lo, hi) = (i.saturating_sub(1), (i + 1).min(n - 1));
-    if hi > lo { (f(hi) - f(lo)) / (len * (hi - lo) as f64) } else { 0.0 }
+    if hi > lo {
+        (f(hi) - f(lo)) / (len * (hi - lo) as f64)
+    } else {
+        0.0
+    }
 }
 
 /// (1 - exp(-x)) / x: the mean over a time of a pulse that decays `x` time constants in it (grows, below zero; 1 within
 /// 1e-9 of zero).
 #[inline]
 pub(crate) fn mean_decay(x: f64) -> f64 {
-    if x.abs() < 1e-9 { 1.0 } else { one_minus_exp(x) / x }
+    if x.abs() < 1e-9 {
+        1.0
+    } else {
+        one_minus_exp(x) / x
+    }
 }
 
 /// Below this many time constants `mean_passed` sums its series: the difference would lose digits.
@@ -36,7 +48,11 @@ const SERIES_BELOW: f64 = 1e-3;
 /// moment, per its first rate and the time (`mean_decay` at each moment, weighted by the moment); 1/2 with no decay.
 #[inline]
 pub(crate) fn mean_passed(x: f64) -> f64 {
-    if x.abs() < SERIES_BELOW { 0.5 - x / 6.0 + x * x / 24.0 } else { (1.0 - mean_decay(x)) / x }
+    if x.abs() < SERIES_BELOW {
+        0.5 - x / 6.0 + x * x / 24.0
+    } else {
+        (1.0 - mean_decay(x)) / x
+    }
 }
 
 /// Veltkamp's constant, 2^27 + 1: it splits a number into two halves of 26 bits (`add_times`).
@@ -83,7 +99,12 @@ const CONTOUR: [f64; 2] = [0.5, std::f64::consts::SQRT_2 / 4.0];
 /// passes what it gathered to every lower sample next to it (`around`: each with whether it lies across a corner and
 /// its distance) by drop over distance times contour length (`CONTOUR`), so it spreads over a convex ridge and
 /// gathers in a concave hollow; a sample with no lower one keeps it.
-pub(crate) fn spread_down<I: Iterator<Item = (usize, bool, f64)>>(h: &[f64], order: impl Iterator<Item = usize>, around: impl Fn(usize) -> I, mut gathered: Vec<f64>) -> Vec<f64> {
+pub(crate) fn spread_down<I: Iterator<Item = (usize, bool, f64)>>(
+    h: &[f64],
+    order: impl Iterator<Item = usize>,
+    around: impl Fn(usize) -> I,
+    mut gathered: Vec<f64>,
+) -> Vec<f64> {
     for p in order {
         let (ways, sum) = ways_down(h, p, &around);
         if sum > 0.0 {
@@ -96,7 +117,11 @@ pub(crate) fn spread_down<I: Iterator<Item = (usize, bool, f64)>>(h: &[f64], ord
 
 /// The ways down from sample `p` of a grid of heights `h` to every lower sample next to it (`around`), each with its
 /// weight, drop over distance times contour length (`CONTOUR`; Quinn et al. 1991), and the sum of the weights.
-pub(crate) fn ways_down<I: Iterator<Item = (usize, bool, f64)>>(h: &[f64], p: usize, around: impl Fn(usize) -> I) -> (Few<(usize, f64), 8>, f64) {
+pub(crate) fn ways_down<I: Iterator<Item = (usize, bool, f64)>>(
+    h: &[f64],
+    p: usize,
+    around: impl Fn(usize) -> I,
+) -> (Few<(usize, f64), 8>, f64) {
     let mut ways: Few<(usize, f64), 8> = Few::default();
     around(p).filter(|&(q, _, _)| h[q] < h[p]).for_each(|(q, corner, d)| ways.push((q, (h[p] - h[q]) / d * CONTOUR[corner as usize])));
     let sum: f64 = ways.iter().map(|w| w.1).sum();

@@ -1,9 +1,9 @@
 //! A deluge and the course of a flood: the channels it swells, the ground it drowns and its dead.
 
+use crate::support::{ashore, centre_of, disc_samples, floor_of, members, planted, rained};
 use pcore::edit::{Act, Edit, Source};
 use pcore::World;
 use worldgen::testkit::{inland, small_world, Books};
-use crate::support::{ashore, centre_of, disc_samples, floor_of, members, planted, rained};
 
 /// The dead of a flood lie where it ran (`Footprint::Flood`, `inside::patch_ground`): of each cell a deluge drowned
 /// plants on, the patch of the drowned holds a larger share of the samples it flooded than of the cell's own land.
@@ -15,10 +15,15 @@ fn a_floods_dead_lie_on_the_ground_it_flooded() {
     let mut cells = 0;
     for i in 0..w.mesh.cells().n() {
         let c = w.life.cover(i);
-        let Some(k) = (1..c.patch_count()).find(|&k| matches!(c.patches[k].foot, Some(pcore::cover::Footprint::Flood { .. }))) else { continue };
+        let Some(k) = (1..c.patch_count()).find(|&k| matches!(c.patches[k].foot, Some(pcore::cover::Footprint::Flood { .. }))) else {
+            continue;
+        };
         let g = pcore::inside::patch_ground(&w, i);
         let leaves: Vec<usize> = w.map.leaves()[i].split(pcore::space::terrain::SAMPLE_DEPTH).map(|f| s.index(&f)).collect();
-        let share = |of: &dyn Fn(usize) -> bool| (0..leaves.len()).filter(|&p| of(p) && flooded.contains(&leaves[p])).count() as f64 / (0..leaves.len()).filter(|&p| of(p)).count().max(1) as f64;
+        let share = |of: &dyn Fn(usize) -> bool| {
+            (0..leaves.len()).filter(|&p| of(p) && flooded.contains(&leaves[p])).count() as f64
+                / (0..leaves.len()).filter(|&p| of(p)).count().max(1) as f64
+        };
         let (mine, all) = (share(&|p| g.of[p] as usize == k), share(&|_| true));
         assert!(mine > all, "cell {i}: its patch of the drowned is {mine} flooded, the cell {all}");
         cells += 1;
@@ -48,7 +53,8 @@ fn a_floods_dead_lie_on_its_lowest_ground_and_a_dry_hill_keeps_its_plants() {
         let ks: Vec<usize> = w.map.leaves()[i].split(pcore::space::terrain::SAMPLE_DEPTH).map(|f| s.index(&f)).collect();
         // (Of a sample, how far its centre lies from a point, m east and south of the cell's north-west corner: within
         // a sample's diagonal, as the core finds the centres by each row's width.)
-        let (wide, high) = ((g.bounds[2] - g.bounds[0]) * w.map.side / g.side as f64, (g.bounds[3] - g.bounds[1]) * w.map.side / g.side as f64);
+        let (wide, high) =
+            ((g.bounds[2] - g.bounds[0]) * w.map.side / g.side as f64, (g.bounds[3] - g.bounds[1]) * w.map.side / g.side as f64);
         let from = |p: usize, [x, y]: [f64; 2]| (((p % g.side) as f64 + 0.5) * wide - x).hypot(((p / g.side) as f64 + 0.5) * high - y);
         for k in 1..c.patch_count() {
             let Some(Footprint::Flood { at, level: stood, reach }) = c.patches[k].foot else { continue };
@@ -59,7 +65,10 @@ fn a_floods_dead_lie_on_its_lowest_ground_and_a_dry_hill_keeps_its_plants() {
                 let h = s.h[sample];
                 if g.of[p] as usize == k {
                     assert!(h <= under, "cell {i}: the flood's dead lie on ground at {h} m, over {under} m");
-                } else if (g.of[p] == 0 || g.of[p] as usize > k) && pcore::flow::dry_at(&s, &ponds, sample) && from(p, point) < reach - wide.hypot(high) {
+                } else if (g.of[p] == 0 || g.of[p] as usize > k)
+                    && pcore::flow::dry_at(&s, &ponds, sample)
+                    && from(p, point) < reach - wide.hypot(high)
+                {
                     assert!(h >= under, "cell {i}: ground at {h} m, under the flood's dead at {under} m, lives");
                 }
             }
@@ -84,10 +93,26 @@ fn a_deluge_leaves_its_liquid_in_the_crater_it_falls_in() {
     w.settle();
     let s = w.terrain_samples();
     let pond = s.pond[floor_of(&w, i)];
-    assert!(pond != pcore::space::network::NONE && s.ponds[pond as usize].pass != pcore::space::network::NONE, "the crater is no closed hollow");
+    assert!(
+        pond != pcore::space::network::NONE && s.ponds[pond as usize].pass != pcore::space::network::NONE,
+        "the crater is no closed hollow"
+    );
     let rim = disc_samples(&w, place, r);
     let (depth, brush) = (1.0, 2.0 * r);
-    let fell: f64 = disc_samples(&w, place, brush).iter().filter(|k| rim.contains(k)).map(|&k| depth * pcore::edit::falloff(w.map.length(pcore::space::terrain::SAMPLE_DEPTH) * ((k % s.across) as f64 + 0.5 - place[0] * (s.across / w.map.w) as f64).hypot((k / s.across) as f64 + 0.5 - place[1] * (s.across / w.map.w) as f64) / brush) * s.area(k)).sum();
+    let fell: f64 = disc_samples(&w, place, brush)
+        .iter()
+        .filter(|k| rim.contains(k))
+        .map(|&k| {
+            depth
+                * pcore::edit::falloff(
+                    w.map.length(pcore::space::terrain::SAMPLE_DEPTH)
+                        * ((k % s.across) as f64 + 0.5 - place[0] * (s.across / w.map.w) as f64)
+                            .hypot((k / s.across) as f64 + 0.5 - place[1] * (s.across / w.map.w) as f64)
+                        / brush,
+                )
+                * s.area(k)
+        })
+        .sum();
     drop(s);
     let held = |w: &World| w.pools().iter().find(|p| p.pond == pond as usize).map_or(0.0, |p| p.volume);
     let books = Books::now(&w);
@@ -106,7 +131,10 @@ fn coast_surge(w: &World) -> Edit {
     let coast = (0..n).find(|&i| w.is_land(i) && w.mesh.cells().around(i).1.iter().any(|&m| !w.is_land(m as usize))).expect("a coast");
     let [x0, y0, x1, y1] = w.map.bounds(coast);
     let high = w.terrain_samples().h.iter().fold(0.0f64, |a, &h| a.max(h));
-    Edit { place: [(x0 + x1) / 2.0, (y0 + y1) / 2.0], act: Act::Surge { radius_m: 0.3 * w.map.side, depth_m: 0.1 * high, source: Source::Open } }
+    Edit {
+        place: [(x0 + x1) / 2.0, (y0 + y1) / 2.0],
+        act: Act::Surge { radius_m: 0.3 * w.map.side, depth_m: 0.1 * high, source: Source::Open },
+    }
 }
 
 /// A flood's course advanced in pieces is the course of one go, bit for bit (`World::begin_course`, `Course::advance`,
@@ -138,7 +166,9 @@ fn a_course_in_pieces_is_the_course_of_one_go() {
 fn two_waves_of_one_course_flood_farther_and_in_pieces_as_in_one_go() {
     let w = small_world();
     let e = coast_surge(&w);
-    let flooded = |w: &World| (w.aftermath.flood.iter().filter(|f| f.1[1] > 0.1).count(), w.aftermath.flood.iter().map(|f| f.1[1]).fold(0.0f32, f32::max));
+    let flooded = |w: &World| {
+        (w.aftermath.flood.iter().filter(|f| f.1[1] > 0.1).count(), w.aftermath.flood.iter().map(|f| f.1[1]).fold(0.0f32, f32::max))
+    };
     let mut one = w.clone();
     assert_eq!(one.edit(&[e]), [true]);
     let (mut two, books) = (w.clone(), Books::now(&w));
@@ -180,7 +210,8 @@ fn a_wave_in_a_high_pond_is_limited_by_its_depth_and_does_not_fill_the_low_land(
     let (s, levels) = (w.terrain_samples(), w.pond_levels());
     let floor = disc_samples(&w, place, r).into_iter().min_by(|&a, &b| s.h[a].total_cmp(&s.h[b])).expect("the pond's floor");
     let pond = levels[s.pond[floor] as usize];
-    let below: Vec<&(usize, f64, f64)> = run.levels.iter().filter(|l| l.2 > 0.0 && s.h[l.0] < pond - w.cfg.edit_runup * run.height).collect();
+    let below: Vec<&(usize, f64, f64)> =
+        run.levels.iter().filter(|l| l.2 > 0.0 && s.h[l.0] < pond - w.cfg.edit_runup * run.height).collect();
     assert!(!below.is_empty() && below.iter().all(|l| l.1 < pond), "the low land below the pond stood at its level, or it ran over none");
     drop(s);
     let books = Books::now(&w);
@@ -204,15 +235,21 @@ fn an_impact_breaks_the_takers_under_its_blanket_and_a_blast_those_it_fells() {
     let i = inland(&w);
     let [x0, y0, x1, y1] = w.map.bounds(i);
     let place = [(x0 + x1) / 2.0, (y0 + y1) / 2.0];
-    let far = worldgen::testkit::dry_lands(&w).into_iter().max_by(|&a, &b| {
-        let d = |c: usize| { let [x0, y0, x1, y1] = w.map.bounds(c); ((x0 + x1) / 2.0 - place[0]).hypot((y0 + y1) / 2.0 - place[1]) };
-        d(a).total_cmp(&d(b))
-    }).expect("dry land");
+    let far = worldgen::testkit::dry_lands(&w)
+        .into_iter()
+        .max_by(|&a, &b| {
+            let d = |c: usize| {
+                let [x0, y0, x1, y1] = w.map.bounds(c);
+                ((x0 + x1) / 2.0 - place[0]).hypot((y0 + y1) / 2.0 - place[1])
+            };
+            d(a).total_cmp(&d(b))
+        })
+        .expect("dry land");
     for c in [i, far] {
         worldgen::testkit::takers(&mut w, c, 1, (MEMBERS, STORE_KG));
     }
     let books = Books::now(&w);
-    assert_eq!(w.edit(&[Edit { place, act: Act::Impact { radius_m: 0.5 * w.map.side, depth_m: 40.0 }, }]), [true]);
+    assert_eq!(w.edit(&[Edit { place, act: Act::Impact { radius_m: 0.5 * w.map.side, depth_m: 40.0 } }]), [true]);
     books.assert_kept(&w, 1e-9);
     assert!(members(&w, i) == 0.0 && !w.life.cell_at(i).fauna.any(), "{} members under the blanket", members(&w, i));
     assert_eq!(members(&w, far), MEMBERS);

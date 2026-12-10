@@ -4,7 +4,12 @@
 use super::super::Scratch;
 use super::daily::{temps, Moved};
 use super::wind::{lift, Pushes};
-use crate::{solve::line::{self, Lines}, solve::sweep::HALF_WAY, units::R_GAS, World};
+use crate::{
+    solve::line::{self, Lines},
+    solve::sweep::HALF_WAY,
+    units::R_GAS,
+    World,
+};
 
 /// The implicit part of each day of the wind (`wind`), from the air of the step's start: for each group of what moves
 /// alike (each gas that condenses, by its own halves; the other gases alike; the heat, by mol) and each class of
@@ -24,7 +29,13 @@ struct Flows {
 impl Implicit {
     /// The eddies and the overturning (`Pushes`) over the links between blocks (`border`, their `lines`, their ends
     /// `a`, `b`), for days of `dd` seconds, from the air `x` (`[gi * na + j]`).
-    pub(super) fn of(s: &Scratch, (push, border, lines): (&Pushes, &[usize], &[Lines; 2]), (a, b): (&[u32], &[u32]), x: &[f64], dd: f64) -> Implicit {
+    pub(super) fn of(
+        s: &Scratch,
+        (push, border, lines): (&Pushes, &[usize], &[Lines; 2]),
+        (a, b): (&[u32], &[u32]),
+        x: &[f64],
+        dd: f64,
+    ) -> Implicit {
         let (na, ng, nb) = (s.nt.len(), s.state.gas.len(), border.len());
         let [nt, upper, lower] = halves(s, x, na);
         let flows = |q: usize, class: &Lines| {
@@ -63,7 +74,14 @@ type Job<'a> = (usize, [&'a Flows; 2], [Vec<f64>; 2]);
 /// a mol of the eddies with its node's near-ground energy (`Pushes::stir`); for the overturning by halves, the lower
 /// half to the warmer node and the upper half back, as many mol each way, the halves carrying `Pushes::contrast`. The
 /// node the mass enters pays its lift.
-pub(super) fn wind(w: &World, s: &Scratch, (push, border, lines, imp): (&Pushes, &[usize], &[Lines; 2], &Implicit), (x, e): (&mut [f64], &mut [f64]), dd: f64, moved: &mut Moved) {
+pub(super) fn wind(
+    w: &World,
+    s: &Scratch,
+    (push, border, lines, imp): (&Pushes, &[usize], &[Lines; 2], &Implicit),
+    (x, e): (&mut [f64], &mut [f64]),
+    dd: f64,
+    moved: &mut Moved,
+) {
     if border.is_empty() {
         return;
     }
@@ -74,16 +92,27 @@ pub(super) fn wind(w: &World, s: &Scratch, (push, border, lines, imp): (&Pushes,
     pressure(s, (push, border), (x, e), dd, (moved, &mm, &mut kg));
     let (a, b) = (&moved.a[..nb], &moved.b[..nb]);
     // Per gas and the heat (`q`, the heat at `ng`), what crosses the links of each class of lines.
-    let mut jobs: Vec<Job> = imp.groups.iter().flat_map(|(g, f)| g.iter().map(move |&q| (q, [&f[0], &f[1]], [Vec::new(), Vec::new()]))).collect();
+    let mut jobs: Vec<Job> =
+        imp.groups.iter().flat_map(|(g, f)| g.iter().map(move |&q| (q, [&f[0], &f[1]], [Vec::new(), Vec::new()]))).collect();
     let (xs, es) = (&*x, &*e);
-    crate::par::each_init(&mut jobs, na * (ng + 1), || (), |_, (q, flows, out)| {
-        let mut y = if *q < ng { xs[*q * na..(*q + 1) * na].to_vec() } else { es.to_vec() };
-        for ((class, f), out) in lines.iter().zip(flows.iter()).zip(out.iter_mut()) {
-            let start = y.clone();
-            line::solve(class, &f.step, a, (*q == ng).then_some(&f.k[..]), &start, &mut y);
-            *out = class.links.iter().map(|&p| p as usize).map(|p| dd * (f.ca[p] * y[a[p] as usize] - f.cb[p] * y[b[p] as usize] + f.k[p])).collect();
-        }
-    });
+    crate::par::each_init(
+        &mut jobs,
+        na * (ng + 1),
+        || (),
+        |_, (q, flows, out)| {
+            let mut y = if *q < ng { xs[*q * na..(*q + 1) * na].to_vec() } else { es.to_vec() };
+            for ((class, f), out) in lines.iter().zip(flows.iter()).zip(out.iter_mut()) {
+                let start = y.clone();
+                line::solve(class, &f.step, a, (*q == ng).then_some(&f.k[..]), &start, &mut y);
+                *out = class
+                    .links
+                    .iter()
+                    .map(|&p| p as usize)
+                    .map(|p| dd * (f.ca[p] * y[a[p] as usize] - f.cb[p] * y[b[p] as usize] + f.k[p]))
+                    .collect();
+            }
+        },
+    );
     for (q, _, out) in &jobs {
         for (class, d) in lines.iter().zip(out) {
             cross((*q, class.links.iter().map(|&p| p as usize).zip(d.iter().copied())), (x, e), (moved, &mm, &mut kg));
@@ -107,7 +136,13 @@ fn halves(s: &Scratch, x: &[f64], na: usize) -> [Vec<f64>; 3] {
 /// pressure (p = nRT/V) evened in the time sound takes to cross the link, the sender's air, each link at most
 /// `HALF_WAY` of what evens it over the links of the busier of its nodes, so no node gives more than half of each gas.
 /// Its mass is added to `kg` (`cross`).
-fn pressure(s: &Scratch, (push, border): (&Pushes, &[usize]), (x, e): (&mut [f64], &mut [f64]), dd: f64, (moved, mm, kg): (&mut Moved, &[f64], &mut [f64])) {
+fn pressure(
+    s: &Scratch,
+    (push, border): (&Pushes, &[usize]),
+    (x, e): (&mut [f64], &mut [f64]),
+    dd: f64,
+    (moved, mm, kg): (&mut Moved, &[f64], &mut [f64]),
+) {
     let (na, ng, nb) = (e.len(), s.state.gas.len(), border.len());
     let t = temps(s, x, e);
     let nt: Vec<f64> = (0..na).map(|j| (0..ng).map(|q| x[q * na + j]).sum()).collect();
@@ -139,9 +174,17 @@ fn masses(s: &Scratch) -> Vec<f64> {
 
 /// What crosses links between blocks of gas `q`, or of the heat where `q` is the number of gases (each link `p` and
 /// `d`, + from its `a` to its `b`), moved and counted (`Moved`), its mass added to `kg` (`masses`, `mm`).
-fn cross((q, flows): (usize, impl Iterator<Item = (usize, f64)>), (x, e): (&mut [f64], &mut [f64]), (moved, mm, kg): (&mut Moved, &[f64], &mut [f64])) {
+fn cross(
+    (q, flows): (usize, impl Iterator<Item = (usize, f64)>),
+    (x, e): (&mut [f64], &mut [f64]),
+    (moved, mm, kg): (&mut Moved, &[f64], &mut [f64]),
+) {
     let (na, pairs) = (e.len(), moved.heat.len());
-    let (v, count) = if q < mm.len() - 1 { (&mut x[q * na..(q + 1) * na], &mut moved.mol[q * pairs..(q + 1) * pairs]) } else { (&mut e[..], &mut moved.heat[..]) };
+    let (v, count) = if q < mm.len() - 1 {
+        (&mut x[q * na..(q + 1) * na], &mut moved.mol[q * pairs..(q + 1) * pairs])
+    } else {
+        (&mut e[..], &mut moved.heat[..])
+    };
     for (p, d) in flows {
         let (ia, ib) = (moved.a[p] as usize, moved.b[p] as usize);
         v[ia] -= d;

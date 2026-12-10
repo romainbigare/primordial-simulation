@@ -12,7 +12,9 @@ pub(crate) fn disc(r: f64) -> f64 {
 
 /// The volume of the solids that hold the ground up (`World::holds_up`) in cell `i`'s loose ground and in its bed, m³.
 pub(crate) fn ground_volumes(w: &World, i: usize) -> [f64; 2] {
-    let v = |at: &dyn Fn(usize) -> f64| (0..w.chem.ns()).filter(|&k| w.holds_up(k)).map(|k| at(k) * w.chem.molar_volume(k, Phase::Solid)).sum::<f64>();
+    let v = |at: &dyn Fn(usize) -> f64| {
+        (0..w.chem.ns()).filter(|&k| w.holds_up(k)).map(|k| at(k) * w.chem.molar_volume(k, Phase::Solid)).sum::<f64>()
+    };
     [v(&|k| w.g(k, i)), v(&|k| w.b(k, i))]
 }
 
@@ -47,7 +49,9 @@ pub(crate) fn disc_samples(w: &World, place: [f64; 2], r: f64) -> Vec<usize> {
     let s = w.terrain_samples();
     let per = (s.across / w.map.w) as f64;
     let m = w.map.length(pcore::space::terrain::SAMPLE_DEPTH);
-    (0..s.h.len()).filter(|&k| (((k % s.across) as f64 + 0.5 - place[0] * per).hypot((k / s.across) as f64 + 0.5 - place[1] * per)) * m <= r).collect()
+    (0..s.h.len())
+        .filter(|&k| (((k % s.across) as f64 + 0.5 - place[0] * per).hypot((k / s.across) as f64 + 0.5 - place[1] * per)) * m <= r)
+        .collect()
 }
 
 /// The store of the world, bit by bit, and every number the page reads of Flow (`flow_view`).
@@ -62,7 +66,13 @@ pub(crate) fn kept(w: &World) -> (Vec<u64>, String) {
 pub(crate) fn flow_view(w: &World) -> String {
     let all: Vec<usize> = (0..w.mesh.cells().n()).collect();
     let cells: Vec<_> = all.iter().map(|&i| (w.t_ground_last(i), w.thaw_node_last(i), pcore::flow::lowest(w, i))).collect();
-    format!("{cells:?} {:?} {:?} {:?} {:?}", w.pond_levels(), pcore::flow::shores(w, &all), pcore::flow::means(w, &all), pcore::flow::levels(w, &all))
+    format!(
+        "{cells:?} {:?} {:?} {:?} {:?}",
+        w.pond_levels(),
+        pcore::flow::shores(w, &all),
+        pcore::flow::means(w, &all),
+        pcore::flow::levels(w, &all)
+    )
 }
 
 /// Where the surge `e` comes ashore on `w` and how far it runs up the land (`Course::ashore`), its course run to its end
@@ -82,7 +92,11 @@ pub(crate) fn over_the_land(w: &World) -> f64 {
 /// The lowest terrain sample of cell `i` (its valley floor).
 pub(crate) fn floor_of(w: &World, i: usize) -> usize {
     let s = w.terrain_samples();
-    w.map.leaves()[i].split(pcore::space::terrain::SAMPLE_DEPTH).map(|f| s.index(&f)).min_by(|&a, &b| s.h[a].total_cmp(&s.h[b])).expect("a sample")
+    w.map.leaves()[i]
+        .split(pcore::space::terrain::SAMPLE_DEPTH)
+        .map(|f| s.index(&f))
+        .min_by(|&a, &b| s.h[a].total_cmp(&s.h[b]))
+        .expect("a sample")
 }
 
 /// The centre of terrain sample `k`, in squares.

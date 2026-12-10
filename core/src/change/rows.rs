@@ -4,7 +4,13 @@
 //! (`Rows::book`).
 
 use super::Reactor;
-use crate::{chem::Heat, flow::FlowView, ground::{ground_cap, share}, store::Class, World, AIR};
+use crate::{
+    chem::Heat,
+    flow::FlowView,
+    ground::{ground_cap, share},
+    store::Class,
+    World, AIR,
+};
 
 /// A node sleeps until its reactions would use this share of their inputs (but for those on a `SPECK` of what it
 /// holds) or warm it `CALM_K` kelvin: for so little, one long span is as good as many steps.
@@ -98,12 +104,16 @@ impl Rows {
             })
             .collect();
         let room = || Held { amt: vec![0.0; ns], start: vec![0.0; ns], pool: vec![0.0; ns] };
-        crate::par::longest_first(work, || (Reactor::new(&w.chem, &w.cfg), room()), |s, (list, rows, lift)| {
-            for (&i, row) in list.iter().zip(rows.chunks_exact_mut(width)) {
-                step.react(s, i, row);
-                **lift = row[3 * ns..4 * ns].iter().fold(**lift, |sum, q| sum + q);
-            }
-        });
+        crate::par::longest_first(
+            work,
+            || (Reactor::new(&w.chem, &w.cfg), room()),
+            |s, (list, rows, lift)| {
+                for (&i, row) in list.iter().zip(rows.chunks_exact_mut(width)) {
+                    step.react(s, i, row);
+                    **lift = row[3 * ns..4 * ns].iter().fold(**lift, |sum, q| sum + q);
+                }
+            },
+        );
         Rows { class, nodes, data, width, blocks }
     }
 

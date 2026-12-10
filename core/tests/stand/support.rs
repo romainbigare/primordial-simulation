@@ -22,7 +22,11 @@ pub(crate) fn grown(row: usize, kg: f64, variety: usize) -> (World, usize) {
     let mut w = small_world();
     w.cfg.variety = variety;
     worldgen::life::soil(&mut w, &worldgen::chemistry0().1.soil);
-    let i = dry_lands(&w).into_iter().filter(|&i| w.rain[i] > 0.0).max_by(|&a, &b| w.rain[a].total_cmp(&w.rain[b])).expect("dry land with rain");
+    let i = dry_lands(&w)
+        .into_iter()
+        .filter(|&i| w.rain[i] > 0.0)
+        .max_by(|&a, &b| w.rain[a].total_cmp(&w.rain[b]))
+        .expect("dry land with rain");
     assert!(pcore::cover::place(&mut w, i, 0, testkit::mild_kind(row), row as u32, kg));
     (0..12).for_each(|_| pcore::step(&mut w));
     (w, i)

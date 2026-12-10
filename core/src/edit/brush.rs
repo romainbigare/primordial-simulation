@@ -98,10 +98,12 @@ impl World {
         for c in self.covered(b, s.across).into_iter().filter(|c| crate::flow::dry_at(&s, &ponds, c.k)) {
             *m2.entry(c.cell).or_default() += s.area(c.k);
         }
-        m2.into_iter().filter_map(|(i, area)| {
-            let land = crate::contract::land(self, i);
-            (land > 0.0).then(|| (i, (area / land).min(1.0)))
-        }).collect()
+        m2.into_iter()
+            .filter_map(|(i, area)| {
+                let land = crate::contract::land(self, i);
+                (land > 0.0).then(|| (i, (area / land).min(1.0)))
+            })
+            .collect()
     }
 
     /// The cells under the brushes `brushes` (one, or the places of a stroke), in the order of the cells (`Under`): each
@@ -120,6 +122,9 @@ impl World {
                 (at.1, at.2) = (c.d, c.place);
             }
         }
-        cells.into_iter().map(|(cell, (ks, _, place))| Under { cell, share: (ks.len() as f64 / (map.squares(cell) * per * per)).min(1.0), place }).collect()
+        cells
+            .into_iter()
+            .map(|(cell, (ks, _, place))| Under { cell, share: (ks.len() as f64 / (map.squares(cell) * per * per)).min(1.0), place })
+            .collect()
     }
 }

@@ -1,7 +1,7 @@
 //! The parts of a cell: what each holds, the pieces the laws read and the mixed state of a node.
 
-use crate::flow::scratch::{Latent, Scratch};
 use crate::chem::Heat;
+use crate::flow::scratch::{Latent, Scratch};
 use serde::{Deserialize, Serialize};
 
 /// The land part, the liquid's top layer and its deep, in `Parts` and `Mixed`, and how many parts there are.
@@ -40,11 +40,19 @@ impl Parts {
     }
     /// The part that holds the ground under the liquid: its deep where it has one, else its top.
     pub(in crate::flow) fn bottom(&self) -> usize {
-        if self.deep() { DEEP } else { TOP }
+        if self.deep() {
+            DEEP
+        } else {
+            TOP
+        }
     }
     /// The share of the cell's area of part `q`: the liquid's top and deep lie over the same ground.
     pub(in crate::flow) fn share(&self, q: usize) -> f64 {
-        if q == LAND { 1.0 - self.wet } else { self.wet }
+        if q == LAND {
+            1.0 - self.wet
+        } else {
+            self.wet
+        }
     }
     /// The share of the cell's ground (its bed's skin and fixed solids) part `q` holds: the land its area's, the
     /// liquid's bottom the rest.
@@ -90,7 +98,11 @@ impl Piece {
     }
     /// The share of substance `k` it holds molten, by its plateau and the substances molten in it.
     pub(in crate::flow) fn molten(&self, k: usize) -> f64 {
-        if self.pk == k { self.phi } else { self.latent.molten.has(k) as u8 as f64 }
+        if self.pk == k {
+            self.phi
+        } else {
+            self.latent.molten.has(k) as u8 as f64
+        }
     }
     /// The heat a mol of substance `k` (`sp`) holds in it, J: its heat capacity times its temperature and the fusion
     /// enthalpy of its molten share.
@@ -116,7 +128,11 @@ impl Mixed {
     pub(in crate::flow) fn liquid_t(&self, sp: &[crate::flow::scratch::Sp]) -> f64 {
         let held = self.piece.each_ref().map(|p| (0..p.amt.len()).map(|k| p.liquid(k, &sp[k])).sum::<f64>());
         let all = held[LAND] + held[TOP] + held[DEEP];
-        if all > 0.0 { (held[LAND] * self.piece[LAND].tg + held[TOP] * self.piece[TOP].tg + held[DEEP] * self.piece[DEEP].tg) / all } else { self.piece[TOP].tg }
+        if all > 0.0 {
+            (held[LAND] * self.piece[LAND].tg + held[TOP] * self.piece[TOP].tg + held[DEEP] * self.piece[DEEP].tg) / all
+        } else {
+            self.piece[TOP].tg
+        }
     }
     /// Does it face the air with two parts, its land and its liquid's top (else the top alone)?
     pub(in crate::flow) fn two_faces(&self) -> bool {

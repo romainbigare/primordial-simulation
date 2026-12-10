@@ -20,7 +20,11 @@ pub(super) fn pow(f: f64, nu: u16) -> f64 {
 /// Temperature below which reaction `rx` (catalyst 1) goes no further than `NEGLIGIBLE` over a year of `year` s, K.
 pub(super) fn frozen_below(rx: &Reaction, year: f64) -> f64 {
     let z = rx.k * year / NEGLIGIBLE;
-    if z > 1.0 { rx.ea / z.ln() } else { f64::INFINITY }
+    if z > 1.0 {
+        rx.ea / z.ln()
+    } else {
+        f64::INFINITY
+    }
 }
 
 /// The substances reaction `rx` changes, each with what a reaction unit makes of it (minus what it uses).
@@ -75,20 +79,39 @@ pub(crate) fn open_catalyst(f: f64, a: f64) -> f64 {
 /// by what inhibits it at `per_kg` mol per kg of the node's matter (`Reaction::inhibited`) (laws.md 2.1). The one rate
 /// of Change.
 #[inline]
-pub(crate) fn rate(rx: &Reaction, lim: f64, (t, moist): (f64, f64), a: impl Fn(usize) -> f64, whole: impl Fn(usize) -> f64, per_kg: impl Fn(usize) -> f64) -> f64 {
+pub(crate) fn rate(
+    rx: &Reaction,
+    lim: f64,
+    (t, moist): (f64, f64),
+    a: impl Fn(usize) -> f64,
+    whole: impl Fn(usize) -> f64,
+    per_kg: impl Fn(usize) -> f64,
+) -> f64 {
     let r = open_catalyst(rx.open, moist) * rx.arrhenius(t) * pace(rx, lim, a, whole);
-    if rx.inhibit.is_empty() { r } else { r * rx.inhibited(per_kg) }
+    if rx.inhibit.is_empty() {
+        r
+    } else {
+        r * rx.inhibited(per_kg)
+    }
 }
 
 /// 1 - exp(-z), cheap when small.
 #[inline]
 pub(crate) fn frac(z: f64) -> f64 {
-    if z < SERIES_BELOW { z * (1.0 - 0.5 * z) } else { one_minus_exp(z) }
+    if z < SERIES_BELOW {
+        z * (1.0 - 0.5 * z)
+    } else {
+        one_minus_exp(z)
+    }
 }
 
 /// Share of the scarcest input used when the rate per unit goes with x^p: 1 - (1 + p z)^(-1/p), exact for
 /// dx/dt = -k x^(1 + p); `frac` where p is 0.
 #[inline]
 pub(super) fn gone(z: f64, p: f64) -> f64 {
-    if p <= 0.0 || z < SERIES_BELOW { frac(z) } else { one_minus_exp((p * z).ln_1p() / p) }
+    if p <= 0.0 || z < SERIES_BELOW {
+        frac(z)
+    } else {
+        one_minus_exp((p * z).ln_1p() / p)
+    }
 }

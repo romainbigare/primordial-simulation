@@ -1,9 +1,17 @@
 //! What the runoff picks up and the bed it wears (laws.md 1.3), each month before the load goes down its ways
 //! (`runoff::load`).
 
-use super::super::{bare_share, land::{lift, solid}, on_land};
+use super::super::{
+    bare_share,
+    land::{lift, solid},
+    on_land,
+};
 use super::{Bodies, Scratch};
-use crate::{space::network::NONE, store::{Class, Move, Node}, World};
+use crate::{
+    space::network::NONE,
+    store::{Class, Move, Node},
+    World,
+};
 
 /// Least bond strength wear divides by.
 const STRENGTH_MIN: f64 = 0.05;
@@ -23,7 +31,13 @@ pub(super) struct Work {
 /// cover effect, Sklar and Dietrich 2004) breaks bonded ground into loose (`wear`). Returns the work (`Work`), what each
 /// cell picked up (rows of `sol`, mol, then the heat, J, into `picked`), the moves of the bed into loose ground, and
 /// what the pick-up took from the samples' relief (`taken`).
-pub(super) fn pick_up(w: &World, s: &mut Scratch, b: &Bodies, (flux, sol): (&[[f64; 2]], &[usize]), picked: &mut Vec<f64>) -> (Work, Vec<Move>, Vec<(u32, f64)>) {
+pub(super) fn pick_up(
+    w: &World,
+    s: &mut Scratch,
+    b: &Bodies,
+    (flux, sol): (&[[f64; 2]], &[usize]),
+    picked: &mut Vec<f64>,
+) -> (Work, Vec<Move>, Vec<(u32, f64)>) {
     let (samples, n, width, c) = (w.terrain_samples(), w.mesh.cells().n(), sol.len() + 1, b.carriage(w));
     let mut work = Work { pairs: vec![[0.0; 2]; c.pairs.len()], cells: vec![0.0; n], on_relief: Vec::new() };
     for &k in b.land.iter().filter(|&&k| flux[k as usize][1] > 0.0) {
@@ -60,7 +74,13 @@ pub(super) fn pick_up(w: &World, s: &mut Scratch, b: &Bodies, (flux, sol): (&[[f
 
 /// The share `share` of the loose solids `sol` of ground node `i` that `take` takes: mol of each (none of the others),
 /// then their heat at the temperature of its land (its land part's in a cell of parts), J.
-pub(in crate::flow) fn loose_share(w: &World, s: &Scratch, (sol, take): (&[usize], impl Fn(usize) -> bool), i: usize, share: f64) -> Vec<f64> {
+pub(in crate::flow) fn loose_share(
+    w: &World,
+    s: &Scratch,
+    (sol, take): (&[usize], impl Fn(usize) -> bool),
+    i: usize,
+    share: f64,
+) -> Vec<f64> {
     let t = land_t(s, i);
     let mut row: Vec<f64> = sol.iter().map(|&k| if take(k) { solid(w, s, k, i) * share } else { 0.0 }).collect();
     let heat = sol.iter().zip(&row).fold(0.0, |h, (&k, m)| h + m * s.sp[k].cp * t);
@@ -78,10 +98,13 @@ pub(in crate::flow) fn land_t(s: &Scratch, i: usize) -> f64 {
 /// comes from the cell's loose ground at large.
 fn taken(w: &World, work: &Work, volume: &[f64]) -> Vec<(u32, f64)> {
     let samples = w.terrain_samples();
-    work.on_relief.iter().map(|&(k, i, done)| {
-        let a = samples.area(k as usize);
-        (k, (volume[i as usize] * done / work.cells[i as usize] / a).min(w.relief.at(k as usize)))
-    }).collect()
+    work.on_relief
+        .iter()
+        .map(|&(k, i, done)| {
+            let a = samples.area(k as usize);
+            (k, (volume[i as usize] * done / work.cells[i as usize] / a).min(w.relief.at(k as usize)))
+        })
+        .collect()
 }
 
 /// Break bonded ground of node `i` into loose by `bedwork` over bond strength (`wear`), each substance by its share of

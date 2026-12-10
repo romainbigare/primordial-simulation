@@ -39,7 +39,11 @@ impl Layer {
             let (mut lo, mut hi) = (0.0, 1.0);
             for _ in 0..HALVINGS {
                 let mid = (lo + hi) / 2.0;
-                if at(mid) < most { lo = mid } else { hi = mid }
+                if at(mid) < most {
+                    lo = mid
+                } else {
+                    hi = mid
+                }
             }
             lo
         }
@@ -53,5 +57,9 @@ impl Layer {
 /// a kg frees no more than lighting it takes.
 pub(super) fn least(ph: &crate::Physics, t: f64, net: f64) -> f64 {
     let lost = SIGMA * (ph.t_burn.powi(4) - t.powi(4)).max(0.0) * crate::flame::residence(ph);
-    if net > 0.0 { lost / net } else { f64::INFINITY }
+    if net > 0.0 {
+        lost / net
+    } else {
+        f64::INFINITY
+    }
 }

@@ -5,12 +5,17 @@
 //! each of its active gases as its evaporation reads it (`vapour::Vapour`).
 
 use super::super::land::{column, layers, melts, reflectance, thaw_at, wet_share, NONE};
-use super::super::{basin::{one_surface, phases}, parts::{amounts, Piece, LAND, TOP}, scratch::Latent, Scratch};
+use super::super::{
+    basin::{one_surface, phases},
+    parts::{amounts, Piece, LAND, TOP},
+    scratch::Latent,
+    Scratch,
+};
 use super::cells::{rise, sunlight, Ctx, Response, FIXED, LINK, SPACE, UP};
-use super::solve::{exchange, Work};
-use super::outs::put;
-use super::sun::on_slope;
 use super::lerp;
+use super::outs::put;
+use super::solve::{exchange, Work};
+use super::sun::on_slope;
 use crate::{bits::Bits, mols::Mols, store::Class, World, AIR};
 
 /// The ground an exchange solves (`solve::exchange`): its area, m², its air node, the area of the air it sees (`lerp`),
@@ -75,7 +80,8 @@ impl Surf {
         cx.act.iter().for_each(|ac| amt[ac.k] = ground[ac.k * n + i]);
         let pk = s.state.pk[i];
         // Its cover: the cover's ground over it, under the liquid standing over it.
-        let (cover, reach) = (crate::cover::over(w, i, (0.0, w.mesh.cells().area()[i])), crate::cover::dimmed(&w.cfg.phys, s.view().standing(i).0));
+        let (cover, reach) =
+            (crate::cover::over(w, i, (0.0, w.mesh.cells().area()[i])), crate::cover::dimmed(&w.cfg.phys, s.view().standing(i).0));
         Surf {
             area: w.mesh.cells().area()[i],
             j: w.mesh.cells().parent()[i] as usize,
@@ -153,7 +159,13 @@ impl Surf {
         let by_cap = |f: &dyn Fn(&Surf) -> f64| sum_faces(&|g| f(g) * g.cap) / cap.max(f64::MIN_POSITIVE);
         let seen = |v: &[f64]| s.corners.mean(sees, v);
         // A bound of the plateaus the cells are kept between: their mean by heat capacity, or none where one has none there.
-        let bound = |b: usize| if faces.iter().any(|g| g.latent.span[b].is_infinite()) { faces[0].latent.span[b] } else { by_cap(&|g| g.latent.span[b]) };
+        let bound = |b: usize| {
+            if faces.iter().any(|g| g.latent.span[b].is_infinite()) {
+                faces[0].latent.span[b]
+            } else {
+                by_cap(&|g| g.latent.span[b])
+            }
+        };
         let mut amt = Mols::zero(cx.w.chem.ns());
         cx.act.iter().for_each(|ac| amt[ac.k] = sum_faces(&|g| g.amt[ac.k]));
         Surf {
@@ -303,6 +315,8 @@ pub(super) fn end_reflectance(cx: &Ctx, g: &Surf, (sun, out): (f64, &[f64])) -> 
             let l = layers(w, s, (i, g.share, p.ground), (th.t, p.free), |k| amt[k], |k| th.molten(k), |k| melt[k]).0;
             column(w, s, (i, g.share), &std::array::from_fn(|y| l[y] + p.below[y]))
         }
-        None => reflectance(w, s, i, &layers(w, s, (i, 1.0, 1.0), (th.t, s.state.dissolved[i]), |k| amt[k], |k| th.molten(k), |k| melt[k]).0),
+        None => {
+            reflectance(w, s, i, &layers(w, s, (i, 1.0, 1.0), (th.t, s.state.dissolved[i]), |k| amt[k], |k| th.molten(k), |k| melt[k]).0)
+        }
     }
 }

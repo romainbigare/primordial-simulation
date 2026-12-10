@@ -1,10 +1,10 @@
 //! Surface fields, the layer table and byte quantisation for viewer frames.
 //! To add a layer, add one line to `LAYERS` (and the data it needs to `Ctx`).
 
-use pcore::par;
-use pcore::cover::{lying, per_m2, Cover};
 use pcore::chem::{Phase, Substance};
+use pcore::cover::{lying, per_m2, Cover};
 use pcore::inside::Means;
+use pcore::par;
 use pcore::{World, AIR};
 
 /// Thinnest frozen cover, m, that counts a cell as under ice (the `ice_frac` column).
@@ -206,7 +206,25 @@ impl<'a> Ctx<'a> {
         let land: Vec<f64> = pcore::contract::lands(w).iter().zip(area).map(|(m2, a)| m2 / a).collect();
         let saturated: Vec<Option<pcore::inside::WetGround>> = (0..n).map(|i| w.life.wet.get(i).copied().flatten()).collect();
         let filled = saturated.iter().map(|g| g.map_or(f64::NAN, |g| g.filled.min(1.0))).collect();
-        let mut c = Ctx { w, f, t_air, vapor: vec![], absorber: vec![], plants: per_m2(w, Cover::kg), wood: per_m2(w, |c, mm, x| c.walls(&w.cfg.phys, mm, x)), leaf: per_m2(w, Cover::leaf), seeds: lying(w), grown, takers: pcore::fauna::per_km2(w), wet, filled, land, dead: means.as_deref().map(|m| pcore::soil::holdings(w, m)), saturated, means };
+        let mut c = Ctx {
+            w,
+            f,
+            t_air,
+            vapor: vec![],
+            absorber: vec![],
+            plants: per_m2(w, Cover::kg),
+            wood: per_m2(w, |c, mm, x| c.walls(&w.cfg.phys, mm, x)),
+            leaf: per_m2(w, Cover::leaf),
+            seeds: lying(w),
+            grown,
+            takers: pcore::fauna::per_km2(w),
+            wet,
+            filled,
+            land,
+            dead: means.as_deref().map(|m| pcore::soil::holdings(w, m)),
+            saturated,
+            means,
+        };
         (c.absorber, c.vapor) = par::map_n(w.mesh.level(AIR).n(), par::UNCOUNTED, |j| air_column(w, j)).into_iter().unzip();
         c
     }
@@ -229,7 +247,11 @@ impl<'a> Ctx<'a> {
 /// An amount per m² of a cell of which the share `land` is land, as per m² of that land: what lives on land only (the
 /// cover), as a viewer draws it on the land only; none (NaN) where the cell holds no land.
 pub fn per_land(per_m2: f64, land: f64) -> f64 {
-    if land > 0.0 { per_m2 / land } else { f64::NAN }
+    if land > 0.0 {
+        per_m2 / land
+    } else {
+        f64::NAN
+    }
 }
 
 /// What cell `i` of `w` sheds, mol/(m² s): its rain less what rises from it (`World::rain`, `World::evap`; their
@@ -357,7 +379,11 @@ impl Bytes {
         } else if self.raw {
             255.0 * v
         } else if self.log {
-            if v < self.min { 0.0 } else { 1.0 + 254.0 * (v.ln() - self.ln_min) / self.ln_span }
+            if v < self.min {
+                0.0
+            } else {
+                1.0 + 254.0 * (v.ln() - self.ln_min) / self.ln_span
+            }
         } else {
             255.0 * (v - self.min) / (self.max - self.min)
         };

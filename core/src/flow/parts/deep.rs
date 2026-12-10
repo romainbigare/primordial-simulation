@@ -127,7 +127,12 @@ fn volume(s: &Scratch, piece: &Piece) -> f64 {
 /// temperature at which that liquid is densest with what the top holds (`Chemistry::dense_in`): a liquid grows lighter
 /// both ways from there.
 fn denser(w: &World, s: &Scratch, top: &Piece, deep: &Piece) -> bool {
-    let main = s.state.vary.iter().copied().max_by(|&a, &b| (top.liquid(a, &s.sp[a]) * s.sp[a].v[1]).total_cmp(&(top.liquid(b, &s.sp[b]) * s.sp[b].v[1])));
+    let main = s
+        .state
+        .vary
+        .iter()
+        .copied()
+        .max_by(|&a, &b| (top.liquid(a, &s.sp[a]) * s.sp[a].v[1]).total_cmp(&(top.liquid(b, &s.sp[b]) * s.sp[b].v[1])));
     main.is_some_and(|k| {
         let dense = w.chem.dense_in(k, |j| top.amt[j]);
         (top.tg - dense).abs() < (deep.tg - dense).abs()

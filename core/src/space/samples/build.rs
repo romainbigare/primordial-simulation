@@ -1,19 +1,19 @@
 //! The samples found for a map: the worn ground, kept with the terrain and built again from the relief.
 
+use super::{index::index_from, sample_index, Pond, Samples};
 use crate::space::delta::{exposures, lobes, Liquid, Mouth};
 use crate::space::drain::{draws, flood, open_from, starts};
 use crate::space::fill::heading;
-use crate::space::relief::{Lift, Relief};
 use crate::space::grid::Grid;
 use crate::space::mantle::edited;
 use crate::space::network::{accumulate, NONE};
 use crate::space::ponds::{basins, grade, open_parts, renumber, shallow};
-use crate::space::wear::{noise_grid, wear, Books, STAND_M};
+use crate::space::relief::{Lift, Relief};
 use crate::space::square::Square;
 use crate::space::strata::Strata;
 use crate::space::terrain::{Terrain, SAMPLE_DEPTH};
 use crate::space::tree::BLOCK;
-use super::{index::index_from, sample_index, Pond, Samples};
+use crate::space::wear::{noise_grid, wear, Books, STAND_M};
 use crate::space::Leaf;
 use std::sync::{Arc, Mutex};
 
@@ -23,11 +23,17 @@ use std::sync::{Arc, Mutex};
 /// that shape the ground move no offset, `flow::build::reshape`); and the draws of the ways down for a seed and a
 /// number of samples (`drain::draws`, which every build reads).
 #[derive(Debug, Default)]
-pub(in crate::space) struct Kept(Mutex<Option<Arc<Samples>>>, Mutex<Option<(u32, Arc<Samples>)>>, Mutex<Option<Arc<Lift>>>, Mutex<Option<(u64, Arc<Vec<f64>>)>>);
+pub(in crate::space) struct Kept(
+    Mutex<Option<Arc<Samples>>>,
+    Mutex<Option<(u32, Arc<Samples>)>>,
+    Mutex<Option<Arc<Lift>>>,
+    Mutex<Option<(u64, Arc<Vec<f64>>)>>,
+);
 
 impl Clone for Kept {
     fn clone(&self) -> Kept {
-        let (seed, built, lift) = (self.0.lock().expect("the kept samples"), self.1.lock().expect("the built samples"), self.2.lock().expect("the lift"));
+        let (seed, built, lift) =
+            (self.0.lock().expect("the kept samples"), self.1.lock().expect("the built samples"), self.2.lock().expect("the lift"));
         let draws = self.3.lock().expect("the draws").clone();
         Kept(Mutex::new(seed.clone()), Mutex::new(built.clone()), Mutex::new(lift.clone()), Mutex::new(draws))
     }
@@ -42,7 +48,11 @@ pub(super) fn laid_ground(s0: &Samples, r: &Relief, years: f64) -> Ground {
     let n = s0.h.len();
     let age = (0..n).map(|k| {
         let (old, new) = (s0.loose[k], laid(k));
-        if old + new > 0.0 { (old * s0.age[k] + new * 0.5 * years) / (old + new) } else { s0.age[k] }
+        if old + new > 0.0 {
+            (old * s0.age[k] + new * 0.5 * years) / (old + new)
+        } else {
+            s0.age[k]
+        }
     });
     Ground {
         make: s0.make.clone(),
@@ -104,7 +114,8 @@ impl Terrain {
         if r.version == 0 || r.offset.is_empty() {
             return s0;
         }
-        let known = |kept: &Option<(u32, Arc<Samples>)>| kept.as_ref().filter(|b| b.0 == r.version && b.1.seed == seed).map(|b| b.1.clone());
+        let known =
+            |kept: &Option<(u32, Arc<Samples>)>| kept.as_ref().filter(|b| b.0 == r.version && b.1.seed == seed).map(|b| b.1.clone());
         if let Some(s) = known(&self.kept.1.lock().expect("the built samples")) {
             return s;
         }
@@ -122,7 +133,8 @@ impl Terrain {
         let last = self.kept.1.lock().expect("the built samples").as_ref().filter(|b| b.1.seed == seed).map(|b| b.1.clone());
         let mut found = self.found(seed, (&grid, rows), (h, &open, false), (ground, Some(last.as_deref().unwrap_or(&s0))));
         for (k, _) in r.shaped.some() {
-            [found.loose[k], found.settled[k]] = edited(&grid, k, (&|j| found.h[j], found.up[k]), (found.loose[k], found.settled[k]), &|j| r.shaped[j]);
+            [found.loose[k], found.settled[k]] =
+                edited(&grid, k, (&|j| found.h[j], found.up[k]), (found.loose[k], found.settled[k]), &|j| r.shaped[j]);
         }
         renumber(&mut found.pond, &mut found.ponds, &r.ponds);
         found.shaped = r.shaped.iter().copied().collect();
@@ -147,7 +159,15 @@ impl Terrain {
     /// load it brings, m³, and its top, m, its way in along its main channel (`Samples::main`, `fill::heading`); over `years`, nothing behind them. Returns each sample each lobe laid on, with the
     /// volume, m³, and the mouth's place in `mouths`; and the load they found no room for, m³. The ages of the layers are
     /// not read (the running world keeps no age of its relief).
-    pub fn lobes_of(&self, map: &Square, lat: (f64, f64), s: &Samples, (body, level): (&[u32], &[f64]), mouths: &[(usize, f64, f64)], years: f64) -> (Vec<(usize, f64, u32)>, f64) {
+    pub fn lobes_of(
+        &self,
+        map: &Square,
+        lat: (f64, f64),
+        s: &Samples,
+        (body, level): (&[u32], &[f64]),
+        mouths: &[(usize, f64, f64)],
+        years: f64,
+    ) -> (Vec<(usize, f64, u32)>, f64) {
         let (grid, _, _) = grid_of(map, lat);
         let open: Vec<bool> = body.iter().map(|&b| b != NONE).collect();
         let exposed = exposures(&grid, &open);
@@ -155,7 +175,10 @@ impl Terrain {
         let heading = |k: usize| if s.main[k] == NONE { [0.0; 2] } else { heading(&grid, |j| s.main[j], (s.main[k] as usize, k)) };
         let mut order: Vec<usize> = (0..mouths.len()).collect();
         order.sort_by(|&a, &b| mouths[b].1.total_cmp(&mouths[a].1).then(mouths[a].0.cmp(&mouths[b].0)));
-        let laid_out: Vec<Mouth> = order.iter().map(|&m| Mouth { entry: mouths[m].0, load: mouths[m].1, top: mouths[m].2, heading: heading(mouths[m].0) }).collect();
+        let laid_out: Vec<Mouth> = order
+            .iter()
+            .map(|&m| Mouth { entry: mouths[m].0, load: mouths[m].1, top: mouths[m].2, heading: heading(mouths[m].0) })
+            .collect();
         let (mut h, mut loose) = (s.h.clone(), s.loose.clone());
         let laid = lobes(&grid, (&mut h, &mut loose), (&liquid, &vec![false; grid.n()]), &laid_out, years);
         (laid.parts.into_iter().map(|(k, v, m)| (k, v, order[m as usize] as u32)).collect(), laid.unlaid)
@@ -175,7 +198,9 @@ impl Terrain {
         let (wide, depth) = (across / by, SAMPLE_DEPTH - by.trailing_zeros() as u8);
         let block = |k: usize| Leaf { x: (k % wide) as u64 * side * by as u64, y: (k / wide) as u64 * side * by as u64, depth };
         let (place, lift) = (|k: usize| map.place_of(&block(k), south, north).1, self.lift(seed, map));
-        let at: Vec<(f64, (f64, f64))> = crate::par::map_n(wide * (down / by), crate::par::UNCOUNTED, |k| (self.sample(seed, map, &lift, place(k)), Strata::at(seed, map, place(k))));
+        let at: Vec<(f64, (f64, f64))> = crate::par::map_n(wide * (down / by), crate::par::UNCOUNTED, |k| {
+            (self.sample(seed, map, &lift, place(k)), Strata::at(seed, map, place(k)))
+        });
         let (rise, (fold, body)): (Vec<f64>, (Vec<f64>, Vec<f64>)) = at.into_iter().unzip();
         let rim = crate::par::map_n(grid.n(), crate::par::UNCOUNTED, |k| Strata::rim(seed, map, map.place_of(&leaf(k), south, north).1));
         let worn = wear(seed, &grid, (by, &rise), (&fold, [&body, &rim], &Strata::of(seed, &self.makes)), self.channel);
@@ -201,7 +226,13 @@ impl Terrain {
     /// (`ponds::shallow`) with `graded` filled (`ponds::grade`), else left as they lie but no ponds (the floods flow
     /// through them), the area that drains through each sample, the ponds, and the wetness index (`sample_index`; found
     /// again only where it can differ from that of the samples `was` where given, `index_from`).
-    fn found(&self, seed: u64, (grid, rows): (&Grid, Vec<f64>), (mut h, open, graded): (Vec<f64>, &[bool], bool), (ground, was): (Ground, Option<&Samples>)) -> Samples {
+    fn found(
+        &self,
+        seed: u64,
+        (grid, rows): (&Grid, Vec<f64>),
+        (mut h, open, graded): (Vec<f64>, &[bool], bool),
+        (ground, was): (Ground, Option<&Samples>),
+    ) -> Samples {
         let f = flood(grid, &h, open, (&starts(grid, open, false), &self.draws(seed, grid.n())));
         let (up, main) = accumulate(&f.to, &f.order, |k| grid.area(k));
         if graded {
@@ -222,7 +253,28 @@ impl Terrain {
             None => sample_index(grid.across, grid.down, grid.dy, &up, &h),
         };
         let Ground { make, loose, settled, age, books } = ground;
-        Samples { seed, across: grid.across, down: grid.down, h, to: f.to, order: f.order, up, main, run: f.apart, pond, ponds, make, loose, settled, age, books, twi, channel: self.channel, rows, shaped: Vec::new() }
+        Samples {
+            seed,
+            across: grid.across,
+            down: grid.down,
+            h,
+            to: f.to,
+            order: f.order,
+            up,
+            main,
+            run: f.apart,
+            pond,
+            ponds,
+            make,
+            loose,
+            settled,
+            age,
+            books,
+            twi,
+            channel: self.channel,
+            rows,
+            shaped: Vec::new(),
+        }
     }
 }
 
@@ -264,6 +316,10 @@ impl crate::World {
         let (grid, _, _) = grid_of(&self.map, lat);
         let (s0, built) = (self.terrain.samples(self.terrain.seed, &self.map, lat), self.terrain_samples());
         let r = &self.relief;
-        ks.iter().map(|&k| edited(&grid, k, (h, built.up[k]), (s0.loose[k] + laid_on(r, k), s0.settled[k] + laid_on(r, k)), &|j| r.shaped_at(j))[0]).collect()
+        ks.iter()
+            .map(|&k| {
+                edited(&grid, k, (h, built.up[k]), (s0.loose[k] + laid_on(r, k), s0.settled[k] + laid_on(r, k)), &|j| r.shaped_at(j))[0]
+            })
+            .collect()
     }
 }

@@ -3,7 +3,10 @@
 
 use super::sun::DIFFUSE;
 use crate::chem::{Chemistry, HEAT_BANDS};
-use crate::{math::one_minus_exp, units::{R_GAS, SIGMA}};
+use crate::{
+    math::one_minus_exp,
+    units::{R_GAS, SIGMA},
+};
 
 /// Layers of the air in `column`.
 pub(crate) const LAYERS: usize = 2;

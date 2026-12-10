@@ -1,9 +1,9 @@
 //! The command line: `ew COMMAND --name value ...`, the usage text, and what the flags set.
 
+use pcore::edit::{Act, Edit};
 use pcore::space::terrain::Shape;
 use pcore::{Config, World};
 use worldgen::life::{Seeding, FIXERS};
-use pcore::edit::{Act, Edit};
 use worldgen::schedule::{plant, Due, Schedule};
 
 pub const USAGE: &str = "usage:
@@ -159,7 +159,10 @@ impl Args {
     pub fn window(&self, whole: [f64; 4]) -> Result<[f64; 4], String> {
         let Some(text) = self.value::<String>("--window") else { return Ok(whole) };
         let v: Result<Vec<f64>, _> = text.split(',').map(str::parse).collect();
-        v.ok().and_then(|v| v.try_into().ok()).filter(|v: &[f64; 4]| v[2] > 0.0 && v[3] > 0.0).ok_or(format!("--window {text}: want X,Y,W,H with W and H over 0"))
+        v.ok()
+            .and_then(|v| v.try_into().ok())
+            .filter(|v: &[f64; 4]| v[2] > 0.0 && v[3] > 0.0)
+            .ok_or(format!("--window {text}: want X,Y,W,H with W and H over 0"))
     }
 
     /// The dates of `--snapshots-at Y,Y,...` as months since the start, `per_year` months a year (none if it is not
@@ -168,7 +171,9 @@ impl Args {
         let Some(text) = self.value::<String>("--snapshots-at") else { return Ok(Vec::new()) };
         let month = |y: &str| {
             let m = y.parse::<f64>().ok().filter(|y| *y > 0.0).map(|y| y * per_year as f64);
-            m.filter(|m| (m - m.round()).abs() < WHOLE_MONTH).map(|m| m.round() as u64).ok_or(format!("--snapshots-at {text}: {y} is not a date after the start in whole months"))
+            m.filter(|m| (m - m.round()).abs() < WHOLE_MONTH)
+                .map(|m| m.round() as u64)
+                .ok_or(format!("--snapshots-at {text}: {y} is not a date after the start in whole months"))
         };
         text.split(',').map(month).collect()
     }
@@ -188,7 +193,8 @@ impl Args {
     /// does not fit.
     pub fn check(&self) -> Result<(), String> {
         let cmd = self.command();
-        let part = USAGE.split("\n  ew ").skip(1).find(|p| p.split_whitespace().next() == Some(cmd)).ok_or(format!("unknown command {cmd}"))?;
+        let part =
+            USAGE.split("\n  ew ").skip(1).find(|p| p.split_whitespace().next() == Some(cmd)).ok_or(format!("unknown command {cmd}"))?;
         let words: Vec<&str> = part.split_whitespace().map(|w| w.trim_end_matches(',')).collect();
         let value = |w: &&str| w.starts_with(|c: char| c.is_ascii_uppercase());
         let takes = |flag: &str| words.windows(2).any(|p| p[0] == flag && value(&p[1]));
@@ -249,7 +255,9 @@ impl Args {
                     };
                     Some(Due { year: y.parse().ok()?, edit: Edit { place, act } })
                 };
-                out.push(due().ok_or(format!("{flag} {text}: want YEAR:X,Y:SHARE (a share from 0 to 1) or, for --plant, YEAR:X,Y:KIND (a row of the starting kinds)"))?);
+                out.push(due().ok_or(format!(
+                    "{flag} {text}: want YEAR:X,Y:SHARE (a share from 0 to 1) or, for --plant, YEAR:X,Y:KIND (a row of the starting kinds)"
+                ))?);
             }
         }
         Ok(out)

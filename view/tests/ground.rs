@@ -32,7 +32,11 @@ const SECOND: usize = 4;
 /// sum of its first two numbers), and its other numbers.
 fn at(t: &[u16], x: usize, y: usize, k: usize) -> f32 {
     let i = ((y + GUTTER) * SIDE + x + GUTTER) * TEXEL;
-    if k == 0 { unhalf(t[i]) + unhalf(t[i + 1]) } else { unhalf(t[i + k]) }
+    if k == 0 {
+        unhalf(t[i]) + unhalf(t[i + 1])
+    } else {
+        unhalf(t[i + k])
+    }
 }
 
 /// At a depth coarser than the terrain's samples, each texel's height is the mean of its four children's, so a parent
@@ -50,10 +54,12 @@ fn a_texel_is_the_mean_of_its_four_children() {
     let reach = (view::VALLEY_M / metres).ceil() as i64 + 2;
     let near = |p: [f64; 2], reach: i64, hit: &dyn Fn(usize) -> bool| {
         let (r, c) = (p[1].floor() as i64, p[0].floor() as i64);
-        (-reach..=reach).any(|dr| (-reach..=reach).any(|dc| {
-            let (r, c) = (r + dr, c + dc);
-            (0..s.down as i64).contains(&r) && (0..s.across as i64).contains(&c) && hit(r as usize * s.across + c as usize)
-        }))
+        (-reach..=reach).any(|dr| {
+            (-reach..=reach).any(|dc| {
+                let (r, c) = (r + dr, c + dc);
+                (0..s.down as i64).contains(&r) && (0..s.across as i64).contains(&c) && hit(r as usize * s.across + c as usize)
+            })
+        })
     };
     let near_valley = |p: [f64; 2]| near(p, reach, &|k| s.up[k] >= view::VALLEY_FROM);
     let near_shore = |p: [f64; 2]| near(p, SHORE_SAMPLES, &|k| s.pond[k] != pcore::space::network::NONE);
@@ -94,7 +100,11 @@ fn a_place_holds_the_same_numbers_in_every_tile() {
             // The second plane: the channel's sample, the pond, the place along the channel and its curvature.
             let area = SIDE * SIDE * TEXEL;
             for b in 0..SECOND {
-                assert_eq!(west[area + SECOND * (y * SIDE + TILE + i) + b], east[area + SECOND * (y * SIDE + i) + b], "row {y}, column {i} past the edge, number {b} of the second plane");
+                assert_eq!(
+                    west[area + SECOND * (y * SIDE + TILE + i) + b],
+                    east[area + SECOND * (y * SIDE + i) + b],
+                    "row {y}, column {i} past the edge, number {b} of the second plane"
+                );
             }
         }
     }
@@ -119,7 +129,14 @@ fn every_tile_agrees_on_where_a_pond_is() {
     let depth = pcore::space::terrain::SAMPLE_DEPTH;
     assert!(depths.contains(&(depth + 1)) && !g.ponds().is_empty(), "the island's ponds at the samples' depth and one finer");
     assert!(g.drawable().is_ok(), "{} ponds, more than a tile names", g.ponds().len());
-    let level = |q: usize| { let p = &g.ponds()[q - 1]; if p.pass == pcore::space::network::NONE { pcore::space::wear::STAND_M } else { p.level } };
+    let level = |q: usize| {
+        let p = &g.ponds()[q - 1];
+        if p.pass == pcore::space::network::NONE {
+            pcore::space::wear::STAND_M
+        } else {
+            p.level
+        }
+    };
     let (coarse, fine) = (g.tile(depth, 0, 0), [[0, 0], [1, 0], [0, 1], [1, 1]].map(|[x, y]| g.tile(depth + 1, x, y)));
     let fine_at = |x: usize, y: usize| named(&fine[(y / TILE) * 2 + x / TILE], x % TILE, y % TILE);
     let (mut edges, mut under) = (0, 0);
@@ -130,7 +147,11 @@ fn every_tile_agrees_on_where_a_pond_is() {
             for (q2, h2) in [(x + 1 < n).then(|| fine_at(x + 1, y)), (y + 1 < n).then(|| fine_at(x, y + 1))].into_iter().flatten() {
                 for (named_in, beyond) in [(q, h2), (q2, h)].into_iter().filter(|_| q != q2 && q * q2 == 0) {
                     if named_in > 0 {
-                        assert!(beyond > level(named_in) - HEIGHT_M, "past an edge of pond {named_in} texel ({x}, {y}) at {beyond} m, under its level {} m", level(named_in));
+                        assert!(
+                            beyond > level(named_in) - HEIGHT_M,
+                            "past an edge of pond {named_in} texel ({x}, {y}) at {beyond} m, under its level {} m",
+                            level(named_in)
+                        );
                         edges += 1;
                     }
                 }
@@ -191,7 +212,8 @@ fn a_rebuilt_ground_draws_as_one_made_anew() {
     let s = std::sync::Arc::new(s);
     let changed = ground.rebuild(s.clone());
     assert!(changed.iter().any(|&c| !c), "a sample raised alone leaves some squares as they were");
-    let fresh = Ground::on(w.terrain.seed, (w.map.clone(), w.terrain.clone(), (w.cfg.lat_south, w.cfg.lat_north)), (&w.cfg.phys, w.cfg.gravity), s);
+    let fresh =
+        Ground::on(w.terrain.seed, (w.map.clone(), w.terrain.clone(), (w.cfg.lat_south, w.cfg.lat_north)), (&w.cfg.phys, w.cfg.gravity), s);
     check(&ground, &before, &changed, &fresh);
 }
 

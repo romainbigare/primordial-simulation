@@ -105,7 +105,11 @@ pub fn working(phi: f64, need: f64, s: &Soak, strips: bool) -> f64 {
 /// The share of what its ground holds for roots that the strips (`strips`) or the drier rest of land `s` hold
 /// (`Pores::available`): the strips' pores are full.
 pub fn moist(s: &Soak, strips: bool) -> f64 {
-    if strips && s.saturated > 0.0 { 1.0 } else { s.pores.available(crate::inside::rest(s.saturated, s.filled)) }
+    if strips && s.saturated > 0.0 {
+        1.0
+    } else {
+        s.pores.available(crate::inside::rest(s.saturated, s.filled))
+    }
 }
 
 /// How a kind of genes `genes`, rooted `need` m deep, gains on the drier rest and on the saturated strips of land `s`,
@@ -124,7 +128,11 @@ pub fn gains(genes: &[f32; super::NG], need: f64, s: &Soak) -> ([f64; 2], [f64; 
 /// that grew, those that grew, as they gain. The share stays where neither gains.
 pub fn strips_share(on: f64, gain: [f64; 2]) -> f64 {
     let all = (1.0 - on) * gain[0] + on * gain[1];
-    if all > 0.0 { on * gain[1] / all } else { on }
+    if all > 0.0 {
+        on * gain[1] / all
+    } else {
+        on
+    }
 }
 
 /// The share of a kind's plants on a land's saturated strips, of the share `strip` of them there when the strips were
@@ -192,7 +200,16 @@ pub fn footing(w: &crate::World, i: usize, genes: &[f32; super::NG], need: f64, 
     let h = line.map_or_else(|| s.found(reach), |l| s.holding(l));
     let f = s.feet(h, reach, need.min(land.loose).max(1e-9));
     let rest = if f.airless > 0.0 { 1.0 - s.above(f.rise) / f.ground } else { 0.0 };
-    Footing { line: h, share: f.ground / s.area(), work: (f.land * on_land + f.work) / f.ground, wet: f.wet / f.ground, airless: rest.clamp(0.0, 1.0), rise: f.rise, free: f.free, ..mine }
+    Footing {
+        line: h,
+        share: f.ground / s.area(),
+        work: (f.land * on_land + f.work) / f.ground,
+        wet: f.wet / f.ground,
+        airless: rest.clamp(0.0, 1.0),
+        rise: f.rise,
+        free: f.free,
+        ..mine
+    }
 }
 
 /// The line of a slot of cover `c` (`Cover::line`) whose seedlings of `n` plants of `mass` kg each took hold on the

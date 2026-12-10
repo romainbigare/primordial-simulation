@@ -10,7 +10,13 @@ pub(super) const MOIST_PARTS: usize = 4;
 /// at 1, 1 − √((1 − r) / (1 − r0)) between. It is the share past saturation of a spread of moisture as even as a
 /// uniform one whose saturated part holds no more than saturates it (Tompkins 2005).
 pub(super) fn saturated(r: f64, r0: f64) -> f64 {
-    if r <= r0 { 0.0 } else if r >= 1.0 { 1.0 } else { 1.0 - ((1.0 - r) / (1.0 - r0)).sqrt() }
+    if r <= r0 {
+        0.0
+    } else if r >= 1.0 {
+        1.0
+    } else {
+        1.0 - ((1.0 - r) / (1.0 - r0)).sqrt()
+    }
 }
 
 /// The ratios to a place's saturation at which each of the `MOIST_PARTS` parts of the node's air over it saturates,
@@ -41,14 +47,21 @@ impl Seen {
     /// air over each, what each keeps of what condenses over it, and what of the drift each entry gets; for a gas that
     /// cannot rain (`rains`) no entries in order (nothing reads them: `Pool::day` follows only nodes whose gas may
     /// condense), zeros.
-    pub(super) fn new(cell: Vec<u32>, share: Vec<f64>, ratio: Vec<f64>, (rains, parts): (&[bool], &[f64]), (kept, drift): (Vec<f64>, Vec<f64>)) -> Seen {
+    pub(super) fn new(
+        cell: Vec<u32>,
+        share: Vec<f64>,
+        ratio: Vec<f64>,
+        (rains, parts): (&[bool], &[f64]),
+        (kept, drift): (Vec<f64>, Vec<f64>),
+    ) -> Seen {
         let mut steps = Vec::with_capacity(ratio.len() * parts.len());
         for (by, &rain) in ratio.chunks(share.len().max(1)).zip(rains) {
             if !rain {
                 steps.resize(steps.len() + by.len() * parts.len(), [0.0; 3]);
                 continue;
             }
-            let mut order: Vec<(f64, f64)> = by.iter().zip(&share).flat_map(|(&r, &a)| parts.iter().map(move |&u| (r * u, a / parts.len() as f64))).collect();
+            let mut order: Vec<(f64, f64)> =
+                by.iter().zip(&share).flat_map(|(&r, &a)| parts.iter().map(move |&u| (r * u, a / parts.len() as f64))).collect();
             order.sort_unstable_by(|p, q| p.0.total_cmp(&q.0));
             let mut sum = [0.0; 2];
             for (r, a) in order {
@@ -77,7 +90,9 @@ impl Seen {
     /// each entry that gets any, in order. Whether any condenses.
     pub(super) fn landing(&self, y: usize, r: f64, mut each: impl FnMut(usize, f64)) -> bool {
         let len = self.share.len();
-        let over = |e: usize| self.share[e] * self.parts.iter().map(|&u| (r - self.ratio[y * len + e] * u).max(0.0)).sum::<f64>() / self.parts.len() as f64;
+        let over = |e: usize| {
+            self.share[e] * self.parts.iter().map(|&u| (r - self.ratio[y * len + e] * u).max(0.0)).sum::<f64>() / self.parts.len() as f64
+        };
         let all: f64 = (0..len).map(over).sum();
         if all <= 0.0 {
             return false;
@@ -101,7 +116,13 @@ mod tests {
         let over = [0.2 * 0.2, 0.3 * 0.1, 0.0];
         for kept in [1.0, 0.0, 0.4] {
             let all: f64 = share.iter().sum();
-            let seen = Seen::new(vec![0, 1, 2], share.clone(), ratio.clone(), (&[true], &[1.0]), (vec![kept; 3], share.iter().map(|a| a / all).collect()));
+            let seen = Seen::new(
+                vec![0, 1, 2],
+                share.clone(),
+                ratio.clone(),
+                (&[true], &[1.0]),
+                (vec![kept; 3], share.iter().map(|a| a / all).collect()),
+            );
             let mut land = Vec::new();
             seen.landing(0, r, |e, f| land.push((e, f)));
             let got = |e: usize| land.iter().find(|p| p.0 == e).map_or(0.0, |p| p.1);

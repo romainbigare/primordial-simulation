@@ -108,7 +108,15 @@ pub(super) fn thin(c: &mut Cover, mm: &[f64; NP], (ph, rho, n): (&Physics, f64, 
     let own: [f64; SLOTS] = std::array::from_fn(|q| if q < k { area * c.patch_share(held[q]) * c.stands[held[q]] as f64 } else { 0.0 });
     let patch = c.patch;
     let apart = |q: usize, r: usize| patch[held[q]] != patch[held[r]];
-    let on_own = |q: usize, r: usize| if r == q { 1.0 } else if apart(q, r) { 0.0 } else { own[q].min(own[r]) / own[r].max(1e-300) };
+    let on_own = |q: usize, r: usize| {
+        if r == q {
+            1.0
+        } else if apart(q, r) {
+            0.0
+        } else {
+            own[q].min(own[r]) / own[r].max(1e-300)
+        }
+    };
     // A crown shares all of itself: a lone slot's crowd is its own ground, and its crown is not needed.
     if k > 1 {
         held.iter().zip(span.iter_mut()).for_each(|(&x, s)| *s = c.crown(ph, mm, area, x, c.height(ph, mm, rho, x)));

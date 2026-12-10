@@ -119,12 +119,17 @@ impl Carriage {
         c.skip = c.keys.iter().map(|&k| if at_body(k) { [1.0; CLASS_COUNT] } else { skip[k as usize] }).collect();
         c.pair(b, &first);
         c.cell = c.keys.iter().map(|&k| b.cell_of[k as usize]).collect();
-        c.end = c.keys.iter().zip(&c.next).map(|(&k, &n)| match b.at[k as usize] {
-            NONE if n == NONE => End::Land,
-            NONE => End::On,
-            body if b.list[body as usize].pass == NONE => End::Open,
-            _ => End::Body,
-        }).collect();
+        c.end = c
+            .keys
+            .iter()
+            .zip(&c.next)
+            .map(|(&k, &n)| match b.at[k as usize] {
+                NONE if n == NONE => End::Land,
+                NONE => End::On,
+                body if b.list[body as usize].pass == NONE => End::Open,
+                _ => End::Body,
+            })
+            .collect();
         c.main = main.iter().map(|&k| if k == NONE { NONE } else { c.place[k as usize] }).collect();
         // Of each sample, the lowest of the samples whose liquid runs to it (infinite for none).
         let mut feeds = vec![f64::INFINITY; s.h.len()];
@@ -132,11 +137,16 @@ impl Carriage {
             let k = s.to[j] as usize;
             feeds[k] = feeds[k].min(s.h[j]);
         }
-        c.room = order.iter().zip(&c.keys).zip(&c.end).map(|((&old, &k), &end)| {
-            let (k, slope) = (k as usize, grade[old as usize]);
-            let top = if end == End::On { (s.h[s.to[k] as usize] + slope * s.run[k]).min(feeds[k]) } else { s.h[k] };
-            (top - s.h[k]).max(0.0) * s.area(k)
-        }).collect();
+        c.room = order
+            .iter()
+            .zip(&c.keys)
+            .zip(&c.end)
+            .map(|((&old, &k), &end)| {
+                let (k, slope) = (k as usize, grade[old as usize]);
+                let top = if end == End::On { (s.h[s.to[k] as usize] + slope * s.run[k]).min(feeds[k]) } else { s.h[k] };
+                (top - s.h[k]).max(0.0) * s.area(k)
+            })
+            .collect();
         c
     }
 
@@ -208,8 +218,6 @@ impl Carriage {
         self.links = links;
     }
 }
-
-
 
 /// An order of the key samples whose next key samples are `next` (`NONE` for an end): each after all those whose ways
 /// lead to it, and each way's key samples together (the ends in their order, each after the tree of ways above it,

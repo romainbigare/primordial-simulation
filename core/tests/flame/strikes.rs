@@ -1,11 +1,11 @@
 //! Strikes and the flames of a month.
 
+use crate::support::{liquid_to, remains, start, HEAT_OVER};
 use pcore::cover::{Parts, MATTER, WALL};
 use pcore::flame::{self};
 use pcore::store::{Class, Node};
 use pcore::World;
 use worldgen::testkit::{self, Books};
-use crate::support::{HEAT_OVER, liquid_to, remains, start};
 
 /// The share of the test's remains left to make them too thin to carry a flame (under the least load).
 const THIN: f64 = 0.001;
@@ -22,7 +22,10 @@ fn a_flame_leaves_a_young_clearing_and_burns_the_rest() {
     let (mut w, i) = start();
     liquid_to(&mut w, i, 0.0);
     let [w0, n0, e0, s0] = w.map.bounds(i);
-    let edit = pcore::edit::Edit { place: [(w0 + e0) / 2.0, (n0 + s0) / 2.0], act: pcore::edit::Act::Clear { share: 0.3, about: [(w0 + e0) / 2.0, (n0 + s0) / 2.0] } };
+    let edit = pcore::edit::Edit {
+        place: [(w0 + e0) / 2.0, (n0 + s0) / 2.0],
+        act: pcore::edit::Act::Clear { share: 0.3, about: [(w0 + e0) / 2.0, (n0 + s0) / 2.0] },
+    };
     assert_eq!(w.edit(&[edit]), [true]);
     w.in_cell(i, |_, d| d.cover(i).patches[0].age = 5.0);
     let p = Parts::of(&w.chem).unwrap();
@@ -54,15 +57,27 @@ fn a_settled_strike_burns_at_once_with_no_time() {
     assert_eq!(w.edit(&[Edit { place: [(w0 + e0) / 2.0, (n0 + s0) / 2.0], act: Act::Strike }]), [true]);
     let reached = w.settle().burnt;
     let burnt = w.counts.flame[flame::REMAINS];
-    assert!(reached.contains(&(i as u32, 0.0)) && w.time == time && w.strikes.is_empty(), "reached {reached:?}, time {} for {time}", w.time);
-    assert!(burnt > 0.0 && w.counts.flame_month[i].share > 0.0 && flame::since(&w, i) == 0.0, "burnt {burnt} kg, shown {:?}", w.counts.flame_month[i]);
+    assert!(
+        reached.contains(&(i as u32, 0.0)) && w.time == time && w.strikes.is_empty(),
+        "reached {reached:?}, time {} for {time}",
+        w.time
+    );
+    assert!(
+        burnt > 0.0 && w.counts.flame_month[i].share > 0.0 && flame::since(&w, i) == 0.0,
+        "burnt {burnt} kg, shown {:?}",
+        w.counts.flame_month[i]
+    );
     let [share, crown] = flame::last_burn(&w, i);
     assert!(share == w.counts.flame_month[i].share as f64 && (0.0..=1.0).contains(&crown), "last burn {share}, {crown}");
     books.assert_kept(&w, 1e-9);
     w.cfg.phys.strikes = 0.0;
     flame::month(&mut w);
     assert_eq!(w.counts.flame[flame::REMAINS], burnt, "the month burnt again");
-    assert!(w.counts.flame_month[i].share > 0.0 && flame::since(&w, i) == 0.0, "the month took the burn as its own: {:?}", w.counts.flame_month[i]);
+    assert!(
+        w.counts.flame_month[i].share > 0.0 && flame::since(&w, i) == 0.0,
+        "the month took the burn as its own: {:?}",
+        w.counts.flame_month[i]
+    );
 }
 
 /// A cell burnt twice in one month keeps both burns for the tape: its month's share burnt, and its last burn's, are
@@ -117,7 +132,16 @@ fn heat_lights_remains_too_thin_to_carry_a_flame() {
     assert!(added <= need * (1.0 + 1e-12), "the brush added {added} J, more than the {need} J that light the remains");
     let reached = w.settle().burnt;
     assert!(reached.contains(&(i as u32, 0.0)) && w.heated.is_empty(), "reached {reached:?}");
-    assert!(w.counts.flame[flame::REMAINS] > 0.0 && w.counts.flame_month[i].share > 0.0, "burnt {} kg, {:?}", w.counts.flame[flame::REMAINS], w.counts.flame_month[i]);
-    assert!(vapour(&w) > vapour0 && w.g(p.liquid, i) >= 0.0, "the liquid the remains held boiled off the ground as vapour: {} from {vapour0}", vapour(&w));
+    assert!(
+        w.counts.flame[flame::REMAINS] > 0.0 && w.counts.flame_month[i].share > 0.0,
+        "burnt {} kg, {:?}",
+        w.counts.flame[flame::REMAINS],
+        w.counts.flame_month[i]
+    );
+    assert!(
+        vapour(&w) > vapour0 && w.g(p.liquid, i) >= 0.0,
+        "the liquid the remains held boiled off the ground as vapour: {} from {vapour0}",
+        vapour(&w)
+    );
     books.assert_kept(&w, 1e-9);
 }

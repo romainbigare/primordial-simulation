@@ -3,8 +3,8 @@
 //! and every other life of a cell keep their books this one way.
 
 use crate::chem::{Chemistry, Heat, Phase, Reaction};
-use crate::store::{Moves, Node};
 use crate::mols::Mols;
+use crate::store::{Moves, Node};
 use crate::{World, AIR};
 
 /// What a life of a cell changes outside itself in a month: per substance the mol it takes in (+) or gives out (-), the
@@ -54,7 +54,14 @@ impl<const N: usize> Books<N> {
 /// enthalpy of the share of them molten there (`World::molten_last`); its remains to its
 /// ground. Last its heat comes to `target` J (its heat capacity at the temperature it ends at) with its ground. Returns
 /// the heat it holds then, J.
-pub fn book<const N: usize>(w: &World, moves: &mut Moves, (i, t): (usize, f64), (e, set_aside): (f64, f64), target: f64, b: &Books<N>) -> f64 {
+pub fn book<const N: usize>(
+    w: &World,
+    moves: &mut Moves,
+    (i, t): (usize, f64),
+    (e, set_aside): (f64, f64),
+    target: f64,
+    b: &Books<N>,
+) -> f64 {
     let (chem, j) = (&w.chem, w.mesh.up(i, 0, AIR));
     let (mut e, lift, ta, ground) = (e + set_aside + b.heat, w.lift(i), moves.t_air(w, j), Node::ground(i));
     moves.take(w, Node::aside(i), 0, 0.0, set_aside);

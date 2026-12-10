@@ -124,7 +124,9 @@ pub(super) fn hunts(f: &Fauna) -> bool {
 pub(super) fn layers(w: &World, i: usize, cell: &Cell, hunting: bool) -> Vec<Found> {
     let crowns = contract::crowns(w, i, cell);
     let slots = contract::slots_in(&crowns).into_iter().chain([(Layer::Seeds, (0.0, 0.0))]);
-    let cover = slots.filter_map(|(layer, span)| Some(Found { source: Source::Cover(layer), shown: contract::shown(w, i, cell, layer)?, span })).filter(|f| f.shown.kg > 0.0);
+    let cover = slots
+        .filter_map(|(layer, span)| Some(Found { source: Source::Cover(layer), shown: contract::shown(w, i, cell, layer)?, span }))
+        .filter(|f| f.shown.kg > 0.0);
     cover.chain(if hunting { prey(w, (i, cell), &crowns) } else { Vec::new() }).collect()
 }
 
@@ -138,15 +140,18 @@ fn prey(w: &World, (i, cell): (usize, &Cell), crowns: &[(usize, (f64, f64))]) ->
         let height = super::length(&w.cfg.phys, mass);
         contract::leafage(&crowns, (0.0, snow + height), snow) / height
     };
-    (0..GROUPS).filter(|&g| f.n[g] > 0.0 && f.mol[g][BODY] > 0.0).map(|g| {
-        let mut mol = Mols::zero(w.chem.ns());
-        (0..super::NF).for_each(|q| mol[sub[q]] = f.mol[g][q]);
-        let kg = (0..super::NF).map(|q| f.mol[g][q] * mm[q]).sum();
-        let mass = f.living_of(&mm, g) / f.n[g];
-        let source = Source::Prey(Prey { group: g, mass, kin: f.root[g % FS], screen: screen(mass) });
-        let breaking = crate::life::breaking(&w.chem, &w.cfg.phys, &mol);
-        Found { source, shown: Shown { kg, mol, breaking, width: 0.0 }, span: (0.0, 0.0) }
-    }).collect()
+    (0..GROUPS)
+        .filter(|&g| f.n[g] > 0.0 && f.mol[g][BODY] > 0.0)
+        .map(|g| {
+            let mut mol = Mols::zero(w.chem.ns());
+            (0..super::NF).for_each(|q| mol[sub[q]] = f.mol[g][q]);
+            let kg = (0..super::NF).map(|q| f.mol[g][q] * mm[q]).sum();
+            let mass = f.living_of(&mm, g) / f.n[g];
+            let source = Source::Prey(Prey { group: g, mass, kin: f.root[g % FS], screen: screen(mass) });
+            let breaking = crate::life::breaking(&w.chem, &w.cfg.phys, &mol);
+            Found { source, shown: Shown { kg, mol, breaking, width: 0.0 }, span: (0.0, 0.0) }
+        })
+        .collect()
 }
 
 /// What the slots of a cell can reach of its layers: the reachable stock of each layer, kg (the widest share any slot
@@ -170,7 +175,17 @@ pub(super) struct Reach {
 impl Reach {
     /// The layers as the scheme takes them.
     pub(super) fn forage(&self) -> Forage<'_> {
-        Forage { prey: &self.prey, screen: &self.screen, stock: &self.stock, breaking: &self.breaking, energy: &self.energy, walls: &self.walls, per_wall: self.per_wall, chewed: self.chewed, opened: self.opened }
+        Forage {
+            prey: &self.prey,
+            screen: &self.screen,
+            stock: &self.stock,
+            breaking: &self.breaking,
+            energy: &self.energy,
+            walls: &self.walls,
+            per_wall: self.per_wall,
+            chewed: self.chewed,
+            opened: self.opened,
+        }
     }
 }
 
@@ -189,21 +204,71 @@ pub(super) fn reachable(w: &World, i: usize, (p, gut): (&Parts, &Gut), layers: &
     let share = reach.iter().map(|r| r.iter().zip(&widest).map(|(r, &m)| if m > 0.0 { r / m } else { 0.0 }).collect()).collect();
     let prey = layers.iter().map(|f| if let Source::Prey(p) = f.source { Some(p.group) } else { None }).collect();
     let screen = layers.iter().map(|f| if let Source::Prey(p) = f.source { p.screen } else { 0.0 }).collect();
-    let kill = bodies.iter().map(|b| layers.iter().map(|f| if let (Source::Prey(p), true) = (f.source, b.m > 0.0) { kill_time(&w.cfg.phys, b.m, p.mass) / p.mass } else { 0.0 }).collect()).collect();
-    Reach { stock, breaking, energy, walls, prey, screen, per_wall: gut.per_wall(&w.chem), chewed: gut.chewed, opened: gut.opened, share, kill }
+    let kill =
+        bodies
+            .iter()
+            .map(|b| {
+                layers
+                    .iter()
+                    .map(|f| {
+                        if let (Source::Prey(p), true) = (f.source, b.m > 0.0) {
+                            kill_time(&w.cfg.phys, b.m, p.mass) / p.mass
+                        } else {
+                            0.0
+                        }
+                    })
+                    .collect()
+            })
+            .collect();
+    Reach {
+        stock,
+        breaking,
+        energy,
+        walls,
+        prey,
+        screen,
+        per_wall: gut.per_wall(&w.chem),
+        chewed: gut.chewed,
+        opened: gut.opened,
+        share,
+        kill,
+    }
 }
 
 /// The slots of `bodies` as eaters of the scheme, each of its members at work the share `work` of its working time (a
 /// slot cut to the share f works as f of its members would) and digesting at most `most` J a day.
-pub(super) fn eaters(bodies: &[Body; GROUPS], (share, kill): (&[Vec<f64>], &[Vec<f64>]), (work, most): (&[f64; GROUPS], &[f64; GROUPS])) -> Vec<Eater> {
-    (0..GROUPS).map(|x| Eater { n: bodies[x].n * work[x], search: bodies[x].search, hunt: bodies[x].hunt, sight: bodies[x].sight, busy: bodies[x].busy, chew: bodies[x].chew, gut: bodies[x].gut, most: most[x], reach: share[x].clone(), kill: kill[x].clone() }).collect()
+pub(super) fn eaters(
+    bodies: &[Body; GROUPS],
+    (share, kill): (&[Vec<f64>], &[Vec<f64>]),
+    (work, most): (&[f64; GROUPS], &[f64; GROUPS]),
+) -> Vec<Eater> {
+    (0..GROUPS)
+        .map(|x| Eater {
+            n: bodies[x].n * work[x],
+            search: bodies[x].search,
+            hunt: bodies[x].hunt,
+            sight: bodies[x].sight,
+            busy: bodies[x].busy,
+            chew: bodies[x].chew,
+            gut: bodies[x].gut,
+            most: most[x],
+            reach: share[x].clone(),
+            kill: kill[x].clone(),
+        })
+        .collect()
 }
 
 /// One bite of each layer of the cover among `layers` of cell `i` of chunk `d` (its life's parts `p`) for all the slots (`contract::take`),
 /// `taken` kg of each layer per slot, shared by the slots' parts of it (prey are taken by `kill`). Returns the mol of each
 /// substance each slot took, the fuel and body matter of it that sat inside cells with walls (mol of life's parts, `FUEL`
 /// and `MATTER`: a layer that holds walls), and the heat that came with it, J.
-pub(super) fn bite(w: &World, d: &mut Chunk, (i, p): (usize, &Parts), layers: &[Found], taken: &[Vec<f64>]) -> ([Mols; GROUPS], [[f64; NP]; GROUPS], [f64; GROUPS]) {
+pub(super) fn bite(
+    w: &World,
+    d: &mut Chunk,
+    (i, p): (usize, &Parts),
+    layers: &[Found],
+    taken: &[Vec<f64>],
+) -> ([Mols; GROUPS], [[f64; NP]; GROUPS], [f64; GROUPS]) {
     let (mut mol, mut walled, mut heat) = (std::array::from_fn(|_| Mols::zero(w.chem.ns())), [[0.0; NP]; GROUPS], [0.0; GROUPS]);
     for (l, f) in layers.iter().enumerate() {
         let Source::Cover(layer) = f.source else { continue };

@@ -5,8 +5,8 @@ use super::{Row, GIGA, MEGA};
 use crate::layers::{river_count, river_flux, Ctx, COVER_MIN};
 use crate::measure::area_mean;
 use crate::rec::{Recorder, CAUSES};
-use pcore::{World, AIR};
 use pcore::store::Class;
+use pcore::{World, AIR};
 
 fn mean(v: &[f64]) -> f64 {
     v.iter().sum::<f64>() / v.len() as f64
@@ -62,7 +62,9 @@ impl Recorder {
         // The load of the running liquid since the start: picked up, into the open low ground, into the other bodies,
         // settled on land, the bed worn into loose ground; at the builds, what the lobes found no room for and what
         // their moves lacked.
-        for (name, v) in ["load_picked", "load_sea", "load_lakes", "load_land", "bed_worn", "load_unlaid", "load_short"].iter().zip(w.counts.load) {
+        for (name, v) in
+            ["load_picked", "load_sea", "load_lakes", "load_land", "bed_worn", "load_unlaid", "load_short"].iter().zip(w.counts.load)
+        {
             row.push(*name, "Mm3", v / MEGA);
         }
         // Rivers as the web viewer draws them.
@@ -139,7 +141,11 @@ fn minerals(c: &Ctx, row: &mut Row) {
         row.push(format!("min{q}_dead_sea"), "1e9 mol", t[1][1] / GIGA);
         let in_cover = cover[k] + matter.map_or(0.0, |m| cover[m]) * per + held.iter().map(|&(b, per_b)| cover[b] * per_b).sum::<f64>();
         row.push(format!("min{q}_cover"), "1e9 mol", in_cover / GIGA);
-        row.push(format!("min{q}_deep"), "1e9 mol", w.store.amounts(Class::Deep).get(k * n..(k + 1) * n).map_or(0.0, |v| v.iter().sum::<f64>()) / GIGA);
+        row.push(
+            format!("min{q}_deep"),
+            "1e9 mol",
+            w.store.amounts(Class::Deep).get(k * n..(k + 1) * n).map_or(0.0, |v| v.iter().sum::<f64>()) / GIGA,
+        );
     }
 }
 
@@ -147,10 +153,12 @@ fn minerals(c: &Ctx, row: &mut Row) {
 /// mineral `k` its rot gives back per mol: the first reaction that takes it and gives the mineral.
 fn held_mineral(w: &World, k: usize) -> Vec<(usize, f64)> {
     let bound = (0..w.chem.ns()).filter(|&b| w.chem.subs[b].bound).chain(w.chem.materials());
-    let back = |b: usize| w.chem.reactions.iter().find_map(|r| {
-        let took = r.inputs.iter().find(|p| p.0 as usize == b)?.1 as f64;
-        Some(r.outputs.iter().find(|p| p.0 as usize == k)?.1 as f64 / took)
-    });
+    let back = |b: usize| {
+        w.chem.reactions.iter().find_map(|r| {
+            let took = r.inputs.iter().find(|p| p.0 as usize == b)?.1 as f64;
+            Some(r.outputs.iter().find(|p| p.0 as usize == k)?.1 as f64 / took)
+        })
+    };
     bound.filter_map(|b| back(b).map(|per| (b, per))).collect()
 }
 

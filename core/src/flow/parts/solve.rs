@@ -1,10 +1,16 @@
 //! The state of each part of a cell found from how its matter and heat lie.
 
-use crate::flow::land::{dissolved_in, layers, melts, node_state, take_row, thaw_at, row_len};
-use node::{conductance, row};
-use crate::flow::scratch::Scratch;
-use crate::{bits::Bits, ground::{skin_cap, Melting}, mols::Mols, store::Class, World};
 use super::*;
+use crate::flow::land::{dissolved_in, layers, melts, node_state, row_len, take_row, thaw_at};
+use crate::flow::scratch::Scratch;
+use crate::{
+    bits::Bits,
+    ground::{skin_cap, Melting},
+    mols::Mols,
+    store::Class,
+    World,
+};
+use node::{conductance, row};
 
 /// The nodes `anew` (each with whether it thaws, `node_state`) found anew, in parallel with `threads`: a node that is
 /// one by `land::node_state`, one of parts from its parts, and with `moving` a node that `node_state` finds with liquid
@@ -14,17 +20,22 @@ use super::*;
 /// parts that nothing moved since its last solve (its parts as that solve left them, and the node's amounts and heat
 /// theirs, `moves::unmoved`) takes that solve's row again, unless the build is `full`.
 pub(in crate::flow) fn solve_nodes(w: &World, s: &mut Scratch, anew: &[(u32, bool)], (full, moving): (bool, bool)) {
-
     let mut rows = std::mem::take(&mut s.spare.state);
     let len = row_len(w);
     rows.resize(anew.len() * len, 0.0);
     let sr = &*s;
-    crate::par::rows(&mut rows, len, crate::par::UNCOUNTED, || (), |_, q, row| {
-        let (i, thaw) = (anew[q].0 as usize, anew[q].1);
-        if !has(sr, i) {
-            node_state(w, sr, i, (sr.cap[i], thaw, full), row);
-        }
-    });
+    crate::par::rows(
+        &mut rows,
+        len,
+        crate::par::UNCOUNTED,
+        || (),
+        |_, q, row| {
+            let (i, thaw) = (anew[q].0 as usize, anew[q].1);
+            if !has(sr, i) {
+                node_state(w, sr, i, (sr.cap[i], thaw, full), row);
+            }
+        },
+    );
     let same = |i: usize, p: &Parts| !full && sr.mixed(i).is_some_and(|m| m.solved == *p) && moves::unmoved(w, i, p);
     // The nodes to solve, each with its parts where they are new (`create`).
     let mixed: Vec<(usize, Option<Parts>)> = (anew.iter().zip(rows.chunks_exact(len)))
@@ -35,7 +46,8 @@ pub(in crate::flow) fn solve_nodes(w: &World, s: &mut Scratch, anew: &[(u32, boo
             None => None,
         })
         .collect();
-    let solved = crate::par::map(&mixed, |(i, made)| made.as_ref().or(sr.state.parts[*i].as_ref()).and_then(|p| solve(w, sr, *i, p, moving)));
+    let solved =
+        crate::par::map(&mixed, |(i, made)| made.as_ref().or(sr.state.parts[*i].as_ref()).and_then(|p| solve(w, sr, *i, p, moving)));
     let mut solving = vec![false; s.state.parts.len()];
     mixed.iter().for_each(|m| solving[m.0] = true);
     for (&(i, _), r) in anew.iter().zip(rows.chunks_exact(len)) {
@@ -134,7 +146,10 @@ pub(super) fn found(w: &World, s: &Scratch, i: usize, p: &Parts) -> [Found; PART
 /// `Parts::ground`) leave in its liquid (`land::dissolved_in`); none in a part that is not there.
 pub(in crate::flow) fn dissolved(w: &World, s: &Scratch, i: usize, p: &Parts) -> [f64; PARTS] {
     let skin = skin_of(w, s, i);
-    [LAND, TOP, DEEP].map(|q| thawed(w, s, skin, p, q).map_or(0.0, |(_, _, th)| dissolved_in(s, w.soil[i].holds * p.ground(q), th.t, |k| p.amt[k][q], |k| th.molten(k))))
+    [LAND, TOP, DEEP].map(|q| {
+        thawed(w, s, skin, p, q)
+            .map_or(0.0, |(_, _, th)| dissolved_in(s, w.soil[i].holds * p.ground(q), th.t, |k| p.amt[k][q], |k| th.molten(k)))
+    })
 }
 
 /// What stands over the pores of the ground under the liquid of the parts found as `f` (its top and deep, porosity
@@ -164,7 +179,11 @@ pub(in crate::flow) fn solve(w: &World, s: &Scratch, i: usize, kept: &Parts, mov
     if moving && moves::settle(s, &mut p, &f, por) {
         f = found(w, s, i, &p);
     }
-    let (to, deep) = if moving { (moves::covers(s, i, &p, &f, (stands(&f, por), por)), deep::under(w, s.fill(i), liquid(&f, por))) } else { (p.wet, None) };
+    let (to, deep) = if moving {
+        (moves::covers(s, i, &p, &f, (stands(&f, por), por)), deep::under(w, s.fill(i), liquid(&f, por)))
+    } else {
+        (p.wet, None)
+    };
     if moving && (to <= 0.0 || (to >= 1.0 && deep.is_none())) {
         return None;
     }

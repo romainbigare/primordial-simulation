@@ -62,7 +62,10 @@ pub struct Make {
 pub enum Lies {
     #[default]
     Stack,
-    Seam { m: f64, per_stack: u8 },
+    Seam {
+        m: f64,
+        per_stack: u8,
+    },
     Rim,
 }
 
@@ -126,7 +129,11 @@ impl Strata {
     /// The share of a body's rim at `place` of `map` for `seed` (0 or 1; a body there stands over it, `Strata::make`).
     pub(super) fn rim(seed: u64, map: &Square, place: Place) -> f64 {
         let near = noise(seed ^ BODY_KEY, map, place, BODY_PER_SQUARE, BODY_OCTAVES) > RIM_ABOVE;
-        if near && noise(seed ^ RIM_KEY, map, place, RIM_PER_SQUARE, RIM_OCTAVES) > RIM_GATE { 1.0 } else { 0.0 }
+        if near && noise(seed ^ RIM_KEY, map, place, RIM_PER_SQUARE, RIM_OCTAVES) > RIM_GATE {
+            1.0
+        } else {
+            0.0
+        }
     }
 
     /// The make of the bed worn `worn` m under the top of the stack where its layers are folded `fold` m up and a body

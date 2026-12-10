@@ -1,7 +1,10 @@
 //! The cover of one ground cell, in slots, and the sums of its amounts.
 
+use super::{
+    dec, on, patches, soak, Lying, Parts, Patch, Seed, BURN_CURB, BURN_CURBS, CURBS, FUEL, GROUPS, LEAF, MATTER, NG, NO_ROOT, NP, PATCHES,
+    SLOTS, SOFT, SPLIT_CURB, SPLIT_CURBS, WALL,
+};
 use crate::{chem::Chemistry, mols::Mols};
-use super::{dec, on, patches, soak, Lying, Parts, Patch, Seed, BURN_CURB, BURN_CURBS, CURBS, FUEL, GROUPS, LEAF, MATTER, NG, NO_ROOT, NP, PATCHES, SLOTS, SOFT, SPLIT_CURB, SPLIT_CURBS, WALL};
 use serde::{Deserialize, Serialize};
 
 /// The cover of one ground cell, in `SLOTS` slots, of which its world uses the first `Config::variety`.
@@ -77,7 +80,35 @@ pub struct Cover {
 impl Default for Cover {
     /// No cover.
     fn default() -> Cover {
-        Cover { mol: [[0.0; NP]; SLOTS], genes: [[0.0; NG]; SLOTS], root: [NO_ROOT; SLOTS], full: [false; SLOTS], net: [0.0; SLOTS], plants: [[0.0; GROUPS]; SLOTS], share: [[0.0; GROUPS]; SLOTS], rooted: [0.0; SLOTS], need: [0.0; SLOTS], line: [0.0; SLOTS], stands: [0.0; SLOTS], airless: [0.0; SLOTS], drained: [0.0; SLOTS], strip: [0.0; SLOTS], wet: 0.0, film: 0.0, reach: 0.0, idle: 0.0, e: 0.0, mark: 0.0, keep: 0.0, lying: Lying::default(), cured: [0.0; NP], seeds: Vec::new(), patch: [0; SLOTS], fell: [0.0; SLOTS], patches: patches::whole() }
+        Cover {
+            mol: [[0.0; NP]; SLOTS],
+            genes: [[0.0; NG]; SLOTS],
+            root: [NO_ROOT; SLOTS],
+            full: [false; SLOTS],
+            net: [0.0; SLOTS],
+            plants: [[0.0; GROUPS]; SLOTS],
+            share: [[0.0; GROUPS]; SLOTS],
+            rooted: [0.0; SLOTS],
+            need: [0.0; SLOTS],
+            line: [0.0; SLOTS],
+            stands: [0.0; SLOTS],
+            airless: [0.0; SLOTS],
+            drained: [0.0; SLOTS],
+            strip: [0.0; SLOTS],
+            wet: 0.0,
+            film: 0.0,
+            reach: 0.0,
+            idle: 0.0,
+            e: 0.0,
+            mark: 0.0,
+            keep: 0.0,
+            lying: Lying::default(),
+            cured: [0.0; NP],
+            seeds: Vec::new(),
+            patch: [0; SLOTS],
+            fell: [0.0; SLOTS],
+            patches: patches::whole(),
+        }
     }
 }
 
@@ -159,7 +190,11 @@ impl Cover {
     /// The share of the walls of slot `x` that stand in its leaves (`leaf_walls`).
     pub fn leaf_share(&self, ph: &crate::Physics, mm: &[f64; NP], x: usize) -> f64 {
         let walls = self.mol[x][WALL];
-        if walls <= 0.0 { 0.0 } else { self.leaf_walls(ph, mm, x) / walls }
+        if walls <= 0.0 {
+            0.0
+        } else {
+            self.leaf_walls(ph, mm, x) / walls
+        }
     }
     /// Its capture area, m².
     pub fn leaf(&self, mm: &[f64; NP], x: usize) -> f64 {
@@ -176,7 +211,11 @@ impl Cover {
     /// Its temperature, K (0 for none).
     pub fn temp(&self, chem: &Chemistry, p: &Parts) -> f64 {
         let c = self.cap(chem, p);
-        if c > 0.0 { self.e / c } else { 0.0 }
+        if c > 0.0 {
+            self.e / c
+        } else {
+            0.0
+        }
     }
     /// The reflectance of the cover of slot `x`: the mean of its solid parts' three bands, by volume.
     pub fn reflectance(&self, chem: &Chemistry, p: &Parts, x: usize) -> f64 {

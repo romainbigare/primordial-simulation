@@ -58,7 +58,8 @@ fn lit(cx: &Ctx, g: &Surf, alb: f64) -> [f64; 4] {
     for ((&q, _), o) in s.near[g.cell].iter().zip(&s.wt[g.cell]).zip(&mut shares).filter(|e| *e.0 .1 > 0.0) {
         *o = cx.light[q as usize].shares((1.0 - cover) * alb + cover * (1.0 - g.absorb));
     }
-    let [ground, in_air] = [0, 1].map(|c| s.near[g.cell].iter().zip(&s.wt[g.cell]).zip(&shares).filter(|e| *e.0 .1 > 0.0).map(|((_, &x), o)| x * o[c]).sum::<f64>());
+    let [ground, in_air] = [0, 1]
+        .map(|c| s.near[g.cell].iter().zip(&s.wt[g.cell]).zip(&shares).filter(|e| *e.0 .1 > 0.0).map(|((_, &x), o)| x * o[c]).sum::<f64>());
     let sun = top * ground;
     let kept = sun * caught * g.keep;
     [sun, sun * ((1.0 - cover) * (1.0 - alb) + caught) - kept, kept, in_air]
@@ -72,7 +73,8 @@ fn air_heat(cx: &Ctx, g: &Surf, tl: f64) -> Air {
     for ((&q, _), o) in s.near[g.cell].iter().zip(&s.wt[g.cell]).zip(&mut glow).filter(|e| *e.0 .1 > 0.0) {
         *o = s.heat[q as usize].glow(&w.chem, tl, DOWN);
     }
-    let of = |c: usize| s.near[g.cell].iter().zip(&s.wt[g.cell]).zip(&glow).filter(|e| *e.0 .1 > 0.0).map(|((_, &x), o)| x * o[c]).sum::<f64>();
+    let of =
+        |c: usize| s.near[g.cell].iter().zip(&s.wt[g.cell]).zip(&glow).filter(|e| *e.0 .1 > 0.0).map(|((_, &x), o)| x * o[c]).sum::<f64>();
     Air { tl, f: seen(cx, g, &|q| s.heat[q].absorbs(&shares)), down: of(0), slope: of(1) }
 }
 
@@ -83,7 +85,12 @@ fn vapours(cx: &Ctx, g: &Surf, (air, tl): (&[f64], f64), gas: &mut Vec<Vapour>) 
     // The share of the air it sees that lies over it (`over_cell`).
     let over = area / g.seen_area;
     gas.clear();
-    gas.extend(cx.act.iter().enumerate().map(|(y, &ac)| Vapour::of(cx, g, ac, air[1 + y], super::per_mol(over, tl, area, seen(cx, g, &|q| s.hk[ac.gi * na + q])))));
+    gas.extend(
+        cx.act
+            .iter()
+            .enumerate()
+            .map(|(y, &ac)| Vapour::of(cx, g, ac, air[1 + y], super::per_mol(over, tl, area, seen(cx, g, &|q| s.hk[ac.gi * na + q])))),
+    );
 }
 
 /// The surface balance of the ground `g` over the step under its air `rad`, with what its active gases `gas` evaporate.
@@ -141,7 +148,15 @@ impl Solve<'_> {
         ev.iter().enumerate().for_each(|(y, e)| p[(GAS + y) * stride] = e[0]);
         for v in 0..1 + nx {
             // How the air's change `v` moves each gas's partial pressure, Pa per K or per mol.
-            let dpa = |y: usize| if v == 0 { gas[y].pa / rad.tl } else if v == 1 + y { gas[y].per } else { 0.0 };
+            let dpa = |y: usize| {
+                if v == 0 {
+                    gas[y].pa / rad.tl
+                } else if v == 1 + y {
+                    gas[y].per
+                } else {
+                    0.0
+                }
+            };
             let dgain = -gas.iter().zip(ev.iter()).enumerate().map(|(y, (h, e))| h.lat(e[2] * dpa(y))).sum::<f64>() / adt;
             let [dts, d_air, d_space] = rad.moves(g, cx.dt, cx.w.cfg.sensible, &bal, (if v == 0 { 1.0 } else { 0.0 }, dgain));
             (p[TO_AIR * stride + 1 + v], p[TO_SPACE * stride + 1 + v]) = (d_air, d_space);

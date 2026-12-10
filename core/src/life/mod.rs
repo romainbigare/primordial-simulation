@@ -72,7 +72,18 @@ impl Clone for Life {
     /// month finds again before its takers read them, and with no pass running (`Life::air_seen` empty).
     fn clone(&self) -> Life {
         let Life { cells, stands, env, land, levels, wet, to_liquid: _, sense: _, sorted, air_seen: _ } = self;
-        Life { cells: cells.clone(), stands: stands.clone(), env: env.clone(), land: land.clone(), levels: levels.clone(), wet: wet.clone(), to_liquid: Default::default(), sense: Default::default(), sorted: sorted.clone(), air_seen: Vec::new() }
+        Life {
+            cells: cells.clone(),
+            stands: stands.clone(),
+            env: env.clone(),
+            land: land.clone(),
+            levels: levels.clone(),
+            wet: wet.clone(),
+            to_liquid: Default::default(),
+            sense: Default::default(),
+            sorted: sorted.clone(),
+            air_seen: Vec::new(),
+        }
     }
 }
 

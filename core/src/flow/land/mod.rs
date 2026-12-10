@@ -1,15 +1,14 @@
 //! Ground nodes: heat capacity and temperature on the melting plateaus (`ground_state`), phases, the surface and
 //! heads, and heat conducted sideways (`conduct`).
 
-mod node;
-mod state;
 mod conduct;
+mod node;
 mod pores;
+mod state;
 
-pub(in crate::flow) use node::{NONE, molten, wet, shares_now, rise, lift, boil_off, dissolved_in, solid, t_now};
-use node::dissolved;
-pub(in crate::flow) use state::{ground_state, cells_state, take_row, STATE_ROW, row_len, node_state, melts, thaw_at};
-pub(in crate::flow) use conduct::{conduct, layers, reflectance, column};
 use conduct::surface_of;
-pub(in crate::flow) use pores::{wet_share, standing, filled, bottom, table};
-
+pub(in crate::flow) use conduct::{column, conduct, layers, reflectance};
+use node::dissolved;
+pub(in crate::flow) use node::{boil_off, dissolved_in, lift, molten, rise, shares_now, solid, t_now, wet, NONE};
+pub(in crate::flow) use pores::{bottom, filled, standing, table, wet_share};
+pub(in crate::flow) use state::{cells_state, ground_state, melts, node_state, row_len, take_row, thaw_at, STATE_ROW};

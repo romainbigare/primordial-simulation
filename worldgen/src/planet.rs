@@ -70,7 +70,8 @@ pub fn planet() -> Planet {
     let air: Vec<Vec<Vec<f64>>> = (0..3).map(|c| of(&|m, r| each[m].0[r][c])).collect();
     let shares: Vec<Vec<Vec<f64>>> = (0..ns).map(|k| of(&|m, r| each[m].1[r][k])).collect();
     let table = |v: &[Vec<f64>]| (0..rows).flat_map(|r| (0..months).map(move |m| v[m][r])).collect::<Vec<f64>>();
-    let share = (0..rows).flat_map(|r| (0..months).flat_map(move |m| (0..ns).map(move |k| (r, m, k)))).map(|(r, m, k)| shares[k][m][r]).collect();
+    let share =
+        (0..rows).flat_map(|r| (0..months).flat_map(move |m| (0..ns).map(move |k| (r, m, k)))).map(|(r, m, k)| shares[k][m][r]).collect();
     let of = |c: usize| table(&air[c]);
     Planet { lat, row_m: w.cfg.radius_m * (180.0 / rows as f64).to_radians(), months, t: of(0), warmth: of(1), mol: of(2), share }
 }
@@ -82,6 +83,10 @@ mod tests {
     #[test]
     fn the_held_table_is_the_planet_now() {
         let now = super::table_bytes(&super::planet());
-        assert!(now == include_bytes!("planet.bin"), "the planet's table is stale: run `cargo run --release -p cli --bin ew -- planet` (it writes {})", super::TABLE_FILE);
+        assert!(
+            now == include_bytes!("planet.bin"),
+            "the planet's table is stale: run `cargo run --release -p cli --bin ew -- planet` (it writes {})",
+            super::TABLE_FILE
+        );
     }
 }

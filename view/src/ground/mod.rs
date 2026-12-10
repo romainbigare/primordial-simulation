@@ -12,10 +12,10 @@ mod belt;
 mod bends;
 mod channels;
 mod frame;
-mod lines;
-mod mend;
 mod half;
 mod horizon;
+mod lines;
+mod mend;
 mod rebuild;
 mod rock;
 mod shore;
@@ -26,8 +26,8 @@ mod wetness;
 
 pub use bends::{FLOOD, STATION_EXP};
 pub use channels::{held_flow, Law, ALONG_WRAP_M, LINE_GROW, LINE_MOST, LINE_PX, SHOW_M, STEP_MOST, TYPICAL_RUNOFF};
-pub use valley::{VALLEY_FROM, VALLEY_M};
 pub use half::{half, unhalf};
+pub use valley::{VALLEY_FROM, VALLEY_M};
 
 use pcore::space::network::NONE;
 use pcore::space::relief::Relief;
@@ -73,7 +73,17 @@ impl Dry {
 /// lies on each sample now (`Relief::laid`), which a build does not read.
 fn built_relief(w: &World, version: u32) -> Relief {
     let r = &w.relief;
-    Relief { laid: Default::default(), built: r.built.clone(), shaped: r.shaped.clone(), offset: r.offset.clone(), builds: r.builds, version, ponds: r.ponds.clone(), due: false, worn: false }
+    Relief {
+        laid: Default::default(),
+        built: r.built.clone(),
+        shaped: r.shaped.clone(),
+        offset: r.offset.clone(),
+        builds: r.builds,
+        version,
+        ponds: r.ponds.clone(),
+        due: false,
+        worn: false,
+    }
 }
 
 /// The relief of `built_relief`, with the years since the world's start at its last build and its map, as bytes (bincode;
@@ -128,7 +138,12 @@ impl Ground {
     }
 
     /// The same on the terrain's samples `samples` (the seed's, or as a world built them: `Terrain::built`).
-    pub fn on(seed: u64, (map, terrain, lat): (Square, Terrain, (f64, f64)), (phys, gravity): (&Physics, f64), samples: Arc<Samples>) -> Ground {
+    pub fn on(
+        seed: u64,
+        (map, terrain, lat): (Square, Terrain, (f64, f64)),
+        (phys, gravity): (&Physics, f64),
+        samples: Arc<Samples>,
+    ) -> Ground {
         let law = Law::of(phys);
         assert!(!map.wrap, "tiles of the ground are made for an island");
         let shore = shore::Shore::new(&samples);
@@ -147,7 +162,12 @@ impl Ground {
     pub fn of(w: &World) -> Ground {
         // (Its samples first, so the terrain it keeps holds them and how they were raised, `Terrain::built`.)
         let samples = w.terrain_samples();
-        let mut g = Ground::on(w.terrain.seed, (w.map.clone(), w.terrain.clone(), (w.cfg.lat_south, w.cfg.lat_north)), (&w.cfg.phys, w.cfg.gravity), samples);
+        let mut g = Ground::on(
+            w.terrain.seed,
+            (w.map.clone(), w.terrain.clone(), (w.cfg.lat_south, w.cfg.lat_north)),
+            (&w.cfg.phys, w.cfg.gravity),
+            samples,
+        );
         // (Its ponds' liquid where the world holds its state: a world just read holds none till its month's start.)
         if let Some(stood) = crate::table::drawn_levels(w) {
             g.stand(&stood);
@@ -160,13 +180,24 @@ impl Ground {
     /// a shell's worker makes the ground of them (`from_parts`) without reading the world.
     pub fn parts_bytes(w: &World) -> Vec<u8> {
         let lat = (w.cfg.lat_south, w.cfg.lat_north);
-        bincode::serialize(&(&built_relief(w, w.relief.version), w.built_years(), &w.map, &w.terrain, lat, &w.cfg.phys, w.cfg.gravity, crate::table::drawn_levels(w))).expect("a ground's parts serialize")
+        bincode::serialize(&(
+            &built_relief(w, w.relief.version),
+            w.built_years(),
+            &w.map,
+            &w.terrain,
+            lat,
+            &w.cfg.phys,
+            w.cfg.gravity,
+            crate::table::drawn_levels(w),
+        ))
+        .expect("a ground's parts serialize")
     }
 
     /// The ground made of the parts `bytes` (`parts_bytes`): as `of` makes the world's, on the samples its relief built.
     pub fn from_parts(bytes: &[u8]) -> Result<Ground, String> {
         type Parts = (Relief, f64, Square, Terrain, (f64, f64), Physics, f64, Option<Vec<f64>>);
-        let (relief, years, map, terrain, lat, phys, gravity, levels): Parts = bincode::deserialize(bytes).map_err(|e| format!("a ground's parts: {e}"))?;
+        let (relief, years, map, terrain, lat, phys, gravity, levels): Parts =
+            bincode::deserialize(bytes).map_err(|e| format!("a ground's parts: {e}"))?;
         let samples = terrain.built(terrain.seed, &map, lat, &relief, years);
         let mut g = Ground::on(terrain.seed, (map, terrain, lat), (&phys, gravity), samples);
         if let Some(stood) = levels {
@@ -232,9 +263,16 @@ impl Ground {
         let moved = rebuild::moved(&old, &new);
         // (The rock of a sample holds its horizon too, which reads every sample toward the light: `horizon`.)
         let metres = self.map.length(SAMPLE_DEPTH);
-        let shaded: Vec<bool> = horizon::horizon(&old, metres).iter().zip(horizon::horizon(&new, metres)).map(|(a, b)| a.to_bits() != b.to_bits()).collect();
+        let shaded: Vec<bool> =
+            horizon::horizon(&old, metres).iter().zip(horizon::horizon(&new, metres)).map(|(a, b)| a.to_bits() != b.to_bits()).collect();
         let (read, lit) = (rebuild::rows(&rebuild::near(&new, &moved, rebuild::ROCK_READ), new.across), rebuild::rows(&shaded, new.across));
-        self.rock_rows = if read.1 == 0 { lit } else if lit.1 == 0 { read } else { (read.0.min(lit.0), read.1.max(lit.1)) };
+        self.rock_rows = if read.1 == 0 {
+            lit
+        } else if lit.1 == 0 {
+            read
+        } else {
+            (read.0.min(lit.0), read.1.max(lit.1))
+        };
         let read = rebuild::near(&new, &moved, rebuild::GRAIN_READ);
         (0..new.h.len()).filter(|&k| read[k]).for_each(|k| grain[k] = pcore::soil::texture_at(&new, &self.terrain.makes, self.gravity, k));
         let strips = wetness::strips(&new, &self.phys);
@@ -291,7 +329,13 @@ impl Ground {
         let (wide, high) = ((win[2] - win[0] + 1) as usize, (win[3] - win[1] + 1) as usize);
         let heights = self.terrain.heights_on(&self.samples, &self.map, self.lat, win, depth);
         let k = 2f64.powi(SAMPLE_DEPTH as i32 - depth as i32);
-        let near = channels::Channels::new(self.reaches(), &self.bends, &self.strips, self.most).field(channels::Window { x0: win[0], y0: win[1], wide, high, k });
+        let near = channels::Channels::new(self.reaches(), &self.bends, &self.strips, self.most).field(channels::Window {
+            x0: win[0],
+            y0: win[1],
+            wide,
+            high,
+            k,
+        });
         let twi = wetness::field(&self.samples, &self.hill, depth, [win[0], win[1]], [wide, high], &near.bank);
         // The valleys about the channels drawn into the ground out of the ponds (`channels::Field::drawn`); near a pond
         // (`shore::Shore::beside`) a valley only lowers the ground, and never under the pond's level where the ground is
@@ -322,7 +366,9 @@ impl Ground {
                 (drawn, if wet { (by.pond + 1) as f32 } else { 0.0 })
             })
             .unzip();
-        let at = |p: usize| (clamp(x0 + (p % side) as i64, across) - win[0]) as usize + (clamp(y0 + (p / side) as i64, down) - win[1]) as usize * wide;
+        let at = |p: usize| {
+            (clamp(x0 + (p % side) as i64, across) - win[0]) as usize + (clamp(y0 + (p / side) as i64, down) - win[1]) as usize * wide
+        };
         let mut out = Vec::with_capacity(10 * side * side);
         for i in (0..side * side).map(at) {
             let hi = half(heights[i] as f32);
@@ -332,7 +378,12 @@ impl Ground {
             let pond = ponds[i];
             let texel = [win[0] + (i % wide) as i64, win[1] + (i / wide) as i64];
             let along = near.along[i].rem_euclid(ALONG_WRAP_M);
-            out.extend([half(channels::code(&self.samples, texel, k, near.sample[i]) as f32), half(pond), half(along as f32), half(near.calm[i] as f32)]);
+            out.extend([
+                half(channels::code(&self.samples, texel, k, near.sample[i]) as f32),
+                half(pond),
+                half(along as f32),
+                half(near.calm[i] as f32),
+            ]);
         }
         for i in (0..side * side).map(at) {
             let texel = [win[0] + (i % wide) as i64, win[1] + (i / wide) as i64];

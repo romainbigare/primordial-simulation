@@ -55,7 +55,11 @@ impl Seen {
     }
     /// What search `m` reached sample `k` at (infinite where it did not).
     fn get(&self, m: u32, k: usize) -> f64 {
-        if self.stamp[k] == m { self.at[k] } else { f64::INFINITY }
+        if self.stamp[k] == m {
+            self.at[k]
+        } else {
+            f64::INFINITY
+        }
     }
     /// Search `m` reaches sample `k` at `at`.
     fn set(&mut self, m: u32, k: usize, at: f64) {
@@ -119,7 +123,11 @@ pub(super) fn heading(g: &Grid, up: impl Fn(usize) -> u32, (k, entry): (usize, u
     }
     let v = offset(g, from, entry);
     let len = v[0].hypot(v[1]);
-    if len > 0.0 { [v[0] / len, v[1] / len] } else { [0.0; 2] }
+    if len > 0.0 {
+        [v[0] / len, v[1] / len]
+    } else {
+        [0.0; 2]
+    }
 }
 
 /// The east and south of a step of grid `g` from sample `k` to sample `j`, m: across a globe's seam the short way.
@@ -151,12 +159,19 @@ fn step(g: &Grid, (k, j): (usize, usize), (liquid, mouth): (&Liquid, &Mouth), de
 /// of one sample has a front), a few rounds; it is then thinned or thickened to hold exactly what they gave,
 /// never over the top (what it cannot hold goes back to the sample filled last). Lays it on `built` and returns its
 /// samples, each with the m³ it got.
-fn front(g: &Grid, built: &mut [f64], (liquid, top, m, own): (&Liquid, f64, u32, u32), filled: &mut Vec<(usize, f64)>, near: &mut Seen) -> Vec<(usize, f64)> {
+fn front(
+    g: &Grid,
+    built: &mut [f64],
+    (liquid, top, m, own): (&Liquid, f64, u32, u32),
+    filled: &mut Vec<(usize, f64)>,
+    near: &mut Seen,
+) -> Vec<(usize, f64)> {
     let lobe: f64 = filled.iter().map(|f| f.1).sum();
     let mut ring = Vec::new();
     for round in 0..FRONT_ROUNDS as u32 {
         ring = slope(g, built, (liquid, m * FRONT_ROUNDS as u32 + round, own), filled, near);
-        let mut want: f64 = ring.iter().map(|r: &(usize, f64)| r.1 * g.area(r.0)).sum::<f64>() - (lobe - filled.iter().map(|f| f.1).sum::<f64>());
+        let mut want: f64 =
+            ring.iter().map(|r: &(usize, f64)| r.1 * g.area(r.0)).sum::<f64>() - (lobe - filled.iter().map(|f| f.1).sum::<f64>());
         while want > 0.0 && !filled.is_empty() {
             let last = filled.len() == 1;
             let (k, put) = filled.last_mut().expect("a filled sample");
@@ -174,7 +189,8 @@ fn front(g: &Grid, built: &mut [f64], (liquid, top, m, own): (&Liquid, f64, u32,
     }
     let wanted: f64 = ring.iter().map(|r| r.1 * g.area(r.0)).sum();
     let scale = if wanted > 0.0 { (lobe - filled.iter().map(|f| f.1).sum::<f64>()) / wanted } else { 0.0 };
-    let laid: Vec<(usize, f64)> = ring.into_iter().map(|(k, t)| (k, (t * scale).min((top - built[k]).max(0.0)) * g.area(k))).filter(|r| r.1 > 0.0).collect();
+    let laid: Vec<(usize, f64)> =
+        ring.into_iter().map(|(k, t)| (k, (t * scale).min((top - built[k]).max(0.0)) * g.area(k))).filter(|r| r.1 > 0.0).collect();
     laid.iter().for_each(|&(k, put)| built[k] += put / g.area(k));
     let left = lobe - filled.iter().map(|f| f.1).sum::<f64>() - laid.iter().map(|r| r.1).sum::<f64>();
     if let Some((k, put)) = filled.last_mut() {

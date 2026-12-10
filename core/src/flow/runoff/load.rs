@@ -12,9 +12,9 @@
 //! **Known limit:** in a pool the substances and the particle classes are independent: what leaves takes the pool's
 //! mixture of substances by the share of its volume that leaves.
 
+use super::super::land::solid;
 use super::carriage::{End, Shares, CLASS_COUNT};
 use super::pick::{pick_up, Work};
-use super::super::land::solid;
 use super::{Bodies, Crossings, Scratch};
 use crate::{space::network::NONE, store::Move, units::G_PER_KG, World};
 
@@ -69,7 +69,13 @@ impl Pools {
     /// Room for `keys` pools of rows `width` long, all none.
     fn resize(&mut self, keys: usize, width: usize) {
         if self.width != width || self.came.len() != keys {
-            *self = Pools { rows: vec![0.0; keys * width], came: vec![[0.0; CLASS_COUNT]; keys], own: vec![[0.0; CLASS_COUNT]; keys], dropped: vec![[0.0; CLASS_COUNT]; keys], width };
+            *self = Pools {
+                rows: vec![0.0; keys * width],
+                came: vec![[0.0; CLASS_COUNT]; keys],
+                own: vec![[0.0; CLASS_COUNT]; keys],
+                dropped: vec![[0.0; CLASS_COUNT]; keys],
+                width,
+            };
         }
     }
     /// Row `row` into key `q`'s pool.
@@ -238,7 +244,11 @@ fn step(came: [f64; CLASS_COUNT], own: [f64; CLASS_COUNT], sh: &Shares) -> [f64;
 /// `mol`, in the month.
 fn main_load(w: &World, i: usize, kg: f64, mol: f64) -> f32 {
     let per_m3 = w.liquid_in(i, |k| w.g(k, i)).map_or(0.0, |l| l.1);
-    if per_m3 > 0.0 && mol > 0.0 { (G_PER_KG * kg / (mol / per_m3)) as f32 } else { 0.0 }
+    if per_m3 > 0.0 && mol > 0.0 {
+        (G_PER_KG * kg / (mol / per_m3)) as f32
+    } else {
+        0.0
+    }
 }
 
 #[cfg(test)]
@@ -257,12 +267,15 @@ mod tests {
     /// settles in each, and what leaves the last.
     fn down(slopes: &[f64], load: [f64; CLASS_COUNT], got: [f64; CLASS_COUNT]) -> (Vec<[f64; CLASS_COUNT]>, [f64; CLASS_COUNT]) {
         let mut came = load;
-        let settled = slopes.iter().map(|&s| {
-            let out = step(came, got, &reach(s));
-            let left = std::array::from_fn(|l| came[l] + got[l] - out[l]);
-            came = out;
-            left
-        }).collect();
+        let settled = slopes
+            .iter()
+            .map(|&s| {
+                let out = step(came, got, &reach(s));
+                let left = std::array::from_fn(|l| came[l] + got[l] - out[l]);
+                came = out;
+                left
+            })
+            .collect();
         (settled, came)
     }
 
@@ -275,7 +288,12 @@ mod tests {
         let (settled, out) = down(&slopes, load, got);
         let (steep, flat) = settled.split_at(10);
         let sum = |part: &[[f64; CLASS_COUNT]], l: usize| part.iter().map(|x| x[l]).sum::<f64>();
-        assert!(sum(steep, 2) < 1e-3 * sum(flat, 2), "coarse settles on the plain, not the steep reaches: {} {}", sum(steep, 2), sum(flat, 2));
+        assert!(
+            sum(steep, 2) < 1e-3 * sum(flat, 2),
+            "coarse settles on the plain, not the steep reaches: {} {}",
+            sum(steep, 2),
+            sum(flat, 2)
+        );
         assert!(sum(flat, 2) > 0.5 && out[0] > 0.9, "most coarse settles on the plain ({}), most fine passes ({})", sum(flat, 2), out[0]);
         for l in 0..CLASS_COUNT {
             let came = load[l] + got[l] * slopes.len() as f64;
@@ -291,7 +309,11 @@ mod tests {
         let (settled, _) = down(&slopes, [1.0; CLASS_COUNT], [0.0; CLASS_COUNT]);
         // The mean log-size of each class.
         let size = CLASSES.map(|[a, b]| (a * b).sqrt().ln());
-        let mean: Vec<f64> = settled.iter().filter(|x| x.iter().sum::<f64>() > 0.0).map(|x| x.iter().zip(size).map(|(v, s)| v * s).sum::<f64>() / x.iter().sum::<f64>()).collect();
+        let mean: Vec<f64> = settled
+            .iter()
+            .filter(|x| x.iter().sum::<f64>() > 0.0)
+            .map(|x| x.iter().zip(size).map(|(v, s)| v * s).sum::<f64>() / x.iter().sum::<f64>())
+            .collect();
         let falls = mean.windows(2).all(|m| m[1] <= m[0] + 1e-9) && mean[mean.len() - 1] < mean[0] - 1.0;
         assert!(falls, "the mean size of what settles falls: {mean:?}");
     }

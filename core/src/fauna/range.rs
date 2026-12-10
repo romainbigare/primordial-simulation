@@ -17,7 +17,10 @@ pub(super) fn occupied(ph: &Physics, f: &Fauna, mm: &[f64; NF]) -> Vec<(u32, f64
     let mut by_kind: Vec<(u32, f64)> = Vec::new();
     for x in f.held().filter(|&x| f.genes[x][STRENGTH] > 0.0 && f.n[x] > 0.0) {
         let grip = f.genes[x][STRENGTH] as f64 * f.member_mass(mm, x);
-        let prey: f64 = (0..FS * 2).filter(|&g| f.root[g % FS] != f.root[x] && f.n[g] > 0.0 && f.member_mass(mm, g) <= grip).map(|g| f.living_of(mm, g)).sum();
+        let prey: f64 = (0..FS * 2)
+            .filter(|&g| f.root[g % FS] != f.root[x] && f.n[g] > 0.0 && f.member_mass(mm, g) <= grip)
+            .map(|g| f.living_of(mm, g))
+            .sum();
         let need = f.living_of(mm, x) / (ph.prey_share * prey).max(1e-300);
         match by_kind.iter_mut().find(|k| k.0 == f.root[x]) {
             Some(k) => k.1 += need,
@@ -30,7 +33,11 @@ pub(super) fn occupied(ph: &Physics, f: &Fauna, mm: &[f64; NF]) -> Vec<(u32, f64
 /// The share of a kind's adults that hold a range where its ranges fill `occupied` of the room: all while they fit, else
 /// the ones that fit.
 pub(super) fn holding(occupied: f64) -> f64 {
-    if occupied > 1.0 { 1.0 / occupied } else { 1.0 }
+    if occupied > 1.0 {
+        1.0 / occupied
+    } else {
+        1.0
+    }
 }
 
 /// Whether a cell where a kind's ranges fill `occupied` of the room has room for one more range of it.
@@ -41,7 +48,11 @@ pub(super) fn vacant(occupied: f64) -> bool {
 /// The share of the adults of slot `x` of `f` that hold a range, where its kind's ranges fill `occupied` of the cell's
 /// room: all of a slot that takes no prey.
 pub(super) fn held_by(f: &Fauna, x: usize, occupied: f64) -> f64 {
-    if f.genes[x][STRENGTH] > 0.0 { holding(occupied) } else { 1.0 }
+    if f.genes[x][STRENGTH] > 0.0 {
+        holding(occupied)
+    } else {
+        1.0
+    }
 }
 
 #[cfg(test)]

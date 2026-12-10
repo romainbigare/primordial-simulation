@@ -18,7 +18,15 @@ use crate::{Counters, World};
 /// and is shed; its balance over about a year moves by what it stored (`stored`) less its upkeep. Its top and its depth
 /// are its crown's in the canopy (`Slot::layer`), whatever slots share that crown, so a stand cut into slots keeps its
 /// season and sheds as the whole. Its parts `p` hold `e` J a mol. Returns whether each pays and whether each is in season.
-pub(super) fn pay(w: &World, c: &mut Cover, (p, e): (&Parts, &[f64; NP]), (s, stored): (&mut [Slot; SLOTS], &[f64; SLOTS]), order: &[usize], (t, dt): (f64, f64), (b, counts): (&mut Books, &mut Counters)) -> ([bool; SLOTS], [bool; SLOTS]) {
+pub(super) fn pay(
+    w: &World,
+    c: &mut Cover,
+    (p, e): (&Parts, &[f64; NP]),
+    (s, stored): (&mut [Slot; SLOTS], &[f64; SLOTS]),
+    order: &[usize],
+    (t, dt): (f64, f64),
+    (b, counts): (&mut Books, &mut Counters),
+) -> ([bool; SLOTS], [bool; SLOTS]) {
     let (chem, ph) = (&w.chem, &w.cfg.phys);
     let (mm, rho) = (p.mm(chem), chem.subs[p.sub[WALL]].density[0]);
     let (year, rebuild) = (w.cfg.months_per_year as f32, p.living_cost(chem, ph));
@@ -55,7 +63,14 @@ pub(super) fn pay(w: &World, c: &mut Cover, (p, e): (&Parts, &[f64; NP]), (s, st
 /// (`SPENT`). Where its plants stand no taller than `surface_m` (its walls of density `rho`) the dead leaves stay
 /// standing on them, cured, among the cover's own (`Cover::cured`), as the dead leaves of herbs stay on their stems
 /// through a dry season; the leaves of taller plants fall at once to its remains, booked (`SHED`).
-fn shed_to(ph: &crate::Physics, c: &mut Cover, (x, rho): (usize, f64), (b, counts): (&mut Books, &mut Counters), (p, mm, e): (&Parts, &[f64; NP], &[f64; NP]), shed: [f64; NP]) {
+fn shed_to(
+    ph: &crate::Physics,
+    c: &mut Cover,
+    (x, rho): (usize, f64),
+    (b, counts): (&mut Books, &mut Counters),
+    (p, mm, e): (&Parts, &[f64; NP], &[f64; NP]),
+    shed: [f64; NP],
+) {
     counts.cover_lost[SPENT as usize] += SOFT.iter().chain(&[WALL]).map(|&q| shed[q] * mm[q]).sum::<f64>();
     let stands = c.height(ph, mm, rho, x) <= ph.surface_m;
     for q in SOFT.into_iter().chain([WALL]) {
@@ -73,7 +88,14 @@ fn shed_to(ph: &crate::Physics, c: &mut Cover, (x, rho): (usize, f64), (b, count
 fn after_shed(ph: &crate::Physics, c: &Cover, (mm, rho): (&[f64; NP], f64), x: usize, s: Slot) -> Slot {
     let k = if s.living > 0.0 { c.living(mm, x) / s.living } else { 0.0 };
     let (leaf, height) = (s.leaf * k, c.lift(ph, mm, rho, x));
-    Slot { built: c.built(mm, x), living: c.living(mm, x), leaf, abs: s.abs * k, sapwood: super::stand::sapwood(ph, (leaf, height), c.walls(ph, mm, x), rho), ..s }
+    Slot {
+        built: c.built(mm, x),
+        living: c.living(mm, x),
+        leaf,
+        abs: s.abs * k,
+        sapwood: super::stand::sapwood(ph, (leaf, height), c.walls(ph, mm, x), rho),
+        ..s
+    }
 }
 
 /// The least a layer of a slot's leaves must gain a month, J per kg of living cover, to be kept (Kikuzawa 1991): a leaf

@@ -12,8 +12,8 @@ use pcore::World;
 use report::Clock;
 use std::time::Instant;
 use tape::{Kept, Recorder, TAPE};
-use writer::Writer;
 use worldgen::schedule::Schedule;
+use writer::Writer;
 
 /// Years between writes of the tape so far, so that a stopped run keeps its series and frames.
 const TAPE_EVERY: u64 = 10;
@@ -43,7 +43,11 @@ fn main() {
                 eprintln!("ew: {e}");
                 std::process::exit(2);
             });
-            let mut w = if args.has("--globe") { worldgen::terrain::new_globe(seed, size, args.fine()) } else { worldgen::terrain::new_island(seed, (size, size), shape, island) };
+            let mut w = if args.has("--globe") {
+                worldgen::terrain::new_globe(seed, size, args.fine())
+            } else {
+                worldgen::terrain::new_island(seed, (size, size), shape, island)
+            };
             if args.has("--band") {
                 worldgen::planet::stand(&mut w);
             }
@@ -81,7 +85,16 @@ fn view(a: &Args) {
     let from = a.get("--from", String::new());
     let w = loaded(&from);
     let window = a.window([0.0, 0.0, w.map.w as f64, w.map.h as f64]);
-    let out = window.and_then(|win| render::window(&w, win, a.get("--px", 512usize), &a.get("--layer", String::from("map")), a.has("--edges"), &a.get("--out", String::from("view.png"))));
+    let out = window.and_then(|win| {
+        render::window(
+            &w,
+            win,
+            a.get("--px", 512usize),
+            &a.get("--layer", String::from("map")),
+            a.has("--edges"),
+            &a.get("--out", String::from("view.png")),
+        )
+    });
     if let Err(e) = out {
         eprintln!("ew: {e}");
         std::process::exit(2);
@@ -93,7 +106,10 @@ fn view(a: &Args) {
 fn cells(a: &Args) {
     let from = a.get("--from", String::new());
     let w = loaded(&from);
-    let tables = [Some(render::table(&w, &a.get("--out", String::from("cells.csv")))), a.value::<String>("--takers").map(|path| render::takers(&w, &path))];
+    let tables = [
+        Some(render::table(&w, &a.get("--out", String::from("cells.csv")))),
+        a.value::<String>("--takers").map(|path| render::takers(&w, &path)),
+    ];
     if let Some(e) = tables.into_iter().flatten().find_map(Result::err) {
         eprintln!("ew: {e}");
         std::process::exit(2);
@@ -167,7 +183,13 @@ fn check_year(w: &World, t0: &pcore::check::Totals, y: u64, (writer, rec, out): 
 /// The picture of year `y` every `pictures` years and at the last, and the tape so far every `TAPE_EVERY` years and at
 /// the end, and with it a snapshot at each `snapshots` years and at the end. The writer thread compresses and writes them;
 /// the main thread only makes the snapshot's bytes and copies the tape.
-fn write_year(w: &World, (plan, rec, writer, clock): (&Schedule, &Recorder, &mut Writer, &mut Clock), (y, last): (u64, bool), (pictures, snapshots): (u64, u64), out: &str) {
+fn write_year(
+    w: &World,
+    (plan, rec, writer, clock): (&Schedule, &Recorder, &mut Writer, &mut Clock),
+    (y, last): (u64, bool),
+    (pictures, snapshots): (u64, u64),
+    out: &str,
+) {
     if pictures > 0 && (y % pictures == 0 || last) {
         let t = Instant::now();
         render::save(w, &format!("{out}/year{y:04}.png"));

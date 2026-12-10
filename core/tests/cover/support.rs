@@ -21,7 +21,11 @@ pub(crate) fn start() -> (pcore::World, usize) {
     let mut w = small_world();
     pcore::step(&mut w);
     worldgen::life::soil(&mut w, &worldgen::chemistry0().1.soil);
-    let i = dry_lands(&w).into_iter().filter(|&i| w.rain[i] > 0.0).max_by(|&a, &b| w.rain[a].total_cmp(&w.rain[b])).expect("dry land with rain");
+    let i = dry_lands(&w)
+        .into_iter()
+        .filter(|&i| w.rain[i] > 0.0)
+        .max_by(|&a, &b| w.rain[a].total_cmp(&w.rain[b]))
+        .expect("dry land with rain");
     (w, i)
 }
 

@@ -1,12 +1,15 @@
 //! How fast nodes react and when they sleep.
 
+use crate::support::{air_over_m2, cfg};
 use pcore::change::{self, Reactor};
 use pcore::chem::Phase;
 use pcore::store::{Class, Node};
 use pcore::units::{DAY, DAY_S, T_SURF};
-use worldgen::testkit::{empty_cell, set_amount, set_heat, BURN, BURNING_GAS, CHAR, FREE_6, OXIDE_6, node_totals, Books, ABSORBER, FIX_GAS, FRAME, LIQUID, OPEN_CAP, OX, RICH, ROCK};
 use pcore::AIR;
-use crate::support::{air_over_m2, cfg};
+use worldgen::testkit::{
+    empty_cell, node_totals, set_amount, set_heat, Books, ABSORBER, BURN, BURNING_GAS, CHAR, FIX_GAS, FRAME, FREE_6, LIQUID, OPEN_CAP, OX,
+    OXIDE_6, RICH, ROCK,
+};
 
 /// A heat capacity so large that a node's temperature stays put, J/K.
 const HUGE_CAP: f64 = 1e12;
@@ -118,7 +121,11 @@ fn gas_a_ground_node_exchanges_with_the_air_crosses_the_air_s_height() {
     let (mut chem, init) = worldgen::chemistry0();
     let at = |k: u16| chem.phase(k as usize, 290.0);
     let burn = (0..chem.reactions.len())
-        .find(|&r| chem.dh(r) < 0.0 && chem.reactions[r].inputs.iter().any(|p| p.0 as usize == RICH) && chem.reactions[r].inputs.iter().any(|p| at(p.0) == Phase::Gas))
+        .find(|&r| {
+            chem.dh(r) < 0.0
+                && chem.reactions[r].inputs.iter().any(|p| p.0 as usize == RICH)
+                && chem.reactions[r].inputs.iter().any(|p| at(p.0) == Phase::Gas)
+        })
         .expect("a burning reaction");
     chem.reactions = vec![chem.reactions[burn].clone()];
     let mut w = worldgen::terrain::build(1, worldgen::terrain::island(16, 16), chem, &init, pcore::Config::default());
@@ -131,7 +138,9 @@ fn gas_a_ground_node_exchanges_with_the_air_crosses_the_air_s_height() {
     let (books, air0, pot0) = (Books::now(&w), w.store.amounts(Class::Air).to_vec(), w.store.lifted());
     change::step(&mut w, 3.0 * DAY);
     let na = w.mesh.level(AIR).n();
-    let kg: f64 = (0..w.chem.ns()).map(|k| (0..na).map(|j| w.store.amounts(Class::Air)[k * na + j] - air0[k * na + j]).sum::<f64>() * w.chem.subs[k].molar_mass).sum();
+    let kg: f64 = (0..w.chem.ns())
+        .map(|k| (0..na).map(|j| w.store.amounts(Class::Air)[k * na + j] - air0[k * na + j]).sum::<f64>() * w.chem.subs[k].molar_mass)
+        .sum();
     let height = (w.store.lifted() - pot0) / (g * kg);
     println!("the air gained {kg:.2} kg across {height:.0} m");
     assert!(kg.abs() > 1.0 && height > 1e3 && height < w.cfg.air_top_m, "{kg} kg across {height} m");
@@ -210,7 +219,9 @@ fn what_a_node_holds_slows_a_reaction_by_its_inhibition_constant() {
     let curb = p.sub[pcore::life::BURN_CURB];
     let rot = chem.reactions.iter().position(|r| r.inputs.iter().any(|q| q.0 as usize == curb)).expect("its rot");
     let ki = chem.reactions[BURN].inhibit.iter().find(|q| q.0 as usize == curb).expect("it slows the burning").1;
-    let gives = |r: usize| chem.reactions[r].outputs.iter().find(|q| q.0 as usize == LIQUID).map_or(0.0, |q| q.1 as f64) / chem.reactions[r].inputs[0].1 as f64;
+    let gives = |r: usize| {
+        chem.reactions[r].outputs.iter().find(|q| q.0 as usize == LIQUID).map_or(0.0, |q| q.1 as f64) / chem.reactions[r].inputs[0].1 as f64
+    };
     let mut rc = Reactor::new(&chem, &cfg());
     rc.moist = 1.0;
     // The burning's rate times the day, from the share of the free solid it burnt (`1 - e^-z`).

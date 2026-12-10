@@ -1,12 +1,12 @@
 //! The growth of the cover by its budget and what stops it.
 
+use crate::support::{genes, shown, start};
 use pcore::contract::{self, Layer};
 use pcore::cover::{self, FROST};
 use pcore::life::{PHASE, TAKEN};
 use pcore::World;
 use worldgen::life::KINDS;
 use worldgen::testkit::{Books, Taker};
-use crate::support::{genes, shown, start};
 
 /// The row of the woody kind of dry ground.
 const DRY_ROW: usize = 4;
@@ -110,7 +110,12 @@ fn a_plant_slows_from_its_share_to_the_wilting_point() {
 fn leaves_lose_liquid_for_gas() {
     let (chem, _) = worldgen::chemistry0();
     let (p, ph) = (cover::Parts::of(&chem).expect("cover parts"), pcore::Physics::default());
-    let gas = chem.reactions[p.light].inputs.iter().map(|q| q.0 as usize).find(|&k| chem.phase(k, 290.0) == pcore::chem::Phase::Gas).expect("a gas input");
+    let gas = chem.reactions[p.light]
+        .inputs
+        .iter()
+        .map(|q| q.0 as usize)
+        .find(|&k| chem.phase(k, 290.0) == pcore::chem::Phase::Gas)
+        .expect("a gas input");
     let at = |t: f64, rh: f64| {
         let p_air = pcore::units::P_REF;
         let film = cover::pores(&chem, &ph, (p.liquid, gas), t, ph.gas_ref * p_air);
@@ -171,7 +176,12 @@ fn what_a_taker_takes_its_slot_loses() {
         let counted = w.take_counters().cover_lost[TAKEN as usize];
         assert!((counted - kg).abs() <= 1e-9 * kg, "took {kg} kg, counted {counted} kg as taken");
         left.push(shown(&w, i, Layer::Cover).kg);
-        println!("a share {share} taken a month: took {:.3e} mol, {:.3e} J; the cell keeps {:.3e} kg", taker.took.iter().sum::<f64>(), taker.heat, left[left.len() - 1]);
+        println!(
+            "a share {share} taken a month: took {:.3e} mol, {:.3e} J; the cell keeps {:.3e} kg",
+            taker.took.iter().sum::<f64>(),
+            taker.heat,
+            left[left.len() - 1]
+        );
         assert!(taker.took.iter().sum::<f64>() > 0.0, "the taker took nothing");
     }
     assert!(left[1] < left[0], "the cell grazed harder holds more: {left:?}");

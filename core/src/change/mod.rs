@@ -13,7 +13,7 @@ pub use balance::reversible;
 pub use kernel::Reactor;
 pub(crate) use rate::open_catalyst;
 
-use crate::{store::Class, AIR, World};
+use crate::{store::Class, World, AIR};
 use rows::Rows;
 
 /// Run Law 2 for the step of `dt` seconds at the temperatures of the last flow step: each ground node, then each air
@@ -40,7 +40,11 @@ pub fn step(w: &mut World, dt: f64) {
         if due.is_empty() {
             continue;
         }
-        let woken: Vec<usize> = due.iter().copied().filter(|&i| w.sleep.since(class, i) < w.time && w.sleep.grew(class, i, len, w.store.amounts(class), w.cfg.wake_share)).collect();
+        let woken: Vec<usize> = due
+            .iter()
+            .copied()
+            .filter(|&i| w.sleep.since(class, i) < w.time && w.sleep.grew(class, i, len, w.store.amounts(class), w.cfg.wake_share))
+            .collect();
         if !woken.is_empty() {
             Rows::make(w, class, &woken, (w.time, most), Some(w.sleep.held(class))).book(w);
             woken.iter().for_each(|&i| w.sleep.brought_up(class, i, w.time));

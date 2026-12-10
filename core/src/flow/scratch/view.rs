@@ -31,7 +31,11 @@ impl FlowView<'_> {
     /// The share of the pores of ground node `i` its liquid fills (past 1 where liquid stands over them); 0 where it has
     /// none.
     pub(crate) fn filled(&self, i: usize) -> f64 {
-        if self.pd[i] > 0.0 { self.liquid_depth(i) / self.pd[i] } else { 0.0 }
+        if self.pd[i] > 0.0 {
+            self.liquid_depth(i) / self.pd[i]
+        } else {
+            0.0
+        }
     }
     /// The depth of the liquid of ground node `i`, in its pores and standing, m.
     pub(crate) fn liquid_depth(&self, i: usize) -> f64 {

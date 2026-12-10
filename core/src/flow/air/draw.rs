@@ -138,7 +138,15 @@ mod tests {
     /// three blocks of one area.
     #[test]
     fn the_low_air_gathers_where_the_weather_lifts() {
-        let row = Draw { block: vec![0, 1, 2], a: vec![0, 1], b: vec![1, 2], c: vec![2.0, 2.0], diag: vec![2.0, 4.0, 2.0], group: vec![0; 3], area: vec![1.0; 3] };
+        let row = Draw {
+            block: vec![0, 1, 2],
+            a: vec![0, 1],
+            b: vec![1, 2],
+            c: vec![2.0, 2.0],
+            diag: vec![2.0, 4.0, 2.0],
+            group: vec![0; 3],
+            area: vec![1.0; 3],
+        };
         let lift = [3.0, -1.0, 0.5];
         let mut got = vec![0.0; 3];
         row.flows(&lift).iter().enumerate().for_each(|(p, f)| (got[row.a[p]], got[row.b[p]]) = (got[row.a[p]] - f, got[row.b[p]] + f));

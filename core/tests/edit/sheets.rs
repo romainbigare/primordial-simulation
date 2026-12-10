@@ -1,9 +1,9 @@
 //! The sheet a surge leaves on the land, and the flood that fills it to its level.
 
+use crate::support::{built, centre_of, floor_of, over_the_land, planted, plants, rained};
 use pcore::edit::{Act, Edit, Source};
 use pcore::World;
 use worldgen::testkit::{inland, small_world, Books};
-use crate::support::{built, centre_of, floor_of, over_the_land, planted, plants, rained};
 
 /// The liquid of a surge stands over the land it floods (`flow::lay_sheet`) through the edits' settling, with a level over
 /// the ground of the cells it covers; the month's passes run it off a share at a time.
@@ -14,7 +14,13 @@ fn a_surge_leaves_a_sheet_that_the_next_month_runs_off() {
     let [x0, y0, x1, y1] = w.map.bounds(i);
     let all: Vec<usize> = (0..w.mesh.cells().n()).collect();
     let depth = over_the_land(&w);
-    assert_eq!(w.edit(&[Edit { place: [(x0 + x1) / 2.0, (y0 + y1) / 2.0], act: Act::Surge { radius_m: 0.4 * w.map.side, depth_m: depth, source: Source::Open } }]), [true]);
+    assert_eq!(
+        w.edit(&[Edit {
+            place: [(x0 + x1) / 2.0, (y0 + y1) / 2.0],
+            act: Act::Surge { radius_m: 0.4 * w.map.side, depth_m: depth, source: Source::Open }
+        }]),
+        [true]
+    );
     w.settle();
     let stands = |w: &World| pcore::flow::sheet_levels(w, &all).iter().filter(|&&l| l > 0.0).count();
     let depth = |w: &World| pcore::flow::sheet_depths(w).iter().map(|d| d.1).sum::<f64>();
@@ -41,18 +47,27 @@ fn a_surge_floods_the_land_to_its_level_and_a_second_one_stands_no_higher() {
     let coast = (0..n).find(|&i| w.is_land(i) && w.mesh.cells().around(i).1.iter().any(|&m| !w.is_land(m as usize))).expect("a coast");
     let [x0, y0, x1, y1] = w.map.bounds(coast);
     let high = w.terrain_samples().h.iter().fold(0.0f64, |a, &h| a.max(h));
-    let surge = Edit { place: [(x0 + x1) / 2.0, (y0 + y1) / 2.0], act: Act::Surge { radius_m: 0.3 * w.map.side, depth_m: 0.1 * high, source: Source::Open } };
+    let surge = Edit {
+        place: [(x0 + x1) / 2.0, (y0 + y1) / 2.0],
+        act: Act::Surge { radius_m: 0.3 * w.map.side, depth_m: 0.1 * high, source: Source::Open },
+    };
     let (books, was) = (Books::now(&w), built(&w));
     let level = w.cfg.edit_runup * 0.1 * high;
     let below = |w: &World| {
         let (s, levels) = (w.terrain_samples(), w.pond_levels());
-        let wet = |k: usize| s.pond[k] != pcore::space::network::NONE && levels.get(s.pond[k] as usize).is_some_and(|&l| l.is_finite() && l >= s.h[k]);
+        let wet = |k: usize| {
+            s.pond[k] != pcore::space::network::NONE && levels.get(s.pond[k] as usize).is_some_and(|&l| l.is_finite() && l >= s.h[k])
+        };
         assert!(!w.aftermath.flood.is_empty(), "it flooded no land");
         for &(k, [_, deep, _]) in &w.aftermath.flood {
             let k = k as usize;
             assert!(s.h[k] > 0.0 && !wet(k), "sample {k} at {} m is flooded under standing liquid", s.h[k]);
             let bed = w.channel(w.cell_under(centre_of(w, k)), w.discharge.get(k).map_or(0.0, |&q| q as f64)).depth;
-            assert!((deep as f64) <= level - s.h[k] + bed + 1e-3, "sample {k} at {} m flooded {deep} m deep over its bed by a level of {level} m", s.h[k]);
+            assert!(
+                (deep as f64) <= level - s.h[k] + bed + 1e-3,
+                "sample {k} at {} m flooded {deep} m deep over its bed by a level of {level} m",
+                s.h[k]
+            );
         }
     };
     assert_eq!(w.edit(&[surge]), [true]);
@@ -98,11 +113,20 @@ const PIECE_S: f64 = 3600.0;
 fn a_deluge_inland_floods_swells_the_channels_drowns_by_depth_and_drains() {
     let mut w = planted();
     let (centre, before, books) = (floor_of(&w, inland(&w)), plants(&w), Books::now(&w));
-    let mut c = w.begin_course(&Edit { place: centre_of(&w, centre), act: Act::Rain { radius_m: 1500.0, depth_m: 0.5 } }).expect("a course");
+    let mut c =
+        w.begin_course(&Edit { place: centre_of(&w, centre), act: Act::Rain { radius_m: 1500.0, depth_m: 0.5 } }).expect("a course");
     let s = w.terrain_samples();
-    let far = |k: usize| s.h[k] < s.h[centre] && w.map.length(pcore::space::terrain::SAMPLE_DEPTH) * ((k % s.across) as f64 - (centre % s.across) as f64).hypot((k / s.across) as f64 - (centre / s.across) as f64) > 1500.0;
+    let far = |k: usize| {
+        s.h[k] < s.h[centre]
+            && w.map.length(pcore::space::terrain::SAMPLE_DEPTH)
+                * ((k % s.across) as f64 - (centre % s.across) as f64).hypot((k / s.across) as f64 - (centre / s.across) as f64)
+                > 1500.0
+    };
     let swells = |f: &pcore::edit::Frame| -> Vec<(usize, f64)> {
-        (0..f.channel.len()).filter(|&at| f.channel[at] as f64 >= pcore::flow::FLOOD_LEAST_M3S).map(|at| ((f.first[1] + at / f.across) * s.across + f.first[0] + at % f.across, f.channel[at] as f64)).collect()
+        (0..f.channel.len())
+            .filter(|&at| f.channel[at] as f64 >= pcore::flow::FLOOD_LEAST_M3S)
+            .map(|at| ((f.first[1] + at / f.across) * s.across + f.first[0] + at % f.across, f.channel[at] as f64))
+            .collect()
     };
     let mut swelled_far = false;
     while !c.over() {
@@ -116,10 +140,21 @@ fn a_deluge_inland_floods_swells_the_channels_drowns_by_depth_and_drains() {
     books.assert_kept(&w, 1e-9);
     assert!(w.aftermath.flood.iter().any(|f| f.1[0] > 0.1), "no flood stands over 10 cm deep");
     let laid = pcore::flow::flood_channels(&w);
-    assert_eq!(laid.iter().map(|p| p.0 as usize).collect::<Vec<_>>(), last.iter().map(|p| p.0).collect::<Vec<_>>(), "the laid world swells other channels than the course's last frame");
+    assert_eq!(
+        laid.iter().map(|p| p.0 as usize).collect::<Vec<_>>(),
+        last.iter().map(|p| p.0).collect::<Vec<_>>(),
+        "the laid world swells other channels than the course's last frame"
+    );
     for ((k, now), &(_, q)) in laid.iter().zip(&last) {
         let ran = pcore::flow::swollen(&w, *k as usize, q);
-        assert!((now.width - ran.width).abs() <= 1e-6 * ran.width && (now.depth - ran.depth).abs() <= 1e-6 * ran.depth, "at the sample {k} the course's last flow swells a channel {} m wide, {} m deep, the laid world {} m, {} m", ran.width, ran.depth, now.width, now.depth);
+        assert!(
+            (now.width - ran.width).abs() <= 1e-6 * ran.width && (now.depth - ran.depth).abs() <= 1e-6 * ran.depth,
+            "at the sample {k} the course's last flow swells a channel {} m wide, {} m deep, the laid world {} m, {} m",
+            ran.width,
+            ran.depth,
+            now.width,
+            now.depth
+        );
     }
     w.settle();
     books.assert_kept(&w, 1e-9);

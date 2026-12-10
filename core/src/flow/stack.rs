@@ -185,7 +185,12 @@ impl Life {
         let c = w.life.cover(i);
         let mut kg = 0.0;
         if let Some(p) = &self.parts {
-            kg += c.all_mol().chain(c.seeds.iter().map(|s| &s.mol)).flat_map(|m| m.iter().zip(p.sub)).map(|(&a, k)| a * sp[k].mm).sum::<f64>();
+            kg += c
+                .all_mol()
+                .chain(c.seeds.iter().map(|s| &s.mol))
+                .flat_map(|m| m.iter().zip(p.sub))
+                .map(|(&a, k)| a * sp[k].mm)
+                .sum::<f64>();
             kg += w.life.cell_at(i).takers_kg(p, |k| sp[k].mm);
         }
         kg

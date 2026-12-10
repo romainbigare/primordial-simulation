@@ -3,8 +3,8 @@
 
 use super::Parts;
 use crate::chem::{Chemistry, Phase};
-use crate::store::{Moves, Node};
 use crate::mols::Mols;
+use crate::store::{Moves, Node};
 use crate::{World, AIR};
 
 /// What the cover of a cell reads of its world in a month (`around`): its ground's temperature, K; of the key liquid in its ground, what is liquid, mol, and
@@ -56,7 +56,12 @@ pub(crate) fn around(w: &World, moves: &Moves, p: &Parts, i: usize) -> Around {
     let seen = moves.seen(w, j);
     let all: f64 = (0..chem.ns()).map(&seen).sum();
     let rx = &chem.reactions[p.light];
-    let gas = rx.inputs.iter().filter(|q| chem.phase(q.0 as usize, t) == Phase::Gas).map(|q| ph.gas_factor(seen(q.0 as usize) / all.max(1e-300))).fold(1.0, f64::min);
+    let gas = rx
+        .inputs
+        .iter()
+        .filter(|q| chem.phase(q.0 as usize, t) == Phase::Gas)
+        .map(|q| ph.gas_factor(seen(q.0 as usize) / all.max(1e-300)))
+        .fold(1.0, f64::min);
     // Its leaves read the air near its ground as the ground's own evaporation does (`World::near_ground`).
     let near = rx.inputs.iter().find(|q| chem.phase(q.0 as usize, t) == Phase::Gas).and_then(|q| {
         let gas = q.0 as usize;
@@ -85,4 +90,3 @@ pub fn pores(chem: &Chemistry, ph: &crate::Physics, (liquid, gas): (usize, usize
 pub fn thirst(chem: &Chemistry, liquid: usize, film: f64, t: f64, p_liquid: f64) -> f64 {
     film * (chem.p_sat(liquid, t) - p_liquid).max(0.0) / t
 }
-

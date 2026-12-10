@@ -4,17 +4,17 @@
 
 use super::super::scratch::may_evaporate;
 use super::super::{range, Scratch};
-use super::book::{book, up_from_bodies};
 use super::air_temp;
+use super::book::{book, up_from_bodies};
 use super::cell::Cell;
 use super::cells::{respond, Ctx};
+use super::daily::run;
 use super::geometry::ensure;
 use super::rain::{landed, wet};
 use super::rise::low_wind;
-use super::daily::run;
+use super::sun::{declination, sun_height, Cloud, Column, Light};
 use super::surf::patches;
 use super::wind::ends;
-use super::sun::{declination, sun_height, Cloud, Column, Light};
 use crate::{store::Class, units::DAY, World, AIR};
 use std::collections::HashMap;
 
@@ -42,11 +42,17 @@ pub(crate) fn step(w: &mut World, s: &mut Scratch, dt: f64) {
     let patches = patches(w, s);
     // The sun's declination at the middle of each day of the step.
     let days = (dt / DAY).ceil().max(1.0) as usize;
-    let decl: Vec<f64> = (0..days).map(|d| declination(w.cfg.tilt, w.cfg.calendar().season(w.time + ((d as f64 + 0.5) * dt / days as f64) as u64))).collect();
+    let decl: Vec<f64> = (0..days)
+        .map(|d| declination(w.cfg.tilt, w.cfg.calendar().season(w.time + ((d as f64 + 0.5) * dt / days as f64) as u64)))
+        .collect();
     // The air at the step's start, after the bodies' gas: per node its temperature, K, and per active
     // gas and node its amount, mol.
     let na = w.mesh.level(AIR).n();
-    let t0: Vec<f64> = (0..na).map(|j| air_temp(w.store.heat(Class::Air)[j], s.state.gas.iter().map(|&k| w.store.amounts(Class::Air)[k * na + j] * s.sp[k].cp).sum())).collect();
+    let t0: Vec<f64> = (0..na)
+        .map(|j| {
+            air_temp(w.store.heat(Class::Air)[j], s.state.gas.iter().map(|&k| w.store.amounts(Class::Air)[k * na + j] * s.sp[k].cp).sum())
+        })
+        .collect();
     let x0: Vec<f64> = act.iter().flat_map(|ac| w.store.amounts(Class::Air)[ac.k * na..(ac.k + 1) * na].iter().copied()).collect();
     let room = std::mem::take(&mut s.spare.response);
     let light = lights(w, s, &decl);
@@ -77,7 +83,9 @@ fn lights(w: &World, s: &Scratch, decl: &[f64]) -> Vec<Light> {
     (0..na)
         .map(|j| {
             let cols: Vec<(usize, f64)> = lit.iter().map(|&k| (k, w.store.amounts(Class::Air)[k * na + j] / air.area()[j])).collect();
-            let depths = |slant: f64| cols.iter().fold([0.0; 2], |[a, b], &(k, c)| [a + chem.sun_depth(k, c * slant), b + chem.subs[k].scatter * c * slant]);
+            let depths = |slant: f64| {
+                cols.iter().fold([0.0; 2], |[a, b], &(k, c)| [a + chem.sun_depth(k, c * slant), b + chem.subs[k].scatter * c * slant])
+            };
             let mu = *heights.entry(air.lat()[j].to_bits()).or_insert_with(|| sun_height(w.cfg.sun, air.lat()[j].to_radians(), decl));
             let [share, depth] = s.state.cloud[j];
             Light::of(Column::of(depths, mu), (share > 0.0).then(|| (share, Cloud::of(depth, mu, w.cfg.drop_forward, w.cfg.drop_dark))))

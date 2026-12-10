@@ -1,9 +1,9 @@
 //! What the remains on each patch of a cell are to a flame, and the bed it finds for them.
 
-use crate::flame::{Unlit, CARRY_SHARE};
-use crate::cover::{per_input, Parts, MATTER, WALL};
-use crate::World;
 use super::*;
+use crate::cover::{per_input, Parts, MATTER, WALL};
+use crate::flame::{Unlit, CARRY_SHARE};
+use crate::World;
 
 /// What the remains lying on a patch of a land cell's cover and the cured leaves standing over them (`Cover::cured`)
 /// are to a flame this month: the patch's share of the cell, and the share of the cell's remains and cured leaves that
@@ -92,7 +92,11 @@ pub fn beds(w: &World, p: &Parts, i: usize) -> Vec<Result<Bed, Unlit>> {
 pub(super) fn cured_load(w: &World, p: &Parts, i: usize) -> f64 {
     let (mm, land) = (p.mm(&w.chem), crate::contract::land(w, i));
     let standing_dead = w.life.cover(i).cured.map(|m| m.max(0.0));
-    if land > 0.0 { (standing_dead[MATTER] * mm[MATTER] + standing_dead[WALL] * mm[WALL]) / land } else { 0.0 }
+    if land > 0.0 {
+        (standing_dead[MATTER] * mm[MATTER] + standing_dead[WALL] * mm[WALL]) / land
+    } else {
+        0.0
+    }
 }
 
 /// Whether anything that burns lies on or stands over land cell `i`: remains on its ground or cured leaves (`fuel`). Where
@@ -133,7 +137,8 @@ pub(super) fn fuel(w: &World, p: &Parts, (i, k, part): (usize, usize, f64)) -> R
     let kg = [MATTER, WALL].map(|q| (w.g(p.sub[q], i).max(0.0) + standing_dead[q]) * mm[q]);
     let all = (kg[0] + kg[1]).max(f64::MIN_POSITIVE);
     let per_kg = |q: usize, j: usize, of: &dyn Fn(usize) -> f64| kg[j] / all * of(q);
-    let burnt = |q: usize| chem.burner(p.sub[q]).map_or(0.0, |r| -chem.dh(r) / (per_input(&chem.reactions[r], p.sub[q]).unwrap_or(1.0) * mm[q]));
+    let burnt =
+        |q: usize| chem.burner(p.sub[q]).map_or(0.0, |r| -chem.dh(r) / (per_input(&chem.reactions[r], p.sub[q]).unwrap_or(1.0) * mm[q]));
     let cp = |q: usize| chem.subs[p.sub[q]].cp / mm[q];
     let heat = per_kg(MATTER, 0, &burnt) + per_kg(WALL, 1, &burnt);
     let c_dry = per_kg(MATTER, 0, &cp) + per_kg(WALL, 1, &cp);
@@ -150,7 +155,12 @@ pub(super) fn fuel(w: &World, p: &Parts, (i, k, part): (usize, usize, f64)) -> R
 /// leaves standing over them as a flame meets them this month (`Bed`); or why there is none: nothing that burns,
 /// remains that cover too little of the ground to join across it, less than the least load even dry, snow over them,
 /// or no air read yet. The cell's layer (`layer`) is read into `layer_of` where it is first needed.
-pub(super) fn patch_bed(w: &World, p: &Parts, (i, k, part): (usize, usize, f64), layer_of: &mut Option<Result<Layer, Unlit>>) -> Result<Bed, Unlit> {
+pub(super) fn patch_bed(
+    w: &World,
+    p: &Parts,
+    (i, k, part): (usize, usize, f64),
+    layer_of: &mut Option<Result<Layer, Unlit>>,
+) -> Result<Bed, Unlit> {
     let (chem, ph) = (&w.chem, &w.cfg.phys);
     let Fuel { share, load, cured, cover, t, heat, dry, per_liquid } = fuel(w, p, (i, k, part))?;
     if cover < CARRY_SHARE {
@@ -173,7 +183,25 @@ pub(super) fn patch_bed(w: &World, p: &Parts, (i, k, part): (usize, usize, f64),
     let light = dry + moist * per_liquid;
     let smoulder = l.share(ph.smoulder_moist, ph.duff_hold).max(flaming);
     let particle_rho = chem.subs[p.sub[WALL]].density[0];
-    let mut bed = Bed { share, part, load, standing, cover, moist, extinct, heat, light, least: least(ph, t, heat - light), flaming, smoulder, particle_rho, waf: 0.0, canopy: canopy(w, p, (i, k)), over: 1.0, kept: false };
+    let mut bed = Bed {
+        share,
+        part,
+        load,
+        standing,
+        cover,
+        moist,
+        extinct,
+        heat,
+        light,
+        least: least(ph, t, heat - light),
+        flaming,
+        smoulder,
+        particle_rho,
+        waf: 0.0,
+        canopy: canopy(w, p, (i, k)),
+        over: 1.0,
+        kept: false,
+    };
     bed.waf = sheltered(w, p, (i, k), bed.depth(ph));
     Ok(bed)
 }

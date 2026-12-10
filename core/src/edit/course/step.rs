@@ -168,7 +168,8 @@ impl Field {
         // beside it do not lend it theirs.)
         let wet_before = if f.south { self.hy[f.at] } else { self.hx[f.at] } > 0.0;
         let centred = if wet_before { THETA * q + 0.5 * (1.0 - THETA) * (before + after) } else { q };
-        let q = (centred - law.g * h * dt * (lb - la) / len) / (1.0 + dt * friction(law.g, law.n, h, self.frontal((f.a, f.b), h, ground)) * q.abs());
+        let q = (centred - law.g * h * dt * (lb - la) / len)
+            / (1.0 + dt * friction(law.g, law.n, h, self.frontal((f.a, f.b), h, ground)) * q.abs());
         (self.under_crest(q, (f.a, f.b), (la, lb), (self.shape(f).1, dt)), h)
     }
 
@@ -202,7 +203,10 @@ impl Field {
         let nb = self.nb[c];
         let side = |s: usize, v: &[f64]| if nb[s] == NO { 0.0 } else { v[nb[s] as usize] };
         let at = |q: f64, h: f64| if h > 0.0 { q / h } else { 0.0 };
-        [at(side(W, &self.qx) + self.qx[c], side(W, &self.hx) + self.hx[c]), at(side(N, &self.qy) + self.qy[c], side(N, &self.hy) + self.hy[c])]
+        [
+            at(side(W, &self.qx) + self.qx[c], side(W, &self.hx) + self.hx[c]),
+            at(side(N, &self.qy) + self.qy[c], side(N, &self.hy) + self.hy[c]),
+        ]
     }
 
     /// The mean velocity of the liquid of sample `c` across its width, m/s east and south: over its banks their velocity
@@ -244,7 +248,9 @@ impl Field {
             }
         }
         // (No sample gives more than it holds: its share of what it would give.)
-        let limit: Vec<f64> = (0..n).map(|c| if self.open[c] || room.out[c] <= self.d[c] * self.area(c) { 1.0 } else { self.d[c] * self.area(c) / room.out[c] }).collect();
+        let limit: Vec<f64> = (0..n)
+            .map(|c| if self.open[c] || room.out[c] <= self.d[c] * self.area(c) { 1.0 } else { self.d[c] * self.area(c) / room.out[c] })
+            .collect();
         room.out.iter_mut().for_each(|v| *v = 0.0);
         let mut done = Done { came: 0.0, left: 0.0, fastest: 0.0, next: f64::INFINITY };
         for c in 0..n {
@@ -255,7 +261,8 @@ impl Field {
                 let q = if f.south { room.qy[f.at] } else { room.qx[f.at] };
                 let q = q * limit[if q > 0.0 { f.a } else { f.b }];
                 *(if f.south { &mut self.qy } else { &mut self.qx }).get_mut(f.at).expect("a face") = q;
-                *(if f.south { &mut self.hy } else { &mut self.hx }).get_mut(f.at).expect("a face") = if f.south { room.hy[f.at] } else { room.hx[f.at] };
+                *(if f.south { &mut self.hy } else { &mut self.hx }).get_mut(f.at).expect("a face") =
+                    if f.south { room.hy[f.at] } else { room.hx[f.at] };
                 self.carry((f.a, f.b), q * self.shape(f).1, dt, (room, &mut done));
             }
             if let Some(t) = self.link(c) {
@@ -265,7 +272,8 @@ impl Field {
             }
         }
         self.settle_step((dt, t), law, forced, &mut done, room);
-        let spread: Vec<usize> = (0..n).filter(|&c| !self.open[c] && !self.spread[c] && self.d[c].to_bits() != self.start[c].to_bits()).collect();
+        let spread: Vec<usize> =
+            (0..n).filter(|&c| !self.open[c] && !self.spread[c] && self.d[c].to_bits() != self.start[c].to_bits()).collect();
         spread.into_iter().for_each(|c| self.spread_from(c, ground));
         done
     }

@@ -20,4 +20,3 @@ pub fn lot(w: &World, i: usize, r: &mut Rng) -> Option<usize> {
     let at: [f64; 2] = std::array::from_fn(|a| corner[a] as f64 + side * (start[a] + scale * r.normal() / size[a]));
     w.mesh.tree().holding(at[0], at[1])
 }
-

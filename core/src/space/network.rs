@@ -3,7 +3,6 @@
 //! area that drains through a sample is its own and all that runs to it. It is a function of the seed and the map
 //! alone.
 
-
 /// No sample: where a sample's liquid runs when it runs to none on the map (a sink), and the sample upstream of one that
 /// none runs to.
 pub const NONE: u32 = u32::MAX;

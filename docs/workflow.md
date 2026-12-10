@@ -67,6 +67,7 @@ The whole fast suite (`cargo test --profile fast --workspace`) takes about 2 min
 Run it in the background; it takes 10 to 15 minutes from cold.
 
 ```
+cargo fmt --all --check                              # Rust lines up to 140 characters (rustfmt.toml)
 cargo build --release --workspace --all-targets
 cargo test --release --workspace --no-fail-fast 2>&1 | grep "^test result" | awk '{p+=$4; f+=$6} END {print "passed",p,"failed",f}'
 cargo clippy --release --workspace --all-targets      # no warning

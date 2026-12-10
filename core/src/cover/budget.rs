@@ -12,7 +12,26 @@ use crate::chem::Chemistry;
 /// pushed out, emptied), the fuel its roots give its ground, its seeds out and in (they land on a ground, `lying`, part
 /// of the cover's node), the seeds lying that die, what takers take or break of it (`contract`), what is placed from
 /// outside, what rounding set from below zero to zero, and what flames burnt or killed (`flame`).
-pub const BUDGET: [&str; 18] = ["stored", "basal", "capacity", "firmness", "leaves", "sapwood", "root_breath", "root_renew", "building", "shed", "died", "exuded", "seeds", "seeds_died", "takers", "placed", "rounded", "burnt"];
+pub const BUDGET: [&str; 18] = [
+    "stored",
+    "basal",
+    "capacity",
+    "firmness",
+    "leaves",
+    "sapwood",
+    "root_breath",
+    "root_renew",
+    "building",
+    "shed",
+    "died",
+    "exuded",
+    "seeds",
+    "seeds_died",
+    "takers",
+    "placed",
+    "rounded",
+    "burnt",
+];
 pub const STORED: usize = 0;
 /// The first of the parts of the upkeep, in the order of `BUDGET`.
 pub const UPKEEP: usize = 1;

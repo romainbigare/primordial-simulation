@@ -1,8 +1,8 @@
 //! A mild world with living cover, and the places in it the tests use.
 
+use super::*;
 use pcore::chem::Chemistry;
 use pcore::{Config, World};
-use super::*;
 
 /// Latitudes of the south and north edges of the world most tests stand in, degrees: a low latitude whose first winter
 /// is mild (about 290 K), so the tests' bodies live through it; real runs place the island by `Config::lat_south`.
@@ -26,7 +26,14 @@ pub fn with_more_substances(extra: usize) -> World {
     let rock = chem.subs[ROCK].clone();
     let subs: Vec<_> = chem.subs.iter().cloned().chain(std::iter::repeat_n(rock, extra)).collect();
     let first = chem.ns();
-    chem = Chemistry::new(chem.n_elements, subs, chem.reactions.clone(), (chem.build.clone(), chem.builds.clone()), &init.air, chem.heat_spans);
+    chem = Chemistry::new(
+        chem.n_elements,
+        subs,
+        chem.reactions.clone(),
+        (chem.build.clone(), chem.builds.clone()),
+        &init.air,
+        chem.heat_spans,
+    );
     let cfg = Config { lat_south: MILD_LAT[0], lat_north: MILD_LAT[1], ..Default::default() };
     let mut w = crate::terrain::build(1, crate::terrain::island(ISLAND_SIDES[0], ISLAND_SIDES[0]), chem, &init, cfg);
     pcore::step(&mut w);
@@ -88,7 +95,8 @@ pub fn mild_land(w: &World) -> usize {
 /// cells the one of the mildest climate, as the tests of bodies want.
 pub fn inland(w: &World) -> usize {
     let dry = dry_lands(w);
-    lowest(w, dry.iter().copied().filter(|&i| w.mesh.cells().around(i).1.iter().all(|&j| dry.contains(&(j as usize))))).expect("an inland cell")
+    lowest(w, dry.iter().copied().filter(|&i| w.mesh.cells().around(i).1.iter().all(|&j| dry.contains(&(j as usize)))))
+        .expect("an inland cell")
 }
 
 /// `small_world` and its first dry land cell.

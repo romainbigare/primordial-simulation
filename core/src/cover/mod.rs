@@ -13,41 +13,44 @@ mod build;
 mod canopy;
 mod cell;
 mod clear;
+mod dna;
 mod gaps;
 mod genes;
-mod grow;
 mod groups;
+mod grow;
 mod grown;
 mod lying;
 mod month;
 mod patches;
-mod seed;
 mod season;
+mod seed;
 mod show;
-mod dna;
 mod soak;
 mod stand;
 mod sums;
 mod upkeep;
 
-pub use cell::{all_kg, built_kg, built_shares, leaf_per_matter, soft_in, Cover};
-pub use genes::{activity, distance, frozen, mix, niche_distance, on, BURN_CURBS, FIX, FROST, GAS, GENES, LEAF, LIGHT, MOIST, NG, NICHE, OFF, RANGE, REPAIR, SEED, SPLIT_CURBS, STORE, UNIT, WALLS};
-pub use sums::{ground, lying, per_m2, slots, sums, totals, Sum};
 pub use around::{dimmed, over, pores, thirst, Around};
 pub use budget::{content, BUDGET, TAKERS};
-pub use grow::{live, step, Books};
-pub use groups::{Group, Sizes};
-pub use grown::{grown, Grown};
-pub(crate) use build::per_input;
 pub(crate) use budget::{BURNT, ROUNDED};
+pub(crate) use build::per_input;
+pub use cell::{all_kg, built_kg, built_shares, leaf_per_matter, soft_in, Cover};
+pub use genes::{
+    activity, distance, frozen, mix, niche_distance, on, BURN_CURBS, FIX, FROST, GAS, GENES, LEAF, LIGHT, MOIST, NG, NICHE, OFF, RANGE,
+    REPAIR, SEED, SPLIT_CURBS, STORE, UNIT, WALLS,
+};
+pub use groups::{Group, Sizes};
+pub use grow::{live, step, Books};
+pub use grown::{grown, Grown};
 pub use lying::{Lying, FROZEN, LANDED, SEED_FLOWS, SPROUTED, TAKEN_LYING, WORN};
 pub use month::{landed, release, CellRan, Ran};
-pub use patches::{Footprint, Patch, EVENT_LEAST, PATCHES};
 pub(crate) use patches::{hit, open_event, point, settle, Hit};
+pub use patches::{Footprint, Patch, EVENT_LEAST, PATCHES};
 pub use seed::{land, lodge, place, place_grown, set_plants, sown, Landed, Seed};
 pub(crate) use show::lose;
 pub use soak::{aired, breath, fill_now, footing, gains, moist, soak, soak_bare, strips_moved, strips_share, working, Footing, Soak};
 pub use stand::{bears, height, loose_bins, plant_ground, stem, BINS};
+pub use sums::{ground, lying, per_m2, slots, sums, totals, Sum};
 
 /// Kinds of cover a cell's arrays hold: the most a world's `Config::variety` may be. A cell of one patch uses its first
 /// `variety` slots and the rest stay empty; a cell of more patches uses all of them, each patch at most `variety`

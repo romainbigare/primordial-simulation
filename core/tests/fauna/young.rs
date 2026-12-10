@@ -1,11 +1,11 @@
 //! Newborns and the store they carry.
 
+use crate::support::{of, FED_KG, MANY};
 use pcore::fauna::{self, FS, KEEP, N_WHOLE, STORE};
 use pcore::life::Parts;
 use pcore::World;
 use worldgen::life::TAKER_KINDS;
 use worldgen::testkit::{self, Books};
-use crate::support::{FED_KG, MANY, of};
 
 /// The newborn mass a mother bears a unit of time over her cap, where her newborns hold the share `child` of her mass:
 /// her unborn grow from nothing by dm/dt = a m^(3/4) (1 − (m/M)^(1/4)) (West, Brown and Enquist 2001), found here step
@@ -60,7 +60,12 @@ fn newborns_grow_by_the_law_of_growth_and_the_books_are_kept() {
     testkit::takers_month(&mut w, i);
     let f = of(&w, i);
     let (built, law) = (f.living_of(&mm, FS), litter(&w, row, f.n[0]));
-    println!("month 1: {:.1} adults bore {:.1} young, {built:.4e} kg; the law {law:.4e} kg (the share {:.4} of their cap)", f.n[0], f.n[FS], bearing(child / m));
+    println!(
+        "month 1: {:.1} adults bore {:.1} young, {built:.4e} kg; the law {law:.4e} kg (the share {:.4} of their cap)",
+        f.n[0],
+        f.n[FS],
+        bearing(child / m)
+    );
     assert!((built - law).abs() <= 1e-6 * law, "the newborns hold {built} kg, the law of growth gives {law} kg");
     assert!((f.n[FS] - built / child).abs() <= 1e-9 * f.n[FS], "{} newborns of {built} kg at {child} kg each", f.n[FS]);
     for k in 2..=6 {
@@ -136,7 +141,10 @@ fn a_surplus_of_body_matter_is_kept_in_the_store() {
     let mm = fauna::mm(&w.chem, &Parts::of(&w.chem).expect("life's parts"));
     testkit::takers_month(&mut w, i);
     let f = of(&w, i);
-    let (held, most) = ((0..2 * FS).map(|x| f.mol[x][STORE]).sum::<f64>(), w.cfg.phys.store_most * (0..2 * FS).map(|g| f.living_of(&mm, g)).sum::<f64>() / mm[STORE]);
+    let (held, most) = (
+        (0..2 * FS).map(|x| f.mol[x][STORE]).sum::<f64>(),
+        w.cfg.phys.store_most * (0..2 * FS).map(|g| f.living_of(&mm, g)).sum::<f64>() / mm[STORE],
+    );
     println!("the stores hold {held:.4e} mol of fuel, at most {most:.4e}");
     assert!(held > 0.0 && held <= most * (1.0 + 1e-9), "the stores hold {held} mol of fuel, the most is {most}");
     books.assert_kept(&w, 1e-9);

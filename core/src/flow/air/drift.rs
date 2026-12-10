@@ -19,26 +19,31 @@ pub(super) fn drift(w: &World, wind: &[[f64; 2]], own: &[(Vec<u32>, Vec<f64>)], 
     let na = w.mesh.level(AIR).n();
     // A task's marks: of each place its entry in the node's list plus one (0: none), of each node whether its path's
     // search found it; each node clears what it marked.
-    crate::par::map_n_init(na, crate::par::UNCOUNTED, || (vec![0u32; places], vec![false; na]), |(entry, found), q| {
-        let nodes = path(w, q, wind[q], found);
-        let (place, _) = &own[q];
-        place.iter().enumerate().for_each(|(e, &p)| entry[p as usize] = e as u32 + 1);
-        let (mut beyond, mut share) = (Vec::new(), vec![0.0; place.len()]);
-        for (k, wk) in nodes {
-            let (places, of) = &own[k];
-            let all: f64 = of.iter().sum::<f64>().max(f64::MIN_POSITIVE);
-            for (&p, &x) in places.iter().zip(of) {
-                if entry[p as usize] == 0 {
-                    beyond.push(p);
-                    share.push(0.0);
-                    entry[p as usize] = share.len() as u32;
+    crate::par::map_n_init(
+        na,
+        crate::par::UNCOUNTED,
+        || (vec![0u32; places], vec![false; na]),
+        |(entry, found), q| {
+            let nodes = path(w, q, wind[q], found);
+            let (place, _) = &own[q];
+            place.iter().enumerate().for_each(|(e, &p)| entry[p as usize] = e as u32 + 1);
+            let (mut beyond, mut share) = (Vec::new(), vec![0.0; place.len()]);
+            for (k, wk) in nodes {
+                let (places, of) = &own[k];
+                let all: f64 = of.iter().sum::<f64>().max(f64::MIN_POSITIVE);
+                for (&p, &x) in places.iter().zip(of) {
+                    if entry[p as usize] == 0 {
+                        beyond.push(p);
+                        share.push(0.0);
+                        entry[p as usize] = share.len() as u32;
+                    }
+                    share[entry[p as usize] as usize - 1] += wk * x / all;
                 }
-                share[entry[p as usize] as usize - 1] += wk * x / all;
             }
-        }
-        place.iter().chain(&beyond).for_each(|&p| entry[p as usize] = 0);
-        (beyond, share)
-    })
+            place.iter().chain(&beyond).for_each(|&p| entry[p as usize] = 0);
+            (beyond, share)
+        },
+    )
 }
 
 /// The nodes node `q`'s drift lands on under its low wind `u`, m/s [east, south], with the share of it each gets
@@ -52,7 +57,8 @@ fn path(w: &World, q: usize, u: [f64; 2], marks: &mut [bool]) -> Vec<(usize, f64
         return vec![(q, 1.0)];
     }
     let (dir, mean) = ([u[0] / speed, u[1] / speed], speed * w.cfg.rain_drift_s);
-    let pts: Vec<[f64; 2]> = (0..ALONG).map(|i| -mean * (-(i as f64 + 0.5) / ALONG as f64).ln_1p()).map(|d| [d * dir[0], d * dir[1]]).collect();
+    let pts: Vec<[f64; 2]> =
+        (0..ALONG).map(|i| -mean * (-(i as f64 + 0.5) / ALONG as f64).ln_1p()).map(|d| [d * dir[0], d * dir[1]]).collect();
     let far = pts.iter().map(|p| p[0].hypot(p[1])).fold(0.0, f64::max);
     // The nodes within its reach and two of their spacings, found outward from it through their links.
     let within = |k: usize| air.offset(q, k)[0].hypot(air.offset(q, k)[1]) <= far + 2.0 * air.area()[k].sqrt();

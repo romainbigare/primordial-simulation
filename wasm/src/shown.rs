@@ -32,7 +32,11 @@ impl Area {
     /// It and `by` samples about it, on a grid `across` x `down` (none stays none).
     pub(crate) fn grown(self, by: usize, (across, down): (usize, usize)) -> Area {
         let [x0, y0, x1, y1] = self.0;
-        if x0 >= x1 { self } else { Area([x0.saturating_sub(by), y0.saturating_sub(by), (x1 + by).min(across), (y1 + by).min(down)]) }
+        if x0 >= x1 {
+            self
+        } else {
+            Area([x0.saturating_sub(by), y0.saturating_sub(by), (x1 + by).min(across), (y1 + by).min(down)])
+        }
     }
     /// Its samples, row by row, as indices of a grid `across` wide.
     pub(crate) fn samples(self, across: usize) -> impl Iterator<Item = usize> {
@@ -42,7 +46,11 @@ impl Area {
     /// Its west column, north row, width and height (all none where it holds no sample).
     fn window(self) -> [usize; 4] {
         let [x0, y0, x1, y1] = self.0;
-        if x0 >= x1 || y0 >= y1 { [0; 4] } else { [x0, y0, x1 - x0, y1 - y0] }
+        if x0 >= x1 || y0 >= y1 {
+            [0; 4]
+        } else {
+            [x0, y0, x1 - x0, y1 - y0]
+        }
     }
 }
 

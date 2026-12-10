@@ -52,6 +52,14 @@ impl World {
             }
         }
         drop(s);
-        Some(Start { edit: e, forcing: Forcing::Rain { storm }, body: None, forced: BTreeMap::new(), landing: None, rain, put: put.into_iter().collect() })
+        Some(Start {
+            edit: e,
+            forcing: Forcing::Rain { storm },
+            body: None,
+            forced: BTreeMap::new(),
+            landing: None,
+            rain,
+            put: put.into_iter().collect(),
+        })
     }
 }

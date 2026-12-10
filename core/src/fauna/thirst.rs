@@ -45,7 +45,13 @@ impl Thirst {
 /// The share of work each slot keeps and the share of its members that die of thirst (`LACK`), where `given` mol of its
 /// cell's liquid is each slot's: the most work at which its need is no more than that and the liquid of what it eats at
 /// that work (eaten as its work); at no work, the share of its need unmet.
-pub(super) fn work(bodies: &[Body; GROUPS], thirsts: &[Thirst; GROUPS], afoot: &[f64; GROUPS], given: &[f64; GROUPS], (dt, lv): (f64, f64)) -> ([f64; GROUPS], [f64; GROUPS]) {
+pub(super) fn work(
+    bodies: &[Body; GROUPS],
+    thirsts: &[Thirst; GROUPS],
+    afoot: &[f64; GROUPS],
+    given: &[f64; GROUPS],
+    (dt, lv): (f64, f64),
+) -> ([f64; GROUPS], [f64; GROUPS]) {
     let (mut work, mut lack) = ([1.0; GROUPS], [0.0; GROUPS]);
     for x in (0..GROUPS).filter(|&x| bodies[x].n > 0.0) {
         let (b, s) = (&bodies[x], &thirsts[x]);
@@ -61,7 +67,11 @@ pub(super) fn work(bodies: &[Body; GROUPS], thirsts: &[Thirst; GROUPS], afoot: &
         let (mut lo, mut hi) = (0.0, 1.0);
         for _ in 0..HALVINGS {
             let mid = 0.5 * (lo + hi);
-            if short(mid) > 0.0 { hi = mid } else { lo = mid }
+            if short(mid) > 0.0 {
+                hi = mid
+            } else {
+                lo = mid
+            }
         }
         work[x] = lo;
     }

@@ -65,7 +65,15 @@ pub(super) fn limited(n: &Near, lean: [f64; 4]) -> [f64; 4] {
     if lean.iter().all(|&d| (lo..=hi).contains(&(own + d))) {
         return lean;
     }
-    let room = |d: f64| if d > 0.0 { (hi - own) / d } else if d < 0.0 { (lo - own) / d } else { 1.0 };
+    let room = |d: f64| {
+        if d > 0.0 {
+            (hi - own) / d
+        } else if d < 0.0 {
+            (lo - own) / d
+        } else {
+            1.0
+        }
+    };
     let scale = lean.iter().map(|&d| room(d)).fold(1.0, f64::min);
     lean.map(|l| l * scale)
 }

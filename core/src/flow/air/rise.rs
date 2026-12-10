@@ -68,7 +68,11 @@ pub(super) fn saturates(full: f64, rise: f64, lower: f64, split: f64, tau: f64) 
     let f = (rise.abs() * tau / lower.max(f64::MIN_POSITIVE)).min(1.0);
     let rho = split / (1.0 - split).max(f64::MIN_POSITIVE);
     let g = 1.0 - f * (1.0 - rho.min(1.0));
-    if rise >= 0.0 { full * g } else { full / g.max(f64::MIN_POSITIVE) }
+    if rise >= 0.0 {
+        full * g
+    } else {
+        full / g.max(f64::MIN_POSITIVE)
+    }
 }
 
 #[cfg(test)]

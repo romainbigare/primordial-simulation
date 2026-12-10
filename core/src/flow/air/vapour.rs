@@ -59,7 +59,24 @@ impl Vapour {
             Some((k, f, reach)) if k == ac.k && f > 0.0 => (f * film / (f + film), reach * held),
             _ => (0.0, 0.0),
         };
-        Vapour { k: ac.k, up, pa: x * per, per, held, kept, wet, pores, share: g.wet, film, second, behind, boil, lv: sp.lv, lf_lv: sp.lf + sp.lv, fusion }
+        Vapour {
+            k: ac.k,
+            up,
+            pa: x * per,
+            per,
+            held,
+            kept,
+            wet,
+            pores,
+            share: g.wet,
+            film,
+            second,
+            behind,
+            boil,
+            lv: sp.lv,
+            lf_lv: sp.lf + sp.lv,
+            fusion,
+        }
     }
     /// The heat `m` mol take from the node as they leave it, J: their fusion and vaporisation enthalpies, less the fusion
     /// enthalpy the node holds for them.
@@ -106,7 +123,8 @@ impl Vapour {
             return None;
         }
         let e = self.film * (s.sat[self.k].at(t) - self.pa) / t;
-        let (share, held) = if self.share == 0.0 || self.share == 1.0 { (1.0, self.held) } else { (1.0 - self.share, self.held.min(self.pores)) };
+        let (share, held) =
+            if self.share == 0.0 || self.share == 1.0 { (1.0, self.held) } else { (1.0 - self.share, self.held.min(self.pores)) };
         (e > 0.0 && held - self.kept - e * dt < self.wet).then_some([share, held - self.kept, e])
     }
     /// What it holds wet over what its pores keep from the air, mol (`exchange::bucket`).

@@ -3,8 +3,20 @@
 //! network to the bodies of standing liquid, which stand each at one level, in one pass (`runoff::surface`), doing
 //! work on its bed; and each body mixes its heat (`basin::mix`).
 
-use super::{drain::{land_drains, springs, under, OffLand}, land::{cells_state, t_now, wet, NONE}, parts::{Leaves, LAND}, potential::apply, range, runoff::surface, Scratch};
-use crate::{store::{Class, LinkFlux}, units::T_FLOOR, World};
+use super::{
+    drain::{land_drains, springs, under, OffLand},
+    land::{cells_state, t_now, wet, NONE},
+    parts::{Leaves, LAND},
+    potential::apply,
+    range,
+    runoff::surface,
+    Scratch,
+};
+use crate::{
+    store::{Class, LinkFlux},
+    units::T_FLOOR,
+    World,
+};
 
 /// The liquid under the surface of every ground node, as the laws under it move it (`drain`): of each liquid `liq[q]`,
 /// `mol[q * n + i]` (its liquid share, `land::wet`, which leaves what the exchange sites hold of a mineral; all of a
@@ -135,6 +147,12 @@ fn slopes(w: &World, s: &Scratch) -> Vec<f64> {
     let (cells, still) = (w.mesh.cells(), w.cfg.phys.still);
     let surface = |i: usize| (s.head[i] - s.pd[i]).max(s.z[i]);
     let drop = |i: usize, k: usize, z: &dyn Fn(usize) -> f64| Some(z(i) - z(cells.around(i).1[k] as usize)).filter(|&d| d > still);
-    let at = |i: usize| if s.basin.is[i] || super::parts::has(s, i) { cells.steepest(i, |k| drop(i, k, &|j| s.z[j])) } else { cells.steepest(i, |k| drop(i, k, &surface)) };
+    let at = |i: usize| {
+        if s.basin.is[i] || super::parts::has(s, i) {
+            cells.steepest(i, |k| drop(i, k, &|j| s.z[j]))
+        } else {
+            cells.steepest(i, |k| drop(i, k, &surface))
+        }
+    };
     crate::par::map_n(cells.n(), crate::par::UNCOUNTED, |i| at(i).map_or(0.0, |way| way.0))
 }

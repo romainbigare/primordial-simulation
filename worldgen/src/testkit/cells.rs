@@ -7,7 +7,10 @@ use pcore::World;
 /// `kg` per m² of the cover of the light-eaters (their genes and label, `life::LIGHT_ROW`) placed in cell `i`
 /// (`cover::place`).
 pub fn cover(w: &mut World, i: usize, kg: f64) {
-    assert!(pcore::cover::place(w, i, 0, crate::life::KINDS[crate::life::LIGHT_ROW].genes, crate::life::LIGHT_ROW as u32, kg), "no room for cover in cell {i}");
+    assert!(
+        pcore::cover::place(w, i, 0, crate::life::KINDS[crate::life::LIGHT_ROW].genes, crate::life::LIGHT_ROW as u32, kg),
+        "no room for cover in cell {i}"
+    );
 }
 
 /// What a garden's ground holds of each mineral and of the key liquid, mol: far more than a cover takes in a month.
@@ -28,7 +31,15 @@ pub fn garden(w: &World, c: &pcore::cover::Cover, (t, moist, sun, tick): (f64, f
     pcore::cover::Around {
         t,
         liquid: if wet { GARDEN_MOL } else { 0.0 },
-        soak: pcore::cover::Soak { moist, filled: pores.wilt + moist * (pores.field - pores.wilt), saturated: 0.0, loose: GARDEN_LOOSE_M, pores, breath: 0.0, pond: 0.0 },
+        soak: pcore::cover::Soak {
+            moist,
+            filled: pores.wilt + moist * (pores.field - pores.wilt),
+            saturated: 0.0,
+            loose: GARDEN_LOOSE_M,
+            pores,
+            breath: 0.0,
+            pond: 0.0,
+        },
         light: c.mark + sun * month,
         gas: 1.0,
         thirst: 0.0,
@@ -75,7 +86,8 @@ pub fn put_kg_m2(w: &mut World, k: usize, i: usize, kg: f64) {
 /// All of substance `k` in the world's ground and the store of its bed, mol.
 pub fn in_all(w: &World, k: usize) -> f64 {
     let n = w.mesh.cells().n();
-    w.store.amounts(Class::Ground)[k * n..(k + 1) * n].iter().sum::<f64>() + w.store.amounts(Class::Deep).get(k * n..(k + 1) * n).map_or(0.0, |v| v.iter().sum::<f64>())
+    w.store.amounts(Class::Ground)[k * n..(k + 1) * n].iter().sum::<f64>()
+        + w.store.amounts(Class::Deep).get(k * n..(k + 1) * n).map_or(0.0, |v| v.iter().sum::<f64>())
 }
 
 /// Thickness of rock-making solids (those that melt above 1000 K, but body matter, which chars before it melts) in the

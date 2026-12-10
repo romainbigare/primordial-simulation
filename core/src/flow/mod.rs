@@ -4,11 +4,14 @@
 //! exchange and wind in one step; `potential` with `stack`: the potential energy of the matter and its booking.
 
 pub(crate) mod air;
+mod basin;
+mod bodies;
+pub mod build;
+mod channel;
 mod creep;
 mod curve;
 mod deep;
 mod drain;
-mod bodies;
 mod inside;
 mod land;
 mod level;
@@ -20,27 +23,27 @@ mod scratch;
 mod shore;
 mod spare;
 mod stack;
-mod basin;
-pub mod build;
-mod channel;
 pub(crate) use air::air_temp;
-pub use runoff::SHEET_LOAD_G;
 pub use air::{band_depths, column, declination, insolation, on_slope, scale_height, sun_by_latitude, Heat, Planet, DOWN, UP};
-pub use potential::total as potential;
-pub use basin::{dry_at, spills, Pool};
 pub(crate) use basin::surface_at;
+pub use basin::{dry_at, spills, Pool};
 pub use channel::Channel;
-pub(crate) use level::level_of;
-pub use inside::{flood_channels, Aftermath, land_shares, levels, lowest, means, sheet_depths, sheet_levels, sheet_runs, shores, streams_now, swollen, FLOOD_LEAST_M3S};
 pub(crate) use inside::sheet_m3;
+pub use inside::{
+    flood_channels, land_shares, levels, lowest, means, sheet_depths, sheet_levels, sheet_runs, shores, streams_now, swollen, Aftermath,
+    FLOOD_LEAST_M3S,
+};
+pub(crate) use level::level_of;
+pub use potential::total as potential;
+pub use runoff::SHEET_LOAD_G;
 pub use shore::{shore, Feet, Shore};
 
 pub(crate) use potential::air_head;
-pub(crate) use stack::gain;
-pub use scratch::Scratch;
 pub(crate) use scratch::FlowView;
+pub use scratch::Scratch;
+pub(crate) use stack::gain;
 
-use crate::{store::Class, AIR, World};
+use crate::{store::Class, World, AIR};
 use land::ground_state;
 use scratch::tables;
 
@@ -211,7 +214,8 @@ fn with(w: &mut World, moving: bool, f: impl FnOnce(&mut World, &mut Scratch)) {
         scratch::refresh(w, &mut s);
         // A new world's ground nodes, before its first step: no plateau, no clouds.
         let st = &mut s.state;
-        (st.tg, st.pk, st.phi, st.cloud, st.parts, st.dissolved) = (vec![0.0; n], vec![land::NONE; n], vec![0.0; n], vec![[0.0; 2]; w.mesh.level(AIR).n()], vec![None; n], vec![0.0; n]);
+        (st.tg, st.pk, st.phi, st.cloud, st.parts, st.dissolved) =
+            (vec![0.0; n], vec![land::NONE; n], vec![0.0; n], vec![[0.0; 2]; w.mesh.level(AIR).n()], vec![None; n], vec![0.0; n]);
     }
     let build = s.cap.len() != n;
     if s.lifts.is_none() && !fresh && (moving || build) {
@@ -292,7 +296,8 @@ pub fn liquid_share(w: &World, k: usize, i: usize, t: f64, plateau: Option<(usiz
 pub(crate) fn store_depth(w: &World, i: usize) -> f64 {
     let (n, t) = (w.mesh.cells().n(), w.t_ground_last(i));
     let deep = w.store.amounts(Class::Deep);
-    let liquid = (0..w.chem.ns()).filter(|&k| w.chem.subs[k].boil > t).map(|k| deep[k * n + i] * w.chem.molar_volume(k, crate::chem::Phase::Liquid));
+    let liquid =
+        (0..w.chem.ns()).filter(|&k| w.chem.subs[k].boil > t).map(|k| deep[k * n + i] * w.chem.molar_volume(k, crate::chem::Phase::Liquid));
     liquid.sum::<f64>() / w.mesh.cells().area()[i]
 }
 

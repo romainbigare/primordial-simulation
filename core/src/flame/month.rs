@@ -1,10 +1,10 @@
 //! The flames of a month: what lights, what burns and the tally of it.
 
+use super::*;
 use crate::cover::Parts;
 use crate::store::{Move, Node};
 use crate::World;
 use serde::{Deserialize, Serialize};
-use super::*;
 
 /// What flames burnt and killed in the cover (`Counters::flame`), kg (plants: a count): the remains on the ground that
 /// flamed and those that smouldered after them; the cured leaves standing (last, `CURED`); the
@@ -38,7 +38,13 @@ impl Flamed {
     fn with(self, o: Flamed) -> Flamed {
         let share = self.share + o.share;
         let mean = |a: f32, b: f32| if share > 0.0 { (a * self.share + b * o.share) / share } else { 0.0 };
-        Flamed { share, length: mean(self.length, o.length), ash: self.ash + o.ash, air: self.air + o.air, crown: mean(self.crown, o.crown) }
+        Flamed {
+            share,
+            length: mean(self.length, o.length),
+            ash: self.ash + o.ash,
+            air: self.air + o.air,
+            crown: mean(self.crown, o.crown),
+        }
     }
 }
 
@@ -124,9 +130,16 @@ pub fn needed(w: &World, i: usize, over: f64) -> Result<f64, Unlit> {
 pub(super) fn flames(w: &mut World, span: f64) -> Option<Vec<(u32, f64)>> {
     let p = Parts::of(&w.chem)?;
     let n = w.mesh.cells().n();
-    let bed_of = |w: &World, i: usize| if crate::contract::land(w, i) > 0.0 { beds(w, &p, i).into_iter().map(Result::ok).collect() } else { Vec::new() };
+    let bed_of = |w: &World, i: usize| {
+        if crate::contract::land(w, i) > 0.0 {
+            beds(w, &p, i).into_iter().map(Result::ok).collect()
+        } else {
+            Vec::new()
+        }
+    };
     let lit_by_edits: Vec<usize> = w.strikes.iter().map(|&i| i as usize).chain(w.heated.iter().map(|h| h.0 as usize)).collect();
-    let mut beds: Vec<Vec<Option<Bed>>> = if span > 0.0 { crate::par::map_n(n, n * BED_WORK, |i| bed_of(w, i)) } else { vec![Vec::new(); n] };
+    let mut beds: Vec<Vec<Option<Bed>>> =
+        if span > 0.0 { crate::par::map_n(n, n * BED_WORK, |i| bed_of(w, i)) } else { vec![Vec::new(); n] };
     let mut known = vec![span > 0.0; n];
     for &i in lit_by_edits.iter().filter(|_| span <= 0.0) {
         (beds[i], known[i]) = (bed_of(w, i), true);
@@ -150,14 +163,20 @@ pub(super) fn flames(w: &mut World, span: f64) -> Option<Vec<(u32, f64)>> {
     }
     let lit = shares(w, &beds, span, &lit_by_heat);
     w.strikes.clear();
-    let on: Vec<Vec<Burning>> = (0..n).map(|i| burnings(w, i, if lit.share[i] > 0.0 { &beds[i] } else { &[] }, &hot[i], lit.crowned[i])).collect();
+    let on: Vec<Vec<Burning>> =
+        (0..n).map(|i| burnings(w, i, if lit.share[i] > 0.0 { &beds[i] } else { &[] }, &hot[i], lit.crowned[i])).collect();
     let load = on.iter().filter(|f| !f.is_empty()).count();
     if load > 0 {
-        crate::life::run_on(w, load, |cells| on[cells].iter().any(|f| !f.is_empty()), |w, d| {
-            for i in d.cells().filter(|&i| !on[i].is_empty()) {
-                burn(w, d, &p, i, &on[i]);
-            }
-        });
+        crate::life::run_on(
+            w,
+            load,
+            |cells| on[cells].iter().any(|f| !f.is_empty()),
+            |w, d| {
+                for i in d.cells().filter(|&i| !on[i].is_empty()) {
+                    burn(w, d, &p, i, &on[i]);
+                }
+            },
+        );
     }
     if !took.is_empty() {
         boiled(w, p.liquid, &took);
@@ -168,7 +187,13 @@ pub(super) fn flames(w: &mut World, span: f64) -> Option<Vec<(u32, f64)>> {
 /// The beds `beds` of every cell a flame lit in the cells `from` can reach, found where not `known` yet (`bed_of`): the
 /// cells round each cell whose beds carry a flame, from those cells on (`join::run` moves only through such cells and
 /// reads the beds of the cells round them).
-pub(super) fn reachable(w: &World, beds: &mut [Vec<Option<Bed>>], known: &mut [bool], from: &[usize], bed_of: impl Fn(&World, usize) -> Vec<Option<Bed>>) {
+pub(super) fn reachable(
+    w: &World,
+    beds: &mut [Vec<Option<Bed>>],
+    known: &mut [bool],
+    from: &[usize],
+    bed_of: impl Fn(&World, usize) -> Vec<Option<Bed>>,
+) {
     let carries = |b: &[Option<Bed>]| b.iter().flatten().any(Bed::carries);
     let mut queued = vec![false; beds.len()];
     let mut next: Vec<usize> = from.iter().copied().filter(|&i| carries(&beds[i]) && !std::mem::replace(&mut queued[i], true)).collect();
@@ -193,14 +218,18 @@ pub(super) fn reachable(w: &World, beds: &mut [Vec<Option<Bed>>], known: &mut [b
 pub(super) fn boiled(w: &mut World, liquid: usize, took: &[(usize, f64, f64)]) {
     use crate::chem::Heat;
     let s = &w.chem.subs[liquid];
-    let moves: Vec<Move> = took.iter().flat_map(|&(i, heat, kg)| {
-        let (t, molten) = (w.thaw_last(i).0, w.molten_last(liquid, i));
-        let mol = (kg / s.molar_mass).min(w.g(liquid, i).max(0.0));
-        // The vapour takes its own heat from the ground, and the latent heat that lifts it out of its phase from the heat added.
-        let vapour = Move { from: Node::ground(i), to: Node::aside(i), k: liquid as u16, mol, heat: mol * (s.cp() * t + s.latent_gas()) };
-        let rest = (heat - mol * (s.latent_gas() - s.lf() * molten)).max(0.0);
-        [vapour, Move { from: Node::ground(i), to: Node::air(w.mesh.up(i, 0, crate::AIR)), k: 0, mol: 0.0, heat: rest }]
-    }).collect();
+    let moves: Vec<Move> = took
+        .iter()
+        .flat_map(|&(i, heat, kg)| {
+            let (t, molten) = (w.thaw_last(i).0, w.molten_last(liquid, i));
+            let mol = (kg / s.molar_mass).min(w.g(liquid, i).max(0.0));
+            // The vapour takes its own heat from the ground, and the latent heat that lifts it out of its phase from the heat added.
+            let vapour =
+                Move { from: Node::ground(i), to: Node::aside(i), k: liquid as u16, mol, heat: mol * (s.cp() * t + s.latent_gas()) };
+            let rest = (heat - mol * (s.latent_gas() - s.lf() * molten)).max(0.0);
+            [vapour, Move { from: Node::ground(i), to: Node::air(w.mesh.up(i, 0, crate::AIR)), k: 0, mol: 0.0, heat: rest }]
+        })
+        .collect();
     crate::store::apply(w, &[], &moves);
 }
 

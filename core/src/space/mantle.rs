@@ -38,8 +38,15 @@ const CLOSE_M: f64 = 1e-6;
 /// The depth of the loose ground of each sample of grid `g`, m: what `settled` on it over the last `years`, m, and the
 /// mantle (the module's doc) where the ground lowers at `lowers`, m a year, drains `drained`, m², and stands at heights
 /// `h`, m, its loose ground creeping at `creep`, m² a year at `CREEP_DEPTH_M` of depth.
-pub(super) fn mantle(g: &Grid, (h, drained): (&[f64], &[f64]), (settled, lowers): (&[f64], &[f64]), (creep, years): (f64, f64)) -> Vec<f64> {
-    (0..g.n()).map(|k| depth((settled[k], lowers[k]), (slope(g, &|j| h[j], k), drained[k] / g.dy), (settled[k] / years * g.dy, creep))).collect()
+pub(super) fn mantle(
+    g: &Grid,
+    (h, drained): (&[f64], &[f64]),
+    (settled, lowers): (&[f64], &[f64]),
+    (creep, years): (f64, f64),
+) -> Vec<f64> {
+    (0..g.n())
+        .map(|k| depth((settled[k], lowers[k]), (slope(g, &|j| h[j], k), drained[k] / g.dy), (settled[k] / years * g.dy, creep)))
+        .collect()
 }
 
 /// The loose ground of sample `k` of grid `g` once edits shaped each sample j by `shaped(j)` m (raised; lowered where
@@ -50,7 +57,13 @@ pub(super) fn mantle(g: &Grid, (h, drained): (&[f64], &[f64]), (settled, lowers)
 /// on it from upslope, as an edit is over in no time), the creep taking what settled with the rest. So ground the
 /// edits barely tilted keeps nearly all its own. Returns its depth and what of it settled, m (never more than its
 /// depth). Unshaped, it keeps its own.
-pub(super) fn edited(g: &Grid, k: usize, (h, drained): (&dyn Fn(usize) -> f64, f64), (loose, settled): (f64, f64), shaped: &dyn Fn(usize) -> f64) -> [f64; 2] {
+pub(super) fn edited(
+    g: &Grid,
+    k: usize,
+    (h, drained): (&dyn Fn(usize) -> f64, f64),
+    (loose, settled): (f64, f64),
+    shaped: &dyn Fn(usize) -> f64,
+) -> [f64; 2] {
     if shaped(k) == 0.0 {
         return [loose, settled];
     }

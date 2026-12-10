@@ -67,7 +67,11 @@ impl Shore<'_> {
         let (mut lo, mut hi) = (0.0, self.top());
         for _ in 0..LINE_HALVINGS {
             let mid = 0.5 * (lo + hi);
-            if self.above(mid) > area { lo = mid } else { hi = mid }
+            if self.above(mid) > area {
+                lo = mid
+            } else {
+                hi = mid
+            }
         }
         hi
     }
@@ -83,7 +87,11 @@ impl Shore<'_> {
     /// below its line, or a line found over ground all deeper than its kind's reach), the highest floor's: plants stand
     /// on ground.
     pub fn holding(&self, h: f64) -> f64 {
-        if self.above(h) > 0.0 { h } else { self.top() }
+        if self.above(h) > 0.0 {
+            h
+        } else {
+            self.top()
+        }
     }
     /// What a kind finds above its line `h` (`Feet`) whose roots get the oxidising gas under liquid as deep as `reach`,
     /// m, roots `roots` m deep: where liquid stands `d` deep over its ground they work over (`reach` − d) / `roots` of
@@ -95,7 +103,15 @@ impl Shore<'_> {
             let x = self.level(q, p);
             // The part's sums under the heights read below, each found once (`Part::under_x`).
             let (at_x, at_y, at_reach) = (p.under_x(x), p.under_x(y), p.under_x(x - reach));
-            let a = |z: f64| if z == x { at_x[0] } else if z == y { at_y[0] } else { p.under_x(z)[0] };
+            let a = |z: f64| {
+                if z == x {
+                    at_x[0]
+                } else if z == y {
+                    at_y[0]
+                } else {
+                    p.under_x(z)[0]
+                }
+            };
             f.land += p.area() - a(x.max(y));
             f.wet += (at_x[0] - at_y[0]).max(0.0);
             let lo = y.max(x - reach);

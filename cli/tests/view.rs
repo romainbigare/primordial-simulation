@@ -13,7 +13,9 @@ fn a_window_of_a_snapshot_is_drawn_at_the_pixels_asked_for() {
     let (dir, png) = (dir.to_str().unwrap(), |d: &str| format!("{d}/window.png"));
     assert!(ew(&["run", "--size", "12", "--years", "1", "--frames-every", "1000", "--out", dir]).status.success());
     let (snapshot, file) = (format!("{dir}/snap_00001.bin.gz"), png(dir));
-    let view = |layer: &str| ew(&["view", "--from", &snapshot, "--window", "2.5,3,4,4", "--px", "40", "--edges", "--layer", layer, "--out", &file]);
+    let view = |layer: &str| {
+        ew(&["view", "--from", &snapshot, "--window", "2.5,3,4,4", "--px", "40", "--edges", "--layer", layer, "--out", &file])
+    };
     assert!(view("depth").status.success());
     let info = png::Decoder::new(std::fs::File::open(&file).unwrap()).read_info().unwrap();
     assert_eq!((info.info().width, info.info().height), (40, 40));

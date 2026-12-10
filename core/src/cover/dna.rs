@@ -1,7 +1,7 @@
 //! The genes of a slot as its month reads them, decoded once (`Dna::of`): each is a log10 or a power of 2, and a slot's
 //! month reads them in the light reaction, the upkeep, the building and the seeds.
 
-use super::{NG, FIX, FROST, LEAF, LIGHT, MOIST, REPAIR, STORE, WALLS};
+use super::{FIX, FROST, LEAF, LIGHT, MOIST, NG, REPAIR, STORE, WALLS};
 use crate::math::dec;
 
 /// What a slot's genes mean in its month: its capture area per kg of living cover, m²/kg (`LEAF`); its liquid need and
@@ -24,6 +24,16 @@ pub(super) struct Dna {
 impl Dna {
     /// The genes `g` decoded.
     pub(super) fn of(ph: &crate::Physics, g: &[f32; NG]) -> Dna {
-        Dna { leaf: dec(g[LEAF]), moist: dec(g[MOIST]), light: dec(g[LIGHT]), store: dec(g[STORE]), walls: dec(g[WALLS]), fix: dec(g[FIX]), repair: dec(g[REPAIR]), mend: ph.repair(g[REPAIR] as f64), frost: g[FROST] as f64 }
+        Dna {
+            leaf: dec(g[LEAF]),
+            moist: dec(g[MOIST]),
+            light: dec(g[LIGHT]),
+            store: dec(g[STORE]),
+            walls: dec(g[WALLS]),
+            fix: dec(g[FIX]),
+            repair: dec(g[REPAIR]),
+            mend: ph.repair(g[REPAIR] as f64),
+            frost: g[FROST] as f64,
+        }
     }
 }

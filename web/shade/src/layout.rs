@@ -24,7 +24,11 @@ const PAGE_NUMBERS: [(&str, &str, Number); 17] = [
     ("SURE_PACK", "A kind's form and how surely it is drawn share one number: form + this x sure (lib/mark.wgsl).", Number::Real(0.5)),
     ("SHED_STEPS", "A kind's shedding in whole steps, packed with its tenderness (lib/mark.wgsl).", Number::Real(8.0)),
     ("TENDER_PACK", "A kind's tenderness to frost, under one, is packed times this (lib/mark.wgsl).", Number::Real(0.99)),
-    ("LEFT_STEPS", "A kind's leaves left in steps of 1 over this, packed with how closed its crown is (lib/mark.wgsl).", Number::Real(100.0)),
+    (
+        "LEFT_STEPS",
+        "A kind's leaves left in steps of 1 over this, packed with how closed its crown is (lib/mark.wgsl).",
+        Number::Real(100.0),
+    ),
     ("PLANES_DOWN", "The kinds' table lays its planes this many under each other (lib/mark_kinds.wgsl).", Number::Whole(32)),
     ("REAL_WRAP_S", "The real seconds the page's clock wraps at (lib/water.wgsl, between.ts).", Number::Real(4096.0)),
     ("BODIES_IN_VIEW", "The bodies the draw holds at most (lib/body_marks.wgsl, bodies.ts).", Number::Whole(48)),
@@ -64,7 +68,9 @@ struct FieldLayers {
 /// field) two layers of where the cell's other patches lie, the dead walls (the words of `TABLE_DEAD`), and the fields
 /// of the other patches.
 fn field_layers() -> FieldLayers {
-    let Number::Whole(lattices) = PAGE_NUMBERS.iter().find(|n| n.0 == "COVER_LATTICES").expect("the lattices").2 else { panic!("the lattices are whole") };
+    let Number::Whole(lattices) = PAGE_NUMBERS.iter().find(|n| n.0 == "COVER_LATTICES").expect("the lattices").2 else {
+        panic!("the lattices are whole")
+    };
     let dead_words = records().into_iter().find(|r| r.name == "TABLE_DEAD").expect("the dead walls' record").words.len();
     let named: Vec<_> = FIELD_LAYER_NAMES.iter().enumerate().map(|(i, (ts, wgsl, doc))| (*ts, *wgsl, *doc, lattices + i)).collect();
     let per_patch = lattices + FIELD_LAYER_NAMES.len();
@@ -122,7 +128,8 @@ fn camel(name: &str) -> String {
     name.split('_').enumerate().map(|(i, part)| if i == 0 { part.to_string() } else { part[..1].to_uppercase() + &part[1..] }).collect()
 }
 
-const GENERATED: &str = "Written by `cargo run -p ew-shade -- layout` (web/shade/src/layout.rs): do not edit; `npm run build` writes it again.";
+const GENERATED: &str =
+    "Written by `cargo run -p ew-shade -- layout` (web/shade/src/layout.rs): do not edit; `npm run build` writes it again.";
 
 /// `lib/layout.wgsl`: the numbers and the planes as constants.
 pub fn wgsl() -> String {
@@ -140,7 +147,16 @@ pub fn wgsl() -> String {
     out += &format!("// The first layer of the dead walls of a cell's patches.\nconst DEAD_LAYER = {};\n", f.dead);
     out += &format!("// The first layer of the field of a cell's second patch.\nconst PATCH_FIELDS = {};\n", f.patch_fields);
     out += "// The planes of the cells' table (land.wgsl): of the core's numbers, then the page's.\n";
-    for (name, v) in [("GROUND", p.ground), ("LIQUID", p.liquid), ("SOIL", p.soil), ("SURFACE", p.surface), ("LAND_ICE", p.land_ice), ("VIEW", p.view), ("GRAIN_SHIFT", p.grain_shift), ("PLANES", p.all)] {
+    for (name, v) in [
+        ("GROUND", p.ground),
+        ("LIQUID", p.liquid),
+        ("SOIL", p.soil),
+        ("SURFACE", p.surface),
+        ("LAND_ICE", p.land_ice),
+        ("VIEW", p.view),
+        ("GRAIN_SHIFT", p.grain_shift),
+        ("PLANES", p.all),
+    ] {
         out += &format!("const {name} = {v};\n");
     }
     out
@@ -152,7 +168,11 @@ pub fn typescript(bindings: &BTreeMap<String, u32>) -> String {
     let mut out = format!("// {GENERATED}\n");
     for r in records() {
         let words: Vec<String> = r.words.iter().enumerate().map(|(i, w)| format!("{w}: {}", r.at + i)).collect();
-        out += &format!("/** The place of each word of the record `{0}` (view/src/layout.rs), by name. */\nexport const {0} = {{ {1} }} as const;\n", r.name, words.join(", "));
+        out += &format!(
+            "/** The place of each word of the record `{0}` (view/src/layout.rs), by name. */\nexport const {0} = {{ {1} }} as const;\n",
+            r.name,
+            words.join(", ")
+        );
         out += &format!("/** The words of the record `{0}`. */\nexport const {0}_WORDS = {1};\n", r.name, r.words.len());
     }
     for (name, doc, n) in all_numbers() {
@@ -165,10 +185,18 @@ pub fn typescript(bindings: &BTreeMap<String, u32>) -> String {
     out += &format!("/** The first of the two layers of where a cell's other patches lie. */\nexport const PLACES_LAYER = {};\n", f.places);
     out += &format!("/** The first layer of the dead walls of a cell's patches. */\nexport const DEAD_LAYER = {};\n", f.dead);
     out += &format!("/** The first layer of the field of a cell's second patch. */\nexport const PATCH_FIELDS = {};\n", f.patch_fields);
-    let planes: Vec<String> = [("ground", p.ground), ("liquid", p.liquid), ("soil", p.soil), ("surface", p.surface), ("landIce", p.land_ice), ("view", p.view), ("grainShift", p.grain_shift)]
-        .iter()
-        .map(|(name, v)| format!("{name}: {v}"))
-        .collect();
+    let planes: Vec<String> = [
+        ("ground", p.ground),
+        ("liquid", p.liquid),
+        ("soil", p.soil),
+        ("surface", p.surface),
+        ("landIce", p.land_ice),
+        ("view", p.view),
+        ("grainShift", p.grain_shift),
+    ]
+    .iter()
+    .map(|(name, v)| format!("{name}: {v}"))
+    .collect();
     out += &format!("/** The planes of the cells' table, of four numbers a square (land.wgsl), by name. */\nexport const TABLE_PLANE = {{ {} }} as const;\n", planes.join(", "));
     out += &format!("/** The planes of the cells' table. */\nexport const TABLE_PLANES = {};\n", p.all);
     out += &format!("/** The number of a square's table where its saturation index goes: the first past the core's row. */\nexport const TABLE_SATURATED_AT = {};\n", p.saturated_at);

@@ -50,7 +50,9 @@ pub(super) fn seat(alike: f32, slots: &Slots, (genes, root): (&[f32; NG], u32), 
     if let Some(y) = kin::empty(&slots.root) {
         return Some((y, true));
     }
-    let poorest = (0..FS).filter(|&y| slots.root[y] != NO_ROOT && slots.net[y] < 0.0 && !not.contains(&y)).min_by(|&a, &z| slots.net[a].total_cmp(&slots.net[z]));
+    let poorest = (0..FS)
+        .filter(|&y| slots.root[y] != NO_ROOT && slots.net[y] < 0.0 && !not.contains(&y))
+        .min_by(|&a, &z| slots.net[a].total_cmp(&slots.net[z]));
     poorest.map(|y| (y, true))
 }
 
@@ -86,7 +88,13 @@ pub(super) fn take_slot(f: &mut Fauna, y: usize, (genes, root): (&[f32; NG], u32
 /// a slot in deficit it takes (not its own, nor one whose newborns still wait in `waiting`) dies as remains (its
 /// members added to `died`); with no room it stays in its parent slot with no new genes. Its young count becomes whole
 /// where it is under `N_WHOLE` (`whole`).
-pub(super) fn lodge(w: &World, (f, p): (&mut Fauna, &Packet), (sub, mm): (&[usize; NF], &[f64; NF]), (r, b, died): (&mut Rng, &mut Books<0>, &mut f64), waiting: &[usize]) {
+pub(super) fn lodge(
+    w: &World,
+    (f, p): (&mut Fauna, &Packet),
+    (sub, mm): (&[usize; NF], &[f64; NF]),
+    (r, b, died): (&mut Rng, &mut Books<0>, &mut f64),
+    waiting: &[usize],
+) {
     let (x, root) = (p.x, f.root[p.x]);
     let genes = kin::mutate(&f.genes[x], &RANGE, w.cfg.phys.mut_size, r);
     let not: Vec<usize> = waiting.iter().copied().chain([x]).collect();

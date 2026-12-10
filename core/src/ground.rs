@@ -1,11 +1,22 @@
 //! Heat of ground and air nodes: heat capacities, temperatures, melting plateaus, and the heat above `T_FLOOR`.
 
-use crate::{bits::Bits, chem::{self, Chemistry}, params::Config, store::{Class, Node}, units::T_FLOOR, world::World};
+use crate::{
+    bits::Bits,
+    chem::{self, Chemistry},
+    params::Config,
+    store::{Class, Node},
+    units::T_FLOOR,
+    world::World,
+};
 
 /// The share of a wanted amount that was really given (exactly 1 when all of it was).
 #[inline]
 pub(crate) fn share(took: f64, want: f64) -> f64 {
-    if took >= want { 1.0 } else { took / want }
+    if took >= want {
+        1.0
+    } else {
+        took / want
+    }
 }
 
 /// Heat capacity of the skin of a ground node's bed, J/K: `skin_m` of its bonded amounts at their mean heat capacity
@@ -22,7 +33,11 @@ pub(crate) fn skin_cap(chem: &Chemistry, cfg: &Config, area: f64, ks: impl IntoI
 /// Heat capacity of the skin of a bed of `area` m² whose bonded amounts hold `c` J/K in `v` m³ (`skin_cap`), J/K.
 #[inline]
 pub(crate) fn skin_of(cfg: &Config, area: f64, c: f64, v: f64) -> f64 {
-    if v > 0.0 { c / v * cfg.skin_m * area } else { 0.0 }
+    if v > 0.0 {
+        c / v * cfg.skin_m * area
+    } else {
+        0.0
+    }
 }
 
 /// Heat capacity of amounts `amt` (mol) of the substances `ks`, J/K: each amount times its heat capacity per mol `cp`.
@@ -113,7 +128,8 @@ impl World {
         let (c, g) = (self.heat_cap_ground(i).max(1.0), self.stock(Node::ground(i)));
         let mut ks: Vec<(f64, usize)> = (0..self.chem.ns()).filter(|&k| g(k) > 0.0).map(|k| (self.chem.melt_in(k, &g), k)).collect();
         ks.sort_by(|a, b| a.0.total_cmp(&b.0));
-        let th = melting(c, self.store.heat(Class::Ground)[i], self.chem.ns(), ks.iter().map(|&(tm, k)| (tm, k, g(k) * self.chem.subs[k].lf)));
+        let th =
+            melting(c, self.store.heat(Class::Ground)[i], self.chem.ns(), ks.iter().map(|&(tm, k)| (tm, k, g(k) * self.chem.subs[k].lf)));
         (th.t, th.on)
     }
     /// Temperature of the ground of cell `i` as life and the shell read it, K, with its plateau: Flow's solve at its
@@ -198,7 +214,8 @@ impl World {
             return z;
         }
         let (t, pl) = self.thaw(i);
-        let solid = |k: usize| (self.b(k, i) + self.g(k, i) * (1.0 - self.molten(k, i, t, pl))) * self.chem.molar_volume(k, chem::Phase::Solid);
+        let solid =
+            |k: usize| (self.b(k, i) + self.g(k, i) * (1.0 - self.molten(k, i, t, pl))) * self.chem.molar_volume(k, chem::Phase::Solid);
         let v: f64 = (0..self.chem.ns()).map(solid).sum();
         self.base_z + v / self.mesh.cells().area()[i]
     }

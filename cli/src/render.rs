@@ -18,7 +18,27 @@ const SIDE_BY_SIDE: usize = 5;
 /// for roots, what the year's rain leaves after what rises (its yield), the share of its pores its liquid fills, what rises from it, its texture, the cell's (soil), its organic
 /// share, the minerals it holds, how easily flowing liquid carries it off, its slow organic matter, how fast its dead
 /// frame rots, and the terrain's sample's texture under each pixel (texture, `SAMPLED`).
-pub const PANELS: [&str; 19] = ["map", "temperature", "rain", "life", "depth", "land", "kinds", "conductivity", "water", "yield", "wetness", "rise", "soil", "organic", "minerals", "erodibility", "slow", "rot", "texture"];
+pub const PANELS: [&str; 19] = [
+    "map",
+    "temperature",
+    "rain",
+    "life",
+    "depth",
+    "land",
+    "kinds",
+    "conductivity",
+    "water",
+    "yield",
+    "wetness",
+    "rise",
+    "soil",
+    "organic",
+    "minerals",
+    "erodibility",
+    "slow",
+    "rot",
+    "texture",
+];
 /// The panel drawn by the terrain's samples, not by the cells: the last.
 const SAMPLED: usize = PANELS.len() - 1;
 /// The first of the loose ground's panels in `PANELS`.
@@ -119,25 +139,49 @@ impl<'a> Look<'a> {
             // Saturated conductivity, m/s, on a log scale: a clay's 1e-7 dark, a sand's 1e-4 pale.
             0 => ramp(&[(-7.0, [60, 30, 20]), (-6.0, [170, 90, 40]), (-5.0, [240, 200, 90]), (-4.0, [250, 250, 220])], soil.seep.log10()),
             // The liquid the loose ground holds between the wilting point and field capacity, mm.
-            1 => ramp(&[(0.0, [240, 230, 200]), (40.0, [200, 210, 140]), (120.0, [90, 170, 120]), (300.0, [30, 90, 160])], soil.for_roots(f.loose[i]) * 1e3),
+            1 => ramp(
+                &[(0.0, [240, 230, 200]), (40.0, [200, 210, 140]), (120.0, [90, 170, 120]), (300.0, [30, 90, 160])],
+                soil.for_roots(f.loose[i]) * 1e3,
+            ),
             // Rain less what rises, mm a year: what runs off and sinks.
-            2 => ramp(&[(-200.0, [190, 60, 40]), (0.0, [240, 235, 220]), (300.0, [110, 170, 220]), (1000.0, [20, 50, 150])], self.mm_a_year(w.rain[i] as f64 - w.evap[i] as f64)),
+            2 => ramp(
+                &[(-200.0, [190, 60, 40]), (0.0, [240, 235, 220]), (300.0, [110, 170, 220]), (1000.0, [20, 50, 150])],
+                self.mm_a_year(w.rain[i] as f64 - w.evap[i] as f64),
+            ),
             // The share of the pores the liquid fills.
             3 => ramp(&[(0.0, [200, 150, 90]), (0.3, [230, 220, 160]), (0.6, [110, 180, 120]), (1.0, [30, 70, 160])], self.wet[i]),
             // The texture.
             5 => texture(&w.soil[i].texture),
             // What rises, mm a year.
-            4 => ramp(&[(0.0, [240, 235, 220]), (300.0, [200, 210, 120]), (700.0, [70, 160, 90]), (1200.0, [20, 90, 70])], self.mm_a_year(w.evap[i] as f64)),
+            4 => ramp(
+                &[(0.0, [240, 235, 220]), (300.0, [200, 210, 120]), (700.0, [70, 160, 90]), (1200.0, [20, 90, 70])],
+                self.mm_a_year(w.evap[i] as f64),
+            ),
             // Its slow organic matter, kg/m², on a log scale: 0.01 pale, 10 black-brown.
-            9 => ramp(&[(-2.0, [235, 225, 200]), (-1.0, [180, 150, 100]), (0.0, [100, 70, 40]), (1.0, [30, 20, 10])], self.ground[i].slow.max(1e-9).log10()),
+            9 => ramp(
+                &[(-2.0, [235, 225, 200]), (-1.0, [180, 150, 100]), (0.0, [100, 70, 40]), (1.0, [30, 20, 10])],
+                self.ground[i].slow.max(1e-9).log10(),
+            ),
             // How fast its dead frame rots, a year, on a log scale: 0.01 blue (peat), 1 orange.
-            10 => ramp(&[(-2.0, [30, 50, 120]), (-1.0, [100, 150, 170]), (-0.5, [220, 210, 150]), (0.0, [230, 120, 40])], self.ground[i].rot.max(1e-9).log10()),
+            10 => ramp(
+                &[(-2.0, [30, 50, 120]), (-1.0, [100, 150, 170]), (-0.5, [220, 210, 150]), (0.0, [230, 120, 40])],
+                self.ground[i].rot.max(1e-9).log10(),
+            ),
             // Its erodibility against a loam's, on a log scale: a thirtieth dark, a loam's yellow, four times red.
-            8 => ramp(&[(-1.5, [40, 40, 80]), (-0.5, [90, 140, 170]), (0.0, [240, 220, 120]), (0.6, [200, 40, 30])], w.soil[i].texture.erodibility().max(1e-9).log10()),
+            8 => ramp(
+                &[(-1.5, [40, 40, 80]), (-0.5, [90, 140, 170]), (0.0, [240, 220, 120]), (0.6, [200, 40, 30])],
+                w.soil[i].texture.erodibility().max(1e-9).log10(),
+            ),
             // The minerals the ground holds, mol/m², on a log scale: 1e-3 pale, 1 dark green.
-            7 => ramp(&[(-3.0, [240, 230, 210]), (-2.0, [200, 200, 140]), (-1.0, [110, 160, 80]), (0.0, [30, 90, 40])], self.minerals(i).max(1e-9).log10()),
+            7 => ramp(
+                &[(-3.0, [240, 230, 210]), (-2.0, [200, 200, 140]), (-1.0, [110, 160, 80]), (0.0, [30, 90, 40])],
+                self.minerals(i).max(1e-9).log10(),
+            ),
             // The organic share of the solids' volume, on a log scale: 1e-5 pale, 1e-2 dark.
-            _ => ramp(&[(-5.0, [235, 225, 200]), (-4.0, [190, 160, 110]), (-3.0, [120, 85, 50]), (-2.0, [50, 30, 15])], w.soil[i].texture.organic.max(1e-9).log10()),
+            _ => ramp(
+                &[(-5.0, [235, 225, 200]), (-4.0, [190, 160, 110]), (-3.0, [120, 85, 50]), (-2.0, [50, 30, 15])],
+                w.soil[i].texture.organic.max(1e-9).log10(),
+            ),
         }
     }
 
@@ -161,7 +205,10 @@ impl<'a> Look<'a> {
             GROUND.. => self.ground(panel, i),
             1 => ramp(&[(240.0, [40, 40, 160]), (273.0, [200, 220, 255]), (288.0, [250, 220, 120]), (305.0, [200, 40, 30])], f.t[i]),
             // Condensed substance falling, mol/(m² year), on a log scale (1e4 is about 0.2 m of liquid).
-            2 => ramp(&[(3.0, [235, 225, 200]), (4.0, [190, 200, 140]), (4.5, [110, 180, 110]), (5.0, [40, 110, 170]), (5.5, [20, 40, 120])], (w.rain[i] as f64 * YEAR_S).max(1.0).log10()),
+            2 => ramp(
+                &[(3.0, [235, 225, 200]), (4.0, [190, 200, 140]), (4.5, [110, 180, 110]), (5.0, [40, 110, 170]), (5.5, [20, 40, 120])],
+                (w.rain[i] as f64 * YEAR_S).max(1.0).log10(),
+            ),
             3 => {
                 let base = if f.depth[i] > STANDING_M { [40, 50, 70] } else { [90, 85, 80] };
                 ramp(&[(-1.5, base), (0.0, [60, 120, 40]), (1.5, [30, 200, 40])], green.max(1e-9).log10())
@@ -170,7 +217,10 @@ impl<'a> Look<'a> {
             // depth finer warmer.
             _ => {
                 let finer = w.map.leaves()[i].depth as f64 - w.map.square_depth() as f64;
-                ramp(&[(-2.0, [60, 60, 70]), (0.0, [200, 200, 200]), (1.0, [250, 210, 80]), (2.0, [230, 110, 30]), (3.0, [170, 20, 20])], finer)
+                ramp(
+                    &[(-2.0, [60, 60, 70]), (0.0, [200, 200, 200]), (1.0, [250, 210, 80]), (2.0, [230, 110, 30]), (3.0, [170, 20, 20])],
+                    finer,
+                )
             }
         }
     }
@@ -191,7 +241,13 @@ impl<'a> Look<'a> {
             ramp(&[(4.5, [120, 175, 225]), (5.5, [50, 110, 215]), (6.5, [20, 50, 170])], (w.liquid_flux[i] as f64).log10())
         } else {
             ramp(
-                &[(0.0, [120, 160, 90]), (400.0, [150, 170, 100]), (1000.0, [170, 150, 110]), (1800.0, [140, 120, 105]), (2600.0, [200, 200, 200])],
+                &[
+                    (0.0, [120, 160, 90]),
+                    (400.0, [150, 170, 100]),
+                    (1000.0, [170, 150, 110]),
+                    (1800.0, [140, 120, 105]),
+                    (2600.0, [200, 200, 200]),
+                ],
                 f.z[i],
             )
         };
@@ -236,8 +292,25 @@ pub fn table(w: &World, path: &str) -> Result<(), String> {
         let (rain, rise) = (look.mm_a_year(w.rain[i] as f64), look.mm_a_year(w.evap[i] as f64));
         out += &format!(
             "{i},{},{open},{},{},{},{rain},{rise},{},{lead},{},{},{},{},{},{},{},{},{},{},{},{},{},{}\n",
-            a, f.z[i], f.ice[i], f.t[i], look.green[i], t.coarse, t.fine, t.organic, p.porosity, p.field, p.wilt, p.seep, f.loose[i],
-            p.for_roots(f.loose[i]) * 1e3, look.wet[i], g.slow, g.minerals[0], g.minerals[1], t.erodibility()
+            a,
+            f.z[i],
+            f.ice[i],
+            f.t[i],
+            look.green[i],
+            t.coarse,
+            t.fine,
+            t.organic,
+            p.porosity,
+            p.field,
+            p.wilt,
+            p.seep,
+            f.loose[i],
+            p.for_roots(f.loose[i]) * 1e3,
+            look.wet[i],
+            g.slow,
+            g.minerals[0],
+            g.minerals[1],
+            t.erodibility()
         );
     }
     std::fs::write(path, out).map_err(|e| format!("{path}: {e}"))
@@ -245,13 +318,17 @@ pub fn table(w: &World, path: &str) -> Result<(), String> {
 
 /// The names of the genes in the takers' table (a column `gene_NAME` each): its genes in the order of `pcore::fauna` (`MASS` to
 /// `FAITH`).
-const GENE_COLUMNS: [&str; pcore::fauna::NG] = ["mass", "child", "young", "enzyme", "reach", "keep", "coat", "repair", "roam", "forage", "crowd", "warm", "faith", "strength", "fear"];
+const GENE_COLUMNS: [&str; pcore::fauna::NG] =
+    ["mass", "child", "young", "enzyme", "reach", "keep", "coat", "repair", "roam", "forage", "crowd", "warm", "faith", "strength", "fear"];
 
 /// Write a table of the takers of `w` to `path` (CSV, one row a held slot): the cell, its centre and side in squares
 /// from the map's north-west corner, the slot, the starting kind it descends from, its adults, its young, its living
 /// mass (kg, and per km² of the cell's land), its running balance (J per kg living a month) and its genes.
 pub fn takers(w: &World, path: &str) -> Result<(), String> {
-    let mut out = format!("cell,x_sq,y_sq,side_sq,slot,root,adults,young,living_kg,living_kg_km2,net_j_kg_month,{}\n", GENE_COLUMNS.map(|g| format!("gene_{g}")).join(","));
+    let mut out = format!(
+        "cell,x_sq,y_sq,side_sq,slot,root,adults,young,living_kg,living_kg_km2,net_j_kg_month,{}\n",
+        GENE_COLUMNS.map(|g| format!("gene_{g}")).join(",")
+    );
     if let Some(p) = pcore::life::Parts::of(&w.chem) {
         let (mm, land) = (pcore::fauna::mm(&w.chem, &p), pcore::contract::lands(w));
         for (i, &land) in land.iter().enumerate() {
@@ -262,7 +339,14 @@ pub fn takers(w: &World, path: &str) -> Result<(), String> {
                 let kg = f.living(&mm, slot);
                 let per_km2 = if land > 0.0 { kg / land * pcore::units::M2_PER_KM2 } else { 0.0 };
                 let genes: Vec<String> = f.genes[slot].iter().map(f32::to_string).collect();
-                out += &format!("{i},{x},{y},{side},{slot},{},{},{},{kg},{per_km2},{},{}\n", f.root[slot], f.n[slot], f.n[pcore::fauna::FS + slot], f.net[slot], genes.join(","));
+                out += &format!(
+                    "{i},{x},{y},{side},{slot},{},{},{},{kg},{per_km2},{},{}\n",
+                    f.root[slot],
+                    f.n[slot],
+                    f.n[pcore::fauna::FS + slot],
+                    f.net[slot],
+                    genes.join(",")
+                );
             }
         }
     }
@@ -318,7 +402,8 @@ pub fn window(w: &World, window: [f64; 4], px: usize, panel: &str, edges: bool, 
     let (look, cells) = (Look::new(w), raster(w, window, px, down));
     // The distance between two pixels, m.
     let step = w.map.side * window[2] / px as f64;
-    let sampled = (panel == SAMPLED).then(|| (pcore::soil::samples(w), w.terrain.samples(w.terrain.seed, &w.map, (w.cfg.lat_south, w.cfg.lat_north))));
+    let sampled = (panel == SAMPLED)
+        .then(|| (pcore::soil::samples(w), w.terrain.samples(w.terrain.seed, &w.map, (w.cfg.lat_south, w.cfg.lat_north))));
     let mut img = Vec::with_capacity(px * down * 3);
     for p in 0..px * down {
         let (x, y) = (p % px, p / px);
