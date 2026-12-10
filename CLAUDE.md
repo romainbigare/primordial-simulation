@@ -19,7 +19,7 @@ ask the owner.
 | How the page is looked at and measured | `web/look/` |
 | The owner's debug logs (Debug button): what is in them, how to read them | `docs/workflow.md` 9, `web/src/debug.ts` |
 | Physical constants and units | `core/src/units.rs` |
-| Tuned numbers | `Physics` and `Config` in `core/src/params.rs` (each with a row in `docs/numbers.md`) |
+| Tuned numbers | `Physics` and `Config` in `core/src/params/` (each with a row in `docs/numbers.md`) |
 | Shared physics helpers | `core/src/ground.rs`, `core/src/chem/`, `core/src/math.rs` |
 
 ## 2. Writing code

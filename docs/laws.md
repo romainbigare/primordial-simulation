@@ -7,7 +7,7 @@ crate is named.
 
 **Where the code is** (`core/src/`): time in `clock/` and `schedule.rs`; the shape of the world in `space/`; how a
 cell's means lie over its own ground in `inside/`; shared maths in `solve/` (`sweep`, `line`); nodes and books in
-`store/`, `world.rs`, `check.rs`; ground heat in `ground.rs`; settings in `params.rs`, constants in `units.rs`; the
+`store/`, `world.rs`, `check.rs`; ground heat in `ground.rs`; settings in `params/`, constants in `units.rs`; the
 cover in `cover/`; the life of each cell and its chunks in `life/`; what lies between the natural world and its takers
 in `contract/`; keyed random numbers in `rng.rs`; the tape's events in `event.rs`; threads in `par.rs` (the same
 results on any count of threads).
@@ -1324,7 +1324,7 @@ above a leaf whatever slot holds it (`Slot::layer`); one more kg at depth z gain
   joins and seeds wait. A holder that pays its way is never pushed out by weight: what lives is the light's to decide
   (Shugart 1984).
 - A slot is bookkeeping: every law acts on the stand, so a slot cut into alike slots ends each month as the uncut one
-  (`core/tests/stand.rs`). Selection is between slots and cells (`core/tests/cover.rs`).
+  (`core/tests/stand/`). Selection is between slots and cells (`core/tests/cover/`).
 
 **Patches** (`cover/patches.rs`). A cell's ground falls into up to `PATCHES` patches, each a share (`Patch::share`,
 summing to 1) and an age; each slot stands in one (`Cover::patch`). A patch is a stand of its own (Watt 1947; Shugart
@@ -1365,7 +1365,7 @@ cell under its place (`World::cell_under`).
   pointing away from the blast (as at Tunguska: Florenskiy 1963), none for one standing; dead walls that move between
   patches carry it, so its length is the share lying. Lying trunks rot to remains as the standing dead fall
   (`grow::fall`); **known limit:** the flames burn them as standing dead.
-- `Split` (`World::split`): a control; s of the first patch becomes an alike patch, nothing dying (`core/tests/stand.rs`).
+- `Split` (`World::split`): a control; s of the first patch becomes an alike patch, nothing dying (`core/tests/stand/`).
 - `Plant` (`cover::place`): seedlings of a kind in the newest patch, as seeds lodge.
 - `Grown` (`cover::place_grown`, `cover::grown`): the world's grown stand of a kind (its slot with the most built cover
   per m² of its ground), amounts and plants per m², from the outside node; as `Plant` where none stands.
@@ -1552,7 +1552,7 @@ its own mass):
     range bear (the ranges of hunters below). At a quarter of her
     mass a litter is of about 3 and takes about a year (60 kg), so a mother bears about 0.6 of her mass a year, and a
     kind from few members on rich ground grows within a factor of three of the line of the most a kind increases,
-    M^-0.26 a year (Fenchel 1974; Hennemann 1983; the coefficient from memory; `core/tests/fauna.rs`).
+    M^-0.26 a year (Fenchel 1974; Hennemann 1983; the coefficient from memory; `core/tests/fauna/`).
   - A young that feeds itself at weaning carries fat (Pond 1978; from memory): each newborn is born with the store its mother
     holds per kg of her living mass, the fuel moved from her store to the young's (both groups of the slot, nothing booked
     outside), and it travels with the packet (`lodge`) and with the young that walk (`land::send`).
@@ -1677,7 +1677,7 @@ reactions' rates (those of rot): surface fires are limited by heating the next f
 (`Cover::cured`, `season::shed_to`, `upkeep`), as herbs' dead stems stand through a dry season; they fall with mean life
 `cured_life` (`grow::fall`). Taller plants drop theirs at once.
 
-**1. The bed** (`flame/bed.rs`, `flame::beds`, per land cell in parallel, one per patch):
+**1. The bed** (`flame/bed/`, `flame::beds`, per land cell in parallel, one per patch):
 - Remains and cured leaves are one pool; each patch holds its share of the cell's cover's body matter (by its area
   share where there is none). Load w kg per m² of land; ground covered 1 − e^(−a w), a the capture area per kg dry of its
   slots' leaves (`bed::leaf_per_kg`).
