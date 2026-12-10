@@ -7,7 +7,6 @@ import { DELUGE_PACE } from './flood-course';
 import type { Stroke } from './god-paint';
 import type { Shower } from './meteor';
 import type { Storm } from './storm';
-import { schedule } from './schedule';
 
 /** A tool with a rate and no tap (`HeldRun.tapS`) paints only once held this long, ms: a tap does nothing. */
 const HOLD_MS = 220;
@@ -54,7 +53,7 @@ const heldRun: Driver = {
     const run = heldOf(st.tool)!;
     if (run.storm) h.storm.begin();
     // (A tool with a tap paints at once and each frame; one without begins once held `HOLD_MS`.)
-    if (run.tapS === undefined) st.held = schedule.after(HOLD_MS, () => { if (h.stroke !== st) return; h.frames(st); h.paint(st); });
+    if (run.tapS === undefined) st.held = window.setTimeout(() => { if (h.stroke !== st) return; h.frames(st); h.paint(st); }, HOLD_MS);
     else h.frames(st);
   },
   tick(h, st) { if (!st.waiting) h.paint(st); },

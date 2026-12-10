@@ -139,7 +139,7 @@ export class God implements RunHost {
     // (A flood's course under way is laid first: the core drops one unlaid when the world settles.)
     this.page.course.finish();
     driverOf(st.tool).flush?.(this);
-    schedule.cancel(this.restTimer);
+    clearTimeout(this.restTimer);
     this.resting = null;
     this.editor()?.settle();
     this.ended.push(st);
@@ -194,7 +194,7 @@ export class God implements RunHost {
     if (!t) return false;
     this.end();
     const on = this.resting?.tool === t && t.rests ? this.resting : null;
-    if (on) { schedule.cancel(this.restTimer); this.resting = null; } else this.settleNow();
+    if (on) { clearTimeout(this.restTimer); this.resting = null; } else this.settleNow();
     this.page.picked();
     this.pointer.at = [x, y]; this.lastWhy = ''; this.note = '';
     const now = performance.now();
@@ -245,12 +245,12 @@ export class God implements RunHost {
   end(): void {
     const st = this.stroke;
     if (!st) return;
-    schedule.cancel(st.held); schedule.cancel(st.frame);
+    clearTimeout(st.held); schedule.cancel(st.frame);
     this.stroke = null;
     this.page.stroked(false, st.now, st.tool.label, this.radius);
     if (!driverOf(st.tool).end(this, st)) return;
     this.resting = st;
-    if (st.tool.rests) this.restTimer = schedule.after(SHAPE_REST_MS, () => this.settleNow());
+    if (st.tool.rests) this.restTimer = window.setTimeout(() => this.settleNow(), SHAPE_REST_MS);
     else this.settleSoon();
   }
 
