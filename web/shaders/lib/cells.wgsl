@@ -3,8 +3,6 @@
 // (mark.wgsl `decide`, marks.wgsl), is kept in textures a texel a cell, with the cells whose marks reach into each
 // cell (`reach_of`, reach.wgsl), and read by every pixel the marks may cover.
 
-// The lattices of marks (canopy.ts `LATTICES`).
-const COVER_LATTICES = 3;
 
 struct Cover {
   // The draw's corner in the world, m from the map's north-west corner; metres a device pixel; w is not read.
@@ -32,7 +30,7 @@ struct Cover {
 // `MARK_MARGIN` cells before its base on, each what `decide` decided of the mark in it as four words (`Mark`), a
 // texture of four bytes a texel for each (`MARK_WORDS`; bytes, which every GPU draws into): one more than its square
 // and kind (0: none), as a whole number, the bits of the share that shows, so it comes back to the bit, the shares of
-// the ground at its foot a byte each (its snow and fresh char, mark.wgsl `ground_shares`), and the box it covers about
+// the ground at its foot a byte each (its snow and fresh char, mark_plant.wgsl `ground_shares`), and the box it covers about
 // its foot (`mark_box`), as a whole number.
 @group(0) @binding(5) var marks_kind: texture_2d<f32>;
 @group(0) @binding(6) var marks_shows: texture_2d<f32>;
@@ -63,9 +61,9 @@ fn word_bytes(x: u32) -> vec4f {
 
 // A mark as decided (mark.wgsl `decide`): one more than its code, its square, kind and place (0: none), as a whole
 // number; the share of it that shows, the depth of the liquid over its foot, m (0: on land), and the light and the
-// shade its ground takes (mark.wgsl `Foot`), kept in one word (`shows_word`); the shares of the ground at its foot
+// shade its ground takes (mark_foot.wgsl `Foot`), kept in one word (`shows_word`); the shares of the ground at its foot
 // (`ground_shares`); the box it covers about its foot (`mark_box`), a whole number under 2^24; and its plant's colour
-// draw (mark.wgsl `tint_draw`) and the share of the trees' crowns over its foot (mark.wgsl `crowns_over`), 0..1 each,
+// draw (mark_plant.wgsl `tint_draw`) and the share of the trees' crowns over its foot (mark.wgsl `crowns_over`), 0..1 each,
 // kept in `LOOK_STEPS` steps in the box's word's top byte, four bits each.
 struct Mark { code: u32, shows: f32, depth: f32, lit: f32, shade: f32, ground: vec4f, box: f32, tint: f32, under: f32 }
 const NO_MARK = Mark(0u, 0.0, 0.0, 1.0, 1.0, vec4f(0.0), 0.0, 0.0, 0.0);
@@ -171,14 +169,14 @@ fn decided(l: i32, k: vec2f, d: vec2f, e: f32) -> Seen {
   return Seen(code, q.x, f32(w >> 21u) * DEPTH_STEP_M, q.y * LIGHT_MOST, q.z * LIGHT_MOST, f32((box >> 24u) & 15u) / LOOK_STEPS, f32(box >> 28u) / LOOK_STEPS);
 }
 
-// The months since a plant a burn killed died, from its word's byte (mark.wgsl `dead_word`).
+// The months since a plant a burn killed died, from its word's byte (mark_dead.wgsl `dead_word`).
 fn dead_months(b: f32) -> f32 { return round(b * 255.0) - 1.0; }
 
 // Of the mark lattice l decided for its cell k: the share of the ground at its foot under snow and the fire on its plant
-// (mark.wgsl `ground_shares`, its bytes as they are), read only where a plant stands there.
+// (mark_plant.wgsl `ground_shares`, its bytes as they are), read only where a plant stands there.
 fn decided_ground(l: i32, k: vec2f) -> vec4f { return textureLoad(marks_snow, mark_texel(l, k), 0); }
 
-// A box (mark.wgsl `mark_box`) counts its extents in steps of its cell's side over `box_steps` (six bits each, 63 steps
+// A box (mark_plant.wgsl `mark_box`) counts its extents in steps of its cell's side over `box_steps` (six bits each, 63 steps
 // at most): 12, and where trunks lie felled on the trees' lattice, so reach `FELL_REACH` cells, coarser (lattices.ts `BOX_STEPS_FELLED`).
 fn box_steps(l: i32) -> f32 { return cover.reach[l].z; }
 

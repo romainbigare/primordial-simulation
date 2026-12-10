@@ -21,9 +21,9 @@ const ROUGH_FAR = 0.45;
 // one's mean.
 const MEAN_REL = 0.69;
 
-// The colour of a channel's water at spot `p` (`land_spots`) over its bed `g` (colour.wgsl `ground_for`), a reflectance
+// The colour of a channel's water at spot `p` (`land_spots`) over its bed `g` (colour_ground.wgsl `ground_for`), a reflectance
 // in linear light, with the signs `flow` of its flow, its depth over its middle's and its wash at the edge `w`
-// (river.wgsl `river_spots`), as far as its bed's shape shows (`shaped`), running `down`: its bed, soaked bare ground (washed sand and gravel: the flow takes the
+// (river_spots.wgsl `river_spots`), as far as its bed's shape shows (`shaped`), running `down`: its bed, soaked bare ground (washed sand and gravel: the flow takes the
 // plants) under its film (`BED_FILM`), seen through running water as deep as it is there (water.wgsl), in the style
 // coloured by what it holds (style.wgsl `inland_optics`) and by its bed's shape (`river_seen`); its surface's waves
 // and foam (`running_surface`); snow lies on it as on standing liquid (colour.wgsl `colour_on`), and a layer's view
@@ -63,7 +63,7 @@ fn river_on(p: Spot, g: Ground, flow: vec3f, w: vec2f, down: vec2f, shaped: f32)
     let st = stones(p.e, s, least, p.bed, 61 + 8);
     water = mix(water, mix(st.rgb / max(st.a, 1e-4), water, STONE_WATERED), st.a);
     moves *= 1.0 - st.a * (1.0 - STONE_WATERED);
-    // The blocks of a steep reach: the scree's own (colour.wgsl `ground_of`), where they stand out of the water.
+    // The blocks of a steep reach: the scree's own (colour_ground.wgsl `ground_of`), where they stand out of the water.
     if (p.blocks > 0.0) {
       let block = stones(p.e, fallen, least, p.bed, 61);
       water = mix(water, mix(block.rgb / max(block.a, 1e-4), water, STONE_WATERED), block.a);

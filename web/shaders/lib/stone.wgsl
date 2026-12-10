@@ -1,4 +1,4 @@
-// The stones of the map (colour.wgsl `ground_of`, river_water.wgsl `river_on`): blocks of rock lying on the ground, each a
+// The stones of the map (colour_ground.wgsl `ground_of`, river_water.wgsl `river_on`): blocks of rock lying on the ground, each a
 // rendered model (things.wgsl `stone_sprite`): a cobble where its ground's stones are worn round, an angular rock where
 // they are not, each stone by its own draw against how worn they are; it is its bed's colour (`STONE_TONE`), throws a
 // shadow on the ground away from the sun (`STONE_SHADOW`), and loose ground about it buries its foot (`sunk`). Stones

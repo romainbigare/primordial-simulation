@@ -56,7 +56,7 @@ export function tableOf(w: World, table: CellTable, row: number, wet: Wet, look:
   const twiScale = w.meta.layers[w.index.get('lambda_sat')!];
   const saturatedFrom = (i: number) => (wetShare[i] <= 0 ? twiScale.max : wetShare[i] >= 1 ? twiScale.min : saturated[i]);
   // The year's rain on each square, m (`World::rain`, mol/m²/s, by the liquid's molar volume): where it is drawn as
-  // a desert's ground (mark.wgsl `desert_share`).
+  // a desert's ground (mark_plant.wgsl `desert_share`).
   const rain = w.index.has('rain') ? decode(w, 0, 'rain') : new Float32Array(n);
   const rainYearM = liquidM3 * w.meta.days_per_year * DAY_S;
   const shown = look.mode === 'layer' && w.index.has(look.layer) ? plane(w, 0, look.layer) : null;
@@ -78,7 +78,7 @@ export function tableOf(w: World, table: CellTable, row: number, wet: Wet, look:
   const open = new Uint8Array(n);
   for (let i = 0; i < n; i++) open[i] = seaShare[i] > 0 && data[4 * i] < sea - OPEN_SEA_M ? 1 : 0;
   blurSea(data, open, W, H);
-  // The sea's squares are marked by their air's fall with height as -(it + 1) (land.wgsl `state_on`): only a point
+  // The sea's squares are marked by their air's fall with height as -(it + 1) (land_state.wgsl `state_on`): only a point
   // with one of them about it reads the land's own numbers.
   for (let i = 0; i < n; i++) if (wet.sea[i]) data[4 * i + 2] = -(data[4 * i + 2] + 1);
   return { data, rows, sea, fade };

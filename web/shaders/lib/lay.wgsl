@@ -1,6 +1,6 @@
 // How things are laid over a pixel one after another (cover.wgsl, members.wgsl): the colour so far, premultiplied, and
 // the shadows on it.
-// The ground's light at the foot of the mark being drawn as the screen shows it (mark.wgsl `Foot`.shade, style.wgsl
+// The ground's light at the foot of the mark being drawn as the screen shows it (mark_foot.wgsl `Foot`.shade, style.wgsl
 // `dry_shade`), and the marks' shades laid on the pixel so far, premultiplied as their cover: the marks' colour on the
 // screen is multiplied by their mean, as the ground's under them is (live_map.wgsl), so a wood keeps its shading as its
 // crowns come in.

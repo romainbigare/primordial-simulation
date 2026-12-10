@@ -25,7 +25,7 @@ import { LandWind } from './land-wind';
  * size over a square's to this power, and no less than `SLOPE_LEAST` times it: the slope over a short run is steeper
  * than over a long one, and the map shades and colours slopes as they look from afar. */
 const SLOPE_POWER = 0.5, SLOPE_LEAST = 0.15;
-/** A sea shore is sand up to this height over the liquid's surface, m (colour.wgsl `beach`). */
+/** A sea shore is sand up to this height over the liquid's surface, m (colour_spot.wgsl `beach`). */
 const BEACH_M = 5;
 /** Of the uniforms of land.wgsl (`Land`), four-wide members. */
 const LAND_VEC4S = 9;
@@ -148,7 +148,7 @@ export class Land {
     this.wind.set(w, turn);
   }
 
-  /** How many times as steep the tiles' slope is read (colour.wgsl `Earth.look`.x, cells.wgsl `Cover.seen`.y), at the
+  /** How many times as steep the tiles' slope is read (colour_spot.wgsl `Earth.look`.x, cells.wgsl `Cover.seen`.y), at the
    * depth of the tiles drawn (`SLOPE_POWER`, `SLOPE_LEAST`). */
   slopeRead(): number {
     const texel = 2 ** (this.tiles.map.square_depth - this.tiles.depth);

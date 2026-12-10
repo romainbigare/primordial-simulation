@@ -1,8 +1,8 @@
-// uses: draw.wgsl ragged.wgsl water.wgsl style.wgsl land.wgsl between.wgsl rock.wgsl flood.wgsl live_depth.wgsl trees_read.wgsl hollows.wgsl gullies.wgsl relief.wgsl clumps.wgsl course.wgsl flood_flow.wgsl flood_ways.wgsl
+// uses: draw.wgsl ragged.wgsl water.wgsl style.wgsl land.wgsl land_tile.wgsl land_cells.wgsl land_soil.wgsl land_state.wgsl between.wgsl rock.wgsl rock_flows.wgsl rock_channel.wgsl flood.wgsl live_depth.wgsl trees_read.wgsl hollows.wgsl gullies.wgsl relief.wgsl clumps.wgsl course.wgsl flood_flow.wgsl flood_ways.wgsl
 // The moving flood over the live map (web/src/flood-live.ts), the water of the core's course (lib/course.wgsl): drawn over the
 // slow picture at every beat of the live layer, from the state of the course at its clock's moment. At each pixel the
 // water's level (the samples' levels through their centres as a B-spline) is set against the map's own ground there by the
-// rule the standing sheet is drawn by (lib/land.wgsl `flood_surface`: its swash and its mud, its edge faded where the
+// rule the standing sheet is drawn by (lib/land_state.wgsl `flood_surface`: its swash and its mud, its edge faded where the
 // samples hold the point in part), so the waterline follows every bump, bank and hollow at every zoom; the water's depth
 // there, its current and the time since it came give its look (lib/flood_flow.wgsl `moving_water`). Over the map's own
 // liquid (a sea, a lake, a river) it is the silt the course's backwash has carried into it so far (lib/flood_ways.wgsl
@@ -30,7 +30,7 @@ const SILT_FAR_RGB = vec3f(0.17, 0.15, 0.08); const SILT_DARK = vec2f(0.35, 1.0)
   let s = course_surface(at + flood_warp(at, e));
   if (s.held <= 0.0 && s.silt <= 0.0) { return vec4f(0.0); }
   let g = ground_at(at, true);
-  // How much of the point is the map's channel's water (rock.wgsl `channel_at`), its edge over a pixel, where the flood
+  // How much of the point is the map's channel's water (rock_channel.wgsl `channel_at`), its edge over a pixel, where the flood
   // runs thin enough over the banks to leave the channel seen.
   let ch = channel_at(g, discharge_at(g, at));
   let in_channel = select(0.0, 1.0 - smoothstep(ch.water - e, ch.water + e, abs(g.sd - ch.middle)), ch.water > 0.0 && s.depth <= land.soil.w);

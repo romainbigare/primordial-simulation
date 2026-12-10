@@ -39,7 +39,7 @@ const NORM_SOFT = 0.3; const FORK_FADE = 0.45; const SHARP_FLOOR = 0.15; const C
 const ROUND_LONG_M = vec2f(1000.0, 4000.0);
 // The fall line that steers an octave, and the slope drawn, still fall along the ground's own fall line by
 // `KEEP_FALL` of its slope (no closed pit or knob), the hold rounded over `KEEP_SOFT` of it. That fall line is the
-// tiles' for the octaves from `STEER_M.x` long down and the squares' (land.wgsl `land_fall_at`, as steep as the
+// tiles' for the octaves from `STEER_M.x` long down and the squares' (land_cells.wgsl `land_fall_at`, as steep as the
 // tiles') from `.y` up: a long octave's phase, kilometres from its cell's point, turns by radians for a few degrees of
 // its way, so steered by the tiles' slope, which swings about each valley and step, it drew slugs, lenses and rings
 // a few hundred metres across. Where the squares' fall is gentler than `STEER_LEAST` (rise over run: a plateau, a
@@ -179,7 +179,7 @@ fn pale_line(d: f32, half: f32, e: f32) -> f32 {
   return (1.0 - smoothstep(0.5 * spread, spread, d)) * half / spread;
 }
 
-// The squares' fall at the pixel's place (land.wgsl `land_fall_at`) as the gullies and the braids read it: once, where
+// The squares' fall at the pixel's place (land_cells.wgsl `land_fall_at`) as the gullies and the braids read it: once, where
 // the first of them asks for it (`fall_of`).
 struct Fall { read: bool, at: vec2f }
 fn fall_of(f: ptr<function, Fall>) -> vec2f {

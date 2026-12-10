@@ -56,13 +56,13 @@ const RIPPLE_SLOPE = 0.05;
 // Waves travel. A pattern of noise of size `size` m drifts along `way` (a unit vector, east and south) at `speed` m/s as
 // two copies `DRIFT_SPAN` sizes apart in their places, each blended in and out as it has drifted half that far from
 // where it began, so the pattern slides and also changes (a flow noise: Perlin and Neyret 2001). The drift comes round
-// in a whole number of turns in the real time's wrap (`WRAP_S`, web/src/between.ts `REAL_WRAP_S`), s, with no jump.
+// in a whole number of turns in the real time's wrap (`REAL_WRAP_S`), s, with no jump.
 // `drift` gives the two copies' shifts, m, and the weight of the first (the second's is what is left); `drifted_noise`
 // reads the noise `stream` over the map `m` (cells a metre) so, its mean square kept.
-const WRAP_S = 4096.0; const DRIFT_SPAN = 2.0;
+const DRIFT_SPAN = 2.0;
 fn drift(speed: f32, size: f32, t: f32) -> vec3f {
   let span = DRIFT_SPAN * size;
-  let p = fract(max(round(WRAP_S * speed / span), 1.0) * t / WRAP_S);
+  let p = fract(max(round(REAL_WRAP_S * speed / span), 1.0) * t / REAL_WRAP_S);
   let s = sin(PI * p);
   return vec3f(span * (p - 0.5), span * (fract(p + 0.5) - 0.5), s * s);
 }
@@ -155,8 +155,8 @@ fn swell(at: vec2f, e: f32, t: f32) -> f32 {
   let shown = sway_shows(SEA_WAVE.y, e);
   if (shown <= 0.0) { return 0.0; }
   let n = noise_l(lat_turned(SWELL_BEND_M, vec2f(0.0)), SWELL_STREAM).x;
-  let turns = round(WRAP_S * phase_speed(SEA_WAVE.y, SEA_WAVE.y) / SEA_WAVE.y);
-  let phase = 2.0 * PI * (dot(at, WIND_WAY) / SEA_WAVE.y + SWELL_BEND * n - fract(turns * t / WRAP_S));
+  let turns = round(REAL_WRAP_S * phase_speed(SEA_WAVE.y, SEA_WAVE.y) / SEA_WAVE.y);
+  let phase = 2.0 * PI * (dot(at, WIND_WAY) / SEA_WAVE.y + SWELL_BEND * n - fract(turns * t / REAL_WRAP_S));
   return shown * (1.0 - SWELL_GROUPS + SWELL_GROUPS * n) * sin(phase);
 }
 

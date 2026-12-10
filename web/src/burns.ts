@@ -1,4 +1,4 @@
-// The burns of god mode on the live map, kept while the page runs (fire.wgsl `burn_at`). The core burns a stroke's fire
+// The burns of god mode on the live map, kept while the page runs (fire_burn.wgsl `burn_at`). The core burns a stroke's fire
 // as a share of each cell it reached, with nothing of where in the cell (a small burn is spread over its patch, the core's
 // `cover::hit`), so the page lays each square's share about where the fire took as it would have grown: the brush's heat
 // lights the remains at some places under it first (god-fire.ts `litSites`), and from each the fire grows as an ellipse
@@ -12,7 +12,7 @@
  * e^-(hours / `HOT_COOL_H`) of the world's time since its front played out (embers smoulder for hours; a melt sheet's
  * crust glows bright at first, dims over hours and is dark after about a day: from memory). While the world stands
  * still the page plays the cooling at `HOT_PLAY_H_S` hours a second, as it plays a burn's front; once the world steps,
- * a month has passed and it is cold. A heat under `HOT_GONE` glows no more (fire.wgsl `burn_at`, `hot_at`). */
+ * a month has passed and it is cold. A heat under `HOT_GONE` glows no more (fire_burn.wgsl `burn_at`, `hot_at`). */
 const HOT_COOL_H = 8, HOT_PLAY_H_S = 0.5, HOT_GONE = 0.01;
 /** Hours in a month of the world (30 days). */
 const MONTH_H = 720;
@@ -25,7 +25,7 @@ export const SEEDS = 8;
 /** Of fire.wgsl's uniforms (`Fire.burns`), the four-wide members a burn takes: its shape, its play and damage, the
  * count of its places, its places two a member, and the heat of its hot ground. */
 export const BURN_VEC4S = 4 + SEEDS / 2;
-/** A front that has passed: its reach, m, past any square's (fire.wgsl `burn_at`). */
+/** A front that has passed: its reach, m, past any square's (fire_burn.wgsl `burn_at`). */
 const PASSED_M = 1e9;
 /** The wind at mid-flame is this share of the low wind (an unsheltered fuel bed's wind adjustment factor, about 0.4:
  * Andrews 2012). */
@@ -113,7 +113,7 @@ export class Burns {
    * killing the share `crown` of the soft tissue standing there with flames `length` m long: it plays from now. (The
    * core burns an edit's fire in the coming month, the core's `flame::now`: its squares' months since they burnt are none
    * till that month has run.) The ground within `hot` m of its places is itself hot (an impact's floor) and glows as
-   * embers do whatever burns on it (fire.wgsl `hot_at`). */
+   * embers do whatever burns on it (fire_burn.wgsl `hot_at`). */
   add(seeds: [number, number][], wind: [number, number], shares: Map<number, number>, damage: { crown: number; length: number }, month: number, w: number, cellM: number, hot = 0): void {
     // (More places than it holds: as many taken evenly among them, so they spread as the lit places did.)
     const taken = seeds.length <= SEEDS ? seeds : Array.from({ length: SEEDS }, (_, k) => seeds[Math.floor((k * seeds.length) / SEEDS)]);

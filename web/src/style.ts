@@ -7,6 +7,7 @@
 // reflectances in linear light.
 import { clamp, smooth } from './earth';
 import { formOf, PALM, SHED_LEAF } from './form';
+import { TREE_M } from './layout';
 
 export type Rgb = [number, number, number];
 /** The numbers of a kind its look reads (`Kind::row`): its capture area per kg, log10 m²/kg; its walls' share; its
@@ -21,14 +22,14 @@ export interface Leafy { leaf: number; wood: number; walls: number; moist: numbe
 export interface KindLook { from: Rgb; to: Rgb; left: number; petal: Rgb; bloom: number }
 
 /** The designs a kind's plants are drawn with: a tree's crown on its stem and a bush (cover.wgsl
- * `plant`), and a herb, drawn only as the sward of the ground (cover_field.wgsl `sward`). */
+ * `plant`), and a herb, drawn only as the sward of the ground (cover_sward.wgsl `sward`). */
 export const DESIGN = { tree: 0, bush: 1, herb: 2 } as const;
 /** A woody plant (its grown plants hold `BUSH_WOOD` of their dry mass as walls or more) this tall or taller, m, is a
  * tree, a lower one a bush (`treeFrom`). A soft plant (a palm, a tree fern, a giant herb) stands as plants from
  * `SOFT_STANDS_M`[0] m tall, all of it from [1] m, and is the sward below (`standsOf`); a kind's plants are soft as far
  * as its walls' share lies under `BUSH_WOOD`, each by its own draw over `SOFT_MIX` about it (`softShare`;
  * lib/models.wgsl `SOFT_WOOD`, `SOFT_MIX`, which pick its sprites; lib/plant.wgsl `TREE_M`). */
-const TREE_M = 3, BUSH_WOOD = 0.6, SOFT_MIX = 0.1;
+const BUSH_WOOD = 0.6, SOFT_MIX = 0.1;
 const SOFT_STANDS_M = [2, 4];
 
 // The palette of the greens: a kind's hue (OKLCH, degrees) from its leaves' thickness (thin leaves yellow-green, thick

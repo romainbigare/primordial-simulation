@@ -16,7 +16,7 @@ struct Still {
   // The world's point under the target's first pixel, m from the origin; the metres a square of the world takes, and how
   // far the picture stands between the frame of the world before (0) and the latest (1), which the wind is read at.
   corner: vec4f,
-  // The real time now and the real time the picture was drawn at, s (kept modulo `WRAP_S`).
+  // The real time now and the real time the picture was drawn at, s (kept modulo `REAL_WRAP_S`).
   time: vec4f,
 }
 @group(0) @binding(4) var<uniform> still: Still;

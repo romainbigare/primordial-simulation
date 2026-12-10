@@ -10,7 +10,7 @@ const SHADOW_LAYERS = vec2f(2.0, 3.0);
 // south and as far east, and across the light's way as far as it lies across the sprite. A crown and a stem are round,
 // so the sun meets them as wide as the map sees them: the shadow is the sprite's whole width across the light, not the
 // narrower shadow of a flat card facing south. A pixel looks for a mark no farther than its lattice's reach `side` m east
-// and south of the mark's foot (cover.wgsl `lattice`, mark.wgsl `mark_box`): a shadow that would reach farther is drawn
+// and south of the mark's foot (cover.wgsl `lattice`, mark_plant.wgsl `mark_box`): a shadow that would reach farther is drawn
 // smaller, all of it by one factor, so it is never cut by a straight line. The cast of a thing `h` m tall and `w` m
 // wide, its top leaning `top` m east: how long it lies south, how wide, and how far east its top lies, m.
 struct Cast { long: f32, w: f32, top: f32 }

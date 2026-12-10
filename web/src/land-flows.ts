@@ -173,7 +173,7 @@ export class LandFlows {
   /** The flood's texture, a texel a sample, of the latest frame, then under it the frame before (`turnDue`: the latest as
    * it was; else the frame before as it stood): the depth its liquid stands over the sample's ground, m, the debris it laid
    * there, kg/m², the third left 0, and 1 where it stood (its mark, `FloodSample.deepest`, and where the course under way
-   * has flooded so far, `courseOn`; lib/rock.wgsl `flood_at`). The silt it carried out is the live layer's to draw
+   * has flooded so far, `courseOn`; lib/rock_flows.wgsl `flood_at`). The silt it carried out is the live layer's to draw
    * (`standing`). */
   private floodOf(): Uint16Array {
     const s = this.samples, n = s.across * s.down, out = new Uint16Array(8 * n), was = this.floodData, flood = floodSamples(this.flood);

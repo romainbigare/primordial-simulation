@@ -6,13 +6,13 @@
 // Each lattice lies fixed in the world, one mark a cell, so the marks hold while the camera moves, and a pan or a zoom
 // shows them at once.
 import { Draw, Format, Gpu, Pass, Texture, Uniforms, notMade } from './gpu';
-import { Kinds, PLANES_DOWN, half, patchLayer } from './canopy';
-import { BOX_STEPS, BOX_STEPS_FELLED, FELL_REACH, LATTICES, REACH, ROWS_MOST, STAND, STANDS } from './lattices';
+import { Kinds, half, patchLayer } from './canopy';
+import { BOX_STEPS, BOX_STEPS_FELLED, FELL_REACH, LATTICES, REACH, ROWS_MOST } from './lattices';
 import { groundDetail } from './detail';
 import { between } from './between';
 import { Laid } from './kinds_before';
 import { SquareSet } from './square-set';
-import { BIND } from './layout';
+import { BIND, PLANES_DOWN, STAND, STANDS } from './layout';
 
 /** Of the uniforms of cover.wgsl (`Cover`) and of cover_field.wgsl (`CoverLook`), four-wide members. */
 const COVER_VEC4S = 4 + 3 * LATTICES.length, LOOK_VEC4S = 3;
@@ -110,12 +110,12 @@ export class CoverMarks {
       this.stale.add(null);
     }
     if (k) {
-      // The kinds' table of the latest frame, then that of the frame before beside it (mark.wgsl `kind`): the rows of the
+      // The kinds' table of the latest frame, then that of the frame before beside it (mark_kinds.wgsl `kind`): the rows of the
       // texture the squares that changed lie in.
       const squares = this.stale.list(), rows = this.laid.lay(this.before, k, squares), planes = Math.min(k.planes.count, PLANES_DOWN);
       if (rows === null || 2 * (rows[1] - rows[0] + 1) > h) gpu.write(this.tableTex!, this.laid.sheet);
       else if (rows[1] >= rows[0]) for (let p = 0; p < planes; p++) gpu.writeBox(this.tableTex!, this.laid.sheet, [0, p * h + rows[0], tw, rows[1] - rows[0] + 1]);
-      // The frame before lies after the latest's layers (cover_field.wgsl `field_layers`): the latest as it was where a frame
+      // The frame before lies after the latest's layers (cover_layers.wgsl `field_layers`): the latest as it was where a frame
       // arrived since, else as it stood; the latest itself where there was none.
       const d = k.field.data, was = this.halves, fresh = was?.length === 2 * d.length;
       const whole = fresh ? was : new Uint16Array(2 * d.length);

@@ -12,15 +12,14 @@ import type { Fire } from './fire';
 import type { Slain } from './god-types';
 import type { LiveFrame, LiveLayer } from './live-pass';
 import { SITES_SIDE } from './herds';
-import { BIND, SHADOW_REACH } from './layout';
+import { BIND, BODIES_IN_VIEW, SHADOW_REACH } from './layout';
 import { slainBodies } from './body-slain';
 import { Body, BODY_KIND } from './body-types';
 import type { Impact } from './body-slain';
 
-/** The bodies kept at most (the oldest go first), and drawn in one view at most (lib/body_marks.wgsl `BODIES_MOST`; the nearest to the
+/** The bodies kept at most (the oldest go first), and drawn in one view at most (`BODIES_IN_VIEW`; the nearest to the
  * view's middle): a view of a stroke over a herd shows a few score. */
 export const BODIES_KEPT = 256;
-export const BODIES_IN_VIEW = 48;
 /** A body is whole for this many days of the world's time and goes in this many (from its death): a large mammal's carcass in the
  * open lies whole for about a week and is gone, bones apart, in three to five weeks, taken by scavengers, insects and weather (from
  * memory: Carter, Yellowlees and Tibbett 2007; Hewadikaram and Goff 1991; not checked here). It sinks flat, dries dark and fades over

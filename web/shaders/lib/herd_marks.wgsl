@@ -45,7 +45,7 @@ const SUNK_EDGE = vec2f(0.5, 0.95);
 const SUNK_WET = 0.35;
 
 // How dry the tile's ground `g` is: 1 dry, 0 under a pond's liquid an animal hides in (the ponds' level over the ground, as a
-// plant's foot reads it, land.wgsl `state_on`; the rivers' and floods' are not read).
+// plant's foot reads it, land_state.wgsl `state_on`; the rivers' and floods' are not read).
 fn dry_of(g: Tiled) -> f32 {
   let depth = select(0.0, max(g.water.x - g.h, 0.0) * g.water.y, g.water.x > -NO_LIQUID_M);
   return 1.0 - ease(HIDDEN_M.x, HIDDEN_M.y, depth);

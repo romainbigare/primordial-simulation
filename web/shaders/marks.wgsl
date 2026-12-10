@@ -1,4 +1,4 @@
-// uses: draw.wgsl ragged.wgsl water.wgsl style.wgsl land.wgsl between.wgsl rock.wgsl hollows.wgsl gullies.wgsl relief.wgsl clumps.wgsl crowns.wgsl felled.wgsl cover_field.wgsl lush.wgsl no_grass.wgsl sprites.wgsl snag_sprites.wgsl heights.wgsl tex.wgsl plant.wgsl cells.wgsl mark.wgsl cast.wgsl models.wgsl fire.wgsl trail.wgsl snag.wgsl
+// uses: draw.wgsl ragged.wgsl water.wgsl style.wgsl land.wgsl land_tile.wgsl land_cells.wgsl land_soil.wgsl land_state.wgsl between.wgsl rock.wgsl rock_flows.wgsl rock_channel.wgsl hollows.wgsl gullies.wgsl relief.wgsl clumps.wgsl crowns.wgsl felled.wgsl cover_layers.wgsl cover_roots.wgsl cover_herbs.wgsl cover_patch.wgsl cover_sward.wgsl cover_field.wgsl lush.wgsl no_grass.wgsl sprites.wgsl snag_sprites.wgsl heights.wgsl tex.wgsl plant.wgsl cells.wgsl mark_kinds.wgsl mark_foot.wgsl mark.wgsl mark_living.wgsl mark_dead.wgsl mark_plant.wgsl cast.wgsl models.wgsl fire.wgsl fire_burn.wgsl trail.wgsl snag.wgsl
 // The marks of the plant cover's cells in view, decided once a frame (lib/mark.wgsl `decide`): a texel a cell, each
 // lattice's cells in rows of their own (`cover.rows`), drawn before the map (web/src/textures.ts `prepare`), each of
 // its words (lib/cells.wgsl `mark_word`) into one of the marks' textures, all four at once.
@@ -11,7 +11,7 @@ struct MarkWords {
 }
 
 @fragment fn fs(v: Varying) -> MarkWords {
-  // (The channels' bends as the ground under the marks draws them, land.wgsl `bends_e`.)
+  // (The channels' bends as the ground under the marks draws them, land_tile.wgsl `bends_e`.)
   bends_e = cover.seen.x;
   let t = vec2i(floor(v.px));
   // The lattice whose rows hold the texel: the last that starts at or above it.
