@@ -367,7 +367,7 @@ slow work are left out.
 | `YIELD_OMEGA`, `YIELD_Q_EXP`, `YIELD_A_EXP`, `YIELD_T0_K` (`core/src/space/stand.rs`) | 6e-4, 0.31, 0.5, 273.15 K | a catchment's load at the high stand, Qs = ω Q^0.31 A^0.5 R T | BQART (Syvitski and Milliman 2007, from memory), read below its range | extrapolated, from memory |
 | `RUNOFF_M` (`core/src/space/stand.rs`) | 0.3 m/yr | runoff of a catchment for the yield law | Earth's rivers carry about 0.3 m a year (Fekete, Vörösmarty and Grabs 2002, from memory) | anchored, from memory |
 
-## Constants of the drawing (the tiles and the page)
+## Constants of the drawing (the tiles and the shaders)
 
 Drawing only: no law reads them. Each name is a `const` in the files named; the values and their reasons are there.
 `lib/` is `web/shaders/lib/`.
