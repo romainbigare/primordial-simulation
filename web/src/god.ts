@@ -17,6 +17,7 @@ import { Effects } from './god-effects';
 import { Pointer } from './god-pointer';
 import type { Stroke } from './god-paint';
 import { Brushwork } from './god-brushwork';
+import { schedule } from './schedule';
 import { DRIVERS, type Driver, type RunHost } from './god-run';
 import { FIRST_RADIUS, GodView, RADII_M, SIZE_SHOWN_MS, radiiFor } from './god-view';
 import type { BrushSpecs } from './brush-overlay';
@@ -138,7 +139,7 @@ export class God implements RunHost {
     // (A flood's course under way is laid first: the core drops one unlaid when the world settles.)
     this.page.course.finish();
     driverOf(st.tool).flush?.(this);
-    clearTimeout(this.restTimer);
+    schedule.cancel(this.restTimer);
     this.resting = null;
     this.editor()?.settle();
     this.ended.push(st);
@@ -193,7 +194,7 @@ export class God implements RunHost {
     if (!t) return false;
     this.end();
     const on = this.resting?.tool === t && t.rests ? this.resting : null;
-    if (on) { clearTimeout(this.restTimer); this.resting = null; } else this.settleNow();
+    if (on) { schedule.cancel(this.restTimer); this.resting = null; } else this.settleNow();
     this.page.picked();
     this.pointer.at = [x, y]; this.lastWhy = ''; this.note = '';
     const now = performance.now();
@@ -244,12 +245,12 @@ export class God implements RunHost {
   end(): void {
     const st = this.stroke;
     if (!st) return;
-    clearTimeout(st.held); cancelAnimationFrame(st.frame);
+    schedule.cancel(st.held); schedule.cancel(st.frame);
     this.stroke = null;
     this.page.stroked(false, st.now, st.tool.label, this.radius);
     if (!driverOf(st.tool).end(this, st)) return;
     this.resting = st;
-    if (st.tool.rests) this.restTimer = window.setTimeout(() => this.settleNow(), SHAPE_REST_MS);
+    if (st.tool.rests) this.restTimer = schedule.after(SHAPE_REST_MS, () => this.settleNow());
     else this.settleSoon();
   }
 
@@ -344,6 +345,6 @@ export class God implements RunHost {
   private sized(m: number): void {
     this.radius = m; this.view.sizeShownTill = performance.now() + SIZE_SHOWN_MS;
     this.show(); this.page.redraw();
-    window.setTimeout(() => this.page.redraw(), SIZE_SHOWN_MS);
+    schedule.after(SIZE_SHOWN_MS, () => this.page.redraw());
   }
 }

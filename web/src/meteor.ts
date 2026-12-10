@@ -10,6 +10,7 @@
 import type { MeteorSpec } from './brush-meteor';
 import type { Probe } from './god-types';
 import { Flashes } from './jolt';
+import { schedule } from './schedule';
 
 /** A body of the shower: where it lands (squares), its crater's radius and depth (m), when it began to fall and how
  * long it falls (ms), the way it comes from on the screen (a unit, x east, y south), its own number (its draws), when
@@ -155,7 +156,7 @@ export class Shower {
   clear(): void {
     this.held = false; this.falling = []; this.hits = []; this.asked = [];
     this.flashes.clear();
-    cancelAnimationFrame(this.frame); this.frame = 0;
+    schedule.cancel(this.frame); this.frame = 0;
     this.hooks.redraw();
   }
 
@@ -193,7 +194,7 @@ export class Shower {
 
   /** Run the shower's frames while a body falls or what landed shows. */
   private run(): void {
-    if (!this.frame) this.frame = requestAnimationFrame(() => this.tick());
+    if (!this.frame) this.frame = schedule.next(() => this.tick());
   }
 
   /** A frame: bodies begin to fall while held, those due land, waves that reached the shores are done with, and the map

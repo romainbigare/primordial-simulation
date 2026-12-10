@@ -5,6 +5,7 @@
 // rains, how far it has come apart) and its bolts, with their flash and their shake (jolt.ts); brush-storm.ts draws it.
 import type { StormSpec } from './brush-storm';
 import { Flashes } from './jolt';
+import { schedule } from './schedule';
 
 /** What the storm asks of god mode: where the brush is (squares; null: nowhere), its radius and a square's side (m); the
  * part of the map in view (squares: west, north, east, south; null: not drawn yet); and the map drawn anew. */
@@ -100,7 +101,7 @@ export class Storm {
   clear(): void {
     this.held = false; this.at = null; this.bolts = []; this.rumbles = [];
     this.flashes.clear();
-    cancelAnimationFrame(this.frame); this.frame = 0;
+    schedule.cancel(this.frame); this.frame = 0;
     this.hooks.redraw();
   }
 
@@ -147,7 +148,7 @@ export class Storm {
 
   /** Run the storm's frames while the cell shows. */
   private run(): void {
-    if (!this.frame) this.frame = requestAnimationFrame(() => this.tick());
+    if (!this.frame) this.frame = schedule.next(() => this.tick());
   }
 
   /** A frame: the cell follows the brush while held, a bolt begins when due, what is spent is dropped, and the map is drawn
