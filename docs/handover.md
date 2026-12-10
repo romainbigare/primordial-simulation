@@ -533,8 +533,9 @@ channel the rolls of a reach, each fading out where a pixel is too big to show i
 drawn at (`lib/motion.wgsl`, `lib/running.wgsl`) and writes beside the picture, in two more targets, the share of each
 pixel that is moving water and a few bytes that say which surface it is. At each beat of the page's one real-time timer
 (`web/src/ticks.ts`; the live layer beats on it too, 10.9) the light pass `still.wgsl` (`web/src/beat.ts`) takes the surface's
-light the picture was drawn at away and puts its light now in its place, over those pixels alone; the map is not drawn
-again. Both read the same function of the same bytes, so a picture drawn at a time and the picture moved to that time
+light the picture was drawn at away and puts its light now in its place, over those pixels alone, by the share of the
+water's light that shows through the plant cover drawn over it (the cover blends its alpha into the first target too: a
+shadow darkens the change, a crown hides it); the map is not drawn again. Both read the same function of the same bytes, so a picture drawn at a time and the picture moved to that time
 agree; so the pass reads the wind each picture was drawn with, never a later frame's (`land.ts` `stillBinds`). Every
 frame that shows pictures on the screen lights each of them so (`map.ts` `lit`): while the world plays and
 its pictures fade in over each other, the water moves on at its own pace, as the live layer does. The beat stops where
