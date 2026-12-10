@@ -28,7 +28,7 @@ fn rolls(e: f32, down: vec2f, pace: f32, t: f32) -> vec2f {
     let size = ROLL_LONGEST_M * exp2(-f32(j));
     let shown = 1.0 - ease(size / 8.0, size / 2.0, e);
     if (shown <= 0.0) { continue; }
-    let cycle = fract(round(ROLL_SPEED_M_S * WRAP_S / size) * t / WRAP_S);
+    let cycle = fract(round(ROLL_SPEED_M_S * REAL_WRAP_S / size) * t / REAL_WRAP_S);
     for (var k = 0; k < rolled(2); k++) {
       let phase = fract(cycle + 0.5 * f32(k));
       let weight = 1.0 - abs(2.0 * phase - 1.0);
@@ -44,7 +44,7 @@ struct Surface { g: vec2f, hidden: f32, caustic: f32, foam: f32, tone: f32 }
 fn running_surface(e: f32, down: vec2f, flow: vec3f, white: f32, t: f32) -> Surface {
   let mss = mix(POOL_MSS, RIFFLE_MSS, flow.x);
   let pace = 1.0 + PACE_ROUGH * flow.x + PACE_FAST * flow.z;
-  let cycle = fract(FLOW_CYCLES * t / WRAP_S);
+  let cycle = fract(FLOW_CYCLES * t / REAL_WRAP_S);
   let laced = shows_at(FOAM_LACE_M, e);
   let mottle = wave_patch(e);
   var g = vec2f(0.0);

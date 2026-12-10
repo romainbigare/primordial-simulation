@@ -135,7 +135,7 @@ export function standingOf(flood: FloodSample[], silt: number[], across: number)
 /** A box of samples: its first column and row, its width and height. */
 export type SampleBox = [number, number, number, number];
 
-/** The ground under a box of samples: of each, the coarse tile's height at its centre (lib/rock.wgsl `coarse_height`, the
+/** The ground under a box of samples: of each, the coarse tile's height at its centre (lib/rock_flows.wgsl `coarse_height`, the
  * ground a flood's level stands on) and the surface of the open liquid over it (NaN: none), m. */
 export interface BoxGround { box: SampleBox; h: Float32Array; open: Float32Array; whole: boolean }
 

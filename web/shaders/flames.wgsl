@@ -1,7 +1,7 @@
-// uses: draw.wgsl ragged.wgsl water.wgsl style.wgsl land.wgsl between.wgsl rock.wgsl fire.wgsl smoke.wgsl flame.wgsl live_depth.wgsl trees_read.wgsl
+// uses: draw.wgsl ragged.wgsl water.wgsl style.wgsl land.wgsl land_tile.wgsl land_cells.wgsl land_soil.wgsl land_state.wgsl between.wgsl rock.wgsl rock_flows.wgsl rock_channel.wgsl fire.wgsl fire_burn.wgsl smoke.wgsl flame.wgsl live_depth.wgsl trees_read.wgsl
 // The fires burning this month over the live map, over its plants (web/src/fire.ts; drawn only over the squares they
 // burn and the smoke's reach): the glow of the burning ground, the flames along the front of each burning patch (the
-// outer edge of the square's burnt share, fire.wgsl `under_share`) and of a burn of god mode as it grows (fire.wgsl
+// outer edge of the square's burnt share, fire_burn.wgsl `under_share`) and of a burn of god mode as it grows (fire.wgsl
 // `burn_at`), the embers behind them, the sparks and smoke rising from them (lib/flame.wgsl), and the smoke drifting
 // down the low wind far from them (the core's, fire.wgsl `FireAt.wind`). Light the flames give is added to the map's
 // colour; smoke covers it. Colours are the screen's shares, 0..1, premultiplied.
@@ -48,7 +48,7 @@ const HOT_NETS = 4; const HOT_NET_M = 0.4; const HOT_NET_STEP = 7.0; const HOT_C
 const HOT_CRACK_PX = 1.2; const HOT_DEEP = 0.12; const HOT_CRUST = 0.7; const HOT_AMBIENT = 0.7; const HOT_AMBIENT_GAIN = 0.2;
 // The far glow is broken: it shows through the crust in patches `HOT_PATCH_M` across (`HOT_PATCH_NOISE`), the crust's gaps,
 // and keeps `HOT_PATCH_FLOOR` of itself between them, so a hot floor is dark with glowing places, not uniformly red.
-// The crust is dark where the floor lies under melt (fire.wgsl `hot_at`); the pulverised rock about the melt keeps
+// The crust is dark where the floor lies under melt (fire_burn.wgsl `hot_at`); the pulverised rock about the melt keeps
 // `HOT_BARE_CRUST` of its darkness and `HOT_BARE_GLOW` of its glow: it lies pale, with the relief of the bowl's walls shaded on it.
 const HOT_BARE_CRUST = 0.1; const HOT_BARE_GLOW = 0.3;
 const HOT_PATCH_M = 40.0; const HOT_PATCH_NOISE = 440; const HOT_PATCH_FLOOR = 0.08;
@@ -134,11 +134,11 @@ const GLOW = 0.3; const GLOW_SHARE = 0.05; const GLOW_M = 3.0; const GLOW_E = ve
 // down through a whole number: `SWEEP` is a ragged field of the place (ragged.wgsl, its patches from `SWEEP_M` across
 // down to the pixel, `SWEEP_LEVELS` whole numbers deep, so fronts lie some hundred metres apart and run ragged, as a
 // fire's front does along its fuel) less the time over `SWEEP_S` s, so the fronts move while the world plays. A front
-// flames over its flaming zone (fire.wgsl `flame_depth`); behind it the embers fade over `EMBER_FADE` of the way to the
+// flames over its flaming zone (fire_burn.wgsl `flame_depth`); behind it the embers fade over `EMBER_FADE` of the way to the
 // next front, to `EMBER_BASE` of their glow: the burning share smoulders all month.
 const SWEEP_M = 400.0; const SWEEP_OCTAVES = 6; const SWEEP_LEVELS = 3.0; const SWEEP_S = 6.0; const EMBER_FADE = 0.35; const EMBER_BASE = 0.4;
 // A point's flames fade in over the first `FLAME_FADE` of a square's burning share; none stands on liquid (its ponds'
-// as the ground's tiles draw them, land.wgsl `standing`, deeper than `FILM_M`). The outer front of the burnt share
+// as the ground's tiles draw them, land_state.wgsl `standing`, deeper than `FILM_M`). The outer front of the burnt share
 // burns this month along the share of it the square's burning share is of its scar: where a second number of the
 // patches (noise streams from `FRONT_NOISE`) lies under that share's level (ragged.wgsl `share_level`), so the burning
 // stretches of the front thin out in patches as the share blended between the squares' centres falls to none, and do
@@ -260,7 +260,7 @@ fn burn_line(at: vec2f, blur_m: f32, e: f32, fine: bool) -> BurnLine {
   if (b.live > 0.0 || f.flame > 0.0) { on_liquid = select(1.0, 0.0, standing(ground_at(at, false)) > FILM_M); }
   if (abs(b.inside) < 1e8 && (b.live > 0.0 || b.age < SMOULDER_MONTHS)) {
     // A burn of god mode: flames over the band behind its front, flaring as it takes, its embers behind the band, which
-    // glow all the month it burnt in, fading as its plants stop burning (fire.wgsl `flame_depth`).
+    // glow all the month it burnt in, fading as its plants stop burning (fire_burn.wgsl `flame_depth`).
     let len = b.length * (1.0 + FLARE_GAIN * b.flare);
     let depth = max(flame_depth(len), b.band);
     let inside = burnt_by(b);
@@ -287,7 +287,7 @@ fn burn_line(at: vec2f, blur_m: f32, e: f32, fine: bool) -> BurnLine {
     light += (line_light(at, rank_line, f.length, depth, f.wind, e, time) * front + inner * resolved + vec4f(embers, 0.0)) * share;
     plume += line_plume(at, rank_column, f.length, depth, f.wind, e, time) * front * share;
   }
-  // Hot ground (fire.wgsl `hot_at`): a dark cooling crust (`hot_crust`) over it, broken by glowing cracks (`hot_cracks`).
+  // Hot ground (fire_burn.wgsl `hot_at`): a dark cooling crust (`hot_crust`) over it, broken by glowing cracks (`hot_cracks`).
   let ground_hot = hot_at(at, e);
   let hot = ground_hot.x;
   if (hot > 0.0) {

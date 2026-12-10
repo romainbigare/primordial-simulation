@@ -51,7 +51,7 @@ export interface Page { depth: number; d0: number; window: [number, number, numb
  * it is made of. */
 export interface Kept { depth: number; x: number; y: number; layer: number; came: number; asked: number; gen: number; version: number; lie: Lie }
 /** What the page reads of a tile on the CPU (`groundAt`), a texel each, the tile's gutter included: the ground's height, m
- * (the tile's two height planes added, as land.wgsl `read_tile` adds them), its wetness index (the first plane's third
+ * (the tile's two height planes added, as land_tile.wgsl `read_tile` adds them), its wetness index (the first plane's third
  * number, `Tiled.twi`), and the pond the texel lies in (the tile's second plane's pond number; -1: none). The wetness index stays as the half the tile holds it as (`unhalf`
  * reads it), so a tile's copy takes 8 bytes a texel, not 12. */
 export interface Lie { h: Float32Array; twi: Uint16Array; pond: Int16Array }

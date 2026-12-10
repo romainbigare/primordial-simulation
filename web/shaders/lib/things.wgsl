@@ -15,11 +15,11 @@ const SNOW_ROCKS = 0.6;
 // Sand holds `1 - SAND_BARE` as many rocks and dead bushes as other bare ground.
 const SAND_BARE = 0.6;
 const WOOD_CELL_M = 6.0; const WOOD_FILL = 0.2; const WOOD_M = vec2f(1.5, 5.0); const WOOD_DRY = 0.35;
-// Driftwood stranded on a channel's bars (river.wgsl `DRIFTWOOD_UP`): logs and branches in cells of `DRIFTWOOD_CELL_M` m, one in
+// Driftwood stranded on a channel's bars (river_spots.wgsl `DRIFTWOOD_UP`): logs and branches in cells of `DRIFTWOOD_CELL_M` m, one in
 // `DRIFTWOOD_FILL` of them, `DRIFTWOOD_M` m long.
 const DRIFTWOOD_CELL_M = 6.0; const DRIFTWOOD_FILL = 0.5; const DRIFTWOOD_M = vec2f(1.2, 4.5);
 const DEAD_BUSH_CELL_M = 4.0; const DEAD_BUSH_FILL = 0.3; const DEAD_BUSH_M = vec2f(0.5, 1.3);
-// Cobbles worn round lie over a shore of pebbles (colour.wgsl `shore_grain`), larger than its pebbles: in cells of
+// Cobbles worn round lie over a shore of pebbles (colour_spot.wgsl `shore_grain`), larger than its pebbles: in cells of
 // `COBBLE_CELL_M` m, one in `COBBLE_FILL` of them, `COBBLE_SIZE_M` m across, as wet as the shore is soaked (the waves and the
 // swash leave the coarsest stones on top of a beach of pebbles: from memory).
 const COBBLE_CELL_M = 1.5; const COBBLE_FILL = 0.35; const COBBLE_SIZE_M = vec2f(0.12, 0.35);
@@ -149,7 +149,7 @@ fn objects(g: vec3f, p: Spot, bare: f32) -> vec3f {
   return out;
 }
 
-// The bed's loose stones as photographs, laid where its stones lie (soil's images, detail.wgsl `soil_detail`), in
+// The bed's loose stones as photographs, laid where its stones lie (soil's images, detail_soil.wgsl `soil_detail`), in
 // patches of their own as many as it holds: by the largest stone its channel moves there (`Spot.moved`), gravel under
 // `BED_COARSE.x` m and cobbles from `BED_COARSE.y` m, the two meeting in patches between; the gravel angular
 // where the channel has worn its stones less than `BED_ROUND` and round past it (a stream rounds its stones within a

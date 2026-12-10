@@ -42,7 +42,7 @@ export async function lastPicture(st: MapState): Promise<MapPicture | null> {
 /**
  * THE GROUND LOOK'S ACCESSOR for what draws over the map on a GPU of its own (the waves, wave.wgsl; a card's textures are
  * not shared between contexts): the ground's fine height and standing liquid over `rect` (m from the map's north-west
- * corner: its west, north, width and height), as the map itself reads them (shaders/lib/land.wgsl `ground_at`: the
+ * corner: its west, north, width and height), as the map itself reads them (shaders/lib/land_cells.wgsl `ground_at`: the
  * tiles the page shows, at the depth drawn), `n` x `n` texels. Returns the last window read (null before the first), which
  * may be of another rect; asks for a new one, drawn with the next frame and read back, where that does not hold `rect`
  * or is much coarser. Call it every frame from the overlay.

@@ -67,7 +67,7 @@ export function rampFor(name: string): RGB[] {
   return VIRIDIS;
 }
 export const rampCss = (r: RGB[]) => `linear-gradient(90deg,${r.map(c => `rgb(${c})`).join(',')})`;
-/** A ramp's colour at share `t` (0..1) of its length, mixed between its stops as the shader does (colour.wgsl `ramp_layer`). */
+/** A ramp's colour at share `t` (0..1) of its length, mixed between its stops as the shader does (colour_spot.wgsl `ramp_layer`). */
 export function rampAt(r: RGB[], t: number): RGB {
   const x = clamp(t) * (r.length - 1), i = Math.min(Math.floor(x), r.length - 2), at = x - i;
   return r[i].map((v, k) => v + (r[i + 1][k] - v) * at) as RGB;

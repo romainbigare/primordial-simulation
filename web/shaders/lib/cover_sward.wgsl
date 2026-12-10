@@ -1,0 +1,183 @@
+// The stands' draw at `at` over patches of `m` m, even over 0..1.
+fn stand_draw(at: vec2f, m: f32) -> f32 { return smoothstep(-EVEN_ONE, EVEN_ONE, noise_turned(at / m, 70)); }
+
+// The stands' draw `u` mixed with a plant's own draw `r` (both even over 0..1), made even again (`even_mix`). A plant
+// is of the first kind where this falls under the kind's share.
+fn stand_pick(u: f32, r: f32) -> f32 { return even_mix(u, r, STAND_MIX); }
+// A draw `u` mixed with a draw `r` (both even over 0..1, `b` of r, at most half), made even again: the distribution
+// function of (1 - b) u + b r.
+fn even_mix(u: f32, r: f32, b: f32) -> f32 {
+  let a = 1.0 - b;
+  let v = a * u + b * r;
+  if (v < b) { return v * v / (2.0 * a * b); }
+  if (v < a) { return (v - 0.5 * b) / a; }
+  return 1.0 - (1.0 - v) * (1.0 - v) / (2.0 * a * b);
+}
+
+// The share of the plants at stands' draw u that are of the first kind, whose share is s: the chance over a plant's
+// own draw that `stand_pick` falls under s.
+fn stand_share(u: f32, s: f32) -> f32 {
+  let a = 1.0 - STAND_MIX; let b = STAND_MIX;
+  var g = a * s + 0.5 * b;
+  if (s < 0.5 * b / a) { g = sqrt(2.0 * a * b * s); } else if (s > 1.0 - 0.5 * b / a) { g = 1.0 - sqrt(2.0 * a * b * (1.0 - s)); }
+  return clamp((g - a * u) / b, 0.0, 1.0);
+}
+
+// The kinds at `at`, seen at `e` m a pixel, of layer l whose field is `f` (premultiplied), its kinds in stands of
+// about `m` m: its mean colour, its first kind's (layer `first`) and the rest's (layer `rest`), the first's share of
+// it, and how far its stands show (where a stand takes a pixel or more; the layer is its mean where they do not). The
+// first kind's share and the rest's colour are read between the texels as plainly blended, both alike, so the rest's
+// colour is its kinds' own; a rest under `REST_LEAST` of the layer is too small to tell its colour from the field's
+// rounding, and the layer is its mean there (in full from twice that share).
+const REST_LEAST = 0.01;
+struct Stands { mean: vec3f, first: vec3f, rest: vec3f, share: f32, shows: f32 }
+fn stands_of(at: vec2f, e: f32, f: vec4f, l: i32, first: i32, rest: i32, m: f32) -> Stands {
+  let mean = f.rgb / f.a;
+  var out = Stands(mean, mean, mean, 1.0, 0.0);
+  if (least_e() >= 2.0 * STAND_CALM_E) { return out; }
+  let shows = shows_at(m, e) * (1.0 - ease(STAND_CALM_E, 2.0 * STAND_CALM_E, e));
+  if (shows <= 0.0) { return out; }
+  let whole = field_at(at, l);
+  let one = field_at(at, first);
+  let others = field_at(at, rest);
+  out.shows = shows * ease(REST_LEAST, 2.0 * REST_LEAST, others.a / max(whole.a, 1e-6));
+  out.first = one.rgb / max(one.a, 1e-6);
+  out.rest = others.rgb / max(others.a, 1e-6);
+  out.share = clamp(one.a / whole.a, 0.0, 1.0);
+  return out;
+}
+// The colour of the kinds `k` (`stands_of`) where the first kind's share of the plants is `first`.
+fn stands_colour(k: Stands, first: f32) -> vec3f { return mix(k.mean, mix(k.rest, k.first, first), k.shows); }
+// The colour at `at` of the kinds of layer l as `stands_of` gives them: its first kind's where its stands are, the
+// rest's elsewhere (`stand_share`).
+fn in_stands(at: vec2f, e: f32, f: vec4f, l: i32, first: i32, rest: i32, m: f32) -> vec3f {
+  let k = stands_of(at, e, f, l, first, rest, m);
+  if (k.shows <= 0.0) { return k.mean; }
+  return stands_colour(k, stand_share(stand_draw(at, m), k.share));
+}
+
+// The flowers over the sward at `at`, seen at `e` m a pixel, of the herbs whose share `bloom` is in flower: their
+// colour and the share of the ground they cover (the sward's own share times it): clusters (`FLOWER_M`) of flower heads
+// (`DOT_R`).
+fn flowers_at(e: f32, bloom: f32, petal: vec3f) -> vec4f {
+  // The clusters: where the noise, made even, falls in the share in flower; softened over a pixel.
+  let n = smoothstep(-EVEN_ONE, EVEN_ONE, noise_l(lat_turned(FLOWER_M, vec2f(0.0)), 71).x);
+  let edge = max(e / FLOWER_M, 0.05);
+  let cluster = mix(bloom, ease(1.0 - bloom - edge, 1.0 - bloom + edge, n), shows_at(FLOWER_M, e));
+  let mean = DOT_PRESENT * PI * DOT_R * DOT_R / (DOT_GAP * DOT_GAP);
+  let dots = shows_at(2.0 * DOT_R, e);
+  var cover = mean;
+  var c = petal;
+  if (dots > 0.0 && cluster > 0.0) {
+    // Their heads in the tile of petals (detail_grass.wgsl `flower_heads`).
+    let h = flower_heads(e);
+    cover = mix(mean, h.x, dots);
+    c = petal * h.y;
+  }
+  return vec4f(c, cover * cluster);
+}
+
+// The herbs' sward at `at`, seen at `e` m a pixel, over `b`, its field there `f` (`field_smooth`), premultiplied: their
+// colour in stands of their kinds, the share they cover (as lush as the ground is, lush.wgsl `lushed`, as far as they
+// hold there, `hold`, in clumps `lc` in the gaps of the trees' crowns, which close `closed` of the ground on their mean,
+// clumps.wgsl `clumped`) in their drifts (`drift`, lush.wgsl `herb_drift`) with its tufts, swathes and blades where
+// each shows, in the shade of `canopy` of the trees' crowns, reeds on soaked ground and at the water's edge, ferns on
+// wet shaded ground, and flowers over it.
+fn sward(at: vec2f, e: f32, b: Beneath, f: vec4f, canopy: f32, hold: f32, lc: Clumps, closed: f32, drift: vec3f) -> vec4f {
+  if (f.a <= 0.0 || hold <= 0.0) { return vec4f(0.0); }
+  // Near, its images give its detail (detail_grass.wgsl `grass_detail`): the drawn tufts' and swathes' tone fades out as they
+  // show, and its kinds' stands keep `SWARD_STANDS_NEAR` of their difference from the mean, so the layers do not pile
+  // into smudges.
+  let near_images = shows_at(SWATH_DETAIL_M, e);
+  let mean = f.rgb / f.a;
+  var c = in_stands(at, e, f, SWARD_LAYER, SWARD_FIRST, SWARD_REST, SWARD_STAND_M);
+  let even = lushed(min(f.a * hold, 1.0), b.lush);
+  c = mix(c, mean + SWARD_STANDS_NEAR * (c - mean), near_images) * lush_hue(b.lush) * drift * clump_light(lc, even * (1.0 - closed));
+  var s = clumped(lc, even, even * (1.0 - closed));
+  let reeds = reeds_of(reed_place(b), s);
+  let tufts = shows_at(SWARD_M, e);
+  var tone = 1.0;
+  // Its tussocks: lit domes about `TUSSOCK_M` across with bare specks between as far as it is thin (crowns.wgsl
+  // `specks`), lit by `TUSSOCK_LIT` of a crown's light, from where one takes a pixel or two; farther, as larger specks
+  // (`SPECK_LEAST_PX`); none near (`TUSSOCK_NEAR_PX`).
+  let tussock_w = max(TUSSOCK_M, SPECK_LEAST_PX * e);
+  let tussocks_far = 1.0 - ease(TUSSOCK_NEAR_PX.x * e, TUSSOCK_NEAR_PX.y * e, tussock_w);
+  if (tussock_w < SPECK_MOST_M && tussocks_far > 0.0) {
+    let tussocks = specks(at, tussock_w, s, e, TUSSOCK_STREAM);
+    s = mix(s, tussocks.on, tussocks_far);
+    tone *= mix(1.0, tussocks.tone, tussocks_far * mix(TUSSOCK_LIT, TUSSOCK_FAR_LIT, ease(TUSSOCK_M, 2.0 * TUSSOCK_M, tussock_w)));
+  }
+  if (tufts > 0.0) {
+    let n = tufts * noise_l(lat_turned(SWARD_M, vec2f(0.0)), 54).x;
+    s = clamp(s * (1.0 + SWARD * n), 0.0, 1.0);
+    tone += TUFT_TONE * n * (1.0 - near_images);
+  }
+  let swaths = shows_at(SWATH_DETAIL_M, e);
+  if (swaths > 0.0) { tone += SWATH * swaths * (1.0 - near_images) * noise_l(lat_turned(SWATH_M, vec2f(0.0)), 73).x; }
+  if (reeds > 0.0) {
+    s = mix(s, max(s, REED_FILL), reeds);
+    c = mix(c, c * REED_TINT, reeds);
+  }
+  // Its grass, straw where its colour is straw's.
+  let straw = smoothstep(STRAW_HUE.x, STRAW_HUE.y, c.r / max(c.g, 1e-4));
+  let plain = c * max(tone, 0.0) * (1.0 - SWARD_SHADE * min(canopy, 1.0));
+  c = plain * grass_detail(e, straw, reeds, s);
+  // Very near, its blades drawn one by one (detail_grass.wgsl `blades`) over its tiles in their shade (`BLADE_GROUND`), coming
+  // in smoothly as a pixel passes from `BLADE_SEEN_E.y` to `.x` m.
+  let near_blades = 1.0 - ease(BLADE_SEEN_E.x, BLADE_SEEN_E.y, e);
+  if (near_blades > 0.0) {
+    let b = blades(e);
+    c = mix(c, mix(c * BLADE_GROUND, plain * b.x, b.y), near_blades);
+  }
+  // Where its tufts show as things, a thin sward is its tufts standing on bare ground (detail_grass.wgsl `sward_tufts`), not a
+  // veil: fully where it covers up to `TUFTS_THICK.x` of the ground, its tile of grass from `.y` on. In liquid it is
+  // always its tufts, the liquid between them: herbs standing in water are no lawn over it.
+  var seen = s;
+  let thin = select(1.0 - smoothstep(TUFTS_THICK.x, TUFTS_THICK.y, s), 1.0, b.depth > 0.0);
+  if (thin > 0.0) {
+    let t = sward_tufts(plain, c, e, s, grass_tufts(), b.depth);
+    c = mix(c, t.rgb, thin);
+    seen = mix(s, t.a, thin);
+  }
+  // Where its tufts do not show as things, a sward that leaves some ground open is no veil over it either: its share
+  // takes the points whose patches, from `SWARD_PATCH_M` across down to the pixel, lie under its level (ragged.wgsl
+  // `share_level`, eased over the pixel), so it is drifts and tussocks of its grass with the bare ground between them,
+  // thinning out at a clump's edge into ever smaller bits with no outline; where the patches no longer show, its share
+  // as it is.
+  let veiled = (1.0 - tufts_seen(grass_tufts(), e)) * shows_at(SWARD_PATCH_M, e);
+  if (veiled > 0.0 && seen > 0.0 && seen < 1.0) {
+    let n = meet_noise(at, e, SWARD_PATCH_M, SWARD_PATCH_STREAM);
+    seen = mix(seen, smoothstep(-n.y, n.y, share_level(seen) - n.x), veiled);
+  }
+  // Near, its tall herbs of the wet edge stand in clumps over it as tall tufts: reeds and cattails in the edge's band
+  // (`reed_tufts`), rushes on the soaked ground the band does not reach (`rush_tufts`); far, they are its tint alone.
+  if (reeds > 0.0) {
+    let clumps = REED_STANDS * reeds * ease(1.0 - 2.0 * REED_CLUMPS - REED_CLUMP_EDGE, 1.0 - 2.0 * REED_CLUMPS + REED_CLUMP_EDGE, noise_l(lat_turned(REED_CLUMP_M, vec2f(0.3)), 86).x);
+    let w = wet_edge(b);
+    let rushes = clamp(1.0 - w.x / max(w.y, 1e-6), 0.0, 1.0);
+    if (rushes < 1.0) {
+      let r = sward_tufts(mix(plain, REED_STRAW, REED_STEM), c, e, clumps * (1.0 - rushes), reed_tufts(b.depth), b.depth);
+      c = mix(c, r.rgb, r.a);
+    }
+    if (rushes > 0.0) {
+      let r = sward_tufts(plain, c, e, clumps * rushes, rush_tufts(), b.depth);
+      c = mix(c, r.rgb, r.a);
+    }
+  }
+  // Near, on wet shaded ground its herbs stand as ferns over it (`ferns_of`).
+  let ferns = ferns_of(b, canopy, reeds);
+  if (ferns > 0.0) {
+    let fern = sward_tufts(plain, c, e, FERN_STANDS * ferns * s, fern_tufts(), b.depth);
+    c = mix(c, fern.rgb, fern.a);
+  }
+  let near = shows_at(FLOWERS_GONE_M, e);
+  if (near > 0.0) {
+    let fl = field_at(at, FLOWER_LAYER);
+    let bloom = clamp(fl.a / f.a, 0.0, 1.0) * (1.0 - reeds - ferns);
+    if (bloom > 0.0) {
+      let dots = flowers_at(e, bloom, fl.rgb / fl.a);
+      c = mix(c, dots.rgb, dots.a * near);
+    }
+  }
+  return vec4f(c * seen, seen);
+}

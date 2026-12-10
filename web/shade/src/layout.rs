@@ -10,13 +10,66 @@ use std::collections::BTreeMap;
 use view::layout::{numbers, records, Number};
 
 /// Numbers only the page holds, in both its languages: name, the one-line doc, the value.
-const PAGE_NUMBERS: [(&str, &str, Number); 5] = [
+const PAGE_NUMBERS: [(&str, &str, Number); 17] = [
     ("KEYS_ACROSS", "The keys of one row of the key texture (members.wgsl).", Number::Whole(64)),
     ("KEY_TEXELS", "The texels a key takes in the key texture (members.wgsl).", Number::Whole(3)),
     ("ANIMAL_CODE", "The code of a key's animal and pose is `animal * ANIMAL_CODE + pose` (members.wgsl).", Number::Whole(16)),
     ("SHADOW_REACH", "The most a body's shadow reaches from its foot, in body lengths (lib/herd_marks.wgsl).", Number::Real(2.4)),
     ("TRAIL_SEGS", "The most segments of the trails the ground reads at once (lib/trail.wgsl).", Number::Whole(64)),
+    ("COVER_LATTICES", "The lattices of marks of the plant cover (lattices.ts `LATTICES`, checked where it is made).", Number::Whole(3)),
+    ("STANDS", "The lattice of the trees' stands (lattices.ts).", Number::Whole(2)),
+    ("STAND", "A plant stands up this share of its height on the map (lib/plant.wgsl).", Number::Real(0.5)),
+    ("TREE_M", "The height of a tree's wood, m, where its walls do not make it softer (lib/plant.wgsl, style.ts).", Number::Real(3.0)),
+    ("CROWN_SHADOW", "The share of the sun a crown's shadow takes from the ground (lib/draw.wgsl, paint.ts).", Number::Real(0.42)),
+    ("SURE_PACK", "A kind's form and how surely it is drawn share one number: form + this x sure (lib/mark.wgsl).", Number::Real(0.5)),
+    ("SHED_STEPS", "A kind's shedding in whole steps, packed with its tenderness (lib/mark.wgsl).", Number::Real(8.0)),
+    ("TENDER_PACK", "A kind's tenderness to frost, under one, is packed times this (lib/mark.wgsl).", Number::Real(0.99)),
+    ("LEFT_STEPS", "A kind's leaves left in steps of 1 over this, packed with how closed its crown is (lib/mark.wgsl).", Number::Real(100.0)),
+    ("PLANES_DOWN", "The kinds' table lays its planes this many under each other (lib/mark_kinds.wgsl).", Number::Whole(32)),
+    ("REAL_WRAP_S", "The real seconds the page's clock wraps at (lib/water.wgsl, between.ts).", Number::Real(4096.0)),
+    ("BODIES_IN_VIEW", "The bodies the draw holds at most (lib/body_marks.wgsl, bodies.ts).", Number::Whole(48)),
 ];
+
+/// The layers of the cover field after the lattices' own, in the order the field lays them: the name the page's
+/// `FIELD` has, the name of the shader's constant, the one-line doc (cover_layers.wgsl, paint.ts).
+const FIELD_LAYER_NAMES: [(&str, &str, &str); 15] = [
+    ("sward", "SWARD_LAYER", "The herbs' sward."),
+    ("flowers", "FLOWER_LAYER", "The sward's flowers."),
+    ("swardFirst", "SWARD_FIRST", "The part of the sward that is its first kind."),
+    ("standsFirst", "STANDS_FIRST", "The part of the lattice of stands that is its first kind."),
+    ("tall", "TALL_LAYER", "The plants' mean height, m."),
+    ("held", "HELD_LAYER", "The share of the ground the plants cover where their roots hold."),
+    ("need", "NEED_LAYER", "The mean depth of loose ground the roots need, m."),
+    ("wide", "WIDE_LAYER", "The marks' mean width, m."),
+    ("shade", "SHADE_LAYER", "The share of the ground the shadows fall on."),
+    ("low", "LOW_LAYER", "The sward and the low lattices as one layer."),
+    ("land", "LAND_LAYER", "1 where a square's cell holds land or a kind stands in it."),
+    ("swardRest", "SWARD_REST", "What the sward's kinds but the first make."),
+    ("standsRest", "STANDS_REST", "What the stands' kinds but the first make."),
+    ("wet", "WET_LAYER", "The plants that stand in liquid."),
+    ("leafy", "LEAFY_LAYER", "The share of the ground the plants cover that their leaves close."),
+];
+
+/// The cover field's layers in numbers: each named layer's place; the layers of one patch's field; where the layers of
+/// the places of a cell's other patches start, where its dead walls start, and where the field of its second patch starts.
+struct FieldLayers {
+    named: Vec<(&'static str, &'static str, &'static str, usize)>,
+    per_patch: usize,
+    places: usize,
+    dead: usize,
+    patch_fields: usize,
+}
+
+/// The layers of the cover field: the lattices' own first, the named ones after them, then (past the first patch's
+/// field) two layers of where the cell's other patches lie, the dead walls (the words of `TABLE_DEAD`), and the fields
+/// of the other patches.
+fn field_layers() -> FieldLayers {
+    let Number::Whole(lattices) = PAGE_NUMBERS.iter().find(|n| n.0 == "COVER_LATTICES").expect("the lattices").2 else { panic!("the lattices are whole") };
+    let dead_words = records().into_iter().find(|r| r.name == "TABLE_DEAD").expect("the dead walls' record").words.len();
+    let named: Vec<_> = FIELD_LAYER_NAMES.iter().enumerate().map(|(i, (ts, wgsl, doc))| (*ts, *wgsl, *doc, lattices + i)).collect();
+    let per_patch = lattices + FIELD_LAYER_NAMES.len();
+    FieldLayers { named, per_patch, places: per_patch, dead: per_patch + 2, patch_fields: per_patch + 2 + dead_words }
+}
 
 /// The numbers of a cell's row the table holds in a plane of four, as the table lays them: the planes of the core's
 /// numbers and of the saturation index after them, then the page's own, one after the other.
@@ -78,6 +131,14 @@ pub fn wgsl() -> String {
     for (name, doc, n) in all_numbers() {
         out += &format!("// {doc}\nconst {name} = {};\n", number(n));
     }
+    let f = field_layers();
+    for (_, name, doc, at) in &f.named {
+        out += &format!("// A layer of the cover field. {doc}\nconst {name} = {at};\n");
+    }
+    out += &format!("// The layers of one patch's field of the cover.\nconst FIELD_LAYERS = {};\n", f.per_patch);
+    out += &format!("// The first of the two layers of where a cell's other patches lie.\nconst PLACES_LAYER = {};\n", f.places);
+    out += &format!("// The first layer of the dead walls of a cell's patches.\nconst DEAD_LAYER = {};\n", f.dead);
+    out += &format!("// The first layer of the field of a cell's second patch.\nconst PATCH_FIELDS = {};\n", f.patch_fields);
     out += "// The planes of the cells' table (land.wgsl): of the core's numbers, then the page's.\n";
     for (name, v) in [("GROUND", p.ground), ("LIQUID", p.liquid), ("SOIL", p.soil), ("SURFACE", p.surface), ("LAND_ICE", p.land_ice), ("VIEW", p.view), ("GRAIN_SHIFT", p.grain_shift), ("PLANES", p.all)] {
         out += &format!("const {name} = {v};\n");
@@ -97,6 +158,13 @@ pub fn typescript(bindings: &BTreeMap<String, u32>) -> String {
     for (name, doc, n) in all_numbers() {
         out += &format!("/** {doc} */\nexport const {name} = {};\n", number(n));
     }
+    let f = field_layers();
+    let layers: Vec<String> = f.named.iter().map(|(ts, _, _, at)| format!("{ts}: {at}")).collect();
+    out += &format!("/** The layers of the cover field after the lattices' own, by name (cover_layers.wgsl). */\nexport const FIELD = {{ {} }} as const;\n", layers.join(", "));
+    out += &format!("/** The layers of one patch's field of the cover. */\nexport const FIELD_LAYERS = {};\n", f.per_patch);
+    out += &format!("/** The first of the two layers of where a cell's other patches lie. */\nexport const PLACES_LAYER = {};\n", f.places);
+    out += &format!("/** The first layer of the dead walls of a cell's patches. */\nexport const DEAD_LAYER = {};\n", f.dead);
+    out += &format!("/** The first layer of the field of a cell's second patch. */\nexport const PATCH_FIELDS = {};\n", f.patch_fields);
     let planes: Vec<String> = [("ground", p.ground), ("liquid", p.liquid), ("soil", p.soil), ("surface", p.surface), ("landIce", p.land_ice), ("view", p.view), ("grainShift", p.grain_shift)]
         .iter()
         .map(|(name, v)| format!("{name}: {v}"))

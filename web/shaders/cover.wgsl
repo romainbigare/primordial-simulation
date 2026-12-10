@@ -1,17 +1,17 @@
-// uses: draw.wgsl ragged.wgsl water.wgsl style.wgsl land.wgsl between.wgsl rock.wgsl hollows.wgsl gullies.wgsl relief.wgsl clumps.wgsl crowns.wgsl felled.wgsl cover_field.wgsl lush.wgsl no_grass.wgsl sprites.wgsl snag_sprites.wgsl heights.wgsl tex.wgsl plant.wgsl cells.wgsl mark.wgsl cast.wgsl models.wgsl fire.wgsl trail.wgsl snag.wgsl lay.wgsl live_depth.wgsl
+// uses: draw.wgsl ragged.wgsl water.wgsl style.wgsl land.wgsl land_tile.wgsl land_cells.wgsl land_soil.wgsl land_state.wgsl between.wgsl rock.wgsl rock_flows.wgsl rock_channel.wgsl hollows.wgsl gullies.wgsl relief.wgsl clumps.wgsl crowns.wgsl felled.wgsl cover_layers.wgsl cover_roots.wgsl cover_herbs.wgsl cover_patch.wgsl cover_sward.wgsl cover_field.wgsl lush.wgsl no_grass.wgsl sprites.wgsl snag_sprites.wgsl heights.wgsl tex.wgsl plant.wgsl cells.wgsl mark_kinds.wgsl mark_foot.wgsl mark.wgsl mark_living.wgsl mark_dead.wgsl mark_plant.wgsl cast.wgsl models.wgsl fire.wgsl fire_burn.wgsl trail.wgsl snag.wgsl lay.wgsl live_depth.wgsl
 // The plant cover's marks over the live map (web/src/textures.ts): the trees and bushes, at every frame, plant by plant
 // where a plant takes a few pixels; where it takes less, the ground draws it as a field of the same colours
 // (lib/cover_field.wgsl), and the herbs always so, as its sward. Each lattice of marks (web/src/canopy.ts `LATTICES`)
 // lies fixed in the world, one mark a cell at a place and rank hashed from the cell (Worley 1996; lowbias32, Wellons 2018,
 // draw.wgsl), so the marks hold while the camera moves and stand in no rows. A mark picks its
-// kind at its own foot: of the four squares about it, blended as the map's other fields (land.wgsl `corners`), each
+// kind at its own foot: of the four squares about it, blended as the map's other fields (land_cells.wgsl `corners`), each
 // kind's chance that a cell holds one of its plants (in the field's clumps and as lush as its ground is, clumps.wgsl,
-// mark.wgsl `marks_thick`), on the saturated ground at the foot (land.wgsl `saturated_at`) and on the drier ground as densely as the
-// core splits the kind's plants between its land's saturated strips and its rest (mark.wgsl `dense_at`), and less where
-// its loose ground is thinner than its roots need (land.wgsl `rooted`, its chance raised where its square's ground is
+// mark.wgsl `marks_thick`), on the saturated ground at the foot (land_soil.wgsl `saturated_at`) and on the drier ground as densely as the
+// core splits the kind's plants between its land's saturated strips and its rest (mark_foot.wgsl `dense_at`), and less where
+// its loose ground is thinner than its roots need (land_soil.wgsl `rooted`, its chance raised where its square's ground is
 // thin, so the square keeps its cover); a plant buried by the snow's depth against its height does not show, one
 // standing in snow carries it on its crown; each kind claims cells by its own draw (on the trees' lattice in stands of
-// their kinds as the field far away has them, cover_field.wgsl `stand_pick`), and where several claim one the tallest
+// their kinds as the field far away has them, cover_sward.wgsl `stand_pick`), and where several claim one the tallest
 // plant stands. So kinds mix mark by mark across a square's edge and a kind the law holds on the strips gathers in
 // the hollows. None stands where liquid stands over its roots or under snow. Its size, shape and colour are its kind's
 // numbers (canopy.ts, web/src/style.ts, web/src/form.ts): each plant is its model's sprite (lib/models.wgsl) standing up
@@ -58,12 +58,12 @@ fn snag_over(dst: ptr<function, vec4f>, shade: ptr<function, f32>, q: Snag, p: v
   note_front(seen.rgba.a * fade * hides);
 }
 
-// What the colour (linear) of a plant standing on ground the sun lights `lit` times flat ground's (mark.wgsl `Foot`)
+// What the colour (linear) of a plant standing on ground the sun lights `lit` times flat ground's (mark_foot.wgsl `Foot`)
 // is multiplied by, as the ground's is (style.wgsl `relief_tint`): its own dome's light stays its own on flat ground,
 // and a crown on a slope turned from the sun is as dark as the ground there.
 fn ground_lit(lit: f32) -> vec3f { return relief_tint(vec3f(1.0), lit); }
 
-// The plant `h` m tall of cell k of lattice l that a burn killed `months` ago (mark.wgsl `living_decided`): it stands
+// The plant `h` m tall of cell k of lattice l that a burn killed `months` ago (mark_living.wgsl `living_decided`): it stands
 // where it grew, dead, bare and charred, broken down as the years pass (snag.wgsl `snag_of`).
 fn burnt_tree(l: i32, k: vec2f, h: f32, months: f32) -> Snag {
   let side = cover.grid[l].z;
@@ -72,7 +72,7 @@ fn burnt_tree(l: i32, k: vec2f, h: f32, months: f32) -> Snag {
 
 // The marks of lattice l over dst at p, m from the draw's corner, e m a pixel, the deepest shadow laid on the pixel
 // `shade`: of the cells about the pixel's whose marks reach its cell (`reach_at`), the marks that stand and cover it
-// (`decided`): living plants, and dead trees where fire left dead walls standing (mark.wgsl `dead_decided`), in one
+// (`decided`): living plants, and dead trees where fire left dead walls standing (mark_dead.wgsl `dead_decided`), in one
 // order, row by row from the north. The trees' crowns in the groups their field far away has (crowns.wgsl
 // `canopy_grain`), whose colour multiplies theirs by `canopy`: the groups' change `GRAIN_MARKS` times as strong as
 // the field's (a sprite's own light and its shadow on the next take up part of the field's), so a blob of crowns reads
@@ -112,7 +112,7 @@ fn lattice(dst: ptr<function, vec4f>, shade: ptr<function, f32>, p: vec2f, l: i3
 fn marks_over(v: Varying) -> vec4f {
   let p = (v.px - draw.rect.xy) * cover.corner.z;
   // Detail is chosen by the screen's pixel, so a picture drawn at fewer pixels is the same picture (the channels'
-  // bends too, land.wgsl `bends_e`).
+  // bends too, land_tile.wgsl `bends_e`).
   let e = cover.seen.x;
   bends_e = e;
   var dst = vec4f(0.0);
@@ -128,8 +128,8 @@ fn marks_over(v: Varying) -> vec4f {
 }
 
 // Plant q over dst at p, e m a pixel, as strongly as `fade`, where snow covers `snow` of the ground, the fire on it is
-// `burnt` (its soot and burning: fire.wgsl `plant_fire`) and the deepest shadow laid on the pixel is `shade`: its
-// shadow and its model's sprites (models.wgsl), burnt as the field far away draws it (fire.wgsl `burnt_plant`), its
+// `burnt` (its soot and burning: fire_burn.wgsl `plant_fire`) and the deepest shadow laid on the pixel is `shade`: its
+// shadow and its model's sprites (models.wgsl), burnt as the field far away draws it (fire_burn.wgsl `burnt_plant`), its
 // colour times `lit` (a low plant in the trees' shade, mark.wgsl `crowns_over`; a tree in its group of crowns), in `CROWN_CAST` of the shadows the plants
 // drawn before it (north and west of it) lay there: a shadow falls on the crowns south-east of its plant as on the
 // ground, shorter as they stand nearly as high (models.wgsl `cast_of`).

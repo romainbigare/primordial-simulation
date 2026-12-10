@@ -5,7 +5,7 @@
 // the drainage lines and in the hollows, on the slopes turned from the sun, and thin out on the ridges, the knobs and
 // the sunny sides (drawing only: the core knows a cell's mean and its saturated strips). How lush a point is, -1..1
 // (`lush_of`): the tanh of its wetness index over `LUSH_TWI_MID` times `LUSH_TWI` a unit, its rise toward the light
-// times `LUSH_SUN` (as snow lies longest there, land.wgsl `snow_bares`), the noise of the samples' places (rock.wgsl
+// times `LUSH_SUN` (as snow lies longest there, land_state.wgsl `snow_bares`), the noise of the samples' places (rock.wgsl
 // `Place.n`, the patches of a mantle from a kilometre down) times `LUSH_PLACE`, how low it lies in its relief's noise
 // (a hollow's depth over `LUSH_LOW_M`, relief.wgsl), and how low it lies in its gullies (gullies.wgsl `Gullies`, each
 // 0 a floor .. 1 a crest): among its gullies of every size times `LUSH_SPUR`, in their broad hollows times `LUSH_FOLD`

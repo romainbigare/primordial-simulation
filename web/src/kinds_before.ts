@@ -1,11 +1,12 @@
 // The kinds' table of the frame before, set out as the latest frame's, so the marks blend between the two frames
-// (between.ts, lib/mark.wgsl `kind`). A kind has no fixed place in its square's table (they are in the order of their
+// (between.ts, lib/mark_kinds.wgsl `kind`). A kind has no fixed place in its square's table (they are in the order of their
 // weight), but a label that keeps: its slot in the square's cover (`K.slot`). So the frame before is laid kind by kind
 // against the latest: a kind of the latest takes its own kind of the frame before (by slot), or, where it was not
 // there, its own numbers with no chance of marks (it comes in as that chance grows); a kind the latest no longer holds
 // is kept in a spare place of its square with no chance of marks (it goes out as that chance falls), with its numbers
 // of the frame before. A kind that has no spare place to go out in leaves at once.
-import { Kinds, PLANES_DOWN, Planes } from './canopy';
+import { Kinds, Planes } from './canopy';
+import { PLANES_DOWN } from './layout';
 import { LATTICES } from './lattices';
 
 /** One number of a kind in the table: its plane, and its component (the quad planes hold a kind's number in the
@@ -49,7 +50,7 @@ function copyKindTo(src: Kinds, from: number, dst: Kinds, into: Float32Array, to
 }
 
 /** The kinds' tables of the frame before and the latest frame `now` as the GPU takes them (the same layout, kind for
- * kind, see above), and both side by side in the rows of the GPU's texture (lib/mark.wgsl `kind`): each row of the
+ * kind, see above), and both side by side in the rows of the GPU's texture (lib/mark_kinds.wgsl `kind`): each row of the
  * latest's with the frame before's after it. `before` is the frame before's laid as the latest frame's; `latest`, the
  * latest's with the kinds that left kept in its spare places. Where there is no frame before, or it is of a map of
  * another size, both are the latest's. The arrays are kept and laid over again (`lay`), square by square. */

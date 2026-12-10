@@ -24,7 +24,7 @@ import { BIND, TABLE_PLANE, TABLE_PLANES, TABLE_ROW, TABLE_SATURATED_AT } from '
 export interface Laws { soil_m: number; wet_depth: number; rooted_from: number; channel_width: number; channel_width_exp: number; channel_depth: number; channel_depth_exp: number; line: number; line_law: [number, number, number]; flood: number; station: number; film: number; flood_load: number; liquid_m3: number }
 /** How many times its mean depth a channel's water is deepest in its thread (a parabola across: land.wgsl `BED_MIDDLE`). */
 export const THREAD_DEEP = 1.5;
-/** A channel that carries `q` m³/s as the map draws it (rock.wgsl `banks_of`, `channel_of`): the width of its water at that
+/** A channel that carries `q` m³/s as the map draws it (rock_channel.wgsl `banks_of`, `channel_of`): the width of its water at that
  * flow, m (the bed its floods cut, `Laws.flood` times the flow wide, of which the water takes `flood` to the power minus
  * `station`), and its mean depth, m; the water is `THREAD_DEEP` times as deep in its thread. */
 export function channelAt(l: Laws, q: number): { width: number; depth: number } {
@@ -50,7 +50,7 @@ export interface SamplesOf { across: number; down: number; depth: number }
  * size over a square's to this power, and no less than `SLOPE_LEAST` times it: the slope over a short run is steeper
  * than over a long one, and the map shades and colours slopes as they look from afar. */
 const SLOPE_POWER = 0.5, SLOPE_LEAST = 0.15;
-/** A sea shore is sand up to this height over the liquid's surface, m (colour.wgsl `beach`). */
+/** A sea shore is sand up to this height over the liquid's surface, m (colour_spot.wgsl `beach`). */
 const BEACH_M = 5;
 /** The bytes of a layer view over which an empty point fades into a full one (colour.wgsl `in_view_of`): of a log layer,
  * whose least bytes are next to nothing; a layer of another scale fades over its first byte alone, as its least value
@@ -207,7 +207,7 @@ export class Land {
   }
 
   /** What edits moved the ground since the samples of a version (wasm/src/edit.rs `preview`, `over`): drawn over the
-   * tiles made of those samples alone (land.wgsl `moved_at`), till the tiles of the samples built again come. A whole
+   * tiles made of those samples alone (land_cells.wgsl `moved_at`), till the tiles of the samples built again come. A whole
    * preview takes the place of what was held; a part (a paint's) is set over it, in its window alone, and only that
    * window is sent to the GPU. */
   preview(p: Preview): void {
@@ -343,7 +343,7 @@ export class Land {
   /** The flood's texture, a texel a sample, of the latest frame, then under it the frame before (`turnDue`: the latest as
    * it was; else the frame before as it stood): the depth its liquid stands over the sample's ground, m, the debris it laid
    * there, kg/m², the third left 0, and 1 where it stood (its mark, `FloodSample.deepest`, and where the course under way
-   * has flooded so far, `courseOn`; lib/rock.wgsl `flood_at`). The silt it carried out is the live layer's to draw
+   * has flooded so far, `courseOn`; lib/rock_flows.wgsl `flood_at`). The silt it carried out is the live layer's to draw
    * (`standing`). */
   private floodOf(): Uint16Array {
     const s = this.samples, n = s.across * s.down, out = new Uint16Array(8 * n), was = this.floodData, flood = floodSamples(this.flood);
@@ -412,7 +412,7 @@ export class Land {
    * each pond, then its
    * fetch, last the kinds a square holds), the samples'
    * discharge and load if they came since (`discharge`, else null), its wet squares `wet`, and the layer `look` draws. The ponds
-   * lie in rows under the planes, two a texel, each its level and its fetch (land.wgsl `pond_texel`; a level no body
+   * lie in rows under the planes, two a texel, each its level and its fetch (land_tile.wgsl `pond_texel`; a level no body
    * holds far below any ground); the tiles draw their shores at these levels (ground.ts `stand`). */
   set(w: World, table: CellTable, discharge: Uint16Array | null, wet: Wet, look: MapLook): void {
     if (discharge) { this.discharge = discharge; this.flowsDue = true; this.flowVersion++; this.reads = null; }
@@ -443,7 +443,7 @@ export class Land {
     const twiScale = w.meta.layers[w.index.get('lambda_sat')!];
     const saturatedFrom = (i: number) => (wetShare[i] <= 0 ? twiScale.max : wetShare[i] >= 1 ? twiScale.min : saturated[i]);
     // The year's rain on each square, m (`World::rain`, mol/m²/s, by the liquid's molar volume): where it is drawn as
-    // a desert's ground (mark.wgsl `desert_share`).
+    // a desert's ground (mark_plant.wgsl `desert_share`).
     const rain = w.index.has('rain') ? decode(w, 0, 'rain') : new Float32Array(n);
     const rainYearM = this.laws.liquid_m3 * w.meta.days_per_year * DAY_S;
     const shown = look.mode === 'layer' && w.index.has(look.layer) ? plane(w, 0, look.layer) : null;
@@ -466,7 +466,7 @@ export class Land {
     const open = new Uint8Array(n);
     for (let i = 0; i < n; i++) open[i] = sea[i] > 0 && data[4 * i] < this.sea - OPEN_SEA_M ? 1 : 0;
     blurSea(data, open, W, H);
-    // The sea's squares are marked by their air's fall with height as -(it + 1) (land.wgsl `state_on`): only a point
+    // The sea's squares are marked by their air's fall with height as -(it + 1) (land_state.wgsl `state_on`): only a point
     // with one of them about it reads the land's own numbers.
     for (let i = 0; i < n; i++) if (wet.sea[i]) data[4 * i + 2] = -(data[4 * i + 2] + 1);
     // The frame before lies under the latest (land.wgsl `between_table_rows`): the latest as it stood where a frame arrived

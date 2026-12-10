@@ -125,7 +125,7 @@ const LAKE_RIM_M = 0.3; const LAKE_RIM_PX = 2.5;
 const SHELF_M = 30.0;
 const BED_SHOWN = 0.8;
 
-// Beach sand (colour.wgsl `beach`), bright and dry; a beach takes this share of its colour from its loose ground's
+// Beach sand (colour_spot.wgsl `beach`), bright and dry; a beach takes this share of its colour from its loose ground's
 // own, lifted this many times (washed and dry, a ground is lighter).
 const BEACH_SAND = vec3f(0.62, 0.53, 0.36);
 const BEACH_OWN = 0.3; const BEACH_LIFT = 1.8;

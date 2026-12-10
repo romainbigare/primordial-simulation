@@ -1,4 +1,4 @@
-// uses: draw.wgsl water.wgsl motion.wgsl no_motion.wgsl style.wgsl crag.wgsl stone.wgsl ice.wgsl colour.wgsl hollows.wgsl no_detail.wgsl no_burn.wgsl earth.wgsl
+// uses: draw.wgsl water.wgsl motion.wgsl no_motion.wgsl style.wgsl crag.wgsl stone.wgsl ice.wgsl colour_spot.wgsl colour_ground.wgsl colour.wgsl hollows.wgsl no_detail.wgsl no_burn.wgsl earth.wgsl
 // The map class of each square (a pixel a square, at its centre) as its red byte, for the page to read back.
 
 @fragment fn fs(v: Varying) -> @location(0) vec4f {

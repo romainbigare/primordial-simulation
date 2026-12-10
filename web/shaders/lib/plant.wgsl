@@ -29,11 +29,9 @@ fn succulent_draw(r: vec3f) -> f32 { return fract(r.x * 17.3 + r.y * 7.1); }
 // `spread` either way, so as `v` moves through that band the kind's plants cross it one by one, never all at once.
 fn under_edge(v: f32, edge: f32, spread: f32, u: f32) -> bool { return v + spread * (u - 0.5) < edge; }
 
-// A woody plant this tall or taller, m, is a tree, a lower one a bush (style.ts `TREE_M`).
-const TREE_M = 3.0;
+// A woody plant `TREE_M` tall or taller, m, is a tree, a lower one a bush.
 
 // The forms (form.ts `Form`).
 const ROUND = 0; const CONE = 1; const COLUMN = 2; const UMBRELLA = 3; const TIERED = 4; const LOBED = 5; const PALM = 6;
-// A plant stands up this share of its height on the map (textures.ts `STAND`); a bush is as deep as `BUSH_DEEP` of its
-// width.
-const STAND = 0.5; const BUSH_DEEP = 0.45;
+// A plant stands up `STAND` of its height on the map; a bush is as deep as `BUSH_DEEP` of its width.
+const BUSH_DEEP = 0.45;

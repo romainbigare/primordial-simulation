@@ -3,7 +3,7 @@
 // (lib/herd_marks.wgsl `animal_seen_in`, `hits_over`): a body lies where its animal stood (web/src/body-places.ts) and shows by how
 // it died. A body that a blast broke lies thrown down, a little dusty. One that burnt is charred (dark, with soot about it) and
 // glows as embers do for a while after its fire's front reached it (the Fire look's heat, web/src/burns.ts `HOT_COOL_H`). One that
-// drowned floats on the flood's sheet (the Flood look's depth, lib/rock.wgsl `flood_at`, land.wgsl `flood_over`): it rides on the water,
+// drowned floats on the flood's sheet (the Flood look's depth, lib/rock_flows.wgsl `flood_at`, land_state.wgsl `flood_over`): it rides on the water,
 // its lower part under the liquid, bobbing, and where the water is too shallow to carry it, it lies on wet ground. All of them
 // decay by the world's own clock (`decay`, 0 whole, 1 gone): they sink and go flat, dull and brown, and fade.
 
@@ -11,8 +11,7 @@
 // four-wide members: its place m down the draw (x, y), its length, m, and its animal; its place m from the map's corner (x, y), the
 // way it lies (radians clockwise from north) and how it died (`BROKEN`, `FLAME` or `DROWNED`); how far its decay has gone (0..1),
 // the seconds since it appeared, the share of its drift to the shore it has made (0..1) and a draw of its own (0..1).
-const BODIES_MOST = 48;
-struct Bodies { head: vec4f, items: array<vec4f, 144> }
+struct Bodies { head: vec4f, items: array<vec4f, 3 * BODIES_IN_VIEW> }
 @group(0) @binding(4) var<uniform> bodies: Bodies;
 
 const BROKEN = 0;
@@ -155,7 +154,7 @@ fn body_seen(i: i32, p: vec2f, e: f32) {
 fn bodies_decide(p: vec2f, e: f32) {
   hits_n = 0;
   if (herds.time.w < 0.5) { return; }
-  for (var i = 0; i < BODIES_MOST; i++) {
+  for (var i = 0; i < BODIES_IN_VIEW; i++) {
     if (f32(i) >= bodies.head.x) { break; }
     body_seen(i, p, e);
   }
