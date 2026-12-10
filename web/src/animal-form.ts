@@ -1,5 +1,5 @@
 // Which real animal a kind of taker is drawn as (web/shaders/lib/herd_marks.wgsl draws its sprite): a rule from its kind's genes and
-// its members' mass alone (tape/src/herds.rs), as a tree's crown form is from its kind's genes (form.ts), the one place
+// its members' mass alone (view/src/herds.rs), as a tree's crown form is from its kind's genes (form.ts), the one place
 // the animal is chosen. Each animal of the library (`LIBRARY`) scores the numbers that favour it, the departure of each from
 // its own anchor over a span; the best score wins, as surely as it leads the next (`ANIMAL_SURE`): that share of the
 // kind's animals are drawn as the best, each by its own draw, the rest as the next, so a kind that evolves from one animal

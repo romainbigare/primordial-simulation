@@ -1,7 +1,7 @@
 # What a run records (the tape)
 
 The code that writes it is `tape/src/rec/` (the yearly columns in `tape/src/rec/cols/`), the map layers in
-`tape/src/layers.rs`, the shell's writes in `cli/src/main.rs` and `cli/src/writer.rs`. Names use numbers, never Earth
+`view/src/layers.rs`, the shell's writes in `cli/src/main.rs` and `cli/src/writer.rs`. Names use numbers, never Earth
 names: `<j>` is an element, `<k>` a substance, `<q>` a mineral (`Chemistry::minerals`, the inputs of growth that no
 reaction burns; in chemistry 0, 0 is substance 12 and 1 is substance 11), `<K>` a starting kind of cover (its label,
 `Cover::root`). A mean of nothing is `NaN` (`null` in the viewer's file, drawn as a gap).
@@ -159,9 +159,9 @@ cover.
 
 The page (`wasm/src/`) opens a snapshot (`open_world`) or makes a new world, and saves the live world as a snapshot of
 `ew run` (`save_world`). With each frame it gets the frame's layer bytes and the cells' table. These are not on the
-tape; the module docs in `tape/src/ground/` and `tape/src/table.rs` say how each number is made.
+tape; the module docs in `view/src/ground/` and `view/src/table.rs` say how each number is made.
 
-**Ground tiles** (`tape::Ground`, `Ground::tile`). Made from the terrain's samples as last built; a build of the samples
+**Ground tiles** (`view::Ground`, `Ground::tile`). Made from the terrain's samples as last built; a build of the samples
 (`flow::build`) remakes the tiles it changed (`Ground::rebuild`). A tile holds `TILE` × `TILE` texels (256) and
 `GUTTER` (2) more on each edge, row by row, as 16-bit floats in three planes: two of four a texel, then one of two. Depths run from the finest
 where one tile holds the map to the first whose texels are no longer than 1 m (`tape::depths`).
@@ -172,7 +172,7 @@ where one tile holds the map to the first whose texels are no longer than 1 m (`
 | 2 | that channel's sample, as a step from the texel's sample (0: none); one more than the pond whose liquid may stand there (0: none; at most `PONDS_EXACT`, 2,048); how far along the channel its nearest point lies, m, modulo `ALONG_WRAP_M` (128 m); distance to the channel's line without its bends, m |
 | 3 | of a texel that holds a channel: the sample of the nearest line of another channel, from another head, within twice that line's claim, as a step from the texel's sample (0: none); distance to that line, m. Where two channels meet, each knows the other's water, which the page joins to its own |
 
-**Samples' rock** (`Ground::rock`, `tape/src/ground/rock.rs`). Four planes of four 16-bit floats a terrain sample, row
+**Samples' rock** (`Ground::rock`, `view/src/ground/rock.rs`). Four planes of four 16-bit floats a terrain sample, row
 by row; `Ground::rock_rows` sends the rows a build changed.
 
 | Plane | Numbers a sample |
@@ -182,7 +182,7 @@ by row; `Ground::rock_rows` sends the rows a build changed.
 | 3 | shares of coarse and fine particles; log10 of 1 m/s over its pores' conductivity; liquid for roots, on the `avail` layer's scale |
 | 4 | slope up to the highest ground toward the light; 0; depth of the load laid on it, m; log10 of the years its loose ground has lain |
 
-**Cells' table** (`tape::Table::frame`, `tape::Rows`, f32): a row for each cell, built as 32-bit numbers (they hold no
+**Cells' table** (`view::Table::frame`, `view::Rows`, f32): a row for each cell, built as 32-bit numbers (they hold no
 matter), which a square of the map reads from the cell that holds its centre (`Table::squares`, sent once with a new
 world). `table` (wasm/src/frames.rs) sends it as 32-bit words: the head, then the first `ROW` numbers of every cell's row,
 then the count of the cells whose rest differs from the table the page holds (`Rows::changed`), those cells, and their
@@ -194,7 +194,7 @@ own (`web/src/cell-table.ts`).
 | head | melting point of the frozen cover, K; the kinds a cell holds (`stands::kinds`); the cells; the ponds |
 | ponds | level of each pond, m (NaN where no body holds it or it holds less than `DRY_M`, 0.1 m, on its mean); then the fetch of each, the side of a square as large as its liquid's surface, m |
 | `ROW` (11) a cell | mean terrain height, m; ground temperature, K; how fast the air cools with height, K/m; ice, m; level of its standing liquid and its lowest ground, m; depth that stands, m; liquid in the pores and what they hold full, m; the wetness index level its soil's liquid departs about; share of its area that is land |
-| kinds, `KIND_ROW` (46) each, a cell | its slots standing on any of its ground, heaviest first, per m² of the ground each stands on (`tape/src/stands.rs` `rows`): 22 numbers of the slot (kind, built cover, its large plants, genes, activity, frozen share, rooting, slot, patch), 5 numbers for each of 4 groups of plants (plants a m², height, stem's width, crown's width, and the most of min(h, H)² u² its stems bear in the liquid, m⁴/s²: `edit::bound`, infinite for plants that bend), 4 of where it stands (line under the level, share under liquid, density on saturated strips and on the drier rest, its plants kept on their ground as the share saturated moved since its last month, `cover::strips_moved`) |
+| kinds, `KIND_ROW` (46) each, a cell | its slots standing on any of its ground, heaviest first, per m² of the ground each stands on (`view/src/stands.rs` `rows`): 22 numbers of the slot (kind, built cover, its large plants, genes, activity, frozen share, rooting, slot, patch), 5 numbers for each of 4 groups of plants (plants a m², height, stem's width, crown's width, and the most of min(h, H)² u² its stems bear in the liquid, m⁴/s²: `edit::bound`, infinite for plants that bend), 4 of where it stands (line under the level, share under liquid, density on saturated strips and on the drier rest, its plants kept on their ground as the share saturated moved since its last month, `cover::strips_moved`) |
 | `PLACE_ROW` (8) a cell | of each patch past the first, where the edit that made it lay (`Patch::foot`): point (x, y, squares: its brush's centre, or the middle of the ground a flood killed plants on; may lie outside the cell), reach (squares: about the point, the ground it holds), and level (m: of a flood's patch the height its ground lies under, its ground the cell's ground under that height within the reach, the first patch's first, by the samples' heights as the core lays it (the page sets the level against the coarsest tile, `coarse_ground`, never the fine ground); `NOT_LOW_M`, −10⁴ m, for the others) |
 | `DEAD_ROW` (15) a cell | of each patch: dead walls, kg/m²; their height, m; years since they died; how they lie, east and south (`Patch::lie`: the mean of a unit vector foot to top along each trunk a blast felled, none for one standing; its length the share lying) |
 
@@ -207,10 +207,10 @@ tiles hold its channel's line for, `held_flow`: half its reach, `MOST_RUNOFF`), 
 it carries, g/m³ (`Table::load`), as two 16-bit floats; sent again when one has changed by `DISCHARGE_SHOWS` (0.1) or
 `LOAD_SHOWS` (0.25). **Plumes** (`plumes`): where load came into a body last month, the sample (u32) and kg/s (f32).
 
-**Slots in view** (`things`, `tape/src/things.rs`): close up, of each cell in a window, its patches (share, age) and
+**Slots in view** (`things`, `view/src/things.rs`): close up, of each cell in a window, its patches (share, age) and
 each slot's kind, built cover and capture area per m², genes and patch.
 
-**Takers** (`takers`, `tape/src/herds.rs`): the live page's list of every cell that holds takers, as 32-bit words
+**Takers** (`takers`, `view/src/herds.rs`): the live page's list of every cell that holds takers, as 32-bit words
 (little-endian): the number of cells, then for each cell its index (u32), its west, north, east and south edges in
 squares (f32) and its number of slots (u32); then for each slot its slot (u32), its starting kind (u32), its adults
 and young (f32), the body mass of an adult and of a young one, kg (f32), and the genes the page tells kinds by:

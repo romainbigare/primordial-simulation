@@ -10,7 +10,7 @@ import { LATTICES, STANDS } from './lattices';
  * out), then the herbs' sward, the herbs' flowers,
  * of the sward and of the lattice of stands the part its first kind makes (`Paint`), of each lattice and the sward
  * (red, green, blue, alpha) its plants' mean height, m, the share of the ground they cover where their roots hold and
- * the mean depth of loose ground their roots need, m (the core's, tape/src/stands.rs; `Paint.putStand`), of each lattice its marks' mean width, m, and the
+ * the mean depth of loose ground their roots need, m (the core's, view/src/stands.rs; `Paint.putStand`), of each lattice its marks' mean width, m, and the
  * share of the ground its plants leave that their shadows darken (`Paint.put`), with in the shadows' fourth number the
  * share of the ground under crowns whose leaves fall this month (`leavesFalling`), the sward and the lattices under the
  * trees' as one layer, as the field draws them far away (`lowOf`), 1 where the square's cell holds land or a kind

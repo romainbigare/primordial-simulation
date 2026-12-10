@@ -47,7 +47,7 @@ const RAIN_LAND: f64 = 2.529e-3;
 /// The heat-absorbing gas of the air, ppm (`air_<ABSORBER>`), in the reference runs: it keeps the world near itself;
 /// `EARTH_ABSORBER_PPM` holds it near Earth's.
 const ABSORBER_PPM: f64 = 310.3;
-/// Dry land cells that are rivers (`rivers`, `tape::is_river`), in the reference runs.
+/// Dry land cells that are rivers (`rivers`, `view::is_river`), in the reference runs.
 const RIVERS: f64 = 293.5;
 /// Mineral matter lost on the land a year over the years from `FROM` to `YEARS`, mm/yr (`rock`, loose and bonded), in
 /// the reference runs.

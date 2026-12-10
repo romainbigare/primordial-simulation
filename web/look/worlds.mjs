@@ -10,7 +10,7 @@ import { ROOT, OUT } from './page.mjs';
 /** Months a year (the core's `Config::months_per_year`), to name a snapshot by its date. */
 const MONTHS = 12;
 /** The folders whose code makes a world: the laws, the world's making, the snapshot and the command line. */
-const MAKERS = ['core', 'worldgen', 'tape', 'cli'];
+const MAKERS = ['core', 'worldgen', 'tape', 'view', 'cli'];
 
 const git = args => execFileSync('git', args, { cwd: ROOT, encoding: 'utf8', maxBuffer: 1 << 28 });
 

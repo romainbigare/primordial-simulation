@@ -2,7 +2,7 @@
 //! gases.
 
 use super::{Row, GIGA, MEGA};
-use crate::layers::{river_count, river_flux, Ctx, COVER_MIN};
+use view::{river_count, river_flux, Ctx, COVER_MIN};
 use crate::measure::area_mean;
 use crate::rec::{Recorder, CAUSES};
 use pcore::{World, AIR};

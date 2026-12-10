@@ -1,4 +1,4 @@
-// The ground's tiles on the GPU (tape/src/ground): made once in workers of their own (tiles-worker.ts) and kept, so the
+// The ground's tiles on the GPU (view/src/ground): made once in workers of their own (tiles-worker.ts) and kept, so the
 // world never waits for a picture. The view asks for the tiles about it at its depth, those of the depth above and the
 // coarsest, coarse before fine and nearest its middle first (ground-ask.ts); a request that left the view is dropped; the tiles
 // drawn least lately go first once `MOST_TILES` are kept. A page of the tiles of the depth the view is drawn at about the
@@ -65,7 +65,7 @@ export class GroundTiles {
   /** The rock of each of the terrain's samples (wasm/src/ground.rs `rock`), four 16-bit floats a sample in four planes:
    * the depth of its loose ground and the largest stone its channel moves, m, the slope of its reach and its channel's
    * links; the reflectance of its bed's make; its loose ground's grain; its pores and the deposit on it
-   * (tape/src/ground/rock.rs); none until a worker made the ground. */
+   * (view/src/ground/rock.rs); none until a worker made the ground. */
   rock: Uint16Array | null = null;
   /** How many times the rock came whole (the land sends it to the GPU when this moves); and what hears of the rows of
    * samples [from, to) a build laid anew in it since (land.ts `rockLaid`). */

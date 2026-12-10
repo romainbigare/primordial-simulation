@@ -8,7 +8,7 @@ use pcore::inside::Means;
 use pcore::{World, AIR};
 
 /// Thinnest frozen cover, m, that counts a cell as under ice (the `ice_frac` column).
-pub(crate) const COVER_MIN: f64 = 0.01;
+pub const COVER_MIN: f64 = 0.01;
 /// The remains of the cover lie on the ground's surface as litter, covering all but e^-1 of it at this much, kg/m² (a
 /// forest floor's litter of a few tenths of a kg/m² hides the mineral soil; forests hold 0.5 to 5 kg/m² of it, from
 /// memory).
@@ -154,7 +154,7 @@ pub fn river_flux(w: &World, f: &Fields) -> f64 {
 }
 
 /// Everything a layer, and a row of the series, may read.
-pub(crate) struct Ctx<'a> {
+pub struct Ctx<'a> {
     pub w: &'a World,
     pub f: Fields,
     /// Per air node: temperature K, column of condensable gases mol/m², heat-absorbing column (its lines' optical depth
@@ -193,7 +193,7 @@ pub(crate) struct Ctx<'a> {
 }
 
 impl<'a> Ctx<'a> {
-    pub(crate) fn new(w: &'a World) -> Self {
+    pub fn new(w: &'a World) -> Self {
         let n = w.mesh.cells().n();
         let t_air = (0..w.mesh.level(AIR).n()).map(|j| w.t_air(j)).collect();
         let means = means(w);
@@ -386,7 +386,7 @@ pub fn pixels(w: &World) -> Vec<usize> {
 
 /// Append one frame: every layer in table order, a byte for each square of the map, row-major, the cell each shows
 /// in `square` (`pixels`). Each layer is found once a cell shown.
-pub(crate) fn frame(c: &Ctx, square: &[usize], out: &mut Vec<u8>) {
+pub fn frame(c: &Ctx, square: &[usize], out: &mut Vec<u8>) {
     let mut shown = vec![false; c.w.mesh.cells().n()];
     square.iter().for_each(|&i| shown[i] = true);
     for l in LAYERS {

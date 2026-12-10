@@ -58,7 +58,7 @@ const SHOWS = 0.002;
 // its shore the sea's, of slope `slope` (rise over run) on `loose` m of loose ground: sand by the sea up to `high` m
 // over it and under it (the shallows' bed), by a lake up to `LAKE_BEACH` of that over its level, on gentle loose
 // ground only, and at least up to the storms' swash of its waves `waves` (water.wgsl `waves_of`). A body that holds
-// no liquid has no level (tape/src/table.rs), so no dry basin is drawn as sand.
+// no liquid has no level (view/src/table.rs), so no dry basin is drawn as sand.
 fn beach(sea: f32, sea_over: f32, over: f32, slope: f32, loose: f32, high: f32, waves: vec2f) -> f32 {
   let reach = high * max(ease(0.0, BEACH_DEEP_M, loose), 1e-3);
   let storm = STORM_RUN_UP * run_up(waves, slope);
@@ -188,7 +188,7 @@ struct Spot {
   // surface).
   at: vec2f, place: vec2f, place_n: f32, e: f32,
   // Its loose ground's grain: the shares of coarse and of fine grain, of organic matter, and how slowly its pores pass
-  // liquid (the decimal logarithm of 1 m/s over their conductivity; tape/src/ground/rock.rs); and the share of its
+  // liquid (the decimal logarithm of 1 m/s over their conductivity; view/src/ground/rock.rs); and the share of its
   // pores the soil's liquid fills, 0..1 (land.wgsl `State`); how deep the load the liquid laid lies on it, m, and the
   // decimal logarithm of the years its loose ground has lain (rock.wgsl `laid_at`); and the load its liquid carries,
   // g/m³ (rock.wgsl `load_of`, `plume_at`).

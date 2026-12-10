@@ -65,7 +65,7 @@ export function makeWorld(meta: Meta, data: Uint8Array, base: number): World {
   };
 }
 
-/** Raw bytes of one layer in one frame (the tape writes every layer of tape/src/layers.rs in every frame). */
+/** Raw bytes of one layer in one frame (the tape writes every layer of view/src/layers.rs in every frame). */
 export function plane(w: World, f: number, name: string): Uint8Array {
   const k = w.index.get(name);
   if (k === undefined) throw new Error(`The file has no layer ${name}.`);

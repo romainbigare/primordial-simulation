@@ -16,7 +16,7 @@ export interface Stats { cells: number; pace: number; monthMs: number; busy: num
 const ANSWER_MS = 1000;
 
 /** The live world: the core in a Web Worker (worker.ts) that makes a world, steps it and posts a frame as bytes with the
- * cells' table (tape/src/table.rs), the samples' discharge and load as 16-bit floats when they changed enough to show
+ * cells' table (view/src/table.rs), the samples' discharge and load as 16-bit floats when they changed enough to show
  * (held until the map takes them, `takeDischarge`), and where load came into a body of liquid in the last month
  * (`plumes`), and the relief once the world built its samples anew (`takeRelief`). Each frame is answered once the page has drawn it (`shown`): while the
  * world plays, the worker posts the next only then. */
@@ -45,7 +45,7 @@ export class Live {
   plumes: Uint8Array = new Uint8Array(0);
   /** The flood the surges left on the land, as wasm/src/frames.rs `flood` answers it. */
   flood: Uint8Array = new Uint8Array(0);
-  /** The takers of every cell as of the last frame (wasm/src/frames.rs `takers`, tape/src/herds.rs): a new buffer each time
+  /** The takers of every cell as of the last frame (wasm/src/frames.rs `takers`, view/src/herds.rs): a new buffer each time
    * they changed, so the page tells a new one by identity. */
   takers: Uint8Array = new Uint8Array(0);
   /** The relief the world last built its samples from and its version, come since it was last taken (wasm/src/world.rs

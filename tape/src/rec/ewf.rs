@@ -1,11 +1,11 @@
 //! `world.ewf.gz`, the viewer's file and what a resumed run goes on from: gzip of `EWF2`, the header's length
 //! (`u32`, little-endian), the header (JSON: the world's size, whether it is a globe and the latitudes of its edges, the
 //! layers, the day of each frame, the series and their units, the events and the months) and the frames
-//! (one byte a cell and layer, `layers::frame`).
+//! (one byte a cell and layer, `view::frame`).
 
 use super::months::year_month;
 use super::{Column, MonthRow, Recorder, TapeFiles};
-use crate::layers::LAYERS;
+use view::LAYERS;
 use flate2::read::GzDecoder;
 use pcore::World;
 use serde::Serialize;
@@ -77,7 +77,7 @@ impl TapeFiles {
     }
 }
 
-/// Read the viewer's file `path` whole: its header and the bytes of its frames (`layers::frame`, one after another).
+/// Read the viewer's file `path` whole: its header and the bytes of its frames (`view::frame`, one after another).
 pub fn read_viewer_file(path: &Path) -> io::Result<(Value, Vec<u8>)> {
     let bad = |e: &str| io::Error::new(io::ErrorKind::InvalidData, format!("{}: {e}", path.display()));
     let mut raw = vec![];

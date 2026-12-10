@@ -1,4 +1,4 @@
-// Fire on the live map: what the core's layers say fire did on each square (tape/src/layers.rs), sent to the GPU as a
+// Fire on the live map: what the core's layers say fire did on each square (view/src/layers.rs), sent to the GPU as a
 // texture of four planes (web/shaders/lib/fire.wgsl): the burn scars and the cured grass on the ground (land.wgsl,
 // lib/burn.wgsl), the flames and the smoke over the plants (flames.wgsl, over the squares that burn and the smoke's reach),
 // and the burns of god mode laid about their strikes (burns.ts). Where no fire is known the ground reads none of it

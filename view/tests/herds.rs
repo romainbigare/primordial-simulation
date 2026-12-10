@@ -1,4 +1,4 @@
-//! The takers of every cell (`tape::herds`): the cells that hold takers, each with its edges and its slots' kinds, members,
+//! The takers of every cell (`view::herds`): the cells that hold takers, each with its edges and its slots' kinds, members,
 //! masses and the genes the page tells kinds by, read from the world.
 
 use pcore::fauna::{TakerFlow, TakerKill, COAT, ENZYME, KEEP, MASS, REACH, ROAM, STRENGTH};
@@ -25,13 +25,13 @@ impl Read<'_> {
 #[test]
 fn the_list_holds_each_cell_with_takers_and_their_slots() {
     let (mut w, i) = testkit::start();
-    assert_eq!(tape::herds(&w), [0u32.to_le_bytes(); 3].concat(), "no takers, no cells, no lots landed and no kills");
+    assert_eq!(view::herds(&w), [0u32.to_le_bytes(); 3].concat(), "no takers, no cells, no lots landed and no kills");
 
     let (members, row) = (120.0, 1);
     testkit::takers(&mut w, i, row, (members, 0.1));
-    let bytes = tape::herds(&w);
+    let bytes = view::herds(&w);
     let words = bytes.len() / 4;
-    assert_eq!(words, 1 + tape::CELL_WORDS + tape::SLOT_WORDS + 2, "one cell, one slot, no lots landed and no kills");
+    assert_eq!(words, 1 + view::CELL_WORDS + view::SLOT_WORDS + 2, "one cell, one slot, no lots landed and no kills");
 
     let mut r = Read(&bytes);
     assert_eq!((r.u32(), r.u32()), (1, i as u32));
@@ -73,9 +73,9 @@ fn a_slot_that_drinks_its_own_cells_liquid_drinks() {
     (w.life.env[i][1], w.life.env[i][3]) = (1.0, 0.0);
     testkit::takers(&mut w, i, 1, (120.0, 0.1));
     testkit::takers_month(&mut w, i);
-    let bytes = tape::herds(&w);
+    let bytes = view::herds(&w);
     let word = |k: usize| -> [u8; 4] { bytes[4 * k..4 * k + 4].try_into().unwrap() };
-    let slot = 1 + tape::CELL_WORDS;
+    let slot = 1 + view::CELL_WORDS;
     let drinks = f32::from_le_bytes(word(slot + DRINKS_WORD));
     assert!(drinks > 0.0 && drinks.is_finite(), "{drinks} drinks a day of its own cell's liquid");
 }
@@ -85,7 +85,7 @@ fn the_lots_that_landed_follow_the_cells() {
     let (mut w, i) = testkit::start();
     let flow = TakerFlow { from: i as u32, from_slot: 2, to: 7, to_slot: 5, members: 3.5 };
     w.counts.taker_flows.push(flow);
-    let bytes = tape::herds(&w);
+    let bytes = view::herds(&w);
     let mut r = Read(&bytes);
     assert_eq!(r.u32(), 0, "no cell holds takers");
     assert_eq!(r.u32(), 1, "one lot landed");
@@ -93,7 +93,7 @@ fn the_lots_that_landed_follow_the_cells() {
     assert_eq!(r.f32() as f64, flow.members);
     assert_eq!(r.u32(), 0, "no kill");
     assert!(r.0.is_empty(), "nothing after the last lot");
-    assert_eq!(bytes.len() / 4, 3 + tape::FLOW_WORDS);
+    assert_eq!(bytes.len() / 4, 3 + view::FLOW_WORDS);
 }
 
 #[test]
@@ -101,11 +101,11 @@ fn the_kills_follow_the_lots() {
     let (mut w, i) = testkit::start();
     let kill = TakerKill { cell: i as u32, prey_group: 9, eater_group: 4, members: 2.25 };
     w.counts.taker_kills.push(kill);
-    let bytes = tape::herds(&w);
+    let bytes = view::herds(&w);
     let mut r = Read(&bytes);
     assert_eq!((r.u32(), r.u32(), r.u32()), (0, 0, 1), "no cell, no lot, one kill");
     assert_eq!([r.u32(), r.u32(), r.u32()], [kill.cell, kill.prey_group, kill.eater_group]);
     assert_eq!(r.f32() as f64, kill.members);
     assert!(r.0.is_empty(), "nothing after the last kill");
-    assert_eq!(bytes.len() / 4, 3 + tape::KILL_WORDS);
+    assert_eq!(bytes.len() / 4, 3 + view::KILL_WORDS);
 }

@@ -2,7 +2,7 @@
 //! each group's plant's mass is known, and from it the plant's height by the buckling limit (McMahon 1973), how many
 //! plants a stand of its mean mass holds at most (the self-thinning law, Yoda and others 1963), how deep its roots reach
 //! (Schenk and Jackson 2002), and the share of its cell whose loose ground holds them. One place for these laws: the light's layers
-//! (`grow`), the seeds (`seed`) and the page's drawing (`tape::stands`) read them.
+//! (`grow`), the seeds (`seed`) and the page's drawing (`view::stands`) read them.
 
 use super::groups::Group;
 use super::{Cover, NO_ROOT, NP, SLOTS};
@@ -13,7 +13,7 @@ use std::f64::consts::FRAC_PI_4;
 
 /// A cell's loose ground is kept as the share of its area in each of `BINS` bins of depth, spaced evenly in the log of
 /// the depth from `LEAST_M` to `MOST_M` m (all under the first in the first, all over the last in the last): the
-/// resolution at which a kind's rooted share is known (the page draws with that share, `tape::stands`).
+/// resolution at which a kind's rooted share is known (the page draws with that share, `view::stands`).
 pub const BINS: usize = 24;
 pub const LEAST_M: f64 = 0.005;
 pub const MOST_M: f64 = 20.0;

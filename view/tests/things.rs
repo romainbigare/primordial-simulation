@@ -1,4 +1,4 @@
-//! The things of a window (`tape::things`): the genes it names, then each cell there lists its slots of cover with
+//! The things of a window (`view::things`): the genes it names, then each cell there lists its slots of cover with
 //! their numbers, read from the world.
 
 use pcore::cover::{GENES, LEAF, NG, STORE, WALLS};
@@ -45,7 +45,7 @@ fn a_window_lists_what_lies_in_its_cells() {
     let ([x0, y0, x1, y1], area) = (w.map.bounds(i), w.mesh.cells().area()[i]);
 
     // The window of the cell itself holds it alone: its neighbours only touch it.
-    let bytes = tape::things(&w, [x0, y0, x1 - x0, y1 - y0]);
+    let bytes = view::things(&w, [x0, y0, x1 - x0, y1 - y0]);
     let mut r = Read(&bytes);
     // It names every gene of the cover, in their order, as the core does.
     let named = r.genes();
@@ -73,7 +73,7 @@ fn a_window_lists_what_lies_in_its_cells() {
     assert!(r.0.is_empty(), "nothing after the last record");
 
     // The whole map lists every cell.
-    let all = tape::things(&w, [0.0, 0.0, w.map.w as f64, w.map.h as f64]);
+    let all = view::things(&w, [0.0, 0.0, w.map.w as f64, w.map.h as f64]);
     let mut r = Read(&all);
     r.genes();
     assert_eq!(r.u32() as usize, w.mesh.cells().n());

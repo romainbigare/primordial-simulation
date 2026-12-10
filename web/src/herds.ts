@@ -1,4 +1,4 @@
-// The takers of a world's cells as the page holds them (wasm/src/lib.rs `takers`, tape/src/herds.rs), and the slots of each square
+// The takers of a world's cells as the page holds them (wasm/src/lib.rs `takers`, view/src/herds.rs), and the slots of each square
 // the walk is made from: between two frames each slot of takers of each square holds its members before and after, whole (who
 // exists, which the walk's groups, walk-timetable.ts, are told); where a member walks is the walk's own, on the real clock.
 import { Pick, lengthOf, pickOf } from './animal-form';
@@ -11,12 +11,12 @@ import { HERD_CELL, HERD_CELL_WORDS, HERD_FLOW, HERD_FLOW_WORDS, HERD_KILL, HERD
 export interface TakerCell { cell: number; west: number; north: number; east: number; south: number; slots: SlotLife[] }
 
 /** A lot of members that landed in another cell in the last month: the cell and slot it left, the cell and slot it joined,
- * and its members (tape/src/herds.rs). */
+ * and its members (view/src/herds.rs). */
 export interface TakerFlow { from: number; fromSlot: number; to: number; toSlot: number; members: number }
 /** The takers of every cell that holds any, the lots that landed in the month before them, and the kills of that month. */
 export interface Takers { cells: TakerCell[]; flows: TakerFlow[]; kills: TakerKill[] }
 
-/** Read the takers' list `bytes` (tape/src/herds.rs; the words' places are the generated layout's). */
+/** Read the takers' list `bytes` (view/src/herds.rs; the words' places are the generated layout's). */
 export function readTakers(bytes: Uint8Array): Takers {
   if (bytes.length < 4) return { cells: [], flows: [], kills: [] };
   const v = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);

@@ -1,5 +1,5 @@
-// What the tool reads back from the page: the kinds of cover of a square, from the cells' table (tape/src/table.rs,
-// tape/src/stands.rs `row`).
+// What the tool reads back from the page: the kinds of cover of a square, from the cells' table (view/src/table.rs,
+// view/src/stands.rs `row`).
 
 /** The kinds of cover of the square that holds point `at` (x, y in squares) of the world the page stands on: for each,
  * its starting kind, height, m, the share of the ground its crowns cover and the share of walls in what it builds (of
