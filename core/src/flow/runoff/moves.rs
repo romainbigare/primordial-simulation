@@ -2,6 +2,7 @@
 
 use crate::flow::{basin::gain, liquid::book, parts::Leaves, Scratch};
 use crate::{
+    space::network::NONE,
     store::{Class, LinkFlux},
     World,
 };
@@ -84,6 +85,16 @@ pub(super) struct Held {
 }
 
 impl Held {
+    /// Cell `cell` gets `row` (the liquids' mol, then the heat; negative where it gives) and `vol` m³ of liquid, `part` of
+    /// it its part of a body (`NONE` for none): what it holds, and what its part holds.
+    pub(super) fn add(&mut self, (cell, part): (usize, u32), row: impl Iterator<Item = f64>, vol: f64) {
+        row.enumerate().for_each(|(r, m)| self.q[cell * self.width + r] += m);
+        self.vol[cell] += vol;
+        if part != NONE {
+            self.part[cell][part as usize] += vol;
+        }
+    }
+
     /// `[mol, kg]` sent into the ways at sample `k` (`into`), where the pass follows what runs (none over no time).
     pub(super) fn runs(&mut self, k: usize, [mol, kg]: [f64; 2]) {
         if let Some(into) = self.into.get_mut(k) {

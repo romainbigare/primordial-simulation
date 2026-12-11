@@ -33,7 +33,7 @@ pub(super) fn sink(w: &mut World, s: &mut Scratch, dt: f64) {
     // The cells where liquid sinks, and the share of their mobile liquid that does.
     let mut sinks = Vec::new();
     for i in (0..n).filter(|&i| mob.area[i] > 0.0) {
-        let (room, pores) = (p.bed_porosity * p.bed_depth * area[i] - held[i], w.pores(i));
+        let (room, pores) = (full_store(&p, area[i]) - held[i], w.pores(i));
         let sink = (mob.vol[i] - pores.field * mob.pd[i] * mob.area[i]).min(room).min(pores.seep * mob.area[i] * dt);
         if sink > 0.0 {
             sinks.push((i as u32, sink / mob.vol[i]));
@@ -151,7 +151,7 @@ pub(super) fn under(w: &mut World, s: &mut Scratch, liq: &[usize], tmin: f64, dt
     off.crossed(&pores, liq.len());
     off.crossed(&in_stores, deep.len());
     let (held, area) = (stores(w, s, tmin), w.mesh.cells().area());
-    let full = |i: usize| p.bed_porosity * p.bed_depth * area[i];
+    let full = |i: usize| full_store(&p, area[i]);
     let over: Vec<f64> = held.iter().enumerate().map(|(i, &v)| if v > full(i) { (v - full(i)) / v } else { 0.0 }).collect();
     come_up(w, s, tmin, &over);
 }
@@ -269,6 +269,11 @@ pub(super) fn springs(w: &mut World, s: &mut Scratch, tmin: f64, slope: &[f64], 
     let drain = |(i, &q): (usize, &f64)| one_minus_exp(p.bed_seep * q * dt / (p.bed_porosity * p.hill)) * soil_share(s, i);
     let share: Vec<f64> = slope.iter().enumerate().map(drain).collect();
     come_up(w, s, tmin, &share)
+}
+
+/// What the store under a cell of `area` m² holds when full, m³ (`Physics::bed_porosity` of its `bed_depth`).
+pub(super) fn full_store(p: &crate::Physics, area: f64) -> f64 {
+    p.bed_porosity * p.bed_depth * area
 }
 
 /// Volume of the liquid in the store under each ground node, m³ (dissolved gas adds none).

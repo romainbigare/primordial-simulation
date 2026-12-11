@@ -76,17 +76,15 @@ pub(super) fn send(
         for &(r, part) in &b.ways[i] {
             let to = r.cell as usize;
             let comes = if to == i { v * part } else { gains(s, liq, to, &row[..width - 1]) * part };
-            if r.part != NONE {
-                h.part[to][r.part as usize] += comes;
-            }
             if to == i {
+                if r.part != NONE {
+                    h.part[to][r.part as usize] += comes;
+                }
                 continue;
             }
             x.push(i as u32, to as u32, row[..width - 1].iter().map(|m| m * part).enumerate(), row[width - 1] * part);
-            (0..width).for_each(|r| {
-                (h.q[i * width + r], h.q[to * width + r]) = (h.q[i * width + r] - row[r] * part, h.q[to * width + r] + row[r] * part)
-            });
-            (h.vol[i], h.vol[to]) = (h.vol[i] - v * part, h.vol[to] + comes);
+            h.add((i, NONE), row.iter().map(|m| -(m * part)), -(v * part));
+            h.add((to, r.part), row.iter().map(|m| m * part), comes);
         }
     }
 }

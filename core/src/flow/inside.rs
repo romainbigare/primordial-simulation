@@ -72,11 +72,13 @@ fn wet(w: &World, s: &Scratch, cells: &[usize]) -> Wet {
 /// (`land::layers`), and what the bed's store under it holds (`store_depth`), as depths, m, and its pores' field
 /// capacity. None before Flow first built the state.
 pub fn means(w: &World, cells: &[usize]) -> Option<Vec<Means>> {
-    if !stated(w) {
-        return None;
-    }
-    let (s, area) = (scratch_of(w), w.mesh.cells().area());
-    let x = wet(w, &s, cells);
+    stated(w).then(|| means_with(w, &scratch_of(w), cells))
+}
+
+/// `means` by the working state `s` of a step (the world's own holds none while Flow steps).
+pub(super) fn means_with(w: &World, s: &Scratch, cells: &[usize]) -> Vec<Means> {
+    let area = w.mesh.cells().area();
+    let x = wet(w, s, cells);
     let one = |c: usize| {
         let (a, pore) = (area[cells[c]], x.vol[c].min(x.pores[c]));
         Means {
@@ -87,7 +89,7 @@ pub fn means(w: &World, cells: &[usize]) -> Option<Vec<Means>> {
             field: w.pores(cells[c]).field,
         }
     };
-    Some((0..cells.len()).map(one).collect())
+    (0..cells.len()).map(one).collect()
 }
 
 /// The height of the lowest ground of cell `i`, m: its solid surface and its lowest sample's departure from it

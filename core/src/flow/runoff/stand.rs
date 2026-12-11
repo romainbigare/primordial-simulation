@@ -118,11 +118,7 @@ pub(super) fn stand(
             let to = body.next.cell as usize;
             let gone = gains(s, liq, to, &left[..width - 1]);
             x.push(cells[hub], to as u32, left[..width - 1].iter().copied().enumerate(), left[width - 1]);
-            (0..width).for_each(|r| h.q[to * width + r] += left[r]);
-            h.vol[to] += gone;
-            if body.next.part != NONE {
-                h.part[to][body.next.part as usize] += gone;
-            }
+            h.add((to, body.next.part), left.iter().copied(), gone);
             h.runs(
                 body.pass as usize,
                 [left[..width - 1].iter().sum::<f64>(), left[..width - 1].iter().zip(mm).map(|(m, k)| m * k).sum::<f64>()],
