@@ -119,7 +119,7 @@ shrunk, sharpened, their light scaled). Drawn by `shaders/lib/snag.wgsl` among t
 | `burned_trunk_lassen` | [Burned tree trunk - Lassen Volcano Park](https://sketchfab.com/3d-models/burned-tree-trunk-lassen-volcano-park-82f510d9e012414d9aa980bf944efc93) | [David Antalek](https://sketchfab.com/David.Antalek) | CC BY 4.0 |
 | `old_burned_tree` | [Old burned tree](https://sketchfab.com/3d-models/old-burned-tree-f15f10996647483185a04926a33758e6) | [Igor Denisov](https://sketchfab.com/Digor) | CC BY 4.0 |
 
-## animals.png
+## animals/ (packs)
 
 The single animals the map draws among the plants (`shaders/lib/herd_marks.wgsl`): each rendered by `bake/animals.cjs` with
 the plants' camera and light (`bake/sprite.html`: an orthographic camera looking north and 35 degrees down, lit by the sky and
@@ -135,17 +135,10 @@ swings its legs about their hips in turn (`strided`: two or four legs, a walk or
 a `centre` guard where the legs meet the body; `bobbed`: its body rises and falls twice a stride by `dip` of its height and its head nods `nod` degrees) and `fold` folds them under it for lying (`folded`). A model whose materials are specular-glossiness
 (KHR_materials_pbrSpecularGlossiness, which three.js no longer reads) is first made metal-rough with the diffuse map as its
 colour map; `leave` names the materials (a donkey's saddle) a model is baked without. A pose a model has none of is the
-pose the page draws instead (`pose_drawn` in `animals.wgsl`: a run is a walk, any other is the standing pose). A cell is kept as its box: the texels its cover fills
-with 2 clear texels about them, on the corner of a multiple of 4 of its frame (every cell of an animal is in one frame, at one scale, its foot on one
-point). The boxes of all the animals are packed by shelves into the 74 layers of 512 x 512 the animals had (the same memory), at the same texels a
-metre for every animal (at most 150 a metre); `animals.json` `table` holds each box's layer, corner and place in its frame, two 32-bit words a cell, and the page binds them
-as a uniform block (`web/src/animal-cells.ts`, `cell_box` in `animals.wgsl`). The colour is kept premultiplied by the cover, in light, as the sRGB byte
-of it (so the sampler's mix at an edge is the cover's share of the colour: no dark fringe), the colour of an edge texel first that of the solid texels
-beside it; the loader makes the mips of it as it is (`detail-worker.ts` `photoMips`, `sizes.py` `halve_premultiplied`). Where a sprite is stretched
-the shader makes its cover's step as steep as a pixel (`animal_texel`). The list `bake/animals.json` names each animal (the library's name, `web/src/animal-form.ts`),
+pose the page draws instead (`pose_drawn` in `animals.wgsl`: a run is a walk, any other is the standing pose). A cell is kept as its box: the texels its cover fills with 2 clear texels about them, on the corner of a multiple of 4 of its frame (every cell of an animal is in one frame, at one scale, its foot on one point). Each animal is baked in packs, `base` (stand, head down, walk, lie, dead) and `run` (the run; the page loads it when a chase begins, and draws the walk until then), at sizes of 48, 96, 192 or 384 texels along the body (the smallest that gives one texel a device pixel at 0.01 m a device pixel: `largestSize`; the cells are rendered once at that size and halved in light to the others). A file `animals/<name>-<pack>-<size>.png` is one image 1024 wide with the cells shelved in it, and a private chunk `anBx` holding the table (the frame's side, then for each cell its corner, size and place in the frame); `animals.json` holds each animal's sizes and the cells of its packs, and the page keeps them in one array on the card with a lookup texture (`web/src/animal-store.ts`, `cell_box` in `animals.wgsl`). The colour is kept premultiplied by the cover, in light, as the sRGB byte of it (so the sampler's mix at an edge is the cover's share of the colour: no dark fringe), the colour of an edge texel first that of the solid texels beside it; the page's worker makes the 3 mip levels of it as it is (`detail-worker.ts` `photoMips`). Where a sprite is stretched the shader makes its cover's step as steep as a pixel (`animal_texel`). The list `bake/animals.json` names each animal (the library's name, `web/src/animal-form.ts`),
 its model's file, title, author, licence and source, and its real length.
-`node bake/animals.cjs bake/animals.json MODELS OUT` writes `animals*.png`, `strips.json`, `animals.json` (`textures/`) and
-`animals.wgsl` (`shaders/lib/`) to OUT; `python3 -I bake/sizes.py OUT` makes the smaller sides, `python3 -I bake/icons.py OUT` the icons. An entry of the list is a
+`node bake/animals.cjs bake/animals.json MODELS OUT` writes `animals/*.png`, `strips.json`, `animals.json` (`textures/`) and
+`animals.wgsl` (`shaders/lib/`) to OUT; `python3 -I bake/icons.py OUT` the icons. An entry of the list is a
 glTF or GLB model (`file`, `forward`, the clips and `stride`, `fold`, `bones` and `bend` of its poses) with `name`, `title`, `author`, `licence`, `source`
 and `length_m`, the animal's real length from nose to rump.
 

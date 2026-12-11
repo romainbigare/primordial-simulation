@@ -116,7 +116,7 @@ snow follow; a warm square's soil is wetted, as the card has had no rain). The s
 
 The picture of a look in seconds, with no world: `npm run look -- bench SCENE.json OUT [--phone yes] [--watch yes]` (`SCENE` is a scene file, or a
 folder of them: `web/look/bench/` holds the shipped ones). It opens a page (`web/look/bench/`) that holds the page's own GPU wrapper (`gpu.ts`,
-`gpu-webgl2.ts`), programs (`web/shade` writes them from `web/shaders`) and animal sprites (`detail.ts`), a still background, and the live layer's
+`gpu-webgl2.ts`), programs (`web/shade` writes them from `web/shaders`) and animal sprites (`animal-store.ts`), a still background, and the live layer's
 programs drawn by the page's own `LivePass` (`live-pass.ts`) with the data of the scene. It needs only `npm install`: no `npm run build`, no `npm run wasm`
 (the bench builds its own page into `out/bench/` from the sources, never `dist/index.html`). `--phone yes` is a phone's screen: 390 css px at scale 2 and
 the sprites' phone set (`detail.ts`, a coarse pointer).
@@ -140,6 +140,7 @@ Metres from the scene's origin, x east, y south, headings in degrees (0 east, 90
 | `signs`, `signsUnit`, `chosen` | the page's signs layer (`web/src/signs.ts`) laid out by the page's rule from made-up herds: each `animal`, `members`, `at` (m, or css px from the camera's middle with `signsUnit` `px`: the same picture at every `mpp`), `style` (`badge`, `ring` with a `radius`, `rider`); `chosen`: the animal chosen in the Animals panel |
 | `herds` | made by the page's walk planner: `animal`, `members`, `at` (home), `does` (`graze`, `travel`, `drink`), and the kind's numbers where the default does not do (`walkMs`, `forageMs`, `standM`, `kg`, `seed`) |
 | `lines`, `linesUnit`, `squares` | the lines' layer (`lines.wgsl`): each line `points` (m from the scene's origin; css px of the first view where `linesUnit` is `px`), `kind` (`way`, `path`), `seed` (0..1, the phase of its pulse), `used` (0..1); the page's animal view is told play is fast with `squares` in view (by default a view of ways, or of paths where the first line is one) |
+| `ways`, `pulse` | the long ways (`web/src/way-join.ts`, `riders.ts`): `ways` gives `across` (squares), `cellM`, `at` (m of the map's corner), `animals` (by starting kind), `edges` (`[from, to, root, members a year]`) and optional `cells` (`[cell, west, north, east, south]` in squares); the page's own joining, rounding, `Lines` and riders on `Signs` make the picture; `pulse` is `long` or `short` (the look of the pulse's tail) |
 | `times`, `film` | the real times (s) of the pictures; or `film`: `seconds` and `fps` |
 | `follow` | the camera follows the first herd's middle (`herd`), or stands where it is half way through the film (`herd-mid`); a name for each `mpp` where the file lists views |
 

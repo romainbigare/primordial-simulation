@@ -21,8 +21,8 @@ struct Herds {
   time: vec4f,
 }
 @group(0) @binding(3) var<uniform> herds: Herds;
-// The animals' sprites (web/src/detail.ts `ANIMALS`, web/src/shader-consts.ts `ANIMALS_BINDING`): an array of their own, whole where animals
-// can show, else one white texel (`herds.time.w` is 0).
+// The animals' sprites (web/src/animal-store.ts): an array of a fixed size that holds the cells of the packs loaded (where each lies is the lookup, `cell_box`), made where animals
+// can show, else one blank texel (`herds.time.w` is 0).
 @group(0) @binding(40) var animals_tex: texture_2d_array<f32>;
 
 // An animal hides in liquid this deep, m, from the first and wholly from the second.
@@ -67,24 +67,23 @@ const SHARP_MOST = 8.0;
 // The least cover a premultiplied colour is divided by.
 const COVER_LEAST = 1.0 / 255.0;
 
-// The texel of box `b` (`cell_box`) of animal `ent` at `uv` (0..1 across its frame, y down), at `g` of the frame a pixel: its colour (linear, straight) and
+// The texel of box `b` (`cell_box`) at `uv` (0..1 across its frame, y down), at `g` of the frame a pixel: its colour (linear, straight) and
 // cover. The box holds the colour premultiplied by the cover, in light, so the sampler's mix at an edge is the cover's share of the colour, with no dark
 // fringe, and the colour is divided by the cover here. A texel's coarse reads never reach another cell (its cover fades out at half a pixel of the box's
 // edge). With `sharp`, where the sprite is stretched (a pixel takes less than a texel of the side loaded) the cover's step is made as steep as it is
-// wide in pixels (its derivative on the screen is the pixel's share of a texel): the edge is one pixel wide at any zoom, its colour that of the cover
+// wide in pixels (its derivative on the screen is the pixel's share of a texel of the size loaded): the edge is one pixel wide at any zoom, its colour that of the cover
 // it has there, so the sprite is sharp as far as its silhouette is, no more than `SHARP_MOST` times as steeply.
-fn animal_texel(ent: i32, b: CellBox, uv: vec2f, g: f32, sharp: bool) -> vec4f {
-  let frame = animal_frame(ent);
-  let p = uv * frame - b.lo;
+fn animal_texel(b: CellBox, uv: vec2f, g: f32, sharp: bool) -> vec4f {
+  let p = uv * b.frame - b.lo;
   if (any(p < vec2f(0.0)) || any(p > b.size)) { return vec4f(0.0); }
-  let px = frame * g;
-  let step = px / ANIMAL_LAYER;
-  let t = textureSampleGrad(animals_tex, detail_sampler, (b.at + p) / ANIMAL_LAYER, b.layer, vec2f(step, 0.0), vec2f(0.0, step));
+  let px = b.frame * g;
+  let side = vec2f(textureDimensions(animals_tex).xy);
+  let step = px / side;
+  let t = textureSampleGrad(animals_tex, detail_sampler, (b.at + p) / side, b.layer, vec2f(step.x, 0.0), vec2f(0.0, step.y));
   let inside = vec4f(p, b.size - p) / max(0.5 * px, 1e-6);
   var cover = t.a;
   if (sharp) {
-    let wide = px * f32(textureDimensions(animals_tex).x) / ANIMAL_LAYER;
-    cover = clamp((cover - 0.5) * clamp(1.0 / max(wide, 1e-3), 1.0, SHARP_MOST) + 0.5, 0.0, 1.0);
+    cover = clamp((cover - 0.5) * clamp(1.0 / max(px, 1e-3), 1.0, SHARP_MOST) + 0.5, 0.0, 1.0);
   }
   return vec4f(exposed(min(t.rgb / max(t.a, COVER_LEAST), vec3f(1.0))), cover * smoothstep(0.0, 1.0, min(min(inside.x, inside.y), min(inside.z, inside.w))));
 }
@@ -110,8 +109,10 @@ fn animal_seen_in(q: vec2f, len: f32, e: f32, ent: i32, cell: Cell, sunk: f32) -
   var seen = AnimalSeen(vec3f(0.0), 0.0, 0.0);
   let flip = select(1.0, -1.0, cell.mirror);
   let box = cell_box(ent, cell.k);
+  // (A cell whose pack is not loaded shows nothing.)
+  if (box.frame <= 0.0) { return seen; }
   let uv = vec2f(flip * q.x / side + 0.5, foot + q.y / side);
-  let t = animal_texel(ent, box, uv, g, true);
+  let t = animal_texel(box, uv, g, true);
   seen.rgb = t.rgb;
   seen.a = t.a;
   if (sunk > 0.0 && t.a > 0.0) {
@@ -120,7 +121,7 @@ fn animal_seen_in(q: vec2f, len: f32, e: f32, ent: i32, cell: Cell, sunk: f32) -
     var below = 0.0;
     for (var k = 1; k <= SUNK_TAPS; k++) {
       let at = vec2f(uv.x, min(uv.y + down * f32(k) / f32(SUNK_TAPS), 1.0));
-      below += animal_texel(ent, box, at, g, false).a / f32(SUNK_TAPS);
+      below += animal_texel(box, at, g, false).a / f32(SUNK_TAPS);
     }
     let under = 1.0 - ease(SUNK_EDGE.x, SUNK_EDGE.y, below);
     seen.a *= 1.0 - under;
@@ -138,7 +139,7 @@ fn animal_seen_in(q: vec2f, len: f32, e: f32, ent: i32, cell: Cell, sunk: f32) -
     let up = 1.0 - lay.y;
     let at = vec2f(flip * (lay.x - 0.5) + 0.5, foot - up * high * MAP_VIEW.y / side);
     let soft = max(e / side, mix(ANIMAL_SOFT.x, ANIMAL_SOFT.y, up));
-    seen.shade = CROWN_SHADOW * layered_cover(animal_texel(ent, box, at, soft, false).a, SHADOW_LAYERS.x) * smoothstep(-SHADOW_NEAR, 0.0, ahead) * (1.0 - smoothstep(SHADOW_TIP, 1.0, ahead));
+    seen.shade = CROWN_SHADOW * layered_cover(animal_texel(box, at, soft, false).a, SHADOW_LAYERS.x) * smoothstep(-SHADOW_NEAR, 0.0, ahead) * (1.0 - smoothstep(SHADOW_TIP, 1.0, ahead));
   }
   return seen;
 }

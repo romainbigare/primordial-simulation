@@ -3,7 +3,8 @@
 // then the layers of the live layer (layers.ts) by the page's own `LivePass`, then the labels. A frame is drawn and read in one task, as the
 // canvas keeps nothing between tasks.
 import { between } from '../../src/between';
-import { animalsWanted, detailComing, detailFailure, groundAnimals, sendDetail } from '../../src/detail';
+import { groundAnimals } from '../../src/animal-store';
+import { detailComing, detailFailure, sendDetail } from '../../src/detail';
 import { HeldGpu, openGpu } from '../../src/gpu';
 import { LivePass } from '../../src/live-pass';
 import { Backdrop, Ground } from './backdrop';
@@ -80,15 +81,15 @@ async function load(scene: Scene, png: number[] | null): Promise<{ ms: number }>
   const programs = ['picture', ...made.flatMap(p => p[0].programs)];
   programs.forEach(name => b.gpu.warm(name, true));
   await until(`programs ${programs.join(', ')}`, () => programs.every(name => b.gpu.ready(name)), PROGRAM_MOST_MS);
-  animalsWanted(scene.camera.mpp / b.scale);
-  await until('the animals\' sprites', () => !detailComing() && groundAnimals(b.gpu).w > 1, SPRITES_MOST_MS);
+  // (The sprites are asked for by the frames that find animals in view, as the page's are: frames are drawn till they have come.)
+  await until('the animals\' sprites', () => { paint(0); return !detailComing() && groundAnimals(b.gpu).w > 1; }, SPRITES_MOST_MS);
   // (A layer that lays out over frames is shown a frame first, and waited for.)
   if (b.layers.some(l => l.ready)) { frame(-LAID_BEFORE_S); await until('the layers laid out', () => b.layers.every(l => l.ready?.() ?? true), PROGRAM_MOST_MS); }
   return { ms: performance.now() - t0 };
 }
 
-/** The picture of the loaded scene at real time `t` s from its start, as a PNG data URL: the canvas is read in the task that drew it. */
-function frame(t: number): string {
+/** Draw the loaded scene at real time `t` s from its start. */
+function paint(t: number): void {
   const b = bench!, scene = b.scene!, w = b.canvas.width, h = b.canvas.height, mpp = scene.camera.mpp, c = centreAt(b, t);
   between.hold(1, (b.ctx.clockS + t) * 1000);
   b.gpu.begin();
@@ -96,6 +97,12 @@ function frame(t: number): string {
   const s = CELL_M / mpp;
   b.live.draw(b.gpu, { gpu: b.gpu, ox: b.px / 2 - c[0] / mpp, oy: b.px / 2 - c[1] / mpp, s, d: b.scale, w: b.px, h: b.px, map: { w: 1, h: 1, cellM: CELL_M }, layerView: false, waiting: [] }, { rect: [0, 0, w, h], trees: null });
   b.gpu.submit();
+}
+
+/** The picture of the loaded scene at real time `t` s from its start, as a PNG data URL: the canvas is read in the task that drew it. */
+function frame(t: number): string {
+  paint(t);
+  const b = bench!, scene = b.scene!, w = b.canvas.width, h = b.canvas.height, mpp = scene.camera.mpp, c = centreAt(b, t);
   const out = document.createElement('canvas');
   out.width = w; out.height = h;
   const g = out.getContext('2d')!;

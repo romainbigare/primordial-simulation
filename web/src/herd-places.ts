@@ -70,25 +70,35 @@ export function herdAt(d: Herd, ms: number, cellM: number): [number, number] {
 /** The streams of a cell's slot the first place of its herd is drawn from (walk-seed.ts `unit`). */
 const SHIFT_STREAMS = [41, 42];
 
+/** The edges of a cell of the takers (squares from the map's corner) and its number. */
+export type CellBox = Pick<TakerCell, 'cell' | 'west' | 'north' | 'east' | 'south'>;
+
+/** Where the sign of slot `slot` of cell `c` stands: the square (x, y) of the map and the point in it (m from its corner). It is the first point
+ * of the R2 sequence over the cell's squares, from a shift the cell and slot seed, that no standing liquid of the squares `wet` (a byte each, on
+ * a map `w` squares across; none: dry) covers, else the sequence's first point; so the point never moves and the herd is never in the sea. */
+export function cellPoint(c: CellBox, slot: number, wet: Uint8Array | null, w: number, cellM: number): { at: [number, number]; home: [number, number] } {
+  const west = Math.round(c.west), north = Math.round(c.north), across = Math.max(Math.round(c.east) - west, 1), down = Math.max(Math.round(c.south) - north, 1);
+  const shift: [number, number] = [unit(c.cell, slot, SHIFT_STREAMS[0]), unit(c.cell, slot, SHIFT_STREAMS[1])];
+  let home: [number, number] = [0, 0], at: [number, number] = [west, north];
+  for (let j = 0; j <= DRY_TRIES; j++) {
+    const [u, v] = r2(j, shift), x = u * across, y = v * down, sx = west + Math.floor(x), sy = north + Math.floor(y);
+    const dry = !wet || !wet[sy * w + sx];
+    if (j === 0 || dry) { at = [sx, sy]; home = [(x - Math.floor(x)) * cellM, (y - Math.floor(y)) * cellM]; }
+    if (dry) break;
+  }
+  return { at, home };
+}
+
 /** The herds of the cells `cells` of the takers alone, for the signs to show before any ground is read or any group made: of each slot, one
- * herd of each animal it is drawn as, whole in a point of its cell that no standing liquid of the squares `wet` (a byte each, on a map `w`
- * squares across; none: dry) covers, the first of the R2 sequence over the cell's squares, from a point the cell and slot seed; so the point
- * never moves and the herd is never in the sea. Its members are the slot's, whole, its radius none, its group none. */
+ * herd of each animal it is drawn as, whole in the point of its cell the slot's sign stands at (`cellPoint`). Its members are the slot's,
+ * whole, its radius none, its group none. */
 export function coarseHerds(cells: TakerCell[], wet: Uint8Array | null, w: number, cellM: number): Herd[] {
   const out: Herd[] = [];
   for (const c of cells) {
-    const west = Math.round(c.west), north = Math.round(c.north), across = Math.max(Math.round(c.east) - west, 1), down = Math.max(Math.round(c.south) - north, 1);
     for (const s of c.slots) {
       const members = Math.floor(s.adults + s.young), adultKg = adultKgOf(s), pick = members > 0 ? pickOfSlot(adultKg, s.genes) : null;
       if (!pick) continue;
-      const shift: [number, number] = [unit(c.cell, s.slot, SHIFT_STREAMS[0]), unit(c.cell, s.slot, SHIFT_STREAMS[1])];
-      let home: [number, number] = [0, 0], at: number[] = [west, north];
-      for (let j = 0; j <= DRY_TRIES; j++) {
-        const [u, v] = r2(j, shift), x = u * across, y = v * down, sx = west + Math.floor(x), sy = north + Math.floor(y);
-        const dry = !wet || !wet[sy * w + sx];
-        if (j === 0 || dry) { at = [sx, sy]; home = [(x - Math.floor(x)) * cellM, (y - Math.floor(y)) * cellM]; }
-        if (dry) break;
-      }
+      const { at, home } = cellPoint(c, s.slot, wet, w, cellM);
       const parts: [number, number][] = [[pick.first, pick.shapes[0]], [pick.second, pick.shapes[1]]];
       const first = pick.first === pick.second ? members : Math.floor(members * pick.share), counts = [first, members - first];
       parts.forEach(([animal, shape], i) => {

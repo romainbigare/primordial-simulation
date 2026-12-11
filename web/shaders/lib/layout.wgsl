@@ -19,6 +19,8 @@ const KEYS_ACROSS = 64;
 const KEY_TEXELS = 3;
 // The code of a key's animal and pose is `animal * ANIMAL_CODE + pose` (members.wgsl).
 const ANIMAL_CODE = 16;
+// The texels of one row of the animals' lookup texture, an even number (lib/animals.wgsl `cell_box`, animal-store.ts).
+const ANIMAL_LOOKUP_ACROSS = 256;
 // The most a body's shadow reaches from its foot, in body lengths (lib/herd_marks.wgsl).
 const SHADOW_REACH = 2.4;
 // The most segments of the trails the ground reads at once (lib/trail.wgsl).

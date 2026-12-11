@@ -6,7 +6,9 @@ import type { Herd } from './herd-places';
 /** The side of a square of the map whose herds of one animal are first gathered together, css px at the zoom the marks
  * are laid out for; then gatherings of one animal whose middles lie closer than `MERGE_PX` are gathered into one badge,
  * the largest first; and no two badges of any animals stand closer than `APART_PX`. */
-const GATHER_PX = 48, MERGE_PX = 96, APART_PX = 44;
+const GATHER_PX = 48, MERGE_PX = 96;
+/** No two badges (and no two riders) of any animals stand closer than this, css px. */
+export const APART_PX = 44;
 /** A herd of a group whose animals are long enough to be seen from this many css px is not badged: its animals show. */
 export const SEEN_FROM_PX = 8;
 /** A herd is ringed in place of a badge where its radius takes this many css px. */

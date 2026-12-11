@@ -13,10 +13,11 @@ import { between } from './between';
 import { GaitPace } from './pace';
 import { World, YEAR_MONTHS } from './data';
 import { Draw, Pass, Uniforms, notMade } from './gpu';
-import { animalsWanted, groundAnimals, groundDetail } from './detail';
+import { groundDetail } from './detail';
+import { animalLookup, animalsSeen, animalsWorld, groundAnimals } from './animal-store';
 import type { LiveFrame, LiveLayer } from './live-pass';
 import type { Land } from './land';
-import { TakerCell, Takers, readTakers } from './herds';
+import { SlotTable, TakerCell, Takers, readTakers } from './herds';
 import type { CoverField } from './canopy';
 import { baked } from './animal-form';
 import { BodyRef, KeyBook } from './walk/walk-keys';
@@ -60,7 +61,7 @@ const GROUP_MARGIN_SQUARES = 1;
 /** A group's middle stays within this many of its range radii of its home (a leg is straight and inside the range, walk-group.ts), so a
  * group whose home is farther off the view than that is left out without working out where it is. */
 const HOME_ROAM_REACH = 1.5;
-/** The animals' sprites are on the card (detail.ts `animalsWanted`) while an animal stands within this many widths and heights of the view
+/** The animals' sprites are asked for (animal-store.ts `animalsSeen`) while an animal stands within this many widths and heights of the view
  * past each of its edges: one that walks in finds them loaded. */
 export const ANIMALS_NEAR_VIEWS = 1;
 
@@ -110,8 +111,9 @@ export class Creatures implements LiveLayer {
   /** Whether a square in view has groups still to make (`Timetable.building`), or groups near the view still to plan (`WalkGroup.settle`). */
   private building = false;
   private planning = false;
-  /** Whether a group stands within `ANIMALS_NEAR_VIEWS` of the view at the last draw (its animals' sprites are wanted). */
-  private near = false;
+  /** The metres a pixel of the screen takes at the last draw, and the table of slots the kinds of the world were last listed from (`animalsWorld`). */
+  private metres = 1;
+  private listed: SlotTable | null = null;
   /** Whether the bodies are fading out or in (animal-view.ts) at the last draw. */
   private fading = false;
 
@@ -152,7 +154,7 @@ export class Creatures implements LiveLayer {
   view(f: LiveFrame, within?: number[]): HerdView | null {
     const w = this.world;
     if (!w || !this.land?.lawBinds(f.gpu)) return null;
-    return herdView(f, w.meta, between.live(), groundDetail(f.gpu), groundAnimals(f.gpu), within);
+    return herdView(f, w.meta, between.live(), groundDetail(f.gpu), groundAnimals(f.gpu), animalLookup(f.gpu), within);
   }
 
   /** The animals' uniforms (lib/herd_marks.wgsl `Herds`) for view `v`, the keys played at `keyS` s from their epoch, the animals
@@ -186,7 +188,7 @@ export class Creatures implements LiveLayer {
           if (!g.settle(t)) { this.planning = true; continue; }
           const [x, y] = g.middleAt(t), reach = g.reachM + SHADOW_REACH * g.spec.adultM;
           const [wide, high] = [view[2] - view[0], view[3] - view[1]].map(side => side * ANIMALS_NEAR_VIEWS);
-          if (x + reach >= view[0] - wide && x - reach <= view[2] + wide && y + reach >= view[1] - high && y - reach <= view[3] + high) this.near = true;
+          if (x + reach >= view[0] - wide && x - reach <= view[2] + wide && y + reach >= view[1] - high && y - reach <= view[3] + high) animalsSeen(g.spec.animal, g.spec.adultM, false, this.metres);
           if (x + reach < view[0] || x - reach > view[2] || y + reach < view[1] || y - reach > view[3]) continue;
           out.push({ g, y: g.home[1] });
         }
@@ -222,11 +224,11 @@ export class Creatures implements LiveLayer {
     this.holding = false;
     this.building = false;
     this.planning = false;
-    this.near = false;
     const w = this.world, laws = this.land?.lawBinds(gpu), v = w && laws && this.source ? this.view(f) : null;
     if (!w || !laws || !v) return;
     const m = w.meta;
-    if (v.mpp / v.seen > SHOWN_FAR_M) return;
+    this.metres = v.mpp / v.seen;
+    if (this.metres > SHOWN_FAR_M) return;
     // Takers stand in view: some cell that holds them meets the squares in sight.
     const [west, north, east, south] = [-ox / s, -oy / s, (W - ox) / s, (H - oy) / s];
     if (baked() <= 0) return;
@@ -239,14 +241,15 @@ export class Creatures implements LiveLayer {
     const least = SINGLE_FROM_PX * v.mpp / v.seen;
     const groups = this.groupsIn(table, v.span, [west, north, east, south].map(x => x * m.cell_m), least, t);
     this.shows = groups.length > 0 || this.chases.any();
-    if (this.near || this.shows) animalsWanted(v.mpp / v.seen);
+    this.listWorld(table.table);
     for (const g of groups) g.census.settle(t, between.length() / 1000, !between.running());
     this.building = table.building || this.planning;
     if (!this.shows) return;
     if (!this.look.fast) this.chases.consider(table, groups, this.nav(this.land!), t);
     const body = this.bodiesOf(groups, t), keys = this.keys ??= new KeyBook(gpu);
     const count = keys.update(body.refs, body.layout, t);
-    const metres = v.mpp / v.seen, gait = keys.steppingM / metres >= GAIT_FROM_PX;
+    for (const [ent, s] of keys.seen) animalsSeen(ent, s.lengthM, s.run, this.metres);
+    const metres = this.metres, gait = keys.steppingM / metres >= GAIT_FROM_PX;
     this.hz = gait ? this.pace.fps() : Math.min(REDRAW_HZ[1], Math.max(REDRAW_HZ[0], keys.fastestMs / metres / PIXELS_A_DRAW));
     this.stillMs = keys.fastestMs > 0 ? null : Math.min(Math.max((keys.nextS - t) * 1000, STILL_BEAT_MS[0]), STILL_BEAT_MS[1]);
     this.changes = keys.changing;
@@ -255,6 +258,15 @@ export class Creatures implements LiveLayer {
     f.waiting.push(...missing);
     if (missing.length) return;
     this.drawn = herdDraw(f, v, laws, this.uniforms(v, t - keys.epochS, alpha), keys.texture, count);
+  }
+
+  /** The animals the kinds of the world are drawn as, told to the store (animal-store.ts: their smallest size stays loaded) when the table of slots is a new one. */
+  private listWorld(table: SlotTable): void {
+    if (table === this.listed) return;
+    this.listed = table;
+    const ents = new Set<number>();
+    for (const s of table.slots) if (s.was + s.is > 0) { ents.add(s.first); if (s.share < 1) ents.add(s.second); }
+    animalsWorld([...ents]);
   }
 
   /** Draw the animals in `p`, as `prepare` decided, each in a quad of its own. */

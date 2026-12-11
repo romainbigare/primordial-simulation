@@ -5,20 +5,20 @@
 // array with its mip levels down to one texel, which is its mean. Its layers are as large as the view needs
 // (`sideFor`): a set of the next side is loaded as the view comes close, drawn from once whole. The map draws each at its
 // real size as a change around the colour the world gives the ground (the image over its mean), so from afar, where the
-// mips average it, the colour is the world's alone. The animals' sprites, a third of the layers, are an array of their own
-// (`ANIMALS`): they are on the card only while animals can show (`animalsWanted`), and let go once no frame has for a while (`animalsTrim`).
+// mips average it, the colour is the world's alone. The animals' sprites are not among them (animal-store.ts).
 import { Gpu, TOUCH_SCREEN, Texture } from './gpu';
 import { timed } from './cost';
 import { trace } from './trace';
 import { schedule } from './schedule';
+import { animalsAttach, animalsComing, animalsHold, animalsLost } from './animal-store';
 
 /** The strips' files of each group, in its layers' order (web/textures/strips.json, written by the bake tools,
  * bake/split.py and bake/sprites.cjs, and put in the page by build.mjs). */
 declare const STRIPS: Partial<Record<StripGroup, string[]>>;
 /** The groups of the strips in their layers' order in the texture array (tex.wgsl's `*_FROM`): the photographs, the
- * ground cover, the fire's, the water's surface and foam, the snags, the rendered models, the heights of those that stand in water, the trees
- * (cut-outs) and the animals last (none until their sprites are baked, web/textures/bake/animals.cjs). */
-const STRIP_GROUPS = ['ground', 'carpets', 'fire', 'water', 'snags', 'models', 'heights', 'trees', 'animals'] as const;
+ * ground cover, the fire's, the water's surface and foam, the snags, the rendered models, the heights of those that stand in water and the trees
+ * (cut-outs). */
+const STRIP_GROUPS = ['ground', 'carpets', 'fire', 'water', 'snags', 'models', 'heights', 'trees'] as const;
 type StripGroup = typeof STRIP_GROUPS[number];
 
 /** A set of the strips' layers, loaded and drawn from as one texture array: which groups it holds, the array drawn from
@@ -30,11 +30,8 @@ interface LayerSet {
   blank: WeakMap<Gpu, Texture>;
 }
 const newSet = (label: string, groups: readonly StripGroup[]): LayerSet => ({ label, groups, shown: null, loading: null, failedSide: null, blank: new WeakMap() });
-/** The ground's detail: every group but the animals', and the animals' (their strip is the last of the texture array of
- * the first, tex.wgsl; herd_marks.wgsl reads the second at binding `ANIMALS_BINDING`). */
-const DETAIL = newSet('detail', STRIP_GROUPS.filter(g => g !== 'animals'));
-const ANIMALS = newSet('animals', ['animals']);
-const LAYER_SETS = [DETAIL, ANIMALS];
+/** The ground's detail: every group of the strips. */
+const DETAIL = newSet('detail', STRIP_GROUPS);
 
 /** The side of each layer of the strips' files, texels (tex.wgsl's `*_TEX` and the rest: the photographs, the ground
  * cover, the fire's sprites and its photograph, the snags, the rendered models, the heights of those that stand in
@@ -58,10 +55,6 @@ const SHRINK = 4;
 const DETAIL_LOAD_E = 25;
 /** The detail is loaded as for pixels this many times finer than the view's, so a zoom in finds it loaded. */
 export const DETAIL_AHEAD = 3;
-/** The animals' sprites (`ANIMALS`, a third of the layers: 98 MB of the card's at 512 texels a side) are let go once no animal
- * could show for this long, ms; a view that comes back to animals within it finds them. */
-const ANIMALS_IDLE_MS = 60000;
-
 /** The side of the layers a view whose pixel takes `e` m needs (`SPAN_M`), of `SIDES`, at most `SIDE_MOST`. */
 function sideFor(e: number): number {
   return SIDES.find(s => s >= SPAN_M / e && s <= SIDE_MOST) ?? SIDE_MOST;
@@ -96,11 +89,10 @@ const DETAIL_FORMAT = 'rgba8unorm-srgb';
 const NUMBER_LAYERS: Partial<Record<StripGroup, number>> = { fire: 1, water: Infinity, heights: Infinity };
 
 /** The strips' files of `set` beside the page at layers `side` texels a side (web/textures/bake/sizes.py), in their layers'
- * order, whether each is the trees' (cut-outs), how many of its first layers hold numbers (`NUMBER_LAYERS`) and whether its colours are premultiplied by
- * their cover (the animals': herd_marks.wgsl `animal_texel`). */
-function stripFiles(set: LayerSet, side: number): [string, boolean, number, boolean][] {
+ * order, whether each is the trees' (cut-outs) and how many of its first layers hold numbers (`NUMBER_LAYERS`). */
+function stripFiles(set: LayerSet, side: number): [string, boolean, number][] {
   const at = (f: string) => (side === PHOTO_SIDE ? f : f.replace(/(\.[a-z]+)$/, `@${side}$1`));
-  return set.groups.flatMap(g => (STRIPS[g] ?? []).map(f => [at(f), g === 'trees', NUMBER_LAYERS[g] ?? 0, g === 'animals'] as [string, boolean, number, boolean]));
+  return set.groups.flatMap(g => (STRIPS[g] ?? []).map(f => [at(f), g === 'trees', NUMBER_LAYERS[g] ?? 0] as [string, boolean, number]));
 }
 
 /** The height of the image in `bytes`, px, read from its head (a PNG's IHDR, a JPEG's start of frame), so the layers
@@ -152,7 +144,7 @@ async function fetchDetail(l: Loading): Promise<void> {
     while (ahead >= STRIPS_AHEAD) { await waiting; waiting = one(); }
     const strip = await createImageBitmap(new Blob([bytes[k]])).catch(e => Promise.reject(new Error(`${files[k][0]}: ${e}`)));
     if (!current()) { strip.close(); return; }
-    w.postMessage({ strip, first, cutOut: files[k][1], numbers: files[k][2], premultiplied: files[k][3], side: l.side, cut: CUT }, [strip]);
+    w.postMessage({ strip, first, cutOut: files[k][1], numbers: files[k][2], side: l.side, cut: CUT }, [strip]);
     ahead++;
   }
   while (ahead > 0) { await waiting; waiting = one(); }
@@ -172,22 +164,6 @@ function seen(set: LayerSet, e: number, needs: boolean): void {
   const want = sideFor(e / DETAIL_AHEAD), have = set.loading?.side ?? set.shown?.side;
   if (want === set.failedSide) return;
   if (have === undefined ? needs : want > have || want * SHRINK <= have) loadSide(set, want);
-}
-
-/** The animals can show in a view whose pixels take `e` m of the screen's, now or as it comes `DETAIL_AHEAD` times closer
- * (creatures.ts, bodies.ts): their sprites are loaded at the side the view needs. */
-export function animalsWanted(e: number): void {
-  seen(ANIMALS, e, true);
-  animalsNearAt = performance.now();
-}
-/** When a frame last found animals that can show (`animalsWanted`). */
-let animalsNearAt = -Infinity;
-
-/** At each frame of the live layer, after its layers decided what they draw (live-pass.ts): the animals' sprites are let go
- * once no frame has found animals for `ANIMALS_IDLE_MS`. Judged by frames, not by a timer: a slow card draws a frame a
- * minute, and a timer would let the sprites go between two frames that both find animals (and load them again, for ever). */
-export function animalsTrim(): void {
-  if (performance.now() - animalsNearAt > ANIMALS_IDLE_MS) { stopLoading(ANIMALS); dropShown(ANIMALS); }
 }
 
 /** Load the layers of `set` at `side` texels a side; the array drawn from stays till they are whole (`sendSoon`). */
@@ -236,22 +212,22 @@ let detailFailed: string | null = null;
 export function detailFailure(): string | null { return detailFailed; }
 
 /** Whether detail the view asked for is still to come (map.ts `settled` waits for it). */
-export function detailComing(): boolean { return LAYER_SETS.some(set => set.loading !== null); }
+export function detailComing(): boolean { return DETAIL.loading !== null || animalsComing(); }
 
 /** Send the detail to `gpu` as its layers come, `LAYERS_A_FRAME` a frame; `sent` hears once a set is whole. */
 export function sendDetail(gpu: Gpu, sent: () => void): void {
   sending = { gpu, sent };
-  for (const set of LAYER_SETS) if (set.loading) sendSoon(set.loading);
+  animalsAttach(gpu, sent);
+  if (DETAIL.loading) sendSoon(DETAIL.loading);
 }
 
-/** After the GPU lost what it held (its textures are empty again): the sets drawn, or being loaded, are loaded anew. */
+/** After the GPU lost what it held (its textures are empty again): the set drawn, or being loaded, is loaded anew. */
 export function detailLost(): void {
-  for (const set of LAYER_SETS) {
-    const side = set.loading?.side ?? set.shown?.side;
-    stopLoading(set);
-    dropShown(set);
-    if (side !== undefined) loadSide(set, side);
-  }
+  animalsLost();
+  const side = DETAIL.loading?.side ?? DETAIL.shown?.side;
+  stopLoading(DETAIL);
+  dropShown(DETAIL);
+  if (side !== undefined) loadSide(DETAIL, side);
 }
 
 /** Whether the layers that came wait to be sent to the GPU (the map holds them while the view moves, map-frame.ts `hold`). */
@@ -259,9 +235,10 @@ let held = false;
 
 /** Hold the layers that come (`held`), or send them again. */
 export function detailHeld(hold: boolean): void {
+  animalsHold(hold);
   if (hold === held) return;
   held = hold;
-  if (!held) for (const set of LAYER_SETS) if (set.loading) sendSoon(set.loading);
+  if (!held && DETAIL.loading) sendSoon(DETAIL.loading);
 }
 
 /** Send the next layers of load `l` that came, at the next frame, while they are not held; once all are, draw from
@@ -303,6 +280,3 @@ function arrayOf(set: LayerSet, gpu: Gpu): Texture {
 
 /** The ground's detail on `gpu`. */
 export function groundDetail(gpu: Gpu): Texture { return arrayOf(DETAIL, gpu); }
-
-/** The animals' sprites on `gpu`: the whole set once loaded, else a blank one of one texel (`animals.w` is 1). */
-export function groundAnimals(gpu: Gpu): Texture { return arrayOf(ANIMALS, gpu); }

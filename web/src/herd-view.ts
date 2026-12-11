@@ -6,12 +6,11 @@ import { Draw, Texture, Uniforms } from './gpu';
 import type { LiveFrame } from './live-pass';
 import { SITES_SIDE } from './herds';
 import { BIND } from './layout';
-import { ANIMAL_CELLS } from './animal-cells';
 
 /** Where an animals' draw lies on the map (`herdView`): its rectangle of the target (device px), the metres a pixel of the target
  * takes and the pixels of the screen to a css pixel, the draw's corner as a site cell and the metres into it, the squares in view
  * (west, east, north, south) and the moment. */
-export interface HerdView { x0: number; y0: number; x1: number; y1: number; mpp: number; seen: number; whole: number[]; into: number[]; span: number[]; moment: Moment; detail: Texture; animals: Texture }
+export interface HerdView { x0: number; y0: number; x1: number; y1: number; mpp: number; seen: number; whole: number[]; into: number[]; span: number[]; moment: Moment; detail: Texture; animals: Texture; cells: Texture }
 
 /** What the animals' draw reads of the map: its squares across and down and a square's metres. */
 export interface HerdMap { w: number; h: number; cell_m: number }
@@ -23,14 +22,14 @@ const HEAD_VEC4S = 4;
  * metres a pixel of the target and of the screen take, the draw's corner as a site cell and the metres into it (in double
  * precision, so the GPU's single precision only counts metres inside a site cell), the squares the view covers, and the
  * moment; none where the map is not in view. With `within` (device px: x0, y0, x1, y1), the part of the view inside it alone. */
-export function herdView(f: LiveFrame, m: HerdMap, moment: Moment, detail: Texture, animals: Texture, within?: number[]): HerdView | null {
+export function herdView(f: LiveFrame, m: HerdMap, moment: Moment, detail: Texture, animals: Texture, cells: Texture, within?: number[]): HerdView | null {
   const { ox, oy, s, d, w: W, h: H } = f, mpp = m.cell_m / s;
   const x0 = Math.max(Math.floor(Math.max(ox, 0) * d), within?.[0] ?? 0), y0 = Math.max(Math.floor(Math.max(oy, 0) * d), within?.[1] ?? 0);
   const x1 = Math.min(Math.ceil(Math.min(ox + m.w * s, W) * d), within?.[2] ?? Infinity), y1 = Math.min(Math.ceil(Math.min(oy + m.h * s, H) * d), within?.[3] ?? Infinity);
   if (x1 <= x0 || y1 <= y0) return null;
   const span = [x0, x1, y0, y1].map((v, i) => Math.floor(((v / d - (i < 2 ? ox : oy)) * mpp) / m.cell_m - (i % 2 ? 1e-9 : 0)));
   const site = m.cell_m / SITES_SIDE, at = [(x0 / d - ox) * mpp, (y0 / d - oy) * mpp], whole = at.map(v => Math.floor(v / site));
-  return { x0, y0, x1, y1, mpp, seen: d, whole, into: at.map((v, i) => v - whole[i] * site), span, moment, detail, animals };
+  return { x0, y0, x1, y1, mpp, seen: d, whole, into: at.map((v, i) => v - whole[i] * site), span, moment, detail, animals, cells };
 }
 
 /** The animals' uniforms (lib/herd_marks.wgsl `Herds`) for view `v` of map `m` whose tiles' slope is read `slope` times as steep, the keys played
@@ -45,6 +44,6 @@ export function herdUniforms(v: HerdView, m: HerdMap, slope: number, keyS = 0, a
 export function herdDraw(f: LiveFrame, v: HerdView, laws: Draw['binds'], herds: Uniforms, keys: Texture, count: number): Draw {
   return {
     rect: [v.x0, v.y0, v.x1 - v.x0, v.y1 - v.y0], instances: count,
-    binds: { ...laws, ...f.depth, [BIND.herds]: herds.buffer, [BIND.detailTex]: v.detail, [BIND.detailSampler]: 'tile', [BIND.animalsTex]: v.animals, [BIND.animalCells]: ANIMAL_CELLS, [BIND.keys]: keys },
+    binds: { ...laws, ...f.depth, [BIND.herds]: herds.buffer, [BIND.detailTex]: v.detail, [BIND.detailSampler]: 'tile', [BIND.animalsTex]: v.animals, [BIND.animalLookup]: v.cells, [BIND.keys]: keys },
   };
 }

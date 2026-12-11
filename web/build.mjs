@@ -71,6 +71,9 @@ for (const f of Object.values(strips).flat()) {
   const [stem, ext] = [f.replace(/\.[a-z]+$/, ''), f.slice(f.lastIndexOf('.'))];
   for (const g of [f, ...sized.filter(n => n.startsWith(`${stem}@`) && n.endsWith(ext))]) copyFileSync(`textures/${g}`, `dist/${g}`);
 }
+// The animals' packs (textures/animals/, written by textures/bake/animals.cjs), beside the page in `animals/`.
+mkdirSync('dist/animals', { recursive: true });
+for (const f of readdirSync('textures/animals')) copyFileSync(`textures/animals/${f}`, `dist/animals/${f}`);
 // The animals' icons (textures/animal-icons.png, written by textures/bake/icons.py), beside the page.
 copyFileSync('textures/animal-icons.png', 'dist/animal-icons.png');
 // God mode's pictures (god-list.ts, god-controls.ts), beside the page in `god/`: each tool's and each starting kind's.
