@@ -1,16 +1,12 @@
 // The animals' sprites' table, written by web/textures/bake/animals.cjs from animals.json (web/textures/SOURCES.md):
-// 30 animals, 2320 cells in 74 layers of animals.png; an animal's cells by pose (stand, head_down, walk, run, lie, dead), a pose's frames one after another,
-// each frame's 5 headings (north, north-east, east, south-east, south) in turn. Each cell is kept as its box (`cell_box`).
-const ANIMALS_N = 30; const ANIMAL_LAYERS = 74; const ANIMAL_HEADINGS = 5; const ANIMAL_LAYER = 512.0;
-// The words of the cells' boxes, two a cell, `cell_box` reads them (the page's `ANIMALS.table`, web/src/animal-cells.ts).
-struct AnimalCells { words: array<vec4i, 1160> }
-@group(0) @binding(41) var<uniform> animal_cells: AnimalCells;
-// Each animal's first cell, the texels its frame is wide (every cell is kept at that scale), and whether it grazes with its head down.
+// 30 animals, 2320 cells; an animal's cells by pose (stand, head_down, walk, run, lie, dead), a pose's frames one after another,
+// each frame's 5 headings (north, north-east, east, south-east, south) in turn. Where each cell is kept is in the lookup `animal_lookup` (`cell_box`).
+const ANIMALS_N = 30; const ANIMAL_HEADINGS = 5;
+// The animals' sprites' cells now (web/src/animal-store.ts): two texels a cell, `ANIMAL_LOOKUP_ACROSS` to a row, the first its layer, its corner in the layer and the frame's side, the second its box.
+@group(0) @binding(41) var animal_lookup: texture_2d<f32>;
+// Each animal's first cell, and whether it grazes with its head down.
 const ANIMAL_CELL_FIRST_TABLE: array<i32, 30> = array<i32, 30>(0, 55, 135, 215, 295, 375, 455, 535, 615, 695, 775, 855, 935, 1015, 1095, 1175, 1255, 1335, 1415, 1495, 1575, 1655, 1735, 1815, 1890, 1970, 2050, 2130, 2185, 2265);
 fn animal_cell_first(e: i32) -> i32 { return ANIMAL_CELL_FIRST_TABLE[e]; }
-
-const ANIMAL_FRAME_TABLE: array<f32, 30> = array<f32, 30>(62, 64, 96, 101, 103, 96, 96, 120, 135, 230, 103, 132, 101, 170, 231, 171, 210, 166, 168, 106, 107, 133, 96, 187, 314, 370, 96, 32, 16, 96);
-fn animal_frame(e: i32) -> f32 { return ANIMAL_FRAME_TABLE[e]; }
 
 const ANIMAL_GRAZES_TABLE: array<bool, 30> = array<bool, 30>(false, true, true, false, false, true, true, true, true, true, true, true, true, true, true, true, true, true, false, true, true, true, true, false, true, true, false, true, true, true);
 fn animal_grazes(e: i32) -> bool { return ANIMAL_GRAZES_TABLE[e]; }
@@ -56,10 +52,10 @@ fn pose_frames(ent: i32, pose: i32) -> i32 { return ANIMAL_POSE_FRAMES_TABLE[ent
 // The first of the frames of pose `pose` of animal `ent`, counted in poses (a pose's frame has `ANIMAL_HEADINGS` cells).
 fn pose_first(ent: i32, pose: i32) -> i32 { return ANIMAL_POSE_FIRST_TABLE[ent * POSES_N + pose]; }
 
-// The pose animal `ent` is drawn in for `pose`: the pose, or where its model has none, the nearest it has (a run as its walk, any other as standing).
+// The pose animal `ent` is drawn in for `pose`: the pose, or where its model has none or its pack is not loaded (the run's, until a chase begins), the nearest it has (a run as its walk, any other as standing).
 fn pose_drawn(ent: i32, pose: i32) -> i32 {
   var p = pose;
-  if (p == POSE_RUN && pose_frames(ent, p) == 0) { p = POSE_WALK; }
+  if (p == POSE_RUN && (pose_frames(ent, p) == 0 || !cell_loaded(ent, pose_first(ent, p) * ANIMAL_HEADINGS))) { p = POSE_WALK; }
   return select(p, POSE_STAND, pose_frames(ent, p) == 0);
 }
 
@@ -74,19 +70,19 @@ fn pose_cell(ent: i32, pose: i32, frame: i32, h: vec2f) -> Cell {
   return Cell(at * ANIMAL_HEADINGS + select(s, HEADINGS - s, mirror), mirror);
 }
 
-// Where cell `k` of animal `ent` is kept (the words of the `animal_cells` block, animals.cjs `cellWords`): its box in the animal's frame (`animal_frame`
-// texels a side, which `animal_side` m cover), `lo` its corner and `size` its size, texels; in the array of the sprites, its layer and its corner there, texels
-// of a layer `ANIMAL_LAYER` a side (the layer's texel at any side loaded is that share of it).
-struct CellBox { lo: vec2f, size: vec2f, at: vec2f, layer: i32 }
+// Where cell `k` of animal `ent` is kept now (web/src/animal-store.ts writes the lookup `animal_lookup`, two texels a cell): its box in the animal's frame (`frame`
+// texels a side at the size loaded, which `animal_side` m cover), `lo` its corner and `size` its size, texels; in the array of the sprites, its layer and its corner there, texels.
+// A cell whose pack is not loaded has no frame (0).
+struct CellBox { lo: vec2f, size: vec2f, at: vec2f, layer: i32, frame: f32 }
 fn cell_box(ent: i32, k: i32) -> CellBox {
-  let c = animal_cell_first(ent) + k;
-  let pair = animal_cells.words[c / 2];
-  let w = select(pair.xy, pair.zw, c % 2 == 1);
-  let corner = vec2i((w.x >> 7u) & 127, (w.x >> 14u) & 127) * 4;
-  let size = vec2i(((w.x >> 21u) & 127) + 1, (w.y & 127) + 1) * 4;
-  let lo = (vec2i((w.y >> 7u) & 255, (w.y >> 15u) & 255) - 1) * 4;
-  return CellBox(vec2f(lo), vec2f(size), vec2f(corner), w.x & 127);
+  let n = 2 * (animal_cell_first(ent) + k);
+  let a = textureLoad(animal_lookup, vec2i(n % ANIMAL_LOOKUP_ACROSS, n / ANIMAL_LOOKUP_ACROSS), 0);
+  let b = textureLoad(animal_lookup, vec2i((n + 1) % ANIMAL_LOOKUP_ACROSS, (n + 1) / ANIMAL_LOOKUP_ACROSS), 0);
+  return CellBox(b.xy, b.zw, a.yz, i32(a.x), a.w);
 }
+
+// Whether cell `k` of animal `ent` is in the array.
+fn cell_loaded(ent: i32, k: i32) -> bool { return cell_box(ent, k).frame > 0.0; }
 
 // The first cell of animal `ent`'s pose `pose`, and how high the animal is in cell `k`: its own height standing, its thickness lying dead, its
 // height lying at rest (the shadow's).

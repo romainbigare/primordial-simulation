@@ -64,10 +64,9 @@ fn animal_fill(ent: i32, k: i32, mirror: bool, len: f32) -> Fill {
   let side = animal_side(ent) * scale;
   let foot = animal_foot(ent);
   let box = cell_box(ent, k);
-  let frame = animal_frame(ent);
-  let across = (vec2f(box.lo.x, box.lo.x + box.size.x) / frame - 0.5) * side;
+  let across = (vec2f(box.lo.x, box.lo.x + box.size.x) / box.frame - 0.5) * side;
   let sprite_x = select(across, -across.yx, mirror);
-  let sprite_y = (vec2f(box.lo.y, box.lo.y + box.size.y) / frame - foot) * side;
+  let sprite_y = (vec2f(box.lo.y, box.lo.y + box.size.y) / box.frame - foot) * side;
   let c = cast_of(ANIMAL_STAND * animal_cell_high(ent, k) * scale, side, 0.0, SHADOW_REACH * len);
   let half = 0.5 * c.w / ACROSS_LIGHT;
   let back = SHADOW_NEAR * c.long;
@@ -105,7 +104,9 @@ fn member_vs(i: u32, n: u32) -> Walking {
   let single = on_its_own(k.len, herds.corner.w);
   if (k.alpha <= 0.0 || single <= 0.0 || k.ent < 0 || k.ent >= ANIMALS_N || herds.time.w < 0.5) { return walking_none(); }
   let st = key_stand(k);
-  return animal_quad(i, st.foot, k.ent, k.len, key_cell(k.ent, k.pose, st.steps, st.heading), k.alpha * single);
+  let cell = key_cell(k.ent, k.pose, st.steps, st.heading);
+  if (!cell_loaded(k.ent, cell.k)) { return walking_none(); }
+  return animal_quad(i, st.foot, k.ent, k.len, cell, k.alpha * single);
 }
 
 @vertex fn vs(@builtin(vertex_index) i: u32, @builtin(instance_index) n: u32) -> Walking { return member_vs(i, n); }

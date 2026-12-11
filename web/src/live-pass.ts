@@ -20,7 +20,7 @@
 // live layer, every layer of it read against the same depth (`LiveFrame.depth`).
 import { Draw, Gpu, Pass, Texture, Uniforms } from './gpu';
 import type { GpuLayer } from './map';
-import { animalsTrim } from './detail';
+import { animalsStep } from './animal-store';
 import { BIND } from './layout';
 
 /** The slow picture the live layer is drawn over: where it lies on the target (px: x, y, width, height), and the trees' depth
@@ -127,10 +127,10 @@ export class LivePass {
   draw(gpu: Gpu, frame: Omit<LiveFrame, 'depth'>, under: Under): void {
     // (The animals' sprites are judged after the layers prepared, where a frame that finds animals says so; a frame
     // with no live layer finds none.)
-    if (!this.layers.length) return animalsTrim();
+    if (!this.layers.length) return animalsStep();
     const f = { ...frame, depth: this.depthBinds(gpu, under) };
     for (const l of this.layers) l.prepare(f);
-    animalsTrim();
+    animalsStep();
     const p = gpu.pass(null);
     for (const l of this.layers) l.draw(p);
     p.end();

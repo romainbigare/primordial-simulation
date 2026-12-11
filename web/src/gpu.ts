@@ -129,8 +129,9 @@ export interface Gpu {
   write(t: Texture, data: TexelData, level?: number, layer?: number): void;
   /** Fill the box `box` (west column, north row, width, height in texels) of the first level of texture `t` (one layer)
    * from `data`, all of its texels: the renderer keeps `data` itself as that level, so the texels not sent must
-   * already hold what it holds. */
-  writeBox(t: Texture, data: TexelData, box: Box): void;
+   * already hold what it holds. With `layer`, of that layer of an array at mip level `level` instead: `data` holds the box's texels alone, and the renderer
+   * keeps nothing (after a lost context it is empty). */
+  writeBox(t: Texture, data: TexelData, box: Box, level?: number, layer?: number): void;
   /** Make the mip levels of texture `t` from its first (a picture drawn into it, shown smaller later). */
   mipmap(t: Texture): void;
   /** Let texture `t` go: at once on the back end; on the page's GPU once the next picture begins (`HeldGpu.begin`). */
@@ -260,10 +261,10 @@ export class HeldGpu implements Gpu {
     if (layer === undefined) h.levels[level] = data;
     this.back.write(h.inner, data, level, layer);
   }
-  writeBox(t: Texture, data: TexelData, box: Box): void {
+  writeBox(t: Texture, data: TexelData, box: Box, level = 0, layer?: number): void {
     const h = t as HeldTexture;
-    h.levels[0] = data;
-    this.back.writeBox(h.inner, data, box);
+    if (layer === undefined) h.levels[0] = data;
+    this.back.writeBox(h.inner, data, box, level, layer);
   }
   mipmap(t: Texture): void { this.back.mipmap((t as HeldTexture).inner); }
   drop(t: Texture): void { this.held.delete(t as HeldTexture); this.dropped.push(t as HeldTexture); }

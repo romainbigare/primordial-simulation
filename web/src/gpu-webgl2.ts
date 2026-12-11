@@ -106,9 +106,14 @@ class WebGl2 implements Back {
     else { gl.bindTexture(gl.TEXTURE_2D, g.tex); gl.texSubImage2D(gl.TEXTURE_2D, level, 0, 0, w, h, format, type, data); }
   }
 
-  writeBox(t: Texture, data: TexelData, [x, y, w, h]: Box): void {
+  writeBox(t: Texture, data: TexelData, [x, y, w, h]: Box, level = 0, layer?: number): void {
     const gl = this.gl, g = t as WebGl2Texture, [, format, type] = this.formats[t.format];
     if (gl.isContextLost() || w <= 0 || h <= 0) return;
+    if (layer !== undefined) {
+      gl.bindTexture(gl.TEXTURE_2D_ARRAY, g.tex);
+      gl.texSubImage3D(gl.TEXTURE_2D_ARRAY, level, x, y, layer, w, h, 1, format, type, data);
+      return;
+    }
     const row = (data.length / t.h) | 0;
     gl.bindTexture(gl.TEXTURE_2D, g.tex);
     // (The box's rows are read `t.w` texels apart in `data`.)
