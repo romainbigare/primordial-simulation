@@ -9,7 +9,7 @@ import { between } from './between';
 import { World } from './data';
 import { TakerCell, Takers, readTakers } from './herds';
 import { GroundPoint, GroundTiles } from './ground';
-import { Herd, coarseHerds, herdAt, marksOfSquare } from './herd-places';
+import { Herd, bodiesOf, coarseHerds, herdAt, marksOfSquare } from './herd-places';
 import { MOVE_REST_MS } from './map-policy';
 import { Priority, schedule } from './schedule';
 import type { Signs } from './signs';
@@ -142,6 +142,23 @@ export class HerdSet {
     if (table && (table !== this.placed.table || table.rebuilt !== this.placed.rebuilt)) { this.place(); return; }
     const now = performance.now(), ground = this.ground;
     if (ground && ground.liquidVersion !== this.liquidSeen && now - this.retiledAt >= RETILE_MS) { this.retiledAt = now; this.place(); }
+  }
+
+  /** Where herd `d`'s bodies are now, m from the map's corner, and whether that is final (herd-places.ts `bodiesOf`): a tap on its sign and the
+   * Animals panel's Find fly there. */
+  bodiesOf(d: Herd): { at: [number, number]; made: boolean } {
+    const w = this.world, ms = between.live().ms, table = w ? this.walk(ms / 1000) : null;
+    if (!w || !table) return { at: this.at(d), made: false };
+    return bodiesOf(table, d, this.herds === this.coarse ? this.squaresAround(d) : [[d.sx, d.sy]], ms, w.meta.cell_m);
+  }
+
+  /** The squares of the cell of the takers that holds square (`d.sx`, `d.sy`): where the members of a coarse herd (one point of the cell) stand. */
+  private squaresAround(d: Herd): [number, number][] {
+    const c = this.after.cells.find(k => d.sx >= Math.round(k.west) && d.sx < Math.round(k.east) && d.sy >= Math.round(k.north) && d.sy < Math.round(k.south));
+    if (!c) return [[d.sx, d.sy]];
+    const [west, north] = [Math.round(c.west), Math.round(c.north)], across = Math.round(c.east) - west, out: [number, number][] = [];
+    for (let j = 0; j < across * (Math.round(c.south) - north); j++) out.push([west + (j % across), north + Math.floor(j / across)]);
+    return out;
   }
 
   /** Where herd `d`'s middle stands now, m from the map's corner (the page's real clock, as the animals are drawn by). */

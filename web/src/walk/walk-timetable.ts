@@ -20,17 +20,40 @@ import type { WayIndex } from '../way-index';
  * spreads the draws evenly: Weyl 1916). */
 const GROUP_STEP = 0.6180339887;
 /** A group's home is tried this many times along its sequence, each this many groups on, before it is left out (no dry home). */
-const HOME_TRIES = 6, HOME_JUMP = 97;
+export const HOME_TRIES = 6;
+const HOME_JUMP = 97;
 /** The points of a square whose canopy tells how open its land is. */
 const OPEN_POINTS = 4;
 /** How many groups of the table before are entered in a square's lookup between two looks at the clock. */
 const KEPT_CHUNK = 256;
 
+/** The shift of the sequences of slot `s` in its square (walk-seed.ts `r2`). */
+const shiftOf = (s: Pick<SquareSlot, 'sx' | 'sy' | 'row'>): [number, number] => [unit(s.sx, s.sy, 61 + s.row), unit(s.sx, s.sy, 71 + s.row)];
+
+/** The point, m from the map's corner, that try `j` of the home of group `k` of slot `s` stands at: along the square's and slot's own
+ * sequence, so a group's home does not move as the groups before it come and go, and a mark that stands at a group's first try stands where
+ * its bodies will. */
+export function homeTry(s: Pick<SquareSlot, 'sx' | 'sy' | 'row'>, k: number, j: number, cellM: number): V2 {
+  const [u, v] = r2(k + 1 + j * HOME_JUMP, shiftOf(s));
+  return [(s.sx + u) * cellM, (s.sy + v) * cellM];
+}
+
+/** The first group of slot `s`, among its first `FIRST_GROUPS`, that is drawn as the animal the slot's first (`first`) or second is (a slot's groups
+ * are told apart by the draw `Timetable.groupAt` makes; 0 where none is). */
+export function firstGroupOf(s: Pick<SquareSlot, 'sx' | 'sy' | 'row' | 'share'>, first: boolean): number {
+  const sq = lowbias(s.sx, s.sy, 60 + s.row) & 0x7fffffff;
+  for (let k = 0; k < FIRST_GROUPS; k++) if (drawsFirst(s, sq, k) === first) return k;
+  return 0;
+}
+const FIRST_GROUPS = 64;
+/** Whether group `k` of slot `s`, whose draws are those of `sq`, is drawn as the slot's first animal. */
+const drawsFirst = (s: Pick<SquareSlot, 'share'>, sq: number, k: number): boolean => (unit(sq, 0, 11) + GROUP_STEP * k) % 1 < s.share;
+
 /** The key of a group among those of its square: its slot, its place in the slot's groups, the size of the groups and its animal. */
 const groupKey = (row: number, index: number, size: number, animal: number): string => `${row}:${index}:${size}:${animal}`;
 
 /** A slot's groups in one square: the members are split in groups of `size`, `count` of them, whose draws are those of `sq`. */
-interface Lot { s: SquareSlot; shift: [number, number]; company: Company; size: number; most: number; count: number; sq: number }
+interface Lot { s: SquareSlot; company: Company; size: number; most: number; count: number; sq: number }
 /** The groups of a square: those made, the slots they come from, how far the making has come (group `k` of slot `lot`), at which
  * smallest body (`least`), and the groups of the table before. */
 interface Made { list: WalkGroup[]; known: boolean; lots: Lot[]; lot: number; k: number; least: number; kept: Map<string, WalkGroup>; have: Set<string>; before: WalkGroup[]; keptTo: number }
@@ -128,9 +151,8 @@ export class Timetable {
 
   /** The constants of the groups of slot `s` in its square. */
   private lotOf(s: SquareSlot, slots: SquareSlot[]): Lot {
-    const shift: [number, number] = [unit(s.sx, s.sy, 61 + s.row), unit(s.sx, s.sy, 71 + s.row)];
-    const { company, size } = groupOf(s, this.openness(s.sx, s.sy, shift), this.preyOf(s, slots)), most = Math.max(s.was, s.is);
-    return { s, shift, company, size, most, count: Math.ceil(most / size), sq: lowbias(s.sx, s.sy, 60 + s.row) & 0x7fffffff };
+    const { company, size } = groupOf(s, this.openness(s.sx, s.sy, shiftOf(s)), this.preyOf(s, slots)), most = Math.max(s.was, s.is);
+    return { s, company, size, most, count: Math.ceil(most / size), sq: lowbias(s.sx, s.sy, 60 + s.row) & 0x7fffffff };
   }
 
   /** How open the land of square (sx, sy) is, 0 (closed) to 1 (open): one minus the mean canopy at a few points of its sequence. */
@@ -150,8 +172,8 @@ export class Timetable {
    * before the ground was read may stand in a pond), or a new one (none: it is shorter than `least`, is made already, or has no
    * dry home). */
   private groupAt(lot: Lot, k: number, least: number, made: Made, have: Set<string>): WalkGroup | null {
-    const { s, shift, company, size, sq } = lot, ranks: [number, number] = [k * size, (k + 1) * size];
-    const first = (unit(sq, 0, 11) + GROUP_STEP * k) % 1 < s.share, animal = first ? s.first : s.second, shape = s.shapes[first ? 0 : 1];
+    const { s, company, size, sq } = lot, ranks: [number, number] = [k * size, (k + 1) * size];
+    const first = drawsFirst(s, sq, k), animal = first ? s.first : s.second, shape = s.shapes[first ? 0 : 1];
     const key = groupKey(s.row, k, size, animal);
     if (have.has(key)) return null;
     const adultM = s.adultM * shape, frame = this.frameOf(s, ranks, size), held = made.kept.get(key);
@@ -161,7 +183,7 @@ export class Timetable {
       sx: s.sx, sy: s.sy, side: this.cellM, slot: s.row, index: k, company, size, ranks, seed: [sq, k], range: s.range, animal, grazes: grazesAt(animal),
       stepDuty: stepDutyOf(s.strength > 0), adultKg: s.adultKg, adultM, youngM: s.youngM * shape, standM: s.standM, walkMs: s.walkMs, perMJ: s.perMJ, restW: s.restW,
     };
-    const home = this.homeOf(s, k, shift, spec);
+    const home = this.homeOf(s, k, spec);
     if (!home) return null;
     have.add(key);
     return new WalkGroup(spec, this.nav, home, this.w, new Census(frame), s, this.budget);
@@ -178,9 +200,9 @@ export class Timetable {
 
   /** The home of group `k` of slot `s`: the first dry point of its tries along the square's R2 sequence (the sequence is the
    * square's and slot's: a group's home does not move as the groups before it come and go), or none. */
-  private homeOf(s: SquareSlot, k: number, shift: [number, number], spec: GroupSpec): V2 | null {
+  private homeOf(s: SquareSlot, k: number, spec: GroupSpec): V2 | null {
     for (let j = 0; j < HOME_TRIES; j++) {
-      const [u, v] = r2(k + 1 + j * HOME_JUMP, shift), p: V2 = [(s.sx + u) * this.cellM, (s.sy + v) * this.cellM];
+      const p = homeTry(s, k, j, this.cellM);
       if (this.dry(spec, p)) return p;
     }
     return null;

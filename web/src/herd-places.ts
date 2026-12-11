@@ -3,6 +3,7 @@
 // from (creatures.ts), at the real time asked, so a badge sits on the animals it marks. A herd here is a group: its square, its
 // members now, the animal it is drawn as, its home and how far it spreads. The members of a square in no group made on its ground (out
 // of sight, or too small to draw) are marked by their slots: one herd of each of their animals, on dry ground of the square.
+import { HOME_TRIES, firstGroupOf, homeTry } from './walk/walk-timetable';
 import type { Timetable } from './walk/walk-timetable';
 import type { WalkGroup } from './walk/walk-group';
 import { SquareSlot, TakerCell, pickOfSlot } from './herds';
@@ -35,28 +36,30 @@ function herdsOfSquare(table: Timetable, sx: number, sy: number): Herd[] {
 export function marksOfSquare(table: Timetable, sx: number, sy: number, ground: (x: number, y: number) => GroundPoint | null, wetSquare: boolean): Herd[] {
   const least = table.madeDownTo(sx, sy), groups = least < Infinity ? herdsOfSquare(table, sx, sy) : [];
   const slots = table.table.bySquare.get(sy * table.w + sx) ?? [];
-  const short = slots.flatMap(s => slotHerds(s, s.is - groups.reduce((a, d) => a + (d.group?.spec.slot === s.row ? d.members : 0), 0), least));
-  const home = short.length ? dryHome(sx, sy, table.cellM, ground, wetSquare) : null;
-  return home ? [...groups, ...short.map(d => ({ ...d, home }))] : groups;
+  const homeOf = (s: SquareSlot, first: boolean) => dryHome(s, firstGroupOf(s, first), table.cellM, ground, wetSquare);
+  const short = slots.flatMap(s => slotHerds(s, s.is - groups.reduce((a, d) => a + (d.group?.spec.slot === s.row ? d.members : 0), 0), least, homeOf));
+  return [...groups, ...short];
 }
 
-/** The herds of `left` members of slot `s` in no group, at its square's corner (`marksOfSquare` sets their home): one of each of its
- * animals shorter than `least` m, the members split by the pick's share where both are (the first whole members, never more than its
- * share). */
-function slotHerds(s: SquareSlot, left: number, least: number): Herd[] {
-  const parts = ([[s.first, s.shapes[0]], [s.second, s.shapes[1]]] as [number, number][]).filter(([, shape]) => s.adultM * shape < least);
+/** The herds of `left` members of slot `s` in no group: one of each of its animals shorter than `least` m, the members split by the pick's
+ * share where both are (the first whole members, never more than its share), each at the home `homeOf` gives (none: no herd). */
+function slotHerds(s: SquareSlot, left: number, least: number, homeOf: (s: SquareSlot, first: boolean) => [number, number] | null): Herd[] {
+  const parts = ([[s.first, s.shapes[0], true], [s.second, s.shapes[1], false]] as [number, number, boolean][]).filter(([, shape]) => s.adultM * shape < least);
   const first = parts.length === 2 ? Math.floor(left * s.share) : left, members = [first, left - first];
-  return parts.flatMap(([animal, shape], i): Herd[] => (members[i] > 0 ? [{ sx: s.sx, sy: s.sy, members: members[i], animal, length: s.adultM * shape, home: [0, 0], radius: 0, ways: { range: s.range }, group: null }] : []));
+  return parts.flatMap(([animal, shape, isFirst], i): Herd[] => {
+    const home = members[i] > 0 ? homeOf(s, isFirst) : null;
+    return home ? [{ sx: s.sx, sy: s.sy, members: members[i], animal, length: s.adultM * shape, home, radius: 0, ways: { range: s.range }, group: null }] : [];
+  });
 }
 
-/** Where the marks of square (`sx`, `sy`, of `cellM` m) stand, m from its corner: its middle where no pond reaches the ground
- * (a pond's shore is drawn wider than its level reaches), else the first such point of the R2 sequence over it (where the ground is not read, the square's standing liquid decides for all its points; the takers live on
- * its dry ground; the sequence is fixed, so the mark does not jump), else none: as the walk makes no group with no dry home
- * (walk-timetable.ts `homeOf`), so near no animal is drawn there, no mark is either. */
-function dryHome(sx: number, sy: number, cellM: number, ground: (x: number, y: number) => GroundPoint | null, wetSquare: boolean): [number, number] | null {
-  for (let j = 0; j <= DRY_TRIES; j++) {
-    const [u, v] = j === 0 ? [0.5, 0.5] : r2(j, [0.5, 0.5]), g = ground((sx + u) * cellM, (sy + v) * cellM);
-    if (g ? !g.ponded : !wetSquare) return [u * cellM, v * cellM];
+/** Where the marks of slot `s` stand, m from its square's corner: where its group `k` will make its home (walk-timetable.ts `homeTry`), at
+ * the first try whose ground is dry (a pond's shore is drawn wider than its level reaches; where the ground is not read, the square's
+ * standing liquid, `wetSquare`, decides for all its points), else none: as the walk makes no group with no dry home (`Timetable.homeOf`), so
+ * near no animal is drawn there, no mark is either. A mark so stands where its bodies will, and a tap on it flies to them. */
+function dryHome(s: SquareSlot, k: number, cellM: number, ground: (x: number, y: number) => GroundPoint | null, wetSquare: boolean): [number, number] | null {
+  for (let j = 0; j < HOME_TRIES; j++) {
+    const [x, y] = homeTry(s, k, j, cellM), g = ground(x, y);
+    if (g ? !g.ponded : !wetSquare) return [x - s.sx * cellM, y - s.sy * cellM];
   }
   return null;
 }
@@ -65,6 +68,26 @@ function dryHome(sx: number, sy: number, cellM: number, ground: (x: number, y: n
  * home while its group has no plan for the bout yet (`WalkGroup.settle`: a frame plans as many as its budget allows). */
 export function herdAt(d: Herd, ms: number, cellM: number): [number, number] {
   return d.group?.settle(ms / 1000) ? d.group.middleAt(ms / 1000) : [d.sx * cellM + d.home[0], d.sy * cellM + d.home[1]];
+}
+
+/** Where the bodies of herd `d` are at the page's real time `ms` (performance's ms), m from the map's corner, and whether that is final: the
+ * middle of its group where it has one; else of the group of the walk (`squares` of it, those a coarse herd may stand in) drawn as its animal that
+ * stands nearest the herd's mark (the groups of a square are made on unread ground for this, as the page asks of far marks; `made`: the
+ * square's groups are made on its ground read, so they will not move), else the mark's own place. */
+export function bodiesOf(table: Timetable, d: Herd, squares: [number, number][], ms: number, cellM: number): { at: [number, number]; made: boolean } {
+  if (d.group) return { at: herdAt(d, ms, cellM), made: true };
+  const mark: [number, number] = [d.sx * cellM + d.home[0], d.sy * cellM + d.home[1]];
+  let best: WalkGroup | null = null, near = Infinity;
+  for (const [sx, sy] of squares) {
+    if (!(table.table.bySquare.get(sy * table.w + sx) ?? []).some(s => s.first === d.animal || s.second === d.animal)) continue;
+    for (const g of table.groupsIn(sx, sy)) {
+      const far = g.spec.animal === d.animal ? Math.hypot(g.home[0] - mark[0], g.home[1] - mark[1]) : Infinity;
+      if (far < near) { best = g; near = far; }
+    }
+  }
+  if (!best) return { at: mark, made: false };
+  const s = ms / 1000;
+  return { at: best.settle(s) ? best.middleAt(s) : best.home, made: table.madeDownTo(best.spec.sx, best.spec.sy) < Infinity };
 }
 
 /** The streams of a cell's slot the first place of its herd is drawn from (walk-seed.ts `unit`). */

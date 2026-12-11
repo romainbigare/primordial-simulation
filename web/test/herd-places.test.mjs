@@ -77,12 +77,26 @@ test('the herds of the takers alone hold every member, in their cell, on dry squ
   assert.deepEqual(walk.coarseHerds(takers.cells, wet, W, CELL_M).map(d => [d.sx, d.sy, ...d.home]), herds.map(d => [d.sx, d.sy, ...d.home]));
 });
 
-// Where the ground is not read, the square's own standing liquid decides: a wet square has no slot mark, a dry one has it at its middle.
+// Where the ground is not read, the square's own standing liquid decides: a wet square has no slot mark, a dry one has it.
 test('a square the ground does not read gets its slot marks only where no standing liquid covers it', () => {
   const t = table(takersOf([2, 3, 4, 4], [[0, 900]]));
   const at = wet => walk.marksOfSquare(t, 2, 3, () => null, wet).filter(d => d.group === null);
   assert.equal(at(true).length, 0);
   assert.ok(at(false).length > 0);
+});
+
+// A slot's mark stands where its bodies will: the home of the first group of its animal, so a tap on the sign flies to them.
+test('a slot mark stands at the home of the first group of its animal, and bodiesOf finds that group', () => {
+  const t = table(takersOf([2, 3, 4, 4], [[0, 900]])), marks = walk.marksOfSquare(t, 2, 3, () => null, false);
+  assert.ok(marks.length > 0);
+  for (const d of marks) {
+    const first = t.groupsIn(2, 3).find(g => g.spec.animal === d.animal);
+    assert.deepEqual([d.sx * CELL_M + d.home[0], d.sy * CELL_M + d.home[1]], first.home);
+    assert.deepEqual(walk.bodiesOf(t, d, [[2, 3]], 0, CELL_M).at, walk.herdAt({ ...d, group: first }, 0, CELL_M));
+  }
+  assert.equal(walk.bodiesOf(t, marks[0], [[2, 3]], 0, CELL_M).made, false);
+  t.groupsIn(2, 3, true, 0);
+  assert.equal(walk.bodiesOf(t, marks[0], [[2, 3]], 0, CELL_M).made, true);
 });
 
 // The animal a kind is drawn as is the kind's: a slot of young alone is drawn as the slot of adults of its kind.
