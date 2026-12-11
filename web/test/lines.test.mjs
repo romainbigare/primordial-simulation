@@ -69,3 +69,54 @@ test('the list grows by doubling and holds no more than its most', () => {
   assert.equal(list.segments, points.length - 1);
   assert.equal(list.data.length, list.capacity * LINES_ACROSS * SEG);
 });
+
+// The layer on a card that counts what it is asked: the rules of speed (plan 4.10) as counts.
+const layer = new Function('matchMedia', `${['layout', 'between', 'gpu', 'animal-view', 'line-list', 'lines'].map(plain).join('\n')}\nreturn { Lines, between, AnimalView };`)(() => ({ matches: false }));
+
+/** A card that counts the textures made and written, and the programs it has. */
+function card() {
+  const c = { made: 0, writes: 0, warms: 0, drawn: [] };
+  Object.assign(c, { texture: () => { c.made++; return { w: 1, h: 1 }; }, write: () => { c.writes++; }, drop: () => {}, ready: () => true, warm: () => { c.warms++; } });
+  return c;
+}
+const frame = (gpu, ox, oy, s) => ({ gpu, ox, oy, s, d: 1, w: 400, h: 400, map: { w: 32, h: 32, cellM: 2000 }, layerView: false, waiting: [], depth: {} });
+
+test('a pan and a zoom write no texture, make no texture and draw once; the layer asks for no more than its beats', () => {
+  const { Lines, between, AnimalView } = layer, look = new AnimalView(), gpu = card();
+  look.watch(true, 60, -100);
+  const set = [line('way', [[1e4, 1e4], [1.2e4, 1.1e4], [1.4e4, 1e4]]), line('path', [[2e4, 2e4], [2.1e4, 2.1e4]], { kind: 1 })];
+  const l = new Lines(look, () => set, () => {});
+  between.hold(1, 1000);
+  l.prepare(frame(gpu, -300, -300, 100));
+  assert.equal(gpu.made, 1);
+  assert.equal(gpu.writes, 1);
+  // The set's lines come in over a second and are settled after it: that is its second and last write.
+  between.hold(1, 3000);
+  l.prepare(frame(gpu, -300, -300, 100));
+  assert.equal(gpu.writes, 2);
+  const draws = [];
+  const pass = { draw: (name, d) => draws.push([name, d.instances]), end() {} };
+  for (let i = 0; i < 120; i++) {
+    between.hold(1, 3000 + 70 * i);
+    l.prepare(frame(gpu, -300 - 7 * i, -300 + 3 * i, 100 * Math.exp(0.02 * i)));
+    l.draw(pass);
+  }
+  assert.equal(gpu.writes, 2, 'a pan and a zoom write nothing');
+  assert.equal(gpu.made, 1);
+  assert.equal(draws.length, 120, 'one draw a frame');
+  assert.ok(draws.every(d => d[0] === 'lines' && d[1] === 3), 'one program, one instance a segment');
+  assert.equal(l.moving(), 1000 / 15);
+  assert.equal(l.slow(), 1000 / 8);
+  // A new set writes once; the same set again writes nothing.
+  l.set(set); l.prepare(frame(gpu, -300, -300, 100));
+  assert.equal(gpu.writes, 2);
+  l.set([set[0]]); l.prepare(frame(gpu, -300, -300, 100));
+  assert.equal(gpu.writes, 3);
+  // At real time (no look of lines) nothing is drawn and no beat is asked.
+  look.watch(false, 60, 5000);
+  between.hold(1, 5000 * 1000 + 2000);
+  l.prepare(frame(gpu, -300, -300, 100));
+  l.draw(pass);
+  assert.equal(draws.length, 120);
+  assert.equal(l.moving(), null);
+});

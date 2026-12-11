@@ -104,6 +104,7 @@ than the 1.5 s a held meteor shower waits between settles; at 32 it is not.
 | `takers`, `plumes`, `flood` (bytes) | 55 KB, 9 KB, 12 bytes |
 | `ways` (bytes), `ways_version` | the list of the takers' ways (`view/src/ways.rs`): see the table below |
 | Bytes of one frame posted | 3.3 MB, 4.3 MB with the discharge; at most 4 a second |
+| The lines (`web/src/lines.ts`, `lines.wgsl`) | 1 draw call; 64 bytes a segment in the data texture (4 texels of 4 floats), 16 KB a row of 256 segments, up to 16384 segments (1 MB); written only when the set of lines changes and once more when it has settled (a pan, a zoom and the pulse write 0); a beat at 15 a second at most (8 where the map is drawn at fewer pixels); counted by `test/lines.test.mjs` |
 | Page's GPU memory (MB, view far, no detail) | 108 to 111: tiles 72, land 16, water 7, picture 4.5, cover 4 to 8, trees 3 |
 | Page's JS heap (MB) | 58 |
 | At size 64 | world 356 to 368 MB; a month 560 to 750 ms; `frame` 89 ms, 12.6 MB table; `discharge` 56 ms, 4.2 MB |
