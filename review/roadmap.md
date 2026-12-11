@@ -175,7 +175,7 @@ what it replaces in the same merge. Items 1 and 2 are in work side by side, by t
    drawing of animals (5.1, decision 9), then F2 and F3.
 5. **The air.** The planet's dry belt stays too wet: measure the `wind` row at 2, 3 and 5 times (it sets the dry belt,
    its season and the low wind; its row is "anchored, open"). The long air step moves the land's runoff more than
-   shorter steps do: `the_long_step_keeps_the_climate` may fail on it; fix it in the air step. Open too: no low cloud
+   shorter steps do: `the_long_step_keeps_the_climate` fails on it (section 4). Open too: no low cloud
    made by cooling from below; no westerlies. The ground's lift reads the wind of the day (the eddies' turn it), so an
    island has no fixed dry side; but the lift reaches its cap on most rising days, so rain follows the sign of the climb
    more than its height. Its honest bound by the time over a node (`wip/air-day-wind`) takes a quarter of the land's
@@ -226,7 +226,8 @@ Each law's known limits are in `docs/laws.md`. These touch the plan.
 - **Faint paths:** in places with little wear a path is faint or missing at close zoom.
 - **Costs:** `docs/costs.md` is to be measured again on a quiet machine; the shared picture machine gave noisy times.
 - **Red or skipped tests:** `the_laws_do_not_depend_on_the_size_of_the_cells` is kept as the owner decided (section
-  1). `the_long_step_keeps_the_climate` may fail on the land's runoff (priority 5).
+  1). `the_long_step_keeps_the_climate` fails on the runoff to the sea (+1.5 % against its 0.75 %; the owner keeps the
+  air's 15-day step, as a 3-day step costs about 70 % more time; priority 5).
 - **The variety is not neutral:** cover grows with the setting up to about 8 slots, then stops changing. Full cells of
   stands that pay their way shut better kinds out. A better rule at the limit is open.
 - **The moisture gene costs nothing real:** one step of the light gene gives the same capacity at the same upkeep. A
@@ -239,12 +240,15 @@ Each law's known limits are in `docs/laws.md`. These touch the plan.
   slowly in short summers. The hardiest starting kind is 10 K above its cited anchor (`wip/dry-cold-plants`).
 - **Plants need too much rain:** half the land at 500 to 800 mm is bare, where Earth has woods. The air dries the
   whole loose ground (about 1 m), so plants get 5 to 16 % of the land's evaporation, against about 0.6 on Earth
-  (Schlesinger and Jasechko 2014). An evaporable top layer of 0.12 m (Ritchie 1972; Allen and others 1998, FAO-56) is
-  on `wip/evap-layer`: alone it adds trees (Earth-like rain: 15 to 87 km² of trees, main 320); its stage-two rate and
-  a day's rain passed down did not help. A code review found its stage-two commit makes the sea's patches near the
-  island read a land cell's top layer (they stop giving vapour), and that the canopy does not shade the soil from the
-  air's draw (FAO-56 eq. 75-76); both are being tried. The ground starts empty, which traps plants in their first
-  years.
+  (Schlesinger and Jasechko 2014). The air now dries only an evaporable top layer of 0.12 m (Ritchie 1972; Allen and
+  others 1998, FAO-56), in two stages, with a wet day's soak passed below it, the canopy's shade on the soil and the
+  rain the leaves hold (Rutter 1971, Gash 1979). Plants then take about half the land's evaporation (0.50 to 0.52; 0.7
+  to 0.8 in closed stands), and the owner's band 20 to 65 keeps its trees (354 and 259 km² at seeds 1 and 2, main
+  before 320 and 275). The rain itself is unchanged, so the bare land at 500 to 800 mm is to be measured again; with
+  Earth-like rain (`vaph`) it is not measured with all the parts. In a band of 10 to 40 the trees fall by a fifth: the
+  shade warms the ground by about 1 K, so the air's dryness at the leaves rises 18 to 24 % and the roots cost more.
+  That is physical but too strong, because the leaves sit at the ground's temperature; leaves of their own
+  temperature are open. The ground starts empty, which traps plants in their first years.
 - **Thinning keeps the dead's matter** (`cover::stand::thin` loses plants, not mass); tall plants grow partly on it.
 - **Seeds lying:** far more seeds per m² than measured seed banks (a full slot sends all it builds as seeds), and they
   would last centuries where the row says years to decades.
@@ -588,7 +592,7 @@ On the remote (`git ls-remote --heads origin`). Study files never go to `main`.
   (priority 5). `wip/rivers-seep`: channels that lose liquid to a dry store; small effect, +7 to +14 % of `ms_liquid` at
   size 64; held. `wip/moist-price`, `wip/root-dry`, `wip/dry-cold-plants`, `wip/drought-idle`: the dry and cold land
   (section 4). `wip/dry-belt-probe`: probes of the land's rain (`EW_PROBE`) and its rain by latitude (priority 5).
-  `wip/thirsty-plants`, `wip/evap-layer`: the evaporable top layer (section 4).
+  `wip/thirsty-plants`: probes of the plants' share of the land's evaporation (section 4).
 - `wip/ground-bench`, `wip/bare-mini`: the picture tool's ground bench and a tiny bare world for the ground's looks.
 - `wip/look-refs`: the owner's reference pictures (`review/looks/faults/`, `review/looks/want/`).
 - `wip/animals-look-dots`, `wip/animals-look-bodies`, `wip/animals-look-herds`: the three rejected looks of animals.
