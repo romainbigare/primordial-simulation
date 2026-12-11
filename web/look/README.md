@@ -130,6 +130,8 @@ Where the time goes (4 cores, llvmpipe, machine not busy; a busy machine makes e
 
 The scene sets `dry`, `dry_jan`, `dry_y40` and `dry_y40_jan` stand on the owner's world (seed 1, size 32, band 20,65, `--roster`, takers from year 10) in July and January of years 20 and 40: dry places of the west (where the year's rain is under 0.2 m): a sandy plain, a stony slope, dry hills, a river on dry land, and a forest of the wet side, each from 30 m to 0.02 m a pixel. A set with `like` takes the views and scenes of the set it names.
 
+The scene set `bare` stands on the miniature world `bare` (`ew run --seed 1 --size 24 --band 20,65 --life-year -1`, 4 years, December of year 3 played one month: a cold January): no cover and no takers, made in 2 s and kept in `out/look/worlds/` like the others. Its places are bare ground of every kind the owner's world has (sand, a stony slope, thin rock, flat lowland, wet and dry loose ground, ice and its edge, a lake's side), each at 3, 0.3 and 0.02 m a pixel: `npm run look -- ground OUT --scenes bare --px 390 --phone yes --watch yes`. The world is small, but the page does not get much faster: it opens in 6 to 10 s (the owner's world: about 10 s), and the `land` program's machine code (26 to 35 s) stays the floor of an edit's time (above). The saving is the world's making: 2 s, not 25 to 35 s.
+
 ## The bench (`bench`)
 
 The picture of a look in seconds, with no world: `npm run look -- bench SCENE.json OUT [--phone yes] [--watch yes]` (`SCENE` is a scene file, or a
