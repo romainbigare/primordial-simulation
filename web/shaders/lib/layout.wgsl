@@ -17,6 +17,20 @@ const GRAVITY = 9.81;
 const KEYS_ACROSS = 64;
 // The texels a key takes in the key texture (members.wgsl).
 const KEY_TEXELS = 3;
+// The epoch the times of keys are told from moves on by this many real seconds (walk-keys.ts); a sway of a whole number of cycles in it runs on across epochs (members.wgsl).
+const KEYS_EPOCH_S = 1024.0;
+// How far a grazing body's head end dips at most, as a share of its length (members.wgsl, walk-keys.ts).
+const SWAY_GRAZE_DIP = 0.06;
+// The cycles a grazing body's sway makes in `KEYS_EPOCH_S` (a whole number, members.wgsl, walk-keys.ts).
+const SWAY_GRAZE_CYCLES = 400.0;
+// How far a standing body's head end dips at most, as a share of its length (members.wgsl, walk-keys.ts).
+const SWAY_STAND_DIP = 0.012;
+// The cycles a standing body's sway makes in `KEYS_EPOCH_S` (a whole number, members.wgsl, walk-keys.ts).
+const SWAY_STAND_CYCLES = 250.0;
+// How far a lying body's head end dips at most, as a share of its length (members.wgsl, walk-keys.ts).
+const SWAY_LIE_DIP = 0.008;
+// The cycles a lying body's sway makes in `KEYS_EPOCH_S` (a whole number, members.wgsl, walk-keys.ts).
+const SWAY_LIE_CYCLES = 300.0;
 // The code of a key's animal and pose is `animal * ANIMAL_CODE + pose` (members.wgsl).
 const ANIMAL_CODE = 16;
 // The texels of one row of the animals' lookup texture, an even number (lib/animals.wgsl `cell_box`, animal-store.ts).
@@ -75,14 +89,14 @@ const SIGN_MOVE_S = 1.2;
 const LINES_ACROSS = 256;
 // The texels a segment takes in the lines' data texture (lines.wgsl, line-list.ts).
 const LINE_TEXELS = 4;
-// The class of a line that is a long way between areas (lines.wgsl, line-list.ts).
-const LINE_WAY = 0;
+// The class of a line that is the way a lot of members walks to another cell at a faster gear (lines.wgsl, treks.ts).
+const LINE_TREK = 0;
 // The class of a line that is a path inside a square (lines.wgsl, line-list.ts).
 const LINE_PATH = 1;
-// The class of a long way inside a square whose paths are built (lines.wgsl, lines.ts): it shows as a way alone, the paths stand for it.
-const LINE_WAY_UNDER = 2;
 // A line fades in, or out, over this many real seconds (lines.wgsl, line-list.ts).
 const LINE_FADE_S = 1.0;
+// A trek's line fades away this many real seconds after its head passed (lines.wgsl, treks.ts).
+const TREK_FADE_S = 8.0;
 // A layer of the cover field. The herbs' sward.
 const SWARD_LAYER = 3;
 // A layer of the cover field. The sward's flowers.
@@ -115,12 +129,12 @@ const WET_LAYER = 16;
 const LEAFY_LAYER = 17;
 // The layers of one patch's field of the cover.
 const FIELD_LAYERS = 18;
-// The first of the two layers of where a cell's other patches lie.
+// The first of the three layers of where a cell's other patches lie.
 const PLACES_LAYER = 18;
 // The first layer of the dead walls of a cell's patches.
-const DEAD_LAYER = 20;
+const DEAD_LAYER = 21;
 // The first layer of the field of a cell's second patch.
-const PATCH_FIELDS = 25;
+const PATCH_FIELDS = 26;
 // The planes of the cells' table (land.wgsl): of the core's numbers, then the page's.
 const GROUND = 0;
 const LIQUID = 1;
