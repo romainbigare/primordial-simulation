@@ -790,7 +790,7 @@ the ground (`cover::release`). Then:
 - **Shade**: the cover's kinds share their light by height (3).
 
 ### 1.5 Evaporation, rain and dissolved gases
-`flow/air/cells.rs`, `solve.rs`, `vapour.rs`, `daily.rs`, `ground.rs`, `rain.rs`, `seen.rs`, `rise.rs`, `drift.rs`, `soak.rs`, `exchange.rs`.
+`flow/layers.rs`, `flow/air/cells.rs`, `solve.rs`, `vapour.rs`, `daily.rs`, `ground.rs`, `rain.rs`, `seen.rs`, `rise.rs`, `drift.rs`, `soak.rs`, `exchange.rs`.
 
 **Evaporation** goes by vapour pressure (the ground's saturation pressure against the air's), inside the surface
 balance, taking the heat it held at the node's temperature:
@@ -799,6 +799,20 @@ balance, taking the heat it held at the node's temperature:
   open rate at field capacity and over, none at the wilting point, linear between (Manabe 1969's bucket); the air does
   not dry it below the wilting point (a real ground dries slowly there, from its top: stage two; Ritchie 1972). A solid
   in the pores evaporates down to none.
+- Only the top layer of the loose ground (`Physics::evap_layer`, `flow/layers.rs`) is dried, as one bucket of that
+  depth (the evaporable layer of a bare soil is 0.10 to 0.15 m; Ritchie 1972; Allen and others 1998): the pores,
+  field capacity and wilting point above are the layer's. The layer is a part of the node's liquid, not more of it:
+  `State::layers` says how much of the key liquid lies in it, and the books hold the node whole. Only loose ground
+  of land with no liquid standing on it has the layer (`Vapour::of`): a body's patch, a cell under liquid, a cell of
+  parts, ground with no pores and ice keep one bucket for all they hold, as the layer does not know them.
+  - Rain and melt fill the layer first, up to field capacity; the rest lies below, and the drainage (`drain::sink`) takes what
+    lies there over field capacity. The layer is dried by what evaporates (the air's own draw and the second film's,
+    which take the layer's liquid first); what leaves the ground otherwise (roots, flow, drainage) takes first what
+    lies below over field capacity, then from both layers by what each holds over its wilting point, as roots of the
+    same density at all depths draw (Feddes, Kowalik and Zaradny 1978). Plants see the node's whole liquid.
+  - There is no upward flow between the layers: the lower layer wets the top layer only through rain and melt, so a
+    dried top layer stays dry until water comes from above (real soil lifts a little by capillarity, which this law
+    leaves out).
 - Over the cell's own ground as its reflectance is: the share under standing liquid holds its pores' liquid and all that
   stands; the rest its pores' liquid; each a bucket by its area.
 - Through a second film where the cover's open pores stand over its land (`World::second_film`, 3), in series with the

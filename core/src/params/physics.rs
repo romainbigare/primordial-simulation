@@ -18,6 +18,8 @@ pub struct Physics {
     pub gas_ref: f64,
     /// Depth of liquid, standing or in the ground's pores, at which the ground counts as half wet, m
     pub wet_depth: f64,
+    /// Depth of the loose ground's top layer, the only part of it the air dries, m (`flow::layers`)
+    pub evap_layer: f64,
     /// Liquid a point of a cell's soil holds over the cell's mean per unit of its wetness index over the cell's, m (`inside`)
     pub soil_m: f64,
     /// Temperature at which upkeep measures catalyst capacity and the costs are anchored, K

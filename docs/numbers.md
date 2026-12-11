@@ -102,6 +102,7 @@ law of its main burning from there.
 | `gas_floor` | 4.3e-5 | mole fraction of the light reaction's gas at which it stores nothing | Γ* = 42.75 µmol/mol at 25 °C (Bernacchi et al. 2001) | anchored |
 | `gas_ref` | 3.8e-4 | mole fraction at which it stores `light_yield` | the air of the measurements of `light_yield` (Zhu, Long and Ort 2008) | anchored |
 | `wet_depth` | 0.01 m | liquid depth at which the ground counts as half wet | a film or puddle of about 1 cm | anchored |
+| `evap_layer` | 0.12 m | depth of the loose ground's top layer, the only part the air dries | the evaporable layer of a bare soil is 0.10 to 0.15 m, below it the water is the roots' (Ritchie 1972; Allen and others 1998, FAO-56 ch. 7, from memory) | anchored |
 | `soil_m` | 0.03 m | liquid a point's soil holds over the cell's mean per unit of wetness index | TOPMODEL's m, 0.01 to 0.05 m (Beven and Kirkby 1979; Beven 1997, from memory) | anchored |
 | `t_cat` | 290 K | temperature at which upkeep and costs are anchored | a typical surface temperature (`units::T_SURF`); life's tempo follows the Boltzmann factor (Gillooly et al. 2001) | anchored |
 | `frost_k` | 3 K | spread of a cell's microclimate below a lethal limit | tissue freezes within a few K below its point (from memory) | anchored |

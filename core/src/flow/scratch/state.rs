@@ -64,6 +64,10 @@ pub(in crate::flow) struct State {
     /// Of each cell, the liquid an edit laid over its ground and left standing there, m³ (`flow::lay_sheet`; empty
     /// where none): the runoff's settle over no time keeps it, a pass over a month's time runs it off (`runoff::surface`).
     pub(in crate::flow) sheet: Vec<f64>,
+    /// Of each ground node, the key liquid in the top layer of its loose ground (`Physics::evap_layer`), mol, and the
+    /// liquid the whole node held when this was last settled, mol (`layers`). The layer is a part of the node's liquid,
+    /// not more of it; empty before the first air step.
+    pub(in crate::flow) layers: Vec<[f64; 2]>,
 }
 
 /// What a cell's parts of the bodies hold (`State::held`): the pond of each part (`curve::Curve::ponds`, in their

@@ -2,6 +2,7 @@
 //! the air it sees is found (`cells::respond`); the air level runs day by day under its cells' law summed per node
 //! (`daily::run`); and all of it is booked whole, each cell's exchange at the step's mean air (`book`).
 
+use super::super::layers;
 use super::super::scratch::may_evaporate;
 use super::super::{range, Scratch};
 use super::air_temp;
@@ -35,6 +36,7 @@ pub(super) struct Active {
 pub(crate) fn step(w: &mut World, s: &mut Scratch, dt: f64) {
     ensure(w, s);
     up_from_bodies(w, s);
+    layers::start(w, s);
     // The gases that dissolve (at the liquid step) do not leave the ground.
     let henry = s.henry.clone();
     let act = active(w, s, &henry);

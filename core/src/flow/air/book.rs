@@ -2,6 +2,7 @@
 //! each cell's exchange with its air node at the step's mean air, the rain, the sunlight and the heat to space, the wind
 //! and the evening of blocks, the lifts and falls, and the light of the cover (`book`).
 
+use super::super::layers;
 use super::super::parts::{after_air, LAND, TOP};
 use super::super::potential::apply;
 use super::super::{follow, year_weight, Scratch};
@@ -122,6 +123,9 @@ pub(super) fn book(
         let (got, up) = ((0..nx).map(|y| fell[y * n + i]).sum::<f64>(), (0..nx).map(|y| mol[y * n + i]).sum::<f64>());
         follow(r, (got / (area[i] * dt)) as f32, ema);
         follow(e, (up / (area[i] * dt)) as f32, ema);
+    }
+    if let Some(y) = act.iter().position(|ac| Some(ac.k) == layers::key(w)) {
+        layers::after(w, s, act[y].k, (&fell[y * n..(y + 1) * n], &mol[y * n..(y + 1) * n]));
     }
     sums(w, s);
 }
