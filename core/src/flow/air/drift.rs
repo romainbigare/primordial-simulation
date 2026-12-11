@@ -53,8 +53,7 @@ pub(super) fn drift(w: &World, wind: &[[f64; 2]], own: &[(Vec<u32>, Vec<f64>)], 
 /// left).
 fn path(w: &World, q: usize, u: [f64; 2], marks: &mut [bool]) -> Vec<(usize, f64)> {
     let (air, speed) = (w.mesh.level(AIR), u[0].hypot(u[1]));
-    // PROBE (b): the rain's drift is off.
-    if speed <= 0.0 || speed > -1.0 {
+    if speed <= 0.0 {
         return vec![(q, 1.0)];
     }
     let (dir, mean) = ([u[0] / speed, u[1] / speed], speed * w.cfg.rain_drift_s);
