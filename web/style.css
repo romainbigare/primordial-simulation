@@ -64,12 +64,15 @@ s { display: inline-block; width: 12px; height: 12px; border-radius: 3px; text-d
 .play.playing::after { opacity: 1; animation: turn 5s linear infinite, breathe 5s ease-in-out infinite; }
 @keyframes breathe { 0%, 100% { opacity: .55; } 50% { opacity: 1; } }
 @media (prefers-reduced-motion: reduce) { .play.playing::after { animation: none; } }
-/* The speed (gear.ts): five small arrows, lit up to the gear, and its name under them. */
+/* The speed (gear.ts): a dial, its arc lit up to the gear and its needle on it, and its name under it. */
 .gear { height: 36px; display: inline-flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; padding: 0 14px; border: 1px solid var(--line); border-radius: 999px; background: var(--chip); color: var(--ink); line-height: 1; }
 .gear:hover { background: var(--hover); }
-.gear .arrows { display: flex; gap: 2px; }
-.gear .arrows i { width: 8px; height: 11px; background: currentColor; opacity: .25; clip-path: polygon(0 0, 100% 50%, 0 100%); transition: opacity .12s; }
-.gear .arrows i.on { opacity: 1; color: var(--accent); }
+.gear .dial svg { display: block; width: 26px; height: 15px; }
+.gear .dial .part { fill: none; stroke: currentColor; stroke-width: 4px; stroke-linecap: round; opacity: .25; transition: opacity .12s, stroke .12s; }
+.gear .dial .part.on { opacity: 1; stroke: var(--accent); }
+.gear .dial .needle { transition: transform .2s ease-out; }
+.gear .dial .needle line { stroke: currentColor; stroke-width: 2.5px; stroke-linecap: round; }
+.gear .dial .needle circle { fill: currentColor; }
 .gear .gname { font-size: 10.5px; color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .gear.limited { box-shadow: inset 0 0 0 1.5px var(--warn); }
 /* Beside the date: why it waits (a flood runs, a tool works), or why the world runs at real time. */
@@ -368,9 +371,10 @@ input[type=range]::-moz-range-thumb { width: calc(var(--thumb) - 4px); height: c
   [data-panel="map"] { order: 1; } #inspect-btn { order: 2; } #gear { order: 3; } #animals-btn { order: 4; } #god-btn { order: 5; }
   /* The speed rises out of the dock's middle. */
   .gear { width: 64px; height: 64px; margin-bottom: 14px; padding: 0; gap: 5px; border: 4px solid var(--solid); background: linear-gradient(160deg, var(--play-hi), var(--play-lo)); color: var(--on-play); box-shadow: 0 6px 18px color-mix(in srgb, var(--play-lo) 55%, transparent); }
-  .gear .arrows i { width: 7px; height: 10px; }
-  .gear .arrows i.on { color: var(--on-play); }
-  .gear .gname { color: var(--on-play); font-size: 11px; font-weight: 700; }
+  .gear .dial svg { width: 40px; height: 23px; }
+  .gear .dial .part { opacity: .3; }
+  .gear .dial .part.on { opacity: 1; stroke: var(--on-play); }
+  .gear .gname { color: var(--on-play); font-size: 10px; font-weight: 700; }
   .pace-mark { position: fixed; top: calc(var(--top) + 48px); left: calc(var(--edge) + 16px); }
   .tl .play { width: 40px; height: 40px; }
   .world { position: fixed; top: var(--top); right: var(--edge); width: var(--world-btn); height: var(--world-btn); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; border-radius: 18px; background: var(--glass); -webkit-backdrop-filter: blur(16px) saturate(1.4); backdrop-filter: blur(16px) saturate(1.4); border: 1px solid var(--line); box-shadow: var(--shadow); }
