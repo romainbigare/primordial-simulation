@@ -9,7 +9,7 @@ import { layerLabel } from './inspect';
 import { between } from './between';
 import { worldSeconds } from './world-view';
 import { $, pageState as page } from './page-state';
-import { animalsPanel, boot, charts, creatures, debug, fire, herdMarks, holds, inspector, layerTiles, map, numbers, panels, vegetation } from './page-parts';
+import { animalsPanel, boot, charts, creatures, debug, fire, herdMarks, holds, inspector, layerTiles, map, numbers, panels, vegetation, wayLines } from './page-parts';
 import { GEARS } from './gear-law';
 import { effectiveGear, syncGear } from './page-play';
 
@@ -67,6 +67,7 @@ export function repaint(): void {
   creatures.set(!layer && live ? w : null, live?.takers ?? null);
   const herdCells = herdMarks.set(!layer && live ? w : null, live?.takers ?? null, land?.tiles ?? null, wet.wet);
   if (herdCells) animalsPanel.set(w, herdCells);
+  if (!layer && live) wayLines.set(w, live.ways, herdCells, wet.wet, w.meta.w, w.meta.cell_m); else wayLines.clear();
   fire.set(land && live ? w : null);
   map.setLook(look);
   inspector.painted();

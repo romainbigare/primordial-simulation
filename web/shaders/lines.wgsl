@@ -10,6 +10,8 @@ struct Lines {
   at: vec4f,
   // The real time (s, kept modulo `REAL_WRAP_S`), and the shares of the long ways and of the paths (the animal view).
   look: vec4f,
+  // The pulse's tail (css px) and how often it comes (s, a divisor of `REAL_WRAP_S`), a look of the page (web/src/lines.ts `PULSE_LONG`, `PULSE_SHORT`).
+  pulse: vec4f,
 }
 @group(0) @binding(1) var<uniform> lines: Lines;
 @group(0) @binding(2) var lines_tex: texture_2d<f32>;
@@ -24,14 +26,11 @@ const EDGE_PX = 1.0;
 const PATH_BASE = 0.07;
 const PATH_PEAK = 0.5;
 const USED_GAIN = 0.6;
-// The pulse runs along a line at this many css px a second of real time, and comes again each `PATH_PULSE_PERIOD_S` s (it divides `REAL_WRAP_S`, so
-// nothing jumps when the clock wraps): so pulses stand `PATH_PULSE_PX_S` x that apart. It starts soft over `PULSE_FRONT_PX` and fades away behind
-// its head over about `PULSE_TAIL_PX`. The lines taper to nothing over `END_PX` at their ends.
+// The pulse runs along a line at this many css px a second of real time, and comes again each `lines.pulse.y` s, so pulses stand `PATH_PULSE_PX_S` x that apart.
+// It starts soft over `PULSE_FRONT_PX` and fades away behind its head over about `lines.pulse.x` px. The lines taper to nothing over `END_PX` at their ends.
 const PATH_PULSE_PX_S = 40.0;
-const PATH_PULSE_PERIOD_S = 8.0;
 const PULSE_FRONT_PX = 14.0;
-const PULSE_TAIL_PX = 70.0;
-const END_PX = 24.0;
+const END_PX = 12.0;
 // A mitre is cut where its length passes this many half widths (a turn sharper than about 120 degrees is shortened).
 const MITRE_MOST = 2.0;
 // Lengths under this (m) are no length.
@@ -114,10 +113,10 @@ fn texel_of(n: u32, k: i32) -> vec4f {
   let across = 1.0 - smoothstep(core - soft, core + soft, abs(v.across.x));
   let ends = smoothstep(0.0, END_PX, v.across.y) * smoothstep(0.0, END_PX, v.across.z - v.across.y);
   // The pulse is a train: it is `behind` px behind the head that stands ahead of this point, and its head runs on at `PATH_PULSE_PX_S`.
-  let spacing = PATH_PULSE_PX_S * PATH_PULSE_PERIOD_S;
-  let phase = lines.look.x / PATH_PULSE_PERIOD_S + v.across.w - v.across.y / spacing;
+  let spacing = PATH_PULSE_PX_S * lines.pulse.y;
+  let phase = lines.look.x / lines.pulse.y + v.across.w - v.across.y / spacing;
   let behind = fract(phase) * spacing;
-  let pulse = smoothstep(0.0, PULSE_FRONT_PX, behind) * exp(-behind / PULSE_TAIL_PX);
+  let pulse = smoothstep(0.0, PULSE_FRONT_PX, behind) * exp(-behind / lines.pulse.x);
   let alpha = v.strength.y * across * ends * (1.0 + USED_GAIN * v.strength.x) * (PATH_BASE + PATH_PEAK * pulse);
   return vec4f(alpha, alpha, alpha, alpha);
 }

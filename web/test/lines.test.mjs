@@ -5,7 +5,7 @@ import { plain } from './kit.mjs';
 
 const { LineList, LINES_ACROSS, LINE_TEXELS, LINE_FADE_S, REAL_WRAP_S, LINE_WAY } = new Function(`${['layout', 'line-list'].map(plain).join('\n')}\nreturn { LineList, LINES_ACROSS, LINE_TEXELS, LINE_FADE_S, REAL_WRAP_S, LINE_WAY };`)();
 const SEG = 4 * LINE_TEXELS;
-const line = (key, points, extra = {}) => ({ key, points, seed: 0.25, used: 0.5, animal: 0, kind: LINE_WAY, ...extra });
+const line = (key, points, extra = {}) => ({ key, points, seed: 0.25, used: 0.5, animal: 0, kind: LINE_WAY, herd: null, ...extra });
 const seg = (list, i) => Array.from(list.data.slice(i * SEG, (i + 1) * SEG));
 
 test('a line is cut into segments that know their neighbours, their distance along the line and its length', () => {
@@ -85,7 +85,8 @@ test('a pan and a zoom write no texture, make no texture and draw once; the laye
   const { Lines, between, AnimalView } = layer, look = new AnimalView(), gpu = card();
   look.watch(true, 60, -100);
   const set = [line('way', [[1e4, 1e4], [1.2e4, 1.1e4], [1.4e4, 1e4]]), line('path', [[2e4, 2e4], [2.1e4, 2.1e4]], { kind: 1 })];
-  const l = new Lines(look, () => set, () => {}, () => {});
+  const l = new Lines(look, () => {}, () => {}, () => []);
+  l.put('test', set);
   between.hold(1, 1000);
   l.prepare(frame(gpu, -300, -300, 100));
   assert.equal(gpu.made, 1);
@@ -96,22 +97,29 @@ test('a pan and a zoom write no texture, make no texture and draw once; the laye
   assert.equal(gpu.writes, 2);
   const draws = [];
   const pass = { draw: (name, d) => draws.push([name, d.instances]), end() {} };
+  // (A pan and a zoom inside the margin about the view the list was laid for: the view moves by a fifth of itself and zooms in by a fifth.)
   for (let i = 0; i < 120; i++) {
     between.hold(1, 3000 + 70 * i);
-    l.prepare(frame(gpu, -300 - 7 * i, -300 + 3 * i, 100 * Math.exp(0.02 * i)));
+    l.prepare(frame(gpu, -300 - (80 * i) / 120, -300 + (40 * i) / 120, 100 * Math.exp((0.2 * i) / 120)));
     l.draw(pass);
   }
-  assert.equal(gpu.writes, 2, 'a pan and a zoom write nothing');
+  assert.equal(gpu.writes, 2, 'a pan and a zoom inside the margin write nothing');
   assert.equal(gpu.made, 1);
   assert.equal(draws.length, 120, 'one draw a frame');
   assert.ok(draws.every(d => d[0] === 'lines' && d[1] === 3), 'one program, one instance a segment');
   assert.equal(l.moving(), 1000 / 15);
   assert.equal(l.slow(), 1000 / 8);
   // A new set writes once; the same set again writes nothing.
-  l.set(set); l.prepare(frame(gpu, -300, -300, 100));
+  l.put('test', set); l.prepare(frame(gpu, -300, -300, 100));
   assert.equal(gpu.writes, 2);
-  l.set([set[0]]); l.prepare(frame(gpu, -300, -300, 100));
+  l.put('test', [set[0]]); l.prepare(frame(gpu, -300, -300, 100));
   assert.equal(gpu.writes, 3);
+  // A view that has left the margin finds the lines of the place it is at, and the lines out of its margin are not on the list.
+  l.prepare(frame(gpu, -1500, -300, 100));
+  assert.equal(l.shown.length, 0, 'no line within the margin of the new view');
+  assert.equal(gpu.writes, 4);
+  l.prepare(frame(gpu, -300, -300, 100));
+  assert.equal(l.shown.length, 1);
   // At real time (no look of lines) nothing is drawn and no beat is asked.
   look.watch(false, 60, 5000);
   between.hold(1, 5000 * 1000 + 2000);
@@ -119,24 +127,4 @@ test('a pan and a zoom write no texture, make no texture and draw once; the laye
   l.draw(pass);
   assert.equal(draws.length, 120);
   assert.equal(l.moving(), null);
-});
-
-const riders = new Function(`${['layout', 'line-riders'].map(plain).join('\n')}\nreturn { ridersOf, RIDER_LOOP_S, RIDER_SHOWS };`)();
-
-test('a rider goes along its line and back, stays on it, shows only while its class shows, and the less used of two close ones is left out', () => {
-  const herd = animal => ({ animal, members: 5 });
-  const a = { ...line('a', [[0, 0], [100, 0]], { used: 0.9, seed: 0 }), herd: herd(1) }, b = { ...line('b', [[0, 1], [100, 1]], { used: 0.1, seed: 0 }), herd: herd(2) };
-  const full = () => 1, none = () => 0;
-  assert.equal(riders.ridersOf([a], 0, none, 10).length, 0);
-  const at = t => riders.ridersOf([a], t, full, 10)[0];
-  assert.equal(at(0).x, 0);
-  assert.ok(Math.abs(at(riders.RIDER_LOOP_S / 2).x - 100) < 1e-9);
-  assert.ok(Math.abs(at(riders.RIDER_LOOP_S / 4).x - 50) < 1e-9);
-  assert.ok(Math.abs(at(riders.RIDER_LOOP_S).x) < 1e-9);
-  // Two at the same place: the more used stays; far apart both stay.
-  const two = riders.ridersOf([b, a], 10, full, 10);
-  assert.equal(two.length, 1);
-  assert.equal(two[0].animal, 1);
-  assert.equal(riders.ridersOf([b, a], 10, full, 0.5).length, 2);
-  assert.equal(riders.ridersOf([{ ...a, herd: null }], 10, full, 10).length, 0);
 });

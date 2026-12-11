@@ -501,7 +501,13 @@ bodies, at every zoom (far away the signs alone); at a faster gear the bodies fa
 square's), the long ways between the areas the herds went over the years (up to 144 squares in view, whole under two thirds of that), and under 16 squares the
 paths inside the squares, the ways giving way as the paths come in. Far away, and where no line shows, the herds' signs stand alone. The level follows the zoom
 only once it has rested, and a share moves at a fixed rate, eased, so a picture taken at a moment is always the same and no look jumps. A kill's chase is not
-started at a faster gear. The lines are white and have no colour of the animals: the Animals panel's trails switch shows or hides them. The worn paths drawn into
+started at a faster gear. The long ways are built from the ways' list alone (`web/src/way-join.ts`, `web/src/way-lines.ts`): of each starting kind the moves that follow
+each other are joined into chains (each move used once, in the direction the herds went, going on by the strongest move out of a cell), each chain is a line through
+the point of every cell it passes that the herds' signs of that kind stand at (`herd-places.ts` `cellPoint`, a seeded point of the cell, never its middle), rounded by
+two rounds of corner cutting, so no line follows the grid of the squares; the build runs in slices of 3 ms as a task of the schedule when the list changes, and
+never while the view moves. The lines layer holds the lines in view and a margin about them. On each line that shows goes one rider, a small icon that moves along
+its line and back in about 90 s, its place written twice a second (`web/src/line-riders.ts`); of two riders closer than the badges' distance the weaker is not drawn.
+The lines are white and have no colour of the animals: the Animals panel's trails switch shows or hides them. The worn paths drawn into
 the ground stay physical (their look comes from the ground, never from the animal).
 
 ### 10.5 Zoom
@@ -609,7 +615,7 @@ over it (`beat.ts`), then the live layer, read against the depth of the picture 
 live layer alone. The lines (the long ways and the paths, `web/src/lines.ts`, `web/shaders/lines.wgsl`) are one more layer of it, drawn last: one draw of
 one quad a segment, from a small data texture written only when the set of lines changes (the places are metres, so a pan or a zoom writes nothing), a mitre at
 each joint so a joint is drawn once, white, `PATH_PX` css pixels wide at every zoom with soft sides, a soft pulse running along each at the same speed on the
-screen at every gear (`docs/numbers.md`).
+screen at every gear (`docs/numbers.md`). Its tail is a look of the layer (`PULSE_LONG`, `PULSE_SHORT`).
 
 The animals are one instanced pass of the live layer (`web/shaders/members.wgsl`), a quad for each animal (the box its sprite's own cover box and the shadow it casts along the sun fill, a pixel more on each side): the members of
 the herds in view, listed from the north at each frame (`web/src/creatures.ts`), then the members that walk over a cell

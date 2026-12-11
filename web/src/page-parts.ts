@@ -16,9 +16,10 @@ import { Bodies } from './bodies';
 import { Creatures } from './creatures';
 import { HerdMarks } from './herd-badges';
 import { AnimalView } from './animal-view';
-import { Lines, type Line } from './lines';
+import { Lines } from './lines';
+import type { Herd } from './herd-places';
 import type { SignPlan } from './sign-list';
-import { testLines } from './lines-test';
+import { WayLines } from './way-lines';
 import { Signs } from './signs';
 import { Chases } from './walk/walk-chases';
 import { AnimalsPanel } from './animals-panel';
@@ -90,7 +91,9 @@ export const creatures = new Creatures(chases, trailBook, animalView);
 /** The signs of the herds the card draws over the map (badges, rings: signs.ts), and the herds and trails marked by hand (herd-badges.ts). */
 export const signs = new Signs(() => map.wake());
 /** The long ways and the paths, white lines over the map (lines.ts), each with its herd's rider (a small sign, line-riders.ts). */
-export const lines = new Lines(animalView, (map): Line[] => testLines(map, herdMarks.herds), () => map.wake(), (plans: SignPlan[]): void => { signs.setRiders(plans); herdMarks.ride(plans.map(p => p.lead)); });
+export const lines = new Lines(animalView, () => map.wake(), (plans: SignPlan[]): void => { signs.setRiders(plans); herdMarks.ride(plans.map(p => p.lead)); }, (): Herd[] => herdMarks.herds);
+/** The long ways built from the ways' list (way-lines.ts), put in the lines' layer. */
+export const wayLines = new WayLines(() => lines.resting(), built => lines.put('ways', built));
 export const herdMarks = new HerdMarks(signs, lines);
 herdMarks.herdsChanged = () => lines.refresh();
 signs.poll = () => herdMarks.check();
