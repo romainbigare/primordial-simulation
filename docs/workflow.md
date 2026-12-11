@@ -153,7 +153,7 @@ The page flags by itself: a frame that took over 0.7 s (`screen-freeze`), no fra
 (`screen-stuck`), a running world (not held) whose date did not move (`sim-freeze`), an error, a lost GPU. A browser does not tell
 a page its CPU or GPU use: `perf` gives what it can, once a second (frames, the time of the page's thread and of the GPU
 a frame, how busy the world's worker is, memory, the ground's tiles, the ground's detail sent and the GPU's programs
-made, the gear, whether the world is held, and how long the last probe waited for the worker, `probe_wait_ms`). The events `gear`, `hold` and
+made, the gear, whether the world is held, how long the last probe waited for the worker, `probe_wait_ms`, the live layer's beats a second, the ms spent on paths, and the bytes written to the signs' and lines' textures). The events `gear`, `hold` and
 `hold-stale` say what the player set and when a hold began or ended. It also says what the page loads and makes as it goes (`web/src/trace.ts`): each set of the ground's detail
 (`detail-load`, `detail-done` with its download and send times) and each GPU program (`program`: made ahead, or while a
 draw waited, and the time of the page's thread it took). A stop on a zoom shows beside them.

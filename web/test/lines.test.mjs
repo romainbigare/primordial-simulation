@@ -71,7 +71,7 @@ test('the list grows by doubling and holds no more than its most', () => {
 });
 
 // The layer on a card that counts what it is asked: the rules of speed (plan 4.10) as counts.
-const layer = new Function('matchMedia', `${['layout', 'between', 'gpu', 'animal-view', 'line-list', 'line-riders', 'lines'].map(plain).join('\n')}\nreturn { Lines, between, AnimalView };`)(() => ({ matches: false }));
+const layer = new Function('matchMedia', `${['cost', 'layout', 'between', 'gpu', 'animal-view', 'line-list', 'line-riders', 'lines'].map(plain).join('\n')}\nreturn { Lines, between, AnimalView };`)(() => ({ matches: false }));
 
 /** A card that counts the textures made and written, and the programs it has. */
 function card() {

@@ -5,6 +5,7 @@ import type { NavLie } from './ground';
 import type { ShotTiles } from './walk/walk-nav-shot';
 import type { SolveInput, SquareTrails } from './walk/walk-trail-solve';
 import type { PathAnswer, PathJob } from './path-worker';
+import { spend } from './cost';
 
 /** The tiles a worker keeps: a few more than the 3 x 3 squares of a job, so the next square's job (which shares six of them) sends three. */
 const TILES_KEPT = 15;
@@ -39,7 +40,8 @@ export class PathClient {
     const drop: number[] = [];
     for (const [lie, id] of member.sent) { if (member.sent.size <= TILES_KEPT) break; if (!ids.includes(id)) { drop.push(id); member.sent.delete(lie); } }
     member.job = job;
-    this.waiting.set(job, done);
+    const postedAt = performance.now();
+    this.waiting.set(job, made => { spend('path settle', performance.now() - postedAt); done(made); });
     // (The input's counts are handed over, not copied: the page is done with them.)
     (member.thread ??= this.start(member)).postMessage({ job, sx, sy, side, shot, ids, fresh, drop, input } satisfies PathJob, input.jobs.map(j => j.mass.buffer));
   }

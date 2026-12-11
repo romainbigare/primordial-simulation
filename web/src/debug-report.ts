@@ -43,7 +43,10 @@ Kinds:
   gpu_ms_parts (the parts of a timed frame, ms, by a fence after each: the plants' marks decided, the ground drawn,
   the plants and animals drawn over it);
   world_months_per_s, world_month_ms, worker_busy_pct (the world's worker: its CPU); world_mb, js_heap_mb;
-  tiles_worker_ms (ms a second the ground's workers spent); tiles_kept, tiles_to_come; drawn_at (the share
+  live_beats (beats of the live layer a second), path_plan_ms (ms a second of the page's thread spent planning the squares' paths), path_settle_ms
+  (ms a second the path workers took for their jobs, wall time), sign_bytes and line_bytes (bytes a second written to the signs' and lines'
+  data textures); gear (0 to 4), held (the reasons the world stands still; empty when it runs), playing, year, probe_wait_ms (how long the
+  last probe waited for the world's worker, ms); tiles_worker_ms (ms a second the ground's workers spent); tiles_kept, tiles_to_come; drawn_at (the share
   of the screen's pixels the map is drawn at). A browser does not tell a page its CPU or GPU use: these
   numbers are the nearest it gives.
 - flag: the player flagged this moment: n, at (clock time), note (their words; null: none given), the

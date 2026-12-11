@@ -7,7 +7,7 @@
 import { World } from './data';
 import { TakerCell, pickOfSlot } from './herds';
 import { Herd } from './herd-places';
-import type { HerdMarks } from './herd-badges';
+import type { HerdSet } from './herd-set';
 import { colourOf, shortCount } from './herd-colours';
 
 /** Where the switches are kept in the browser. */
@@ -68,7 +68,7 @@ export class AnimalsPanel {
   private found: Herd[] = [];
   private foundAt = -1;
 
-  constructor(private root: HTMLElement, private marks: HerdMarks, private look: (x: number, y: number, wide: number) => void, private changed: () => void) {
+  constructor(private root: HTMLElement, private marks: HerdSet, private look: (x: number, y: number, wide: number) => void, private changed: () => void) {
     this.keep(false);
     root.querySelector('#herd-badges')!.addEventListener('click', () => { marks.badges = !marks.badges; this.keep(true); });
     root.querySelector('#herd-trails')!.addEventListener('click', () => { marks.trails = !marks.trails; this.keep(true); });

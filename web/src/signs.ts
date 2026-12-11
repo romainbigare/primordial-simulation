@@ -19,6 +19,7 @@ import { MOVE_REST_MS } from './map-policy';
 import { Priority, schedule } from './schedule';
 import { SignArt, ADVANCES, GLYPH_PAD_PX } from './sign-art';
 import { SignList, SignPlan } from './sign-list';
+import { spend } from './cost';
 
 /** The marks are laid out for a zoom by doublings: again only once the zoom leaves its doubling by more than this share of a doubling, and has
  * rested out of it for `ZOOM_REST_MS` ms. */
@@ -45,7 +46,7 @@ export class Signs implements LiveLayer {
   /** Told when something is to be drawn that no frame is due for (the map looks again at what moves: map.ts `wake`). */
   constructor(private wake: () => void) {}
 
-  /** Asked at each frame: looks whether the herds are to be placed anew (herd-badges.ts `check`). */
+  /** Asked at each frame: looks whether the herds are to be placed anew (herd-set.ts `check`). */
   poll: () => void = () => {};
   private list = new SignList();
   /** The icons' sheet, drawn again when it has loaded: the layer is drawn at a pace for a moment, so a view at rest takes it too. */
@@ -222,6 +223,7 @@ export class Signs implements LiveLayer {
       this.texture = gpu.texture('signs', SIGNS_ACROSS * SIGN_TEXELS, this.list.rows, 'rgba32float');
     }
     gpu.writeBox(this.texture, this.list.data, [0, 0, SIGNS_ACROSS * SIGN_TEXELS, rows]);
+    spend('sign bytes', rows * SIGNS_ACROSS * SIGN_TEXELS * 16);
   }
 
   /** The uniforms (signs.wgsl `Signs`) for frame `f`, written in place. */
