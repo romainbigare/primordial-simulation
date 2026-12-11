@@ -5,10 +5,10 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { plain } from './kit.mjs';
 
-/** The page the course runs in: its clock (ms) and whether it is hidden, set by the test. */
+/** The page the course runs in: its clock (ms) and whether it is hidden, set by the test, and the scene clock that reads them. */
 function page() {
   const doc = { hidden: false, seen: null, addEventListener(_, f) { this.seen = f; } }, clock = { ms: 0, now() { return this.ms; } };
-  const m = new Function('document', 'performance', 'unhalf', 'siltAt', `${plain('flood-course')}\nreturn { FloodCourse, SURGE_PACE, courseTime };`)(doc, clock, () => 0, () => []);
+  const m = new Function('document', 'performance', 'unhalf', 'siltAt', `${plain('scene-clock')}\n${plain('flood-course')}\nreturn { FloodCourse, SURGE_PACE, courseTime };`)(doc, clock, () => 0, () => []);
   return { doc, clock, ...m };
 }
 
