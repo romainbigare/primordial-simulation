@@ -11,6 +11,7 @@ import { worldSeconds } from './world-view';
 import { $, pageState as page } from './page-state';
 import { animalsPanel, boot, charts, creatures, debug, fire, herdMarks, holds, inspector, layerTiles, map, numbers, panels, vegetation, wayLines } from './page-parts';
 import { GEARS } from './gear-law';
+import { NO_WAYS } from './ways';
 import { effectiveGear, syncGear } from './page-play';
 
 /** The layers of the soil's grain, shown with the texture classes' legend (soil.ts). */
@@ -64,7 +65,7 @@ export function repaint(): void {
   if (land && live) land.floodIn(live.flood);
   if (land && live) land.tiles.rebuild(live.takeRelief(), groundNow());
   if (layer || !live || !fire.playing()) vegetation.set(!layer && live ? w : null, live?.cells ?? null);
-  creatures.set(!layer && live ? w : null, live?.takers ?? null);
+  creatures.set(!layer && live ? w : null, live?.takers ?? null, live?.ways ?? NO_WAYS);
   const herdCells = herdMarks.set(!layer && live ? w : null, live?.takers ?? null, land?.tiles ?? null, wet.wet);
   if (herdCells) animalsPanel.set(w, herdCells);
   if (!layer && live) wayLines.set(w, live.ways, herdCells, wet.wet, w.meta.w, w.meta.cell_m); else wayLines.clear();

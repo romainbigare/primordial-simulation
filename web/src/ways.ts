@@ -6,6 +6,9 @@ import { WAY, WAY_WORDS } from './layout';
  * (a power of 2). */
 export interface Way { from: number; to: number; root: number; perYear: number }
 
+/** No ways (one array, so a reader of the list tells that it did not change). */
+export const NO_WAYS: Way[] = [];
+
 /** The ways of the list `bytes` (little-endian words, a record each, by the words of `WAY`), in the order the list has them. */
 export function readWays(bytes: Uint8Array): Way[] {
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength - (bytes.byteLength % (4 * WAY_WORDS)));

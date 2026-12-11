@@ -7,10 +7,12 @@
 // own numbers (`Body`): liquid deeper than it stands is a wall (it floats: laws.md 3b "A flood"); shallower is waded at a
 // share of its speed; a current whose push on its legs beats the footing is a wall; a channel narrower than a stride is
 // stepped over; ground steeper than a hoof holds is a wall, and a climb costs the work of lifting the body.
-import type { Body, Flow, GroundBox, Nav, Spread, V2, Wear } from './walk-types';
+import type { Body, GroundBox, Nav, Spread, V2, Wear } from './walk-types';
 import type { NavWorld } from './walk-nav-world';
 import { liquidShare, climbRatio, G, CLIMB_EFFICIENCY, AEROBIC_SCOPE, BRUSH_FACTOR, beatenShare, type Node, type Grid, type Texel } from './walk-nav-law';
 import { NavGround } from './walk-nav-ground';
+import { groundShot, type ShotTiles } from './walk-nav-shot';
+import { SpreadBuffers, SpreadSearch, riseTable } from './walk-spread';
 import { Arena, GridSearch, type SearchOf } from './walk-search';
 
 /** A search over the walk's texels for the trails' spread reads each node as this many texels a side (a wall if any is). */
@@ -29,6 +31,8 @@ const BOX_SHARE = 0.5, BOX_LEAST_M = 150;
 const BOX_SNAP_M = 128, MEMO_KINDS_MOST = 16, MEMO_BOXES_MOST = 24;
 /** The most tiles a search's box may take (the walk keeps `NAV_TILES` in ground.ts, a few more than this). */
 const BOX_TILES_MOST = 9;
+/** The boxes whose edges' rise work a spread keeps. */
+const RISE_BOXES_MOST = 8;
 
 /** A pond's level that moved by less than this since the levels last read is not a change of the ground, m (ground.ts
  * `STAND_STEP_M`: the shore is drawn where it was). */
@@ -37,26 +41,39 @@ const POND_STEP_M = 0.25;
 export class WalkNav implements Nav {
   private seen = -1;
   private bump = 0;
+  /** The world's `edits` as last read, and how many times the ground's liquid or form changed (`changes`). */
+  private editsSeen = -1;
+  private changed = 0;
   private levels: Float32Array | null = null;
   private ground: NavGround;
   /** The nodes a search read, by the numbers of the body the ground asks of (`groundKind`) and the box, kept while the ground is the same (`nodesOf`). */
   private memo = new Map<string, { bump: number; boxes: Map<string, (Texel | undefined)[]> }>();
   /** The arrays the ways' searches take their cells' numbers in (a way is found before `path` returns, so one set serves them all). */
   private arena = new Arena();
+  /** The numbers of the one spread live (`spread`), and the work of the edges' rise of the boxes it ran over, by box, while the ground is as it was. */
+  private spreads = new SpreadBuffers();
+  private rises = new Map<string, { bump: number; table: Float64Array }>();
 
   constructor(private world: NavWorld) { this.ground = new NavGround(world); }
 
   get squares(): [number, number] { return this.world.squares; }
 
   get version(): number {
-    const stamp = this.world.stamp(), levels = this.world.pondLevels();
-    if (stamp !== this.seen || (levels !== this.levels && this.levelsMoved(levels))) {
+    const stamp = this.world.stamp(), levels = this.world.pondLevels(), moved = levels !== this.levels && this.levelsMoved(levels), edits = this.world.edits();
+    if (stamp !== this.seen || moved) {
       this.seen = stamp;
       this.bump++;
       this.ground.clear();
     }
+    if (edits !== this.editsSeen || moved) { this.editsSeen = edits; this.changed++; }
     this.levels = levels;
     return this.bump;
+  }
+
+  /** Moves when the ground's liquid or form changed (a flow, a pond's level, a flood, an edit), not when a tile of it was read in. */
+  get changes(): number {
+    void this.version;
+    return this.changed;
   }
 
   /** Whether any pond's level moved by `POND_STEP_M` or came or went since the levels last read. */
@@ -66,6 +83,8 @@ export class WalkNav implements Nav {
   }
 
   canopyAt(x: number, y: number): number { return this.world.canopy(x, y); }
+
+  shot(sx: number, sy: number): ShotTiles | null { return groundShot(this.world, sx, sy); }
 
   /** The work of a metre through the texel over a metre on open, level, dry, bare ground, for body `b`, without the climb (which
    * depends on the way's direction, `climbRatio`): the ONE place a way's cost per texel is made. The wading's share of speed
@@ -241,31 +260,36 @@ export class WalkNav implements Nav {
   }
 
   /** A search outward from `goal` over the ground of `box` for the trails (walk-trails.ts): the cheapest way from every node to the
-   * goal, with `wear` (passes a year) lowering the cost of the ground it lies on (`texelCost`). Null where the goal is a wall or a
-   * tile of the ground is not made yet (it is asked for). */
-  spread(b: Body, goal: V2, box: GroundBox, wear: Wear | null): Spread | null {
+   * goal, with `wear` (passes a year) lowering the cost of the ground it lies on (`texelCost`), and `mass` the passes a year that
+   * start at a point (the search stops once every node that holds some is opened). Null where the goal is a wall or a tile of the
+   * ground is not made yet (it is asked for). One spread is live at a time (`SpreadBuffers`). */
+  spread(b: Body, goal: V2, box: GroundBox, wear: Wear | null, mass: (x: number, y: number) => number): Spread | null {
     void this.version;
     this.ground.missing = false;
     if (this.wall(b, goal[0], goal[1]) || this.ground.missing) return null;
-    const arena = new Arena(), g = this.gridOf(b, box, SPREAD_TEXELS, wear, arena);
+    const g = this.gridOf(b, box, SPREAD_TEXELS, wear, this.arena);
     if (!g) return null;
-    const found = new GridSearch(this.edgesOf(g, () => 0), g.at(goal), arena);
-    return {
-      run: opens => found.run(opens, () => false) !== -2,
-      flows: mass => {
-        // The nodes from the farthest in: each passes on what it holds, and what came to it, to the node before it on its way.
-        const held = new Float64Array(g.size), out: Flow[] = [], reached: number[] = [];
-        for (let n = 0; n < g.size; n++) if (found.opened(n)) { const p = g.centre(n); held[n] = mass(p[0], p[1]); reached.push(n); }
-        reached.sort((m, n) => found.costOf(n) - found.costOf(m) || n - m);
-        for (const n of reached) {
-          const next = found.backOf(n);
-          if (next < 0 || held[n] <= 0) continue;
-          held[next] += held[n];
-          out.push({ from: g.centre(n), to: g.centre(next), flow: held[n] });
-        }
-        return out;
-      },
-    };
+    const size = g.size, share = new Float64Array(size), weight = new Float32Array(size), masses = new Float64Array(size), seen: Texel = { h: 0, share: 0, canopy: 0, under: 0, wear: 0 };
+    for (let n = 0; n < size; n++) {
+      const t = g.read(n), p = g.centre(n);
+      share[n] = t.share;
+      seen.share = t.share; seen.under = t.under; seen.wear = wear ? wear.at(p[0], p[1]) : 0;
+      weight[n] = this.texelCost(b, seen);
+      masses[n] = mass(p[0], p[1]);
+    }
+    return new SpreadSearch({ bw: g.bw, bh: g.bh, node: g.node, x0: g.x0, y0: g.y0, share, weight, rise: this.riseOf(g), mass: masses }, g.at(goal), this.spreads);
+  }
+
+  /** The work of each edge's metres over the rise of the box's ground (`riseTable`), kept for the box while the ground is as it was (it does not depend on the body or the wear). */
+  private riseOf(g: Grid): Float64Array {
+    const key = `${g.x0},${g.y0},${g.bw},${g.bh}`, kept = this.rises.get(key);
+    if (kept && kept.bump === this.bump) return kept.table;
+    const height = new Float64Array(g.size);
+    for (let n = 0; n < g.size; n++) height[n] = g.read(n).h;
+    const table = riseTable(g.bw, g.bh, g.node, height, climbRatio);
+    if (this.rises.size >= RISE_BOXES_MOST) this.rises.delete(this.rises.keys().next().value!);
+    this.rises.set(key, { bump: this.bump, table });
+    return table;
   }
 
   /** The way found, from the goal back through `back`, cut into the fewest straight legs that cross no wall: from a point

@@ -7,12 +7,14 @@ import { Company, grazesAt, groupOf } from './walk-kinds';
 import { WalkGroup } from './walk-group';
 import { GroupSpec, stepDutyOf } from './walk-spec';
 import { Census, Frame } from './walk-census';
-import { TrailBuild } from './walk-trails';
+import { TrailPlan } from './walk-trails';
+import type { ShotTiles } from './walk-nav-shot';
 import { lowbias, r2, unit } from './walk-seed';
 import { Budget } from './walk-budget';
 import type { Nav, V2 } from './walk-types';
 import type { SlotTable, SquareSlot, TakerCell, Takers } from '../herds';
 import { slotTable } from '../herds';
+import type { WayIndex } from '../way-index';
 
 /** The step of the draw that tells which animal a slot's groups are, from group to group (the golden ratio's fraction, which
  * spreads the draws evenly: Weyl 1916). */
@@ -83,9 +85,15 @@ export class Timetable {
   /** Whether the ground of square (sx, sy) is read (asking asks for its tile). */
   readable(sx: number, sy: number): boolean { return this.nav.known((sx + 0.5) * this.cellM, (sy + 0.5) * this.cellM); }
 
-  /** A build of the trails of square (sx, sy) from its slots and the homes of its groups (walk-trails.ts). */
-  trailBuild(sx: number, sy: number): TrailBuild {
-    return new TrailBuild(sx, sy, this.cellM, this.nav, this.groupsIn(sx, sy), this.table.bySquare.get(sy * this.w + sx) ?? []);
+  /** The ground around square (sx, sy) for the worker that settles its trails (null while a tile of it is not read). */
+  shot(sx: number, sy: number): ShotTiles | null { return this.nav.shot(sx, sy); }
+
+  /** What the ground has changed by (walk-nav.ts `changes`): the trails and paths are built from it. */
+  get ground(): number { return this.nav.changes; }
+
+  /** The plan of the ways of square (sx, sy) from its slots and the homes of its groups (walk-trails.ts). */
+  trailPlan(sx: number, sy: number): TrailPlan {
+    return new TrailPlan(sx, sy, this.cellM, this.nav, this.groupsIn(sx, sy), this.table.bySquare.get(sy * this.w + sx) ?? []);
   }
 
   private make(at: number, sx: number, sy: number, known: boolean): Made {
@@ -192,10 +200,10 @@ export class Timetables {
 
   /** The timetable for `after` (and `before`, the frame before; the month `month`), made at real time `nowS`, its plans each frame taking `planMs`
    * ms at most (`Timetable.budget`). */
-  of(source: Uint8Array, before: TakerCell[] | null, after: Takers, w: number, slots: number, month: number, cellM: number, nav: Nav, nowS: number, planMs = Infinity): Timetable {
-    const key = [source, month, nav, w, cellM];
+  of(source: Uint8Array, before: TakerCell[] | null, after: Takers, w: number, slots: number, month: number, cellM: number, nav: Nav, nowS: number, ways: WayIndex, planMs = Infinity): Timetable {
+    const key = [source, month, nav, w, cellM, ways.version];
     if (this.kept && this.kept.key.every((k, i) => k === key[i])) return this.kept.made;
-    this.kept = { key, made: new Timetable(slotTable(before, after, w, slots, month, cellM), nav, w, cellM, this.kept?.made ?? null, nowS, planMs) };
+    this.kept = { key, made: new Timetable(slotTable(before, after, w, slots, month, cellM, ways), nav, w, cellM, this.kept?.made ?? null, nowS, planMs) };
     return this.kept.made;
   }
 }

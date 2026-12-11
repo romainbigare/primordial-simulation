@@ -41,6 +41,7 @@ export const lines: BenchLayer = {
     look.watch(true, scene.squares ?? (scene.lines[0].kind === 'path' ? PATHS_SQUARES : WAYS_SQUARES), ctx.clockS - LONG_AGO_S);
     const layer = new Lines(look, () => {}, () => {}, () => []);
     layer.put('bench', set);
+    layer.cover(new Set((scene.built ?? []).map(([x, y]) => `${x}:${y}`)));
     return new BenchLines(layer, ctx);
   },
 };

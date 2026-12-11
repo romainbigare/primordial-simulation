@@ -79,6 +79,8 @@ const LINE_TEXELS = 4;
 const LINE_WAY = 0;
 // The class of a line that is a path inside a square (lines.wgsl, line-list.ts).
 const LINE_PATH = 1;
+// The class of a long way inside a square whose paths are built (lines.wgsl, lines.ts): it shows as a way alone, the paths stand for it.
+const LINE_WAY_UNDER = 2;
 // A line fades in, or out, over this many real seconds (lines.wgsl, line-list.ts).
 const LINE_FADE_S = 1.0;
 // A layer of the cover field. The herbs' sward.

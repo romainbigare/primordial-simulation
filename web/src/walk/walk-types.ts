@@ -9,6 +9,7 @@
 // `performance` or `Math.random`: its only random source is `lowbias` (walk-seed.ts), so a
 // picture taken at a given moment is the same every time.
 import type { Genes } from '../animal-form';
+import type { ShotTiles } from './walk-nav-shot';
 
 /** A point or a vector, m or m/s. */
 export type V2 = [number, number];
@@ -59,7 +60,7 @@ export interface Flow { from: V2; to: V2; flow: number }
  * cheapest ways to the goal, where every node's way joins those of the nodes beyond it. */
 export interface Spread {
   run(opens: number): boolean;
-  flows(mass: (x: number, y: number) => number): Flow[];
+  flows(): Flow[];
 }
 
 /** The ground the walk goes over (walk-nav.ts), for one frame of the world: `version` changes when its liquid or its
@@ -69,6 +70,8 @@ export interface Spread {
  * `budgetMs` of work (then the body stays where it is). */
 export interface Nav {
   version: number;
+  /** What is built from the ground (the trails' paths) is built again when this moves: the liquid or the form changed, not a tile read in. */
+  changes: number;
   /** The map's squares across and down. */
   squares: [number, number];
   /** Whether the ground at the point is read (its tile is made); asking for it asks for the tile. */
@@ -81,5 +84,7 @@ export interface Nav {
   speedShare(b: Body, x: number, y: number, heading?: number): number;
   path(b: Body, from: V2, to: V2, budgetMs: number): V2[] | null;
   /** The trails' search (walk-trails.ts): the cheapest ways to `goal` over `box`, the ground worn by `wear`; null where the goal is a wall or the ground is not read. */
-  spread(b: Body, goal: V2, box: GroundBox, wear: Wear | null): Spread | null;
+  spread(b: Body, goal: V2, box: GroundBox, wear: Wear | null, mass: (x: number, y: number) => number): Spread | null;
+  /** The ground around square (`sx`, `sy`) as plain numbers for a worker (walk-nav-shot.ts); null while a tile of it is not read (each is asked for). */
+  shot(sx: number, sy: number): ShotTiles | null;
 }

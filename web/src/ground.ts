@@ -88,6 +88,8 @@ export class GroundTiles {
   get written(): number { return this.upload.written; }
   /** How many times the walk's tiles changed (a tile came or was dropped), which the walk's `version` follows. */
   get navVersion(): number { return this.nav.version; }
+  /** How many times a build changed the ground the walk's tiles hold (a tile read in is none). */
+  get navEdits(): number { return this.nav.edits; }
 
   /** `version`: the version of the world's samples `ground` is made of. */
   constructor(source: string, wasm: ArrayBuffer, ground: GroundOf, readonly map: MapOf, readonly meta: TileMeta, version: number, private changed: (shown: boolean) => void, error: (text: string) => void) {

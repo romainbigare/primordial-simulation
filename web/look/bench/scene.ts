@@ -52,6 +52,8 @@ export interface Scene {
   /** The lines of the lines' layer, and the squares the animal view has in view (the look of a way where many, of a path where few). */
   lines?: LineScene[];
   linesUnit?: 'px' | 'm';
+  /** The squares (west, north) whose paths are built: the long ways inside them show as ways alone (lines.ts `cover`); none: no square is built. */
+  built?: [number, number][];
   /** Ways of made-up herds, made into lines and riders by the page's own code (the `ways` layer). */
   ways?: WaysScene;
   /** The look of the lines' pulse: a long tail or a short one (lines.ts `PULSE_LONG`, `PULSE_SHORT`). */

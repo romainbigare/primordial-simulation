@@ -127,6 +127,8 @@ export const LINE_TEXELS = 4;
 export const LINE_WAY = 0;
 /** The class of a line that is a path inside a square (lines.wgsl, line-list.ts). */
 export const LINE_PATH = 1;
+/** The class of a long way inside a square whose paths are built (lines.wgsl, lines.ts): it shows as a way alone, the paths stand for it. */
+export const LINE_WAY_UNDER = 2;
 /** A line fades in, or out, over this many real seconds (lines.wgsl, line-list.ts). */
 export const LINE_FADE_S = 1.0;
 /** The layers of the cover field after the lattices' own, by name (cover_layers.wgsl). */

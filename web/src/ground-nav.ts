@@ -14,6 +14,8 @@ export class NavTiles {
   private clock = 0;
   /** How many times the tiles changed (a tile came or was dropped), which the walk's `version` follows. */
   version = 0;
+  /** How many times a build changed the ground the tiles hold (`rebuilt`): a tile read in is no change of it. */
+  edits = 0;
 
   /** `poke` asks the workers for what is wanted. */
   constructor(private meta: TileMeta, private map: MapOf, private poke: () => void) {}
@@ -57,6 +59,7 @@ export class NavTiles {
       if (squares[n.lie.y * this.map.w + n.lie.x] !== 1) continue;
       this.kept.delete(key);
       this.version++;
+      this.edits++;
     }
   }
 

@@ -40,6 +40,12 @@ export class KnownCells {
   /** Forget all (a new world). */
   clear(): void { this.cells.clear(); }
 
+  /** The middle of cell `cell`, in squares (none: the cell is not known). */
+  middle(cell: number): V2 | null {
+    const k = this.cells.get(cell);
+    return k ? [(k.box.west + k.box.east) / 2, (k.box.north + k.box.south) / 2] : null;
+  }
+
   /** The sign's place in cell `cell` of the herds of starting kind `root`, m from the map's corner (none: the cell is not known). */
   place(cell: number, root: number, wet: Uint8Array | null, w: number, cellM: number): V2 | null {
     const k = this.cells.get(cell);
