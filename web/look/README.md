@@ -138,6 +138,7 @@ Metres from the scene's origin, x east, y south, headings in degrees (0 east, 90
 | `water` | a strip of liquid: `side` (east, west, north, south), `at` m, `depth` m: the planner's walls and banks, and a blue band on the background |
 | `bodies` | each: `animal` (name of the bake: `animals.json`), `at`, `heading`, `pose` (stand, head_down, walk, run, lie, dead), `speed` m/s along the heading, `phase` (strides at time 0), `length` m, `label` |
 | `herds` | made by the page's walk planner: `animal`, `members`, `at` (home), `does` (`graze`, `travel`, `drink`), and the kind's numbers where the default does not do (`walkMs`, `forageMs`, `standM`, `kg`, `seed`) |
+| `lines`, `linesUnit`, `squares` | the lines' layer (`lines.wgsl`): each line `points` (m from the scene's origin; css px of the first view where `linesUnit` is `px`), `kind` (`way`, `path`), `seed` (0..1, the phase of its pulse), `used` (0..1); the page's animal view is told play is fast with `squares` in view (by default a view of ways, or of paths where the first line is one) |
 | `times`, `film` | the real times (s) of the pictures; or `film`: `seconds` and `fps` |
 | `follow` | the camera follows the first herd's middle (`herd`), or stands where it is half way through the film (`herd-mid`); a name for each `mpp` where the file lists views |
 

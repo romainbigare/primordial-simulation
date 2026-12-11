@@ -6,6 +6,7 @@ import type { Gpu } from '../../src/gpu';
 import type { HerdMap } from '../../src/herd-view';
 import type { LiveLayer } from '../../src/live-pass';
 import type { Scene } from './scene';
+import { lines } from './lines';
 import { members } from './members';
 
 /** What a layer is made with: the bench's GPU, its map, the scene's origin on it (m), and the real time the scene starts at (s). */
@@ -29,4 +30,4 @@ export interface BenchLayer {
 }
 
 /** The layers, first drawn first. */
-export const LAYERS: BenchLayer[] = [members];
+export const LAYERS: BenchLayer[] = [members, lines];

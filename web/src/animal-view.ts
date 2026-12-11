@@ -43,7 +43,7 @@ export function aimOf(squares: number, fast: boolean): Aim {
 const moved = (from: Aim, aim: Aim, s: number): Aim => from.map((v, i) => v + Math.min(Math.max(aim[i] - v, -s / VIEW_FADE_S), s / VIEW_FADE_S)) as Aim;
 
 /** Where the looks stand at real time `t` (before the ease), given where they `start`ed and the `turns` of the aim after that, in order. */
-export function lookAt(start: Stand, turns: Turn[], t: number): Aim {
+export function looksAt(start: Stand, turns: Turn[], t: number): Aim {
   let at = start.at, aim = start.aim, since = start.t;
   for (const turn of turns) {
     if (turn.t > t) break;
@@ -88,11 +88,11 @@ export class AnimalView {
   }
 
   /** The looks at real time `t`. */
-  at(t: number): Looks { return looksOf(lookAt(this.start, this.turns, t)); }
+  at(t: number): Looks { return looksOf(looksAt(this.start, this.turns, t)); }
 
   /** Whether a look is moving at `t` (the live layer is drawn at a steady rate while it is). */
   moving(t: number): boolean {
-    const at = lookAt(this.start, this.turns, t), aim = this.turns.length ? this.turns[this.turns.length - 1].aim : this.start.aim;
+    const at = looksAt(this.start, this.turns, t), aim = this.turns.length ? this.turns[this.turns.length - 1].aim : this.start.aim;
     return at.some((v, i) => Math.abs(v - aim[i]) > 1e-9);
   }
 
@@ -100,7 +100,7 @@ export class AnimalView {
   private settle(t: number): void {
     while (this.turns.length > 0 && t - this.turns[0].t > VIEW_FADE_S) {
       const turn = this.turns[0];
-      this.start = { t: turn.t, at: lookAt(this.start, [], turn.t), aim: turn.aim };
+      this.start = { t: turn.t, at: looksAt(this.start, [], turn.t), aim: turn.aim };
       this.turns.shift();
     }
   }

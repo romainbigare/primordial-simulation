@@ -16,6 +16,8 @@ import { Bodies } from './bodies';
 import { Creatures } from './creatures';
 import { HerdMarks } from './herd-badges';
 import { AnimalView } from './animal-view';
+import { Lines } from './lines';
+import { testLines } from './lines-test';
 import { Chases } from './walk/walk-chases';
 import { AnimalsPanel } from './animals-panel';
 import { Flames } from './flames';
@@ -94,7 +96,9 @@ herdMarks.walk = nowS => creatures.walk(nowS);
 /** The bodies of the takers that god mode killed. */
 export const bodies = new Bodies(creatures, fire);
 map.layer = vegetation;
-map.live.layers = [floodLive, creatures, bodies, flames];
+/** The long ways and the paths, white lines over the map (lines.ts). */
+export const lines = new Lines(animalView, testLines, () => map.wake());
+map.live.layers = [floodLive, creatures, bodies, flames, lines];
 /** God mode: the tools that edit the live world (live world only), shown while the god button is pressed. */
 export const front = new FireFront(fire);
 /** The sea's squares of the world open now (the waves' shore). */
