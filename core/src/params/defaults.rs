@@ -11,6 +11,7 @@ impl Default for Physics {
             gas_floor: 4.3e-5,
             gas_ref: 3.8e-4,
             wet_depth: 0.01,
+            evap_layer: 0.12,
             soil_m: 0.03,
             t_cat: T_SURF,
             frost_k: 3.0,

@@ -28,6 +28,7 @@ impl Config {
         require(p.gas_floor >= 0.0 && p.gas_ref > p.gas_floor, || {
             format!("gas_ref ({}) must be above gas_floor ({}), and that not below 0", p.gas_ref, p.gas_floor)
         })?;
+        require(p.evap_layer > 0.0, || format!("evap_layer ({}) must be above 0", p.evap_layer))?;
         require(p.wet_depth > 0.0 && p.frost_k > 0.0, || {
             format!("wet_depth ({}) and frost_k ({}) must be above 0", p.wet_depth, p.frost_k)
         })?;

@@ -2,6 +2,7 @@
 //! ground, what the node's pores keep and hold wet, and the evaporation and the rain's bucket at a surface temperature.
 
 use super::super::land::boil_off;
+use super::super::layers;
 use super::super::Scratch;
 use super::cells::Ctx;
 use super::exchange::bucket;
@@ -17,10 +18,12 @@ pub(super) struct Vapour {
     pub(super) up: bool,
     pub(super) pa: f64,
     pub(super) per: f64,
-    /// What the node holds, mol; what its pores keep from the air, mol (of a liquid, the wilting point's:
+    /// What the node holds, mol; of it what lies in the top layer of its loose ground, which the air dries
+    /// (`layers`), mol; what that layer's pores keep from the air, mol (of a liquid, the wilting point's:
     /// `Pores::available`); what it holds wet over that (`exchange::bucket`), mol; what its pores hold full, mol; the
     /// share of its area the liquid standing over them covers; the air's film, mol K/(Pa s).
     held: f64,
+    top: f64,
     kept: f64,
     wet: f64,
     pores: f64,
@@ -47,7 +50,12 @@ impl Vapour {
         let up = ac.up && held > 0.0;
         let boil = (up && g.tg >= sp.boil).then(|| held.min(boil_off(&sp, g.cap, g.tg)));
         let melted = g.latent.molten.has(ac.k);
-        let pores = g.pd * area / sp.v[melted as usize];
+        // The air dries only the top layer of the loose ground (`layers`); the second film reaches all of it.
+        // Only the loose ground of land: not a body's patch or a cell under liquid, ground with no pores, nor ice.
+        let layered = layers::key(w) == Some(ac.k) && g.part.is_none() && melted && g.pd > 0.0 && g.wet == 0.0;
+        let layer = if layered { layers::share(w, g.cell, g.pd) } else { 1.0 };
+        let pores = g.pd * area * layer / sp.v[melted as usize];
+        let top = if layered { layers::top(&cx.s.state.layers, g.cell, held, layer) } else { held };
         // The air takes a liquid up from the pores by the share of it the ground holds for roots (`Pores::available`):
         // at the open rate from field capacity, none at the wilting point (Manabe 1969); a solid down to none.
         let [field, wilt] = g.field_wilt;
@@ -65,6 +73,7 @@ impl Vapour {
             pa: x * per,
             per,
             held,
+            top,
             kept,
             wet,
             pores,
@@ -103,10 +112,10 @@ impl Vapour {
         }
         let one = |held: f64| bucket(held - self.kept, 0.0, e, self.wet, dt);
         let (m, dm_de) = if self.share == 0.0 || self.share == 1.0 {
-            one(self.held)
+            one(self.top)
         } else {
-            let pore = self.held.min(self.pores);
-            let ((dry, d_dry), (wet, d_wet)) = (one(pore), one(pore + (self.held - pore) / self.share));
+            let pore = self.top.min(self.pores);
+            let ((dry, d_dry), (wet, d_wet)) = (one(pore), one(pore + (self.top - pore) / self.share));
             ((1.0 - self.share) * dry + self.share * wet, (1.0 - self.share) * d_dry + self.share * d_wet)
         };
         let (m2, dm2_de2) = bucket(self.behind.min(self.held - m), 0.0, self.second * (ps - self.pa) / t, 0.0, dt);
@@ -124,7 +133,7 @@ impl Vapour {
         }
         let e = self.film * (s.sat[self.k].at(t) - self.pa) / t;
         let (share, held) =
-            if self.share == 0.0 || self.share == 1.0 { (1.0, self.held) } else { (1.0 - self.share, self.held.min(self.pores)) };
+            if self.share == 0.0 || self.share == 1.0 { (1.0, self.top) } else { (1.0 - self.share, self.top.min(self.pores)) };
         (e > 0.0 && held - self.kept - e * dt < self.wet).then_some([share, held - self.kept, e])
     }
     /// What it holds wet over what its pores keep from the air, mol (`exchange::bucket`).
