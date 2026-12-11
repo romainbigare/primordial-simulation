@@ -30,20 +30,22 @@ export interface Plan { wants: Want[]; floors: number[] }
 
 /** The packs to hold in an array of `room` texels: the smallest size of the kinds that live in the world (`world`) that fit in their share of the room stays loaded (`floors`); then
  * the animals in view (`sights`) from the largest on the screen, each at the size it needs (its run's pack at the same size where a body of it runs), a size less for an animal whose
- * size does not fit with those before it. The sizes are at most `cap(ent)` (an index of `SIZES`). */
+ * size does not fit with those before it. The sizes are at most `cap(ent)` (an index of `SIZES`; below 0: none of that animal). */
 export function plan(sights: Sight[], world: number[], costs: Costs, room: number, cap: (ent: number) => number): Plan {
   const wants: Want[] = [], floors: number[] = [], budget = room * FILL;
   let used = 0;
   for (const ent of world) {
     const cost = costs.texels(ent, 'base', 0);
-    if (!floors.includes(ent) && used + cost <= room * WORLD_SHARE) { floors.push(ent); used += cost; }
+    if (cap(ent) >= 0 && !floors.includes(ent) && used + cost <= room * WORLD_SHARE) { floors.push(ent); used += cost; }
   }
   for (const s of [...sights].sort((a, b) => b.px - a.px)) {
     // (The smallest size of a kind of the world is held already.)
     const held = floors.includes(s.ent) ? costs.texels(s.ent, 'base', 0) : 0;
     const run = s.run && costs.hasRun(s.ent);
     const cost = (z: number) => costs.texels(s.ent, 'base', z) - held + (run ? costs.texels(s.ent, 'run', z) : 0);
-    let size = sizeNeeded(s.px, Math.min(costs.largest(s.ent), cap(s.ent)));
+    const top = Math.min(costs.largest(s.ent), cap(s.ent));
+    if (top < 0) continue;
+    let size = sizeNeeded(s.px, top);
     while (size > 0 && used + cost(size) > budget) size--;
     if (used + cost(size) > budget) continue;
     wants.push({ ent: s.ent, pack: 'base', size });
