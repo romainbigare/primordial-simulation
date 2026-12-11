@@ -10,8 +10,6 @@ import type { Timetable } from './walk/walk-timetable';
 
 /** The vec4s a segment takes in the uniforms (its ends; its half width, cover trodden, stream and metres along). */
 const TRAIL_SEG_VEC4S = 2;
-/** With the Animals panel's trails on, a trail is drawn in its animal's colour at this opacity, at least this many css px wide, and kept if its box lies within this many px of the view. */
-const TRAIL_LINE_ALPHA = 0.85, TRAIL_LINE_MIN_PX = 2, TRAIL_LINE_MARGIN_PX = 40;
 /** The ms of a draw the book may spend on building trails. */
 const TRAIL_WORK_MS = 3;
 /** A trail's width over its bodies' as it carries more passes than it shows at: `TRAIL_WIDTH_PER_DOUBLING` of it more for each doubling, at most `TRAIL_WIDTH_MOST` times (a main trail is wider than the branches that join it). */
@@ -53,29 +51,6 @@ export class TrailBook {
     this.table = table;
     // (A build under way goes on where the new table has the same slots in its square: its trails would be the same.)
     if (this.build && table && this.inputsOf(table, this.build.k) !== this.build.inputs) this.build = null;
-  }
-
-  /** Draw the trails in view on `ctx` (css px) over a map whose square of `cellM` m takes `s` css px with its corner at (`ox`, `oy`): each square's
-   * trails in the colour of the animal that wears it most (`colour`), a trail as wide as its bodies and at least `LINE_MIN_PX`. A line
-   * shows at any scale, so the squares in view are built whatever their trails' width; true while some are still to build. */
-  draw(ctx: CanvasRenderingContext2D, ox: number, oy: number, s: number, cellM: number, W: number, H: number, colour: (animal: number) => string): boolean {
-    const mpp = cellM / s, building = this.work([-ox * mpp, -oy * mpp, (W - ox) * mpp, (H - oy) * mpp], 0);
-    ctx.save();
-    ctx.lineCap = 'round'; ctx.lineJoin = 'round'; ctx.globalAlpha = TRAIL_LINE_ALPHA;
-    for (const h of this.held.values()) {
-      ctx.strokeStyle = colour(h.animal);
-      for (const t of h.trails) {
-        ctx.lineWidth = Math.max(t.widthM / mpp, TRAIL_LINE_MIN_PX);
-        const xy = t.points.map(p => [ox + (p[0] / cellM) * s, oy + (p[1] / cellM) * s]), m = TRAIL_LINE_MARGIN_PX;
-        // (A trail whose box meets the view is drawn; the canvas clips the rest.)
-        if (Math.max(...xy.map(p => p[0])) < -m || Math.min(...xy.map(p => p[0])) > W + m || Math.max(...xy.map(p => p[1])) < -m || Math.min(...xy.map(p => p[1])) > H + m) continue;
-        ctx.beginPath();
-        xy.forEach((p, i) => (i ? ctx.lineTo(p[0], p[1]) : ctx.moveTo(p[0], p[1])));
-        ctx.stroke();
-      }
-    }
-    ctx.restore();
-    return building;
   }
 
   /** What the segments' draw read changed since this was last asked (for the marks' decisions to be made again). */

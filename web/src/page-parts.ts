@@ -86,7 +86,7 @@ export const vegetation = new Vegetation(fire);
 /** The animals over it (the takers of the core's frames). */
 export const creatures = new Creatures(chases, trailBook, animalView);
 /** The herds marked over the map by hand (badges, rings, trails). */
-export const herdMarks = new HerdMarks(trailBook, animalView);
+export const herdMarks = new HerdMarks(animalView);
 export const flames = new Flames(fire);
 /** A flood's course in the core (waves that come ashore, a storm) and the water it draws on the live layer. */
 export const course = new FloodCourse(() => page.live?.course ?? null, () => map.wake());
