@@ -133,13 +133,11 @@ function drawFrom(ent: number, pack: PackName, need: number): boolean {
   return true;
 }
 
-/** Pack `key` left the array. */
-function packLeft(key: string): void {
-  const r = packsIn.get(key);
-  if (!r) return;
-  packsIn.delete(key);
-  packBook!.remove(key);
-  drawFrom(r.ent, r.pack, sizesNeeded.get(r.ent) ?? 0);
+/** Packs `keys` left the array: all of them leave first, then each animal whose pack left is drawn from what stays (so none is pointed at a pack that is leaving). */
+function packsLeft(keys: string[]): void {
+  const gone = keys.flatMap(key => packsIn.get(key) ?? []);
+  for (const r of gone) { const key = spritePackKey(r.ent, r.pack, r.size); packsIn.delete(key); packBook!.remove(key); }
+  for (const r of gone) drawFrom(r.ent, r.pack, sizesNeeded.get(r.ent) ?? 0);
 }
 
 /** Start the pack of animal `ent` at `size`: fetch it and hand it to the worker. */
@@ -174,7 +172,7 @@ function roomFor(load: Load, head: Head): void {
   const sizes: Size[] = head.cells.map(c => [c.w + SPRITE_GAP, c.h + SPRITE_GAP]);
   const got = (packBook ??= new Book(SPRITE_LAYERS, SPRITE_SIDE)).add(load.key, load.pack === 'base' ? `${load.ent}` : null, sizes, ++packClock, k => packsKept.has(k) || [...packsComing.values()].some(l => l.key === k));
   if (!got) return giveUp(load, 'no roomFor', false);
-  for (const key of got.evicted) packLeft(key);
+  packsLeft(got.evicted);
   spriteArray ??= spriteCard!.gpu.texture('animals', SPRITE_SIDE, SPRITE_SIDE, 'rgba8unorm-srgb', SPRITE_LAYERS, SPRITE_LEVELS);
   load.head = head;
 }
@@ -213,7 +211,8 @@ function packWhole(load: Load): void {
   packsComing.delete(load.job);
   packsIn.set(load.key, { ent: load.ent, pack: load.pack, size: load.size, frame: load.head!.frame, cells: load.head!.cells });
   drawFrom(load.ent, load.pack, sizesNeeded.get(load.ent) ?? 0);
-  for (let s = 0; s < load.size; s++) if (!(load.pack === 'base' && s === 0 && worldFloors.includes(load.ent)) && s !== drawnSize.get(`${load.ent}/${load.pack}`)) packLeft(spritePackKey(load.ent, load.pack, s));
+  const drawn = drawnSize.get(`${load.ent}/${load.pack}`), floor = load.pack === 'base' && worldFloors.includes(load.ent);
+  packsLeft(Array.from({ length: load.size }, (_, s) => s).filter(s => !(floor && s === 0) && s !== drawn).map(s => spritePackKey(load.ent, load.pack, s)));
   trace('animals-packWhole', { key: load.key, ms: Math.round(performance.now() - load.began) });
   spriteCard?.sent();
 }
