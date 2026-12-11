@@ -14,7 +14,7 @@ use super::step::Active;
 /// the share of that surface the bucket is, what the bucket holds over what its pores keep from the air and holds wet over
 /// that, mol, as the surface's whole area would,
 /// and its open rate, mol/s (`vapour::Vapour::soak`). No bucket where the second is 0.
-pub(super) const SOAK: usize = 5;
+pub(super) const SOAK: usize = 7;
 
 /// The numbers per active gas at the end of a cell's row: `SOAK`, then each changing output per mol (`cells::GAINS`).
 pub(super) fn cols(nx: usize) -> usize {
@@ -38,6 +38,8 @@ pub(super) struct Soak {
     wet: f64,
     most: f64,
     e: f64,
+    leaf: f64,
+    e_leaf: f64,
     at: Held,
     pub(super) per: Vec<f64>,
 }
@@ -45,8 +47,8 @@ pub(super) struct Soak {
 impl Soak {
     /// The bucket of active gas `y` of cell `cell` under air node `node` from its numbers in its row (`cols`), if any.
     pub(super) fn of(cell: usize, node: u32, y: usize, block: &[f64]) -> Option<Soak> {
-        let [rain, share, held, wet, e] = block[..SOAK].try_into().expect("SOAK numbers");
-        (share > 0.0).then(|| Soak {
+        let [rain, share, held, wet, e, leaf, e_leaf] = block[..SOAK].try_into().expect("SOAK numbers");
+        (share > 0.0 || leaf > 0.0).then(|| Soak {
             cell: cell as u32,
             node,
             y,
@@ -56,14 +58,26 @@ impl Soak {
             wet,
             most: held.max(wet),
             e,
+            leaf,
+            e_leaf,
             at: Held::default(),
             per: block[SOAK..].to_vec(),
         })
     }
-    /// A day of `dd` seconds on which `r` mol of its gas land on its cell: what the rain adds to what evaporates, mol
-    /// (each bucket followed exactly through the day, `exchange::bucket`; until rain first falls the two are one, found
-    /// from the step's start when it does).
+    /// A day of `dd` seconds on which `r` mol of its gas land on its cell: what the rain adds to what evaporates, mol.
+    /// The rain first fills what its leaves hold, which goes back to the air at their open rate within the day (the
+    /// canopy's storage, `Physics::canopy_store`; Rutter and others 1971), the rest falls through to the bucket
+    /// (`bucket_day`).
     fn day(&self, r: f64, dd: f64, at: &mut Held) -> f64 {
+        let leaf = (r * self.rain).min(self.leaf).min(self.e_leaf * dd);
+        if self.share == 0.0 {
+            return leaf;
+        }
+        leaf + self.bucket_day(r - if self.rain > 0.0 { leaf / self.rain } else { 0.0 }, dd, at)
+    }
+    /// What the rain adds to what its bucket evaporates on a day (each bucket followed exactly through the day,
+    /// `exchange::bucket`; until rain first falls the two are one, found from the step's start when it does).
+    fn bucket_day(&self, r: f64, dd: f64, at: &mut Held) -> f64 {
         let [with, without] = match at.now {
             Some(now) => now,
             None if r > 0.0 && at.dry > 0.0 => [self.held - bucket(self.held, 0.0, self.e, self.wet, at.dry).0; 2],
@@ -213,7 +227,7 @@ mod tests {
         let (days, dd, e, wet) = (15, 86_400.0, 2e-5, 100.0);
         let dt = days as f64 * dd;
         for (held, rain, dry_days) in [(40.0, 0.5, 0), (40.0, 0.5, 4), (5.0, 1.2, 0)] {
-            let (soak, mut at) = (Soak::of(0, 0, 0, &[1.0, 0.6, held, wet, e, 0.0]).expect("a bucket"), Held::default());
+            let (soak, mut at) = (Soak::of(0, 0, 0, &[1.0, 0.6, held, wet, e, 0.0, 0.0, 0.0]).expect("a bucket"), Held::default());
             let added: f64 = (0..days).map(|d| soak.day(if d < dry_days { 0.0 } else { rain }, dd, &mut at)).sum();
             let wet_days = (days - dry_days) as f64 * dd;
             let left = held - bucket(held, 0.0, e, wet, dry_days as f64 * dd).0;
@@ -221,7 +235,8 @@ mod tests {
             assert!((added - 0.6 * one).abs() < 1e-9 * one, "held {held}, rain {rain} from day {dry_days}: {added} against {}", 0.6 * one);
             assert!(added > 0.0 && added < 0.6 * rain * (days - dry_days) as f64);
         }
-        let (open, mut at) = (Soak::of(0, 0, 0, &[1.0, 1.0, 2.0 * wet + e * dt, wet, e, 0.0]).expect("a bucket"), Held::default());
+        let (open, mut at) =
+            (Soak::of(0, 0, 0, &[1.0, 1.0, 2.0 * wet + e * dt, wet, e, 0.0, 0.0, 0.0]).expect("a bucket"), Held::default());
         assert_eq!((0..days).map(|_| open.day(1.0, dd, &mut at)).sum::<f64>(), 0.0);
     }
 }

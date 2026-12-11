@@ -822,6 +822,12 @@ balance, taking the heat it held at the node's temperature:
   - There is no upward flow between the layers: the lower layer wets the top layer only through rain and melt, so a
     dried top layer stays dry until water comes from above (real soil lifts a little by capillarity, which this law
     leaves out).
+- **Rain on leaves** (`soak::Soak::day`, `Vapour::leaves`): each rainy day the rain first fills what the leaves hold,
+  `Physics::canopy_store` per m² of the cover's capture area (0.1 to 0.3 mm per unit leaf area; Rutter and others 1971;
+  Gash 1979), which goes back to the air within the day at the open rate of the air over a wet surface (the whole air
+  film, not the shaded one) and so is booked as evaporation of the cell, with its latent heat; the rest falls through
+  to the ground's bucket. The rain lands on the cell and its evaporation is booked beside the ground's (one booking,
+  `Mean::soaked`), so matter and heat are kept as for any evaporation.
 - Over the cell's own ground as its reflectance is: the share under standing liquid holds its pores' liquid and all that
   stands; the rest its pores' liquid; each a bucket by its area.
 - Through a second film where the cover's open pores stand over its land (`World::second_film`, 3), in series with the

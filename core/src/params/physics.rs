@@ -22,6 +22,8 @@ pub struct Physics {
     pub evap_layer: f64,
     /// Readily evaporable liquid of the top layer, the depth the air dries at its full demand before the layer's rate falls, m (`flow::layers`)
     pub evap_rew: f64,
+    /// Rain the leaves hold per m² of their capture area before it falls through, m (`flow::air::soak`)
+    pub canopy_store: f64,
     /// Liquid a point of a cell's soil holds over the cell's mean per unit of its wetness index over the cell's, m (`inside`)
     pub soil_m: f64,
     /// Temperature at which upkeep measures catalyst capacity and the costs are anchored, K
