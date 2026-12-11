@@ -7,6 +7,7 @@ import { TOO_FAR } from './god-types';
 import type { Stroke } from './god-paint';
 import { WaveRun, type RunUp, type WaveSpec } from './god-wave';
 import { SURGE_PACE } from './flood-course';
+import { scene } from './scene-clock';
 
 /** A body of the shower that strikes liquid raises this many rings of waves, this many ms apart, running out to this
  * many radii of its crater, each of a radius this share of that reach (god-wave.ts `Wave.radiusM`). The flood they bring
@@ -36,9 +37,9 @@ export class Floods {
   constructor(private host: FloodHost) {}
 
   /** A wave of stroke `st` launched from the sea toward the coast nearest where its brush is now, as the core's run-up
-   * names it (`Editor.runUp`), at `now` (ms); where the sea lies beyond the wave's reach, none, and the tool says so. */
+   * names it (`Editor.runUp`), at `now` (ms of the page's real clock, the stroke's; the wave runs on the scene clock from there); where the sea lies beyond the wave's reach, none, and the tool says so. */
   launch(st: Stroke, now: number): void {
-    const t = st.tool, h = this.host;
+    const t = st.tool, h = this.host, launched = scene.of(now);
     if (t.run.kind !== 'waves') return;
     const every = t.run.every, height = t.run.amount();
     h.editor()?.runUp(st.now[0], st.now[1], h.radiusM(), height, t.code, run => {
@@ -49,7 +50,7 @@ export class Floods {
         // (The surge is painted where the wave comes ashore; the wave runs up as far as the core says it will.)
         // (The flood begins where the wave comes ashore: the course of the surge the run-up was asked of.)
         const at: [number, number] = [...st.now], radiusM = h.radiusM();
-        this.waves.launch(now, { kind: 'front', radiusM, run }, height, h.page.squareM(), s => this.flood(st, { at, radiusM, amountM: height, tool: t.code }, s.ms));
+        this.waves.launch(launched, { kind: 'front', radiusM, run }, height, h.page.squareM(), s => this.flood(st, { at, radiusM, amountM: height, tool: t.code }, s.ms));
       }
       h.page.redraw();
     });
@@ -60,12 +61,12 @@ export class Floods {
    * a crater of its size raises them; the core is asked once for the run-up of the whole shore of the body
    * (`Source::Ring`), and where the first ring comes ashore one surge floods the land about it (`flood`). */
   splash(st: Stroke | null, m: Meteor, travelS: number): void {
-    const h = this.host, now = performance.now(), reach = SPLASH_RADII * m.craterM;
+    const h = this.host, now = scene.ms(), reach = SPLASH_RADII * m.craterM;
     this.asking++;
     h.editor()?.splashHeight(m.craterM, height => { this.asking--; this.rings(st, m, travelS, now, reach, height); });
   }
 
-  /** The rings of waves of body `m` at `now` (ms), `height` m high. */
+  /** The rings of waves of body `m` at `now` (scene ms), `height` m high. */
   private rings(st: Stroke | null, m: Meteor, travelS: number, now: number, reach: number, height: number): void {
     const h = this.host, surge = st?.tool.run.kind === 'shower' ? st.tool.run.surge : undefined;
     this.splashes ??= new WaveRun(travelS);

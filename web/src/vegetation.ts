@@ -75,7 +75,7 @@ export class Vegetation implements GpuLayer {
     this.drawn = { rect: [x0, y0, x1 - x0, y1 - y0], mpp: mpp / d, seenMpp: mpp / seen, at: [(x0 / d - ox) * mpp, (y0 / d - oy) * mpp], slope: this.land!.slopeRead(), land: { ...laws, ...fire }, felling: this.land!.felling.on };
     // (While a tile fades in, the ground the marks stand on changes at each frame: they are decided anew.)
     const land = this.land!, fading = land.tiles.fading(performance.now()) ? performance.now() : 0;
-    this.marks.prepare(gpu, this.drawn, waiting, [land.contents(), fading, this.fire.contents(now)].join('|'));
+    this.marks.prepare(gpu, this.drawn, waiting, [land.contents(), fading, this.fire.contents()].join('|'));
   }
 
   /** Draw the cover in pass `p`, as `prepare` decided it. */

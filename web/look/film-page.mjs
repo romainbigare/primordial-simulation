@@ -13,6 +13,10 @@ export function watch() {
   // stands still: a fade would never end, and the map would redraw itself for ever. Tiles and pictures come in whole.
   Object.defineProperty(e.land.tiles, 'fades', { get: () => false, set: () => {}, configurable: true });
   Object.defineProperty(e.map.st, 'nextFade', { get: () => ({ ms: 1e-6, even: true }), set: () => {}, configurable: true });
+  // The map is drawn at the screen's own pixels, never at fewer: a frame at fewer pixels rests, then draws sharp by a timer of the page's
+  // clock (schedule.ts), which stands still, so on a card that measures slow the picture would never be whole.
+  e.map.st.pace.share = 1;
+  e.map.st.pace.time = () => false;
   if (live.__watched) return;
   live.__watched = true;
   const wrap = (obj, name, f) => { const was = obj[name].bind(obj); obj[name] = (...a) => f(was, ...a); };
@@ -51,14 +55,14 @@ export function beat() {
  * (god.ts `floods`), which a held clock never lets happen: the course's frames of the time held are its answers then. */
 export function quiet() {
   const e = window.__ew, god = e.god, live = e.live, st = god.stroke, now = performance.now();
-  return live.runUps.length === 0 && live.splashes.length === 0 && live.answers.length === 0 && (st ? !st.waiting : !god.busy() || god.floods()) && window.__film.undrawn.size === 0 && e.course.ready(now);
+  return live.runUps.length === 0 && live.splashes.length === 0 && live.answers.length === 0 && (st ? !st.waiting : !god.busy() || god.floods()) && window.__film.undrawn.size === 0 && e.course.ready();
 }
 
 /** What the page still waits for (the parts of `quiet` and of the map's `settled`), for a slow picture: the core's answers, the
  * stroke's overlays, and what keeps the map from being whole. */
 export function waiting() {
   const e = window.__ew, god = e.god, live = e.live, m = e.map;
-  return { answers: live.runUps.length + live.answers.length, stroke: god.stroke ? god.stroke.waiting : god.busy(), course: { phase: e.course.phase, frames: e.course.frames.map(f => f.time), ready: e.course.ready(performance.now()) }, godBusy: !!(god.resting || god.ended.length), undrawn: [...window.__film.undrawn], gpuDue: m.st.gpuDue, timing: m.st.timing, resting: m.st.resting, sharpening: !!m.st.sharpening, liveWaiting: m.st.liveWaiting, tilesToCome: m.st.land?.tiles.toCome(), busy: m.st.gpu?.busy, making: m.st.gpu?.making(), waitingCard: m.st.waitingCard, wentWithout: m.st.wentWithout, fade: !!m.st.fade, raf: m.st.raf, paused: window.__film.paused, now: performance.now(), movedAt: m.st.movedAt, share: m.st.pace.share };
+  return { answers: live.runUps.length + live.answers.length, stroke: god.stroke ? god.stroke.waiting : god.busy(), course: { phase: e.course.phase, frames: e.course.frames.map(f => f.time), ready: e.course.ready() }, godBusy: !!(god.resting || god.ended.length), undrawn: [...window.__film.undrawn], gpuDue: m.st.gpuDue, timing: m.st.timing, resting: m.st.resting, sharpening: !!m.st.sharpening, liveWaiting: m.st.liveWaiting, tilesToCome: m.st.land?.tiles.toCome(), busy: m.st.gpu?.busy, making: m.st.gpu?.making(), waitingCard: m.st.waitingCard, wentWithout: m.st.wentWithout, fade: !!m.st.fade, raf: m.st.raf, paused: window.__film.paused, now: performance.now(), movedAt: m.st.movedAt, share: m.st.pace.share };
 }
 
 /** Whether the core has answered and the map is whole, the frames its overlays ask for at each frame set aside (`Map.settled`). */

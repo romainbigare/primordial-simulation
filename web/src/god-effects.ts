@@ -7,6 +7,7 @@ import type { Stroke } from './god-paint';
 import { Floods } from './god-floods';
 import { Shower, type Meteor } from './meteor';
 import { Storm } from './storm';
+import { scene } from './scene-clock';
 
 /** What the effects ask of god mode. */
 export interface EffectHost {
@@ -56,11 +57,11 @@ export class Effects {
     host.editor()?.brush(st.tool.code, [[m.at[0], m.at[1], m.depthM]], m.craterM, settle ? 1 : -1);
   }
 
-  /** The time the flood's course runs to, ms: no further than the next wave to come ashore, one launched or the next that
+  /** The time the flood's course runs to, scene ms: no further than the next wave to come ashore, one launched or the next that
    * the held stroke `st` launches (null: none). */
   courseStop(st: Stroke | null): number | null {
     const every = st?.tool.run.kind === 'waves' ? st.tool.run.every : Infinity;
-    const n = Math.min(this.floods.nextAshore(), st ? st.waved + 2 * every : Infinity);
+    const n = Math.min(this.floods.nextAshore(), st ? scene.of(st.waved + 2 * every) : Infinity);
     return Number.isFinite(n) ? n : null;
   }
 
@@ -72,13 +73,13 @@ export class Effects {
 
   /** How far the map stands shaken now by the waves that broke and the meteors that landed, css px east and south. */
   shake(): [number, number] {
-    const now = performance.now(), f = this.floods.shakes(now), [mx, my] = this.shower.shake(now), [tx, ty] = this.storm.shake(now);
+    const now = performance.now(), f = this.floods.shakes(scene.ms()), [mx, my] = this.shower.shake(now), [tx, ty] = this.storm.shake(now);
     return [f.waves[0] + mx + f.splashes[0] + tx, f.waves[1] + my + f.splashes[1] + ty];
   }
 
   /** What the three show at `now`, for a view `viewM` m tall (the waves ask for a redraw while they show). */
   specs(now: number, viewM: number): BrushSpecs {
-    const wave = this.floods.spec(now), meteor = this.shower.spec(now, viewM);
+    const wave = this.floods.spec(scene.ms()), meteor = this.shower.spec(now, viewM);
     return this.shown = { fire: null, storm: this.storm.spec(now), meteor, wave };
   }
 }

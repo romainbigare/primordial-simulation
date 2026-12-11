@@ -13,6 +13,12 @@ import { watch, quiet, whole, waiting, pause, summary, beat } from './film-page.
 
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 
+/** The speed of events at gear `g` (web/src/gear-law.ts `SCENE_SPEEDS`). */
+const SCENE_SPEEDS = [1, 8, 16, 24, 32];
+/** A time of the event at real time (s since the stroke began) at gear `gear`: the hand's own time (the stroke's hold) stays, what
+ * comes after it plays `SCENE_SPEEDS` times faster. */
+const atGear = (t, hold, gear) => (t <= hold ? t : hold + (t - hold) / SCENE_SPEEDS[gear]);
+
 /** The tools a scene may name, by its key: the tool's name in the page's menu. */
 const TOOLS = { tsunami: 'Tsunami', flood: 'Flood', meteor: 'Meteor shower', fire: 'Fire' };
 /** How many months the world is stepped after the event, for the pictures of the water going away. */
@@ -52,7 +58,7 @@ async function frame(page, ms, file, say, loop = false) {
   let calm = 0, told = 0, drawn = null;
   while (calm < CALM) {
     if (Date.now() - t0 > ANSWER_MOST_MS) throw new Error(`the picture at ${ms} ms was not whole after ${ANSWER_MOST_MS / 1000} s`);
-    if (Date.now() - t0 > told + SLOW_MS) { told += SLOW_MS; say(`    waiting ${told / 1000} s: ${JSON.stringify(await page.evaluate(waiting))}`); }
+    if (Date.now() - t0 > told + SLOW_MS) { told += SLOW_MS; say(`    waiting ${told / 1000} s: ${JSON.stringify(await page.evaluate(waiting))}${page.errors.length ? ` page errors: ${JSON.stringify(page.errors.slice(-3))}` : ''}`); }
     await page.evaluate(beat);
     const done = await page.evaluate(quiet) && await page.evaluate(whole);
     // (The frames that came are drawn once each, then the page stands still for the picture.)
@@ -84,7 +90,7 @@ async function drawnAt(page, ms, file, say) {
     // (A frame drawn after the clock was held is waited for `FRAME_WAIT_MS` at most: a map that is asked to draw at every frame may not finish one while a slow card is busy, and then stands as the last drawn.)
     while ((Date.now() - round0 < FRAME_WAIT_MS && !(await page.evaluate(() => { const m = window.__ew.map; return m.st.last !== window.__seen; }))) || !(await page.evaluate(quiet))) {
       if (Date.now() - t0 > ANSWER_MOST_MS) throw new Error(`the picture at ${ms} ms was not drawn after ${ANSWER_MOST_MS / 1000} s`);
-      if (Date.now() - t0 > told + SLOW_MS) { told += SLOW_MS; say(`    waiting ${told / 1000} s: ${JSON.stringify(await page.evaluate(waiting))}`); }
+      if (Date.now() - t0 > told + SLOW_MS) { told += SLOW_MS; say(`    waiting ${told / 1000} s: ${JSON.stringify(await page.evaluate(waiting))}${page.errors.length ? ` page errors: ${JSON.stringify(page.errors.slice(-3))}` : ''}`); }
       await page.evaluate(beat);
       // (A frame the map has due and no timer asks for is asked for.)
       await page.evaluate(() => { const m = window.__ew.map; if (m.st.gpuDue && !m.st.raf) m.redraw(); });
@@ -105,7 +111,7 @@ const snap = page => page.evaluate(summary);
  * but not taken), with a second `pair` s after each where given (`frame_NN_pair.png`: how the surface moves between two
  * pictures), and one after each of `MONTHS`. The pictures go to `dir` as `frame_NN.png`; each one's labels and numbers
  * are returned, with the sheet's items. */
-async function play(s, page, at, scene, mpp, { times, from, months, pair, aim: named, dir, say }) {
+async function play(s, page, at, scene, mpp, { times, from, months, pair, aim: named, dir, say, gear }) {
   await letRun(page);
   await P.reopen(page, `${s.url}/${at}`, 0);
   await page.evaluate(watch);
@@ -119,6 +125,7 @@ async function play(s, page, at, scene, mpp, { times, from, months, pair, aim: n
     if (setting !== undefined) t.setting().pick(setting);
   }, { label: TOOLS[scene.tool], radius: scene.radius, setting: scene.setting });
   await P.settle(page, undefined, true);
+  await page.evaluate(g => window.__ew.setGear(g), gear);
   const origin = await nowOf(page);
   await holdAt(page, origin);
   await page.evaluate(([x, y]) => { if (!window.__ew.god.start(x, y)) throw new Error('god mode took no stroke'); }, scene.at);
@@ -174,25 +181,25 @@ async function afterStroke(page) {
   await sleep(FRAME_MS);
 }
 
-/** `flood OUT [--scenes NAME] [--only A,B] [--views M,M] [--frames 22 | --times S,S,...] [--pair S]`: each scene of the set
+/** `flood OUT [--scenes NAME] [--only A,B] [--views M,M] [--frames 22 | --times S,S,...] [--pair S] [--gear 0..4]`: each scene of the set
  * filmed at each of its views (`film` of the set), then at each of its `still` views (taken once the event is over: the
  * water left standing), with a second picture `--pair` s after each of the event's; the frames of each film, a contact
  * sheet and an animation, and `OUT/flood.json`. */
 export async function film(out, { set, name, scenes, flags, s, px, scale, say, at }) {
-  const frames = +(flags.frames ?? 22), pair = flags.pair ? +flags.pair : 0, only = flags.views?.split(',').map(Number), result = { set: name, world: at, px, films: {} };
+  const gear = +(flags.gear ?? 0), frames = +(flags.frames ?? 22), pair = flags.pair ? +flags.pair : 0, only = flags.views?.split(',').map(Number), result = { set: name, world: at, px, films: {} };
   mkdirSync(out, { recursive: true });
   const page = await P.open(s.browser, s.url, 'site', at, { px, scale, init: CLOCK, months: 0 });
   await page.evaluate(watch);
   for (const scene of scenes) {
     const views = [...(scene.views ?? set.views).map(mpp => [mpp, false]), ...(scene.still ?? set.still).map(mpp => [mpp, true])].filter(([mpp]) => !only || only.includes(mpp));
     for (const [mpp, still] of views) {
-      const key = `${scene.name}_${mpp}`, dir = join(out, key), t0 = Date.now(), times = flags.times ? flags.times.split(',').map(Number) : timesOf(scene, mpp, frames);
+      const key = `${scene.name}_${mpp}`, dir = join(out, key), t0 = Date.now(), times = (flags.times ? flags.times.split(',').map(Number) : timesOf(scene, mpp, frames)).map(t => +atGear(t, scene.hold, gear).toFixed(3));
       say(`${key}: ${scene.about}`);
       mkdirSync(dir, { recursive: true });
       // (A view whose first picture comes late plays the stroke through the film's times before it: the waves go out
       // only as the clock runs.)
-      const shown = still ? scene.stills ?? [scene.span, scene.span + 0.5, scene.span + 1] : times, from = shown[0];
-      const r = await play(s, page, at, scene, mpp, { times: [...evenly(frames, scene.span).filter(t => t < from), ...shown], from, months: scene.months ?? MONTHS, pair, aim: flags.aim, dir, say });
+      const shown = still ? (scene.stills ?? [scene.span, scene.span + 0.5, scene.span + 1]).map(t => atGear(t, scene.hold, gear)) : times, from = shown[0];
+      const r = await play(s, page, at, scene, mpp, { gear, times: [...evenly(frames, scene.span).map(t => atGear(t, scene.hold, gear)).filter(t => t < from), ...shown], from, months: scene.months ?? MONTHS, pair, aim: flags.aim, dir, say });
       writeFileSync(join(out, `${key}.png`), await sheet(s.lab, r.items, 6));
       encode(r.frames.map(f => ({ file: f.file, dt: f.dt })), join(out, key));
       const local = f => f?.slice(out.length + 1);

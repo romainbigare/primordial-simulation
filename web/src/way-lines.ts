@@ -8,7 +8,7 @@ import { CellBox, cellPoint } from './herd-places';
 import type { Line } from './line-list';
 import { MOVE_REST_MS } from './map-policy';
 import { Priority, schedule } from './schedule';
-import { Chain, joinWays, chainLines } from './way-join';
+import { Chain, chainLines, crossesWet, joinWays } from './way-join';
 import type { Way } from './ways';
 
 /** A slice of the build takes this long at most, ms (a chain is the least that is made at once). */
@@ -117,8 +117,9 @@ export class WayLines {
       if (!j.places.has(key)) j.places.set(key, this.cells.place(c, root, j.wet, j.w, j.cellM));
       return j.places.get(key)!;
     };
+    const wet = j.wet, blocked = (a: V2, b: V2): boolean => wet !== null && crossesWet(wet, j.w, j.cellM, a, b);
     while (j.next < j.chains.length && performance.now() < until) {
-      j.lines.push(...chainLines(j.chains[j.next++], place, (cells, root) => this.cells.animal(cells, root)));
+      j.lines.push(...chainLines(j.chains[j.next++], place, (cells, root) => this.cells.animal(cells, root), blocked));
     }
     if (j.next < j.chains.length) { this.task = schedule.next(this.step, Priority.timer); return; }
     this.job = null;

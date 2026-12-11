@@ -4,8 +4,9 @@ import { World } from './data';
 import { schedule } from './schedule';
 import { between } from './between';
 import { GROW_YEARS } from './boot-watch';
-import { GEARS, GEAR_FULL, REAL_RATE } from './gear-law';
+import { GEARS, GEAR_FULL, REAL_RATE, SCENE_SPEEDS } from './gear-law';
 import { HOLD_BLEND_MS } from './gear-hold';
+import { scene } from './scene-clock';
 import { $, pageState as page } from './page-state';
 import { animalView, course, debug, fire, floodLive, gear, god, holds, map, panels } from './page-parts';
 import { setFrame, syncUi } from './page-view';
@@ -33,7 +34,7 @@ export function loop(now: number): void {
     }
   }
   watchView();
-  const burning = fire.step(now), felled = floodLive.fell(now), marked = floodLive.mark(now);
+  const burning = fire.step(), felled = floodLive.fell(), marked = floodLive.mark();
   if (burning || felled || marked) map.invalidate();
   guard(now);
   schedule.next(loop);
@@ -60,6 +61,8 @@ let told = -1;
 /** Tell the worker the gear to pace the world by, and the blend of the frames. A tape has no worker: the button sets its speed. */
 export function applyGear(): void {
   const l = page.live;
+  // (Events play at the speed of the gear the player set: a tool in the hand holds the world's months to real time, not the fire.)
+  scene.setSpeed(l ? SCENE_SPEEDS[page.growing ? GEAR_FULL : gear.value] : 1);
   if (l) {
     const g = effectiveGear();
     if (g !== told) {
