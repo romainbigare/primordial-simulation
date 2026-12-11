@@ -384,6 +384,7 @@ mod tests {
                 lean: [1.0, 0.0],
                 rush: f64::MAX,
                 level: 0.0,
+                sheet: false,
             };
             w.clone().press(i, &[flow], rho).is_some_and(|dead| dead.iter().any(|&(_, mol)| mol > 0.0))
         };

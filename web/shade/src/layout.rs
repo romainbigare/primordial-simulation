@@ -220,7 +220,8 @@ pub fn typescript(bindings: &BTreeMap<String, u32>) -> String {
     let layers: Vec<String> = f.named.iter().map(|(ts, _, _, at)| format!("{ts}: {at}")).collect();
     out += &format!("/** The layers of the cover field after the lattices' own, by name (cover_layers.wgsl). */\nexport const FIELD = {{ {} }} as const;\n", layers.join(", "));
     out += &format!("/** The layers of one patch's field of the cover. */\nexport const FIELD_LAYERS = {};\n", f.per_patch);
-    out += &format!("/** The first of the three layers of where a cell's other patches lie. */\nexport const PLACES_LAYER = {};\n", f.places);
+    out +=
+        &format!("/** The first of the three layers of where a cell's other patches lie. */\nexport const PLACES_LAYER = {};\n", f.places);
     out += &format!("/** The first layer of the dead walls of a cell's patches. */\nexport const DEAD_LAYER = {};\n", f.dead);
     out += &format!("/** The first layer of the field of a cell's second patch. */\nexport const PATCH_FIELDS = {};\n", f.patch_fields);
     let planes: Vec<String> = [

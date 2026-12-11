@@ -100,7 +100,12 @@ pub fn flood_foot(w: &World, i: usize, killed: &[(f64, [f64; 2], f64)], sheet: b
     let far = killed.iter().filter(|k| k.0 > 0.0).map(|k| g.metres(k.1)).map(|p| (p[0] - o[0]).hypot(p[1] - o[1])).fold(0.0, f64::max);
     let reach = far + 0.5 * g.dy.hypot(g.dx[g.side / 2]);
     let tilt = if sheet { surface_tilt(&g, killed, o, all) } else { [0.0; 2] };
-    Some(Footprint::Flood { at: at.map(|v| v as f32), level: mean(|_, level| level) as f32, tilt: tilt.map(|v| v as f32), reach: reach as f32 })
+    Some(Footprint::Flood {
+        at: at.map(|v| v as f32),
+        level: mean(|_, level| level) as f32,
+        tilt: tilt.map(|v| v as f32),
+        reach: reach as f32,
+    })
 }
 
 /// The way the surface of a flood rises over the ground, m a m east and south: the straight slope through the levels of `killed` (see
@@ -161,7 +166,14 @@ pub fn patch_ground(w: &World, i: usize) -> PatchGround {
     let g = Grid::of(w, i);
     let (side, c) = (g.side, w.life.cover(i));
     let n = side * side;
-    let mut out = PatchGround { bounds: g.bounds, side, of: vec![0; n], reach: [([0.0; 2], 0.0); PATCHES], level: [None; PATCHES], tilt: [[0.0; 2]; PATCHES] };
+    let mut out = PatchGround {
+        bounds: g.bounds,
+        side,
+        of: vec![0; n],
+        reach: [([0.0; 2], 0.0); PATCHES],
+        level: [None; PATCHES],
+        tilt: [[0.0; 2]; PATCHES],
+    };
     if c.patch_count() < 2 {
         return out;
     }
