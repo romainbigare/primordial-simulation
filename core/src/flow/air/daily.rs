@@ -113,7 +113,24 @@ pub(super) fn run(
     for d in 0..days as usize {
         // The ground lifts the air in the wind of the day: the low wind of the step and the eddies' wind of that day.
         if let Some((_, wx)) = &weather {
-            lifts = lift.at(low, wx.wind(d));
+            let probe = std::env::var("EW_PROBE").unwrap_or_default();
+            let wd = if probe.contains("noeddy") { [0.0; 2] } else { wx.wind(d) };
+            lifts = lift.at(low, wd);
+            if probe.contains("nolift") {
+                lifts.iter_mut().for_each(|x| *x = 0.0);
+            }
+            if probe.contains("onlyup") {
+                lifts.iter_mut().for_each(|x| *x = x.max(0.0));
+            }
+            if probe.contains("onlydown") {
+                lifts.iter_mut().for_each(|x| *x = x.min(0.0));
+            }
+            if probe.contains("bound") {
+                for (j, x) in lifts.iter_mut().enumerate() {
+                    let u = ((low[j][0] + wd[0]).powi(2) + (low[j][1] + wd[1]).powi(2)).sqrt().max(1e-9);
+                    *x *= (air.area()[j].sqrt() / (u * w.cfg.rain_time)).min(1.0);
+                }
+            }
         }
         exchange(w, s, (act, ground), (blocks, &one, &lifts), (&mut x, &mut e), (dd, dt), (&mut out, &mut rooms, &mut soaks));
         even(w, s, blocks, (&mut x, &mut e), border.len(), &mut out.moved);
