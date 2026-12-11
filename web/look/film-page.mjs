@@ -13,6 +13,10 @@ export function watch() {
   // stands still: a fade would never end, and the map would redraw itself for ever. Tiles and pictures come in whole.
   Object.defineProperty(e.land.tiles, 'fades', { get: () => false, set: () => {}, configurable: true });
   Object.defineProperty(e.map.st, 'nextFade', { get: () => ({ ms: 1e-6, even: true }), set: () => {}, configurable: true });
+  // The map is drawn at the screen's own pixels, never at fewer: a frame at fewer pixels rests, then draws sharp by a timer of the page's
+  // clock (schedule.ts), which stands still, so on a card that measures slow the picture would never be whole.
+  e.map.st.pace.share = 1;
+  e.map.st.pace.time = () => false;
   if (live.__watched) return;
   live.__watched = true;
   const wrap = (obj, name, f) => { const was = obj[name].bind(obj); obj[name] = (...a) => f(was, ...a); };

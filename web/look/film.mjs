@@ -58,7 +58,7 @@ async function frame(page, ms, file, say, loop = false) {
   let calm = 0, told = 0, drawn = null;
   while (calm < CALM) {
     if (Date.now() - t0 > ANSWER_MOST_MS) throw new Error(`the picture at ${ms} ms was not whole after ${ANSWER_MOST_MS / 1000} s`);
-    if (Date.now() - t0 > told + SLOW_MS) { told += SLOW_MS; say(`    waiting ${told / 1000} s: ${JSON.stringify(await page.evaluate(waiting))}`); }
+    if (Date.now() - t0 > told + SLOW_MS) { told += SLOW_MS; say(`    waiting ${told / 1000} s: ${JSON.stringify(await page.evaluate(waiting))}${page.errors.length ? ` page errors: ${JSON.stringify(page.errors.slice(-3))}` : ''}`); }
     await page.evaluate(beat);
     const done = await page.evaluate(quiet) && await page.evaluate(whole);
     // (The frames that came are drawn once each, then the page stands still for the picture.)
@@ -90,7 +90,7 @@ async function drawnAt(page, ms, file, say) {
     // (A frame drawn after the clock was held is waited for `FRAME_WAIT_MS` at most: a map that is asked to draw at every frame may not finish one while a slow card is busy, and then stands as the last drawn.)
     while ((Date.now() - round0 < FRAME_WAIT_MS && !(await page.evaluate(() => { const m = window.__ew.map; return m.st.last !== window.__seen; }))) || !(await page.evaluate(quiet))) {
       if (Date.now() - t0 > ANSWER_MOST_MS) throw new Error(`the picture at ${ms} ms was not drawn after ${ANSWER_MOST_MS / 1000} s`);
-      if (Date.now() - t0 > told + SLOW_MS) { told += SLOW_MS; say(`    waiting ${told / 1000} s: ${JSON.stringify(await page.evaluate(waiting))}`); }
+      if (Date.now() - t0 > told + SLOW_MS) { told += SLOW_MS; say(`    waiting ${told / 1000} s: ${JSON.stringify(await page.evaluate(waiting))}${page.errors.length ? ` page errors: ${JSON.stringify(page.errors.slice(-3))}` : ''}`); }
       await page.evaluate(beat);
       // (A frame the map has due and no timer asks for is asked for.)
       await page.evaluate(() => { const m = window.__ew.map; if (m.st.gpuDue && !m.st.raf) m.redraw(); });
