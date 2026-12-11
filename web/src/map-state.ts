@@ -146,19 +146,22 @@ export class MapState {
 
   // ---- the pictures about the view (map-rings.ts)
   /** Pictures shown under the last as the view moves, so it moves over less detail, never over nothing: the area about
-   * the view at rest, `RINGS` times its width, and the whole map at `WHOLE_PX` px across; the textures they are in,
+   * the view at rest, `RINGS` times its width, the whole map at `WHOLE_PX` px across, and under all of them the floor:
+   * the whole map as far as the whole map's picture shows it, at `FLOOR_PX` px across, never let go (it is drawn first,
+   * in one tile), so a picture's soft edge never lies over the page's sea where the map is; the textures they are in,
    * the whole map's last, and those the next ring and the next whole map's picture are drawn into; the timer that
    * starts drawing them once the view rests, and the count of those starts (a move stops the one under way,
    * `aroundSoon`). */
   rings: (Pic | null)[] = [];
   whole: Pic | null = null;
+  floor: Pic | null = null;
   aroundTex: (Texture | null)[] = [];
-  spares: (Texture | null)[] = [null, null, null];
+  spares: (Texture | null)[] = [null, null, null, null];
   aroundTimer = 0;
   aroundRun = 0;
   /** The pictures about the view the run under way draws, in order (`AROUND_ORDER`, or `AROUND_SLOW_ORDER`). */
   aroundOrder: number[] = [];
-  /** Of each picture about the view (`RINGS`, then the whole map), what it was drawn for (`aroundKey`), when, ms, and
+  /** Of each picture about the view (`RINGS`, then the whole map, then the floor), what it was drawn for (`aroundKey`), when, ms, and
    * the world's frame it shows (`frames`); the world's frames drawn so far (`setMap`); how many times the player
    * changed the world (`showNow`, a new set of the ground's detail: every picture about the view is stale); and the
    * run that draws them under way, by what it draws them for ('': none), so a new frame of the same view goes on with

@@ -55,7 +55,7 @@ export function draw(st: MapState): void {
     // frame (a few textured rectangles: it does not wait for the card); the map drawn anew at `moveScale` once the
     // card is free, every `MOVE_REDRAW_MS`, or at once where none of them covers the view sharp enough (a zoom out
     // past them); and the map drawn anew once the view rests.
-    const pics = [st.whole, ...[...st.rings].reverse(), st.last];
+    const pics = [st.floor, st.whole, ...[...st.rings].reverse(), st.last];
     const fast = st.pace.share >= 1 && st.pace.known && st.pace.fullMs <= MOVE_DRAW_SHARE * FRAME_BUDGET_MS;
     // (One drawn on its cadence goes though the card still draws the frames shown moved, which are cheap: so it comes
     // on a card that is never quite free as the view moves; but never before the last one drawn anew is whole.)
