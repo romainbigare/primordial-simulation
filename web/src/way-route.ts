@@ -1,9 +1,10 @@
 // A way over the land: from one place of the map to another, kilometres apart, the way of least work a walking body takes over the
 // ground the page holds of the whole map (ground.ts `coarseAt`: the coarsest tiles, kept always). The map is read as nodes of
 // `ROUTE_NODES` to a square's side; a node under standing liquid is a wall, a step between two nodes costs its length by the work of its
-// slope (walk-nav-law.ts `climbRatio`) and by how rough each node is (a seeded share, so a way over even ground is not ruled). The search is
-// the walk's own (walk-search.ts `BestFirst`) with the straight distance as its guide, over a box about the two places; the nodes of
-// the way are then rounded by corner cutting (`round`), so no way follows the lattice. A node is read once and kept until the ground
+// slope (walk-nav-law.ts `climbRatio`) and by how rough each node is (a seeded field of patches some nodes wide, so a way over even ground
+// winds between them and is not ruled). The search is the walk's own (walk-search.ts `BestFirst`) with the straight distance as its guide,
+// over a box about the two places; of the nodes of the way one in `ROUTE_THIN` is kept (and every node beside a wall), and these are
+// rounded by corner cutting (`round`), so no way follows the lattice. A node is read once and kept until the ground
 // changes (`reset`); a search makes no object but its answer. Pure: the same ground and places give the same way.
 import { climbRatio } from './walk/walk-nav-law';
 import { BestFirst, SEARCH_STEPS, SearchBuffers } from './walk/walk-search';
@@ -16,8 +17,11 @@ export const ROUTE_NODES = 8;
 const ROUTE_BOX_SHARE = 1, ROUTE_BOX_LEAST = 16;
 /** The most nodes a search opens (a way that needs more is not found: its places lie on lands the sea parts). */
 const ROUTE_OPENS_MOST = 40000;
-/** A node's work is its length by 1 to 1 + `ROUTE_ROUGH`, drawn from its place (the ground is never even: stones, wet patches, thickets). */
-const ROUTE_ROUGH = 0.6;
+/** A node's work is its length by 1 to 1 + `ROUTE_ROUGH` (the ground is never even: stones, wet patches, thickets): a field of patches
+ * `ROUTE_PATCH_NODES` nodes wide, eased between them. */
+const ROUTE_ROUGH = 3, ROUTE_PATCH_NODES = 5;
+/** Of the nodes of a way one in this many is a point of its line (and every node beside a wall, so the line keeps off the liquid). */
+const ROUTE_THIN = 3;
 /** The stream of a node's roughness (walk-seed.ts `unit`). */
 const ROUTE_ROUGH_STREAM = 83;
 /** Standing liquid deeper than this is a wall, m (a body of any kind wades less: walk-nav.ts reads each body's own height near). */
@@ -47,6 +51,13 @@ export function round(p: V2[], rounds = WAY_ROUNDS): V2[] {
     pts = out;
   }
   return pts;
+}
+
+/** The roughness field at (x, y) patches, 0 to 1: a seeded draw at each whole place, eased between the four about a point. */
+function patches(x: number, y: number): number {
+  const ix = Math.floor(x), iy = Math.floor(y), fx = x - ix, fy = y - iy, ux = fx * fx * (3 - 2 * fx), uy = fy * fy * (3 - 2 * fy);
+  const at = (i: number, j: number): number => unit(ix + i, iy + j, ROUTE_ROUGH_STREAM);
+  return (at(0, 0) * (1 - ux) + at(1, 0) * ux) * (1 - uy) + (at(0, 1) * (1 - ux) + at(1, 1) * ux) * uy;
 }
 
 /** The search of one way: over the box of nodes (`x0`, `y0`, `bw` x `bh`) of the router's lattice, from node `start` to node `goal` of the box. */
@@ -106,8 +117,17 @@ export class WayRouter {
     if (!g) return n;
     this.kind[n] = g.liquid > ROUTE_WADE_M ? NODE_WALL : NODE_DRY;
     this.height[n] = g.h;
-    this.rough[n] = 1 + ROUTE_ROUGH * unit(x, y, ROUTE_ROUGH_STREAM);
+    this.rough[n] = 1 + ROUTE_ROUGH * patches(x / ROUTE_PATCH_NODES, y / ROUTE_PATCH_NODES);
     return n;
+  }
+
+  /** Whether node (x, y) lies beside a wall (or the lattice's edge). */
+  private byWall(x: number, y: number): boolean {
+    for (const [dx, dy] of SEARCH_STEPS) {
+      const mx = x + dx, my = y + dy;
+      if (mx < 0 || my < 0 || mx >= this.across || my >= this.down || this.kind[this.nodeAt(mx, my)] !== NODE_DRY) return true;
+    }
+    return false;
   }
 
   /** The dry node nearest (x, y) (lattice) within `ROUTE_DRY_REACH` nodes, as [x, y]; none: null. */
@@ -134,7 +154,10 @@ export class WayRouter {
     const goal = (to[1] - y0) * bw + (to[0] - x0), search = new RouteSearch(this.buf, this, x0, y0, bw, bh, (from[1] - y0) * bw + (from[0] - x0), goal);
     if (search.search(ROUTE_OPENS_MOST) !== goal) return null;
     const way: V2[] = [b];
-    for (let n = search.backOf(goal); n >= 0 && search.backOf(n) >= 0; n = search.backOf(n)) way.push([(x0 + (n % bw) + 0.5) * this.node, (y0 + Math.floor(n / bw) + 0.5) * this.node]);
+    for (let n = search.backOf(goal), k = 1; n >= 0 && search.backOf(n) >= 0; n = search.backOf(n), k++) {
+      const x = x0 + (n % bw), y = y0 + Math.floor(n / bw);
+      if (k % ROUTE_THIN === 0 || this.byWall(x, y)) way.push([(x + 0.5) * this.node, (y + 0.5) * this.node]);
+    }
     way.push(a);
     return round(way.reverse());
   }
