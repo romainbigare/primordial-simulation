@@ -6,6 +6,7 @@ import { Draw, Texture, Uniforms } from './gpu';
 import type { LiveFrame } from './live-pass';
 import { SITES_SIDE } from './herds';
 import { BIND } from './layout';
+import { ANIMAL_CELLS } from './animal-cells';
 
 /** Where an animals' draw lies on the map (`herdView`): its rectangle of the target (device px), the metres a pixel of the target
  * takes and the pixels of the screen to a css pixel, the draw's corner as a site cell and the metres into it, the squares in view
@@ -44,6 +45,6 @@ export function herdUniforms(v: HerdView, m: HerdMap, slope: number, keyS = 0, a
 export function herdDraw(f: LiveFrame, v: HerdView, laws: Draw['binds'], herds: Uniforms, keys: Texture, count: number): Draw {
   return {
     rect: [v.x0, v.y0, v.x1 - v.x0, v.y1 - v.y0], instances: count,
-    binds: { ...laws, ...f.depth, [BIND.herds]: herds.buffer, [BIND.detailTex]: v.detail, [BIND.detailSampler]: 'tile', [BIND.animalsTex]: v.animals, [BIND.keys]: keys },
+    binds: { ...laws, ...f.depth, [BIND.herds]: herds.buffer, [BIND.detailTex]: v.detail, [BIND.detailSampler]: 'tile', [BIND.animalsTex]: v.animals, [BIND.animalCells]: ANIMAL_CELLS, [BIND.keys]: keys },
   };
 }

@@ -112,7 +112,7 @@ The page numbers are made with software GL (llvmpipe), which gives no GPU time a
 programs still being made, so the time of a month in the page itself was 1.2 to 1.8 s. The GPU memory of the detail
 (photographs and plants) adds up to 63 MB on a phone (`web/src/detail.ts`; 87 MB with the animals) once the view comes close. The animals' sprites
 (74 of the 262 layers: 98 MB of the 349 MB at 512 texels a side) are an array of their own, on the card only while an
-animal stands within one view of the view and for a minute after. The trees' depth is kept for the picture shown and the
+animal stands within one view of the view and for a minute after. Their files (`animals*.png`, premultiplied light packed by the cells' boxes) are 19.3 MB at 512 texels a side and 5.8 MB at 256 (the phone's). The trees' depth is kept for the picture shown and the
 one drawn into only; the pictures about the view write none.
 
 The ways of the takers (`ways`, `view/src/ways.rs`), on the live page's world (seed 1, size 32, band 20 to 65, the takers placed at year 10, as `new_world` makes it; stepped by `step_month`). A way is 16 bytes. The list is made again once a year, so its bytes change at most once a year; made again after each month they changed every month (about 10 ways a month moved by half or by double).

@@ -7,8 +7,9 @@
 // a few million pixels).
 
 /** A strip handed in: its image, its first layer's number, whether its layers are cut-outs, how many of its first
- * layers hold numbers, not colours (detail.ts `NUMBER_LAYERS`), the side of its layers and the cut-outs' cover. */
-interface Strip { strip: ImageBitmap; first: number; cutOut: boolean; numbers: number; side: number; cut: number }
+ * layers hold numbers, not colours (detail.ts `NUMBER_LAYERS`), whether its colours are premultiplied by their cover (the animals'), the side of its
+ * layers and the cut-outs' cover. */
+interface Strip { strip: ImageBitmap; first: number; cutOut: boolean; numbers: number; premultiplied: boolean; side: number; cut: number }
 const host = self as unknown as { postMessage(m: unknown, transfer: Transferable[]): void; onmessage: ((e: MessageEvent<Strip>) => void) | null };
 
 /** The light of an sRGB level `c` (0..1, IEC 61966-2-1), which the GPU reads an sRGB texel as (detail.ts
@@ -30,8 +31,9 @@ function srgbByte(x: number): number {
  * their cover's edge at cover `cut`, tex.wgsl `model_texel`), each level's cover scaled so as many of its texels show
  * as of level 0 (Castaño 2010), so a crown of fine leaves keeps its cover far away and does not fade to a haze. With
  * `numbers`, the layers hold numbers, not colours: each level is their mean, and each is written as the sRGB byte whose
- * light is that number, so the GPU reads it back. */
-function photoMips(base: Uint8Array, layers: number, cutFrom: number, side: number, cut: number, numbers: boolean): Uint8Array[] {
+ * light is that number, so the GPU reads it back. With `premultiplied`, each colour is already its cover's share of the colour (the animals'), so a
+ * level's colour is the plain mean of the four texels' (the cover's mean too). */
+function photoMips(base: Uint8Array, layers: number, cutFrom: number, side: number, cut: number, numbers: boolean, premultiplied: boolean): Uint8Array[] {
   const out = [base], area = side * side, mips = Math.log2(side) + 1;
   const showing = (level: Uint8Array, l: number, n: number) => { let k = 0; for (let i = 0; i < n; i++) k += level[4 * (l * n + i) + 3] >= cut ? 1 : 0; return k / n; };
   const shown = Array.from({ length: layers }, (_, l) => (l >= cutFrom ? showing(base, l, area) : 0));
@@ -47,10 +49,11 @@ function photoMips(base: Uint8Array, layers: number, cutFrom: number, side: numb
         // The four texels' places, and the texel's own.
         const t0 = 4 * ((l * 2 * s + 2 * y) * 2 * s + 2 * x), t1 = t0 + 4, t2 = t0 + 8 * s, t3 = t2 + 4;
         const o = 4 * ((l * s + y) * s + x);
-        // The colour is the mean of the texels by their cover, so a cut-out's mips do not take the black about it.
+        // The colour is the mean of the texels by their cover, so a cut-out's mips do not take the black about it (a premultiplied colour is the mean as it is).
         const a0 = bytes[t0 + 3], a1 = bytes[t1 + 3], a2 = bytes[t2 + 3], a3 = bytes[t3 + 3], sum = a0 + a1 + a2 + a3;
+        const [w0, w1, w2, w3, weights] = premultiplied ? [1, 1, 1, 1, 4] : [a0, a1, a2, a3, sum];
         for (let c = 0; c < 3; c++) {
-          made[o + c] = sum > 0 ? (a0 * from[t0 + c] + a1 * from[t1 + c] + a2 * from[t2 + c] + a3 * from[t3 + c]) / sum : 0;
+          made[o + c] = weights > 0 ? (w0 * from[t0 + c] + w1 * from[t1 + c] + w2 * from[t2 + c] + w3 * from[t3 + c]) / weights : 0;
           next[o + c] = srgbByte(made[o + c]);
         }
         next[o + 3] = (sum + 2) >> 2;
@@ -75,12 +78,12 @@ function keepShown(level: Uint8Array, l: number, n: number, shown: number, cut: 
 }
 
 host.onmessage = e => {
-  const { strip, first, cutOut, numbers, side, cut } = e.data;
+  const { strip, first, cutOut, numbers, premultiplied, side, cut } = e.data;
   const c = new OffscreenCanvas(side, side), g = c.getContext('2d')!;
   for (let y = 0, layer = first; y < strip.height; y += side, layer++) {
     g.clearRect(0, 0, side, side);
     g.drawImage(strip, 0, -y);
-    const levels = photoMips(new Uint8Array(g.getImageData(0, 0, side, side).data.buffer), 1, cutOut ? 0 : 1, side, cut, layer - first < numbers);
+    const levels = photoMips(new Uint8Array(g.getImageData(0, 0, side, side).data.buffer), 1, cutOut ? 0 : 1, side, cut, layer - first < numbers, premultiplied);
     host.postMessage({ layer, levels }, levels.map(l => l.buffer));
   }
   strip.close();
