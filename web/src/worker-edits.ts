@@ -1,0 +1,87 @@
+// What the world's worker (worker.ts) answers of the player's hand: the questions about a place, the flood's course, the brush,
+// the settling of a stroke, undo, and the world saved. Each answer is posted to the page in the order asked.
+import { bytes, handIn, host, moved, preview, run, text } from './worker-core';
+import { postFrame, reliefSent, sentRelief } from './worker-frame';
+import type { Command } from './worker-types';
+
+/** Answer `m` if it is one of the edits' and the core stands; whether it was. */
+export function edit(m: Command): boolean {
+  const core = run.core;
+  if (!core) return false;
+  if (m.cmd === 'probe') host.postMessage({ kind: 'probe', text: text(core.probe(...m.at)) }, []);
+  else if (m.cmd === 'runup') {
+    // How far a wave runs up the land, by the core's rule (wasm/src/edit/reads.rs `run_up`).
+    const runup = bytes(core.run_up(m.at[0], m.at[1], m.radius, m.height, m.tool), core.out_len());
+    host.postMessage({ kind: 'runup', runup }, [runup.buffer]);
+  }
+  else if (m.cmd === 'splash') host.postMessage({ kind: 'splash', height: core.splash_height(m.crater) }, []);
+  else if (m.cmd === 'course') {
+    // A flood's course begins, or one more wave joins it (wasm/src/course.rs).
+    const [x, y] = m.at, began = m.op === 'begin' ? core.course_begin(x, y, m.radius, m.amount, m.tool) : core.course_join(x, y, m.radius, m.amount, m.tool, m.time);
+    host.postMessage({ kind: 'course', began: began !== 0 }, []);
+  }
+  else if (m.cmd === 'courseRain') host.postMessage({ kind: 'course', began: core.course_rain() !== 0 }, []);
+  else if (m.cmd === 'courseAdvance') {
+    // The course under way advanced to a course time, and its frame (wasm/src/course.rs `course_advance`).
+    const frame = bytes(core.course_advance(m.until), core.out_len());
+    host.postMessage({ kind: 'courseFrame', course: frame }, [frame.buffer]);
+  }
+  else if (m.cmd === 'courseEnd') courseEnd(core.course_end());
+  else if (m.cmd === 'brush') {
+    // The brush between two months at the places of a paint (wasm/src/edit/reads.rs `brush`): its answer says whether the
+    // page is sent the preview of the ground it moved (of the part the paint may have moved, or whole; drawn till the
+    // page's ground shows it) and a frame (with the relief of the ground's new version, where it built the samples
+    // again).
+    const answer = handIn(m.stamps.buffer as ArrayBuffer, () => core.brush(m.tool, m.radius, m.row));
+    const sends = JSON.parse(answer) as { preview: '' | 'paint' | 'whole'; frame: boolean; refused?: string };
+    if (sends.refused) throw new Error(sends.refused);
+    const p = sends.preview ? preview(sends.preview === 'paint') : null;
+    host.postMessage({ kind: 'brushed', text: answer, ...(p ? { preview: p } : {}) }, p ? moved(p) : []);
+    if (sends.frame) postFrame('frame', true);
+  }
+  else if (m.cmd === 'save') {
+    // The world as a snapshot file (wasm/src/world.rs `save_world`).
+    const saved = bytes(core.save_world(), core.out_len());
+    host.postMessage({ kind: 'saved', saved, year: core.year() }, [saved.buffer]);
+  }
+  else if (m.cmd === 'settle') settle();
+  else if (m.cmd === 'undo') {
+    // The world as before the last stroke (`undo`): its frame, the relief of its ground's new version, and the preview
+    // of what moved since the ground the page shows.
+    const done = text(core.undo()), p = preview();
+    host.postMessage({ kind: 'undone', text: done, preview: p }, moved(p));
+    postFrame('frame', true);
+  }
+  else if (m.cmd === 'groundShown') {
+    // The page's ground shows the samples of this version now: what edits moved since (`preview`).
+    core.ground_shown(m.version);
+    const p = preview();
+    host.postMessage({ kind: 'preview', preview: p }, moved(p));
+  }
+  else return false;
+  return true;
+}
+
+/** The course laid on the world (wasm/src/course.rs `course_end`, whose answer is at `at`): the page is sent the ground it
+ * moved, and a frame. */
+function courseEnd(at: number): void {
+  const sends = JSON.parse(text(at)) as { preview: '' | 'paint' | 'whole'; frame: boolean; changed: boolean };
+  const p = sends.preview ? preview(sends.preview === 'paint') : null;
+  host.postMessage({ kind: 'courseEnded', changed: sends.changed, ...(p ? { preview: p } : {}) }, p ? moved(p) : []);
+  if (sends.frame) postFrame('frame', true);
+}
+
+/** The stroke ends: what its edits start that takes no time runs at once (`settle`), and its frame shows it. The relief of
+ * the ground's new version is sent first, before the world settles, so the page's ground is made again meanwhile. */
+function settle(): void {
+  const c = run.core!, at = c.settled_relief(), n = c.out_len();
+  if (n > 0) {
+    const relief = bytes(at, n), version = c.ground_version() + 1;
+    sentRelief(version);
+    host.postMessage({ kind: 'relief', relief, reliefVersion: reliefSent() }, [relief.buffer]);
+  }
+  const answer = text(c.settle());
+  host.postMessage({ kind: 'settled', text: answer }, []);
+  // A stroke's end sends a frame where the world changed since the last (a lake's paint sent its own).
+  if ((JSON.parse(answer) as { frame: boolean }).frame) postFrame('frame', true);
+}

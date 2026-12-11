@@ -27,14 +27,14 @@ Kinds:
 - world: the world shown. from: new (made by the page), saved (opened from a snapshot) or tape. meta: its
   seed, size, metres a square, latitudes. asked and page_query: the New world form's settings; the page
   opened with page_query added to its address makes the same new world.
-- state: the date (year), play or pause, speed (months a second), the layer, the god tool, the view.
+- state: the date (year), whether the world runs, the gear (0 real time, 1 to 4 shares of the device's most), why the world holds, the layer, the god tool, the view.
 - view: the view moved or zoomed. centre_sq and centre_m: the middle of the view; window_sq: x, y, w, h of
   the part of the map in view; px_per_sq; m_per_px; zoom (1 = the map fits); tile: the ground tile at the
   middle at the depth drawn (depth, col, row), and the tiles kept and still to come in view.
 - pointer: a finger or the mouse went down, up or was cancelled on the map (px, sq, tool on, moved_px, held_ms).
 - control: a button or a choice was tapped (its id and words). change: a setting changed (its value).
   key: a key pressed. visible: the page hidden or shown. screen: the window resized.
-- play, speed, layer, powers, stroke-start, stroke-end: what the player did, as the page did it.
+- gear, hold, hold-stale, play (a tape), layer, powers, stroke-start, stroke-end: what the player did, as the page did it (hold: the world holds or is let go and why; hold-stale: the guard let go of a hold older than a minute).
 - perf: once a second. fps; slow_frames (gaps over 100 ms); worst_frame_ms; timer_late_ms (how late the
   page's timer ran: the page's thread was busy); long_tasks_ms; page_draw_ms, page_world_frames_ms,
   page_tiles_ms, page_detail_ms (sending the ground's detail to the GPU), page_programs_ms (making the GPU's

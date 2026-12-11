@@ -13,7 +13,9 @@ const modules = Object.keys(bundled.metafile.inputs).map(f => f.replace(/^dist\/
 // The live world's two workers (the world's and the ground's tiles') and the detail's (its strips' levels) run on
 // their own: the page holds their scripts as text and starts them from Blobs.
 const script = n => transformSync(readFileSync(`dist/.js/${n}.js`, 'utf8').replace(/^export \{\};$/gm, ''), MINIFY).code;
-const worker = script('worker'), tiles = script('tiles-worker'), detail = script('detail-worker');
+// (The world's worker is split in files: esbuild joins them into one script of its own scope.)
+const worker = (await build({ entryPoints: ['dist/.js/worker.js'], bundle: true, format: 'iife', write: false, ...MINIFY })).outputFiles[0].text;
+const tiles = script('tiles-worker'), detail = script('detail-worker');
 // The strips' files of the ground's detail, by group (textures/strips.json, written by the bake tools).
 const strips = JSON.parse(readFileSync('textures/strips.json', 'utf8'));
 // The animals baked (textures/animals.json, written by the bake tool: animal-form.ts).

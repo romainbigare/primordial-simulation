@@ -503,11 +503,21 @@ view, so a place keeps its colour after any pan or zoom.
 
 ### 10.6 Time
 
-Play, pause and speeds; a tape has a timeline with its events and charts of its series. The core steps a month (or
-several) at a time; the page never jumps to the new frame. `web/src/between.ts` is the one clock between two frames of
-the world: `share` goes from 0 at the frame before to 1 at the latest at an even pace, over the time the world takes to
-the next frame at the speed asked. It also holds the world time shown (the frame before's time + share × the gap) and
-the page's real time. A pause finishes the blend to the frame the pause brings (the date shown is the core's); an edit's
+A live world always runs: there is no pause. One button in the middle of the bar sets the gear (`web/src/gear.ts`,
+`gear-law.ts`): real time (a year in 120 s), then 25, 50, 75 and 100 % of the device's most. A share is the share of
+its time the world's worker is busy: after a tick that was busy for `t` ms it rests `t (1 - share) / share` ms
+(`worker-pace.ts`), so the rest is true idle time and nothing is measured first; no gear is slower than real time.
+The worker never waits for the page: it posts a frame only after the page answered the last, and the page answers no
+sooner than twice the time a whole map takes, and never while the view moves or a finger is down (`live.ts`). The world
+holds in three cases (`web/src/gear-hold.ts`): while a stroke of a god tool runs, while a flood's course runs (the date
+waits), and while the picture tool holds it; a hold older than a minute with no finger down is let go by a guard after it
+laid the course and settled the stroke. With a tool in the hand the world runs at real time at most. A tape has a
+timeline with its events and charts of its series, its own play and pause in the time bar, and five speeds on the same
+button. The core steps a month (or several) at a time; the page never jumps to the new frame. `web/src/between.ts` is the
+one clock between two frames of the world: `share` goes from 0 at the frame before to 1 at the latest at an even pace, over
+the time the world takes to the next frame (a month at real time, else the time since the last frame came). It also holds
+the world time shown (the frame before's time + share × the gap) and the page's real time. A hold brings the blend under
+way to its end in 0.8 s (the date shown is the core's); an edit's
 frame, a new or opened world and a tape's frames show at once; a frame that comes while a blend is under way waits till it
 is done. The shaders read the same numbers from the live map's uniforms (`lib/between.wgsl`).
 
@@ -521,7 +531,7 @@ settlements, fields):
   pixels: snow climbs a slope as the temperature falls, a flood's water recedes as its depth falls.
 - Labels, ids and kinds that cannot blend switch from the frame before's to the latest's at a time of the share seeded
   by the place (`between_label`): a change spreads over the gap, it does not flip everywhere at once.
-- Things that move get their place as a pure function of their seed and the world time shown, so a pause, a play and a
+- Things that move get their place as a pure function of their seed and the world time shown, so a hold, a run and a
   picture taken at a given share agree. What loops in real time (a gait, the water's surface, flames) runs on the real
   time, never on the world's.
 
@@ -627,8 +637,10 @@ Where the world cannot do it (nothing to burn), the tool says why in plain words
 
 ### 11.2 One timeline
 
-An action lands at the next step boundary and is saved in the tape as an edit event. A stroke can be undone. To see
-"200 years later" the player goes on and watches. **Planned:** a save before each action (a file, not a second
+An action lands at the next step boundary and is saved in the tape as an edit event. A stroke can be undone, until the
+next month lands. There is no pause: a tool is used on the running world. While a tool is in the hand the world runs at
+real time at most, so the tool answers at once; it holds still while a stroke runs and while a flood's course runs (the
+date waits; `web/src/gear-hold.ts`, 10.6). To see "200 years later" the player goes on and watches. **Planned:** a save before each action (a file, not a second
 timeline); a "then and now" view against the snapshot of the action's year; "what happened since" as a short story.
 
 ### 11.3 How the tools are built (must)

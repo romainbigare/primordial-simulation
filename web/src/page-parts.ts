@@ -1,7 +1,9 @@
 // The parts of the page, made once and joined: the map, the layers drawn over it (plants, animals, fire, floods, bodies),
 // god mode and its effects, the debug log, and the panels. What they ask of the page's actions (page-view.ts,
 // page-play.ts, page-live.ts) they ask by name when it happens, so the parts and the actions refer to each other.
-import { Speed } from './speed';
+import { Gear } from './gear';
+import { WorldHold } from './gear-hold';
+import { REAL_RATE } from './gear-law';
 import { TrailBook } from './trail-book';
 import { wetOf } from './earth';
 import { MapView } from './map';
@@ -35,9 +37,8 @@ import { BootWatch } from './boot-watch';
 import { SeaMasks } from './sea-mask';
 import { pageOverlay } from './page-overlay';
 import { DebugLog } from './debug';
-import { between } from './between';
 import { $, pageState as page } from './page-state';
-import { godOn, setGod, togglePlay } from './page-play';
+import { applyGear, godOn, holdChanged, setGod } from './page-play';
 import { fail, inspect, repaint, setFrame, setLayer, showStats } from './page-view';
 import { viewSoon } from './page-live';
 
@@ -49,7 +50,7 @@ export const map = new MapView($<HTMLCanvasElement>('cv'), () => inspect(), () =
 export const debug = new DebugLog($<HTMLButtonElement>('dbg-btn'), $<HTMLButtonElement>('dbg-flag'), $('dbg-note'), $('map'), {
   world: () => page.world && { meta: page.world.meta, from: page.live ? (page.saved ? 'saved' : 'new') : 'tape', asked: page.live && !page.saved ? page.worldAsked : null },
   year: () => page.world?.meta.frames[page.frame].year ?? null,
-  playing: () => page.playing, busy: () => boot.up || page.growing, speed: () => speed.value, layer: () => page.layer,
+  playing: () => (page.live ? !holds.has() : page.playing), busy: () => boot.up || page.growing, least: () => REAL_RATE, gear: () => gear.value, held: () => holds.why(), probeMs: () => page.live?.probeMs ?? 0, layer: () => page.layer,
   tool: () => (page.live && godOn() ? god.brushNow() : null),
   view: () => map.view(), placeAt: (x, y) => map.placeAt(x, y),
   tiles: (x = 0, y = 0) => {
@@ -107,7 +108,7 @@ const seaMasks = new SeaMasks();
 const seaMask = (): SeaMask | null => (page.world ? seaMasks.of(page.world, page.frame) : null);
 export const god = new God({
   holdBox: $('god-hold'), panel: $('god-panel'), redraw: () => map.redraw(), squareM: () => page.world?.meta.cell_m ?? 1,
-  picked: () => { if (page.playing) togglePlay(); }, close: () => setGod(false), burnt: (b, strike, lit, hot) => front.burnt(b, strike, lit, hot),
+  toolOn: () => applyGear(), held: on => (on ? holds.add('stroke', performance.now()) : holds.drop('stroke')), close: () => setGod(false), burnt: (b, strike, lit, hot) => front.burnt(b, strike, lit, hot),
   slain: (records, stroke) => bodies.slain(records, stroke), struck: (at, craterM) => bodies.struck(at, craterM), undid: stroke => bodies.undo(stroke),
   aim: () => (PHONE.matches && page.world ? map.sightAt() : null), course,
   ground: () => [page.live?.version ?? 0, page.land?.told ?? 0], burning: () => fire.playing(),
@@ -146,4 +147,8 @@ export const animalsPanel = new AnimalsPanel($('panel-animals'), herdMarks, (x, 
 }, () => map.redraw());
 map.tapped = (x, y) => { const d = signs.under(x, y); if (d) animalsPanel.lookAtHerd(d); return d !== null; };
 animalsPanel.centre = () => { const [x, y] = map.sightAt(), m = page.world?.meta.cell_m ?? 1; return [x * m, y * m]; };
-export const speed = new Speed($('speed-btn'), $('panel-speed'), s => { page.live?.rate(s); between.retime(1000 / s, page.playing); debug.event('speed', { months_per_s: s }); });
+/** The gear the player set, on the bar's middle button (gear.ts), and the reasons the world holds (gear-hold.ts). */
+export const gear = new Gear($('gear'), () => applyGear());
+export const holds = new WorldHold();
+holds.changed = holdChanged;
+course.onHold = on => (on ? holds.add('course', performance.now()) : holds.drop('course'));
