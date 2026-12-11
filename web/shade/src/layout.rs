@@ -10,9 +10,10 @@ use std::collections::BTreeMap;
 use view::layout::{numbers, records, Number};
 
 /// Numbers only the page holds, in both its languages: name, the one-line doc, the value.
-const PAGE_NUMBERS: [(&str, &str, Number); 35] = [
+const PAGE_NUMBERS: [(&str, &str, Number); 36] = [
     ("KEYS_ACROSS", "The keys of one row of the key texture (members.wgsl).", Number::Whole(64)),
     ("KEY_TEXELS", "The texels a key takes in the key texture (members.wgsl).", Number::Whole(3)),
+    ("KEYS_EPOCH_S", "The epoch the times of keys are told from moves on by this many real seconds (walk-keys.ts); a sway of a whole number of cycles in it runs on across epochs (members.wgsl).", Number::Real(1024.0)),
     ("ANIMAL_CODE", "The code of a key's animal and pose is `animal * ANIMAL_CODE + pose` (members.wgsl).", Number::Whole(16)),
     (
         "ANIMAL_LOOKUP_ACROSS",

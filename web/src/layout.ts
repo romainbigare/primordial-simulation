@@ -65,6 +65,8 @@ export const GRAVITY = 9.81;
 export const KEYS_ACROSS = 64;
 /** The texels a key takes in the key texture (members.wgsl). */
 export const KEY_TEXELS = 3;
+/** The epoch the times of keys are told from moves on by this many real seconds (walk-keys.ts); a sway of a whole number of cycles in it runs on across epochs (members.wgsl). */
+export const KEYS_EPOCH_S = 1024.0;
 /** The code of a key's animal and pose is `animal * ANIMAL_CODE + pose` (members.wgsl). */
 export const ANIMAL_CODE = 16;
 /** The texels of one row of the animals' lookup texture, an even number (lib/animals.wgsl `cell_box`, animal-store.ts). */

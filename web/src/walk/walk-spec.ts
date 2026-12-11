@@ -15,7 +15,7 @@ const TRAVEL_REACH_SHARE = 0.1;
 const GRAZE_STEP_DUTY = 0.5, HUNT_STEP_DUTY = 1;
 /** A forager goes in strides: in each `SUB_S` s it stands for part of it and walks for the share of it its kind steps. A forage leg is
  * `LEG_SUBS` of them (`LEG_S` s) long. */
-export const SUB_S = 30, LEG_SUBS = 6, LEG_S = SUB_S * LEG_SUBS;
+export const SUB_S = 10, LEG_SUBS = 18, LEG_S = SUB_S * LEG_SUBS;
 
 /** What a group is made of: its square (column `sx`, row `sy`, `side` m wide), its slot, its place among the slot's groups, its company
  * and the members it holds at most and their ranks, its draws; its home range's radius, m, its animal (the library's index), whether that
