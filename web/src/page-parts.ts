@@ -18,6 +18,7 @@ import { HerdMarks } from './herd-badges';
 import { AnimalView } from './animal-view';
 import { Lines } from './lines';
 import { testLines } from './lines-test';
+import { Signs } from './signs';
 import { Chases } from './walk/walk-chases';
 import { AnimalsPanel } from './animals-panel';
 import { Flames } from './flames';
@@ -85,8 +86,10 @@ fire.played = begun => { if (!begun) repaint(); map.forgetAround(); };
 export const vegetation = new Vegetation(fire);
 /** The animals over it (the takers of the core's frames). */
 export const creatures = new Creatures(chases, trailBook, animalView);
-/** The herds marked over the map by hand (badges, rings, trails). */
-export const herdMarks = new HerdMarks(animalView);
+/** The signs of the herds the card draws over the map (badges, rings: signs.ts), and the herds and trails marked by hand (herd-badges.ts). */
+export const signs = new Signs(() => map.wake());
+export const herdMarks = new HerdMarks(animalView, signs);
+signs.poll = () => herdMarks.check();
 export const flames = new Flames(fire);
 /** A flood's course in the core (waves that come ashore, a storm) and the water it draws on the live layer. */
 export const course = new FloodCourse(() => page.live?.course ?? null, () => map.wake());
@@ -98,7 +101,7 @@ export const bodies = new Bodies(creatures, fire);
 map.layer = vegetation;
 /** The long ways and the paths, white lines over the map (lines.ts). */
 export const lines = new Lines(animalView, testLines, () => map.wake());
-map.live.layers = [floodLive, creatures, bodies, flames, lines];
+map.live.layers = [floodLive, creatures, bodies, flames, lines, signs];
 /** God mode: the tools that edit the live world (live world only), shown while the god button is pressed. */
 export const front = new FireFront(fire);
 /** The sea's squares of the world open now (the waves' shore). */
@@ -143,7 +146,7 @@ export const animalsPanel = new AnimalsPanel($('panel-animals'), herdMarks, (x, 
   const across = Math.min(mapBox.clientWidth, bottom) * FIND_SHARE;
   map.lookAt(x / cellM, y / cellM, (cellM * across) / wide, mapBox.clientWidth / 2, bottom / 2);
 }, () => map.redraw());
-map.tapped = (x, y) => { const d = herdMarks.herdUnder(x, y); if (d) animalsPanel.lookAtHerd(d); return d !== null; };
+map.tapped = (x, y) => { const d = signs.under(x, y); if (d) animalsPanel.lookAtHerd(d); return d !== null; };
 animalsPanel.centre = () => { const [x, y] = map.sightAt(), m = page.world?.meta.cell_m ?? 1; return [x * m, y * m]; };
 /** The gear the player set, on the bar's middle button (gear.ts), and the reasons the world holds (gear-hold.ts). */
 export const gear = new Gear($('gear'), () => applyGear());

@@ -32,6 +32,12 @@ test('the list reads a slot\'s strength and the kills after the lots', () => {
   assert.deepEqual(t.kills, [{ cell: 9, preyGroup: 3, eaterGroup: 2, members: 2.25 }]);
 });
 
+test('a list is read once, whoever asks for it', () => {
+  const list = new Uint8Array(new Uint32Array([0]).buffer);
+  assert.equal(herds.readTakers(list), herds.readTakers(list));
+  assert.notEqual(herds.readTakers(list), herds.readTakers(new Uint8Array(list)));
+});
+
 /** A prey slot and an eater slot of one cell of `q` squares (slot rows 1 and 2), the prey that held `was` and holds `is` members, `out` of those
  * that vanish walking away; the hunters stand throughout. */
 const killers = (q, [was, is, out], hunters) => [{ row: 1, slot: 1, was, is, out }, { row: 2, slot: 2, was: hunters, is: hunters, out: 0 }];

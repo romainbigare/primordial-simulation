@@ -16,8 +16,17 @@ export interface TakerFlow { from: number; fromSlot: number; to: number; toSlot:
 /** The takers of every cell that holds any, the lots that landed in the month before them, and the kills of that month. */
 export interface Takers { cells: TakerCell[]; flows: TakerFlow[]; kills: TakerKill[] }
 
-/** Read the takers' list `bytes` (view/src/herds.rs; the words' places are the generated layout's). */
+/** The list last read and what it held: a frame's list is read once, whoever asks for it (`readTakers`). */
+let lastBytes: Uint8Array | null = null, lastTakers: Takers | null = null;
+
+/** Read the takers' list `bytes` (view/src/herds.rs; the words' places are the generated layout's): once for each list, the same takers to
+ * every reader of it. */
 export function readTakers(bytes: Uint8Array): Takers {
+  if (bytes !== lastBytes || !lastTakers) { lastTakers = readList(bytes); lastBytes = bytes; }
+  return lastTakers;
+}
+
+function readList(bytes: Uint8Array): Takers {
   if (bytes.length < 4) return { cells: [], flows: [], kills: [] };
   const v = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
   const u = (i: number) => v.getUint32(4 * i, true), f = (i: number) => v.getFloat32(4 * i, true);
@@ -60,10 +69,12 @@ export const pickOfSlot = (kg: number, genes: SlotLife['genes']): Pick | null =>
 /** What a slot's members are drawn as and how long they are: of the frame that holds some. */
 function lookOf(a: SlotLife | undefined, b: SlotLife | undefined): { pick: Pick | null; adultKg: number; adult: number; young: number } {
   const s = b && b.adults + b.young > 0 ? b : a ?? b!;
-  const adult = s.adultKg > 0 ? s.adultKg : s.youngKg / YOUNG_MASS_SHARE;
+  const adult = adultKgOf(s);
   const young = s.youngKg > 0 ? s.youngKg : s.adultKg * YOUNG_MASS_SHARE;
   return { pick: pickOfSlot(adult, s.genes), adultKg: adult, adult: lengthOf(adult), young: lengthOf(young) };
 }
+/** The mass of an adult of slot `s`, kg: its own, or where it holds none a young member's over `YOUNG_MASS_SHARE`. */
+export const adultKgOf = (s: SlotLife): number => (s.adultKg > 0 ? s.adultKg : s.youngKg / YOUNG_MASS_SHARE);
 /** The share of an adult's mass a young member weighs, where one of the two groups holds none to say. */
 const YOUNG_MASS_SHARE = 0.1;
 

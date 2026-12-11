@@ -18,6 +18,8 @@ const CELL_M = 4096;
 const SPRITES_MOST_MS = 120000;
 /** The longest wait for a program to be made, ms. */
 const PROGRAM_MOST_MS = 120000;
+/** A layer that lays out over frames does so at the clock this many seconds before the scene's start: what fades in is whole by then. */
+const LAID_BEFORE_S = 10;
 /** How often a wait looks again, ms. */
 const POLL_MS = 20;
 
@@ -80,6 +82,8 @@ async function load(scene: Scene, png: number[] | null): Promise<{ ms: number }>
   await until(`programs ${programs.join(', ')}`, () => programs.every(name => b.gpu.ready(name)), PROGRAM_MOST_MS);
   animalsWanted(scene.camera.mpp / b.scale);
   await until('the animals\' sprites', () => !detailComing() && groundAnimals(b.gpu).w > 1, SPRITES_MOST_MS);
+  // (A layer that lays out over frames is shown a frame first, and waited for.)
+  if (b.layers.some(l => l.ready)) { frame(-LAID_BEFORE_S); await until('the layers laid out', () => b.layers.every(l => l.ready?.() ?? true), PROGRAM_MOST_MS); }
   return { ms: performance.now() - t0 };
 }
 

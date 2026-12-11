@@ -7,7 +7,8 @@
 import { World } from './data';
 import { TakerCell, pickOfSlot } from './herds';
 import { Herd } from './herd-places';
-import { HerdMarks, colourOf, shortCount } from './herd-badges';
+import type { HerdMarks } from './herd-badges';
+import { colourOf, shortCount } from './herd-colours';
 
 /** The lengths of trail the player may pick, months. */
 const TRAIL_MONTHS = [1, 3, 6, 12];

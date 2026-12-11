@@ -107,6 +107,7 @@ than the 1.5 s a held meteor shower waits between settles; at 32 it is not.
 | The lines (`web/src/lines.ts`, `lines.wgsl`) | 1 draw call; 64 bytes a segment in the data texture (4 texels of 4 floats), 16 KB a row of 256 segments, up to 16384 segments (1 MB); written only when the set of lines changes and once more when it has settled (a pan, a zoom and the pulse write 0); a beat at 15 a second at most (8 where the map is drawn at fewer pixels); counted by `test/lines.test.mjs` |
 | Page's GPU memory (MB, view far, no detail) | 108 to 111: tiles 72, land 16, water 7, picture 4.5, cover 4 to 8, trees 3 |
 | Page's JS heap (MB) | 58 |
+| The signs (`web/src/signs.ts`) | 1 draw call; 48 bytes a sign in the data texture, 12288 bytes a row of 256 signs, up to 16384 signs (768 KB); written only when the list changes (a pan, a zoom and a fade write 0); the layout runs as a task of at most 3 ms |
 | At size 64 | world 356 to 368 MB; a month 560 to 750 ms; `frame` 89 ms, 12.6 MB table; `discharge` 56 ms, 4.2 MB |
 
 The page numbers are made with software GL (llvmpipe), which gives no GPU time a frame (`gpu` reads `-`), and with the

@@ -1,18 +1,18 @@
-// The layout of the herds' marks (herd-badges.ts): for a zoom by doublings, the herds gathered into badges where their animals are too small to
+// The layout of the herds' signs (signs.ts): for a zoom by doublings, the herds gathered into badges where their animals are too small to
 // see, and the herds ringed where they are wide enough on the screen. It is made a few herds at a frame (`Layouter.next`), so a world of
-// tens of thousands of herds does not stop the page.
+// tens of thousands of herds does not stop the page (signs.ts runs it as a task of the schedule).
 import type { Herd } from './herd-places';
 
 /** The side of a square of the map whose herds of one animal are first gathered together, css px at the zoom the marks
  * are laid out for; then gatherings of one animal whose middles lie closer than `MERGE_PX` are gathered into one badge,
  * the largest first; and no two badges of any animals stand closer than `APART_PX`. */
 const GATHER_PX = 48, MERGE_PX = 96, APART_PX = 44;
-/** A herd's animals are long enough to be seen from this many css px: no mark is drawn for it then. */
+/** A herd of a group whose animals are long enough to be seen from this many css px is not badged: its animals show. */
 export const SEEN_FROM_PX = 8;
 /** A herd is ringed in place of a badge where its radius takes this many css px. */
 export const RING_FROM_PX = 16;
 /** The layout takes this many ms of a frame at most (the rest waits for the next frame), the clock looked at every `LAYOUT_CHUNK` herds. */
-const LAYOUT_BUDGET_MS = 6, LAYOUT_CHUNK = 64;
+const LAYOUT_BUDGET_MS = 3, LAYOUT_CHUNK = 64;
 
 /** Herds of one animal gathered into one badge: where it stands, map squares from the map's corner (while gathering, the
  * sums of x and y by members; once laid out, its largest herd's place, which is on the ground the herd stands on where a mean
@@ -98,10 +98,13 @@ export class Layouter {
     const s = 2 ** level, mpp = cellM / s, until = performance.now() + LAYOUT_BUDGET_MS;
     while (b.next < b.herds.length && (b.next % LAYOUT_CHUNK !== 0 || performance.now() < until)) {
       const d = b.herds[b.next++];
-      // (A herd of the chosen kind keeps its ring however near, so the herd Find flew to stays marked.)
-      if (d.length / mpp >= SEEN_FROM_PX && d.animal !== chosen) continue;
-      // (A slot's herd, of a square whose groups are not made, is ringed once they are: its place is only the square's.)
-      if (d.radius / mpp >= RING_FROM_PX || d.length / mpp >= SEEN_FROM_PX) { if (d.group) b.ringed.push(d); continue; }
+      // (Only a herd of a group, whose animals are drawn once they are long enough, gives way to them: a herd of a slot, whose group is not made,
+      // keeps its badge however near. A herd of the chosen kind keeps its ring however near, so the herd Find flew to stays marked.)
+      if (d.group) {
+        const seen = d.length / mpp >= SEEN_FROM_PX;
+        if (seen && d.animal !== chosen) continue;
+        if (seen || d.radius / mpp >= RING_FROM_PX) { b.ringed.push(d); continue; }
+      }
       const [x, y] = at(d).map(v => v / cellM);
       const key = `${d.animal},${Math.floor((x * s) / GATHER_PX)},${Math.floor((y * s) / GATHER_PX)}`;
       const g = b.gathered.get(key) ?? { x: 0, y: 0, members: 0, animal: d.animal, lead: d, leadAt: [x, y] };

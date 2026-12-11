@@ -5,8 +5,9 @@
 // of sight, or too small to draw) are marked by their slots: one herd of each of their animals, on dry ground of the square.
 import type { Timetable } from './walk/walk-timetable';
 import type { WalkGroup } from './walk/walk-group';
-import type { SquareSlot } from './herds';
-import { r2 } from './walk/walk-seed';
+import { SquareSlot, TakerCell, adultKgOf, pickOfSlot } from './herds';
+import { lengthOf } from './animal-form';
+import { r2, unit } from './walk/walk-seed';
 import type { GroundPoint } from './ground';
 
 /** How many points of a square a slot's mark tries for dry ground. */
@@ -28,14 +29,14 @@ function herdsOfSquare(table: Timetable, sx: number, sy: number): Herd[] {
 
 /** The herds the marks show of square (`sx`, `sy`): its groups where the timetable made them on the ground read (the squares in
  * sight; `Timetable.madeDownTo`: as far down as the view draws), and for the members of each slot in no group, its animals shorter
- * than that (`slotHerds`), on its dry ground of the ground read (`ground`, x, y m from the map's corner; none: drawn dry). Far off a
+ * than that (`slotHerds`), on its dry ground of the ground read (`ground`, x, y m from the map's corner; where it reads none, the square's own standing liquid, `wetSquare`, says). Far off a
  * square is less than a mark across, and the groups of every square, with their ways, would hold the whole map's animals in the
  * page's memory. So the members of the square are in its marks, whatever the view made of it. */
-export function marksOfSquare(table: Timetable, sx: number, sy: number, ground: (x: number, y: number) => GroundPoint | null): Herd[] {
+export function marksOfSquare(table: Timetable, sx: number, sy: number, ground: (x: number, y: number) => GroundPoint | null, wetSquare: boolean): Herd[] {
   const least = table.madeDownTo(sx, sy), groups = least < Infinity ? herdsOfSquare(table, sx, sy) : [];
   const slots = table.table.bySquare.get(sy * table.w + sx) ?? [];
   const short = slots.flatMap(s => slotHerds(s, s.is - groups.reduce((a, d) => a + (d.group?.spec.slot === s.row ? d.members : 0), 0), least));
-  const home = short.length ? dryHome(sx, sy, table.cellM, ground) : null;
+  const home = short.length ? dryHome(sx, sy, table.cellM, ground, wetSquare) : null;
   return home ? [...groups, ...short.map(d => ({ ...d, home }))] : groups;
 }
 
@@ -49,13 +50,13 @@ function slotHerds(s: SquareSlot, left: number, least: number): Herd[] {
 }
 
 /** Where the marks of square (`sx`, `sy`, of `cellM` m) stand, m from its corner: its middle where no pond reaches the ground
- * (a pond's shore is drawn wider than its level reaches), else the first such point of the R2 sequence over it (the takers live on
+ * (a pond's shore is drawn wider than its level reaches), else the first such point of the R2 sequence over it (where the ground is not read, the square's standing liquid decides for all its points; the takers live on
  * its dry ground; the sequence is fixed, so the mark does not jump), else none: as the walk makes no group with no dry home
  * (walk-timetable.ts `homeOf`), so near no animal is drawn there, no mark is either. */
-function dryHome(sx: number, sy: number, cellM: number, ground: (x: number, y: number) => GroundPoint | null): [number, number] | null {
+function dryHome(sx: number, sy: number, cellM: number, ground: (x: number, y: number) => GroundPoint | null, wetSquare: boolean): [number, number] | null {
   for (let j = 0; j <= DRY_TRIES; j++) {
     const [u, v] = j === 0 ? [0.5, 0.5] : r2(j, [0.5, 0.5]), g = ground((sx + u) * cellM, (sy + v) * cellM);
-    if (!g || !g.ponded) return [u * cellM, v * cellM];
+    if (g ? !g.ponded : !wetSquare) return [u * cellM, v * cellM];
   }
   return null;
 }
@@ -64,4 +65,36 @@ function dryHome(sx: number, sy: number, cellM: number, ground: (x: number, y: n
  * home while its group has no plan for the bout yet (`WalkGroup.settle`: a frame plans as many as its budget allows). */
 export function herdAt(d: Herd, ms: number, cellM: number): [number, number] {
   return d.group?.settle(ms / 1000) ? d.group.middleAt(ms / 1000) : [d.sx * cellM + d.home[0], d.sy * cellM + d.home[1]];
+}
+
+/** The streams of a cell's slot the first place of its herd is drawn from (walk-seed.ts `unit`). */
+const SHIFT_STREAMS = [41, 42];
+
+/** The herds of the cells `cells` of the takers alone, for the signs to show before any ground is read or any group made: of each slot, one
+ * herd of each animal it is drawn as, whole in a point of its cell that no standing liquid of the squares `wet` (a byte each, on a map `w`
+ * squares across; none: dry) covers, the first of the R2 sequence over the cell's squares, from a point the cell and slot seed; so the point
+ * never moves and the herd is never in the sea. Its members are the slot's, whole, its radius none, its group none. */
+export function coarseHerds(cells: TakerCell[], wet: Uint8Array | null, w: number, cellM: number): Herd[] {
+  const out: Herd[] = [];
+  for (const c of cells) {
+    const west = Math.round(c.west), north = Math.round(c.north), across = Math.max(Math.round(c.east) - west, 1), down = Math.max(Math.round(c.south) - north, 1);
+    for (const s of c.slots) {
+      const members = Math.floor(s.adults + s.young), adultKg = adultKgOf(s), pick = members > 0 ? pickOfSlot(adultKg, s.genes) : null;
+      if (!pick) continue;
+      const shift: [number, number] = [unit(c.cell, s.slot, SHIFT_STREAMS[0]), unit(c.cell, s.slot, SHIFT_STREAMS[1])];
+      let home: [number, number] = [0, 0], at: number[] = [west, north];
+      for (let j = 0; j <= DRY_TRIES; j++) {
+        const [u, v] = r2(j, shift), x = u * across, y = v * down, sx = west + Math.floor(x), sy = north + Math.floor(y);
+        const dry = !wet || !wet[sy * w + sx];
+        if (j === 0 || dry) { at = [sx, sy]; home = [(x - Math.floor(x)) * cellM, (y - Math.floor(y)) * cellM]; }
+        if (dry) break;
+      }
+      const parts: [number, number][] = [[pick.first, pick.shapes[0]], [pick.second, pick.shapes[1]]];
+      const first = pick.first === pick.second ? members : Math.floor(members * pick.share), counts = [first, members - first];
+      parts.forEach(([animal, shape], i) => {
+        if (counts[i] > 0) out.push({ sx: at[0], sy: at[1], members: counts[i], animal, length: lengthOf(adultKg) * shape, home, radius: 0, ways: { range: Math.min(s.roamM, cellM / 2) }, group: null });
+      });
+    }
+  }
+  return out;
 }

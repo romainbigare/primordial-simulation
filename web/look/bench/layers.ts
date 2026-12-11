@@ -8,6 +8,7 @@ import type { LiveLayer } from '../../src/live-pass';
 import type { Scene } from './scene';
 import { lines } from './lines';
 import { members } from './members';
+import { signs } from './signs';
 
 /** What a layer is made with: the bench's GPU, its map, the scene's origin on it (m), and the real time the scene starts at (s). */
 export interface BenchCtx { gpu: Gpu; map: HerdMap; origin: [number, number]; clockS: number }
@@ -17,6 +18,8 @@ export interface BenchLive extends LiveLayer {
   follows?(t: number): [number, number] | null;
   /** Let go of the textures it made (the scene is replaced). */
   drop?(): void;
+  /** Whether what it lays out is made (the bench draws once, then waits for it, before the pictures). */
+  ready?(): boolean;
 }
 
 /** A program of the live layer, fed by the scene. */
@@ -30,4 +33,4 @@ export interface BenchLayer {
 }
 
 /** The layers, first drawn first. */
-export const LAYERS: BenchLayer[] = [members, lines];
+export const LAYERS: BenchLayer[] = [members, lines, signs];
