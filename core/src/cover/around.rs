@@ -4,7 +4,7 @@
 use super::Parts;
 use crate::chem::{Chemistry, Phase};
 use crate::mols::Mols;
-use crate::store::{Moves, Node};
+use crate::store::{Class, Moves, Node};
 use crate::{World, AIR};
 
 /// What the cover of a cell reads of its world in a month (`around`): its ground's temperature, K; of the key liquid in its ground, what is liquid, mol, and
@@ -46,6 +46,14 @@ pub fn over(w: &World, i: usize, (before, area): (f64, f64)) -> [f64; 2] {
         return [0.0; 2];
     }
     [covered * stand.canopy(own), covered * stand.catch(own)]
+}
+
+/// What the cover of cell `i` reads of the world as it stands, with no move open on it: what a recorder of a bare year
+/// reads (`around` with the store as it is).
+pub fn around_now(w: &World, p: &Parts, i: usize) -> Around {
+    let mut moves = Moves::default();
+    moves.open(w, i, Node::new(Class::Life, i));
+    around(w, &moves, p, i)
 }
 
 /// What the cover of cell `i` reads of the world now, through the moves `moves` opened on it.

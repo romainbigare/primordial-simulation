@@ -36,6 +36,8 @@ pub enum Purpose {
     Burn,
     /// The make of the loose ground a stroke of an edit lays (`World::draw_make`)
     Edit,
+    /// The newcomers a garden of the sorted start draws (`worldgen::life::garden`)
+    Nursery,
 }
 
 /// The number of values of a 16-bit uniform.
