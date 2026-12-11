@@ -84,7 +84,8 @@ pub(super) fn run(
     let moved = Moved { a: a.clone(), b: b.clone(), mol: vec![0.0; ng * pairs], heat: vec![0.0; pairs] };
     let v = |len: usize| vec![0.0; len];
     let edges = Edges::of(w, s, ends, cell);
-    let lifts = Lift::of(w, s).at(low, w.cfg.rain_time);
+    let lift = Lift::of(w, s);
+    let mut lifts = lift.at(low, [0.0; 2], w.cfg.rain_time);
     let mut out = Mean {
         t: v(na),
         space: v(na),
@@ -106,9 +107,14 @@ pub(super) fn run(
     // The buckets the step's rain wets as it falls (`Soak`).
     let mut soaks = Soaks::new(ground.soaks.clone(), ground.wet(), nx);
     // The weather of the step: each day it lifts the nodes' air, drawing their lower halves' air toward where it lifts
-    // and their upper halves' away (`Draw`), and moves where the edges' air comes from (`Weather`).
+    // and their upper halves' away (`Draw`), moves where the edges' air comes from, and adds its wind to the low wind the
+    // ground lifts the air in (`Weather`).
     let weather = Weather::of(w, s, ends, days as usize, draws).map(|wx| (Draw::of(&w.cfg, air, (links, border, block), ends), wx));
     for d in 0..days as usize {
+        // The ground lifts the air in the wind of the day: the low wind of the step and the eddies' wind of that day.
+        if let Some((_, wx)) = &weather {
+            lifts = lift.at(low, wx.wind(d), w.cfg.rain_time);
+        }
         exchange(w, s, (act, ground), (blocks, &one, &lifts), (&mut x, &mut e), (dd, dt), (&mut out, &mut rooms, &mut soaks));
         even(w, s, blocks, (&mut x, &mut e), border.len(), &mut out.moved);
         let Some((draw, wx)) = &weather else {

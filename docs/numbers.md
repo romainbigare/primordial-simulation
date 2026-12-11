@@ -246,7 +246,7 @@ law of its main burning from there.
 | name | value | meaning | anchor | mark |
 |---|---|---|---|---|
 | `eddy_time` | 3 days | time over which the weather at a place keeps | mid-latitude systems of 2.5 to 6 days (Lorenz 1969; Blackmon 1976, from memory) | anchored |
-| `eddy_speed` | 6 m/s | rms of the eddies' north-south wind in the lower air | v'² of 30 to 60 m²/s² at 850 hPa (Blackmon et al. 1977, from memory); soft weather sets sqrt(`mix` / `eddy_time`), 2 m/s | anchored |
+| `eddy_speed` | 6 m/s | rms of each horizontal part of the eddies' wind in the lower air | north-south: v'² of 30 to 60 m²/s² at 850 hPa (Blackmon et al. 1977, from memory). East-west: the same value, not measured separately (the eddies are taken as isotropic; u' is not checked); soft weather sets sqrt(`mix` / `eddy_time`), 2 m/s, a diffusivity that holds for each part | anchored (north-south); east-west not checked |
 | `eddy_size` | 1e6 m | distance over which the weather is one | the Rossby radius, about 1000 km (Gill 1982, from memory) | anchored |
 | `top_damp` | 20 W/(m² K) | heat flux by which the air damps a warmth anomaly of a liquid's top layer | 15 to 25 W/(m² K) (Frankignoul and Hasselmann 1977, from memory) | anchored |
 

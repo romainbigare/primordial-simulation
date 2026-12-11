@@ -246,7 +246,7 @@ pub struct Physics {
     // The weather (`flow::air::weather`)
     /// Time over which the weather at a place keeps (the eddies' time scale), s
     pub eddy_time: f64,
-    /// Root mean square of the eddies' north-south wind in the lower air, m/s
+    /// Root mean square of each horizontal part of the eddies' wind in the lower air, m/s
     pub eddy_speed: f64,
     /// Distance over which the weather is one (the eddies' size), m of the planet
     pub eddy_size: f64,

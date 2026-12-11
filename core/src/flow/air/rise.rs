@@ -41,7 +41,7 @@ pub(super) fn felt(w: &World, s: &Scratch, ends: &[End]) -> Vec<[f64; 2]> {
         .collect()
 }
 
-/// What the ground makes each air node lift its air by, per m/s of wind (`Lift::at`): its rise gain, mol/m [east, south],
+/// What the ground makes each air node lift its air by, per m/s of wind of the day (`Lift::at`): its rise gain, mol/m [east, south],
 /// and the node's side, m.
 pub(super) struct Lift {
     gain: Vec<[f64; 2]>,
@@ -67,10 +67,11 @@ impl Lift {
         Lift { gain, side: air.area().iter().map(|a| a.sqrt()).collect() }
     }
 
-    /// Per node `[rise, time]` for a wind per node (m/s [east, south]), over the rain law's time `tau`: the rising mass
-    /// flux, mol/s (sinking below 0), and how long the air rises, s (`lifted`).
-    pub(super) fn at(&self, wind: &[[f64; 2]], tau: f64) -> Vec<[f64; 2]> {
-        (0..self.gain.len()).map(|j| lifted(self.gain[j], wind[j], self.side[j], tau)).collect()
+    /// Per node `[rise, time]` for the low wind per node plus the eddies' wind of the day, which is the same at every node
+    /// (m/s [east, south]), over the rain law's time `tau`: the rising mass flux, mol/s (sinking below 0), and how long the
+    /// air rises, s (`lifted`).
+    pub(super) fn at(&self, low: &[[f64; 2]], eddies: [f64; 2], tau: f64) -> Vec<[f64; 2]> {
+        (0..self.gain.len()).map(|j| lifted(self.gain[j], [low[j][0] + eddies[0], low[j][1] + eddies[1]], self.side[j], tau)).collect()
     }
 }
 

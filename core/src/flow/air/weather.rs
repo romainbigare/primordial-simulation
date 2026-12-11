@@ -1,10 +1,11 @@
 //! The weather (laws.md 1.6): the synoptic eddies, which the air's step of 15 days cannot hold, as one random field of
-//! the north-south displacement of the air they bring to each place, keyed by the seed, the day and the place, so it
-//! holds no state and is the same on any count of threads. Its value is of spread one; the eddies' two measured moments
-//! give it its size where it acts: across the map's open edges the planet's air is read where the eddies' displacement
+//! the north-south displacement of the air they bring to each place, and a second of their east-west wind at the map's
+//! middle, each keyed by the seed, the day and the place, so they hold no state and are the same on any count of
+//! threads. Each value is of spread one; the eddies' two measured moments give the north-south field its size where it
+//! acts: across the map's open edges the planet's air is read where the eddies' displacement
 //! brings it from (`Edges::weather`), and the air an eddy moves at its speed slides along the surfaces of equal warmth,
 //! so it rises or sinks (`Weather::lift`), drawing the low air of the nodes about it in, or spreading its own out
-//! (`draw`).
+//! (`draw`); the ground's lift reads their wind of the day (`Weather::wind`).
 
 use super::super::Scratch;
 use super::cell::top_layer;
@@ -21,19 +22,25 @@ const FOLDS: f64 = 5.0;
 
 /// The weather of one air step (`Weather::of`): on a lattice of points `eddy_size` apart on the planet, per point and
 /// day of the step the field (`series`), of spread one; what a unit of it is: the air's displacement `reach`, m of the
-/// planet, and its speed `speed`, m/s; and per air node what the weather lifts its air by per m/s (`lift`).
+/// planet, and its speed `speed`, m/s; per air node what the weather lifts its air by per m/s (`lift`); and the wind of
+/// each day at the map's middle (`wind`).
 pub(super) struct Weather {
-    /// The lattice's first point [east, south] and its count of points each way
-    origin: [i64; 2],
-    size: [usize; 2],
-    days: usize,
-    /// Per point and day (`[(y * size[0] + x) * days + d]`)
-    field: Vec<f64>,
-    /// Lattice units per m of the map
-    per_m: f64,
+    field: Field,
     reach: f64,
     speed: f64,
     lift: Vec<f64>,
+    /// Per day the eddies' wind at the map's middle, m/s [east, south]
+    wind: Vec<[f64; 2]>,
+}
+
+/// The field on a lattice of points: the lattice's first point [east, south] and its count of points each way, its days,
+/// per point and day (`[(y * size[0] + x) * days + d]`) its value, and the lattice units per m of the map.
+struct Field {
+    origin: [i64; 2],
+    size: [usize; 2],
+    days: usize,
+    values: Vec<f64>,
+    per_m: f64,
 }
 
 impl Weather {
@@ -62,21 +69,42 @@ impl Weather {
         // Each point of the lattice on the pool, in the order of the points (`par::map_n`).
         let points = size[0] * size[1];
         let work = points.saturating_sub(1) * parts.longest() * days * SUM_WORK;
-        let field = crate::par::map_n(points, work, |i| parts.series(&kept.at[i], days)).concat();
-        Some(Weather { origin, size, days, field, per_m, reach: (w.cfg.mix * phys.eddy_time).sqrt(), speed: phys.eddy_speed, lift })
+        let values = crate::par::map_n(points, work, |i| parts.series(&kept.at[i], days)).concat();
+        let field = Field { origin, size, days, values, per_m };
+        let mid = [wide / 2.0, high / 2.0];
+        let east = Field::around(mid, per_m, days, |p| parts.east(w.seed, p, (w.time / DAY_S) as i64, days));
+        let wind = (0..days).map(|d| [phys.eddy_speed * east.at(mid, d), -phys.eddy_speed * field.at(mid, d)]).collect();
+        Some(Weather { field, reach: (w.cfg.mix * phys.eddy_time).sqrt(), speed: phys.eddy_speed, lift, wind })
+    }
+
+    /// The eddies' wind at the map's middle on day `d` of the step, m/s [east, south], as the ground's lift reads it
+    /// (`rise::Lift::at`): one for the whole map, an island lying within one weather system. The field is the speed toward
+    /// the north (`lift`), so the south component is its negative; the east component is the eddies' east-west speed.
+    pub(super) fn wind(&self, d: usize) -> [f64; 2] {
+        self.wind[d]
     }
 
     /// What the weather lifts each air node's air by on day `d` of the step, mol/s (sinking below 0): what it lifts it by
     /// per m/s (`lift`) times the speed of the air at its centre toward the north, the field there times `speed`.
     pub(super) fn lift(&self, w: &World, d: usize) -> Vec<f64> {
         let air = w.mesh.level(AIR);
-        self.lift.iter().enumerate().map(|(j, l)| l * self.speed * self.at(air.centre()[j], d)).collect()
+        self.lift.iter().enumerate().map(|(j, l)| l * self.speed * self.field.at(air.centre()[j], d)).collect()
     }
 
     /// The displacement of the air at a point of the map on day `d` of the step, m of the planet to the north it came
     /// from the south: the field there times `reach`.
     pub(super) fn shift(&self, xy: [f64; 2], d: usize) -> f64 {
-        self.reach * self.at(xy, d)
+        self.reach * self.field.at(xy, d)
+    }
+}
+
+impl Field {
+    /// The field of the four lattice points about the map's point `xy`, each point's series from `series`: its lattice
+    /// is those four points alone, at their own places (a point's draws are keyed by its place, not by the lattice).
+    fn around(xy: [f64; 2], per_m: f64, days: usize, series: impl Fn([i64; 2]) -> Vec<f64>) -> Field {
+        let origin = [(xy[0] * per_m).floor() as i64, (xy[1] * per_m).floor() as i64];
+        let values = [(0, 0), (1, 0), (0, 1), (1, 1)].iter().flat_map(|&(x, y)| series([origin[0] + x, origin[1] + y])).collect();
+        Field { origin, size: [2, 2], days, values, per_m }
     }
 
     /// The field at a point of the map, m [east, south] from its north-west corner, on day `d` of the step: the four
@@ -88,7 +116,7 @@ impl Weather {
         let (fx, fy) = (u - ix as f64, v - iy as f64);
         let weights = [((0, 0), (1.0 - fx) * (1.0 - fy)), ((1, 0), fx * (1.0 - fy)), ((0, 1), (1.0 - fx) * fy), ((1, 1), fx * fy)];
         let norm = weights.iter().map(|e| e.1 * e.1).sum::<f64>().sqrt();
-        let at = |(dx, dy): (usize, usize)| self.field[((iy + dy) * self.size[0] + ix + dx) * self.days + d];
+        let at = |(dx, dy): (usize, usize)| self.values[((iy + dy) * self.size[0] + ix + dx) * self.days + d];
         weights.iter().map(|&(p, wt)| wt * at(p)).sum::<f64>() / norm
     }
 }
@@ -146,7 +174,7 @@ impl Draws {
         let points = size[0] * size[1];
         let drawn = crate::par::map_n(points, points.saturating_sub(1) * new * DRAW_WORK, |i| {
             let p = [origin[0] + (i % size[0]) as i64, origin[1] + (i / size[0]) as i64];
-            (0..new as i64).map(|d| draw(seed, p, first + d)).collect::<Vec<f64>>()
+            (0..new as i64).map(|d| draw(seed, p, first + d, Purpose::Weather)).collect::<Vec<f64>>()
         });
         for (v, d) in self.at.iter_mut().zip(drawn) {
             v.drain(..gone);
@@ -157,10 +185,11 @@ impl Draws {
     }
 }
 
-/// The keyed draw of lattice point `p` on day `day` (a unit normal).
-fn draw(seed: u64, p: [i64; 2], day: i64) -> f64 {
+/// The keyed draw of lattice point `p` on day `day` for a field `purpose` (`Weather` for the north-south one,
+/// `WeatherEast` for the east-west one): a unit normal.
+fn draw(seed: u64, p: [i64; 2], day: i64, purpose: Purpose) -> f64 {
     let node = ((p[0] as i32 as u32 as u64) << 32) | p[1] as i32 as u32 as u64;
-    Rng::new(seed, day as u64, node, Purpose::Weather).normal()
+    Rng::new(seed, day as u64, node, purpose).normal()
 }
 
 /// The parts of the field (`Parts::of`): a fast one of the eddies' time and a slow one that a liquid's top layer sums,
@@ -202,6 +231,15 @@ impl Parts {
         Parts { fast: Window::of(fast), slow: slow.map(|(keep, gain)| (Window::of(keep), gain)) }
     }
 
+    /// The east-west field at lattice point `p` on each of the `days` days from day `first`: the fast part alone, of the
+    /// same red noise and spread one. The slow part is a liquid's memory of heat the north-south displacement carries across
+    /// the mean isotherms, which run east-west, so an east-west displacement forces none.
+    fn east(&self, seed: u64, p: [i64; 2], first: i64, days: usize) -> Vec<f64> {
+        let k = self.fast.weights.len();
+        let draws: Vec<f64> = (0..(k + days - 1) as i64).map(|d| draw(seed, p, first - k as i64 + 1 + d, Purpose::WeatherEast)).collect();
+        summed(&draws, &self.fast, days)
+    }
+
     /// The days of the longest window.
     fn longest(&self) -> usize {
         self.slow.as_ref().map_or(0, |(s, _)| s.weights.len()).max(self.fast.weights.len())
@@ -237,11 +275,12 @@ fn summed(draws: &[f64], window: &Window, days: usize) -> Vec<f64> {
 #[cfg(test)]
 mod tests {
     use super::{draw, Draws, Parts};
+    use crate::rng::Purpose;
 
     /// The field of a point on the `days` days from day `first`, each draw drawn anew.
     fn drawn(parts: &Parts, p: [i64; 2], first: i64, days: usize) -> Vec<f64> {
         let (lo, count) = parts.window(first, days);
-        parts.series(&(0..count as i64).map(|d| draw(7, p, lo + d)).collect::<Vec<f64>>(), days)
+        parts.series(&(0..count as i64).map(|d| draw(7, p, lo + d, Purpose::Weather)).collect::<Vec<f64>>(), days)
     }
 
     /// The field holds no state: a day's value is the same whichever step reads it, whether the draws are kept from
@@ -264,5 +303,18 @@ mod tests {
         let mean = x.iter().sum::<f64>() / x.len() as f64;
         let spread = (x.iter().map(|v| v * v).sum::<f64>() / x.len() as f64).sqrt();
         assert!(mean.abs() < 0.03 && (spread - 1.0).abs() < 0.02, "mean {mean}, spread {spread}");
+    }
+
+    /// The east-west field is a red noise of mean zero and spread one whose day reads only its own draws, and it is
+    /// independent of the north-south field at the same point.
+    #[test]
+    fn the_east_west_field_is_a_noise_of_its_own() {
+        let parts = Parts::new((-1.0f64 / 3.0).exp(), None);
+        assert!(parts.east(7, [2, -1], 100, 30)[15..] == parts.east(7, [2, -1], 115, 15)[..], "a day reads only its own draws");
+        let (east, north) = (parts.east(7, [0, 0], 0, 100_000), drawn(&parts, [0, 0], 0, 100_000));
+        let n = east.len() as f64;
+        let (mean, spread) = (east.iter().sum::<f64>() / n, (east.iter().map(|v| v * v).sum::<f64>() / n).sqrt());
+        let both = east.iter().zip(&north).map(|(e, n)| e * n).sum::<f64>() / n;
+        assert!(mean.abs() < 0.03 && (spread - 1.0).abs() < 0.02 && both.abs() < 0.03, "mean {mean}, spread {spread}, with north {both}");
     }
 }
