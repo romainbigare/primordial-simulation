@@ -16,8 +16,11 @@ export class Lattice {
   get cellM(): number { return this.side / this.n; }
 
   /** The cell that holds the point (held to the square's edge). */
-  cellOf(p: V2): number {
-    const m = this.cellM, i = Math.min(Math.max(Math.floor((p[0] - this.x0) / m), 0), this.n - 1), j = Math.min(Math.max(Math.floor((p[1] - this.y0) / m), 0), this.n - 1);
+  cellOf(p: V2): number { return this.cellAt(p[0], p[1]); }
+
+  /** The cell that holds the point (`x`, `y`). */
+  cellAt(x: number, y: number): number {
+    const m = this.cellM, i = Math.min(Math.max(Math.floor((x - this.x0) / m), 0), this.n - 1), j = Math.min(Math.max(Math.floor((y - this.y0) / m), 0), this.n - 1);
     return j * this.n + i;
   }
 
@@ -28,5 +31,5 @@ export class Lattice {
   }
 
   /** The value at the point. */
-  at(x: number, y: number): number { return this.data[this.cellOf([x, y])]; }
+  at(x: number, y: number): number { return this.data[this.cellAt(x, y)]; }
 }

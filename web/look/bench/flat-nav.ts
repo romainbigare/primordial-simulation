@@ -41,5 +41,5 @@ export class FlatNav implements Nav {
     return [from, to];
   }
 
-  spread(_b: Body, _goal: V2, _box: GroundBox, _wear: Wear | null): Spread | null { return null; }
+  spread(_b: Body, _goal: V2, _box: GroundBox, _wear: Wear | null, _mass: (x: number, y: number) => number): Spread | null { return null; }
 }

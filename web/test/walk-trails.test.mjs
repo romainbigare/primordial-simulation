@@ -2,6 +2,7 @@
 // Run after `npx tsc -p .`: `node --test test/walk-trails.test.mjs`.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
 import { navWorld, hare, deer, beatenShare, trailsOf, slotOf, groupAt } from './kit.mjs';
 
 const { TrailPlan, TrailSolve, solveSquare, ROUNDS, trailInputs, PATH_SHOWS, TRAIL_SHOWS, pathLines } = trailsOf();
@@ -109,4 +110,17 @@ test('a square\'s trails are built again for a change of its kinds, a doubling o
   assert.notEqual(key(slotOf(0, 1000)), trailInputs([slotOf(0, 1000)], 1), 'the ground changed');
   assert.notEqual(key(slotOf(0, 1000)), key(slotOf(0, 1000, { out: 64, outWay: [1, 0], into: 0, intoWay: [0, 0] })), 'the ways of the last years');
   assert.notEqual(key(slotOf(0, 1000)), key(slotOf(0, 1000), slotOf(1, 10)), 'a slot more');
+});
+
+test('the search finds the ways it found before it was made fast: one square, four slots, a hash of its lines', () => {
+  const nav = navWorld(5, 256, 0, { under: () => 0.5 }), groups = [];
+  const slots = [0, 1, 2, 3].map(r => ({ ...slotOf(r, 20000 / (r + 1), { out: 64, outWay: [1, 0], into: 64, intoWay: [0, 1] }), adultM: 1.5, walkMs: 1 }));
+  let seed = 1;
+  const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  for (const r of [0, 1, 2, 3]) for (let i = 0; i < 40; i++) groups.push(groupAt(r, [100 + rnd() * 1800, 100 + rnd() * 1800], r % 2 ? hare : deer, i, r));
+  const plan = new TrailPlan(0, 0, SIDE, nav, groups, slots);
+  while (!plan.step(50));
+  const solve = new TrailSolve(0, 0, SIDE, nav, plan.input);
+  while (!solve.step(50));
+  assert.equal(createHash('sha1').update(JSON.stringify(solve.result)).digest('hex'), '2b352d54b4c897c9a65045a292eff0825c306e4a');
 });

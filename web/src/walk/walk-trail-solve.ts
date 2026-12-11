@@ -82,7 +82,8 @@ export class TrailSolve {
   private work(): void {
     if (this.at >= this.input.jobs.length) { this.endRound(); return; }
     const job = this.input.jobs[this.at], wear = this.wear;
-    this.spread ??= this.nav.spread(job.body, job.sink, this.box, { at: (x, y) => wear.at(x, y) });
+    const mass = this.masses[this.at];
+    this.spread ??= this.nav.spread(job.body, job.sink, this.box, { at: (x, y) => wear.at(x, y) }, (x, y) => mass.at(x, y));
     if (!this.spread) {
       // (A tile not made yet is asked for, and the spread tried again; a place that is a wall of its body has no way.)
       if (this.nav.known(job.sink[0], job.sink[1]) && this.nav.wall(job.body, job.sink[0], job.sink[1])) { this.kept.push(new Set()); this.at++; } else this.stalled = true;
@@ -90,7 +91,7 @@ export class TrailSolve {
     }
     if (!this.spread.run(OPENS_A_SLICE)) return;
     const width = bodyWidthM(job.body), taken = new Set<string>(), was = this.before?.[this.at];
-    for (const f of this.spread.flows((x, y) => this.masses[this.at].at(x, y))) {
+    for (const f of this.spread.flows()) {
       const a = this.lattice.cellOf(f.from), c = this.lattice.cellOf(f.to), length = Math.hypot(f.to[0] - f.from[0], f.to[1] - f.from[1]), key = `${a}:${c}`;
       this.steps.push({ a, c, passes: f.flow, length, widthM: width, kind: job.kind, animal: job.animal });
       taken.add(key);
