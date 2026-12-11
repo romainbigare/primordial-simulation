@@ -47,6 +47,16 @@ const PLANES_DOWN = 32;
 const REAL_WRAP_S = 4096.0;
 // The bodies the draw holds at most (lib/body_marks.wgsl, bodies.ts).
 const BODIES_IN_VIEW = 48;
+// The segments of one row of the lines' data texture (lines.wgsl, line-list.ts).
+const LINES_ACROSS = 256;
+// The texels a segment takes in the lines' data texture (lines.wgsl, line-list.ts).
+const LINE_TEXELS = 4;
+// The class of a line that is a long way between areas (lines.wgsl, line-list.ts).
+const LINE_WAY = 0;
+// The class of a line that is a path inside a square (lines.wgsl, line-list.ts).
+const LINE_PATH = 1;
+// A line fades in, or out, over this many real seconds (lines.wgsl, line-list.ts).
+const LINE_FADE_S = 1.0;
 // A layer of the cover field. The herbs' sward.
 const SWARD_LAYER = 3;
 // A layer of the cover field. The sward's flowers.

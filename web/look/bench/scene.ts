@@ -31,11 +31,19 @@ export type Follow = 'herd' | 'herd-mid';
 /** A film: `seconds` of real time at `fps` pictures a second. */
 export interface FilmScene { seconds: number; fps: number }
 
+/** A line of the lines' layer (lines.ts): its points (m from the scene's origin, or css px of the first view with `linesUnit` px), its class (`way`: a long way; `path`: a path
+ * inside a square), its seed (0..1, the phase of its pulse) and how much it is used (0..1). */
+export interface LineScene { points: [number, number][]; kind?: 'way' | 'path'; seed?: number; used?: number }
+
 export interface Scene {
   name: string;
   camera: CameraScene;
   background: BackgroundScene;
   water?: WaterScene;
+  /** The lines of the lines' layer, and the squares the animal view has in view (the look of a way where many, of a path where few). */
+  lines?: LineScene[];
+  linesUnit?: 'px' | 'm';
+  squares?: number;
   bodies?: BodyScene[];
   herds?: HerdScene[];
   /** The real times (s from the scene's start) of the pictures (0 by default). */
