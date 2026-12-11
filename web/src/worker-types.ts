@@ -19,6 +19,8 @@ export interface Core {
   plumes(): number;
   flood(): number;
   takers(): number;
+  ways(): number;
+  ways_version(): number;
   ground_version(): number;
   settled_relief(): number;
   relief(): number;
