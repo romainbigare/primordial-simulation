@@ -69,7 +69,11 @@ export const KEY_TEXELS = 3;
 export const KEYS_EPOCH_S = 1024.0;
 /** The rounds a grazing body's head makes in `KEYS_EPOCH_S`, a whole number (lib/herd_poses.wgsl `graze_level`). */
 export const GRAZE_CYCLES = 32;
-/** The live layer is drawn this many times a second at least while a body grazes in view, so the frames of its round follow the clock (creatures.ts). */
+/** The units a grazing round is made of, whole holds of `GRAZE_HELD` (lib/herd_poses.wgsl, walk-keys.ts). */
+export const GRAZE_UNITS = 64;
+/** The level of a grazing head right up: the standing pose; the levels below it are the head-down frames, 0 in the grass (lib/herd_poses.wgsl). */
+export const GRAZE_UP = 3;
+/** The live layer is drawn this many times a second at most for the frames of the rounds of the grazers in view (creatures.ts). */
 export const GRAZE_BEAT_HZ = 8.0;
 /** How far the head end of a body that eats with one head-down frame dips at most, as a share of its length (members.wgsl). */
 export const SWAY_GRAZE_DIP = 0.06;
@@ -149,6 +153,10 @@ export const LINE_PATH = 1;
 export const LINE_FADE_S = 1.0;
 /** A trek's line fades away this many real seconds after its head passed (lines.wgsl, treks.ts). */
 export const TREK_FADE_S = 8.0;
+/** The levels of the head of a grazing body, hold after hold of its round: 0 in the grass, 1 and 2 lifted, `GRAZE_UP` right up (lib/herd_poses.wgsl, walk-keys.ts). */
+export const GRAZE_LEVEL = [0, 1, 0, 1, 0, 1, 0, 1, 2, 3, 2, 1, 0] as const;
+/** The units of the round (`GRAZE_UNITS`, a half second each) each hold of `GRAZE_LEVEL` lasts; they add up to `GRAZE_UNITS`. */
+export const GRAZE_HELD = [10, 2, 8, 2, 10, 2, 8, 2, 1, 12, 1, 2, 4] as const;
 /** The layers of the cover field after the lattices' own, by name (cover_layers.wgsl). */
 export const FIELD = { sward: 3, flowers: 4, swardFirst: 5, standsFirst: 6, tall: 7, held: 8, need: 9, wide: 10, shade: 11, low: 12, land: 13, swardRest: 14, standsRest: 15, wet: 16, leafy: 17 } as const;
 /** The layers of one patch's field of the cover. */

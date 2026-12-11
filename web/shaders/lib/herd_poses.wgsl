@@ -3,19 +3,14 @@
 // not the pose baked is drawn in the nearest it has (`pose_drawn`).
 
 // The round of a grazing body: a head in the grass that lifts a little to chew, again and again, then lifts right up to look about and goes back down. It is
-// a list of holds, each a level of the head's lift (0 in the grass; `GRAZE_UP` right up, the standing pose; in between the head-down frames, from the one in the
-// grass on) and the units of the round the head is held at it (`GRAZE_UNITS` units a round, `GRAZE_CYCLES` rounds in an epoch of the keys' times, a whole number, so
-// the round runs on from one epoch to the next). The head goes up and down through every level in turn, so each step is a part of the way and the frames read as motion.
-const GRAZE_UNITS = 64;
-const GRAZE_UP = 3;
-const GRAZE_HOLDS = 13;
-const GRAZE_LEVEL = array<i32, GRAZE_HOLDS>(0, 1, 0, 1, 0, 1, 0, 1, 2, 3, 2, 1, 0);
-const GRAZE_HELD = array<i32, GRAZE_HOLDS>(10, 2, 8, 2, 10, 2, 8, 2, 1, 12, 1, 2, 4);
+// a list of holds (lib/layout.wgsl `GRAZE_LEVEL`, `GRAZE_HELD`), each a level of the head's lift (0 in the grass; `GRAZE_UP` right up, the standing pose; in between the
+// head-down frames, from the one in the grass on) and the units of the round (`GRAZE_UNITS` a round, `GRAZE_CYCLES` rounds in an epoch of the keys' times, a whole number, so
+// the round runs on from one epoch to the next) the head is held at it. The head goes up and down through every level in turn, so each step is a part of the way and the frames read as motion.
 
 // The level of the head's lift of a body `round` rounds into its grazing (its own start and the clock's: members.wgsl `graze_round`), 0 to `GRAZE_UP`.
 fn graze_level(round: f32) -> i32 {
   var left = i32(floor(fract(round) * f32(GRAZE_UNITS)));
-  for (var h = 0; h < GRAZE_HOLDS; h++) {
+  for (var h = 0; h < GRAZE_LEVEL_N; h++) {
     left -= GRAZE_HELD[h];
     if (left < 0) { return GRAZE_LEVEL[h]; }
   }

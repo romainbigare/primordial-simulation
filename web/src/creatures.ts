@@ -255,8 +255,8 @@ export class Creatures implements LiveLayer {
     const count = keys.update(body.refs, body.layout, t);
     for (const [ent, s] of keys.seen) animalsSeen(ent, s.lengthM, s.run, this.metres);
     const metres = this.metres, gait = keys.steppingM / metres >= GAIT_FROM_PX, sways = keys.swayingM / metres >= SWAY_FROM_PX, grazes = keys.grazingM / metres >= SWAY_FROM_PX, fastest = Math.max(keys.fastestMs, sways ? keys.swayMs : 0);
-    this.hz = gait ? this.pace.fps() : Math.min(REDRAW_HZ[1], Math.max(grazes ? GRAZE_BEAT_HZ : REDRAW_HZ[0], fastest / metres / PIXELS_A_DRAW));
-    this.stillMs = fastest > 0 || grazes ? null : Math.min(Math.max((keys.nextS - t) * 1000, STILL_BEAT_MS[0]), STILL_BEAT_MS[1]);
+    this.hz = gait ? this.pace.fps() : Math.min(REDRAW_HZ[1], Math.max(REDRAW_HZ[0], fastest / metres / PIXELS_A_DRAW));
+    this.stillMs = fastest > 0 ? null : Math.min(Math.max(((grazes ? Math.min(keys.nextS, keys.nextGrazeS) : keys.nextS) - t) * 1000, grazes ? 1000 / GRAZE_BEAT_HZ : STILL_BEAT_MS[0]), STILL_BEAT_MS[1]);
     this.changes = keys.changing;
     // (Their programs are made in their turn; the frames go on meanwhile, and they draw once they are.)
     const missing = notMade(gpu, ['members']);

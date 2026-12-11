@@ -10,12 +10,14 @@ use std::collections::BTreeMap;
 use view::layout::{numbers, records, Number};
 
 /// Numbers only the page holds, in both its languages: name, the one-line doc, the value.
-const PAGE_NUMBERS: [(&str, &str, Number); 44] = [
+const PAGE_NUMBERS: [(&str, &str, Number); 46] = [
     ("KEYS_ACROSS", "The keys of one row of the key texture (members.wgsl).", Number::Whole(64)),
     ("KEY_TEXELS", "The texels a key takes in the key texture (members.wgsl).", Number::Whole(3)),
     ("KEYS_EPOCH_S", "The epoch the times of keys are told from moves on by this many real seconds (walk-keys.ts); a sway or a round of a whole number of cycles in it runs on across epochs (members.wgsl).", Number::Real(1024.0)),
     ("GRAZE_CYCLES", "The rounds a grazing body's head makes in `KEYS_EPOCH_S`, a whole number (lib/herd_poses.wgsl `graze_level`).", Number::Whole(32)),
-    ("GRAZE_BEAT_HZ", "The live layer is drawn this many times a second at least while a body grazes in view, so the frames of its round follow the clock (creatures.ts).", Number::Real(8.0)),
+    ("GRAZE_UNITS", "The units a grazing round is made of, whole holds of `GRAZE_HELD` (lib/herd_poses.wgsl, walk-keys.ts).", Number::Whole(64)),
+    ("GRAZE_UP", "The level of a grazing head right up: the standing pose; the levels below it are the head-down frames, 0 in the grass (lib/herd_poses.wgsl).", Number::Whole(3)),
+    ("GRAZE_BEAT_HZ", "The live layer is drawn this many times a second at most for the frames of the rounds of the grazers in view (creatures.ts).", Number::Real(8.0)),
     ("SWAY_GRAZE_DIP", "How far the head end of a body that eats with one head-down frame dips at most, as a share of its length (members.wgsl).", Number::Real(0.06)),
     ("SWAY_GRAZE_CYCLES", "The cycles the sway of a body that eats with one head-down frame makes in `KEYS_EPOCH_S` (a whole number, members.wgsl).", Number::Real(400.0)),
     ("SWAY_STAND_DIP", "How far a standing body's head end dips at most, as a share of its length (members.wgsl, walk-keys.ts).", Number::Real(0.012)),
@@ -164,6 +166,12 @@ fn number(n: Number) -> String {
     }
 }
 
+/// Lists only the page holds, in both its languages: name, the one-line doc, the entries (`NAME_N` is how many).
+const PAGE_LISTS: [(&str, &str, &[usize]); 2] = [
+    ("GRAZE_LEVEL", "The levels of the head of a grazing body, hold after hold of its round: 0 in the grass, 1 and 2 lifted, `GRAZE_UP` right up (lib/herd_poses.wgsl, walk-keys.ts).", &[0, 1, 0, 1, 0, 1, 0, 1, 2, 3, 2, 1, 0]),
+    ("GRAZE_HELD", "The units of the round (`GRAZE_UNITS`, a half second each) each hold of `GRAZE_LEVEL` lasts; they add up to `GRAZE_UNITS`.", &[10, 2, 8, 2, 10, 2, 8, 2, 1, 12, 1, 2, 4]),
+];
+
 /// The page's numbers and the core's, in one list: name, doc, value.
 fn all_numbers() -> Vec<(String, String, Number)> {
     let core = numbers().into_iter().map(|(name, n)| (name.to_string(), format!("The core's `{name}`."), n));
@@ -184,6 +192,10 @@ pub fn wgsl() -> String {
     let mut out = format!("// {GENERATED}\n");
     for (name, doc, n) in all_numbers() {
         out += &format!("// {doc}\nconst {name} = {};\n", number(n));
+    }
+    for (name, doc, list) in PAGE_LISTS {
+        let entries: Vec<String> = list.iter().map(|v| v.to_string()).collect();
+        out += &format!("// {doc}\nconst {name}_N = {};\nconst {name} = array<i32, {}>({});\n", list.len(), list.len(), entries.join(", "));
     }
     let f = field_layers();
     for (_, name, doc, at) in &f.named {
@@ -224,6 +236,10 @@ pub fn typescript(bindings: &BTreeMap<String, u32>) -> String {
     }
     for (name, doc, n) in all_numbers() {
         out += &format!("/** {doc} */\nexport const {name} = {};\n", number(n));
+    }
+    for (name, doc, list) in PAGE_LISTS {
+        let entries: Vec<String> = list.iter().map(|v| v.to_string()).collect();
+        out += &format!("/** {doc} */\nexport const {name} = [{}] as const;\n", entries.join(", "));
     }
     let f = field_layers();
     let layers: Vec<String> = f.named.iter().map(|(ts, _, _, at)| format!("{ts}: {at}")).collect();

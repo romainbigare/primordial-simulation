@@ -69,6 +69,8 @@ export const LIBRARY: Anchor[] = [
  * library's name, the real length of the sprite's long axis, m, and, for each pose (`Pose` of walk-types.ts, by its name), the
  * first frame of it and the frames it has (none: the model has no such pose, and the page draws the nearest it has). */
 declare const ANIMALS: { entries: { name: string; length_m: number; poses: Record<string, { first: number; frames: number }> }[] };
+/** The head-down frames of animal `animal` (an index of the baked animals): a grazer's round plays them (members.wgsl); with one or none it sways instead. */
+export const headDownFrames = (animal: number) => ANIMALS.entries[animal].poses.head_down.frames;
 /** How many animals are baked (none: no single animal is drawn). */
 export const baked = () => ANIMALS.entries.length;
 

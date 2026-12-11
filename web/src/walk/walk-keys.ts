@@ -3,7 +3,8 @@
 // are sent to the card only when its numbers change.
 import type { Gpu, Texture } from '../gpu';
 import { MotionKey, Pose } from './walk-types';
-import { ANIMAL_CODE, KEYS_ACROSS, KEYS_EPOCH_S, KEY_TEXELS, SWAY_LIE_CYCLES, SWAY_LIE_DIP, SWAY_STAND_CYCLES, SWAY_STAND_DIP } from '../layout';
+import { headDownFrames } from '../animal-form';
+import { ANIMAL_CODE, GRAZE_CYCLES, GRAZE_HELD, GRAZE_UNITS, KEYS_ACROSS, KEYS_EPOCH_S, KEY_TEXELS, SWAY_GRAZE_CYCLES, SWAY_GRAZE_DIP, SWAY_LIE_CYCLES, SWAY_LIE_DIP, SWAY_STAND_CYCLES, SWAY_STAND_DIP } from '../layout';
 
 /** The rows of the key texture (each `KEYS_ACROSS` keys of `KEY_TEXELS` texels: shader-consts.ts; `packKey` is the only writer of a key's
  * texels, members.wgsl the only reader), and the most keys it holds. */
@@ -16,12 +17,21 @@ const EPOCH_S = KEYS_EPOCH_S;
 /** The epoch the times of keys at real time `t` are told from, s. */
 const epochOf = (t: number): number => Math.floor(t / EPOCH_S) * EPOCH_S;
 
-/** How fast the head end of a body that stands or lies in its place sways at most, in its lengths a second (members.wgsl `sway_dip`: a dip of the
- * shares `SWAY_*_DIP` of its length, `SWAY_*_CYCLES` cycles in an epoch); none for a pose that walks or whose frames play (a head down: `grazingM`). */
-const swayRate = (pose: Pose): number => {
-  const [dip, cycles] = pose === Pose.Stand ? [SWAY_STAND_DIP, SWAY_STAND_CYCLES] : pose === Pose.Lie ? [SWAY_LIE_DIP, SWAY_LIE_CYCLES] : [0, 0];
+/** How fast the head end of a body that stays in its place sways at most, in its lengths a second (members.wgsl `sway_dip`: a dip of the
+ * shares `SWAY_*_DIP` of its length, `SWAY_*_CYCLES` cycles in an epoch); none for a pose that walks or whose frames play (`grazing`). */
+const swayRate = (pose: Pose, grazing: boolean): number => {
+  const [dip, cycles] = pose === Pose.HeadDown && !grazing ? [SWAY_GRAZE_DIP, SWAY_GRAZE_CYCLES] : pose === Pose.Stand ? [SWAY_STAND_DIP, SWAY_STAND_CYCLES] : pose === Pose.Lie ? [SWAY_LIE_DIP, SWAY_LIE_CYCLES] : [0, 0];
   return (dip * 2 * Math.PI * cycles) / EPOCH_S;
 };
+
+/** The real time, s, the head of a grazing body (a key of a head down, its draw `phase0` told where its gait's phase would be) next changes frame after `t`:
+ * the next end of a hold of its round (lib/herd_poses.wgsl `graze_level`) from the epoch `epoch`, s. */
+export function nextGrazeS(phase0: number, t: number, epoch: number): number {
+  const round = (GRAZE_CYCLES * (t - epoch)) / KEYS_EPOCH_S + phase0, at = (round - Math.floor(round)) * GRAZE_UNITS;
+  let end = 0;
+  for (const held of GRAZE_HELD) { end += held; if (end > at) break; }
+  return t + ((end - at) * KEYS_EPOCH_S) / (GRAZE_CYCLES * GRAZE_UNITS);
+}
 
 /** Write key `k` into `out` at float `at`, its times from `epoch`. The only writer of a key's numbers. */
 export function packKey(out: Float32Array, at: number, k: MotionKey, epoch: number): void {
@@ -46,12 +56,14 @@ export class KeyBook {
   private layout = '';
   /** What the bodies shown at the last update are doing: the fastest speed, m/s, the length of the longest body that is stepping, m, the
    * real time the soonest key ends or begins, s (Infinity: none), and whether the look of some body changes by the clock (a fade, a growth).
-   * `swayMs` is the fastest a head end sways, m/s, and `swayingM` the length of the longest body that sways in its place, m, and `grazingM` that of the longest body that has its head down (the frames of its grazing play). */
+   * `swayMs` is the fastest a head end sways, m/s, and `swayingM` the length of the longest body that sways in its place, m, and `grazingM` that of the longest body whose frames of grazing play, `nextGrazeS` the soonest one changes frame. */
   fastestMs = 0;
   steppingM = 0;
   swayMs = 0;
   swayingM = 0;
   grazingM = 0;
+  /** The real time, s, the soonest head of a body that grazes with frames changes frame (Infinity: none). */
+  nextGrazeS = Infinity;
   /** The animals of the bodies shown at the last update: for each, the length of its longest body, m, and whether one of its bodies runs (the animals' sprites are loaded by it, animal-store.ts). */
   readonly seen = new Map<number, { lengthM: number; run: boolean }>();
   nextS = Infinity;
@@ -73,6 +85,7 @@ export class KeyBook {
     this.layout = layout;
     this.epoch = epoch;
     this.fastestMs = this.steppingM = this.swayMs = this.swayingM = this.grazingM = 0;
+    this.nextGrazeS = Infinity;
     this.seen.clear();
     this.nextS = Infinity;
     this.changing = false;
@@ -94,9 +107,9 @@ export class KeyBook {
     const speed = Math.hypot(k.v[0], k.v[1]);
     this.fastestMs = Math.max(this.fastestMs, speed);
     if (speed > 0 && t < k.t1) this.steppingM = Math.max(this.steppingM, k.lengthM);
-    const sway = swayRate(k.pose);
+    const grazing = k.pose === Pose.HeadDown && headDownFrames(k.animal) > 1, sway = swayRate(k.pose, grazing);
     if (sway > 0) { this.swayMs = Math.max(this.swayMs, sway * k.lengthM); this.swayingM = Math.max(this.swayingM, k.lengthM); }
-    if (k.pose === Pose.HeadDown) this.grazingM = Math.max(this.grazingM, k.lengthM);
+    if (grazing) { this.grazingM = Math.max(this.grazingM, k.lengthM); this.nextGrazeS = Math.min(this.nextGrazeS, nextGrazeS(k.phase0, t, this.epoch)); }
     this.nextS = Math.min(this.nextS, t < k.t0 ? k.t0 : k.t1);
     this.changing ||= changes;
   }
