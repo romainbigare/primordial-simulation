@@ -38,20 +38,17 @@ fn key_stand(k: Key) -> Stand {
 
 // The sway of a body that stays in its place (not a walk or a run): its head end dips and rises a little, as a grazer's head does between
 // bites, a standing body's breath and a lying body's. A key that does not walk holds a draw of its body (0..1) where the gait's phase would
-// be, which tells bodies' sways apart. Per pose: how far the head end dips at most, as a share of the body's length, and the cycles it makes
-// in one epoch of the keys' times (`KEYS_EPOCH_S`, a whole number, so the sway runs on from one epoch to the next).
-const SWAY_GRAZE = vec2f(0.035, 400.0);
-const SWAY_STAND = vec2f(0.008, 250.0);
-const SWAY_LIE = vec2f(0.006, 300.0);
+// be, which tells bodies' sways apart. Per pose (`SWAY_*_DIP`, `SWAY_*_CYCLES`, lib/layout.wgsl): how far the head end dips at most, as a share of the
+// body's length, and the cycles it makes in one epoch of the keys' times (`KEYS_EPOCH_S`, a whole number, so the sway runs on from one epoch to the next).
 // The share of its length the dip is made of at its second turn (the wave: a bite's sharp dip, then a slower rise), and where that turn starts, radians.
 const SWAY_SECOND = vec2f(0.15, 1.0);
 
 // How far the head end of the body of key `k` is dipped now, as a share of its length (0 where it walks or runs).
 fn sway_dip(k: Key) -> f32 {
   var sway = vec2f(0.0);
-  if (k.pose == POSE_HEAD_DOWN) { sway = SWAY_GRAZE; }
-  if (k.pose == POSE_STAND) { sway = SWAY_STAND; }
-  if (k.pose == POSE_LIE) { sway = SWAY_LIE; }
+  if (k.pose == POSE_HEAD_DOWN) { sway = vec2f(SWAY_GRAZE_DIP, SWAY_GRAZE_CYCLES); }
+  if (k.pose == POSE_STAND) { sway = vec2f(SWAY_STAND_DIP, SWAY_STAND_CYCLES); }
+  if (k.pose == POSE_LIE) { sway = vec2f(SWAY_LIE_DIP, SWAY_LIE_CYCLES); }
   let a = WANDER_TAU * (sway.y * herds.time.y / KEYS_EPOCH_S + k.phase0);
   return sway.x * (0.5 + 0.35 * sin(a) + SWAY_SECOND.x * sin(2.0 * a + SWAY_SECOND.y));
 }
