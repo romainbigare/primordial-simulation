@@ -4,7 +4,8 @@
 //!
 //! The list is little-endian words of 32 bits, record after record in the order of the edges' keys (`WayWord`): `u32`
 //! the cell the lots left, `u32` the cell they joined, `u32` the starting kind of the takers that walked, `f32` the members
-//! a year, rounded to a power of 2 so the bytes change only when a way has grown or shrunk by half or by double.
+//! a year, rounded to a power of 2. The list is made again once a year (the ways' members change every month, a viewer
+//! that builds from the list asks for it when it changed).
 
 use crate::layout::words;
 use pcore::World;
@@ -18,7 +19,7 @@ words! {
 /// Years over which a lot's weight fades to 1/e (`docs/numbers.md`).
 pub const WAYS_YEARS: f64 = 3.0;
 /// Members a year under which a way is dropped (`docs/numbers.md`).
-pub const WAYS_LEAST: f64 = 0.25;
+pub const WAYS_LEAST: f64 = 1.0;
 /// Ways kept out of one cell, the strongest (`docs/numbers.md`).
 pub const WAYS_A_CELL: usize = 4;
 
@@ -30,6 +31,8 @@ type Edge = (u32, u32, u32);
 pub struct Ways {
     /// Each edge's members, faded by `WAYS_YEARS`, summed over the months.
     sums: BTreeMap<Edge, f64>,
+    /// Months added since the start.
+    months: u64,
     bytes: Vec<u8>,
     version: u32,
 }
@@ -50,7 +53,8 @@ impl Ways {
     }
 
     /// A month of a year of `months` months passed with the lots `lots` (each an edge and its members): every edge fades,
-    /// those under `WAYS_LEAST` members a year are dropped, each lot is added to its edge, and the list is made again.
+    /// those under `WAYS_LEAST` members a year are dropped, each lot is added to its edge, and at each year's end the list
+    /// is made again.
     pub fn add_month(&mut self, months: u32, lots: impl IntoIterator<Item = (Edge, f64)>) {
         let fade = (-1.0 / (WAYS_YEARS * months as f64)).exp();
         self.sums.values_mut().for_each(|s| *s *= fade);
@@ -58,10 +62,13 @@ impl Ways {
         for (edge, members) in lots {
             *self.sums.entry(edge).or_insert(0.0) += members;
         }
-        let bytes = self.list();
-        if bytes != self.bytes {
-            self.bytes = bytes;
-            self.version = self.version.wrapping_add(1);
+        self.months += 1;
+        if self.months.is_multiple_of(months as u64) {
+            let bytes = self.list();
+            if bytes != self.bytes {
+                self.bytes = bytes;
+                self.version = self.version.wrapping_add(1);
+            }
         }
     }
 
@@ -70,8 +77,9 @@ impl Ways {
         (&self.bytes, self.version)
     }
 
-    /// The ways kept, in the order of their keys: each edge and its members a year, rounded to a power of 2.
-    pub fn kept(&self) -> Vec<(Edge, f32)> {
+    /// The ways kept, in the order of their keys: out of each cell the strongest `WAYS_A_CELL`, each with its members a
+    /// year rounded to a power of 2.
+    fn kept(&self) -> Vec<(Edge, f32)> {
         let mut out: Vec<(Edge, f64)> = Vec::new();
         let mut cell_ways: Vec<(Edge, f64)> = Vec::new();
         let mut close = |ways: &mut Vec<(Edge, f64)>| {
@@ -128,7 +136,8 @@ mod tests {
     fn the_order_is_the_keys_and_the_cap_holds() {
         let lots: Vec<(Edge, f64)> = (0..7).map(|k| ((5, 20 - k, 0), 120.0 * 2f64.powi(k as i32))).chain([((3, 9, 1), 60.0)]).collect();
         let reversed: Vec<_> = lots.iter().rev().copied().collect();
-        let (a, b) = (ways_of(&lots), ways_of(&reversed));
+        let (mut a, mut b) = (ways_of(&lots), ways_of(&reversed));
+        (1..MONTHS).for_each(|_| [&mut a, &mut b].into_iter().for_each(|w| w.add_month(MONTHS, [])));
         assert_eq!(a.bytes().0, b.bytes().0);
         let kept = a.kept();
         assert_eq!(kept.iter().filter(|p| p.0 .0 == 5).count(), WAYS_A_CELL);
@@ -136,7 +145,22 @@ mod tests {
         // The strongest four of cell 5 are the ones with the biggest lots (k = 3 to 6, to cells 17 to 14).
         let to: Vec<u32> = kept.iter().filter(|p| p.0 .0 == 5).map(|p| p.0 .1).collect();
         assert_eq!(to, [14, 15, 16, 17]);
-        // A rate is a power of 2 members a year.
+        // A rate is a power of 2 members a year, and the list holds each way once.
         assert!(kept.iter().all(|p| p.1.log2().fract() == 0.0));
+        assert_eq!(a.bytes().0.len(), kept.len() * 16);
+    }
+
+    #[test]
+    fn the_list_is_made_again_once_a_year() {
+        let mut w = Ways::new();
+        let mut changed = Vec::new();
+        for m in 1..=3 * MONTHS {
+            let before = w.bytes().1;
+            w.add_month(MONTHS, [((1, 2, 0), 50.0 * 2f64.powi(m as i32))]);
+            if w.bytes().1 != before {
+                changed.push(m);
+            }
+        }
+        assert_eq!(changed, [MONTHS, 2 * MONTHS, 3 * MONTHS]);
     }
 }

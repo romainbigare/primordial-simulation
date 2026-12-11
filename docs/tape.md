@@ -231,3 +231,10 @@ for each the cell (u32), the group of its prey (u32), the group of the eaters th
 (f32). A group is a slot's adults (0 to `slots` - 1) or its young (`slots` on), so a record says whether adults or young were
 killed, and a hunter grips only prey up to its strength times its own mass. One record for each cell, prey group and eater
 group, in that order. The page is sent the list again when it changed.
+
+**Ways** (`ways`, `view/src/ways.rs`; kept by the wasm shell, not by the core, not saved: a new or an opened world starts with
+none): the lots of the takers' list of each month, added to their edge (the cell they left, the cell they joined, the starting
+kind of the takers that walked) with a memory of `WAYS_YEARS`; an edge under `WAYS_LEAST` members a year is dropped, and a cell
+keeps its `WAYS_A_CELL` strongest. The list is 32-bit words (little-endian), a record for each edge in the order of the edges'
+keys: the cell it left, the cell it joined, the starting kind (u32) and its members a year (f32, rounded to a power of 2). The
+list is made again once a year; `ways_version` is one more each time its bytes changed, and the page asks `ways` only then.

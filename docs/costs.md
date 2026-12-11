@@ -102,6 +102,7 @@ than the 1.5 s a held meteor shower waits between settles; at 32 it is not.
 | `frame` with its table (ms; bytes) | 22 to 27; 52 KB and 3.2 MB |
 | `discharge` (ms; bytes) | 15 to 20; 1 MB (sent only when changed enough) |
 | `takers`, `plumes`, `flood` (bytes) | 55 KB, 9 KB, 12 bytes |
+| `ways` (bytes), `ways_version` | the list of the takers' ways (`view/src/ways.rs`): see the table below |
 | Bytes of one frame posted | 3.3 MB, 4.3 MB with the discharge; at most 4 a second |
 | Page's GPU memory (MB, view far, no detail) | 108 to 111: tiles 72, land 16, water 7, picture 4.5, cover 4 to 8, trees 3 |
 | Page's JS heap (MB) | 58 |
@@ -113,6 +114,15 @@ programs still being made, so the time of a month in the page itself was 1.2 to 
 (74 of the 262 layers: 98 MB of the 349 MB at 512 texels a side) are an array of their own, on the card only while an
 animal stands within one view of the view and for a minute after. The trees' depth is kept for the picture shown and the
 one drawn into only; the pictures about the view write none.
+
+The ways of the takers (`ways`, `view/src/ways.rs`), on the live page's world (seed 1, size 32, band 20 to 65, the takers placed at year 10, as `new_world` makes it; stepped by `step_month`). A way is 16 bytes. The list is made again once a year, so its bytes change at most once a year; made again after each month they changed every month (about 10 ways a month moved by half or by double).
+
+| Year | Ways | Bytes | Changes of the bytes a year |
+|---|---|---|---|
+| 20 | 359 | 5744 | 1 |
+| 40 | 253 | 4048 | 1 |
+
+At `WAYS_LEAST` 4 members a year instead of 1 the same worlds hold 299 and 178 ways. The worker posts the list once a year of play.
 
 ## GitHub Pages and threads
 
