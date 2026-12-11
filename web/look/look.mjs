@@ -186,12 +186,12 @@ async function years(out) {
  * blue at 32 photographs. */
 const SHOW = [1, 4, 8];
 
-/** `cost OUT`: each scene of the set drawn once at each of its cost views by the counted builds (cost.mjs), the
+/** `cost OUT [--views M,M] [--passes ground,...]`: each scene of the set drawn once at each of its cost views (or `--views`) by the counted builds (cost.mjs), the
  * ground's, the marks' and the animals': per scene and build the mean, the 95th percentile and the most of each count a pixel
  * (texture reads, noise, photographs), the % of pixels the colour cannot hold and the % of pixels drawn (`cost.json`); the count pictures
  * (each colour times `SHOW`), their sheet, and the counts as drawn in `OUT/raw/`. */
 async function cost(out) {
-  const t0 = Date.now(), { name, set, world, scenes } = setOf(), passes = Object.keys(PASSES);
+  const t0 = Date.now(), { name, set, world, scenes } = setOf(), passes = flags.passes ? flags.passes.split(',') : Object.keys(PASSES), views = flags.views ? flags.views.split(',').map(Number) : set.cost_views;
   const at = worlds(set.world, world, dates(world))[world.at];
   const s = await start(Object.fromEntries(passes.map(pass => [`site-cost-${pass}`, costShaders(pass)])));
   mkdirSync(join(out, 'raw'), { recursive: true });
@@ -201,7 +201,7 @@ async function cost(out) {
   for (const scene of scenes) {
     const r = result.scenes[scene.name] = { about: scene.about, at: scene.at, views: {} };
     if (scene.plumes) for (const pass of passes) await P.plumes(pages[pass], scene.plumes);
-    for (const mpp of set.cost_views) for (const pass of passes) {
+    for (const mpp of views) for (const pass of passes) {
       const view = `${mpp}_${pass}`, file = `${scene.name}_${view}.png`;
       await P.look(pages[pass], { x: scene.at[0], y: scene.at[1], mpp });
       const { png } = await P.shot(pages[pass], join(out, 'raw', file)), c = await counts(s.lab, png, MIDDLE, SHOW);
@@ -214,7 +214,7 @@ async function cost(out) {
   }
   result.errors = passes.flatMap(pass => pages[pass].errors);
   writeFileSync(join(out, 'cost.json'), JSON.stringify(result, null, 1));
-  writeFileSync(join(out, 'sheet.png'), await sheet(s.lab, items, passes.length * set.cost_views.length));
+  writeFileSync(join(out, 'sheet.png'), await sheet(s.lab, items, passes.length * views.length));
   await s.stop();
   say(`cost ${name}: ${items.length} pictures in ${secs(t0)}, ${result.errors.length} page errors; ${join(out, 'sheet.png')}, ${join(out, 'cost.json')}`);
 }
