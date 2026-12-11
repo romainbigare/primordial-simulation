@@ -181,7 +181,13 @@ what it replaces in the same merge. Items 1 and 2 are in work side by side, by t
    more than its height. Its honest bound by the time over a node (`wip/air-day-wind`) takes a quarter of the land's
    rain, because a node's air is not carried by the low wind; two tries to carry it failed (`wip/air-advect`: the
    lower half swapped for the upper dries the island; `wip/air-advect-through`: a node's air is one lump, so a
-   through-flow piles up and breaks the energy books). West winds (P2) wait for the owner's word.
+   through-flow piles up and breaks the energy books). The owner skipped west winds (P2) for now. The land is too wet:
+   2 to 4 times the measured land rain by latitude (GPCC, about 0.5 to 0.65 m), wetter than the sea beside it, and no
+   land under 500 mm. Rising days of the day's wind add more rain than sinking days take back; the Hadley cell's own
+   sinking dries nothing (it moves humidity, not rain); a node's saturation at its cold mean ground pulls rain onto high
+   land; vapour carried to higher ground by its scale height (`wip/dry-belt-probe`, `vaph`) with the bounded lift gives
+   about Earth's land rain (0.6 to 0.9 m) and land drier than the sea, but no dry belt, and the plants then collapse
+   (section 4). Paused by the owner.
 6. **More variety of the land.** A wider spread of the bed's wear rates and flat layers on a high land, for cliffs and
    scarps (real layers wear 10 to 100 times apart). One large land in a world of 512 for a large river (it needs about
    100,000 km²) and a wide delta. Channels that lay down their load in the running world (plains, marsh, fans), the
@@ -231,6 +237,14 @@ Each law's known limits are in `docs/laws.md`. These touch the plan.
   (`Cover::idle`) only at the wilting point, so with a little liquid left a stand keeps its leaves and burns its fuel;
   in its first year it knows no dry season. Cold cells: frost explains about a sixth of the bare ones; the rest grow too
   slowly in short summers. The hardiest starting kind is 10 K above its cited anchor (`wip/dry-cold-plants`).
+- **Plants need too much rain:** half the land at 500 to 800 mm is bare, where Earth has woods. The air dries the
+  whole loose ground (about 1 m), so plants get 5 to 16 % of the land's evaporation, against about 0.6 on Earth
+  (Schlesinger and Jasechko 2014). An evaporable top layer of 0.12 m (Ritchie 1972; Allen and others 1998, FAO-56) is
+  on `wip/evap-layer`: alone it adds trees (Earth-like rain: 15 to 87 km² of trees, main 320); its stage-two rate and
+  a day's rain passed down did not help. A code review found its stage-two commit makes the sea's patches near the
+  island read a land cell's top layer (they stop giving vapour), and that the canopy does not shade the soil from the
+  air's draw (FAO-56 eq. 75-76); both are being tried. The ground starts empty, which traps plants in their first
+  years.
 - **Thinning keeps the dead's matter** (`cover::stand::thin` loses plants, not mass); tall plants grow partly on it.
 - **Seeds lying:** far more seeds per m² than measured seed banks (a full slot sends all it builds as seeds), and they
   would last centuries where the row says years to decades.
@@ -572,7 +586,10 @@ On the remote (`git ls-remote --heads origin`). Study files never go to `main`.
   (`cli/examples/measure.sh`).
 - `wip/air-day-wind`, `wip/air-advect`, `wip/air-advect-through`: the lift's bound and two tries to carry the low air
   (priority 5). `wip/rivers-seep`: channels that lose liquid to a dry store; small effect, +7 to +14 % of `ms_liquid` at
-  size 64; held. `wip/moist-price`, `wip/root-dry`, `wip/dry-cold-plants`: the dry and cold land (section 4).
+  size 64; held. `wip/moist-price`, `wip/root-dry`, `wip/dry-cold-plants`, `wip/drought-idle`: the dry and cold land
+  (section 4). `wip/dry-belt-probe`: probes of the land's rain (`EW_PROBE`) and its rain by latitude (priority 5).
+  `wip/thirsty-plants`, `wip/evap-layer`: the evaporable top layer (section 4).
+- `wip/ground-bench`, `wip/bare-mini`: the picture tool's ground bench and a tiny bare world for the ground's looks.
 - `wip/look-refs`: the owner's reference pictures (`review/looks/faults/`, `review/looks/want/`).
 - `wip/animals-look-dots`, `wip/animals-look-bodies`, `wip/animals-look-herds`: the three rejected looks of animals.
   Not to merge; their road (each square's slots sent to the page) may be read for F4.
