@@ -5,6 +5,7 @@ import type { Built, Preview } from './ground';
 import type { RunUp } from './god-wave';
 import { CellTable } from './cell-table';
 import type { Pacing } from './gear-law';
+import { readWays, type Way } from './ways';
 import { courseFrameOf, type CourseFrame, type CourseLink, type CourseSpec } from './flood-course';
 
 /** What the core reports with each frame: its cells, the months stepped per second of real time, the months a second it
@@ -46,7 +47,7 @@ function runUpOf(b: Uint8Array): RunUp | null {
 const courseAsk = (s: CourseSpec) => ({ at: s.at, radius: s.radiusM, amount: s.amountM, tool: s.tool });
 
 /** What the worker posts (worker.ts, worker-edits.ts). */
-interface Message { kind: string; meta: string; kinds: string; edited: boolean; frame: Uint8Array; table: ArrayBuffer; squares: Uint8Array | null; ground: Uint8Array | null; discharge: Uint16Array | null; plumes: Uint8Array; flood: Uint8Array; takers: Uint8Array | null; relief: Uint8Array | null; reliefVersion: number; year: number; day: number; text: string; stats: Stats; things: Uint8Array | null; preview?: Preview; saved?: Uint8Array<ArrayBuffer>; height?: number; runup?: Uint8Array; began?: boolean; changed?: boolean; course?: Uint8Array }
+interface Message { kind: string; meta: string; kinds: string; edited: boolean; frame: Uint8Array; table: ArrayBuffer; squares: Uint8Array | null; ground: Uint8Array | null; discharge: Uint16Array | null; plumes: Uint8Array; flood: Uint8Array; takers: Uint8Array | null; ways: Uint8Array | null; relief: Uint8Array | null; reliefVersion: number; year: number; day: number; text: string; stats: Stats; things: Uint8Array | null; preview?: Preview; saved?: Uint8Array<ArrayBuffer>; height?: number; runup?: Uint8Array; began?: boolean; changed?: boolean; course?: Uint8Array }
 
 export class Live {
   world: World | null = null;
@@ -64,6 +65,9 @@ export class Live {
   /** The takers of every cell as of the last frame (wasm/src/frames.rs `takers`, view/src/herds.rs): a new buffer each time
    * they changed, so the page tells a new one by identity. */
   takers: Uint8Array = new Uint8Array(0);
+  /** The ways of the takers of the last years as of the last frame (wasm/src/frames.rs `ways`, view/src/ways.rs): a new array each
+   * time their list changed (once a year of play at most), so the page tells a new one by identity. */
+  ways: Way[] = [];
   /** The relief the world last built its samples from and its version, come since it was last taken (wasm/src/world.rs
    * `relief`, `ground_version`). */
   private relief: Built | null = null;
@@ -126,6 +130,7 @@ export class Live {
       if (m.plumes) this.plumes = m.plumes;
       if (m.flood) this.flood = m.flood;
       if (m.takers) this.takers = m.takers;
+      if (m.ways) this.ways = readWays(m.ways);
       if (m.relief) this.relief = { relief: m.relief, version: m.reliefVersion };
       this.version = m.reliefVersion;
       if (m.kind === 'world') {

@@ -22,6 +22,8 @@ let runoffOf = '';
 let sentBuilds = 0;
 /** The takers (wasm/src/frames.rs `takers`) last posted: a frame carries them only when they differ. */
 let sentTakers: Uint8Array | null = null;
+/** The version of the ways (`ways_version`) the page has the list of: a frame carries the list when it moved (a new world's always). */
+let sentWays = -1;
 
 /** The relief of the ground's version `version` is sent to the page (`relief`), before the world settles. */
 export function sentRelief(version: number): void { sentBuilds = version; }
@@ -59,6 +61,9 @@ export function postFrame(kind: 'world' | 'frame', edited = false): void {
   const takersChanged = kind === 'world' || !sentTakers || sentTakers.length !== takers.length || sentTakers.some((b, i) => b !== takers[i]);
   // (A copy: the buffer posted is handed over.)
   if (takersChanged) sentTakers = takers.slice();
+  const waysChanged = kind === 'world' || c.ways_version() !== sentWays;
+  const ways = waysChanged ? bytes(c.ways(), c.out_len()) : null;
+  sentWays = c.ways_version();
   const things = feed.thingsAt ? bytes(c.things(...feed.thingsAt), c.out_len()) : null;
   const now = performance.now();
   meter.framed++; meter.framingMs += now - made;
@@ -70,7 +75,7 @@ export function postFrame(kind: 'world' | 'frame', edited = false): void {
   }
   // (`topPace`: the months a second the worker makes while it steps, which a gear above 0 keeps a share of.)
   const stats = { cells: c.cells(), pace: meter.pace, topPace: meter.monthMs > 0 ? 1000 / meter.monthMs : 0, monthMs: meter.monthMs, busy: meter.busy, frameMs: meter.frameMs, framing: meter.framing, memory: c.memory.buffer.byteLength };
-  const moved = [frame.buffer, table.buffer, plumes.buffer, ...(squares ? [squares.buffer] : []), ...(ground ? [ground.buffer] : []), flood.buffer, ...(things ? [things.buffer] : []), ...(takersChanged ? [takers.buffer] : []), ...(discharge ? [discharge.buffer] : []), ...(relief ? [relief.buffer] : [])];
-  host.postMessage({ kind, meta: head, kinds, edited, frame, table: table.buffer, squares, ground, discharge, plumes, flood, takers: takersChanged ? takers : null, relief, reliefVersion: sentBuilds, year: c.year(), day: c.day(), stats, things }, moved);
+  const moved = [frame.buffer, table.buffer, plumes.buffer, ...(squares ? [squares.buffer] : []), ...(ground ? [ground.buffer] : []), flood.buffer, ...(things ? [things.buffer] : []), ...(takersChanged ? [takers.buffer] : []), ...(ways ? [ways.buffer] : []), ...(discharge ? [discharge.buffer] : []), ...(relief ? [relief.buffer] : [])];
+  host.postMessage({ kind, meta: head, kinds, edited, frame, table: table.buffer, squares, ground, discharge, plumes, flood, takers: takersChanged ? takers : null, ways, relief, reliefVersion: sentBuilds, year: c.year(), day: c.day(), stats, things }, moved);
   feed.posted = now; feed.owed = false; feed.unshown++;
 }
