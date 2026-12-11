@@ -25,6 +25,8 @@
 // it lies at rest in) (each { clip, t }: an animation's name and the share of its length, then perhaps `bones` ([{ bone, deg }]: the skeleton's bones
 // whose names match `bone`, turned `deg` degrees more, sprite.html `turned`); or { bend } (sprite.html `bent`): the model as it
 // comes with its front bent down; or { fold } (sprite.html `folded`): its legs folded under it; none: the model as it comes, or the animal has no such pose),
+// `graze` may have a `cycle` ([{ t, by }], three entries: the frames of its head-down pose, the head in the grass first and each after it lifted more, the standing pose being the head right up; each
+// entry's `t` (a clip's time) and `by` (the share of the `deg` of its `bones` and of its `bend` that is kept, sprite.html `posed`) laid over the pose),
 // `leave` (a pattern of the names of the materials the model is baked without), `walk` and `run` ({ clip, frames } or { stride, frames }: a cycle
 // sampled in `frames` (2 to `CYCLE_MOST`) even steps, set on the spot, from a clip of the model, or, of a model with no skeleton, its legs
 // swung, its body rising and its head nodding (sprite.html `strided`, `bobbed`); none: it has no such pose, and the page draws the nearest it has) and `tint`
@@ -205,7 +207,10 @@ function writePacks(a, made, poses) {
     // (A pose with no clip of its own, a bend or a fold, is made of the standing pose, so it shares its root's orientation.)
     const ofStand = q => (q.clip ? q : { ...(e.stand ?? {}), ...q });
     const down = e.graze ?? e.eat;
-    const sets = [[e.stand ?? null], down ? [ofStand(down)] : [], cycle(e.walk, near), cycle(e.run, 0), e.lie ? [{ ...ofStand(e.lie), lying: true, ...(e.lie.clip ? { inplace: true } : {}) }] : [], [{ ...(e.stand ?? {}), dead: true }]];
+    // (Where `graze` has a `cycle`, the frames of the head-down pose: the grazing pose with each entry's own `t` (a clip's time) and `by` (the share of the turns of its bones and of its bend that is kept)
+    // laid over it, the head in the grass first and each frame after it lifted more; the head right up is the standing pose.)
+    const downs = down?.cycle ? down.cycle.map(({ t, by }) => ofStand({ ...down, cycle: undefined, ...(t === undefined ? {} : { t }), ...(by === undefined ? {} : { by }) })) : down ? [ofStand(down)] : [];
+    const sets = [[e.stand ?? null], downs, cycle(e.walk, near), cycle(e.run, 0), e.lie ? [{ ...ofStand(e.lie), lying: true, ...(e.lie.clip ? { inplace: true } : {}) }] : [], [{ ...(e.stand ?? {}), dead: true }]];
     const poses = sets.flat();
     const frame = known ? known.frame : await p.evaluate(([s, ps]) => window.animalFrame(s, ps), [base, poses]);
     const unit = e.length_m / frame.length, side_m = frame.side * unit;

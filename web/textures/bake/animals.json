@@ -42,7 +42,18 @@
      "ease": 0.15,
      "top": 0.8,
      "deg": 40
-    }
+    },
+    "cycle": [
+     {
+      "by": 1
+     },
+     {
+      "by": 0.667
+     },
+     {
+      "by": 0.333
+     }
+    ]
    },
    "walk": {
     "stride": {
@@ -86,7 +97,18 @@
      "ease": 0.15,
      "top": 0.8,
      "deg": 40
-    }
+    },
+    "cycle": [
+     {
+      "by": 1
+     },
+     {
+      "by": 0.667
+     },
+     {
+      "by": 0.333
+     }
+    ]
    },
    "stand": {
     "clip": "Armature|Idle  ",
@@ -363,7 +385,18 @@
      "ease": 0.15,
      "top": 0.8,
      "deg": 45
-    }
+    },
+    "cycle": [
+     {
+      "by": 1
+     },
+     {
+      "by": 0.667
+     },
+     {
+      "by": 0.333
+     }
+    ]
    },
    "walk": {
     "stride": {
@@ -406,7 +439,18 @@
      "ease": 0.15,
      "top": 0.8,
      "deg": 35
-    }
+    },
+    "cycle": [
+     {
+      "by": 1
+     },
+     {
+      "by": 0.667
+     },
+     {
+      "by": 0.333
+     }
+    ]
    },
    "walk": {
     "stride": {
@@ -438,7 +482,7 @@
   },
   {
    "name": "boar",
-   "title": "Bristled Wild Boar \ud83d\udc17 3D Model Free",
+   "title": "Bristled Wild Boar 🐗 3D Model Free",
    "author": "iRahulRajput",
    "licence": "CC BY 4.0",
    "source": "https://sketchfab.com/3d-models/bristled-wild-boar-3d-model-free-1c243598b9e54606a0bf1d8f5bf0a8b1",
@@ -453,7 +497,18 @@
      "ease": 0.1,
      "top": 0.6,
      "deg": 22
-    }
+    },
+    "cycle": [
+     {
+      "by": 1
+     },
+     {
+      "by": 0.667
+     },
+     {
+      "by": 0.333
+     }
+    ]
    },
    "walk": {
     "stride": {
@@ -496,7 +551,18 @@
      "ease": 0.15,
      "top": 0.8,
      "deg": 55
-    }
+    },
+    "cycle": [
+     {
+      "by": 1
+     },
+     {
+      "by": 0.667
+     },
+     {
+      "by": 0.333
+     }
+    ]
    },
    "walk": {
     "stride": {
@@ -539,7 +605,18 @@
      "ease": 0.15,
      "top": 0.8,
      "deg": 55
-    }
+    },
+    "cycle": [
+     {
+      "by": 1
+     },
+     {
+      "by": 0.667
+     },
+     {
+      "by": 0.333
+     }
+    ]
    },
    "walk": {
     "stride": {
@@ -582,7 +659,18 @@
      "ease": 0.15,
      "top": 0.8,
      "deg": 50
-    }
+    },
+    "cycle": [
+     {
+      "by": 1
+     },
+     {
+      "by": 0.667
+     },
+     {
+      "by": 0.333
+     }
+    ]
    },
    "walk": {
     "stride": {
@@ -610,7 +698,7 @@
   },
   {
    "name": "horse",
-   "title": "Akhal-Teke Stallion \u2014 Rigged & Animated 3D Model",
+   "title": "Akhal-Teke Stallion — Rigged & Animated 3D Model",
    "author": "Animal Animator",
    "licence": "CC BY 4.0",
    "source": "https://sketchfab.com/3d-models/akhal-teke-stallion-rigged-animated-3d-model-3d6e93ffd4154c308ee2e35cfde3bc42",
@@ -640,6 +728,17 @@
      {
       "bone": "^DEF-head_",
       "deg": 0
+     }
+    ],
+    "cycle": [
+     {
+      "by": 1
+     },
+     {
+      "by": 0.667
+     },
+     {
+      "by": 0.333
      }
     ]
    },
@@ -757,7 +856,18 @@
      "ease": 0.15,
      "top": 0.8,
      "deg": 40
-    }
+    },
+    "cycle": [
+     {
+      "by": 1
+     },
+     {
+      "by": 0.667
+     },
+     {
+      "by": 0.333
+     }
+    ]
    },
    "walk": {
     "stride": {
@@ -805,7 +915,18 @@
      "ease": 0.1,
      "top": 0.6,
      "deg": 22
-    }
+    },
+    "cycle": [
+     {
+      "by": 1
+     },
+     {
+      "by": 0.667
+     },
+     {
+      "by": 0.333
+     }
+    ]
    },
    "walk": {
     "stride": {
@@ -886,7 +1007,18 @@
      "ease": 0.15,
      "top": 0.8,
      "deg": 60
-    }
+    },
+    "cycle": [
+     {
+      "by": 1
+     },
+     {
+      "by": 0.667
+     },
+     {
+      "by": 0.333
+     }
+    ]
    },
    "walk": {
     "stride": {
@@ -973,7 +1105,18 @@
    },
    "graze": {
     "clip": "04_Eat_Browsing",
-    "t": 0.5
+    "t": 0.5,
+    "cycle": [
+     {
+      "t": 0.8
+     },
+     {
+      "t": 0.5
+     },
+     {
+      "t": 0.3
+     }
+    ]
    },
    "walk": {
     "clip": "02_Walk",
@@ -1005,7 +1148,18 @@
    },
    "graze": {
     "clip": "04_Eating",
-    "t": 0.5
+    "t": 0.5,
+    "cycle": [
+     {
+      "t": 0.7
+     },
+     {
+      "t": 0.8
+     },
+     {
+      "t": 0.9
+     }
+    ]
    },
    "walk": {
     "clip": "02_Walk",
@@ -1092,7 +1246,18 @@
      "ease": 0.2,
      "top": 0.5,
      "deg": 25
-    }
+    },
+    "cycle": [
+     {
+      "by": 1
+     },
+     {
+      "by": 0.667
+     },
+     {
+      "by": 0.333
+     }
+    ]
    }
   },
   {
@@ -1112,7 +1277,18 @@
      "ease": 0.15,
      "top": 0.7,
      "deg": 35
-    }
+    },
+    "cycle": [
+     {
+      "by": 1
+     },
+     {
+      "by": 0.667
+     },
+     {
+      "by": 0.333
+     }
+    ]
    },
    "walk": {
     "stride": {
@@ -1167,7 +1343,18 @@
      "ease": 0.2,
      "top": 0.5,
      "deg": 25
-    }
+    },
+    "cycle": [
+     {
+      "by": 1
+     },
+     {
+      "by": 0.667
+     },
+     {
+      "by": 0.333
+     }
+    ]
    }
   }
  ]

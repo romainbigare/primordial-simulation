@@ -126,10 +126,10 @@ the plants' camera and light (`bake/sprite.html`: an orthographic camera looking
 the sun from the north-west) from a 3D model downloaded from Sketchfab (sketchfab.com) under CC0 or CC BY 4.0; the models
 themselves are not kept in the repository. An animal's cells are its poses, each in five headings (north, north-east,
 east, south-east, south; the three to the west are those mirrored), the frames of a pose before its headings:
-standing; head down (grazing, drinking, eating a kill); walking (`CYCLE_MOST` frames, 8, the first the pose nearest standing: `nearestStanding`); running (4 frames);
+standing; head down (grazing, drinking, eating a kill: for a grazer three frames, the head in the grass and two more lifted a third and two thirds of the way up, a round the page plays with the standing pose as the head right up; a taker at its kill has one); walking (`CYCLE_MOST` frames, 8, the first the pose nearest standing: `nearestStanding`); running (4 frames);
 lying; and dead (the standing pose rolled onto its side). A pose is made one of three ways. From a clip of the model (`stand`,
 `graze`, `walk`, `run`, `lie`, `dead`: the clip's frames, a cycle's evenly spaced over its length, `inplace` for a clip
-that travels). From the model's standing frame with its skeleton's bones turned (`bones`: `sprite.html` `turned`; `bend`
+that travels). From the model's standing frame with its skeleton's bones turned (a grazer's `cycle` lists its three head-down frames, each with its own clip time `t` or the share `by` of the turns of its bones and of its bend that is kept; `bones`: `sprite.html` `turned`; `bend`
 bends the front of a model with no skeleton down, `bent`). Or, for a model with no clips, from its mesh alone: `stride`
 swings its legs about their hips in turn (`strided`: two or four legs, a walk or a bound, `deg` of swing, `lift` of foot,
 a `centre` guard where the legs meet the body; `bobbed`: its body rises and falls twice a stride by `dip` of its height and its head nods `nod` degrees) and `fold` folds them under it for lying (`folded`). A model whose materials are specular-glossiness
