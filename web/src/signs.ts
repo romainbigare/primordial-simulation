@@ -95,8 +95,17 @@ export class Signs implements LiveLayer {
     if (this.applied) this.apply(this.applied);
   }
 
-  /** Whether a layout of the herds is on the list and none is being made (the picture tool waits for it). */
-  laid(): boolean { return this.task === 0 && this.applied !== null; }
+  /** Whether a layout of the herds, the animal chosen and the zoom now is on the list and none is being made (the picture tool waits for it). */
+  laid(): boolean {
+    const lay = this.applied;
+    return this.task === 0 && lay !== null && lay.herds === this.herds && lay.chosen === this.kind && this.within(lay.level);
+  }
+
+  /** Whether the zoom is within the doubling `level` (and its slack). */
+  private within(level: number): boolean {
+    const raw = Math.log2(this.view.s);
+    return raw >= level - ZOOM_SLACK && raw < level + 1 + ZOOM_SLACK;
+  }
 
   /** Whether herds wait for their signs to be laid out (a picture is not whole then, map.ts `settled`). */
   unread(): boolean { return this.badges && !this.hidden() && this.herds.length > 0 && !this.laid(); }
@@ -143,7 +152,7 @@ export class Signs implements LiveLayer {
   private levelOf(): number {
     const raw = Math.log2(this.view.s), now = performance.now(), kept = this.layouter.layout?.level;
     if (kept === undefined) return Math.floor(raw);
-    if (raw >= kept - ZOOM_SLACK && raw < kept + 1 + ZOOM_SLACK) { this.leaving = null; return kept; }
+    if (this.within(kept)) { this.leaving = null; return kept; }
     const level = Math.floor(raw);
     if (this.leaving?.level !== level) this.leaving = { level, since: now };
     return now - this.leaving.since >= ZOOM_REST_MS ? level : kept;
