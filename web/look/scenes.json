@@ -6,6 +6,21 @@
       "at": 42.75,
       "years": 10
     },
+    "owner": {
+      "about": "the owner's world: seed 1, size 32, band 20,65, the six starting kinds, the takers from year 10. A year starts in January (the north's winter solstice). The saved world is June of year 20 and the page plays it one month: July of year 20",
+      "run": ["--seed", "1", "--size", "32", "--band", "20,65", "--roster", "--fauna-year", "10"],
+      "at": 20.416666666666668
+    },
+    "owner_jan": {
+      "about": "the owner's world as `owner`, saved in December of year 19 and played one month by the page: January of year 20",
+      "run": ["--seed", "1", "--size", "32", "--band", "20,65", "--roster", "--fauna-year", "10"],
+      "at": 19.916666666666668
+    },
+    "owner_y40": {
+      "about": "the owner's world as `owner`, saved in June of year 40 and played one month by the page: July of year 40",
+      "run": ["--seed", "1", "--size", "32", "--band", "20,65", "--roster", "--fauna-year", "10"],
+      "at": 40.416666666666668
+    },
     "hunters": {
       "about": "the page's own world with hunters: seed 1, size 32, band 20,65, the six starting kinds in year 10 and the two that take prey in year 20, late summer of year 31",
       "run": ["--seed", "1", "--size", "32", "--band", "20,65", "--roster", "--fauna-year", "10"],
@@ -63,6 +78,45 @@
     }
   },
   "sets": {
+    "owner": {
+      "about": "the owner's world in July of year 20: the places a look at the animals starts from, from far (3 m a pixel) to as a phone zoomed in far (0.02)",
+      "world": "owner",
+      "views": [3, 1, 0.3, 0.1, 0.05, 0.02],
+      "cost_views": [1, 0.1, 0.02],
+      "scenes": [
+        { "name": "herd", "about": "open grassland with a big herd (rabbits and fowl, in tens of thousands a square) between forests", "at": [23.5, 19.4] },
+        { "name": "edge", "about": "the edge of a forest over a sward, with a stream's channel and a fox's herd", "at": [28.6, 16.45] },
+        { "name": "river", "about": "a river through forest", "at": [26.7, 14.6] },
+        { "name": "sand", "about": "a pale dry plain with sparse shrubs, and tortoises", "at": [12.5, 25.3] },
+        { "name": "snow", "about": "the edge of the snow on the mountains' high ground", "at": [20.1, 11.62] }
+      ]
+    },
+    "owner_jan": {
+      "about": "the same places in January of year 20",
+      "world": "owner_jan",
+      "views": [3, 1, 0.3, 0.1, 0.05, 0.02],
+      "cost_views": [1, 0.1, 0.02],
+      "scenes": [
+        { "name": "herd", "about": "open grassland with a big herd (rabbits and fowl, in tens of thousands a square) between forests", "at": [23.5, 19.4] },
+        { "name": "edge", "about": "the edge of a forest over a sward, with a stream's channel and a fox's herd", "at": [28.6, 16.45] },
+        { "name": "river", "about": "a river through forest", "at": [26.7, 14.6] },
+        { "name": "sand", "about": "a pale dry plain with sparse shrubs, and tortoises", "at": [12.5, 25.3] },
+        { "name": "snow", "about": "the edge of the snow on the mountains' high ground", "at": [20.1, 11.62] }
+      ]
+    },
+    "owner_y40": {
+      "about": "the same places in July of year 40",
+      "world": "owner_y40",
+      "views": [3, 1, 0.3, 0.1, 0.05, 0.02],
+      "cost_views": [1, 0.1, 0.02],
+      "scenes": [
+        { "name": "herd", "about": "open grassland with a big herd (rabbits and fowl, in tens of thousands a square) between forests", "at": [23.5, 19.4] },
+        { "name": "edge", "about": "the edge of a forest over a sward, with a stream's channel and a fox's herd", "at": [28.6, 16.45] },
+        { "name": "river", "about": "a river through forest", "at": [26.7, 14.6] },
+        { "name": "sand", "about": "a pale dry plain with sparse shrubs, and tortoises", "at": [12.5, 25.3] },
+        { "name": "snow", "about": "the edge of the snow on the mountains' high ground", "at": [20.1, 11.62] }
+      ]
+    },
     "animals": {
       "world": "animals",
       "views": [85, 40, 20, 6, 1, 0.3, 0.1, 0.02],
