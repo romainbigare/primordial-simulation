@@ -34,7 +34,7 @@ export const signs: BenchLayer = {
   programs: ['signs'],
   fill(scene, ctx) {
     if (!scene.signs?.length) return null;
-    const layer = new Signs(() => {}, () => false), cellM = ctx.map.cell_m, places = placesOf(scene, ctx);
+    const layer = new Signs(() => {}), cellM = ctx.map.cell_m, places = placesOf(scene, ctx);
     const herds: Herd[] = places.filter(p => p.s.style !== 'rider').map(({ s, at, radius }) => ({
       sx: 0, sy: 0, members: s.members, animal: animalIndex(s.animal), length: HERD_LENGTH_M, home: at, radius, ways: { range: radius },
       group: s.style === 'ring' ? ({} as WalkGroup) : null,

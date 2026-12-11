@@ -1,4 +1,4 @@
-// Playing: the gear the world is paced by and its hold, the page's clock that steps a tape and watches the time-lapse, fire and
+// Playing: the gear the world is paced by and its hold, the page's clock that steps a tape and watches the animal view, fire and
 // floods, and god mode's switch.
 import { World } from './data';
 import { schedule } from './schedule';
@@ -7,23 +7,19 @@ import { GROW_YEARS } from './boot-watch';
 import { GEARS, GEAR_FULL, REAL_RATE } from './gear-law';
 import { HOLD_BLEND_MS } from './gear-hold';
 import { $, pageState as page } from './page-state';
-import { chases, course, debug, fire, floodLive, gear, god, holds, lapse, map, panels } from './page-parts';
+import { animalView, course, debug, fire, floodLive, gear, god, holds, map, panels } from './page-parts';
 import { setFrame, syncUi } from './page-view';
 
-/** The map is drawn this many times a second while the time-lapse shows (its patches follow the world's frames, its fade the clock). */
-const LAPSE_REDRAW_HZ = 20;
 /** The time a month takes at real time, ms: the blend of a frame at gear 0 lasts as long. */
 export const MONTH_MS = 1000 / REAL_RATE;
-let lapseDrawn = -Infinity, lapseShown = false;
-/** Tell the time-lapse how play stands at the page's time `now` (ms), and draw the map for it while it shows. */
-function watchLapse(now: number): void {
-  const t = between.live().ms / 1000;
-  lapse.watch(effectiveGear(), page.live !== null && !holds.has(), chases.running(t), t);
-  const shown = lapse.share(t) > 0;
-  if ((shown || lapseShown) && now - lapseDrawn >= 1000 / LAPSE_REDRAW_HZ) { lapseDrawn = now; lapseShown = shown; map.redraw(); }
+/** Tell the animal view how play stands: fast above real time while the world runs, and the squares in view. The live layer is woken
+ * where its looks begin to move (it draws them at a steady rate while they do, creatures.ts, lines.ts). */
+function watchView(): void {
+  const v = map.view();
+  if (animalView.watch(effectiveGear() > 0 && page.live !== null && !holds.has(), v.w * v.h, between.live().ms / 1000)) map.wake();
 }
 let last = 0, acc = 0;
-/** One turn of the page's clock: a tape steps its frames at the speed shown, the time-lapse, fire and floods are watched, and
+/** One turn of the page's clock: a tape steps its frames at the speed shown, the animal view, fire and floods are watched, and
  * the guard lets go of a world held too long. */
 export function loop(now: number): void {
   const dt = Math.min((now - last) / 1000, 0.25); last = now;
@@ -36,7 +32,7 @@ export function loop(now: number): void {
       setFrame(page.frame + n);
     }
   }
-  watchLapse(now);
+  watchView();
   const burning = fire.step(now), felled = floodLive.fell(now), marked = floodLive.mark(now);
   if (burning || felled || marked) map.invalidate();
   guard(now);

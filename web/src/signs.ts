@@ -42,9 +42,8 @@ export class Signs implements LiveLayer {
   /** Whether signs are drawn. */
   badges = true;
   private kind = -1;
-  /** Told when something is to be drawn that no frame is due for (the map looks again at what moves: map.ts `wake`); asked whether a time-lapse
-   * hides the signs. */
-  constructor(private wake: () => void, private hidden: () => boolean) {}
+  /** Told when something is to be drawn that no frame is due for (the map looks again at what moves: map.ts `wake`). */
+  constructor(private wake: () => void) {}
 
   /** Asked at each frame: looks whether the herds are to be placed anew (herd-badges.ts `check`). */
   poll: () => void = () => {};
@@ -108,7 +107,7 @@ export class Signs implements LiveLayer {
   }
 
   /** Whether herds wait for their signs to be laid out (a picture is not whole then, map.ts `settled`). */
-  unread(): boolean { return this.badges && !this.hidden() && this.herds.length > 0 && !this.laid(); }
+  unread(): boolean { return this.badges && this.herds.length > 0 && !this.laid(); }
 
   /** No herds, no signs (no live world). */
   clear(): void {
@@ -122,7 +121,7 @@ export class Signs implements LiveLayer {
   /** The herd of the sign at (x, y) css px of the map's canvas (the one drawn last on top), or none where no sign is. */
   under(x: number, y: number): Herd | null {
     const v = this.view, per = v.s / (this.cellM || 1), m = HIT_MARGIN_PX, high = SIGN_PX / 2;
-    if (!this.badges || this.hidden()) return null;
+    if (!this.badges) return null;
     for (let i = this.list.signs.length - 1; i >= 0; i--) {
       const s = this.list.signs[i];
       if (s.gone >= 0) continue;
@@ -190,7 +189,7 @@ export class Signs implements LiveLayer {
     v.ox = f.ox; v.oy = f.oy; v.s = f.s; v.w = f.w; v.h = f.h;
     if (zoomed || !this.layouter.layout) this.kick();
     this.shows = false;
-    if (!this.badges || this.hidden() || !this.list.signs.length) return;
+    if (!this.badges || !this.list.signs.length) return;
     const gpu = f.gpu as HeldGpu;
     if (notMade(gpu, ['signs']).length) { f.waiting.push('signs'); return; }
     this.art.prepare(gpu, f.d, baked());
@@ -210,7 +209,7 @@ export class Signs implements LiveLayer {
 
   /** The layer is drawn at a pace while a sign fades or moves, or the kind chosen pulses; else only as the map is drawn. */
   moving(): number | null {
-    const live = this.badges && !this.hidden() && this.list.signs.length > 0;
+    const live = this.badges && this.list.signs.length > 0;
     return live && (performance.now() < this.busyUntil || this.pulsing) ? 1000 / SIGN_HZ : null;
   }
 

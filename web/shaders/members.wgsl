@@ -56,17 +56,22 @@ fn walking_none() -> Walking {
 // What an animal's sprite and its shadow fill, m from its foot: the corner west and north, and the corner east and south.
 struct Fill { lo: vec2f, hi: vec2f }
 
-// The box animal `ent`'s cell `k`, drawn `len` m long, fills (herd_marks.wgsl `animal_seen_in`): its sprite's cell, standing on its foot,
-// and the shadow it casts along the sun (cast.wgsl `cast_uv`: from its foot to the cast's end south, as far east, and half the cast's
-// width across the light each way; and `SHADOW_NEAR` of its length back along the light from the foot).
-fn animal_fill(ent: i32, k: i32, len: f32) -> Fill {
+// The box animal `ent`'s cell `k` (mirrored where `mirror`), drawn `len` m long, fills (herd_marks.wgsl `animal_seen_in`): its sprite's own box (`cell_box`: the
+// texels its cover fills, not its whole frame), standing on its foot, and the shadow it casts along the sun (cast.wgsl `cast_uv`: from its foot to the cast's
+// end south, as far east, and half the cast's width across the light each way; and `SHADOW_NEAR` of its length back along the light from the foot).
+fn animal_fill(ent: i32, k: i32, mirror: bool, len: f32) -> Fill {
   let scale = len / animal_len(ent);
   let side = animal_side(ent) * scale;
   let foot = animal_foot(ent);
+  let box = cell_box(ent, k);
+  let frame = animal_frame(ent);
+  let across = (vec2f(box.lo.x, box.lo.x + box.size.x) / frame - 0.5) * side;
+  let sprite_x = select(across, -across.yx, mirror);
+  let sprite_y = (vec2f(box.lo.y, box.lo.y + box.size.y) / frame - foot) * side;
   let c = cast_of(ANIMAL_STAND * animal_cell_high(ent, k) * scale, side, 0.0, SHADOW_REACH * len);
   let half = 0.5 * c.w / ACROSS_LIGHT;
   let back = SHADOW_NEAR * c.long;
-  return Fill(min(vec2f(-0.5 * side, -foot * side), vec2f(-half - back, -back)), max(vec2f(0.5 * side, (1.0 - foot) * side), vec2f(c.long + half, c.long)));
+  return Fill(min(vec2f(sprite_x.x, sprite_y.x), vec2f(-half - back, -back)), max(vec2f(sprite_x.y, sprite_y.y), vec2f(c.long + half, c.long)));
 }
 
 // The quad of an animal, from its foot's place (m down the draw: x, y), the box it fills, its cell (the animal, the cell, 1 where
@@ -91,7 +96,7 @@ fn ground_under(foot: vec2f) -> Tiled { return tile_at(world_of(foot)); }
 
 // The animal `ent` at `foot` drawn `len` long, in cell `cell`, `shown` of it.
 fn animal_quad(i: u32, foot: vec2f, ent: i32, len: f32, cell: Cell, shown: f32) -> Walking {
-  return walking_quad(i, foot, len, animal_fill(ent, cell.k, len), vec3f(f32(ent), f32(cell.k), select(0.0, 1.0, cell.mirror)), ground_under(foot), shown);
+  return walking_quad(i, foot, len, animal_fill(ent, cell.k, cell.mirror, len), vec3f(f32(ent), f32(cell.k), select(0.0, 1.0, cell.mirror)), ground_under(foot), shown);
 }
 
 // The body of row `n` of the key texture, where its key puts it, in the pose its key gives it.

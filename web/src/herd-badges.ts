@@ -1,7 +1,7 @@
 // The herds of the live map, for what the page marks about them: the herds themselves (herd-places.ts), which the signs (signs.ts: badges
 // and rings, drawn by the card) are laid out from and the Animals panel's Find flies to, and the trails drawn by hand over the map (the map's 2D
 // canvas, map.ts `overlay`): where a herd's range shows (herd-places.ts `herdAt`), the path its middle took over the last seconds of the page's
-// real time, fading with age. While play is a time-lapse (timelapse.ts) no trail is drawn and no herd is placed on the ground. A kind chosen in
+// real time, fading with age. While play is fast (animal-view.ts) no trail is drawn. A kind chosen in
 // the Animals panel (animals-panel.ts) stands out: its signs take its colour and pulse, and the others fade.
 // The herds are first those of the takers alone (herd-places.ts `coarseHerds`: a seeded dry point of each cell), so a sign shows as soon as a
 // frame of takers is here; once the walk's timetable is made over the ground, the herds are placed on it, a square at a time as tasks of the
@@ -16,8 +16,7 @@ import { MOVE_REST_MS } from './map-policy';
 import { Priority, schedule } from './schedule';
 import type { Signs } from './signs';
 import type { Timetable } from './walk/walk-timetable';
-import type { TrailBook } from './trail-book';
-import type { Lapse } from './timelapse';
+import type { AnimalView } from './animal-view';
 
 /** Herds are placed again at most this often as tiles of the ground come, ms (a tile at a time is made). */
 const RETILE_MS = 400;
@@ -33,7 +32,7 @@ const MARGIN_PX = 40;
 
 /** The herds of the live map, and the trails drawn over it (`draw`), from the takers it is given (`set`). */
 export class HerdMarks {
-  constructor(private trailBook: TrailBook, private lapse: Lapse, private signs: Signs) {}
+  constructor(private look: AnimalView, private signs: Signs) {}
 
   /** Whether trails are drawn, and over how many months. */
   trails = false;
@@ -87,7 +86,7 @@ export class HerdMarks {
     this.source = takers;
     this.coarse = coarseHerds(this.after.cells, wet, w.meta.w, w.meta.cell_m);
     if (!this.fine.length) this.show(this.coarse);
-    if (!this.lapse.wants) this.place();
+    this.place();
     return this.after.cells;
   }
 
@@ -135,7 +134,7 @@ export class HerdMarks {
   /** Look whether the timetable was made anew, or more of its squares' groups on their ground, or the ground's liquid changed (at most once in
    * `RETILE_MS` ms): the herds are placed anew. Asked at each frame of the live layer: it only compares numbers. */
   check(): void {
-    if (!this.world || this.lapse.wants || !this.source) return;
+    if (!this.world || !this.source) return;
     const table = this.walk(between.live().ms / 1000);
     if (table && (table !== this.placed.table || table.rebuilt !== this.placed.rebuilt)) { this.place(); return; }
     const now = performance.now(), ground = this.ground;
@@ -149,17 +148,16 @@ export class HerdMarks {
    * `W` x `H` css px; true while they move, so the map draws again at the next frame. */
   draw(ctx: CanvasRenderingContext2D, ox: number, oy: number, s: number, W: number, H: number): boolean {
     const w = this.world;
-    if (!w || !this.trails || this.lapse.wants || !this.herds.length) return false;
+    if (!w || !this.trails || this.look.fast || !this.herds.length) return false;
     const cellM = w.meta.cell_m, mpp = cellM / s, ms = between.live().ms;
     const toScreen = (p: [number, number]) => [ox + (p[0] / cellM) * s, oy + (p[1] / cellM) * s];
     const seen = (x: number, y: number, reach: number) => x >= -reach && y >= -reach && x <= W + reach && y <= H + reach;
-    const lining = this.trailBook.draw(ctx, ox, oy, s, cellM, W, H, colourOf);
     for (const d of this.herds) {
       if (!d.group || d.ways.range / mpp < TRAIL_FROM_PX) continue;
       const [x, y] = toScreen([d.sx * cellM + d.home[0], d.sy * cellM + d.home[1]]);
       if (seen(x, y, d.ways.range / mpp + MARGIN_PX)) this.trail(ctx, d, ms, toScreen);
     }
-    return lining;
+    return false;
   }
 
   /** The trail of herd `d`: its middle over the last seconds of real time to `ms` (`months` of them, each a `TRAIL_S_A_MONTH`), dots fading with age. */

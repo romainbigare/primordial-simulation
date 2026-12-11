@@ -15,9 +15,10 @@ import { Vegetation } from './vegetation';
 import { Bodies } from './bodies';
 import { Creatures } from './creatures';
 import { HerdMarks } from './herd-badges';
+import { AnimalView } from './animal-view';
+import { Lines } from './lines';
+import { testLines } from './lines-test';
 import { Signs } from './signs';
-import { LapseView } from './lapse-view';
-import { Lapse } from './timelapse';
 import { Chases } from './walk/walk-chases';
 import { AnimalsPanel } from './animals-panel';
 import { Flames } from './flames';
@@ -71,8 +72,8 @@ export const debug = new DebugLog($<HTMLButtonElement>('dbg-btn'), $<HTMLButtonE
 });
 /** The slots of cover of the window in view, asked for when the map is close (live world only). */
 export const slots = new CoverSlots();
-/** The animals' state the layers share: the trails, the kills' scenes and the time-lapse. */
-export const trailBook = new TrailBook(), chases = new Chases(), lapse = new Lapse();
+/** The animals' state the layers share: the trails, the kills' scenes and the animal view (which look the animals have). */
+export const trailBook = new TrailBook(), chases = new Chases(), animalView = new AnimalView();
 /** Fire on the live map: its scars, flames and smoke. */
 export const fire = new Fire(trailBook);
 map.fire = fire;
@@ -84,13 +85,11 @@ fire.played = begun => { if (!begun) repaint(); map.forgetAround(); };
 /** The cover of the live map (with no layer shown), its plants scorched on fresh scars. */
 export const vegetation = new Vegetation(fire);
 /** The animals over it (the takers of the core's frames). */
-export const creatures = new Creatures(chases, trailBook, lapse);
+export const creatures = new Creatures(chases, trailBook, animalView);
 /** The signs of the herds the card draws over the map (badges, rings: signs.ts), and the herds and trails marked by hand (herd-badges.ts). */
-export const signs = new Signs(() => map.wake(), () => lapse.wants);
-export const herdMarks = new HerdMarks(trailBook, lapse, signs);
+export const signs = new Signs(() => map.wake());
+export const herdMarks = new HerdMarks(animalView, signs);
 signs.poll = () => herdMarks.check();
-/** What the map shows over the animals while play is fast: where each kind lives and where it moves (lapse-view.ts). */
-export const lapseView = new LapseView(creatures, lapse, () => herdMarks.trails);
 export const flames = new Flames(fire);
 /** A flood's course in the core (waves that come ashore, a storm) and the water it draws on the live layer. */
 export const course = new FloodCourse(() => page.live?.course ?? null, () => map.wake());
@@ -100,7 +99,9 @@ herdMarks.walk = nowS => creatures.walk(nowS);
 /** The bodies of the takers that god mode killed. */
 export const bodies = new Bodies(creatures, fire);
 map.layer = vegetation;
-map.live.layers = [floodLive, creatures, bodies, flames, signs];
+/** The long ways and the paths, white lines over the map (lines.ts). */
+export const lines = new Lines(animalView, testLines, () => map.wake());
+map.live.layers = [floodLive, creatures, bodies, flames, lines, signs];
 /** God mode: the tools that edit the live world (live world only), shown while the god button is pressed. */
 export const front = new FireFront(fire);
 /** The sea's squares of the world open now (the waves' shore). */
@@ -123,7 +124,7 @@ const mapBox = $('map');
 /** The flash of a blast over the map (the Jolt's, jolt.ts). */
 const flash = mapBox.appendChild(Object.assign(document.createElement('div'), { className: 'flash' }));
 flash.style.display = 'none';
-map.overlay = pageOverlay({ map, slots, god, brushes, lapseView, herdMarks, mapBox, flash, godShown: () => page.live !== null && godOn(), squareM: () => page.world?.meta.cell_m ?? 1 });
+map.overlay = pageOverlay({ map, slots, god, brushes, herdMarks, mapBox, flash, godShown: () => page.live !== null && godOn(), squareM: () => page.world?.meta.cell_m ?? 1 });
 map.paint = { on: () => godOn() && god.toolOn(), direct: () => !god.aiming(), start: (x, y) => page.live !== null && godOn() && !god.aiming() && god.start(x, y), move: (x, y) => god.move(x, y), end: () => god.end() };
 map.onScale = () => { if (page.live) showStats(page.live.stats); };
 map.ready.then(g => { page.drawing = g; if (!g) fail('This browser has no WebGL2, so the map cannot be drawn.'); });

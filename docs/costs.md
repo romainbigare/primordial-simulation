@@ -104,6 +104,7 @@ than the 1.5 s a held meteor shower waits between settles; at 32 it is not.
 | `takers`, `plumes`, `flood` (bytes) | 55 KB, 9 KB, 12 bytes |
 | `ways` (bytes), `ways_version` | the list of the takers' ways (`view/src/ways.rs`): see the table below |
 | Bytes of one frame posted | 3.3 MB, 4.3 MB with the discharge; at most 4 a second |
+| The lines (`web/src/lines.ts`, `lines.wgsl`) | 1 draw call; 64 bytes a segment in the data texture (4 texels of 4 floats), 16 KB a row of 256 segments, up to 16384 segments (1 MB); written only when the set of lines changes and once more when it has settled (a pan, a zoom and the pulse write 0); a beat at 15 a second at most (8 where the map is drawn at fewer pixels); counted by `test/lines.test.mjs` |
 | Page's GPU memory (MB, view far, no detail) | 108 to 111: tiles 72, land 16, water 7, picture 4.5, cover 4 to 8, trees 3 |
 | Page's JS heap (MB) | 58 |
 | The signs (`web/src/signs.ts`) | 1 draw call; 48 bytes a sign in the data texture, 12288 bytes a row of 256 signs, up to 16384 signs (768 KB); written only when the list changes (a pan, a zoom and a fade write 0); the layout runs as a task of at most 3 ms |
@@ -113,7 +114,7 @@ The page numbers are made with software GL (llvmpipe), which gives no GPU time a
 programs still being made, so the time of a month in the page itself was 1.2 to 1.8 s. The GPU memory of the detail
 (photographs and plants) adds up to 63 MB on a phone (`web/src/detail.ts`; 87 MB with the animals) once the view comes close. The animals' sprites
 (74 of the 262 layers: 98 MB of the 349 MB at 512 texels a side) are an array of their own, on the card only while an
-animal stands within one view of the view and for a minute after. The trees' depth is kept for the picture shown and the
+animal stands within one view of the view and for a minute after. Their files (`animals*.png`, premultiplied light packed by the cells' boxes) are 19.3 MB at 512 texels a side and 5.8 MB at 256 (the phone's). The trees' depth is kept for the picture shown and the
 one drawn into only; the pictures about the view write none.
 
 The ways of the takers (`ways`, `view/src/ways.rs`), on the live page's world (seed 1, size 32, band 20 to 65, the takers placed at year 10, as `new_world` makes it; stepped by `step_month`). A way is 16 bytes. The list is made again once a year, so its bytes change at most once a year; made again after each month they changed every month (about 10 ways a month moved by half or by double).

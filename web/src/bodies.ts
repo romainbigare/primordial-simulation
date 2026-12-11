@@ -6,6 +6,7 @@
 import { DAY_S, between } from './between';
 import type { Creatures } from './creatures';
 import { ANIMALS_NEAR_VIEWS, SINGLE_FROM_PX } from './creatures';
+import { ANIMAL_CELLS } from './animal-cells';
 import { animalsWanted } from './detail';
 import { Draw, Pass, Uniforms, notMade } from './gpu';
 import type { Fire } from './fire';
@@ -94,6 +95,9 @@ export class Bodies implements LiveLayer {
     this.shown = 0;
     const meta = this.creatures.meta(), view = this.creatures.view(f), laws = this.creatures.land?.lawBinds(f.gpu);
     if (!meta || !view || !laws || f.layerView) return;
+    // (They fade with the animals' bodies: animal-view.ts.)
+    const alpha = this.creatures.look.at(view.moment.ms / 1000).bodies;
+    if (alpha <= 0) return;
     const now = performance.now(), worldS = view.moment.worldS;
     this.list = this.list.filter(b => decayOf(b, worldS) < 1);
     // (A floating body whose world stepped on a day since it died stays where it has drifted to.)
@@ -126,7 +130,7 @@ export class Bodies implements LiveLayer {
       u.vec4(at.x - corner[0], at.y - corner[1], b.len, b.ent).vec4(at.x, at.y, at.angle, BODY_KIND[b.cause]);
       u.vec4(decayOf(b, worldS), (now - b.born) / 1000, b.frozen ?? 0, b.seed);
     }
-    this.drawn = { rect: [within.x0, within.y0, within.x1 - within.x0, within.y1 - within.y0], binds: { ...laws, ...f.depth, [BIND.herds]: this.creatures.uniforms(within).buffer, [BIND.bodies]: u.buffer, [BIND.detailTex]: within.detail, [BIND.detailSampler]: 'tile', [BIND.animalsTex]: within.animals } };
+    this.drawn = { rect: [within.x0, within.y0, within.x1 - within.x0, within.y1 - within.y0], binds: { ...laws, ...f.depth, [BIND.herds]: this.creatures.uniforms(within, 0, alpha).buffer, [BIND.bodies]: u.buffer, [BIND.detailTex]: within.detail, [BIND.detailSampler]: 'tile', [BIND.animalsTex]: within.animals, [BIND.animalCells]: ANIMAL_CELLS } };
   }
 
   /** Make the bodies of the slain records whose frame of takers came, once (the GPU is asked where the dead stood). */

@@ -62,18 +62,31 @@ struct AnimalHit { foot_y: f32, rgb: vec3f, a: f32, shade: f32, lit: vec3f }
 // The light the sun and sky give ground of slope `slope`, as the map's plants take it (style.wgsl `relief_tint`).
 fn light_on(slope: vec2f) -> vec3f { return relief_tint(vec3f(1.0), relief_light(hill_shade(slope, EXAGGERATE * herds.map.z))); }
 
-// The texel of cell `k` of animal `ent` at `uv` (0..1 across it, y down), at `g` of the cell a pixel: its colour (linear, straight)
-// and cover. A layer holds the animal's cells `grid` by `grid` (its cells follow each other from its first cell, layer after
-// layer): a texel's coarse reads never reach another cell (its cover fades out at half a pixel of the cell's edge).
-fn animal_texel(ent: i32, k: i32, uv: vec2f, g: f32) -> vec4f {
-  let grid = animal_grid(ent);
-  let at = animal_cell0(ent) + k;
-  let c = at % (grid * grid);
-  let quarter = vec2f(f32(c % grid), f32(c / grid));
-  let step = 1.0 / f32(grid);
-  let t = textureSampleGrad(animals_tex, detail_sampler, (quarter + uv) * step, animal_layer0(ent) + at / (grid * grid), vec2f(step * g, 0.0), vec2f(0.0, step * g));
-  let inside = vec4f(uv, 1.0 - uv) / max(0.5 * g, 1e-6);
-  return vec4f(exposed(t.rgb), t.a * smoothstep(0.0, 1.0, min(min(inside.x, inside.y), min(inside.z, inside.w))));
+// How much steeper than the sprite's own an edge's cover is made where the sprite is stretched, at most (`animal_texel`).
+const SHARP_MOST = 8.0;
+// The least cover a premultiplied colour is divided by.
+const COVER_LEAST = 1.0 / 255.0;
+
+// The texel of box `b` (`cell_box`) of animal `ent` at `uv` (0..1 across its frame, y down), at `g` of the frame a pixel: its colour (linear, straight) and
+// cover. The box holds the colour premultiplied by the cover, in light, so the sampler's mix at an edge is the cover's share of the colour, with no dark
+// fringe, and the colour is divided by the cover here. A texel's coarse reads never reach another cell (its cover fades out at half a pixel of the box's
+// edge). With `sharp`, where the sprite is stretched (a pixel takes less than a texel of the side loaded) the cover's step is made as steep as it is
+// wide in pixels (its derivative on the screen is the pixel's share of a texel): the edge is one pixel wide at any zoom, its colour that of the cover
+// it has there, so the sprite is sharp as far as its silhouette is, no more than `SHARP_MOST` times as steeply.
+fn animal_texel(ent: i32, b: CellBox, uv: vec2f, g: f32, sharp: bool) -> vec4f {
+  let frame = animal_frame(ent);
+  let p = uv * frame - b.lo;
+  if (any(p < vec2f(0.0)) || any(p > b.size)) { return vec4f(0.0); }
+  let px = frame * g;
+  let step = px / ANIMAL_LAYER;
+  let t = textureSampleGrad(animals_tex, detail_sampler, (b.at + p) / ANIMAL_LAYER, b.layer, vec2f(step, 0.0), vec2f(0.0, step));
+  let inside = vec4f(p, b.size - p) / max(0.5 * px, 1e-6);
+  var cover = t.a;
+  if (sharp) {
+    let wide = px * f32(textureDimensions(animals_tex).x) / ANIMAL_LAYER;
+    cover = clamp((cover - 0.5) * clamp(1.0 / max(wide, 1e-3), 1.0, SHARP_MOST) + 0.5, 0.0, 1.0);
+  }
+  return vec4f(exposed(min(t.rgb / max(t.a, COVER_LEAST), vec3f(1.0))), cover * smoothstep(0.0, 1.0, min(min(inside.x, inside.y), min(inside.z, inside.w))));
 }
 
 // The animal `ent` drawn `len` m long, in cell `cell`, seen at `q` m east and south of its foot, `e` m a pixel: its colour
@@ -96,23 +109,22 @@ fn animal_seen_in(q: vec2f, len: f32, e: f32, ent: i32, cell: Cell, sunk: f32) -
   let g = e / side;
   var seen = AnimalSeen(vec3f(0.0), 0.0, 0.0);
   let flip = select(1.0, -1.0, cell.mirror);
+  let box = cell_box(ent, cell.k);
   let uv = vec2f(flip * q.x / side + 0.5, foot + q.y / side);
-  if (all(uv > vec2f(0.0)) && all(uv < vec2f(1.0))) {
-    let t = animal_texel(ent, cell.k, uv, g);
-    seen.rgb = t.rgb;
-    seen.a = t.a;
-    if (sunk > 0.0 && t.a > 0.0) {
-      // The silhouette's lowest edge below this texel: how far down (in the sprite's view) its cover goes on.
-      let down = sunk * MAP_VIEW.y / side;
-      var below = 0.0;
-      for (var k = 1; k <= SUNK_TAPS; k++) {
-        let at = vec2f(uv.x, min(uv.y + down * f32(k) / f32(SUNK_TAPS), 1.0));
-        below += animal_texel(ent, cell.k, at, g).a / f32(SUNK_TAPS);
-      }
-      let under = 1.0 - ease(SUNK_EDGE.x, SUNK_EDGE.y, below);
-      seen.a *= 1.0 - under;
-      seen.rgb *= 1.0 - SUNK_WET * ease(0.0, 1.0, 1.0 - below);
+  let t = animal_texel(ent, box, uv, g, true);
+  seen.rgb = t.rgb;
+  seen.a = t.a;
+  if (sunk > 0.0 && t.a > 0.0) {
+    // The silhouette's lowest edge below this texel: how far down (in the sprite's view) its cover goes on.
+    let down = sunk * MAP_VIEW.y / side;
+    var below = 0.0;
+    for (var k = 1; k <= SUNK_TAPS; k++) {
+      let at = vec2f(uv.x, min(uv.y + down * f32(k) / f32(SUNK_TAPS), 1.0));
+      below += animal_texel(ent, box, at, g, false).a / f32(SUNK_TAPS);
     }
+    let under = 1.0 - ease(SUNK_EDGE.x, SUNK_EDGE.y, below);
+    seen.a *= 1.0 - under;
+    seen.rgb *= 1.0 - SUNK_WET * ease(0.0, 1.0, 1.0 - below);
   }
   // Its shadow: the cover of the cell at the height its ground point stands at, laid along the sun's way.
   let high = animal_cell_high(ent, cell.k) * scale;
@@ -125,10 +137,8 @@ fn animal_seen_in(q: vec2f, len: f32, e: f32, ent: i32, cell: Cell, sunk: f32) -
     // (The cast reads the sprite's rows from its top, which the cell's foot lies below: `up` of its height from the foot.)
     let up = 1.0 - lay.y;
     let at = vec2f(flip * (lay.x - 0.5) + 0.5, foot - up * high * MAP_VIEW.y / side);
-    if (all(at > vec2f(0.0)) && all(at < vec2f(1.0))) {
-      let soft = max(e / side, mix(ANIMAL_SOFT.x, ANIMAL_SOFT.y, up));
-      seen.shade = CROWN_SHADOW * layered_cover(animal_texel(ent, cell.k, at, soft).a, SHADOW_LAYERS.x) * smoothstep(-SHADOW_NEAR, 0.0, ahead) * (1.0 - smoothstep(SHADOW_TIP, 1.0, ahead));
-    }
+    let soft = max(e / side, mix(ANIMAL_SOFT.x, ANIMAL_SOFT.y, up));
+    seen.shade = CROWN_SHADOW * layered_cover(animal_texel(ent, box, at, soft, false).a, SHADOW_LAYERS.x) * smoothstep(-SHADOW_NEAR, 0.0, ahead) * (1.0 - smoothstep(SHADOW_TIP, 1.0, ahead));
   }
   return seen;
 }
