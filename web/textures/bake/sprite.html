@@ -224,7 +224,31 @@ function strided(meshes, st, forward) {
       pos.setXYZ(i, r.x, r.y, r.z);
     }
     pos.needsUpdate = true;
-    m.geometry.computeVertexNormals();
+  }
+  bobbed(meshes, st, f, Math.PI * 2 * (st.phase ?? 0));
+  meshes.forEach(m => m.geometry.computeVertexNormals());
+}
+
+// Meshes `meshes` of a walk (`strided`) whose body rises and falls twice a stride, and whose head nods: where the legs hang straight (`turn` 0 or half
+// a turn: the standing pose) the body stands as high as it does standing; where they are most apart it is lowest, `st.dip` of its height lower (the legs
+// shorten about their feet, so each foot stays on the ground), and the head, ahead of `NOD_FROM` of the body's length and above `NOD_UP` of its height, nods
+// `st.nod` degrees about its neck's root, each way, a quarter of that cycle on.
+const DIP = 0.012, NOD_DEG = 2.5, NOD_FROM = 0.78, NOD_UP = 0.55;
+function bobbed(meshes, st, f, turn) {
+  const dip = (st.dip ?? DIP) * f.height * Math.sin(turn) ** 2, nod = THREE.MathUtils.degToRad(st.nod ?? NOD_DEG) * Math.sin(2 * turn), top = st.top ?? 0.5;
+  const pivot = new THREE.Vector3().addScaledVector(f.nose, f.back + NOD_FROM * f.length).addScaledVector(f.across, f.side);
+  pivot.y = f.box.min.y + NOD_UP * f.height;
+  const v = new THREE.Vector3();
+  for (const m of meshes) {
+    const pos = m.geometry.attributes.position;
+    for (let i = 0; i < pos.count; i++) {
+      v.fromBufferAttribute(pos, i);
+      const ahead = (v.dot(f.nose) - f.back) / f.length, up = (v.y - f.box.min.y) / f.height;
+      if (ahead > NOD_FROM && up > NOD_UP) v.sub(pivot).applyAxisAngle(f.across, nod * THREE.MathUtils.smoothstep(ahead, NOD_FROM, NOD_FROM + 0.06)).add(pivot);
+      v.y -= dip * THREE.MathUtils.smoothstep(up, 0, top);
+      pos.setXYZ(i, v.x, v.y, v.z);
+    }
+    pos.needsUpdate = true;
   }
 }
 
@@ -465,7 +489,6 @@ window.sprite = async (s, size, heightSize) => {
 };
 // Sprite i's part: 'leafy' (itself), 'bare' (its bare twin) or 'height' (its heights).
 const partOf = (i, part) => (part === 'leafy' ? sprites[i] : sprites[i][part]);
-window.cellOfCanvas = i => sprites[i].cell;
 window.cellOf = (i, part) => partOf(i, part).cell.toDataURL('image/png');
 window.rowOf = (i, part) => partOf(i, part).row;
 // A strip of `layers` `side` texels wide, each { cells: [[index, part], ...], per }: its cells (at most `per`, a square number:
@@ -511,14 +534,40 @@ window.animalFrame = async (s, poses) => {
   const side = 1.03 * Math.max(2 * radius, top - bottom);
   return { middle, radius, height, length, dead, lie: lying, side, foot: 1 - 0.015 + bottom / side };
 };
-// The cell of animal `s` (with `middle`, `frame`: `animalFrame`; `pose`, `turn`) `size` texels wide, kept; its index.
-window.animalCell = async (s, size) => {
-  const cv = await render(s, SUPER * size), cell = document.createElement('canvas');
-  cell.width = cell.height = size;
-  const g = cell.getContext('2d'); g.imageSmoothingEnabled = true; g.imageSmoothingQuality = 'high';
+// The standing pose's likeness among the `n` poses of a cycle: of animal `s` (with `middle`: `animalFrame`), the cycle `cycle` ({ clip } or { stride }), the share of
+// the cycle, 0..1, whose pose is nearest the standing pose `stand` ({ clip, t } or null): the least sum of the squares of its vertices' distances.
+window.nearestStanding = async (s, stand, cycle, n) => {
+  const flat = async pose => (await meshesOf({ ...s, pose })).flatMap(m => Array.from(m.geometry.attributes.position.array));
+  const rest = await flat(stand);
+  let best = 0, least = Infinity;
+  for (let j = 0; j < n; j++) {
+    const pose = cycle.clip ? { clip: cycle.clip, t: j / n, inplace: true } : { ...(stand ?? {}), stride: { ...cycle.stride, phase: j / n } };
+    const at = await flat(pose);
+    let sum = 0;
+    for (let k = 0; k < at.length; k++) sum += (at[k] - rest[k]) ** 2;
+    if (sum < least) { least = sum; best = j / n; }
+  }
+  return best;
+};
+// The cell of animal `s` (with `middle`, `frame`: `animalFrame`; `pose`, `turn`) in a frame `size` texels wide (the animal's frame, shrunk from `SUPER` times as
+// many): with no `box`, the box its cover (any alpha) fills, [x0, y0, x1, y1] in texels; with a `box` ({ x, y, w, h } in texels, which may reach past the
+// frame), its straight colour and cover (RGBA bytes, row by row) as base64.
+window.animalPixels = async (s, size, box) => {
+  const cv = await render(s, SUPER * size), frame = document.createElement('canvas');
+  frame.width = frame.height = size;
+  const g = frame.getContext('2d', { willReadFrequently: true });
+  g.imageSmoothingEnabled = true; g.imageSmoothingQuality = 'high';
   g.drawImage(cv, 0, 0, size, size);
-  sprites.push({ cell, row: {} });
-  return sprites.length - 1;
+  if (!box) {
+    const d = g.getImageData(0, 0, size, size).data;
+    let x0 = size, y0 = size, x1 = 0, y1 = 0;
+    for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) if (d[4 * (y * size + x) + 3] > 0) { x0 = Math.min(x0, x); y0 = Math.min(y0, y); x1 = Math.max(x1, x + 1); y1 = Math.max(y1, y + 1); }
+    return [x0, y0, x1, y1];
+  }
+  const d = g.getImageData(box.x, box.y, box.w, box.h).data;
+  let text = '';
+  for (let k = 0; k < d.length; k += 8192) text += String.fromCharCode.apply(null, d.subarray(k, k + 8192));
+  return btoa(text);
 };
 window.ready = true;
 </script></body></html>

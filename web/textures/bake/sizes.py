@@ -3,7 +3,8 @@ DIR/<name>@<side>.<ext> for each side of `SIDES`, which the page loads where its
 (web/src/detail.ts `sideFor`). Each layer at a side is the mip level of that side the page itself makes from the layer
 at 512 (web/src/detail-worker.ts `photoMips`): the colour of four texels the mean by their cover, the cover their mean,
 and of the trees' layers (cut-outs) the cover scaled so as many texels show as at 512 (`keep_shown`); so a smaller
-file gives the page the levels it made before. A PNG is written as PNG; a JPEG as JPEG of quality `JPEG_QUALITY`.
+file gives the page the levels it made before. The animals' colours are premultiplied by their cover, in light (animals.cjs), so a level's colour is the
+mean of the four texels' light as it is (`halve_premultiplied`, detail-worker.ts `photoMips`). A PNG is written as PNG; a JPEG as JPEG of quality `JPEG_QUALITY`.
 """
 import json
 import os
@@ -49,11 +50,34 @@ def halve(level):
     return out
 
 
+def light_of(byte):
+    """The light of sRGB bytes `byte` (IEC 61966-2-1)."""
+    c = byte / 255.0
+    return np.where(c <= 0.04045, c / 12.92, ((c + 0.055) / 1.055) ** 2.4)
+
+
+def byte_of(light):
+    """The sRGB byte of light `light`, 0..1."""
+    c = np.where(light <= 0.0031308, 12.92 * light, 1.055 * np.power(np.maximum(light, 0.0), 1 / 2.4) - 0.055)
+    return np.clip(np.floor(c * 255 + 0.5), 0, 255).astype(np.uint8)
+
+
+def halve_premultiplied(level):
+    """The next mip level of a layer whose colours are premultiplied by their cover (detail-worker.ts `photoMips`): the mean of the four texels' light and of their cover."""
+    a = [level[dy::2, dx::2].astype(np.int64) for dy in (0, 1) for dx in (0, 1)]
+    out = np.zeros((level.shape[0] // 2, level.shape[1] // 2, 4), np.uint8)
+    for c in range(3):
+        out[:, :, c] = byte_of(sum(light_of(x[:, :, c]) for x in a) / 4.0)
+    out[:, :, 3] = ((sum(x[:, :, 3] for x in a) + 2) >> 2).astype(np.uint8)
+    return out
+
+
 def main():
     root = sys.argv[1]
     strips = json.load(open(os.path.join(root, 'strips.json')))
     for group, files in strips.items():
         cut_out = group == 'trees'
+        mip = halve_premultiplied if group == 'animals' else halve
         for name in files:
             im = Image.open(os.path.join(root, name))
             jpeg = im.format == 'JPEG'
@@ -64,7 +88,7 @@ def main():
                 shown = showing(layer) if cut_out else 0.0
                 level = layer.copy()
                 while level.shape[0] > SIDES[-1]:
-                    level = halve(level)
+                    level = mip(level)
                     if cut_out and shown > 0:
                         keep_shown(level, shown)
                     if level.shape[0] in out:
