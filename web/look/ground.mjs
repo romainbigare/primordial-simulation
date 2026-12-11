@@ -44,7 +44,8 @@ const swap = (page, changed) => page.evaluate(changed => {
  * (`out/against.png`: ground bench, then page) and the share of pixels that stay is said. */
 async function draw(page, labPage, out, { set, scenes, views, against, say }) {
   const items = [], pairs = [], t0 = Date.now();
-  for (const scene of scenes) for (const mpp of views ?? scene.views ?? set.views) {
+  // (The nearest view first: on a fresh page a far view first leaves the next one never whole.)
+  for (const scene of scenes) for (const mpp of [...(views ?? scene.views ?? set.views)].sort((a, b) => a - b)) {
     const t = Date.now(), file = `${scene.name}_${mpp}.png`;
     await P.look(page, { x: scene.at[0], y: scene.at[1], mpp, ...scene.clock });
     const { png } = await P.shot(page, join(out, file));

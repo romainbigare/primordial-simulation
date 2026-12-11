@@ -98,16 +98,16 @@
       ]
     },
     "dry": {
-      "about": "the owner's world in July of year 20: dry ground from far (30 m a pixel) to as a phone zoomed in far (0.02), in the dry west where the year's rain is under 0.2 m: a sandy plain, a stony slope, dry hills, a river on dry land, and a forest of the wet side",
+      "about": "the owner's world in July of year 20: the bare, dry north of the island (the year's rain under 0.8 m, no plant cover) from far (30 m a pixel) to as a phone zoomed in far (0.02): a sandy plain, dry hills, a silt plain by the sea, a river on dry land, and a forest of the wet south for the other side",
       "world": "owner",
       "views": [30, 3, 1, 0.3, 0.1, 0.02],
       "cost_views": [30, 3, 0.3],
       "scenes": [
-        { "name": "sand", "about": "a bare sandy plain, flat, 1.2 m of loose ground", "at": [11.5, 12.5] },
-        { "name": "stony", "about": "a bare stony slope with thin loose ground", "at": [8.5, 16.5] },
-        { "name": "hills", "about": "bare dry hills, thin loose ground, steep", "at": [7.5, 13.5] },
-        { "name": "river", "about": "a river on dry land", "at": [8.5, 21.38] },
-        { "name": "forest", "about": "closed forest on the wet side", "at": [20.5, 19.5] }
+        { "name": "sand", "about": "a bare sandy plain, 1 m of loose ground", "at": [13.5, 10.5] },
+        { "name": "hills", "about": "bare dry hills, steep, sandy and stony", "at": [11.5, 10.5] },
+        { "name": "silt", "about": "a flat plain of silt near the sea", "at": [9.5, 8.5] },
+        { "name": "river", "about": "a river on dry land", "at": [15.5, 8.5] },
+        { "name": "forest", "about": "closed forest of the wet south", "at": [20.5, 19.5] }
       ]
     },
     "dry_jan": { "about": "the `dry` places in January of year 20", "like": "dry", "world": "owner_jan" },
