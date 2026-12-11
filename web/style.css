@@ -367,7 +367,7 @@ input[type=range]::-moz-range-thumb { width: calc(var(--thumb) - 4px); height: c
   .bar .tool .lb { color: var(--muted); font-weight: 600; }
   .bar .tool:is([aria-pressed="true"], [aria-expanded="true"]) { background: color-mix(in srgb, var(--accent) 22%, transparent); color: var(--ink); box-shadow: none; }
   .bar .tool:is([aria-pressed="true"], [aria-expanded="true"]) .lb { color: var(--accent); }
-  [data-panel="map"] { order: 1; } #inspect-btn { order: 2; } #animals-btn { order: 3; } #gear { order: 4; } #god-btn { order: 5; }
+  [data-panel="map"] { order: 1; } #inspect-btn { order: 2; } #gear { order: 3; } #animals-btn { order: 4; } #god-btn { order: 5; }
   /* The speed rises out of the dock's middle. */
   .gear { width: 64px; height: 64px; margin-bottom: 14px; padding: 0; gap: 5px; border: 4px solid var(--solid); background: linear-gradient(160deg, var(--play-hi), var(--play-lo)); color: var(--on-play); box-shadow: 0 6px 18px color-mix(in srgb, var(--play-lo) 55%, transparent); }
   .gear .arrows i { width: 7px; height: 10px; }
