@@ -233,7 +233,18 @@
    },
    "graze": {
     "clip": "Stand_Eating_01",
-    "t": 0.5
+    "t": 0.5,
+    "cycle": [
+     {
+      "t": 0.5
+     },
+     {
+      "t": 0.2
+     },
+     {
+      "t": 0.1
+     }
+    ]
    },
    "walk": {
     "clip": "Walk",
@@ -263,7 +274,18 @@
    },
    "graze": {
     "clip": "Stand_Eating_01",
-    "t": 0.5
+    "t": 0.5,
+    "cycle": [
+     {
+      "t": 0.5
+     },
+     {
+      "t": 0.12
+     },
+     {
+      "t": 0.05
+     }
+    ]
    },
    "walk": {
     "clip": "WalkSlow",
@@ -293,7 +315,18 @@
    },
    "graze": {
     "clip": "Stand_Eating_01",
-    "t": 0.5
+    "t": 0.5,
+    "cycle": [
+     {
+      "t": 0.5
+     },
+     {
+      "t": 0.12
+     },
+     {
+      "t": 0.05
+     }
+    ]
    },
    "walk": {
     "clip": "WalkSlow",
@@ -323,7 +356,18 @@
    },
    "graze": {
     "clip": "Stand_Eating_01",
-    "t": 0.5
+    "t": 0.5,
+    "cycle": [
+     {
+      "t": 0.5
+     },
+     {
+      "t": 0.12
+     },
+     {
+      "t": 0.05
+     }
+    ]
    },
    "walk": {
     "clip": "WalkSlow",
@@ -353,7 +397,18 @@
    },
    "graze": {
     "clip": "Stand_Eating_01",
-    "t": 0.5
+    "t": 0.5,
+    "cycle": [
+     {
+      "t": 0.5
+     },
+     {
+      "t": 0.2
+     },
+     {
+      "t": 0.1
+     }
+    ]
    },
    "walk": {
     "clip": "WalkSlow",
@@ -772,7 +827,18 @@
    },
    "graze": {
     "clip": "Stand_Eating_01",
-    "t": 0.22
+    "t": 0.22,
+    "cycle": [
+     {
+      "t": 0.22
+     },
+     {
+      "t": 0.15
+     },
+     {
+      "t": 0.08
+     }
+    ]
    },
    "walk": {
     "clip": "Walk",
@@ -972,7 +1038,18 @@
    "leave": "Saddle",
    "graze": {
     "clip": "H_Eat",
-    "t": 0.5
+    "t": 0.5,
+    "cycle": [
+     {
+      "t": 0.5
+     },
+     {
+      "t": 0.2
+     },
+     {
+      "t": 0.1
+     }
+    ]
    },
    "run": {
     "clip": "H_Gallop",
