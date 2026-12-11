@@ -1213,7 +1213,11 @@ smooth between. Each cell keeps its area in `stand::BINS` log bins of loose dept
 θ the share of its pores filled by unfrozen key liquid (Flow's one store over the loose depth, standing liquid included;
 frozen ground w = 0). Activity = min(1, w / 10^`MOIST`): full until about half is drawn (FAO-56's depletion
 fraction), then linear to none at the wilting point (Ks; Allen and others 1998). A dry-ground kind stays active longer
-and pays: its capacity per kg is 10^`MOIST` times its light gene's.
+and pays: with m = 10^`MOIST`, its upkeep is that of 10^`LIGHT` m (`upkeep_rates`), but what that capacity stores is cut by
+m^`hydraulic` (`Dna::capacity`): xylem that works at lower water potentials conducts less per unit of enzyme (Gleason
+and others 2016: no species is both efficient and safe; the trade-off is weak). Capacity at equal upkeep is then
+U m^`hydraulic` min(1, w / m): the wetter kind stores more where w is above m_w^(1−`hydraulic`) m_d^`hydraulic`, the drier
+below it (`hydraulic` 0: the drier is never worse; 1: never better).
 
 **Roots in full pores** (`soak::working`, `aired`, `breath`). Up to field capacity every root breathes; what is held
 over it fills pores from the bottom up (`Pores::full`); the saturated strips are full. A root below that table gets the
@@ -1231,7 +1235,7 @@ plants die back where roots fail. Ground that turns saturated or drains takes it
 most the strips' share of the land.
 
 **The light reaction** (reaction 0, `grow::light`): stores `light_yield` of the light caught, at most 10^`LIGHT` ×
-10^`MOIST` mol per kg of living cover per s × its pace (k e^(−Ea/T) over its value at `t_cat`) × activity, all times
+10^`MOIST` × 10^(`hydraulic` `MOIST`) mol per kg of living cover per s × its pace (k e^(−Ea/T) over its value at `t_cat`) × activity, all times
 (x − `gas_floor`) / (x + 2 `gas_floor`) over its value at `gas_ref`, x the air's share of its gas (`Physics::gas_factor`;
 Farquhar, von Caemmerer and Berry 1980): the cover cannot strip the air below the floor. All slots are cut together to
 the liquid their roots reach (`canopy::drawn`: each ring's liquid is its slots', shared by what each would draw) and to
