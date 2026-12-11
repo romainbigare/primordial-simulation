@@ -1,7 +1,7 @@
 // The cover of each frame of the live world (canopy.ts `Kinds`), made from the cells' table (cell-table.ts) in buffers that
 // are kept and laid over again, so a frame costs no new arrays: two sets, the frame shown and the frame before (the marks
 // blend between them, textures.ts). A frame of a new date is made in the set of the frame before, which is then no longer
-// needed; a frame of the same date (an edit, a pause, a settle) takes the place of the shown one in its own set, and the
+// needed; a frame of the same date (an edit, a hold, a settle) takes the place of the shown one in its own set, and the
 // frame before stays. A square is made again only where its cell changed since its set was last made; the rest of its
 // numbers are those the set holds.
 import { between } from './between';

@@ -94,7 +94,7 @@ export async function launch() {
 }
 /** In `browser`, the page of `site` on the saved world `world` (both paths under `out/look`, served at `base`), its map
  * `px` css pixels a side with the controls that float over it hidden, once it stands on the world, played `months` months
- * and paused (`step`; what the takers do in a month, how often they drink and how long they forage, is counted only as
+ * and held (`step`; what the takers do in a month, how often they drink and how long they forage, is counted only as
  * the core steps and is not saved, so a world just opened shows them all at rest); `init` is a script run in the page
  * before its own (clock.mjs). Errors of the page are kept in `page.errors`. */
 export async function open(browser, base, site, world, { px = 400, scale = 1, init = null, months = 1 } = {}) {

@@ -221,7 +221,7 @@ const SHARES = [0, 0.25, 0.5, 0.75, 1];
 
 /** `between OUT [--months 1] [--shares 0,0.25,...]`: the set's world opened at its date (rained on first where the set
  * has a `rain`), played `--months` months and
- * paused (`page.between`), and each scene of the set at each of its views at each share of the blend between the last two
+ * held (`page.between`), and each scene of the set at each of its views at each share of the blend between the last two
  * frames (the page's clock held at it): `OUT/<scene>_<mpp>_s<share>.png`, and a contact sheet of each scene's view
  * (`OUT/<scene>_<mpp>.png`: the shares side by side). Use a world whose date stands where the thing to look at changes
  * (the world's `at`, made with `--snapshots-at`). */

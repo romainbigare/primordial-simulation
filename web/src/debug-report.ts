@@ -62,7 +62,7 @@ Kinds:
   thread spent on it (a long one stops the screen).
 - screen-resumed, sim-resumed: a freeze ended. console-warn: the page's warnings. snapshot: a world kept (late_ms: how long it took to come).
 
-A snapshot in worlds/ opens in the page as index.html?world=<its URL>, paused at its date, or with
+A snapshot in worlds/ opens in the page as index.html?world=<its URL>, at its date, or with
 ew resume. worlds/start.bin.gz is the world as the log began.
 `;
 

@@ -114,7 +114,7 @@ export class Live {
       if (m.kind === 'course') return this.courses.began.shift()?.(m.began!);
       if (m.kind === 'courseFrame') { const f = courseFrameOf(m.course!), answer = this.courses.frames.shift(); if (f) answer?.(f); return; }
       if (m.kind === 'saved') return on.saved(m.saved!, m.year);
-      // The things of the window asked for, of a paused world (worker.ts `things`).
+      // The things of the window asked for, of a held world (worker.ts `things`).
       if (m.kind === 'things') return timed('world frames', () => on.things(m.things));
       // (What the edits moved since the ground the page shows comes with a brush of the ground, an undo, and the answer
       // to `groundShown`.)
@@ -148,7 +148,7 @@ export class Live {
         return;
       }
       if (!this.world) return this.shown();
-      // The world changes only as it steps: a frame of the date shown (a pause) brings its things and its stats, and
+      // The world changes only as it steps: a frame of the date shown (a hold) brings its things and its stats, and
       // the map is not drawn anew (`changed` false), unless an edit changed it.
       const date = this.world.meta.frames[0], same = date.day === m.day && date.year === m.year;
       this.world.data = m.frame;

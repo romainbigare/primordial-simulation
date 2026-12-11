@@ -53,7 +53,7 @@ what grows where: `set` prints each scene's kinds, so you see what stands there.
 
 Each scene set and world in `scenes.json` says what it shows in its `about`. Two keys change how a world is opened:
 `step` plays it that many months in the page, exactly (the worker steps whole months at once and posts a frame after
-each, `Live.step`, not by the clock, so two builds play the same months), then pauses it (`page.mjs` `step`: what the core counts only as it steps,
+each, `Live.step`, not by the clock, so two builds play the same months), then leaves it held (`page.mjs` `step`: what the core counts only as it steps,
 a month's load and its plumes, and what the takers do in a month, how often they drink and how long they forage, is
 then drawn); a world with no `step` is played one month (a world just opened shows its takers all at rest), the card
 none; `between` and `flood` open their world at its date and play it themselves; `plumes` ([x, y, kg/s], x and y in squares) puts test plumes in place of
@@ -106,7 +106,7 @@ squares whose block of 6 x 4 squares from square 3, 3 is set by hand, each squar
 draws (a tall closed stand of four size groups, an open stand over a sward, a young dense stand near 4 m, tall soft
 plants, bushes, swards, bare loose ground, trees of wet ground, snow on a sward, a woody stand in the cold season, and
 more), so a picture before and after a change of the page shows the same scene whatever the laws do. It is not stepped (`step` 0):
-the page opens it paused, in late summer of year 0. Not set by hand: a river (what runs in a channel comes from Flow's
+the page opens it held still, in late summer of year 0. Not set by hand: a river (what runs in a channel comes from Flow's
 steps), stony ground with thin loose cover (the ground's tiles come from the terrain's samples, not from the cells), and
 the season (one for the whole world: a square is warm or cold by its ground's temperature, which the page's leaves and
 snow follow; a warm square's soil is wetted, as the card has had no rain). The shore is the island's own (scene
@@ -271,7 +271,7 @@ texture reads, green at 64 noises, blue at 32 photographs. `compare` shows the c
 ## The hooks
 
 The tool copies the built page (`web/dist`, or the folder `LOOK_DIST` names, to set two builds side by side) and puts one object, `window.__ew`, at the end of the page's script
-(`page.mjs` `HOOKS`): the map, the cover, god mode (to turn it on, a tool by its name) and the drawing of its effects (`brushes`), the world, the gear and the hold, the view, the layer shown and the page's clock (`between.ts`: the share is held for a picture), opening a saved
+(`page.mjs` `HOOKS`): the map, the cover, god mode (to turn it on, a tool by its name) and the drawing of its effects (`brushes`), the world, the gear (`setGear(n)`, 0 to 4) and the hold (`hold(on)`, the `look` reason: the tool takes it at the page's start, so the world stands still and steps only by `step`), the view, the layer shown and the page's clock (`between.ts`: the share is held for a picture), opening a saved
 world by URL, and the numbers the marks' textures are laid out by. The shipped page holds none of it: the hooks cost
 it no code. They name the page's own variables (`page-state.ts`, `page-parts.ts`, `page-play.ts`, `lattices.ts`, `textures.ts`, `canopy.ts`, `kind_row.ts`): when one is renamed, the
 page fails to start in the tool (an error at once), and `HOOKS` is changed with it. `read.mjs` `marks` repeats the
@@ -283,7 +283,7 @@ stops the tool with the text it no longer finds; then `PATCHES` is changed with 
 
 ## A saved world in the page
 
-`index.html?world=<URL of a snapshot>` opens it, paused at its date, and the page draws it as it draws a world it
+`index.html?world=<URL of a snapshot>` opens it at its date, at gear 0, and the page draws it as it draws a world it
 played into. It is the world the page grows from the same seed and flags: both start Flow's state from the ground's
 heat (wasm/src/world.rs `new_world`, cli `ew run`), so their worlds have the same fingerprint at each month
 (`tape::fingerprint`). A saved world's cells' table is not the grown one's to the last bit: a snapshot holds no cache,

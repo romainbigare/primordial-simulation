@@ -1,6 +1,6 @@
 // The census of a group: who is drawn, and how a change of the world's count shows (roadmap 5.9). Out of view the count follows every
 // frame of the world. In view the bodies change only at a census, every `CENSUS_S` s of real time or the gap between frames if that
-// is longer, and at once on a pause: members that came walk in from the side they came by, births stand up beside the members they
+// is longer, and at once where the world stands still (a hold): members that came walk in from the side they came by, births stand up beside the members they
 // follow, members that left walk off the side they went by, deaths lie down and fade, and past `LEDGER_MOST` changes the rest fade
 // in or out together. A change of the count is booked here (ranks below `shown` are drawn); where a body stands is the group's
 // (walk-group.ts `keyOf`). Ranks and counts here are the group's own: member 0 is its first.
@@ -61,8 +61,8 @@ export class Census {
     }
   }
 
-  /** Make a census at real time `t` if one is due: the group is in view; the gap between frames is `gapS`; `paused` where the world
-   * stands still (then at once). */
+  /** Make a census at real time `t` if one is due: the group is in view; the gap between frames is `gapS`; `paused` where the world is held
+   * (then at once). */
   settle(t: number, gapS: number, paused: boolean): void {
     this.seen = t;
     while (this.steps.length > 0 && t > this.steps[0].t + OVERLAY_S) { this.base = this.steps[0].to; this.steps.shift(); }
