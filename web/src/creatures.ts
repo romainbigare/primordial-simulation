@@ -9,18 +9,19 @@
 // each kind lives instead); they fade back in at their places of the real clock. The layer keeps no timer: the map asks `moving` when it schedules the live layer (map.ts
 // `ticks`), as often as the fastest body needs to move a pixel at a time. Each body is a quad of its own: the bodies of the groups
 // in view, listed from the north, then the bodies the kills' scenes hold (walk-chases.ts).
-import { Moment, between } from './between';
+import { between } from './between';
 import { World, YEAR_MONTHS } from './data';
-import { Draw, Pass, Texture, Uniforms, notMade } from './gpu';
+import { Draw, Pass, Uniforms, notMade } from './gpu';
 import { animalsWanted, groundAnimals, groundDetail } from './detail';
 import type { LiveFrame, LiveLayer } from './live-pass';
 import type { Land } from './land';
 import type { Nav } from './walk/walk-types';
-import { SITES_SIDE, SlotTable, TakerCell, TakerFlow, Takers, readTakers } from './herds';
+import { SlotTable, TakerCell, TakerFlow, Takers, readTakers } from './herds';
 import type { CoverField } from './canopy';
 import { baked } from './animal-form';
 import { BodyRef, KeyBook } from './walk/walk-keys';
-import { BIND, HERD_SLOTS, SHADOW_REACH } from './layout';
+import { HERD_SLOTS, SHADOW_REACH } from './layout';
+import { HerdView, herdDraw, herdUniforms, herdView } from './herd-view';
 import { WalkNav } from './walk/walk-nav';
 import { coverOf, navOf } from './walk/walk-nav-world';
 import { Timetable, Timetables } from './walk/walk-timetable';
@@ -58,13 +59,7 @@ const HOME_ROAM_REACH = 1.5;
  * past each of its edges: one that walks in finds them loaded. */
 export const ANIMALS_NEAR_VIEWS = 1;
 
-/** The four-wide members of the animals' uniforms (lib/herd_marks.wgsl `Herds`). */
-const HEAD_VEC4S = 4;
-
-/** Where an animals' draw lies on the map (`Creatures.view`): its rectangle of the target (device px), the metres a pixel of the target
- * takes and the pixels of the screen to a css pixel, the draw's corner as a site cell and the metres into it, the squares in view
- * (west, east, north, south) and the moment. */
-export interface HerdView { x0: number; y0: number; x1: number; y1: number; mpp: number; seen: number; whole: number[]; into: number[]; span: number[]; moment: Moment; detail: Texture; animals: Texture }
+export type { HerdView };
 
 /** The bodies of the groups in view: the rows of the key texture and the name of that layout. */
 interface Bodies { refs: BodyRef[]; layout: string }
@@ -91,11 +86,8 @@ export class Creatures implements LiveLayer {
   private bodies: Bodies | null = null;
   /** How many frames of takers came: what waits for the next frame (`Bodies`) tells it by this. */
   frames = 0;
-  /** What `prepare` decided to draw: its rectangle of the screen (x, y, w, h px), the bindings of its draw (none: no animal
-   * is drawn) and its instances. */
-  private rect: number[] | null = null;
-  private binds: Draw['binds'] = {};
-  private instances = 0;
+  /** What `prepare` decided to draw: its rectangle of the screen, bindings and instances (none: no animal is drawn). */
+  private drawn: Draw | null = null;
   /** The rate the layer is drawn at while some body is in view, a second (`moving`). */
   private hz = REDRAW_HZ[0];
   /** Whether some animal in the last view is long enough to be drawn (`SINGLE_FROM_PX`) and the draw holds its squares. */
@@ -145,29 +137,17 @@ export class Creatures implements LiveLayer {
     return this.navKept.nav;
   }
 
-  /** Where the draw lies on the map for the frame `f`: the part of the view the map takes (device px, `x0`..`x1`, `y0`..`y1`), the
-   * metres a pixel of the target and of the screen take, the draw's corner as a site cell and the metres into it (in double
-   * precision, so the GPU's single precision only counts metres inside a site cell), the squares the view covers, and the
-   * moment; none where the map is not in view. With `within` (device px: x0, y0, x1, y1), the part of the view inside it alone. */
+  /** Where the draw lies on the map for the frame `f` (`herdView`); none where the map is not in view or holds no ground. With `within`
+   * (device px: x0, y0, x1, y1), the part of the view inside it alone. */
   view(f: LiveFrame, within?: number[]): HerdView | null {
-    const { gpu, ox, oy, s, d, w: W, h: H } = f, w = this.world;
-    if (!w || !this.land?.lawBinds(gpu)) return null;
-    const m = w.meta, mpp = m.cell_m / s;
-    const x0 = Math.max(Math.floor(Math.max(ox, 0) * d), within?.[0] ?? 0), y0 = Math.max(Math.floor(Math.max(oy, 0) * d), within?.[1] ?? 0);
-    const x1 = Math.min(Math.ceil(Math.min(ox + m.w * s, W) * d), within?.[2] ?? Infinity), y1 = Math.min(Math.ceil(Math.min(oy + m.h * s, H) * d), within?.[3] ?? Infinity);
-    if (x1 <= x0 || y1 <= y0) return null;
-    const span = [x0, x1, y0, y1].map((v, i) => Math.floor(((v / d - (i < 2 ? ox : oy)) * mpp) / m.cell_m - (i % 2 ? 1e-9 : 0)));
-    const site = m.cell_m / SITES_SIDE, at = [(x0 / d - ox) * mpp, (y0 / d - oy) * mpp], whole = at.map(v => Math.floor(v / site));
-    return { x0, y0, x1, y1, mpp, seen: d, whole, into: at.map((v, i) => v - whole[i] * site), span, moment: between.live(), detail: groundDetail(gpu), animals: groundAnimals(gpu) };
+    const w = this.world;
+    if (!w || !this.land?.lawBinds(f.gpu)) return null;
+    return herdView(f, w.meta, between.live(), groundDetail(f.gpu), groundAnimals(f.gpu), within);
   }
 
   /** The animals' uniforms (lib/herd_marks.wgsl `Herds`) for view `v`, the keys played at `keyS` s from their epoch, the animals
    * covering the map as much as `alpha`. */
-  uniforms(v: HerdView, keyS = 0, alpha = 1): Uniforms {
-    const m = this.world!.meta;
-    return new Uniforms(HEAD_VEC4S).vec4(v.into[0], v.into[1], v.mpp / v.seen, v.mpp / v.seen).ivec4(v.whole[0], v.whole[1], m.w, m.h)
-      .vec4(m.cell_m, SITES_SIDE, this.land!.slopeRead(), alpha).vec4(v.moment.share, keyS, v.moment.realS, v.animals.w > 1 ? 1 : 0);
-  }
+  uniforms(v: HerdView, keyS = 0, alpha = 1): Uniforms { return herdUniforms(v, this.world!.meta, this.land!.slopeRead(), keyS, alpha); }
 
   /** The world's description (none while no takers are held). */
   meta(): World['meta'] | null { return this.world && this.source ? this.world.meta : null; }
@@ -238,7 +218,7 @@ export class Creatures implements LiveLayer {
    * px a css px, in a view `w` x `h` css px (the frame `f`). */
   prepare(f: LiveFrame): void {
     const { gpu, ox, oy, s, w: W, h: H } = f;
-    this.rect = null;
+    this.drawn = null;
     this.fading = false;
     this.shows = false;
     this.reading = false;
@@ -274,14 +254,12 @@ export class Creatures implements LiveLayer {
     const missing = notMade(gpu, ['members']);
     f.waiting.push(...missing);
     if (missing.length) return;
-    this.rect = [v.x0, v.y0, v.x1 - v.x0, v.y1 - v.y0];
-    this.binds = { ...laws, ...f.depth, [BIND.herds]: this.uniforms(v, t - keys.epochS, alpha).buffer, [BIND.detailTex]: v.detail, [BIND.detailSampler]: 'tile', [BIND.animalsTex]: v.animals, [BIND.keys]: keys.texture };
-    this.instances = count;
+    this.drawn = herdDraw(f, v, laws, this.uniforms(v, t - keys.epochS, alpha), keys.texture, count);
   }
 
   /** Draw the animals in `p`, as `prepare` decided, each in a quad of its own. */
   draw(p: Pass): void {
-    if (this.rect && this.instances > 0) p.draw('members', { rect: this.rect, binds: this.binds, instances: this.instances }, true);
+    if (this.drawn && this.drawn.instances! > 0) p.draw('members', this.drawn, true);
   }
 
   /** Whether a square in sight has ground not read yet (the animals there are not drawn). */

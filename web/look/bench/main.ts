@@ -1,0 +1,103 @@
+// The bench's page (web/look/bench.mjs serves it): the page's own GPU wrapper (gpu.ts, gpu-webgl2.ts), programs (SHADERS) and animal sprites
+// (detail.ts) with no world and no wasm. `window.bench` loads a scene (`load`) and draws it at a real time (`frame`): a still background,
+// then the layers of the live layer (layers.ts) by the page's own `LivePass`, then the labels. A frame is drawn and read in one task, as the
+// canvas keeps nothing between tasks.
+import { between } from '../../src/between';
+import { animalsWanted, detailComing, detailFailure, groundAnimals, sendDetail } from '../../src/detail';
+import { HeldGpu, openGpu } from '../../src/gpu';
+import { LivePass } from '../../src/live-pass';
+import { Backdrop, Ground } from './backdrop';
+import { drawLabels } from './labels';
+import { BenchCtx, BenchLive, LAYERS } from './layers';
+import { CLOCK_S } from './herds';
+import { DEFAULT_PX, Scene } from './scene';
+
+/** The metres a square of the bench's map takes: the scene's origin is the middle of its one square. */
+const CELL_M = 4096;
+/** The longest wait for the animals' sprites to come, ms. */
+const SPRITES_MOST_MS = 120000;
+/** The longest wait for a program to be made, ms. */
+const PROGRAM_MOST_MS = 120000;
+/** How often a wait looks again, ms. */
+const POLL_MS = 20;
+
+const sleep = (ms: number) => new Promise<void>(go => setTimeout(go, ms));
+
+/** The bench's state: the canvas, the GPU on it, the live pass and the scene loaded. */
+interface Bench {
+  canvas: HTMLCanvasElement; gpu: HeldGpu; live: LivePass; backdrop: Backdrop;
+  scene: Scene | null; ground: Ground | null; ctx: BenchCtx; layers: BenchLive[]; px: number; scale: number;
+}
+let bench: Bench | null = null;
+
+/** The canvas, its GPU and the live pass, for a map `px` css px a side at `scale` device px a css px (once, then resized). */
+function open(px: number, scale: number): Bench {
+  if (bench) {
+    bench.px = px; bench.scale = scale;
+    bench.canvas.width = bench.canvas.height = Math.round(px * scale);
+    bench.canvas.style.width = bench.canvas.style.height = `${px}px`;
+    return bench;
+  }
+  const canvas = document.createElement('canvas');
+  canvas.width = canvas.height = Math.round(px * scale);
+  canvas.style.width = canvas.style.height = `${px}px`;
+  document.body.appendChild(canvas);
+  const gpu = openGpu(canvas, () => {});
+  if (!gpu) throw new Error('no WebGL2');
+  sendDetail(gpu, () => {});
+  const ctx: BenchCtx = { gpu, map: { w: 1, h: 1, cell_m: CELL_M }, origin: [CELL_M / 2, CELL_M / 2], clockS: CLOCK_S };
+  return (bench = { canvas, gpu, live: new LivePass(), backdrop: new Backdrop(gpu), scene: null, ground: null, ctx, layers: [], px, scale });
+}
+
+/** Wait until `done` says so, ms at most. */
+async function until(what: string, done: () => boolean, most: number): Promise<void> {
+  const t0 = performance.now();
+  while (!done()) {
+    if (performance.now() - t0 > most) throw new Error(`waited ${most / 1000} s for ${what}`);
+    const failed = detailFailure();
+    if (failed) throw new Error(failed);
+    await sleep(POLL_MS);
+  }
+}
+
+/** The camera of `scene` at real time `t`: its middle, m from the map's corner. */
+function centreAt(b: Bench, t: number): [number, number] {
+  const c = b.scene!.camera.center, base = b.layers.map(l => l.follows?.(t)).find(f => f) ?? b.ctx.origin;
+  return [base[0] + c[0], base[1] + c[1]];
+}
+
+/** Load `scene` (its ground picture `png`, if it has one, as bytes): make its layers, its programs and its animals' sprites. */
+async function load(scene: Scene, png: number[] | null): Promise<{ ms: number }> {
+  const t0 = performance.now(), b = open(scene.camera.px ?? DEFAULT_PX, scene.camera.scale ?? 1);
+  b.layers.forEach(l => l.drop?.());
+  b.scene = scene;
+  b.ground = png ? { image: await createImageBitmap(new Blob([new Uint8Array(png)])), mpp: scene.background.mpp ?? scene.camera.mpp, center: scene.background.center ?? [0, 0] } : null;
+  const made = LAYERS.map(l => [l, l.fill(scene, b.ctx)] as const).filter((p): p is [typeof p[0], BenchLive] => p[1] !== null);
+  b.layers = made.map(p => p[1]);
+  b.live.layers = b.layers;
+  const programs = ['picture', ...made.flatMap(p => p[0].programs)];
+  programs.forEach(name => b.gpu.warm(name, true));
+  await until(`programs ${programs.join(', ')}`, () => programs.every(name => b.gpu.ready(name)), PROGRAM_MOST_MS);
+  animalsWanted(scene.camera.mpp / b.scale);
+  await until('the animals\' sprites', () => !detailComing() && groundAnimals(b.gpu).w > 1, SPRITES_MOST_MS);
+  return { ms: performance.now() - t0 };
+}
+
+/** The picture of the loaded scene at real time `t` s from its start, as a PNG data URL: the canvas is read in the task that drew it. */
+function frame(t: number): string {
+  const b = bench!, scene = b.scene!, w = b.canvas.width, h = b.canvas.height, mpp = scene.camera.mpp, c = centreAt(b, t);
+  between.hold(1, (b.ctx.clockS + t) * 1000);
+  b.gpu.begin();
+  b.backdrop.draw({ w, h, at: [c[0] - b.ctx.origin[0], c[1] - b.ctx.origin[1]], mpp: mpp / b.scale }, scene.background, b.ground, scene.water);
+  const s = CELL_M / mpp;
+  b.live.draw(b.gpu, { gpu: b.gpu, ox: b.px / 2 - c[0] / mpp, oy: b.px / 2 - c[1] / mpp, s, d: b.scale, w: b.px, h: b.px, map: { w: 1, h: 1, cellM: CELL_M }, layerView: false, waiting: [] }, { rect: [0, 0, w, h], trees: null });
+  b.gpu.submit();
+  const out = document.createElement('canvas');
+  out.width = w; out.height = h;
+  const g = out.getContext('2d')!;
+  g.drawImage(b.canvas, 0, 0);
+  drawLabels(g, scene, { scale: b.scale, centre: [c[0] - b.ctx.origin[0], c[1] - b.ctx.origin[1]], mpp, px: b.px }, t);
+  return out.toDataURL('image/png');
+}
+
+(window as unknown as { bench: unknown }).bench = { load, frame, memory: () => bench?.gpu.memory() ?? [], about: () => bench?.gpu.about() ?? '' };
