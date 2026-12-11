@@ -86,7 +86,7 @@
       "scenes": [
         { "name": "herd", "about": "open grassland with a big herd (rabbits and fowl, in tens of thousands a square) between forests", "at": [23.5, 19.4] },
         { "name": "edge", "about": "the edge of a forest over a sward, with a stream's channel and a fox's herd", "at": [28.6, 16.45] },
-        { "name": "river", "about": "a river through forest", "at": [26.7, 14.6] },
+        { "name": "river", "about": "a river through forest", "at": [26.7065, 14.6985] },
         { "name": "sand", "about": "a pale dry plain with sparse shrubs, and tortoises", "at": [12.5, 25.3] },
         { "name": "snow", "about": "the edge of the snow on the mountains' high ground", "at": [20.1, 11.62] }
       ]
@@ -99,7 +99,7 @@
       "scenes": [
         { "name": "herd", "about": "open grassland with a big herd (rabbits and fowl, in tens of thousands a square) between forests", "at": [23.5, 19.4] },
         { "name": "edge", "about": "the edge of a forest over a sward, with a stream's channel and a fox's herd", "at": [28.6, 16.45] },
-        { "name": "river", "about": "a river through forest", "at": [26.7, 14.6] },
+        { "name": "river", "about": "a river through forest", "at": [26.7065, 14.6985] },
         { "name": "sand", "about": "a pale dry plain with sparse shrubs, and tortoises", "at": [12.5, 25.3] },
         { "name": "snow", "about": "the edge of the snow on the mountains' high ground", "at": [20.1, 11.62] }
       ]
@@ -112,7 +112,7 @@
       "scenes": [
         { "name": "herd", "about": "open grassland with a big herd (rabbits and fowl, in tens of thousands a square) between forests", "at": [23.5, 19.4] },
         { "name": "edge", "about": "the edge of a forest over a sward, with a stream's channel and a fox's herd", "at": [28.6, 16.45] },
-        { "name": "river", "about": "a river through forest", "at": [26.7, 14.6] },
+        { "name": "river", "about": "a river through forest", "at": [26.7065, 14.6985] },
         { "name": "sand", "about": "a pale dry plain with sparse shrubs, and tortoises", "at": [12.5, 25.3] },
         { "name": "snow", "about": "the edge of the snow on the mountains' high ground", "at": [20.1, 11.62] }
       ]
