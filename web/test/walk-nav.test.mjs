@@ -2,6 +2,7 @@
 // Run after `npx tsc -p .`: `node --test test/walk-nav.test.mjs`.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
 import { navWorld as world, hare, deer } from './kit.mjs';
 
 test('a river deeper than a body stands is a wall to the small and not to the tall', () => {
@@ -39,4 +40,11 @@ test('a steep slope is a cost, and only a cliff is a wall', () => {
   assert.ok(steady.speedShare(deer, 1000, 1000) < 0.5, 'a climb of 0.6 takes the deer under half its speed');
   assert.ok(steady.speedShare(deer, 1000, 1000) > steady.speedShare({ ...deer, kg: 400 }, 1000, 1000), 'and a heavier body more');
   assert.equal(cliff.wall(deer, 1000, 1000), true);
+});
+
+test('the ways the search finds are those it found before it shared its core with the spread: a hash of six ways over a ridge with a pass', () => {
+  const height = (x, y) => (Math.abs(x - 1000) < 20 && !(y > 1400 && y < 1600) ? 400 : 20 * Math.sin(x / 150) * Math.cos(y / 220));
+  const nav = world(5, 128, 0, { height, under: (x, y) => 0.4 + 0.3 * Math.sin(x / 90 + y / 70) });
+  const ways = [[deer, [300, 300], [1700, 700]], [deer, [400, 1000], [1600, 1900]], [hare, [200, 1800], [1800, 200]], [hare, [900, 900], [1100, 1000]], [deer, [1500, 300], [500, 1700]], [deer, [100, 100], [1900, 1900]]].map(([b, from, to]) => nav.path(b, from, to, 200));
+  assert.equal(createHash('sha1').update(JSON.stringify(ways)).digest('hex'), '4dc36656edbd808500c020af604bdcc4336c8981');
 });

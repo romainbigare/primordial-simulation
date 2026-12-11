@@ -1,112 +1,158 @@
-// A best-first search over the cells of a rectangle of ground (walk-nav.ts): the one search a way (A*, with the straight
-// distance to the goal as its guide) and the trails' spread (Dijkstra's, from a goal outward, no guide) are both made by. It
-// holds the open cells in a binary heap and counts the cells it opens, not the clock, so what it finds is the same each time;
-// it stops after the opens it is given and goes on from where it stopped when asked again.
+// The one best-first search over the nodes of a box of ground (walk-nav.ts): the ways' A* (`WaySearch`: a guide, the straight distance to the goal) and the trails' spread
+// (walk-spread.ts `SpreadSearch`: Dijkstra's from a goal outward, no guide) are both made on this core. It keeps the open nodes in a binary heap of typed arrays and counts the nodes it
+// opens, not the clock, so what it finds is the same each time; it stops after the opens it is given and goes on from where it stopped when asked again. The numbers of a search
+// are in buffers that a later search takes again, so a search makes no object while it runs.
+import type { Grid, Texel } from './walk-nav-law';
+import { climbRatio } from './walk-nav-law';
+import type { V2 } from './walk-types';
 
-/** What a search is of: its cells (`bw` across, `bh` down, numbered along the rows), the edges out of a cell (`expand`, which
- * calls `relax(m, c)` for each neighbour `m` it can reach at work `c` more) and its guide (`guide`: a lower bound of the work
- * from a cell to the goal; 0 for none). */
-export interface SearchOf {
-  size: number;
-  expand(n: number, relax: (m: number, c: number) => void): void;
-  guide(n: number): number;
-}
+/** The edges out of a node, in the order a search takes them: the eight neighbours by row, then by column, the node itself left out. */
+export const SEARCH_STEPS: [number, number][] = [[-1, -1], [0, -1], [1, -1], [-1, 0], [1, 0], [-1, 1], [0, 1], [1, 1]];
 
-/** The numbers a search keeps for each cell of its box, in arrays that a later search takes again (`begin`) instead of making new ones:
- * a cell's numbers count only where its mark is the search's own (`gen`), so no array is cleared. Of a search that is done with them
- * (a way's); a search that goes on over frames (a spread) has an arena of its own. */
-export class Arena {
+/** The numbers a search keeps for each node of its box and for its heap, in arrays that the next search takes again (`begin`). A search that goes on over frames (a spread) has buffers
+ * of its own; a way's is done before it returns, so one set serves all of them. */
+export class SearchBuffers {
   cost = new Float64Array(0);
   back = new Int32Array(0);
-  /** The mark of the search that last set a cell's `cost` and `back`, and of the one that closed it. */
-  seen = new Uint32Array(0);
-  closed = new Uint32Array(0);
-  /** The work of a cell's own (`Grid.nodeCost`), and the mark of the search that worked it out. */
+  closed = new Uint8Array(0);
+  /** The work of a node's own (a way's search works it out when it first reads the node: NaN until then). */
   weight = new Float32Array(0);
-  weighed = new Uint32Array(0);
-  /** The open cells' heap: guided work, and cell. */
-  heapF: number[] = [];
-  heapN: number[] = [];
-  /** The mark of the search the arrays are taken for now. */
-  gen = 0;
+  heapF = new Float64Array(0);
+  heapN = new Int32Array(0);
 
-  /** Take the arrays for a search over `size` cells (the mark of it is `gen`). */
+  /** Take the arrays for a search over `size` nodes: costs unknown, nothing closed. */
   begin(size: number): void {
     if (this.cost.length < size) {
-      this.cost = new Float64Array(size); this.back = new Int32Array(size); this.weight = new Float32Array(size);
-      this.seen = new Uint32Array(size); this.closed = new Uint32Array(size); this.weighed = new Uint32Array(size);
-      this.gen = 0;
+      this.cost = new Float64Array(size); this.back = new Int32Array(size); this.closed = new Uint8Array(size); this.weight = new Float32Array(size);
+      this.heapF = new Float64Array(size); this.heapN = new Int32Array(size);
     }
-    this.heapF.length = 0;
-    this.heapN.length = 0;
-    this.gen++;
+    this.cost.fill(Infinity, 0, size);
+    this.closed.fill(0, 0, size);
+    this.weight.fill(NaN, 0, size);
   }
 }
 
-export class GridSearch {
-  private readonly gen: number;
+export abstract class BestFirst {
+  private heapSize = 0;
 
-  /** A search of `of` from cell `start`, its numbers in `a`, which `begin` was told its size just now. */
-  constructor(private of: SearchOf, start: number, private a: Arena) {
-    this.gen = a.gen;
-    this.a.seen[start] = this.gen; this.a.cost[start] = 0; this.a.back[start] = -1;
-    this.push(of.guide(start), start);
+  /** A search over `size` nodes in `buf` (a subclass opens its start node, `open`, once its own numbers are made). */
+  constructor(protected buf: SearchBuffers, size: number) { buf.begin(size); }
+
+  /** The nodes' edges: for each neighbour that can be reached, `relax(n, m, work)`. */
+  protected abstract expand(n: number): void;
+  /** A lower bound of the work from node `n` to the goal (0: none). */
+  protected guide(_n: number): number { return 0; }
+  /** Whether the search is done once node `n` is opened (the first that this takes ends `run`). */
+  protected reached(_n: number): boolean { return false; }
+
+  protected open(start: number): void {
+    this.buf.cost[start] = 0; this.buf.back[start] = -1;
+    this.push(this.guide(start), start);
   }
 
-  /** The least work found to cell `n` from the start (Infinity: none yet). */
-  costOf(n: number): number { return this.a.seen[n] === this.gen ? this.a.cost[n] : Infinity; }
+  /** The least work found to node `n` from the start (Infinity: none yet). */
+  costOf(n: number): number { return this.buf.cost[n]; }
 
-  /** The cell before `n` on the least way found to it (-1: none). */
-  backOf(n: number): number { return this.a.seen[n] === this.gen ? this.a.back[n] : -1; }
+  /** The node before `n` on the least way found to it (-1: none). */
+  backOf(n: number): number { return this.buf.cost[n] === Infinity ? -1 : this.buf.back[n]; }
 
-  /** Whether cell `n` has been opened: the least work to it is final. */
-  opened(n: number): boolean { return this.a.closed[n] === this.gen; }
-
-  /** Open up to `opens` cells, stopping at the first that `stop` takes (that cell is opened and returned); -1 where the cells
-   * ran out, -2 where the opens did. */
-  run(opens: number, stop: (n: number) => boolean): number {
-    const a = this.a, gen = this.gen;
-    for (let spent = 0; a.heapN.length; ) {
+  /** Open up to `opens` nodes, stopping at the first that `reached` takes (that node is opened and returned); -1 where the nodes ran out, -2 where the opens did. */
+  search(opens: number): number {
+    const { closed } = this.buf;
+    for (let spent = 0; this.heapSize > 0; ) {
       if (spent >= opens) return -2;
       const n = this.pop();
-      if (a.closed[n] === gen) continue;
-      a.closed[n] = gen;
+      if (closed[n]) continue;
+      closed[n] = 1;
       spent++;
-      if (stop(n)) return n;
-      this.of.expand(n, (m, c) => {
-        if (a.closed[m] === gen) return;
-        const g = a.cost[n] + c;
-        if (g < this.costOf(m)) { a.seen[m] = gen; a.cost[m] = g; a.back[m] = n; this.push(g + this.of.guide(m), m); }
-      });
+      if (this.reached(n)) return n;
+      this.expand(n);
     }
     return -1;
   }
 
+  /** Node `m` is reached from node `n` at `work` more: kept where it is the least work found, and opened later (unless it is already closed). */
+  protected relax(n: number, m: number, work: number): void {
+    if (this.buf.closed[m]) return;
+    const g = this.buf.cost[n] + work;
+    if (g < this.buf.cost[m]) { this.buf.cost[m] = g; this.buf.back[m] = n; this.push(g + this.guide(m), m); }
+  }
+
   private push(f: number, n: number): void {
-    const hf = this.a.heapF, hn = this.a.heapN;
-    hf.push(f); hn.push(n);
-    for (let c = hf.length - 1; c > 0;) {
+    const hf = this.buf.heapF, hn = this.buf.heapN;
+    let c = this.heapSize++;
+    while (c > 0) {
       const p = (c - 1) >> 1;
-      if (hf[p] <= hf[c]) break;
-      [hf[p], hf[c]] = [hf[c], hf[p]];
-      [hn[p], hn[c]] = [hn[c], hn[p]];
+      if (hf[p] <= f) break;
+      hf[c] = hf[p]; hn[c] = hn[p];
       c = p;
     }
+    hf[c] = f; hn[c] = n;
   }
 
   private pop(): number {
-    const hf = this.a.heapF, hn = this.a.heapN, top = hn[0], lastF = hf.pop()!, lastN = hn.pop()!;
-    if (hf.length) {
-      hf[0] = lastF; hn[0] = lastN;
-      for (let c = 0;;) {
-        let m = c;
-        for (let k = 2 * c + 1; k <= 2 * c + 2; k++) if (k < hf.length && hf[k] < hf[m]) m = k;
-        if (m === c) break;
-        [hf[m], hf[c]] = [hf[c], hf[m]];
-        [hn[m], hn[c]] = [hn[c], hn[m]];
+    const hf = this.buf.heapF, hn = this.buf.heapN, top = hn[0], last = --this.heapSize;
+    if (last > 0) {
+      const f = hf[last], n = hn[last];
+      let c = 0;
+      for (;;) {
+        let m = 2 * c + 1;
+        if (m >= last) break;
+        if (m + 1 < last && hf[m + 1] < hf[m]) m++;
+        if (!(hf[m] < f)) break;
+        hf[c] = hf[m]; hn[c] = hn[m];
         c = m;
       }
+      hf[c] = f; hn[c] = n;
     }
     return top;
   }
 }
+
+/** A way's A* from node `start` to node `goal` over `g`: the work of a node's own is `weigh` of its texel, read when it is first reached; the guide is the straight distance to the goal's middle. */
+export class WaySearch extends BestFirst {
+  private readonly tx: number;
+  private readonly ty: number;
+
+  constructor(buf: SearchBuffers, private g: Grid, private weigh: (t: Texel) => number, start: number, private goal: number) {
+    super(buf, g.size);
+    [this.tx, this.ty] = g.centre(goal);
+    this.open(start);
+  }
+
+  protected guide(n: number): number {
+    const g = this.g, cx = (g.x0 + (n % g.bw) + 0.5) * g.node, cy = (g.y0 + Math.floor(n / g.bw) + 0.5) * g.node;
+    return Math.hypot(cx - this.tx, cy - this.ty);
+  }
+
+  protected reached(n: number): boolean { return n === this.goal; }
+
+  private weightOf(n: number): number {
+    const w = this.buf.weight;
+    if (Number.isNaN(w[n])) w[n] = this.weigh(this.g.read(n));
+    return w[n];
+  }
+
+  /** The edges out of node `n` (eight neighbours, no corner cut through a wall): to each, the work of the way between the nodes' middles (`climbRatio` and the nodes' own work). */
+  protected expand(n: number): void {
+    const g = this.g, nx = n % g.bw, ny = Math.floor(n / g.bw), here = g.read(n);
+    for (const [dx, dy] of SEARCH_STEPS) {
+      const mx = nx + dx, my = ny + dy, m = my * g.bw + mx;
+      if (mx < 0 || my < 0 || mx >= g.bw || my >= g.bh) continue;
+      const there = g.read(m);
+      if (there.share <= 0 || (dx !== 0 && dy !== 0 && (g.read(ny * g.bw + mx).share <= 0 || g.read(my * g.bw + nx).share <= 0))) continue;
+      const run = Math.hypot(dx, dy) * g.node, slope = (there.h - here.h) / run;
+      this.relax(n, m, run * climbRatio(slope) * 0.5 * (this.weightOf(n) + this.weightOf(m)));
+    }
+  }
+
+  /** The way found, from the goal back through `backOf`, as the middles of its nodes from the start's. */
+  nodes(): number[] {
+    const way: number[] = [];
+    for (let n = this.backOf(this.goal); n >= 0; n = this.backOf(n)) way.push(n);
+    return way;
+  }
+}
+
+/** The middle of node `n` of `g`, m. */
+export const centreOf = (g: Grid, n: number): V2 => [(g.x0 + (n % g.bw) + 0.5) * g.node, (g.y0 + Math.floor(n / g.bw) + 0.5) * g.node];

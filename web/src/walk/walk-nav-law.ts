@@ -73,11 +73,10 @@ export function liquidShare(b: Body, liquid: Liquid): number {
  * (0: a wall). */
 export interface Node { h: number; share: number }
 /** The nodes of a search (`gridOf`): its cells, `bw` across and `bh` down, `node` m a side, from node (`x0`, `y0`) of the map's
- * lattice of that side; the middle of a node, its texel read, the node a point lies in, and its cost (`texelCost`) with the
- * wear of the search. */
+ * lattice of that side; the middle of a node, its texel read and the node a point lies in. */
 export interface Grid {
   x0: number; y0: number; bw: number; bh: number; size: number; node: number;
-  centre(n: number): V2; read(n: number): Texel; at(p: V2): number; nodeCost(n: number): number;
+  centre(n: number): V2; read(n: number): Texel; at(p: V2): number;
 }
 /** A texel of a way's search: its node, and the cover over it: the trees' canopy and the undergrowth, shares of the ground
  * closed, 0..1 (where trails show most: a body pushes through cover; a worn trail is bare of it). */
