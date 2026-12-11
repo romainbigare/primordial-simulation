@@ -98,6 +98,7 @@ stage, memory, bytes of a frame), it changes that row in the same commit; `docs/
   after it in the same page costs 1 to 5 s. So take many pictures in one command (`set`, `years`, `cost`), not many
   `shot` commands. The `seed1` set (28 pictures) takes under 5 min.
 - A picture that is not whole within 5 min is never saved: the tool stops with an error.
+- To judge the look of the ground (things, detail, crags, colours): `npm run look -- ground OUT --watch yes` keeps one page open and draws a set again about 35 s after a shader changes (`web/look/README.md`, "The ground bench").
 - To judge the look of a program of the live layer (an animal's pose and gait, a sign, a line), use the bench (`npm run look -- bench`, `web/look/README.md`): it draws the page's own program over a still background with no world, in seconds.
 - Frames per second in this browser mean nothing. The measure of a pixel's cost is the count (`look cost`).
 - The worlds the tool opens are made by `ew` (`fast` profile) and kept in `out/look/worlds/` until the code of `core`,
