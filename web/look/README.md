@@ -59,6 +59,8 @@ then drawn); a world with no `step` is played one month (a world just opened sho
 none; `between` and `flood` open their world at its date and play it themselves; `plumes` ([x, y, kg/s], x and y in squares) puts test plumes in place of
 the world's (`page.mjs` `plumes`).
 
+The scene sets `owner`, `owner_jan` and `owner_y40` stand on the owner's world (seed 1, size 32, band 20,65, `--roster`, the takers from year 10) in July of year 20, January of year 20 and July of year 40 (a year starts in January; each saved world is the month before and the page plays it one month): five places from far to as a phone zoomed in far (3, 1, 0.3, 0.1, 0.05 and 0.02 m a pixel; cost views 1, 0.1 and 0.02): `herd` (open grassland with a big herd), `edge` (a forest's edge over a sward), `river`, `sand` (a pale dry plain) and `snow` (the edge of the snow on the high ground). Add `--phone yes --px 390 --scale 2` for a phone's map.
+
 The scene set `plants` stands on `seed1`'s world where its plant cover is drawn from far to near: green hills
 cut by gullies (12, 4 and 2 m a pixel), a forest where its trees pass from the field to single crowns (6 to 0.3 m),
 tall forest and mountains from far (40 and 12 m), the island's middle (85 m), a river valley, an open woodland (6 to
