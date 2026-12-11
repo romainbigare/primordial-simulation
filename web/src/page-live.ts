@@ -15,6 +15,7 @@ import { BOOT_MS, bootBytes } from './boot-watch';
 import { landBox, worldSeconds } from './world-view';
 import { saveFile } from './save-file';
 import { between } from './between';
+import { scene } from './scene-clock';
 import { $, pageState as page } from './page-state';
 import { boot, bodies, charts, course, creatures, debug, fire, flames, floodLive, front, gear, god, herdMarks, holds, inspector, layerTiles, map, slots, vegetation } from './page-parts';
 import { fail, say, setFrame, setLayer, showStats, syncUi } from './page-view';
@@ -23,7 +24,8 @@ import { FRAME_CARD_SHARE } from './gear-law';
 
 /** Time the view rests before the worker is asked for the things of the window in view, ms. */
 const ASK_MS = 150;
-/** The time the frame a flood's course was laid in comes in over the last, ms: a few real seconds, as a month's fade. */
+/** The time the frame a flood's course was laid in comes in over the last at real speed, ms (shorter at the faster gears: the
+ * scene's speed divides it): a few seconds, as a month's fade. */
 const LAID_FADE_MS = 3000;
 /** The window of the slots of cover last asked for, and the timer that asks for it once the view rests. */
 let thingsKey = '', viewTimer = 0;
@@ -106,7 +108,7 @@ export async function startLive(from: ArrayBuffer | null): Promise<void> {
         // (The core forgets the last stroke as the first month steps after it: no undo past it.)
         if (changed && !edited && !holds.has()) god.forgetUndo();
         debug.worldFrame(changed && !edited);
-        if (changed && edited && course.laid()) between.fadeIn(worldSeconds(w, 0), LAID_FADE_MS);
+        if (changed && edited && course.laid()) between.fadeIn(worldSeconds(w, 0), LAID_FADE_MS / scene.rate);
         else if (changed) between.arrive(worldSeconds(w, 0), blendGap(), !edited && !page.growing && !document.hidden);
         if (changed) setFrame(0);
         if (changed && page.growing) growFrame(w);
@@ -119,7 +121,7 @@ export async function startLive(from: ArrayBuffer | null): Promise<void> {
     },
     brushed: r => { if (page.live === l) god.brushed(r); },
     settled: r => { if (page.live === l) god.settled(r); },
-    undone: () => { if (page.live === l) fire.still(); },
+    undone: () => { if (page.live === l) fire.undone(); },
     preview: p => { if (page.live === l && page.land) { page.land.preview(p); map.showNow(); } },
     relief: () => { if (page.live === l) page.land?.tiles.rebuild(l.takeRelief(), true); },
     saved: (gz, year) => { if (page.live === l) (page.savesAsked.shift() ?? download)(gz, year); },

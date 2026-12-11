@@ -2,7 +2,7 @@
 // each wave is launched out at sea as one paint lands the one before it, rolls in for the time between two paints
 // (`GodTool.every`), so it breaks on the coast the core says it comes ashore at and subsides into the sea. The water that
 // runs up the land from there is the flood's, played from the core's course (flood-course.ts). The map shakes as each one
-// breaks.
+// breaks. Its time is the scene clock's (scene-clock.ts): a wave runs faster at the faster gears.
 
 /** Where a wave comes ashore, by the core's rule (wasm/src/edit/reads.rs `run_up`): the place (`at`, squares), the unit vector from
  * there toward the open liquid (`seaward`, east and south) and the height the core gives the wave (`heightM`, m: no higher
@@ -24,7 +24,7 @@ export type WaveShape =
   | { kind: 'front'; radiusM: number; run: RunUp }
   | { kind: 'ring'; at: [number, number]; reachM: number; radiusM: number; landAt?: (at: [number, number]) => boolean };
 /** Where a wave comes ashore: the place (squares), the breadth of the wave there (m), its height (m: the core's, no
- * higher than the liquid it rises from holds) and when (the page's clock, ms: its launch and its roll-in, not when the
+ * higher than the liquid it rises from holds) and when (the scene clock, ms: its launch and its roll-in, not when the
  * page looked). */
 export interface Shore { at: [number, number]; radiusM: number; heightM: number; ms: number }
 
@@ -70,7 +70,7 @@ interface Launched {
  *     run.spec(now, squareM)                                       // what to draw now (null: nothing), once a frame
  *     run.shake(now)                                               // how far the map stands shaken now, css px
  *
- * `launch` sets a wave going at `now` (ms): a straight front from the sea to the coast the core's run-up names, or a ring out
+ * `launch` sets a wave going at `now` (scene ms): a straight front from the sea to the coast the core's run-up names, or a ring out
  * from a point, `heightM` m high (no higher than the liquid it rises from holds: the core's `run_up` gives it). `onShore` is
  * called once when it comes ashore (a front: where it breaks; a ring: when it first meets land, where `landAt` says so,
  * else at its end): the caller then begins the flood's course there (flood-course.ts), and the live layer draws the
@@ -83,7 +83,7 @@ export class WaveRun {
   /** `travel`: the time a wave rolls in, s. */
   constructor(private travel: number) {}
 
-  /** Launch a wave at `now` (ms): see the class. `squareM`: a square of the map, m. */
+  /** Launch a wave at `now` (scene ms): see the class. `squareM`: a square of the map, m. */
   launch(now: number, shape: WaveShape, heightM: number, squareM: number, onShore?: (shore: Shore) => void, runUp?: (answer: (r: RunUp | null) => void) => void): void {
     const at = shape.kind === 'front' ? shape.run.at : shape.at;
     const l: Launched = { t0: now, at, from: [0, 0], radiusM: shape.radiusM, startM: 0, heightM, rumbled: false, asked: false, answered: false, ashore: [], onShore };
@@ -110,7 +110,7 @@ export class WaveRun {
   /** When the next wave to come ashore does (ms; Infinity: none is to come). */
   nextAshore(): number { return Math.min(...this.launched.flatMap(l => l.ashore.filter(a => !a.done).map(a => a.ms))); }
 
-  /** Whether a wave is still under way at `now` (ms). Each wave due ashore by then comes ashore first, however late the
+  /** Whether a wave is still under way at `now` (scene ms). Each wave due ashore by then comes ashore first, however late the
    * page asks (a slow frame never drops one); a wave waits for the core's answer before it is let go. */
   live(now: number): boolean {
     for (const l of this.launched) {
@@ -120,7 +120,7 @@ export class WaveRun {
     return this.launched.length > 0;
   }
 
-  /** The waves at `now` (ms) on a map of squares `squareM` m (null: none under way); a wave that broke since the last
+  /** The waves at `now` (scene ms) on a map of squares `squareM` m (null: none under way); a wave that broke since the last
    * call rumbles a phone. */
   spec(now: number, squareM: number): WaveSpec | null {
     if (!this.live(now)) return null;
@@ -132,7 +132,7 @@ export class WaveRun {
     };
   }
 
-  /** How far the map stands shaken at `now` (ms), css px east and south. */
+  /** How far the map stands shaken at `now` (scene ms), css px east and south. */
   shake(now: number): [number, number] {
     let x = 0, y = 0;
     for (const l of this.launched) {

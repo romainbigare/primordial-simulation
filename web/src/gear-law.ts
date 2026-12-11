@@ -23,6 +23,9 @@ export const GEARS: { name: string; pacing: Pacing }[] = [
 export const GEAR_FULL = GEARS.length - 1;
 /** The gear a world is shown at when it opens. */
 export const GEAR_START = 0;
+/** The speed of what an event does after the player's hand (a fire's front, a wave's run, a flood's course) at each gear, scene
+ * seconds a real second (scene-clock.ts): events play faster at the faster gears, by a fixed table. */
+export const SCENE_SPEEDS = [1, 8, 16, 24, 32];
 /** A tape's speeds at each gear, frames a second, and the gear it opens at. */
 export const TAPE_SPEEDS = [1, 2, 4, 8, 16];
 export const TAPE_START = 2;

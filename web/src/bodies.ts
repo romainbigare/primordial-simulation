@@ -16,6 +16,7 @@ import { BIND, BODIES_IN_VIEW, SHADOW_REACH } from './layout';
 import { slainBodies } from './body-slain';
 import { Body, BODY_KIND } from './body-types';
 import type { Impact } from './body-slain';
+import { scene } from './scene-clock';
 
 /** The bodies kept at most (the oldest go first), and drawn in one view at most (`BODIES_IN_VIEW`; the nearest to the
  * view's middle): a view of a stroke over a herd shows a few score. */
@@ -42,7 +43,7 @@ export function decayOf(b: Body, worldS: number): number {
   return Math.min(Math.max((days - WHOLE_DAYS) / (GONE_DAYS - WHOLE_DAYS), 0), 1);
 }
 
-/** Where body `b` lies at `now` (performance.now, ms): its place and how it lies, drifted as far as it has gone. */
+/** Where body `b` lies at `now` (scene ms): its place and how it lies, drifted as far as it has gone. */
 export function laid(b: Body, now: number): { x: number; y: number; angle: number } {
   const d = b.drift;
   if (!d) return { x: b.x, y: b.y, angle: b.angle };
@@ -94,7 +95,7 @@ export class Bodies implements LiveLayer {
     this.shown = 0;
     const meta = this.creatures.meta(), view = this.creatures.view(f), laws = this.creatures.land?.lawBinds(f.gpu);
     if (!meta || !view || !laws || f.layerView) return;
-    const now = performance.now(), worldS = view.moment.worldS;
+    const now = scene.ms(), worldS = view.moment.worldS;
     this.list = this.list.filter(b => decayOf(b, worldS) < 1);
     // (A floating body whose world stepped on a day since it died stays where it has drifted to.)
     for (const b of this.list) if (b.drift && b.frozen === null && worldS - b.worldS > STRAND_AFTER_S) b.frozen = Math.min(Math.max(now - b.born, 0) / 1000 / b.drift.seconds, 1);

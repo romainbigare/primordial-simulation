@@ -42,7 +42,7 @@ function densest(page) {
 }
 
 /** The bodies the page holds, where each lies now (`laid`): the place in squares, the length (m), and the kind. */
-const held = page => page.evaluate(() => window.__ew.bodies.bodies().map((b, i) => { const at = window.__ew.laid(b, performance.now()); return { i, x: at.x / 2000, y: at.y / 2000, len: b.len, cause: b.cause, ent: b.ent }; }));
+const held = page => page.evaluate(() => window.__ew.bodies.bodies().map((b, i) => { const at = window.__ew.laid(b, window.__ew.scene.ms()); return { i, x: at.x / 2000, y: at.y / 2000, len: b.len, cause: b.cause, ent: b.ent }; }));
 
 /** The time a burnt body's clock is moved on for the stills, ms (its embers are out by then: lib/body_marks.wgsl `EMBER_S`). */
 const EMBERS_OUT_MS = 200000;

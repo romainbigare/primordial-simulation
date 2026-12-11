@@ -56,11 +56,11 @@ export class FloodLive implements LiveLayer {
   /** `cover`: the cover of the frame shown (none: no cover is drawn). */
   constructor(private course: FloodCourse, private cover: () => Kinds | null) {}
 
-  /** The trees the course under way breaks at `now` (ms), by the frame before the clock (the front has passed what it
+  /** The trees the course under way breaks now, by the frame before the clock (the front has passed what it
    * holds), set for the live map's draws (land.ts `felling`); none once the map shows the course laid (its dead are the
    * core's then). Whether they changed: the slow picture is to be drawn anew. */
-  fell(now: number): boolean {
-    const land = this.land, view = this.course.view(now), cover = this.cover(), was = this.felled;
+  fell(): boolean {
+    const land = this.land, view = this.course.view(), cover = this.cover(), was = this.felled;
     if (!land || !view) {
       this.felled = null;
       land?.felling.clear();
@@ -75,18 +75,18 @@ export class FloodLive implements LiveLayer {
     return true;
   }
 
-  /** What the course under way does to the map's ground at `now` (ms), by the frame before the clock, as `fell` reads
+  /** What the course under way does to the map's ground now, by the frame before the clock, as `fell` reads
    * it: the channels it swells and the ground it marks as flooded, set into the live map (land.ts `courseOn`); none once
    * the map shows the course laid (the laid world's flood holds them then: the same at the laying). Whether they changed:
    * the slow picture is to be drawn anew. */
-  mark(now: number): boolean {
-    return this.land?.courseOn(this.course.view(now)?.from ?? null) ?? false;
+  mark(): boolean {
+    return this.land?.courseOn(this.course.view()?.from ?? null) ?? false;
   }
 
   prepare(f: LiveFrame): void {
-    const { gpu, ox, oy, s, d, w: W, h: H, map } = f, now = performance.now();
+    const { gpu, ox, oy, s, d, w: W, h: H, map } = f;
     this.drawn = null;
-    const land = this.land, view = this.course.view(now) ?? this.standingView(now);
+    const land = this.land, view = this.course.view() ?? this.standingView();
     if (!view || f.layerView || !land) return;
     const laws = land.lawBinds(gpu), mpp = map.cellM / (s * d), missing = notMade(gpu, ['moving_flood']);
     f.waiting.push(...missing);
@@ -122,12 +122,12 @@ export class FloodLive implements LiveLayer {
    * the water it left moves only where the map is drawn at the screen's own pixels, as the map's own water does. */
   always(): boolean { return this.course.active(); }
 
-  beat(): void { this.course.tick(performance.now()); }
+  beat(): void { this.course.tick(); }
 
-  /** The water the floods left standing as the layer draws it at `now` (ms), still (null: none stands). */
-  private standingView(now: number): CourseView | null {
+  /** The water the floods left standing as the layer draws it, still (null: none stands). */
+  private standingView(): CourseView | null {
     const f = this.land?.standing;
-    return f ? { from: f, to: f, share: 1, time: f.time, realS: this.course.real(now), pace: 1 } : null;
+    return f ? { from: f, to: f, share: 1, time: f.time, realS: this.course.standingS(), pace: 1 } : null;
   }
 
   /** The ground under box `box` of samples `side` m apart: read again where the box or the tiles changed, or a tile it needs
