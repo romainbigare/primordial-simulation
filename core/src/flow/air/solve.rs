@@ -203,9 +203,13 @@ impl Solve<'_> {
         // The liquid's top of a cell of parts is a body's surface, not the cell's own ground.
         let ground = g.part != Some(TOP);
         for (y, block) in soak.chunks_exact_mut(cols(nx)).enumerate().filter(|e| ground && cx.act[e.0].cond) {
-            let Some([share, held, e]) = gas[y].soak(cx.s, bal.ts, cx.dt) else { continue };
+            let (bucket, leaves) = (gas[y].soak(cx.s, bal.ts, cx.dt), gas[y].leaves(cx.s, bal.ts));
+            if bucket.is_none() && leaves.is_none() {
+                continue;
+            }
+            let ([share, held, e], [leaf, e_leaf]) = (bucket.unwrap_or_default(), leaves.unwrap_or_default());
             let [dts, d_air, d_space] = self.rad.moves(g, cx.dt, cx.w.cfg.sensible, bal, (0.0, -gas[y].lat(1.0) / adt));
-            block[..SOAK].copy_from_slice(&[g.share, share, held, gas[y].wet(), e]);
+            block[..SOAK].copy_from_slice(&[g.share, share, held, gas[y].wet(), e, leaf, e_leaf]);
             let part = |r: usize| match r {
                 TO_AIR => d_air,
                 TO_SPACE => d_space,

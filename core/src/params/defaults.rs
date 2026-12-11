@@ -13,6 +13,7 @@ impl Default for Physics {
             wet_depth: 0.01,
             evap_layer: 0.12,
             evap_rew: 0.009,
+            canopy_store: 0.0002,
             soil_m: 0.03,
             t_cat: T_SURF,
             frost_k: 3.0,

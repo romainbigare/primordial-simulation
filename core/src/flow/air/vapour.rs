@@ -3,6 +3,7 @@
 
 use super::super::land::boil_off;
 use super::super::layers;
+use super::super::parts::TOP;
 use super::super::Scratch;
 use super::cells::Ctx;
 use super::exchange::bucket;
@@ -29,6 +30,9 @@ pub(super) struct Vapour {
     pores: f64,
     share: f64,
     film: f64,
+    /// What its leaves hold of the rain before it falls through, mol, and the air's whole film over them, mol K/(Pa s)
+    /// (`leaves`).
+    leaf: [f64; 2],
     /// A second film beside the air's (`Surf::second`), in series with the air's, mol K/(Pa s), and what of it lies
     /// behind that film, mol.
     second: f64,
@@ -60,6 +64,11 @@ impl Vapour {
         let film = w.cfg.evap / R_GAS * area;
         // The leaves catch the share `Surf::catch` of the light, so the soil under them gets the rest of what dries it
         // (Ritchie 1972; Allen and others 1998, FAO-56 eq. 75-76); the leaves' own film keeps the whole air film.
+        let store = if layers::key(w) == Some(ac.k) && g.part != Some(TOP) && ac.up {
+            g.canopy * w.cfg.phys.canopy_store * area / sp.v[1]
+        } else {
+            0.0
+        };
         let shade = if layered { 1.0 - g.catch.clamp(0.0, 1.0) } else { 1.0 };
         // The air takes a liquid up from the pores at the open rate while what the ground holds for roots is over its
         // field capacity, none at the wilting point, in proportion between (Manabe 1969); a solid down to none. The
@@ -93,6 +102,7 @@ impl Vapour {
             pores,
             share: g.wet,
             film: film * shade,
+            leaf: [store, film],
             second,
             behind,
             boil,
@@ -149,6 +159,13 @@ impl Vapour {
         let (share, held) =
             if self.share == 0.0 || self.share == 1.0 { (1.0, self.top) } else { (1.0 - self.share, self.top.min(self.pores)) };
         (e > 0.0 && held - self.kept - e * dt < self.wet).then_some([share, held - self.kept, e])
+    }
+    /// What its leaves hold of the rain before it falls through, mol, and the rate they give it back at, the open rate of
+    /// the air over a wet surface at `t`, mol/s (the whole air film, not the shaded one). None where they hold none,
+    /// nothing evaporates or the air is no drier than they are.
+    pub(super) fn leaves(&self, s: &Scratch, t: f64) -> Option<[f64; 2]> {
+        let e = self.leaf[1] * (s.sat[self.k].at(t) - self.pa) / t;
+        (self.leaf[0] > 0.0 && self.boil.is_none() && e > 0.0).then_some([self.leaf[0], e])
     }
     /// What it holds wet over what its pores keep from the air, mol (`exchange::bucket`).
     pub(super) fn wet(&self) -> f64 {
