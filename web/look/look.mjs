@@ -292,15 +292,15 @@ async function anim(out) {
 
 /** The views of a kill's film, m a css px. */
 const CHASE_VIEWS = [0.3, 0.05];
-/** The play speeds a scene's pace is read at, months a second (`--speeds`). */
-const CHASE_SPEEDS = [0.5, 12, 120];
+/** The gears a scene's pace is read at (`--gears`): real time and full. */
+const CHASE_GEARS = [0, 4];
 
-/** `chase OUT [--views 0.3,0.05] [--speeds 0.5,12,120]`: on the hunters world, a kill played as a scene on the real clock (web/src/walk/walk-chases.ts) and filmed from the hunter's stalk to its
+/** `chase OUT [--views 0.3,0.05] [--gears 0,4]`: on the hunters world, a kill played as a scene on the real clock (web/src/walk/walk-chases.ts) and filmed from the hunter's stalk to its
  * meal at 0.3 and 0.05 m/px (chase.mjs): `OUT/chase_<mpp>.gif`, `OUT/chase_<mpp>.png`, the frames, and `OUT/chase.json` (how long each part lasts, the
  * fastest body of the scene against its slot's gait). */
 async function chaseCmd(out) {
   const t0 = Date.now(), world = SCENES.worlds.hunters, at = worlds('hunters', world, dates(world))[world.at], s = await start();
-  await chase(s, at, { px, scale, out, say, views: flags.views ? flags.views.split(',').map(Number) : CHASE_VIEWS, speeds: flags.speeds ? flags.speeds.split(',').map(Number) : CHASE_SPEEDS });
+  await chase(s, at, { px, scale, out, say, views: flags.views ? flags.views.split(',').map(Number) : CHASE_VIEWS, gears: flags.gears ? flags.gears.split(',').map(Number) : CHASE_GEARS });
   await s.stop();
   say(`chase: ${secs(t0)}; ${out}`);
 }

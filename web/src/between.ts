@@ -15,15 +15,16 @@
 //  - Labels, ids and kinds that cannot blend switch from `from` to `to` at a time of the share that is seeded by the
 //    place (between.wgsl `between_label`): a change spreads over the gap, it does not flip everywhere at once.
 //  - A body's place is a function of the page's real time (`Moment.realS`) and of its seed alone: an animal walks its
-//    group's timetable (walk-timetable.ts) on the real clock, so a pause, a play and a picture agree, and no animal
-//    moves faster at a faster play. The world's time (`Moment.worldS`) only says who exists: births and deaths show as
+//    group's timetable (walk-timetable.ts) on the real clock, so a hold, a run and a picture agree, and no animal
+//    moves faster at a faster gear. The world's time (`Moment.worldS`) only says who exists: births and deaths show as
 //    a fade in place over a second of real time. What loops in real time (a gait, the flow's signs, flames) runs on
 //    `Moment.realS`, never on the world's time.
 //  - A frame that an edit made, a new or opened world and a tape's frames are shown at once (`arrive`, blend false).
 //
 // The share goes from 0 at the frame before to 1 at the latest at an even pace over the time the world takes to the
-// next frame at the gear asked (real time: a month; a faster gear: the time since the last frame came). The map is not drawn at every share the clock passes: it is drawn by the numbers at a
-// few keyframes of the blend (`nextKey`: shares 1/n, 2/n ... 1, n chosen from what a whole draw costs, `setKeys`), each
+// next frame at the gear asked (real time: a month; a faster gear: the time since the last frame came). The map is not
+// drawn at every share the clock passes: it is drawn by the numbers at a few keyframes of the blend (`nextKey`: shares 1/n, 2/n
+// ... 1, n chosen from what a whole draw costs, `setKeys`), each
 // shown in over the last by an even fade of the picture, so the cost of a blend is that of n draws, and the steps
 // between two keyframes are hidden by the fade. This is the one timer of every timed layer: a layer never asks for a
 // redraw of its own. A frame that comes while the blend is under way waits till it is done (`whenDone`):

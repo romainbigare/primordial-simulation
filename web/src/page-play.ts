@@ -49,8 +49,8 @@ function guard(now: number): void {
   if (!holds.stale(now, god.stroking())) return;
   debug.event('hold-stale', { why: holds.why() });
   holds.restamp(now);
-  god.whenSettled(() => { holds.drop('stroke'); holds.drop('course'); });
   course.finish();
+  god.whenSettled(() => { holds.drop('stroke'); holds.drop('course'); });
 }
 
 /** The gear the world is paced by: the player's, but full while a new world grows behind the loading screen, and real time at

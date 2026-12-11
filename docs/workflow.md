@@ -108,7 +108,7 @@ The live page is built and published by GitHub Pages at each push to `main` (`.g
 (`npm run build`), the core as WebAssembly (`npm run wasm`) and the detail's pictures beside it. Nothing else is
 published by hand.
 
-`index.html?world=<URL of a snapshot>` opens a saved world paused at its date. The page's own new world is
+`index.html?world=<URL of a snapshot>` opens a saved world at its date, at gear 0 (the picture tool holds it still, `web/look/README.md`). The page's own new world is
 `ew run --seed 1 --size 32 --band 20,65 --roster --fauna-year 10 --years 43 --snapshots-at 42.75 --out DIR`.
 
 ## 8. Leading helpers
@@ -149,7 +149,7 @@ downloads a zip, `ew-debug-<date>-<time>.zip`:
   `index.html?world=<URL>` or `ew resume`.
 
 The page flags by itself: a frame that took over 0.7 s (`screen-freeze`), no frame for 2.5 s while its thread is free
-(`screen-stuck`), a playing world whose date did not move (`sim-freeze`), an error, a lost GPU. A browser does not tell
+(`screen-stuck`), a running world (not held) whose date did not move (`sim-freeze`), an error, a lost GPU. A browser does not tell
 a page its CPU or GPU use: `perf` gives what it can, once a second (frames, the time of the page's thread and of the GPU
 a frame, how busy the world's worker is, memory, the ground's tiles, the ground's detail sent and the GPU's programs
 made). It also says what the page loads and makes as it goes (`web/src/trace.ts`): each set of the ground's detail

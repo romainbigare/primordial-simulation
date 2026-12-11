@@ -74,17 +74,6 @@ s { display: inline-block; width: 12px; height: 12px; border-radius: 3px; text-d
 .gear.limited { box-shadow: inset 0 0 0 1.5px var(--warn); }
 /* Beside the date: why it waits (a flood runs, a tool works), or why the world runs at real time. */
 .pace-mark { font-size: 11px; color: var(--warn); white-space: nowrap; }
-.panel.small { width: 300px; padding: 10px; }
-.time { display: flex; align-items: center; }
-.time .go { width: 52px; height: 52px; flex: none; display: grid; place-items: center; padding: 0; border: 0; border-radius: 14px; background: none; }
-.time .go:hover:not(:disabled) { background: var(--hover); }
-.time .go:disabled { opacity: .3; cursor: default; }
-.time .mid { flex: 1; min-width: 0; text-align: center; line-height: 1.25; font-variant-numeric: tabular-nums; }
-.time .mid b { display: block; font-size: 17px; }
-.time .mid small { font-size: 12px; font-weight: 600; color: var(--accent); }
-.ruler { display: flex; justify-content: center; align-items: flex-end; gap: 4px; height: 22px; margin-top: 6px; }
-.ruler i { width: 14px; border-radius: 4px; background: var(--line); }
-.ruler i.on { background: var(--accent); }
 .date { display: flex; flex-direction: column; line-height: 1.15; min-width: 64px; padding: 0 8px; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .date b { font-size: 14px; font-weight: 600; }
 .date small { font-size: 12px; color: var(--muted); }
@@ -364,7 +353,7 @@ input[type=range]::-moz-range-thumb { width: calc(var(--thumb) - 4px); height: c
   .bar :is(.tool, .world, .dbgbtn, .dbgflag) .lb { display: block; font-size: 13px; font-weight: 600; }
 }
 /* A phone: the controls go where the thumb is. A dock at the bottom holds the tools, each named under its icon, and
-   play in the middle, rising out of it; a tool on is tinted; the date and the World button stand alone at the top. Panels are sheets from the bottom; god
+   the speed button in the middle, rising out of it; a tool on is tinted; the date and the World button stand alone at the top. Panels are sheets from the bottom; god
    mode's bar takes the dock's place, its big button at the bar's right end. The map is drawn out to the
    screen's edges (map.ts `setFill`). */
 @media (max-width: 640px) {
@@ -398,7 +387,6 @@ input[type=range]::-moz-range-thumb { width: calc(var(--thumb) - 4px); height: c
   .date small::before { content: "· "; }
   .panel { top: auto; bottom: 0; left: 0; width: 100%; max-width: none; max-height: 75dvh; border-radius: 22px 22px 0 0; padding-top: 22px; padding-bottom: calc(16px + env(safe-area-inset-bottom)); transform: translateY(24px); transform-origin: bottom; }
   .panel::before { content: ""; position: absolute; top: 8px; left: 50%; width: 40px; height: 5px; margin-left: -20px; border-radius: 3px; background: var(--line); z-index: 2; }
-  .panel.small { bottom: var(--above-dock); left: var(--edge); right: var(--edge); width: auto; max-height: none; border-radius: 22px; padding: 22px 8px 12px; }
   .split .scroll { margin-bottom: calc(-16px - env(safe-area-inset-bottom)); padding-bottom: calc(16px + env(safe-area-inset-bottom)); }
   #inspect-card { --covers: none; top: calc(var(--top) + var(--world-btn) + var(--gap)); left: var(--edge); width: auto; max-height: 40dvh; }
   /* God mode: its bar takes the dock's place, and the tool's big button stands at the bar's right end, rising over its
