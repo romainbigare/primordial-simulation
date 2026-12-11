@@ -24,7 +24,7 @@ export { GroupSpec } from './walk-spec';
 /** The share of the members that lie at rest (the rest stand, chewing the cud). */
 const LIE_SHARE = 0.7;
 /** How far a body wanders from its place, in its lengths: standing at rest among the herd, and grazing on its ground before the group's creep begins. */
-const REST_WANDER_LENGTHS = 1.0, GRAZE_WANDER_LENGTHS = 1.5;
+const REST_WANDER_LENGTHS = 0.5, GRAZE_WANDER_LENGTHS = 1.5;
 /** The share of its walking speed a body steps at while it wanders. */
 const WANDER_PACE_SHARE = 0.25;
 /** The stream of the draw that tells bodies' sways apart (see `keyOf`). */
