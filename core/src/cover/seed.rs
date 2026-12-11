@@ -218,47 +218,75 @@ pub fn place_grown(w: &mut World, i: usize, k: usize, g: &super::Grown) -> bool 
 }
 
 /// Cover placed in patch `k` of cell `i`, its kind of genes `genes`: `made` gives it for the ground its kind stands on
-/// there, m² (the seeds, and the plants of a grown stand or none for seedlings); it lodges as seeds do (`lodge`),
+/// there, m² (the seeds, and the plants of a grown stand or none for seedlings); it lodges as seeds do (`place_in`),
 /// booked from the outside node (`World::cross`), a slot in deficit it takes dying to the ground. False as `place`.
 fn put(w: &mut World, (i, k): (usize, usize), genes: [f32; NG], made: impl FnOnce(&World, f64) -> (Seed, Option<Vec<Group>>)) -> bool {
     let Some(p) = Parts::of(&w.chem) else { return false };
-    if k >= w.life.cells[i].cover.patch_count() {
-        return false;
-    }
-    let (mm, cell) = (p.mm(&w.chem), super::ground(w, i));
     let soak = super::soak(w, &p, i, w.g(p.liquid, i)).1;
-    w.life.cells[i].cover.follow_wet(soak.saturated);
-    let foot = super::footing(w, i, &genes, w.cfg.phys.root_least, &soak, None);
-    let area = cell * w.life.cells[i].cover.patches[k].share * foot.share;
-    if area <= 0.0 {
-        return false;
+    // (The cover is taken out of its cell while `place_in` reads the rest of the world.)
+    let mut c = std::mem::take(&mut w.life.cells[i].cover);
+    let settled = place_in(w, &p, &mut c, (i, k), (genes, &soak), made);
+    w.life.cells[i].cover = c;
+    let Some(s) = settled else { return false };
+    // The slot in deficit it took goes to the ground as remains, with its heat.
+    if let Some((m, q)) = s.out {
+        w.counts.cover_budget[DIED] -= held(&p.content(&w.chem), &m);
+        crate::contract::died_at(w, i, (0..NP).map(|x| (p.sub[x], m[x])), q);
     }
-    let (s, stand) = made(w, area);
-    let (mol, heat) = (s.mol, s.heat);
-    let mut recruits = [0.0; super::SLOTS];
-    let rooted = super::stand::rooted_in(w, i, w.cfg.phys.root_least);
-    let c = &mut w.life.cells[i].cover;
-    let was = c.temp(&w.chem, &p);
-    let landed = lodge(c, &mm, (&s, stand.as_deref()), &w.cfg, (cell, foot.share, foot.strip, rooted), &mut recruits, k);
-    let to = lines(w, &w.life.cells[i].cover, i, &soak, (&recruits, built_kg(&mm, &mol)), cell * foot.share);
-    let c = &mut w.life.cells[i].cover;
-    c.line = to;
-    match landed {
-        Landed::Refused => return false,
-        Landed::In => {}
-        // The slot in deficit it took goes to the ground as remains, with its heat.
-        Landed::Out(m) => {
-            w.counts.cover_budget[DIED] -= held(&p.content(&w.chem), &m);
-            let q = (w.chem.heat_cap(&p.sub, &m) * was).min(c.e);
-            c.e -= q;
-            crate::contract::died_at(w, i, (0..NP).map(|x| (p.sub[x], m[x])), q);
-        }
-    }
-    w.counts.cover_budget[PLACED] += held(&p.content(&w.chem), &mol);
+    w.counts.cover_budget[PLACED] += held(&p.content(&w.chem), &s.mol);
     // (The cover's side is its own: the store books the outside node's.)
-    w.cross((crate::store::Boundary::Outside, Node::new(Class::Life, i)), (0..NP).map(|q| (p.sub[q], mol[q])), heat);
+    w.cross((crate::store::Boundary::Outside, Node::new(Class::Life, i)), (0..NP).map(|q| (p.sub[q], s.mol[q])), s.heat);
     w.life.cells[i].cover.mark = w.light[i];
     true
+}
+
+/// What `place_in` took in and gave out: the amounts and heat of the seeds that lodged, and the slot in deficit they took,
+/// if any, as its amounts and the heat it gave up.
+pub struct Settled {
+    pub mol: [f64; NP],
+    pub heat: f64,
+    pub out: Option<([f64; NP], f64)>,
+}
+
+/// Cover `c` of cell `i` of world `w` takes the seeds `made` gives for the ground its kind of genes `genes` stands on in
+/// patch `k` (`cover::footing` of the ground `soak` reads, at the least root need), m²: they lodge as seeds do
+/// (`lodge`), the lines of the slots fall as seedlings take their ground (`lines`). Nothing is booked: the cover is
+/// the whole of what changes, and what it gave up leaves in `Settled::out`. None where the cell has no such patch, the
+/// kind no ground or no room there.
+pub fn place_in(
+    w: &World,
+    p: &Parts,
+    c: &mut Cover,
+    (i, k): (usize, usize),
+    (genes, soak): ([f32; NG], &super::Soak),
+    made: impl FnOnce(&World, f64) -> (Seed, Option<Vec<Group>>),
+) -> Option<Settled> {
+    if k >= c.patch_count() {
+        return None;
+    }
+    let (mm, cell) = (p.mm(&w.chem), super::ground(w, i));
+    c.follow_wet(soak.saturated);
+    let foot = super::footing(w, i, &genes, w.cfg.phys.root_least, soak, None);
+    let area = cell * c.patches[k].share * foot.share;
+    if area <= 0.0 {
+        return None;
+    }
+    let (s, stand) = made(w, area);
+    let mut recruits = [0.0; super::SLOTS];
+    let rooted = super::stand::rooted_in(w, i, w.cfg.phys.root_least);
+    let was = c.temp(&w.chem, p);
+    let landed = lodge(c, &mm, (&s, stand.as_deref()), &w.cfg, (cell, foot.share, foot.strip, rooted), &mut recruits, k);
+    c.line = lines(w, c, i, soak, (&recruits, built_kg(&mm, &s.mol)), cell * foot.share);
+    let out = match landed {
+        Landed::Refused => return None,
+        Landed::In => None,
+        Landed::Out(m) => {
+            let q = (w.chem.heat_cap(&p.sub, &m) * was).min(c.e);
+            c.e -= q;
+            Some((m, q))
+        }
+    };
+    Some(Settled { mol: s.mol, heat: s.heat, out })
 }
 
 /// The plants of the slot of starting kind `root` in cell `i` become `groups`, each its plants (a real count) and its

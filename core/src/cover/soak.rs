@@ -42,7 +42,15 @@ pub fn soak_bare(w: &crate::World, p: &Parts, i: usize, held: f64) -> (f64, Soak
     let filled = crate::inside::land_filled(w, i).unwrap_or(now);
     let loose = if soil.porosity > 0.0 { pores / soil.porosity } else { 0.0 };
     let saturated = crate::inside::saturated_share(w, i);
-    (liquid, Soak { moist: soil.available(filled), filled, saturated, loose, pores: soil, breath: 0.0, pond })
+    (liquid, Soak { moist: 0.0, filled: 0.0, saturated, loose, pores: soil, breath: 0.0, pond }.filled_to(filled))
+}
+
+impl Soak {
+    /// The same ground with its pores filled to the share `filled` (past 1 where liquid stands over them): the share of
+    /// what it holds for roots follows (`Pores::available`). A store of its own (a garden's) reads its ground so.
+    pub fn filled_to(self, filled: f64) -> Soak {
+        Soak { moist: self.pores.available(filled), filled, ..self }
+    }
 }
 
 /// Of `held` mol of the key liquid in the ground of cell `i` now: what is liquid that its cover reaches, mol; the share
