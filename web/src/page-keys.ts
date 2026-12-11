@@ -1,11 +1,15 @@
-// The page's keys: undo, play and pause, a step back or forward (ten with shift), escape, and fit.
+// The page's keys: undo, the gear (space: the next, shift and space: real time, 1 to 5: that gear; a tape: play and pause), a step back
+// or forward (ten with shift), escape, and fit.
 
 /** What the keys do. */
 export interface KeyActions {
   /** Whether the loading screen is up (the page under it is not yet to be used). */
   booting(): boolean;
   undo(): void;
-  togglePlay(): void;
+  /** Space: the next gear of a live world (with shift: real time), or a tape's play and pause. */
+  space(shift: boolean): void;
+  /** The key 1 to 5: gear 0 to 4. */
+  gear(n: number): void;
   /** Step `n` frames (negative: back). */
   step(n: number): void;
   escape(): void;
@@ -19,7 +23,8 @@ export function listenKeys(a: KeyActions): void {
     const tag = (e.target as HTMLElement).tagName;
     if ((e.target as HTMLInputElement).type === 'search' || tag === 'TEXTAREA') return; // typing in a search (charts, layers) or a note
     if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z' && tag !== 'INPUT') { e.preventDefault(); a.undo(); }
-    else if (e.key === ' ' && tag !== 'BUTTON' && tag !== 'INPUT') { e.preventDefault(); a.togglePlay(); }
+    else if (e.key === ' ' && tag !== 'BUTTON' && tag !== 'INPUT') { e.preventDefault(); a.space(e.shiftKey); }
+    else if (/^[1-5]$/.test(e.key) && tag !== 'INPUT' && !e.ctrlKey && !e.metaKey && !e.altKey) a.gear(+e.key - 1);
     else if (e.key === 'ArrowLeft' && tag !== 'INPUT') a.step(e.shiftKey ? -10 : -1);
     else if (e.key === 'ArrowRight' && tag !== 'INPUT') a.step(e.shiftKey ? 10 : 1);
     else if (e.key === 'Escape') a.escape();

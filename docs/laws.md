@@ -400,7 +400,7 @@ tools are made in the core and told as edits: `World::meteors` (a crater, and he
   or carries load). Then strikes and added heat burn (`flame::now`, 3c). This is honest because a month's step already
   treats these as one event, and every move goes through the store. The samples' loose ground follows
   (`mantle::edited`). **Known limit:** the samples' bed make does not follow an edit; the soil keeps its texture.
-- The live page settles when a stroke ends, the world paused; while a ground stroke is held, liquid, channels and
+- The live page settles when a stroke ends, the world held; while a ground stroke is held, liquid, channels and
   plants do not follow it.
 
 **Chunks and the parallel pass** (`life::chunk`, `life::chunk::run`). The cells are cut into `Config::chunks` runs of

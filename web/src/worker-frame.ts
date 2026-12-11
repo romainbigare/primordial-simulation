@@ -1,0 +1,81 @@
+// The frame the world's worker posts (worker.ts): the core's state as bytes for the page, and what the worker measures of
+// its own work (the months it steps and the time they take, the frames it makes).
+import { bytes, host, run, text } from './worker-core';
+
+/** Real time the pace of the world is measured over, ms. */
+const PACE_MS = 1000;
+
+/** What the worker holds about its frames: whether months were stepped since the last, when the last was posted (ms), how
+ * many posted the page has not yet drawn, and the window (x, y, w, h in squares) whose things the page draws one by one
+ * (null: none). */
+export const feed: { owed: boolean; posted: number; unshown: number; thingsAt: [number, number, number, number] | null } = { owed: false, posted: 0, unshown: 0, thingsAt: null };
+
+/** The months stepped since `since` (ms) and the time stepping them took, ms, and of the last whole second: the pace,
+ * months per second, the time a month took, ms, and the share of the time spent stepping; and the same of the frames made:
+ * the time a frame took, ms, and the share of the time making frames. */
+export const meter = { stepped: 0, since: 0, pace: 0, steppingMs: 0, monthMs: 0, busy: 0, framed: 0, framingMs: 0, frameMs: 0, framing: 0 };
+
+/** The date (year, day) the samples' runoff was last handed to the page for: it runs once a month (`Flow`), so it is
+ * made and sent only when the date moved or an edit changed the world. */
+let runoffOf = '';
+/** The version of the samples (`ground_version`) whose relief the page has: a new one's is sent with the next frame. */
+let sentBuilds = 0;
+/** The takers (wasm/src/frames.rs `takers`) last posted: a frame carries them only when they differ. */
+let sentTakers: Uint8Array | null = null;
+/** The version of the ways (`ways_version`) the page has the list of: a frame carries the list when it moved (a new world's always). */
+let sentWays = -1;
+
+/** The relief of the ground's version `version` is sent to the page (`relief`), before the world settles. */
+export function sentRelief(version: number): void { sentBuilds = version; }
+/** The version of the samples the page has the relief of. */
+export const reliefSent = (): number => sentBuilds;
+
+/** A new world's frames count from nothing. */
+export function resetMeter(now: number): void {
+  feed.thingsAt = null; feed.owed = false; feed.unshown = 0;
+  meter.stepped = meter.pace = meter.steppingMs = meter.framed = meter.framingMs = 0; meter.since = now;
+}
+
+/** Post the world's frame: a new world's with its header and starting kinds; `edited`, a frame of the same date that
+ * an edit changed. */
+export function postFrame(kind: 'world' | 'frame', edited = false): void {
+  const c = run.core!, made = performance.now(), date = `${c.year()}:${c.day()}`;
+  const head = kind === 'world' ? text(c.meta()) : '';
+  const kinds = kind === 'world' ? text(c.kinds()) : '';
+  const frame = bytes(c.frame(), c.out_len());
+  // (A new world's table is sent whole, with the cell of each square, and the parts of its ground where it is a saved one's.)
+  const squares = kind === 'world' ? bytes(c.squares(), c.out_len()) : null;
+  const table = bytes(c.table(kind === 'world' ? 1 : 0), c.out_len());
+  const ground = kind === 'world' && run.fromSaved ? bytes(c.ground_parts(), c.out_len()) : null;
+  const runoff = kind === 'world' || edited || date !== runoffOf;
+  const flows = runoff ? c.discharge() : 0, discharge = runoff && c.out_len() > 0 ? new Uint16Array(bytes(flows, c.out_len()).buffer) : null;
+  runoffOf = date;
+  const plumes = bytes(c.plumes(), c.out_len());
+  const flood = bytes(c.flood(), c.out_len());
+  // A new world's ground is the seed's, a saved one's as last built: the relief goes to the ground once the world builds
+  // its samples anew.
+  if (kind === 'world') sentBuilds = c.ground_version();
+  const relief = c.ground_version() !== sentBuilds ? bytes(c.relief(), c.out_len()) : null;
+  sentBuilds = c.ground_version();
+  const takers = bytes(c.takers(), c.out_len());
+  const takersChanged = kind === 'world' || !sentTakers || sentTakers.length !== takers.length || sentTakers.some((b, i) => b !== takers[i]);
+  // (A copy: the buffer posted is handed over.)
+  if (takersChanged) sentTakers = takers.slice();
+  const waysChanged = kind === 'world' || c.ways_version() !== sentWays;
+  const ways = waysChanged ? bytes(c.ways(), c.out_len()) : null;
+  sentWays = c.ways_version();
+  const things = feed.thingsAt ? bytes(c.things(...feed.thingsAt), c.out_len()) : null;
+  const now = performance.now();
+  meter.framed++; meter.framingMs += now - made;
+  if (now - meter.since >= PACE_MS) {
+    meter.pace = (meter.stepped * 1000) / (now - meter.since); meter.monthMs = meter.stepped ? meter.steppingMs / meter.stepped : meter.monthMs;
+    meter.busy = meter.steppingMs / (now - meter.since);
+    meter.frameMs = meter.framed ? meter.framingMs / meter.framed : 0; meter.framing = meter.framingMs / (now - meter.since);
+    meter.stepped = 0; meter.steppingMs = 0; meter.framed = 0; meter.framingMs = 0; meter.since = now;
+  }
+  // (`topPace`: the months a second the worker makes while it steps, which a gear above 0 keeps a share of.)
+  const stats = { cells: c.cells(), pace: meter.pace, topPace: meter.monthMs > 0 ? 1000 / meter.monthMs : 0, monthMs: meter.monthMs, busy: meter.busy, frameMs: meter.frameMs, framing: meter.framing, memory: c.memory.buffer.byteLength };
+  const moved = [frame.buffer, table.buffer, plumes.buffer, ...(squares ? [squares.buffer] : []), ...(ground ? [ground.buffer] : []), flood.buffer, ...(things ? [things.buffer] : []), ...(takersChanged ? [takers.buffer] : []), ...(ways ? [ways.buffer] : []), ...(discharge ? [discharge.buffer] : []), ...(relief ? [relief.buffer] : [])];
+  host.postMessage({ kind, meta: head, kinds, edited, frame, table: table.buffer, squares, ground, discharge, plumes, flood, takers: takersChanged ? takers : null, ways, relief, reliefVersion: sentBuilds, year: c.year(), day: c.day(), stats, things }, moved);
+  feed.posted = now; feed.owed = false; feed.unshown++;
+}

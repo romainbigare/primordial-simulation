@@ -99,15 +99,15 @@ async function findScene(page, say) {
   throw new Error(`no kill became a scene on open ground in ${MONTHS_MOST} months`);
 }
 
-/** The scene played with the world running at each of `speeds` (months a second): the page's clock is put `PACE_BEFORE_S` before the charge and let
- * run, the world plays, and the camera stays on the hunter `hunter` at `PACE_MPP` m a pixel, so the live layer draws the scene. Every `PACE_LOOK_MS`
+/** The scene played with the world running at each of the gears `gears` (0 real time, 4 full): the page's clock is put `PACE_BEFORE_S` before the charge and let
+ * run, the world is let go and plays, and the camera stays on the hunter `hunter` at `PACE_MPP` m a pixel, so the live layer draws the scene. Every `PACE_LOOK_MS`
  * the key the live layer holds for the hunter's own row (the texels the card plays: speed, pose, the stretch it holds) is read. Returns, for each
- * speed, the months a second the world really ran at, the least and most speed played in the pose Run (m/s), how many looks saw it, how many of
+ * gear, the months a second the world really ran at, the least and most speed played in the pose Run (m/s), how many looks saw it, how many of
  * those stretches are no leg of the plan, the seconds the plan's charge lasts, and whether the played speed is the gait's within `PACE_TOLERANCE`. */
-async function pace(page, speeds, hunter, chargeS, fallS, say) {
+async function pace(page, gears, hunter, chargeS, fallS, say) {
   const out = [], cell = await page.evaluate(() => window.__ew.world.meta.cell_m), chargeLegsS = hunter.legs.filter(l => l[6] === 3).reduce((sum, l) => sum + l[1] - l[0], 0);
-  for (const speed of speeds) {
-    await page.evaluate(({ ms, speed }) => { const e = window.__ew; window.__clock.hold(ms); e.between.hold(null); e.setSpeed(speed); if (!e.playing) e.togglePlay(); window.__clock.run(); }, { ms: 1000 * (chargeS - PACE_BEFORE_S), speed });
+  for (const gear of gears) {
+    await page.evaluate(({ ms, gear }) => { const e = window.__ew; window.__clock.hold(ms); e.between.hold(null); e.setGear(gear); e.hold(false); window.__clock.run(); }, { ms: 1000 * (chargeS - PACE_BEFORE_S), gear });
     const start = await page.evaluate(() => ({ year: window.__ew.world.meta.frames[0].year, ms: performance.now() }));
     const run = { looks: 0, least: Infinity, most: 0, unplanned: 0, wrongRow: 0 };
     let last = start;
@@ -136,14 +136,14 @@ async function pace(page, speeds, hunter, chargeS, fallS, say) {
       if (r.t > fallS + PACE_AFTER_S) break;
       await new Promise(done => setTimeout(done, PACE_LOOK_MS));
     }
-    await page.evaluate(() => { const e = window.__ew; if (e.playing) e.togglePlay(); e.setSpeed(1); });
+    await page.evaluate(() => { const e = window.__ew; e.hold(true); e.setGear(0); });
     const row = {
-      speed, ran: +(12 * (last.year - start.year) / ((last.ms - start.ms) / 1000)).toFixed(2), looks: run.looks, wrongRow: run.wrongRow,
+      gear, ran: +(12 * (last.year - start.year) / ((last.ms - start.ms) / 1000)).toFixed(2), looks: run.looks, wrongRow: run.wrongRow,
       playedLeast: +run.least.toFixed(3), playedMost: +run.most.toFixed(3), sprintMs: +hunter.sprintMs.toFixed(3),
       unplanned: run.unplanned, chargeS: +chargeLegsS.toFixed(2),
       pass: run.looks > 0 && run.unplanned === 0 && run.least >= hunter.sprintMs * (1 - PACE_TOLERANCE) && run.most <= hunter.sprintMs * (1 + PACE_TOLERANCE),
     };
-    say(`play ${speed} months/s (ran ${row.ran}): the live layer played the hunter at ${row.playedLeast} to ${row.playedMost} m/s in ${row.looks} looks (sprint ${row.sprintMs}); ${row.unplanned} of them not a leg of the scene's plan, whose charge lasts ${row.chargeS} s: ${row.pass ? 'pass' : 'FAIL'}`);
+    say(`gear ${gear} (ran ${row.ran}): the live layer played the hunter at ${row.playedLeast} to ${row.playedMost} m/s in ${row.looks} looks (sprint ${row.sprintMs}); ${row.unplanned} of them not a leg of the scene's plan, whose charge lasts ${row.chargeS} s: ${row.pass ? 'pass' : 'FAIL'}`);
     out.push(row);
   }
   return out;
@@ -151,8 +151,8 @@ async function pace(page, speeds, hunter, chargeS, fallS, say) {
 
 /** `chase OUT [--frames N]`: the film of one scene at 0.3 and 0.05 m a css px (`views`), its frames (`OUT/frames/`), the animations
  * `OUT/chase_<mpp>.gif`, a contact sheet `OUT/chase_<mpp>.png` and the numbers `OUT/chase.json` (the fastest body of the scene against its
- * slot's gait, how long each part lasts, and the scene's fastest body at each play speed of `speeds`). */
-export async function chase(s, at, { px, scale, out, say, views, speeds }) {
+ * slot's gait, how long each part lasts, and the scene's fastest body at each gear of `gears`). */
+export async function chase(s, at, { px, scale, out, say, views, gears }) {
   mkdirSync(join(out, 'frames'), { recursive: true });
   const page = await P.open(s.browser, s.url, 'site', at, { px, scale, init: CLOCK });
   await page.evaluate(() => { window.__ew.herdMarks.badges = false; });
@@ -182,7 +182,7 @@ export async function chase(s, at, { px, scale, out, say, views, speeds }) {
     writeFileSync(join(out, `chase_${name}.png`), await sheet(s.lab, shots, 6));
     say(`${join(out, `chase_${name}.gif`)}`);
   }
-  if (speeds.length) numbers.pace = await pace(page, speeds, h, chargeS, fallS, say);
+  if (gears.length) numbers.pace = await pace(page, gears, h, chargeS, fallS, say);
   numbers.errors = page.errors;
   writeFileSync(join(out, 'chase.json'), JSON.stringify(numbers, null, 1));
   return numbers;

@@ -19,14 +19,15 @@ function playwright() {
 }
 
 /** The hooks the tool gives the page (`window.__ew`), put at the end of the page's script, inside its scope: the map,
- * the cover, the trails (trail-book.ts), the kills' scenes (walk-chases.ts), the herds' marks (badges, rings, trails), the time-lapse (`lapse`, `lapseView`: web/src/timelapse.ts, lapse-view.ts), the dead bodies of the takers (web/src/bodies.ts), the flood's course, god mode (to turn it on, a tool by its name) and the drawing of its waves and storm, the world, its worker and its ground (the page's state, `pageState`: web/src/page-state.ts), play and pause, the speed (`setSpeed` only tells the core; `speed` is the page's own, which the time-lapse reads: step it to a value of its menu) and the layer, opening a saved world by URL, the numbers the marks' textures are laid out by (textures.ts `prepare`, read.mjs `marks`) and the places of a cell's row (`layout`: read.mjs `kinds`).
+ * the cover, the trails (trail-book.ts), the kills' scenes (walk-chases.ts), the herds' marks (badges, rings, trails), the time-lapse (`lapse`, `lapseView`: web/src/timelapse.ts, lapse-view.ts), the dead bodies of the takers (web/src/bodies.ts), the flood's course, god mode (to turn it on, a tool by its name) and the drawing of its waves and storm, the world, its worker and its ground (the page's state, `pageState`: web/src/page-state.ts), the gear (`setGear(n)`, 0 to 4: web/src/gear.ts) and the world's hold (`hold(on)`: the `look` reason of web/src/gear-hold.ts, which the tool takes at the page's start so that the world stands still and steps only by `step`; a tape keeps `togglePlay`) and the layer, opening a saved world by URL, the numbers the marks' textures are laid out by (textures.ts `prepare`, read.mjs `marks`) and the places of a cell's row (`layout`: read.mjs `kinds`).
  * The loading screen lifts at once (the tool waits for the picture itself, `settle`). The shipped page holds none of
  * this. */
 const HOOKS = `
 boot.end(true);
-window.__ew = { map, beatNow, liveFrame, vegetation, creatures, trailBook, chases, herdMarks, lapse, lapseView, speed, fire, god, between, bodies, laid, course, setGod, brushes, godTool: label => godClasses(() => pageState.live?.kinds ?? []).flatMap(c => c.categories).flatMap(c => c.tools).find(t => t.label === label),
+holds.add('look', performance.now());
+window.__ew = { map, beatNow, liveFrame, vegetation, creatures, trailBook, chases, herdMarks, lapse, lapseView, gear, holds, fire, god, between, bodies, laid, course, setGod, brushes, godTool: label => godClasses(() => pageState.live?.kinds ?? []).flatMap(c => c.categories).flatMap(c => c.tools).find(t => t.label === label),
   get world() { return pageState.world; }, get live() { return pageState.live; }, get land() { return pageState.land; }, get playing() { return pageState.playing; },
-  setLayer, togglePlay, setSpeed(s) { pageState.live && pageState.live.rate(s); },
+  setLayer, togglePlay, setGear: n => gear.set(n), hold: on => (on ? holds.add('look', performance.now()) : holds.drop('look')),
   open: u => fetch(u).then(r => r.arrayBuffer()).then(openSaved),
   lattices: { LATTICES, REACH, STAND, ROWS_MOST, markMargin, MARK_SPARE, PLANES_DOWN, GROUPS },
   layout: { K, TABLE_ROW } };
@@ -193,15 +194,12 @@ export async function rain(page, [x, y, depth, radius]) {
   await page.waitForFunction(() => !window.__ew.between.running(), null, { timeout: 120000, polling: 100 });
 }
 
-/** Play the world in `page` for `months` months at the speed of the page's live start, then pause, and wait until the clock
- * (web/src/between.ts) has blended to the frame the pause brought. Returns the world time the last blend runs between,
- * years: from the frame before to the latest (`look` then holds the page at a share of it). */
+/** Play the world in `page` exactly `months` months (`step`: the world stands held), and wait until the clock (web/src/between.ts) has
+ * blended to the last frame. Returns the world time the last blend runs between, years: from the frame before to the latest
+ * (`look` then holds the page at a share of it). */
 export async function between(page, months = 1) {
-  const y0 = await year(page);
-  await page.evaluate(() => { const e = window.__ew; e.setSpeed(0.5); e.togglePlay(); });
-  await page.waitForFunction(y => window.__ew.world.meta.frames[0].year >= y, y0 + months / 12 - 1e-6, { timeout: 600000, polling: 100 });
-  await page.evaluate(() => window.__ew.togglePlay());
-  await page.waitForFunction(() => !window.__ew.playing && !window.__ew.between.running(), null, { timeout: 60000, polling: 100 });
+  await step(page, months);
+  await page.waitForFunction(() => !window.__ew.between.running(), null, { timeout: 60000, polling: 100 });
   await sleep(1500);
   await page.waitForFunction(() => !window.__ew.between.running(), null, { timeout: 60000, polling: 100 });
   return page.evaluate(() => { const b = window.__ew.between, d = window.__ew.world.meta.days_per_year * 86400; return { from: b.from / d, to: b.to / d }; });

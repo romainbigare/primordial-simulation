@@ -12,7 +12,7 @@ import { showErrors } from './errors';
 import { bootBytes, bootPlan } from './boot-watch';
 import { listenKeys } from './page-keys';
 import { $, pageState as page } from './page-state';
-import { boot, charts, god, map, panels } from './page-parts';
+import { boot, charts, gear, god, map, panels } from './page-parts';
 import { fail, inspect, setFrame, setLayer } from './page-view';
 import { godOn, loop, setGod, togglePlay } from './page-play';
 import { download, load, newWorld, openSaved, startLive } from './page-live';
@@ -40,7 +40,9 @@ $('fit').onclick = () => map.fit();
 $<HTMLInputElement>('chartfind').oninput = e => charts.filter((e.target as HTMLInputElement).value);
 $<HTMLInputElement>('tl').oninput = e => setFrame(+(e.target as HTMLInputElement).value);
 listenKeys({
-  booting: () => boot.up, undo: () => god.undo(), togglePlay, step: n => setFrame(page.frame + n), fit: () => map.fit(),
+  booting: () => boot.up, undo: () => god.undo(), step: n => setFrame(page.frame + n), fit: () => map.fit(),
+  space: shift => { if (page.live) { if (shift) gear.set(0); else gear.next(); } else togglePlay(); },
+  gear: n => gear.set(n),
   escape: () => { if (!panels.close() && !god.putAway()) { setLayer(null); map.pick = -1; inspect(); map.invalidate(); } },
 });
 $('classes').innerHTML = CLASSES.map(([n, c]) => `<li><s style="background:${c}"></s>${n}</li>`).join('');

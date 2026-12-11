@@ -120,11 +120,13 @@ export class God implements RunHost {
   /** Whether a tool is on. */
   toolOn(): boolean { return this.tool !== null; }
 
-  /** Whether a stroke is under way, rests (`SHAPE_REST_MS`) or its settling is still to come: the world does not play
-   * meanwhile. */
+  /** Whether a stroke is held now (a finger or the big button is down). */
+  stroking(): boolean { return this.stroke !== null; }
+
+  /** Whether a stroke is under way, rests (`SHAPE_REST_MS`) or its settling is still to come: the world holds meanwhile. */
   private busy(): boolean { return this.stroke !== null || this.resting !== null || this.ended.length > 0; }
 
-  /** Run `f` once the world is settled (play, save, undo): a stroke that rests settles at once, and `f` runs once the
+  /** Run `f` once the world is settled (save, undo): a stroke that rests settles at once, and `f` runs once the
    * core answered every settling asked; never while a stroke is under way. */
   whenSettled(f: () => void): void {
     if (this.stroke) return;
@@ -166,13 +168,13 @@ export class God implements RunHost {
     return true;
   }
 
-  /** Take tool `t` (null: none), and say how to use it; the world pauses while one is on. A stroke under way ends, and
+  /** Take tool `t` (null: none), and say how to use it; the world runs at real time at most while one is on. A stroke under way ends, and
    * where the tool changes, settles at once. */
   private pick(t: GodTool | null): void {
     if (t !== this.tool) { this.end(); this.settleNow(); }
     this.tool = t; this.lastWhy = ''; this.note = '';
     if (t?.least && this.radius < t.least) this.radius = radiiFor(t.least)[0];
-    if (t) this.page.picked();
+    this.page.toolOn(t !== null);
     this.show(); this.page.redraw();
   }
 
@@ -192,10 +194,11 @@ export class God implements RunHost {
   start(x: number, y: number): boolean {
     const t = this.tool;
     if (!t) return false;
+    // (The world holds from here, before the stroke's first message: the player paints on the world they see.)
+    this.page.held(true);
     this.end();
     const on = this.resting?.tool === t && t.rests ? this.resting : null;
     if (on) { clearTimeout(this.restTimer); this.resting = null; } else this.settleNow();
-    this.page.picked();
     this.pointer.at = [x, y]; this.lastWhy = ''; this.note = '';
     const now = performance.now();
     const st: Stroke = this.stroke = { tool: t, last: [x, y, now], began: now, now: [x, y], path: [], waved: now, sent: on?.sent ?? 0, held: 0, frame: 0, waiting: on?.waiting ?? false, covered: 0, added: 0, progress: -1, lit: 0, id: on?.id ?? ++this.strokes };
@@ -248,7 +251,7 @@ export class God implements RunHost {
     clearTimeout(st.held); schedule.cancel(st.frame);
     this.stroke = null;
     this.page.stroked(false, st.now, st.tool.label, this.radius);
-    if (!driverOf(st.tool).end(this, st)) return;
+    if (!driverOf(st.tool).end(this, st)) { if (!this.busy()) this.page.held(false); return; }
     this.resting = st;
     if (st.tool.rests) this.restTimer = window.setTimeout(() => this.settleNow(), SHAPE_REST_MS);
     else this.settleSoon();
@@ -303,7 +306,7 @@ export class God implements RunHost {
     const last = st.tool === this.tool && !this.stroke && !this.resting && !this.ended.length;
     if (last) this.note = settledNote(st, r) || this.note;
     this.show();
-    if (!this.busy()) this.waiters.splice(0).forEach(f => f());
+    if (!this.busy()) { this.page.held(false); this.waiters.splice(0).forEach(f => f()); }
     driverOf(st.tool).settled(this, st, r);
   }
 

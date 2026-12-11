@@ -21,6 +21,7 @@ import { RINGS } from './map-rings';
 import { draw } from './map-frame';
 import { betweenSoon, liveFps, liveWanted, waterWanted } from './map-clock';
 import { beatNow, liveFrame } from './map-compose';
+import { MOVE_REST_MS } from './map-policy';
 import { fit, limit, lookAt, viewMoved, placeUnder, resize, setCovered, setFill, sightAt, viewOf } from './map-camera';
 import { bindPointer } from './map-pointer';
 import { stopPictures } from './map-pictures';
@@ -158,6 +159,12 @@ export class MapView {
 
   /** The share of the screen's pixels along each axis the map is drawn at now. */
   get drawnAt(): number { return this.st.pace.share; }
+
+  /** The time a whole picture of the map takes at the screen's pixels, ms (0: none timed). */
+  get fullMs(): number { return this.st.pace.fullMs; }
+
+  /** Whether the player's hand is on the map: a pointer is down on it (a pan, a pinch), or the view moved a moment ago. */
+  handBusy(): boolean { return this.st.gesture.size > 0 || performance.now() - this.st.movedAt < MOVE_REST_MS; }
 
   /** Draw the map anew at the next frame, on the GPU and over it. */
   invalidate(): void { this.st.invalidate(); }

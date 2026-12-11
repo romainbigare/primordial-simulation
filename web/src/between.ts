@@ -15,27 +15,29 @@
 //  - Labels, ids and kinds that cannot blend switch from `from` to `to` at a time of the share that is seeded by the
 //    place (between.wgsl `between_label`): a change spreads over the gap, it does not flip everywhere at once.
 //  - A body's place is a function of the page's real time (`Moment.realS`) and of its seed alone: an animal walks its
-//    group's timetable (walk-timetable.ts) on the real clock, so a pause, a play and a picture agree, and no animal
-//    moves faster at a faster play. The world's time (`Moment.worldS`) only says who exists: births and deaths show as
+//    group's timetable (walk-timetable.ts) on the real clock, so a hold, a run and a picture agree, and no animal
+//    moves faster at a faster gear. The world's time (`Moment.worldS`) only says who exists: births and deaths show as
 //    a fade in place over a second of real time. What loops in real time (a gait, the flow's signs, flames) runs on
 //    `Moment.realS`, never on the world's time.
 //  - A frame that an edit made, a new or opened world and a tape's frames are shown at once (`arrive`, blend false).
 //
 // The share goes from 0 at the frame before to 1 at the latest at an even pace over the time the world takes to the
-// next frame at the speed asked. The map is not drawn at every share the clock passes: it is drawn by the numbers at a
-// few keyframes of the blend (`nextKey`: shares 1/n, 2/n ... 1, n chosen from what a whole draw costs, `setKeys`), each
+// next frame at the gear asked (real time: a month; a faster gear: the time since the last frame came). The map is not
+// drawn at every share the clock passes: it is drawn by the numbers at a few keyframes of the blend (`nextKey`: shares 1/n, 2/n
+// ... 1, n chosen from what a whole draw costs, `setKeys`), each
 // shown in over the last by an even fade of the picture, so the cost of a blend is that of n draws, and the steps
 // between two keyframes are hidden by the fade. This is the one timer of every timed layer: a layer never asks for a
 // redraw of its own. A frame that comes while the blend is under way waits till it is done (`whenDone`):
-// the picture never jumps. A pause finishes the blend at once (`settle`).
+// the picture never jumps. A hold of the world (a stroke of a tool) brings the blend to its end in a short time (`hurry`).
 
 import { REAL_WRAP_S } from './layout';
 
 /** Seconds in a day: the world's time is in seconds. */
 export const DAY_S = 86400;
 /** A blend takes at least this long, ms (a world that steps faster than the page draws shows each frame this long),
- * this share of the time to the next frame at most (so it is done before that comes), and never more than `BLEND_MOST_MS`. */
-const BLEND_LEAST_MS = 220, BLEND_SHARE = 0.95, BLEND_MOST_MS = 8000;
+ * this share of the time to the next frame at most (so it is done before that comes), and never more than `BLEND_MOST_MS`
+ * (a month of real time). */
+const BLEND_LEAST_MS = 220, BLEND_SHARE = 0.95, BLEND_MOST_MS = 10000;
 /** No keyframe comes sooner than this after the last, ms: a blend shorter than this many times its keyframes has fewer. */
 const KEY_LEAST_MS = 400;
 /** A keyframe comes in over the last in no less than this, ms. */
@@ -57,7 +59,6 @@ export class Between {
   private pace = 0;
   /** When the last frame arrived, ms. */
   private arrived = -Infinity;
-  private playing = false;
   /** The number of keyframes a blend has (`setKeys`), and the share the map draws now (a keyframe's, `show`; null: the
    * clock's own). */
   private keys = 1;
@@ -132,8 +133,9 @@ export class Between {
   /** Whether the blend is under way: the share is under 1 and nothing holds it. */
   running(): boolean { return !this.held && this.grown(performance.now()) < 1; }
 
-  /** A frame of the world at world time `worldS` (s) arrived, and the next comes `gapMs` after it at the speed asked
-   * (ms). `blend` false (an edit's frame, a new or opened world, a tape's frame): it is shown at once. */
+  /** A frame of the world at world time `worldS` (s) arrived, and the next comes `gapMs` after it at the gear asked (ms;
+   * Infinity: as long as since the last frame came, the pace of a gear above real time). `blend` false (an edit's frame, a
+   * new or opened world, a tape's frame): it is shown at once. */
   arrive(worldS: number, gapMs: number, blend: boolean): void {
     const ms = performance.now(), lately = ms - this.arrived;
     this.arrived = ms;
@@ -146,7 +148,7 @@ export class Between {
     this.to = worldS;
     this.start = 0;
     this.since = ms;
-    this.pace = 1 / this.duration(this.playing ? Math.min(gapMs, lately) : 0);
+    this.pace = 1 / this.duration(Math.min(gapMs, lately));
   }
 
   /** The time a whole blend takes, ms, where the next frame comes `gapMs` after: no more than that, and no less than
@@ -155,13 +157,14 @@ export class Between {
     return Math.max(BLEND_LEAST_MS, BLEND_SHARE * Math.min(gapMs, BLEND_MOST_MS));
   }
 
-  /** The speed changed: the blend under way goes on from where it stands at the new pace, and the world plays (or not). */
-  retime(gapMs: number, playing: boolean): void {
+  /** The gear changed to one whose next frame comes `gapMs` after the last (ms): the blend under way goes on from where it
+   * stands at that pace. */
+  retime(gapMs: number): void {
     const ms = performance.now();
     this.start = this.grown(ms);
     this.since = ms;
-    this.playing = playing;
-    this.pace = 1 / this.duration(playing ? gapMs : 0);
+    this.arrived = ms;
+    this.pace = 1 / this.duration(gapMs);
     this.paced?.();
   }
 
@@ -172,9 +175,16 @@ export class Between {
     this.pace = 1 / ms;
   }
 
-  /** The world was paused: the blend under way is finished within `BLEND_LEAST_MS`, and the frame the pause brings
-   * blends over as short a time. */
-  settle(): void { this.retime(0, false); }
+  /** The world is held (a stroke of a tool begins): the blend under way is brought to its end in `ms` (no jump), and a frame
+   * that comes after blends over as short a time. */
+  hurry(ms: number): void {
+    const now = performance.now(), start = this.grown(now);
+    this.start = start;
+    this.since = now;
+    this.arrived = now;
+    this.pace = start < 1 ? (1 - start) / Math.max(ms, 1) : 1 / BLEND_LEAST_MS;
+    this.paced?.();
+  }
 
   /** Run `then` once the blend under way is done (at once where none is); a frame that comes meanwhile takes its place. */
   whenDone(then: () => void): void {

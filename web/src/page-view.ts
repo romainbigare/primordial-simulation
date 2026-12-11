@@ -9,7 +9,9 @@ import { layerLabel } from './inspect';
 import { between } from './between';
 import { worldSeconds } from './world-view';
 import { $, pageState as page } from './page-state';
-import { animalsPanel, boot, charts, creatures, debug, fire, herdMarks, inspector, layerTiles, map, numbers, panels, speed, vegetation } from './page-parts';
+import { animalsPanel, boot, charts, creatures, debug, fire, herdMarks, holds, inspector, layerTiles, map, numbers, panels, vegetation } from './page-parts';
+import { GEARS } from './gear-law';
+import { effectiveGear, syncGear } from './page-play';
 
 /** The layers of the soil's grain, shown with the texture classes' legend (soil.ts). */
 const GRAIN_LAYERS = ['coarse', 'fine'];
@@ -17,8 +19,19 @@ const GRAIN_LAYERS = ['coarse', 'fine'];
 /** Show the numbers of the open world and the frame in the World panel (`s`: the live world's, none for a tape). */
 export function showStats(s: Stats | null): void {
   const m = page.world?.meta;
-  numbers.show(s, m ? { meta: m, year: m.frames[page.frame].year, playing: page.playing, speed: speed.value, land: page.land, drawing: page.drawing, drawnAt: map.drawnAt } : null);
+  numbers.show(s, m ? { meta: m, year: m.frames[page.frame].year, ...runWords(), land: page.land, drawing: page.drawing, drawnAt: map.drawnAt } : null);
 }
+
+/** Whether the world runs and what the World panel says of it: a live world's gear, or why it holds; a tape plays or pauses. */
+function runWords(): { running: boolean; state: string; gear: string } {
+  if (!page.live) return { running: page.playing, state: page.playing ? 'Playing' : 'Paused', gear: '' };
+  const g = GEARS[effectiveGear()].name;
+  return holds.has() ? { running: false, state: 'Held while a tool works', gear: g } : { running: true, state: `Running at ${g}`, gear: g };
+}
+
+/** The ground in view is made again at once from the samples built anew, where the world holds or runs at real time (at the
+ * gears above it, at most each `REBUILD_EVERY_MS` of ground-build.ts). */
+export const groundNow = (): boolean => holds.has() || effectiveGear() === 0;
 
 /** The inspector shows the squares under the pointer and picked in the frame shown. */
 export function inspect(): void { inspector.show(page.world, page.frame); }
@@ -49,7 +62,7 @@ export function repaint(): void {
   if (land && live) land.set(w, live.cells!, live.takeDischarge(), wet, look);
   if (land && live) land.plumesIn(live.plumes);
   if (land && live) land.floodIn(live.flood);
-  if (land && live) land.tiles.rebuild(live.takeRelief(), !page.playing);
+  if (land && live) land.tiles.rebuild(live.takeRelief(), groundNow());
   if (layer || !live || !fire.playing()) vegetation.set(!layer && live ? w : null, live?.cells ?? null);
   creatures.set(!layer && live ? w : null, live?.takers ?? null);
   const herdCells = herdMarks.set(!layer && live ? w : null, live?.takers ?? null, land?.tiles ?? null);
@@ -88,4 +101,5 @@ export function syncUi(): void {
   showStats(page.live?.stats ?? null);
   $('play').classList.toggle('playing', page.playing);
   $('play').setAttribute('aria-label', page.playing ? 'Pause' : 'Play');
+  syncGear();
 }
