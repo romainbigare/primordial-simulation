@@ -9,6 +9,10 @@ import type { Herd } from './herd-places';
 const GATHER_PX = 48, MERGE_PX = 96;
 /** No two badges (and no two riders) of any animals stand closer than this, css px. */
 export const APART_PX = 44;
+/** The space between badges is a whole number of these, css px, so a screen that changes a little (a window dragged) does not lay the signs out again. */
+const APART_STEP_PX = 16;
+/** About this many badges show on one screen at most: no two stand closer than the side of a square of the screen's area over this (`apartFor`). */
+export const SIGNS_ON_SCREEN = 12;
 /** A herd of a group whose animals are long enough to be seen from this many css px is not badged: its animals show. */
 export const SEEN_FROM_PX = 8;
 /** A herd is ringed in place of a badge where its radius takes this many css px. */
@@ -24,7 +28,7 @@ export interface Gathered { x: number; y: number; members: number; animal: numbe
 
 /** The marks laid out for the zoom of `level` (the log2 of css px a square): the badges, in the order they are shown
  * (`spread`), and the herds ringed; of the herds `herds` and the animal `chosen`. */
-export interface Layout { level: number; herds: Herd[]; chosen: number; badges: Gathered[]; ringed: Herd[] }
+export interface Layout { level: number; herds: Herd[]; chosen: number; apart: number; badges: Gathered[]; ringed: Herd[] }
 
 /** A grid of side `reach` over places (map squares), to find what stands within `reach` of a place. */
 class Near<T extends { x: number; y: number }> {
@@ -49,6 +53,9 @@ class Near<T extends { x: number; y: number }> {
   }
 }
 
+/** How far apart (css px) no two badges stand on a screen of `w` by `h` css px: so no more than about `SIGNS_ON_SCREEN` show at once. */
+export function apartFor(w: number, h: number): number { return Math.max(APART_PX, Math.round(Math.sqrt((w * h) / SIGNS_ON_SCREEN) / APART_STEP_PX) * APART_STEP_PX); }
+
 /** Gatherings `g` (their places as sums by members) gathered again so no two of one animal lie closer than `reach`: each,
  * the largest first, joins a kept one of its animal within reach of where that was first kept, else is kept; the kept
  * ones, largest first, each at its largest herd. */
@@ -64,15 +71,20 @@ function merged(g: Gathered[], reach: number): Gathered[] {
   return kept.map(k => ({ ...k, x: k.leadAt[0], y: k.leadAt[1] }));
 }
 
-/** Badges `b` (largest first) in the order they are shown, so each animal shows: the largest of each animal, then the
- * second of each, and so on, each step largest first; but none closer than `apart` to one before it. */
-function spread(b: Gathered[], apart: number): Gathered[] {
-  const rank = new Map<number, number>(), ranked = b.map(g => { const r = rank.get(g.animal) ?? 0; rank.set(g.animal, r + 1); return { g, r }; });
+/** Badges `b` (largest first) in the order they are shown, so each animal shows: those of the animal `chosen` first, then the largest of each animal, then
+ * the second of each, and so on, each step largest first; but none closer than `apart` to one before it. A badge left out for standing too close to a
+ * kept one is counted into it (its members are added; where it is the larger of the two the kept sign takes its animal, its largest herd and its place, so
+ * the sign stands for the most of what it holds), unless the kept one is of the animal `chosen`. */
+function spread(b: Gathered[], apart: number, chosen: number): Gathered[] {
+  const rank = new Map<number, number>(), ranked = b.map(g => { const r = g.animal === chosen ? -1 : rank.get(g.animal) ?? 0; if (r >= 0) rank.set(g.animal, r + 1); return { g, r }; });
   ranked.sort((p, q) => p.r - q.r || q.g.members - p.g.members);
-  const kept: Gathered[] = [], near = new Near<Gathered>(apart, g => [g.x, g.y]);
+  const kept: Gathered[] = [], near = new Near<Gathered>(apart, g => [g.x, g.y]), size = new Map<Gathered, number>();
   for (const { g } of ranked) {
-    if (near.find(g.x, g.y, () => true)) continue;
-    kept.push(g); near.add(g, g.x, g.y);
+    const to = near.find(g.x, g.y, () => true);
+    if (!to) { kept.push(g); near.add(g, g.x, g.y); size.set(g, g.members); continue; }
+    const biggest = size.get(to)!;
+    to.members += g.members;
+    if (g.members > biggest && to.animal !== chosen) { to.animal = g.animal; to.lead = g.lead; size.set(to, g.members); }
   }
   return kept;
 }
@@ -81,7 +93,7 @@ function spread(b: Gathered[], apart: number): Gathered[] {
 export class Layouter {
   /** The layout last made (none before the first, and after `clear`). */
   layout: Layout | null = null;
-  private laying: { level: number; herds: Herd[]; chosen: number; next: number; gathered: Map<string, Gathered>; ringed: Herd[] } | null = null;
+  private laying: { level: number; herds: Herd[]; chosen: number; apart: number; next: number; gathered: Map<string, Gathered>; ringed: Herd[] } | null = null;
 
   /** Whether a layout is under way (the map draws again until it is made). */
   get building(): boolean { return this.laying !== null; }
@@ -89,14 +101,13 @@ export class Layouter {
   /** Put the layouts away. */
   clear(): void { this.layout = null; this.laying = null; }
 
-  /** The marks laid out for the zoom of `level`, on a map of `cellM` m squares (kept while the level, the herds and the animal chosen
-   * stay): the herds gathered where they stand (`at`: the middle of a herd, m from the map's corner) as they are laid out, a few at a
+  /** The marks laid out for the zoom of `level`, on a map of `cellM` m squares (kept while the level, the herds, the animal chosen and `apart`, css px, the least space between two badges, stay): the herds gathered where they stand (`at`: the middle of a herd, m from the map's corner) as they are laid out, a few at a
    * frame. While it is made the layout before is kept (none after `clear`). */
-  next(level: number, cellM: number, herds: Herd[], chosen: number, at: (d: Herd) => [number, number]): Layout | null {
+  next(level: number, cellM: number, herds: Herd[], chosen: number, at: (d: Herd) => [number, number], apart: number): Layout | null {
     const l = this.layout;
-    if (l && l.level === level && l.herds === herds && l.chosen === chosen) return l;
+    if (l && l.level === level && l.herds === herds && l.chosen === chosen && l.apart === apart) return l;
     let b = this.laying;
-    if (!b || b.level !== level || b.herds !== herds || b.chosen !== chosen) b = this.laying = { level, herds, chosen, next: 0, gathered: new Map(), ringed: [] };
+    if (!b || b.level !== level || b.herds !== herds || b.chosen !== chosen || b.apart !== apart) b = this.laying = { level, herds, chosen, apart, next: 0, gathered: new Map(), ringed: [] };
     const s = 2 ** level, mpp = cellM / s, until = performance.now() + LAYOUT_BUDGET_MS;
     while (b.next < b.herds.length && (b.next % LAYOUT_CHUNK !== 0 || performance.now() < until)) {
       const d = b.herds[b.next++];
@@ -115,7 +126,7 @@ export class Layouter {
       b.gathered.set(key, g);
     }
     if (b.next < b.herds.length) return l;
-    this.layout = { level, herds, chosen, badges: spread(merged([...b.gathered.values()], MERGE_PX / s), APART_PX / s), ringed: b.ringed };
+    this.layout = { level, herds, chosen, apart, badges: spread(merged([...b.gathered.values()], MERGE_PX / s), apart / s, chosen), ringed: b.ringed };
     this.laying = null;
     return this.layout;
   }

@@ -11,7 +11,7 @@ import { between } from './between';
 import { baked } from './animal-form';
 import { Draw, HeldGpu, Pass, Texture, notMade } from './gpu';
 import type { Herd } from './herd-places';
-import { APART_PX, Layout, Layouter } from './herd-layout';
+import { Layout, Layouter, apartFor } from './herd-layout';
 import { COLOURS } from './herd-colours';
 import { BIND, SIGNS_ACROSS, SIGN_BADGE, SIGN_FADE_S, SIGN_MOVE_S, SIGN_PX, SIGN_RING, SIGN_TEXELS } from './layout';
 import type { LiveFrame, LiveLayer } from './live-pass';
@@ -99,8 +99,11 @@ export class Signs implements LiveLayer {
   /** Whether a layout of the herds, the animal chosen and the zoom now is on the list and none is being made (the picture tool waits for it). */
   laid(): boolean {
     const lay = this.applied;
-    return this.task === 0 && lay !== null && lay.herds === this.herds && lay.chosen === this.kind && this.within(lay.level);
+    return this.task === 0 && lay !== null && lay.herds === this.herds && lay.chosen === this.kind && lay.apart === this.apart() && this.within(lay.level);
   }
+
+  /** The least space between two badges on this screen, css px (herd-layout.ts `apartFor`). */
+  private apart(): number { return apartFor(this.view.w, this.view.h); }
 
   /** Whether the zoom is within the doubling `level` (and its slack). */
   private within(level: number): boolean {
@@ -141,7 +144,7 @@ export class Signs implements LiveLayer {
   private kick(): void {
     if (this.task || !this.view.s || !this.cellM) return;
     const lay = this.layouter.layout, level = this.levelOf();
-    if (lay && lay.herds === this.herds && lay.chosen === this.kind && lay.level === level && this.applied === lay) {
+    if (lay && lay.herds === this.herds && lay.chosen === this.kind && lay.apart === this.apart() && lay.level === level && this.applied === lay) {
       if (!this.leaving) return;
       this.task = schedule.after(Math.max(ZOOM_REST_MS - (performance.now() - this.leaving.since), 0) + 1, this.step);
       return;
@@ -163,7 +166,7 @@ export class Signs implements LiveLayer {
   private step = (): void => {
     this.task = 0;
     if (!this.resting()) { this.task = schedule.after(MOVE_REST_MS, this.step); return; }
-    const lay = this.layouter.next(this.levelOf(), this.cellM, this.herds, this.kind, this.place);
+    const lay = this.layouter.next(this.levelOf(), this.cellM, this.herds, this.kind, this.place, this.apart());
     if (this.layouter.building) { this.task = schedule.next(this.step, Priority.timer); return; }
     if (lay && lay !== this.applied) this.apply(lay);
     this.kick();
@@ -174,7 +177,7 @@ export class Signs implements LiveLayer {
     const m = this.cellM, plans: SignPlan[] = [];
     for (const g of lay.badges) plans.push({ animal: g.animal, style: SIGN_BADGE, members: g.members, x: g.x * m, y: g.y * m, radius: 0, lead: g.lead });
     for (const d of lay.ringed) plans.push({ animal: d.animal, style: SIGN_RING, members: d.members, x: d.sx * m + d.home[0], y: d.sy * m + d.home[1], radius: d.radius, lead: d });
-    this.list.replace(plans.concat(this.riders), between.live().realS, m, (MATCH_PX * m) / 2 ** lay.level, (APART_PX * m) / this.view.s);
+    this.list.replace(plans.concat(this.riders), between.live().realS, m, (MATCH_PX * m) / 2 ** lay.level, (lay.apart * m) / this.view.s);
     this.applied = lay;
     this.pulsing = this.list.signs.some(s => s.gone < 0 && s.animal === this.kind);
     this.busyUntil = performance.now() + 1000 * Math.max(SIGN_FADE_S, SIGN_MOVE_S) + BUSY_SLACK_MS;

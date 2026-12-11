@@ -4,14 +4,14 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { plain } from './kit.mjs';
 
-const kit = new Function(`${['layout', 'herd-colours', 'herd-layout', 'sign-list'].map(plain).join('\n')}\nreturn { Layouter, SignList, glyphsOf, GLYPH_CHARS, moveShare, SEEN_FROM_PX, SIGN_GLYPHS, SIGN_GLYPHS_MOST, SIGN_FADE_S, SIGN_MOVE_S };`)();
+const kit = new Function(`${['layout', 'herd-colours', 'herd-layout', 'sign-list'].map(plain).join('\n')}\nreturn { Layouter, apartFor, SIGNS_ON_SCREEN, SignList, glyphsOf, GLYPH_CHARS, moveShare, SEEN_FROM_PX, SIGN_GLYPHS, SIGN_GLYPHS_MOST, SIGN_FADE_S, SIGN_MOVE_S };`)();
 const CELL_M = 2000, LEVEL = 5, S = 2 ** LEVEL, APART_PX = 44;
 const GROUP = {};
 /** A herd of `members` of `animal` in square (sx, sy) at `home` m, `length` m long; `group`: it has one (its animals are drawn when long enough). */
 const herd = (animal, members, sx, sy, home = [1000, 1000], length = 1, group = null) => ({ sx, sy, members, animal, length, home, radius: 0, ways: { range: 0 }, group });
 const at = d => [d.sx * CELL_M + d.home[0], d.sy * CELL_M + d.home[1]];
 /** The layout of `herds`, made as the layouter makes it: slice by slice. */
-const laid = (herds, chosen = -1, level = LEVEL) => { const l = new kit.Layouter(); let out; do out = l.next(level, CELL_M, herds, chosen, at); while (l.building); return out; };
+const laid = (herds, chosen = -1, level = LEVEL, apart = APART_PX) => { const l = new kit.Layouter(); let out; do out = l.next(level, CELL_M, herds, chosen, at, apart); while (l.building); return out; };
 /** Herds of four animals scattered over a map of 16 x 16 squares: a seeded scatter, many of each. */
 const crowd = () => Array.from({ length: 400 }, (_, i) => herd(i % 4, 1 + ((i * 37) % 90), (i * 7) % 16, (i * 11) % 16, [(i * 331) % 2000, (i * 577) % 2000]));
 
@@ -31,6 +31,19 @@ test('the largest herd of each animal has a badge, and no member is lost to the 
     const most = Math.max(...herds.filter(d => d.animal === animal).map(d => d.members));
     assert.ok(Math.max(...gathered.map(b => b.members)) >= most, `animal ${animal}`);
   }
+});
+
+test('on a phone screen only a few badges show, and every member is still counted', () => {
+  const herds = crowd(), apart = kit.apartFor(390, 800), lay = laid(herds, -1, 3, apart);
+  assert.ok(apart > APART_PX);
+  assert.ok(lay.badges.length <= 2 * kit.SIGNS_ON_SCREEN, `${lay.badges.length} badges`);
+  assert.ok(lay.badges.length > 0);
+  assert.equal(lay.badges.reduce((n, b) => n + b.members, 0), herds.reduce((n, d) => n + d.members, 0));
+});
+
+test('the animal chosen keeps its badge when the badges are few', () => {
+  const lay = laid(crowd(), 2, 3, kit.apartFor(390, 800));
+  assert.ok(lay.badges.some(b => b.animal === 2));
 });
 
 test('the same herds give the same layout', () => {
