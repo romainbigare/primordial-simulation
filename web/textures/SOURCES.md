@@ -126,22 +126,26 @@ the plants' camera and light (`bake/sprite.html`: an orthographic camera looking
 the sun from the north-west) from a 3D model downloaded from Sketchfab (sketchfab.com) under CC0 or CC BY 4.0; the models
 themselves are not kept in the repository. An animal's cells are its poses, each in five headings (north, north-east,
 east, south-east, south; the three to the west are those mirrored), the frames of a pose before its headings:
-standing; head down (grazing, drinking, eating a kill); walking (`CYCLE_MOST` frames, 4 or more); running (the same);
+standing; head down (grazing, drinking, eating a kill); walking (`CYCLE_MOST` frames, 8, the first the pose nearest standing: `nearestStanding`); running (4 frames);
 lying; and dead (the standing pose rolled onto its side). A pose is made one of three ways. From a clip of the model (`stand`,
 `graze`, `walk`, `run`, `lie`, `dead`: the clip's frames, a cycle's evenly spaced over its length, `inplace` for a clip
 that travels). From the model's standing frame with its skeleton's bones turned (`bones`: `sprite.html` `turned`; `bend`
 bends the front of a model with no skeleton down, `bent`). Or, for a model with no clips, from its mesh alone: `stride`
 swings its legs about their hips in turn (`strided`: two or four legs, a walk or a bound, `deg` of swing, `lift` of foot,
-a `centre` guard where the legs meet the body) and `fold` folds them under it for lying (`folded`). A model whose materials are specular-glossiness
+a `centre` guard where the legs meet the body; `bobbed`: its body rises and falls twice a stride by `dip` of its height and its head nods `nod` degrees) and `fold` folds them under it for lying (`folded`). A model whose materials are specular-glossiness
 (KHR_materials_pbrSpecularGlossiness, which three.js no longer reads) is first made metal-rough with the diffuse map as its
 colour map; `leave` names the materials (a donkey's saddle) a model is baked without. A pose a model has none of is the
-pose the page draws instead (`pose_drawn` in `animals.wgsl`: a run is a walk, any other is the standing pose). The cells are
-64, 102, 128 or 170 texels wide by the animal's size (`CLASSES`, the grids of 8, 5, 4 or 3 cells a side), so a layer of 512 x 512
-holds 64, 25, 16 or 9 of them; the page's detail array holds them after the trees' layers (76 layers).
-The list `bake/animals.json` names each animal (the library's name, `web/src/animal-form.ts`),
+pose the page draws instead (`pose_drawn` in `animals.wgsl`: a run is a walk, any other is the standing pose). A cell is kept as its box: the texels its cover fills
+with 2 clear texels about them, on the corner of a multiple of 4 of its frame (every cell of an animal is in one frame, at one scale, its foot on one
+point). The boxes of all the animals are packed by shelves into the 74 layers of 512 x 512 the animals had (the same memory), at the same texels a
+metre for every animal (at most 150 a metre); `animals.json` `table` holds each box's layer, corner and place in its frame, two 32-bit words a cell, and the page binds them
+as a uniform block (`web/src/animal-cells.ts`, `cell_box` in `animals.wgsl`). The colour is kept premultiplied by the cover, in light, as the sRGB byte
+of it (so the sampler's mix at an edge is the cover's share of the colour: no dark fringe), the colour of an edge texel first that of the solid texels
+beside it; the loader makes the mips of it as it is (`detail-worker.ts` `photoMips`, `sizes.py` `halve_premultiplied`). Where a sprite is stretched
+the shader makes its cover's step as steep as a pixel (`animal_texel`). The list `bake/animals.json` names each animal (the library's name, `web/src/animal-form.ts`),
 its model's file, title, author, licence and source, and its real length.
 `node bake/animals.cjs bake/animals.json MODELS OUT` writes `animals*.png`, `strips.json`, `animals.json` (`textures/`) and
-`animals.wgsl` (`shaders/lib/`) to OUT; `python3 -I bake/sizes.py OUT` makes the smaller sides. An entry of the list is a
+`animals.wgsl` (`shaders/lib/`) to OUT; `python3 -I bake/sizes.py OUT` makes the smaller sides, `python3 -I bake/icons.py OUT` the icons. An entry of the list is a
 glTF or GLB model (`file`, `forward`, the clips and `stride`, `fold`, `bones` and `bend` of its poses) with `name`, `title`, `author`, `licence`, `source`
 and `length_m`, the animal's real length from nose to rump.
 

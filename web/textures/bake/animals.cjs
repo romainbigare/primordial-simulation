@@ -11,7 +11,7 @@
 // lying at rest, lying dead), each frame its headings `HEADINGS` (north, north-east, east, south-east, south: the other three are those mirrored,
 // the animal being as it is on both sides), all in one frame and at one scale (sprite.html `animalFrame`), its foot on one point of the frame. A cell is
 // kept as its box only: the texels its cover fills, with `PAD` clear texels about them, on the corner of a multiple of `ALIGN` of the frame. All the
-// animals' boxes are packed by shelves into `LAYERS` layers, at one number of texels a metre `T` for all the animals but those that would have more than
+// animals' boxes are packed by shelves into `LAYERS` layers, at one number of texels a metre `T` for all the animals but the small ones (whose frame has at least `FRAME_LEAST` texels) and those that would have more than
 // `TEXELS_MOST` (the greatest `T` for which they fit). A box's colour is kept premultiplied by its cover, in linear light, as the sRGB byte of it
 // (the sampler filters light, so a texel at the edge is the cover's share of the colour, not a dark mix), and its edge texels' straight colour is first
 // that of the solid texels beside them (`bleed`), so a thin cover does not leave dark specks. A walk's cycle starts at the pose nearest the standing one
@@ -43,6 +43,8 @@ const SIDE = 512, STRIP_LAYERS = 4, LAYERS = 74, CYCLE_MOST = 8;
 // mip level of a few steps keeps a box's texels in its own); the most texels a frame is wide (a box's corner is kept in a byte of fours); the most
 // texels a metre of an animal has (a mouse needs no more than a screen's pixel at the closest zoom gives it); the poses of a cycle tried for the one nearest standing.
 const PROBE = 256, PAD = 2, ALIGN = 4, FRAME_MOST = 1000, TEXELS_MOST = 150, STAND_STEPS = 32;
+// A small animal's frame is at least this many texels wide (up to `TEXELS_MOST` a metre): a mouse needs a metre's texels far less than a cow, but not a few.
+const FRAME_LEAST = 96;
 // A texel is solid where its cover is at least this (`bleed`).
 const SOLID = 250;
 // The headings baked, degrees about the vertical that turn a nose along +z to them (north is -z, east +x), and the turn
@@ -209,15 +211,16 @@ const cellWords = c => [c.at.layer | (c.at.x / ALIGN << 7) | (c.at.y / ALIGN << 
   p.on('pageerror', e => console.log('PAGEERR', e.message));
   await p.goto(`http://localhost:${server.address().port}/render/sprite.html`);
   await p.waitForFunction(() => window.ready === true);
-  // Each animal's poses and frame first, then its cells' boxes at a `PROBE` frame.
-  const animals = [];
+  // Each animal's poses and frame first, then its cells' boxes at a `PROBE` frame (kept in OUT/probes.json as they are found, so a bake that stops goes on from them).
+  const animals = [], kept = path.join(OUT, 'probes.json'), probes = fs.existsSync(kept) ? JSON.parse(fs.readFileSync(kept)) : {};
   for (const e of wanted) {
     const t = Date.now();
     for (const c of [e.walk, e.run]) if (c && (c.frames > CYCLE_MOST || c.frames < 2)) throw new Error(`${e.name}: a cycle of 2 to ${CYCLE_MOST} frames`);
     const base = { ...e, animal: true };
     // The walk begins at the pose nearest the standing one (the middle of the standing pose's box is the frame's: `animalFrame`).
-    const middle = (await p.evaluate(([s, poses]) => window.animalFrame(s, poses), [base, [e.stand ?? null]])).middle;
-    const near = e.walk ? await p.evaluate(([s, stand, cycle, n]) => window.nearestStanding(s, stand, cycle, n), [{ ...base, middle }, e.stand ?? null, e.walk.clip ? { clip: e.walk.clip } : { stride: e.walk.stride }, STAND_STEPS]) : 0;
+    const known = probes[e.name];
+    const middle = known ? known.middle : (await p.evaluate(([s, poses]) => window.animalFrame(s, poses), [base, [e.stand ?? null]])).middle;
+    const near = known ? known.near : e.walk ? await p.evaluate(([s, stand, cycle, n]) => window.nearestStanding(s, stand, cycle, n), [{ ...base, middle }, e.stand ?? null, e.walk.clip ? { clip: e.walk.clip } : { stride: e.walk.stride }, STAND_STEPS]) : 0;
     // A cycle's frames: a clip sampled in even steps, or the legs swung of a model with no skeleton, set on the spot.
     const cycle = (c, from) => !c ? [] : Array.from({ length: c.frames }, (_, k) => { const at = from + k / c.frames; return c.clip ? { clip: c.clip, t: at % 1, inplace: true } : { ...(e.stand ?? {}), stride: { ...c.stride, phase: at } }; });
     // The poses in the order of the cells (`POSES`): standing, the head-down pose (grazing, or eating where it takes prey), the frames of its walk and of its run, lying at rest,
@@ -227,19 +230,21 @@ const cellWords = c => [c.at.layer | (c.at.x / ALIGN << 7) | (c.at.y / ALIGN << 
     const down = e.graze ?? e.eat;
     const sets = [[e.stand ?? null], down ? [ofStand(down)] : [], cycle(e.walk, near), cycle(e.run, 0), e.lie ? [{ ...ofStand(e.lie), lying: true, ...(e.lie.clip ? { inplace: true } : {}) }] : [], [{ ...(e.stand ?? {}), dead: true }]];
     const poses = sets.flat();
-    const frame = await p.evaluate(([s, ps]) => window.animalFrame(s, ps), [base, poses]);
+    const frame = known ? known.frame : await p.evaluate(([s, ps]) => window.animalFrame(s, ps), [base, poses]);
     const unit = e.length_m / frame.length, side_m = frame.side * unit;
     const cells = [];
     for (const pose of poses) for (const heading of HEADINGS) {
       const spec = { ...base, pose, turn: FORWARD_TURN[e.forward || '+z'] + heading, middle: frame.middle, frame };
-      cells.push({ spec, probe: await p.evaluate(([s, size]) => window.animalPixels(s, size), [spec, PROBE]) });
+      cells.push({ spec, probe: known ? known.probes[cells.length] : await p.evaluate(([s, size]) => window.animalPixels(s, size), [spec, PROBE]) });
     }
+    probes[e.name] = { middle, near, frame, probes: cells.map(c => c.probe) };
+    fs.writeFileSync(kept, JSON.stringify(probes));
     animals.push({ e, sets, frame, side_m, unit, cells, near });
     console.log('probed', e.name, 'cells', cells.length, 'side', side_m.toFixed(2), 'm, high', (frame.height * unit).toFixed(2), 'm, walk from', near.toFixed(3), (Date.now() - t) / 1000, 's');
   }
   // The texels a metre `T` all the animals but the smallest have: the most for which every box fits the layers.
   const frameOf = (a, T) => {
-    let F = Math.min(Math.round(Math.min(T, TEXELS_MOST) * a.side_m), FRAME_MOST);
+    let F = Math.min(Math.round(Math.min(Math.max(T, FRAME_LEAST / a.side_m), TEXELS_MOST) * a.side_m), FRAME_MOST);
     while (a.cells.some(c => boxAt(c, F).size.some(v => v > SIDE))) F--;
     return F;
   };

@@ -1,39 +1,38 @@
 // The animals' sprites' table, written by web/textures/bake/animals.cjs from animals.json (web/textures/SOURCES.md):
-// 30 animals, 1720 cells in 74 layers of animals.png (4, 16 or 64 to a layer by the animal's grid); an animal's cells
-// by pose (stand, head_down, walk, run, lie, dead), a pose's frames one after another, each frame's 5 headings (north, north-east, east,
-// south-east, south) in turn.
-const ANIMALS_N = 30; const ANIMAL_LAYERS = 74; const ANIMAL_HEADINGS = 5;
-// Each animal's first layer and its first cell in it, the cells to a side of a layer (its cells' texels: 512 over it), and whether it grazes with its head down.
-const ANIMAL_LAYER0_TABLE: array<i32, 30> = array<i32, 30>(1, 1, 2, 5, 7, 9, 12, 14, 17, 48, 19, 21, 24, 26, 51, 29, 55, 31, 33, 36, 38, 41, 3, 43, 60, 66, 45, 0, 0, 4);
-fn animal_layer0(e: i32) -> i32 { return ANIMAL_LAYER0_TABLE[e]; }
+// 30 animals, 2320 cells in 74 layers of animals.png; an animal's cells by pose (stand, head_down, walk, run, lie, dead), a pose's frames one after another,
+// each frame's 5 headings (north, north-east, east, south-east, south) in turn. Each cell is kept as its box (`cell_box`).
+const ANIMALS_N = 30; const ANIMAL_LAYERS = 74; const ANIMAL_HEADINGS = 5; const ANIMAL_LAYER = 512.0;
+// The words of the cells' boxes, two a cell, `cell_box` reads them (the page's `ANIMALS.table`, web/src/animal-cells.ts).
+struct AnimalCells { words: array<vec4i, 1160> }
+@group(0) @binding(41) var<uniform> animal_cells: AnimalCells;
+// Each animal's first cell, the texels its frame is wide (every cell is kept at that scale), and whether it grazes with its head down.
+const ANIMAL_CELL_FIRST_TABLE: array<i32, 30> = array<i32, 30>(0, 55, 135, 215, 295, 375, 455, 535, 615, 695, 775, 855, 935, 1015, 1095, 1175, 1255, 1335, 1415, 1495, 1575, 1655, 1735, 1815, 1890, 1970, 2050, 2130, 2185, 2265);
+fn animal_cell_first(e: i32) -> i32 { return ANIMAL_CELL_FIRST_TABLE[e]; }
 
-const ANIMAL_CELL0_TABLE: array<i32, 30> = array<i32, 30>(0, 35, 31, 0, 10, 20, 5, 15, 0, 0, 10, 20, 5, 15, 12, 0, 8, 10, 20, 5, 15, 0, 27, 10, 0, 6, 15, 0, 35, 23);
-fn animal_cell0(e: i32) -> i32 { return ANIMAL_CELL0_TABLE[e]; }
-
-const ANIMAL_GRID_TABLE: array<i32, 30> = array<i32, 30>(8, 8, 8, 5, 5, 5, 5, 5, 5, 4, 5, 5, 5, 5, 4, 5, 4, 5, 5, 5, 5, 5, 8, 5, 3, 3, 5, 11, 11, 8);
-fn animal_grid(e: i32) -> i32 { return ANIMAL_GRID_TABLE[e]; }
+const ANIMAL_FRAME_TABLE: array<f32, 30> = array<f32, 30>(62, 64, 96, 101, 103, 96, 96, 120, 135, 230, 103, 132, 101, 170, 231, 171, 210, 166, 168, 106, 107, 133, 96, 187, 314, 370, 96, 32, 16, 96);
+fn animal_frame(e: i32) -> f32 { return ANIMAL_FRAME_TABLE[e]; }
 
 const ANIMAL_GRAZES_TABLE: array<bool, 30> = array<bool, 30>(false, true, true, false, false, true, true, true, true, true, true, true, true, true, true, true, true, true, false, true, true, true, true, false, true, true, false, true, true, true);
 fn animal_grazes(e: i32) -> bool { return ANIMAL_GRAZES_TABLE[e]; }
 
 // For each animal and each pose (`POSE_*`, `POSES_N` a row), the first frame of the pose (counted in poses) and the frames it has (none: no such pose).
-const ANIMAL_POSE_FIRST_TABLE: array<i32, 180> = array<i32, 180>(0, 1, 1, 5, 5, 6, 0, 1, 2, 6, 10, 11, 0, 1, 2, 6, 10, 11, 0, 1, 2, 6, 10, 11, 0, 1, 2, 6, 10, 11, 0, 1, 2, 6, 10, 11, 0, 1, 2, 6, 10, 11, 0, 1, 2, 6, 10, 11, 0, 1, 2, 6, 10, 11, 0, 1, 2, 6, 10, 11, 0, 1, 2, 6, 10, 11, 0, 1, 2, 6, 10, 11, 0, 1, 2, 6, 10, 11, 0, 1, 2, 6, 10, 11, 0, 1, 2, 6, 10, 11, 0, 1, 2, 6, 10, 11, 0, 1, 2, 6, 10, 11, 0, 1, 2, 6, 10, 11, 0, 1, 2, 6, 10, 11, 0, 1, 2, 6, 10, 11, 0, 1, 2, 6, 10, 11, 0, 1, 2, 6, 10, 11, 0, 1, 2, 6, 10, 11, 0, 1, 1, 5, 9, 10, 0, 1, 2, 6, 10, 11, 0, 1, 2, 6, 10, 11, 0, 1, 2, 6, 10, 11, 0, 1, 2, 6, 6, 6, 0, 1, 2, 6, 10, 11, 0, 1, 2, 6, 6, 6);
-const ANIMAL_POSE_FRAMES_TABLE: array<i32, 180> = array<i32, 180>(1, 0, 4, 0, 1, 1, 1, 1, 4, 4, 1, 1, 1, 1, 4, 4, 1, 1, 1, 1, 4, 4, 1, 1, 1, 1, 4, 4, 1, 1, 1, 1, 4, 4, 1, 1, 1, 1, 4, 4, 1, 1, 1, 1, 4, 4, 1, 1, 1, 1, 4, 4, 1, 1, 1, 1, 4, 4, 1, 1, 1, 1, 4, 4, 1, 1, 1, 1, 4, 4, 1, 1, 1, 1, 4, 4, 1, 1, 1, 1, 4, 4, 1, 1, 1, 1, 4, 4, 1, 1, 1, 1, 4, 4, 1, 1, 1, 1, 4, 4, 1, 1, 1, 1, 4, 4, 1, 1, 1, 1, 4, 4, 1, 1, 1, 1, 4, 4, 1, 1, 1, 1, 4, 4, 1, 1, 1, 1, 4, 4, 1, 1, 1, 1, 4, 4, 1, 1, 1, 0, 4, 4, 1, 1, 1, 1, 4, 4, 1, 1, 1, 1, 4, 4, 1, 1, 1, 1, 4, 4, 1, 1, 1, 1, 4, 0, 0, 1, 1, 1, 4, 4, 1, 1, 1, 1, 4, 0, 0, 1);
+const ANIMAL_POSE_FIRST_TABLE: array<i32, 180> = array<i32, 180>(0, 1, 1, 9, 9, 10, 0, 1, 2, 10, 14, 15, 0, 1, 2, 10, 14, 15, 0, 1, 2, 10, 14, 15, 0, 1, 2, 10, 14, 15, 0, 1, 2, 10, 14, 15, 0, 1, 2, 10, 14, 15, 0, 1, 2, 10, 14, 15, 0, 1, 2, 10, 14, 15, 0, 1, 2, 10, 14, 15, 0, 1, 2, 10, 14, 15, 0, 1, 2, 10, 14, 15, 0, 1, 2, 10, 14, 15, 0, 1, 2, 10, 14, 15, 0, 1, 2, 10, 14, 15, 0, 1, 2, 10, 14, 15, 0, 1, 2, 10, 14, 15, 0, 1, 2, 10, 14, 15, 0, 1, 2, 10, 14, 15, 0, 1, 2, 10, 14, 15, 0, 1, 2, 10, 14, 15, 0, 1, 2, 10, 14, 15, 0, 1, 2, 10, 14, 15, 0, 1, 1, 9, 13, 14, 0, 1, 2, 10, 14, 15, 0, 1, 2, 10, 14, 15, 0, 1, 2, 10, 14, 15, 0, 1, 2, 10, 10, 10, 0, 1, 2, 10, 14, 15, 0, 1, 2, 10, 10, 10);
+const ANIMAL_POSE_FRAMES_TABLE: array<i32, 180> = array<i32, 180>(1, 0, 8, 0, 1, 1, 1, 1, 8, 4, 1, 1, 1, 1, 8, 4, 1, 1, 1, 1, 8, 4, 1, 1, 1, 1, 8, 4, 1, 1, 1, 1, 8, 4, 1, 1, 1, 1, 8, 4, 1, 1, 1, 1, 8, 4, 1, 1, 1, 1, 8, 4, 1, 1, 1, 1, 8, 4, 1, 1, 1, 1, 8, 4, 1, 1, 1, 1, 8, 4, 1, 1, 1, 1, 8, 4, 1, 1, 1, 1, 8, 4, 1, 1, 1, 1, 8, 4, 1, 1, 1, 1, 8, 4, 1, 1, 1, 1, 8, 4, 1, 1, 1, 1, 8, 4, 1, 1, 1, 1, 8, 4, 1, 1, 1, 1, 8, 4, 1, 1, 1, 1, 8, 4, 1, 1, 1, 1, 8, 4, 1, 1, 1, 1, 8, 4, 1, 1, 1, 0, 8, 4, 1, 1, 1, 1, 8, 4, 1, 1, 1, 1, 8, 4, 1, 1, 1, 1, 8, 4, 1, 1, 1, 1, 8, 0, 0, 1, 1, 1, 8, 4, 1, 1, 1, 1, 8, 0, 0, 1);
 
 // The frames of animal `e`'s walk (none: it stands where it is, and turns).
 fn animal_walk(e: i32) -> i32 { return pose_frames(e, POSE_WALK); }
-// Each animal's length, m (nose to rump, standing), the side of its cell where it is that long, m, the height of its foot in the cell (0 its top,
+// Each animal's length, m (nose to rump, standing), the side of its frame where it is that long, m, the height of its foot in the frame (0 its top,
 // 1 its bottom) and its own height, m.
 const ANIMAL_LEN_TABLE: array<f32, 30> = array<f32, 30>(0.350, 0.400, 0.450, 1.400, 1.300, 1.100, 1.200, 1.500, 1.700, 2.100, 1.200, 1.300, 1.500, 2.300, 3.000, 2.100, 2.400, 2.000, 2.500, 1.100, 1.500, 1.500, 0.400, 1.600, 3.200, 4.500, 1.000, 0.200, 0.100, 0.900);
 fn animal_len(e: i32) -> f32 { return ANIMAL_LEN_TABLE[e]; }
 
-const ANIMAL_SIDE_TABLE: array<f32, 30> = array<f32, 30>(0.4153, 0.4282, 0.9057, 1.6169, 1.6364, 1.5207, 1.5182, 1.8977, 2.1508, 3.6435, 1.6327, 2.1004, 1.6092, 2.7005, 3.6965, 2.7248, 3.3533, 2.6479, 2.6798, 1.6802, 1.7011, 2.1179, 0.9340, 2.9752, 4.9973, 5.8899, 1.4752, 0.2135, 0.1039, 0.9608);
+const ANIMAL_SIDE_TABLE: array<f32, 30> = array<f32, 30>(0.4150, 0.4268, 0.9057, 1.6148, 1.6364, 1.5207, 1.5219, 1.9023, 2.1560, 3.6597, 1.6327, 2.0931, 1.6092, 2.7009, 3.6779, 2.7248, 3.3424, 2.6479, 2.6798, 1.6802, 1.7011, 2.1179, 0.9330, 2.9742, 4.9973, 5.8899, 1.4679, 0.2135, 0.1039, 0.9609);
 fn animal_side(e: i32) -> f32 { return ANIMAL_SIDE_TABLE[e]; }
 
-const ANIMAL_FOOT_TABLE: array<f32, 30> = array<f32, 30>(0.7154, 0.7143, 0.7499, 0.7168, 0.7216, 0.7411, 0.7288, 0.7288, 0.7288, 0.7515, 0.7348, 0.7593, 0.7156, 0.7149, 0.7178, 0.7066, 0.7274, 0.7324, 0.7071, 0.7440, 0.7066, 0.7317, 0.7755, 0.7626, 0.7645, 0.7138, 0.7296, 0.7066, 0.7066, 0.7066);
+const ANIMAL_FOOT_TABLE: array<f32, 30> = array<f32, 30>(0.7156, 0.7128, 0.7499, 0.7165, 0.7216, 0.7411, 0.7294, 0.7294, 0.7294, 0.7525, 0.7348, 0.7585, 0.7156, 0.7149, 0.7164, 0.7066, 0.7266, 0.7324, 0.7071, 0.7440, 0.7066, 0.7317, 0.7753, 0.7626, 0.7645, 0.7138, 0.7283, 0.7066, 0.7066, 0.7066);
 fn animal_foot(e: i32) -> f32 { return ANIMAL_FOOT_TABLE[e]; }
 
-const ANIMAL_HIGH_TABLE: array<f32, 30> = array<f32, 30>(0.196, 0.224, 0.554, 0.858, 0.887, 0.897, 0.850, 1.062, 1.204, 2.241, 0.938, 1.332, 0.849, 1.420, 1.969, 1.330, 1.866, 1.505, 1.358, 1.003, 0.774, 1.201, 0.629, 1.911, 3.233, 3.081, 0.829, 0.057, 0.036, 0.258);
+const ANIMAL_HIGH_TABLE: array<f32, 30> = array<f32, 30>(0.194, 0.222, 0.554, 0.855, 0.887, 0.897, 0.854, 1.067, 1.210, 2.260, 0.938, 1.323, 0.849, 1.420, 1.947, 1.330, 1.853, 1.505, 1.358, 1.003, 0.774, 1.201, 0.628, 1.910, 3.233, 3.081, 0.820, 0.057, 0.036, 0.258);
 fn animal_high(e: i32) -> f32 { return ANIMAL_HIGH_TABLE[e]; }
 
 // Each animal's height lying at rest, and its thickness lying dead (its height with its back to one side), m.
@@ -73,6 +72,20 @@ fn pose_cell(ent: i32, pose: i32, frame: i32, h: vec2f) -> Cell {
   if (s < 0) { s += HEADINGS; }
   let mirror = s > HEADINGS / 2;
   return Cell(at * ANIMAL_HEADINGS + select(s, HEADINGS - s, mirror), mirror);
+}
+
+// Where cell `k` of animal `ent` is kept (the words of the `animal_cells` block, animals.cjs `cellWords`): its box in the animal's frame (`animal_frame`
+// texels a side, which `animal_side` m cover), `lo` its corner and `size` its size, texels; in the array of the sprites, its layer and its corner there, texels
+// of a layer `ANIMAL_LAYER` a side (the layer's texel at any side loaded is that share of it).
+struct CellBox { lo: vec2f, size: vec2f, at: vec2f, layer: i32 }
+fn cell_box(ent: i32, k: i32) -> CellBox {
+  let c = animal_cell_first(ent) + k;
+  let pair = animal_cells.words[c / 2];
+  let w = select(pair.xy, pair.zw, c % 2 == 1);
+  let corner = vec2i((w.x >> 7u) & 127, (w.x >> 14u) & 127) * 4;
+  let size = vec2i(((w.x >> 21u) & 127) + 1, (w.y & 127) + 1) * 4;
+  let lo = (vec2i((w.y >> 7u) & 255, (w.y >> 15u) & 255) - 1) * 4;
+  return CellBox(vec2f(lo), vec2f(size), vec2f(corner), w.x & 127);
 }
 
 // The first cell of animal `ent`'s pose `pose`, and how high the animal is in cell `k`: its own height standing, its thickness lying dead, its

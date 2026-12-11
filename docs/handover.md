@@ -590,7 +590,7 @@ event the player set going (a flood's course, `LiveLayer.always`), which moves o
 over it (`beat.ts`), then the live layer, read against the depth of the picture the map drew. Flames are drawn by the
 live layer alone.
 
-The animals are one instanced pass of the live layer (`web/shaders/members.wgsl`), a quad for each animal (the box its sprite's cell and the shadow it casts along the sun fill, a pixel more on each side): the members of
+The animals are one instanced pass of the live layer (`web/shaders/members.wgsl`), a quad for each animal (the box its sprite's own cover box and the shadow it casts along the sun fill, a pixel more on each side): the members of
 the herds in view, listed from the north at each frame (`web/src/creatures.ts`), then the members that walk over a cell
 edge between two frames. The slot table says, per slot and square, how many members came and went
 and by which side; a member's place stays a function of (square, slot, rank) and the clocks. An arriving member walks from
