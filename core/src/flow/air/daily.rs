@@ -10,7 +10,7 @@ use super::geometry::Built;
 use super::ground::{given, Ground};
 use super::implicit::{wind, Implicit};
 use super::rain::{Pool, Room};
-use super::rise::{rise, saturates};
+use super::rise::{saturates, Lift};
 use super::soak::{land, Soaks};
 use super::stretch::Stretch;
 use super::together::Together;
@@ -84,7 +84,7 @@ pub(super) fn run(
     let moved = Moved { a: a.clone(), b: b.clone(), mol: vec![0.0; ng * pairs], heat: vec![0.0; pairs] };
     let v = |len: usize| vec![0.0; len];
     let edges = Edges::of(w, s, ends, cell);
-    let rise = rise(w, s, low);
+    let lifts = Lift::of(w, s).at(low, w.cfg.rain_time);
     let mut out = Mean {
         t: v(na),
         space: v(na),
@@ -109,7 +109,7 @@ pub(super) fn run(
     // and their upper halves' away (`Draw`), and moves where the edges' air comes from (`Weather`).
     let weather = Weather::of(w, s, ends, days as usize, draws).map(|wx| (Draw::of(&w.cfg, air, (links, border, block), ends), wx));
     for d in 0..days as usize {
-        exchange(w, s, (act, ground), (blocks, &one, &rise), (&mut x, &mut e), (dd, dt), (&mut out, &mut rooms, &mut soaks));
+        exchange(w, s, (act, ground), (blocks, &one, &lifts), (&mut x, &mut e), (dd, dt), (&mut out, &mut rooms, &mut soaks));
         even(w, s, blocks, (&mut x, &mut e), border.len(), &mut out.moved);
         let Some((draw, wx)) = &weather else {
             wind(w, s, (&push, border, lines, &imp), (&mut x, &mut e), dd, &mut out.moved);
@@ -144,7 +144,7 @@ fn exchange(
     w: &World,
     s: &Scratch,
     (act, ground): (&[Active], &Ground),
-    (blocks, one, rise): (&[Vec<u32>], &Together, &[f64]),
+    (blocks, one, lifts): (&[Vec<u32>], &Together, &[[f64; 2]]),
     (x, e): (&mut [f64], &mut [f64]),
     (dd, dt): (f64, f64),
     (out, rooms, soaks): (&mut Mean, &mut [Room], &mut Soaks),
@@ -157,7 +157,7 @@ fn exchange(
     let (t, warm) = warmth(w, s, blocks, one, (x, &start, &got), (dd, dt));
     one.warmed(&mut got, &warm);
     let ts: Vec<f64> = (0..na).map(|j| at_height(t[j], s.gam[j], s.za[j], s.zair[j])).collect();
-    let [mean, rain, ratio, dx] = vapour(w, s, (act, ground), (blocks, one, rise), (x, &got, &ts), (dd, dt), rooms);
+    let [mean, rain, ratio, dx] = vapour(w, s, (act, ground), (blocks, one, lifts), (x, &got, &ts), (dd, dt), rooms);
     one.shared(&mut got, &dx);
     (0..s.state.gas.len() * na).for_each(|at| out.x[at] += mean[at] * share);
     // The share of each node's sky its clouds cover at the day's mean vapour (`Seen::clouded`), the most of its gases'.
@@ -252,7 +252,7 @@ fn vapour(
     w: &World,
     s: &Scratch,
     (act, ground): (&[Active], &Ground),
-    (blocks, one, rise): (&[Vec<u32>], &Together, &[f64]),
+    (blocks, one, lifts): (&[Vec<u32>], &Together, &[[f64; 2]]),
     (x, got, ts): (&[f64], &[f64], &[f64]),
     (dd, dt): (f64, f64),
     rooms: &mut [Room],
@@ -274,7 +274,7 @@ fn vapour(
         let lower = |j: usize| (0..s.state.gas.len()).map(|q| (1.0 - s.split[q * na + j]) * x[q * na + j]).sum::<f64>();
         let full = |j: usize| {
             if ac.cond {
-                saturates(saturating(w, s, ac, j, ts[j]), rise[j], lower(j), s.split[ac.gi * na + j], w.cfg.rain_time)
+                saturates(saturating(w, s, ac, j, ts[j]), lifts[j][0], lower(j), s.split[ac.gi * na + j], lifts[j][1])
             } else {
                 0.0
             }

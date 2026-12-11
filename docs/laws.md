@@ -816,14 +816,20 @@ balance, taking the heat it held at the node's temperature:
   share condenses, so the node's mean stays under saturation. Evaporation reads the node's mean vapour.
 - **The ground lifts the air** (`air::rise`): the low wind (`rise::low_wind`) is the overturning's lower half (1.6),
   `wind` times the warmth's gradient the node feels (`rise::felt`: the planet's where the edges are open, the node's own
-  where it is a block alone, else none), down it inside the month's cell and turned by the spin. Where it climbs the
-  surface the air touches it lifts air at the ground's density; where it descends it lets air sink. In `rain_time` the
-  share f = min(1, |lift| × `rain_time` / the lower half's mol) of the lower air swaps with the upper half, which holds
+  where it is a block alone, else none), down it inside the month's cell and turned by the spin. Each step finds per
+  node its gain (`rise::Lift`): over its cells the ground's slope along each way (the surface the air touches, fitted to
+  the bordering cells) times the cell's area and the air's density at the ground. Where the wind climbs the surface it
+  lifts air at the ground's density; where it descends it lets air sink. The air rises only while it is over the node: for
+  min(`rain_time`, the node's side over the wind's speed) (`rise::lifted`). In that time the share
+  f = min(1, |lift| × time / the lower half's mol) of the lower air swaps with the upper half, which holds
   ρ = split / (1 − split) of its vapour per mol (`Scratch::split`): rising air saturates at full × (1 − f (1 − ρ)),
-  sinking air at full / (1 − f (1 − ρ)) (`rise::saturates`; Smith and Barstad 2004). Nothing is kept: it changes only
-  what the rain law sees in the step. **Known limits:** the lift is summed per node, so a node that holds a windward coast
-  rains more over its sea too. There are no westerlies of the middle latitudes (Vallis 2017, 15), so the wet side of a
-  range is its east there, and the low wind is weaker than the measured trades (1.6).
+  sinking air at full / (1 − f (1 − ρ)) (`rise::saturates`; Smith and Barstad 2004). Where the wind crosses the node in a
+  day, lift × time is the node's own climb along the wind times the air's density, so f is the climb over the lower air's
+  depth, whatever the wind's speed (about 0.07 for 300 m, 0.5 for 2,000 m); still air lifts none. Nothing is kept: it
+  changes only what the rain law sees in the step. **Known limits:** the lift is summed per node, so a node that holds a
+  windward coast rains more over its sea too. The wind crosses a node straight: its diagonal is ignored. There are no
+  westerlies of the middle latitudes (Vallis 2017, 15), so the wet side of a range is its east there, and the low wind is
+  weaker than the measured trades (1.6).
 - **The day** (`rain::Pool`): each block's vapour follows what its cells evaporate and what its nodes rain; both are
   linear in the vapour between two ratios at which a place starts or stops raining, so the day goes exactly from one such
   ratio to the next.
