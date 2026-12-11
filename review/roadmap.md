@@ -166,12 +166,22 @@ what it replaces in the same merge. Items 1 and 2 are in work side by side, by t
      wetness or area rule. To mend from the branch: its mutants do nothing, it scores kinds by mass alone (walls are
      cheap mass), it places stands far older and heavier than main's, it adds about nine tuned rows.
    - To `main` only when its pictures are at least as good as main's.
+   - **The garden check fails on main's laws** (`wip/sorted-start-port`: the core clean-ups, the garden and the probe
+     `ew garden`, its last commit). A garden's mix of kinds matches the world no better than one flat mix does
+     (Bray-Curtis 0.38 against 0.42 on seed 1); the bare year 1 is about 5 K colder than the later climate; the world
+     itself sorts its kinds little by place. The owner's order: the sorted start waits for a law that makes dry and wet
+     niches; then P4 (more starting kinds for dry ground).
 4. **The takers' numbers**, then the gate of F1 (5.4). The faults to start from are in 5.5. After the gate: the first
    drawing of animals (5.1, decision 9), then F2 and F3.
 5. **The air.** The planet's dry belt stays too wet: measure the `wind` row at 2, 3 and 5 times (it sets the dry belt,
    its season and the low wind; its row is "anchored, open"). The long air step moves the land's runoff more than
    shorter steps do: `the_long_step_keeps_the_climate` may fail on it; fix it in the air step. Open too: no low cloud
-   made by cooling from below; no westerlies (the wet side is the east at every latitude).
+   made by cooling from below; no westerlies. The ground's lift reads the wind of the day (the eddies' turn it), so an
+   island has no fixed dry side; but the lift reaches its cap on most rising days, so rain follows the sign of the climb
+   more than its height. Its honest bound by the time over a node (`wip/air-day-wind`) takes a quarter of the land's
+   rain, because a node's air is not carried by the low wind; two tries to carry it failed (`wip/air-advect`: the
+   lower half swapped for the upper dries the island; `wip/air-advect-through`: a node's air is one lump, so a
+   through-flow piles up and breaks the energy books). West winds (P2) wait for the owner's word.
 6. **More variety of the land.** A wider spread of the bed's wear rates and flat layers on a high land, for cliffs and
    scarps (real layers wear 10 to 100 times apart). One large land in a world of 512 for a large river (it needs about
    100,000 km²) and a wide delta. Channels that lay down their load in the running world (plains, marsh, fans), the
@@ -213,8 +223,14 @@ Each law's known limits are in `docs/laws.md`. These touch the plan.
   1). `the_long_step_keeps_the_climate` may fail on the land's runoff (priority 5).
 - **The variety is not neutral:** cover grows with the setting up to about 8 slots, then stops changing. Full cells of
   stands that pay their way shut better kinds out. A better rule at the limit is open.
-- **The moisture gene costs nothing real:** one step of the light gene gives the same capacity at the same upkeep. For
-  the sorted start's garden check.
+- **The moisture gene costs nothing real:** one step of the light gene gives the same capacity at the same upkeep. A
+  price on capacity (`wip/moist-price`, tuned 0.25, 0.5, 0.75; direction from Gleason et al. 2016, whose trade-off is
+  too weak to anchor) gives no dry niche: the drought-tolerant kind does not win on dry ground at any value.
+- **Dry and cold land is bare:** below 300 mm of rain 98 to 100 % of land cells are bare. Not the upkeep's rate (about
+  1.5 times the nitrogen rule, Ryan 1991) nor the store: a dry stand dies of timing. A month counts as idle
+  (`Cover::idle`) only at the wilting point, so with a little liquid left a stand keeps its leaves and burns its fuel;
+  in its first year it knows no dry season. Cold cells: frost explains about a sixth of the bare ones; the rest grow too
+  slowly in short summers. The hardiest starting kind is 10 K above its cited anchor (`wip/dry-cold-plants`).
 - **Thinning keeps the dead's matter** (`cover::stand::thin` loses plants, not mass); tall plants grow partly on it.
 - **Seeds lying:** far more seeds per m² than measured seed banks (a full slot sends all it builds as seeds), and they
   would last centuries where the row says years to decades.
@@ -550,7 +566,13 @@ breaking stress replace the old tuned `sweep`, `c_handle` and `take`; the growth
 On the remote (`git ls-remote --heads origin`). Study files never go to `main`.
 
 - `wip/sorted-start`: the sorted start, to carry over by hand (priority 3). `wip/nursery-start`,
-  `wip/cover-nursery-g2` and `experiment/sorted-start` are its older states.
+  `wip/cover-nursery-g2` and `experiment/sorted-start` are its older states. `wip/sorted-start-port`: its port's first
+  commits and the garden check (priority 3).
+- `wip/dry-measure`: the measure of a world's rain by half and latitude, cover by half and the tree families
+  (`cli/examples/measure.sh`).
+- `wip/air-day-wind`, `wip/air-advect`, `wip/air-advect-through`: the lift's bound and two tries to carry the low air
+  (priority 5). `wip/rivers-seep`: channels that lose liquid to a dry store; small effect, +7 to +14 % of `ms_liquid` at
+  size 64; held. `wip/moist-price`, `wip/root-dry`, `wip/dry-cold-plants`: the dry and cold land (section 4).
 - `wip/look-refs`: the owner's reference pictures (`review/looks/faults/`, `review/looks/want/`).
 - `wip/animals-look-dots`, `wip/animals-look-bodies`, `wip/animals-look-herds`: the three rejected looks of animals.
   Not to merge; their road (each square's slots sent to the page) may be read for F4.
