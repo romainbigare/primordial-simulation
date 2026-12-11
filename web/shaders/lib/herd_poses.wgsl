@@ -8,9 +8,9 @@
 // the round runs on from one epoch to the next). The head goes up and down through every level in turn, so each step is a part of the way and the frames read as motion.
 const GRAZE_UNITS = 64;
 const GRAZE_UP = 3;
-const GRAZE_HOLDS = 10;
-const GRAZE_LEVEL = array<i32, GRAZE_HOLDS>(0, 1, 0, 1, 0, 1, 2, 3, 2, 1);
-const GRAZE_HELD = array<i32, GRAZE_HOLDS>(12, 2, 10, 2, 10, 2, 1, 12, 1, 2);
+const GRAZE_HOLDS = 13;
+const GRAZE_LEVEL = array<i32, GRAZE_HOLDS>(0, 1, 0, 1, 0, 1, 0, 1, 2, 3, 2, 1, 0);
+const GRAZE_HELD = array<i32, GRAZE_HOLDS>(10, 2, 8, 2, 10, 2, 8, 2, 1, 12, 1, 2, 4);
 
 // The level of the head's lift of a body `round` rounds into its grazing (its own start and the clock's: members.wgsl `graze_round`), 0 to `GRAZE_UP`.
 fn graze_level(round: f32) -> i32 {
