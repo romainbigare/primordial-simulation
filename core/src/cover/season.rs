@@ -30,7 +30,7 @@ pub(super) fn pay(
     let (chem, ph) = (&w.chem, &w.cfg.phys);
     let (mm, rho) = (p.mm(chem), chem.subs[p.sub[WALL]].density[0]);
     let (year, rebuild) = (w.cfg.months_per_year as f32, p.living_cost(chem, ph));
-    // The months its kinds expect without gain: those of the last year its ground held nothing for roots (`Cover::idle`).
+    // The months its kinds expect without gain: the share of the last year's months its cover was out of season (`Cover::idle`).
     let months = c.idle as f64 * w.cfg.months_per_year as f64;
     let (mut pays, mut season) = ([false; SLOTS], [false; SLOTS]);
     for &x in order {
@@ -56,6 +56,13 @@ pub(super) fn pay(
         c.net[x] += (((stored[x] - cost) / s[x].built) as f32 - c.net[x]) / year;
     }
     (pays, season)
+}
+
+/// The share of the built cover of the slots `order`, `s` in the month, that is out of season (`season`), by their built
+/// cover (a mean weighted by what each holds); `None` with no cover.
+pub(super) fn out_share(s: &[Slot; SLOTS], season: &[bool; SLOTS], order: &[usize]) -> Option<f64> {
+    let all: f64 = order.iter().map(|&x| s[x].built).sum();
+    (all > 0.0).then(|| order.iter().filter(|&&x| !season[x]).map(|&x| s[x].built).sum::<f64>() / all)
 }
 
 /// What slot `x` of cover `c` shed, `shed` mol of each part of its soft tissue (`life::SOFT`) and of the walls of its

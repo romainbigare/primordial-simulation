@@ -51,9 +51,10 @@ pub struct Cover {
     /// cell (`around::pores`), and the share of its ground's liquid their roots reach
     pub film: f32,
     pub reach: f32,
-    /// The share of the last year's months in which its ground held nothing its roots could draw (frozen, or dry to the
-    /// wilting point), a running mean over a year's months (`grow::step`): the months its kinds expect without gain, by
-    /// which they shed their leaves (`season::shed`). The ground's, so it outlives the slots.
+    /// The share of the last year's months in which its cover was out of season (its top leaves did not pay their keep:
+    /// frozen, dry, or dark), by its built cover; with no cover, in which its ground held nothing its roots could draw
+    /// (`grow::step`). A running mean over a year's months: the months its kinds expect without gain, by which they shed
+    /// their leaves (`season::shed`). The ground's, so it outlives the slots.
     pub idle: f32,
     /// The heat of its cover, J; the cell's light (`World::light`) at its last step, J/m²; the share of the light its
     /// cover absorbs that its aside node sets aside for its light reaction

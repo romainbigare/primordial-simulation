@@ -27,15 +27,17 @@ pub fn step(w: &World, d: &mut Chunk) {
             }
             let c = d.cover(i);
             (c.mark, c.keep, c.film, c.reach) = (w.light[i], 0.0, 0.0, 0.0);
-            remember(c, moist, w.cfg.months_per_year as f32);
+            remember(c, (None, moist), w.cfg.months_per_year as f32);
         }
     }
 }
 
-/// The ground of cover `c` held `moist` of what it holds for roots this month (`cover::soak`): its share of months that
-/// held none, a running mean over a year of `year` months (`Cover::idle`).
-pub(super) fn remember(c: &mut Cover, moist: f64, year: f32) {
-    c.idle += ((moist <= 0.0) as u8 as f32 - c.idle) / year;
+/// The share `out` of the cover `c` that was out of season this month (`season::out_share`), or with no cover the
+/// ground's `moist`, the share of what it holds for roots (`cover::soak`), out when it held none: the share of months
+/// out of season, a running mean over a year of `year` months (`Cover::idle`).
+pub(super) fn remember(c: &mut Cover, (out, moist): (Option<f64>, f64), year: f32) {
+    let now = out.unwrap_or((moist <= 0.0) as u8 as f64);
+    c.idle += (now as f32 - c.idle) / year;
 }
 
 /// What a slot is in a month: its built cover and its living cover (`Cover::living`), kg; its capture area and what of

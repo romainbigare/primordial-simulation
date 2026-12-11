@@ -1290,7 +1290,8 @@ above a leaf whatever slot holds it (`Slot::layer`); one more kg at depth z gain
 - **Full** (`Cover::full`): one more kg at its layer's bottom would not pay. It sheds the layers that do not pay (Monsi
   and Saeki 1953; Hirose 2005) and builds no more living cover.
 - **Out of season**: no leaf pays until the season comes back, after `Cover::idle` × months a year (`idle`: share of the
-  last year's months its ground held nothing for roots, frozen or dry; the cell's, so it outlives its plants). Before
+  last year's months its cover was out of season, by built cover, or with no cover its ground held nothing for roots,
+  frozen or dry; the cell's, so it outlives its plants). Before
   the month's upkeep it keeps the layers whose loss over those months is less than building them anew
   (`Parts::living_cost`; Kikuzawa 1991), no more than its fuel keeps through them; the rest it drops as leaves. With no
   gain its layers are alike: all or none.
