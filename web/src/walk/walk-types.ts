@@ -69,6 +69,8 @@ export interface Spread {
  * `budgetMs` of work (then the body stays where it is). */
 export interface Nav {
   version: number;
+  /** What is built from the ground (the trails' paths) is built again when this moves: the liquid or the form changed, not a tile read in. */
+  changes: number;
   /** The map's squares across and down. */
   squares: [number, number];
   /** Whether the ground at the point is read (its tile is made); asking for it asks for the tile. */

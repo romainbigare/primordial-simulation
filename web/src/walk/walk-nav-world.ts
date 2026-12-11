@@ -19,6 +19,8 @@ export interface NavWorld {
   canopy(x: number, y: number): number;
   undergrowth(x: number, y: number): number;
   stamp(): number;
+  /** Moves when the ground's liquid or form changed (a flow, a flood, an edit), not when a tile of it was read in. */
+  edits(): number;
 }
 
 
@@ -30,7 +32,7 @@ export function navOf(land: Land, canopy: (x: number, y: number) => number, unde
   return new WalkNav({
     squares: [m.w, m.h], cellM: m.cell_m, texelM: m.cell_m / 2 ** NAV_DEPTH_STEPS, across: s.across, sampleM: land.sampleM, stepMost: t.meta.step_most, tileSide: t.meta.size, laws: land.laws,
     tile: (x, y, ask) => t.navTile(x, y, ask), pondLevels: () => t.pondLevels, flowAt: k => land.flowAt(k), floodAt: k => land.floodAt(k), canopy, undergrowth,
-    stamp: () => t.navVersion + land.flowVersion,
+    stamp: () => t.navVersion + land.flowVersion, edits: () => t.navEdits + land.flowVersion,
   });
 }
 

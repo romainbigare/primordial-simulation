@@ -37,6 +37,9 @@ const POND_STEP_M = 0.25;
 export class WalkNav implements Nav {
   private seen = -1;
   private bump = 0;
+  /** The world's `edits` as last read, and how many times the ground's liquid or form changed (`changes`). */
+  private editsSeen = -1;
+  private changed = 0;
   private levels: Float32Array | null = null;
   private ground: NavGround;
   /** The nodes a search read, by the numbers of the body the ground asks of (`groundKind`) and the box, kept while the ground is the same (`nodesOf`). */
@@ -49,14 +52,21 @@ export class WalkNav implements Nav {
   get squares(): [number, number] { return this.world.squares; }
 
   get version(): number {
-    const stamp = this.world.stamp(), levels = this.world.pondLevels();
-    if (stamp !== this.seen || (levels !== this.levels && this.levelsMoved(levels))) {
+    const stamp = this.world.stamp(), levels = this.world.pondLevels(), moved = levels !== this.levels && this.levelsMoved(levels), edits = this.world.edits();
+    if (stamp !== this.seen || moved) {
       this.seen = stamp;
       this.bump++;
       this.ground.clear();
     }
+    if (edits !== this.editsSeen || moved) { this.editsSeen = edits; this.changed++; }
     this.levels = levels;
     return this.bump;
+  }
+
+  /** Moves when the ground's liquid or form changed (a flow, a pond's level, a flood, an edit), not when a tile of it was read in. */
+  get changes(): number {
+    void this.version;
+    return this.changed;
   }
 
   /** Whether any pond's level moved by `POND_STEP_M` or came or went since the levels last read. */

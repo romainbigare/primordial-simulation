@@ -203,7 +203,7 @@ export class TrailBook {
     return now - was.since >= REBUILD_REST_S * 1000;
   }
 
-  /** What the lines of square `k` of `table` are built from (`trailInputs`), kept for the table while its ground is the same. */
+  /** What the lines of square `k` of `table` are built from (`trailInputs`), kept for the table while the ground's changes (`Timetable.ground`) are the same. */
   private inputsOf(table: Timetable, k: number): string {
     let of = this.inputs.get(table);
     if (!of) this.inputs.set(table, (of = new Map()));

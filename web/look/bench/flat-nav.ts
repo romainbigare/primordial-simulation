@@ -15,6 +15,7 @@ const DEFAULT_DEPTH_M = 1.5;
 
 export class FlatNav implements Nav {
   readonly version = 0;
+  readonly changes = 0;
   readonly squares: [number, number] = [1, 1];
   /** `origin`: the scene's origin on the map, m; `water`: the strip of liquid of the scene (none: dry). */
   constructor(private origin: V2, private water: WaterScene | undefined) {}

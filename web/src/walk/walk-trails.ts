@@ -4,8 +4,8 @@
 // anew each bout and share no way). Each group's way to its place is the cheapest over the ground (walk-nav.ts `spread`), and the
 // cost of a texel falls as it is worn (`texelCost`): so ways draw together into a few trails (the active walker rule: Helbing,
 // Keltsch and Molnar 1997). A fixed number of rounds of walk, wear, walk again settles them. A square's trails are a function of
-// its slots and its ground alone (the draws are `lowbias`' and the order is the slots'), built in slices a frame, as the
-// ground's tiles come.
+// its slots and its ground alone (the draws are `lowbias`' and the order is the slots'), built in slices (trail-book.ts runs them), as the
+// ground's tiles come. The same settled wear gives the trails (worn to the ground's cover) and the paths (lines the page draws over it, at a lower bar).
 import type { Body, GroundBox, Nav, V2 } from './walk-types';
 import type { SquareSlot } from '../herds';
 import type { WalkGroup } from './walk-group';

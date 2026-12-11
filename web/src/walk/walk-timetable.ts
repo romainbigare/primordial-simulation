@@ -84,8 +84,8 @@ export class Timetable {
   /** Whether the ground of square (sx, sy) is read (asking asks for its tile). */
   readable(sx: number, sy: number): boolean { return this.nav.known((sx + 0.5) * this.cellM, (sy + 0.5) * this.cellM); }
 
-  /** The ground's version: what the page's trails are built from changes with it (walk-nav.ts `version`). */
-  get ground(): number { return this.nav.version; }
+  /** What the ground has changed by (walk-nav.ts `changes`): the trails and paths are built from it. */
+  get ground(): number { return this.nav.changes; }
 
   /** A build of the trails of square (sx, sy) from its slots and the homes of its groups (walk-trails.ts). */
   trailBuild(sx: number, sy: number): TrailBuild {

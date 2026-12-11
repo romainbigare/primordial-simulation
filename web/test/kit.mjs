@@ -7,7 +7,7 @@ export const plain = n => readFileSync(new URL(`../dist/.js/${n}.js`, import.met
 export const ANIMALS = JSON.parse(readFileSync(new URL('../textures/animals.json', import.meta.url), 'utf8'));
 export const BAKED = ANIMALS.entries.map(e => [e.name, e.length_m]);
 /** A map with no ground known: no wall anywhere (the walk's `Nav`, walk-types.ts). */
-const OPEN_NAV = { version: 0, known: () => true, onKept: f => f(), depthAt: () => 0, canopyAt: () => 0, wall: () => false, speedShare: () => 1, path: (_b, from, to) => [from, to] };
+const OPEN_NAV = { version: 0, changes: 0, known: () => true, onKept: f => f(), depthAt: () => 0, canopyAt: () => 0, wall: () => false, speedShare: () => 1, path: (_b, from, to) => [from, to] };
 const WALK = new Function('ANIMALS', `${['layout', 'data', 'fields', 'earth', 'between', 'animal-form', 'kills', 'walk/walk-types', 'walk/walk-seed', 'walk/walk-budget', 'walk/walk-kinds', 'walk/walk-layout', 'walk/walk-census', 'herds', 'walk/walk-route', 'walk/walk-spec', 'walk/walk-day', 'walk/walk-places', 'walk/walk-bouts', 'walk/walk-gait', 'walk/walk-group', 'walk/walk-chase', 'walk/walk-chases', 'way-index', 'walk/walk-timetable', 'herd-places'].map(plain).join('\n')}\nreturn { WayIndex, strideM, slowWalkMs, wholeStrideM, forageGait, stepOf, GRAVITY, herdsOfSquare, boutSOf, marksOfSquare, coarseHerds, herdAt, pickOf, pickOfSlot, herdSize, groupOf, browseShare, drinksADay, forageShare, canMove, keptShare, planChase, Chases, Timetables, STALK_MOST_S };`);
 /** The walk's modules as the page holds them. `herdsOf`: the herds of every square of a map `w` x `h`; `boutAt`: the bout of group `g` that holds `t`, as its walk to its ground (activity -1), then what it is, with when it starts and ends. */
 export const walkOf = () => {
@@ -37,7 +37,7 @@ export function navWorld(q = 0, until = SIDE, rise = 0, { under = () => 0, heigh
   }
   return new NAV.WalkNav({
     squares: [1, 1], cellM: CELL, texelM: TEXEL, across: ACROSS, sampleM: SAMPLE, stepMost: STEP_MOST, tileSide: SIDE, laws: LAWS,
-    tile: () => lie, pondLevels: () => new Float32Array(0), flowAt: k => (k % ACROSS === 8 ? q : 0), floodAt: () => 0, canopy: () => 0, undergrowth: under, stamp: () => 0,
+    tile: () => lie, pondLevels: () => new Float32Array(0), flowAt: k => (k % ACROSS === 8 ? q : 0), floodAt: () => 0, canopy: () => 0, undergrowth: under, stamp: () => 0, edits: () => 0,
   });
 }
 /** A body as the walk reads it: a hare's size and a deer's (standing height 0.6 of the length). */
