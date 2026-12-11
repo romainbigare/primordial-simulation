@@ -20,7 +20,7 @@ function linesOf(scene: Scene, ctx: BenchCtx): Line[] {
   const k = scene.linesUnit === 'px' ? scene.camera.mpp : 1;
   return (scene.lines ?? []).map((l, i) => ({
     key: `line-${i}`, points: l.points.map(p => [ctx.origin[0] + p[0] * k, ctx.origin[1] + p[1] * k] as [number, number]),
-    seed: l.seed ?? 0.2 * i, used: l.used ?? 0, animal: 0, kind: l.kind === 'path' ? LINE_PATH : LINE_WAY,
+    seed: l.seed ?? 0.2 * i, used: l.used ?? 0, animal: 0, kind: l.kind === 'path' ? LINE_PATH : LINE_WAY, herd: null,
   }));
 }
 
@@ -39,6 +39,6 @@ export const lines: BenchLayer = {
     if (!scene.lines?.length) return null;
     const look = new AnimalView(), set = linesOf(scene, ctx);
     look.watch(true, scene.squares ?? (scene.lines[0].kind === 'path' ? PATHS_SQUARES : WAYS_SQUARES), ctx.clockS - LONG_AGO_S);
-    return new BenchLines(new Lines(look, () => set, () => {}), ctx);
+    return new BenchLines(new Lines(look, () => set, () => {}, () => {}), ctx);
   },
 };

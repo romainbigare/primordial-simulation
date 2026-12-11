@@ -1,7 +1,6 @@
 // The herds of the live map, for what the page marks about them: the herds themselves (herd-places.ts), which the signs (signs.ts: badges
-// and rings, drawn by the card) are laid out from and the Animals panel's Find flies to, and the trails drawn by hand over the map (the map's 2D
-// canvas, map.ts `overlay`): where a herd's range shows (herd-places.ts `herdAt`), the path its middle took over the last seconds of the page's
-// real time, fading with age. While play is fast (animal-view.ts) no trail is drawn. A kind chosen in
+// and rings, drawn by the card) are laid out from and the Animals panel's Find flies to. The herds whose lines show carry a rider instead of a badge
+// (lines.ts, line-riders.ts). A kind chosen in
 // the Animals panel (animals-panel.ts) stands out: its signs take its colour and pulse, and the others fade.
 // The herds are first those of the takers alone (herd-places.ts `coarseHerds`: a seeded dry point of each cell), so a sign shows as soon as a
 // frame of takers is here; once the walk's timetable is made over the ground, the herds are placed on it, a square at a time as tasks of the
@@ -11,32 +10,24 @@ import { World } from './data';
 import { TakerCell, Takers, readTakers } from './herds';
 import { GroundPoint, GroundTiles } from './ground';
 import { Herd, coarseHerds, herdAt, marksOfSquare } from './herd-places';
-import { colourOf } from './herd-colours';
 import { MOVE_REST_MS } from './map-policy';
 import { Priority, schedule } from './schedule';
 import type { Signs } from './signs';
 import type { Timetable } from './walk/walk-timetable';
-import type { AnimalView } from './animal-view';
+import type { Lines } from './lines';
 
 /** Herds are placed again at most this often as tiles of the ground come, ms (a tile at a time is made). */
 const RETILE_MS = 400;
 /** Herds are placed a square at a time, this many ms of a slice at most (the rest waits for the next frame). */
 const PLACE_BUDGET_MS = 3;
-/** A trail is drawn where a herd's range reaches this many css px, its points this far apart in real seconds, going back this many seconds for each month the player chose, and its dots this
- * wide, css px. */
-const TRAIL_FROM_PX = 6, TRAIL_STEP_S = 5, TRAIL_S_A_MONTH = 100, TRAIL_DOT_PX = 1.6;
-/** The share of its opacity a trail of a kind not chosen keeps. */
-const UNCHOSEN_ALPHA = 0.3;
-/** A trail drawn off the screen by up to this many css px still shows its edge. */
-const MARGIN_PX = 40;
-
-/** The herds of the live map, and the trails drawn over it (`draw`), from the takers it is given (`set`). */
+/** The herds of the live map, from the takers it is given (`set`). */
 export class HerdMarks {
-  constructor(private look: AnimalView, private signs: Signs) {}
+  constructor(private signs: Signs, private lines: Lines) {}
 
-  /** Whether trails are drawn, and over how many months. */
-  trails = false;
-  months = 3;
+  /** Told when the herds change (the lines carry them for their riders). */
+  herdsChanged: () => void = () => {};
+  /** The herds that ride a line now: their badges are left out of the signs' layout. */
+  private riding = new Set<Herd>();
   /** The herds now (herd-places.ts), and the world they are of. */
   herds: Herd[] = [];
   world: World | null = null;
@@ -66,6 +57,9 @@ export class HerdMarks {
   /** Whether signs are drawn. */
   get badges(): boolean { return this.signs.badges; }
   set badges(on: boolean) { this.signs.badges = on; }
+  /** Whether the lines (the long ways and the paths, always white) are drawn. */
+  get trails(): boolean { return this.lines.visible; }
+  set trails(on: boolean) { this.lines.visible = on; }
   /** The animal chosen in the Animals panel (its number in the baked order; -1 none). */
   get chosen(): number { return this.signs.chosen; }
   set chosen(k: number) { this.signs.chosen = k; }
@@ -93,7 +87,16 @@ export class HerdMarks {
   /** The herds now are `herds`: the signs are laid out from them. */
   private show(herds: Herd[]): void {
     this.herds = herds;
-    this.signs.setHerds(herds, this.world!.meta.cell_m, d => this.at(d));
+    this.signs.setHerds(herds.filter(d => !this.riding.has(d)), this.world!.meta.cell_m, d => this.at(d));
+    this.herdsChanged();
+  }
+
+  /** The riders now are of `herds`: their badges give way to them; a herd whose line no longer shows has its badge again. */
+  ride(herds: Herd[]): void {
+    const now = new Set(herds);
+    if (now.size === this.riding.size && herds.every(h => this.riding.has(h))) return;
+    this.riding = now;
+    this.signs.setHerds(this.herds.filter(d => !now.has(d)), this.world!.meta.cell_m, d => this.at(d));
   }
 
   /** Let go of the placing under way. */
@@ -143,32 +146,4 @@ export class HerdMarks {
 
   /** Where herd `d`'s middle stands now, m from the map's corner (the page's real clock, as the animals are drawn by). */
   at(d: Herd): [number, number] { return herdAt(d, between.live().ms, this.world?.meta.cell_m ?? 0); }
-
-  /** Draw the trails on `ctx` (css px) over a map whose corner is at (ox, oy) and whose square takes `s` css px, in a view
-   * `W` x `H` css px; true while they move, so the map draws again at the next frame. */
-  draw(ctx: CanvasRenderingContext2D, ox: number, oy: number, s: number, W: number, H: number): boolean {
-    const w = this.world;
-    if (!w || !this.trails || this.look.fast || !this.herds.length) return false;
-    const cellM = w.meta.cell_m, mpp = cellM / s, ms = between.live().ms;
-    const toScreen = (p: [number, number]) => [ox + (p[0] / cellM) * s, oy + (p[1] / cellM) * s];
-    const seen = (x: number, y: number, reach: number) => x >= -reach && y >= -reach && x <= W + reach && y <= H + reach;
-    for (const d of this.herds) {
-      if (!d.group || d.ways.range / mpp < TRAIL_FROM_PX) continue;
-      const [x, y] = toScreen([d.sx * cellM + d.home[0], d.sy * cellM + d.home[1]]);
-      if (seen(x, y, d.ways.range / mpp + MARGIN_PX)) this.trail(ctx, d, ms, toScreen);
-    }
-    return false;
-  }
-
-  /** The trail of herd `d`: its middle over the last seconds of real time to `ms` (`months` of them, each a `TRAIL_S_A_MONTH`), dots fading with age. */
-  private trail(ctx: CanvasRenderingContext2D, d: Herd, ms: number, toScreen: (p: [number, number]) => number[]): void {
-    const n = Math.ceil((this.months * TRAIL_S_A_MONTH) / TRAIL_STEP_S), fade = this.chosen < 0 || this.chosen === d.animal ? 1 : UNCHOSEN_ALPHA;
-    ctx.fillStyle = colourOf(d.animal);
-    for (let k = n; k >= 1; k--) {
-      const [x, y] = toScreen(herdAt(d, ms - k * TRAIL_STEP_S * 1000, this.world!.meta.cell_m));
-      ctx.globalAlpha = 0.85 * (1 - k / (n + 1)) * fade;
-      ctx.beginPath(); ctx.arc(x, y, TRAIL_DOT_PX, 0, 2 * Math.PI); ctx.fill();
-    }
-    ctx.globalAlpha = 1;
-  }
 }
