@@ -65,11 +65,15 @@ export const GRAVITY = 9.81;
 export const KEYS_ACROSS = 64;
 /** The texels a key takes in the key texture (members.wgsl). */
 export const KEY_TEXELS = 3;
-/** The epoch the times of keys are told from moves on by this many real seconds (walk-keys.ts); a sway of a whole number of cycles in it runs on across epochs (members.wgsl). */
+/** The epoch the times of keys are told from moves on by this many real seconds (walk-keys.ts); a sway or a round of a whole number of cycles in it runs on across epochs (members.wgsl). */
 export const KEYS_EPOCH_S = 1024.0;
-/** How far a grazing body's head end dips at most, as a share of its length (members.wgsl, walk-keys.ts). */
+/** The rounds a grazing body's head makes in `KEYS_EPOCH_S`, a whole number (lib/herd_poses.wgsl `graze_level`). */
+export const GRAZE_CYCLES = 32;
+/** The live layer is drawn this many times a second at least while a body grazes in view, so the frames of its round follow the clock (creatures.ts). */
+export const GRAZE_BEAT_HZ = 8.0;
+/** How far the head end of a body that eats with one head-down frame dips at most, as a share of its length (members.wgsl). */
 export const SWAY_GRAZE_DIP = 0.06;
-/** The cycles a grazing body's sway makes in `KEYS_EPOCH_S` (a whole number, members.wgsl, walk-keys.ts). */
+/** The cycles the sway of a body that eats with one head-down frame makes in `KEYS_EPOCH_S` (a whole number, members.wgsl). */
 export const SWAY_GRAZE_CYCLES = 400.0;
 /** How far a standing body's head end dips at most, as a share of its length (members.wgsl, walk-keys.ts). */
 export const SWAY_STAND_DIP = 0.012;

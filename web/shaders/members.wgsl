@@ -36,17 +36,21 @@ fn key_stand(k: Key) -> Stand {
   return Stand(at - vec2f(herds.whole.xy) * (herds.map.x / herds.map.y) - herds.corner.xy, vec2f(cos(k.heading), sin(k.heading)), k.phase0 + length(k.v) * s / max(k.stride, 1e-6));
 }
 
-// The sway of a body that stays in its place (not a walk or a run): its head end dips and rises a little, as a grazer's head does between
-// bites, a standing body's breath and a lying body's. A key that does not walk holds a draw of its body (0..1) where the gait's phase would
-// be, which tells bodies' sways apart. Per pose (`SWAY_*_DIP`, `SWAY_*_CYCLES`, lib/layout.wgsl): how far the head end dips at most, as a share of the
-// body's length, and the cycles it makes in one epoch of the keys' times (`KEYS_EPOCH_S`, a whole number, so the sway runs on from one epoch to the next).
-// The share of its length the dip is made of at its second turn (the wave: a bite's sharp dip, then a slower rise), and where that turn starts, radians.
+// The sway of a body that stays in its place and has no frames for it (not a walk or a run, nor a grazer whose head-down frames play its round: `graze_cell`): its
+// head end dips and rises a little, as a standing body's breath, a lying body's, and the head of a body that eats with one head-down frame (a taker at its kill). A key
+// that does not walk holds a draw of its body (0..1) where the gait's phase would be, which tells bodies' sways and rounds apart. Per pose (`SWAY_*_DIP`, `SWAY_*_CYCLES`,
+// lib/layout.wgsl): how far the head end dips at most, as a share of the body's length, and the cycles it makes in one epoch of the keys' times (`KEYS_EPOCH_S`, a whole
+// number, so the sway runs on from one epoch to the next).
+// The share of its length the dip is made of at its second turn (the wave: a sharp dip, then a slower rise), and where that turn starts, radians.
 const SWAY_SECOND = vec2f(0.15, 1.0);
 
-// How far the head end of the body of key `k` is dipped now, as a share of its length (0 where it walks or runs).
+// How many rounds of its grazing the body of key `k` has made now: the clock's, from the keys' epoch, and its own start (a draw of the body).
+fn graze_round(k: Key) -> f32 { return GRAZE_CYCLES * herds.time.y / KEYS_EPOCH_S + k.phase0; }
+
+// How far the head end of the body of key `k` is dipped now, as a share of its length (0 where it walks or runs, or plays frames).
 fn sway_dip(k: Key) -> f32 {
   var sway = vec2f(0.0);
-  if (k.pose == POSE_HEAD_DOWN) { sway = vec2f(SWAY_GRAZE_DIP, SWAY_GRAZE_CYCLES); }
+  if (k.pose == POSE_HEAD_DOWN && pose_frames(k.ent, POSE_HEAD_DOWN) <= 1) { sway = vec2f(SWAY_GRAZE_DIP, SWAY_GRAZE_CYCLES); }
   if (k.pose == POSE_STAND) { sway = vec2f(SWAY_STAND_DIP, SWAY_STAND_CYCLES); }
   if (k.pose == POSE_LIE) { sway = vec2f(SWAY_LIE_DIP, SWAY_LIE_CYCLES); }
   let a = WANDER_TAU * (sway.y * herds.time.y / KEYS_EPOCH_S + k.phase0);
@@ -123,7 +127,7 @@ fn member_vs(i: u32, n: u32) -> Walking {
   let single = on_its_own(k.len, herds.corner.w);
   if (k.alpha <= 0.0 || single <= 0.0 || k.ent < 0 || k.ent >= ANIMALS_N || herds.time.w < 0.5) { return walking_none(); }
   let st = key_stand(k);
-  let cell = key_cell(k.ent, k.pose, st.steps, st.heading);
+  let cell = key_cell(k.ent, k.pose, st.steps, graze_round(k), st.heading);
   if (!cell_loaded(k.ent, cell.k)) { return walking_none(); }
   let fill = animal_fill(k.ent, cell.k, cell.mirror, k.len);
   let dip = sway_dip(k) * k.len;

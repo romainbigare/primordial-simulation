@@ -10,12 +10,14 @@ use std::collections::BTreeMap;
 use view::layout::{numbers, records, Number};
 
 /// Numbers only the page holds, in both its languages: name, the one-line doc, the value.
-const PAGE_NUMBERS: [(&str, &str, Number); 42] = [
+const PAGE_NUMBERS: [(&str, &str, Number); 44] = [
     ("KEYS_ACROSS", "The keys of one row of the key texture (members.wgsl).", Number::Whole(64)),
     ("KEY_TEXELS", "The texels a key takes in the key texture (members.wgsl).", Number::Whole(3)),
-    ("KEYS_EPOCH_S", "The epoch the times of keys are told from moves on by this many real seconds (walk-keys.ts); a sway of a whole number of cycles in it runs on across epochs (members.wgsl).", Number::Real(1024.0)),
-    ("SWAY_GRAZE_DIP", "How far a grazing body's head end dips at most, as a share of its length (members.wgsl, walk-keys.ts).", Number::Real(0.06)),
-    ("SWAY_GRAZE_CYCLES", "The cycles a grazing body's sway makes in `KEYS_EPOCH_S` (a whole number, members.wgsl, walk-keys.ts).", Number::Real(400.0)),
+    ("KEYS_EPOCH_S", "The epoch the times of keys are told from moves on by this many real seconds (walk-keys.ts); a sway or a round of a whole number of cycles in it runs on across epochs (members.wgsl).", Number::Real(1024.0)),
+    ("GRAZE_CYCLES", "The rounds a grazing body's head makes in `KEYS_EPOCH_S`, a whole number (lib/herd_poses.wgsl `graze_level`).", Number::Whole(32)),
+    ("GRAZE_BEAT_HZ", "The live layer is drawn this many times a second at least while a body grazes in view, so the frames of its round follow the clock (creatures.ts).", Number::Real(8.0)),
+    ("SWAY_GRAZE_DIP", "How far the head end of a body that eats with one head-down frame dips at most, as a share of its length (members.wgsl).", Number::Real(0.06)),
+    ("SWAY_GRAZE_CYCLES", "The cycles the sway of a body that eats with one head-down frame makes in `KEYS_EPOCH_S` (a whole number, members.wgsl).", Number::Real(400.0)),
     ("SWAY_STAND_DIP", "How far a standing body's head end dips at most, as a share of its length (members.wgsl, walk-keys.ts).", Number::Real(0.012)),
     ("SWAY_STAND_CYCLES", "The cycles a standing body's sway makes in `KEYS_EPOCH_S` (a whole number, members.wgsl, walk-keys.ts).", Number::Real(250.0)),
     ("SWAY_LIE_DIP", "How far a lying body's head end dips at most, as a share of its length (members.wgsl, walk-keys.ts).", Number::Real(0.008)),

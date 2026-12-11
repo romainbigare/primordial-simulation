@@ -21,7 +21,7 @@ import { SlotTable, TakerCell, Takers, readTakers } from './herds';
 import type { CoverField } from './canopy';
 import { baked } from './animal-form';
 import { BodyRef, KeyBook } from './walk/walk-keys';
-import { HERD_SLOTS, SHADOW_REACH } from './layout';
+import { GRAZE_BEAT_HZ, HERD_SLOTS, SHADOW_REACH } from './layout';
 import { HerdView, herdDraw, herdUniforms, herdView } from './herd-view';
 import { WalkNav } from './walk/walk-nav';
 import { navOf } from './walk/walk-nav-of';
@@ -46,8 +46,8 @@ const PIXELS_A_DRAW = 1, REDRAW_HZ = [2, 60];
 /** While a body that steps is this many pixels long at least, its legs show: the layer beats at the pace of its gait (`GaitPace`, at most
  * 30 a second) whatever the pixels a draw say. */
 const GAIT_FROM_PX = 12;
-/** A head end that sways moves a pixel or more only where its body is this many pixels long at least: under it the layer does not beat for the sway
- * (members.wgsl `sway_dip`). */
+/** A head end that sways, or the head that lifts through the frames of a grazing round, moves a pixel or more only where its body is this many pixels long at
+ * least: under it the layer does not beat for it (members.wgsl `sway_dip`, lib/herd_poses.wgsl `graze_level`). */
 const SWAY_FROM_PX = 8;
 /** Where no body moves the layer is drawn when the next key begins or ends, and within these ms of now at least and at most. */
 const STILL_BEAT_MS = [1000 / REDRAW_HZ[1], 4000];
@@ -254,9 +254,9 @@ export class Creatures implements LiveLayer {
     const body = this.bodiesOf(groups, t), keys = this.keys ??= new KeyBook(gpu);
     const count = keys.update(body.refs, body.layout, t);
     for (const [ent, s] of keys.seen) animalsSeen(ent, s.lengthM, s.run, this.metres);
-    const metres = this.metres, gait = keys.steppingM / metres >= GAIT_FROM_PX, sways = keys.swayingM / metres >= SWAY_FROM_PX, fastest = Math.max(keys.fastestMs, sways ? keys.swayMs : 0);
-    this.hz = gait ? this.pace.fps() : Math.min(REDRAW_HZ[1], Math.max(REDRAW_HZ[0], fastest / metres / PIXELS_A_DRAW));
-    this.stillMs = fastest > 0 ? null : Math.min(Math.max((keys.nextS - t) * 1000, STILL_BEAT_MS[0]), STILL_BEAT_MS[1]);
+    const metres = this.metres, gait = keys.steppingM / metres >= GAIT_FROM_PX, sways = keys.swayingM / metres >= SWAY_FROM_PX, grazes = keys.grazingM / metres >= SWAY_FROM_PX, fastest = Math.max(keys.fastestMs, sways ? keys.swayMs : 0);
+    this.hz = gait ? this.pace.fps() : Math.min(REDRAW_HZ[1], Math.max(grazes ? GRAZE_BEAT_HZ : REDRAW_HZ[0], fastest / metres / PIXELS_A_DRAW));
+    this.stillMs = fastest > 0 || grazes ? null : Math.min(Math.max((keys.nextS - t) * 1000, STILL_BEAT_MS[0]), STILL_BEAT_MS[1]);
     this.changes = keys.changing;
     // (Their programs are made in their turn; the frames go on meanwhile, and they draw once they are.)
     const missing = notMade(gpu, ['members']);

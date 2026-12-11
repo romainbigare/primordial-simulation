@@ -32,10 +32,11 @@ test('every animal stands and lies dead, its poses follow one another cell by ce
   });
 });
 
-test('a pose with a cycle has at least four frames; a pose that is one picture has one', () => {
+test('a pose with a cycle has at least four frames, a grazing round three; a pose that is one picture has one', () => {
   for (const e of ANIMALS.entries) {
     for (const p of ['walk', 'run']) assert.ok(e.poses[p].frames === 0 || e.poses[p].frames >= 4, `${e.name} ${p}`);
-    for (const p of ['stand', 'head_down', 'lie', 'dead']) assert.ok(e.poses[p].frames <= 1, `${e.name} ${p}`);
+    for (const p of ['stand', 'lie', 'dead']) assert.ok(e.poses[p].frames <= 1, `${e.name} ${p}`);
+    assert.ok([0, 1, 3].includes(e.poses.head_down.frames), `${e.name} head_down`);
   }
 });
 
