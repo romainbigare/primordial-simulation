@@ -584,7 +584,8 @@ climate (1.4).
 ### 1.2 Liquid
 `flow::liquid` (`flow/liquid.rs` `fn liquid`), once a month after the air's steps, in this order: the bed's stores
 drain to the channels inside each cell (`drain::springs`); pore liquid moves between cells (`drain::under`); a cell of
-parts' land drains to its liquid (`drain::land_drains`); the runoff's pass (`runoff::surface`); the top and the deep
+parts' land drains to its liquid (`drain::land_drains`); the channels that lose liquid to their stores are found
+(`runoff::find_seeps`); the runoff's pass (`runoff::surface`); the top and the deep
 swap (`parts::mix`, 1.1); each body mixes its heat (`basin::mix`); last, gases dissolve (1.5). The sink into the bed's
 store ends each air step (`drain::sink`).
 
@@ -608,7 +609,23 @@ store ends each air step (`drain::sink`).
     pores beyond what its parts held at the last pass) down the samples' ways from each of its samples, by its share of
     the cell's area. A way reaches the body of the first pond sample on it (`bodies::Bodies::ways`). The liquid goes
     straight from the cell it leaves to the cell it reaches: it wets no cell between, and its fall's heat lands where it
-    lands.
+    lands. Only a channel that loses liquid to its bed gives to the cell it crosses (the next item).
+  - **A channel gives to the ground it crosses** (`runoff/seep.rs`). Before the pass, a cell is a loser when it is land
+    of no parts, its main channel ran over the past year (`World::liquid_flux`), its store under the bed has room, and the
+    liquid table lies under its channel's bed: the room at the channel's outlet sample (`Samples::up` the largest, which
+    drains a channel's source), at its own wetness index with no channel counted as soaked ground, is above none
+    (`inside::has_room_at`, found with no sort). The cells' stores gain by `springs` as before, whatever the table. A
+    loser loses to its store, by Darcy's law at a unit gradient through its wetted bed, `bed_seep` × the channel's width
+    (`Physics::channel`) × its length in the cell (the samples up the way the most drains through, while they drain a
+    channel's source) × the month, no more than runs through and no more than the store's room. In the pass each
+    sample's liquid is summed by kind for the loser below it (`Seeps::add`); losers from the last down take their share
+    (`Seeps::lose`) from the cell where that liquid ends, and book it as the cell's ground passes it on to the loser's
+    store: the river's own liquid, never mixed with the ground it crosses, with its heat, and its fall's heat lands in the
+    loser's ground. The sample's discharge below it is less by what it lost. So a small river over an empty store is kept
+    within a few cells, a large one loses a small share a cell, and a loser over a full store or on wet land loses
+    nothing. **Known limits:** what a body sends over its pass loses nothing in the channels below; the losers are those of
+    the past year's flow, and the liquid lost lands with the heat it ran at, not the bed's; a loser's channel is the
+    main channel alone, its tributaries inside the cell join it.
   - The bodies come in turn, each before the body its pass leads to (`runoff::stand`): what its parts hold stands at one
     level over its samples (`level::level_with`), no higher than its pass, the pores of the ground it newly covers
     filling first (`parts::pores_first`). The level is found exactly, by halving between sample heights. Each cell whose

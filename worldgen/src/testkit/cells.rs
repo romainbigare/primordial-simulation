@@ -77,6 +77,13 @@ pub fn put(w: &mut World, k: usize, i: usize, mol: f64) {
     hold_ground(w, i, t);
 }
 
+/// `vol` m³ of the liquid poured on cell `i`, warm enough to be liquid.
+pub fn pour(w: &mut World, i: usize, vol: f64) {
+    let t = w.t_ground(i).max(w.chem.subs[super::LIQUID].melt + 5.0);
+    put(w, super::LIQUID, i, vol / w.chem.molar_volume(super::LIQUID, Phase::Liquid));
+    hold_ground(w, i, t);
+}
+
 /// `kg` per m² of substance `k` put on the ground of cell `i` at its temperature (booked as an edit).
 pub fn put_kg_m2(w: &mut World, k: usize, i: usize, kg: f64) {
     let mol = kg * w.mesh.cells().area()[i] / w.chem.subs[k].molar_mass;

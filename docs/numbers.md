@@ -232,7 +232,7 @@ law of its main burning from there.
 | `hold` | 2 kg/m² | standing mass that halves what liquid carries off and how fast loose solids creep | none found | tuned, first guess |
 | `bed_depth` | 30 m | depth of the weathered zone of the bed | weathered basement is 10 to 60 m deep (Chilton and Foster 1995, from memory) | anchored |
 | `bed_porosity` | 0.02 | its specific yield | weathered basement 0.01 to 0.05 (from memory) | anchored |
-| `bed_seep` | 3e-6 m/s | its hydraulic conductivity | saprolite aquifers pass 4 to 50 m² a day (checked in part) | anchored |
+| `bed_seep` | 3e-6 m/s | its hydraulic conductivity, and of the bed of a channel that loses liquid to it, at a unit gradient (`runoff/seep.rs`) | saprolite aquifers pass 4 to 50 m² a day (checked in part). A streambed's own value is not anchored to one number: pooled riverbed conductivities lie from under 1e-9 to over 1e-2 m/s, mostly 1e-7 to 1e-3 (Calver 2001, from its abstract only), and this value lies inside that range | anchored (store), streambed range only |
 | `hill` | 250 m | half the spacing of a cell's channels | drainage densities of 1 to 5 km/km² (Horton 1945; Strahler 1957, from memory) | anchored |
 | `channel_width` | 7.2 m | width of a channel that carries 1 m³/s | w = 7.2 Q^0.5 over the world's rivers (Moody and Troutman 2002) | anchored |
 | `channel_width_exp` | 0.5 | power of discharge width grows as | b about 0.5 (Leopold and Maddock 1953) | anchored |

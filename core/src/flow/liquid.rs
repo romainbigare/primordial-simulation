@@ -9,7 +9,7 @@ use super::{
     parts::{Leaves, LAND},
     potential::apply,
     range,
-    runoff::surface,
+    runoff::{find_seeps, surface},
     Scratch,
 };
 use crate::{
@@ -121,7 +121,8 @@ pub(super) fn liquid(w: &mut World, s: &mut Scratch, dt: f64) {
     let mut off = OffLand::new(s);
     under(w, s, &liq, tmin, dt, &mut off);
     land_drains(w, s, (&liq, tmin), &slope, dt);
-    surface(w, s, (&liq, tmin), (&slope, &runs, Some(off)), dt);
+    let losers = find_seeps(w, s, tmin, dt);
+    surface(w, s, (&liq, tmin), (&slope, &runs, Some(off), losers), dt);
     let mixed = super::parts::mix(w, s, dt);
     cells_state(w, s, &mixed, false);
     super::basin::mix(w, s);
@@ -136,7 +137,7 @@ pub(super) fn settle(w: &mut World, s: &mut Scratch) {
     let (tmin, tmax) = range(&s.state.tg);
     let liq = s.liquids(&w.chem, (tmin, tmax), true);
     let none = vec![0.0; w.mesh.cells().n()];
-    surface(w, s, (&liq, tmin), (&none, &none, None), 0.0);
+    surface(w, s, (&liq, tmin), (&none, &none, None, Vec::new()), 0.0);
 }
 
 /// The slope of the surface of each ground node down its steepest way (`Level::steepest`) to the lower neighbours (by

@@ -16,6 +16,7 @@ mod load;
 mod moves;
 mod pass;
 mod pick;
+mod seep;
 mod send;
 mod stand;
 use super::{
@@ -48,5 +49,7 @@ use pass::sheet_kept;
 pub(super) use pass::surface;
 pub use pass::SHEET_LOAD_G;
 pub(super) use pick::{land_t, loose_share};
+pub(super) use seep::{find as find_seeps, Loser};
+use seep::{lose, Seeps};
 use send::send;
 use stand::{soaks, stand, Ground};

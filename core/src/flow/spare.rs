@@ -10,6 +10,8 @@ pub(super) struct Spare {
     pub(super) response: Vec<f64>,
     /// What runs through each of the terrain's samples in the runoff's pass, mol and kg (`runoff::surface`)
     pub(super) samples: Vec<[f64; 2]>,
+    /// The nearest channel that loses liquid under each of the terrain's samples (`runoff::seep::Seeps`), none between passes
+    pub(super) near: Vec<u16>,
     /// What each cell picks up in the runoff's pass, a row of the solids then the heat (`runoff::pick_up`)
     pub(super) picked: Vec<f64>,
     /// The pools of the load's key samples, all none between passes (`runoff::load::Pools`)

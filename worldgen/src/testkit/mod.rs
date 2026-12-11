@@ -14,10 +14,10 @@ mod worlds;
 pub use books::{node_totals, open_air, Books, AIR_COLUMN, OPEN_CAP};
 pub use card::{card, Square, Stand, COLD_K, FROM, SQUARES, WARM_K};
 pub use cells::{
-    copy, cover, empty_cell, garden, ground_of, hold_ground, in_all, loam, put, put_kg_m2, set_amount, set_heat, set_loam, set_pores,
+    copy, cover, empty_cell, garden, ground_of, hold_ground, in_all, loam, pour, put, put_kg_m2, set_amount, set_heat, set_loam, set_pores,
     takers, takers_month,
 };
-pub use ground::{creep, flat_round, flatten, flow_step, loose_volume};
+pub use ground::{creep, dry_channel, flat_round, flatten, flow_step, loose_volume};
 pub use mild::{dry_land, dry_lands, inland, living, mild_kind, mild_land, small_world, start, with_more_substances, MILD_HARDY, MILD_LAT};
 pub use substances::{
     ABSORBER, BURN, BURNING_GAS, CHAR, DISSOLVED, DISSOLVING, FIX_GAS, FRAME, FREE_6, LIQUID, MATTER, MINERAL, MINERAL_BREAKS, OX, OXIDE_6,

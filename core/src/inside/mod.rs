@@ -12,7 +12,7 @@ mod wet;
 
 pub use at::{at, At};
 pub use places::{flood_foot, patch_ground, PatchGround};
-pub use shares::{deficit_at, soil_held, soil_level, Means};
+pub use shares::{deficit_at, has_room_at, soil_held, soil_level, Means};
 pub use wet::{aired, airless, channel_share, drains_source, flowing, land_filled, rest, saturated, saturated_share, Sorted, WetGround};
 pub(crate) use wet::{sort_samples, wet_land};
 

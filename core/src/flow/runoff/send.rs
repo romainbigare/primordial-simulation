@@ -35,15 +35,15 @@ pub(super) fn runs_off(
 }
 
 /// Each cell sends what runs off it (`runs_off`) down the samples' ways from each of its samples, by its share of the
-/// cell's area, to the cells and the bodies' parts the ways reach, with that share of its heat (`Bodies::ways`; what
+/// cell's area (the channels that lose liquid to their stores sum what runs through them, `Seeps::add`), to the cells
+/// and the bodies' parts the ways reach, with that share of its heat (`Bodies::ways`; what
 /// reaches its own ground stays, its own part's where it reaches one). All leave as the pass starts; what stands in a
 /// cell moves by what the liquids `liq` that come or go give or take of it (`gains`).
 pub(super) fn send(
     w: &World,
     s: &Scratch,
     b: &Bodies,
-    h: &mut Held,
-    x: &mut Crossings,
+    (h, x, seeps): (&mut Held, &mut Crossings, &mut Seeps),
     (liq, slope, runs, mm): (&[usize], &[f64], &[f64], &[f64]),
     (room, dt): (&[f64], f64),
 ) {
@@ -60,6 +60,7 @@ pub(super) fn send(
         let (k, i) = (k as usize, b.cell_of[k as usize] as usize);
         if off[i] > 0.0 {
             h.runs(k, [sent[i][0] * b.share[k], sent[i][1] * b.share[k]]);
+            seeps.add(k, &h.q[i * width..(i + 1) * width], off[i] * b.share[k]);
         }
     }
     // What each cell sends, its row and what it takes from what stands there, as the pass starts: what it then gets does

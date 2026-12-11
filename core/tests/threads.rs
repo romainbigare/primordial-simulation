@@ -46,6 +46,21 @@ fn the_threads_and_the_chunks_change_nothing() {
     }
 }
 
+/// A channel over empty stores, which it fills as it loses liquid to them (`flow::runoff::seep`), six months on 1 and on 4
+/// threads: the same world.
+#[test]
+fn the_threads_change_nothing_where_a_channel_loses_to_its_bed() {
+    let channel = |threads: usize| {
+        let pool = rayon::ThreadPoolBuilder::new().num_threads(threads).build().expect("a pool");
+        pool.install(|| {
+            let mut w = worldgen::testkit::squares(3, 16, 16);
+            worldgen::testkit::dry_channel(&mut w, false, (6, 3e8));
+            serde_json::to_string(&w).expect("a world serialises")
+        })
+    };
+    assert!(channel(1) == channel(4), "4 threads changed the world");
+}
+
 /// A small globe (8 x 4 air nodes, each its own block, so the wind runs on every link and its gases and heat on the
 /// pool) a year on 1 and on 4 threads: the same world.
 #[test]

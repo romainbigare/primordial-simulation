@@ -5,11 +5,12 @@ use super::*;
 /// What runs through each sample in the pass, mol and kg: what the cells and the bodies sent into the samples' ways
 /// (`flux`), summed down them in one pass over the samples in no pond from the last the flood reached to the first
 /// (`Bodies::down`), so each sample is summed before the one its liquid runs to; a sample of a body takes what reaches
-/// it. A sample nothing runs through adds nothing.
-pub(super) fn discharge(w: &World, b: &Bodies, flux: &mut [[f64; 2]]) {
+/// it. A sample nothing runs through adds nothing, and the sample where a channel loses liquid passes on less
+/// (`Seeps::passes`).
+pub(super) fn discharge(w: &World, b: &Bodies, seeps: &Seeps, flux: &mut [[f64; 2]]) {
     let s = w.terrain_samples();
     for &k in &b.down {
-        let (f, j) = (flux[k as usize], s.to[k as usize] as usize);
+        let (f, j) = (seeps.passes(k as usize, flux[k as usize]), s.to[k as usize] as usize);
         if f != [0.0; 2] {
             (flux[j][0], flux[j][1]) = (flux[j][0] + f[0], flux[j][1] + f[1]);
         }

@@ -131,10 +131,11 @@ fn what_leaves_a_body_over_its_pass_arrives_in_the_body_below() {
 }
 
 /// What runs through a sample is what the samples above it pass on (those whose liquid runs to it, but those of a body,
-/// which keeps what reaches it) and its own share of its cell's runoff, by its share of the cell's area: on the
-/// island's equal samples, every sample of a cell in no body that lies in no body and is no body's pass runs what runs
-/// through those of its samples that nothing runs into (all alike) and what runs into it, to the rounding of the
-/// moving averages' 32-bit numbers.
+/// which keeps what reaches it) and its own share of its cell's runoff, by its share of the cell's area, less what the
+/// channels above it lost to their beds (`flow::runoff::seep`): on the island's equal samples, every sample of a cell in
+/// no body that lies in no body and is no body's pass runs what runs through those of its samples that nothing runs
+/// into (all alike) and what runs into it, to the rounding of the moving averages' 32-bit numbers, or less; and in
+/// cells with no channel that lost liquid above them it is exactly that.
 #[test]
 fn the_discharge_at_a_sample_is_what_the_samples_above_it_pass_on() {
     let w = world();
@@ -155,11 +156,13 @@ fn the_discharge_at_a_sample_is_what_the_samples_above_it_pass_on() {
         let heads: Vec<f64> = ks.iter().filter(|&&k| from[k] == 0.0).map(|&k| w.discharge[k] as f64).collect();
         let Some(&own) = heads.first().filter(|&&x| x > 0.0) else { continue };
         assert!(heads.iter().all(|&x| (x / own - 1.0).abs() < 1e-6), "cell {i}: its first samples send {heads:?}");
+        let mut kept = true;
         for &k in &ks {
             let d = w.discharge[k] as f64;
-            assert!((d - from[k] - own).abs() <= 1e-5 * d, "cell {i}, sample {k}: {d} through it, {} from above, {own} its own", from[k]);
+            assert!(d <= (from[k] + own) * (1.0 + 1e-5), "cell {i}, sample {k}: {d} through it, {} from above, {own} its own", from[k]);
+            kept &= (d - from[k] - own).abs() <= 1e-5 * d;
         }
-        checked += 1;
+        checked += usize::from(kept);
     }
     println!("{checked} cells checked");
     assert!(checked >= 10, "{checked} cells checked");

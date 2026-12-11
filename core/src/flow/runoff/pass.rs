@@ -11,7 +11,7 @@ pub(in crate::flow) fn surface(
     w: &mut World,
     s: &mut Scratch,
     (liq, tmin): (&[usize], f64),
-    (slope, runs, off): (&[f64], &[f64], Option<OffLand>),
+    (slope, runs, off, losers): (&[f64], &[f64], Option<OffLand>, Vec<Loser>),
     dt: f64,
 ) {
     let (q, vol, pores) = movable_now(w, s, liq, tmin);
@@ -27,19 +27,21 @@ pub(in crate::flow) fn surface(
     }
     let mut h = Held { q, vol, width: liq.len() + 1, part: s.state.held.iter().map(|v| vec![0.0; v.m3.len()]).collect(), into };
     let mm: Vec<f64> = liq.iter().map(|&k| s.sp[k].mm).collect();
-    send(w, s, &b, &mut h, &mut x, (liq, slope, runs, &mm), (&pores, dt));
+    let mut seeps = Seeps::of(losers, &b, &w.terrain_samples(), (h.width, std::mem::take(&mut s.spare.near)));
+    send(w, s, &b, (&mut h, &mut x, &mut seeps), (liq, slope, runs, &mm), (&pores, dt));
+    let deep = lose((w, s, &b), &mut seeps, (&mut h, &mut x), (liq, &mm, dt));
     let (levels, came) = stand(s, &b, &mut h, (&mut x, &mut edge), (liq, &mm, w.edges_open()));
     s.basin.level = levels;
     s.state.held =
         std::mem::take(&mut h.part).into_iter().zip(&s.state.held).map(|(m3, was)| Holding { ponds: was.ponds.clone(), m3 }).collect();
     if dt > 0.0 {
-        discharge(w, &b, &mut h.into);
+        discharge(w, &b, &seeps, &mut h.into);
     }
     let flux = h.into;
     // The cells a sheet stood over as the pass began: their channels carry its mud (`SHEET_LOAD_G`).
     let sheeted: Vec<usize> = (0..s.state.sheet.len()).filter(|&i| s.state.sheet[i] > 0.0).collect();
     age_sheets(w, s, dt);
-    book_all(w, s, liq, &[&x, &edge]);
+    book_all(w, s, liq, &[&x, &edge, &deep]);
     if !edge.a.is_empty() {
         let heat: f64 = edge.rows.chunks_exact(edge.width).map(|r| r[edge.width - 1]).sum();
         (w.counts.edge_liquid[0], w.counts.edge_liquid[1]) = (w.counts.edge_liquid[0] + came, w.counts.edge_liquid[1] + heat);
@@ -50,7 +52,7 @@ pub(in crate::flow) fn surface(
     if let Some(off) = off.filter(|_| dt > 0.0) {
         follow_load(w, s, &b, (&x, &edge), (&flux, liq, tmin), (off, &sheeted), dt);
     }
-    (s.bodies, s.spare.samples) = (b, flux);
+    (s.bodies, s.spare.samples, s.spare.near) = (b, flux, seeps.into_room());
 }
 
 /// What each cell holds that may move as the pass goes (`basin::movable`: rows of the liquids then the heat; and the

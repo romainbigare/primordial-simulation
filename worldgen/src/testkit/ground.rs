@@ -61,3 +61,24 @@ pub fn loose_volume(w: &World, i: usize) -> f64 {
     let t = w.t_ground(i);
     (0..w.chem.ns()).filter(|&k| w.chem.phase(k, t) == Phase::Solid).map(|k| w.g(k, i) * w.chem.molar_volume(k, Phase::Solid)).sum()
 }
+
+/// A channel on the dry island `w`, the stores of the bed all empty (`full`: all full): `vol` m³ of liquid poured on its
+/// highest cell each month for `months` months, each followed by the whole month of the world (`pcore::step`, which
+/// the channels' liquid and what the cells carry as of the last survey need). The highest cell.
+pub fn dry_channel(w: &mut World, full: bool, (months, vol): (usize, f64)) -> usize {
+    pcore::step(w);
+    let (n, p) = (w.mesh.cells().n(), w.cfg.phys);
+    let top = (0..n).max_by(|&a, &b| w.surface_z(a).total_cmp(&w.surface_z(b))).expect("a cell");
+    let (mv, sub) = (w.chem.molar_volume(LIQUID, Phase::Liquid), w.chem.subs[LIQUID].clone());
+    for i in 0..n {
+        let m = if full { p.bed_porosity * p.bed_depth * w.mesh.cells().area()[i] / mv } else { 0.0 };
+        (0..w.chem.ns()).for_each(|k| set_amount(w, Node::new(Class::Deep, i), k, 0.0));
+        set_amount(w, Node::new(Class::Deep, i), LIQUID, m);
+        set_heat(w, Node::new(Class::Deep, i), m * (sub.cp * 285.0 + sub.lf));
+    }
+    for _ in 0..months {
+        pour(w, top, vol);
+        pcore::step(w);
+    }
+    top
+}

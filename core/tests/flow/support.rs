@@ -4,7 +4,8 @@ use pcore::chem::Phase;
 use pcore::store::Class;
 use pcore::units::DAY;
 use pcore::World;
-use worldgen::testkit::{hold_ground, put, LIQUID};
+pub(crate) use worldgen::testkit::pour;
+use worldgen::testkit::LIQUID;
 
 /// One step of radiation and the air.
 pub(crate) const DT: f64 = 3.0 * DAY;
@@ -33,13 +34,6 @@ pub(crate) fn pair(w: &World) -> Option<(usize, usize)> {
     };
     let (a, b) = (0..n).filter(|i| i % gw + 1 < gw).map(|i| (i, i + 1)).find(|&(a, b)| warm_land(a) && warm_land(b))?;
     Some(if w.surface_z(a) >= w.surface_z(b) { (a, b) } else { (b, a) })
-}
-
-/// `vol` m³ of the liquid poured on cell `i`, warm enough to be liquid.
-pub(crate) fn pour(w: &mut World, i: usize, vol: f64) {
-    let t = w.t_ground(i).max(w.chem.subs[LIQUID].melt + 5.0);
-    put(w, LIQUID, i, vol / w.chem.molar_volume(LIQUID, Phase::Liquid));
-    hold_ground(w, i, t);
 }
 
 /// The liquid on the ground of cell `i`, m³.

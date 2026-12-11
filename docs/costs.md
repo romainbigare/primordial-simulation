@@ -62,6 +62,20 @@ The cost of the takers by difference of Cover between a run with and one without
 The target of `review/roadmap.md` 5.4 is under 40 µs a land cell and month. **It is not met**: the takers cost 100 to
 240 µs, 2.5 to 6 times over, and the whole month costs 340 µs a land cell at size 32. The spread of the 64 rows is the noise of the machine.
 
+**The channels that lose liquid to their stores** (`flow/runoff/seep.rs`, laws.md 1.2). A month, only where a cell's main
+channel ran last month and its store has room (N samples, n cells; N is 0.26, 1.0 and 4.2 million at 32, 64 and 128):
+`find` about 6 reads a land cell, and for each such cell one walk over its 256 samples (`has_room_at`, no sort) and the
+means of its ground; in the pass one sweep over the samples in no pond to mark each with the nearest loser under it
+(3 N reads and writes), one read a sample in the sends, 7 adds a sample that has a loser under it, and one read a
+sample in the discharge. It adds no sort, and no pass over the cells that a month has not. Measured on one thread
+(`RAYON_NUM_THREADS=1`, seed 1, band 20,65, `--roster`, 4 years), the old and the new alternating on a shared machine
+(load 3 to 7, so the times are noisy by 10 % or more): `find` 0.9 ms a month at 32 and 2.7 to 3.5 ms at 64, the
+pass 5 ms more at 64 and no more at 32, against `ms_liquid` of 16 and 92 ms a month: 5 % at 32 and 7 to 9 % at 64.
+The lowest of 5 runs of 8 years each, alternating, `ms_liquid` ms a year: 194 and 215 at 32 (+11 %), 1105 and 1299
+at 64 (+18 %), where `ms_air`, which the change does not touch, also read 176 and 176 (0 %) and 833 and 890 (+7 %).
+Memory: one `u16` a sample kept between passes (`Spare::near`): 0.5, 2.1 and 8.4 MB at 32, 64 and 128, and 8 numbers a
+loser a pass. `World::edit` and `World::settle` do no new work (a settle runs over no time and finds no loser).
+
 | Memory | 32 | 64 | 128 |
 |---|---|---|---|
 | One world, loaded (MB) | 11 | 36 | 133 |

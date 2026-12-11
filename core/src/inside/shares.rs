@@ -45,6 +45,20 @@ pub fn deficit_at(ph: &Physics, m: Means, t: f64, c: f64) -> f64 {
     (d - ph.soil_m * (t - c)).clamp(0.0, most)
 }
 
+/// Whether a point of wetness index `t` has room above none (`deficit_at`) in a cell of means `m` whose points, each of
+/// equal area, have the indices `twi`, found without the level the table departs about (`soil_level`): a point has no room
+/// at and over the level `t` less the cell's room over `soil_m`, and the mean room grows with the level until it is the
+/// cell's, so the point has room where the mean room at that level, which is that of each point's index under `t`
+/// (`soil_m` per unit, within none and the most), is under the cell's. No sort, no level: a walk over the points.
+pub fn has_room_at(ph: &Physics, m: Means, twi: impl Iterator<Item = f64>, t: f64) -> bool {
+    let [d, most] = m.deficit(ph);
+    if d <= 0.0 || d >= most {
+        return d > 0.0;
+    }
+    let (room, n) = twi.fold((0.0, 0usize), |(room, n), x| (room + (ph.soil_m * (t - x)).clamp(0.0, most), n + 1));
+    room < d * n as f64
+}
+
 /// The liquid a point of wetness index `t` holds in its loose ground, of a cell of means `m` whose index's level is `c`
 /// (`soil_level`), as a depth, m: the cell's, departed as its table does (`deficit_at`), within none and its pores
 /// full; full where it is saturated.

@@ -7,6 +7,7 @@ mod drainage;
 mod load;
 mod plateaus;
 mod pores;
+mod seep;
 mod shores;
 mod snow;
 mod solutes;

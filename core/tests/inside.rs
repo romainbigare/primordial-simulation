@@ -1,7 +1,7 @@
 //! Inside a cell (laws.md 0, `pcore::inside`): the liquid in a cell's soil lies over its ground by how much liquid
 //! gathers at each point, and keeps the cell's mean exactly.
 
-use pcore::inside::{deficit_at, saturated, soil_held, soil_level, Means};
+use pcore::inside::{deficit_at, has_room_at, saturated, soil_held, soil_level, Means};
 use pcore::Physics;
 
 /// The liquid in its pores, its pores' room and what stands, m: a cell over field capacity, its table in its loose
@@ -29,6 +29,26 @@ fn the_table_keeps_its_mean_over_a_cell() {
         held.windows(2).all(|p| p[1] >= p[0]) && held.iter().all(|&h| (0.0..=MEANS.pores).contains(&h)),
         "the soil holds more where more gathers"
     );
+}
+
+/// A point has room above none where the table, found about its level, leaves it some: `has_room_at` finds that with no
+/// level, over cells whose pores are over or under field capacity, whose stores are full or empty or between, and points
+/// from the lowest of the index to the highest.
+#[test]
+fn room_at_a_point_is_found_without_the_level() {
+    let ph = Physics::default();
+    let twi: Vec<f64> = (0..48).map(|p| -3.0 + 0.3 * ((p * 7) % 48) as f64).collect();
+    let area = vec![1.0 / 48.0; 48];
+    let cells = (0..4).flat_map(|a| (0..6).map(move |b| (a, b)));
+    for (pore, store) in cells {
+        let m =
+            Means { pore: [0.05, 0.1, 0.16, 0.2][pore], pores: 0.2, stands: 0.0, store: [0.0, 0.2, 0.4, 0.6, 0.6, 0.7][store], field: 0.5 };
+        for t in (-4..14).map(|p| p as f64) {
+            let c = soil_level(&ph, &twi, &area, m);
+            let room = c.map_or(m.deficit(&ph)[0] > 0.0, |c| deficit_at(&ph, m, t, c) > 0.0);
+            assert_eq!(has_room_at(&ph, m, twi.iter().copied(), t), room, "{m:?} at {t}");
+        }
+    }
 }
 
 /// A valley floor saturates before its ridge: where the most liquid gathers on the terrain's samples (the sample that

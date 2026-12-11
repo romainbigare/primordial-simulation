@@ -277,7 +277,7 @@ pub(super) fn full_store(p: &crate::Physics, area: f64) -> f64 {
 }
 
 /// Volume of the liquid in the store under each ground node, m³ (dissolved gas adds none).
-fn stores(w: &World, s: &Scratch, tmin: f64) -> Vec<f64> {
+pub(super) fn stores(w: &World, s: &Scratch, tmin: f64) -> Vec<f64> {
     let n = w.mesh.cells().n();
     let mut vol = vec![0.0; n];
     for k in (0..w.chem.ns()).filter(|&k| s.sp[k].boil > tmin) {
