@@ -1,5 +1,10 @@
 {
   "worlds": {
+    "herds": {
+      "about": "a miniature world for the animals' fast play: seed 1, size 12, one rise, one kind of cover from year 2 and the five starting kinds of takers that take no prey in year 3 (made in 1 s), saved in late summer of year 5",
+      "run": ["--seed", "1", "--size", "12", "--shape", "one", "--fauna-year", "3"],
+      "at": 5.75
+    },
     "seed1": {
       "about": "the page's own world: seed 1, size 32, band 20,65, the six starting kinds, the takers in year 52",
       "run": ["--seed", "1", "--size", "32", "--band", "20,65", "--roster", "--fauna-year", "52"],
@@ -78,6 +83,15 @@
     }
   },
   "sets": {
+    "herds": {
+      "about": "the miniature world `herds` for the film of the animals' fast play (`play`): the whole island, and a few squares of it from near",
+      "world": "herds",
+      "views": [60, 30, 10],
+      "cost_views": [60, 30, 10],
+      "scenes": [
+        { "name": "island", "about": "the island's middle", "at": [6, 6] }
+      ]
+    },
     "owner": {
       "about": "the owner's world in July of year 20: the places a look at the animals starts from, from far (3 m a pixel) to as a phone zoomed in far (0.02)",
       "world": "owner",
