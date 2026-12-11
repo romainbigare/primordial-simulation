@@ -160,7 +160,7 @@ export class Live {
       // message finds the frames before it taken.
       if (m.kind === 'frame' && !m.edited && !this.policy.held() && (this.later.length > 0 || this.policy.busy())) { this.later.push(m); this.poll(); return; }
       this.flush();
-      take(m);
+      this.take(m);
     };
     this.worker.postMessage({ cmd: 'init', wasm }, [wasm]);
     if (document.hidden) this.worker.postMessage({ cmd: 'sight', on: true });

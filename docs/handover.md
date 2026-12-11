@@ -635,8 +635,10 @@ Where the world cannot do it (nothing to burn), the tool says why in plain words
 
 ### 11.2 One timeline
 
-An action lands at the next step boundary and is saved in the tape as an edit event. A stroke can be undone. To see
-"200 years later" the player goes on and watches. **Planned:** a save before each action (a file, not a second
+An action lands at the next step boundary and is saved in the tape as an edit event. A stroke can be undone, until the
+next month lands. There is no pause: a tool is used on the running world. While a tool is in the hand the world runs at
+real time at most, so the tool answers at once; it holds still while a stroke runs and while a flood's course runs (the
+date waits; `web/src/gear-hold.ts`, 10.6). To see "200 years later" the player goes on and watches. **Planned:** a save before each action (a file, not a second
 timeline); a "then and now" view against the snapshot of the action's year; "what happened since" as a short story.
 
 ### 11.3 How the tools are built (must)
