@@ -84,8 +84,59 @@ pub(super) fn cell(w: &World, d: &mut Chunk, p: &Parts, i: usize, dt: f64) {
     moves.open(w, i, Node::new(Class::Life, i));
     let a = around(w, moves, p, i);
     let keep = c.keep;
+    let probing = PROBE_CELLS.lock().map(|l| l.contains(&i)).unwrap_or(false);
+    super::light::LC.with(|c| c.set([0.0, 0.0, 1.0]));
+    let (b0, l0, s0) = (counts.cover_budget, counts.cover_lost, counts.seeds);
+    let n_ran = counts.ran.len();
     let (b, caught) = live(w, c, p, &a, (i, dt), counts);
+    if probing {
+        let mm = p.mm(&w.chem);
+        let act = counts.ran.get(n_ran).map_or(0.0, |r| (0..crate::cover::SLOTS).map(|x| r.1.slots[x].act as f64).fold(0.0, f64::max));
+        let rec = Probe {
+            cell: i,
+            flow: std::array::from_fn(|k| counts.cover_budget[k] - b0[k]),
+            lost: std::array::from_fn(|k| counts.cover_lost[k] - l0[k]),
+            seeds: std::array::from_fn(|k| counts.seeds[k] - s0[k]),
+            t: a.t,
+            liquid: a.liquid,
+            w: a.soak.moist,
+            filled: a.soak.filled,
+            act,
+            kg: (0..crate::cover::SLOTS).filter(|&x| c.root[x] != crate::cover::NO_ROOT).map(|x| c.kg(&mm, x)).sum(),
+            light: a.light,
+            gas: a.gas,
+            thirst: a.thirst,
+            lc: super::light::LC.with(|c| c.get()),
+            fuel: { let e = p.content(&w.chem); (0..crate::cover::SLOTS).filter(|&x| c.root[x] != crate::cover::NO_ROOT).map(|x| c.mol[x][crate::cover::FUEL].max(0.0) * e[crate::cover::FUEL]).sum() },
+        };
+        if let Ok(mut l) = PROBE_LOG.lock() {
+            l.push(rec);
+        }
+    }
     // The light its aside node set aside for it (`Cover::keep`), as far as the node holds it.
     let set_aside = (keep as f64 * caught).min(moves.heat(w, Node::aside(i))).max(0.0);
     c.e = crate::life::book(w, moves, (i, a.t), (c.e, set_aside), c.cap(&w.chem, p) * a.t, &b);
 }
+
+/// PROBE: what a probed cell's month was.
+#[derive(Clone, Debug)]
+pub struct Probe {
+    pub cell: usize,
+    pub flow: [f64; 18],
+    pub lost: [f64; 8],
+    pub seeds: [f64; 5],
+    pub t: f64,
+    pub liquid: f64,
+    pub w: f64,
+    pub filled: f64,
+    pub act: f64,
+    pub kg: f64,
+    pub light: f64,
+    pub gas: f64,
+    pub thirst: f64,
+    pub fuel: f64,
+    pub lc: [f64; 3],
+}
+/// PROBE: the cells probed and what they did.
+pub static PROBE_CELLS: std::sync::Mutex<Vec<usize>> = std::sync::Mutex::new(Vec::new());
+pub static PROBE_LOG: std::sync::Mutex<Vec<Probe>> = std::sync::Mutex::new(Vec::new());

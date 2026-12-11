@@ -13,4 +13,9 @@ use light::{drink, light};
 pub use live::live;
 use step::remember;
 pub(in crate::cover) use step::Slot;
-pub use step::{step, Books};
+pub use step::{step, Books, Probe, PROBE_CELLS, PROBE_LOG};
+
+/// PROBE: the key liquid a leaf draws per unit of the light reaction in the air `a`.
+pub fn probe_drink(chem: &crate::chem::Chemistry, p: &super::Parts, a: &crate::cover::Around) -> (f64, f64, f64) {
+    drink(chem, p, a)
+}

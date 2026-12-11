@@ -3,6 +3,7 @@
 mod args;
 mod chem;
 mod garden;
+mod rootdry;
 mod numbers;
 mod render;
 mod report;
@@ -74,6 +75,7 @@ fn main() {
         "view" => view(&args),
         "cells" => cells(&args),
         "garden" => garden::run(&args),
+        "rootdry" => rootdry::run(&args),
         "card" => card(&args),
         "planet" => planet(&args),
         "chem" => chem::run(),

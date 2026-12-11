@@ -88,6 +88,18 @@ pub const USAGE: &str = "usage:
     --from FILE           the snapshot at the start of the bare year (snap_00001_00.bin.gz)
     --covered FILE        the snapshot at the start of the last year but one, with its cover, for the control
     --world FILE          the snapshot of the world at the end, 300 years on
+  ew rootdry  (a probe) the month-by-month budget of a dry kind in a garden
+    --from FILE           the snapshot at the start of the bare year (snap_00001_00.bin.gz)
+    --cells LIST          the cells, a comma list
+    --years N             the years run (300)
+    --bare N              1: print the bare year only
+    --world FILE          a snapshot to step with its own laws instead (with --place ROW --moist M --frost K --kg KG)
+    --survey N            1: print every open land cell's rain, mass and kinds
+    --place ROW           the starting kind put in each cell
+    --moist M             its moisture gene
+    --kg KG               its kg per m2
+    --store G, --leaf G, --seed G   its store, leaf and seed genes
+    --frost K             the frost gene of the cases
   ew chem     print chemistry 0 as a table
   ew numbers OLD NEW      the fields of Physics and Config that differ between two runs (directories or physics.json)";
 

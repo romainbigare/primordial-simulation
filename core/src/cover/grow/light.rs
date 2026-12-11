@@ -9,6 +9,11 @@ use crate::cover::{Cover, Parts, SLOTS};
 /// Per unit of the light reaction a leaf at the ground's temperature of `a` takes in: the key liquid it draws, mol (what
 /// the reaction takes and what its pores lose for its gas, `Around::thirst` per mol of gas taken in), what of that its
 /// pores lose, mol, and the mol of gas it takes in.
+thread_local! {
+    /// PROBE: of the last `light`: the reaction the light would store, the capacity, the share the inputs allow.
+    pub static LC: std::cell::Cell<[f64; 3]> = const { std::cell::Cell::new([0.0; 3]) };
+}
+
 pub(super) fn drink(chem: &Chemistry, p: &Parts, a: &Around) -> (f64, f64, f64) {
     let rx = &chem.reactions[p.light];
     let gas_in: f64 = rx.inputs.iter().filter(|q| chem.phase(q.0 as usize, a.t) == Phase::Gas).map(|q| q.1 as f64).sum();
@@ -47,6 +52,12 @@ pub(super) fn light(
         let lit = |f: f64| per * s[q].abs * f * ph.light_yield / dh;
         // Only its roots that get the oxidising gas draw the liquid its pores lose (`Slot::work`): the rest close.
         x[q] = if s[q].roots < 1.0 { lit(s[q].shade).min(cap * s[q].living).max(0.0) * gas * s[q].work } else { 0.0 };
+        LC.with(|c| {
+            let mut v = c.get();
+            v[0] += lit(s[q].shade);
+            v[1] += cap * s[q].living;
+            c.set(v);
+        });
         // One more kg of living cover: its capture area's absorbing share (`LEAF`, its parts' colours) at the bottom of
         // its layer, so a slot that shed all its leaves still knows what a leaf would gain.
         let abs_kg = s[q].dna.leaf * (1.0 - s[q].refl);
@@ -79,6 +90,11 @@ pub(super) fn light(
         .filter(|q| !p.sub.contains(&(q.0 as usize)))
         .map(|&(kk, n)| offer(kk as usize) / (take(kk as usize, n as f64) * all))
         .fold(1.0, f64::min);
+    LC.with(|c| {
+        let mut v = c.get();
+        v[2] = f;
+        c.set(v);
+    });
     for ((m, sq), xq) in c.mol.iter_mut().zip(s.iter_mut()).zip(x) {
         b.run(chem, &p.sub, m, rx, xq * f);
         sq.drunk = xq * f * drink;

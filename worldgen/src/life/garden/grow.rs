@@ -22,7 +22,7 @@ pub struct Garden {
     minerals: [f64; MAX_SUBSTANCES],
     remains: f64,
     months: u64,
-    counts: Counters,
+    pub counts: Counters,
 }
 
 /// The garden's months key their seeds' draws from this tick on, far past any world's months (`World::month`).
@@ -41,7 +41,7 @@ impl Garden {
     /// How the ground of month `m` reads with the liquid `store` mol in it: the month's own ground (`Around::soak`) with
     /// its pores filled as far as the store fills them, what it holds for roots following. Returns the key liquid
     /// that is liquid, mol, and its soak.
-    fn ground_of(m: &Month, store: f64) -> (f64, Soak) {
+    pub fn ground_of(m: &Month, store: f64) -> (f64, Soak) {
         let f = if m.held > 0.0 { store / m.held } else { 0.0 };
         (m.around.liquid * f, m.around.soak.filled_to(m.around.soak.filled * f))
     }

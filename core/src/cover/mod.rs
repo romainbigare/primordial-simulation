@@ -40,7 +40,8 @@ pub use genes::{
     REPAIR, SEED, SPLIT_CURBS, STORE, UNIT, WALLS,
 };
 pub use groups::{Group, Sizes};
-pub use grow::{live, step, Books};
+pub use grow::{live, probe_drink, step, Books, Probe, PROBE_CELLS, PROBE_LOG};
+pub use upkeep::{probe_rates, probe_root_share};
 pub use grown::{grown, Grown};
 pub use lying::{Lying, FROZEN, LANDED, SEED_FLOWS, SPROUTED, TAKEN_LYING, WORN};
 pub use month::{landed, release, CellRan, Ran};

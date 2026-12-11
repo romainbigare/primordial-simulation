@@ -166,7 +166,7 @@ pub fn run(a: &Args) {
 
 /// The year of `cells` of world `w` from its state now (a year's start), as it steps; with `covered`, the light per m²
 /// of the sky above the cover its cells hold (not of their capture area).
-fn record(w: &mut World, p: &Parts, cells: &[usize], covered: bool) -> Year {
+pub(crate) fn record(w: &mut World, p: &Parts, cells: &[usize], covered: bool) -> Year {
     let mut year = Year::start(w, p, cells);
     let mut factor: Vec<Vec<f64>> = vec![Vec::new(); cells.len()];
     for _ in 0..w.cfg.months_per_year {

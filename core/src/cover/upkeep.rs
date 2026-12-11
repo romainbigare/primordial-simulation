@@ -28,7 +28,15 @@ pub(super) fn upkeep(
     let (chem, ph) = (&w.chem, &w.cfg.phys);
     let (burn, days, pace) = (&chem.reactions[p.burn], dt / DAY, s.pace);
     let k = s.dna.mend * pace;
-    let living = upkeep_rates(chem, ph, p, &s.dna, pace).map(|x| s.living * days * x);
+    // PROBE: EW_DORM, the least share of its upkeep a dry slot pays (1: none).
+    static DORM: std::sync::OnceLock<f64> = std::sync::OnceLock::new();
+    let dorm = *DORM.get_or_init(|| std::env::var("EW_DORM").ok().and_then(|v| v.parse().ok()).unwrap_or(1.0));
+    let f = if dorm < 1.0 { s.act.max(dorm) } else { 1.0 };
+    static BASAL: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    let fb = if *BASAL.get_or_init(|| std::env::var("EW_DORM_B").is_ok()) { f } else { 1.0 };
+    let fs = [fb, f, f];
+    let rates = upkeep_rates(chem, ph, p, &s.dna, pace);
+    let living: [f64; 3] = std::array::from_fn(|q| s.living * days * rates[q] * fs[q]);
     let active = living.iter().sum::<f64>() + ph.c_leaf * s.leaf * days * k;
     // Its conducting walls breathe whatever the season gives (`stand::sapwood`), at the burning's pace. Its fine roots,
     // as many as the liquid it drew this month needs (`root_uptake`; the minerals come in that liquid by mass flow,
@@ -42,7 +50,7 @@ pub(super) fn upkeep(
         living[0],
         living[1],
         living[2],
-        ph.c_leaf * s.leaf * days * k,
+        ph.c_leaf * s.leaf * days * k * f,
         ph.c_sapwood * s.sapwood * days * pace,
         ph.c_basal * roots * days * pace,
         renew,
@@ -167,4 +175,14 @@ pub(super) fn upkeep_rates(chem: &Chemistry, ph: &crate::Physics, p: &Parts, dna
     let firm = 1.0 + (chem.subs[p.liquid].melt - dna.frost).max(0.0) / ph.c_firm;
     let k = dna.mend * pace;
     [ph.c_basal, ph.c_capacity * cap, ph.c_capacity * cap * (firm - 1.0)].map(|x| x * k)
+}
+
+/// PROBE: `root_share`.
+pub fn probe_root_share(w: &World, p: &Parts, (pace, dt): (f64, f64), drink: f64, g: &[f32; NG]) -> f64 {
+    root_share(w, p, (pace, dt), drink, g)
+}
+
+/// PROBE: `upkeep_rates` of genes `g`.
+pub fn probe_rates(w: &World, p: &Parts, g: &[f32; NG], pace: f64) -> [f64; 3] {
+    upkeep_rates(&w.chem, &w.cfg.phys, p, &super::dna::Dna::of(&w.cfg.phys, g), pace)
 }
