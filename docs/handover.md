@@ -506,7 +506,7 @@ each other are joined into chains (each move used once, in the direction the her
 the point of every cell it passes that the herds' signs of that kind stand at (`herd-places.ts` `cellPoint`, a seeded point of the cell, never its middle), rounded by
 two rounds of corner cutting, so no line follows the grid of the squares; the build runs in slices of 3 ms as a task of the schedule when the list changes, and
 never while the view moves. The lines layer holds the lines in view and a margin about them. On each line that shows goes one rider, a small icon that moves along
-its line and back in about 90 s, its place written twice a second (`web/src/riders.ts`); of two riders closer than the badges' distance the weaker is not drawn.
+its line and back in about 90 s, its place written twice a second (`web/src/line-riders.ts`); of two riders closer than the badges' distance the weaker is not drawn.
 The lines are white and have no colour of the animals: the Animals panel's trails switch shows or hides them. The worn paths drawn into
 the ground stay physical (their look comes from the ground, never from the animal).
 

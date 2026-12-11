@@ -151,8 +151,6 @@ s { display: inline-block; width: 12px; height: 12px; border-radius: 3px; text-d
 .round { width: 36px; height: 36px; display: grid; place-items: center; padding: 0; border: 1px solid var(--line); border-radius: 50%; background: var(--chip); color: var(--muted); transition: background .12s, color .12s; }
 .round .i { width: 18px; height: 18px; }
 .round[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
-.trail-len { display: flex; align-items: center; gap: 10px; margin: 0 0 12px; padding: 4px 4px 4px 12px; border-radius: var(--r); background: var(--chip); font-size: 13px; font-weight: 600; }
-.trail-len .unit { color: var(--muted); font-weight: 500; margin-right: 8px; }
 .seg { display: flex; gap: 2px; margin-left: auto; padding: 3px; border-radius: var(--r-sm); background: rgba(0, 0, 0, .25); }
 .seg button { min-width: 34px; height: 28px; border: 0; border-radius: 8px; background: none; font-weight: 600; }
 .seg button[aria-pressed="true"] { background: var(--accent); color: var(--on-accent); }

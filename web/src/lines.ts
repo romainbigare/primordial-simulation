@@ -10,8 +10,11 @@
 import { between } from './between';
 import type { AnimalView } from './animal-view';
 import { Draw, Gpu, Pass, Texture, notMade } from './gpu';
-import { BIND, LINES_ACROSS, LINE_TEXELS } from './layout';
+import { BIND, LINES_ACROSS, LINE_PATH, LINE_TEXELS } from './layout';
 import { Line, LineList } from './line-list';
+import type { Herd } from './herd-places';
+import { RIDER_APART_PX, RIDER_BEAT_MS, ridersOf } from './line-riders';
+import type { SignPlan } from './sign-list';
 import { MOVE_REST_MS } from './map-policy';
 import type { LiveFrame, LiveLayer } from './live-pass';
 
@@ -54,16 +57,30 @@ export class Lines implements LiveLayer {
   private all: Line[] = [];
   private boxes: Box[] = [];
   private onList: Line[] = [];
+  private onBoxes: Box[] = [];
   /** The view now (m from the map's corner) and the box the list holds the lines of; none yet. */
   private seen: Box = [0, 0, 0, 0];
   private held: Box | null = null;
   private inner: Box = [0, 0, 0, 0];
   private movedAt = 0;
+  /** The metres a css px takes at the view now. */
+  private mpp = 0;
   /** The look of the pulse. */
   pulse = PULSE_LONG;
 
-  /** `look` says how much of each class shows; `wake` asks the map to look again at what moves. */
-  constructor(private look: AnimalView, private wake: () => void) {}
+  /** Whether lines are drawn (the Animals panel's trails switch), when the riders were last put (ms) and whether any were. */
+  visible = true;
+  private ridersAt = -Infinity;
+  private riding = false;
+  private herdsStale = true;
+  private cellM = 0;
+
+  /** `look` says how much of each class shows; `wake` asks the map to look again at what moves; `ride` is given the riders (signs.ts `setRiders`);
+   * `herds` are the herds now, each line carrying the nearest herd of its animal for its rider. */
+  constructor(private look: AnimalView, private wake: () => void, private ride: (plans: SignPlan[]) => void, private herds: () => Herd[]) {}
+
+  /** The lines' herds are chosen again at the next frame (the herds changed). */
+  refresh(): void { this.herdsStale = true; }
 
   /** The lines of source `name` are now `lines` (they come in over those shown). */
   put(name: string, lines: Line[]): void {
@@ -71,18 +88,41 @@ export class Lines implements LiveLayer {
     this.all = [...this.sources.values()].flat().sort((a, b) => b.used - a.used);
     this.boxes = this.all.map(lineBox);
     this.held = null;
+    this.herdsStale = true;
   }
 
-  /** The lines on the list and the view now (m): what the riders go along. */
+
+  /** The lines on the list. */
   get shown(): Line[] { return this.onList; }
-  get viewBox(): Box { return this.seen; }
-  /** The metres a css px takes at the view now. */
-  mpp = 0;
-  /** Asked at each frame while lines show (the riders' steps start there). */
-  ride: () => void = () => {};
 
   /** Whether the view has stood still for a moment: what is built waits for it. */
   resting(): boolean { return performance.now() - this.movedAt >= MOVE_REST_MS; }
+
+  /** Give each line the nearest herd of its animal (m from the line's first point): the herd whose rider goes along it (none: no rider). */
+  private chooseHerds(): void {
+    const herds = this.herds(), m = this.cellM, by = new Map<number, Herd[]>();
+    for (const h of herds) (by.get(h.animal) ?? by.set(h.animal, []).get(h.animal)!).push(h);
+    for (const l of this.all) {
+      let best: Herd | null = null, near = Infinity;
+      for (const h of by.get(l.animal) ?? []) {
+        const d = Math.hypot(h.sx * m + h.home[0] - l.points[0][0], h.sy * m + h.home[1] - l.points[0][1]);
+        if (d < near) { near = d; best = h; }
+      }
+      l.herd = best;
+    }
+    this.herdsStale = false;
+  }
+
+  /** Put the riders of the lines in view, twice a second: none while lines are hidden or their classes show less than half. */
+  private putRiders(ms: number, share: { ways: number; paths: number }): void {
+    if (ms - this.ridersAt < RIDER_BEAT_MS && this.ridersAt <= ms) return;
+    this.ridersAt = ms;
+    const [w, n, e, s] = this.seen, inView = this.onList.filter((_, i) => { const b = this.onBoxes[i]; return b[2] >= w && b[0] <= e && b[3] >= n && b[1] <= s; });
+    const plans = this.visible ? ridersOf(inView, ms / 1000, kind => (kind === LINE_PATH ? share.paths : share.ways), RIDER_APART_PX * this.mpp) : [];
+    if (plans.length === 0 && !this.riding) return;
+    this.riding = plans.length > 0;
+    this.ride(plans);
+  }
 
   /** Lay the list again where the view left the box it holds the lines of (see `MARGIN_VIEWS`). */
   private follow(): void {
@@ -90,7 +130,8 @@ export class Lines implements LiveLayer {
     if (this.held && inside(v, this.held) && (inside(v, this.inner) || !this.resting())) return;
     this.held = grown(v, MARGIN_VIEWS); this.inner = grown(v, INNER_VIEWS);
     const [west, north, east, south] = this.held;
-    this.onList = this.all.filter((_, i) => { const b = this.boxes[i]; return b[2] >= west && b[0] <= east && b[3] >= north && b[1] <= south; });
+    const keep = this.all.map((_, i) => i).filter(i => { const b = this.boxes[i]; return b[2] >= west && b[0] <= east && b[3] >= north && b[1] <= south; });
+    this.onList = keep.map(i => this.all[i]); this.onBoxes = keep.map(i => this.boxes[i]);
     this.list.replace(this.onList, between.live().realS);
     this.wake();
   }
@@ -99,14 +140,16 @@ export class Lines implements LiveLayer {
     this.shows = false;
     const { w, cellM } = f.map, m = this.seen;
     if (f.layerView || w <= 0) return;
+    this.cellM = cellM;
     const per = cellM / f.s, west = -f.ox * per, north = -f.oy * per, east = west + f.w * per;
     if (west !== m[0] || north !== m[1] || east !== m[2]) this.movedAt = performance.now();
     this.mpp = per;
     m[0] = west; m[1] = north; m[2] = east; m[3] = north + f.h * per;
     const moment = between.live(), share = this.look.at(moment.ms / 1000);
-    if (share.ways + share.paths <= 0 || this.all.length === 0) return;
-    this.follow();
-    this.ride();
+    if (this.herdsStale && this.all.length) this.chooseHerds();
+    if (share.ways + share.paths > 0 && this.all.length) this.follow();
+    this.putRiders(moment.ms, share);
+    if (!this.visible || share.ways + share.paths <= 0 || this.all.length === 0) return;
     if (this.list.segments === 0) return;
     if (notMade(f.gpu, ['lines']).length) { f.waiting.push('lines'); return; }
     this.list.settle(moment.realS);

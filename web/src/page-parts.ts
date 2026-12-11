@@ -17,7 +17,8 @@ import { Creatures } from './creatures';
 import { HerdMarks } from './herd-badges';
 import { AnimalView } from './animal-view';
 import { Lines } from './lines';
-import { Riders } from './riders';
+import type { Herd } from './herd-places';
+import type { SignPlan } from './sign-list';
 import { WayLines } from './way-lines';
 import { Signs } from './signs';
 import { Chases } from './walk/walk-chases';
@@ -89,7 +90,12 @@ export const vegetation = new Vegetation(fire);
 export const creatures = new Creatures(chases, trailBook, animalView);
 /** The signs of the herds the card draws over the map (badges, rings: signs.ts), and the herds and trails marked by hand (herd-badges.ts). */
 export const signs = new Signs(() => map.wake());
-export const herdMarks = new HerdMarks(animalView, signs);
+/** The long ways and the paths, white lines over the map (lines.ts), each with its herd's rider (a small sign, line-riders.ts). */
+export const lines = new Lines(animalView, () => map.wake(), (plans: SignPlan[]): void => { signs.setRiders(plans); herdMarks.ride(plans.map(p => p.lead)); }, (): Herd[] => herdMarks.herds);
+/** The long ways built from the ways' list (way-lines.ts), put in the lines' layer. */
+export const wayLines = new WayLines(() => lines.resting(), built => lines.put('ways', built));
+export const herdMarks = new HerdMarks(signs, lines);
+herdMarks.herdsChanged = () => lines.refresh();
 signs.poll = () => herdMarks.check();
 export const flames = new Flames(fire);
 /** A flood's course in the core (waves that come ashore, a storm) and the water it draws on the live layer. */
@@ -100,12 +106,6 @@ herdMarks.walk = nowS => creatures.walk(nowS);
 /** The bodies of the takers that god mode killed. */
 export const bodies = new Bodies(creatures, fire);
 map.layer = vegetation;
-/** The long ways and the paths, white lines over the map (lines.ts). */
-export const lines = new Lines(animalView, () => map.wake());
-/** The long ways built from the ways' list, and the riders on them. */
-export const wayLines = new WayLines(() => lines.resting(), built => lines.put('ways', built));
-export const riders = new Riders(lines, plans => signs.setRiders(plans), animalView);
-lines.ride = () => riders.poke();
 map.live.layers = [floodLive, creatures, bodies, flames, lines, signs];
 /** God mode: the tools that edit the live world (live world only), shown while the god button is pressed. */
 export const front = new FireFront(fire);
@@ -129,7 +129,7 @@ const mapBox = $('map');
 /** The flash of a blast over the map (the Jolt's, jolt.ts). */
 const flash = mapBox.appendChild(Object.assign(document.createElement('div'), { className: 'flash' }));
 flash.style.display = 'none';
-map.overlay = pageOverlay({ map, slots, god, brushes, herdMarks, mapBox, flash, godShown: () => page.live !== null && godOn(), squareM: () => page.world?.meta.cell_m ?? 1 });
+map.overlay = pageOverlay({ map, slots, god, brushes, mapBox, flash, godShown: () => page.live !== null && godOn(), squareM: () => page.world?.meta.cell_m ?? 1 });
 map.paint = { on: () => godOn() && god.toolOn(), direct: () => !god.aiming(), start: (x, y) => page.live !== null && godOn() && !god.aiming() && god.start(x, y), move: (x, y) => god.move(x, y), end: () => god.end() };
 map.onScale = () => { if (page.live) showStats(page.live.stats); };
 map.ready.then(g => { page.drawing = g; if (!g) fail('This browser has no WebGL2, so the map cannot be drawn.'); });

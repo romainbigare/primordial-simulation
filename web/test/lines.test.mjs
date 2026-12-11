@@ -5,7 +5,7 @@ import { plain } from './kit.mjs';
 
 const { LineList, LINES_ACROSS, LINE_TEXELS, LINE_FADE_S, REAL_WRAP_S, LINE_WAY } = new Function(`${['layout', 'line-list'].map(plain).join('\n')}\nreturn { LineList, LINES_ACROSS, LINE_TEXELS, LINE_FADE_S, REAL_WRAP_S, LINE_WAY };`)();
 const SEG = 4 * LINE_TEXELS;
-const line = (key, points, extra = {}) => ({ key, points, seed: 0.25, used: 0.5, animal: 0, kind: LINE_WAY, ...extra });
+const line = (key, points, extra = {}) => ({ key, points, seed: 0.25, used: 0.5, animal: 0, kind: LINE_WAY, herd: null, ...extra });
 const seg = (list, i) => Array.from(list.data.slice(i * SEG, (i + 1) * SEG));
 
 test('a line is cut into segments that know their neighbours, their distance along the line and its length', () => {
@@ -71,7 +71,7 @@ test('the list grows by doubling and holds no more than its most', () => {
 });
 
 // The layer on a card that counts what it is asked: the rules of speed (plan 4.10) as counts.
-const layer = new Function('matchMedia', `${['layout', 'between', 'gpu', 'animal-view', 'line-list', 'lines'].map(plain).join('\n')}\nreturn { Lines, between, AnimalView };`)(() => ({ matches: false }));
+const layer = new Function('matchMedia', `${['layout', 'between', 'gpu', 'animal-view', 'line-list', 'line-riders', 'lines'].map(plain).join('\n')}\nreturn { Lines, between, AnimalView };`)(() => ({ matches: false }));
 
 /** A card that counts the textures made and written, and the programs it has. */
 function card() {
@@ -85,7 +85,7 @@ test('a pan and a zoom write no texture, make no texture and draw once; the laye
   const { Lines, between, AnimalView } = layer, look = new AnimalView(), gpu = card();
   look.watch(true, 60, -100);
   const set = [line('way', [[1e4, 1e4], [1.2e4, 1.1e4], [1.4e4, 1e4]]), line('path', [[2e4, 2e4], [2.1e4, 2.1e4]], { kind: 1 })];
-  const l = new Lines(look, () => {});
+  const l = new Lines(look, () => {}, () => {}, () => []);
   l.put('test', set);
   between.hold(1, 1000);
   l.prepare(frame(gpu, -300, -300, 100));

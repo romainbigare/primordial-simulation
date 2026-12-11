@@ -5,11 +5,12 @@
 // place, and sent once. A line that stays through a new set (the same key and shape) is not touched; one that goes fades out in `LINE_FADE_S`
 // and is dropped by a later `settle`; one that comes fades in.
 import { LINES_ACROSS, LINE_FADE_S, LINE_TEXELS, REAL_WRAP_S } from './layout';
+import type { Herd } from './herd-places';
 import type { V2 } from './walk/walk-types';
 
 /** One line: a key that names it across sets, its points (m from the map's corner), a seed of 0 to 1 (its pulse's phase), how much it is used (0 to 1),
- * the animal that uses it most (its number in the baked order), and its class (`LINE_WAY` or `LINE_PATH`). */
-export interface Line { key: string; points: V2[]; seed: number; used: number; animal: number; kind: number }
+ * the animal that uses it most (its number in the baked order), its class (`LINE_WAY` or `LINE_PATH`) and the herd whose rider goes along it (none: no rider). */
+export interface Line { key: string; points: V2[]; seed: number; used: number; animal: number; kind: number; herd: Herd | null }
 
 /** The floats of one segment: its two ends, the point before and the point after (m, from the origin), its distance along its line at both ends,
  * its line's length, its seed; how much it is used, when it was born and when it went (s, the real time kept modulo `REAL_WRAP_S`; -1: none), its class. */

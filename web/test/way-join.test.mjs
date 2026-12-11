@@ -1,10 +1,9 @@
-// The long ways' joining, rounding and riders (web/src/way-join.ts, riders.ts). Run after `npx tsc -p .`: `node --test test/way-join.test.mjs`.
+// The long ways' joining, rounding and riders (web/src/way-join.ts). Run after `npx tsc -p .`: `node --test test/way-join.test.mjs`.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { ANIMALS, plain, takersOf } from './kit.mjs';
 
 const mod = new Function(`${['layout', 'walk/walk-seed', 'way-join'].map(plain).join('\n')}\nreturn { joinWays, round, chainLines, usedOf };`)();
-const riders = new Function(`${['layout', 'riders'].map(plain).join('\n')}\nreturn { pointAlong, riderShare, riderPlans, RIDER_LOOP_S, polylineLength };`)();
 const way = (from, to, perYear = 1, root = 0) => ({ from, to, root, perYear });
 
 test('edges that follow each other are one chain in the direction the herds went, each edge used once', () => {
@@ -47,26 +46,6 @@ test('a line goes through the place of each cell and breaks where a cell has non
   assert.equal(lines[0].animal, 7);
   assert.equal(lines[0].used, mod.usedOf(4));
   assert.deepEqual(mod.chainLines(chain, c => places[c] ?? null, () => 7), lines, 'the same input gives the same lines');
-});
-
-test('a rider stands on its line, goes pointAlong and back in the loop, and the weaker of two close riders is not drawn', () => {
-  const line = { key: 'a', points: [[0, 0], [100, 0], [100, 100]], seed: 0, used: 0.5, animal: 3, kind: 0 };
-  assert.equal(riders.polylineLength(line.points), 200);
-  assert.deepEqual(riders.pointAlong(line.points, 150), [100, 50]);
-  assert.deepEqual(riders.pointAlong(line.points, 1e9), [100, 100]);
-  const L = riders.RIDER_LOOP_S;
-  assert.equal(riders.riderShare(0, 0), 0);
-  assert.equal(riders.riderShare(L / 4, 0), 0.5);
-  assert.equal(riders.riderShare(L / 2, 0), 1);
-  assert.ok(Math.abs(riders.riderShare(L * 0.75, 0) - 0.5) < 1e-12 && riders.riderShare(L, 0) < 1e-12);
-  const view = [-1e3, -1e3, 1e3, 1e3], lengths = new WeakMap();
-  const [one] = riders.riderPlans([line], view, L / 4, 10, lengths);
-  assert.deepEqual([one.x, one.y], [100, 0]);
-  const near = { ...line, key: 'b', points: [[0, 5], [100, 5], [100, 105]], used: 0.1 };
-  const both = riders.riderPlans([near, line], view, L / 4, 20, lengths);
-  assert.equal(both.length, 1, 'the weaker is not drawn');
-  assert.equal(both[0].y, 0);
-  assert.equal(riders.riderPlans([line], [500, 500, 600, 600], L / 4, 10, lengths).length, 0, 'a rider out of view is not drawn');
 });
 
 const MODULES = ['layout', 'data', 'fields', 'earth', 'between', 'animal-form', 'kills', 'walk/walk-types', 'walk/walk-seed', 'walk/walk-budget', 'walk/walk-kinds', 'walk/walk-layout', 'walk/walk-census', 'herds', 'walk/walk-route', 'walk/walk-spec', 'walk/walk-day', 'walk/walk-places', 'walk/walk-bouts', 'walk/walk-gait', 'walk/walk-group', 'walk/walk-chase', 'walk/walk-chases', 'walk/walk-timetable', 'herd-places'];

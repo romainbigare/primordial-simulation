@@ -73,7 +73,7 @@ export function chainLines(chain: Chain, place: (cell: number, root: number) => 
     const mean = perYear.reduce((s, v) => s + Math.log2(Math.max(v, 1)), 0) / perYear.length;
     lines.push({
       key: `way:${chain.root}:${cells[0]}:${cells[cells.length - 1]}:${cells.length}`, points,
-      seed: unit(cells[0], cells[cells.length - 1], SEED_STREAM), used: usedOf(2 ** mean), animal: animalOf(cells, chain.root), kind: LINE_WAY,
+      seed: unit(cells[0], cells[cells.length - 1], SEED_STREAM), used: usedOf(2 ** mean), animal: animalOf(cells, chain.root), kind: LINE_WAY, herd: null,
     });
   };
   for (let i = 0; i <= chain.cells.length; i++) {
