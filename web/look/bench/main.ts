@@ -82,7 +82,9 @@ async function load(scene: Scene, png: number[] | null): Promise<{ ms: number }>
   programs.forEach(name => b.gpu.warm(name, true));
   await until(`programs ${programs.join(', ')}`, () => programs.every(name => b.gpu.ready(name)), PROGRAM_MOST_MS);
   // (The sprites are asked for by the frames that find animals in view, as the page's are: frames are drawn till they have come.)
-  await until('the animals\' sprites', () => { paint(0); return !detailComing() && groundAnimals(b.gpu).w > 1; }, SPRITES_MOST_MS);
+  // (A scene with no bodies has no sprites to wait for: the array is made only once a pack is asked for.)
+  const bodies = (scene.bodies?.length ?? 0) + (scene.herds?.length ?? 0) > 0;
+  await until('the animals\' sprites', () => { paint(0); return !detailComing() && (!bodies || groundAnimals(b.gpu).w > 1); }, SPRITES_MOST_MS);
   // (A layer that lays out over frames is shown a frame first, and waited for.)
   if (b.layers.some(l => l.ready)) { frame(-LAID_BEFORE_S); await until('the layers laid out', () => b.layers.every(l => l.ready?.() ?? true), PROGRAM_MOST_MS); }
   return { ms: performance.now() - t0 };

@@ -32,7 +32,7 @@ const SQUARES_KEPT = 48;
 /** A square whose lines were built is built again only once what they are made of has stood changed this long, s. */
 export const REBUILD_REST_S = 10;
 /** The ms before the book looks again at the squares in view when it had nothing to build, and when a build waits for the ground to be read. */
-const IDLE_MS = 500, GROUND_WAIT_MS = 200;
+const BOOK_IDLE_MS = 500, BOOK_GROUND_WAIT_MS = 200;
 /** The squares in view above which nothing is built: no trail shows so far out, and the paths are the view's of at most `PATH_SQUARES_MOST`. */
 const BUILD_SQUARES_MOST = 64;
 
@@ -136,7 +136,7 @@ export class TrailBook {
     this.task = 0;
     const sight = this.sight();
     if (!this.table) return;
-    const wait = !this.resting() ? IDLE_MS : sight ? this.work(this.table, sight) : IDLE_MS;
+    const wait = !this.resting() ? BOOK_IDLE_MS : sight ? this.work(this.table, sight) : BOOK_IDLE_MS;
     this.task = wait === 0 ? schedule.next(this.step, Priority.timer) : schedule.after(wait, this.step, Priority.timer);
   };
 
@@ -146,10 +146,10 @@ export class TrailBook {
     this.tick++;
     if (!this.build) {
       const next = this.nextSquare(table, sight);
-      if (next < 0) return IDLE_MS;
+      if (next < 0) return BOOK_IDLE_MS;
       this.build = { k: next, b: table.trailBuild(next % table.w, Math.floor(next / table.w)), table, inputs: this.inputsOf(table, next) };
     }
-    if (!this.build.b.step(TRAIL_WORK_MS)) return this.build.b.stalled ? GROUND_WAIT_MS : 0;
+    if (!this.build.b.step(TRAIL_WORK_MS)) return this.build.b.stalled ? BOOK_GROUND_WAIT_MS : 0;
     const { k, b, inputs } = this.build, kept = this.held.get(k), made = b.result!;
     this.held.set(k, { trails: made.trails, old: kept ? kept.trails : [], paths: pathLines(k % table.w, Math.floor(k / table.w), made.paths), inputs, used: this.tick });
     this.build = null;

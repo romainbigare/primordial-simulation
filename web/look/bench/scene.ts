@@ -52,6 +52,8 @@ export interface Scene {
   /** The lines of the lines' layer, and the squares the animal view has in view (the look of a way where many, of a path where few). */
   lines?: LineScene[];
   linesUnit?: 'px' | 'm';
+  /** The share of the paths in view that are built (0 to 1, 1 by default): the long ways stay for the rest (lines.ts `pathsReady`). */
+  ready?: number;
   /** Ways of made-up herds, made into lines and riders by the page's own code (the `ways` layer). */
   ways?: WaysScene;
   /** The look of the lines' pulse: a long tail or a short one (lines.ts `PULSE_LONG`, `PULSE_SHORT`). */
