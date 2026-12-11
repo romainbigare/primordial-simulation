@@ -19,7 +19,7 @@ back to SwiftShader, twice as slow. What it makes goes to `out/look/` (not in gi
 | `compare OUT_A OUT_B` | the numbers of two `set`s side by side with their differences (printed, and `OUT_B/compare_<A>.txt`), and `OUT_B/compare_<A>.png`: each picture of A beside B | a few s |
 | `shot OUT.png --at X,Y --mpp M [--world FILE]` | one picture: of the set's world, or of a snapshot you give | about 1.5 min (the page makes its programs first) |
 | `sheet OUT.png COLS FILE...` | a contact sheet of pictures, each labelled with its file name | a few s |
-| `cost OUT [--scenes NAME] [--only A,B]` | the cost of a pixel as a count: each scene drawn once at each of the set's `cost_views` by two counted builds, the ground's and the marks' (below): `OUT/cost.json`, the count pictures `OUT/<scene>_<mpp>_<build>.png`, `OUT/sheet.png`, the counts as drawn in `OUT/raw/` | not timed with llvmpipe |
+| `cost OUT [--scenes NAME] [--only A,B]` | the cost of a pixel as a count: each scene drawn once at each of the set's `cost_views` by three counted builds, the ground's, the marks' and the animals' (below): `OUT/cost.json`, the count pictures `OUT/<scene>_<mpp>_<build>.png`, `OUT/sheet.png`, the counts as drawn in `OUT/raw/` | not timed with llvmpipe |
 | `between OUT [--scenes NAME] [--only A,B] [--months 1] [--shares 0,0.25,0.5,0.75,1]` | the set's world opened at its date (rained on first, as the Flood tool does, where the set has a `rain`: `[x, y, depth m, radius m]`), played `--months` months and paused; each scene at each view at each share of the blend between the last two frames (the page's clock held at it): `OUT/<scene>_<mpp>_s<share>.png`, each view's shares side by side in `OUT/<scene>_<mpp>.png`, `OUT/between.json` | the first picture 1 to 1.5 min, then 1 to 10 s each |
 | `times OUT [--scenes NAME] [--only A,B] [--views M,M] [--times 0,0.25,0.5,1] [--redraw yes]` | each scene and view with the view standing still, at each real time (s) of `--times`: the first is drawn by the map, the others by the light pass of the moving water over it (map-compose.ts `beatNow`), or each drawn anew with `--redraw yes`: `OUT/<scene>_<mpp>_t<time>.png`, each view's times side by side in `OUT/<scene>_<mpp>.png` | the first picture 2 to 3 min, then 1 to 10 s each |
 | `anim OUT [--scenes NAME] [--only A,B] [--views M,M] [--frames 10] [--dt 0.1]` | `times` at `--frames` real times `--dt` s apart, as an animation played in real time: `OUT/<scene>_<mpp>.gif` and `.webp` (needs ffmpeg), the frames in `OUT/frames/` | as `times` |
@@ -180,16 +180,20 @@ graphics card).
 The tool builds the page's programs again from a copy of `web/shaders` (`cost.mjs`, never in the page) in which each
 pixel counts what it does and draws the counts as its colour: every texture read (each `textureSample*` and
 `textureLoad`, red, two reads a level), each gradient noise (`draw.wgsl` `gradient_noise`, green) and each read of a
-photograph (`tex.wgsl` `photo`, blue). Two builds: `ground` counts the ground's
+photograph (`tex.wgsl` `photo`, blue). Three builds: `ground` counts the ground's
 program (`land.wgsl`: `lib/live_map.wgsl`, the far field of the plants in it) and
-draws no marks; `marks` counts the marks' program (`cover.wgsl`) over a black ground. The marks decided once a frame
+draws no marks; `marks` counts the marks' program (`cover.wgsl`) over a black ground; `members` counts the animals' program
+(`members.wgsl`: each fragment of a body's quad draws what it read) over a black ground, so its pictures' lit pixels are the
+pixels of the bodies' quads (`drawn`, below). The marks decided once a frame
 for each cell (`marks.wgsl`) are not counted: they are not a pixel's work, nor are the flames and smoke over the map
-(`flames.wgsl`, drawn only where a fire burns); the dead trees are the marks' (`lib/snag.wgsl`).
+(`flames.wgsl`, drawn only where a fire burns); the dead trees are the marks' (`lib/snag.wgsl`). The animals are drawn by the
+`members` build alone.
 
 `cost.json`: for each scene and build, of `reads`, `noise` and `photos` a pixel over the middle 80 % of the picture: the
 mean, the 95th percentile, the most, and the % of pixels at the top of the colour (a count it cannot hold: 510 reads,
 255 noises or photographs). A texture read is known to one read (two to a level). In the pictures red is full at 510
 texture reads, green at 64 noises, blue at 32 photographs. `compare` shows the counts of two `cost` folders.
+`drawn` is the % of the picture's pixels with any count: of the `members` build, the pixels of the bodies' quads (divide by the bodies in view for a body's).
 
 ## The hooks
 
