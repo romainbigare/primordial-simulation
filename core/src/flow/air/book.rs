@@ -125,7 +125,10 @@ pub(super) fn book(
         follow(e, (up / (area[i] * dt)) as f32, ema);
     }
     if let Some(y) = act.iter().position(|ac| Some(ac.k) == layers::key(w)) {
-        layers::after(w, s, act[y].k, (&fell[y * n..(y + 1) * n], &mol[y * n..(y + 1) * n]));
+        // What sank out of the buckets of the key liquid on the step's wet days, per cell (`Soak::day`).
+        let mut passed = vec![0.0; n];
+        soaks.iter().zip(&mean.passed).filter(|(b, _)| b.y == y).for_each(|(b, &m)| passed[b.cell as usize] += m);
+        layers::after(w, s, act[y].k, (&fell[y * n..(y + 1) * n], &mol[y * n..(y + 1) * n], &passed));
     }
     sums(w, s);
 }

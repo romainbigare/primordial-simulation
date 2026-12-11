@@ -31,7 +31,7 @@ pub(super) fn cols(nx: usize) -> usize {
 pub(super) struct Soak {
     pub(super) cell: u32,
     node: u32,
-    y: usize,
+    pub(super) y: usize,
     rain: f64,
     share: f64,
     held: f64,
@@ -85,17 +85,21 @@ impl Soak {
             return self.share * (r - (apart - (with - without)));
         }
         let (m_with, m_without) = (bucket(with, r, self.e, self.wet, dd).0, bucket(without, 0.0, self.e, self.wet, dd).0);
-        at.now = Some([(with + r - m_with).min(self.most), without - m_without]);
+        let (full, over) = (with + r - m_with, with + r - m_with - self.most);
+        at.now = Some([full.min(self.most), without - m_without]);
+        at.passed += self.share * over.max(0.0);
         self.share * (m_with - m_without)
     }
 }
 
-/// Where a bucket stands in the step (`Soak::day`): the time it has gone without rain, s, and once rain has fallen on
-/// it what it holds with the rain and without, mol.
+/// Where a bucket stands in the step (`Soak::day`): the time it has gone without rain, s, once rain has fallen on
+/// it what it holds with the rain and without, mol, and what has sunk out of it.
 #[derive(Clone, Copy, Default)]
 struct Held {
     dry: f64,
     now: Option<[f64; 2]>,
+    /// What has sunk out of the bucket over its wet amount, as the rain fell on the days so far, mol.
+    passed: f64,
 }
 
 /// The buckets the rain of a step wets as it falls (`Soak`, in the order of their cells), and what their days read: per
@@ -177,6 +181,7 @@ pub(super) fn land(
     });
     for (k, (soak, (m, held))) in soaks.list.iter_mut().zip(days).enumerate() {
         soak.at = held;
+        out.passed[k] = held.passed;
         if m != 0.0 {
             let j = soak.node as usize;
             e[j] += m * soak.per[GAINS];

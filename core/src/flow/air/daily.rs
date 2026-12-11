@@ -38,7 +38,7 @@ const DAY_EVENT_WORK: usize = 300;
 /// of the air and node (`[gi * na + j]`) its mean amount, mol; per active gas and node what rains, mol, the fusion
 /// enthalpy it keeps as it falls liquid, J, and what of it lands on each place that sees the node, mol, per entry of the
 /// node (`Seen::cell`; empty where it rained none); per bucket of `Ground::soaks` what the rain adds to what it
-/// evaporates, mol; per node the share of its sky its clouds cover, a mean over the step; what moves between nodes
+/// evaporates, mol, and what sinks out of it over its wet amount on the days it rains, mol; per node the share of its sky its clouds cover, a mean over the step; what moves between nodes
 /// (`Moved`); and what crosses the map's open edges (`Edges`).
 pub(super) struct Mean {
     pub(super) t: Vec<f64>,
@@ -48,6 +48,7 @@ pub(super) struct Mean {
     pub(super) rain_fusion: Vec<f64>,
     pub(super) landed: Vec<Vec<f64>>,
     pub(super) soaked: Vec<f64>,
+    pub(super) passed: Vec<f64>,
     pub(super) cloud: Vec<f64>,
     pub(super) moved: Moved,
     pub(super) edges: Edges,
@@ -94,6 +95,7 @@ pub(super) fn run(
         rain_fusion: v(nx * na),
         landed: vec![Vec::new(); nx * na],
         soaked: v(ground.soaks.len()),
+        passed: v(ground.soaks.len()),
         cloud: v(na),
         moved,
         edges,
