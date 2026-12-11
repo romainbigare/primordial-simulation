@@ -111,6 +111,7 @@ pub extern "C" fn step_month() {
         }
         pcore::step(&mut l.world);
         l.world.drain_events();
+        l.ways.month(&l.world);
         l.follow();
     })
 }

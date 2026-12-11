@@ -185,6 +185,19 @@ pub extern "C" fn takers() -> *const u8 {
     give(bytes)
 }
 
+/// The ways of the takers of the last years (`view::Ways`), as the module's list.
+#[no_mangle]
+pub extern "C" fn ways() -> *const u8 {
+    let bytes = with(|l| l.ways.bytes().0.to_vec());
+    give(bytes)
+}
+
+/// The version of the ways' list: one more each time its bytes changed, so the page asks `ways` only when it moved.
+#[no_mangle]
+pub extern "C" fn ways_version() -> u32 {
+    with(|l| l.ways.bytes().1)
+}
+
 /// The length in bytes of what the last call that returns bytes returned (`meta`, `frame`, `table`, `tile`, `rock`,
 /// `rock_rows`, `preview` and the others).
 #[no_mangle]
