@@ -10,7 +10,7 @@ use super::geometry::Built;
 use super::ground::{given, Ground};
 use super::implicit::{wind, Implicit};
 use super::rain::{Pool, Room};
-use super::rise::{saturates, Lift};
+use super::rise::{saturates, sink_rate, Lift};
 use super::soak::{land, Soaks};
 use super::stretch::Stretch;
 use super::together::Together;
@@ -109,6 +109,7 @@ pub(super) fn run(
     // The weather of the step: each day it lifts the nodes' air, drawing their lower halves' air toward where it lifts
     // and their upper halves' away (`Draw`), moves where the edges' air comes from, and adds its wind to the low wind the
     // ground lifts the air in (`Weather`).
+    let sinkdiv = if std::env::var("EW_PROBE").unwrap_or_default().contains("sink") { sink_rate(w, ends, cell) } else { Vec::new() };
     let weather = Weather::of(w, s, ends, days as usize, draws).map(|wx| (Draw::of(&w.cfg, air, (links, border, block), ends), wx));
     for d in 0..days as usize {
         // The ground lifts the air in the wind of the day: the low wind of the step and the eddies' wind of that day.
@@ -129,6 +130,12 @@ pub(super) fn run(
                 for (j, x) in lifts.iter_mut().enumerate() {
                     let u = ((low[j][0] + wd[0]).powi(2) + (low[j][1] + wd[1]).powi(2)).sqrt().max(1e-9);
                     *x *= (air.area()[j].sqrt() / (u * w.cfg.rain_time)).min(1.0);
+                }
+            }
+            if probe.contains("sink") {
+                for (j, l) in lifts.iter_mut().enumerate() {
+                    let lower: f64 = (0..ng).map(|q| (1.0 - s.split[q * na + j]) * x[q * na + j]).sum();
+                    *l -= sinkdiv[j] * lower * std::env::var("EW_SINKX").ok().and_then(|v| v.parse::<f64>().ok()).unwrap_or(1.0);
                 }
             }
         }

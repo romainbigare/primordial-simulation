@@ -41,6 +41,29 @@ pub(super) fn felt(w: &World, s: &Scratch, ends: &[End]) -> Vec<[f64; 2]> {
         .collect()
 }
 
+/// PROBE: the divergence of the low wind by latitude, per s: the overturning's lower half flows north-south at
+/// `wind` x share x gradient (`low_wind`), so mass continuity (w = -H div v; Held and Hou 1980) lifts the node's lower
+/// half at -div per s (sinking where the lower flow diverges). Only where the planet's air is read (open edges).
+pub(super) fn sink_rate(w: &World, ends: &[End], cell: &Cell) -> Vec<f64> {
+    let Some(p) = w.planet.as_ref().filter(|_| w.edges_open()) else { return vec![0.0; ends.len()] };
+    let a = w.cfg.radius_m;
+    const D: f64 = 2.5;
+    let north = |lat: f64| {
+        let l = lat.clamp(-89.0, 89.0);
+        -w.cfg.wind * cell.share(l) * p.at(l, w.season()).south * l.to_radians().cos()
+    };
+    if std::env::var("EW_PROBE_DEBUG").is_ok() {
+        let v: Vec<String> = ends.iter().step_by(4).map(|e| format!("{:.0}:{:.3}", e.lat, 86400.0 * (north(e.lat + D) - north(e.lat - D)) / (2.0 * D.to_radians()) / (a * e.lat.to_radians().cos().max(0.05)))).collect();
+        eprintln!("sink f/day month {:.2}: {}", w.season(), v.join(" "));
+    }
+    ends.iter()
+        .map(|e| {
+            let c = e.lat.to_radians().cos().max(0.05);
+            (north(e.lat + D) - north(e.lat - D)) / (2.0 * D.to_radians()) / (a * c)
+        })
+        .collect()
+}
+
 /// What the ground makes each air node lift its air by, per m/s of wind of the day (`Lift::at`): its rise gain, mol/m
 /// [east, south].
 pub(super) struct Lift {
