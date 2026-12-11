@@ -176,6 +176,9 @@ export class MapState {
    * (`keyframe`): a picture drawn while a fade runs is drawn at the share the screen shows. */
   keyDrawn = 1;
   keyFrom = 1;
+  /** The time left, ms, of the fade a picture drawn for an asset cut short: the key it was fading to (`keyShare`) is drawn
+   * again at the next draw and fades in over it (`keyframe`); null: none is owed. */
+  owed: number | null = null;
   keysFor = -1;
   keyTimer = 0;
   /** The light of the moving water (beat.ts), drawn over each picture as it is shown (`lit`). */

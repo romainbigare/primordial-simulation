@@ -54,10 +54,19 @@ export function keyframe(st: MapState): void {
   between.setKeys(keyCount(st));
   const next = between.nextKey(st.keyShare), running = !frame && st.fade !== null && faded(st) < 1;
   let shown = st.keyShare;
+  if (frame) st.owed = null;
   if (next && next.wait <= 0) {
+    // (A key due while a fade runs goes on from it: the share on screen is `keyFrom` to `keyShare` by the fade's own run.)
     if (!st.fade) st.keyFrom = st.keyDrawn;
-    st.keyShare = shown = next.share; st.fadeMs = next.ms; st.fadeNext();
-  } else if (running) shown = st.keyFrom + (st.keyShare - st.keyFrom) * faded(st);
+    st.keyShare = shown = next.share; st.fadeMs = next.ms; st.fadeNext(); st.owed = null;
+  } else if (st.owed !== null && !running) {
+    // The key an asset's picture cut short is drawn again, with the asset, and fades in over the time that was left.
+    st.keyFrom = st.keyDrawn; st.fadeMs = st.owed; st.owed = null; st.fadeNext();
+  } else if (running) {
+    shown = st.keyFrom + (st.keyShare - st.keyFrom) * faded(st);
+    st.owed ??= Math.max(st.fade!.ms * (1 - faded(st)), 1);
+    st.invalidate();
+  }
   st.keyDrawn = shown;
   between.show(shown >= 1 && !between.running() ? null : shown);
 }
