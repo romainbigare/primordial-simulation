@@ -33,12 +33,13 @@ test('the largest herd of each animal has a badge, and no member is lost to the 
   }
 });
 
-test('on a phone screen only a few badges show, and every member is still counted', () => {
+test('on a phone screen only a few badges show, and a badge counts only members of its own animal', () => {
   const herds = crowd(), apart = kit.apartFor(390, 800), lay = laid(herds, -1, 3, apart);
   assert.ok(apart > APART_PX);
   assert.ok(lay.badges.length <= 2 * kit.SIGNS_ON_SCREEN, `${lay.badges.length} badges`);
   assert.ok(lay.badges.length > 0);
-  assert.equal(lay.badges.reduce((n, b) => n + b.members, 0), herds.reduce((n, d) => n + d.members, 0));
+  for (const b of lay.badges) assert.ok(b.members <= herds.filter(d => d.animal === b.animal).reduce((n, d) => n + d.members, 0) && b.members >= b.lead.members);
+  assert.ok(lay.badges.every(b => b.lead.animal === b.animal));
 });
 
 test('the animal chosen keeps its badge when the badges are few', () => {

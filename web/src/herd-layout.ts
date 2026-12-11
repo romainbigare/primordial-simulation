@@ -72,9 +72,9 @@ function merged(g: Gathered[], reach: number): Gathered[] {
 }
 
 /** Badges `b` (largest first) in the order they are shown, so each animal shows: those of the animal `chosen` first, then the largest of each animal, then
- * the second of each, and so on, each step largest first; but none closer than `apart` to one before it. A badge left out for standing too close to a
- * kept one is counted into it (its members are added; where it is the larger of the two the kept sign takes its animal, its largest herd and its place, so
- * the sign stands for the most of what it holds), unless the kept one is of the animal `chosen`. */
+ * the second of each, and so on, each step largest first; but none closer than `apart` to one before it. A badge of the same animal left out for standing
+ * too close to a kept one is counted into it (its members are added; where it is the larger, the sign takes its largest herd as its tap target); one of another
+ * animal is not counted anywhere, it is left out at this zoom. */
 function spread(b: Gathered[], apart: number, chosen: number): Gathered[] {
   const rank = new Map<number, number>(), ranked = b.map(g => { const r = g.animal === chosen ? -1 : rank.get(g.animal) ?? 0; if (r >= 0) rank.set(g.animal, r + 1); return { g, r }; });
   ranked.sort((p, q) => p.r - q.r || q.g.members - p.g.members);
@@ -82,9 +82,9 @@ function spread(b: Gathered[], apart: number, chosen: number): Gathered[] {
   for (const { g } of ranked) {
     const to = near.find(g.x, g.y, () => true);
     if (!to) { kept.push(g); near.add(g, g.x, g.y); size.set(g, g.members); continue; }
-    const biggest = size.get(to)!;
+    if (to.animal !== g.animal) continue;
     to.members += g.members;
-    if (g.members > biggest && to.animal !== chosen) { to.animal = g.animal; to.lead = g.lead; size.set(to, g.members); }
+    if (g.members > size.get(to)!) { to.lead = g.lead; size.set(to, g.members); }
   }
   return kept;
 }
