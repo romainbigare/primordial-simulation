@@ -12,6 +12,7 @@ mod rows;
 pub use balance::reversible;
 pub use kernel::Reactor;
 pub(crate) use rate::open_catalyst;
+pub use rate::share_over;
 
 use crate::{store::Class, World, AIR};
 use rows::Rows;
