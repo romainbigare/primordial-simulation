@@ -281,12 +281,14 @@ fn standing_seen(depth: f32, rel: f32) -> f32 { return LAKE_SCALE * depth + STAN
 // has slope g with waves of mean square slope `hidden` too small to show (water.wgsl `surface_seen`), seen from the
 // map's view: the bed lightened (`BED_LIGHTEN`), over the water's deep colour; the sky a flat surface mirrors drawn at
 // `SHEEN` of its light (a painted map shows the water's own colour first: the sky would grey every water alike), the
-// play of light of its waves, and of those too small to show, whole.
+// play of light of its waves, and of those too small to show, whole; the light a wave's tilt takes from the flat
+// surface's mirrored sky is not taken from the water's own colour (a mirror adds light, it takes none: the sheen is no
+// less than none).
 const SHEEN = 0.24;
 fn painted_through(bed: vec3f, depth: f32, g: vec2f, hidden: f32, o: Optics) -> vec3f {
   let t = exp(-2.0 * o.k * depth);
   let flat = surface_seen(vec2f(0.0), MAP_VIEW, 0.0);
-  return mix(bed, BEACH_SAND * BED_TONE, BED_LIGHTEN) * t + o.deep * (1.0 - t) + surface_seen(g, MAP_VIEW, hidden) - (1.0 - SHEEN) * flat;
+  return mix(bed, BEACH_SAND * BED_TONE, BED_LIGHTEN) * t + o.deep * (1.0 - t) + max(surface_seen(g, MAP_VIEW, hidden) - (1.0 - SHEEN) * flat, vec3f(0.0));
 }
 // Standing liquid, `sea` of it the sea's (the rest a lake's, its inland optics `o`), carrying `load` g/m³: the sea's
 // clear water over the open sea's colour, which darkens with depth; a lake's (`LAKE_CLEAR`) over its own colour
