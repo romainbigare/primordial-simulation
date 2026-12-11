@@ -2,6 +2,7 @@
 //! found from the chemistry's numbers (`Chemistry::life_roles`). `kinds`: the table of the cover; `seeding`: placing a
 //! kind of cover; `soil`: the mineral of the land when life starts; `takers`: the takers' table and their placing.
 
+pub mod garden;
 mod kinds;
 mod seeding;
 mod soil;
