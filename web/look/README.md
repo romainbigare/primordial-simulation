@@ -114,7 +114,7 @@ snow follow; a warm square's soil is wetted, as the card has had no rain). The s
 
 The picture of a look in seconds, with no world: `npm run look -- bench SCENE.json OUT [--phone yes] [--watch yes]` (`SCENE` is a scene file, or a
 folder of them: `web/look/bench/` holds the four shipped ones). It opens a page (`web/look/bench/`) that holds the page's own GPU wrapper (`gpu.ts`,
-`gpu-webgl2.ts`), programs (`web/shade` writes them from `web/shaders`) and animal sprites (`detail.ts`), a still background, and the live layer's
+`gpu-webgl2.ts`), programs (`web/shade` writes them from `web/shaders`) and animal sprites (`animal-store.ts`), a still background, and the live layer's
 programs drawn by the page's own `LivePass` (`live-pass.ts`) with the data of the scene. It needs only `npm install`: no `npm run build`, no `npm run wasm`
 (the bench builds its own page into `out/bench/` from the sources, never `dist/index.html`). `--phone yes` is a phone's screen: 390 css px at scale 2 and
 the sprites' phone set (`detail.ts`, a coarse pointer).

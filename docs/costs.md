@@ -111,8 +111,7 @@ than the 1.5 s a held meteor shower waits between settles; at 32 it is not.
 The page numbers are made with software GL (llvmpipe), which gives no GPU time a frame (`gpu` reads `-`), and with the
 programs still being made, so the time of a month in the page itself was 1.2 to 1.8 s. The GPU memory of the detail
 (photographs and plants) adds up to 63 MB on a phone (`web/src/detail.ts`; 87 MB with the animals) once the view comes close. The animals' sprites
-(74 of the 262 layers: 98 MB of the 349 MB at 512 texels a side) are an array of their own, on the card only while an
-animal stands within one view of the view and for a minute after. Their files (`animals*.png`, premultiplied light packed by the cells' boxes) are 19.3 MB at 512 texels a side and 5.8 MB at 256 (the phone's). The trees' depth is kept for the picture shown and the
+are one array of their own (`web/src/animal-store.ts`): 18 layers of 512 texels with 3 levels on a phone (23.6 MiB) and of 1024 on a desktop (94.5 MiB), on the card only while an animal stands within one view of the view and for a minute after; the packs of the animals in view load at the size their length on the screen needs, the largest on the screen first. Their files (`animals/<name>-<pack>-<size>.png`, premultiplied light shelved in packs, 142 files) are 50.2 MB in all; the page fetches the packs it needs. The trees' depth is kept for the picture shown and the
 one drawn into only; the pictures about the view write none.
 
 The ways of the takers (`ways`, `view/src/ways.rs`), on the live page's world (seed 1, size 32, band 20 to 65, the takers placed at year 10, as `new_world` makes it; stepped by `step_month`). A way is 16 bytes. The list is made again once a year, so its bytes change at most once a year; made again after each month they changed every month (about 10 ways a month moved by half or by double).
