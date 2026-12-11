@@ -30,7 +30,7 @@ fn riparian(g: Tiled, ch: Channel, line: f32, e: f32) -> f32 {
 fn line_of(q: f32, e: f32) -> f32 {
   if (q <= 0.0) { return 0.0; }
   let css = e * land.samples.w;
-  let shows = land.time.w * css;
+  let shows = land.shows.y * css;
   return 0.5 * land.line.x * css * min(pow(q / shows, land.line.y), land.line.z) * ease(shows / LINE_FADE, shows, q);
 }
 // The half width of the widest line drawn where a pixel takes `e` m, m.

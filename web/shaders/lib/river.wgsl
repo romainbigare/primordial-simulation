@@ -208,7 +208,7 @@ fn cut_bank(e: f32, g: Tiled, c: Channel, r: Reach) -> vec2f {
 }
 
 // A channel shows as a line of at least `land.line.x` css pixels once its discharge passes the discharge that shows in the
-// view (`land.time.w` times the metres a css pixel takes: view/src/ground/channels.rs `SHOW_M`), as a map draws its
+// view (`land.shows.y` times the metres a css pixel takes: view/src/ground/channels.rs `SHOW_M`), as a map draws its
 // rivers; wider as its discharge grows past that, as its discharge over that to the power `land.line.y` (more steeply
 // than the channel law widens a channel: a map's choice, so the network's order reads), up to `land.line.z` times
 // (view/src/ground/channels.rs `LINE_PX`); it fades in from `LINE_FADE` times less, so no channel springs up as the view

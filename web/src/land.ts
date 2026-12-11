@@ -5,7 +5,7 @@
 // The table is made in land-table.ts, the flows and the flood in land-flows.ts, the rock in land-rock.ts and the wind in
 // land-wind.ts; this holds what the draws bind of them.
 import { Draw, Gpu, Texture, Uniforms } from './gpu';
-import { GroundTiles, Preview, TILE_FADE_MS } from './ground';
+import { GroundTiles, Preview } from './ground';
 import { World } from './data';
 import { MapLook, earthUniforms } from './field-window';
 import { Wet } from './earth';
@@ -209,14 +209,14 @@ export class Land {
     if (felled.sent) this.written++;
     const t = this.tiles.textures(gpu), l = this.laws, tm = this.tiles.meta, moment = between.now();
     const u = new Uniforms(LAND_VEC4S).vec4(m.cell_m, m.w, m.h, m.square_depth).vec4(tm.size, tm.gutter, t.page.depth, tm.step_most)
-      .vec4(t.now, TILE_FADE_MS, this.melt, l.line).vec4(l.soil_m, l.wet_depth, l.rooted_from, l.film).vec4(l.channel_width, l.channel_width_exp, l.channel_depth, l.channel_depth_exp)
+      .vec4(this.melt, l.line).vec4(l.soil_m, l.wet_depth, l.rooted_from, l.film).vec4(l.channel_width, l.channel_width_exp, l.channel_depth, l.channel_depth_exp)
       .vec4(s.across, s.down, s.depth, this.drawn).vec4(tm.along_wrap, l.flood, l.flood ** -l.station, l.flood_load).vec4(...l.line_law)
       .vec4(moment.share, moment.worldS / DAY_S, moment.realS, this.rows);
     return { [BIND.land]: u.buffer, [BIND.atlas]: t.atlas, [BIND.pages]: t.pages, [BIND.tileOf]: t.tiles, [BIND.table]: this.tex, [BIND.areas]: t.areas, [BIND.others]: t.others, [BIND.flows]: flows, [BIND.rockField]: rock, [BIND.floodTex]: floods, [BIND.windTex]: this.wind.current(gpu), [BIND.windSampler]: 'smooth', ...felled.binds };
   }
 
   /** What the draws that read the live map's laws read (`lawBinds`) as it stands, as text, but for its real time (the
-   * tiles' fade, the water's motion): it changes with what was sent to the GPU, the depth drawn, the pixels the detail is
+   * water's motion): it changes with what was sent to the GPU, the depth drawn, the pixels the detail is
    * chosen by and the share between the frames (between.ts). */
   contents(): string { return [this.written + this.flows.written + this.rock.written + this.wind.written, this.tiles.written, this.tiles.depth, this.drawn, between.now().share].join(); }
 
