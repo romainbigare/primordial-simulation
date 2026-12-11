@@ -46,7 +46,7 @@ test('the marks of a square whose groups are made down to a body length hold its
   }
 });
 
-// The badges cut animal k's icon from the sheet at k times its side (herd-badges.ts `ghost`): the sheet holds one icon for each
+// The signs cut animal k's icon from the sheet at k times its side (shaders/signs.wgsl `icon_alpha`): the sheet holds one icon for each
 // animal baked, in the baked order, or each animal from a missing one on is drawn as another's.
 test('the icons sheet holds one icon for each animal baked', () => {
   const baked = JSON.parse(readFileSync(new URL('../textures/animals.json', import.meta.url), 'utf8')).entries.length;
@@ -64,4 +64,15 @@ test('a herd is drawn as one animal of its slot\'s two, in the share the pick gi
   assert.ok(herds.every(d => d.animal === pick.first || d.animal === pick.second));
   const share = herds.filter(d => d.animal === pick.first).length / herds.length;
   if (pick.first !== pick.second) assert.ok(Math.abs(share - pick.share) < 0.15, `${share} against ${pick.share}`);
+});
+
+// The first herds of a frame need the takers alone: each member in a herd, in the cell, on a square no standing liquid covers, at a place
+// the cell and its slot seed (so it is the same at every frame).
+test('the herds of the takers alone hold every member, in their cell, on dry squares, at the same places each time', () => {
+  const takers = takersOf([2, 3, 4, 5], [[0, 900], [3, 40]]), wet = new Uint8Array(W * W);
+  for (let i = 0; i < W * W; i++) wet[i] = i % W === 2 ? 1 : 0;
+  const herds = walk.coarseHerds(takers.cells, wet, W, CELL_M);
+  assert.equal(herds.reduce((a, d) => a + d.members, 0), 940);
+  assert.ok(herds.every(d => d.group === null && d.sx >= 2 && d.sx < 4 && d.sy >= 3 && d.sy < 5 && !wet[d.sy * W + d.sx] && d.home.every(v => v >= 0 && v < CELL_M)));
+  assert.deepEqual(walk.coarseHerds(takers.cells, wet, W, CELL_M).map(d => [d.sx, d.sy, ...d.home]), herds.map(d => [d.sx, d.sy, ...d.home]));
 });

@@ -19,12 +19,12 @@ function playwright() {
 }
 
 /** The hooks the tool gives the page (`window.__ew`), put at the end of the page's script, inside its scope: the map,
- * the cover, the trails (trail-book.ts), the kills' scenes (walk-chases.ts), the herds' marks (badges, rings, trails), the time-lapse (`lapse`, `lapseView`: web/src/timelapse.ts, lapse-view.ts), the dead bodies of the takers (web/src/bodies.ts), the flood's course, god mode (to turn it on, a tool by its name) and the drawing of its waves and storm, the world, its worker and its ground (the page's state, `pageState`: web/src/page-state.ts), play and pause, the speed (`setSpeed` only tells the core; `speed` is the page's own, which the time-lapse reads: step it to a value of its menu) and the layer, opening a saved world by URL, the numbers the marks' textures are laid out by (textures.ts `prepare`, read.mjs `marks`) and the places of a cell's row (`layout`: read.mjs `kinds`).
+ * the cover, the trails (trail-book.ts), the kills' scenes (walk-chases.ts), the herds' marks (badges, rings: `signs`; trails), the time-lapse (`lapse`, `lapseView`: web/src/timelapse.ts, lapse-view.ts), the dead bodies of the takers (web/src/bodies.ts), the flood's course, god mode (to turn it on, a tool by its name) and the drawing of its waves and storm, the world, its worker and its ground (the page's state, `pageState`: web/src/page-state.ts), play and pause, the speed (`setSpeed` only tells the core; `speed` is the page's own, which the time-lapse reads: step it to a value of its menu) and the layer, opening a saved world by URL, the numbers the marks' textures are laid out by (textures.ts `prepare`, read.mjs `marks`) and the places of a cell's row (`layout`: read.mjs `kinds`).
  * The loading screen lifts at once (the tool waits for the picture itself, `settle`). The shipped page holds none of
  * this. */
 const HOOKS = `
 boot.end(true);
-window.__ew = { map, beatNow, liveFrame, vegetation, creatures, trailBook, chases, herdMarks, lapse, lapseView, speed, fire, god, between, bodies, laid, course, setGod, brushes, godTool: label => godClasses(() => pageState.live?.kinds ?? []).flatMap(c => c.categories).flatMap(c => c.tools).find(t => t.label === label),
+window.__ew = { map, beatNow, liveFrame, vegetation, creatures, trailBook, chases, herdMarks, signs, lapse, lapseView, speed, fire, god, between, bodies, laid, course, setGod, brushes, godTool: label => godClasses(() => pageState.live?.kinds ?? []).flatMap(c => c.categories).flatMap(c => c.tools).find(t => t.label === label),
   get world() { return pageState.world; }, get live() { return pageState.live; }, get land() { return pageState.land; }, get playing() { return pageState.playing; },
   setLayer, togglePlay, setSpeed(s) { pageState.live && pageState.live.rate(s); },
   open: u => fetch(u).then(r => r.arrayBuffer()).then(openSaved),

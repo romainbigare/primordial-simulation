@@ -98,6 +98,9 @@ export class Signs implements LiveLayer {
   /** Whether a layout of the herds is on the list and none is being made (the picture tool waits for it). */
   laid(): boolean { return this.task === 0 && this.applied !== null; }
 
+  /** Whether herds wait for their signs to be laid out (a picture is not whole then, map.ts `settled`). */
+  unread(): boolean { return this.badges && !this.hidden() && this.herds.length > 0 && !this.laid(); }
+
   /** No herds, no signs (no live world). */
   clear(): void {
     this.herds = []; this.layouter.clear(); this.applied = null; this.list.clear(); this.pulsing = false;

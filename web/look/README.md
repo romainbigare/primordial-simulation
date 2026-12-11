@@ -113,7 +113,7 @@ snow follow; a warm square's soil is wetted, as the card has had no rain). The s
 ## The bench (`bench`)
 
 The picture of a look in seconds, with no world: `npm run look -- bench SCENE.json OUT [--phone yes] [--watch yes]` (`SCENE` is a scene file, or a
-folder of them: `web/look/bench/` holds the four shipped ones). It opens a page (`web/look/bench/`) that holds the page's own GPU wrapper (`gpu.ts`,
+folder of them: `web/look/bench/` holds the shipped ones). It opens a page (`web/look/bench/`) that holds the page's own GPU wrapper (`gpu.ts`,
 `gpu-webgl2.ts`), programs (`web/shade` writes them from `web/shaders`) and animal sprites (`detail.ts`), a still background, and the live layer's
 programs drawn by the page's own `LivePass` (`live-pass.ts`) with the data of the scene. It needs only `npm install`: no `npm run build`, no `npm run wasm`
 (the bench builds its own page into `out/bench/` from the sources, never `dist/index.html`). `--phone yes` is a phone's screen: 390 css px at scale 2 and
@@ -135,6 +135,7 @@ Metres from the scene's origin, x east, y south, headings in degrees (0 east, 90
 | `background` | `color` (`#rrggbb`), or `png` (path from the scene's folder) with its `mpp` and `center`; `grid` m: faint lines, so a body's moves against the ground show |
 | `water` | a strip of liquid: `side` (east, west, north, south), `at` m, `depth` m: the planner's walls and banks, and a blue band on the background |
 | `bodies` | each: `animal` (name of the bake: `animals.json`), `at`, `heading`, `pose` (stand, head_down, walk, run, lie, dead), `speed` m/s along the heading, `phase` (strides at time 0), `length` m, `label` |
+| `signs`, `signsUnit`, `chosen` | the page's signs layer (`web/src/signs.ts`) laid out by the page's rule from made-up herds: each `animal`, `members`, `at` (m, or css px from the camera's middle with `signsUnit` `px`: the same picture at every `mpp`), `style` (`badge`, `ring` with a `radius`, `rider`); `chosen`: the animal chosen in the Animals panel |
 | `herds` | made by the page's walk planner: `animal`, `members`, `at` (home), `does` (`graze`, `travel`, `drink`), and the kind's numbers where the default does not do (`walkMs`, `forageMs`, `standM`, `kg`, `seed`) |
 | `times`, `film` | the real times (s) of the pictures; or `film`: `seconds` and `fps` |
 | `follow` | the camera follows the first herd's middle (`herd`), or stands where it is half way through the film (`herd-mid`); a name for each `mpp` where the file lists views |
@@ -148,14 +149,14 @@ none does.
 The layers are a table, `LAYERS` in `web/look/bench/layers.ts`: `{ name, programs, fill(scene, ctx) }`. `fill` returns the page's own `LiveLayer`
 (`live-pass.ts`: `prepare(frame)`, `draw(pass)`, `moving()`), made from the scene's plain data, or null where the scene gives it nothing. The bench draws
 the layers in the table's order, first under, over the background, at the real time it holds the page's clock at (`between.hold`), and waits for the
-programs in `programs` to be made. To add a program (the signs `signs.wgsl`, the lines `lines.wgsl`), one small file:
+programs in `programs` to be made. To add a program (the lines `lines.wgsl`; the signs `signs.wgsl` were added so, `web/look/bench/signs.ts`), one small file:
 
-1. `web/look/bench/signs.ts` exports `signs: BenchLayer = { name: 'signs', programs: ['signs'], fill }`. `fill` reads `scene.signs` and
-   returns what the page's `signs.ts` is (`prepare` writes the data texture from the list, `draw` is one `pass.draw('signs', ...)`). A module of the page
+1. `web/look/bench/lines.ts` exports `lines: BenchLayer = { name: 'lines', programs: ['lines'], fill }`. `fill` reads `scene.lines` and
+   returns what the page's `lines.ts` is (`prepare` writes the data texture from the list, `draw` is one `pass.draw('lines', ...)`). A layer that is laid out over frames (the signs') says when it is made (`BenchLive.ready`): the bench draws one frame and waits for it. A module of the page
    that can be fed only through the world gets a small seam first: an exported function that takes plain data (as `herdView` and `herdDraw` do), used by the
    page and the bench alike, never a copy.
-2. Add the key to `Scene` in `scene.ts` (`signs?: SignScene[]`) and the layer to `LAYERS`.
-3. A scene file with the key: `{ "name": "signs", ..., "signs": [ ... ] }`. A program that reads the ground (`land.wgsl`) gets the flat ground's bindings
+2. Add the key to `Scene` in `scene.ts` (`lines?: LineScene[]`) and the layer to `LAYERS`.
+3. A scene file with the key: `{ "name": "lines", ..., "lines": [ ... ] }`. A program that reads the ground (`land.wgsl`) gets the flat ground's bindings
    from `flatLand(gpu, map)`; one that reads the trees' depth gets `frame.depth` from the pass, as the page's layers do.
 4. `npx tsc -p web/look/bench` type-checks the bench against the page's sources.
 
