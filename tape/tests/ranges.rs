@@ -39,21 +39,21 @@ const PPM: f64 = 1e6;
 const MM: f64 = 1e3;
 
 /// Ground temperature on land, K (series `t_land`), in the reference runs.
-const T_LAND: f64 = 287.99;
+const T_LAND: f64 = 288.19;
 /// Seasonal swing on land, K (`t_land_summer` less `t_land_winter`), in the reference runs.
 const SWING: f64 = 12.85;
 /// Rain on land, mol/m²/s (`rain_land`, a moving average over about a year), in the reference runs.
-const RAIN_LAND: f64 = 2.529e-3;
+const RAIN_LAND: f64 = 2.530e-3;
 /// The heat-absorbing gas of the air, ppm (`air_<ABSORBER>`), in the reference runs: it keeps the world near itself;
 /// `EARTH_ABSORBER_PPM` holds it near Earth's.
-const ABSORBER_PPM: f64 = 310.3;
+const ABSORBER_PPM: f64 = 339.5;
 /// Dry land cells that are rivers (`rivers`, `tape::is_river`), in the reference runs.
-const RIVERS: f64 = 293.5;
+const RIVERS: f64 = 292.0;
 /// Mineral matter lost on the land a year over the years from `FROM` to `YEARS`, mm/yr (`rock`, loose and bonded), in
 /// the reference runs.
-const WORN: f64 = 0.03764;
+const WORN: f64 = 0.05664;
 /// The cover (the light-eaters, `LIGHT_ROW`) at year 30, log10 kg (`root_1_cover_kg`), in the reference runs.
-const COVER_KG: f64 = 10.011;
+const COVER_KG: f64 = 9.782;
 
 /// Earth's rain on land, m/yr (Trenberth et al. 2007), and the factor either way a run's may lie from it: the island
 /// lies at 40°, where land gets 0.5 to 1 m (from memory), and a globe's land spans every belt.
