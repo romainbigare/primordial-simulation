@@ -21,7 +21,7 @@ pub(super) struct Vapour {
     /// What the node holds, mol; of it what lies in the top layer of its loose ground, which the air dries
     /// (`layers`), mol; what that layer's pores keep from the air, mol (of a liquid, the wilting point's:
     /// `Pores::available`); what it holds wet over that (`exchange::bucket`), mol; what its pores hold full, mol; the
-    /// share of its area the liquid standing over them covers; the air's film, mol K/(Pa s).
+    /// share of its area the liquid standing over them covers; the air's film on the ground's own bucket, mol K/(Pa s).
     held: f64,
     top: f64,
     kept: f64,
@@ -58,6 +58,9 @@ impl Vapour {
         let top = if layered { layers::top(&cx.s.state.layers, g.cell, held, layer) } else { held };
         let [field, wilt] = g.field_wilt;
         let film = w.cfg.evap / R_GAS * area;
+        // The leaves catch the share `Surf::catch` of the light, so the soil under them gets the rest of what dries it
+        // (Ritchie 1972; Allen and others 1998, FAO-56 eq. 75-76); the leaves' own film keeps the whole air film.
+        let shade = if layered { 1.0 - g.catch.clamp(0.0, 1.0) } else { 1.0 };
         // The air takes a liquid up from the pores at the open rate while what the ground holds for roots is over its
         // field capacity, none at the wilting point, in proportion between (Manabe 1969); a solid down to none. The
         // top layer is dried in two stages (Ritchie 1972; Allen and others 1998, FAO-56 eq. 71-74): at the open rate
@@ -89,7 +92,7 @@ impl Vapour {
             wet,
             pores,
             share: g.wet,
-            film,
+            film: film * shade,
             second,
             behind,
             boil,

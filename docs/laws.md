@@ -809,6 +809,9 @@ balance, taking the heat it held at the node's temperature:
   `State::layers` says how much of the key liquid lies in it, and the books hold the node whole. Only loose ground
   of land with no liquid standing on it has the layer (`Vapour::of`): a body's patch, a cell under liquid, a cell of
   parts, ground with no pores and ice keep one bucket for all they hold, as the layer does not know them.
+  - The air's draw on the layer is times the share of the light that reaches the ground, 1 - `Surf::catch` (what the
+    leaves catch, 1.4): the soil under a canopy gets the rest of the energy that dries it (Ritchie 1972; FAO-56 eq. 75-76).
+    The leaves' own film (the second one) keeps the whole air film.
   - Rain and melt fill the layer first, up to field capacity; the rest lies below, and the drainage (`drain::sink`) takes what
     lies there over field capacity. What sinks out of the layer's bucket on the days it rains (`Soak::day`, as the rain
     falls day by day) goes to the lower layer on those days, before the air can take it back: a wet day soaks below the
