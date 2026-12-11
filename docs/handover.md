@@ -539,7 +539,7 @@ shadow darkens the change, a crown hides it); the map is not drawn again. Both r
 agree; so the pass reads the wind each picture was drawn with, never a later frame's (`land.ts` `stillBinds`). Every
 frame that shows pictures on the screen lights each of them so (`map.ts` `lit`): while the world plays and
 its pictures fade in over each other, the water moves on at its own pace, as the live layer does. The beat stops where
-the page is hidden, no moving water is in view, the view moves or the card cannot keep up (`WaterPace`, `pace.ts`).
+the page is hidden, no moving water is in view, the view moves or the card cannot keep up (`WaterPace`, `pace.ts`). The animals' beat follows the same rule: while a body that steps is at least 12 pixels long the live layer beats at up to 30 a second, stepped down by the time a beat takes (`GaitPace`, `pace.ts`); where no body moves it beats when the next key begins or ends; where the map is drawn at fewer pixels than the screen's it beats at the slowest step (`creatures.ts` `moving`, `slow`).
 
 The table, the samples' flows and the floods hold both frames in one texture (the frame before under the latest), so a
 program reads no more textures than before. So do the cover's field (its layers, the frame before's after the latest's),

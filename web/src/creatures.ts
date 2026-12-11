@@ -7,9 +7,10 @@
 // constant velocity (walk-keys.ts) that the GPU plays; the world's time only says who exists (a member that is born or dies fades
 // in or out in place, walk-group.ts). While play is a time-lapse (timelapse.ts) the bodies fade out and none is drawn (lapse-view.ts shows where
 // each kind lives instead); they fade back in at their places of the real clock. The layer keeps no timer: the map asks `moving` when it schedules the live layer (map.ts
-// `ticks`), as often as the fastest body needs to move a pixel at a time. Each body is a quad of its own: the bodies of the groups
+// `ticks`), at the pace of the gait where a body long enough steps, else as often as the fastest body needs to move a pixel at a time. Each body is a quad of its own: the bodies of the groups
 // in view, listed from the north, then the bodies the kills' scenes hold (walk-chases.ts).
 import { Moment, between } from './between';
+import { GaitPace } from './pace';
 import { World, YEAR_MONTHS } from './data';
 import { Draw, Pass, Texture, Uniforms, notMade } from './gpu';
 import { animalsWanted, groundAnimals, groundDetail } from './detail';
@@ -37,8 +38,13 @@ const SHOWN_FAR_M = 40;
 /** The live layer is drawn this many times a second while the bodies fade out or in (timelapse.ts). */
 const FADE_HZ = 30;
 /** The live layer is drawn anew as often as the fastest body needs to move this many pixels a draw, and between these rates, a
- * second: a creeping body is drawn at least a few times a second (its key changes), the card's own rate is the most. */
+ * second: a body that moves is drawn at least a few times a second, the card's own rate is the most. */
 const PIXELS_A_DRAW = 1, REDRAW_HZ = [2, 60];
+/** While a body that steps is this many pixels long at least, its legs show: the layer beats at the pace of its gait (`GaitPace`, at most
+ * 30 a second) whatever the pixels a draw say. */
+const GAIT_FROM_PX = 12;
+/** Where no body moves the layer is drawn when the next key begins or ends, and within these ms of now at least and at most. */
+const STILL_BEAT_MS = [1000 / REDRAW_HZ[1], 4000];
 /** The period, ms, at which the draw is tried again while the ground of a square in sight is not read. */
 const READ_RETRY_MS = 250;
 /** A frame makes groups (walk-timetable.ts `startFrame`) for no more than this long, ms, and the draw is tried again this soon, ms,
@@ -96,8 +102,13 @@ export class Creatures implements LiveLayer {
   private rect: number[] | null = null;
   private binds: Draw['binds'] = {};
   private instances = 0;
-  /** The rate the layer is drawn at while some body is in view, a second (`moving`). */
+  /** The rate the layer is drawn at while some body is in view, a second (`moving`), and where no body moves, the ms to the next key
+   * (none: some moves); how often its gait may beat on this card (timed by `timed`). */
   private hz = REDRAW_HZ[0];
+  private stillMs: number | null = null;
+  private readonly pace = new GaitPace();
+  /** Whether the look of some body changes by the clock (a fade, a growth) at the last draw. */
+  private changes = false;
   /** Whether some animal in the last view is long enough to be drawn (`SINGLE_FROM_PX`) and the draw holds its squares. */
   shows = false;
   /** Whether a square in sight has ground not read yet: its animals wait, and the draw is tried again (`READ_RETRY_MS`). */
@@ -269,7 +280,10 @@ export class Creatures implements LiveLayer {
     if (!this.lapse.wants) this.chases.consider(table, groups, this.nav(this.land!), t);
     const body = this.bodiesOf(groups, t), keys = this.keys ??= new KeyBook(gpu);
     const count = keys.update(body.refs, body.layout, t);
-    this.hz = Math.min(REDRAW_HZ[1], Math.max(REDRAW_HZ[0], keys.fastestMs / (v.mpp / v.seen) / PIXELS_A_DRAW));
+    const metres = v.mpp / v.seen, gait = keys.steppingM / metres >= GAIT_FROM_PX;
+    this.hz = gait ? this.pace.fps() : Math.min(REDRAW_HZ[1], Math.max(REDRAW_HZ[0], keys.fastestMs / metres / PIXELS_A_DRAW));
+    this.stillMs = keys.fastestMs > 0 ? null : Math.min(Math.max((keys.nextS - t) * 1000, STILL_BEAT_MS[0]), STILL_BEAT_MS[1]);
+    this.changes = keys.changing;
     // (Their programs are made in their turn; the frames go on meanwhile, and they draw once they are.)
     const missing = notMade(gpu, ['members']);
     f.waiting.push(...missing);
@@ -287,11 +301,20 @@ export class Creatures implements LiveLayer {
   /** Whether a square in sight has ground not read yet (the animals there are not drawn). */
   unread(): boolean { return this.holding || this.building; }
 
-  /** The period, ms, at which the animals are drawn anew while some are in view: as often as the fastest needs to move a pixel at a
-   * time (map.ts `ticks`). */
+  /** The period, ms, at which the animals are drawn anew while some are in view (map.ts `ticks`): at the pace of the gait where a body
+   * long enough steps, else as often as the fastest needs to move a pixel at a time; where none moves, when the next key begins or ends. */
   moving(): number | null {
-    const still = this.shows ? 1000 / this.hz : this.reading ? READ_RETRY_MS : null;
-    const period = this.fading ? Math.min(still ?? Infinity, 1000 / FADE_HZ) : still;
+    const still = this.shows ? this.stillMs ?? 1000 / this.hz : this.reading ? READ_RETRY_MS : null;
+    const period = this.fading || this.changes ? Math.min(still ?? Infinity, 1000 / FADE_HZ) : still;
     return this.building ? Math.min(period ?? BUILD_RETRY_MS, BUILD_RETRY_MS) : period;
   }
+
+  /** The period, ms, where the map is drawn at fewer pixels than the screen's: no faster than the slowest step of the gait's pace. */
+  slow(): number | null {
+    const period = this.moving();
+    return period === null || !this.shows ? null : Math.max(period, 1000 / this.pace.slowest);
+  }
+
+  /** Take the time `ms` a beat of the live layer took the card: the gait's pace steps down where it takes too much of its step. */
+  timed(ms: number): void { if (this.rect && this.instances > 0) this.pace.time(ms, performance.now()); }
 }

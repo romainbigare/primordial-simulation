@@ -42,6 +42,9 @@ function lit(st: MapState, gpu: HeldGpu, pics: Pic[], now: boolean): Pic[] {
   });
 }
 
+/** Whether a beat of the live layer is being timed on the card. */
+let beatTiming = false;
+
 /** Draw the live layer anew over the last picture, as the water's beat does (`compose`), unless it was drawn within
  * `LIVE_FRESH` of its step, the card is busy (it is drawn at the next), a whole map is due or being drawn (it shows the
  * live layer itself), a picture is coming in or the view moves (each frame of those draws it). */
@@ -50,9 +53,13 @@ export function liveFrame(st: MapState): void {
   if (!gpu || !last || last.look !== st.lookKey()) return;
   if (st.gpuDue || st.fade || performance.now() - st.movedAt < MOVE_REST_MS || gpu.busy) return;
   if (performance.now() - st.liveAt < LIVE_FRESH * 1000 / liveFps(st)) return;
+  // (A beat is timed on the card, one at a time: the animals' pace steps down by it, pace.ts `GaitPace`.)
+  const timer = beatTiming ? null : gpu.timer();
+  if (timer) beatTiming = true;
   gpu.begin();
   compose(st, gpu, [last], 1);
   gpu.submit();
+  timer?.end().then(ms => { beatTiming = false; if (ms !== null) st.live.timed(ms); });
 }
 
 /** Draw on the screen, or into texture `into` of the screen's size, pictures `pics`, each over the last, where the

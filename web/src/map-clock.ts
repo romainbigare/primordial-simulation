@@ -72,13 +72,16 @@ export function betweenSoon(st: MapState): void {
   });
 }
 
+/** The period, ms, the live layer moves at: where the map is drawn at fewer pixels than the screen's only the layers that move there do, the
+ * animals at the slowest step of their pace (`LiveLayer.slow`). */
+const liveStep = (st: MapState): number | null => st.live.moving(st.pace.share < 1);
+
 /** Whether the live layer (animals, flames: live-pass.ts) is drawn again at its own pace: some layer of it moves in view
- * (`LivePass.moving`) and the page is seen and the map is drawn at the screen's own pixels (or the layer moves wherever,
- * `LivePass.always`); or it went without a program
+ * (`LivePass.moving`) and the page is seen; or it went without a program
  * that is not made yet (it is looked at every `MADE_POLL_MS`). */
 export function liveWanted(st: MapState): boolean {
-  return !document.hidden && (st.liveWaiting || ((st.pace.share >= 1 || st.live.always()) && st.live.moving() !== null));
+  return !document.hidden && (st.liveWaiting || liveStep(st) !== null);
 }
 
 /** How often the live layer is drawn again, times a second (`liveWanted`). */
-export function liveFps(st: MapState): number { return 1000 / (st.liveWaiting ? MADE_POLL_MS : st.live.moving() ?? MADE_POLL_MS); }
+export function liveFps(st: MapState): number { return 1000 / (st.liveWaiting ? MADE_POLL_MS : liveStep(st) ?? MADE_POLL_MS); }

@@ -64,49 +64,63 @@ export class Pace {
   }
 }
 
-/** How often the light of the moving water is drawn (map.ts `beat`), beats a second, the most first. */
+/** How often the water's light beats (map.ts `beat`), beats a second, the most first. */
 const WATER_FPS = [24, 12, 6];
+/** How often the animals' live layer beats while a walking body is long enough for its gait to show (creatures.ts `moving`), the most first. */
+const GAIT_FPS = [30, 20, 15, 10];
 /** A beat may take the GPU this share of its step; a faster one is tried once the beats timed take no more than
- * `WATER_TRY_SHARE` of it. */
-const WATER_BEAT_SHARE = 0.5, WATER_TRY_SHARE = 0.2;
-/** The beats are timed over this many of the last, and not decided on before `WATER_LEAST` of them. */
-const WATER_TIMED = 5, WATER_LEAST = 3;
+ * `BEAT_TRY_SHARE` of it. */
+const BEAT_SHARE = 0.5, BEAT_TRY_SHARE = 0.2;
+/** The beats are timed over this many of the last, and not decided on before `BEAT_LEAST` of them. */
+const BEATS_TIMED = 5, BEAT_LEAST = 3;
 /** After a step down, no faster beat is tried for this long, ms; a card that cannot beat even at the slowest rate stops
- * the water for this long. */
-const WATER_HOLD_MS = 10000;
+ * the beat for this long. */
+const BEAT_HOLD_MS = 10000;
 
-/** How often the water's light beats, chosen from the time the card takes for the beats timed (as `Pace` chooses the
- * map's pixels): down a step where the median beat takes more than `WATER_BEAT_SHARE` of its step, up where it takes
- * less than `WATER_TRY_SHARE` and the hold is over; none (the water holds still) where the slowest step is too fast for
+/** How often an animation beats, chosen from the time the card takes for the beats timed (as `Pace` chooses the
+ * map's pixels): down a step where the median beat takes more than `BEAT_SHARE` of its step, up where it takes
+ * less than `BEAT_TRY_SHARE` and the hold is over; none (it holds still) where the slowest step is too fast for
  * the card, until the hold is over. */
-export class WaterPace {
+export class BeatPace {
   private step = 0;
   private timed: number[] = [];
   private holdUntil = 0;
   private stopUntil = 0;
 
-  /** Beats a second now. */
-  fps(): number { return WATER_FPS[this.step]; }
+  /** `rates`: the beats a second it may beat at, the most first. */
+  constructor(private rates: readonly number[]) {}
 
-  /** Whether the card is too slow for the water to move (the slowest rate takes too much of its step). */
+  /** Beats a second now. */
+  fps(): number { return this.rates[this.step]; }
+
+  /** The beats a second of its slowest step. */
+  get slowest(): number { return this.rates[this.rates.length - 1]; }
+
+  /** Whether the card is too slow for it to beat (the slowest rate takes too much of its step). */
   stopped(now: number): boolean { return now < this.stopUntil; }
 
   /** Take the time `ms` a beat took the GPU at time `now` (performance.now, ms). */
   time(ms: number, now: number): void {
     this.timed.push(ms);
-    if (this.timed.length > WATER_TIMED) this.timed.shift();
-    if (this.timed.length < WATER_LEAST) return;
+    if (this.timed.length > BEATS_TIMED) this.timed.shift();
+    if (this.timed.length < BEAT_LEAST) return;
     const mid = median(this.timed), step = 1000 / this.fps();
-    if (mid > WATER_BEAT_SHARE * step) {
-      if (this.step < WATER_FPS.length - 1) this.step++; else this.stopUntil = now + WATER_HOLD_MS;
-      this.holdUntil = now + WATER_HOLD_MS;
+    if (mid > BEAT_SHARE * step) {
+      if (this.step < this.rates.length - 1) this.step++; else this.stopUntil = now + BEAT_HOLD_MS;
+      this.holdUntil = now + BEAT_HOLD_MS;
       this.timed = [];
-    } else if (mid <= WATER_TRY_SHARE * step && this.step > 0 && now >= this.holdUntil) {
+    } else if (mid <= BEAT_TRY_SHARE * step && this.step > 0 && now >= this.holdUntil) {
       this.step--;
       this.timed = [];
     }
   }
 }
+
+/** The pace of the water's light. */
+export class WaterPace extends BeatPace { constructor() { super(WATER_FPS); } }
+
+/** The pace of the animals' beat. */
+export class GaitPace extends BeatPace { constructor() { super(GAIT_FPS); } }
 
 /** The parts of a frame timed (map-frame.ts `drawGpu`), each ended by `mark`: the plants' marks decided, the ground drawn,
  * the plants and the live layer drawn over it. Each part's time is from when it began to be sent, or the card had done

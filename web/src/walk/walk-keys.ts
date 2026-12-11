@@ -37,8 +37,12 @@ export class KeyBook {
   private dirty: number[] = [];
   private epoch = NaN;
   private layout = '';
-  /** The fastest speed of the bodies shown at the last update, m/s. */
+  /** What the bodies shown at the last update are doing: the fastest speed, m/s, the length of the longest body that is stepping, m, the
+   * real time the soonest key ends or begins, s (Infinity: none), and whether the look of some body changes by the clock (a fade, a growth). */
   fastestMs = 0;
+  steppingM = 0;
+  nextS = Infinity;
+  changing = false;
 
   constructor(private gpu: Gpu) {
     this.texture = gpu.texture('keys', WIDTH, KEYS_HIGH, 'rgba32float');
@@ -55,15 +59,27 @@ export class KeyBook {
     if (fresh) this.rows = bodies.slice(0, KEYS_HELD_MOST).map(ref => ({ ref, key: null }));
     this.layout = layout;
     this.epoch = epoch;
-    this.fastestMs = 0;
+    this.fastestMs = this.steppingM = 0;
+    this.nextS = Infinity;
+    this.changing = false;
     this.rows.forEach((r, i) => {
-      const stale = !r.key || t > r.key.t1 || t < r.key.t0 || r.ref.group.changing(r.ref.rank, t);
+      const changes = r.ref.group.changing(r.ref.rank, t), stale = !r.key || t > r.key.t1 || t < r.key.t0 || changes;
       if (stale) r.key = r.ref.group.keyOf(r.ref.rank, t);
       if (stale || moved || fresh) this.set(i, r.key!);
-      if (r.key!.alpha > 0) this.fastestMs = Math.max(this.fastestMs, Math.hypot(r.key!.v[0], r.key!.v[1]));
+      this.show(r.key!, t, changes);
     });
     this.flush();
     return this.rows.length;
+  }
+
+  /** Take key `k` of a body shown at `t` (its look changing by the clock if `changes`) into what the bodies are doing. */
+  private show(k: MotionKey, t: number, changes: boolean): void {
+    if (k.alpha <= 0) return;
+    const speed = Math.hypot(k.v[0], k.v[1]);
+    this.fastestMs = Math.max(this.fastestMs, speed);
+    if (speed > 0 && t < k.t1) this.steppingM = Math.max(this.steppingM, k.lengthM);
+    this.nextS = Math.min(this.nextS, t < k.t0 ? k.t0 : k.t1);
+    this.changing ||= changes;
   }
 
   /** Tell row `i` its key; it is sent only if its numbers are not those the card holds. */
