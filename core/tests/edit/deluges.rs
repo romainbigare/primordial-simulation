@@ -57,7 +57,7 @@ fn a_floods_dead_lie_on_its_lowest_ground_and_a_dry_hill_keeps_its_plants() {
             ((g.bounds[2] - g.bounds[0]) * w.map.side / g.side as f64, (g.bounds[3] - g.bounds[1]) * w.map.side / g.side as f64);
         let from = |p: usize, [x, y]: [f64; 2]| (((p % g.side) as f64 + 0.5) * wide - x).hypot(((p / g.side) as f64 + 0.5) * high - y);
         for k in 1..c.patch_count() {
-            let Some(Footprint::Flood { at, level: stood, reach }) = c.patches[k].foot else { continue };
+            let Some(Footprint::Flood { at, level: stood, reach, .. }) = c.patches[k].foot else { continue };
             let under = g.level[k].expect("a flood's patch holds ground under its level");
             assert!(under <= f64::from(stood), "cell {i}: its dead lie under {under} m, the flood stood to {stood} m");
             let (point, reach) = ([0, 1].map(|a| (f64::from(at[a]) - g.bounds[a]) * w.map.side), f64::from(reach));

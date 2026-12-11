@@ -82,13 +82,14 @@ pub struct Patch {
 
 /// The ground of its cell an edit touched, which the patch it made takes (`inside::patch_ground`): the part nearest a
 /// point, in squares from the map's north-west corner (it may lie outside the cell), the centre of its brush (`Near`),
-/// so the part the brush covered; or of a flood (`Flood`), the ground under the level it stood to over the samples it
-/// killed plants on (`at` their middle, `level` m, `reach` m the distance from `at` that holds them), so the part it
-/// flooded, a hill it left dry out of it.
+/// so the part the brush covered; or of a flood (`Flood`), the ground under the surface it stood to over the samples it
+/// killed plants on (`at` their middle, `level` m the surface's height there, `tilt` m a m east and south the way it
+/// rose over the ground, `reach` m the distance from `at` that holds them), so the part it flooded, a hill it left dry
+/// out of it.
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 pub enum Footprint {
     Near([f32; 2]),
-    Flood { at: [f32; 2], level: f32, reach: f32 },
+    Flood { at: [f32; 2], level: f32, tilt: [f32; 2], reach: f32 },
 }
 
 impl Patch {

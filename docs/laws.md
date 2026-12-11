@@ -304,9 +304,10 @@ tools are made in the core and told as edits: `World::meteors` (a crater, and he
      plants taller than `surface_m` the share `edit_stand` stays standing dead on the new patch (`Patch::snag`, as a
      flame's dead walls do), the rest lies as remains, and the seeds lying on that ground are washed away. The standing
      walls stay in the cover, with their heat. The page draws them as bare grey trees (charred only where a burn killed
-     them, `burn_of`). The drowned take the land the flood ran over (`Footprint::Flood`, `inside::flood_foot`: the
-     cell's ground under the level the flood stood to over the drowned samples, their mean by the land each drowned,
-     within the distance that holds them of their middle; a hill it left dry is not of it); the ground an earlier flood left
+     them, `burn_of`). The drowned take the land the flood ran over (`Footprint::Flood`, `inside::flood_foot`, the stems it broke in 2 alike:
+     the cell's ground under the surface the flood stood to over the drowned samples (their mean level
+     by the land each drowned, and for a deluge the way it rose over the ground), within the distance that holds them of
+     their middle; a hill it left dry is not of it); the ground an earlier flood left
      bare (its patches that hold no living plant, the share d of the land; not the ground whose stems it broke in 2, where
      the plants that bore its force live on) lies under this one first, so of a drowned share s only (s − d) / (1 − d) of
      the rest dies.
@@ -1348,10 +1349,15 @@ place of a patch; for pictures a patch past the first takes its share of the cel
 the land: no liquid stands over them, `flow::dry_at`; `inside::patch_ground`) on the ground the edit that made it
 touched (`Patch::foot`): those nearest the centre of its brush (`Footprint::Near`,
 which may lie outside the cell, so the patch is the part of the cell the brush covered: a clearing, a burial under an
-impact's blanket, a blast), or of a flood's dead (`Footprint::Flood`: its middle, level and reach) first those under
-the level it stood to within its reach, the lowest first (ties: the nearest first), then where its share is larger
-the nearest of the rest: the flood stood deepest over the lowest ground, longest and with the most force, so the dead
-lie there, on the low ground of the cells about it alike (across a cell's edge), and a hill it left dry lives; else those
+impact's blanket, a blast), or of a flood's dead (`Footprint::Flood`: its middle, the level of its surface there, the way that surface rose over
+the ground, and its reach) first those under its surface within its reach, the deepest under it first (ties: the
+nearest first), then where its share is larger the nearest of the rest: the flood stood deepest, longest and with the
+most force where its surface lay furthest over the ground, so the dead lie there, on the deep ground of the cells about
+it alike (across a cell's edge), and a hill it left dry lives. A surge's surface is level (the open liquid's level run
+up the land: the deepest ground is the lowest); a deluge's sheet ran down the land and stood higher up it, so its
+surface is the straight slope through the levels it stood to over the samples it drowned (`inside::flood_foot`, by the land each
+drowned, least squares): the lowest ground a hand's breadth under the sheet's thin downstream end is not where it stood
+deepest; else those
 nearest its sample (`Patch::at`). Where a patch joins another, the larger keeps its ground. **Known limit:** a cell
 under two brushes of one stroke takes the part nearest one of their centres.
 - **Once a year** (`patches::year`): patches age; alike ones fuse, the younger into the older (same starting kinds hold

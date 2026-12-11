@@ -14,7 +14,8 @@ use std::collections::BTreeMap;
 
 /// A flow over a piece of a cell's land (`World::press`): its area, m², its middle, squares from the map's north-west
 /// corner, the most of its depth squared times its speed squared over the banks, m⁴/s², the way it ran then (a unit
-/// vector east and south), the most of its speed squared, m²/s², and the highest level its surface stood at, m.
+/// vector east and south), the most of its speed squared, m²/s², and the highest level its surface stood at, m, and
+/// whether it ran as a sheet down the land (a deluge's) and not as the open liquid's level run up it (a surge's).
 #[derive(Clone, Copy, Debug)]
 pub struct Flow {
     pub area: f64,
@@ -23,6 +24,7 @@ pub struct Flow {
     pub lean: [f64; 2],
     pub rush: f64,
     pub level: f64,
+    pub sheet: bool,
 }
 
 /// The most of min(h, H)² u² a flow pressed a stem `height` m tall with, m⁴/s²: the depth and the speed of one moment
@@ -68,7 +70,7 @@ impl World {
         let stems = self.life.cover(i).tall_stems(&ph, &p.mm(&self.chem), self.chem.subs[p.sub[WALL]].density[0]);
         let killed: Vec<_> =
             flows.iter().filter(|f| stems.iter().any(|&[d, h, m]| broke(f, d, h, m))).map(|f| (f.area, f.place, f.level)).collect();
-        let foot = crate::inside::flood_foot(self, i, &killed)?;
+        let foot = crate::inside::flood_foot(self, i, &killed, flows.iter().any(|f| f.sheet))?;
         let sum = |v: &dyn Fn(&Flow) -> f64| flows.iter().map(|f| f.area * f.push * v(f)).sum::<f64>();
         let way = [sum(&|f| f.lean[0]), sum(&|f| f.lean[1])];
         let along = way[0].hypot(way[1]);
@@ -77,7 +79,7 @@ impl World {
 
     /// The stems the flood's heads `flooded` of the liquid `liquid` broke, cell by cell (`World::press`). Returns what
     /// lies dead on each cell's ground, mol of each substance.
-    pub(super) fn break_under(&mut self, flooded: &[&Flooded], liquid: usize) -> Vec<(usize, Vec<(usize, f64)>)> {
+    pub(super) fn break_under(&mut self, flooded: &[&Flooded], liquid: usize, surge: bool) -> Vec<(usize, Vec<(usize, f64)>)> {
         let s = self.terrain_samples();
         let mut cells: BTreeMap<usize, Vec<Flow>> = BTreeMap::new();
         for f in flooded.iter().filter(|f| f.push > 0.0) {
@@ -88,6 +90,7 @@ impl World {
                 lean: f.lean,
                 rush: f.rush,
                 level: f.level,
+                sheet: !surge,
             });
         }
         drop(s);

@@ -114,6 +114,7 @@ fn flow_over(w: &World, i: usize, (h, u): (f64, f64)) -> pcore::edit::Flow {
         lean: [1.0, 0.0],
         rush: u * u,
         level: top + h,
+        sheet: false,
     }
 }
 

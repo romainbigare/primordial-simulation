@@ -135,17 +135,19 @@ function holdsKind(s: Sheet, i: number, k: number): boolean {
   return numberAt(s, i, o + K.root) >= 0 && numberAt(s, i, o + K.kg) > 0;
 }
 
-/** Into the two layers from `PLACES_LAYER` of square `i` of `s`: where its cell's patches past the first lie (the core's
+/** Into the three layers from `PLACES_LAYER` of square `i` of `s`: where its cell's patches past the first lie (the core's
  * table, view/src/stands.rs `places`; cover_patch.wgsl `patch_of`): patch 1's point from the square's north-west corner,
  * x and y, in squares, its reach in squares, and patch 2's x; then patch 2's y and reach, then the levels of patches 1
  * and 2, m (a patch with a level above tape `NOT_LOW_M`, -1e4, is a flood's: it holds the cell's ground under its level
- * within its reach of its point). 0 for a patch not in use. 16-bit floats hold a place within a square to a 2,000th. */
+ * over the flood's surface within its reach of its point); then how the surfaces of patches 1 and 2 rose over the ground,
+ * east and south, m a m. 0 for a patch not in use. 16-bit floats hold a place within a square to a 2,000th. */
 function placesOf(s: Sheet, i: number): void {
   const x = i % s.w, y = Math.floor(i / s.w), f = s.field, p = (q: number, c: number) => placeAt(s, i, q, c);
-  const { x: X, y: Y, reach: R, level: L } = TABLE_PLACE;
-  const one = p(1, R) > 0, two = p(2, R) > 0, at = 4 * (PLACES_LAYER * s.n + i), next = 4 * ((PLACES_LAYER + 1) * s.n + i);
+  const { x: X, y: Y, reach: R, level: L, tiltEast: TE, tiltSouth: TS } = TABLE_PLACE;
+  const one = p(1, R) > 0, two = p(2, R) > 0, at = 4 * (PLACES_LAYER * s.n + i), next = 4 * ((PLACES_LAYER + 1) * s.n + i), tilt = 4 * ((PLACES_LAYER + 2) * s.n + i);
   f[at] = one ? p(1, X) - x : 0; f[at + 1] = one ? p(1, Y) - y : 0; f[at + 2] = one ? p(1, R) : 0; f[at + 3] = two ? p(2, X) - x : 0;
   f[next] = two ? p(2, Y) - y : 0; f[next + 1] = two ? p(2, R) : 0; f[next + 2] = one ? p(1, L) : NOT_LOW_M; f[next + 3] = two ? p(2, L) : NOT_LOW_M;
+  f[tilt] = one ? p(1, TE) : 0; f[tilt + 1] = one ? p(1, TS) : 0; f[tilt + 2] = two ? p(2, TE) : 0; f[tilt + 3] = two ? p(2, TS) : 0;
 }
 
 /** What a patch's kinds gather in a square (`patchOf`): each lattice's marks, the sward and its flowers (`Paint`), the

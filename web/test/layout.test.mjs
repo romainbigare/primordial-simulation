@@ -15,6 +15,6 @@ test('the layers of the cover field follow the lattices, one after the other', (
   const named = Object.values(page.FIELD);
   assert.deepEqual(named, named.map((_, i) => page.COVER_LATTICES + i));
   assert.equal(page.FIELD_LAYERS, page.COVER_LATTICES + named.length);
-  assert.equal(page.DEAD_LAYER, page.PLACES_LAYER + 2);
+  assert.equal(page.DEAD_LAYER, page.PLACES_LAYER + 3);
   assert.equal(page.PATCH_FIELDS, page.DEAD_LAYER + page.TABLE_DEAD_WORDS);
 });
