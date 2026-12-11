@@ -16,6 +16,7 @@ back to SwiftShader, twice as slow. What it makes goes to `out/look/` (not in gi
 | Command | What it does | Time here (4 cores, llvmpipe) |
 |---|---|---|
 | `bench SCENE.json OUT [--phone yes] [--watch yes]` | the live layer's programs drawn over a still background with made-up data from a scene file, with no world and no wasm (below, "The bench"): `OUT/<scene>_t<time>.png` for each real time, `OUT/<scene>_sheet.png`, and for a film `OUT/<scene>.gif` and `.webp` (needs ffmpeg) | first picture 6 s, each next one 20 to 60 ms at 400 px |
+| `ground OUT [--scenes NAME] [--only A,B] [--views M,M] [--programs land,cover] [--against DIR] [--watch yes]` | the set's places drawn by the real page on the set's world with only the ground's program made (below, "The ground bench"): `OUT/<scene>_<mpp>.png`, `OUT/sheet.png`, and with `--against` `OUT/against.png` | first sheet 1 to 3 min, then with `--watch yes` an edit of a shader to a new sheet in 35 to 90 s |
 | `set OUT [--scenes NAME] [--only A,B] [--px 400] [--crowns no]` | every scene and view of a scene set: `OUT/<scene>_<mpp>.png`, the mask pictures in `OUT/mask/`, `OUT/sheet.png`, `OUT/numbers.json`; prints each scene's kinds of cover (from the cells' table) | 10 min for `seed1` (28 + 28 pictures), 4.5 min with `--crowns no`; about 25 s more when the world is made first |
 | `compare OUT_A OUT_B` | the numbers of two `set`s side by side with their differences (printed, and `OUT_B/compare_<A>.txt`), and `OUT_B/compare_<A>.png`: each picture of A beside B | a few s |
 | `shot OUT.png --at X,Y --mpp M [--world FILE]` | one picture: of the set's world, or of a snapshot you give | about 1.5 min (the page makes its programs first) |
@@ -111,6 +112,22 @@ steps), stony ground with thin loose cover (the ground's tiles come from the ter
 the season (one for the whole world: a square is warm or cold by its ground's temperature, which the page's leaves and
 snow follow; a warm square's soil is wetted, as the card has had no rain). The shore is the island's own (scene
 `shore`).
+
+## The ground bench (`ground`)
+
+For the look of the ground's programs (`web/shaders/lib/things.wgsl`, `detail_*.wgsl`, `crag.wgsl`, `colour_ground.wgsl`, `rock_channel.wgsl`: all in the one program `land`): `npm run look -- ground OUT --scenes dry --only sand,stony --views 0.3,0.02 --px 300 --phone yes --watch yes`.
+
+It is the real page on the set's saved world, so what it draws is what the page draws (the same `land` program, tiles, table and detail textures; no copy, no made-up inputs). It differs from `set` in three ways:
+
+- Only `backdrop`, `picture` and `land` are made; every other program is a stub that draws nothing (`--programs land,cover` adds the trees' marks). The page makes its programs one after the other, so this saves minutes. Trees, animals, signs and flames are not drawn.
+- llvmpipe makes its machine code with no optimisation passes (`GALLIVM_PERF=nopt`, set by the tool): 2.5 times faster to make, and the frames of a few small pictures are no slower to notice. The pictures are the same.
+- With `--watch yes` the page stays open. A change in `web/shaders` builds the programs (0.4 s), swaps the ones that changed into the page (`__ew.shaders`) and draws the places again; the world, the ground's tiles and the detail's textures stay. Start it once in the background and keep editing.
+
+Where the time goes (4 cores, llvmpipe, machine not busy; a busy machine makes each 2 to 3 times worse): the page opens on the world in 8 to 10 s; the first sheet needs the `land` program's machine code (90 s with llvmpipe's passes, 35 s without) and the detail textures (the phone's at half the side: use `--phone yes`; a close view of a fresh page waits for them); one change of a shader then costs the machine code of `land` again, 35 s here (85 to 99 s without `nopt`). A close view (0.3 m a pixel and nearer) draws in 2 s once warm; a far view (30 m a pixel) about 16 s at 400 px, so use `--px 300` and few far views. The goal of under 20 s is not met: the machine code of the one big program is the floor.
+
+`--against DIR` takes the pictures of a `set` of the same scene set (same names) and writes `OUT/against.png`, the bench's picture beside the page's, and says the share of pixels that stay and the mean difference. Where a scene has trees, animals or signs the two differ by them alone.
+
+The scene sets `dry`, `dry_jan`, `dry_y40` and `dry_y40_jan` stand on the owner's world (seed 1, size 32, band 20,65, `--roster`, takers from year 10) in July and January of years 20 and 40: dry places of the west (where the year's rain is under 0.2 m): a sandy plain, a stony slope, dry hills, a river on dry land, and a forest of the wet side, each from 30 m to 0.02 m a pixel. A set with `like` takes the views and scenes of the set it names.
 
 ## The bench (`bench`)
 
