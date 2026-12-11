@@ -7,7 +7,7 @@ export const SIZES = [48, 96, 192, 384];
  * this much of them, or more. */
 export const TEXELS_A_PIXEL = 1;
 /** The share of the array's room the packs the plan asks for may take: the shelves leave some of it unused. */
-export const FILL = 0.85;
+export const ROOM_FILL = 0.85;
 
 /** An animal in view: its number, how many pixels of the screen its longest body is, and whether a body of it runs (its run's pack is wanted). */
 export interface Sight { ent: number; px: number; run: boolean }
@@ -31,7 +31,7 @@ export interface Plan { wants: Want[]; floors: number[] }
  * where a body of it runs), a size less where it does not fit with those before it, and no run where even the smallest size does not fit. The sizes are at most `cap(ent)` (an index
  * of `SIZES`; below 0: none of that animal). */
 export function plan(sights: Sight[], world: number[], costs: Costs, room: number, cap: (ent: number) => number): Plan {
-  const wants: Want[] = [], floors: number[] = [], budget = room * FILL, low = (ent: number) => costs.texels(ent, 'base', 0);
+  const wants: Want[] = [], floors: number[] = [], budget = room * ROOM_FILL, low = (ent: number) => costs.texels(ent, 'base', 0);
   const ordered = [...sights].filter(s => cap(s.ent) >= 0).sort((a, b) => b.px - a.px);
   let used = 0;
   for (const ent of world) if (cap(ent) >= 0 && !floors.includes(ent)) { floors.push(ent); used += low(ent); }

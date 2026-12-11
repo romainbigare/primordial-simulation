@@ -1,4 +1,4 @@
-// The herds of the live map, for what the page marks about them: the herds themselves (herd-places.ts), which the signs (signs.ts: badges
+// The set of the herds of the live map, for what the page marks about them (it also holds the Animals panel's switches): the herds themselves (herd-places.ts), which the signs (signs.ts: badges
 // and rings, drawn by the card) are laid out from and the Animals panel's Find flies to. The herds whose lines show carry a rider instead of a badge
 // (lines.ts, line-riders.ts). A kind chosen in
 // the Animals panel (animals-panel.ts) stands out: its signs take its colour and pulse, and the others fade.
@@ -21,7 +21,7 @@ const RETILE_MS = 400;
 /** Herds are placed a square at a time, this many ms of a slice at most (the rest waits for the next frame). */
 const PLACE_BUDGET_MS = 3;
 /** The herds of the live map, from the takers it is given (`set`). */
-export class HerdMarks {
+export class HerdSet {
   constructor(private signs: Signs, private lines: Lines) {}
 
   /** Told when the herds change (the lines carry them for their riders). */

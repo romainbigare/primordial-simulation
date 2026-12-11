@@ -3,7 +3,7 @@ DIR/animals.json, in its order, in a row: the animal standing, seen from the sid
 `animals.cjs` baked (DIR/animals/<name>-base-<size>.png, the cells' boxes shelved in one image, the pack's table in its chunk `anBx`: `table`) at
 `ICON_FROM` texels of the body's length (the nearest size it has), its colour made straight again (the boxes hold it premultiplied by its cover, in light),
 trimmed to what it covers and centred with a margin. The page draws them on the map's
-herd badges and on the Animals panel's cards (web/src/herd-badges.ts, web/src/animals-panel.ts).
+herd badges and on the Animals panel's cards (web/src/herd-set.ts, web/src/animals-panel.ts).
 """
 import json
 import os
@@ -19,7 +19,7 @@ ICON_FROM = 96
 EAST = 2
 # An icon's side, texels, and the share of it the animal's longer side takes.
 ICON = 96
-FILL = 0.86
+ICON_FILL = 0.86
 # A texel counts as the animal's where its cover is at least this.
 COVERED = 24
 # The private chunk of a pack file that holds its table (animal-pack.cjs `CHUNK`): the frame's side and the number of cells, then for each cell its place in the image,
@@ -61,7 +61,7 @@ def icon(path, cell):
     animal = Image.fromarray(np.concatenate([rgb, raw[:, :, 3:].astype(np.uint8)], axis=2), 'RGBA')
     box = animal.getchannel('A').point(lambda a: 255 if a >= COVERED else 0).getbbox()
     animal = animal.crop(box)
-    scale = FILL * ICON / max(animal.size)
+    scale = ICON_FILL * ICON / max(animal.size)
     animal = animal.resize((max(1, round(animal.width * scale)), max(1, round(animal.height * scale))), Image.LANCZOS)
     out = Image.new('RGBA', (ICON, ICON))
     out.paste(animal, ((ICON - animal.width) // 2, (ICON - animal.height) // 2))

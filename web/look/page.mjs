@@ -25,7 +25,7 @@ function playwright() {
 const HOOKS = `
 boot.end(true);
 holds.add('look', performance.now());
-window.__ew = { map, beatNow, liveFrame, vegetation, creatures, trailBook, chases, herdMarks, signs, animalView, lines, gear, holds, fire, god, between, scene, bodies, laid, course, setGod, brushes, godTool: label => godClasses(() => pageState.live?.kinds ?? []).flatMap(c => c.categories).flatMap(c => c.tools).find(t => t.label === label),
+window.__ew = { map, beatNow, liveFrame, vegetation, creatures, trailBook, chases, herdSet, signs, animalView, lines, gear, holds, fire, god, between, scene, bodies, laid, course, setGod, brushes, godTool: label => godClasses(() => pageState.live?.kinds ?? []).flatMap(c => c.categories).flatMap(c => c.tools).find(t => t.label === label),
   get world() { return pageState.world; }, get live() { return pageState.live; }, get land() { return pageState.land; }, get playing() { return pageState.playing; },
   setLayer, togglePlay, setGear: n => gear.set(n), hold: on => (on ? holds.add('look', performance.now()) : holds.drop('look')),
   open: u => fetch(u).then(r => r.arrayBuffer()).then(openSaved),

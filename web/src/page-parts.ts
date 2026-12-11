@@ -14,7 +14,7 @@ import { CoverSlots } from './slots';
 import { Vegetation } from './vegetation';
 import { Bodies } from './bodies';
 import { Creatures } from './creatures';
-import { HerdMarks } from './herd-badges';
+import { HerdSet } from './herd-set';
 import { AnimalView } from './animal-view';
 import { Lines } from './lines';
 import type { Herd } from './herd-places';
@@ -88,25 +88,25 @@ fire.played = begun => { if (!begun) repaint(); map.forgetAround(); };
 export const vegetation = new Vegetation(fire);
 /** The animals over it (the takers of the core's frames). */
 export const creatures = new Creatures(chases, trailBook, animalView, new WayIndex(cell => wayLines.cells.middle(cell)));
-/** The signs of the herds the card draws over the map (badges, rings: signs.ts), and the herds and trails marked by hand (herd-badges.ts). */
+/** The signs of the herds the card draws over the map (badges, rings: signs.ts), and the herds and trails marked by hand (herd-set.ts). */
 export const signs = new Signs(() => map.wake());
 /** The long ways and the paths, white lines over the map (lines.ts), each with its herd's rider (a small sign, line-riders.ts). */
-export const lines = new Lines(animalView, () => map.wake(), (plans: SignPlan[]): void => { signs.setRiders(plans); herdMarks.ride(plans.map(p => p.lead)); }, (): Herd[] => herdMarks.herds);
+export const lines = new Lines(animalView, () => map.wake(), (plans: SignPlan[]): void => { signs.setRiders(plans); herdSet.ride(plans.map(p => p.lead)); }, (): Herd[] => herdSet.herds);
 /** The long ways built from the ways' list (way-lines.ts), put in the lines' layer. */
 export const wayLines = new WayLines(() => lines.resting(), built => lines.put('ways', built));
 /** The paths inside the squares are built by the trails' book (trail-book.ts) and put in the same layer; the layer tells how far they are built. */
 trailBook.sight = () => lines.sight();
 trailBook.resting = () => !map.handBusy();
 trailBook.put = (paths, squares) => { lines.put('paths', paths); lines.cover(squares); };
-export const herdMarks = new HerdMarks(signs, lines);
-herdMarks.herdsChanged = () => lines.refresh();
-signs.poll = () => herdMarks.check();
+export const herdSet = new HerdSet(signs, lines);
+herdSet.herdsChanged = () => lines.refresh();
+signs.poll = () => herdSet.check();
 export const flames = new Flames(fire);
 /** A flood's course in the core (waves that come ashore, a storm) and the water it draws on the live layer. */
 export const course = new FloodCourse(() => page.live?.course ?? null, () => map.wake());
 export const floodLive = new FloodLive(course, () => vegetation.cover());
 creatures.field = () => vegetation.cover()?.field ?? null;
-herdMarks.walk = nowS => creatures.walk(nowS);
+herdSet.walk = nowS => creatures.walk(nowS);
 /** The bodies of the takers that god mode killed. */
 export const bodies = new Bodies(creatures, fire);
 map.layer = vegetation;
@@ -148,7 +148,7 @@ export const boot = new Boot($('boot'), () => bootWatch.watch({ world: page.worl
 export const bootWatch = new BootWatch(boot, map);
 export const panels = new Panels($('cv'), p => { if (p === $('panel-map') && page.world) layerTiles.draw(page.world, page.frame, wetOf(page.world, page.frame).sea); });
 /** The Animals panel: Find flies the map to a herd, in the middle of the map's part above the panel on a phone. */
-export const animalsPanel = new AnimalsPanel($('panel-animals'), herdMarks, (x, y, wide) => {
+export const animalsPanel = new AnimalsPanel($('panel-animals'), herdSet, (x, y, wide) => {
   if (!page.world) return;
   const cellM = page.world.meta.cell_m, sheet = $('panel-animals'), r = sheet.getBoundingClientRect();
   const bottom = PHONE.matches && panels.isOpen(sheet) ? r.top : mapBox.clientHeight;

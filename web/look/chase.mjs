@@ -155,7 +155,7 @@ async function pace(page, gears, hunter, chargeS, fallS, say) {
 export async function chase(s, at, { px, scale, out, say, views, gears }) {
   mkdirSync(join(out, 'frames'), { recursive: true });
   const page = await P.open(s.browser, s.url, 'site', at, { px, scale, init: CLOCK });
-  await page.evaluate(() => { window.__ew.herdMarks.badges = false; });
+  await page.evaluate(() => { window.__ew.herdSet.badges = false; });
   const tracks = await findScene(page, say), prey = tracks.find(tr => tr.prey), hunters = tracks.filter(tr => !tr.prey && tr.legs.some(l => l[6] === 3 && tr.row !== prey.row));
   const h = hunters[0], run = h.legs.find(l => l[6] === 3), dead = prey.legs.find(l => l[6] === 5), meal = h.legs.find(l => l[6] === 1);
   const chargeS = run[0], fallS = dead[0], numbers = {

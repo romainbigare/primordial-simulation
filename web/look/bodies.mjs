@@ -50,7 +50,7 @@ const EMBERS_OUT_MS = 200000;
 /** Stroke `s` on `page`, and the bodies it leaves (waited for), the longest first. */
 async function stroke(page, s) {
   const at = s.at ?? (await densest(page)).at, view = s.view ?? at;
-  await page.evaluate(() => { window.__ew.herdMarks.badges = false; });
+  await page.evaluate(() => { window.__ew.herdSet.badges = false; });
   await P.look(page, { x: view[0], y: view[1], mpp: s.mpp ?? WARM_MPP });
   await P.shot(page);
   await page.evaluate(({ s, at }) => { const e = window.__ew, g = e.god, tool = e.godTool(s.tool); if (!tool) throw new Error(`no tool ${s.tool}`); e.setGod(true); g.pick(tool); g.radius = s.radius; g.start(at[0], at[1]); }, { s, at });

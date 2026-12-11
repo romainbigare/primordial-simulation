@@ -45,7 +45,7 @@ export class Signs implements LiveLayer {
   /** Told when something is to be drawn that no frame is due for (the map looks again at what moves: map.ts `wake`). */
   constructor(private wake: () => void) {}
 
-  /** Asked at each frame: looks whether the herds are to be placed anew (herd-badges.ts `check`). */
+  /** Asked at each frame: looks whether the herds are to be placed anew (herd-set.ts `check`). */
   poll: () => void = () => {};
   private list = new SignList();
   /** The icons' sheet, drawn again when it has loaded: the layer is drawn at a pace for a moment, so a view at rest takes it too. */

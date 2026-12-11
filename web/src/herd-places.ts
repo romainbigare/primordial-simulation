@@ -1,4 +1,4 @@
-// Where the live map's herds stand, on the CPU, for what the page draws about them by hand (herd-badges.ts) and for the Animals
+// Where the live map's herds stand, on the CPU, for what the page draws about them by hand (herd-set.ts) and for the Animals
 // panel's Find (animals-panel.ts): the groups of the walk's timetable (walk-timetable.ts), the same ones the GPU draws the animals
 // from (creatures.ts), at the real time asked, so a badge sits on the animals it marks. A herd here is a group: its square, its
 // members now, the animal it is drawn as, its home and how far it spreads. The members of a square in no group made on its ground (out
