@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { walkOf } from './kit.mjs';
 
 const walk = walkOf();
-const wander = { place: [500, 700], t0: 100, t1: 100 + 20 * 24 + 7, seed: 12345, salt: 99, rangeM: 1.5, paceMs: 0.3, heading: 0.5, hipM: 0.8 };
+const wander = { keepM: 0, crowd: [], place: [500, 700], t0: 100, t1: 100 + 20 * 24 + 7, seed: 12345, salt: 99, rangeM: 1.5, paceMs: 0.3, heading: 0.5, hipM: 0.8 };
 const free = () => true;
 /** Where the wander is at `t`. */
 const at = (w, t, open = free) => { const k = walk.wanderAt(w, t, open), s = Math.min(Math.max(t, k.t0), k.t1) - k.t0; return { k, p: [k.p0[0] + k.v[0] * s, k.p0[1] + k.v[1] * s] }; };
@@ -31,4 +31,13 @@ test('a wander is a function of its seeds and the time alone, and ground that is
   const east = (x) => x >= wander.place[0];
   for (let t = wander.t0; t <= wander.t1; t += 1) assert.ok(at(wander, t, east).p[0] >= wander.place[0] - 1e-9, `on closed ground at ${t}`);
   assert.deepEqual(at({ ...wander, t1: wander.t0 + 30 }, wander.t0 + 10).p, wander.place, 'a stand too short to wander stays');
+});
+
+test('a wander keeps its personal distance from a neighbour that lies near its place, and from one that wanders too', () => {
+  const lying = { at: () => [wander.place[0] + 0.3, wander.place[1]], stays: true }, keep = 1;
+  const crowded = { ...wander, rangeM: 0.6, keepM: keep, crowd: [lying] };
+  for (let k = 3; k < 17; k++) {
+    const { p } = at(crowded, wander.t0 + k * walk.WANDER_SLOT_S + 1e-6);
+    assert.ok(Math.hypot(p[0] - lying.at()[0], p[1] - lying.at()[1]) >= keep - 1e-6, `slot ${k}`);
+  }
 });

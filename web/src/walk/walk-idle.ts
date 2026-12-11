@@ -18,16 +18,24 @@ const NOISE_STEP = 0.8;
 const RAMP_SLOTS = 2;
 /** A step shorter than this many hip heights is no step (a stride that short is a shuffle of the legs): the body glides to the next point standing. */
 const STEP_LEAST_HIPS = 0.3;
+/** The share of the distance kept that a wander moves away to (neighbours' own wander is not where this reads it), and the passes of the move. */
+const KEEP_MARGIN = 1.3, PUSH_PASSES = 2;
 /** How many slots back a body looks for the last step whose way it still faces. */
 const FACE_LOOKBACK = 4;
 /** The stream of draws a wander reads (walk-seed.ts), and what the draws of a member and of a bout are mixed by. */
 const WANDER_STREAM = 210, MIX_MEMBER = 0x9e3779b1, MIX_BOUT = 0x85ebca77;
+
+/** A neighbour a wander keeps clear of: where it is at a time, m, and whether it stays where it is (a lying body gives no way, so the whole of the gap is
+ * the wanderer's; two that wander share it). */
+export interface Neighbour { at(t: number): V2; stays: boolean }
 
 /** What a wander is: where its place is, from when to when, and the draws of whose it is (`salt` tells a body's bouts apart). */
 export interface Wander {
   place: V2; t0: number; t1: number; seed: number; salt: number;
   /** The radius of the disc it keeps to, m; the speed it steps at, m/s (it goes no slower than its slot allows); the heading it faces when it has no step; the hip's height, m. */
   rangeM: number; paceMs: number; heading: number; hipM: number;
+  /** The neighbours it keeps `keepM` m clear of (a body's personal distance), at the time of each slot's point. */
+  keepM: number; crowd: Neighbour[];
 }
 /** The stretch of a wander that holds a time: from `p0` at `t0` at velocity `v` to `t1`; `walks` where it steps (legs go round), `stride` its stride, m. */
 export interface WanderLeg { p0: V2; v: V2; t0: number; t1: number; heading: number; walks: boolean; stride: number }
@@ -44,7 +52,20 @@ function pointOf(w: Wander, k: number, n: number, free: (x: number, y: number) =
   let [x, y] = [blend(lattice(w, j, 0), lattice(w, j + 1, 0), e), blend(lattice(w, j, 1), lattice(w, j + 1, 1), e)];
   const long = Math.hypot(x, y);
   if (long > 1) { x /= long; y /= long; }
-  const p: V2 = [w.place[0] + x * w.rangeM * ramp, w.place[1] + y * w.rangeM * ramp];
+  let [px, py] = [x * w.rangeM, y * w.rangeM];
+  if (ramp > 0 && w.crowd.length > 0) {
+    // (Moved from each neighbour that stands nearer than the distance kept, as far as the gap lacks, or half of it where the neighbour moves aside too; then
+    // again from where that left it, as the neighbours push each other about. The neighbours are where their own wander puts them, not where theirs is moved to.)
+    const t = w.t0 + k * WANDER_SLOT_S, keep = KEEP_MARGIN * w.keepM;
+    for (let pass = 0; pass < PUSH_PASSES; pass++) {
+      for (const nb of w.crowd) {
+        const q = nb.at(t), [dx, dy] = [w.place[0] + px * ramp - q[0], w.place[1] + py * ramp - q[1]], d = Math.hypot(dx, dy), gap = (keep - d) * (nb.stays ? 1 : 0.5);
+        if (gap <= 0) continue;
+        [px, py] = d > 1e-6 ? [px + (gap * dx) / (d * ramp), py + (gap * dy) / (d * ramp)] : [px + gap / ramp, py];
+      }
+    }
+  }
+  const p: V2 = [w.place[0] + px * ramp, w.place[1] + py * ramp];
   return ramp > 0 && free(p[0], p[1]) ? p : w.place;
 }
 

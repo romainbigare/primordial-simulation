@@ -14,7 +14,7 @@ import { Bouts, Plan, Way, Kept } from './walk-bouts';
 import { Creep } from './walk-places';
 import { GroupSpec, SUB_S, LEG_SUBS } from './walk-spec';
 import { forageGait, slowWalkMs, stepOf, strideM, wholeStrideM } from './walk-gait';
-import { Wander, WanderLeg, memberSalt, wanderAt } from './walk-idle';
+import { Neighbour, Wander, WanderLeg, memberSalt, wanderAt } from './walk-idle';
 import { KindOf, canMove, vigilShare } from './walk-kinds';
 import { Shore, follows } from './walk-layout';
 import { Budget } from './walk-budget';
@@ -25,6 +25,8 @@ export { GroupSpec } from './walk-spec';
 const LIE_SHARE = 0.7;
 /** How far a body wanders from its place, in its lengths: standing at rest among the herd, and grazing on its ground before the group's creep begins. */
 const REST_WANDER_LENGTHS = 0.5, GRAZE_WANDER_LENGTHS = 1.5;
+/** A wandering body keeps this many of its lengths clear of the other members (its personal distance). */
+const KEEP_LENGTHS = 1;
 /** The share of its walking speed a body steps at while it wanders. */
 const WANDER_PACE_SHARE = 0.25;
 /** The stream of the draw that tells bodies' sways apart (see `keyOf`). */
@@ -124,7 +126,7 @@ export class WalkGroup {
 
   /** The stretch of member `i`'s way (-1: the middle) that holds `t`, before its shift: in the plan's walk to its ground, its stand,
    * or its own stretch. */
-  private rawPiece(plan: Plan, t: number, i: number): Stretch {
+  private rawPiece(plan: Plan, t: number, i: number, crowded = true): Stretch {
     const b = this.bouts, local = t - plan.start, delay = b.delayOf(plan, i), o = (l: typeof plan.from.layout) => (i < 0 ? [0, 0] as V2 : l.at(i));
     const r = i < 0 ? 1 : this.lengthOf(this.ranks[0] + i, t) / this.spec.adultM;
     const oFrom = o(plan.from.layout), oTo = o(plan.main.layout), s = local - delay, w = plan.way;
@@ -132,8 +134,8 @@ export class WalkGroup {
     if (s < plan.walkS) return this.walkPiece(plan, w, s, delay, oFrom, oTo, r);
     const at = plan.start + delay + plan.walkS, arrived = add(plan.main.enter, oTo), m = plan.main;
     if (m.activity === Activity.Rest) {
-      if (unit(this.spec.seed[0], i, 9 + m.key) < LIE_SHARE) return { p0: arrived, v: [0, 0], t0: at, t1: plan.start + b.boutS, heading: m.heading, pose: Pose.Lie, phase0: 0 };
-      return this.wandering(plan, i, t, { place: arrived, t0: at, t1: plan.start + b.boutS, heading: m.heading, hipM: this.spec.standM * r }, Pose.Stand, REST_WANDER_LENGTHS);
+      if (this.lies(i, m.key)) return { p0: arrived, v: [0, 0], t0: at, t1: plan.start + b.boutS, heading: m.heading, pose: Pose.Lie, phase0: 0 };
+      return this.wandering(plan, i, t, { place: arrived, t0: at, t1: plan.start + b.boutS, heading: m.heading, hipM: this.spec.standM * r }, Pose.Stand, REST_WANDER_LENGTHS, crowded);
     }
     const trackAt = plan.start + m.trackLocal;
     if (m.drink && local < m.trackLocal) {
@@ -143,17 +145,33 @@ export class WalkGroup {
       return { p0: arrived, v: [(to[0] - arrived[0]) / m.drink.regroupS, (to[1] - arrived[1]) / m.drink.regroupS], t0: regroupAt, t1: trackAt, heading: m.track!.heading, pose: Pose.Walk, phase0: 0, stride: this.strideOver(far, far / m.drink.regroupS, r) };
     }
     const ofTrack = o(m.drink ? m.drink.after : m.layout);
-    if (t < trackAt) return this.wandering(plan, i, t, { place: add(m.enter, ofTrack), t0: at, t1: trackAt, heading: m.heading, hipM: this.spec.standM * r }, this.spec.grazes ? Pose.HeadDown : Pose.Stand, GRAZE_WANDER_LENGTHS);
+    if (t < trackAt) return this.wandering(plan, i, t, { place: add(m.enter, ofTrack), t0: at, t1: trackAt, heading: m.heading, hipM: this.spec.standM * r }, this.spec.grazes ? Pose.HeadDown : Pose.Stand, GRAZE_WANDER_LENGTHS, crowded);
     return this.foragePiece(plan, m.track!, local - m.trackLocal, i, ofTrack, r);
   }
 
+  /** Whether member `i` lies at rest in the block `key` of the day (the rest stand). */
+  private lies(i: number, key: number): boolean { return unit(this.spec.seed[0], i, 9 + key) < LIE_SHARE; }
+
   /** The stretch of member `i`'s wander `where` (walk-idle.ts) that holds `t`: it stands in `pose` between its short steps, over `rangeLengths` of its
-   * length about its place (the middle, -1, and a body that cannot walk stand still). */
-  private wandering(plan: Plan, i: number, t: number, where: Pick<Wander, 'place' | 't0' | 't1' | 'heading' | 'hipM'>, pose: Pose, rangeLengths: number): Stretch {
+   * length about its place and `KEEP_LENGTHS` of its length clear of the members near it (the middle, -1, and a body that cannot walk stand still;
+   * `crowded` false: the neighbours' own wander, which keeps clear of none). */
+  private wandering(plan: Plan, i: number, t: number, where: Pick<Wander, 'place' | 't0' | 't1' | 'heading' | 'hipM'>, pose: Pose, rangeLengths: number, crowded: boolean): Stretch {
     const pace = WANDER_PACE_SHARE * this.walkMs();
     if (i < 0 || pace <= 0) return { p0: where.place, v: [0, 0], t0: where.t0, t1: where.t1, heading: where.heading, pose, phase0: 0 };
-    const leg: WanderLeg = wanderAt({ ...where, seed: this.spec.seed[0], salt: memberSalt(this.ranks[0] + i, plan.n), rangeM: rangeLengths * this.spec.adultM, paceMs: pace }, t, this.open);
+    const rangeM = rangeLengths * this.spec.adultM, keepM = KEEP_LENGTHS * this.spec.adultM;
+    const crowd = crowded ? this.neighbours(plan, i, where.place, 2 * (keepM + rangeM)) : [];
+    const leg: WanderLeg = wanderAt({ ...where, seed: this.spec.seed[0], salt: memberSalt(this.ranks[0] + i, plan.n), rangeM, paceMs: pace, keepM, crowd }, t, this.open);
     return { p0: leg.p0, v: leg.v, t0: leg.t0, t1: leg.t1, heading: leg.heading, pose: leg.walks ? Pose.Walk : pose, phase0: 0, stride: leg.walks ? leg.stride : undefined };
+  }
+
+  /** The other members of the group whose places in bout `plan` lie within `reachM` m of `place` (member `i`'s): each as it stands or wanders there
+   * (without keeping clear of anyone). */
+  private neighbours(plan: Plan, i: number, place: V2, reachM: number): Neighbour[] {
+    const m = plan.main, rest = m.activity === Activity.Rest, layout = rest || !m.drink ? m.layout : m.drink.after, out: Neighbour[] = [];
+    for (let j = 0; j < this.spec.size; j++) {
+      if (j !== i && dist(add(m.enter, layout.at(j)), place) <= reachM) out.push({ at: t => this.placeOf(this.rawPiece(plan, t, j, false), t), stays: rest && this.lies(j, m.key) });
+    }
+    return out;
   }
 
   /** The stretch of a walk (member at `delay` s behind the first, offsets `oFrom` to `oTo` over the walk) that holds `s` s into it. */
