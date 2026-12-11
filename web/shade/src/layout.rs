@@ -10,10 +10,16 @@ use std::collections::BTreeMap;
 use view::layout::{numbers, records, Number};
 
 /// Numbers only the page holds, in both its languages: name, the one-line doc, the value.
-const PAGE_NUMBERS: [(&str, &str, Number); 36] = [
+const PAGE_NUMBERS: [(&str, &str, Number); 42] = [
     ("KEYS_ACROSS", "The keys of one row of the key texture (members.wgsl).", Number::Whole(64)),
     ("KEY_TEXELS", "The texels a key takes in the key texture (members.wgsl).", Number::Whole(3)),
     ("KEYS_EPOCH_S", "The epoch the times of keys are told from moves on by this many real seconds (walk-keys.ts); a sway of a whole number of cycles in it runs on across epochs (members.wgsl).", Number::Real(1024.0)),
+    ("SWAY_GRAZE_DIP", "How far a grazing body's head end dips at most, as a share of its length (members.wgsl, walk-keys.ts).", Number::Real(0.06)),
+    ("SWAY_GRAZE_CYCLES", "The cycles a grazing body's sway makes in `KEYS_EPOCH_S` (a whole number, members.wgsl, walk-keys.ts).", Number::Real(400.0)),
+    ("SWAY_STAND_DIP", "How far a standing body's head end dips at most, as a share of its length (members.wgsl, walk-keys.ts).", Number::Real(0.012)),
+    ("SWAY_STAND_CYCLES", "The cycles a standing body's sway makes in `KEYS_EPOCH_S` (a whole number, members.wgsl, walk-keys.ts).", Number::Real(250.0)),
+    ("SWAY_LIE_DIP", "How far a lying body's head end dips at most, as a share of its length (members.wgsl, walk-keys.ts).", Number::Real(0.008)),
+    ("SWAY_LIE_CYCLES", "The cycles a lying body's sway makes in `KEYS_EPOCH_S` (a whole number, members.wgsl, walk-keys.ts).", Number::Real(300.0)),
     ("ANIMAL_CODE", "The code of a key's animal and pose is `animal * ANIMAL_CODE + pose` (members.wgsl).", Number::Whole(16)),
     (
         "ANIMAL_LOOKUP_ACROSS",
