@@ -13,6 +13,7 @@ import { Vegetation } from './vegetation';
 import { Bodies } from './bodies';
 import { Creatures } from './creatures';
 import { HerdMarks } from './herd-badges';
+import { Signs } from './signs';
 import { LapseView } from './lapse-view';
 import { Lapse } from './timelapse';
 import { Chases } from './walk/walk-chases';
@@ -83,8 +84,10 @@ fire.played = begun => { if (!begun) repaint(); map.forgetAround(); };
 export const vegetation = new Vegetation(fire);
 /** The animals over it (the takers of the core's frames). */
 export const creatures = new Creatures(chases, trailBook, lapse);
-/** The herds marked over the map by hand (badges, rings, trails). */
-export const herdMarks = new HerdMarks(trailBook, lapse);
+/** The signs of the herds the card draws over the map (badges, rings: signs.ts), and the herds and trails marked by hand (herd-badges.ts). */
+export const signs = new Signs(() => map.wake(), () => lapse.wants);
+export const herdMarks = new HerdMarks(trailBook, lapse, signs);
+signs.poll = () => herdMarks.check();
 /** What the map shows over the animals while play is fast: where each kind lives and where it moves (lapse-view.ts). */
 export const lapseView = new LapseView(creatures, lapse, () => herdMarks.trails);
 export const flames = new Flames(fire);
@@ -96,7 +99,7 @@ herdMarks.walk = nowS => creatures.walk(nowS);
 /** The bodies of the takers that god mode killed. */
 export const bodies = new Bodies(creatures, fire);
 map.layer = vegetation;
-map.live.layers = [floodLive, creatures, bodies, flames];
+map.live.layers = [floodLive, creatures, bodies, flames, signs];
 /** God mode: the tools that edit the live world (live world only), shown while the god button is pressed. */
 export const front = new FireFront(fire);
 /** The sea's squares of the world open now (the waves' shore). */
@@ -141,6 +144,6 @@ export const animalsPanel = new AnimalsPanel($('panel-animals'), herdMarks, (x, 
   const across = Math.min(mapBox.clientWidth, bottom) * FIND_SHARE;
   map.lookAt(x / cellM, y / cellM, (cellM * across) / wide, mapBox.clientWidth / 2, bottom / 2);
 }, () => map.redraw());
-map.tapped = (x, y) => { const d = herdMarks.herdUnder(x, y); if (d) animalsPanel.lookAtHerd(d); return d !== null; };
+map.tapped = (x, y) => { const d = signs.under(x, y); if (d) animalsPanel.lookAtHerd(d); return d !== null; };
 animalsPanel.centre = () => { const [x, y] = map.sightAt(), m = page.world?.meta.cell_m ?? 1; return [x * m, y * m]; };
 export const speed = new Speed($('speed-btn'), $('panel-speed'), s => { page.live?.rate(s); between.retime(1000 / s, page.playing); debug.event('speed', { months_per_s: s }); });

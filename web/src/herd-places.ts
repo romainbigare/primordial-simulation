@@ -5,8 +5,9 @@
 // of sight, or too small to draw) are marked by their slots: one herd of each of their animals, on dry ground of the square.
 import type { Timetable } from './walk/walk-timetable';
 import type { WalkGroup } from './walk/walk-group';
-import type { SquareSlot } from './herds';
-import { r2 } from './walk/walk-seed';
+import { SquareSlot, TakerCell, adultKgOf, pickOfSlot } from './herds';
+import { lengthOf } from './animal-form';
+import { r2, unit } from './walk/walk-seed';
 import type { GroundPoint } from './ground';
 
 /** How many points of a square a slot's mark tries for dry ground. */
@@ -64,4 +65,36 @@ function dryHome(sx: number, sy: number, cellM: number, ground: (x: number, y: n
  * home while its group has no plan for the bout yet (`WalkGroup.settle`: a frame plans as many as its budget allows). */
 export function herdAt(d: Herd, ms: number, cellM: number): [number, number] {
   return d.group?.settle(ms / 1000) ? d.group.middleAt(ms / 1000) : [d.sx * cellM + d.home[0], d.sy * cellM + d.home[1]];
+}
+
+/** The streams of a cell's slot the first place of its herd is drawn from (walk-seed.ts `unit`). */
+const SHIFT_STREAMS = [41, 42];
+
+/** The herds of the cells `cells` of the takers alone, for the signs to show before any ground is read or any group made: of each slot, one
+ * herd of each animal it is drawn as, whole in a point of its cell that no standing liquid of the squares `wet` (a byte each, on a map `w`
+ * squares across; none: dry) covers, the first of the R2 sequence over the cell's squares, from a point the cell and slot seed; so the point
+ * never moves and the herd is never in the sea. Its members are the slot's, whole, its radius none, its group none. */
+export function coarseHerds(cells: TakerCell[], wet: Uint8Array | null, w: number, cellM: number): Herd[] {
+  const out: Herd[] = [];
+  for (const c of cells) {
+    const west = Math.round(c.west), north = Math.round(c.north), across = Math.max(Math.round(c.east) - west, 1), down = Math.max(Math.round(c.south) - north, 1);
+    for (const s of c.slots) {
+      const members = Math.floor(s.adults + s.young), adultKg = adultKgOf(s), pick = members > 0 ? pickOfSlot(adultKg, s.genes) : null;
+      if (!pick) continue;
+      const shift: [number, number] = [unit(c.cell, s.slot, SHIFT_STREAMS[0]), unit(c.cell, s.slot, SHIFT_STREAMS[1])];
+      let home: [number, number] = [0, 0], at: number[] = [west, north];
+      for (let j = 0; j <= DRY_TRIES; j++) {
+        const [u, v] = r2(j, shift), x = u * across, y = v * down, sx = west + Math.floor(x), sy = north + Math.floor(y);
+        const dry = !wet || !wet[sy * w + sx];
+        if (j === 0 || dry) { at = [sx, sy]; home = [(x - Math.floor(x)) * cellM, (y - Math.floor(y)) * cellM]; }
+        if (dry) break;
+      }
+      const parts: [number, number][] = [[pick.first, pick.shapes[0]], [pick.second, pick.shapes[1]]];
+      const first = pick.first === pick.second ? members : Math.floor(members * pick.share), counts = [first, members - first];
+      parts.forEach(([animal, shape], i) => {
+        if (counts[i] > 0) out.push({ sx: at[0], sy: at[1], members: counts[i], animal, length: lengthOf(adultKg) * shape, home, radius: 0, ways: { range: Math.min(s.roamM, cellM / 2) }, group: null });
+      });
+    }
+  }
+  return out;
 }

@@ -10,7 +10,7 @@ use std::collections::BTreeMap;
 use view::layout::{numbers, records, Number};
 
 /// Numbers only the page holds, in both its languages: name, the one-line doc, the value.
-const PAGE_NUMBERS: [(&str, &str, Number); 17] = [
+const PAGE_NUMBERS: [(&str, &str, Number); 28] = [
     ("KEYS_ACROSS", "The keys of one row of the key texture (members.wgsl).", Number::Whole(64)),
     ("KEY_TEXELS", "The texels a key takes in the key texture (members.wgsl).", Number::Whole(3)),
     ("ANIMAL_CODE", "The code of a key's animal and pose is `animal * ANIMAL_CODE + pose` (members.wgsl).", Number::Whole(16)),
@@ -32,6 +32,17 @@ const PAGE_NUMBERS: [(&str, &str, Number); 17] = [
     ("PLANES_DOWN", "The kinds' table lays its planes this many under each other (lib/mark_kinds.wgsl).", Number::Whole(32)),
     ("REAL_WRAP_S", "The real seconds the page's clock wraps at (lib/water.wgsl, between.ts).", Number::Real(4096.0)),
     ("BODIES_IN_VIEW", "The bodies the draw holds at most (lib/body_marks.wgsl, bodies.ts).", Number::Whole(48)),
+    ("SIGN_BADGE", "The style of a sign that is an animal's icon with its members under it (signs.wgsl, sign-list.ts).", Number::Whole(0)),
+    ("SIGN_RIDER", "The style of a sign that is an animal's small icon alone (signs.wgsl, sign-list.ts).", Number::Whole(1)),
+    ("SIGN_RING", "The style of a sign that is a ring about a herd's range with its icon and members above it (signs.wgsl, sign-list.ts).", Number::Whole(2)),
+    ("SIGN_ICON_SIDE", "The side of a cell of the animals' icons sheet, texels (textures/animal-icons.png, signs.wgsl).", Number::Whole(96)),
+    ("SIGN_GLYPHS", "The glyphs of the signs' words, `0123456789.kM`, and so the code that means no glyph (sign-art.ts, signs.wgsl).", Number::Whole(13)),
+    ("SIGN_GLYPHS_MOST", "The glyphs a sign's members take at most, packed in one number in base `SIGN_GLYPHS + 1` (sign-list.ts, signs.wgsl).", Number::Whole(4)),
+    ("SIGNS_ACROSS", "The signs of one row of the signs' data texture (signs.wgsl).", Number::Whole(256)),
+    ("SIGN_TEXELS", "The texels a sign takes in the signs' data texture (signs.wgsl).", Number::Whole(3)),
+    ("SIGN_PX", "The side of a badge's icon, css px (signs.wgsl, sign-list.ts).", Number::Real(22.0)),
+    ("SIGN_FADE_S", "A sign fades in, or out, over this many real seconds (signs.wgsl, sign-list.ts).", Number::Real(1.0)),
+    ("SIGN_MOVE_S", "A sign moves to its new place over this many real seconds (signs.wgsl, sign-list.ts).", Number::Real(1.2)),
 ];
 
 /// The layers of the cover field after the lattices' own, in the order the field lays them: the name the page's

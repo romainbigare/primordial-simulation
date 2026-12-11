@@ -31,10 +31,10 @@ export type { GpuLayer, GroundWindow, MapPicture, View } from './map-types';
 export { MOST_DRAWN_PX } from './map-state';
 
 /** The programs a view of a live world draws (the backdrop and the picture shown, the live map, the plants' marks over
- * it, the animals, the moving water's light), made from the page's start in this order, while the world is being made,
+ * it, the animals, the signs over them, the moving water's light), made from the page's start in this order, while the world is being made,
  * so no zoom waits for one (a card may take seconds for each, and on WebKit draws no frame meanwhile). The god tools'
  * are made when first used. */
-const LIVE_PROGRAMS = ['backdrop', 'picture', 'land', 'marks', 'reach', 'cover', 'members', 'still'];
+const LIVE_PROGRAMS = ['backdrop', 'picture', 'land', 'marks', 'reach', 'cover', 'members', 'still', 'signs'];
 /** How long the world's next frame waits at most for the sharp picture of the last, ms (`shown`), and how often it
  * looks whether that picture is whole, ms. */
 const SHOWN_MOST_MS = 1500, SHOWN_POLL_MS = 30;

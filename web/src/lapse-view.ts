@@ -7,7 +7,7 @@
 // timetable's slots (walk-timetable.ts) and the takers' flows (herds.ts).
 import { between } from './between';
 import { World, plane } from './data';
-import { colourOf } from './herd-badges';
+import { colourOf } from './herd-colours';
 import type { SlotTable, TakerCell, TakerFlow } from './herds';
 import { pickOfSlot } from './herds';
 import { Grid, KERNEL_SQUARES, Spot, emptyGrid, latticeSum, lineIsDry, patchShare, splat } from './lapse-field';

@@ -47,6 +47,28 @@ const PLANES_DOWN = 32;
 const REAL_WRAP_S = 4096.0;
 // The bodies the draw holds at most (lib/body_marks.wgsl, bodies.ts).
 const BODIES_IN_VIEW = 48;
+// The style of a sign that is an animal's icon with its members under it (signs.wgsl, sign-list.ts).
+const SIGN_BADGE = 0;
+// The style of a sign that is an animal's small icon alone (signs.wgsl, sign-list.ts).
+const SIGN_RIDER = 1;
+// The style of a sign that is a ring about a herd's range with its icon and members above it (signs.wgsl, sign-list.ts).
+const SIGN_RING = 2;
+// The side of a cell of the animals' icons sheet, texels (textures/animal-icons.png, signs.wgsl).
+const SIGN_ICON_SIDE = 96;
+// The glyphs of the signs' words, `0123456789.kM`, and so the code that means no glyph (sign-art.ts, signs.wgsl).
+const SIGN_GLYPHS = 13;
+// The glyphs a sign's members take at most, packed in one number in base `SIGN_GLYPHS + 1` (sign-list.ts, signs.wgsl).
+const SIGN_GLYPHS_MOST = 4;
+// The signs of one row of the signs' data texture (signs.wgsl).
+const SIGNS_ACROSS = 256;
+// The texels a sign takes in the signs' data texture (signs.wgsl).
+const SIGN_TEXELS = 3;
+// The side of a badge's icon, css px (signs.wgsl, sign-list.ts).
+const SIGN_PX = 22.0;
+// A sign fades in, or out, over this many real seconds (signs.wgsl, sign-list.ts).
+const SIGN_FADE_S = 1.0;
+// A sign moves to its new place over this many real seconds (signs.wgsl, sign-list.ts).
+const SIGN_MOVE_S = 1.2;
 // A layer of the cover field. The herbs' sward.
 const SWARD_LAYER = 3;
 // A layer of the cover field. The sward's flowers.
