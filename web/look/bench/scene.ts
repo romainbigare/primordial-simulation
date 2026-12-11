@@ -18,6 +18,11 @@ export interface WaterScene { side: 'east' | 'west' | 'north' | 'south'; at: num
  * the heading from its place at time 0), gait phase at time 0 (strides), length (m; the bake's by default) and a label drawn beside it. */
 export interface BodyScene { animal: string | number; at: [number, number]; heading?: number; pose?: PoseName; speed?: number; phase?: number; length?: number; label?: string }
 
+/** A sign: the animal of its icon, the members its words say, its place (m, or css px from the camera's middle: `signsUnit`), its style (a
+ * badge and a ring come through the page's layout, `herd-layout.ts`, so a scene's herds must lie far enough apart; a rider is put as it is) and
+ * the radius of its ring (m or css px). */
+export interface SignScene { animal: string; members: number; at: [number, number]; style?: 'badge' | 'rider' | 'ring'; radius?: number }
+
 /** What a herd does for the film: it grazes, it travels (the walk to its next ground) or it drinks (the stand at the bank). */
 export type Does = 'graze' | 'travel' | 'drink';
 
@@ -31,13 +36,26 @@ export type Follow = 'herd' | 'herd-mid';
 /** A film: `seconds` of real time at `fps` pictures a second. */
 export interface FilmScene { seconds: number; fps: number }
 
+/** A line of the lines' layer (lines.ts): its points (m from the scene's origin, or css px of the first view with `linesUnit` px), its class (`way`: a long way; `path`: a path
+ * inside a square), its seed (0..1, the phase of its pulse) and how much it is used (0..1). */
+export interface LineScene { points: [number, number][]; kind?: 'way' | 'path'; seed?: number; used?: number }
+
 export interface Scene {
   name: string;
   camera: CameraScene;
   background: BackgroundScene;
   water?: WaterScene;
+  /** The lines of the lines' layer, and the squares the animal view has in view (the look of a way where many, of a path where few). */
+  lines?: LineScene[];
+  linesUnit?: 'px' | 'm';
+  squares?: number;
   bodies?: BodyScene[];
   herds?: HerdScene[];
+  /** The signs (the page's `signs.ts` layer), and whether their places and radii are metres (`m`) or css px (`px`: the same picture at every `mpp`). */
+  signs?: SignScene[];
+  signsUnit?: 'm' | 'px';
+  /** The animal chosen in the Animals panel: its signs take its colour and pulse. */
+  chosen?: string;
   /** The real times (s from the scene's start) of the pictures (0 by default). */
   times?: number[];
   film?: FilmScene;

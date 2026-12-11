@@ -5,8 +5,8 @@
 // over the slow picture from the page's own clock (between.ts `live`), never faded in over another picture. Where each body stands
 // is a function of the page's real clock alone: the groups' timetable (walk-timetable.ts) says where each goes, in motion keys of
 // constant velocity (walk-keys.ts) that the GPU plays; the world's time only says who exists (a member that is born or dies fades
-// in or out in place, walk-group.ts). While play is a time-lapse (timelapse.ts) the bodies fade out and none is drawn (lapse-view.ts shows where
-// each kind lives instead); they fade back in at their places of the real clock. The layer keeps no timer: the map asks `moving` when it schedules the live layer (map.ts
+// in or out in place, walk-group.ts). At a gear above real time the bodies fade out and none is drawn (animal-view.ts: lines and signs show
+// the herds instead); they fade back in at their places of the real clock. The layer keeps no timer: the map asks `moving` when it schedules the live layer (map.ts
 // `ticks`), at the pace of the gait where a body long enough steps, else as often as the fastest body needs to move a pixel at a time. Each body is a quad of its own: the bodies of the groups
 // in view, listed from the north, then the bodies the kills' scenes hold (walk-chases.ts).
 import { between } from './between';
@@ -17,8 +17,7 @@ import { groundDetail } from './detail';
 import { animalLookup, animalsSeen, animalsWorld, groundAnimals } from './animal-store';
 import type { LiveFrame, LiveLayer } from './live-pass';
 import type { Land } from './land';
-import type { Nav } from './walk/walk-types';
-import { SlotTable, TakerCell, TakerFlow, Takers, readTakers } from './herds';
+import { SlotTable, TakerCell, Takers, readTakers } from './herds';
 import type { CoverField } from './canopy';
 import { baked } from './animal-form';
 import { BodyRef, KeyBook } from './walk/walk-keys';
@@ -31,13 +30,13 @@ import type { TrailBook } from './trail-book';
 import type { Chases } from './walk/walk-chases';
 import { placeOf } from './walk/walk-chase';
 import type { WalkGroup } from './walk/walk-group';
-import type { Lapse } from './timelapse';
+import type { AnimalView } from './animal-view';
 import { NAV_TILES } from './ground';
 
 /** Animals are drawn where a pixel of the screen takes no more than this many metres: farther, none shows (a herd's
  * patch is under a thousandth of the ground). */
 const SHOWN_FAR_M = 40;
-/** The live layer is drawn this many times a second while the bodies fade out or in (timelapse.ts). */
+/** The live layer is drawn this many times a second while the bodies fade out or in (animal-view.ts). */
 const FADE_HZ = 30;
 /** The live layer is drawn anew as often as the fastest body needs to move this many pixels a draw, and between these rates, a
  * second: a body that moves is drawn at least a few times a second, the card's own rate is the most. */
@@ -73,8 +72,8 @@ interface Bodies { refs: BodyRef[]; layout: string }
 
 /** The animals over the live map: what it reads (`set`), drawn by the GPU at every frame. */
 export class Creatures implements LiveLayer {
-  /** The kills' scenes, the trails' book and the time-lapse the animals are drawn by (page-parts.ts makes them: other layers read them too). */
-  constructor(readonly chases: Chases, readonly trails: TrailBook, private lapse: Lapse) {}
+  /** The kills' scenes, the trails' book and the animal view the animals are drawn by (page-parts.ts makes them: other layers read them too). */
+  constructor(readonly chases: Chases, readonly trails: TrailBook, readonly look: AnimalView) {}
 
   /** The live map, whose ground the animals stand on (none: a tape's map, no animal drawn). */
   land: Land | null = null;
@@ -115,7 +114,7 @@ export class Creatures implements LiveLayer {
   /** The metres a pixel of the screen takes at the last draw, and the table of slots the kinds of the world were last listed from (`animalsWorld`). */
   private metres = 1;
   private listed: SlotTable | null = null;
-  /** Whether the bodies are fading out or in (timelapse.ts) at the last draw. */
+  /** Whether the bodies are fading out or in (animal-view.ts) at the last draw. */
   private fading = false;
 
   /** The takers `takers` (view/src/herds.rs; the same buffer while they did not change) of world `w` at its frame, or none
@@ -164,19 +163,6 @@ export class Creatures implements LiveLayer {
 
   /** The world's description (none while no takers are held). */
   meta(): World['meta'] | null { return this.world && this.source ? this.world.meta : null; }
-
-  /** The slots of the squares at the latest frame of takers, as the walk reads them (none while no takers are held): what the
-   * time-lapse shows where each kind lives by (lapse-view.ts). */
-  slotsAt(nowS: number): SlotTable | null { return this.walk(nowS)?.table ?? null; }
-
-  /** The cells of the latest frame of takers and the lots that landed in the month before it. */
-  moved(): { cells: TakerCell[]; flows: TakerFlow[] } { return this.after; }
-
-  /** The ground the walk goes over (none while the map holds no land): what the time-lapse's ways and masks are made over. */
-  ground(): Nav | null { return this.land ? this.nav(this.land) : null; }
-
-  /** The world the takers are of (none: no takers held). */
-  current(): World | null { return this.world && this.source ? this.world : null; }
 
   /** The cell `id` of the latest frame of takers (none: it holds none). */
   cellOf(id: number): TakerCell | undefined { return this.after.cells.find(c => c.cell === id); }
@@ -246,8 +232,8 @@ export class Creatures implements LiveLayer {
     // Takers stand in view: some cell that holds them meets the squares in sight.
     const [west, north, east, south] = [-ox / s, -oy / s, (W - ox) / s, (H - oy) / s];
     if (baked() <= 0) return;
-    const t = v.moment.ms / 1000, alpha = 1 - this.lapse.share(t);
-    this.fading = this.lapse.fading(t);
+    const t = v.moment.ms / 1000, alpha = this.look.at(t).bodies;
+    this.fading = this.look.moving(t);
     if (alpha <= 0) return;
     const table = this.walk(t);
     if (!table) return;
@@ -259,7 +245,7 @@ export class Creatures implements LiveLayer {
     for (const g of groups) g.census.settle(t, between.length() / 1000, !between.running());
     this.building = table.building || this.planning;
     if (!this.shows) return;
-    if (!this.lapse.wants) this.chases.consider(table, groups, this.nav(this.land!), t);
+    if (!this.look.fast) this.chases.consider(table, groups, this.nav(this.land!), t);
     const body = this.bodiesOf(groups, t), keys = this.keys ??= new KeyBook(gpu);
     const count = keys.update(body.refs, body.layout, t);
     for (const [ent, s] of keys.seen) animalsSeen(ent, s.lengthM, s.run, this.metres);

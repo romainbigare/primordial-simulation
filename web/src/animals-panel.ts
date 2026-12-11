@@ -1,5 +1,5 @@
-// The Animals panel (the bar's Animals button, panels.ts): in its head two round switches, the herds' badges and their
-// trails (herd-badges.ts), and the trails' length in months where they are on; under it the kinds of animal on the
+// The Animals panel (the bar's Animals button, panels.ts): in its head two round switches, the herds' signs and the
+// white lines of the long ways and paths (lines.ts); under it the kinds of animal on the
 // island as cards side by side, one for each animal the takers are drawn as (animal-form.ts `pickOf`): its picture
 // (textures/animal-icons.png), its members and their mean mass, a line of its members over the frames the page has seen,
 // and Find, which flies the map to its herds one after another, nearest first, close enough to see them. The switches
@@ -7,10 +7,9 @@
 import { World } from './data';
 import { TakerCell, pickOfSlot } from './herds';
 import { Herd } from './herd-places';
-import { HerdMarks, colourOf, shortCount } from './herd-badges';
+import type { HerdMarks } from './herd-badges';
+import { colourOf, shortCount } from './herd-colours';
 
-/** The lengths of trail the player may pick, months. */
-const TRAIL_MONTHS = [1, 3, 6, 12];
 /** Where the switches are kept in the browser. */
 const KEPT_KEY = 'ew.animals';
 /** Find shows at least this many of a herd's animals' lengths across (a herd of one: the animal and its place). */
@@ -73,11 +72,6 @@ export class AnimalsPanel {
     this.keep(false);
     root.querySelector('#herd-badges')!.addEventListener('click', () => { marks.badges = !marks.badges; this.keep(true); });
     root.querySelector('#herd-trails')!.addEventListener('click', () => { marks.trails = !marks.trails; this.keep(true); });
-    root.querySelector('#trail-months')!.innerHTML = TRAIL_MONTHS.map(m => `<button type="button" data-months="${m}">${m}</button>`).join('');
-    root.querySelector('#trail-months')!.addEventListener('click', e => {
-      const b = (e.target as HTMLElement).closest<HTMLElement>('[data-months]');
-      if (b) { marks.months = Number(b.dataset.months); this.keep(true); }
-    });
     root.querySelector('#animal-kinds')!.addEventListener('click', e => {
       const b = (e.target as HTMLElement).closest<HTMLElement>('[data-find]');
       if (b) this.find(Number(b.dataset.find));
@@ -89,14 +83,11 @@ export class AnimalsPanel {
   private keep(save: boolean): void {
     const m = this.marks;
     try {
-      if (save) localStorage.setItem(KEPT_KEY, JSON.stringify({ badges: m.badges, trails: m.trails, months: m.months }));
-      else Object.assign(m, JSON.parse(localStorage.getItem(KEPT_KEY) ?? '{}'));
+      if (save) localStorage.setItem(KEPT_KEY, JSON.stringify({ badges: m.badges, trails: m.trails }));
+      else { const kept = JSON.parse(localStorage.getItem(KEPT_KEY) ?? '{}'); if (typeof kept.badges === 'boolean') m.badges = kept.badges; if (typeof kept.trails === 'boolean') m.trails = kept.trails; }
     } catch { /* storage blocked: the defaults, for this visit only */ }
-    if (!TRAIL_MONTHS.includes(m.months)) m.months = TRAIL_MONTHS[1];
     this.root.querySelector('#herd-badges')!.setAttribute('aria-pressed', String(m.badges));
     this.root.querySelector('#herd-trails')!.setAttribute('aria-pressed', String(m.trails));
-    this.root.querySelector<HTMLElement>('.trail-len')!.hidden = !m.trails;
-    this.root.querySelectorAll<HTMLElement>('#trail-months [data-months]').forEach(b => b.setAttribute('aria-pressed', String(Number(b.dataset.months) === m.months)));
     if (save) this.changed();
   }
 

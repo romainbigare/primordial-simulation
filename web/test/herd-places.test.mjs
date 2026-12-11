@@ -26,7 +26,7 @@ test('every member stands in some herd, and a herd keeps to its square at any re
 test('the marks of a square whose groups are not made hold its members without making them, on dry ground', () => {
   const t = table(takersOf([2, 3, 4, 4], [[0, 900], [3, 40]]));
   const dry = (x, y) => x % CELL_M < CELL_M / 4;
-  const marks = [2, 3].flatMap(sx => walk.marksOfSquare(t, sx, 3, (x, y) => (dry(x, y) ? null : { h: 0, twi: 0, liquid: 1, ponded: true })));
+  const marks = [2, 3].flatMap(sx => walk.marksOfSquare(t, sx, 3, (x, y) => (dry(x, y) ? null : { h: 0, twi: 0, liquid: 1, ponded: true }), false));
   assert.equal(marks.reduce((a, d) => a + d.members, 0), 940);
   assert.ok(marks.every(d => d.group === null && dry(...walk.herdAt(d, 0, CELL_M)) && walk.herdAt(d, 0, CELL_M).every((v, i) => Math.floor(v / CELL_M) === [d.sx, d.sy][i])));
   assert.ok([2, 3].every(sx => t.madeDownTo(sx, 3) === Infinity));
@@ -39,14 +39,14 @@ test('the marks of a square whose groups are made down to a body length hold its
   for (const least of [0, 1.2, 100]) {
     const t = table(takersOf([2, 3, 4, 4], [[0, 900], [3, 40]]));
     for (const sx of [2, 3]) t.groupsIn(sx, 3, true, least);
-    const marks = [2, 3].flatMap(sx => walk.marksOfSquare(t, sx, 3, () => null));
+    const marks = [2, 3].flatMap(sx => walk.marksOfSquare(t, sx, 3, () => null, false));
     assert.equal(marks.reduce((a, d) => a + d.members, 0), 940, `least ${least}`);
     assert.ok(marks.every(d => d.group !== null || d.length < least), `least ${least}`);
     assert.ok([2, 3].every(sx => t.madeDownTo(sx, 3) === least));
   }
 });
 
-// The badges cut animal k's icon from the sheet at k times its side (herd-badges.ts `ghost`): the sheet holds one icon for each
+// The signs cut animal k's icon from the sheet at k times its side (shaders/signs.wgsl `icon_alpha`): the sheet holds one icon for each
 // animal baked, in the baked order, or each animal from a missing one on is drawn as another's.
 test('the icons sheet holds one icon for each animal baked', () => {
   const baked = JSON.parse(readFileSync(new URL('../textures/animals.json', import.meta.url), 'utf8')).entries.length;
@@ -64,4 +64,23 @@ test('a herd is drawn as one animal of its slot\'s two, in the share the pick gi
   assert.ok(herds.every(d => d.animal === pick.first || d.animal === pick.second));
   const share = herds.filter(d => d.animal === pick.first).length / herds.length;
   if (pick.first !== pick.second) assert.ok(Math.abs(share - pick.share) < 0.15, `${share} against ${pick.share}`);
+});
+
+// The first herds of a frame need the takers alone: each member in a herd, in the cell, on a square no standing liquid covers, at a place
+// the cell and its slot seed (so it is the same at every frame).
+test('the herds of the takers alone hold every member, in their cell, on dry squares, at the same places each time', () => {
+  const takers = takersOf([2, 3, 4, 5], [[0, 900], [3, 40]]), wet = new Uint8Array(W * W);
+  for (let i = 0; i < W * W; i++) wet[i] = i % W === 2 ? 1 : 0;
+  const herds = walk.coarseHerds(takers.cells, wet, W, CELL_M);
+  assert.equal(herds.reduce((a, d) => a + d.members, 0), 940);
+  assert.ok(herds.every(d => d.group === null && d.sx >= 2 && d.sx < 4 && d.sy >= 3 && d.sy < 5 && !wet[d.sy * W + d.sx] && d.home.every(v => v >= 0 && v < CELL_M)));
+  assert.deepEqual(walk.coarseHerds(takers.cells, wet, W, CELL_M).map(d => [d.sx, d.sy, ...d.home]), herds.map(d => [d.sx, d.sy, ...d.home]));
+});
+
+// Where the ground is not read, the square's own standing liquid decides: a wet square has no slot mark, a dry one has it at its middle.
+test('a square the ground does not read gets its slot marks only where no standing liquid covers it', () => {
+  const t = table(takersOf([2, 3, 4, 4], [[0, 900]]));
+  const at = wet => walk.marksOfSquare(t, 2, 3, () => null, wet).filter(d => d.group === null);
+  assert.equal(at(true).length, 0);
+  assert.ok(at(false).length > 0);
 });

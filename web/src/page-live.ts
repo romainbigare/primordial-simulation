@@ -16,7 +16,7 @@ import { landBox, worldSeconds } from './world-view';
 import { saveFile } from './save-file';
 import { between } from './between';
 import { $, pageState as page } from './page-state';
-import { boot, bodies, charts, course, creatures, debug, fire, flames, floodLive, front, gear, god, herdMarks, holds, inspector, layerTiles, map, slots, vegetation } from './page-parts';
+import { boot, bodies, charts, course, creatures, debug, fire, flames, floodLive, front, gear, god, holds, inspector, layerTiles, map, slots, vegetation } from './page-parts';
 import { fail, say, setFrame, setLayer, showStats, syncUi } from './page-view';
 import { MONTH_MS, applyGear, effectiveGear, forgetGear, growFrame, setGod } from './page-play';
 import { FRAME_CARD_SHARE } from './gear-law';
@@ -149,7 +149,6 @@ function landOf(w: World): Land | null {
   const parts = live?.takeGround() ?? null, ground: GroundOf = parts ? { parts } : { seed: m.seed, size: m.w, band: [m.lat_south, m.lat_north], drawn: m.shape === 'Drawn' };
   const tiles = new GroundTiles($('tiles-src').textContent ?? '', page.coreWasm.slice(0), ground, { w: m.w, h: m.h, cell_m: m.cell_m, square_depth: m.square_depth }, m.tiles, live?.version ?? 0, shown => {
     if (shown) map.invalidate();
-    herdMarks.retile(() => map.redraw());
     page.land?.tell(page.live);
     groundBusy();
     if (page.live) showStats(page.live.stats);

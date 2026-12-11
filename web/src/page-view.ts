@@ -65,7 +65,7 @@ export function repaint(): void {
   if (land && live) land.tiles.rebuild(live.takeRelief(), groundNow());
   if (layer || !live || !fire.playing()) vegetation.set(!layer && live ? w : null, live?.cells ?? null);
   creatures.set(!layer && live ? w : null, live?.takers ?? null);
-  const herdCells = herdMarks.set(!layer && live ? w : null, live?.takers ?? null, land?.tiles ?? null);
+  const herdCells = herdMarks.set(!layer && live ? w : null, live?.takers ?? null, land?.tiles ?? null, wet.wet);
   if (herdCells) animalsPanel.set(w, herdCells);
   fire.set(land && live ? w : null);
   map.setLook(look);

@@ -1,0 +1,170 @@
+{
+ "name": "signs",
+ "camera": {
+  "center": [
+   0,
+   0
+  ],
+  "mpp": [
+   100,
+   20,
+   4,
+   0.8,
+   0.1
+  ]
+ },
+ "background": {
+  "color": "#7d8f55"
+ },
+ "signsUnit": "px",
+ "signs": [
+  {
+   "animal": "wolf",
+   "members": 7,
+   "at": [
+    -150,
+    -150
+   ],
+   "style": "badge"
+  },
+  {
+   "animal": "cow",
+   "members": 48,
+   "at": [
+    -50,
+    -150
+   ],
+   "style": "badge"
+  },
+  {
+   "animal": "red_deer",
+   "members": 130,
+   "at": [
+    50,
+    -150
+   ],
+   "style": "badge"
+  },
+  {
+   "animal": "rabbit",
+   "members": 1200,
+   "at": [
+    150,
+    -150
+   ],
+   "style": "rider"
+  },
+  {
+   "animal": "horse",
+   "members": 15000,
+   "at": [
+    -150,
+    -50
+   ],
+   "style": "badge"
+  },
+  {
+   "animal": "sheep",
+   "members": 3400000,
+   "at": [
+    -50,
+    -50
+   ],
+   "style": "badge"
+  },
+  {
+   "animal": "bison",
+   "members": 99,
+   "at": [
+    50,
+    -50
+   ],
+   "style": "badge"
+  },
+  {
+   "animal": "tiger",
+   "members": 5,
+   "at": [
+    150,
+    -50
+   ],
+   "style": "badge"
+  },
+  {
+   "animal": "giraffe",
+   "members": 310,
+   "at": [
+    -150,
+    50
+   ],
+   "style": "badge"
+  },
+  {
+   "animal": "elephant",
+   "members": 2100,
+   "at": [
+    -50,
+    50
+   ],
+   "style": "ring",
+   "radius": 26
+  },
+  {
+   "animal": "boar",
+   "members": 64,
+   "at": [
+    50,
+    50
+   ],
+   "style": "ring",
+   "radius": 26
+  },
+  {
+   "animal": "red_fox",
+   "members": 880,
+   "at": [
+    150,
+    50
+   ],
+   "style": "badge"
+  },
+  {
+   "animal": "goat",
+   "members": 12,
+   "at": [
+    -150,
+    150
+   ],
+   "style": "badge"
+  },
+  {
+   "animal": "hyena",
+   "members": 26000,
+   "at": [
+    -50,
+    150
+   ],
+   "style": "ring",
+   "radius": 26
+  },
+  {
+   "animal": "gazelle",
+   "members": 450,
+   "at": [
+    50,
+    150
+   ],
+   "style": "ring",
+   "radius": 26
+  },
+  {
+   "animal": "ostrich",
+   "members": 1,
+   "at": [
+    150,
+    150
+   ],
+   "style": "badge"
+  }
+ ]
+}
