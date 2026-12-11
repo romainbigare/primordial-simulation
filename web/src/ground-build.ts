@@ -47,7 +47,7 @@ export class TileBuilds {
   /** The world built its samples anew from `relief` (wasm/src/world.rs `relief`; null: no new build): each worker makes
    * its ground again (`ground_built`), with its shore at the levels its ponds' liquid stands at where they moved
    * (`stand`, `ground_stood`), and the tiles asked after are of it. While the world plays (`now` false) at most once
-   * every `REBUILD_EVERY_MS`, of the latest build come; a paused world's ground at once. */
+   * every `REBUILD_EVERY_MS`, of the latest build come; a held world's ground at once. */
   rebuild(relief: Built | null, now: boolean): void {
     this.waiting = relief ?? this.waiting;
     this.urgent = now;

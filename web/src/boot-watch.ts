@@ -53,7 +53,7 @@ export class BootWatch {
   constructor(private boot: Boot, private map: MapView) {}
 
   /** The loading screen's steps once the world came, read at each of its frames: the ground's tiles in view made; a new
-   * world's first `GROW_YEARS` grown (then it pauses, and its ground is made again of that date); then the picture drawn with
+   * world's first `GROW_YEARS` grown (then it goes to gear 0, and its ground is made again of that date); then the picture drawn with
    * all its programs, of the ground of that date, whole for `SETTLED_MS`. */
   watch(v: BootView): void {
     const { boot, map } = this, { world, drawing, growing } = v;

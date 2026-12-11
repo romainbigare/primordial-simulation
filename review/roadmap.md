@@ -135,7 +135,13 @@ What `main` holds. The laws are in `docs/laws.md`.
   the last stroke. The other tools of the panel show as "soon".
 - **The page** (`web/`): WebGL2, shaders in WGSL turned into GLSL by naga; the Earth view and map layers; ground
   photographs, rendered tiles of ground cover and model sprites laid by the world's numbers (`web/src/detail.ts`,
-  `web/shaders/lib/detail.wgsl`); a saved world opens paused at its date by URL.
+  `web/shaders/lib/detail.wgsl`); a saved world opens at its date, at gear 0, by URL.
+- **Speed and what shows of the animals** (built): one button sets the gear, real time and four shares of the device's time, and there is no
+  pause (`web/src/gear.ts`); a hold keeps the world still while a stroke or a flood's course runs; fire, waves and floods play on the scene
+  clock (`web/src/scene-clock.ts`); the animal view shows bodies at real time and, at a faster gear, the long ways of the last years and the
+  paths inside the squares as white lines with a pulse (`web/src/animal-view.ts`, `web/src/lines.ts`, `view/src/ways.rs`); the signs are
+  drawn on the card (`web/src/signs.ts`); a body's stride follows its height and speed (`web/src/walk/walk-gait.ts`); the sprites are sharper
+  and their store follows need (`web/src/animal-store.ts`). Open: see section 4.
 
 ## 3. The priorities, in order
 
@@ -195,6 +201,13 @@ Each law's known limits are in `docs/laws.md`. These touch the plan.
   (stable rustfmt does not wrap them), and the page's TypeScript and WGSL have no formatter yet. The formatting made
   some files longer than about 400 lines (`tape/tests/tape.rs`, `tape/tests/ranges.rs`, `core/src/flow/air/rain.rs`,
   `view/src/ground/mod.rs`, `cli/src/render.rs`, `tape/src/layers.rs`): split them when they are next changed.
+- **The pulse's tail:** the lines' pulse has a long tail and a short one (`PULSE_LONG`, `PULSE_SHORT` in `web/src/lines.ts`); the owner
+  chooses which stays, and the other is deleted.
+- **The wait of a probe:** rule 10 of the page's speed (a tool answers a hover and a first touch within 150 ms at every gear) is not
+  measured on a phone; the debug log's `probe_wait_ms` is there to read it.
+- **Gear 4 is busy about 95 % of the time:** full speed keeps the worker and the page's thread nearly always at work; on a phone it heats.
+- **Grey rivers after a month's step:** rivers show grey for a moment after a month's frame lands (as on older main).
+- **Faint paths:** in places with little wear a path is faint or missing at close zoom.
 - **Costs:** `docs/costs.md` is to be measured again on a quiet machine; the shared picture machine gave noisy times.
 - **Red or skipped tests:** `the_laws_do_not_depend_on_the_size_of_the_cells` is kept as the owner decided (section
   1). `the_long_step_keeps_the_climate` may fail on the land's runoff (priority 5).
@@ -415,8 +428,8 @@ from a snapshot has no flows until the page steps a month; its walk shows as dea
   herd that arrived over an edge may stand near the edge it came by.
 - **A count that moves fast.** Large kinds now change cell often (by year 120 in seed 1, about 400,000 members walked);
   their herds should drift, never jump, between monthly frames.
-- **Trails.** The Animals panel's trails (`web/src/herd-badges.ts`) show where a herd's way went over the last months;
-  once herds walk between cells on the page, they should show the walk.
+- **Trails.** The Animals panel's trails switch shows or hides the white lines of the ways (`web/src/lines.ts`), which come from the moves
+  of the last years (`view/src/ways.rs`).
 - **The new genes.** `ROAM` and the walking speed are sent and set a herd's range and pace; `FORAGE`, `CROWD`, `WARM`
   and `FAITH` are not sent.
 - **The young's dispersal.** The young of takers settle by the plants' seed kernel (`fauna::land` `disperse`, `life::lot`:
@@ -442,7 +455,7 @@ is drawn in herds of 12 or more; the pick of the library animal caps the weight 
 
 **Principles.**
 1. **Two clocks, one direction.** The world's frames say who exists in each square; only the page's real clock moves a
-   body. The speed of play never changes how fast a body walks. Pause stops the world, not the animals' day.
+   body. The gear never changes how fast a body walks. A hold of the world does not stop the animals' day.
 2. **A body never goes faster than its gait** (forage, walk, run), and its legs step by the ground it covers.
 3. **The ground is walls and costs**: ponds, rivers and floods deeper than a body stands, or flowing fast enough to sweep
    it, are walls; a climb costs work (Minetti 2002); a channel narrower than a stride is stepped over.
@@ -462,7 +475,7 @@ reaches the view; a group with no path yet keeps foraging where it stands. Nothi
 playing the keys.
 
 **The world's counts and the drawn bodies (the census).** Out of view, counts follow every frame. In view, bodies change
-only at a census, every max(frame gap, `CENSUS_S` ≈ 5 s) and at a pause: births stand up beside a mother, deaths lie down
+only at a census, every max(frame gap, `CENSUS_S` ≈ 5 s) and at once where the world is held: births stand up beside a mother, deaths lie down
 and fade, members that left walk calmly to the edge toward their new cell and fade, arrivals walk in from the edge they
 came by; at most `LEDGER_MOST` changes a census, the rest fade together. A member never crosses a 2 km cell on the page (it
 would take 33 min of real time). The kills' chases run in real seconds, not in shares of the frame gap. A picture
@@ -471,7 +484,7 @@ would take 33 min of real time). The kills' chases run in real seconds, not in s
 **What shows of the animals follows the gear and the zoom** (owner's decision; `web/src/animal-view.ts`). At real time the bodies show as above. At a
 faster gear the bodies fade out over about a second and, by the squares in view, the long ways between the areas the herds went and the paths inside the squares
 show as thin white lines with a soft pulse running along them (never the cells' grid, never a colour of the animal); far away the signs stand alone. When play
-slows to real time, or pauses, the bodies fade back in at their places of the real clock and carry on. Under it, the census above.
+slows to real time, the bodies fade back in at their places of the real clock and carry on. Under it, the census above.
 
 **Trails** (owner's decision): ways that animals (and later people) use often wear into the ground and show, most of all
 in forest. One wear field for every walker, in one place: what passes a texel of ground in a year, in body widths. Where
@@ -508,7 +521,8 @@ What helps or blocks people, from the code review before people. Not a design of
   - Agents that sleep (`clock::Sleep`): a household that does what it did last month costs almost nothing.
   - A budget for thinking, on the page's one thread: how many microseconds a person may cost a month.
   - An edit that touches only its box: today a settle after an edit floods the whole world (about 4 s at 128).
-  - Things and lines on the map: one layer of instanced things over the cached picture, for buildings, roads, fields.
+  - Things and lines on the map: the signs and the lines (`web/src/signs.ts`, `web/src/lines.ts`) are such a layer, one draw of instanced
+    quads from a small data texture over the cached picture; buildings, roads and fields can use it the same way.
   - A walker on the page that is not an animal (`web/src/walk/`).
   - Reactions indexed by what they take in.
 

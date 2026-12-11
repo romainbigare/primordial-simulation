@@ -20,7 +20,7 @@ export class Numbers {
   /** Whether the cost line shows. */
   private costShown = false;
 
-  /** The numbers go in `tiles`, the world's state (running or paused) in `state`, the cost line in `cost`; `again` shows
+  /** The numbers go in `tiles`, the world's state (running or held) in `state`, the cost line in `cost`; `again` shows
    * them anew after the cost button `button` is clicked. */
   constructor(private tiles: HTMLElement, private state: HTMLElement, private cost: HTMLElement, button: HTMLElement, again: () => void) {
     button.onclick = () => { this.costShown = !this.costShown; button.textContent = this.costShown ? 'hide cost' : 'cost'; again(); };
