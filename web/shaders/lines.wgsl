@@ -8,7 +8,7 @@
 struct Lines {
   // The list's origin on the target (px), the target's pixels a metre takes, and its pixels a css px.
   at: vec4f,
-  // The real time (s, kept modulo `REAL_WRAP_S`), and the shares of the long ways and of the paths (the animal view).
+  // The real time (s, kept modulo `REAL_WRAP_S`), the shares of the long ways where the paths are not built and of the paths (the animal view's), and of the long ways where they are.
   look: vec4f,
   // The pulse's tail (css px) and how often it comes (s, a divisor of `REAL_WRAP_S`), a look of the page (web/src/lines.ts `PULSE_LONG`, `PULSE_SHORT`).
   pulse: vec4f,
@@ -87,7 +87,8 @@ fn texel_of(n: u32, k: i32) -> vec4f {
   let kept = texel_of(n, 3);
   var v: LineVarying;
   v.pos = vec4f(2.0, 2.0, 2.0, 1.0);
-  let share = select(lines.look.y, lines.look.z, kept.w > f32(LINE_WAY) + 0.5);
+  var share = lines.look.y;
+  if (kept.w > f32(LINE_PATH) + 0.5) { share = lines.look.w; } else if (kept.w > f32(LINE_WAY) + 0.5) { share = lines.look.z; }
   let shown = share * born_gone(kept.y, kept.z);
   if (shown <= 0.0) { return v; }
   let b_end = (i & 1u) == 1u;

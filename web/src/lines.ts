@@ -8,10 +8,11 @@
 // (`ways`, `paths`). The layer asks for no more than `LINES_HZ` beats of its own a second (the map's frames at a faster gear draw it too),
 // and `LINES_SLOW_HZ` where the map is drawn at fewer pixels than the screen's.
 import { between } from './between';
-import { VIEW_FADE_S, type AnimalView } from './animal-view';
+import type { AnimalView } from './animal-view';
 import { Draw, Gpu, Pass, Texture, notMade } from './gpu';
-import { BIND, LINES_ACROSS, LINE_PATH, LINE_TEXELS } from './layout';
+import { BIND, LINES_ACROSS, LINE_PATH, LINE_TEXELS, LINE_WAY, LINE_WAY_UNDER } from './layout';
 import { Line, LineList } from './line-list';
+import { cutAt } from './line-cut';
 import type { Herd } from './herd-places';
 import type { Box, Sight } from './trail-book';
 import { RIDER_APART_PX, RIDER_BEAT_MS, ridersOf } from './line-riders';
@@ -64,11 +65,9 @@ export class Lines implements LiveLayer {
   private movedAt = 0;
   /** The metres a css px takes at the view now. */
   private mpp = 0;
-  /** How far the paths in view are built (0 to 1; the trails' book says, `pathsReady`), eased at the rate of the looks from none while no path shows: the long ways
-   * stay where the paths are not yet. */
-  pathsReady: (view: Box) => number = () => 1;
-  private cover = 0;
-  private coverAt = 0;
+  /** The squares (`x:y`) whose paths are built: the long ways inside them are lines of their own (`cutAt`), shown as ways alone. */
+  private built = new Set<string>();
+  private cutFor = 0;
   /** The look of the pulse. */
   pulse = PULSE_LONG;
 
@@ -89,8 +88,21 @@ export class Lines implements LiveLayer {
   /** The lines of source `name` are now `lines` (they come in over those shown). */
   put(name: string, lines: Line[]): void {
     this.sources.set(name, lines);
-    this.all = [...this.sources.values()].flat().sort((a, b) => b.used - a.used);
+    this.lay();
+  }
+
+  /** The paths of squares `squares` (`x:y`) are built: the long ways in them show as ways alone, where the paths stand in for them in the squares not built. */
+  cover(squares: Set<string>): void {
+    this.built = squares;
+    this.lay();
+  }
+
+  /** The lines of every source, the long ways cut at the squares built (once the size of a square is known), strongest first. */
+  private lay(): void {
+    const ways = (l: Line): Line[] => (l.kind === LINE_WAY && this.cellM > 0 && this.built.size > 0 ? cutAt(l, this.cellM, this.built) : [l]);
+    this.all = [...this.sources.values()].flat().flatMap(ways).sort((a, b) => b.used - a.used);
     this.boxes = this.all.map(lineBox);
+    this.cutFor = this.cellM;
     this.held = null;
     this.herdsStale = true;
   }
@@ -120,23 +132,19 @@ export class Lines implements LiveLayer {
     this.herdsStale = false;
   }
 
-  /** The share of the long ways and of the paths that shows at real time `t` (s): the paths as the animal view gives them, the ways also where the paths
-   * in view are not built yet, the share of that going as the paths come in. */
-  private sharesAt(t: number): { ways: number; paths: number } {
-    const look = this.look.at(t), dt = Math.min(Math.max(t - this.coverAt, 0), VIEW_FADE_S);
-    this.coverAt = t;
-    if (look.paths <= 0) { this.cover = 0; return look; }
-    const step = dt / VIEW_FADE_S;
-    this.cover += Math.min(Math.max(this.pathsReady(this.seen) - this.cover, -step), step);
-    return { ways: look.ways + look.paths * (1 - this.cover), paths: look.paths };
+  /** The share of the long ways and of the paths that shows at real time `t` (s), and of the long ways inside the squares whose paths are built: the animal view's, the
+   * ways also standing for the paths where these are not built (`LINE_WAY_UNDER`). */
+  private sharesAt(t: number): { ways: number; paths: number; under: number } {
+    const look = this.look.at(t);
+    return { ways: look.ways + look.paths, paths: look.paths, under: look.ways };
   }
 
   /** Put the riders of the lines in view, twice a second: none while lines are hidden or their classes show less than half. */
-  private putRiders(ms: number, share: { ways: number; paths: number }): void {
+  private putRiders(ms: number, share: { ways: number; paths: number; under: number }): void {
     if (ms - this.ridersAt < RIDER_BEAT_MS && this.ridersAt <= ms) return;
     this.ridersAt = ms;
     const [w, n, e, s] = this.seen, inView = this.onList.filter((_, i) => { const b = this.onBoxes[i]; return b[2] >= w && b[0] <= e && b[3] >= n && b[1] <= s; });
-    const plans = this.visible ? ridersOf(inView, ms / 1000, kind => (kind === LINE_PATH ? share.paths : share.ways), RIDER_APART_PX * this.mpp) : [];
+    const plans = this.visible ? ridersOf(inView, ms / 1000, kind => (kind === LINE_PATH ? share.paths : kind === LINE_WAY_UNDER ? share.under : share.ways), RIDER_APART_PX * this.mpp) : [];
     if (plans.length === 0 && !this.riding) return;
     this.riding = plans.length > 0;
     this.ride(plans);
@@ -159,6 +167,7 @@ export class Lines implements LiveLayer {
     const { w, cellM } = f.map, m = this.seen;
     if (f.layerView || w <= 0) return;
     this.cellM = cellM;
+    if (this.cutFor !== cellM) this.lay();
     const per = cellM / f.s, west = -f.ox * per, north = -f.oy * per, east = west + f.w * per;
     if (west !== m[0] || north !== m[1] || east !== m[2]) this.movedAt = performance.now();
     this.mpp = per;
@@ -174,7 +183,7 @@ export class Lines implements LiveLayer {
     if (this.list.due || !this.texture) this.send(f.gpu);
     const u = this.uniforms, scale = (f.s * f.d) / cellM, [x, y] = this.list.origin;
     u[0] = (f.ox + (x / cellM) * f.s) * f.d; u[1] = (f.oy + (y / cellM) * f.s) * f.d; u[2] = scale; u[3] = f.d;
-    u[4] = moment.realS; u[5] = share.ways; u[6] = share.paths;
+    u[4] = moment.realS; u[5] = share.ways; u[6] = share.paths; u[7] = share.under;
     u[8] = this.pulse.tailPx; u[9] = this.pulse.periodS;
     const d = this.drawn;
     d.rect[2] = f.w * f.d; d.rect[3] = f.h * f.d;

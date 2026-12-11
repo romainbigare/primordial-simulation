@@ -97,8 +97,7 @@ export const wayLines = new WayLines(() => lines.resting(), built => lines.put('
 /** The paths inside the squares are built by the trails' book (trail-book.ts) and put in the same layer; the layer tells how far they are built. */
 trailBook.sight = () => lines.sight();
 trailBook.resting = () => !map.handBusy();
-trailBook.put = built => lines.put('paths', built);
-lines.pathsReady = view => trailBook.pathsReady(view);
+trailBook.put = (paths, squares) => { lines.put('paths', paths); lines.cover(squares); };
 export const herdMarks = new HerdMarks(signs, lines);
 herdMarks.herdsChanged = () => lines.refresh();
 signs.poll = () => herdMarks.check();

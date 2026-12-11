@@ -10,7 +10,7 @@ use std::collections::BTreeMap;
 use view::layout::{numbers, records, Number};
 
 /// Numbers only the page holds, in both its languages: name, the one-line doc, the value.
-const PAGE_NUMBERS: [(&str, &str, Number); 34] = [
+const PAGE_NUMBERS: [(&str, &str, Number); 35] = [
     ("KEYS_ACROSS", "The keys of one row of the key texture (members.wgsl).", Number::Whole(64)),
     ("KEY_TEXELS", "The texels a key takes in the key texture (members.wgsl).", Number::Whole(3)),
     ("ANIMAL_CODE", "The code of a key's animal and pose is `animal * ANIMAL_CODE + pose` (members.wgsl).", Number::Whole(16)),
@@ -68,6 +68,7 @@ const PAGE_NUMBERS: [(&str, &str, Number); 34] = [
     ("LINE_TEXELS", "The texels a segment takes in the lines' data texture (lines.wgsl, line-list.ts).", Number::Whole(4)),
     ("LINE_WAY", "The class of a line that is a long way between areas (lines.wgsl, line-list.ts).", Number::Whole(0)),
     ("LINE_PATH", "The class of a line that is a path inside a square (lines.wgsl, line-list.ts).", Number::Whole(1)),
+    ("LINE_WAY_UNDER", "The class of a long way inside a square whose paths are built (lines.wgsl, lines.ts): it shows as a way alone, the paths stand for it.", Number::Whole(2)),
     ("LINE_FADE_S", "A line fades in, or out, over this many real seconds (lines.wgsl, line-list.ts).", Number::Real(1.0)),
 ];
 

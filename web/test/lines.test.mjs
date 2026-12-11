@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { plain } from './kit.mjs';
 
-const { LineList, LINES_ACROSS, LINE_TEXELS, LINE_FADE_S, REAL_WRAP_S, LINE_WAY } = new Function(`${['layout', 'line-list'].map(plain).join('\n')}\nreturn { LineList, LINES_ACROSS, LINE_TEXELS, LINE_FADE_S, REAL_WRAP_S, LINE_WAY };`)();
+const { LineList, LINES_ACROSS, LINE_TEXELS, LINE_FADE_S, REAL_WRAP_S, LINE_WAY, LINE_WAY_UNDER, cutAt } = new Function(`${['layout', 'line-list', 'line-cut'].map(plain).join('\n')}\nreturn { LineList, LINES_ACROSS, LINE_TEXELS, LINE_FADE_S, REAL_WRAP_S, LINE_WAY, LINE_WAY_UNDER, cutAt };`)();
 const SEG = 4 * LINE_TEXELS;
 const line = (key, points, extra = {}) => ({ key, points, seed: 0.25, used: 0.5, animal: 0, kind: LINE_WAY, herd: null, ...extra });
 const seg = (list, i) => Array.from(list.data.slice(i * SEG, (i + 1) * SEG));
@@ -127,4 +127,13 @@ test('a pan and a zoom write no texture, make no texture and draw once; the laye
   l.draw(pass);
   assert.equal(draws.length, 120);
   assert.equal(l.moving(), null);
+});
+
+test('a long way is cut where it runs through a square whose paths are built, and not otherwise', () => {
+  const way = line('w', [[100, 500], [900, 500], [1100, 500], [1900, 500], [2100, 500], [2900, 500]]);
+  assert.deepEqual(cutAt(way, 1000, new Set(['5:5'])), [way]);
+  const pieces = cutAt(way, 1000, new Set(['1:0']));
+  assert.deepEqual(pieces.map(p => p.kind), [LINE_WAY, LINE_WAY_UNDER, LINE_WAY]);
+  assert.deepEqual(pieces.map(p => p.points.length), [2, 3, 3]);
+  assert.equal(new Set(pieces.map(p => p.key)).size, 3);
 });

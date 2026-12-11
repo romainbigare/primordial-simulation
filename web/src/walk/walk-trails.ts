@@ -25,6 +25,9 @@ const SLOTS_MOST = 4, GROUPS_MOST = 300;
 /** Of a square's banks, and of its places of rest in cover, one in each block of this many m (the one whose draw is least) is a
  * place the ways go to, so they meet at a few. The ground is looked at for liquid every `SCAN_M`, for cover every `COVER_SCAN_M`. */
 const PLACE_SPACING_M = 500, SCAN_M = 16, COVER_SCAN_M = 32;
+/** The blocks of `PLACE_SPACING_M` a row of a square holds at most (a block's number is its row times this and its column). */
+const BLOCKS_ACROSS = 1024;
+
 /** A gate (where a way crosses to the next square) is found along an edge, from this share of it to the other, and moved to the
  * nearest ground free of liquid within `GATE_SEARCH_M`, `GATE_STEP_M` at a time; it lies `GATE_INSET_M` inside the square. */
 const GATE_SPAN = [0.2, 0.8], GATE_SEARCH_M = 400, GATE_STEP_M = 16, GATE_INSET_M = 1;
@@ -57,6 +60,7 @@ export class TrailPlan {
   private scan: { n: number; wet: Uint8Array; cover: Float32Array; row: number } | null = null;
   private jobs: Generator<void> | null = null;
   private scanned = false;
+  private banksMade = false;
   private made: SolveJob[] = [];
   private rests: Rest[] = [];
   input: SolveInput | null = null;
@@ -86,7 +90,8 @@ export class TrailPlan {
     this.gatesFound ??= this.gates();
     if (!this.gatesFound) { this.stalled = true; return false; }
     if (!this.scanGround(end)) return false;
-    this.banks = this.drinkingPlaces();
+    // (The two lists of places are each a slice of their own.)
+    if (!this.banksMade) { this.banks = this.drinkingPlaces(); this.banksMade = true; if (performance.now() > end) return false; }
     this.rests = this.restPlaces();
     this.scanned = true;
     return true;
@@ -183,10 +188,10 @@ export class TrailPlan {
 
   /** In each block of `PLACE_SPACING_M` the scanned point `keep` takes whose draw (stream `stream`) is least. */
   private leastDrawn(n: number, stream: number, keep: (i: number, j: number) => boolean): { at: V2; i: number; j: number }[] {
-    const best = new Map<string, { at: V2; i: number; j: number; draw: number }>();
+    const best = new Map<number, { at: V2; i: number; j: number; draw: number }>();
     for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
       if (!keep(i, j)) continue;
-      const x = (i + 0.5) * SCAN_M, y = (j + 0.5) * SCAN_M, bx = Math.floor(x / PLACE_SPACING_M), by = Math.floor(y / PLACE_SPACING_M), key = `${bx}:${by}`;
+      const x = (i + 0.5) * SCAN_M, y = (j + 0.5) * SCAN_M, bx = Math.floor(x / PLACE_SPACING_M), by = Math.floor(y / PLACE_SPACING_M), key = by * BLOCKS_ACROSS + bx;
       const draw = unit(this.sx * 64 + bx, this.sy * 64 + by, stream) + unit(i, j, stream + 1) * 1e-6;
       if (!best.has(key) || draw < best.get(key)!.draw) best.set(key, { at: [this.lattice.x0 + x, this.lattice.y0 + y], i, j, draw });
     }

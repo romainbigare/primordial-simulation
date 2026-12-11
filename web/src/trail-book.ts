@@ -1,5 +1,5 @@
 // The trails and the paths of the squares in view, built from the groups of the timetable now (walk-trails.ts), the only maker of ways on the ground. The
-// build is a task of the schedule (`step`): slices of `TRAIL_WORK_MS` ms, the squares nearest the middle of the view first, none while the player's hand is on the map.
+// ways of a square are planned here, a task of the schedule (`step`) in slices of `TRAIL_WORK_MS` ms, the squares nearest the middle of the view first, none while the player's hand is on the map; the worker settles them (path-worker.ts).
 // A square's trails are handed to the GPU as the segments of those in view (`uniforms`, in the uniforms of `Fire`) and drawn into the ground; its paths are put
 // in the lines' layer (path-lines.ts, lines.ts). A square is built again only when what its lines are made of (walk-trails.ts `trailInputs`) has stood changed
 // for `REBUILD_REST_S`; the lines before stay till the new are whole, and the trails fade from the old to the new over the way the frames fade (between.ts `share`),
@@ -68,8 +68,8 @@ export class TrailBook {
   resting: () => boolean = () => true;
   /** Called when a square's trails are built and show on the ground in view (it is to be drawn again). */
   changed: () => void = () => {};
-  /** Given the paths of every square held, whenever a square was built. */
-  put: (paths: Line[]) => void = () => {};
+  /** Given the paths of every square held and those squares (`x:y`), whenever a square was built. */
+  put: (paths: Line[], squares: Set<string>) => void = () => {};
 
   /** The timetable of the groups now (creatures.ts `walk`): what the trails are built from. */
   use(table: Timetable | null): void {
@@ -79,21 +79,6 @@ export class TrailBook {
     if (this.planning && table && this.inputsOf(table, this.planning.k) !== this.planning.inputs) this.planning = null;
     if (this.solving && table && this.inputsOf(table, this.solving.k) !== this.solving.inputs) this.solving.stale = true;
     if (table && !this.task) this.task = schedule.next(this.step, Priority.timer);
-  }
-
-  /** The share of the squares in `view` that hold takers whose paths are built, 0 to 1 (1 where none hold any). */
-  pathsReady(view: Box): number {
-    const table = this.table;
-    if (!table) return 1;
-    let wanted = 0, built = 0;
-    const [x0, y0, x1, y1] = this.squaresOf(table, view, 0);
-    for (let sy = y0; sy <= y1; sy++) for (let sx = x0; sx <= x1; sx++) {
-      const k = sy * table.w + sx;
-      if (sx >= table.w || !table.table.bySquare.get(k)) continue;
-      wanted++;
-      if (this.held.has(k)) built++;
-    }
-    return wanted > 0 ? built / wanted : 1;
   }
 
   /** What the segments' draw read changed since this was last asked (for the marks' decisions to be made again). */
@@ -176,7 +161,7 @@ export class TrailBook {
     this.held.set(k, { trails, old: kept ? kept.trails : [], paths: pathLines(k % w, Math.floor(k / w), made?.paths ?? []), inputs: solved.inputs, used: this.tick });
     this.pending.delete(k);
     this.forget();
-    this.put([...this.held.values()].flatMap(h => h.paths));
+    this.put([...this.held.values()].flatMap(h => h.paths), new Set([...this.held.keys()].map(q => `${q % w}:${Math.floor(q / w)}`)));
     const sight = this.sight();
     if (sight && this.showsIn([trails, kept?.trails ?? []], sight)) { this.version++; this.changed(); }
   }

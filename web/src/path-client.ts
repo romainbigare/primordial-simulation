@@ -30,7 +30,8 @@ export class PathClient {
     const drop: number[] = [];
     for (const [lie, id] of this.sent) { if (this.sent.size <= TILES_KEPT) break; if (!ids.includes(id)) { drop.push(id); this.sent.delete(lie); } }
     this.waiting.set(job, done);
-    w.postMessage({ job, sx, sy, side, shot, ids, fresh, drop, input } satisfies PathJob);
+    // (The input's counts are handed over, not copied: the page is done with them.)
+    w.postMessage({ job, sx, sy, side, shot, ids, fresh, drop, input } satisfies PathJob, input.jobs.map(j => j.mass.buffer));
   }
 
   private start(): Worker {
