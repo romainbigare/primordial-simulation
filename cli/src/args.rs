@@ -84,6 +84,10 @@ pub const USAGE: &str = "usage:
   ew planet   run the planet's strip (worldgen::planet::planet) and write its table, which the build holds (run it
               from the repository's root after a change of the laws or of chemistry 0)
     --out FILE            the table (worldgen/src/planet.bin)
+  ew garden   (a probe) gardens fed the bare year of a world against the cover that world grew
+    --from FILE           the snapshot at the start of the bare year (snap_00001_00.bin.gz)
+    --covered FILE        the snapshot at the start of the last year but one, with its cover, for the control
+    --world FILE          the snapshot of the world at the end, 300 years on
   ew chem     print chemistry 0 as a table
   ew numbers OLD NEW      the fields of Physics and Config that differ between two runs (directories or physics.json)";
 
