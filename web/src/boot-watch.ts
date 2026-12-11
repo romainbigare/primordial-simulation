@@ -25,10 +25,8 @@ const ROCK_SHARE = 0.3;
  * whatever is left (a card too slow to draw it whole at the screen's pixels never keeps the page hidden). */
 const SETTLED_MS = 400, PICTURE_MOST_MS = 20000;
 /** A new world runs behind the loading screen for this many years, so its plants and its land have grown (a wood needs
- * a decade or two to close), and then pauses at the first frame from that date. */
+ * a decade or two to close), and then the world is held at the first frame from that date. */
 export const GROW_YEARS = 20;
-/** Its speed meanwhile: as fast as the core steps, months/s. */
-export const GROW_RATE = Infinity;
 /** The plants on the loading screen's slab are drawn again at most this often, ms. */
 const BOOT_PLANTS_MS = 500;
 
