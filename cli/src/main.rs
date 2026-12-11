@@ -53,6 +53,10 @@ fn main() {
                 worldgen::planet::stand(&mut w);
             }
             args.apply(&mut w);
+            // PROBE (branch only): the moisture price of a run, from the environment.
+            if let Some(h) = std::env::var("EW_HYDRAULIC").ok().and_then(|h| h.parse().ok()) {
+                w.cfg.phys.hydraulic = h;
+            }
             let plan = args.schedule().unwrap_or_else(|e| {
                 eprintln!("ew: {e}");
                 std::process::exit(2);
