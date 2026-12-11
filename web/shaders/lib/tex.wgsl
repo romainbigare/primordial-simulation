@@ -78,6 +78,18 @@ fn foam_read(e: f32, drift: vec2f) -> vec2f {
   let g = e / FOAM_TEX_M;
   return textureSampleGrad(detail_tex, detail_sampler, uv, WATER_FROM + 1, vec2f(g, 0.0), vec2f(0.0, g)).rb;
 }
+// The same lace read finer, its cells `FOAM_FINE_M` m across (the lace's own cells, `FOAM_LACE_M`, scaled down and turned, so
+// they do not follow the coarse lace's lattice): the lace's value, 0..1, or its middle (0.5) where its cells are finer than a few pixels.
+const FOAM_FINE_M = 0.2;
+fn foam_fine(e: f32, drift: vec2f) -> f32 {
+  if (!models_ready() || shows_at(FOAM_FINE_M, e) <= 0.0) { return 0.5; }
+  let k = FOAM_LACE_M / FOAM_FINE_M;
+  let m = mat2x2f(cos(TURN_A), sin(TURN_A), -sin(TURN_A), cos(TURN_A));
+  let uv = m * (k * (fract(pix_origin / FOAM_TEX_M) + (pix_local - drift) / FOAM_TEX_M));
+  let g = k * e / FOAM_TEX_M;
+  let lace = textureSampleGrad(detail_tex, detail_sampler, uv, WATER_FROM + 1, m * vec2f(g, 0.0), m * vec2f(0.0, g)).r;
+  return mix(0.5, lace, shows_at(FOAM_FINE_M, e));
+}
 
 // Photograph t's mean (its last mip), linear.
 fn photo_mean(t: i32) -> vec3f { return exposed(textureSampleLevel(detail_tex, detail_sampler, vec2f(0.5), t, DETAIL_TOP).rgb); }
