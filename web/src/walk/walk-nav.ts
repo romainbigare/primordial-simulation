@@ -12,8 +12,8 @@ import type { NavWorld } from './walk-nav-world';
 import { liquidShare, climbRatio, G, CLIMB_EFFICIENCY, AEROBIC_SCOPE, BRUSH_FACTOR, beatenShare, type Node, type Grid, type Texel } from './walk-nav-law';
 import { NavGround } from './walk-nav-ground';
 import { groundShot, type ShotTiles } from './walk-nav-shot';
-import { SpreadBuffers, SpreadSearch, riseTable } from './walk-spread';
-import { Arena, GridSearch, type SearchOf } from './walk-search';
+import { SpreadSearch, riseTable } from './walk-spread';
+import { SearchBuffers, WaySearch, centreOf } from './walk-search';
 
 /** A search over the walk's texels for the trails' spread reads each node as this many texels a side (a wall if any is). */
 const SPREAD_TEXELS = 2;
@@ -49,9 +49,9 @@ export class WalkNav implements Nav {
   /** The nodes a search read, by the numbers of the body the ground asks of (`groundKind`) and the box, kept while the ground is the same (`nodesOf`). */
   private memo = new Map<string, { bump: number; boxes: Map<string, (Texel | undefined)[]> }>();
   /** The arrays the ways' searches take their cells' numbers in (a way is found before `path` returns, so one set serves them all). */
-  private arena = new Arena();
+  private ways = new SearchBuffers();
   /** The numbers of the one spread live (`spread`), and the work of the edges' rise of the boxes it ran over, by box, while the ground is as it was. */
-  private spreads = new SpreadBuffers();
+  private spreads = new SearchBuffers();
   private rises = new Map<string, { bump: number; table: Float64Array }>();
 
   constructor(private world: NavWorld) { this.ground = new NavGround(world); }
@@ -181,7 +181,7 @@ export class WalkNav implements Nav {
   /** The texels of a box about the two points, as the search reads them: whole tiles the walk has made, or null (a tile not made
    * yet is asked for, `missing`; a box that holds more than `BOX_TILES_MOST` is too wide to search). Its nodes are `k` texels a
    * side, from texel (`x0`, `y0`), `bw` across and `bh` down. */
-  private gridOf(b: Body, box: GroundBox, k: number, wear: Wear | null, arena: Arena): Grid | null {
+  private gridOf(b: Body, box: GroundBox, k: number): Grid | null {
     const w = this.world, texel = w.texelM, node = k * texel, per = w.cellM / texel;
     const lastTexel = (m: number) => Math.floor(m / texel) - 1;
     const x0 = Math.min(Math.max(Math.floor(box[0] / node), 0), Math.floor(lastTexel(w.squares[0] * w.cellM) / k)), x1 = Math.min(Math.max(Math.floor(box[2] / node), 0), Math.floor(lastTexel(w.squares[0] * w.cellM) / k));
@@ -191,8 +191,6 @@ export class WalkNav implements Nav {
     for (let cy = ty0; cy <= ty1; cy++) for (let cx = tx0; cx <= tx1; cx++) if (!w.tile(cx, cy)) this.ground.missing = true;
     if (this.ground.missing) return null;
     const bw = x1 - x0 + 1, bh = y1 - y0 + 1, size = bw * bh, base = this.nodesOf(b, `${x0},${y0},${bw},${bh},${k}`, size);
-    arena.begin(size);
-    const { weight, weighed, gen } = arena;
     const centre = (n: number): V2 => [(x0 + (n % bw) + 0.5) * node, (y0 + Math.floor(n / bw) + 0.5) * node];
     const read = (n: number): Texel => {
       let t = base[n];
@@ -205,11 +203,7 @@ export class WalkNav implements Nav {
       return t;
     };
     const at = (p: V2) => (Math.min(Math.max(Math.floor(p[1] / node), y0), y1) - y0) * bw + Math.min(Math.max(Math.floor(p[0] / node), x0), x1) - x0;
-    const nodeCost = (n: number): number => {
-      if (weighed[n] !== gen) { const t = read(n), p = centre(n); weight[n] = this.texelCost(b, { ...t, wear: wear ? wear.at(p[0], p[1]) : 0 }); weighed[n] = gen; }
-      return weight[n];
-    };
-    return { x0, y0, bw, bh, size, node, centre, read, at, nodeCost };
+    return { x0, y0, bw, bh, size, node, centre, read, at };
   }
 
   /** The nodes read of `b` over the box `key` (kept for the bodies of its kind while the ground is as it was: its nodes never change with the
@@ -229,45 +223,25 @@ export class WalkNav implements Nav {
     return nodes;
   }
 
-  /** The edges out of node `n` of grid `g` (eight neighbours, no corner cut through a wall): to each, the work of the way
-   * between the nodes' middles (`climbRatio` and `texelCost`), and the walls left out. */
-  private edgesOf(g: Grid, guide: (n: number) => number): SearchOf {
-    return {
-      size: g.size, guide,
-      expand: (n, relax) => {
-        const nx = n % g.bw, ny = Math.floor(n / g.bw), here = g.read(n);
-        for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
-          const mx = nx + dx, my = ny + dy, m = my * g.bw + mx;
-          if ((dx === 0 && dy === 0) || mx < 0 || my < 0 || mx >= g.bw || my >= g.bh) continue;
-          const there = g.read(m);
-          if (there.share <= 0 || (dx !== 0 && dy !== 0 && (g.read(ny * g.bw + mx).share <= 0 || g.read(my * g.bw + nx).share <= 0))) continue;
-          const run = Math.hypot(dx, dy) * g.node, slope = (there.h - here.h) / run;
-          relax(m, run * climbRatio(slope) * 0.5 * (g.nodeCost(n) + g.nodeCost(m)));
-        }
-      },
-    };
-  }
-
   /** The cheapest way over the texels of a box about the two points (A*), as legs. */
   private search(b: Body, from: V2, to: V2, opens: number, dist: number): V2[] | null {
     const margin = Math.max(BOX_SHARE * dist, BOX_LEAST_M), down = (v: number) => Math.floor(v / BOX_SNAP_M) * BOX_SNAP_M, up = (v: number) => Math.ceil(v / BOX_SNAP_M) * BOX_SNAP_M;
-    const g = this.gridOf(b, [down(Math.min(from[0], to[0]) - margin), down(Math.min(from[1], to[1]) - margin), up(Math.max(from[0], to[0]) + margin), up(Math.max(from[1], to[1]) + margin)], 1, null, this.arena);
+    const g = this.gridOf(b, [down(Math.min(from[0], to[0]) - margin), down(Math.min(from[1], to[1]) - margin), up(Math.max(from[0], to[0]) + margin), up(Math.max(from[1], to[1]) + margin)], 1);
     if (!g) return null;
-    const target = g.centre(g.at(to)), start = g.at(from), goal = g.at(to);
-    const found = new GridSearch(this.edgesOf(g, n => { const p = g.centre(n); return Math.hypot(p[0] - target[0], p[1] - target[1]); }), start, this.arena);
-    if (found.run(opens, n => n === goal) !== goal || this.ground.missing) return null;
-    return this.legs(b, from, to, found, goal, g.centre);
+    const goal = g.at(to), found = new WaySearch(this.ways, g, t => this.texelCost(b, t), g.at(from), goal);
+    if (found.search(opens) !== goal || this.ground.missing) return null;
+    return this.legs(b, from, to, found.nodes(), g);
   }
 
   /** A search outward from `goal` over the ground of `box` for the trails (walk-trails.ts): the cheapest way from every node to the
    * goal, with `wear` (passes a year) lowering the cost of the ground it lies on (`texelCost`), and `mass` the passes a year that
    * start at a point (the search stops once every node that holds some is opened). Null where the goal is a wall or a tile of the
-   * ground is not made yet (it is asked for). One spread is live at a time (`SpreadBuffers`). */
+   * ground is not made yet (it is asked for). One spread is live at a time (`spreads`). */
   spread(b: Body, goal: V2, box: GroundBox, wear: Wear | null, mass: (x: number, y: number) => number): Spread | null {
     void this.version;
     this.ground.missing = false;
     if (this.wall(b, goal[0], goal[1]) || this.ground.missing) return null;
-    const g = this.gridOf(b, box, SPREAD_TEXELS, wear, this.arena);
+    const g = this.gridOf(b, box, SPREAD_TEXELS);
     if (!g) return null;
     const size = g.size, share = new Float64Array(size), weight = new Float32Array(size), masses = new Float64Array(size), seen: Texel = { h: 0, share: 0, canopy: 0, under: 0, wear: 0 };
     for (let n = 0; n < size; n++) {
@@ -294,9 +268,9 @@ export class WalkNav implements Nav {
 
   /** The way found, from the goal back through `back`, cut into the fewest straight legs that cross no wall: from a point
    * the farthest later point it can walk straight to (so a leg is never longer than one the body can walk). */
-  private legs(b: Body, from: V2, to: V2, found: GridSearch, goal: number, centre: (n: number) => V2): V2[] {
+  private legs(b: Body, from: V2, to: V2, nodes: number[], g: Grid): V2[] {
     const way: V2[] = [to];
-    for (let n = found.backOf(goal); n >= 0; n = found.backOf(n)) way.push(centre(n));
+    for (const n of nodes) way.push(centreOf(g, n));
     way.push(from);
     way.reverse();
     const out: V2[] = [from];
