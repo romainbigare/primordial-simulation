@@ -39,6 +39,8 @@ export const lines: BenchLayer = {
     if (!scene.lines?.length) return null;
     const look = new AnimalView(), set = linesOf(scene, ctx);
     look.watch(true, scene.squares ?? (scene.lines[0].kind === 'path' ? PATHS_SQUARES : WAYS_SQUARES), ctx.clockS - LONG_AGO_S);
-    return new BenchLines(new Lines(look, () => set, () => {}), ctx);
+    const layer = new Lines(look, () => {});
+    layer.put('bench', set);
+    return new BenchLines(layer, ctx);
   },
 };

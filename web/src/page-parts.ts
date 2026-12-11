@@ -17,7 +17,8 @@ import { Creatures } from './creatures';
 import { HerdMarks } from './herd-badges';
 import { AnimalView } from './animal-view';
 import { Lines } from './lines';
-import { testLines } from './lines-test';
+import { Riders } from './riders';
+import { WayLines } from './way-lines';
 import { Signs } from './signs';
 import { Chases } from './walk/walk-chases';
 import { AnimalsPanel } from './animals-panel';
@@ -100,7 +101,11 @@ herdMarks.walk = nowS => creatures.walk(nowS);
 export const bodies = new Bodies(creatures, fire);
 map.layer = vegetation;
 /** The long ways and the paths, white lines over the map (lines.ts). */
-export const lines = new Lines(animalView, testLines, () => map.wake());
+export const lines = new Lines(animalView, () => map.wake());
+/** The long ways built from the ways' list, and the riders on them. */
+export const wayLines = new WayLines(() => lines.resting(), built => lines.put('ways', built));
+export const riders = new Riders(lines, plans => signs.setRiders(plans), animalView);
+lines.ride = () => riders.poke();
 map.live.layers = [floodLive, creatures, bodies, flames, lines, signs];
 /** God mode: the tools that edit the live world (live world only), shown while the god button is pressed. */
 export const front = new FireFront(fire);

@@ -85,7 +85,8 @@ test('a pan and a zoom write no texture, make no texture and draw once; the laye
   const { Lines, between, AnimalView } = layer, look = new AnimalView(), gpu = card();
   look.watch(true, 60, -100);
   const set = [line('way', [[1e4, 1e4], [1.2e4, 1.1e4], [1.4e4, 1e4]]), line('path', [[2e4, 2e4], [2.1e4, 2.1e4]], { kind: 1 })];
-  const l = new Lines(look, () => set, () => {});
+  const l = new Lines(look, () => {});
+  l.put('test', set);
   between.hold(1, 1000);
   l.prepare(frame(gpu, -300, -300, 100));
   assert.equal(gpu.made, 1);
@@ -96,22 +97,29 @@ test('a pan and a zoom write no texture, make no texture and draw once; the laye
   assert.equal(gpu.writes, 2);
   const draws = [];
   const pass = { draw: (name, d) => draws.push([name, d.instances]), end() {} };
+  // (A pan and a zoom inside the margin about the view the list was laid for: the view moves by a fifth of itself and zooms in by a fifth.)
   for (let i = 0; i < 120; i++) {
     between.hold(1, 3000 + 70 * i);
-    l.prepare(frame(gpu, -300 - 7 * i, -300 + 3 * i, 100 * Math.exp(0.02 * i)));
+    l.prepare(frame(gpu, -300 - (80 * i) / 120, -300 + (40 * i) / 120, 100 * Math.exp((0.2 * i) / 120)));
     l.draw(pass);
   }
-  assert.equal(gpu.writes, 2, 'a pan and a zoom write nothing');
+  assert.equal(gpu.writes, 2, 'a pan and a zoom inside the margin write nothing');
   assert.equal(gpu.made, 1);
   assert.equal(draws.length, 120, 'one draw a frame');
   assert.ok(draws.every(d => d[0] === 'lines' && d[1] === 3), 'one program, one instance a segment');
   assert.equal(l.moving(), 1000 / 15);
   assert.equal(l.slow(), 1000 / 8);
   // A new set writes once; the same set again writes nothing.
-  l.set(set); l.prepare(frame(gpu, -300, -300, 100));
+  l.put('test', set); l.prepare(frame(gpu, -300, -300, 100));
   assert.equal(gpu.writes, 2);
-  l.set([set[0]]); l.prepare(frame(gpu, -300, -300, 100));
+  l.put('test', [set[0]]); l.prepare(frame(gpu, -300, -300, 100));
   assert.equal(gpu.writes, 3);
+  // A view that has left the margin finds the lines of the place it is at, and the lines out of its margin are not on the list.
+  l.prepare(frame(gpu, -1500, -300, 100));
+  assert.equal(l.shown.length, 0, 'no line within the margin of the new view');
+  assert.equal(gpu.writes, 4);
+  l.prepare(frame(gpu, -300, -300, 100));
+  assert.equal(l.shown.length, 1);
   // At real time (no look of lines) nothing is drawn and no beat is asked.
   look.watch(false, 60, 5000);
   between.hold(1, 5000 * 1000 + 2000);
