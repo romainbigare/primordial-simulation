@@ -3,8 +3,9 @@
 //!
 //! The list is little-endian words of 32 bits: `u32` cells that hold takers, then for each cell `u32` its index, `f32`
 //! its west, north, east and south edges in squares, `u32` its slots of takers in use, then each slot: `u32` its slot,
-//! `u32` the starting kind it descends from, `f32` its adults and its young (members), `f32` the living mass of an
-//! adult and of a young member, kg (0 where it has none), and its genes the viewer draws a kind from: `f32` the middle
+//! `u32` the starting kind it descends from, `f32` its adults and its young (members), `f32` the adult mass of its
+//! kind (`fauna::adult`: its `MASS` gene, the same for every member, young or old) and the living mass of a young member, kg
+//! (0 where it has none), and its genes the viewer draws a kind from: `f32` the middle
 //! of the band of heights it searches (`fauna::REACH`, log10 m), the body temperature it keeps (`fauna::KEEP`, K), the
 //! insulation of its coat (`fauna::COAT`, a share of `Physics::r_coat`), the capacity of its gut to split walls
 //! (`fauna::ENZYME`, log10 mol per kg living per s) and its strength (`fauna::STRENGTH`: over 0, it takes prey);
@@ -79,7 +80,8 @@ pub fn herds(w: &World) -> Vec<u8> {
         out.record(&cell);
         for x in slots {
             let each = |g: usize| if f.n[g] > 0.0 { f.living_of(&mm, g) / f.n[g] } else { 0.0 };
-            let mass = if each(x) > 0.0 { each(x) } else { fauna::adult(&f.genes[x]) };
+            let mass_kind = fauna::adult(&f.genes[x]);
+            let mass = if each(x) > 0.0 { each(x) } else { mass_kind };
             let s = fauna::stride(w, &p, f, (x, mass), t);
             let day = days.get(&(i as u32, x as u32));
             let mut slot = Record::<SLOT_WORDS>::new();
@@ -88,7 +90,7 @@ pub fn herds(w: &World) -> Vec<u8> {
             let numbers = [
                 (SlotWord::adults, f.n[x]),
                 (SlotWord::young, f.n[fauna::FS + x]),
-                (SlotWord::adultKg, each(x)),
+                (SlotWord::adultKg, mass_kind),
                 (SlotWord::youngKg, each(fauna::FS + x)),
                 (SlotWord::roamM, 10f64.powf(f.genes[x][ROAM] as f64)),
                 (SlotWord::walkMs, s.walk),

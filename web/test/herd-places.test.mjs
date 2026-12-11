@@ -58,7 +58,7 @@ test('the icons sheet holds one icon for each animal baked', () => {
 // A herd is one animal: each is drawn as one of its slot's two, and the herds of a slot hold the first in about the share the pick gives.
 test('a herd is drawn as one animal of its slot\'s two, in the share the pick gives across its herds', () => {
   const takers = takersOf([0, 0, 8, 8], [[0, 400000]]), s = takers.cells[0].slots[0];
-  const pick = walk.pickOfSlot(60, s.genes);
+  const pick = walk.pickOfSlot(s);
   const herds = walk.herdsOf(table(takers), W, W);
   assert.ok(herds.length >= 20);
   assert.ok(herds.every(d => d.animal === pick.first || d.animal === pick.second));
@@ -83,4 +83,11 @@ test('a square the ground does not read gets its slot marks only where no standi
   const at = wet => walk.marksOfSquare(t, 2, 3, () => null, wet).filter(d => d.group === null);
   assert.equal(at(true).length, 0);
   assert.ok(at(false).length > 0);
+});
+
+// The animal a kind is drawn as is the kind's: a slot of young alone is drawn as the slot of adults of its kind.
+test('a slot of young alone is drawn as the animals of its kind\'s adults', () => {
+  const [adults] = takersOf([0, 0, 1, 1], [[0, 10]]).cells[0].slots;
+  assert.deepEqual(walk.pickOfSlot({ ...adults, adults: 0, young: 3, youngKg: 5 }), walk.pickOfSlot(adults));
+  assert.deepEqual(walk.pickOfSlot({ ...adults, adults: 0, young: 3, youngKg: 5000 }), walk.pickOfSlot(adults));
 });

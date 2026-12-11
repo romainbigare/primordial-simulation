@@ -29,7 +29,8 @@ export interface MotionKey {
   phase0: number; stride: number; animal: number; lengthM: number; alpha: number;
 }
 /** A slot of takers of a cell as the walk reads it (view/src/herds.rs, herds.ts `readTakers`): the core's own numbers,
- * one source each. `walkMs`, `forageMs` are its adult's speeds walking and searching while it eats, at
+ * one source each. `adultKg` is its kind's adult mass, kg (the `MASS` gene: the animal it is drawn as is the kind's, whatever its members' age), `youngKg` the living mass of a
+ * young member, kg (0 where it has none). `walkMs`, `forageMs` are its adult's speeds walking and searching while it eats, at
  * the work its body keeps at its ground's temperature; `standM` the height it stands (liquid deeper floats it, laws.md 3b
  * "A flood"); `perMJ` the work of its walk, J a m of an adult; `work` the share of its day it is out eating (`Rate::out`);
  * `restW` its upkeep at rest without its gut, W (`fauna::stride`: Kleiber's law at its pace); `drinksPerDay` its drinks a

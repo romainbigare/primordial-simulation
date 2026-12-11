@@ -5,7 +5,7 @@
 // of sight, or too small to draw) are marked by their slots: one herd of each of their animals, on dry ground of the square.
 import type { Timetable } from './walk/walk-timetable';
 import type { WalkGroup } from './walk/walk-group';
-import { SquareSlot, TakerCell, adultKgOf, pickOfSlot } from './herds';
+import { SquareSlot, TakerCell, pickOfSlot } from './herds';
 import { lengthOf } from './animal-form';
 import { r2, unit } from './walk/walk-seed';
 import type { GroundPoint } from './ground';
@@ -96,7 +96,7 @@ export function coarseHerds(cells: TakerCell[], wet: Uint8Array | null, w: numbe
   const out: Herd[] = [];
   for (const c of cells) {
     for (const s of c.slots) {
-      const members = Math.floor(s.adults + s.young), adultKg = adultKgOf(s), pick = members > 0 ? pickOfSlot(adultKg, s.genes) : null;
+      const members = Math.floor(s.adults + s.young), adultKg = s.adultKg, pick = members > 0 ? pickOfSlot(s) : null;
       if (!pick) continue;
       const { at, home } = cellPoint(c, s.slot, wet, w, cellM);
       const parts: [number, number][] = [[pick.first, pick.shapes[0]], [pick.second, pick.shapes[1]]];

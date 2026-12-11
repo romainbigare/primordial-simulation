@@ -44,8 +44,8 @@ function animalKinds(cells: TakerCell[]): Kind[] {
   const by = new Map<number, { members: number; mass: number }>();
   for (const c of cells) {
     for (const s of c.slots) {
-      const members = s.adults + s.young, kg = s.adultKg > 0 ? s.adultKg : s.youngKg;
-      const pick = members > 0 && kg > 0 ? pickOfSlot(kg, s.genes) : null;
+      const members = s.adults + s.young, kg = s.adultKg;
+      const pick = members > 0 ? pickOfSlot(s) : null;
       if (!pick) continue;
       for (const [k, share] of [[pick.first, pick.share], [pick.second, 1 - pick.share]] as const) {
         if (share <= 0) continue;

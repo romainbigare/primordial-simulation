@@ -6,7 +6,7 @@
 // comes to another. While a trek of two cells and an animal walks, the lots that follow between them join it. A frame of the world makes
 // treks for `TREK_BUDGET_MS` at most, the largest lots first, and `TREKS_MOST` walk at a time. When play leaves the faster gear the treks
 // stop: their lines are let go and their riders fade.
-import { adultKgOf, pickOfSlot } from './herds';
+import { pickOfSlot } from './herds';
 import type { TakerFlow, Takers } from './herds';
 import { cellPoint } from './herd-places';
 import { KnownCells } from './known-cells';
@@ -105,7 +105,7 @@ export class Treks {
     let made = false;
     for (const f of lots) {
       if (this.treks.length >= TREKS_MOST || performance.now() >= until) break;
-      const slot = byCell.get(f.to)?.slots.find(s => s.slot === f.toSlot), pick = slot ? pickOfSlot(adultKgOf(slot), slot.genes) : null;
+      const slot = byCell.get(f.to)?.slots.find(s => s.slot === f.toSlot), pick = slot ? pickOfSlot(slot) : null;
       const from = this.cells.box(f.from), to = this.cells.box(f.to);
       if (!pick || !from || !to) continue;
       const pair = `${f.from}:${f.to}:${pick.first}`;

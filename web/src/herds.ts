@@ -64,18 +64,16 @@ function readList(bytes: Uint8Array): Takers {
  * into it, in double precision, so the GPU's single precision only counts metres inside one; a power of two). */
 export const SITES_SIDE = 64;
 
-/** The animals a slot of adults of `kg` kg and genes `genes` is drawn as (`pickOf`, by the herd its kind keeps: `herdSize`). */
-export const pickOfSlot = (kg: number, genes: SlotLife['genes']): Pick | null => pickOf({ kg, ...genes }, herdSize({ adultKg: kg, ...genes }));
+/** The animals the kind of slot `s` is drawn as (`pickOf`, by its kind's adult mass and genes, and the herd it keeps: `herdSize`): the one place
+ * that tells the animal, for the signs, the walk, the riders and the Animals panel, the same for every member of the kind, young or old. */
+export const pickOfSlot = (s: { adultKg: number; genes: SlotLife['genes'] }): Pick | null => pickOf({ kg: s.adultKg, ...s.genes }, herdSize({ adultKg: s.adultKg, ...s.genes }));
 
 /** What a slot's members are drawn as and how long they are: of the frame that holds some. */
 function lookOf(a: SlotLife | undefined, b: SlotLife | undefined): { pick: Pick | null; adultKg: number; adult: number; young: number } {
   const s = b && b.adults + b.young > 0 ? b : a ?? b!;
-  const adult = adultKgOf(s);
   const young = s.youngKg > 0 ? s.youngKg : s.adultKg * YOUNG_MASS_SHARE;
-  return { pick: pickOfSlot(adult, s.genes), adultKg: adult, adult: lengthOf(adult), young: lengthOf(young) };
+  return { pick: pickOfSlot(s), adultKg: s.adultKg, adult: lengthOf(s.adultKg), young: lengthOf(young) };
 }
-/** The mass of an adult of slot `s`, kg: its own, or where it holds none a young member's over `YOUNG_MASS_SHARE`. */
-export const adultKgOf = (s: SlotLife): number => (s.adultKg > 0 ? s.adultKg : s.youngKg / YOUNG_MASS_SHARE);
 /** The share of an adult's mass a young member weighs, where one of the two groups holds none to say. */
 const YOUNG_MASS_SHARE = 0.1;
 
