@@ -1,8 +1,9 @@
 // The signs on the live map (handover 10.4): where herds are too small to see, an animal's icon with its members under it (a badge); where a
-// herd's range is wide on the screen, a dashed ring about it with its icon and members above; and a small icon alone (a rider). They are a layer
-// of the live layer (live-pass.ts), drawn last, by one draw of one quad a sign (shaders/signs.wgsl) from a small data texture (sign-list.ts) that
-// is written only when the list of signs changes: the places are metres of the map and the vertex stage makes pixels of them, so a pan or a zoom
-// costs the page nothing, and the layer allocates nothing a frame. The list is laid out (herd-layout.ts: gather, merge, keep apart) as a task of the
+// herd's range is wide on the screen, a dashed ring about it with its icon and members above; and a small icon alone that walks a trek (a rider,
+// treks.ts). They are a layer of the live layer (live-pass.ts), drawn last, by one draw of one quad a sign (shaders/signs.wgsl) from a small data
+// texture (sign-list.ts) that is written only when the list of signs changes: the places are metres of the map and the vertex stage makes pixels of
+// them, so a pan or a zoom costs the page nothing, and the layer allocates nothing a frame. The riders are a second draw of the same program
+// from one row of their own, written in place at each frame while any walks (`riders`). The list is laid out (herd-layout.ts: gather, merge, keep apart) as a task of the
 // schedule, in slices, when the herds, the animal chosen or the zoom's doubling change, and only once the view rests; the layout before stays
 // on the screen till the new one comes in over it. A herd's sign needs only the takers (herd-places.ts `coarseHerds`), so an icon is never
 // missing while the ground loads. The kind chosen in the Animals panel takes its colour and pulses, the others fade (signs.wgsl). A tap on a
@@ -18,7 +19,7 @@ import type { LiveFrame, LiveLayer } from './live-pass';
 import { MOVE_REST_MS } from './map-policy';
 import { Priority, schedule } from './schedule';
 import { SignArt, ADVANCES, GLYPH_PAD_PX } from './sign-art';
-import { SignList, SignPlan } from './sign-list';
+import { SIGN_FLOATS, SignList, SignPlan } from './sign-list';
 import { spend } from './cost';
 
 /** The marks are laid out for a zoom by doublings: again only once the zoom leaves its doubling by more than this share of a doubling, and has
@@ -70,8 +71,14 @@ export class Signs implements LiveLayer {
   private readonly uniforms = new Float32Array(this.buffer);
   private readonly drawn: Draw = { rect: [0, 0, 0, 0], instances: 0, binds: {} };
   private shows = false;
-  /** The riders: small icons alone that a layout does not make (put by the view of the paths), laid on the list with the layout's signs. */
-  private riders: SignPlan[] = [];
+  /** The riders: asked at each frame to write their signs' numbers at the real time `ms` into `row` (treks.ts `riders`), on a map of squares of
+   * `cellM` m; it answers how many it wrote, one row of the signs' texture at most. */
+  riders: (row: Float32Array, cellM: number, ms: number) => number = () => 0;
+  private readonly riderRow = new Float32Array(SIGNS_ACROSS * SIGN_FLOATS);
+  private riderTexture: Texture | null = null;
+  private readonly riderDrawn: Draw = { rect: [0, 0, 0, 0], instances: 0, binds: {} };
+  /** The riders drawn at the frame. */
+  private riding = 0;
 
   /** The animal chosen in the Animals panel (its number in the baked order; -1 none): the layout is made anew for it. */
   get chosen(): number { return this.kind; }
@@ -88,12 +95,6 @@ export class Signs implements LiveLayer {
   setHerds(herds: Herd[], cellM: number, at: (d: Herd) => [number, number]): void {
     this.herds = herds; this.cellM = cellM; this.place = at;
     this.kick();
-  }
-
-  /** The riders are now `plans` (style `SIGN_RIDER`): they come in over those shown, with the layout's signs. */
-  setRiders(plans: SignPlan[]): void {
-    this.riders = plans;
-    if (this.applied) this.apply(this.applied);
   }
 
   /** Whether a layout of the herds, the animal chosen and the zoom now is on the list and none is being made (the picture tool waits for it). */
@@ -174,7 +175,7 @@ export class Signs implements LiveLayer {
     const m = this.cellM, plans: SignPlan[] = [];
     for (const g of lay.badges) plans.push({ animal: g.animal, style: SIGN_BADGE, members: g.members, x: g.x * m, y: g.y * m, radius: 0, lead: g.lead });
     for (const d of lay.ringed) plans.push({ animal: d.animal, style: SIGN_RING, members: d.members, x: d.sx * m + d.home[0], y: d.sy * m + d.home[1], radius: d.radius, lead: d });
-    this.list.replace(plans.concat(this.riders), between.live().realS, m, (MATCH_PX * m) / 2 ** lay.level, (APART_PX * m) / this.view.s);
+    this.list.replace(plans, between.live().realS, m, (MATCH_PX * m) / 2 ** lay.level, (APART_PX * m) / this.view.s);
     this.applied = lay;
     this.pulsing = this.list.signs.some(s => s.gone < 0 && s.animal === this.kind);
     this.busyUntil = performance.now() + 1000 * Math.max(SIGN_FADE_S, SIGN_MOVE_S) + BUSY_SLACK_MS;
@@ -191,26 +192,43 @@ export class Signs implements LiveLayer {
     v.ox = f.ox; v.oy = f.oy; v.s = f.s; v.w = f.w; v.h = f.h;
     if (zoomed || !this.layouter.layout) this.kick();
     this.shows = false;
-    if (!this.badges || !this.list.signs.length) return;
+    const riders = this.badges && !f.layerView && this.cellM > 0 ? this.riders(this.riderRow, this.cellM, between.live().ms) : 0;
+    this.riding = riders;
+    if (!this.badges || (!this.list.signs.length && !riders)) return;
     const gpu = f.gpu as HeldGpu;
     if (notMade(gpu, ['signs']).length) { f.waiting.push('signs'); return; }
     this.art.prepare(gpu, f.d, baked());
     if (this.list.due || !this.texture) this.send(gpu);
-    const d = this.drawn;
-    d.rect[2] = f.w * f.d; d.rect[3] = f.h * f.d;
-    d.instances = this.list.signs.length;
+    if (riders) {
+      this.riderTexture ??= gpu.texture('sign riders', SIGNS_ACROSS * SIGN_TEXELS, 1, 'rgba32float');
+      gpu.writeBox(this.riderTexture, this.riderRow, [0, 0, riders * SIGN_TEXELS, 1]);
+      spend('sign bytes', riders * SIGN_FLOATS * 4);
+    }
     this.uniformsFor(f);
-    d.binds[BIND.signs] = this.buffer;
-    d.binds[BIND.signData] = this.texture!;
-    d.binds[BIND.signIcons] = this.art.icons!; d.binds[BIND.signIconsSampler] = 'smooth';
-    d.binds[BIND.signGlyphs] = this.art.glyphs!; d.binds[BIND.signGlyphsSampler] = 'smooth';
+    this.bind(this.drawn, this.texture!, this.list.signs.length, f);
+    if (riders) this.bind(this.riderDrawn, this.riderTexture!, riders, f);
     this.shows = true;
   }
 
-  draw(p: Pass): void { if (this.shows) p.draw('signs', this.drawn, true); }
+  /** Make `d` the draw of the first `count` signs of the numbers `data` in frame `f`. */
+  private bind(d: Draw, data: Texture, count: number, f: LiveFrame): void {
+    d.rect[2] = f.w * f.d; d.rect[3] = f.h * f.d;
+    d.instances = count;
+    d.binds[BIND.signs] = this.buffer;
+    d.binds[BIND.signData] = data;
+    d.binds[BIND.signIcons] = this.art.icons!; d.binds[BIND.signIconsSampler] = 'smooth';
+    d.binds[BIND.signGlyphs] = this.art.glyphs!; d.binds[BIND.signGlyphsSampler] = 'smooth';
+  }
 
-  /** The layer is drawn at a pace while a sign fades or moves, or the kind chosen pulses; else only as the map is drawn. */
+  draw(p: Pass): void {
+    if (!this.shows) return;
+    if (this.list.signs.length) p.draw('signs', this.drawn, true);
+    if (this.riding) p.draw('signs', this.riderDrawn, true);
+  }
+
+  /** The layer is drawn at a pace while a rider walks, a sign fades or moves, or the kind chosen pulses; else only as the map is drawn. */
   moving(): number | null {
+    if (this.shows && this.riding > 0) return 1000 / SIGN_HZ;
     const live = this.badges && this.list.signs.length > 0;
     return live && (performance.now() < this.busyUntil || this.pulsing) ? 1000 / SIGN_HZ : null;
   }

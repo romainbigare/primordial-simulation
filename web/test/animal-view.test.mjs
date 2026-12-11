@@ -4,16 +4,16 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { plain } from './kit.mjs';
 
-const { AnimalView, VIEW_FADE_S, WAY_SQUARES_MOST, PATH_SQUARES_MOST, ZOOM_REST_S, aimOf, looksOf } = new Function(`${plain('animal-view')}\nreturn { AnimalView, VIEW_FADE_S, WAY_SQUARES_MOST, PATH_SQUARES_MOST, ZOOM_REST_S, aimOf, looksOf };`)();
-const total = l => l.bodies + l.ways + l.paths;
+const { AnimalView, VIEW_FADE_S, PATH_SQUARES_MOST, ZOOM_REST_S, aimOf, looksOf } = new Function(`${plain('animal-view')}\nreturn { AnimalView, VIEW_FADE_S, PATH_SQUARES_MOST, ZOOM_REST_S, aimOf, looksOf };`)();
+const total = l => l.bodies + l.treks + l.paths;
 
-test('the bodies show at real time, the long ways at the middle zoom of a faster gear, the paths close, and nothing far', () => {
+test('the bodies show at real time, the treks at every zoom of a faster gear, the paths close', () => {
   assert.deepEqual(aimOf(1, false), [1, 0, 0]);
   assert.deepEqual(aimOf(1e6, false), [1, 0, 0]);
-  assert.deepEqual(aimOf(WAY_SQUARES_MOST * 2, true), [0, 0, 0]);
-  assert.deepEqual(aimOf(WAY_SQUARES_MOST * 0.6, true), [0, 1, 0]);
+  assert.deepEqual(aimOf(1e6, true), [0, 1, 0]);
+  assert.deepEqual(aimOf(PATH_SQUARES_MOST * 2, true), [0, 1, 0]);
   assert.deepEqual(aimOf(PATH_SQUARES_MOST * 0.5, true), [0, 0, 1]);
-  // Between, the ways give way to the paths as these come in.
+  // Between, the paths come in for a part of the fast share.
   const mid = aimOf(PATH_SQUARES_MOST * 0.8, true);
   assert.ok(mid[1] > 0 && mid[2] > 0 && mid[1] + mid[2] <= 1 + 1e-12);
 });
@@ -42,7 +42,7 @@ test('a look never jumps: the shares move by at most the fade rate, whatever the
     v.watch(fast, squares, t);
     const now = v.at(t);
     assert.ok(total(now) <= 1 + 1e-12);
-    if (before) for (const k of ['bodies', 'ways', 'paths']) assert.ok(Math.abs(now[k] - before[k]) <= 1.5 * dt / VIEW_FADE_S + 1e-9, `${k} jumps at ${t}`);
+    if (before) for (const k of ['bodies', 'treks', 'paths']) assert.ok(Math.abs(now[k] - before[k]) <= 1.5 * dt / VIEW_FADE_S + 1e-9, `${k} jumps at ${t}`);
     before = now;
   }
 });
@@ -63,7 +63,7 @@ test('going fast takes the bodies out over VIEW_FADE_S and slowing brings them b
   assert.equal(v.at(10).bodies, 1);
   assert.ok(Math.abs(v.at(10.5).bodies - 0.5) < 1e-12);
   assert.equal(v.at(10 + VIEW_FADE_S).bodies, 0);
-  assert.ok(Math.abs(v.at(10 + VIEW_FADE_S).ways - 1) < 1e-12);
+  assert.ok(Math.abs(v.at(10 + VIEW_FADE_S).treks - 1) < 1e-12);
   v.watch(false, 50, 20);
   assert.equal(v.at(20 + VIEW_FADE_S).bodies, 1);
   assert.equal(v.fast, false);
@@ -73,7 +73,7 @@ test('the zoom is followed only after it rested', () => {
   const v = new AnimalView();
   v.watch(true, 90, 0);
   v.watch(true, 90, 5);
-  assert.ok(v.at(8).ways > 0.9 && v.at(8).paths === 0);
+  assert.ok(v.at(8).treks > 0.9 && v.at(8).paths === 0);
   // A zoom in: nothing changes while it moves, and the paths begin only after it rested for ZOOM_REST_S.
   for (let t = 5; t < 6; t += 0.05) { v.watch(true, 90 * Math.exp(-4 * (t - 5)), t); assert.equal(v.at(t + 0.5).paths, 0); }
   const end = 90 * Math.exp(-4);

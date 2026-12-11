@@ -3,9 +3,9 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { plain } from './kit.mjs';
 
-const { LineList, LINES_ACROSS, LINE_TEXELS, LINE_FADE_S, REAL_WRAP_S, LINE_WAY, LINE_WAY_UNDER, cutAt } = new Function(`${['layout', 'line-list', 'line-cut'].map(plain).join('\n')}\nreturn { LineList, LINES_ACROSS, LINE_TEXELS, LINE_FADE_S, REAL_WRAP_S, LINE_WAY, LINE_WAY_UNDER, cutAt };`)();
+const { LineList, LINES_ACROSS, LINE_TEXELS, LINE_FADE_S, REAL_WRAP_S, LINE_TREK, LINE_PATH } = new Function(`${['layout', 'line-list'].map(plain).join('\n')}\nreturn { LineList, LINES_ACROSS, LINE_TEXELS, LINE_FADE_S, REAL_WRAP_S, LINE_TREK, LINE_PATH };`)();
 const SEG = 4 * LINE_TEXELS;
-const line = (key, points, extra = {}) => ({ key, points, seed: 0.25, used: 0.5, animal: 0, kind: LINE_WAY, herd: null, ...extra });
+const line = (key, points, extra = {}) => ({ key, points, seed: 0.25, startS: 77, used: 0.5, kind: LINE_PATH, ...extra });
 const seg = (list, i) => Array.from(list.data.slice(i * SEG, (i + 1) * SEG));
 
 test('a line is cut into segments that know their neighbours, their distance along the line and its length', () => {
@@ -27,7 +27,14 @@ test('a line is cut into segments that know their neighbours, their distance alo
   assert.equal(a[12], 0.5);
   assert.equal(a[13], 10);
   assert.equal(a[14], -1);
-  assert.equal(a[15], LINE_WAY);
+  assert.equal(a[15], LINE_PATH);
+});
+
+test('a trek\'s segments carry the time its walk began where a path\'s carry its seed', () => {
+  const list = new LineList();
+  list.replace([line('t', [[0, 0], [10, 0]], { kind: LINE_TREK })], 80);
+  assert.equal(seg(list, 0)[11], 77);
+  assert.equal(seg(list, 0)[15], LINE_TREK);
 });
 
 test('a set that holds the same lines changes nothing; a changed line goes and a new one comes, fading over LINE_FADE_S', () => {
@@ -71,7 +78,7 @@ test('the list grows by doubling and holds no more than its most', () => {
 });
 
 // The layer on a card that counts what it is asked: the rules of speed (plan 4.10) as counts.
-const layer = new Function('matchMedia', `${['cost', 'layout', 'between', 'gpu', 'animal-view', 'line-list', 'line-riders', 'lines'].map(plain).join('\n')}\nreturn { Lines, between, AnimalView };`)(() => ({ matches: false }));
+const layer = new Function('matchMedia', `${['cost', 'layout', 'between', 'gpu', 'animal-view', 'line-list', 'lines'].map(plain).join('\n')}\nreturn { Lines, between, AnimalView };`)(() => ({ matches: false }));
 
 /** A card that counts the textures made and written, and the programs it has. */
 function card() {
@@ -84,8 +91,8 @@ const frame = (gpu, ox, oy, s) => ({ gpu, ox, oy, s, d: 1, w: 400, h: 400, map: 
 test('a pan and a zoom write no texture, make no texture and draw once; the layer asks for no more than its beats', () => {
   const { Lines, between, AnimalView } = layer, look = new AnimalView(), gpu = card();
   look.watch(true, 60, -100);
-  const set = [line('way', [[1e4, 1e4], [1.2e4, 1.1e4], [1.4e4, 1e4]]), line('path', [[2e4, 2e4], [2.1e4, 2.1e4]], { kind: 1 })];
-  const l = new Lines(look, () => {}, () => {}, () => []);
+  const set = [line('trek', [[1e4, 1e4], [1.2e4, 1.1e4], [1.4e4, 1e4]], { kind: LINE_TREK }), line('path', [[2e4, 2e4], [2.1e4, 2.1e4]])];
+  const l = new Lines(look, () => {});
   l.put('test', set);
   between.hold(1, 1000);
   l.prepare(frame(gpu, -300, -300, 100));
@@ -127,13 +134,4 @@ test('a pan and a zoom write no texture, make no texture and draw once; the laye
   l.draw(pass);
   assert.equal(draws.length, 120);
   assert.equal(l.moving(), null);
-});
-
-test('a long way is cut where it runs through a square whose paths are built, and not otherwise', () => {
-  const way = line('w', [[100, 500], [900, 500], [1100, 500], [1900, 500], [2100, 500], [2900, 500]]);
-  assert.deepEqual(cutAt(way, 1000, new Set(['5:5'])), [way]);
-  const pieces = cutAt(way, 1000, new Set(['1:0']));
-  assert.deepEqual(pieces.map(p => p.kind), [LINE_WAY, LINE_WAY_UNDER, LINE_WAY]);
-  assert.deepEqual(pieces.map(p => p.points.length), [2, 3, 3]);
-  assert.equal(new Set(pieces.map(p => p.key)).size, 3);
 });

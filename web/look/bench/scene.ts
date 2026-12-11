@@ -8,8 +8,9 @@ export type PoseName = 'stand' | 'head_down' | 'walk' | 'run' | 'lie' | 'dead';
 export interface CameraScene { center: [number, number]; mpp: number; px?: number; scale?: number }
 
 /** The ground behind the animals: a flat colour (`#rrggbb`), or a picture (`png`, a path from the scene file's folder) of `mpp` metres a
- * pixel whose middle lies at `center` m; `grid`: faint lines every this many metres on it, so a body's moves against the ground show. */
-export interface BackgroundScene { color?: string; png?: string; mpp?: number; center?: [number, number]; grid?: number }
+ * pixel whose middle lies at `center` m; `grid`: faint lines every this many metres on it, so a body's moves against the ground show;
+ * `lakes`: round lakes on it, each its middle and its radius, m (standing liquid to the treks, `treks`). */
+export interface BackgroundScene { color?: string; png?: string; mpp?: number; center?: [number, number]; grid?: number; lakes?: [number, number, number][] }
 
 /** A strip of water on the flat ground: ground past `at` m (east of it, or north, west, south by `side`) is liquid `depth` m deep, `color` as drawn. */
 export interface WaterScene { side: 'east' | 'west' | 'north' | 'south'; at: number; depth?: number; color?: string }
@@ -19,9 +20,9 @@ export interface WaterScene { side: 'east' | 'west' | 'north' | 'south'; at: num
 export interface BodyScene { animal: string | number; at: [number, number]; heading?: number; pose?: PoseName; speed?: number; phase?: number; length?: number; label?: string }
 
 /** A sign: the animal of its icon, the members its words say, its place (m, or css px from the camera's middle: `signsUnit`), its style (a
- * badge and a ring come through the page's layout, `herd-layout.ts`, so a scene's herds must lie far enough apart; a rider is put as it is) and
+ * badge and a ring come through the page's layout, `herd-layout.ts`, so a scene's herds must lie far enough apart) and
  * the radius of its ring (m or css px). */
-export interface SignScene { animal: string; members: number; at: [number, number]; style?: 'badge' | 'rider' | 'ring'; radius?: number }
+export interface SignScene { animal: string; members: number; at: [number, number]; style?: 'badge' | 'ring'; radius?: number }
 
 /** What a herd does for the film: it grazes, it travels (the walk to its next ground) or it drinks (the stand at the bank). */
 export type Does = 'graze' | 'travel' | 'drink';
@@ -36,13 +37,15 @@ export type Follow = 'herd' | 'herd-mid';
 /** A film: `seconds` of real time at `fps` pictures a second. */
 export interface FilmScene { seconds: number; fps: number }
 
-/** A line of the lines' layer (lines.ts): its points (m from the scene's origin, or css px of the first view with `linesUnit` px), its class (`way`: a long way; `path`: a path
- * inside a square), its seed (0..1, the phase of its pulse) and how much it is used (0..1). */
-export interface LineScene { points: [number, number][]; kind?: 'way' | 'path'; seed?: number; used?: number }
+/** A line of the lines' layer (lines.ts): its points (m from the scene's origin, or css px of the first view with `linesUnit` px), its class (`path`: a path
+ * inside a square, a pulse running along it; `trek`: the way of a trek, drawn behind a head that sets out at the scene's start), its seed (0..1, the phase of a path's
+ * pulse) and how much it is used (0..1). */
+export interface LineScene { points: [number, number][]; kind?: 'trek' | 'path'; seed?: number; used?: number }
 
-/** Ways of the takers (ways.ts), made up or dumped from a world, over a map of `across` x `across` squares (cells of one square each, or `cells`: `[cell, west, north, east, south]` in squares), a square `cellM` m, its north-west corner at `at` (m from the scene's origin): each
- * edge `[from, to, root, members a year]` (a cell is its row times `across` plus its column), and the animal each root's herds are drawn as. The page's own joining, rounding and riders make the lines. */
-export interface WaysScene { across: number; cellM: number; at: [number, number]; animals: string[]; edges: [number, number, number, number][]; cells?: [number, number, number, number, number][] }
+/** Made-up takers at a faster gear (treks.ts), on a map of `across` x `across` squares of the bench's square (4096 m; the scene's origin is the middle of the first):
+ * each herd `[cell, adult kg, takes prey (1) or not (0), members]` (a cell is its row times `across` plus its column; the page draws the kind as the animal its mass
+ * asks for), and each lot `[real time s, the herd it leaves, the herd it joins, members]` (herds by their place in `herds`), in the order of their times. */
+export interface TreksScene { across: number; herds: [number, number, number, number][]; lots: [number, number, number, number][] }
 
 export interface Scene {
   name: string;
@@ -52,12 +55,8 @@ export interface Scene {
   /** The lines of the lines' layer, and the squares the animal view has in view (the look of a way where many, of a path where few). */
   lines?: LineScene[];
   linesUnit?: 'px' | 'm';
-  /** The squares (west, north) whose paths are built: the long ways inside them show as ways alone (lines.ts `cover`); none: no square is built. */
-  built?: [number, number][];
-  /** Ways of made-up herds, made into lines and riders by the page's own code (the `ways` layer). */
-  ways?: WaysScene;
-  /** The look of the lines' pulse: a long tail or a short one (lines.ts `PULSE_LONG`, `PULSE_SHORT`). */
-  pulse?: 'long' | 'short';
+  /** Made-up herds and the lots that move between them, shown as fast play shows them by the page's own code (the `treks` layer). */
+  treks?: TreksScene;
   squares?: number;
   bodies?: BodyScene[];
   herds?: HerdScene[];

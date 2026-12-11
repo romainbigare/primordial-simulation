@@ -4,17 +4,21 @@
 // changes only when a set of lines is put (`replace`) or the lines that came in have settled (`settle`): the numbers are then laid again in
 // place, and sent once. A line that stays through a new set (the same key and shape) is not touched; one that goes fades out in `LINE_FADE_S`
 // and is dropped by a later `settle`; one that comes fades in.
-import { LINES_ACROSS, LINE_FADE_S, LINE_TEXELS, REAL_WRAP_S } from './layout';
-import type { Herd } from './herd-places';
+import { LINES_ACROSS, LINE_FADE_S, LINE_TEXELS, LINE_TREK, REAL_WRAP_S } from './layout';
 import type { V2 } from './walk/walk-types';
 
-/** One line: a key that names it across sets, its points (m from the map's corner), a seed of 0 to 1 (its pulse's phase), how much it is used (0 to 1),
- * the animal that uses it most (its number in the baked order), its class (`LINE_WAY` or `LINE_PATH`) and the herd whose rider goes along it (none: no rider). */
-export interface Line { key: string; points: V2[]; seed: number; used: number; animal: number; kind: number; herd: Herd | null }
+/** One line: a key that names it across sets, its points (m from the map's corner), how much it is used (0 to 1), its class (`LINE_TREK` or
+ * `LINE_PATH`), and its own clock: a path's seed of 0 to 1 (its pulse's phase), a trek's start (the real time its walk began, s modulo `REAL_WRAP_S`). */
+export interface Line { key: string; points: V2[]; seed: number; startS: number; used: number; kind: number }
 
 /** The floats of one segment: its two ends, the point before and the point after (m, from the origin), its distance along its line at both ends,
- * its line's length, its seed; how much it is used, when it was born and when it went (s, the real time kept modulo `REAL_WRAP_S`; -1: none), its class. */
+ * its line's length, its line's clock (a path's seed, a trek's start); how much it is used, when it was born and when it went (s, the real time
+ * kept modulo `REAL_WRAP_S`; -1: none), its class. */
 const SEGMENT_FLOATS = 4 * LINE_TEXELS;
+/** A trek's head walks a square's side in this many real seconds, at every zoom and gear. */
+export const TREK_SQUARE_S = 3;
+/** The metres a trek's head walks in a real second on a map of squares of `cellM` m (the card draws the line behind it, treks.ts places its rider). */
+export const trekSpeed = (cellM: number): number => cellM / TREK_SQUARE_S;
 /** The segments the list holds at most (the rest of a set is not drawn). */
 export const SEGMENTS_MOST = LINES_ACROSS * 64;
 /** A set's change is settled this long after it came in, s (past the fade): lines gone are dropped, lines born are whole. */
@@ -96,7 +100,7 @@ export class LineList {
       const a = pts[i], b = pts[i + 1], p = pts[i - 1] ?? a, n = pts[i + 2] ?? b, at = this.segments++ * SEGMENT_FLOATS, d = this.data;
       d[at] = a[0] - ox; d[at + 1] = a[1] - oy; d[at + 2] = b[0] - ox; d[at + 3] = b[1] - oy;
       d[at + 4] = p[0] - ox; d[at + 5] = p[1] - oy; d[at + 6] = n[0] - ox; d[at + 7] = n[1] - oy;
-      d[at + 8] = along[i]; d[at + 9] = along[i + 1]; d[at + 10] = length; d[at + 11] = e.line.seed;
+      d[at + 8] = along[i]; d[at + 9] = along[i + 1]; d[at + 10] = length; d[at + 11] = e.line.kind === LINE_TREK ? e.line.startS : e.line.seed;
       d[at + 12] = e.line.used; d[at + 13] = e.born; d[at + 14] = e.gone; d[at + 15] = e.line.kind;
     }
   }

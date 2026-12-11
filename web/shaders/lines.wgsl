@@ -1,16 +1,18 @@
 // uses: draw.wgsl
-// The lines of the live map (web/src/lines.ts): the long ways and the paths, white, thin and soft, a pulse running along each. One quad
+// The lines of the live map (web/src/lines.ts), white, thin and soft: the paths, a pulse running along each, and the treks
+// (web/src/treks.ts), each drawn only behind its head, which walks the line at one speed from the real time the trek set out, brightest at
+// the head and fading away as the time since the head passed grows. One quad
 // for each segment of a line, its numbers read from a small data texture (web/src/line-list.ts) by `textureLoad`: its two ends, the
-// point before and the point after (m from the list's origin), its distance along its line at both ends, its line's length, a seed, how
-// much it is used, when it was born and when it went, and its class. The vertex stage turns metres into pixels, so a pan or a zoom changes
+// point before and the point after (m from the list's origin), its distance along its line at both ends, its line's length, its line's
+// clock (a path's seed, a trek's start), how much it is used, when it was born and when it went, and its class. The vertex stage turns metres into pixels, so a pan or a zoom changes
 // only the uniforms. A joint is a mitre: the two quads that meet there share one cutting line, so a joint is drawn once and is not brighter.
 
 struct Lines {
   // The list's origin on the target (px), the target's pixels a metre takes, and its pixels a css px.
   at: vec4f,
-  // The real time (s, kept modulo `REAL_WRAP_S`), the shares of the long ways where the paths are not built and of the paths (the animal view's), and of the long ways where they are.
+  // The real time (s, kept modulo `REAL_WRAP_S`), the shares of the treks and of the paths (the animal view's), and the metres a trek walks a second.
   look: vec4f,
-  // The pulse's tail (css px) and how often it comes (s, a divisor of `REAL_WRAP_S`), a look of the page (web/src/lines.ts `PULSE_LONG`, `PULSE_SHORT`).
+  // A path's pulse: its tail (css px) and how often it comes (s, a divisor of `REAL_WRAP_S`), numbers of the page (web/src/lines.ts `PULSE_TAIL_PX`, `PULSE_PERIOD_S`).
   pulse: vec4f,
 }
 @group(0) @binding(1) var<uniform> lines: Lines;
@@ -31,6 +33,12 @@ const USED_GAIN = 0.6;
 const PATH_PULSE_PX_S = 40.0;
 const PULSE_FRONT_PX = 14.0;
 const END_PX = 12.0;
+// A trek's line behind its head: its strength far behind and at the head (the glow of the head falls to 1/e over `TREK_TAIL_PX` css px),
+// and the css px over which the line starts at the head (the head's icon stands there, signs.wgsl).
+const TREK_BASE = 0.3;
+const TREK_PEAK = 0.45;
+const TREK_TAIL_PX = 48.0;
+const TREK_FRONT_PX = 4.0;
 // A mitre is cut where its length passes this many half widths (a turn sharper than about 120 degrees is shortened).
 const MITRE_MOST = 2.0;
 // Lengths under this (m) are no length.
@@ -69,10 +77,12 @@ fn joint(p: vec2f, c: vec2f, n: vec2f) -> vec2f {
 
 struct LineVarying {
   @builtin(position) pos: vec4f,
-  // The distance from the line's centre across (css px), the distance along the line, the line's length (css px) and its seed.
+  // The distance from the line's centre across (css px), the distance along the line, the line's length (css px) and the line's clock (a path's seed).
   @location(0) across: vec4f,
   // How much it is used, and how much of it shows (its class's share by its birth and going).
   @location(1) strength: vec2f,
+  // A trek: the seconds since its head passed here (negative ahead of the head) and the css px the head walks a second; a path: 0, 0.
+  @location(2) walk: vec2f,
 }
 
 fn texel_of(n: u32, k: i32) -> vec4f {
@@ -87,10 +97,12 @@ fn texel_of(n: u32, k: i32) -> vec4f {
   let kept = texel_of(n, 3);
   var v: LineVarying;
   v.pos = vec4f(2.0, 2.0, 2.0, 1.0);
-  var share = lines.look.y;
-  if (kept.w > f32(LINE_PATH) + 0.5) { share = lines.look.w; } else if (kept.w > f32(LINE_WAY) + 0.5) { share = lines.look.z; }
-  let shown = share * born_gone(kept.y, kept.z);
-  if (shown <= 0.0) { return v; }
+  let trek = kept.w < f32(LINE_TREK) + 0.5;
+  let shown = select(lines.look.z, lines.look.y, trek) * born_gone(kept.y, kept.z);
+  // (A trek's segment ahead of its head, or faded behind it, is not drawn.)
+  let walked = clock_age(along.w);
+  let ahead = trek && (walked * lines.look.w <= along.x || walked - along.y / lines.look.w >= TREK_FADE_S);
+  if (shown <= 0.0 || ahead) { return v; }
   let b_end = (i & 1u) == 1u;
   let side = select(-1.0, 1.0, (i >> 1u) == 1u);
   let a = ends.xy;
@@ -105,6 +117,7 @@ fn texel_of(n: u32, k: i32) -> vec4f {
   let at = (mix(along.x, along.y, f32(b_end)) + dot(side * off * half_px / per_m, way)) * per_m;
   v.across = vec4f(side * half_px, at, along.z * per_m, along.w);
   v.strength = vec2f(kept.x, shown);
+  v.walk = select(vec2f(0.0), vec2f(walked - at / per_m / lines.look.w, lines.look.w * per_m), trek);
   return v;
 }
 
@@ -118,6 +131,12 @@ fn texel_of(n: u32, k: i32) -> vec4f {
   let phase = lines.look.x / lines.pulse.y + v.across.w - v.across.y / spacing;
   let behind = fract(phase) * spacing;
   let pulse = smoothstep(0.0, PULSE_FRONT_PX, behind) * exp(-behind / lines.pulse.x);
-  let alpha = v.strength.y * across * ends * (1.0 + USED_GAIN * v.strength.x) * (PATH_BASE + PATH_PEAK * pulse);
+  var along = PATH_BASE + PATH_PEAK * pulse;
+  if (v.walk.y > 0.0) {
+    let passed_px = v.walk.x * v.walk.y;
+    let fresh = 1.0 - smoothstep(0.0, TREK_FADE_S, v.walk.x);
+    along = smoothstep(0.0, TREK_FRONT_PX, passed_px) * fresh * (TREK_BASE + TREK_PEAK * exp(-passed_px / TREK_TAIL_PX));
+  }
+  let alpha = v.strength.y * across * ends * (1.0 + USED_GAIN * v.strength.x) * along;
   return vec4f(alpha, alpha, alpha, alpha);
 }

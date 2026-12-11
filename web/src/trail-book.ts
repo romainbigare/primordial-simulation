@@ -74,8 +74,8 @@ export class TrailBook {
   resting: () => boolean = () => true;
   /** Called when a square's trails are built and show on the ground in view (it is to be drawn again). */
   changed: () => void = () => {};
-  /** Given the paths of every square held and those squares (`x:y`), whenever a square was built. */
-  put: (paths: Line[], squares: Set<string>) => void = () => {};
+  /** Given the paths of every square held, whenever a square was built. */
+  put: (paths: Line[]) => void = () => {};
 
   /** The timetable of the groups now (creatures.ts `walk`): what the trails are built from. */
   use(table: Timetable | null): void {
@@ -181,7 +181,7 @@ export class TrailBook {
     this.forget();
     // (In the order of the squares, not of the workers' ending: the lines are laid the same whichever ends first.)
     const squares = [...this.held.entries()].sort((a, b) => a[0] - b[0]);
-    this.put(squares.flatMap(([, h]) => h.paths), new Set(squares.map(([q]) => `${q % w}:${Math.floor(q / w)}`)));
+    this.put(squares.flatMap(([, h]) => h.paths));
     const sight = this.sight();
     if (sight && this.showsIn([trails, kept?.trails ?? []], sight)) { this.version++; this.changed(); }
   }

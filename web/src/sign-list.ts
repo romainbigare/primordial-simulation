@@ -1,21 +1,21 @@
-// The list of the signs the map shows (signs.ts) and the numbers the card reads them from (shaders/signs.wgsl): a sign is a badge, a rider or
-// a ring at a place of the map, in metres. A new layout of signs comes in over the one shown: a sign that stays (the same animal and style
+// The list of the signs the map shows (signs.ts) and the numbers the card reads them from (shaders/signs.wgsl): a sign is a badge or
+// a ring at a place of the map, in metres (the riders' numbers are written by treks.ts in the same form). A new layout of signs comes in over the one shown: a sign that stays (the same animal and style
 // within reach of where one stood) keeps its place in the list and moves to its new place over `SIGN_MOVE_S`, a new one is whole at once, one left out fades out;
 // so the list is never empty in between. The numbers are kept in one array, written to the card's texture only where the list changed.
 import type { Herd } from './herd-places';
-import { REAL_WRAP_S, SIGNS_ACROSS, SIGN_FADE_S, SIGN_GLYPHS, SIGN_GLYPHS_MOST, SIGN_MOVE_S, SIGN_RIDER, SIGN_TEXELS } from './layout';
+import { REAL_WRAP_S, SIGNS_ACROSS, SIGN_FADE_S, SIGN_GLYPHS, SIGN_GLYPHS_MOST, SIGN_MOVE_S, SIGN_TEXELS } from './layout';
 import { shortCount } from './herd-colours';
 
 /** The glyphs the signs' words are made of, in the order of the glyphs' texture (`SIGN_GLYPHS` of them). */
 export const GLYPH_CHARS = '0123456789.kM';
 /** The signs the list holds at most (the texture's rows are `SIGNS_MOST / SIGNS_ACROSS`). */
 export const SIGNS_MOST = 16384;
-/** The words of a sign's members take this many floats of the data a sign takes. */
-const SIGN_FLOATS = 4 * SIGN_TEXELS;
+/** The floats of the data a sign takes. */
+export const SIGN_FLOATS = 4 * SIGN_TEXELS;
 /** The code that means no glyph, and the base the glyphs of a sign are packed in. */
 const NO_GLYPH = SIGN_GLYPHS, GLYPH_BASE = SIGN_GLYPHS + 1;
 /** The styles are packed with the animal: `animal + STYLE_CODE * style`. */
-const STYLE_CODE = 256;
+export const STYLE_CODE = 256;
 
 /** What a layout asks of the list: a sign's animal, style, members, place (m from the map's corner), the radius of its ring (m), and the
  * herd a tap on it flies to. */
@@ -79,7 +79,7 @@ export class SignList {
       next.push({ ...p, gone: -1, fromX: moves ? stands[0] - p.x : 0, fromY: moves ? stands[1] - p.y : 0, movedAt: moves ? nowS : best.movedAt });
     }
     // (A sign that goes while another comes within `apart` m of it is not faded: both would stand on each other.)
-    const clear = (s: Sign): boolean => s.style === SIGN_RIDER || !next.some(n => n.style !== SIGN_RIDER && Math.hypot(n.x - s.x, n.y - s.y) < apart);
+    const clear = (s: Sign): boolean => !next.some(n => Math.hypot(n.x - s.x, n.y - s.y) < apart);
     const fading = this.signs.filter(s => s.gone >= 0 && ago(nowS, s.gone) >= 0 && ago(nowS, s.gone) < SIGN_FADE_S && clear(s));
     const leaving = old.filter(s => !taken.has(s) && clear(s)).map(s => ({ ...s, gone: nowS }));
     this.signs = [...next, ...leaving, ...fading].slice(0, SIGNS_MOST);

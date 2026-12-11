@@ -26,6 +26,15 @@ export interface Gathered { x: number; y: number; members: number; animal: numbe
  * (`spread`), and the herds ringed; of the herds `herds` and the animal `chosen`. */
 export interface Layout { level: number; herds: Herd[]; chosen: number; badges: Gathered[]; ringed: Herd[] }
 
+/** How large a herd or a gathering counts when two are ranked: the doublings of its members, so a count that changes a little from one
+ * frame of the world to the next does not change which leads and no badge moves for it. */
+const sizeOf = (members: number): number => Math.floor(Math.log2(Math.max(members, 1)));
+/** Whether a herd of `members` at `at` leads one of `than` at `thanAt` (map squares): the larger (`sizeOf`), else the one further north, then west. */
+const leads = (members: number, at: [number, number], than: number, thanAt: [number, number]): boolean =>
+  sizeOf(members) !== sizeOf(than) ? sizeOf(members) > sizeOf(than) : at[1] !== thanAt[1] ? at[1] < thanAt[1] : at[0] < thanAt[0];
+/** The order of gatherings, the one that leads first. */
+const byLead = (p: Gathered, q: Gathered): number => (leads(p.members, p.leadAt, q.members, q.leadAt) ? -1 : leads(q.members, q.leadAt, p.members, p.leadAt) ? 1 : 0);
+
 /** A grid of side `reach` over places (map squares), to find what stands within `reach` of a place. */
 class Near<T extends { x: number; y: number }> {
   private cells = new Map<string, T[]>();
@@ -54,12 +63,12 @@ class Near<T extends { x: number; y: number }> {
  * ones, largest first, each at its largest herd. */
 function merged(g: Gathered[], reach: number): Gathered[] {
   const kept: Gathered[] = [], near = new Near<Gathered>(reach, k => [k.x / k.members, k.y / k.members]);
-  for (const a of g.sort((p, q) => q.members - p.members)) {
+  for (const a of g.sort(byLead)) {
     const [x, y] = [a.x / a.members, a.y / a.members];
     const to = near.find(x, y, k => k.animal === a.animal);
     if (!to) { kept.push(a); near.add(a, x, y); continue; }
     to.x += a.x; to.y += a.y; to.members += a.members;
-    if (a.lead.members > to.lead.members) { to.lead = a.lead; to.leadAt = a.leadAt; }
+    if (leads(a.lead.members, a.leadAt, to.lead.members, to.leadAt)) { to.lead = a.lead; to.leadAt = a.leadAt; }
   }
   return kept.map(k => ({ ...k, x: k.leadAt[0], y: k.leadAt[1] }));
 }
@@ -68,7 +77,7 @@ function merged(g: Gathered[], reach: number): Gathered[] {
  * second of each, and so on, each step largest first; but none closer than `apart` to one before it. */
 function spread(b: Gathered[], apart: number): Gathered[] {
   const rank = new Map<number, number>(), ranked = b.map(g => { const r = rank.get(g.animal) ?? 0; rank.set(g.animal, r + 1); return { g, r }; });
-  ranked.sort((p, q) => p.r - q.r || q.g.members - p.g.members);
+  ranked.sort((p, q) => p.r - q.r || byLead(p.g, q.g));
   const kept: Gathered[] = [], near = new Near<Gathered>(apart, g => [g.x, g.y]);
   for (const { g } of ranked) {
     if (near.find(g.x, g.y, () => true)) continue;
@@ -111,7 +120,7 @@ export class Layouter {
       const key = `${d.animal},${Math.floor((x * s) / GATHER_PX)},${Math.floor((y * s) / GATHER_PX)}`;
       const g = b.gathered.get(key) ?? { x: 0, y: 0, members: 0, animal: d.animal, lead: d, leadAt: [x, y] };
       g.x += x * d.members; g.y += y * d.members; g.members += d.members;
-      if (d.members > g.lead.members) { g.lead = d; g.leadAt = [x, y]; }
+      if (leads(d.members, [x, y], g.lead.members, g.leadAt)) { g.lead = d; g.leadAt = [x, y]; }
       b.gathered.set(key, g);
     }
     if (b.next < b.herds.length) return l;

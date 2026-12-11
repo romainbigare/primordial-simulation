@@ -1,5 +1,5 @@
 // The Animals panel (the bar's Animals button, panels.ts): in its head two round switches, the herds' signs and the
-// white lines of the long ways and paths (lines.ts); under it the kinds of animal on the
+// white lines of the treks and paths (lines.ts); under it the kinds of animal on the
 // island as cards side by side, one for each animal the takers are drawn as (animal-form.ts `pickOf`): its picture
 // (textures/animal-icons.png), its members and their mean mass, a line of its members over the frames the page has seen,
 // and Find, which flies the map to its herds one after another, nearest first, close enough to see them. The switches
@@ -11,7 +11,7 @@ import type { HerdSet } from './herd-set';
 import { colourOf, shortCount } from './herd-colours';
 
 /** Where the switches are kept in the browser. */
-const KEPT_KEY = 'ew.animals';
+const KEPT_KEY = 'ew.animal-marks';
 /** Find shows at least this many of a herd's animals' lengths across (a herd of one: the animal and its place). */
 const HERD_LENGTHS_SHOWN = 12;
 /** The frames of the members' line on a card, at most. */

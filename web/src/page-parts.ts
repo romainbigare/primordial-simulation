@@ -17,9 +17,7 @@ import { Creatures } from './creatures';
 import { HerdSet } from './herd-set';
 import { AnimalView } from './animal-view';
 import { Lines } from './lines';
-import type { Herd } from './herd-places';
-import type { SignPlan } from './sign-list';
-import { WayLines } from './way-lines';
+import { Treks } from './treks';
 import { WayIndex } from './way-index';
 import { Signs } from './signs';
 import { Chases } from './walk/walk-chases';
@@ -87,19 +85,20 @@ fire.played = begun => { if (!begun) repaint(); map.forgetAround(); };
 /** The cover of the live map (with no layer shown), its plants scorched on fresh scars. */
 export const vegetation = new Vegetation(fire);
 /** The animals over it (the takers of the core's frames). */
-export const creatures = new Creatures(chases, trailBook, animalView, new WayIndex(cell => wayLines.cells.middle(cell)));
+export const creatures = new Creatures(chases, trailBook, animalView, new WayIndex(cell => treks.cells.middle(cell)));
 /** The signs of the herds the card draws over the map (badges, rings: signs.ts), and the herds and trails marked by hand (herd-set.ts). */
 export const signs = new Signs(() => map.wake());
-/** The long ways and the paths, white lines over the map (lines.ts), each with its herd's rider (a small sign, line-riders.ts). */
-export const lines = new Lines(animalView, () => map.wake(), (plans: SignPlan[]): void => { signs.setRiders(plans); herdSet.ride(plans.map(p => p.lead)); }, (): Herd[] => herdSet.herds);
-/** The long ways built from the ways' list (way-lines.ts), put in the lines' layer. */
-export const wayLines = new WayLines(() => lines.resting(), built => lines.put('ways', built));
+/** The treks and the paths, white lines over the map (lines.ts). */
+export const lines = new Lines(animalView, () => map.wake());
+/** The treks of fast play (treks.ts): their lines are put in the lines' layer, their riders are signs. */
+export const treks = new Treks(walked => lines.put('treks', walked), () => map.wake());
+signs.riders = (row, cellM, ms) => treks.riders(row, cellM, ms);
 /** The paths inside the squares are built by the trails' book (trail-book.ts) and put in the same layer; the layer tells how far they are built. */
 trailBook.sight = () => lines.sight();
 trailBook.resting = () => !map.handBusy();
-trailBook.put = (paths, squares) => { lines.put('paths', paths); lines.cover(squares); };
+trailBook.put = paths => lines.put('paths', paths);
 export const herdSet = new HerdSet(signs, lines);
-herdSet.herdsChanged = () => lines.refresh();
+herdSet.fast = () => animalView.fast;
 signs.poll = () => herdSet.check();
 export const flames = new Flames(fire);
 /** A flood's course in the core (waves that come ashore, a storm) and the water it draws on the live layer. */

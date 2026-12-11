@@ -9,7 +9,7 @@ import type { Scene } from './scene';
 import { lines } from './lines';
 import { members } from './members';
 import { signs } from './signs';
-import { ways } from './ways';
+import { treks } from './treks';
 
 /** What a layer is made with: the bench's GPU, its map, the scene's origin on it (m), and the real time the scene starts at (s). */
 export interface BenchCtx { gpu: Gpu; map: HerdMap; origin: [number, number]; clockS: number }
@@ -34,4 +34,4 @@ export interface BenchLayer {
 }
 
 /** The layers, first drawn first. */
-export const LAYERS: BenchLayer[] = [members, lines, signs, ways];
+export const LAYERS: BenchLayer[] = [members, lines, signs, treks];
