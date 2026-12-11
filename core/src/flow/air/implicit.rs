@@ -52,6 +52,10 @@ impl Implicit {
                 };
                 ca[p] = mix / nt[ia] + o.abs() * half(ia, o < 0.0);
                 cb[p] = mix / nt[ib] + o.abs() * half(ib, o > 0.0);
+                if q < ng && s.cond[q] {
+                    ca[p] *= climb(s, q, ia, ib);
+                    cb[p] *= climb(s, q, ib, ia);
+                }
                 k[p] = if q < ng { 0.0 } else { push.stir[l] - push.contrast[l] };
             }
             let step = line::factor(class, a, (&ca, &cb), dd);
@@ -61,6 +65,16 @@ impl Implicit {
         let groups = cond.iter().map(|&q| vec![q]).chain([dry, vec![ng]]).filter(|g| !g.is_empty());
         Implicit { groups: groups.map(|g| (g.clone(), [flows(g[0], &lines[0]), flows(g[0], &lines[1])])).collect() }
     }
+}
+
+/// PROBE `vaph`: the share of a condensing gas that a node `from` sends to a node `to` whose ground is higher: a column
+/// over higher ground holds the gas only above its ground, e^(-dz / hk) of it (`Scratch::hk`, the gas's own fill
+/// height); 1 toward lower ground, where the sender holds all it sends.
+fn climb(s: &Scratch, q: usize, from: usize, to: usize) -> f64 {
+    if !super::rise::probe("vaph") {
+        return 1.0;
+    }
+    (-(s.za[to] - s.za[from]).max(0.0) / s.hk[q * s.nt.len() + from].max(1.0)).exp()
 }
 
 /// A gas of the air, or the heat where it is the number of gases, in a day of the wind (`wind`): its flows along each
@@ -163,7 +177,13 @@ fn pressure(
         .collect();
     for q in 0..=ng {
         let held: Vec<f64> = if q < ng { x[q * na..(q + 1) * na].to_vec() } else { e.to_vec() };
-        cross((q, send.iter().enumerate().map(|(p, &(share, from))| (p, share * held[from]))), (x, e), (moved, mm, kg));
+        let cond = q < ng && s.cond[q];
+        let ends: Vec<(usize, usize)> = (0..nb).map(|p| (moved.a[p] as usize, moved.b[p] as usize)).collect();
+        let flow = |p: usize, share: f64, from: usize| {
+            let to = if ends[p].0 == from { ends[p].1 } else { ends[p].0 };
+            share * held[from] * if cond { climb(s, q, from, to) } else { 1.0 }
+        };
+        cross((q, send.iter().enumerate().map(|(p, &(share, from))| (p, flow(p, share, from)))), (x, e), (moved, mm, kg));
     }
 }
 
