@@ -58,10 +58,12 @@ const TREE: [f32; cover::NG] = with(
 /// trees of wet ground hold more capacity per leaf and close their pores early (Wright and others 2004, from memory).
 const WET_TREE: [f32; cover::NG] = with(TREE, &[(cover::MOIST, -0.05), (cover::LEAF, 0.15), (cover::FROST, 272.0), (cover::GAS, 0.3)]);
 
-/// The genes of a hardy big slow cover of wet ground: the wet ground's tree (`WET_TREE`), frozen below 243 K as the
-/// tree (`TREE`): the trees of cold wet ground, alders, willows and black spruce, survive −40 °C and colder (Sakai and
-/// Larcher 1987, from memory), so the limit is the tree's, set no lower than the one cold kind the roster has.
-const HARDY_WET_TREE: [f32; cover::NG] = with(WET_TREE, &[(cover::FROST, 243.0)]);
+/// The genes of a hardy big slow cover of wet ground: the wet ground's tree (`WET_TREE`), frozen below 233 K: the trees of
+/// cold wet ground, alders, willows and black spruce, survive −40 °C and colder (Sakai and Larcher 1987, from memory); the
+/// LT50 of temperate and continental trees are −33 to −44 °C, of boreal ones below −80 °C (Strimbeck and others 2007). The
+/// coldest night of a month with a mean of 263 K is 238 K (`Physics::coldest_night`), colder than a kind frozen below
+/// 243 K lives through.
+const HARDY_WET_TREE: [f32; cover::NG] = with(WET_TREE, &[(cover::FROST, 233.0)]);
 
 /// The genes of an evergreen big slow cover of mild frost: the tree's (`TREE`) with thicker, long-lived leaves (0.7 m² of
 /// capture area per kg of living cover) and frozen below 261 K: the evergreen broad-leaved trees of warm-temperate
