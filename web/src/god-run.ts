@@ -4,6 +4,7 @@
 import type { Brushed, GodPage, Settled } from './god-types';
 import { heldOf } from './god-types';
 import { DELUGE_PACE } from './flood-course';
+import { scene } from './scene-clock';
 import type { Stroke } from './god-paint';
 import type { Shower } from './meteor';
 import type { Storm } from './storm';
@@ -64,7 +65,7 @@ const heldRun: Driver = {
     if (run.tapS === undefined && !st.sent) { h.page.redraw(); return false; }
     h.paint(st, true);
     // (A storm's rain runs over the land as the flood's course, from the rain the stroke kept.)
-    if (run.storm) h.page.course.rain(DELUGE_PACE, performance.now());
+    if (run.storm) h.page.course.rain(DELUGE_PACE, scene.ms());
     return true;
   },
   settled: (h, st, r) => h.burnt(st, r),

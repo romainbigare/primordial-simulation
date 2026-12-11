@@ -15,7 +15,7 @@ import { unitOf, wholeMembers } from './kills';
 /** A body that struck the ground: where (m from the map's corner) and the radius of its crater, m. */
 export interface Impact { x: number; y: number; r: number }
 
-/** What the bodies are made with: the animals' draw and its view, the strokes' impacts, the Fire look, the time (performance.now,
+/** What the bodies are made with: the animals' draw and its view, the strokes' impacts, the Fire look, the time (scene clock,
  * ms, and the world's, s), and the squares in sight (west, north, east, south). */
 export interface Making { creatures: Creatures; view: HerdView; impacts: Impact[]; fire: Fire; now: number; worldS: number; sight: number[] }
 

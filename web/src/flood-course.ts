@@ -3,16 +3,17 @@
 // time); a later wave or rain joins the course under way, at the course time its coming ashore stands at (fixed by the
 // stroke, not by when a frame ran: the course is not run past the next wave to come, `pending`). One course at a time: where the core cannot join one more to it,
 // the course under way is laid first and a new one begins. The course runs in the world's worker at the pace of its own
-// clock (`courseTime`: course seconds from the real seconds since it began, the time the page was hidden left out), asked
-// at the beats of the page's one real-time timer (ticks.ts, through the live layer) for the frames the clock will want soon.
+// clock (`courseTime`: course seconds from the scene seconds since it began: scene-clock.ts, which stands still while the page is
+// hidden), asked at the beats of the page's one real-time timer (ticks.ts, through the live layer) for the frames the clock will want soon.
 // The live layer (flood-live.ts) draws the state between the two frames that bracket the clock. Once the course has played
 // out, or the world is to play, settle or be undone, the core lays the flood on the world (`course_end`); the layer keeps
 // the last frame till the map shows the world it laid, whose water left standing it then draws by the same path.
 import { unhalf } from './canopy';
+import { scene } from './scene-clock';
 import { samplesAt, siltAt, siltBytes, swollenAt, swollenBytes } from './flood-state';
 import type { Swollen } from './flood-state';
 
-/** How a course's clock runs: course s a real s at its start, and the real s over which that speed doubles (Infinity: it
+/** How a course's clock runs: course s a scene s at its start, and the scene s over which that speed doubles (Infinity: it
  * never does). */
 export interface Pace { speed: number; doublingS: number }
 
@@ -22,7 +23,7 @@ export const SURGE_PACE: Pace = { speed: 30, doublingS: 4 };
 /** A storm's course (a deluge: a day of rain and the hour after) runs at an even `DELUGE_PACE`: about 13 s on the screen. */
 export const DELUGE_PACE: Pace = { speed: 7200, doublingS: Infinity };
 
-/** The course time, s, `real` s after a course began at pace `p`: `speed` × real time, its speed doubling every
+/** The course time, s, `real` scene s after a course began at pace `p`: `speed` × real time, its speed doubling every
  * `doublingS` (the integral of speed × 2^(t / doublingS)). */
 export function courseTime(p: Pace, real: number): number {
   if (!Number.isFinite(p.doublingS)) return p.speed * real;
@@ -30,7 +31,7 @@ export function courseTime(p: Pace, real: number): number {
   return p.speed * k * (Math.exp(real / k) - 1);
 }
 
-/** The course seconds a real second at `real` s after a course began at pace `p` (the slope of `courseTime`). */
+/** The course seconds a scene second at `real` scene s after a course began at pace `p` (the slope of `courseTime`). */
 export function courseSpeed(p: Pace, real: number): number {
   return Number.isFinite(p.doublingS) ? p.speed * Math.pow(2, real / p.doublingS) : p.speed;
 }
@@ -83,8 +84,8 @@ export function courseFrameOf(b: Uint8Array): CourseFrame | null {
 }
 
 /** What the layer draws at a moment: the frame before and the latest it stands between, the share between them, the
- * course time shown (s), the real time since the course began (s, the time the page was hidden left out) and its pace
- * then (course s a real s; 1 once it no longer runs). */
+ * course time shown (s), the scene time since the course began (s) and its pace
+ * then (course s a real s, at the scene's speed; 1 once it no longer runs). */
 export interface CourseView { from: CourseFrame; to: CourseFrame; share: number; time: number; realS: number; pace: number }
 
 /** Where a course stands: none; asked to begin; under way; asked to be laid; laid, its last frame shown till the map shows it. */
@@ -95,13 +96,14 @@ export class FloodCourse {
   /** The course's number: an answer to an earlier course does nothing. */
   private id = 0;
   private pace: Pace = SURGE_PACE;
-  /** When the course began (the page's clock, ms, moved on by the time the page was hidden), and when the page was hidden
-   * (ms; null: it is seen). */
+  /** When the course began (scene clock, ms). */
   private t0 = 0;
-  private hiddenAt: number | null = null;
+  /** What the last course's scene time since it began led the page's real seconds by when it was laid (the water it left
+   * stands by the real clock, not the scene's). */
+  private carry = 0;
   private frames: CourseFrame[] = [];
   private waiting = false;
-  /** When the next wave to come ashore does (the page's clock, ms; null: none is to come): the course is run no further. */
+  /** When the next wave to come ashore does (scene clock, ms; null: none is to come): the course is run no further. */
   pending: () => number | null = () => null;
   /** Told when a course is laid, or the core began none (the stroke that waits for it settles): whether it changed the world. */
   onDone: ((changed: boolean) => void) | null = null;
@@ -111,9 +113,7 @@ export class FloodCourse {
   private holding = false;
 
   /** `link`: the live world's worker, where there is one; `wake`: told when a course begins, so the page's timer beats. */
-  constructor(private link: () => CourseLink | null, private wake: () => void) {
-    document.addEventListener('visibilitychange', () => this.seen(performance.now()));
-  }
+  constructor(private link: () => CourseLink | null, private wake: () => void) {}
 
   /** Whether a course is on the screen: under way, or its last frame standing till the map shows it laid. */
   active(): boolean { return this.phase !== 'none'; }
@@ -121,7 +121,7 @@ export class FloodCourse {
   /** Whether a course is asked for, under way or being laid: the stroke waits for it before it settles. */
   running(): boolean { return this.phase === 'beginning' || this.phase === 'running' || this.phase === 'laying'; }
 
-  /** A wave comes ashore at `now` (ms, the time the stroke set for it): it joins the course under way at the course time
+  /** A wave comes ashore at `now` (scene ms, the time the stroke set for it): it joins the course under way at the course time
    * `now` stands at, else begins one at `pace`. Where the core cannot join it, the course under way is laid and this one
    * begins. */
   start(spec: CourseSpec, pace: Pace, now: number): void {
@@ -151,7 +151,6 @@ export class FloodCourse {
     const id = ++this.id;
     this.phase = 'beginning'; this.t0 = now; this.pace = pace;
     this.hold(true);
-    this.hiddenAt = document.hidden ? now : null;
     ask(link, began => {
       if (id !== this.id || this.phase !== 'beginning') return;
       this.phase = began ? 'running' : 'none';
@@ -160,27 +159,23 @@ export class FloodCourse {
     this.wake();
   }
 
-  /** The page is hidden or seen again at `now` (ms): the course's clock stands still while it is hidden. */
-  private seen(now: number): void {
-    if (document.hidden) { this.hiddenAt ??= now; return; }
-    if (this.hiddenAt !== null) this.t0 += now - this.hiddenAt;
-    this.hiddenAt = null;
-  }
+  /** The scene time since the last course began, s (0 before any). */
+  private sceneS(): number { return Math.max((scene.ms() - this.t0) / 1000, 0); }
 
-  /** The real time the last course began has been seen at `now` (ms), s (0 before any). */
-  real(now: number): number { return Math.max(((this.hiddenAt ?? now) - this.t0) / 1000, 0); }
+  /** The course time of the scene time `ms`, s. */
+  private clock(ms: number): number { return courseTime(this.pace, Math.max((ms - this.t0) / 1000, 0)); }
 
-  /** The course time the clock stands at `now` (ms), s. */
-  private clock(now: number): number { return courseTime(this.pace, this.real(now)); }
+  /** The seconds the water the course left stands by: the page's real seconds, carried on from where the course's own ended. */
+  standingS(): number { return performance.now() / 1000 + this.carry; }
 
   /** At each beat of the page's timer: ask for the frame the clock will want soon, and lay the flood once the clock has
    * played the course out. */
-  tick(now: number): void {
-    const link = this.link();
+  tick(): void {
+    const link = this.link(), now = scene.ms();
     if (this.phase !== 'running' || !link || this.waiting) return;
     const last = this.frames[this.frames.length - 1];
     if (last?.over) { if (this.clock(now) >= last.time) this.finish(); return; }
-    const next = this.pending(), until = Math.min(courseTime(this.pace, this.real(now) + AHEAD_S), next === null ? Infinity : this.clock(next));
+    const next = this.pending(), until = Math.min(courseTime(this.pace, this.sceneS() + AHEAD_S * scene.rate), next === null ? Infinity : this.clock(next));
     if (last && last.time >= until) return;
     this.waiting = true;
     const id = this.id;
@@ -191,8 +186,9 @@ export class FloodCourse {
     });
   }
 
-  /** Whether the frames the clock stands between at `now` (ms) have come (a picture of a held clock waits for them). */
-  ready(now: number): boolean {
+  /** Whether the frames the clock stands between now have come (a picture of a held clock waits for them). */
+  ready(): boolean {
+    const now = scene.ms();
     if (this.phase === 'beginning' || this.phase === 'laying') return false;
     if (this.phase !== 'running') return true;
     const last = this.frames[this.frames.length - 1];
@@ -206,6 +202,7 @@ export class FloodCourse {
     const link = this.link();
     if ((this.phase !== 'beginning' && this.phase !== 'running') || !link) return;
     this.phase = 'laying';
+    this.carry = this.sceneS() - performance.now() / 1000;
     const id = this.id;
     link.end(changed => {
       if (id !== this.id) return;
@@ -223,14 +220,14 @@ export class FloodCourse {
    * (flood-live.ts), so the last frame goes. */
   shown(): void { if (this.phase === 'laid') this.forget(); }
 
-  /** What the layer draws at `now` (ms), or null. */
-  view(now: number): CourseView | null {
-    const fs = this.frames;
+  /** What the layer draws now, or null. */
+  view(): CourseView | null {
+    const now = scene.ms(), fs = this.frames;
     if (!fs.length) return null;
     const last = fs[fs.length - 1], t = this.phase === 'running' ? Math.min(this.clock(now), last.time) : last.time;
     const k = Math.max(fs.findIndex(f => f.time >= t), 0), to = fs[k], from = fs[Math.max(k - 1, 0)];
     const share = to.time > from.time ? Math.min(Math.max((t - from.time) / (to.time - from.time), 0), 1) : 1;
-    const realS = this.real(now), pace = this.phase === 'running' ? courseSpeed(this.pace, realS) : 1;
+    const realS = this.sceneS(), pace = this.phase === 'running' ? courseSpeed(this.pace, realS) * scene.rate : 1;
     return { from, to, share, time: t, realS, pace };
   }
 

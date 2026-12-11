@@ -9,6 +9,7 @@ import { Draw, Gpu, Texture, Uniforms, notMade } from './gpu';
 import { half } from './canopy';
 import type { MapLook } from './field-window';
 import { between } from './between';
+import { scene } from './scene-clock';
 import type { TrailBook } from './trail-book';
 import { BIND, TRAIL_SEGS } from './layout';
 import { TIME_WRAP_S } from './brush-overlay';
@@ -168,7 +169,7 @@ export class Fire {
     this.played(this.burns.playing());
   }
 
-  /** When (performance.now, ms) the front of the fire of a stroke reaches the point (`x`, `y`, m) of square `i` (`Burns.arrival`). */
+  /** When (scene ms) the front of the fire of a stroke reaches the point (`x`, `y`, m) of square `i` (`Burns.arrival`). */
   arrival(i: number, x: number, y: number): number | null { return this.burns.arrival(i, x, y); }
 
   /** A burn is about to play: the planes shown stay as they are till it does (`play`), or the world steps (`still`). */
@@ -177,18 +178,21 @@ export class Fire {
   /** Whether a burn is about to play or plays now. */
   playing(): boolean { return this.held || this.burns.playing(); }
 
-  /** What the plants' marks read of fire (`planeBinds`) at time `now` (performance.now, ms), as text, but for the time
+  /** What the plants' marks read of fire (`planeBinds`) by the scene clock, as text, but for the time
    * itself (which only the flames read): the planes put and the burns of god mode as they stand. */
-  contents(now: number): string { return [this.written, ...this.burns.uniforms(now, this.last[5], true), this.trailBook.contents()].join(); }
+  contents(): string { return [this.written, ...this.burns.uniforms(scene.ms(), this.last[5], true), this.trailBook.contents()].join(); }
 
-  /** The world stepped: the burns have burnt out, and the fire shown is the core's own (each burn kept still lies
-   * about its strike). */
-  still(): void { this.burns.still(); this.held = false; this.before = null; }
+  /** The world stepped: the burns whose front is done have burnt out, and the fire shown is the core's own (each burn kept
+   * still lies about its strike); a burn whose front still plays goes on over the frames of the months. */
+  still(): void { this.burns.still(scene.ms()); this.held = false; this.before = null; }
 
-  /** While a burn plays or its hot ground cools, whether the map is to be drawn anew at time `now` (performance.now,
-   * ms): its front further on, its ground cooler; once one played out, `played` is told. */
-  step(now: number): boolean {
-    const { redraw, ended } = this.burns.step(now, this.last[5]);
+  /** The stroke was undone: every burn has burnt out. */
+  undone(): void { this.burns.endAll(); this.held = false; this.before = null; }
+
+  /** While a burn plays or its hot ground cools, whether the map is to be drawn anew by the scene clock
+   * (burns.ts): its front further on, its ground cooler; once one played out, `played` is told. */
+  step(): boolean {
+    const { redraw, ended } = this.burns.step(scene.ms(), this.last[5]);
     if (ended) this.played(false);
     return redraw;
   }
@@ -226,7 +230,7 @@ export class Fire {
     }
     const u = new Uniforms(FIRE_VEC4S).vec4(this.cellM, this.w, this.h).vec4(...frame.slice(0, 4)).vec4(...frame.slice(4))
       .vec4((now / 1000) % TIME_WRAP_S, this.never, share);
-    const burns = this.burns.uniforms(now, this.last[5]);
+    const burns = this.burns.uniforms(scene.ms(), this.last[5]);
     for (let k = 0; k < burns.length; k += 4) u.vec4(...burns.slice(k, k + 4));
     this.trails(u, frame, px);
     if (!this.noSmoke) { this.noSmoke = gpu.texture('fire', 1, 1, SMOKE_FORMAT); gpu.write(this.noSmoke, new Uint8Array(4)); }
