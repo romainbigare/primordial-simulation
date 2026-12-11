@@ -196,8 +196,8 @@ fn state_on(at: vec2f, g: Tiled, cs: Corners, cut: f32, form: vec3f, drift: f32,
   if (g.h - cut > 0.0) { p.wet = max(p.wet, FLOOD_WET * ease(-FLOOD_WET_M, 0.0, over_flood)); }
   // The ground's temperature is its cell's at the cell's mean height, less the air's fall with height above it.
   p.t = ground.y - ground.z * (g.h - ground.x);
-  p.snow = covered * unmelted(p.t, land.time.z);
-  p.snow_m = snow_depth(ground.w, p.t, land.time.z);
+  p.snow = covered * unmelted(p.t, land.shows.x);
+  p.snow_m = snow_depth(ground.w, p.t, land.shows.x);
   p.bares = snow_bares(form.yz, g.h - ground.x + drift, form.x);
   return p;
 }

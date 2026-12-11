@@ -185,6 +185,7 @@ impl Config {
                 p.kernel_near, p.kernel_far, p.kernel_far_share
             )
         })?;
+        require((0.0..1.0).contains(&p.hydraulic), || format!("hydraulic ({}) must be from 0 to below 1", p.hydraulic))?;
         let light = p.light_yield;
         require(light > 0.0 && light <= 1.0, || format!("light_yield ({light}) must be above 0 and at most 1"))
     }

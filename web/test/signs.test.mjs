@@ -58,13 +58,14 @@ test('a count packs in glyphs the card reads back, four at most', () => {
   assert.deepEqual([7, 48, 1234, 15600, 3400000].map(back), ['7', '48', '1.2k', '16k', '3.4M']);
 });
 
+const APART_M = 100;
 const plan = (animal, members, x, y, style = 0) => ({ animal, members, x, y, radius: 0, style, lead: null });
 
 test('a new layout comes in over the old: signs that stay move, new ones come whole, left-out ones fade out', () => {
   const list = new kit.SignList();
-  list.replace([plan(1, 10, 100, 100), plan(2, 20, 5000, 5000)], 10, CELL_M, 300);
+  list.replace([plan(1, 10, 100, 100), plan(2, 20, 5000, 5000)], 10, CELL_M, 300, APART_M);
   assert.ok(list.signs.every(s => s.gone < 0));
-  list.replace([plan(1, 12, 160, 100), plan(3, 5, 9000, 9000)], 20, CELL_M, 300);
+  list.replace([plan(1, 12, 160, 100), plan(3, 5, 9000, 9000)], 20, CELL_M, 300, APART_M);
   const by = a => list.signs.find(s => s.animal === a);
   assert.deepEqual([by(1).fromX, by(1).fromY, by(1).movedAt], [-60, 0, 20]);
   assert.equal(by(3).gone, -1);
@@ -75,12 +76,12 @@ test('a new layout comes in over the old: signs that stay move, new ones come wh
 
 test('a sign that went is let go once it has faded, and the list holds the signs in numbers the card reads', () => {
   const list = new kit.SignList();
-  list.replace([plan(1, 10, 100, 100)], 10, CELL_M, 300);
-  list.replace([], 20, CELL_M, 300);
+  list.replace([plan(1, 10, 100, 100)], 10, CELL_M, 300, APART_M);
+  list.replace([], 20, CELL_M, 300, APART_M);
   assert.equal(list.signs.length, 1);
-  list.replace([], 20 + kit.SIGN_FADE_S + 1, CELL_M, 300);
+  list.replace([], 20 + kit.SIGN_FADE_S + 1, CELL_M, 300, APART_M);
   assert.equal(list.signs.length, 0);
-  list.replace([plan(7, 1234, 2500, 4100, 2)], 50, CELL_M, 300);
+  list.replace([plan(7, 1234, 2500, 4100, 2)], 50, CELL_M, 300, APART_M);
   const { rows } = list.fill();
   assert.equal(rows, 1);
   assert.deepEqual([...list.data.slice(0, 4)], [1, 2, 500, 100]);
@@ -90,4 +91,17 @@ test('a sign that went is let go once it has faded, and the list holds the signs
 
 test('the move is eased from 0 to 1 over its time', () => {
   assert.deepEqual([kit.moveShare(-1), kit.moveShare(0), kit.moveShare(kit.SIGN_MOVE_S / 2), kit.moveShare(kit.SIGN_MOVE_S), kit.moveShare(99)], [0, 0, 0.5, 1, 1]);
+});
+
+test('no two signs stand within the apart distance, a sign that goes included: one that goes where another comes is let go at once', () => {
+  const list = new kit.SignList(), stands = () => list.signs.filter(s => s.style !== kit.SIGN_RIDER);
+  list.replace([plan(1, 10, 1000, 1000), plan(2, 20, 5000, 5000)], 10, CELL_M, 300, APART_M);
+  // (Animal 1 is left out; animal 3 comes 60 m from it; animal 2 is left out far from any that comes.)
+  list.replace([plan(3, 30, 1060, 1000)], 20, CELL_M, 300, APART_M);
+  assert.deepEqual(list.signs.map(s => [s.animal, s.gone < 0]).sort(), [[2, false], [3, true]]);
+  // (A sign that went and still fades is let go too once another comes over it.)
+  list.replace([plan(4, 5, 5040, 5000)], 20.2, CELL_M, 300, APART_M);
+  const near = stands().flatMap((a, i) => stands().slice(i + 1).filter(b => Math.hypot(a.x - b.x, a.y - b.y) < APART_M));
+  assert.equal(near.length, 0);
+  assert.ok(!list.signs.some(s => s.animal === 2));
 });

@@ -42,8 +42,7 @@ pub(super) fn light(
     let (dh, pace) = (chem.dh(p.light), rx.relative_rate(t, ph.t_cat));
     let mut x = [0.0; SLOTS];
     for q in 0..s.len() {
-        let need = s[q].dna.moist;
-        let cap = s[q].dna.light * need * pace * s[q].act * dt;
+        let cap = s[q].dna.capacity(pace, s[q].act) * dt;
         let lit = |f: f64| per * s[q].abs * f * ph.light_yield / dh;
         // Only its roots that get the oxidising gas draw the liquid its pores lose (`Slot::work`): the rest close.
         x[q] = if s[q].roots < 1.0 { lit(s[q].shade).min(cap * s[q].living).max(0.0) * gas * s[q].work } else { 0.0 };

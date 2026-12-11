@@ -571,7 +571,7 @@ water's light that shows through the plant cover drawn over it (the cover blends
 shadow darkens the change, a crown hides it); the map is not drawn again. Both read the same function of the same bytes, so a picture drawn at a time and the picture moved to that time
 agree; so the pass reads the wind each picture was drawn with, never a later frame's (`land.ts` `stillBinds`). Every
 frame that shows pictures on the screen lights each of them so (`map.ts` `lit`): while the world plays and
-its pictures fade in over each other, the water moves on at its own pace, as the live layer does. The beat stops where
+its keyframes fade in over each other, the water moves on at its own pace, as the live layer does. The beat stops where
 the page is hidden, no moving water is in view, the view moves or the card cannot keep up (`WaterPace`, `pace.ts`). The animals' beat follows the same rule: while a body that steps is at least 12 pixels long the live layer beats at up to 30 a second, stepped down by the time a beat takes (`GaitPace`, `pace.ts`); where no body moves it beats when the next key begins or ends; where the map is drawn at fewer pixels than the screen's it beats at the slowest step (`creatures.ts` `moving`, `slow`).
 
 The table, the samples' flows and the floods hold both frames in one texture (the frame before under the latest), so a
@@ -590,7 +590,11 @@ as take the card a quarter of the blend's time (`MapView.keyCount`, from the tim
 over the last by an even fade of the picture over the time between them. The keyframes are drawn by the numbers, so the
 snow line, the waterline and the marks move; the fade between two close ones hides the steps. A card that cannot draw
 one in time skips it, and a card that draws the map at fewer pixels than the screen's has one keyframe (the latest
-frame, in over the frame before by the same even fade, as a pixel fade does). `Between.nextKey` is the one timer for
+frame, in over the frame before by the same even fade). Only a change of the world fades. What an asset brings (a ground
+tile, a layer of the ground's detail, a program made, a sharper picture of the view at rest, a picture drawn anew as the
+view moves) shows whole at once, in the same frame, with no fade: where a keyframe's fade runs when one comes, the map
+is drawn at the share the screen shows now (`keyframe`), shown at once, and the next keyframe fades in over that picture.
+The signs and the lines fade in and out where the herds change, which is a change of the world. `Between.nextKey` is the one timer for
 every timed layer: none asks for a redraw of its own. **Planned:** event markers in plain words ("Year 3,410: first metal tools
 (≈ bronze)").
 
@@ -609,13 +613,13 @@ genes. **Planned:** the Earth name with its badge, the local name, what it is ma
 
 ### 10.9 The live layer
 
-The map is two layers. The **slow layer** (ground, plants, snow, soil) is drawn into a picture, and the pictures fade into
+The map is two layers. The **slow layer** (ground, plants, snow, soil) is drawn into a picture, and the keyframes of the blend fade into
 each other by the world's frames (`web/src/map.ts`, `web/src/between.ts`). The **live layer** (animals, flames, a flood's moving water) is drawn on the screen over the picture shown, at every frame, from the page's own clock (`between.live`): a herd
 walks, a flame flickers and a fire front creeps, and nothing of it is part of the fade (`web/src/live-pass.ts`). The slow
 layer still stands in front: beside its colour the plants' cover writes a **depth** into a second target of the same
 size (`web/shaders/lib/live_depth.wgsl`: how far south of the pixel the front-most tree's foot lies, how much the trees
 cover it, the shadows laid there). A live thing reads it at its own pixel (`lib/trees_read.wgsl`) and is hidden by the
-trees whose foot lies as far south as its own. While a picture fades in over another, the depth is the newer picture's:
+trees whose foot lies as far south as its own. While a keyframe fades in over another, the depth is the newer picture's:
 a depth is a number and cannot be blended, and the newer picture is the one the slow layer ends on. The live layer runs
 only while a thing of it is in view and moving; it then redraws only itself over the picture it keeps, at a beat of the
 page's one real-time timer (`web/src/ticks.ts`), and only where the map is drawn at the screen's own pixels, but for an

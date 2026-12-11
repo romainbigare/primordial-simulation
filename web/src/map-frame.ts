@@ -116,11 +116,6 @@ function drawGpu(st: MapState, gpu: HeldGpu, xs: number[], d: number, moving: 'q
   gpu.begin();
   st.layer?.prepare(gpu, ox, oy, s, k, d, st.cv.clientWidth, st.cv.clientHeight, fireTime(), waiting);
   parts?.mark();
-  // While a tile of the ground fades in, the map is drawn again at each frame; none fades where the card cannot
-  // draw a frame at the screen's pixels in time (it would draw nothing but fades while tiles come).
-  if (st.land) st.land.tiles.fades = r >= 1;
-  const fading = st.land?.tiles.fading(performance.now()) ?? false;
-  if (fading) st.invalidate();
   const p = drawMap(st, gpu, { into: picture, data: motion?.data, copies: motion?.copies }, xs, k, d, [tw, th], waiting);
   p.end();
   parts?.mark();
@@ -138,11 +133,11 @@ function drawGpu(st: MapState, gpu: HeldGpu, xs: number[], d: number, moving: 'q
   if (moving) return;
   // The ground's detail is held only while the view is close enough to show it.
   detailSeen(st.cellM / (s * d));
-  if (r < 1 && !fading && !waiting.length) {
+  if (r < 1 && !waiting.length) {
     st.resting = true;
     st.restOf = st.viewKey(xs);
     st.sharpTimer = schedule.after(REST_MS, () => { st.resting = false; sharpenSoon(st, xs, d); });
-  } else if (r >= 1 && !fading && !waiting.length) aroundSoon(st);
+  } else if (r >= 1 && !waiting.length) aroundSoon(st);
   drawWhenMade(st, gpu, waiting);
   betweenSoon(st);
 }

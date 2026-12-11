@@ -44,10 +44,11 @@ function sharpen(st: MapState, job: Sharpening): void {
   if (!job.tiles.length) {
     st.sharpening = null; st.sharpOf = job.key;
     st.sharp = job.into;
-    // (Sharp over the softer picture of the view it replaces, or the last frame's, which it comes in over.)
-    const before = st.last;
+    // (Sharp over the softer picture of the view it replaces: whole at once, with no fade, but for the keyframe of the
+    // world's blend it began at, which comes in over the picture before.)
     st.last = picOf(st.sharp, job.cam, job.d, st.lookKey(), job.motion);
-    present(st, gpu, before ? [before] : null);
+    present(st, gpu, st.fadeFrom);
+    st.fadeFrom = null;
     aroundSoon(st);
   }
   gpu.submit();
