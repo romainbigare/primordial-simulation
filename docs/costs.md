@@ -106,6 +106,7 @@ than the 1.5 s a held meteor shower waits between settles; at 32 it is not.
 | Bytes of one frame posted | 3.3 MB, 4.3 MB with the discharge; at most 4 a second |
 | Page's GPU memory (MB, view far, no detail) | 108 to 111: tiles 72, land 16, water 7, picture 4.5, cover 4 to 8, trees 3 |
 | Page's JS heap (MB) | 58 |
+| The signs (`web/src/signs.ts`) | 1 draw call; 48 bytes a sign in the data texture, 12288 bytes a row of 256 signs, up to 16384 signs (768 KB); written only when the list changes (a pan, a zoom and a fade write 0); the layout runs as a task of at most 3 ms |
 | At size 64 | world 356 to 368 MB; a month 560 to 750 ms; `frame` 89 ms, 12.6 MB table; `discharge` 56 ms, 4.2 MB |
 
 The page numbers are made with software GL (llvmpipe), which gives no GPU time a frame (`gpu` reads `-`), and with the
