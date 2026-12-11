@@ -1,5 +1,5 @@
 //! The air's rise over the ground (laws.md 1.5): the low wind over each air node (`low_wind`), how much air it lifts or
-//! lets sink where it climbs or descends the ground (`rise`), and what that does to the vapour the rain law finds
+//! lets sink where it climbs or descends the ground (`Lift`), and what that does to the vapour the rain law finds
 //! saturating a node (`saturates`). Air that rises carries its lower half's vapour up, where the cold air holds less of
 //! it, and what it cannot hold condenses; air that sinks brings the upper half's dry air down, and the lower air holds
 //! less than it would (the linear theory of rain over the ground, Smith and Barstad 2004). The rain law reads the rise
@@ -41,20 +41,35 @@ pub(super) fn felt(w: &World, s: &Scratch, ends: &[End]) -> Vec<[f64; 2]> {
         .collect()
 }
 
-/// Each air node's rising mass flux, mol/s (sinking where below 0): over each of its cells the low wind of the node
-/// (`low_wind`) climbing the ground's rise along it, the surface the air touches (`Scratch::head`, the liquid's on the
-/// liquid) fitted to the bordering cells (`wind::gradient`), lifting the air at the ground's density (the column's mol
-/// over its area and its scale height) over the cell's area.
-pub(super) fn rise(w: &World, s: &Scratch, wind: &[[f64; 2]]) -> Vec<f64> {
-    let (cells, air) = (w.mesh.cells(), w.mesh.level(AIR));
-    let slope = gradient(cells, &s.head, &[]);
-    let mut rise = vec![0.0; air.n()];
-    for (i, d) in slope.iter().enumerate() {
-        let j = w.mesh.up(i, 0, AIR);
-        let dense = s.nt[j] / (air.area()[j] * super::node_scale_height(s, j, w.cfg.gravity));
-        rise[j] += dense * (wind[j][0] * d[0] + wind[j][1] * d[1]) * cells.area()[i];
+/// What the ground makes each air node lift its air by, per m/s of wind of the day (`Lift::at`): its rise gain, mol/m
+/// [east, south].
+pub(super) struct Lift {
+    gain: Vec<[f64; 2]>,
+}
+
+impl Lift {
+    /// The gain of each air node: over each of its cells the climb of the ground along each way, the surface the air
+    /// touches (`Scratch::head`, the liquid's on the liquid) fitted to the bordering cells (`wind::gradient`: m/m [east,
+    /// south]), times the cell's area and the air's density at the ground (the column's mol over its area and its scale
+    /// height).
+    pub(super) fn of(w: &World, s: &Scratch) -> Lift {
+        let (cells, air) = (w.mesh.cells(), w.mesh.level(AIR));
+        let slope = gradient(cells, &s.head, &[]);
+        let dense: Vec<f64> = (0..air.n()).map(|j| s.nt[j] / (air.area()[j] * super::node_scale_height(s, j, w.cfg.gravity))).collect();
+        let mut gain = vec![[0.0; 2]; air.n()];
+        for (i, d) in slope.iter().enumerate() {
+            let j = w.mesh.up(i, 0, AIR);
+            let by = dense[j] * cells.area()[i];
+            gain[j] = [gain[j][0] + by * d[0], gain[j][1] + by * d[1]];
+        }
+        Lift { gain }
     }
-    rise
+
+    /// Each node's rising mass flux, mol/s (sinking below 0), for the low wind per node plus the eddies' wind of the day,
+    /// which is the same at every node (m/s [east, south]): linear in the wind.
+    pub(super) fn at(&self, low: &[[f64; 2]], eddies: [f64; 2]) -> Vec<f64> {
+        self.gain.iter().zip(low).map(|(g, l)| g[0] * (l[0] + eddies[0]) + g[1] * (l[1] + eddies[1])).collect()
+    }
 }
 
 /// The vapour of a gas that saturates a node's air for the rain law, mol, from what saturates it at its mean ground,
@@ -77,7 +92,18 @@ pub(super) fn saturates(full: f64, rise: f64, lower: f64, split: f64, tau: f64) 
 
 #[cfg(test)]
 mod tests {
-    use super::saturates;
+    use super::{saturates, Lift};
+
+    /// A level node lifts nothing in any wind, still air lifts nothing, and the lift is linear in the wind.
+    #[test]
+    fn the_lift_is_linear_in_the_wind_and_nil_on_level_ground() {
+        let lift = Lift { gain: vec![[0.0; 2], [3.0, -1.0]] };
+        let at = |w: [f64; 2], e: [f64; 2]| lift.at(&[w, w], e);
+        assert!(at([5.0, -2.0], [1.0, 1.0])[0] == 0.0 && at([0.0; 2], [0.0; 2])[1] == 0.0);
+        let (a, b, ab) = (at([1.0, 2.0], [0.0; 2])[1], at([-3.0, 0.5], [0.0; 2])[1], at([-2.0, 2.5], [0.0; 2])[1]);
+        assert!((a + b - ab).abs() < 1e-12);
+        assert!((at([1.0, 2.0], [-1.0, 0.5])[1] - at([0.0, 2.5], [0.0; 2])[1]).abs() < 1e-12);
+    }
 
     /// Air that neither rises nor sinks saturates at what saturates it at its mean ground; rising air saturates sooner
     /// and sinking air later, the more the more of its lower half changes places with its upper half, by as much as the

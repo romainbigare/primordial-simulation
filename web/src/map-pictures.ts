@@ -1,9 +1,8 @@
 // The pictures the map was drawn into: the textures in turn, which are shown and which may be drawn into, and the fade by
-// which a new picture comes in over what the screen showed.
+// which a keyframe of the world's blend comes in over the last. Every other picture shows whole at once.
 import { Format, Gpu, HeldGpu, Texture } from './gpu';
 import { schedule } from './schedule';
 import { compose } from './map-compose';
-import { FADE_MS } from './map-state';
 import type { MapState } from './map-state';
 import type { Pic } from './map-types';
 
@@ -42,29 +41,28 @@ export function stopPictures(st: MapState): void {
 
 /** Show on the screen pictures `pics` (those of this look, in order, each over the last) where the camera puts the
  * squares they hold now, over the map's background; the sharp picture being drawn of the view before is stopped. A
- * picture drawn anew as the view moves that is still coming in (`present`) goes on coming in over what it came in
- * over, moved alike, at the next frames. */
+ * keyframe still coming in (`present`) goes on coming in over what it came in over, moved alike, at the next frames. */
 export function showMoved(st: MapState, gpu: HeldGpu, pics: (Pic | null)[]): void {
   stopPictures(st);
   schedule.cancel(st.fadeFrame);
   const look = st.lookKey(), f = st.fade, a = faded(st);
-  st.fadeFrom = pics.filter((p): p is Pic => p?.look === look);
   if (f && a < 1 && st.last?.look === look) {
     compose(st, gpu, [...f.from.filter(p => p.look === look), st.last], a);
     st.redraw();
   } else {
     st.fade = null;
-    compose(st, gpu, st.fadeFrom, 1);
+    compose(st, gpu, pics.filter((p): p is Pic => p?.look === look), 1);
   }
   gpu.submit();
 }
 
-/** Show the last picture drawn: where `from` is given (what the screen showed before it), it comes in over that in
- * the time `nextFade` asks (`FADE_MS` but for a keyframe of the world's blend), a frame at a time; a fade under way goes on from
- * what it came in over. */
+/** Show the last picture drawn: where `from` is given (what the screen showed before it: a keyframe of the world's
+ * blend), it comes in over that in the time `fadeMs`, a frame at a time, and a fade under way goes on from what it came
+ * in over; else it shows whole at once and ends a fade under way (it was drawn at the share the screen shows,
+ * `keyframe`). */
 export function present(st: MapState, gpu: HeldGpu, from: Pic[] | null): void {
-  if (from?.length && !st.fade) st.fade = { from, at: performance.now(), ...st.nextFade };
-  st.nextFade = { ms: FADE_MS, even: false };
+  if (!from?.length) st.fade = null;
+  else if (!st.fade) st.fade = { from, at: performance.now(), ms: st.fadeMs };
   schedule.cancel(st.fadeFrame);
   const paint = () => {
     const look = st.lookKey(), last = st.last;
@@ -78,11 +76,11 @@ export function present(st: MapState, gpu: HeldGpu, from: Pic[] | null): void {
   paint();
 }
 
-/** How far the fade under way has come now, as the share the picture shown covers what it comes in over: eased in
- * and out, or at an even pace (`nextFade`); 1 where none is under way. */
-function faded(st: MapState): number {
-  const f = st.fade, a = f ? Math.min(1, (performance.now() - f.at) / f.ms) : 1;
-  return f?.even ? a : a * a * (3 - 2 * a);
+/** How far the fade under way has come now, as the share the picture shown covers what it comes in over, at an even
+ * pace (`fadeMs`); 1 where none is under way. */
+export function faded(st: MapState): number {
+  const f = st.fade;
+  return f ? Math.min(1, (performance.now() - f.at) / f.ms) : 1;
 }
 
 /** Texture `t`, or a new one where it is not `w` x `h`, for a picture, with its mip levels (a picture shown smaller

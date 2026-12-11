@@ -816,13 +816,20 @@ balance, taking the heat it held at the node's temperature:
   share condenses, so the node's mean stays under saturation. Evaporation reads the node's mean vapour.
 - **The ground lifts the air** (`air::rise`): the low wind (`rise::low_wind`) is the overturning's lower half (1.6),
   `wind` times the warmth's gradient the node feels (`rise::felt`: the planet's where the edges are open, the node's own
-  where it is a block alone, else none), down it inside the month's cell and turned by the spin. Where it climbs the
-  surface the air touches it lifts air at the ground's density; where it descends it lets air sink. In `rain_time` the
+  where it is a block alone, else none), down it inside the month's cell and turned by the spin. Each step finds per
+  node its gain (`rise::Lift`): over its cells the ground's slope along each way (the surface the air touches, fitted to
+  the bordering cells) times the cell's area and the air's density at the ground. The wind is the low wind plus the
+  eddies' wind of the day (1.6), so the lift turns with the weather from day to day. Where it climbs the surface the
+  wind lifts air at the ground's density; where it descends it lets air sink. In `rain_time` the
   share f = min(1, |lift| × `rain_time` / the lower half's mol) of the lower air swaps with the upper half, which holds
   ρ = split / (1 − split) of its vapour per mol (`Scratch::split`): rising air saturates at full × (1 − f (1 − ρ)),
   sinking air at full / (1 − f (1 − ρ)) (`rise::saturates`; Smith and Barstad 2004). Nothing is kept: it changes only
-  what the rain law sees in the step. **Known limits:** the lift is summed per node, so a node that holds a windward coast
-  rains more over its sea too. There are no westerlies of the middle latitudes (Vallis 2017, 15), so the wet side of a
+  what the rain law sees in the step. **Known limits:** the lift is summed per node, so a node that holds a windward
+  coast rains more over its sea too. The eddies' wind is read at the map's middle, one for the whole map, so the whole
+  island climbs or sinks in the same wind on a day; the rain's drift, `World::low_wind`, the page and the flames read
+  the step's mean low wind. The lift runs for all of `rain_time` however fast the wind crosses the node (the air pool
+  of a node is not advected), so a small climb in a strong wind reaches f = 1 as a high one does: the rain follows the
+  sign of the climb more than its height. There are no westerlies of the middle latitudes (Vallis 2017, 15), so the wet side of a
   range is its east there, and the low wind is weaker than the measured trades (1.6).
 - **The day** (`rain::Pool`): each block's vapour follows what its cells evaporate and what its nodes rain; both are
   linear in the vapour between two ratios at which a place starts or stops raining, so the day goes exactly from one such
@@ -944,6 +951,13 @@ air north or south (`Weather`).
   The slow part is what a top layer of `h_mix` sums of the same weather and lets go over its heat per K over `top_damp`,
   at sqrt(`eddy_time` / τ) of the fast part's spread (Hasselmann 1976; Frankignoul and Hasselmann 1977). A point reads
   the four lattice points about it, weights over their root sum of squares, so its spread is one everywhere.
+- **The wind of the day** (`Weather::wind`): the ground's lift (1.5) reads the eddies' wind at the map's middle, one for
+  the whole map: toward the south the field times `eddy_speed` with its sign turned (the field is the speed toward the
+  north), and toward the east a second field of the same kind (`rng::Purpose::WeatherEast`), the fast part alone, times
+  `eddy_speed`: the slow part is a liquid's memory of heat moved across the mean isotherms, which an east-west
+  displacement does not move. `eddy_speed` holds for each horizontal part (the eddies taken as isotropic; the east-west
+  value is not checked against a measurement). A day's value reads only its own draws, so it is the same on any count of
+  threads. None where the world has no weather: the wind of the day is the low wind.
 - Its displacement is the eddies' mixing length sqrt(`mix` × `eddy_time`) (Taylor 1922), its speed `eddy_speed`; soft
   weather (`worldgen::terrain::soft_weather`, `--weather soft`) takes sqrt(`mix` / `eddy_time`). Their ratio, about a
   day, is the eddy's 1 / ω (a wave of about 6 days).
@@ -962,8 +976,8 @@ air north or south (`Weather`).
   part of the eddies' net flux.
 - None on a globe (its edges read the strip's last year as the climate) and none on a world alone in one block.
   **Known limits:** inside a block the flow does nothing. Each half carries its sender's air, so the flow also mixes heat
-  down the gradient whatever its sign. Rain inside a day is as smooth as the lift. The east-west displacement is not
-  drawn. The slow part acts on every world, over land too.
+  down the gradient whatever its sign. Rain inside a day is as smooth as the lift. The east-west field is a wind at the map's
+  middle only: its displacement is not drawn and it lifts no node's air. The slow part acts on every world, over land too.
 
 ### 1.7 Each law takes one step
 An explicit step is safe while `dt Σ g / cap` of each node stays within 1/2 (no pattern changes sign in a step;

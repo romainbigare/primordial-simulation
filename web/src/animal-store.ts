@@ -171,8 +171,8 @@ function packHeard(e: MessageEvent<{ job: number; frame?: number; cells?: Head['
 function roomFor(load: Load, head: Head): void {
   const sizes: Size[] = head.cells.map(c => [c.w + SPRITE_GAP, c.h + SPRITE_GAP]);
   const got = (packBook ??= new Book(SPRITE_LAYERS, SPRITE_SIDE)).add(load.key, load.pack === 'base' ? `${load.ent}` : null, sizes, ++packClock, k => packsKept.has(k) || [...packsComing.values()].some(l => l.key === k));
-  if (!got) return giveUp(load, 'no roomFor', false);
   packsLeft(got.evicted);
+  if (!got.places) return giveUp(load, 'no roomFor', false);
   spriteArray ??= spriteCard!.gpu.texture('animals', SPRITE_SIDE, SPRITE_SIDE, 'rgba8unorm-srgb', SPRITE_LAYERS, SPRITE_LEVELS);
   load.head = head;
 }

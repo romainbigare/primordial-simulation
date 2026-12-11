@@ -98,8 +98,9 @@ export class Book {
 
   /** Place the rectangles `sizes` as pack `key`, last used at `stamp`; `group` names the kind it is a size of (null: none). Where the array has no room, the packs not `kept` leave, the
    * least used first, except the last pack of a group (the bigger sizes of a kind leave before its smallest), until it has:
-   * they are named in `evicted` (in the order they left). None (nothing laid, nothing left): even with every pack that is not kept gone there is no room. */
-  add(key: string, group: string | null, sizes: Size[], stamp: number, kept: (key: string) => boolean): { places: Place[]; evicted: string[] } | null {
+   * they are named in `evicted` (in the order they left). No `places` (nothing laid): even with every pack that may leave gone there is no room; the packs that left on
+   * the way are named in `evicted` all the same, since they are out of the array. */
+  add(key: string, group: string | null, sizes: Size[], stamp: number, kept: (key: string) => boolean): { places: Place[] | null; evicted: string[] } {
     const evicted: string[] = [];
     for (;;) {
       const places: Place[] = [];
@@ -111,7 +112,7 @@ export class Book {
       if (places.length === sizes.length) { this.packs.set(key, { key, group, places, sizes, stamp }); return { places, evicted }; }
       places.forEach((p, i) => this.shelves.free(p, sizes[i][0]));
       const out = [...this.packs.values()].filter(l => !kept(l.key) && !(l.group !== null && this.groupSize(l.group) === 1)).sort((a, b) => a.stamp - b.stamp)[0];
-      if (!out) return null;
+      if (!out) return { places: null, evicted };
       this.remove(out.key);
       evicted.push(out.key);
     }

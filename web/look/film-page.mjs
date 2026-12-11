@@ -9,10 +9,9 @@ export const pause = paused => { window.__film.paused = paused; };
 export function watch() {
   const e = window.__ew, god = e.god, live = e.live, events = [];
   window.__film = { events, undrawn: new Set(), paused: false };
-  // A new tile of the ground, and a picture that follows another, fade in by the clock (ground.ts `fading`, map-pictures.ts `faded`), which
-  // stands still: a fade would never end, and the map would redraw itself for ever. Tiles and pictures come in whole.
-  Object.defineProperty(e.land.tiles, 'fades', { get: () => false, set: () => {}, configurable: true });
-  Object.defineProperty(e.map.st, 'nextFade', { get: () => ({ ms: 1e-6, even: true }), set: () => {}, configurable: true });
+  // A keyframe of the world's blend fades in by the clock (map-pictures.ts `faded`), which stands still: a fade would
+  // never end. Pictures come in whole.
+  Object.defineProperty(e.map.st, 'fadeMs', { get: () => 1e-6, set: () => {}, configurable: true });
   // The map is drawn at the screen's own pixels, never at fewer: a frame at fewer pixels rests, then draws sharp by a timer of the page's
   // clock (schedule.ts), which stands still, so on a card that measures slow the picture would never be whole.
   e.map.st.pace.share = 1;

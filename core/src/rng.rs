@@ -36,6 +36,8 @@ pub enum Purpose {
     Burn,
     /// The make of the loose ground a stroke of an edit lays (`World::draw_make`)
     Edit,
+    /// The weather's east-west daily draws at each point of its lattice (`flow::air::weather`)
+    WeatherEast,
 }
 
 /// The number of values of a 16-bit uniform.

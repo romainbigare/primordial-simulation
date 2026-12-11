@@ -36,15 +36,15 @@ fn cells_smooth(k: i32, s: vec2f) -> vec4f {
   return sum;
 }
 
-// The layers the page names at `at`, m from the map's north-west corner: of its tile at the view's depth inside its
-// window, else of its coarsest tile.
+// The layer the page names at `at` (its x), m from the map's north-west corner: of its tile at the view's depth inside
+// its window, else of its coarsest tile.
 fn page_at(at: vec2f) -> vec4f {
   let window = textureLoad(pages, vec2i(0, 0), 0);
   let c = vec2i(floor(at / (land.map.x * land.tiles.x / exp2(land.tiles.z - land.map.w)))) - vec2i(window.xy);
   if (all(c >= vec2i(0)) && all(c < vec2i(window.zw))) { return textureLoad(pages, c + vec2i(0, 1), 0); }
   return coarse_page(at);
 }
-// The layers the page names at `at` of its coarsest tile.
+// The layer the page names at `at` (its x) of its coarsest tile.
 fn coarse_page(at: vec2f) -> vec4f {
   let window = textureLoad(pages, vec2i(0, 0), 0);
   let coarse = textureLoad(pages, vec2i(1, 0), 0);
@@ -78,21 +78,15 @@ fn flat_ground(at: vec2f) -> Tiled {
 }
 
 // The ground at `at`, m from the map's north-west corner (`read_tile`, with `spline`): from the tile the page names
-// there, fading in over the one before it; before any tile came, the cells' mean heights, flat.
+// there, whole at once; before any tile came, the cells' mean heights, flat.
 fn ground_at(at: vec2f, spline: bool) -> Tiled {
   let page = page_at(at);
   if (page.x < 0.0) { return flat_ground(at); }
   let row = textureLoad(tile_of, vec2i(i32(page.x), 0), 0);
-  let shown = with_moved(read_tile(i32(page.x), row, at, spline), i32(page.x), at);
-  let came = row.w;
-  let w = clamp((land.time.x - came) / land.time.y, 0.0, 1.0);
-  if (w >= 1.0 || page.y < 0.0) { return shown; }
-  let under = with_moved(read_tile(i32(page.y), textureLoad(tile_of, vec2i(i32(page.y), 0), 0), at, spline), i32(page.y), at);
-  return Tiled(mix(under.h, shown.h, w), mix(under.slope, shown.slope, w), mix(under.twi, shown.twi, w), mix(under.d, shown.d, w), mix(under.d_slope, shown.d_slope, w), shown.channel, shown.ends, mix(under.water, shown.water, w), mix(under.sd, shown.sd, w), shown.along, shown.lean, shown.texel);
+  return with_moved(read_tile(i32(page.x), row, at, spline), i32(page.x), at);
 }
 
-// The ground at `at` from its tile alone (`ground_at` without what edits moved since, and with no fade from the tile before
-// it): for what reads no more of the flows (cover_patch.wgsl `patch_of`, herd_marks.wgsl).
+// The ground at `at` from its tile alone (`ground_at` without what edits moved since): for what reads no more of the flows (cover_patch.wgsl `patch_of`, herd_marks.wgsl).
 fn tile_at(at: vec2f) -> Tiled {
   let page = page_at(at);
   if (page.x < 0.0) { return flat_ground(at); }

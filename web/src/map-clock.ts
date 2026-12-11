@@ -5,6 +5,7 @@ import { between } from './between';
 import type { Gpu } from './gpu';
 import { MOVE_REST_MS, keyCount } from './map-policy';
 import type { MapState } from './map-state';
+import { faded } from './map-pictures';
 import { viewOf } from './map-camera';
 
 /** How often a frame drawn without a program not made yet looks whether it is made, ms (`drawWhenMade`). */
@@ -18,7 +19,7 @@ export function drawWhenMade(st: MapState, gpu: Gpu, waiting: string[]): void {
   if (!waiting.length) return;
   st.gpuDue = true;
   const look = () => {
-    if (waiting.every(name => gpu.ready(name))) { st.fadeNext(); st.redraw(); }
+    if (waiting.every(name => gpu.ready(name))) st.redraw();
     else st.madeTimer = schedule.after(MADE_POLL_MS, look);
   };
   st.madeTimer = schedule.after(MADE_POLL_MS, look);
@@ -42,15 +43,32 @@ export function waterWanted(st: MapState): boolean {
 }
 
 /** The keyframe of the world's blend (between.ts) the map shows from now on: the next where it is due, and the picture
- * that follows comes in over the last by an even fade till the clock reaches its share (`nextFade`). A new frame of the
+ * that follows comes in over the last by an even fade till the clock reaches its share (`fadeMs`). A new frame of the
  * world starts the blend at share 0 (what the screen shows) or, where it is shown at once, at 1. The number of keyframes
- * a blend has (`keyCount`) is set here from what a whole draw costs. */
+ * a blend has (`keyCount`) is set here from what a whole draw costs. Only the world's change fades: where no keyframe
+ * is due and a fade runs, the picture drawn (for an asset that came, or a sharper picture) is drawn at the share the
+ * screen shows now, so it shows whole at once (`present`) and the next keyframe fades from it. */
 export function keyframe(st: MapState): void {
-  if (st.keysFor !== between.frames) { st.keysFor = between.frames; st.keyShare = between.running() ? 0 : 1; }
+  const frame = st.keysFor !== between.frames;
+  if (frame) { st.keysFor = between.frames; st.keyShare = between.running() ? 0 : 1; }
   between.setKeys(keyCount(st));
-  const next = between.nextKey(st.keyShare);
-  if (next && next.wait <= 0) { st.keyShare = next.share; st.nextFade = { ms: next.ms, even: true }; st.fadeNext(); }
-  between.show(st.keyShare >= 1 && !between.running() ? null : st.keyShare);
+  const next = between.nextKey(st.keyShare), running = !frame && st.fade !== null && faded(st) < 1;
+  let shown = st.keyShare;
+  if (frame) st.owed = null;
+  if (next && next.wait <= 0) {
+    // (A key due while a fade runs goes on from it: the share on screen is `keyFrom` to `keyShare` by the fade's own run.)
+    if (!st.fade) st.keyFrom = st.keyDrawn;
+    st.keyShare = shown = next.share; st.fadeMs = next.ms; st.fadeNext(); st.owed = null;
+  } else if (st.owed !== null && !running) {
+    // The key an asset's picture cut short is drawn again, with the asset, and fades in over the time that was left.
+    st.keyFrom = st.keyDrawn; st.fadeMs = st.owed; st.owed = null; st.fadeNext();
+  } else if (running) {
+    shown = st.keyFrom + (st.keyShare - st.keyFrom) * faded(st);
+    st.owed ??= Math.max(st.fade!.ms * (1 - faded(st)), 1);
+    st.invalidate();
+  }
+  st.keyDrawn = shown;
+  between.show(shown >= 1 && !between.running() ? null : shown);
 }
 
 /** Draw the next keyframe of the world's blend when its time comes (between.ts `nextKey`), or the layer's next step

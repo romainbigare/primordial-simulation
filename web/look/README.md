@@ -236,8 +236,8 @@ finger does: it turns god mode on, picks the tool by its name, and begins and en
 (`god.ts` `start`, `end`). Nothing of a tool's law is repeated in the tool. A page drawing in software takes seconds a frame, so
 the page's clock is held (`clock.mjs`): the tool's own `performance.now` stands still at each time of the film, and the waves, the
 storm (which time themselves by it) stand where they stand at that time. `Math.random` draws the same numbers each
-run, so two films of one build show one event. With the clock held a fade never ends, so the film draws the ground's tiles and the
-picture that follows another whole, with no crossfade. `--times` takes the times (s) of the pictures in place of `--frames`. `film-page.mjs` holds the functions that run in the page: they watch what god mode
+run, so two films of one build show one event. With the clock held a fade never ends, so the film draws the picture that follows another
+(a keyframe of the world's blend) whole, with no crossfade. `--times` takes the times (s) of the pictures in place of `--frames`. `film-page.mjs` holds the functions that run in the page: they watch what god mode
 asks of the core and what it answers, and read what the page holds (`live.flood`, the waves and the storm shown).
 
 One film is one event at one view: the saved world opened again, the stroke held `hold` s, a picture at each of `--frames` times

@@ -11,7 +11,7 @@ import { between } from './between';
 import { baked } from './animal-form';
 import { Draw, HeldGpu, Pass, Texture, notMade } from './gpu';
 import type { Herd } from './herd-places';
-import { Layout, Layouter } from './herd-layout';
+import { APART_PX, Layout, Layouter } from './herd-layout';
 import { COLOURS } from './herd-colours';
 import { BIND, SIGNS_ACROSS, SIGN_BADGE, SIGN_FADE_S, SIGN_MOVE_S, SIGN_PX, SIGN_RING, SIGN_TEXELS } from './layout';
 import type { LiveFrame, LiveLayer } from './live-pass';
@@ -174,7 +174,7 @@ export class Signs implements LiveLayer {
     const m = this.cellM, plans: SignPlan[] = [];
     for (const g of lay.badges) plans.push({ animal: g.animal, style: SIGN_BADGE, members: g.members, x: g.x * m, y: g.y * m, radius: 0, lead: g.lead });
     for (const d of lay.ringed) plans.push({ animal: d.animal, style: SIGN_RING, members: d.members, x: d.sx * m + d.home[0], y: d.sy * m + d.home[1], radius: d.radius, lead: d });
-    this.list.replace(plans.concat(this.riders), between.live().realS, m, (MATCH_PX * m) / 2 ** lay.level);
+    this.list.replace(plans.concat(this.riders), between.live().realS, m, (MATCH_PX * m) / 2 ** lay.level, (APART_PX * m) / this.view.s);
     this.applied = lay;
     this.pulsing = this.list.signs.some(s => s.gone < 0 && s.animal === this.kind);
     this.busyUntil = performance.now() + 1000 * Math.max(SIGN_FADE_S, SIGN_MOVE_S) + BUSY_SLACK_MS;
