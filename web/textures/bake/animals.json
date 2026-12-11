@@ -224,7 +224,7 @@
    "author": "WildMesh_3D",
    "licence": "CC BY 4.0",
    "source": "https://sketchfab.com/3d-models/f2f60199a0614a438cd8c0432c1b3b8d",
-   "file": "gazelle/scene.gltf",
+   "file": "gazelle/scene.glb",
    "length_m": 1.1,
    "forward": "+z",
    "stand": {
@@ -254,7 +254,7 @@
    "author": "WildMesh_3D",
    "licence": "CC BY 4.0",
    "source": "https://sketchfab.com/3d-models/b6172618aa304473a4cf7b9246c0a218",
-   "file": "roe_deer/scene.gltf",
+   "file": "roe_deer/scene.glb",
    "length_m": 1.2,
    "forward": "+z",
    "stand": {
@@ -284,7 +284,7 @@
    "author": "WildMesh_3D",
    "licence": "CC BY 4.0",
    "source": "https://sketchfab.com/3d-models/b6172618aa304473a4cf7b9246c0a218",
-   "file": "roe_deer/scene.gltf",
+   "file": "roe_deer/scene.glb",
    "length_m": 1.5,
    "forward": "+z",
    "stand": {
@@ -314,7 +314,7 @@
    "author": "WildMesh_3D",
    "licence": "CC BY 4.0",
    "source": "https://sketchfab.com/3d-models/b6172618aa304473a4cf7b9246c0a218",
-   "file": "roe_deer/scene.gltf",
+   "file": "roe_deer/scene.glb",
    "length_m": 1.7,
    "forward": "+z",
    "stand": {
@@ -344,7 +344,7 @@
    "author": "WildMesh_3D",
    "licence": "CC BY 4.0",
    "source": "https://sketchfab.com/3d-models/787834f9caa2474d9f1814b807c072d7",
-   "file": "red_deer/scene.gltf",
+   "file": "red_deer/scene.glb",
    "length_m": 2.1,
    "forward": "+z",
    "stand": {
@@ -763,7 +763,7 @@
    "author": "WildMesh_3D",
    "licence": "CC BY 4.0",
    "source": "https://sketchfab.com/3d-models/bffc3c87d2d148ff8533e1cc8a11c9f1",
-   "file": "grizzly/scene.gltf",
+   "file": "grizzly/scene.glb",
    "length_m": 2.0,
    "forward": "+z",
    "stand": {
@@ -958,7 +958,7 @@
    "author": "WildMesh_3D",
    "licence": "CC BY 4.0",
    "source": "https://sketchfab.com/3d-models/2b4086035df94d9e88fd0f18d34b3872",
-   "file": "donkey/scene.gltf",
+   "file": "donkey/scene.glb",
    "length_m": 1.5,
    "forward": "+x",
    "stand": {
@@ -969,11 +969,6 @@
     "clip": "H_Walk",
     "frames": 8
    },
-   "tint": [
-    2.6,
-    2.3,
-    1.9
-   ],
    "leave": "Saddle",
    "graze": {
     "clip": "H_Eat",
