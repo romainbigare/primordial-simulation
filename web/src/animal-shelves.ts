@@ -2,19 +2,16 @@
 // height, the next to the last, and given back when its pack leaves. A pack is a list of rectangles placed together (`Book.add`); when the array has no room
 // the least used packs that are not kept leave first (`Book`). Pure: no GPU, no files.
 
-/** The texels of clear ground the rectangle of a cell holds about it, in all: a cell's texels begin half of it from the rectangle's corner, so two cells are this far apart
- * and none is within half of it of its layer's edge (the sampler's reads at a mip level never reach another cell's texels). */
-export const GAP = 8;
 /** The multiple of texels a rectangle's size and corner are (so the mip levels of two steps keep a cell's texels in its own). */
 export const ALIGN = 4;
 /** The multiple of texels a shelf's height is (so cells of about one height share a shelf). */
-const SHELF_STEP = 16;
+const SHELF_STEP = 4;
 /** A rectangle shares a shelf that is higher than it by this much at most, texels, or this share of the rectangle's height. */
 const SLACK_PX = 32, SLACK_SHARE = 0.25;
 
 /** The place of a rectangle: its layer and its corner there, texels. */
 export interface Place { layer: number; x: number; y: number }
-/** The size of a rectangle, texels (a cell's box and its `GAP`). */
+/** The size of a rectangle, texels (a cell's box and the clear texels about it). */
 export type Size = [number, number];
 
 /** A row of a layer: from `y`, `h` high, the free stretches along it (`spans`, [from, to) in texels, in order) and how many rectangles lie in it. */
@@ -91,7 +88,7 @@ export class Shelves {
 }
 
 /** A pack of rectangles that lies in the array: where each is, how large, and when it was last drawn from (`Book.touch`). */
-export interface Laid { key: string; places: Place[]; sizes: Size[]; stamp: number }
+export interface Laid { key: string; group: string | null; places: Place[]; sizes: Size[]; stamp: number }
 
 /** The packs in the array, and the room they take. */
 export class Book {
@@ -99,9 +96,10 @@ export class Book {
   readonly shelves: Shelves;
   constructor(layers: number, side: number) { this.shelves = new Shelves(layers, side); }
 
-  /** Place the rectangles `sizes` as pack `key`, last used at `stamp`. Where the array has no room, the packs not `kept` leave, the least used first, until it has:
+  /** Place the rectangles `sizes` as pack `key`, last used at `stamp`; `group` names the kind it is a size of (null: none). Where the array has no room, the packs not `kept` leave, the
+   * least used first, except the last pack of a group (the bigger sizes of a kind leave before its smallest), until it has:
    * they are named in `evicted` (in the order they left). None (nothing laid, nothing left): even with every pack that is not kept gone there is no room. */
-  add(key: string, sizes: Size[], stamp: number, kept: (key: string) => boolean): { places: Place[]; evicted: string[] } | null {
+  add(key: string, group: string | null, sizes: Size[], stamp: number, kept: (key: string) => boolean): { places: Place[]; evicted: string[] } | null {
     const evicted: string[] = [];
     for (;;) {
       const places: Place[] = [];
@@ -110,14 +108,17 @@ export class Book {
         if (!p) break;
         places.push(p);
       }
-      if (places.length === sizes.length) { this.packs.set(key, { key, places, sizes, stamp }); return { places, evicted }; }
+      if (places.length === sizes.length) { this.packs.set(key, { key, group, places, sizes, stamp }); return { places, evicted }; }
       places.forEach((p, i) => this.shelves.free(p, sizes[i][0]));
-      const out = [...this.packs.values()].filter(l => !kept(l.key)).sort((a, b) => a.stamp - b.stamp)[0];
+      const out = [...this.packs.values()].filter(l => !kept(l.key) && !(l.group !== null && this.groupSize(l.group) === 1)).sort((a, b) => a.stamp - b.stamp)[0];
       if (!out) return null;
       this.remove(out.key);
       evicted.push(out.key);
     }
   }
+
+  /** How many packs of group `group` are in the array. */
+  private groupSize(group: string): number { return [...this.packs.values()].filter(l => l.group === group).length; }
 
   /** Pack `key` was drawn from at `stamp`. */
   touch(key: string, stamp: number): void {

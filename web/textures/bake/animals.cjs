@@ -46,8 +46,6 @@ const SMALLEST = SIZES[0];
 // that sets each of a model's `forward` along +z.
 const HEADINGS = [180, 135, 90, 45, 0];
 const FORWARD_TURN = { '+z': 0, '-z': 180, '+x': -90, '-x': 90 };
-// The texels of the array between two cells the page leaves clear (web/src/animal-shelves.ts `GAP`): a pack's cost, the texels of its cells' rectangles, counts them.
-const GAP = 8;
 const here = __dirname;
 
 // A server of the page (sprite.html), three.js (THREE, the folder holding node_modules/three) and the models.
@@ -156,7 +154,7 @@ async function bakeAnimal(p, a) {
   return { sizes, frameOf, at, pixels };
 }
 
-// Write animal `a`'s pack files (`bakeAnimal`'s `made`); the cost of each pack at each size, texels of the array, with their gaps and levels.
+// Write animal `a`'s pack files (`bakeAnimal`'s `made`); the cost of each pack at each size: the texels of its cells' boxes, the sum of their widths and heights, and their number.
 function writePacks(a, made, poses) {
   const cost = {};
   for (const pack of Object.keys(PACKS)) {
@@ -168,7 +166,8 @@ function writePacks(a, made, poses) {
       for (const it of items) for (let y = 0; y < it.size[1]; y++) made.pixels[it.k][s].copy(image, 4 * ((it.at[1] + y) * PACK_WIDTH + it.at[0]), 4 * y * it.size[0], 4 * (y + 1) * it.size[0]);
       const file = `${a.e.name}-${pack}-${s}.png`;
       fs.writeFileSync(path.join(OUT, 'animals', file), png(PACK_WIDTH, height, image, tableChunk(made.frameOf(s), items)));
-      return items.reduce((n, it) => n + (it.size[0] + GAP) * (it.size[1] + GAP), 0);
+      // (The page adds the clear texels it leaves about a cell: texels + gap * edge + gap^2 * cells.)
+      return [items.reduce((n, it) => n + it.size[0] * it.size[1], 0), items.reduce((n, it) => n + it.size[0] + it.size[1], 0), items.length];
     });
   }
   return cost;
@@ -227,7 +226,7 @@ function writePacks(a, made, poses) {
     };
     fs.writeFileSync(doneFile, JSON.stringify(summary));
     summaries.push(summary);
-    console.log('baked', e.name, 'sizes', made.sizes.join(','), 'cells', cells.length, 'cost MB (with levels)', Object.values(cost).map(c => c.map(v => (4 * 1.3125 * v / 2 ** 20).toFixed(1)).join('/')).join(' | '), (Date.now() - t) / 1000, 's');
+    console.log('baked', e.name, 'sizes', made.sizes.join(','), 'cells', cells.length, 'cost MB (with levels)', Object.values(cost).map(c => c.map(v => (4 * 1.3125 * v[0] / 2 ** 20).toFixed(1)).join('/')).join(' | '), (Date.now() - t) / 1000, 's');
   }
   await b.close();
   server.close();

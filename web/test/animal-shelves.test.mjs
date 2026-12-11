@@ -1,6 +1,7 @@
 // The shelves of the animals' array: no two rectangles overlap, none passes the layer or the budget, the least used pack leaves first.
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { readdirSync, readFileSync } from 'node:fs';
 import { plain } from './kit.mjs';
 
 const { Shelves, Book } = new Function(`${plain('animal-shelves')}\nreturn { Shelves, Book };`)();
@@ -28,22 +29,61 @@ test('placed rectangles never overlap and stay inside their layer', () => {
 
 test('the book never holds more than the array, and the least used pack leaves first', () => {
   const book = new Book(1, 128), sizes = [[64, 64], [64, 64]];
-  assert.ok(book.add('a', sizes, 1, () => false));
-  assert.ok(book.add('b', sizes, 2, () => false));
+  assert.ok(book.add('a', null, sizes, 1, () => false));
+  assert.ok(book.add('b', null, sizes, 2, () => false));
   assert.equal(book.used(), 128 * 128);
   book.touch('a', 3);
-  const got = book.add('c', sizes, 4, () => false);
+  const got = book.add('c', null, sizes, 4, () => false);
   assert.deepEqual(got.evicted, ['b']);
   assert.ok(book.used() <= 128 * 128);
 });
 
 test('a kept pack never leaves, and a pack with no room is refused whole', () => {
   const book = new Book(1, 128), sizes = [[64, 64], [64, 64]];
-  book.add('a', sizes, 1, () => false);
-  book.add('b', sizes, 2, () => false);
-  assert.equal(book.add('c', sizes, 3, k => k === 'a' || k === 'b'), null);
+  book.add('a', null, sizes, 1, () => false);
+  book.add('b', null, sizes, 2, () => false);
+  assert.equal(book.add('c', null, sizes, 3, k => k === 'a' || k === 'b'), null);
   assert.deepEqual([...book.packs.keys()].sort(), ['a', 'b']);
-  const got = book.add('c', sizes, 3, k => k === 'a');
+  const got = book.add('c', null, sizes, 3, k => k === 'a');
   assert.deepEqual(got.evicted, ['b']);
   assert.ok(book.packs.has('a'));
+});
+
+test('the last pack of a kind never leaves for room: the bigger sizes of a kind leave first', () => {
+  const book = new Book(1, 128), sizes = [[64, 64], [64, 64]];
+  book.add('cow-48', 'cow', [[32, 32]], 1, () => false);
+  book.add('cow-96', 'cow', [[64, 64]], 2, () => false);
+  book.add('fox-48', 'fox', [[32, 32]], 3, () => false);
+  book.add('fox-96', 'fox', [[64, 32]], 4, () => false);
+  const got = book.add('wolf-48', 'wolf', [[64, 64]], 5, () => false);
+  assert.ok(got);
+  assert.ok(got.evicted.every(k => k.endsWith('96')));
+  for (const kind of ['cow', 'fox']) assert.ok(book.packs.has(`${kind}-48`));
+});
+
+test('many kinds at the smallest size fit in the array together', () => {
+  const book = new Book(4, 512), small = Array.from({ length: 60 }, () => [36, 28]);
+  let held = 0;
+  for (let k = 0; k < 12; k++) if (book.add(`k${k}`, `k${k}`, small, k, () => false)) held++;
+  assert.equal(held, 12);
+  assert.equal(book.packs.size, 12);
+});
+
+test('the smallest size of every baked kind fits the phone array, in any order they come', () => {
+  const dir = new URL('../textures/animals/', import.meta.url), files = readdirSync(dir).filter(f => /-base-48\.png$/.test(f));
+  const cellsOf = f => {
+    const d = readFileSync(new URL(f, dir));
+    for (let i = 8; i < d.length; i += 12 + d.readUInt32BE(i)) {
+      if (d.toString('latin1', i + 4, i + 8) !== 'anBx') continue;
+      const c = d.subarray(i + 8), n = c.readUInt16LE(2);
+      return Array.from({ length: n }, (_, j) => [c.readUInt16LE(8 + 12 * j) + 4, c.readUInt16LE(10 + 12 * j) + 4]);
+    }
+  };
+  const cells = files.map(cellsOf), next = rng(5);
+  assert.equal(files.length, 30);
+  // (The phone's array: 19 layers of 512, 4 clear texels about a cell: animal-store.ts.)
+  for (let round = 0; round < 50; round++) {
+    const book = new Book(19, 512), order = cells.map((c, i) => [next(), i]).sort((a, b) => a[0] - b[0]);
+    for (const [, i] of order) assert.ok(book.add(files[i], files[i], cells[i], 1, () => false), `${files[i]} in round ${round}`);
+  }
 });

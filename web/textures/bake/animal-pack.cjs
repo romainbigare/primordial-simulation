@@ -11,7 +11,7 @@ const SIZES = [48, 96, 192, 384];
 const PAD = 2, ALIGN = 4, PACK_WIDTH = 1024;
 // The metres a device pixel takes at the closest view, and how many texels a pixel needs of the sprite at least: they say the largest size an animal
 // is baked at (`largestSize`): a body longer on the screen has no more than that to show.
-const CLOSEST_M = 0.01, TEXELS_A_PIXEL = 0.7;
+const CLOSEST_M = 0.01, TEXELS_A_PIXEL = 1;
 // A texel is solid where its cover is at least this (`premultiplied`).
 const SOLID = 250;
 // The chunk of the PNG that holds the pack's table (a private, ancillary, safe-to-copy chunk, which no decoder reads): its name.

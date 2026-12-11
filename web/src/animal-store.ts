@@ -7,21 +7,22 @@
 // needed: then the least used leaves first, never one that is drawn from now or the smallest size of a kind that lives in the world. All is let go once no animal has been in
 // view for a while (`IDLE_MS`).
 import { Gpu, TOUCH_SCREEN, Texture } from './gpu';
-import { Book, GAP, Size } from './animal-shelves';
+import { Book, Size } from './animal-shelves';
 import { Lookup } from './animal-lookup';
 import { Costs, SIZES, Sight, plan, sizeNeeded } from './animal-plan';
 import { schedule } from './schedule';
 import { trace } from './trace';
 
 type PackName = 'base' | 'run';
-/** An animal baked (web/textures/animals.json): its first cell, how many it has, the sizes its packs are baked at, the ranges of cells ([first, count]) of each pack and each pack's cost at each size (texels of its cells' rectangles). */
-interface Entry { name: string; first: number; cells: number; sizes: number[]; packs: Partial<Record<PackName, [number, number][]>>; cost: Partial<Record<PackName, number[]>> }
+/** An animal baked (web/textures/animals.json): its first cell, how many it has, the sizes its packs are baked at, the ranges of cells ([first, count]) of each pack and each pack's cost at each size (the texels of its cells' boxes, the sum of their widths and heights, their number). */
+interface Entry { name: string; first: number; cells: number; sizes: number[]; packs: Partial<Record<PackName, [number, number][]>>; cost: Partial<Record<PackName, [number, number, number][]>> }
 declare const ANIMALS: { entries: Entry[] };
 
-/** The side of a layer of the array, texels, and the layers: with 3 mip levels the array is 24 MB on a screen touched with a finger (whose browser gives a page little memory), 94 MB on any other. */
-const SPRITE_SIDE = TOUCH_SCREEN ? 512 : 1024, SPRITE_LAYERS = 18;
-/** The mip levels the array keeps of a cell: a body drawn smaller than its size's texels reads the lowest, and its size is chosen to be at most about twice as large as the body. */
-const SPRITE_LEVELS = 3;
+/** The side of a layer of the array, texels, the layers and the mip levels each cell keeps. A screen touched with a finger (whose browser gives a page little memory) has 19 layers of 512 with 2 levels (23.75 MiB),
+ * any other 18 of 1024 with 3 (94.5 MiB). A body drawn smaller than its size's texels reads the lower levels; its size is chosen to be no more than about twice as large as the body. */
+const SPRITE_SIDE = TOUCH_SCREEN ? 512 : 1024, SPRITE_LAYERS = TOUCH_SCREEN ? 19 : 18, SPRITE_LEVELS = TOUCH_SCREEN ? 2 : 3;
+/** The clear texels about a cell in its rectangle, in all: one texel of the lowest level on each side, so the sampler's reads at any level never reach another cell's texels. */
+const SPRITE_GAP = 2 ** SPRITE_LEVELS;
 /** The largest size (texels of the body's length) loaded where the card has little room: a screen touched with a finger gets no more than this. */
 const SIZE_MOST_TOUCH = 192;
 /** Packs fetched and decoded at once. */
@@ -46,7 +47,12 @@ const PACK_NAMES: PackName[] = ['base', 'run'];
 
 const packCosts: Costs = {
   largest: ent => animalEntries()[ent].sizes.length - 1,
-  texels: (ent, pack, size) => { const c = animalEntries()[ent].cost[pack]; return c ? c[Math.min(size, c.length - 1)] : 0; },
+  texels: (ent, pack, size) => {
+    const c = animalEntries()[ent].cost[pack];
+    if (!c) return 0;
+    const [box, edge, cells] = c[Math.min(size, c.length - 1)];
+    return box + SPRITE_GAP * edge + SPRITE_GAP * SPRITE_GAP * cells;
+  },
   hasRun: ent => !!animalEntries()[ent].cost.run,
 };
 
@@ -113,7 +119,7 @@ function pointCells(ent: number, pack: PackName, r: Resident | null): void {
   const at = r ? packBook!.packs.get(spritePackKey(ent, pack, r.size))!.places : [];
   packCells(ent, pack).forEach((cell, j) => {
     const c = r?.cells[j], p = at[j];
-    cellLookupOf().set(animalEntries()[ent].first + cell, c ? { layer: p.layer, x: p.x + GAP / 2, y: p.y + GAP / 2, frame: r!.frame, lox: c.lox, loy: c.loy, w: c.w, h: c.h } : null);
+    cellLookupOf().set(animalEntries()[ent].first + cell, c ? { layer: p.layer, x: p.x + SPRITE_GAP / 2, y: p.y + SPRITE_GAP / 2, frame: r!.frame, lox: c.lox, loy: c.loy, w: c.w, h: c.h } : null);
   });
 }
 
@@ -163,10 +169,10 @@ function packHeard(e: MessageEvent<{ job: number; frame?: number; cells?: Head['
   if (m.levels) { load.made.push({ i: m.cell!, levels: m.levels }); writeCellsSoon(); }
 }
 
-/** The pack's cells are known: find them room (the least used packs that are not kept leave if it takes it). */
+/** The pack's cells are known: find them room (the least used packs that are not kept leave if it takes it; the last base pack of a kind never). */
 function roomFor(load: Load, head: Head): void {
-  const sizes: Size[] = head.cells.map(c => [c.w + GAP, c.h + GAP]);
-  const got = (packBook ??= new Book(SPRITE_LAYERS, SPRITE_SIDE)).add(load.key, sizes, ++packClock, k => packsKept.has(k) || [...packsComing.values()].some(l => l.key === k));
+  const sizes: Size[] = head.cells.map(c => [c.w + SPRITE_GAP, c.h + SPRITE_GAP]);
+  const got = (packBook ??= new Book(SPRITE_LAYERS, SPRITE_SIDE)).add(load.key, load.pack === 'base' ? `${load.ent}` : null, sizes, ++packClock, k => packsKept.has(k) || [...packsComing.values()].some(l => l.key === k));
   if (!got) return giveUp(load, 'no roomFor', false);
   for (const key of got.evicted) packLeft(key);
   spriteArray ??= spriteCard!.gpu.texture('animals', SPRITE_SIDE, SPRITE_SIDE, 'rgba8unorm-srgb', SPRITE_LAYERS, SPRITE_LEVELS);
@@ -194,7 +200,7 @@ function writeCellsNow(): void {
     const laid = packBook!.packs.get(load.key);
     while (load.head && laid && load.made.length && budget > 0) {
       const { i, levels } = load.made.shift()!, c = load.head.cells[i], p = laid.places[i];
-      levels.forEach((d, k) => spriteCard!.gpu.writeBox(spriteArray!, d, [(p.x + GAP / 2) >> k, (p.y + GAP / 2) >> k, c.w >> k, c.h >> k], k, p.layer));
+      levels.forEach((d, k) => spriteCard!.gpu.writeBox(spriteArray!, d, [(p.x + SPRITE_GAP / 2) >> k, (p.y + SPRITE_GAP / 2) >> k, c.w >> k, c.h >> k], k, p.layer));
       budget -= c.w * c.h;
       if (++load.written === load.head.cells.length) packWhole(load);
     }
@@ -236,7 +242,7 @@ export function animalsStep(): void {
     for (const pack of PACK_NAMES) {
       changed = drawFrom(ent, pack, need) || changed;
       const size = drawnSize.get(`${ent}/${pack}`);
-      if (size !== undefined) { packsKept.add(spritePackKey(ent, pack, size)); packBook?.touch(spritePackKey(ent, pack, size), ++packClock); }
+      if (size !== undefined) { packBook?.touch(spritePackKey(ent, pack, size), ++packClock); }
     }
   }
   if (changed) spriteCard.sent();

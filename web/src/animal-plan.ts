@@ -3,13 +3,11 @@
 
 /** The sizes a pack is baked at, how many texels long the animal's body is (web/textures/bake/animal-pack.cjs `SIZES`). */
 export const SIZES = [48, 96, 192, 384];
-/** How many texels of the sprite a pixel of the screen needs at least (animal-pack.cjs `TEXELS_A_PIXEL`): a body this many pixels long is drawn from the size that is
+/** How many texels of the sprite a device pixel needs at least (animal-pack.cjs `TEXELS_A_PIXEL`): a body this many device pixels long is drawn from the size that is
  * this much of them, or more. */
-export const TEXELS_A_PIXEL = 0.7;
+export const TEXELS_A_PIXEL = 1;
 /** The share of the array's room the packs the plan asks for may take: the shelves leave some of it unused. */
 export const FILL = 0.85;
-/** The share of the array's room the smallest size of the kinds that live in the world may take. */
-export const WORLD_SHARE = 0.5;
 
 /** An animal in view: its number, how many pixels of the screen its longest body is, and whether a body of it runs (its run's pack is wanted). */
 export interface Sight { ent: number; px: number; run: boolean }
@@ -28,29 +26,26 @@ export function sizeNeeded(px: number, largest: number): number {
 /** What the array is to hold: the packs of the animals in view in the order to load them, and the kinds of the world whose smallest size stays loaded. */
 export interface Plan { wants: Want[]; floors: number[] }
 
-/** The packs to hold in an array of `room` texels: the smallest size of the kinds that live in the world (`world`) that fit in their share of the room stays loaded (`floors`); then
- * the animals in view (`sights`) from the largest on the screen, each at the size it needs (its run's pack at the same size where a body of it runs), a size less for an animal whose
- * size does not fit with those before it. The sizes are at most `cap(ent)` (an index of `SIZES`; below 0: none of that animal). */
+/** The packs to hold in an array of `room` texels. The smallest size of every kind in view and of the kinds that live in the world (`world`) is reserved first, so no kind is ever
+ * missing (those of the world stay loaded: `floors`); then the animals in view (`sights`) from the largest on the screen get the size they need (their run's pack at the same size
+ * where a body of it runs), a size less where it does not fit with those before it, and no run where even the smallest size does not fit. The sizes are at most `cap(ent)` (an index
+ * of `SIZES`; below 0: none of that animal). */
 export function plan(sights: Sight[], world: number[], costs: Costs, room: number, cap: (ent: number) => number): Plan {
-  const wants: Want[] = [], floors: number[] = [], budget = room * FILL;
+  const wants: Want[] = [], floors: number[] = [], budget = room * FILL, low = (ent: number) => costs.texels(ent, 'base', 0);
+  const ordered = [...sights].filter(s => cap(s.ent) >= 0).sort((a, b) => b.px - a.px);
   let used = 0;
-  for (const ent of world) {
-    const cost = costs.texels(ent, 'base', 0);
-    if (cap(ent) >= 0 && !floors.includes(ent) && used + cost <= room * WORLD_SHARE) { floors.push(ent); used += cost; }
-  }
-  for (const s of [...sights].sort((a, b) => b.px - a.px)) {
-    // (The smallest size of a kind of the world is held already.)
-    const held = floors.includes(s.ent) ? costs.texels(s.ent, 'base', 0) : 0;
-    const run = s.run && costs.hasRun(s.ent);
-    const cost = (z: number) => costs.texels(s.ent, 'base', z) - held + (run ? costs.texels(s.ent, 'run', z) : 0);
-    const top = Math.min(costs.largest(s.ent), cap(s.ent));
-    if (top < 0) continue;
-    let size = sizeNeeded(s.px, top);
-    while (size > 0 && used + cost(size) > budget) size--;
-    if (used + cost(size) > budget) continue;
+  for (const ent of world) if (cap(ent) >= 0 && !floors.includes(ent)) { floors.push(ent); used += low(ent); }
+  for (const s of ordered) if (!floors.includes(s.ent)) used += low(s.ent);
+  for (const s of ordered) {
+    // (The smallest size is paid for already; where it is the world's it stays, where it is not the bigger size takes its place.)
+    const stays = floors.includes(s.ent), run = s.run && costs.hasRun(s.ent);
+    const extra = (z: number, withRun: boolean) => (stays ? (z > 0 ? costs.texels(s.ent, 'base', z) : 0) : costs.texels(s.ent, 'base', z) - low(s.ent)) + (withRun ? costs.texels(s.ent, 'run', z) : 0);
+    let size = sizeNeeded(s.px, Math.min(costs.largest(s.ent), cap(s.ent)));
+    while (size > 0 && used + extra(size, run) > budget) size--;
+    const withRun = run && used + extra(size, true) <= budget;
     wants.push({ ent: s.ent, pack: 'base', size });
-    if (run) wants.push({ ent: s.ent, pack: 'run', size });
-    used += cost(size);
+    if (withRun) wants.push({ ent: s.ent, pack: 'run', size });
+    used += extra(size, withRun);
   }
   return { wants, floors };
 }
