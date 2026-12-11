@@ -1,7 +1,7 @@
 // The long ways' joining, rounding and riders (web/src/way-join.ts, riders.ts). Run after `npx tsc -p .`: `node --test test/way-join.test.mjs`.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { plain } from './kit.mjs';
+import { ANIMALS, plain, takersOf } from './kit.mjs';
 
 const mod = new Function(`${['layout', 'walk/walk-seed', 'way-join'].map(plain).join('\n')}\nreturn { joinWays, round, chainLines, usedOf };`)();
 const riders = new Function(`${['layout', 'riders'].map(plain).join('\n')}\nreturn { pointAlong, riderShare, riderPlans, RIDER_LOOP_S, polylineLength };`)();
@@ -67,4 +67,21 @@ test('a rider stands on its line, goes pointAlong and back in the loop, and the 
   assert.equal(both.length, 1, 'the weaker is not drawn');
   assert.equal(both[0].y, 0);
   assert.equal(riders.riderPlans([line], [500, 500, 600, 600], L / 4, 10, lengths).length, 0, 'a rider out of view is not drawn');
+});
+
+const MODULES = ['layout', 'data', 'fields', 'earth', 'between', 'animal-form', 'kills', 'walk/walk-types', 'walk/walk-seed', 'walk/walk-budget', 'walk/walk-kinds', 'walk/walk-layout', 'walk/walk-census', 'herds', 'walk/walk-route', 'walk/walk-spec', 'walk/walk-day', 'walk/walk-places', 'walk/walk-bouts', 'walk/walk-gait', 'walk/walk-group', 'walk/walk-chase', 'walk/walk-chases', 'walk/walk-timetable', 'herd-places'];
+const signs = new Function('ANIMALS', `${MODULES.map(plain).join('\n')}\nreturn { cellPoint, coarseHerds };`)(ANIMALS);
+
+test('the point a line goes through in a cell is the point the herd\'s sign stands at', () => {
+  const taker = takersOf([4, 6, 8, 10], [[0, 50], [3, 40]]), cell = taker.cells[0], cellM = 2000, w = 32;
+  const wet = new Uint8Array(w * w);
+  wet[6 * w + 4] = 1; wet[7 * w + 5] = 1;
+  for (const wetNow of [null, wet]) {
+    const herds = signs.coarseHerds(taker.cells, wetNow, w, cellM);
+    for (const slot of [0, 3]) {
+      const { at, home } = signs.cellPoint(cell, slot, wetNow, w, cellM), herd = herds.find(h => h.sx === at[0] && h.sy === at[1]);
+      assert.ok(herd, `a herd of slot ${slot} stands in the square the point says`);
+      assert.deepEqual(herd.home, home);
+    }
+  }
 });
