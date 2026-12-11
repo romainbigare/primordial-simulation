@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { ANIMALS, plain, takersOf } from './kit.mjs';
 
-const mod = new Function(`${['layout', 'walk/walk-seed', 'way-join'].map(plain).join('\n')}\nreturn { joinWays, round, chainLines, usedOf };`)();
+const mod = new Function(`${['layout', 'walk/walk-seed', 'way-join'].map(plain).join('\n')}\nreturn { joinWays, round, chainLines, usedOf, crossesWet, runsOf };`)();
 const way = (from, to, perYear = 1, root = 0) => ({ from, to, root, perYear });
 
 test('edges that follow each other are one chain in the direction the herds went, each edge used once', () => {
@@ -63,4 +63,18 @@ test('the point a line goes through in a cell is the point the herd\'s sign stan
       assert.deepEqual(herd.home, home);
     }
   }
+});
+
+test('no line crosses the sea: a segment over a wet square cuts the line, a shore point does not', () => {
+  const w = 6, cellM = 100, wet = new Uint8Array(w * w);
+  for (let y = 0; y < w; y++) wet[y * w + 3] = 1;
+  assert.equal(mod.crossesWet(wet, w, cellM, [50, 50], [250, 50]), false, 'dry both ends of the way');
+  assert.equal(mod.crossesWet(wet, w, cellM, [250, 50], [450, 50]), true, 'across the wet column');
+  assert.equal(mod.crossesWet(wet, w, cellM, [250, 50], [290, 150]), false, 'dry squares only');
+  const chain = { root: 0, cells: [0, 1, 2], perYear: [4, 4] }, places = { 0: [50, 50], 1: [250, 150], 2: [450, 250] };
+  const blocked = (a, b) => mod.crossesWet(wet, w, cellM, a, b);
+  const lines = mod.chainLines(chain, c => places[c], () => 0, blocked);
+  for (const l of lines) for (let i = 1; i < l.points.length; i++) assert.equal(blocked(l.points[i - 1], l.points[i]), false);
+  assert.ok(lines.length >= 1 && lines.every(l => l.points.every(p => p[0] < 300) || l.points.every(p => p[0] >= 300)), 'no piece spans the wet column');
+  assert.ok(new Set(lines.map(l => l.key)).size === lines.length, 'the pieces have their own keys');
 });
