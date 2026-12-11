@@ -64,12 +64,16 @@ s { display: inline-block; width: 12px; height: 12px; border-radius: 3px; text-d
 .play.playing::after { opacity: 1; animation: turn 5s linear infinite, breathe 5s ease-in-out infinite; }
 @keyframes breathe { 0%, 100% { opacity: .55; } 50% { opacity: 1; } }
 @media (prefers-reduced-motion: reduce) { .play.playing::after { animation: none; } }
-/* The speed: how long a year takes, and under it its unit; its panel steps it slower or faster (speed.ts). */
-.speed { height: 36px; display: inline-flex; flex-direction: column; align-items: center; justify-content: center; padding: 0 12px; border: 1px solid var(--line); border-radius: 999px; background: var(--chip); line-height: 1.05; font-variant-numeric: tabular-nums; white-space: nowrap; }
-.speed .num { font-size: 13px; }
-.speed .lb { display: block; font-size: 10.5px; color: var(--muted); }
-.speed:hover { background: var(--hover); }
-.speed[aria-expanded="true"] { box-shadow: inset 0 0 0 1.5px var(--accent); }
+/* The speed (gear.ts): five small arrows, lit up to the gear, and its name under them. */
+.gear { height: 36px; display: inline-flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; padding: 0 14px; border: 1px solid var(--line); border-radius: 999px; background: var(--chip); color: var(--ink); line-height: 1; }
+.gear:hover { background: var(--hover); }
+.gear .arrows { display: flex; gap: 2px; }
+.gear .arrows i { width: 8px; height: 11px; background: currentColor; opacity: .25; clip-path: polygon(0 0, 100% 50%, 0 100%); transition: opacity .12s; }
+.gear .arrows i.on { opacity: 1; color: var(--accent); }
+.gear .gname { font-size: 10.5px; color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.gear.limited { box-shadow: inset 0 0 0 1.5px var(--warn); }
+/* Beside the date: why it waits (a flood runs, a tool works), or why the world runs at real time. */
+.pace-mark { font-size: 11px; color: var(--warn); white-space: nowrap; }
 .panel.small { width: 300px; padding: 10px; }
 .time { display: flex; align-items: center; }
 .time .go { width: 52px; height: 52px; flex: none; display: grid; place-items: center; padding: 0; border: 0; border-radius: 14px; background: none; }
@@ -324,7 +328,8 @@ s { display: inline-block; width: 12px; height: 12px; border-radius: 3px; text-d
 @keyframes turn { to { transform: rotate(360deg); } }
 
 /* The timeline of a tape, the fit button, the errors. */
-.tl { --covers: bottom; position: fixed; z-index: 2; left: 50%; bottom: var(--edge); transform: translateX(-50%); width: min(720px, calc(100vw - 3 * var(--edge) - var(--btn))); padding: 4px 16px 6px; }
+.tl { --covers: bottom; position: fixed; z-index: 2; left: 50%; bottom: var(--edge); transform: translateX(-50%); width: min(720px, calc(100vw - 3 * var(--edge) - var(--btn))); padding: 4px 16px 6px 8px; display: grid; grid-template-columns: auto 1fr; column-gap: 8px; align-items: center; }
+.tl .play { grid-row: 1 / span 2; }
 .track { position: relative; padding-top: 14px; }
 .marks { position: absolute; top: 0; left: 0; right: 0; height: 14px; }
 .marks i { position: absolute; top: 2px; width: 9px; height: 9px; background: var(--ink); opacity: .7; transform: translateX(-50%) rotate(45deg); left: calc(var(--thumb) / 2 + (100% - var(--thumb)) * var(--p)); cursor: pointer; border-radius: 1px; }
@@ -369,14 +374,18 @@ input[type=range]::-moz-range-thumb { width: calc(var(--thumb) - 4px); height: c
   .grp { display: contents; }
   h1, .logo { display: none; }
   .lb { display: block; font-size: 11px; line-height: 1; }
-  .tool, .speed { width: 58px; height: 56px; margin-bottom: 4px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 5px; padding: 0; border: 0; border-radius: 16px; background: none; }
-  .bar :is(.tool, .speed) .lb { color: var(--muted); font-weight: 600; }
-  .bar :is(.tool, .speed):is([aria-pressed="true"], [aria-expanded="true"]) { background: color-mix(in srgb, var(--accent) 22%, transparent); color: var(--ink); box-shadow: none; }
-  .bar :is(.tool, .speed):is([aria-pressed="true"], [aria-expanded="true"]) .lb { color: var(--accent); }
-  .speed .num { font-size: 14px; font-weight: 700; }
-  [data-panel="map"] { order: 1; } #inspect-btn { order: 2; } #animals-btn { order: 3; } #play { order: 4; } #god-btn { order: 5; } .speed { order: 6; }
-  .play { width: 64px; height: 64px; margin-bottom: 14px; border: 4px solid var(--solid); box-shadow: 0 6px 18px color-mix(in srgb, var(--play-lo) 55%, transparent); }
-  .play .i { width: 26px; height: 26px; }
+  .tool { width: 58px; height: 56px; margin-bottom: 4px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 5px; padding: 0; border: 0; border-radius: 16px; background: none; }
+  .bar .tool .lb { color: var(--muted); font-weight: 600; }
+  .bar .tool:is([aria-pressed="true"], [aria-expanded="true"]) { background: color-mix(in srgb, var(--accent) 22%, transparent); color: var(--ink); box-shadow: none; }
+  .bar .tool:is([aria-pressed="true"], [aria-expanded="true"]) .lb { color: var(--accent); }
+  [data-panel="map"] { order: 1; } #inspect-btn { order: 2; } #animals-btn { order: 3; } #gear { order: 4; } #god-btn { order: 5; }
+  /* The speed rises out of the dock's middle. */
+  .gear { width: 64px; height: 64px; margin-bottom: 14px; padding: 0; gap: 5px; border: 4px solid var(--solid); background: linear-gradient(160deg, var(--play-hi), var(--play-lo)); color: var(--on-play); box-shadow: 0 6px 18px color-mix(in srgb, var(--play-lo) 55%, transparent); }
+  .gear .arrows i { width: 7px; height: 10px; }
+  .gear .arrows i.on { color: var(--on-play); }
+  .gear .gname { color: var(--on-play); font-size: 11px; font-weight: 700; }
+  .pace-mark { position: fixed; top: calc(var(--top) + 48px); left: calc(var(--edge) + 16px); }
+  .tl .play { width: 40px; height: 40px; }
   .world { position: fixed; top: var(--top); right: var(--edge); width: var(--world-btn); height: var(--world-btn); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; border-radius: 18px; background: var(--glass); -webkit-backdrop-filter: blur(16px) saturate(1.4); backdrop-filter: blur(16px) saturate(1.4); border: 1px solid var(--line); box-shadow: var(--shadow); }
   .world[aria-expanded="true"] { background: var(--accent); }
   /* The debug log's buttons stand left of World, as it does: Stop next to it, Flag beyond. */
@@ -396,7 +405,7 @@ input[type=range]::-moz-range-thumb { width: calc(var(--thumb) - 4px); height: c
      top edge; it is held for a stroke at the sight in the middle of the map (god.ts). The list, the card of a setting
      and the reason a tool cannot act stand above the bar, out of the panel's box, so the map makes room for the bar
      alone. How to use a tool is said with a mouse alone. */
-  body.god-on .bar::before, body.god-on .bar .grp > :is(.tool, .play, .speed), body.god-on .fit { display: none; }
+  body.god-on .bar::before, body.god-on .bar .grp > :is(.tool, .gear), body.god-on .fit { display: none; }
   body.god-on .bar { pointer-events: none; }
   body.god-on .bar :is(.world, .date, .dbg .ib) { pointer-events: auto; }
   .god { display: contents; }

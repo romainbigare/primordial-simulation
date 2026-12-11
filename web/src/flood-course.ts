@@ -105,6 +105,10 @@ export class FloodCourse {
   pending: () => number | null = () => null;
   /** Told when a course is laid, or the core began none (the stroke that waits for it settles): whether it changed the world. */
   onDone: ((changed: boolean) => void) | null = null;
+  /** Told when a course begins (true: the world holds, `WorldHold`) and when none stands any more: the page shows the world
+   * laid, or the core began none, or it is forgotten (false). */
+  onHold: (on: boolean) => void = () => {};
+  private holding = false;
 
   /** `link`: the live world's worker, where there is one; `wake`: told when a course begins, so the page's timer beats. */
   constructor(private link: () => CourseLink | null, private wake: () => void) {
@@ -143,14 +147,15 @@ export class FloodCourse {
   private begin(pace: Pace, now: number, ask: (l: CourseLink, answer: (began: boolean) => void) => void): void {
     const link = this.link();
     if (!link) return;
-    this.forget();
+    this.reset();
     const id = ++this.id;
     this.phase = 'beginning'; this.t0 = now; this.pace = pace;
+    this.hold(true);
     this.hiddenAt = document.hidden ? now : null;
     ask(link, began => {
       if (id !== this.id || this.phase !== 'beginning') return;
       this.phase = began ? 'running' : 'none';
-      if (!began) this.onDone?.(false);
+      if (!began) { this.hold(false); this.onDone?.(false); }
     });
     this.wake();
   }
@@ -231,7 +236,19 @@ export class FloodCourse {
 
   /** Let the course go at once, laid or not (a new world; an undo, which takes back what it laid). */
   forget(): void {
+    this.reset();
+    this.hold(false);
+  }
+
+  private reset(): void {
     this.id++;
     this.phase = 'none'; this.frames = []; this.waiting = false;
+  }
+
+  /** The world holds while a course stands (`onHold`, told only when that changes). */
+  private hold(on: boolean): void {
+    if (on === this.holding) return;
+    this.holding = on;
+    this.onHold(on);
   }
 }

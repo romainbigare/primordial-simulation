@@ -8,9 +8,9 @@ import type { Stats } from './live';
 import { spent } from './cost';
 import { detailFailure, detailSent } from './detail';
 
-/** What the numbers are of: the world's header and the date shown, whether it plays and at what speed (months/s), its live
- * map, the GPU that draws it and the share of the screen's pixels it is drawn at. */
-export interface Shown { meta: Meta; year: number; playing: boolean; speed: number; land: Land | null; drawing: HeldGpu | null; drawnAt: number }
+/** What the numbers are of: the world's header and the date shown, whether it runs, what it says of that (`state`) and the name of
+ * its gear, its live map, the GPU that draws it and the share of the screen's pixels it is drawn at. */
+export interface Shown { meta: Meta; year: number; running: boolean; state: string; gear: string; land: Land | null; drawing: HeldGpu | null; drawnAt: number }
 
 /** A tile of the numbers: its icon, its value, its name; `live` for a number of the running core (a dot shows). */
 const tile = (icon: IconName, value: string, name: string, live = false) =>
@@ -30,11 +30,11 @@ export class Numbers {
   show(s: Stats | null, at: Shown | null): void {
     if (!at) { this.cost.hidden = true; return; }
     const m = at.meta, band = m.globe ? tile('globe', 'Globe', 'World') : tile('band', `${fmt(m.lat_south)}° to ${fmt(m.lat_north)}°`, 'Band');
-    this.state.className = `state${at.playing ? ' on' : ''}`;
-    this.state.innerHTML = `<i class="pulse"></i>${at.playing ? 'Running' : 'Paused'}`;
+    this.state.className = `state${at.running ? ' on' : ''}`;
+    this.state.innerHTML = `<i class="pulse"></i>${at.state}`;
     this.tiles.innerHTML = [tile('grid', `${m.w}×${m.h}`, 'Size'), band, tile('ruler', m.cell_m >= 1000 ? `${fmt(m.cell_m / 1000)} km` : `${fmt(m.cell_m)} m`, 'Cell'),
       tile('cal', fmtYear(Math.floor(at.year)), 'Year'),
-      ...(s ? [tile('gauge', at.playing ? fmt(s.pace) : '0', `of ${at.speed === Infinity ? 'max' : at.speed} months/s`, true), tile('cells', String(s.cells), 'Cells', true)] : [])].join('');
+      ...(s ? [tile('gauge', at.running ? fmt(s.pace) : '0', `months/s, ${at.gear}`, true), tile('cells', String(s.cells), 'Cells', true)] : [])].join('');
     if (s) this.showCost(s, at); else this.cost.hidden = true;
   }
 

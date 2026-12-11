@@ -4,14 +4,16 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { plain } from './kit.mjs';
 
-const { TIMELAPSE_FROM, LAPSE_FADE_S, Lapse, lapseAt, isFast, eased } = new Function(`${plain('timelapse')}\nreturn { TIMELAPSE_FROM, LAPSE_FADE_S, Lapse, lapseAt, isFast, eased };`)();
+const { LAPSE_FADE_S, Lapse, lapseAt, isFast, eased } = new Function(`${plain('timelapse')}\nreturn { LAPSE_FADE_S, Lapse, lapseAt, isFast, eased };`)();
+/** The gears: real time, and above it a time-lapse. */
+const REAL = 0, FAST = 1;
 const field = new Function(`${plain('lapse-field')}\nreturn { KERNEL_SQUARES, kernel, emptyGrid, splat, latticeSum, lineIsDry, patchShare };`)();
 
-test('play is a time-lapse from the threshold up, and only while it plays', () => {
-  assert.equal(isFast(TIMELAPSE_FROM, true), true);
-  assert.equal(isFast(TIMELAPSE_FROM / 2, true), false);
-  assert.equal(isFast(Infinity, true), true);
-  assert.equal(isFast(Infinity, false), false);
+test('play is a time-lapse from gear 1 up, and only while it runs', () => {
+  assert.equal(isFast(FAST, true), true);
+  assert.equal(isFast(REAL, true), false);
+  assert.equal(isFast(4, true), true);
+  assert.equal(isFast(4, false), false);
 });
 
 test('the fade is a pure function of the speed history and the real time, and never jumps', () => {
@@ -35,29 +37,29 @@ test('the fade is a pure function of the speed history and the real time, and ne
 
 test('the page turns the time-lapse on at the threshold, off under it and on a pause, and a scene under way holds it back', () => {
   const l = new Lapse();
-  l.watch(TIMELAPSE_FROM / 4, true, false, 0);
+  l.watch(REAL, true, false, 0);
   assert.equal(l.share(1), 0);
-  l.watch(TIMELAPSE_FROM, true, false, 10);
+  l.watch(FAST, true, false, 10);
   assert.equal(l.share(10), 0);
   assert.ok(Math.abs(eased(0.5) - l.share(10.5)) < 1e-12);
   assert.equal(l.share(12), 1);
   assert.equal(l.wants, true);
   // Slower: the bodies come back over a second; a pause too.
-  l.watch(TIMELAPSE_FROM / 4, true, false, 20);
+  l.watch(REAL, true, false, 20);
   assert.equal(l.share(20), 1);
   assert.equal(l.share(21), 0);
-  l.watch(TIMELAPSE_FROM, true, false, 30);
-  l.watch(TIMELAPSE_FROM, false, false, 40);
+  l.watch(FAST, true, false, 30);
+  l.watch(FAST, false, false, 40);
   assert.equal(l.share(41), 0);
   // A chase under way plays to its end first: the time-lapse only starts after it, and a fade never waits.
   const c = new Lapse();
-  c.watch(TIMELAPSE_FROM, true, true, 0);
+  c.watch(FAST, true, true, 0);
   assert.equal(c.wants, true);
   assert.equal(c.share(5), 0);
-  c.watch(TIMELAPSE_FROM, true, false, 6);
+  c.watch(FAST, true, false, 6);
   assert.ok(c.share(6.5) > 0);
   assert.equal(c.share(8), 1);
-  c.watch(TIMELAPSE_FROM, true, true, 9);
+  c.watch(FAST, true, true, 9);
   assert.equal(c.share(10), 1, 'a scene that starts later does not turn it off');
 });
 

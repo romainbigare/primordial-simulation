@@ -13,8 +13,8 @@ const SLOW_FRAME_MS = 100;
 const FREEZE_MS = 700;
 /** No animation frame for this long while the page's timers still run (its thread free) is a screen stuck, flagged, ms. */
 const STUCK_MS = 2500;
-/** A playing world whose date has not moved for this long is stuck, flagged, ms; at a slow speed, the time of
- * `SIM_STALL_MONTHS` of its months if longer. */
+/** A running world whose date has not moved for this long is stuck, flagged, ms; or the time of `SIM_STALL_MONTHS` of its months
+ * at the least rate of any gear, if longer. A held world is never flagged. */
 const SIM_STALL_MS = 4000, SIM_STALL_MONTHS = 3;
 /** The page's own log lines (console.error, console.warn) are cut to this many characters. */
 const CONSOLE_CHARS = 600;
@@ -115,7 +115,7 @@ export class DebugWatch {
       ...(s ? { world_months_per_s: round(s.pace), world_month_ms: round(s.monthMs), worker_busy_pct: Math.round(100 * s.busy), world_frame_ms: round(s.frameMs), worker_framing_pct: Math.round(100 * s.framing), world_mb: round(s.memory / 2 ** 20) } : {}),
       tiles_worker_ms: round(spent('tile ms')), tiles_kept: tiles?.kept ?? null, tiles_to_come: tiles?.toCome ?? null,
       js_heap_mb: heap ? round(heap / 2 ** 20) : null, drawn_at: this.page.gpu()?.drawnAt ?? null,
-      year: this.page.year(), playing: this.page.playing(), speed: this.page.speed(), hidden: document.hidden,
+      year: this.page.year(), playing: this.page.playing(), gear: this.page.gear(), held: this.page.held(), probe_wait_ms: round(this.page.probeMs()), hidden: document.hidden,
     });
     this.frames = this.slow = this.worst = this.longTasks = 0;
   }
@@ -126,10 +126,10 @@ export class DebugWatch {
     if (playing && !this.wasPlaying) this.dateAt = now;
     this.wasPlaying = playing;
     if (!playing || this.simStuck) return;
-    const speed = this.page.speed(), most = Math.max(SIM_STALL_MS, (SIM_STALL_MONTHS * 1000) / speed);
+    const speed = this.page.least(), most = Math.max(SIM_STALL_MS, (SIM_STALL_MONTHS * 1000) / speed);
     if (now - this.dateAt > most) {
       this.simStuck = true;
-      this.flag('sim-freeze', { no_new_month_ms: Math.round(now - this.dateAt), speed_months_per_s: speed });
+      this.flag('sim-freeze', { no_new_month_ms: Math.round(now - this.dateAt), least_months_per_s: speed });
     }
   }
 }

@@ -11,14 +11,15 @@ import { PHONE } from './panels';
 import { setTimeline } from './timeline';
 import { worldPicture } from './pictures';
 import { fillForm, readForm } from './world-form';
-import { BOOT_MS, GROW_RATE, bootBytes } from './boot-watch';
+import { BOOT_MS, bootBytes } from './boot-watch';
 import { landBox, worldSeconds } from './world-view';
 import { saveFile } from './save-file';
 import { between } from './between';
 import { $, pageState as page } from './page-state';
-import { boot, bodies, charts, course, creatures, debug, fire, flames, floodLive, front, god, herdMarks, inspector, layerTiles, map, slots, speed, vegetation } from './page-parts';
+import { boot, bodies, charts, course, creatures, debug, fire, flames, floodLive, front, gear, god, herdMarks, holds, inspector, layerTiles, map, slots, vegetation } from './page-parts';
 import { fail, say, setFrame, setLayer, showStats, syncUi } from './page-view';
-import { growFrame, setGod, togglePlay } from './page-play';
+import { MONTH_MS, applyGear, effectiveGear, forgetGear, growFrame, setGod } from './page-play';
+import { FRAME_CARD_SHARE } from './gear-law';
 
 /** Time the view rests before the worker is asked for the things of the window in view, ms. */
 const ASK_MS = 150;
@@ -44,29 +45,26 @@ export async function load(buf: ArrayBuffer): Promise<void> {
   debug.newWorld();
 }
 
-/** The live world or a tape: what only one of them has is shown, and the speeds are its own. */
+/** The live world or a tape: what only one of them has is shown, and the gears are its own. */
 function setMode(isLive: boolean): void {
   document.querySelectorAll<HTMLElement>('.live-only').forEach(el => (el.hidden = !isLive));
   document.querySelectorAll<HTMLElement>('.tape-only').forEach(el => (el.hidden = isLive));
   if (!isLive) setGod(false);
-  speed.setMode(isLive);
-  page.live?.rate(speed.value);
+  gear.setMode(isLive);
 }
 
 function setup(w: World): void {
   const m = w.meta;
   say('');
-  // A new live world plays at once: behind the loading screen at `GROW_RATE` for its first `GROW_YEARS` (`watchBoot`),
-  // then at the speed shown once the screen lifts (`PICTURE_MOST_MS` at most after, and at once on a failure, `fail`).
-  // A saved one opens paused at its date, to be looked at.
+  // A live world runs at once at its gear. A new one grows behind the loading screen at full speed for its first `GROW_YEARS`
+  // (`growFrame`; the loading screen's lifting ends it too, and at once on a failure, `fail`), then goes to the gear, real time.
   page.playing = false; page.layer = null;
   if (page.live && !page.saved && boot.up) {
     const l = page.live;
     page.growing = true;
-    l.rate(GROW_RATE);
-    boot.lifted.then(() => { if (page.live !== l) return; page.growing = false; l.rate(speed.value); if (!page.playing) togglePlay(); });
+    boot.lifted.then(() => { if (page.live !== l || !page.growing) return; page.growing = false; applyGear(); });
   }
-  if (page.live && !page.saved) togglePlay();
+  if (page.live) { forgetGear(); applyGear(); }
   if (boot.up) boot.world(w);
   inspector.newWorld(m.w * m.h);
   map.setWorld(m.w, m.h, m.cell_m, m.globe ? { north: m.lat_north, south: m.lat_south } : null);
@@ -93,21 +91,23 @@ export async function startLive(from: ArrayBuffer | null): Promise<void> {
   page.world = null; page.savesAsked = [];
   const l = page.live = new Live($('worker-src').textContent ?? '', wasm, {
     ready: () => (from ? openSaved(from) : newWorld()),
-    world: w => { page.world = w; bodies.clear(); page.land = vegetation.land = creatures.land = flames.land = floodLive.land = landOf(w); course.forget(); map.setLand(page.land); thingsKey = ''; slots.set(null); god.reset(); god.forgetUndo(); setup(w); page.land?.tiles.view(map.view()); showStats(l.stats); debug.newWorld(); },
+    world: w => { holds.clear(); l.hold(holds.has()); gear.setMode(true); page.world = w; bodies.clear(); page.land = vegetation.land = creatures.land = flames.land = floodLive.land = landOf(w); course.forget(); map.setLand(page.land); thingsKey = ''; slots.set(null); god.reset(); god.forgetUndo(); setup(w); page.land?.tiles.view(map.view()); showStats(l.stats); debug.newWorld(); },
     things: data => { if (page.live === l && page.world) slots.set(data); },
     frame: (stats, changed, edited) => {
       if (page.live !== l) return;
-      // A playing world's frame blends in over the last in the time to the next (one month at the speed asked), after the
-      // blend under way is done (between.ts); an edit's frame is shown at once, but that of a flood's course laid comes in
+      // A month's frame blends in over the last in the time to the next (one month at real time, else the time since the last
+      // frame), after the blend under way is done (between.ts); an edit's frame is shown at once, but that of a flood's course laid comes in
       // over `LAID_FADE_MS` as a month's does (the plants its sheet drowned die in; its water, on the live layer, does not
       // fade).
       const apply = () => {
         const w = page.world;
         if (page.live !== l || !w) return;
         if (changed && !edited) fire.still();
+        // (The core forgets the last stroke as the first month steps after it: no undo past it.)
+        if (changed && !edited && !holds.has()) god.forgetUndo();
         debug.worldFrame(changed && !edited);
         if (changed && edited && course.laid()) between.fadeIn(worldSeconds(w, 0), LAID_FADE_MS);
-        else if (changed) between.arrive(worldSeconds(w, 0), 1000 / speed.value, !edited && !page.growing && !document.hidden);
+        else if (changed) between.arrive(worldSeconds(w, 0), blendGap(), !edited && !page.growing && !document.hidden);
         if (changed) setFrame(0);
         if (changed && page.growing) growFrame(w);
         if (edited) { map.showNow(); course.shown(); }
@@ -128,6 +128,7 @@ export async function startLive(from: ArrayBuffer | null): Promise<void> {
   boot.wait('start', BOOT_MS.start);
   // (While its first years grow behind the loading screen, the world does not wait for the map to draw its frames.)
   l.drawn = () => (page.growing ? Promise.resolve() : map.shown());
+  l.policy = { held: () => holds.has() || page.growing, busy: () => map.handBusy(), every: () => (effectiveGear() > 0 ? map.fullMs / FRAME_CARD_SHARE : 0) };
   setMode(true);
   say('Making the world…');
 }
@@ -156,9 +157,13 @@ function landOf(w: World): Land | null {
   return new Land(tiles, m.laws, m.samples, live?.version ?? 0);
 }
 
-/** While the world stands still, its ground in view is being made again from samples built anew. */
+/** The time a frame blends over, ms, at the gear: a month at real time; a held world's frame at once; else as long as since
+ * the last frame came (between.ts). */
+const blendGap = (): number => (holds.has() ? 0 : effectiveGear() === 0 ? MONTH_MS : Infinity);
+
+/** While the world is held, its ground in view is being made again from samples built anew. */
 function groundBusy(): void {
-  $('busy').hidden = !(page.live && page.land && !page.playing && page.live.version !== page.land.told);
+  $('busy').hidden = !(page.live && page.land && holds.has() && page.live.version !== page.land.told);
 }
 
 /** From `THINGS_PX` pixels a square on, the core is asked for the slots of cover of the window in view. */

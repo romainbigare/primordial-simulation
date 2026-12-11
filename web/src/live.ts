@@ -4,16 +4,29 @@ import type { Probe, StartKind, Brushed, Settled } from './god-types';
 import type { Built, Preview } from './ground';
 import type { RunUp } from './god-wave';
 import { CellTable } from './cell-table';
+import type { Pacing } from './gear-law';
 import { courseFrameOf, type CourseFrame, type CourseLink, type CourseSpec } from './flood-course';
 
-/** What the core reports with each frame: its cells, the months stepped per second of real time, the time a month
- * took to step, ms, the share of the time the worker stepped, the time a frame took to make, ms, the share of the time
- * the worker made frames, and the bytes of its memory. */
-export interface Stats { cells: number; pace: number; monthMs: number; busy: number; frameMs: number; framing: number; memory: number }
+/** What the core reports with each frame: its cells, the months stepped per second of real time, the months a second it
+ * makes while it steps, the time a month took to step, ms, the share of the time the worker stepped, the time a frame took to
+ * make, ms, the share of the time the worker made frames, and the bytes of its memory. */
+export interface Stats { cells: number; pace: number; topPace: number; monthMs: number; busy: number; frameMs: number; framing: number; memory: number }
 
 /** The longest time a frame waits for its answer when no animation frame comes, ms: the worker posts its next frame
  * only once the last is answered, so where the page's animation frames stop the date shown still moves each second. */
 const ANSWER_MS = 1000;
+/** How often the page looks whether its hand has left the map (`Policy.busy`) or the card is free again (`Policy.every`), ms. */
+const POLL_MS = 100;
+
+/** What the page tells the live world about when it takes a frame (page-live.ts). */
+export interface Policy {
+  /** Whether the world is held (a stroke, a flood's course): its frames are taken and answered at once. */
+  held(): boolean;
+  /** Whether the player's hand is on the map (the view moves, a finger is down): no frame is taken, none asked for. */
+  busy(): boolean;
+  /** The least time between two frames taken, ms: the card and the page's thread are free the rest of the time. */
+  every(): number;
+}
 
 /** The live world: the core in a Web Worker (worker.ts) that makes a world, steps it and posts a frame as bytes with the
  * cells' table (view/src/table.rs), the samples' discharge and load as 16-bit floats when they changed enough to show
@@ -31,6 +44,9 @@ function runUpOf(b: Uint8Array): RunUp | null {
 
 /** What the worker is asked to begin or join a course with (worker.ts `course`). */
 const courseAsk = (s: CourseSpec) => ({ at: s.at, radius: s.radiusM, amount: s.amountM, tool: s.tool });
+
+/** What the worker posts (worker.ts, worker-edits.ts). */
+interface Message { kind: string; meta: string; kinds: string; edited: boolean; frame: Uint8Array; table: ArrayBuffer; squares: Uint8Array | null; ground: Uint8Array | null; discharge: Uint16Array | null; plumes: Uint8Array; flood: Uint8Array; takers: Uint8Array | null; relief: Uint8Array | null; reliefVersion: number; year: number; day: number; text: string; stats: Stats; things: Uint8Array | null; preview?: Preview; saved?: Uint8Array<ArrayBuffer>; height?: number; runup?: Uint8Array; began?: boolean; changed?: boolean; course?: Uint8Array }
 
 export class Live {
   world: World | null = null;
@@ -51,7 +67,7 @@ export class Live {
   /** The relief the world last built its samples from and its version, come since it was last taken (wasm/src/world.rs
    * `relief`, `ground_version`). */
   private relief: Built | null = null;
-  stats: Stats = { cells: 0, pace: 0, monthMs: 0, busy: 0, frameMs: 0, framing: 0, memory: 0 };
+  stats: Stats = { cells: 0, pace: 0, topPace: 0, monthMs: 0, busy: 0, frameMs: 0, framing: 0, memory: 0 };
   /** The version of the world's samples, as the last frame said (wasm/src/world.rs `ground_version`). */
   version = 0;
   /** The starting kinds the world's plan places (wasm/src/edit/reads.rs `kinds`). */
@@ -70,14 +86,22 @@ export class Live {
    * tells the worker to hold the world while it is (worker.ts `sight`: the world steps and posts frames only while the page
    * is in sight, and plays on as the user asked once it is). */
   private unanswered = 0;
+  /** What the page says of when to take a frame (page-live.ts), the frames that wait for the player's hand to leave the map, the
+   * timer that looks again, how a message is taken, and when the last month's frame was (ms). */
+  policy: Policy = { held: () => true, busy: () => false, every: () => 0 };
+  private later: Message[] = [];
+  private laterTimer = 0;
+  private take: (m: Message) => void = () => {};
+  private frameAt = 0;
+  /** How long the last probe waited for the worker's answer, ms (the debug log reads it). */
+  probeMs = 0;
   private onHide = () => { if (document.hidden) this.answer(); this.worker.postMessage({ cmd: 'sight', on: document.hidden }); };
 
   constructor(workerSource: string, wasm: ArrayBuffer, on: { ready: () => void; world: (w: World) => void; frame: (stats: Stats, changed: boolean, edited: boolean) => void; error: (text: string) => void; things: (data: Uint8Array | null) => void; brushed: (r: Brushed) => void; settled: (r: Settled) => void; undone: (done: boolean) => void; preview: (p: Preview) => void; relief: () => void; saved: (gz: Uint8Array<ArrayBuffer>, year: number) => void }) {
     this.url = URL.createObjectURL(new Blob([workerSource], { type: 'text/javascript' }));
     this.worker = new Worker(this.url);
     this.worker.onerror = e => on.error(e.message || 'The world\'s worker failed.');
-    this.worker.onmessage = e => {
-      const m = e.data as { kind: string; meta: string; kinds: string; edited: boolean; frame: Uint8Array; table: ArrayBuffer; squares: Uint8Array | null; ground: Uint8Array | null; discharge: Uint16Array | null; plumes: Uint8Array; flood: Uint8Array; takers: Uint8Array | null; relief: Uint8Array | null; reliefVersion: number; year: number; day: number; text: string; stats: Stats; things: Uint8Array | null; preview?: Preview; saved?: Uint8Array<ArrayBuffer>; height?: number; runup?: Uint8Array; began?: boolean; changed?: boolean; course?: Uint8Array };
+    const take = (m: Message): void => {
       if (m.kind === 'ready') return on.ready();
       if (m.kind === 'error') return on.error(m.text);
       if (m.kind === 'probe') return this.answers.shift()?.(JSON.parse(m.text) as Probe);
@@ -126,7 +150,17 @@ export class Live {
       this.cells!.apply(m.table);
       this.world.meta.frames[0] = { day: m.day, year: m.year };
       this.stats = m.stats;
+      if (!m.edited) this.frameAt = performance.now();
       try { timed('world frames', () => { on.things(m.things); on.frame(m.stats, !same || m.edited, m.edited); }); } finally { this.shown(); }
+    };
+    this.take = take;
+    this.worker.onmessage = e => {
+      const m = e.data as Message;
+      // A month's frame waits while the player's hand is on the map, and takes its turn after the frames before it; any other
+      // message finds the frames before it taken.
+      if (m.kind === 'frame' && !m.edited && !this.policy.held() && (this.later.length > 0 || this.policy.busy())) { this.later.push(m); this.poll(); return; }
+      this.flush();
+      take(m);
     };
     this.worker.postMessage({ cmd: 'init', wasm }, [wasm]);
     if (document.hidden) this.worker.postMessage({ cmd: 'sight', on: true });
@@ -144,10 +178,30 @@ export class Live {
   private shown(): void {
     this.unanswered++;
     if (document.hidden) return this.answer();
-    const then = () => { clearTimeout(timer); this.drawn().then(() => this.answer()); };
+    const then = () => { clearTimeout(timer); this.drawn().then(() => this.free()); };
     const timer = setTimeout(then, ANSWER_MS);
     requestAnimationFrame(then);
   }
+
+  /** The answer waits for the player's hand to leave the map, and for the card to be free: no sooner than `Policy.every` after
+   * the last frame; a held world is answered at once. */
+  private free(): void {
+    if (this.policy.held() || (!this.policy.busy() && performance.now() - this.frameAt >= this.policy.every())) return this.answer();
+    setTimeout(() => this.free(), POLL_MS);
+  }
+
+  /** Take the frames that waited, in their order. */
+  flush(): void {
+    clearTimeout(this.laterTimer);
+    for (const m of this.later.splice(0)) this.take(m);
+  }
+
+  /** Look again soon whether the player's hand has left the map. */
+  private poll(): void {
+    clearTimeout(this.laterTimer);
+    this.laterTimer = window.setTimeout(() => { if (this.policy.busy() && !this.policy.held()) this.poll(); else this.flush(); }, POLL_MS);
+  }
+
   private answer(): void {
     if (this.unanswered > 0) { this.worker.postMessage({ cmd: 'shown', frames: this.unanswered }); this.unanswered = 0; }
   }
@@ -163,15 +217,24 @@ export class Live {
   newWorld(seed: number, size: number, band: [number, number], drawn: boolean, variety: number, soft: boolean): void { this.worker.postMessage({ cmd: 'new', seed, size, band, drawn, variety, soft }); }
   /** The saved world `saved` (the gzip of a snapshot of `ew run`, handed over), which then steps on as a new world does. */
   open(saved: ArrayBuffer): void { this.worker.postMessage({ cmd: 'open', saved }, [saved]); }
-  play(on: boolean): void { this.worker.postMessage({ cmd: 'play', on }); }
-  /** Months of the world per second of real time. */
-  rate(monthsPerSecond: number): void { this.worker.postMessage({ cmd: 'rate', rate: monthsPerSecond }); }
+  /** Pace the world by a gear (gear-law.ts). */
+  gear(p: Pacing): void { this.worker.postMessage({ cmd: 'gear', ...p }); }
+  /** Hold the world, or let it go (gear-hold.ts): a hold brings the frame the world stands at, and the frames that waited are
+   * taken first. */
+  hold(on: boolean): void {
+    if (on) this.flush();
+    this.worker.postMessage({ cmd: 'hold', on });
+  }
   /** Step the world `months` whole months now, with a frame after each (the picture tool plays exactly, web/look/page.mjs `step`). */
   step(months: number): void { this.worker.postMessage({ cmd: 'step', months }); }
   /** Ask with every frame for the things of a window (x, y, w, h in squares) to draw one by one, or for none. */
   things(at: [number, number, number, number] | null): void { this.worker.postMessage({ cmd: 'things', at }); }
   /** Ask what lies under the place (x, y) in squares (`probe`), the core's answer to `answer`. */
-  probe(x: number, y: number, answer: (p: Probe) => void): void { this.answers.push(answer); this.worker.postMessage({ cmd: 'probe', at: [x, y] }); }
+  probe(x: number, y: number, answer: (p: Probe) => void): void {
+    const asked = performance.now();
+    this.answers.push(p => { this.probeMs = performance.now() - asked; answer(p); });
+    this.worker.postMessage({ cmd: 'probe', at: [x, y] });
+  }
   /** Ask where a wave `heightM` m high, `radiusM` m wide, of brush tool `tool` (god-tools.ts `GodTool.code`) comes ashore
    * for a brush at (x, y) in squares, and how far it runs up the land, by the core's rule (`RunUp`; null: the sea is out
    * of its reach), the answer to `answer`. */
@@ -209,5 +272,5 @@ export class Live {
   undo(): void { this.worker.postMessage({ cmd: 'undo' }); }
   /** The page's ground shows the samples of `version` now (answered by `on.preview`: what edits moved since). */
   groundShown(version: number): void { this.worker.postMessage({ cmd: 'groundShown', version }); }
-  stop(): void { this.worker.terminate(); URL.revokeObjectURL(this.url); document.removeEventListener('visibilitychange', this.onHide); }
+  stop(): void { clearTimeout(this.laterTimer); this.worker.terminate(); URL.revokeObjectURL(this.url); document.removeEventListener('visibilitychange', this.onHide); }
 }
