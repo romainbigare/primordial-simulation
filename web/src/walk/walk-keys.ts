@@ -2,7 +2,7 @@
 // key (walk-types.ts), `KEYS_ACROSS` keys to a row of the texture. `packKey` is the only writer of a key's texels; a key's rows
 // are sent to the card only when its numbers change.
 import type { Gpu, Texture } from '../gpu';
-import type { MotionKey } from './walk-types';
+import { MotionKey, Pose } from './walk-types';
 import { ANIMAL_CODE, KEYS_ACROSS, KEY_TEXELS } from '../layout';
 
 /** The rows of the key texture (each `KEYS_ACROSS` keys of `KEY_TEXELS` texels: shader-consts.ts; `packKey` is the only writer of a key's
@@ -41,6 +41,8 @@ export class KeyBook {
    * real time the soonest key ends or begins, s (Infinity: none), and whether the look of some body changes by the clock (a fade, a growth). */
   fastestMs = 0;
   steppingM = 0;
+  /** The animals of the bodies shown at the last update: for each, the length of its longest body, m, and whether one of its bodies runs (the animals' sprites are loaded by it, animal-store.ts). */
+  readonly seen = new Map<number, { lengthM: number; run: boolean }>();
   nextS = Infinity;
   changing = false;
 
@@ -60,6 +62,7 @@ export class KeyBook {
     this.layout = layout;
     this.epoch = epoch;
     this.fastestMs = this.steppingM = 0;
+    this.seen.clear();
     this.nextS = Infinity;
     this.changing = false;
     this.rows.forEach((r, i) => {
@@ -75,6 +78,8 @@ export class KeyBook {
   /** Take key `k` of a body shown at `t` (its look changing by the clock if `changes`) into what the bodies are doing. */
   private show(k: MotionKey, t: number, changes: boolean): void {
     if (k.alpha <= 0) return;
+    const was = this.seen.get(k.animal);
+    this.seen.set(k.animal, { lengthM: Math.max(k.lengthM, was?.lengthM ?? 0), run: !!was?.run || k.pose === Pose.Run });
     const speed = Math.hypot(k.v[0], k.v[1]);
     this.fastestMs = Math.max(this.fastestMs, speed);
     if (speed > 0 && t < k.t1) this.steppingM = Math.max(this.steppingM, k.lengthM);

@@ -10,10 +10,15 @@ use std::collections::BTreeMap;
 use view::layout::{numbers, records, Number};
 
 /// Numbers only the page holds, in both its languages: name, the one-line doc, the value.
-const PAGE_NUMBERS: [(&str, &str, Number); 17] = [
+const PAGE_NUMBERS: [(&str, &str, Number); 18] = [
     ("KEYS_ACROSS", "The keys of one row of the key texture (members.wgsl).", Number::Whole(64)),
     ("KEY_TEXELS", "The texels a key takes in the key texture (members.wgsl).", Number::Whole(3)),
     ("ANIMAL_CODE", "The code of a key's animal and pose is `animal * ANIMAL_CODE + pose` (members.wgsl).", Number::Whole(16)),
+    (
+        "ANIMAL_LOOKUP_ACROSS",
+        "The texels of one row of the animals' lookup texture, an even number (lib/animals.wgsl `cell_box`, animal-store.ts).",
+        Number::Whole(256),
+    ),
     ("SHADOW_REACH", "The most a body's shadow reaches from its foot, in body lengths (lib/herd_marks.wgsl).", Number::Real(2.4)),
     ("TRAIL_SEGS", "The most segments of the trails the ground reads at once (lib/trail.wgsl).", Number::Whole(64)),
     ("COVER_LATTICES", "The lattices of marks of the plant cover (lattices.ts `LATTICES`, checked where it is made).", Number::Whole(3)),

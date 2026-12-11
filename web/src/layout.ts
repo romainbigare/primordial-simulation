@@ -67,6 +67,8 @@ export const KEYS_ACROSS = 64;
 export const KEY_TEXELS = 3;
 /** The code of a key's animal and pose is `animal * ANIMAL_CODE + pose` (members.wgsl). */
 export const ANIMAL_CODE = 16;
+/** The texels of one row of the animals' lookup texture, an even number (lib/animals.wgsl `cell_box`, animal-store.ts). */
+export const ANIMAL_LOOKUP_ACROSS = 256;
 /** The most a body's shadow reaches from its foot, in body lengths (lib/herd_marks.wgsl). */
 export const SHADOW_REACH = 2.4;
 /** The most segments of the trails the ground reads at once (lib/trail.wgsl). */
@@ -112,4 +114,4 @@ export const TABLE_PLANES = 7;
 /** The number of a square's table where its saturation index goes: the first past the core's row. */
 export const TABLE_SATURATED_AT = 11;
 /** The binding number of each name a shader binds (the shaders' own text), by the name camel-cased. */
-export const BIND = { animalCells: 41, animalsTex: 40, areas: 13, atlas: 9, backdrop: 1, bodies: 4, brush: 2, cloudSampler: 9, cloudTex: 8, course: 33, courseMore: 35, courseSilt: 36, courseState: 34, cover: 1, coverFieldSampler: 16, coverFieldTex: 15, coverLook: 14, detailSampler: 21, detailTex: 20, draw: 0, earth: 1, felling: 37, fellingTex: 38, fineTex: 7, fire: 27, fireSampler: 26, fireTex: 25, floodTex: 30, flows: 17, groundField: 8, heightField: 2, herds: 3, insideField: 7, keep: 3, keys: 39, kinds: 4, land: 8, marksBox: 22, marksKind: 5, marksReach: 23, marksShows: 6, marksSnow: 7, matterField: 3, motionA: 2, motionB: 3, noiseGradients: 29, others: 24, pages: 10, pick: 3, picture: 1, pictureSampler: 2, rockField: 18, seaTex: 6, shower: 2, smokeTex: 28, smoothSampler: 6, still: 4, storm: 2, surgeTex: 5, table: 12, tileOf: 11, treesRead: 19, treesTex: 31, viewField: 5, waterSampler: 4, waterTex: 3, waves: 2, windSampler: 32, windTex: 31, window: 2 } as const;
+export const BIND = { animalLookup: 41, animalsTex: 40, areas: 13, atlas: 9, backdrop: 1, bodies: 4, brush: 2, cloudSampler: 9, cloudTex: 8, course: 33, courseMore: 35, courseSilt: 36, courseState: 34, cover: 1, coverFieldSampler: 16, coverFieldTex: 15, coverLook: 14, detailSampler: 21, detailTex: 20, draw: 0, earth: 1, felling: 37, fellingTex: 38, fineTex: 7, fire: 27, fireSampler: 26, fireTex: 25, floodTex: 30, flows: 17, groundField: 8, heightField: 2, herds: 3, insideField: 7, keep: 3, keys: 39, kinds: 4, land: 8, marksBox: 22, marksKind: 5, marksReach: 23, marksShows: 6, marksSnow: 7, matterField: 3, motionA: 2, motionB: 3, noiseGradients: 29, others: 24, pages: 10, pick: 3, picture: 1, pictureSampler: 2, rockField: 18, seaTex: 6, shower: 2, smokeTex: 28, smoothSampler: 6, still: 4, storm: 2, surgeTex: 5, table: 12, tileOf: 11, treesRead: 19, treesTex: 31, viewField: 5, waterSampler: 4, waterTex: 3, waves: 2, windSampler: 32, windTex: 31, window: 2 } as const;

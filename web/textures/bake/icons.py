@@ -1,45 +1,43 @@
 """icons.py DIR: the animals' icons, DIR/animal-icons.png, one cell of `ICON` x `ICON` texels a side for each animal of
-DIR/animals.json, in its order, in a row: the animal standing, seen from the side (its east heading), cut from the
-sprites `animals.cjs` baked (DIR/animals*.png, layers of 512 x 512 stacked down a file) by the words of its cells' boxes (`table` of
-DIR/animals.json, read as animals.wgsl's `cell_box` reads them), its colour made straight again (the boxes hold it premultiplied by its cover, in light),
+DIR/animals.json, in its order, in a row: the animal standing, seen from the side (its east heading), cut from the pack
+`animals.cjs` baked (DIR/animals/<name>-base-<size>.png, the cells' boxes shelved in one image, the pack's table in its chunk `anBx`: `table`) at
+`ICON_FROM` texels of the body's length (the nearest size it has), its colour made straight again (the boxes hold it premultiplied by its cover, in light),
 trimmed to what it covers and centred with a margin. The page draws them on the map's
 herd badges and on the Animals panel's cards (web/src/herd-badges.ts, web/src/animals-panel.ts).
 """
 import json
 import os
-import re
+import struct
 import sys
 
 import numpy as np
 from PIL import Image
 
-SIDE = 512
-# Layers a file holds, stacked down it.
-LAYERS_A_FILE = 4
-# The multiple of texels a box's corner and size are (animals.cjs `ALIGN`).
-ALIGN = 4
+# The animal's body length in texels the icon is cut at, or the nearest size it has below.
+ICON_FROM = 96
 # The poses' headings baked (north, north-east, east, south-east, south): the one shown is the east's.
-HEADINGS = 5
 EAST = 2
 # An icon's side, texels, and the share of it the animal's longer side takes.
 ICON = 96
 FILL = 0.86
 # A texel counts as the animal's where its cover is at least this.
 COVERED = 24
-TABLE = os.path.join(os.path.dirname(__file__), '..', '..', 'shaders', 'lib', 'animals.wgsl')
+# The private chunk of a pack file that holds its table (animal-pack.cjs `CHUNK`): the frame's side and the number of cells, then for each cell its place in the image,
+# its size and its box's corner, 16 bits each.
+CHUNK = b'anBx'
 
 
-def table(text, name):
-    """The numbers of the table `name` of animals.wgsl."""
-    found = re.search(rf'const {name}_TABLE: array<\w+, \d+> = array<\w+, \d+>\(([^)]*)\);', text)
-    return [int(v) for v in found.group(1).split(',')]
-
-
-def layer_of(folder, files, k):
-    """Layer `k` of the animals' sprites, an image `SIDE` x `SIDE`."""
-    sheet = Image.open(os.path.join(folder, files[k // LAYERS_A_FILE])).convert('RGBA')
-    top = (k % LAYERS_A_FILE) * SIDE
-    return sheet.crop((0, top, SIDE, top + SIDE))
+def table(path):
+    """The cells' boxes of a pack file: for each, its place in the image and its size, texels."""
+    data = open(path, 'rb').read()
+    at = 8
+    while at < len(data):
+        n, kind = struct.unpack('>I4s', data[at:at + 8])
+        if kind == CHUNK:
+            count = struct.unpack('<H', data[at + 8 + 2:at + 8 + 4])[0]
+            return [struct.unpack('<4H', data[at + 8 + 4 + 12 * i:at + 8 + 4 + 12 * i + 8]) for i in range(count)]
+        at += 12 + n
+    raise ValueError(f'{path}: no table')
 
 
 def light_of(byte):
@@ -54,16 +52,10 @@ def byte_of(light):
     return np.clip(np.floor(c * 255 + 0.5), 0, 255).astype(np.uint8)
 
 
-def box_of(words, cell):
-    """The layer and the corner and size in it, texels, of cell `cell`: the words `cell_box` of animals.wgsl reads."""
-    w0, w1 = words[2 * cell], words[2 * cell + 1]
-    return w0 & 127, ((w0 >> 7) & 127) * ALIGN, ((w0 >> 14) & 127) * ALIGN, (((w0 >> 21) & 127) + 1) * ALIGN, ((w1 & 127) + 1) * ALIGN
-
-
-def icon(folder, files, words, cell):
-    """The icon of the cell `cell`."""
-    layer, x, y, w, h = box_of(words, cell)
-    raw = np.asarray(layer_of(folder, files, layer).crop((x, y, x + w, y + h))).astype(np.float64)
+def icon(path, cell):
+    """The icon of cell `cell` of the pack file `path`."""
+    x, y, w, h = table(path)[cell]
+    raw = np.asarray(Image.open(path).convert('RGBA').crop((x, y, x + w, y + h))).astype(np.float64)
     cover = raw[:, :, 3:] / 255.0
     rgb = byte_of(light_of(raw[:, :, :3]) / np.maximum(cover, 1e-3))
     animal = Image.fromarray(np.concatenate([rgb, raw[:, :, 3:].astype(np.uint8)], axis=2), 'RGBA')
@@ -77,14 +69,13 @@ def icon(folder, files, words, cell):
 
 
 def main(folder):
-    animals = json.load(open(os.path.join(folder, 'animals.json')))
-    files = json.load(open(os.path.join(folder, 'strips.json')))['animals']
-    first = table(open(TABLE).read(), 'ANIMAL_CELL_FIRST')
-    sheet = Image.new('RGBA', (ICON * len(first), ICON))
-    for e, cell in enumerate(first):
-        sheet.paste(icon(folder, files, animals['table'], cell + EAST), (e * ICON, 0))
+    entries = json.load(open(os.path.join(folder, 'animals.json')))['entries']
+    sheet = Image.new('RGBA', (ICON * len(entries), ICON))
+    for e, entry in enumerate(entries):
+        size = max(z for z in entry['sizes'] if z <= ICON_FROM)
+        sheet.paste(icon(os.path.join(folder, 'animals', f"{entry['name']}-base-{size}.png"), EAST), (e * ICON, 0))
     sheet.save(os.path.join(folder, 'animal-icons.png'), optimize=True)
-    print(f'animal-icons.png: {len(first)} icons of {ICON} px')
+    print(f'animal-icons.png: {len(entries)} icons of {ICON} px')
 
 
 if __name__ == '__main__':

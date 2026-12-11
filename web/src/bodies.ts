@@ -6,8 +6,7 @@
 import { DAY_S, between } from './between';
 import type { Creatures } from './creatures';
 import { ANIMALS_NEAR_VIEWS, SINGLE_FROM_PX } from './creatures';
-import { ANIMAL_CELLS } from './animal-cells';
-import { animalsWanted } from './detail';
+import { animalsSeen } from './animal-store';
 import { Draw, Pass, Uniforms, notMade } from './gpu';
 import type { Fire } from './fire';
 import type { Slain } from './god-types';
@@ -104,14 +103,12 @@ export class Bodies implements LiveLayer {
     const side = f.s * f.d, per = side / meta.cell_m, [left, top] = [f.ox * f.d, f.oy * f.d];
     const centre = [(view.x0 + view.x1) / 2, (view.y0 + view.y1) / 2];
     const [wide, high] = [view.x1 - view.x0, view.y1 - view.y0].map(side => side * ANIMALS_NEAR_VIEWS);
-    let near = false;
     const seen = this.list.flatMap(b => {
       const at = laid(b, now), px = [left + at.x * per, top + at.y * per], reach = SHADOW_REACH * b.len * per;
-      if (b.len * per >= SINGLE_FROM_PX && px[0] + reach >= view.x0 - wide && px[0] - reach <= view.x1 + wide && px[1] + reach >= view.y0 - high && px[1] - reach <= view.y1 + high) near = true;
+      if (b.len * per >= SINGLE_FROM_PX && px[0] + reach >= view.x0 - wide && px[0] - reach <= view.x1 + wide && px[1] + reach >= view.y0 - high && px[1] - reach <= view.y1 + high) animalsSeen(b.ent, b.len, false, view.mpp / view.seen);
       if (b.len * per < SINGLE_FROM_PX || px[0] + reach < view.x0 || px[0] - reach > view.x1 || px[1] + reach < view.y0 || px[1] - reach > view.y1) return [];
       return [{ b, at, px, reach, far: Math.hypot(px[0] - centre[0], px[1] - centre[1]) }];
     });
-    if (near) animalsWanted(view.mpp / view.seen);
     this.moves = seen.some(s => now < s.b.born || s.b.cause === 'drowned' || (s.b.cause === 'flame' && now - s.b.born < EMBER_S * 1000)) || (seen.length > 0 && between.running());
     const drawn = seen.filter(s => now >= s.b.born).sort((a, b) => a.far - b.far).slice(0, BODIES_IN_VIEW);
     this.shown = drawn.length;
@@ -127,7 +124,7 @@ export class Bodies implements LiveLayer {
       u.vec4(at.x - corner[0], at.y - corner[1], b.len, b.ent).vec4(at.x, at.y, at.angle, BODY_KIND[b.cause]);
       u.vec4(decayOf(b, worldS), (now - b.born) / 1000, b.frozen ?? 0, b.seed);
     }
-    this.drawn = { rect: [within.x0, within.y0, within.x1 - within.x0, within.y1 - within.y0], binds: { ...laws, ...f.depth, [BIND.herds]: this.creatures.uniforms(within).buffer, [BIND.bodies]: u.buffer, [BIND.detailTex]: within.detail, [BIND.detailSampler]: 'tile', [BIND.animalsTex]: within.animals, [BIND.animalCells]: ANIMAL_CELLS } };
+    this.drawn = { rect: [within.x0, within.y0, within.x1 - within.x0, within.y1 - within.y0], binds: { ...laws, ...f.depth, [BIND.herds]: this.creatures.uniforms(within).buffer, [BIND.bodies]: u.buffer, [BIND.detailTex]: within.detail, [BIND.detailSampler]: 'tile', [BIND.animalsTex]: within.animals, [BIND.animalLookup]: within.cells } };
   }
 
   /** Make the bodies of the slain records whose frame of takers came, once (the GPU is asked where the dead stood). */

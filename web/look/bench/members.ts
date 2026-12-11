@@ -1,9 +1,10 @@
 // The animals' layer of the bench (members.wgsl): the page's own members program drawn over flat ground from the scene's bodies, given
 // directly (a key each) or planned by the page's walk planner (herds.ts). It does what the page's `Creatures.prepare` does after it has
 // its groups: keys told to the card (walk-keys.ts `KeyBook`), the draw worked out by `herdView` and `herdDraw` (herd-view.ts), the animals' sprites
-// asked for as the page asks (detail.ts `animalsWanted`).
+// asked for as the page asks (animal-store.ts `animalsSeen`). Only the bodies in view are listed, as the page lists only the groups in view.
 import { between } from '../../src/between';
-import { animalsWanted, groundAnimals, groundDetail } from '../../src/detail';
+import { animalLookup, animalsSeen, groundAnimals } from '../../src/animal-store';
+import { groundDetail } from '../../src/detail';
 import { Draw, Pass, notMade } from '../../src/gpu';
 import { herdDraw, herdUniforms, herdView } from '../../src/herd-view';
 import type { LiveFrame } from '../../src/live-pass';
@@ -34,10 +35,13 @@ function keyOf(b: BodyScene, ctx: BenchCtx): MotionKey {
   };
 }
 
+/** A body the scene gives directly: its row of the key texture, where it stands, m from the map's corner, and its length, m (the planner's herds are in view by their camera). */
+interface Given { ref: BodyRef; at: [number, number]; len: number }
+
 /** The bodies of `scene` as the key texture's rows: those given directly, then the members of the planner's herds. */
-function refsOf(scene: Scene, ctx: BenchCtx): { refs: BodyRef[]; follow: ((t: number) => [number, number]) | null } {
-  const refs: BodyRef[] = [];
-  for (const b of scene.bodies ?? []) { const key = keyOf(b, ctx); refs.push({ group: { keyOf: () => key, changing: () => false }, rank: 0 }); }
+function refsOf(scene: Scene, ctx: BenchCtx): { refs: BodyRef[]; given: Given[]; follow: ((t: number) => [number, number]) | null } {
+  const refs: BodyRef[] = [], given: Given[] = [];
+  for (const b of scene.bodies ?? []) { const key = keyOf(b, ctx); given.push({ ref: { group: { keyOf: () => key, changing: () => false }, rank: 0 }, at: key.p0, len: key.lengthM }); }
   const nav = new FlatNav(ctx.origin, scene.water), seconds = Math.max(...(scene.film ? [scene.film.seconds] : scene.times ?? [0]));
   let follow: ((t: number) => [number, number]) | null = null;
   const mode = typeof scene.follow === 'string' ? scene.follow : undefined;
@@ -46,14 +50,14 @@ function refsOf(scene: Scene, ctx: BenchCtx): { refs: BodyRef[]; follow: ((t: nu
     for (let rank = 0; rank < h.members; rank++) refs.push({ group: g, rank });
     follow ??= mode === 'herd' ? t => g.middleAt(ctx.clockS + t) : mode === 'herd-mid' ? () => g.middleAt(ctx.clockS + seconds / 2) : null;
   }
-  return { refs, follow };
+  return { refs, given, follow };
 }
 
 class Members implements BenchLive {
   private keys: KeyBook | null = null;
   private drawn: Draw | null = null;
   private laws: Draw['binds'] | null = null;
-  constructor(private scene: Scene, private ctx: BenchCtx, private refs: BodyRef[], private follow: ((t: number) => [number, number]) | null) {}
+  constructor(private scene: Scene, private ctx: BenchCtx, private refs: BodyRef[], private given: Given[], private follow: ((t: number) => [number, number]) | null) {}
 
   drop(): void { if (this.keys) this.ctx.gpu.drop(this.keys.texture); }
   follows(t: number): [number, number] | null { return this.follow ? this.follow(t) : null; }
@@ -61,11 +65,14 @@ class Members implements BenchLive {
   prepare(f: LiveFrame): void {
     const { gpu } = f, ctx = this.ctx;
     this.drawn = null;
-    const v = herdView(f, ctx.map, between.live(), groundDetail(gpu), groundAnimals(gpu));
+    const v = herdView(f, ctx.map, between.live(), groundDetail(gpu), groundAnimals(gpu), animalLookup(gpu));
     if (!v) return;
-    animalsWanted(v.mpp / v.seen);
     if (notMade(gpu, ['members']).length) return;
-    const t = v.moment.ms / 1000, keys = this.keys ??= new KeyBook(gpu), count = keys.update(this.refs, this.scene.name, t);
+    // The bodies given directly that stand in the view, as far as their length reaches.
+    const inView = (g: Given) => { const [x, y, r] = [f.ox + g.at[0] / v.mpp, f.oy + g.at[1] / v.mpp, g.len / v.mpp]; return x >= -r && x <= f.w + r && y >= -r && y <= f.h + r; };
+    const shown = this.given.flatMap((g, i) => (inView(g) ? [{ g, i }] : []));
+    const t = v.moment.ms / 1000, keys = this.keys ??= new KeyBook(gpu), count = keys.update([...shown.map(s => s.g.ref), ...this.refs], `${this.scene.name}:${shown.map(s => s.i).join(',')}`, t);
+    for (const [ent, s] of keys.seen) animalsSeen(ent, s.lengthM, s.run, v.mpp / v.seen);
     this.drawn = herdDraw(f, v, this.laws ??= flatLand(gpu, ctx.map), herdUniforms(v, ctx.map, 1, t - keys.epochS), keys.texture, count);
   }
 
@@ -78,7 +85,7 @@ export const members: BenchLayer = {
   programs: ['members'],
   fill(scene, ctx) {
     if (!scene.bodies?.length && !scene.herds?.length) return null;
-    const { refs, follow } = refsOf(scene, ctx);
-    return new Members(scene, ctx, refs, follow);
+    const { refs, given, follow } = refsOf(scene, ctx);
+    return new Members(scene, ctx, refs, given, follow);
   },
 };
