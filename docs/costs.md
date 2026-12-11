@@ -164,7 +164,16 @@ button of the World panel and read the line (`gpu MB`, `wasm MB`, `world`, `page
 same numbers each second in its `perf` lines (`world_mb`, `js_heap_mb`, `gpu_ms_per_frame`, `page_world_frames_ms`;
 `web/src/debug-report.ts`). A GPU time a frame needs a real card; software GL has none.
 
-**The cost of a pixel** (a count, the same on every machine): `cd web && npm run look -- cost OUT --scenes close` (see
-`web/look/README.md`, "The cost of a pixel"). It stops today with "web/look/cost.mjs no longer fits members.wgsl": the
-counted build's text edit of the vertex program `vs` of `members.wgsl` no longer matches, so no pixel count is in the
-table yet.
+**The cost of a pixel** (a count, the same on every machine): `cd web && npm run look -- cost OUT --scenes animals` (see
+`web/look/README.md`, "The cost of a pixel"). Its third build, `members`, draws each fragment of a body's quad with what it
+read: `drawn` in `cost.json` is the % of the picture the quads cover.
+
+**A body's quad** (`web/shaders/members.wgsl` `animal_fill`; the pixels one body's quad covers, from the shaders' own tables
+`lib/animals.wgsl`, a body of the animal's own length, the 18 animals 12 pixels long or more at 0.1 m a pixel and the 28 at 0.02):
+
+| m a pixel | Before (2.4 lengths each way) | After (the cell and the shadow's own length, 1 px more each side) | Share |
+|---|---|---|---|
+| 0.1 | 11443 px a body (cow 12188, wolf 4516) | 3374 (cow 2553, wolf 974) | 0.29 |
+| 0.02 | 199862 px a body | 56274 | 0.28 |
+
+A body's pixels fall to 0.28 of what they were; the draw cost of a body follows its quad.
