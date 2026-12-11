@@ -56,11 +56,22 @@ impl Vapour {
         let layer = if layered { layers::share(w, g.cell, g.pd) } else { 1.0 };
         let pores = g.pd * area * layer / sp.v[melted as usize];
         let top = if layered { layers::top(&cx.s.state.layers, g.cell, held, layer) } else { held };
-        // The air takes a liquid up from the pores by the share of it the ground holds for roots (`Pores::available`):
-        // at the open rate from field capacity, none at the wilting point (Manabe 1969); a solid down to none.
         let [field, wilt] = g.field_wilt;
-        let kept = if melted { wilt * pores } else { 0.0 };
-        let (film, wet) = (w.cfg.evap / R_GAS * area, field * pores - kept);
+        let film = w.cfg.evap / R_GAS * area;
+        // The air takes a liquid up from the pores at the open rate while what the ground holds for roots is over its
+        // field capacity, none at the wilting point, in proportion between (Manabe 1969); a solid down to none. The
+        // top layer is dried in two stages (Ritchie 1972; Allen and others 1998, FAO-56 eq. 71-74): at the open rate
+        // while the readily evaporable liquid is not gone, then in proportion to what is left of the total evaporable
+        // liquid, which reaches down to half the wilting point, `Kr`.
+        let (kept, wet) = if !melted {
+            (0.0, field * pores)
+        } else if layered {
+            let kept = 0.5 * wilt * pores;
+            let rew = (w.cfg.phys.evap_rew * area / sp.v[1]).min((field * pores - kept).max(0.0));
+            (kept, field * pores - kept - rew)
+        } else {
+            (wilt * pores, (field - wilt) * pores)
+        };
         // The fusion enthalpy a mol of it holds in the ground: none where it is solid or on its plateau.
         let fusion = if g.pk != ac.k && melted { sp.lf } else { 0.0 };
         let (second, behind) = match g.second {
