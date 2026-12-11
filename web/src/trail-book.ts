@@ -5,7 +5,9 @@
 // for `REBUILD_REST_S`; the lines before stay till the new are whole, and the trails fade from the old to the new over the way the frames fade (between.ts `share`),
 // the paths by the lines' own fade. The slow layer: the trails are as old as the month the takers are, not the real clock's.
 import { PATH_SQUARES_MOST } from './animal-view';
-import { TRAIL_SHOWS, trailInputs, type Trail, type TrailBuild } from './walk/walk-trails';
+import { trailInputs, type TrailPlan } from './walk/walk-trails';
+import { TRAIL_SHOWS, type SquareTrails, type Trail } from './walk/walk-trail-solve';
+import { PathClient } from './path-client';
 import { TRAIL_SEGS } from './layout';
 import { between } from './between';
 import type { Line } from './line-list';
@@ -31,8 +33,8 @@ const TRAIL_VIEW_MARGIN_M = 200;
 const SQUARES_KEPT = 48;
 /** A square whose lines were built is built again only once what they are made of has stood changed this long, s. */
 export const REBUILD_REST_S = 10;
-/** The ms before the book looks again at the squares in view when it had nothing to build, and when a build waits for the ground to be read. */
-const BOOK_IDLE_MS = 500, BOOK_GROUND_WAIT_MS = 200;
+/** The ms before the book looks again at the squares in view when it had nothing to build, when a build waits for the ground to be read, and when a plan waits for the worker. */
+const BOOK_IDLE_MS = 500, BOOK_GROUND_WAIT_MS = 200, BOOK_WORKER_WAIT_MS = 100;
 /** The squares in view above which nothing is built: no trail shows so far out, and the paths are the view's of at most `PATH_SQUARES_MOST`. */
 const BUILD_SQUARES_MOST = 64;
 
@@ -49,7 +51,10 @@ interface Held { trails: Trail[]; old: Trail[]; paths: Line[]; inputs: string; u
 export class TrailBook {
   private table: Timetable | null = null;
   private held = new Map<number, Held>();
-  private build: { k: number; b: TrailBuild; table: Timetable; inputs: string } | null = null;
+  /** The square whose ways are being planned on the page's thread (`input` made: it waits for the worker), and the one the worker is settling (`stale`: its table's squares changed since). */
+  private planning: { k: number; plan: TrailPlan; table: Timetable; inputs: string } | null = null;
+  private solving: { k: number; inputs: string; stale: boolean } | null = null;
+  private readonly worker = new PathClient();
   /** The count of the book's looks at the view: how lately a square was in view (`Held.used`). */
   private tick = 0;
   /** What each table's squares' lines are built from (`inputsOf`), and the ground's version it was told for. */
@@ -71,7 +76,8 @@ export class TrailBook {
     if (table === this.table) return;
     this.table = table;
     // (A build under way goes on where the new table has the same slots in its square: its lines would be the same.)
-    if (this.build && table && this.inputsOf(table, this.build.k) !== this.build.inputs) this.build = null;
+    if (this.planning && table && this.inputsOf(table, this.planning.k) !== this.planning.inputs) this.planning = null;
+    if (this.solving && table && this.inputsOf(table, this.solving.k) !== this.solving.inputs) this.solving.stale = true;
     if (table && !this.task) this.task = schedule.next(this.step, Priority.timer);
   }
 
@@ -140,24 +146,39 @@ export class TrailBook {
     this.task = wait === 0 ? schedule.next(this.step, Priority.timer) : schedule.after(wait, this.step, Priority.timer);
   };
 
-  /** Build for `TRAIL_WORK_MS` ms: the square of `sight` nearest the middle of the view that has no lines of this table (or whose lines have been due again
-   * for `REBUILD_REST_S`), one at a time. The ms to wait before the next slice: 0 while a build goes on. */
+  /** Work for `TRAIL_WORK_MS` ms on the page's thread: the ways of the square of `sight` nearest the middle of the view that has no lines of this table (or whose
+   * lines have been due again for `REBUILD_REST_S`), planned a group at a time; the plan goes to the worker when it is free (`arrived` takes the answer), and the
+   * next square is planned while it settles. The ms to wait before the next slice: 0 while a plan goes on. */
   private work(table: Timetable, sight: Sight): number {
     this.tick++;
-    if (!this.build) {
+    if (!this.planning) {
       const next = this.nextSquare(table, sight);
       if (next < 0) return BOOK_IDLE_MS;
-      this.build = { k: next, b: table.trailBuild(next % table.w, Math.floor(next / table.w)), table, inputs: this.inputsOf(table, next) };
+      this.planning = { k: next, plan: table.trailPlan(next % table.w, Math.floor(next / table.w)), table, inputs: this.inputsOf(table, next) };
     }
-    if (!this.build.b.step(TRAIL_WORK_MS)) return this.build.b.stalled ? BOOK_GROUND_WAIT_MS : 0;
-    const { k, b, inputs } = this.build, kept = this.held.get(k), made = b.result!;
-    this.held.set(k, { trails: made.trails, old: kept ? kept.trails : [], paths: pathLines(k % table.w, Math.floor(k / table.w), made.paths), inputs, used: this.tick });
-    this.build = null;
+    const { k, plan, inputs } = this.planning;
+    if (!plan.input && !plan.step(TRAIL_WORK_MS)) return plan.stalled ? BOOK_GROUND_WAIT_MS : 0;
+    if (this.worker.busy) return BOOK_WORKER_WAIT_MS;
+    const shot = table.shot(k % table.w, Math.floor(k / table.w));
+    if (!shot) return BOOK_GROUND_WAIT_MS;
+    this.worker.post(k % table.w, Math.floor(k / table.w), table.cellM, shot, plan.input!, made => this.arrived(k, table.w, made));
+    this.solving = { k, inputs, stale: false };
+    this.planning = null;
+    return 0;
+  }
+
+  /** The worker settled square `k`: its trails and paths are held (the ones before stay as the old, till the new fade in) unless the square's slots changed meanwhile. */
+  private arrived(k: number, w: number, made: SquareTrails | null): void {
+    const solved = this.solving;
+    this.solving = null;
+    if (!solved || solved.stale) return;
+    const kept = this.held.get(k), trails = made?.trails ?? [];
+    this.held.set(k, { trails, old: kept ? kept.trails : [], paths: pathLines(k % w, Math.floor(k / w), made?.paths ?? []), inputs: solved.inputs, used: this.tick });
     this.pending.delete(k);
     this.forget();
     this.put([...this.held.values()].flatMap(h => h.paths));
-    if (this.showsIn([made.trails, kept?.trails ?? []], sight)) { this.version++; this.changed(); }
-    return 0;
+    const sight = this.sight();
+    if (sight && this.showsIn([trails, kept?.trails ?? []], sight)) { this.version++; this.changed(); }
   }
 
   /** Whether some segment of `sets` of trails lies in the view and is wide enough to show at its pixel. */
@@ -187,7 +208,7 @@ export class TrailBook {
       if (kept) kept.used = this.tick;
       if (sx >= table.w || !slots) continue;
       const inputs = this.inputsOf(table, k);
-      if (kept?.inputs === inputs) { this.pending.delete(k); continue; }
+      if (kept?.inputs === inputs || this.solving?.k === k) { if (kept?.inputs === inputs) this.pending.delete(k); continue; }
       if (kept && !this.rested(k, inputs, now)) continue;
       if (!paths && halfWidthM(bodyWidthM({ lengthM: Math.max(...slots.map(q => q.adultM)) }), Infinity) < TRAIL_SHOWS_PX * mpp) continue;
       const d = Math.hypot((sx + 0.5) * side - cx, (sy + 0.5) * side - cy);

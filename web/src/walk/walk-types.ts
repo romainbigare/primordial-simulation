@@ -9,6 +9,7 @@
 // `performance` or `Math.random`: its only random source is `lowbias` (walk-seed.ts), so a
 // picture taken at a given moment is the same every time.
 import type { Genes } from '../animal-form';
+import type { ShotTiles } from './walk-nav-shot';
 
 /** A point or a vector, m or m/s. */
 export type V2 = [number, number];
@@ -84,4 +85,6 @@ export interface Nav {
   path(b: Body, from: V2, to: V2, budgetMs: number): V2[] | null;
   /** The trails' search (walk-trails.ts): the cheapest ways to `goal` over `box`, the ground worn by `wear`; null where the goal is a wall or the ground is not read. */
   spread(b: Body, goal: V2, box: GroundBox, wear: Wear | null): Spread | null;
+  /** The ground around square (`sx`, `sy`) as plain numbers for a worker (walk-nav-shot.ts); null while a tile of it is not read (each is asked for). */
+  shot(sx: number, sy: number): ShotTiles | null;
 }

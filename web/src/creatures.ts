@@ -24,7 +24,7 @@ import { BodyRef, KeyBook } from './walk/walk-keys';
 import { HERD_SLOTS, SHADOW_REACH } from './layout';
 import { HerdView, herdDraw, herdUniforms, herdView } from './herd-view';
 import { WalkNav } from './walk/walk-nav';
-import { coverOf, navOf } from './walk/walk-nav-world';
+import { navOf } from './walk/walk-nav-of';
 import { Timetable, Timetables } from './walk/walk-timetable';
 import type { TrailBook } from './trail-book';
 import type { WayIndex } from './way-index';
@@ -146,8 +146,7 @@ export class Creatures implements LiveLayer {
   /** The ground the groups walk over (walk-nav.ts), one for each land. */
   private nav(land: Land): WalkNav {
     if (this.navKept?.land !== land) {
-      const cover = coverOf(this.field, this.world!.meta.cell_m);
-      this.navKept = { land, nav: navOf(land, cover.canopy, cover.undergrowth) };
+      this.navKept = { land, nav: navOf(land, this.field) };
     }
     return this.navKept.nav;
   }

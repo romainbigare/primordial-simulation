@@ -31,6 +31,7 @@ export class FlatNav implements Nav {
   }
 
   canopyAt(): number { return 0; }
+  shot(): null { return null; }
   wall(b: Body, x: number, y: number): boolean { return this.depthAt(x, y) > WALL_SHARE * b.standM; }
   speedShare(): number { return 1; }
 

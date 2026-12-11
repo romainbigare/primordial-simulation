@@ -4,15 +4,20 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { navWorld, hare, deer, beatenShare, trailsOf, slotOf, groupAt } from './kit.mjs';
 
-const { TrailBuild, ROUNDS, trailInputs, PATH_SHOWS, TRAIL_SHOWS, pathLines } = trailsOf();
+const { TrailPlan, TrailSolve, solveSquare, ROUNDS, trailInputs, PATH_SHOWS, TRAIL_SHOWS, pathLines } = trailsOf();
 const SIDE = 2000;
 
 /** The trails of square (0, 0) of `nav` for walkers of `body` at `homes`, run to the end. */
-function build(nav, body, homes, slot = slotOf(0, 18000)) {
-  const b = new TrailBuild(0, 0, SIDE, nav, homes.map((h, i) => groupAt(0, h, body, i)), [slot]);
-  for (let guard = 0; guard < 2000 && !b.step(50); guard++);
-  assert.ok(b.result, 'the trails were built');
-  return b.result;
+const build = (nav, body, homes, slot = slotOf(0, 18000)) => settle(nav, homes.map((h, i) => groupAt(0, h, body, i)), slot);
+/** The same for `groups`, planned and then settled as the book does. */
+function settle(nav, groups, slot) {
+  const plan = new TrailPlan(0, 0, SIDE, nav, groups, [slot]);
+  for (let guard = 0; guard < 2000 && !plan.step(50); guard++);
+  assert.ok(plan.input, 'the ways were planned');
+  const solve = new TrailSolve(0, 0, SIDE, nav, plan.input);
+  for (let guard = 0; guard < 2000 && !solve.step(50); guard++);
+  assert.ok(solve.result, 'the trails were built');
+  return { ...solve.result, input: plan.input };
 }
 const HOMES = [[300, 300], [350, 1700], [1700, 1000]];
 const forest = () => navWorld(0, 0, 0, { under: () => 0.8 });
@@ -64,14 +69,19 @@ test('a path as the lines draw it never crosses a wall, and the same ways give t
 });
 
 test('paths are the ways worn to a lower bar, each with the animal that walks it most', () => {
-  const b = new TrailBuild(0, 0, SIDE, forest(), [groupAt(0, [300, 300], deer, 0, 3), groupAt(0, [350, 1700], deer, 1, 3), groupAt(0, [1700, 1000], deer, 2, 5)], [slotOf(0, 18000)]);
-  for (let guard = 0; guard < 2000 && !b.step(50); guard++);
-  const { trails, paths } = b.result;
+  const { trails, paths } = settle(forest(), [groupAt(0, [300, 300], deer, 0, 3), groupAt(0, [350, 1700], deer, 1, 3), groupAt(0, [1700, 1000], deer, 2, 5)], slotOf(0, 18000));
   assert.ok(PATH_SHOWS < TRAIL_SHOWS);
   assert.ok(trails.every(t => t.passes >= TRAIL_SHOWS) && paths.every(t => t.passes >= PATH_SHOWS));
   const length = list => list.reduce((s, t) => s + t.points.reduce((l, p, i) => (i ? l + Math.hypot(p[0] - t.points[i - 1][0], p[1] - t.points[i - 1][1]) : l), 0), 0);
   assert.ok(length(paths) >= length(trails), 'a path is at least where a trail is');
   assert.ok(paths.every(t => t.animal === 3 || t.animal === 5), `the animals of the paths: ${paths.map(t => t.animal)}`);
+});
+
+test('the worker settles a square as the page does, from a shot of the ground', () => {
+  const nav = navWorld(5, 64), here = build(nav, hare, [[600, 300], [1400, 300], [700, 1500]]), { shot, tiles } = nav.shot(0, 0);
+  const posted = structuredClone({ shot, input: here.input }), lies = new Map(shot.squares.map(([x, y], i) => [`${x}:${y}`, tiles[i]]));
+  const { input, ...made } = here;
+  assert.deepEqual(solveSquare(0, 0, SIDE, posted.shot, lies, posted.input), made);
 });
 
 test('trails meet at the drinking places on a bank', () => {

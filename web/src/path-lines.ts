@@ -4,7 +4,7 @@ import { LINE_PATH } from './layout';
 import type { Line } from './line-list';
 import { round, usedOf } from './way-join';
 import { unit } from './walk/walk-seed';
-import type { Trail } from './walk/walk-trails';
+import type { Trail } from './walk/walk-trail-solve';
 
 /** The rounds of corner cutting a path gets (way-join.ts `round`): its points are a worn cell's middle each, so one round takes the corners of the cells off. */
 const PATH_ROUNDS = 1;

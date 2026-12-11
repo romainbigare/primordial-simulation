@@ -11,6 +11,7 @@ import type { Body, Flow, GroundBox, Nav, Spread, V2, Wear } from './walk-types'
 import type { NavWorld } from './walk-nav-world';
 import { liquidShare, climbRatio, G, CLIMB_EFFICIENCY, AEROBIC_SCOPE, BRUSH_FACTOR, beatenShare, type Node, type Grid, type Texel } from './walk-nav-law';
 import { NavGround } from './walk-nav-ground';
+import { groundShot, type ShotTiles } from './walk-nav-shot';
 import { Arena, GridSearch, type SearchOf } from './walk-search';
 
 /** A search over the walk's texels for the trails' spread reads each node as this many texels a side (a wall if any is). */
@@ -76,6 +77,8 @@ export class WalkNav implements Nav {
   }
 
   canopyAt(x: number, y: number): number { return this.world.canopy(x, y); }
+
+  shot(sx: number, sy: number): ShotTiles | null { return groundShot(this.world, sx, sy); }
 
   /** The work of a metre through the texel over a metre on open, level, dry, bare ground, for body `b`, without the climb (which
    * depends on the way's direction, `climbRatio`): the ONE place a way's cost per texel is made. The wading's share of speed

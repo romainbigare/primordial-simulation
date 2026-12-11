@@ -16,6 +16,8 @@ const script = n => transformSync(readFileSync(`dist/.js/${n}.js`, 'utf8').repla
 // (The world's worker is split in files: esbuild joins them into one script of its own scope.)
 const worker = (await build({ entryPoints: ['dist/.js/worker.js'], bundle: true, format: 'iife', write: false, ...MINIFY })).outputFiles[0].text;
 const tiles = script('tiles-worker'), detail = script('detail-worker');
+// The trails' worker (path-worker.ts) takes the walk's modules with it, as one script of its own scope.
+const paths = (await build({ entryPoints: ['dist/.js/path-worker.js'], bundle: true, format: 'iife', write: false, ...MINIFY })).outputFiles[0].text;
 // The strips' files of the ground's detail, by group (textures/strips.json, written by the bake tools).
 const strips = JSON.parse(readFileSync('textures/strips.json', 'utf8'));
 // The animals baked (textures/animals.json, written by the bake tool: animal-form.ts).
@@ -58,7 +60,7 @@ const js = [`const PAGE_BUILD = ${JSON.stringify(commit)};`, `const SHADERS = ${
 // The page with `before` ahead of the modules' script (which reads what comes before it as it runs).
 const page = before => readFileSync('index.html', 'utf8')
   .replace('<!--CSS-->', () => `<style>\n${readFileSync('style.css', 'utf8')}</style>`)
-  .replace('<!--JS-->', () => `${before}<script type="text/plain" id="worker-src">\n${worker}<\/script>\n<script type="text/plain" id="tiles-src">\n${tiles}<\/script>\n<script type="text/plain" id="detail-src">\n${detail}<\/script>\n<script>\n(() => {\n${js}\n})();\n</script>`);
+  .replace('<!--JS-->', () => `${before}<script type="text/plain" id="worker-src">\n${worker}<\/script>\n<script type="text/plain" id="tiles-src">\n${tiles}<\/script>\n<script type="text/plain" id="detail-src">\n${detail}<\/script>\n<script type="text/plain" id="path-src">\n${paths}<\/script>\n<script>\n(() => {\n${js}\n})();\n</script>`);
 const html = page('');
 writeFileSync('dist/index.html', html);
 // `node build.mjs world.ewf.gz` also writes dist/standalone.html with the world embedded.
