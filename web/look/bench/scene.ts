@@ -40,9 +40,9 @@ export interface FilmScene { seconds: number; fps: number }
  * inside a square), its seed (0..1, the phase of its pulse) and how much it is used (0..1). */
 export interface LineScene { points: [number, number][]; kind?: 'way' | 'path'; seed?: number; used?: number }
 
-/** Made-up ways of the takers (ways.ts) over a map of `across` x `across` cells of one square each, a square `cellM` m, its north-west corner at `at` (m from the scene's origin): each
+/** Ways of the takers (ways.ts), made up or dumped from a world, over a map of `across` x `across` squares (cells of one square each, or `cells`: `[cell, west, north, east, south]` in squares), a square `cellM` m, its north-west corner at `at` (m from the scene's origin): each
  * edge `[from, to, root, members a year]` (a cell is its row times `across` plus its column), and the animal each root's herds are drawn as. The page's own joining, rounding and riders make the lines. */
-export interface WaysScene { across: number; cellM: number; at: [number, number]; animals: string[]; edges: [number, number, number, number][] }
+export interface WaysScene { across: number; cellM: number; at: [number, number]; animals: string[]; edges: [number, number, number, number][]; cells?: [number, number, number, number, number][] }
 
 export interface Scene {
   name: string;
@@ -54,6 +54,8 @@ export interface Scene {
   linesUnit?: 'px' | 'm';
   /** Ways of made-up herds, made into lines and riders by the page's own code (the `ways` layer). */
   ways?: WaysScene;
+  /** The look of the lines' pulse: a long tail or a short one (lines.ts `PULSE_LONG`, `PULSE_SHORT`). */
+  pulse?: 'long' | 'short';
   squares?: number;
   bodies?: BodyScene[];
   herds?: HerdScene[];

@@ -6,7 +6,7 @@ import { between } from '../../src/between';
 import type { Pass } from '../../src/gpu';
 import { cellPoint } from '../../src/herd-places';
 import type { LiveFrame } from '../../src/live-pass';
-import { Lines } from '../../src/lines';
+import { Lines, PULSE_LONG, PULSE_SHORT } from '../../src/lines';
 import { RIDER_STEP_MS, Riders } from '../../src/riders';
 import { Signs } from '../../src/signs';
 import { joinWays, linesOf } from '../../src/way-join';
@@ -41,8 +41,9 @@ export const ways: BenchLayer = {
     const s = scene.ways;
     if (!s) return null;
     const list: Way[] = s.edges.map(([from, to, root, perYear]) => ({ from, to, root, perYear }));
+    const boxes = new Map((s.cells ?? []).map(([cell, west, north, east, south]) => [cell, { cell, west, north, east, south }]));
     const place = (cell: number): [number, number] => {
-      const box = { cell, west: cell % s.across, north: Math.floor(cell / s.across), east: (cell % s.across) + 1, south: Math.floor(cell / s.across) + 1 };
+      const box = boxes.get(cell) ?? { cell, west: cell % s.across, north: Math.floor(cell / s.across), east: (cell % s.across) + 1, south: Math.floor(cell / s.across) + 1 };
       const { at, home } = cellPoint(box, 0, null, s.across, s.cellM);
       return [ctx.origin[0] + s.at[0] + at[0] * s.cellM + home[0], ctx.origin[1] + s.at[1] + at[1] * s.cellM + home[1]];
     };
@@ -51,6 +52,7 @@ export const ways: BenchLayer = {
     const look = new AnimalView();
     look.watch(true, scene.squares ?? WAYS_SQUARES, ctx.clockS - LONG_AGO_S);
     const lines = new Lines(look, () => {}), signs = new Signs(() => {});
+    lines.pulse = scene.pulse === 'short' ? PULSE_SHORT : PULSE_LONG;
     lines.put('bench', built);
     signs.setHerds([], ctx.map.cell_m, d => d.home);
     const riders = new Riders(lines, plans => signs.setRiders(plans), look);

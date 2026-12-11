@@ -24,7 +24,12 @@ export const LINES_HZ = 15, LINES_SLOW_HZ = 8;
  * margin (at once), or leaves `INNER_VIEWS` of its size about it and has rested. */
 const MARGIN_VIEWS = 0.75, INNER_VIEWS = 0.4;
 /** The floats of the uniforms (shaders/lines.wgsl `Lines`): the list's origin on the target (px) and the pixels a metre and a css px take; the real time and the share of each class. */
-const UNIFORM_FLOATS = 8;
+const UNIFORM_FLOATS = 12;
+
+/** A look of the pulse: how far its tail reaches behind its head (css px) and how often a pulse comes (s; a divisor of `REAL_WRAP_S`, so nothing jumps when the clock wraps). */
+export interface PulseLook { tailPx: number; periodS: number }
+/** The two looks: pulses with a long tail that run into each other's tails and fill most of a line, and short comets far apart. */
+export const PULSE_LONG: PulseLook = { tailPx: 130, periodS: 8 }, PULSE_SHORT: PulseLook = { tailPx: 36, periodS: 4 };
 
 /** A box of the map, m: west, north, east, south. */
 type Box = [number, number, number, number];
@@ -54,6 +59,8 @@ export class Lines implements LiveLayer {
   private held: Box | null = null;
   private inner: Box = [0, 0, 0, 0];
   private movedAt = 0;
+  /** The look of the pulse. */
+  pulse = PULSE_LONG;
 
   /** `look` says how much of each class shows; `wake` asks the map to look again at what moves. */
   constructor(private look: AnimalView, private wake: () => void) {}
@@ -107,6 +114,7 @@ export class Lines implements LiveLayer {
     const u = this.uniforms, scale = (f.s * f.d) / cellM, [x, y] = this.list.origin;
     u[0] = (f.ox + (x / cellM) * f.s) * f.d; u[1] = (f.oy + (y / cellM) * f.s) * f.d; u[2] = scale; u[3] = f.d;
     u[4] = moment.realS; u[5] = share.ways; u[6] = share.paths;
+    u[8] = this.pulse.tailPx; u[9] = this.pulse.periodS;
     const d = this.drawn;
     d.rect[2] = f.w * f.d; d.rect[3] = f.h * f.d;
     d.instances = this.list.segments;
