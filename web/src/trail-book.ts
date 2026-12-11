@@ -44,6 +44,9 @@ export type Box = [number, number, number, number];
 /** What the book is told of the view: its box and the metres a css pixel takes (lines.ts `sight`). */
 export interface Sight { view: Box; mpp: number }
 
+/** A square whose ways are planned (`plan.input` once made): its number, the table it was planned from and what its lines are made of from it. */
+interface Planned { k: number; plan: TrailPlan; table: Timetable; inputs: string }
+
 /** One square's lines as the page holds them: the trails drawn now, and those they took the place of; its paths as lines; what they were built from
  * (`trailInputs`) and the tick of the book they were last in view (`TrailBook.tick`). */
 interface Held { trails: Trail[]; old: Trail[]; paths: Line[]; inputs: string; used: number }
@@ -51,9 +54,11 @@ interface Held { trails: Trail[]; old: Trail[]; paths: Line[]; inputs: string; u
 export class TrailBook {
   private table: Timetable | null = null;
   private held = new Map<number, Held>();
-  /** The square whose ways are being planned on the page's thread (`input` made: it waits for the worker), and the one the worker is settling (`stale`: its table's squares changed since). */
-  private planning: { k: number; plan: TrailPlan; table: Timetable; inputs: string } | null = null;
-  private solving: { k: number; inputs: string; stale: boolean } | null = null;
+  /** The square whose ways are being planned on the page's thread, the squares planned and waiting for a worker, and those the workers are settling (`stale`: the table's
+   * squares changed since). Each is of a table, and of what its lines are made of then. */
+  private planning: Planned | null = null;
+  private ready: Planned[] = [];
+  private solving = new Map<number, { inputs: string; stale: boolean }>();
   private readonly worker = new PathClient();
   /** The count of the book's looks at the view: how lately a square was in view (`Held.used`). */
   private tick = 0;
@@ -76,8 +81,11 @@ export class TrailBook {
     if (table === this.table) return;
     this.table = table;
     // (A build under way goes on where the new table has the same slots in its square: its lines would be the same.)
-    if (this.planning && table && this.inputsOf(table, this.planning.k) !== this.planning.inputs) this.planning = null;
-    if (this.solving && table && this.inputsOf(table, this.solving.k) !== this.solving.inputs) this.solving.stale = true;
+    if (table) {
+      if (this.planning && this.inputsOf(table, this.planning.k) !== this.planning.inputs) this.planning = null;
+      this.ready = this.ready.filter(r => this.inputsOf(table, r.k) === r.inputs);
+      for (const [k, s] of this.solving) if (this.inputsOf(table, k) !== s.inputs) s.stale = true;
+    }
     if (table && !this.task) this.task = schedule.next(this.step, Priority.timer);
   }
 
@@ -136,32 +144,42 @@ export class TrailBook {
    * next square is planned while it settles. The ms to wait before the next slice: 0 while a plan goes on. */
   private work(table: Timetable, sight: Sight): number {
     this.tick++;
+    // (One plan goes out a slice: a job's new tiles are copied to its worker as it is sent.)
+    if (this.ready.length && this.worker.free) return this.send(this.ready[0]) ? (this.ready.shift(), 0) : BOOK_GROUND_WAIT_MS;
     if (!this.planning) {
+      if (this.ready.length >= this.worker.size) return BOOK_WORKER_WAIT_MS;
       const next = this.nextSquare(table, sight);
-      if (next < 0) return BOOK_IDLE_MS;
+      if (next < 0) return this.ready.length || this.solving.size ? BOOK_WORKER_WAIT_MS : BOOK_IDLE_MS;
       this.planning = { k: next, plan: table.trailPlan(next % table.w, Math.floor(next / table.w)), table, inputs: this.inputsOf(table, next) };
     }
-    const { k, plan, inputs } = this.planning;
-    if (!plan.input && !plan.step(TRAIL_WORK_MS)) return plan.stalled ? BOOK_GROUND_WAIT_MS : 0;
-    if (this.worker.busy) return BOOK_WORKER_WAIT_MS;
-    const shot = table.shot(k % table.w, Math.floor(k / table.w));
-    if (!shot) return BOOK_GROUND_WAIT_MS;
-    this.worker.post(k % table.w, Math.floor(k / table.w), table.cellM, shot, plan.input!, made => this.arrived(k, table.w, made));
-    this.solving = { k, inputs, stale: false };
+    const { plan } = this.planning;
+    if (!plan.step(TRAIL_WORK_MS)) return plan.stalled ? BOOK_GROUND_WAIT_MS : 0;
+    this.ready.push(this.planning);
     this.planning = null;
     return 0;
   }
 
+  /** Give the plan to an idle worker; false while the ground around its square is not read. */
+  private send({ k, plan, table, inputs }: Planned): boolean {
+    const shot = table.shot(k % table.w, Math.floor(k / table.w));
+    if (!shot) return false;
+    this.solving.set(k, { inputs, stale: false });
+    this.worker.post(k % table.w, Math.floor(k / table.w), table.cellM, shot, plan.input!, made => this.arrived(k, table.w, made));
+    return true;
+  }
+
   /** The worker settled square `k`: its trails and paths are held (the ones before stay as the old, till the new fade in) unless the square's slots changed meanwhile. */
   private arrived(k: number, w: number, made: SquareTrails | null): void {
-    const solved = this.solving;
-    this.solving = null;
+    const solved = this.solving.get(k);
+    this.solving.delete(k);
     if (!solved || solved.stale) return;
     const kept = this.held.get(k), trails = made?.trails ?? [];
     this.held.set(k, { trails, old: kept ? kept.trails : [], paths: pathLines(k % w, Math.floor(k / w), made?.paths ?? []), inputs: solved.inputs, used: this.tick });
     this.pending.delete(k);
     this.forget();
-    this.put([...this.held.values()].flatMap(h => h.paths), new Set([...this.held.keys()].map(q => `${q % w}:${Math.floor(q / w)}`)));
+    // (In the order of the squares, not of the workers' ending: the lines are laid the same whichever ends first.)
+    const squares = [...this.held.entries()].sort((a, b) => a[0] - b[0]);
+    this.put(squares.flatMap(([, h]) => h.paths), new Set(squares.map(([q]) => `${q % w}:${Math.floor(q / w)}`)));
     const sight = this.sight();
     if (sight && this.showsIn([trails, kept?.trails ?? []], sight)) { this.version++; this.changed(); }
   }
@@ -193,7 +211,7 @@ export class TrailBook {
       if (kept) kept.used = this.tick;
       if (sx >= table.w || !slots) continue;
       const inputs = this.inputsOf(table, k);
-      if (kept?.inputs === inputs || this.solving?.k === k) { if (kept?.inputs === inputs) this.pending.delete(k); continue; }
+      if (kept?.inputs === inputs || this.solving.has(k) || this.ready.some(r => r.k === k) || this.planning?.k === k) { if (kept?.inputs === inputs) this.pending.delete(k); continue; }
       if (kept && !this.rested(k, inputs, now)) continue;
       if (!paths && halfWidthM(bodyWidthM({ lengthM: Math.max(...slots.map(q => q.adultM)) }), Infinity) < TRAIL_SHOWS_PX * mpp) continue;
       const d = Math.hypot((sx + 0.5) * side - cx, (sy + 0.5) * side - cy);

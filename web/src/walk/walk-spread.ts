@@ -5,8 +5,8 @@
 import type { Flow, Spread, V2 } from './walk-types';
 
 /** The edges out of a node, in the order the search takes them: the eight neighbours by row, then by column, the node itself left out. */
-export const EDGES = 8;
-const STEPS: [number, number][] = [[-1, -1], [0, -1], [1, -1], [-1, 0], [1, 0], [-1, 1], [0, 1], [1, 1]];
+export const SPREAD_EDGES = 8;
+const SPREAD_STEPS: [number, number][] = [[-1, -1], [0, -1], [1, -1], [-1, 0], [1, 0], [-1, 1], [0, 1], [1, 1]];
 
 /** The numbers a spread keeps for each node and its heap of open nodes, in arrays that the next spread takes again (a spread that goes on over slices holds them: one at a time). */
 export class SpreadBuffers {
@@ -28,23 +28,23 @@ export class SpreadBuffers {
 }
 
 /** The nodes of a spread: `bw` across and `bh` down, `node` m a side, `x0` and `y0` the first node on the map's lattice of that side; `share` the share of its speed a body keeps at each,
- * `weight` the cost of its ground (in 32 bits: the cost of a node is kept so), `rise` the work of each edge's metres over the ground's rise (`EDGES` a node, the metres taken in), `mass` the passes a year that start at each. */
+ * `weight` the cost of its ground (in 32 bits: the cost of a node is kept so), `rise` the work of each edge's metres over the ground's rise (`SPREAD_EDGES` a node, the metres taken in), `mass` the passes a year that start at each. */
 export interface SpreadNodes { bw: number; bh: number; node: number; x0: number; y0: number; share: Float64Array; weight: Float32Array; rise: Float64Array; mass: Float64Array }
 
 /** The edges of node (`bw` across) whose neighbours lie in the box, as `-1` where one does not: the offsets of the eight, by node. */
 export function edgeNode(n: number, d: number, bw: number, bh: number): number {
-  const mx = (n % bw) + STEPS[d][0], my = Math.floor(n / bw) + STEPS[d][1];
+  const mx = (n % bw) + SPREAD_STEPS[d][0], my = Math.floor(n / bw) + SPREAD_STEPS[d][1];
   return mx < 0 || my < 0 || mx >= bw || my >= bh ? -1 : my * bw + mx;
 }
 
-/** The metres of edge `d` over the work of a metre on the level, per node, from `height` (m, of each node): the rise's work of each edge, `EDGES` a node (NaN where the edge leaves the box). */
+/** The metres of edge `d` over the work of a metre on the level, per node, from `height` (m, of each node): the rise's work of each edge, `SPREAD_EDGES` a node (NaN where the edge leaves the box). */
 export function riseTable(bw: number, bh: number, node: number, height: Float64Array, climb: (slope: number) => number): Float64Array {
-  const out = new Float64Array(bw * bh * EDGES).fill(NaN);
-  for (let n = 0; n < bw * bh; n++) for (let d = 0; d < EDGES; d++) {
+  const out = new Float64Array(bw * bh * SPREAD_EDGES).fill(NaN);
+  for (let n = 0; n < bw * bh; n++) for (let d = 0; d < SPREAD_EDGES; d++) {
     const m = edgeNode(n, d, bw, bh);
     if (m < 0) continue;
-    const run = Math.hypot(STEPS[d][0], STEPS[d][1]) * node;
-    out[n * EDGES + d] = run * climb((height[m] - height[n]) / run);
+    const run = Math.hypot(SPREAD_STEPS[d][0], SPREAD_STEPS[d][1]) * node;
+    out[n * SPREAD_EDGES + d] = run * climb((height[m] - height[n]) / run);
   }
   return out;
 }
@@ -72,13 +72,13 @@ export class SpreadSearch implements Spread {
       spent++;
       if (mass[n] > 0) this.pending--;
       const nx = n % bw, ny = (n - nx) / bw, here = cost[n], wn = weight[n];
-      for (let d = 0; d < EDGES; d++) {
-        const mx = nx + STEPS[d][0], my = ny + STEPS[d][1];
+      for (let d = 0; d < SPREAD_EDGES; d++) {
+        const mx = nx + SPREAD_STEPS[d][0], my = ny + SPREAD_STEPS[d][1];
         if (mx < 0 || my < 0 || mx >= bw || my >= bh) continue;
         const m = my * bw + mx;
         if (share[m] <= 0 || closed[m]) continue;
-        if (STEPS[d][0] !== 0 && STEPS[d][1] !== 0 && (share[ny * bw + mx] <= 0 || share[my * bw + nx] <= 0)) continue;
-        const g = here + rise[n * EDGES + d] * 0.5 * (wn + weight[m]);
+        if (SPREAD_STEPS[d][0] !== 0 && SPREAD_STEPS[d][1] !== 0 && (share[ny * bw + mx] <= 0 || share[my * bw + nx] <= 0)) continue;
+        const g = here + rise[n * SPREAD_EDGES + d] * 0.5 * (wn + weight[m]);
         if (g < cost[m]) { cost[m] = g; back[m] = n; this.push(g, m); }
       }
     }
