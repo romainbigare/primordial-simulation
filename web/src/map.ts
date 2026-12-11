@@ -60,7 +60,7 @@ export class MapView {
     resize(st);
     between.paced = () => betweenSoon(st);
     document.addEventListener('visibilitychange', () => betweenSoon(st));
-    const restored = () => { stopPictures(st); st.timing = false; st.sharpOf = ''; st.last = st.whole = st.fadeFrom = st.fade = null; st.rings = RINGS.map(() => null); st.beat.clear(); st.land?.tiles.lost(); st.fire?.stop(null); st.live.lost(); detailLost(); LIVE_PROGRAMS.forEach(name => st.gpu?.warm(name)); st.invalidate(); };
+    const restored = () => { stopPictures(st); st.timing = false; st.sharpOf = ''; st.last = st.whole = st.floor = st.fadeFrom = st.fade = null; st.rings = RINGS.map(() => null); st.beat.clear(); st.land?.tiles.lost(); st.fire?.stop(null); st.live.lost(); detailLost(); LIVE_PROGRAMS.forEach(name => st.gpu?.warm(name)); st.invalidate(); };
     this.ready = Promise.resolve(openGpu(c, restored)).then(g => {
       st.gpu = g;
       LIVE_PROGRAMS.forEach(name => g?.warm(name));
@@ -173,7 +173,7 @@ export class MapView {
   redraw(): void { this.st.redraw(); }
 
   /** Forget the pictures of the area about the view and of the whole map (they show a fire as it was): they are drawn
-   * again once the view rests. */
+   * again once the view rests. The floor stays, shown only where none of them is, till it is drawn again. */
   forgetAround(): void {
     const st = this.st;
     st.rings = RINGS.map(() => null); st.whole = null; st.aroundGen++; st.invalidate();

@@ -15,6 +15,27 @@
 const POOL_MSS = 0.003; const RIFFLE_MSS = 0.045;
 const FLOW_CYCLE_M = 2.0; const FLOW_CYCLES = 716.0; const PACE_ROUGH = 1.0; const PACE_FAST = 2.0; const FLOW_COPY_M = vec2f(1.37, 2.71);
 const FOAM_SOFT = 0.12; const FOAM_TONE = 0.6;
+// White water is broken water that the flow draws out: each cell of the lace is drawn smeared `FOAM_SMEAR_M` m down the flow
+// (`FOAM_TAPS` reads along it, each its share of the foam, so the mean share stays `white`) and its edge across the flow
+// lies soft over `FOAM_EDGE_M` m either side, the width of the film of its bubbles' last rows. The lace's edge is also
+// moved by the finer lace (`foam_fine`, cells `FOAM_FINE_M`) by up to `FOAM_FINE_CUT` of the lace's value, so its edge is
+// ragged as a bubble raft's is, not a smooth blot.
+const FOAM_SMEAR_M = 1.2; const FOAM_TAPS = 9; const FOAM_EDGE_M = 0.04; const FOAM_FINE_CUT = 0.3;
+// The share of the water that foam of share `white` covers at `e` m a pixel, with the foam's light, over the lace slid `drift`
+// m, running `down` (a unit vector): both -1 where the lace is finer than a few pixels (its mean, `white`, is the foam).
+fn foam_lace(e: f32, drift: vec2f, down: vec2f, white: f32) -> vec2f {
+  let middle = foam_read(e, drift);
+  if (middle.x < 0.0) { return middle; }
+  let cut = 1.0 - white + FOAM_FINE_CUT * (foam_fine(e, drift) - 0.5);
+  let across = vec2f(-down.y, down.x) * FOAM_EDGE_M;
+  var share = smoothstep(cut - FOAM_SOFT, cut + FOAM_SOFT, foam_read(e, drift - across).x)
+    + smoothstep(cut - FOAM_SOFT, cut + FOAM_SOFT, foam_read(e, drift + across).x);
+  for (var k = 0; k < rolled(FOAM_TAPS); k++) {
+    let along = down * (FOAM_SMEAR_M * (f32(k) / f32(FOAM_TAPS - 1) - 0.5));
+    share += smoothstep(cut - FOAM_SOFT, cut + FOAM_SOFT, foam_read(e, drift - along).x);
+  }
+  return vec2f(share / f32(FOAM_TAPS + 2), middle.y);
+}
 // A reach's water rolls in long ripples and swirls that the pixel's size shows when its waves are too small to: `ROLL_OCTAVES`
 // octaves of noise from `ROLL_LONGEST_M` down, each half as long, of slope `ROLL_SLOPE` of the reach's, which slide
 // down the flow as the waves do (two copies faded one into the other) at `ROLL_SPEED_M_S` of a pool's water, a whole
@@ -59,8 +80,8 @@ fn running_surface(e: f32, down: vec2f, flow: vec3f, white: f32, t: f32) -> Surf
     weights += weight * weight;
     s.caustic += weight * w.z;
     var lace = vec2f(-1.0, 0.5);
-    if (white > 0.0) { lace = foam_read(e, drift); }
-    s.foam += weight * select(white, smoothstep(1.0 - white - FOAM_SOFT, 1.0 - white + FOAM_SOFT, lace.x), lace.x >= 0.0);
+    if (white > 0.0) { lace = foam_lace(e, drift, down, white); }
+    s.foam += weight * select(white, lace.x, lace.x >= 0.0);
     s.tone += weight * lace.y;
   }
   // (The two copies' slopes are summed as random waves are: their spread kept whole as the weights shift.)
