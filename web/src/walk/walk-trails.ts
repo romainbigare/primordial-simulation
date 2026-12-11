@@ -15,7 +15,6 @@ import { BLOCKS_A_DAY, rangeReachM } from './walk-spec';
 import { OPEN_LIQUID_M } from './walk-layout';
 import { beatenShare, bodyWidthM, passesToBeat } from './walk-nav-law';
 import { drinksADay } from './walk-kinds';
-import { YEAR_MONTHS } from '../data';
 import { Step, Trail, WayKind, Lines, linesOf } from './walk-trail-lines';
 
 export type { Trail } from './walk-trail-lines';
@@ -31,6 +30,9 @@ const SLOTS_MOST = 4, GROUPS_MOST = 300;
 const TRAIL_BEATEN = beatenShare(300);
 /** The passes a year at which a trail shows (`TRAIL_BEATEN`). */
 export const TRAIL_SHOWS = passesToBeat(TRAIL_BEATEN);
+/** The passes a year at which a path shows as a line: this share of `TRAIL_SHOWS` (a path is a way used often enough to be seen from the air, well before it is worn to the ground). */
+const PATH_SHARE = 0.25;
+export const PATH_SHOWS = TRAIL_SHOWS * PATH_SHARE;
 /** Of a square's banks, and of its places of rest in cover, one in each block of this many m (the one whose draw is least) is a
  * place the ways go to, so they meet at a few. The ground is looked at for liquid every `SCAN_M`, for cover every `COVER_SCAN_M`. */
 const PLACE_SPACING_M = 500, SCAN_M = 16, COVER_SCAN_M = 32;
@@ -38,17 +40,18 @@ const PLACE_SPACING_M = 500, SCAN_M = 16, COVER_SCAN_M = 32;
  * nearest ground free of liquid within `GATE_SEARCH_M`, `GATE_STEP_M` at a time; it lies `GATE_INSET_M` inside the square. */
 const GATE_SPAN = [0.2, 0.8], GATE_SEARCH_M = 400, GATE_STEP_M = 16, GATE_INSET_M = 1;
 
-/** A count of members tells a square's trails apart from another's by this many steps to a doubling (a fifth more members is a step): fewer
- * or more members barely change where the ways go, and a month's births and deaths would build every square's trails again. */
-const MEMBER_STEPS = 4;
+/** A count of members tells a square's trails apart from another's by this many steps to a doubling: fewer or more members barely change
+ * where the ways go, and a month's births and deaths would build every square's trails again. */
+const MEMBER_STEPS = 1;
 
-/** What a square's trails are a function of: its slots' kinds and bodies, the ways of their walks and the members of each (in
- * `MEMBER_STEPS` steps to a doubling, and the members that cross to and from other cells), as text: equal where the trails are. */
-export function trailInputs(slots: SquareSlot[]): string {
+/** What a square's trails and paths are a function of: the ground's version `ground`, its slots' kinds and bodies, the ways of their walks and the
+ * members of each (in `MEMBER_STEPS` steps to a doubling, and the members that cross to and from other cells by the ways of the last years), as
+ * text: equal where the trails are. */
+export function trailInputs(slots: SquareSlot[], ground: number): string {
   const steps = (n: number): number => (n > 0 ? Math.round(MEMBER_STEPS * Math.log2(n)) : -Infinity);
-  return [...slots].sort((a, b) => a.row - b.row).map(s => [
+  return `${ground}|` + [...slots].sort((a, b) => a.row - b.row).map(s => [
     s.row, s.first, s.second, s.share, s.shapes, steps(s.is), s.adultKg, s.adultM, s.youngM, s.standM, s.range, s.walkMs, s.forageMs, s.perMJ, s.restW, s.keep, s.reach, s.strength, s.work, s.drinks,
-    s.warmMs, steps(s.moves.out), s.moves.outWay, steps(s.moves.into), s.moves.intoWay,
+    s.warmMs, steps(s.ways.out), s.ways.outWay, steps(s.ways.into), s.ways.intoWay,
   ].join(',')).join(';');
 }
 
@@ -60,13 +63,13 @@ interface Rest { at: V2; cover: number }
 /** What a square's trails come to. */
 interface SquareTrails {
   trails: Trail[];
+  /** The paths: the lines the same wear shows where it is less (`PATH_SHOWS`). */
+  paths: Trail[];
   /** The metres of trail, the share of the walking (passes times metres) that goes along a trail, the trails that meet at each
    * drinking place, and by round the share of the walking whose way changed since the round before. */
   lengthM: number; followShare: number; atWater: number[]; changed: number[];
   /** The share of the wear (passes times metres) that each kind of walk makes. */
   byKind: Lines['byKind'];
-  /** The animal (its number in the baked order) whose members wear the square most, by passes times metres. */
-  animal: number;
 }
 
 /** The square's trails, built in slices: `step` does work for a number of ms and says whether it is done. */
@@ -89,7 +92,6 @@ export class TrailBuild {
   private before: Set<string>[] | null = null;
   private kept: Set<string>[] = [];
   private walking = 0;
-  private wornBy = new Map<number, number>();
   private moved = 0;
   private changed: number[] = [];
   result: SquareTrails | null = null;
@@ -141,10 +143,9 @@ export class TrailBuild {
     const width = bodyWidthM(job.body), taken = new Set<string>(), was = this.before?.[this.at];
     for (const f of this.spread.flows((x, y) => job.mass.at(x, y))) {
       const a = this.lattice.cellOf(f.from), c = this.lattice.cellOf(f.to), length = Math.hypot(f.to[0] - f.from[0], f.to[1] - f.from[1]), key = `${a}:${c}`;
-      this.steps.push({ a, c, passes: f.flow, length, widthM: width, kind: job.kind });
+      this.steps.push({ a, c, passes: f.flow, length, widthM: width, kind: job.kind, animal: job.animal });
       taken.add(key);
       this.walking += f.flow * length;
-      this.wornBy.set(job.animal, (this.wornBy.get(job.animal) ?? 0) + f.flow * length);
       if (!was?.has(key)) this.moved += f.flow * length;
     }
     this.kept.push(taken);
@@ -160,28 +161,20 @@ export class TrailBuild {
     for (let c = 0; c < this.wear.data.length; c++) this.wear.data[c] = (1 - RENEWAL) * this.wear.data[c] + RENEWAL * this.traffic.data[c];
     this.changed.push(this.walking > 0 ? this.moved / this.walking : 0);
     this.round++;
-    if (this.round >= ROUNDS) { this.result = { ...linesOf(this.steps, this.wear, this.traffic, this.widths, TRAIL_SHOWS, this.banks), changed: this.changed, animal: this.mostWorn() }; return; }
+    if (this.round >= ROUNDS) { this.result = { ...linesOf(this.steps, this.wear, this.traffic, this.widths, TRAIL_SHOWS, PATH_SHOWS, this.banks), changed: this.changed }; return; }
     this.before = this.kept;
     this.kept = [];
     this.steps = [];
     this.walking = 0;
-    this.wornBy.clear();
     this.moved = 0;
     this.at = 0;
-  }
-
-  /** The animal that made the most of this round's walking (the lowest number of equals), -1 where none. */
-  private mostWorn(): number {
-    let best = -1, most = 0;
-    for (const [animal, w] of [...this.wornBy].sort((p, q) => p[0] - q[0])) if (w > most) { best = animal; most = w; }
-    return best;
   }
 
   // ---- the ways ----------------------------------------------------------------------------------------------------
 
   /** The jobs of the busiest slots: for each place a slot's groups go to, their ways to it. A group goes to the bank its drinking bouts go to (`WalkGroup.bank`)
    * (`drinksADay` a day, there and back, where it drinks), the thickest cover of the rests within its reach (`BLOCKS_A_DAY` blocks a day),
-   * and its slot's members that left and came by an edge go to its gate (`moves` a month, one way). */
+   * and its slot's members that left and came by an edge go to its gate (the members a year of the ways of the last years, one way). */
   private jobsOf(gates: Map<string, V2>, rests: Rest[]): Job[] {
     const jobs: Job[] = [];
     const slots = [...this.slots].filter(s => s.is > 0 && s.walkMs > 0).sort((a, b) => b.is - a.is || a.row - b.row).slice(0, SLOTS_MOST);
@@ -211,9 +204,9 @@ export class TrailBuild {
         if (bank) add(bank, g, reach, 2 * drinksADay(s) * DAYS_A_YEAR, 'drink');
         const rest = this.thickestWithin(rests, g.home, reach);
         if (rest) add(rest, g, reach, BLOCKS_A_DAY * DAYS_A_YEAR, 'rest');
-        for (const [count, way] of [[s.moves.out, s.moves.outWay], [s.moves.into, s.moves.intoWay]] as [number, [number, number]][]) {
+        for (const [count, way] of [[s.ways.out, s.ways.outWay], [s.ways.into, s.ways.intoWay]] as [number, [number, number]][]) {
           const gate = count > 0 ? gates.get(gateEdgeOf(way)) : undefined;
-          if (gate) add(gate, g, reach, (count * YEAR_MONTHS) / s.is, 'move');
+          if (gate) add(gate, g, reach, count / s.is, 'move');
         }
       }
       jobs.push(...by.values());

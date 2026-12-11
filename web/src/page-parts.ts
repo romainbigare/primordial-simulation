@@ -20,6 +20,7 @@ import { Lines } from './lines';
 import type { Herd } from './herd-places';
 import type { SignPlan } from './sign-list';
 import { WayLines } from './way-lines';
+import { WayIndex } from './way-index';
 import { Signs } from './signs';
 import { Chases } from './walk/walk-chases';
 import { AnimalsPanel } from './animals-panel';
@@ -80,20 +81,24 @@ export const trailBook = new TrailBook(), chases = new Chases(), animalView = ne
 export const fire = new Fire(trailBook);
 map.fire = fire;
 trailBook.changed = () => map.forgetAround();
-trailBook.more = () => map.invalidate();
 // (While a burn of god mode plays the plants stand as they were till its front has passed: they are let go once it
 // played out, `repaint`; the pictures about the view show it as it was.)
 fire.played = begun => { if (!begun) repaint(); map.forgetAround(); };
 /** The cover of the live map (with no layer shown), its plants scorched on fresh scars. */
 export const vegetation = new Vegetation(fire);
 /** The animals over it (the takers of the core's frames). */
-export const creatures = new Creatures(chases, trailBook, animalView);
+export const creatures = new Creatures(chases, trailBook, animalView, new WayIndex(cell => wayLines.cells.middle(cell)));
 /** The signs of the herds the card draws over the map (badges, rings: signs.ts), and the herds and trails marked by hand (herd-badges.ts). */
 export const signs = new Signs(() => map.wake());
 /** The long ways and the paths, white lines over the map (lines.ts), each with its herd's rider (a small sign, line-riders.ts). */
 export const lines = new Lines(animalView, () => map.wake(), (plans: SignPlan[]): void => { signs.setRiders(plans); herdMarks.ride(plans.map(p => p.lead)); }, (): Herd[] => herdMarks.herds);
 /** The long ways built from the ways' list (way-lines.ts), put in the lines' layer. */
 export const wayLines = new WayLines(() => lines.resting(), built => lines.put('ways', built));
+/** The paths inside the squares are built by the trails' book (trail-book.ts) and put in the same layer; the layer tells how far they are built. */
+trailBook.sight = () => lines.sight();
+trailBook.resting = () => !map.handBusy();
+trailBook.put = built => lines.put('paths', built);
+lines.pathsReady = view => trailBook.pathsReady(view);
 export const herdMarks = new HerdMarks(signs, lines);
 herdMarks.herdsChanged = () => lines.refresh();
 signs.poll = () => herdMarks.check();

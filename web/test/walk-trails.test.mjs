@@ -4,7 +4,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { navWorld, hare, deer, beatenShare, trailsOf, slotOf, groupAt } from './kit.mjs';
 
-const { TrailBuild, ROUNDS, trailInputs } = trailsOf();
+const { TrailBuild, ROUNDS, trailInputs, PATH_SHOWS, TRAIL_SHOWS, pathLines } = trailsOf();
 const SIDE = 2000;
 
 /** The trails of square (0, 0) of `nav` for walkers of `body` at `homes`, run to the end. */
@@ -32,7 +32,7 @@ test('trails are the same each time and the ways stop changing as the rounds go'
   assert.equal(a.changed.length, ROUNDS);
   assert.equal(a.changed[0], 1);
   assert.ok(a.changed[ROUNDS - 1] <= a.changed[1] && a.changed[ROUNDS - 1] < 0.02, `the last round changes little: ${a.changed.map(c => c.toFixed(3))}`);
-  assert.ok(a.trails.length > 0 && a.lengthM > 0);
+  assert.ok(a.trails.length > 0 && a.lengthM > 0 && a.paths.length > 0);
   assert.ok(a.followShare > 0.05 && a.followShare <= 1, `a share of the walking follows a trail: ${a.followShare}`);
 });
 
@@ -44,13 +44,34 @@ test('ways draw together: in cover the same walking is worn into fewer metres of
 test('a trail never goes into liquid its walker cannot cross, and goes round where the river ends', () => {
   // A river along x = 1000 m from the north to y = 500 m, a wall to a hare: homes on both banks.
   const nav = navWorld(5, 64), result = build(nav, hare, [[600, 300], [1400, 300], [700, 1500]], slotOf(0, 18000));
-  assert.ok(result.trails.length > 0);
-  for (const t of result.trails) for (let k = 0; k < t.points.length - 1; k++) {
+  assert.ok(result.trails.length > 0 && result.paths.length > 0);
+  for (const t of [...result.trails, ...result.paths]) for (let k = 0; k < t.points.length - 1; k++) {
     for (let s = 0; s <= 20; s++) {
       const f = s / 20, x = t.points[k][0] + (t.points[k + 1][0] - t.points[k][0]) * f, y = t.points[k][1] + (t.points[k + 1][1] - t.points[k][1]) * f;
       assert.equal(nav.wall(hare, x, y), false, `trail point ${x.toFixed(0)}, ${y.toFixed(0)} is in the river`);
     }
   }
+});
+
+test('a path as the lines draw it never crosses a wall, and the same ways give the same lines', () => {
+  const nav = navWorld(5, 64), result = build(nav, hare, [[600, 300], [1400, 300], [700, 1500]], slotOf(0, 18000)), lines = pathLines(0, 0, result.paths);
+  assert.ok(lines.length > 0);
+  assert.deepEqual(lines, pathLines(0, 0, result.paths));
+  for (const l of lines) for (let k = 0; k < l.points.length - 1; k++) for (let s = 0; s <= 20; s++) {
+    const f = s / 20, x = l.points[k][0] + (l.points[k + 1][0] - l.points[k][0]) * f, y = l.points[k][1] + (l.points[k + 1][1] - l.points[k][1]) * f;
+    assert.equal(nav.wall(hare, x, y), false, `path point ${x.toFixed(0)}, ${y.toFixed(0)} is in the river`);
+  }
+});
+
+test('paths are the ways worn to a lower bar, each with the animal that walks it most', () => {
+  const b = new TrailBuild(0, 0, SIDE, forest(), [groupAt(0, [300, 300], deer, 0, 3), groupAt(0, [350, 1700], deer, 1, 3), groupAt(0, [1700, 1000], deer, 2, 5)], [slotOf(0, 18000)]);
+  for (let guard = 0; guard < 2000 && !b.step(50); guard++);
+  const { trails, paths } = b.result;
+  assert.ok(PATH_SHOWS < TRAIL_SHOWS);
+  assert.ok(trails.every(t => t.passes >= TRAIL_SHOWS) && paths.every(t => t.passes >= PATH_SHOWS));
+  const length = list => list.reduce((s, t) => s + t.points.reduce((l, p, i) => (i ? l + Math.hypot(p[0] - t.points[i - 1][0], p[1] - t.points[i - 1][1]) : l), 0), 0);
+  assert.ok(length(paths) >= length(trails), 'a path is at least where a trail is');
+  assert.ok(paths.every(t => t.animal === 3 || t.animal === 5), `the animals of the paths: ${paths.map(t => t.animal)}`);
 });
 
 test('trails meet at the drinking places on a bank', () => {
@@ -69,11 +90,13 @@ test('a ridge with a pass: ways go through the pass', () => {
   }
 });
 
-test('a square\'s trails are built again for a change of its kinds or a doubling of its members, not for a month\'s few births and deaths', () => {
-  const key = (...slots) => trailInputs(slots);
+test('a square\'s trails are built again for a change of its kinds, a doubling of its members or its ground, not for a month\'s few births and deaths', () => {
+  const key = (...slots) => trailInputs(slots, 0);
   assert.equal(key(slotOf(0, 1000), slotOf(1, 40)), key(slotOf(1, 40), slotOf(0, 1000)), 'the order of the slots does not matter');
   assert.equal(key(slotOf(0, 1000)), key(slotOf(0, 1030)), 'a few members more');
   assert.notEqual(key(slotOf(0, 1000)), key(slotOf(0, 2000)), 'twice the members');
   assert.notEqual(key(slotOf(0, 1000)), key({ ...slotOf(0, 1000), walkMs: 2 }), 'a faster walk');
+  assert.notEqual(key(slotOf(0, 1000)), trailInputs([slotOf(0, 1000)], 1), 'the ground changed');
+  assert.notEqual(key(slotOf(0, 1000)), key(slotOf(0, 1000, { out: 64, outWay: [1, 0], into: 0, intoWay: [0, 0] })), 'the ways of the last years');
   assert.notEqual(key(slotOf(0, 1000)), key(slotOf(0, 1000), slotOf(1, 10)), 'a slot more');
 });

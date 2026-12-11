@@ -27,6 +27,8 @@ import { WalkNav } from './walk/walk-nav';
 import { coverOf, navOf } from './walk/walk-nav-world';
 import { Timetable, Timetables } from './walk/walk-timetable';
 import type { TrailBook } from './trail-book';
+import type { WayIndex } from './way-index';
+import type { Way } from './ways';
 import type { Chases } from './walk/walk-chases';
 import { placeOf } from './walk/walk-chase';
 import type { WalkGroup } from './walk/walk-group';
@@ -73,7 +75,7 @@ interface Bodies { refs: BodyRef[]; layout: string }
 /** The animals over the live map: what it reads (`set`), drawn by the GPU at every frame. */
 export class Creatures implements LiveLayer {
   /** The kills' scenes, the trails' book and the animal view the animals are drawn by (page-parts.ts makes them: other layers read them too). */
-  constructor(readonly chases: Chases, readonly trails: TrailBook, readonly look: AnimalView) {}
+  constructor(readonly chases: Chases, readonly trails: TrailBook, readonly look: AnimalView, private readonly ways: WayIndex) {}
 
   /** The live map, whose ground the animals stand on (none: a tape's map, no animal drawn). */
   land: Land | null = null;
@@ -119,7 +121,8 @@ export class Creatures implements LiveLayer {
 
   /** The takers `takers` (view/src/herds.rs; the same buffer while they did not change) of world `w` at its frame, or none
    * (another view than the earth's, or a tape). */
-  set(w: World | null, takers: Uint8Array | null): void {
+  set(w: World | null, takers: Uint8Array | null, ways: Way[]): void {
+    this.ways.use(ways);
     if (!w || !takers) { this.world = null; this.source = null; this.before = null; this.after = { cells: [], flows: [], kills: [] }; return; }
     if (w !== this.world) { this.world = w; this.source = null; this.before = null; this.after = { cells: [], flows: [], kills: [] }; }
     if (takers === this.source) return;
@@ -135,7 +138,7 @@ export class Creatures implements LiveLayer {
     const w = this.world, land = this.land;
     if (!w || !land || !this.source) return null;
     const m = w.meta;
-    const table = this.tables.of(this.source, this.before, this.after, m.w, HERD_SLOTS, Math.round(m.frames[0].year * YEAR_MONTHS), m.cell_m, this.nav(land), nowS, PLAN_MS);
+    const table = this.tables.of(this.source, this.before, this.after, m.w, HERD_SLOTS, Math.round(m.frames[0].year * YEAR_MONTHS), m.cell_m, this.nav(land), nowS, this.ways, PLAN_MS);
     this.trails.use(table);
     return table;
   }

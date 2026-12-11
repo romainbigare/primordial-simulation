@@ -8,11 +8,12 @@
 // (`ways`, `paths`). The layer asks for no more than `LINES_HZ` beats of its own a second (the map's frames at a faster gear draw it too),
 // and `LINES_SLOW_HZ` where the map is drawn at fewer pixels than the screen's.
 import { between } from './between';
-import type { AnimalView } from './animal-view';
+import { VIEW_FADE_S, type AnimalView } from './animal-view';
 import { Draw, Gpu, Pass, Texture, notMade } from './gpu';
 import { BIND, LINES_ACROSS, LINE_PATH, LINE_TEXELS } from './layout';
 import { Line, LineList } from './line-list';
 import type { Herd } from './herd-places';
+import type { Box, Sight } from './trail-book';
 import { RIDER_APART_PX, RIDER_BEAT_MS, ridersOf } from './line-riders';
 import type { SignPlan } from './sign-list';
 import { MOVE_REST_MS } from './map-policy';
@@ -34,8 +35,6 @@ export interface PulseLook { tailPx: number; periodS: number }
 /** The two looks: pulses with a long tail that run into each other's tails and fill most of a line, and short comets far apart. */
 export const PULSE_LONG: PulseLook = { tailPx: 130, periodS: 8 }, PULSE_SHORT: PulseLook = { tailPx: 36, periodS: 4 };
 
-/** A box of the map, m: west, north, east, south. */
-type Box = [number, number, number, number];
 const inside = (a: Box, b: Box): boolean => a[0] >= b[0] && a[1] >= b[1] && a[2] <= b[2] && a[3] <= b[3];
 const lineBox = (l: Line): Box => {
   let [w, n, e, s] = [Infinity, Infinity, -Infinity, -Infinity];
@@ -65,6 +64,11 @@ export class Lines implements LiveLayer {
   private movedAt = 0;
   /** The metres a css px takes at the view now. */
   private mpp = 0;
+  /** How far the paths in view are built (0 to 1; the trails' book says, `pathsReady`), eased at the rate of the looks from none while no path shows: the long ways
+   * stay where the paths are not yet. */
+  pathsReady: (view: Box) => number = () => 1;
+  private cover = 0;
+  private coverAt = 0;
   /** The look of the pulse. */
   pulse = PULSE_LONG;
 
@@ -92,6 +96,9 @@ export class Lines implements LiveLayer {
   }
 
 
+  /** The view now and the metres a css px takes (none: not drawn yet). */
+  sight(): Sight | null { return this.mpp > 0 ? { view: this.seen, mpp: this.mpp } : null; }
+
   /** The lines on the list. */
   get shown(): Line[] { return this.onList; }
 
@@ -111,6 +118,17 @@ export class Lines implements LiveLayer {
       l.herd = best;
     }
     this.herdsStale = false;
+  }
+
+  /** The share of the long ways and of the paths that shows at real time `t` (s): the paths as the animal view gives them, the ways also where the paths
+   * in view are not built yet, the share of that going as the paths come in. */
+  private sharesAt(t: number): { ways: number; paths: number } {
+    const look = this.look.at(t), dt = Math.min(Math.max(t - this.coverAt, 0), VIEW_FADE_S);
+    this.coverAt = t;
+    if (look.paths <= 0) { this.cover = 0; return look; }
+    const step = dt / VIEW_FADE_S;
+    this.cover += Math.min(Math.max(this.pathsReady(this.seen) - this.cover, -step), step);
+    return { ways: look.ways + look.paths * (1 - this.cover), paths: look.paths };
   }
 
   /** Put the riders of the lines in view, twice a second: none while lines are hidden or their classes show less than half. */
@@ -145,7 +163,7 @@ export class Lines implements LiveLayer {
     if (west !== m[0] || north !== m[1] || east !== m[2]) this.movedAt = performance.now();
     this.mpp = per;
     m[0] = west; m[1] = north; m[2] = east; m[3] = north + f.h * per;
-    const moment = between.live(), share = this.look.at(moment.ms / 1000);
+    const moment = between.live(), share = this.sharesAt(moment.ms / 1000);
     if (this.herdsStale && this.all.length) this.chooseHerds();
     if (share.ways + share.paths > 0 && this.all.length) this.follow();
     this.putRiders(moment.ms, share);

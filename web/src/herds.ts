@@ -5,6 +5,7 @@ import { Pick, lengthOf, pickOf } from './animal-form';
 import type { SlotLife } from './walk/walk-types';
 import { herdSize } from './walk/walk-kinds';
 import { TakerKill, assignKills, split } from './kills';
+import type { Moves, WayIndex } from './way-index';
 import { HERD_CELL, HERD_CELL_WORDS, HERD_FLOW, HERD_FLOW_WORDS, HERD_KILL, HERD_KILL_WORDS, HERD_SLOT, HERD_SLOT_WORDS } from './layout';
 
 /** The cell `cell` of the map, its edges in squares, and its slots of takers. */
@@ -83,16 +84,13 @@ const YOUNG_MASS_SHARE = 0.1;
  * adult, kg, its length and a young member's, m (each with its animal's proportion), the height it stands, m (the core's), the animals its members are drawn as and the
  * share drawn as the first, the radius of its home range, m (`roamM`, no more than half the square), its walking speed, m/s, and
  * its kind's body temperature, K; its `REACH` and `STRENGTH` genes, the share of the day it is out eating, its trips to open liquid a day,
- * its walking speed at the full pace of its work and its gallop, m/s. */
+ * its walking speed at the full pace of its work and its gallop, m/s; the members of its square that went to another cell in the gap and those that came from another (`moves`), and those
+ * of the ways of the last years (`ways`, members a year; way-index.ts). */
 export interface SquareSlot {
   sx: number; sy: number; row: number; was: number; is: number; youngWas: number; youngIs: number; adultKg: number; adultM: number; youngM: number; standM: number;
   first: number; second: number; share: number; shapes: [number, number]; range: number; walkMs: number; forageMs: number; perMJ: number; restW: number; keep: number;
-  reach: number; strength: number; work: number; drinks: number; warmMs: number; sprintMs: number; moves: Moves;
+  reach: number; strength: number; work: number; drinks: number; warmMs: number; sprintMs: number; moves: Moves; ways: Moves;
 }
-
-/** The members of a slot's square that went to another cell in the gap (`out`, the way they went: a unit vector, x east, y south) and
- * those that came from another (`into`, the way they came from). */
-interface Moves { out: number; outWay: [number, number]; into: number; intoWay: [number, number] }
 
 /** A kill as the walk draws it: the square it is in, the table rows of its prey and its hunter, their ranks in the square. */
 interface KillScene { sx: number; sy: number; preyRow: number; hunterRow: number; preyRank: number; hunterRank: number }
@@ -105,10 +103,10 @@ export interface SlotTable { slots: SquareSlot[]; bySquare: Map<number, SquareSl
 export const rowKey = (cell: number, slot: number, root: number) => `${cell}:${slot}:${root}`;
 
 /** The slots of the squares of a map `w` x `h` squares of `cellM` m that holds `slots` slots a square, from the takers before the
- * gap (`before`: none where the world is shown at once) and after it (`after`), and the kills of the month `month`. A slot that
+ * gap (`before`: none where the world is shown at once) and after it (`after`), the kills of the month `month` and the ways of the last years `ways`. A slot that
  * changed its kind in the gap takes a row of its own. A cell's members are split over its squares one by one: the first that came
  * are the first born, the first that went the first to die, then those that are killed. */
-export function slotTable(before: TakerCell[] | null, after: Takers, w: number, slots: number, month: number, cellM: number): SlotTable {
+export function slotTable(before: TakerCell[] | null, after: Takers, w: number, slots: number, month: number, cellM: number, ways: WayIndex): SlotTable {
   const inBefore = new Map((before ?? []).map(c => [c.cell, c]));
   const inAfter = new Map(after.cells.map(c => [c.cell, c]));
   const killsOf = new Map<number, TakerKill[]>();
@@ -136,6 +134,8 @@ export function slotTable(before: TakerCell[] | null, after: Takers, w: number, 
       const look = lookOf(p, q), pick = look.pick;
       if (!pick) continue;
       const gone = movedOf(before ? after.flows : [], inAfter, cell, (q ?? p)!.slot, true), came = movedOf(before ? after.flows : [], inAfter, cell, (q ?? p)!.slot, false);
+      const root = (q ?? p)!.root, kin = placed.filter(o => (o.q ?? o.p)!.root === root), kinAll = kin.reduce((n, o) => n + members(o.q ?? o.p), 0);
+      const wayMoves = ways.moves(i, root, [(cell.west + cell.east) / 2, (cell.north + cell.south) / 2]), kinShare = kinAll > 0 ? (members(q ?? p) / kinAll) : 1 / kin.length;
       const young = (s: SlotLife | undefined) => (s && s.adults + s.young > 0 ? s.young / (s.adults + s.young) : NaN);
       const yBefore = young(p), yAfter = young(q), s = (q ?? p)!, wasAll = members(p), isAll = members(q);
       for (let j = 0; j < squares; j++) {
@@ -146,6 +146,7 @@ export function slotTable(before: TakerCell[] | null, after: Takers, w: number, 
           first: pick.first, second: pick.second, share: pick.share, shapes: pick.shapes, range: Math.min(s.roamM, cellM / 2), walkMs: s.walkMs, forageMs: s.forageMs, perMJ: s.perMJ, restW: s.restW, keep: s.genes.keep,
           reach: s.genes.reach, strength: s.genes.strength, work: s.work, drinks: s.drinksPerDay, warmMs: s.warmMs, sprintMs: s.sprintMs,
           moves: { out: split(Math.round(gone.members), squares, j), outWay: gone.way, into: split(Math.round(came.members), squares, j), intoWay: came.way },
+          ways: { out: split(Math.round(wayMoves.out * kinShare), squares, j), outWay: wayMoves.outWay, into: split(Math.round(wayMoves.into * kinShare), squares, j), intoWay: wayMoves.intoWay },
         };
         out.slots.push(slot);
         const at = sy * w + sx;
