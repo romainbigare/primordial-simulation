@@ -78,12 +78,15 @@ pub(super) fn run(
     let days = (dt / DAY).ceil().max(1.0);
     let dd = dt / days;
     let Built { blocks, block, links, border, a, b, lines, .. } = s.geometry.get();
-    let push = pushes(&w.cfg, Stretch::of(w), ends, air, (links, cell));
+    let st = Stretch::of(w);
+    let mut push = pushes(&w.cfg, st, ends, air, (links, cell));
+    // The low wind carries the lower air across the links: the step's mean, and each day the eddies' wind more.
+    push.carry(ends, (air, st), (links, border), |j| low[j], &w.cfg);
     let one = Together::of(s, ground, (blocks, block), nx);
     let pairs = a.len();
     let moved = Moved { a: a.clone(), b: b.clone(), mol: vec![0.0; ng * pairs], heat: vec![0.0; pairs] };
     let v = |len: usize| vec![0.0; len];
-    let edges = Edges::of(w, s, ends, cell);
+    let edges = Edges::of(w, s, ends, cell, low);
     let lift = Lift::of(w, s);
     let mut lifts = lift.at(low, [0.0; 2], w.cfg.rain_time);
     let mut out = Mean {
@@ -123,10 +126,12 @@ pub(super) fn run(
             continue;
         };
         // The overturning's halves with the day's drawn flow, at the rates per mol of the step's start, as all of it.
-        let today = push.drawn(ends, links, border, &draw.flows(&wx.lift(w, d)), &w.cfg);
+        let eddies = wx.wind(d);
+        let mut today = push.drawn(ends, links, border, &draw.flows(&wx.lift(w, d)), &w.cfg);
+        today.carry(ends, (air, st), (links, border), |_| eddies, &w.cfg);
         let imp = Implicit::of(s, (&today, border, lines), (&out.moved.a, &out.moved.b), &start, dd);
         wind(w, s, (&today, border, lines, &imp), (&mut x, &mut e), dd, &mut out.moved);
-        out.edges.weather(w, s, (ends, cell), |xy| wx.shift(xy, d));
+        out.edges.weather(w, s, (ends, cell), eddies, |xy| wx.shift(xy, d));
         out.edges.day(s, (&mut x, &mut e), (dd, w.cfg.gravity));
     }
     out

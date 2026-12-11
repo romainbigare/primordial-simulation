@@ -9,7 +9,7 @@ use super::super::Scratch;
 use super::cell::Cell;
 use super::planet::Beyond;
 use super::stretch::Stretch;
-use super::wind::{push, End};
+use super::wind::{carried, push, End};
 use crate::{World, AIR};
 
 /// The edges that are open, as the side of the map beyond them [east, south] from a node of that edge: north, south,
@@ -18,7 +18,7 @@ use crate::{World, AIR};
 const SIDES: [[f64; 2]; 4] = [[0.0, -1.0], [0.0, 1.0], [1.0, 0.0], [-1.0, 0.0]];
 
 /// The links of the step to the columns beyond the map's open edges (`SIDES`): per link its node, its side, the latitude
-/// of its column beyond, its pushes (eddies, mol/s each way; overturning, mol/s of the lower half from the node
+/// of its column beyond, the node's low wind, m/s [east, south], its pushes (eddies, mol/s each way; overturning, mol/s of the lower half from the node
 /// outward; the heat its halves carry inward over their mean heat per mol, W; and the heat the eddies carry outward over
 /// the columns' mean heat per mol, W), the share of each gas of the air (`Scratch::state`) of the column beyond and its
 /// heat per mol, J; and what crossed into the node over the
@@ -31,6 +31,7 @@ pub(super) struct Edges {
     push: Vec<[f64; 4]>,
     share: Vec<Vec<f64>>,
     heat_of: Vec<f64>,
+    low: Vec<[f64; 2]>,
     pub(super) mol: Vec<f64>,
     pub(super) heat: Vec<f64>,
 }
@@ -38,7 +39,7 @@ pub(super) struct Edges {
 impl Edges {
     /// The links of the air nodes `ends` (`wind::ends`) of `w` to the planet's air beyond its open edges, at the time of
     /// the step's start; none where `w` holds no planet's air.
-    pub(super) fn of(w: &World, s: &Scratch, ends: &[End], cell: &Cell) -> Edges {
+    pub(super) fn of(w: &World, s: &Scratch, ends: &[End], cell: &Cell, low: &[[f64; 2]]) -> Edges {
         let mut x = Edges {
             node: Vec::new(),
             side: Vec::new(),
@@ -46,17 +47,19 @@ impl Edges {
             push: Vec::new(),
             share: Vec::new(),
             heat_of: Vec::new(),
+            low: Vec::new(),
             mol: Vec::new(),
             heat: Vec::new(),
         };
         for (j, side, lat, beyond) in columns(w) {
-            let (push, share, heat_of) = link(w, s, (&ends[j], j, side, lat), &beyond, cell);
+            let (push, share, heat_of) = link(w, s, (&ends[j], j, side, lat), &beyond, (cell, low[j]));
             x.node.push(j as u32);
             x.side.push(side);
             x.lat.push(lat);
             x.push.push(push);
             x.share.push(share);
             x.heat_of.push(heat_of);
+            x.low.push(low[j]);
         }
         (x.mol, x.heat) = (vec![0.0; s.state.gas.len() * x.node.len()], vec![0.0; x.node.len()]);
         x
@@ -65,14 +68,22 @@ impl Edges {
     /// The day's weather across the edges (`weather::Weather`): each link's column beyond read again where the eddies
     /// bring its air from, at its latitude less the air's displacement at the column, `shift` of its place on the map,
     /// m of the planet to the north (`Weather::shift`), over the planet's metres a degree.
-    pub(super) fn weather(&mut self, w: &World, s: &Scratch, (ends, cell): (&[End], &Cell), shift: impl Fn([f64; 2]) -> f64) {
+    pub(super) fn weather(
+        &mut self,
+        w: &World,
+        s: &Scratch,
+        (ends, cell): (&[End], &Cell),
+        eddies: [f64; 2],
+        shift: impl Fn([f64; 2]) -> f64,
+    ) {
         let Some(planet) = w.planet.as_ref() else { return };
         let (air, per_degree) = (w.mesh.level(AIR), w.cfg.radius_m * std::f64::consts::PI / 180.0);
         for l in 0..self.node.len() {
             let (j, side, lat) = (self.node[l] as usize, self.side[l], self.lat[l]);
             let (c, off) = (air.centre()[j], beyond_offset(side, air.area()[j].sqrt()));
             let from = planet.at(lat - shift([c[0] + off[0], c[1] + off[1]]) / per_degree, w.season());
-            (self.push[l], self.share[l], self.heat_of[l]) = link(w, s, (&ends[j], j, side, lat), &from, cell);
+            let wind = [self.low[l][0] + eddies[0], self.low[l][1] + eddies[1]];
+            (self.push[l], self.share[l], self.heat_of[l]) = link(w, s, (&ends[j], j, side, lat), &from, (cell, wind));
         }
     }
 
@@ -117,13 +128,13 @@ impl Edges {
 }
 
 /// The link of edge node `j` (its end `node`) on side `side` to its column `beyond` at latitude `lat` (`Edges`): its
-/// pushes (`wind::push`, with the stretch), the share of each gas of the air of the column and its heat per mol, J.
+/// pushes (`wind::push`, with the stretch) and what the wind `wind` of the node carries (`wind::carried`), the share of each gas of the air of the column and its heat per mol, J.
 fn link(
     w: &World,
     s: &Scratch,
     (node, j, side, lat): (&End, usize, usize, f64),
     beyond: &Beyond,
-    cell: &Cell,
+    (cell, wind): (&Cell, [f64; 2]),
 ) -> ([f64; 4], Vec<f64>, f64) {
     let (spacing, st) = (w.mesh.level(AIR).area()[j].sqrt(), Stretch::of(w));
     let share: Vec<f64> = s.state.gas.iter().map(|&k| beyond.share[k]).collect();
@@ -133,7 +144,9 @@ fn link(
     let end = beyond_end(w, (node, lat, beyond, cp), st);
     let ab = beyond_offset(side, spacing);
     let [mix, over, contrast, _, stir] = push(&w.cfg, st, (node, &end), (st.length(spacing), st.length(spacing), ab), cell);
-    ([mix, over, contrast, stir], share, beyond.t * cp)
+    // The wind of the node, out of the map or in, carries the lower half across the edge (`wind::carried`).
+    let [flux, heat] = carried(&w.cfg, st, (node, &end), (st.length(spacing), ab), (wind, wind));
+    ([mix, over + flux, contrast + heat, stir], share, beyond.t * cp)
 }
 
 /// The columns of the planet's air beyond the map's open edges (`SIDES`), the time of the year now: per column its

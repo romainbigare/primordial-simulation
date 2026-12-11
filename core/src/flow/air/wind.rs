@@ -132,7 +132,46 @@ pub(super) fn halves_heat(flux: f64, (a, b): (&End, &End), depth: f64) -> f64 {
     flux * (a.rise + b.rise) / 2.0 * depth / 2.0
 }
 
+/// What the wind carries across a link from end `a` to end `b`, of stretched width `wd` and `ab` apart on the map, m
+/// [east, south], for the winds `(wa, wb)` at its ends, m/s [east, south]: the lower half's flow from `a` to `b`, mol/s
+/// (back where the wind blows from `b`), and the heat its halves carry from `b` to `a` over their mean heat per mol, W
+/// (`halves_heat`), as the overturning's. The speed across the face is the ends' mean along the link; the flow is that
+/// speed times the air's mol per m³ over the face of the lower half (`column`'s depth over two), a rate between the
+/// stretched columns of the map (`Stretch::per_column`). It is one more flow of the lower half with the upper half back,
+/// so it keeps each node's air as the overturning does, and the implicit step (`Implicit`) sends the sender's air.
+pub(super) fn carried(
+    cfg: &Config,
+    st: Stretch,
+    (a, b): (&End, &End),
+    (wd, ab): (f64, [f64; 2]),
+    (wa, wb): ([f64; 2], [f64; 2]),
+) -> [f64; 2] {
+    let (rho, depth) = column(cfg, a, b);
+    let along = ((wa[0] + wb[0]) * ab[0] + (wa[1] + wb[1]) * ab[1]) / 2.0 / ab[0].hypot(ab[1]).max(f64::MIN_POSITIVE);
+    let flux = st.per_column(rho * along * wd * depth / 2.0);
+    [flux, halves_heat(flux, (a, b), depth)]
+}
+
 impl Pushes {
+    /// These pushes with what the wind `wind` (per node, m/s [east, south]) carries across the links between blocks
+    /// (`border`, of `links`) added to the overturning's lower half and its heat (`carried`).
+    pub(super) fn carry(
+        &mut self,
+        ends: &[End],
+        (air, st): (&Level, Stretch),
+        (links, border): (&Links, &[usize]),
+        wind: impl Fn(usize) -> [f64; 2],
+        cfg: &Config,
+    ) {
+        for &l in border {
+            let (a, b) = (links.a[l] as usize, links.b[l] as usize);
+            let wd = st.length(air.width()[links.id[l]]);
+            let [flux, heat] = carried(cfg, st, (&ends[a], &ends[b]), (wd, air.offset(a, b)), (wind(a), wind(b)));
+            self.over[l] += flux;
+            self.contrast[l] += heat;
+        }
+    }
+
     /// These pushes with the lower halves' flows `drawn` (`draw::Draw::flows`) on the links between blocks (`border`,
     /// by their place, mol/s from each link's `a` to its `b`) added to the overturning's, and the heat their halves carry
     /// (`halves_heat`) to its contrast. The eddies' mixing stays whole: it is their net flux down the gradient, and the
@@ -269,7 +308,8 @@ pub(super) fn lines(air: &Level, (links, border): (&Links, &[usize]), (a, b): (&
 mod tests {
     use super::super::cell::Cell;
     use super::super::stretch::Stretch;
-    use super::{aloft, push, End};
+    use super::{aloft, carried, push, End};
+    use crate::solve::line;
     use crate::Config;
 
     /// Two columns with the same air at the ground but different heat aloft (one cooling faster with height, so a lower
@@ -301,5 +341,31 @@ mod tests {
         assert!(over != 0.0 && contrast == 0.0, "along the isotherms: {over} mol/s, {contrast} W by the halves");
         let [_, over, contrast, _, _] = push(&cfg, st, (&end(10.0, [1e-5, 0.0]), &end(10.0, [1e-5, 0.0])), link, &Cell::year(&cfg));
         assert!(over > 0.0 && contrast > 0.0, "down the gradient: {over} mol/s, {contrast} W from the warmer end");
+    }
+
+    /// The wind carries the lower half across a link as the speed across its face times the air's mol per m³ over the
+    /// lower half's depth: none in still air or across a wind along the face, linear in the wind, its sign that of the wind
+    /// along the link; and a step of vapour on a line of nodes goes downwind, its total kept and none negative, though the
+    /// wind would replace a node's lower air several times in the step.
+    #[test]
+    fn the_wind_carries_the_lower_air_downwind() {
+        let cfg = Config::default();
+        let end = End { rho: 40.0, aloft: 0.0, za: 0.0, lat: 45.0, grad: [0.0; 2], rise: 1.5, sound: 1e-6, c: 1e-3 };
+        let (st, face, ab) = (Stretch(1.0), 8e3, [8e3, 0.0]);
+        let flow = |wind: [f64; 2]| carried(&cfg, st, (&end, &end), (face, ab), (wind, wind));
+        assert_eq!(flow([0.0; 2]), [0.0; 2]);
+        assert_eq!(flow([0.0, 5.0])[0], 0.0);
+        let (east, west, double) = (flow([2.0, 0.0]), flow([-2.0, 0.0]), flow([4.0, 0.0]));
+        assert!(east[0] > 0.0 && (east[0] + west[0]).abs() < 1e-9 && (double[0] - 2.0 * east[0]).abs() < 1e-9 * east[0]);
+        // Three nodes of 1e6 mol, all the vapour in the first: each link sends its sender's lower air (the flow over the
+        // node's mol) and takes back its other end's upper half, which holds a quarter of the vapour per mol of the lower.
+        let (nt, dt) = (1e6, 0.3 * 1e6 / east[0]);
+        let (ca, cb) = (vec![east[0] / nt; 2], vec![east[0] / nt * 0.25; 2]);
+        let (a, b) = ([0u32, 1], [1u32, 2]);
+        let lines = line::lines(&a, &b, &[0, 1], 3);
+        let step = line::factor(&lines, &a, (&ca, &cb), dt);
+        let (x, mut y) = ([1.0, 0.0, 0.0], [0.0; 3]);
+        line::solve(&lines, &step, &a, None, &x, &mut y);
+        assert!(y[0] < x[0] && y[1] > y[2] && y[2] > 0.0 && y.iter().all(|v| *v >= 0.0), "{y:?}");
     }
 }
