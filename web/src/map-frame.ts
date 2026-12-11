@@ -52,15 +52,15 @@ export function draw(st: MapState): void {
   if (held) { /* (stays due) */ } else if (st.gpu && st.gpuDue && moving) {
     // The view moves: on a fast card the map drawn anew whenever the card is free (`MOVE_DRAW_SHARE`); else the last
     // picture moved with it, over those of the area about it (the widest lowest) and of the whole map, at every
-    // frame (a few textured rectangles: it does not wait for the card); the map drawn anew at `moveScale` once the
-    // card is free, every `MOVE_REDRAW_MS`, or at once where none of them covers the view sharp enough (a zoom out
-    // past them); and the map drawn anew once the view rests.
+    // frame (a few textured rectangles: it does not wait for the card); the map drawn anew at `moveScale` only where
+    // the last picture no longer covers the view sharp enough (a zoom out or in, a long pan: map-policy.ts `coversView`),
+    // so a sharp picture is not given up for a softer one; and the map drawn anew once the view rests.
     const pics = [st.floor, st.whole, ...[...st.rings].reverse(), st.last];
     const fast = st.pace.share >= 1 && st.pace.known && st.pace.fullMs <= MOVE_DRAW_SHARE * FRAME_BUDGET_MS;
-    // (One drawn where no picture covers the view sharp enough goes on its cadence though the card still draws the
-    // frames shown moved, which are cheap: so it comes on a card that is never quite free as the view moves; but never
-    // before the last one drawn anew is whole.)
-    const due = st.movedDrawn && !coversView(st, pics, xs) && (now - st.movedDrawAt >= moveRedrawMs(st) || !st.gpu.busy);
+    // (One drawn where the last picture does not cover the view sharp enough (the pictures about it only fill what it
+    // leaves bare) goes on its cadence though the card still draws the frames shown moved, which are cheap: so it comes
+    // on a card that is never quite free as the view moves; but never before the last one drawn anew is whole.)
+    const due = st.movedDrawn && !coversView(st, [st.last], xs) && (now - st.movedDrawAt >= moveRedrawMs(st) || !st.gpu.busy);
     if (!st.gpu.busy && fast) { stopPictures(st); st.fade = st.fadeFrom = null; drawGpu(st, st.gpu, xs, st.drawnDpr(), 'whole'); }
     else if (due) { stopPictures(st); st.movedDrawAt = now; drawGpu(st, st.gpu, xs, st.drawnDpr(), 'quick'); }
     else showMoved(st, st.gpu, pics);
