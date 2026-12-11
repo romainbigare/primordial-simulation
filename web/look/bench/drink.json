@@ -1,0 +1,9 @@
+{
+  "name": "drink",
+  "camera": { "center": [0, 0], "mpp": [0.1, 0.02] },
+  "background": { "color": "#7d8f55", "grid": 2 },
+  "water": { "side": "east", "at": 14, "depth": 1.5 },
+  "herds": [ { "animal": "cow", "members": 5, "at": [0, 0], "does": "drink" } ],
+  "film": { "seconds": 8, "fps": 12 },
+  "follow": { "0.1": "herd-mid", "0.02": "herd" }
+}

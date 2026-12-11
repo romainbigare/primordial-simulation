@@ -58,14 +58,15 @@ struct Fill { lo: vec2f, hi: vec2f }
 
 // The box animal `ent`'s cell `k`, drawn `len` m long, fills (herd_marks.wgsl `animal_seen_in`): its sprite's cell, standing on its foot,
 // and the shadow it casts along the sun (cast.wgsl `cast_uv`: from its foot to the cast's end south, as far east, and half the cast's
-// width across the light each way).
+// width across the light each way; and `SHADOW_NEAR` of its length back along the light from the foot).
 fn animal_fill(ent: i32, k: i32, len: f32) -> Fill {
   let scale = len / animal_len(ent);
   let side = animal_side(ent) * scale;
   let foot = animal_foot(ent);
   let c = cast_of(ANIMAL_STAND * animal_cell_high(ent, k) * scale, side, 0.0, SHADOW_REACH * len);
   let half = 0.5 * c.w / ACROSS_LIGHT;
-  return Fill(min(vec2f(-0.5 * side, -foot * side), vec2f(-half, 0.0)), max(vec2f(0.5 * side, (1.0 - foot) * side), vec2f(c.long + half, c.long)));
+  let back = SHADOW_NEAR * c.long;
+  return Fill(min(vec2f(-0.5 * side, -foot * side), vec2f(-half - back, -back)), max(vec2f(0.5 * side, (1.0 - foot) * side), vec2f(c.long + half, c.long)));
 }
 
 // The quad of an animal, from its foot's place (m down the draw: x, y), the box it fills, its cell (the animal, the cell, 1 where

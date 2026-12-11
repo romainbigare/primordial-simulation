@@ -157,8 +157,7 @@ programs in `programs` to be made. To add a program (the signs `signs.wgsl`, the
 2. Add the key to `Scene` in `scene.ts` (`signs?: SignScene[]`) and the layer to `LAYERS`.
 3. A scene file with the key: `{ "name": "signs", ..., "signs": [ ... ] }`. A program that reads the ground (`land.wgsl`) gets the flat ground's bindings
    from `flatLand(gpu, map)`; one that reads the trees' depth gets `frame.depth` from the pass, as the page's layers do.
-4. `npx tsc -p web/look/bench` type-checks the bench against the page's sources; `STRIDE_LENGTHS` (`walk-group.ts`) is read by `members.ts`: where a
-   package replaces it, the bench's key (`keyOf`) follows.
+4. `npx tsc -p web/look/bench` type-checks the bench against the page's sources.
 
 ### Watching
 

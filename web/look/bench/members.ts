@@ -7,7 +7,7 @@ import { animalsWanted, groundAnimals, groundDetail } from '../../src/detail';
 import { Draw, Pass, notMade } from '../../src/gpu';
 import { herdDraw, herdUniforms, herdView } from '../../src/herd-view';
 import type { LiveFrame } from '../../src/live-pass';
-import { STRIDE_LENGTHS } from '../../src/walk/walk-group';
+import { strideM } from '../../src/walk/walk-gait';
 import { BodyRef, KeyBook } from '../../src/walk/walk-keys';
 import { MotionKey, Pose } from '../../src/walk/walk-types';
 import { flatLand } from './flat-land';
@@ -20,6 +20,8 @@ declare const ANIMALS: { entries: { length_m: number }[] };
 
 /** The poses by name. */
 const POSES: Record<PoseName, Pose> = { stand: Pose.Stand, head_down: Pose.HeadDown, walk: Pose.Walk, run: Pose.Run, lie: Pose.Lie, dead: Pose.Dead };
+/** The height of a made-up body's hip over its length (the core's `stand_lengths`, `docs/numbers.md`). */
+const HIP_LENGTHS = 2;
 /** A directly given body's key holds for this long, s: past any film. */
 const HOLD_S = 1e5;
 
@@ -28,7 +30,7 @@ function keyOf(b: BodyScene, ctx: BenchCtx): MotionKey {
   const animal = animalIndex(b.animal), len = b.length ?? ANIMALS.entries[animal].length_m, h = ((b.heading ?? 0) * Math.PI) / 180, v = b.speed ?? 0;
   return {
     p0: [ctx.origin[0] + b.at[0], ctx.origin[1] + b.at[1]], v: [v * Math.cos(h), v * Math.sin(h)], t0: ctx.clockS, t1: ctx.clockS + HOLD_S, heading: h, pose: POSES[b.pose ?? 'stand'],
-    phase0: b.phase ?? 0, stride: STRIDE_LENGTHS * len, animal, lengthM: len, alpha: 1,
+    phase0: b.phase ?? 0, stride: strideM(HIP_LENGTHS * len, Math.max(v, 1e-3)), animal, lengthM: len, alpha: 1,
   };
 }
 

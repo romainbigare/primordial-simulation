@@ -34,6 +34,8 @@ const ANIMAL_STAND = STAND;
 // An animal's shadow blurs over this much of its cell at its foot to this much at its tip, at least a pixel (models.wgsl
 // `SHADOW_BLUR`, `SHADOW_SOFT`).
 const ANIMAL_SOFT = vec2f(0.03, 0.08);
+// How far behind its foot an animal's shadow goes on, in lengths of the shadow (it fades out over it).
+const SHADOW_NEAR = 0.3;
 // The headings baked, around the compass: eight, of which the sprites hold the first five (north, north-east, east,
 // south-east, south), the rest the mirror of them.
 const HEADINGS = 8;
@@ -113,14 +115,17 @@ fn animal_seen_in(q: vec2f, len: f32, e: f32, ent: i32, cell: Cell, sunk: f32) -
   // Its shadow: the cover of the cell at the height its ground point stands at, laid along the sun's way.
   let high = animal_cell_high(ent, cell.k) * scale;
   let c = cast_of(ANIMAL_STAND * high, side, 0.0, SHADOW_REACH * len);
-  let lay = cast_uv(c, q, 0.0);
-  if (all(lay >= vec2f(0.0)) && all(lay <= vec2f(1.0))) {
+  // (Behind its foot the shadow goes on, along the light back to the foot's line, and fades out over `SHADOW_NEAR` of its length: it never
+  // ends on a straight cut across the body's width.)
+  let ahead = q.y / max(c.long, 1e-6);
+  let lay = cast_uv(c, select(q, q - vec2f(q.y), ahead < 0.0), 0.0);
+  if (all(lay >= vec2f(0.0)) && all(lay <= vec2f(1.0)) && ahead > -SHADOW_NEAR) {
     // (The cast reads the sprite's rows from its top, which the cell's foot lies below: `up` of its height from the foot.)
     let up = 1.0 - lay.y;
     let at = vec2f(flip * (lay.x - 0.5) + 0.5, foot - up * high * MAP_VIEW.y / side);
     if (all(at > vec2f(0.0)) && all(at < vec2f(1.0))) {
       let soft = max(e / side, mix(ANIMAL_SOFT.x, ANIMAL_SOFT.y, up));
-      seen.shade = CROWN_SHADOW * layered_cover(animal_texel(ent, cell.k, at, soft).a, SHADOW_LAYERS.x);
+      seen.shade = CROWN_SHADOW * layered_cover(animal_texel(ent, cell.k, at, soft).a, SHADOW_LAYERS.x) * smoothstep(-SHADOW_NEAR, 0.0, ahead);
     }
   }
   return seen;
