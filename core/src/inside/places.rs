@@ -1,13 +1,17 @@
 //! Where each patch of a cell's cover lies on its ground (laws.md 3, `cover::Patch`): the laws hold a patch as a share
 //! of its cell, and a patch past the first keeps where it lies: the sample where it was made (`Patch::at`), or the
 //! ground the edit that made it touched (`Patch::foot`). Its ground is the share of the cell's land samples nearest that
-//! point, by distance over the ground (of a flood's, those under its level within its reach first, the lowest first),
+//! point, by distance over the ground (of a flood's, those under its surface within its reach first, the deepest first),
 //! those of the patches before it taken out first, so no two overlap; the rest of the cell is the first patch. Nothing of it is
 //! stored: every reader (the tape, a shell's pictures) finds it here.
 
 use crate::cover::{Footprint, PATCHES};
 use crate::space::terrain::SAMPLE_DEPTH;
 use crate::World;
+
+/// How little the samples a flood's surface is fitted to may span a slope (`surface_tilt`): the determinant of their
+/// spread over the product of its variances; under it they lie on a line and the surface is flat.
+const TILT_SPAN: f64 = 1e-6;
 
 /// The ground of each patch of a cell's cover (`patch_ground`).
 #[derive(Clone, Debug, PartialEq)]
@@ -26,9 +30,13 @@ pub struct PatchGround {
     /// took ground under its level, the flood's reach: inside it, the ground under the patch's `level` is its own.
     pub reach: [([f64; 2], f64); PATCHES],
     /// Of each patch past the first in use that a flood made and that took ground under the level the flood stood to,
-    /// the height its ground lies under, m: halfway between the highest sample it took and the lowest under that level
-    /// it left, or that level where it took all of those; none for the others.
+    /// the height its ground lies under over the flood's surface (`tilt`), m: halfway between the highest sample it took
+    /// and the lowest under that level it left, or that level where it took all of those; none for the others.
     pub level: [Option<f64>; PATCHES],
+    /// Of each flood's patch, the way the surface of the flood rose over the ground, m a m east and south (0 for the
+    /// others): the ground of height h at the offset d (m east and south) from the patch's point (`reach`) lies under
+    /// `level` where h − tilt · d does.
+    pub tilt: [[f64; 2]; PATCHES],
 }
 
 impl PatchGround {
@@ -77,8 +85,10 @@ impl Grid {
 
 /// The ground of cell `i` of `w` a flood killed plants on, of the samples `killed` (each its weight, its centre in
 /// squares and the level the flood stood to over it, m; `Footprint::Flood`): their middle and their level by weight,
-/// and the distance from the middle of the farthest, half a sample's diagonal past its centre. None where none weighs.
-pub fn flood_foot(w: &World, i: usize, killed: &[(f64, [f64; 2], f64)]) -> Option<Footprint> {
+/// the way the surface rose over the ground (a `sheet`'s, a deluge's, which ran down the land: the straight slope through
+/// the levels by weight, least squares, `surface_tilt`; else a surge's, the open liquid's level run up the land: none), and
+/// the distance from the middle of the farthest, half a sample's diagonal past its centre. None where none weighs.
+pub fn flood_foot(w: &World, i: usize, killed: &[(f64, [f64; 2], f64)], sheet: bool) -> Option<Footprint> {
     let all: f64 = killed.iter().map(|k| k.0).sum();
     if all <= 0.0 {
         return None;
@@ -89,7 +99,28 @@ pub fn flood_foot(w: &World, i: usize, killed: &[(f64, [f64; 2], f64)]) -> Optio
     let o = g.metres(at);
     let far = killed.iter().filter(|k| k.0 > 0.0).map(|k| g.metres(k.1)).map(|p| (p[0] - o[0]).hypot(p[1] - o[1])).fold(0.0, f64::max);
     let reach = far + 0.5 * g.dy.hypot(g.dx[g.side / 2]);
-    Some(Footprint::Flood { at: at.map(|v| v as f32), level: mean(|_, level| level) as f32, reach: reach as f32 })
+    let tilt = if sheet { surface_tilt(&g, killed, o, all) } else { [0.0; 2] };
+    Some(Footprint::Flood { at: at.map(|v| v as f32), level: mean(|_, level| level) as f32, tilt: tilt.map(|v| v as f32), reach: reach as f32 })
+}
+
+/// The way the surface of a flood rises over the ground, m a m east and south: the straight slope through the levels of `killed` (see
+/// `flood_foot`; metres by `g`, their weight sum `all`, their middle `o` in m) by weight, least squares about the middle.
+/// A flood that ran over a slope stood higher up it (a sheet running over flat ground is no level surface), so its
+/// depth over a sample is its surface there less the ground, not one level less the ground. None where the samples
+/// do not span a slope (all on a line): flat.
+fn surface_tilt(g: &Grid, killed: &[(f64, [f64; 2], f64)], o: [f64; 2], all: f64) -> [f64; 2] {
+    let mean_level = killed.iter().map(|k| k.0 * k.2).sum::<f64>() / all;
+    let (mut xx, mut xy, mut yy, mut xz, mut yz) = (0.0, 0.0, 0.0, 0.0, 0.0);
+    for k in killed.iter().filter(|k| k.0 > 0.0) {
+        let (p, z) = (g.metres(k.1), k.2 - mean_level);
+        let (x, y) = (p[0] - o[0], p[1] - o[1]);
+        (xx, xy, yy, xz, yz) = (xx + k.0 * x * x, xy + k.0 * x * y, yy + k.0 * y * y, xz + k.0 * x * z, yz + k.0 * y * z);
+    }
+    let det = xx * yy - xy * xy;
+    if det <= TILT_SPAN * xx * yy {
+        return [0.0; 2];
+    }
+    [(yy * xz - xy * yz) / det, (xx * yz - xy * xz) / det]
 }
 
 /// The sample, row by row in a cell of edges `bounds` (squares) and `side` samples a side, under the place `[x, y]` in
@@ -117,17 +148,20 @@ impl World {
 /// the land; all samples where none is land) as its share of the cell's land samples (rounded, at least one while any
 /// is left), ties by their order: those nearest its point by the distance in metres (the point of the ground its edit
 /// touched, `Footprint`: so a patch an edit made of the share its brush covered takes the samples it covered; else the
-/// centre of its sample, `Patch::at`). A flood's patch takes first the samples whose ground lies under its level within
-/// its reach (`Footprint::Flood`), the lowest first (ties: the nearest first): the flood stood deepest over the lowest
-/// ground, longest and with the most force, so its dead lie there and on the low ground of the cells about it alike,
-/// not about the middle of each cell's share, and not on a hill beside it that stood dry; then, where its share is
+/// centre of its sample, `Patch::at`). A flood's patch takes first the samples whose ground lies under its surface within
+/// its reach (`Footprint::Flood`: its level at its point, and the way it rose from there), the deepest under it first (ties: the
+/// nearest first): the flood stood deepest, longest and with the most force over the ground furthest under its surface
+/// (the lowest where it stood level, as a surge does; the lower of two samples a sheet that ran down a slope stood
+/// deeper on is the one it was deeper on, not the one a hand's breadth lower upstream), so its dead lie there and on the
+/// deep ground of the cells about it alike, not about the middle of each cell's share, and not on a hill beside it that
+/// stood dry; then, where its share is
 /// larger, the nearest of the rest. What no patch took is the first
 /// patch's; a patch left none by those before it holds none.
 pub fn patch_ground(w: &World, i: usize) -> PatchGround {
     let g = Grid::of(w, i);
     let (side, c) = (g.side, w.life.cover(i));
     let n = side * side;
-    let mut out = PatchGround { bounds: g.bounds, side, of: vec![0; n], reach: [([0.0; 2], 0.0); PATCHES], level: [None; PATCHES] };
+    let mut out = PatchGround { bounds: g.bounds, side, of: vec![0; n], reach: [([0.0; 2], 0.0); PATCHES], level: [None; PATCHES], tilt: [[0.0; 2]; PATCHES] };
     if c.patch_count() < 2 {
         return out;
     }
@@ -143,20 +177,31 @@ pub fn patch_ground(w: &World, i: usize) -> PatchGround {
     for k in 1..c.patch_count() {
         let (point, flood) = match c.patches[k].foot {
             Some(Footprint::Near(p)) => (g.metres(p.map(f64::from)), None),
-            Some(Footprint::Flood { at, level, reach }) => (g.metres(at.map(f64::from)), Some((level as f64, reach as f64))),
+            Some(Footprint::Flood { at, level, tilt, reach }) => {
+                (g.metres(at.map(f64::from)), Some((level as f64, tilt.map(f64::from), reach as f64)))
+            }
             None => (g.centre((c.patches[k].at as usize).min(n - 1)), None),
         };
         let far = |p: usize| {
             let q = g.centre(p);
             (q[0] - point[0]).hypot(q[1] - point[1])
         };
-        // (Of a flood's patch, whether a sample lies out of the ground it stood over: above its level or past its reach;
-        // of the ground it stood over, the lowest first.)
-        let out_of = |p: usize, d: f64| flood.is_some_and(|(level, reach)| s.h[ks[p]] >= level || d > reach);
+        // (Of a flood's patch, the height of a sample's ground over the flood's surface: its height less the surface's
+        // rise from the patch's point.)
+        let over = |p: usize| match flood {
+            Some((_, tilt, _)) => {
+                let q = g.centre(p);
+                s.h[ks[p]] - tilt[0] * (q[0] - point[0]) - tilt[1] * (q[1] - point[1])
+            }
+            None => 0.0,
+        };
+        // (Of a flood's patch, whether a sample lies out of the ground it stood over: its ground over the flood's
+        // surface above the level or past its reach; of the ground it stood over, the deepest first.)
+        let out_of = |p: usize, d: f64| flood.is_some_and(|(level, _, reach)| over(p) >= level || d > reach);
         let rank = |p: usize| {
             let d = far(p);
             let out = out_of(p, d);
-            (out, if flood.is_some() && !out { s.h[ks[p]] } else { 0.0 }, d, p)
+            (out, if flood.is_some() && !out { over(p) } else { 0.0 }, d, p)
         };
         let mut open: Vec<(bool, f64, f64, usize)> = (0..n).filter(|&p| out.of[p] == 0 && land(p)).map(rank).collect();
         open.sort_by(|a, b| a.0.cmp(&b.0).then(a.1.total_cmp(&b.1)).then(a.2.total_cmp(&b.2)).then(a.3.cmp(&b.3)));
@@ -170,8 +215,9 @@ pub fn patch_ground(w: &World, i: usize) -> PatchGround {
         out.reach[k] = match flood {
             // (A flood's patch holds, within its reach, the ground under the height halfway between the highest sample
             // it took and the lowest under its level it left; under its level where it took all of those.)
-            Some((level, reach)) if under > 0 => {
+            Some((level, tilt, reach)) if under > 0 => {
                 out.level[k] = Some(if take < under { (open[take - 1].1 + open[take].1) / 2.0 } else { level });
+                out.tilt[k] = tilt;
                 (point, reach)
             }
             // (Else its reach is halfway from its farthest sample to the nearest it left, a sample's diagonal past its

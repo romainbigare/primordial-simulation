@@ -59,7 +59,8 @@ impl Flooded {
 /// where under none), m³; the depth of the liquid over each sample of its set at its end, m; the liquid an edit puts straight into each cell's ground, m³ (a deluge's: what soaked in, what
 /// fell on the open liquid); and each sample of the open liquid the flood ran into with what it laid there, m³ (none in
 /// a body a surge rose from: what ran back into it is its own liquid); the bodies its surges rose from; and what it did
-/// to the takers of each cell it ran over (`World::caught`).
+/// to the takers of each cell it ran over (`World::caught`); and whether it was a surge (`Course::landing`: its surface is
+/// the open liquid's level run up the land, not a sheet running down it).
 pub(super) struct Left {
     pub stands: Vec<(usize, f64)>,
     pub ends: Vec<(usize, f64)>,
@@ -67,6 +68,7 @@ pub(super) struct Left {
     pub offshore: Vec<(usize, f64)>,
     pub bodies: Vec<u32>,
     pub caught: BTreeMap<usize, super::caught::Ladder>,
+    pub surge: bool,
 }
 
 impl World {
@@ -115,7 +117,7 @@ impl World {
         self.aftermath.silt = silt.into_iter().collect();
         let offshore = reached.into_iter().map(|(k, m3)| (k, if c.bodies.contains(&s.pond[k]) { 0.0 } else { m3 })).collect();
         let ends = c.samples().map(|p| (p.k, p.end)).collect();
-        let left = Left { stands, ends, put: c.put.clone(), offshore, bodies: c.bodies.clone(), caught: self.caught(&c) };
+        let left = Left { stands, ends, put: c.put.clone(), offshore, bodies: c.bodies.clone(), caught: self.caught(&c), surge };
         self.flood(liquid, &flooded, left);
         true
     }
@@ -164,8 +166,8 @@ impl World {
             mud[i] += (m * s.area(k) / area[i]) as f32;
         }
         drop(s);
-        let mut dead = self.break_under(&standing, liquid);
-        dead.extend(self.drown_under(&standing));
+        let mut dead = self.break_under(&standing, liquid, left.surge);
+        dead.extend(self.drown_under(&standing, left.surge));
         // (The flood's own number for the draws of its takers: its first sample and the level its surface stands at there.)
         let edit = flooded.first().map_or(0, |f| f.level.to_bits() ^ (f.k as u64).rotate_left(32));
         let drowned = self.drown_takers(&left.caught, edit, &mut dead);
@@ -280,7 +282,7 @@ impl World {
     /// stems it broke, where the plants that bore its force live on) lies under this one first and is drowned already: of the
     /// rest the share (s − d) / (1 − d) dies, so the drowned ground is the share s, not more. Returns what of them lies
     /// dead on each cell's ground, mol of each substance (`World::drown`).
-    fn drown_under(&mut self, flooded: &[&Flooded]) -> Vec<(usize, Vec<(usize, f64)>)> {
+    fn drown_under(&mut self, flooded: &[&Flooded], surge: bool) -> Vec<(usize, Vec<(usize, f64)>)> {
         let s = self.terrain_samples();
         // (Of each cell, of each sample its heads drown, the land drowned, m² (its area by the share its head drowns),
         // its centre, squares, and the level the flood stood to over it, m.)
@@ -291,7 +293,7 @@ impl World {
         drop(s);
         let mut dead = Vec::new();
         for (i, killed) in drowned {
-            let Some(foot) = crate::inside::flood_foot(self, i, &killed) else { continue };
+            let Some(foot) = crate::inside::flood_foot(self, i, &killed, !surge) else { continue };
             let (land, m2) = (crate::contract::land(self, i), killed.iter().map(|k| k.0).sum::<f64>());
             let c = self.life.cover(i);
             let bare = |k: usize| matches!(c.patches[k].foot, Some(Footprint::Flood { .. })) && c.held_in(k).next().is_none();

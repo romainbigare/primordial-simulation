@@ -93,7 +93,7 @@ fn a_flood_patch_left_no_land_holds_none() {
     worldgen::life::soil(&mut w, &worldgen::chemistry0().1.soil);
     let i = inland(&w);
     worldgen::testkit::cover(&mut w, i, 30.0);
-    let foot = Some(pcore::cover::Footprint::Flood { at: centre_of(&w, floor_of(&w, i)).map(|v| v as f32), level: 1e4, reach: 1e6 });
+    let foot = Some(pcore::cover::Footprint::Flood { at: centre_of(&w, floor_of(&w, i)).map(|v| v as f32), level: 1e4, tilt: [0.0; 2], reach: 1e6 });
     assert!(w.drown(i, 0.9999, foot).is_some() && w.drown(i, 0.0001, foot).is_some());
     let (g, c) = (pcore::inside::patch_ground(&w, i), w.life.cover(i));
     let last = c.patch_count() - 1;

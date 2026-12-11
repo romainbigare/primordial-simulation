@@ -115,12 +115,12 @@ const WET_LAYER = 16;
 const LEAFY_LAYER = 17;
 // The layers of one patch's field of the cover.
 const FIELD_LAYERS = 18;
-// The first of the two layers of where a cell's other patches lie.
+// The first of the three layers of where a cell's other patches lie.
 const PLACES_LAYER = 18;
 // The first layer of the dead walls of a cell's patches.
-const DEAD_LAYER = 20;
+const DEAD_LAYER = 21;
 // The first layer of the field of a cell's second patch.
-const PATCH_FIELDS = 25;
+const PATCH_FIELDS = 26;
 // The planes of the cells' table (land.wgsl): of the core's numbers, then the page's.
 const GROUND = 0;
 const LIQUID = 1;

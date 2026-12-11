@@ -103,7 +103,7 @@ struct FieldLayers {
 }
 
 /// The layers of the cover field: the lattices' own first, the named ones after them, then (past the first patch's
-/// field) two layers of where the cell's other patches lie, the dead walls (the words of `TABLE_DEAD`), and the fields
+/// field) three layers of where the cell's other patches lie, the dead walls (the words of `TABLE_DEAD`), and the fields
 /// of the other patches.
 fn field_layers() -> FieldLayers {
     let Number::Whole(lattices) = PAGE_NUMBERS.iter().find(|n| n.0 == "COVER_LATTICES").expect("the lattices").2 else {
@@ -112,7 +112,7 @@ fn field_layers() -> FieldLayers {
     let dead_words = records().into_iter().find(|r| r.name == "TABLE_DEAD").expect("the dead walls' record").words.len();
     let named: Vec<_> = FIELD_LAYER_NAMES.iter().enumerate().map(|(i, (ts, wgsl, doc))| (*ts, *wgsl, *doc, lattices + i)).collect();
     let per_patch = lattices + FIELD_LAYER_NAMES.len();
-    FieldLayers { named, per_patch, places: per_patch, dead: per_patch + 2, patch_fields: per_patch + 2 + dead_words }
+    FieldLayers { named, per_patch, places: per_patch, dead: per_patch + 3, patch_fields: per_patch + 3 + dead_words }
 }
 
 /// The numbers of a cell's row the table holds in a plane of four, as the table lays them: the planes of the core's
@@ -181,7 +181,7 @@ pub fn wgsl() -> String {
         out += &format!("// A layer of the cover field. {doc}\nconst {name} = {at};\n");
     }
     out += &format!("// The layers of one patch's field of the cover.\nconst FIELD_LAYERS = {};\n", f.per_patch);
-    out += &format!("// The first of the two layers of where a cell's other patches lie.\nconst PLACES_LAYER = {};\n", f.places);
+    out += &format!("// The first of the three layers of where a cell's other patches lie.\nconst PLACES_LAYER = {};\n", f.places);
     out += &format!("// The first layer of the dead walls of a cell's patches.\nconst DEAD_LAYER = {};\n", f.dead);
     out += &format!("// The first layer of the field of a cell's second patch.\nconst PATCH_FIELDS = {};\n", f.patch_fields);
     out += "// The planes of the cells' table (land.wgsl): of the core's numbers, then the page's.\n";
@@ -220,7 +220,7 @@ pub fn typescript(bindings: &BTreeMap<String, u32>) -> String {
     let layers: Vec<String> = f.named.iter().map(|(ts, _, _, at)| format!("{ts}: {at}")).collect();
     out += &format!("/** The layers of the cover field after the lattices' own, by name (cover_layers.wgsl). */\nexport const FIELD = {{ {} }} as const;\n", layers.join(", "));
     out += &format!("/** The layers of one patch's field of the cover. */\nexport const FIELD_LAYERS = {};\n", f.per_patch);
-    out += &format!("/** The first of the two layers of where a cell's other patches lie. */\nexport const PLACES_LAYER = {};\n", f.places);
+    out += &format!("/** The first of the three layers of where a cell's other patches lie. */\nexport const PLACES_LAYER = {};\n", f.places);
     out += &format!("/** The first layer of the dead walls of a cell's patches. */\nexport const DEAD_LAYER = {};\n", f.dead);
     out += &format!("/** The first layer of the field of a cell's second patch. */\nexport const PATCH_FIELDS = {};\n", f.patch_fields);
     let planes: Vec<String> = [

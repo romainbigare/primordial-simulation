@@ -37,10 +37,12 @@ var<private> across_share: vec2f = vec2f(0.0);
 // Any level above this is a flood patch's (view/src/stands.rs `NOT_LOW_M`, -1e4, none), and how far a point lies inside
 // or outside its level's contour is held to `LOW_REACH_M` m (a flat shore's contour lies kilometres off).
 const NOT_LOW_LEAST_M = -9000.0; const LOW_REACH_M = 400.0; const LOW_SLOPE_LEAST = 0.02;
-// How far under the contour of level `level` a point on ground `g` (height, slope east and south) lies, in squares of
-// `side` m: its height under the level over the ground's slope.
-fn low_inside(level: f32, g: vec3f, side: f32) -> f32 {
-  return clamp((level - g.x) / max(length(g.yz), LOW_SLOPE_LEAST), -LOW_REACH_M, LOW_REACH_M) / side;
+// How far under the contour of level `level` a point on ground `g` (height, slope east and south), `off` squares east and
+// south of the patch's point, lies, in squares of `side` m: its height over the flood's surface (its height less the
+// surface's rise `tilt` a m from the point) under the level, over the slope of the ground against the surface's.
+fn low_inside(level: f32, tilt: vec2f, off: vec2f, g: vec3f, side: f32) -> f32 {
+  let over = g.x - dot(tilt, off * side);
+  return clamp((level - over) / max(length(g.yz - tilt), LOW_SLOPE_LEAST), -LOW_REACH_M, LOW_REACH_M) / side;
 }
 // How far inside a patch a point lies, in squares: `reach` inside its reach and, of a flood's (`low`), `under` its level's
 // contour too (`low_inside`), the lesser.
@@ -96,7 +98,8 @@ fn patch_of(at: vec2f, e: f32, cells: bool) -> PatchAt {
   let low2 = b.w > NOT_LOW_LEAST_M && b.y > 0.0;
   var ground = vec3f(0.0);
   if (low1 || low2) { ground = coarse_ground(at); }
-  let under = vec2f(low_inside(b.z, ground, side), low_inside(b.w, ground, side));
+  let tilts = textureLoad(cover_field_tex, q, PLACES_LAYER + 2, 0);
+  let under = vec2f(low_inside(b.z, tilts.xy, o - a.xy, ground, side), low_inside(b.w, tilts.zw, o - vec2f(a.w, b.x), ground, side));
   var inside = held(a.z - length(o - a.xy), under.x, low1);
   var t = 0.0;
   if (b.y > 0.0) {

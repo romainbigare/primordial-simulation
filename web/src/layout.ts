@@ -36,9 +36,9 @@ export const TABLE_TAIL = { deep: 42, wet: 43, strips: 44, rest: 45 } as const;
 /** The words of the record `TABLE_TAIL`. */
 export const TABLE_TAIL_WORDS = 4;
 /** The place of each word of the record `TABLE_PLACE` (view/src/layout.rs), by name. */
-export const TABLE_PLACE = { x: 0, y: 1, reach: 2, level: 3 } as const;
+export const TABLE_PLACE = { x: 0, y: 1, reach: 2, level: 3, tiltEast: 4, tiltSouth: 5 } as const;
 /** The words of the record `TABLE_PLACE`. */
-export const TABLE_PLACE_WORDS = 4;
+export const TABLE_PLACE_WORDS = 6;
 /** The place of each word of the record `TABLE_DEAD` (view/src/layout.rs), by name. */
 export const TABLE_DEAD = { walls: 0, height: 1, years: 2, lieEast: 3, lieSouth: 4 } as const;
 /** The words of the record `TABLE_DEAD`. */
@@ -135,12 +135,12 @@ export const LINE_FADE_S = 1.0;
 export const FIELD = { sward: 3, flowers: 4, swardFirst: 5, standsFirst: 6, tall: 7, held: 8, need: 9, wide: 10, shade: 11, low: 12, land: 13, swardRest: 14, standsRest: 15, wet: 16, leafy: 17 } as const;
 /** The layers of one patch's field of the cover. */
 export const FIELD_LAYERS = 18;
-/** The first of the two layers of where a cell's other patches lie. */
+/** The first of the three layers of where a cell's other patches lie. */
 export const PLACES_LAYER = 18;
 /** The first layer of the dead walls of a cell's patches. */
-export const DEAD_LAYER = 20;
+export const DEAD_LAYER = 21;
 /** The first layer of the field of a cell's second patch. */
-export const PATCH_FIELDS = 25;
+export const PATCH_FIELDS = 26;
 /** The planes of the cells' table, of four numbers a square (land.wgsl), by name. */
 export const TABLE_PLANE = { ground: 0, liquid: 1, soil: 2, surface: 3, landIce: 4, view: 5, grainShift: 6 } as const;
 /** The planes of the cells' table. */

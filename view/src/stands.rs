@@ -201,8 +201,9 @@ fn row(w: &World, c: &Cover, mm: &[f64; NP], x: usize, g: &Ground) -> [f64; KIND
 }
 
 words! {
-    /// The numbers of the place of a patch (`places`): its point, x and y, its reach, and its level (`TABLE_PLACE`).
-    PlaceWord { x, y, reach, level }
+    /// The numbers of the place of a patch (`places`): its point, x and y, its reach, its level, and the way a flood's
+    /// surface rose over the ground, east and south (`TABLE_PLACE`).
+    PlaceWord { x, y, reach, level, tiltEast, tiltSouth }
 }
 /// The numbers of the place of a patch.
 const PLACE: usize = PlaceWord::NAMES.len();
@@ -214,10 +215,11 @@ pub const NOT_LOW_M: f64 = -1e4;
 /// Where the patches of the cover of cell `i` of `w` past the first lie (`inside::patch_ground`), in squares from the
 /// map's north-west corner, the ground the edit that made each touched (`Patch::foot`): of each its point, x and y (the
 /// point of the ground its edit touched, which may lie outside the cell; else its sample's), its reach (all 0 for a
-/// patch not in use), and of a flood's the height its ground lies under, m (`PatchGround::level`; `NOT_LOW_M` for the
-/// others). A viewer draws a point of the cell in the first of them whose reach holds it and, of a flood's, whose
-/// ground lies under that height, else in the first patch: the ground the samples give, its edge drawn smooth between
-/// them.
+/// patch not in use), and of a flood's the height its ground lies under over the flood's surface, m (`PatchGround::level`;
+/// `NOT_LOW_M` for the others) and the way that surface rose over the ground, m a m east and south (`PatchGround::tilt`;
+/// 0 for the others). A viewer draws a point of the cell in the first of them whose reach holds it and, of a flood's,
+/// whose ground lies under that height over the surface, else in the first patch: the ground the samples give, its edge
+/// drawn smooth between them.
 pub fn places(w: &World, i: usize) -> [f64; PLACE_ROW] {
     let g = pcore::inside::patch_ground(w, i);
     let mut out = [0.0; PLACE_ROW];
@@ -228,6 +230,8 @@ pub fn places(w: &World, i: usize) -> [f64; PLACE_ROW] {
             (PlaceWord::y, g.bounds[1] + y / w.map.side),
             (PlaceWord::reach, reach / w.map.side),
             (PlaceWord::level, level),
+            (PlaceWord::tiltEast, g.tilt[k][0]),
+            (PlaceWord::tiltSouth, g.tilt[k][1]),
         ];
         place.into_iter().for_each(|(word, v)| out[PLACE * (k - 1) + usize::from(word)] = v);
     }
