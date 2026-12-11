@@ -73,14 +73,15 @@ pub(super) fn start(w: &World, s: &mut Scratch) {
     s.state.layers = layers;
 }
 
-/// What the air step booked: of each node, the rain `fell` fills the top layer first up to field capacity, and what
-/// evaporated, `up`, leaves it first (the air's own draw is on the top layer; the plants' film reaches both, and
-/// takes what the top layer holds first, which roots with the most density near the surface do), mol of the key liquid.
-pub(super) fn after(w: &World, s: &mut Scratch, k: usize, (fell, up): (&[f64], &[f64])) {
+/// What the air step booked, per node, mol of the key liquid: the rain `fell` fills the top layer first up to field
+/// capacity, but what sank out of it on the days it rained, `passed` (`Soak::day`), went to the lower layer on those
+/// days, before the air could take it back (a wet day soaks below the top layer: Noy-Meir 1973); what evaporated, `up`,
+/// leaves the top layer first (the air dries only it; the plants' film takes what the top layer holds first).
+pub(super) fn after(w: &World, s: &mut Scratch, k: usize, (fell, up, passed): (&[f64], &[f64], &[f64])) {
     let mut layers = std::mem::take(&mut s.state.layers);
     for (i, l) in layers.iter_mut().enumerate() {
         let (c, net) = (Cell::of(w, s, k, i), fell[i] - up[i]);
-        l[0] = (l[0] + net).clamp(0.0, c.field[0].max(l[0]));
+        l[0] = (l[0] + net - passed[i]).clamp(0.0, c.field[0].max(l[0]));
         l[1] = (l[1] + net).max(0.0);
     }
     s.state.layers = layers;

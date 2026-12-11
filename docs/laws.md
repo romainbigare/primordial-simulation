@@ -810,7 +810,9 @@ balance, taking the heat it held at the node's temperature:
   of land with no liquid standing on it has the layer (`Vapour::of`): a body's patch, a cell under liquid, a cell of
   parts, ground with no pores and ice keep one bucket for all they hold, as the layer does not know them.
   - Rain and melt fill the layer first, up to field capacity; the rest lies below, and the drainage (`drain::sink`) takes what
-    lies there over field capacity. The layer is dried by what evaporates (the air's own draw and the second film's,
+    lies there over field capacity. What sinks out of the layer's bucket on the days it rains (`Soak::day`, as the rain
+    falls day by day) goes to the lower layer on those days, before the air can take it back: a wet day soaks below the
+    top layer (Noy-Meir 1973). The layer is dried by what evaporates (the air's own draw and the second film's,
     which take the layer's liquid first); what leaves the ground otherwise (roots, flow, drainage) takes first what
     lies below over field capacity, then from both layers by what each holds over its wilting point, as roots of the
     same density at all depths draw (Feddes, Kowalik and Zaradny 1978). Plants see the node's whole liquid.
