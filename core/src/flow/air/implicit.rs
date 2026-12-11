@@ -42,7 +42,7 @@ impl Implicit {
             let (mut ca, mut cb, mut k) = (vec![0.0; nb], vec![0.0; nb], vec![0.0; nb]);
             for p in class.links.iter().map(|&p| p as usize) {
                 let (ia, ib, l) = (a[p] as usize, b[p] as usize, border[p]);
-                let (mix, o) = (push.mix[l], push.over[l]);
+                let (mix, o, t) = (push.mix[l], push.over[l], push.through[l]);
                 // The share of what a node holds that leaves it in a half of its column (its upper half, `up`): the
                 // lower half of the colder node, the upper half of the warmer; the heat by mol.
                 let half = |j: usize, up: bool| match (q < ng, up) {
@@ -50,8 +50,9 @@ impl Implicit {
                     (true, true) => s.split[q * na + j] / upper[j],
                     (true, false) => (1.0 - s.split[q * na + j]) / lower[j],
                 };
-                ca[p] = mix / nt[ia] + o.abs() * half(ia, o < 0.0);
-                cb[p] = mix / nt[ib] + o.abs() * half(ib, o > 0.0);
+                // The wind's through-flow takes the sender's lower half and no half back.
+                ca[p] = mix / nt[ia] + o.abs() * half(ia, o < 0.0) + t.max(0.0) * half(ia, false);
+                cb[p] = mix / nt[ib] + o.abs() * half(ib, o > 0.0) + (-t).max(0.0) * half(ib, false);
                 k[p] = if q < ng { 0.0 } else { push.stir[l] - push.contrast[l] };
             }
             let step = line::factor(class, a, (&ca, &cb), dd);

@@ -28,7 +28,7 @@ pub(super) struct Edges {
     pub(super) node: Vec<u32>,
     pub(super) side: Vec<usize>,
     lat: Vec<f64>,
-    push: Vec<[f64; 4]>,
+    push: Vec<[f64; 5]>,
     share: Vec<Vec<f64>>,
     heat_of: Vec<f64>,
     low: Vec<[f64; 2]>,
@@ -91,13 +91,14 @@ impl Edges {
     /// and its heat `e`, each link implicit (backward Euler) with the column beyond held: the eddies' mol each way and the
     /// overturning's halves, the lower half outward where the column beyond is warmer and the upper back, each half of
     /// its own air (vapour crowding low, `Scratch::split`), heat by mol, the halves carrying `contrast` more inward, the
-    /// eddies' mol each its column's near-ground energy (`wind::push`, `stir`). The weather's drawn flow does not cross
+    /// eddies' mol each its column's near-ground energy (`wind::push`, `stir`), and the wind's through-flow of the lower half,
+    /// out to the column beyond or in from it, with no half back (`wind::carried`). The weather's drawn flow does not cross
     /// (`draw`). The column beyond lies over low open ground at 0 m: the node pays the lift of the mass that enters it
     /// (`wind::lift`).
     pub(super) fn day(&mut self, s: &Scratch, (x, e): (&mut [f64], &mut [f64]), (dd, g): (f64, f64)) {
         let (na, ng, links) = (e.len(), s.state.gas.len(), self.node.len());
         for l in 0..links {
-            let (j, [mix, o, contrast, stir]) = (self.node[l] as usize, self.push[l]);
+            let (j, [mix, o, contrast, stir, t]) = (self.node[l] as usize, self.push[l]);
             let split = |q: usize| s.split[q * na + j];
             let nt: f64 = (0..ng).map(|q| x[q * na + j]).sum::<f64>().max(f64::MIN_POSITIVE);
             let upper: f64 = (0..ng).map(|q| x[q * na + j] * split(q)).sum();
@@ -105,14 +106,21 @@ impl Edges {
             // enters: of its own shares, its vapour crowding low.
             let (up, half) = (o < 0.0, |q: usize| if o > 0.0 { split(q) } else { 1.0 - split(q) });
             let enters = (0..ng).map(|q| self.share[l][q] * half(q)).sum::<f64>().max(f64::MIN_POSITIVE);
+            // The wind's through-flow takes the node's lower half out (`t` > 0) or brings the column beyond's lower half in
+            // (`t` < 0), and no half goes back.
+            let (leaving, coming) = (t.max(0.0), (-t).max(0.0));
+            let low_enters = (0..ng).map(|q| self.share[l][q] * (1.0 - split(q))).sum::<f64>().max(f64::MIN_POSITIVE);
             let mut kg = 0.0;
             for q in 0..ng {
-                let leaves = match (s.cond[q], up) {
+                let leaves = |up: bool| match (s.cond[q], up) {
                     (false, _) => 1.0 / nt,
                     (true, true) => split(q) / upper.max(f64::MIN_POSITIVE),
                     (true, false) => (1.0 - split(q)) / (nt - upper).max(f64::MIN_POSITIVE),
                 };
-                let (out, into) = (mix / nt + o.abs() * leaves, mix * self.share[l][q] + o.abs() * self.share[l][q] * half(q) / enters);
+                let out = mix / nt + o.abs() * leaves(up) + leaving * leaves(false);
+                let into = mix * self.share[l][q]
+                    + o.abs() * self.share[l][q] * half(q) / enters
+                    + coming * self.share[l][q] * (1.0 - split(q)) / low_enters;
                 let v = &mut x[q * na + j];
                 let now = (*v + dd * into) / (1.0 + dd * out);
                 self.mol[q * links + l] += now - *v;
@@ -120,7 +128,7 @@ impl Edges {
                 *v = now;
             }
             let both = mix + o.abs();
-            let now = (e[j] + dd * (both * self.heat_of[l] + contrast - stir)) / (1.0 + dd * both / nt);
+            let now = (e[j] + dd * ((both + coming) * self.heat_of[l] + contrast - stir)) / (1.0 + dd * (both + leaving) / nt);
             self.heat[l] += now - e[j];
             e[j] = now - if kg > 0.0 { g * kg * s.za[j] } else { 0.0 };
         }
@@ -135,7 +143,7 @@ fn link(
     (node, j, side, lat): (&End, usize, usize, f64),
     beyond: &Beyond,
     (cell, wind): (&Cell, [f64; 2]),
-) -> ([f64; 4], Vec<f64>, f64) {
+) -> ([f64; 5], Vec<f64>, f64) {
     let (spacing, st) = (w.mesh.level(AIR).area()[j].sqrt(), Stretch::of(w));
     let share: Vec<f64> = s.state.gas.iter().map(|&k| beyond.share[k]).collect();
     let all = share.iter().sum::<f64>().max(f64::MIN_POSITIVE);
@@ -146,7 +154,7 @@ fn link(
     let [mix, over, contrast, _, stir] = push(&w.cfg, st, (node, &end), (st.length(spacing), st.length(spacing), ab), cell);
     // The wind of the node, out of the map or in, carries the lower half across the edge (`wind::carried`).
     let [flux, heat] = carried(&w.cfg, st, (node, &end), (st.length(spacing), ab), (wind, wind));
-    ([mix, over + flux, contrast + heat, stir], share, beyond.t * cp)
+    ([mix, over, contrast + heat, stir, flux], share, beyond.t * cp)
 }
 
 /// The columns of the planet's air beyond the map's open edges (`SIDES`), the time of the year now: per column its
