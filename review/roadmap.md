@@ -138,8 +138,9 @@ What `main` holds. The laws are in `docs/laws.md`.
   `web/shaders/lib/detail.wgsl`); a saved world opens at its date, at gear 0, by URL.
 - **Speed and what shows of the animals** (built): one button sets the gear, real time and four shares of the device's time, and there is no
   pause (`web/src/gear.ts`); a hold keeps the world still while a stroke or a flood's course runs; fire, waves and floods play on the scene
-  clock (`web/src/scene-clock.ts`); the animal view shows bodies at real time and, at a faster gear, the long ways of the last years and the
-  paths inside the squares as white lines with a pulse (`web/src/animal-view.ts`, `web/src/lines.ts`, `view/src/ways.rs`); the signs are
+  clock (`web/src/scene-clock.ts`); the animal view shows bodies at real time and, at a faster gear, the treks (the members that moved to another
+  cell walk there over the land as a small icon with the white line of what it walked behind it) and the paths inside the squares as white
+  lines with a pulse (`web/src/animal-view.ts`, `web/src/treks.ts`, `web/src/way-route.ts`, `web/src/lines.ts`); the signs are
   drawn on the card (`web/src/signs.ts`); a body's stride follows its height and speed (`web/src/walk/walk-gait.ts`); the sprites are sharper
   and their store follows need (`web/src/animal-store.ts`). Open: see section 4.
 
@@ -512,8 +513,9 @@ would take 33 min of real time). The kills' chases run in real seconds, not in s
 (`web/look`) holds share and real time on a snapshot with no frame before, so it is a pure function of the moment.
 
 **What shows of the animals follows the gear and the zoom** (owner's decision; `web/src/animal-view.ts`). At real time the bodies show as above. At a
-faster gear the bodies fade out over about a second and, by the squares in view, the long ways between the areas the herds went and the paths inside the squares
-show as thin white lines with a soft pulse running along them (never the cells' grid, never a colour of the animal); far away the signs stand alone. When play
+faster gear the bodies fade out over about a second and, by the squares in view, the treks and the paths inside the squares show as thin white lines (never the cells'
+grid, never a colour of the animal): a trek is the members that moved to another cell, a small icon that walks the way of least work over the land from the herd
+they left to the herd they join, the line of what it walked fading behind it; a path carries a soft pulse; far away the herds' signs stand at fixed points. When play
 slows to real time, the bodies fade back in at their places of the real clock and carry on. Under it, the census above.
 
 **Trails** (owner's decision): ways that animals (and later people) use often wear into the ground and show, most of all
