@@ -56,6 +56,8 @@ const PULSE_ALPHA = 0.9;
 const PULSE_S = 1.6;
 // The blur of the icon's edge, device px: the weight of the icon's own texel, and of the eight about it at each of two radii.
 const SHADOW_RADII = vec2f(2.0, 4.0);
+// The icon is read this many mip levels finer than its size asks, so a silhouette keeps its edge (the bilinear read of the level the size asks blurs it).
+const ICON_SHARP_LODS = 1.0;
 const SHADOW_WEIGHTS = vec3f(0.2, 0.06, 0.04);
 // A quad holds the sign and its pulse and edges: this many css px beyond it each way.
 const MARGIN_PX = 4.0;
@@ -176,7 +178,7 @@ fn icon_alpha(uv: vec2f, animal: f32, lod: f32) -> f32 {
 fn icon_over(p: vec2f, animal: f32, side: f32, tint: vec3f) -> vec4f {
   let d = signs.scale.z;
   let uv = p / side + 0.5;
-  let lod = max(log2(f32(SIGN_ICON_SIDE) / (side * d)), 0.0);
+  let lod = max(log2(f32(SIGN_ICON_SIDE) / (side * d)) - ICON_SHARP_LODS, 0.0);
   let texel = 1.0 / (side * d);
   if (max(abs(p.x), abs(p.y)) > 0.5 * side + SHADOW_RADII.y / d + 1.0) { return vec4f(0.0); }
   var edge = SHADOW_WEIGHTS.x * icon_alpha(uv, animal, lod);
