@@ -57,9 +57,10 @@ export function draw(st: MapState): void {
     // past them); and the map drawn anew once the view rests.
     const pics = [st.floor, st.whole, ...[...st.rings].reverse(), st.last];
     const fast = st.pace.share >= 1 && st.pace.known && st.pace.fullMs <= MOVE_DRAW_SHARE * FRAME_BUDGET_MS;
-    // (One drawn on its cadence goes though the card still draws the frames shown moved, which are cheap: so it comes
-    // on a card that is never quite free as the view moves; but never before the last one drawn anew is whole.)
-    const due = st.movedDrawn && (now - st.movedDrawAt >= moveRedrawMs(st) || (!st.gpu.busy && !coversView(st, pics, xs)));
+    // (One drawn where no picture covers the view sharp enough goes on its cadence though the card still draws the
+    // frames shown moved, which are cheap: so it comes on a card that is never quite free as the view moves; but never
+    // before the last one drawn anew is whole.)
+    const due = st.movedDrawn && !coversView(st, pics, xs) && (now - st.movedDrawAt >= moveRedrawMs(st) || !st.gpu.busy);
     if (!st.gpu.busy && fast) { stopPictures(st); st.fade = st.fadeFrom = null; drawGpu(st, st.gpu, xs, st.drawnDpr(), 'whole'); }
     else if (due) { stopPictures(st); st.movedDrawAt = now; drawGpu(st, st.gpu, xs, st.drawnDpr(), 'quick'); }
     else showMoved(st, st.gpu, pics);

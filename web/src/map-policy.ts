@@ -9,10 +9,11 @@ import type { Pic } from './map-types';
  * moved and scaled as the camera did, at each frame (`showMoved`), and nothing heavy is begun on the card: no ground's
  * tile nor layer of its detail sent. On a card that draws a frame at the screen's pixels in `MOVE_DRAW_SHARE` of
  * `FRAME_BUDGET_MS` or less the map is drawn anew at each frame as it moves; on a slower one it is drawn anew
- * (`quick`) every `MOVE_REDRAW_MS` as it moves, at the share of the screen's pixels the card draws in that share of
- * the budget (`moveScale`), so its detail follows the zoom, each new picture coming in over the one shown moved (in
- * `FADE_MS`, whole before the next: a few pictures a second, no more, which spares the battery); once the view rests
- * the map is drawn anew. */
+ * (`quick`), at the share of the screen's pixels the card draws in that share of the budget (`moveScale`), only where
+ * no picture shown covers the view as sharp as that (`coversView`: a zoom in past them, or a pan or a zoom out that
+ * leaves part of the view bare), no oftener than every `MOVE_REDRAW_MS` unless the card is free. So a sharper picture is
+ * never replaced by a softer one; the new one shows whole at once, as every picture does; once the view rests the map
+ * is drawn anew. */
 export const MOVE_REST_MS = 120, MOVE_DRAW_SHARE = 0.5;
 const MOVE_REDRAW_MS = 250;
 
@@ -33,9 +34,9 @@ const QUICK_SCALE = 0.25;
 const KEYS_MOST = 6, KEY_BUDGET = 0.25;
 
 /** Whether one of pictures `pics` of this look covers the map in view (its copies at `xs`, css px) at least as sharp
- * as a frame drawn at `QUICK_SCALE`. */
+ * as a frame drawn anew as the view moves would be (`moveScale`). */
 export function coversView(st: MapState, pics: (Pic | null)[], xs: number[]): boolean {
-  const { s, ox, oy } = st.cam, look = st.lookKey(), least = st.drawnDpr() * QUICK_SCALE;
+  const { s, ox, oy } = st.cam, look = st.lookKey(), least = st.drawnDpr() * moveScale(st);
   const x0 = Math.max(0, xs[0]), x1 = Math.min(st.cv.clientWidth, xs[0] + xs.length * st.w * s);
   const y0 = Math.max(0, oy), y1 = Math.min(st.cv.clientHeight, oy + st.h * s);
   return pics.some(p => p !== null && p.look === look && p.t.w / (p.w * s) >= least
