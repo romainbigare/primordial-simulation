@@ -21,9 +21,9 @@ const STYLE_CODE = 256;
  * herd a tap on it flies to. */
 export interface SignPlan { animal: number; style: number; members: number; x: number; y: number; radius: number; lead: Herd }
 
-/** A sign of the list: its plan, when it was born and when it began to go (the page's real time, s, wrapped; -1: it is not going), where it
+/** A sign of the list: its plan and when it began to go (the page's real time, s, wrapped; -1: it is not going), where it
  * stood before (m from its place) and when it began to move there. */
-export interface Sign extends SignPlan { born: number; gone: number; fromX: number; fromY: number; movedAt: number }
+export interface Sign extends SignPlan { gone: number; fromX: number; fromY: number; movedAt: number }
 
 /** How long ago `at` was, s, both on the page's wrapped real time (signs.wgsl `aged`). */
 export const ago = (now: number, at: number): number => { const d = now - at; return d - REAL_WRAP_S * Math.round(d / REAL_WRAP_S); };
@@ -60,7 +60,7 @@ export class SignList {
   get shown(): number { return this.signs.reduce((n, s) => n + (s.gone < 0 ? 1 : 0), 0); }
 
   /** Put the plans `plans` in place of the signs shown at real time `nowS` s (wrapped), on a map of squares of `cellM` m: those within `reach` m of
-   * where a sign of their animal and style stands keep it, the largest plan first and each sign once; the rest are born, and the signs
+   * where a sign of their animal and style stands keep it, the largest plan first and each sign once; the rest come whole, and the signs
    * left out begin to go (those that went already are let go once they have faded). At most `SIGNS_MOST` signs are held. */
   replace(plans: SignPlan[], nowS: number, cellM: number, reach: number): void {
     this.cellM = cellM;
@@ -71,12 +71,12 @@ export class SignList {
         const far = taken.has(s) || s.animal !== p.animal || s.style !== p.style ? Infinity : Math.hypot(s.x - p.x, s.y - p.y);
         if (far < near) { best = s; near = far; }
       }
-      if (!best) { next.push({ ...p, born: nowS, gone: -1, fromX: 0, fromY: 0, movedAt: nowS }); continue; }
+      if (!best) { next.push({ ...p, gone: -1, fromX: 0, fromY: 0, movedAt: nowS }); continue; }
       taken.add(best);
       // (Where it stands now: its old place, less what is left of its last move.)
       const left = 1 - moveShare(ago(nowS, best.movedAt)), stands = [best.x + best.fromX * left, best.y + best.fromY * left];
       const moves = stands[0] !== p.x || stands[1] !== p.y;
-      next.push({ ...p, born: best.born, gone: -1, fromX: moves ? stands[0] - p.x : 0, fromY: moves ? stands[1] - p.y : 0, movedAt: moves ? nowS : best.movedAt });
+      next.push({ ...p, gone: -1, fromX: moves ? stands[0] - p.x : 0, fromY: moves ? stands[1] - p.y : 0, movedAt: moves ? nowS : best.movedAt });
     }
     const fading = this.signs.filter(s => (s.gone >= 0 && ago(nowS, s.gone) >= 0 && ago(nowS, s.gone) < SIGN_FADE_S));
     const leaving = old.filter(s => !taken.has(s)).map(s => ({ ...s, gone: nowS }));
@@ -95,7 +95,7 @@ export class SignList {
       const at = i * SIGN_FLOATS, cx = Math.floor(s.x / m), cy = Math.floor(s.y / m);
       d[at] = cx; d[at + 1] = cy; d[at + 2] = s.x - cx * m; d[at + 3] = s.y - cy * m;
       d[at + 4] = s.fromX; d[at + 5] = s.fromY; d[at + 6] = s.movedAt; d[at + 7] = s.gone;
-      d[at + 8] = s.born; d[at + 9] = s.radius; d[at + 10] = glyphsOf(s.members); d[at + 11] = s.animal + STYLE_CODE * s.style;
+      d[at + 8] = s.radius; d[at + 9] = glyphsOf(s.members); d[at + 10] = s.animal + STYLE_CODE * s.style;
     });
     this.dirty = false;
     return { rows: need, grew };

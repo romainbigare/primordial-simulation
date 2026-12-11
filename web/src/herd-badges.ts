@@ -48,6 +48,8 @@ export class HerdMarks {
   /** The ground's tiles the herds were placed by, and the version of the tiles' liquid then
    * (ground.ts `liquidVersion`), and when it was looked at last (ms). */
   private ground: GroundTiles | null = null;
+  /** The squares that hold standing liquid (a byte each; none: all dry), as the page knows them now. */
+  private wet: Uint8Array | null = null;
   private liquidSeen = -1;
   private retiledAt = 0;
   /** The timetable of the groups now (creatures.ts `walk`: the one the animals are drawn from, so a sign sits on them), at the real time asked. */
@@ -74,12 +76,12 @@ export class HerdMarks {
    * live map shown). Answers the cells' takers when they are new, else null. */
   set(w: World | null, takers: Uint8Array | null, ground: GroundTiles | null, wet: Uint8Array | null): TakerCell[] | null {
     if (!w || !takers) {
-      this.world = null; this.source = null; this.herds = []; this.coarse = []; this.fine = []; this.stop(); this.after = { cells: [], flows: [], kills: [] }; this.ground = null;
+      this.world = null; this.source = null; this.herds = []; this.coarse = []; this.fine = []; this.stop(); this.after = { cells: [], flows: [], kills: [] }; this.ground = null; this.wet = null;
       this.signs.clear();
       return null;
     }
     if (w !== this.world) { this.world = w; this.source = null; this.fine = []; this.stop(); this.after = { cells: [], flows: [], kills: [] }; }
-    this.ground = ground;
+    this.ground = ground; this.wet = wet;
     if (takers === this.source) return null;
     this.after = readTakers(takers);
     this.source = takers;
@@ -120,7 +122,7 @@ export class HerdMarks {
     const m = w.meta, until = performance.now() + PLACE_BUDGET_MS, ground = this.ground;
     const at = (x: number, y: number): GroundPoint | null => ground?.groundAt(x, y) ?? null;
     while (p.next < m.w * m.h && performance.now() < until) {
-      for (const d of marksOfSquare(p.table, p.next % m.w, Math.floor(p.next / m.w), at)) p.out.push(d);
+      for (const d of marksOfSquare(p.table, p.next % m.w, Math.floor(p.next / m.w), at, (this.wet?.[p.next] ?? 0) > 0)) p.out.push(d);
       p.next++;
     }
     if (p.next < m.w * m.h) { this.task = schedule.next(this.step, Priority.timer); return; }

@@ -60,15 +60,14 @@ test('a count packs in glyphs the card reads back, four at most', () => {
 
 const plan = (animal, members, x, y, style = 0) => ({ animal, members, x, y, radius: 0, style, lead: null });
 
-test('a new layout comes in over the old: signs that stay keep their birth and move, new ones are born, left-out ones fade out', () => {
+test('a new layout comes in over the old: signs that stay move, new ones come whole, left-out ones fade out', () => {
   const list = new kit.SignList();
   list.replace([plan(1, 10, 100, 100), plan(2, 20, 5000, 5000)], 10, CELL_M, 300);
-  assert.ok(list.signs.every(s => s.born === 10 && s.gone < 0));
+  assert.ok(list.signs.every(s => s.gone < 0));
   list.replace([plan(1, 12, 160, 100), plan(3, 5, 9000, 9000)], 20, CELL_M, 300);
   const by = a => list.signs.find(s => s.animal === a);
-  assert.equal(by(1).born, 10);
   assert.deepEqual([by(1).fromX, by(1).fromY, by(1).movedAt], [-60, 0, 20]);
-  assert.equal(by(3).born, 20);
+  assert.equal(by(3).gone, -1);
   assert.equal(by(2).gone, 20);
   assert.equal(list.signs.length, 3);
   assert.equal(list.shown, 2);
@@ -85,8 +84,8 @@ test('a sign that went is let go once it has faded, and the list holds the signs
   const { rows } = list.fill();
   assert.equal(rows, 1);
   assert.deepEqual([...list.data.slice(0, 4)], [1, 2, 500, 100]);
-  assert.equal(list.data[11], 7 + 256 * 2);
-  assert.ok(list.data[7] < 0 && list.data[8] === 50);
+  assert.equal(list.data[10], 7 + 256 * 2);
+  assert.ok(list.data[7] < 0 && list.data[8] === 0);
 });
 
 test('the move is eased from 0 to 1 over its time', () => {

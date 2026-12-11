@@ -29,14 +29,14 @@ function herdsOfSquare(table: Timetable, sx: number, sy: number): Herd[] {
 
 /** The herds the marks show of square (`sx`, `sy`): its groups where the timetable made them on the ground read (the squares in
  * sight; `Timetable.madeDownTo`: as far down as the view draws), and for the members of each slot in no group, its animals shorter
- * than that (`slotHerds`), on its dry ground of the ground read (`ground`, x, y m from the map's corner; none: drawn dry). Far off a
+ * than that (`slotHerds`), on its dry ground of the ground read (`ground`, x, y m from the map's corner; where it reads none, the square's own standing liquid, `wetSquare`, says). Far off a
  * square is less than a mark across, and the groups of every square, with their ways, would hold the whole map's animals in the
  * page's memory. So the members of the square are in its marks, whatever the view made of it. */
-export function marksOfSquare(table: Timetable, sx: number, sy: number, ground: (x: number, y: number) => GroundPoint | null): Herd[] {
+export function marksOfSquare(table: Timetable, sx: number, sy: number, ground: (x: number, y: number) => GroundPoint | null, wetSquare: boolean): Herd[] {
   const least = table.madeDownTo(sx, sy), groups = least < Infinity ? herdsOfSquare(table, sx, sy) : [];
   const slots = table.table.bySquare.get(sy * table.w + sx) ?? [];
   const short = slots.flatMap(s => slotHerds(s, s.is - groups.reduce((a, d) => a + (d.group?.spec.slot === s.row ? d.members : 0), 0), least));
-  const home = short.length ? dryHome(sx, sy, table.cellM, ground) : null;
+  const home = short.length ? dryHome(sx, sy, table.cellM, ground, wetSquare) : null;
   return home ? [...groups, ...short.map(d => ({ ...d, home }))] : groups;
 }
 
@@ -50,13 +50,13 @@ function slotHerds(s: SquareSlot, left: number, least: number): Herd[] {
 }
 
 /** Where the marks of square (`sx`, `sy`, of `cellM` m) stand, m from its corner: its middle where no pond reaches the ground
- * (a pond's shore is drawn wider than its level reaches), else the first such point of the R2 sequence over it (the takers live on
+ * (a pond's shore is drawn wider than its level reaches), else the first such point of the R2 sequence over it (where the ground is not read, the square's standing liquid decides for all its points; the takers live on
  * its dry ground; the sequence is fixed, so the mark does not jump), else none: as the walk makes no group with no dry home
  * (walk-timetable.ts `homeOf`), so near no animal is drawn there, no mark is either. */
-function dryHome(sx: number, sy: number, cellM: number, ground: (x: number, y: number) => GroundPoint | null): [number, number] | null {
+function dryHome(sx: number, sy: number, cellM: number, ground: (x: number, y: number) => GroundPoint | null, wetSquare: boolean): [number, number] | null {
   for (let j = 0; j <= DRY_TRIES; j++) {
     const [u, v] = j === 0 ? [0.5, 0.5] : r2(j, [0.5, 0.5]), g = ground((sx + u) * cellM, (sy + v) * cellM);
-    if (!g || !g.ponded) return [u * cellM, v * cellM];
+    if (g ? !g.ponded : !wetSquare) return [u * cellM, v * cellM];
   }
   return null;
 }

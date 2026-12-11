@@ -24,7 +24,7 @@ struct Signs {
 @group(0) @binding(1) var<uniform> signs: Signs;
 // The signs: `SIGN_TEXELS` texels each, `SIGNS_ACROSS` signs a row. Texel 0: the cell of the place (x, y) and the metres into it (z, w).
 // Texel 1: the metres its old place lies from its place (x, y), the real time it began to move (z), the real time it began to go (w; -1: none).
-// Texel 2: the real time it was born, the radius of its ring, m, the glyphs of its members, `animal + 256 style`.
+// Texel 2: the radius of its ring, m, the glyphs of its members, `animal + 256 style`. A sign is whole when it comes; only a sign left out fades (a layout comes in over the old).
 @group(0) @binding(2) var sign_data: texture_2d<f32>;
 // The animals' icons: one cell of `SIGN_ICON_SIDE` texels each, side by side, in the baked order, with mip levels.
 @group(0) @binding(3) var sign_icons: texture_2d<f32>;
@@ -114,14 +114,13 @@ fn words_at(style: f32, ring: f32) -> vec2f {
   let b = sign_texel(n, 1);
   let c = sign_texel(n, 2);
   let now = signs.scale.w;
-  let born = aged(now, c.x);
-  var shows = select(1.0, saturate(born / SIGN_FADE_S), born >= 0.0);
+  var shows = 1.0;
   if (b.w >= 0.0) {
     let gone = aged(now, b.w);
     shows = shows * select(0.0, 1.0 - saturate(gone / SIGN_FADE_S), gone >= 0.0);
   }
-  let animal = f32(i32(c.w + 0.5) % 256);
-  let style = floor(c.w / 256.0 + 0.001);
+  let animal = f32(i32(c.z + 0.5) % 256);
+  let style = floor(c.z / 256.0 + 0.001);
   var out: Sign;
   out.pos = NO_SIGN;
   if (shows <= 0.0 || animal < 0.0 || animal >= signs.look.y) { return out; }
@@ -132,8 +131,8 @@ fn words_at(style: f32, ring: f32) -> vec2f {
   let at0 = signs.view.zw + (a.xy - signs.view.xy) * signs.scale.x + metres * per_m;
   let d = signs.scale.z;
   let at = round(at0 * d) / d;
-  let ring = select(0.0, c.y * per_m + RING_OUT_PX, style == f32(SIGN_RING));
-  let g = glyphs_of(c.z);
+  let ring = select(0.0, c.x * per_m + RING_OUT_PX, style == f32(SIGN_RING));
+  let g = glyphs_of(c.y);
   let wide = glyphs_width(g);
   // The box the sign fills round its place: the icon (the pulse of a chosen kind swells past it), its words, and the ring.
   let reach = max(SIGN_PX * 0.5 + 3.0 + PULSE_SWELL_PX + MARGIN_PX, 0.5 * wide + MARGIN_PX);
