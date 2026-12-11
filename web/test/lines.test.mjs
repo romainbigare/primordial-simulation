@@ -71,7 +71,7 @@ test('the list grows by doubling and holds no more than its most', () => {
 });
 
 // The layer on a card that counts what it is asked: the rules of speed (plan 4.10) as counts.
-const layer = new Function('matchMedia', `${['layout', 'between', 'gpu', 'animal-view', 'line-list', 'lines'].map(plain).join('\n')}\nreturn { Lines, between, AnimalView };`)(() => ({ matches: false }));
+const layer = new Function('matchMedia', `${['layout', 'between', 'gpu', 'animal-view', 'line-list', 'line-riders', 'lines'].map(plain).join('\n')}\nreturn { Lines, between, AnimalView };`)(() => ({ matches: false }));
 
 /** A card that counts the textures made and written, and the programs it has. */
 function card() {
@@ -85,7 +85,7 @@ test('a pan and a zoom write no texture, make no texture and draw once; the laye
   const { Lines, between, AnimalView } = layer, look = new AnimalView(), gpu = card();
   look.watch(true, 60, -100);
   const set = [line('way', [[1e4, 1e4], [1.2e4, 1.1e4], [1.4e4, 1e4]]), line('path', [[2e4, 2e4], [2.1e4, 2.1e4]], { kind: 1 })];
-  const l = new Lines(look, () => set, () => {});
+  const l = new Lines(look, () => set, () => {}, () => {});
   between.hold(1, 1000);
   l.prepare(frame(gpu, -300, -300, 100));
   assert.equal(gpu.made, 1);
@@ -119,4 +119,24 @@ test('a pan and a zoom write no texture, make no texture and draw once; the laye
   l.draw(pass);
   assert.equal(draws.length, 120);
   assert.equal(l.moving(), null);
+});
+
+const riders = new Function(`${['layout', 'line-riders'].map(plain).join('\n')}\nreturn { ridersOf, RIDER_LOOP_S, RIDER_SHOWS };`)();
+
+test('a rider goes along its line and back, stays on it, shows only while its class shows, and the less used of two close ones is left out', () => {
+  const herd = animal => ({ animal, members: 5 });
+  const a = { ...line('a', [[0, 0], [100, 0]], { used: 0.9, seed: 0 }), herd: herd(1) }, b = { ...line('b', [[0, 1], [100, 1]], { used: 0.1, seed: 0 }), herd: herd(2) };
+  const full = () => 1, none = () => 0;
+  assert.equal(riders.ridersOf([a], 0, none, 10).length, 0);
+  const at = t => riders.ridersOf([a], t, full, 10)[0];
+  assert.equal(at(0).x, 0);
+  assert.ok(Math.abs(at(riders.RIDER_LOOP_S / 2).x - 100) < 1e-9);
+  assert.ok(Math.abs(at(riders.RIDER_LOOP_S / 4).x - 50) < 1e-9);
+  assert.ok(Math.abs(at(riders.RIDER_LOOP_S).x) < 1e-9);
+  // Two at the same place: the more used stays; far apart both stay.
+  const two = riders.ridersOf([b, a], 10, full, 10);
+  assert.equal(two.length, 1);
+  assert.equal(two[0].animal, 1);
+  assert.equal(riders.ridersOf([b, a], 10, full, 0.5).length, 2);
+  assert.equal(riders.ridersOf([{ ...a, herd: null }], 10, full, 10).length, 0);
 });

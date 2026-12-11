@@ -8,8 +8,10 @@
 import { between } from './between';
 import type { AnimalView } from './animal-view';
 import { Draw, Gpu, Pass, Texture, notMade } from './gpu';
-import { BIND, LINES_ACROSS, LINE_TEXELS } from './layout';
+import { BIND, LINES_ACROSS, LINE_PATH, LINE_TEXELS } from './layout';
 import { Line, LineList } from './line-list';
+import { RIDER_APART_PX, RIDER_BEAT_MS, ridersOf } from './line-riders';
+import type { SignPlan } from './sign-list';
 import type { LiveFrame, LiveLayer } from './live-pass';
 
 export type { Line } from './line-list';
@@ -32,12 +34,21 @@ export class Lines implements LiveLayer {
   private shows = false;
   /** The map the lines were last asked of (squares across and down, a square's metres). */
   private map = [0, 0, 0];
+  /** Whether lines are drawn (the Animals panel's trails switch), the lines now, and when the riders were last put (ms) and whether any were. */
+  visible = true;
+  private set_: Line[] = [];
+  private ridersAt = -Infinity;
+  private riding = false;
 
-  /** `look` says how much of each class shows; `source` puts the lines of a map; `wake` asks the map to look again at what moves. */
-  constructor(private look: AnimalView, private source: LineSource, private wake: () => void) {}
+  /** `look` says how much of each class shows; `source` puts the lines of a map; `wake` asks the map to look again at what moves; `ride` is given the riders (signs.ts `setRiders`). */
+  constructor(private look: AnimalView, private source: LineSource, private wake: () => void, private ride: (plans: SignPlan[]) => void) {}
+
+  /** The lines are asked of the source again at the next frame (the herds they carry changed). */
+  refresh(): void { this.map[0] = 0; }
 
   /** The lines are now `lines` (they come in over those shown). */
   set(lines: Line[]): void {
+    this.set_ = lines;
     this.list.replace(lines, between.live().realS);
     this.wake();
   }
@@ -48,7 +59,8 @@ export class Lines implements LiveLayer {
     if (f.layerView || w <= 0) return;
     if (m[0] !== w || m[1] !== h || m[2] !== cellM) { m[0] = w; m[1] = h; m[2] = cellM; this.set(this.source(f.map)); }
     const moment = between.live(), share = this.look.at(moment.ms / 1000);
-    if (share.ways + share.paths <= 0 || this.list.segments === 0) return;
+    this.putRiders(f, moment.ms, share);
+    if (!this.visible || share.ways + share.paths <= 0 || this.list.segments === 0) return;
     if (notMade(f.gpu, ['lines']).length) { f.waiting.push('lines'); return; }
     this.list.settle(moment.realS);
     if (this.list.due || !this.texture) this.send(f.gpu);
@@ -61,6 +73,16 @@ export class Lines implements LiveLayer {
     d.binds[BIND.lines] = this.buffer;
     d.binds[BIND.linesTex] = this.texture!;
     this.shows = true;
+  }
+
+  /** Put the riders of the lines that show, twice a second: none while lines are hidden or their classes show less than half. */
+  private putRiders(f: LiveFrame, ms: number, share: { ways: number; paths: number }): void {
+    if (ms - this.ridersAt < RIDER_BEAT_MS && this.ridersAt <= ms) return;
+    this.ridersAt = ms;
+    const plans = this.visible ? ridersOf(this.set_, ms / 1000, kind => (kind === LINE_PATH ? share.paths : share.ways), (RIDER_APART_PX * f.map.cellM) / f.s) : [];
+    if (plans.length === 0 && !this.riding) return;
+    this.riding = plans.length > 0;
+    this.ride(plans);
   }
 
   draw(p: Pass): void { if (this.shows) p.draw('lines', this.drawn, true); }
