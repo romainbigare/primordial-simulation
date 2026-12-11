@@ -1,0 +1,50 @@
+// The bench's scene file (web/look/bench/*.json): what the camera looks at and what stands in front of it, in metres from the scene's
+// origin (x east, y south). Every layer of the bench reads its own part of it (layers.ts).
+
+/** The poses a body can be given by name (walk-types.ts `Pose`). */
+export type PoseName = 'stand' | 'head_down' | 'walk' | 'run' | 'lie' | 'dead';
+
+/** The camera: its middle, m; the metres a css pixel takes (a file may list several: one set of pictures each, bench.mjs); the map's side in css px; the screen's pixels to a css px (2 as a phone's). */
+export interface CameraScene { center: [number, number]; mpp: number; px?: number; scale?: number }
+
+/** The ground behind the animals: a flat colour (`#rrggbb`), or a picture (`png`, a path from the scene file's folder) of `mpp` metres a
+ * pixel whose middle lies at `center` m; `grid`: faint lines every this many metres on it, so a body's moves against the ground show. */
+export interface BackgroundScene { color?: string; png?: string; mpp?: number; center?: [number, number]; grid?: number }
+
+/** A strip of water on the flat ground: ground past `at` m (east of it, or north, west, south by `side`) is liquid `depth` m deep, `color` as drawn. */
+export interface WaterScene { side: 'east' | 'west' | 'north' | 'south'; at: number; depth?: number; color?: string }
+
+/** One body given directly: its animal (a name of the bake or its number), place, heading (degrees, 0 east, 90 south), pose, speed (m/s, along
+ * the heading from its place at time 0), gait phase at time 0 (strides), length (m; the bake's by default) and a label drawn beside it. */
+export interface BodyScene { animal: string | number; at: [number, number]; heading?: number; pose?: PoseName; speed?: number; phase?: number; length?: number; label?: string }
+
+/** What a herd does for the film: it grazes, it travels (the walk to its next ground) or it drinks (the stand at the bank). */
+export type Does = 'graze' | 'travel' | 'drink';
+
+/** A herd made by the page's walk planner (walk-group.ts) on the flat ground: its animal, members, home, what it does, and the numbers the core
+ * would give its kind (m/s, m, kg; the animal's own by default). */
+export interface HerdScene { animal: string; members: number; at: [number, number]; does: Does; walkMs?: number; forageMs?: number; standM?: number; kg?: number; seed?: number }
+
+/** How the camera follows a herd. */
+export type Follow = 'herd' | 'herd-mid';
+
+/** A film: `seconds` of real time at `fps` pictures a second. */
+export interface FilmScene { seconds: number; fps: number }
+
+export interface Scene {
+  name: string;
+  camera: CameraScene;
+  background: BackgroundScene;
+  water?: WaterScene;
+  bodies?: BodyScene[];
+  herds?: HerdScene[];
+  /** The real times (s from the scene's start) of the pictures (0 by default). */
+  times?: number[];
+  film?: FilmScene;
+  /** The camera follows the first herd's middle through the film (`herd`), or stands where it is in the middle of the film (`herd-mid`);
+   * its `center` is then a shift from that place. An object names it for each view of `camera.mpp` (`{ "0.1": "herd-mid", "0.02": "herd" }`). */
+  follow?: Follow | Record<string, Follow>;
+}
+
+/** The map's side in css px by default. */
+export const DEFAULT_PX = 400;

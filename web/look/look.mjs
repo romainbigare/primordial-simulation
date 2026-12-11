@@ -11,6 +11,7 @@ import { chase } from './chase.mjs';
 import { bodies } from './bodies.mjs';
 import { encode } from './encode.mjs';
 import { film } from './film.mjs';
+import { bench } from './bench.mjs';
 
 const SCENES = JSON.parse(readFileSync(new URL('./scenes.json', import.meta.url), 'utf8'));
 /** The map's side by default, css pixels: small, as a picture is drawn in software here. */
@@ -323,8 +324,11 @@ async function bodiesCmd(out) {
 }
 
 
-const COMMANDS = { flood, chase: chaseCmd, bodies: bodiesCmd, set, compare, shot, sheet: sheetCmd, years, cost, between, times: out => times(out), anim };
-if (!COMMANDS[cmd]) { say('usage: npm run look -- set|compare|shot|sheet|years|cost|between|times|anim|chase|bodies|flood ... (web/look/README.md)'); process.exit(2); }
+/** `bench SCENE.json OUT [--phone yes] [--watch yes]`: the live layer's programs over a still background, no world (bench.mjs). */
+const benchCmd = (scene, out) => bench(scene, out, flags, say);
+
+const COMMANDS = { bench: benchCmd, flood, chase: chaseCmd, bodies: bodiesCmd, set, compare, shot, sheet: sheetCmd, years, cost, between, times: out => times(out), anim };
+if (!COMMANDS[cmd]) { say('usage: npm run look -- bench|set|compare|shot|sheet|years|cost|between|times|anim|chase|bodies|flood ... (web/look/README.md)'); process.exit(2); }
 // (npm runs the tool in web/: paths are read from where the command was typed, `INIT_CWD`.)
 const here = process.env.INIT_CWD ?? process.cwd();
 await COMMANDS[cmd](...words.map((w, i) => (cmd === 'sheet' && i === 1 ? w : resolve(here, w))));

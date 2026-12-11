@@ -1,0 +1,13 @@
+{
+  "name": "cows-close",
+  "camera": { "center": [0, 0], "mpp": 0.02 },
+  "background": { "color": "#7d8f55" },
+  "bodies": [
+    { "animal": "cow", "at": [-2.8, -1.7], "heading": 20, "pose": "stand" },
+    { "animal": "cow", "at": [0, -1.7], "heading": 60, "pose": "head_down" },
+    { "animal": "cow", "at": [2.8, -1.7], "heading": 0, "pose": "walk", "phase": 0.1 },
+    { "animal": "cow", "at": [-2.8, 1.7], "heading": 160, "pose": "stand" },
+    { "animal": "cow", "at": [0, 1.7], "heading": 120, "pose": "head_down" },
+    { "animal": "cow", "at": [2.8, 1.7], "heading": 100, "pose": "walk", "phase": 0.6 }
+  ]
+}

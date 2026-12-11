@@ -15,6 +15,7 @@ back to SwiftShader, twice as slow. What it makes goes to `out/look/` (not in gi
 
 | Command | What it does | Time here (4 cores, llvmpipe) |
 |---|---|---|
+| `bench SCENE.json OUT [--phone yes] [--watch yes]` | the live layer's programs drawn over a still background with made-up data from a scene file, with no world and no wasm (below, "The bench"): `OUT/<scene>_t<time>.png` for each real time, `OUT/<scene>_sheet.png`, and for a film `OUT/<scene>.gif` and `.webp` (needs ffmpeg) | first picture 6 s, each next one 20 to 60 ms at 400 px |
 | `set OUT [--scenes NAME] [--only A,B] [--px 400] [--crowns no]` | every scene and view of a scene set: `OUT/<scene>_<mpp>.png`, the mask pictures in `OUT/mask/`, `OUT/sheet.png`, `OUT/numbers.json`; prints each scene's kinds of cover (from the cells' table) | 10 min for `seed1` (28 + 28 pictures), 4.5 min with `--crowns no`; about 25 s more when the world is made first |
 | `compare OUT_A OUT_B` | the numbers of two `set`s side by side with their differences (printed, and `OUT_B/compare_<A>.txt`), and `OUT_B/compare_<A>.png`: each picture of A beside B | a few s |
 | `shot OUT.png --at X,Y --mpp M [--world FILE]` | one picture: of the set's world, or of a snapshot you give | about 1.5 min (the page makes its programs first) |
@@ -108,6 +109,74 @@ steps), stony ground with thin loose cover (the ground's tiles come from the ter
 the season (one for the whole world: a square is warm or cold by its ground's temperature, which the page's leaves and
 snow follow; a warm square's soil is wetted, as the card has had no rain). The shore is the island's own (scene
 `shore`).
+
+## The bench (`bench`)
+
+The picture of a look in seconds, with no world: `npm run look -- bench SCENE.json OUT [--phone yes] [--watch yes]` (`SCENE` is a scene file, or a
+folder of them: `web/look/bench/` holds the four shipped ones). It opens a page (`web/look/bench/`) that holds the page's own GPU wrapper (`gpu.ts`,
+`gpu-webgl2.ts`), programs (`web/shade` writes them from `web/shaders`) and animal sprites (`detail.ts`), a still background, and the live layer's
+programs drawn by the page's own `LivePass` (`live-pass.ts`) with the data of the scene. It needs only `npm install`: no `npm run build`, no `npm run wasm`
+(the bench builds its own page into `out/bench/` from the sources, never `dist/index.html`). `--phone yes` is a phone's screen: 390 css px at scale 2 and
+the sprites' phone set (`detail.ts`, a coarse pointer).
+
+What is the real page's and what is made up. Real: the camera maths (`herd-view.ts`, which the animals of the page use too), the key texture and its
+packer (`walk-keys.ts`), the animals' program and its sprites, the walk planner (`walk-group.ts`, `walk-bouts.ts`, `walk-places.ts`) for a herd. Made
+up: the ground is flat (the program's own rule for ground before any tile came: `flat-land.ts`; a ground the planner walks on, `flat-nav.ts`), the
+background is a colour or a picture, the numbers of a herd's kind (`herds.ts`). Not drawn: trees that hide a body, the world's light, water's surface.
+
+### A scene file
+
+Metres from the scene's origin, x east, y south, headings in degrees (0 east, 90 south).
+
+| Key | Meaning |
+|---|---|
+| `name` | the file names of the pictures |
+| `camera` | `center` [x, y] m; `mpp` metres a css pixel (a list makes one set of pictures for each); `px` the map's side in css px (400); `scale` the screen's pixels a css px (1) |
+| `background` | `color` (`#rrggbb`), or `png` (path from the scene's folder) with its `mpp` and `center`; `grid` m: faint lines, so a body's moves against the ground show |
+| `water` | a strip of liquid: `side` (east, west, north, south), `at` m, `depth` m: the planner's walls and banks, and a blue band on the background |
+| `bodies` | each: `animal` (name of the bake: `animals.json`), `at`, `heading`, `pose` (stand, head_down, walk, run, lie, dead), `speed` m/s along the heading, `phase` (strides at time 0), `length` m, `label` |
+| `herds` | made by the page's walk planner: `animal`, `members`, `at` (home), `does` (`graze`, `travel`, `drink`), and the kind's numbers where the default does not do (`walkMs`, `forageMs`, `standM`, `kg`, `seed`) |
+| `times`, `film` | the real times (s) of the pictures; or `film`: `seconds` and `fps` |
+| `follow` | the camera follows the first herd's middle (`herd`), or stands where it is half way through the film (`herd-mid`); a name for each `mpp` where the file lists views |
+
+The planner's day is a function of a herd's seed, so `herds.ts` searches seeds, from `seed`, until the herd does what `does` says for the whole film
+(a graze with members stepping, a walk of at least 60 m with every member moving, a stand at the bank: it needs `water`). It stops with a message where
+none does.
+
+### Making a layer
+
+The layers are a table, `LAYERS` in `web/look/bench/layers.ts`: `{ name, programs, fill(scene, ctx) }`. `fill` returns the page's own `LiveLayer`
+(`live-pass.ts`: `prepare(frame)`, `draw(pass)`, `moving()`), made from the scene's plain data, or null where the scene gives it nothing. The bench draws
+the layers in the table's order, first under, over the background, at the real time it holds the page's clock at (`between.hold`), and waits for the
+programs in `programs` to be made. To add a program (the signs `signs.wgsl`, the lines `lines.wgsl`), one small file:
+
+1. `web/look/bench/signs.ts` exports `signs: BenchLayer = { name: 'signs', programs: ['signs'], fill }`. `fill` reads `scene.signs` and
+   returns what the page's `signs.ts` is (`prepare` writes the data texture from the list, `draw` is one `pass.draw('signs', ...)`). A module of the page
+   that can be fed only through the world gets a small seam first: an exported function that takes plain data (as `herdView` and `herdDraw` do), used by the
+   page and the bench alike, never a copy.
+2. Add the key to `Scene` in `scene.ts` (`signs?: SignScene[]`) and the layer to `LAYERS`.
+3. A scene file with the key: `{ "name": "signs", ..., "signs": [ ... ] }`. A program that reads the ground (`land.wgsl`) gets the flat ground's bindings
+   from `flatLand(gpu, map)`; one that reads the trees' depth gets `frame.depth` from the pass, as the page's layers do.
+4. `npx tsc -p web/look/bench` type-checks the bench against the page's sources; `STRIDE_LENGTHS` (`walk-group.ts`) is read by `members.ts`: where a
+   package replaces it, the bench's key (`keyOf`) follows.
+
+### Watching
+
+`--watch yes` keeps the browser open: a change of a scene file draws it again (0.1 s); a change of the page's sources or of a shader builds the bench
+again (`out/bench/`, `ew-shade` for the programs) and opens its page anew, so a look is edited and seen in a few seconds. It builds the sources itself:
+no `npm run build` runs.
+
+### What it costs (this machine: 4 cores, llvmpipe)
+
+| What | Time |
+|---|---|
+| command to the first picture, cold (browser 1.5 s, build 0.8 s, page, programs and sprites 3.4 s, picture 0.7 s) | 6 s |
+| the same with the zoo (640 px; all 30 animals' sprites) | 8 s |
+| the next picture of a scene loaded, 400 px | 20 to 60 ms |
+| a 10 s film of 30 frames, 400 px: the pictures, then `.gif` and `.webp` | 0.6 to 1.4 s, then 1.3 to 1.6 s |
+| a phone's screen (390 css px at scale 2): a picture | 120 to 230 ms |
+| watch: a scene file changed | 0.1 s |
+| watch: a source changed (the build 0.2 s, programs 1.2 s, the page opened anew with its sprites) | 4 s |
 
 ## The numbers (`numbers.json`, per picture, over its middle 80 %: no button, no scale bar)
 
