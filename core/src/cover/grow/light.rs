@@ -9,6 +9,11 @@ use crate::cover::{Cover, Parts, SLOTS};
 /// Per unit of the light reaction a leaf at the ground's temperature of `a` takes in: the key liquid it draws, mol (what
 /// the reaction takes and what its pores lose for its gas, `Around::thirst` per mol of gas taken in), what of that its
 /// pores lose, mol, and the mol of gas it takes in.
+thread_local! {
+    /// PROBE: of the cell's month: the reaction run (mol), its pores' loss (mol), the gas taken in (mol), the key liquid drawn (mol).
+    pub static LC: std::cell::Cell<[f64; 4]> = const { std::cell::Cell::new([0.0; 4]) };
+}
+
 pub(super) fn drink(chem: &Chemistry, p: &Parts, a: &Around) -> (f64, f64, f64) {
     let rx = &chem.reactions[p.light];
     let gas_in: f64 = rx.inputs.iter().filter(|q| chem.phase(q.0 as usize, a.t) == Phase::Gas).map(|q| q.1 as f64).sum();
@@ -79,6 +84,14 @@ pub(super) fn light(
         .filter(|q| !p.sub.contains(&(q.0 as usize)))
         .map(|&(kk, n)| offer(kk as usize) / (take(kk as usize, n as f64) * all))
         .fold(1.0, f64::min);
+    LC.with(|q| {
+        let mut v = q.get();
+        v[0] += all * f;
+        v[1] += all * f * lost;
+        v[2] += all * f * gas_in;
+        v[3] += all * f * drink;
+        q.set(v);
+    });
     for ((m, sq), xq) in c.mol.iter_mut().zip(s.iter_mut()).zip(x) {
         b.run(chem, &p.sub, m, rx, xq * f);
         sq.drunk = xq * f * drink;

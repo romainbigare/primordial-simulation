@@ -13,4 +13,4 @@ use light::{drink, light};
 pub use live::live;
 use step::remember;
 pub(in crate::cover) use step::Slot;
-pub use step::{step, Books};
+pub use step::{step, Books, Probe, PROBE_LOG, PROBE_ON};

@@ -38,6 +38,7 @@ pub(super) use exchange::{dissolve, henry, Sat};
 pub(super) use geometry::{ensure as ensure_geometry, Geometry};
 pub(super) use heat::Skies;
 pub use heat::{band_depths, column, Heat, DOWN, UP};
+pub use solve::{PROBE_ET, PROBE_ET_ON, PROBE_KEY};
 pub use planet::Planet;
 pub(super) use step::step;
 pub use sun::{declination, insolation, on_slope, sun_by_latitude};

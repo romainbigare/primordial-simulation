@@ -84,8 +84,48 @@ pub(super) fn cell(w: &World, d: &mut Chunk, p: &Parts, i: usize, dt: f64) {
     moves.open(w, i, Node::new(Class::Life, i));
     let a = around(w, moves, p, i);
     let keep = c.keep;
+    let probing = PROBE_ON.load(std::sync::atomic::Ordering::Relaxed);
+    super::light::LC.with(|q| q.set([0.0; 4]));
+    let b0 = counts.cover_budget;
     let (b, caught) = live(w, c, p, &a, (i, dt), counts);
+    if probing {
+        let mm = p.mm(&w.chem);
+        let rec = Probe {
+            cell: i,
+            flow: std::array::from_fn(|k| counts.cover_budget[k] - b0[k]),
+            t: a.t,
+            liquid: a.liquid,
+            w: a.soak.moist,
+            filled: a.soak.filled,
+            loose: a.soak.loose,
+            pores: [a.soak.pores.porosity, a.soak.pores.field, a.soak.pores.wilt],
+            thirst: a.thirst,
+            lc: super::light::LC.with(|q| q.get()),
+            kg: (0..crate::cover::SLOTS).filter(|&x| c.root[x] != crate::cover::NO_ROOT).map(|x| c.kg(&mm, x)).sum(),
+        };
+        if let Ok(mut l) = PROBE_LOG.lock() {
+            l.push(rec);
+        }
+    }
     // The light its aside node set aside for it (`Cover::keep`), as far as the node holds it.
     let set_aside = (keep as f64 * caught).min(moves.heat(w, Node::aside(i))).max(0.0);
     c.e = crate::life::book(w, moves, (i, a.t), (c.e, set_aside), c.cap(&w.chem, p) * a.t, &b);
 }
+
+/// PROBE: what a cell's month was.
+#[derive(Clone, Debug)]
+pub struct Probe {
+    pub cell: usize,
+    pub flow: [f64; 18],
+    pub t: f64,
+    pub liquid: f64,
+    pub w: f64,
+    pub filled: f64,
+    pub loose: f64,
+    pub pores: [f64; 3],
+    pub thirst: f64,
+    pub lc: [f64; 4],
+    pub kg: f64,
+}
+pub static PROBE_ON: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+pub static PROBE_LOG: std::sync::Mutex<Vec<Probe>> = std::sync::Mutex::new(Vec::new());

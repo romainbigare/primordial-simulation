@@ -40,6 +40,14 @@ pub(super) fn sink(w: &mut World, s: &mut Scratch, dt: f64) {
         }
     }
     let down: Vec<u32> = sinks.iter().map(|c| c.0).collect();
+    if crate::flow::PROBE_ET_ON.load(std::sync::atomic::Ordering::Relaxed) {
+        if let Ok(mut l) = crate::flow::PROBE_SINK.lock() {
+            if l.len() < n {
+                l.resize(n, 0.0);
+            }
+            sinks.iter().for_each(|&(i, share)| l[i as usize] += share * mob.vol[i as usize]);
+        }
+    }
     let sunk = carry(&sinks, &liq, |q, i| mob.mol[q * n + i], |i, _, mol| liquid_heat_at(s, &liq, mob.t[i], mol));
     let liq16: Vec<u16> = liq.iter().map(|&k| k as u16).collect();
     book(

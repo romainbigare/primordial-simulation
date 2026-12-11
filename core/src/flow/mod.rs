@@ -24,6 +24,8 @@ mod shore;
 mod spare;
 mod stack;
 pub(crate) use air::air_temp;
+pub use air::{PROBE_ET, PROBE_ET_ON, PROBE_KEY};
+pub static PROBE_SINK: std::sync::Mutex<Vec<f64>> = std::sync::Mutex::new(Vec::new());
 pub use air::{band_depths, column, declination, insolation, on_slope, scale_height, sun_by_latitude, Heat, Planet, DOWN, UP};
 pub(crate) use basin::surface_at;
 pub use basin::{dry_at, spills, Pool};

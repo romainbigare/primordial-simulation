@@ -39,6 +39,9 @@ pub(super) struct Vapour {
     fusion: f64,
 }
 
+/// PROBE: the evaporable layer, m.
+const EVAP_LAYER_M: f64 = 0.12;
+
 impl Vapour {
     /// The active gas `ac` of the ground `g` with `x` mol of it in the air, at `per` Pa per mol.
     pub(super) fn of(cx: &Ctx, g: &Surf, ac: Active, x: f64, per: f64) -> Vapour {
@@ -53,6 +56,15 @@ impl Vapour {
         let [field, wilt] = g.field_wilt;
         let kept = if melted { wilt * pores } else { 0.0 };
         let (film, wet) = (w.cfg.evap / R_GAS * area, field * pores - kept);
+        // PROBE (ONE IDEA): the air dries only the top `EVAP_LAYER_M` of the loose ground (the evaporable layer, stage two
+        // of Ritchie 1972; FAO-56, Allen and others 1998: Ze 0.10 to 0.15 m); the water below that is the roots'.
+        let (kept, wet) = if melted && g.pd > 0.0 && std::env::var_os("EW_EVAP_LAYER").is_some() {
+            let depth = g.pd / cx.w.pores(g.cell).porosity.max(1e-9);
+            let top = (EVAP_LAYER_M / depth).min(1.0);
+            (kept + (1.0 - top) * wet, top * wet)
+        } else {
+            (kept, wet)
+        };
         // The fusion enthalpy a mol of it holds in the ground: none where it is solid or on its plateau.
         let fusion = if g.pk != ac.k && melted { sp.lf } else { 0.0 };
         let (second, behind) = match g.second {
@@ -113,6 +125,29 @@ impl Vapour {
         // The open rates' slopes with `t` (Clausius-Clapeyron) and with the partial pressure.
         let films = dm_de * self.film + dm2_de2 * self.second;
         [m + m2, films * (ps * self.lv / (R_GAS * t * t) - (ps - self.pa) / t) / t, -films / t]
+    }
+    /// PROBE: of what `evaporate` gives at `t`, the soil's own part and the second film's, mol.
+    pub(super) fn split(&self, s: &Scratch, t: f64, dt: f64) -> [f64; 2] {
+        if !self.up || self.boil.is_some() {
+            return [0.0; 2];
+        }
+        let ps = s.sat[self.k].at(t);
+        let e = self.film * (ps - self.pa) / t;
+        if e <= 0.0 {
+            return [0.0; 2];
+        }
+        let one = |held: f64| bucket(held - self.kept, 0.0, e, self.wet, dt).0;
+        let m = if self.share == 0.0 || self.share == 1.0 {
+            one(self.held)
+        } else {
+            let pore = self.held.min(self.pores);
+            (1.0 - self.share) * one(pore) + self.share * one(pore + (self.held - pore) / self.share)
+        };
+        let m2 = bucket(self.behind.min(self.held - m), 0.0, self.second * (ps - self.pa) / t, 0.0, dt).0;
+        [m, m2]
+    }
+    pub(super) fn key(&self) -> usize {
+        self.k
     }
     /// The bucket that rain landing in the step can wet (`soak::Soak`), its surface at `t` over the step: its share of
     /// the node, what it holds over what its pores keep from the air, mol, as its whole area would, and its open rate, mol/s (the share the standing liquid

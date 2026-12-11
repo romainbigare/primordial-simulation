@@ -235,6 +235,18 @@ pub(super) fn exchange(cx: &Ctx, g: &Surf, air: &[f64], work: &mut Work) -> [f64
     let adt = g.area * dt;
     let solve = Solve { cx, g, gas, rad: &rad, adt };
     let ([sun, sw, kept, in_air], bal) = solve.reflect(carry, (p, ev, out));
+    if PROBE_ET_ON.load(std::sync::atomic::Ordering::Relaxed) && g.part.is_none() {
+        for v in gas.iter().filter(|v| v.up && v.key() == PROBE_KEY.load(std::sync::atomic::Ordering::Relaxed)) {
+            let sp = v.split(cx.s, bal.ts, cx.dt);
+            if let Ok(mut l) = PROBE_ET.lock() {
+                if l.len() <= g.cell {
+                    l.resize(g.cell + 1, [0.0; 2]);
+                }
+                l[g.cell][0] += sp[0];
+                l[g.cell][1] += sp[1];
+            }
+        }
+    }
     hold(cx, g, (air, adt * sw), carry, (p, loss));
     solve.rain(&bal, (ev, carry), soak);
     // A leaf catches no more than the light at the ground, and none of a cover with no capture area: the light a unit
@@ -242,3 +254,8 @@ pub(super) fn exchange(cx: &Ctx, g: &Surf, air: &[f64], work: &mut Work) -> [f64
     let per_area = if cover > 0.0 && a > 0.0 { (cover / a).min(1.0) } else { 1.0 };
     [adt * sw, sun * per_area * dt, kept * adt, adt * top * in_air]
 }
+
+/// PROBE: what each cell's soil and second film evaporated while on, mol.
+pub static PROBE_ET: std::sync::Mutex<Vec<[f64; 2]>> = std::sync::Mutex::new(Vec::new());
+pub static PROBE_ET_ON: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+pub static PROBE_KEY: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
