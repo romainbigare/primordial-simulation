@@ -84,7 +84,8 @@ pub(super) fn run(
     let moved = Moved { a: a.clone(), b: b.clone(), mol: vec![0.0; ng * pairs], heat: vec![0.0; pairs] };
     let v = |len: usize| vec![0.0; len];
     let edges = Edges::of(w, s, ends, cell);
-    let rise = rise(w, s, low);
+    // PROBE (a): the lift is off.
+    let rise = vec![0.0; rise(w, s, low).len()];
     let mut out = Mean {
         t: v(na),
         space: v(na),
