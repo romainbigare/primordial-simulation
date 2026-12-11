@@ -9,7 +9,7 @@ import type { LiveFrame } from '../../src/live-pass';
 import { Lines, PULSE_LONG, PULSE_SHORT } from '../../src/lines';
 import { RIDER_STEP_MS, Riders } from '../../src/riders';
 import { Signs } from '../../src/signs';
-import { joinWays, linesOf } from '../../src/way-join';
+import { joinWays, chainLines } from '../../src/way-join';
 import type { Way } from '../../src/ways';
 import { animalIndex } from './herds';
 import type { BenchCtx, BenchLayer, BenchLive } from './layers';
@@ -48,7 +48,7 @@ export const ways: BenchLayer = {
       return [ctx.origin[0] + s.at[0] + at[0] * s.cellM + home[0], ctx.origin[1] + s.at[1] + at[1] * s.cellM + home[1]];
     };
     const animal = (_cells: number[], root: number): number => animalIndex(s.animals[root]);
-    const built = joinWays(list).flatMap(c => linesOf(c, place, animal));
+    const built = joinWays(list).flatMap(c => chainLines(c, place, animal));
     const look = new AnimalView();
     look.watch(true, scene.squares ?? WAYS_SQUARES, ctx.clockS - LONG_AGO_S);
     const lines = new Lines(look, () => {}), signs = new Signs(() => {});

@@ -19,7 +19,7 @@ export const RIDER_STEP_MS = 500;
 const MEMBERS_FULL = 1000;
 
 /** The point at `length` m along the polyline `points` (the end if it is longer), and how long each of its segments is. */
-export function along(points: V2[], length: number): V2 {
+export function pointAlong(points: V2[], length: number): V2 {
   let left = length;
   for (let i = 0; i + 1 < points.length; i++) {
     const [a, b] = [points[i], points[i + 1]], d = Math.hypot(b[0] - a[0], b[1] - a[1]);
@@ -30,7 +30,7 @@ export function along(points: V2[], length: number): V2 {
 }
 
 /** The length of the polyline `points`, m. */
-export const lengthOf = (points: V2[]): number => points.reduce((s, p, i) => s + (i ? Math.hypot(p[0] - points[i - 1][0], p[1] - points[i - 1][1]) : 0), 0);
+export const polylineLength = (points: V2[]): number => points.reduce((s, p, i) => s + (i ? Math.hypot(p[0] - points[i - 1][0], p[1] - points[i - 1][1]) : 0), 0);
 
 /** How far along its line a rider is, 0 to 1, at real time `realS` s for a line of seed `seed`: it goes along in half the loop and back in the other half. */
 export function riderShare(realS: number, seed: number): number {
@@ -45,8 +45,8 @@ export function riderPlans(lines: Line[], view: [number, number, number, number]
   for (const line of [...lines].sort((a, b) => b.used - a.used)) {
     if (line.animal < 0 || line.points.length < 2) continue;
     let length = lengths.get(line);
-    if (length === undefined) lengths.set(line, length = lengthOf(line.points));
-    const [x, y] = along(line.points, riderShare(realS, line.seed) * length);
+    if (length === undefined) lengths.set(line, length = polylineLength(line.points));
+    const [x, y] = pointAlong(line.points, riderShare(realS, line.seed) * length);
     if (x < view[0] || x > view[2] || y < view[1] || y > view[3]) continue;
     if (plans.some(p => Math.hypot(p.x - x, p.y - y) < apartM)) continue;
     plans.push({ animal: line.animal, style: SIGN_RIDER, members: Math.round(line.used * MEMBERS_FULL), x, y, radius: 0, lead: null as unknown as Herd });

@@ -11,7 +11,7 @@ import type { Way } from './ways';
 export interface Chain { root: number; cells: number[]; perYear: number[] }
 
 /** The rounds of corner cutting a line gets, and the share of each segment a cut takes from each end (Chaikin 1974). */
-export const ROUNDS = 2, CUT = 0.25;
+export const WAY_ROUNDS = 2, WAY_CUT = 0.25;
 /** A line used by this many members a year (2 to this power) is used fully (a line's `used` is 1); fewer are used by the log of it. */
 const USED_FULL_LOG2 = 12;
 /** The streams of a line's seed (walk-seed.ts `unit`). */
@@ -42,15 +42,15 @@ export function joinWays(ways: Way[]): Chain[] {
   return chains;
 }
 
-/** The points `p` cut at their corners `rounds` times: each segment gives the points a `CUT` of the way in from each end, the ends of the whole line stay. */
-export function round(p: V2[], rounds = ROUNDS): V2[] {
+/** The points `p` cut at their corners `rounds` times: each segment gives the points a `WAY_CUT` of the way in from each end, the ends of the whole line stay. */
+export function round(p: V2[], rounds = WAY_ROUNDS): V2[] {
   let pts = p;
   for (let r = 0; r < rounds && pts.length > 2; r++) {
     const out: V2[] = [pts[0]], last = pts.length - 2;
     for (let i = 0; i <= last; i++) {
       const [a, b] = [pts[i], pts[i + 1]];
-      if (i > 0) out.push([a[0] + CUT * (b[0] - a[0]), a[1] + CUT * (b[1] - a[1])]);
-      if (i < last) out.push([b[0] - CUT * (b[0] - a[0]), b[1] - CUT * (b[1] - a[1])]);
+      if (i > 0) out.push([a[0] + WAY_CUT * (b[0] - a[0]), a[1] + WAY_CUT * (b[1] - a[1])]);
+      if (i < last) out.push([b[0] - WAY_CUT * (b[0] - a[0]), b[1] - WAY_CUT * (b[1] - a[1])]);
     }
     out.push(pts[pts.length - 1]);
     pts = out;
@@ -63,7 +63,7 @@ export const usedOf = (perYear: number): number => Math.min(Math.max(Math.log2(M
 
 /** The lines of `chain`: through `place` of each cell (m; none: the cell is not known), broken where a cell has no place, each of two points or more rounded.
  * `animalOf(cells, root)` says the animal that goes along (-1: none). */
-export function linesOf(chain: Chain, place: (cell: number, root: number) => V2 | null, animalOf: (cells: number[], root: number) => number): Line[] {
+export function chainLines(chain: Chain, place: (cell: number, root: number) => V2 | null, animalOf: (cells: number[], root: number) => number): Line[] {
   const lines: Line[] = [];
   let start = 0;
   const flush = (end: number): void => {

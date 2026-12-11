@@ -8,7 +8,7 @@ import { CellBox, cellPoint } from './herd-places';
 import type { Line } from './line-list';
 import { MOVE_REST_MS } from './map-policy';
 import { Priority, schedule } from './schedule';
-import { Chain, joinWays, linesOf } from './way-join';
+import { Chain, joinWays, chainLines } from './way-join';
 import type { Way } from './ways';
 
 /** A slice of the build takes this long at most, ms (a chain is the least that is made at once). */
@@ -112,7 +112,7 @@ export class WayLines {
       return j.places.get(key)!;
     };
     while (j.next < j.chains.length && performance.now() < until) {
-      j.lines.push(...linesOf(j.chains[j.next++], place, (cells, root) => this.cells.animal(cells, root)));
+      j.lines.push(...chainLines(j.chains[j.next++], place, (cells, root) => this.cells.animal(cells, root)));
     }
     if (j.next < j.chains.length) { this.task = schedule.next(this.step, Priority.timer); return; }
     this.job = null;

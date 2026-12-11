@@ -34,7 +34,7 @@ export const PULSE_LONG: PulseLook = { tailPx: 130, periodS: 8 }, PULSE_SHORT: P
 /** A box of the map, m: west, north, east, south. */
 type Box = [number, number, number, number];
 const inside = (a: Box, b: Box): boolean => a[0] >= b[0] && a[1] >= b[1] && a[2] <= b[2] && a[3] <= b[3];
-const boxOf = (l: Line): Box => {
+const lineBox = (l: Line): Box => {
   let [w, n, e, s] = [Infinity, Infinity, -Infinity, -Infinity];
   for (const p of l.points) { w = Math.min(w, p[0]); n = Math.min(n, p[1]); e = Math.max(e, p[0]); s = Math.max(s, p[1]); }
   return [w, n, e, s];
@@ -69,7 +69,7 @@ export class Lines implements LiveLayer {
   put(name: string, lines: Line[]): void {
     this.sources.set(name, lines);
     this.all = [...this.sources.values()].flat().sort((a, b) => b.used - a.used);
-    this.boxes = this.all.map(boxOf);
+    this.boxes = this.all.map(lineBox);
     this.held = null;
   }
 

@@ -3,8 +3,8 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { plain } from './kit.mjs';
 
-const mod = new Function(`${['layout', 'walk/walk-seed', 'way-join'].map(plain).join('\n')}\nreturn { joinWays, round, linesOf, usedOf };`)();
-const riders = new Function(`${['layout', 'riders'].map(plain).join('\n')}\nreturn { along, riderShare, riderPlans, RIDER_LOOP_S, lengthOf };`)();
+const mod = new Function(`${['layout', 'walk/walk-seed', 'way-join'].map(plain).join('\n')}\nreturn { joinWays, round, chainLines, usedOf };`)();
+const riders = new Function(`${['layout', 'riders'].map(plain).join('\n')}\nreturn { pointAlong, riderShare, riderPlans, RIDER_LOOP_S, polylineLength };`)();
 const way = (from, to, perYear = 1, root = 0) => ({ from, to, root, perYear });
 
 test('edges that follow each other are one chain in the direction the herds went, each edge used once', () => {
@@ -40,20 +40,20 @@ test('corner cutting keeps the ends, takes a quarter of each segment and never f
 test('a line goes through the place of each cell and breaks where a cell has none', () => {
   const places = { 0: [0, 0], 1: [10, 0], 3: [30, 5], 4: [40, 5] };
   const chain = { root: 0, cells: [0, 1, 2, 3, 4], perYear: [4, 4, 4, 4] };
-  const lines = mod.linesOf(chain, c => places[c] ?? null, () => 7);
+  const lines = mod.chainLines(chain, c => places[c] ?? null, () => 7);
   assert.equal(lines.length, 2, 'cell 2 is unknown: two lines');
   assert.deepEqual([lines[0].points[0], lines[0].points.at(-1)], [[0, 0], [10, 0]]);
   assert.deepEqual([lines[1].points[0], lines[1].points.at(-1)], [[30, 5], [40, 5]]);
   assert.equal(lines[0].animal, 7);
   assert.equal(lines[0].used, mod.usedOf(4));
-  assert.deepEqual(mod.linesOf(chain, c => places[c] ?? null, () => 7), lines, 'the same input gives the same lines');
+  assert.deepEqual(mod.chainLines(chain, c => places[c] ?? null, () => 7), lines, 'the same input gives the same lines');
 });
 
-test('a rider stands on its line, goes along and back in the loop, and the weaker of two close riders is not drawn', () => {
+test('a rider stands on its line, goes pointAlong and back in the loop, and the weaker of two close riders is not drawn', () => {
   const line = { key: 'a', points: [[0, 0], [100, 0], [100, 100]], seed: 0, used: 0.5, animal: 3, kind: 0 };
-  assert.equal(riders.lengthOf(line.points), 200);
-  assert.deepEqual(riders.along(line.points, 150), [100, 50]);
-  assert.deepEqual(riders.along(line.points, 1e9), [100, 100]);
+  assert.equal(riders.polylineLength(line.points), 200);
+  assert.deepEqual(riders.pointAlong(line.points, 150), [100, 50]);
+  assert.deepEqual(riders.pointAlong(line.points, 1e9), [100, 100]);
   const L = riders.RIDER_LOOP_S;
   assert.equal(riders.riderShare(0, 0), 0);
   assert.equal(riders.riderShare(L / 4, 0), 0.5);
