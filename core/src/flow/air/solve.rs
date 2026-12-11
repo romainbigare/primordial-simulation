@@ -237,6 +237,8 @@ pub(super) fn exchange(cx: &Ctx, g: &Surf, air: &[f64], work: &mut Work) -> [f64
     let ([sun, sw, kept, in_air], bal) = solve.reflect(carry, (p, ev, out));
     hold(cx, g, (air, adt * sw), carry, (p, loss));
     solve.rain(&bal, (ev, carry), soak);
-    let per_area = if cover > 0.0 { cover / a } else { 1.0 };
+    // A leaf catches no more than the light at the ground, and none of a cover with no capture area: the light a unit
+    // of capture area meets is at most the sun's.
+    let per_area = if cover > 0.0 && a > 0.0 { (cover / a).min(1.0) } else { 1.0 };
     [adt * sw, sun * per_area * dt, kept * adt, adt * top * in_air]
 }
