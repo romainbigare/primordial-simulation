@@ -800,8 +800,12 @@ balance, taking the heat it held at the node's temperature:
   not dry it below the wilting point (a real ground dries slowly there, from its top: stage two; Ritchie 1972). A solid
   in the pores evaporates down to none.
 - Only the top layer of the loose ground (`Physics::evap_layer`, `flow/layers.rs`) is dried, as one bucket of that
-  depth (the evaporable layer of a bare soil is 0.10 to 0.15 m; Ritchie 1972; Allen and others 1998): the pores,
-  field capacity and wilting point above are the layer's. The layer is a part of the node's liquid, not more of it:
+  depth (the evaporable layer of a bare soil is 0.10 to 0.15 m; Ritchie 1972; Allen and others 1998): the pores and
+  field capacity above are the layer's. It is dried in two stages (Ritchie 1972; FAO-56 eq. 71-74): at the open rate
+  while it holds over its field capacity less `Physics::evap_rew` (the readily evaporable water, 9 mm for a loam,
+  FAO-56 table 19), then at the open rate times Kr, what is left of the total evaporable water over what it was when
+  the first stage ended; the total evaporable water reaches down to half the wilting point (FAO-56 eq. 73), not to the
+  wilting point. The layer is a part of the node's liquid, not more of it:
   `State::layers` says how much of the key liquid lies in it, and the books hold the node whole. Only loose ground
   of land with no liquid standing on it has the layer (`Vapour::of`): a body's patch, a cell under liquid, a cell of
   parts, ground with no pores and ice keep one bucket for all they hold, as the layer does not know them.
