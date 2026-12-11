@@ -80,9 +80,33 @@
       "run": ["--seed", "1", "--size", "32", "--band", "20,65", "--roster", "--fauna-year", "52"],
       "at": 54.666666666666664,
       "step": 2
+    },
+    "bare": {
+      "about": "a miniature world of bare ground: seed 1, size 24, band 20,65, no life at all (no cover, no takers), 4 years (made in 3 s); the saved world is December of year 3 and the page plays it one month: a cold January",
+      "run": ["--seed", "1", "--size", "24", "--band", "20,65", "--life-year", "-1"],
+      "at": 3.9166666666666665
     }
   },
   "sets": {
+    "bare": {
+      "about": "the miniature world `bare` (24 squares a side, no life, December of year 3 played one month) from 3 m to 0.02 m a pixel, for the ground bench (`ground`): the places are chosen from the cells' table and the cells' texture (a square is 4 km a side): sand, a stony slope, thin rock, flat lowland, wet and dry loose ground, snow and its edge, and the ground by water",
+      "world": "bare",
+      "views": [3, 0.3, 0.02],
+      "cost_views": [3, 0.3, 0.02],
+      "scenes": [
+        { "name": "sand", "about": "coarse sand (0.7 coarse, 0.95 m loose) on a gentle slope of the east coast, dry", "at": [19.5, 10.5] },
+        { "name": "stony", "about": "a steep slope of coarse stones (0.97 coarse, 0.56 m loose), above the snow's line", "at": [7.5, 14.5] },
+        { "name": "rock", "about": "steep bare rock under a thin cover of stones (0.14 m loose)", "at": [8.5, 14.5] },
+        { "name": "flat", "about": "flat lowland of loam, a few metres over the sea", "at": [13.5, 20.5] },
+        { "name": "wet", "about": "loose ground of fines (0.88 fine) that holds its water, flat, 1.7 m deep", "at": [18.5, 17.5] },
+        { "name": "dry", "about": "dry loose ground of coarse grains (0.79 coarse) on a slope", "at": [8.5, 16.5] },
+        { "name": "frozen", "about": "the high ground under ice, 3 to 4 m of it", "at": [11.5, 11.5] },
+        { "name": "snow_edge", "about": "the edge of the ice on stony ground", "at": [13.5, 12.5] },
+        { "name": "cold", "about": "cold bare ground under 0.2 m of ice, at 266 K", "at": [11.5, 10.5] },
+        { "name": "stream", "about": "flat ground by water at 1.5 m, a lake or a river's bed", "at": [16.5, 17.5] },
+        { "name": "lake", "about": "the lake of the north, at 1.25 m", "at": [12.5, 6.5] }
+      ]
+    },
     "dry": {
       "about": "the owner's world in July of year 20: the bare, dry north of the island (the year's rain under 0.8 m, no plant cover) from far (30 m a pixel) to as a phone zoomed in far (0.02): a sandy plain, dry hills, a silt plain by the sea, a river on dry land, and a forest of the wet south for the other side",
       "world": "owner",
