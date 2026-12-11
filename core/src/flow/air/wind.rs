@@ -109,8 +109,7 @@ pub(super) fn push(cfg: &Config, st: Stretch, (a, b): (&End, &End), (wd, d, ab):
     // A mass flux by the gradient, the difference along the link over its length `d`, through its half cross-section,
     // so it does not depend on `d`: down the gradient inside the cell of the low latitudes (`in_cell`).
     let per_k = st.per_column(cfg.wind / d * rho * wd * depth / 2.0);
-    // PROBE (c): the turned part of the overturning is off.
-    let (down, over) = (per_k * cell * along, per_k * (cell * along + 0.0 * turn * across));
+    let (down, over) = (per_k * cell * along, per_k * (cell * along + turn * across));
     let contrast = halves_heat(down, (a, b), depth);
     // Sound crosses the link in d / its speed. The stretched column holds the stretch squared times the mol at the same
     // pressure, so its c is that much less, and its rate per column of the map (`Stretch::per_column`) is this, with
