@@ -4,12 +4,12 @@
 #                                                        middle and at the end (snapshots every YEARS/2 years)
 #   measure.sh table SNAPSHOT [flags]                    the table of one snapshot
 #   measure.sh compare A.tsv B.tsv                       two tables side by side (A / B in each cell)
-# Environment: EW_BIN (default target/fast/ew), EW_OUT (default /tmp/ew-measure), TAG (name suffix of the run's
+# Environment: EW_MEASURE (default target/fast/examples/measure), EW_BIN (default target/fast/ew), EW_OUT (default /tmp/ew-measure), TAG (name suffix of the run's
 # folder, for probes), FORCE=1 (run again), NO_WIND=1 (skip the 12 months of low wind: about 10 s a table).
 # Build once: cargo build --profile fast -p cli --example measure   (and the ew binary: -p cli)
 set -euo pipefail
 here=$(cd "$(dirname "$0")" && pwd); root=$(cd "$here/../.." && pwd)
-ew=${EW_BIN:-$root/target/fast/ew}; meas=$root/target/fast/examples/measure
+ew=${EW_BIN:-$root/target/fast/ew}; meas=${EW_MEASURE:-$root/target/fast/examples/measure}
 flags=(); [ -n "${NO_WIND:-}" ] && flags=(--no-wind)
 if [ "${1:-}" = compare ]; then python3 "$here/measure_table.py" "$2" "$3"; exit; fi
 if [ "${1:-}" = table ]; then
