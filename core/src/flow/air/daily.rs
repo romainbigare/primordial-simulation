@@ -85,7 +85,7 @@ pub(super) fn run(
     let v = |len: usize| vec![0.0; len];
     let edges = Edges::of(w, s, ends, cell);
     let lift = Lift::of(w, s);
-    let mut lifts = lift.at(low, [0.0; 2], w.cfg.rain_time);
+    let mut lifts = lift.at(low, [0.0; 2]);
     let mut out = Mean {
         t: v(na),
         space: v(na),
@@ -113,7 +113,7 @@ pub(super) fn run(
     for d in 0..days as usize {
         // The ground lifts the air in the wind of the day: the low wind of the step and the eddies' wind of that day.
         if let Some((_, wx)) = &weather {
-            lifts = lift.at(low, wx.wind(d), w.cfg.rain_time);
+            lifts = lift.at(low, wx.wind(d));
         }
         exchange(w, s, (act, ground), (blocks, &one, &lifts), (&mut x, &mut e), (dd, dt), (&mut out, &mut rooms, &mut soaks));
         even(w, s, blocks, (&mut x, &mut e), border.len(), &mut out.moved);
@@ -150,7 +150,7 @@ fn exchange(
     w: &World,
     s: &Scratch,
     (act, ground): (&[Active], &Ground),
-    (blocks, one, lifts): (&[Vec<u32>], &Together, &[[f64; 2]]),
+    (blocks, one, lifts): (&[Vec<u32>], &Together, &[f64]),
     (x, e): (&mut [f64], &mut [f64]),
     (dd, dt): (f64, f64),
     (out, rooms, soaks): (&mut Mean, &mut [Room], &mut Soaks),
@@ -258,7 +258,7 @@ fn vapour(
     w: &World,
     s: &Scratch,
     (act, ground): (&[Active], &Ground),
-    (blocks, one, lifts): (&[Vec<u32>], &Together, &[[f64; 2]]),
+    (blocks, one, lifts): (&[Vec<u32>], &Together, &[f64]),
     (x, got, ts): (&[f64], &[f64], &[f64]),
     (dd, dt): (f64, f64),
     rooms: &mut [Room],
@@ -280,7 +280,7 @@ fn vapour(
         let lower = |j: usize| (0..s.state.gas.len()).map(|q| (1.0 - s.split[q * na + j]) * x[q * na + j]).sum::<f64>();
         let full = |j: usize| {
             if ac.cond {
-                saturates(saturating(w, s, ac, j, ts[j]), lifts[j][0], lower(j), s.split[ac.gi * na + j], lifts[j][1])
+                saturates(saturating(w, s, ac, j, ts[j]), lifts[j], lower(j), s.split[ac.gi * na + j], w.cfg.rain_time)
             } else {
                 0.0
             }
