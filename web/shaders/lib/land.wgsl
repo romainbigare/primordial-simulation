@@ -11,9 +11,9 @@ struct Land {
   // Texels along a tile's side inside its gutter, texels of the gutter, the depth the view is drawn at, and the most
   // steps along each axis by which a texel names its channel's sample (view/src/ground/channels.rs `code`).
   tiles: vec4f,
-  // The time since the tiles started, ms, the time a new tile fades in over, ms, the melting point of the frozen
-  // cover, K (0: none), and the discharge per metre a css pixel takes past which a channel shows as a line, m³/s per m.
-  time: vec4f,
+  // The melting point of the frozen cover, K (0: none), and the discharge per metre a css pixel takes past which a
+  // channel shows as a line, m³/s per m.
+  shows: vec4f,
   // The soil's liquid departs by this per unit of the wetness index, m; ground with this depth of liquid is half wet, m;
   // a point whose loose ground is under this share of the depth a kind's roots need holds none of it
   // (`Physics::rooted_from`); a flood's liquid over the banks no deeper than this is a thin running sheet whose flow
@@ -45,10 +45,9 @@ struct Land {
 @group(0) @binding(13) var areas: texture_2d_array<f32>;
 // The page of the tiles (web/src/ground.ts `makePage`): in its first row its window at the view's depth (first column
 // and row, tiles across and down) and the coarsest depth with its tiles across and down; then, of each tile of the
-// window, row by row, and under them of each of the coarsest tiles: the layer drawn there and the layer it fades in
-// over (-1: none).
+// window, row by row, and under them of each of the coarsest tiles: the layer drawn there (-1: none).
 @group(0) @binding(10) var pages: texture_2d<f32>;
-// Of each layer: its tile's depth, column and row, and when it came, ms; in the second row, 1 where its tile is made of
+// Of each layer: its tile's depth, column and row; in the second row, 1 where its tile is made of
 // the samples edits have moved since (`moved_at`).
 @group(0) @binding(11) var tile_of: texture_2d<f32>;
 // The cells' table: `PLANES` planes of a texel a square, one under the other, then the ponds' rows (`between_table_rows`

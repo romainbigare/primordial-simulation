@@ -43,13 +43,13 @@ export function across(meta: TileMeta, map: MapOf, depth: number): [number, numb
 /** A page of the tiles (`makePage`): the depth the view is drawn at and the coarsest; its window at that depth (first
  * column and row, tiles across and down); the coarsest tiles across and down; the texels a row; and its texels, four
  * numbers each, as land.wgsl `pages` reads them: a row of its head (the window, the coarsest depth and its tiles), then
- * of each tile of the window, then under them of each coarsest tile, the two layers. */
+ * of each tile of the window, then under them of each coarsest tile, the layer (the first number). */
 export interface Page { depth: number; d0: number; window: [number, number, number, number]; coarse: [number, number]; across: number; data: Float32Array }
 
-/** A tile kept: its depth, column and row, its layer of the atlas, when it came (ms since the tiles started), the
+/** A tile kept: its depth, column and row, its layer of the atlas, the
  * number of the last view that asked for it, and the ground's version (`gen`) and the version of the world's samples
  * it is made of. */
-export interface Kept { depth: number; x: number; y: number; layer: number; came: number; asked: number; gen: number; version: number; lie: Lie }
+export interface Kept { depth: number; x: number; y: number; layer: number; asked: number; gen: number; version: number; lie: Lie }
 /** What the page reads of a tile on the CPU (`groundAt`), a texel each, the tile's gutter included: the ground's height, m
  * (the tile's two height planes added, as land_tile.wgsl `read_tile` adds them), its wetness index (the first plane's third
  * number, `Tiled.twi`), and the pond the texel lies in (the tile's second plane's pond number; -1: none). The wetness index stays as the half the tile holds it as (`unhalf`

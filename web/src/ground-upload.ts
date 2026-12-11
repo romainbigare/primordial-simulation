@@ -1,5 +1,5 @@
 // What the tiles send to the GPU: the three planes of each tile that came (an atlas of layers), the page that names the
-// layers and each layer's tile (its depth, column, row and when it came), written as they change. The page keeps no copy of
+// layers and each layer's tile (its depth, column and row), written as they change. The page keeps no copy of
 // a tile: what the card holds stays as it was while the map holds the sending back (`held`).
 import { Gpu, Texture } from './gpu';
 import { Kept, MOST_TILES, Page, PLANE_A, PLANE_B, PLANE_C, TileMeta } from './ground-types';
@@ -9,14 +9,13 @@ import { Kept, MOST_TILES, Page, PLANE_A, PLANE_B, PLANE_C, TileMeta } from './g
  * rectangles; but no longer than this, ms, so a slow worker never keeps the old ground drawn for long. */
 const SWAP_MOST_MS = 4000;
 
-/** What the land program reads (land.wgsl): the tiles' three planes, the page and each layer's tile, and the time since
- * the tiles started, ms. */
-export interface TileTextures { atlas: Texture; areas: Texture; others: Texture; pages: Texture; page: Page; tiles: Texture; now: number }
+/** What the land program reads (land.wgsl): the tiles' three planes, the page and each layer's tile. */
+export interface TileTextures { atlas: Texture; areas: Texture; others: Texture; pages: Texture; page: Page; tiles: Texture }
 
 export class TileUpload {
   /** Tiles come, not yet on the GPU. */
   private come: { layer: number; data: Uint16Array }[] = [];
-  /** Of each layer: its tile's depth, column, row and when it came; then whether it is made of the samples the preview
+  /** Of each layer: its tile's depth, column and row; then whether it is made of the samples the preview
    * of edits is drawn over. */
   private numbers = new Float32Array(2 * 4 * MOST_TILES);
   private numbersDue = true;
@@ -43,7 +42,7 @@ export class TileUpload {
   send(layer: number, data: Uint16Array, k: Kept | undefined, previewed: number): void {
     this.come.push({ layer, data });
     if (k) {
-      this.numbers.set([k.depth, k.x, k.y, k.came], 4 * layer);
+      this.numbers.set([k.depth, k.x, k.y], 4 * layer);
       this.numbers[4 * (MOST_TILES + layer)] = +(k.version === previewed);
     }
     this.numbersDue = true;
@@ -51,9 +50,6 @@ export class TileUpload {
 
   /** Whether the tile on `layer` is made of the samples the preview of edits is drawn over (`numbersChanged` follows). */
   setPreview(layer: number, on: boolean): void { this.numbers[4 * (MOST_TILES + layer)] = +on; }
-
-  /** When the tile on `layer` came, ms since the tiles started (`numbersChanged` follows). */
-  setCame(layer: number, came: number): void { this.numbers[4 * layer + 3] = came; }
 
   /** The numbers of the layers changed: they are sent at the next draw. */
   numbersChanged(): void { this.numbersDue = true; }
@@ -95,15 +91,14 @@ export class TileUpload {
   }
 
   /** The textures the land program reads, sent to `gpu` as they change, for `page`. While `frozen` what the GPU holds is
-   * returned as it was. Where no tile fades in (`fadeEnd`), the fade of every tile still fading in ends at `now` first
-   * (`fadeEnd`'s own, which tells `setCame`). */
-  textures(gpu: Gpu, page: Page, frozen: boolean, fadeEnd: ((now: number) => void) | null, now: number): TileTextures {
+   * returned as it was. */
+  textures(gpu: Gpu, page: Page, frozen: boolean): TileTextures {
     const side = this.meta.size + 2 * this.meta.gutter, n = side * side;
     this.atlas ??= gpu.texture('tiles', side, side, 'rgba16float', MOST_TILES);
     this.areas ??= gpu.texture('tiles', side, side, 'rgba16float', MOST_TILES);
     this.others ??= gpu.texture('tiles', side, side, 'rg16float', MOST_TILES);
     this.tilesTex ??= gpu.texture('tiles', MOST_TILES, 2, 'rgba32float');
-    if (frozen && this.pages && this.pageSent) return { atlas: this.atlas, areas: this.areas, others: this.others, pages: this.pages, page: this.pageSent, tiles: this.tilesTex, now };
+    if (frozen && this.pages && this.pageSent) return { atlas: this.atlas, areas: this.areas, others: this.others, pages: this.pages, page: this.pageSent, tiles: this.tilesTex };
     if (this.come.length) this.written++;
     for (const c of this.come) {
       gpu.write(this.atlas, c.data.subarray(0, PLANE_A * n), 0, c.layer);
@@ -119,9 +114,8 @@ export class TileUpload {
       this.pageDue = false;
       this.written++;
     }
-    fadeEnd?.(now);
     if (this.numbersDue) { gpu.write(this.tilesTex, this.numbers); this.numbersDue = false; this.written++; }
-    return { atlas: this.atlas, areas: this.areas, others: this.others, pages: this.pages!, page: this.pageSent!, tiles: this.tilesTex, now };
+    return { atlas: this.atlas, areas: this.areas, others: this.others, pages: this.pages!, page: this.pageSent!, tiles: this.tilesTex };
   }
 
   /** Let go of the textures on `gpu`. */

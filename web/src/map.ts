@@ -66,7 +66,7 @@ export class MapView {
       LIVE_PROGRAMS.forEach(name => g?.warm(name));
       // A new set of the ground's detail: the pictures begun with the set before (whose bindings name it) stop, and
       // the map is drawn anew with the new one.
-      if (g) sendDetail(g, () => { stopPictures(st); st.sharpOf = ''; st.aroundGen++; st.fadeNext(); st.invalidate(); });
+      if (g) sendDetail(g, () => { stopPictures(st); st.sharpOf = ''; st.aroundGen++; st.invalidate(); });
       st.invalidate();
       return g;
     });
@@ -206,11 +206,11 @@ export class MapView {
     }
   }
 
-  /** Whether the picture is whole: no ground tile in view and no detail still to come, no tile fading in, no frame due,
+  /** Whether the picture is whole: no ground tile in view and no detail still to come, no frame due,
    * drawn, timed or being made sharp (the loading screen lifts, and the picture tool takes its picture, only then). */
   settled(): boolean {
     const st = this.st, tiles = st.land?.tiles;
-    if (tiles && (tiles.toCome() > 0 || tiles.fading(performance.now()))) return false;
+    if (tiles && tiles.toCome() > 0) return false;
     return !detailComing() && !st.gpuDue && !st.raf && !st.timing && !st.resting && !st.sharpening && !st.liveWaiting && !st.live.unread();
   }
 

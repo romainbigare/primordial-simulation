@@ -2,9 +2,9 @@
 // world never waits for a picture. The view asks for the tiles about it at its depth, those of the depth above and the
 // coarsest, coarse before fine and nearest its middle first (ground-ask.ts); a request that left the view is dropped; the tiles
 // drawn least lately go first once `MOST_TILES` are kept. A page of the tiles of the depth the view is drawn at about the
-// view (ground-page.ts) names, for each, the finest kept tile that holds it and the one before it, so a tile not
-// made yet is drawn from its nearest kept ancestor (stretched, softer), and a new one fades in over that one; past it,
-// the page of the coarsest tiles. The view is drawn at a new depth
+// view (ground-page.ts) names, for each, the finest kept tile that holds it, so a tile not
+// made yet is drawn from its nearest kept ancestor (stretched, softer), and a new one shows whole at once, with no fade;
+// past it, the page of the coarsest tiles. The view is drawn at a new depth
 // only once its tiles in view at it came (`settle`): till then at the last, so a zoom never shows a whole view of
 // tiles stretched from a coarser depth, nor the ground of one depth and then of another. The coarsest tiles are kept always.
 // The page keeps no copy of a tile: after a lost context the card's are empty, and it asks for them again (`lost`).
@@ -23,8 +23,6 @@ import { Built, GroundOf, GroundPoint, Kept, MOST_TILES, MapOf, NAV_DEPTH_STEPS,
 export type { Built, GroundOf, GroundPoint, MapOf, NavLie, Preview, TileMeta } from './ground-types';
 export { NAV_DEPTH_STEPS, NAV_TEXEL_BYTES, NAV_TILES } from './ground-types';
 
-/** A new tile fades in over the one before it over this long, ms. */
-export const TILE_FADE_MS = 250;
 /** Tiles asked of each worker at once: it makes the next while the page takes the last. */
 const MAKING = 2;
 /** The view moves while it is asked for again within this long of the last time, ms (as map-policy.ts `MOVE_REST_MS`): it rests
@@ -74,13 +72,8 @@ export class GroundTiles {
   private stale = new Set<number>();
   /** The version the preview of edits is drawn over (`previewOver`). */
   private previewed: number;
-  private start = performance.now();
-  private lastCame = -Infinity;
   private builds: TileBuilds;
   private reader: GroundReader;
-  /** Whether a new tile fades in (else it shows at once): the map says so, and lets none fade while its card is too
-   * slow to draw a frame at each step of a fade (map-frame.ts `drawGpu`). */
-  fades = true;
   /** Whether the tiles that came wait to be sent to the GPU, with the page and the tiles' numbers that name them (the
    * map holds them while the view moves, map-frame.ts `hold`): what the GPU holds stays as it was, whole. */
   held = false;
@@ -210,8 +203,6 @@ export class GroundTiles {
   tileAt(x: number, y: number): [number, number, number] { const s = squaresOf(this.meta, this.map, this.depth); return [this.depth, Math.floor(x / s), Math.floor(y / s)]; }
   /** The bytes of each worker's core's memory, as it last said. */
   memory(): number[] { return this.workers.map(w => w.memory); }
-  /** Whether a tile still fades in at `now` (performance.now, ms). */
-  fading(now: number): boolean { return this.fades && now - this.start - this.lastCame < TILE_FADE_MS; }
 
   /** Ask the workers for the next tiles of the queue, up to `MAKING` each at once (the least busy first): a tile kept
    * stale comes again on its own layer; another, while a layer is free or can be freed. */
@@ -271,9 +262,8 @@ export class GroundTiles {
       if (old) { this.kept.delete(keyOf(old.depth, old.x, old.y)); this.stale.delete(keyOf(old.depth, old.x, old.y)); this.upload.release(old.layer); layer = old.layer; }
     }
     if (layer !== undefined) {
-      const came = performance.now() - this.start;
       const version = this.builds.versionAt(gen);
-      this.kept.set(keyOf(depth, x, y), { depth, x, y, layer, came: had ? had.came : came, asked: this.views, gen, version, lie: lieOf(this.meta, data) });
+      this.kept.set(keyOf(depth, x, y), { depth, x, y, layer, asked: this.views, gen, version, lie: lieOf(this.meta, data) });
       this.reader.changed();
       // (A tile made again in view waits for the rest in view: its layer keeps the old ground till then.)
       if (had && this.seen(depth, x, y)) this.hold(layer, data);
@@ -281,11 +271,7 @@ export class GroundTiles {
       this.swap();
       const before = this.page;
       this.settle();
-      // A tile that takes a stale one's place shows at once, with no fade (the ground under it barely moved), so a
-      // playing world's builds do not keep the map drawing frame after frame.
-      const shown = showsOtherThan(this.meta, this.map, this.page!, before, this.last) || (had !== undefined && this.seen(depth, x, y));
-      if (shown && !had) this.lastCame = came;
-      this.changed(shown);
+      this.changed(showsOtherThan(this.meta, this.map, this.page!, before, this.last) || (had !== undefined && this.seen(depth, x, y)));
     }
     // A tile of an older build (made by another worker while the first told what the new build changed) is stale: the
     // view asks for it again, else nothing would till the view moves.
@@ -343,23 +329,7 @@ export class GroundTiles {
   }
 
   /** The textures the land program reads (land.wgsl), sent to `gpu` as they change. */
-  textures(gpu: Gpu): TileTextures {
-    const now = performance.now() - this.start;
-    return this.upload.textures(gpu, this.page!, this.held, this.fades ? null : t => this.faded(t), now);
-  }
-
-  /** End at `now` (ms since the tiles started) the fade of every tile still fading in: a frame drawn with no fade shows
-   * each whole, and a later frame that fades (the map drawn at the screen's pixels again) must not show the tile it
-   * replaced once more. */
-  private faded(now: number): void {
-    for (const k of this.kept.values()) {
-      if (now - k.came >= TILE_FADE_MS) continue;
-      k.came = now - TILE_FADE_MS;
-      this.upload.setCame(k.layer, k.came);
-      this.upload.numbersChanged();
-    }
-    this.lastCame = Math.min(this.lastCame, now - TILE_FADE_MS);
-  }
+  textures(gpu: Gpu): TileTextures { return this.upload.textures(gpu, this.page!, this.held); }
 
   stop(gpu: Gpu | null): void {
     this.builds.stop();

@@ -18,9 +18,6 @@ import type { GpuLayer, GroundWindow, Pic, Sharpening, View } from './map-types'
  * stretched onto it, 2.25 times fewer pixels for a picture a little softer (what is drawn over it, the lines and the
  * text, keeps the screen's own). */
 export const MOST_DRAWN_PX = 2;
-/** A picture drawn anew after the view moved, or sharp over the softer picture of its view, comes in over what the
- * screen showed in this long, ms (`present`): it does not jump in. */
-export const FADE_MS = 220;
 /** The textures in turn for the pictures drawn whole, and for the sharp pictures: the one shown, the one it comes in
  * over (`present`), and the one drawn into next. */
 const PICTURE_TURNS = 3;
@@ -125,15 +122,14 @@ export class MapState {
   /** The last picture shown whole on the screen (of `pictures` or the sharp picture) and the camera and look it was drawn with,
    * which a moving view shows moved (`showMoved`). */
   last: Pic | null = null;
-  /** What the screen showed that the next picture drawn whole comes in over (`present`): what a moving view showed
-   * last (`showMoved`), or the last picture where the next draws what it went without (`fadeNext`); and the pictures
-   * the last comes in over and when it began. (A world's frame is not one of them: its numbers blend, between.ts.) */
+  /** What the screen showed that the next keyframe of the world's blend comes in over (`fadeNext`, `present`); and the
+   * pictures the last comes in over and when it began. Only a change of the world fades: a picture drawn for an asset
+   * (a tile, a layer of detail, a program, a sharper picture) or for the view shows whole at once. */
   fadeFrom: Pic[] | null = null;
-  fade: { from: Pic[]; at: number; ms: number; even: boolean } | null = null;
+  fade: { from: Pic[]; at: number; ms: number } | null = null;
   fadeFrame = 0;
-  /** How long the next fade begun takes, ms, and whether it changes at an even pace (a keyframe of the world's blend)
-   * rather than easing in and out (`keyframe`). */
-  nextFade = { ms: FADE_MS, even: false };
+  /** How long the next fade begun takes, ms, at an even pace (`keyframe`). */
+  fadeMs = 0;
 
   // ---- the sharp picture (map-sharpen.ts)
   sharpening: Sharpening | null = null;
@@ -176,6 +172,10 @@ export class MapState {
   /** The share of the blend between the world's frames (between.ts) the map shows, as the last keyframe drawn; the world's
    * frames it was set for (`between.frames`), and the timer that draws the next keyframe (`betweenSoon`). */
   keyShare = 1;
+  /** The share of the blend the last picture was drawn at, and the share of the picture the keyframe's fade came in over
+   * (`keyframe`): a picture drawn while a fade runs is drawn at the share the screen shows. */
+  keyDrawn = 1;
+  keyFrom = 1;
   keysFor = -1;
   keyTimer = 0;
   /** The light of the moving water (beat.ts), drawn over each picture as it is shown (`lit`). */
@@ -227,7 +227,6 @@ export class MapState {
     return [look.mode, look.layer, look.ground, this.gpuCv?.width, this.gpuCv?.height].join();
   }
 
-  /** The next picture drawn whole comes in over the last (it draws what the last went without: the ground's detail, a
-   * program), so it does not change at once. */
+  /** The next picture drawn whole comes in over the last: it shows a keyframe of the world's blend (`keyframe`). */
   fadeNext(): void { this.fadeFrom ??= this.last ? [this.last] : null; }
 }
