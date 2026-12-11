@@ -102,7 +102,7 @@ export class Bouts {
     const creepM = Math.min(foragePace(kind), sp.stepDuty * speed) * LEG_S, bankLayout = shore ? this.places.bankOf(shore) : about;
     const drinkS = activity === Activity.Drink ? Math.min(DRINK_1KG_S * Math.pow(Math.max(sp.adultKg, 1e-6), BOUT_EXP), DRINK_MOST_SHARE * this.boutS) : 0;
     const regroupS = shore ? (regroupM(bankLayout, about) + Math.hypot(start[0] - shore.at[0], start[1] - shore.at[1])) / (REGROUP_SHARE * Math.max(speed, 1e-3)) : 0;
-    const trackLocal = TRAVEL_MOST_SHARE * this.boutS + drinkS + regroupS, legs = Math.max(0, Math.floor((this.boutS - trackLocal) / LEG_S)), track = this.places.creep(n, start, legs, creepM);
+    const trackLocal = TRAVEL_MOST_SHARE * this.boutS + drinkS + regroupS, legs = Math.max(0, Math.floor((this.boutS - trackLocal) / LEG_S)), track = this.places.creep(n, start, legs, creepM, speed);
     return {
       activity, key, enter: shore ? shore.at : start, layout: bankLayout, heading: shore ? shore.heading : track.heading, track, trackLocal,
       exit: { at: track.points[track.points.length - 1], layout: about, heading: track.heading },

@@ -183,9 +183,9 @@ async function years(out) {
  * blue at 32 photographs. */
 const SHOW = [1, 4, 8];
 
-/** `cost OUT`: each scene of the set drawn once at each of its cost views by the two counted builds (cost.mjs), the
- * ground's and the marks': per scene and build the mean, the 95th percentile and the most of each count a pixel
- * (texture reads, noise, photographs) and the % of pixels the colour cannot hold (`cost.json`); the count pictures
+/** `cost OUT`: each scene of the set drawn once at each of its cost views by the counted builds (cost.mjs), the
+ * ground's, the marks' and the animals': per scene and build the mean, the 95th percentile and the most of each count a pixel
+ * (texture reads, noise, photographs), the % of pixels the colour cannot hold and the % of pixels drawn (`cost.json`); the count pictures
  * (each colour times `SHOW`), their sheet, and the counts as drawn in `OUT/raw/`. */
 async function cost(out) {
   const t0 = Date.now(), { name, set, world, scenes } = setOf(), passes = Object.keys(PASSES);
@@ -203,9 +203,9 @@ async function cost(out) {
       await P.look(pages[pass], { x: scene.at[0], y: scene.at[1], mpp });
       const { png } = await P.shot(pages[pass], join(out, 'raw', file)), c = await counts(s.lab, png, MIDDLE, SHOW);
       writeFileSync(join(out, file), c.seen);
-      r.views[view] = Object.fromEntries(Object.entries(c.numbers).map(([k, q]) => [k, [q.mean, q.p95, q.most, q.clipped]]));
+      r.views[view] = { ...Object.fromEntries(Object.entries(c.numbers).map(([k, q]) => [k, [q.mean, q.p95, q.most, q.clipped]])), drawn: c.drawn };
       items.push({ label: `${scene.name} ${mpp} m/px ${pass}`, png: c.seen });
-      say(`${scene.name} ${view}: ${Object.entries(c.numbers).map(([k, q]) => `${k} ${q.mean} (p95 ${q.p95})`).join(', ')}`);
+      say(`${scene.name} ${view}: ${Object.entries(c.numbers).map(([k, q]) => `${k} ${q.mean} (p95 ${q.p95})`).join(', ')}, drawn ${c.drawn} %`);
     }
     if (scene.plumes) for (const pass of passes) await P.plumes(pages[pass], []);
   }

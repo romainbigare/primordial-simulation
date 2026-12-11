@@ -59,6 +59,8 @@ export const NOT_LOW_M = -10000.0;
 export const ASHORE_RADII = 2.6;
 /** The core's `FULL_SHARE`. */
 export const FULL_SHARE = 0.45;
+/** The core's `GRAVITY`. */
+export const GRAVITY = 9.81;
 /** The keys of one row of the key texture (members.wgsl). */
 export const KEYS_ACROSS = 64;
 /** The texels a key takes in the key texture (members.wgsl). */

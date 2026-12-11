@@ -44,6 +44,11 @@ export interface LiveLayer {
   draw(p: Pass): void;
   /** The period, ms, at which it moves in real time while it is in view (none: it holds still). */
   moving(): number | null;
+  /** The period, ms, at which it moves where the map is drawn at fewer pixels than the screen's, when it moves there at all (none: it holds
+   * still there, as a layer with no `slow` does unless it is `always`). */
+  slow?(): number | null;
+  /** The time, ms, the card took for a beat of the live layer (its pace may step down by it). */
+  timed?(ms: number): void;
   /** Whether it waits for ground not read yet: what it draws is not whole (a picture is not taken then). */
   unread?(): boolean;
   /** What it does at each beat of the page's timer while it moves, drawn or not (a flood's course asks for its next frames). */
@@ -62,14 +67,15 @@ export class LivePass {
   private depths = new Map<Texture, Texture>();
   private blank: Texture | null = null;
 
-  /** The period, ms, of the soonest of the layers that move in view; none: nothing moves. */
-  moving(): number | null {
-    const periods = this.layers.map(l => l.moving()).filter((p): p is number => p !== null);
+  /** The period, ms, of the soonest of the layers that move in view; none: nothing moves. Where the map is drawn at fewer pixels than the
+   * screen's (`fewer`), the layers that move there (`LiveLayer.always`, `slow`) alone count. */
+  moving(fewer = false): number | null {
+    const periods = this.layers.map(l => (fewer && !l.always?.() ? l.slow?.() ?? null : l.moving())).filter((p): p is number => p !== null);
     return periods.length ? Math.min(...periods) : null;
   }
 
-  /** Whether a layer that moves does so wherever the map is drawn (`LiveLayer.always`). */
-  always(): boolean { return this.layers.some(l => l.moving() !== null && l.always?.()); }
+  /** The time a beat took the card, to the layers that pace themselves by it. */
+  timed(ms: number): void { for (const l of this.layers) l.timed?.(ms); }
 
   /** Whether a layer waits for ground not read yet (`LiveLayer.unread`). */
   unread(): boolean { return this.layers.some(l => l.unread?.()); }

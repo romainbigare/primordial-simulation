@@ -8,7 +8,7 @@
 import { Pose } from './walk-types';
 import type { Body, MotionKey, Nav, V2 } from './walk-types';
 import type { WalkGroup } from './walk-group';
-import { STRIDE_LENGTHS } from './walk-group';
+import { slowWalkMs, strideM } from './walk-gait';
 import { FADE_S } from './walk-census';
 import { unit } from './walk-seed';
 import { Leg, Piece, Ramp, Route, STEADY, advance, apart, arcAt, headingAt, legPlace, legsOf, pointAt, routeOf, timeAlong } from './walk-route';
@@ -49,9 +49,6 @@ const REACT_S = 0.4, PREY_RAMP: Ramp = [[1.5, 0.5], [Infinity, 1]];
 const CHASE_MOST_S = 10, CONTACT_LENGTHS = 1;
 /** The real time between looks at the gap of a chase, s. */
 const CATCH_STEP_S = 0.02;
-/** The ground a gallop covers in one cycle of its frames, in body lengths (a gallop's stride is about two and a half lengths: Alexander and
- * Jayes 1983, from memory). */
-const RUN_STRIDE_LENGTHS = 2.5;
 /** A member eats this share of its own mass a second (a lion eats a fifth of its mass in half an hour: Schaller 1972, from memory), a meal
  * is at most this share of its mass, and a meal takes between these seconds. */
 const EAT_RATE = 1e-4, FILL_SHARE = 0.2, EAT_LEAST_S = 20, EAT_MOST_S = 900;
@@ -90,21 +87,25 @@ export function trackKey(tr: Track, t: number): MotionKey | null {
 class Builder {
   legs: TrackLeg[] = [];
   private phase = 0;
-  constructor(public p: V2, public t: number, public heading: number, private lengthM: number) {}
+  /** The stride of the last leg that went, m: what a leg that stands holds. */
+  private stride: number;
+  /** `h` is the height of its hip, m; `walkMs` the walking speed of its kind (a body that stands holds the stride of its slow walk). */
+  constructor(public p: V2, public t: number, public heading: number, private h: number, walkMs: number) { this.stride = strideM(h, slowWalkMs(walkMs)); }
 
   /** It stands (or lies) in `pose` for `s` seconds, facing `heading` (as it did where none is given), `alpha` of it showing. */
   hold(s: number, pose: Pose, heading = this.heading, alpha = 1): void {
-    this.legs.push({ p0: this.p, v: [0, 0], t0: this.t, t1: this.t + s, heading, pose, alpha, phase0: this.phase, stride: STRIDE_LENGTHS * this.lengthM });
+    this.legs.push({ p0: this.p, v: [0, 0], t0: this.t, t1: this.t + s, heading, pose, alpha, phase0: this.phase, stride: this.stride });
     this.t += s;
     this.heading = heading;
   }
 
   /** It goes along `pieces` of way `r` in `pose` (a gallop in `Pose.Run`, else a walk). */
   go(r: Route, pieces: Piece[], pose: Pose): void {
-    const stride = (pose === Pose.Run ? RUN_STRIDE_LENGTHS : STRIDE_LENGTHS) * this.lengthM;
     for (const l of legsOf(r, pieces, pose)) {
-      this.legs.push({ ...l, alpha: 1, phase0: this.phase, stride });
-      this.phase += Math.hypot(l.v[0], l.v[1]) * (l.t1 - l.t0) / stride;
+      const speed = Math.hypot(l.v[0], l.v[1]);
+      if (speed > 0) this.stride = strideM(this.h, speed);
+      this.legs.push({ ...l, alpha: 1, phase0: this.phase, stride: this.stride });
+      this.phase += speed * (l.t1 - l.t0) / this.stride;
       this.p = legPlace(l, l.t1);
       this.t = l.t1;
       this.heading = l.heading;
@@ -170,7 +171,7 @@ function homeward(b: Builder, p: Party, nav: Nav): void {
 
 /** The track of body `p` that starts at `from` where its timetable has it (its look: its animal and length): the builder to lay legs by. */
 function begin(p: Party, from: number, t: number): { b: Builder; tr: Track } {
-  const k = baseOf(p, t), b = new Builder(keyPlace(k, t), t, k.heading, k.lengthM);
+  const k = baseOf(p, t), b = new Builder(keyPlace(k, t), t, k.heading, p.group.spec.standM * k.lengthM / p.group.spec.adultM, p.group.spec.walkMs);
   return { b, tr: { place: placeOf(p.group, p.rank), group: p.group, rank: p.rank, animal: k.animal, lengthM: k.lengthM, from, end: t, legs: b.legs, early: false } };
 }
 const finish = (b: Builder, tr: Track): Track => ({ ...tr, end: b.t });

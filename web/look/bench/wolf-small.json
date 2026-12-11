@@ -1,0 +1,11 @@
+{
+  "name": "wolf-small",
+  "camera": { "center": [0, 0], "mpp": [0.1, 0.02] },
+  "background": { "color": "#7d8f55", "grid": 2 },
+  "herds": [
+    { "animal": "wolf", "members": 3, "at": [0, 0], "does": "travel", "walkMs": 1.6, "standM": 0.7 },
+    { "animal": "rabbit", "members": 4, "at": [3, 4], "does": "graze", "walkMs": 0.8, "forageMs": 0.02, "standM": 0.18 }
+  ],
+  "film": { "seconds": 8, "fps": 12 },
+  "follow": { "0.1": "herd-mid", "0.02": "herd" }
+}

@@ -18,9 +18,10 @@ const REST_TRIES = 6;
 const CLEAR_POINTS = 8, CLEAR_RINGS = [1, 0.7, 0.4], INLAND_STEPS = [1, 1.5, 2.5, 4];
 export const TAU = 2 * Math.PI;
 
-/** The forage of a bout: the points of its legs (one more than the legs), the heading of each leg, how long a leg takes, and the
- * heading it ends facing. The legs are whole: what is left of the bout after them is spent standing where the last ends. */
-export interface Creep { points: V2[]; headings: number[]; legS: number; heading: number }
+/** The forage of a bout: the points of its legs (one more than the legs), the heading of each leg, how long a leg takes, the heading it
+ * ends facing and the walking speed of the kind when it was planned, m/s (the speed its steps keep, walk-gait.ts). The legs are whole: what
+ * is left of the bout after them is spent standing where the last ends. */
+export interface Creep { points: V2[]; headings: number[]; legS: number; heading: number; walkMs: number }
 
 export class Places {
   readonly layouts: { about: Layout; rest: Layout };
@@ -93,8 +94,8 @@ export class Places {
     return true;
   }
 
-  /** The creep of bout `n` from `start` over `legs` legs of `creepM` m. */
-  creep(n: number, start: V2, legs: number, creepM: number): Creep {
+  /** The creep of bout `n` from `start` over `legs` legs of `creepM` m, the kind walking at `walkMs` m/s. */
+  creep(n: number, start: V2, legs: number, creepM: number, walkMs: number): Creep {
     const radius = this.layouts.about.radius;
     const points = [start], headings: number[] = [];
     let heading = TAU * this.draw(n, 100);
@@ -109,7 +110,7 @@ export class Places {
       points.push(next);
       headings.push(heading);
     }
-    return { points, headings, legS: LEG_S, heading };
+    return { points, headings, legS: LEG_S, heading, walkMs };
   }
 
   /** The place bout `n` forages from: the first of a few about the home that is open and has a way to it from the home. */

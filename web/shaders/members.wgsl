@@ -53,13 +53,30 @@ fn walking_none() -> Walking {
   return v;
 }
 
-// The quad of an animal, from its foot's place (m down the draw: x, y), its length, its cell (the animal, the cell, 1 where
-// mirrored), the ground it stands on and how much of it shows: the square its sprite and shadow reach, from its foot's pixel.
-fn walking_quad(i: u32, foot: vec2f, len: f32, cell: vec3f, ground: Tiled, shown: f32) -> Walking {
+// What an animal's sprite and its shadow fill, m from its foot: the corner west and north, and the corner east and south.
+struct Fill { lo: vec2f, hi: vec2f }
+
+// The box animal `ent`'s cell `k`, drawn `len` m long, fills (herd_marks.wgsl `animal_seen_in`): its sprite's cell, standing on its foot,
+// and the shadow it casts along the sun (cast.wgsl `cast_uv`: from its foot to the cast's end south, as far east, and half the cast's
+// width across the light each way; and `SHADOW_NEAR` of its length back along the light from the foot).
+fn animal_fill(ent: i32, k: i32, len: f32) -> Fill {
+  let scale = len / animal_len(ent);
+  let side = animal_side(ent) * scale;
+  let foot = animal_foot(ent);
+  let c = cast_of(ANIMAL_STAND * animal_cell_high(ent, k) * scale, side, 0.0, SHADOW_REACH * len);
+  let half = 0.5 * c.w / ACROSS_LIGHT;
+  let back = SHADOW_NEAR * c.long;
+  return Fill(min(vec2f(-0.5 * side, -foot * side), vec2f(-half - back, -back)), max(vec2f(0.5 * side, (1.0 - foot) * side), vec2f(c.long + half, c.long)));
+}
+
+// The quad of an animal, from its foot's place (m down the draw: x, y), the box it fills, its cell (the animal, the cell, 1 where
+// mirrored), the ground it stands on and how much of it shows: the rectangle its sprite and shadow fill, from its foot's pixel, and a
+// pixel more on each side (the sprite's edge and the shadow's blur read a pixel past the box).
+fn walking_quad(i: u32, foot: vec2f, len: f32, fill: Fill, cell: vec3f, ground: Tiled, shown: f32) -> Walking {
   let wet = dry_of(ground) * shown * herds.map.w;
-  let reach = SHADOW_REACH * len / herds.corner.z;
   let at = draw.rect.xy + foot / herds.corner.z;
-  let px = clamp(at + (vec2f(f32(i & 1u), f32(i >> 1u)) * 2.0 - 1.0) * reach, draw.rect.xy, draw.rect.xy + draw.rect.zw);
+  let corner = vec2f(f32(i & 1u), f32(i >> 1u));
+  let px = clamp(at + mix(fill.lo / herds.corner.z - 1.0, fill.hi / herds.corner.z + 1.0, corner), draw.rect.xy, draw.rect.xy + draw.rect.zw);
   var v: Walking;
   v.pos = vec4f(2.0 * px.x / draw.size.x - 1.0, (1.0 - 2.0 * px.y / draw.size.y) * draw.flip, 0.0, 1.0);
   v.px = px;
@@ -74,7 +91,7 @@ fn ground_under(foot: vec2f) -> Tiled { return tile_at(world_of(foot)); }
 
 // The animal `ent` at `foot` drawn `len` long, in cell `cell`, `shown` of it.
 fn animal_quad(i: u32, foot: vec2f, ent: i32, len: f32, cell: Cell, shown: f32) -> Walking {
-  return walking_quad(i, foot, len, vec3f(f32(ent), f32(cell.k), select(0.0, 1.0, cell.mirror)), ground_under(foot), shown);
+  return walking_quad(i, foot, len, animal_fill(ent, cell.k, len), vec3f(f32(ent), f32(cell.k), select(0.0, 1.0, cell.mirror)), ground_under(foot), shown);
 }
 
 // The body of row `n` of the key texture, where its key puts it, in the pose its key gives it.
