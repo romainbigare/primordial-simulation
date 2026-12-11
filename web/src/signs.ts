@@ -48,7 +48,8 @@ export class Signs implements LiveLayer {
   /** Asked at each frame: looks whether the herds are to be placed anew (herd-badges.ts `check`). */
   poll: () => void = () => {};
   private list = new SignList();
-  private art = new SignArt(() => this.wake());
+  /** The icons' sheet, drawn again when it has loaded: the layer is drawn at a pace for a moment, so a view at rest takes it too. */
+  private art = new SignArt(() => { this.busyUntil = performance.now() + BUSY_SLACK_MS; this.wake(); });
   private layouter = new Layouter();
   private herds: Herd[] = [];
   private cellM = 0;
