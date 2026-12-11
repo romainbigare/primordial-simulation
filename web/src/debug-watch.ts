@@ -113,6 +113,8 @@ export class DebugWatch {
       gpu_ms_per_frame: gpuN > 0 ? round(spent('gpu') / gpuN) : null,
       gpu_ms_parts: [0, 1, 2].map(k => { const n = spent(`gpu part ${k} n`); return n > 0 ? round(spent(`gpu part ${k}`) / n) : null; }),
       ...(s ? { world_months_per_s: round(s.pace), world_month_ms: round(s.monthMs), worker_busy_pct: Math.round(100 * s.busy), world_frame_ms: round(s.frameMs), worker_framing_pct: Math.round(100 * s.framing), world_mb: round(s.memory / 2 ** 20) } : {}),
+      live_beats: round(spent('live beats')), path_plan_ms: round(spent('path plan')), path_settle_ms: round(spent('path settle')),
+      sign_bytes: Math.round(spent('sign bytes')), line_bytes: Math.round(spent('line bytes')),
       tiles_worker_ms: round(spent('tile ms')), tiles_kept: tiles?.kept ?? null, tiles_to_come: tiles?.toCome ?? null,
       js_heap_mb: heap ? round(heap / 2 ** 20) : null, drawn_at: this.page.gpu()?.drawnAt ?? null,
       year: this.page.year(), playing: this.page.playing(), gear: this.page.gear(), held: this.page.held(), probe_wait_ms: round(this.page.probeMs()), hidden: document.hidden,

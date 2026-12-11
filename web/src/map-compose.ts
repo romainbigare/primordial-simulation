@@ -8,6 +8,7 @@ import { betweenSoon, liveFps, waterLive } from './map-clock';
 import type { MapState } from './map-state';
 import type { Pic } from './map-types';
 import { BIND } from './layout';
+import { spend } from './cost';
 
 /** The share by which a picture shown at the size it was drawn may seem smaller by rounding alone (`compose`). */
 const ROUNDED = 1e-6;
@@ -59,6 +60,7 @@ export function liveFrame(st: MapState): void {
   gpu.begin();
   compose(st, gpu, [last], 1);
   gpu.submit();
+  spend('live beats', 1);
   timer?.end().then(ms => { beatTiming = false; if (ms !== null) st.live.timed(ms); });
 }
 

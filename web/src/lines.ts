@@ -19,6 +19,7 @@ import { RIDER_APART_PX, RIDER_BEAT_MS, ridersOf } from './line-riders';
 import type { SignPlan } from './sign-list';
 import { MOVE_REST_MS } from './map-policy';
 import type { LiveFrame, LiveLayer } from './live-pass';
+import { spend } from './cost';
 
 export type { Line } from './line-list';
 
@@ -210,6 +211,7 @@ export class Lines implements LiveLayer {
       this.rows = list.capacity;
     }
     gpu.write(this.texture, list.data);
+    spend('line bytes', list.data.byteLength);
     list.due = false;
   }
 

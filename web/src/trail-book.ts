@@ -15,6 +15,7 @@ import { pathLines } from './path-lines';
 import { Priority, schedule } from './schedule';
 import { beatenShare, bodyWidthM } from './walk/walk-nav-law';
 import type { Timetable } from './walk/walk-timetable';
+import { timed } from './cost';
 
 /** The vec4s a segment takes in the uniforms (its ends; its half width, cover trodden, stream and metres along). */
 const TRAIL_SEG_VEC4S = 2;
@@ -153,7 +154,8 @@ export class TrailBook {
       this.planning = { k: next, plan: table.trailPlan(next % table.w, Math.floor(next / table.w)), table, inputs: this.inputsOf(table, next) };
     }
     const { plan } = this.planning;
-    if (!plan.step(TRAIL_WORK_MS)) return plan.stalled ? BOOK_GROUND_WAIT_MS : 0;
+    const planned = timed('path plan', () => plan.step(TRAIL_WORK_MS));
+    if (!planned) return plan.stalled ? BOOK_GROUND_WAIT_MS : 0;
     this.ready.push(this.planning);
     this.planning = null;
     return 0;

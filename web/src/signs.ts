@@ -19,6 +19,7 @@ import { MOVE_REST_MS } from './map-policy';
 import { Priority, schedule } from './schedule';
 import { SignArt, ADVANCES, GLYPH_PAD_PX } from './sign-art';
 import { SignList, SignPlan } from './sign-list';
+import { spend } from './cost';
 
 /** The marks are laid out for a zoom by doublings: again only once the zoom leaves its doubling by more than this share of a doubling, and has
  * rested out of it for `ZOOM_REST_MS` ms. */
@@ -222,6 +223,7 @@ export class Signs implements LiveLayer {
       this.texture = gpu.texture('signs', SIGNS_ACROSS * SIGN_TEXELS, this.list.rows, 'rgba32float');
     }
     gpu.writeBox(this.texture, this.list.data, [0, 0, SIGNS_ACROSS * SIGN_TEXELS, rows]);
+    spend('sign bytes', rows * SIGNS_ACROSS * SIGN_TEXELS * 16);
   }
 
   /** The uniforms (signs.wgsl `Signs`) for frame `f`, written in place. */
