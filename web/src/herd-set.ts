@@ -1,10 +1,10 @@
 // The set of the herds of the live map, for what the page marks about them (it also holds the Animals panel's switches): the herds themselves (herd-places.ts), which the signs (signs.ts: badges
-// and rings, drawn by the card) are laid out from and the Animals panel's Find flies to. The herds whose lines show carry a rider instead of a badge
-// (lines.ts, line-riders.ts). A kind chosen in
+// and rings, drawn by the card) are laid out from and the Animals panel's Find flies to. A kind chosen in
 // the Animals panel (animals-panel.ts) stands out: its signs take its colour and pulse, and the others fade.
 // The herds are first those of the takers alone (herd-places.ts `coarseHerds`: a seeded dry point of each cell), so a sign shows as soon as a
 // frame of takers is here; once the walk's timetable is made over the ground, the herds are placed on it, a square at a time as tasks of the
-// schedule while the view rests (`place`), and the signs move to them.
+// schedule while the view rests (`place`), and the signs move to them. While play is fast the herds stay those of the takers alone: their
+// points never move from one frame of the world to the next, and the treks set out from them and come to them (treks.ts).
 import { between } from './between';
 import { World } from './data';
 import { TakerCell, Takers, readTakers } from './herds';
@@ -24,10 +24,10 @@ const PLACE_BUDGET_MS = 3;
 export class HerdSet {
   constructor(private signs: Signs, private lines: Lines) {}
 
-  /** Told when the herds change (the lines carry them for their riders). */
-  herdsChanged: () => void = () => {};
-  /** The herds that ride a line now: their badges are left out of the signs' layout. */
-  private riding = new Set<Herd>();
+  /** Whether play is fast (animal-view.ts): the herds shown are then those of the takers alone. */
+  fast: () => boolean = () => false;
+  /** Whether the herds shown were chosen for fast play. */
+  private shownFast = false;
   /** The herds now (herd-places.ts), and the world they are of. */
   herds: Herd[] = [];
   world: World | null = null;
@@ -57,7 +57,7 @@ export class HerdSet {
   /** Whether signs are drawn. */
   get badges(): boolean { return this.signs.badges; }
   set badges(on: boolean) { this.signs.badges = on; }
-  /** Whether the lines (the long ways and the paths, always white) are drawn. */
+  /** Whether the lines (the treks and the paths, always white) are drawn. */
   get trails(): boolean { return this.lines.visible; }
   set trails(on: boolean) { this.lines.visible = on; }
   /** The animal chosen in the Animals panel (its number in the baked order; -1 none). */
@@ -79,24 +79,16 @@ export class HerdSet {
     this.after = readTakers(takers);
     this.source = takers;
     this.coarse = coarseHerds(this.after.cells, wet, w.meta.w, w.meta.cell_m);
-    if (!this.fine.length) this.show(this.coarse);
-    this.place();
+    this.shownFast = this.fast();
+    if (this.shownFast || !this.fine.length) this.show(this.coarse);
+    if (!this.shownFast) this.place();
     return this.after.cells;
   }
 
   /** The herds now are `herds`: the signs are laid out from them. */
   private show(herds: Herd[]): void {
     this.herds = herds;
-    this.signs.setHerds(herds.filter(d => !this.riding.has(d)), this.world!.meta.cell_m, d => this.at(d));
-    this.herdsChanged();
-  }
-
-  /** The riders now are of `herds`: their badges give way to them; a herd whose line no longer shows has its badge again. */
-  ride(herds: Herd[]): void {
-    const now = new Set(herds);
-    if (now.size === this.riding.size && herds.every(h => this.riding.has(h))) return;
-    this.riding = now;
-    this.signs.setHerds(this.herds.filter(d => !now.has(d)), this.world!.meta.cell_m, d => this.at(d));
+    this.signs.setHerds(herds, this.world!.meta.cell_m, d => this.at(d));
   }
 
   /** Let go of the placing under way. */
@@ -130,14 +122,22 @@ export class HerdSet {
     if (p.next < m.w * m.h) { this.task = schedule.next(this.step, Priority.timer); return; }
     this.fine = p.out.filter(d => d.members > 0);
     this.placing = null;
-    this.show(this.fine.length ? this.fine : this.coarse);
+    this.show(this.fine.length && !this.shownFast ? this.fine : this.coarse);
     if (this.again) { this.again = false; this.place(); }
   };
 
-  /** Look whether the timetable was made anew, or more of its squares' groups on their ground, or the ground's liquid changed (at most once in
-   * `RETILE_MS` ms): the herds are placed anew. Asked at each frame of the live layer: it only compares numbers. */
+  /** Look whether play became fast or left it (the herds of the takers alone are shown, or the herds are placed), and at real time whether the
+   * timetable was made anew, or more of its squares' groups on their ground, or the ground's liquid changed (at most once in `RETILE_MS` ms):
+   * the herds are placed anew. Asked at each frame of the live layer: it only compares numbers. */
   check(): void {
     if (!this.world || !this.source) return;
+    const fast = this.fast();
+    if (fast !== this.shownFast) {
+      this.shownFast = fast;
+      if (fast) this.show(this.coarse); else this.place();
+      return;
+    }
+    if (fast) return;
     const table = this.walk(between.live().ms / 1000);
     if (table && (table !== this.placed.table || table.rebuilt !== this.placed.rebuilt)) { this.place(); return; }
     const now = performance.now(), ground = this.ground;

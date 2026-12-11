@@ -8,16 +8,17 @@ import { GEARS, GEAR_FULL, REAL_RATE, SCENE_SPEEDS } from './gear-law';
 import { HOLD_BLEND_MS } from './gear-hold';
 import { scene } from './scene-clock';
 import { $, pageState as page } from './page-state';
-import { animalView, course, debug, fire, floodLive, gear, god, holds, map, panels } from './page-parts';
+import { animalView, course, debug, fire, floodLive, gear, god, holds, map, panels, treks } from './page-parts';
 import { setFrame, syncUi } from './page-view';
 
 /** The time a month takes at real time, ms: the blend of a frame at gear 0 lasts as long. */
 export const MONTH_MS = 1000 / REAL_RATE;
 /** Tell the animal view how play stands: fast above real time while the world runs, and the squares in view. The live layer is woken
- * where its looks begin to move (it draws them at a steady rate while they do, creatures.ts, lines.ts). */
+ * where its looks begin to move (it draws them at a steady rate while they do, creatures.ts, lines.ts). The treks stop where play is not fast. */
 function watchView(): void {
-  const v = map.view();
-  if (animalView.watch(effectiveGear() > 0 && page.live !== null && !holds.has(), v.w * v.h, between.live().ms / 1000)) map.wake();
+  const v = map.view(), ms = between.live().ms, fast = effectiveGear() > 0 && page.live !== null && !holds.has();
+  if (animalView.watch(fast, v.w * v.h, ms / 1000)) map.wake();
+  if (!fast) treks.stop(ms);
 }
 let last = 0, acc = 0;
 /** One turn of the page's clock: a tape steps its frames at the speed shown, the animal view, fire and floods are watched, and

@@ -1,14 +1,14 @@
 // The animal view (handover 10.4): which of three looks the animals have over the map, from the gear, the zoom and the real time.
 //  - bodies: animals that walk, graze, drink and rest (creatures.ts, bodies.ts), at real time (gear 0);
-//  - ways: the long lines between the areas the herds went over the years (lines.ts), at the middle zoom of a faster gear;
-//  - paths: the paths inside the squares the herds went over (lines.ts), at the close zoom of a faster gear.
-// Far away, and where no line shows, the herds' signs stand alone. The three shares are a pure function of the gear's history, of
+//  - treks: the lots of members that walk to another cell, each a small icon with the line of its way behind it (treks.ts), at a faster gear;
+//  - paths: the paths inside the squares the herds went over (lines.ts), at the close zoom of a faster gear, where the treks show with them.
+// The herds' signs stand at every zoom of a faster gear. The three shares are a pure function of the gear's history, of
 // the zoom as it rested and of the real time, so a picture taken at a moment is the same every time, and none jumps: a share
 // moves towards what the gear and the zoom ask at a fixed rate, eased, and their sum is never more than 1.
 /** How long a look takes to come in or go out, s. */
 export const VIEW_FADE_S = 1;
-/** The squares in view above which no long way shows (a share 1 under two thirds of it), and the same for the paths inside the squares. */
-export const WAY_SQUARES_MOST = 144, PATH_SQUARES_MOST = 16;
+/** The squares in view above which no path inside the squares shows (a share 1 under two thirds of it). */
+export const PATH_SQUARES_MOST = 16;
 /** The share of its most of the squares in view under which a line is whole. */
 const WHOLE_UNDER = 2 / 3;
 /** How long the zoom must stand still before the looks follow it, s. */
@@ -17,7 +17,7 @@ export const ZOOM_REST_S = 0.6;
 const ZOOM_MOVES = 1e-6;
 
 /** The three shares, 0 to 1, whose sum is at most 1. */
-export interface Looks { bodies: number; ways: number; paths: number }
+export interface Looks { bodies: number; treks: number; paths: number }
 /** What the looks move towards, before the ease (the same three, each 0 to 1). */
 type Aim = [number, number, number];
 /** The aim as the page set it at real time `t`, s. */
@@ -32,11 +32,11 @@ export const eased = (x: number): number => x * x * (3 - 2 * x);
 const lineShare = (squares: number, most: number): number => Math.min(Math.max((most - squares) / (most * (1 - WHOLE_UNDER)), 0), 1);
 
 /** What the looks move towards at `squares` in view while play is `fast` (above real time) or not: the bodies at real time; at a faster gear the
- * paths where few squares are in view, the long ways where more are, the ways giving way to the paths as these come in. */
+ * paths where few squares are in view and the treks for the rest of the share (the lines' layer shows the treks by both: lines.ts). */
 export function aimOf(squares: number, fast: boolean): Aim {
   if (!fast) return [1, 0, 0];
   const paths = lineShare(squares, PATH_SQUARES_MOST);
-  return [0, Math.min(lineShare(squares, WAY_SQUARES_MOST), 1 - paths), paths];
+  return [0, 1 - paths, paths];
 }
 
 /** The looks after `s` seconds of moving from `from` towards `aim`, each at `1 / VIEW_FADE_S` a second. */
@@ -55,9 +55,9 @@ export function looksAt(start: Stand, turns: Turn[], t: number): Aim {
 
 /** The looks as shares: each eased, and held so that their sum is at most 1 (a look going out and a look coming in may add to more). */
 export function looksOf(at: Aim): Looks {
-  const [bodies, ways, paths] = at.map(eased);
-  const sum = Math.max(bodies + ways + paths, 1);
-  return { bodies: bodies / sum, ways: ways / sum, paths: paths / sum };
+  const [bodies, treks, paths] = at.map(eased);
+  const sum = Math.max(bodies + treks + paths, 1);
+  return { bodies: bodies / sum, treks: treks / sum, paths: paths / sum };
 }
 
 export class AnimalView {

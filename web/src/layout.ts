@@ -137,14 +137,14 @@ export const SIGN_MOVE_S = 1.2;
 export const LINES_ACROSS = 256;
 /** The texels a segment takes in the lines' data texture (lines.wgsl, line-list.ts). */
 export const LINE_TEXELS = 4;
-/** The class of a line that is a long way between areas (lines.wgsl, line-list.ts). */
-export const LINE_WAY = 0;
+/** The class of a line that is the way a lot of members walks to another cell at a faster gear (lines.wgsl, treks.ts). */
+export const LINE_TREK = 0;
 /** The class of a line that is a path inside a square (lines.wgsl, line-list.ts). */
 export const LINE_PATH = 1;
-/** The class of a long way inside a square whose paths are built (lines.wgsl, lines.ts): it shows as a way alone, the paths stand for it. */
-export const LINE_WAY_UNDER = 2;
 /** A line fades in, or out, over this many real seconds (lines.wgsl, line-list.ts). */
 export const LINE_FADE_S = 1.0;
+/** A trek's line fades away this many real seconds after its head passed (lines.wgsl, treks.ts). */
+export const TREK_FADE_S = 8.0;
 /** The layers of the cover field after the lattices' own, by name (cover_layers.wgsl). */
 export const FIELD = { sward: 3, flowers: 4, swardFirst: 5, standsFirst: 6, tall: 7, held: 8, need: 9, wide: 10, shade: 11, low: 12, land: 13, swardRest: 14, standsRest: 15, wet: 16, leafy: 17 } as const;
 /** The layers of one patch's field of the cover. */

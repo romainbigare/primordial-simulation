@@ -73,10 +73,10 @@ const PAGE_NUMBERS: [(&str, &str, Number); 42] = [
     ("SIGN_MOVE_S", "A sign moves to its new place over this many real seconds (signs.wgsl, sign-list.ts).", Number::Real(1.2)),
     ("LINES_ACROSS", "The segments of one row of the lines' data texture (lines.wgsl, line-list.ts).", Number::Whole(256)),
     ("LINE_TEXELS", "The texels a segment takes in the lines' data texture (lines.wgsl, line-list.ts).", Number::Whole(4)),
-    ("LINE_WAY", "The class of a line that is a long way between areas (lines.wgsl, line-list.ts).", Number::Whole(0)),
+    ("LINE_TREK", "The class of a line that is the way a lot of members walks to another cell at a faster gear (lines.wgsl, treks.ts).", Number::Whole(0)),
     ("LINE_PATH", "The class of a line that is a path inside a square (lines.wgsl, line-list.ts).", Number::Whole(1)),
-    ("LINE_WAY_UNDER", "The class of a long way inside a square whose paths are built (lines.wgsl, lines.ts): it shows as a way alone, the paths stand for it.", Number::Whole(2)),
     ("LINE_FADE_S", "A line fades in, or out, over this many real seconds (lines.wgsl, line-list.ts).", Number::Real(1.0)),
+    ("TREK_FADE_S", "A trek's line fades away this many real seconds after its head passed (lines.wgsl, treks.ts).", Number::Real(8.0)),
 ];
 
 /// The layers of the cover field after the lattices' own, in the order the field lays them: the name the page's

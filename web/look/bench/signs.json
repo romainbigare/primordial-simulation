@@ -46,15 +46,6 @@
    "style": "badge"
   },
   {
-   "animal": "rabbit",
-   "members": 1200,
-   "at": [
-    150,
-    -150
-   ],
-   "style": "rider"
-  },
-  {
    "animal": "horse",
    "members": 15000,
    "at": [

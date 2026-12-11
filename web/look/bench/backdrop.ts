@@ -1,4 +1,4 @@
-// The still ground behind the animals: a flat colour with the scene's water strip, or a picture of the ground at the metres a pixel it was
+// The still ground behind the animals: a flat colour with the scene's lakes and water strip, or a picture of the ground at the metres a pixel it was
 // made at, drawn into a screen-sized texture and put on the screen by the page's own `picture` program (shaders/picture.wgsl).
 import { Draw, Gpu, Texture, Uniforms } from '../../src/gpu';
 import { BIND } from '../../src/layout';
@@ -31,9 +31,11 @@ function paint(c: CanvasRenderingContext2D, frame: Frame, bg: BackgroundScene, g
     c.imageSmoothingQuality = 'high';
     c.drawImage(ground.image, x, y, ground.image.width * k, ground.image.height * k);
   }
+  // (Where a metre of the scene lies, screen px.)
+  const x = (m: number) => frame.w / 2 + (m - frame.at[0]) / frame.mpp, y = (m: number) => frame.h / 2 + (m - frame.at[1]) / frame.mpp;
+  c.fillStyle = WATER_COLOR;
+  for (const [lx, ly, r] of bg.lakes ?? []) { c.beginPath(); c.arc(x(lx), y(ly), r / frame.mpp, 0, 2 * Math.PI); c.fill(); }
   if (water) {
-    // (The strip's edge in screen px: where the scene's metre lies.)
-    const x = (m: number) => frame.w / 2 + (m - frame.at[0]) / frame.mpp, y = (m: number) => frame.h / 2 + (m - frame.at[1]) / frame.mpp;
     c.fillStyle = water.color ?? WATER_COLOR;
     if (water.side === 'east') c.fillRect(x(water.at), 0, frame.w, frame.h);
     else if (water.side === 'west') c.fillRect(0, 0, x(-water.at), frame.h);

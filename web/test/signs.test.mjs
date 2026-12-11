@@ -108,7 +108,7 @@ test('the move is eased from 0 to 1 over its time', () => {
 });
 
 test('no two signs stand within the apart distance, a sign that goes included: one that goes where another comes is let go at once', () => {
-  const list = new kit.SignList(), stands = () => list.signs.filter(s => s.style !== kit.SIGN_RIDER);
+  const list = new kit.SignList(), stands = () => list.signs;
   list.replace([plan(1, 10, 1000, 1000), plan(2, 20, 5000, 5000)], 10, CELL_M, 300, APART_M);
   // (Animal 1 is left out; animal 3 comes 60 m from it; animal 2 is left out far from any that comes.)
   list.replace([plan(3, 30, 1060, 1000)], 20, CELL_M, 300, APART_M);
