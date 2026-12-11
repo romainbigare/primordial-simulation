@@ -232,6 +232,12 @@ pub(super) fn even(w: &World, s: &Scratch, blocks: &[Vec<u32>], (x, e): (&mut [f
             let (j, share) = (m as usize, s.vol[m as usize] / vol);
             let mut kg = 0.0;
             for (q, &k) in s.state.gas.iter().enumerate() {
+                let share = if s.cond[q] && super::rise::probe("vapz") {
+                    let wt = |n: usize| s.vol[n] * (-s.za[n].max(0.0) / s.hk[q * na + n].max(1.0)).exp();
+                    wt(j) / nodes.iter().map(|&n| wt(n as usize)).sum::<f64>()
+                } else {
+                    share
+                };
                 let d = gas[q] * share - x[q * na + j];
                 x[q * na + j] += d;
                 x[q * na + hub] -= d;

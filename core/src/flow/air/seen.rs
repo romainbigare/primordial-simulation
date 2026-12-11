@@ -90,8 +90,11 @@ impl Seen {
     /// each entry that gets any, in order. Whether any condenses.
     pub(super) fn landing(&self, y: usize, r: f64, mut each: impl FnMut(usize, f64)) -> bool {
         let len = self.share.len();
+        let flat = super::rise::probe("landarea");
+        let mean_ratio = (0..len).map(|e| self.share[e] * self.ratio[y * len + e]).sum::<f64>() / self.share.iter().sum::<f64>().max(1e-300);
         let over = |e: usize| {
-            self.share[e] * self.parts.iter().map(|&u| (r - self.ratio[y * len + e] * u).max(0.0)).sum::<f64>() / self.parts.len() as f64
+            let at = if flat { mean_ratio } else { self.ratio[y * len + e] };
+            self.share[e] * self.parts.iter().map(|&u| (r - at * u).max(0.0)).sum::<f64>() / self.parts.len() as f64
         };
         let all: f64 = (0..len).map(over).sum();
         if all <= 0.0 {

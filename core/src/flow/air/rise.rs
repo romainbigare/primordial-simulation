@@ -41,6 +41,12 @@ pub(super) fn felt(w: &World, s: &Scratch, ends: &[End]) -> Vec<[f64; 2]> {
         .collect()
 }
 
+/// PROBE: whether the probe word `word` is in `EW_PROBE` (read once).
+pub(super) fn probe(word: &str) -> bool {
+    static P: std::sync::OnceLock<String> = std::sync::OnceLock::new();
+    P.get_or_init(|| std::env::var("EW_PROBE").unwrap_or_default()).contains(word)
+}
+
 /// PROBE: the divergence of the low wind by latitude, per s: the overturning's lower half flows north-south at
 /// `wind` x share x gradient (`low_wind`), so mass continuity (w = -H div v; Held and Hou 1980) lifts the node's lower
 /// half at -div per s (sinking where the lower flow diverges). Only where the planet's air is read (open edges).

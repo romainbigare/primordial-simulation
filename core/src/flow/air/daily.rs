@@ -304,7 +304,7 @@ fn vapour(
         let lower = |j: usize| (0..s.state.gas.len()).map(|q| (1.0 - s.split[q * na + j]) * x[q * na + j]).sum::<f64>();
         let full = |j: usize| {
             if ac.cond {
-                saturates(saturating(w, s, ac, j, ts[j]), lifts[j], lower(j), s.split[ac.gi * na + j], w.cfg.rain_time)
+                saturates(saturating(w, s, ac, j, ts[j] + if super::rise::probe("noelev") { s.gam[j] * s.za[j].max(0.0) } else { 0.0 }), lifts[j], lower(j), s.split[ac.gi * na + j], w.cfg.rain_time)
             } else {
                 0.0
             }

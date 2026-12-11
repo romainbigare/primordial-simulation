@@ -142,7 +142,74 @@ fn rain_and_cover(w: &World, out: &mut Out, node_file: Option<&str>) {
             out.put(key(&format!("{n}_u500")), r.iter().filter(|&&v| v < 0.5).count() as f64);
         }
     }
+    mixed(w, &c, (&rain, &evap, &land, &px), out);
     nodes(w, &c, (&rain, &land, &px), (mx as f64, mw as f64), out, node_file);
+}
+
+/// Land and sea squares of the same air node: their rain, evaporation and height, over the nodes that hold at least 3
+/// squares of each, and over the nodes of land alone and of sea alone.
+fn mixed(w: &World, c: &tape::Ctx, (rain, evap, land, px): (&[f64], &[f64], &[bool], &[usize]), out: &mut Out) {
+    let na = w.mesh.level(pcore::AIR).n();
+    let mut by: Vec<Vec<usize>> = vec![Vec::new(); na];
+    (0..px.len()).for_each(|s| by[w.mesh.up(px[s], 0, pcore::AIR)].push(s));
+    let z = |s: usize| c.f.z[px[s]];
+    // [land rain, sea rain, node rain, land evap, sea evap, land z, sea z, land squares, sea squares] summed by squares
+    let (mut t, mut nodes) = ([0.0f64; 9], 0.0);
+    let (mut slope_num, mut slope_den) = (0.0, 0.0);
+    let (mut all_land, mut all_sea) = ((0.0, 0.0), (0.0, 0.0));
+    for sq in &by {
+        let (l, o): (Vec<usize>, Vec<usize>) = sq.iter().partition(|&&s| land[s]);
+        let sum = |v: &[usize], f: &dyn Fn(usize) -> f64| v.iter().map(|&s| f(s)).sum::<f64>();
+        if o.is_empty() && !l.is_empty() {
+            all_land = (all_land.0 + sum(&l, &|s| rain[s]), all_land.1 + l.len() as f64);
+        }
+        if l.is_empty() && !o.is_empty() {
+            all_sea = (all_sea.0 + sum(&o, &|s| rain[s]), all_sea.1 + o.len() as f64);
+        }
+        if l.len() < 3 || o.len() < 3 {
+            continue;
+        }
+        nodes += 1.0;
+        let (nl, no) = (l.len() as f64, o.len() as f64);
+        let zl = sum(&l, &|s| z(s)) / nl;
+        for (k, v) in [
+            sum(&l, &|s| rain[s]),
+            sum(&o, &|s| rain[s]),
+            sum(sq, &|s| rain[s]),
+            sum(&l, &|s| evap[s]),
+            sum(&o, &|s| evap[s]),
+            sum(&l, &|s| z(s)),
+            sum(&o, &|s| z(s)),
+            nl,
+            no,
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            t[k] += v;
+        }
+        // rain of a land square against its height over the node's land mean (m of rain a year per m of height)
+        let rl = sum(&l, &|s| rain[s]) / nl;
+        for &s in &l {
+            slope_num += (z(s) - zl) * (rain[s] - rl);
+            slope_den += (z(s) - zl).powi(2);
+        }
+    }
+    out.put("mix.nodes", nodes);
+    out.put("mix.land_squares", t[7]);
+    out.put("mix.sea_squares", t[8]);
+    out.put("mix.land_rain", t[0] / t[7]);
+    out.put("mix.sea_rain", t[1] / t[8]);
+    out.put("mix.node_rain", t[2] / (t[7] + t[8]));
+    out.put("mix.land_evap", t[3] / t[7]);
+    out.put("mix.sea_evap", t[4] / t[8]);
+    out.put("mix.land_z", t[5] / t[7]);
+    out.put("mix.sea_z", t[6] / t[8]);
+    out.put("mix.rain_per_m_of_height_within_land", slope_num / slope_den.max(1e-9));
+    out.put("pure.land_rain", all_land.0 / all_land.1.max(1.0));
+    out.put("pure.land_squares", all_land.1);
+    out.put("pure.sea_rain", all_sea.0 / all_sea.1.max(1.0));
+    out.put("pure.sea_squares", all_sea.1);
 }
 
 /// Per air node: its highest ground, its relief, its mean slope and the mean slope vector the lift reads (the ground's
