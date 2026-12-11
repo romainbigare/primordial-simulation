@@ -51,7 +51,8 @@ const LOAD_SHOWS: f64 = 0.25;
 /// (`ground_shown`) and of each built since, oldest first (`since`, `Built`), what edits had shaped, from which
 /// `preview` tells the page what edits moved since: the last is the version the cells' table is of; the samples the
 /// last paint moved and those beside them (`shown::preview` of a part); the count of the changes the shell made to the
-/// world (`Live::changing`), the forecast of a surge (`course::Forecast`) and a flood's course under way (`course`).
+/// world (`Live::changing`), the forecast of a surge (`course::Forecast`), a flood's course under way (`course`) and the
+/// ways of the takers of the last years (`view::Ways`; empty at a new or an opened world).
 struct Live {
     world: World,
     built: u32,
@@ -70,6 +71,7 @@ struct Live {
     edits: u64,
     forecast: Option<course::Forecast>,
     course: Option<pcore::edit::Course>,
+    ways: view::Ways,
 }
 
 /// A version of the world's samples (`Relief::version`): what edits had shaped of each of the terrain's samples when
@@ -117,6 +119,7 @@ impl Live {
             edits: 0,
             forecast: None,
             course: None,
+            ways: view::Ways::new(),
         }
     }
     /// Where the world built its samples anew (a build, a reshape, an undo): the cells' table found again, as the cells'

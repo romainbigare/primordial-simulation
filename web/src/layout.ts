@@ -15,6 +15,10 @@ export const HERD_FLOW_WORDS = 5;
 export const HERD_KILL = { cell: 0, preyGroup: 1, eaterGroup: 2, members: 3 } as const;
 /** The words of the record `HERD_KILL`. */
 export const HERD_KILL_WORDS = 4;
+/** The place of each word of the record `WAY` (view/src/layout.rs), by name. */
+export const WAY = { from: 0, to: 1, root: 2, perYear: 3 } as const;
+/** The words of the record `WAY`. */
+export const WAY_WORDS = 4;
 /** The place of each word of the record `TABLE_ROW` (view/src/layout.rs), by name. */
 export const TABLE_ROW = { z: 0, t: 1, cools: 2, ice: 3, top: 4, low: 5, stands: 6, pore: 7, pores: 8, soil: 9, land: 10 } as const;
 /** The words of the record `TABLE_ROW`. */

@@ -52,12 +52,14 @@ pub fn records() -> Vec<Record> {
     use crate::herds::{CellWord, FlowWord, KillWord, SlotWord};
     use crate::stands::{DeadWord, GroupWord, KindWord, PlaceWord, TailWord, KIND_TAIL_AT};
     use crate::table::RowWord;
+    use crate::ways::WayWord;
     let record = |name, at, words| Record { name, at, words };
     vec![
         record("HERD_CELL", 0, CellWord::NAMES),
         record("HERD_SLOT", 0, SlotWord::NAMES),
         record("HERD_FLOW", 0, FlowWord::NAMES),
         record("HERD_KILL", 0, KillWord::NAMES),
+        record("WAY", 0, WayWord::NAMES),
         record("TABLE_ROW", 0, RowWord::NAMES),
         record("TABLE_KIND", 0, KindWord::NAMES),
         record("TABLE_GROUP", 0, GroupWord::NAMES),
