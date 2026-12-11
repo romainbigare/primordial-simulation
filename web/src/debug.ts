@@ -24,11 +24,16 @@ export interface DebugPage {
   world(): { meta: Meta; from: string; asked: WorldAsked | null } | null;
   /** The date shown, years (null: no world). */
   year(): number | null;
+  /** Whether the world steps: a live world not held (a tape: whether it plays). */
   playing(): boolean;
   /** Whether the page is not yet to be used: the loading screen is up, or a new world grows behind it. */
   busy(): boolean;
-  /** Months of the world a second. */
-  speed(): number;
+  /** The least months of the world a second at any gear, and the gear set (0..4), and why the world holds ('': it does not). */
+  least(): number;
+  gear(): number;
+  held(): string;
+  /** How long the last question about a place waited for the worker's answer, ms. */
+  probeMs(): number;
   layer(): string | null;
   /** The god tool on, and its brush's radius (m); null: none. */
   tool(): { tool: string; radius_m: number } | null;
@@ -110,7 +115,7 @@ export class DebugLog {
   private state(): Record<string, unknown> {
     const s = this.page.stats();
     return {
-      year: this.page.year(), playing: this.page.playing(), speed: this.page.speed(), layer: this.page.layer(), tool: this.page.tool(),
+      year: this.page.year(), playing: this.page.playing(), gear: this.page.gear(), held: this.page.held(), layer: this.page.layer(), tool: this.page.tool(),
       view: this.viewInfo(this.page.view()), ...(s ? { world_months_per_s: s.pace, worker_busy_pct: Math.round(100 * s.busy) } : {}),
     };
   }

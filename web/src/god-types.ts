@@ -144,15 +144,16 @@ export interface SoonTool { soon: true; label: string; pic: string; about: strin
 export interface GodCategory { label: string; icon: IconName; tools: (GodTool | SoonTool)[] }
 /** A class of god mode's tools (a part of the list): its name, its icon and its categories. */
 export interface GodClass { label: string; icon: IconName; categories: GodCategory[] }
-/** What the page gives god mode: the box of the big button held for a stroke (a phone's), and its panel; the map drawn anew; that a tool was picked or a
- * stroke begins (the world pauses); that god mode is done; the side of a square, m; the squares a stroke burnt (`Settled`), where it struck
+/** What the page gives god mode: the box of the big button held for a stroke (a phone's), and its panel; the map drawn anew; that a tool is in the hand or put
+ * away (the world runs at real time at most while one is); that a stroke holds the world (from its first message to its
+ * settling); that god mode is done; the side of a square, m; the squares a stroke burnt (`Settled`), where it struck
  * (squares) and where its heat lit the ground, m (god-fire.ts `litSites`, the most lit first), and how far about those
  * places the ground itself is hot, m (front.ts `burnt`); on a phone the
  * place at the sight in the middle of the map, squares (null: the brush is under the pointer); and which samples the
  * world holds and which the ground in view shows. */
 export interface GodPage {
   holdBox: HTMLElement; panel: HTMLElement;
-  redraw(): void; picked(): void; close(): void; squareM(): number; burnt(squares: number[], strike: [number, number], lit: [number, number][], hot?: number): void;
+  redraw(): void; toolOn(on: boolean): void; held(on: boolean): void; close(): void; squareM(): number; burnt(squares: number[], strike: [number, number], lit: [number, number][], hot?: number): void;
   aim(): [number, number] | null;
   /** The core's course of the flood the waves and the storm bring (flood-course.ts). */
   course: FloodCourse;

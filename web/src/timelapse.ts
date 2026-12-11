@@ -1,12 +1,9 @@
-// Fast play as a time-lapse (roadmap 5.9). Above `TIMELAPSE_FROM` months a second a census changes most of the drawn bodies, so the
+// Fast play as a time-lapse (roadmap 5.9). Above real time (gear 1 and up) a census changes most of the drawn bodies, so the
 // bodies say nothing: they fade out over `LAPSE_FADE_S`, and the view shows where each kind lives and where it moves instead
 // (lapse-view.ts); when play slows under it, or pauses, the bodies fade back in at their places of the real clock. The fade is a
 // pure function of the speed history (the times the page turned the time-lapse on or off) and the real time, so a picture taken at
 // a moment is the same every time.
 
-/** The speed of play, months a second, from which the bodies are not drawn and the time-lapse shows (measured: the share of the
- * drawn bodies a census changes passes one half, docs/numbers.md). */
-export const TIMELAPSE_FROM = 1.5;
 /** How long the bodies take to fade out, and to fade back in, s. */
 export const LAPSE_FADE_S = 1;
 
@@ -33,8 +30,8 @@ const moved = (share: number, on: boolean, s: number): number => Math.min(1, Mat
 /** The ease of a fade: the share of its way a fade has gone at its linear share `x` (no corner at either end). */
 export const eased = (x: number): number => x * x * (3 - 2 * x);
 
-/** Whether play at `speed` months a second, running or not, is a time-lapse. */
-export const isFast = (speed: number, playing: boolean): boolean => playing && speed >= TIMELAPSE_FROM;
+/** Whether play at `gear` (gear-law.ts), running or not, is a time-lapse: any gear above real time. */
+export const isFast = (gear: number, playing: boolean): boolean => playing && gear > 0;
 
 export class Lapse {
   private start: Stand = { t: -Infinity, share: 0, on: false };
@@ -43,10 +40,10 @@ export class Lapse {
    * the scenes under way (`watch`). */
   wants = false;
 
-  /** The page's play at real time `t`: its speed (months a second), whether it plays, and whether a scene of the bodies is still
+  /** The page's play at real time `t`: its gear, whether it plays, and whether a scene of the bodies is still
    * under way (a chase plays to its end before the bodies fade out). */
-  watch(speed: number, playing: boolean, busy: boolean, t: number): void {
-    this.wants = isFast(speed, playing);
+  watch(gear: number, playing: boolean, busy: boolean, t: number): void {
+    this.wants = isFast(gear, playing);
     const on = this.turns.length ? this.turns[this.turns.length - 1].on : this.start.on;
     const want = this.wants && (on || !busy);
     if (want !== on) this.turns.push({ t, on: want });
