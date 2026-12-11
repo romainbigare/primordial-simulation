@@ -23,8 +23,8 @@ export interface BodyScene { animal: string | number; at: [number, number]; head
  * the radius of its ring (m or css px). */
 export interface SignScene { animal: string; members: number; at: [number, number]; style?: 'badge' | 'rider' | 'ring'; radius?: number }
 
-/** What a herd does for the film: it grazes, it travels (the walk to its next ground) or it drinks (the stand at the bank). */
-export type Does = 'graze' | 'travel' | 'drink';
+/** What a herd does for the film: it grazes (the creep), waits on its grazing ground before the creep, rests (some members stand about), travels (the walk to its next ground) or drinks (the stand at the bank). */
+export type Does = 'graze' | 'wait' | 'rest' | 'travel' | 'drink';
 
 /** A herd made by the page's walk planner (walk-group.ts) on the flat ground: its animal, members, home, what it does, and the numbers the core
  * would give its kind (m/s, m, kg; the animal's own by default). */

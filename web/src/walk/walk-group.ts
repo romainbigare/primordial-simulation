@@ -14,6 +14,7 @@ import { Bouts, Plan, Way, Kept } from './walk-bouts';
 import { Creep } from './walk-places';
 import { GroupSpec, SUB_S, LEG_SUBS } from './walk-spec';
 import { forageGait, slowWalkMs, stepOf, strideM, wholeStrideM } from './walk-gait';
+import { Wander, WanderLeg, memberSalt, wanderAt } from './walk-idle';
 import { KindOf, canMove, vigilShare } from './walk-kinds';
 import { Shore, follows } from './walk-layout';
 import { Budget } from './walk-budget';
@@ -22,6 +23,12 @@ export { GroupSpec } from './walk-spec';
 
 /** The share of the members that lie at rest (the rest stand, chewing the cud). */
 const LIE_SHARE = 0.7;
+/** How far a body wanders from its place, in its lengths: standing at rest among the herd, and grazing on its ground before the group's creep begins. */
+const REST_WANDER_LENGTHS = 1.0, GRAZE_WANDER_LENGTHS = 1.5;
+/** The share of its walking speed a body steps at while it wanders. */
+const WANDER_PACE_SHARE = 0.25;
+/** The stream of the draw that tells bodies' sways apart (see `keyOf`). */
+const SWAY_STREAM = 70;
 /** The share of the members' lengths a change of the young's share moves over (see `youngLook`). */
 const YOUNG_BAND = 0.05;
 
@@ -82,6 +89,8 @@ export class WalkGroup {
   /** The bank the group drinks at (none: no liquid in reach it can walk to), the same rule its drinking bouts read (walk-bouts.ts `bankAt`). */
   get bank(): Shore | null { return this.bankKept === undefined ? (this.bankKept = this.bouts.bankAt(0)) : this.bankKept; }
   private bankKept: Shore | null | undefined;
+  /** Whether the ground at a point is open to the body (a wall of the ground kept now closes it: no tile is asked for). */
+  private readonly open = (x: number, y: number): boolean => !this.nav.onKept(() => this.nav.wall(this.body, x, y));
 
   /** Where the group's middle is at `t`, m from the map's corner. */
   middleAt(t: number): V2 { return this.placeOf(this.pieceOf(t, -1), t); }
@@ -122,7 +131,10 @@ export class WalkGroup {
     if (s < 0) return { p0: add(plan.from.at, oFrom), v: [0, 0], t0: plan.start, t1: plan.start + delay, heading: plan.from.heading, pose: Pose.Stand, phase0: 0 };
     if (s < plan.walkS) return this.walkPiece(plan, w, s, delay, oFrom, oTo, r);
     const at = plan.start + delay + plan.walkS, arrived = add(plan.main.enter, oTo), m = plan.main;
-    if (m.activity === Activity.Rest) return { p0: arrived, v: [0, 0], t0: at, t1: plan.start + b.boutS, heading: m.heading, pose: unit(this.spec.seed[0], i, 9 + m.key) < LIE_SHARE ? Pose.Lie : Pose.Stand, phase0: 0 };
+    if (m.activity === Activity.Rest) {
+      if (unit(this.spec.seed[0], i, 9 + m.key) < LIE_SHARE) return { p0: arrived, v: [0, 0], t0: at, t1: plan.start + b.boutS, heading: m.heading, pose: Pose.Lie, phase0: 0 };
+      return this.wandering(plan, i, t, { place: arrived, t0: at, t1: plan.start + b.boutS, heading: m.heading, hipM: this.spec.standM * r }, Pose.Stand, REST_WANDER_LENGTHS);
+    }
     const trackAt = plan.start + m.trackLocal;
     if (m.drink && local < m.trackLocal) {
       const regroupAt = plan.start + m.trackLocal - m.drink.regroupS, ofTrack = o(m.drink.after);
@@ -131,8 +143,17 @@ export class WalkGroup {
       return { p0: arrived, v: [(to[0] - arrived[0]) / m.drink.regroupS, (to[1] - arrived[1]) / m.drink.regroupS], t0: regroupAt, t1: trackAt, heading: m.track!.heading, pose: Pose.Walk, phase0: 0, stride: this.strideOver(far, far / m.drink.regroupS, r) };
     }
     const ofTrack = o(m.drink ? m.drink.after : m.layout);
-    if (t < trackAt) return { p0: add(m.enter, ofTrack), v: [0, 0], t0: at, t1: trackAt, heading: m.heading, pose: this.spec.grazes ? Pose.HeadDown : Pose.Stand, phase0: 0 };
+    if (t < trackAt) return this.wandering(plan, i, t, { place: add(m.enter, ofTrack), t0: at, t1: trackAt, heading: m.heading, hipM: this.spec.standM * r }, this.spec.grazes ? Pose.HeadDown : Pose.Stand, GRAZE_WANDER_LENGTHS);
     return this.foragePiece(plan, m.track!, local - m.trackLocal, i, ofTrack, r);
+  }
+
+  /** The stretch of member `i`'s wander `where` (walk-idle.ts) that holds `t`: it stands in `pose` between its short steps, over `rangeLengths` of its
+   * length about its place (the middle, -1, and a body that cannot walk stand still). */
+  private wandering(plan: Plan, i: number, t: number, where: Pick<Wander, 'place' | 't0' | 't1' | 'heading' | 'hipM'>, pose: Pose, rangeLengths: number): Stretch {
+    const pace = WANDER_PACE_SHARE * this.walkMs();
+    if (i < 0 || pace <= 0) return { p0: where.place, v: [0, 0], t0: where.t0, t1: where.t1, heading: where.heading, pose, phase0: 0 };
+    const leg: WanderLeg = wanderAt({ ...where, seed: this.spec.seed[0], salt: memberSalt(this.ranks[0] + i, plan.n), rangeM: rangeLengths * this.spec.adultM, paceMs: pace }, t, this.open);
+    return { p0: leg.p0, v: leg.v, t0: leg.t0, t1: leg.t1, heading: leg.heading, pose: leg.walks ? Pose.Walk : pose, phase0: 0, stride: leg.walks ? leg.stride : undefined };
   }
 
   /** The stretch of a walk (member at `delay` s behind the first, offsets `oFrom` to `oTo` over the walk) that holds `s` s into it. */
@@ -209,7 +230,9 @@ export class WalkGroup {
   keyOf(rank: number, t: number): MotionKey {
     const i = rank - this.ranks[0], st = this.census.stateOf(i, t), len = this.lengthOf(rank, t);
     const made = this.changed(st, i, this.pieceOf(t, i), len / this.spec.adultM);
-    return { ...made.piece, stride: made.piece.stride ?? this.slowStrideM(len / this.spec.adultM), animal: this.spec.animal, lengthM: len, alpha: made.alpha };
+    const cycle = made.piece.pose === Pose.Walk || made.piece.pose === Pose.Run;
+    // (A body that does not walk has no gait phase: its key holds the draw its sway is told apart by, members.wgsl `sway_of`.)
+    return { ...made.piece, phase0: cycle ? made.piece.phase0 : unit(this.spec.seed[0], rank, SWAY_STREAM), stride: made.piece.stride ?? this.slowStrideM(len / this.spec.adultM), animal: this.spec.animal, lengthM: len, alpha: made.alpha };
   }
 
   /** The piece and the share shown of a member in change `st` at `t`, given the plan's piece `base` of it. */

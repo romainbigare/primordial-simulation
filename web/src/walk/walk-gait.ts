@@ -8,6 +8,9 @@ import { GRAVITY } from '../layout';
 const STRIDE_HEIGHTS = 2.3, STRIDE_EXP = 0.3;
 /** A body never goes slower than this share of its walking speed: a slower walk is a stand with whole strides between. */
 export const SLOW_WALK_SHARE = 0.4;
+/** A grazer's step while it feeds (the leg's pace under its slow walk) is this share of a stride: it shuffles on a short step to the next
+ * mouthful (a feeding station, not a walk). */
+export const FEED_STEP_SHARE = 0.5;
 
 /** The length of a stride, m, of a body whose hip stands `h` m high going at `v` m/s. */
 export const strideM = (h: number, v: number): number => STRIDE_HEIGHTS * h * Math.pow((v * v) / (GRAVITY * h), STRIDE_EXP);
@@ -26,9 +29,10 @@ export function wholeStrideM(distM: number, h: number, v: number): number {
 export interface ForageGait { speed: number; strides: number; stride: number }
 
 /** The gait of a forager over a leg of `legM` m taking `legS` s, its hip `h` m high, its walking speed `walkMs`: it goes at its slow walk
- * (or at the pace of the leg where that is faster) and takes the strides that cover the leg, whole. */
+ * (or at the pace of the leg where that is faster) and takes the strides that cover the leg, whole (short feeding steps at its slow walk). */
 export function forageGait(legM: number, legS: number, h: number, walkMs: number): ForageGait {
-  const speed = Math.max(slowWalkMs(walkMs), legM / Math.max(legS, 1e-9)), strides = Math.max(1, Math.round(legM / strideM(h, speed)));
+  const speed = Math.max(slowWalkMs(walkMs), legM / Math.max(legS, 1e-9)), feeds = legM / Math.max(legS, 1e-9) < slowWalkMs(walkMs);
+  const strides = Math.max(1, Math.round(legM / (strideM(h, speed) * (feeds ? FEED_STEP_SHARE : 1))));
   return { speed, strides, stride: legM / strides };
 }
 

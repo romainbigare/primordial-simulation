@@ -36,6 +36,8 @@ const REST_W = 3.4, REST_EXP = 0.75, STEP_J = 10.7, STEP_EXP = 0.684;
 const TRAVEL_LEAST_M = 60, TRAVEL_ROOM = 1.5;
 /** A graze film shows at least this many members stepping at some second. */
 const GRAZE_STEPS = 2;
+/** A rest film shows at least this many members on their feet. */
+const REST_STANDERS = 3;
 
 /** The real time the bench's clock starts at, s: the planner's day has hours before it. */
 export const CLOCK_S = 3 * 86400;
@@ -79,6 +81,8 @@ function doesIn(g: WalkGroup, does: Does, from: number, to: number): boolean {
   const plan = g.planAt(from), main = plan.main, start = plan.start, end = start + boutSOf(g.spec.adultKg);
   if (from < start || to >= end) return false;
   if (does === 'graze') return plan.activity === Activity.Forage && !main.drink && from >= start + main.trackLocal && stepping(g, from, to);
+  if (does === 'wait') return plan.activity === Activity.Forage && !main.drink && from >= start + plan.walkS + plan.lagS && to < start + main.trackLocal;
+  if (does === 'rest') return plan.activity === Activity.Rest && from >= start + plan.walkS + plan.lagS && Array.from({ length: g.spec.size }, (_, rank) => g.keyOf(rank, from).pose).filter(pose => pose !== Pose.Lie).length >= Math.min(REST_STANDERS, g.spec.size);
   if (does === 'drink') return !!main.drink && from >= start + plan.walkS + plan.lagS && to < start + main.trackLocal - main.drink.regroupS;
   return plan.way.length >= TRAVEL_LEAST_M && from >= start + plan.lagS && to <= start + plan.walkS && TRAVEL_ROOM * (to - from) <= plan.walkS - plan.lagS;
 }
@@ -95,5 +99,5 @@ export function groupOf(h: HerdScene, nav: Nav, origin: V2, side: number, second
     const g = new WalkGroup(spec, nav, home, 1, census, kind, new Budget(Infinity));
     if (g.settle(CLOCK_S) && doesIn(g, h.does, CLOCK_S, CLOCK_S + seconds)) return g;
   }
-  throw new Error(`no seed of ${SEEDS_TRIED} makes a herd of ${h.animal} that ${h.does === 'graze' ? 'grazes' : h.does === 'drink' ? 'drinks' : 'travels'} for ${seconds} s (give water, or a longer range)`);
+  throw new Error(`no seed of ${SEEDS_TRIED} makes a herd of ${h.animal} that does \`${h.does}\` for ${seconds} s (give water, or a longer range)`);
 }
