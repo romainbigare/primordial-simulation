@@ -27,7 +27,7 @@ test('a way joins its two places over dry ground, winds a little on even ground 
   const way = router.route(a, b), straight = Math.hypot(b[0] - a[0], b[1] - a[1]);
   assert.deepEqual([way[0], way[way.length - 1]], [a, b]);
   assert.ok(way.length > 8, 'a way of many points');
-  assert.ok(lengthOf(way) > straight && lengthOf(way) < 1.5 * straight, `${lengthOf(way)} m for ${straight} m straight`);
+  assert.ok(lengthOf(way) > straight && lengthOf(way) < 1.6 * straight, `${lengthOf(way)} m for ${straight} m straight`);
   assert.deepEqual(new kit.WayRouter(groundOf()).route(a, b), way);
 });
 

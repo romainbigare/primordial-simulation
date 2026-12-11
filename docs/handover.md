@@ -506,8 +506,8 @@ the doublings of its members, so a count that changes a little moves no badge (`
 that landed in another cell in the frame that came: a small icon of its animal (a rider) leaves the point of the herd it left and walks to the point of the herd
 it joins, at one speed (a square's side in 3 s), and the white line of what it has walked lies behind it, brightest at the icon, and fades away 8 s after the
 icon passed. The way is the way of least work over the ground the page holds of the whole map (`web/src/way-route.ts`: the coarsest tiles read as nodes of an
-eighth of a square; a node under standing liquid is a wall, a step costs its length by the work of its slope, Minetti et al. 2002, and by a seeded roughness of
-each node; the walk's own best-first search, then two rounds of corner cutting), so a trek goes around water and steep ground and no line is straight or follows
+eighth of a square; a node under standing liquid is a wall, a step costs its length by the work of its slope, Minetti et al. 2002, and by a seeded roughness that
+lies in patches some nodes wide; the walk's own best-first search, then one node in three kept and two rounds of corner cutting), so a trek goes around water and steep ground and no line is straight or follows
 the grid. While a trek between two cells walks, the lots that follow between them join it; a frame of the world makes treks for 3 ms at most, the largest lots
 first, and 48 walk at a time. The card works a line's head out from the real time, so a trek's line is written once; the riders' places are written in place at
 each frame (one row of the signs' numbers), and no array is made at a frame. When play goes back to real time the lines are let go and the riders fade.
