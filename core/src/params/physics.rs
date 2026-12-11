@@ -34,6 +34,8 @@ pub struct Physics {
     pub night_curve: f64,
     /// K of the cover's frost tolerance below its key liquid's melting point that add its light capacity's upkeep again
     pub c_firm: f64,
+    /// Exponent of a moisture need (`MOIST`) in the share of its light capacity that a kind stores with: the capacity per kg of upkeep falls with the need as need^this
+    pub hydraulic: f64,
     /// Basal upkeep of living tissue, J per kg per day
     pub c_basal: f64,
     /// Upkeep of light-capture area, J per m² per day

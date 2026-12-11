@@ -19,6 +19,7 @@ impl Default for Physics {
             night_slope: 0.316,
             night_curve: 0.006,
             c_firm: 20.0,
+            hydraulic: 0.5,
             c_basal: 4.22e4,
             c_leaf: 2e3,
             e_life: 1e9,
