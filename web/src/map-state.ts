@@ -70,7 +70,7 @@ export class MapState {
   /** The animation frame of the camera's flight under way (`lookAt`). */
   flight = 0;
   w = 0; h = 0; cellM = 1;
-  /** On a phone the map is drawn out to the screen's edges (past the map, the open sea: picture.wgsl) and a fit frames
+  /** On a phone the map is drawn out to the screen's edges (past the map, the open sea: the backdrop) and a fit frames
    * `focus`, the land (squares: x0, y0, x1, y1; null: the whole map). */
   fillScreen = false;
   focus: [number, number, number, number] | null = null;

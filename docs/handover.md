@@ -594,17 +594,17 @@ fire (the scar, the ash, the cured leaves, the flames' share). A mark that stand
 appears or goes at the time its own draw falls under the chance of the kind (a place seeded by the mark, not by the
 square), the chance being the blended one.
 
-**Keyframes.** The map is not drawn at every share the clock passes: a whole draw is as costly as a picture. While the
-world's frames blend the map is drawn by the numbers at up to six keyframes of the blend (shares 1/n, 2/n ... 1), as many
-as take the card a quarter of the blend's time (`MapView.keyCount`, from the time a whole draw took), and each comes in
-over the last by an even fade of the picture over the time between them. The keyframes are drawn by the numbers, so the
-snow line, the waterline and the marks move; the fade between two close ones hides the steps. A card that cannot draw
-one in time skips it, and a card that draws the map at fewer pixels than the screen's has one keyframe (the latest
-frame, in over the frame before by the same even fade). Only a change of the world fades. What an asset brings (a ground
-tile, a layer of the ground's detail, a program made, a sharper picture of the view at rest, a picture drawn anew as the
-view moves) shows whole at once, in the same frame, with no fade: where a keyframe's fade runs when one comes, the map
-is drawn at the share the screen shows now (`keyframe`), shown at once, and the next keyframe fades in over that picture.
-The signs and the lines fade in and out where the herds change, which is a change of the world. `Between.nextKey` is the one timer for
+**Keyframes and versions.** The slow layer is drawn into **plates** (pictures of 256 texels of a square of the world, in a
+quadtree of levels, kept in the layers of one texture array, `web/src/plate-store.ts`), and the screen is composed from them
+in one instanced draw every frame (`web/src/plate-compose.ts`). A plate is drawn of a **version**: the world's frame, the
+share of the blend between it and the frame before (a keyframe) and the look (`web/src/map-version.ts`). While the world's
+frames blend there are up to six keyframes of the blend (shares 1/n, 2/n ... 1), as many as take the card a quarter of
+the blend's time (`MapView.keyCount`, from the time a plate's pixels took). The plates of a new version are drawn in the
+background while the screen is composed from the last; once every cell in view has a plate of the new version, at most one
+level too soft, the new version is committed, and the screen fades from the last to it over the time to the next keyframe.
+Only a change of the world fades. What an asset brings (a ground tile, a layer of the ground's detail, a program made, a
+sharper plate of the view) shows whole at once, in the same frame, with no fade: a plate that came is composed at the
+next frame, and a plate drawn again of the same version replaces the one it stands for. The signs and the lines fade in and out where the herds change, which is a change of the world. `Between.nextKey` is the one timer for
 every timed layer: none asks for a redraw of its own. **Planned:** event markers in plain words ("Year 3,410: first metal tools
 (≈ bronze)").
 
@@ -623,18 +623,18 @@ genes. **Planned:** the Earth name with its badge, the local name, what it is ma
 
 ### 10.9 The live layer
 
-The map is two layers. The **slow layer** (ground, plants, snow, soil) is drawn into a picture, and the keyframes of the blend fade into
-each other by the world's frames (`web/src/map.ts`, `web/src/between.ts`). The **live layer** (animals, flames, a flood's moving water) is drawn on the screen over the picture shown, at every frame, from the page's own clock (`between.live`): a herd
+The map is two layers. The **slow layer** (ground, plants, snow, soil) is drawn into plates, and the versions of the blend fade into
+each other by the world's frames (`web/src/map.ts`, `web/src/map-version.ts`, `web/src/between.ts`). The **live layer** (animals, flames, a flood's moving water) is drawn on the screen over the plates shown, at every frame, from the page's own clock (`between.live`): a herd
 walks, a flame flickers and a fire front creeps, and nothing of it is part of the fade (`web/src/live-pass.ts`). The slow
-layer still stands in front: beside its colour the plants' cover writes a **depth** into a second target of the same
+layer still stands in front: beside its colour the plants' cover writes a **depth** into a second array of plates of the same
 size (`web/shaders/lib/live_depth.wgsl`: how far south of the pixel the front-most tree's foot lies, how much the trees
 cover it, the shadows laid there). A live thing reads it at its own pixel (`lib/trees_read.wgsl`) and is hidden by the
-trees whose foot lies as far south as its own. While a keyframe fades in over another, the depth is the newer picture's:
-a depth is a number and cannot be blended, and the newer picture is the one the slow layer ends on. The live layer runs
-only while a thing of it is in view and moving; it then redraws only itself over the picture it keeps, at a beat of the
+trees whose foot lies as far south as its own. While a version fades in over another, the depth is the newer one's:
+a depth is a number and cannot be blended, and the newer version is the one the slow layer ends on. The live layer runs
+only while a thing of it is in view and moving; it then redraws only itself over the plates it keeps, at a beat of the
 page's one real-time timer (`web/src/ticks.ts`), and only where the map is drawn at the screen's own pixels, but for an
-event the player set going (a flood's course, `LiveLayer.always`), which moves on a slow card too. A frame is drawn in this order: the slow picture, the water's light
-over it (`beat.ts`), then the live layer, read against the depth of the picture the map drew. Flames are drawn by the
+event the player set going (a flood's course, `LiveLayer.always`), which moves on a slow card too. A frame is composed in this order: the plates, the water's light
+over them (`beat.ts`), then the live layer, read against the depth of the plates. Flames are drawn by the
 live layer alone. The lines (the treks and the paths, `web/src/lines.ts`, `web/shaders/lines.wgsl`) are one more layer of it, drawn last: one draw of
 one quad a segment, from a small data texture written only when the set of lines changes (the places are metres, so a pan or a zoom writes nothing), a mitre at
 each joint so a joint is drawn once, white, `PATH_PX` css pixels wide at every zoom with soft sides. A soft pulse runs along each path at the same speed on the
