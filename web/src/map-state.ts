@@ -16,6 +16,7 @@ import { PlateStore, placeKey } from './plate-store';
 import { PlateBudget } from './plate-queue';
 import { PlateCompose } from './plate-compose';
 import { PlateArrays } from './plate-arrays';
+import type { PlateDrawing } from './plate-draw';
 import { Versions } from './map-version';
 import type { Job } from './map-jobs';
 import type { Plan } from './map-plan';
@@ -118,7 +119,7 @@ export class MapState {
   hurry: Squares | null = null;
   /** The one job in flight and the plate being drawn over jobs (map-jobs.ts). */
   job: Job | null = null;
-  drawing: { at: PlateAt; version: number; slot: number; rows: number } | null = null;
+  drawing: PlateDrawing | null = null;
   /** The programs asked to be made by jobs, in order (`MapView`). */
   warming: string[] = [];
   /** The plates the plan wants, in order, and the camera and size it was made for (map-plan.ts). */

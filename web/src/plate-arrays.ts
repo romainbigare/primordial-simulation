@@ -7,7 +7,6 @@ import type { Cell } from './plate-choice';
 import { PLATE_SIDE } from './plate-grid';
 import { SideMap } from './plate-side';
 import { MarkSet } from './textures';
-import type { PlateDrawing } from './plate-draw';
 
 /** Layers of the plates' colour array (a plate each, 258 x 258 texels of 4 bytes: 0.27 MB a layer), the plates' own and those that hold plates lit at the real time. A phone holds 256, 68 MB: the plates in view (72 at
  * most on a tall screen), the ancestors of those, the base that stays, and room for a pan; WebGL2 guarantees 256 layers to an array, so a screen with
@@ -26,8 +25,6 @@ export class PlateArrays {
   readonly trees: Texture;
   readonly motionA: Texture;
   readonly motionB: Texture;
-  /** The plate being drawn, with the marks decided for it (plate-draw.ts): one at a time, drawn alone to its end. */
-  drawing: PlateDrawing | null = null;
   /** The textures the marks of the plate being drawn are decided into, one set for each copy of the map in it (a plate's marks are its own: no other decision can take them away). */
   readonly marks: MarkSet[] = [];
   private readonly treesOf: SideMap;
@@ -93,7 +90,7 @@ export class PlateArrays {
   }
 
   /** Every side layer is free (a lost context, a new world). */
-  clear(): void { this.treesOf.clear(); this.waterOf.clear(); this.litOf.clear(); this.drawing = null; }
+  clear(): void { this.treesOf.clear(); this.waterOf.clear(); this.litOf.clear(); }
 
   /** The arrays are let go. */
   drop(gpu: Gpu): void { this.marks.forEach(m => m.drop(gpu)); [this.colour, this.trees, this.motionA, this.motionB].forEach(t => gpu.drop(t)); }

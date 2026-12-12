@@ -7,7 +7,7 @@ import { BOOK, spend } from './cost';
 import { between } from './between';
 import { detailSide, detailUpload, detailWaiting } from './detail';
 import { PLATE_SIDE, type PlateAt } from './plate-grid';
-import { drawPlate, plateState } from './plate-draw';
+import { PlateDrawing, drawPlate, plateState } from './plate-draw';
 import { readClasses, readWindow } from './map-readback';
 import { MOVE_REST_MS } from './map-camera';
 import { type MapState } from './map-state';
@@ -98,11 +98,11 @@ function platesJob(st: MapState, gpu: HeldGpu, plan: Plan): Job['whole'] | null 
       const evicted = st.store.counts().evicted, slot = st.store.take(w.at, w.version, detailSide(), st.frames);
       if (slot === null) break;
       spend(BOOK.evicted, st.store.counts().evicted - evicted);
-      st.drawing = { at: w.at, version: w.version, slot, rows: 0 };
+      st.drawing = new PlateDrawing(slot, w.at, w.version);
     }
     const d = st.drawing, rows = Math.min(PLATE_SIDE - d.rows, Math.floor(left / PLATE_SIDE)), version = st.versions.shown?.id === d.version ? st.versions.shown : st.versions.pending!;
-    if (!drawPlate(ps, gpu, d.slot, d.at, [d.rows, d.rows + rows], d.rows === 0, between.at(drawShare(version)))) break;
-    d.rows += rows; left -= rows * PLATE_SIDE; used += rows * PLATE_SIDE;
+    if (!drawPlate(ps, gpu, d, rows, between.at(drawShare(version)))) break;
+    left -= rows * PLATE_SIDE; used += rows * PLATE_SIDE;
     if (d.rows === PLATE_SIDE) { whole.push({ slot: d.slot, at: d.at }); st.drawing = null; }
   }
   if (used === 0) return null;
