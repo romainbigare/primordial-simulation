@@ -59,10 +59,10 @@ const packCosts: Costs = {
 /** The cells of an animal's pack, in the pack's order (the bake's: ascending). */
 const packCells = (ent: number, pack: PackName): number[] => (animalEntries()[ent].packs[pack] ?? []).flatMap(([first, n]) => Array.from({ length: n }, (_, j) => first + j));
 
-/** What the store holds on `gpu`: the array, the packs in it and where each cell is; `held` while the view moves. */
+/** What the store holds on `gpu`: the array, the packs in it and where each cell is. */
 let spriteCard: { gpu: Gpu; sent: () => void } | null = null;
 let spriteArray: Texture | null = null, blankArray: Texture | null = null, packBook: Book | null = null, cellLookup: Lookup | null = null, packWorker: Worker | null = null;
-let cellsHeld = false, writeFrame = 0, jobsMade = 0, packClock = 0, packsLacking = false, animalsSeenAt = -Infinity;
+let writeFrame = 0, jobsMade = 0, packClock = 0, packsLacking = false, animalsSeenAt = -Infinity;
 const packsIn = new Map<string, Resident>();
 const packsComing = new Map<number, Load>();
 /** The size each pack is drawn from now (an index of `SIZES`), and the size each animal in view needs, as the last step found. */
@@ -88,13 +88,6 @@ export function animalsWorld(ents: number[]): void { worldEnts = ents; }
 
 /** The card the sprites are sent to, and what hears that a pack came into use. */
 export function animalsAttach(gpu: Gpu, sent: () => void): void { spriteCard = { gpu, sent }; }
-
-/** Hold the cells that come (the map holds them while the view moves), or write them. */
-export function animalsHold(hold: boolean): void {
-  if (hold === cellsHeld) return;
-  cellsHeld = hold;
-  if (!cellsHeld) writeCellsSoon();
-}
 
 /** Whether packs are on their way, or an animal in view still lacks the size it needs. */
 export function animalsComing(): boolean { return packsComing.size > 0 || packsLacking; }
@@ -187,12 +180,12 @@ function giveUp(load: Load, why: string, broken: boolean): void {
 
 /** Write the cells that came, at the next frame. */
 function writeCellsSoon(): void {
-  if (!writeFrame && !cellsHeld) writeFrame = schedule.next(() => { writeFrame = 0; writeCellsNow(); });
+  if (!writeFrame) writeFrame = schedule.next(() => { writeFrame = 0; writeCellsNow(); });
 }
 
 /** Write the cells that came to the card, `TEXELS_A_FRAME` texels at the most: each level of a cell is a box of its place. */
 function writeCellsNow(): void {
-  if (cellsHeld || !spriteCard || !spriteArray) return;
+  if (!spriteCard || !spriteArray) return;
   let budget = TEXELS_A_FRAME;
   for (const load of [...packsComing.values()]) {
     const laid = packBook!.packs.get(load.key);

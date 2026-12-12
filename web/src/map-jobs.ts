@@ -1,0 +1,87 @@
+// The one job in flight: what the card is given between two composed frames. A job is one submission followed by one fence: a
+// slice of plates (rows, drawn by plate-draw.ts), one ground tile sent, some layers of the ground's detail sent, a read of the
+// map's classes or of a ground window, or a program made. The next is sent only once the fence of the last was seen (at the start
+// of a frame, `landJob`), so a frame composed behind a job waits for it alone, and no timer polls the card.
+import type { HeldGpu } from './gpu';
+import { between } from './between';
+import { detailSide, detailUpload, detailWaiting } from './detail';
+import { PLATE_SIDE, type PlateAt } from './plate-grid';
+import { drawPlate } from './plate-draw';
+import { readClasses, readWindow } from './map-readback';
+import { MOVE_REST_MS } from './map-camera';
+import { type MapState } from './map-state';
+import { drawShare } from './map-version';
+import { showShare } from './map-clock';
+import type { Plan } from './map-plan';
+
+/** What a job holds: plates (`slices`), ground tiles, layers of the detail, a read, or a program. */
+export type JobKind = 'plate' | 'ground' | 'detail' | 'read' | 'program';
+
+/** A job sent: what it is, the fence behind it, the frame it was sent at, and the plates it made whole (they show from the frame
+ * its fence is seen at). */
+export interface Job { kind: JobKind; fence: { landed(): boolean }; frame: number; whole: { slot: number; at: PlateAt }[] }
+
+/** Whether the view moves: a pointer is down on the map or it moved within `MOVE_REST_MS`. */
+export function moving(st: MapState): boolean { return st.gesture.size > 0 || performance.now() - st.movedAt < MOVE_REST_MS; }
+
+/** Look at the fence of the job in flight (`HeldGpu.tick` looked at it): where it landed, its plates are whole, and the card's
+ * time for it is learned (plate-queue.ts `Budget`). Whether one landed. */
+export function landJob(st: MapState): boolean {
+  const job = st.job;
+  if (!job?.fence.landed()) return false;
+  st.job = null;
+  if (job.kind === 'plate') st.budget.landed(st.frames);
+  for (const { slot } of job.whole) st.store.whole(slot);
+  st.dirty = st.planDue = true;
+  return true;
+}
+
+/** Send the one job the frame may: the first of a ground tile that came, a read asked for, the plates the plan wants (the
+ * cover first), the detail's layers, a program asked for (not while the view moves). Null where there is nothing to send. */
+export function sendJob(st: MapState, gpu: HeldGpu, plan: Plan | null): Job | null {
+  const sent = (kind: JobKind, whole: Job['whole'] = [], fence = gpu.job()): Job => ({ kind, fence, frame: st.frames, whole });
+  gpu.begin();
+  if (st.land?.tiles.upload(gpu)) { gpu.submit(); return sent('ground'); }
+  if (readJob(st, gpu)) { gpu.submit(); return sent('read'); }
+  const plates = plan && platesJob(st, gpu, plan);
+  if (plates) { gpu.submit(); return sent('plate', plates); }
+  if (detailWaiting() && detailUpload()) { gpu.submit(); return sent('detail'); }
+  let name = moving(st) ? undefined : st.warming.shift();
+  while (name !== undefined && gpu.ready(name)) name = st.warming.shift();
+  if (name !== undefined) { gpu.warm(name); return sent('program', [], { landed: () => gpu.ready(name) }); }
+  return null;
+}
+
+/** A read asked for: the map's classes or a ground window, drawn and handed to the card to read back. Whether one was sent. */
+function readJob(st: MapState, gpu: HeldGpu): boolean {
+  if (st.asked.length && st.squares()) { readClasses(st, gpu, st.squares()!); return true; }
+  return st.windowAsk !== null && readWindow(st, gpu);
+}
+
+/** Draw plates of the plan, in its order, as many rows as the budget allows for one job (the plate in hand first). The plates
+ * made whole by it; null where none was drawn (nothing wanted is ready, every slot is pinned, or a program is not made yet). */
+function platesJob(st: MapState, gpu: HeldGpu, plan: Plan): Job['whole'] | null {
+  const queue = plan.queue.filter(w => !w.held && w.ready && !(st.drawing && st.drawing.version === w.version && st.drawing.at.depth === w.at.depth && st.drawing.at.x === w.at.x && st.drawing.at.y === w.at.y));
+  if (st.drawing && !st.versions.alive().includes(st.drawing.version)) st.drawing = null;
+  if (!st.drawing && !queue.length) return null;
+  const depth = st.drawing?.at.depth ?? queue[0].at.depth, whole: Job['whole'] = [];
+  let left = st.budget.slicePx(depth, moving(st)), used = 0;
+  while (left >= PLATE_SIDE) {
+    if (!st.drawing) {
+      const w = queue.shift();
+      if (!w) break;
+      const slot = st.store.take(w.at, w.version, detailSide(), st.frames);
+      if (slot === null) break;
+      st.drawing = { at: w.at, version: w.version, slot, rows: 0 };
+    }
+    const d = st.drawing, rows = Math.min(PLATE_SIDE - d.rows, Math.floor(left / PLATE_SIDE)), version = st.versions.shown?.id === d.version ? st.versions.shown : st.versions.pending!;
+    between.show(drawShare(version));
+    if (!drawPlate(st, gpu, d.slot, d.at, [d.rows, d.rows + rows], d.rows === 0)) break;
+    d.rows += rows; left -= rows * PLATE_SIDE; used += rows * PLATE_SIDE;
+    if (d.rows === PLATE_SIDE) { whole.push({ slot: d.slot, at: d.at }); st.drawing = null; }
+  }
+  showShare(st);
+  if (used === 0) return null;
+  st.budget.sent(used, depth, st.frames);
+  return whole;
+}

@@ -1,8 +1,11 @@
-// What is read back from the card: the last picture, the map's classes, and the ground window the waves read.
+// What is read back from the card: the map composed, the map's classes, and the ground window the waves read.
 import { Gpu, Uniforms, notMade } from './gpu';
 import type { FieldWindow } from './field-window';
 import type { MapState } from './map-state';
 import type { GroundWindow, MapPicture } from './map-types';
+import type { Page } from './ground-types';
+import { screenOf } from './map-plan';
+import { cellsOf } from './map-compose';
 import { BIND } from './layout';
 
 /** The window's heights blurred over `WINDOW_BLUR` texels either way (a box, along each axis): the tiles it is read from are
@@ -29,14 +32,18 @@ const WINDOW_MARGIN = 1.3, WINDOW_COARSEST = 3;
 /** A window is read again where the ground's tiles changed since it was drawn (`Land.contents`), no oftener than this, ms. */
 const WINDOW_REFRESH_MS = 1500;
 
-/** The last picture of the map drawn, read back from the card (the GPU's canvas itself is cleared once shown); null:
- * none. */
-export async function lastPicture(st: MapState): Promise<MapPicture | null> {
-  const last = st.last, gpu = st.gpu, { s, ox, oy } = st.cam;
-  if (!last || !gpu) return null;
-  const p = { ...last, t: st.beat.shownOf(last.t) ?? last.t };
-  const box: MapPicture['box'] = [ox + p.x * s, oy + p.y * s, p.w * s, p.h * s];
-  return { w: p.t.w, h: p.t.h, data: await gpu.read(p.t), box };
+/** The map as the screen shows it (its plates, with no live layer over them), composed into a texture of the canvas's pixels and
+ * read back from the card (the GPU's canvas itself is cleared once shown); null: nothing is whole yet. */
+export async function composedPicture(st: MapState): Promise<MapPicture | null> {
+  const gpu = st.gpu, g = st.grid, shown = st.versions.shown, { compose, arrays } = st;
+  if (!gpu || !g || !shown || !compose || !arrays) return null;
+  const sc = screenOf(st, g), w = Math.round(sc.w * sc.dpr), h = Math.round(sc.h * sc.dpr);
+  const t = gpu.texture('picture', w, h, 'rgba8unorm', 1, 1, true);
+  compose.screen(gpu, arrays.colour, cellsOf(st, g, sc, shown.id), sc, 1, t);
+  gpu.submit();
+  const data = await gpu.read(t);
+  gpu.drop(t);
+  return { w, h, data, box: [0, 0, sc.w, sc.h] };
 }
 
 /**
@@ -63,11 +70,19 @@ export function groundWindow(st: MapState, rect: [number, number, number, number
    * moment one is asked for. Called as soon as a tool that draws waves is on. */
 export function warmGroundWindow(st: MapState): void { if (st.gpu) notMade(st.gpu, ['shore']); }
 
+/** The page of the ground a window of `rect` (m: west, north, width, height) is read through: at the depth whose texel is no larger
+ * than the window's own, under the squares it holds. */
+function windowPage(st: MapState, rect: GroundWindow['rect'], n: number): Page {
+  const { meta, map } = st.land!.tiles, [d0, d1] = meta.depths, wide = rect[2] / map.cell_m;
+  const depth = Math.min(Math.max(map.square_depth + Math.ceil(Math.log2(Math.max(n / wide, 1e-9))), d0), d1);
+  return st.land!.tiles.pageFor(depth, [rect[0] / map.cell_m, rect[1] / map.cell_m, (rect[0] + rect[2]) / map.cell_m, (rect[1] + rect[3]) / map.cell_m]);
+}
+
 /** Draw the ground window asked for (`groundWindow`) and read it back, once the card can (the program is made, the ground's
- * tiles and laws are on it). */
-export function readWindow(st: MapState, gpu: Gpu): void {
-  const ask = st.windowAsk!, ground = st.land?.lawBinds(gpu);
-  if (!ground || notMade(gpu, ['shore']).length) return;
+ * tiles and laws are on it). Whether it was drawn. */
+export function readWindow(st: MapState, gpu: Gpu): boolean {
+  const ask = st.windowAsk!, ground = st.land?.lawBinds(gpu, windowPage(st, ask.rect, ask.n));
+  if (!ground || notMade(gpu, ['shore']).length) return false;
   st.windowAsk = null;
   if (st.windowTex?.w !== ask.n) {
     if (st.windowTex) gpu.drop(st.windowTex);
@@ -79,6 +94,7 @@ export function readWindow(st: MapState, gpu: Gpu): void {
   st.windowBusy = true;
   const tiles = st.land?.contents() ?? '', at = performance.now();
   gpu.read(st.windowTex).then(data => { st.windowGot = { rect: ask.rect, n: ask.n, data: smoothHeights(data, ask.n), ground: tiles, at }; st.windowBusy = false; });
+  return true;
 }
 
 /** Draw the classes of the map's squares, a pixel a square, and hand them to those that asked. */

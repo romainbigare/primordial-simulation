@@ -17,7 +17,7 @@ import { COUNT_GAP_PX, COUNT_HIGH_PX, Layout, Layouter, apartFor } from './herd-
 import { COLOURS } from './herd-colours';
 import { BIND, SIGNS_ACROSS, SIGN_BADGE, SIGN_FADE_S, SIGN_MOVE_S, SIGN_PX, SIGN_RING, SIGN_TEXELS } from './layout';
 import type { LiveFrame, LiveLayer } from './live-pass';
-import { MOVE_REST_MS } from './map-policy';
+import { MOVE_REST_MS } from './map-camera';
 import { Priority, schedule } from './schedule';
 import { SignArt, ADVANCES, GLYPH_PAD_PX } from './sign-art';
 import { SIGN_FLOATS, SignList, SignPlan } from './sign-list';

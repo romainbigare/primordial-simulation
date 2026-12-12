@@ -1,0 +1,95 @@
+// The versions of the world the plates are drawn of: a version is the world's frame, the share of the blend between that frame
+// and the one before (a keyframe, between.ts) and the look. Plates of one version are all of one moment, so the screen is never
+// a patchwork of two months. A new version is drawn in the background while the screen shows the last whole; it is committed
+// once every cell in view has a source of it at most one level too soft, and a world change then comes in over the last by one
+// fade over the time to the next keyframe. A look, an edit and every other change that is not the world's own time shows at
+// once. What waits for the map to show the world's frame (`shown`) is told at the commit.
+import { schedule } from './schedule';
+import { between } from './between';
+import { keyOf } from './ground-types';
+import type { PlateAt } from './plate-grid';
+
+/** One version: its number (they grow), the world's frames it is of (`between.frames`), the share of the blend it is drawn
+ * at and the look. */
+export interface Version { id: number; frames: number; share: number; look: string }
+
+/** The longest the world's next frame waits for the map to show the last, ms (`Versions.shown`): a card too slow to commit
+ * it in this time shows it when it can. */
+export const SHOWN_MOST_MS = 1500;
+/** What a version takes of a plate's number: the plate's key (`keyOf`, up to the deepest depth) lies below it, so one number
+ * names a plate of a version. */
+const VERSION_KEY = 2 ** 30;
+
+/** The one number that names the plate `at` of version `version`. */
+export const plateOf = (version: number, at: PlateAt): number => version * VERSION_KEY + keyOf(at.depth, at.x, at.y);
+
+/** The fade of a world change: when it began, ms (performance.now), and how long it takes. */
+interface Fade { at: number; ms: number }
+
+export class Versions {
+  /** The version the screen shows (null before the first is committed), the one being drawn (null: none), and, while a
+   * fade runs, the one it comes in over. */
+  shown: Version | null = null;
+  pending: Version | null = null;
+  old: Version | null = null;
+  private fade: Fade | null = null;
+  /** The time the fade of the pending version takes, ms (0: it shows at once). */
+  private fadeMs = 0;
+  private issued = 0;
+  private waiting: (() => void)[] = [];
+
+  /** The version the plates are drawn of now: the pending one, else the shown. */
+  get current(): Version | null { return this.pending ?? this.shown; }
+
+  /** The numbers of the versions alive: shown, pending, old. */
+  alive(): number[] { return [this.shown, this.pending, this.old].filter((v): v is Version => v !== null).map(v => v.id); }
+
+  /** Begin drawing a version of the world's frames `frames` at `share` in `look`, which comes in over the last in `fadeMs`
+   * (0: at once). One begun before is let go: its plates are never shown. */
+  begin(frames: number, share: number, look: string, fadeMs: number): Version {
+    this.pending = { id: ++this.issued, frames, share, look };
+    this.fadeMs = fadeMs;
+    return this.pending;
+  }
+
+  /** The pending version is whole in view: it is shown, over the last by its fade where it has one. */
+  commit(now: number): void {
+    if (!this.pending) return;
+    this.old = this.fadeMs > 0 && this.shown ? this.shown : null;
+    this.shown = this.pending;
+    this.pending = null;
+    this.fade = this.old ? { at: now, ms: this.fadeMs } : null;
+    this.waiting.splice(0).forEach(go => go());
+  }
+
+  /** How far the fade has come, as the share the shown version covers the old one: 1 where none runs. */
+  faded(now: number): number { return this.fade ? Math.min(1, (now - this.fade.at) / this.fade.ms) : 1; }
+
+  /** Whether a fade runs. */
+  fading(): boolean { return this.fade !== null; }
+
+  /** End a fade that has come to its end; the number of the version it came in over (to let its plates go), else null. */
+  endFade(now: number): number | null {
+    if (!this.fade || this.faded(now) < 1) return null;
+    const old = this.old!.id;
+    this.fade = null; this.old = null;
+    return old;
+  }
+
+  /** A lost context: nothing drawn is left, so the pending version is the first again and nothing fades. */
+  lost(): void { this.shown = this.old = null; this.fade = null; }
+
+  /** Resolves once the pending version is shown, at once where none is pending (`waits` false), or after `SHOWN_MOST_MS`. */
+  whenShown(waits: boolean): Promise<void> {
+    if (!waits) return Promise.resolve();
+    return new Promise<void>(go => {
+      const timer = schedule.after(SHOWN_MOST_MS, () => done());
+      const done = () => { schedule.cancel(timer); this.waiting = this.waiting.filter(w => w !== done); go(); };
+      this.waiting.push(done);
+    });
+  }
+}
+
+/** The share a plate of `v` is drawn at now (`between.show`): its own where the world's frames are the same; where a frame
+ * came since (the blend runs from the frame before it), share 0, which is the version drawn of the frame before at its end. */
+export function drawShare(v: Version): number { return v.frames === between.frames ? v.share : 0; }

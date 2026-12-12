@@ -10,7 +10,7 @@ import { World } from './data';
 import { TakerCell, Takers, readTakers } from './herds';
 import { GroundPoint, GroundTiles } from './ground';
 import { Herd, bodiesOf, cellsOfSquares, coarseHerds, herdAt, marksOfSquare } from './herd-places';
-import { MOVE_REST_MS } from './map-policy';
+import { MOVE_REST_MS } from './map-camera';
 import { Priority, schedule } from './schedule';
 import type { Signs } from './signs';
 import type { Timetable } from './walk/walk-timetable';

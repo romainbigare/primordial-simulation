@@ -9,8 +9,7 @@
 import { Gpu, TOUCH_SCREEN, Texture } from './gpu';
 import { timed } from './cost';
 import { trace } from './trace';
-import { schedule } from './schedule';
-import { animalsAttach, animalsComing, animalsHold, animalsLost } from './animal-store';
+import { animalsAttach, animalsComing, animalsLost } from './animal-store';
 
 /** The strips' files of each group, in its layers' order (web/textures/strips.json, written by the bake tools,
  * bake/split.py and bake/sprites.cjs, and put in the page by build.mjs). */
@@ -66,17 +65,17 @@ const SIDE_FIRST = SIDES[0];
 
 /** The blank texture's layers: an array of white texels (one layer would make a plain texture, not an array). */
 const BLANK_LAYERS = 2;
-/** Layers sent to the GPU a frame at most (each 1.4 MB with its levels at 512 texels a side): the strips go over some
+/** Layers sent to the GPU in one job at most (each 1.4 MB with its levels at 512 texels a side): the strips go over some
  * frames, so no frame stops long for them, and each layer's levels are let go once sent. */
-const LAYERS_A_FRAME = 4;
+const LAYERS_A_JOB = 4;
 /** The GPU the detail is sent to (`sendDetail`) and what hears that a set of its layers is whole. */
-let sending: { gpu: Gpu; sent: () => void } | null = null;
+let sending: { gpu: Gpu; sent: () => void; wake: () => void } | null = null;
 /** A set of layers being loaded (`loadSide`): the set, its number (a later load ends it), side, worker, texture, its layers (0 till
- * the strips' heads are read), those filled, their levels made and not yet sent, and the frame that sends the next;
+ * the strips' heads are read), those filled, their levels made and not yet sent;
  * and for the debug log (trace.ts): when it began, its files' MB, the ms its fetch took and the ms of the page's thread
  * its layers took to send. */
 interface Loading {
-  set: LayerSet; number: number; side: number; worker: Worker | null; t: Texture | null; layers: number; filled: number; made: { layer: number; levels: Uint8Array[] }[]; frame: number;
+  set: LayerSet; number: number; side: number; worker: Worker | null; t: Texture | null; layers: number; filled: number; made: { layer: number; levels: Uint8Array[] }[];
   began: number; mb: number; fetchMs: number; sendMs: number;
 }
 let loads = 0;
@@ -140,7 +139,7 @@ async function fetchDetail(l: Loading): Promise<void> {
   w.onmessage = (e: MessageEvent<{ layer: number; levels: Uint8Array[] }>) => {
     if (e.data.layer < 0) { ahead--; return finished(); }
     l.made.push(e.data);
-    sendSoon(l);
+    sending?.wake();
   };
   w.onerror = e => failed(new Error(e.message || 'its worker failed'));
   let waiting = one();
@@ -156,25 +155,20 @@ async function fetchDetail(l: Loading): Promise<void> {
   l.worker = null;
 }
 
-/** The view's pixels take `e` m of the screen's: load the layers of the side a view `DETAIL_AHEAD` times closer needs
- * (`sideFor`) where they are fine enough to show (`DETAIL_LOAD_E`): a larger set as it comes close, a smaller one once
+/** The plates wanted draw pixels of `e` m (the finest of them): load the layers of the side a view `DETAIL_AHEAD` times closer
+ * needs (`sideFor`) where they are fine enough to show (`DETAIL_LOAD_E`): a larger set as it comes close, a smaller one once
  * it needs `SHRINK` times less. */
-export function detailSeen(e: number): void {
-  seen(DETAIL, e, e / DETAIL_AHEAD < DETAIL_LOAD_E);
+export function detailFor(e: number): void {
+  const want = sideFor(e / DETAIL_AHEAD), have = DETAIL.loading?.side ?? DETAIL.shown?.side;
+  if (want === DETAIL.failedSide) return;
+  if (have === undefined ? e / DETAIL_AHEAD < DETAIL_LOAD_E : want > have || want * SHRINK <= have) loadSide(DETAIL, want);
 }
 
-/** Load the layers of `set` for a view whose pixels take `e` m where it `needs` them, as `detailSeen` says. */
-function seen(set: LayerSet, e: number, needs: boolean): void {
-  const want = sideFor(e / DETAIL_AHEAD), have = set.loading?.side ?? set.shown?.side;
-  if (want === set.failedSide) return;
-  if (have === undefined ? needs : want > have || want * SHRINK <= have) loadSide(set, want);
-}
-
-/** Load the layers of `set` at `side` texels a side; the array drawn from stays till they are whole (`sendSoon`). */
+/** Load the layers of `set` at `side` texels a side; the array drawn from stays till they are whole (`detailUpload`). */
 function loadSide(set: LayerSet, side: number): void {
   trace(`${set.label}-load`, { side, drawn_side: set.shown?.side ?? 0, ended_side: set.loading?.side ?? null });
   stopLoading(set);
-  const l: Loading = { set, number: ++loads, side, worker: null, t: null, layers: 0, filled: 0, made: [], frame: 0, began: performance.now(), mb: 0, fetchMs: 0, sendMs: 0 };
+  const l: Loading = { set, number: ++loads, side, worker: null, t: null, layers: 0, filled: 0, made: [], began: performance.now(), mb: 0, fetchMs: 0, sendMs: 0 };
   set.loading = l;
   fetchDetail(l).catch(e => {
     if (set.loading !== l) return;
@@ -193,28 +187,14 @@ function stopLoading(set: LayerSet): void {
   const l = set.loading;
   if (!l) return;
   l.worker?.terminate();
-  schedule.cancel(l.frame);
   if (l.t) sending?.gpu.drop(l.t);
   set.loading = null;
 }
 
-/** Whether a picture drawn in tiles over many frames holds the bindings it began with (`detailRetain`), and the arrays
- * let go meanwhile, which stay on the GPU till it ends. */
-let retaining = false;
-const retired: Texture[] = [];
-
-/** The array `set` is drawn from is let go (the blank one is drawn from instead); while a picture drawn in tiles holds
- * its bindings (`retaining`) it stays on the GPU, so no tile of that picture reads it let go. */
+/** The array `set` is drawn from is let go (the blank one is drawn from instead). */
 function dropShown(set: LayerSet): void {
-  if (set.shown) (retaining ? retired.push(set.shown.t) : sending?.gpu.drop(set.shown.t));
+  if (set.shown) sending?.gpu.drop(set.shown.t);
   set.shown = null;
-}
-
-/** A picture drawn in tiles begins (`retain`), whose bindings name the array drawn from now: a new set that comes
- * meanwhile does not let it go till the picture ends (`retain` false: the arrays kept are let go). */
-export function detailRetain(retain: boolean): void {
-  retaining = retain;
-  if (!retain) for (const t of retired.splice(0)) sending?.gpu.drop(t);
 }
 
 /** The detail's layers sent to the GPU, and all of the set (none known before the strips' heads are read), and the
@@ -231,16 +211,16 @@ export function detailFailure(): string | null { return detailFailed; }
 /** Whether detail the view asked for is still to come (map.ts `settled` waits for it). */
 export function detailComing(): boolean { return DETAIL.loading !== null || animalsComing(); }
 
-/** Send the detail to `gpu` as its layers come, `LAYERS_A_FRAME` a frame; `sent` hears once a set is whole. */
-export function sendDetail(gpu: Gpu, sent: () => void): void {
-  sending = { gpu, sent };
+/** Send the detail to `gpu`: its layers go in jobs of the map's frame (`detailUpload`), which `wake` asks for as they come;
+ * `sent` hears once a set is whole. */
+export function sendDetail(gpu: Gpu, sent: () => void, wake: () => void): void {
+  sending = { gpu, sent, wake };
   animalsAttach(gpu, sent);
   if (!DETAIL.loading && !DETAIL.shown) loadSide(DETAIL, SIDE_FIRST);
-  if (DETAIL.loading) sendSoon(DETAIL.loading);
 }
 
-/** The side of the layers drawn from now, texels (0: none yet): a drawing whose texel needs a larger side (`sideFor`)
- * is drawn again once this grows. */
+/** The side of the layers drawn from now, texels (0: none yet): a plate whose texel needs a larger side (`sideFor`) is
+ * drawn again once this grows. */
 export function detailSide(): number { return DETAIL.shown?.side ?? 0; }
 
 /** After the GPU lost what it held (its textures are empty again): the set drawn, or being loaded, is loaded anew. */
@@ -252,40 +232,31 @@ export function detailLost(): void {
   if (side !== undefined) loadSide(DETAIL, side);
 }
 
-/** Whether the layers that came wait to be sent to the GPU (the map holds them while the view moves, map-frame.ts `hold`). */
-let held = false;
+/** Whether layers that came wait to be sent to the GPU (`detailUpload`). */
+export function detailWaiting(): boolean { return (DETAIL.loading?.made.length ?? 0) > 0; }
 
-/** Hold the layers that come (`held`), or send them again. */
-export function detailHeld(hold: boolean): void {
-  animalsHold(hold);
-  if (hold === held) return;
-  held = hold;
-  if (!held && DETAIL.loading) sendSoon(DETAIL.loading);
-}
-
-/** Send the next layers of load `l` that came, at the next frame, while they are not held; once all are, draw from
- * them. */
-function sendSoon(l: Loading): void {
-  const s = sending, set = l.set;
-  if (!s || l.frame || !l.made.length || held) return;
-  l.frame = schedule.next(() => timed('detail', () => {
-    l.frame = 0;
-    if (set.loading !== l || held) return;
+/** Send the next `LAYERS_A_JOB` layers that came to the GPU, in one job of the map's frame; once all are, draw from them.
+ * Whether it sent any. */
+export function detailUpload(): boolean {
+  const s = sending, l = DETAIL.loading;
+  if (!s || !l || !l.made.length) return false;
+  timed('detail', () => {
     const t0 = performance.now();
-    l.t ??= s.gpu.texture(set.label, l.side, l.side, DETAIL_FORMAT, l.layers, Math.log2(l.side) + 1);
-    for (const { layer, levels } of l.made.splice(0, LAYERS_A_FRAME)) {
+    l.t ??= s.gpu.texture(DETAIL.label, l.side, l.side, DETAIL_FORMAT, l.layers, Math.log2(l.side) + 1);
+    for (const { layer, levels } of l.made.splice(0, LAYERS_A_JOB)) {
       levels.forEach((d, k) => s.gpu.write(l.t!, d, k, layer));
       l.filled++;
     }
     l.sendMs += performance.now() - t0;
-    if (l.filled < l.layers) return sendSoon(l);
-    dropShown(set);
-    set.shown = { t: l.t, side: l.side };
-    set.loading = null;
+    if (l.filled < l.layers) return;
+    dropShown(DETAIL);
+    DETAIL.shown = { t: l.t, side: l.side };
+    DETAIL.loading = null;
     const ms = (v: number) => Math.round(v);
-    trace(`${set.label}-done`, { side: l.side, layers: l.layers, mb: Math.round(l.mb * 10) / 10, total_ms: ms(performance.now() - l.began), fetch_ms: ms(l.fetchMs), page_send_ms: ms(l.sendMs) });
+    trace(`${DETAIL.label}-done`, { side: l.side, layers: l.layers, mb: Math.round(l.mb * 10) / 10, total_ms: ms(performance.now() - l.began), fetch_ms: ms(l.fetchMs), page_send_ms: ms(l.sendMs) });
     s.sent();
-  }));
+  });
+  return true;
 }
 
 /** The array of `set` on `gpu`: the whole set drawn from, else one white texel a layer (no detail). */

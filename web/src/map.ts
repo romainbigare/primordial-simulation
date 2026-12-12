@@ -1,44 +1,41 @@
-// The map, drawn on the GPU (gpu.ts) at the screen's own pixels: under it the open sea's colour,
-// then the live map from the ground's tiles and the cells' table (land.ts), or a tape's map of squares (fields.ts, a
-// texel a square), then what others draw on the GPU (the plant cover, vegetation.ts).
-// The page's map canvas lies over the GPU's own canvas, takes the pointer, and holds in 2D what is drawn by hand: a globe's lines of latitude, the squares under the pointer and
-// picked, and the scale bar.
-// This file is the map's public face; its parts are `map-*.ts` (map-state.ts says what each holds, map-frame.ts how a
-// frame is chosen).
+// The map, drawn on the GPU (gpu.ts) from plates: pictures of the slow layer (ground, plants, snow, soil) of fixed places of the
+// world at fixed pixel sizes, drawn in the background one job a frame (map-jobs.ts) and composed into the screen at every frame
+// (map-frame.ts, plate-compose.ts); over them what others draw on the GPU (the live layer: animals, flames, floods).
+// The page's map canvas lies over the GPU's own canvas, takes the pointer, and holds in 2D what is drawn by hand: a globe's lines
+// of latitude, the squares under the pointer and picked, and the scale bar.
+// This file is the map's public face; its parts are `map-*.ts` (map-state.ts says what each holds, map-frame.ts how a frame goes).
 import { HeldGpu, openGpu } from './gpu';
 import { schedule } from './schedule';
+import { between } from './between';
 import { Fields } from './fields';
 import { MapLook } from './field-window';
 import { Land } from './land';
-import { between } from './between';
 import type { Fire } from './fire';
 import type { LivePass } from './live-pass';
 import { detailComing, detailLost, sendDetail } from './detail';
 import { Gesture } from './gesture';
 import { Ticks } from './ticks';
-import { MapState } from './map-state';
-import { RINGS } from './map-rings';
+import { cellsInView } from './plate-choice';
+import { type Squares, levelsAt, texelM } from './plate-grid';
+import { PlateArrays } from './plate-draw';
+import { MapState, PLATE_SLOTS } from './map-state';
 import { draw } from './map-frame';
-import { betweenSoon, liveFps, liveWanted, waterWanted } from './map-clock';
-import { beatNow, liveFrame } from './map-compose';
-import { MOVE_REST_MS } from './map-policy';
-import { fit, limit, lookAt, viewMoved, placeUnder, resize, setCovered, setFill, sightAt, viewOf } from './map-camera';
+import { betweenSoon, liveFps, liveWanted } from './map-clock';
+import { coverOf } from './map-compose';
+import { MOVE_REST_MS, fit, limit, lookAt, viewMoved, placeUnder, resize, setCovered, setFill, sightAt, viewOf } from './map-camera';
 import { bindPointer } from './map-pointer';
-import { stopPictures } from './map-pictures';
-import { groundWindow, lastPicture, warmGroundWindow } from './map-readback';
+import { composedPicture, groundWindow, warmGroundWindow } from './map-readback';
+import { current, gridFor, screenOf, staleByDetail } from './map-plan';
 import type { GpuLayer, GroundWindow, MapPicture, View } from './map-types';
 
 export type { GpuLayer, GroundWindow, MapPicture, View } from './map-types';
 export { MOST_DRAWN_PX } from './map-state';
 
-/** The programs a view of a live world draws (the backdrop and the picture shown, the live map, the plants' marks over
- * it, the animals, the signs over them, the moving water's light), made from the page's start in this order, while the world is being made,
- * so no zoom waits for one (a card may take seconds for each, and on WebKit draws no frame meanwhile). The god tools'
- * are made when first used. */
-const LIVE_PROGRAMS = ['backdrop', 'picture', 'land', 'marks', 'reach', 'cover', 'members', 'still', 'lines', 'signs'];
-/** How long the world's next frame waits at most for the sharp picture of the last, ms (`shown`), and how often it
- * looks whether that picture is whole, ms. */
-const SHOWN_MOST_MS = 1500, SHOWN_POLL_MS = 30;
+/** The programs a view of a live world draws (the backdrop, the plates and their trees' depth, the live map, the plants' marks
+ * over it, the animals, the signs over them, the moving water's light), made from the page's start in this order, one a job,
+ * while the world is being made, so no zoom waits for one (a card may take seconds for each, and on WebKit draws no frame
+ * meanwhile). The god tools' are made when first used. */
+const LIVE_PROGRAMS = ['backdrop', 'plates', 'plate_trees', 'land', 'marks', 'reach', 'cover', 'members', 'still', 'lines', 'signs'];
 
 export class MapView {
   private readonly st: MapState;
@@ -46,10 +43,9 @@ export class MapView {
 
   constructor(cv: HTMLCanvasElement, onHover: (i: number) => void, onPick: (i: number) => void, onView: (v: View) => void = () => {}) {
     const st = this.st = new MapState(cv, onHover, onPick, onView, () => draw(st));
-    st.gesture = new Gesture(() => st.cam, c => { st.cam = c; st.fitted = false; viewMoved(st); st.gpuDue = true; }, s => limit(st, s));
+    st.gesture = new Gesture(() => st.cam, c => { st.cam = c; st.fitted = false; viewMoved(st); st.invalidate(); }, s => limit(st, s));
     st.ticks = new Ticks([
-      { fps: () => st.beat.pace.fps(), wants: () => waterWanted(st), run: () => { beatNow(st); } },
-      { fps: () => liveFps(st), wants: () => liveWanted(st), run: () => liveFrame(st) },
+      { fps: () => liveFps(st), wants: () => liveWanted(st), run: () => st.invalidate() },
       { fps: () => liveFps(st), wants: () => !document.hidden && st.live.moving() !== null, run: () => st.live.beat() },
     ]);
     // The GPU's canvas, under the map's canvas.
@@ -60,14 +56,21 @@ export class MapView {
     resize(st);
     between.paced = () => betweenSoon(st);
     document.addEventListener('visibilitychange', () => betweenSoon(st));
-    const restored = () => { stopPictures(st); st.timing = false; st.sharpOf = ''; st.last = st.whole = st.floor = st.fadeFrom = st.fade = null; st.rings = RINGS.map(() => null); st.aroundPart = []; st.fills = []; st.beat.clear(); st.land?.tiles.lost(); st.fire?.stop(null); st.live.lost(); detailLost(); LIVE_PROGRAMS.forEach(name => st.gpu?.warm(name)); st.invalidate(); };
+    const restored = () => {
+      st.store.clear(); st.versions.lost();
+      st.job = null; st.drawing = null; st.plan = null; st.planDue = true; st.pins.clear();
+      st.beat.clear(); st.land?.tiles.lost(); st.fire?.stop(null); st.live.lost(); detailLost();
+      st.warming = [...LIVE_PROGRAMS];
+      st.invalidate();
+    };
     this.ready = Promise.resolve(openGpu(c, restored)).then(g => {
       st.gpu = g;
-      LIVE_PROGRAMS.forEach(name => g?.warm(name));
-      // A new set of the ground's detail: the pictures about the view, begun with the set before (whose bindings name
-      // it), stop; a sharp picture under way, which keeps that set (`detailRetain`), is left to finish and drawn again
-      // over (`draw`'s `again`), and one about to begin draws with the new set; else the map is drawn anew.
-      if (g) sendDetail(g, () => { st.aroundGen++; if (!st.resting && !st.sharpening) stopPictures(st); if (!st.resting) st.invalidate(); });
+      if (g) {
+        st.arrays = new PlateArrays(g, PLATE_SLOTS);
+        st.warming = [...LIVE_PROGRAMS];
+        // A new set of the ground's detail is whole: the plates whose texel needs it are drawn again (an asset: shown at once).
+        sendDetail(g, () => { staleByDetail(st); st.planDue = true; st.invalidate(); }, () => st.redraw());
+      }
       st.invalidate();
       return g;
     });
@@ -87,21 +90,20 @@ export class MapView {
   /** Drawn by another module on the GPU over the map, and on the 2D canvas over it at each redraw. */
   get layer(): GpuLayer | null { return this.st.layer; }
   set layer(l: GpuLayer | null) { this.st.layer = l; }
-  /** The live layer drawn over the picture shown (animals, flames: live-pass.ts). */
+  /** The live layer drawn over the plates shown (animals, flames: live-pass.ts). */
   get live(): LivePass { return this.st.live; }
   /** Fire on the live map (null: none drawn). */
   set fire(f: Fire | null) { this.st.fire = f; }
   set overlay(f: MapState['overlay']) { this.st.overlay = f; }
   /** A tool that paints with the pointer (god mode): see `MapState.paint`. */
   set paint(p: MapState['paint']) { this.st.paint = p; }
-  /** Told the share the map is drawn at whenever it changes. */
-  set onScale(f: () => void) { this.st.onScale = f; }
 
   setWorld(w: number, h: number, cellM: number, globe: { north: number; south: number } | null): void {
     const st = this.st;
     st.w = w; st.h = h; st.cellM = cellM; st.globe = globe;
     st.pick = st.hover = -1;
     resize(st); fit(st);
+    gridFor(st);
   }
 
   /** Draw the map's squares from the fields `fields` makes (made once they are drawn). */
@@ -110,7 +112,8 @@ export class MapView {
     st.map?.drop(st.gpu);
     st.map = null;
     st.mapOf = fields;
-    st.frames++;
+    st.epoch++;
+    gridFor(st);
     st.invalidate();
   }
 
@@ -128,6 +131,7 @@ export class MapView {
   setLand(land: Land | null): void {
     if (this.st.land !== land) this.st.land?.stop(this.st.gpu);
     this.st.land = land;
+    gridFor(this.st);
     this.st.invalidate();
   }
 
@@ -151,72 +155,95 @@ export class MapView {
   /** The place in the middle of the part of the map the controls leave free, squares. */
   sightAt(): [number, number] { return sightAt(this.st); }
 
-  /** The last picture of the map drawn, read back from the card (the GPU's canvas itself is cleared once shown); null:
-   * none. */
-  picture(): Promise<MapPicture | null> { return lastPicture(this.st); }
+  /** The map as the screen shows it (its plates, no live layer over them), read back from the card; null: none is whole yet. */
+  picture(): Promise<MapPicture | null> { return composedPicture(this.st); }
 
   /** The place under css px (x, y) of the map's canvas, squares. */
   placeAt(x: number, y: number): [number, number] { return placeUnder(this.st, x, y); }
 
-  /** The share of the screen's pixels along each axis the map is drawn at now. */
-  get drawnAt(): number { return this.st.pace.share; }
+  /** The time the card takes to draw plates for the whole screen, ms (0: none timed). */
+  get screenMs(): number {
+    const st = this.st, g = st.grid;
+    return g ? st.budget.screenMs(levelsAt(g, st.cam.s * st.drawnDpr()).fine, st.cv.clientWidth * st.cv.clientHeight * st.drawnDpr() ** 2) : 0;
+  }
 
-  /** The time a whole picture of the map takes at the screen's pixels, ms (0: none timed). */
-  get fullMs(): number { return this.st.pace.fullMs; }
+  /** The metres a css pixel takes nearest at or below `mpp` at which the map shows plates texel for texel, so a picture of it
+   * is not resampled (a drawn pixel takes a plate's texel, `MOST_DRAWN_PX` of them a css pixel on a dense screen). */
+  snapMpp(mpp: number): number {
+    const st = this.st, g = st.grid;
+    if (!g) return mpp;
+    const d = st.drawnDpr(), texels = [];
+    for (let depth = g.meta.depths[0]; depth <= g.top; depth++) texels.push(texelM(g, depth) * d);
+    return texels.filter(m => m <= mpp * (1 + 1e-9)).pop() ?? texels[texels.length - 1];
+  }
+
+  /** The area of the screen that no plate reaches (css px squared; never above 0) and the area by levels soft: 0, 1, 2, 3 or more. */
+  cover(): { uncoveredPx: number; softPx: number[] } {
+    const st = this.st, g = st.grid;
+    return g ? coverOf(st, g, screenOf(st, g)) : { uncoveredPx: 0, softPx: [0, 0, 0, 0] };
+  }
+
+  /** How many frames were composed (the screen drawn anew from the plates). */
+  get composed(): number { return this.st.composed; }
+
+  /** The depth of the plates the screen shows now (the finer of the two the zoom mixes), and the number of the last depth. */
+  depthShown(): number {
+    const st = this.st, g = st.grid;
+    return g ? levelsAt(g, st.cam.s * st.drawnDpr()).fine : 0;
+  }
 
   /** Whether the player's hand is on the map: a pointer is down on it (a pan, a pinch), or the view moved a moment ago. */
   handBusy(): boolean { return this.st.gesture.size > 0 || performance.now() - this.st.movedAt < MOVE_REST_MS; }
 
-  /** Draw the map anew at the next frame, on the GPU and over it. */
+  /** Compose the screen anew at the next frame. */
   invalidate(): void { this.st.invalidate(); }
 
-  /** Draw what lies over the map anew at the next frame (the GPU's picture stays). */
+  /** Run a frame at the next animation frame (what lies over the map is drawn at each). */
   redraw(): void { this.st.redraw(); }
 
-  /** Forget the pictures of the area about the view and of the whole map (they show a fire as it was): they are drawn
-   * again once the view rests. The floor stays, shown only where none of them is, till it is drawn again. */
-  forgetAround(): void {
-    const st = this.st;
-    st.rings = RINGS.map(() => null); st.whole = null; st.aroundGen++; st.invalidate();
+  /** Run one frame now: the job that landed is seen, the screen composed, the next job sent (a tool that steps frames itself
+   * calls this in place of the animation frame). */
+  frame(): void {
+    schedule.cancel(this.st.raf);
+    this.st.raf = 0;
+    draw(this.st);
   }
 
-  /** Draw the map anew at the next frame though a sharp picture of this same view is being drawn (`sharpen`, which a
-   * playing world's frames leave to finish): the player changed the world, and sees it at once, drawn whole (at fewer
-   * pixels where the card is slow), so a brush held down, which changes the world every second, never leaves the sharp
-   * picture to finish. The pictures about the view are drawn again once it rests. */
-  showNow(): void {
+  /** The plates under `under` (squares; null: all of the map) are drawn anew, as their picture is not what the world is now (fire's
+   * marks, a trail, a tool's edit): they show till the new are whole, and then at once, with no fade. `now` draws those first:
+   * the player's own change, which he sees at once. */
+  stale(under: Squares | null, now: boolean): void {
     const st = this.st;
-    st.sharpening = null; st.resting = false; st.sharpOf = ''; st.aroundGen++;
-    schedule.cancel(st.sharpTimer);
+    if (!st.grid) return;
+    st.store.stale(st.grid, under);
+    st.hurry = now ? under ?? [0, 0, st.w, st.h] : null;
+    st.planDue = true;
     st.invalidate();
   }
 
   /** Something began that moves in view (a flood's course): the one timer looks at what is wanted of it again. */
   wake(): void { betweenSoon(this.st); }
 
-  /** Once the frame the map was last asked for is whole on the screen: drawn, and where the map is drawn at fewer
-   * pixels than the screen's, its sharp picture drawn too; or after `SHOWN_MOST_MS` where the view moved (a view that
-   * moves is never sharp). The world's worker posts its next frame then (live.ts `drawn`). */
-  async shown(): Promise<void> {
-    const st = this.st, t0 = performance.now();
-    for (;;) {
-      await st.gpu?.idle();
-      // (A sharp picture being drawn is waited for whole, however long its card takes: it shows nothing till then.)
-      if (!(st.gpuDue || st.resting || st.sharpening) || (!st.sharpening && performance.now() - t0 > SHOWN_MOST_MS)) return;
-      await new Promise<void>(go => schedule.after(SHOWN_POLL_MS, () => go()));
-    }
+  /** Once the frame the map was last asked for is shown (its plates whole and the screen composed from them), or after
+   * `SHOWN_MOST_MS`. The world's worker posts its next frame then (live.ts `drawn`). */
+  shown(): Promise<void> {
+    const st = this.st, waits = st.gpu !== null && st.grid !== null && (st.versions.pending !== null || st.keysFor !== between.frames);
+    return st.versions.whenShown(waits);
   }
 
-  /** Whether the picture is whole: no ground tile in view and no detail still to come, no frame due,
-   * drawn, timed or being made sharp (the loading screen lifts, and the picture tool takes its picture, only then). */
+  /** Whether the picture is whole: every plate in view at the depth shown is there of the version shown and with the assets it
+   * needs, no job is in flight, nothing waits to be sent and no fade runs (the loading screen lifts, and the picture tool takes
+   * its picture, only then). */
   settled(): boolean {
-    const st = this.st, tiles = st.land?.tiles;
-    if (tiles && tiles.toCome() > 0) return false;
-    return !detailComing() && !st.gpuDue && !st.raf && !st.timing && !st.resting && !st.sharpening && !st.liveWaiting && !st.live.unread();
+    const st = this.st, g = st.grid, shown = st.versions.shown;
+    if (!st.gpu || !g || !shown) return false;
+    return st.versions.pending === null && st.keysFor === between.frames && !st.versions.fading() && st.job === null && st.drawing === null && !st.raf
+      && !st.warming.length && !detailComing() && !st.liveWaiting && !st.live.unread() && st.asked.length === 0 && st.windowAsk === null
+      && cellsInView(g, screenOf(st, g), levelsAt(g, st.cam.s * st.drawnDpr()).fine).every(p => current(st, g, p, shown.id));
   }
 
-  /** Whether a picture was drawn whole with every program it draws with (none still being made). */
-  programsMade(): boolean { return this.st.last !== null && !this.st.wentWithout; }
+  /** Whether the programs of the live map are made and a version is shown. */
+  programsMade(): boolean { return this.st.versions.shown !== null && !this.st.warming.length && LIVE_PROGRAMS.every(name => this.st.gpu?.ready(name)); }
 
   /** The ground look's accessor for what draws over the map on a GPU of its own (the waves): see `groundWindow`. */
   groundWindow(rect: [number, number, number, number], n: number): GroundWindow | null { return groundWindow(this.st, rect, n); }

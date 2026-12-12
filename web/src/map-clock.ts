@@ -1,86 +1,73 @@
-// What moves in real time while the view stands still: the one timer of the world's blend keyframes, the layer's steps and
-// the animations that beat over the picture (the water's light, the live layer), and the wait for programs not made yet.
+// What moves in real time while the view stands still: the one timer of the world's blend keyframes, the layer's steps and the
+// animations that beat over the plates (the water's light, the live layer); and the versions the keyframes begin.
 import { schedule } from './schedule';
 import { between } from './between';
-import type { Gpu } from './gpu';
-import { MOVE_REST_MS, keyCount } from './map-policy';
-import type { MapState } from './map-state';
-import { faded } from './map-pictures';
+import { levelsAt } from './plate-grid';
+import { type MapState } from './map-state';
 import { viewOf } from './map-camera';
+import { drawShare } from './map-version';
 
-/** How often a frame drawn without a program not made yet looks whether it is made, ms (`drawWhenMade`). */
+/** How often the live layer, drawn at every composed frame, is drawn again where nothing else asks for a frame, looking whether
+ * a program it went without is made, ms. */
 const MADE_POLL_MS = 50;
-
-/** Draw the map anew once the programs `waiting` that the frame just drawn went without are made (looked at every
- * `MADE_POLL_MS`); till then it stays due. So no frame waits for a program to be made: it draws without it. */
-export function drawWhenMade(st: MapState, gpu: Gpu, waiting: string[]): void {
-  schedule.cancel(st.madeTimer);
-  st.wentWithout = waiting.length > 0;
-  if (!waiting.length) return;
-  st.gpuDue = true;
-  const look = () => {
-    if (waiting.every(name => gpu.ready(name))) st.redraw();
-    else st.madeTimer = schedule.after(MADE_POLL_MS, look);
-  };
-  st.madeTimer = schedule.after(MADE_POLL_MS, look);
-}
+/** While the world's frames blend (between.ts) the map is drawn by the numbers at up to `KEYS_MOST` keyframes of the blend, as
+ * many as take the card no more than `KEY_BUDGET` of the blend's time to draw a screenful of plates (`keyCount`); a keyframe
+ * comes in over the last by one fade over the time to the next. */
+const KEYS_MOST = 6, KEY_BUDGET = 0.25;
 
 /** Whether the water moves in real time: the page is seen, the map shows the earth, moving water shows in view (land.ts
- * `watered`), the clock is not held (a picture of the tool, `between.hold`) and the card keeps up (pace.ts
- * `WaterPace`). Then each picture shown is lit at the real time now (`lit`), while the world plays as while it stands
- * still: the water moves as the live layer does, never by the pictures that fade in over each other. */
+ * `watered`), the clock is not held (a picture of the tool, `between.hold`) and the card keeps up (pace.ts `WaterPace`). Then
+ * the plates in view that hold moving water are lit at the real time now (`beat`), while the world plays as while it stands
+ * still: the water moves as the live layer does, never by plates that fade in over each other. */
 export function waterLive(st: MapState): boolean {
   const v = viewOf(st), land = st.land;
   return !document.hidden && !!land && st.look.mode === 'earth' && !st.beat.pace.stopped(performance.now()) && !between.isHeld()
     && land.watered(v.x, v.y, v.w, v.h, st.cellM / (v.s * st.drawnDpr()));
 }
 
-/** Whether the water's own beat draws the screen anew (`beatNow`): the water moves (`waterLive`), the last picture drawn
- * holds moving water, the view rests and no picture comes in over another (each frame of a fade lights its pictures). */
-export function waterWanted(st: MapState): boolean {
-  const last = st.last;
-  return !!last?.motion && last.look === st.lookKey() && performance.now() - st.movedAt >= MOVE_REST_MS && !st.fade && waterLive(st);
+/** The share the plates of the version shown are drawn at, told to the clock for the layers that read it (`between.show`): null
+ * where the blend is done and no fade runs, the clock's own share. */
+export function showShare(st: MapState): void {
+  const v = st.versions.shown;
+  between.show(!v || (v.share >= 1 && !between.running()) ? null : drawShare(v));
 }
 
-/** The keyframe of the world's blend (between.ts) the map shows from now on: the next where it is due, and the picture
- * that follows comes in over the last by an even fade till the clock reaches its share (`fadeMs`). A new frame of the
- * world starts the blend at share 0 (what the screen shows) or, where it is shown at once, at 1. The number of keyframes
- * a blend has (`keyCount`) is set here from what a whole draw costs. Only the world's change fades: where no keyframe
- * is due and a fade runs, the picture drawn (for an asset that came, or a sharper picture) is drawn at the share the
- * screen shows now, so it shows whole at once (`present`) and the next keyframe fades from it. */
+/** How many keyframes a blend has: as many as the card draws a screenful of plates in `KEY_BUDGET` of the time it takes (at most
+ * `KEYS_MOST`), one where nothing was timed yet. */
+export function keyCount(st: MapState): number {
+  const g = st.grid;
+  if (!g) return 1;
+  const ms = st.budget.screenMs(levelsAt(g, st.cam.s * st.drawnDpr()).fine, st.cv.clientWidth * st.cv.clientHeight * st.drawnDpr() ** 2);
+  return Math.min(KEYS_MOST, Math.max(1, Math.floor((KEY_BUDGET * between.length()) / Math.max(ms, 1))));
+}
+
+/** Begin the versions the clock asks for: one for a frame of the world that arrived (at once where the blend does not run: the
+ * world's own edit, a tape's frame; else the first keyframe is the one that comes next), one for each keyframe of the blend that is
+ * due, which comes in over the last in the time to the next (`Between.nextKey`), and one for a look the map is drawn in. */
 export function keyframe(st: MapState): void {
-  const frame = st.keysFor !== between.frames;
-  if (frame) { st.keysFor = between.frames; st.keyShare = between.running() ? 0 : 1; }
-  between.setKeys(keyCount(st));
-  const next = between.nextKey(st.keyShare), running = !frame && st.fade !== null && faded(st) < 1;
-  let shown = st.keyShare;
-  if (frame) st.owed = null;
-  if (next && next.wait <= 0) {
-    // (A key due while a fade runs goes on from it: the share on screen is `keyFrom` to `keyShare` by the fade's own run.)
-    if (!st.fade) st.keyFrom = st.keyDrawn;
-    st.keyShare = shown = next.share; st.fadeMs = next.ms; st.fadeNext(); st.owed = null;
-  } else if (st.owed !== null && !running) {
-    // The key an asset's picture cut short is drawn again, with the asset, and fades in over the time that was left.
-    st.keyFrom = st.keyDrawn; st.fadeMs = st.owed; st.owed = null; st.fadeNext();
-  } else if (running) {
-    shown = st.keyFrom + (st.keyShare - st.keyFrom) * faded(st);
-    st.owed ??= Math.max(st.fade!.ms * (1 - faded(st)), 1);
-    st.invalidate();
+  const frame = st.keysFor !== between.frames, running = between.running(), { versions } = st;
+  if (frame) {
+    st.keysFor = between.frames; st.keyShare = running ? 0 : 1;
+    if (!running || !versions.current) versions.begin(between.frames, st.keyShare, st.lookKey(), 0);
   }
-  st.keyDrawn = shown;
-  between.show(shown >= 1 && !between.running() ? null : shown);
+  between.setKeys(keyCount(st));
+  const next = between.nextKey(st.keyShare);
+  if (next && next.wait <= 0) {
+    st.keyShare = next.share;
+    versions.begin(between.frames, next.share, st.lookKey(), next.ms);
+  } else if (versions.current && versions.current.look !== st.lookKey()) versions.begin(between.frames, versions.current.share, st.lookKey(), 0);
+  showShare(st);
 }
 
-/** Draw the next keyframe of the world's blend when its time comes (between.ts `nextKey`), or the layer's next step
- * where it moves in real time (`GpuLayer.moving`: a gait), whichever is sooner: the one timer of every timed layer, and of the
- * animations that beat over the picture drawn (`ticks`). The page is seen and, for the layer's moves, the map is drawn
- * at the screen's own pixels. */
+/** Draw the next keyframe of the world's blend when its time comes (between.ts `nextKey`), or the layer's next step where it
+ * moves in real time (`GpuLayer.moving`: a gait), whichever is sooner: the one timer of every timed layer, and of the animations
+ * that beat over the plates (`ticks`). The page is seen. */
 export function betweenSoon(st: MapState): void {
   schedule.cancel(st.keyTimer);
   if (document.hidden) return;
   const now = performance.now();
   const next = st.keysFor === between.frames ? between.nextKey(st.keyShare) : null;
-  const step = st.pace.share < 1 ? null : st.layer?.moving?.() ?? null;
+  const step = st.layer?.moving?.() ?? null;
   const drawn = Math.min(next ? next.wait + 1 : Infinity, step === null ? Infinity : step - (now % step) + 1);
   const wait = Math.min(drawn, st.ticks.wait(now));
   if (wait === Infinity) return;
@@ -90,13 +77,12 @@ export function betweenSoon(st: MapState): void {
   });
 }
 
-/** The period, ms, the live layer moves at: where the map is drawn at fewer pixels than the screen's only the layers that move there do, the
- * animals at the slowest step of their pace (`LiveLayer.slow`). */
-const liveStep = (st: MapState): number | null => st.live.moving(st.pace.share < 1);
+/** The period, ms, the live layer moves at (`LiveLayer.moving`). */
+const liveStep = (st: MapState): number | null => st.live.moving();
 
 /** Whether the live layer (animals, flames: live-pass.ts) is drawn again at its own pace: some layer of it moves in view
- * (`LivePass.moving`) and the page is seen; or it went without a program
- * that is not made yet (it is looked at every `MADE_POLL_MS`). */
+ * (`LivePass.moving`) and the page is seen; or it went without a program that is not made yet (it is looked at every
+ * `MADE_POLL_MS`). */
 export function liveWanted(st: MapState): boolean {
   return !document.hidden && (st.liveWaiting || liveStep(st) !== null);
 }

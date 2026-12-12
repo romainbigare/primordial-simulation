@@ -14,7 +14,7 @@ import { Draw, Gpu, Pass, Texture, notMade } from './gpu';
 import { BIND, LINES_ACROSS, LINE_TEXELS } from './layout';
 import { Line, LineList, trekSpeed } from './line-list';
 import type { Box, Sight } from './trail-book';
-import { MOVE_REST_MS } from './map-policy';
+import { MOVE_REST_MS } from './map-camera';
 import type { LiveFrame, LiveLayer } from './live-pass';
 import { spend } from './cost';
 

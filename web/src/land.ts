@@ -36,6 +36,8 @@ const LAND_VEC4S = 9;
 const WATER_SHOWS_E = 75, WATER_PX = 1;
 
 export class Land {
+  /** The page of the ground the live layers over the map read through (map-compose.ts): about the screen, at the depth shown. */
+  screen: Page;
   /** The screen's pixels a css pixel, which the detail drawn is chosen by (map-compose.ts): a picture drawn at fewer
    * pixels and stretched is the same picture, and what is sized in css pixels does not change. */
   drawn = devicePixelRatio;
@@ -76,6 +78,7 @@ export class Land {
     this.rock = new LandRock(tiles, samples);
     this.wind = new LandWind(tiles.map);
     this.told = this.over = version;
+    this.screen = tiles.pageFor(tiles.meta.depths[0], [0, 0, tiles.map.w, tiles.map.h]);
   }
 
   /** The water the floods left standing and the silt they carried out, as the live layer draws them (flood-state.ts
@@ -150,16 +153,16 @@ export class Land {
   }
 
   /** How many times as steep the tiles' slope is read (colour_spot.wgsl `Earth.look`.x, cells.wgsl `Cover.seen`.y), at the
-   * depth `depth` of the page drawn from (`SLOPE_POWER`, `SLOPE_LEAST`; by default the depth the view is drawn at). */
-  slopeRead(depth: number = this.tiles.depth): number {
+   * depth `depth` of the page drawn from (`SLOPE_POWER`, `SLOPE_LEAST`). */
+  slopeRead(depth: number): number {
     const texel = 2 ** (this.tiles.map.square_depth - depth);
     return Math.max(texel ** SLOPE_POWER, SLOPE_LEAST);
   }
 
   /** The bindings land.wgsl reads on `gpu` in view `look` (`lawBinds` and colour.wgsl's), for a draw whose pixels lie as
-   * `frame` says (field-window.ts `frameOf`), reading the ground from `page` (`GroundTiles.pageFor`; by default the view's
-   * page), or null before the first table. */
-  binds(gpu: Gpu, look: MapLook, frame: number[], page: Page = this.tiles.viewPage()): Draw['binds'] | null {
+   * `frame` says (field-window.ts `frameOf`), reading the ground from `page` (`GroundTiles.pageFor`), or null before the first
+   * table. */
+  binds(gpu: Gpu, look: MapLook, frame: number[], page: Page): Draw['binds'] | null {
     const laws = this.lawBinds(gpu, page);
     if (!laws) return null;
     const m = this.tiles.map;
@@ -199,9 +202,9 @@ export class Land {
   /** A terrain sample's side, m. */
   get sampleM(): number { return (this.tiles.map.cell_m * this.tiles.map.w) / this.samples.across; }
 
-  /** The bindings of lib/land.wgsl on `gpu` (its uniforms, the tiles read through `page`, by default the view's, and the
-   * table), or null before the first table. */
-  lawBinds(gpu: Gpu, page: Page = this.tiles.viewPage()): Draw['binds'] | null {
+  /** The bindings of lib/land.wgsl on `gpu` (its uniforms, the tiles read through `page`, and the table), or null before
+   * the first table. */
+  lawBinds(gpu: Gpu, page: Page): Draw['binds'] | null {
     if (!this.data) return null;
     const m = this.tiles.map;
     if (this.tex && this.tex.h !== 2 * this.rows) { gpu.drop(this.tex); this.tex = null; }
@@ -221,7 +224,7 @@ export class Land {
   /** What the draws that read the live map's laws read (`lawBinds`) as it stands, as text, but for its real time (the
    * water's motion): it changes with what was sent to the GPU, the depth drawn, the pixels the detail is
    * chosen by and the share between the frames (between.ts). */
-  contents(): string { return [this.written + this.flows.written + this.rock.written + this.wind.written, this.tiles.written, this.tiles.depth, this.drawn, between.now().share].join(); }
+  contents(): string { return [this.written + this.flows.written + this.rock.written + this.wind.written, this.tiles.arrivals, this.drawn, between.now().share].join(); }
 
   stop(gpu: Gpu | null): void {
     this.tiles.stop(gpu);

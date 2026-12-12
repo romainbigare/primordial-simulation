@@ -1,12 +1,16 @@
 // The camera: what part of the map the screen shows, where a pointer lands on it, and the moves that set it (fit, zoom, a
 // flight to a place).
 import { schedule } from './schedule';
-import { MOVE_REST_MS } from './map-policy';
 import type { MapState } from './map-state';
 import type { View } from './map-types';
 
 /** The most pixels a metre takes on screen, and the least share of the fit's that a zoom out takes the map to. */
-const MOST_PX_PER_M = 80, LEAST_ZOOM = 0.5;
+export const MOST_PX_PER_M = 80;
+const LEAST_ZOOM = 0.5;
+
+/** While a pointer is down on the map, or the view moved within this long, ms, it moves (`MapView.handBusy`): the frame
+ * sends jobs the card finishes within one frame, not two (plate-queue.ts `Budget`), and no program is begun. */
+export const MOVE_REST_MS = 120;
 
 /** How long a flight of the camera to a place takes, ms (`lookAt`). */
 const LOOK_MS = 900;
@@ -80,9 +84,7 @@ export function cellAt(st: MapState, px: number, py: number): number {
 
 /** The view moved now. */
 export function viewMoved(st: MapState): void {
-  const now = performance.now();
-  if (now - st.movedAt >= MOVE_REST_MS) st.movedDrawAt = now;
-  st.movedAt = now;
+  st.movedAt = performance.now();
   st.painterMoved();
 }
 
