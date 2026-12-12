@@ -107,6 +107,14 @@ const LINE_PATH = 1;
 const LINE_FADE_S = 1.0;
 // A trek's line fades away this many real seconds after its head passed (lines.wgsl, treks.ts).
 const TREK_FADE_S = 8.0;
+// The texels across the content of a plate of the slow layer (plates.wgsl, plate-grid.ts).
+const PLATE_PX = 256;
+// The texels of the world beyond a plate's content kept along each of its edges, so a bilinear read across a border is exact (plates.wgsl, plate-grid.ts).
+const PLATE_GUTTER = 1;
+// The cells of one row of the plates' data texture (lib/plate_cells.wgsl, plate-compose.ts).
+const PLATE_CELLS_ACROSS = 256;
+// The texels a cell takes in the plates' data texture (lib/plate_cells.wgsl, plate-compose.ts).
+const PLATE_CELL_TEXELS = 4;
 // The levels of the head of a grazing body, hold after hold of its round: 0 in the grass, 1 and 2 lifted, `GRAZE_UP` right up (lib/herd_poses.wgsl, walk-keys.ts).
 const GRAZE_LEVEL_N = 13;
 const GRAZE_LEVEL = array<i32, 13>(0, 1, 0, 1, 0, 1, 0, 1, 2, 3, 2, 1, 0);

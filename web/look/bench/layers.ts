@@ -9,6 +9,7 @@ import type { Scene } from './scene';
 import { gpuLayers } from './gpu-layers';
 import { lines } from './lines';
 import { members } from './members';
+import { plates } from './plates';
 import { signs } from './signs';
 import { treks } from './treks';
 
@@ -22,6 +23,8 @@ export interface BenchLive extends LiveLayer {
   drop?(): void;
   /** Whether what it lays out is made (the bench draws once, then waits for it, before the pictures). */
   ready?(): boolean;
+  /** What it says about the picture just drawn, once it has checked it (the bench prints it): the plates' layer reads its screen back. */
+  notes?(): Promise<string | null>;
 }
 
 /** A program of the live layer, fed by the scene. */
@@ -35,4 +38,4 @@ export interface BenchLayer {
 }
 
 /** The layers, first drawn first. */
-export const LAYERS: BenchLayer[] = [members, lines, signs, treks, gpuLayers];
+export const LAYERS: BenchLayer[] = [plates, members, lines, signs, treks, gpuLayers];

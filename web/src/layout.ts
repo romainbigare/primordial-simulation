@@ -155,6 +155,14 @@ export const LINE_PATH = 1;
 export const LINE_FADE_S = 1.0;
 /** A trek's line fades away this many real seconds after its head passed (lines.wgsl, treks.ts). */
 export const TREK_FADE_S = 8.0;
+/** The texels across the content of a plate of the slow layer (plates.wgsl, plate-grid.ts). */
+export const PLATE_PX = 256;
+/** The texels of the world beyond a plate's content kept along each of its edges, so a bilinear read across a border is exact (plates.wgsl, plate-grid.ts). */
+export const PLATE_GUTTER = 1;
+/** The cells of one row of the plates' data texture (lib/plate_cells.wgsl, plate-compose.ts). */
+export const PLATE_CELLS_ACROSS = 256;
+/** The texels a cell takes in the plates' data texture (lib/plate_cells.wgsl, plate-compose.ts). */
+export const PLATE_CELL_TEXELS = 4;
 /** The levels of the head of a grazing body, hold after hold of its round: 0 in the grass, 1 and 2 lifted, `GRAZE_UP` right up (lib/herd_poses.wgsl, walk-keys.ts). */
 export const GRAZE_LEVEL = [0, 1, 0, 1, 0, 1, 0, 1, 2, 3, 2, 1, 0] as const;
 /** The units of the round (`GRAZE_UNITS`, a half second each) each hold of `GRAZE_LEVEL` lasts; they add up to `GRAZE_UNITS`. */
@@ -176,4 +184,4 @@ export const TABLE_PLANES = 7;
 /** The number of a square's table where its saturation index goes: the first past the core's row. */
 export const TABLE_SATURATED_AT = 11;
 /** The binding number of each name a shader binds (the shaders' own text), by the name camel-cased. */
-export const BIND = { animalLookup: 41, animalsTex: 40, areas: 13, atlas: 9, backdrop: 1, bodies: 4, brush: 2, cloudSampler: 9, cloudTex: 8, course: 33, courseMore: 35, courseSilt: 36, courseState: 34, cover: 1, coverFieldSampler: 16, coverFieldTex: 15, coverLook: 14, detailSampler: 21, detailTex: 20, draw: 0, earth: 1, felling: 37, fellingTex: 38, fineTex: 7, fire: 27, fireSampler: 26, fireTex: 25, floodTex: 30, flows: 17, groundField: 8, heightField: 2, herds: 3, insideField: 7, keep: 3, keys: 39, kinds: 4, land: 8, lines: 1, linesTex: 2, marksBox: 22, marksKind: 5, marksReach: 23, marksShows: 6, marksSnow: 7, matterField: 3, motionA: 2, motionB: 3, noiseGradients: 29, others: 24, pages: 10, pick: 3, picture: 1, pictureSampler: 2, rockField: 18, seaTex: 6, shower: 2, signData: 2, signGlyphs: 5, signGlyphsSampler: 6, signIcons: 3, signIconsSampler: 4, signs: 1, smokeTex: 28, smoothSampler: 6, still: 4, storm: 2, surgeTex: 5, table: 12, tileOf: 11, treesRead: 19, treesTex: 31, viewField: 5, waterSampler: 4, waterTex: 3, waves: 2, windSampler: 32, windTex: 31, window: 2 } as const;
+export const BIND = { animalLookup: 41, animalsTex: 40, areas: 13, atlas: 9, backdrop: 1, bodies: 4, brush: 2, cloudSampler: 9, cloudTex: 8, course: 33, courseMore: 35, courseSilt: 36, courseState: 34, cover: 1, coverFieldSampler: 16, coverFieldTex: 15, coverLook: 14, detailSampler: 21, detailTex: 20, draw: 0, earth: 1, felling: 37, fellingTex: 38, fineTex: 7, fire: 27, fireSampler: 26, fireTex: 25, floodTex: 30, flows: 17, groundField: 8, heightField: 2, herds: 3, insideField: 7, keep: 3, keys: 39, kinds: 4, land: 8, lines: 1, linesTex: 2, marksBox: 22, marksKind: 5, marksReach: 23, marksShows: 6, marksSnow: 7, matterField: 3, motionA: 2, motionB: 3, noiseGradients: 29, others: 24, pages: 10, pick: 3, picture: 1, pictureSampler: 2, plateCells: 1, plateColour: 2, plateColourSampler: 3, plateDepth: 2, rockField: 18, seaTex: 6, shower: 2, signData: 2, signGlyphs: 5, signGlyphsSampler: 6, signIcons: 3, signIconsSampler: 4, signs: 1, smokeTex: 28, smoothSampler: 6, still: 4, storm: 2, surgeTex: 5, table: 12, tileOf: 11, treesRead: 19, treesTex: 31, viewField: 5, waterSampler: 4, waterTex: 3, waves: 2, windSampler: 32, windTex: 31, window: 2 } as const;

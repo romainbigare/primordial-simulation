@@ -10,7 +10,7 @@ use std::collections::BTreeMap;
 use view::layout::{numbers, records, Number};
 
 /// Numbers only the page holds, in both its languages: name, the one-line doc, the value.
-const PAGE_NUMBERS: [(&str, &str, Number); 47] = [
+const PAGE_NUMBERS: [(&str, &str, Number); 51] = [
     ("KEYS_ACROSS", "The keys of one row of the key texture (members.wgsl).", Number::Whole(64)),
     ("KEY_TEXELS", "The texels a key takes in the key texture (members.wgsl).", Number::Whole(3)),
     ("KEYS_EPOCH_S", "The epoch the times of keys are told from moves on by this many real seconds (walk-keys.ts); a sway or a round of a whole number of cycles in it runs on across epochs (members.wgsl).", Number::Real(1024.0)),
@@ -82,6 +82,14 @@ const PAGE_NUMBERS: [(&str, &str, Number); 47] = [
     ("LINE_PATH", "The class of a line that is a path inside a square (lines.wgsl, line-list.ts).", Number::Whole(1)),
     ("LINE_FADE_S", "A line fades in, or out, over this many real seconds (lines.wgsl, line-list.ts).", Number::Real(1.0)),
     ("TREK_FADE_S", "A trek's line fades away this many real seconds after its head passed (lines.wgsl, treks.ts).", Number::Real(8.0)),
+    ("PLATE_PX", "The texels across the content of a plate of the slow layer (plates.wgsl, plate-grid.ts).", Number::Whole(256)),
+    (
+        "PLATE_GUTTER",
+        "The texels of the world beyond a plate's content kept along each of its edges, so a bilinear read across a border is exact (plates.wgsl, plate-grid.ts).",
+        Number::Whole(1),
+    ),
+    ("PLATE_CELLS_ACROSS", "The cells of one row of the plates' data texture (lib/plate_cells.wgsl, plate-compose.ts).", Number::Whole(256)),
+    ("PLATE_CELL_TEXELS", "The texels a cell takes in the plates' data texture (lib/plate_cells.wgsl, plate-compose.ts).", Number::Whole(4)),
 ];
 
 /// The layers of the cover field after the lattices' own, in the order the field lays them: the name the page's

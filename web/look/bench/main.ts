@@ -113,4 +113,4 @@ function frame(t: number): string {
   return out.toDataURL('image/png');
 }
 
-(window as unknown as { bench: unknown }).bench = { load, frame, memory: () => bench?.gpu.memory() ?? [], about: () => bench?.gpu.about() ?? '' };
+(window as unknown as { bench: unknown }).bench = { load, frame, notes: async () => (await Promise.all(bench!.layers.map(l => l.notes?.()))).filter(n => n), memory: () => bench?.gpu.memory() ?? [], about: () => bench?.gpu.about() ?? '' };
