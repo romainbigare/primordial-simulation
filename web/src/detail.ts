@@ -77,8 +77,8 @@ interface Loading {
 }
 let loads = 0;
 
-/** A cut-out texel shows where its cover is at least this (tex.wgsl `model_texel`, of the trees; detail-worker.ts
- * keeps it so in the mips). */
+/** A tree's texel shows where its cover passes this (models.wgsl `dense_cover`, with an edge a pixel wide; detail-worker.ts
+ * keeps the share of texels that pass it in the mips). */
 const CUT = 128;
 /** The detail's texels are sRGB: the GPU reads them as light, and blends and filters them in light (tex.wgsl). */
 const DETAIL_FORMAT = 'rgba8unorm-srgb';

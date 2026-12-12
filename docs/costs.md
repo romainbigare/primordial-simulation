@@ -114,7 +114,7 @@ than the 1.5 s a held meteor shower waits between settles; at 32 it is not.
 
 The page numbers are made with software GL (llvmpipe), which gives no GPU time a frame (`gpu` reads `-`), and with the
 programs still being made, so the time of a month in the page itself was 1.2 to 1.8 s. The GPU memory of the detail
-(photographs and plants) adds up to 63 MB on a phone (`web/src/detail.ts`; 87 MB with the animals) once the view comes close. The animals' sprites
+(photographs and plants) adds up to 63 MB on a phone (`web/src/detail.ts`; 87 MB with the animals) once the view comes close, and 255 MB on a desktop. The 102 layers of the trees are 34 MB of the phone's, and would be 136 MB at 512 texels (1.4 MB a layer with its levels, 0.35 MB at 256), so a phone keeps 256 for them. The animals' sprites
 are one array of their own (`web/src/animal-store.ts`): 19 layers of 512 texels with 2 levels on a phone (23.75 MiB) and 18 of 1024 with 3 levels on a desktop (94.5 MiB), on the card only while an animal stands within one view of the view and for a minute after; the packs of the animals in view load at the size their length on the screen needs, the largest on the screen first. Their files (`animals/<name>-<pack>-<size>.png`, premultiplied light shelved in packs) are 91.6 MB in all (142 files); the page fetches the packs it needs. The trees' depth is kept for the picture shown and the
 one drawn into only; the pictures about the view write none.
 
