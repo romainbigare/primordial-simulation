@@ -462,8 +462,8 @@ async function main() {
 }
 
 /** The names of the columns of the log's `book` (page.mjs `book`): jobs sent by kind (cost.ts `BOOK.jobs`), then ms of composing
- * and ms of making programs on the page's thread. */
-const BOOK_COLUMNS = ['plate', 'ground', 'detail', 'readback', 'program', 'beat', 'compose ms', 'programs ms'];
+ * ms of making programs on the page's thread, then the ms the thread spent making and sending a job of each kind (cost.ts `BOOK.sendMs`). */
+const BOOK_COLUMNS = ['plate', 'ground', 'detail', 'readback', 'program', 'beat', 'compose ms', 'programs ms', 'send plate ms', 'send ground ms', 'send detail ms', 'send readback ms', 'send program ms', 'send beat ms'];
 /** How many of the longest frame gaps the report names, each with what the page did between its two frames. */
 const GAPS_NAMED = 8;
 

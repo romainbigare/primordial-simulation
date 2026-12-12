@@ -32,8 +32,12 @@ const BEACH_M = 5;
 const LAND_VEC4S = 9;
 /** The surface of water moves with the real time (lib/motion.wgsl, lib/running.wgsl) as far as a pixel can take: a body of
  * standing liquid's gust lanes (water.wgsl `GUST_LANE_M`, 450 m wide) show from 6 pixels wide (`SWAY_PX`), so to `WATER_SHOWS_E`
- * m a pixel; a channel's rolls (running.wgsl `ROLL_LONGEST_M`) to the same on water at least `WATER_PX` pixels wide. */
+ * m a pixel; a channel's rolls (running.wgsl `ROLL_LONGEST_M`) to the same on water at least `WATER_PX` pixels wide and as wide as the shortest roll. */
 const WATER_SHOWS_E = 75, WATER_PX = 1;
+/** The shortest roll of a channel's water, m (running.wgsl `ROLL_LONGEST_M` halved `ROLL_OCTAVES` - 1 times): a bed narrower than a roll shows no motion. */
+const ROLL_SHORTEST_M = 8;
+/** The points a side of the grid the liquid of a square is looked for at, in the part of the square in view. */
+const LIQUID_GRID = 5;
 
 export class Land {
   /** The page of the ground the live layers over the map read through (map-compose.ts): about the screen, at the depth shown. */
@@ -183,19 +187,33 @@ export class Land {
     return { [BIND.detailTex]: groundDetail(gpu), [BIND.detailSampler]: 'tile', [BIND.windTex]: this.wind.texture(gpu, wind), [BIND.windSampler]: 'smooth' };
   }
 
-  /** Whether water that moves lies in the window of squares from (`x`, `y`), `w` x `h` of them, where a pixel takes `e` m:
-   * a channel whose bed is `WATER_PX` pixels wide (the bed's width by the channel law at the flood's discharge; the
-   * water fills most of it), or a square that holds liquid, while a pixel takes no more than `WATER_SHOWS_E` m. */
+  /** Whether water that moves lies in the window of squares from (`x`, `y`), `w` x `h` of them, where a pixel takes `e` m, while a pixel takes no
+   * more than `WATER_SHOWS_E` m: a square that holds liquid and shows it in the part of it in view (`liquidShows`), or a channel whose bed is as wide as
+   * `WATER_PX` pixels and as the shortest roll (`ROLL_SHORTEST_M`; the bed's width by the channel law at the flood's discharge, the water fills most of it). */
   watered(x: number, y: number, w: number, h: number, e: number): boolean {
     if (e > WATER_SHOWS_E) return false;
     const s = this.samples, per = s.across / this.tiles.map.w, l = this.laws, W = this.tiles.map.w;
     const sx0 = Math.max(0, Math.floor(x)), sx1 = Math.min(W - 1, Math.ceil(x + w)), sy0 = Math.max(0, Math.floor(y)), sy1 = Math.min(this.tiles.map.h - 1, Math.ceil(y + h));
-    for (let r = sy0; r <= sy1; r++) for (let c = sx0; c <= sx1; c++) if (this.liquid[r * W + c]) return true;
-    // The discharge whose bed is `WATER_PX` pixels wide.
-    const least = (WATER_PX * e / l.channel_width) ** (1 / l.channel_width_exp) / l.flood;
+    for (let r = sy0; r <= sy1; r++) for (let c = sx0; c <= sx1; c++) if (this.liquid[r * W + c] && this.liquidShows(c, r, x, y, w, h)) return true;
+    // The discharge whose bed is wide enough to roll.
+    const least = (Math.max(WATER_PX * e, ROLL_SHORTEST_M) / l.channel_width) ** (1 / l.channel_width_exp) / l.flood;
     const x0 = Math.max(0, Math.floor(x * per)), x1 = Math.min(s.across - 1, Math.ceil((x + w) * per));
     const y0 = Math.max(0, Math.floor(y * per)), y1 = Math.min(s.down - 1, Math.ceil((y + h) * per));
     for (let r = y0; r <= y1; r++) for (let c = x0; c <= x1; c++) if (this.flows.dischargeAt(r * s.across + c) >= least) return true;
+    return false;
+  }
+
+  /** Whether the liquid of square (`c`, `r`) shows in the part of it the window of squares from (`x`, `y`), `w` x `h`, holds: at once where the window covers
+   * the whole square, else where the ground at a grid of `LIQUID_GRID` points of that part stands under liquid (a point no tile holds yet counts as liquid). */
+  private liquidShows(c: number, r: number, x: number, y: number, w: number, h: number): boolean {
+    const x0 = Math.max(c, x), x1 = Math.min(c + 1, x + w), y0 = Math.max(r, y), y1 = Math.min(r + 1, y + h);
+    if (x1 < x0 || y1 < y0) return false;
+    if (x0 === c && x1 === c + 1 && y0 === r && y1 === r + 1) return true;
+    const m = this.tiles.map.cell_m, n = LIQUID_GRID;
+    for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
+      const liquid = this.tiles.liquidAt(m * (x0 + ((x1 - x0) * (i + 0.5)) / n), m * (y0 + ((y1 - y0) * (j + 0.5)) / n));
+      if (liquid === null || liquid > 0) return true;
+    }
     return false;
   }
 

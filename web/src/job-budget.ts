@@ -67,5 +67,10 @@ export class JobBudget {
   screenMs(depth: number, px: number): number { return (this.cost.get(`plate:${depth}`) ?? 0) * px; }
 }
 
+/** The items of `items` a job of `limit` units holds, the one lit longest ago first (`age`: when it was last drawn, smaller is older), each taking `each` units; the first always, so a job is never empty. */
+export function oldestWithin<T>(items: T[], age: (item: T) => number, each: number, limit: number): T[] {
+  return [...items].sort((a, b) => age(a) - age(b)).slice(0, Math.max(1, Math.floor(limit / each)));
+}
+
 const modeOf = (work: Work, moving: boolean): string => `${work}:${moving ? 'm' : 'r'}`;
 const slotOf = (work: Work, key: number, moving: boolean): string => `${work}:${key}:${moving ? 'm' : 'r'}`;

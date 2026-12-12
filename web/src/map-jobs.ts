@@ -3,7 +3,7 @@
 // map's classes or of a ground window, or a program made. The next is sent only once the fence of the last was seen (at the start
 // of a frame, `landJob`), so a frame composed behind a job waits for it alone, and no timer polls the card.
 import type { HeldGpu } from './gpu';
-import type { Sent, Work } from './job-budget';
+import { oldestWithin, type Sent, type Work } from './job-budget';
 import { BOOK, spend } from './cost';
 import { between } from './between';
 import { detailSide, detailUpload, detailWaiting } from './detail';
@@ -44,29 +44,40 @@ export function landJob(st: MapState): boolean {
   return true;
 }
 
-/** Send the one job the frame may: the first of a ground tile that came, a read asked for, the plates the plan wants (the
- * cover first), the detail's layers, a program asked for (not while the view moves). Null where there is nothing to send. */
-export function sendJob(st: MapState, gpu: HeldGpu, plan: Plan | null): Job | null {
-  const sent = (kind: JobKind, whole: Job['whole'] = [], cost: Sent | null = null, fence = gpu.job()): Job => { spend(BOOK.jobs[kind], 1); return { kind, fence, frame: st.frames, whole, cost }; };
-  const bytes = (work: Work, send: (limit: number) => number): Job | null => {
+/** The job `kind` sent: its fence behind all that was sent so far, and the ms of the page's thread since `began` spent making it. */
+function sentJob(st: MapState, gpu: HeldGpu, began: number, kind: JobKind, whole: Job['whole'] = [], cost: Sent | null = null, fence = gpu.job()): Job {
+  spend(BOOK.jobs[kind], 1);
+  spend(BOOK.sendMs[kind], performance.now() - began);
+  return { kind, fence, frame: st.frames, whole, cost };
+}
+
+/** Send the job of uploads the frame may, at its start, after the job before landed: the ground tiles that came, else the detail's layers. The two write
+ * textures the screen's draws read, and a write to a texture the card is still reading waits for it: at the frame's start the card has finished all
+ * that was sent before the last job's fence, which is behind the last composed frame. Null where there is nothing to send. */
+export function sendUpload(st: MapState, gpu: HeldGpu): Job | null {
+  const began = performance.now(), bytes = (work: Work, send: (limit: number) => number): Job | null => {
     const asked = st.budget.units(work, 0, moving(st)), units = send(asked);
     if (units === 0) return null;
     gpu.submit();
-    return sent(work as JobKind, [], st.budget.sent(work, 0, units, asked, moving(st), performance.now()));
+    return sentJob(st, gpu, began, work, [], st.budget.sent(work, 0, units, asked, moving(st), performance.now()));
   };
   gpu.begin();
-  const ground = st.land && bytes('ground', limit => st.land!.tiles.upload(gpu, limit));
-  if (ground) return ground;
-  if (readJob(st, gpu)) { gpu.submit(); return sent('readback'); }
+  return (st.land && bytes('ground', limit => st.land!.tiles.upload(gpu, limit))) || (detailWaiting() ? bytes('detail', detailUpload) : null);
+}
+
+/** Send the job of draws the frame may, after the screen was composed: a read asked for, the plates the plan wants (the cover first), the light of the moving
+ * water, a program asked for (not while the view moves). Null where there is nothing to send. */
+export function sendDraw(st: MapState, gpu: HeldGpu, plan: Plan | null): Job | null {
+  const began = performance.now();
+  gpu.begin();
+  if (readJob(st, gpu)) { gpu.submit(); return sentJob(st, gpu, began, 'readback'); }
   const plates = plan && platesJob(st, gpu, plan);
-  if (plates) { gpu.submit(); return sent('plate', plates.whole, plates.cost); }
+  if (plates) { gpu.submit(); return sentJob(st, gpu, began, 'plate', plates.whole, plates.cost); }
   const beat = plan && beatJob(st, gpu, plan);
-  if (beat) { gpu.submit(); return sent('beat', [], beat); }
-  const detail = detailWaiting() && bytes('detail', detailUpload);
-  if (detail) return detail;
+  if (beat) { gpu.submit(); return sentJob(st, gpu, began, 'beat', [], beat); }
   let name = moving(st) ? undefined : st.warming.shift();
   while (name !== undefined && gpu.ready(name)) name = st.warming.shift();
-  if (name !== undefined) { gpu.warm(name); return sent('program', [], null, { landed: () => gpu.ready(name) }); }
+  if (name !== undefined) { gpu.warm(name); return sentJob(st, gpu, began, 'program', [], null, { landed: () => gpu.ready(name) }); }
   return null;
 }
 
@@ -86,10 +97,9 @@ export function lightWater(st: MapState, gpu: HeldGpu, sc: Screen, due: (slot: n
   const { arrays, land, beat, versions } = st, shown = versions.shown, g = st.grid;
   if (!arrays || !land || !g || !shown) return 0;
   const age = (slot: number) => beat.litAtSlot(slot) ?? -Infinity;
-  const slots = [...new Set(cellsOf(st, g, sc, shown.id).map(c => c.fine.slot))].filter(slot => arrays.water(slot) !== null && due(slot)).sort((a, b) => age(a) - age(b));
+  const water = [...new Set(cellsOf(st, g, sc, shown.id).map(c => c.fine.slot))].filter(slot => arrays.water(slot) !== null && due(slot));
   let used = 0;
-  for (const slot of slots) {
-    if (used > 0 && used + PLATE_SIDE ** 2 > limit) break;
+  for (const slot of oldestWithin(water, age, PLATE_SIDE ** 2, limit)) {
     if (beat.light(gpu, land, arrays, slot, arrays.takeLit(slot, st.frames), st.cellM)) used += PLATE_SIDE ** 2;
     else { arrays.dropLit(slot); break; }
   }

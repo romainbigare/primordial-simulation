@@ -61,3 +61,10 @@ test('a depth that costs more takes more time for the same pixels', () => {
   assert.ok(b.screenMs(12, 1e6) > b.screenMs(8, 1e6) && b.screenMs(8, 1e6) > 0);
   assert.equal(b.screenMs(5, 1e6), 0);
 });
+
+test('a beat lights at most the plates the budget holds, the one lit longest ago first, and one at least', () => {
+  const lit = new Map([[1, 500], [2, 100], [3, 300], [4, 200]]), age = s => lit.get(s), each = 100;
+  assert.deepEqual(P.oldestWithin([1, 2, 3, 4], age, each, 250), [2, 4]);
+  assert.deepEqual(P.oldestWithin([1, 2, 3, 4], age, each, 1e9), [2, 4, 3, 1]);
+  assert.deepEqual(P.oldestWithin([1, 2, 3, 4], age, each, 10), [2], 'a job is never empty');
+});
