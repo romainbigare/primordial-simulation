@@ -1,16 +1,43 @@
-// What the page spends, for the cost line (numbers.ts `showCost`): amounts (ms of the page's thread, frames, tiles, ...)
-// summed by name over one whole second, and the last whole second's sums, per second.
+// What the page spends, for the cost line (numbers.ts `showCost`) and the debug log (debug-watch.ts): amounts (ms of the
+// page's thread, frames, tiles, ...) summed by name over one whole second, and the last whole second's sums, per second;
+// and the most of each timed name in that second.
 
 /** The time the sums are taken over, ms. */
 const COST_WINDOW_MS = 1000;
 let sums = new Map<string, number>(), lastSums = new Map<string, number>(), sumsSince = performance.now();
+let tops = new Map<string, number>(), lastTops = new Map<string, number>();
+/** The sum of each name since the page began (a gesture's share of it is the difference of two readings). */
+const totals = new Map<string, number>();
+
+/** The names of the sums the map's plates keep (the parts that do the work call `spend` and `timed` with them; the debug log
+ * reads them, debug-plates.ts). */
+export const BOOK = {
+  /** ms of the page's thread in one composed frame (`timed`; a count of frames with it). */
+  compose: 'compose',
+  /** GL draw calls sent by the composed frames. */
+  drawCalls: 'draw calls',
+  /** Jobs sent, by kind (one GL submission and its fence each). */
+  jobs: { plate: 'job plate', ground: 'job ground', detail: 'job detail', readback: 'job readback', program: 'job program', beat: 'job beat' },
+  /** Jobs that landed on the next frame, the one after, the third, later (the GPU time a card can give). */
+  landed: ['landed 1', 'landed 2', 'landed 3', 'landed more'],
+  /** Pixels of plates drawn (a count; the log says megapixels a second). */
+  plateMp: 'plate px',
+  /** Plates dropped to make room. */
+  evicted: 'evicted',
+  /** Fences looked at, and the animation frames they were looked at in. */
+  fences: 'fences',
+  /** ms from a world frame to the commit of its version (`timed`-like: `spend` of the ms and of one). */
+  commit: 'commit',
+} as const;
 
 /** Close the second once it is over: its sums, per second, are the last ones. */
 function rollCost(): void {
   const now = performance.now();
   if (now - sumsSince < COST_WINDOW_MS) return;
   lastSums = new Map([...sums].map(([key, v]) => [key, (v * 1000) / (now - sumsSince)]));
+  lastTops = tops;
   sums = new Map();
+  tops = new Map();
   sumsSince = now;
 }
 
@@ -18,7 +45,11 @@ function rollCost(): void {
 export function spend(key: string, amount: number): void {
   rollCost();
   sums.set(key, (sums.get(key) ?? 0) + amount);
+  totals.set(key, (totals.get(key) ?? 0) + amount);
 }
+
+/** The sum of `key` since the page began. */
+export function total(key: string): number { return totals.get(key) ?? 0; }
 
 /** The sum of `key` over the last whole second, per second. */
 export function spent(key: string): number {
@@ -26,8 +57,18 @@ export function spent(key: string): number {
   return lastSums.get(key) ?? 0;
 }
 
+/** The most one `timed` run of `key` took in the last whole second, ms. */
+export function longest(key: string): number {
+  rollCost();
+  return lastTops.get(key) ?? 0;
+}
+
 /** Run `f`, its time on the page's thread added to `key` (ms) and one to `key` + ' n'. */
 export function timed<T>(key: string, f: () => T): T {
   const t0 = performance.now();
-  try { return f(); } finally { spend(key, performance.now() - t0); spend(`${key} n`, 1); }
+  try { return f(); } finally {
+    const ms = performance.now() - t0;
+    spend(key, ms); spend(`${key} n`, 1);
+    tops.set(key, Math.max(tops.get(key) ?? 0, ms));
+  }
 }
