@@ -62,7 +62,7 @@ export class Vegetation implements GpuLayer {
    * what they read changed. */
   prepare(gpu: Gpu, ox: number, oy: number, s: number, d: number, seen: number, W: number, H: number, now: number, waiting: string[], clip?: number[]): void {
     this.drawn = null;
-    const laws = this.land?.lawBinds(gpu);
+    const laws = this.land?.lawBinds(gpu, this.land.screen);
     if (!laws) return;
     const mpp = this.cellM / s;
     // The map's part of the view, on whole device pixels, inside the clip: only the marks of the cells drawn are
@@ -72,7 +72,7 @@ export class Vegetation implements GpuLayer {
     const x1 = Math.min(Math.ceil(Math.min(ox + this.mapW * s, W) * d), c[0] + c[2]), y1 = Math.min(Math.ceil(Math.min(oy + this.mapH * s, H) * d), c[1] + c[3]);
     if (x1 <= x0 || y1 <= y0) return;
     const fire = this.fire.planeBinds(gpu, frameOf(ox * d, oy * d, mpp / d, mpp / seen), now, [W * d, H * d]);
-    this.drawn = { rect: [x0, y0, x1 - x0, y1 - y0], mpp: mpp / d, seenMpp: mpp / seen, at: [(x0 / d - ox) * mpp, (y0 / d - oy) * mpp], slope: this.land!.slopeRead(), land: { ...laws, ...fire }, felling: this.land!.felling.on };
+    this.drawn = { rect: [x0, y0, x1 - x0, y1 - y0], mpp: mpp / d, seenMpp: mpp / seen, at: [(x0 / d - ox) * mpp, (y0 / d - oy) * mpp], slope: this.land!.slopeRead(this.land!.screen.depth), land: { ...laws, ...fire }, felling: this.land!.felling.on };
     this.marks.prepare(gpu, this.drawn, waiting, [this.land!.contents(), this.fire.contents()].join('|'));
   }
 

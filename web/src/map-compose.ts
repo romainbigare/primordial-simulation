@@ -17,7 +17,7 @@ export function cellsOf(st: MapState, g: Grid, sc: Screen, version: number): Cel
 }
 
 /** What the screen shows, in the area of the screen no source reaches and the area by levels soft: of the version shown. */
-export function coverOf(st: MapState, g: Grid, sc: Screen): { uncoveredPx: number; softPx: number[] } {
+export function screenCover(st: MapState, g: Grid, sc: Screen): { uncoveredPx: number; softPx: number[] } {
   const shown = st.versions.shown;
   return cover(g, sc, shown ? choose(g, sc, p => st.store.best(p, shown.id)) : []);
 }

@@ -10,7 +10,7 @@ import { detailFailure, detailSent } from './detail';
 
 /** What the numbers are of: the world's header and the date shown, whether it runs, what it says of that (`state`) and the name of
  * its gear, its live map, the GPU that draws it and the share of the screen's pixels it is drawn at. */
-export interface Shown { meta: Meta; year: number; running: boolean; state: string; gear: string; land: Land | null; drawing: HeldGpu | null; drawnAt: number }
+export interface Shown { meta: Meta; year: number; running: boolean; state: string; gear: string; land: Land | null; drawing: HeldGpu | null; depth: number }
 
 /** A tile of the numbers: its icon, its value, its name; `live` for a number of the running core (a dot shows). */
 const tile = (icon: IconName, value: string, name: string, live = false) =>
@@ -40,28 +40,28 @@ export class Numbers {
 
   /** The cost line: where the time and the memory go, over the last whole second, so a screenshot of it tells where a
    * slow device spends: the world's worker (its months, the time a month takes, the share of its time it steps), the
-   * page's thread (the world's frames taken, the map's draws), the GPU's time a frame, the ground's tiles (made in
+   * page's thread (the world's frames taken, the map's draws), the ground's tiles (made in
    * their worker, taken on the page), the detail sent to the GPU, the memory of the GPU's textures by what they
    * hold, of each worker's core and of the page's script where the browser says it, the ground's tiles kept and still to
-   * come in view, and the share of the screen's pixels the map is drawn at. */
-  private showCost(s: Stats, { meta, land, drawing, drawnAt }: Shown): void {
+   * come in view, and the level of the plates drawn. */
+  private showCost(s: Stats, { meta, land, drawing, depth }: Shown): void {
     const el = this.cost;
     el.hidden = !this.costShown;
     if (!this.costShown) return;
     const ms = (v: number) => v.toFixed(v < 10 ? 1 : 0), mb = (bytes: number) => (bytes / 2 ** 20).toFixed(bytes < 2 ** 23 ? 1 : 0);
     const per = (key: string) => `${ms(spent(key))} ms on ${spent(`${key} n`).toFixed(1)}`;
-    const [sent, layers, side] = detailSent(), gpuN = spent('gpu n');
+    const [sent, layers, side] = detailSent();
     const heap = (performance as Performance & { memory?: { usedJSHeapSize: number } }).memory?.usedJSHeapSize;
     const cards = drawing?.memory() ?? [], cardAll = cards.reduce((n, [, b]) => n + b, 0);
     el.innerHTML = [
       ['world', `${fmt(s.pace)} months/s, ${ms(s.monthMs)} ms a month, worker busy ${Math.round(100 * s.busy)}%, ${ms(s.frameMs)} ms a frame, making frames ${Math.round(100 * s.framing)}%`],
       ['page /s', `world frames ${per('world frames')}, draws ${per('draw')}`],
-      ['gpu', `${gpuN > 0 ? ms(spent('gpu') / gpuN) : '-'} ms a frame; programs: ${drawing?.making() ?? '-'}`],
+      ['gpu', `programs: ${drawing?.making() ?? '-'}`],
       ['tiles /s', `${ms(spent('tile ms'))} ms in the worker, ${per('tiles')} on the page`],
       ['detail', `layers of ${side} texels; ${sent} of ${layers} sent, ${per('detail')} frames /s${detailFailure() ? `; failed: ${detailFailure()}` : ''}`],
       ['gpu MB', `${mb(cardAll)}: ${cards.map(([label, b]) => `${label} ${mb(b)}`).join(', ')}`],
-      ['ground', land ? `${land.tiles.count()} tiles of ${fmt(meta.cell_m / 2 ** (land.tiles.depth - (meta.square_depth ?? 0)))} m, ${land.tiles.toCome()} to come` : '-'],
-      ['map', drawing ? `drawn at ${fmt(drawnAt)}` : '-'],
+      ['ground', land ? `${land.tiles.count()} tiles of ${fmt(meta.cell_m / 2 ** (depth - (meta.square_depth ?? 0)))} m, ${land.tiles.lacking().lacking} to come` : '-'],
+      ['map', drawing ? `plates of level ${depth}` : '-'],
       ['wasm MB', `world ${mb(s.memory)}${land ? `, tiles ${land.tiles.memory().map(mb).join(' + ')}` : ''}${heap ? `; js ${mb(heap)}` : ''}`],
     ].map(([k, v]) => `<span>${k} <b>${v}</b></span>`).join('');
   }

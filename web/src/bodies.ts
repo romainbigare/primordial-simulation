@@ -93,7 +93,7 @@ export class Bodies implements LiveLayer {
     this.drawn = null;
     this.moves = false;
     this.shown = 0;
-    const meta = this.creatures.meta(), view = this.creatures.view(f), laws = this.creatures.land?.lawBinds(f.gpu);
+    const meta = this.creatures.meta(), view = this.creatures.view(f), laws = this.creatures.land?.lawBinds(f.gpu, this.creatures.land.screen);
     if (!meta || !view || !laws || f.layerView) return;
     // (They fade with the animals' bodies: animal-view.ts.)
     const alpha = this.creatures.look.at(view.moment.ms / 1000).bodies;

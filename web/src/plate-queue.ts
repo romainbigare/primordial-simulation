@@ -31,7 +31,7 @@ function after(g: Grid, sc: Screen, m: Motion2, ms: number): Screen {
 }
 
 /** A screen as wide as `sc` and `by` css px more on every side. */
-function grown(g: Grid, sc: Screen, by: number): Screen { return screenAt(g, sc, { ...sc.cam, ox: sc.cam.ox + by, oy: sc.cam.oy + by }, sc.w + 2 * by, sc.h + 2 * by); }
+function screenGrownBy(g: Grid, sc: Screen, by: number): Screen { return screenAt(g, sc, { ...sc.cam, ox: sc.cam.ox + by, oy: sc.cam.oy + by }, sc.w + 2 * by, sc.h + 2 * by); }
 
 /** The plates wanted, in the order to draw them, the held ones among them, the first `room` (a plate drawn past the room
  * gives up one wanted as much, over and over): first those a cell of the screen is two or more levels too soft
@@ -61,7 +61,7 @@ export function wants(g: Grid, sc: Screen, m: Motion2, has: (p: PlateAt) => bool
     }
   }
   for (let depth = g.meta.depths[0]; depth <= lv.fine; depth++) {
-    nearest(cellsInView(g, grown(g, sc, Math.min(squaresOf(g.meta, g.map, depth) * sc.cam.s, RING_MOST_PX)), depth)).forEach(at => add(at, 'ring'));
+    nearest(cellsInView(g, screenGrownBy(g, sc, Math.min(squaresOf(g.meta, g.map, depth) * sc.cam.s, RING_MOST_PX)), depth)).forEach(at => add(at, 'ring'));
   }
   [...stale.filter(at => plateInView(g, sc, at)), ...stale.filter(at => !plateInView(g, sc, at))].forEach(at => add(at, 'asset', false));
   return out;
@@ -87,7 +87,7 @@ function coverWants(g: Grid, sc: Screen, has: (p: PlateAt) => boolean, middle: {
 /** The cost of a megapixel before any job has landed, ms (a mid-range phone). */
 const MS_PER_MP_FIRST = 4;
 /** A frame, ms: the clock the jobs are counted in. */
-const FRAME_MS = 1000 / 60;
+const CARD_FRAME_MS = 1000 / 60;
 /** The frames a job may take: one while the view moves (the next frame is composed behind it), two at rest. */
 const FRAMES_MOVING = 1, FRAMES_AT_REST = 2;
 /** A job that landed in time is followed by one this much larger; one that did not by one this much smaller. */
@@ -105,7 +105,7 @@ const sizeKey = (depth: number, moving: boolean): number => depth * 2 + (moving 
 /** How many pixels of plates one job draws, learned from when jobs land (no timer: only the frame a fence was seen at).
  * Kept for each depth and for each of moving and at rest; the cost of a megapixel at each depth is kept for the estimate of a
  * screen's time. */
-export class Budget {
+export class PlateBudget {
   private readonly size = new Map<number, number>();
   private readonly cost = new Map<number, number>();
   private lastSize = new Map<boolean, number>();
@@ -115,7 +115,7 @@ export class Budget {
   /** Pixels of the next job at `depth`, `moving` or at rest. */
   slicePx(depth: number, moving: boolean): number {
     const floor = ROWS_LEAST * PLATE_SIDE, frames = moving ? FRAMES_MOVING : FRAMES_AT_REST;
-    const first = (frames * FRAME_MS * 1e6) / (this.cost.get(depth) ?? MS_PER_MP_FIRST);
+    const first = (frames * CARD_FRAME_MS * 1e6) / (this.cost.get(depth) ?? MS_PER_MP_FIRST);
     const px = Math.min(Math.max(this.size.get(sizeKey(depth, moving)) ?? this.lastSize.get(moving) ?? first, floor), PLATES_MOST * PLATE_SIDE ** 2);
     this.asked = { px, moving };
     return px;
@@ -135,7 +135,7 @@ export class Budget {
     const key = sizeKey(job.depth, job.moving), next = Math.max(within ? (job.wide ? job.px * GROW : this.asked.px) : job.px * SHRINK, ROWS_LEAST * PLATE_SIDE);
     this.size.set(key, next);
     this.lastSize.set(job.moving, next);
-    const ms = Math.max(took - 0.5, 0.5) * FRAME_MS * (1e6 / job.px), before = this.cost.get(job.depth);
+    const ms = Math.max(took - 0.5, 0.5) * CARD_FRAME_MS * (1e6 / job.px), before = this.cost.get(job.depth);
     this.cost.set(job.depth, before === undefined ? ms : before + COST_RECENT * (ms - before));
   }
 

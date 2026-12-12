@@ -21,7 +21,7 @@ const GRAIN_LAYERS = ['coarse', 'fine'];
 /** Show the numbers of the open world and the frame in the World panel (`s`: the live world's, none for a tape). */
 export function showStats(s: Stats | null): void {
   const m = page.world?.meta;
-  numbers.show(s, m ? { meta: m, year: m.frames[page.frame].year, ...runWords(), land: page.land, drawing: page.drawing, drawnAt: map.drawnAt } : null);
+  numbers.show(s, m ? { meta: m, year: m.frames[page.frame].year, ...runWords(), land: page.land, drawing: page.drawing, depth: map.depthShown() } : null);
 }
 
 /** Whether the world runs and what the World panel says of it: a live world's gear, or why it holds; a tape plays or pauses. */

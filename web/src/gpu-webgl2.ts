@@ -205,7 +205,6 @@ class WebGl2 implements Back {
 
   warm(name: string, first = false): void { this.programs.warm(name, first); }
 
-  holdWarming(held: boolean): void { this.programs.holdWarming(held); }
 
   ready(name: string): boolean { return this.programs.ready(name); }
 

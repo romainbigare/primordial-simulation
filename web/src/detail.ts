@@ -47,7 +47,7 @@ const SIDE_MOST = TOUCH_SCREEN ? PHOTO_SIDE / 2 : PHOTO_SIDE;
 const SPAN_M = 50;
 /** A set of layers is let go for one this many times smaller once the view needs no more (a zoom about one size does
  * not load the two over and over). */
-const SHRINK = 4;
+const DETAIL_SHRINK = 4;
 
 /** The view needs the detail where a pixel of the screen takes less than `DETAIL_LOAD_E` m (farther no layer is read
  * finer than its mean, which the blank texture gives too). */
@@ -157,11 +157,11 @@ async function fetchDetail(l: Loading): Promise<void> {
 
 /** The plates wanted draw pixels of `e` m (the finest of them): load the layers of the side a view `DETAIL_AHEAD` times closer
  * needs (`sideFor`) where they are fine enough to show (`DETAIL_LOAD_E`): a larger set as it comes close, a smaller one once
- * it needs `SHRINK` times less. */
+ * it needs `DETAIL_SHRINK` times less. */
 export function detailFor(e: number): void {
   const want = sideFor(e / DETAIL_AHEAD), have = DETAIL.loading?.side ?? DETAIL.shown?.side;
   if (want === DETAIL.failedSide) return;
-  if (have === undefined ? e / DETAIL_AHEAD < DETAIL_LOAD_E : want > have || want * SHRINK <= have) loadSide(DETAIL, want);
+  if (have === undefined ? e / DETAIL_AHEAD < DETAIL_LOAD_E : want > have || want * DETAIL_SHRINK <= have) loadSide(DETAIL, want);
 }
 
 /** Load the layers of `set` at `side` texels a side; the array drawn from stays till they are whole (`detailUpload`). */

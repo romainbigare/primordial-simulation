@@ -62,8 +62,9 @@ export class BootWatch {
     const year = world.meta.frames[0].year;
     if (now - this.grownAt > BOOT_PLANTS_MS) { this.grownAt = now; boot.plantsGrow(world); }
     if (tiles && !tiles.rock) return boot.wait('ground', BOOT_MS.rock, '', ROCK_SHARE);
-    if (tiles && tiles.toCome() > 0) {
-      const n = tiles.inViewCount(), made = n - tiles.toCome();
+    const { lacking, wanted } = tiles ? tiles.lacking() : { lacking: 0, wanted: 0 };
+    if (tiles && lacking > 0) {
+      const n = wanted, made = n - lacking;
       return boot.at('ground', ROCK_SHARE + ((1 - ROCK_SHARE) * made) / n, `${made} of ${n} tiles`);
     }
     if (boot.has('grow')) boot.at('grow', growing ? year / GROW_YEARS : 1, `year ${Math.floor(year)}`);

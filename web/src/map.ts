@@ -21,7 +21,7 @@ import { PlateArrays } from './plate-draw';
 import { MapState, PLATE_SLOTS } from './map-state';
 import { draw } from './map-frame';
 import { betweenSoon, liveFps, liveWanted } from './map-clock';
-import { coverOf } from './map-compose';
+import { screenCover } from './map-compose';
 import { MOVE_REST_MS, fit, limit, lookAt, viewMoved, placeUnder, resize, setCovered, setFill, sightAt, viewOf } from './map-camera';
 import { bindPointer } from './map-pointer';
 import { composedPicture, groundWindow, warmGroundWindow } from './map-readback';
@@ -180,7 +180,7 @@ export class MapView {
   /** The area of the screen that no plate reaches (css px squared; never above 0) and the area by levels soft: 0, 1, 2, 3 or more. */
   cover(): { uncoveredPx: number; softPx: number[] } {
     const st = this.st, g = st.grid;
-    return g ? coverOf(st, g, screenOf(st, g)) : { uncoveredPx: 0, softPx: [0, 0, 0, 0] };
+    return g ? screenCover(st, g, screenOf(st, g)) : { uncoveredPx: 0, softPx: [0, 0, 0, 0] };
   }
 
   /** How many frames were composed (the screen drawn anew from the plates). */

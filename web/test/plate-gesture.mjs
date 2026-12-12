@@ -35,7 +35,7 @@ class Run {
     this.frame = 0; this.shown = 1; this.pending = null; this.old = null; this.fade = 0;
     this.pins = new Set(); this.busy = new Set();
     this.store = new P.PlateStore(SLOTS, s => this.pins.has(key(s.version, s.at)) || this.busy.has(key(s.version, s.at)) || (s.version >= this.shown && P.isBase(this.g, s.at)));
-    this.budget = new P.Budget();
+    this.budget = new P.PlateBudget();
     this.ground = new Map(); this.job = null; this.cur = null; this.lastMove = -1e9;
     this.violations = []; this.rec = []; this.veil = 0; this.jobs = 0; 
   }

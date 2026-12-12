@@ -158,13 +158,13 @@ export class Creatures implements LiveLayer {
    * (device px: x0, y0, x1, y1), the part of the view inside it alone. */
   view(f: LiveFrame, within?: number[]): HerdView | null {
     const w = this.world;
-    if (!w || !this.land?.lawBinds(f.gpu)) return null;
+    if (!w || !this.land?.lawBinds(f.gpu, this.land.screen)) return null;
     return herdView(f, w.meta, between.live(), groundDetail(f.gpu), groundAnimals(f.gpu), animalLookup(f.gpu), within);
   }
 
   /** The animals' uniforms (lib/herd_marks.wgsl `Herds`) for view `v`, the keys played at `keyS` s from their epoch, the animals
    * covering the map as much as `alpha`. */
-  uniforms(v: HerdView, keyS = 0, alpha = 1): Uniforms { return herdUniforms(v, this.world!.meta, this.land!.slopeRead(), keyS, alpha); }
+  uniforms(v: HerdView, keyS = 0, alpha = 1): Uniforms { return herdUniforms(v, this.world!.meta, this.land!.slopeRead(this.land!.screen.depth), keyS, alpha); }
 
   /** The world's description (none while no takers are held). */
   meta(): World['meta'] | null { return this.world && this.source ? this.world.meta : null; }
@@ -229,7 +229,7 @@ export class Creatures implements LiveLayer {
     this.holding = false;
     this.building = false;
     this.planning = false;
-    const w = this.world, laws = this.land?.lawBinds(gpu), v = w && laws && this.source ? this.view(f) : null;
+    const w = this.world, laws = this.land?.lawBinds(gpu, this.land.screen), v = w && laws && this.source ? this.view(f) : null;
     if (!w || !laws || !v) return;
     const m = w.meta;
     this.metres = v.mpp / v.seen;

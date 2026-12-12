@@ -6,8 +6,6 @@
 // once. What waits for the map to show the world's frame (`shown`) is told at the commit.
 import { schedule } from './schedule';
 import { between } from './between';
-import { keyOf } from './ground-types';
-import type { PlateAt } from './plate-grid';
 
 /** One version: its number (they grow), the world's frames it is of (`between.frames`), the share of the blend it is drawn
  * at and the look. */
@@ -16,13 +14,6 @@ export interface Version { id: number; frames: number; share: number; look: stri
 /** The longest the world's next frame waits for the map to show the last, ms (`Versions.shown`): a card too slow to commit
  * it in this time shows it when it can. */
 export const SHOWN_MOST_MS = 1500;
-/** What a version takes of a plate's number: the plate's key (`keyOf`, up to the deepest depth) lies below it, so one number
- * names a plate of a version. */
-const VERSION_KEY = 2 ** 30;
-
-/** The one number that names the plate `at` of version `version`. */
-export const plateOf = (version: number, at: PlateAt): number => version * VERSION_KEY + keyOf(at.depth, at.x, at.y);
-
 /** The fade of a world change: when it began, ms (performance.now), and how long it takes. */
 interface Fade { at: number; ms: number }
 

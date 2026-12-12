@@ -58,7 +58,6 @@ export class ProgramLinker {
   clear(): void { this.linked.clear(); this.built.clear(); this.warming.clear(); }
 
   warm(name: string, first: boolean): void { this.warming.ask(name, first); }
-  holdWarming(held: boolean): void { this.warming.hold(held); }
   /** (Only what is set up: whether one sent is done is asked by `makeAhead` alone, as each such question waits on WebKit
    * for the program to be made.) */
   ready(name: string): boolean { return this.linked.has(name); }

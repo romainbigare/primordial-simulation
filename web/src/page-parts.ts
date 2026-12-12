@@ -55,14 +55,12 @@ export const debug = new DebugLog($<HTMLButtonElement>('dbg-btn'), $<HTMLButtonE
   playing: () => (page.live ? !holds.has() : page.playing), busy: () => boot.up || page.growing, least: () => REAL_RATE, gear: () => gear.value, held: () => holds.why(), probeMs: () => page.live?.probeMs ?? 0, layer: () => page.layer,
   tool: () => (page.live && godOn() ? god.brushNow() : null),
   view: () => map.view(), placeAt: (x, y) => map.placeAt(x, y),
-  tiles: (x = 0, y = 0) => {
+  tiles: () => {
     const t = page.land?.tiles;
-    if (!t) return null;
-    const [depth, col, row] = t.tileAt(x, y);
-    return { depth, col, row, kept: t.count(), toCome: t.toCome() };
+    return t ? { depth: map.depthShown(), kept: t.count(), toCome: t.lacking().lacking } : null;
   },
   stats: () => page.live?.stats ?? null,
-  gpu: () => page.drawing && { name: page.drawing.about(), drawnAt: map.drawnAt },
+  gpu: () => page.drawing && { name: page.drawing.about(), drawnAt: 1 },
   snapshot: () => {
     const l = page.live;
     // (Asked at once, never after a stroke settles: the world as the core holds it now, which the log's flag records.)
@@ -78,10 +76,10 @@ export const trailBook = new TrailBook(), chases = new Chases(), animalView = ne
 /** Fire on the live map: its scars, flames and smoke. */
 export const fire = new Fire(trailBook);
 map.fire = fire;
-trailBook.changed = () => map.forgetAround();
+trailBook.changed = () => map.stale(null, false);
 // (While a burn of god mode plays the plants stand as they were till its front has passed: they are let go once it
 // played out, `repaint`; the pictures about the view show it as it was.)
-fire.played = begun => { if (!begun) repaint(); map.forgetAround(); };
+fire.played = begun => { if (!begun) repaint(); map.stale(null, false); };
 /** The cover of the live map (with no layer shown), its plants scorched on fresh scars. */
 export const vegetation = new Vegetation(fire);
 /** The animals over it (the takers of the core's frames). */
@@ -134,7 +132,6 @@ const flash = mapBox.appendChild(Object.assign(document.createElement('div'), { 
 flash.style.display = 'none';
 map.overlay = pageOverlay({ map, slots, god, brushes, mapBox, flash, godShown: () => page.live !== null && godOn(), squareM: () => page.world?.meta.cell_m ?? 1 });
 map.paint = { on: () => godOn() && god.toolOn(), direct: () => !god.aiming(), start: (x, y) => page.live !== null && godOn() && !god.aiming() && god.start(x, y), move: (x, y) => god.move(x, y), end: () => god.end() };
-map.onScale = () => { if (page.live) showStats(page.live.stats); };
 map.ready.then(g => { page.drawing = g; if (!g) fail('This browser has no WebGL2, so the map cannot be drawn.'); });
 slots.listen($<HTMLCanvasElement>('cv'), () => inspect());
 export const inspector = new Inspector($('inspect-card'), $('inspect'), $('texture'), map, slots);

@@ -4,7 +4,7 @@
 // of a frame, `landJob`), so a frame composed behind a job waits for it alone, and no timer polls the card.
 import type { HeldGpu } from './gpu';
 import { between } from './between';
-import { detailSide, detailUpload, detailWaiting } from './detail';
+import { detailFailure, detailSide, detailUpload, detailWaiting } from './detail';
 import { PLATE_SIDE, type PlateAt } from './plate-grid';
 import { drawPlate } from './plate-draw';
 import { readClasses, readWindow } from './map-readback';
@@ -25,7 +25,7 @@ export interface Job { kind: JobKind; fence: { landed(): boolean }; frame: numbe
 export function moving(st: MapState): boolean { return st.gesture.size > 0 || performance.now() - st.movedAt < MOVE_REST_MS; }
 
 /** Look at the fence of the job in flight (`HeldGpu.tick` looked at it): where it landed, its plates are whole, and the card's
- * time for it is learned (plate-queue.ts `Budget`). Whether one landed. */
+ * time for it is learned (plate-queue.ts `PlateBudget`). Whether one landed. */
 export function landJob(st: MapState): boolean {
   const job = st.job;
   if (!job?.fence.landed()) return false;
@@ -61,6 +61,8 @@ function readJob(st: MapState, gpu: HeldGpu): boolean {
 /** Draw plates of the plan, in its order, as many rows as the budget allows for one job (the plate in hand first). The plates
  * made whole by it; null where none was drawn (nothing wanted is ready, every slot is pinned, or a program is not made yet). */
 function platesJob(st: MapState, gpu: HeldGpu, plan: Plan): Job['whole'] | null {
+  // (A plate is drawn once the ground's first set of detail is on the card, or has failed to come: the ground is bare without it.)
+  if (detailSide() === 0 && !detailFailure()) return null;
   const queue = plan.queue.filter(w => !w.held && w.ready && !(st.drawing && st.drawing.version === w.version && st.drawing.at.depth === w.at.depth && st.drawing.at.x === w.at.x && st.drawing.at.y === w.at.y));
   if (st.drawing && !st.versions.alive().includes(st.drawing.version)) st.drawing = null;
   if (!st.drawing && !queue.length) return null;

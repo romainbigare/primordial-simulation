@@ -9,7 +9,7 @@ export const MOST_PX_PER_M = 80;
 const LEAST_ZOOM = 0.5;
 
 /** While a pointer is down on the map, or the view moved within this long, ms, it moves (`MapView.handBusy`): the frame
- * sends jobs the card finishes within one frame, not two (plate-queue.ts `Budget`), and no program is begun. */
+ * sends jobs the card finishes within one frame, not two (plate-queue.ts `PlateBudget`), and no program is begun. */
 export const MOVE_REST_MS = 120;
 
 /** How long a flight of the camera to a place takes, ms (`lookAt`). */

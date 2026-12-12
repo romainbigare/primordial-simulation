@@ -93,7 +93,7 @@ export async function startLive(from: ArrayBuffer | null): Promise<void> {
   page.world = null; page.savesAsked = [];
   const l = page.live = new Live($('worker-src').textContent ?? '', wasm, {
     ready: () => (from ? openSaved(from) : newWorld()),
-    world: w => { holds.clear(); l.hold(holds.has()); gear.setMode(true); page.world = w; bodies.clear(); page.land = vegetation.land = creatures.land = flames.land = floodLive.land = landOf(w); course.forget(); map.setLand(page.land); thingsKey = ''; slots.set(null); god.reset(); god.forgetUndo(); setup(w); page.land?.tiles.view(map.view()); showStats(l.stats); debug.newWorld(); },
+    world: w => { holds.clear(); l.hold(holds.has()); gear.setMode(true); page.world = w; bodies.clear(); page.land = vegetation.land = creatures.land = flames.land = floodLive.land = landOf(w); course.forget(); map.setLand(page.land); thingsKey = ''; slots.set(null); god.reset(); god.forgetUndo(); setup(w); showStats(l.stats); debug.newWorld(); },
     things: data => { if (page.live === l && page.world) slots.set(data); },
     frame: (stats, changed, edited) => {
       if (page.live !== l) return;
@@ -112,7 +112,7 @@ export async function startLive(from: ArrayBuffer | null): Promise<void> {
         else if (changed) between.arrive(worldSeconds(w, 0), blendGap(), !edited && !page.growing && !document.hidden);
         if (changed) setFrame(0);
         if (changed && page.growing) growFrame(w);
-        if (edited) { map.showNow(); course.shown(); }
+        if (edited) course.shown();
         front.frame(w);
         groundBusy();
         showStats(stats);
@@ -122,7 +122,7 @@ export async function startLive(from: ArrayBuffer | null): Promise<void> {
     brushed: r => { if (page.live === l) god.brushed(r); },
     settled: r => { if (page.live === l) god.settled(r); },
     undone: () => { if (page.live === l) fire.undone(); },
-    preview: p => { if (page.live === l && page.land) { page.land.preview(p); map.showNow(); } },
+    preview: p => { if (page.live === l && page.land) { page.land.preview(p); map.stale(null, true); } },
     relief: () => { if (page.live === l) page.land?.tiles.rebuild(l.takeRelief(), true); },
     saved: (gz, year) => { if (page.live === l) (page.savesAsked.shift() ?? download)(gz, year); },
     error: text => { page.playing = false; syncUi(); fail(text); },
@@ -130,7 +130,7 @@ export async function startLive(from: ArrayBuffer | null): Promise<void> {
   boot.wait('start', BOOT_MS.start);
   // (While its first years grow behind the loading screen, the world does not wait for the map to draw its frames.)
   l.drawn = () => (page.growing ? Promise.resolve() : map.shown());
-  l.policy = { held: () => holds.has() || page.growing, busy: () => map.handBusy(), every: () => (effectiveGear() > 0 ? map.fullMs / FRAME_CARD_SHARE : 0) };
+  l.policy = { held: () => holds.has() || page.growing, busy: () => map.handBusy(), every: () => (effectiveGear() > 0 ? map.screenMs / FRAME_CARD_SHARE : 0) };
   setMode(true);
   say('Making the world…');
 }
@@ -138,7 +138,6 @@ export async function startLive(from: ArrayBuffer | null): Promise<void> {
 /** The view's tiles of the ground are asked for at once; once the view rests, the worker is asked for its things. */
 export function viewSoon(v: View): void {
   if (!page.live || !page.world) return;
-  page.land?.tiles.view(v);
   schedule.cancel(viewTimer);
   viewTimer = schedule.after(ASK_MS, () => thingsOf(v));
 }
@@ -149,8 +148,9 @@ function landOf(w: World): Land | null {
   const m = w.meta, live = page.live;
   if (!page.coreWasm || !m.tiles || !m.laws || !m.samples || m.square_depth === undefined) return null;
   const parts = live?.takeGround() ?? null, ground: GroundOf = parts ? { parts } : { seed: m.seed, size: m.w, band: [m.lat_south, m.lat_north], drawn: m.shape === 'Drawn' };
-  const tiles = new GroundTiles($('tiles-src').textContent ?? '', page.coreWasm.slice(0), ground, { w: m.w, h: m.h, cell_m: m.cell_m, square_depth: m.square_depth }, m.tiles, live?.version ?? 0, shown => {
-    if (shown) map.invalidate();
+  const tiles = new GroundTiles($('tiles-src').textContent ?? '', page.coreWasm.slice(0), ground, { w: m.w, h: m.h, cell_m: m.cell_m, square_depth: m.square_depth }, m.tiles, live?.version ?? 0, under => {
+    if (under) map.stale(under, false);
+    map.invalidate();
     page.land?.tell(page.live);
     groundBusy();
     if (page.live) showStats(page.live.stats);

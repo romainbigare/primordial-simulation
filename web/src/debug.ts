@@ -42,7 +42,7 @@ export interface DebugPage {
   placeAt(x: number, y: number): [number, number];
   /** The ground's tiles: the one at the place (x, y) in squares at the depth the view is drawn at, those kept and those
    * in view still to come; null: no live map. */
-  tiles(x?: number, y?: number): { depth: number; col: number; row: number; kept: number; toCome: number } | null;
+  tiles(): { depth: number; kept: number; toCome: number } | null;
   stats(): Stats | null;
   /** The GPU's name and the share of the screen's pixels the map is drawn at; null: none. */
   gpu(): { name: string; drawnAt: number } | null;
@@ -125,7 +125,7 @@ export class DebugLog {
     const r = (a: number) => Math.round(a * 100) / 100;
     return {
       centre_sq: [r(cx), r(cy)], centre_m: [Math.round(cx * cellM), Math.round(cy * cellM)], window_sq: [r(v.x), r(v.y), r(v.w), r(v.h)],
-      px_per_sq: r(v.s), m_per_px: Number((cellM / v.s).toPrecision(3)), zoom: r(v.zoom), tile: this.page.tiles(cx, cy),
+      px_per_sq: r(v.s), m_per_px: Number((cellM / v.s).toPrecision(3)), zoom: r(v.zoom), tile: this.page.tiles(),
     };
   }
 

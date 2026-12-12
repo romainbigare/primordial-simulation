@@ -13,7 +13,7 @@ export const STALE_ASSETS = -1;
 const VERSION_KEY = 2 ** 30;
 
 /** The one number that names the plate `p` of `version`. */
-const placeKey = (p: PlateAt, version: number): number => version * VERSION_KEY + keyOf(p.depth, p.x, p.y);
+export const placeKey = (p: PlateAt, version: number): number => version * VERSION_KEY + keyOf(p.depth, p.x, p.y);
 
 export class PlateStore {
   private readonly slots: (Slot | null)[];

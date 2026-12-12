@@ -28,7 +28,7 @@ export function notMade(gpu: Gpu, programs: string[]): string[] {
 
 /** The programs made in the background (`Gpu.warm`): one at a time, in the order asked, each by `make` (done when its
  * promise is), none that is made already (`made`), each begun only once the task that asked for it is over (the frame
- * that went without it is sent first), and none begun while held (`hold`). */
+ * that went without it is sent first). */
 export class Warming {
   private queue: string[] = [];
   private making: string | null = null;
@@ -36,7 +36,6 @@ export class Warming {
   private begun = 0;
   private last: [string, number] | null = null;
   private soon = 0;
-  private held = false;
   constructor(private make: (key: string) => Promise<void>, private made: (key: string) => boolean) {}
   /** Make `key` after those asked before it, or before all (`first`). */
   ask(key: string, first = false): void {
@@ -47,13 +46,6 @@ export class Warming {
     if (first) this.queue.unshift(key); else this.queue.push(key);
     this.next();
   }
-  /** Begin no program while `held` (the view moves): on a card that draws no frame while it makes a program (WebKit
-   * makes them in the one queue of its GPU process), a program begun mid-gesture stops the screen for seconds. */
-  hold(held: boolean): void {
-    if (held === this.held) return;
-    this.held = held;
-    if (!held) this.next();
-  }
   /** Forget all asked (a lost context). */
   clear(): void { this.queue = []; }
   /** The program being made (for how long) and how many wait, and the last made (in how long), as text. */
@@ -63,10 +55,9 @@ export class Warming {
     return `${now}, ${this.queue.length} waiting${this.last ? `; the last, ${this.last[0]}, in ${s(this.last[1])}` : ''}`;
   }
   private next(): void {
-    if (this.making !== null || this.soon || this.held) return;
+    if (this.making !== null || this.soon) return;
     this.soon = window.setTimeout(() => {
       this.soon = 0;
-      if (this.held) return;
       let key = this.queue.shift();
       while (key !== undefined && this.made(key)) key = this.queue.shift();
       if (key === undefined) return;
@@ -147,8 +138,6 @@ export interface Gpu {
   /** Make program `name` in the background, one program at a time in the order asked (`first`: before all others), so
    * its first draw need not wait for it. */
   warm(name: string, first?: boolean): void;
-  /** Begin making no program in the background while `held` (`Warming.hold`). */
-  holdWarming(held: boolean): void;
   /** Whether program `name` is made (a draw with one that is not waits until it is). */
   ready(name: string): boolean;
   /** Send what was drawn to the GPU. */
@@ -229,10 +218,6 @@ export class HeldGpu implements Gpu {
   private finished = 0;
   private lastMs = 0;
   private drewDone = new Set<string>();
-  /** The frames sent to the back end and those it finished (`busy`), and what waits for it to finish all (`idle`). */
-  private sentAll = 0;
-  private doneAll = 0;
-  private waiters: (() => void)[] = [];
 
   /** `restored` fills again what the textures held after they were made anew. */
   constructor(private restored: () => void) {}
@@ -247,9 +232,7 @@ export class HeldGpu implements Gpu {
   /** Draw with `back` from now on: the textures made on it and filled again, and the page told so (`rebuilt`). */
   private use(back: Back, rebuilt: boolean): void {
     this.back = back; this.watching = false; this.finished = 0; this.drewDone.clear();
-    this.sentAll = this.doneAll = 0;
     this.dropped = [];
-    this.wake();
     for (const t of this.held) { t.inner = back.texture(t.label, t.w, t.h, t.format, t.layers, t.mips, t.target); t.levels.forEach((d, k) => d && back.write(t.inner, d, k)); }
     if (rebuilt) this.restored();
   }
@@ -301,7 +284,6 @@ export class HeldGpu implements Gpu {
     return 'of' in t ? { of: (t.of as HeldTexture).inner, layer: t.layer } : (t as HeldTexture).inner;
   }
   warm(name: string, first?: boolean): void { this.back.warm(name, first); }
-  holdWarming(held: boolean): void { this.back.holdWarming(held); }
   ready(name: string): boolean { return this.back.ready(name); }
   job(): { landed(): boolean } { return this.back.job(); }
   /** Look at every open fence once: called at the start of a frame. */
@@ -316,14 +298,9 @@ export class HeldGpu implements Gpu {
 
   /** Send what was drawn, and watch that the card finishes it: one that has not within `STALL_MS` is said on the page. */
   submit(): void {
-    const back = this.back, n = ++this.sentAll;
+    const back = this.back;
     back.submit();
     const landed = back.done();
-    landed.then(() => {
-      if (this.back !== back || n <= this.doneAll) return;
-      this.doneAll = n;
-      if (!this.busy) this.wake();
-    });
     this.sent++;
     if (this.watching) return;
     this.watching = true; this.sent = 1;
@@ -336,22 +313,6 @@ export class HeldGpu implements Gpu {
       for (const name of this.drawn) this.drewDone.add(name);
       this.drawn.clear();
     });
-  }
-
-  /** Whether frames sent are still being drawn by the card: the map sends no new one meanwhile (map-frame.ts `draw`), so
-   * frames never pile up in the card's queue, where they hold memory and hold back the programs it makes. */
-  get busy(): boolean { return this.doneAll < this.sentAll; }
-
-  /** Once the card has drawn all the frames sent (or its context was given back). */
-  idle(): Promise<void> {
-    return this.busy ? new Promise(go => this.waiters.push(go)) : Promise.resolve();
-  }
-
-  /** Tell what waits for the card that it may go on. */
-  private wake(): void {
-    const w = this.waiters;
-    this.waiters = [];
-    w.forEach(go => go());
   }
 
   /** What a card that has not finished the frames sent in `ms` leaves undone, in a line or two: the card, the frames

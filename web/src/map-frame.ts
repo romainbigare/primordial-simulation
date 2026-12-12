@@ -1,9 +1,9 @@
 // One frame of the map, the same moving or at rest: look at the fence of the job in flight and land it, choose and compose the
 // screen from the plates resident (plate-compose.ts), flush; then send at most one job (map-jobs.ts) and flush; then what the
 // 2D canvas draws over it. The composed frame waits behind at most one job; no timer polls the card, no job is held back and the
-// moving view has no path of its own: only the budget's target differs (`moving`, plate-queue.ts `Budget`).
+// moving view has no path of its own: only the budget's target differs (`moving`, plate-queue.ts `PlateBudget`).
 import { HeldGpu } from './gpu';
-import { cover, choose, cellsInView, type Screen } from './plate-choice';
+import { cover, choose, type Screen } from './plate-choice';
 import { levelsAt, texelM, type Grid } from './plate-grid';
 import { detailFor, detailWaiting } from './detail';
 import { latitudeLines, scaleBar } from './map-overlay';
@@ -15,7 +15,7 @@ import { viewOf } from './map-camera';
 import type { MapState } from './map-state';
 
 /** Whether the plan is made anew for screen `sc`: it was made for another camera or size. */
-function moved(st: MapState, sc: Screen): boolean {
+function planStale(st: MapState, sc: Screen): boolean {
   const was = st.plan?.sc;
   return !was || was.cam.s !== sc.cam.s || was.cam.ox !== sc.cam.ox || was.cam.oy !== sc.cam.oy || was.w !== sc.w || was.h !== sc.h || was.dpr !== sc.dpr;
 }
@@ -32,7 +32,7 @@ function committable(st: MapState, g: Grid, sc: Screen): boolean {
  * detail came): the plates to keep, those to draw, the ground and the detail they need. */
 function replan(st: MapState, g: Grid, sc: Screen): void {
   const tiles = st.land?.tiles;
-  if (!moved(st, sc) && !st.planDue && st.plan?.arrivals === (tiles?.arrivals ?? 0) && st.plan?.version === (st.versions.current?.id ?? 0)) return;
+  if (!planStale(st, sc) && !st.planDue && st.plan?.arrivals === (tiles?.arrivals ?? 0) && st.plan?.version === (st.versions.current?.id ?? 0)) return;
   st.planDue = false;
   st.pins = pinsOf(st, g, sc);
   st.plan = planFor(st, g, sc, performance.now());

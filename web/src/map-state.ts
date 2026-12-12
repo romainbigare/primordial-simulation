@@ -12,11 +12,11 @@ import { Camera, Gesture } from './gesture';
 import { Beat } from './beat';
 import { Ticks } from './ticks';
 import { type Grid, type PlateAt, type Squares } from './plate-grid';
-import { PlateStore } from './plate-store';
-import { Budget } from './plate-queue';
+import { PlateStore, placeKey } from './plate-store';
+import { PlateBudget } from './plate-queue';
 import { PlateCompose } from './plate-compose';
 import type { PlateArrays } from './plate-draw';
-import { Versions, plateOf } from './map-version';
+import { Versions } from './map-version';
 import type { Job } from './map-jobs';
 import type { Plan } from './map-plan';
 import type { GpuLayer, GroundWindow, View } from './map-types';
@@ -111,10 +111,10 @@ export class MapState {
   arrays: PlateArrays | null = null;
   /** The screen composed from them (made with the grid), and what a job costs the card. */
   compose: PlateCompose | null = null;
-  readonly budget = new Budget();
+  readonly budget = new PlateBudget();
   /** The versions of the world the plates are of (map-version.ts). */
   readonly versions = new Versions();
-  /** The keys (`plateOf`) of the plates the screen shows from and keeps, for each version alive (map-plan.ts). */
+  /** The keys (`placeKey`) of the plates the screen shows from and keeps, for each version alive (map-plan.ts). */
   pins = new Set<number>();
   /** The squares the player changed, whose plates are drawn first (`MapView.stale`).*/
   hurry: Squares | null = null;
@@ -182,8 +182,8 @@ export class MapState {
   /** Whether the slot `s` may not be given up: a plate of a version alive that the screen shows from or keeps (`pins`), the
    * one being drawn, and the base of the newest. */
   private pinned(s: { at: PlateAt; version: number }): boolean {
-    const key = plateOf(s.version, s.at), d = this.drawing;
-    return this.pins.has(key) || (d !== null && plateOf(d.version, d.at) === key);
+    const key = placeKey(s.at, s.version), d = this.drawing;
+    return this.pins.has(key) || (d !== null && placeKey(d.at, d.version) === key);
   }
 
   /** The look the map is drawn in and the map's squares it draws, as text: a plate of another is another version. */

@@ -18,7 +18,7 @@ const shown = (p, x, y) => {
 
 test('a page holds the window of tiles under its rectangle, each by the finest tile kept that holds it', () => {
   const kept = keptOf([tile(3, 0, 0, 0), tile(4, 1, 0, 1), tile(5, 3, 0, 2)]);
-  const p = new G.Pages(META, MAP, kept).for(5, [20, 0, 30, 6], 0);
+  const p = new G.Pages(META, MAP, kept, () => true).for(5, [20, 0, 30, 6], 0);
   assert.deepEqual(p.window, [2, 0, 2, 1]);
   assert.equal(shown(p, 2, 0), 1, 'the tile of depth 5 at column 2 lies in the tile of depth 4 at column 1');
   assert.equal(shown(p, 3, 0), 2, 'its own tile, kept');
@@ -27,7 +27,7 @@ test('a page holds the window of tiles under its rectangle, each by the finest t
 
 test('a page of the same tiles is the same page, and a change of the tiles that leaves it the same keeps it', () => {
   const kept = keptOf([tile(3, 0, 0, 0)]);
-  const pages = new G.Pages(META, MAP, kept), first = pages.for(5, [0, 0, 8, 8], 0);
+  const pages = new G.Pages(META, MAP, kept, () => true), first = pages.for(5, [0, 0, 8, 8], 0);
   assert.equal(pages.for(5, [0, 0, 8, 8], 0), first);
   kept.set(G.keyOf(5, 3, 3), tile(5, 3, 3, 1));
   assert.equal(pages.for(5, [0, 0, 8, 8], 1), first, 'a tile far from the window changes nothing in it');
@@ -39,7 +39,7 @@ test('a page of the same tiles is the same page, and a change of the tiles that 
 
 test('pages for two rectangles differ, and each is read for its own', () => {
   const kept = keptOf([tile(3, 0, 0, 0), tile(5, 0, 0, 1), tile(5, 3, 3, 2)]);
-  const pages = new G.Pages(META, MAP, kept), a = pages.for(5, [0, 0, 8, 8], 0), b = pages.for(5, [24, 24, 32, 32], 0);
+  const pages = new G.Pages(META, MAP, kept, () => true), a = pages.for(5, [0, 0, 8, 8], 0), b = pages.for(5, [24, 24, 32, 32], 0);
   assert.equal(shown(a, 0, 0), 1);
   assert.equal(shown(b, 3, 3), 2);
   assert.equal(shown(a, 3, 3), 0, 'not in the first window: the coarsest');
@@ -62,4 +62,10 @@ test('of the tiles not pinned, the one asked for least lately goes first', () =>
   const kept = keptOf([tile(4, 0, 0, 0, 5), tile(4, 1, 0, 1, 2), tile(4, 0, 1, 2, 7)]);
   assert.equal(G.oldestUnpinned(META, kept, new Set()).layer, 1);
   assert.equal(G.oldestUnpinned(META, kept, new Set([G.keyOf(4, 1, 0)])).layer, 0);
+});
+
+test('a page names only the tiles that may be read: a tile that may not is looked past to the one above it', () => {
+  const kept = keptOf([tile(3, 0, 0, 0), tile(4, 1, 0, 1), tile(5, 3, 0, 2)]);
+  const p = new G.Pages(META, MAP, kept, k => k.layer !== 2).for(5, [20, 0, 30, 6], 0);
+  assert.equal(shown(p, 3, 0), 1, 'its own tile is not on the card: the tile above it');
 });

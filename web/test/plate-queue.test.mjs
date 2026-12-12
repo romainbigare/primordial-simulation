@@ -54,7 +54,7 @@ test('ahead wants plates the camera reaches and view does not, only where it mov
 });
 
 test('the budget grows by 1.25 when a job lands in time, halves when not, and never falls below 8 rows', () => {
-  const b = new P.Budget(), first = b.slicePx(10, true);
+  const b = new P.PlateBudget(), first = b.slicePx(10, true);
   b.sent(first, 10, 0); b.landed(1);
   assert.equal(b.slicePx(10, true), first * 1.25);
   b.sent(first * 1.25, 10, 1); b.landed(3);
@@ -64,13 +64,13 @@ test('the budget grows by 1.25 when a job lands in time, halves when not, and ne
 });
 
 test('a job smaller than the slice, for want of plates, does not shrink it', () => {
-  const b = new P.Budget(), first = b.slicePx(10, true);
+  const b = new P.PlateBudget(), first = b.slicePx(10, true);
   b.sent(P.PLATE_SIDE ** 2, 10, 0); b.landed(1);
   assert.equal(b.slicePx(10, true), first);
 });
 
 test('at rest a job may take two frames, and each depth and mode keeps its own size', () => {
-  const b = new P.Budget(), rest = b.slicePx(10, false);
+  const b = new P.PlateBudget(), rest = b.slicePx(10, false);
   b.sent(rest, 10, 0); b.landed(2);
   assert.equal(b.slicePx(10, false), rest * 1.25);
   const moving = b.slicePx(10, true);
@@ -81,7 +81,7 @@ test('at rest a job may take two frames, and each depth and mode keeps its own s
 });
 
 test('a depth that costs more takes more time for the same pixels', () => {
-  const b = new P.Budget();
+  const b = new P.PlateBudget();
   b.sent(1e6, 12, 0); b.landed(4);
   b.sent(1e6, 8, 5); b.landed(6);
   assert.ok(b.screenMs(12, 1e6) > b.screenMs(8, 1e6) && b.screenMs(8, 1e6) > 0);

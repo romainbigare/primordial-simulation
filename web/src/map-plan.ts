@@ -7,13 +7,12 @@ import { type Grid, type PlateAt, type Squares, gridOf, groundUnder, isBase, lev
 import { detailSide, sideFor } from './detail';
 import type { TileMeta } from './ground-types';
 import { type Motion2, type Want, wants } from './plate-queue';
-import { STALE_ASSETS, type Slot } from './plate-store';
+import { STALE_ASSETS, placeKey, type Slot } from './plate-store';
 import { PlateCompose } from './plate-compose';
 import { type Page, across, keyOf } from './ground-types';
 import { FELL_REACH, LATTICES, REACH, ROWS_MOST } from './lattices';
 import { GROUND_STEP, PLATE_SLOTS, type MapState } from './map-state';
 import { MOST_PX_PER_M } from './map-camera';
-import { plateOf } from './map-version';
 
 /** The farthest a mark or a shadow reaches past the plate it is drawn into, m: a felled trunk lies as far as the trees' lattice
  * allows (lattices.ts `FELL_REACH`), a standing mark as far as it looks south for a plant (`ROWS_MOST`, `REACH`). */
@@ -93,13 +92,22 @@ function touches(g: Grid, p: PlateAt, under: Squares): boolean {
   return x0 < under[2] && x1 > under[0] && y0 < under[3] && y1 > under[1];
 }
 
-/** Whether the ground the plate `p` reads is on the GPU. */
-function groundReady(st: MapState, g: Grid, p: PlateAt): boolean { return groundUnder(g, p, GROUND_REACH_M).every(t => st.land!.tiles.has(t)); }
+/** Whether the ground the plate `p` reads is on the GPU (a map of a tape reads none). */
+function groundReady(st: MapState, g: Grid, p: PlateAt): boolean { return !st.land || groundUnder(g, p, GROUND_REACH_M).every(t => st.land!.tiles.has(t)); }
+
+/** The tiles of the ground to ask for, in the order the plates of `queue` need them, then those under the screen's cells. */
+function groundKeys(g: Grid, sc: Screen, queue: Plan['queue']): PlateAt[] {
+  const keys: PlateAt[] = [], seen = new Set<number>();
+  const add = (t: PlateAt) => { const key = keyOf(t.depth, t.x, t.y); if (!seen.has(key)) { seen.add(key); keys.push(t); } };
+  for (const w of queue) groundUnder(g, w.at, GROUND_REACH_M).forEach(add);
+  for (const at of cellsInView(g, sc, levelsAt(g, sc.cam.s * sc.dpr).fine)) groundUnder(g, at, 0).forEach(add);
+  return keys;
+}
 
 /** The plan for the screen `sc` at time `now`: the plates wanted for each version alive, in the order to draw them (the cover of the
  * version shown first, then those of the version pending), the ground they need asked of the tiles in that order. */
 export function planFor(st: MapState, g: Grid, sc: Screen, now: number): Plan {
-  const { versions, store } = st, tiles = st.land!.tiles, motion = motionSince(sc, st.plan, now);
+  const { versions, store } = st, tiles = st.land?.tiles, motion = motionSince(sc, st.plan, now);
   const room = Math.floor((PLATE_SLOTS - SLACK_SLOTS - basePlates(g).length) / (versions.pending && versions.shown ? 2 : 1));
   const queue: Plan['queue'] = [];
   for (const v of [versions.shown, versions.pending]) {
@@ -112,11 +120,8 @@ export function planFor(st: MapState, g: Grid, sc: Screen, now: number): Plan {
     }
   }
   if (st.hurry) { const under = st.hurry; queue.sort((a, b) => +!(a.why === 'asset' && touches(g, a.at, under)) - +!(b.why === 'asset' && touches(g, b.at, under))); }
-  const keys: PlateAt[] = [], seen = new Set<number>();
-  for (const w of queue) for (const t of groundUnder(g, w.at, GROUND_REACH_M)) { const key = keyOf(t.depth, t.x, t.y); if (!seen.has(key)) { seen.add(key); keys.push(t); } }
-  for (const at of cellsInView(g, sc, levelsAt(g, sc.cam.s * sc.dpr).fine)) for (const t of groundUnder(g, at, 0)) { const key = keyOf(t.depth, t.x, t.y); if (!seen.has(key)) { seen.add(key); keys.push(t); } }
-  tiles.want(keys);
-  return { sc, at: now, motion, queue, arrivals: tiles.arrivals, version: versions.current?.id ?? 0 };
+  tiles?.want(groundKeys(g, sc, queue));
+  return { sc, at: now, motion, queue, arrivals: tiles?.arrivals ?? 0, version: versions.current?.id ?? 0 };
 }
 
 /** The page of the ground the live layers over the screen read through (`Land.screen`): at the depth the plates shown read, under the
@@ -129,12 +134,12 @@ export function screenPage(st: MapState, g: Grid, sc: Screen): Page {
 }
 
 /** The plates that must stay resident: for each version alive, those the screen shows from at the depth shown and every ancestor
- * of them, and the base. Keyed by `plateOf`. */
+ * of them, and the base. Keyed by `placeKey`. */
 export function pinsOf(st: MapState, g: Grid, sc: Screen): Set<number> {
   const out = new Set<number>(), shape = pyramid(g, sc), { versions } = st;
   for (const id of versions.alive()) {
-    for (const p of shape) out.add(plateOf(id, p));
-    if (id === versions.shown?.id || id === versions.pending?.id) for (const p of basePlates(g)) out.add(plateOf(id, p));
+    for (const p of shape) out.add(placeKey(p, id));
+    if (id === versions.shown?.id || id === versions.pending?.id) for (const p of basePlates(g)) out.add(placeKey(p, id));
   }
   return out;
 }
