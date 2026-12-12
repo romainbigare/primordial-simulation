@@ -17,7 +17,11 @@ export interface WaterScene { side: 'east' | 'west' | 'north' | 'south'; at: num
 
 /** One body given directly: its animal (a name of the bake or its number), place, heading (degrees, 0 east, 90 south), pose, speed (m/s, along
  * the heading from its place at time 0), gait phase at time 0 (strides), length (m; the bake's by default) and a label drawn beside it. */
-export interface BodyScene { animal: string | number; at: [number, number]; heading?: number; pose?: PoseName; speed?: number; phase?: number; length?: number; label?: string }
+export interface BodyScene { animal: string | number; at: [number, number]; heading?: number; pose?: PoseName; speed?: number; phase?: number; length?: number; label?: string; dead?: DeadScene }
+
+/** A body an edit killed (`bodies.ts`): how it died, how far its decay has gone (0 whole, 1 gone), the seconds it has lain since it appeared (the embers
+ * of a burnt body dim by it), and the rate it turns at (radians a second) while it drifts at its speed. Its heading is the way it lies. */
+export interface DeadScene { cause: 'broken' | 'flame' | 'drowned'; decay?: number; ageS?: number; turn?: number }
 
 /** A sign: the animal of its icon, the members its words say, its place (m, or css px from the camera's middle: `signsUnit`), its style (a
  * badge and a ring come through the page's layout, `herd-layout.ts`, so a scene's herds must lie far enough apart) and

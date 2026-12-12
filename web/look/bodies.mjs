@@ -33,7 +33,7 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
 /** The square ([x, y], in squares) of the page's world that holds most members of animals longer than `BIG_M` (the slot table of the last frame). */
 function densest(page) {
   return page.evaluate(big => {
-    const c = window.__ew.creatures, t = c.slotsAt(window.__ew.between.live().ms / 1000), m = c.meta();
+    const c = window.__ew.creatures, t = c.walk(window.__ew.between.live().ms / 1000).table, m = c.meta();
     const best = { n: 0, at: [0, 0] }, sum = new Map();
     for (const s of t.slots) if (s.adultM >= big) sum.set(s.sy * m.w + s.sx, (sum.get(s.sy * m.w + s.sx) ?? 0) + s.is);
     for (const [k, n] of sum) if (n > best.n) { best.n = n; best.at = [k % m.w + 0.5, Math.floor(k / m.w) + 0.5]; }
@@ -75,10 +75,10 @@ async function seen(page, b, mpp, file = null) {
 
 /** The same view with the bodies left out. */
 async function bare(page, b, mpp, file = null) {
-  await page.evaluate(() => { const bd = window.__ew.bodies; window.__kept = bd.list; bd.list = []; window.__ew.map.invalidate(); });
+  await page.evaluate(() => { const bd = window.__ew.bodies; window.__kept = bd.kept; bd.kept = []; window.__ew.map.invalidate(); });
   await sleep(2500);
   const png = (await seen(page, b, mpp, file)).png;
-  await page.evaluate(() => { window.__ew.bodies.list = window.__kept; window.__ew.map.invalidate(); });
+  await page.evaluate(() => { window.__ew.bodies.kept = window.__kept; window.__ew.map.invalidate(); });
   await sleep(2500);
   return png;
 }
@@ -105,9 +105,9 @@ async function cost(page) {
     return t.sort((a, b) => a - b)[N >> 1];
   }, COST_FRAMES);
   const withBodies = await median();
-  await page.evaluate(() => { const b = window.__ew.bodies; window.__kept = b.list; b.list = []; });
+  await page.evaluate(() => { const b = window.__ew.bodies; window.__kept = b.kept; b.kept = []; });
   const without = await median();
-  await page.evaluate(() => { window.__ew.bodies.list = window.__kept; });
+  await page.evaluate(() => { window.__ew.bodies.kept = window.__kept; });
   return { with: withBodies, without };
 }
 
@@ -155,12 +155,12 @@ export async function bodies(s, at, { px, scale, out, say, names = Object.keys(S
       // A body fading: its world clock moved on to each of FADE_DAYS since it died, at 0.02 m/px on one body.
       const frames = [];
       for (const [i, days] of FADE_DAYS.entries()) {
-        await page.evaluate(days => { const bd = window.__ew.bodies; bd.list.forEach(x => { x.worldS = (x.was ??= x.worldS) - days * 86400; }); }, days);
+        await page.evaluate(days => { const bd = window.__ew.bodies; bd.kept.forEach(x => { x.worldS = (x.was ??= x.worldS) - days * 86400; }); }, days);
         const file = join(out, 'frames', `fade_${String(i).padStart(2, '0')}.png`);
         await seen(page, b, 0.02, file);
         frames.push(file);
       }
-      await page.evaluate(() => window.__ew.bodies.list.forEach(x => { x.worldS = x.was; }));
+      await page.evaluate(() => window.__ew.bodies.kept.forEach(x => { x.worldS = x.was; }));
       gif(frames, join(out, 'frames', 'fade.txt'), join(out, 'fade.gif'));
       say(`${join(out, 'fade.gif')}`);
       await seen(page, b, 0.02);

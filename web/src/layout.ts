@@ -61,34 +61,38 @@ export const ASHORE_RADII = 2.6;
 export const FULL_SHARE = 0.45;
 /** The core's `GRAVITY`. */
 export const GRAVITY = 9.81;
-/** The keys of one row of the key texture (members.wgsl). */
-export const KEYS_ACROSS = 64;
-/** The texels a key takes in the key texture (members.wgsl). */
-export const KEY_TEXELS = 3;
-/** The epoch the times of keys are told from moves on by this many real seconds (walk-keys.ts); a sway or a round of a whole number of cycles in it runs on across epochs (members.wgsl). */
-export const KEYS_EPOCH_S = 1024.0;
-/** The rounds a grazing body's head makes in `KEYS_EPOCH_S`, a whole number (lib/herd_poses.wgsl `graze_level`). */
-export const GRAZE_CYCLES = 32;
-/** The units a grazing round is made of, whole holds of `GRAZE_HELD` (lib/herd_poses.wgsl, walk-keys.ts). */
+/** The texels a key takes in the live row table (members.wgsl, sprite-keys.ts). */
+export const KEY_TEXELS = 4;
+/** The rounds a grazing body's head makes in `REAL_WRAP_S`, a whole number (lib/herd_poses.wgsl `graze_level`). */
+export const GRAZE_CYCLES = 128;
+/** The units a grazing round is made of, whole holds of `GRAZE_HELD` (lib/herd_poses.wgsl, sprite-keys.ts). */
 export const GRAZE_UNITS = 64;
 /** The level of a grazing head right up: the standing pose; the levels below it are the head-down frames, 0 in the grass (lib/herd_poses.wgsl). */
 export const GRAZE_UP = 3;
-/** The live layer is drawn this many times a second at most for the frames of the rounds of the grazers in view (creatures.ts). */
+/** The live layer is drawn this many times a second at most for the frames of the rounds of the grazers in view (sprite-layer.ts). */
 export const GRAZE_BEAT_HZ = 8.0;
 /** How far the head end of a body that eats with one head-down frame dips at most, as a share of its length (members.wgsl). */
 export const SWAY_GRAZE_DIP = 0.06;
-/** The cycles the sway of a body that eats with one head-down frame makes in `KEYS_EPOCH_S` (a whole number, members.wgsl). */
-export const SWAY_GRAZE_CYCLES = 400.0;
-/** How far a standing body's head end dips at most, as a share of its length (members.wgsl, walk-keys.ts). */
+/** The cycles the sway of a body that eats with one head-down frame makes in `REAL_WRAP_S` (a whole number, members.wgsl). */
+export const SWAY_GRAZE_CYCLES = 1600.0;
+/** How far a standing body's head end dips at most, as a share of its length (members.wgsl, sprite-keys.ts). */
 export const SWAY_STAND_DIP = 0.012;
-/** The cycles a standing body's sway makes in `KEYS_EPOCH_S` (a whole number, members.wgsl, walk-keys.ts). */
-export const SWAY_STAND_CYCLES = 250.0;
-/** How far a lying body's head end dips at most, as a share of its length (members.wgsl, walk-keys.ts). */
+/** The cycles a standing body's sway makes in `REAL_WRAP_S` (a whole number, members.wgsl, sprite-keys.ts). */
+export const SWAY_STAND_CYCLES = 1000.0;
+/** How far a lying body's head end dips at most, as a share of its length (members.wgsl, sprite-keys.ts). */
 export const SWAY_LIE_DIP = 0.008;
-/** The cycles a lying body's sway makes in `KEYS_EPOCH_S` (a whole number, members.wgsl, walk-keys.ts). */
-export const SWAY_LIE_CYCLES = 300.0;
-/** The code of a key's animal and pose is `animal * ANIMAL_CODE + pose` (members.wgsl). */
-export const ANIMAL_CODE = 16;
+/** The cycles a lying body's sway makes in `REAL_WRAP_S` (a whole number, members.wgsl, sprite-keys.ts). */
+export const SWAY_LIE_CYCLES = 1200.0;
+/** The code of a key's animal, cause of death and pose is `animal * ANIMAL_CODE + cause * CAUSE_CODE + pose` (members.wgsl, sprite-keys.ts). */
+export const ANIMAL_CODE = 32;
+/** The code of a key's cause of death is `cause * CAUSE_CODE`, a pose under it (members.wgsl, sprite-keys.ts). */
+export const CAUSE_CODE = 8;
+/** The cause of a body a blast broke (lib/body_marks.wgsl, body-types.ts); 0 is a body that lives or lies of a chase. */
+export const CAUSE_BROKEN = 1;
+/** The cause of a body that burnt (lib/body_marks.wgsl, body-types.ts). */
+export const CAUSE_FLAME = 2;
+/** The cause of a body that drowned (lib/body_marks.wgsl, body-types.ts). */
+export const CAUSE_DROWNED = 3;
 /** The texels of one row of the animals' lookup texture, an even number (lib/animals.wgsl `cell_box`, animal-store.ts). */
 export const ANIMAL_LOOKUP_ACROSS = 256;
 /** The most a body's shadow reaches from its foot, in body lengths (lib/herd_marks.wgsl). */
@@ -119,8 +123,6 @@ export const LEFT_STEPS = 100.0;
 export const PLANES_DOWN = 32;
 /** The real seconds the page's clock wraps at (lib/water.wgsl, between.ts). */
 export const REAL_WRAP_S = 4096.0;
-/** The bodies the draw holds at most (lib/body_marks.wgsl, bodies.ts). */
-export const BODIES_IN_VIEW = 48;
 /** The style of a sign that is an animal's icon with its members under it (signs.wgsl, sign-list.ts). */
 export const SIGN_BADGE = 0;
 /** The style of a sign that is an animal's small icon alone (signs.wgsl, sign-list.ts). */
@@ -159,7 +161,7 @@ export const PLATE_GUTTER = 1;
 export const PLATE_CELLS_ACROSS = 256;
 /** The texels a cell takes in the plates' data texture (lib/plate_cells.wgsl, plate-compose.ts). */
 export const PLATE_CELL_TEXELS = 4;
-/** The levels of the head of a grazing body, hold after hold of its round: 0 in the grass, 1 and 2 lifted, `GRAZE_UP` right up (lib/herd_poses.wgsl, walk-keys.ts). */
+/** The levels of the head of a grazing body, hold after hold of its round: 0 in the grass, 1 and 2 lifted, `GRAZE_UP` right up (lib/herd_poses.wgsl, sprite-keys.ts). */
 export const GRAZE_LEVEL = [0, 1, 0, 1, 0, 1, 0, 1, 2, 3, 2, 1, 0] as const;
 /** The units of the round (`GRAZE_UNITS`, a half second each) each hold of `GRAZE_LEVEL` lasts; they add up to `GRAZE_UNITS`. */
 export const GRAZE_HELD = [10, 2, 8, 2, 10, 2, 8, 2, 1, 12, 1, 2, 4] as const;
@@ -180,4 +182,4 @@ export const TABLE_PLANES = 7;
 /** The number of a square's table where its saturation index goes: the first past the core's row. */
 export const TABLE_SATURATED_AT = 11;
 /** The binding number of each name a shader binds (the shaders' own text), by the name camel-cased. */
-export const BIND = { animalLookup: 41, animalsTex: 40, areas: 13, atlas: 9, backdrop: 1, bodies: 4, brush: 2, cloudSampler: 9, cloudTex: 8, course: 33, courseMore: 35, courseSilt: 36, courseState: 34, cover: 1, coverFieldSampler: 16, coverFieldTex: 15, coverLook: 14, detailSampler: 21, detailTex: 20, draw: 0, earth: 1, felling: 37, fellingTex: 38, fineTex: 7, fire: 27, fireSampler: 26, fireTex: 25, floodTex: 30, flows: 17, groundField: 8, heightField: 2, herds: 3, insideField: 7, keep: 3, keys: 39, kinds: 4, land: 8, lines: 1, linesTex: 2, marksBox: 22, marksKind: 5, marksReach: 23, marksShows: 6, marksSnow: 7, matterField: 3, motionA: 2, motionB: 3, noiseGradients: 29, others: 24, pages: 10, pick: 3, picture: 1, pictureSampler: 2, plateCells: 1, plateColour: 2, plateColourSampler: 3, plateDepth: 2, rockField: 18, seaTex: 6, shower: 2, signData: 2, signGlyphs: 5, signGlyphsSampler: 6, signIcons: 3, signIconsSampler: 4, signs: 1, smokeTex: 28, smoothSampler: 6, still: 4, storm: 2, surgeTex: 5, table: 12, tileOf: 11, treesRead: 19, treesTex: 31, viewField: 5, waterSampler: 4, waterTex: 3, waves: 2, windSampler: 32, windTex: 31, window: 2 } as const;
+export const BIND = { animalLookup: 41, animalsTex: 40, areas: 13, atlas: 9, backdrop: 1, brush: 2, cloudSampler: 9, cloudTex: 8, course: 33, courseMore: 35, courseSilt: 36, courseState: 34, cover: 1, coverFieldSampler: 16, coverFieldTex: 15, coverLook: 14, detailSampler: 21, detailTex: 20, draw: 0, earth: 1, felling: 37, fellingTex: 38, fineTex: 7, fire: 27, fireSampler: 26, fireTex: 25, floodTex: 30, flows: 17, groundField: 8, heightField: 2, herds: 3, insideField: 7, keep: 3, keys: 39, kinds: 4, land: 8, lines: 1, linesTex: 2, marksBox: 22, marksKind: 5, marksReach: 23, marksShows: 6, marksSnow: 7, matterField: 3, motionA: 2, motionB: 3, noiseGradients: 29, others: 24, pages: 10, pick: 3, picture: 1, pictureSampler: 2, plateCells: 1, plateColour: 2, plateColourSampler: 3, plateDepth: 2, rockField: 18, seaTex: 6, shower: 2, signData: 2, signGlyphs: 5, signGlyphsSampler: 6, signIcons: 3, signIconsSampler: 4, signs: 1, smokeTex: 28, smoothSampler: 6, still: 4, storm: 2, surgeTex: 5, table: 12, tileOf: 11, treesRead: 19, treesTex: 31, viewField: 5, waterSampler: 4, waterTex: 3, waves: 2, windSampler: 32, windTex: 31, window: 2 } as const;
