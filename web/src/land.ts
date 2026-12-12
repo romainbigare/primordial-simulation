@@ -15,7 +15,7 @@ import { groundDetail } from './detail';
 import { DAY_S, type Moment, between } from './between';
 import { Felling } from './flood-felling';
 import type { CourseFrame } from './flood-course';
-import { BIND } from './layout';
+import { BIND, ROLL_LONGEST_M, ROLL_OCTAVES } from './layout';
 import type { Laws, SamplesOf } from './land-laws';
 import { OVER_FADE, tableOf } from './land-table';
 import { LandFlows } from './land-flows';
@@ -34,8 +34,8 @@ const LAND_VEC4S = 9;
  * standing liquid's gust lanes (water.wgsl `GUST_LANE_M`, 450 m wide) show from 6 pixels wide (`SWAY_PX`), so to `WATER_SHOWS_E`
  * m a pixel; a channel's rolls (running.wgsl `ROLL_LONGEST_M`) to the same on water at least `WATER_PX` pixels wide and as wide as the shortest roll. */
 const WATER_SHOWS_E = 75, WATER_PX = 1;
-/** The shortest roll of a channel's water, m (running.wgsl `ROLL_LONGEST_M` halved `ROLL_OCTAVES` - 1 times): a bed narrower than a roll shows no motion. */
-const ROLL_SHORTEST_M = 8;
+/** The shortest roll of a channel's water, m (running.wgsl: `ROLL_LONGEST_M` halved `ROLL_OCTAVES` - 1 times): a bed narrower than a roll shows no motion. */
+const ROLL_SHORTEST_M = ROLL_LONGEST_M / 2 ** (ROLL_OCTAVES - 1);
 /** The points a side of the grid the liquid of a square is looked for at, in the part of the square in view. */
 const LIQUID_GRID = 5;
 

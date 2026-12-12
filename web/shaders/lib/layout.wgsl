@@ -13,6 +13,10 @@ const ASHORE_RADII = 2.6;
 const FULL_SHARE = 0.45;
 // The core's `GRAVITY`.
 const GRAVITY = 9.81;
+// The longest ripple of a channel's rolling water, m; each of the `ROLL_OCTAVES` octaves is half as long (lib/running.wgsl, land.ts `ROLL_SHORTEST_M`).
+const ROLL_LONGEST_M = 64.0;
+// The octaves of a channel's rolling water (lib/running.wgsl, land.ts `ROLL_SHORTEST_M`).
+const ROLL_OCTAVES = 4;
 // The texels a key takes in the live row table (members.wgsl, sprite-keys.ts).
 const KEY_TEXELS = 4;
 // The rounds a grazing body's head makes in `REAL_WRAP_S`, a whole number (lib/herd_poses.wgsl `graze_level`).
