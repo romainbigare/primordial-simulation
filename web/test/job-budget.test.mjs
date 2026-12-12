@@ -77,3 +77,17 @@ test('a job the page thread took long to make shrinks the next though the card w
   b.landed(s, 9000 + F);
   assert.ok(b.units('plate', 10, true) <= big / 9, 'forty ms of thread for a four ms target holds a tenth');
 });
+
+test('bytes double until the first job that runs over its target, then grow by a quarter', () => {
+  const b = steady(), floor = b.units('ground', 0, true);
+  run(b, 'ground', 0, true, 1000, 1);
+  assert.equal(b.units('ground', 0, true), floor * 2);
+  run(b, 'ground', 0, true, 2000, 1);
+  assert.equal(b.units('ground', 0, true), floor * 4);
+  const big = b.units('ground', 0, true);
+  run(b, 'ground', 0, true, 3000, 8);
+  const shrunk = b.units('ground', 0, true);
+  assert.ok(shrunk < big);
+  run(b, 'ground', 0, true, 4000, 1);
+  assert.equal(b.units('ground', 0, true), shrunk * 1.25);
+});
