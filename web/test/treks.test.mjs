@@ -5,8 +5,8 @@ import assert from 'node:assert/strict';
 import { ANIMALS, plain, takersOf } from './kit.mjs';
 
 const MODULES = ['layout', 'data', 'fields', 'earth', 'animal-form', 'kills', 'walk/walk-types', 'seed', 'walk/walk-budget', 'walk/walk-kinds', 'herds', 'herd-places', 'walk/walk-nav-law', 'walk/walk-search',
-  'known-cells', 'line-list', 'sign-list', 'herd-colours', 'way-route', 'treks'];
-const kit = new Function('ANIMALS', `${MODULES.map(plain).join('\n')}\nreturn { WayRouter, round, Treks, TREKS_MOST, trekSpeed, cellPoint, SIGN_FLOATS, SIGN_FADE_S, TREK_FADE_S, LINE_TREK, SIGN_RIDER, REAL_WRAP_S };`)(ANIMALS);
+  'known-cells', 'live-time', 'live-rows', 'row-sync', 'line-list', 'sign-list', 'herd-colours', 'way-route', 'treks'];
+const kit = new Function('ANIMALS', `${MODULES.map(plain).join('\n')}\nreturn { WayRouter, round, Treks, TREKS_MOST, trekSpeed, cellPoint, SIGN_FADE_S, TREK_FADE_S, LINE_TREK, SIGN_RIDER, REAL_WRAP_S };`)(ANIMALS);
 const CELL_M = 2000, W = 6;
 
 /** A ground of `W` squares a side: level but for `wall(x, y)` (m), where liquid stands, and `height(x, y)`. */
@@ -57,49 +57,62 @@ function moved(members = 40) {
 const tiles = (wall = () => false) => ({ liquidVersion: 0, coarseAt: (x, y) => ({ h: 0, liquid: wall(x, y) ? 5 : 0 }) });
 const MAP = { w: W, h: W, cellM: CELL_M };
 
-test('a lot that lands in another cell sets out as a trek at a faster gear: a line from the one herd\'s place to the other\'s, and a rider that walks it', () => {
-  const put = [], treks = new kit.Treks(lines => put.push(lines), () => {}), world = {}, takers = moved(), row = new Float32Array(256 * kit.SIGN_FLOATS);
+/** Where the rider of `legs` stands at real time `s` (m), by the legs as the card walks them: the leg that holds `s` (the last holds it for good); none before the first. */
+const riderAt = (legs, s) => {
+  const leg = legs.find(l => s >= l.t0 && (l.last || s < l.t0 + l.secs));
+  if (!leg) return null;
+  const t = Math.min(s - leg.t0, leg.secs);
+  return [leg.x + leg.vx * t, leg.y + leg.vy * t];
+};
+
+test('a lot that lands in another cell sets out as a trek at a faster gear: a line from the one herd\'s place to the other\'s, and a rider whose legs walk it', () => {
+  const put = [], ridden = [], treks = new kit.Treks(lines => put.push(lines), legs => ridden.push(legs), () => {}), world = {}, takers = moved();
   treks.set(world, MAP, takersOf([0, 0, 1, 1], [[0, 100]]), tiles(), null, false, 1000);
   assert.equal(put.length, 0, 'no lot, no trek');
   treks.set(world, MAP, takers, tiles(), null, true, 5000);
   assert.equal(put.length, 1);
-  const [line] = put[0], place = c => { const p = kit.cellPoint(c, 0, null, W, CELL_M); return [p.at[0] * CELL_M + p.home[0], p.at[1] * CELL_M + p.home[1]]; };
+  assert.equal(ridden.length, 1);
+  const [line] = put[0], legs = ridden[0], place = c => { const p = kit.cellPoint(c, 0, null, W, CELL_M); return [p.at[0] * CELL_M + p.home[0], p.at[1] * CELL_M + p.home[1]]; };
   assert.equal(line.kind, kit.LINE_TREK);
   assert.equal(line.startS, 5);
   assert.deepEqual([line.points[0], line.points[line.points.length - 1]], [place(takers.cells[0]), place(takers.cells[1])]);
+  // The legs follow the line leg by leg, the last is marked, and they all go where the trek ends.
+  assert.equal(legs.length, line.points.length - 1);
+  assert.deepEqual(legs.map(l => l.last), legs.map((_, i) => i === legs.length - 1));
+  assert.equal(new Set(legs.map(l => l.id)).size, legs.length);
   // The rider is at the start as the trek sets out, and moves along the line at the treks' speed, never by more than its speed allows.
-  const at = ms => { assert.equal(treks.riders(row, CELL_M, ms), 1); return [row[0] * CELL_M + row[2], row[1] * CELL_M + row[3]]; };
-  const near = (p, q, m) => Math.hypot(p[0] - q[0], p[1] - q[1]) <= m;
-  assert.ok(near(at(5000), line.points[0], 0.01));
+  const at = s => riderAt(legs, s), near = (p, q, m) => Math.hypot(p[0] - q[0], p[1] - q[1]) <= m;
+  assert.ok(near(at(5), line.points[0], 0.01));
   const speed = kit.trekSpeed(CELL_M), walkS = lengthOf(line.points) / speed;
-  for (let ms = 5000, was = at(5000); ms < 5000 + 1000 * walkS; ms += 100) { const now = at(ms + 100); assert.ok(near(now, was, speed * 0.1 + 0.01), `a jump at ${ms}`); was = now; }
-  assert.ok(near(at(5000 + 1000 * walkS + 10), line.points[line.points.length - 1], 1));
-  assert.equal(row[10], takersAnimal(row) + 256 * kit.SIGN_RIDER);
-  // Arrived, it goes out from the time it arrived and is written no more once it has faded; the line stays till it has faded too.
-  assert.ok(Math.abs(row[7] - (5 + walkS)) < 1e-3);
-  assert.equal(treks.riders(row, CELL_M, 5000 + 1000 * (walkS + kit.SIGN_FADE_S) + 1), 0);
+  for (let s = 5, was = at(5); s < 5 + walkS; s += 0.1) { const now = at(s + 0.1); assert.ok(near(now, was, speed * 0.1 + 0.01), `a jump at ${s}`); was = now; }
+  assert.ok(near(at(5 + walkS + 10), line.points[line.points.length - 1], 1));
+  assert.equal(at(4), null, 'before it sets out, no leg holds it');
+  // It is of its animal, comes in from the time the trek set out, and goes where it arrives; the line stays till it has faded.
+  assert.ok(legs.every(l => l.animal === legs[0].animal && l.start === 5));
+  assert.ok(legs.every(l => Math.abs(l.gone - (5 + walkS)) < 1e-6));
   treks.set(world, MAP, { ...takers, flows: [] }, tiles(), null, true, 5000 + 1000 * (walkS + kit.TREK_FADE_S) + 1);
   assert.deepEqual(put[put.length - 1], []);
+  assert.deepEqual(ridden[ridden.length - 1], []);
 });
-const takersAnimal = row => row[10] % 256;
 
 test('the lots that follow between two cells join the trek that walks; no trek at real time, nor across liquid', () => {
-  const put = [], treks = new kit.Treks(lines => put.push(lines), () => {}), world = {};
+  const put = [], treks = new kit.Treks(lines => put.push(lines), () => {}, () => {}), world = {};
   treks.set(world, MAP, moved(), tiles(), null, true, 0);
   treks.set(world, MAP, moved(), tiles(), null, true, 500);
   assert.equal(put.length, 1, 'the second lot joins the first trek');
-  const slow = new kit.Treks(lines => put.push(lines), () => {});
+  const slow = new kit.Treks(lines => put.push(lines), () => {}, () => {});
   slow.set(world, MAP, moved(), tiles(), null, false, 0);
   slow.set(world, MAP, moved(), tiles((x) => x > 5000 && x < 7000), null, true, 100);
   assert.equal(put.length, 1, 'no trek at real time, none across the liquid');
 });
 
-test('the treks stop when play is not fast: their lines are let go and their riders fade', () => {
-  const put = [], treks = new kit.Treks(lines => put.push(lines), () => {}), row = new Float32Array(256 * kit.SIGN_FLOATS);
+test('the treks stop when play is not fast: their lines are let go and their riders fade from then', () => {
+  const put = [], ridden = [], treks = new kit.Treks(lines => put.push(lines), legs => ridden.push(legs), () => {});
   treks.set({}, MAP, moved(), tiles(), null, true, 0);
   treks.stop(1000); treks.stop(1200);
   assert.deepEqual(put.map(p => p.length), [1, 0]);
-  assert.equal(treks.riders(row, CELL_M, 1500), 1);
-  assert.equal(row[7], 1);
-  assert.equal(treks.riders(row, CELL_M, 1000 + 1000 * kit.SIGN_FADE_S), 0);
+  assert.equal(ridden.length, 2);
+  assert.ok(ridden[1].length > 0 && ridden[1].every(l => l.gone === 1), 'the riders go from the time the treks stopped');
+  treks.set({}, MAP, { ...moved(), flows: [] }, tiles(), null, true, 3000);
+  assert.deepEqual(ridden[ridden.length - 1], [], 'at the next frame of the world they are dropped');
 });

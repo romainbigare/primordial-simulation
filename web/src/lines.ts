@@ -1,8 +1,8 @@
 // The lines on the live map (handover 10.9): at a faster gear the treks (treks.ts: the way a lot of members walks to another cell, shown
 // behind its head and fading as it grows old) and the paths inside the squares (a soft pulse running along each), white and thin, drawn
-// over the animals by one draw of one quad a segment (shaders/lines.wgsl) from a small data texture (line-list.ts). The places are metres
+// over the animals by one draw of one quad a segment (shaders/lines.wgsl) from a table of rows (live-rows.ts, line-list.ts). The places are metres
 // of the map and the vertex stage makes pixels of them, and a trek's head is worked out by the card from the real time, so a pan, a zoom
-// or a trek that walks costs the page nothing: the texture is written only when the set of lines changes (a new set, or the lines
+// or a trek that walks costs the page nothing: only the rows of the lines that change are written (a line put or let go, or the lines
 // that came in settling), and the layer makes no array at a frame. The list holds the lines in view and a margin about it (`MARGIN_VIEWS` of the
 // view's size each side), laid again when the view leaves the margin (at once) or leaves its inner part and has rested: a pan inside the
 // margin writes nothing. How much of each class shows is the animal view's share of it
@@ -10,12 +10,15 @@
 // and `LINES_SLOW_HZ` where the map is drawn at fewer pixels than the screen's.
 import { between } from './between';
 import type { AnimalView } from './animal-view';
-import { Draw, Gpu, Pass, Texture, notMade } from './gpu';
-import { BIND, LINES_ACROSS, LINE_TEXELS } from './layout';
-import { Line, LineList, trekSpeed } from './line-list';
+import { Draw, Gpu, Pass, notMade } from './gpu';
+import { BIND, LINE_TEXELS } from './layout';
+import { Line, LineList, SEGMENTS_MOST, trekSpeed } from './line-list';
 import type { Box, Sight } from './trail-book';
 import { MOVE_REST_MS } from './map-policy';
 import type { LiveFrame, LiveLayer } from './live-pass';
+import { RowStore, rowStore } from './live-rows';
+import { ROW_BYTES_MOST, RowSync } from './row-sync';
+import { viewRest } from './view-rest';
 import { spend } from './cost';
 
 export type { Line } from './line-list';
@@ -43,8 +46,8 @@ const grown = (a: Box, by: number): Box => [a[0] - by * (a[2] - a[0]), a[1] - by
 
 export class Lines implements LiveLayer {
   private list = new LineList();
-  private texture: Texture | null = null;
-  private rows = 0;
+  private store: RowStore | null = null;
+  private sync: RowSync | null = null;
   private readonly buffer = new ArrayBuffer(4 * UNIFORM_FLOATS);
   private readonly uniforms = new Float32Array(this.buffer);
   private readonly drawn: Draw = { rect: [0, 0, 0, 0], instances: 0, binds: {} };
@@ -58,7 +61,9 @@ export class Lines implements LiveLayer {
   private seen: Box = [0, 0, 0, 0];
   private held: Box | null = null;
   private inner: Box = [0, 0, 0, 0];
-  private movedAt = 0;
+  /** Whether the lines put changed since the list was laid. */
+  private fresh = false;
+  private rest = viewRest();
   /** The metres a css px takes at the view now. */
   private mpp = 0;
   /** Whether lines are drawn (the Animals panel's trails switch). */
@@ -72,7 +77,7 @@ export class Lines implements LiveLayer {
     this.sources.set(name, lines);
     this.all = [...this.sources.values()].flat().sort((a, b) => b.used - a.used);
     this.boxes = this.all.map(lineBox);
-    this.held = null;
+    this.fresh = true;
   }
 
   /** The view now and the metres a css px takes (none: not drawn yet). */
@@ -82,17 +87,23 @@ export class Lines implements LiveLayer {
   get shown(): Line[] { return this.onList; }
 
   /** Whether the view has stood still for a moment: what is built waits for it. */
-  resting(): boolean { return performance.now() - this.movedAt >= MOVE_REST_MS; }
+  resting(): boolean { return this.rest.rests(performance.now(), MOVE_REST_MS); }
 
-  /** Lay the list again where the view left the box it holds the lines of (see `MARGIN_VIEWS`). */
+  /** Lay the list again where the view left the box it holds the lines of (see `MARGIN_VIEWS`), about a new origin; or, where lines were put, about the
+   * same: the rows of the lines that stay are not touched. */
   private follow(): void {
     const v = this.seen;
-    if (this.held && inside(v, this.held) && (inside(v, this.inner) || !this.resting())) return;
-    this.held = grown(v, MARGIN_VIEWS); this.inner = grown(v, INNER_VIEWS);
-    const [west, north, east, south] = this.held;
+    const kept = this.held && inside(v, this.held) && (inside(v, this.inner) || !this.resting());
+    if (kept && !this.fresh) return;
+    if (!kept) {
+      this.held = grown(v, MARGIN_VIEWS); this.inner = grown(v, INNER_VIEWS);
+      this.list.origin = [(this.held[0] + this.held[2]) / 2, (this.held[1] + this.held[3]) / 2];
+    }
+    this.fresh = false;
+    const [west, north, east, south] = this.held!;
     const keep = this.all.map((_, i) => i).filter(i => { const b = this.boxes[i]; return b[2] >= west && b[0] <= east && b[3] >= north && b[1] <= south; });
     this.onList = keep.map(i => this.all[i]);
-    this.list.replace(this.onList, between.live().realS);
+    this.list.replace(this.onList, between.live().ms / 1000);
     this.wake();
   }
 
@@ -101,26 +112,28 @@ export class Lines implements LiveLayer {
     const { w, cellM } = f.map, m = this.seen;
     if (f.layerView || w <= 0) return;
     const per = cellM / f.s, west = -f.ox * per, north = -f.oy * per, east = west + f.w * per;
-    if (west !== m[0] || north !== m[1] || east !== m[2]) this.movedAt = performance.now();
+    if (west !== m[0] || north !== m[1] || east !== m[2]) this.rest.moved(performance.now());
     this.mpp = per;
     m[0] = west; m[1] = north; m[2] = east; m[3] = north + f.h * per;
     // (The treks show at every zoom of a faster gear, the paths where few squares are in view: both of the fast share.)
     const moment = between.live(), look = this.look.at(moment.ms / 1000), fast = look.treks + look.paths;
     if (fast > 0 && this.all.length) this.follow();
     if (!this.visible || fast <= 0 || this.all.length === 0) return;
-    if (this.list.segments === 0) return;
     if (notMade(f.gpu, ['lines']).length) { f.waiting.push('lines'); return; }
-    this.list.settle(moment.realS);
-    if (this.list.due || !this.texture) this.send(f.gpu);
+    if (!this.store) { this.store = rowStore(f.gpu, LINE_TEXELS, SEGMENTS_MOST, 'line rows'); this.sync = new RowSync(this.store); this.list.invalidate(); }
+    this.list.settle(moment.ms / 1000);
+    if (this.list.due) this.list.sync(this.sync!);
+    spend('line bytes', this.store.flush(f.gpu, ROW_BYTES_MOST));
+    if (this.sync!.top === 0) return;
     const u = this.uniforms, scale = (f.s * f.d) / cellM, [x, y] = this.list.origin;
     u[0] = (f.ox + (x / cellM) * f.s) * f.d; u[1] = (f.oy + (y / cellM) * f.s) * f.d; u[2] = scale; u[3] = f.d;
     u[4] = moment.realS; u[5] = fast; u[6] = look.paths; u[7] = trekSpeed(cellM);
     u[8] = PULSE_TAIL_PX; u[9] = PULSE_PERIOD_S;
     const d = this.drawn;
     d.rect[2] = f.w * f.d; d.rect[3] = f.h * f.d;
-    d.instances = this.list.segments;
+    d.instances = this.sync!.top;
     d.binds[BIND.lines] = this.buffer;
-    d.binds[BIND.linesTex] = this.texture!;
+    d.binds[BIND.linesTex] = this.store.texture;
     this.shows = true;
   }
 
@@ -132,19 +145,6 @@ export class Lines implements LiveLayer {
   /** The same where the map is drawn at fewer pixels than the screen's. */
   slow(): number | null { return this.shows ? 1000 / LINES_SLOW_HZ : null; }
 
-  /** Send the list's numbers to the card: in a texture made anew where the list outgrew it. */
-  private send(gpu: Gpu): void {
-    const list = this.list;
-    if (!this.texture || list.capacity !== this.rows) {
-      if (this.texture) gpu.drop(this.texture);
-      this.texture = gpu.texture('lines', LINES_ACROSS * LINE_TEXELS, list.capacity, 'rgba32float');
-      this.rows = list.capacity;
-    }
-    gpu.write(this.texture, list.data);
-    spend('line bytes', list.data.byteLength);
-    list.due = false;
-  }
-
   /** The layer lets go of its texture (the scene is replaced). */
-  drop(gpu: Gpu): void { if (this.texture) gpu.drop(this.texture); this.texture = null; this.rows = 0; this.held = null; }
+  drop(gpu: Gpu): void { if (this.store) gpu.drop(this.store.texture); this.store = null; this.sync = null; this.held = null; }
 }

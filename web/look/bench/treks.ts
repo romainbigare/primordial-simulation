@@ -5,7 +5,7 @@
 // at or after its time, as a frame of the world brings it.
 import { AnimalView } from '../../src/animal-view';
 import { between } from '../../src/between';
-import type { Pass } from '../../src/gpu';
+import type { Gpu, Pass } from '../../src/gpu';
 import { coarseHerds } from '../../src/herd-places';
 import type { TakerCell, Takers } from '../../src/herds';
 import type { LiveFrame } from '../../src/live-pass';
@@ -31,6 +31,14 @@ const slotOf = (cell: number, slot: number, kg: number, hunts: boolean, members:
   roamM: 1000, walkMs: WALK_MS, forageMs: 0.1 * WALK_MS, standM: 1, perMJ: 3, work: 0.08, drinksPerDay: 1, restW: 50, sprintMs: 8 * WALK_MS, warmMs: WALK_MS,
 });
 
+/** The bytes the page sent to the card by `writeBox` since they were last asked for: what the lines' and signs' rows cost the pictures drawn. */
+function countBytes(gpu: Gpu): { take(): number; stop(): void } {
+  const was = gpu.writeBox.bind(gpu);
+  let sent = 0;
+  gpu.writeBox = (t, data, box, level, layer) => { sent += 16 * box[2] * box[3]; was(t, data, box, level, layer); };
+  return { take: () => { const n = sent; sent = 0; return n; }, stop: () => { gpu.writeBox = was; } };
+}
+
 class BenchTreks implements BenchLive {
   private treks: Treks;
   private cells: TakerCell[];
@@ -40,6 +48,7 @@ class BenchTreks implements BenchLive {
   private sent = 0;
   private ground: TrekGround;
   private world = {};
+  private bytes: ReturnType<typeof countBytes>;
 
   constructor(private s: TreksScene, private lines: Lines, private signs: Signs, private ctx: BenchCtx, lakes: [number, number, number][]) {
     const [ox, oy] = ctx.origin, byCell = new Map<number, TakerCell>();
@@ -51,8 +60,8 @@ class BenchTreks implements BenchLive {
     }
     this.cells = [...byCell.values()];
     this.ground = { liquidVersion: 0, coarseAt: (x, y) => ({ h: 0, liquid: lakes.some(([lx, ly, r]) => Math.hypot(x - ox - lx, y - oy - ly) < r) ? LAKE_DEEP_M : 0 }) };
-    this.treks = new Treks(walked => lines.put('treks', walked), () => {});
-    signs.riders = (row, cellM, ms) => this.treks.riders(row, cellM, ms);
+    this.treks = new Treks(walked => lines.put('treks', walked), legs => signs.ride(legs), () => {});
+    this.bytes = countBytes(ctx.gpu);
     this.frame([], between.live().ms);
   }
 
@@ -77,7 +86,8 @@ class BenchTreks implements BenchLive {
   draw(p: Pass): void { this.lines.draw(p); this.signs.draw(p); }
   moving(): number | null { return null; }
   ready(): boolean { return this.signs.laid(); }
-  drop(): void { this.lines.drop(this.ctx.gpu); }
+  drop(): void { this.lines.drop(this.ctx.gpu); this.bytes.stop(); }
+  async notes(): Promise<string | null> { return `rows sent: ${this.bytes.take()} bytes`; }
 }
 
 export const treks: BenchLayer = {

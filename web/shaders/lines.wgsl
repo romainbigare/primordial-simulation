@@ -1,10 +1,10 @@
-// uses: draw.wgsl
+// uses: draw.wgsl rows.wgsl
 // The lines of the live map (web/src/lines.ts), white, thin and soft: the paths, a pulse running along each, and the treks
 // (web/src/treks.ts), each drawn only behind its head, which walks the line at one speed from the real time the trek set out, brightest at
 // the head and fading away as the time since the head passed grows. One quad
-// for each segment of a line, its numbers read from a small data texture (web/src/line-list.ts) by `textureLoad`: its two ends, the
+// for each segment of a line, its row of numbers read from the lines' table (web/src/line-list.ts) by `textureLoad`: its two ends, the
 // point before and the point after (m from the list's origin), its distance along its line at both ends, its line's length, its line's
-// clock (a path's seed, a trek's start), how much it is used, when it was born and when it went, and its class. The vertex stage turns metres into pixels, so a pan or a zoom changes
+// clock (a path's seed, a trek's start), how much it is used, when it was born and when it went, and its class plus one (a row of zeros is no segment). The vertex stage turns metres into pixels, so a pan or a zoom changes
 // only the uniforms. A joint is a mitre: the two quads that meet there share one cutting line, so a joint is drawn once and is not brighter.
 
 struct Lines {
@@ -86,8 +86,7 @@ struct LineVarying {
 }
 
 fn texel_of(n: u32, k: i32) -> vec4f {
-  let row = n / u32(LINES_ACROSS);
-  return textureLoad(lines_tex, vec2i(i32(n % u32(LINES_ACROSS)) * LINE_TEXELS + k, i32(row)), 0);
+  return row_texel(lines_tex, n, k, LINE_TEXELS);
 }
 
 @vertex fn vs(@builtin(vertex_index) i: u32, @builtin(instance_index) n: u32) -> LineVarying {
@@ -97,7 +96,8 @@ fn texel_of(n: u32, k: i32) -> vec4f {
   let kept = texel_of(n, 3);
   var v: LineVarying;
   v.pos = vec4f(2.0, 2.0, 2.0, 1.0);
-  let trek = kept.w < f32(LINE_TREK) + 0.5;
+  if (kept.w < 0.5) { return v; }
+  let trek = kept.w < f32(LINE_TREK) + 1.5;
   let shown = select(lines.look.z, lines.look.y, trek) * born_gone(kept.y, kept.z);
   // (A trek's segment ahead of its head, or faded behind it, is not drawn.)
   let walked = clock_age(along.w);
