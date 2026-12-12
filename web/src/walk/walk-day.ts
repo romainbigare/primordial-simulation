@@ -2,7 +2,7 @@
 // day on the page's clock has two active windows, one each side of midday, and rest in cover the rest of the time (grazers' feeding is
 // bimodal: Owen-Smith 1998, from memory). Every number here is a function of the group's seed and the clock alone.
 import { DAY_S } from '../between';
-import { unit } from './walk-seed';
+import { unit } from '../seed';
 import { BLOCKS_A_DAY, GroupSpec, boutSOf } from './walk-spec';
 
 /** The windows of the day (shares of it) in which a group is active: dawn to the morning, and the afternoon to dusk. */
