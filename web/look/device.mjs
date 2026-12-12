@@ -44,6 +44,8 @@ const STROKE_SHARE = 0.7;
 const PINCH_FACTOR = 8, PINCH_SPREAD = 0.5;
 /** The scripts begin this long after they are started, ms (the log is running before the first finger). */
 const LEAD_MS = 300;
+/** Script d's world: a month passes every this many seconds (the worker's least rate, no share of the card's time), so a month's picture is drawn while the view pans. */
+const PLAY_MONTH_S = 2;
 /** A screenshot pixel is the sea when each channel is within this of the page's sea colour (of 255). */
 const SEA_TOLERANCE = 14;
 /** A run of columns that is this share sea or more is a blue band. */
@@ -161,7 +163,7 @@ function lib() {
     const L = { t: [], s: [], ox: [], oy: [], fx: [], fy: [], fs: [], comp: [], unc: [], soft: [[], [], [], []], set: [], why: [], jobs: [], fences: [], book: [] };
     const long = [];
     try { new PerformanceObserver(list => { for (const x of list.getEntries()) long.push([x.startTime - t0, x.duration]); }).observe({ entryTypes: ['longtask'] }); } catch { /* Safari has none */ }
-    const rect = rectOf(), t0 = performance.now(), epoch = Date.now();
+    const rect = rectOf(), t0 = performance.now(), epoch = Date.now(), months0 = e.between.frames;
     const finger = { x: -1, y: -1, spread: -1 };
     let active = null, id = 1000 * ((D.runs = (D.runs ?? 0) + 1)), late = 0, due = 0, over = false, sent = 0, read = null, readAt = -1;
     const fire = (type, pid, p, primary) => {
@@ -197,7 +199,7 @@ function lib() {
       const px = read.softPx, all = px.reduce((a, b) => a + b, 0) || 1;
       L.comp.push(composed); L.unc.push(read.uncoveredPx); px.forEach((v, i) => L.soft[i].push(v / all)); { const why = e.map.unsettled(); L.set.push(why.length ? 0 : 1); L.why.push(why.join('+')); }
       L.jobs.push(read.sums.jobs.reduce((a, b) => a + b, 0)); L.fences.push(read.sums.fences); L.book.push(e.book());
-      if (over && ts - t0 > spec.ms + 50) { D.last = { L, long, late, sent, epoch, ms: spec.ms }; return; }
+      if (over && ts - t0 > spec.ms + 50) { D.last = { L, long, late, sent, epoch, ms: spec.ms, months: e.between.frames - months0 }; return; }
       requestAnimationFrame(frame);
     };
     const timer = setInterval(tick, 8);
@@ -209,6 +211,11 @@ function lib() {
     let d = document.getElementById('__mark');
     if (on && !d) { d = document.createElement('div'); d.id = '__mark'; d.style.cssText = 'position:fixed;inset:0;background:#f0f;z-index:2147483647'; document.body.appendChild(d); }
     if (!on && d) d.remove();
+  };
+  /** The world plays at `rate` months a second (the page's gear 25 % blends over the time since the last frame, its worker held to that rate), or is held again (null). */
+  D.play = rate => {
+    if (rate === null) { e.hold(true); e.setGear(0); return; }
+    e.setGear(1); e.hold(false); e.live.gear({ rate, share: null });
   };
   D.result = () => D.last;
   D.stamp = () => Date.now();
@@ -243,6 +250,8 @@ function scripts(info) {
       phases: [['pinch_out', L, L + 1500, 1], ['rest_far', L + 1500, L + 3500, 0], ['pinch_in', L + 3500, L + 5000, 1], ['rest_close', L + 5000, L + 8000, 0]] },
     c: { about: 'slow pan at 300 css px/s for 4 s, then 1 s rest', mpp: CLOSE_MPP, ms: L + 5000,
       strokes: pans(L, 4000, 1200, 1), phases: [['slow_pan', L, L + 4000, 1], ['rest', L + 4000, L + 5000, 0]] },
+    d: { about: `the world plays a month every ${PLAY_MONTH_S} s (gear 25 %, paced at the least rate) while the view pans at 300 css px/s for 8 s, then 2 s rest`, mpp: CLOSE_MPP, ms: L + 10000, play: 1 / PLAY_MONTH_S,
+      strokes: pans(L, 8000, 2400, 1), phases: [['slow_pan', L, L + 8000, 1], ['rest', L + 8000, L + 10000, 0]] },
   };
 }
 
@@ -430,6 +439,7 @@ async function main() {
       const sync = []; // the page's clock against this one
       for (let i = 0; i < 3; i++) { const a = Date.now(), d = await be.exec('return window.__dev.stamp()'), b = Date.now(); sync.push({ rtt: b - a, offset: d - (a + b) / 2 }); }
       const clock = sync.sort((x, y) => x.rtt - y.rtt)[0];
+      if (sc.play) await be.exec('window.__dev.play(arguments[0])', [sc.play]);
       const sent = Date.now(), { epoch } = await be.exec('return window.__dev.run(arguments[0])', [{ strokes: sc.strokes, ms: sc.ms }]);
       const startNode = epoch - clock.offset; // when the script began, on this machine's clock
       log(`script ${key} started (${sc.about}); the hub took ${Date.now() - sent} ms to answer`);
@@ -445,9 +455,10 @@ async function main() {
       const wait = startNode + sc.ms + 800 - Date.now();
       if (wait > 0) await sleep(wait);
       const res = await waitFor(be, `script ${key} result`, 'return window.__dev.result()', v => !!v, 20e3);
+      if (sc.play) await be.exec('window.__dev.play(null)');
       writeFileSync(join(out, `log_${key}.json`), JSON.stringify(res));
       // (The statistics are made from the log's files, `analyse`, so a run can be read again.)
-      summary.scripts[key] = { about: sc.about, settledAtStart: settled, clock, pointerEvents: res.sent, worstTimerLateMs: res.late, longTasks: res.long.length ? res.long : undefined,
+      summary.scripts[key] = { about: sc.about, settledAtStart: settled, clock, pointerEvents: res.sent, months: res.months, worstTimerLateMs: res.late, longTasks: res.long.length ? res.long : undefined,
         phases: Object.fromEntries(sc.phases.map(([n, a, b, mv]) => [n, { moving: !!mv, from: a, ms: b - a }])), shots: mine };
       log(`script ${key}: worst gap ${stats(res.L, [[0, sc.ms + 50]]).worstGapMs.toFixed(0)} ms, ${mine.length} screenshots`);
     }
@@ -516,7 +527,7 @@ function analyse(out, summary) {
   const lines = [`device: ${summary.device?.deviceName ?? summary.device?.['appium:deviceName'] ?? '?'} ${summary.device?.platformVersion ?? ''}`, `ua: ${summary.ua}`, `place: ${JSON.stringify(summary.place)} squares, ${CLOSE_MPP} m/css px`, `gpu: ${info.gl}; screen ${info.innerW}x${info.innerH} css px, dpr ${info.dpr}; page: ${summary.mode}`,
     `sea colour ${info.sea.join(',')}, tolerance ${SEA_TOLERANCE}; band = widest run of columns that are >= ${100 * BAND_SHARE}% sea`, ''];
   for (const [key, sc] of Object.entries(summary.scripts)) {
-    lines.push(`script ${key}: ${sc.about}`, `  view settled at start: ${sc.settledAtStart}; pointer events ${sc.pointerEvents}; worst timer lateness ${f(sc.worstTimerLateMs, 0)} ms`);
+    lines.push(`script ${key}: ${sc.about}`, `  view settled at start: ${sc.settledAtStart}; pointer events ${sc.pointerEvents}${sc.months === undefined ? '' : `; months played ${sc.months}`}; worst timer lateness ${f(sc.worstTimerLateMs, 0)} ms`);
     for (const [n, p] of [['whole', sc.whole], ['moving', sc.moving], ['at rest', sc.rest], ...Object.entries(sc.phases)]) {
       lines.push(`  ${n.padEnd(11)} ${f(p.fps)} fps, ${p.frames} frames, worst gap ${f(p.worstGapMs, 0)} ms, gaps >50/100/250/500: ${GAPS.map(g => p.over[`gap>${g}`]).join('/')}; composed ${f(p.composedFps)} fps, worst gap between ${f(p.worstComposedGapMs, 0)} ms; uncovered in ${p.framesUncovered} frames (most ${p.uncoveredPxMost} px); soft 0/1/2/3+ levels ${p.softShare.map(v => f(100 * v, 0)).join('/')} %; settled ${f(100 * p.settledShare, 0)}%${p.unsettledBy ? ` (waits for: ${p.unsettledBy})` : ''}; jobs ${f(p.jobsPerS)} a s, fences ${f(p.fencesPerFrame, 2)} a frame`);
     }

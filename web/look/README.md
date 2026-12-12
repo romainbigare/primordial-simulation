@@ -370,7 +370,7 @@ error, a signal, or after 15 minutes), and takes 5 to 10 minutes of device time.
   come from the live site. The page opens the world from the Blob URL.
 - The scripts (at the square whose tall crowns cover about half the ground, found in the cells' table, or `--at X,Y`; 0.05 m a css pixel): `a` two fling pans of 1500 css px in
   0.5 s, 2 s apart; `b` a pinch out to the whole island in 1.5 s, 2 s rest, a pinch back in 1.5 s, 3 s rest; `c` a slow
-  pan at 300 css px/s for 4 s. The fingers are PointerEvents on `#cv` (the path of `map-pointer.ts`), driven in the page
+  pan at 300 css px/s for 4 s; `d` the world plays a month every 2 s (the page's gear 25 %, its worker held to that rate) while the view pans at 300 css px/s for 8 s, then 2 s rest (the report says the months played). The fingers are PointerEvents on `#cv` (the path of `map-pointer.ts`), driven in the page
   from a timer by the clock, so a busy thread sends them late. A chain of strokes makes a long pan or a large zoom.
 - `--device NAME` asks for that model alone (a run before a change and one after are then of one phone): the session is ended
   at once if the hub gives another. Without it the models of `--devices` are asked in turn.
