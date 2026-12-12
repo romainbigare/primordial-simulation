@@ -10,13 +10,19 @@ import type { Pic } from './map-types';
 const MAP_TARGET: Format = 'rgba8unorm';
 
 /** Drop picture texture `t` on `gpu`, and forget it as a picture shown. */
-function dropPicture(st: MapState, gpu: Gpu, t: Texture): void {
+export function dropPicture(st: MapState, gpu: Gpu, t: Texture): void {
   if (st.last?.t === t) st.last = null;
   st.beat.forget(gpu, t);
   if (st.fade?.from.some(p => p.t === t)) st.fade = null;
   if (st.fadeFrom?.some(p => p.t === t)) st.fadeFrom = null;
   st.live.forget(gpu, t);
   gpu.drop(t);
+}
+
+/** Let go of the strips filled while the view moved (`fillBare`): a picture of the view as it is now replaces them. */
+function dropFills(st: MapState, gpu: Gpu): void {
+  for (const p of st.fills) dropPicture(st, gpu, p.t);
+  st.fills = [];
 }
 
 /** Texture `t` is about to be drawn into: a fade that reads it ends, the last picture shown whole, and what the
@@ -39,10 +45,11 @@ export function stopPictures(st: MapState): void {
   st.sharpening = null;
 }
 
-/** Show on the screen pictures `pics` (those of this look, in order, each over the last) where the camera puts the
- * squares they hold now, over the map's background; the sharp picture being drawn of the view before is stopped. A
- * keyframe still coming in (`present`) goes on coming in over what it came in over, moved alike, at the next frames. */
-export function showMoved(st: MapState, gpu: HeldGpu, pics: (Pic | null)[]): void {
+/** Show on the screen the last picture (with the pictures behind it where it leaves the map in view bare, `compose`) where
+ * the camera puts the squares it holds now, over the map's background; the sharp picture being drawn of the view
+ * before is stopped. A keyframe still coming in (`present`) goes on coming in over what it came in over, moved alike, at
+ * the next frames. */
+export function showMoved(st: MapState, gpu: HeldGpu): void {
   stopPictures(st);
   schedule.cancel(st.fadeFrame);
   const look = st.lookKey(), f = st.fade, a = faded(st);
@@ -51,7 +58,7 @@ export function showMoved(st: MapState, gpu: HeldGpu, pics: (Pic | null)[]): voi
     st.redraw();
   } else {
     st.fade = null;
-    compose(st, gpu, pics.filter((p): p is Pic => p?.look === look), 1);
+    compose(st, gpu, st.last?.look === look ? [st.last] : [], 1);
   }
   gpu.submit();
 }
@@ -61,6 +68,7 @@ export function showMoved(st: MapState, gpu: HeldGpu, pics: (Pic | null)[]): voi
  * in over; else it shows whole at once and ends a fade under way (it was drawn at the share the screen shows,
  * `keyframe`). */
 export function present(st: MapState, gpu: HeldGpu, from: Pic[] | null): void {
+  dropFills(st, gpu);
   if (!from?.length) st.fade = null;
   else if (!st.fade) st.fade = { from, at: performance.now(), ms: st.fadeMs };
   schedule.cancel(st.fadeFrame);

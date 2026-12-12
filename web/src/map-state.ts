@@ -156,6 +156,9 @@ export class MapState {
   whole: Pic | null = null;
   floor: Pic | null = null;
   aroundTex: (Texture | null)[] = [];
+  /** The strips of the map in view drawn anew while it moved, where no picture sharp enough covered it (`fillBare`), shown
+   * under the last picture till the next is drawn (`present`). */
+  fills: Pic[] = [];
   spares: (Texture | null)[] = [null, null, null, null];
   aroundTimer = 0;
   aroundRun = 0;
@@ -167,6 +170,10 @@ export class MapState {
    * run that draws them under way, by what it draws them for ('': none), so a new frame of the same view goes on with
    * it (`aroundSoon`). */
   aroundOf: ({ key: string; at: number; frame: number } | null)[] = [];
+  /** Of the whole map's picture and the floor, the tiles still to draw of the one a move stopped, what it is drawn for
+   * (`aroundKey`) and whether the tiles drawn so far had their programs: the next rest goes on at the next tile, into
+   * the same spare texture, while the key holds (the camera is no part of it). */
+  aroundPart: ({ key: string; tiles: number[][]; ok: boolean } | null)[] = [];
   frames = 0;
   aroundGen = 0;
   aroundFor = '';
@@ -227,10 +234,11 @@ export class MapState {
     return [cam.s, cam.ox, cam.oy, this.gpuCv?.width, this.gpuCv?.height, xs.length, look.mode, look.layer, look.ground].join();
   }
 
-  /** The look the map is drawn in and the canvas's size, as text: a picture of another can not be shown moved. */
+  /** The look the map is drawn in, as text: a picture of another look can not be shown moved. A picture holds its own
+   * camera and pixels (`picOf`), so one drawn for another canvas size shows in its place on this one. */
   lookKey(): string {
     const { look } = this;
-    return [look.mode, look.layer, look.ground, this.gpuCv?.width, this.gpuCv?.height].join();
+    return [look.mode, look.layer, look.ground].join();
   }
 
   /** The next picture drawn whole comes in over the last: it shows a keyframe of the world's blend (`keyframe`). */
