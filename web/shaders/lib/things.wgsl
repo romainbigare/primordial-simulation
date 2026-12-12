@@ -61,16 +61,22 @@ fn stone_sprites() -> bool { return true; }
 // they are, else an angular rock (sprites.wgsl), `2 r` wide, sunk `sunk` of its height (cut off at the ground), what
 // shows of it about its centre (so it stays inside the cell that holds it), over its shadow; it keeps its sprite's light about the sprite's mean (its
 // coarsest level over its cover there) and `STONE_HUE` of its own colour, the rest its bed's; wet as the stones are (`wet_stone`), and snow
-// on its lit upper faces as on the things (`SNOW_CAP`); in the water `water` (stone.wgsl `stone_face`).
+// on its lit upper faces as on the things (`SNOW_CAP`); in the water `water` (stone.wgsl `stone_face`). From above in
+// diffuse daylight a stone's faces differ little: its shading stays within `STONE_SHADING` of its tone (all of it where its sprite is
+// `STONE_SHADED_FULL` darker or lighter than its mean); its shadow is short and soft (`STONE_SPRITE_SHADE` of the ground's); and its outline, where the sprite's box cuts it
+// round, swells and shrinks by up to `STONE_LUMPS` in two and three lobes of its own, so no outline is a circle.
 const STONE_HUE = 0.3; const STONE_ROUND = vec2f(1.0, 1.2);
+const STONE_SHADING = 0.15; const STONE_SHADED_FULL = 0.4; const STONE_SPRITE_SHADE = 0.5; const STONE_LUMPS = 0.12;
 fn stone_sprite(out: vec4f, p: Placed, s: Stony, e: f32, shows_all: f32, tone_bed: vec3f, water: Awash) -> vec4f {
   let r = s.small * p.r;
   let wide = 2.0 * r;
   let shows = shows_all * stone_seen(wide, water);
   let tone = stone_own(tone_bed, p);
   let v = p.v / r;
-  let shade = STONE_SHADOW * (1.0 - smoothstep(0.6, 1.1, length(v + STONE_SHADOW_REACH * LIGHT.xy / length(LIGHT.xy))));
+  let shade = STONE_SPRITE_SHADE * STONE_SHADOW * (1.0 - smoothstep(0.3, 1.0, length(v + STONE_SHADOW_REACH * LIGHT.xy / length(LIGHT.xy))));
   let w = lowbias_mix(p.x);
+  let own = lowbias_mix(w);
+  let lobes = TAU * vec2f(f32(own & 1023u), f32((own >> 10u) & 1023u)) / 1024.0;
   let k = select(ROCK_FROM + i32((w >> 10u) % u32(ROCK_N)), COBBLE_FROM + i32((w >> 10u) % u32(COBBLE_N)), f32(w & 1023u) / 1024.0 < s.worn);
   let h = wide * model_h(k) / model_w(k);
   let uv = vec2f(p.v.x / wide + 0.5, 0.5 * (1.0 - s.sunk) + p.v.y / h);
@@ -82,17 +88,20 @@ fn stone_sprite(out: vec4f, p: Placed, s: Stony, e: f32, shows_all: f32, tone_be
     // What shows of it rounded at the corners of its box (`STONE_ROUND`): the rendered stones fill their boxes, cut
     // flat where they meet the ground.
     let q = (uv - vec2f(0.5, 0.5 * (1.0 - s.sunk))) / vec2f(0.5, 0.5 * (1.0 - s.sunk));
-    rho = length(q);
+    let angle = atan2(q.y, q.x);
+    rho = length(q) * (1.0 + STONE_LUMPS * (0.6 * sin(2.0 * angle + lobes.x) + 0.4 * sin(3.0 * angle + lobes.y)));
     a = t.a * (1.0 - smoothstep(STONE_ROUND.x, STONE_ROUND.y, rho));
   }
   var dst = mix(out, vec4f(0.0, 0.0, 0.0, 1.0), shade * stone_shadow(wide, water) * shows * (1.0 - a));
   if (a <= 0.0) { return dst; }
   let whole = model_texel(k, uv, 1.0);
   let mean = dot(whole.rgb, LUMA) / max(whole.a, 1e-3);
-  let lit = dot(t.rgb, LUMA) / max(mean, 1e-4);
-  var rgb = mix(tone * lit, t.rgb * dot(tone, LUMA) / max(mean, 1e-4), STONE_HUE);
-  let cap = s.snow * smoothstep(0.7, 0.35, uv.y) * smoothstep(0.8, 1.3, lit);
-  rgb = mix(stone_face(rgb, lit, s, rho, wide, water, e), SNOW * clamp(lit, 0.75, 1.1), SNOW_CAP * cap);
+  let shaded = dot(t.rgb, LUMA) / max(mean, 1e-4);
+  let lit = 1.0 + STONE_SHADING * clamp((shaded - 1.0) / STONE_SHADED_FULL, -1.0, 1.0);
+  let hue = t.rgb / max(dot(t.rgb, LUMA), 1e-4);
+  var rgb = mix(tone, hue * dot(tone, LUMA), STONE_HUE) * lit;
+  let cap = s.snow * smoothstep(0.7, 0.35, uv.y) * smoothstep(0.8, 1.3, shaded);
+  rgb = mix(stone_face(rgb, lit, s, rho, wide, water, e), SNOW * clamp(shaded, 0.75, 1.1), SNOW_CAP * cap);
   return mix(dst, vec4f(rgb, 1.0), a * shows);
 }
 
