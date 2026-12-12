@@ -4,10 +4,11 @@
 import type { Herd } from './herd-places';
 import { SIGN_PX } from './layout';
 
-/** The side of a square of the map whose herds of one animal are first gathered together, css px at the zoom the marks
- * are laid out for; then gatherings of one animal whose middles lie closer than `MERGE_PX` are gathered into one badge,
- * the largest first; and no two badges of any animals stand closer than `APART_PX`. */
-const GATHER_PX = 48, MERGE_PX = 96;
+/** The herds of one animal of one cell of the takers that are badged are first gathered into one (a sign stands for a cell's members, not for a
+ * square's share of them: the cell's members are dealt over its squares one by one, herds.ts `slotTable`); then gatherings of one animal whose
+ * middles lie closer than `MERGE_PX` css px are gathered into one badge, the largest first; and no two badges of any animals stand closer than
+ * `APART_PX`. */
+const MERGE_PX = 96;
 /** No two badges (and no two riders) of any animals stand closer than this, css px. */
 export const APART_PX = 44;
 /** The space between badges is a whole number of these, css px, so a screen that changes a little (a window dragged) does not lay the signs out again. */
@@ -159,7 +160,7 @@ export class Layouter {
       if (mark === 'ring') { b.ringed.push(d); continue; }
       if (mark === 'none') continue;
       const [x, y] = at(d).map(v => v / cellM);
-      const key = `${d.animal},${Math.floor((x * s) / GATHER_PX)},${Math.floor((y * s) / GATHER_PX)}`;
+      const key = `${d.animal},${d.cell}`;
       const g = b.gathered.get(key) ?? gatheringOf(d, x, y);
       take(g, d, x, y);
       b.gathered.set(key, g);

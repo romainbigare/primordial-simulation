@@ -26,7 +26,7 @@ test('every member stands in some herd, and a herd keeps to its square at any re
 test('the marks of a square whose groups are not made hold its members without making them, on dry ground', () => {
   const t = table(takersOf([2, 3, 4, 4], [[0, 900], [3, 40]]));
   const dry = (x, y) => x % CELL_M < CELL_M / 4;
-  const marks = [2, 3].flatMap(sx => walk.marksOfSquare(t, sx, 3, (x, y) => (dry(x, y) ? null : { h: 0, twi: 0, liquid: 1, ponded: true }), false));
+  const marks = [2, 3].flatMap(sx => walk.marksOfSquare(t, sx, 3, 0, (x, y) => (dry(x, y) ? null : { h: 0, twi: 0, liquid: 1, ponded: true }), false));
   assert.equal(marks.reduce((a, d) => a + d.members, 0), 940);
   assert.ok(marks.every(d => d.group === null && dry(...walk.herdAt(d, 0, CELL_M)) && walk.herdAt(d, 0, CELL_M).every((v, i) => Math.floor(v / CELL_M) === [d.sx, d.sy][i])));
   assert.ok([2, 3].every(sx => t.madeDownTo(sx, 3) === Infinity));
@@ -39,7 +39,7 @@ test('the marks of a square whose groups are made down to a body length hold its
   for (const least of [0, 1.2, 100]) {
     const t = table(takersOf([2, 3, 4, 4], [[0, 900], [3, 40]]));
     for (const sx of [2, 3]) t.groupsIn(sx, 3, true, least);
-    const marks = [2, 3].flatMap(sx => walk.marksOfSquare(t, sx, 3, () => null, false));
+    const marks = [2, 3].flatMap(sx => walk.marksOfSquare(t, sx, 3, 0, () => null, false));
     assert.equal(marks.reduce((a, d) => a + d.members, 0), 940, `least ${least}`);
     assert.ok(marks.every(d => d.group !== null || d.length < least), `least ${least}`);
     assert.ok([2, 3].every(sx => t.madeDownTo(sx, 3) === least));
@@ -80,14 +80,14 @@ test('the herds of the takers alone hold every member, in their cell, on dry squ
 // Where the ground is not read, the square's own standing liquid decides: a wet square has no slot mark, a dry one has it.
 test('a square the ground does not read gets its slot marks only where no standing liquid covers it', () => {
   const t = table(takersOf([2, 3, 4, 4], [[0, 900]]));
-  const at = wet => walk.marksOfSquare(t, 2, 3, () => null, wet).filter(d => d.group === null);
+  const at = wet => walk.marksOfSquare(t, 2, 3, 0, () => null, wet).filter(d => d.group === null);
   assert.equal(at(true).length, 0);
   assert.ok(at(false).length > 0);
 });
 
 // A slot's mark stands where its bodies will: the home of the first group of its animal, so a tap on the sign flies to them.
 test('a slot mark stands at the home of the first group of its animal, and bodiesOf finds that group', () => {
-  const t = table(takersOf([2, 3, 4, 4], [[0, 900]])), marks = walk.marksOfSquare(t, 2, 3, () => null, false);
+  const t = table(takersOf([2, 3, 4, 4], [[0, 900]])), marks = walk.marksOfSquare(t, 2, 3, 0, () => null, false);
   assert.ok(marks.length > 0);
   for (const d of marks) {
     const first = t.groupsIn(2, 3).find(g => g.spec.animal === d.animal);
@@ -106,21 +106,6 @@ test('a slot of young alone is drawn as the animals of its kind\'s adults', () =
   assert.deepEqual(walk.pickOfSlot({ ...adults, adults: 0, young: 3, youngKg: 5000 }), walk.pickOfSlot(adults));
 });
 
-// A cell's members are dealt over its squares one by one (herds.ts `slotTable`): a cell of 7 members over 16 squares holds a slot of 1 in each of
-// its first 7 squares, and its sign stands for the 7, not for each of the 1.
-test('the herds of no group of a cell fold into one of its members for each animal, at the place of the largest share', () => {
-  const cell = [0, 0, 4, 4], takers = takersOf(cell, [[0, 7]]), t = table(takers), fold = new walk.CellFold(), all = [];
-  const cellAt = walk.cellsOfSquares(takers.cells, W, W);
-  for (let i = 0; i < 16; i++) for (const d of walk.marksOfSquare(t, i % 4, Math.floor(i / 4), () => null, false)) { all.push(d); fold.add(d, cellAt[d.sy * W + d.sx]); }
-  const folded = fold.herds(), animals = new Set(all.map(d => d.animal));
-  assert.ok(all.length >= 7 && all.every(d => d.members === 1));
-  assert.equal(folded.length, animals.size);
-  assert.equal(folded.reduce((n, d) => n + d.members, 0), 7);
-  const first = all[0];
-  assert.deepEqual([folded[0].sx, folded[0].sy, folded[0].home], [first.sx, first.sy, first.home]);
-  assert.equal(all[0].members, 1, 'the herds taken in are not changed');
-});
-
 test('a map\'s squares know their cell', () => {
   const cells = [{ cell: 5, west: 0, north: 0, east: 2, south: 2 }, { cell: 9, west: 2, north: 1, east: 4, south: 3 }];
   const at = walk.cellsOfSquares(cells, 4, 3);
@@ -129,10 +114,11 @@ test('a map\'s squares know their cell', () => {
 
 // A layout is made of herds' content: the same content in another array is the same herds, a changed count, place or group is not.
 test('herds of the same content are the same herds, and any change tells them apart', () => {
-  const group = {}, herd = (members, home = [1, 2], g = group) => ({ sx: 1, sy: 2, members, animal: 3, length: 1, home, radius: 0, ways: { range: 0 }, group: g });
+  const group = {}, herd = (members, home = [1, 2], g = group) => ({ cell: 0, sx: 1, sy: 2, members, animal: 3, length: 1, home, radius: 0, ways: { range: 0 }, group: g });
   assert.ok(walk.sameHerds([herd(4), herd(5)], [herd(4), herd(5)]));
   assert.ok(!walk.sameHerds([herd(4)], [herd(4), herd(5)]));
   assert.ok(!walk.sameHerds([herd(4)], [herd(5)]));
   assert.ok(!walk.sameHerds([herd(4)], [herd(4, [1, 3])]));
   assert.ok(!walk.sameHerds([herd(4)], [herd(4, [1, 2], {})]));
+  assert.ok(!walk.sameHerds([herd(4)], [{ ...herd(4), cell: 1 }]));
 });

@@ -9,7 +9,7 @@ import { between } from './between';
 import { World } from './data';
 import { TakerCell, Takers, readTakers } from './herds';
 import { GroundPoint, GroundTiles } from './ground';
-import { CellFold, Herd, bodiesOf, cellsOfSquares, coarseHerds, herdAt, marksOfSquare } from './herd-places';
+import { Herd, bodiesOf, cellsOfSquares, coarseHerds, herdAt, marksOfSquare } from './herd-places';
 import { MOVE_REST_MS } from './map-policy';
 import { Priority, schedule } from './schedule';
 import type { Signs } from './signs';
@@ -49,9 +49,9 @@ export class HerdSet {
   private placed: { table: Timetable | null; rebuilt: number } = { table: null, rebuilt: 0 };
   /** The number of the cell of each square (herd-places.ts `cellsOfSquares`), of the takers now. */
   private cellAt: Int32Array = new Int32Array(0);
-  /** The placing under way: the timetable, the next square (in rows) to place, the herds of groups so far and the herds of no group folded by cell; whether another is asked for once it is done;
+  /** The placing under way: the timetable, the next square (in rows) to place, the herds so far; whether another is asked for once it is done;
    * and the timer of its next slice. */
-  private placing: { table: Timetable; next: number; out: Herd[]; folded: CellFold } | null = null;
+  private placing: { table: Timetable; next: number; out: Herd[] } | null = null;
   private again = false;
   private task = 0;
   private after: Takers = { cells: [], flows: [], kills: [] };
@@ -106,7 +106,7 @@ export class HerdSet {
     this.liquidSeen = this.ground?.liquidVersion ?? 0;
     this.placed = { table, rebuilt: table?.rebuilt ?? 0 };
     if (!table) return;
-    this.placing = { table, next: 0, out: [], folded: new CellFold() };
+    this.placing = { table, next: 0, out: [] };
     this.task = schedule.after(0, this.step);
   }
 
@@ -119,13 +119,11 @@ export class HerdSet {
     const m = w.meta, until = performance.now() + PLACE_BUDGET_MS, ground = this.ground;
     const at = (x: number, y: number): GroundPoint | null => ground?.groundAt(x, y) ?? null;
     while (p.next < m.w * m.h && performance.now() < until) {
-      for (const d of marksOfSquare(p.table, p.next % m.w, Math.floor(p.next / m.w), at, (this.wet?.[p.next] ?? 0) > 0)) {
-        if (d.group) p.out.push(d); else p.folded.add(d, this.cellAt[d.sy * m.w + d.sx]);
-      }
+      for (const d of marksOfSquare(p.table, p.next % m.w, Math.floor(p.next / m.w), this.cellAt[p.next], at, (this.wet?.[p.next] ?? 0) > 0)) p.out.push(d);
       p.next++;
     }
     if (p.next < m.w * m.h) { this.task = schedule.next(this.step, Priority.timer); return; }
-    this.fine = [...p.out, ...p.folded.herds()].filter(d => d.members > 0);
+    this.fine = p.out.filter(d => d.members > 0);
     this.placing = null;
     this.show(this.fine.length && !this.shownFast ? this.fine : this.coarse);
     if (this.again) { this.again = false; this.place(); }

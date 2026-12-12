@@ -8,7 +8,7 @@ const kit = new Function(`${['layout', 'herd-colours', 'herd-layout', 'sign-list
 const CELL_M = 2000, LEVEL = 5, S = 2 ** LEVEL, APART_PX = 44;
 const GROUP = {};
 /** A herd of `members` of `animal` in square (sx, sy) at `home` m, `length` m long; `group`: it has one (its animals are drawn when long enough). */
-const herd = (animal, members, sx, sy, home = [1000, 1000], length = 1, group = null) => ({ sx, sy, members, animal, length, home, radius: 0, ways: { range: 0 }, group });
+const herd = (animal, members, sx, sy, home = [1000, 1000], length = 1, group = null) => ({ cell: sx + 100 * sy, sx, sy, members, animal, length, home, radius: 0, ways: { range: 0 }, group });
 const at = d => [d.sx * CELL_M + d.home[0], d.sy * CELL_M + d.home[1]];
 /** The layout of `herds`, made as the layouter makes it: slice by slice. */
 const laid = (herds, chosen = -1, level = LEVEL, apart = APART_PX) => { const l = new kit.Layouter(); let out; do out = l.next(level, CELL_M, herds, chosen, at, apart); while (l.building); return out; };
@@ -82,6 +82,17 @@ test('on a phone screen only a few badges show, and a badge counts only members 
 test('the animal chosen keeps its badge when the badges are few', () => {
   const lay = laid(crowd(), 2, 3, kit.apartFor(390, 800));
   assert.ok(lay.badges.some(b => b.animal === 2));
+});
+
+// A cell's members are dealt over its squares one by one (herds.ts `slotTable`): a cell of 7 members over 16 squares holds a herd of 1 in each of
+// its first 7 squares, groups or not, and its sign stands for the 7.
+test('the herds of one animal of one cell, in any squares and groups or not, make one badge of all their members, at the largest share', () => {
+  const GROUP2 = {}, cell = 7, of = (animal, members, sx, sy, group = null) => ({ ...herd(animal, members, sx, sy, [1000, 1000], 1, group), cell });
+  const herds = [...Array.from({ length: 6 }, (_, i) => of(0, 1, i % 4, Math.floor(i / 4))), of(0, 1, 2, 1, GROUP2), of(1, 3, 3, 3), { ...of(0, 1, 5, 5), cell: 8 }];
+  const lay = laid(herds, -1, 9, 20);
+  const sums = Object.fromEntries(lay.badges.map(b => [`${b.animal}:${b.lead.cell}`, b.members]));
+  assert.deepEqual(sums, { '0:7': 7, '1:7': 3, '0:8': 1 });
+  assert.equal(lay.badges.find(b => b.animal === 0 && b.lead.cell === 7).lead.sx, 0);
 });
 
 test('the same herds give the same layout', () => {
