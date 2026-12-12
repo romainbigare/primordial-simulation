@@ -6,6 +6,7 @@
 //
 //   node web/look/device.mjs [--page FILE] [--out DIR] [--scripts a,b,c] [--no-shots yes] [--local yes]
 //        [--devices "iPhone 15,iPhone 14,iPhone 13"] [--world SNAPSHOT.bin.gz] [--at X,Y] [--settle SECONDS]
+//   node web/look/device.mjs --analyse DIR [--top Y]
 //
 // The shipped page holds no `window.__ew`: the tool puts the picture tool's hooks (page.mjs `HOOKS`) at the end of the
 // page's script. With no `--page` it takes the live page's own text (fetched by the phone, so main as deployed); with
@@ -200,6 +201,12 @@ function lib() {
     requestAnimationFrame(frame);
     return { epoch };
   };
+  // The page's viewport painted magenta, to find where it lies in a screenshot (the phone's own bars are in it too).
+  D.mark = on => {
+    let d = document.getElementById('__mark');
+    if (on && !d) { d = document.createElement('div'); d.id = '__mark'; d.style.cssText = 'position:fixed;inset:0;background:#f0f;z-index:2147483647'; document.body.appendChild(d); }
+    if (!on && d) d.remove();
+  };
   D.result = () => D.last;
   D.stamp = () => Date.now();
 }
@@ -324,12 +331,29 @@ function seaShare(file, box, sea) {
   return { sea: n / (box.w * box.h), band: best / box.w };
 }
 
+/** Where the page's viewport lies in the calibration screenshot (px): the box of its magenta pixels. */
+function viewportIn(file) {
+  const { w, h } = pngSize(readFileSync(file)), raw = execFileSync('ffmpeg', ['-v', 'error', '-i', file, '-f', 'rawvideo', '-pix_fmt', 'rgb24', '-'], { maxBuffer: 1 << 30 });
+  let x0 = w, y0 = h, x1 = -1, y1 = -1;
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+    const i = 3 * (y * w + x);
+    if (raw[i] > 235 && raw[i + 1] < 25 && raw[i + 2] > 235) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
+  }
+  if (x1 < 0) throw new Error('no magenta in the calibration screenshot');
+  return { x: x0, y: y0, w: x1 - x0 + 1, h: y1 - y0 + 1 };
+}
+
 const pngSize = b => ({ w: b.readUInt32BE(16), h: b.readUInt32BE(20) });
 
 // ---------------------------------------------------------------- the run
 
 async function main() {
-  const o = args(), out = resolve(o.out ?? join(process.cwd(), 'device-out'));
+  const o = args(), out = resolve(o.out ?? o.analyse ?? join(process.cwd(), 'device-out'));
+  if (o.analyse) { // the sea shares, the sheet and the report again from a run's files (`--top Y`: where the viewport begins in the screenshots, px, if the run had no calibration)
+    const summary = JSON.parse(readFileSync(join(resolve(o.analyse), 'summary.json'), 'utf8'));
+    if (o.top) summary.viewport = { x: 0, y: +o.top, w: summary.shots[0].size.w, h: Math.round(summary.info.rect.h * summary.shots[0].size.w / summary.info.innerW) };
+    return analyse(out, summary);
+  }
   mkdirSync(join(out, 'shots'), { recursive: true });
   const pageFile = o.page ? resolve(o.page) : null, which = (o.scripts ?? 'a,b,c').split(','), wantShots = o['no-shots'] !== 'yes';
   const distDir = pageFile ? dirname(pageFile) : join(ROOT, 'web/dist');
@@ -388,6 +412,12 @@ async function main() {
     summary.info = info; log(`screen ${info.innerW}x${info.innerH} dpr ${info.dpr}, map ${JSON.stringify(info.rect)}, ${info.gl}, longtask ${info.longtask}`);
     if (!info.longtask) log('this browser reports no long tasks');
 
+    if (wantShots) {
+      await be.exec('window.__dev.mark(true)'); await sleep(500);
+      summary.calib = join(out, 'shots', 'calib.png'); writeFileSync(summary.calib, await be.shot());
+      await be.exec('window.__dev.mark(false)');
+    }
+
     // 3. the scripts, at a place with crowns
     const forest = o.at ? { x: +o.at.split(',')[0], y: +o.at.split(',')[1] } : await be.exec('return window.__dev.findForest()');
     if (!forest) throw new Error('no square with tall crowns in this world');
@@ -435,12 +465,14 @@ async function main() {
 
 /** Sea shares of the screenshots, the contact sheet, the JSON summary and the text report. */
 function analyse(out, summary) {
-  const info = summary.info, shots = summary.shots ?? [];
+  const info = summary.info, shots = summary.shots ?? [], vp = summary.viewport ?? (summary.calib ? viewportIn(summary.calib) : null);
+  summary.viewport = vp;
   for (const s of shots) {
-    const k = s.size.w / info.innerW, box = { x: Math.round(info.rect.x * k), y: Math.round(info.rect.y * k), w: Math.round(info.rect.w * k), h: Math.round(info.rect.h * k) };
+    const k = vp ? vp.w / info.innerW : s.size.w / info.innerW, o = vp ?? { x: 0, y: 0 };
+    const box = { x: Math.round(o.x + info.rect.x * k), y: Math.round(o.y + info.rect.y * k), w: Math.round(info.rect.w * k), h: Math.round(info.rect.h * k) };
     s.box = box; Object.assign(s, seaShare(s.file, box, info.sea));
     const sc = summary.scripts[s.script], mid = (s.from + s.to) / 2;
-    s.phase = (sc && Object.entries(sc.phases).find(([, p]) => mid >= p.from && mid < p.from + p.ms)?.[0]) ?? 'lead';
+    s.phase = (sc && Object.entries(sc.phases).find(([, p]) => mid >= p.from && mid < p.from + p.ms)?.[0]) ?? (mid > 0 ? 'after' : 'lead');
     s.at = mid / 1000;
   }
   // the contact sheet: each screenshot cropped to the map, labelled script, seconds, phase and sea share
