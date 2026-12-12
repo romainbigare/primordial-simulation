@@ -116,8 +116,8 @@ const BED_LIGHTEN = 0.35; const BED_TONE = 0.85;
 // A stream's bed under clear shallow water is wet gravel: darker, `GRAVEL_DARK` of its dry colour, and richer in colour,
 // `GRAVEL_SAT` times its dry colour's distance from grey (wet stones take on their own hue as a film of water fills the
 // pores that scatter white light: Lekner and Dorf 1988), under a film of algae and fine dead matter that coats its stones
-// olive brown, `GRAVEL_FILM` times its colour (from memory).
-const GRAVEL_DARK = 0.8; const GRAVEL_SAT = 1.6; const GRAVEL_FILM = vec3f(1.2, 1.05, 0.7);
+// grey-green, `GRAVEL_FILM` times its colour (from memory).
+const GRAVEL_DARK = 0.7; const GRAVEL_SAT = 1.6; const GRAVEL_FILM = vec3f(0.85, 1.1, 0.95);
 fn wet_gravel(c: vec3f) -> vec3f { return GRAVEL_DARK * GRAVEL_FILM * max(mix(vec3f(dot(c, LUMA)), c, GRAVEL_SAT), vec3f(0.0)); }
 // Lakes and rivers are metres deep where the sea is tens: each is coloured as if `LAKE_SCALE` times as deep, and by
 // one law (`river_seen`): lighter towards its shore, where it is less than a rim's depth deep (`LAKE_RIM_M`): a band
