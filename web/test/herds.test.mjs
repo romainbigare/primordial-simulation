@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { plain, ANIMALS } from './kit.mjs';
 
-const herds = new Function('ANIMALS', `${['layout', 'data', 'fields', 'earth', 'between', 'animal-form', 'kills', 'herds'].map(plain).join('\n')}\nreturn { assignKills, readTakers, HERD_CELL, HERD_SLOT, HERD_FLOW, HERD_KILL, HERD_CELL_WORDS, HERD_SLOT_WORDS, HERD_FLOW_WORDS, HERD_KILL_WORDS };`)(ANIMALS);
+const herds = new Function('ANIMALS', `${['layout', 'data', 'fields', 'earth', 'between', 'animal-form', 'seed', 'kills', 'herds'].map(plain).join('\n')}\nreturn { assignKills, readTakers, HERD_CELL, HERD_SLOT, HERD_FLOW, HERD_KILL, HERD_CELL_WORDS, HERD_SLOT_WORDS, HERD_FLOW_WORDS, HERD_KILL_WORDS };`)(ANIMALS);
 
 test('the list reads a slot\'s strength and the kills after the lots', () => {
   // Each record's words are set by the names the core writes them under (the generated layout), so a swap of two words in the
