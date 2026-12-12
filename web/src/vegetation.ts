@@ -9,7 +9,7 @@ import type { Kinds } from './canopy';
 import { CoverMaker } from './cover-made';
 import type { CellTable } from './cell-table';
 import { cooling } from './style';
-import { CoverMarks, Marks } from './textures';
+import { CoverMarks, MarkSet, Marks } from './textures';
 import { Draw, Gpu, Pass } from './gpu';
 import { GpuLayer } from './map';
 import type { Land } from './land';
@@ -22,8 +22,8 @@ import { frameOf } from './field-window';
 export const COVER_ALPHA = 0.85;
 
 /** A view the cover's marks are decided for (`Vegetation.decide`): the map's corner (css px), a square's css px, the target's pixels and the screen's a css px, the
- * view's size (css px), the part of the target drawn (x, y, w, h px), and the page of ground tiles it is drawn from. */
-export interface CoverView { ox: number; oy: number; s: number; d: number; seen: number; W: number; H: number; clip?: number[]; page?: Page }
+ * view's size (css px), the part of the target drawn (x, y, w, h px), the page of ground tiles it is drawn from, and the textures the marks are decided into (a plate's own; none: the cover's). */
+export interface CoverView { ox: number; oy: number; s: number; d: number; seen: number; W: number; H: number; clip?: number[]; page?: Page; into?: MarkSet }
 /** The marks `Vegetation.decide` decided: what the draw is of, and the bindings it is drawn with. */
 export interface CoverDecision { marks: Marks; binds: NonNullable<Draw['binds']> }
 
@@ -84,7 +84,7 @@ export class Vegetation implements GpuLayer {
     if (x1 <= x0 || y1 <= y0) return null;
     const fire = this.fire.planeBinds(gpu, frameOf(ox * d, oy * d, mpp / d, mpp / seen), now, [W * d, H * d]);
     const marks: Marks = { rect: [x0, y0, x1 - x0, y1 - y0], mpp: mpp / d, seenMpp: mpp / seen, at: [(x0 / d - ox) * mpp, (y0 / d - oy) * mpp], slope: this.land!.slopeRead(v.page?.depth), land: { ...laws, ...fire }, felling: this.land!.felling.on };
-    const binds = this.marks.decide(gpu, marks, waiting, [this.land!.contents(), this.fire.contents()].join('|'));
+    const binds = this.marks.decide(gpu, marks, waiting, [this.land!.contents(), this.fire.contents()].join('|'), v.into);
     return binds ? { marks, binds } : null;
   }
 

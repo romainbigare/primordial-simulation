@@ -5,6 +5,7 @@ import { Gpu, TOUCH_SCREEN, Texture } from './gpu';
 import type { Cell } from './plate-choice';
 import { PLATE_SIDE } from './plate-grid';
 import { SideMap } from './plate-side';
+import { MarkSet } from './textures';
 import type { PlateDrawing } from './plate-draw';
 
 /** Layers of the plates' colour array (a plate each, 258 x 258 texels of 4 bytes: 0.27 MB a layer). A phone holds 256, 68 MB: the plates in view (72 at
@@ -28,6 +29,8 @@ export class PlateArrays {
   readonly motionB: Texture;
   /** The plate being drawn, with the marks decided for it (plate-draw.ts): one at a time, drawn alone to its end. */
   drawing: PlateDrawing | null = null;
+  /** The textures the marks of the plate being drawn are decided into, one set for each copy of the map in it (a plate's marks are its own: no other decision can take them away). */
+  readonly marks: MarkSet[] = [];
   private readonly treesOf: SideMap;
   private readonly waterOf: SideMap;
 
@@ -48,6 +51,9 @@ export class PlateArrays {
   /** The layer of the water arrays slot `slot` holds (null: its plate has no moving water). */
   water(slot: number): number | null { return this.waterOf.of(slot); }
 
+  /** The marks' textures for copy `copy` of the map in the plate being drawn. */
+  marksOf(copy: number): MarkSet { return (this.marks[copy] ??= new MarkSet()); }
+
   /** The trees' layer of slot `slot`, taken for its plate drawn at `frame`. */
   takeTrees(slot: number, frame: number): number { return this.treesOf.take(slot, frame); }
 
@@ -67,5 +73,5 @@ export class PlateArrays {
   clear(): void { this.treesOf.clear(); this.waterOf.clear(); this.drawing = null; }
 
   /** The arrays are let go. */
-  drop(gpu: Gpu): void { [this.colour, this.trees, this.motionA, this.motionB].forEach(t => gpu.drop(t)); }
+  drop(gpu: Gpu): void { this.marks.forEach(m => m.drop(gpu)); [this.colour, this.trees, this.motionA, this.motionB].forEach(t => gpu.drop(t)); }
 }

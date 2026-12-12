@@ -57,8 +57,7 @@ export function copiesAt(st: Pick<MapState, 'w' | 'globe'>, cam: Camera, k: numb
 
 /** The plate being drawn: where, from which of the world's moments, and the plant cover's marks decided for it. */
 export class PlateDrawing {
-  /** The marks decided for each copy of the map in the plate (null: none shows there). With several copies the marks are decided again before each draw (the textures they are
-   * in are one set), still for the same view. */
+  /** The marks decided for each copy of the map in the plate (null: none shows there), each into a set of textures of the plate's own. */
   readonly decisions: (CoverDecision | null)[] = [];
   readonly copies: { rect: number[]; frame: number[] }[] = [];
   trees: number | null = null;
@@ -79,11 +78,11 @@ function pageOf(st: PlateState, p: PlateAt) {
 
 /** The view of the cover's marks for copy `c` of the plate being drawn. */
 function coverView(st: PlateState, d: PlateDrawing, c: number): CoverView {
-  return { ox: d.xs[c], oy: d.cam.oy, s: d.cam.s, d: d.k, seen: d.k, W: PLATE_SIDE / d.k, H: PLATE_SIDE / d.k, clip: [0, 0, PLATE_SIDE, PLATE_SIDE], page: pageOf(st, d.at) };
+  return { ox: d.xs[c], oy: d.cam.oy, s: d.cam.s, d: d.k, seen: d.k, W: PLATE_SIDE / d.k, H: PLATE_SIDE / d.k, clip: [0, 0, PLATE_SIDE, PLATE_SIDE], page: pageOf(st, d.at), into: st.arrays.marksOf(c) };
 }
 
 /** Decide the marks of the plate in the first slice, and take its layers of the trees' and the water's arrays. */
-function begin(st: PlateState, gpu: HeldGpu, slot: number, p: PlateAt): PlateDrawing | null {
+function startPlate(st: PlateState, gpu: HeldGpu, slot: number, p: PlateAt): PlateDrawing | null {
   const { arrays, grid: g } = st, { cam, k } = plateCamera(g, p, st.drawnDpr()), xs = copiesAt(st, cam, k);
   const d = new PlateDrawing(slot, p, xs, cam, k, fireTime());
   const stamp = st.store.slot(slot)?.used ?? 0, [x0, y0, x1, y1] = squaresOfPlate(g, p);
@@ -110,11 +109,7 @@ function drawCover(st: PlateState, gpu: HeldGpu, d: PlateDrawing, clip: number[]
   if (!layer || !d.decisions.some(m => m)) return;
   const at = (t: Texture, n: number | null): Target | null => (n === null ? null : { of: t, layer: n });
   const to = { picture: at(arrays.colour, d.slot)!, trees: at(arrays.trees, d.trees), motion: at(arrays.motionA, d.water) };
-  const waiting: string[] = [];
-  d.xs.forEach((_, c) => {
-    const decision = d.xs.length === 1 ? d.decisions[c] : layer.decide(gpu, coverView(st, d, c), d.now, waiting);
-    if (decision) st.live.coverInto(gpu, to, p => layer.drawDecided(p, decision), clip);
-  });
+  st.live.coverInto(gpu, to, p => d.decisions.forEach(decision => { if (decision) layer.drawDecided(p, decision); }), clip);
 }
 
 /** Draw rows `rows` (first, end: of the plate's `PLATE_SIDE`, gutter included) of plate `p` into layer `slot` of the plates' colour array and, in the same passes, its trees' depth and its
@@ -123,7 +118,7 @@ function drawCover(st: PlateState, gpu: HeldGpu, d: PlateDrawing, clip: number[]
 export function drawPlate(st: PlateState, gpu: HeldGpu, slot: number, p: PlateAt, rows: [number, number], first: boolean): boolean {
   const { arrays } = st;
   if (notMade(gpu, st.land ? [...GROUND_PROGRAMS, ...COVER_PROGRAMS] : GROUND_PROGRAMS).length || !dataReady(st, p)) return false;
-  if (first) arrays.drawing = begin(st, gpu, slot, p);
+  if (first) arrays.drawing = startPlate(st, gpu, slot, p);
   const d = arrays.drawing;
   if (!d || d.slot !== slot || d.at.depth !== p.depth || d.at.x !== p.x || d.at.y !== p.y) return false;
   const clip = [0, rows[0], PLATE_SIDE, rows[1] - rows[0]], page = st.land ? pageOf(st, p) : undefined;
