@@ -13,6 +13,8 @@ import { FloodLive } from './flood-live';
 import { CoverSlots } from './slots';
 import { Vegetation } from './vegetation';
 import { Bodies } from './bodies';
+import { SPRITES_DESKTOP, SPRITES_PHONE, SpriteLayer } from './sprite-layer';
+import { ChaseSource } from './source-chase';
 import { Creatures } from './creatures';
 import { HerdSet } from './herd-set';
 import { AnimalView } from './animal-view';
@@ -109,7 +111,9 @@ herdSet.walk = nowS => creatures.walk(nowS);
 /** The bodies of the takers that god mode killed. */
 export const bodies = new Bodies(creatures, fire);
 map.layer = vegetation;
-map.live.layers = [floodLive, creatures, bodies, flames, lines, signs];
+/** The bodies over the map, living and dead, in one layer. */
+export const sprites = new SpriteLayer([creatures.walkSource, new ChaseSource(creatures), bodies], PHONE.matches ? SPRITES_PHONE : SPRITES_DESKTOP, creatures);
+map.live.layers = [floodLive, sprites, flames, lines, signs];
 /** God mode: the tools that edit the live world (live world only), shown while the god button is pressed. */
 export const front = new FireFront(fire);
 /** The sea's squares of the world open now (the waves' shore). */
