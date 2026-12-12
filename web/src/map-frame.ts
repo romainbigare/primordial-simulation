@@ -9,7 +9,7 @@ import { FRAME_BUDGET_MS, FrameParts } from './pace';
 import { MOVE_DRAW_SHARE, MOVE_REST_MS, coversView, keepsLast, moveRedrawMs, moveScale } from './map-policy';
 import { viewOf } from './map-camera';
 import { latitudeLines, scaleBar } from './map-overlay';
-import { aroundSoon } from './map-rings';
+import { aroundSoon, aroundWhileMoving, ensureFloor } from './map-rings';
 import { betweenSoon, drawWhenMade, keyframe } from './map-clock';
 import { fireTime, motionOf, drawMap } from './map-drawing';
 import { present, showMoved, spare, stopPictures } from './map-pictures';
@@ -75,8 +75,10 @@ export function draw(st: MapState): void {
     if (!st.gpu.busy && fast) { stopPictures(st); st.fade = st.fadeFrom = null; drawGpu(st, st.gpu, xs, st.drawnDpr(), 'whole'); }
     else if (due) { stopPictures(st); st.movedDrawAt = now; drawGpu(st, st.gpu, xs, st.drawnDpr(), 'quick'); }
     else {
-      // (The strips bare of any sharp enough picture are drawn at once, `fillBare`, and shown under the last.)
-      fillBare(st, st.gpu, xs);
+      // (The floor is there at once if it is not; the strips bare of any sharp enough picture are drawn at once, `fillBare`,
+      // and shown under the last; where none is, a tile of the whole map's picture, if it is not drawn: `aroundWhileMoving`.)
+      ensureFloor(st, st.gpu);
+      if (!fillBare(st, st.gpu, xs)) aroundWhileMoving(st, st.gpu);
       showMoved(st, st.gpu);
     }
     schedule.cancel(st.moveTimer);
@@ -133,6 +135,7 @@ function drawGpu(st: MapState, gpu: HeldGpu, xs: number[], d: number, moving: 'q
   const r = quick ? moveScale(st) : st.pace.share, k = d * r, tw = Math.max(1, Math.round(W * r)), th = Math.max(1, Math.round(H * r));
   // (Drawn into a texture at the screen's pixels too, so a moving view can show it moved, `showMoved`.)
   const picture = spare(st, gpu, st.pictures, tw, th);
+  ensureFloor(st, gpu);
   const waiting: string[] = [];
   // (Its moving water is written beside it where it will be moved: a frame of a view at rest, at the screen's pixels.)
   const motion = moving === null && r >= 1 && st.land ? motionOf(st, gpu, picture) : null;

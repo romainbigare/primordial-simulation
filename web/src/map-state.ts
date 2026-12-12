@@ -159,6 +159,8 @@ export class MapState {
   /** The strips of the map in view drawn anew while it moved, where no picture sharp enough covered it (`fillBare`), shown
    * under the last picture till the next is drawn (`present`). */
   fills: Pic[] = [];
+  /** The draws of strips (`fillBare`) the card has not finished. */
+  fillsOnCard = 0;
   spares: (Texture | null)[] = [null, null, null, null];
   aroundTimer = 0;
   aroundRun = 0;

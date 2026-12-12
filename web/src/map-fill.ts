@@ -19,8 +19,9 @@ const FILL_LEAST = 0.02;
 /** A strip is drawn this share of the screen's narrower side wider on each side, so the soft edge of the picture beside
  * it (picture.wgsl `EDGE_FADE`, no wider than this) lies over the strip and never shows what is under both. */
 const FILL_OVERLAP = 0.15;
-/** The most strips filled in one frame (the largest), and the most strips kept: the oldest is let go beyond. */
-const FILL_STRIPS = 4, FILLS_KEPT = 8;
+/** The most strips filled in one frame (the largest), the most strips kept (the oldest is let go beyond), and the most
+ * fill draws on the card at once (more would pile up behind a slow card). */
+const FILL_STRIPS = 4, FILLS_KEPT = 8, FILLS_ON_CARD = 3;
 
 /** The parts of rectangle `a` that rectangle `b` leaves (up to four; `a` where they do not meet). */
 function without(a: Rect, b: Rect): Rect[] {
@@ -42,11 +43,12 @@ function bareStrips(st: MapState, xs: number[]): Rect[] {
   return bare.filter(r => r[2] > r[0] && r[3] > r[1]).sort((a, b) => (b[2] - b[0]) * (b[3] - b[1]) - (a[2] - a[0]) * (a[3] - a[1]));
 }
 
-/** Fill the strips of the map in view that are bare (more than `FILL_LEAST` of the screen), at once: the largest
- * `FILL_STRIPS`, into new textures, kept in `MapState.fills` for `showMoved`. Not while the last such draw is on the card
- * (`movedDrawn`); whether any was drawn. */
+/** Fill the strips of the map in view that are bare (more than `FILL_LEAST` of the screen), at once, in the frame that
+ * finds them (the frame is shown after them, in the card's order): the largest `FILL_STRIPS`, into new textures, kept
+ * in `MapState.fills` for `showMoved`. A strip a fill on the card covers is not bare; no more than `FILLS_ON_CARD`
+ * draws wait on the card; whether any was drawn. */
 export function fillBare(st: MapState, gpu: HeldGpu, xs: number[]): boolean {
-  if (!st.movedDrawn || !st.last) return false;
+  if (st.fillsOnCard >= FILLS_ON_CARD || !st.last) return false;
   const strips = bareStrips(st, xs), W = st.cv.clientWidth, H = st.cv.clientHeight;
   if (strips.reduce((t, r) => t + (r[2] - r[0]) * (r[3] - r[1]), 0) < FILL_LEAST * W * H) return false;
   const d = st.drawnDpr(), k = d * moveScale(st), grow = FILL_OVERLAP * Math.min(W, H), look = st.lookKey(), { s, ox, oy } = st.cam;
@@ -60,8 +62,8 @@ export function fillBare(st: MapState, gpu: HeldGpu, xs: number[]): boolean {
   }
   st.fills.push(...made);
   for (const p of st.fills.splice(0, Math.max(0, st.fills.length - FILLS_KEPT))) dropPicture(st, gpu, p.t);
-  st.movedDrawn = false;
+  st.fillsOnCard++;
   gpu.submit();
-  gpu.done().then(() => { st.movedDrawn = true; });
+  gpu.done().then(() => { st.fillsOnCard--; });
   return true;
 }
