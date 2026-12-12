@@ -1,0 +1,510 @@
+// The map on a real iPhone (LambdaTest's real-device cloud, driven over WebDriver) or, with `--local`, in this machine's
+// headless browser: the owner's world is pushed into the page, scripted fingers (synthetic pointer events on the map's
+// canvas, the path a finger takes: web/src/map-pointer.ts) pan and pinch it, the page logs every animation frame and
+// what the map shows, and the hub takes screenshots meanwhile. It writes the log, a JSON summary, a text report and a
+// contact sheet. One session a run, always deleted at the end (it uses paid minutes).
+//
+//   node web/look/device.mjs [--page FILE] [--out DIR] [--scripts a,b,c] [--no-shots yes] [--local yes]
+//        [--devices "iPhone 15,iPhone 14,iPhone 13"] [--world SNAPSHOT.bin.gz] [--at X,Y] [--settle SECONDS] [--os 18]
+//   node web/look/device.mjs --analyse DIR [--top Y]
+//
+// The shipped page holds no `window.__ew`: the tool puts the picture tool's hooks (page.mjs `HOOKS`) at the end of the
+// page's script. With no `--page` it takes the live page's own text (fetched by the phone, so main as deployed); with
+// `--page FILE` it pushes that built page (web/dist/index.html) to the phone and runs it from the live site's address,
+// so its textures and ew.wasm come from the live site. The world is the owner's (docs/workflow.md 4): seed 1, size 32,
+// band 20,65, the takers from year 10, year 20.
+import { spawn, execFileSync } from 'node:child_process';
+import { readFileSync, writeFileSync, mkdirSync, readdirSync, existsSync } from 'node:fs';
+import { join, dirname, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { HOOKS, SCRIPT_END } from './page.mjs';
+
+const HERE = dirname(fileURLToPath(import.meta.url));
+const ROOT = resolve(HERE, '../..');
+/** WebDriver hub of the real-device cloud; the network proxy adds the account's credentials. */
+const HUB = 'https://mobile-hub.lambdatest.com/wd/hub';
+/** The live page. The tool starts from it with a tape that does not exist: it asks for the file, finds none and stands still. */
+const LIVE = 'https://romainbigare.github.io/primordial-simulation/';
+/** Devices asked for in turn (regular expressions of LambdaTest's device names); an iPad is never taken. */
+const DEVICES = ['iPhone 15', 'iPhone 14', 'iPhone 13'];
+/** Characters of base64 a push to the page carries (a multiple of 4: each piece decodes alone). */
+const CHUNK = 1 << 20;
+/** The whole run, ms, after which the session is ended whatever it does (paid minutes). */
+const RUN_MOST_MS = 15 * 60e3;
+/** The longest wait for the first picture of the world, ms, and for a view to settle. */
+const OPEN_MOST_MS = 300e3, SETTLE_MOST_MS = 60e3;
+/** The close view of the scripts, metres a css pixel; their place is found in the world's cells (`findForest`), or given. */
+const CLOSE_MPP = 0.05;
+/** A pan's stroke covers at most this share of the map's height; the finger lifts and lands again at its start. */
+const STROKE_SHARE = 0.7;
+/** A pinch's stroke zooms by at most this factor and spreads the fingers over at most this share of the width. */
+const PINCH_FACTOR = 8, PINCH_SPREAD = 0.5;
+/** The scripts begin this long after they are started, ms (the log is running before the first finger). */
+const LEAD_MS = 300;
+/** A screenshot pixel is the sea when each channel is within this of the page's sea colour (of 255). */
+const SEA_TOLERANCE = 14;
+/** A run of columns that is this share sea or more is a blue band. */
+const BAND_SHARE = 0.9;
+/** The frame gaps counted, ms. */
+const GAPS = [50, 100, 250, 500];
+
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+const log = (...a) => console.log(`[${((Date.now() - T0) / 1000).toFixed(0).padStart(4)} s]`, ...a);
+const T0 = Date.now();
+
+function args() {
+  const o = {}, a = process.argv.slice(2);
+  for (let i = 0; i < a.length; i += 2) o[a[i].replace(/^--/, '')] = a[i + 1];
+  return o;
+}
+
+// ---------------------------------------------------------------- the browser behind it all
+
+/** The real phone through the hub: `exec` runs a script (the body of a function, `arguments` its args) in the page. */
+async function hubBackend(devices, platformVersion) {
+  const call = async (method, path, body, ms = 180e3) => {
+    const r = await fetch(HUB + path, { method, headers: { 'content-type': 'application/json' }, body: body ? JSON.stringify(body) : undefined, signal: AbortSignal.timeout(ms) });
+    const text = await r.text();
+    let j; try { j = JSON.parse(text); } catch { j = { value: { message: text.slice(0, 300) } }; }
+    if (!r.ok || j.value?.error) throw new Error(`${method} ${path}: ${r.status} ${j.value?.error ?? ''} ${String(j.value?.message ?? '').slice(0, 300)}`);
+    return j.value;
+  };
+  let id = null, device = null;
+  for (const name of devices) {
+    const t0 = Date.now();
+    log(`asking for ${name}`);
+    try {
+      const v = await call('POST', '/session', { capabilities: { alwaysMatch: { platformName: 'ios', browserName: 'Safari', 'appium:deviceName': name, ...(platformVersion ? { 'appium:platformVersion': platformVersion } : {}), 'lt:options': { isRealMobile: true, build: 'map-check', name: `map-check ${name}`, w3c: true } } } }, 600e3);
+      id = v.sessionId; device = v.capabilities;
+      log(`session ${id} on ${JSON.stringify({ n: device.deviceName ?? device['appium:deviceName'], v: device.platformVersion })} after ${((Date.now() - t0) / 1000).toFixed(0)} s`);
+      const ua = await call('POST', `/session/${id}/execute/sync`, { script: 'return navigator.userAgent', args: [] });
+      if (!/iPhone/.test(ua)) { log(`not an iPhone: ${ua}`); await call('DELETE', `/session/${id}`).catch(() => {}); id = null; continue; }
+      break;
+    } catch (e) { log(`${name}: ${e.message}`); if (id) await call('DELETE', `/session/${id}`).catch(() => {}); id = null; }
+  }
+  if (!id) throw new Error('no iPhone session');
+  return {
+    device,
+    navigate: url => call('POST', `/session/${id}/url`, { url }),
+    exec: (script, a = []) => call('POST', `/session/${id}/execute/sync`, { script, args: a }),
+    shot: async () => Buffer.from(await call('GET', `/session/${id}/screenshot`), 'base64'),
+    close: () => call('DELETE', `/session/${id}`, null, 60e3).then(() => log('session deleted'), e => log(`DELETE failed: ${e.message}`)),
+  };
+}
+
+/** The headless browser of this machine (page.mjs `launch`), on a phone-sized screen, served the built page's folder. */
+async function localBackend(distDir) {
+  const { launch, serve, site } = await import('./page.mjs');
+  process.env.LOOK_DIST = distDir;
+  const { copyFileSync } = await import('node:fs');
+  copyFileSync(join(distDir, 'index.html'), join(site('device'), 'index.html')); // the page without the picture tool's hooks, as shipped
+  const { server, url } = await serve(), browser = await launch();
+  const page = await (await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, userAgent: 'Mozilla/5.0 (iPhone; local)' })).newPage();
+  return {
+    device: { deviceName: 'local headless browser', platformVersion: '' }, site: `${url}/device/`,
+    navigate: u => page.goto(u),
+    exec: (script, a = []) => page.evaluate(([s, x]) => new Function(s).apply(null, x), [script, a]),
+    shot: () => page.screenshot(),
+    close: async () => { await browser.close(); server.close(); },
+  };
+}
+
+// ---------------------------------------------------------------- what runs in the page
+
+/** Installed in the page (stringified): `window.__dev`. `view` sets the camera, `run` plays fingers while it logs every
+ * animation frame, `result` returns the log. Fingers are PointerEvents on the map's canvas, sent by a timer from the
+ * clock (a thread that is busy sends them late, as a finger's samples wait), the frames logged from `requestAnimationFrame`. */
+function lib() {
+  const e = window.__ew, m = e.map, st = m.st, cv = document.getElementById('cv');
+  // (A synthetic pointer is no active pointer of the browser: it cannot be captured.)
+  cv.setPointerCapture = () => {}; cv.releasePointerCapture = () => {};
+  const D = window.__dev = { errors: [], last: null };
+  window.addEventListener('error', ev => D.errors.push(String(ev.message)));
+  const rectOf = () => { const r = cv.getBoundingClientRect(); return { x: r.left, y: r.top, w: r.width, h: r.height }; };
+  D.info = () => {
+    const gl = document.createElement('canvas').getContext('webgl2'), x = gl && gl.getExtension('WEBGL_debug_renderer_info');
+    const c = document.createElement('canvas').getContext('2d');
+    c.fillStyle = getComputedStyle(document.documentElement).getPropertyValue('--sea').trim();
+    return { ua: navigator.userAgent, innerW: innerWidth, innerH: innerHeight, dpr: devicePixelRatio, rect: rectOf(), cellM: e.world.meta.cell_m, squares: [st.w, st.h],
+      fitS: st.fitScale(), gl: gl ? gl.getParameter(x ? x.UNMASKED_RENDERER_WEBGL : gl.RENDERER) : 'none', sea: c.fillStyle.match(/[0-9a-f]{2}/gi).map(h => parseInt(h, 16)),
+      longtask: typeof PerformanceObserver !== 'undefined' && (PerformanceObserver.supportedEntryTypes || []).includes('longtask') };
+  };
+  // A square of open land whose tall crowns (a kind 3 m or more high) cover about half the ground: crowns with gaps between.
+  D.findForest = () => {
+    const { K, TABLE_ROW } = e.layout, mt = e.world.meta, c = e.live.cells, rows = c.rows;
+    let best = null;
+    for (let y = 0; y < mt.h; y++) for (let x = 0; x < mt.w; x++) {
+      const base = c.of[y * mt.w + x] * c.len;
+      if (rows[base + TABLE_ROW.land] < 0.99) continue;
+      let tall = 0;
+      for (let k = 0; k < c.kinds; k++) {
+        const o = base + c.kindsAt + k * mt.tiles.kind_row;
+        if (rows[o + K.root] >= 0 && rows[o + K.kg] > 0 && rows[o + K.height] >= 3) tall += rows[o + K.cover];
+      }
+      const score = Math.abs(tall - 0.5);
+      if (tall > 0.25 && (!best || score < best.score)) best = { x: x + 0.5, y: y + 0.5, tall, score };
+    }
+    return best;
+  };
+  D.view = (x, y, mpp) => {
+    const s = e.world.meta.cell_m / mpp;
+    st.cam = { s, ox: cv.clientWidth / 2 - x * s, oy: cv.clientHeight / 2 - y * s }; st.fitted = false; m.invalidate();
+    return s;
+  };
+  D.state = () => ({ settled: m.settled(), coming: st.land?.tiles?.toCome?.() ?? -1, s: st.cam.s, share: st.pace.share, fullMs: st.pace.fullMs, programs: m.programsMade() });
+  D.run = spec => {
+    const L = { t: [], s: [], ox: [], oy: [], fx: [], fy: [], fs: [], share: [], full: [], k: [], cov: [], sharp: [], pic: [], tex: [], rings: [], whole: [], floor: [], fills: [], f: [] };
+    const long = [];
+    try { new PerformanceObserver(list => { for (const x of list.getEntries()) long.push([x.startTime - t0, x.duration]); }).observe({ entryTypes: ['longtask'] }); } catch { /* Safari has none */ }
+    const rect = rectOf(), t0 = performance.now(), epoch = Date.now();
+    const finger = { x: -1, y: -1, spread: -1 };
+    let active = null, id = 1000 * ((D.runs = (D.runs ?? 0) + 1)), late = 0, due = 0, over = false, prevLast = null, prevTex = null, sent = 0;
+    const fire = (type, pid, p, primary) => {
+      sent++;
+      cv.dispatchEvent(new PointerEvent(type, { pointerId: pid, pointerType: 'touch', isPrimary: primary, clientX: rect.x + p[0], clientY: rect.y + p[1], bubbles: true, cancelable: true, button: type === 'pointermove' ? -1 : 0, buttons: type === 'pointerup' ? 0 : 1 }));
+    };
+    const fingers = (s, u) => {
+      if (s.kind === 'pan') return [[s.from[0] + (s.to[0] - s.from[0]) * u, s.from[1] + (s.to[1] - s.from[1]) * u]];
+      const sp = s.spread0 * Math.pow(s.spread1 / s.spread0, u);
+      return [[s.cx - sp / 2, s.cy], [s.cx + sp / 2, s.cy]];
+    };
+    const release = () => { if (active) { active.ids.forEach((pid, i) => fire('pointerup', pid, active.at[i], i === 0)); active = null; } };
+    const tick = () => {
+      const t = performance.now() - t0;
+      late = Math.max(late, t - due); due = t + 8;
+      const s = spec.strokes.find(x => t >= x.t0 && t < x.t1);
+      if (active && active.s !== s) release();
+      if (!s) { finger.x = finger.y = finger.spread = -1; }
+      if (s) {
+        const at = fingers(s, (t - s.t0) / (s.t1 - s.t0));
+        finger.x = at.reduce((a, p) => a + p[0], 0) / at.length; finger.y = at.reduce((a, p) => a + p[1], 0) / at.length;
+        finger.spread = at.length > 1 ? Math.abs(at[1][0] - at[0][0]) : -1;
+        if (!active) { active = { s, ids: at.map(() => id++), at }; at.forEach((p, i) => fire('pointerdown', active.ids[i], p, i === 0)); }
+        else { active.at = at; at.forEach((p, i) => fire('pointermove', active.ids[i], p, i === 0)); }
+      }
+      if (t >= spec.ms) { release(); over = true; clearInterval(timer); }
+    };
+    const frame = ts => {
+      const cam = st.cam, last = st.last, vw = cv.clientWidth / cam.s, vh = cv.clientHeight / cam.s, vx = -cam.ox / cam.s, vy = -cam.oy / cam.s;
+      L.t.push(ts - t0); L.s.push(cam.s); L.ox.push(cam.ox); L.oy.push(cam.oy); L.fx.push(finger.x); L.fy.push(finger.y); L.fs.push(finger.spread); L.share.push(st.pace.share); L.full.push(st.pace.fullMs);
+      if (last) {
+        const ix = Math.max(0, Math.min(last.x + last.w, vx + vw) - Math.max(last.x, vx)), iy = Math.max(0, Math.min(last.y + last.h, vy + vh) - Math.max(last.y, vy));
+        L.k.push(last.t.w / (last.w * cam.s)); L.cov.push((ix * iy) / (vw * vh));
+      } else { L.k.push(0); L.cov.push(0); }
+      L.sharp.push(last && last.t === st.sharp ? 1 : 0);
+      L.pic.push(last !== prevLast ? 1 : 0); L.tex.push(last && last.t !== prevTex ? 1 : 0); prevLast = last; prevTex = last ? last.t : null;
+      L.rings.push(st.rings.filter(Boolean).length); L.whole.push(st.whole ? 1 : 0); L.floor.push(st.floor ? 1 : 0); L.fills.push(st.fills.length);
+      L.f.push((st.sharpening ? 1 : 0) | (st.resting ? 2 : 0) | (st.gpuDue ? 4 : 0) | (st.fade ? 8 : 0) | (st.waitingCard ? 16 : 0) | (st.liveWaiting ? 32 : 0));
+      if (over && ts - t0 > spec.ms + 50) { D.last = { L, long, late, sent, epoch, ms: spec.ms }; return; }
+      requestAnimationFrame(frame);
+    };
+    const timer = setInterval(tick, 8);
+    requestAnimationFrame(frame);
+    return { epoch };
+  };
+  // The page's viewport painted magenta, to find where it lies in a screenshot (the phone's own bars are in it too).
+  D.mark = on => {
+    let d = document.getElementById('__mark');
+    if (on && !d) { d = document.createElement('div'); d.id = '__mark'; d.style.cssText = 'position:fixed;inset:0;background:#f0f;z-index:2147483647'; document.body.appendChild(d); }
+    if (!on && d) d.remove();
+  };
+  D.result = () => D.last;
+  D.stamp = () => Date.now();
+}
+
+// ---------------------------------------------------------------- the scripts
+
+/** The scripts as strokes of fingers (css px of the map, ms from the script's start) and phases to report on. A finger
+ * cannot cross more than the screen: a long pan or a large zoom is a chain of strokes, each lifted and put down again. */
+function scripts(info) {
+  const { w, h } = info.rect, cx = w / 2, cy = h / 2, sClose = info.cellM / CLOSE_MPP, ratio = sClose / info.fitS;
+  const pans = (t0, ms, px, dir) => {
+    const n = Math.ceil(px / (STROKE_SHARE * h)), len = px / n, out = [];
+    for (let i = 0; i < n; i++) out.push({ kind: 'pan', t0: t0 + (ms / n) * i, t1: t0 + (ms / n) * (i + 1), from: [cx, cy + dir * len / 2], to: [cx, cy - dir * len / 2] });
+    return out;
+  };
+  const pinches = (t0, ms, inward) => {
+    const n = Math.ceil(Math.log(ratio) / Math.log(PINCH_FACTOR)), f = Math.pow(ratio, 1 / n), wide = PINCH_SPREAD * w, out = [];
+    for (let i = 0; i < n; i++) {
+      const [a, b] = [t0 + (ms / n) * i, t0 + (ms / n) * (i + 1)];
+      out.push(inward ? { kind: 'pinch', t0: a, t1: b, cx, cy, spread0: wide / f, spread1: wide } : { kind: 'pinch', t0: a, t1: b, cx, cy, spread0: wide, spread1: wide / f });
+    }
+    return out;
+  };
+  const L = LEAD_MS;
+  return {
+    a: { about: 'close view, fling pan 1500 css px in 0.5 s, rest 2 s, fling back', mpp: CLOSE_MPP, ms: L + 4000,
+      strokes: [...pans(L, 500, 1500, 1), ...pans(L + 2500, 500, 1500, -1)],
+      phases: [['fling1', L, L + 500, 1], ['rest1', L + 500, L + 2500, 0], ['fling2', L + 2500, L + 3000, 1], ['rest2', L + 3000, L + 4000, 0]] },
+    b: { about: 'pinch out from 0.05 m/px to the whole island in 1.5 s, rest 2 s, pinch back in 1.5 s, rest 3 s', mpp: CLOSE_MPP, ms: L + 8000,
+      strokes: [...pinches(L, 1500, false), ...pinches(L + 3500, 1500, true)],
+      phases: [['pinch_out', L, L + 1500, 1], ['rest_far', L + 1500, L + 3500, 0], ['pinch_in', L + 3500, L + 5000, 1], ['rest_close', L + 5000, L + 8000, 0]] },
+    c: { about: 'slow pan at 300 css px/s for 4 s, then 1 s rest', mpp: CLOSE_MPP, ms: L + 5000,
+      strokes: pans(L, 4000, 1200, 1), phases: [['slow_pan', L, L + 4000, 1], ['rest', L + 4000, L + 5000, 0]] },
+  };
+}
+
+// ---------------------------------------------------------------- the page's start
+
+/** Push `buf` to `window.__push[name]` in pieces of `CHUNK` base64 characters. */
+async function push(be, name, buf) {
+  const b64 = buf.toString('base64');
+  await be.exec('window.__push = window.__push || {}; window.__push[arguments[0]] = [];', [name]);
+  for (let i = 0; i < b64.length; i += CHUNK) await be.exec('window.__push[arguments[0]].push(arguments[1]);', [name, b64.slice(i, i + CHUNK)]);
+}
+
+/** In the page, the bytes pushed as `name`, from the pieces of base64. */
+const BYTES = `const bytes = name => window.__push[name].map(s => Uint8Array.from(atob(s), c => c.charCodeAt(0)));`;
+
+/** A blob of the pushed bytes in the page, its URL. */
+const BLOB_SCRIPT = `${BYTES} const parts = bytes(arguments[0]); window.__push[arguments[0]] = null;
+  return URL.createObjectURL(new Blob(parts, { type: arguments[1] }));`;
+
+/** Wait until the page stands on the world; throws, with what the page says, where it has no hooks in time. */
+async function waitOpen(be) {
+  const t0 = Date.now();
+  for (;;) {
+    const v = await be.exec(OPENED);
+    if (v.ew && v.world && v.tiles) return v;
+    if (!v.ew && Date.now() - t0 > NO_HOOKS_MS) throw new Error(`the page has no hooks: ${JSON.stringify(await be.exec(DIAGNOSE))}`);
+    if (Date.now() - t0 > OPEN_MOST_MS) throw new Error(`the world did not open: ${JSON.stringify(v)} ${JSON.stringify(await be.exec(DIAGNOSE))}`);
+    await sleep(2000);
+  }
+}
+
+async function waitFor(be, what, script, ok, most) {
+  const t0 = Date.now();
+  for (;;) {
+    const v = await be.exec(script);
+    if (ok(v)) return v;
+    if (Date.now() - t0 > most) throw new Error(`${what}: not within ${most / 1000} s (${JSON.stringify(v)})`);
+    await sleep(2000);
+  }
+}
+
+/** What to say about a page that does not come up. */
+const DIAGNOSE = `return { err: window.__bootError, errs: window.__errs, ready: document.readyState, ew: typeof window.__ew, title: document.title, url: location.href, body: document.body ? document.body.innerText.slice(0, 300) : null, scripts: document.scripts.length };`;
+
+/** Wait for the page to expose its hooks within `NO_HOOKS_MS`, then for the world within `OPEN_MOST_MS`. */
+const NO_HOOKS_MS = 75e3;
+
+const OPENED = `const e = window.__ew, msg = document.getElementById('msg');
+  return e ? { ew: 1, world: !!e.world, tiles: !!(e.land && e.land.tiles && e.land.tiles.rock), msg: msg && !msg.hidden ? msg.textContent.slice(0, 200) : '' } : { ew: 0 };`;
+
+// ---------------------------------------------------------------- measuring
+
+/** Frame statistics of the frames of log `L` in [a, b) ms. */
+function stats(L, a, b) {
+  const idx = []; for (let i = 0; i < L.t.length; i++) if (L.t[i] >= a && L.t[i] < b) idx.push(i);
+  const gaps = idx.slice(1).map((i, j) => L.t[i] - L.t[idx[j]]), at = f => idx.map(i => L[f][i]);
+  const mean = v => (v.length ? v.reduce((x, y) => x + y, 0) / v.length : 0), share = v => (v.length ? v.filter(Boolean).length / v.length : 0);
+  const k = at('k').filter(x => x > 0), cov = at('cov');
+  return {
+    ms: b - a, frames: idx.length, fps: idx.length / ((b - a) / 1000), worstGapMs: Math.max(0, ...gaps),
+    over: Object.fromEntries(GAPS.map(g => [`gap>${g}`, gaps.filter(x => x > g).length])),
+    newPictures: at('pic').filter(Boolean).length, newTextures: at('tex').filter(Boolean).length, sharpShare: share(at('sharp')),
+    pixelsPerCssPx: { min: Math.min(...k), mean: mean(k), max: Math.max(...k) }, coverMin: Math.min(...cov), coverMean: mean(cov), framesNotCovered: cov.filter(x => x < 0.999).length,
+    paceShare: { min: Math.min(...at('share')), max: Math.max(...at('share')) }, fullMs: { min: Math.min(...at('full')), max: Math.max(...at('full')) },
+    ringsMax: Math.max(0, ...at('rings')), wholeShare: share(at('whole')), floorShare: share(at('floor')), fillsMax: Math.max(0, ...at('fills')),
+    sharpeningShare: share(at('f').map(x => x & 1)), restingShare: share(at('f').map(x => x & 2)), fadeShare: share(at('f').map(x => x & 8)),
+  };
+}
+
+/** The share of a screenshot's map box that is the page's sea colour, and the widest run of columns that is sea (share of
+ * the box's width). ffmpeg crops the box and gives raw pixels. */
+function seaShare(file, box, sea) {
+  const raw = execFileSync('ffmpeg', ['-v', 'error', '-i', file, '-vf', `crop=${box.w}:${box.h}:${box.x}:${box.y}`, '-f', 'rawvideo', '-pix_fmt', 'rgb24', '-'], { maxBuffer: 1 << 30 });
+  const col = new Uint32Array(box.w); let n = 0;
+  for (let y = 0; y < box.h; y++) for (let x = 0; x < box.w; x++) {
+    const i = 3 * (y * box.w + x);
+    if (Math.abs(raw[i] - sea[0]) <= SEA_TOLERANCE && Math.abs(raw[i + 1] - sea[1]) <= SEA_TOLERANCE && Math.abs(raw[i + 2] - sea[2]) <= SEA_TOLERANCE) { n++; col[x]++; }
+  }
+  let run = 0, best = 0;
+  for (let x = 0; x < box.w; x++) { run = col[x] >= BAND_SHARE * box.h ? run + 1 : 0; best = Math.max(best, run); }
+  return { sea: n / (box.w * box.h), band: best / box.w };
+}
+
+/** Where the page's viewport lies in the calibration screenshot (px): the box of its magenta pixels. */
+function viewportIn(file) {
+  const { w, h } = pngSize(readFileSync(file)), raw = execFileSync('ffmpeg', ['-v', 'error', '-i', file, '-f', 'rawvideo', '-pix_fmt', 'rgb24', '-'], { maxBuffer: 1 << 30 });
+  let x0 = w, y0 = h, x1 = -1, y1 = -1;
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+    const i = 3 * (y * w + x);
+    if (raw[i] > 235 && raw[i + 1] < 25 && raw[i + 2] > 235) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
+  }
+  if (x1 < 0) throw new Error('no magenta in the calibration screenshot');
+  return { x: x0, y: y0, w: x1 - x0 + 1, h: y1 - y0 + 1 };
+}
+
+const pngSize = b => ({ w: b.readUInt32BE(16), h: b.readUInt32BE(20) });
+
+// ---------------------------------------------------------------- the run
+
+async function main() {
+  const o = args(), out = resolve(o.out ?? o.analyse ?? join(process.cwd(), 'device-out'));
+  if (o.analyse) { // the sea shares, the sheet and the report again from a run's files (`--top Y`: where the viewport begins in the screenshots, px, if the run had no calibration)
+    const summary = JSON.parse(readFileSync(join(resolve(o.analyse), 'summary.json'), 'utf8'));
+    if (o.top) summary.viewport = { x: 0, y: +o.top, w: summary.shots[0].size.w, h: Math.round(summary.info.rect.h * summary.shots[0].size.w / summary.info.innerW) };
+    return analyse(out, summary);
+  }
+  mkdirSync(join(out, 'shots'), { recursive: true });
+  const pageFile = o.page ? resolve(o.page) : null, which = (o.scripts ?? 'a,b,c').split(','), wantShots = o['no-shots'] !== 'yes';
+  const distDir = pageFile ? dirname(pageFile) : join(ROOT, 'web/dist');
+
+  // the owner's world
+  let snap = o.world && resolve(o.world);
+  if (!snap) {
+    const dir = join(out, 'world'), ew = process.env.EW ?? join(process.env.CARGO_TARGET_DIR ?? join(ROOT, 'target'), 'fast/ew');
+    if (!existsSync(dir) || !readdirSync(dir).some(f => /^snap_.*\.bin\.gz$/.test(f))) {
+      mkdirSync(dir, { recursive: true });
+      log(`making the world with ${ew}`);
+      execFileSync(ew, ['run', '--seed', '1', '--size', '32', '--band', '20,65', '--roster', '--fauna-year', '10', '--years', '20', '--out', dir], { stdio: ['ignore', 'ignore', 'inherit'] });
+    }
+    snap = join(dir, readdirSync(dir).filter(f => /^snap_.*\.bin\.gz$/.test(f)).sort().pop());
+  }
+  const worldBytes = readFileSync(snap), pageBytes = pageFile && readFileSync(pageFile);
+  log(`world ${snap} ${(worldBytes.length / 1e6).toFixed(2)} MB${pageFile ? `, page ${pageFile} ${(pageBytes.length / 1e6).toFixed(2)} MB` : ', live page'}`);
+
+  const be = o.local === 'yes' ? await localBackend(distDir) : await hubBackend(o.devices ? o.devices.split(',') : DEVICES, o.os);
+  const base = be.site ?? LIVE, deadline = setTimeout(async () => { log('run time is up: ending the session'); await be.close(); process.exit(2); }, RUN_MOST_MS);
+  const onSignal = async () => { await be.close(); process.exit(130); };
+  process.on('SIGINT', onSignal); process.on('SIGTERM', onSignal);
+  const summary = { when: new Date().toISOString(), mode: pageFile ? `page ${pageFile}` : 'live page, as deployed', device: be.device, snapshot: snap, scripts: {} };
+  let failure = null;
+  try {
+    // 1. the live page with no world to make (it would grow one of its own on the phone), to replace by the page to run
+    await be.navigate(`${base}index.html?f=none`);
+    const ua = await be.exec('return navigator.userAgent');
+    summary.ua = ua; log(`page open on ${ua}`);
+    if (o.local !== 'yes' && !/iPhone/.test(ua)) throw new Error(`not an iPhone: ${ua}`);
+
+    // 2. the world as a blob; the page to run, with the picture tool's hooks, from the live site's address
+    await push(be, 'world', worldBytes);
+    const blob = await be.exec(BLOB_SCRIPT, ['world', 'application/gzip']);
+    log(`world pushed (${blob})`);
+    const hookText = HOOKS, end = SCRIPT_END;
+    if (pageFile) {
+      await push(be, 'page', pageBytes);
+      log('page pushed');
+    }
+    const boot = `${BYTES} const [blob, base, hookText, end, fromPush] = arguments;
+      (fromPush ? new Blob(bytes('page')).text() : fetch(base + 'index.html').then(r => r.text())).then(text => {
+        const at = text.lastIndexOf(end);
+        if (at < 0) throw new Error('no script end in the page');
+        if (!text.includes('window.__ew = ')) text = text.slice(0, at) + hookText + text.slice(at);
+        text = text.replace('<head>', '<head><base href="' + base + '"><script>window.__errs = []; addEventListener("error", e => __errs.push(e.message + " @" + e.lineno + ":" + e.colno)); addEventListener("unhandledrejection", e => __errs.push("rejected: " + e.reason));</script>');
+        history.replaceState(null, '', base + '?world=' + encodeURIComponent(blob));
+        document.open(); document.write(text); document.close();
+      }).catch(e => { window.__bootError = String(e); });
+      return 1;`;
+    await be.exec(boot, [blob, base, hookText, end, !!pageFile]);
+    const opened = await waitOpen(be);
+    log(`world open ${JSON.stringify(opened)}`);
+    await be.exec(`return (${lib})()`);
+    const info = await be.exec('return window.__dev.info()');
+    summary.info = info; log(`screen ${info.innerW}x${info.innerH} dpr ${info.dpr}, map ${JSON.stringify(info.rect)}, ${info.gl}, longtask ${info.longtask}`);
+    if (!info.longtask) log('this browser reports no long tasks');
+
+    if (wantShots) {
+      await be.exec('window.__dev.mark(true)'); await sleep(500);
+      summary.calib = join(out, 'shots', 'calib.png'); writeFileSync(summary.calib, await be.shot());
+      await be.exec('window.__dev.mark(false)');
+    }
+
+    // 3. the scripts, at a place with crowns
+    const forest = o.at ? { x: +o.at.split(',')[0], y: +o.at.split(',')[1] } : await be.exec('return window.__dev.findForest()');
+    if (!forest) throw new Error('no square with tall crowns in this world');
+    summary.place = forest; log(`place ${JSON.stringify(forest)}`);
+    const all = scripts(info), shots = [];
+    for (const key of which) {
+      const sc = all[key], t0 = Date.now();
+      await be.exec('window.__dev.view(arguments[0], arguments[1], arguments[2])', [forest.x, forest.y, sc.mpp]);
+      const settled = await waitFor(be, `view ${key} settles`, 'return window.__dev.state()', v => v.settled && v.programs, +(o.settle ?? SETTLE_MOST_MS / 1000) * 1000).then(() => true, () => false);
+      log(`script ${key}: view ${settled ? 'settled' : 'not settled'} after ${((Date.now() - t0) / 1000).toFixed(0)} s`);
+      const sync = []; // the page's clock against this one
+      for (let i = 0; i < 3; i++) { const a = Date.now(), d = await be.exec('return window.__dev.stamp()'), b = Date.now(); sync.push({ rtt: b - a, offset: d - (a + b) / 2 }); }
+      const clock = sync.sort((x, y) => x.rtt - y.rtt)[0];
+      const sent = Date.now(), { epoch } = await be.exec('return window.__dev.run(arguments[0])', [{ strokes: sc.strokes, ms: sc.ms }]);
+      const startNode = epoch - clock.offset; // when the script began, on this machine's clock
+      log(`script ${key} started (${sc.about}); the hub took ${Date.now() - sent} ms to answer`);
+      const mine = [];
+      while (wantShots && Date.now() < startNode + sc.ms + 500) {
+        const a = Date.now(), png = await be.shot().catch(e => { log(`screenshot failed: ${String(e.message).slice(0, 120)}`); return null; }), b = Date.now();
+        if (!png) { await sleep(500); continue; }
+        const file = join(out, 'shots', `${String(shots.length + 1).padStart(3, '0')}_${key}.png`);
+        writeFileSync(file, png);
+        const rec = { file, script: key, from: a - startNode, to: b - startNode, size: pngSize(png) };
+        mine.push(rec); shots.push(rec);
+      }
+      const wait = startNode + sc.ms + 800 - Date.now();
+      if (wait > 0) await sleep(wait);
+      const res = await waitFor(be, `script ${key} result`, 'return window.__dev.result()', v => !!v, 20e3);
+      writeFileSync(join(out, `log_${key}.json`), JSON.stringify(res));
+      summary.scripts[key] = { about: sc.about, settledAtStart: settled, clock, pointerEvents: res.sent, worstTimerLateMs: res.late, longTasks: res.long.length ? res.long : undefined,
+        whole: stats(res.L, 0, sc.ms + 50), phases: Object.fromEntries(sc.phases.map(([n, a, b, mv]) => [n, { moving: !!mv, from: a, ...stats(res.L, a, b) }])), shots: mine };
+      log(`script ${key}: ${JSON.stringify(summary.scripts[key].whole.over)} worst ${summary.scripts[key].whole.worstGapMs.toFixed(0)} ms, ${mine.length} screenshots`);
+    }
+    summary.pageErrors = await be.exec('return window.__dev.errors');
+    summary.shots = shots;
+  } catch (e) {
+    failure = e;
+  } finally {
+    clearTimeout(deadline);
+    await be.close();
+  }
+  if (summary.info) analyse(out, summary);
+  if (failure) throw failure;
+}
+
+/** Sea shares of the screenshots, the contact sheet, the JSON summary and the text report. */
+function analyse(out, summary) {
+  const info = summary.info, shots = summary.shots ?? [], vp = summary.viewport ?? (summary.calib ? viewportIn(summary.calib) : null);
+  summary.viewport = vp;
+  for (const s of shots) {
+    const k = vp ? vp.w / info.innerW : s.size.w / info.innerW, o = vp ?? { x: 0, y: 0 };
+    const box = { x: Math.round(o.x + info.rect.x * k), y: Math.round(o.y + info.rect.y * k), w: Math.round(info.rect.w * k), h: Math.round(info.rect.h * k) };
+    s.box = box; Object.assign(s, seaShare(s.file, box, info.sea));
+    const sc = summary.scripts[s.script], mid = (s.from + s.to) / 2;
+    s.phase = (sc && Object.entries(sc.phases).find(([, p]) => mid >= p.from && mid < p.from + p.ms)?.[0]) ?? (mid > 0 ? 'after' : 'lead');
+    s.at = mid / 1000;
+  }
+  // the contact sheet: each screenshot cropped to the map, labelled script, seconds, phase and sea share
+  const cells = [];
+  shots.forEach((s, i) => {
+    const small = join(out, 'shots', `cell_${String(i + 1).padStart(3, '0')}.jpg`), text = `${s.script} ${s.at.toFixed(1)}s ${s.phase} sea ${(100 * s.sea).toFixed(0)}pc`;
+    const crop = `crop=${s.box.w}:${s.box.h}:${s.box.x}:${s.box.y},scale=220:-1`;
+    try { execFileSync('ffmpeg', ['-v', 'error', '-y', '-i', s.file, '-vf', `${crop},drawtext=text='${text}':x=4:y=4:fontsize=13:fontcolor=white:box=1:boxcolor=black@0.6`, small]); }
+    catch { execFileSync('ffmpeg', ['-v', 'error', '-y', '-i', s.file, '-vf', crop, small]); }
+    cells.push(small);
+  });
+  if (cells.length) {
+    const cols = Math.min(8, cells.length), rows = Math.ceil(cells.length / cols);
+    writeFileSync(join(out, 'cells.txt'), cells.map(c => `file '${c}'\nduration 1`).join('\n') + '\n');
+    execFileSync('ffmpeg', ['-v', 'error', '-y', '-f', 'concat', '-safe', '0', '-i', join(out, 'cells.txt'), '-vf', `tile=${cols}x${rows}:padding=4:color=gray`, '-frames:v', '1', join(out, 'sheet.jpg')]);
+  }
+  writeFileSync(join(out, 'summary.json'), JSON.stringify(summary, null, 1));
+  const f = (x, d = 1) => (Number.isFinite(x) ? x.toFixed(d) : '-');
+  const lines = [`device: ${summary.device?.deviceName ?? summary.device?.['appium:deviceName'] ?? '?'} ${summary.device?.platformVersion ?? ''}`, `ua: ${summary.ua}`, `place: ${JSON.stringify(summary.place)} squares, ${CLOSE_MPP} m/css px`, `gpu: ${info.gl}; screen ${info.innerW}x${info.innerH} css px, dpr ${info.dpr}; page: ${summary.mode}`,
+    `sea colour ${info.sea.join(',')}, tolerance ${SEA_TOLERANCE}; band = widest run of columns that are >= ${100 * BAND_SHARE}% sea`, ''];
+  for (const [key, sc] of Object.entries(summary.scripts)) {
+    lines.push(`script ${key}: ${sc.about}`, `  view settled at start: ${sc.settledAtStart}; pointer events ${sc.pointerEvents}; worst timer lateness ${f(sc.worstTimerLateMs, 0)} ms`);
+    for (const [n, p] of [['whole', sc.whole], ...Object.entries(sc.phases)]) {
+      lines.push(`  ${n.padEnd(11)} ${f(p.fps)} fps, ${p.frames} frames, worst gap ${f(p.worstGapMs, 0)} ms, gaps >50/100/250/500: ${GAPS.map(g => p.over[`gap>${g}`]).join('/')}; new pictures ${p.newPictures}, new textures ${p.newTextures}; sharp ${f(100 * p.sharpShare, 0)}%, px/css px ${f(p.pixelsPerCssPx.min, 2)}..${f(p.pixelsPerCssPx.max, 2)}, cover min ${f(p.coverMin, 2)} (${p.framesNotCovered} frames short), pace ${f(p.paceShare.min, 2)}..${f(p.paceShare.max, 2)}, fullMs ${f(p.fullMs.min, 0)}..${f(p.fullMs.max, 0)}, rings<=${p.ringsMax}, whole ${f(100 * p.wholeShare, 0)}%, floor ${f(100 * p.floorShare, 0)}%, fills<=${p.fillsMax}`);
+    }
+    if (sc.longTasks) lines.push(`  long tasks: ${sc.longTasks.length}, longest ${f(Math.max(...sc.longTasks.map(x => x[1])), 0)} ms`);
+    lines.push('  screenshots (index, time s, phase, sea share %, blue band % of width):');
+    for (const s of shots.filter(x => x.script === key)) lines.push(`    #${shots.indexOf(s) + 1} ${f(s.at)} s ${s.phase}: sea ${f(100 * s.sea)}%, band ${f(100 * s.band, 0)}%`);
+  }
+  if (summary.pageErrors?.length) lines.push('', `page errors: ${summary.pageErrors.join(' | ')}`);
+  writeFileSync(join(out, 'report.txt'), lines.join('\n') + '\n');
+  console.log(lines.join('\n'));
+  log(`written: ${join(out, 'summary.json')}, ${join(out, 'report.txt')}, ${cells.length ? join(out, 'sheet.jpg') : 'no sheet'}`);
+}
+
+// Node's fetch uses the container's proxy only when asked to.
+if (process.env.HTTPS_PROXY && !process.env.NODE_USE_ENV_PROXY) {
+  const run = spawn(process.execPath, [...process.argv.slice(1)], { stdio: 'inherit', env: { ...process.env, NODE_USE_ENV_PROXY: '1', NODE_NO_WARNINGS: '1' } });
+  run.on('exit', code => process.exit(code ?? 1));
+} else {
+  main().catch(e => { console.error(e); process.exit(1); });
+}

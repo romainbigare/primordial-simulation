@@ -22,7 +22,7 @@ function playwright() {
  * the cover, the trails (trail-book.ts), the kills' scenes (walk-chases.ts), the herds' marks (trails; `signs`: badges, rings), the animal view (`animalView`: web/src/animal-view.ts) and the lines (`lines`: web/src/lines.ts), the dead bodies of the takers (web/src/bodies.ts), the flood's course, god mode (to turn it on, a tool by its name) and the drawing of its waves and storm, the world, its worker and its ground (the page's state, `pageState`: web/src/page-state.ts), the scene clock (`scene`: web/src/scene-clock.ts), the gear (`setGear(n)`, 0 to 4: web/src/gear.ts) and the world's hold (`hold(on)`: the `look` reason of web/src/gear-hold.ts, which the tool takes at the page's start so that the world stands still and steps only by `step`; a tape keeps `togglePlay`) and the layer, the page's programs (`shaders`: the ground bench swaps one, ground.mjs), opening a saved world by URL, the numbers the marks' textures are laid out by (textures.ts `prepare`, read.mjs `marks`) and the places of a cell's row (`layout`: read.mjs `kinds`).
  * The loading screen lifts at once (the tool waits for the picture itself, `settle`). The shipped page holds none of
  * this. */
-const HOOKS = `
+export const HOOKS = `
 boot.end(true);
 holds.add('look', performance.now());
 window.__ew = { shaders: SHADERS, map, beatNow, liveFrame, vegetation, creatures, trailBook, chases, herdSet, signs, animalView, lines, gear, holds, fire, god, between, scene, bodies, laid, course, setGod, brushes, godTool: label => godClasses(() => pageState.live?.kinds ?? []).flatMap(c => c.categories).flatMap(c => c.tools).find(t => t.label === label),
@@ -33,7 +33,7 @@ window.__ew = { shaders: SHADERS, map, beatNow, liveFrame, vegetation, creatures
   layout: { K, TABLE_ROW } };
 `;
 /** Where the hooks go: the end of the page's script (web/build.mjs). */
-const SCRIPT_END = '})();\n</script>';
+export const SCRIPT_END = '})();\n</script>';
 
 /** Copy the built page into `out/look/<name>` with the hooks, its programs replaced by `shaders` (the JSON of
  * web/shade) where given. Returns the folder. */
