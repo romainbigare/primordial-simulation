@@ -2,11 +2,13 @@
 // see, and the herds ringed where they are wide enough on the screen. It is made a few herds at a frame (`Layouter.next`), so a world of
 // tens of thousands of herds does not stop the page (signs.ts runs it as a task of the schedule).
 import type { Herd } from './herd-places';
+import { SIGN_PX } from './layout';
 
-/** The side of a square of the map whose herds of one animal are first gathered together, css px at the zoom the marks
- * are laid out for; then gatherings of one animal whose middles lie closer than `MERGE_PX` are gathered into one badge,
- * the largest first; and no two badges of any animals stand closer than `APART_PX`. */
-const GATHER_PX = 48, MERGE_PX = 96;
+/** The herds of one animal of one cell of the takers that are badged are first gathered into one (a sign stands for a cell's members, not for a
+ * square's share of them: the cell's members are dealt over its squares one by one, herds.ts `slotTable`); then gatherings of one animal whose
+ * middles lie closer than `MERGE_PX` css px are gathered into one badge, the largest first; and no two badges of any animals stand closer than
+ * `APART_PX`. */
+const MERGE_PX = 96;
 /** No two badges (and no two riders) of any animals stand closer than this, css px. */
 export const APART_PX = 44;
 /** The space between badges is a whole number of these, css px, so a screen that changes a little (a window dragged) does not lay the signs out again. */
@@ -17,6 +19,14 @@ export const SIGNS_ON_SCREEN = 12;
 export const SEEN_FROM_PX = 8;
 /** A herd is ringed in place of a badge where its radius takes this many css px. */
 export const RING_FROM_PX = 16;
+/** A badge's words stand `COUNT_GAP_PX` css px under its icon and are `COUNT_HIGH_PX` high (shaders/signs.wgsl), and the words of its most glyphs are
+ * about `LABEL_WIDE_PX` wide (the page's font, sign-art.ts); two badges' boxes (icon and words) keep `BOX_GAP_PX` apart. */
+export const COUNT_GAP_PX = 6, COUNT_HIGH_PX = 14;
+const LABEL_WIDE_PX = 28, BOX_GAP_PX = 4;
+/** The box a badge fills, css px: no two badges' boxes overlap, so no two icons or words do. */
+export const BADGE_BOX_PX = { w: Math.max(SIGN_PX, LABEL_WIDE_PX) + BOX_GAP_PX, h: SIGN_PX + COUNT_GAP_PX + COUNT_HIGH_PX + BOX_GAP_PX };
+/** Whether two badges `dx` and `dy` css px apart (east, south) stand too close: within `apart` of each other, or with their boxes over each other. */
+export const badgesOverlap = (dx: number, dy: number, apart: number): boolean => Math.hypot(dx, dy) < apart || (Math.abs(dx) < BADGE_BOX_PX.w && Math.abs(dy) < BADGE_BOX_PX.h);
 /** The layout takes this many ms of a frame at most (the rest waits for the next frame), the clock looked at every `LAYOUT_CHUNK` herds. */
 const LAYOUT_BUDGET_MS = 3, LAYOUT_CHUNK = 64;
 
@@ -27,8 +37,9 @@ const LAYOUT_BUDGET_MS = 3, LAYOUT_CHUNK = 64;
 export interface Gathered { x: number; y: number; members: number; animal: number; lead: Herd; leadAt: [number, number]; counted?: boolean }
 
 /** The marks laid out for the zoom of `level` (the log2 of css px a square): the badges, in the order they are shown
- * (`spread`), and the herds ringed; of the herds `herds` and the animal `chosen`. */
-export interface Layout { level: number; herds: Herd[]; chosen: number; apart: number; badges: Gathered[]; ringed: Herd[] }
+ * (`spread`), and the herds ringed; of the herds `herds` and the animal `chosen`; `rough`: made at once from another layout's marks
+ * (`Layouter.coarsened`), not from the herds. */
+export interface Layout { level: number; herds: Herd[]; chosen: number; apart: number; badges: Gathered[]; ringed: Herd[]; rough: boolean }
 
 /** How large a herd or a gathering counts when two are ranked: the doublings of its members, so a count that changes a little from one
  * frame of the world to the next does not change which leads and no badge moves for it. */
@@ -39,16 +50,17 @@ const leads = (members: number, at: [number, number], than: number, thanAt: [num
 /** The order of gatherings, the one that leads first. */
 const byLead = (p: Gathered, q: Gathered): number => (leads(p.members, p.leadAt, q.members, q.leadAt) ? -1 : leads(q.members, q.leadAt, p.members, p.leadAt) ? 1 : 0);
 
-/** A grid of side `reach` over places (map squares), to find what stands within `reach` of a place. */
+/** A grid of side `reach` over places (map squares), to find what stands close to a place: within `reach` of it, or where `closer` says (given
+ * the distances east and south, squares, which is false where either is `reach` or more). */
 class Near<T extends { x: number; y: number }> {
   private cells = new Map<string, T[]>();
-  constructor(private reach: number, private at: (t: T) => [number, number]) {}
-  /** The first held thing within `reach` of (x, y) that `fits`. */
+  constructor(private reach: number, private at: (t: T) => [number, number], private closer: (dx: number, dy: number) => boolean = (dx, dy) => Math.hypot(dx, dy) < reach) {}
+  /** The first held thing close to (x, y) that `fits`. */
   find(x: number, y: number, fits: (t: T) => boolean): T | undefined {
     const [cx, cy] = [Math.floor(x / this.reach), Math.floor(y / this.reach)];
     for (let j = -1; j <= 1; j++) {
       for (let i = -1; i <= 1; i++) {
-        const t = this.cells.get(`${cx + i},${cy + j}`)?.find(t => { const [tx, ty] = this.at(t); return Math.hypot(tx - x, ty - y) < this.reach && fits(t); });
+        const t = this.cells.get(`${cx + i},${cy + j}`)?.find(t => { const [tx, ty] = this.at(t); return this.closer(tx - x, ty - y) && fits(t); });
         if (t) return t;
       }
     }
@@ -81,13 +93,16 @@ function merged(g: Gathered[], reach: number): Gathered[] {
 }
 
 /** Badges `b` in the order they are shown, so each animal shows: those of the animal `chosen` first, then the leading one of each animal (`leads`),
- * then the second of each, and so on, each step the leading first; but none closer than `apart` to one before it. A badge of the same animal left out for standing
+ * then the second of each, and so on, each step the leading first; but none closer than `apart` css px to one before it, nor with its box
+ * (`BADGE_BOX_PX`: icon and words) over another's, a square being `s` css px. A badge of the same animal left out for standing
  * too close to a kept one is counted into it (its members are added; where it is the larger, the sign takes its largest herd as its tap target); one of another
  * animal is not counted anywhere, it is left out at this zoom. */
-function spread(b: Gathered[], apart: number, chosen: number): Gathered[] {
+function spread(b: Gathered[], apart: number, chosen: number, s: number): Gathered[] {
   const rank = new Map<number, number>(), ranked = b.map(g => { const r = g.animal === chosen ? -1 : rank.get(g.animal) ?? 0; if (r >= 0) rank.set(g.animal, r + 1); return { g, r }; });
   ranked.sort((p, q) => p.r - q.r || byLead(p.g, q.g));
-  const kept: Gathered[] = [], near = new Near<Gathered>(apart, g => [g.x, g.y]), size = new Map<Gathered, number>();
+  const reach = Math.max(apart, BADGE_BOX_PX.w, BADGE_BOX_PX.h) / s;
+  const overlap = (dx: number, dy: number): boolean => badgesOverlap(dx * s, dy * s, apart);
+  const kept: Gathered[] = [], near = new Near<Gathered>(reach, g => [g.x, g.y], overlap), size = new Map<Gathered, number>();
   for (const { g } of ranked) {
     const to = near.find(g.x, g.y, () => true);
     if (!to) { kept.push(g); near.add(g, g.x, g.y); size.set(g, g.members); continue; }
@@ -97,6 +112,28 @@ function spread(b: Gathered[], apart: number, chosen: number): Gathered[] {
   }
   return kept;
 }
+
+/** What a herd `d` becomes at `mpp` m a css px when the animal `chosen` is shown: nothing (its animals show), a ring, or a badge. Only a herd of a
+ * group, whose animals are drawn once they are long enough, gives way to them: a herd of no group (its square's groups are not made) keeps its
+ * badge however near. A herd of the chosen kind keeps its ring however near, so the herd Find flew to stays marked. */
+function markOf(d: Herd, mpp: number, chosen: number): 'none' | 'ring' | 'badge' {
+  if (!d.group) return 'badge';
+  const seen = d.length / mpp >= SEEN_FROM_PX;
+  if (seen && d.animal !== chosen) return 'none';
+  return seen || d.radius / mpp >= RING_FROM_PX ? 'ring' : 'badge';
+}
+
+/** A gathering of no herd yet, of the animal of `d`, standing at (x, y) (map squares). */
+const gatheringOf = (d: Herd, x: number, y: number): Gathered => ({ x: 0, y: 0, members: 0, animal: d.animal, lead: d, leadAt: [x, y] });
+
+/** Herd `d`, at (x, y) (map squares), taken into gathering `g`: the sums of its places by members, its members, and its largest herd. */
+function take(g: Gathered, d: Herd, x: number, y: number): void {
+  g.x += x * d.members; g.y += y * d.members; g.members += d.members;
+  if (leads(d.members, [x, y], g.lead.members, g.leadAt)) { g.lead = d; g.leadAt = [x, y]; }
+}
+
+/** The badges the gatherings `g` come to at the zoom of `level`, a square being `2 ** level` css px, no two closer than `apart` css px. */
+const badgesOf = (g: Gathered[], level: number, apart: number, chosen: number): Gathered[] => spread(merged(g, MERGE_PX / 2 ** level), apart, chosen, 2 ** level);
 
 /** The layouts of the herds, one at a time: the last made, and the one under way. */
 export class Layouter {
@@ -119,24 +156,34 @@ export class Layouter {
     if (!b || b.level !== level || b.herds !== herds || b.chosen !== chosen || b.apart !== apart) b = this.laying = { level, herds, chosen, apart, next: 0, gathered: new Map(), ringed: [] };
     const s = 2 ** level, mpp = cellM / s, until = performance.now() + LAYOUT_BUDGET_MS;
     while (b.next < b.herds.length && (b.next % LAYOUT_CHUNK !== 0 || performance.now() < until)) {
-      const d = b.herds[b.next++];
-      // (Only a herd of a group, whose animals are drawn once they are long enough, gives way to them: a herd of a slot, whose group is not made,
-      // keeps its badge however near. A herd of the chosen kind keeps its ring however near, so the herd Find flew to stays marked.)
-      if (d.group) {
-        const seen = d.length / mpp >= SEEN_FROM_PX;
-        if (seen && d.animal !== chosen) continue;
-        if (seen || d.radius / mpp >= RING_FROM_PX) { b.ringed.push(d); continue; }
-      }
+      const d = b.herds[b.next++], mark = markOf(d, mpp, chosen);
+      if (mark === 'ring') { b.ringed.push(d); continue; }
+      if (mark === 'none') continue;
       const [x, y] = at(d).map(v => v / cellM);
-      const key = `${d.animal},${Math.floor((x * s) / GATHER_PX)},${Math.floor((y * s) / GATHER_PX)}`;
-      const g = b.gathered.get(key) ?? { x: 0, y: 0, members: 0, animal: d.animal, lead: d, leadAt: [x, y] };
-      g.x += x * d.members; g.y += y * d.members; g.members += d.members;
-      if (leads(d.members, [x, y], g.lead.members, g.leadAt)) { g.lead = d; g.leadAt = [x, y]; }
+      const key = `${d.animal},${d.cell}`;
+      const g = b.gathered.get(key) ?? gatheringOf(d, x, y);
+      take(g, d, x, y);
       b.gathered.set(key, g);
     }
     if (b.next < b.herds.length) return l;
-    this.layout = { level, herds, chosen, apart, badges: spread(merged([...b.gathered.values()], MERGE_PX / s), apart / s, chosen), ringed: b.ringed };
+    this.layout = { level, herds, chosen, apart, badges: badgesOf([...b.gathered.values()], level, apart, chosen), ringed: b.ringed, rough: false };
     this.laying = null;
     return this.layout;
+  }
+
+  /** The layout `from` laid again at once for the zoom of `level` from its own marks: its badges gathered and kept apart as at that zoom, and its
+   * ringed herds ringed or badged as at that zoom (a herd it left out, its animals showing at the zoom it was made for, stays left out). It is
+   * cheap, for a zoom out far from the layout's, where its badges would stand on each other; the layout of the herds (`next`) comes after it. */
+  coarsened(from: Layout, level: number, cellM: number, at: (d: Herd) => [number, number], apart: number): Layout {
+    const mpp = cellM / 2 ** level, gathered = from.badges.map(g => ({ ...g, x: g.leadAt[0] * g.members, y: g.leadAt[1] * g.members })), ringed: Herd[] = [];
+    for (const d of from.ringed) {
+      const mark = markOf(d, mpp, from.chosen);
+      if (mark === 'ring') ringed.push(d);
+      if (mark !== 'badge') continue;
+      const [x, y] = at(d).map(v => v / cellM), g = gatheringOf(d, x, y);
+      take(g, d, x, y);
+      gathered.push(g);
+    }
+    return { level, herds: from.herds, chosen: from.chosen, apart, badges: badgesOf(gathered, level, apart, from.chosen), ringed, rough: true };
   }
 }

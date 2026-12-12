@@ -34,8 +34,8 @@ export const signs: BenchLayer = {
   fill(scene, ctx) {
     if (!scene.signs?.length) return null;
     const layer = new Signs(() => {}), cellM = ctx.map.cell_m, places = placesOf(scene, ctx);
-    const herds: Herd[] = places.map(({ s, at, radius }) => ({
-      sx: 0, sy: 0, members: s.members, animal: animalIndex(s.animal), length: HERD_LENGTH_M, home: at, radius, ways: { range: radius },
+    const herds: Herd[] = places.map(({ s, at, radius }, cell) => ({
+      cell, sx: 0, sy: 0, members: s.members, animal: animalIndex(s.animal), length: HERD_LENGTH_M, home: at, radius, ways: { range: radius },
       group: s.style === 'ring' ? ({} as WalkGroup) : null,
     }));
     layer.chosen = scene.chosen ? animalIndex(scene.chosen) : -1;
