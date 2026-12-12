@@ -68,3 +68,12 @@ test('a beat lights at most the plates the budget holds, the one lit longest ago
   assert.deepEqual(P.oldestWithin([1, 2, 3, 4], age, each, 1e9), [2, 4, 3, 1]);
   assert.deepEqual(P.oldestWithin([1, 2, 3, 4], age, each, 10), [2], 'a job is never empty');
 });
+
+test('a job the page thread took long to make shrinks the next though the card was quick', () => {
+  const b = steady();
+  for (let k = 0; k < 16; k++) run(b, 'plate', 10, true, 1000 * k, 1);
+  const big = b.units('plate', 10, true), s = b.sent('plate', 10, big, big, true, 9000);
+  s.thread = 40;
+  b.landed(s, 9000 + F);
+  assert.ok(b.units('plate', 10, true) <= big / 9, 'forty ms of thread for a four ms target holds a tenth');
+});
