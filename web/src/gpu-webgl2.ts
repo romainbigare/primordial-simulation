@@ -1,7 +1,7 @@
 // The map's renderer on WebGL2 (gpu.ts): the programs' GLSL ES 3.00 as naga wrote it from their WGSL (web/shade),
 // each uniform block bound to a slot of its own (`uniformSlots`), each GLSL sampler on a texture unit of its own. A texture the
 // renderer draws into is drawn upside down (the draw header's `flip`), so its first row is its top, as the canvas's.
-import { Back, Box, Texture, Format, TexelData, Sampler, Pass, Draw, drawHeader } from './gpu';
+import { Back, Box, Texture, Target, Format, TexelData, Sampler, Pass, Draw, drawHeader } from './gpu';
 import { ProgramLinker } from './gpu-webgl2-programs';
 import { NOISE_SIDE, noiseTable } from './gpu-noise';
 import { BIND } from './layout';
@@ -11,14 +11,30 @@ import { BIND } from './layout';
 interface Timer { TIME_ELAPSED_EXT: number; GPU_DISJOINT_EXT: number }
 
 class WebGl2Texture implements Texture {
+  private static made = 0;
+  /** A number of its own, to name the framebuffers that draw into it. */
+  readonly id = WebGl2Texture.made++;
   tex: WebGLTexture | null = null;
+  /** The framebuffer that draws into the texture whole (one that is not an array, made to be drawn into). */
   fb: WebGLFramebuffer | null = null;
-  /** The framebuffer that draws into this texture and `with` after it, at once (`pass` of several targets). */
-  fbWith: WebGLFramebuffer | null = null;
-  with: (WebGl2Texture | null)[] = [];
   constructor(readonly w: number, readonly h: number, readonly layers: number, readonly mips: number, readonly format: Format, readonly target: boolean) {}
   get array(): boolean { return this.layers > 1; }
 }
+
+/** What a pass draws into at one output: a texture whole, or one layer of an array. */
+interface Attach { t: WebGl2Texture; layer: number | null }
+
+/** The attachment `x` names (none: that output goes nowhere). */
+function attach(x: Target | null): Attach | null {
+  if (x === null) return null;
+  return 'of' in x ? { t: x.of as WebGl2Texture, layer: x.layer } : { t: x as WebGl2Texture, layer: null };
+}
+
+/** A fence the GPU signals once it has done all sent before it, and what waits for it. */
+interface Fence { sync: WebGLSync | null; landed: boolean; waiting: (() => void)[] }
+
+/** A timing under way: the card's query, and what waits for its result. */
+interface Timing { query: WebGLQuery; finish: (ms: number | null) => void }
 
 class WebGl2 implements Back {
   private programs: ProgramLinker;
@@ -28,6 +44,16 @@ class WebGl2 implements Back {
   private samplers!: Record<Sampler | 'texel', WebGLSampler>;
   /** A uniform buffer a slot (`uniformSlots`). */
   private buffers: WebGLBuffer[] = [];
+  /** The framebuffers that draw into layers or into several outputs at once, kept by what they draw into, with the
+   * textures' ids (so they go with their textures). */
+  private framebuffers = new Map<string, { fb: WebGLFramebuffer | null; ids: number[] }>();
+  /** The fences sent and not yet seen signalled, the first sent first (the GPU signals them in that order), and the
+   * timings under way. */
+  private fences: Fence[] = [];
+  private timings: Timing[] = [];
+  /** Whether `tick` was called since the last look of the page's own wait for the next frame (`watch`). */
+  private ticked = false;
+  private watching = false;
 
   /** The noise's gradients every program that draws noise reads (`BIND.noiseGradients`), made with the context. */
   private noise!: WebGl2Texture;
@@ -43,7 +69,7 @@ class WebGl2 implements Back {
     // the card, which the browser drops the context for) is seen.
     canvas.addEventListener('webglcontextlost', e => { e.preventDefault(); reportError(new Error('gpu: the WebGL2 context was lost; the map is drawn again once the browser gives it back')); });
     canvas.addEventListener('webglcontextrestored', () => {
-      this.programs.clear(); this.buffers = [];
+      this.programs.clear(); this.buffers = []; this.framebuffers.clear();
       this.setUp();
       restored();
     });
@@ -72,11 +98,10 @@ class WebGl2 implements Back {
   private make(t: WebGl2Texture): void {
     const gl = this.gl, kind = t.array ? gl.TEXTURE_2D_ARRAY : gl.TEXTURE_2D, inner = this.formats[t.format][0];
     t.tex = gl.createTexture();
-    t.fbWith = null;
     gl.bindTexture(kind, t.tex);
     if (t.array) gl.texStorage3D(kind, t.mips, inner, t.w, t.h, t.layers);
     else gl.texStorage2D(kind, t.mips, inner, t.w, t.h);
-    if (t.target) {
+    if (t.target && !t.array) {
       t.fb = gl.createFramebuffer();
       gl.bindFramebuffer(gl.FRAMEBUFFER, t.fb);
       gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, t.tex, 0);
@@ -84,18 +109,26 @@ class WebGl2 implements Back {
     }
   }
 
-  /** The framebuffer that draws into `all` at once, in their order (a null: that output goes nowhere): kept with the first,
-   * made anew when the others differ. */
-  private framebufferOf(all: (WebGl2Texture | null)[]): WebGLFramebuffer | null {
-    const gl = this.gl, [t, ...rest] = all as [WebGl2Texture, ...(WebGl2Texture | null)[]];
-    if (t.fbWith && t.with.length === rest.length && t.with.every((w, k) => w === rest[k])) return t.fbWith;
-    gl.deleteFramebuffer(t.fbWith);
-    t.fbWith = gl.createFramebuffer();
-    t.with = rest;
-    gl.bindFramebuffer(gl.FRAMEBUFFER, t.fbWith);
-    all.forEach((a, k) => { if (a) gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0 + k, gl.TEXTURE_2D, a.tex, 0); });
-    gl.drawBuffers(all.map((a, k) => (a ? gl.COLOR_ATTACHMENT0 + k : gl.NONE)));
-    return t.fbWith;
+  /** The framebuffer that draws into `all` at once, in their order (a null: that output goes nowhere); a texture's own,
+   * else one made once and kept. */
+  private framebuffer(all: (Attach | null)[]): WebGLFramebuffer | null {
+    const gl = this.gl, only = all.length === 1 ? all[0] : null;
+    if (only && only.layer === null) return only.t.fb;
+    const key = all.map(a => (a ? `${a.t.id}:${a.layer ?? ''}` : '-')).join(',');
+    let kept = this.framebuffers.get(key);
+    if (!kept) {
+      const fb = gl.createFramebuffer();
+      gl.bindFramebuffer(gl.FRAMEBUFFER, fb);
+      all.forEach((a, k) => {
+        if (!a) return;
+        if (a.layer === null) gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0 + k, gl.TEXTURE_2D, a.t.tex, 0);
+        else gl.framebufferTextureLayer(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0 + k, a.t.tex, 0, a.layer);
+      });
+      gl.drawBuffers(all.map((a, k) => (a ? gl.COLOR_ATTACHMENT0 + k : gl.NONE)));
+      kept = { fb, ids: all.flatMap(a => (a ? [a.t.id] : [])) };
+      this.framebuffers.set(key, kept);
+    }
+    return kept.fb;
   }
 
   write(t: Texture, data: TexelData, level = 0, layer?: number): void {
@@ -132,13 +165,18 @@ class WebGl2 implements Back {
 
   drop(t: Texture): void {
     const g = t as WebGl2Texture;
-    this.gl.deleteTexture(g.tex); this.gl.deleteFramebuffer(g.fb); this.gl.deleteFramebuffer(g.fbWith);
+    this.gl.deleteTexture(g.tex); this.gl.deleteFramebuffer(g.fb);
+    for (const [key, kept] of this.framebuffers) {
+      if (!kept.ids.includes(g.id)) continue;
+      this.gl.deleteFramebuffer(kept.fb);
+      this.framebuffers.delete(key);
+    }
   }
 
-  pass(target: Texture | (Texture | null)[] | null, clear?: number[], clip?: number[]): Pass {
-    const gl = this.gl, all = (Array.isArray(target) ? target : [target]) as (WebGl2Texture | null)[], t = all[0];
+  pass(target: Target | (Target | null)[] | null, clear?: number[], clip?: number[]): Pass {
+    const gl = this.gl, all = (Array.isArray(target) ? target : [target]).map(attach), t = all.find(a => a)?.t ?? null;
     const size: [number, number] = t ? [t.w, t.h] : [this.canvas.width, this.canvas.height];
-    gl.bindFramebuffer(gl.FRAMEBUFFER, all.length > 1 ? this.framebufferOf(all) : t ? t.fb : null);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, t ? this.framebuffer(all) : null);
     gl.viewport(0, 0, size[0], size[1]);
     // A texture's rows are kept top first (`flip`), the canvas's bottom first. (The clip holds for the clear too.)
     if (clip) { gl.enable(gl.SCISSOR_TEST); gl.scissor(clip[0], t ? clip[1] : size[1] - clip[1] - clip[3], clip[2], clip[3]); }
@@ -180,16 +218,69 @@ class WebGl2 implements Back {
     return info ? String(gl.getParameter(info.UNMASKED_RENDERER_WEBGL)) : String(gl.getParameter(gl.RENDERER));
   }
 
+  job(): { landed(): boolean } {
+    const fence = this.send();
+    return { landed: () => fence.landed };
+  }
+
   done(): Promise<void> {
-    const gl = this.gl, sync = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
+    const fence = this.send();
+    return new Promise(resolve => (fence.landed ? resolve() : fence.waiting.push(resolve)));
+  }
+
+  /** A fence behind all that was sent, and the work sent to the card. */
+  private send(): Fence {
+    const gl = this.gl, lost = gl.isContextLost(), fence: Fence = { sync: lost ? null : gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0), landed: lost, waiting: [] };
+    if (lost) return fence;
     gl.flush();
-    return new Promise(resolve => {
-      const poll = () => {
-        if (gl.isContextLost() || !sync || gl.getSyncParameter(sync, gl.SYNC_STATUS) === gl.SIGNALED) { if (sync && !gl.isContextLost()) gl.deleteSync(sync); resolve(); }
-        else setTimeout(poll, FENCE_POLL_MS);
-      };
-      poll();
-    });
+    this.fences.push(fence);
+    this.watch();
+    return fence;
+  }
+
+  tick(): void {
+    this.ticked = true;
+    this.look();
+  }
+
+  /** Look once at each fence and timing open, the first sent first, and let go of those the card has finished (the card
+   * finishes them in the order sent: the first one it has not is the last to look at). */
+  private look(): void {
+    const gl = this.gl, lost = gl.isContextLost();
+    while (this.fences.length > 0) {
+      const f = this.fences[0];
+      if (!lost && gl.getSyncParameter(f.sync!, gl.SYNC_STATUS) !== gl.SIGNALED) break;
+      this.fences.shift();
+      if (!lost) gl.deleteSync(f.sync);
+      f.landed = true;
+      f.waiting.splice(0).forEach(go => go());
+    }
+    while (this.timings.length > 0) {
+      const { query, finish } = this.timings[0];
+      if (!lost && !gl.getQueryParameter(query, gl.QUERY_RESULT_AVAILABLE)) break;
+      this.timings.shift();
+      if (lost) { finish(null); continue; }
+      const ns = gl.getQueryParameter(query, gl.QUERY_RESULT) as number, disturbed = gl.getParameter(this.timerExt!.GPU_DISJOINT_EXT) as boolean;
+      gl.deleteQuery(query);
+      finish(disturbed ? null : ns / NS_A_MS);
+    }
+  }
+
+  /** While a fence or a timing is open, look at them at the next frame when the page's own frames do not (`tick`), or
+   * after `HIDDEN_LOOK_MS` where the page draws no frames (a hidden page). */
+  private watch(): void {
+    if (this.watching) return;
+    this.watching = true;
+    let timer = 0, frame = 0;
+    const next = () => {
+      cancelAnimationFrame(frame); clearTimeout(timer);
+      this.watching = false;
+      if (!this.ticked) this.look();
+      this.ticked = false;
+      if (this.fences.length + this.timings.length > 0) this.watch();
+    };
+    frame = requestAnimationFrame(next);
+    timer = window.setTimeout(next, HIDDEN_LOOK_MS);
   }
 
   /** (A timing during which a program was sent, set up or being made is null: where the card makes programs in the
@@ -201,8 +292,8 @@ class WebGl2 implements Back {
     if (!ext || this.timing || gl.isContextLost()) {
       return { end: () => { const t0 = performance.now(); return this.done().then(() => clean(performance.now() - t0)); } };
     }
-    const q = gl.createQuery();
-    gl.beginQuery(ext.TIME_ELAPSED_EXT, q);
+    const query = gl.createQuery();
+    gl.beginQuery(ext.TIME_ELAPSED_EXT, query);
     this.timing = true;
     return {
       end: () => {
@@ -210,26 +301,20 @@ class WebGl2 implements Back {
         gl.flush();
         this.timing = false;
         return new Promise(resolve => {
-          const poll = () => {
-            if (gl.isContextLost()) return resolve(null);
-            if (!gl.getQueryParameter(q, gl.QUERY_RESULT_AVAILABLE)) { setTimeout(poll, FENCE_POLL_MS); return; }
-            const ns = gl.getQueryParameter(q, gl.QUERY_RESULT) as number, disturbed = gl.getParameter(ext.GPU_DISJOINT_EXT) as boolean;
-            gl.deleteQuery(q);
-            resolve(disturbed ? null : clean(ns / NS_A_MS));
-          };
-          poll();
+          this.timings.push({ query, finish: ms => resolve(clean(ms)) });
+          this.watch();
         });
       },
     };
   }
 
   /** Read into a buffer on the GPU, and copy it out once the GPU has drawn it, so the page never waits for the GPU. */
-  async read(t: Texture): Promise<Uint8Array> {
-    const gl = this.gl, out = new Uint8Array(4 * t.w * t.h), buf = gl.createBuffer();
+  async read(target: Target): Promise<Uint8Array> {
+    const gl = this.gl, a = attach(target)!, out = new Uint8Array(4 * a.t.w * a.t.h), buf = gl.createBuffer();
     gl.bindBuffer(gl.PIXEL_PACK_BUFFER, buf);
     gl.bufferData(gl.PIXEL_PACK_BUFFER, out.byteLength, gl.STREAM_READ);
-    gl.bindFramebuffer(gl.FRAMEBUFFER, (t as WebGl2Texture).fb);
-    gl.readPixels(0, 0, t.w, t.h, gl.RGBA, gl.UNSIGNED_BYTE, 0);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, this.framebuffer([a]));
+    gl.readPixels(0, 0, a.t.w, a.t.h, gl.RGBA, gl.UNSIGNED_BYTE, 0);
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
     gl.bindBuffer(gl.PIXEL_PACK_BUFFER, null);
     await this.done();
@@ -252,8 +337,8 @@ class WebGl2 implements Back {
   }
 }
 
-/** How often a wait for the GPU looks whether it has finished, ms. */
-const FENCE_POLL_MS = 4;
+/** How long a page that draws no frames (a hidden one) waits to look at its fences, ms. */
+const HIDDEN_LOOK_MS = 250;
 /** Nanoseconds in a millisecond (the card's timer counts nanoseconds). */
 const NS_A_MS = 1e6;
 

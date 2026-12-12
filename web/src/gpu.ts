@@ -113,6 +113,9 @@ export interface Texture { readonly w: number; readonly h: number; readonly laye
  * stage of its own (web/shade) draws `instances` quads, each as its vertex stage places it, in place of the rectangle. */
 export interface Draw { rect: number[]; src?: number[]; alpha?: number; least?: number; instances?: number; binds: Record<number, ArrayBuffer | Texture | Sampler> }
 
+/** What a pass draws into: a texture, or one layer of an array texture. */
+export type Target = Texture | { of: Texture; layer: number };
+
 /** Draws into one target, in order. */
 export interface Pass {
   /** Draw program `name`; `blend` draws over what is there (colours premultiplied by their cover), else replaces it. */
@@ -136,11 +139,11 @@ export interface Gpu {
   mipmap(t: Texture): void;
   /** Let texture `t` go: at once on the back end; on the page's GPU once the next picture begins (`HeldGpu.begin`). */
   drop(t: Texture): void;
-  /** Draw into `target` (null: the canvas, sized to its pixels; several textures of one size and format: a program's
-   * targets, `Program.targets`, in the order of its outputs; null in place of one: that output is let go, kept nowhere),
-   * first filling it with `clear` (r, g, b, a, 0..1) if given, and only inside `clip` (x, y, w, h px from its top-left
-   * corner) if given. */
-  pass(target: Texture | (Texture | null)[] | null, clear?: number[], clip?: number[]): Pass;
+  /** Draw into `target` (null: the canvas, sized to its pixels; several textures or layers of one size and format: a
+   * program's targets, `Program.targets`, in the order of its outputs; null in place of one: that output is let go, kept
+   * nowhere), first filling it with `clear` (r, g, b, a, 0..1) if given, and only inside `clip` (x, y, w, h px from its
+   * top-left corner) if given. */
+  pass(target: Target | (Target | null)[] | null, clear?: number[], clip?: number[]): Pass;
   /** Make program `name` in the background, one program at a time in the order asked (`first`: before all others), so
    * its first draw need not wait for it. */
   warm(name: string, first?: boolean): void;
@@ -150,19 +153,25 @@ export interface Gpu {
   ready(name: string): boolean;
   /** Send what was drawn to the GPU. */
   submit(): void;
-  /** Once the GPU has finished all that was sent. */
+  /** A fence behind all that was sent so far: `landed` says once the GPU has finished it, as the fences are looked at
+   * (`HeldGpu.tick`: once a frame, not by timers). */
+  job(): { landed(): boolean };
+  /** Once the GPU has finished all that was sent (a job, seen at a tick). */
   done(): Promise<void>;
   /** Time on the GPU what is sent from now till `end`: its ms once the GPU has drawn it, by a timer on the card where it
    * has one (null where that timer was disturbed: no time), else the time from `end` till the GPU has finished all
    * sent, the page's own work in it. */
   timer(): { end(): Promise<number | null> };
-  /** The bytes of texture `t` (four a texel, rows top first), once the GPU has drawn it. */
-  read(t: Texture): Promise<Uint8Array>;
+  /** The bytes of texture `t`, or of a layer of it (four a texel, rows top first), once the GPU has drawn it. */
+  read(t: Target): Promise<Uint8Array>;
 }
 
 /** The back end (gpu-webgl2.ts), which also says, for a card that does not finish its frames, the programs it is
  * making ahead (`Warming.pending`) and what card it is. */
 export interface Back extends Gpu {
+  /** Look once at each fence and timing open, and let go of those the card has finished. Where no caller does it every
+   * frame, the back end looks by itself at the next frame while any is open. */
+  tick(): void;
   making(): string;
   about(): string;
 }
@@ -274,9 +283,8 @@ export class HeldGpu implements Gpu {
     this.dropped.forEach(t => this.back.drop(t.inner));
     this.dropped = [];
   }
-  pass(target: Texture | (Texture | null)[] | null, clear?: number[], clip?: number[]): Pass {
-    const inner = (t: Texture | null) => (t as HeldTexture | null)?.inner ?? null;
-    const p = this.back.pass(target === null ? null : Array.isArray(target) ? target.map(inner) : inner(target), clear, clip);
+  pass(target: Target | (Target | null)[] | null, clear?: number[], clip?: number[]): Pass {
+    const p = this.back.pass(target === null ? null : Array.isArray(target) ? target.map(t => this.inner(t)) : this.inner(target), clear, clip);
     return {
       draw: (name, d, blend) => {
         this.drawn.add(name);
@@ -287,12 +295,20 @@ export class HeldGpu implements Gpu {
       end: () => p.end(),
     };
   }
+  /** `t` as the back end names it (a null stays one). */
+  private inner(t: Target | null): Target | null {
+    if (t === null) return null;
+    return 'of' in t ? { of: (t.of as HeldTexture).inner, layer: t.layer } : (t as HeldTexture).inner;
+  }
   warm(name: string, first?: boolean): void { this.back.warm(name, first); }
   holdWarming(held: boolean): void { this.back.holdWarming(held); }
   ready(name: string): boolean { return this.back.ready(name); }
+  job(): { landed(): boolean } { return this.back.job(); }
+  /** Look at every open fence once: called at the start of a frame. */
+  tick(): void { this.back.tick(); }
   done(): Promise<void> { return this.back.done(); }
   timer(): { end(): Promise<number | null> } { return this.back.timer(); }
-  read(t: Texture): Promise<Uint8Array> { return this.back.read((t as HeldTexture).inner); }
+  read(t: Target): Promise<Uint8Array> { return this.back.read(this.inner(t)!); }
   /** The programs being made (`Warming.pending`), as text. */
   making(): string { return this.back.making(); }
   /** The card's name, as the browser gives it. */
@@ -302,7 +318,8 @@ export class HeldGpu implements Gpu {
   submit(): void {
     const back = this.back, n = ++this.sentAll;
     back.submit();
-    back.done().then(() => {
+    const landed = back.done();
+    landed.then(() => {
       if (this.back !== back || n <= this.doneAll) return;
       this.doneAll = n;
       if (!this.busy) this.wake();
@@ -312,7 +329,7 @@ export class HeldGpu implements Gpu {
     this.watching = true; this.sent = 1;
     const t0 = performance.now();
     const timer = setTimeout(() => { if (this.back === back) reportError(new Error(`gpu: ${this.stalled(STALL_MS)}`)); }, STALL_MS);
-    back.done().then(() => {
+    landed.then(() => {
       clearTimeout(timer);
       if (this.back !== back) return;
       this.watching = false; this.finished++; this.lastMs = performance.now() - t0;
