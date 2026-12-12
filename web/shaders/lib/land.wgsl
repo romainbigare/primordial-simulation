@@ -73,8 +73,9 @@ struct Land {
 // Where no liquid stands near a point, its surface is taken this far below the ground, m.
 const NO_LIQUID_M = 1000.0;
 // Between texels of one channel its signed distance changes by at most the distance between them (√2 texels across a
-// diagonal; a little more for the 16-bit floats): four texels whose signed distances differ by more and change sign
-// hold two channels, or the two sides of a line's end, and are blended by their distances alone.
+// diagonal; a little more for the 16-bit floats): a texel whose signed distance differs from the nearest texel's by more
+// holds another channel, and is left out of the blend (`same_line_of`); four texels that differ by more and change sign
+// about a line's end are blended by their distances alone.
 const SAME_LINE_TEXELS = 1.5;
 // Half a texel's diagonal, in texels.
 const HALF_DIAGONAL = 0.71;
