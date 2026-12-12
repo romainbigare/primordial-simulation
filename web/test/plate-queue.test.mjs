@@ -86,3 +86,10 @@ test('a depth that costs more takes more time for the same pixels', () => {
   b.sent(1e6, 8, 5); b.landed(6);
   assert.ok(b.screenMs(12, 1e6) > b.screenMs(8, 1e6) && b.screenMs(8, 1e6) > 0);
 });
+
+test('a resident plate whose assets are gone is wanted, not held, so it is drawn again', () => {
+  const all = P.pyramid(g, sc), view = all.find(p => p.depth === lv.fine), stale = [view];
+  const out = P.wants(g, sc, still, () => true, ready, stale, ROOM), w = out.find(v => key(v.at) === key(view));
+  assert.equal(w.held, false);
+  assert.ok(out.filter(v => key(v.at) !== key(view)).every(v => v.held));
+});

@@ -38,11 +38,11 @@ function screenGrownBy(g: Grid, sc: Screen, by: number): Screen { return screenA
  * without (one level better than its best source, nearest the middle first); then the plates in view at the depth shown
  * and, in a mix, the coarser; then those the camera reaches within `AHEAD_MS`; then a plate round the view at each depth
  * from the coarsest to the one shown; then, of the plates `stale`, those in view, then the rest. `has`: whether a
- * plate is resident; `ready`: whether the ground it reads is. */
+ * plate is resident (one of `stale`, whose assets are gone, is wanted though resident: it is drawn again); `ready`: whether the ground it reads is. */
 export function wants(g: Grid, sc: Screen, m: Motion2, has: (p: PlateAt) => boolean, ready: (p: PlateAt) => boolean, stale: PlateAt[], room: number): Want[] {
-  const out: Want[] = [], seen = new Set<number>(), middle = { x: sc.w / 2, y: sc.h / 2 };
-  const add = (at: PlateAt, why: Why, held = has(at)) => {
-    const key = keyOf(at.depth, at.x, at.y);
+  const out: Want[] = [], seen = new Set<number>(), middle = { x: sc.w / 2, y: sc.h / 2 }, gone = new Set(stale.map(at => keyOf(at.depth, at.x, at.y)));
+  const add = (at: PlateAt, why: Why) => {
+    const key = keyOf(at.depth, at.x, at.y), held = has(at) && !gone.has(key);
     if (seen.has(key) || out.length >= room) return;
     seen.add(key);
     out.push({ at, why, held, ready: held || ready(at) });
@@ -63,7 +63,7 @@ export function wants(g: Grid, sc: Screen, m: Motion2, has: (p: PlateAt) => bool
   for (let depth = g.meta.depths[0]; depth <= lv.fine; depth++) {
     nearest(cellsInView(g, screenGrownBy(g, sc, Math.min(squaresOf(g.meta, g.map, depth) * sc.cam.s, RING_MOST_PX)), depth)).forEach(at => add(at, 'ring'));
   }
-  [...stale.filter(at => plateInView(g, sc, at)), ...stale.filter(at => !plateInView(g, sc, at))].forEach(at => add(at, 'asset', false));
+  [...stale.filter(at => plateInView(g, sc, at)), ...stale.filter(at => !plateInView(g, sc, at))].forEach(at => add(at, 'asset'));
   return out;
 }
 
