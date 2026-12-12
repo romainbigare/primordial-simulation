@@ -194,10 +194,23 @@ function stopLoading(set: LayerSet): void {
   set.loading = null;
 }
 
-/** The array `set` is drawn from is let go (the blank one is drawn from instead). */
+/** Whether a picture drawn in tiles over many frames holds the bindings it began with (`detailRetain`), and the arrays
+ * let go meanwhile, which stay on the GPU till it ends. */
+let retaining = false;
+const retired: Texture[] = [];
+
+/** The array `set` is drawn from is let go (the blank one is drawn from instead); while a picture drawn in tiles holds
+ * its bindings (`retaining`) it stays on the GPU, so no tile of that picture reads it let go. */
 function dropShown(set: LayerSet): void {
-  if (set.shown) sending?.gpu.drop(set.shown.t);
+  if (set.shown) (retaining ? retired.push(set.shown.t) : sending?.gpu.drop(set.shown.t));
   set.shown = null;
+}
+
+/** A picture drawn in tiles begins (`retain`), whose bindings name the array drawn from now: a new set that comes
+ * meanwhile does not let it go till the picture ends (`retain` false: the arrays kept are let go). */
+export function detailRetain(retain: boolean): void {
+  retaining = retain;
+  if (!retain) for (const t of retired.splice(0)) sending?.gpu.drop(t);
 }
 
 /** The detail's layers sent to the GPU, and all of the set (none known before the strips' heads are read), and the
