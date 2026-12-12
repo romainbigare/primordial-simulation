@@ -5,10 +5,10 @@ import { across, squaresOf } from './ground-types';
 import type { Camera } from './gesture';
 import { type Grid, type PlateAt, type Squares, levelsAt, parentOf } from './plate-grid';
 
-/** The screen: its camera (css px a square, the map's top-left corner), size, css px, the drawn pixels a css pixel, and the
+/** The screen: its camera (css px a square, the map's top-left corner), size, css px, the drawn pixels a css pixel, the
  * left edge of each copy of the map that shows (css px; one copy for an island, the copies of a globe's columns side by
- * side), as `drawMap`'s `xs`. */
-export interface Screen { cam: Camera; w: number; h: number; dpr: number; copies: number[] }
+ * side, as `drawMap`'s `xs`: `copiesOf`) and whether the map wraps (a globe). */
+export interface Screen { cam: Camera; w: number; h: number; dpr: number; copies: number[]; wrap: boolean }
 /** Where a cell reads its picture: the plate's slot (-1: none resident), the part of that plate's content it reads (0 to 1
  * across and down, the gutter outside), and how many levels coarser than asked it is. */
 export interface Source { slot: number; uv: Squares; soft: number }
@@ -19,6 +19,18 @@ export interface Cell { at: PlateAt; copy: number; fine: Source; coarse: Source;
 export const SOFT_LEVELS = 4;
 /** The area `cover` finds, relative to the screen's, below which a gap is rounding. */
 const AREA_ROUNDING = 1e-9;
+
+/** The left edges of the copies of the map a screen of width `w` shows with `cam`: one for an island, the columns that
+ * reach the screen for a globe. */
+export function copiesOf(g: Grid, cam: Camera, w: number, wrap: boolean): number[] {
+  if (!wrap) return [cam.ox];
+  const width = g.map.w * cam.s, out: number[] = [];
+  for (let c = Math.floor(-cam.ox / width); cam.ox + c * width < w; c++) out.push(cam.ox + c * width);
+  return out;
+}
+
+/** The screen of the same map, `w` by `h`, seen with `cam`. */
+export function screenAt(g: Grid, sc: Screen, cam: Camera, w: number, h: number): Screen { return { ...sc, cam, w, h, copies: copiesOf(g, cam, w, sc.wrap) }; }
 
 /** The squares of the map that copy `copy` shows: west, north, east, south, clipped to the map; null where none. */
 function shownSquares(g: Grid, sc: Screen, copy: number): Squares | null {

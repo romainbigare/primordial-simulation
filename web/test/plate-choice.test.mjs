@@ -45,7 +45,7 @@ test('a cell that mixes reads the plate and its parent', () => {
 });
 
 test('the copies of a globe show a plate once each, and the screen is covered across the seam', () => {
-  const w = g.map.w, s = 12, at390 = { cam: { s, ox: -10 * s, oy: 0 }, w: 390, h: 300, dpr: 2, copies: [-10 * s, -10 * s + w * s] };
+  const w = g.map.w, s = 12, at390 = { cam: { s, ox: -10 * s, oy: 0 }, w: 390, h: 300, dpr: 2, copies: [-10 * s, -10 * s + w * s], wrap: true };
   const cells = P.choose(g, at390, all), copies = new Set(cells.map(c => c.copy));
   assert.deepEqual([...copies].sort(), [0, 1]);
   assert.equal(P.cover(g, at390, cells).uncoveredPx, 0);
