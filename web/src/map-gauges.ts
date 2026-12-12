@@ -17,7 +17,7 @@ export function gaugesOf(st: MapState, settled: boolean): PlateGauges | null {
   for (const w of st.plan?.queue ?? []) { queue[w.why]++; if (!w.held && !w.ready) waitingForGround++; }
   const fine = levelsAt(g, st.cam.s * st.drawnDpr()).fine;
   return {
-    uncoveredPx, softPx, settled, slicePx: st.budget.slicePx(fine, moving(st)), queue, waitingForGround, held, pinned, lit: st.arrays?.litCount() ?? 0,
+    uncoveredPx, softPx, settled, slicePx: st.budget.units('plate', fine, moving(st)), queue, waitingForGround, held, pinned, lit: st.arrays?.litCount() ?? 0,
     msPerMp: st.budget.msPerMp(), versions: st.versions.alive().length, fades: st.versions.fading() ? 1 : 0, memoryMb: st.gpu.memory().map(([label, bytes]) => [label, bytes / MB]),
   };
 }

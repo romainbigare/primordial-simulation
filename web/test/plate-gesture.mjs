@@ -17,6 +17,8 @@ const GROUND_FRAMES = 4, REACH_M = 20, WARM_FRAMES = 150, FADE_FRAMES = 30, MOVE
 /** Slots the base takes (depths 0 to 2 of a map one plate holds: 1 + 4 + 16), and slots kept free for the plates in hand. */
 const BASE_PLATES = 21, SLACK_SLOTS = 8;
 const VERSION_KEY = 2 ** 30;
+/** A frame of the fake renderer, ms. */
+const FRAME_MS = 1000 / 60;
 const key = (version, p) => version * VERSION_KEY + P.keyOf(p.depth, p.x, p.y);
 
 /** One run of a scenario at `mp` megapixels a frame the renderer finishes, on a map of `size` squares. */
@@ -27,7 +29,7 @@ class Run {
     this.frame = 0; this.shown = 1; this.pending = null; this.old = null; this.fade = 0;
     this.pins = new Set(); this.busy = new Set();
     this.store = new P.PlateStore(SLOTS, s => this.pins.has(key(s.version, s.at)) || this.busy.has(key(s.version, s.at)) || (s.version >= this.shown && P.isBase(this.g, s.at)));
-    this.budget = new P.PlateBudget();
+    this.budget = new P.JobBudget();
     this.ground = new Map(); this.job = null; this.cur = null; this.lastMove = -1e9;
     this.violations = []; this.rec = []; this.veil = 0; this.jobs = 0; 
   }
@@ -45,7 +47,8 @@ class Run {
   /** The frame: the job that finished lands, the screen is chosen and checked, then the next job is sent. */
   step(sc, motion, record) {
     this.frame++;
-    if (this.job && this.job.land <= this.frame) { this.budget.landed(this.frame); for (const [version, slot] of this.job.done) { this.store.whole(slot); this.busy.delete(key(version, this.store.slot(slot).at)); } this.job = null; }
+    this.budget.frame(this.frame * FRAME_MS);
+    if (this.job && this.job.land <= this.frame) { this.budget.landed(this.job.cost, this.frame * FRAME_MS); for (const [version, slot] of this.job.done) { this.store.whole(slot); this.busy.delete(key(version, this.store.slot(slot).at)); } this.job = null; }
     const live = this.old === null ? [this.shown, this.pending] : [this.shown, this.old];
     this.pins.clear();
     for (const v of live) if (v !== null) for (const p of P.pyramid(this.g, sc)) this.pins.add(key(v, p));
@@ -94,7 +97,8 @@ class Run {
     const queue = list.filter(w => !w.held && w.ready && !this.busy.has(key(w.version, w.at)));
     if (!this.cur && queue.length === 0) return;
     const depth = this.cur ? this.cur.at.depth : queue[0].at.depth;
-    let left = this.budget.slicePx(depth, moving), used = 0;
+    const asked = this.budget.units('plate', depth, moving);
+    let left = asked, used = 0;
     const done = [];
     while (left >= P.PLATE_SIDE) {
       if (!this.cur) {
@@ -110,8 +114,8 @@ class Run {
       if (this.cur.rows === P.PLATE_SIDE) { done.push([this.cur.version, this.cur.slot]); this.cur = null; }
     }
     if (used === 0) return;
-    this.budget.sent(used, depth, this.frame);
-    this.job = { land: this.frame + Math.max(1, Math.ceil(used / (this.mp * 1e6))), done };
+    const cost = this.budget.sent('plate', depth, used, asked, moving, this.frame * FRAME_MS);
+    this.job = { cost, land: this.frame + Math.max(1, Math.ceil(used / (this.mp * 1e6))), done };
     this.jobs++;
   }
 

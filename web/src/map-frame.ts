@@ -1,7 +1,7 @@
 // One frame of the map, the same moving or at rest: look at the fence of the job in flight and land it, choose and compose the
 // screen from the plates resident (plate-compose.ts), flush; then send at most one job (map-jobs.ts) and flush; then what the
 // 2D canvas draws over it. The composed frame waits behind at most one job; no timer polls the card, no job is held back and the
-// moving view has no path of its own: only the budget's target differs (`moving`, plate-queue.ts `PlateBudget`).
+// moving view has no path of its own: only the budget's target differs (`moving`, job-budget.ts `JobBudget`).
 import { HeldGpu } from './gpu';
 import { BOOK, spend, timed } from './cost';
 import { cover, choose, type Screen } from './plate-choice';
@@ -46,6 +46,7 @@ function replan(st: MapState, g: Grid, sc: Screen): void {
 function plates(st: MapState, gpu: HeldGpu, g: Grid): void {
   const { versions, store } = st, now = performance.now();
   gpu.tick();
+  st.budget.frame(now);
   landJob(st);
   keyframe(st);
   const sc = screenOf(st, g);

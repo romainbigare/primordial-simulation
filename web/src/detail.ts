@@ -65,9 +65,6 @@ const SIDE_FIRST = SIDES[0];
 
 /** The blank texture's layers: an array of white texels (one layer would make a plain texture, not an array). */
 const BLANK_LAYERS = 2;
-/** Layers sent to the GPU in one job at most (each 1.4 MB with its levels at 512 texels a side): the strips go over some
- * frames, so no frame stops long for them, and each layer's levels are let go once sent. */
-const LAYERS_A_JOB = 4;
 /** The GPU the detail is sent to (`sendDetail`) and what hears that a set of its layers is whole. */
 let sending: { gpu: Gpu; sent: () => void; wake: () => void } | null = null;
 /** A set of layers being loaded (`loadSide`): the set, its number (a later load ends it), side, worker, texture, its layers (0 till
@@ -235,16 +232,18 @@ export function detailLost(): void {
 /** Whether layers that came wait to be sent to the GPU (`detailUpload`). */
 export function detailWaiting(): boolean { return (DETAIL.loading?.made.length ?? 0) > 0; }
 
-/** Send the next `LAYERS_A_JOB` layers that came to the GPU, in one job of the map's frame; once all are, draw from them.
- * Whether it sent any. */
-export function detailUpload(): boolean {
+/** Send the layers that came to the GPU, in one job of the map's frame, up to `limit` bytes (a layer at least); once all are, draw from
+ * them. The bytes sent (0: none). */
+export function detailUpload(limit: number): number {
   const s = sending, l = DETAIL.loading;
-  if (!s || !l || !l.made.length) return false;
+  if (!s || !l || !l.made.length) return 0;
+  let bytes = 0;
   timed('detail', () => {
     const t0 = performance.now();
     l.t ??= s.gpu.texture(DETAIL.label, l.side, l.side, DETAIL_FORMAT, l.layers, Math.log2(l.side) + 1);
-    for (const { layer, levels } of l.made.splice(0, LAYERS_A_JOB)) {
-      levels.forEach((d, k) => s.gpu.write(l.t!, d, k, layer));
+    while (l.made.length && (bytes === 0 || bytes < limit)) {
+      const { layer, levels } = l.made.shift()!;
+      levels.forEach((d, k) => { s.gpu.write(l.t!, d, k, layer); bytes += d.byteLength; });
       l.filled++;
     }
     l.sendMs += performance.now() - t0;
@@ -256,7 +255,7 @@ export function detailUpload(): boolean {
     trace(`${DETAIL.label}-done`, { side: l.side, layers: l.layers, mb: Math.round(l.mb * 10) / 10, total_ms: ms(performance.now() - l.began), fetch_ms: ms(l.fetchMs), page_send_ms: ms(l.sendMs) });
     s.sent();
   });
-  return true;
+  return bytes;
 }
 
 /** The array of `set` on `gpu`: the whole set drawn from, else one white texel a layer (no detail). */

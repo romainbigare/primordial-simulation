@@ -247,7 +247,7 @@ export class MapView {
   /** Light the moving water of the plates in view at the real time now, whether the clock is held or not (the picture tool's: a held clock never beats); whether any was lit. */
   light(): boolean {
     const st = this.st;
-    if (!st.gpu || !st.plan || !lightWater(st, st.gpu, st.plan.sc, () => true)) return false;
+    if (!st.gpu || !st.plan || lightWater(st, st.gpu, st.plan.sc, () => true, Infinity) === 0) return false;
     st.gpu.submit();
     st.dirty = true;
     st.redraw();

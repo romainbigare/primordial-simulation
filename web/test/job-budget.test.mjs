@@ -1,0 +1,63 @@
+// How big a job is (web/src/job-budget.ts). Run after `npx tsc -p .`: `node --test test/job-budget.test.mjs`.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { P } from './plate-kit.mjs';
+
+const F = 1000 / 60, FLOOR = 8 * P.PLATE_SIDE;
+/** A budget that has seen steady frames. */
+function steady() { const b = new P.JobBudget(); for (let i = 1; i <= 30; i++) b.frame(i * F); return b; }
+/** Send a job of the size the budget gives at `at` ms and see it land `ms` ms after (a frame later than the card finished it). */
+function run(b, work, key, moving, at, ms) {
+  const asked = b.units(work, key, moving), units = asked, s = b.sent(work, key, units, asked, moving, at);
+  b.landed(s, at + ms + F);
+  return units;
+}
+
+test('a job starts at the floor and grows by a quarter while it lands in its target time', () => {
+  const b = steady(), first = b.units('plate', 10, true);
+  assert.equal(first, FLOOR);
+  run(b, 'plate', 10, true, 1000, 1);
+  assert.equal(b.units('plate', 10, true), first * 1.25);
+});
+
+test('a stalled job shrinks the next to what the target allows of the time it took', () => {
+  const b = steady();
+  for (let k = 0; k < 8; k++) run(b, 'plate', 10, true, 1000 * k, 1);
+  const big = b.units('plate', 10, true);
+  run(b, 'plate', 10, true, 9000, 400);
+  const next = b.units('plate', 10, true);
+  assert.ok(next < big / 50 || next === FLOOR, 'a job that took 400 ms for a 4 ms target holds a hundredth');
+  assert.ok(next >= FLOOR);
+});
+
+test('the time of a frame is not the time of a job: a job seen at the next frame costs nothing over the frame', () => {
+  const b = steady();
+  b.landed(b.sent('plate', 10, 1e6, 1e6, false, 0), F);
+  assert.ok(b.screenMs(10, 1e6) < 1);
+});
+
+test('a job smaller than it might be, for want of work, does not grow the next', () => {
+  const b = steady(), first = b.units('beat', 0, false);
+  b.landed(b.sent('beat', 0, first / 4, first * 4, false, 0), 1);
+  assert.equal(b.units('beat', 0, false), first);
+});
+
+test('each work, depth and mode keeps its own size; at rest the target is longer', () => {
+  const b = steady();
+  run(b, 'plate', 10, false, 0, 8);
+  assert.equal(b.units('plate', 10, false), FLOOR * 1.25, 'eight ms is within the target at rest');
+  run(b, 'plate', 10, true, 100, 8);
+  assert.ok(b.units('plate', 10, true) <= FLOOR, 'eight ms is over the target while moving');
+  assert.equal(b.units('plate', 10, false), FLOOR * 1.25, 'moving did not change the size at rest');
+  assert.equal(b.units('plate', 9, false), FLOOR * 1.25, 'a depth not met yet starts from the last size of the mode');
+  assert.equal(b.units('beat', 0, false), P.PLATE_SIDE ** 2, 'a work not met yet starts at its floor');
+  assert.equal(b.units('ground', 0, false), 65536);
+});
+
+test('a depth that costs more takes more time for the same pixels', () => {
+  const b = steady();
+  b.landed(b.sent('plate', 12, 1e6, 1e6, false, 0), 5 * F);
+  b.landed(b.sent('plate', 8, 1e6, 1e6, false, 0), 2 * F);
+  assert.ok(b.screenMs(12, 1e6) > b.screenMs(8, 1e6) && b.screenMs(8, 1e6) > 0);
+  assert.equal(b.screenMs(5, 1e6), 0);
+});

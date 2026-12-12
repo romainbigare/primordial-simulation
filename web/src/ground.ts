@@ -269,8 +269,8 @@ export class GroundTiles {
    * the same page, not a new one, while the tiles it names did not change. */
   pageFor(depth: number, under: Squares): Page { return this.pages.for(depth, under, this.arrivals); }
 
-  /** Send the next tile that came to `gpu`; false where none waits. */
-  upload(gpu: Gpu): boolean { return this.uploads.sendOne(gpu); }
+  /** Send the tiles that came to `gpu`, up to `limit` bytes (a row of a tile at least; a tile larger goes up in bands over several jobs). The bytes sent. */
+  upload(gpu: Gpu, limit: number): number { return this.uploads.sendBands(gpu, limit); }
 
   /** The textures the land program reads (land.wgsl) for `page`, made on `gpu` and the page and numbers sent as they change. */
   textures(gpu: Gpu, page: Page): TileTextures { return this.uploads.textures(gpu, page); }
