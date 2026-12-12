@@ -61,13 +61,20 @@ export class TileUpload {
     this.numbersDue = true;
   }
 
-  /** Make the tiles' textures on `gpu` where there are none. */
+  /** Make the tiles' textures on `gpu` where there are none, each layer of the three atlases written once (with zeros): a card gives a
+   * layer its memory at its first write, so no first write of a tile lands in the middle of a gesture. */
   private make(gpu: Gpu): void {
-    const side = this.meta.size + 2 * this.meta.gutter;
-    this.atlas ??= gpu.texture('tiles', side, side, 'rgba16float', MOST_TILES);
-    this.areas ??= gpu.texture('tiles', side, side, 'rgba16float', MOST_TILES);
-    this.others ??= gpu.texture('tiles', side, side, 'rg16float', MOST_TILES);
-    this.tilesTex ??= gpu.texture('tiles', MOST_TILES, 2, 'rgba32float');
+    if (this.atlas) return;
+    const side = this.meta.size + 2 * this.meta.gutter, zero = new Uint16Array(side * side * Math.max(PLANE_A, PLANE_B, PLANE_C));
+    this.atlas = gpu.texture('tiles', side, side, 'rgba16float', MOST_TILES);
+    this.areas = gpu.texture('tiles', side, side, 'rgba16float', MOST_TILES);
+    this.others = gpu.texture('tiles', side, side, 'rg16float', MOST_TILES);
+    this.tilesTex = gpu.texture('tiles', MOST_TILES, 2, 'rgba32float');
+    for (let layer = 0; layer < MOST_TILES; layer++) {
+      gpu.write(this.atlas, zero.subarray(0, side * side * PLANE_A), 0, layer);
+      gpu.write(this.areas, zero.subarray(0, side * side * PLANE_B), 0, layer);
+      gpu.write(this.others, zero.subarray(0, side * side * PLANE_C), 0, layer);
+    }
   }
 
   /** Send the layers' numbers where they changed. */
