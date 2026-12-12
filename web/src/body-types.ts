@@ -1,16 +1,19 @@
-// What a body is (bodies.ts) and how a floating one drifts: kept apart so the layer and the making of bodies (body-slain.ts) share them.
+// What a body is (bodies.ts) and how a floating one drifts: kept apart so the source and the making of bodies (body-slain.ts) share them.
 import type { Slain } from './god-types';
+import { CAUSE_BROKEN, CAUSE_DROWNED, CAUSE_FLAME } from './layout';
 
-/** How a body died, as the shader reads it (lib/body_marks.wgsl `BROKEN`, `FLAME`, `DROWNED`). */
+/** How a body died, and the cause its key holds (the shader reads it: lib/body_marks.wgsl). */
 export type Cause = Slain['cause'];
-export const BODY_KIND: Record<Cause, number> = { broken: 0, flame: 1, drowned: 2 };
+export const CAUSE: Record<Cause, number> = { broken: CAUSE_BROKEN, flame: CAUSE_FLAME, drowned: CAUSE_DROWNED };
+/** The stream of the draws that make a body's members and its look, by cause. */
+export const KILL_STREAM: Record<Cause, number> = { broken: 0, flame: 1, drowned: 2 };
 
-/** A body: where it lay, m from the map's north-west corner (`drift`: where it started), the animal it is (the library's index)
+/** A body: its id (the layer's, bodies.ts), where it lay, m from the map's north-west corner (`drift`: where it started), the animal it is (the library's index)
  * and its length, m, the way it lies (radians clockwise from north), how it died, when it appeared (scene clock, ms: the
  * moment a fire's front reached it, else the one it was made at) and the world's time then (s), the stroke it belongs to, and a draw
  * of its own (0..1). A drowned body drifts to where the flood laid the dead (`Drift`) until the world steps (`frozen`: the share
  * of its drift it had made). */
-export interface Body { x: number; y: number; ent: number; len: number; angle: number; cause: Cause; born: number; worldS: number; stroke: number; seed: number; drift: Drift | null; frozen: number | null }
+export interface Body { id: number; x: number; y: number; ent: number; len: number; angle: number; cause: Cause; born: number; worldS: number; stroke: number; seed: number; drift: Drift | null; frozen: number | null }
 /** Where a floating body goes: its place at the end, m, the seconds the drift takes, the rate it turns at while it drifts (radians a
  * second, either way) and how far to one side its path bends, as a share of its length. */
 export interface Drift { x: number; y: number; seconds: number; turn: number; bend: number }

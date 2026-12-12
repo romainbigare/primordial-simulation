@@ -3,10 +3,9 @@
 // is killed; the page's real clock plays it (walk-chase.ts), so a chase lasts seconds whatever the world's speed. In view a scene
 // starts only at a census (every `CENSUS_S` of real time), at most `SCENES_MOST` run at once, and a kill that is not played
 // happens out of view: its prey fades as any member that dies does (walk-group.ts `visible`).
-import type { MotionKey, Nav } from './walk-types';
+import type { BodyRef, MotionKey, Nav } from './walk-types';
 import type { WalkGroup } from './walk-group';
 import type { Timetable } from './walk-timetable';
-import type { BodyRef } from './walk-keys';
 import { CENSUS_S } from './walk-census';
 import { Party, Track, planChase, placeOf, trackKey } from './walk-chase';
 

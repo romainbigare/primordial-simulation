@@ -1,16 +1,19 @@
-// The animals' layer of the bench (members.wgsl): the page's own members program drawn over flat ground from the scene's bodies, given
-// directly (a key each) or planned by the page's walk planner (herds.ts). It does what the page's `Creatures.prepare` does after it has
-// its groups: keys told to the card (walk-keys.ts `KeyBook`), the draw worked out by `herdView` and `herdDraw` (herd-view.ts), the animals' sprites
-// asked for as the page asks (animal-store.ts `animalsSeen`). Only the bodies in view are listed, as the page lists only the groups in view.
+// The bodies' layer of the bench (members.wgsl): the page's own sprite layer (sprite-layer.ts) drawn over flat ground from the scene's bodies, given
+// directly (a key each, or a dead body with the way it died) or planned by the page's walk planner (herds.ts). The bench is the page's host and
+// source: the layer lists the bodies, makes their keys, sends the rows and works out its pace as it does on the page; the draw is worked out
+// by `herdView` (herd-view.ts), the animals' sprites asked for as the page asks (animal-store.ts `animalsSeen`).
 import { between } from '../../src/between';
-import { animalLookup, animalsSeen, groundAnimals } from '../../src/animal-store';
+import { animalLookup, groundAnimals } from '../../src/animal-store';
 import { groundDetail } from '../../src/detail';
-import { Draw, Pass, notMade } from '../../src/gpu';
-import { herdDraw, herdUniforms, herdView } from '../../src/herd-view';
+import type { Pass } from '../../src/gpu';
+import { herdView } from '../../src/herd-view';
 import type { LiveFrame } from '../../src/live-pass';
+import { LiveBox, LiveItem, LiveSource, Lod, addItem } from '../../src/live-source';
+import { CAUSE } from '../../src/body-types';
+import { SPRITES_DESKTOP, SpriteHost, SpriteLayer, SpriteView } from '../../src/sprite-layer';
+import { DeadKey, packDead, packMotion } from '../../src/sprite-keys';
 import { strideM } from '../../src/walk/walk-gait';
-import { BodyRef, KeyBook } from '../../src/walk/walk-keys';
-import { MotionKey, Pose } from '../../src/walk/walk-types';
+import { BodyRef, MotionKey, Pose } from '../../src/walk/walk-types';
 import { flatLand } from './flat-land';
 import { FlatNav } from './flat-nav';
 import { animalIndex, groupOf } from './herds';
@@ -25,23 +28,27 @@ const POSES: Record<PoseName, Pose> = { stand: Pose.Stand, head_down: Pose.HeadD
 const HIP_LENGTHS = 2;
 /** A directly given body's key holds for this long, s: past any film. */
 const HOLD_S = 1e5;
+/** The ids of the bodies given directly are under this; those of the planner's herds are over it. */
+const GIVEN_IDS = 1 << 20;
 
-/** The key of body `b` standing from `ctx.clockS` on: at its place, going `speed` m/s along its heading. */
-function keyOf(b: BodyScene, ctx: BenchCtx): MotionKey {
+/** A body the scene gives directly: its key at the time the scene starts (a living body's or a dead body's). */
+type Given = { key: MotionKey } | { dead: DeadKey };
+
+/** The body `b` standing from `ctx.clockS` on: at its place, going `speed` m/s along its heading. */
+function givenOf(b: BodyScene, ctx: BenchCtx): Given {
   const animal = animalIndex(b.animal), len = b.length ?? ANIMALS.entries[animal].length_m, h = ((b.heading ?? 0) * Math.PI) / 180, v = b.speed ?? 0;
-  return {
-    p0: [ctx.origin[0] + b.at[0], ctx.origin[1] + b.at[1]], v: [v * Math.cos(h), v * Math.sin(h)], t0: ctx.clockS, t1: ctx.clockS + HOLD_S, heading: h, pose: POSES[b.pose ?? 'stand'],
-    phase0: b.phase ?? 0, stride: strideM(HIP_LENGTHS * len, Math.max(v, 1e-3)), animal, lengthM: len, alpha: 1,
-  };
+  const at: [number, number] = [ctx.origin[0] + b.at[0], ctx.origin[1] + b.at[1]], speed: [number, number] = [v * Math.cos(h), v * Math.sin(h)];
+  if (b.dead) {
+    // (A body lies by its angle clockwise from north: the scene's heading is east-south.)
+    const d = b.dead;
+    return { dead: { p0: at, v: speed, t0: ctx.clockS, t1: ctx.clockS + HOLD_S, angle: h + Math.PI / 2, turn: d.turn ?? 0, animal, lengthM: len, cause: CAUSE[d.cause], decay: d.decay ?? 0, bornS: ctx.clockS - (d.ageS ?? 1e3), draw: 0.37 } };
+  }
+  return { key: { p0: at, v: speed, t0: ctx.clockS, t1: ctx.clockS + HOLD_S, heading: h, pose: POSES[b.pose ?? 'stand'], phase0: b.phase ?? 0, stride: strideM(HIP_LENGTHS * len, Math.max(v, 1e-3)), animal, lengthM: len, alpha: 1 } };
 }
 
-/** A body the scene gives directly: its row of the key texture, where it stands, m from the map's corner, and its length, m (the planner's herds are in view by their camera). */
-interface Given { ref: BodyRef; at: [number, number]; len: number }
-
-/** The bodies of `scene` as the key texture's rows: those given directly, then the members of the planner's herds. */
-function refsOf(scene: Scene, ctx: BenchCtx): { refs: BodyRef[]; given: Given[]; follow: ((t: number) => [number, number]) | null } {
-  const refs: BodyRef[] = [], given: Given[] = [];
-  for (const b of scene.bodies ?? []) { const key = keyOf(b, ctx); given.push({ ref: { group: { keyOf: () => key, changing: () => false }, rank: 0 }, at: key.p0, len: key.lengthM }); }
+/** The bodies of `scene`: those given directly, then the members of the planner's herds. */
+function bodiesOf(scene: Scene, ctx: BenchCtx): { given: Given[]; refs: BodyRef[]; follow: ((t: number) => [number, number]) | null } {
+  const given = (scene.bodies ?? []).map(b => givenOf(b, ctx)), refs: BodyRef[] = [];
   const nav = new FlatNav(ctx.origin, scene.water), seconds = Math.max(...(scene.film ? [scene.film.seconds] : scene.times ?? [0]));
   let follow: ((t: number) => [number, number]) | null = null;
   const mode = typeof scene.follow === 'string' ? scene.follow : undefined;
@@ -50,34 +57,53 @@ function refsOf(scene: Scene, ctx: BenchCtx): { refs: BodyRef[]; given: Given[];
     for (let rank = 0; rank < h.members; rank++) refs.push({ group: g, rank });
     follow ??= mode === 'herd' ? t => g.middleAt(ctx.clockS + t) : mode === 'herd-mid' ? () => g.middleAt(ctx.clockS + seconds / 2) : null;
   }
-  return { refs, given, follow };
+  return { given, refs, follow };
+}
+
+/** The scene's bodies as a source of the sprite layer. */
+class SceneSource implements LiveSource {
+  readonly version = 1;
+  constructor(private ctx: BenchCtx, private given: Given[], private refs: BodyRef[]) {}
+
+  list(_box: LiveBox, lod: Lod, nowS: number, out: LiveItem[]): void {
+    this.given.forEach((g, i) => addItem(out, i, ('key' in g ? g.key.lengthM : g.dead.lengthM) / lod.mpp));
+    this.refs.forEach((r, i) => addItem(out, GIVEN_IDS + i, r.group.keyOf(r.rank, nowS).lengthM / lod.mpp));
+  }
+
+  keyOf(id: number, nowS: number, out: Float32Array): number {
+    const g = id < GIVEN_IDS ? this.given[id] : null, cellM = this.ctx.map.cell_m;
+    if (!g) { const r = this.refs[id - GIVEN_IDS]; return packMotion(out, r.group.keyOf(r.rank, nowS), cellM, nowS); }
+    return 'key' in g ? packMotion(out, g.key, cellM, nowS) : packDead(out, g.dead, cellM, nowS);
+  }
+}
+
+/** The bench's view of the map for the sprite layer: the whole of it, flat and dry, the bodies showing fully. */
+class BenchHost implements SpriteHost {
+  private readonly ctx: BenchCtx;
+  constructor(ctx: BenchCtx) { this.ctx = ctx; }
+
+  frame(f: LiveFrame): SpriteView | null {
+    const { gpu } = f, ctx = this.ctx, v = herdView(f, ctx.map, between.live(), groundDetail(gpu), groundAnimals(gpu), animalLookup(gpu));
+    if (!v) return null;
+    const side = ctx.map.cell_m;
+    return { herd: v, laws: flatLand(gpu, ctx.map), meta: ctx.map, slope: 1, alpha: 1, nowS: v.moment.ms / 1000, worldS: 0, box: [0, 0, ctx.map.w * side, ctx.map.h * side], metres: v.mpp / v.seen };
+  }
+  waits(): number | null { return null; }
+  unread(): boolean { return false; }
 }
 
 class Members implements BenchLive {
-  private keys: KeyBook | null = null;
-  private drawn: Draw | null = null;
-  private laws: Draw['binds'] | null = null;
-  constructor(private scene: Scene, private ctx: BenchCtx, private refs: BodyRef[], private given: Given[], private follow: ((t: number) => [number, number]) | null) {}
-
-  drop(): void { if (this.keys) this.ctx.gpu.drop(this.keys.texture); }
-  follows(t: number): [number, number] | null { return this.follow ? this.follow(t) : null; }
-
-  prepare(f: LiveFrame): void {
-    const { gpu } = f, ctx = this.ctx;
-    this.drawn = null;
-    const v = herdView(f, ctx.map, between.live(), groundDetail(gpu), groundAnimals(gpu), animalLookup(gpu));
-    if (!v) return;
-    if (notMade(gpu, ['members']).length) return;
-    // The bodies given directly that stand in the view, as far as their length reaches.
-    const inView = (g: Given) => { const [x, y, r] = [f.ox + g.at[0] / v.mpp, f.oy + g.at[1] / v.mpp, g.len / v.mpp]; return x >= -r && x <= f.w + r && y >= -r && y <= f.h + r; };
-    const shown = this.given.flatMap((g, i) => (inView(g) ? [{ g, i }] : []));
-    const t = v.moment.ms / 1000, keys = this.keys ??= new KeyBook(gpu), count = keys.update([...shown.map(s => s.g.ref), ...this.refs], `${this.scene.name}:${shown.map(s => s.i).join(',')}`, t);
-    for (const [ent, s] of keys.seen) animalsSeen(ent, s.lengthM, s.run, v.mpp / v.seen);
-    this.drawn = herdDraw(f, v, this.laws ??= flatLand(gpu, ctx.map), herdUniforms(v, ctx.map, 1, t - keys.epochS), keys.texture, count);
+  private readonly layer: SpriteLayer;
+  constructor(ctx: BenchCtx, given: Given[], refs: BodyRef[], private follow: ((t: number) => [number, number]) | null) {
+    this.layer = new SpriteLayer([new SceneSource(ctx, given, refs)], SPRITES_DESKTOP, new BenchHost(ctx));
   }
 
-  draw(p: Pass): void { if (this.drawn && this.drawn.instances! > 0) p.draw('members', this.drawn, true); }
-  moving(): number | null { return null; }
+  follows(t: number): [number, number] | null { return this.follow ? this.follow(t) : null; }
+  drop(): void { /* the layer's table goes with the page */ }
+  prepare(f: LiveFrame): void { this.layer.prepare(f); }
+  draw(p: Pass): void { this.layer.draw(p); }
+  moving(): number | null { return this.layer.moving(); }
+  async notes(): Promise<string | null> { return `bodies: ${this.layer.live} rows, ${this.layer.told} keys made and ${this.layer.sent} bytes sent in the last frame`; }
 }
 
 export const members: BenchLayer = {
@@ -85,7 +111,7 @@ export const members: BenchLayer = {
   programs: ['members'],
   fill(scene, ctx) {
     if (!scene.bodies?.length && !scene.herds?.length) return null;
-    const { refs, given, follow } = refsOf(scene, ctx);
-    return new Members(scene, ctx, refs, given, follow);
+    const { given, refs, follow } = bodiesOf(scene, ctx);
+    return new Members(ctx, given, refs, follow);
   },
 };

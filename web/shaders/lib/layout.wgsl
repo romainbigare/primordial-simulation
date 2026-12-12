@@ -13,34 +13,38 @@ const ASHORE_RADII = 2.6;
 const FULL_SHARE = 0.45;
 // The core's `GRAVITY`.
 const GRAVITY = 9.81;
-// The keys of one row of the key texture (members.wgsl).
-const KEYS_ACROSS = 64;
-// The texels a key takes in the key texture (members.wgsl).
-const KEY_TEXELS = 3;
-// The epoch the times of keys are told from moves on by this many real seconds (walk-keys.ts); a sway or a round of a whole number of cycles in it runs on across epochs (members.wgsl).
-const KEYS_EPOCH_S = 1024.0;
-// The rounds a grazing body's head makes in `KEYS_EPOCH_S`, a whole number (lib/herd_poses.wgsl `graze_level`).
-const GRAZE_CYCLES = 32;
-// The units a grazing round is made of, whole holds of `GRAZE_HELD` (lib/herd_poses.wgsl, walk-keys.ts).
+// The texels a key takes in the live row table (members.wgsl, sprite-keys.ts).
+const KEY_TEXELS = 4;
+// The rounds a grazing body's head makes in `REAL_WRAP_S`, a whole number (lib/herd_poses.wgsl `graze_level`).
+const GRAZE_CYCLES = 128;
+// The units a grazing round is made of, whole holds of `GRAZE_HELD` (lib/herd_poses.wgsl, sprite-keys.ts).
 const GRAZE_UNITS = 64;
 // The level of a grazing head right up: the standing pose; the levels below it are the head-down frames, 0 in the grass (lib/herd_poses.wgsl).
 const GRAZE_UP = 3;
-// The live layer is drawn this many times a second at most for the frames of the rounds of the grazers in view (creatures.ts).
+// The live layer is drawn this many times a second at most for the frames of the rounds of the grazers in view (sprite-layer.ts).
 const GRAZE_BEAT_HZ = 8.0;
 // How far the head end of a body that eats with one head-down frame dips at most, as a share of its length (members.wgsl).
 const SWAY_GRAZE_DIP = 0.06;
-// The cycles the sway of a body that eats with one head-down frame makes in `KEYS_EPOCH_S` (a whole number, members.wgsl).
-const SWAY_GRAZE_CYCLES = 400.0;
-// How far a standing body's head end dips at most, as a share of its length (members.wgsl, walk-keys.ts).
+// The cycles the sway of a body that eats with one head-down frame makes in `REAL_WRAP_S` (a whole number, members.wgsl).
+const SWAY_GRAZE_CYCLES = 1600.0;
+// How far a standing body's head end dips at most, as a share of its length (members.wgsl, sprite-keys.ts).
 const SWAY_STAND_DIP = 0.012;
-// The cycles a standing body's sway makes in `KEYS_EPOCH_S` (a whole number, members.wgsl, walk-keys.ts).
-const SWAY_STAND_CYCLES = 250.0;
-// How far a lying body's head end dips at most, as a share of its length (members.wgsl, walk-keys.ts).
+// The cycles a standing body's sway makes in `REAL_WRAP_S` (a whole number, members.wgsl, sprite-keys.ts).
+const SWAY_STAND_CYCLES = 1000.0;
+// How far a lying body's head end dips at most, as a share of its length (members.wgsl, sprite-keys.ts).
 const SWAY_LIE_DIP = 0.008;
-// The cycles a lying body's sway makes in `KEYS_EPOCH_S` (a whole number, members.wgsl, walk-keys.ts).
-const SWAY_LIE_CYCLES = 300.0;
-// The code of a key's animal and pose is `animal * ANIMAL_CODE + pose` (members.wgsl).
-const ANIMAL_CODE = 16;
+// The cycles a lying body's sway makes in `REAL_WRAP_S` (a whole number, members.wgsl, sprite-keys.ts).
+const SWAY_LIE_CYCLES = 1200.0;
+// The code of a key's animal, cause of death and pose is `animal * ANIMAL_CODE + cause * CAUSE_CODE + pose` (members.wgsl, sprite-keys.ts).
+const ANIMAL_CODE = 32;
+// The code of a key's cause of death is `cause * CAUSE_CODE`, a pose under it (members.wgsl, sprite-keys.ts).
+const CAUSE_CODE = 8;
+// The cause of a body a blast broke (lib/body_marks.wgsl, body-types.ts); 0 is a body that lives or lies of a chase.
+const CAUSE_BROKEN = 1;
+// The cause of a body that burnt (lib/body_marks.wgsl, body-types.ts).
+const CAUSE_FLAME = 2;
+// The cause of a body that drowned (lib/body_marks.wgsl, body-types.ts).
+const CAUSE_DROWNED = 3;
 // The texels of one row of the animals' lookup texture, an even number (lib/animals.wgsl `cell_box`, animal-store.ts).
 const ANIMAL_LOOKUP_ACROSS = 256;
 // The most a body's shadow reaches from its foot, in body lengths (lib/herd_marks.wgsl).
@@ -71,8 +75,6 @@ const LEFT_STEPS = 100.0;
 const PLANES_DOWN = 32;
 // The real seconds the page's clock wraps at (lib/water.wgsl, between.ts).
 const REAL_WRAP_S = 4096.0;
-// The bodies the draw holds at most (lib/body_marks.wgsl, bodies.ts).
-const BODIES_IN_VIEW = 48;
 // The style of a sign that is an animal's icon with its members under it (signs.wgsl, sign-list.ts).
 const SIGN_BADGE = 0;
 // The style of a sign that is an animal's small icon alone (signs.wgsl, sign-list.ts).
@@ -115,7 +117,7 @@ const PLATE_GUTTER = 1;
 const PLATE_CELLS_ACROSS = 256;
 // The texels a cell takes in the plates' data texture (lib/plate_cells.wgsl, plate-compose.ts).
 const PLATE_CELL_TEXELS = 4;
-// The levels of the head of a grazing body, hold after hold of its round: 0 in the grass, 1 and 2 lifted, `GRAZE_UP` right up (lib/herd_poses.wgsl, walk-keys.ts).
+// The levels of the head of a grazing body, hold after hold of its round: 0 in the grass, 1 and 2 lifted, `GRAZE_UP` right up (lib/herd_poses.wgsl, sprite-keys.ts).
 const GRAZE_LEVEL_N = 13;
 const GRAZE_LEVEL = array<i32, 13>(0, 1, 0, 1, 0, 1, 0, 1, 2, 3, 2, 1, 0);
 // The units of the round (`GRAZE_UNITS`, a half second each) each hold of `GRAZE_LEVEL` lasts; they add up to `GRAZE_UNITS`.

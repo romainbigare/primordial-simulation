@@ -1,22 +1,11 @@
-// The bodies of the takers that edits killed (web/src/bodies.ts), drawn from the animals' own sprites in their dead pose (the
-// animal lying on its side, web/textures/bake/animals.cjs), with the sprites' shade, shadow and hiding by the trees' depth
-// (lib/herd_marks.wgsl `animal_seen_in`, `hits_over`): a body lies where its animal stood (web/src/body-places.ts) and shows by how
-// it died. A body that a blast broke lies thrown down, a little dusty. One that burnt is charred (dark, with soot about it) and
-// glows as embers do for a while after its fire's front reached it (the Fire look's heat, web/src/burns.ts `HOT_COOL_H`). One that
-// drowned floats on the flood's sheet (the Flood look's depth, lib/rock_flows.wgsl `flood_at`, land_state.wgsl `flood_over`): it rides on the water,
-// its lower part under the liquid, bobbing, and where the water is too shallow to carry it, it lies on wet ground. All of them
-// decay by the world's own clock (`decay`, 0 whole, 1 gone): they sink and go flat, dull and brown, and fade.
-
-// The bodies the draw holds at most (web/src/bodies.ts `BODIES_IN_VIEW`), and its uniforms: the count (x), then for each body three
-// four-wide members: its place m down the draw (x, y), its length, m, and its animal; its place m from the map's corner (x, y), the
-// way it lies (radians clockwise from north) and how it died (`BROKEN`, `FLAME` or `DROWNED`); how far its decay has gone (0..1),
-// the seconds since it appeared, the share of its drift to the shore it has made (0..1) and a draw of its own (0..1).
-struct Bodies { head: vec4f, items: array<vec4f, 3 * BODIES_IN_VIEW> }
-@group(0) @binding(4) var<uniform> bodies: Bodies;
-
-const BROKEN = 0;
-const FLAME = 1;
-const DROWNED = 2;
+// The look of a body an edit killed (the cause of its key, web/src/body-types.ts), drawn by members.wgsl as every body is: from the
+// animals' own sprites in their dead pose (the animal lying on its side, web/textures/bake/animals.cjs), with the sprites' shade,
+// shadow and hiding by the trees' depth (lib/herd_marks.wgsl `animal_seen_in`, `hit_over`). A body that a blast broke lies thrown
+// down, a little dusty. One that burnt is charred (dark, with soot about it) and glows as embers do for a while after its fire's
+// front reached it (the Fire look's heat, web/src/burns.ts `HOT_COOL_H`). One that drowned floats on the flood's sheet (the Flood
+// look's depth, lib/rock_flows.wgsl `flood_at`, land_state.wgsl `flood_over`): it rides on the water, its lower part under the
+// liquid, bobbing, and where the water is too shallow to carry it, it lies on wet ground. All of them decay by the world's own clock
+// (`decay`, 0 whole, 1 gone): they sink and go flat, dull and brown, and fade.
 
 // A drowned body floats from this depth of liquid under it (m) to wholly afloat at the second; afloat, this share of its thickness is
 // under the liquid at most; it bobs this far (m, of a body up to two metres long) in this many seconds (least, most, by its draw).
@@ -54,34 +43,40 @@ const APPEAR_S = 0.8;
 // A body that lies in the liquid carries its shadow dimly. The share of its shadow that stays on the water.
 const AFLOAT_SHADOW = 0.35;
 
-// The bodies drawn at the pixel so far, nearest the north first (the order plants are drawn in, cover.wgsl `lattice`).
-const HITS_MOST = 4;
-var<private> hits: array<AnimalHit, HITS_MOST>;
-var<private> hits_n: i32 = 0;
-
-// Keep `hit` among those of the pixel in the order of their feet (one of the farthest south is left out where all are full).
-fn hit_keep(hit: AnimalHit) {
-  var at = hits_n;
-  while (at > 0 && hits[at - 1].foot_y > hit.foot_y) { at--; }
-  if (at >= HITS_MOST) { return; }
-  var k = min(hits_n, HITS_MOST - 1);
-  while (k > at) { hits[k] = hits[k - 1]; k--; }
-  hits[at] = hit;
-  hits_n = min(hits_n + 1, HITS_MOST);
-}
-
-// The bodies of `hits` laid over the pixel `px` of the target (`p` its place down the draw), premultiplied, from the north in the
-// order their feet lie, each hidden by the trees in front of it.
-fn hits_over(p: vec2f, px: vec2f) -> vec4f {
-  let trees = trees_at(px);
-  var dst = vec4f(0.0);
-  var shade = trees.shade;
-  for (var k = 0; k < hits_n; k++) { hit_lay(&dst, &shade, hits[k], trees, p); }
-  return hits_paint(dst);
-}
 
 // The cell of animal `ent` lying (its last pose) heading `angle` (radians clockwise from north).
 fn dead_cell(ent: i32, angle: f32) -> Cell { return pose_cell(ent, POSE_DEAD, 0, vec2f(sin(angle), -cos(angle))); }
+
+// What a body lies in, as the vertex stage finds it at its foot: the liquid's depth under it (m), how afloat it is (0..1), how much
+// of its lower part lies under the liquid (m) and how far it bobs now (m).
+struct Lying { depth: f32, afloat: f32, sunk: f32, bob: f32 }
+
+// What the body of animal `ent` (`len` m long, a draw `draw` of its own) of cause `cause` lies in at the place `at` (m from the
+// map's corner) of ground `ground`.
+fn lying_at(at: vec2f, ground: Tiled, cause: i32, len: f32, ent: i32, draw: f32) -> Lying {
+  var depth = 0.0;
+  var afloat = 0.0;
+  if (cause == CAUSE_DROWNED) {
+    depth = max(flood_over(at, ground.h, length(ground.slope), FLOOD_PLANT_E), 0.0);
+    afloat = ease(AFLOAT_M.x, AFLOAT_M.y, depth);
+  }
+  let thick = animal_dead_high(ent) * len / animal_len(ent);
+  let bob = BOB_M * min(len, 2.0) * afloat * sin(WANDER_TAU * (herds.time.x / mix(BOB_S.x, BOB_S.y, draw) + draw * 7.0));
+  return Lying(depth, afloat, min(depth, SUBMERGED_SHARE * thick), bob);
+}
+
+// The box a body lying `angle` (radians clockwise from north) fills, m from its foot: the two nearest headings baked, as it may turn
+// from one to the other, and a little over for its bob.
+fn dead_fill(ent: i32, len: f32, angle: f32) -> Fill {
+  let step = WANDER_TAU / f32(HEADINGS);
+  let near = floor(angle / step);
+  let a = dead_cell(ent, near * step);
+  let b = dead_cell(ent, (near + 1.0) * step);
+  let fa = animal_fill(ent, a.k, a.mirror, len);
+  let fb = animal_fill(ent, b.k, b.mirror, len);
+  let bob = vec2f(0.0, BOB_M * 2.0 * MAP_VIEW.y);
+  return Fill(min(fa.lo, fb.lo) - bob, max(fa.hi, fb.hi) + bob);
+}
 
 // The body of animal `ent` as seen at `q` m east and south of its foot, lying `angle`: its colour, cover and shade, the two nearest
 // headings baked blended by how near the angle is to each where `blend` (a body that turns).
@@ -99,63 +94,33 @@ fn body_look(q: vec2f, len: f32, e: f32, ent: i32, angle: f32, sunk: f32, blend:
   return AnimalSeen((a.rgb * wa + b.rgb * wb) / max(wa + wb, 1e-6), mix(a.a, b.a, share), mix(a.shade, b.shade, share));
 }
 
-// Body `i` of the draw at the pixel `p` m from the draw's corner, `e` m a pixel: kept among the hits of the pixel (herd_marks.wgsl).
-fn body_seen(i: i32, p: vec2f, e: f32) {
-  let a = bodies.items[3 * i];
-  let b = bodies.items[3 * i + 1];
-  let c = bodies.items[3 * i + 2];
-  let len = a.z;
-  let ent = i32(a.w);
-  let q = p - a.xy;
-  if (dot(q, q) > SHADOW_REACH * SHADOW_REACH * len * len) { return; }
-  let single = on_its_own(len, e);
-  if (single <= 0.0) { return; }
-  let kind = i32(b.w);
-  let ground = tile_at(b.xy);
-  let scale = len / animal_len(ent);
-  let thick = animal_dead_high(ent) * scale;
-  // The liquid under it (a flood's sheet: the depth, m) and how afloat it is, its lower part under the liquid.
-  var depth = 0.0;
-  var afloat = 0.0;
-  if (kind == DROWNED) {
-    depth = max(flood_over(b.xy, ground.h, length(ground.slope), FLOOD_PLANT_E), 0.0);
-    afloat = ease(AFLOAT_M.x, AFLOAT_M.y, depth);
-  }
-  let sunk = min(depth, SUBMERGED_SHARE * thick);
-  let bob = BOB_M * min(len, 2.0) * afloat * sin(WANDER_TAU * (herds.time.z / mix(BOB_S.x, BOB_S.y, c.w) + c.w * 7.0));
+// The share of a body that shows by its decay `decay` (0..1) and the seconds `age` since it appeared (no body pops into the picture).
+fn dead_shows(decay: f32, age: f32) -> f32 { return (1.0 - ease(GONE_BY.x, GONE_BY.y, decay)) * ease(0.0, APPEAR_S, age); }
+
+// The body of animal `ent`, `len` m long, of cause `cause` lying `angle`, seen at `q` m east and south of its foot, `e` m a pixel, in
+// `lying`, `decay` of the way to gone, `age` s after it appeared, a draw `draw` of its own: its colour, cover and shade.
+fn dead_seen(q: vec2f, len: f32, e: f32, ent: i32, angle: f32, cause: i32, lying: Lying, decay: f32, age: f32, draw: f32) -> AnimalSeen {
   // Its decay: it sinks flat about its foot.
-  let flat = 1.0 - (1.0 - FLAT_LEFT) * c.x * c.x;
-  let seen_at = vec2f(q.x, (q.y + bob * MAP_VIEW.y) / flat);
-  var seen = body_look(seen_at, len, e, ent, b.z, sunk, kind == DROWNED && afloat > 0.0);
-  if (seen.a <= 0.0 && seen.shade <= 0.0) { return; }
+  let flat = 1.0 - (1.0 - FLAT_LEFT) * decay * decay;
+  let at = vec2f(q.x, (q.y + lying.bob * MAP_VIEW.y) / flat);
+  var seen = body_look(at, len, e, ent, angle, lying.sunk, cause == CAUSE_DROWNED && lying.afloat > 0.0);
+  if (seen.a <= 0.0 && seen.shade <= 0.0) { return seen; }
   var rgb = seen.rgb;
   let luma = dot(rgb, vec3f(0.2126, 0.7152, 0.0722));
   var shade = seen.shade;
-  if (kind == BROKEN) { rgb = mix(rgb, DUST_COLOUR * (0.5 + luma), DUST_SHARE); }
-  if (kind == FLAME) {
-    let ember = exp(-max(c.y, 0.0) / EMBER_S);
+  if (cause == CAUSE_BROKEN) { rgb = mix(rgb, DUST_COLOUR * (0.5 + luma), DUST_SHARE); }
+  if (cause == CAUSE_FLAME) {
+    let ember = exp(-max(age, 0.0) / EMBER_S);
     rgb = CHAR_COLOUR * (CHAR_FORM.x + CHAR_FORM.y * luma);
-    rgb += EMBER_COLOUR * EMBER_GAIN * ember * ember * smoothstep(0.02, 0.2, luma) * (0.5 + 0.5 * sin(WANDER_TAU * (herds.time.z * 0.7 + luma * 9.0 + c.w * 5.0)));
+    rgb += EMBER_COLOUR * EMBER_GAIN * ember * ember * smoothstep(0.02, 0.2, luma) * (0.5 + 0.5 * sin(WANDER_TAU * (herds.time.x * 0.7 + luma * 9.0 + draw * 5.0)));
     let r = length(vec2f(q.x, q.y * 2.0)) / len;
     shade = max(shade, SOOT_SHADE * (1.0 - ease(SOOT_LENGTHS.x, SOOT_LENGTHS.y, r)));
   }
-  if (kind == DROWNED) {
-    let wet = ease(-0.02, 0.1, depth + 0.02);
+  if (cause == CAUSE_DROWNED) {
+    let wet = ease(-0.02, 0.1, lying.depth + 0.02);
     rgb = mix(rgb * (1.0 - WET_DARK * wet), SILT_COLOUR * (0.5 + luma), SILT_STAIN * wet);
-    shade *= mix(1.0, AFLOAT_SHADOW, afloat);
+    shade *= mix(1.0, AFLOAT_SHADOW, lying.afloat);
   }
-  rgb = mix(rgb, DRIED_COLOUR * (0.5 + luma), DRIED_SHARE * ease(0.15, 0.8, c.x));
-  let gone = 1.0 - ease(GONE_BY.x, GONE_BY.y, c.x);
-  let wet = single * herds.map.w * gone * ease(0.0, APPEAR_S, c.y);
-  hit_keep(AnimalHit(a.y, rgb, seen.a * wet, shade * wet, light_on(ground.slope)));
-}
-
-// Find the bodies that cover the pixel `p` m from the draw's corner (`e` m a pixel), into `hits`.
-fn bodies_decide(p: vec2f, e: f32) {
-  hits_n = 0;
-  if (herds.time.w < 0.5) { return; }
-  for (var i = 0; i < BODIES_IN_VIEW; i++) {
-    if (f32(i) >= bodies.head.x) { break; }
-    body_seen(i, p, e);
-  }
+  rgb = mix(rgb, DRIED_COLOUR * (0.5 + luma), DRIED_SHARE * ease(0.15, 0.8, decay));
+  return AnimalSeen(rgb, seen.a, shade);
 }

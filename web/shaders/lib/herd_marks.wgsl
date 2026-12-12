@@ -1,9 +1,8 @@
-// The animals of the live map (web/src/creatures.ts), drawn over the slow picture by the live layer (members.wgsl): each a sprite of
+// The animals of the live map (web/src/sprite-layer.ts), drawn over the slow picture by the live layer (members.wgsl): each a sprite of
 // a real animal (web/src/animal-form.ts picks which, from the kind's genes; web/textures/bake/animals.cjs makes them with the
 // plants' camera and light: the animal as the map sees it, from the south and above, in the heading it goes, standing, grazing and
 // walking in a cycle of frames), standing on its foot as a plant does, in the shadow it casts as a plant's (models.wgsl `cast_of`).
-// Far away they are not drawn at all: an animal shows from `ONE_BY_ONE_PX` pixels long. Where each stands and how it goes is the
-// walk's (web/src/walk/walk-timetable.ts): keys of constant velocity on the page's real clock, played by members.wgsl. Points are in
+// Far away they are not drawn at all: an animal shows from `ONE_BY_ONE_PX` pixels long. Where each stands and how it goes is a key of constant velocity on the page's real clock (web/src/sprite-keys.ts), played by members.wgsl. Points are in
 // metres, from the corner of the site cell the draw's corner lies in, so a place far from the map's corner keeps its fine detail.
 
 struct Herds {
@@ -15,14 +14,13 @@ struct Herds {
   // The metres a square takes, the sites on a square's side (a power of two), how many times as steep the map reads the
   // tiles' slope, and how strongly the animals cover the map.
   map: vec4f,
-  // The share of the gap between two frames that has passed, the real time the keys are played at (s from the keys' epoch,
-  // web/src/walk/walk-keys.ts), the page's real time, s (wrapped), and 1 where the animals' sprites are loaded,
-  // else 0.
-  time: vec4f,
+  // The page's real time, s (wrapped at `REAL_WRAP_S`: lib/live_time.wgsl), which the keys' times are read against, and 1 where the
+  // animals' sprites are loaded, else 0.
+  time: vec2f,
 }
 @group(0) @binding(3) var<uniform> herds: Herds;
 // The animals' sprites (web/src/animal-store.ts): an array of a fixed size that holds the cells of the packs loaded (where each lies is the lookup, `cell_box`), made where animals
-// can show, else one blank texel (`herds.time.w` is 0).
+// can show, else one blank texel (`herds.time.y` is 0).
 @group(0) @binding(40) var animals_tex: texture_2d_array<f32>;
 
 // An animal hides in liquid this deep, m, from the first and wholly from the second.
@@ -169,4 +167,24 @@ fn hit_over(hit: AnimalHit, p: vec2f, px: vec2f) -> vec4f {
   var shade = trees.shade;
   hit_lay(&dst, &shade, hit, trees, p);
   return hits_paint(dst);
+}
+
+// What an animal's sprite and its shadow fill, m from its foot: the corner west and north, and the corner east and south.
+struct Fill { lo: vec2f, hi: vec2f }
+
+// The box animal `ent`'s cell `k` (mirrored where `mirror`), drawn `len` m long, fills (herd_marks.wgsl `animal_seen_in`): its sprite's own box (`cell_box`: the
+// texels its cover fills, not its whole frame), standing on its foot, and the shadow it casts along the sun (cast.wgsl `cast_uv`: from its foot to the cast's
+// end south, as far east, and half the cast's width across the light each way; and `SHADOW_NEAR` of its length back along the light from the foot).
+fn animal_fill(ent: i32, k: i32, mirror: bool, len: f32) -> Fill {
+  let scale = len / animal_len(ent);
+  let side = animal_side(ent) * scale;
+  let foot = animal_foot(ent);
+  let box = cell_box(ent, k);
+  let across = (vec2f(box.lo.x, box.lo.x + box.size.x) / box.frame - 0.5) * side;
+  let sprite_x = select(across, -across.yx, mirror);
+  let sprite_y = (vec2f(box.lo.y, box.lo.y + box.size.y) / box.frame - foot) * side;
+  let c = cast_of(ANIMAL_STAND * animal_cell_high(ent, k) * scale, side, 0.0, SHADOW_REACH * len);
+  let half = 0.5 * c.w / ACROSS_LIGHT;
+  let back = SHADOW_NEAR * c.long;
+  return Fill(min(vec2f(sprite_x.x, sprite_y.x), vec2f(-half - back, -back)), max(vec2f(sprite_x.y, sprite_y.y), vec2f(c.long + half, c.long)));
 }

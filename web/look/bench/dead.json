@@ -1,0 +1,223 @@
+{
+ "name": "dead",
+ "camera": {
+  "center": [
+   0,
+   0
+  ],
+  "mpp": 0.05,
+  "px": 640
+ },
+ "background": {
+  "color": "#7d8f55",
+  "grid": 2
+ },
+ "times": [
+  0
+ ],
+ "bodies": [
+  {
+   "animal": "cow",
+   "at": [
+    -9,
+    -8
+   ],
+   "heading": 0,
+   "pose": "dead",
+   "length": 2.2,
+   "label": "broken 0",
+   "dead": {
+    "cause": "broken",
+    "decay": 0,
+    "ageS": 2
+   }
+  },
+  {
+   "animal": "wolf",
+   "at": [
+    -3,
+    -8
+   ],
+   "heading": 70,
+   "pose": "dead",
+   "length": 1.2,
+   "label": "broken 0.25",
+   "dead": {
+    "cause": "broken",
+    "decay": 0.25,
+    "ageS": 60
+   }
+  },
+  {
+   "animal": "cow",
+   "at": [
+    3,
+    -8
+   ],
+   "heading": 140,
+   "pose": "dead",
+   "length": 2.2,
+   "label": "broken 0.6",
+   "dead": {
+    "cause": "broken",
+    "decay": 0.6,
+    "ageS": 200
+   }
+  },
+  {
+   "animal": "wolf",
+   "at": [
+    9,
+    -8
+   ],
+   "heading": 210,
+   "pose": "dead",
+   "length": 1.2,
+   "label": "broken 0.85",
+   "dead": {
+    "cause": "broken",
+    "decay": 0.85,
+    "ageS": 400
+   }
+  },
+  {
+   "animal": "cow",
+   "at": [
+    -9,
+    -2.5
+   ],
+   "heading": 0,
+   "pose": "dead",
+   "length": 2.2,
+   "label": "flame 0",
+   "dead": {
+    "cause": "flame",
+    "decay": 0,
+    "ageS": 2
+   }
+  },
+  {
+   "animal": "wolf",
+   "at": [
+    -3,
+    -2.5
+   ],
+   "heading": 70,
+   "pose": "dead",
+   "length": 1.2,
+   "label": "flame 0.25",
+   "dead": {
+    "cause": "flame",
+    "decay": 0.25,
+    "ageS": 60
+   }
+  },
+  {
+   "animal": "cow",
+   "at": [
+    3,
+    -2.5
+   ],
+   "heading": 140,
+   "pose": "dead",
+   "length": 2.2,
+   "label": "flame 0.6",
+   "dead": {
+    "cause": "flame",
+    "decay": 0.6,
+    "ageS": 200
+   }
+  },
+  {
+   "animal": "wolf",
+   "at": [
+    9,
+    -2.5
+   ],
+   "heading": 210,
+   "pose": "dead",
+   "length": 1.2,
+   "label": "flame 0.85",
+   "dead": {
+    "cause": "flame",
+    "decay": 0.85,
+    "ageS": 400
+   }
+  },
+  {
+   "animal": "cow",
+   "at": [
+    -9,
+    3
+   ],
+   "heading": 0,
+   "pose": "dead",
+   "length": 2.2,
+   "label": "drowned 0",
+   "dead": {
+    "cause": "drowned",
+    "decay": 0,
+    "ageS": 2
+   }
+  },
+  {
+   "animal": "wolf",
+   "at": [
+    -3,
+    3
+   ],
+   "heading": 70,
+   "pose": "dead",
+   "length": 1.2,
+   "label": "drowned 0.25",
+   "dead": {
+    "cause": "drowned",
+    "decay": 0.25,
+    "ageS": 60
+   }
+  },
+  {
+   "animal": "cow",
+   "at": [
+    3,
+    3
+   ],
+   "heading": 140,
+   "pose": "dead",
+   "length": 2.2,
+   "label": "drowned 0.6",
+   "dead": {
+    "cause": "drowned",
+    "decay": 0.6,
+    "ageS": 200
+   }
+  },
+  {
+   "animal": "wolf",
+   "at": [
+    9,
+    3
+   ],
+   "heading": 210,
+   "pose": "dead",
+   "length": 1.2,
+   "label": "drowned 0.85",
+   "dead": {
+    "cause": "drowned",
+    "decay": 0.85,
+    "ageS": 400,
+    "turn": 0.05
+   }
+  },
+  {
+   "animal": "red_deer",
+   "at": [
+    -9,
+    8
+   ],
+   "heading": 20,
+   "pose": "dead",
+   "label": "chase dead (no cause)"
+  }
+ ]
+}
