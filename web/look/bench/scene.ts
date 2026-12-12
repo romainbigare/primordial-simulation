@@ -47,6 +47,14 @@ export interface LineScene { points: [number, number][]; kind?: 'trek' | 'path';
  * asks for), and each lot `[real time s, the herd it leaves, the herd it joins, members]` (herds by their place in `herds`), in the order of their times. */
 export interface TreksScene { across: number; herds: [number, number, number, number][]; lots: [number, number, number, number][] }
 
+/** A camera of the plates' script (plates.ts): its name, the middle it looks at (squares of the made-up map, 64 across) and the css px a square takes; `control`: the
+ * check is made again over plates with no gutter, to show that it sees a seam. */
+export interface CameraOfPlates { name: string; centre: [number, number]; s: number; control?: boolean }
+
+/** The plates' script (the `plates` layer): the cameras it lists, one picture each (the picture's time is the camera's number), then the `frames` of a zoom about `centre`
+ * from `from` to `to` css px a square. */
+export interface PlatesScene { cameras: CameraOfPlates[]; zoom?: { centre: [number, number]; from: number; to: number; frames: number } }
+
 export interface Scene {
   name: string;
   camera: CameraScene;
@@ -63,6 +71,8 @@ export interface Scene {
   /** The signs (the page's `signs.ts` layer), and whether their places and radii are metres (`m`) or css px (`px`: the same picture at every `mpp`). */
   signs?: SignScene[];
   signsUnit?: 'm' | 'px';
+  /** The plates' script: the screen composed from made-up plates (the `plates` layer, `plates.ts`). */
+  plates?: PlatesScene;
   /** The animal chosen in the Animals panel: its signs take its colour and pulse. */
   chosen?: string;
   /** The real times (s from the scene's start) of the pictures (0 by default). */

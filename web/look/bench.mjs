@@ -62,6 +62,7 @@ async function drawScene(page, file, out, phone, say, clock, mpp = null) {
   for (const t of times) {
     const f0 = Date.now(), url = await page.evaluate(t => window.bench.frame(t), t);
     each.push(Date.now() - f0);
+    for (const note of await page.evaluate(() => window.bench.notes())) say(`  ${note}`);
     const f = join(out, `${scene.name}_t${t}.png`);
     writeFileSync(f, Buffer.from(url.split(',')[1], 'base64'));
     clock.first ??= Date.now();
