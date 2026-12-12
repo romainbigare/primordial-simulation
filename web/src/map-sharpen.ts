@@ -1,6 +1,7 @@
 // The sharp picture: once the view rests, the map drawn anew at the screen's own pixels in tiles, into a texture out of
 // sight, shown once whole.
 import { between } from './between';
+import { detailRetain } from './detail';
 import { drawMap, fireTime, motionOf, nextFrame, tilesOf } from './map-drawing';
 import { drawingInto, present, spare } from './map-pictures';
 import { aroundSoon } from './map-rings';
@@ -20,6 +21,8 @@ export function sharpenSoon(st: MapState, xs: number[], d: number): void {
   // keyframe it began at.
   keyframe(st);
   between.pin();
+  // (The ground's detail it begins with stays on the GPU till it ends, though a larger set comes meanwhile.)
+  detailRetain(true);
   const into = spare(st, gpu, st.sharps, W, H), motion = motionOf(st, gpu, into);
   // What the layer works out before its draws holds for the whole view, so it is worked out once for all the tiles
   // (a new frame stops them); a program it goes without is waited for as a whole frame's is (`drawWhenMade`).
@@ -43,6 +46,7 @@ function sharpen(st: MapState, job: Sharpening): void {
   if (st.layer) st.live.cover(gpu, st.layer, job.into, job.motion.data[0], tile);
   if (!job.tiles.length) {
     st.sharpening = null; st.sharpOf = job.key;
+    detailRetain(false);
     st.sharp = job.into;
     // (Sharp over the softer picture of the view it replaces: whole at once, with no fade, but for the keyframe of the
     // world's blend it began at, which comes in over the picture before.)
