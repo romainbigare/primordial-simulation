@@ -108,14 +108,15 @@ export class MapView {
     gridFor(st);
   }
 
-  /** Draw the map's squares from the fields `fields` makes (made once they are drawn). */
+  /** Draw the map's squares from the fields `fields` makes (made once they are drawn). The squares are a look (`epoch`), a new
+   * version of the plates the screen shows till it is whole; the grid is made only where the map has none yet. */
   setMap(fields: () => Fields): void {
     const st = this.st;
     st.map?.drop(st.gpu);
     st.map = null;
     st.mapOf = fields;
     st.epoch++;
-    gridFor(st);
+    if (!st.grid) gridFor(st);
     st.invalidate();
   }
 
