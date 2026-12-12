@@ -5,20 +5,23 @@ import type { Meteor } from './meteor';
 import type { Editor, GodPage } from './god-types';
 import { TOO_FAR } from './god-types';
 import type { Stroke } from './god-paint';
-import { WaveRun, type RunUp, type WaveSpec } from './god-wave';
+import { RING_SHARE, WaveRun, type RunUp } from './god-wave';
 import { SURGE_PACE } from './flood-course';
 import { scene } from './scene-clock';
+import { seedOf } from './seed';
+import { strokeSeed, type ToolEvents } from './tool-events';
 
 /** A body of the shower that strikes liquid raises this many rings of waves, this many ms apart, running out to this
- * many radii of its crater, each of a radius this share of that reach (god-wave.ts `Wave.radiusM`). The flood they bring
+ * many radii of its crater, each of a radius `RING_SHARE` of that reach (god-wave.ts). The flood they bring
  * stands as high as the core says (`Editor.splashHeight`), at the centre of the first ring, less toward its edge, and
  * none over the liquid. A body some hundred m across raises waves tens of m high near it (Ward and Asphaug 2000). */
-const SPLASH_RINGS = 3, SPLASH_RING_MS = 450, SPLASH_RADII = 6, SPLASH_WAVE_SHARE = 0.2;
+const SPLASH_RINGS = 3, SPLASH_RING_MS = 450, SPLASH_RADII = 6;
 
 /** What the floods ask of god mode: the live world's editor, whether a stroke is the one under way (`held`) or that or the
  * one resting (`live`), the brush's radius (m), and the reason the tool says it could not (`GodTool.reason`). */
 export interface FloodHost {
   page: GodPage;
+  events: ToolEvents;
   editor(): Editor | null;
   held(st: Stroke): boolean;
   live(st: Stroke): boolean;
@@ -46,11 +49,12 @@ export class Floods {
       if (!h.held(st)) return;
       h.said(run ? '' : t.reason(TOO_FAR));
       if (run) {
-        this.waves ??= new WaveRun(every / 1000);
+        this.waves ??= new WaveRun(every / 1000, h.events);
         // (The surge is painted where the wave comes ashore; the wave runs up as far as the core says it will.)
         // (The flood begins where the wave comes ashore: the course of the surge the run-up was asked of.)
         const at: [number, number] = [...st.now], radiusM = h.radiusM();
-        this.waves.launch(launched, { kind: 'front', radiusM, run }, height, h.page.squareM(), s => this.flood(st, { at, radiusM, amountM: height, tool: t.code }, s.ms));
+        const tag = { stroke: st.id, seed: seedOf(strokeSeed(st.id), Math.round((now - st.began) / every)) };
+        this.waves.launch(tag, launched, { kind: 'front', radiusM, run }, height, h.page.squareM(), s => this.flood(st, { at, radiusM, amountM: height, tool: t.code }, s.ms));
       }
       h.page.redraw();
     });
@@ -69,7 +73,7 @@ export class Floods {
   /** The rings of waves of body `m` at `now` (scene ms), `height` m high. */
   private rings(st: Stroke | null, m: Meteor, travelS: number, now: number, reach: number, height: number): void {
     const h = this.host, surge = st?.tool.run.kind === 'shower' ? st.tool.run.surge : undefined;
-    this.splashes ??= new WaveRun(travelS);
+    this.splashes ??= new WaveRun(travelS, h.events);
     // (The rings share one answer of the core: it is asked once, by the first.)
     const answers: ((r: RunUp | null) => void)[] = [];
     let given: RunUp | null | undefined;
@@ -79,8 +83,8 @@ export class Floods {
       if (answers.length === 1 && surge !== undefined) h.editor()?.runUp(m.at[0], m.at[1], reach, height, surge, r => { given = r; answers.forEach(f => f(r)); });
     };
     for (let k = 0; k < SPLASH_RINGS; k++) {
-      const ring = { kind: 'ring' as const, at: m.at, reachM: reach, radiusM: SPLASH_WAVE_SHARE * reach, landAt: (p: [number, number]) => h.page.landAt(p) };
-      this.splashes.launch(now + k * SPLASH_RING_MS, ring, height, h.page.squareM(), k === 0 && st && surge !== undefined ? s => this.flood(st, { at: s.at, radiusM: s.radiusM, amountM: s.heightM, tool: surge }, s.ms) : undefined, runUp);
+      const ring = { kind: 'ring' as const, at: m.at, reachM: reach, radiusM: RING_SHARE * reach, landAt: (p: [number, number]) => h.page.landAt(p) };
+      this.splashes.launch({ stroke: st?.id ?? 0, seed: seedOf(m.seed, k) }, now + k * SPLASH_RING_MS, ring, height, h.page.squareM(), k === 0 && st && surge !== undefined ? s => this.flood(st, { at: s.at, radiusM: s.radiusM, amountM: s.heightM, tool: surge }, s.ms) : undefined, runUp);
     }
     h.page.redraw();
   }
@@ -101,14 +105,6 @@ export class Floods {
   /** When the next wave to come ashore does, ms (Infinity: none is to come). */
   nextAshore(): number { return Math.min(this.waves?.nextAshore() ?? Infinity, this.splashes?.nextAshore() ?? Infinity); }
 
-  /** The waves under way at `now` (ms) for the GPU to draw (null: none). */
-  spec(now: number): WaveSpec | null {
-    const waves = [this.waves, this.splashes].flatMap(w => w?.spec(now, this.host.page.squareM())?.waves ?? []);
-    return waves.length ? { waves } : null;
-  }
-
-  /** How far the map stands shaken now by the waves of the tool and by the shower's, css px east and south. */
-  shakes(now: number): { waves: [number, number]; splashes: [number, number] } {
-    return { waves: this.waves?.shake(now) ?? [0, 0], splashes: this.splashes?.shake(now) ?? [0, 0] };
-  }
+  /** The waves due ashore at `now` (scene ms) come ashore. */
+  tick(now: number): void { this.waves?.live(now); this.splashes?.live(now); }
 }

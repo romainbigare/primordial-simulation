@@ -1,6 +1,7 @@
 // The effects of the strokes that outlast the brush: the meteor shower, the storm and the waves (with the floods they
-// start). god.ts says where the brush is and when a stroke ends; this holds what the three show, how hard they shake the
-// map and flash the view, and the specs the GPU draws (brush-overlay.ts).
+// start). god.ts says where the brush is and when a stroke ends; this holds the one list of events they write
+// (tool-events.ts), moves them on at each frame (`tick`), and reads from it what shakes, flashes and buzzes (jolt.ts) and
+// the specs the GPU draws (tool-specs.ts, brush-overlay.ts).
 import type { Editor, GodPage } from './god-types';
 import type { BrushSpecs } from './brush-overlay';
 import type { Stroke } from './god-paint';
@@ -8,6 +9,9 @@ import { Floods } from './god-floods';
 import { Shower, type Meteor } from './meteor';
 import { Storm } from './storm';
 import { scene } from './scene-clock';
+import { joltOf } from './jolt';
+import { specsOf } from './tool-specs';
+import { toolEvents, type ToolEvents } from './tool-events';
 
 /** What the effects ask of god mode. */
 export interface EffectHost {
@@ -20,16 +24,18 @@ export interface EffectHost {
   current(): Stroke | null;
   /** The part of the map in view, squares (west, north, east, south; null: not drawn yet). */
   view(): [number, number, number, number] | null;
-  /** Nothing is in the air or on its way any more: the stroke that rests may settle. */
-  landed(): void;
 }
 
 export class Effects {
+  readonly events: ToolEvents = toolEvents(nowS => scene.of(nowS * 1000) / 1000);
   readonly shower: Shower;
   readonly storm: Storm;
   readonly floods: Floods;
   /** What the effects show as the last `specs` found it, for the GPU to draw (the brush's fire is added by god.ts). */
   shown: BrushSpecs = { fire: null, storm: null, meteor: null, wave: null };
+  /** What the events do to the senses as the last `tick` found it, and the time of it (s). */
+  jolted: { shakePx: [number, number]; flash: number } = { shakePx: [0, 0], flash: 0 };
+  private joltS = 0;
 
   constructor(host: EffectHost) {
     const { page } = host, where = () => host.stroke()?.now ?? null;
@@ -37,11 +43,10 @@ export class Effects {
       where, radiusM: () => host.radiusM(), squareM: () => page.squareM(),
       probe: (at, answer) => host.editor()?.probe(at[0], at[1], answer), view: () => host.view(),
       impact: (m, settle) => this.struck(host, m, settle), waves: (m, travelS) => this.floods.splash(host.current(), m, travelS),
-      landed: () => host.landed(), redraw: () => page.redraw(),
-    });
-    this.storm = new Storm({ where, radiusM: () => host.radiusM(), squareM: () => page.squareM(), view: () => host.view(), redraw: () => page.redraw() });
+    }, this.events);
+    this.storm = new Storm({ where, radiusM: () => host.radiusM(), squareM: () => page.squareM(), view: () => host.view() }, this.events);
     this.floods = new Floods({
-      page, editor: host.editor, held: st => host.stroke() === st, live: st => host.current() === st,
+      page, events: this.events, editor: host.editor, held: st => host.stroke() === st, live: st => host.current() === st,
       radiusM: () => host.radiusM(), said: why => host.said(why),
     });
   }
@@ -65,21 +70,32 @@ export class Effects {
     return Number.isFinite(n) ? n : null;
   }
 
-  /** The shower and the storm are gone: a new world, or god mode closed. */
-  clear(): void { this.shower.clear(); this.storm.clear(); }
-
-  /** How strong the flash of the blasts is now, 0..1 (jolt.ts). */
-  flash(): number { const now = performance.now(); return Math.max(this.shower.flash(now), this.storm.flash(now)); }
-
-  /** How far the map stands shaken now by the waves that broke and the meteors that landed, css px east and south. */
-  shake(): [number, number] {
-    const now = performance.now(), f = this.floods.shakes(scene.ms()), [mx, my] = this.shower.shake(now), [tx, ty] = this.storm.shake(now);
-    return [f.waves[0] + mx + f.splashes[0] + tx, f.waves[1] + my + f.splashes[1] + ty];
+  /** The effects of stroke `stroke` are gone (it was undone); none given: all (a new world, or god mode closed). */
+  clear(stroke?: number): void {
+    this.events.clear(stroke);
+    if (stroke === undefined) { this.shower.clear(); this.storm.clear(); }
   }
 
-  /** What the three show at `now`, for a view `viewM` m tall (the waves ask for a redraw while they show). */
-  specs(now: number, viewM: number): BrushSpecs {
-    const wave = this.floods.spec(scene.ms()), meteor = this.shower.spec(now, viewM);
-    return this.shown = { fire: null, storm: this.storm.spec(now), meteor, wave };
+  /** A moment of the effects at `nowS` (s): the shower and the storm move on, the waves due ashore come ashore, and the
+   * senses are told what the events do: the shake and the flash (`jolted`), and the phone buzzes once for each buzz. */
+  tick(nowS: number): void {
+    this.shower.tick(nowS); this.storm.tick(nowS);
+    this.floods.tick(scene.ms());
+    const j = joltOf(this.events, nowS, this.joltS);
+    this.joltS = nowS;
+    this.jolted = j;
+    if (j.buzzMs > 0) navigator.vibrate?.(j.buzzMs);
+  }
+
+  /** What the effects show at `nowS` (s), for a view `viewM` m tall. */
+  specs(nowS: number, viewM: number, squareM: number): BrushSpecs {
+    return this.shown = specsOf(this.events, nowS, viewM, squareM);
+  }
+
+  /** Whether any effect still shows or moves: the map is drawn again at the next frame. */
+  alive(nowS: number): boolean {
+    let any = false;
+    this.events.each(nowS, () => { any = true; });
+    return any;
   }
 }

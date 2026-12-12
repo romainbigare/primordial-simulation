@@ -1,8 +1,7 @@
 // The paints of a stroke of god mode (god.ts): where along its path a tool paints, what a paint lays (god-paint.ts), the
-// trail of a planting till the core settled it, and the page's frames a held stroke ticks at.
+// trail of a planting till the core settled it.
 import { along, AT_MOST, heldOf, type Editor, type GodPage } from './god-types';
 import { paintOf, type Stroke } from './god-paint';
-import { schedule } from './schedule';
 
 /** Of a tool that paints where the brush moves, the least time between two paints of a stroke, ms, and the least move
  * of the brush's centre between them, a share of its radius: cells are edited once a stroke, so a paint where the
@@ -53,11 +52,5 @@ export class Brushwork {
   moved(st: Stroke): void {
     const [x, y] = st.now, [lx, ly, lt] = st.last, far = Math.hypot(x - lx, y - ly) >= (PAINT_MOVE * this.host.radiusM()) / this.host.page.squareM();
     if (far && !st.waiting && performance.now() - lt >= PAINT_MS) this.paint(st);
-  }
-
-  /** Tick stroke `st` with `tick` at each of the page's frames while it is held. */
-  frames(st: Stroke, tick: (st: Stroke) => void): void {
-    const next = () => { if (this.host.stroke() !== st) return; tick(st); st.frame = schedule.next(next); };
-    st.frame = schedule.next(next);
   }
 }

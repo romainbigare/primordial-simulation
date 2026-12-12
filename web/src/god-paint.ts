@@ -3,12 +3,11 @@ import { amountOf, heldOf, type GodTool } from './god-types';
 
 /** A stroke under way: its tool, the place and time of its last paint (squares, ms), when it began (ms), where the
  * brush is now (squares) and where it was since its last paint, in order (of a tool that follows the path), the paints
- * sent, the timer that waits `HOLD_MS` and the animation frame that ticks while it is held (god-run.ts), and whether a
- * paint of it waits for the core's answer (a tool with a rate paints again only once answered, with the time since and
+ * sent, when its brush was let go (ms; 0: not yet), and whether a paint of it waits for the core's answer (a tool with a rate paints again only once answered, with the time since and
  * the path since: the core may take longer over a paint than a frame). */
 export interface Stroke {
   tool: GodTool; last: [number, number, number]; began: number; now: [number, number]; path: [number, number][];
-  sent: number; held: number; frame: number; waiting: boolean;
+  sent: number; letGo: number; waiting: boolean;
   /** Of a tool that comes in waves: when its last wave was launched (ms). */
   waved: number;
   /** Of a tool with a rate: the time its paints covered, ms (the last covers what a tap lacks, `HeldRun.tapS`), and
