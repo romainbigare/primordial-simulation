@@ -41,7 +41,7 @@ export function watch() {
 export function beat() {
   const e = window.__ew, m = e.map.st;
   m.live.beat();
-  if (m.liveWaiting) { m.liveAt = -Infinity; e.liveFrame(m); }
+  if (m.liveWaiting) m.invalidate();
 }
 
 /** Whether the core has answered all god mode asked and the stroke's overlays are drawn (a program still being made leaves one

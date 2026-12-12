@@ -25,7 +25,7 @@ function playwright() {
 export const HOOKS = `
 boot.end(true);
 holds.add('look', performance.now());
-window.__ew = { shaders: SHADERS, map, beatNow, liveFrame, vegetation, creatures, trailBook, chases, herdSet, signs, animalView, lines, gear, holds, fire, god, between, scene, bodies, laid, course, setGod, brushes, godTool: label => godClasses(() => pageState.live?.kinds ?? []).flatMap(c => c.categories).flatMap(c => c.tools).find(t => t.label === label),
+window.__ew = { shaders: SHADERS, map, beatNow: () => map.light(), vegetation, creatures, trailBook, chases, herdSet, signs, animalView, lines, gear, holds, fire, god, between, scene, bodies, laid, course, setGod, brushes, godTool: label => godClasses(() => pageState.live?.kinds ?? []).flatMap(c => c.categories).flatMap(c => c.tools).find(t => t.label === label),
   get world() { return pageState.world; }, get live() { return pageState.live; }, get land() { return pageState.land; }, get playing() { return pageState.playing; },
   setLayer, togglePlay, setGear: n => gear.set(n), hold: on => (on ? holds.add('look', performance.now()) : holds.drop('look')),
   open: u => fetch(u).then(r => r.arrayBuffer()).then(openSaved),
@@ -159,7 +159,7 @@ export async function settle(page, most = SETTLE_MOST_MS, looping = false) {
 
 /** Put world point (x, y in squares) at the middle of the map, a css pixel `mpp` metres. The page's clock is held at
  * `share` (1: the latest frame) between the last two frames and at `real` s of real time (between.ts `hold`): the
- * water moves with the real time (lib/motion.wgsl), and a held clock never beats (map-clock.ts `waterWanted`), so a picture
+ * water moves with the real time (lib/motion.wgsl), and a held clock never beats (map-clock.ts `waterLive`), so a picture
  * never waits on the water and two pictures of one build show the same water. */
 export async function look(page, { x, y, mpp, share = 1, real = 0 }) {
   await page.evaluate(({ x, y, mpp, share, real }) => { const e = window.__ew, m = e.map, cv = document.getElementById('cv'), s = e.world.meta.cell_m / mpp;
@@ -168,12 +168,12 @@ export async function look(page, { x, y, mpp, share = 1, real = 0 }) {
   await sleep(400);
 }
 
-/** The picture of the page's view moved to `real` s of real time by the light pass of the moving water (map-compose.ts
- * `beatNow`) over the picture drawn (at the time `look` set): the page's clock is held at `share` and `real`. Throws
+/** The picture of the page's view moved to `real` s of real time by the light pass of the moving water (map-jobs.ts
+ * `lightWater`) over the picture drawn (at the time `look` set): the page's clock is held at `share` and `real`. Throws
  * where the picture holds no moving water or the beat could not draw. */
 export async function beatAt(page, real, share = 1) {
   for (let k = 0; k < 240; k++) {
-    const done = await page.evaluate(({ real, share }) => { const e = window.__ew; e.between.hold(share, 1000 * real); return e.beatNow(e.map.st); }, { real, share });
+    const done = await page.evaluate(({ real, share }) => { const e = window.__ew; e.between.hold(share, 1000 * real); return e.beatNow(); }, { real, share });
     if (done) { await sleep(300); return; }
     await sleep(250);
   }

@@ -131,14 +131,17 @@ export class GroundTiles {
   want(keys: PlateAt[]): void {
     this.demanded = keys;
     this.pinned = pinKeys(this.meta, this.kept, keys, ++this.views);
-    this.queue = keys.filter(q => !this.has(q));
+    this.queue = keys.filter(q => !this.made(q));
     this.next();
   }
 
-  /** Whether the tile `p` is kept, not stale and on the GPU. */
+  /** Whether the tile `p` is kept and not stale: made, whether or not it is on the GPU yet (the workers make a tile once). */
+  private made(p: PlateAt): boolean { return this.kept.has(keyOf(p.depth, p.x, p.y)) && !this.stale.has(keyOf(p.depth, p.x, p.y)); }
+
+  /** Whether the tile `p` is made and on the GPU. */
   has(p: PlateAt): boolean {
-    const key = keyOf(p.depth, p.x, p.y), k = this.kept.get(key);
-    return k !== undefined && !this.stale.has(key) && !this.uploads.waits(k.layer);
+    const k = this.kept.get(keyOf(p.depth, p.x, p.y));
+    return this.made(p) && !this.uploads.waits(k!.layer);
   }
 
   /** How many of the tiles last wanted are not there yet, and how many were wanted. */
@@ -171,7 +174,7 @@ export class GroundTiles {
   /** Ask the workers for the next tiles of the queue, up to `MAKING` each at once (the least busy first): a tile kept
    * stale comes again on its own layer; another, while a layer is free or can be freed. */
   private next(): void {
-    const known = (q: PlateAt) => this.has(q) || this.making.has(keyOf(q.depth, q.x, q.y));
+    const known = (q: PlateAt) => this.made(q) || this.making.has(keyOf(q.depth, q.x, q.y));
     for (;;) {
       const w = this.workers.filter(v => v.ready && v.making < MAKING).sort((a, b) => a.making - b.making)[0];
       if (!w) return;

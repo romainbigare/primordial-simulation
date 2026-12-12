@@ -48,5 +48,4 @@ function drawLive(st: MapState, gpu: HeldGpu, g: Grid, sc: Screen, trees: import
   const frame = { gpu, ox, oy, s, d, w: sc.w, h: sc.h, map: { w: st.w, h: st.h, cellM: st.cellM }, layerView: st.look.mode === 'layer', waiting };
   st.live.draw(gpu, frame, { rect: [0, 0, Math.round(sc.w * d), Math.round(sc.h * d)], trees });
   st.liveWaiting = waiting.length > 0;
-  st.liveAt = performance.now();
 }

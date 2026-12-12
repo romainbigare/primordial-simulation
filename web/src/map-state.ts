@@ -131,9 +131,8 @@ export class MapState {
   /** Whether the screen is composed anew at the next frame, and whether the plan is made anew. */
   dirty = true;
   planDue = true;
-  /** Whether the live layer went without a program not made yet (`drawLive`), and when it was drawn last, ms. */
+  /** Whether the live layer went without a program not made yet (`drawLive`). */
   liveWaiting = false;
-  liveAt = -Infinity;
 
   // ---- the animations that beat in real time (map-clock.ts)
   /** The share of the blend between the world's frames (between.ts) the last keyframe drew, and the world's frames it was

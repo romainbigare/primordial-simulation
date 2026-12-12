@@ -16,6 +16,7 @@ import { waterLive } from './map-clock';
 import { cellsOf } from './map-compose';
 import { BEAT_EARLY } from './ticks';
 import type { Plan } from './map-plan';
+import type { Screen } from './plate-choice';
 
 /** What a job holds: plates (`slices`), the light of plates' moving water, ground tiles, layers of the detail, a read, or a program. */
 export type JobKind = 'plate' | 'beat' | 'ground' | 'detail' | 'readback' | 'program';
@@ -62,13 +63,18 @@ export function sendJob(st: MapState, gpu: HeldGpu, plan: Plan | null): Job | nu
 /** Light the moving water of the plates in view whose light is older than a step of the beat (beat.ts): one job for all of them. Whether any
  * was drawn. The beat stops where the page is hidden, no moving water is in view or the card cannot keep up (`waterLive`). */
 function beatJob(st: MapState, gpu: HeldGpu, plan: Plan): boolean {
+  if (!waterLive(st)) return false;
+  const now = performance.now(), step = (BEAT_EARLY * 1000) / st.beat.pace.fps();
+  return lightWater(st, gpu, plan.sc, slot => now - (st.beat.litAtSlot(slot) ?? -Infinity) >= step);
+}
+
+/** Light the plates in view that hold moving water and that `due` names, at the real time now. Whether any was drawn. */
+export function lightWater(st: MapState, gpu: HeldGpu, sc: Screen, due: (slot: number) => boolean): boolean {
   const { arrays, land, beat, versions } = st, shown = versions.shown, g = st.grid;
-  if (!arrays || !land || !g || !shown || !waterLive(st)) return false;
-  const now = performance.now(), step = (BEAT_EARLY * 1000) / beat.pace.fps();
-  const slots = new Set(cellsOf(st, g, plan.sc, shown.id).map(c => c.fine.slot));
+  if (!arrays || !land || !g || !shown) return false;
   let drawn = false;
-  for (const slot of slots) {
-    if (arrays.water(slot) === null || now - (beat.litAtSlot(slot) ?? -Infinity) < step) continue;
+  for (const slot of new Set(cellsOf(st, g, sc, shown.id).map(c => c.fine.slot))) {
+    if (arrays.water(slot) === null || !due(slot)) continue;
     if (beat.light(gpu, land, arrays, slot, arrays.takeLit(slot, st.frames), st.cellM)) drawn = true;
     else { arrays.dropLit(slot); break; }
   }

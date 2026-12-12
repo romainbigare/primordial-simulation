@@ -23,6 +23,7 @@ import { betweenSoon, liveFps, liveWanted, waterLive } from './map-clock';
 import { screenCover } from './map-compose';
 import { MOVE_REST_MS, fit, limit, lookAt, viewMoved, placeUnder, resize, setCovered, setFill, sightAt, viewOf } from './map-camera';
 import { bindPointer } from './map-pointer';
+import { lightWater } from './map-jobs';
 import { gaugesOf } from './map-gauges';
 import type { PlateGauges } from './debug-plates';
 import { composedPicture, groundWindow, warmGroundWindow } from './map-readback';
@@ -241,6 +242,16 @@ export class MapView {
     return st.versions.pending === null && st.keysFor === between.frames && !st.versions.fading() && st.job === null && st.drawing === null && !st.raf
       && !st.warming.length && !detailComing() && !st.liveWaiting && !st.live.unread() && st.asked.length === 0 && st.windowAsk === null
       && cellsInView(g, screenOf(st, g), levelsAt(g, st.cam.s * st.drawnDpr()).fine).every(p => current(st, g, p, shown.id));
+  }
+
+  /** Light the moving water of the plates in view at the real time now, whether the clock is held or not (the picture tool's: a held clock never beats); whether any was lit. */
+  light(): boolean {
+    const st = this.st;
+    if (!st.gpu || !st.plan || !lightWater(st, st.gpu, st.plan.sc, () => true)) return false;
+    st.gpu.submit();
+    st.dirty = true;
+    st.redraw();
+    return true;
   }
 
   /** The plates now, for the debug log (null before the map has any). */
